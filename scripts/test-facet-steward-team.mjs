@@ -99,3 +99,144 @@ test("starter sequence: exactly one 自带 entry, leads the sequence, same-sourc
     assert.ok(entry.oneLine.includes(title), `card oneLine names the seed post '${title}'`);
   }
 });
+
+// ── 团队记忆与知库声明（steward-team-memory-wiring 1.1）──────────────────────
+//
+// The pack declares a team `memory` block and the two MCP references its five
+// posts run on. These tests pin three things the runtime cannot check by itself:
+//   - the declaration is LEGAL (the shared validators accept it with zero
+//     errors — a pack that names an address or a key outside the closed
+//     vocabulary must be refused, not silently ignored);
+//   - every post's reference RESOLVES to a declared registryName, and the
+//     memory declaration names the SAME server the ACP obligation gate mounts;
+//   - manifest and seed are the SAME declaration (two files, one source).
+// Plus a red-direction test: each broken variant must actually be refused,
+// proving the gate has teeth on the real file shape (not just on a happy path).
+
+const MANIFEST_PATH = path.join(root, "packs/facet-steward-team/manifest.json");
+const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"));
+
+const { validateMemoryBlock, READ_SCOPES, STORE_HOMES, WRITE_AUTHORITIES } = await import("../lib/pack-memory.js");
+const { validatePackManifest } = await import("../lib/pack-manifest.js");
+const { MEMORY_OBLIGATION_NAME } = await import("../facet/cli/acp-obligations.mjs");
+
+const MEMORY_EXPECTED = {
+  store: { home: "member" },
+  read: { scope: "own+shared", budget: 1200 },
+  write: { authority: "private" },
+  process: { distill: "on" },
+};
+// The tool leaves each post actually gets. fd-memory carries read AND write
+// (the duty round recalls before the round and records after it); library and
+// zhiyu-manager are the team's lookup and collaboration toolkits.
+const MCP_EXPECTED = {
+  "fd-memory": ["memory_query", "memory_recent", "memory_read_page", "memory_overview", "memory_handoff_list", "memory_write_page", "memory_handoff_begin", "memory_handoff_accept"],
+  "library": ["list_library", "search_library", "read_document", "fetch_document_file"],
+  "zhiyu-manager": ["zhiyu_rooms_read", "zhiyu_room_read", "zhiyu_notices_read", "zhiyu_propose_create_room", "zhiyu_propose_invite", "zhiyu_propose_update_room", "zhiyu_propose_end_room"],
+  "fleet": ["report_status", "escalate", "dispatch_post", "decision_queue", "decision_resolve", "decision_escalate_to_owner"],
+  "steward": ["steward_profile_read", "steward_remember", "steward_market_search"],
+};
+const TOOLKITS_EXPECTED = {
+  memory: ["fd-memory"],
+  library: ["library"],
+  zhiyu: ["zhiyu-manager"],
+  fleet: ["fleet"],
+  steward: ["steward"],
+};
+const AGENT_TOOLKITS_EXPECTED = {
+  steward: ["memory", "library", "zhiyu", "fleet", "steward"],
+  scout: ["memory", "library", "zhiyu", "steward"],
+  planner: ["memory", "library", "zhiyu"],
+  strategist: ["memory", "library", "zhiyu"],
+  scribe: ["memory", "library", "zhiyu"],
+};
+
+const codesOf = (errors) => errors.map((e) => e.code).filter(Boolean);
+const filledManifest = () => JSON.parse(JSON.stringify(manifest));
+
+test("team memory declaration: legal five axes on both manifest and seed", () => {
+  for (const [label, doc] of [["manifest", manifest], ["seed", filled]]) {
+    assert.deepEqual(doc.memory, MEMORY_EXPECTED, `${label} declares the four axes + process block verbatim`);
+    assert.deepEqual(validateMemoryBlock(doc.memory, "memory"), [], `${label} memory block validates with zero errors`);
+    // The closed vocabularies the declaration's values come from — asserted by
+    // membership so a renamed enum fails here with a readable message.
+    assert.ok(STORE_HOMES.includes(doc.memory.store.home));
+    assert.ok(READ_SCOPES.includes(doc.memory.read.scope));
+    assert.ok(WRITE_AUTHORITIES.includes(doc.memory.write.authority));
+  }
+});
+
+test("mcpServers and toolkits: five posts reference only declared servers/toolkits", () => {
+  for (const [label, doc] of [["manifest", manifest], ["seed", filled]]) {
+    const declared = new Map((doc.mcpServers ?? []).map((m) => [m.registryName, m]));
+    assert.deepEqual([...declared.keys()].sort(), Object.keys(MCP_EXPECTED).sort(), `${label} declares exactly the five servers`);
+    for (const [name, tools] of Object.entries(MCP_EXPECTED)) {
+      assert.deepEqual(declared.get(name).allowTools, tools, `${label} ${name} narrows to its tool leaves`);
+    }
+    // Same server the ACP obligation gate mounts into every ACP session — if
+    // these two names drifted, the declaration would point at nothing.
+    assert.ok(declared.has(MEMORY_OBLIGATION_NAME), `${label} declares the server the obligation gate mounts (${MEMORY_OBLIGATION_NAME})`);
+
+    const toolkits = new Map((doc.toolkits ?? []).map((t) => [t.id, t]));
+    assert.deepEqual([...toolkits.keys()].sort(), Object.keys(TOOLKITS_EXPECTED).sort(), `${label} declares the expected toolkits`);
+    for (const [id, servers] of Object.entries(TOOLKITS_EXPECTED)) {
+      assert.deepEqual(toolkits.get(id).mcpServers, servers, `${label} toolkit ${id} narrows to ${servers.join(",")}`);
+      for (const ref of servers) assert.ok(declared.has(ref), `${label} toolkit ${id} reference '${ref}' resolves to a declared registryName`);
+    }
+
+    for (const agent of doc.agents) {
+      assert.deepEqual(agent.resources.toolkits, AGENT_TOOLKITS_EXPECTED[agent.id], `${label} ${agent.id} carries the declared toolkits`);
+      for (const ref of agent.resources.toolkits) {
+        assert.ok(toolkits.has(ref), `${label} ${agent.id} toolkit reference '${ref}' resolves to a declared toolkit`);
+      }
+    }
+    assert.equal(doc.agents.length, 5, `${label} still has five posts`);
+  }
+});
+
+test("manifest and seed are ONE declaration: memory, mcpServers, toolkits and per-agent refs agree", () => {
+  assert.deepEqual(manifest.memory, filled.memory, "memory block identical");
+  assert.deepEqual(manifest.mcpServers, filled.mcpServers, "mcpServers identical");
+  assert.deepEqual(manifest.toolkits, filled.toolkits, "toolkits identical");
+  assert.deepEqual(
+    manifest.agents.map((a) => [a.id, a.resources?.toolkits]),
+    filled.agents.map((a) => [a.id, a.resources?.toolkits]),
+    "per-agent toolkit lists identical",
+  );
+});
+
+test("negative: a broken declaration is refused by the shared gate (criterion has teeth)", () => {
+  // Each case is a real way a pack could get this wrong; each must produce an
+  // error the validator names, on the real manifest shape. Memory failures carry
+  // explicit codes; the reference check derives its code from the message, so
+  // those two are matched on the message instead of pinning a derived slug.
+  const cases = [
+    ["store.home names an address instead of a store", (m) => { m.memory.store.home = "/var/lib/fd-memory"; }, { code: "store_home_addressed" }],
+    ["read.scope is a value no reader executes", (m) => { m.memory.read.scope = "own"; }, { code: "read_scope_unexecutable" }],
+    ["read.budget is out of range", (m) => { m.memory.read.budget = 5000; }, { code: "read_budget_invalid" }],
+    ["schema.key_by is outside the closed vocabulary", (m) => { m.memory.schema = { key_by: "task" }; }, { code: "schema_key_by_invalid" }],
+    ["process.distill is not a known switch", (m) => { m.memory.process.distill = "sometimes"; }, { code: "process_distill_invalid" }],
+    [
+      "a post references a toolkit the pack does not declare",
+      (m) => { m.agents[0].resources.toolkits = ["fd-unknown"]; },
+      { message: /declares toolkit 'fd-unknown' in resources\.toolkits/ },
+    ],
+    [
+      "the declared server is dropped while a toolkit still references it",
+      (m) => { m.mcpServers = m.mcpServers.filter((s) => s.registryName !== "fd-memory"); },
+      { message: /toolkits\[0\]\.mcpServers\[0\] references 'fd-memory'/ },
+    ],
+  ];
+  for (const [what, mutate, expect] of cases) {
+    const broken = filledManifest();
+    mutate(broken);
+    const errors = validatePackManifest(broken);
+    const hit = expect.code
+      ? codesOf(errors).includes(expect.code)
+      : errors.some((e) => expect.message.test(e.error));
+    assert.ok(hit, `${what} → expected ${expect.code ?? expect.message}, got ${JSON.stringify(errors.map((e) => [e.code, e.error]))}`);
+  }
+  // The unbroken declaration stays clean — the reds above are caused by the
+  // mutation, not by the file already being broken.
+  assert.deepEqual(validatePackManifest(filledManifest()), [], "unmutated manifest validates clean");
+});

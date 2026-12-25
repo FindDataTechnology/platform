@@ -48,6 +48,8 @@ import { t, tmsg, tmsgT, setLocale, getLocale } from "./i18n.mjs";
 // Harness → wire-shape mapping for pack MCP rows. Pure, zero IO: it only sees
 // the rows `acpPackMcpServers` already assembled (add-doubao-mcp-parity D1).
 import { mcpRowsForHarness } from "./acp-mcp-rows.mjs";
+import { probeMcpBridge } from "./mcp-bridge-probe.mjs";
+export { probeMcpBridge };
 import { platformMcpObligationRows, obligationSummary } from "./acp-obligations.mjs";
 export { setLocale, getLocale };
 import { startWireBridge } from "./wire-bridge.mjs";
@@ -201,8 +203,9 @@ const GLOBAL_NOTES = `
 
 说明：安装即版本快照（不产生订阅）；MCP 需 registry 账号凭据，端点仅打印。
 
-  tide 子命令：facet tide <status|list|show|events|dispatch|ask> …
+  tide 子命令：facet tide <status|list|show|events|dispatch|ask|flow|closeout> …
   ——把 facet 当执行底座的编码方案（同一份 fleets.db 台账、facet chat 跑回合）。
+  flow list|show|summary|resolve 查看内置开发流程模板与 change 选择；closeout 对已落地 change 做确定性归档。
   独立的 tide 命令等价于 facet tide；两者都指向同一入口。`;
 
 export const COMMANDS = [
@@ -1078,6 +1081,78 @@ export const COMMANDS = [
     ],
     details: [
       "与内核 work 路由（packages/facet-kernel/src/work.js）共用同一本账（~/.facet/work）和同一引擎；harness 执行走 createSessionHarnessExecutor + ACP 会话，无可解析 ACP agent 时如实落 not_executed/no_executor。",
+    ],
+  },
+  {
+    name: "capability",
+    summary: "FACET 能力集装配：从 pack 的能力清单按目标 + 角色 + 权限 + 预算装配最小充分集（capability-set/1 快照）",
+    usage: "  facet capability <catalog|resolve> [options]",
+    usageLines: [
+      "  facet capability <catalog|resolve> [options]",
+      "                          # 列能力原子（catalog）或按目标装配能力集快照（resolve）；输出单行 JSON",
+    ],
+    flags: [
+      { flag: "--packs-dir <dir>", desc: "pack 目录（缺省仓库 packs/ 或 FACET_PACKS_DIR）" },
+      { flag: "--goal <text>", desc: "resolve：本次会话/任务的目标文本" },
+      { flag: "--role <r>", desc: "resolve：岗位名；声明了该岗位的能力必选" },
+      { flag: "--require <id,id>", desc: "resolve：额外必选的能力 id（可重复）" },
+      { flag: "--max-tokens <n>", desc: "resolve：上下文预算上限（缺省 8000）" },
+      { flag: "--max-optional <n>", desc: "resolve：命中的可选能力上限（缺省 8）" },
+      { flag: "--allow-permission <a,b>", desc: "resolve：授予的权限动作名（可重复；缺省不授予，声明了 permissions 的能力选不进）" },
+      { flag: "--allow-all-permissions", desc: "resolve：授予全部权限（*）" },
+      { flag: "--pack <id>", desc: "catalog：只看某个 pack 的原子" },
+      { flag: "--json", desc: "结构化输出（默认也为单行 JSON）" },
+    ],
+    subcommands: [
+      { name: "catalog", summary: "列出 pack 的能力原子（声明 + 派生）" },
+      { name: "resolve", summary: "按目标装配 capability-set/1 快照（selected/deferred/excluded/budget/digest）" },
+    ],
+    exitCodes: {"0":"成功","1":"执行失败（结构化错误 JSON 落 stderr）","2":"未知子命令 / 参数缺失"},
+    examples: [
+      'facet capability catalog --json',
+      'facet capability resolve --goal "把新需求对齐目标并判断走 deep 还是 demo" --role proposer --json',
+    ],
+    details: [
+      "装配纯函数在 packages/facet-kernel/src/capability-assembly.js（无 IO）；宿主目录来自 lib/capability-catalog.js。能力声明写在各 pack manifest.json 的 capabilities[]，没声明的 skills/mcpServers 自动派生为 origin=derived 原子。",
+    ],
+  },
+  {
+    name: "goal",
+    summary: "FACET 目标驱动自迭代控制面（goal-loop/1）：目标契约、证据候选排序、双层收敛轮次与停机决策（PG 持久化）",
+    usage: "  facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume> [options]",
+    usageLines: [
+      "  facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume> [options]",
+      "                          # 声明目标契约、追加证据候选、推进轮次（本地收敛→CI 裁决）与查看停机决策",
+    ],
+    flags: [
+      { flag: "--file <path>", desc: "declare/add-candidate：goal-loop/1 契约或候选 JSON 文件（- 读 stdin）" },
+      { flag: "--goal <id>", desc: "目标 id（add-candidate/show/status/tick/event/pause/resume 必填）" },
+      { flag: "--space <name>", desc: "list：按工作空间过滤" },
+      { flag: "--status <status>", desc: "list：按 active|paused|completed 过滤" },
+      { flag: "--type <event>", desc: "event：local_attempt_failed|local_green|ci_red|ci_green|abandon|pause" },
+      { flag: "--note <text>", desc: "event/pause：附加说明" },
+      { flag: "--url <postgres-url>", desc: "覆盖 PG 目标（默认 FACET_GOAL_DATABASE_URL 或共享 TIDE_PG_* 的 facet 库）" },
+      { flag: "--json", desc: "结构化输出（默认也为单行 JSON）" },
+    ],
+    subcommands: [
+      { name: "declare", summary: "声明 goal-loop/1 目标契约（目标/完成定义/非目标/预算/候选）" },
+      { name: "add-candidate", summary: "追加带证据的候选缺口；已完成的 goal 自动恢复 active" },
+      { name: "list", summary: "列出目标摘要与轮次统计" },
+      { name: "show", summary: "查看目标契约、全部 round、统计与下一步动作" },
+      { name: "status", summary: "紧凑状态（巡检/脚本用）" },
+      { name: "tick", summary: "推进一拍：选最高分候选开 round，或给出暂停/完成决策" },
+      { name: "event", summary: "记录本地收敛/CI 反馈/放弃/暂停事件" },
+      { name: "pause", summary: "暂停目标与进行中的 round" },
+      { name: "resume", summary: "恢复暂停的目标（暂停中的 round 取消，下一拍重开）" },
+    ],
+    exitCodes: {"0":"成功","1":"执行失败（结构化错误 JSON 落 stderr）","2":"未知子命令 / 参数缺失"},
+    examples: [
+      "facet goal declare --file goal.json",
+      "facet goal tick --goal mobile-work-details",
+      "facet goal event --goal mobile-work-details --type local_green",
+    ],
+    details: [
+      "内核纯函数在 lib/goal-loop.js，控制器在 lib/goal-loop-controller.js，PG 表 goal_loops/goal_rounds 由 lib/goal-loop-store.js 管理（共享 5432 实例，无 sqlite 回退）。目标状态与决策持久化后可经 GET /api/goal/loops 读取。",
     ],
   },
   {
@@ -6799,23 +6874,8 @@ export function acpPackMcpServers(mcpServers, key) {
 // `npx -y supergateway`: doubao 2.39.2's ACP stdio helper spawns children with
 // EXACTLY the row's env (env:[] → no PATH → npx died in 28ms; adding PATH/HOME
 // got past that but cold-downloaded supergateway and hit mcp_start_timeout).
-// Availability = absolute node (`process.execPath`) + the script exists beside
-// the CLI source or its dist bundle; `FACET_MCP_BRIDGE_SCRIPT` overrides the
-// lookup (tests / non-standard layouts). Never a network probe.
-export function probeMcpBridge(env = process.env) {
-  const command = process.execPath;
-  if (!command || !path.isAbsolute(command)) return { available: false, command: null };
-  const explicit = nonEmpty(env?.FACET_MCP_BRIDGE_SCRIPT);
-  if (explicit) {
-    const abs = path.resolve(explicit);
-    return existsSync(abs) ? { available: true, command, script: abs } : { available: false, command: null };
-  }
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  for (const candidate of [path.join(here, "http-mcp-stdio-bridge.mjs"), path.resolve(here, "..", "http-mcp-stdio-bridge.mjs")]) {
-    if (existsSync(candidate)) return { available: true, command, script: candidate };
-  }
-  return { available: false, command: null };
-}
+// `probeMcpBridge` lives in acp-mcp-rows.mjs so `facet work` sessions and
+// `facet chat` share the ONE bridge lookup (see that module for details).
 
 // The ONE MCP plan per turn (D3b): `acpPackMcpServers` stays the only endpoint
 // assembly (never a second resolver); the pure mapper only picks the wire shape
@@ -8611,8 +8671,43 @@ if (isMain) {
       // Hand the ACP helpers over directly: facet.js is still mid-evaluation
       // (this top-level await), so work-session cannot import back into it.
       const code = await workMain(rawArgs.slice(1), {
-        acp: { openAcpSession, claudeAcpCredential, resolveProvider },
+        // pack helpers ride along too: a duty card opens its ACP session with the
+        // pack persona + mcpServers, and work-session must NOT import facet.js
+        // back while this module is mid-evaluation (it would deadlock). Passing
+        // resolvePack/preparePackTurn/packMcpPlan/loadCredentials here is what
+        // makes `facet work` speak the same pack context `facet chat` speaks.
+        acp: {
+          openAcpSession,
+          claudeAcpCredential,
+          resolveProvider,
+          resolvePack,
+          preparePackTurn,
+          packMcpPlan,
+          loadCredentials,
+        },
       });
+      process.exit(code);
+    }
+    // `facet capability <catalog|resolve>` — 能力集装配的用户面（capability-set/1）：
+    // 从 pack 的能力清单按目标+角色+权限+预算装配最小充分集并给出带摘要的快照。
+    // 同 work 一样的早期拦截，不进 parseArgs。
+    if (rawArgs[0] === "capability") {
+      const { capabilityMain } = await import("./capability-commands.mjs");
+      const code = await capabilityMain(rawArgs.slice(1));
+      process.exit(code);
+    }
+    // `facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume>`
+    // — FACET 目标驱动自迭代控制面（goal-loop/1）。早期拦截，不进 parseArgs。
+    if (rawArgs[0] === "goal") {
+      const { goalMain } = await import("./goal-commands.mjs");
+      const code = await goalMain(rawArgs.slice(1));
+      process.exit(code);
+    }
+    // `facet narrative <list|show|sync|read|digest|export>` — 持续工作叙事
+    // （work-narrative/1）：权威台账投影、摘要、未读与导出。早期拦截。
+    if (rawArgs[0] === "narrative") {
+      const { narrativeMain } = await import("./narrative-commands.mjs");
+      const code = await narrativeMain(rawArgs.slice(1));
       process.exit(code);
     }
     // `facet task <list|show|ask|cancel>` — 与看板同源的台账命令族

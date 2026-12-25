@@ -151,3 +151,196 @@ node scripts/steward-duty-run.mjs --duty tide-watch --harness doubao --json
 真实轮验证（2026-12-24 00:35）：`--duty tide-watch --harness doubao` 解析到 planner，52.0s 返回契约 JSON `status=issue`（pump 心跳 78ms、18 个 slot worker、tide-run-backlog 存活均健康；但磁盘可用 2.48GiB、load15 14.65、swap 75%、openWaves 15 仅展开 6 条明细），escalate 给 steward 并给出 A–E 5 个选项、`needsUserDecision=true`，报告落盘。
 
 接线边界：本节固化「工作流 CLI + 报告」；把 pack+role 做成 `facet work` harness 执行器的内建执行器（work card `input.duty` → `planDutyRun`）另立 change；`facet work` 定时器接线后即可替代外部 cron 触发。
+
+## 5. 永忆 / 知库接线（值守的记忆）— `lib/steward-memory-bridge.js`
+
+没有这一层时，每轮值守都是「失忆」的：报告只落本地 JSON，读不到上一轮结论，判词也不进永忆。本节说明怎么接、缺什么会怎样。
+
+### 5.1 声明面（pack 维度）
+
+`packs/facet-steward-team/manifest.json` 与 `docs/fleet-templates/facet-steward-team.seed.json` 顶层声明：
+
+- `memory` 四轴（`store.home="member"`、`read.scope="own+shared"`、`read.budget=1200`、`write.authority="private"`）与 `process={distill:"on"}`；
+- `mcpServers`：`fd-memory`（`memory_query` / `memory_recent` / `memory_read_page` / `memory_overview` / `memory_handoff_list` / `memory_write_page` / `memory_handoff_begin` / `memory_handoff_accept`）、`library`（`list_library` / `search_library` / `read_document` / `fetch_document_file`）与 `zhiyu-manager`（`zhiyu_rooms_read` 等知语协作面）；
+- `toolkits`：`memory` → `fd-memory`、`library` → `library`、`zhiyu` → `zhiyu-manager`、`fleet` → `fleet`（`report_status` / `escalate` / `dispatch_post` / `decision_queue` / `decision_resolve` / `decision_escalate_to_owner`）、`steward` → `steward`（`steward_profile_read` / `steward_remember` / `steward_market_search`）；
+- 岗位绑定：五岗都有 `memory/library/zhiyu`；主理人另挂 `fleet` + `steward`（派活/升级/拍板队列与业务档案），寻队官另挂 `steward`（市场寻队与业务画像读取），计划官/军师/书记不挂 `fleet`/`steward`（岗位分工在 `serving.card.skills` 的 watch.* 能力与 toolbox 最小权限里同时收口）。
+- 其中 `memory` 是值守轮前 recall / 轮后 record 的读写面；`library`/`zhiyu` 供值守会话作知库检索与知语协作；`fleet`/`steward` 供主理人交互会话执行派活、升级、拍板与业务档案操作。
+
+`read.budget` 就是轮前注入的上限：`formatMemoryContext` 按它截断并自报「已截断」。
+
+### 5.2 岗位令牌（agent 维度隔离）
+
+五个岗位各用自己的令牌，命名空间 `d/facet-steward-team/<agent>`——同一枚令牌会让五个岗位的写入混成一个身份。令牌文件 `~/.facet/steward-duty/role-tokens.json`（0600，`STEWARD_ROLE_TOKENS_PATH` 覆盖）：
+
+```json
+{
+  "pack": "facet-steward-team",
+  "roles": {
+    "planner": { "project": "d/facet-steward-team/planner", "token": "…" }
+  }
+}
+```
+
+铸造（沿用平台的 deployment 令牌面，本 change 不自动铸真令牌）：
+
+```bash
+yongyi token mint --kind deployment --namespace d/facet-steward-team/planner
+# 把返回的 token 写进上面那句 roles.planner.token，文件 0600
+```
+
+解析顺序（`resolveStewardRoleToken`）：`STEWARD_ROLE_TOKEN_<ROLE>` env → 共享令牌（**仅** `STEWARD_ALLOW_SHARED_TOKEN=1` 时，`source="shared-env"`）→ `role-tokens.json[role].token` → 都没有返回 `null`。共享租户令牌默认**不**顶替岗位身份：那是五个岗位互相串写的入口。
+
+### 5.3 一轮里的两个时点
+
+1. **轮前 recall**：`memory_query`（duty + role 关键词）+ `memory_recent`（`filter.metadata.kind="steward-duty"`，本岗自己的近几轮判词）两腿，知库经注入的 client 检索。结果压成 ≤ `read.budget` 的「已有记忆与知识（轮前检索）」段，插在只读硬约束之后、输出契约之前。
+2. **轮后 record**：报告真的落盘之后，只对 `validated && status∈{healthy,issue}` 写一条永忆页（标题含 duty/stamp，正文带 `reportPath` / summary / changes / evidence，`metadata.kind="steward-duty"` 供下一轮 recent 腿找回）。`unknown` 永不写入——unknown 不是结论。
+
+同一轮里令牌同时进 ACP 子进程 env（`YONGYI_TOKEN_<HARNESS>` + `FACET_MEMORY_TOKEN`），`facet/cli/acp-obligations.mjs` 据此挂上 `fd-memory`（http）与 `library`（stdio）两条义务 MCP 行——值守会话自己也能查记忆/知库，不必等桥喂。
+
+### 5.4 降级语义（写在报告里，不猜）
+
+报告 `steward-duty-report/1` 新增可选 `memory` 字段（不删旧字段，向后兼容）：
+
+| 情形 | `memory` 关键字段 | 值守结果 |
+|---|---|---|
+| 正常 | `wired:true, role, project, recalled:{memories,knowledge,skipped}, written:true, page` | 不变 |
+| `--no-memory` | `wired:false, reason:"disabled-by-flag"` | 不变（不 recall、不注入 env、不写） |
+| 无令牌 / 令牌文件缺 | `wired:false, reason:"no-role-token"` | 不变（照常只读值守） |
+| 永忆/知库不可达 | `wired:true, recalled.skipped:[{reason:"memory-unreachable"}]`，`written:false` + `skipped` | 不变（判词与退出码由原契约决定） |
+| 判词 `unknown` / 契约失败 | `written:false`，`skipped:[{reason:"not-recordable"}]` | 不变（不归档） |
+| `--no-write` / 落盘失败 | `written:false`，`skipped:[{reason:"report-not-persisted…"}]` | 不变 |
+
+知库轮前检索没有注入 client 时记 `skipped:[{source:"fd-knowledge",reason:"no-knowledge-client"}]`（兼容旧桥字段名）——本轮的知识访问由会话里的 `library` 工具包承担，桥不假装查过。
+
+### 5.5 升级闭环（escalate → 主理人收件箱）
+
+校验通过且 `status=issue` 的 verdict 只要带 `escalate` 或 `needsUserDecision=true`，`runStewardDutyRound` 在轮后通过平台 `agent_messages`（`lib/steward-duty-escalation.js`）投一条 `form=alert` 给主理人收件箱：
+
+- `from = agent:facet-steward-team/<本次 assignee>`，`to = agent:facet-steward-team/steward`；
+- `refs` 带 `duty:<duty>` / `report:<报告路径>` / `task:<work task id>`（如有）；
+- `dedupeKey = steward-duty:<duty>:<问题+选项指纹>`：同一问题未结案前重复出现只累加 `occurrences`，不刷屏；
+- 结果写入报告 `escalationDelivery`（`queued` / `created` / `merged` / `id` / `skipped`），不改变 verdict 与退出码；`unknown`/契约失败/未落盘报告不投递；`STEWARD_ESCALATION=0` 或 `--no-escalation` 可关闭；无消息存储目标时 `skipped:"no-message-store"` 降级。
+
+主理人收件箱读面：`GET /api/agent-messages?to=agent:facet-steward-team/steward`（或 `facet msg inbox --to agent:facet-steward-team/steward`）。
+
+### 5.6 验证
+
+```bash
+node --test test/steward-team-memory-wiring.test.mjs test/steward-duty-workflow.test.mjs test/steward-duty-escalation.test.mjs
+node scripts/test-facet-steward-team.mjs
+```
+
+桥面（请求形状、去重、有界、门、降级）全部注入 fetch / client，离线可跑；runner 的三条降级路径用假 `facet` 二进制跑完整一轮（`--no-memory` / 无令牌 / `--memory-url http://127.0.0.1:1/mcp` 必拒连），断言判词与退出码不变；升级投递用临时 sqlite `agent_messages` fixture 断言入箱、去重与报告字段。真 fd-memory / PG 收件箱的联通验证不在单测里做。
+
+## 6. 定时值守卡（facet work 30 分钟 tide-watch）
+
+值守的节奏住在 `facet work` 账本里，不靠 fleet cadence，也不新增逐岗 launchd cron：
+
+- 30 分钟 `tide-watch` 卡模板：`packs/facet-steward-team/work-cards/tide-watch.card.json`（id `steward-tide-watch`，`requires.kinds=["harness"]`、`requires.capabilities=["steward-duty"]`，`input.duty="tide-watch"`，`deadline.seconds_max=420`）。
+- `tide-diagnose` 手工/issue 触发卡模板：`packs/facet-steward-team/work-cards/tide-diagnose.card.json`（无 `cadence`，按需 `declare` + 手动 `run-now`/tick）。
+- **cadence 真实形状**是 `{"every":{"number":30,"unit":"minute"},"anchor":"2026-12-26T00:00:00+08:00"}`（`packages/facet-kernel/src/work.js#parseCadence` 拒绝 `{"every":"30m"}` 字符串写法）；`anchor` 钉在 `+08:00` 整点，所以下一轮落在 Asia/Shanghai `:00/:30` 边界。
+- 真实声明到共享 PG（schema `fleet`，workspace `tide`）：
+
+```bash
+export FACET_WORK_STORE_URL='postgres://chengsishi@127.0.0.1:5432/facet_work?schema=fleet'
+export FACET_WORK_SPACE=tide
+node facet/cli/facet.js work declare --space tide \
+  --card packs/facet-steward-team/work-cards/tide-watch.card.json --json
+```
+
+- 执行驱动 `facet work up` 是平台的 work node（不是值守定时器本身）：本机 launchd `cloud.finddata.facet-work-steward` 保持
+  `facet work up --space tide --node mac-steward-duty --capabilities steward-duty --cwd <runtime> --harness doubao --interval-ms 15000` 常驻；
+  `FACET_WORK_STORE_URL`、`FACET_WORK_SPACE=tide`、`FACET_BIN` 与 `TIDE_PG_*` 由 `/Users/chengsishi/.facet/bin/facet-work-steward-launch.sh` 注入。
+- 卡领取后走 `facet/cli/work-duty-executor.mjs` → 共享 `runStewardDutyRound`（轮前 recall、轮后永忆、升级闭环、30 分钟判词落盘）；单轮有超时护栏（`timeoutMs`，默认 240s 覆盖整个 ACP turn），超时会 `cancel` + `stop` 会话并把本轮写成 `invalid`（不把 `working` 卡无条件留给手工恢复）。租约过期时内核按 `worker_lost` 结算为 `predicate_failed` 并按 cadence 重排。
+
+## 7. 主理人值守台（pack dashboard + monitoring + 只读聚合面）
+
+- 只读聚合接口：`GET /api/steward-duty/overview?limit=12`（`facet/steward-duty-routes.js` + `lib/steward-duty-overview.js`），鉴权姿态与 `/api/goal/loops` 相同（本地 posture 匿名视图为 local owner，托管模式匿名 401），返回：
+  - `counts` / `latest` / `recent`：`~/.facet/data/steward-duty/reports/*.json` 的最近判词、近 24h 轮次、健康/问题/未知计数；超过 2 小时没有新报告会显式标 `stale:true`，不把旧健康报告当实时健康；
+  - `escalations.live`：主理人收件箱 `agent:facet-steward-team/steward` 未结升级（`open/acked/answered`）；`escalations.recent` 是各轮报告里的投递记录（收件箱不可达时仍可读）；
+  - `workCard`：共享 `facet work` 账本里 `steward-tide-watch` 卡的真实 `state / nextAt / lastRunState / runs`（读不到时如实降级）。
+- Pack 多看板：`packs/facet-steward-team/manifest.json` 的 `dashboards[]` 声明 `steward-duty-console`（`web/index.html`，标题「主理人值守台」）；源文件在 `packs/facet-steward-team/dashboard/web/index.html`，用 `node scripts/sync-steward-dashboard.mjs`（`--check` 检查漂移）把源文件字节级嵌进 manifest 的 `files`。看板打开后直接拉 `/api/steward-duty/overview`，30 秒自动刷新；接口不可用时保持诚实未知态。
+- `manifest.monitoring` 写明值守异常判据（issue/unknown、报告超过 2 小时未更新、未结升级或重复增长、卡 paused/abandoned/nextAt 过期未领取、记忆闭环异常）与升级口径，默认 `severity_default:"high"`、`notify:"proposal-channel"`。
+- 本地可见面同步：把更新后的 `packs/facet-steward-team/manifest.json` 放进本地 facet 的 `packs/facet-steward-team/` 并重启 `cloud.finddata.facet-broker`（boot 的 builtin fleet pack bootstrap 会重装 pack、物化 dashboard 资产）；本地预览入口 `/api/pack-dashboard/facet-steward-team/steward-duty-console/`。
+
+验证命令：
+
+```bash
+node --test test/steward-duty-overview.test.mjs test/steward-duty-work-cards.test.mjs test/steward-duty-workflow.test.mjs
+node scripts/sync-steward-dashboard.mjs --check
+node scripts/test-facet-steward-team.mjs
+```
+
+## 8. `watch.act`：受策略门控的最小修复执行器（openspec: `steward-watch-act`）
+
+第 4–7 节的值守默认**只读**：发现问题只写 `issue` + `escalate`。本节是那道「能不能自己动手」的闸——默认仍是只读，只有三个条件同时成立才允许执行一个**闭合目录内**的 `tide` 子命令：
+
+1. **能力门**：动作执行者是 `escalate.to` 指名的岗位（正常就是 `steward`），按 manifest 的 `agents[].serving.card.skills` 解析；首版只有 `steward` 持有 `watch.act`，planner/strategist/scribe/scout 一律 `deny`。
+2. **策略门**：`~/.facet/data/steward-duty/act-policy.json`（`STEWARD_ACT_POLICY_PATH` 或 `--policy <path>` 覆盖）显式写 `mode:"act"` 并把动作列入 `allowedActions`。文件缺失 / 不可读 / 坏 JSON / 未知 schema / 非法 mode → 按 `mode:"advise"`，拒绝一切执行。
+3. **运行门**：调用方显式传 `--act`（CLI）或卡输入 `input.duty.act:true`（facet work 值守卡）。未传时**连策略文件都不读**——「零写操作」不依赖策略内容。
+
+任何一门不满足 → 只把 `escalate.suggestedAction` 留在报告里并升级，exec 调用次数为 0。当前 `steward-tide-watch` 卡与 runner 默认均不传运行门，因此在改卡/传 `--act` 前保持只读。
+
+### 8.1 策略文件
+
+```json
+{
+  "schema": "steward-act-policy/1",
+  "mode": "act",
+  "allowedActions": ["tide-requeue", "tide-pool-resume"],
+  "deniedActions": [],
+  "maxActionsPerRound": 2
+}
+```
+
+`mode` ∈ `advise | dry-run | act`；`deniedActions` 优先于 `allowedActions`；`maxActionsPerRound` 默认 1、上限 5（dry-run 预演也占额度）。文件默认由主人手写，代码不会自动创建或改成 act。
+
+### 8.2 动作目录（闭集）
+
+| `type` | 实际 argv（`execFileSync("tide", argv)`，无 shell） | `target` 规则 |
+|---|---|---|
+| `tide-requeue` | `requeue <taskId> --reason <reason> --json` | taskId `^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$` |
+| `tide-pool-resume` | `pool resume <changeId> --json` | changeId `^[a-z0-9][a-z0-9-]{0,95}$` |
+| `tide-pool-promote` | `pool promote <taskId> --json` | taskId 同上 |
+
+策略文件只能选「允许哪几个 type」，不能自带命令或参数。`reason` 压成单行、≤200 字符，作为单个 argv 元素传入。以下动作即使写进 `allowedActions` 也一律拒绝（硬编码拒绝表）：`psql` / `sql` / `git-merge` / `pool pause|drain`（降并发）/ `cancel` / `kill` / `sudo` / 写文件 / 任意 shell。`target` 含 `;`、`$()`、`|`、反引号、空白、`/`、`..` 或与上面正则不符 → `deny`，连 argv 都不构造。
+
+### 8.3 用法与报告
+
+```bash
+# 默认只读（不读策略、不执行任何命令）
+node scripts/steward-duty-run.mjs --duty tide-watch --harness doubao
+
+# 允许本轮执行策略白名单内的最小修复（CLI 运行门）
+node scripts/steward-duty-run.mjs --duty tide-watch --harness doubao --act
+node scripts/steward-duty-run.mjs --duty tide-watch --act --policy ~/.facet/data/steward-duty/act-policy.json
+
+# facet work 值守卡：在卡输入 input.duty 对象里显式加 "act": true（默认 false，仍受策略门/能力门约束）
+```
+
+建议节奏：先 `dry-run` 跑几轮看报告里的 argv 是否合意，再改 `mode:"act"` 并显式打开运行门。
+
+`steward-duty-report/1` 新增可选 `watchAct`（`lib/steward-duty-workflow.js::runWatchActForDutyRound`，CLI 与 facet work 值守执行器共用同一份）：
+
+```json
+{
+  "enabled": true,
+  "mode": "act",
+  "actor": "steward",
+  "reason": "policy-loaded",
+  "decisions": [{ "type": "tide-requeue", "target": "abc123", "decision": "execute", "code": "ALLOWED", "reason": "allowed", "argv": ["requeue","abc123","--reason","pump stalled","--json"] }],
+  "executed":  [{ "type": "tide-requeue", "target": "abc123", "argv": ["requeue","abc123","--reason","pump stalled","--json"], "decision": "execute", "ok": true, "exitCode": 0, "at": "2026-12-24T01:00:00.000Z" }]
+}
+```
+
+- `enabled:false` 时 `mode:null`、`decisions/executed` 为空，`reason` 说明哪道门关着：`act-flag-off`（未传运行门）/ `contract-invalid`（契约不通过，退出 1）/ `status-healthy`、`status-unknown`（判词不需要动手）/ `no-suggested-action`（issue 但没给建议动作）。策略缺失时 `mode:"advise"`，决策记 `POLICY_ADVISE`。
+- `escalate.suggestedAction = {type,target,reason}` 是契约的一部分：缺字段 / 非字符串算**契约失败**（运行器退出 1，且不执行任何动作）。
+- **动作失败不改写判词**：`tide` 非 0 退出/超时/抛错都记 `ok:false` + `exitCode` + `stderr` 摘要，round 仍是原来的 `issue` 与退出码 3。
+- **人工接管**：想立刻停手就把策略改回 `mode:"advise"`（或删文件）或关闭运行门（`--act` 不传 / 卡 `act:false`），下一轮生效；已执行的 argv 全部在 `report.watchAct.executed`，可逐条复核。
+
+### 8.4 验证
+
+```bash
+node --test test/steward-watch-act.test.mjs test/steward-team-duty.test.mjs test/steward-duty-workflow.test.mjs test/facet-work-duty-executor.test.mjs
+node scripts/test-facet-steward-team.mjs
+```

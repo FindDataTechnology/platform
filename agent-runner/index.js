@@ -174,13 +174,20 @@ let bridgeStatusProvider = null;
 // to the model as "this pack has no fleet tools" — the silent failure this
 // change exists to remove) and leaves a status file that can be judged.
 if (config.fleetBridgeUrl && config.fleetBridgeToken) {
-  const { startRunnerFleetBridge, scheduleRunnerFleetBridgeRecovery, fleetBridgeLastStatus } = await import("./fleet-bridge.js");
+  const { startRunnerFleetBridge, scheduleRunnerFleetBridgeRecovery, fleetBridgeLastStatus, createRunnerFleetRbacAdapter } = await import("./fleet-bridge.js");
   bridgeStatusProvider = () => fleetBridgeLastStatus();
+  // 统一权限内核 v1.1：Runner 共享 MCP host 把 tools/call 送回平台统一裁决。
+  // 平台策略读面/网络异常时 adapter 自身 fail-closed；RUNNER_FLEET_RBAC=0 回滚。
+  const fleetRbac =
+    config.fleetBridgeRbac !== false
+      ? createRunnerFleetRbacAdapter({ url: config.fleetBridgeUrl, token: config.fleetBridgeToken, log: console })
+      : null;
   manager.fleetBridge = await startRunnerFleetBridge({
     url: config.fleetBridgeUrl,
     token: config.fleetBridgeToken,
     homeRoot: config.homeRoot,
     log: console,
+    rbac: fleetRbac,
   });
   // The boot probe races the platform rollout window (measured live three
   // times: the pod boots inside the roll, the probe fails, the bridge stays
@@ -188,7 +195,11 @@ if (config.fleetBridgeUrl && config.fleetBridgeToken) {
   // flips the handle in place and the next composed home picks the rows up
   // with no restart.
   if (!manager.fleetBridge?.origin) {
-    scheduleRunnerFleetBridgeRecovery(manager.fleetBridge, { homeRoot: config.homeRoot, log: console });
+    scheduleRunnerFleetBridgeRecovery(manager.fleetBridge, {
+      homeRoot: config.homeRoot,
+      log: console,
+      rbac: fleetRbac,
+    });
   }
 }
 

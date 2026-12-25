@@ -22,6 +22,9 @@ import { DomainDetailView } from "./DomainDetailView";
 import { FleetsView } from "./FleetsView";
 import { RbacView } from "./RbacView";
 import { InfraView } from "./InfraView";
+// 交流中心（add-facet-comm-center 1.2）：账本人面复用 platform 同一页（@ 指进 web/src），
+// facet 不复制页面；只把 refs 链接从平台路径 /tide?... 改写成 hash 路由 #/tide?...。
+import { CommCenterPage } from "@/pages/CommCenterPage";
 import { DashboardHubView } from "./DashboardHubView";
 import { HumanBoardView } from "./HumanBoardView";
 import type { FleetView as HumanFleetView } from "./HumanBoardView";
@@ -59,7 +62,7 @@ import { CopilotHost } from "./CopilotHost";
 // the view level — anonymous viewers get login guidance per pane, so the
 // provider pane (browser-local) stays viewable and #/settings never bounces
 // to the intro landing.
-type View = "intro" | "chat" | "infra" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "mine" | "curate" | "studio" | "fleets" | "tide" | "dashboards" | "settings" | "rbac" | "legalTerms" | "legalPrivacy";
+type View = "intro" | "chat" | "infra" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "mine" | "curate" | "studio" | "fleets" | "tide" | "dashboards" | "settings" | "rbac" | "comm" | "legalTerms" | "legalPrivacy";
 
 /** Identity probe result, in THREE states, and the difference matters:
  *    undefined — the probe has not answered yet (paint nothing identity-gated)
@@ -99,6 +102,8 @@ const VIEW_HASH: Record<View, string> = {
   infra: "#/infra",
   legalTerms: "#/legal/terms",
   legalPrivacy: "#/legal/privacy",
+  // 交流中心（add-facet-comm-center）：agent_messages 唯一账本的人面。
+  comm: "#/comm",
 };
 
 /** Hash → view, gated by identity; unknown/empty/unauthorized fall back to intro.
@@ -155,7 +160,7 @@ function hashFleetView(hash: string): FleetView {
   const [path, q] = hash.split("?");
   if ((path !== "#/fleets" && path !== "#/tide") || !q) return "attention";
   const v = new URLSearchParams(q).get("view");
-  return v === "agents" || v === "lanes" || v === "stories" || v === "activity" || v === "config" || v === "boards" ? v : "attention";
+  return v === "agents" || v === "lanes" || v === "stories" || v === "activity" || v === "config" || v === "boards" || v === "evidence" ? v : "attention";
 }
 
 // `boards` widens the human-board sub-view union owned by HumanBoardView;
@@ -192,6 +197,8 @@ function viewFromHash(hash: string, user: WhoamiUser): View {
   if (path === "#/rbac") return user ? "rbac" : "intro";
   // 平台基础层（facet-infra-observability）：签入后可读六层快照；匿名深链退回 intro。
   if (path === "#/infra") return user ? "infra" : "intro";
+  // 交流中心：签入即可读账本投影；匿名深链退回 intro（API 本身也 401）。
+  if (path === "#/comm") return user ? "comm" : "intro";
   if (path === "#/curate") return user?.admin ? "curate" : "intro";
   return "intro";
 }
@@ -787,6 +794,7 @@ export function App() {
   // claimed the market on every page — and it ignored the locale entirely. The
   // labels are the same task names the entry row and the account menu use, so a
   // view cannot end up with three names.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-center the active tab when the hash or signed-in tab set changes (read from the DOM)
   useEffect(() => {
     const nav = facetTabsRef.current;
     if (!nav || nav.scrollWidth <= nav.clientWidth) return;
@@ -856,7 +864,7 @@ export function App() {
   // once signed in (local owner included).
   const tabs: View[] = [
     "chat",
-    ...((user ? ["infra", "studio", "dashboards", "fleets", "rbac"] : []) as View[]),
+    ...((user ? ["infra", "studio", "dashboards", "fleets", "rbac", "comm"] : []) as View[]),
   ];
 
   // Author-only and admin-only surfaces live behind the account control
@@ -1192,6 +1200,11 @@ export function App() {
           )}
           {view === "rbac" && <RbacView />}
           {view === "infra" && <InfraView />}
+          {view === "comm" && (
+            <Container>
+              <CommCenterPage refHref={(href) => (href.startsWith("/") ? `#${href}` : href)} />
+            </Container>
+          )}
           {view === "settings" && (
             <SettingsView pane={settingsPane} user={user} loginEnabled={loginEnabled} />
           )}

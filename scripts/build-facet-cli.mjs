@@ -27,6 +27,7 @@
 
 import { spawnSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { builtinModules } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isEntrypoint } from "./lib/entrypoint.mjs";
@@ -100,7 +101,11 @@ export function bundleSelfSufficiencyProblems(bundleText) {
     problems.push('bundle still execs path.join(HOME_DIR, "scripts", …) — no such directory ships');
   }
   for (const name of ["tide-run-backlog.mjs", "tide-pair-repair.mjs", "tide-env-round.mjs"]) {
-    if (!text.includes(`"scripts/${name}"(`)) problems.push(`bundle does not inline scripts/${name}`);
+    // Pretty bundles carry `"scripts/x.mjs"()`; minified ones fold the prefix
+    // into the loader map as `"x.mjs":()=>…`. Either spelling proves the
+    // script module was really inlined.
+    const inlined = text.includes(`"scripts/${name}"`) || text.includes(`"${name}":`);
+    if (!inlined) problems.push(`bundle does not inline scripts/${name}`);
   }
   return problems;
 }
@@ -111,6 +116,35 @@ export function assertBundleSelfSufficient(bundleText) {
   if (problems.length) {
     throw new Error(`build-facet-cli: bundle is not self-sufficient for the tide exec subcommands:\n  ${problems.join("\n  ")}`);
   }
+}
+
+/**
+ * Bare packages imported by a built bundle that are NOT declared in
+ * facet/cli/package.json. Both bundles run with `--packages=external` (board)
+ * or keep heavy/native modules external (facet.js), so every bare import must
+ * resolve after `npm i -g @finddatatechnology/facet`; undeclared ones only work
+ * in the dev checkout by accident (measured 2026-12-25: shipped board died with
+ * `Cannot find package 'multer'` because multer lived only in the repo root).
+ */
+export function undeclaredBundleDependencies(bundleText, pkg) {
+  const declared = new Set([
+    ...Object.keys(pkg?.dependencies ?? {}),
+    ...Object.keys(pkg?.peerDependencies ?? {}),
+  ]);
+  const builtins = new Set(builtinModules.flatMap((m) => [m, m.replace(/^node:/, "")]));
+  const missing = new Set();
+  // Match real static import statements in both pretty and minified bundles —
+  // `import {a} from "x";` and `import{a}from"x";` — never random strings in
+  // error templates (the minified bundle is one long line, so ^-anchored
+  // patterns missed every import after the first).
+  for (const match of String(bundleText ?? "").matchAll(/(?:^|;)\s*import\s+(?:[^;'"`]*?\s*from\s*)?["']([^"']+)["']/gm)) {
+    const spec = match[1];
+    if (!spec || spec.startsWith(".") || spec.startsWith("/") || spec.startsWith("node:") || spec.startsWith("file:")) continue;
+    if (spec.startsWith("data:") || spec.startsWith("http:") || spec.startsWith("https:")) continue;
+    const name = spec.startsWith("@") ? spec.split("/").slice(0, 2).join("/") : spec.split("/")[0];
+    if (!builtins.has(name) && !declared.has(name)) missing.add(name);
+  }
+  return [...missing].sort();
 }
 
 // ── First-party guide snapshot (tide-portable-onboarding 2.2) ──────────────
@@ -182,6 +216,11 @@ const pkgDir = path.join(repoRoot, "facet", "cli");
 
 const distDir = path.join(pkgDir, "dist");
 const bundle = path.join(distDir, "facet.js");
+// facet-pack-slim-no-board: the board host bundle + platform SPA are opt-in
+// (FACET_BUILD_BOARD=1, local debugging); the published CLI ships core only.
+const buildBoard = process.env.FACET_BUILD_BOARD === "1";
+const boardOut = path.join(distDir, "board", "index.js");
+const boardStageDirs = buildBoard ? [path.dirname(boardOut)] : [];
 
 const esbuildBin = [
   process.env.FACET_ESBUILD,
@@ -256,6 +295,9 @@ const build = spawnSync(
     "--format=esm",
     "--target=node20",
     "--log-level=warning",
+    // facet-pack-slim-no-board: keep names readable (stack traces) but drop
+    // whitespace/comments so the published core bundle fits the 4 MiB budget.
+    "--minify",
     // Declared runtime `dependencies` (from package.json) must NOT be bundled:
     // they resolve from the installed package at run time. Current facet.js
     // imports @deepseek-ai/* and @finddatatechnology/* at top level (the
@@ -270,6 +312,12 @@ const build = spawnSync(
     // global 0.5.3 bundle broke every tide subcommand this way). It must stay
     // external and be declared as a runtime dependency.
     "--external:better-sqlite3",
+    // pg is a native-adjacent CommonJS driver: bundled into ESM it throws
+    // `Dynamic require of "events" is not supported` (measured 2026-12-25 via
+    // `facet tide flow summary|resolve`, whose PG read goes through
+    // lib/tide-change-store.js). Keep it external like better-sqlite3; the
+    // pg-sync worker already loads it dynamically from the install tree.
+    "--external:pg",
     // acpx is a declared runtime dependency (flotilla adapter resolves it by
     // dynamic import at run time with an exact-pin check); bundling it is both
     // wrong and unbuildable (its exports map hides acpx/runtime at build time).
@@ -284,13 +332,13 @@ if (build.status !== 0) {
   process.exit(build.status ?? 1);
 }
 
+if (buildBoard) {
 // ── Second entry: the board host (openspec: facet-core-package) ─────────────
 // `facet board` serves the core HTTP surface; without a dist/board entry every
 // PUBLISHED install could not boot it (boardServerEntry found nothing and told
 // the user to run from the repo). boardServerEntry already prefers
 // dist/board/index.js — this build step is what puts it there. express stays
 // external (declared dependency) for the same native/dep reasons as above.
-const boardOut = path.join(distDir, "board", "index.js");
 mkdirSync(path.dirname(boardOut), { recursive: true });
 const boardBuild = spawnSync(
   esbuildBin,
@@ -310,6 +358,25 @@ if (boardBuild.status !== 0) {
   console.error(boardBuild.stdout || "");
   console.error(boardBuild.stderr || "build-facet-cli: board bundle failed with no output");
   process.exit(boardBuild.status ?? 1);
+}
+// Externalized imports must be declared runtime deps: the packaged tarball
+// installs only facet/cli/package.json dependencies (npm i -g), so an import
+// satisfied only by the repo-root node_modules dies on a clean machine.
+{
+  const facetPkg = JSON.parse(readFileSync(path.join(pkgDir, "package.json"), "utf8"));
+  const problems = [];
+  for (const [label, file] of [
+    ["dist/facet.js", bundle],
+    ["dist/board/index.js", boardOut],
+  ]) {
+    const missing = undeclaredBundleDependencies(readFileSync(file, "utf8"), facetPkg);
+    if (missing.length) problems.push(`${label}: ${missing.join(", ")}`);
+  }
+  if (problems.length) {
+    console.error("build-facet-cli: bundle imports packages not declared in facet/cli/package.json dependencies:");
+    for (const p of problems) console.error(`  · ${p}`);
+    process.exit(1);
+  }
 }
 // The board bundle is a SECOND root: lib/runtime-profiles.js resolves
 // `./runtime-profiles.json` via import.meta.url, which lands beside
@@ -363,6 +430,7 @@ for (const name of ["harness-catalog.json", "runtime-profiles.json", "builtin-ca
     console.warn("[build-facet-cli] web/dist absent — the published board will serve the API without the page shell (run the web build first; local-first dashboard needs it)");
   }
 }
+}
 
 // Import-time assets: read via `new URL("./<name>.json", import.meta.url)` in
 // the bundled modules, so they must sit beside the bundle — not beside the
@@ -377,12 +445,37 @@ for (const name of ["harness-catalog.json", "runtime-profiles.json", "builtin-ca
 // 2026-12-20 巡检 #29 实证：缺它时 PG 后端下 bundle 的每个查询等 120s 超时后回空
 // （facet tide blueprint list 全 0、budget status 卡死）。构建冒烟只跑 SQLite
 // （TIDE_DB）所以永远抓不到，故在构建期直接断言 worker 已落盘。
-for (const dest of [distDir, path.dirname(boardOut)]) {
+for (const dest of [distDir, ...boardStageDirs]) {
   // worker imports ./pg-sync-result.js (shapeResult for multi-statement PG
   // results) — copy both or the worker dies at import time in dist.
   for (const name of ["pg-sync-worker.js", "pg-sync-result.js"]) {
     const src = path.join(repoRoot, "lib", name);
     if (existsSync(src)) copyFileSync(src, path.join(dest, name));
+  }
+}
+// 缺 worker / 空文件不许静默发版：上面既已拷贝，这里逐个复核产物落盘。
+for (const dest of [distDir, ...boardStageDirs]) {
+  for (const name of ["pg-sync-worker.js", "pg-sync-result.js"]) {
+    if (!existsSync(path.join(repoRoot, "lib", name))) continue;
+    const out = path.join(dest, name);
+    if (!existsSync(out) || statSync(out).size === 0) {
+      console.error(`[build-facet-cli] missing ${out} — bundled pg-sync worker would stall PG queries`);
+      process.exit(1);
+    }
+  }
+}
+
+// facet-work 的 postgres 后端（work-store.js → pg-wire.js）同样按 import.meta.url
+// 起 `new Worker(new URL("./pg-wire-worker.js", import.meta.url))`；bundle 后
+// HERE=dist → 把 facet-kernel 的 pg-wire-worker.js 拷到 dist/ 与 dist/board/，
+// 否则 `facet work --store postgres://…` 在装上之后每次查询都会 20s 连接超时。
+for (const dest of [distDir, ...boardStageDirs]) {
+  const src = path.join(repoRoot, "packages", "facet-kernel", "src", "pg-wire-worker.js");
+  if (existsSync(src)) {
+    copyFileSync(src, path.join(dest, "pg-wire-worker.js"));
+  } else {
+    console.error(`[build-facet-cli] missing ${src} — facet work postgres store will not connect from the bundle`);
+    process.exit(1);
   }
 }
 
@@ -443,6 +536,7 @@ if (smoke.status !== 0 || /Dynamic require/.test(smokeOut)) {
   process.exit(smoke.status ?? 1);
 }
 
+if (buildBoard) {
 // The board bundle inlines lib/*, whose import-time assets (`new URL("./x.json",
 // import.meta.url)`) resolve BESIDE the bundle — i.e. dist/board/ — not dist/.
 // Mirror the same three JSON tables so the host can boot from its own directory.
@@ -514,6 +608,7 @@ if (boardSmoke.status !== 0) {
   console.error("build-facet-cli: dist/board/index.js cannot boot (GET /api/tide/tasks != 200) — refusing to ship.");
   console.error(`${boardSmoke.stdout ?? ""}${boardSmoke.stderr ?? ""}`.split("\n").slice(-25).join("\n"));
   process.exit(boardSmoke.status ?? 1);
+}
 }
 
 // Self-sufficiency gate (facet-cli-tide-script-selfsufficiency 4.1): the three

@@ -25,6 +25,7 @@
 //              user-added/removed posts are preserved, targets are never
 //              reassigned, orchestration is never overwritten
 import { parseFleetTemplate, resolveFleetTemplateParams, MEMBER_RUNTIME_FIELDS } from "./fleet-template.js";
+import { compileTemplateRbac } from "../lib/team-rbac.js";
 import { validateOrchestration } from "./fleet-orchestration.js";
 // The pack's `process` axis becomes the pack memory root's policy (add-pack-
 // memory-declaration 4.1). Landing a team must never depend on memory being
@@ -214,6 +215,14 @@ export async function provisionFleetFromTemplate({
   const input = parseTemplateInput(manifest, params);
   if (!input.ok) return input;
   const template = input.template;
+  // 建队期 RBAC 编译（team-builder us-tb-rbac-by-preference）：四层取交集后
+  // 随岗位持久化；模板声明了任一 RBAC 段才写，旧模板行为字节不变。
+  let rbacByRef = null;
+  if (template.rbac || template.members.some((m) => m.rbac !== undefined)) {
+    const compiled = compileTemplateRbac({ templateRbac: template.rbac ?? null, members: template.members, manifest });
+    if (!compiled.ok) return { ok: false, error: compiled.error, code: "team_rbac_unknown_permission" };
+    rbacByRef = compiled.byMemberRef;
+  }
 
   // Dedup anchor (D5): same pack + same owner + still live → the existing
   // fleet is the answer; re-installing a pack must not mint a twin. A newer
@@ -277,6 +286,8 @@ export async function provisionFleetFromTemplate({
       // harness（carry-member-harness 3.1）：声明与宿主执行面相配则原样落地，
       // 不配则置空并点名（harnessDegraded），不静默落默认。
       harness: harnessByRef.get(r.member.ref).value,
+      // 建队期编译好的每岗 RBAC（四层交集）；模板没声明 RBAC 时不写。
+      ...(rbacByRef ? { rbac: rbacByRef[r.member.ref] ?? null } : {}),
     });
   }
 

@@ -112,6 +112,22 @@ export function registerZhiyuImBridgeRoutes(ctx) {
     };
   };
 
+  const bridgeOf = () => ctx.zhiyuImBridge ?? null;
+  const deliveryStateFor = (botId) => {
+    const bridge = bridgeOf();
+    if (!bridge || typeof bridge.deliveryHealth !== "function") {
+      return {
+        state: "unknown",
+        outbox: { pending: 0, dead: 0, delivered: 0, total: 0 },
+        lastError: null,
+        lastFailureAt: null,
+        lastDeliveredAt: null,
+        bridge: { connected: null, disconnectedSince: null, disconnectedMs: null, lastDisconnectedMs: null, outages: 0 },
+      };
+    }
+    return bridge.deliveryHealth(botId);
+  };
+
   app.get("/api/zhiyu-im-bridge/bots/:botId/room", async (req, res) => {
     const email = emailOf(req);
     if (!email) return res.status(401).json({ error: "sign-in required" });
@@ -138,7 +154,90 @@ export function registerZhiyuImBridgeRoutes(ctx) {
       enabled: bot.enabled,
       roomLive,
       outbound: await outboundStateFor(bot),
+      delivery: deliveryStateFor(bot.id),
     });
+  });
+
+  // Outbound reliability face: inspect the durable outbox, replay a single
+  // dead letter, replay all dead letters for a bot, and aggregate comm metrics.
+  app.get("/api/zhiyu-im-bridge/bots/:botId/outbox", (req, res) => {
+    const email = emailOf(req);
+    if (!email) return res.status(401).json({ error: "sign-in required" });
+    const bot = botKnown(req.params.botId);
+    if (!bot) return res.status(404).json({ error: "not found" });
+    const rawState = String(req.query.state ?? "").trim();
+    if (rawState && !["pending", "delivered", "dead"].includes(rawState)) {
+      return res.status(400).json({ error: "state must be pending, delivered or dead" });
+    }
+    const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 100));
+    const bridge = bridgeOf();
+    if (!bridge || typeof bridge.outboxList !== "function") {
+      return res.json({ botId: bot.id, state: rawState || null, items: [], delivery: deliveryStateFor(bot.id) });
+    }
+    const items = bridge.outboxList(bot.id, { state: rawState || null, limit }).map((item) => ({
+      id: item.id,
+      seq: item.seq,
+      chunkIndex: item.chunkIndex,
+      state: item.state,
+      attempts: item.attempts,
+      lastError: item.lastError ?? null,
+      createdAt: item.createdAt ?? item.created_at ?? null,
+      updatedAt: item.updatedAt ?? item.updated_at ?? null,
+      deliveredAt: item.deliveredAt ?? item.delivered_at ?? null,
+      text: item.payload ?? item.text ?? "",
+    }));
+    res.json({ botId: bot.id, state: rawState || null, items, delivery: deliveryStateFor(bot.id) });
+  });
+
+  app.post("/api/zhiyu-im-bridge/bots/:botId/outbox/:id/replay", (req, res) => {
+    const email = emailOf(req);
+    if (!email) return res.status(401).json({ error: "sign-in required" });
+    const bot = botKnown(req.params.botId);
+    if (!bot) return res.status(404).json({ error: "not found" });
+    const bridge = bridgeOf();
+    if (!bridge || typeof bridge.outboxReplay !== "function") {
+      return res.status(503).json({ error: "outbox unavailable" });
+    }
+    const result = bridge.outboxReplay(bot.id, req.params.id);
+    if (!result) return res.status(404).json({ error: "not found" });
+    if (result.replayed && typeof bridge.tickBot === "function") {
+      void bridge.tickBot(bot).catch((err) => console.warn(`[zhiyu-im-bridge] replay tick failed for "${bot.name}": ${err.message}`));
+    }
+    res.json({ ok: true, replayed: Boolean(result.replayed), item: result.row, delivery: deliveryStateFor(bot.id) });
+  });
+
+  app.post("/api/zhiyu-im-bridge/bots/:botId/outbox/replay-dead", (req, res) => {
+    const email = emailOf(req);
+    if (!email) return res.status(401).json({ error: "sign-in required" });
+    const bot = botKnown(req.params.botId);
+    if (!bot) return res.status(404).json({ error: "not found" });
+    const bridge = bridgeOf();
+    if (!bridge || typeof bridge.outboxReplayDead !== "function") {
+      return res.status(503).json({ error: "outbox unavailable" });
+    }
+    const replayed = bridge.outboxReplayDead(bot.id);
+    if (replayed > 0 && typeof bridge.tickBot === "function") {
+      void bridge.tickBot(bot).catch((err) => console.warn(`[zhiyu-im-bridge] replay-dead tick failed for "${bot.name}": ${err.message}`));
+    }
+    res.json({ ok: true, replayed, delivery: deliveryStateFor(bot.id) });
+  });
+
+  app.get("/api/zhiyu-im-bridge/metrics", async (req, res) => {
+    const email = emailOf(req);
+    if (!email) return res.status(401).json({ error: "sign-in required" });
+    const bridge = bridgeOf();
+    const local = bridge && typeof bridge.metrics === "function"
+      ? bridge.metrics()
+      : { counters: {}, outbox: { delivered: 0, dead: 0, failedAttempts: 0, replays: 0, successRate: null }, bridge: { connected: null, disconnectedSince: null, disconnectedMs: null, lastDisconnectedMs: null, outages: 0 } };
+    let gateway = { ok: false };
+    try {
+      const r = await fetchWithTimeout(`${gatewayBase()}/api/zhiyu/metrics`, { headers: machineHeaders(email) }, { timeoutMs: 2500 });
+      if (r.ok) gateway = { ok: true, ...(await r.json().catch(() => ({}))) };
+      else gateway = { ok: false, status: r.status };
+    } catch (err) {
+      gateway = { ok: false, error: redactDetail(err.message) };
+    }
+    res.json({ ...local, gateway });
   });
 
   app.put("/api/zhiyu-im-bridge/bots/:botId/room", express.json({ limit: "8kb" }), async (req, res) => {

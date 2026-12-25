@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>持续工作叙事看板 · Facet</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f5f6f8; --panel: #ffffff; --line: #e3e6eb; --text: #1c2430; --muted: #667085;
+      --accent: #2563eb; --accent-weak: #eff4ff; --ok: #12805c; --ok-bg: #e8f7f0;
+      --warn: #b45309; --warn-bg: #fff5e6; --err: #b42318; --err-bg: #fdecea; --radius: 12px;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif; background: var(--bg); color: var(--text); font-size: 14px; }
+    header { position: sticky; top: 0; z-index: 5; background: rgba(255,255,255,.94); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); padding: 14px 22px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    header h1 { margin: 0; font-size: 17px; letter-spacing: .2px; }
+    header .sub { color: var(--muted); font-size: 12px; margin-left: 8px; }
+    .grow { flex: 1; }
+    .btn { border: 1px solid var(--line); background: #fff; color: var(--text); border-radius: 8px; padding: 7px 11px; font-size: 13px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; }
+    .btn:hover { border-color: #b8c1d1; background: #fafbfc; }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn.primary:hover { background: #1d4ed8; }
+    .btn:disabled { opacity: .55; cursor: default; }
+    .layout { display: grid; grid-template-columns: minmax(340px, 460px) minmax(0, 1fr); gap: 16px; padding: 16px 22px 32px; max-width: 1480px; margin: 0 auto; }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; padding: 12px; } }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+    .filters { padding: 12px 14px; display: flex; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid var(--line); background: #fbfcfd; }
+    .filters select, .filters input { border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 6px 8px; font-size: 13px; color: var(--text); }
+    .filters input[type=search] { flex: 1; min-width: 140px; }
+    .filters label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
+    .list { max-height: calc(100vh - 225px); overflow: auto; }
+    .item { padding: 12px 14px; border-bottom: 1px solid var(--line); cursor: pointer; display: block; transition: background .12s; }
+    .item:hover { background: #f7f9fc; }
+    .item.active { background: var(--accent-weak); box-shadow: inset 3px 0 0 var(--accent); }
+    .item .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .item .title { font-weight: 600; font-size: 13.5px; line-height: 1.35; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .item .summary { color: var(--muted); font-size: 12.5px; margin-top: 5px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .item .meta { color: #98a2b3; font-size: 11.5px; margin-top: 6px; display: flex; justify-content: space-between; gap: 8px; }
+    .badge { display: inline-flex; align-items: center; border-radius: 999px; padding: 1px 7px; font-size: 11px; line-height: 18px; border: 1px solid transparent; white-space: nowrap; }
+    .kind { background: #f2f4f7; color: #475467; border-color: #e4e7ec; }
+    .kind.goal { background: #eef2ff; color: #4338ca; border-color: #d9defe; }
+    .kind.change { background: #ecfdf3; color: #087443; border-color: #cdeedd; }
+    .kind.work { background: #fef7ec; color: #a15c07; border-color: #f6e1bd; }
+    .kind.fleet_duty { background: #f4f0ff; color: #6941c6; border-color: #e4d7ff; }
+    .status-active { background: #eff8ff; color: #175cd3; border-color: #d1e9ff; }
+    .status-paused, .status-unknown { background: #f2f4f7; color: #475467; border-color: #e4e7ec; }
+    .status-blocked { background: var(--err-bg); color: var(--err); border-color: #f6c9c5; }
+    .status-completed { background: var(--ok-bg); color: var(--ok); border-color: #bfe8d5; }
+    .status-archived { background: #f2f4f7; color: #667085; border-color: #e4e7ec; }
+    .unread-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+    .unread-count { background: var(--accent); color: #fff; border-radius: 999px; padding: 0 6px; font-size: 11px; line-height: 17px; }
+    .empty { padding: 30px 16px; text-align: center; color: var(--muted); }
+    .detail-head { padding: 16px 18px; border-bottom: 1px solid var(--line); }
+    .detail-head h2 { margin: 0 0 8px; font-size: 17px; line-height: 1.4; }
+    .detail-head .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+    .detail-summary { margin: 8px 0 0; color: #475467; line-height: 1.55; }
+    .kv { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+    .kv span { background: #f7f8fa; border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; font-size: 12px; color: #475467; }
+    .detail-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .detail-body { padding: 16px 18px 24px; max-height: calc(100vh - 300px); overflow: auto; }
+    .section-title { font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; margin: 18px 0 8px; }
+    .section-title:first-child { margin-top: 0; }
+    .ev { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; background: #fff; }
+    .ev .ev-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .ev .ev-title { font-weight: 600; font-size: 13px; }
+    .ev .ev-time { color: #98a2b3; font-size: 11.5px; margin-left: auto; }
+    .ev .ev-body { color: #475467; font-size: 12.5px; line-height: 1.5; margin-top: 5px; white-space: pre-wrap; }
+    .sev-info { border-left: 3px solid #cbd5e1; }
+    .sev-success { border-left: 3px solid #12b76a; }
+    .sev-warn { border-left: 3px solid #f59e0b; }
+    .sev-error { border-left: 3px solid #e5484d; }
+    .ev-evidence { margin: 7px 0 0; padding: 7px 9px; background: #fbfcfd; border: 1px dashed var(--line); border-radius: 8px; font-size: 12px; color: #475467; white-space: pre-wrap; word-break: break-word; }
+    .evidence-chip { display: inline-block; background: #f2f4f7; border-radius: 6px; padding: 1px 6px; font-size: 11px; color: #475467; margin: 4px 4px 0 0; }
+    .digest { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; background: #fbfcfd; }
+    .digest pre { margin: 6px 0 0; white-space: pre-wrap; font-family: inherit; font-size: 12.5px; line-height: 1.55; color: #344054; }
+    .digest .dg-meta { color: var(--muted); font-size: 11.5px; }
+    .toast { position: fixed; right: 18px; bottom: 18px; background: #101828; color: #fff; padding: 10px 14px; border-radius: 10px; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 20; max-width: 420px; }
+    .toast.show { opacity: .95; }
+    .topic-link { color: var(--accent); text-decoration: none; }
+    .topic-link:hover { text-decoration: underline; }
+    .muted { color: var(--muted); }
+    .error-box { margin: 12px 14px; border: 1px solid #f6c9c5; background: var(--err-bg); color: var(--err); border-radius: 8px; padding: 10px 12px; font-size: 12.5px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>持续工作叙事看板</h1>
+    <span class="sub">权威台账投影 · 智语话题联动 · 证据引用</span>
+    <span class="grow"></span>
+    <button class="btn" id="btn-refresh" title="重新读取叙事列表">刷新</button>
+    <button class="btn primary" id="btn-sync" title="从 Goal Loop、Tide、Facet work、fleet 值守同步并关联智语话题">同步来源</button>
+    <a class="btn" id="link-weekly" href="/api/work-narratives/digest.md?since=7d&kind=weekly" target="_blank" rel="noopener">近 7 天周报</a>
+    <button class="btn" id="btn-weekly" title="为窗口内有事件的叙事生成并保存周报摘要">生成周报摘要</button>
+  </header>
+  <div class="layout">
+    <section class="panel">
+      <div class="filters">
+        <select id="f-kind">
+          <option value="all">全部类型</option>
+          <option value="goal">目标 Goal Loop</option>
+          <option value="change">Tide Change</option>
+          <option value="work">Facet Work</option>
+          <option value="fleet_duty">Fleet 值守</option>
+        </select>
+        <select id="f-status">
+          <option value="all">全部状态</option>
+          <option value="active">进行中</option>
+          <option value="paused">已暂停</option>
+          <option value="blocked">受阻</option>
+          <option value="completed">已完成</option>
+          <option value="archived">已归档</option>
+          <option value="unknown">未知</option>
+        </select>
+        <input id="f-q" type="search" placeholder="搜索标题 / 概要 / 证据" />
+        <label><input id="f-unread" type="checkbox" /> 仅未读</label>
+        <button class="btn" id="btn-filter">筛选</button>
+      </div>
+      <div id="list-error"></div>
+      <div class="list" id="list"><div class="empty">加载中…</div></div>
+    </section>
+    <section class="panel" id="detail">
+      <div class="empty">选择左侧一条叙事查看时间线、证据与摘要。还未同步过？点击右上角「同步来源」从权威台账投影。</div>
+    </section>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script>
+    const state = { narratives: [], selectedId: null, detail: null };
+    const $ = (id) => document.getElementById(id);
+    const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const STATUS = { active: "进行中", paused: "已暂停", blocked: "受阻", completed: "已完成", archived: "已归档", unknown: "未知" };
+    const KIND = { goal: "目标", change: "变更", work: "工作", fleet_duty: "值守" };
+    const fmtTime = (ms) => { if (!ms) return "—"; const d = new Date(Number(ms)); if (Number.isNaN(d.getTime())) return "—"; return d.toLocaleString("zh-CN", { hour12: false, month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }); };
+    let toastTimer = null;
+    function toast(msg) { const el = $("toast"); el.textContent = msg; el.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 3200); }
+    async function api(path, opts = {}) {
+      const res = await fetch(path, { headers: { "content-type": "application/json", ...(opts.headers || {}) }, ...opts });
+      const text = await res.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text }; }
+      if (!res.ok) throw new Error((data && (data.message || data.error)) || `HTTP ${res.status}`);
+      return data;
+    }
+    function filterQuery() {
+      const p = new URLSearchParams();
+      const kind = $("f-kind").value; if (kind !== "all") p.set("kind", kind);
+      const status = $("f-status").value; if (status !== "all") p.set("status", status);
+      const q = $("f-q").value.trim(); if (q) p.set("q", q);
+      if ($("f-unread").checked) p.set("unread", "1");
+      const s = p.toString();
+      return s ? `?${s}` : "";
+    }
+    function renderList() {
+      const list = $("list");
+      $("list-error").innerHTML = "";
+      if (!state.narratives.length) {
+        list.innerHTML = `<div class="empty">没有符合筛选条件的叙事。<br/><span class="muted">可点击右上角「同步来源」从 Goal Loop / Tide / Facet work / fleet 值守投影。</span></div>`;
+        return;
+      }
+      list.innerHTML = state.narratives.map((n) => `
+        <div class="item ${n.narrativeId === state.selectedId ? "active" : ""}" data-id="${esc(n.narrativeId)}">
+          <div class="row">
+            ${n.unreadCount > 0 ? `<span class="unread-dot" title="未读"></span>` : ""}
+            <span class="badge kind ${esc(n.kind)}">${esc(KIND[n.kind] || n.kind)}</span>
+            <span class="badge status-${esc(n.status)}">${esc(STATUS[n.status] || n.status)}</span>
+            <span class="title">${esc(n.title)}</span>
+            ${n.unreadCount > 0 ? `<span class="unread-count">${Number(n.unreadCount)}</span>` : ""}
+          </div>
+          <div class="summary">${esc(n.summary || n.objective || "")}</div>
+          <div class="meta">
+            <span>阶段：${esc(n.phase || "—")}${n.metadata && n.metadata.currentRound ? ` · 第 ${Number(n.metadata.currentRound)} 轮` : ""}</span>
+            <span>${fmtTime(n.updatedAt)}</span>
+          </div>
+        </div>`).join("");
+      for (const el of list.querySelectorAll(".item")) {
+        el.addEventListener("click", () => selectNarrative(el.dataset.id));
+      }
+    }
+    async function loadList({ keepDetail = true } = {}) {
+      try {
+        const data = await api(`/api/work-narratives${filterQuery()}`);
+        state.narratives = data.narratives || [];
+        renderList();
+        if (!keepDetail) state.selectedId = null;
+        if (!state.selectedId && state.narratives.length && window.innerWidth > 900) selectNarrative(state.narratives[0].narrativeId);
+      } catch (e) {
+        $("list-error").innerHTML = `<div class="error-box">${esc(e.message)}</div>`;
+        $("list").innerHTML = `<div class="empty">加载失败</div>`;
+      }
+    }
+    function fmtEvidenceValue(v) {
+      if (v === null || v === undefined) return "";
+      if (typeof v === "string") return v;
+      if (typeof v === "object") {
+        try { return JSON.stringify(v); } catch { return String(v); }
+      }
+      return String(v);
+    }
+    function renderEvidence(ev) {
+      const list = Array.isArray(ev.evidence) ? ev.evidence : [];
+      if (!list.length) return "";
+      return `<div class="ev-evidence">${list.map((e) => `<span class="evidence-chip">${esc(e.label || e.kind || "证据")}</span>${esc(fmtEvidenceValue(e.value ?? e.command ?? ""))}${e.outputTail ? `<br/><span class="muted">${esc(fmtEvidenceValue(e.outputTail))}</span>` : ""}`).join("<br/>")}</div>`;
+    }
+    function renderDetail() {
+      const root = $("detail");
+      const d = state.detail;
+      if (!d) { root.innerHTML = `<div class="empty">选择左侧一条叙事查看时间线、证据与摘要。</div>`; return; }
+      const n = d.narrative;
+      const events = d.events || [];
+      const digests = d.digests || [];
+      const topic = n.topicUrl || "";
+      root.innerHTML = `
+        <div class="detail-head">
+          <div class="row">
+            <span class="badge kind ${esc(n.kind)}">${esc(KIND[n.kind] || n.kind)}</span>
+            <span class="badge status-${esc(n.status)}">${esc(STATUS[n.status] || n.status)}</span>
+            <span class="badge kind">阶段 ${esc(n.phase || "—")}</span>
+            ${n.unreadCount > 0 ? `<span class="unread-count">未读 ${Number(n.unreadCount)} 条</span>` : `<span class="muted" style="font-size:12px">已读</span>`}
+          </div>
+          <h2>${esc(n.title)}</h2>
+          <p class="detail-summary">${esc(n.summary || "")}</p>
+          <div class="kv">
+            <span>下一步：${esc(n.nextAction || "—")}</span>
+            <span>ID：${esc(n.narrativeId)}</span>
+            <span>更新时间：${fmtTime(n.updatedAt)}</span>
+            ${n.objective && n.objective !== n.title ? `<span>目标：${esc(n.objective.slice(0, 160))}</span>` : ""}
+            ${topic ? `<span>智语话题：<a class="topic-link" href="${esc(topic)}" target="_blank" rel="noopener">打开话题 ↗</a></span>` : `<span>智语话题：未关联（同步来源后可挂载）</span>`}
+          </div>
+          <div class="detail-actions">
+            <button class="btn" id="btn-mark-read">标记已读</button>
+            <button class="btn" id="btn-digest">生成里程碑摘要</button>
+            <button class="btn" id="btn-weekly-one">生成本叙事周报</button>
+            <a class="btn" href="/api/work-narratives/${encodeURIComponent(n.narrativeId)}/export?format=md" target="_blank" rel="noopener">导出 Markdown</a>
+            <a class="btn" href="/api/work-narratives/${encodeURIComponent(n.narrativeId)}/export?format=json" target="_blank" rel="noopener">导出 JSON</a>
+            <a class="btn" href="#${esc(n.narrativeId)}" id="btn-copy-link">复制链接</a>
+          </div>
+        </div>
+        <div class="detail-body">
+          ${digests.length ? `<div class="section-title">摘要与周报（带证据引用）</div>` + digests.map((g) => `
+            <div class="digest">
+              <div class="dg-meta">${esc(g.kind)} · ${fmtTime(g.createdAt)} · 事件 ${Number(g.eventCount || 0)} 条 · through #${Number(g.throughSeq || 0)}${Array.isArray(g.citations) && g.citations.length ? ` · 引用 ${g.citations.length} 条` : ""}</div>
+              <pre>${esc(g.text)}</pre>
+            </div>`).join("") : ""}
+          <div class="section-title">时间线（${events.length} 个事件）</div>
+          ${events.length ? events.map((ev) => `
+            <div class="ev sev-${esc(ev.severity || "info")}">
+              <div class="ev-top">
+                <span class="ev-title">${esc(ev.title || ev.kind)}</span>
+                <span class="badge kind">${esc(ev.kind)}</span>
+                <span class="ev-time">#${Number(ev.seq || 0)} · ${fmtTime(ev.occurredAt)}</span>
+              </div>
+              ${ev.body ? `<div class="ev-body">${esc(ev.body)}</div>` : ""}
+              ${renderEvidence(ev)}
+            </div>`).join("") : `<div class="empty">暂无事件</div>`}
+        </div>`;
+      $("btn-mark-read").addEventListener("click", markRead);
+      $("btn-digest").addEventListener("click", () => createDigest(n.narrativeId, "milestone"));
+      $("btn-weekly-one").addEventListener("click", () => createDigest(n.narrativeId, "weekly"));
+      $("btn-copy-link").addEventListener("click", copyLink);
+    }
+    function copyLink(e) {
+      if (e) e.preventDefault();
+      if (!state.selectedId) return;
+      const url = `${location.origin}/work-narratives#${encodeURIComponent(state.selectedId)}`;
+      navigator.clipboard?.writeText(url).then(() => toast("已复制叙事链接"), () => toast("复制失败"));
+    }
+    async function selectNarrative(id) {
+      if (!id) return;
+      state.selectedId = id;
+      renderList();
+      $("detail").innerHTML = `<div class="empty">加载 ${esc(id)} …</div>`;
+      try {
+        const data = await api(`/api/work-narratives/${encodeURIComponent(id)}`);
+        state.detail = data;
+        renderDetail();
+        history.replaceState(null, "", `#${encodeURIComponent(id)}`);
+      } catch (e) {
+        $("detail").innerHTML = `<div class="error-box">${esc(e.message)}</div>`;
+      }
+    }
+    async function refreshDetail() {
+      if (!state.selectedId) return;
+      const data = await api(`/api/work-narratives/${encodeURIComponent(state.selectedId)}`);
+      state.detail = data;
+      renderDetail();
+    }
+    async function markRead() {
+      if (!state.selectedId) return;
+      try {
+        await api(`/api/work-narratives/${encodeURIComponent(state.selectedId)}/read`, { method: "POST", body: JSON.stringify({}) });
+        toast("已标记已读");
+        await refreshDetail();
+        await loadList();
+      } catch (e) { toast(`标记失败：${e.message}`); }
+    }
+    async function createDigest(id, kind) {
+      try {
+        toast("正在生成摘要…");
+        await api(`/api/work-narratives/${encodeURIComponent(id)}/digest`, { method: "POST", body: JSON.stringify({ kind }) });
+        toast("摘要已生成");
+        await refreshDetail();
+      } catch (e) { toast(`生成摘要失败：${e.message}`); }
+    }
+    async function syncAll() {
+      const btn = $("btn-sync");
+      btn.disabled = true; btn.textContent = "同步中…";
+      try {
+        const data = await api("/api/work-narratives/sync", { method: "POST", body: JSON.stringify({ changeLimit: 20, workLimit: 20, fleetLimit: 20, topics: true }) });
+        const s = data.sync || {};
+        const n = (s.goals?.count || 0) + (s.changes?.count || 0) + (s.work?.count || 0) + (s.fleet?.count || 0);
+        toast(`同步完成：${n} 条叙事，关联话题 ${s.topics?.linked || 0} 个${s.topics?.error ? `，话题错误：${s.topics.error}` : ""}`);
+        await loadList();
+      } catch (e) { toast(`同步失败：${e.message}`); }
+      finally { btn.disabled = false; btn.textContent = "同步来源"; }
+    }
+    async function makeWeekly() {
+      const btn = $("btn-weekly"); btn.disabled = true;
+      try {
+        const data = await api("/api/work-narratives/digest", { method: "POST", body: JSON.stringify({ kind: "weekly", since: "7d" }) });
+        toast(`已生成 ${data.count || 0} 份周报摘要`);
+        if (state.selectedId) await refreshDetail();
+      } catch (e) { toast(`生成周报失败：${e.message}`); }
+      finally { btn.disabled = false; }
+    }
+    $("btn-refresh").addEventListener("click", () => loadList());
+    $("btn-sync").addEventListener("click", syncAll);
+    $("btn-weekly").addEventListener("click", makeWeekly);
+    $("btn-filter").addEventListener("click", () => loadList());
+    $("f-kind").addEventListener("change", () => loadList());
+    $("f-status").addEventListener("change", () => loadList());
+    $("f-unread").addEventListener("change", () => loadList());
+    $("f-q").addEventListener("keydown", (e) => { if (e.key === "Enter") loadList(); });
+    window.addEventListener("hashchange", () => {
+      const id = decodeURIComponent(location.hash.replace(/^#/, ""));
+      if (id && id !== state.selectedId) selectNarrative(id);
+    });
+    (async () => {
+      const hashId = decodeURIComponent(location.hash.replace(/^#/, ""));
+      await loadList({ keepDetail: false });
+      if (hashId) await selectNarrative(hashId);
+    })();
+  </script>
+</body>
+</html>

@@ -52,6 +52,9 @@ test("purity: fleet-template.js's import face stays gateway-safe (no task-engine
     "../lib/agent-role.js",
     "./prompt-placeholders.js",
     "../lib/pack-bench.js",
+    // 2026-12-25: fleet-template 校验建队 RBAC 声明（team-builder us-tb-rbac-by-preference）
+    // 复用 team-rbac 的纯函数层；它只依赖 rbac-decision/rbac-conditions（下方钉住）。
+    "../lib/team-rbac.js",
   ]);
   for (const spec of imports) {
     assert.ok(
@@ -59,6 +62,14 @@ test("purity: fleet-template.js's import face stays gateway-safe (no task-engine
       `fleet-template.js imports '${spec}' — it is loaded by the GATEWAY process; only ${[...ALLOWED].join(", ")} are safe`,
     );
   }
+});
+
+test("purity: team-rbac.js's import face stays pure (rbac-decision + rbac-conditions only)", () => {
+  const imports = (rel) => [...fs.readFileSync(new URL(rel, import.meta.url), "utf8")
+    .matchAll(/^\s*import\s+(?:[\s\S]*?from\s+)?["']([^"']+)["']/gm)].map((m) => m[1]).sort();
+  assert.deepEqual(imports("../lib/team-rbac.js"), ["./rbac-conditions.js", "./rbac-decision.js"]);
+  assert.deepEqual(imports("../lib/rbac-decision.js"), ["./rbac-conditions.js"]);
+  assert.deepEqual(imports("../lib/rbac-conditions.js"), [], "rbac-conditions.js must stay zero-import");
 });
 
 test("purity: agent-role.js itself carries zero imports（上面那条白名单的前提）", () => {

@@ -1,0 +1,99 @@
+# 机器可读任务计划 —— tasks.md 是人读投影；本轮无 token 不开波次，由 MainAgent 走 Tide 特殊流程自实现自验。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-capset-self-iterate-closure
+    files:
+      - lib/capability-applied-store.js
+      - lib/capability-applied-store.test.mjs
+      - lib/capability-revisions.js
+      - lib/capability-loop-tick.js
+      - facet/cli/capability-commands.mjs
+    acceptance:
+      - id: applied-store-suite-green
+        kind: command-succeeds
+        command: node --test lib/capability-applied-store.test.mjs lib/capability-revisions.test.mjs lib/capability-loop-tick.test.mjs facet/cli/capability-revisions-cli.test.mjs
+      - id: reconcile-cli-wired
+        kind: command-succeeds
+        command: node -e "const fs=require('fs');const s=fs.readFileSync('facet/cli/capability-commands.mjs','utf8');for(const k of ['reconcileAppliedFiles','cmdReconcile','\"reconcile\"'])if(!s.includes(k))throw new Error('capability CLI missing '+k);const t=fs.readFileSync('lib/capability-loop-tick.js','utf8');for(const k of ['reconcileAppliedFiles','appliedStoreDir','reconcile'])if(!t.includes(k))throw new Error('tick missing '+k);const r=fs.readFileSync('lib/capability-revisions.js','utf8');for(const k of ['recordAppliedFiles','application.durable','appliedStoreDir'])if(!r.includes(k))throw new Error('revisions missing '+k)"
+    cls: codeable
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-capset-self-iterate-closure
+    files:
+      - facet/cli/work-mcp.mjs
+      - facet/cli/work-mcp.test.mjs
+      - facet/cli/mcp-bridge-probe.mjs
+      - facet/cli/work-session.mjs
+      - facet/cli/acp-mcp-rows.mjs
+      - facet/cli/facet.js
+    acceptance:
+      - id: work-mcp-suite-green
+        kind: command-succeeds
+        command: node --test facet/cli/work-mcp.test.mjs facet/cli/acp-mcp-rows.test.mjs facet/cli/acp-pack-context.test.mjs facet/cli/work-commands.test.mjs test/facet-work-capset-context.test.mjs
+      - id: work-mcp-wired
+        kind: command-succeeds
+        command: node -e "const fs=require('fs');const s=fs.readFileSync('facet/cli/work-session.mjs','utf8');for(const k of ['buildWorkMcpPlan','summarizeWorkMcpPlan','mcpWiringPromptSection','mcpServers'])if(!s.includes(k))throw new Error('work-session missing '+k);const m=fs.readFileSync('facet/cli/work-mcp.mjs','utf8');for(const k of ['buildWorkMcpPlan','resolveMcpInvocationKey','mcpRowsForHarness','market-catalog.json','no-endpoint'])if(!m.includes(k))throw new Error('work-mcp missing '+k)"
+    cls: codeable
+
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: facet-capset-self-iterate-closure
+    files:
+      - lib/capability-context.js
+      - lib/capability-context.test.mjs
+      - facet/cli/work-session.mjs
+      - test/facet-work-capset-context.test.mjs
+      - docs/facet-work-nodes.md
+    acceptance:
+      - id: calibration-context-suite-green
+        kind: command-succeeds
+        command: node --test lib/capability-context.test.mjs test/facet-work-capset-context.test.mjs
+      - id: calibration-context-wired
+        kind: command-succeeds
+        command: |-
+          node -e "const fs=require('fs');const c=fs.readFileSync('lib/capability-context.js','utf8');for(const k of ['verificationCalibrations','验收校准（验证体系已应用）','calibrations'])if(!c.includes(k))throw new Error('context missing '+k);const w=fs.readFileSync('facet/cli/work-session.mjs','utf8');if(!w.includes('verificationCalibrations: task?.card?.verificationCalibrations'))throw new Error('work-session missing calibration pass-through');const d=fs.readFileSync('docs/facet-work-nodes.md','utf8');for(const k of ['MCP 真实接线','验收校准执行面消费','自动应用持久化与对账','facet capability reconcile'])if(!d.includes(k))throw new Error('docs missing '+k)"
+    cls: codeable
+
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: facet-capset-self-iterate-closure
+    needs: ["1.1", "1.2", "1.3"]
+    files: []
+    acceptance:
+      - id: openspec-strict-zero
+        kind: command-succeeds
+        command: openspec validate facet-capset-self-iterate-closure --strict
+      - id: spec-scenario-coverage
+        kind: command-succeeds
+        command: node -e "const fs=require('fs');const s=fs.readFileSync('openspec/changes/facet-capset-self-iterate-closure/specs/capability-assembly/spec.md','utf8');const req=(s.match(/^### Requirement:/gm)||[]).length;const sc=(s.match(/^#### Scenario:/gm)||[]).length;if(req<4)throw new Error('expected at least 4 requirements, got '+req);if(sc<req)throw new Error('every requirement needs at least 1 scenario')"
+      - id: blueprint-strict
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs product-blueprints/facet-capability-assembly.yaml --strict
+      - id: all-closure-tests-green
+        kind: command-succeeds
+        command: node --test lib/capability-applied-store.test.mjs lib/capability-revisions.test.mjs lib/capability-loop-tick.test.mjs lib/capability-loop.test.mjs lib/capability-context.test.mjs lib/capability-calibration.test.mjs facet/cli/work-mcp.test.mjs facet/cli/acp-mcp-rows.test.mjs facet/cli/acp-pack-context.test.mjs facet/cli/work-commands.test.mjs facet/cli/capability-revisions-cli.test.mjs facet/cli/capability-commands.test.mjs test/facet-work-capset-context.test.mjs test/facet-work-capability-set.test.mjs test/facet-work-engine.test.mjs
+    cls: codeable
+
+  - id: "2.2"
+    kind: verify
+    role: tide-verifier
+    change: facet-capset-self-iterate-closure
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: spec-strict-after-archive
+        kind: command-succeeds
+        command: openspec validate capability-assembly --type spec --strict
+      - id: blueprint-strict-verify
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs product-blueprints/facet-capability-assembly.yaml --strict
+      - id: full-capset-regression-green
+        kind: command-succeeds
+        command: node --test scripts/test-facet-mobile-work.mjs scripts/test-tide-capability-loop-wire.mjs lib/capability-permissions.test.mjs lib/capability-profiles.test.mjs lib/facet-capability-collector.test.mjs facet/capability-routes.test.mjs
+    cls: codeable

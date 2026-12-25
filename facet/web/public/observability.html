@@ -22,6 +22,11 @@
   .pill b { color: #fff; font-weight: 600; }
   /* ── 数字工位墙 ── */
   .wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); gap: 10px; }
+  .wall-grouped { display: block; }
+  .seat-group { margin-bottom: 12px; }
+  .seat-group:last-child { margin-bottom: 0; }
+  .seat-group-title { font-size: 12px; color: var(--muted); font-weight: 650; margin: 0 0 6px; letter-spacing: .02em; }
+  .seat-group-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); gap: 10px; }
   .desk { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 11px 9px; cursor: pointer; transition: border-color .15s, transform .15s; min-height: 132px; display: flex; flex-direction: column; gap: 5px; }
   .desk:hover { border-color: #3a4d66; transform: translateY(-1px); }
   .desk.working { border-left: 3px solid var(--green); }
@@ -101,6 +106,7 @@
 
   /* ── 固定工位墙（席位） ── */
   .wall { grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); }
+  .seat-group-grid { grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); }
   .desk { min-height: 168px; gap: 4px; cursor: pointer; }
   .desk .timer { font-size: 14px; font-weight: 600; color: #b9c3d3 !important; }
   .desk.working .timer { color: #e9f7ee !important; }
@@ -146,6 +152,7 @@
       <span class="pill">worker 进程 <b id="s-worker-procs">—</b></span>
       <span class="pill">认领 <b id="s-claims">—</b></span><span class="pill">可领 <b id="s-claimable">—</b></span>
       <span class="pill">计划 <b id="s-queue">—</b></span>
+      <span class="pill">流程 <b id="s-flows">—</b></span>
       <span class="pill">supervisor <b id="s-sup">—</b></span></h2>
     <div class="sub">来源 <code>GET /api/tide/runtime</code>：只读聚合快照（<b>真实在跑</b>只认活跃 agent 回合/会话/台账 running；<b>启动中</b>=已领 claim 但还没起会话，不算在跑）；固定席位 1..18，进程树给出 harness/模型/任务卡/阶段，蓝图来自 product-blueprints；每 5 秒刷新，点卡片看详情与验证入口</div>
     <div class="wall" id="wall"></div>
@@ -180,6 +187,40 @@
     <div style="margin-top:18px;color:#8b95a5;font-size:12px">change 事务化 · 4 项批设计指标（P0；来源同 <code>/api/tide/eval</code> 的 <code>batch_metrics</code>，自 2026-12-23 起随每日快照累积）</div>
     <div class="cards" id="batchCards"></div>
     <div id="batchTrend"></div>
+  </section>
+  <section>
+    <h2>能力装配自迭代闭环（L4） <span class="pill">带快照卡 <b id="cap-snaps">—</b></span>
+      <span class="pill">带快照执行 <b id="cap-execs">—</b></span>
+      <span class="pill">待批修订草稿 <b id="cap-drafts">—</b></span>
+      <span class="pill">已应用修订 <b id="cap-applied">—</b></span></h2>
+    <div class="sub">来源 <code>GET /api/capability/loop?days=7</code> + <code>POST /api/capability/revisions/{approve,reject,apply}</code>（work book 的 <code>capabilitySet</code> 快照 ↔ evidence/ledger 归因 + 草稿叠加修订账本 <code>capability-revisions/1</code>；草稿需人批准后应用，验证体系草稿另需独立复核人）</div>
+    <div class="cards" id="capCards"></div>
+    <div id="capTable"></div>
+    <div id="capProposals"></div>
+    <div class="err" id="caperr"></div>
+  </section>
+  <section>
+    <h2>目标驱动自迭代（Goal Loop） <span class="pill">目标 <b id="goal-total">—</b></span>
+      <span class="pill">活跃 <b id="goal-active">—</b></span>
+      <span class="pill">暂停待决 <b id="goal-paused">—</b></span>
+      <span class="pill">已完成 <b id="goal-done">—</b></span></h2>
+    <div class="sub">来源 <code>GET /api/goal/loops</code>（goal-loop/1：证据候选 → 本地收敛 round → CI 验证；<code>facet goal scan</code> 自动发现缺口，<code>facet goal drive</code> 派生 work 任务并回填独立本地/CI 验证事件）</div>
+    <div class="cards" id="goalCards"></div>
+    <div id="goalTable"></div>
+    <div class="err" id="goalerr"></div>
+  </section>
+  <section>
+    <h2>持续工作叙事（Work Narrative） <span class="pill">叙事 <b id="nar-total">—</b></span>
+      <span class="pill">未读 <b id="nar-unread">—</b></span>
+      <span class="pill">目标 <b id="nar-goal">—</b></span>
+      <span class="pill">变更 <b id="nar-change">—</b></span>
+      <span class="pill">工作 <b id="nar-work">—</b></span>
+      <span class="pill">值守 <b id="nar-fleet">—</b></span>
+      <a href="/work-narratives" style="font-size:13px">打开叙事看板 →</a></h2>
+    <div class="sub">来源 <code>GET /api/work-narratives</code>（work-narrative/1：Goal Loop / Tide change+verify+CI / Facet work / fleet 值守的权威台账只读投影；每条持续工作对象对应一个智语长期话题，支持未读 delta、带证据引用的里程碑/周报摘要、筛选与导出）</div>
+    <div class="cards" id="narCards"></div>
+    <div id="narTable"></div>
+    <div class="err" id="narerr"></div>
   </section>
 </main>
 <aside id="chatPanel" aria-label="观测助手">
@@ -255,7 +296,7 @@ function renderWall(d) {
   $("s-sup").textContent = d.supervisors ?? "—";
   $("idleNote").textContent = d.idleNote ? "空闲说明：" + d.idleNote : "";
   if (!SLOTS.length) { $("wall").innerHTML = `<div class="empty">暂无槽位数据</div>`; return; }
-  $("wall").innerHTML = SLOTS.map((s, i) => {
+  const deskHtml = (s, i) => {
     if (s.status === "idle") {
       return `<div class="desk idle" onclick="openDrawer(${i})">
         <div class="top"><span class="dot"></span><span class="seat">${seatNo(s)}</span><span class="right">${esc(s.slot || "")}</span></div>
@@ -283,6 +324,18 @@ function renderWall(d) {
       <div class="ev" title="${esc(ev)}">${esc(ev)}</div>
       <div class="foot"><span>完成 ${s.completions ?? 0}${s.avgSecs != null ? " · 均 " + s.avgSecs + "s" : ""}</span><span class="state-tag">${STATUS_TEXT[s.status] || s.status}</span></div>
     </div>`;
+  };
+  const seatGroups = [
+    { key: "working", label: "在跑", match: (s) => s.status === "working" },
+    { key: "preparing", label: "启动中（无会话）", match: (s) => s.status === "preparing" },
+    { key: "troubled", label: "异常（疑似卡住 / 失联）", match: (s) => s.status === "stale" || s.status === "dead" },
+    { key: "idle", label: "空闲", match: (s) => s.status === "idle" },
+  ];
+  $("wall").classList.add("wall-grouped");
+  $("wall").innerHTML = seatGroups.map((g) => {
+    const items = SLOTS.map((s, i) => ({ s, i })).filter(({ s }) => g.match(s));
+    if (!items.length) return "";
+    return `<div class="seat-group" data-group="${g.key}"><div class="seat-group-title">${g.label} · ${items.length}</div><div class="seat-group-grid">${items.map(({ s, i }) => deskHtml(s, i)).join("")}</div></div>`;
   }).join("");
   renderBlueprints(d.blueprints, d.blueprintActive);
   if (d.planPreview && d.planPreview.length) {
@@ -361,6 +414,12 @@ async function refreshSlots() {
     const d = runtime.slots;
     if (d.ok === false) throw new Error(d.error + " " + (d.detail || ""));
     renderWall(d);
+    const flows = runtime.summary?.flows ?? runtime.changes?.flows;
+    if (flows?.counts) {
+      const parts = Object.entries(flows.counts).map(([k, v]) => `${k}×${v}`);
+      $("s-flows").textContent = parts.join(" ") || "—";
+      $("s-flows").title = flows.unknown > 0 ? `未知显式模板 ${flows.unknown} 个（fail-closed）` : "来自 /api/tide/runtime summary.flows";
+    }
     if (runtime.stale) {
       $("sloterr").style.color = "#ffc857";
       $("sloterr").textContent = `快照已 ${Math.round((runtime.ageMs || 0) / 1000)}s 未刷新（可能正在后台重采集）`;
@@ -498,7 +557,182 @@ async function refreshEval() {
     $("evalerr").textContent = "";
   } catch (e) { $("evalerr").textContent = "读取 /api/tide/eval 失败：" + (e && e.message ? e.message : e); }
 }
-async function refreshAll() { await Promise.all([refreshSlots(), refreshL1(), refreshRetro(), refreshEval()]); $("meta").textContent = "最近刷新 " + new Date().toLocaleTimeString() + " · 工位 5s / 运行时 15s / 收尾 30s / 评测 60s"; }
+async function refreshCapability() {
+  try {
+    const r = await fetch("api/capability/loop?days=7", { cache: "no-store" }).then((x) => x.json());
+    if (!r.ok) throw new Error(r.error + " " + (r.detail || ""));
+    const a = r.attribution || {};
+    const t = a.totals || {};
+    const caps = Array.isArray(a.capabilities) ? a.capabilities : [];
+    const proposals = Array.isArray(r.proposals?.proposals) ? r.proposals.proposals : [];
+    const passRate = (t.executions ?? 0) > 0 ? (t.pass ?? 0) / t.executions : null;
+    const dev = a.costDeviation || {};
+    const misaligned = (dev.overestimated ?? 0) + (dev.underestimated ?? 0);
+    const draftCount = proposals.filter((p) => (p.status ?? "draft") === "draft").length;
+    const appliedCount = r.revisions?.counts?.applied ?? 0;
+    $("cap-snaps").textContent = t.snapshots ?? "—";
+    $("cap-execs").textContent = t.executions ?? "—";
+    $("cap-drafts").textContent = draftCount;
+    $("cap-applied").textContent = appliedCount;
+    $("capCards").innerHTML = [
+      card("带快照任务卡", t.snapshots ?? "—", "张"),
+      card("带快照执行", t.executions ?? "—", "次"),
+      card("验收通过率", pct(passRate), "", passRate == null ? "" : passRate < 0.7 ? "bad" : "good"),
+      card("成本偏离能力", misaligned, "个", misaligned > 0 ? "warn" : "good"),
+      card("权限排除", a.excludedReasons?.permission ?? 0, "次"),
+      card("待批修订草稿", draftCount, "个", draftCount ? "warn" : "good"),
+    ].join("");
+    const rows = caps.map((c) => `<tr><td>${esc(c.id)}</td><td>${c.selectedCount ?? 0}</td><td>${c.executionCount ?? 0}</td><td>${pct(c.acceptancePassRate)}</td><td>${c.avgRealTokens == null ? "—" : Math.round(c.avgRealTokens)}</td><td>${c.costDeviationRatio == null ? "—" : (Number(c.costDeviationRatio) * 100).toFixed(1) + "%"}</td><td>${c.deferredNoMatchCount ?? 0} / ${c.deferredBudgetCount ?? 0} / ${c.deferredMaxOptionalCount ?? 0}</td><td>${c.excludedPermissionCount ?? 0}</td></tr>`).join("");
+    $("capTable").innerHTML = rows
+      ? `<table><thead><tr><th>能力</th><th>入选</th><th>执行</th><th>验收通过率</th><th>实测均摊 tokens</th><th>成本偏差</th><th>deferred 无匹配 / 预算 / 上限</th><th>权限排除</th></tr></thead><tbody>${rows}</tbody></table>`
+      : `<div class="empty">近 7 天没有带 capabilitySet 快照的卡或执行记录（${esc(r.root || "")} · ${esc(r.space || "")}，已扫 ${r.packs ?? 0} 个 pack）</div>`;
+    const trail = (p) => {
+      const out = [];
+      if (p.approval) out.push("批准 " + p.approval.by + (p.approval.method === "auto-policy" ? "（自动策略）" : ""));
+      if (p.independentReview) out.push("独立复核 " + p.independentReview.by);
+      if (p.rejection) out.push("拒绝 " + p.rejection.by + (p.rejection.reason ? "：" + p.rejection.reason : ""));
+      if (p.application) {
+        const files = (p.application.changes || []).map((c) => c.field ? (String(c.file || "").split("/").pop() + ":" + c.field) : "").filter(Boolean);
+        out.push("应用 " + p.application.by + " → " + (files.join(", ") || (p.application.calibration ? "acceptanceGuide" : "已记录")));
+      }
+      return out.join(" · ") || "—";
+    };
+    const actionButtons = (p) => {
+      const st = p.status || "draft";
+      const enc = encodeURIComponent(p.id);
+      const btns = [];
+      if (st === "draft") btns.push(`<button onclick="capDecision('approve','${enc}')">批准</button>`);
+      if (st === "approved") btns.push(`<button onclick="capDecision('apply','${enc}')">应用</button>`);
+      if (st === "draft" || st === "approved") btns.push(`<button onclick="capDecision('reject','${enc}')">拒绝</button>`);
+      return btns.join(" ") || "—";
+    };
+    const cals = Array.isArray(r.revisions?.calibrations) ? r.revisions.calibrations : [];
+    const calHtml = cals.length
+      ? `<div style="margin-top:12px;color:#8b95a5;font-size:12px">已应用的验证体系校准（capability-revisions/1 · 人批 + 独立复核）</div>` +
+        `<ul style="font-size:12px">` + cals.map((c) => `<li><code>${esc(c.id)}</code> · ${esc(c.appliedBy || "")} → ${esc(c.acceptanceGuide || "")}</li>`).join("") + `</ul>`
+      : "";
+    $("capProposals").innerHTML = (proposals.length
+      ? `<div style="margin-top:16px;color:#8b95a5;font-size:12px">修订草稿与审批（草稿 → 批准 → 应用 / 拒绝；验证体系草稿「人批 + 独立复核」须由不同的人复核；账本落 <code>capability-revisions/1</code>）</div>` +
+        `<table><thead><tr><th>对象 / 动作</th><th>能力</th><th>标题</th><th>状态</th><th>所需审批</th><th>审批轨迹</th><th>操作</th></tr></thead><tbody>` +
+        proposals.map((p) => `<tr><td>${esc(p.target)}/${esc(p.action)}</td><td>${esc(p.capabilityId ?? "global")}</td><td style="text-align:left">${esc(p.title)}</td><td>${esc(p.status ?? "draft")}</td><td>${p.requiresIndependentReview ? "人批 + 独立复核" : p.requiresHumanApproval ? "人批" : "—"}</td><td style="text-align:left;font-size:12px">${esc(trail(p))}</td><td>${actionButtons(p)}</td></tr>`).join("") +
+        `</tbody></table>`
+      : `<div class="empty" style="margin-top:12px">没有待批修订草稿</div>`) + calHtml;
+    $("caperr").textContent = "";
+  } catch (e) { $("caperr").textContent = "读取 /api/capability/loop 失败：" + (e && e.message ? e.message : e); }
+}
+async function capDecision(kind, encId) {
+  const id = decodeURIComponent(encId);
+  try {
+    const r = await fetch("api/capability/loop?days=7", { cache: "no-store" }).then((x) => x.json());
+    const p = (Array.isArray(r.proposals?.proposals) ? r.proposals.proposals : []).find((x) => x.id === id);
+    const body = { id };
+    if (kind === "approve") {
+      if (p?.requiresIndependentReview) {
+        const reviewer = prompt("独立复核人（须与批准人不同；批准人取当前登录用户）：");
+        if (reviewer === null) return;
+        if (!reviewer.trim()) { $("caperr").textContent = "需要独立复核人才能批准验证体系草稿"; return; }
+        body.reviewBy = reviewer.trim();
+      }
+    } else if (kind === "reject") {
+      const reason = prompt("拒绝理由（可留空）：");
+      if (reason === null) return;
+      if (reason.trim()) body.reason = reason.trim();
+    } else if (kind === "apply") {
+      if (p && (p.action === "revise-capability" || p.action === "rewrite-triggers")) {
+        const raw = prompt("修订补丁 JSON（可用键：triggers / summary / requires / cost）：", '{"triggers":[]}');
+        if (raw === null) return;
+        try { body.patch = JSON.parse(raw); } catch (e) { $("caperr").textContent = "补丁不是合法 JSON：" + (e && e.message ? e.message : e); return; }
+      } else if (p && p.target === "verification-system") {
+        const guide = prompt("验证体系校准说明 acceptanceGuide（人写：可机判断言 / 判定策略）：");
+        if (guide === null) return;
+        if (!guide.trim()) { $("caperr").textContent = "验证体系校准需要填写 acceptanceGuide"; return; }
+        body.patch = { acceptanceGuide: guide.trim() };
+      }
+    }
+    const res = await fetch("api/capability/revisions/" + kind, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }).then((x) => x.json()).catch((e) => ({ ok: false, error: "network", detail: e && e.message ? e.message : String(e) }));
+    if (!res.ok) { $("caperr").textContent = "操作失败（" + (res.error || "unknown") + "）：" + (res.detail || ""); return; }
+    await refreshCapability();
+  } catch (e) { $("caperr").textContent = "操作失败：" + (e && e.message ? e.message : e); }
+}
+async function refreshGoals() {
+  try {
+    const r = await fetch("api/goal/loops", { cache: "no-store" }).then((x) => x.json());
+    if (!r.ok) throw new Error(r.error + " " + (r.detail || ""));
+    const goals = Array.isArray(r.goals) ? r.goals : [];
+    const active = goals.filter((g) => g.status === "active").length;
+    const paused = goals.filter((g) => g.status === "paused").length;
+    const done = goals.filter((g) => g.status === "completed").length;
+    $("goal-total").textContent = goals.length;
+    $("goal-active").textContent = active;
+    $("goal-paused").textContent = paused;
+    $("goal-done").textContent = done;
+    $("goalCards").innerHTML = [
+      card("目标总数", goals.length, "个"),
+      card("活跃迭代中", active, "个", active ? "good" : ""),
+      card("暂停待决", paused, "个", paused ? "warn" : "good"),
+      card("已完成", done, "个", done ? "good" : ""),
+    ].join("");
+    const rows = goals.map((g) => {
+      const st = g.stats || {};
+      const open = g.openRound || null;
+      const ex = open && open.execution ? open.execution : {};
+      const statusCls = g.status === "paused" ? "warn" : g.status === "active" ? "good" : "";
+      const roundText = open
+        ? `r${open.roundNumber} · ${esc(open.status)} · ${esc(open.candidateId || "")}`
+        : "—";
+      const execBits = [];
+      if (ex.workTaskId) execBits.push("task " + ex.workTaskId);
+      if (ex.workState) execBits.push("work=" + ex.workState);
+      if (ex.localVerify && ex.localVerify.status) execBits.push("local=" + ex.localVerify.status);
+      if (ex.ciVerify && ex.ciVerify.status) execBits.push("ci=" + ex.ciVerify.status);
+      const execText = execBits.join(" · ") || "—";
+      const decision = g.decision && g.decision.reason ? esc(g.decision.reason) : "—";
+      return `<tr><td><b>${esc(g.goalId)}</b></td><td style="text-align:left">${esc(g.title || "")}</td><td class="${statusCls}">${esc(g.status)}</td><td style="text-align:left">${roundText}</td><td style="text-align:left;font-size:12px">${esc(execText)}</td><td>${esc(g.pauseReason || "—")}</td><td>${st.candidates ?? 0} 候选 / ${st.verifiedCandidates ?? 0} 已验证 / ${st.totalRounds ?? 0}/${st.maxRounds ?? "—"} rounds</td><td>${decision}</td></tr>`;
+    }).join("");
+    $("goalTable").innerHTML = rows
+      ? `<table><thead><tr><th>目标</th><th>标题</th><th>状态</th><th>当前 round</th><th>执行元数据（work / 本地验证 / CI）</th><th>暂停原因</th><th>候选 / 轮次</th><th>停机决策</th></tr></thead><tbody>${rows}</tbody></table>`
+      : `<div class="empty">还没有 Goal Loop 目标（<code>facet goal declare --file &lt;goal.json&gt;</code>）</div>`;
+    $("goalerr").textContent = "";
+  } catch (e) {
+    $("goalerr").textContent = "读取 /api/goal/loops 失败：" + (e && e.message ? e.message : e);
+  }
+}
+async function refreshNarratives() {
+  try {
+    const r = await fetch("api/work-narratives?limit=200", { cache: "no-store" }).then((x) => x.json());
+    if (!r.ok) throw new Error(r.error + " " + (r.message || ""));
+    const list = Array.isArray(r.narratives) ? r.narratives : [];
+    const f = r.facets || {};
+    const byKind = f.byKind || {};
+    $("nar-total").textContent = f.total ?? list.length;
+    $("nar-unread").textContent = f.unread ?? list.filter((n) => n.unreadCount > 0).length;
+    $("nar-goal").textContent = byKind.goal ?? 0;
+    $("nar-change").textContent = byKind.change ?? 0;
+    $("nar-work").textContent = byKind.work ?? 0;
+    $("nar-fleet").textContent = byKind.fleet_duty ?? 0;
+    $("narCards").innerHTML = [
+      card("叙事总数", f.total ?? list.length, "条"),
+      card("未读 delta", f.unread ?? 0, "条", (f.unread ?? 0) ? "warn" : "good"),
+      card("目标迭代", byKind.goal ?? 0, "条"),
+      card("活跃 / 受阻", list.filter((n) => n.status === "active").length + " / " + list.filter((n) => n.status === "blocked").length, "条"),
+    ].join("");
+    const rows = list.slice(0, 15).map((n) => {
+      const topic = n.topicUrl ? `<a href="${esc(n.topicUrl)}" target="_blank" rel="noopener">智语话题</a>` : "—";
+      return `<tr><td><b>${esc(n.narrativeId)}</b></td><td>${esc(n.kindLabel || n.kind)}</td><td>${esc(n.statusLabel || n.status)}</td><td style="text-align:left">${esc(n.title || "")}</td><td style="text-align:left;font-size:12px">${esc(n.summary || "")}</td><td>${n.unreadCount > 0 ? `<b>${n.unreadCount}</b>` : "0"}</td><td>${topic}</td></tr>`;
+    }).join("");
+    $("narTable").innerHTML = rows
+      ? `<table><thead><tr><th>叙事 ID</th><th>类型</th><th>状态</th><th>标题</th><th>当前概要</th><th>未读</th><th>长期话题</th></tr></thead><tbody>${rows}</tbody></table>`
+      : `<div class="empty">还没有叙事投影；运行 <code>facet narrative sync</code> 或打开 <a href="/work-narratives">叙事看板</a> 同步来源。</div>`;
+    $("narerr").textContent = "";
+  } catch (e) {
+    $("narerr").textContent = "读取 /api/work-narratives 失败：" + (e && e.message ? e.message : e);
+  }
+}
+async function refreshAll() { await Promise.all([refreshSlots(), refreshL1(), refreshRetro(), refreshEval(), refreshCapability(), refreshGoals(), refreshNarratives()]); $("meta").textContent = "最近刷新 " + new Date().toLocaleTimeString() + " · 工位 5s / 运行时 15s / 收尾 30s / 评测 60s / 能力闭环 60s / Goal Loop 60s / 叙事 60s"; }
 
 // ── 观测助手：只读对话，SSE 流式 ──
 let chatOpen = false;
@@ -555,6 +789,8 @@ setInterval(refreshSlots, 5000);
 setInterval(refreshL1, 15000);
 setInterval(refreshRetro, 30000);
 setInterval(refreshEval, 60000);
+setInterval(refreshCapability, 60000);
+setInterval(refreshGoals, 60000);
 </script>
 </body>
 </html>

@@ -1,23 +1,47 @@
 // ── Zhiyu room persistence (add-zhiyu-room) ──────────────────────────────────
 //
-// The room kernel's own SQLite file at the gateway data root (per-concern
-// isolation, same rule as packs.db / wanxing.db). Three tables — rooms,
-// members (+invites), messages — hold the whole shared state of a room; the
+// The room kernel's PostgreSQL schema on the shared 5432 instance (role +
+// database + schema logical isolation; no runtime SQLite fallback). Three
+// tables — rooms, members (+invites), messages — hold the whole shared state
+// of a room; the
 // 1:1 cell chat stack is untouched by design (D-A). Messages carry a sender
 // member reference, which is the core difference from the single-owner
 // chat_messages model.
 
-import Database from "better-sqlite3";
-import { mkdirSync } from "node:fs";
-import path from "node:path";
 import crypto from "node:crypto";
+import { openZhiyuDatabase } from "../../lib/zhiyu-pg-store.js";
 
 const id = (prefix) => `${prefix}_${crypto.randomBytes(9).toString("hex")}`;
+// Timestamp columns are BIGINT epoch milliseconds. Callers may pass a number,
+// a numeric string, or an ISO date string (the old SQLite store accepted all
+// three as TEXT); normalize at the write boundary so PostgreSQL never sees an
+// ISO literal in a bigint column.
+const toEpochMs = (value, fallback = Date.now()) => {
+  if (value === null || value === undefined || value === "") return fallback;
+  if (typeof value === "number") return Number.isFinite(value) ? Math.trunc(value) : fallback;
+  const s = String(value).trim();
+  if (/^-?\d+$/.test(s)) return Number(s);
+  const parsed = Date.parse(s);
+  return Number.isFinite(parsed) ? parsed : fallback;
+};
+// pg-sync surfaces PostgreSQL unique violations as messages (no SQLSTATE);
+// SQLite carries SQLITE_CONSTRAINT* codes. Treat both as "duplicate" so
+// idempotent create paths behave identically on the only backend we run.
+const isUniqueViolation = (err) => {
+  const code = String(err?.code || "");
+  return (
+    code.startsWith("SQLITE_CONSTRAINT") ||
+    code === "23505" ||
+    /duplicate key|unique constraint/i.test(String(err?.message || ""))
+  );
+};
 
-export function createZhiyuStore({ file }) {
-  mkdirSync(path.dirname(file), { recursive: true });
-  const db = new Database(file);
-  db.pragma("journal_mode = WAL");
+export function createZhiyuStore({ file, backend = null, schema = null, env = process.env, pgUrl = null } = {}) {
+  // PostgreSQL only: runtime uses ZHIYU_DATABASE_URL / ZHIYU_PG_URI; test
+  // processes are isolated into throwaway schemas on zhiyu_test by
+  // lib/zhiyu-pg-store.js (see that file for resolution and cleanup).
+  const opened = openZhiyuDatabase({ file, backend, schema, env, pgUrl });
+  const db = opened.db;
 
   // Rooms. reply_cap NULL means "deployment default applies" (the two-level
   // cap config); idle_minutes drives the idle auto-close; source_session
@@ -82,6 +106,22 @@ export function createZhiyuStore({ file }) {
   if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_rooms') WHERE name = 'fleet_id'`).get()) {
     db.exec(`ALTER TABLE zy_rooms ADD COLUMN fleet_id TEXT`);
   }
+  // Topic/issue centers (zhiyu-topics): a long-lived public room. `room_kind`
+  // stays 'chat' for every pre-existing room; only topics carry status/tags/refs.
+  // Messages, members, identity links and attachments stay on the SAME tables —
+  // a topic is a room with a durable purpose, not a second messaging system.
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_rooms') WHERE name = 'room_kind'`).get()) {
+    db.exec(`ALTER TABLE zy_rooms ADD COLUMN room_kind TEXT NOT NULL DEFAULT 'chat'`);
+  }
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_rooms') WHERE name = 'topic_status'`).get()) {
+    db.exec(`ALTER TABLE zy_rooms ADD COLUMN topic_status TEXT`);
+  }
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_rooms') WHERE name = 'topic_tags'`).get()) {
+    db.exec(`ALTER TABLE zy_rooms ADD COLUMN topic_tags TEXT`);
+  }
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_rooms') WHERE name = 'topic_refs'`).get()) {
+    db.exec(`ALTER TABLE zy_rooms ADD COLUMN topic_refs TEXT`);
+  }
 
   // Reverse trace of the room→decision bridge: which conclusions this room has
   // already promoted, and to which decision item. One row per (room, seq) —
@@ -115,6 +155,22 @@ export function createZhiyuStore({ file }) {
     state TEXT NOT NULL DEFAULT 'active',
     UNIQUE (room_id, kind, ref)
   )`);
+
+  // Cross-channel identity links (zhiyu-communication)。Scoped by owner_email:
+  // an IM identity claimed in one workspace must never upgrade a seat in another
+  // tenant's room. channel is namespaced (`im:<platform>`), external_id is the
+  // platform's own user id (not a chatKey — one person, many groups).
+  db.exec(`CREATE TABLE IF NOT EXISTS zy_identity_links (
+    owner_email TEXT NOT NULL,
+    channel TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    email TEXT NOT NULL,
+    display TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (owner_email, channel, external_id)
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_zy_identity_links_email ON zy_identity_links(owner_email, email)`);
 
   db.exec(`CREATE TABLE IF NOT EXISTS zy_room_invites (
     id TEXT PRIMARY KEY,
@@ -354,6 +410,125 @@ export function createZhiyuStore({ file }) {
   db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_zy_room_messages_client_msg
     ON zy_room_messages (room_id, sender_member_id, client_msg_id)
     WHERE client_msg_id IS NOT NULL`);
+
+  // Pinned conclusions (zhiyu-topics): an owner turns one message into a
+  // durable "结论/重要信息" on a long-lived topic. Columns stay on the message
+  // row so every existing reader (SSE, polling, history) sees the same fact
+  // without joining a second table.
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_room_messages') WHERE name = 'pinned'`).get()) {
+    db.exec(`ALTER TABLE zy_room_messages ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0`);
+  }
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_room_messages') WHERE name = 'pin_kind'`).get()) {
+    db.exec(`ALTER TABLE zy_room_messages ADD COLUMN pin_kind TEXT`);
+  }
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_room_messages') WHERE name = 'pinned_at'`).get()) {
+    db.exec(`ALTER TABLE zy_room_messages ADD COLUMN pinned_at INTEGER`);
+  }
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_room_messages') WHERE name = 'pinned_by'`).get()) {
+    db.exec(`ALTER TABLE zy_room_messages ADD COLUMN pinned_by TEXT`);
+  }
+
+  // Topic plugin attachments (zhiyu-topics + open-connector-mt). One row binds
+  // a topic to one OpenConnector action (outbound: email/Slack/…; inbound: an
+  // external system posts into the topic through a per-plugin webhook token) or
+  // both. Credentials never live here — they stay inside OpenConnector; this row
+  // only stores the routing/template facts. `inbound_token_hash` is SHA-256, the
+  // plaintext token is shown once at mint time (same discipline as widget tokens).
+  db.exec(`CREATE TABLE IF NOT EXISTS zy_topic_plugins (
+    id TEXT PRIMARY KEY,
+    room_id TEXT NOT NULL,
+    name TEXT NOT NULL DEFAULT '',
+    provider TEXT NOT NULL,
+    action_id TEXT NOT NULL,
+    connection_name TEXT,
+    direction TEXT NOT NULL DEFAULT 'outbound',
+    input_template TEXT,
+    config TEXT,
+    inbound_token_hash TEXT UNIQUE,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    last_run_at INTEGER,
+    last_status TEXT,
+    last_direction TEXT,
+    last_error TEXT
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_zy_topic_plugins_room ON zy_topic_plugins (room_id, created_at)`);
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_topic_plugins') WHERE name = 'last_direction'`).get()) {
+    db.exec(`ALTER TABLE zy_topic_plugins ADD COLUMN last_direction TEXT`);
+  }
+
+  db.exec(`CREATE TABLE IF NOT EXISTS zy_topic_plugin_runs (
+    id TEXT PRIMARY KEY,
+    plugin_id TEXT NOT NULL,
+    room_id TEXT NOT NULL,
+    direction TEXT NOT NULL DEFAULT 'outbound',
+    status TEXT NOT NULL,
+    seq INTEGER,
+    request TEXT,
+    response TEXT,
+    error TEXT,
+    created_at INTEGER NOT NULL
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_zy_topic_plugin_runs_plugin ON zy_topic_plugin_runs (plugin_id, created_at)`);
+
+  // Inbound dedupe: a connector/mail bridge retry with the same externalId must
+  // not append a second message to the topic.
+  db.exec(`CREATE TABLE IF NOT EXISTS zy_topic_inbound (
+    plugin_id TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    room_id TEXT NOT NULL,
+    seq INTEGER,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (plugin_id, external_id)
+  )`);
+
+  // Poller cursor for connector triggers (Gmail `on_message_received`, etc.).
+  // The trigger config lives in `zy_topic_plugins.config.autoInbound`; the
+  // provider's opaque checkpoint is server state and lives here so editing the
+  // plugin config never rewinds or corrupts the mail cursor.
+  db.exec(`CREATE TABLE IF NOT EXISTS zy_topic_plugin_state (
+    plugin_id TEXT PRIMARY KEY,
+    checkpoint TEXT,
+    last_polled_at INTEGER,
+    last_error TEXT,
+    updated_at INTEGER NOT NULL
+  )`);
+
+  // Agent subscriptions on a long-lived topic: when new public messages match
+  // `sources`, the subscribed agent seat gets a system directive turn to
+  // triage or digest them. This is a subscription/cursor row, NOT a second
+  // obligation ledger — the actual work item is the ordinary directive turn
+  // and its agent message in the room timeline.
+  db.exec(`CREATE TABLE IF NOT EXISTS zy_topic_subscriptions (
+    id TEXT PRIMARY KEY,
+    room_id TEXT NOT NULL,
+    name TEXT NOT NULL DEFAULT '',
+    target_ref TEXT NOT NULL,
+    mode TEXT NOT NULL DEFAULT 'triage',
+    sources TEXT NOT NULL DEFAULT '["inbound","agent"]',
+    keywords TEXT NOT NULL DEFAULT '[]',
+    batch_size INTEGER NOT NULL DEFAULT 5,
+    window_seconds INTEGER NOT NULL DEFAULT 3600,
+    instructions TEXT NOT NULL DEFAULT '',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    last_run_at INTEGER,
+    last_status TEXT,
+    last_error TEXT,
+    last_handled_seq INTEGER NOT NULL DEFAULT 0
+  )`);
+  // Keyword allow-list (zhiyu-topics iteration 3): empty = every source
+  // message; otherwise only messages containing at least one keyword reach
+  // the subscribed agent. Existing DBs get the column by idempotent ALTER.
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_topic_subscriptions') WHERE name = 'keywords'`).get()) {
+    db.exec(`ALTER TABLE zy_topic_subscriptions ADD COLUMN keywords TEXT NOT NULL DEFAULT '[]'`);
+  }
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_zy_topic_subs_room ON zy_topic_subscriptions (room_id, created_at)`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_zy_topic_subs_enabled ON zy_topic_subscriptions (enabled)`);
   // Per-seat read position (openspec: add-caas-delivery-contract).
   //
   // WHY A SECOND TABLE and not a column on zy_room_messages: read state is
@@ -383,6 +558,13 @@ export function createZhiyuStore({ file }) {
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL,
     updated_at INTEGER NOT NULL
+  )`);
+  // Long-running interaction metrics: cumulative counters survive restarts so
+  // the observation face (first-response latency, message volume) is not reset
+  // every time a short-lived pod rolls.
+  db.exec(`CREATE TABLE IF NOT EXISTS zy_comm_counters (
+    name TEXT PRIMARY KEY,
+    value INTEGER NOT NULL DEFAULT 0
   )`);
 
   // Room attachments (zhiyu-room-attachments): the bytes belong to the ROOM,
@@ -487,12 +669,28 @@ export function createZhiyuStore({ file }) {
       finishedAt: p.finished_at ?? null,
     };
 
+  const parseJsonArray = (raw) => {
+    if (!raw) return [];
+    try {
+      const v = JSON.parse(raw);
+      return Array.isArray(v) ? v : [];
+    } catch {
+      return [];
+    }
+  };
+
   const roomPublic = (r) =>
     r && {
       id: r.id,
       title: r.title,
       ownerEmail: r.owner_email,
       status: r.status,
+      // zhiyu-topics: "chat" is every pre-existing room; "topic" is a durable
+      // long-lived public space. topicStatus is null for chats.
+      kind: r.room_kind === "topic" ? "topic" : "chat",
+      topicStatus: r.room_kind === "topic" ? r.topic_status || "open" : null,
+      tags: parseJsonArray(r.topic_tags),
+      refs: parseJsonArray(r.topic_refs),
       replyCap: r.reply_cap,
       idleMinutes: r.idle_minutes,
       sourceSession: r.source_session,
@@ -558,20 +756,86 @@ export function createZhiyuStore({ file }) {
     return q.inviteById.get(rowId);
   });
 
+  const bumpComm = (name, delta = 1) => {
+    if (!name || !delta) return;
+    db.prepare(
+      `INSERT INTO zy_comm_counters (name, value) VALUES (?, ?)
+       ON CONFLICT(name) DO UPDATE SET value = zy_comm_counters.value + excluded.value`,
+    ).run(name, delta);
+  };
+  const bumpCommMax = (name, value) => {
+    db.prepare(
+      `INSERT INTO zy_comm_counters (name, value) VALUES (?, ?)
+       ON CONFLICT(name) DO UPDATE SET value = CASE WHEN excluded.value > zy_comm_counters.value THEN excluded.value ELSE zy_comm_counters.value END`,
+    ).run(name, value);
+  };
+  // roomId → timestamp (ms) of the earliest human message still waiting for
+  // the first agent answer. In-memory is enough: after a restart an unanswered
+  // pre-restart message is stale history, not a live latency sample.
+  const pendingHumans = new Map();
+
   return {
+    backend: opened.backend,
+    schema: opened.schema ?? null,
     close() {
       db.close();
     },
+    commMetrics() {
+      const counters = Object.fromEntries(
+        db.prepare(`SELECT name, value FROM zy_comm_counters`).all().map((r) => [r.name, Number(r.value) || 0]),
+      );
+      const samples = counters.first_response_samples || 0;
+      const totalMs = counters.first_response_ms_total || 0;
+      const count = (sql) => Number(db.prepare(sql).get()?.n ?? 0);
+      return {
+        counters,
+        firstResponse: {
+          samples,
+          avgMs: samples > 0 ? Math.round((totalMs / samples) * 100) / 100 : null,
+          maxMs: counters.first_response_ms_max || 0,
+          totalMs,
+          pending: pendingHumans.size,
+        },
+        counts: {
+          rooms: count(`SELECT COUNT(*) AS n FROM zy_rooms`),
+          activeRooms: count(`SELECT COUNT(*) AS n FROM zy_rooms WHERE status = 'active'`),
+          members: count(`SELECT COUNT(*) AS n FROM zy_room_members`),
+          userMembers: count(`SELECT COUNT(*) AS n FROM zy_room_members WHERE kind = 'user'`),
+          guestMembers: count(`SELECT COUNT(*) AS n FROM zy_room_members WHERE kind = 'guest'`),
+          agentMembers: count(`SELECT COUNT(*) AS n FROM zy_room_members WHERE kind = 'agent'`),
+          identityLinks: count(`SELECT COUNT(*) AS n FROM zy_identity_links`),
+          topics: count(`SELECT COUNT(*) AS n FROM zy_rooms WHERE room_kind = 'topic'`),
+          topicPlugins: count(`SELECT COUNT(*) AS n FROM zy_topic_plugins`),
+          topicSubscriptions: count(`SELECT COUNT(*) AS n FROM zy_topic_subscriptions`),
+        },
+      };
+    },
 
     // ── Rooms ────────────────────────────────────────────────────────────────
-    roomCreate({ title, ownerEmail, idleMinutes = 15, sourceSession = null, replyCap = null, accountId = null, fleetId = null }) {
+    roomCreate({ title, ownerEmail, idleMinutes = 15, sourceSession = null, replyCap = null, accountId = null, fleetId = null, kind = "chat", topicStatus = null, tags = [], refs = [] }) {
       const roomId = id("zy");
       const ts = now();
+      const isTopic = kind === "topic";
       db.prepare(
         `INSERT INTO zy_rooms
-          (id, title, owner_email, status, reply_cap, idle_minutes, source_session, account_id, fleet_id, last_activity_at, created_at)
-         VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(roomId, title ?? "", ownerEmail, replyCap, idleMinutes, sourceSession, accountId, fleetId, ts, ts);
+          (id, title, owner_email, status, reply_cap, idle_minutes, source_session, account_id, fleet_id, room_kind, topic_status, topic_tags, topic_refs, last_activity_at, created_at)
+         VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        roomId,
+        title ?? "",
+        ownerEmail,
+        replyCap,
+        idleMinutes,
+        sourceSession,
+        accountId,
+        fleetId,
+        isTopic ? "topic" : "chat",
+        isTopic ? topicStatus || "open" : null,
+        JSON.stringify(isTopic && Array.isArray(tags) ? tags : []),
+        JSON.stringify(isTopic && Array.isArray(refs) ? refs : []),
+        ts,
+        ts,
+      );
       return roomPublic(q.roomById.get(roomId));
     },
     roomGet(roomId) {
@@ -623,6 +887,152 @@ export function createZhiyuStore({ file }) {
         db.prepare(`UPDATE zy_rooms SET context_window = ? WHERE id = ?`).run(contextWindow, roomId);
       }
       return roomPublic(q.roomById.get(roomId));
+    },
+    // Topic/issue metadata (zhiyu-topics). Only defined fields change; NULL is
+    // never written by accident. `topic_status` is one of open|resolved|archived.
+    topicPatch(roomId, { title, status, tags, refs }) {
+      if (title !== undefined) db.prepare(`UPDATE zy_rooms SET title = ? WHERE id = ?`).run(title, roomId);
+      if (status !== undefined) db.prepare(`UPDATE zy_rooms SET topic_status = ? WHERE id = ?`).run(status, roomId);
+      if (tags !== undefined) db.prepare(`UPDATE zy_rooms SET topic_tags = ? WHERE id = ?`).run(JSON.stringify(tags), roomId);
+      if (refs !== undefined) db.prepare(`UPDATE zy_rooms SET topic_refs = ? WHERE id = ?`).run(JSON.stringify(refs), roomId);
+      return roomPublic(q.roomById.get(roomId));
+    },
+    topicStats(roomId) {
+      const counts = db
+        .prepare(
+          `SELECT COUNT(*) AS messages,
+                  CAST(SUM(CASE WHEN pinned = 1 THEN 1 ELSE 0 END) AS BIGINT) AS pinned
+             FROM zy_room_messages WHERE room_id = ?`,
+        )
+        .get(roomId);
+      const last = db
+        .prepare(
+          `SELECT seq, kind, content, created_at FROM zy_room_messages
+            WHERE room_id = ? AND kind IN ('human', 'agent')
+            ORDER BY seq DESC LIMIT 1`,
+        )
+        .get(roomId);
+      const plugins = db.prepare(`SELECT COUNT(*) AS n FROM zy_topic_plugins WHERE room_id = ?`).get(roomId)?.n ?? 0;
+      return {
+        messages: Number(counts?.messages ?? 0),
+        pinned: Number(counts?.pinned ?? 0),
+        plugins: Number(plugins),
+        lastMessage: last
+          ? {
+              seq: last.seq,
+              kind: last.kind,
+              preview: String(last.content ?? "")
+                .replace(/\*\*/g, "")
+                .replace(/\s+/g, " ")
+                .trim()
+                .slice(0, 140),
+              createdAt: last.created_at,
+            }
+          : null,
+      };
+    },
+    // ── Per-user topic unread state (zhiyu-topics iteration 9) ───────────────
+    //
+    // Reuses the existing per-seat read cursor (`zy_seat_reads`), so the room
+    // stream's `GET /messages` consumption already clears unread for free. Only
+    // shared human/agent rows count; system events and the reader's own
+    // messages never inflate the badge (agents & connector inbounds do).
+    topicReadInfo(roomId, email) {
+      const e = String(email ?? "").trim().toLowerCase();
+      if (!roomId || !e) return { lastReadSeq: 0, unreadCount: 0 };
+      const member = db
+        .prepare(
+          `SELECT id, joined_at, history_grant FROM zy_room_members
+            WHERE room_id = ? AND kind = 'user' AND state = 'active' AND lower(ref) = ?
+            LIMIT 1`,
+        )
+        .get(roomId, e);
+      if (!member) return { lastReadSeq: 0, unreadCount: 0 };
+      const lastReadSeq = Number(
+        db.prepare(`SELECT last_seq FROM zy_seat_reads WHERE room_id = ? AND member_id = ?`).get(roomId, member.id)?.last_seq ?? 0,
+      );
+      // `history_grant = 'join_from'` (the default) means a seat is only party
+      // to the conversation from the moment it joins. Without a baseline, a
+      // newly invited member would see the topic's entire history as unread.
+      // `full` keeps the old whole-history view; legacy rows with no grant
+      // column default to join_from.
+      let baselineSeq = 0;
+      if (String(member.history_grant ?? "join_from") !== "full") {
+        const joinedAt = Number(member.joined_at ?? 0);
+        if (Number.isFinite(joinedAt) && joinedAt > 0) {
+          baselineSeq = Number(
+            db
+              .prepare(`SELECT COALESCE(MAX(seq), 0) AS s FROM zy_room_messages WHERE room_id = ? AND created_at <= ?`)
+              .get(roomId, joinedAt)?.s ?? 0,
+          );
+        }
+      }
+      const cursor = Math.max(lastReadSeq, baselineSeq);
+      const row = db
+        .prepare(
+          `SELECT COUNT(*) AS n FROM zy_room_messages
+            WHERE room_id = ? AND seq > ? AND visibility = 'shared'
+              AND kind IN ('human', 'agent')
+              AND COALESCE(sender_member_id, '') != ?`,
+        )
+        .get(roomId, cursor, member.id);
+      return { lastReadSeq, baselineSeq, unreadCount: Number(row?.n ?? 0) };
+    },
+    topicMarkRead(roomId, email, seq) {
+      const e = String(email ?? "").trim().toLowerCase();
+      if (!roomId || !e) return null;
+      const member = db
+        .prepare(
+          `SELECT id FROM zy_room_members
+            WHERE room_id = ? AND kind = 'user' AND state = 'active' AND lower(ref) = ?
+            LIMIT 1`,
+        )
+        .get(roomId, e);
+      if (!member) return null;
+      const maxSeq = Number(
+        db.prepare(`SELECT COALESCE(MAX(seq), 0) AS s FROM zy_room_messages WHERE room_id = ?`).get(roomId)?.s ?? 0,
+      );
+      const requested = seq === undefined || seq === null ? maxSeq : Math.floor(Number(seq));
+      const target = Math.min(Math.max(0, Number.isFinite(requested) ? requested : maxSeq), maxSeq);
+      if (target > 0) {
+        db.prepare(
+          `INSERT INTO zy_seat_reads (room_id, member_id, last_seq, updated_at)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(room_id, member_id) DO UPDATE
+             SET last_seq = CASE WHEN excluded.last_seq > zy_seat_reads.last_seq THEN excluded.last_seq ELSE zy_seat_reads.last_seq END,
+                 updated_at = excluded.updated_at`,
+        ).run(roomId, member.id, target, now());
+      }
+      const info = this.topicReadInfo(roomId, e) ?? { lastReadSeq: 0, unreadCount: 0 };
+      return { ...info, markedSeq: target };
+    },
+    // Cross-topic message search for the topic board (zhiyu-topics iteration 3).
+    // Returns raw candidate rows ordered so a pinned conclusion wins over a
+    // newer ordinary message; the caller builds the snippet + aggregates counts.
+    // LIKE wildcards in the user query are escaped so `%`/`_` are literal.
+    topicMessageMatches(roomIds, q, { limit = 5000 } = {}) {
+      const ids = [...new Set((Array.isArray(roomIds) ? roomIds : []).map(String).filter(Boolean))];
+      const needle = String(q ?? "").trim().toLowerCase();
+      if (!ids.length || !needle) return [];
+      const pattern = `%${needle.replace(/[\\%_]/g, "\\$&")}%`;
+      const cap = Math.max(1, Math.min(Number(limit) || 5000, 5000));
+      const rows = [];
+      for (let i = 0; i < ids.length && rows.length < cap; i += 300) {
+        const chunk = ids.slice(i, i + 300);
+        const placeholders = chunk.map(() => "?").join(",");
+        const part = db
+          .prepare(
+            `SELECT room_id, seq, kind, content, pinned, pin_kind, created_at
+               FROM zy_room_messages
+              WHERE room_id IN (${placeholders}) AND kind IN ('human', 'agent')
+                AND lower(content) LIKE ? ESCAPE '\\'
+              ORDER BY pinned DESC, seq DESC
+              LIMIT ?`,
+          )
+          .all(...chunk, pattern, cap - rows.length);
+        rows.push(...part);
+      }
+      return rows;
     },
     roomSetDailyBudget(roomId, turns) {
       db.prepare(`UPDATE zy_rooms SET daily_budget_turns = ? WHERE id = ?`).run(turns, roomId);
@@ -724,12 +1134,12 @@ export function createZhiyuStore({ file }) {
     // Sum of a room's live bytes — the per-room quota reads this, so a purged
     // attachment stops counting (its row stays, its bytes do not).
     attachmentRoomBytes(roomId) {
-      return db.prepare(`SELECT COALESCE(SUM(bytes), 0) AS n FROM zy_room_attachments WHERE room_id = ? AND purged_at IS NULL`).get(roomId).n;
+      return db.prepare(`SELECT CAST(COALESCE(SUM(bytes), 0) AS BIGINT) AS n FROM zy_room_attachments WHERE room_id = ? AND purged_at IS NULL`).get(roomId).n;
     },
     attachmentOwnerBytesToday(roomId, ownerMemberId, sinceTs) {
       return db
         .prepare(
-          `SELECT COALESCE(SUM(bytes), 0) AS n FROM zy_room_attachments
+          `SELECT CAST(COALESCE(SUM(bytes), 0) AS BIGINT) AS n FROM zy_room_attachments
            WHERE room_id = ? AND owner_member_id = ? AND created_at >= ? AND purged_at IS NULL`,
         )
         .get(roomId, ownerMemberId, sinceTs).n;
@@ -843,14 +1253,153 @@ export function createZhiyuStore({ file }) {
     },
     // Guest → user merge (website-embed identify): keep the SAME row id so
     // message attribution history carries over byte-for-byte; the room's
-    // (kind, ref) uniqueness still guards the seat.
+    // (kind, ref) uniqueness still guards the seat. If the user principal is
+    // already in the room (e.g. same email linked via IM or already joined),
+    // fold this guest row into that user row instead of colliding on UNIQUE.
     memberUpgradeToUser(memberId, { email, display }) {
-      db.prepare(`UPDATE zy_room_members SET kind = 'user', ref = ?, display = ?, presence = 'active' WHERE id = ?`).run(
-        email,
-        display,
-        memberId,
-      );
+      const emailNorm = String(email ?? "").trim().toLowerCase();
+      const member = this.memberById(memberId);
+      if (!member || !emailNorm) return this.memberById(memberId);
+      const existing = q.memberByRef.get(member.roomId, "user", emailNorm);
+      if (existing && existing.id !== member.id) {
+        return this.memberMergeInto({ roomId: member.roomId, fromMemberId: member.id, toMemberId: existing.id });
+      }
+      db.prepare(
+        `UPDATE zy_room_members SET kind = 'user', ref = ?, display = CASE WHEN ? <> '' THEN ? ELSE display END, presence = 'active', state = 'active', left_at = NULL WHERE id = ?`,
+      ).run(emailNorm, String(display ?? "").trim(), String(display ?? "").trim(), memberId);
       return memberPublic(q.memberById.get(memberId));
+    },
+    // Fold one seat into another when both rows represent the same human
+    // (e.g. a linked IM guest seat meeting an existing site/user seat). The
+    // target row keeps its id; messages/attachments/read-position/meeting rows
+    // move over so the room's history has ONE principal, not two.
+    memberMergeInto({ roomId, fromMemberId, toMemberId }) {
+      const from = this.memberById(fromMemberId);
+      const to = this.memberById(toMemberId);
+      if (!from || !to || from.roomId !== roomId || to.roomId !== roomId || from.id === to.id) return to ?? null;
+      const merge = db.transaction(() => {
+        db.prepare(`UPDATE zy_room_messages SET sender_member_id = ? WHERE room_id = ? AND sender_member_id = ?`).run(to.id, roomId, from.id);
+        db.prepare(`UPDATE zy_room_attachments SET owner_member_id = ? WHERE room_id = ? AND owner_member_id = ?`).run(to.id, roomId, from.id);
+        const reads = db
+          .prepare(`SELECT last_seq FROM zy_seat_reads WHERE room_id = ? AND member_id IN (?, ?)`)
+          .all(roomId, from.id, to.id);
+        const maxSeq = reads.reduce((m, r) => Math.max(m, Number(r.last_seq) || 0), 0);
+        if (maxSeq > 0) {
+          db.prepare(
+            `INSERT INTO zy_seat_reads (room_id, member_id, last_seq, updated_at) VALUES (?, ?, ?, ?)
+             ON CONFLICT(room_id, member_id) DO UPDATE SET last_seq = CASE WHEN excluded.last_seq > zy_seat_reads.last_seq THEN excluded.last_seq ELSE zy_seat_reads.last_seq END, updated_at = excluded.updated_at`,
+          ).run(roomId, to.id, maxSeq, now());
+        }
+        db.prepare(`DELETE FROM zy_seat_reads WHERE room_id = ? AND member_id = ?`).run(roomId, from.id);
+        try {
+          db.prepare(`UPDATE zy_meeting_participants SET member_id = ?, member_ref = ? WHERE member_id = ?`).run(to.id, to.ref, from.id);
+        } catch (err) {
+          // SQLite's `UPDATE OR IGNORE` and PG both mean "leave the conflicting
+          // participant row alone"; the duplicate is dropped below either way.
+          if (!isUniqueViolation(err)) throw err;
+        }
+        db.prepare(`DELETE FROM zy_meeting_participants WHERE member_id = ?`).run(from.id);
+        db.prepare(`DELETE FROM zy_room_members WHERE id = ?`).run(from.id);
+      });
+      merge();
+      return this.memberById(to.id);
+    },
+    // Upgrade-or-merge a seat to the user principal `email` in a room. If the
+    // user seat already exists, the guest row is folded into it; otherwise the
+    // guest row itself becomes the user row (same id → history stays attached).
+    memberUnifyWithUser({ roomId, memberId, email, display }) {
+      const emailNorm = String(email ?? "").trim().toLowerCase();
+      if (!emailNorm) return null;
+      const member = this.memberById(memberId);
+      if (!member || member.roomId !== roomId) return null;
+      const existing = q.memberByRef.get(roomId, "user", emailNorm);
+      const target = existing ? memberPublic(existing) : null;
+      if (target && target.id !== member.id) return this.memberMergeInto({ roomId, fromMemberId: member.id, toMemberId: target.id });
+      if (target) return target;
+      const cleanDisplay = String(display ?? "").trim();
+      db.prepare(
+        `UPDATE zy_room_members
+            SET kind = 'user', ref = ?, display = CASE WHEN ? <> '' THEN ? ELSE display END,
+                presence = 'active', state = 'active', left_at = NULL
+          WHERE id = ?`,
+      ).run(emailNorm, cleanDisplay, cleanDisplay, member.id);
+      return this.memberById(member.id);
+    },
+
+    // ── Cross-channel identity links ────────────────────────────────────────
+    // The link is scoped to the workspace owner so an identity claimed by one
+    // tenant cannot rewrite seats in another tenant's rooms.
+    identityLinkSet({ ownerEmail, email, channel, externalId, display = "" }) {
+      const owner = String(ownerEmail ?? "").trim().toLowerCase();
+      const target = String(email ?? "").trim().toLowerCase();
+      const ch = String(channel ?? "").trim();
+      const ext = String(externalId ?? "").trim();
+      if (!owner || !target || !ch || !ext) return null;
+      const ts = now();
+      db.prepare(
+        `INSERT INTO zy_identity_links (owner_email, channel, external_id, email, display, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(owner_email, channel, external_id) DO UPDATE SET
+           email = excluded.email, display = excluded.display, updated_at = excluded.updated_at`,
+      ).run(owner, ch, ext, target, String(display ?? "").trim(), ts, ts);
+      return this.identityResolve({ ownerEmail: owner, channel: ch, externalId: ext });
+    },
+    identityResolve({ ownerEmail, channel, externalId }) {
+      const row = db
+        .prepare(`SELECT * FROM zy_identity_links WHERE owner_email = ? AND channel = ? AND external_id = ?`)
+        .get(String(ownerEmail ?? "").trim().toLowerCase(), String(channel ?? "").trim(), String(externalId ?? "").trim());
+      return row
+        ? {
+            ownerEmail: row.owner_email,
+            channel: row.channel,
+            externalId: row.external_id,
+            email: row.email,
+            display: row.display,
+            createdAt: row.created_at,
+            updatedAt: row.updated_at,
+          }
+        : null;
+    },
+    identityLinksOf({ ownerEmail, email }) {
+      return db
+        .prepare(`SELECT * FROM zy_identity_links WHERE owner_email = ? AND email = ? ORDER BY created_at ASC`)
+        .all(String(ownerEmail ?? "").trim().toLowerCase(), String(email ?? "").trim().toLowerCase())
+        .map((row) => ({
+          ownerEmail: row.owner_email,
+          channel: row.channel,
+          externalId: row.external_id,
+          email: row.email,
+          display: row.display,
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+        }));
+    },
+    identityLinkRemove({ ownerEmail, email, channel, externalId }) {
+      return (
+        db
+          .prepare(`DELETE FROM zy_identity_links WHERE owner_email = ? AND email = ? AND channel = ? AND external_id = ?`)
+          .run(
+            String(ownerEmail ?? "").trim().toLowerCase(),
+            String(email ?? "").trim().toLowerCase(),
+            String(channel ?? "").trim(),
+            String(externalId ?? "").trim(),
+          ).changes > 0
+      );
+    },
+    // (roomId, chatKey) pairs where this owner's rooms have seen IM messages
+    // from a platform. Used when an identity link is created, to retrofit the
+    // guest seats already sitting in the owner's rooms.
+    imChatKeysForPlatform({ ownerEmail, platform }) {
+      return db
+        .prepare(
+          `SELECT DISTINCT m.room_id AS roomId, json_extract(m.meta, '$.im.chatKey') AS chatKey
+             FROM zy_room_messages m JOIN zy_rooms r ON r.id = m.room_id
+            WHERE r.owner_email = ?
+              AND json_extract(m.meta, '$.im.platform') = ?
+              AND json_extract(m.meta, '$.im.chatKey') IS NOT NULL`,
+        )
+        .all(String(ownerEmail ?? "").trim().toLowerCase(), String(platform ?? "").trim())
+        .filter((r) => r.chatKey);
     },
     // ── Meeting capture (add-meeting-capture) ────────────────────────────────
     /** Open a meeting in a room. One room may hold many, in sequence. */
@@ -976,12 +1525,11 @@ export function createZhiyuStore({ file }) {
       return q.membersByRoom.all(roomId).map(memberPublic);
     },
     memberSetState(memberId, state) {
-      db.prepare(`UPDATE zy_room_members SET state = ?, left_at = CASE WHEN ? = 'active' THEN NULL ELSE ? END WHERE id = ?`).run(
-        state,
-        state,
-        now(),
-        memberId,
-      );
+      if (state === "active") {
+        db.prepare(`UPDATE zy_room_members SET state = ?, left_at = NULL WHERE id = ?`).run(state, memberId);
+      } else {
+        db.prepare(`UPDATE zy_room_members SET state = ?, left_at = ? WHERE id = ?`).run(state, now(), memberId);
+      }
       return memberPublic(q.memberById.get(memberId));
     },
     memberSetPresence(memberId, presence) {
@@ -1004,7 +1552,7 @@ export function createZhiyuStore({ file }) {
       try {
         return { invite: invitePublic(createInviteTx(inv)), replay: false };
       } catch (err) {
-        if (String(err?.code || "").startsWith("SQLITE_CONSTRAINT")) {
+        if (isUniqueViolation(err)) {
           const pending = q.invitePending.get(inv.roomId, inv.kind, inv.ref);
           if (pending) return { invite: invitePublic(pending), replay: true };
         }
@@ -1415,7 +1963,7 @@ export function createZhiyuStore({ file }) {
             `INSERT INTO zy_room_messages
              (room_id, seq, kind, sender_member_id, from_agent, visibility, content, meta, provenance, reply_to_seq, created_at)
              VALUES (?, ?, ?, NULL, 0, 'shared', ?, ?, 'fleet-room-bridge', NULL, ?)`,
-          ).run(roomId, seq, r.kind ?? "system", r.content ?? "", r.meta ? JSON.stringify(r.meta) : null, r.createdAt ?? now());
+          ).run(roomId, seq, r.kind ?? "system", r.content ?? "", r.meta ? JSON.stringify(r.meta) : null, toEpochMs(r.createdAt, now()));
         }
         const next = decision.next ?? current;
         const nextJson = next === null ? null : JSON.stringify(next);
@@ -1451,9 +1999,10 @@ export function createZhiyuStore({ file }) {
 
     // ── Messages ────────────────────────────────────────────────────────────
     // seq allocation is max+1 inside the same write statement's transaction —
-    // better-sqlite3 is synchronous single-writer, so two appends can never
-    // interleave a seq.
+    // the sync PG bridge runs transactions single-writer, so two appends can
+    // never interleave a seq.
     messageAppend({ roomId, kind, senderMemberId = null, fromAgent = 0, visibility = "shared", content = "", meta = null, provenance = null, replyToSeq = null, createdAt = null, clientMsgId = null }) {
+      const ts = toEpochMs(createdAt, now());
       const appendTx = db.transaction(() => {
         // A client retry reuses clientMsgId: return the first row instead of
         // appending a second one (and re-dispatching / re-billing its turn).
@@ -1467,7 +2016,6 @@ export function createZhiyuStore({ file }) {
           if (existing) return { seq: existing.seq, duplicate: true };
         }
         const seq = q.maxSeq.get(roomId).m + 1;
-        const ts = createdAt ?? now();
         db.prepare(
           `INSERT INTO zy_room_messages
             (room_id, seq, kind, sender_member_id, from_agent, visibility, content, meta, provenance, reply_to_seq, created_at, client_msg_id)
@@ -1490,6 +2038,70 @@ export function createZhiyuStore({ file }) {
       });
       const { seq, duplicate } = appendTx();
       this.roomTouch(roomId);
+      if (!duplicate) {
+        // In-app notification lane for topic messages (zhiyu-topics iteration 10):
+        // every shared human/agent post in a topic reaches the other active user
+        // seats through the existing `zy_notifications` inbox. Chat rooms keep
+        // their historical notification producers untouched.
+        try {
+          const room = q.roomById.get(roomId);
+          if (room && room.room_kind === "topic" && visibility === "shared" && (kind === "human" || kind === "agent")) {
+            const sender = senderMemberId ? q.memberById.get(senderMemberId) : null;
+            const senderEmail = sender?.kind === "user" ? String(sender.ref || "").trim().toLowerCase() : "";
+            const recipients = new Set(
+              db
+                .prepare(`SELECT ref FROM zy_room_members WHERE room_id = ? AND kind = 'user' AND state = 'active'`)
+                .all(roomId)
+                .map((m) => String(m.ref || "").trim().toLowerCase())
+                .filter(Boolean),
+            );
+            const ownerEmail = String(room.owner_email || "").trim().toLowerCase();
+            if (ownerEmail) recipients.add(ownerEmail);
+            if (senderEmail) recipients.delete(senderEmail);
+            const fromLabel =
+              sender?.display || sender?.ref || (kind === "agent" ? "agent" : room.owner_email || "human");
+            const preview = String(content ?? "")
+              .replace(/\*\*/g, "")
+              .replace(/\s+/g, " ")
+              .trim()
+              .slice(0, 160);
+            const payload = JSON.stringify({
+              roomTitle: room.title || room.id,
+              topicId: room.id,
+              seq,
+              from: fromLabel,
+              kind,
+              preview,
+              source: meta?.source?.channel || null,
+            });
+            const insertNotification = db.prepare(
+              `INSERT INTO zy_notifications (id, email, type, room_id, payload, created_at) VALUES (?, ?, 'topic_message', ?, ?, ?)`,
+            );
+            const at = Date.now();
+            for (const email of recipients) insertNotification.run(id("ntf"), email, roomId, payload, at);
+          }
+        } catch (err) {
+          // Notifications are an ambient lane; a failure here must never break
+          // message delivery.
+          console.warn(`[zhiyu] topic notification failed for ${roomId}: ${err?.message || err}`);
+        }
+
+        bumpComm("messages_total");
+        if (kind === "human") {
+          bumpComm("human_messages_total");
+          if (!pendingHumans.has(roomId)) pendingHumans.set(roomId, ts);
+        } else if (kind === "agent" || fromAgent) {
+          bumpComm("agent_messages_total");
+          const pendingAt = pendingHumans.get(roomId);
+          if (pendingAt !== undefined) {
+            pendingHumans.delete(roomId);
+            const latency = Math.max(0, ts - pendingAt);
+            bumpComm("first_response_samples");
+            bumpComm("first_response_ms_total", latency);
+            bumpCommMax("first_response_ms_max", latency);
+          }
+        }
+      }
       return { seq, row: this.messageAt(roomId, seq), duplicate };
     },
     messageAt(roomId, seq) {
@@ -1515,6 +2127,458 @@ export function createZhiyuStore({ file }) {
       );
       return this.messageAt(roomId, seq);
     },
+    // Pinned conclusions on a topic. A message stays the source of truth; the
+    // pin columns only mark it, so unpinning loses nothing.
+    messagePin(roomId, seq, { pinned = true, kind = "conclusion", by = "" } = {}) {
+      const existing = db.prepare(`SELECT seq FROM zy_room_messages WHERE room_id = ? AND seq = ?`).get(roomId, Number(seq));
+      if (!existing) return null;
+      if (pinned) {
+        db.prepare(
+          `UPDATE zy_room_messages
+              SET pinned = 1, pin_kind = ?, pinned_at = ?, pinned_by = ?
+            WHERE room_id = ? AND seq = ?`,
+        ).run(kind === "important" ? "important" : "conclusion", now(), String(by || ""), roomId, Number(seq));
+      } else {
+        db.prepare(
+          `UPDATE zy_room_messages SET pinned = 0, pin_kind = NULL, pinned_at = NULL, pinned_by = NULL
+            WHERE room_id = ? AND seq = ?`,
+        ).run(roomId, Number(seq));
+      }
+      return this.messageAt(roomId, seq);
+    },
+    pinnedMessages(roomId) {
+      return db
+        .prepare(
+          `SELECT * FROM zy_room_messages
+            WHERE room_id = ? AND pinned = 1
+            ORDER BY COALESCE(pinned_at, created_at) ASC, seq ASC`,
+        )
+        .all(roomId)
+        .map((m) => this._messagePublic(m));
+    },
+
+    // ── Topic plugins (zhiyu-topics + open-connector-mt) ────────────────────
+    // Credentials stay inside OpenConnector; here we only keep routing,
+    // templates, run logs, and a hashed inbound token.
+    pluginCreate({
+      roomId,
+      name = "",
+      provider,
+      actionId,
+      connectionName = null,
+      direction = "outbound",
+      inputTemplate = null,
+      config = null,
+      inboundTokenHash = null,
+      createdBy = "",
+    }) {
+      const pluginId = id("zyp");
+      const ts = now();
+      db.prepare(
+        `INSERT INTO zy_topic_plugins
+          (id, room_id, name, provider, action_id, connection_name, direction, input_template, config, inbound_token_hash, enabled, created_by, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+      ).run(
+        pluginId,
+        roomId,
+        String(name ?? "").trim().slice(0, 120),
+        String(provider ?? "").trim().slice(0, 80),
+        String(actionId ?? "").trim().slice(0, 200),
+        connectionName ? String(connectionName).trim().slice(0, 120) : null,
+        direction === "inbound" || direction === "both" ? direction : "outbound",
+        inputTemplate === null || inputTemplate === undefined
+          ? null
+          : typeof inputTemplate === "string"
+            ? inputTemplate
+            : JSON.stringify(inputTemplate),
+        config === null || config === undefined
+          ? null
+          : typeof config === "string"
+            ? config
+            : JSON.stringify(config),
+        inboundTokenHash || null,
+        String(createdBy ?? "").trim(),
+        ts,
+        ts,
+      );
+      return this.pluginGet(pluginId);
+    },
+    pluginGet(pluginId) {
+      return this.pluginPublic(db.prepare(`SELECT * FROM zy_topic_plugins WHERE id = ?`).get(pluginId));
+    },
+    pluginRaw(pluginId) {
+      return db.prepare(`SELECT * FROM zy_topic_plugins WHERE id = ?`).get(pluginId) || null;
+    },
+    pluginsOf(roomId) {
+      return db
+        .prepare(`SELECT * FROM zy_topic_plugins WHERE room_id = ? ORDER BY created_at ASC, rowid ASC`)
+        .all(roomId)
+        .map((r) => this.pluginPublic(r));
+    },
+    pluginUpdate(pluginId, patch = {}) {
+      const cur = db.prepare(`SELECT * FROM zy_topic_plugins WHERE id = ?`).get(pluginId);
+      if (!cur) return null;
+      const pick = (key, fallback) => (patch[key] === undefined ? fallback : patch[key]);
+      const inputTemplate = pick("inputTemplate", cur.input_template);
+      const config = pick("config", cur.config);
+      const direction = pick("direction", cur.direction);
+      db.prepare(
+        `UPDATE zy_topic_plugins
+            SET name = ?, connection_name = ?, direction = ?, input_template = ?, config = ?,
+                inbound_token_hash = ?, enabled = ?, updated_at = ?
+          WHERE id = ?`,
+      ).run(
+        String(pick("name", cur.name) ?? "").trim().slice(0, 120),
+        pick("connectionName", cur.connection_name) ? String(pick("connectionName", cur.connection_name)).trim().slice(0, 120) : null,
+        direction === "inbound" || direction === "both" ? direction : "outbound",
+        inputTemplate === null || inputTemplate === undefined
+          ? null
+          : typeof inputTemplate === "string"
+            ? inputTemplate
+            : JSON.stringify(inputTemplate),
+        config === null || config === undefined
+          ? null
+          : typeof config === "string"
+            ? config
+            : JSON.stringify(config),
+        patch.inboundTokenHash !== undefined ? patch.inboundTokenHash : cur.inbound_token_hash,
+        patch.enabled === undefined ? cur.enabled : patch.enabled ? 1 : 0,
+        now(),
+        pluginId,
+      );
+      return this.pluginGet(pluginId);
+    },
+    pluginDelete(pluginId) {
+      const tx = db.transaction(() => {
+        db.prepare(`DELETE FROM zy_topic_plugin_runs WHERE plugin_id = ?`).run(pluginId);
+        db.prepare(`DELETE FROM zy_topic_inbound WHERE plugin_id = ?`).run(pluginId);
+        db.prepare(`DELETE FROM zy_topic_plugin_state WHERE plugin_id = ?`).run(pluginId);
+        return db.prepare(`DELETE FROM zy_topic_plugins WHERE id = ?`).run(pluginId).changes > 0;
+      });
+      return tx();
+    },
+    pluginStateGet(pluginId) {
+      const r = db.prepare(`SELECT * FROM zy_topic_plugin_state WHERE plugin_id = ?`).get(String(pluginId));
+      if (!r) return null;
+      let checkpoint = null;
+      if (r.checkpoint) {
+        try {
+          checkpoint = JSON.parse(r.checkpoint);
+        } catch {
+          checkpoint = r.checkpoint;
+        }
+      }
+      return {
+        pluginId: r.plugin_id,
+        checkpoint,
+        lastPolledAt: r.last_polled_at,
+        lastError: r.last_error,
+        updatedAt: r.updated_at,
+      };
+    },
+    pluginStateSet(pluginId, { checkpoint, lastPolledAt = null, lastError = null } = {}) {
+      const existing = db.prepare(`SELECT checkpoint FROM zy_topic_plugin_state WHERE plugin_id = ?`).get(String(pluginId));
+      const checkpointJson =
+        checkpoint === undefined
+          ? (existing?.checkpoint ?? null)
+          : checkpoint === null
+            ? null
+            : typeof checkpoint === "string"
+              ? checkpoint
+              : JSON.stringify(checkpoint);
+      db.prepare(
+        `INSERT INTO zy_topic_plugin_state (plugin_id, checkpoint, last_polled_at, last_error, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(plugin_id) DO UPDATE SET
+           checkpoint = excluded.checkpoint,
+           last_polled_at = excluded.last_polled_at,
+           last_error = excluded.last_error,
+           updated_at = excluded.updated_at`,
+      ).run(
+        String(pluginId),
+        checkpointJson,
+        lastPolledAt === null || lastPolledAt === undefined ? null : Number(lastPolledAt),
+        lastError ? String(lastError).slice(0, 500) : null,
+        now(),
+      );
+      return this.pluginStateGet(pluginId);
+    },
+    pluginsEnabledInbound() {
+      return db
+        .prepare(`SELECT * FROM zy_topic_plugins WHERE enabled = 1 AND direction IN ('inbound', 'both') ORDER BY created_at ASC, rowid ASC`)
+        .all();
+    },
+    pluginByTokenHash(hash) {
+      if (!hash) return null;
+      return db.prepare(`SELECT * FROM zy_topic_plugins WHERE inbound_token_hash = ?`).get(String(hash)) || null;
+    },
+    pluginMarkRun(pluginId, { status, error = null, direction = null } = {}) {
+      db.prepare(
+        `UPDATE zy_topic_plugins
+            SET last_run_at = ?, last_status = ?, last_direction = COALESCE(?, last_direction), last_error = ?, updated_at = ?
+          WHERE id = ?`,
+      ).run(
+        now(),
+        status ? String(status).slice(0, 32) : null,
+        direction === "inbound" || direction === "outbound" ? direction : null,
+        error ? String(error).slice(0, 500) : null,
+        now(),
+        pluginId,
+      );
+    },
+    pluginRunAdd({ pluginId, roomId, direction = "outbound", status, seq = null, request = null, response = null, error = null }) {
+      const runId = id("zypr");
+      const clip = (v, n) => {
+        if (v === null || v === undefined) return null;
+        const s = typeof v === "string" ? v : JSON.stringify(v);
+        return s.length > n ? `${s.slice(0, n)}…` : s;
+      };
+      db.prepare(
+        `INSERT INTO zy_topic_plugin_runs (id, plugin_id, room_id, direction, status, seq, request, response, error, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        runId,
+        pluginId,
+        roomId,
+        direction === "inbound" ? "inbound" : "outbound",
+        String(status ?? "failed").slice(0, 32),
+        seq === null || seq === undefined ? null : Number(seq),
+        clip(request, 8000),
+        clip(response, 8000),
+        clip(error, 1000),
+        now(),
+      );
+      return this.pluginRunGet(runId);
+    },
+    pluginRunGet(runId) {
+      const r = db.prepare(`SELECT * FROM zy_topic_plugin_runs WHERE id = ?`).get(runId);
+      return r ? this._pluginRunPublic(r) : null;
+    },
+    pluginRunsOf(pluginId, limit = 20) {
+      const n = Math.min(Math.max(Number(limit) || 20, 1), 100);
+      return db
+        .prepare(`SELECT * FROM zy_topic_plugin_runs WHERE plugin_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?`)
+        .all(pluginId, n)
+        .map((r) => this._pluginRunPublic(r));
+    },
+    inboundGet(pluginId, externalId) {
+      const r = db
+        .prepare(`SELECT * FROM zy_topic_inbound WHERE plugin_id = ? AND external_id = ?`)
+        .get(pluginId, String(externalId));
+      return r ? { pluginId: r.plugin_id, externalId: r.external_id, roomId: r.room_id, seq: r.seq, createdAt: r.created_at } : null;
+    },
+    inboundAdd({ pluginId, externalId, roomId, seq = null }) {
+      const res = db
+        .prepare(`INSERT OR IGNORE INTO zy_topic_inbound (plugin_id, external_id, room_id, seq, created_at) VALUES (?, ?, ?, ?, ?)`)
+        .run(pluginId, String(externalId), roomId, seq, now());
+      return res.changes > 0;
+    },
+
+    // ── Topic agent subscriptions ───────────────────────────────────────────
+    // A subscription binds a topic to an active agent seat and a cursor
+    // (`last_handled_seq`). The sweep turns unseen public messages into one
+    // system directive turn; there is no second message/obligation ledger.
+    subscriptionCreate({
+      roomId,
+      name = "",
+      targetRef,
+      mode = "triage",
+      sources = ["inbound", "agent"],
+      keywords = [],
+      batchSize = 5,
+      windowSeconds = 3600,
+      instructions = "",
+      createdBy = "",
+      lastHandledSeq = 0,
+    }) {
+      const subId = id("zys");
+      const ts = now();
+      db.prepare(
+        `INSERT INTO zy_topic_subscriptions
+          (id, room_id, name, target_ref, mode, sources, keywords, batch_size, window_seconds, instructions, enabled, created_by, created_at, updated_at, last_handled_seq)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
+      ).run(
+        subId,
+        roomId,
+        String(name ?? "").trim().slice(0, 120),
+        String(targetRef ?? "").trim().slice(0, 200),
+        mode === "digest" ? "digest" : "triage",
+        JSON.stringify(Array.isArray(sources) ? sources : ["inbound", "agent"]),
+        JSON.stringify(Array.isArray(keywords) ? keywords : []),
+        Math.max(1, Math.min(Number(batchSize) || 5, 50)),
+        Math.max(30, Math.min(Number(windowSeconds) || 3600, 86_400)),
+        String(instructions ?? "").trim().slice(0, 2000),
+        String(createdBy ?? "").trim(),
+        ts,
+        ts,
+        Math.max(0, Number(lastHandledSeq) || 0),
+      );
+      return this.subscriptionGet(subId);
+    },
+    subscriptionRaw(subId) {
+      return db.prepare(`SELECT * FROM zy_topic_subscriptions WHERE id = ?`).get(String(subId)) || null;
+    },
+    subscriptionGet(subId) {
+      return this.subscriptionPublic(this.subscriptionRaw(subId));
+    },
+    subscriptionsOf(roomId) {
+      return db
+        .prepare(`SELECT * FROM zy_topic_subscriptions WHERE room_id = ? ORDER BY created_at ASC, rowid ASC`)
+        .all(roomId)
+        .map((r) => this.subscriptionPublic(r));
+    },
+    subscriptionsEnabled() {
+      return db
+        .prepare(`SELECT * FROM zy_topic_subscriptions WHERE enabled = 1 ORDER BY created_at ASC, rowid ASC`)
+        .all()
+        .map((r) => this.subscriptionPublic(r));
+    },
+    subscriptionUpdate(subId, patch = {}) {
+      const cur = db.prepare(`SELECT * FROM zy_topic_subscriptions WHERE id = ?`).get(String(subId));
+      if (!cur) return null;
+      const pick = (key, fallback) => (patch[key] === undefined ? fallback : patch[key]);
+      const mode = pick("mode", cur.mode) === "digest" ? "digest" : "triage";
+      const sources = pick("sources", cur.sources);
+      let sourcesJson;
+      if (Array.isArray(sources)) sourcesJson = JSON.stringify(sources);
+      else if (typeof sources === "string") {
+        try {
+          sourcesJson = JSON.stringify(JSON.parse(sources));
+        } catch {
+          sourcesJson = cur.sources;
+        }
+      } else sourcesJson = cur.sources;
+      const keywords = pick("keywords", cur.keywords);
+      let keywordsJson;
+      if (Array.isArray(keywords)) keywordsJson = JSON.stringify(keywords);
+      else if (typeof keywords === "string") {
+        try {
+          keywordsJson = JSON.stringify(JSON.parse(keywords));
+        } catch {
+          keywordsJson = cur.keywords || "[]";
+        }
+      } else keywordsJson = cur.keywords || "[]";
+      const batchSize = Math.max(1, Math.min(Number(pick("batchSize", cur.batch_size)) || 5, 50));
+      const windowSeconds = Math.max(30, Math.min(Number(pick("windowSeconds", cur.window_seconds)) || 3600, 86_400));
+      db.prepare(
+        `UPDATE zy_topic_subscriptions
+            SET name = ?, target_ref = ?, mode = ?, sources = ?, keywords = ?, batch_size = ?, window_seconds = ?,
+                instructions = ?, enabled = ?, updated_at = ?
+          WHERE id = ?`,
+      ).run(
+        String(pick("name", cur.name) ?? "").trim().slice(0, 120),
+        String(pick("targetRef", cur.target_ref) ?? "").trim().slice(0, 200),
+        mode,
+        sourcesJson,
+        keywordsJson,
+        batchSize,
+        windowSeconds,
+        String(pick("instructions", cur.instructions) ?? "").trim().slice(0, 2000),
+        patch.enabled === undefined ? cur.enabled : patch.enabled ? 1 : 0,
+        now(),
+        String(subId),
+      );
+      return this.subscriptionGet(subId);
+    },
+    subscriptionDelete(subId) {
+      return db.prepare(`DELETE FROM zy_topic_subscriptions WHERE id = ?`).run(String(subId)).changes > 0;
+    },
+    subscriptionMarkRun(subId, { status, error = null, handledSeq = null, at = null } = {}) {
+      db.prepare(
+        `UPDATE zy_topic_subscriptions
+            SET last_run_at = ?, last_status = ?, last_error = ?, last_handled_seq = ?, updated_at = ?
+          WHERE id = ?`,
+      ).run(
+        at === null || at === undefined ? now() : Number(at),
+        status ? String(status).slice(0, 32) : null,
+        error ? String(error).slice(0, 500) : null,
+        handledSeq === null || handledSeq === undefined ? db.prepare(`SELECT last_handled_seq FROM zy_topic_subscriptions WHERE id = ?`).get(String(subId))?.last_handled_seq ?? 0 : Number(handledSeq),
+        now(),
+        String(subId),
+      );
+      return this.subscriptionGet(subId);
+    },
+    subscriptionPublic(r) {
+      if (!r) return null;
+      let sources = [];
+      let keywords = [];
+      try {
+        sources = r.sources ? JSON.parse(r.sources) : [];
+      } catch {
+        sources = [];
+      }
+      try {
+        keywords = r.keywords ? JSON.parse(r.keywords) : [];
+      } catch {
+        keywords = [];
+      }
+      return {
+        id: r.id,
+        roomId: r.room_id,
+        name: r.name,
+        targetRef: r.target_ref,
+        mode: r.mode === "digest" ? "digest" : "triage",
+        sources: Array.isArray(sources) ? sources : [],
+        keywords: Array.isArray(keywords) ? keywords.map(String) : [],
+        batchSize: r.batch_size,
+        windowSeconds: r.window_seconds,
+        instructions: r.instructions,
+        enabled: Boolean(r.enabled),
+        createdBy: r.created_by,
+        createdAt: r.created_at,
+        updatedAt: r.updated_at,
+        lastRunAt: r.last_run_at,
+        lastStatus: r.last_status,
+        lastError: r.last_error,
+        lastHandledSeq: r.last_handled_seq,
+      };
+    },
+    pluginPublic(r) {
+      return r
+        ? {
+            id: r.id,
+            roomId: r.room_id,
+            name: r.name,
+            provider: r.provider,
+            actionId: r.action_id,
+            connectionName: r.connection_name,
+            direction: r.direction,
+            inputTemplate: r.input_template ? JSON.parse(r.input_template) : null,
+            config: r.config ? JSON.parse(r.config) : null,
+            hasInboundToken: Boolean(r.inbound_token_hash),
+            enabled: Boolean(r.enabled),
+            createdBy: r.created_by,
+            createdAt: r.created_at,
+            updatedAt: r.updated_at,
+            lastRunAt: r.last_run_at,
+            lastStatus: r.last_status,
+            lastDirection: r.last_direction ?? null,
+            lastError: r.last_error,
+          }
+        : null;
+    },
+    _pluginRunPublic(r) {
+      const parse = (v) => {
+        if (!v) return null;
+        try {
+          return JSON.parse(v);
+        } catch {
+          return v;
+        }
+      };
+      return {
+        id: r.id,
+        pluginId: r.plugin_id,
+        roomId: r.room_id,
+        direction: r.direction,
+        status: r.status,
+        seq: r.seq,
+        request: parse(r.request),
+        response: parse(r.response),
+        error: r.error,
+        createdAt: r.created_at,
+      };
+    },
     messagesAfter(roomId, afterSeq = 0, { viewerMemberId = null, limit = 500 } = {}) {
       const rows = db
         .prepare(
@@ -1523,7 +2587,7 @@ export function createZhiyuStore({ file }) {
              AND (visibility = 'shared' OR visibility = ?)
            ORDER BY seq LIMIT ?`,
         )
-        .all(roomId, afterSeq, viewerMemberId ? `private:${viewerMemberId}` : "\u0000", limit);
+        .all(roomId, afterSeq, viewerMemberId ? `private:${viewerMemberId}` : null, limit);
       return rows.map((m) => this._messagePublic(m));
     },
     // ── Per-seat read position (add-caas-delivery-contract) ──────────────────
@@ -1539,7 +2603,7 @@ export function createZhiyuStore({ file }) {
         `INSERT INTO zy_seat_reads (room_id, member_id, last_seq, updated_at)
          VALUES (?, ?, ?, ?)
          ON CONFLICT(room_id, member_id) DO UPDATE
-           SET last_seq = MAX(last_seq, excluded.last_seq),
+           SET last_seq = CASE WHEN excluded.last_seq > zy_seat_reads.last_seq THEN excluded.last_seq ELSE zy_seat_reads.last_seq END,
                updated_at = excluded.updated_at`,
       ).run(roomId, memberId, n, now());
       return db.prepare(`SELECT last_seq FROM zy_seat_reads WHERE room_id = ? AND member_id = ?`).get(roomId, memberId)?.last_seq ?? 0;
@@ -1583,7 +2647,7 @@ export function createZhiyuStore({ file }) {
              AND (visibility = 'shared' OR visibility = ?)
            ORDER BY seq DESC LIMIT ?`,
         )
-        .all(roomId, beforeSeq, viewerMemberId ? `private:${viewerMemberId}` : "\u0000", limit);
+        .all(roomId, beforeSeq, viewerMemberId ? `private:${viewerMemberId}` : null, limit);
       return rows.reverse().map((m) => this._messagePublic(m));
     },
     // First-screen window: the last `n` visible rows, still ascending.
@@ -1654,6 +2718,10 @@ export function createZhiyuStore({ file }) {
         meta: m.meta ? JSON.parse(m.meta) : null,
         provenance: m.provenance,
         replyToSeq: m.reply_to_seq,
+        pinned: Boolean(m.pinned),
+        pinKind: m.pin_kind ?? null,
+        pinnedAt: m.pinned_at ?? null,
+        pinnedBy: m.pinned_by ?? null,
         createdAt: m.created_at,
       };
     },

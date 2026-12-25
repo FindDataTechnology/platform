@@ -1,0 +1,5818 @@
+{
+  "schema": "rbac-service/v1",
+  "service": "facet-host",
+  "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
+  "description": "宿主 facet/platform 的 /api/* 业务面：350 条写 + 330 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "domain": "facet",
+  "kind": "internal",
+  "owner": "platform",
+  "mode": "enforce",
+  "rollout": {
+    "stage": "enforce",
+    "since": "2026-12-26",
+    "target": "enforce"
+  },
+  "identity": {
+    "require": true,
+    "audience": "facet"
+  },
+  "upstream": {
+    "repo": "paas-tide"
+  },
+  "guard": {
+    "unmatched": "deny"
+  },
+  "actions": [
+    {
+      "name": "acp-chat-files",
+      "title": "GET /api/acp-chat/files",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/files"
+    },
+    {
+      "name": "acp-chat-harnesses",
+      "title": "GET /api/acp-chat/harnesses",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/harnesses"
+    },
+    {
+      "name": "acp-chat-outcomes",
+      "title": "GET /api/acp-chat/outcomes",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/outcomes"
+    },
+    {
+      "name": "acp-chat-rules",
+      "title": "GET /api/acp-chat/rules",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/rules"
+    },
+    {
+      "name": "acp-chat-sessions",
+      "title": "GET /api/acp-chat/sessions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/sessions"
+    },
+    {
+      "name": "acp-chat-sessions-id",
+      "title": "GET /api/acp-chat/sessions/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/sessions/{id}"
+    },
+    {
+      "name": "acp-chat-sessions-id-context",
+      "title": "GET /api/acp-chat/sessions/{id}/context",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/sessions/{id}/context"
+    },
+    {
+      "name": "acp-chat-sessions-id-files",
+      "title": "GET /api/acp-chat/sessions/{id}/files",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/sessions/{id}/files"
+    },
+    {
+      "name": "acp-chat-sessions-id-uploads-upl-2f14b5",
+      "title": "GET /api/acp-chat/sessions/{id}/uploads/{uploadId}/content",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/sessions/{id}/uploads/{uploadId}/content"
+    },
+    {
+      "name": "acp-chat-workspace-file",
+      "title": "GET /api/acp-chat/workspace/file",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/workspace/file"
+    },
+    {
+      "name": "acp-chat-workspace-git",
+      "title": "GET /api/acp-chat/workspace/git",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/workspace/git"
+    },
+    {
+      "name": "acp-chat-workspace-git-branches",
+      "title": "GET /api/acp-chat/workspace/git/branches",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/workspace/git/branches"
+    },
+    {
+      "name": "acp-chat-workspace-git-diff",
+      "title": "GET /api/acp-chat/workspace/git/diff",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/workspace/git/diff"
+    },
+    {
+      "name": "acp-chat-workspace-git-log",
+      "title": "GET /api/acp-chat/workspace/git/log",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/workspace/git/log"
+    },
+    {
+      "name": "acp-chat-workspace-git-show",
+      "title": "GET /api/acp-chat/workspace/git/show",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/workspace/git/show"
+    },
+    {
+      "name": "acp-chat-workspace-raw",
+      "title": "GET /api/acp-chat/workspace/raw",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/workspace/raw"
+    },
+    {
+      "name": "acp-chat-workspace-tree",
+      "title": "GET /api/acp-chat/workspace/tree",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/workspace/tree"
+    },
+    {
+      "name": "actions-id",
+      "title": "GET /api/actions/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/actions/{id}"
+    },
+    {
+      "name": "actions-id-approve",
+      "title": "POST /api/actions/{id}/approve",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/actions/{id}/approve"
+    },
+    {
+      "name": "actions-id-receipt",
+      "title": "GET /api/actions/{id}/receipt",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/actions/{id}/receipt"
+    },
+    {
+      "name": "actions-id-reject",
+      "title": "POST /api/actions/{id}/reject",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/actions/{id}/reject"
+    },
+    {
+      "name": "actions-id-revoke",
+      "title": "POST /api/actions/{id}/revoke",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/actions/{id}/revoke"
+    },
+    {
+      "name": "actions-mandate-verdict",
+      "title": "POST /api/actions/mandate-verdict",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/actions/mandate-verdict"
+    },
+    {
+      "name": "actions-mandate-ledger",
+      "title": "GET /api/actions/mandate/ledger",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/actions/mandate/ledger"
+    },
+    {
+      "name": "actions-propose",
+      "title": "POST /api/actions/propose",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/actions/propose"
+    },
+    {
+      "name": "admin-bench-stores-get",
+      "title": "GET /api/admin/bench-stores",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/admin/bench-stores"
+    },
+    {
+      "name": "admin-bench-stores-post",
+      "title": "POST /api/admin/bench-stores",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/admin/bench-stores"
+    },
+    {
+      "name": "admin-bench-stores-id",
+      "title": "DELETE /api/admin/bench-stores/{id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/admin/bench-stores/{id}"
+    },
+    {
+      "name": "admin-bulk-terminate",
+      "title": "POST /api/admin/bulk-terminate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/admin/bulk-terminate"
+    },
+    {
+      "name": "admin-clusters",
+      "title": "GET /api/admin/clusters",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/admin/clusters"
+    },
+    {
+      "name": "admin-clusters-id-terminate",
+      "title": "POST /api/admin/clusters/{id}/terminate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/admin/clusters/{id}/terminate"
+    },
+    {
+      "name": "admin-pack-installs",
+      "title": "POST /api/admin/pack-installs",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/admin/pack-installs"
+    },
+    {
+      "name": "admin-users",
+      "title": "GET /api/admin/users",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/admin/users"
+    },
+    {
+      "name": "agent-messages",
+      "title": "GET /api/agent-messages",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/agent-messages"
+    },
+    {
+      "name": "agent-messages-id",
+      "title": "GET /api/agent-messages/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/agent-messages/{id}"
+    },
+    {
+      "name": "agent-messages-id-ack",
+      "title": "POST /api/agent-messages/{id}/ack",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/agent-messages/{id}/ack"
+    },
+    {
+      "name": "agent-messages-id-reply",
+      "title": "POST /api/agent-messages/{id}/reply",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/agent-messages/{id}/reply"
+    },
+    {
+      "name": "agent-messages-id-resolve",
+      "title": "POST /api/agent-messages/{id}/resolve",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/agent-messages/{id}/resolve"
+    },
+    {
+      "name": "agent-hidden-get",
+      "title": "GET /api/agent/hidden",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/agent/hidden"
+    },
+    {
+      "name": "agent-hidden-put",
+      "title": "PUT /api/agent/hidden",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/agent/hidden"
+    },
+    {
+      "name": "agent-overlay-get",
+      "title": "GET /api/agent/overlay",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/agent/overlay"
+    },
+    {
+      "name": "agent-overlay-put",
+      "title": "PUT /api/agent/overlay",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/agent/overlay"
+    },
+    {
+      "name": "agent-presets-get",
+      "title": "GET /api/agent/presets",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/agent/presets"
+    },
+    {
+      "name": "agent-presets-post",
+      "title": "POST /api/agent/presets",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/agent/presets"
+    },
+    {
+      "name": "agent-presets-id-delete",
+      "title": "DELETE /api/agent/presets/{id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/agent/presets/{id}"
+    },
+    {
+      "name": "agent-presets-id-get",
+      "title": "GET /api/agent/presets/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/agent/presets/{id}"
+    },
+    {
+      "name": "agent-presets-id-put",
+      "title": "PUT /api/agent/presets/{id}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/agent/presets/{id}"
+    },
+    {
+      "name": "agent-presets-id-pack-draft",
+      "title": "POST /api/agent/presets/{id}/pack-draft",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/agent/presets/{id}/pack-draft"
+    },
+    {
+      "name": "agent-usage",
+      "title": "GET /api/agent/usage",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/agent/usage"
+    },
+    {
+      "name": "agents",
+      "title": "GET /api/agents",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/agents"
+    },
+    {
+      "name": "app-bind-device-id",
+      "title": "DELETE /api/app/bind/{deviceId}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/app/bind/{deviceId}"
+    },
+    {
+      "name": "app-challenge",
+      "title": "POST /api/app/challenge",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/app/challenge"
+    },
+    {
+      "name": "app-devices",
+      "title": "GET /api/app/devices",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/app/devices"
+    },
+    {
+      "name": "app-login",
+      "title": "POST /api/app/login",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/app/login"
+    },
+    {
+      "name": "app-pair",
+      "title": "POST /api/app/pair",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/app/pair"
+    },
+    {
+      "name": "apps-id-connect",
+      "title": "POST /api/apps/{id}/connect",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/apps/{id}/connect"
+    },
+    {
+      "name": "assistant-chat",
+      "title": "POST /api/assistant/chat",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/assistant/chat"
+    },
+    {
+      "name": "auth-logout-get",
+      "title": "GET /api/auth/logout",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/auth/logout"
+    },
+    {
+      "name": "auth-logout-post",
+      "title": "POST /api/auth/logout",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/auth/logout"
+    },
+    {
+      "name": "auth-me",
+      "title": "GET /api/auth/me",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/auth/me"
+    },
+    {
+      "name": "bench-asset-detail",
+      "title": "GET /api/bench-asset-detail",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/bench-asset-detail"
+    },
+    {
+      "name": "bench-asset-export",
+      "title": "GET /api/bench-asset-export",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/bench-asset-export"
+    },
+    {
+      "name": "bench-asset-graph",
+      "title": "GET /api/bench-asset-graph",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/bench-asset-graph"
+    },
+    {
+      "name": "bench-asset-instances",
+      "title": "GET /api/bench-asset-instances",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/bench-asset-instances"
+    },
+    {
+      "name": "bench-assets-catalog",
+      "title": "GET /api/bench-assets-catalog",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/bench-assets-catalog"
+    },
+    {
+      "name": "blueprint-author-drafts",
+      "title": "GET /api/blueprint-author/drafts",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/blueprint-author/drafts"
+    },
+    {
+      "name": "blueprint-author-save",
+      "title": "POST /api/blueprint-author/save",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/blueprint-author/save"
+    },
+    {
+      "name": "blueprint-author-validate",
+      "title": "POST /api/blueprint-author/validate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/blueprint-author/validate"
+    },
+    {
+      "name": "blueprints-get",
+      "title": "GET /api/blueprints",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/blueprints"
+    },
+    {
+      "name": "blueprints-post",
+      "title": "POST /api/blueprints",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/blueprints"
+    },
+    {
+      "name": "blueprints-id-delete",
+      "title": "DELETE /api/blueprints/{id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/blueprints/{id}"
+    },
+    {
+      "name": "blueprints-id-get",
+      "title": "GET /api/blueprints/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/blueprints/{id}"
+    },
+    {
+      "name": "blueprints-id-put",
+      "title": "PUT /api/blueprints/{id}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/blueprints/{id}"
+    },
+    {
+      "name": "blueprints-id-approve",
+      "title": "POST /api/blueprints/{id}/approve",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/blueprints/{id}/approve"
+    },
+    {
+      "name": "blueprints-id-cast",
+      "title": "POST /api/blueprints/{id}/cast",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/blueprints/{id}/cast"
+    },
+    {
+      "name": "blueprints-id-trial",
+      "title": "POST /api/blueprints/{id}/trial",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/blueprints/{id}/trial"
+    },
+    {
+      "name": "blueprints-id-trial-report-get",
+      "title": "GET /api/blueprints/{id}/trial-report",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/blueprints/{id}/trial-report"
+    },
+    {
+      "name": "blueprints-id-trial-report-post",
+      "title": "POST /api/blueprints/{id}/trial-report",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/blueprints/{id}/trial-report"
+    },
+    {
+      "name": "blueprints-id-trial-signoff-delete",
+      "title": "DELETE /api/blueprints/{id}/trial-signoff",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/blueprints/{id}/trial-signoff"
+    },
+    {
+      "name": "blueprints-id-trial-signoff-post",
+      "title": "POST /api/blueprints/{id}/trial-signoff",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/blueprints/{id}/trial-signoff"
+    },
+    {
+      "name": "blueprints-id-validate",
+      "title": "POST /api/blueprints/{id}/validate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/blueprints/{id}/validate"
+    },
+    {
+      "name": "blueprints-judge-default",
+      "title": "GET /api/blueprints/judge-default",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/blueprints/judge-default"
+    },
+    {
+      "name": "boards-line",
+      "title": "GET /api/boards/{line}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/boards/{line}"
+    },
+    {
+      "name": "boards-line-copilot",
+      "title": "GET /api/boards/{line}/copilot",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/boards/{line}/copilot"
+    },
+    {
+      "name": "bots-get",
+      "title": "GET /api/bots",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/bots"
+    },
+    {
+      "name": "bots-post",
+      "title": "POST /api/bots",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/bots"
+    },
+    {
+      "name": "bots-id-delete",
+      "title": "DELETE /api/bots/{id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/bots/{id}"
+    },
+    {
+      "name": "bots-id-patch",
+      "title": "PATCH /api/bots/{id}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/bots/{id}"
+    },
+    {
+      "name": "bots-id-dispositions",
+      "title": "GET /api/bots/{id}/dispositions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/bots/{id}/dispositions"
+    },
+    {
+      "name": "bots-id-escalate",
+      "title": "POST /api/bots/{id}/escalate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/bots/{id}/escalate"
+    },
+    {
+      "name": "bots-id-qr",
+      "title": "GET /api/bots/{id}/qr",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/bots/{id}/qr"
+    },
+    {
+      "name": "bots-id-send",
+      "title": "POST /api/bots/{id}/send",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/bots/{id}/send"
+    },
+    {
+      "name": "bots-id-verify",
+      "title": "POST /api/bots/{id}/verify",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/bots/{id}/verify"
+    },
+    {
+      "name": "bots-channels-get",
+      "title": "GET /api/bots/channels",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/bots/channels"
+    },
+    {
+      "name": "bots-channels-post",
+      "title": "POST /api/bots/channels",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/bots/channels"
+    },
+    {
+      "name": "bots-channels-name",
+      "title": "DELETE /api/bots/channels/{name}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/bots/channels/{name}"
+    },
+    {
+      "name": "bots-chats",
+      "title": "GET /api/bots/chats",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/bots/chats"
+    },
+    {
+      "name": "bots-escalate",
+      "title": "POST /api/bots/escalate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/bots/escalate"
+    },
+    {
+      "name": "bots-generic-types",
+      "title": "GET /api/bots/generic-types",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/bots/generic-types"
+    },
+    {
+      "name": "bots-relay-owner",
+      "title": "POST /api/bots/relay/owner",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/bots/relay/owner"
+    },
+    {
+      "name": "bots-relay-send",
+      "title": "POST /api/bots/relay/send",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/bots/relay/send"
+    },
+    {
+      "name": "browser-acquire",
+      "title": "POST /api/browser/acquire",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/browser/acquire"
+    },
+    {
+      "name": "browser-evidence",
+      "title": "GET /api/browser/evidence",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/browser/evidence"
+    },
+    {
+      "name": "browser-live-view",
+      "title": "POST /api/browser/live-view",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/browser/live-view"
+    },
+    {
+      "name": "browser-release",
+      "title": "POST /api/browser/release",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/browser/release"
+    },
+    {
+      "name": "browser-run",
+      "title": "POST /api/browser/run",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/browser/run"
+    },
+    {
+      "name": "capability-loop",
+      "title": "GET /api/capability/loop",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/capability/loop"
+    },
+    {
+      "name": "catalog",
+      "title": "GET /api/catalog",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/catalog"
+    },
+    {
+      "name": "catalog-refresh",
+      "title": "POST /api/catalog/refresh",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/catalog/refresh"
+    },
+    {
+      "name": "channels-get",
+      "title": "GET /api/channels",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/channels"
+    },
+    {
+      "name": "channels-post",
+      "title": "POST /api/channels",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/channels"
+    },
+    {
+      "name": "channels-name",
+      "title": "DELETE /api/channels/{name}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/channels/{name}"
+    },
+    {
+      "name": "chat-history-sessions-get",
+      "title": "GET /api/chat-history/sessions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/chat-history/sessions"
+    },
+    {
+      "name": "chat-history-sessions-post",
+      "title": "POST /api/chat-history/sessions",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/chat-history/sessions"
+    },
+    {
+      "name": "chat-history-sessions-id-delete",
+      "title": "DELETE /api/chat-history/sessions/{id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/chat-history/sessions/{id}"
+    },
+    {
+      "name": "chat-history-sessions-id-get",
+      "title": "GET /api/chat-history/sessions/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/chat-history/sessions/{id}"
+    },
+    {
+      "name": "chat-history-sessions-id-patch",
+      "title": "PATCH /api/chat-history/sessions/{id}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/chat-history/sessions/{id}"
+    },
+    {
+      "name": "chat-history-sessions-id-export",
+      "title": "GET /api/chat-history/sessions/{id}/export",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/chat-history/sessions/{id}/export"
+    },
+    {
+      "name": "chat-mention-candidates",
+      "title": "GET /api/chat/mention-candidates",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/chat/mention-candidates"
+    },
+    {
+      "name": "chatwoot-connection-delete",
+      "title": "DELETE /api/chatwoot/connection",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/chatwoot/connection"
+    },
+    {
+      "name": "chatwoot-connection-get",
+      "title": "GET /api/chatwoot/connection",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/chatwoot/connection"
+    },
+    {
+      "name": "chatwoot-connection-post",
+      "title": "POST /api/chatwoot/connection",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/chatwoot/connection"
+    },
+    {
+      "name": "ciyuan-account",
+      "title": "DELETE /api/ciyuan-account",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/ciyuan-account"
+    },
+    {
+      "name": "ciyuan-account-connect",
+      "title": "POST /api/ciyuan-account/connect",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/ciyuan-account/connect"
+    },
+    {
+      "name": "ciyuan-account-connection",
+      "title": "GET /api/ciyuan-account/connection",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/ciyuan-account/connection"
+    },
+    {
+      "name": "ciyuan-account-test",
+      "title": "POST /api/ciyuan-account/test",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/ciyuan-account/test"
+    },
+    {
+      "name": "cloud-provider",
+      "title": "GET /api/cloud-provider",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/cloud-provider"
+    },
+    {
+      "name": "clusters-id-delete",
+      "title": "DELETE /api/clusters/{id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/clusters/{id}"
+    },
+    {
+      "name": "clusters-id-get",
+      "title": "GET /api/clusters/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/clusters/{id}"
+    },
+    {
+      "name": "clusters-id-patch",
+      "title": "PATCH /api/clusters/{id}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/clusters/{id}"
+    },
+    {
+      "name": "clusters-id-agents",
+      "title": "POST /api/clusters/{id}/agents",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/clusters/{id}/agents"
+    },
+    {
+      "name": "clusters-id-agents-agent-id",
+      "title": "DELETE /api/clusters/{id}/agents/{agentId}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/clusters/{id}/agents/{agentId}"
+    },
+    {
+      "name": "clusters-dynamic",
+      "title": "POST /api/clusters/dynamic",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/clusters/dynamic"
+    },
+    {
+      "name": "clusters-mine",
+      "title": "GET /api/clusters/mine",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/clusters/mine"
+    },
+    {
+      "name": "clusters-user-email",
+      "title": "GET /api/clusters/user/{email}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/clusters/user/{email}"
+    },
+    {
+      "name": "collections-get",
+      "title": "GET /api/collections",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/collections"
+    },
+    {
+      "name": "collections-post",
+      "title": "POST /api/collections",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/collections"
+    },
+    {
+      "name": "collections-id-delete",
+      "title": "DELETE /api/collections/{id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/collections/{id}"
+    },
+    {
+      "name": "collections-id-patch",
+      "title": "PATCH /api/collections/{id}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/collections/{id}"
+    },
+    {
+      "name": "collections-id-documents-get",
+      "title": "GET /api/collections/{id}/documents",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/collections/{id}/documents"
+    },
+    {
+      "name": "collections-id-documents-post",
+      "title": "POST /api/collections/{id}/documents",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/collections/{id}/documents"
+    },
+    {
+      "name": "collections-id-documents-document-id",
+      "title": "DELETE /api/collections/{id}/documents/{documentId}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/collections/{id}/documents/{documentId}"
+    },
+    {
+      "name": "config",
+      "title": "GET /api/config",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/config"
+    },
+    {
+      "name": "config-branding",
+      "title": "PUT /api/config/branding",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/config/branding"
+    },
+    {
+      "name": "config-voice",
+      "title": "PUT /api/config/voice",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/config/voice"
+    },
+    {
+      "name": "config-websearch-get",
+      "title": "GET /api/config/websearch",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/config/websearch"
+    },
+    {
+      "name": "config-websearch-put",
+      "title": "PUT /api/config/websearch",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/config/websearch"
+    },
+    {
+      "name": "config-websearch-pool",
+      "title": "GET /api/config/websearch/pool",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/config/websearch/pool"
+    },
+    {
+      "name": "config-websearch-test",
+      "title": "POST /api/config/websearch/test",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/config/websearch/test"
+    },
+    {
+      "name": "config-websearch-userkey-get",
+      "title": "GET /api/config/websearch/userkey",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/config/websearch/userkey"
+    },
+    {
+      "name": "config-websearch-userkey-put",
+      "title": "PUT /api/config/websearch/userkey",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/config/websearch/userkey"
+    },
+    {
+      "name": "connections",
+      "title": "GET /api/connections",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/connections"
+    },
+    {
+      "name": "connector-bindings",
+      "title": "GET /api/connector/bindings",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/connector/bindings"
+    },
+    {
+      "name": "connector-bindings-grant",
+      "title": "POST /api/connector/bindings/grant",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/connector/bindings/grant"
+    },
+    {
+      "name": "connector-bindings-grant-for-action",
+      "title": "POST /api/connector/bindings/grant-for-action",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/connector/bindings/grant-for-action"
+    },
+    {
+      "name": "connector-bindings-refresh",
+      "title": "POST /api/connector/bindings/refresh",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/connector/bindings/refresh"
+    },
+    {
+      "name": "connector-bindings-revoke",
+      "title": "POST /api/connector/bindings/revoke",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/connector/bindings/revoke"
+    },
+    {
+      "name": "connector-connection-delete",
+      "title": "DELETE /api/connector/connection",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/connector/connection"
+    },
+    {
+      "name": "connector-connection-get",
+      "title": "GET /api/connector/connection",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/connector/connection"
+    },
+    {
+      "name": "connector-connection-active",
+      "title": "PUT /api/connector/connection/active",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/connector/connection/active"
+    },
+    {
+      "name": "connector-connections",
+      "title": "GET /api/connector/connections",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/connector/connections"
+    },
+    {
+      "name": "connector-credential",
+      "title": "POST /api/connector/credential",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/connector/credential"
+    },
+    {
+      "name": "connector-inventory",
+      "title": "GET /api/connector/inventory",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/connector/inventory"
+    },
+    {
+      "name": "connector-role-mappings",
+      "title": "GET /api/connector/role-mappings",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/connector/role-mappings"
+    },
+    {
+      "name": "connector-role-mappings-role-delete",
+      "title": "DELETE /api/connector/role-mappings/{role}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/connector/role-mappings/{role}"
+    },
+    {
+      "name": "connector-role-mappings-role-put",
+      "title": "PUT /api/connector/role-mappings/{role}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/connector/role-mappings/{role}"
+    },
+    {
+      "name": "credentials-degraded",
+      "title": "GET /api/credentials/degraded",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/credentials/degraded"
+    },
+    {
+      "name": "cron-get",
+      "title": "GET /api/cron",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/cron"
+    },
+    {
+      "name": "cron-post",
+      "title": "POST /api/cron",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/cron"
+    },
+    {
+      "name": "cron-id-delete",
+      "title": "DELETE /api/cron/{id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/cron/{id}"
+    },
+    {
+      "name": "cron-id-patch",
+      "title": "PATCH /api/cron/{id}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/cron/{id}"
+    },
+    {
+      "name": "cron-id-pause",
+      "title": "POST /api/cron/{id}/pause",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/cron/{id}/pause"
+    },
+    {
+      "name": "cron-id-resume",
+      "title": "POST /api/cron/{id}/resume",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/cron/{id}/resume"
+    },
+    {
+      "name": "cron-id-run",
+      "title": "POST /api/cron/{id}/run",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/cron/{id}/run"
+    },
+    {
+      "name": "custody-backup",
+      "title": "POST /api/custody/backup",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/custody/backup"
+    },
+    {
+      "name": "custody-backup-settings",
+      "title": "PUT /api/custody/backup/settings",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/custody/backup/settings"
+    },
+    {
+      "name": "custody-backups",
+      "title": "GET /api/custody/backups",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/custody/backups"
+    },
+    {
+      "name": "custody-drill",
+      "title": "POST /api/custody/drill",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/custody/drill"
+    },
+    {
+      "name": "custody-export",
+      "title": "POST /api/custody/export",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/custody/export"
+    },
+    {
+      "name": "custody-exports",
+      "title": "GET /api/custody/exports",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/custody/exports"
+    },
+    {
+      "name": "custody-exports-id",
+      "title": "GET /api/custody/exports/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/custody/exports/{id}"
+    },
+    {
+      "name": "custody-exports-id-download",
+      "title": "GET /api/custody/exports/{id}/download",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/custody/exports/{id}/download"
+    },
+    {
+      "name": "custody-restore",
+      "title": "POST /api/custody/restore",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/custody/restore"
+    },
+    {
+      "name": "custody-retention-get",
+      "title": "GET /api/custody/retention",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/custody/retention"
+    },
+    {
+      "name": "custody-retention-put",
+      "title": "PUT /api/custody/retention",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/custody/retention"
+    },
+    {
+      "name": "custody-retention-apply",
+      "title": "POST /api/custody/retention/apply",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/custody/retention/apply"
+    },
+    {
+      "name": "custody-retention-preview",
+      "title": "POST /api/custody/retention/preview",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/custody/retention/preview"
+    },
+    {
+      "name": "dashboards",
+      "title": "GET /api/dashboards",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/dashboards"
+    },
+    {
+      "name": "data-anchors-catalog",
+      "title": "GET /api/data-anchors-catalog",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/data-anchors-catalog"
+    },
+    {
+      "name": "delegation-agents",
+      "title": "GET /api/delegation/agents",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/delegation/agents"
+    },
+    {
+      "name": "delegation-tasks-get",
+      "title": "GET /api/delegation/tasks",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/delegation/tasks"
+    },
+    {
+      "name": "delegation-tasks-post",
+      "title": "POST /api/delegation/tasks",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/delegation/tasks"
+    },
+    {
+      "name": "delegation-tasks-id-result",
+      "title": "GET /api/delegation/tasks/{id}/result",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/delegation/tasks/{id}/result"
+    },
+    {
+      "name": "diagnostics-mcp",
+      "title": "GET /api/diagnostics/mcp",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/diagnostics/mcp"
+    },
+    {
+      "name": "documents-get",
+      "title": "GET /api/documents",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/documents"
+    },
+    {
+      "name": "documents-post",
+      "title": "POST /api/documents",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/documents"
+    },
+    {
+      "name": "documents-id-delete",
+      "title": "DELETE /api/documents/{id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/documents/{id}"
+    },
+    {
+      "name": "documents-id-get",
+      "title": "GET /api/documents/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/documents/{id}"
+    },
+    {
+      "name": "environments-pool",
+      "title": "GET /api/environments/pool",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/environments/pool"
+    },
+    {
+      "name": "extensions-external-entry-source-slug",
+      "title": "GET /api/extensions/external/entry/{source}/{slug}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/extensions/external/entry/{source}/{slug}"
+    },
+    {
+      "name": "extensions-external-install",
+      "title": "POST /api/extensions/external/install",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/extensions/external/install"
+    },
+    {
+      "name": "extensions-external-install-prev-a4f09f",
+      "title": "GET /api/extensions/external/install-preview/{source}/{slug}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/extensions/external/install-preview/{source}/{slug}"
+    },
+    {
+      "name": "extensions-external-search",
+      "title": "GET /api/extensions/external/search",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/extensions/external/search"
+    },
+    {
+      "name": "extensions-external-sources",
+      "title": "GET /api/extensions/external/sources",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/extensions/external/sources"
+    },
+    {
+      "name": "extensions-external-update",
+      "title": "POST /api/extensions/external/update",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/extensions/external/update"
+    },
+    {
+      "name": "extensions-external-update-preview-name",
+      "title": "GET /api/extensions/external/update-preview/{name}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/extensions/external/update-preview/{name}"
+    },
+    {
+      "name": "extensions-market",
+      "title": "GET /api/extensions/market",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/extensions/market"
+    },
+    {
+      "name": "extensions-market-skills-name-install",
+      "title": "POST /api/extensions/market/skills/{name}/install",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/extensions/market/skills/{name}/install"
+    },
+    {
+      "name": "extensions-mcp-get",
+      "title": "GET /api/extensions/mcp",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/extensions/mcp"
+    },
+    {
+      "name": "extensions-mcp-post",
+      "title": "POST /api/extensions/mcp",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/extensions/mcp"
+    },
+    {
+      "name": "extensions-mcp-name-delete",
+      "title": "DELETE /api/extensions/mcp/{name}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/extensions/mcp/{name}"
+    },
+    {
+      "name": "extensions-mcp-name-put",
+      "title": "PUT /api/extensions/mcp/{name}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/extensions/mcp/{name}"
+    },
+    {
+      "name": "extensions-mcp-name-enable",
+      "title": "PATCH /api/extensions/mcp/{name}/enable",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/extensions/mcp/{name}/enable"
+    },
+    {
+      "name": "extensions-mcp-name-endpoint-get",
+      "title": "GET /api/extensions/mcp/{name}/endpoint",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/extensions/mcp/{name}/endpoint"
+    },
+    {
+      "name": "extensions-mcp-name-endpoint-put",
+      "title": "PUT /api/extensions/mcp/{name}/endpoint",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/extensions/mcp/{name}/endpoint"
+    },
+    {
+      "name": "extensions-mcp-name-tool-credentials",
+      "title": "GET /api/extensions/mcp/{name}/tool-credentials",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/extensions/mcp/{name}/tool-credentials"
+    },
+    {
+      "name": "extensions-mcp-name-tool-credent-dc158f",
+      "title": "PUT /api/extensions/mcp/{name}/tool-credentials/{tool}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/extensions/mcp/{name}/tool-credentials/{tool}"
+    },
+    {
+      "name": "extensions-packs",
+      "title": "GET /api/extensions/packs",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/extensions/packs"
+    },
+    {
+      "name": "extensions-packs-pack-id",
+      "title": "DELETE /api/extensions/packs/{packId}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/extensions/packs/{packId}"
+    },
+    {
+      "name": "extensions-packs-install",
+      "title": "POST /api/extensions/packs/install",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/extensions/packs/install"
+    },
+    {
+      "name": "extensions-skills-get",
+      "title": "GET /api/extensions/skills",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/extensions/skills"
+    },
+    {
+      "name": "extensions-skills-post",
+      "title": "POST /api/extensions/skills",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/extensions/skills"
+    },
+    {
+      "name": "extensions-skills-name-delete",
+      "title": "DELETE /api/extensions/skills/{name}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/extensions/skills/{name}"
+    },
+    {
+      "name": "extensions-skills-name-put",
+      "title": "PUT /api/extensions/skills/{name}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/extensions/skills/{name}"
+    },
+    {
+      "name": "extensions-skills-name-enable",
+      "title": "PATCH /api/extensions/skills/{name}/enable",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/extensions/skills/{name}/enable"
+    },
+    {
+      "name": "facades-catalog",
+      "title": "GET /api/facades-catalog",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/facades-catalog"
+    },
+    {
+      "name": "facet-market-connection-delete",
+      "title": "DELETE /api/facet-market/connection",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/facet-market/connection"
+    },
+    {
+      "name": "facet-market-connection-get",
+      "title": "GET /api/facet-market/connection",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/facet-market/connection"
+    },
+    {
+      "name": "facet-market-pair",
+      "title": "POST /api/facet-market/pair",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/facet-market/pair"
+    },
+    {
+      "name": "facet-mobile-decisions-decision-id-op",
+      "title": "POST /api/facet/mobile/decisions/{decisionId}/{op}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/facet/mobile/decisions/{decisionId}/{op}"
+    },
+    {
+      "name": "facet-mobile-dispatch",
+      "title": "POST /api/facet/mobile/dispatch",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/facet/mobile/dispatch"
+    },
+    {
+      "name": "facet-mobile-inbox",
+      "title": "GET /api/facet/mobile/inbox",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/facet/mobile/inbox"
+    },
+    {
+      "name": "facet-mobile-machines",
+      "title": "GET /api/facet/mobile/machines",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/facet/mobile/machines"
+    },
+    {
+      "name": "facet-mobile-projects",
+      "title": "GET /api/facet/mobile/projects",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/facet/mobile/projects"
+    },
+    {
+      "name": "facet-mobile-stream",
+      "title": "GET /api/facet/mobile/stream",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/facet/mobile/stream"
+    },
+    {
+      "name": "facet-mobile-work-get",
+      "title": "GET /api/facet/mobile/work",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/facet/mobile/work"
+    },
+    {
+      "name": "facet-mobile-work-post",
+      "title": "POST /api/facet/mobile/work",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/facet/mobile/work"
+    },
+    {
+      "name": "facet-mobile-work-task-id",
+      "title": "GET /api/facet/mobile/work/{taskId}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/facet/mobile/work/{taskId}"
+    },
+    {
+      "name": "facet-mobile-work-task-id-cancel",
+      "title": "POST /api/facet/mobile/work/{taskId}/cancel",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/facet/mobile/work/{taskId}/cancel"
+    },
+    {
+      "name": "files",
+      "title": "GET /api/files",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/files"
+    },
+    {
+      "name": "fleet-architect-apply",
+      "title": "POST /api/fleet-architect/apply",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleet-architect/apply"
+    },
+    {
+      "name": "fleet-architect-draft",
+      "title": "POST /api/fleet-architect/draft",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleet-architect/draft"
+    },
+    {
+      "name": "fleet-architect-fleets",
+      "title": "GET /api/fleet-architect/fleets",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleet-architect/fleets"
+    },
+    {
+      "name": "fleet-architect-fleets-id",
+      "title": "GET /api/fleet-architect/fleets/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleet-architect/fleets/{id}"
+    },
+    {
+      "name": "fleet-architect-fleets-id-guidance-get",
+      "title": "GET /api/fleet-architect/fleets/{id}/guidance",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleet-architect/fleets/{id}/guidance"
+    },
+    {
+      "name": "fleet-architect-fleets-id-guidance-post",
+      "title": "POST /api/fleet-architect/fleets/{id}/guidance",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleet-architect/fleets/{id}/guidance"
+    },
+    {
+      "name": "fleet-architect-fleets-id-turns",
+      "title": "GET /api/fleet-architect/fleets/{id}/turns",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleet-architect/fleets/{id}/turns"
+    },
+    {
+      "name": "fleet-bridge-inbox",
+      "title": "GET /api/fleet-bridge/inbox",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleet-bridge/inbox"
+    },
+    {
+      "name": "fleet-bridge-run",
+      "title": "GET /api/fleet-bridge/run",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleet-bridge/run"
+    },
+    {
+      "name": "fleet-bridge-stream",
+      "title": "GET /api/fleet-bridge/stream",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleet-bridge/stream"
+    },
+    {
+      "name": "fleets-get",
+      "title": "GET /api/fleets",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets"
+    },
+    {
+      "name": "fleets-post",
+      "title": "POST /api/fleets",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets"
+    },
+    {
+      "name": "fleets-id-delete",
+      "title": "DELETE /api/fleets/{id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/fleets/{id}"
+    },
+    {
+      "name": "fleets-id-get",
+      "title": "GET /api/fleets/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}"
+    },
+    {
+      "name": "fleets-id-patch",
+      "title": "PATCH /api/fleets/{id}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/fleets/{id}"
+    },
+    {
+      "name": "fleets-id-assign",
+      "title": "POST /api/fleets/{id}/assign",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/assign"
+    },
+    {
+      "name": "fleets-id-cadence",
+      "title": "GET /api/fleets/{id}/cadence",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/cadence"
+    },
+    {
+      "name": "fleets-id-capabilities",
+      "title": "GET /api/fleets/{id}/capabilities",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/capabilities"
+    },
+    {
+      "name": "fleets-id-cockpit",
+      "title": "GET /api/fleets/{id}/cockpit",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/cockpit"
+    },
+    {
+      "name": "fleets-id-console",
+      "title": "GET /api/fleets/{id}/console",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/console"
+    },
+    {
+      "name": "fleets-id-console-publish",
+      "title": "POST /api/fleets/{id}/console/publish",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/console/publish"
+    },
+    {
+      "name": "fleets-id-console-unpublish",
+      "title": "POST /api/fleets/{id}/console/unpublish",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/console/unpublish"
+    },
+    {
+      "name": "fleets-id-context-pressure",
+      "title": "GET /api/fleets/{id}/context-pressure",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/context-pressure"
+    },
+    {
+      "name": "fleets-id-credentials",
+      "title": "GET /api/fleets/{id}/credentials",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/credentials"
+    },
+    {
+      "name": "fleets-id-credentials-kind-delete",
+      "title": "DELETE /api/fleets/{id}/credentials/{kind}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/fleets/{id}/credentials/{kind}"
+    },
+    {
+      "name": "fleets-id-credentials-kind-put",
+      "title": "PUT /api/fleets/{id}/credentials/{kind}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/fleets/{id}/credentials/{kind}"
+    },
+    {
+      "name": "fleets-id-decisions",
+      "title": "GET /api/fleets/{id}/decisions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/decisions"
+    },
+    {
+      "name": "fleets-id-decisions-decision-id-answer",
+      "title": "POST /api/fleets/{id}/decisions/{decisionId}/answer",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/decisions/{decisionId}/answer"
+    },
+    {
+      "name": "fleets-id-decisions-item-id-op",
+      "title": "POST /api/fleets/{id}/decisions/{itemId}/{op}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/decisions/{itemId}/{op}"
+    },
+    {
+      "name": "fleets-id-decisions-item-id-auditor",
+      "title": "POST /api/fleets/{id}/decisions/{itemId}/auditor",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/decisions/{itemId}/auditor"
+    },
+    {
+      "name": "fleets-id-decisions-item-id-recall",
+      "title": "POST /api/fleets/{id}/decisions/{itemId}/recall",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/decisions/{itemId}/recall"
+    },
+    {
+      "name": "fleets-id-decisions-item-id-revoke",
+      "title": "POST /api/fleets/{id}/decisions/{itemId}/revoke",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/decisions/{itemId}/revoke"
+    },
+    {
+      "name": "fleets-id-decisions-from-room",
+      "title": "POST /api/fleets/{id}/decisions/from-room",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/decisions/from-room"
+    },
+    {
+      "name": "fleets-id-decisions-triage",
+      "title": "POST /api/fleets/{id}/decisions/triage",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/decisions/triage"
+    },
+    {
+      "name": "fleets-id-deputy",
+      "title": "POST /api/fleets/{id}/deputy",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/deputy"
+    },
+    {
+      "name": "fleets-id-digest-subscribe",
+      "title": "POST /api/fleets/{id}/digest-subscribe",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/digest-subscribe"
+    },
+    {
+      "name": "fleets-id-digest-subscribe-cadence",
+      "title": "DELETE /api/fleets/{id}/digest-subscribe/{cadence}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/fleets/{id}/digest-subscribe/{cadence}"
+    },
+    {
+      "name": "fleets-id-edges",
+      "title": "POST /api/fleets/{id}/edges",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/edges"
+    },
+    {
+      "name": "fleets-id-edges-edge-id",
+      "title": "DELETE /api/fleets/{id}/edges/{edgeId}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/fleets/{id}/edges/{edgeId}"
+    },
+    {
+      "name": "fleets-id-export",
+      "title": "GET /api/fleets/{id}/export",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/export"
+    },
+    {
+      "name": "fleets-id-guidance",
+      "title": "GET /api/fleets/{id}/guidance",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/guidance"
+    },
+    {
+      "name": "fleets-id-guidance-patch-id-merge",
+      "title": "POST /api/fleets/{id}/guidance/{patchId}/merge",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/guidance/{patchId}/merge"
+    },
+    {
+      "name": "fleets-id-guidance-patch-id-reject",
+      "title": "POST /api/fleets/{id}/guidance/{patchId}/reject",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/guidance/{patchId}/reject"
+    },
+    {
+      "name": "fleets-id-iterations",
+      "title": "GET /api/fleets/{id}/iterations",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/iterations"
+    },
+    {
+      "name": "fleets-id-iterations-it-id-retry",
+      "title": "POST /api/fleets/{id}/iterations/{itId}/retry",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/iterations/{itId}/retry"
+    },
+    {
+      "name": "fleets-id-iterations-propose",
+      "title": "POST /api/fleets/{id}/iterations/propose",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/iterations/propose"
+    },
+    {
+      "name": "fleets-id-members",
+      "title": "POST /api/fleets/{id}/members",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/members"
+    },
+    {
+      "name": "fleets-id-members-member-id-delete",
+      "title": "DELETE /api/fleets/{id}/members/{memberId}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/fleets/{id}/members/{memberId}"
+    },
+    {
+      "name": "fleets-id-members-member-id-patch",
+      "title": "PATCH /api/fleets/{id}/members/{memberId}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/fleets/{id}/members/{memberId}"
+    },
+    {
+      "name": "fleets-id-members-member-id-bound-task",
+      "title": "PUT /api/fleets/{id}/members/{memberId}/bound-task",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/fleets/{id}/members/{memberId}/bound-task"
+    },
+    {
+      "name": "fleets-id-members-member-id-guidance",
+      "title": "POST /api/fleets/{id}/members/{memberId}/guidance",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/members/{memberId}/guidance"
+    },
+    {
+      "name": "fleets-id-members-member-id-role-clone",
+      "title": "POST /api/fleets/{id}/members/{memberId}/role/clone",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/members/{memberId}/role/clone"
+    },
+    {
+      "name": "fleets-id-members-member-id-role-0f4357",
+      "title": "GET /api/fleets/{id}/members/{memberId}/role/promotion",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/members/{memberId}/role/promotion"
+    },
+    {
+      "name": "fleets-id-members-member-id-role-01783f",
+      "title": "GET /api/fleets/{id}/members/{memberId}/role/versions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/members/{memberId}/role/versions"
+    },
+    {
+      "name": "fleets-id-members-mid-pause",
+      "title": "POST /api/fleets/{id}/members/{mid}/pause",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/members/{mid}/pause"
+    },
+    {
+      "name": "fleets-id-members-mid-rbac-delete",
+      "title": "DELETE /api/fleets/{id}/members/{mid}/rbac",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/fleets/{id}/members/{mid}/rbac"
+    },
+    {
+      "name": "fleets-id-members-mid-rbac-get",
+      "title": "GET /api/fleets/{id}/members/{mid}/rbac",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/members/{mid}/rbac"
+    },
+    {
+      "name": "fleets-id-members-mid-rbac-authorize",
+      "title": "POST /api/fleets/{id}/members/{mid}/rbac/authorize",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/members/{mid}/rbac/authorize"
+    },
+    {
+      "name": "fleets-id-members-mid-rbac-decisions",
+      "title": "GET /api/fleets/{id}/members/{mid}/rbac/decisions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/members/{mid}/rbac/decisions"
+    },
+    {
+      "name": "fleets-id-members-mid-reports",
+      "title": "GET /api/fleets/{id}/members/{mid}/reports",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/members/{mid}/reports"
+    },
+    {
+      "name": "fleets-id-members-mid-resume",
+      "title": "POST /api/fleets/{id}/members/{mid}/resume",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/members/{mid}/resume"
+    },
+    {
+      "name": "fleets-id-members-mid-swap",
+      "title": "POST /api/fleets/{id}/members/{mid}/swap",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/members/{mid}/swap"
+    },
+    {
+      "name": "fleets-id-members-mid-turns",
+      "title": "GET /api/fleets/{id}/members/{mid}/turns",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/members/{mid}/turns"
+    },
+    {
+      "name": "fleets-id-orchestration-apply",
+      "title": "POST /api/fleets/{id}/orchestration/apply",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/orchestration/apply"
+    },
+    {
+      "name": "fleets-id-orchestration-draft",
+      "title": "POST /api/fleets/{id}/orchestration/draft",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/orchestration/draft"
+    },
+    {
+      "name": "fleets-id-precedent-candidates-get",
+      "title": "GET /api/fleets/{id}/precedent-candidates",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/precedent-candidates"
+    },
+    {
+      "name": "fleets-id-precedent-candidates-post",
+      "title": "POST /api/fleets/{id}/precedent-candidates",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/precedent-candidates"
+    },
+    {
+      "name": "fleets-id-precedent-candidates-c-0a12ff",
+      "title": "POST /api/fleets/{id}/precedent-candidates/{candidateId}/{op}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/precedent-candidates/{candidateId}/{op}"
+    },
+    {
+      "name": "fleets-id-promote",
+      "title": "POST /api/fleets/{id}/promote",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/promote"
+    },
+    {
+      "name": "fleets-id-roles",
+      "title": "GET /api/fleets/{id}/roles",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/roles"
+    },
+    {
+      "name": "fleets-id-runs",
+      "title": "GET /api/fleets/{id}/runs",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/runs"
+    },
+    {
+      "name": "fleets-id-runs-run-id",
+      "title": "GET /api/fleets/{id}/runs/{runId}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/runs/{runId}"
+    },
+    {
+      "name": "fleets-id-runs-run-id-cancel",
+      "title": "POST /api/fleets/{id}/runs/{runId}/cancel",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/runs/{runId}/cancel"
+    },
+    {
+      "name": "fleets-id-runs-run-id-workbench",
+      "title": "GET /api/fleets/{id}/runs/{runId}/workbench",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/runs/{runId}/workbench"
+    },
+    {
+      "name": "fleets-id-spend",
+      "title": "GET /api/fleets/{id}/spend",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/spend"
+    },
+    {
+      "name": "fleets-id-start",
+      "title": "POST /api/fleets/{id}/start",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/start"
+    },
+    {
+      "name": "fleets-id-stream",
+      "title": "GET /api/fleets/{id}/stream",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/stream"
+    },
+    {
+      "name": "fleets-id-tasks",
+      "title": "GET /api/fleets/{id}/tasks",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/tasks"
+    },
+    {
+      "name": "fleets-id-tasks-task-id-cancel",
+      "title": "POST /api/fleets/{id}/tasks/{taskId}/cancel",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/tasks/{taskId}/cancel"
+    },
+    {
+      "name": "fleets-id-turns",
+      "title": "GET /api/fleets/{id}/turns",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/turns"
+    },
+    {
+      "name": "fleets-id-upgrade-template",
+      "title": "POST /api/fleets/{id}/upgrade-template",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/upgrade-template"
+    },
+    {
+      "name": "fleets-id-views-audience",
+      "title": "GET /api/fleets/{id}/views/{audience}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/views/{audience}"
+    },
+    {
+      "name": "fleets-id-wave-dispatch",
+      "title": "POST /api/fleets/{id}/wave/dispatch",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/wave/dispatch"
+    },
+    {
+      "name": "fleets-auditor-verdict",
+      "title": "POST /api/fleets/auditor/verdict",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/auditor/verdict"
+    },
+    {
+      "name": "fleets-batch",
+      "title": "POST /api/fleets/batch",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/batch"
+    },
+    {
+      "name": "fleets-by-slug-slug-console",
+      "title": "GET /api/fleets/by-slug/{slug}/console",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/by-slug/{slug}/console"
+    },
+    {
+      "name": "fleets-by-source",
+      "title": "GET /api/fleets/by-source",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/by-source"
+    },
+    {
+      "name": "fleets-console-handle",
+      "title": "GET /api/fleets/console-handle",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/console-handle"
+    },
+    {
+      "name": "fleets-copilot",
+      "title": "GET /api/fleets/copilot",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/copilot"
+    },
+    {
+      "name": "fleets-credential-plan",
+      "title": "POST /api/fleets/credential-plan",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/credential-plan"
+    },
+    {
+      "name": "fleets-delegation-policy-get",
+      "title": "GET /api/fleets/delegation-policy",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/delegation-policy"
+    },
+    {
+      "name": "fleets-delegation-policy-put",
+      "title": "PUT /api/fleets/delegation-policy",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/fleets/delegation-policy"
+    },
+    {
+      "name": "fleets-deputy-escalate-to-owner",
+      "title": "POST /api/fleets/deputy/escalate-to-owner",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/deputy/escalate-to-owner"
+    },
+    {
+      "name": "fleets-deputy-queue",
+      "title": "POST /api/fleets/deputy/queue",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/deputy/queue"
+    },
+    {
+      "name": "fleets-deputy-resolve",
+      "title": "POST /api/fleets/deputy/resolve",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/deputy/resolve"
+    },
+    {
+      "name": "fleets-dispatch",
+      "title": "POST /api/fleets/dispatch",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/dispatch"
+    },
+    {
+      "name": "fleets-escalate",
+      "title": "POST /api/fleets/escalate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/escalate"
+    },
+    {
+      "name": "fleets-from-pack",
+      "title": "POST /api/fleets/from-pack",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/from-pack"
+    },
+    {
+      "name": "fleets-from-template",
+      "title": "POST /api/fleets/from-template",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/from-template"
+    },
+    {
+      "name": "fleets-knowledge-profile-get",
+      "title": "GET /api/fleets/knowledge-profile",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/knowledge-profile"
+    },
+    {
+      "name": "fleets-knowledge-profile-put",
+      "title": "PUT /api/fleets/knowledge-profile",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/fleets/knowledge-profile"
+    },
+    {
+      "name": "fleets-overview",
+      "title": "GET /api/fleets/overview",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/overview"
+    },
+    {
+      "name": "fleets-owner-board",
+      "title": "GET /api/fleets/owner/board",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/owner/board"
+    },
+    {
+      "name": "fleets-owner-cross-line-spend",
+      "title": "GET /api/fleets/owner/cross-line-spend",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/owner/cross-line-spend"
+    },
+    {
+      "name": "fleets-owner-digest-subscriptions",
+      "title": "GET /api/fleets/owner/digest-subscriptions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/owner/digest-subscriptions"
+    },
+    {
+      "name": "fleets-personal-agent-readiness",
+      "title": "GET /api/fleets/personal-agent/readiness",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/personal-agent/readiness"
+    },
+    {
+      "name": "fleets-report",
+      "title": "POST /api/fleets/report",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/report"
+    },
+    {
+      "name": "fleets-run-readout",
+      "title": "GET /api/fleets/run-readout",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/run-readout"
+    },
+    {
+      "name": "flows",
+      "title": "GET /api/flows",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/flows"
+    },
+    {
+      "name": "flows-flow-id-delete",
+      "title": "DELETE /api/flows/{flowId}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/flows/{flowId}"
+    },
+    {
+      "name": "flows-flow-id-get",
+      "title": "GET /api/flows/{flowId}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/flows/{flowId}"
+    },
+    {
+      "name": "flows-flow-id-put",
+      "title": "PUT /api/flows/{flowId}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/flows/{flowId}"
+    },
+    {
+      "name": "flows-flow-id-cards",
+      "title": "POST /api/flows/{flowId}/cards",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/flows/{flowId}/cards"
+    },
+    {
+      "name": "flows-assertion-kinds",
+      "title": "GET /api/flows/assertion-kinds",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/flows/assertion-kinds"
+    },
+    {
+      "name": "flows-board",
+      "title": "GET /api/flows/board",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/flows/board"
+    },
+    {
+      "name": "flows-cards-task-id-accept",
+      "title": "POST /api/flows/cards/{taskId}/accept",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/flows/cards/{taskId}/accept"
+    },
+    {
+      "name": "flows-cards-task-id-attempts",
+      "title": "GET /api/flows/cards/{taskId}/attempts",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/flows/cards/{taskId}/attempts"
+    },
+    {
+      "name": "flows-cards-task-id-comments-get",
+      "title": "GET /api/flows/cards/{taskId}/comments",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/flows/cards/{taskId}/comments"
+    },
+    {
+      "name": "flows-cards-task-id-comments-post",
+      "title": "POST /api/flows/cards/{taskId}/comments",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/flows/cards/{taskId}/comments"
+    },
+    {
+      "name": "flows-cards-task-id-deps-delete",
+      "title": "DELETE /api/flows/cards/{taskId}/deps",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/flows/cards/{taskId}/deps"
+    },
+    {
+      "name": "flows-cards-task-id-deps-post",
+      "title": "POST /api/flows/cards/{taskId}/deps",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/flows/cards/{taskId}/deps"
+    },
+    {
+      "name": "flows-cards-task-id-dispatch",
+      "title": "POST /api/flows/cards/{taskId}/dispatch",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/flows/cards/{taskId}/dispatch"
+    },
+    {
+      "name": "flows-cards-task-id-reassign",
+      "title": "POST /api/flows/cards/{taskId}/reassign",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/flows/cards/{taskId}/reassign"
+    },
+    {
+      "name": "flows-cards-task-id-return",
+      "title": "POST /api/flows/cards/{taskId}/return",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/flows/cards/{taskId}/return"
+    },
+    {
+      "name": "flows-cards-task-id-transcript",
+      "title": "GET /api/flows/cards/{taskId}/transcript",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/flows/cards/{taskId}/transcript"
+    },
+    {
+      "name": "flows-mcp-verb-get",
+      "title": "GET /api/flows/mcp/{verb}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/flows/mcp/{verb}"
+    },
+    {
+      "name": "flows-mcp-verb-post",
+      "title": "POST /api/flows/mcp/{verb}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/flows/mcp/{verb}"
+    },
+    {
+      "name": "flows-mcp-assertion-kinds",
+      "title": "GET /api/flows/mcp/assertion-kinds",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/flows/mcp/assertion-kinds"
+    },
+    {
+      "name": "gateway-binding-mint",
+      "title": "POST /api/gateway/binding-mint",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/gateway/binding-mint"
+    },
+    {
+      "name": "gateway-binding-mint-batch",
+      "title": "POST /api/gateway/binding-mint-batch",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/gateway/binding-mint-batch"
+    },
+    {
+      "name": "gateway-binding-revoke",
+      "title": "POST /api/gateway/binding-revoke",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/gateway/binding-revoke"
+    },
+    {
+      "name": "gateway-jobs",
+      "title": "GET /api/gateway/jobs",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/gateway/jobs"
+    },
+    {
+      "name": "gateway-queue",
+      "title": "GET /api/gateway/queue",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/gateway/queue"
+    },
+    {
+      "name": "gateway-sync-turn",
+      "title": "POST /api/gateway/sync-turn",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/gateway/sync-turn"
+    },
+    {
+      "name": "goal-loops",
+      "title": "GET /api/goal/loops",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/goal/loops"
+    },
+    {
+      "name": "goal-loops-goal-id",
+      "title": "GET /api/goal/loops/{goalId}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/goal/loops/{goalId}"
+    },
+    {
+      "name": "harness-prefs-get",
+      "title": "GET /api/harness-prefs",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness-prefs"
+    },
+    {
+      "name": "harness-prefs-post",
+      "title": "POST /api/harness-prefs",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/harness-prefs"
+    },
+    {
+      "name": "health",
+      "title": "GET /api/health",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/health"
+    },
+    {
+      "name": "inbox",
+      "title": "GET /api/inbox",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/inbox"
+    },
+    {
+      "name": "inbox-lanes",
+      "title": "GET /api/inbox/lanes",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/inbox/lanes"
+    },
+    {
+      "name": "infra-knowledge-health",
+      "title": "GET /api/infra/knowledge/health",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/infra/knowledge/health"
+    },
+    {
+      "name": "infra-knowledge-page",
+      "title": "GET /api/infra/knowledge/page",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/infra/knowledge/page"
+    },
+    {
+      "name": "infra-knowledge-pages",
+      "title": "GET /api/infra/knowledge/pages",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/infra/knowledge/pages"
+    },
+    {
+      "name": "infra-knowledge-search",
+      "title": "GET /api/infra/knowledge/search",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/infra/knowledge/search"
+    },
+    {
+      "name": "infra-overview",
+      "title": "GET /api/infra/overview",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/infra/overview"
+    },
+    {
+      "name": "infra-overview-md",
+      "title": "GET /api/infra/overview.md",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/infra/overview.md"
+    },
+    {
+      "name": "input-requests-get",
+      "title": "GET /api/input-requests",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/input-requests"
+    },
+    {
+      "name": "input-requests-post",
+      "title": "POST /api/input-requests",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/input-requests"
+    },
+    {
+      "name": "input-requests-id",
+      "title": "GET /api/input-requests/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/input-requests/{id}"
+    },
+    {
+      "name": "input-requests-id-answer",
+      "title": "POST /api/input-requests/{id}/answer",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/input-requests/{id}/answer"
+    },
+    {
+      "name": "input-requests-id-cancel",
+      "title": "POST /api/input-requests/{id}/cancel",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/input-requests/{id}/cancel"
+    },
+    {
+      "name": "input-requests-id-wait",
+      "title": "GET /api/input-requests/{id}/wait",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/input-requests/{id}/wait"
+    },
+    {
+      "name": "layout-config-get",
+      "title": "GET /api/layout/config",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/layout/config"
+    },
+    {
+      "name": "layout-config-put",
+      "title": "PUT /api/layout/config",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/layout/config"
+    },
+    {
+      "name": "layout-preferences-delete",
+      "title": "DELETE /api/layout/preferences",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/layout/preferences"
+    },
+    {
+      "name": "layout-preferences-get",
+      "title": "GET /api/layout/preferences",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/layout/preferences"
+    },
+    {
+      "name": "layout-preferences-put",
+      "title": "PUT /api/layout/preferences",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/layout/preferences"
+    },
+    {
+      "name": "library-semantic-rung-get",
+      "title": "GET /api/library/semantic-rung",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/library/semantic-rung"
+    },
+    {
+      "name": "library-semantic-rung-put",
+      "title": "PUT /api/library/semantic-rung",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/library/semantic-rung"
+    },
+    {
+      "name": "lines-line-connection-delete",
+      "title": "DELETE /api/lines/{line}/connection",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/lines/{line}/connection"
+    },
+    {
+      "name": "lines-line-connection-get",
+      "title": "GET /api/lines/{line}/connection",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/lines/{line}/connection"
+    },
+    {
+      "name": "lines-line-credential",
+      "title": "POST /api/lines/{line}/credential",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/lines/{line}/credential"
+    },
+    {
+      "name": "lines-line-mint-callback",
+      "title": "GET /api/lines/{line}/mint/callback",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/lines/{line}/mint/callback"
+    },
+    {
+      "name": "lines-line-mint-start",
+      "title": "GET /api/lines/{line}/mint/start",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/lines/{line}/mint/start"
+    },
+    {
+      "name": "llm-default-get",
+      "title": "GET /api/llm/default",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/llm/default"
+    },
+    {
+      "name": "llm-default-put",
+      "title": "PUT /api/llm/default",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/llm/default"
+    },
+    {
+      "name": "llm-providers-get",
+      "title": "GET /api/llm/providers",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/llm/providers"
+    },
+    {
+      "name": "llm-providers-post",
+      "title": "POST /api/llm/providers",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/llm/providers"
+    },
+    {
+      "name": "llm-providers-id-delete",
+      "title": "DELETE /api/llm/providers/{id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/llm/providers/{id}"
+    },
+    {
+      "name": "llm-providers-id-put",
+      "title": "PUT /api/llm/providers/{id}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/llm/providers/{id}"
+    },
+    {
+      "name": "llm-providers-id-clear-override",
+      "title": "POST /api/llm/providers/{id}/clear-override",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/llm/providers/{id}/clear-override"
+    },
+    {
+      "name": "llm-providers-id-sync",
+      "title": "POST /api/llm/providers/{id}/sync",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/llm/providers/{id}/sync"
+    },
+    {
+      "name": "llm-providers-id-test",
+      "title": "POST /api/llm/providers/{id}/test",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/llm/providers/{id}/test"
+    },
+    {
+      "name": "llm-upstreams",
+      "title": "GET /api/llm/upstreams",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/llm/upstreams"
+    },
+    {
+      "name": "marketing-collect",
+      "title": "POST /api/marketing/collect",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/marketing/collect"
+    },
+    {
+      "name": "marketing-events-summary",
+      "title": "GET /api/marketing/events/summary",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/marketing/events/summary"
+    },
+    {
+      "name": "marketplace-marketplace-json",
+      "title": "GET /api/marketplace/marketplace.json",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/marketplace/marketplace.json"
+    },
+    {
+      "name": "marketplace-packs-id-v-version-c-e133eb",
+      "title": "GET /api/marketplace/packs/{id}/v{version}/.claude-plugin/plugin.json",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/marketplace/packs/{id}/v{version}/.claude-plugin/plugin.json"
+    },
+    {
+      "name": "marketplace-packs-id-v-version-r-03e24c",
+      "title": "GET /api/marketplace/packs/{id}/v{version}/README.md",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/marketplace/packs/{id}/v{version}/README.md"
+    },
+    {
+      "name": "marketplace-packs-id-v-version-s-9f2863",
+      "title": "GET /api/marketplace/packs/{id}/v{version}/skills/{skill}/SKILL.md",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/marketplace/packs/{id}/v{version}/skills/{skill}/SKILL.md"
+    },
+    {
+      "name": "mcp-catalog",
+      "title": "GET /api/mcp-catalog",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/mcp-catalog"
+    },
+    {
+      "name": "mcp-catalog-sources",
+      "title": "GET /api/mcp-catalog-sources",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/mcp-catalog-sources"
+    },
+    {
+      "name": "mcp-catalog-name",
+      "title": "GET /api/mcp-catalog/{name}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/mcp-catalog/{name}"
+    },
+    {
+      "name": "mcp-catalog-tools",
+      "title": "GET /api/mcp-catalog/tools",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/mcp-catalog/tools"
+    },
+    {
+      "name": "mcp-registry-json",
+      "title": "GET /api/mcp-registry.json",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/mcp-registry.json"
+    },
+    {
+      "name": "mcp-registry-name-json",
+      "title": "GET /api/mcp-registry/{name}.json",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/mcp-registry/{name}.json"
+    },
+    {
+      "name": "mcp-tool-scope-get",
+      "title": "GET /api/mcp-tool-scope",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/mcp-tool-scope"
+    },
+    {
+      "name": "mcp-tool-scope-put",
+      "title": "PUT /api/mcp-tool-scope",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/mcp-tool-scope"
+    },
+    {
+      "name": "memory-declaration",
+      "title": "GET /api/memory/declaration",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/memory/declaration"
+    },
+    {
+      "name": "memory-deployer-entries",
+      "title": "GET /api/memory/deployer-entries",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/memory/deployer-entries"
+    },
+    {
+      "name": "memory-entries",
+      "title": "GET /api/memory/entries",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/memory/entries"
+    },
+    {
+      "name": "memory-fleet-promote",
+      "title": "POST /api/memory/fleet-promote",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/memory/fleet-promote"
+    },
+    {
+      "name": "memory-policy",
+      "title": "GET /api/memory/policy",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/memory/policy"
+    },
+    {
+      "name": "memory-promote",
+      "title": "POST /api/memory/promote",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/memory/promote"
+    },
+    {
+      "name": "memory-promotions",
+      "title": "GET /api/memory/promotions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/memory/promotions"
+    },
+    {
+      "name": "memory-promotions-accept",
+      "title": "POST /api/memory/promotions/accept",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/memory/promotions/accept"
+    },
+    {
+      "name": "memory-promotions-ignore",
+      "title": "POST /api/memory/promotions/ignore",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/memory/promotions/ignore"
+    },
+    {
+      "name": "memory-team-grant",
+      "title": "POST /api/memory/team-grant",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/memory/team-grant"
+    },
+    {
+      "name": "memory-team-grants",
+      "title": "GET /api/memory/team-grants",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/memory/team-grants"
+    },
+    {
+      "name": "memory-team-reads",
+      "title": "GET /api/memory/team-reads",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/memory/team-reads"
+    },
+    {
+      "name": "metrics",
+      "title": "GET /api/metrics",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/metrics"
+    },
+    {
+      "name": "models-refresh",
+      "title": "POST /api/models/refresh",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/models/refresh"
+    },
+    {
+      "name": "monitoring-clusters",
+      "title": "GET /api/monitoring/clusters",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/monitoring/clusters"
+    },
+    {
+      "name": "monitoring-health",
+      "title": "GET /api/monitoring/health",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/monitoring/health"
+    },
+    {
+      "name": "monitoring-report-rejections",
+      "title": "GET /api/monitoring/report-rejections",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/monitoring/report-rejections"
+    },
+    {
+      "name": "monitoring-tasks",
+      "title": "GET /api/monitoring/tasks",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/monitoring/tasks"
+    },
+    {
+      "name": "mp-bind",
+      "title": "DELETE /api/mp/bind",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/mp/bind"
+    },
+    {
+      "name": "mp-bindcode",
+      "title": "GET /api/mp/bindcode",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/mp/bindcode"
+    },
+    {
+      "name": "mp-command-summary",
+      "title": "GET /api/mp/command-summary",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/mp/command-summary"
+    },
+    {
+      "name": "mp-login",
+      "title": "POST /api/mp/login",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/mp/login"
+    },
+    {
+      "name": "mp-login-bindcode",
+      "title": "POST /api/mp/login-bindcode",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/mp/login-bindcode"
+    },
+    {
+      "name": "mypacks",
+      "title": "GET /api/mypacks",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/mypacks"
+    },
+    {
+      "name": "mypacks-pack-id",
+      "title": "DELETE /api/mypacks/{packId}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/mypacks/{packId}"
+    },
+    {
+      "name": "mypacks-pack-id-deeds",
+      "title": "GET /api/mypacks/{packId}/deeds",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/mypacks/{packId}/deeds"
+    },
+    {
+      "name": "mypacks-pack-id-uninstall-preview",
+      "title": "GET /api/mypacks/{packId}/uninstall-preview",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/mypacks/{packId}/uninstall-preview"
+    },
+    {
+      "name": "mypacks-import-bundle",
+      "title": "POST /api/mypacks/import-bundle",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/mypacks/import-bundle"
+    },
+    {
+      "name": "mypacks-install",
+      "title": "POST /api/mypacks/install",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/mypacks/install"
+    },
+    {
+      "name": "notifications",
+      "title": "GET /api/notifications",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/notifications"
+    },
+    {
+      "name": "notifications-id-read",
+      "title": "POST /api/notifications/{id}/read",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/notifications/{id}/read"
+    },
+    {
+      "name": "notifications-read-by-broadcast",
+      "title": "POST /api/notifications/read-by-broadcast",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/notifications/read-by-broadcast"
+    },
+    {
+      "name": "notify-inbox-owner",
+      "title": "GET /api/notify/inbox/{owner}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/notify/inbox/{owner}"
+    },
+    {
+      "name": "notify-inbox-owner-id-act",
+      "title": "POST /api/notify/inbox/{owner}/{id}/act",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/notify/inbox/{owner}/{id}/act"
+    },
+    {
+      "name": "notify-reports",
+      "title": "GET /api/notify/reports",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/notify/reports"
+    },
+    {
+      "name": "notify-send-owner",
+      "title": "POST /api/notify/send/{owner}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/notify/send/{owner}"
+    },
+    {
+      "name": "objects-kind-id",
+      "title": "GET /api/objects/{kind}/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/objects/{kind}/{id}"
+    },
+    {
+      "name": "office-docs-get",
+      "title": "GET /api/office/docs",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/office/docs"
+    },
+    {
+      "name": "office-docs-post",
+      "title": "POST /api/office/docs",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/office/docs"
+    },
+    {
+      "name": "office-docs-id",
+      "title": "GET /api/office/docs/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/office/docs/{id}"
+    },
+    {
+      "name": "office-docs-id-apply",
+      "title": "POST /api/office/docs/{id}/apply",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/office/docs/{id}/apply"
+    },
+    {
+      "name": "office-docs-id-export",
+      "title": "POST /api/office/docs/{id}/export",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/office/docs/{id}/export"
+    },
+    {
+      "name": "office-docs-id-propose",
+      "title": "POST /api/office/docs/{id}/propose",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/office/docs/{id}/propose"
+    },
+    {
+      "name": "office-docs-id-replace",
+      "title": "POST /api/office/docs/{id}/replace",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/office/docs/{id}/replace"
+    },
+    {
+      "name": "office-proposals",
+      "title": "GET /api/office/proposals",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/office/proposals"
+    },
+    {
+      "name": "office-proposals-id",
+      "title": "GET /api/office/proposals/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/office/proposals/{id}"
+    },
+    {
+      "name": "office-proposals-id-decide",
+      "title": "POST /api/office/proposals/{id}/decide",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/office/proposals/{id}/decide"
+    },
+    {
+      "name": "onboarding-answers",
+      "title": "POST /api/onboarding/answers",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/onboarding/answers"
+    },
+    {
+      "name": "onboarding-migrate",
+      "title": "POST /api/onboarding/migrate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/onboarding/migrate"
+    },
+    {
+      "name": "onboarding-profile",
+      "title": "GET /api/onboarding/profile",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/onboarding/profile"
+    },
+    {
+      "name": "onboarding-provision",
+      "title": "POST /api/onboarding/provision",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/onboarding/provision"
+    },
+    {
+      "name": "onboarding-stage",
+      "title": "POST /api/onboarding/stage",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/onboarding/stage"
+    },
+    {
+      "name": "ops-mcp-declaration-drift",
+      "title": "GET /api/ops/mcp-declaration-drift",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/ops/mcp-declaration-drift"
+    },
+    {
+      "name": "ops-pack-usage",
+      "title": "GET /api/ops/pack-usage",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/ops/pack-usage"
+    },
+    {
+      "name": "pack-author-drafts",
+      "title": "GET /api/pack-author/drafts",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/pack-author/drafts"
+    },
+    {
+      "name": "pack-author-market-servers",
+      "title": "GET /api/pack-author/market-servers",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/pack-author/market-servers"
+    },
+    {
+      "name": "pack-author-save",
+      "title": "POST /api/pack-author/save",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/pack-author/save"
+    },
+    {
+      "name": "pack-author-validate",
+      "title": "POST /api/pack-author/validate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/pack-author/validate"
+    },
+    {
+      "name": "pack-dashboard-pack-id",
+      "title": "GET /api/pack-dashboard/{packId}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/pack-dashboard/{packId}"
+    },
+    {
+      "name": "pack-drafts-get",
+      "title": "GET /api/pack-drafts",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/pack-drafts"
+    },
+    {
+      "name": "pack-drafts-post",
+      "title": "POST /api/pack-drafts",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/pack-drafts"
+    },
+    {
+      "name": "pack-drafts-id-delete",
+      "title": "DELETE /api/pack-drafts/{id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/pack-drafts/{id}"
+    },
+    {
+      "name": "pack-drafts-id-get",
+      "title": "GET /api/pack-drafts/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/pack-drafts/{id}"
+    },
+    {
+      "name": "pack-drafts-id-put",
+      "title": "PUT /api/pack-drafts/{id}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/pack-drafts/{id}"
+    },
+    {
+      "name": "pack-drafts-id-export-bundle",
+      "title": "POST /api/pack-drafts/{id}/export-bundle",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/pack-drafts/{id}/export-bundle"
+    },
+    {
+      "name": "pack-drafts-id-published",
+      "title": "POST /api/pack-drafts/{id}/published",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/pack-drafts/{id}/published"
+    },
+    {
+      "name": "pack-drafts-import-bundle",
+      "title": "POST /api/pack-drafts/import-bundle",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/pack-drafts/import-bundle"
+    },
+    {
+      "name": "packs-check-summary",
+      "title": "GET /api/packs/check-summary",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/packs/check-summary"
+    },
+    {
+      "name": "paper-trading-connection-delete",
+      "title": "DELETE /api/paper-trading/connection",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/paper-trading/connection"
+    },
+    {
+      "name": "paper-trading-connection-get",
+      "title": "GET /api/paper-trading/connection",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/paper-trading/connection"
+    },
+    {
+      "name": "paper-trading-connection-post",
+      "title": "POST /api/paper-trading/connection",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/paper-trading/connection"
+    },
+    {
+      "name": "persona-evolution-candidates",
+      "title": "GET /api/persona-evolution/candidates",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/persona-evolution/candidates"
+    },
+    {
+      "name": "persona-evolution-candidates-id",
+      "title": "GET /api/persona-evolution/candidates/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/persona-evolution/candidates/{id}"
+    },
+    {
+      "name": "persona-evolution-candidates-id-7016d2",
+      "title": "POST /api/persona-evolution/candidates/{id}/evaluate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/persona-evolution/candidates/{id}/evaluate"
+    },
+    {
+      "name": "persona-evolution-candidates-id-promote",
+      "title": "POST /api/persona-evolution/candidates/{id}/promote",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/persona-evolution/candidates/{id}/promote"
+    },
+    {
+      "name": "persona-evolution-candidates-id-reject",
+      "title": "POST /api/persona-evolution/candidates/{id}/reject",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/persona-evolution/candidates/{id}/reject"
+    },
+    {
+      "name": "persona-evolution-propose",
+      "title": "POST /api/persona-evolution/propose",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/persona-evolution/propose"
+    },
+    {
+      "name": "plugin-catalog",
+      "title": "GET /api/plugin-catalog",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/plugin-catalog"
+    },
+    {
+      "name": "plugin-supply-requests",
+      "title": "POST /api/plugin-supply-requests",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/plugin-supply-requests"
+    },
+    {
+      "name": "plugins",
+      "title": "GET /api/plugins",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/plugins"
+    },
+    {
+      "name": "plugins-events",
+      "title": "GET /api/plugins/events",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/plugins/events"
+    },
+    {
+      "name": "preferences-get",
+      "title": "GET /api/preferences",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/preferences"
+    },
+    {
+      "name": "preferences-put",
+      "title": "PUT /api/preferences",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/preferences"
+    },
+    {
+      "name": "projects-get",
+      "title": "GET /api/projects",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/projects"
+    },
+    {
+      "name": "projects-post",
+      "title": "POST /api/projects",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/projects"
+    },
+    {
+      "name": "projects-id",
+      "title": "PATCH /api/projects/{id}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/projects/{id}"
+    },
+    {
+      "name": "projects-project-id-overview",
+      "title": "GET /api/projects/{projectId}/overview",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/projects/{projectId}/overview"
+    },
+    {
+      "name": "ready",
+      "title": "GET /api/ready",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/ready"
+    },
+    {
+      "name": "recruitment-application-intents-9d93c8",
+      "title": "PATCH /api/recruitment/application-intents/{intentId}/verify",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/recruitment/application-intents/{intentId}/verify"
+    },
+    {
+      "name": "registry-connection-delete",
+      "title": "DELETE /api/registry/connection",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/registry/connection"
+    },
+    {
+      "name": "registry-connection-get",
+      "title": "GET /api/registry/connection",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/registry/connection"
+    },
+    {
+      "name": "registry-credential",
+      "title": "POST /api/registry/credential",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/registry/credential"
+    },
+    {
+      "name": "resources-get",
+      "title": "GET /api/resources",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/resources"
+    },
+    {
+      "name": "resources-post",
+      "title": "POST /api/resources",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/resources"
+    },
+    {
+      "name": "resources-id-delete",
+      "title": "DELETE /api/resources/{id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/resources/{id}"
+    },
+    {
+      "name": "resources-id-patch",
+      "title": "PATCH /api/resources/{id}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/resources/{id}"
+    },
+    {
+      "name": "resources-id-as-of",
+      "title": "GET /api/resources/{id}/as-of",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/resources/{id}/as-of"
+    },
+    {
+      "name": "resources-id-bindings",
+      "title": "POST /api/resources/{id}/bindings",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/resources/{id}/bindings"
+    },
+    {
+      "name": "resources-id-bindings-binding-id",
+      "title": "DELETE /api/resources/{id}/bindings/{bindingId}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/resources/{id}/bindings/{bindingId}"
+    },
+    {
+      "name": "resources-id-bindings-binding-id-fd8c0e",
+      "title": "POST /api/resources/{id}/bindings/{bindingId}/refresh",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/resources/{id}/bindings/{bindingId}/refresh"
+    },
+    {
+      "name": "resources-id-bindings-binding-id-0d3f46",
+      "title": "PATCH /api/resources/{id}/bindings/{bindingId}/refresh-rule",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/resources/{id}/bindings/{bindingId}/refresh-rule"
+    },
+    {
+      "name": "resources-id-candidates",
+      "title": "GET /api/resources/{id}/candidates",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/resources/{id}/candidates"
+    },
+    {
+      "name": "resources-id-memory-remember",
+      "title": "POST /api/resources/{id}/memory-remember",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/resources/{id}/memory-remember"
+    },
+    {
+      "name": "resources-id-observations",
+      "title": "GET /api/resources/{id}/observations",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/resources/{id}/observations"
+    },
+    {
+      "name": "resources-id-tags",
+      "title": "POST /api/resources/{id}/tags",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/resources/{id}/tags"
+    },
+    {
+      "name": "resources-id-tier",
+      "title": "POST /api/resources/{id}/tier",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/resources/{id}/tier"
+    },
+    {
+      "name": "resources-bind-declared",
+      "title": "POST /api/resources/bind-declared",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/resources/bind-declared"
+    },
+    {
+      "name": "resources-lookup",
+      "title": "POST /api/resources/lookup",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/resources/lookup"
+    },
+    {
+      "name": "resources-save-declared",
+      "title": "POST /api/resources/save-declared",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/resources/save-declared"
+    },
+    {
+      "name": "revisions-deployment-get",
+      "title": "GET /api/revisions/{deployment}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/revisions/{deployment}"
+    },
+    {
+      "name": "revisions-deployment-post",
+      "title": "POST /api/revisions/{deployment}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/revisions/{deployment}"
+    },
+    {
+      "name": "revisions-deployment-promote",
+      "title": "POST /api/revisions/{deployment}/promote",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/revisions/{deployment}/promote"
+    },
+    {
+      "name": "revisions-deployment-rollback",
+      "title": "POST /api/revisions/{deployment}/rollback",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/revisions/{deployment}/rollback"
+    },
+    {
+      "name": "roles",
+      "title": "GET /api/roles",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/roles"
+    },
+    {
+      "name": "roles-assignments",
+      "title": "GET /api/roles/assignments",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/roles/assignments"
+    },
+    {
+      "name": "roles-assignments-user-id",
+      "title": "PUT /api/roles/assignments/{userId}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/roles/assignments/{userId}"
+    },
+    {
+      "name": "roles-audit",
+      "title": "GET /api/roles/audit",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/roles/audit"
+    },
+    {
+      "name": "session",
+      "title": "POST /api/session",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/session"
+    },
+    {
+      "name": "session-id",
+      "title": "DELETE /api/session/{id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/session/{id}"
+    },
+    {
+      "name": "session-id-fork",
+      "title": "POST /api/session/{id}/fork",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/session/{id}/fork"
+    },
+    {
+      "name": "session-id-turn",
+      "title": "POST /api/session/{id}/turn",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/session/{id}/turn"
+    },
+    {
+      "name": "skill-evolution-candidates",
+      "title": "GET /api/skill-evolution/candidates",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/skill-evolution/candidates"
+    },
+    {
+      "name": "skill-evolution-candidates-id",
+      "title": "GET /api/skill-evolution/candidates/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/skill-evolution/candidates/{id}"
+    },
+    {
+      "name": "skill-evolution-candidates-id-evaluate",
+      "title": "POST /api/skill-evolution/candidates/{id}/evaluate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/skill-evolution/candidates/{id}/evaluate"
+    },
+    {
+      "name": "skill-evolution-candidates-id-promote",
+      "title": "POST /api/skill-evolution/candidates/{id}/promote",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/skill-evolution/candidates/{id}/promote"
+    },
+    {
+      "name": "skill-evolution-candidates-id-reject",
+      "title": "POST /api/skill-evolution/candidates/{id}/reject",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/skill-evolution/candidates/{id}/reject"
+    },
+    {
+      "name": "skill-evolution-propose",
+      "title": "POST /api/skill-evolution/propose",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/skill-evolution/propose"
+    },
+    {
+      "name": "skills-catalog",
+      "title": "GET /api/skills-catalog",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/skills-catalog"
+    },
+    {
+      "name": "skills-catalog-name-content",
+      "title": "GET /api/skills-catalog/{name}/content",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/skills-catalog/{name}/content"
+    },
+    {
+      "name": "solutions-id",
+      "title": "GET /api/solutions/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/solutions/{id}"
+    },
+    {
+      "name": "solutions-id-evidence",
+      "title": "GET /api/solutions/{id}/evidence",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/solutions/{id}/evidence"
+    },
+    {
+      "name": "solutions-id-install-state",
+      "title": "GET /api/solutions/{id}/install-state",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/solutions/{id}/install-state"
+    },
+    {
+      "name": "solutions-id-ops",
+      "title": "GET /api/solutions/{id}/ops",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/solutions/{id}/ops"
+    },
+    {
+      "name": "solutions-id-pack-dashboard-pack-08110a",
+      "title": "GET /api/solutions/{id}/pack-dashboard/{packId}/{dashboardId}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/solutions/{id}/pack-dashboard/{packId}/{dashboardId}"
+    },
+    {
+      "name": "steward-first-run",
+      "title": "GET /api/steward/first-run",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/steward/first-run"
+    },
+    {
+      "name": "steward-market-search",
+      "title": "POST /api/steward/market-search",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/steward/market-search"
+    },
+    {
+      "name": "steward-profile",
+      "title": "GET /api/steward/profile",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/steward/profile"
+    },
+    {
+      "name": "steward-remember",
+      "title": "POST /api/steward/remember",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/steward/remember"
+    },
+    {
+      "name": "storage-summary",
+      "title": "GET /api/storage/summary",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/storage/summary"
+    },
+    {
+      "name": "studio-draft",
+      "title": "POST /api/studio/draft",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/studio/draft"
+    },
+    {
+      "name": "studio-preview",
+      "title": "POST /api/studio/preview",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/studio/preview"
+    },
+    {
+      "name": "studio-preview-quota",
+      "title": "GET /api/studio/preview/quota",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/studio/preview/quota"
+    },
+    {
+      "name": "supervisor-status",
+      "title": "GET /api/supervisor/status",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/supervisor/status"
+    },
+    {
+      "name": "supply-annotations",
+      "title": "GET /api/supply-annotations",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/supply-annotations"
+    },
+    {
+      "name": "supply-catalog-search",
+      "title": "GET /api/supply-catalog/search",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/supply-catalog/search"
+    },
+    {
+      "name": "supply-catalog-species",
+      "title": "GET /api/supply-catalog/species",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/supply-catalog/species"
+    },
+    {
+      "name": "supply-export-owner",
+      "title": "GET /api/supply-export-owner",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/supply-export-owner"
+    },
+    {
+      "name": "surface-candidates-active",
+      "title": "GET /api/surface-candidates/active",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/surface-candidates/active"
+    },
+    {
+      "name": "surface-candidates-candidates",
+      "title": "GET /api/surface-candidates/candidates",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/surface-candidates/candidates"
+    },
+    {
+      "name": "surface-candidates-candidates-id",
+      "title": "GET /api/surface-candidates/candidates/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/surface-candidates/candidates/{id}"
+    },
+    {
+      "name": "surface-candidates-candidates-id-accept",
+      "title": "POST /api/surface-candidates/candidates/{id}/accept",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/surface-candidates/candidates/{id}/accept"
+    },
+    {
+      "name": "surface-candidates-candidates-id-fork",
+      "title": "POST /api/surface-candidates/candidates/{id}/fork",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/surface-candidates/candidates/{id}/fork"
+    },
+    {
+      "name": "surface-candidates-candidates-id-lock",
+      "title": "POST /api/surface-candidates/candidates/{id}/lock",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/surface-candidates/candidates/{id}/lock"
+    },
+    {
+      "name": "surface-candidates-propose",
+      "title": "POST /api/surface-candidates/propose",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/surface-candidates/propose"
+    },
+    {
+      "name": "tasks-stats",
+      "title": "GET /api/tasks/stats",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tasks/stats"
+    },
+    {
+      "name": "team-console-slug",
+      "title": "GET /api/team-console/{slug}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/team-console/{slug}"
+    },
+    {
+      "name": "teams-handle-a2a-get",
+      "title": "GET /api/teams/{handle}/a2a",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/teams/{handle}/a2a"
+    },
+    {
+      "name": "teams-handle-a2a-post",
+      "title": "POST /api/teams/{handle}/a2a",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/teams/{handle}/a2a"
+    },
+    {
+      "name": "teams-handle-request-get",
+      "title": "GET /api/teams/{handle}/request",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/teams/{handle}/request"
+    },
+    {
+      "name": "teams-handle-request-post",
+      "title": "POST /api/teams/{handle}/request",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/teams/{handle}/request"
+    },
+    {
+      "name": "teams-calls-call-id",
+      "title": "GET /api/teams/calls/{callId}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/teams/calls/{callId}"
+    },
+    {
+      "name": "teams-cards",
+      "title": "GET /api/teams/cards",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/teams/cards"
+    },
+    {
+      "name": "teams-cards-handle-delete",
+      "title": "DELETE /api/teams/cards/{handle}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/teams/cards/{handle}"
+    },
+    {
+      "name": "teams-cards-handle-get",
+      "title": "GET /api/teams/cards/{handle}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/teams/cards/{handle}"
+    },
+    {
+      "name": "teams-cards-handle-patch",
+      "title": "PATCH /api/teams/cards/{handle}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/teams/cards/{handle}"
+    },
+    {
+      "name": "teams-cards-handle-post",
+      "title": "POST /api/teams/cards/{handle}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/teams/cards/{handle}"
+    },
+    {
+      "name": "teams-cards-handle-approvals-get",
+      "title": "GET /api/teams/cards/{handle}/approvals",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/teams/cards/{handle}/approvals"
+    },
+    {
+      "name": "teams-cards-handle-approvals-post",
+      "title": "POST /api/teams/cards/{handle}/approvals",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/teams/cards/{handle}/approvals"
+    },
+    {
+      "name": "teams-cards-handle-approvals-caller",
+      "title": "DELETE /api/teams/cards/{handle}/approvals/{caller}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/teams/cards/{handle}/approvals/{caller}"
+    },
+    {
+      "name": "teams-cards-for-fleet-fleet-id",
+      "title": "GET /api/teams/cards/for-fleet/{fleetId}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/teams/cards/for-fleet/{fleetId}"
+    },
+    {
+      "name": "teams-cards-preview",
+      "title": "POST /api/teams/cards/preview",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/teams/cards/preview"
+    },
+    {
+      "name": "tide-activity",
+      "title": "GET /api/tide/activity",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/activity"
+    },
+    {
+      "name": "tide-attention",
+      "title": "GET /api/tide/attention",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/attention"
+    },
+    {
+      "name": "tide-eval",
+      "title": "GET /api/tide/eval",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/eval"
+    },
+    {
+      "name": "tide-evidence",
+      "title": "GET /api/tide/evidence",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/evidence"
+    },
+    {
+      "name": "tide-evidence-bundle",
+      "title": "GET /api/tide/evidence-bundle",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/evidence-bundle"
+    },
+    {
+      "name": "tide-evidence-bundles",
+      "title": "GET /api/tide/evidence-bundles",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/evidence-bundles"
+    },
+    {
+      "name": "tide-overview",
+      "title": "GET /api/tide/overview",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/overview"
+    },
+    {
+      "name": "tide-pool-policy-get",
+      "title": "GET /api/tide/pool-policy",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/pool-policy"
+    },
+    {
+      "name": "tide-pool-policy-put",
+      "title": "PUT /api/tide/pool-policy",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/tide/pool-policy"
+    },
+    {
+      "name": "tide-retro",
+      "title": "GET /api/tide/retro",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/retro"
+    },
+    {
+      "name": "tide-role-prefs-get",
+      "title": "GET /api/tide/role-prefs",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/role-prefs"
+    },
+    {
+      "name": "tide-role-prefs-put",
+      "title": "PUT /api/tide/role-prefs",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/tide/role-prefs"
+    },
+    {
+      "name": "tide-runtime",
+      "title": "GET /api/tide/runtime",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/runtime"
+    },
+    {
+      "name": "tide-slots",
+      "title": "GET /api/tide/slots",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/slots"
+    },
+    {
+      "name": "tide-stories",
+      "title": "GET /api/tide/stories",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/stories"
+    },
+    {
+      "name": "tide-tasks",
+      "title": "GET /api/tide/tasks",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/tasks"
+    },
+    {
+      "name": "toolkits",
+      "title": "GET /api/toolkits",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/toolkits"
+    },
+    {
+      "name": "trace-turns",
+      "title": "GET /api/trace/turns",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/trace/turns"
+    },
+    {
+      "name": "trace-turns-id",
+      "title": "GET /api/trace/turns/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/trace/turns/{id}"
+    },
+    {
+      "name": "trade-grant",
+      "title": "POST /api/trade/grant",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/trade/grant"
+    },
+    {
+      "name": "trial-exec",
+      "title": "POST /api/trial-exec",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/trial-exec"
+    },
+    {
+      "name": "tuning-verdicts",
+      "title": "GET /api/tuning/verdicts",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tuning/verdicts"
+    },
+    {
+      "name": "users-me-bindings",
+      "title": "GET /api/users/me/bindings",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/users/me/bindings"
+    },
+    {
+      "name": "users-me-bindings-apply",
+      "title": "POST /api/users/me/bindings/apply",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/users/me/bindings/apply"
+    },
+    {
+      "name": "users-me-data",
+      "title": "DELETE /api/users/me/data",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/users/me/data"
+    },
+    {
+      "name": "users-me-export",
+      "title": "GET /api/users/me/export",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/users/me/export"
+    },
+    {
+      "name": "users-me-mcp-name-enable",
+      "title": "PATCH /api/users/me/mcp/{name}/enable",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/users/me/mcp/{name}/enable"
+    },
+    {
+      "name": "users-me-model",
+      "title": "PUT /api/users/me/model",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/users/me/model"
+    },
+    {
+      "name": "voice-captures-get",
+      "title": "GET /api/voice/captures",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/voice/captures"
+    },
+    {
+      "name": "voice-captures-post",
+      "title": "POST /api/voice/captures",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/voice/captures"
+    },
+    {
+      "name": "voice-captures-id",
+      "title": "GET /api/voice/captures/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/voice/captures/{id}"
+    },
+    {
+      "name": "voice-captures-id-abandon",
+      "title": "POST /api/voice/captures/{id}/abandon",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/voice/captures/{id}/abandon"
+    },
+    {
+      "name": "voice-captures-id-attributions",
+      "title": "GET /api/voice/captures/{id}/attributions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/voice/captures/{id}/attributions"
+    },
+    {
+      "name": "voice-captures-id-bind",
+      "title": "POST /api/voice/captures/{id}/bind",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/voice/captures/{id}/bind"
+    },
+    {
+      "name": "voice-captures-id-chunks",
+      "title": "POST /api/voice/captures/{id}/chunks",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/voice/captures/{id}/chunks"
+    },
+    {
+      "name": "voice-captures-id-correct",
+      "title": "POST /api/voice/captures/{id}/correct",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/voice/captures/{id}/correct"
+    },
+    {
+      "name": "voice-captures-id-finish",
+      "title": "POST /api/voice/captures/{id}/finish",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/voice/captures/{id}/finish"
+    },
+    {
+      "name": "voice-captures-id-minutes",
+      "title": "POST /api/voice/captures/{id}/minutes",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/voice/captures/{id}/minutes"
+    },
+    {
+      "name": "voice-captures-id-room",
+      "title": "POST /api/voice/captures/{id}/room",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/voice/captures/{id}/room"
+    },
+    {
+      "name": "voice-captures-id-unbind",
+      "title": "POST /api/voice/captures/{id}/unbind",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/voice/captures/{id}/unbind"
+    },
+    {
+      "name": "voice-captures-id-zhiyu-room",
+      "title": "POST /api/voice/captures/{id}/zhiyu-room",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/voice/captures/{id}/zhiyu-room"
+    },
+    {
+      "name": "voice-captures-sweep",
+      "title": "POST /api/voice/captures/sweep",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/voice/captures/sweep"
+    },
+    {
+      "name": "voice-catalog",
+      "title": "GET /api/voice/catalog",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/voice/catalog"
+    },
+    {
+      "name": "voice-catalog-preview",
+      "title": "POST /api/voice/catalog/preview",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/voice/catalog/preview"
+    },
+    {
+      "name": "voice-speech",
+      "title": "POST /api/voice/speech",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/voice/speech"
+    },
+    {
+      "name": "voice-status",
+      "title": "GET /api/voice/status",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/voice/status"
+    },
+    {
+      "name": "voice-transcriptions",
+      "title": "POST /api/voice/transcriptions",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/voice/transcriptions"
+    },
+    {
+      "name": "wanxing-fleet-catalog",
+      "title": "GET /api/wanxing/fleet/catalog",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/fleet/catalog"
+    },
+    {
+      "name": "wanxing-fleet-convergence",
+      "title": "GET /api/wanxing/fleet/convergence",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/fleet/convergence"
+    },
+    {
+      "name": "wanxing-fleet-deployments-get",
+      "title": "GET /api/wanxing/fleet/deployments",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/fleet/deployments"
+    },
+    {
+      "name": "wanxing-fleet-deployments-post",
+      "title": "POST /api/wanxing/fleet/deployments",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/fleet/deployments"
+    },
+    {
+      "name": "wanxing-fleet-deployments-remove",
+      "title": "POST /api/wanxing/fleet/deployments/remove",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/fleet/deployments/remove"
+    },
+    {
+      "name": "wanxing-fleet-deployments-start",
+      "title": "POST /api/wanxing/fleet/deployments/start",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/fleet/deployments/start"
+    },
+    {
+      "name": "wanxing-fleet-deployments-stop",
+      "title": "POST /api/wanxing/fleet/deployments/stop",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/fleet/deployments/stop"
+    },
+    {
+      "name": "wanxing-fleet-live",
+      "title": "GET /api/wanxing/fleet/live",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/fleet/live"
+    },
+    {
+      "name": "wanxing-fleet-pair",
+      "title": "POST /api/wanxing/fleet/pair",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/fleet/pair"
+    },
+    {
+      "name": "wanxing-fleet-presets",
+      "title": "GET /api/wanxing/fleet/presets",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/wanxing/fleet/presets"
+    },
+    {
+      "name": "wanxing-fleet-presets-import",
+      "title": "POST /api/wanxing/fleet/presets/import",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/wanxing/fleet/presets/import"
+    },
+    {
+      "name": "whoami",
+      "title": "GET /api/whoami",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/whoami"
+    },
+    {
+      "name": "widget-visitor-identity",
+      "title": "POST /api/widget/visitor-identity",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/widget/visitor-identity"
+    },
+    {
+      "name": "work-narratives",
+      "title": "GET /api/work-narratives",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/work-narratives"
+    },
+    {
+      "name": "work-narratives-id",
+      "title": "GET /api/work-narratives/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/work-narratives/{id}"
+    },
+    {
+      "name": "work-narratives-id-digest",
+      "title": "POST /api/work-narratives/{id}/digest",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/work-narratives/{id}/digest"
+    },
+    {
+      "name": "work-narratives-id-export",
+      "title": "GET /api/work-narratives/{id}/export",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/work-narratives/{id}/export"
+    },
+    {
+      "name": "work-narratives-id-read",
+      "title": "POST /api/work-narratives/{id}/read",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/work-narratives/{id}/read"
+    },
+    {
+      "name": "work-narratives-digest",
+      "title": "POST /api/work-narratives/digest",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/work-narratives/digest"
+    },
+    {
+      "name": "work-narratives-digest-md",
+      "title": "GET /api/work-narratives/digest.md",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/work-narratives/digest.md"
+    },
+    {
+      "name": "work-narratives-sync",
+      "title": "POST /api/work-narratives/sync",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/work-narratives/sync"
+    },
+    {
+      "name": "workspaces-hosted",
+      "title": "POST /api/workspaces/hosted",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/workspaces/hosted"
+    },
+    {
+      "name": "workspaces-hosted-id-claim",
+      "title": "POST /api/workspaces/hosted/{id}/claim",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/workspaces/hosted/{id}/claim"
+    },
+    {
+      "name": "workspaces-hosted-id-release",
+      "title": "POST /api/workspaces/hosted/{id}/release",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/workspaces/hosted/{id}/release"
+    },
+    {
+      "name": "workspaces-hosted-id-renew",
+      "title": "POST /api/workspaces/hosted/{id}/renew",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/workspaces/hosted/{id}/renew"
+    },
+    {
+      "name": "workspaces-hosted-id-status",
+      "title": "GET /api/workspaces/hosted/{id}/status",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/workspaces/hosted/{id}/status"
+    },
+    {
+      "name": "zhiyu-im-bridge-bots-bot-id-outbox",
+      "title": "GET /api/zhiyu-im-bridge/bots/{botId}/outbox",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/zhiyu-im-bridge/bots/{botId}/outbox"
+    },
+    {
+      "name": "zhiyu-im-bridge-bots-bot-id-outb-09501e",
+      "title": "POST /api/zhiyu-im-bridge/bots/{botId}/outbox/{id}/replay",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/zhiyu-im-bridge/bots/{botId}/outbox/{id}/replay"
+    },
+    {
+      "name": "zhiyu-im-bridge-bots-bot-id-outb-3dc066",
+      "title": "POST /api/zhiyu-im-bridge/bots/{botId}/outbox/replay-dead",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/zhiyu-im-bridge/bots/{botId}/outbox/replay-dead"
+    },
+    {
+      "name": "zhiyu-im-bridge-bots-bot-id-room-delete",
+      "title": "DELETE /api/zhiyu-im-bridge/bots/{botId}/room",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/zhiyu-im-bridge/bots/{botId}/room"
+    },
+    {
+      "name": "zhiyu-im-bridge-bots-bot-id-room-get",
+      "title": "GET /api/zhiyu-im-bridge/bots/{botId}/room",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/zhiyu-im-bridge/bots/{botId}/room"
+    },
+    {
+      "name": "zhiyu-im-bridge-bots-bot-id-room-put",
+      "title": "PUT /api/zhiyu-im-bridge/bots/{botId}/room",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/zhiyu-im-bridge/bots/{botId}/room"
+    },
+    {
+      "name": "zhiyu-im-bridge-metrics",
+      "title": "GET /api/zhiyu-im-bridge/metrics",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/zhiyu-im-bridge/metrics"
+    }
+  ],
+  "roles": [
+    {
+      "id": "viewer",
+      "title": "只读",
+      "actions": [
+        "acp-chat-files",
+        "acp-chat-harnesses",
+        "acp-chat-outcomes",
+        "acp-chat-rules",
+        "acp-chat-sessions",
+        "acp-chat-sessions-id",
+        "acp-chat-sessions-id-context",
+        "acp-chat-sessions-id-files",
+        "acp-chat-sessions-id-uploads-upl-2f14b5",
+        "acp-chat-workspace-file",
+        "acp-chat-workspace-git",
+        "acp-chat-workspace-git-branches",
+        "acp-chat-workspace-git-diff",
+        "acp-chat-workspace-git-log",
+        "acp-chat-workspace-git-show",
+        "acp-chat-workspace-raw",
+        "acp-chat-workspace-tree",
+        "actions-id",
+        "actions-id-receipt",
+        "actions-mandate-ledger",
+        "admin-bench-stores-get",
+        "admin-clusters",
+        "admin-users",
+        "agent-messages",
+        "agent-messages-id",
+        "agent-hidden-get",
+        "agent-overlay-get",
+        "agent-presets-get",
+        "agent-presets-id-get",
+        "agent-usage",
+        "agents",
+        "app-devices",
+        "auth-logout-get",
+        "auth-me",
+        "bench-asset-detail",
+        "bench-asset-export",
+        "bench-asset-graph",
+        "bench-asset-instances",
+        "bench-assets-catalog",
+        "blueprint-author-drafts",
+        "blueprints-get",
+        "blueprints-id-get",
+        "blueprints-id-trial-report-get",
+        "blueprints-judge-default",
+        "boards-line",
+        "boards-line-copilot",
+        "bots-get",
+        "bots-id-dispositions",
+        "bots-id-qr",
+        "bots-channels-get",
+        "bots-chats",
+        "bots-generic-types",
+        "browser-evidence",
+        "capability-loop",
+        "catalog",
+        "channels-get",
+        "chat-history-sessions-get",
+        "chat-history-sessions-id-get",
+        "chat-history-sessions-id-export",
+        "chat-mention-candidates",
+        "chatwoot-connection-get",
+        "ciyuan-account-connection",
+        "cloud-provider",
+        "clusters-id-get",
+        "clusters-mine",
+        "clusters-user-email",
+        "collections-get",
+        "collections-id-documents-get",
+        "config",
+        "config-websearch-get",
+        "config-websearch-pool",
+        "config-websearch-userkey-get",
+        "connections",
+        "connector-bindings",
+        "connector-connection-get",
+        "connector-connections",
+        "connector-inventory",
+        "connector-role-mappings",
+        "credentials-degraded",
+        "cron-get",
+        "custody-backups",
+        "custody-exports",
+        "custody-exports-id",
+        "custody-exports-id-download",
+        "custody-retention-get",
+        "dashboards",
+        "data-anchors-catalog",
+        "delegation-agents",
+        "delegation-tasks-get",
+        "delegation-tasks-id-result",
+        "diagnostics-mcp",
+        "documents-get",
+        "documents-id-get",
+        "environments-pool",
+        "extensions-external-entry-source-slug",
+        "extensions-external-install-prev-a4f09f",
+        "extensions-external-search",
+        "extensions-external-sources",
+        "extensions-external-update-preview-name",
+        "extensions-market",
+        "extensions-mcp-get",
+        "extensions-mcp-name-endpoint-get",
+        "extensions-mcp-name-tool-credentials",
+        "extensions-packs",
+        "extensions-skills-get",
+        "facades-catalog",
+        "facet-market-connection-get",
+        "facet-mobile-inbox",
+        "facet-mobile-machines",
+        "facet-mobile-projects",
+        "facet-mobile-stream",
+        "facet-mobile-work-get",
+        "facet-mobile-work-task-id",
+        "files",
+        "fleet-architect-fleets",
+        "fleet-architect-fleets-id",
+        "fleet-architect-fleets-id-guidance-get",
+        "fleet-architect-fleets-id-turns",
+        "fleet-bridge-inbox",
+        "fleet-bridge-run",
+        "fleet-bridge-stream",
+        "fleets-get",
+        "fleets-id-get",
+        "fleets-id-cadence",
+        "fleets-id-capabilities",
+        "fleets-id-cockpit",
+        "fleets-id-console",
+        "fleets-id-context-pressure",
+        "fleets-id-credentials",
+        "fleets-id-decisions",
+        "fleets-id-export",
+        "fleets-id-guidance",
+        "fleets-id-iterations",
+        "fleets-id-members-member-id-role-0f4357",
+        "fleets-id-members-member-id-role-01783f",
+        "fleets-id-members-mid-rbac-get",
+        "fleets-id-members-mid-rbac-decisions",
+        "fleets-id-members-mid-reports",
+        "fleets-id-members-mid-turns",
+        "fleets-id-precedent-candidates-get",
+        "fleets-id-roles",
+        "fleets-id-runs",
+        "fleets-id-runs-run-id",
+        "fleets-id-runs-run-id-workbench",
+        "fleets-id-spend",
+        "fleets-id-stream",
+        "fleets-id-tasks",
+        "fleets-id-turns",
+        "fleets-id-views-audience",
+        "fleets-by-slug-slug-console",
+        "fleets-by-source",
+        "fleets-console-handle",
+        "fleets-copilot",
+        "fleets-delegation-policy-get",
+        "fleets-knowledge-profile-get",
+        "fleets-overview",
+        "fleets-owner-board",
+        "fleets-owner-cross-line-spend",
+        "fleets-owner-digest-subscriptions",
+        "fleets-personal-agent-readiness",
+        "fleets-run-readout",
+        "flows",
+        "flows-flow-id-get",
+        "flows-assertion-kinds",
+        "flows-board",
+        "flows-cards-task-id-attempts",
+        "flows-cards-task-id-comments-get",
+        "flows-cards-task-id-transcript",
+        "flows-mcp-verb-get",
+        "flows-mcp-assertion-kinds",
+        "gateway-jobs",
+        "gateway-queue",
+        "goal-loops",
+        "goal-loops-goal-id",
+        "harness-prefs-get",
+        "health",
+        "inbox",
+        "inbox-lanes",
+        "infra-knowledge-health",
+        "infra-knowledge-page",
+        "infra-knowledge-pages",
+        "infra-knowledge-search",
+        "infra-overview",
+        "infra-overview-md",
+        "input-requests-get",
+        "input-requests-id",
+        "input-requests-id-wait",
+        "layout-config-get",
+        "layout-preferences-get",
+        "library-semantic-rung-get",
+        "lines-line-connection-get",
+        "lines-line-mint-callback",
+        "lines-line-mint-start",
+        "llm-default-get",
+        "llm-providers-get",
+        "llm-upstreams",
+        "marketing-events-summary",
+        "marketplace-marketplace-json",
+        "marketplace-packs-id-v-version-c-e133eb",
+        "marketplace-packs-id-v-version-r-03e24c",
+        "marketplace-packs-id-v-version-s-9f2863",
+        "mcp-catalog",
+        "mcp-catalog-sources",
+        "mcp-catalog-name",
+        "mcp-catalog-tools",
+        "mcp-registry-json",
+        "mcp-registry-name-json",
+        "mcp-tool-scope-get",
+        "memory-declaration",
+        "memory-deployer-entries",
+        "memory-entries",
+        "memory-policy",
+        "memory-promotions",
+        "memory-team-grants",
+        "memory-team-reads",
+        "metrics",
+        "monitoring-clusters",
+        "monitoring-health",
+        "monitoring-report-rejections",
+        "monitoring-tasks",
+        "mp-bindcode",
+        "mp-command-summary",
+        "mypacks",
+        "mypacks-pack-id-deeds",
+        "mypacks-pack-id-uninstall-preview",
+        "notifications",
+        "notify-inbox-owner",
+        "notify-reports",
+        "objects-kind-id",
+        "office-docs-get",
+        "office-docs-id",
+        "office-proposals",
+        "office-proposals-id",
+        "onboarding-profile",
+        "ops-mcp-declaration-drift",
+        "ops-pack-usage",
+        "pack-author-drafts",
+        "pack-author-market-servers",
+        "pack-dashboard-pack-id",
+        "pack-drafts-get",
+        "pack-drafts-id-get",
+        "packs-check-summary",
+        "paper-trading-connection-get",
+        "persona-evolution-candidates",
+        "persona-evolution-candidates-id",
+        "plugin-catalog",
+        "plugins",
+        "plugins-events",
+        "preferences-get",
+        "projects-get",
+        "projects-project-id-overview",
+        "ready",
+        "registry-connection-get",
+        "resources-get",
+        "resources-id-as-of",
+        "resources-id-candidates",
+        "resources-id-observations",
+        "revisions-deployment-get",
+        "roles",
+        "roles-assignments",
+        "roles-audit",
+        "skill-evolution-candidates",
+        "skill-evolution-candidates-id",
+        "skills-catalog",
+        "skills-catalog-name-content",
+        "solutions-id",
+        "solutions-id-evidence",
+        "solutions-id-install-state",
+        "solutions-id-ops",
+        "solutions-id-pack-dashboard-pack-08110a",
+        "steward-first-run",
+        "steward-profile",
+        "storage-summary",
+        "studio-preview-quota",
+        "supervisor-status",
+        "supply-annotations",
+        "supply-catalog-search",
+        "supply-catalog-species",
+        "supply-export-owner",
+        "surface-candidates-active",
+        "surface-candidates-candidates",
+        "surface-candidates-candidates-id",
+        "tasks-stats",
+        "team-console-slug",
+        "teams-handle-a2a-get",
+        "teams-handle-request-get",
+        "teams-calls-call-id",
+        "teams-cards",
+        "teams-cards-handle-get",
+        "teams-cards-handle-approvals-get",
+        "teams-cards-for-fleet-fleet-id",
+        "tide-activity",
+        "tide-attention",
+        "tide-eval",
+        "tide-evidence",
+        "tide-evidence-bundle",
+        "tide-evidence-bundles",
+        "tide-overview",
+        "tide-pool-policy-get",
+        "tide-retro",
+        "tide-role-prefs-get",
+        "tide-runtime",
+        "tide-slots",
+        "tide-stories",
+        "tide-tasks",
+        "toolkits",
+        "trace-turns",
+        "trace-turns-id",
+        "tuning-verdicts",
+        "users-me-bindings",
+        "users-me-export",
+        "voice-captures-get",
+        "voice-captures-id",
+        "voice-captures-id-attributions",
+        "voice-catalog",
+        "voice-status",
+        "wanxing-fleet-catalog",
+        "wanxing-fleet-convergence",
+        "wanxing-fleet-deployments-get",
+        "wanxing-fleet-live",
+        "wanxing-fleet-presets",
+        "whoami",
+        "work-narratives",
+        "work-narratives-id",
+        "work-narratives-id-export",
+        "work-narratives-digest-md",
+        "workspaces-hosted-id-status",
+        "zhiyu-im-bridge-bots-bot-id-outbox",
+        "zhiyu-im-bridge-bots-bot-id-room-get",
+        "zhiyu-im-bridge-metrics"
+      ]
+    },
+    {
+      "id": "operator",
+      "title": "操作员",
+      "actions": [
+        "acp-chat-files",
+        "acp-chat-harnesses",
+        "acp-chat-outcomes",
+        "acp-chat-rules",
+        "acp-chat-sessions",
+        "acp-chat-sessions-id",
+        "acp-chat-sessions-id-context",
+        "acp-chat-sessions-id-files",
+        "acp-chat-sessions-id-uploads-upl-2f14b5",
+        "acp-chat-workspace-file",
+        "acp-chat-workspace-git",
+        "acp-chat-workspace-git-branches",
+        "acp-chat-workspace-git-diff",
+        "acp-chat-workspace-git-log",
+        "acp-chat-workspace-git-show",
+        "acp-chat-workspace-raw",
+        "acp-chat-workspace-tree",
+        "actions-id",
+        "actions-id-approve",
+        "actions-id-receipt",
+        "actions-id-reject",
+        "actions-id-revoke",
+        "actions-mandate-verdict",
+        "actions-mandate-ledger",
+        "actions-propose",
+        "admin-bench-stores-get",
+        "admin-bench-stores-post",
+        "admin-bench-stores-id",
+        "admin-bulk-terminate",
+        "admin-clusters",
+        "admin-clusters-id-terminate",
+        "admin-pack-installs",
+        "admin-users",
+        "agent-messages",
+        "agent-messages-id",
+        "agent-messages-id-ack",
+        "agent-messages-id-reply",
+        "agent-messages-id-resolve",
+        "agent-hidden-get",
+        "agent-hidden-put",
+        "agent-overlay-get",
+        "agent-overlay-put",
+        "agent-presets-get",
+        "agent-presets-post",
+        "agent-presets-id-delete",
+        "agent-presets-id-get",
+        "agent-presets-id-put",
+        "agent-presets-id-pack-draft",
+        "agent-usage",
+        "agents",
+        "app-bind-device-id",
+        "app-challenge",
+        "app-devices",
+        "app-login",
+        "app-pair",
+        "apps-id-connect",
+        "assistant-chat",
+        "auth-logout-get",
+        "auth-logout-post",
+        "auth-me",
+        "bench-asset-detail",
+        "bench-asset-export",
+        "bench-asset-graph",
+        "bench-asset-instances",
+        "bench-assets-catalog",
+        "blueprint-author-drafts",
+        "blueprint-author-save",
+        "blueprint-author-validate",
+        "blueprints-get",
+        "blueprints-post",
+        "blueprints-id-delete",
+        "blueprints-id-get",
+        "blueprints-id-put",
+        "blueprints-id-approve",
+        "blueprints-id-cast",
+        "blueprints-id-trial",
+        "blueprints-id-trial-report-get",
+        "blueprints-id-trial-report-post",
+        "blueprints-id-trial-signoff-delete",
+        "blueprints-id-trial-signoff-post",
+        "blueprints-id-validate",
+        "blueprints-judge-default",
+        "boards-line",
+        "boards-line-copilot",
+        "bots-get",
+        "bots-post",
+        "bots-id-delete",
+        "bots-id-patch",
+        "bots-id-dispositions",
+        "bots-id-escalate",
+        "bots-id-qr",
+        "bots-id-send",
+        "bots-id-verify",
+        "bots-channels-get",
+        "bots-channels-post",
+        "bots-channels-name",
+        "bots-chats",
+        "bots-escalate",
+        "bots-generic-types",
+        "bots-relay-owner",
+        "bots-relay-send",
+        "browser-acquire",
+        "browser-evidence",
+        "browser-live-view",
+        "browser-release",
+        "browser-run",
+        "capability-loop",
+        "catalog",
+        "catalog-refresh",
+        "channels-get",
+        "channels-post",
+        "channels-name",
+        "chat-history-sessions-get",
+        "chat-history-sessions-post",
+        "chat-history-sessions-id-delete",
+        "chat-history-sessions-id-get",
+        "chat-history-sessions-id-patch",
+        "chat-history-sessions-id-export",
+        "chat-mention-candidates",
+        "chatwoot-connection-delete",
+        "chatwoot-connection-get",
+        "chatwoot-connection-post",
+        "ciyuan-account",
+        "ciyuan-account-connect",
+        "ciyuan-account-connection",
+        "ciyuan-account-test",
+        "cloud-provider",
+        "clusters-id-delete",
+        "clusters-id-get",
+        "clusters-id-patch",
+        "clusters-id-agents",
+        "clusters-id-agents-agent-id",
+        "clusters-dynamic",
+        "clusters-mine",
+        "clusters-user-email",
+        "collections-get",
+        "collections-post",
+        "collections-id-delete",
+        "collections-id-patch",
+        "collections-id-documents-get",
+        "collections-id-documents-post",
+        "collections-id-documents-document-id",
+        "config",
+        "config-branding",
+        "config-voice",
+        "config-websearch-get",
+        "config-websearch-put",
+        "config-websearch-pool",
+        "config-websearch-test",
+        "config-websearch-userkey-get",
+        "config-websearch-userkey-put",
+        "connections",
+        "connector-bindings",
+        "connector-bindings-grant",
+        "connector-bindings-grant-for-action",
+        "connector-bindings-refresh",
+        "connector-bindings-revoke",
+        "connector-connection-delete",
+        "connector-connection-get",
+        "connector-connection-active",
+        "connector-connections",
+        "connector-credential",
+        "connector-inventory",
+        "connector-role-mappings",
+        "connector-role-mappings-role-delete",
+        "connector-role-mappings-role-put",
+        "credentials-degraded",
+        "cron-get",
+        "cron-post",
+        "cron-id-delete",
+        "cron-id-patch",
+        "cron-id-pause",
+        "cron-id-resume",
+        "cron-id-run",
+        "custody-backup",
+        "custody-backup-settings",
+        "custody-backups",
+        "custody-drill",
+        "custody-export",
+        "custody-exports",
+        "custody-exports-id",
+        "custody-exports-id-download",
+        "custody-restore",
+        "custody-retention-get",
+        "custody-retention-put",
+        "custody-retention-apply",
+        "custody-retention-preview",
+        "dashboards",
+        "data-anchors-catalog",
+        "delegation-agents",
+        "delegation-tasks-get",
+        "delegation-tasks-post",
+        "delegation-tasks-id-result",
+        "diagnostics-mcp",
+        "documents-get",
+        "documents-post",
+        "documents-id-delete",
+        "documents-id-get",
+        "environments-pool",
+        "extensions-external-entry-source-slug",
+        "extensions-external-install",
+        "extensions-external-install-prev-a4f09f",
+        "extensions-external-search",
+        "extensions-external-sources",
+        "extensions-external-update",
+        "extensions-external-update-preview-name",
+        "extensions-market",
+        "extensions-market-skills-name-install",
+        "extensions-mcp-get",
+        "extensions-mcp-post",
+        "extensions-mcp-name-delete",
+        "extensions-mcp-name-put",
+        "extensions-mcp-name-enable",
+        "extensions-mcp-name-endpoint-get",
+        "extensions-mcp-name-endpoint-put",
+        "extensions-mcp-name-tool-credentials",
+        "extensions-mcp-name-tool-credent-dc158f",
+        "extensions-packs",
+        "extensions-packs-pack-id",
+        "extensions-packs-install",
+        "extensions-skills-get",
+        "extensions-skills-post",
+        "extensions-skills-name-delete",
+        "extensions-skills-name-put",
+        "extensions-skills-name-enable",
+        "facades-catalog",
+        "facet-market-connection-delete",
+        "facet-market-connection-get",
+        "facet-market-pair",
+        "facet-mobile-decisions-decision-id-op",
+        "facet-mobile-dispatch",
+        "facet-mobile-inbox",
+        "facet-mobile-machines",
+        "facet-mobile-projects",
+        "facet-mobile-stream",
+        "facet-mobile-work-get",
+        "facet-mobile-work-post",
+        "facet-mobile-work-task-id",
+        "facet-mobile-work-task-id-cancel",
+        "files",
+        "fleet-architect-apply",
+        "fleet-architect-draft",
+        "fleet-architect-fleets",
+        "fleet-architect-fleets-id",
+        "fleet-architect-fleets-id-guidance-get",
+        "fleet-architect-fleets-id-guidance-post",
+        "fleet-architect-fleets-id-turns",
+        "fleet-bridge-inbox",
+        "fleet-bridge-run",
+        "fleet-bridge-stream",
+        "fleets-get",
+        "fleets-post",
+        "fleets-id-delete",
+        "fleets-id-get",
+        "fleets-id-patch",
+        "fleets-id-assign",
+        "fleets-id-cadence",
+        "fleets-id-capabilities",
+        "fleets-id-cockpit",
+        "fleets-id-console",
+        "fleets-id-console-publish",
+        "fleets-id-console-unpublish",
+        "fleets-id-context-pressure",
+        "fleets-id-credentials",
+        "fleets-id-credentials-kind-delete",
+        "fleets-id-credentials-kind-put",
+        "fleets-id-decisions",
+        "fleets-id-decisions-decision-id-answer",
+        "fleets-id-decisions-item-id-op",
+        "fleets-id-decisions-item-id-auditor",
+        "fleets-id-decisions-item-id-recall",
+        "fleets-id-decisions-item-id-revoke",
+        "fleets-id-decisions-from-room",
+        "fleets-id-decisions-triage",
+        "fleets-id-deputy",
+        "fleets-id-digest-subscribe",
+        "fleets-id-digest-subscribe-cadence",
+        "fleets-id-edges",
+        "fleets-id-edges-edge-id",
+        "fleets-id-export",
+        "fleets-id-guidance",
+        "fleets-id-guidance-patch-id-merge",
+        "fleets-id-guidance-patch-id-reject",
+        "fleets-id-iterations",
+        "fleets-id-iterations-it-id-retry",
+        "fleets-id-iterations-propose",
+        "fleets-id-members",
+        "fleets-id-members-member-id-delete",
+        "fleets-id-members-member-id-patch",
+        "fleets-id-members-member-id-bound-task",
+        "fleets-id-members-member-id-guidance",
+        "fleets-id-members-member-id-role-clone",
+        "fleets-id-members-member-id-role-0f4357",
+        "fleets-id-members-member-id-role-01783f",
+        "fleets-id-members-mid-pause",
+        "fleets-id-members-mid-rbac-delete",
+        "fleets-id-members-mid-rbac-get",
+        "fleets-id-members-mid-rbac-authorize",
+        "fleets-id-members-mid-rbac-decisions",
+        "fleets-id-members-mid-reports",
+        "fleets-id-members-mid-resume",
+        "fleets-id-members-mid-swap",
+        "fleets-id-members-mid-turns",
+        "fleets-id-orchestration-apply",
+        "fleets-id-orchestration-draft",
+        "fleets-id-precedent-candidates-get",
+        "fleets-id-precedent-candidates-post",
+        "fleets-id-precedent-candidates-c-0a12ff",
+        "fleets-id-promote",
+        "fleets-id-roles",
+        "fleets-id-runs",
+        "fleets-id-runs-run-id",
+        "fleets-id-runs-run-id-cancel",
+        "fleets-id-runs-run-id-workbench",
+        "fleets-id-spend",
+        "fleets-id-start",
+        "fleets-id-stream",
+        "fleets-id-tasks",
+        "fleets-id-tasks-task-id-cancel",
+        "fleets-id-turns",
+        "fleets-id-upgrade-template",
+        "fleets-id-views-audience",
+        "fleets-id-wave-dispatch",
+        "fleets-auditor-verdict",
+        "fleets-batch",
+        "fleets-by-slug-slug-console",
+        "fleets-by-source",
+        "fleets-console-handle",
+        "fleets-copilot",
+        "fleets-credential-plan",
+        "fleets-delegation-policy-get",
+        "fleets-delegation-policy-put",
+        "fleets-deputy-escalate-to-owner",
+        "fleets-deputy-queue",
+        "fleets-deputy-resolve",
+        "fleets-dispatch",
+        "fleets-escalate",
+        "fleets-from-pack",
+        "fleets-from-template",
+        "fleets-knowledge-profile-get",
+        "fleets-knowledge-profile-put",
+        "fleets-overview",
+        "fleets-owner-board",
+        "fleets-owner-cross-line-spend",
+        "fleets-owner-digest-subscriptions",
+        "fleets-personal-agent-readiness",
+        "fleets-report",
+        "fleets-run-readout",
+        "flows",
+        "flows-flow-id-delete",
+        "flows-flow-id-get",
+        "flows-flow-id-put",
+        "flows-flow-id-cards",
+        "flows-assertion-kinds",
+        "flows-board",
+        "flows-cards-task-id-accept",
+        "flows-cards-task-id-attempts",
+        "flows-cards-task-id-comments-get",
+        "flows-cards-task-id-comments-post",
+        "flows-cards-task-id-deps-delete",
+        "flows-cards-task-id-deps-post",
+        "flows-cards-task-id-dispatch",
+        "flows-cards-task-id-reassign",
+        "flows-cards-task-id-return",
+        "flows-cards-task-id-transcript",
+        "flows-mcp-verb-get",
+        "flows-mcp-verb-post",
+        "flows-mcp-assertion-kinds",
+        "gateway-binding-mint",
+        "gateway-binding-mint-batch",
+        "gateway-binding-revoke",
+        "gateway-jobs",
+        "gateway-queue",
+        "gateway-sync-turn",
+        "goal-loops",
+        "goal-loops-goal-id",
+        "harness-prefs-get",
+        "harness-prefs-post",
+        "health",
+        "inbox",
+        "inbox-lanes",
+        "infra-knowledge-health",
+        "infra-knowledge-page",
+        "infra-knowledge-pages",
+        "infra-knowledge-search",
+        "infra-overview",
+        "infra-overview-md",
+        "input-requests-get",
+        "input-requests-post",
+        "input-requests-id",
+        "input-requests-id-answer",
+        "input-requests-id-cancel",
+        "input-requests-id-wait",
+        "layout-config-get",
+        "layout-config-put",
+        "layout-preferences-delete",
+        "layout-preferences-get",
+        "layout-preferences-put",
+        "library-semantic-rung-get",
+        "library-semantic-rung-put",
+        "lines-line-connection-delete",
+        "lines-line-connection-get",
+        "lines-line-credential",
+        "lines-line-mint-callback",
+        "lines-line-mint-start",
+        "llm-default-get",
+        "llm-default-put",
+        "llm-providers-get",
+        "llm-providers-post",
+        "llm-providers-id-delete",
+        "llm-providers-id-put",
+        "llm-providers-id-clear-override",
+        "llm-providers-id-sync",
+        "llm-providers-id-test",
+        "llm-upstreams",
+        "marketing-collect",
+        "marketing-events-summary",
+        "marketplace-marketplace-json",
+        "marketplace-packs-id-v-version-c-e133eb",
+        "marketplace-packs-id-v-version-r-03e24c",
+        "marketplace-packs-id-v-version-s-9f2863",
+        "mcp-catalog",
+        "mcp-catalog-sources",
+        "mcp-catalog-name",
+        "mcp-catalog-tools",
+        "mcp-registry-json",
+        "mcp-registry-name-json",
+        "mcp-tool-scope-get",
+        "mcp-tool-scope-put",
+        "memory-declaration",
+        "memory-deployer-entries",
+        "memory-entries",
+        "memory-fleet-promote",
+        "memory-policy",
+        "memory-promote",
+        "memory-promotions",
+        "memory-promotions-accept",
+        "memory-promotions-ignore",
+        "memory-team-grant",
+        "memory-team-grants",
+        "memory-team-reads",
+        "metrics",
+        "models-refresh",
+        "monitoring-clusters",
+        "monitoring-health",
+        "monitoring-report-rejections",
+        "monitoring-tasks",
+        "mp-bind",
+        "mp-bindcode",
+        "mp-command-summary",
+        "mp-login",
+        "mp-login-bindcode",
+        "mypacks",
+        "mypacks-pack-id",
+        "mypacks-pack-id-deeds",
+        "mypacks-pack-id-uninstall-preview",
+        "mypacks-import-bundle",
+        "mypacks-install",
+        "notifications",
+        "notifications-id-read",
+        "notifications-read-by-broadcast",
+        "notify-inbox-owner",
+        "notify-inbox-owner-id-act",
+        "notify-reports",
+        "notify-send-owner",
+        "objects-kind-id",
+        "office-docs-get",
+        "office-docs-post",
+        "office-docs-id",
+        "office-docs-id-apply",
+        "office-docs-id-export",
+        "office-docs-id-propose",
+        "office-docs-id-replace",
+        "office-proposals",
+        "office-proposals-id",
+        "office-proposals-id-decide",
+        "onboarding-answers",
+        "onboarding-migrate",
+        "onboarding-profile",
+        "onboarding-provision",
+        "onboarding-stage",
+        "ops-mcp-declaration-drift",
+        "ops-pack-usage",
+        "pack-author-drafts",
+        "pack-author-market-servers",
+        "pack-author-save",
+        "pack-author-validate",
+        "pack-dashboard-pack-id",
+        "pack-drafts-get",
+        "pack-drafts-post",
+        "pack-drafts-id-delete",
+        "pack-drafts-id-get",
+        "pack-drafts-id-put",
+        "pack-drafts-id-export-bundle",
+        "pack-drafts-id-published",
+        "pack-drafts-import-bundle",
+        "packs-check-summary",
+        "paper-trading-connection-delete",
+        "paper-trading-connection-get",
+        "paper-trading-connection-post",
+        "persona-evolution-candidates",
+        "persona-evolution-candidates-id",
+        "persona-evolution-candidates-id-7016d2",
+        "persona-evolution-candidates-id-promote",
+        "persona-evolution-candidates-id-reject",
+        "persona-evolution-propose",
+        "plugin-catalog",
+        "plugin-supply-requests",
+        "plugins",
+        "plugins-events",
+        "preferences-get",
+        "preferences-put",
+        "projects-get",
+        "projects-post",
+        "projects-id",
+        "projects-project-id-overview",
+        "ready",
+        "recruitment-application-intents-9d93c8",
+        "registry-connection-delete",
+        "registry-connection-get",
+        "registry-credential",
+        "resources-get",
+        "resources-post",
+        "resources-id-delete",
+        "resources-id-patch",
+        "resources-id-as-of",
+        "resources-id-bindings",
+        "resources-id-bindings-binding-id",
+        "resources-id-bindings-binding-id-fd8c0e",
+        "resources-id-bindings-binding-id-0d3f46",
+        "resources-id-candidates",
+        "resources-id-memory-remember",
+        "resources-id-observations",
+        "resources-id-tags",
+        "resources-id-tier",
+        "resources-bind-declared",
+        "resources-lookup",
+        "resources-save-declared",
+        "revisions-deployment-get",
+        "revisions-deployment-post",
+        "revisions-deployment-promote",
+        "revisions-deployment-rollback",
+        "roles",
+        "roles-assignments",
+        "roles-assignments-user-id",
+        "roles-audit",
+        "session",
+        "session-id",
+        "session-id-fork",
+        "session-id-turn",
+        "skill-evolution-candidates",
+        "skill-evolution-candidates-id",
+        "skill-evolution-candidates-id-evaluate",
+        "skill-evolution-candidates-id-promote",
+        "skill-evolution-candidates-id-reject",
+        "skill-evolution-propose",
+        "skills-catalog",
+        "skills-catalog-name-content",
+        "solutions-id",
+        "solutions-id-evidence",
+        "solutions-id-install-state",
+        "solutions-id-ops",
+        "solutions-id-pack-dashboard-pack-08110a",
+        "steward-first-run",
+        "steward-market-search",
+        "steward-profile",
+        "steward-remember",
+        "storage-summary",
+        "studio-draft",
+        "studio-preview",
+        "studio-preview-quota",
+        "supervisor-status",
+        "supply-annotations",
+        "supply-catalog-search",
+        "supply-catalog-species",
+        "supply-export-owner",
+        "surface-candidates-active",
+        "surface-candidates-candidates",
+        "surface-candidates-candidates-id",
+        "surface-candidates-candidates-id-accept",
+        "surface-candidates-candidates-id-fork",
+        "surface-candidates-candidates-id-lock",
+        "surface-candidates-propose",
+        "tasks-stats",
+        "team-console-slug",
+        "teams-handle-a2a-get",
+        "teams-handle-a2a-post",
+        "teams-handle-request-get",
+        "teams-handle-request-post",
+        "teams-calls-call-id",
+        "teams-cards",
+        "teams-cards-handle-delete",
+        "teams-cards-handle-get",
+        "teams-cards-handle-patch",
+        "teams-cards-handle-post",
+        "teams-cards-handle-approvals-get",
+        "teams-cards-handle-approvals-post",
+        "teams-cards-handle-approvals-caller",
+        "teams-cards-for-fleet-fleet-id",
+        "teams-cards-preview",
+        "tide-activity",
+        "tide-attention",
+        "tide-eval",
+        "tide-evidence",
+        "tide-evidence-bundle",
+        "tide-evidence-bundles",
+        "tide-overview",
+        "tide-pool-policy-get",
+        "tide-pool-policy-put",
+        "tide-retro",
+        "tide-role-prefs-get",
+        "tide-role-prefs-put",
+        "tide-runtime",
+        "tide-slots",
+        "tide-stories",
+        "tide-tasks",
+        "toolkits",
+        "trace-turns",
+        "trace-turns-id",
+        "trade-grant",
+        "trial-exec",
+        "tuning-verdicts",
+        "users-me-bindings",
+        "users-me-bindings-apply",
+        "users-me-data",
+        "users-me-export",
+        "users-me-mcp-name-enable",
+        "users-me-model",
+        "voice-captures-get",
+        "voice-captures-post",
+        "voice-captures-id",
+        "voice-captures-id-abandon",
+        "voice-captures-id-attributions",
+        "voice-captures-id-bind",
+        "voice-captures-id-chunks",
+        "voice-captures-id-correct",
+        "voice-captures-id-finish",
+        "voice-captures-id-minutes",
+        "voice-captures-id-room",
+        "voice-captures-id-unbind",
+        "voice-captures-id-zhiyu-room",
+        "voice-captures-sweep",
+        "voice-catalog",
+        "voice-catalog-preview",
+        "voice-speech",
+        "voice-status",
+        "voice-transcriptions",
+        "wanxing-fleet-catalog",
+        "wanxing-fleet-convergence",
+        "wanxing-fleet-deployments-get",
+        "wanxing-fleet-deployments-post",
+        "wanxing-fleet-deployments-remove",
+        "wanxing-fleet-deployments-start",
+        "wanxing-fleet-deployments-stop",
+        "wanxing-fleet-live",
+        "wanxing-fleet-pair",
+        "wanxing-fleet-presets",
+        "wanxing-fleet-presets-import",
+        "whoami",
+        "widget-visitor-identity",
+        "work-narratives",
+        "work-narratives-id",
+        "work-narratives-id-digest",
+        "work-narratives-id-export",
+        "work-narratives-id-read",
+        "work-narratives-digest",
+        "work-narratives-digest-md",
+        "work-narratives-sync",
+        "workspaces-hosted",
+        "workspaces-hosted-id-claim",
+        "workspaces-hosted-id-release",
+        "workspaces-hosted-id-renew",
+        "workspaces-hosted-id-status",
+        "zhiyu-im-bridge-bots-bot-id-outbox",
+        "zhiyu-im-bridge-bots-bot-id-outb-09501e",
+        "zhiyu-im-bridge-bots-bot-id-outb-3dc066",
+        "zhiyu-im-bridge-bots-bot-id-room-delete",
+        "zhiyu-im-bridge-bots-bot-id-room-get",
+        "zhiyu-im-bridge-bots-bot-id-room-put",
+        "zhiyu-im-bridge-metrics"
+      ]
+    },
+    {
+      "id": "admin",
+      "title": "管理员",
+      "actions": [
+        "*"
+      ]
+    }
+  ]
+}

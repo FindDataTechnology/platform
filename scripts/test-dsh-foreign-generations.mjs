@@ -54,3 +54,12 @@ test("reports nothing when the only dsh is ours", () => {
 test("an unreadable /proc is not an error — dev machines have none", () => {
   assert.deepEqual(foreignDshProcesses(1, "/nonexistent-proc-xyz"), []);
 });
+
+test("scope restricts stale detection to the same cell's dsh", () => {
+  const dir = fakeProc({
+    100: { cmdline: "node\0/opt/dsh/lib/bin.js\0--patch\0/data/cells/cellA/dsh/profiles/platform/mcp.patch.yml\0", ppid: 60 },
+    200: { cmdline: "node\0/opt/dsh/lib/bin.js\0--patch\0/data/cells/cellA/dsh/profiles/platform/mcp.patch.yml\0", ppid: 0 },
+    201: { cmdline: "node\0/opt/dsh/lib/bin.js\0--patch\0/data/cells/cellB/dsh/profiles/platform/mcp.patch.yml\0", ppid: 0 },
+  });
+  assert.deepEqual(foreignDshProcesses(100, dir, "/data/cells/cellA/"), [{ pid: 200, ppid: 0, stdioServers: 0 }]);
+});

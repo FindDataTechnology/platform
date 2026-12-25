@@ -46,6 +46,7 @@ import { existsSync, readdirSync, openSync, readFileSync, writeFileSync, mkdirSy
 import os from "node:os";
 import path from "node:path";
 const require = createRequire(import.meta.url);
+import { isScriptEntry } from "./lib/entrypoint.mjs";
 import { tierHarnessForCard } from "./lib/harness-tiering.mjs";
 import { batchPlanOf } from "../lib/batch-plan.js";
 import { primaryHarness, DEFAULT_LADDER, pickHarnessForWindow } from "../lib/harness-ladder.js";
@@ -59,6 +60,8 @@ import { mergeCardDoneGateOf } from "./tide-merge-queue.mjs";
 /** 历史缺省主力（roundHarnessChoice 未显式传 primary 时的回滚面）。 */
 export const DOUBAO_LEGACY_PRIMARY = "doubao";
 import { roleQualityOf, roleQualityRound, prevAlarmKeysOf } from "../lib/role-quality.mjs";
+import { capabilityLoopRound, prevCapabilityLoopKeysOf, readCapabilityLoop } from "../lib/capability-loop.js";
+import { runCapabilityLoopTick } from "../lib/capability-loop-tick.js";
 import { runGapScan, shouldEmitSuggestion, buildSuggestionEventInsert, evidenceGapsFromBoards } from "./lib/blueprint-gap-scan.mjs";
 import { openFindings, MAX_FINDINGS } from "./lib/findings-loop.mjs";
 import { loadTaskPlanFile, planCardSpecs, combinedPlanInfoOf, validateTaskPlan } from "../server/tide-task-plan.js";
@@ -73,6 +76,8 @@ import {
   writebackChangePhase,
 } from "../lib/tide-change-store.js";
 import { buildPullPlanFromPg } from "./lib/pull-plan.mjs";
+import { directionStoryGate, isBlockingDisposition, storyMapOfBlueprints } from "../lib/direction-evolution.js";
+import { loadBlueprints } from "./check-product-blueprint.mjs";
 import { MODE_RANK } from "../lib/tide-pool.js";
 import { affinityOf } from "../lib/batch-affinity.mjs";
 import { planRevives } from "./lib/revive-failed.mjs";
@@ -1127,6 +1132,34 @@ function ciOnlyBlocked(taskId) {
 }
 
 /**
+ * A blocked judgement whose ONLY failing/missing input is `ci` is an external
+ * wait, not an implementer defect: force-redoing the implementer re-runs the
+ * same code against the same red snapshot, burns slots and inflates
+ * `rework_claim_share` (measured 2026-12-25: 47 rework claims / 44% of
+ * mode-tagged claims; e.g. bl-tide-acp-rate-limit-backoff--review-verify was
+ * blocked on `ci` alone, then force-redid --1.2). CI red/unknown is healed by
+ * snapshot publish or the CI fix lane, never by rework.
+ */
+function infraBlockedOnly(taskId) {
+  try {
+    const d = sql(
+      `SELECT detail FROM task_events WHERE task_id='${String(taskId).replace(/'/g, "''")}'
+        AND kind='task.gate' ORDER BY id DESC LIMIT 1`,
+    );
+    if (!d.length) return false;
+    const g = JSON.parse(d[0]);
+    const checks = Array.isArray(g?.checks) ? g.checks : [];
+    const missing = Array.isArray(g?.missing) ? g.missing : [];
+    const failed = checks.filter((c) => c?.status === "fail").map((c) => String(c?.id ?? ""));
+    const missingOther = missing.filter((m) => m !== "ci");
+    return g?.verdict === "block"
+      && missingOther.length === 0
+      && failed.every((id) => id === "ci")
+      && (failed.includes("ci") || missing.includes("ci"));
+  } catch { return false; }
+}
+
+/**
  * Rework candidacy — ONE predicate, TWO legs (tide-rework-inline-priority).
  * The dedicated `--rework` round and the main round's inline leg MUST agree on
  * who counts as rework work: a second hand-rolled copy of these filters is how
@@ -1134,19 +1167,21 @@ function ciOnlyBlocked(taskId) {
  * Pure: `now` and `ciOnlyOf` are injected (the ci-only probe reads the ledger).
  * Returns { eligible, redo, reason } — reason is the NAMED skip the caller emits.
  */
-export function reworkDecisionOf(c, { now = Date.now(), ciOnlyOf = ciOnlyBlocked } = {}) {
+export function reworkDecisionOf(c, { now = Date.now(), ciOnlyOf = ciOnlyBlocked, infraOnlyOf = infraBlockedOnly } = {}) {
   const isMerge = (t) => t.taskId.endsWith("--merge");
   const isJudgement = (t) => t.kind === "review" || t.kind === "verify";
+  // External-wait blocks never justify redoing an implementer (see infraBlockedOnly).
+  const nonActionable = (t) => ciOnlyOf(t.taskId) || infraOnlyOf(t.taskId);
   // A blocked REVIEW/VERIFY card is the rework trigger: its verdict is the spec
   // for the next implementer round. The merge placeholder never triggers rework:
   // its block is the admission gate (missing review/verify SEGMENTS), which
   // re-running the implementer cannot create (b7 22:05 — the remaining hole).
-  const blockedRows = (c.cards ?? []).filter((t) => t.status === "blocked" && isJudgement(t) && !isMerge(t) && t.gateVerdict !== "env_gated_pending");
+  const blockedRows = (c.cards ?? []).filter((t) => t.status === "blocked" && isJudgement(t) && !isMerge(t) && t.gateVerdict !== "env_gated_pending" && !nonActionable(t));
   // main() strips ready/offered judgement rows whose LATEST verdict is block out
   // of c.cards into c.blockedJudgement (see the ci-only filter). They are the
   // same trigger in a different card state — a filed block verdict leaves the
   // judgement card ready (measured 23:48).
-  const stripped = (c.blockedJudgement ?? []).filter((t) => isJudgement(t) && !isMerge(t));
+  const stripped = (c.blockedJudgement ?? []).filter((t) => isJudgement(t) && !isMerge(t) && !nonActionable(t));
   const blockedJudgement = [...new Map([...blockedRows, ...stripped].map((t) => [t.taskId, t])).values()];
   // Blocked IMPLEMENT cards (b7 19:25 2026-12-13): a second orphan shape — pool
   // skips blocked, and the judgement filters above only cover review/verify, so
@@ -1163,6 +1198,7 @@ export function reworkDecisionOf(c, { now = Date.now(), ciOnlyOf = ciOnlyBlocked
     // so it must apply the same predicate first (measured 2026-12-14, finddata-39:
     // 36 rework launches force-redoing cards already regressed to ready+ci-only).
     && !ciOnlyOf(t.taskId)
+    && !infraOnlyOf(t.taskId)
     && now - t.updatedAt > 45 * 60 * 1000);
   // A filed BLOCK verdict row is a rework signal when judgement work is still
   // pending on it. When every judgement card is DONE, the block was superseded
@@ -1176,7 +1212,10 @@ export function reworkDecisionOf(c, { now = Date.now(), ciOnlyOf = ciOnlyBlocked
   const judgementActive = [...(c.cards ?? []), ...(c.blockedJudgement ?? [])]
     .some((t) => isJudgement(t) && !isMerge(t) && t.gateVerdict !== "env_gated_pending"
       && ["queued", "running"].includes(t.status));
-  const verdictBlocked = blockedJudgement.length === 0 && c.reviewVerdict === "block" && !judgementActive;
+  // If the only blocked judgement card is blocked on an external CI wait, the
+  // historical wave_reviews block must not relight the rework leg.
+  const infraOnlyJudge = (c.cards ?? []).some((t) => isJudgement(t) && !isMerge(t) && t.gateVerdict === "block" && nonActionable(t));
+  const verdictBlocked = blockedJudgement.length === 0 && c.reviewVerdict === "block" && !judgementActive && !infraOnlyJudge;
   if (blockedJudgement.length === 0 && !verdictBlocked && staleBlockedImplement.length === 0) {
     const envGatedBlocked = (c.cards ?? []).some((t) => t.status === "blocked" && isJudgement(t) && !isMerge(t) && t.gateVerdict === "env_gated_pending");
     return { eligible: false, redo: [], reason: envGatedBlocked ? "env-gated pending — use tide env-round" : "no blocked review/verify card in rework round" };
@@ -1527,6 +1566,32 @@ export function sliceRound({ ranked, limit, free = limit, reworkShare = Number(p
     })),
   ];
   return { planned, capacityDeferred };
+}
+
+// tide-acp-rate-limit-backoff 1.2: 重启首拍渐入。launcher 在每拍 export
+// TIDE_LAUNCH_TICK（0 起），drive 据此限制前几拍的 launch 数，避免 20 条
+// lane 同时拉起造成的 429 thundering herd；非 launcher 手跑（无该 env）不变。
+export function restartRampCapForTick(rawTick, env = process.env) {
+  if (String(env?.TIDE_RESTART_RAMP ?? "") === "0") return null;
+  if (rawTick == null || rawTick === "") return null;
+  const tick = Number(rawTick);
+  if (!Number.isInteger(tick) || tick < 0) return null;
+  if (tick === 0) return 4;
+  if (tick === 1) return 8;
+  if (tick === 2) return 16;
+  return null;
+}
+
+export function applyRestartRampToPlan({ planned = [], deferred = [], cap = null, tick = null } = {}) {
+  if (!Number.isFinite(cap) || cap < 0 || planned.length <= cap) {
+    return { planned: [...planned], deferred: [...deferred], rampSkips: [] };
+  }
+  const keep = planned.slice(0, cap);
+  const rampSkips = planned.slice(cap).map((p) => ({
+    ...p,
+    reason: `restart_ramp: launcher tick ${tick ?? "?"} cap ${cap} (first beats after restart)`,
+  }));
+  return { planned: keep, deferred: [...deferred, ...rampSkips], rampSkips };
 }
 
 // ── Coordinator scheduling (tide-coordinator-scheduling 1.2 接线) ────────────
@@ -2027,6 +2092,58 @@ export function roleQualityPatrol({ query = sql, emit = null, dryRun = false, no
   return { ...round, readings };
 }
 
+// ── Capability loop patrol (facet-capset-loop-surface) ───────────────────────
+// 每拍读近 7 天 work book 的 capabilitySet 快照 ↔ evidence/ledger 归因，以及
+// proposeCapabilityRevisions 产出的修订草稿（全部 status=draft）。有草稿才产
+// 具名告警行并落 drive.capability_loop_alarm；草稿集合不变则静默（泵 15s 一拍，
+// 与 role-quality 同一打印纪律）。只报告——草稿生效归人批准，绝不自动应用。
+export const CAPABILITY_LOOP_ALARM_KIND = "drive.capability_loop_alarm";
+
+/** 一拍告警的 detail：只有草稿身份，**不含时间**（时间去重靠 wave_events.at）。 */
+export function capabilityLoopAlarmDetailOf(proposals = []) {
+  return JSON.stringify({
+    proposals: (Array.isArray(proposals) ? proposals : []).map((p) => ({
+      id: p?.id ?? null,
+      target: p?.target ?? null,
+      action: p?.action ?? null,
+      capabilityId: p?.capabilityId ?? null,
+    })),
+  });
+}
+
+/** INSERT 与 role_quality_alarm 同一原子去重形态：最新同 kind detail 相同则不追加。 */
+export function capabilityLoopEventSql({ detail, at, pg = false }) {
+  const escaped = String(detail ?? "").replace(/'/g, "''");
+  const dedupe = pg ? `IS DISTINCT FROM '${escaped}'::jsonb` : `IS NOT '${escaped}'`;
+  return `INSERT INTO wave_events (wave_id, kind, detail, at) SELECT 'drive','${CAPABILITY_LOOP_ALARM_KIND}','${escaped}',${Number(at)} `
+    + `WHERE (SELECT detail FROM wave_events WHERE wave_id='drive' AND kind='${CAPABILITY_LOOP_ALARM_KIND}' ORDER BY id DESC LIMIT 1) `
+    + `${dedupe};`;
+}
+
+/**
+ * 一拍的能力闭环巡检（IO 可注入：read / query / emit / dryRun / now）。
+ * 读数失败抛错，由 main() 的 best-effort 包装只 warn 不中断本拍派发。
+ */
+export function capabilityLoopPatrol({
+  read = readCapabilityLoop,
+  query = sql,
+  emit = null,
+  dryRun = false,
+  now = Date.now(),
+  windowMs = 7 * 24 * 3600 * 1000,
+  env = process.env,
+} = {}) {
+  const loop = read({ since: now - windowMs, until: now, env });
+  let prev = [];
+  const prevRows = query(
+    `SELECT detail FROM wave_events WHERE wave_id='drive' AND kind='${CAPABILITY_LOOP_ALARM_KIND}' ORDER BY id DESC LIMIT 1`,
+  );
+  if (prevRows.length) prev = prevCapabilityLoopKeysOf(prevRows[0]);
+  const round = capabilityLoopRound({ loop, prevKeys: prev, dryRun });
+  if (round.action === "print-and-emit" && emit) emit(capabilityLoopAlarmDetailOf(round.proposals), now);
+  return { ...round, attribution: loop.attribution, proposalsCount: loop.proposals?.count ?? round.proposals.length };
+}
+
 // ── Eval snapshot + regression alarm (tide-eval-baseline 1.3) ────────────────
 // 每拍末尾 best-effort 做一次评估快照：距上次 taken_at < 55 分钟跳过（泵 15s
 // 一拍，否则半小时就写几千行）；到点则 upsert 今日桶（Asia/Shanghai）并对
@@ -2293,6 +2410,20 @@ export function realSqlRows(db, statement) {
 export function realSqlWrite(db, statement) {
   if (isPgBackend()) { syncSqlExec(statement); return; }
   execFileSync("sqlite3", ["-cmd", ".timeout 5000", db, statement], { stdio: "ignore" });
+}
+
+/**
+ * fix-drive-plan-priority: a change with ZERO ledger rows has no task_ledger
+ * priority yet — its tasks.yaml `priority` values are the only declaration on
+ * disk, so first dispatch must read MAX(card.priority) from the plan. Once any
+ * ledger row exists, the ledger is authoritative (an operator's per-card edit
+ * must not be overridden by the static plan).
+ */
+export function changePriorityOf({ ledgerCount = 0, ledgerPriority = 0, plan = null } = {}) {
+  if (Number(ledgerCount) > 0) return { priority: Number(ledgerPriority) || 0, source: "ledger" };
+  const tasks = Array.isArray(plan?.tasks) ? plan.tasks : [];
+  const priority = tasks.reduce((max, t) => Math.max(max, Number(t?.priority) || 0), 0);
+  return { priority, source: "plan" };
 }
 
 function severityTally(findings = []) {
@@ -2737,6 +2868,43 @@ export async function main() {
   } catch (e) {
     console.warn(`tide drive: role-quality patrol failed (best-effort): ${e.message}`);
   }
+  // ── Capability loop patrol (facet-capset-loop-surface) ──────────────────────
+  // Every round: read the last 7 days' capabilitySet attribution + revision
+  // drafts (lib/capability-loop.js, same reading as the metrics collector/HTTP).
+  // Report only — drafts stay status=draft until a human approves. Unchanged
+  // draft key set prints nothing (pump runs every 15s); failure only warns.
+  try {
+    const cl = capabilityLoopPatrol({
+      dryRun,
+      emit: dryRun ? null : (detail, at) => {
+        sqlExec(capabilityLoopEventSql({ detail, at, pg: isPgBackend() }));
+      },
+    });
+    if (cl.action !== "silent") {
+      const human = `tide drive: capability-loop 修订草稿 → ${cl.lines.join("; ")}`;
+      if (asJson) console.error(dryRun ? `${human} [dry-run]` : human);
+      else console.log(dryRun ? `${human} [dry-run]` : human);
+    }
+  } catch (e) {
+    console.warn(`tide drive: capability-loop patrol failed (best-effort): ${e.message}`);
+  }
+  // ── Capability loop self-iteration tick (facet-capset-self-iterate) ─────────
+  // Reads <root>/capability-loop-policy.json: absent or disabled → no-op (cheap,
+  // no work-book read). Enabled + due (minIntervalMs) → auto-applies only the
+  // explicit allowlist (recalibrate-cost / request-permission) via
+  // autoApplyRevisions and records <root>/capability-loop-tick.json. Verification-
+  // system drafts are never auto-decided. Best-effort: a failure only warns.
+  try {
+    const ct = runCapabilityLoopTick({ dryRun, env: process.env, now: Date.now() });
+    const touched = ct.autoApply?.applied?.length || ct.autoApply?.planned?.length || ct.autoApply?.failures?.length;
+    if ((ct.action === "applied" || ct.action === "dry-run") && touched) {
+      const human = `tide drive: capability-loop 自迭代 → applied=${ct.autoApply.applied.length} planned=${ct.autoApply.planned.length} skipped=${ct.autoApply.skipped.length} failures=${ct.autoApply.failures.length}`;
+      if (asJson) console.error(dryRun ? `${human} [dry-run]` : human);
+      else console.log(dryRun ? `${human} [dry-run]` : human);
+    }
+  } catch (e) {
+    console.warn(`tide drive: capability-loop tick failed (best-effort): ${e.message}`);
+  }
   // Change inventory: every change with live cards, newest waves only matter
   // because task_id is the ledger's primary key.
   // rework inventories blocked+done PLUS ready: a filed block verdict leaves the
@@ -2987,12 +3155,14 @@ export async function main() {
     // skips done cards and mints the missing ones (reclaimAndRegister).
     let planGaps = [];
     const supersededJudgeCards = new Set();
+    let changePlan = null;
     try {
       const planFile = path.join(repo, "openspec", "changes", changeId, "tasks.yaml");
       const filePlan = existsSync(planFile) && !archivedOf(changeId, { repo })
         ? loadTaskPlanFile(planFile, { changeId })
         : null;
       const plan = filePlan ?? pgPlan;
+      changePlan = plan;
       if (plan) {
         const planIds = planCardSpecs({ plan, changeId, taskIdPrefix: "bl" }).map((s) => s.taskId);
         const haveIds = new Set(sql(
@@ -3103,9 +3273,15 @@ export async function main() {
           AND task_id NOT LIKE 'er-%'
           AND status='done'`,
     );
-    const priority = Number(sql(
+    const ledgerPriority = Number(sql(
       `SELECT COALESCE(MAX(priority),0) FROM task_ledger WHERE change_id='${changeId.replace(/'/g, "''")}'`,
     )[0] ?? 0);
+    const ledgerRowCount = Number(sql(
+      `SELECT COUNT(*) FROM task_ledger WHERE change_id='${changeId.replace(/'/g, "''")}'`,
+    )[0] ?? 0);
+    const resolvedPriority = changePriorityOf({ ledgerCount: ledgerRowCount, ledgerPriority, plan: changePlan });
+    const priority = resolvedPriority.priority;
+    const prioritySource = resolvedPriority.source;
     // tide-blocked-reclaim-guard: the pool planner needs to know which cards are
     // blocked (the needs targets it must not spin on) and whether the change's
     // tree moved after the latest block verdict. Fail-open true = old behaviour.
@@ -3139,7 +3315,7 @@ export async function main() {
         envGatedOnly = tasks.length > 0 && tasks.every((t) => t?.cls === "env-gated");
       }
     } catch { envGatedOnly = false; }
-    return { changeId, repo, cards, implementIds, doneImplementIds, envGatedPendingJudgement: cards.some((t) => t.status !== "done" && (t.kind === "review" || t.kind === "verify") && !t.taskId.endsWith("--merge") && t.gateVerdict === "env_gated_pending"), planGaps, orphanOnly, judgeUnreachable, priority, neverRegistered: firstDispatchMode, archived: archivedMergeOpen.has(changeId) ? null : (archivedOf(changeId, { repo }) ?? (pgRow && isTerminalChangePhase(pgRow.phase) ? `pg:${pgRow.phase}` : null)), approval: changeApprovalOf(changeId, { repo }), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock, envGatedOnly, ...(poolControlState.pausedChanges.has(changeId) ? { poolPaused: true } : {}), ...(poolControlState.drainedChanges.has(changeId) ? { poolDrained: true } : {}) };
+    return { changeId, repo, cards, implementIds, doneImplementIds, envGatedPendingJudgement: cards.some((t) => t.status !== "done" && (t.kind === "review" || t.kind === "verify") && !t.taskId.endsWith("--merge") && t.gateVerdict === "env_gated_pending"), planGaps, orphanOnly, judgeUnreachable, priority, prioritySource, neverRegistered: firstDispatchMode, archived: archivedMergeOpen.has(changeId) ? null : (archivedOf(changeId, { repo }) ?? (pgRow && isTerminalChangePhase(pgRow.phase) ? `pg:${pgRow.phase}` : null)), approval: changeApprovalOf(changeId, { repo }), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock, envGatedOnly, ...(poolControlState.pausedChanges.has(changeId) ? { poolPaused: true } : {}), ...(poolControlState.drainedChanges.has(changeId) ? { poolDrained: true } : {}) };
   });
   // ci-only-pending cards are "waiting", not "work" — drop them from the card
   // set so the POOL planner sees the honest shape. Steward mode must NOT drop
@@ -3503,7 +3679,13 @@ export async function main() {
   // pool work is still capped by free slots. The slice itself is the pure
   // sliceRound so the "rework ranks first" contract is judged on what launches.
   const free = Math.min(ceiling, want);
-  const { planned, capacityDeferred } = sliceRound({ ranked: filtered, limit, free });
+  const rampTick = process.env.TIDE_LAUNCH_TICK;
+  const rampCap = restartRampCapForTick(rampTick, process.env);
+  const sliced = sliceRound({ ranked: filtered, limit, free });
+  const ramped = applyRestartRampToPlan({ planned: sliced.planned, deferred: sliced.capacityDeferred, cap: rampCap, tick: rampTick });
+  const planned = ramped.planned;
+  const capacityDeferred = ramped.deferred;
+  const rampSkips = ramped.rampSkips;
   // ── 领取制计划发布（2026-12-16, 用户：「槽位相当于是领取任务」）─────────────
   // PULL 模式下槽位 worker 不靠本进程 spawn：本拍把「所有够格可领的」写进计划
   // 文件（含被 sliceRound 切掉的 capacityDeferred——它们只是没赶上本拍名额，
@@ -3541,6 +3723,8 @@ export async function main() {
       // 1.3：pull-plan 条目 mode 由 PG phase + 卡面状态派生，不再由单一的
       // change-level mode 开关决定整条计划（stewardMode/firstDispatchMode/
       // reworkMode 只保留为旧回滚面，不参与 mode 判定）。
+      let driveStoriesById = new Map();
+      try { driveStoriesById = storyMapOfBlueprints(loadBlueprints(REPO)); } catch { /* direction gate best-effort; disposition still enforced */ }
       const pgDerived = pgChangeRows.length > 0
         ? buildPullPlanFromPg({
           changes: pgChangeRows,
@@ -3550,11 +3734,18 @@ export async function main() {
           admitOkOf: (id) => changes.find((c) => c.changeId === id)?.admitOk === true,
           planGapsOf: (id) => changes.find((c) => c.changeId === id)?.planGaps ?? [],
           envGatedOnlyOf: (id) => changes.find((c) => c.changeId === id)?.envGatedOnly === true,
+          storyGateOf: (_id, row) => directionStoryGate(row, driveStoriesById),
           now: nowMs,
         })
         : { entries: [], skipped: [] };
       const derivedById = new Map(pgDerived.entries.map((e) => [e.changeId, e]));
-      const next = baseNext.map((e) => {
+      const directionAllowed = (changeId) => {
+        const row = pgRowById.get(changeId);
+        if (!row) return true;
+        if (isBlockingDisposition(row.disposition)) return false;
+        return directionStoryGate(row, driveStoriesById).ok;
+      };
+      let next = baseNext.filter((e) => directionAllowed(e.changeId)).map((e) => {
         const d = derivedById.get(e.changeId);
         if (!d) return e;
         return {
@@ -3577,6 +3768,18 @@ export async function main() {
         if (next.some((e) => e.changeId === d.changeId)) continue;
         // 仅 PG 行（零台账卡）在点火拍 / 本拍候选清单里也直接产出条目。
         if (firstDispatchMode || inRound.has(d.changeId)) next.push(planEntryOf({ ...d, repo: d.repo ?? repoOf(d.changeId) }));
+      }
+      if (rampCap != null) {
+        const rampChangeIds = new Set(rampSkips.map((p) => p.changeId));
+        next = next.filter((e) => !rampChangeIds.has(e.changeId));
+        if (next.length > rampCap) {
+          const extra = next.slice(rampCap);
+          next = next.slice(0, rampCap);
+          capacityDeferred.push(...extra.map((e) => ({
+            ...e,
+            reason: `restart_ramp: launcher tick ${rampTick} cap ${rampCap} (first beats after restart)`,
+          })));
+        }
       }
       const ownedModes = [...new Set([
         ...(stewardMode ? ["steward"]
@@ -4000,5 +4203,5 @@ export function flowAdmit({ demand = {}, permits = DEFAULT_SEGMENT_PERMITS, used
 }
 
 // Exported for tests; run only when invoked as CLI.
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+const isMain = isScriptEntry("tide-drive.mjs", import.meta.url);
 if (isMain) main().then((code) => process.exit(code ?? 0)).catch((e) => { console.error(e); process.exit(1); });

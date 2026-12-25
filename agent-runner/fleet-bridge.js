@@ -127,6 +127,104 @@ export async function probeRunnerFleetBridge({ url, token, fetchImpl = fetch, ti
   throw new Error(`HTTP ${res.status}${error ? ` ${error}` : ""}`);
 }
 
+function headerValue(headers, name) {
+  if (!headers || typeof headers !== "object") return "";
+  const lower = name.toLowerCase();
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() === lower) {
+      if (Array.isArray(v)) return v[0] != null ? String(v[0]) : "";
+      return v != null ? String(v) : "";
+    }
+  }
+  return "";
+}
+
+/**
+ * Runner 侧 MCP host 的 RBAC adapter：不自己存策略，把调用坐标（server/tool/
+ * args + turn_token 或岗位头）走 runner bearer 送回平台 `/api/runner-fleet/rbac/authorize`，
+ * 由平台唯一裁决点决定并落 `fleet_rbac_decisions`。
+ *
+ * 为什么 identity 不能只靠 headers：dsh 的共享 patch 一行服务所有 home，身份在
+ * 每轮 `turn_token` 参数里；所以 phase=call 需要从 args 取 turn_token。没有身份
+ * 时 call 一律 fail-closed；phase=list 没有参数/回合，只能按工具面投影（list 本来
+ * 就不是安全边界，真正拦截在 call）。
+ */
+export function createRunnerFleetRbacAdapter({
+  url,
+  token,
+  fetchImpl = fetch,
+  log = console,
+  timeoutMs = 5000,
+} = {}) {
+  if (!url || !token) throw new TypeError("createRunnerFleetRbacAdapter requires url and token");
+  const endpoint = `${String(url).replace(/\/+$/, "")}/api/runner-fleet/rbac/authorize`;
+  return {
+    async decide({ server, tool, args = {}, headers = {}, phase = "call" } = {}) {
+      const turnToken = typeof args?.turn_token === "string" ? args.turn_token.trim() : "";
+      const fleetId = headerValue(headers, "x-fleet-fleet-id").trim();
+      const memberId = headerValue(headers, "x-fleet-member-id").trim();
+      const persona = headerValue(headers, "x-fleet-persona").trim();
+      const identity = fleetId && memberId ? { fleetId, memberId, ...(persona ? { persona } : {}) } : null;
+      if (phase === "list" && !turnToken && !identity) {
+        return {
+          allowed: true,
+          verdict: "allow",
+          reason: "Runner tools/list 无逐回合身份，仅做工具面投影；tools/call 时强制裁决",
+          policyId: null,
+        };
+      }
+      if (!turnToken && !identity) {
+        return {
+          allowed: false,
+          verdict: "default-deny",
+          reason: "缺少可验证的回合/岗位身份，Runner MCP 调用 fail-closed",
+          policyId: null,
+        };
+      }
+      try {
+        const res = await fetchImpl(endpoint, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+          body: JSON.stringify({
+            server,
+            tool,
+            args: args && typeof args === "object" ? args : {},
+            phase,
+            ...(turnToken ? { turnToken } : {}),
+            ...(identity ? { identity } : {}),
+          }),
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        const body = await res.json().catch(() => null);
+        if (!res.ok || !body || typeof body.allowed !== "boolean") {
+          const why = body?.error || `HTTP ${res.status}`;
+          log.warn?.(`[agent-runner:fleet-bridge] RBAC remote authorize failed (${why}) — fail-closed`);
+          return {
+            allowed: false,
+            verdict: "default-deny",
+            reason: `远端 RBAC 裁决失败（${why}）fail-closed`,
+            policyId: null,
+          };
+        }
+        return {
+          allowed: body.allowed,
+          verdict: body.verdict ?? (body.allowed ? "allow" : "default-deny"),
+          reason: body.reason ?? "",
+          policyId: body.policyId ?? null,
+        };
+      } catch (err) {
+        log.warn?.(`[agent-runner:fleet-bridge] RBAC remote authorize error: ${err?.message || err} — fail-closed`);
+        return {
+          allowed: false,
+          verdict: "default-deny",
+          reason: `远端 RBAC 裁决异常（fail-closed）：${err?.message || err}`,
+          policyId: null,
+        };
+      }
+    },
+  };
+}
+
 /**
  * Start the per-pod fleet bridge. Returns `{ origin, base, host, status }` where
  * `origin` is null unless the probe AND the host both succeeded — callers add
@@ -146,6 +244,7 @@ export async function attachRunnerFleetBridge({
   log = console,
   fetchImpl = fetch,
   satellites = RUNNER_FLEET_SATELLITES,
+  rbac = null,
 } = {}) {
   const at = new Date().toISOString();
   const base = { url: url ?? null, at };
@@ -159,6 +258,7 @@ export async function attachRunnerFleetBridge({
       homeRoot,
       log,
       fetchImpl,
+      rbac,
       status: recordFleetBridgeStatus(
         homeRoot,
         { ...base, state: "off", reason: "AGENT_RUNNER_FLEET_BRIDGE_URL/TOKEN not set" },
@@ -178,6 +278,7 @@ export async function attachRunnerFleetBridge({
       homeRoot,
       log,
       fetchImpl,
+      rbac,
       status: recordFleetBridgeStatus(
         homeRoot,
         { ...base, state: "missing", reason: `probe failed: ${err?.message || err}` },
@@ -201,7 +302,7 @@ export async function attachRunnerFleetBridge({
       env,
     }));
   const hostToken = randomBytes(24).toString("hex");
-  const host = createMcpSatelliteHost({ satellites: specs, port: 0, logger: log, authToken: hostToken });
+  const host = createMcpSatelliteHost({ satellites: specs, port: 0, logger: log, authToken: hostToken, rbac });
   try {
     await host.start();
   } catch (err) {
@@ -214,6 +315,7 @@ export async function attachRunnerFleetBridge({
       homeRoot,
       log,
       fetchImpl,
+      rbac,
       status: recordFleetBridgeStatus(
         homeRoot,
         { ...base, state: "missing", reason: `satellite host failed to start: ${err?.message || err}` },
@@ -227,7 +329,7 @@ export async function attachRunnerFleetBridge({
   // `unknown satellite endpoint` report can be diagnosed without a shell.
   const bridgeBase = `${String(url).replace(/\/+$/, "")}${FLEET_BRIDGE_MOUNT}`;
   const status = recordFleetBridgeStatus(homeRoot, { ...base, base: bridgeBase, state: "ok", origin }, log);
-  return { origin, base: bridgeBase, host, url, token, hostToken, homeRoot, log, fetchImpl, status };
+  return { origin, base: bridgeBase, host, url, token, hostToken, homeRoot, log, fetchImpl, rbac, status };
 }
 
 /**
@@ -265,6 +367,7 @@ export function scheduleRunnerFleetBridgeRecovery(
     attachImpl = attachRunnerFleetBridge,
     setIntervalImpl = setInterval,
     clearIntervalImpl = clearInterval,
+    rbac = null,
   } = {},
 ) {
   if (!handle || handle.origin) return null;
@@ -304,6 +407,7 @@ export function scheduleRunnerFleetBridgeRecovery(
       homeRoot: handle.homeRoot,
       log,
       fetchImpl: fetchFn,
+      rbac: rbac ?? handle.rbac ?? null,
     });
     if (attached.origin) {
       handle.origin = attached.origin;

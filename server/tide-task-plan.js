@@ -52,6 +52,9 @@ import { KNOWN_HARNESSES, KNOWN_HARNESS_MODELS, harnessKnowsModel, canonicalHarn
 // One definition of "this check satisfies its slot" — the same predicate the
 // gate and the ledger use, so `tide admit` cannot disagree with them.
 import { gateCheckSatisfied, ENV_GATED_PENDING } from "./tide-gate.js";
+import { verifyEvidenceBundleInstructions } from "../lib/verify-evidence-bundle.js";
+// 判词页元信息（change 键 + ledger_ref）唯一来源：add-tide-memory-domains 1.3。
+import { verdictPageMetaLine } from "../lib/tide-memory-domain.js";
 
 // The THREE dispatchable kinds. `merge` exists on the ledger (a merge card is a
 // task row) but is never authored in tasks.yaml — merging is a stewardship
@@ -187,7 +190,11 @@ export function combinedPlanInfoOf(plan) {
  * via `tide review-state` and a verifier-grade `task.gate` filed via
  * `node scripts/tide-regate.mjs <taskId> --role verifier`. Both must land.
  */
-export function combinedJudgePromptOf(change, openspecRoot, { note = null, row = null, dbPath = null, taskId = null } = {}) {
+export function combinedJudgePromptOf(
+  change,
+  openspecRoot,
+  { note = null, row = null, dbPath = null, taskId = null, wave = "<wave>" } = {},
+) {
   const id = row?.taskId ?? taskId ?? "<本卡任务 id（tide list 里这张卡的 id）>";
   const dbFlag = dbPath ? ` --db ${JSON.stringify(String(dbPath))}` : "";
   const inputs = Array.isArray(row?.inputs) ? row.inputs.filter((x) => typeof x === "string" && x.trim()) : [];
@@ -200,10 +207,12 @@ export function combinedJudgePromptOf(change, openspecRoot, { note = null, row =
     `REVIEWER FACE (write the verdict, not the code):`,
     `- 逐条对拍 specs/<capability>/spec.md 的 Requirement/Scenario 与 \`git diff\` 的实际改动；只认 diff 与测试输出，不认口述总结。`,
     `- 跑 tasks.md 声明的单文件测试，失败断言原文贴进 reasons；越界改动点名 文件:行号。`,
+    `- ${verdictPageMetaLine(change, wave)}`,
     `- FINAL STEP 1（不落台账 = 判词没交卷）：\`tide review-state ${id} --verdict pass|fail --reasons "..."${dbFlag}\` —— 落成 wave_reviews 行，admit 的 \`:review\` 只认这一行；判不过用 --verdict fail 且 reasons 非空。`,
     ``,
     `VERIFIER FACE (file the verifier-grade gate from the SAME session):`,
     `- 跑验收判据的真实判定命令，报告命令原文与输出；本地绿不等于 CI 绿。`,
+    ...verifyEvidenceBundleInstructions(change, openspecRoot, { taskId: row?.taskId ?? taskId ?? null }),
     `- FINAL STEP 2（不落台账 = verify 仍缺）：\`node scripts/tide-regate.mjs ${id} --role verifier${dbFlag}\` —— 重跑 gate 并落成 task.gate 的 byRole=verifier 证据；退出码 0=pass / 1=block / 2=unknown，原样报告。`,
     ``,
     `Hard rules: DO NOT edit feature code, DO NOT tick checkboxes, DO NOT git commit. A notes/ file is the only file you may add. Both ledger writes MUST succeed — a wave_reviews row without a verifier-grade task.gate (or vice versa) is an incomplete batch, not a pass.`,

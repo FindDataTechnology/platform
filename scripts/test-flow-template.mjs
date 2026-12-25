@@ -230,3 +230,46 @@ test("docsContractOf lists each node's required documents", () => {
   const tpl = template("two", { nodes: [node("a"), node("b", { after: ["a"], docs: ["b.md", "b-evidence.md"] })] });
   assert.deepEqual(docsContractOf(tpl), { a: ["a.md"], b: ["b.md", "b-evidence.md"] });
 });
+test("aliases validate as unique lowercase slugs and resolve on explicit selection", () => {
+  const okAlias = validateFlowTemplate(template("flow-a", { aliases: ["flow-a-short", "short"] }), { allowedGates: GATES });
+  assert.equal(okAlias.ok, true, JSON.stringify(okAlias.errors));
+
+  const selfAlias = validateFlowTemplate(template("flow-a", { aliases: ["flow-a"] }), { allowedGates: GATES });
+  assert.equal(selfAlias.ok, false);
+  assert.ok(selfAlias.errors.some((e) => e.field === "aliases" && e.error.includes("duplicates the template id")));
+
+  const badAlias = validateFlowTemplate(template("flow-a", { aliases: ["Bad Alias"] }), { allowedGates: GATES });
+  assert.equal(badAlias.ok, false);
+  assert.ok(badAlias.errors.some((e) => e.field === "aliases" && e.error.includes("lowercase slug")));
+
+  const collision = validateFlowCatalog([
+    template("flow-a", { default: true, aliases: ["short"] }),
+    template("flow-b", { aliases: ["short"] }),
+  ], { allowedGates: GATES });
+  assert.equal(collision.ok, false);
+  assert.ok(collision.errors.some((e) => e.field.endsWith(".aliases") && e.error.includes("already belongs to")));
+
+  const idCollision = validateFlowCatalog([
+    template("flow-a", { default: true, aliases: ["flow-b"] }),
+    template("flow-b"),
+  ], { allowedGates: GATES });
+  assert.equal(idCollision.ok, false);
+  assert.ok(idCollision.errors.some((e) => e.error.includes("collides with a template id")));
+
+  const catalog = [
+    template("flow-a", { default: true, aliases: ["short", "short-v1"] }),
+    template("flow-b"),
+  ];
+  const byAlias = selectFlowTemplate(catalog, {}, { explicitId: "short" });
+  assert.equal(byAlias.template.id, "flow-a");
+  assert.equal(byAlias.reason, "explicit");
+  assert.equal(byAlias.matchedBy, "alias");
+  const byAliasVersion = selectFlowTemplate(catalog, {}, { explicitId: "short-v1@1" });
+  assert.equal(byAliasVersion.template.id, "flow-a");
+  assert.equal(byAliasVersion.matchedBy, "alias");
+  const wrongVersion = selectFlowTemplate(catalog, {}, { explicitId: "short@2" });
+  assert.equal(wrongVersion.template, null);
+  assert.equal(wrongVersion.reason, "explicit-unknown");
+  const byId = selectFlowTemplate(catalog, {}, { explicitId: "flow-b" });
+  assert.equal(byId.matchedBy, "id");
+});

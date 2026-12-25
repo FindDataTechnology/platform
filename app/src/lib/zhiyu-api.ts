@@ -30,11 +30,95 @@ export interface ZhiyuMemberRow {
   state?: string;
 }
 
+export class ZhiyuApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  constructor(message: string, status: number, code: string) {
+    super(message);
+    this.name = "ZhiyuApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
 async function json<T>(path: string, init?: { method?: string; body?: string }): Promise<T> {
   const res = await http(path, init);
   const body = await res.json().catch(() => null);
-  if (!res.ok) throw new Error((body as { error?: string } | null)?.error ?? `HTTP ${res.status}`);
+  if (!res.ok) {
+    const err = body as { error?: string; code?: string } | null;
+    throw new ZhiyuApiError(err?.error ?? `HTTP ${res.status}`, res.status, String(err?.code ?? ""));
+  }
   return body as T;
+}
+
+// ── Topics + capture minutes (mobile recording -> minutes -> topic) ─────────
+
+export interface ZhiyuTopicSummary {
+  id: string;
+  title: string;
+  ownerEmail: string;
+  topicStatus?: "open" | "resolved" | "archived";
+  tags?: string[];
+  lastActivityAt?: number;
+  stats?: {
+    messages?: number;
+    pinned?: number;
+    lastMessage?: { preview?: string; createdAt?: number } | null;
+  };
+}
+
+export async function listTopics(): Promise<ZhiyuTopicSummary[]> {
+  const body = await json<{ topics?: ZhiyuTopicSummary[] }>("/api/zhiyu/topics");
+  return Array.isArray(body?.topics) ? body.topics : [];
+}
+
+export async function createTopic(input: { title: string; description?: string }): Promise<ZhiyuTopicSummary> {
+  const body = await json<{ topic?: ZhiyuTopicSummary }>("/api/zhiyu/topics", {
+    method: "POST",
+    body: JSON.stringify({
+      title: input.title,
+      ...(input.description ? { description: input.description } : {}),
+    }),
+  });
+  if (!body?.topic?.id) throw new Error("topic create returned no id");
+  return body.topic;
+}
+
+export interface CaptureMinutesActionItem {
+  task: string;
+  owner: string;
+  due: string;
+}
+
+export interface CaptureMinutes {
+  title: string;
+  overview: string;
+  keyPoints: string[];
+  decisions: string[];
+  actionItems: CaptureMinutesActionItem[];
+  followUps: string[];
+  markdown: string;
+  language?: string;
+  model?: string | null;
+  generatedAt?: number;
+  durationSeconds?: number;
+  transcriptChars?: number;
+  cached?: boolean;
+}
+
+export async function generateCaptureMinutes(
+  captureId: string,
+  opts?: { regenerate?: boolean; language?: "zh-CN" | "en" },
+): Promise<CaptureMinutes> {
+  const body = await json<{ minutes?: CaptureMinutes }>(`/api/voice/captures/${encodeURIComponent(captureId)}/minutes`, {
+    method: "POST",
+    body: JSON.stringify({
+      ...(opts?.regenerate ? { regenerate: true } : {}),
+      ...(opts?.language ? { language: opts.language } : {}),
+    }),
+  });
+  if (!body?.minutes || typeof body.minutes.markdown !== "string") throw new Error("minutes response was empty");
+  return body.minutes;
 }
 
 export async function listRooms(): Promise<ZhiyuRoomSummary[]> {
@@ -141,10 +225,16 @@ export async function bindMeetingCapture(meetingId: string, captureId: string): 
 export async function sendCaptureToVoiceRoom(
   captureId: string,
   roomId: string,
-): Promise<{ ok: true; roomId: string; messages?: number }> {
+  opts?: { minutesMarkdown?: string },
+): Promise<{ ok: true; roomId: string; messages?: number; minutesSent?: boolean; alreadyInRoom?: boolean }> {
+  const minutesMarkdown = opts?.minutesMarkdown?.trim();
   return json(`/api/voice/captures/${encodeURIComponent(captureId)}/zhiyu-room`, {
     method: "POST",
-    body: JSON.stringify({ roomId, confirm: true }),
+    body: JSON.stringify({
+      roomId,
+      confirm: true,
+      ...(minutesMarkdown ? { minutesMarkdown } : {}),
+    }),
   });
 }
 

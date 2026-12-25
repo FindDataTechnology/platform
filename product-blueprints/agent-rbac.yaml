@@ -41,8 +41,8 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 4
-updated: 2026-12-24
+version: 32
+updated: 2026-12-26
 
 vision: >-
   每个 agent 与 agent 团队都带着一份可判、可收窄、可撤销、可审计的授权运行：
@@ -101,6 +101,7 @@ uses:
     - yizuo-platform
     - erp
     - facet
+    - ecommerce
   capabilities:
     - coding-workspace
 
@@ -258,6 +259,598 @@ user_stories:
         given: MCP 工具面
         when: 由能力视图生成工具
         then: 工具入参 schema 来自资源的动作定义，而非 MCP server 自定；换 server 不改变对外能力形状
+      - id: A4
+        given: 一条带 conditions 的 allow 策略（如 args.amount <= 1000）
+        when: 请求人类视图 / Agent 能力视图 / MCP 工具清单
+        then: 条件 allow 不从能力视图消失，标 conditional=true 并原样带出 conditions；MCP 工具带 x-rbac-conditional / x-rbac-conditions；无条件 deny 仍优先隐藏；#/rbac 可录入条件 JSON 并在策略表与投影中显示条件标记
+
+  # 用户 2026-12-25：「可以一个版本就做好吗？需求很着急，之后要用这套规则重整所有领域基础设施，希望规则层做到最好」。
+  # 规则层从三元组升级为「主体×动作×资源×条件」，并把 MCP 从自判权限降为投递通道。
+  - id: us-rbac-conditions-mcp
+    title: 条件策略与 MCP 执行面统一强制（规则层 v1）
+    as_a: r-owner
+    i_want: 同一颗裁决点支持属性/参数级条件（如金额上限、租户、路径），所有执行面（Facet HTTP、团队 API、ACP 文件闸、MCP tools/call）都带上下文走它；MCP 只投影工具面、调用前强制裁决，未识别主体或策略读面失败一律 fail-closed
+    so_that: 后续重整所有领域基础设施时，权限规则只有一套可判、可收窄、可撤销、可审计的语义，不再在 MCP server 或业务代码里各写一套权限
+    status: ready
+    roles: [r-owner, r-operator, r-agent]
+    domains: [yizuo-platform, erp]
+    acceptance:
+      - id: A1
+        given: 一条带条件的 allow 策略（如 args.amount <= 1000）
+        when: 同一主体分别用满足/不满足条件的参数调用，且另一次不传上下文
+        then: 满足时放行；不满足时按默认档拒绝；缺上下文/条件非法时 allow 不命中、deny 按命中（fail-closed），保存面直接 400 拒收非法条件
+      - id: A2
+        given: MCP 共享卫星 host 注入统一 RBAC adapter，成员携带可信身份头调用
+        when: tools/list 与 tools/call（含超条件参数、未授权工具、无身份请求、策略读面异常）
+        then: list 只投影授权工具面；call 在转发前裁决，允许才到卫星；超条件/未授权/无身份/策略异常均返回 RBAC_DENIED 或空工具面，且每次判定落决策记录（channel=mcp）
+      - id: A3
+        given: 建队模板四层权限项可带 conditions，编译后落到成员 rbac
+        when: 通过团队 RBAC authorize 端点带 args 调用，以及本地 facet 条件策略创建/授权/撤销
+        then: 条件在交集后保留并按上下文裁决；撤销后下一请求即拒；本地 platform 与 facet 实测结果一致（200 allow / 403 default-deny）
+      - id: A4
+        given: Runner pod 上的共享 MCP satellite host 注入远端 RBAC adapter
+        when: 成员以 turn_token（或 ACP 岗位头）调用 tools/call，以及 tools/list、无身份调用、条件不满足、远端裁决异常
+        then: call 经 runner bearer 送回平台 /api/runner-fleet/rbac/authorize，按 fleet_members.rbac 编译策略（含 conditions）裁决并落 fleet_rbac_decisions；无身份或远端异常 fail-closed，被拒不转发到业务路由；list 无身份仅做工具面投影、不隐藏工具；RUNNER_FLEET_RBAC=0 可回滚
+
+  # 用户 2026-12-25：「继续迭代吧，我希望尽快迭代到 p2 的水准」。
+  # P2 水准 = 可信身份凭证（不再信任裸 header）+ 规则层离线重放（冻结语料/可回归/留档）。
+  - id: us-rbac-trusted-identity-replay
+    title: 可信身份凭证与规则层离线重放（规则层 P2）
+    as_a: r-owner
+    i_want: 公网/多租户入口用短期签名主体凭证代替裸身份头，规则层有一套冻结语料的离线重放，每次改动都能证明没有悄悄改坏裁决语义
+    so_that: 这套权限内核可以放心接入更多领域基础设施，而不是只在一台本机跑通
+    status: ready
+    roles: [r-owner, r-operator, r-agent]
+    domains: [yizuo-platform, erp]
+    acceptance:
+      - id: A1
+        given: 持有 `RBAC_IDENTITY_SECRET` 的入口为 agent/service 签短期凭证
+        when: "调用方携带 `x-rbac-identity` 或 `Authorization: Bearer rbac1.…` 访问，以及使用过期/篡改/受众不符/缺密钥的凭证"
+        then: "合法凭证还原主体坐标并按它裁决；非法凭证 fail-closed 返回 401 RBAC_IDENTITY_INVALID（带 reasonCode），绝不回退到未签名的 x-facet-agent-id；`RBAC_IDENTITY_REQUIRE=1` 时裸身份头一律 401"
+      - id: A2
+        given: Facet HTTP、MCP adapter、平台 MCP 注入共用同一套凭证校验
+        when: 带有效/无效签名凭证或裸身份头请求
+        then: 有效凭证优先且不回落人类账号；无效凭证不降级；默认开关兼容旧客户端，严格模式可一键收口；CLI `scripts/rbac-identity.mjs sign|verify|show` 可签发与验证
+      - id: A3
+        given: 冻结的 31 条规则层语料（裁决/条件/四层交集/投影/MCP/身份）
+        when: "`node scripts/rbac-replay.mjs build|run|status` 或 CI 运行 `test/rbac-replay.test.mjs`"
+        then: 全量命中期望（RBAC_REPLAY_OK 31/31），最新结果与历史留档 `~/.facet/rbac/`；规则层任何退化都会让重放失败
+
+  # 用户 2026-12-25：「业务api马上要做切换的，比如erp和投研和coding等」+
+  # 「应该有一个机制保障能按照规则构建维护内部系统和接入外部系统，然后用一个智能体团队，或者模式来做，或者让tide的岗位做这些事情也行」。
+  - id: us-rbac-service-manifest-guardrail
+    title: 内部系统按清单构建维护，漏写路由即红
+    as_a: r-builder
+    i_want: 每个业务系统用同一份服务清单声明动作，构建/检查时能自动发现未纳入统一裁决的写路由
+    so_that: 新系统第一天就按规则长，存量系统改路由不会绕过权限
+    status: ready
+    roles: [r-builder, r-owner, r-agent]
+    domains: [yizuo-platform, erp, facet]
+    acceptance:
+      - id: A1
+        given: 服务清单 `rbac/services/<service>.json` 与仓内真实路由（FastAPI / Express）
+        when: "跑 `node scripts/rbac-onboarding.mjs check`"
+        then: "清单内动作 / 资源 api:<service>/<action> 与真实路由对得上时 exit 0；新增未声明的 POST/PUT/PATCH/DELETE 路由时 exit 1 并点名 METHOD path 与源文件（负向对照：补声明后转绿）"
+      - id: A2
+        given: Express 业务服务按清单挂 `createManifestBusinessGate` 并使用签名凭证
+        when: "调未授权写 / 条件不满足写 / 清单外写 / 缺或坏凭证，以及 shadow 档 unauthorised 写"
+        then: "未授权写与条件不满足写 403 RBAC_DENIED，清单外写 403 RBAC_ROUTE_UNMAPPED，handler 不执行；shadow 档只记不拦并带 x-rbac-mode=shadow；缺/坏凭证 401 RBAC_IDENTITY_INVALID，不回退"
+      - id: A3
+        given: ERP 垂直 API 仓 `fd-erp-vertical-api/fd_erp_vertical_api/app.py` 与 `rbac/services/erp.json`
+        when: "扫描 FastAPI 路由并对照清单"
+        then: "供应链 app.py+faces.py+trade.py 共 154/154 路由全覆盖（另有 agriculture/restaurant/hotel/ecommerce 独立清单），uncoveredWrites=[]，staleActions=[]"
+      - id: A4
+        given: 内部系统 Coding 工作区 `facet/acp-chat.js` 与 `rbac/services/acp-chat.json`（`scan.repo=self`，Express 挂载 `/api/acp-chat`）
+        when: "扫描 Express 路由并对照清单、运行时 `lib/rbac-wire.js` 路由表"
+        then: "40/40 路由全覆盖（24 写 + 16 读），uncoveredWrites=[]，staleActions=[]；24 条写路由在 wire 表中的 resource 与 rbacAction 逐条等于清单映射（如 turn=update、pty-open=call、workspace-entry-delete=delete），由回归测试锁住"
+
+  - id: us-rbac-external-proxy
+    title: 外部系统不改代码经接入代理纳入统一裁决
+    as_a: r-owner
+    i_want: ERP、投研等外部业务 API 在前面挂一层接入代理，就按同一份清单受统一裁决和审计，上游不用改造
+    so_that: 马上要切换的业务 API 可以 shadow 观察后再切 enforce，且裁决点故障时不裸奔
+    status: ready
+    roles: [r-owner, r-operator, r-agent]
+    domains: [erp, yizuo-platform]
+    acceptance:
+      - id: A1
+        given: "`rbac/services/erp.json`、桩上游与有效签名凭证"
+        when: "授权读经 `scripts/rbac-proxy.mjs`"
+        then: "先 POST /api/rbac/authorize（凭证原样送 Facet 验签），放行后转发上游；上游收到 x-rbac-verdict=allow / x-rbac-principal，且收不到入口 RBAC 凭证头"
+      - id: A2
+        given: 同一只读凭证
+        when: "调用写动作 orders-create 在 enforce 档经代理"
+        then: "403 RBAC_DENIED 且上游请求数为 0；body 字段进入 args 供条件策略求值"
+      - id: A3
+        given: "shadow 档 / Facet 不可达或返回非法 / 清单外写请求"
+        when: "经代理调用"
+        then: "shadow 转发并带 x-rbac-mode=shadow 与 x-rbac-verdict=deny；Facet 不可达或非法返回 503 RBAC_UNAVAILABLE 且不转发；清单外写 403 RBAC_ROUTE_UNMAPPED；/health 直通健康响应"
+      - id: A4
+        given: "`POST /api/rbac/authorize` 由签名 service 凭证调用"
+        when: "body 携带伪造的 principal"
+        then: "按凭证主体裁决并落决策日志，忽略 body.principal；无凭证/坏凭证 401（不挂起）"
+
+  - id: us-rbac-onboarding-mode
+    title: 智能体团队按 rbac-onboarding 模式 / Tide 七岗接入与切档
+    as_a: r-owner
+    i_want: 一条可复用的作业口径，让智能体团队/Tide 岗位按清单接入新服务、维护存量、外部接入和 shadow→enforce 切档
+    so_that: ERP/投研/Coding 等领域复制同一套接入流程，规则不靠个人记忆
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [erp, yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: tide-guide pack
+        when: 查看技能清单
+        then: 包含 rbac-onboarding 技能（SKILL.md 与 manifest 声明一致，packs/tide-guide/test-skills.test.mjs 全绿）
+      - id: A2
+        given: "`docs/rbac-service-onboarding.md` 与 rbac-onboarding 技能"
+        when: 新领域接入或存量维护
+        then: "按 scaffold → check → plan → 入口（清单闸/代理）→ shadow → enforce 步骤执行；七岗职责与领域 DoD 明确；CLI 不自动写策略库、不自动切 enforce"
+      - id: A3
+        given: 首批三份清单 erp / research / acp-chat
+        when: "跑 `rbac-onboarding list` 与 `check`"
+        then: "全部合法且 shadow 起步；check 0 errors；全领域 20 份清单、1016 动作、0 告警；ERP 供应链扫描 154/154，acp-chat 扫描 40/40（24 写 + 16 读），research 9 动作 scan=off"
+
+  - id: us-rbac-all-domains
+    title: 全领域解决方案统一接入 RBAC 清单与全量路由覆盖
+    as_a: r-owner
+    i_want: 16 个产品域 + 13 个能力域逐一登记处理方式，有独立 HTTP API 的领域全部生成服务清单并扫到真实路由，非 HTTP 领域说明 MCP/宿主/无 API 归宿
+    so_that: 领域基础设施改造成套规则可审计、可复跑，不靠记忆，也不会漏掉某个领域的写路由
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [erp, facet]
+    acceptance:
+      - id: A1
+        given: "`rbac/domains.json` 与 `web/public/domains.json`、`site-plaza/capability-domains.json`"
+        when: "跑 `node scripts/rbac-onboarding.mjs domains`"
+        then: "29/29 领域全部登记，http-api 域绑定存在的服务清单，非 http-api 域写明 surfaces/理由，0 errors"
+      - id: A2
+        given: "`rbac/onboarding-sources.json` 与本地 fd-* 业务仓"
+        when: "跑 `node scripts/rbac-domain-sweep.mjs`"
+        then: "生成/合并 lex、shilun、zhengxin、zhesi、juchuang、wanxing、paper-trading、knowledge、erp、agriculture、restaurant、hotel、ecommerce、shop-directory、open-data-control、edu-lti、file-service、wire 等清单；保留已有动作语义，只补路由"
+      - id: A3
+        given: "全部 20 份清单与对应源码"
+        when: "跑 `node scripts/rbac-onboarding.mjs check --repos-root /Users/chengsishi/finddata`"
+        then: "`RBAC_ONBOARDING_CHECK OK services=20 actions=1016 errors=0 warnings=0`；每个可扫描服务 covered=routes，无 uncoveredWrites / staleActions"
+      - id: A4
+        given: "携带 APIRouter(prefix=...) 的 FastAPI 仓（Lex/正心/哲思/剧创/模拟交易等）与带正则参数 :id(*) 的 Express 仓（知库）"
+        when: "扫描路由"
+        then: "APIRouter 前缀自动补全到动作路径；Express 带正则参数规范为 {id} 而非非法通配路径；原有 :id 路径保持兼容"
+
+  - id: us-rbac-erp-enforce-pilot
+    title: ERP 首个真实领域完成 shadow → enforce 闭环
+    as_a: r-owner
+    i_want: 用真实 ERP 上游和真实 Facet 裁决点跑通「角色策略落库 → shadow 观察 → 切 enforce → 三项实证 → 撤销即拒」，而不是只靠桩上游或单测
+    so_that: 智能体 RBAC 的规则与接入机制能证明在一个真实业务领域上生效，并可复制到其余 19 个服务
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [erp, facet]
+    acceptance:
+      - id: A1
+        given: 本机真实 fd-erp-vertical-api（逻辑库 erp_rbac_pilot）与最新 Facet 裁决点
+        when: "按 rbac-onboarding plan 写入 viewer/operator/admin 角色策略，清单保持 shadow 跑一轮"
+        then: "viewer 读 200 allow；viewer 写转发上游且响应带 x-rbac-verdict=deny、x-rbac-mode=shadow；operator 写 allow 并真实落库；rbac_decisions 有 channel=business-api:erp 记录"
+      - id: A2
+        given: "rbac/services/erp.json 切 mode/rollout.stage=enforce、identity.require=true 并重启 rbac-proxy"
+        when: 依次跑授权读、未授权写、撤销与恢复
+        then: "viewer 读 200 allow；viewer 未授权写 403 RBAC_DENIED 且再读业务数据不变；operator 同写 200 allow；撤销读策略下一请求 403、恢复同 ID 下一请求 200；无凭证 401、清单外写 403"
+      - id: A3
+        given: 真实代理转发与 onboarding 检查
+        when: "检查入口响应头并跑 rbac-onboarding check --service erp"
+        then: "入口保留本次 x-rbac-verdict/mode/principal/resource 且不被上游同名头覆盖；check → actions=154 errors=0 warnings=0（scan 154/154）"
+
+  - id: us-rbac-erp-verticals-enforce
+    title: 农业/餐饮/酒店垂直领域复用 ERP 机制批量切 enforce
+    as_a: r-owner
+    i_want: 用同一份 fleet 代理、同一套服务清单与角色模板，把共用真实 ERP 上游的三个垂直面一次走完 shadow → enforce，并逐服务验证授权读、未授权写、授权写与撤销即时生效
+    so_that: 证明 RBAC 接入不是 ERP 特例，而是可重复复制到其他领域的机制
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [erp, facet]
+    acceptance:
+      - id: A1
+        given: 三份独立清单 agriculture / restaurant / hotel 与同一真实上游 fd-erp-vertical-api
+        when: "按 plan 写入 117 条角色策略并保持 shadow 跑 fleet 代理"
+        then: "viewer 读 200 allow；viewer 写转发上游且 x-rbac-verdict=deny、x-rbac-mode=shadow；operator 写 allow 并落库；三服务各自有 business-api 审计通道"
+      - id: A2
+        given: 三份清单切 mode/rollout.stage=enforce、identity.require=true 并重启 fleet 代理
+        when: 逐服务跑授权读、未授权写、授权写与撤销恢复
+        then: "农业/餐饮/酒店授权读均 200 allow；未授权写均 403 RBAC_DENIED 且再读业务数据不变；operator 写均 200 落库；撤销读策略下一请求 403、恢复同 ID 下一请求 200"
+      - id: A3
+        given: 全部 20 份服务清单
+        when: "跑 rbac-onboarding check --repos-root /Users/chengsishi/finddata"
+        then: "RBAC_ONBOARDING_CHECK OK services=20 actions=1016 errors=0 warnings=0，其中 enforce 至少 4 个：erp/agriculture/restaurant/hotel"
+
+  - id: us-rbac-shop-directory-enforce
+    title: 独立仓库 fd-shop-directory 复用 RBAC 代理切 enforce
+    as_a: r-owner
+    i_want: 在非 ERP 同仓、有独立业务写令牌的服务上验证 RBAC 代理与业务鉴权正交共存，并完成 shadow → enforce
+    so_that: 接入机制被证明是跨仓库可复用的，而不是只对 ERP 同仓有效
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [ecommerce, facet]
+    acceptance:
+      - id: A1
+        given: 独立真实进程 fd-shop-directory（8103，原 SHOP_DIRECTORY_WRITE_TOKEN）与 rbac-proxy 3194
+        when: 写入 viewer/operator/admin 角色策略并在 shadow 下带有效业务令牌写、不带/带 RBAC 凭证读
+        then: "viewer 读 200 allow；viewer 合法业务写仍转发且 x-rbac-verdict=deny、x-rbac-mode=shadow；operator 写 200 allow 且目录真实新增"
+      - id: A2
+        given: 清单切 mode/rollout.stage=enforce、identity.require=true
+        when: 跑授权读、未授权写、授权写与撤销恢复
+        then: "viewer GET 200 allow；viewer POST 403 RBAC_DENIED 且再读目录不变；operator POST 200 且再读出现新店；撤销读策略下一 GET 403、恢复同 ID 下一 GET 200"
+      - id: A3
+        given: 全部 20 份服务清单
+        when: 跑 onboarding check
+        then: "RBAC_ONBOARDING_CHECK OK services=20 actions=1016 errors=0 warnings=0，enforce 覆盖至少 5 个：erp/agriculture/restaurant/hotel/shop-directory"
+
+  - id: us-rbac-knowledge-enforce
+    title: Node/Express 知识库 fd-knowledge 复用 RBAC 代理切 enforce
+    as_a: r-owner
+    i_want: 在一个非 Python、非 ERP 同仓的 Node/Express 服务上完成角色策略落库、shadow 观察与 enforce 三项实证
+    so_that: 接入机制被证明对 FastAPI 与 Express 两类上游都成立，而不是绑定某个语言栈
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: 真实 fd-knowledge（8104，零依赖 SQLite）与 rbac-proxy 3195
+        when: 写入 121 条角色策略并保持 shadow 跑读/写
+        then: "viewer GET health 200 allow；viewer POST pages 转发且 201 + x-rbac-verdict=deny、x-rbac-mode=shadow；operator POST 201 allow 且页面真实新增"
+      - id: A2
+        given: 清单切 mode/rollout.stage=enforce、identity.require=true
+        when: 跑授权读、未授权写、授权写与撤销恢复
+        then: "viewer GET health 200 allow（conceptCount=2）；viewer POST 403 RBAC_DENIED 且再读仍 2 页；operator POST 201 且再读 3 页；撤销读策略下一 GET 403、恢复同 ID 下一 GET 200"
+      - id: A3
+        given: 全部 20 份服务清单
+        when: 跑 onboarding check
+        then: "RBAC_ONBOARDING_CHECK OK services=20 actions=1016 errors=0 warnings=0，enforce 覆盖至少 6 个（含 knowledge）"
+
+  - id: us-rbac-juchuang-enforce
+    title: 带业务 Bearer 鉴权的剧创 fd-juchuang 复用 RBAC 代理切 enforce
+    as_a: r-owner
+    i_want: 在已有业务 Bearer 鉴权的 FastAPI 服务上完成角色策略落库、shadow 观察与 enforce 三项实证
+    so_that: 证明 RBAC 身份层与业务鉴权层正交，代理接入不改业务鉴权代码
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: 真实 fd-juchuang（8105，临时 SQLite，dev token）与 rbac-proxy 3196
+        when: 落库 189 条角色策略（viewer 39/operator 73/admin 77）并保持 shadow 跑读写
+        then: "viewer GET projects 200 allow；viewer POST projects 转发且 201 + x-rbac-verdict=deny、x-rbac-mode=shadow；operator POST 201 allow 且数据真实新增"
+      - id: A2
+        given: 清单切 mode/rollout.stage=enforce、identity.require=true
+        when: 跑授权读、未授权写、授权写与撤销恢复
+        then: "viewer GET 200 allow（2 条影子项目）；viewer POST 403 RBAC_DENIED 且再查仍 2 条；operator POST 201 且再查 3 条；撤销读策略下一 GET 403、恢复同 ID 下一 GET 200；无 RBAC 凭证 POST 401 RBAC_IDENTITY_REQUIRED"
+      - id: A3
+        given: 全部 20 份服务清单
+        when: 跑 onboarding check
+        then: "RBAC_ONBOARDING_CHECK OK services=20 actions=1016 errors=0 warnings=0，enforce 覆盖至少 7 个（含 juchuang）"
+
+  - id: us-rbac-zhengxin-enforce
+    title: 政心 fd-zhengxin 个人层状态写接口复用 RBAC 代理切 enforce
+    as_a: r-owner
+    i_want: 在带业务 Bearer 鉴权与个人层 SQLite 的真实服务上验证「读 allow、未授权写 403 且状态不变、授权写 200 落库」
+    so_that: 证明代理 enforce 对状态写接口和业务鉴权层都成立，不靠只读探活冒充实证
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: 真实 fd-zhengxin（8106，临时 personal.db，dev token）与 rbac-proxy 3197
+        when: 落库 48 条角色策略（viewer 9/operator 19/admin 20）并保持 shadow 跑读写
+        then: "viewer GET me 200 allow；viewer PUT judgment/prefs 转发且 200 + x-rbac-verdict=deny、x-rbac-mode=shadow 且偏好真实变更；operator PUT 200 allow"
+      - id: A2
+        given: 清单切 mode/rollout.stage=enforce、identity.require=true
+        when: 跑授权读、未授权写、授权写与撤销恢复
+        then: "viewer GET me 200 allow；viewer PUT prefs 403 RBAC_DENIED 且再查偏好不变；operator PUT prefs 200 且再查偏好更新；无 RBAC 凭证 401 RBAC_IDENTITY_REQUIRED；撤销读策略下一 GET 403、恢复同 ID 下一 GET 200"
+      - id: A3
+        given: 全部 20 份服务清单
+        when: 跑 onboarding check
+        then: "RBAC_ONBOARDING_CHECK OK services=20 actions=1016 errors=0 warnings=0，enforce 覆盖至少 8 个（含 zhengxin）"
+
+  - id: us-rbac-shilun-enforce
+    title: 实论 fd-shilun 写作项目接口复用 RBAC 代理切 enforce
+    as_a: r-owner
+    i_want: 在带业务 Bearer 鉴权与 SQLite 的写作项目服务上验证「只读 allow、未授权写 403 且不落库、授权写 201 落库」
+    so_that: 证明同一代理与角色模板在严肃文本写作服务上无需改业务代码即可 enforce
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: 真实 fd-shilun（8117，临时 SQLite，dev token）与 rbac-proxy 3199
+        when: 落库 39 条角色策略（viewer 7/operator 16/admin 16）并保持 shadow 跑读写
+        then: "viewer GET gov/doctypes 200 allow；viewer POST writing/projects 转发且 201 + x-rbac-verdict=deny、x-rbac-mode=shadow 且项目真实创建；operator POST 201 allow"
+      - id: A2
+        given: 清单切 mode/rollout.stage=enforce、identity.require=true
+        when: 跑授权读、未授权写、授权写与撤销恢复
+        then: "viewer GET doctypes 200 allow；viewer POST project 403 RBAC_DENIED 且再查仍 2 条；operator POST 201 且再查 3 条；无 RBAC 凭证 401 RBAC_IDENTITY_REQUIRED；撤销读策略下一 GET 403、恢复同 ID 下一 GET 200"
+      - id: A3
+        given: 全部 20 份服务清单
+        when: 跑 onboarding check
+        then: "RBAC_ONBOARDING_CHECK OK services=20 actions=1016 errors=0 warnings=0，enforce 覆盖至少 9 个（含 shilun）"
+
+  - id: us-rbac-file-service-enforce
+    title: 文件服务 fd-file-service 上传签名接口复用 RBAC 代理切 enforce
+    as_a: r-owner
+    i_want: 在带 S3 对象存储与 SQLite 元数据、无业务鉴权的文件服务上验证「只读 allow、未授权上传 403 且不落库、授权上传 200 落库」
+    so_that: 证明代理机制对文件元数据写接口同样成立，且不改业务代码即可 enforce
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: 真实 fd-file-service（8128，临时 SQLite，本地 S3 桩仅用于建桶探活）与 rbac-proxy 3208
+        when: 落库 24 条角色策略（viewer 5/operator 9/admin 10）并保持 shadow 跑读写
+        then: "viewer GET files 200 allow；viewer POST upload-url 转发且 200 + x-rbac-verdict=deny、x-rbac-mode=shadow 且 file_assets 真实多出 shadow-blocked.txt；operator POST 200 allow"
+      - id: A2
+        given: 清单切 mode/rollout.stage=enforce、identity.require=true
+        when: 跑授权读、未授权写、授权写与撤销恢复
+        then: "viewer GET files 200 allow；viewer POST upload-url 403 RBAC_DENIED 且 file_assets 仍 2 行；operator POST 200 且 file_assets 3 行；无 RBAC 凭证 401 RBAC_IDENTITY_REQUIRED；撤销读策略下一 GET 403、恢复同 ID 下一 GET 200"
+      - id: A3
+        given: 全部 20 份服务清单
+        when: 跑 onboarding check
+        then: "RBAC_ONBOARDING_CHECK OK services=20 actions=1016 errors=0 warnings=0，enforce 覆盖至少 10 个（含 file-service）"
+
+  - id: us-rbac-ecommerce-enforce
+    title: 电商店面 fd-erp-vertical-api storefront 复用 RBAC 代理切 enforce
+    as_a: r-owner
+    i_want: 在带商家令牌二次鉴权的电商店面路由上验证「只读 allow、未授权建券 403 且不落库、授权建券 201 落库」
+    so_that: 证明 RBAC 与业务鉴权两层正交，店面写接口不改业务代码即可 enforce
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: 真实 fd-erp-vertical-api 上游（8130，租户 pilot_tenant，共享 PG erp_rbac_pilot，ERP_RETAIL_CHANNEL=storefront，ERP_MERCHANT_TOKEN=merchant-token）与 rbac-proxy 3209
+        when: 落库 173 条角色策略并保持 shadow 跑读写
+        then: "viewer GET /shop/pilot_tenant/products 200 allow；viewer POST merchant/coupons 201 + x-rbac-verdict=deny、x-rbac-mode=shadow 且上游券列表真实多出 SHADOWBLK；operator POST 201 allow（SHADOWOK）"
+      - id: A2
+        given: 清单切 mode/rollout.stage=enforce、identity.require=true
+        when: 跑授权读、未授权写、授权写、无凭证与撤销恢复
+        then: "viewer GET 200 allow；viewer POST 403 RBAC_DENIED 且上游券列表无 ENFBLK；operator POST 201 allow 且列表出现 ENFOK；无 RBAC 凭证 401；撤销 ecommerce-viewer-get-shop-tenant-products 下一 GET 403、恢复同 ID 下一 GET 200"
+      - id: A3
+        given: 全部 20 份服务清单
+        when: 跑 onboarding check
+        then: "RBAC_ONBOARDING_CHECK OK services=20 actions=1016 errors=0 warnings=0，enforce 覆盖至少 11 个（含 ecommerce）"
+
+  - id: us-rbac-open-data-control-enforce
+    title: open-data 控制面 scope 接口切 enforce
+    as_a: r-owner
+    i_want: 在带 SCOPE_API_TOKEN 的 scope 控制面上验证 viewer 读 allow、未授权建 scope 403 且不落库、授权建 scope 落库
+    so_that: 证明 RBAC 与业务 Bearer 鉴权正交，控制面写接口不改代码即可 enforce
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: 真实 fd-open-data-mcp（8141，SQLite 57 表 + seed TEST_IND）与 rbac-proxy 3210
+        when: 落库 18 条角色策略并走 shadow → enforce
+        then: "shadow viewer POST 转发且 verdict=deny；enforce viewer GET 200、viewer POST 403 且列表无 enf-blk、operator POST 200 出现 enf-ok、无凭证 401、撤销即拒/恢复即放行"
+  - id: us-rbac-edu-lti-enforce
+    title: edu-lti LTI 入口路由切 enforce
+    as_a: r-owner
+    i_want: 在 LTI 登录/launch 路由上验证读 allow、viewer launch 403、operator 放行到上游校验
+    so_that: 证明 RBAC 入口层可覆盖 LTI 薄服务
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: 真实 fd-industry-data edu_assembly.lti.app（8142）与 rbac-proxy 3211
+        when: 落库 7 条角色策略并走 shadow → enforce
+        then: "enforce viewer GET /lti/login 307、viewer POST /lti/launch 403、operator POST 放行上游 422 缺 id_token、无凭证 401、撤销即拒/恢复即放行；真实 IdP 登录闭环因无 JWKS 标注 BLOCKED(needs-environment)"
+  - id: us-rbac-wanxing-enforce
+    title: wanxing Express facade 切 enforce
+    as_a: r-owner
+    i_want: 在 Node/Express facade 上验证 status 读 allow、未授权控制台写 403、operator 越过 RBAC 到达上游身份闸
+    so_that: 证明 RBAC 代理对 Node 服务与 RBAC/业务双层鉴权同样成立
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: 真实 fd-wanxing facade（8143，dummy 上游依赖 + WANXING_CONSOLE_TOKEN）与 rbac-proxy 3212
+        when: 落库 212 条角色策略并走 shadow → enforce
+        then: "enforce viewer GET status 200、viewer POST collections 403 RBAC_DENIED、operator POST 上游 403（缺 Logto 部署者身份）、无凭证 401、撤销即拒/恢复即放行；控制台写落库待 Logto 环境"
+  - id: us-rbac-paper-trading-enforce
+    title: paper-trading 账户接口切 enforce
+    as_a: r-owner
+    i_want: 在 JWT 鉴权的模拟交易账户服务上验证 viewer 读 allow、未授权建账户 403 且不落库、operator 建账户 201 落库
+    so_that: 证明 RBAC 与业务 JWT 正交，金融类写接口不改代码即可 enforce
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: 真实 fd-paper-trading（8144，SQLite alembic 迁移 + pilot JWT）与 rbac-proxy 3213
+        when: 落库 102 条角色策略并走 shadow → enforce
+        then: "enforce viewer GET 200、viewer POST 403 且列表无 enf-blk、operator POST 201 列表 3 条含 enf-ok、无凭证 401、撤销即拒/恢复即放行"
+  - id: us-rbac-lex-enforce
+    title: lex 管理面套餐写接口切 enforce
+    as_a: r-owner
+    i_want: 在带 X-Admin-Token 的 lex 管理面上验证 viewer 读 allow、未授权改套餐 403 且名称不变、operator 改套餐 200 落库
+    so_that: 证明 RBAC 与 X-Admin-Token 管理鉴权正交
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: 真实 fd-lex-api（8145，SQLite + INTERNAL_API_TOKEN）与 rbac-proxy 3214
+        when: 落库 172 条角色策略并走 shadow → enforce
+        then: "enforce viewer GET plans 200、viewer PUT plan 403 且名称仍 Shadow Operator、operator PUT 200 改 Enforce OK、无凭证 401、撤销即拒/恢复即放行"
+  - id: us-rbac-wire-enforce
+    title: wire 公开联系表单写接口切 enforce
+    as_a: r-owner
+    i_want: 在 285 动作的 wire 服务上验证 plans 读 allow、未授权联系表单 403 且不落库、operator 202 落库
+    so_that: 证明最大清单服务的 enforce 路径可复用
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: 真实 fd-wire-api（8146，现成 SQLite 库）与 rbac-proxy 3215
+        when: 落库 670 条角色策略并走 shadow → enforce
+        then: "enforce viewer GET plans 200、viewer POST contact 403 且 contact_messages 无 ENF-BLK、operator POST 202 落 ENF-OK、无凭证 401、撤销即拒/恢复即放行"
+
+  - id: us-rbac-erp-business-roles
+    title: ERP 真实业务角色（销售/采购/仓管/财务）按面收窄并本地实证
+    as_a: r-owner
+    i_want: 把 ERP 通用角色换成销售/采购/仓管/财务四个真实业务角色，并在本地整套运行栈逐条验证越面被拒
+    so_that: 各业务面最小授权可落地，后续接入领域按同一角色建模方式复制
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: rbac/services/erp.json 与本地整套运行栈（scripts/rbac-local-stack.mjs）
+        when: check --service erp 并执行 up/verify（含 verifyErpRoles 六用例）
+        then: "清单 actions=154 roles=7 errors=0；LOCAL_STACK_VERIFY 18/18 passed 且 ERP_ROLE_SEPARATION 6/6 passed（sales/finance/warehouse/procurement 各自面内 allow、越面 403）"
+
+  - id: us-rbac-host-routes-inventory
+    title: 宿主 facet/platform 路由入清单的盘点基线
+    as_a: r-builder
+    i_want: 用只读脚本盘清 facet/server 的 Express 路由规模并按服务列出已映射/未映射写路由
+    so_that: 逐服务入清单有可重复基线，不再靠 grep 估数
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: scripts/rbac-host-inventory.mjs 与 test/rbac-host-inventory.test.mjs
+        when: 运行 node scripts/rbac-host-inventory.mjs
+        then: "输出 HOST_INVENTORY total=711 reads=331 writes=380 mappedWrites=25 unmappedWrites=355；/api/acp-chat 24 写与 /api/packs 1 写全部识别已映射"
+
+  - id: us-rbac-host-routes-catalog
+    title: 宿主 /api/* 写路由自动收编为 facet-host 规范动作
+    as_a: r-builder
+    i_want: 用生成器把 facet/platform 的 /api/* 写路由确定性地收编为 api:facet-host/<action> 并配套可校验清单
+    so_that: 宿主业务写路由全部有稳定动作名可写策略与看投影，不再回退带实例 id 的 raw path
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: scripts/rbac-host-wire-gen.mjs、lib/rbac-host-routes.js、rbac/services/facet-host.json 与 test/rbac-host-wire.test.mjs（盘点器 scripts/rbac-host-inventory.mjs 支持默认挂载/常量/for-of 展开）
+        when: node scripts/rbac-host-inventory.mjs && node scripts/rbac-host-wire-gen.mjs --check && node scripts/rbac-onboarding.mjs check --service facet-host && node --test test/rbac-host-wire.test.mjs test/rbac-host-inventory.test.mjs test/rbac-*.test.mjs test/team-rbac-build.test.mjs
+        then: "HOST_WIRE actions=656 writes=345 reads=311；RBAC_ONBOARDING_CHECK OK actions=656 errors=0 warnings=0；HOST_INVENTORY total=707 reads=328 writes=379 mappedWrites=372 unmappedWrites=7（未映射仅 /api/rbac 控制面）；测试 99/98 pass/1 skip/0 fail；facet-host mode=shadow，切 enforce 待后续发布"
+
+  - id: us-rbac-business-roles-all-domains
+    title: 全领域服务清单补齐真实业务角色
+    as_a: r-owner
+    i_want: 把 ERP 之外的领域服务也按真实岗位/业务面补齐角色（保留 viewer/operator/admin 兜底），并用契约测试锁住角色质量
+    so_that: 每个接入 RBAC 的领域都有可落地的最小授权角色，不再只有泛化三档
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: rbac/services/*.json（17 个领域服务细化 + research 5 角色 + acp-chat reviewer）与 test/rbac-business-roles.test.mjs
+        when: node scripts/rbac-onboarding.mjs check && node --test test/rbac-business-roles.test.mjs
+        then: "21 份清单全部通过校验；除 facet-host 外每服务至少 2 个真实业务角色、角色非空且含读写、非 *；业务角色策略模板全部通过 validatePolicy；测试 3/3"
+
+  - id: us-rbac-research-enforce
+    title: research 解除 BLOCKED：DAAS SQLite REST façade + enforce + 业务角色隔离实证
+    as_a: r-owner
+    i_want: 为投研 research 提供可跑的本地 REST 试点上游，把清单切 enforce 并纳入本地整套运行栈做角色隔离实测
+    so_that: 投研不再停在 BLOCKED(needs-environment)，与其他 17 个 enforce 服务一样有真实读写裁决证据
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: scripts/rbac-research-upstream.mjs、scripts/rbac-local-stack.mjs、rbac/services/research.json（mode=enforce、identity.require=true）与 test/rbac-research-upstream.test.mjs
+        when: node --test test/rbac-research-upstream.test.mjs && FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up
+        then: "空库自动建表种子，9 个 REST 端点读写可用；LOCAL_STACK_VERIFY 18/18 passed；RESEARCH_ROLE_SEPARATION 9/9 passed（viewer 只读、alert_operator 告警不可建看板、dashboard_editor 看板不可建告警、analyst 可查询取数）"
+
+  - id: us-rbac-zhesi-enforce
+    title: 最后一个外部 shadow 服务 zhesi 切 enforce 并做业务角色隔离实证
+    as_a: r-owner
+    i_want: 把 zhesi 清单切 enforce，并在本地整套运行栈里验证 debater / synthesis_editor / grant_operator 三角色越面被拒
+    so_that: 全部 19 个外部服务清单完成 enforce，RBAC 外部覆盖面不再有 shadow 缺口
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: rbac/services/zhesi.json（mode=enforce、identity.require=true）与 scripts/rbac-local-stack.mjs 的 verifyZhesiRoles()
+        when: FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up
+        then: "LOCAL_STACK_VERIFY 19/19 passed；ZHESI_ROLE_SEPARATION 6/6 passed（debater 读 200/授 grants 403；grant_operator 授 grants 201/综合 403；synthesis_editor 综合 200/授 grants 403）"
+
+  - id: us-rbac-acp-chat-enforce
+    title: Coding 工作区 acp-chat 切 enforce 并做角色隔离实证
+    as_a: r-owner
+    i_want: 把宿主内建的 Coding 工作区 acp-chat 清单从 shadow 切到 enforce，并在本地栈里验证 viewer / reviewer / coder 三类角色的越面写被拒
+    so_that: ERP、投研、Coding 三块业务 API 都完成 enforce 与真实角色隔离，Coding 不再停留在只能记录裁决的状态
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: rbac/services/acp-chat.json（mode=enforce、rollout.stage=enforce、identity.require=true）、scripts/rbac-local-stack.mjs 的 HOST_INTERNAL_SERVICES 与 verifyAcpChatRoles()、test/rbac-local-stack.test.mjs 契约断言
+        when: FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up && node scripts/rbac-onboarding.mjs check --service acp-chat
+        then: "LOCAL_STACK_VERIFY 19/19 passed；ACP_CHAT_ROLE_SEPARATION 6/6 passed（viewer 改文件/规则审核 403 RBAC_DENIED；coder 改文件 400 PATH_INVALID + verdict=allow；reviewer 改文件 403；reviewer/coder 规则审核 400 REVIEW_TARGET_REQUIRED + verdict=allow）；RBAC_ONBOARDING_CHECK OK services=1 actions=40 errors=0 warnings=0（acp-chat [internal/enforce] roles=4 scan=40/40）"
+
+  - id: us-rbac-runtime-image-assets
+    title: RBAC 生产发布与运行时镜像内治理资产
+    as_a: r-owner
+    i_want: 把 RBAC 主干发布到生产并在运行时镜像内带上 rbac/services 与领域登记资产，使 Pod 内可以直接复跑接入合规检查
+    so_that: 生产运行的是最新 RBAC 规则与宿主路由，镜像交付不再只靠静态 wire 表，运维可在 Pod 内复检服务清单与领域登记
+    status: ready
+    roles: [r-owner, r-builder, r-operator]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: 公开快照 28ab2aa / 3371148、部署仓提交（9cc3c2d3 → a104a626 → d0e03f46 补 facet.yaml imagePullSecrets）、Dockerfile runtime 阶段 COPY /app/rbac 与 test/rbac-image-manifests.test.mjs
+        when: kubectl --context cheap -n fd-prod get deploy platform facet agent-runner-c agent-runner-serving && curl -s -o /dev/null -w '%{http_code}' https://facet.finddatatech.cloud/api/health https://facet.finddatatech.cloud/api/rbac/settings && node --test test/rbac-image-manifests.test.mjs
+        then: "生产 platform/facet/agent-runner-c/agent-runner-serving 均 Running 且就绪；facet /api/health 200、双端 /api/rbac/catalog 与 /api/rbac/settings 401；镜像契约测试 2 pass/0 fail；Dockerfile COPY 变更随下一次快照复检 Pod 内 rbac-onboarding check"
+
+  - id: us-rbac-entry-identity-live
+    title: 生产入口严格身份模式启用与 token-only 只读面修复
+    as_a: r-owner
+    i_want: 在生产测试环境开启 RBAC 严格身份模式并打通入口签票，同时修复签名主体的只读控制面挂起
+    so_that: 外部只能以短期签名凭证进入裁决点，开发 agent 在策略导入后可安全使用 RBAC 控制面
+    status: ready
+    roles: [r-owner, r-builder, r-operator]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: 生产 platform-secrets 已配置 RBAC_IDENTITY_SECRET 与 RBAC_IDENTITY_REQUIRE=1、facet-secrets 已配置 RBAC_ENTRY_ISSUER_TOKEN（值不落文档）；生产 facet:facet-c4522e1 / platform:sha-c4522e1
+        when: curl 调 https://facet.finddatatech.cloud/api/rbac/identity/sign 与 /api/rbac/authorize、/api/mypacks，并复跑 rbac_decisions 审计查询与 Pod 内 settings
+        then: "签票 200；裸头 401 RBAC_IDENTITY_REQUIRED、伪造票 401 BAD_SIGNATURE；合法票 authorize 200 default-deny、写路由 403 RBAC_DENIED；rbac_decisions 落 identity:rbac allow、/api/mypacks create default-deny、api:prod-rbac-probe/read read default-deny"
+      - id: A2
+        given: facet/rbac-routes.js requireUser 修复（return user ?? true）与 test/rbac-entry-identity-routes.test.mjs 严格模式 GET 回归断言，提交 gitee/main cbd74628f9
+        when: node --test test/rbac-entry-identity-routes.test.mjs
+        then: "6/6 pass；严格模式下合法 token 调 GET /api/rbac/settings 返回 200 且 identity.require=true；修复已随快照 744546d（facet:facet-744546d）上生产，Pod 内 GET settings/catalog/policies 均 200 且不再挂起"
+      - id: A3
+        given: scripts/rbac-policy-seed.mjs 与 test/rbac-policy-seed.test.mjs；生产 facet-secrets 含 RBAC_ENTRY_ISSUER_TOKEN
+        when: node --test test/rbac-policy-seed.test.mjs && node scripts/rbac-policy-seed.mjs --base https://facet.finddatatech.cloud --services acp-chat
+        then: "测试 1/1 pass（首次 112 added + 1 present，二次 0 added + 113 present）；生产 acp-chat 113 条 + facet-host 1626 条共 1739 条策略；acp-chat viewer 读 harnesses-list allow、写 rule-publish deny，coder 写 file-write allow、写 rule-publish deny；facet-host viewer 读 allow，operator 写 zhiyu-im-bridge 路由 allow、viewer 同写 deny"
+
+
+  - id: us-rbac-law-bench-enforce
+    title: law-bench 真实 app 切 enforce 与 facet-host 清单收口
+    as_a: r-owner
+    i_want: 把最后一个外部 shadow 服务 law-bench 切到 enforce 并用真实 law-bench app 验证影子观察、越权写拒绝与撤销即拒，同时把 facet-host 宿主清单也切到 enforce
+    so_that: 所有服务清单都不再停留在 shadow，法律领域接入规则有真实运行证据，宿主控制面口径与运行时严格模式一致
+    status: ready
+    roles: [r-owner, r-builder, r-operator]
+    domains: [law-workbench, yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: rbac/services/law-bench.json（mode=enforce、rollout.stage=enforce、identity.require=true，252 动作）与本地恢复副本库 law_bench_rbac_test 上的真实 law-bench FastAPI app（127.0.0.1:8010）、独立 Facet 3270（687 条 law-bench 角色策略）、rbac-proxy 3290
+        when: 先以 shadow 档调用 viewer GET/POST /api/rubrics，再按 enforce 清单重启代理并调用 viewer GET、viewer POST、operator POST、无/坏凭证以及 lawyer 临时策略撤销序列
+        then: "shadow GET 200 allow、POST 201 verdict=deny（仅记录）；enforce GET 200 allow、viewer POST 403 RBAC_DENIED 且 rubrics 总数 95→95/目标行 0、operator POST 201 且行=1、无凭证 401 RBAC_IDENTITY_INVALID、坏凭证 401 BAD_SIGNATURE；临时 allow 策略后 lawyer POST 201（行=1），DELETE 策略 200 后下一请求 403（行=0）"
+      - id: A2
+        given: rbac/services/facet-host.json（mode/rollout.stage=enforce、identity.require=true、663 动作）、scripts/rbac-host-wire-gen.mjs 默认 enforce 与 test/rbac-host-wire.test.mjs 契约断言
+        when: node scripts/rbac-onboarding.mjs check --service law-bench && node scripts/rbac-onboarding.mjs check --service facet-host && node --test test/rbac-host-wire.test.mjs test/rbac-image-manifests.test.mjs
+        then: "law-bench check OK services=1 actions=252 roles=5 scan=252/252 routes errors=0 warnings=0；facet-host check OK services=1 actions=663 errors=0 warnings=0；单测 7/7 pass；RBAC_REPOS_ROOT=/Users/chengsishi/finddata 用于扫描真实 law-bench 仓库；本地栈 up 后 LOCAL_STACK_VERIFY 20/20 passed（law-bench 3269 端口行 viewer 读 200 allow / viewer 写 403 / 无凭证 401），test/rbac-local-stack.test.mjs 5/5 pass"
+      - id: A3
+        given: 生产 facet-12e500f ready=1、facet-secrets 的 RBAC_ENTRY_ISSUER_TOKEN、scripts/rbac-policy-seed.mjs 与 law-bench/facet-host 最新清单
+        when: 用 admin 短票 GET/POST /api/rbac/settings 并回读，再跑 rbac-policy-seed --services acp-chat,facet-host 及 acp-chat,facet-host,law-bench，并调 /api/rbac/authorize 验证 viewer/operator
+        then: "settings POST deny 200 且回读 updatedBy=agent:rbac-settings-check；facet-host 差额首次 added=17 present=1739、复跑 added=0 present=1756；law-bench 首次 added=687 present=1756、复跑 added=0 present=2443 failed=0；生产 authorize viewer 读 law-bench allow、viewer 写 deny、operator 读/写 allow"
 
 history:
   - version: 1
@@ -272,3 +865,105 @@ history:
   - version: 4
     date: 2026-12-25
     note: 运行时收编第三轮（推 origin/main 46e1340b3f）：全局默认档落表 rbac_settings 可查可改（/api/rbac/settings，#/rbac 可切换），Agent/服务生产默认拒绝（人类账号沿用登录鉴权默认放行、显式 deny 仍可拦），新建策略默认 mode=enforce；facet 核心业务写路由规范化为 api:<service>/<action>（lib/rbac-wire.js：packs publish/deploy/visibility/curation、acp-chat session-create/turn/exec/file-write/git-commit/permission-respond/session-delete 等）；权限面硬报警（lib/rbac-surface-alarm.js + acp-chat 回合后无 session/request_permission 记 RBAC_SURFACE_UNENFORCED + /api/rbac/surface 聚合 + #/rbac 报警区）。证据：rbac 37 用例 + acp-chat 9 用例、biome 0 错、本地 facet E2E（默认档 allow/deny 切换、Agent 未授权 403→allow 策略放行→撤销即拒、人类显式 deny 403、非法档 400）。仍待：team-builder us-tb-rbac-by-preference 未实化；platform 整片发布受单节点 NotReady 阻塞（见内部发布记录）。
+  - version: 5
+    date: 2026-12-25
+    note: 统一权限内核 v1（规则层）：新增 lib/rbac-conditions.js 条件表达式（固定 args/resource/principal/env/meta 五根、all/any/not、12 运算符、深度/节点上限、保存面拒收、运行期 allow 不命中/deny fail-closed）；rbac-decision/rbac-toolface 接入 conditions 并把 evaluateToolCall 默认档收紧为 deny；team-rbac 四层交集保留条件；facet/rbac-routes 策略表新增 conditions jsonb、中间件/check/authorize/dir 等执行面传上下文；团队 authorize 端点支持 args/context；新增 lib/rbac-mcp-adapter.js + server/mcp-satellite-host.js RBAC 钩子（tools/list 投影、tools/call 强制、审计旁路），platform server.js 注入成员策略源（MCP_SATELLITE_RBAC=0 回滚）并把成员身份头传播到共享 MCP 行；ACP fsGate 传条件上下文。证据：rubric 单测 39→47（新增 8 条件/中间件用例）、MCP RBAC 4 用例、既有 MCP host 13/13、member patch 10/10；本地 platform 4899 实测模板编译带条件权限→amount=500 allow→amount=5000 default-deny→无上下文 default-deny；本地临时 facet 3166 实测条件策略创建→authorize 500 allow→5000 deny→非法条件 400→撤销后 deny。文档 docs/rbac-rule-layer.md。仍待：公网/多租户入口的可信身份凭证（当前依赖入口鉴权剥离外部身份头）、agent-runner bridge 的 RBAC adapter 策略源、生产发布。
+  - version: 6
+    date: 2026-12-25
+    note: 统一权限内核 v1.1（规则层续作）：①双视图投影支持条件策略——条件 allow 不消失，标 conditional 并带出 conditions，无条件 deny 仍优先，岗位条件声明可收窄团队无条件 allow，MCP 工具带 x-rbac-conditional/x-rbac-conditions；②#/rbac 支持录入条件 JSON、显示策略条件与投影条件标记；③Runner 共享 MCP satellite host 接入 RBAC：新增 lib/rbac-runner-bridge.js 与 agent-runner/fleet-bridge.js createRunnerFleetRbacAdapter，平台挂 /api/runner-fleet/rbac/authorize（runner bearer 门内），身份只认服务端在飞回合 turn_token 或 ACP 岗位头，策略按 fleet_members.rbac 编译并落 fleet_rbac_decisions，无身份/远端异常 fail-closed，list 工具面投影、call 强制，RUNNER_FLEET_RBAC=0 回滚；agent-runner/index.js 注入 adapter 且恢复调度携带 adapter。验证：rbac-projection 5/5、rbac-runner-bridge 3/3、runner-fleet-rbac 三跳 1/1、RBAC+Runner+MCP 合跑 68/68、biome 0 错、facet/web build 成功；本地临时 facet 3166 实测条件策略投影 conditional-allow + MCP 工具 x-rbac-conditional；本地平台 4898 实测 /api/runner-fleet/rbac/authorize 无 bearer 401、无身份 call default-deny、无身份 list projectionOnly、空 body 400。仍待：公网/多租户入口可信身份凭证、生产发布（集群恢复后）。
+  - version: 7
+    date: 2026-12-25
+    note: 规则层 P2 水准（可信身份 + 离线重放）：①新增 lib/rbac-identity.js 短期签名主体凭证（rbac1.<payload>.<hmac>，HMAC-SHA256，默认 15 分钟/最大 24 小时，aud/过期/篡改/缺密钥 fail-closed），Facet principalFromRequest/rbacMiddleware/requireUser、MCP adapter 与平台 MCP 注入接入验签；非法/过期凭证统一 401 RBAC_IDENTITY_INVALID（带 reasonCode），不回退裸 header/人类账号；RBAC_IDENTITY_REQUIRE=1 严格模式可拒裸身份头，默认 0 兼容滚动上线；新增 scripts/rbac-identity.mjs sign|verify|show。②新增 scripts/rbac-replay.mjs（build/run/status）+ 冻结语料 31 条（默认档/deny 优先/shadow/岗位收窄/四层交集/保存面校验/条件 fail-closed/双视图与 MCP 条件投影/撤销即时拒/身份凭证），落 ~/.facet/rbac/{replay-corpus,replay-latest,replay-history}；test/rbac-replay.test.mjs 把重放接进 CI。③真浏览器验收 scripts/browser-check-rbac-conditions.mjs：BROWSER_CONDITIONS_OK 16 条 PASS（条件 JSON 录入→策略表条件展示→Agent 投影「· 条件」徽标→MCP 工具 x-rbac-conditional/x-rbac-conditions→撤销清理，pageerror=0，截图 /tmp/rbac-conditions-browser.png）。验证：RBAC+Runner+MCP 合跑 76/76；本地临时 facet 3166 实测签名凭证 403 deny、非法凭证 401 BAD_SIGNATURE、严格模式裸头 401 RBAC_IDENTITY_REQUIRED、签名凭证 default-deny 403；RBAC_REPLAY_OK 31/31 (100%)。仍待：生产发布（集群恢复后）；入口签发方（网关/平台）接入签票并切 RBAC_IDENTITY_REQUIRE=1。
+  - version: 8
+    date: 2026-12-25
+    note: 服务接入与合规机制（内部系统按规则建设维护 + 外部系统接入）：①统一服务清单 rbac/services/<service>.json（lib/rbac-service-manifest.js 校验/路由匹配/角色策略模板/API 命名 api:<service>/<action>），首批 erp（23 动作，ERP 垂直 API 真实路由全量对照，scan 23/23）、research（投研 9 动作）、acp-chat（Coding 工作区 12 动作）均 shadow 起步；②构建期闸 lib/rbac-route-scan.js + scripts/rbac-onboarding.mjs check（FastAPI/Express 写路由未声明即 exit 1，CLI list/check/plan/scaffold），运行时清单闸 createManifestBusinessGate（签名凭证、条件 args、shadow/enforce、未映射写 403、拒绝不进 handler）；③外部接入代理 scripts/rbac-proxy.mjs + lib/rbac-business-proxy.js（不改上游、裁决前先验签、放行才转发且剥离入口凭证、Facet 不可达 503 fail-closed、shadow 带标志）；④修复 /api/rbac/authorize 与 /check 仅人类会话可调且信任 body.principal 的问题：签名 service/agent 凭证可调、非人类会话强制用凭证主体忽略 body.principal；⑤智能体模式 packs/tide-guide/skills/rbac-onboarding/SKILL.md + Tide 七岗职责与 DoD 写进 docs/rbac-service-onboarding.md，docs/rbac-rule-layer.md 升 v1.3。真实本地 facet 3167 + rbac-proxy（erp 清单）+ 桩上游 E2E：签名 service 凭证 default-deny（忽略 body.principal）→ 建 allow 策略→ allow → 写动作 default-deny → 撤销后回 deny；代理 shadow 转发带 x-rbac-mode=shadow/verdict=default-deny 且剥离 Authorization；allow 转发 verdict=allow；enforce 未授权写 403 RBAC_DENIED、未映射写 403 RBAC_ROUTE_UNMAPPED，上游请求数保持 2；坏凭证经代理 401 RBAC_IDENTITY_INVALID。验证：新增 5 个测试文件（manifest 7 / gate 4 / proxy 6 / authorize-identity 4 / onboarding 4），RBAC+Runner+MCP 合跑 101/101；rbac-onboarding check services=3 actions=44 errors=0（erp 23/23）；packs/tide-guide 62/62。
+  - version: 9
+    date: 2026-12-25
+    note: 内部系统（Coding 工作区 / acp-chat）本体改造收口：清单从 12 动作补到全量 40 路由（24 写 + 16 读），配置 `scan.repo=self` 指向本仓 `facet/acp-chat.js` Express 挂载 `/api/acp-chat`；修复 `lib/rbac-route-scan.js` 对「挂载在 router 上的相对路径 + 前缀」不补前缀导致 Express 内部系统扫不到的缺口（FastAPI 根探针仍保留相对 exclude 匹配）；`lib/rbac-wire.js` 写路由表补齐 24 条 acp-chat 写路由并显式 `rbacAction`（与清单 kind 同口径：turn/cancel/git-stage/git-commit/rule-publish 等 POST 动作为 update，pty-open/exec 为 call，workspace-entry-delete 为 delete），不再按 HTTP 方法一律 POST→create 与清单分叉；角色重划：viewer=16 读+session-create、coder=除规则发布/撤销外全部、admin=*。验证：check → `RBAC_ONBOARDING_CHECK OK services=3 actions=72 errors=0 warnings=0`（acp-chat 40/40、erp 23/23、research scan=off）；新增回归测试锁死「acp-chat 40 路由扫描 × 清单 × wire 表 resource/rbacAction 逐条一致」，RBAC+Runner+MCP 合跑 102/102。内部系统仍为 shadow，切 enforce 与生产发布待做；ERP 仍是外部代理接入方式（扫描通过但未改 ERP 代码），research 无真实仓未扫描。
+  - version: 10
+    date: 2026-12-25
+    note: 全领域解决方案接入（16 产品域 + 13 能力域）：新增 `rbac/domains.json` 覆盖注册表与 `scripts/rbac-onboarding.mjs domains` 审计命令（29/29 领域逐一登记 http-api/mcp-surface/platform-host/no-api 及入口或理由）；新增 `rbac/onboarding-sources.json` 与 `scripts/rbac-domain-sweep.mjs`，从本地 fd-* 仓真实路由生成/合并 17 份新清单并扩写 ERP 供应链（app+faces+trade 154 动作）；清单总数 20、动作 1016、全部 shadow 起步，`rbac-onboarding check` OK services=20 actions=1016 errors=0 warnings=0，`domains` OK 29/29；`lib/rbac-route-scan.js` 增 APIRouter(prefix=...) 解析与 Express 正则参数规范化；`scripts/rbac-proxy.mjs` 增 `--fleet` 每清单一端口编排（缺 upstream env 显式 SKIP）；新增全领域注册表测试并更新 ERP/onboarding 断言，RBAC+Runner+MCP 合跑 104/104。
+  - version: 11
+    date: 2026-12-25
+    note: ERP 首个真实领域完成 shadow → enforce 闭环（特殊处置 fix 车道）：本机真实 fd-erp-vertical-api（8102，PG 5432 逻辑库 erp_rbac_pilot）+ Facet 3168 + rbac-proxy 3190；写入 400 条角色策略（viewer 92/operator 154/admin 154）；shadow 观察后切 enforce（identity.require=true）；真实上游三项实证：viewer 读 200、未授权写 403 且数据不变、operator 写 200 落库、撤销策略下一请求 403、恢复即 200；修复代理入口丢失 x-rbac-* 响应头并防上游伪造。验证 RBAC 测试 85/85、onboarding check 154/154 0 错。其余 19 服务仍 shadow，ERP 通用角色待换真实业务角色，未上生产。
+  - version: 12
+    date: 2026-12-25
+    note: 农业/餐饮/酒店三个垂直领域复用 ERP 机制批量切 enforce（fix 车道）：真实上游 fd-erp-vertical-api（8102，补三垂直页集授权）+ rbac-proxy --fleet 四端口；写 117 条角色策略（46/59/12）；shadow 观察后切 enforce + identity.require=true；三服务均实证授权读 200、未授权写 403 且数据不变、operator 写 200 落库、撤销即拒/恢复即放行；onboarding check 20/20 服务 0 错、enforce 覆盖 4/20。其余 16 服务仍 shadow，ERP 通用角色待换真实业务角色。
+  - version: 13
+    date: 2026-12-25
+    note: 跨仓库试点 fd-shop-directory 切 enforce：独立真实进程 8103（原业务写令牌不变）+ rbac-proxy 3194；10 条角色策略；shadow 观察后切 enforce；实证授权读 200、未授权写 403 且目录不变、operator 写 200 落库、撤销即拒/恢复即放行；证明 RBAC 与业务鉴权两层正交、机制跨仓库可复用。enforce 覆盖 5/20，其余 15 服务仍 shadow。
+  - version: 14
+    date: 2026-12-25
+    note: 跨语言栈试点 fd-knowledge（Node/Express 零依赖 SQLite）切 enforce：真实上游 8104 + rbac-proxy 3195；121 条角色策略；shadow 观察后切 enforce；实证 viewer 读 200、viewer 写 403 且页面不新增、operator 写 201 落库、撤销即拒/恢复即放行。enforce 覆盖 6/20，其余 14 服务仍 shadow。
+  - version: 15
+    date: 2026-12-25
+    note: 带业务 Bearer 鉴权的剧创 fd-juchuang（FastAPI，临时 SQLite）切 enforce：真实上游 8105 + rbac-proxy 3196；189 条角色策略（viewer 39/operator 73/admin 77）；shadow 观察后切 enforce；实证 viewer 读 200、viewer 写 403 且项目不新增、operator 写 201 落库、无 RBAC 凭证 401、撤销即拒/恢复即放行。enforce 覆盖 7/20，其余 13 服务仍 shadow。
+  - version: 16
+    date: 2026-12-25
+    note: 政心 fd-zhengxin（FastAPI + 个人层 SQLite + dev token）切 enforce：真实上游 8106 + rbac-proxy 3197；48 条角色策略（viewer 9/operator 19/admin 20）；shadow 观察后切 enforce；实证 viewer 读 200、viewer PUT prefs 403 且偏好不变、operator PUT prefs 200 且偏好更新、无 RBAC 凭证 401、撤销即拒/恢复即放行。enforce 覆盖 8/20，其余 12 服务仍 shadow。
+  - version: 17
+    date: 2026-12-25
+    note: 实论 fd-shilun（FastAPI + SQLite + dev token）切 enforce：真实上游 8117 + 独立 Facet 3170 + rbac-proxy 3199；39 条角色策略（viewer 7/operator 16/admin 16）；shadow 观察后切 enforce；实证 viewer 读 200、viewer 写 403 且项目不落库、operator 写 201 落库、无 RBAC 凭证 401、撤销即拒/恢复即放行。enforce 覆盖 9/20，其余 11 服务仍 shadow。
+  - version: 18
+    date: 2026-12-25
+    note: 文件服务 fd-file-service（FastAPI + SQLite + S3 元数据）切 enforce：真实上游 8128 + 独立 Facet 3172 + rbac-proxy 3208；24 条角色策略（viewer 5/operator 9/admin 10）；shadow 观察后切 enforce；实证 viewer 读 200、viewer 上传 403 且 file_assets 不新增、operator 上传 200 且新增行、无 RBAC 凭证 401、撤销即拒/恢复即放行。enforce 覆盖 10/20（另含并行会话的 zhesi），其余服务仍 shadow。
+  - version: 19
+    date: 2026-12-25
+    note: 电商店面 fd-erp-vertical-api storefront 切 enforce：真实上游 8130 + 独立 Facet 3174 + rbac-proxy 3209；173 条角色策略（74 个动作 × 角色）；shadow 观察后切 enforce；实证 viewer 读 200、viewer 建券 403 且券列表不新增、operator 建券 201 落库、无 RBAC 凭证 401、撤销即拒/恢复即放行；记录 RBAC 凭证与商家令牌（X-ERP-Merchant-Token）两层鉴权正交。enforce 覆盖 11/20（另含并行会话的 zhesi），其余 9 服务仍 shadow：acp-chat、edu-lti、open-data-control、lex、paper-trading、research、wanxing、wire。
+  - version: 20
+    date: 2026-12-25
+    note: 剩余可起服领域批量切 enforce：open-data-control（18 策略）、edu-lti（7）、wanxing（212）、paper-trading（102）、lex（172）、wire（670），全部真上游 + shadow→enforce + 真实读/写/无凭证/撤销恢复实证；enforce 17/20（另含并行会话 zhesi）。acp-chat 为 facet 宿主内建 rbacMiddleware 强制（不走代理）；research 因本机无可启动 REST 上游标 BLOCKED(needs-environment)，解除条件=提供可跑 fd-daas /api/research/* 服务。
+  - version: 21
+    date: 2026-12-25
+    note: 新增本地整套运行栈 scripts/rbac-local-stack.mjs（up/verify/status/down）+ test/rbac-local-stack.test.mjs：一条命令起独立 Facet 3270 + 15 个真实上游 + 18 个 enforce 代理（3250–3267），隔离测试数据，逐服务三实证，本机实测 18/18 passed；单测 93/93。已知边界与生产未发布状态不变。
+  - version: 22
+    date: 2026-12-25
+    note: ERP 真实业务角色落地（fix 车道）：rbac/services/erp.json 新增 sales(27)/procurement(18)/warehouse(12)/finance(69)，保留 viewer/operator/admin 兜底；scripts/rbac-local-stack.mjs 补 ERP 页面集/财务人员/供应商档案与 verifyErpRoles() 六用例；实测 LOCAL_STACK_VERIFY 18/18 passed + ERP_ROLE_SEPARATION 6/6 passed，单测 94/94，onboarding erp 154 动作/7 角色/0 错。生产仍未发布（发布节点 NotReady）。
+  - version: 23
+    date: 2026-12-25
+    note: 宿主路由入清单盘点基线（fix 车道）：新增 scripts/rbac-host-inventory.mjs + 契约测试；实测 total=711 reads=331 writes=380 mapped=25 unmapped=355（122 组）；这是盘点底座，355 条未映射写路由待逐服务入清单。生产仍未发布（发布节点 NotReady、platform Pending）。
+  - version: 24
+    date: 2026-12-25
+    note: 生产发布实录（fix + paas-release 车道）：公开快照 9682109（源 9589960c08）出片 success（platform:sha-9682109 / facet:facet-9682109）并经 skopeo 回灌 ccr 实证 digest；部署仓 16729774 滚 5 份清单（platform/platform-demo/agent-runner-c/agent-runner-serving/facet），ArgoCD 镜像已切 9682109。facet 新 Pod facet-7fcc4b5fbd-65xnx 在生产 1/1 Running，Pod 内 /api/health 200、/api/rbac/catalog 401、/api/rbac/settings 401，lib/rbac-decision.js / facet/rbac-routes.js / scripts/rbac-local-stack.mjs / scripts/rbac-host-inventory.mjs 均在；platform 新 Pod 曾 2/2 Running（/healthz 200、/api/rbac/catalog 401）但所在发布节点再次 NotReady 被驱逐，新 Pod 0/2 Pending，故生产尚未全量稳定生效。
+  - version: 25
+    date: 2026-12-25
+    note: 发布节点恢复后生产复检通过（fix 车道）：platform 新 Pod 2/2 Running（image platform:sha-9682109），Pod 内 /app/lib/rbac-decision.js、/app/facet/rbac-routes.js、/app/scripts/rbac-local-stack.mjs、/app/scripts/rbac-host-inventory.mjs 均在；公网 https://platform.finddatatech.cloud/healthz 200（cells=3, cellsInError=0）、/api/rbac/catalog 401、/api/rbac/settings 401；facet 公网 /api/health 200、/api/rbac/catalog 401、/api/rbac/settings 401。RBAC 生产双端已实际生效并有公网实证（路由在位、登录保护生效）；发布节点仍存在间歇性 NotReady，属独立基础设施稳定性问题。
+  - version: 26
+    date: 2026-12-25
+    note: 宿主 /api/* 写路由自动收编（fix 车道）：盘点器支持工厂默认挂载/guard 挂载/常量与 for-of 模板展开/同形状参数名归一；新增 scripts/rbac-host-wire-gen.mjs 生成 lib/rbac-host-routes.js 与 rbac/services/facet-host.json（656 动作 = 345 写 + 311 读，shadow，viewer=读/operator=全/admin=*）；lib/rbac-wire.js 导出 EXPLICIT_WRITE_ROUTE_TABLE 并与 HOST_WRITE_ROUTE_TABLE 合并（显式优先）；实测 HOST_INVENTORY total=707 reads=328 writes=379 mappedWrites=372 unmappedWrites=7（仅 /api/rbac 控制面），onboarding check facet-host 656/656 0 错、全量 21 服务 1672 动作 0 错 18 warn（缺扫码仓），测试 99 tests/98 pass/1 skip/0 fail。本轮进主干，生产镜像仍为 sha-9682109，随下次发布生效。
+  - version: 27
+    date: 2026-12-25
+    note: "角色细化 + research 解除 BLOCKED（fix 车道）：17 个领域服务清单新增真实业务角色（agriculture/restaurant/hotel/ecommerce/juchuang/knowledge/lex/open-data-control/file-service/shilun/zhengxin/zhesi/edu-lti/shop-directory/paper-trading/wanxing/wire），research 角色细化为 viewer/alert_operator/dashboard_editor/analyst/admin，acp-chat 增 reviewer 18；新增 test/rbac-business-roles.test.mjs 锁角色契约。新增 scripts/rbac-research-upstream.mjs（node:sqlite 薄 REST façade，读写 DAAS SQLite 副本、空库自动建表种子、9 端点），research 切 enforce+identity.require=true 并接入 scripts/rbac-local-stack.mjs（上游 8247/代理 3268/复制 DAAS 副本/verifyResearchRoles），写探针优先选 create/update/delete 变更动作；实测 onboarding check 21 服务/1672 动作/0 错，测试 103/102 pass/1 skip/0 fail，LOCAL_STACK_VERIFY 18/18 + ERP 6/6 + RESEARCH 9/9；生产仍为 sha-9682109，随下次发布生效。"
+  - version: 28
+    date: 2026-12-25
+    note: "zhesi 切 enforce（fix 车道）：rbac/services/zhesi.json 从 shadow 切 enforce + identity.require=true；scripts/rbac-local-stack.mjs 新增 verifyZhesiRoles() 6 用例并接入 up/verify；实测 LOCAL_STACK_VERIFY 19/19 passed、ZHESI_ROLE_SEPARATION 6/6 passed，19 个外部服务清单全部 enforce；生产仍为 sha-9682109，随下次发布生效。"
+  - version: 29
+    date: 2026-12-25
+    note: "生产发布 + 镜像治理资产补齐（fix + paas-release 车道）：公开快照 28ab2aa（platform/agent-runner 运行中）与后继快照 3371148（facet，含 28ab2aa 全部 RBAC + facet-pg COLLATE 修）上线；部署仓 9cc3c2d3 → a104a626 → d0e03f46（补 facet.yaml 的 imagePullSecrets harbor-finddata-pull，修新镜像长期 PodInitializing），ArgoCD 同步后 platform 2/2、facet 1/1 Running 并完成 Pod 内文件/公网 200·401 实证；Dockerfile runtime 阶段新增 COPY /app/rbac ./rbac 并加 test/rbac-image-manifests.test.mjs，Pod 内可直接复跑 rbac-onboarding check/domains；docs/rbac-service-onboarding.md 6.23 与 fix-log/特别处置第三十轮同步记录。仍待：入口签发方接签票并切 RBAC_IDENTITY_REQUIRE=1（公网/多租户入口），facet-host 清单切 enforce 按 rbac_settings 推进。"
+  - version: 30
+    date: 2026-12-25
+    note: "Coding 工作区 acp-chat 切 enforce（fix 车道）：rbac/services/acp-chat.json mode/rollout.stage=enforce、identity.require=true（最后一份内部 shadow 服务；宿主 rbacMiddleware 内建强制，不走代理）；scripts/rbac-local-stack.mjs 纳 HOST_INTERNAL_SERVICES=[acp-chat] 落 113 条角色策略并新增 verifyAcpChatRoles() 6 用例（viewer 改文件/规则审核 403，coder 改文件 400 PATH_INVALID+verdict=allow，reviewer 规则审核 400 REVIEW_TARGET_REQUIRED+verdict=allow）；实测 LOCAL_STACK_VERIFY 19/19、ACP_CHAT_ROLE_SEPARATION 6/6；并行提交 d63c095 引入的 packages/facet-kernel/src/index.js 重复导出 capabilityAttribution 已由并行提交 62f2b1aac5 修复，本地栈 Facet 3270 启动验证正常。facet-host 仍 shadow（宿主运行档由 rbac_settings 控制），入口签票仍待。"
+  - version: 31
+    date: 2026-12-25
+    note: "补齐 Tide 可追溯故事：新增 us-rbac-acp-chat-enforce（Coding 工作区 acp-chat 切 enforce + 角色隔离 6/6）与 us-rbac-runtime-image-assets（生产发布 platform sha-28ab2aa / facet facet-3371148、facet imagePullSecrets 修复、Dockerfile runtime COPY rbac/ 与契约测试）；仍按 fix 车道不新建 openspec change（现有 change 仅归档的 agent-rbac-decision-point），后续入口签票与严格模式再立正式 change。"
+  - version: 32
+    date: 2026-12-26
+    note: "正式 change agent-rbac-entry-identity 落地与生产发布复检（deep 车道）：入口签发模块 lib/rbac-entry-issuer.js + facet POST /api/rbac/identity/sign + RBAC_IDENTITY_REQUIRE=1 严格模式与人类会话修复，真实进程 E2E ENTRY_IDENTITY_CHECK ok=10 fail=0；RBAC 测试 119/118 pass/1 skip、onboarding acp-chat 40/40、openspec strict 通过。生产发布：platform 镜像 sha-619a289（源 gitee/main ca8ce19260）运行于 platform 2/2、agent-runner-c 1/1、agent-runner-serving 1/1；首次 Pod 内复检发现 facet 独立片 Dockerfile.facet 漏 COPY /app/rbac（rbac-onboarding check 报服务清单目录不存在），补 Dockerfile.facet COPY /app/rbac 并加契约测试锁住（test/rbac-image-manifests.test.mjs 3 pass），快照 126f6db 出 facet:facet-126f6db 回灌 ccr（digest sha256:9e81f150dbe2d440d11db841a1d9d2cb74288bd149505e7b670acf074ee9eaa2），部署仓 ce469c22 滚清单并镜像 gitee；生产复检：四 Deployment 就绪、facet Pod 内 HAS_RBAC_ASSETS + RBAC_ONBOARDING_CHECK OK services=1 actions=40 errors=0、facet /api/health 200 与 /api/rbac/settings 401、platform /healthz 200 与 /api/rbac/catalog 401、facet /api/rbac/catalog 401；tasks.md 4.1 已勾，change 归档。生产未默认开启 RBAC_IDENTITY_REQUIRE=1（未配置密钥，保持兼容档；入口签发方接入时再按文档配置）。"
+  - version: 33
+    date: 2026-12-26
+    note: "生产严格身份模式启用与 token-only 只读面修复（fix 车道）：platform-secrets 增 RBAC_IDENTITY_SECRET/RBAC_IDENTITY_REQUIRE=1，facet-secrets 增 RBAC_ENTRY_ISSUER_TOKEN；facet:facet-c4522e1、platform:sha-c4522e1 生产就绪，公网 health 200；签票 200、裸头/伪造票 401、合法票 authorize 200 default-deny、写路由 403 RBAC_DENIED，rbac_decisions 落三条审计 row。发现并修复 requireUser 对 token-only 主体返回 null 导致 GET /api/rbac/* 挂起，commit cbd74628f9 已在 gitee/main，严格模式回归 6/6；当前生产镜像 c4522e1 尚未含该修复。生产 rbac_policies=0，开发角色策略待导入；facet-host/law-bench 仍 shadow。新增故事 us-rbac-entry-identity-live。"
+  - version: 34
+    date: 2026-12-26
+    note: "token-only GET 修复上生产 + acp-chat 角色策略播种（fix + paas-release 车道）：公开快照 744546d 出 facet:facet-744546d（ccr digest sha256:833d652777c1b1c1eac1caf84999b44c9d62414abbd17c4fa6e28b6c0e101fdf），部署仓 bb4a6cd3 滚 facet.yaml，ArgoCD 同步后 facet 1/1、公网 health 200；Pod 内 GET /api/rbac/settings|catalog|policies 全部 200 不挂起（require=true）；新增 scripts/rbac-policy-seed.mjs + 单测 1/1，生产播种 acp-chat 113 条策略、复跑幂等 added=0；实证 viewer 读 allow/写 rule-publish deny、coder 写 file-write allow/写 rule-publish deny。生产 facet-host 1626 条角色策略已播种且复跑幂等，viewer 读 allow/operator 写 allow/viewer 同写 deny；边界：rbac_settings=0、law-bench 仍 shadow。"
+  - version: 35
+    date: 2026-12-26
+    note: "law-bench 真实 app 切 enforce + facet-host 清单切 enforce（fix 车道）：rbac/services/law-bench.json mode/rollout.stage=enforce、identity.require=true（252 动作/5 角色，RBAC_REPOS_ROOT=/Users/chengsishi/finddata check -> actions=252 roles=5 scan=252/252 errors=0 warnings=0）；真实 law-bench FastAPI app（本地副本库 law_bench_rbac_test，真实 Logto 可达）+ 独立 Facet 3270（687 条 law-bench 策略）+ rbac-proxy 3290 完成 shadow 观察与 enforce 实证：viewer GET 200 allow、viewer POST 403 RBAC_DENIED 且 rubrics 95->95/目标行 0、operator POST 201 落库 1、无/坏凭证 401、lawyer 临时代理策略 add 后 201 落库 1 且 DELETE 策略后下一请求 403 目标行 0；shadow 下 viewer POST 201 但 verdict=deny 并落 business-api:law-bench 裁决日志。facet-host 清单与生成器默认 enforce（663 动作=346 写+317 读，新增 /api/voice/captures/:id/minutes），test/rbac-host-wire.test.mjs + test/rbac-image-manifests.test.mjs 7/7 pass，onboarding facet-host OK actions=663 errors=0 warnings=0；docs/rbac-service-onboarding.md 6.29、law-workbench.yaml 已同步。新增故事 us-rbac-law-bench-enforce。边界：law-bench 实证在本地恢复副本库完成；生产 facet-host 663 策略补种与 rbac_settings 显式 deny 另记 6.30。"
+  - version: 36
+    date: 2026-12-26
+    note: "生产 rbac_settings 显式落库 + facet-host/law-bench 策略补齐（fix 车道）：生产 facet-12e500f ready=1、公网 health 200；admin 短票 POST /api/rbac/settings {defaultEffect:deny} 200，回读 updatedBy=agent:rbac-settings-check updatedAt=2026-12-25T20:24:18.019Z，不再依赖无行 fallback；rbac-policy-seed 对 acp-chat,facet-host 首次 added=17 present=1739、复跑 added=0 present=1756；对 acp-chat,facet-host,law-bench 首次 added=687 present=1756、复跑 added=0 present=2443 failed=0；生产公网 authorize 实证 viewer 读 law-bench get-api-rubrics allow、viewer 写 post-api-rubrics deny、operator 读/写均 allow；本地栈已纳入 law-bench 真实 app 并实测 LOCAL_STACK_VERIFY 20/20 passed；docs/rbac-service-onboarding.md 6.30 同步。"
+  - version: 37
+    date: 2026-12-26
+    note: "生产 facet 镜像滚入 RBAC enforce 清单（paas-release + fix 车道）：公开快照 79eb307（paas HEAD 41b6769b03，含 RBAC 4f2c1b52c2）经 facet-image run 51845347291 出片 facet-79eb307 并回灌 ccr（raw manifest sha256:f6e286c6b88847571db81d52eef0dcbe8cff89404a64b0c48ae930f163974405）；部署仓 all-services/prod/facet.yaml:127 bump facet-9db02f6→facet-79eb307（commit 49b6e53，github+gitee），ArgoCD 同步 revision 49b6e535b8；生产 facet-6486657d78-7s5vq 1/1 Running，Pod 内 law-bench/facet-host 清单 mode=enforce/identity.require=true 动作 252/663、acp-chat check internal/enforce 40/40；公网 health 200、settings defaultEffect=deny/fallback=deny/identityRequire=true、active policies 2443、seed dry-run added=0、authorize viewer 读 allow/写 deny、operator 读/写 allow；docs/rbac-service-onboarding.md 6.31 同步。边界：law-bench 生产域名仍未挂 rbac-proxy，真实请求拦截实证在本地副本库+本地栈。"
+  - version: 38
+    date: 2026-12-26
+    note: "知验台 RBAC 服务标识切 zhiyantai（全链路重命名阶段 1）：rbac/services/law-bench.json → zhiyantai.json，service=zhiyantai、title=知验台 API、audience=zhiyantai、baseUrlEnv=ZHIYANTAI_API_URL，enforce/252 动作不变；onboarding-sources 与 rbac/domains 的 service 引用同步（领域 id 暂留 law-workbench）；本地栈服务项/key/DSN 兼容改 zhiyantai；check zhiyantai OK actions=252 scan=252/252 0 错误，local-stack + image-manifests 单测 8/8；旧 law-bench 策略保留回滚，待 facet 新镜像滚动后补种 zhiyantai 687 条；docs/rbac-service-onboarding.md 6.32 同步。"

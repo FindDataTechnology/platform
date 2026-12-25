@@ -149,7 +149,7 @@ test("renderUsage keeps the long notes tail (content unchanged by the split)", (
   }
   assert.ok(text.includes("说明：安装即版本快照（不产生订阅）；MCP 需 registry 账号凭据，端点仅打印。"), "the legacy tail line is still present");
   // …and the tide subcommand note now closes the notes block.
-  assert.ok(text.trimEnd().includes("facet tide <status|list|show|events|dispatch|ask>"), "tide note appended");
+  assert.ok(text.trimEnd().includes("facet tide <status|list|show|events|dispatch|ask|flow|closeout>"), "tide note appended");
   cli.setLocale("en");
 });
 

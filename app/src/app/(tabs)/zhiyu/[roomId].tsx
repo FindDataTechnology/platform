@@ -12,6 +12,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import * as Clipboard from "expo-clipboard";
+import { Markdown } from "@/components/Markdown";
 import {
   applyIncoming,
   applyOlder,
@@ -204,6 +205,12 @@ export default function ZhiyuRoomScreen() {
   );
 
   const rows = useMemo(() => screen.rows.filter(isRenderableRow), [screen.rows]);
+  const listRef = useRef<FlatList<RoomScreenState["rows"][number]>>(null);
+  // A room opens on its newest rows (the tail), not on the oldest row of the
+  // window. Stay pinned to the bottom while the user is there; once they scroll
+  // up to load earlier, prepended rows must not yank the viewport back down
+  // (maintainVisibleContentPosition keeps row 31 anchored while 11..30 arrive).
+  const stickToBottom = useRef(true);
   const connNote = connectionNote(screen.transport);
   const presence = useMemo(
     () => presenceLine(members.map((m) => ({ id: m.id, display: m.display, kind: m.kind, presence: m.presence }))),
@@ -218,10 +225,20 @@ export default function ZhiyuRoomScreen() {
       {loadError ? <Text testID="app-zy-load-error" style={styles.error}>{loadError}</Text> : null}
 
       <FlatList
+        ref={listRef}
         testID="app-zy-stream"
         data={rows}
         keyExtractor={(r) => String(r.seq)}
         contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 8 }}
+        maintainVisibleContentPosition={{ minIndexForVisible: 1 }}
+        scrollEventThrottle={16}
+        onScroll={(e) => {
+          const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+          stickToBottom.current = contentSize.height - (contentOffset.y + layoutMeasurement.height) < 80;
+        }}
+        onContentSizeChange={() => {
+          if (stickToBottom.current) listRef.current?.scrollToEnd({ animated: false });
+        }}
         ListHeaderComponent={
           screen.hasOlder ? (
             <Pressable testID="app-zy-load-earlier" onPress={() => void loadEarlier()}>
@@ -236,14 +253,13 @@ export default function ZhiyuRoomScreen() {
             testID={`app-zy-msg-${item.seq}`}
             style={{ marginBottom: 10, alignItems: item.kind === "agent" ? "flex-start" : "flex-end" }}
           >
-            <Text
-              style={[
-                styles.bubble,
-                item.kind === "agent" ? { backgroundColor: palette.codeBg } : { backgroundColor: "#DBEAFE" },
-              ]}
-            >
-              {item.content}
-            </Text>
+            {item.kind === "agent" ? (
+              <View testID={`app-zy-msg-md-${item.seq}`} style={styles.agentBubble}>
+                <Markdown text={item.content} />
+              </View>
+            ) : (
+              <Text style={[styles.bubble, { backgroundColor: "#DBEAFE" }]}>{item.content}</Text>
+            )}
           </View>
         )}
       />
@@ -335,6 +351,7 @@ const styles = StyleSheet.create({
   info: { paddingHorizontal: 16, paddingVertical: 6, fontSize: 12, color: palette.primary },
   error: { paddingHorizontal: 16, paddingVertical: 6, fontSize: 12, color: palette.danger },
   bubble: { maxWidth: "80%", paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8, fontSize: 15, color: palette.ink },
+  agentBubble: { maxWidth: "86%", paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8, backgroundColor: palette.codeBg },
   input: {
     flex: 1,
     minWidth: 0,

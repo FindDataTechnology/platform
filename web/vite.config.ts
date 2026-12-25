@@ -24,21 +24,6 @@ export default defineConfig({
       "@ds/blocks": path.resolve(import.meta.dirname, "src/ds/blocks"),
       "@ds/recipes": path.resolve(import.meta.dirname, "src/components/ui/recipes.ts"),
       "@": path.resolve(import.meta.dirname, "src"),
-      // The package's exports point at dist (npm-consumer form). Until the
-      // bootstrap publish lands, this tree has no dist — resolve to source.
-      // Remove both this alias and the tsconfig path after the publish.
-      "@finddatatechnology/facet-components/styles.css": path.resolve(
-        import.meta.dirname, "../packages/facet-components/src/styles.css",
-      ),
-      "@finddatatechnology/facet-components": path.resolve(
-        import.meta.dirname, "../packages/facet-components/src/index.ts",
-      ),
-      // facet-components' source imports @base-ui/react; Node/vite resolves it
-      // from THAT file's tree (packages/facet-components has no node_modules),
-      // which never reaches web/node_modules — the alias must point there or
-      // the build dies "Rollup failed to resolve import" (2026-12-22 run
-      // 50863665301). Prefix alias so subpaths (/dialog, /menu…) resolve inside.
-      "@base-ui/react": path.resolve(import.meta.dirname, "node_modules/@base-ui/react"),
     },
   },
   base: "/",

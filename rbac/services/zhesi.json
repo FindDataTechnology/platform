@@ -1,0 +1,290 @@
+{
+  "schema": "rbac-service/v1",
+  "service": "zhesi",
+  "title": "哲思（立场与综合）API",
+  "description": "哲思立场卡、综合、循环与契约 API 全量路由。",
+  "domain": "gov-politics",
+  "kind": "external",
+  "owner": "gov-politics",
+  "mode": "enforce",
+  "rollout": {
+    "stage": "enforce",
+    "since": "2026-12-25",
+    "target": "enforce"
+  },
+  "identity": {
+    "require": true,
+    "audience": "zhesi"
+  },
+  "upstream": {
+    "baseUrlEnv": "ZHESI_API_URL",
+    "repo": "fd-zhesi"
+  },
+  "guard": {
+    "unmatched": "deny"
+  },
+  "scan": {
+    "repo": "fd-zhesi",
+    "files": [
+      "server/fd_zhesi_api/cards.py",
+      "server/fd_zhesi_api/contract.py",
+      "server/fd_zhesi_api/loops.py",
+      "server/fd_zhesi_api/main.py",
+      "server/fd_zhesi_api/synthesis.py"
+    ],
+    "framework": "fastapi",
+    "exclude": [
+      "/health",
+      "/healthz",
+      "/api/version",
+      "/.well-known/*",
+      "/metrics",
+      "/openapi.json",
+      "/docs",
+      "/redoc"
+    ]
+  },
+  "actions": [
+    {
+      "name": "get-api-v1-cards-annals",
+      "title": "GET /api/v1/cards/annals",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/cards/annals"
+    },
+    {
+      "name": "get-api-v1-cards-compare",
+      "title": "GET /api/v1/cards/compare",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/cards/compare"
+    },
+    {
+      "name": "post-api-v1-cards-argdown",
+      "title": "POST /api/v1/cards/argdown",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/cards/argdown"
+    },
+    {
+      "name": "get-api-v1-cards-card-id",
+      "title": "GET /api/v1/cards/{card_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/cards/{card_id}"
+    },
+    {
+      "name": "post-api-v1-cards-card-id-argument",
+      "title": "POST /api/v1/cards/{card_id}/argument",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/cards/{card_id}/argument"
+    },
+    {
+      "name": "get-api-v1-cards-card-id-argdown",
+      "title": "GET /api/v1/cards/{card_id}/argdown",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/cards/{card_id}/argdown"
+    },
+    {
+      "name": "post-api-v1-cards-card-id-objection",
+      "title": "POST /api/v1/cards/{card_id}/objection",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/cards/{card_id}/objection"
+    },
+    {
+      "name": "post-api-v1-cards-card-id-response",
+      "title": "POST /api/v1/cards/{card_id}/response",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/cards/{card_id}/response"
+    },
+    {
+      "name": "post-api-v1-cards-card-id-change",
+      "title": "POST /api/v1/cards/{card_id}/change",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/cards/{card_id}/change"
+    },
+    {
+      "name": "post-api-v1-grants",
+      "title": "POST /api/v1/grants",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/grants"
+    },
+    {
+      "name": "get-api-v1-contract-cards",
+      "title": "GET /api/v1/contract/cards",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/contract/cards"
+    },
+    {
+      "name": "post-api-v1-ask",
+      "title": "POST /api/v1/ask",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/ask"
+    },
+    {
+      "name": "post-api-v1-debate-strongest-objection",
+      "title": "POST /api/v1/debate/strongest-objection",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/debate/strongest-objection"
+    },
+    {
+      "name": "post-api-v1-synthesis-project",
+      "title": "POST /api/v1/synthesis/project",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/synthesis/project"
+    },
+    {
+      "name": "get-api-v1-synthesis-projections",
+      "title": "GET /api/v1/synthesis/projections",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/synthesis/projections"
+    },
+    {
+      "name": "post-api-v1-synthesis-detect-tensions",
+      "title": "POST /api/v1/synthesis/detect-tensions",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/synthesis/detect-tensions"
+    },
+    {
+      "name": "get-api-v1-synthesis-tensions",
+      "title": "GET /api/v1/synthesis/tensions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/synthesis/tensions"
+    },
+    {
+      "name": "post-api-v1-synthesis-tensions-178459",
+      "title": "POST /api/v1/synthesis/tensions/{tension_id}/status",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/synthesis/tensions/{tension_id}/status"
+    },
+    {
+      "name": "post-api-v1-synthesis-tensions-9d59d1",
+      "title": "POST /api/v1/synthesis/tensions/{tension_id}/confirm",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/synthesis/tensions/{tension_id}/confirm"
+    },
+    {
+      "name": "post-api-v1-synthesis-tensions-e2dd11",
+      "title": "POST /api/v1/synthesis/tensions/{tension_id}/ignore",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/synthesis/tensions/{tension_id}/ignore"
+    }
+  ],
+  "roles": [
+    {
+      "id": "viewer",
+      "title": "只读",
+      "actions": [
+        "get-api-v1-cards-annals",
+        "get-api-v1-cards-compare",
+        "get-api-v1-cards-card-id",
+        "get-api-v1-cards-card-id-argdown",
+        "get-api-v1-contract-cards",
+        "get-api-v1-synthesis-projections",
+        "get-api-v1-synthesis-tensions"
+      ]
+    },
+    {
+      "id": "operator",
+      "title": "操作员（不可删除）",
+      "actions": [
+        "get-api-v1-cards-annals",
+        "get-api-v1-cards-compare",
+        "post-api-v1-cards-argdown",
+        "get-api-v1-cards-card-id",
+        "post-api-v1-cards-card-id-argument",
+        "get-api-v1-cards-card-id-argdown",
+        "post-api-v1-cards-card-id-objection",
+        "post-api-v1-cards-card-id-response",
+        "post-api-v1-cards-card-id-change",
+        "post-api-v1-grants",
+        "get-api-v1-contract-cards",
+        "post-api-v1-ask",
+        "post-api-v1-debate-strongest-objection",
+        "post-api-v1-synthesis-project",
+        "get-api-v1-synthesis-projections",
+        "post-api-v1-synthesis-detect-tensions",
+        "get-api-v1-synthesis-tensions",
+        "post-api-v1-synthesis-tensions-178459",
+        "post-api-v1-synthesis-tensions-9d59d1",
+        "post-api-v1-synthesis-tensions-e2dd11"
+      ]
+    },
+    {
+      "id": "admin",
+      "title": "管理员",
+      "actions": [
+        "*"
+      ]
+    },
+    {
+      "id": "debater",
+      "title": "辩手",
+      "actions": [
+        "get-api-v1-cards-annals",
+        "get-api-v1-cards-compare",
+        "post-api-v1-cards-argdown",
+        "get-api-v1-cards-card-id",
+        "post-api-v1-cards-card-id-argument",
+        "get-api-v1-cards-card-id-argdown",
+        "post-api-v1-cards-card-id-objection",
+        "post-api-v1-cards-card-id-response",
+        "post-api-v1-cards-card-id-change",
+        "get-api-v1-contract-cards",
+        "post-api-v1-ask",
+        "post-api-v1-debate-strongest-objection",
+        "get-api-v1-synthesis-projections",
+        "get-api-v1-synthesis-tensions"
+      ]
+    },
+    {
+      "id": "synthesis_editor",
+      "title": "综合编辑",
+      "actions": [
+        "get-api-v1-cards-annals",
+        "get-api-v1-cards-compare",
+        "post-api-v1-cards-argdown",
+        "get-api-v1-cards-card-id",
+        "get-api-v1-cards-card-id-argdown",
+        "get-api-v1-contract-cards",
+        "post-api-v1-synthesis-project",
+        "get-api-v1-synthesis-projections",
+        "post-api-v1-synthesis-detect-tensions",
+        "get-api-v1-synthesis-tensions",
+        "post-api-v1-synthesis-tensions-178459",
+        "post-api-v1-synthesis-tensions-9d59d1",
+        "post-api-v1-synthesis-tensions-e2dd11"
+      ]
+    },
+    {
+      "id": "grant_operator",
+      "title": "授权管理员",
+      "actions": [
+        "get-api-v1-cards-annals",
+        "get-api-v1-cards-compare",
+        "get-api-v1-cards-card-id",
+        "get-api-v1-cards-card-id-argdown",
+        "post-api-v1-grants",
+        "get-api-v1-contract-cards",
+        "get-api-v1-synthesis-projections",
+        "get-api-v1-synthesis-tensions"
+      ]
+    }
+  ]
+}

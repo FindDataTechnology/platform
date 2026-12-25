@@ -172,6 +172,20 @@ jobs:
       - name: Prebuild native project
         working-directory: app
         run: npx expo prebuild --platform android --no-install
+      - name: Raise Gradle JVM memory for release build
+        working-directory: app/android
+        run: |
+          # Expo prebuild defaults to 2 GiB heap / 512 MiB metaspace. The
+          # release module graph now exhausts metaspace during lint/compile
+          # (run 51809437208: OOM at 10m then hung until the 60m timeout).
+          # Ubuntu runners have 16 GiB RAM; give Gradle enough to finish.
+          JVMARGS='org.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=1G -Dfile.encoding=UTF-8'
+          if grep -q '^org.gradle.jvmargs=' gradle.properties; then
+            sed -i "s|^org.gradle.jvmargs=.*|$JVMARGS|" gradle.properties
+          else
+            echo "$JVMARGS" >> gradle.properties
+          fi
+          grep '^org.gradle.jvmargs=' gradle.properties
       # Emulator-only artifact: x86_64 alone (all-ABI compiles the NDK C++
       # four times and died on disk, run 38130545504). This lane is the reason
       # app-build.yml does per-ABI packages through the SAME knob
@@ -259,6 +273,23 @@ jobs:
       (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
     needs: [apk, android-preflight]
     runs-on: ubuntu-latest
+    # The zhiyu gateway mock mounts the REAL room kernel, whose persistence is
+    # PostgreSQL-only now (SQLite fallback removed). Give this job a throwaway
+    # PG service for that mock; the cell mocks above stay untouched.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: zhiyu_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -348,11 +379,16 @@ jobs:
             #    token persists in AsyncStorage, and this lane must pair against
             #    9413 rather than inherit 9411's instance.
             mkdir -p /tmp/zy-mock/data
-            (PORT=9413 HOST=0.0.0.0 MOCK_DATA_DIR=/tmp/zy-mock/data nohup node e2e/zhiyu-gateway-mock.mjs > /tmp/zy-mock/out.json 2>&1 &)
+            (ZHIYU_TEST_PG_URL=postgresql://postgres:postgres@127.0.0.1:5432/zhiyu_test PORT=9413 HOST=0.0.0.0 MOCK_DATA_DIR=/tmp/zy-mock/data nohup node e2e/zhiyu-gateway-mock.mjs > /tmp/zy-mock/out.json 2>&1 &)
             for i in $(seq 1 60); do grep -q '"roomId"' /tmp/zy-mock/out.json && break; sleep 1; done
             cat /tmp/zy-mock/out.json
+            if ! grep -q '"roomId"' /tmp/zy-mock/out.json; then echo "zhiyu mock failed to start"; exit 1; fi
             adb shell pm clear com.finddata.platform
-            (cd app && MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 $HOME/.maestro/bin/maestro test -e OUTPUT_INSTANCE=http://10.0.2.2:9413 -e PAIRING_CODE=$(python3 -c 'import json;print(json.load(open("/tmp/zy-mock/out.json"))["code"])') .maestro/zhiyu.yaml) || { adb exec-out screencap -p > /tmp/zy-mock/fail.png; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/zy-mock/ui.xml >/dev/null 2>&1; adb logcat -d > /tmp/zy-mock/logcat.txt; exit 1; }
+            # Every line in this action is its own sh -c (shell vars do not
+            # carry across lines): resolve the bind code inline in the same
+            # subshell that launches Maestro. Run 51842160779 failed because
+            # ZY_CODE was assigned on a previous line and expanded to empty.
+            (cd app && ZY_CODE=$(python3 -c 'import json; objs=[json.loads(l) for l in open("/tmp/zy-mock/out.json") if l.strip().startswith("{")]; print(objs[-1]["code"])') && MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 $HOME/.maestro/bin/maestro test -e OUTPUT_INSTANCE=http://10.0.2.2:9413 -e PAIRING_CODE="$ZY_CODE" .maestro/zhiyu.yaml) || { adb exec-out screencap -p > /tmp/zy-mock/fail.png; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/zy-mock/ui.xml >/dev/null 2>&1; adb logcat -d > /tmp/zy-mock/logcat.txt; exit 1; }
             # 6) Room attachments (openspec: zhiyu-room-attachments-and-voice):
             #    the fixture the APK's EXPO_PUBLIC_E2E_ATTACHMENT names. Pushed
             #    AFTER the room flow so a missing fixture cannot fail that one;
@@ -361,7 +397,7 @@ jobs:
             #    descriptor) → server extraction → chip terminal state → send.
             printf 'maestro attachment fixture\n' | adb shell "cat > /data/local/tmp/maestro-attachment.txt"
             adb shell pm clear com.finddata.platform
-            (cd app && MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 $HOME/.maestro/bin/maestro test -e OUTPUT_INSTANCE=http://10.0.2.2:9413 -e PAIRING_CODE=$(python3 -c 'import json;print(json.load(open("/tmp/zy-mock/out.json"))["code"])') .maestro/zhiyu-attachment.yaml) || { adb exec-out screencap -p > /tmp/zy-mock/att-fail.png; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/zy-mock/att-ui.xml >/dev/null 2>&1; adb logcat -d > /tmp/zy-mock/att-logcat.txt; exit 1; }
+            (cd app && ZY_CODE=$(python3 -c 'import json; objs=[json.loads(l) for l in open("/tmp/zy-mock/out.json") if l.strip().startswith("{")]; print(objs[-1]["code"])') && MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 $HOME/.maestro/bin/maestro test -e OUTPUT_INSTANCE=http://10.0.2.2:9413 -e PAIRING_CODE="$ZY_CODE" .maestro/zhiyu-attachment.yaml) || { adb exec-out screencap -p > /tmp/zy-mock/att-fail.png; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/zy-mock/att-ui.xml >/dev/null 2>&1; adb logcat -d > /tmp/zy-mock/att-logcat.txt; exit 1; }
       - name: Upload logs on failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -443,8 +479,38 @@ jobs:
               build | tail -20)
           APP=$(find app/ios/build/Build/Products/Release-iphonesimulator -maxdepth 1 -name "*.app" | head -1)
           echo "app bundle: $APP"
-          xcrun simctl boot "iPhone 16" || true
-          xcrun simctl install booted "$APP"
+          # CODE_SIGNING_ALLOWED=NO leaves the simulator bundle with no
+          # application-identifier / keychain-access-groups entitlement, so
+          # ExpoSecureStore throws KeyChainException (-34018) before pairing
+          # can load the device identity (run 51842160779: [pair] network
+          # failure). Ad-hoc sign the simulator app with the base keychain
+          # entitlement; simulators accept ad-hoc signatures.
+          cat > /tmp/ios-sim.entitlements <<'ENTITLEMENTS'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>application-identifier</key>
+            <string>com.finddata.platform</string>
+            <key>keychain-access-groups</key>
+            <array>
+              <string>com.finddata.platform</string>
+            </array>
+          </dict>
+          </plist>
+          ENTITLEMENTS
+          codesign --force --deep --sign - --entitlements /tmp/ios-sim.entitlements "$APP"
+          echo "app entitlements:"
+          codesign -d --entitlements :- "$APP" 2>&1 | head -30
+          # Runner images roll Xcode/iOS runtimes forward; a hard-coded
+          # "iPhone 16" died with "Invalid device or device pair / No devices
+          # are booted" on macos-latest (2026-12-25). Pick any available
+          # iPhone simulator and target it explicitly instead of "booted".
+          DEVICE_UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; devs=[d for g in json.load(sys.stdin)["devices"].values() for d in g]; ip=[d for d in devs if d.get("isAvailable", True) and d.get("name","").startswith("iPhone")]; print(sorted(ip, key=lambda d: d["name"])[0]["udid"])')
+          echo "simulator device: $DEVICE_UDID"
+          xcrun simctl boot "$DEVICE_UDID" || true
+          xcrun simctl bootstatus "$DEVICE_UDID" -b
+          xcrun simctl install "$DEVICE_UDID" "$APP"
           # Mock instance + fresh bind code (5-minute TTL). The Release build
           # bundles its JS — no Metro needed; the simulator reaches the host
           # through plain localhost.
@@ -463,6 +529,32 @@ jobs:
           CODE=$(python3 -c 'import json;print(json.load(open("/tmp/app-mock/code.json"))["code"])')
           export PATH="$HOME/.maestro/bin:$PATH"
           cd app
-          maestro test -e OUTPUT_INSTANCE=http://127.0.0.1:9411 -e PAIRING_CODE="$CODE" .maestro/pairing.yaml
-          maestro test .maestro/tabs.yaml
-          maestro test .maestro/language-switch.yaml
+          # Capture UI/log evidence on failure; without it the macOS runner
+          # tears down Maestro's debug dir and pairing failures are blind.
+          fail_art() {
+            mkdir -p "$GITHUB_WORKSPACE/ios-art/maestro-tests"
+            xcrun simctl io "$DEVICE_UDID" screenshot "$GITHUB_WORKSPACE/ios-art/fail.png" || true
+            xcrun simctl spawn "$DEVICE_UDID" log show --last 4m --style compact \
+              --predicate 'eventMessage CONTAINS "[pair]" OR processImagePath CONTAINS "platform"' \
+              > "$GITHUB_WORKSPACE/ios-art/simulator.log" 2>&1 || true
+            cp -R "$HOME/.maestro/tests"/. "$GITHUB_WORKSPACE/ios-art/maestro-tests/" 2>/dev/null || true
+            cp -R /tmp/app-mock "$GITHUB_WORKSPACE/ios-art/app-mock" 2>/dev/null || true
+            cp ios/build/Build/Products/Release-iphonesimulator/*.app/Info.plist "$GITHUB_WORKSPACE/ios-art/Info.plist" 2>/dev/null || true
+          }
+          run_flow() {
+            if ! maestro test "$@"; then
+              fail_art
+              exit 1
+            fi
+          }
+          run_flow -e OUTPUT_INSTANCE=http://127.0.0.1:9411 -e PAIRING_CODE="$CODE" .maestro/pairing.yaml
+          run_flow .maestro/tabs.yaml
+          run_flow .maestro/language-switch.yaml
+      - name: Upload iOS failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-lane-logs
+          path: ios-art/
+          retention-days: 7
+          if-no-files-found: ignore

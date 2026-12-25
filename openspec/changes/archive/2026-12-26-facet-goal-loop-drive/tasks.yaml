@@ -1,0 +1,147 @@
+# 机器可读任务计划 —— tasks.md 是人读投影；本轮无 token 不开波次，由 MainAgent 走 Tide 特殊流程自实现自验。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-goal-loop-drive
+    files:
+      - lib/goal-loop.js
+      - lib/goal-loop-store.js
+      - lib/goal-loop-controller.js
+      - lib/goal-loop.test.mjs
+      - test/facet-goal-loop-pg.test.mjs
+    acceptance:
+      - id: goal-loop-contract-execution-tests-green
+        kind: command-succeeds
+        command: node --test lib/goal-loop.test.mjs test/facet-goal-loop-pg.test.mjs
+      - id: goal-loop-contract-execution-wired
+        kind: command-succeeds
+        command: |-
+          node -e "const fs=require('fs');const l=fs.readFileSync('lib/goal-loop.js','utf8');for(const k of ['DEFAULT_GOAL_VERIFICATION','DEFAULT_GOAL_EXECUTION','normalizeGoalExecution','normalizeGoalVerification'])if(!l.includes(k))throw new Error('goal-loop missing '+k);const s=fs.readFileSync('lib/goal-loop-store.js','utf8');if(!s.includes('execution JSONB'))throw new Error('store missing execution column');const c=fs.readFileSync('lib/goal-loop-controller.js','utf8');for(const k of ['patchRoundExecution','execution: open.execution'])if(!c.includes(k))throw new Error('controller missing '+k)"
+    cls: codeable
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-goal-loop-drive
+    files:
+      - lib/goal-loop-scanner.js
+      - lib/goal-loop-scanner.test.mjs
+    acceptance:
+      - id: goal-loop-scanner-tests-green
+        kind: command-succeeds
+        command: node --test lib/goal-loop-scanner.test.mjs
+      - id: goal-loop-scanner-schema-wired
+        kind: command-succeeds
+        command: |-
+          node -e "const fs=require('fs');const s=fs.readFileSync('lib/goal-loop-scanner.js','utf8');for(const k of ['GOAL_GAP_SCAN_SCHEMA','goal-loop-gaps/1','scanRepoGaps','change:','story:','skippedExisting'])if(!s.includes(k))throw new Error('scanner missing '+k)"
+    cls: codeable
+
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: facet-goal-loop-drive
+    files:
+      - lib/goal-loop-work-adapter.js
+      - test/facet-goal-loop-drive-pg.test.mjs
+    acceptance:
+      - id: goal-loop-drive-pg-tests-green
+        kind: command-succeeds
+        command: TIDE_ALLOW_PG_IN_TESTS=1 node --test test/facet-goal-loop-drive-pg.test.mjs
+      - id: goal-loop-work-adapter-wired
+        kind: command-succeeds
+        command: |-
+          node -e "const fs=require('fs');const s=fs.readFileSync('lib/goal-loop-work-adapter.js','utf8');for(const k of ['GOAL_WORK_ADAPTER_SCHEMA','goal-loop-work/1','GOAL_DRIVE_SCHEMA','buildGoalRoundWorkCard','driveGoal','awaiting_verification','blocked_no_executor','verify_local','verify_ci'])if(!s.includes(k))throw new Error('adapter missing '+k)"
+    cls: codeable
+
+  - id: "1.4"
+    kind: implement
+    role: tide-implementer
+    change: facet-goal-loop-drive
+    files:
+      - facet/cli/goal-commands.mjs
+      - facet/goal-routes.js
+      - facet/goal-routes.test.mjs
+      - facet/web/public/observability.html
+      - facet/observability-html.test.mjs
+    acceptance:
+      - id: goal-loop-surface-tests-green
+        kind: command-succeeds
+        command: node --test facet/goal-routes.test.mjs facet/observability-html.test.mjs
+      - id: goal-loop-surface-wired
+        kind: command-succeeds
+        command: |-
+          node -e "const fs=require('fs');const c=fs.readFileSync('facet/cli/goal-commands.mjs','utf8');for(const k of ['runGoalScan','runGoalDrive','\"scan\"','\"drive\"','--work-backend','--no-dispatch'])if(!c.includes(k))throw new Error('goal cli missing '+k);const h=fs.readFileSync('facet/web/public/observability.html','utf8');for(const k of ['goalTable','refreshGoals','api/goal/loops','goalerr','ex.localVerify','ex.ciVerify'])if(!h.includes(k))throw new Error('observability missing '+k)"
+    cls: codeable
+
+  - id: "1.5"
+    kind: implement
+    role: tide-implementer
+    change: facet-goal-loop-drive
+    files:
+      - product-blueprints/goal-driven-self-iteration.yaml
+      - openspec/changes/archive/2026-12-26-facet-goal-loop-drive/proposal.md
+      - openspec/changes/archive/2026-12-26-facet-goal-loop-drive/tasks.md
+      - openspec/changes/archive/2026-12-26-facet-goal-loop-drive/tasks.yaml
+      - openspec/changes/archive/2026-12-26-facet-goal-loop-drive/specs/goal-loop/spec.md
+    acceptance:
+      - id: goal-loop-blueprint-strict
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs product-blueprints/goal-driven-self-iteration.yaml --strict
+      - id: goal-loop-drive-change-strict
+        kind: command-succeeds
+        command: openspec validate goal-loop --type spec --strict
+    cls: codeable
+
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: facet-goal-loop-drive
+    needs: ["1.1", "1.2", "1.3", "1.4", "1.5"]
+    files: []
+    acceptance:
+      - id: openspec-strict-zero
+        kind: command-succeeds
+        command: openspec validate goal-loop --type spec --strict
+      - id: spec-scenario-coverage
+        kind: command-succeeds
+        command: |-
+          node -e "const fs=require('fs');const s=fs.readFileSync('openspec/changes/archive/2026-12-26-facet-goal-loop-drive/specs/goal-loop/spec.md','utf8');const req=(s.match(/^### Requirement:/gm)||[]).length;const sc=(s.match(/^#### Scenario:/gm)||[]).length;if(req<4)throw new Error('expected at least 4 requirements, got '+req);if(sc<req)throw new Error('every requirement needs at least 1 scenario')"
+      - id: blueprint-strict
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs product-blueprints/goal-driven-self-iteration.yaml --strict
+      - id: goal-loop-full-tests-green
+        kind: command-succeeds
+        command: TIDE_ALLOW_PG_IN_TESTS=1 node --test lib/goal-loop.test.mjs lib/goal-loop-scanner.test.mjs facet/goal-routes.test.mjs test/facet-goal-loop-pg.test.mjs test/facet-goal-loop-drive-pg.test.mjs facet/observability-html.test.mjs
+    cls: codeable
+
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: facet-goal-loop-drive
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: spec-strict-after-archive
+        kind: command-succeeds
+        command: openspec validate goal-loop --type spec --strict
+      - id: blueprint-strict-verify
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs product-blueprints/goal-driven-self-iteration.yaml --strict
+      - id: goal-loop-full-tests-after-archive
+        kind: command-succeeds
+        command: TIDE_ALLOW_PG_IN_TESTS=1 node --test lib/goal-loop.test.mjs lib/goal-loop-scanner.test.mjs facet/goal-routes.test.mjs test/facet-goal-loop-pg.test.mjs test/facet-goal-loop-drive-pg.test.mjs facet/observability-html.test.mjs
+    cls: codeable
+
+  - id: "3.2"
+    kind: verify
+    role: tide-verifier
+    change: facet-goal-loop-drive
+    needs: ["3.1"]
+    files: []
+    acceptance:
+      - id: goal-loop-runtime-visible-surface
+        kind: command-succeeds
+        command: |-
+          node -e "const fs=require('fs');const h=fs.readFileSync('facet/web/public/observability.html','utf8');if(!h.includes('Goal Loop'))throw new Error('observability Goal Loop panel missing');const c=fs.readFileSync('facet/cli/goal-commands.mjs','utf8');if(!c.includes('facet goal <declare|add-candidate'))throw new Error('goal cli usage missing scan/drive');"
+    cls: codeable

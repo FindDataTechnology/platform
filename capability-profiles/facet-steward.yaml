@@ -1,0 +1,25 @@
+# 能力需求档案：团队/岗位声明「目标 + 必选能力 + 权限申请 + 预算」，
+# 由 Facet 按岗位从统一能力目录装配，不再为每个岗位复制静态 skills / MCP 清单。
+# 解析：facet capability profile resolve --profile capability-profiles/facet-steward.yaml --packs-dir packs
+schema: capability-profile/1
+id: facet-steward
+name: Facet 值守团队（岗位能力需求档案示例）
+roles:
+  - id: proposer
+    goals:
+      - 来了一个新需求，想对齐目标判断该走 deep 还是 demo，然后走全流程
+    required:
+      - tide-guide:tide-explore
+      - tide-guide:tide-goal
+    permissions: []
+    budget:
+      maxTokens: 8000
+  - id: verifier
+    goals:
+      - 对交付做验证，读真实 CI 与线上证据并给出验证结论
+    required:
+      - tide-guide:tide-explore
+      - tide-guide:tide-flow
+    permissions: []
+    budget:
+      maxTokens: 8000

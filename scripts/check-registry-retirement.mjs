@@ -31,6 +31,9 @@ import { isEntrypoint } from './lib/entrypoint.mjs';
 export const LEDGER_PATH = 'docs/registry-retirement-ledger.md';
 export const SCHEMA = 'registry-retirement-ledger/v2';
 export const FRESHNESS_DAYS = 7;
+// collected_at is date-only (UTC midnight); tolerate at most one day of
+// timezone skew before calling a date "in the future".
+export const FUTURE_SKEW_DAYS = 1;
 export const MIN_ROUTES = 30;
 
 // v2 (2026-12-24): the user decided a whole-stack decommission instead of the
@@ -51,6 +54,14 @@ export const DECOMMISSION_EVIDENCE_KEYS = [
   'restore_drill',
   'rollback_anchor',
 ];
+
+// Evidence values must be checkable, not just present: P8 ("数据可恢复性已闭环")
+// rests on the dump's real sha256 and a restore drill that says 0 failed. A
+// placeholder ("abc", "done") satisfied isFilled() while proving nothing, and
+// base_teardown could cite a DIFFERENT dump than the one decommission recorded.
+export const MONGO_SHA256_RE = /^[0-9a-f]{64}$/;
+// "0 failed" / "0 document(s) failed" / "0 failures" — but not "10 failed".
+export const RESTORE_ZERO_FAILED_RE = /(?:^|[^\d])0\s*(?:documents?\s*|document\(s\)\s*)?(?:failed|failures?)\b/i;
 
 // The six faces of design D2. audit_ledger is rank 0 = pilot, not "face 1".
 export const REQUIRED_FACES = [
@@ -126,6 +137,7 @@ export function parseFaceTable(markdown) {
   const header = lines.findIndex((line) => /^##\s/.test(line) && line.includes('六面台账'));
   if (header === -1) return { rows: [], error: 'section "## … 六面台账" not found' };
   const rows = [];
+  let statusCol = -1;
   for (let i = header + 1; i < lines.length; i += 1) {
     const line = lines[i];
     if (/^##\s/.test(line)) break;
@@ -136,9 +148,13 @@ export function parseFaceTable(markdown) {
       .map((cell) => cell.trim());
     if (cells.length < 2) continue;
     if (/^:?-{2,}:?$/.test(cells[0].replace(/\s/g, ''))) continue; // separator row
-    if (cells[0] === '顺位') continue; // header row
+    if (cells[0] === '顺位') {
+      statusCol = cells.findIndex((cell) => cell.includes('状态'));
+      continue; // header row
+    }
     const id = (cells[1].match(/^`([a-z][a-z0-9_]*)`$/) || [])[1] || null;
-    rows.push({ rank: cells[0], id, name: cells[1] });
+    const status = statusCol >= 0 ? cells[statusCol] ?? null : null;
+    rows.push({ rank: cells[0], id, name: cells[1], status });
   }
   return { rows, error: null };
 }
@@ -152,8 +168,15 @@ function rankOf(label) {
 
 // ── validation ─────────────────────────────────────────────────────────────
 
-const isFilled = (value) =>
-  value !== null && value !== undefined && !(typeof value === 'string' && value.trim() === '');
+// A placeholder container ({} / [] / object of empty strings) proves nothing,
+// so "filled" means a non-blank scalar or a container that itself holds one.
+const isFilled = (value) => {
+  if (value === null || value === undefined) return false;
+  if (typeof value === 'string') return value.trim() !== '';
+  if (Array.isArray(value)) return value.some((entry) => isFilled(entry));
+  if (typeof value === 'object') return Object.values(value).some((entry) => isFilled(entry));
+  return true;
+};
 
 function daysBetween(later, earlier) {
   return (later.getTime() - earlier.getTime()) / 86_400_000;
@@ -205,7 +228,11 @@ export function validateLedger(model, { now = new Date() } = {}) {
       });
     }
     // 4. freshness: a measurement older than 7 days must be re-run before it can
-    // decide a retirement (spec: 过期事实触发重测).
+    // decide a retirement (spec: 过期事实触发重测). A date far in the future is
+    // just as untrustworthy: its negative age would never trip E_STALE_FACT, so
+    // a fat-fingered year would look "fresh" indefinitely. A one-day skew is
+    // tolerated because collected_at is date-only (UTC midnight) and `now` may
+    // sit in any timezone.
     if (collected) {
       const age = daysBetween(now, collected);
       if (age > FRESHNESS_DAYS) {
@@ -214,6 +241,14 @@ export function validateLedger(model, { now = new Date() } = {}) {
           `fact ${id} is ${Math.floor(age)} days old (> ${FRESHNESS_DAYS}); re-run ${JSON.stringify(
             fact.command,
           )} and bump collected_at before retiring anything`,
+          { fact: id },
+        );
+      } else if (-age > FUTURE_SKEW_DAYS) {
+        fail(
+          'E_FACT_FUTURE',
+          `fact ${id} collected_at ${fact.collected_at} is ${Math.floor(-age)} days in the future (now ${now
+            .toISOString()
+            .slice(0, 10)}); fix the date before relying on it`,
           { fact: id },
         );
       }
@@ -280,7 +315,7 @@ export function validateLedger(model, { now = new Date() } = {}) {
         if (gates[key] === true) continue;
         if (DECOMMISSION_REQUIRED_GATES.includes(key)) {
           fail(
-            'E_GATE_MISSING',
+            'E_DECOMMISSION',
             `face ${id} is decommissioned but required gate "${key}" (${GATE_LABELS[key]}) is not true`,
             { face: id, field: key },
           );
@@ -451,9 +486,42 @@ export function validateLedger(model, { now = new Date() } = {}) {
         }
         const evidence = decommission.evidence ?? {};
         for (const key of DECOMMISSION_EVIDENCE_KEYS) {
-          if (!isFilled(evidence[key])) {
-            fail('E_DECOMMISSION_EVIDENCE', `decommission.evidence has no ${key}`);
+          const value = evidence[key];
+          // 占位容器（{} / []）或空串都不算证据：每个证据键必须是可读的文字引用。
+          if (typeof value !== 'string' || value.trim() === '') {
+            fail(
+              'E_DECOMMISSION_EVIDENCE',
+              `decommission.evidence.${key} must be a non-empty string, got ${JSON.stringify(value)}`,
+              { field: key },
+            );
           }
+        }
+        // 占位值不算证据：sha256 必须真的是 64 位小写 hex，restore 演练必须写明 0 failed。
+        if (isFilled(evidence.mongo_sha256) && !MONGO_SHA256_RE.test(String(evidence.mongo_sha256))) {
+          fail(
+            'E_DECOMMISSION_EVIDENCE',
+            `decommission.evidence.mongo_sha256 is not a sha256 (64 lowercase hex): ${JSON.stringify(evidence.mongo_sha256)}`,
+            { field: 'mongo_sha256' },
+          );
+        }
+        if (isFilled(evidence.restore_drill) && !RESTORE_ZERO_FAILED_RE.test(String(evidence.restore_drill))) {
+          fail(
+            'E_DECOMMISSION_EVIDENCE',
+            `decommission.evidence.restore_drill does not record a restore with 0 failed: ${JSON.stringify(evidence.restore_drill)}`,
+            { field: 'restore_drill' },
+          );
+        }
+        // A completed whole-stack decommission cannot leave a face open: every
+        // face must be closed (in the v2 closeout ledger all six are decommissioned).
+        const stillOpen = faces
+          .filter((face) => !CLOSED.has(face?.status))
+          .map((face) => face?.id ?? '(no id)');
+        if (stillOpen.length) {
+          fail(
+            'E_DECOMMISSION',
+            `decommission.status is "completed" but ${stillOpen.length} face(s) are still open: ${stillOpen.join(', ')}`,
+            { faces: stillOpen },
+          );
         }
       }
     }
@@ -482,6 +550,29 @@ export function validateLedger(model, { now = new Date() } = {}) {
         fail('E_BASE_TEARDOWN', `base teardown allowed without ${key} evidence`, { field: key });
       }
     }
+    if (isFilled(evidence.mongo_sha256) && !MONGO_SHA256_RE.test(String(evidence.mongo_sha256))) {
+      fail(
+        'E_BASE_TEARDOWN',
+        `base teardown mongo_sha256 is not a sha256 (64 lowercase hex): ${JSON.stringify(evidence.mongo_sha256)}`,
+        { field: 'mongo_sha256' },
+      );
+    }
+    if (isFilled(evidence.restore_drill) && !RESTORE_ZERO_FAILED_RE.test(String(evidence.restore_drill))) {
+      fail(
+        'E_BASE_TEARDOWN',
+        `base teardown restore_drill does not record a restore with 0 failed: ${JSON.stringify(evidence.restore_drill)}`,
+        { field: 'restore_drill' },
+      );
+    }
+    // 三证必须指向同一份 dump：拆底座的 sha256 必须与 decommission 记录的一致。
+    const decomSha = model.decommission?.evidence?.mongo_sha256;
+    if (isFilled(evidence.mongo_sha256) && isFilled(decomSha) && evidence.mongo_sha256 !== decomSha) {
+      fail(
+        'E_BASE_TEARDOWN',
+        `base teardown mongo_sha256 (${evidence.mongo_sha256}) ≠ decommission.evidence.mongo_sha256 (${decomSha}): the teardown proof must cite the same dump`,
+        { field: 'mongo_sha256' },
+      );
+    }
   } else if (teardown.decision !== 'hold') {
     fail('E_BASE_TEARDOWN', `base_teardown.decision must be "hold" or "allowed", got "${teardown.decision}"`);
   }
@@ -492,7 +583,8 @@ export function validateLedger(model, { now = new Date() } = {}) {
   };
 }
 
-// Table ↔ machine block drift. Either side losing a row is the 1.3 acceptance.
+// Table ↔ machine block drift. Either side losing a row is the 1.3 acceptance;
+// rank or status drift between the human table and the machine block is red too.
 export function checkTableConsistency(model, markdown) {
   const errors = [];
   const { rows, error } = parseFaceTable(markdown);
@@ -524,6 +616,13 @@ export function checkTableConsistency(model, markdown) {
       errors.push({
         code: 'E_TABLE_RANK',
         message: `face ${face.id}: table rank "${row.rank}" ≠ machine rank ${face.rank}`,
+        face: face.id,
+      });
+    }
+    if (row.status !== null && row.status !== face.status) {
+      errors.push({
+        code: 'E_TABLE_STATUS',
+        message: `face ${face.id}: table status "${row.status}" ≠ machine status "${face.status}"`,
         face: face.id,
       });
     }
@@ -630,6 +729,115 @@ function selfTest() {
   const auditDone = clone(clean);
   auditDone.faces.find((face) => face.id === 'audit_ledger').status = 'retired';
   checks.push(['audit-ledger marked retired -> E_AUDIT_NOT_EQUIVALENT', run(auditDone).includes('E_AUDIT_NOT_EQUIVALENT')]);
+
+  // v2 (2026-12-24): whole-stack decommission — completed block + waived gates pass;
+  // unwaived false gate / missing evidence key / missing teardown evidence go red.
+  const FIXTURE_SHA = 'b805717abd01042fab775f572c9c7e28f5baa23de2d4efcf5c1cebf32de6d2d6';
+  const decom = clone(clean);
+  decom.decommission = {
+    status: 'completed',
+    decided_at: '2026-12-24',
+    summary: 'whole-stack decommission fixture',
+    successor: 'fd-mcp-gateway',
+    evidence: {
+      cutover_probe: 'F2',
+      consumers_scan: 'F4',
+      mongo_export: 'mcp_registry-2026-12-24.archive.gz',
+      mongo_sha256: FIXTURE_SHA,
+      restore_drill: '2312451 document(s) restored successfully. 0 document(s) failed to restore.',
+      rollback_anchor: 'F8',
+    },
+  };
+  for (const face of decom.faces) {
+    face.status = 'decommissioned';
+    face.gates = Object.fromEntries(GATE_KEYS.map((key) => [key, true]));
+  }
+  const decomCatalog = decom.faces.find((face) => face.id === 'catalog_read');
+  decomCatalog.gates.seven_day_zero = false;
+  decomCatalog.gates_waived = [{ gate: 'seven_day_zero', reason: '用户裁决不等 7 天观察窗' }];
+  decom.faces.find((face) => face.id === 'quota_mgmt').execution_face.gap_recorded = true;
+  checks.push(['v2 decommissioned fixture -> no errors', run(decom).length === 0]);
+
+  const unwaived = clone(decom);
+  unwaived.faces.find((face) => face.id === 'catalog_read').gates_waived = [];
+  checks.push([
+    'v2 unwaived false gate -> E_DECOMMISSION_UNWAIVED',
+    run(unwaived).includes('E_DECOMMISSION_UNWAIVED'),
+  ]);
+
+  const noEvidence = clone(decom);
+  delete noEvidence.decommission.evidence.rollback_anchor;
+  checks.push([
+    'v2 completed decommission missing evidence key -> E_DECOMMISSION_EVIDENCE',
+    run(noEvidence).includes('E_DECOMMISSION_EVIDENCE'),
+  ]);
+
+  const openFace = clone(decom);
+  openFace.faces.find((face) => face.id === 'catalog_read').status = 'pending';
+  checks.push([
+    'v2 completed decommission with an open face -> E_DECOMMISSION',
+    validateLedger(openFace, { now }).errors.some(
+      (e) => e.code === 'E_DECOMMISSION' && e.message.includes('catalog_read'),
+    ),
+  ]);
+
+  const teardownOk = clone(decom);
+  teardownOk.base_teardown = {
+    decision: 'allowed',
+    evidence: {
+      mongo_export: 'dump.gz',
+      mongo_sha256: FIXTURE_SHA,
+      restore_drill: '2026-12-24: 0 failed',
+    },
+  };
+  checks.push(['v2 base teardown allowed with three evidences -> no errors', run(teardownOk).length === 0]);
+
+  const teardownMissing = clone(teardownOk);
+  delete teardownMissing.base_teardown.evidence.restore_drill;
+  checks.push([
+    'v2 base teardown missing restore_drill -> E_BASE_TEARDOWN',
+    run(teardownMissing).includes('E_BASE_TEARDOWN'),
+  ]);
+
+  // 占位证据不算证据：sha256 非 64 hex / restore 未写 0 failed / 拆底座引用另一份 dump。
+  const placeholderSha = clone(decom);
+  placeholderSha.decommission.evidence.mongo_sha256 = 'abc';
+  checks.push([
+    'v2 placeholder mongo_sha256 -> E_DECOMMISSION_EVIDENCE',
+    run(placeholderSha).includes('E_DECOMMISSION_EVIDENCE'),
+  ]);
+
+  // 空容器不是证据，未来日期不是新鲜事实。
+  const emptyEvidenceValue = clone(decom);
+  emptyEvidenceValue.decommission.evidence.cutover_probe = {};
+  checks.push([
+    'v2 empty-object evidence value -> E_DECOMMISSION_EVIDENCE',
+    run(emptyEvidenceValue).includes('E_DECOMMISSION_EVIDENCE'),
+  ]);
+
+  const emptySuccessor = clone(decom);
+  emptySuccessor.decommission.successor = {};
+  checks.push(['v2 empty-object successor -> E_DECOMMISSION', run(emptySuccessor).includes('E_DECOMMISSION')]);
+
+  const futureFact = clone(clean);
+  futureFact.facts[0].collected_at = '2026-12-20';
+  checks.push(['future-dated fact -> E_FACT_FUTURE', run(futureFact).includes('E_FACT_FUTURE')]);
+
+  const noZeroFailed = clone(decom);
+  noZeroFailed.decommission.evidence.restore_drill = 'F6: restored somehow';
+  checks.push([
+    'v2 restore_drill without "0 failed" -> E_DECOMMISSION_EVIDENCE',
+    run(noZeroFailed).includes('E_DECOMMISSION_EVIDENCE'),
+  ]);
+
+  const otherDump = clone(teardownOk);
+  otherDump.base_teardown.evidence.mongo_sha256 = 'f'.repeat(64);
+  checks.push([
+    'v2 base teardown sha256 differs from decommission dump -> E_BASE_TEARDOWN',
+    validateLedger(otherDump, { now }).errors.some(
+      (e) => e.code === 'E_BASE_TEARDOWN' && /same dump/.test(e.message),
+    ),
+  ]);
 
   let ok = true;
   for (const [name, pass] of checks) {

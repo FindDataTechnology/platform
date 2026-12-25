@@ -1,5 +1,6 @@
 ---
 id: ui-states
+version: 1.1.1
 capabilities:
   can:
     - render empty, loading, error, confirm, action menu and bulk bar surfaces

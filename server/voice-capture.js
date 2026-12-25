@@ -69,7 +69,17 @@ export function ensureVoiceCaptureTables(handle) {
     -- Who was speaking: 'shared' (a room microphone — the honest default, since
     -- assuming otherwise would attribute a whole meeting to one person) or
     -- 'session' (the owner recorded alone on their own device).
-    speaker_mode TEXT NOT NULL DEFAULT 'shared'
+    speaker_mode TEXT NOT NULL DEFAULT 'shared',
+    -- AI minutes for this capture (capture-minutes): one JSON document, written
+    -- only by the minutes route. NULL means "not generated yet", never "empty".
+    minutes_json TEXT,
+    minutes_generated_at INTEGER,
+    minutes_model TEXT,
+    -- Which Zhiyu topic received the transcript / the minutes. Kept separately
+    -- so a capture sent as transcript-only can later add its minutes to the
+    -- SAME topic without duplicating the transcript rows.
+    zhiyu_room_id TEXT,
+    zhiyu_minutes_room_id TEXT
   )`);
   // Same-table migration for a capture created before this column existed: the
   // table is feature-owned, so it upgrades itself rather than relying on a
@@ -83,6 +93,12 @@ export function ensureVoiceCaptureTables(handle) {
   if (!cols.has("meeting_id")) {
     handle.exec(`ALTER TABLE voice_captures ADD COLUMN meeting_id TEXT`);
   }
+  // Capture minutes + topic delivery are additive: old rows read as NULL.
+  if (!cols.has("minutes_json")) handle.exec(`ALTER TABLE voice_captures ADD COLUMN minutes_json TEXT`);
+  if (!cols.has("minutes_generated_at")) handle.exec(`ALTER TABLE voice_captures ADD COLUMN minutes_generated_at INTEGER`);
+  if (!cols.has("minutes_model")) handle.exec(`ALTER TABLE voice_captures ADD COLUMN minutes_model TEXT`);
+  if (!cols.has("zhiyu_room_id")) handle.exec(`ALTER TABLE voice_captures ADD COLUMN zhiyu_room_id TEXT`);
+  if (!cols.has("zhiyu_minutes_room_id")) handle.exec(`ALTER TABLE voice_captures ADD COLUMN zhiyu_minutes_room_id TEXT`);
   handle.exec(`CREATE INDEX IF NOT EXISTS idx_voice_captures_owner ON voice_captures(owner, created_at)`);
   // UNIQUE(capture_id, seq) is the idempotency anchor at the STORAGE level: a
   // duplicate insert throws, so a second text/charge can never be written even
@@ -123,6 +139,16 @@ export function ensureVoiceCaptureTables(handle) {
   if (!chunkCols.has("segments_json")) handle.exec(`ALTER TABLE voice_capture_chunks ADD COLUMN segments_json TEXT`);
 }
 
+export function parseStoredMinutes(raw) {
+  if (typeof raw !== "string" || !raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 export function deserializeCapture(row) {
   if (!row) return null;
   return {
@@ -142,6 +168,11 @@ export function deserializeCapture(row) {
     retainAudioMs: row.retain_audio_ms,
     speakerMode: row.speaker_mode ?? "shared",
     meetingId: row.meeting_id ?? null,
+    minutes: parseStoredMinutes(row.minutes_json),
+    minutesGeneratedAt: row.minutes_generated_at ?? null,
+    minutesModel: row.minutes_model ?? null,
+    zhiyuRoomId: row.zhiyu_room_id ?? null,
+    zhiyuMinutesRoomId: row.zhiyu_minutes_room_id ?? null,
   };
 }
 
@@ -565,10 +596,37 @@ export function correctCapture(handle, { id, owner, text, now = Date.now() }) {
   const capture = getCapture(handle, { id, owner, now });
   if (!capture || capture.status !== "finished") return { ok: false, code: "not_finished" };
   if (capture.correctedAt != null) return { ok: false, code: "already_corrected" };
+  // A correction invalidates generated minutes: they were derived from the old
+  // text, and serving them as current would silently lie. The client asks for
+  // fresh minutes next time.
   handle
-    .prepare("UPDATE voice_captures SET merged_text = ?, corrected_at = ?, original_text = COALESCE(original_text, merged_text) WHERE id = ?")
+    .prepare(
+      `UPDATE voice_captures SET merged_text = ?, corrected_at = ?, original_text = COALESCE(original_text, merged_text),
+        minutes_json = NULL, minutes_generated_at = NULL, minutes_model = NULL WHERE id = ?`,
+    )
     .run(String(text).slice(0, 200_000), now, id);
   return { ok: true, capture: getCapture(handle, { id, owner, now }) };
+}
+
+/** Persist generated minutes for a finished capture (owner-scoped). */
+export function saveCaptureMinutes(handle, { id, owner, minutes, model = null, now = Date.now() }) {
+  const capture = getCapture(handle, { id, owner, now });
+  if (!capture) return { ok: false, code: "not_found" };
+  if (capture.status !== "finished") return { ok: false, code: "not_finished" };
+  handle
+    .prepare("UPDATE voice_captures SET minutes_json = ?, minutes_generated_at = ?, minutes_model = ? WHERE id = ?")
+    .run(JSON.stringify(minutes), now, model, id);
+  return { ok: true, capture: getCapture(handle, { id, owner, now }) };
+}
+
+/** Record which topic now holds the transcript / the minutes (idempotency anchors). */
+export function markCaptureZhiyuDelivered(handle, { id, roomId, transcript = false, minutes = false }) {
+  if (transcript) {
+    handle.prepare("UPDATE voice_captures SET zhiyu_room_id = ?, room_id = ? WHERE id = ?").run(roomId, roomId, id);
+  }
+  if (minutes) {
+    handle.prepare("UPDATE voice_captures SET zhiyu_minutes_room_id = ? WHERE id = ?").run(roomId, id);
+  }
 }
 
 /** Abandon = stop accepting AND delete audio + text (distinct from finish). */

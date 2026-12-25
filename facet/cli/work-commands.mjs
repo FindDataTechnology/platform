@@ -20,22 +20,44 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { catalogFromPacksDir } from "../../lib/capability-catalog.js";
+import { applyActiveCalibrationsToCard } from "../../lib/capability-calibration.js";
+import { resolveCapabilitySet } from "../../packages/facet-kernel/src/capability-assembly.js";
+import { resolveCapabilityProfile } from "../../packages/facet-kernel/src/capability-profile.js";
 import { createWorkEngine, createSessionHarnessExecutor, workError } from "../../packages/facet-kernel/src/work.js";
 import { createWorkStore } from "../../packages/facet-kernel/src/work-store.js";
+import { createStewardDutyExecutor } from "./work-duty-executor.mjs";
+import {
+  defaultPacksDir,
+  loadProfileRef,
+  profileGrantsFromFlags,
+  resolvePacksDir,
+  resolvePermissionFlags,
+} from "./capability-commands.mjs";
 import {
   detectWorkHarnessAvailability,
   openWorkHarnessSession,
+  parseWorkAcpSpec,
   resolveWorkRoot,
   resolveWorkSpace,
 } from "./work-session.mjs";
 
 export const WORK_USAGE = [
-  "usage: facet work <declare|list|show|ledger|pause|resume|run-now|cancel|tick|up> [options]",
+  "usage: facet work <declare|list|show|ledger|nodes|pause|resume|run-now|cancel|tick|up> [options]",
   "",
   "  declare --card <path|json> [--now <iso|ms>]",
+  "          [--goal <text>] [--role <r>] [--require <id,id>] [--max-tokens N]",
+  "          [--max-optional N] [--allow-permission <a,b>] [--allow-all-permissions]",
+  "          [--principal <kind:id> --rbac-policies <file>] [--packs-dir <dir>]",
+  "          | --profile <file|id> [--role <r>] [--profiles-dir <dir>]",
+  "          (same permission/packs flags)",
+  "          (--goal assembles a capability-set/1 snapshot from the catalog;",
+  "           --profile resolves a capability-profile/1 role into its snapshot;",
+  "           a card that already carries capabilitySet is refused.)",
   "  list",
   "  show <id>",
   "  ledger [--task <id>]",
+  "  nodes [--now <iso|ms>]",
   "  pause <id>",
   "  resume <id> [--now <iso|ms>]",
   "  cancel <id> [--now <iso|ms>]",
@@ -45,9 +67,13 @@ export const WORK_USAGE = [
   "",
   "common options: --root <dir> --space <name> --holder <id> --harness <name>",
   "                --cwd <abs dir> --json",
+  "fleet options:  --store <postgres://user@host:5432/db>   shared work ledger",
+  "                --node <node-id>                         run as this fleet node",
+  "                --capabilities <a,b>                     what this node offers",
+  "                --projects '<json id→path>'              projects hosted here (env FACET_WORK_PROJECTS)",
 ].join("\n");
 
-const BOOLEAN_FLAGS = new Set(["json", "once", "help"]);
+const BOOLEAN_FLAGS = new Set(["json", "once", "help", "allow-all-permissions"]);
 
 function parseWorkArgs(argv) {
   const flags = {};
@@ -139,15 +165,66 @@ function readCardArg(raw) {
   }
 }
 
+function parseCapabilityList(raw) {
+  if (raw === undefined || raw === null || raw === true || raw === "") return [];
+  const text = Array.isArray(raw) ? raw.join(",") : String(raw);
+  return [...new Set(text.split(",").map((item) => item.trim()).filter(Boolean))].sort();
+}
+
+// Projects this node hosts: a JSON object `{"<project id>": "<workspace path>"}`
+// (flag --projects or env FACET_WORK_PROJECTS). Ids are advertised in the
+// heartbeat; the path is the harness session cwd when a card requires that
+// project. Fail closed: malformed input is a usage error, never a silent {}.
+function parseProjectMap(raw) {
+  if (raw === undefined || raw === null || raw === true || raw === "") return {};
+  const text = String(raw).trim();
+  if (!text) return {};
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    throw usageError(`--projects / FACET_WORK_PROJECTS must be a JSON object of project id → workspace path: ${err?.message || err}`);
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw usageError("--projects / FACET_WORK_PROJECTS must be a JSON object of project id → workspace path");
+  }
+  const out = {};
+  for (const [rawId, rawDir] of Object.entries(parsed)) {
+    const id = String(rawId ?? "").trim();
+    if (!id || typeof rawDir !== "string" || !rawDir.trim()) throw usageError(`project '${rawId}' needs a non-empty workspace path string`);
+    out[id] = rawDir.trim();
+  }
+  return out;
+}
+
 async function buildContext({ flags, deps = {} } = {}) {
   const env = deps.env ?? process.env;
   const root = resolveWorkRoot({ root: strFlag(flags, "root"), env, home: deps.home });
   const space = resolveWorkSpace({ space: strFlag(flags, "space"), env });
-  const holder = strFlag(flags, "holder") ?? `work-cli:${process.pid}`;
+  // Fleet mode: --node turns this process into a named work node (holder = node
+  // id, per-node tick lease, heartbeat, capability-filtered claims). Without
+  // it behaviour is exactly the local single-host engine.
+  const node = strFlag(flags, "node") ?? (typeof env.FACET_WORK_NODE === "string" && env.FACET_WORK_NODE ? env.FACET_WORK_NODE : null);
+  const capabilities = parseCapabilityList(flags.capabilities ?? env.FACET_WORK_CAPABILITIES);
+  const projects = parseProjectMap(flags.projects ?? env.FACET_WORK_PROJECTS);
+  // Harness name advertised on this node's heartbeat: FACET_WORK_ACP_SPEC's
+  // `harness` is the concrete runner name (`doubao-cdp`, `marvis-cdp` …); the
+  // --harness flag is the fallback when no ACP spec is set. A malformed spec
+  // is reported by detectWorkHarnessAvailability below, not here.
+  let specHarness = null;
+  try {
+    specHarness = parseWorkAcpSpec(env.FACET_WORK_ACP_SPEC)?.harness ?? null;
+  } catch {
+    specHarness = null;
+  }
+  const harness = specHarness ?? strFlag(flags, "harness");
+  const holder = strFlag(flags, "holder") ?? node ?? `work-cli:${process.pid}`;
+  const storeUrl = strFlag(flags, "store")
+    ?? (typeof env.FACET_WORK_STORE_URL === "string" && env.FACET_WORK_STORE_URL ? env.FACET_WORK_STORE_URL : null);
   const backend = typeof env.FACET_WORK_STORE_BACKEND === "string" && env.FACET_WORK_STORE_BACKEND
     ? env.FACET_WORK_STORE_BACKEND
-    : "auto";
-  const store = createWorkStore({ dir: path.join(root, "work"), backend });
+    : storeUrl ? "postgres" : "auto";
+  const store = createWorkStore({ dir: path.join(root, "work"), backend, url: storeUrl });
   // `--cwd` is a CLI convenience (relative allowed); resolve once at the
   // boundary so the ACP session (which requires an absolute cwd) sees an
   // absolute path. Card input.cwd is NOT resolved here — a relative card cwd
@@ -168,15 +245,39 @@ async function buildContext({ flags, deps = {} } = {}) {
       });
     }
     if (availability?.available) {
-      const openSession = deps.openSession ?? ((task) => openWorkHarnessSession(task, {
+const openSession = deps.openSession ?? ((task) => {
+        // A task that requires a project runs in THAT project's workspace on
+        // this node; card input.cwd (explicit, absolute) still wins inside
+        // openWorkHarnessSession, and a card with no project keeps --cwd.
+        const project = typeof task?.card?.requires?.project === "string" ? task.card.requires.project : null;
+        const projectCwd = project && Object.prototype.hasOwnProperty.call(projects, project) ? projects[project] : null;
+        return openWorkHarnessSession(task, {
+          env,
+          cliHarness: strFlag(flags, "harness"),
+          cliCwd: projectCwd ?? cliCwd,
+          cwd,
+          config: deps.harnessConfig ?? null,
+          acp: deps.acp ?? null,
+        });
+      });
+      // In fleet mode the harness executor advertises the node's capabilities:
+      // a task requiring `windows` must find an executor on this node, or the
+      // capability gate would have already sent it elsewhere.
+      executors.push(createSessionHarnessExecutor({ name: "harness", capabilities, openSession }));
+      // The duty executor sits BESIDE the plain one and ships by default:
+      // a card requiring capabilities=["steward-duty"] only matches this one,
+      // while a plain card (no capability requirement) matches both and keeps
+      // landing on "harness" (registry order is name-ascending). It reuses the
+      // same openWorkHarnessSession factory — no second ACP client.
+      executors.push(createStewardDutyExecutor({
+        openSession: deps.dutyOpenSession ?? null,
         env,
-        cliHarness: strFlag(flags, "harness"),
-        cliCwd,
         cwd,
-        config: deps.harnessConfig ?? null,
+        packTools: deps.acp ?? null,
         acp: deps.acp ?? null,
+        config: deps.harnessConfig ?? null,
+        home: deps.home ?? null,
       }));
-      executors.push(createSessionHarnessExecutor({ name: "harness", capabilities: [], openSession }));
     }
   }
 
@@ -184,22 +285,211 @@ async function buildContext({ flags, deps = {} } = {}) {
   const taskTtlMs = positiveMs(flags["task-ttl-ms"] ?? env.FACET_WORK_TASK_TTL_MS, 300_000);
   if (!Number.isFinite(tickTtlMs)) throw usageError("--tick-ttl-ms must be a positive number");
   if (!Number.isFinite(taskTtlMs)) throw usageError("--task-ttl-ms must be a positive number");
+  const nodeStaleMs = flags["node-stale-ms"] === undefined ? null : positiveMs(flags["node-stale-ms"], null);
+  if (flags["node-stale-ms"] !== undefined && (!Number.isFinite(nodeStaleMs) || nodeStaleMs == null)) {
+    throw usageError("--node-stale-ms must be a positive number");
+  }
 
-  const engine = createWorkEngine({ store, space, holder, executors, tickTtlMs, taskTtlMs });
-  return { engine, store, root, space, holder, cwd, env, backend: store.backend ?? null, availability };
+  const engine = createWorkEngine({ store, space, holder, node, capabilities, projects, harness, executors, tickTtlMs, taskTtlMs, nodeStaleMs });
+  return { engine, store, root, space, holder, node, capabilities, projects, cwd, env, backend: store.backend ?? null, storeUrl, availability };
+}
+
+/**
+ * The instant a tick runs on: an explicit `--now` wins; otherwise a shared
+ * ledger's own clock (`store.ledgerNow()` = DB now()) is authoritative, so a
+ * node with a skewed local clock still sees the same due windows as everyone.
+ */
+function resolveTickNow(flags, deps, ctx) {
+  if (flags.now !== undefined) return parseNowFlag(flags.now);
+  if (typeof ctx.store?.ledgerNow === "function") return ctx.store.ledgerNow();
+  return resolveNow(flags, deps);
 }
 
 async function cmdDeclare({ flags, deps = {} }) {
-  const card = readCardArg(typeof flags.card === "string" ? flags.card : null);
+  let card = readCardArg(typeof flags.card === "string" ? flags.card : null);
+  const hasGoalFlag = flags.goal !== undefined;
+  const hasProfileFlag = flags.profile !== undefined;
+  if (hasGoalFlag && hasProfileFlag) throw usageError("--goal and --profile are mutually exclusive — pass one");
+  const assembled = hasProfileFlag ? assembleProfileCapabilityFromFlags(flags, deps) : assembleCapabilityFromFlags(flags, deps);
+  if (assembled) {
+    if (card && typeof card === "object" && card.capabilitySet !== undefined) {
+      throw usageError(`card already carries capabilitySet and ${hasProfileFlag ? "--profile was" : "--goal was"} given — refusing to overwrite the snapshot`);
+    }
+    card.capabilitySet = assembled.capabilitySet;
+  }
   const now = resolveNow(flags, deps);
   const ctx = await buildContext({ flags, deps });
   try {
+    // Verification-system calibrations (capability-revisions/1 applied
+    // acceptanceGuide records) are consumed by every newly declared card:
+    // attached as card.verificationCalibrations and appended to llm-judged
+    // rubrics. No registered calibration → card unchanged.
+    const calibrated = applyActiveCalibrationsToCard(card, {
+      root: ctx.root,
+      env: deps.env ?? process.env,
+      home: deps.home ?? null,
+    });
+    card = calibrated.card;
     const task = ctx.engine.declare(card, { now });
-    emit(deps, { ok: true, root: ctx.root, space: ctx.space, backend: ctx.backend, task });
+    emit(deps, {
+      ok: true,
+      root: ctx.root,
+      space: ctx.space,
+      backend: ctx.backend,
+      task,
+      ...(assembled
+        ? {
+            capabilitySet: {
+              digest: assembled.capabilitySet.digest,
+              goal: assembled.capabilitySet.goal,
+              packsDir: assembled.packsDir,
+              packs: assembled.packs,
+            },
+            ...(assembled.profile ? { profile: assembled.profile } : {}),
+            ...(assembled.permissionDecisions ? { permissionDecisions: assembled.permissionDecisions } : {}),
+          }
+        : {}),
+      ...(calibrated.applied.length ? { verificationCalibrations: calibrated.applied } : {}),
+    });
     return 0;
   } finally {
     ctx.store.close();
   }
+}
+
+// Every declare flag that only makes sense together with `--goal`.
+const AUTO_DECLARE_FLAGS = [
+  "goal",
+  "role",
+  "require",
+  "max-tokens",
+  "max-optional",
+  "allow-permission",
+  "allow-all-permissions",
+  "principal",
+  "rbac-policies",
+  "packs-dir",
+];
+
+function csvList(raw) {
+  if (raw === undefined || raw === null || raw === true || raw === "") return [];
+  const text = Array.isArray(raw) ? raw.join(",") : String(raw);
+  return [...new Set(text.split(",").map((item) => item.trim()).filter(Boolean))];
+}
+
+function autoIntFlag(flags, name) {
+  const raw = flags[name];
+  if (raw === undefined) return undefined;
+  if (raw === true) throw usageError(`--${name} needs a positive integer`);
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0 || Math.floor(n) !== n) throw usageError(`--${name} needs a positive integer (got '${raw}')`);
+  return n;
+}
+
+/**
+ * `facet work declare --goal <text>`: assemble a capability-set/1 snapshot from
+ * the unified pack catalog for the card about to be declared. Returns null when
+ * no auto-assembly flag was given (hand-written cards keep working unchanged).
+ * Any flag that needs --goal without it is a USAGE error; resolve failures
+ * (empty catalog → INVALID_CATALOG, budget → CAPABILITY_BUDGET_EXCEEDED,
+ * permission → PERMISSION_DENIED, bad principal/policy → USAGE/INVALID_POLICY)
+ * throw before anything is declared.
+ */
+function assembleCapabilityFromFlags(flags, deps = {}) {
+  const goal = typeof flags.goal === "string" ? flags.goal.trim() : "";
+  const anyFlag = AUTO_DECLARE_FLAGS.some((name) => flags[name] !== undefined);
+  if (!goal) {
+    if (flags.goal !== undefined) throw usageError("--goal needs a non-empty string");
+    if (anyFlag) {
+      throw usageError("--role/--require/--max-tokens/--max-optional/--allow-permission/--allow-all-permissions/--principal/--rbac-policies/--packs-dir need --goal or --profile");
+    }
+    return null;
+  }
+  if (flags.role === true) throw usageError("--role needs a value");
+  if (flags["packs-dir"] === true) throw usageError("--packs-dir needs a directory");
+  const packsDir = flags["packs-dir"] !== undefined ? path.resolve(String(flags["packs-dir"])) : defaultPacksDir(deps);
+  if (!packsDir) {
+    throw Object.assign(new Error("no packs directory found — pass --packs-dir <dir> or set FACET_PACKS_DIR"), { code: "PACKS_DIR_NOT_FOUND" });
+  }
+  if (!fs.existsSync(packsDir)) {
+    throw Object.assign(new Error(`packs directory does not exist: ${packsDir}`), { code: "INVALID_CATALOG", details: { packsDir } });
+  }
+  const { atoms, skipped, packCount } = catalogFromPacksDir(packsDir);
+  if (!Array.isArray(atoms) || atoms.length === 0) {
+    throw Object.assign(new Error(`capability catalog is empty (packsDir=${packsDir})`), { code: "INVALID_CATALOG", details: { packsDir, skipped } });
+  }
+  const normalizedFlags = {
+    ...flags,
+    "allow-permission": csvList(flags["allow-permission"]),
+  };
+  const { permissions, permissionDecisions } = resolvePermissionFlags(normalizedFlags, atoms);
+  const required = csvList(flags.require);
+  const budget = {};
+  const maxTokens = autoIntFlag(flags, "max-tokens");
+  if (maxTokens !== undefined) budget.maxTokens = maxTokens;
+  const maxOptional = autoIntFlag(flags, "max-optional");
+  const capabilitySet = resolveCapabilitySet({
+    goal,
+    role: typeof flags.role === "string" && flags.role.trim() ? flags.role.trim() : null,
+    catalog: atoms,
+    permissions,
+    budget,
+    required,
+    ...(maxOptional !== undefined ? { maxOptional } : {}),
+  });
+  return { capabilitySet, permissionDecisions, packsDir, packs: packCount };
+}
+
+// Flags that belong to `--goal` assembly only: a profile carries its own
+// required/optional/budget, so mixing them with `--profile` is a USAGE error.
+const GOAL_ONLY_WITH_PROFILE = ["require", "max-tokens", "max-optional"];
+
+/**
+ * `facet work declare --profile <file|id> [--role <id>]`: resolve one role of
+ * a capability-profile/1 document into its capability-set/1 snapshot (the same
+ * resolution as `facet capability profile resolve`, with permissions decided
+ * by static grants and/or the RBAC decision point) and attach that snapshot to
+ * the card about to be declared. A profile with a single role defaults to it;
+ * multiple roles require --role explicitly.
+ */
+function assembleProfileCapabilityFromFlags(flags, deps = {}) {
+  if (flags.profile === true) throw usageError("--profile needs a profile file path or id");
+  if (flags["profiles-dir"] === true) throw usageError("--profiles-dir needs a directory");
+  for (const name of GOAL_ONLY_WITH_PROFILE) {
+    if (flags[name] !== undefined) throw usageError(`--${name} cannot be combined with --profile (the profile declares required/optional/budget)`);
+  }
+  const profileDeps = typeof flags["profiles-dir"] === "string" ? { ...deps, profilesDir: flags["profiles-dir"] } : deps;
+  const { file, profile } = loadProfileRef(String(flags.profile), profileDeps);
+  if (flags.role === true) throw usageError("--role needs a value");
+  let roleId = typeof flags.role === "string" && flags.role.trim() ? flags.role.trim() : null;
+  if (roleId == null) {
+    if (profile.roles.length === 1) roleId = profile.roles[0].id;
+    else throw usageError(`--profile '${profile.id}' declares ${profile.roles.length} roles (${profile.roles.map((r) => r.id).join(", ")}) — pass --role <id>`);
+  } else if (!profile.roles.some((r) => r.id === roleId)) {
+    throw usageError(`--role '${roleId}' is not declared in profile '${profile.id}' (roles: ${profile.roles.map((r) => r.id).join(", ")})`);
+  }
+  const packsDir = resolvePacksDir(flags, deps);
+  const { atoms, skipped, packCount } = catalogFromPacksDir(packsDir);
+  if (!Array.isArray(atoms) || atoms.length === 0) {
+    throw Object.assign(new Error(`capability catalog is empty (packsDir=${packsDir})`), { code: "INVALID_CATALOG", details: { packsDir, skipped } });
+  }
+  const normalizedFlags = { ...flags, "allow-permission": csvList(flags["allow-permission"]) };
+  const { grants, decisionsByRole, rbac } = profileGrantsFromFlags({ flags: normalizedFlags, profile, onlyRole: roleId });
+  const resolved = resolveCapabilityProfile({ profile, catalog: atoms, grants, onlyRole: roleId });
+  const entry = resolved.roles[0];
+  return {
+    capabilitySet: entry.snapshot,
+    permissionDecisions: rbac ? decisionsByRole[roleId] ?? [] : null,
+    profile: {
+      file,
+      id: profile.id,
+      role: roleId,
+      requestedPermissions: entry.requestedPermissions,
+      grantedPermissions: entry.grantedPermissions,
+    },
+    packsDir,
+    packs: packCount,
+  };
 }
 
 async function cmdList({ flags, deps = {} }) {
@@ -234,6 +524,17 @@ async function cmdLedger({ flags, positional = [], deps = {} }) {
   try {
     const rows = ctx.store.listRecords("ledger", { taskId });
     emit(deps, { ok: true, root: ctx.root, space: ctx.space, backend: ctx.backend, task: taskId, count: rows.length, ledger: rows });
+    return 0;
+  } finally {
+    ctx.store.close();
+  }
+}
+
+async function cmdNodes({ flags, deps = {} }) {
+  const ctx = await buildContext({ flags, deps });
+  try {
+    const nodes = ctx.engine.nodes({ now: resolveNow(flags, deps) });
+    emit(deps, { ok: true, root: ctx.root, space: ctx.space, backend: ctx.backend, self: ctx.node, count: nodes.length, nodes });
     return 0;
   } finally {
     ctx.store.close();
@@ -302,9 +603,9 @@ async function cmdRunNow({ flags, positional = [], deps = {} }) {
 }
 
 async function cmdTick({ flags, deps = {} }) {
-  const now = resolveNow(flags, deps);
   const ctx = await buildContext({ flags, deps });
   try {
+    const now = resolveTickNow(flags, deps, ctx);
     const result = await ctx.engine.tick(now);
     // BUSY is a normal structured outcome of the tick CAS lease (another driver
     // holds it), not an exception: `ok:false, code:"BUSY"` in the payload, exit 0.
@@ -337,7 +638,7 @@ async function cmdUp({ flags, deps = {} }) {
     if (stopped || inflight) return Promise.resolve();
     const run = (async () => {
       try {
-        const now = Date.now();
+        const now = resolveTickNow(flags, deps, ctx);
         const result = await ctx.engine.tick(now);
         log(JSON.stringify({
           event: "tick",
@@ -363,7 +664,7 @@ async function cmdUp({ flags, deps = {} }) {
     });
   };
 
-  log(JSON.stringify({ event: "up", root: ctx.root, space: ctx.space, backend: ctx.backend, intervalMs, pid: process.pid }));
+  log(JSON.stringify({ event: "up", root: ctx.root, space: ctx.space, backend: ctx.backend, holder: ctx.holder, node: ctx.node, capabilities: ctx.capabilities, intervalMs, pid: process.pid }));
   timer = setInterval(() => { void tickOnce("interval"); }, intervalMs);
   void tickOnce("boot");
 
@@ -423,6 +724,7 @@ export async function workMain(argv = [], deps = {}) {
       case "list": return await cmdList({ flags, positional, deps });
       case "show": return await cmdShow({ flags, positional, deps });
       case "ledger": return await cmdLedger({ flags, positional, deps });
+      case "nodes": return await cmdNodes({ flags, positional, deps });
       case "pause": return await cmdPause({ flags, positional, deps });
       case "resume": return await cmdResume({ flags, positional, deps });
       case "cancel": return await cmdCancel({ flags, positional, deps });

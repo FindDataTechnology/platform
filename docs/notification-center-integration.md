@@ -57,9 +57,11 @@ await handleNotify({
 
 路由结果原样回传在 `routed` 字段里 — 收不到通知时先看它。
 
-## 4. 六个内置通道
+## 4. 五个内置通道
 
-`websocket` · `sse` · `inbox` · `email` · `mattermost` · `webhook`
+`websocket` · `sse` · `inbox` · `email` · `webhook`
+
+通知在 fanout 之前先写交流账本（`agent_messages`，`form=alert`，默认 `topic:ops.alerts`，见 `lib/notify-ledger-bridge.js`），因此可在交流中心 `/comm` 读到；Mattermost 内置通道已于 2026-12-25 退役（`retire-mattermost-native-delivery`），外部出口只剩通用 email / webhook。
 
 逐通道独立投递，任一失败不阻塞其余；聚合结果在 `delivery` 数组，`success:false` 的条目带 `error.retryable`。
 
@@ -83,9 +85,9 @@ const agg  = await sink.aggregate({byReporter: true, byScope: true});
 
 | 告警 | 条件 | 通道 |
 |---|---|---|
-| `agent_stalled` | 心跳 > 300s | mattermost, email |
-| `agent_error_spike` | 5 分钟错误率 > 10% | mattermost, email, webhook |
-| `memory_quota_exceeded` | 用量 > 配额 90% | inbox, mattermost |
+| `agent_stalled` | 心跳 > 300s | inbox, email |
+| `agent_error_spike` | 5 分钟错误率 > 10% | inbox, email, webhook |
+| `memory_quota_exceeded` | 用量 > 配额 90% | inbox |
 | `distillation_backlog` | 积压 > 1000 | inbox |
 
 告警发过就进入 1 小时静默窗；条件消失发 `resolved`。

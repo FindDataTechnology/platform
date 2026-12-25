@@ -169,6 +169,32 @@ test("--force-redo + done 卡 + 有交付 → force_redo（forced 优先）", ()
   assert.deepEqual(registered, [IMPL]);
 });
 
+test("skip_ci_pending 事件按卡去重：连续等待同一状态只记一条，状态变化再记", () => {
+  const tasks = new Map([[IMPL, { taskId: IMPL, status: "ready" }]]);
+  const events = [];
+  const deps = {
+    getTask: (id) => tasks.get(id) ?? null,
+    deleteTask: () => ({ ok: true }),
+    registerTideCard: () => {},
+    offerTask: () => {},
+    recordEvent: (id, kind, opts) => events.push({ taskId: id, kind, detail: opts?.detail }),
+    listTaskEvents: (id) => events.filter((e) => e.taskId === id),
+    needsSatisfied: () => true,
+    forceRedo: new Set(),
+    treeChangedSinceOf: () => true,
+    ciOnlyPendingOf: () => true,
+    hasUncollectedDelivery: () => false,
+    log: () => {},
+  };
+  const built = [{ taskId: IMPL, change: CHANGE, card: { taskId: IMPL } }];
+  reclaimAndRegister(built, deps);
+  reclaimAndRegister(built, deps);
+  assert.equal(events.filter((e) => e.kind === "task.skip_ci_pending").length, 1, "连续两次 skip 只记一条事件");
+  tasks.get(IMPL).status = "blocked";
+  reclaimAndRegister(built, deps);
+  assert.equal(events.filter((e) => e.kind === "task.skip_ci_pending").length, 2, "卡状态变化后允许再记一条");
+});
+
 // ── 回归：无 hasUncollectedDelivery 依赖 → fail-open 照旧 skip ─────────────
 test("无 hasUncollectedDelivery 依赖 → fail-open 照旧 skip_ci_pending", () => {
   const tasks = new Map([[IMPL, { taskId: IMPL, status: "ready" }]]);

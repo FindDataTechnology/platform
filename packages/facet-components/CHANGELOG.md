@@ -4,6 +4,40 @@ All notable changes to `@finddatatechnology/facet-components` are documented
 here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and [Semantic Versioning](https://semver.org/).
 
+## [1.1.1] — 2026-12-25
+
+### Fixed
+
+- **Runtime version header/constant** — `src/index.ts` now reports `1.1.1`
+  (previously stale `1.0.0`), matching `package.json`. Contract metadata,
+  schemas, guides, registry, `llms.txt` and `SKILL.md` are synchronized to
+  `1.1.1`; no component API or contract shape changed.
+
+## [1.1.0] — 2026-12-25
+
+### Changed
+
+- **Base UI primitives** — Dialog, Menu, Select, Combobox and Tooltip now come from
+  `@base-ui/react`; the hand-written focus trap is gone. `@base-ui/react` is the
+  single runtime dependency (peer: react/react-dom).
+- **Shared design tokens** — `styles.css` and `chat-kit` read the shared
+  semantic tokens; no literal colours remain in either package. `web` bridges its
+  `@theme` palette onto the semantic names.
+- **Agent contracts at 1.1.0** — capability index, schemas, guides and
+  `skills/facet-components/SKILL.md` all carry `1.1.0`; `verify-schema-version`
+  and `contracts` fail on any mismatch.
+
+### Added
+
+- **Registry, presets and llms.txt ship in the tarball** — `files[]` now includes
+  `registry/`, `presets/` and `llms.txt` alongside `dist/`, `schemas/`,
+  `docs/` and `skills/`; `scripts/check-publish-manifest.mjs` verifies the
+  `npm pack --dry-run` listing before a release.
+- **Visual gate** — Playwright baselines for all 12 components (six paradigms +
+  six state primitives) with a zero-console-error assertion.
+- **Adoption inventory** — `docs/component-library-adoption.json` lists 18
+  internal systems (13 React + 5 Astro) with adoption status.
+
 ## [1.0.0] — 2026-12-10
 
 ### Added

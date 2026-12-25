@@ -1,0 +1,78 @@
+# 机器可读任务计划 —— 派发器唯一读取的任务来源；tasks.md 是本文件的人读投影。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-capset-verify-loop
+    files:
+      - packages/facet-kernel/src/capability-attribution.js
+      - packages/facet-kernel/src/capability-attribution.test.js
+      - packages/facet-kernel/src/index.js
+      - packages/facet-kernel/package.json
+    acceptance:
+      - id: attribution-kernel-suite-green
+        kind: command-succeeds
+        command: node --test packages/facet-kernel/src/capability-attribution.test.js
+      - id: four-target-drafts-present
+        kind: command-succeeds
+        command: node -e "const s=require('fs').readFileSync('packages/facet-kernel/src/capability-attribution.js','utf8');for(const k of ['capability-attribution/1','capability-proposals/1','capability-manifest','resource','team-profile','verification-system','requiresIndependentReview','requiresHumanApproval','draft','INVALID_ATTRIBUTION'])if(!s.includes(k))throw new Error('missing '+k)"
+      - id: assembly-kernel-regression-green
+        kind: command-succeeds
+        command: node --test packages/facet-kernel/src/capability-assembly.test.js
+    cls: codeable
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-capset-verify-loop
+    needs: ["1.1"]
+    files:
+      - facet/cli/capability-commands.mjs
+      - test/capability-verify-loop.test.mjs
+    acceptance:
+      - id: verify-loop-e2e-green
+        kind: command-succeeds
+        command: node --test test/capability-verify-loop.test.mjs
+      - id: capability-cli-regression-green
+        kind: command-succeeds
+        command: node --test facet/cli/capability-commands.test.mjs test/capability-runtime-auto.test.mjs test/facet-work-capability-set.test.mjs
+      - id: attribute-propose-subcommands-present
+        kind: command-succeeds
+        command: node -e "const s=require('fs').readFileSync('facet/cli/capability-commands.mjs','utf8');for(const k of ['attribute','propose','proposeCapabilityRevisions','listRecords','--since','--until'])if(!s.includes(k))throw new Error('missing '+k)"
+    cls: codeable
+
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: facet-capset-verify-loop
+    needs: ["1.2"]
+    files: []
+    acceptance:
+      - id: openspec-strict-zero
+        kind: command-succeeds
+        command: openspec validate facet-capset-verify-loop --strict
+      - id: spec-scenario-coverage
+        kind: command-succeeds
+        command: node -e "const s=require('fs').readFileSync('openspec/changes/facet-capset-verify-loop/specs/capability-assembly/spec.md','utf8');const req=(s.match(/^### Requirement:/gm)||[]).length;const sc=(s.match(/^#### Scenario:/gm)||[]).length;if(req<3)throw new Error('expected at least 3 requirements, got '+req);if(sc<req)throw new Error('every requirement needs at least 1 scenario')"
+      - id: all-verify-loop-tests-green
+        kind: command-succeeds
+        command: node --test packages/facet-kernel/src/capability-attribution.test.js test/capability-verify-loop.test.mjs
+    cls: codeable
+
+  - id: "2.2"
+    kind: verify
+    role: tide-verifier
+    change: facet-capset-verify-loop
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: openspec-strict-zero-verify
+        kind: command-succeeds
+        command: openspec validate facet-capset-verify-loop --strict
+      - id: real-book-readout
+        kind: command-succeeds
+        command: node -e "const {execFileSync}=require('child_process');const out=execFileSync(process.execPath,['facet/cli/facet.js','capability','attribute','--json'],{encoding:'utf8'}).trim();const lines=out.split(String.fromCharCode(10));const j=JSON.parse(lines[lines.length-1]);if(j.ok!==true)throw new Error('attribute not ok');if(j.attribution.schema!=='capability-attribution/1')throw new Error('bad schema');if(!(j.attribution.totals.catalogAtoms>0))throw new Error('catalog not read')"
+      - id: regression-green-verify
+        kind: command-succeeds
+        command: node --test test/capability-verify-loop.test.mjs test/capability-team-profile.test.mjs
+    cls: codeable

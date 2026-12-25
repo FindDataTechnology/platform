@@ -77,13 +77,14 @@ const EXCLUDE_PATHS = new Set([
   "docs/tide/special-flow-agent-rbac-2026-12-24.md", // 2026-12-24 特殊处置记录（智能体 RBAC 发布）：内部路径/出片仓库名与集群名，同 docs/fix-log.md
   "openspec/specs/facet-image/spec.md", // 同上：出片链规则本身就是内部 registry 名（hkccr/tcr-relay/ccr）
   "scripts/probe-harness-adapter-live.mjs", // 内部运维探针：default tailnet IP (100.64.0.8)；同 handoff 文件一类
-  "docs/registry-retirement-ledger.md", // internal ops ledger: names production nodes (cheap-8/cheap-1) and退役顺位
   "docs/registry-retirement-evidence-2026-12-24.md", // registry-retirement-closeout 证据档案：节点名/tailnet IP/私有仓名，与 registry-retirement-ledger.md 同类
   "docs/supply-store-cutover-runbook.md", // spine cutover ops runbook: fd-infra-deploy paths, cluster node names, gitee remotes (add-supply-store-unification)
   "docs/explore-wanxing-cockpit-projection.md", // internal explore report: cites fd-infra-deploy manifests and internal registry wiring
   "docs/spider-heal-pack.md", // spider-heal pack ops manual (sub2api keys, mesh dsn)
   "facet/cli/NPM-SCOPE-FIX.md", // npm scope ops runbook: account/org internals
   "docs/facet-cutover-repair-handoff.md", // cross-session repair handoff: live host facts, paths, incident log
+  "docs/facet-work-nodes.md", // facet work 多机节点表：tailnet IP、公网 IP、PG 连接串与隧道运维细节
+  "docs/rbac-service-onboarding.md", // 内部 RBAC 接入进展：点名集群节点名（cheap-7）与生产发布状态
   "docs/spider-heal-fleet-egress-handoff.md", // spider-heal runner egress handoff: tailnet IPs, cluster names, PAT plumbing
   "docs/pack-source-lineage.md", // pack source-ownership matrix: private repo names (fd-craw-private), gitee wiring, packIds, ops accounts
   "docs/runbooks/edge-failover.md", // edge failover ops runbook: cluster node names (cheap-1/2), tailnet + public IPs; same class as registry-maintenance.md
@@ -341,6 +342,7 @@ const EXCLUDE_PREFIXES = [
   "openspec/specs/live-service-testing/", // probing our live deployment
   "openspec/specs/registry-market-deployment/", // internal market deployment
   "openspec/specs/memory-distiller/", // internal examples carry live cluster node names
+  "openspec/specs/edge-caddy-boot/", // edge Caddy spec carries live tailnet IP (100.64.0.11) in boot scenario
   "services/ops-console/", // internal operator dashboard
   "docs/vertical-packs/", // sample pack registration data (Logto org ids)
   ".claude/",

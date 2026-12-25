@@ -25,6 +25,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isScriptEntry } from "./lib/entrypoint.mjs";
 import Database from "better-sqlite3";
 import { load as loadYaml } from "js-yaml";
 
@@ -573,7 +574,7 @@ export async function roleMain(argv, { root = DEFAULT_ROOT, env = process.env, d
 
 const loadHarnessConfigDefault = (cfg) => resolveHarness({ config: cfg }).name;
 
-const invokedDirectly = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+const invokedDirectly = isScriptEntry("tide-role.mjs", import.meta.url);
 if (invokedDirectly) {
   process.exitCode = await roleMain(process.argv.slice(2));
 }

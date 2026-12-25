@@ -1,0 +1,15 @@
+ui repro started: 2026-12-25T19:25:21.620Z app_dist=/tmp/zhiyu-app-web-export viewport=390x844 api=mock
+[console.error] WebSocket connection to 'ws://127.0.0.1:4399/' failed: Error during WebSocket handshake: Unexpected response code: 200
+capture entry visible
+[console.error] WebSocket connection to 'ws://127.0.0.1:4399/' failed: Error during WebSocket handshake: Unexpected response code: 200
+[console.error] WebSocket connection to 'ws://127.0.0.1:4399/' failed: Error during WebSocket handshake: Unexpected response code: 200
+recording started
+paused and first live caption rendered
+[console.error] WebSocket connection to 'ws://127.0.0.1:4399/' failed: Error during WebSocket handshake: Unexpected response code: 200
+result rendered with AI minutes
+topic picker loaded topics
+sent to topic, success card rendered
+api calls: GET /api/config | GET /api/voice/status | GET /api/inbox | POST /api/voice/captures | POST /api/voice/captures/cap_ui_1/chunks | POST /api/voice/captures/cap_ui_1/chunks | POST /api/voice/captures/cap_ui_1/finish | POST /api/voice/captures/cap_ui_1/minutes | GET /api/zhiyu/topics | POST /api/voice/captures/cap_ui_1/zhiyu-room
+zhiyu-room calls: 1
+zhiyu-room body: {"roomId":"zy_aaaaaaaaaaaaaaa1","confirm":true,"minutesMarkdown":"# 合同评审（我改过）\n\n## 要点\n- 付款周期改为 30 天（人工确认）"}
+UI E2E PASS (api mocked) screenshots=/tmp/zhiyu-repro-shots

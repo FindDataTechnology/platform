@@ -569,6 +569,26 @@ test("parseLiveSessions/parseBudgetRefusals: PG 行 → 真实会话与预算拒
   assert.equal(parseBudgetRefusals("").total, 0);
 });
 
+test("readSlotsSnapshot: claim pid 已死且无 worker 时，台账 running 卡不能让死槽位算 working/occupied", () => {
+  const dir = fixture();
+  try {
+    const snap = readSlotsSnapshot({
+      dispatchDir: dir, target: 4, now: NOW, aliveFn: () => false, readTail: () => "",
+      workers: [], psRows: [], blueprintIndex: EMPTY_BLUEPRINTS,
+      ledgerQuery: (sql) => {
+        if (sql.includes("FROM task_ledger WHERE status='running'")) {
+          return "bl-gamma-change--1.2\tgamma-change\t\t\t\n";
+        }
+        return "";
+      },
+    });
+    const gamma = snap.slots.find((s) => s.slot === "slot-p1-5");
+    assert.equal(gamma.status, "dead");
+    assert.equal(snap.working, 0);
+    assert.equal(snap.occupied, 0);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("readSlotsSnapshot: 真实 working 与 preparing/live 会话分开报（claim 占用不算在跑）", () => {
   const dir = fixture();
   try {

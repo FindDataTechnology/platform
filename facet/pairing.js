@@ -11,11 +11,12 @@
 // an honest 503 and the rest of the facet surface is untouched.
 //
 // withAppBearer composes the third identity channel: base resolution
-// (壹座 proxy → direct session) first, then a Bearer app token — the same
+// (壹座 proxy → direct session) first, then a Bearer device token — the same
 // order the gateway's resolveUser uses (session before Bearer there; a
-// request never meaningfully carries both here). accountFromToken only
-// accepts kind="app" tokens, so MP tokens minted for other surfaces never
-// impersonate on this one.
+// request never meaningfully carries both here). Device tokens follow the
+// gateway's sessionEligibleToken standard: kind="app" (paired App) and
+// mini-program tokens (no kind claim) both qualify; steward-kind tokens
+// never do — they open only the reporting door.
 
 import path from "node:path";
 import express from "express";
@@ -34,7 +35,11 @@ export function withAppBearer(baseResolve, appAuth) {
     if (viaBase) return viaBase;
     const auth = req.headers.authorization;
     if (typeof auth !== "string" || !auth.startsWith("Bearer ")) return null;
-    return appAuth.accountFromToken(auth.slice(7));
+    const token = auth.slice(7);
+    // App token carries `did` (accountFromToken); a mini-program token has no
+    // did and is accepted the way the gateway accepts it (sessionEligibleToken
+    // — everything except steward).
+    return appAuth.accountFromToken(token) ?? appAuth.sessionEligibleToken?.(token) ?? null;
   };
 }
 

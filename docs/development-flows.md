@@ -1,0 +1,87 @@
+# 内置开发流程模板（Tide Flow Templates）
+
+三车道（deep / demo / fix）回答「目标怎么走」；内置流程模板回答「一个 change 用哪套执行拓扑、按什么顺序交给哪些岗位」。流程模板是版本化的纯数据声明，选择由任务事实确定性决定，不由 AI 临时组织。
+
+查看当前内置模板：
+
+```bash
+tide flow list            # 列出全部内置流程（--dev 只看开发流程，--json 结构化）
+tide flow show tide-simple  # 节点、角色、模式、门禁
+tide flow summary         # 活跃 change 的流程分布（按 phase 分组 + 未知显式模板）
+tide flow resolve <changeId> # 按 PG change 行算出它会选哪个流程及原因
+```
+
+## 内置流程一览
+
+| 用途 | 推荐写法 `flow_template` | 模板 id（别名） | 节点链 | 何时用 |
+| --- | --- | --- | --- | --- |
+| 完整开发流程 | `tide-full` | `tide-standard`（`tide-full`、`full`，默认） | implement → review → verify → merge → closeout | 核心能力、跨模块、调度/合并闸门/判据/公开接口；不写 `flow_template` 时的默认 |
+| 简易开发流程 | `tide-simple` | `tide-fast-fix`（`tide-simple`、`simple`） | implement → review-verify → merge → closeout | 中小改动、单点修复：审核+验证合并成一个 judge 节点，仍保留合并与收口 |
+| 环境依赖流程 | `tide-env` 或 `tide-env-gated` | `tide-env-gated`（`tide-env`、`env-gated`） | implement → env-round → verify → merge → closeout | 验收依赖真机、集群、线上或外部环境证据；tasks 全部 `cls: env-gated` 时自动命中 |
+| 快速修复流程 | `tide-hotfix` | `tide-quick`（`tide-hotfix`、`hotfix`、`quick`） | quick-implement → closeout | 极小范围快速修复（`tier: quick` 薄路径，单 implement 卡、无 merge 卡）；不要用于调度/合并/判据面 |
+| 确定性收口 | 不选作开发流程 | `tide-closeout`（`closeout`） | closeout | 已 landed 的 change 由 `tide closeout --apply` 确定性归档，不开 LLM 会话 |
+| 方向演进治理 | 不自动匹配，仅显式 `tide-direction` | `tide-direction`（`tide-direction-evolution`、`direction`，`kind: governance`） | direction-plan → direction-apply → direction-residue → direction-verify | 蓝图 story 退役/替代导致存量 change 批量失配：`tide align`、`tide direction plan/apply` 批量处置（keep/quarantine/superseded/cancelled），随后用 `tide direction residue list/plan/apply/history` 对残留 worktree 冻结或留档清理 |
+
+> 快修（fix 车道）仍按 `docs/development-lanes.md` 处理：不立 change、直接修 + 定向测试 + 提交。`tide-hotfix` 是给已经立了 `tier: quick` change 的薄路径，不是快修车道的替代品。
+
+## 方向残留清收（direction-residue）
+
+方向处置（`tide direction apply`）回答「change 还做不做」；残留清收回答「已经冻结/废弃 change 的 worktree 和未提交代码怎么办」。两者分开，保证冻结不误删、清理可追溯：
+
+```bash
+tide direction residue list --json [--root <repo>] [--include-orphan-merged]   # 只读盘点 drive/lane worktree（disposition × liveness × dirty）
+tide direction residue plan --out <plan.json> [--include-orphan-merged]        # 产出 tide-direction-residue-plan/v1
+tide direction residue apply --from <plan.json> --dry-run
+tide direction residue apply --from <plan.json>      # freeze 记事件；archive-remove 先快照+ref 再删 worktree
+tide direction residue history [--change <id>] --json
+```
+
+裁决规则（`lib/direction-residue.js` 纯内核，确定性）：
+
+- 只处理 Tide drive/lane 路径（`paas-tide(?:-pump)?-wt-drive-*-wt`、`paas-tide-drive-*-wt`、`~/.facet/worktrees/paas-tide/*`）；主树、临时 merge 树和未知路径一律 skip。
+- 优先级：out_of_scope → worktree_locked → live_lane（PG active/running task claim 或 `ps`/`lsof` 活进程）→ inspect_failed → unknown_change（默认 skip；仅显式 `--include-orphan-merged` 且 HEAD 已并入主子树（`gitee/main`→`origin/main`→`main`，或 `TIDE_RESIDUE_MAIN_REF`）的孤儿树 → `archive-remove`/`orphan_merged`）→ `keep`=preserve → `quarantine`=freeze → `superseded`/`cancelled` 或 phase `archived`/`cancelled`/`landed`=`archive-remove` → 其余 active change 保留。
+- merged-orphan 清理必须 plan 与 apply 都显式带 `--include-orphan-merged`；台账/快照/存档 ref 使用合成 `changeId=orphan:<slug>`，apply 仍重校验 fresh `mergedIntoMain`，不再 merged 或选项缺失时 fail-closed 跳过。
+- `freeze` 只记台账，不移动/不删除文件；`archive-remove` 在 apply 时重新计算 fresh 库存并 fail-closed 校验，随后依次落盘快照（`tracked.patch` + `untracked/` + `status.txt` + `manifest.json`/`manifest.sha256`，默认 `~/.facet/data/direction-residue/`）、在 `refs/tide-residue/<changeId>/<ts>` 钉住 HEAD（分支不删）、再 `git worktree remove --force`。
+- 所有 freeze/removed/skipped/failed 结果追加 PG `direction_residue_events`（`tide direction residue history` 可查），与 `direction-plan` 节点产物一起作为 `direction-residue-clean` 门禁证据。
+- 计划过期、worktree 被锁定、出现活 lane、disposition 不再是终态时，apply 跳过并记录 skipped 事件，不静默删除。
+
+## 怎么选（确定性优先级）
+
+`flowSelectionFromChangeRow()` 按以下顺序裁决，AI 不参与模板选择：
+
+1. **显式 `flow_template`**：可写 proposal frontmatter 或 `tasks.yaml` 顶层；支持模板 id 或别名，也支持 `id@version`。未知值 fail-closed（不派发、不静默回退），在 pull-plan / runner 报 `explicit-unknown`。
+2. **`landed`**：已落地 change → `tide-closeout`（确定性收口）。
+3. **`tier: quick`** → `tide-quick`。
+4. **`review_verify: combined`** → `tide-fast-fix`（简易流程）。
+5. **tasks 全部 `cls: env-gated`** → `tide-env-gated`。
+6. 其余 → 默认 `tide-standard`（完整流程）。
+
+`pull-plan` 的每个条目会带上 `flowId / flowVersion / flowNode / ownerRole / releaseCondition`，调度按同一裁决执行。
+
+监控面同口径：`GET /api/tide/runtime` 的 `changes.flows` 与 `?view=summary` 的 `summary.flows` 由 `summarizeFlowSelections()` 生成（`counts` / `byPhase` / `explicit` / `unknown` / `unknownChanges`）；`pull-plan` 摘要带 `flows`（`counts` + 缺少 flowId 的条目数）。有未知显式模板时快照 issues 会带 `flow_template_unknown:<n>`，看板顶层显示流程 pill。
+
+## Tide 自己开发怎么用
+
+- **默认（不写）= 完整流程**：调度、合并闸门、判据、公开接口、跨模块能力切片都走 `tide-standard`，审核与验证分开取证。
+- **中小改动/单点修复**：在 `proposal.md` frontmatter 写 `flow_template: tide-simple`（或在 `tasks.yaml` 顶层写 `review_verify: combined`），走简易流程；只有一个 `review-verify` judge 卡，仍要 merge 与 closeout。
+- **依赖环境证据**：把 tasks 都标 `cls: env-gated`（自动命中），或显式写 `flow_template: tide-env-gated`。
+- **极小快速修复且已立 change**：`flow_template: tide-hotfix` / `tier: quick`；不要用于调度、合并、判据、公开接口改动。
+- **收口**：`tide closeout`（默认 dry-run）→ `tide closeout --apply`；只处理已 landed 且在 main 祖先链上的 change。
+
+## 示例：proposal.md frontmatter 显式选简易流程
+
+```yaml
+---
+stories: [us-tide-example]
+lane: deep
+flow_template: tide-simple
+---
+```
+
+若同时在 `tasks.yaml` 顶层写 `flow_template: ...`，它优先于 proposal frontmatter；两者都写入 `changes.acceptance.meta.flow_template`，由同一裁决点读取。
+
+## 边界与当前限制
+
+- 模板目前编排节点、默认角色、执行模式与门禁；任务状态事实口径不变（`lib/task-state.js`），模板不替代任务状态。
+- `tide-quick` 拓扑只有 `quick-implement → closeout`（无 merge 节点），仅适用于确实不用合并闸门的极薄路径；常规开发优先完整/简易流程。
+- `flow_template` 未知时一律 fail-closed，不派发也不降级回默认。

@@ -1,0 +1,666 @@
+# 长期协作层指标目录（机器可读真源）
+# 对应文档：docs/long-term-collaboration-metrics.md
+# 对应蓝图：product-blueprints/long-term-collaboration.yaml
+# 修改口径/分母/窗口/必填维度时：递增 version 与 metric_schema_version，并在 history 记账。
+
+schema: collab-metric-catalog/v1
+version: 1
+metric_schema_version: 1
+updated: 2026-12-26
+blueprint: long-term-collaboration
+north_star: north_star_continuation_success_rate
+
+dimensions:
+  required:
+    - metricSchemaVersion
+    - generation
+    - blueprintVersion
+    - gitSha
+    - profileId
+    - profileVersion
+    - tenantId
+    - harness
+    - role
+    - windowStart
+    - windowEnd
+  optional:
+    - lane
+    - pack
+  cohort_key: >-
+    由全部必填维度（含 tenantId）按固定字段顺序规范化后计算哈希；tenantId 不同不得合并为同一 cohort。
+
+default_windows:
+  snapshot_cadence: daily
+  snapshot_window: 24h
+  health_window: 14d
+  comparison_observation_window: 14d
+  min_samples_for_regression: 30
+
+status_legend:
+  available: 现有表可直接计算
+  partial: 已有部分数据，缺少自动投影或访问日志等埋点
+  planned: 需随对应故事补齐埋点后计算
+  deprecated: 保留历史定义但不再产生新值
+
+metrics:
+  # 3.1 连续性与新鲜度
+  - id: north_star_continuation_success_rate
+    family: continuity
+    title: 长期任务接力成功率（北极星）
+    kind: rate
+    unit: ratio
+    direction: higher_is_better
+    definition: >-
+      新会话或新 harness 加载 context pack 后，在不重复询问已有目标/决策/标准的前提下产生至少一条
+      有效进展事件或完成交接，并且引用可回溯的接力次数占合格接力机会数的比例。
+    numerator: 成功接力次数
+    denominator: 合格接力机会数
+    window: rolling_14d
+    data_sources:
+      - context_pack_access_log
+      - goal_loop_events
+      - facet_work_events
+      - handoff_verification_samples
+    status: planned
+    guardrail: false
+
+  - id: narrative_projection_lag_p95_seconds
+    family: continuity
+    title: 叙事投影延迟 P95
+    kind: percentile
+    unit: seconds
+    direction: lower_is_better
+    definition: >-
+      叙事事件从源发生到落库的延迟 P95；自动投影启用后同时记录 tick 级延迟。
+    numerator: null
+    denominator: null
+    formula: p95(event.created_at - event.occurred_at)
+    window: rolling_24h
+    data_sources:
+      - work_narrative_events
+      - projection_run
+    status: partial
+    guardrail: false
+
+  - id: stale_narrative_ratio
+    family: continuity
+    title: 过期叙事占比
+    kind: rate
+    unit: ratio
+    direction: lower_is_better
+    definition: >-
+      超过新鲜度 SLO（默认 5 分钟，可按 profile 配置）仍未投影最新源变化的活跃叙事占活跃叙事总数的比例。
+    numerator: 过期活跃叙事数
+    denominator: 活跃叙事总数
+    window: window_end
+    data_sources:
+      - projector_source_watermarks
+      - work_narratives
+    status: planned
+    guardrail: false
+
+  - id: auto_projection_coverage_rate
+    family: continuity
+    title: 自动投影覆盖率
+    kind: rate
+    unit: ratio
+    direction: higher_is_better
+    definition: 由常驻自动投影产生的事件数占全部投影事件数的比例。
+    numerator: 自动投影产生的事件数
+    denominator: 全部投影事件数
+    window: rolling_24h
+    data_sources:
+      - work_narrative_events
+      - projection_run
+    status: planned
+    guardrail: false
+
+  - id: context_pack_load_rate
+    family: continuity
+    title: 上行上下文包加载率
+    kind: rate
+    unit: ratio
+    direction: higher_is_better
+    definition: 成功加载 context pack 的合格智能体会话占全部合格智能体会话的比例。
+    numerator: 成功加载 context pack 的合格会话数
+    denominator: 全部合格智能体会话数
+    window: rolling_24h
+    data_sources:
+      - context_pack_access_log
+      - work_sessions
+    status: planned
+    guardrail: false
+
+  - id: context_budget_compliance_rate
+    family: continuity
+    title: 上下文预算合规率
+    kind: rate
+    unit: ratio
+    direction: higher_is_better
+    definition: 裁剪后不超过配置 token 预算的 context pack 请求数占全部 context pack 请求数的比例。
+    numerator: 未超预算的 context pack 请求数
+    denominator: 全部 context pack 请求数
+    window: rolling_24h
+    data_sources:
+      - context_pack_access_log
+    status: planned
+    guardrail: false
+
+  # 3.2 记忆与知识
+  - id: memory_writeback_coverage_rate
+    family: memory_knowledge
+    title: 永忆/知识库回写覆盖率
+    kind: rate
+    unit: ratio
+    direction: higher_is_better
+    definition: >-
+      已成功回写永忆（fd-memory）或文档库的合格 digest/决策数占全部合格 digest/决策数的比例。
+    numerator: 回写成功的合格 digest/决策数
+    denominator: 全部合格 digest/决策数
+    window: rolling_7d
+    data_sources:
+      - work_narrative_digests
+      - memory_writeback_jobs
+      - fd_memory_receipts
+      - knowledge_base_receipts
+    status: planned
+    guardrail: false
+
+  - id: memory_reuse_rate
+    family: memory_knowledge
+    title: 长期记忆复用率
+    kind: rate
+    unit: ratio
+    direction: higher_is_better
+    definition: 至少引用 1 条永忆/知识库条目的 context pack 数占全部已加载 context pack 数的比例。
+    numerator: 引用至少 1 条永忆/知识库条目的 context pack 数
+    denominator: 全部已加载 context pack 数
+    window: rolling_14d
+    data_sources:
+      - context_pack_citations
+      - memory_retrieval_log
+      - knowledge_retrieval_log
+    status: planned
+    guardrail: false
+
+  - id: knowledge_citation_valid_rate
+    family: memory_knowledge
+    title: 知识引用有效率
+    kind: rate
+    unit: ratio
+    direction: higher_is_better
+    definition: 抽检中可解析、权限合法且未失效的引用数占抽检引用总数的比例。
+    numerator: 有效引用数
+    denominator: 抽检引用总数
+    window: rolling_7d
+    data_sources:
+      - citation_resolution_probe
+      - fd_memory
+      - knowledge_base
+    status: planned
+    guardrail: false
+
+  - id: memory_writeback_failure_rate
+    family: memory_knowledge
+    title: 记忆回写失败率
+    kind: rate
+    unit: ratio
+    direction: lower_is_better
+    definition: 回写失败 job 数占回写 job 总数的比例。
+    numerator: 回写失败 job 数
+    denominator: 回写 job 总数
+    window: rolling_24h
+    data_sources:
+      - memory_writeback_jobs
+    status: planned
+    guardrail: false
+
+  # 3.3 决策与审批
+  - id: attention_queue_pending_count
+    family: decisions
+    title: 待拍板项数量
+    kind: gauge
+    unit: count
+    direction: lower_is_better
+    definition: 窗口结束时处于 pending 的 attention item 数。
+    numerator: pending attention item 数
+    denominator: null
+    window: window_end
+    data_sources:
+      - attention_queue
+      - agent_messages_link
+    status: planned
+    guardrail: false
+
+  - id: pending_decision_age_p95_hours
+    family: decisions
+    title: 待拍板等待时长 P95
+    kind: percentile
+    unit: hours
+    direction: lower_is_better
+    definition: 窗口结束时 pending 项从创建到窗口结束的等待时长 P95。
+    numerator: null
+    denominator: null
+    formula: p95(windowEnd - item.createdAt) for pending items
+    window: window_end
+    data_sources:
+      - attention_queue
+    status: planned
+    guardrail: false
+
+  - id: decision_latency_p95_hours
+    family: decisions
+    title: 决策延迟 P95
+    kind: percentile
+    unit: hours
+    direction: lower_is_better
+    definition: 窗口内已决策项从创建到拍板的时长 P95。
+    numerator: null
+    denominator: null
+    formula: p95(decidedAt - createdAt)
+    window: rolling_7d
+    data_sources:
+      - attention_queue
+      - decision_events
+    status: planned
+    guardrail: false
+
+  - id: overdue_decision_rate
+    family: decisions
+    title: 逾期决策占比
+    kind: rate
+    unit: ratio
+    direction: lower_is_better
+    definition: 超过 deadline 的 pending 项占 pending 项总数的比例。
+    numerator: 超过 deadline 的 pending 项数
+    denominator: pending 项总数
+    window: window_end
+    data_sources:
+      - attention_queue
+      - interaction_profiles
+    status: planned
+    guardrail: false
+
+  - id: decision_closeout_rate
+    family: decisions
+    title: 决策闭环率
+    kind: rate
+    unit: ratio
+    direction: higher_is_better
+    definition: >-
+      已同时写入叙事事件、智语话题与 agent_messages 关联记录的决策数占窗口内已决策项数的比例。
+    numerator: 三处闭环完整的决策数
+    denominator: 窗口内已决策项数
+    window: rolling_7d
+    data_sources:
+      - work_narrative_events
+      - zhiyu_outbox
+      - agent_messages
+    status: planned
+    guardrail: false
+
+  # 3.4 标准与治理
+  - id: standards_catalog_coverage_rate
+    family: standards
+    title: 标准目录覆盖率
+    kind: rate
+    unit: ratio
+    direction: higher_is_better
+    definition: >-
+      已编目且有 owner、版本/哈希、适用范围的生效标准数占发现的适用标准总数的比例。
+    numerator: 已完整编目的生效标准数
+    denominator: 发现的适用标准总数
+    window: window_end
+    data_sources:
+      - standards_catalog
+      - repo_standards_scan
+    status: planned
+    guardrail: false
+
+  - id: standard_reference_resolution_rate
+    family: standards
+    title: 标准引用解析率
+    kind: rate
+    unit: ratio
+    direction: higher_is_better
+    definition: 能解析到生效版本的叙事/上下文标准引用数占全部标准引用数的比例。
+    numerator: 解析到生效版本的引用数
+    denominator: 全部标准引用数
+    window: rolling_24h
+    data_sources:
+      - work_narrative_events
+      - context_pack
+      - standards_catalog
+    status: planned
+    guardrail: false
+
+  - id: standard_drift_count
+    family: standards
+    title: 标准漂移计数
+    kind: count
+    unit: count
+    direction: lower_is_better
+    definition: 指向被取代或未批准版本的标准引用数，目标为 0。
+    numerator: 漂移引用数
+    denominator: null
+    window: window_end
+    data_sources:
+      - standards_catalog
+      - reference_scan
+    status: planned
+    guardrail: false
+
+  - id: standard_revision_lead_time_p95_hours
+    family: standards
+    title: 标准修订周期 P95
+    kind: percentile
+    unit: hours
+    direction: lower_is_better
+    definition: 窗口内已批准标准修订从提议到批准的时长 P95。
+    numerator: null
+    denominator: null
+    formula: p95(approvedAt - proposedAt)
+    window: rolling_30d
+    data_sources:
+      - standards_revision_events
+    status: planned
+    guardrail: false
+
+  # 3.5 自迭代与交付
+  - id: goal_round_verified_rate
+    family: self_iteration
+    title: Goal 轮次验证通过率
+    kind: rate
+    unit: ratio
+    direction: higher_is_better
+    definition: 以 verified（含真实证据）收口的 Goal Loop 轮次数占已关闭轮次数的比例。
+    numerator: 以 verified 收口的轮次数
+    denominator: 已关闭轮次数
+    window: rolling_14d
+    data_sources:
+      - goal_loop_rounds
+      - goal_loop_events
+      - verify_bundles
+    status: partial
+    guardrail: false
+
+  - id: change_verified_rate
+    family: self_iteration
+    title: Change/故事验证通过率
+    kind: rate
+    unit: ratio
+    direction: higher_is_better
+    definition: 通过验证并留下证据链的 change/故事数占已关闭 change/故事数的比例。
+    numerator: 验证通过且证据链完整的 change/故事数
+    denominator: 已关闭 change/故事数
+    window: rolling_14d
+    data_sources:
+      - tide_changes
+      - verify_bundles
+      - product_blueprint_stories
+    status: partial
+    guardrail: false
+
+  - id: iteration_rework_rate
+    family: self_iteration
+    title: 迭代返工率
+    kind: rate
+    unit: ratio
+    direction: lower_is_better
+    definition: 验证后被退回、重开或拒绝的迭代数占已验证迭代数的比例。
+    numerator: 验证后被退回/重开/拒绝的迭代数
+    denominator: 已验证迭代数
+    window: rolling_14d
+    data_sources:
+      - change_phase_events
+      - review_records
+      - verify_records
+    status: partial
+    guardrail: false
+
+  - id: time_to_verified_p95_hours
+    family: self_iteration
+    title: 到验证通过时长 P95
+    kind: percentile
+    unit: hours
+    direction: lower_is_better
+    definition: 窗口内达到 verified 的对象从创建到验证通过的时长 P95。
+    numerator: null
+    denominator: null
+    formula: p95(verifiedAt - createdAt)
+    window: rolling_14d
+    data_sources:
+      - goal_rounds
+      - tide_changes
+      - facet_work
+    status: partial
+    guardrail: false
+
+  - id: human_intervention_rate
+    family: self_iteration
+    title: 人工介入率
+    kind: rate
+    unit: ratio
+    direction: lower_is_better
+    definition: 需要人工解阻或拍板才能关闭的轮次数占已关闭轮次数的比例。
+    numerator: 需要人工解阻/拍板才能关闭的轮次数
+    denominator: 已关闭轮次数
+    window: rolling_14d
+    data_sources:
+      - goal_loop_events
+      - change_events
+      - attention_queue
+      - fleet_escalations
+    status: planned
+    guardrail: false
+
+  - id: cost_per_verified_change_tokens
+    family: self_iteration
+    title: 单次验证通过变更 Token 成本
+    kind: rate
+    unit: tokens
+    direction: lower_is_better
+    definition: 已验证 change 消耗的 token 总数除以已验证 change 数；无 token 账本时值为 null。
+    numerator: 已验证 change 消耗的 token 总数
+    denominator: 已验证 change 数
+    window: rolling_14d
+    data_sources:
+      - token_ledger
+      - verify_records
+    status: planned
+    guardrail: false
+
+  - id: iteration_regression_rate
+    family: self_iteration
+    title: 迭代回退率
+    kind: rate
+    unit: ratio
+    direction: lower_is_better
+    definition: 出现护栏或主指标回退的世代/企业对比次数占全部对比次数的比例。
+    numerator: 出现回退的对比次数
+    denominator: 全部对比次数
+    window: rolling_30d
+    data_sources:
+      - collab_metric_snapshots
+      - metric_comparisons
+    status: planned
+    guardrail: false
+
+  # 3.6 信息体验与噪音
+  - id: unread_age_p95_hours
+    family: experience
+    title: 最旧未读时长 P95
+    kind: percentile
+    unit: hours
+    direction: lower_is_better
+    definition: 活跃读者/叙事的最旧未读事件从发生到窗口结束的时长 P95。
+    numerator: null
+    denominator: null
+    formula: p95(windowEnd - oldestUnreadEvent.occurredAt)
+    window: window_end
+    data_sources:
+      - work_narrative_reads
+      - work_narrative_events
+    status: available
+    guardrail: false
+
+  - id: notification_ack_rate
+    family: experience
+    title: 通知已读/确认率
+    kind: rate
+    unit: ratio
+    direction: higher_is_better
+    definition: 被打开或标记已读的通知数占已送达通知数的比例。
+    numerator: 被打开/标记已读的通知数
+    denominator: 已送达通知数
+    window: rolling_7d
+    data_sources:
+      - zhiyu_topic_receipts
+      - notification_center_receipts
+    status: planned
+    guardrail: false
+
+  - id: notification_ack_latency_p50_minutes
+    family: experience
+    title: 通知确认延迟中位数
+    kind: percentile
+    unit: minutes
+    direction: lower_is_better
+    definition: 已确认通知从送达到确认的中位时长。
+    numerator: null
+    denominator: null
+    formula: p50(ackedAt - deliveredAt)
+    window: rolling_7d
+    data_sources:
+      - notification_receipts
+    status: planned
+    guardrail: false
+
+  - id: noise_ratio
+    family: experience
+    title: 信息噪音比
+    kind: rate
+    unit: ratio
+    direction: lower_is_better
+    definition: 被静音、标记无用或超出 profile 节奏的推送数占已送达推送数的比例；依赖显式反馈机制。
+    numerator: 被静音/标记无用/超出节奏的推送数
+    denominator: 已送达推送数
+    window: rolling_14d
+    data_sources:
+      - notification_feedback_events
+    status: planned
+    guardrail: false
+
+  - id: profile_adoption_rate
+    family: experience
+    title: 交互 Profile 采用率
+    kind: rate
+    unit: ratio
+    direction: higher_is_better
+    definition: 使用显式非默认 profile 的活跃视图/会话数占全部活跃视图/会话数的比例。
+    numerator: 使用显式非默认 profile 的活跃视图/会话数
+    denominator: 全部活跃视图/会话数
+    window: rolling_14d
+    data_sources:
+      - board_access_log
+      - context_pack_access_log
+      - profile_audit
+    status: planned
+    guardrail: false
+
+  # 3.7 护栏指标
+  - id: cross_tenant_leak_incidents
+    family: guardrail
+    title: 跨租户泄露事件
+    kind: count
+    unit: count
+    direction: lower_is_better
+    definition: 被测试或审计发现的跨租户读取/引用记忆、知识或指标的事件数；必须为 0。
+    numerator: 跨租户泄露事件数
+    denominator: null
+    window: window_end
+    data_sources:
+      - permission_tests
+      - audit_log
+    status: planned
+    guardrail: true
+    threshold:
+      op: eq
+      value: 0
+
+  - id: unapproved_standard_effective_count
+    family: guardrail
+    title: 未批准标准生效计数
+    kind: count
+    unit: count
+    direction: lower_is_better
+    definition: 出现在生效上下文或生效指针中的未批准标准修订数；必须为 0。
+    numerator: 未批准却生效的标准修订数
+    denominator: null
+    window: window_end
+    data_sources:
+      - standards_catalog
+      - context_pack_tests
+    status: planned
+    guardrail: true
+    threshold:
+      op: eq
+      value: 0
+
+  - id: metric_snapshot_completeness
+    family: guardrail
+    title: 指标快照完整率
+    kind: rate
+    unit: ratio
+    direction: higher_is_better
+    definition: 必填维度齐全且已定义指标均有值或显式 null 的快照数占全部快照数的比例；必须为 1。
+    numerator: 合格快照数
+    denominator: 全部快照数
+    window: window_end
+    data_sources:
+      - collab_metric_snapshots
+      - snapshot_validator
+    status: planned
+    guardrail: true
+    threshold:
+      op: eq
+      value: 1
+
+  - id: projection_error_budget_minutes
+    family: guardrail
+    title: 投影错误预算分钟数
+    kind: gauge
+    unit: minutes
+    direction: lower_is_better
+    definition: 每 24 小时自动投影不可用或持续失败累计分钟数；超过 profile 配置阈值告警。
+    numerator: 自动投影不可用/持续失败累计分钟
+    denominator: null
+    window: rolling_24h
+    data_sources:
+      - projection_run
+      - error_window_aggregation
+    status: planned
+    guardrail: true
+    threshold:
+      op: configured_by_profile
+      value: profile.projectionErrorBudgetMinutes
+
+regression_rules:
+  - id: guardrail_breach
+    when: 任一 guardrail 指标超过 threshold
+    verdict: block_release_and_iteration
+  - id: north_star_drop
+    when: north_star_continuation_success_rate 相对基线下降超过 5 个百分点且连续 2 个窗口成立
+    min_samples: 30
+    verdict: mark_regression
+  - id: freshness_or_decision_degradation
+    when: narrative_projection_lag_p95_seconds 超过 profile 新鲜度 SLO 的 2 倍，或 stale_narrative_ratio > 0.05，或 overdue_decision_rate > 0.10
+    verdict: mark_experience_regression
+  - id: small_sample
+    when: 合格样本数 < 30 或分母为 0
+    verdict: show_trend_only_no_regression_verdict_with_null
+
+history:
+  - version: 1
+    date: 2026-12-26
+    note: 首版：建立 35 个指标（连续性、记忆知识、决策、标准、自迭代、体验与护栏）与世代/企业 profile 维度、对比与回归规则；状态 available/partial/planned 明确标注，缺数据为 null。

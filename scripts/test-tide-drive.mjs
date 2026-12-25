@@ -257,6 +257,23 @@ test("rework 正例：判官卡 done + 最新 wave_reviews=block + implement 已
   assert.equal(neg.launch.length, 0);
 });
 
+test("rework 负例：blocked 判官卡只因 CI 失败/未知（外部等待）→ 不触发 rework", async () => {
+  const { reworkDecisionOf } = await import("./tide-drive.mjs");
+  const change = {
+    changeId: "c-ci-only-block",
+    cards: [{ taskId: "bl-c--review-verify", status: "blocked", kind: "verify", gateVerdict: "block" }],
+    blockedJudgement: [{ taskId: "bl-c--review-verify", status: "ready", kind: "verify", gateVerdict: "block" }],
+    implementIds: ["bl-c--1.1"],
+    reviewVerdict: "block",
+  };
+  const infraOnlyOf = (taskId) => taskId === "bl-c--review-verify";
+  const waiting = reworkDecisionOf(change, { infraOnlyOf });
+  assert.equal(waiting.eligible, false, "只有 CI 阻断是外部等待，不得 force-redo 实施卡");
+  const actionable = reworkDecisionOf(change, { infraOnlyOf: () => false });
+  assert.equal(actionable.eligible, true, "同行有真实 fail 时仍按返工处理");
+  assert.deepEqual(actionable.redo, ["bl-c--1.1"]);
+});
+
 test("failed 卡可见：失败的实施/判官卡进入 pool；失败 merge 卡在 admit 通过时进入 steward", async () => {
   const { planRound } = await import("./tide-drive.mjs");
   const { launch: poolLaunch } = planRound({
@@ -381,6 +398,18 @@ test("tasks.yaml 声明 priority 即可加急（plan → card → ledger 全链�
   const plan = normalizeTaskPlan(raw);
   assert.equal(plan.errors.length, 0, JSON.stringify(plan.errors));
   assert.equal(plan.tasks[0].priority, 7);
+});
+
+test("首派 priority：无账本卡时从 tasks.yaml 取 MAX(card.priority)，有卡时账本优先", async () => {
+  const { changePriorityOf } = await import("./tide-drive.mjs");
+  const plan = { tasks: [{ priority: 120 }, { priority: 200 }, {}] };
+  // 无账本卡（neverRegistered 首派）→ 读计划里的最高优先级
+  assert.deepEqual(changePriorityOf({ ledgerCount: 0, ledgerPriority: 0, plan }), { priority: 200, source: "plan" });
+  // 已有账本卡（哪怕全 0）→ 账本 MAX 权威，不被静态计划覆盖
+  assert.deepEqual(changePriorityOf({ ledgerCount: 2, ledgerPriority: 0, plan }), { priority: 0, source: "ledger" });
+  assert.deepEqual(changePriorityOf({ ledgerCount: 1, ledgerPriority: 50, plan }), { priority: 50, source: "ledger" });
+  // 计划缺失 → 0，不抛
+  assert.deepEqual(changePriorityOf({ ledgerCount: 0, ledgerPriority: 0, plan: null }), { priority: 0, source: "plan" });
 });
 
 test("未声明 priority 默认 0（旧计划字节不变）", async () => {

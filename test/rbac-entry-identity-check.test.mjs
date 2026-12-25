@@ -1,0 +1,27 @@
+// ── 入口签发真实进程脚本的外层验收：脚本必须真跑并全部 PASS ──
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+
+test("rbac-entry-identity-check.mjs 在真实 Facet 进程上 10/10 通过", () => {
+  const r = spawnSync(process.execPath, ["scripts/rbac-entry-identity-check.mjs"], {
+    cwd: ROOT,
+    encoding: "utf8",
+    timeout: 120000,
+    env: {
+      ...process.env,
+      TIDE_PG_HOST: process.env.TIDE_PG_HOST || "127.0.0.1",
+      TIDE_PG_PORT: process.env.TIDE_PG_PORT || "5432",
+      TIDE_PG_USER: process.env.TIDE_PG_USER || "fd",
+      TIDE_PG_DATABASE: process.env.TIDE_PG_DATABASE || "tide",
+    },
+  });
+  assert.equal(r.status, 0, `script exit=${r.status}\nstdout:\n${r.stdout}\nstderr:\n${r.stderr}`);
+  assert.match(r.stdout, /ENTRY_IDENTITY_CHECK ok=10 fail=0 total=10/);
+  assert.match(r.stdout, /严格模式拒绝裸 x-facet-agent-id/);
+  assert.match(r.stdout, /合法短票命中 allow 策略/);
+  assert.match(r.stdout, /签票动作在 rbac_decisions 留审计记录/);
+});

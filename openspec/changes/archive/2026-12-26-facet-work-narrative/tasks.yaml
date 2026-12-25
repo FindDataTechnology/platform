@@ -1,0 +1,49 @@
+# 机器可读任务计划 —— tasks.md 是人读投影；本轮无 token 不开波次，由 MainAgent 走 Tide 特殊流程自实现自验。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-work-narrative
+    files:
+      - lib/work-narrative.js
+      - lib/work-narrative-store.js
+      - lib/work-narrative-topic.js
+      - lib/work-narrative-projectors.js
+      - test/work-narrative-core.test.mjs
+      - test/work-narrative-pg.test.mjs
+    acceptance:
+      - id: work-narrative-core-pg-tests-green
+        kind: command-succeeds
+        command: node --test test/work-narrative-core.test.mjs test/work-narrative-pg.test.mjs
+    cls: codeable
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-work-narrative
+    files:
+      - facet/narrative-routes.js
+      - facet/work-narrative-routes.test.mjs
+      - facet/cli/narrative-commands.mjs
+      - facet/cli/facet.js
+      - facet/cli/goal-commands.mjs
+      - facet/web/public/work-narratives.html
+      - facet/web/public/observability.html
+    acceptance:
+      - id: work-narrative-routes-tests-green
+        kind: command-succeeds
+        command: node --test facet/work-narrative-routes.test.mjs facet/observability-html.test.mjs
+    cls: codeable
+  - id: "2.2"
+    kind: verify
+    role: tide-verifier
+    change: facet-work-narrative
+    files:
+      - product-blueprints/work-narrative.yaml
+      - openspec/specs/work-narrative/spec.md
+      - docs/work-narrative.md
+    acceptance:
+      - id: work-narrative-blueprint-spec-valid
+        kind: command-succeeds
+        command: |-
+          node scripts/check-product-blueprint.mjs product-blueprints/work-narrative.yaml --strict && openspec validate facet-work-narrative --strict
+    cls: codeable

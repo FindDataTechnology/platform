@@ -2,7 +2,7 @@
   "expo": {
     "name": "壹座",
     "slug": "yizuo",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "yizuo",
@@ -19,7 +19,12 @@
     "ios": {
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.finddata.platform",
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true
+        }
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -30,7 +35,8 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.finddata.platform",
-      "usesCleartextTraffic": true
+      "usesCleartextTraffic": true,
+      "versionCode": 2
     },
     "web": {
       "output": "static",
@@ -48,7 +54,14 @@
       ],
       "expo-secure-store",
       "expo-status-bar",
-      "./plugins/allow-http"
+      "./plugins/allow-http",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "允许壹座使用麦克风录制会议并转写",
+          "enableBackgroundRecording": true
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

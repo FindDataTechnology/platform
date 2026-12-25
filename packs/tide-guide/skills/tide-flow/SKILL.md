@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*), Bash(git:*), Bash(npx:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.12.0"
+  version: "1.14.0"
 ---
 
 > **入口梯度**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide`（逐级降级，语义等价）；档位与自检见 `tide-onboard`。
@@ -36,6 +36,17 @@ tide status            # 只读探测：当前波次与 change 在途状态
 - **If lane = deep 且无 flow-state.md**：从第 1 步开始。
 - **If flow-state.md 已存在**：从第一个 `pending`/`running` 步续跑；命中拍板节点且 decision 为空 → 先补拍板。
 
+## 内置开发流程模板（deep change 的执行拓扑）
+查看：`tide flow list`（`--dev` 只看开发流程）；`tide flow show <id|alias>`（节点/角色/门禁）；`tide flow resolve <changeId>`（某个 change 实际选中的模板、原因、traits）；`tide flow summary`（活跃 change 流程分布，与 `/api/tide/runtime` 同口径）。
+
+| 流程 | 写法 `flow_template` | 节点链 | 何时用 |
+| --- | --- | --- | --- |
+| 完整开发流程（默认） | `tide-full`（模板 id `tide-standard`） | implement → review → verify → merge → closeout | 核心能力、跨模块、调度/合并闸门/判据/公开接口；不写即默认 |
+| 简易开发流程 | `tide-simple`（模板 id `tide-fast-fix`；或 `review_verify: combined` 自动命中） | implement → review-verify → merge → closeout | 中小改动、单点修复：审核+验证合成一个 judge 节点，仍保留 merge 与 closeout |
+| 环境依赖流程 | `tide-env-gated` / `tide-env`（tasks 全 `cls: env-gated` 自动命中） | implement → env-round → verify → merge → closeout | 验收依赖真机/集群/线上/外部环境证据 |
+| 快速修复流程 | `tide-hotfix`（模板 id `tide-quick`，或 `tier: quick`） | quick-implement → closeout | 极小改动薄路径（单 implement 卡、无 merge 卡）；调度/合并/判据面禁用 |
+
+选择规则是确定性的（AI 不参与）：显式 `flow_template`（proposal frontmatter 或 `tasks.yaml` 顶层，后者优先；支持 id/别名/`id@version`）> landed > `tier: quick` > `review_verify: combined` > 全 env-gated > 默认完整流程。未知显式模板 fail-closed（不派发、不静默回退），用 `tide flow resolve <changeId>` 核对；详见 `docs/development-flows.md`。立 change 时默认完整，中小改写 `flow_template: tide-simple`（或 `review_verify: combined`），环境依赖写 `tide-env-gated` 或 tasks 全标 `env-gated`；已 landed change 由 `tide closeout --apply` 确定性收口。
 ## flow state（deep 专用，中断可续）
 
 唯一状态文件 `openspec/changes/<change-id>/flow-state.md`；每步变化立刻写：
@@ -77,7 +88,7 @@ node scripts/check-product-blueprint.mjs --strict product-blueprints/<domain>.ya
 - 把蓝图拆成战役（3~6 个 milestone）；**人拍板** `decision_program` 一次，之后自动推进。
 - **deep change 体量门槛**：`lane: deep` + `stories: [...]` + `## Stories`；≥1 条故事 Scenario 真实数据红→绿；有代码/行为增量；≥半天工时（典型 ≥2 张实质 implement 卡或 ≥4 文件）。小于此 → 并入相邻 change 或走 fix。
 - **禁止纸面 change**：story-evidence / deepen-* / carry-*-stories / 纯规格补记不单独立 deep change。
-- 用 `openspec-propose` 写 proposal/specs/design/tasks.yaml：
+- 按体量选内置流程（见上节，默认完整；中小改 `flow_template: tide-simple`；环境依赖 `tide-env-gated`；调度/合并/判据面不用 `tide-hotfix`），再写 proposal/specs/design/tasks.yaml：
 
 ```bash
 openspec context --json             # root 为 null 就停手
@@ -94,7 +105,7 @@ tide dispatch --changes <change-id> --repo <repo> --cwd <worktree> --dry-run
 # plan 没问题去掉 --dry-run 真派
 ```
 
-派前四件：tasks.yaml 在、--cwd 是隔离 worktree、harness 有凭证、零 worker 有退路。派后：`tide status --wave <waveId>`。
+派前四件：tasks.yaml 在、--cwd 是隔离 worktree、harness 有凭证、零 worker 有退路；先 `tide flow resolve <change-id>` 确认选中模板（未知 flow_template 会 fail-closed 不派发）。派后：`tide status --wave <waveId>`。
 
 **先看机制再派**：`tide dispatch-modes [--change <id>] [--json]` 列出 single / small-batch / goal-session；智能体按现场自主选择（小 change 合批、大 change 单走，同目标多 change 可 owner 会话统筹）。
 

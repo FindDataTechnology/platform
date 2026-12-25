@@ -63,7 +63,7 @@ import { DISPATCH_MODE_CATALOG, dispatchModeAdvice, modesForChange } from "../li
 //              and dispatched INTO the package.
 const HOME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = process.cwd();
-const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "findings", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint", "role", "drive", "merge-queue", "inspect", "pool", "prioritize", "change", "digest", "dispatch-modes", "metrics", "retro"];
+const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "findings", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "closeout", "flow", "blueprint", "align", "direction", "role", "drive", "merge-queue", "inspect", "pool", "prioritize", "change", "digest", "dispatch-modes", "metrics", "retro"];
 
 /**
  * The exec-type worker scripts this wrapper delegates to. They live in
@@ -297,9 +297,22 @@ export function usageText() {
     "           [--wave <id>] [--tails] [--dry-run] [--json]",
     "  reconcile [--apply] [--json]   台账与仓库 change 落点对账：archived→done，elsewhere/superseded/orphaned 列出",
     "                                 默认只报告（零写入），--apply 显式写入，--json 结构化输出",
+    "  closeout [--apply] [--change <id>] [--json]",
+    "                                 已落地 change 的确定性收口（无 LLM）：openspec 归档 + phase=archived + merge 卡 done；",
+    "                                 默认 dry-run，--apply 才提交/推送/写库",
+    "  flow list [--json] [--dev]     内置开发流程模板及适用场景（完整 tide-full / 简易 tide-simple / 环境 tide-env-gated / 快修 tide-hotfix）",
+    "  flow show <id|alias> [--json]  单个模板的节点、角色、模式与门禁",
+    "  flow resolve <changeId> [--json] 按 PG change 行计算它选中的流程模板与原因",
     "  blueprint list|show <story>|board|audit [--product <id>] [--gates <file>] [--out <file>]",
     "                                 读产品蓝图 + 台账算故事级 verdict（同一纯函数的另一种渲染；",
     "                                 不需要台账也能跑，缺台账时按「未判」如实标注）",
+    "  align [--strict] [--json]      蓝图 story 生命周期 × 活跃 change 的确定性对齐检查（只读；",
+    "                                 漂移 exit 1，--strict 把未 pin 的 legacy 行也判失败）",
+    "  direction plan|apply|status    方向演进处置：plan 产出 keep/quarantine/superseded/cancelled 表，",
+    "           [--from <a.json>]      apply 按审阅后的计划批量落 PG 并归档终态 change 目录；",
+    "           residue list|plan|    residue 盘点残留 worktree：quarantine 冻结、终态 change 先快照+",
+    "           apply|history         ref 留档再移除，全部动作记 PG direction_residue_events；",
+    "                                 支持 --json / --dry-run / --root <repo> / --include-orphan-merged",
     "  role list [--json]             岗位表：角色 / 当前 harness+model（rolePrefs）/ 工具面",
     "  role open <role> [--change <id>] [--harness h] [--model m] [--pack dir] [--cwd dir] [--json]",
     "                                 开带岗位 persona 的会话（facet chat --pack --agent）；--change 时",
@@ -1269,6 +1282,26 @@ async function main(rawArgv) {
     return await blueprintMain(argv.slice(1), { root: REPO });
   }
 
+  if (cmd === "commitment") {
+    // `tide commitment metrics [--json]` — 承诺链 5 指标（ontology/landing 闭环的只读读数源）
+    if (argv[1] !== "metrics") {
+      process.stderr.write("用法: tide commitment metrics [--json] [--root <repo-root>] [--db <ledger.db>] [--no-ledger]\n");
+      return 2;
+    }
+    const { commitmentMain } = await import("./tide-commitment-metrics.mjs");
+    return commitmentMain(argv.slice(2));
+  }
+
+  if (cmd === "align") {
+    const { alignMain } = await import("./tide-align.mjs");
+    return await alignMain(argv.slice(1));
+  }
+
+  if (cmd === "direction") {
+    const { directionMain } = await import("./tide-direction.mjs");
+    return await directionMain(argv.slice(1));
+  }
+
   // `role` opens a persona conversation. It owns its own role_sessions table in
   // the same tide db, and `role list` needs neither facet nor the db — so it
   // runs before the ledger import for the same reason `blueprint` does.
@@ -2173,6 +2206,9 @@ async function main(rawArgv) {
         operator,
         reason: force ? "operator_wave_close_force" : "operator_wave_close",
         allowRunningRunner,
+        // Operator --force means "abandon this wave": settle every leftover card
+        // as cancelled instead of leaving it re-claimable by the next wave.
+        cancelLeftovers: force,
       });
     } catch (err) {
       if (err?.code === "WAVE_CLOSE_REFUSED") {
@@ -2238,6 +2274,7 @@ async function main(rawArgv) {
         operator,
         activeTasks: active,
         closedTaskIds: wave?.closedTaskIds ?? [],
+        cancelledTaskIds: wave?.cancelledTaskIds ?? [],
       }, null, 2));
       return 0;
     }
@@ -2247,8 +2284,9 @@ async function main(rawArgv) {
     }
     const left = active.map((t) => `${t.taskId}(${t.status})`).join(", ");
     if (wave?.forced) {
-      console.log(`tide: wave ${waveId} 已强关（--force，操作者 ${operator}）；${active.length} 张卡仍非终态：${left}`);
-      console.log(`  每张卡已记 task.wave_forced_closed；卡状态与 claim 未动 — 要清卡用 tide cancel <taskId>`);
+      const cancelled = Array.isArray(wave?.cancelledTaskIds) ? wave.cancelledTaskIds : [];
+      console.log(`tide: wave ${waveId} 已强关（--force，操作者 ${operator}）；${active.length} 张遗留卡已收尾：${left}`);
+      console.log(`  每张卡已记 task.wave_forced_closed，并已取消 ${cancelled.length} 张（不会在下一波被重新领取）`);
     } else {
       console.log(`tide: wave ${waveId} 已关闭（无非终态卡）`);
     }
@@ -2277,6 +2315,18 @@ async function main(rawArgv) {
   if (cmd === "reconcile") {
     const { reconcileMain } = await import("./tide-reconcile.mjs");
     return await reconcileMain(argv.slice(1), ledger);
+  }
+
+  if (cmd === "closeout") {
+    // Deterministic closeout for landed changes (tide-closeout flow template):
+    // archive + phase + merge-card closure without an LLM session.
+    const { closeoutMain } = await import("./tide-closeout.mjs");
+    return await closeoutMain(argv.slice(1));
+  }
+
+  if (cmd === "flow") {
+    const { flowMain } = await import("./tide-flow.mjs");
+    return await flowMain(argv.slice(1));
   }
 
   if (cmd === "inspect") {

@@ -1,0 +1,6 @@
+# 2026-12-25：多机协议归 facet 层（facet-work-multi-node 已交付并归档）。
+# 原 1.1/2.1 两张卡（Tide 自建 pull_plan / pull_claim DDL）作废，Tide 台账里
+# bl-add-multi-host-fleet--1.1 / --2.1 / --merge 已 cancel。
+# 本 change 的下一张卡是 Tide 侧消费方接线（tasks.md 1.3：卡 → facet work 卡声明、
+# 结算回写；1.6：分支命名空间 + rebase 规则），待立卡。
+tasks: []

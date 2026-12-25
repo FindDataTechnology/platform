@@ -1,15 +1,17 @@
 // ── Capture ingest: a meeting recording enters a voice room (D9's transport) ──
 //
 // `voice-route.js` reads `meta.capture` off a room message; nothing in the
-// platform could put it there, because the capture store (platform SQLite) and
-// the room store (gateway SQLite) live in two processes. This is that hop.
+// platform could put it there, because the capture store and the room store
+// (PostgreSQL schema `zhiyu`) live in two processes. This is that hop.
 //
 // Three properties, each one a rule this file cannot bend:
 //
-//   1. CAPTURE-ONLY. Every message must carry parseable evidence; a message
-//      without it is refused rather than accepted as a plain human line. A
-//      general-purpose "post into a room as anyone" machine face would be a
-//      much larger door than this one.
+//   1. CAPTURE-ONLY. Every transcript message must carry parseable evidence; a
+//      message without it is refused rather than accepted as a plain human line.
+//      The ONE additional block is `minutes`: the AI summary of the same
+//      capture, posted once under a fixed recorder seat with a capture-scoped
+//      clientMsgId (so a retry cannot duplicate it). A general-purpose "post
+//      into a room as anyone" machine face would still be a much larger door.
 //   2. ONE MESSAGE, ONE SPEAKER. The split happened upstream (each message is
 //      one stretch of one person); this file does not re-merge them, because
 //      re-merging is exactly how a message ends up claiming two people.
@@ -31,14 +33,11 @@ import { deliverEvidenceMessage } from "./meeting-agent.js";
 
 const MAX_MESSAGES = 200;
 
-export function registerZhiyuCaptureIngest(app, { store, humanMessageHook, secret, maxChars = 16_000 }) {
-  const actorFor = (req) => {
-    const provided = req.headers[GATEWAY_SECRET_HEADER];
-    if (!cellDoorAuthorized(provided, secret)) return null;
-    const email = String(req.headers["x-actor-email"] ?? "").trim().toLowerCase();
-    return email ? { email } : null;
-  };
-
+// The delivery rule, independent of HTTP. `registerZhiyuCaptureIngest` wraps
+// this with the machine-credential door for the gateway; the single-process
+// local server calls it in-process from the platform `/api/voice/*` route so
+// "record → AI minutes → send to topic" does not have to fetch its own port.
+export function createCaptureIngestHandler({ store, humanMessageHook, maxChars = 16_000 }) {
   /** The decision the router just wrote for this message, or null if it wrote none. */
   const decisionAfter = (roomId, sinceSeq) => {
     const rows = store.messagesAfter(roomId, sinceSeq, { limit: 500 });
@@ -57,35 +56,51 @@ export function registerZhiyuCaptureIngest(app, { store, humanMessageHook, secre
     return rows.length ? Number(rows[rows.length - 1].seq ?? 0) : 0;
   };
 
-  app.post("/api/zhiyu/capture-ingest/rooms/:id/messages", express.json({ limit: "512kb" }), async (req, res) => {
-    const actor = actorFor(req);
-    if (!actor) return res.status(401).json({ error: "machine credential required" });
-    const room = store.roomGet(req.params.id);
-    if (!room) return res.status(404).json({ error: "not found" });
-    if (room.status !== "active") return res.status(409).json({ error: "room ended" });
+  return async function ingestCapture({ roomId, actor, body = {} }) {
+    const actorEmail = String(actor?.email ?? "").trim().toLowerCase();
+    if (!actorEmail) return { status: 401, body: { error: "machine credential required" } };
+    const actorRef = { email: actorEmail };
+    const room = store.roomGet(roomId);
+    if (!room) return { status: 404, body: { error: "not found" } };
+    if (room.status !== "active") return { status: 409, body: { error: "room ended" } };
 
     // Authority: the owner, or a person who is already an active member. A
     // capture is a private conversation being published — being able to reach
     // the room is the bar, and it is the same bar the human POST uses.
-    const actorMember = store.memberFor(room.id, "user", actor.email);
-    const isOwner = String(room.ownerEmail ?? "").toLowerCase() === actor.email;
-    if (!isOwner && !actorMember) return res.status(403).json({ error: "not a member of this room" });
+    const actorMember = store.memberFor(room.id, "user", actorRef.email);
+    const isOwner = String(room.ownerEmail ?? "").toLowerCase() === actorRef.email;
+    if (!isOwner && !actorMember) return { status: 403, body: { error: "not a member of this room" } };
 
-    const list = Array.isArray(req.body?.messages) ? req.body.messages : [];
-    if (!list.length) return res.status(400).json({ error: "field `messages` is required" });
-    if (list.length > MAX_MESSAGES) return res.status(400).json({ error: "too many messages" });
+    const captureId = String(body?.captureId ?? "").trim().slice(0, 80);
+    // Optional AI minutes block: one message, same capture, explicit shape.
+    let minutes = null;
+    if (body?.minutes !== undefined && body?.minutes !== null) {
+      const raw = body.minutes;
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        return { status: 400, body: { error: "field `minutes` must be an object", code: "bad_minutes" } };
+      }
+      const markdown = String(raw.markdown ?? "").replace(/\r\n/g, "\n").trim();
+      if (!markdown) return { status: 400, body: { error: "minutes.markdown is required", code: "bad_minutes" } };
+      if (markdown.length > 32_000) return { status: 400, body: { error: "minutes.markdown too long", code: "minutes_too_long" } };
+      if (!captureId) return { status: 400, body: { error: "field `captureId` is required with minutes", code: "capture_id_required" } };
+      minutes = { markdown, title: String(raw.title ?? "").trim().slice(0, 120) || null };
+    }
+
+    const list = Array.isArray(body?.messages) ? body.messages : [];
+    if (!list.length && !minutes) return { status: 400, body: { error: "field `messages` is required" } };
+    if (list.length > MAX_MESSAGES) return { status: 400, body: { error: "too many messages" } };
 
     // Meeting streams (add-meeting-capture). Absent = the standalone path, which
     // must behave exactly as before, so nothing below runs without a meetingId.
-    const meetingId = String(req.body?.meetingId ?? "").trim();
+    const meetingId = String(body?.meetingId ?? "").trim();
     let meeting = null;
     if (meetingId) {
       meeting = store.meetingGet(meetingId);
       if (!meeting || meeting.roomId !== room.id) {
-        return res.status(404).json({ error: "meeting not found in this room", code: "meeting_not_found" });
+        return { status: 404, body: { error: "meeting not found in this room", code: "meeting_not_found" } };
       }
       if (meeting.status !== "open") {
-        return res.status(409).json({ error: "meeting ended", code: "meeting_not_open" });
+        return { status: 409, body: { error: "meeting ended", code: "meeting_not_open" } };
       }
       const joined = new Set(store.meetingParticipants(meeting.id).map((p) => p.memberRef));
       for (const m of list) {
@@ -94,11 +109,14 @@ export function registerZhiyuCaptureIngest(app, { store, humanMessageHook, secre
         // case, which must land as needs_confirmation rather than be refused.
         // But when it names someone, that person must be an attendee.
         if (owner && !joined.has(owner)) {
-          return res.status(409).json({
-            error: "speaker has not joined this meeting",
-            code: "meeting_member_not_joined",
-            detail: { member: owner },
-          });
+          return {
+            status: 409,
+            body: {
+              error: "speaker has not joined this meeting",
+              code: "meeting_member_not_joined",
+              detail: { member: owner },
+            },
+          };
         }
       }
     }
@@ -107,11 +125,41 @@ export function registerZhiyuCaptureIngest(app, { store, humanMessageHook, secre
     // a usable transcript, and a partial write is one nobody can retry cleanly.
     for (const m of list) {
       const content = String(m?.content ?? "").trim();
-      if (!content) return res.status(400).json({ error: "every message needs `content`" });
-      if (content.length > maxChars) return res.status(400).json({ error: "content too long" });
+      if (!content) return { status: 400, body: { error: "every message needs `content`" } };
+      if (content.length > maxChars) return { status: 400, body: { error: "content too long" } };
       if (!captureEvidence({ meta: { capture: m?.capture } })) {
-        return res.status(400).json({ error: "every message needs capture evidence", code: "evidence_required" });
+        return { status: 400, body: { error: "every message needs capture evidence", code: "evidence_required" } };
       }
+    }
+
+    let minutesResult = null;
+    if (minutes) {
+      const seat = store.memberEnsure({
+        roomId: room.id,
+        kind: "agent",
+        ref: "recorder:minutes",
+        display: "录音纪要",
+        historyGrant: "join_from",
+        invitedBy: "capture-ingest",
+      });
+      const appended = store.messageAppend({
+        roomId: room.id,
+        kind: "agent",
+        senderMemberId: seat.id,
+        fromAgent: 1,
+        content: minutes.markdown,
+        // Retried delivery (platform retry after a lost response) collapses on
+        // this id: one capture, one minutes message, ever.
+        clientMsgId: `recording_minutes:${captureId}`,
+        meta: {
+          source: "capture_minutes",
+          event: "recording_minutes",
+          captureId,
+          title: minutes.title,
+          actor: actorRef.email,
+        },
+      });
+      minutesResult = { seq: appended.seq, duplicate: Boolean(appended.duplicate) };
     }
 
     const delivered = [];
@@ -123,7 +171,7 @@ export function registerZhiyuCaptureIngest(app, { store, humanMessageHook, secre
         store, room, meetingId: meeting?.id ?? null, content, capture: evidence,
         memberRef: m?.memberRef ?? null, actorRef: actorMember?.ref ?? null, source: "capture", humanMessageHook,
       });
-      if (out.error) return res.status(out.status).json({ error: out.error });
+      if (out.error) return { status: out.status, body: { error: out.error } };
       delivered.push({
         seq: out.row.seq,
         senderRef: out.senderRef,
@@ -132,6 +180,33 @@ export function registerZhiyuCaptureIngest(app, { store, humanMessageHook, secre
       });
     }
 
-    res.json({ ok: true, roomId: room.id, delivered });
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        roomId: room.id,
+        delivered,
+        ...(minutesResult ? { minutes: minutesResult } : {}),
+      },
+    };
+  };
+}
+
+export function registerZhiyuCaptureIngest(app, { store, humanMessageHook, secret, maxChars = 16_000 }) {
+  const actorFor = (req) => {
+    const provided = req.headers[GATEWAY_SECRET_HEADER];
+    if (!cellDoorAuthorized(provided, secret)) return null;
+    const email = String(req.headers["x-actor-email"] ?? "").trim().toLowerCase();
+    return email ? { email } : null;
+  };
+  const ingest = createCaptureIngestHandler({ store, humanMessageHook, maxChars });
+
+  app.post("/api/zhiyu/capture-ingest/rooms/:id/messages", express.json({ limit: "512kb" }), async (req, res) => {
+    const actor = actorFor(req);
+    if (!actor) return res.status(401).json({ error: "machine credential required" });
+    const out = await ingest({ roomId: req.params.id, actor, body: req.body ?? {} });
+    res.status(out.status).json(out.body);
   });
+
+  return { ingest };
 }

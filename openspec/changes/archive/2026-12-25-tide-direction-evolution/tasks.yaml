@@ -1,0 +1,126 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-direction-evolution
+    status: done
+    files:
+      - lib/blueprint-rules.js
+      - lib/blueprint-rules.test.js
+    acceptance:
+      - id: blueprint-rules-tests
+        kind: command-succeeds
+        command: node --test lib/blueprint-rules.test.js
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-direction-evolution
+    needs: ["1.1"]
+    status: done
+    files:
+      - lib/direction-evolution.js
+      - lib/direction-evolution.test.mjs
+    acceptance:
+      - id: direction-evolution-tests
+        kind: command-succeeds
+        command: node --test lib/direction-evolution.test.mjs
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: tide-direction-evolution
+    needs: ["1.2"]
+    status: done
+    files:
+      - lib/tide-change-store.js
+      - scripts/tide-pg-migrate.sql
+      - scripts/test-tide-change-db-first.mjs
+    acceptance:
+      - id: change-store-db-tests
+        kind: command-succeeds
+        command: node --test scripts/test-tide-change-db-first.mjs
+  - id: "1.4"
+    kind: implement
+    role: tide-implementer
+    change: tide-direction-evolution
+    needs: ["1.2", "1.3"]
+    status: done
+    files:
+      - scripts/lib/pull-plan.mjs
+      - scripts/lib/pull-plan.test.mjs
+      - scripts/tide-drive.mjs
+      - scripts/tide-run-backlog.mjs
+    acceptance:
+      - id: pull-plan-tests
+        kind: command-succeeds
+        command: node --test scripts/lib/pull-plan.test.mjs
+  - id: "1.5"
+    kind: implement
+    role: tide-implementer
+    change: tide-direction-evolution
+    needs: ["1.2", "1.3"]
+    status: done
+    files:
+      - scripts/tide-align.mjs
+      - scripts/tide-direction.mjs
+      - scripts/tide.mjs
+      - scripts/check-product-blueprint.mjs
+      - lib/tide-policy.js
+    acceptance:
+      - id: cli-help-loads
+        kind: command-succeeds
+        command: node scripts/tide.mjs align --help
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-direction-evolution
+    needs: ["1.2"]
+    status: done
+    files:
+      - lib/tide-flow-templates.js
+      - scripts/test-tide-flow-templates.mjs
+    acceptance:
+      - id: flow-template-tests
+        kind: command-succeeds
+        command: node --test scripts/test-tide-flow-templates.mjs
+  - id: "2.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-direction-evolution
+    needs: ["2.1"]
+    status: done
+    files:
+      - scripts/tide-flow.mjs
+      - docs/development-flows.md
+    acceptance:
+      - id: flow-list-direction
+        kind: command-succeeds
+        command: node scripts/tide-flow.mjs list --json
+  - id: "3.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-direction-evolution
+    needs: ["1.2", "1.3"]
+    status: done
+    files:
+      - facet/tide-runtime.js
+      - facet/tide-runtime.test.mjs
+    acceptance:
+      - id: runtime-tests
+        kind: command-succeeds
+        command: node --test facet/tide-runtime.test.mjs
+  - id: "4.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-direction-evolution
+    needs: ["1.1", "1.2", "1.5", "2.1", "3.1"]
+    status: done
+    files:
+      - product-blueprints/tide.yaml
+      - openspec/changes/tide-direction-evolution
+    acceptance:
+      - id: blueprint-strict
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs --strict product-blueprints/tide.yaml
+      - id: changes-strict
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs changes --strict --self paas-tide

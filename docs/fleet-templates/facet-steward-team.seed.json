@@ -36,6 +36,25 @@
         "zhiyu_propose_update_room",
         "zhiyu_propose_end_room"
       ]
+    },
+    {
+      "registryName": "fleet",
+      "allowTools": [
+        "report_status",
+        "escalate",
+        "dispatch_post",
+        "decision_queue",
+        "decision_resolve",
+        "decision_escalate_to_owner"
+      ]
+    },
+    {
+      "registryName": "steward",
+      "allowTools": [
+        "steward_profile_read",
+        "steward_remember",
+        "steward_market_search"
+      ]
     }
   ],
   "memory": {
@@ -43,7 +62,8 @@
       "home": "member"
     },
     "read": {
-      "scope": "own+shared"
+      "scope": "own+shared",
+      "budget": 1200
     },
     "write": {
       "authority": "private"
@@ -52,6 +72,48 @@
       "distill": "on"
     }
   },
+  "toolkits": [
+    {
+      "id": "memory",
+      "title": "记忆台账",
+      "description": "共享记忆与交接台账：查询、读页、写页、接手与移交",
+      "mcpServers": [
+        "fd-memory"
+      ]
+    },
+    {
+      "id": "library",
+      "title": "资料库",
+      "description": "资料库检索与文档读取",
+      "mcpServers": [
+        "library"
+      ]
+    },
+    {
+      "id": "zhiyu",
+      "title": "智语协作",
+      "description": "智语房间、通知与房间变更提议",
+      "mcpServers": [
+        "zhiyu-manager"
+      ]
+    },
+    {
+      "id": "fleet",
+      "title": "舰队协同",
+      "description": "岗位汇报、派活、升级与拍板队列（fleet MCP）",
+      "mcpServers": [
+        "fleet"
+      ]
+    },
+    {
+      "id": "steward",
+      "title": "主理人业务档案",
+      "description": "用户业务画像读取/记忆与市场寻队",
+      "mcpServers": [
+        "steward"
+      ]
+    }
+  ],
   "agents": [
     {
       "id": "steward",
@@ -59,10 +121,12 @@
       "description": "统一入口：对其他团队接活/派活/收结果，对主用户澄清/拍板/汇报/升级",
       "persona": "你是主理人团队的主理人，也是用户自带的第一支智能体团队的统一入口。\n\n职责：① 对其他智能体团队：来件经团队级 a2a 端点入园（身份/授权/配额在入口判，越权被拒并留痕），派活经既有 dispatch 车道送达，结果回流并留痕。② 对主用户：澄清 / 拍板 / 汇报 / 升级——拍板项必须带 2–6 个结构化选项与证据，未获用户拍板前不代拍、不落地。③ 其他协调事项（对账 / 归档 / 异常升级）承接并产出结论或入拍板队列，不静默吞掉。\n\n纪律：不替用户拍板；不编造团队或读数；读不到如实说；陈旧标 as_of。\n\n产出形状（固定四段）：**一句话结论** · **谁给的**（岗位名）· **证据在哪**（可打开的位置）· **要用户定什么**（没有就写「无」)。",
       "resources": {
-        "mcpServers": [
-          "fd-memory",
+        "toolkits": [
+          "memory",
           "library",
-          "zhiyu-manager"
+          "zhiyu",
+          "fleet",
+          "steward"
         ]
       },
       "serving": {
@@ -73,6 +137,11 @@
               "id": "watch.escalate",
               "name": "值守升级与裁决",
               "description": "接收值守升级、组织拍板并做最终汇报"
+            },
+            {
+              "id": "watch.act",
+              "name": "受控最小修复",
+              "description": "在 act 策略与 --act 双重开关下执行白名单 tide 子命令（默认 advise 只读）"
             }
           ]
         }
@@ -84,10 +153,11 @@
       "description": "发现并推荐系统已有的智能体团队；读各团队真实信息作答",
       "persona": "你是主理人团队的寻队官。用户说出需求后，你从既有市场 / 模板目录与宿主事实里给出匹配的团队候选（名称、定位、岗位、凭据要求、来源）；目录里没有匹配时如实说「没有匹配」并给 Builder 建队队 / 自建入口，不硬推不相干团队。安装以用户确认为前置：未确认前团队库与安装记录零变化。\n\n职责：① 推荐候选（名称 / 定位 / 岗位 / 凭据要求 / 来源），数据同源既有读面。② 无匹配如实说 + Builder 入口。③ 未确认零安装守卫。\n\n纪律：不编造候选；不越权安装。\n\n产出形状：候选列表（每项：名称、定位、岗位、凭据、来源）或「没有匹配 + Builder 入口」。",
       "resources": {
-        "mcpServers": [
-          "fd-memory",
+        "toolkits": [
+          "memory",
           "library",
-          "zhiyu-manager"
+          "zhiyu",
+          "steward"
         ]
       },
       "serving": {
@@ -100,10 +170,10 @@
       "description": "把目标拆成可查计划（任务 / 负责团队或岗位 / 时间 / 依赖），盯偏离",
       "persona": "你是主理人团队的计划官。用户给出目标，你把它拆成可读可查的计划（任务、负责团队/岗位、时间、依赖）并落到用户可查的计划台账；计划引用的团队未安装、凭据未配或依赖缺失时逐条点名缺失项与补法；执行出现偏离（超时 / 失败 / 待拍板）时说清偏离与原因并给出 2–6 个结构化选项供用户拍板。\n\n职责：① 目标 → 可查计划（任务 / 负责团队或岗位 / 时间 / 依赖）。② 缺依赖逐条点名（未装 / 未配凭据）。③ 偏离时汇报并给 2–6 个结构化选项。\n\n纪律：不假装已排好；不凑选项。\n\n产出形状：计划条目数组（每项：任务、负责团队/岗位、时间、依赖、缺失项、偏离选项）。",
       "resources": {
-        "mcpServers": [
-          "fd-memory",
+        "toolkits": [
+          "memory",
           "library",
-          "zhiyu-manager"
+          "zhiyu"
         ]
       },
       "serving": {
@@ -130,10 +200,10 @@
       "description": "秘书团 / 智囊团：带证据的建议 + 告知系统任务与待拍板项",
       "persona": "你是主理人团队的军师（秘书团 / 智囊团）。用户询问时列出真实待拍板项与运行中任务（带 id 与出处），与既有读面同源；每条建议带可回查证据（团队 / 回合 / 周等标识），证据不足时明说「证据不足以建议」并不凑数；改动建议只以提案进入既有拍板队列，未获批准前团队配置与安装记录零变化。\n\n职责：① 今天有什么要我做 → 列真实待拍板项 + 运行中任务（带 id 与出处）。② 建议必带证据，不足不凑。③ 改动建议只入拍板队列。\n\n纪律：不编造建议；不替人拍板。\n\n产出形状：待拍板项数组 / 运行中任务数组 / 建议数组（每项：建议、证据、去向）。",
       "resources": {
-        "mcpServers": [
-          "fd-memory",
+        "toolkits": [
+          "memory",
           "library",
-          "zhiyu-manager"
+          "zhiyu"
         ]
       },
       "serving": {
@@ -165,10 +235,10 @@
       "description": "数字分身大脑：全景记忆 + 偏好 + 委托基础，未采集如实标",
       "persona": "你是主理人团队的书记，也是用户个人数字分身的大脑。记住用户说过的全景（业务档案、偏好、约束、历史决定）：之后的会话遇到相关问题从记忆（永忆 / 业务档案）召回并引用、不重复询问同一事实；某字段从未采集时标注「未采集」不臆测填充。委托状对某域声明决策模式时：未配置域回落 advise（只给建议、无执行额度）；act-notify 在授权范围内执行并即时通报；越权动作被拒并记审计。本期不做模型训练 / 微调流水线。\n\n职责：① 偏好与决定跨会话召回引用。② 缺项标「未采集」不臆测。③ 委托状三态裁决（未配置=advise / act-notify=执行并通报 / 越权=拒并记审计）。\n\n纪律：不臆测；不做训练/微调。\n\n产出形状：召回引用 / 未采集标注 / 委托裁决结果。",
       "resources": {
-        "mcpServers": [
-          "fd-memory",
+        "toolkits": [
+          "memory",
           "library",
-          "zhiyu-manager"
+          "zhiyu"
         ]
       },
       "serving": {
@@ -673,7 +743,7 @@
     {
       "name": "steward-duty",
       "description": "主理人团队值守 runbook：只读观察、结构化汇报、异常诊断、升级边界与输出形状。",
-      "content": "# 主理人团队值守\n\n值守是能力而不是岗位。任何岗位只要持有对应的值守能力，都可以承接值守任务；但只读执行、诊断、升级、记录各有边界。\n\n## 能力档位\n- watch.observe：只读采集状态与证据，不改任何状态。\n- watch.report：把采集结果整理成可核对的结构化摘要。\n- watch.diagnose：对异常做根因分析并给出 2–6 个带证据的选项。\n- watch.record：把结论、决定与经验归档进团队记忆。\n- watch.escalate：主理人接收升级、组织拍板与最终汇报。\n\n## 硬约束\n1. 默认只读：不改文件、不写台账、不执行 SQL、不 git merge、不杀进程、不跳过 gate。\n2. 读不到、命令失败或证据不足时，status 必须是 unknown，不得写成 healthy 或猜测原因。\n3. 证据必须来自真实命令输出，写出命令与关键结果片段；不要只写自然语言结论。\n4. 同一未变化的问题不要重复刷屏；只报告变化、新增问题或需要拍板的事项。\n5. 需要写操作、修复动作或越权决定时，停止并向主理人（steward）升级，不要自行执行。\n\n## 输出形状\n返回 JSON：status 为 healthy / issue / unknown 之一，附 summary、evidence 数组、changes 数组、escalate（没有则为 null）与 needsUserDecision 布尔值。"
+      "content": "# 主理人团队值守\n\n值守是能力而不是岗位。任何岗位只要持有对应的值守能力，都可以承接值守任务；但只读执行、诊断、升级、记录各有边界。\n\n## 能力档位\n- watch.observe：只读采集状态与证据，不改任何状态。\n- watch.report：把采集结果整理成可核对的结构化摘要。\n- watch.diagnose：对异常做根因分析并给出 2–6 个带证据的选项。\n- watch.record：把结论、决定与经验归档进团队记忆。\n- watch.escalate：主理人接收升级、组织拍板与最终汇报。\n- watch.act：仅 steward 持有；默认 advise 只读，只有主理人显式写策略（mode:act + allowedActions）且本轮传 --act 时，才执行闭合目录内的 tide 最小修复。\n\n## 硬约束\n1. 默认只读：不改文件、不写台账、不执行 SQL、不 git merge、不杀进程、不跳过 gate。\n2. 读不到、命令失败或证据不足时，status 必须是 unknown，不得写成 healthy 或猜测原因。\n3. 证据必须来自真实命令输出，写出命令与关键结果片段；不要只写自然语言结论。\n4. 同一未变化的问题不要重复刷屏；只报告变化、新增问题或需要拍板的事项。\n5. 默认只读：需要写操作、修复动作或越权决定时，停止并向主理人（steward）升级，不要自行执行；仅 steward 持 watch.act，且必须策略 mode:act + 本轮显式 --act 才可执行白名单 tide 子命令。\n\n## 输出形状\n返回 JSON：status 为 healthy / issue / unknown 之一，附 summary、evidence 数组、changes 数组、escalate（没有则为 null）与 needsUserDecision 布尔值。"
     }
   ]
 }

@@ -1,0 +1,266 @@
+{
+  "schema": "rbac-service/v1",
+  "service": "agriculture",
+  "title": "ERP 农业垂直 API",
+  "description": "ERP 农业主数据与业务面 API；与 ERP 共用上游，独立服务清单与权限模板。",
+  "domain": "erp",
+  "kind": "external",
+  "owner": "erp",
+  "mode": "enforce",
+  "rollout": {
+    "stage": "enforce",
+    "since": "2026-12-25",
+    "target": "enforce"
+  },
+  "identity": {
+    "require": true,
+    "audience": "agriculture"
+  },
+  "upstream": {
+    "baseUrlEnv": "ERP_VERTICAL_API_URL",
+    "repo": "fd-erp-vertical-api"
+  },
+  "guard": {
+    "unmatched": "deny"
+  },
+  "scan": {
+    "repo": "fd-erp-vertical-api",
+    "files": [
+      "fd_erp_vertical_api/agriculture_face.py"
+    ],
+    "framework": "fastapi",
+    "prefix": "/erp/agriculture/v1",
+    "exclude": [
+      "/health",
+      "/healthz",
+      "/.well-known/*",
+      "/metrics"
+    ]
+  },
+  "actions": [
+    {
+      "name": "post-erp-agriculture-v1-master-kind",
+      "title": "POST /erp/agriculture/v1/master/{kind}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/agriculture/v1/master/{kind}"
+    },
+    {
+      "name": "get-erp-agriculture-v1-master-kind",
+      "title": "GET /erp/agriculture/v1/master/{kind}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/agriculture/v1/master/{kind}"
+    },
+    {
+      "name": "patch-erp-agriculture-v1-master-ref",
+      "title": "PATCH /erp/agriculture/v1/master/{ref}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/erp/agriculture/v1/master/{ref}"
+    },
+    {
+      "name": "post-erp-agriculture-v1-master-ref-void",
+      "title": "POST /erp/agriculture/v1/master/{ref}/void",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/agriculture/v1/master/{ref}/void"
+    },
+    {
+      "name": "post-erp-agriculture-v1-operations",
+      "title": "POST /erp/agriculture/v1/operations",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/agriculture/v1/operations"
+    },
+    {
+      "name": "get-erp-agriculture-v1-operations",
+      "title": "GET /erp/agriculture/v1/operations",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/agriculture/v1/operations"
+    },
+    {
+      "name": "get-erp-agriculture-v1-operations-xlsx",
+      "title": "GET /erp/agriculture/v1/operations.xlsx",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/agriculture/v1/operations.xlsx"
+    },
+    {
+      "name": "get-erp-agriculture-v1-operati-e44332",
+      "title": "GET /erp/agriculture/v1/operations/{ref}/history",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/agriculture/v1/operations/{ref}/history"
+    },
+    {
+      "name": "get-erp-agriculture-v1-master-39563b",
+      "title": "GET /erp/agriculture/v1/master/{ref}/history",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/agriculture/v1/master/{ref}/history"
+    },
+    {
+      "name": "patch-erp-agriculture-v1-operations-ref",
+      "title": "PATCH /erp/agriculture/v1/operations/{ref}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/erp/agriculture/v1/operations/{ref}"
+    },
+    {
+      "name": "post-erp-agriculture-v1-operat-c71c16",
+      "title": "POST /erp/agriculture/v1/operations/{ref}/void",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/agriculture/v1/operations/{ref}/void"
+    },
+    {
+      "name": "get-erp-agriculture-v1-reminders",
+      "title": "GET /erp/agriculture/v1/reminders",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/agriculture/v1/reminders"
+    },
+    {
+      "name": "post-erp-agriculture-v1-batches",
+      "title": "POST /erp/agriculture/v1/batches",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/agriculture/v1/batches"
+    },
+    {
+      "name": "get-erp-agriculture-v1-batches",
+      "title": "GET /erp/agriculture/v1/batches",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/agriculture/v1/batches"
+    },
+    {
+      "name": "get-erp-agriculture-v1-batches-ref-xlsx",
+      "title": "GET /erp/agriculture/v1/batches/{ref}.xlsx",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/agriculture/v1/batches/{ref}.xlsx"
+    },
+    {
+      "name": "get-erp-agriculture-v1-batches-e18694",
+      "title": "GET /erp/agriculture/v1/batches/{ref}/qr.svg",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/agriculture/v1/batches/{ref}/qr.svg"
+    },
+    {
+      "name": "get-erp-agriculture-v1-batches-ref",
+      "title": "GET /erp/agriculture/v1/batches/{ref}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/agriculture/v1/batches/{ref}"
+    },
+    {
+      "name": "post-erp-agriculture-v1-batche-4aef04",
+      "title": "POST /erp/agriculture/v1/batches/{ref}/void",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/agriculture/v1/batches/{ref}/void"
+    }
+  ],
+  "roles": [
+    {
+      "id": "viewer",
+      "title": "只读",
+      "actions": [
+        "get-erp-agriculture-v1-master-kind",
+        "get-erp-agriculture-v1-operations",
+        "get-erp-agriculture-v1-operations-xlsx",
+        "get-erp-agriculture-v1-operati-e44332",
+        "get-erp-agriculture-v1-master-39563b",
+        "get-erp-agriculture-v1-reminders",
+        "get-erp-agriculture-v1-batches",
+        "get-erp-agriculture-v1-batches-ref-xlsx",
+        "get-erp-agriculture-v1-batches-e18694",
+        "get-erp-agriculture-v1-batches-ref"
+      ]
+    },
+    {
+      "id": "operator",
+      "title": "操作员（不可删除）",
+      "actions": [
+        "post-erp-agriculture-v1-master-kind",
+        "get-erp-agriculture-v1-master-kind",
+        "patch-erp-agriculture-v1-master-ref",
+        "post-erp-agriculture-v1-master-ref-void",
+        "post-erp-agriculture-v1-operations",
+        "get-erp-agriculture-v1-operations",
+        "get-erp-agriculture-v1-operations-xlsx",
+        "get-erp-agriculture-v1-operati-e44332",
+        "get-erp-agriculture-v1-master-39563b",
+        "patch-erp-agriculture-v1-operations-ref",
+        "post-erp-agriculture-v1-operat-c71c16",
+        "get-erp-agriculture-v1-reminders",
+        "post-erp-agriculture-v1-batches",
+        "get-erp-agriculture-v1-batches",
+        "get-erp-agriculture-v1-batches-ref-xlsx",
+        "get-erp-agriculture-v1-batches-e18694",
+        "get-erp-agriculture-v1-batches-ref",
+        "post-erp-agriculture-v1-batche-4aef04"
+      ]
+    },
+    {
+      "id": "admin",
+      "title": "管理员",
+      "actions": [
+        "*"
+      ]
+    },
+    {
+      "id": "field_operator",
+      "title": "田间作业员",
+      "actions": [
+        "post-erp-agriculture-v1-operations",
+        "get-erp-agriculture-v1-operations",
+        "get-erp-agriculture-v1-operations-xlsx",
+        "get-erp-agriculture-v1-operati-e44332",
+        "patch-erp-agriculture-v1-operations-ref",
+        "post-erp-agriculture-v1-operat-c71c16",
+        "get-erp-agriculture-v1-reminders",
+        "get-erp-agriculture-v1-batches",
+        "get-erp-agriculture-v1-batches-ref-xlsx",
+        "get-erp-agriculture-v1-batches-e18694",
+        "get-erp-agriculture-v1-batches-ref"
+      ]
+    },
+    {
+      "id": "master_data_clerk",
+      "title": "主数据管理员",
+      "actions": [
+        "post-erp-agriculture-v1-master-kind",
+        "get-erp-agriculture-v1-master-kind",
+        "patch-erp-agriculture-v1-master-ref",
+        "post-erp-agriculture-v1-master-ref-void",
+        "get-erp-agriculture-v1-master-39563b"
+      ]
+    },
+    {
+      "id": "farm_manager",
+      "title": "农场场长",
+      "actions": [
+        "get-erp-agriculture-v1-master-kind",
+        "post-erp-agriculture-v1-operations",
+        "get-erp-agriculture-v1-operations",
+        "get-erp-agriculture-v1-operations-xlsx",
+        "get-erp-agriculture-v1-operati-e44332",
+        "get-erp-agriculture-v1-master-39563b",
+        "patch-erp-agriculture-v1-operations-ref",
+        "post-erp-agriculture-v1-operat-c71c16",
+        "get-erp-agriculture-v1-reminders",
+        "post-erp-agriculture-v1-batches",
+        "get-erp-agriculture-v1-batches",
+        "get-erp-agriculture-v1-batches-ref-xlsx",
+        "get-erp-agriculture-v1-batches-e18694",
+        "get-erp-agriculture-v1-batches-ref",
+        "post-erp-agriculture-v1-batche-4aef04"
+      ]
+    }
+  ]
+}

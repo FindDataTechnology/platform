@@ -68,9 +68,13 @@ done
 
 ## 版本约定
 
-- **内容变更 ⇒ 必须 bump `manifest.json` 的 `version`**（语义版本，当前 1.2.0）。`version` 是装机方判断「要不要重装」的唯一信号；改了正文不 bump，等于分发面撒谎。
+- **内容变更 ⇒ 必须 bump `manifest.json` 的 `version`**（语义版本，当前 1.3.0）。`version` 是装机方判断「要不要重装」的唯一信号；改了正文不 bump，等于分发面撒谎。
 - **新增技能 ⇒ 同时改两处**：新建 `skills/<name>/SKILL.md`，并把 `<name>` 加进 `manifest.skills[]`。install 只装清单里列出的技能，漏登记 = 装了也看不见。
 - 技能 frontmatter 的 `metadata.version` 跟包版本对齐，便于单文件排查。
+
+## 与 Tide 的边界
+
+facet 提供通用运行面与 `facet tide` 同源入口；Tide 的开发流程模板（`flow_template` / `tide flow list|show|summary|resolve`）属于 Tide 域，由 `tide-guide` 维护。`facet-guide` 只保证 `facet tide flow …` 与 `tide flow …` 等价，不在通用 facet 技能里复制流程语义。
 
 ## 内容纪律
 

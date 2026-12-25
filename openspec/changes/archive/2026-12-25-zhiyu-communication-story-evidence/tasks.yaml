@@ -1,0 +1,30 @@
+# 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: zhiyu-communication-story-evidence
+    files:
+      - product-blueprints/zhiyu-communication.yaml
+      - scripts/test-zhiyu-comm-stories.mjs
+      - openspec/changes/zhiyu-communication-story-evidence/acceptance.yaml
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs zhiyu-communication-story-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: zhiyu-communication-story-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs zhiyu-communication-story-evidence
+      - id: probes-green
+        kind: command-succeeds
+        command: node scripts/test-zhiyu-comm-stories.mjs --all
+    cls: codeable

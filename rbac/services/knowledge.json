@@ -1,0 +1,638 @@
+{
+  "schema": "rbac-service/v1",
+  "service": "knowledge",
+  "title": "知库 Knowledge API",
+  "description": "知库知识页、检索、类型、导出与产物 API 全量路由。",
+  "domain": "document-processing",
+  "kind": "external",
+  "owner": "zhiku-knowledge",
+  "mode": "enforce",
+  "rollout": {
+    "stage": "enforce",
+    "since": "2026-12-25",
+    "target": "enforce"
+  },
+  "identity": {
+    "require": true,
+    "audience": "knowledge"
+  },
+  "upstream": {
+    "baseUrlEnv": "KNOWLEDGE_API_URL",
+    "repo": "fd-knowledge"
+  },
+  "guard": {
+    "unmatched": "deny"
+  },
+  "scan": {
+    "repo": "fd-knowledge",
+    "files": [
+      "src/http/index.js",
+      "src/http/artifact-routes.js"
+    ],
+    "framework": "express",
+    "exclude": [
+      "/health",
+      "/healthz",
+      "/.well-known/*"
+    ]
+  },
+  "actions": [
+    {
+      "name": "get-api-knowledge-export",
+      "title": "GET /api/knowledge/export",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/knowledge/export"
+    },
+    {
+      "name": "post-api-knowledge-import",
+      "title": "POST /api/knowledge/import",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/knowledge/import"
+    },
+    {
+      "name": "get-api-knowledge-types",
+      "title": "GET /api/knowledge/types",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/knowledge/types"
+    },
+    {
+      "name": "get-api-knowledge-search",
+      "title": "GET /api/knowledge/search",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/knowledge/search"
+    },
+    {
+      "name": "get-api-knowledge-pages",
+      "title": "GET /api/knowledge/pages",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/knowledge/pages"
+    },
+    {
+      "name": "get-api-knowledge-stale",
+      "title": "GET /api/knowledge/stale",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/knowledge/stale"
+    },
+    {
+      "name": "post-api-knowledge-bulk",
+      "title": "POST /api/knowledge/bulk",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/knowledge/bulk"
+    },
+    {
+      "name": "get-api-knowledge-metrics",
+      "title": "GET /api/knowledge/metrics",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/knowledge/metrics"
+    },
+    {
+      "name": "get-api-knowledge-pages-id-compute",
+      "title": "GET /api/knowledge/pages/{id}/compute",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/knowledge/pages/{id}/compute"
+    },
+    {
+      "name": "get-api-knowledge-pages-id",
+      "title": "GET /api/knowledge/pages/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/knowledge/pages/{id}"
+    },
+    {
+      "name": "get-api-knowledge-public-health",
+      "title": "GET /api/knowledge/public/health",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/knowledge/public/health"
+    },
+    {
+      "name": "get-api-knowledge-public-pages",
+      "title": "GET /api/knowledge/public/pages",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/knowledge/public/pages"
+    },
+    {
+      "name": "get-api-knowledge-public-pages-id",
+      "title": "GET /api/knowledge/public/pages/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/knowledge/public/pages/{id}"
+    },
+    {
+      "name": "post-api-knowledge-pages-id-pu-8373be",
+      "title": "POST /api/knowledge/pages/{id}/publish-public",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/knowledge/pages/{id}/publish-public"
+    },
+    {
+      "name": "delete-api-knowledge-pages-id-5fcb45",
+      "title": "DELETE /api/knowledge/pages/{id}/publish-public",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/knowledge/pages/{id}/publish-public"
+    },
+    {
+      "name": "post-api-knowledge-citations-declare",
+      "title": "POST /api/knowledge/citations/declare",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/knowledge/citations/declare"
+    },
+    {
+      "name": "get-api-knowledge-review-queue",
+      "title": "GET /api/knowledge/review/queue",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/knowledge/review/queue"
+    },
+    {
+      "name": "post-api-knowledge-review-accept-id",
+      "title": "POST /api/knowledge/review/accept/{id}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/knowledge/review/accept/{id}"
+    },
+    {
+      "name": "post-api-knowledge-review-ignore-id",
+      "title": "POST /api/knowledge/review/ignore/{id}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/knowledge/review/ignore/{id}"
+    },
+    {
+      "name": "post-api-knowledge-feeds",
+      "title": "POST /api/knowledge/feeds",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/knowledge/feeds"
+    },
+    {
+      "name": "get-api-knowledge-feeds",
+      "title": "GET /api/knowledge/feeds",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/knowledge/feeds"
+    },
+    {
+      "name": "get-api-knowledge-feeds-id",
+      "title": "GET /api/knowledge/feeds/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/knowledge/feeds/{id}"
+    },
+    {
+      "name": "put-api-knowledge-feeds-id",
+      "title": "PUT /api/knowledge/feeds/{id}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/knowledge/feeds/{id}"
+    },
+    {
+      "name": "post-api-knowledge-feeds-id-rotate",
+      "title": "POST /api/knowledge/feeds/{id}/rotate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/knowledge/feeds/{id}/rotate"
+    },
+    {
+      "name": "post-api-knowledge-feeds-id-disable",
+      "title": "POST /api/knowledge/feeds/{id}/disable",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/knowledge/feeds/{id}/disable"
+    },
+    {
+      "name": "post-api-knowledge-feeds-id-enable",
+      "title": "POST /api/knowledge/feeds/{id}/enable",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/knowledge/feeds/{id}/enable"
+    },
+    {
+      "name": "delete-api-knowledge-feeds-id",
+      "title": "DELETE /api/knowledge/feeds/{id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/knowledge/feeds/{id}"
+    },
+    {
+      "name": "get-api-knowledge-feed-search",
+      "title": "GET /api/knowledge/feed/search",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/knowledge/feed/search"
+    },
+    {
+      "name": "get-api-knowledge-feed-pages-id",
+      "title": "GET /api/knowledge/feed/pages/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/knowledge/feed/pages/{id}"
+    },
+    {
+      "name": "post-api-knowledge-promote",
+      "title": "POST /api/knowledge/promote",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/knowledge/promote"
+    },
+    {
+      "name": "post-api-knowledge-pages",
+      "title": "POST /api/knowledge/pages",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/knowledge/pages"
+    },
+    {
+      "name": "put-api-knowledge-pages-id",
+      "title": "PUT /api/knowledge/pages/{id}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/knowledge/pages/{id}"
+    },
+    {
+      "name": "delete-api-knowledge-pages-id-publish",
+      "title": "DELETE /api/knowledge/pages/{id}/publish",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/knowledge/pages/{id}/publish"
+    },
+    {
+      "name": "delete-api-knowledge-pages-id",
+      "title": "DELETE /api/knowledge/pages/{id}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/knowledge/pages/{id}"
+    },
+    {
+      "name": "post-api-knowledge-pages-id-verify",
+      "title": "POST /api/knowledge/pages/{id}/verify",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/knowledge/pages/{id}/verify"
+    },
+    {
+      "name": "post-api-knowledge-pages-id-publish",
+      "title": "POST /api/knowledge/pages/{id}/publish",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/knowledge/pages/{id}/publish"
+    },
+    {
+      "name": "post-api-knowledge-pages-id-rename",
+      "title": "POST /api/knowledge/pages/{id}/rename",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/knowledge/pages/{id}/rename"
+    },
+    {
+      "name": "post-api-knowledge-map",
+      "title": "POST /api/knowledge/map",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/knowledge/map"
+    },
+    {
+      "name": "post-api-knowledge-pages-id-links",
+      "title": "POST /api/knowledge/pages/{id}/links",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/knowledge/pages/{id}/links"
+    },
+    {
+      "name": "get-api-knowledge-health",
+      "title": "GET /api/knowledge/health",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/knowledge/health"
+    },
+    {
+      "name": "get-api-knowledge-computations",
+      "title": "GET /api/knowledge/computations",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/knowledge/computations"
+    },
+    {
+      "name": "post-api-knowledge-pages-id-compute",
+      "title": "POST /api/knowledge/pages/{id}/compute",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/knowledge/pages/{id}/compute"
+    },
+    {
+      "name": "get-api-knowledge-graph",
+      "title": "GET /api/knowledge/graph",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/knowledge/graph"
+    },
+    {
+      "name": "get-api-knowledge-digest",
+      "title": "GET /api/knowledge/digest",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/knowledge/digest"
+    },
+    {
+      "name": "post-api-knowledge-digest-run",
+      "title": "POST /api/knowledge/digest/run",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/knowledge/digest/run"
+    },
+    {
+      "name": "post-api-knowledge-reindex",
+      "title": "POST /api/knowledge/reindex",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/knowledge/reindex"
+    },
+    {
+      "name": "post-api-knowledge-artifacts",
+      "title": "POST /api/knowledge/artifacts",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/knowledge/artifacts"
+    },
+    {
+      "name": "get-api-knowledge-public-artif-6a3642",
+      "title": "GET /api/knowledge/public/artifacts/{sha256}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/knowledge/public/artifacts/{sha256}"
+    },
+    {
+      "name": "get-api-knowledge-artifacts-sha256",
+      "title": "GET /api/knowledge/artifacts/{sha256}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/knowledge/artifacts/{sha256}"
+    },
+    {
+      "name": "get-api-knowledge-pages-id-artifacts",
+      "title": "GET /api/knowledge/pages/{id}/artifacts",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/knowledge/pages/{id}/artifacts"
+    },
+    {
+      "name": "post-api-knowledge-pages-id-artifacts",
+      "title": "POST /api/knowledge/pages/{id}/artifacts",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/knowledge/pages/{id}/artifacts"
+    }
+  ],
+  "roles": [
+    {
+      "id": "viewer",
+      "title": "只读",
+      "actions": [
+        "get-api-knowledge-export",
+        "get-api-knowledge-types",
+        "get-api-knowledge-search",
+        "get-api-knowledge-pages",
+        "get-api-knowledge-stale",
+        "get-api-knowledge-metrics",
+        "get-api-knowledge-pages-id-compute",
+        "get-api-knowledge-pages-id",
+        "get-api-knowledge-public-health",
+        "get-api-knowledge-public-pages",
+        "get-api-knowledge-public-pages-id",
+        "get-api-knowledge-review-queue",
+        "get-api-knowledge-feeds",
+        "get-api-knowledge-feeds-id",
+        "get-api-knowledge-feed-search",
+        "get-api-knowledge-feed-pages-id",
+        "get-api-knowledge-health",
+        "get-api-knowledge-computations",
+        "get-api-knowledge-graph",
+        "get-api-knowledge-digest",
+        "get-api-knowledge-public-artif-6a3642",
+        "get-api-knowledge-artifacts-sha256",
+        "get-api-knowledge-pages-id-artifacts"
+      ]
+    },
+    {
+      "id": "operator",
+      "title": "操作员（不可删除）",
+      "actions": [
+        "get-api-knowledge-export",
+        "post-api-knowledge-import",
+        "get-api-knowledge-types",
+        "get-api-knowledge-search",
+        "get-api-knowledge-pages",
+        "get-api-knowledge-stale",
+        "post-api-knowledge-bulk",
+        "get-api-knowledge-metrics",
+        "get-api-knowledge-pages-id-compute",
+        "get-api-knowledge-pages-id",
+        "get-api-knowledge-public-health",
+        "get-api-knowledge-public-pages",
+        "get-api-knowledge-public-pages-id",
+        "post-api-knowledge-pages-id-pu-8373be",
+        "post-api-knowledge-citations-declare",
+        "get-api-knowledge-review-queue",
+        "post-api-knowledge-review-accept-id",
+        "post-api-knowledge-review-ignore-id",
+        "post-api-knowledge-feeds",
+        "get-api-knowledge-feeds",
+        "get-api-knowledge-feeds-id",
+        "put-api-knowledge-feeds-id",
+        "post-api-knowledge-feeds-id-rotate",
+        "post-api-knowledge-feeds-id-disable",
+        "post-api-knowledge-feeds-id-enable",
+        "get-api-knowledge-feed-search",
+        "get-api-knowledge-feed-pages-id",
+        "post-api-knowledge-promote",
+        "post-api-knowledge-pages",
+        "put-api-knowledge-pages-id",
+        "post-api-knowledge-pages-id-verify",
+        "post-api-knowledge-pages-id-publish",
+        "post-api-knowledge-pages-id-rename",
+        "post-api-knowledge-map",
+        "post-api-knowledge-pages-id-links",
+        "get-api-knowledge-health",
+        "get-api-knowledge-computations",
+        "post-api-knowledge-pages-id-compute",
+        "get-api-knowledge-graph",
+        "get-api-knowledge-digest",
+        "post-api-knowledge-digest-run",
+        "post-api-knowledge-reindex",
+        "post-api-knowledge-artifacts",
+        "get-api-knowledge-public-artif-6a3642",
+        "get-api-knowledge-artifacts-sha256",
+        "get-api-knowledge-pages-id-artifacts",
+        "post-api-knowledge-pages-id-artifacts"
+      ]
+    },
+    {
+      "id": "admin",
+      "title": "管理员",
+      "actions": [
+        "*"
+      ]
+    },
+    {
+      "id": "knowledge_editor",
+      "title": "知识编辑",
+      "actions": [
+        "get-api-knowledge-export",
+        "get-api-knowledge-types",
+        "get-api-knowledge-search",
+        "get-api-knowledge-pages",
+        "get-api-knowledge-stale",
+        "get-api-knowledge-metrics",
+        "get-api-knowledge-pages-id-compute",
+        "get-api-knowledge-pages-id",
+        "get-api-knowledge-public-health",
+        "get-api-knowledge-public-pages",
+        "get-api-knowledge-public-pages-id",
+        "post-api-knowledge-pages-id-pu-8373be",
+        "delete-api-knowledge-pages-id-5fcb45",
+        "post-api-knowledge-citations-declare",
+        "get-api-knowledge-review-queue",
+        "get-api-knowledge-feeds",
+        "get-api-knowledge-feeds-id",
+        "get-api-knowledge-feed-search",
+        "get-api-knowledge-feed-pages-id",
+        "post-api-knowledge-promote",
+        "post-api-knowledge-pages",
+        "put-api-knowledge-pages-id",
+        "delete-api-knowledge-pages-id-publish",
+        "delete-api-knowledge-pages-id",
+        "post-api-knowledge-pages-id-verify",
+        "post-api-knowledge-pages-id-publish",
+        "post-api-knowledge-pages-id-rename",
+        "post-api-knowledge-map",
+        "post-api-knowledge-pages-id-links",
+        "get-api-knowledge-health",
+        "get-api-knowledge-computations",
+        "post-api-knowledge-pages-id-compute",
+        "get-api-knowledge-graph",
+        "get-api-knowledge-digest",
+        "post-api-knowledge-artifacts",
+        "get-api-knowledge-public-artif-6a3642",
+        "get-api-knowledge-artifacts-sha256",
+        "get-api-knowledge-pages-id-artifacts",
+        "post-api-knowledge-pages-id-artifacts"
+      ]
+    },
+    {
+      "id": "reviewer",
+      "title": "审核员",
+      "actions": [
+        "get-api-knowledge-export",
+        "get-api-knowledge-types",
+        "get-api-knowledge-search",
+        "get-api-knowledge-pages",
+        "get-api-knowledge-stale",
+        "get-api-knowledge-metrics",
+        "get-api-knowledge-pages-id-compute",
+        "get-api-knowledge-pages-id",
+        "get-api-knowledge-public-health",
+        "get-api-knowledge-public-pages",
+        "get-api-knowledge-public-pages-id",
+        "get-api-knowledge-review-queue",
+        "post-api-knowledge-review-accept-id",
+        "post-api-knowledge-review-ignore-id",
+        "get-api-knowledge-feeds",
+        "get-api-knowledge-feeds-id",
+        "get-api-knowledge-feed-search",
+        "get-api-knowledge-feed-pages-id",
+        "post-api-knowledge-pages-id-verify",
+        "get-api-knowledge-health",
+        "get-api-knowledge-computations",
+        "get-api-knowledge-graph",
+        "get-api-knowledge-digest",
+        "get-api-knowledge-public-artif-6a3642",
+        "get-api-knowledge-artifacts-sha256",
+        "get-api-knowledge-pages-id-artifacts"
+      ]
+    },
+    {
+      "id": "feed_operator",
+      "title": "订阅源运维",
+      "actions": [
+        "get-api-knowledge-export",
+        "get-api-knowledge-types",
+        "get-api-knowledge-search",
+        "get-api-knowledge-pages",
+        "get-api-knowledge-stale",
+        "get-api-knowledge-metrics",
+        "get-api-knowledge-pages-id-compute",
+        "get-api-knowledge-pages-id",
+        "get-api-knowledge-public-health",
+        "get-api-knowledge-public-pages",
+        "get-api-knowledge-public-pages-id",
+        "get-api-knowledge-review-queue",
+        "post-api-knowledge-feeds",
+        "get-api-knowledge-feeds",
+        "get-api-knowledge-feeds-id",
+        "put-api-knowledge-feeds-id",
+        "post-api-knowledge-feeds-id-rotate",
+        "post-api-knowledge-feeds-id-disable",
+        "post-api-knowledge-feeds-id-enable",
+        "delete-api-knowledge-feeds-id",
+        "get-api-knowledge-feed-search",
+        "get-api-knowledge-feed-pages-id",
+        "get-api-knowledge-health",
+        "get-api-knowledge-computations",
+        "get-api-knowledge-graph",
+        "get-api-knowledge-digest",
+        "post-api-knowledge-digest-run",
+        "post-api-knowledge-reindex",
+        "get-api-knowledge-public-artif-6a3642",
+        "get-api-knowledge-artifacts-sha256",
+        "get-api-knowledge-pages-id-artifacts"
+      ]
+    },
+    {
+      "id": "publisher",
+      "title": "内容发布管理员",
+      "actions": [
+        "get-api-knowledge-export",
+        "post-api-knowledge-import",
+        "get-api-knowledge-types",
+        "get-api-knowledge-search",
+        "get-api-knowledge-pages",
+        "get-api-knowledge-stale",
+        "post-api-knowledge-bulk",
+        "get-api-knowledge-metrics",
+        "get-api-knowledge-pages-id-compute",
+        "get-api-knowledge-pages-id",
+        "get-api-knowledge-public-health",
+        "get-api-knowledge-public-pages",
+        "get-api-knowledge-public-pages-id",
+        "post-api-knowledge-pages-id-pu-8373be",
+        "delete-api-knowledge-pages-id-5fcb45",
+        "get-api-knowledge-review-queue",
+        "get-api-knowledge-feeds",
+        "get-api-knowledge-feeds-id",
+        "get-api-knowledge-feed-search",
+        "get-api-knowledge-feed-pages-id",
+        "delete-api-knowledge-pages-id-publish",
+        "post-api-knowledge-pages-id-publish",
+        "get-api-knowledge-health",
+        "get-api-knowledge-computations",
+        "get-api-knowledge-graph",
+        "get-api-knowledge-digest",
+        "get-api-knowledge-public-artif-6a3642",
+        "get-api-knowledge-artifacts-sha256",
+        "get-api-knowledge-pages-id-artifacts"
+      ]
+    }
+  ]
+}

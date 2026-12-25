@@ -3,6 +3,7 @@
 // and check-locales.js locale tree detection (web/src/locales/, app/src/i18n/).
 
 import path from "node:path";
+import { existsSync } from "node:fs";
 
 // ---- isCode (mirrors scripts/lint-changed.mjs:31-32,137-142) ----
 // Kept in sync with lint-changed.mjs: if that file changes its CODE_PATH/CODE_EXT
@@ -58,54 +59,68 @@ function gateEnv() {
  * @param {number} [opts.timeout=120000] - child timeout (design D3: 120s, same as other gate calls)
  * @returns {{ ok: boolean, code: number, output: string, failedCommand?: string }}
  */
-export function runCollectorGates({ cwd, biomeFiles, locales, exec, timeout = 120000 }) {
+export function runCollectorGates({ cwd, biomeFiles, locales, exec, timeout = 120000, exists = existsSync }) {
   // No gates to run
   if (!biomeFiles.length && !locales) {
     return { ok: true, code: 0, output: "" };
   }
 
   let combinedOutput = "";
-  let firstFailure = null;
+  const notApplicable = [];
 
   // 1) lint-changed.mjs --files <space-joined-list>
+  // 不是每个接入仓都有这套脚本（fd-zhengxin / 其它非 paas 仓实测）。
+  // 缺脚本 = 本仓没有这条门，不是门红了：此前直接 node 缺失路径 → MODULE_NOT_FOUND
+  // → 整张实施卡 repo_gate_failed、交付文件留在工作树，卡却已经被 dispatch 标 done
+  // （component-library-pilot-zhengxin 1.1/1.2/1.3 实测）。
   if (biomeFiles.length > 0) {
     const lintChangedPath = path.join(cwd, "scripts", "lint-changed.mjs");
-    // lint-changed.mjs expects --files as ONE argv item (it splits itself at :104-111)
-    const filesArg = biomeFiles.join(" ");
-    try {
-      const out = exec("node", [lintChangedPath, "--files", filesArg], { cwd, encoding: "utf8", timeout, stdio: "pipe", env: gateEnv() });
-      combinedOutput += out;
-    } catch (err) {
-      // execFileSync sets stdout/stderr to empty strings (not undefined) when no output on that stream.
-      // Use || to fall through on empty strings.
-      const output = String(err.stdout || err.stderr || err.message || "");
-      combinedOutput += output;
-      firstFailure = {
-        code: err.status ?? 1,
-        output: combinedOutput,
-        failedCommand: `node ${lintChangedPath} --files ${filesArg}`,
-      };
-      return { ok: false, ...firstFailure };
+    if (!exists(lintChangedPath)) {
+      notApplicable.push("lint-changed.mjs 不在：lint 门 not_applicable");
+    } else {
+      // lint-changed.mjs expects --files as ONE argv item (it splits itself at :104-111)
+      const filesArg = biomeFiles.join(" ");
+      try {
+        const out = exec("node", [lintChangedPath, "--files", filesArg], { cwd, encoding: "utf8", timeout, stdio: "pipe", env: gateEnv() });
+        combinedOutput += out;
+      } catch (err) {
+        // execFileSync sets stdout/stderr to empty strings (not undefined) when no output on that stream.
+        // Use || to fall through on empty strings.
+        const output = String(err.stdout || err.stderr || err.message || "");
+        combinedOutput += output;
+        return {
+          ok: false,
+          code: err.status ?? 1,
+          output: combinedOutput,
+          failedCommand: `node ${lintChangedPath} --files ${filesArg}`,
+        };
+      }
     }
   }
 
   // 2) check-locales.js (only if lint passed)
   if (locales) {
     const checkLocalesPath = path.join(cwd, "scripts", "check-locales.js");
-    try {
-      const out = exec("node", [checkLocalesPath], { cwd, encoding: "utf8", timeout, stdio: "pipe", env: gateEnv() });
-      combinedOutput += out;
-    } catch (err) {
-      const output = String(err.stdout || err.stderr || err.message || "");
-      combinedOutput += output;
-      firstFailure = {
-        code: err.status ?? 1,
-        output: combinedOutput,
-        failedCommand: `node ${checkLocalesPath}`,
-      };
-      return { ok: false, ...firstFailure };
+    if (!exists(checkLocalesPath)) {
+      notApplicable.push("check-locales.js 不在：locale 门 not_applicable");
+    } else {
+      try {
+        const out = exec("node", [checkLocalesPath], { cwd, encoding: "utf8", timeout, stdio: "pipe", env: gateEnv() });
+        combinedOutput += out;
+      } catch (err) {
+        const output = String(err.stdout || err.stderr || err.message || "");
+        combinedOutput += output;
+        return {
+          ok: false,
+          code: err.status ?? 1,
+          output: combinedOutput,
+          failedCommand: `node ${checkLocalesPath}`,
+        };
+      }
     }
   }
 
-  return { ok: true, code: 0, output: combinedOutput };
+  return notApplicable.length
+    ? { ok: true, code: 0, output: combinedOutput, notApplicable }
+    : { ok: true, code: 0, output: combinedOutput };
 }

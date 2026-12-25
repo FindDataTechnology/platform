@@ -110,6 +110,13 @@ COPY --chown=node:node --from=builder /app/lib ./lib
 COPY --chown=node:node --from=builder /app/packages ./packages
 COPY --chown=node:node --from=builder /app/fd-payments ./fd-payments
 COPY --chown=node:node --from=builder /app/scripts ./scripts
+# RBAC 治理资产（服务清单 rbac/services/*.json、领域登记 domains.json、
+# 接入来源 onboarding-sources.json）：宿主运行时闸与
+# `node scripts/rbac-onboarding.mjs check` 都从 /app/rbac 读取。platform
+# 片（Dockerfile:417）已有同一层；facet 独立片漏了这一层时，宿主不会
+# 启动失败，但清单校验会直接报「服务清单目录不存在」——2026-12-26 生产
+# 复检抓到的真实缺口，故在此显式补齐。
+COPY --chown=node:node --from=builder /app/rbac ./rbac
 # 只带一个文件：services/search-relay/ 里还有 gitignored 的真凭据 keys.json，
 # 整目录 COPY 会把生产密钥打进镜像（platform 片同款窄拷贝）。
 COPY --chown=node:node --from=builder /app/services/search-relay/scoped-token.js ./services/search-relay/scoped-token.js

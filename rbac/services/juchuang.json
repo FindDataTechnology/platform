@@ -1,0 +1,960 @@
+{
+  "schema": "rbac-service/v1",
+  "service": "juchuang",
+  "title": "剧创（视频创作）API",
+  "description": "剧创剧本、流水线、账本、质量与内核 API 全量路由。",
+  "domain": "video-creation",
+  "kind": "external",
+  "owner": "video-creation",
+  "mode": "enforce",
+  "rollout": {
+    "stage": "enforce",
+    "since": "2026-12-25",
+    "target": "enforce"
+  },
+  "identity": {
+    "require": true,
+    "audience": "juchuang"
+  },
+  "upstream": {
+    "baseUrlEnv": "JUCHUANG_API_URL",
+    "repo": "fd-juchuang"
+  },
+  "guard": {
+    "unmatched": "deny"
+  },
+  "scan": {
+    "repo": "fd-juchuang",
+    "files": [
+      "server/fd_juchuang_api/kernel.py",
+      "server/fd_juchuang_api/ledger.py",
+      "server/fd_juchuang_api/main.py",
+      "server/fd_juchuang_api/pipeline.py",
+      "server/fd_juchuang_api/quality.py",
+      "server/fd_juchuang_api/screenplay.py"
+    ],
+    "framework": "fastapi",
+    "exclude": [
+      "/health",
+      "/healthz",
+      "/api/version",
+      "/.well-known/*",
+      "/metrics",
+      "/openapi.json",
+      "/docs",
+      "/redoc"
+    ]
+  },
+  "actions": [
+    {
+      "name": "post-api-v1-kernel-link",
+      "title": "POST /api/v1/kernel/link",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/kernel/link"
+    },
+    {
+      "name": "get-api-v1-kernel-status",
+      "title": "GET /api/v1/kernel/status",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/kernel/status"
+    },
+    {
+      "name": "post-api-v1-kernel-inject-project-id",
+      "title": "POST /api/v1/kernel/inject/{project_id}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/kernel/inject/{project_id}"
+    },
+    {
+      "name": "get-api-v1-ledger-projects-pid-status",
+      "title": "GET /api/v1/ledger/projects/{pid}/status",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/ledger/projects/{pid}/status"
+    },
+    {
+      "name": "post-api-v1-ledger-projects-pid-facts",
+      "title": "POST /api/v1/ledger/projects/{pid}/facts",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/ledger/projects/{pid}/facts"
+    },
+    {
+      "name": "get-api-v1-ledger-projects-pid-facts",
+      "title": "GET /api/v1/ledger/projects/{pid}/facts",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/ledger/projects/{pid}/facts"
+    },
+    {
+      "name": "get-api-v1-ledger-projects-pid-8b98c9",
+      "title": "GET /api/v1/ledger/projects/{pid}/facts/timepoint",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/ledger/projects/{pid}/facts/timepoint"
+    },
+    {
+      "name": "post-api-v1-ledger-projects-pi-100a61",
+      "title": "POST /api/v1/ledger/projects/{pid}/facts/{fact_id}/invalidate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/ledger/projects/{pid}/facts/{fact_id}/invalidate"
+    },
+    {
+      "name": "get-api-v1-ledger-projects-pid-fff9c4",
+      "title": "GET /api/v1/ledger/projects/{pid}/facts/{fact_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/ledger/projects/{pid}/facts/{fact_id}"
+    },
+    {
+      "name": "post-api-v1-ledger-projects-pi-2b5a0c",
+      "title": "POST /api/v1/ledger/projects/{pid}/foreshadows",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/ledger/projects/{pid}/foreshadows"
+    },
+    {
+      "name": "get-api-v1-ledger-projects-pid-a5029e",
+      "title": "GET /api/v1/ledger/projects/{pid}/foreshadows",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/ledger/projects/{pid}/foreshadows"
+    },
+    {
+      "name": "get-api-v1-ledger-projects-pid-f77b6d",
+      "title": "GET /api/v1/ledger/projects/{pid}/foreshadows/overdue",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/ledger/projects/{pid}/foreshadows/overdue"
+    },
+    {
+      "name": "get-api-v1-ledger-projects-pid-1b7cb4",
+      "title": "GET /api/v1/ledger/projects/{pid}/foreshadows/{foreshadow_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/ledger/projects/{pid}/foreshadows/{foreshadow_id}"
+    },
+    {
+      "name": "post-api-v1-ledger-projects-pi-cd5767",
+      "title": "POST /api/v1/ledger/projects/{pid}/foreshadows/{foreshadow_id}/reinforce",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/ledger/projects/{pid}/foreshadows/{foreshadow_id}/reinforce"
+    },
+    {
+      "name": "post-api-v1-ledger-projects-pi-0c382f",
+      "title": "POST /api/v1/ledger/projects/{pid}/foreshadows/{foreshadow_id}/resolve",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/ledger/projects/{pid}/foreshadows/{foreshadow_id}/resolve"
+    },
+    {
+      "name": "post-api-v1-ledger-projects-pi-15f5b6",
+      "title": "POST /api/v1/ledger/projects/{pid}/foreshadows/{foreshadow_id}/abandon",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/ledger/projects/{pid}/foreshadows/{foreshadow_id}/abandon"
+    },
+    {
+      "name": "post-api-v1-ledger-projects-pi-c338c1",
+      "title": "POST /api/v1/ledger/projects/{pid}/knowledge",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/ledger/projects/{pid}/knowledge"
+    },
+    {
+      "name": "get-api-v1-ledger-projects-pid-851203",
+      "title": "GET /api/v1/ledger/projects/{pid}/knowledge",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/ledger/projects/{pid}/knowledge"
+    },
+    {
+      "name": "get-api-v1-ledger-projects-pid-0dd56d",
+      "title": "GET /api/v1/ledger/projects/{pid}/knowledge/state",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/ledger/projects/{pid}/knowledge/state"
+    },
+    {
+      "name": "post-api-v1-ledger-projects-pi-9f8b7f",
+      "title": "POST /api/v1/ledger/projects/{pid}/knowledge/check",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/ledger/projects/{pid}/knowledge/check"
+    },
+    {
+      "name": "get-api-v1-ledger-projects-pid-context",
+      "title": "GET /api/v1/ledger/projects/{pid}/context",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/ledger/projects/{pid}/context"
+    },
+    {
+      "name": "post-api-v1-ledger-projects-pid-check",
+      "title": "POST /api/v1/ledger/projects/{pid}/check",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/ledger/projects/{pid}/check"
+    },
+    {
+      "name": "get-api-v1-pipeline-usage",
+      "title": "GET /api/v1/pipeline/usage",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/pipeline/usage"
+    },
+    {
+      "name": "post-api-v1-pipeline-storyboar-d5b05c",
+      "title": "POST /api/v1/pipeline/storyboard/{scene_id}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/pipeline/storyboard/{scene_id}"
+    },
+    {
+      "name": "get-api-v1-pipeline-storyboard-7a7d57",
+      "title": "GET /api/v1/pipeline/storyboard/{storyboard_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/pipeline/storyboard/{storyboard_id}"
+    },
+    {
+      "name": "get-api-v1-pipeline-storyboard-b3b707",
+      "title": "GET /api/v1/pipeline/storyboard/{storyboard_id}/export",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/pipeline/storyboard/{storyboard_id}/export"
+    },
+    {
+      "name": "put-api-v1-pipeline-storyboard-9cd85e",
+      "title": "PUT /api/v1/pipeline/storyboard/{storyboard_id}/{idx}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/v1/pipeline/storyboard/{storyboard_id}/{idx}"
+    },
+    {
+      "name": "post-api-v1-pipeline-prompts-s-04f0d7",
+      "title": "POST /api/v1/pipeline/prompts/{storyboard_id}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/pipeline/prompts/{storyboard_id}"
+    },
+    {
+      "name": "get-api-v1-pipeline-prompts-pr-1bbfc6",
+      "title": "GET /api/v1/pipeline/prompts/{promptset_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/pipeline/prompts/{promptset_id}"
+    },
+    {
+      "name": "get-api-v1-pipeline-prompts-pr-d961d9",
+      "title": "GET /api/v1/pipeline/prompts/{promptset_id}/export",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/pipeline/prompts/{promptset_id}/export"
+    },
+    {
+      "name": "get-api-v1-pipeline-generate-c-61493c",
+      "title": "GET /api/v1/pipeline/generate/capabilities",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/pipeline/generate/capabilities"
+    },
+    {
+      "name": "post-api-v1-pipeline-generate-2c46ae",
+      "title": "POST /api/v1/pipeline/generate/{storyboard_id}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/pipeline/generate/{storyboard_id}"
+    },
+    {
+      "name": "post-api-v1-pipeline-shots-sto-fdeda6",
+      "title": "POST /api/v1/pipeline/shots/{storyboard_id}/{shot_idx}/edit",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/pipeline/shots/{storyboard_id}/{shot_idx}/edit"
+    },
+    {
+      "name": "get-api-v1-pipeline-video-capabilities",
+      "title": "GET /api/v1/pipeline/video/capabilities",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/pipeline/video/capabilities"
+    },
+    {
+      "name": "post-api-v1-pipeline-video-sto-35804d",
+      "title": "POST /api/v1/pipeline/video/{storyboard_id}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/pipeline/video/{storyboard_id}"
+    },
+    {
+      "name": "get-api-v1-pipeline-asset-asse-a1b258",
+      "title": "GET /api/v1/pipeline/asset/{asset_id}/stream",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/pipeline/asset/{asset_id}/stream"
+    },
+    {
+      "name": "get-api-v1-pipeline-video-status-job-id",
+      "title": "GET /api/v1/pipeline/video/status/{job_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/pipeline/video/status/{job_id}"
+    },
+    {
+      "name": "get-api-v1-quality-rubric",
+      "title": "GET /api/v1/quality/rubric",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/quality/rubric"
+    },
+    {
+      "name": "get-api-v1-quality-projects-pid-policy",
+      "title": "GET /api/v1/quality/projects/{pid}/policy",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/quality/projects/{pid}/policy"
+    },
+    {
+      "name": "put-api-v1-quality-projects-pid-policy",
+      "title": "PUT /api/v1/quality/projects/{pid}/policy",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/v1/quality/projects/{pid}/policy"
+    },
+    {
+      "name": "post-api-v1-quality-projects-pid-assess",
+      "title": "POST /api/v1/quality/projects/{pid}/assess",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/quality/projects/{pid}/assess"
+    },
+    {
+      "name": "get-api-v1-quality-projects-pi-5b67bf",
+      "title": "GET /api/v1/quality/projects/{pid}/assessments",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/quality/projects/{pid}/assessments"
+    },
+    {
+      "name": "get-api-v1-quality-projects-pi-7b1005",
+      "title": "GET /api/v1/quality/projects/{pid}/assessments/latest",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/quality/projects/{pid}/assessments/latest"
+    },
+    {
+      "name": "get-api-v1-quality-projects-pi-2c7504",
+      "title": "GET /api/v1/quality/projects/{pid}/assessments/{assessment_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/quality/projects/{pid}/assessments/{assessment_id}"
+    },
+    {
+      "name": "post-api-v1-quality-projects-p-56f589",
+      "title": "POST /api/v1/quality/projects/{pid}/deliver",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/quality/projects/{pid}/deliver"
+    },
+    {
+      "name": "post-api-v1-screenplay-projects",
+      "title": "POST /api/v1/screenplay/projects",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/screenplay/projects"
+    },
+    {
+      "name": "get-api-v1-screenplay-projects",
+      "title": "GET /api/v1/screenplay/projects",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/screenplay/projects"
+    },
+    {
+      "name": "get-api-v1-screenplay-projects-pid",
+      "title": "GET /api/v1/screenplay/projects/{pid}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/screenplay/projects/{pid}"
+    },
+    {
+      "name": "patch-api-v1-screenplay-projects-pid",
+      "title": "PATCH /api/v1/screenplay/projects/{pid}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/v1/screenplay/projects/{pid}"
+    },
+    {
+      "name": "delete-api-v1-screenplay-projects-pid",
+      "title": "DELETE /api/v1/screenplay/projects/{pid}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/screenplay/projects/{pid}"
+    },
+    {
+      "name": "post-api-v1-screenplay-project-44773c",
+      "title": "POST /api/v1/screenplay/projects/{pid}/characters",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/screenplay/projects/{pid}/characters"
+    },
+    {
+      "name": "get-api-v1-screenplay-projects-028b52",
+      "title": "GET /api/v1/screenplay/projects/{pid}/characters",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/screenplay/projects/{pid}/characters"
+    },
+    {
+      "name": "get-api-v1-screenplay-projects-47ccda",
+      "title": "GET /api/v1/screenplay/projects/{pid}/characters/{cid}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/screenplay/projects/{pid}/characters/{cid}"
+    },
+    {
+      "name": "patch-api-v1-screenplay-projec-553b7e",
+      "title": "PATCH /api/v1/screenplay/projects/{pid}/characters/{cid}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/v1/screenplay/projects/{pid}/characters/{cid}"
+    },
+    {
+      "name": "delete-api-v1-screenplay-proje-a91cca",
+      "title": "DELETE /api/v1/screenplay/projects/{pid}/characters/{cid}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/screenplay/projects/{pid}/characters/{cid}"
+    },
+    {
+      "name": "post-api-v1-screenplay-project-567297",
+      "title": "POST /api/v1/screenplay/projects/{pid}/scenes",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/screenplay/projects/{pid}/scenes"
+    },
+    {
+      "name": "get-api-v1-screenplay-projects-9f19ca",
+      "title": "GET /api/v1/screenplay/projects/{pid}/scenes",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/screenplay/projects/{pid}/scenes"
+    },
+    {
+      "name": "get-api-v1-screenplay-projects-5addcf",
+      "title": "GET /api/v1/screenplay/projects/{pid}/scenes/{sid}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/screenplay/projects/{pid}/scenes/{sid}"
+    },
+    {
+      "name": "patch-api-v1-screenplay-projec-d5bb4e",
+      "title": "PATCH /api/v1/screenplay/projects/{pid}/scenes/{sid}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/v1/screenplay/projects/{pid}/scenes/{sid}"
+    },
+    {
+      "name": "delete-api-v1-screenplay-proje-3169d7",
+      "title": "DELETE /api/v1/screenplay/projects/{pid}/scenes/{sid}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/screenplay/projects/{pid}/scenes/{sid}"
+    },
+    {
+      "name": "post-api-v1-screenplay-scenes-sid-lines",
+      "title": "POST /api/v1/screenplay/scenes/{sid}/lines",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/screenplay/scenes/{sid}/lines"
+    },
+    {
+      "name": "get-api-v1-screenplay-scenes-sid-lines",
+      "title": "GET /api/v1/screenplay/scenes/{sid}/lines",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/screenplay/scenes/{sid}/lines"
+    },
+    {
+      "name": "patch-api-v1-screenplay-scenes-0dacfe",
+      "title": "PATCH /api/v1/screenplay/scenes/{sid}/lines/{lid}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/v1/screenplay/scenes/{sid}/lines/{lid}"
+    },
+    {
+      "name": "delete-api-v1-screenplay-scene-f66fec",
+      "title": "DELETE /api/v1/screenplay/scenes/{sid}/lines/{lid}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/screenplay/scenes/{sid}/lines/{lid}"
+    },
+    {
+      "name": "post-api-v1-screenplay-project-31f5ae",
+      "title": "POST /api/v1/screenplay/projects/{pid}/versions",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/screenplay/projects/{pid}/versions"
+    },
+    {
+      "name": "get-api-v1-screenplay-projects-8499d9",
+      "title": "GET /api/v1/screenplay/projects/{pid}/versions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/screenplay/projects/{pid}/versions"
+    },
+    {
+      "name": "get-api-v1-screenplay-projects-0b6917",
+      "title": "GET /api/v1/screenplay/projects/{pid}/versions/{vid}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/screenplay/projects/{pid}/versions/{vid}"
+    },
+    {
+      "name": "post-api-v1-screenplay-project-d017a1",
+      "title": "POST /api/v1/screenplay/projects/{pid}/restore/{vid}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/screenplay/projects/{pid}/restore/{vid}"
+    },
+    {
+      "name": "get-api-v1-screenplay-projects-df99fd",
+      "title": "GET /api/v1/screenplay/projects/{pid}/export",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/screenplay/projects/{pid}/export"
+    },
+    {
+      "name": "get-api-v1-screenplay-formats-967de4",
+      "title": "GET /api/v1/screenplay/formats/fountain/mapping",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/screenplay/formats/fountain/mapping"
+    },
+    {
+      "name": "get-api-v1-screenplay-projects-aa9ca5",
+      "title": "GET /api/v1/screenplay/projects/{pid}/export/fountain",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/screenplay/projects/{pid}/export/fountain"
+    },
+    {
+      "name": "post-api-v1-screenplay-project-879ae6",
+      "title": "POST /api/v1/screenplay/projects/{pid}/import/fountain",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/screenplay/projects/{pid}/import/fountain"
+    },
+    {
+      "name": "get-api-v1-screenplay-projects-1db3de",
+      "title": "GET /api/v1/screenplay/projects/{pid}/export/fdx",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/screenplay/projects/{pid}/export/fdx"
+    },
+    {
+      "name": "post-api-v1-screenplay-project-66e8fb",
+      "title": "POST /api/v1/screenplay/projects/{pid}/import/fdx",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/screenplay/projects/{pid}/import/fdx"
+    },
+    {
+      "name": "get-api-v1-screenplay-scenes-s-50a318",
+      "title": "GET /api/v1/screenplay/scenes/{sid}/tension-check",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/screenplay/scenes/{sid}/tension-check"
+    },
+    {
+      "name": "post-api-v1-screenplay-project-554cf2",
+      "title": "POST /api/v1/screenplay/projects/{pid}/characters/{cid}/asset",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/screenplay/projects/{pid}/characters/{cid}/asset"
+    },
+    {
+      "name": "post-api-v1-screenplay-project-4d7dc1",
+      "title": "POST /api/v1/screenplay/projects/{pid}/scenes/{sid}/asset",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/screenplay/projects/{pid}/scenes/{sid}/asset"
+    }
+  ],
+  "roles": [
+    {
+      "id": "viewer",
+      "title": "只读",
+      "actions": [
+        "get-api-v1-kernel-status",
+        "get-api-v1-ledger-projects-pid-status",
+        "get-api-v1-ledger-projects-pid-facts",
+        "get-api-v1-ledger-projects-pid-8b98c9",
+        "get-api-v1-ledger-projects-pid-fff9c4",
+        "get-api-v1-ledger-projects-pid-a5029e",
+        "get-api-v1-ledger-projects-pid-f77b6d",
+        "get-api-v1-ledger-projects-pid-1b7cb4",
+        "get-api-v1-ledger-projects-pid-851203",
+        "get-api-v1-ledger-projects-pid-0dd56d",
+        "get-api-v1-ledger-projects-pid-context",
+        "get-api-v1-pipeline-usage",
+        "get-api-v1-pipeline-storyboard-7a7d57",
+        "get-api-v1-pipeline-storyboard-b3b707",
+        "get-api-v1-pipeline-prompts-pr-1bbfc6",
+        "get-api-v1-pipeline-prompts-pr-d961d9",
+        "get-api-v1-pipeline-generate-c-61493c",
+        "get-api-v1-pipeline-video-capabilities",
+        "get-api-v1-pipeline-asset-asse-a1b258",
+        "get-api-v1-pipeline-video-status-job-id",
+        "get-api-v1-quality-rubric",
+        "get-api-v1-quality-projects-pid-policy",
+        "get-api-v1-quality-projects-pi-5b67bf",
+        "get-api-v1-quality-projects-pi-7b1005",
+        "get-api-v1-quality-projects-pi-2c7504",
+        "get-api-v1-screenplay-projects",
+        "get-api-v1-screenplay-projects-pid",
+        "get-api-v1-screenplay-projects-028b52",
+        "get-api-v1-screenplay-projects-47ccda",
+        "get-api-v1-screenplay-projects-9f19ca",
+        "get-api-v1-screenplay-projects-5addcf",
+        "get-api-v1-screenplay-scenes-sid-lines",
+        "get-api-v1-screenplay-projects-8499d9",
+        "get-api-v1-screenplay-projects-0b6917",
+        "get-api-v1-screenplay-projects-df99fd",
+        "get-api-v1-screenplay-formats-967de4",
+        "get-api-v1-screenplay-projects-aa9ca5",
+        "get-api-v1-screenplay-projects-1db3de",
+        "get-api-v1-screenplay-scenes-s-50a318"
+      ]
+    },
+    {
+      "id": "operator",
+      "title": "操作员（不可删除）",
+      "actions": [
+        "post-api-v1-kernel-link",
+        "get-api-v1-kernel-status",
+        "post-api-v1-kernel-inject-project-id",
+        "get-api-v1-ledger-projects-pid-status",
+        "post-api-v1-ledger-projects-pid-facts",
+        "get-api-v1-ledger-projects-pid-facts",
+        "get-api-v1-ledger-projects-pid-8b98c9",
+        "post-api-v1-ledger-projects-pi-100a61",
+        "get-api-v1-ledger-projects-pid-fff9c4",
+        "post-api-v1-ledger-projects-pi-2b5a0c",
+        "get-api-v1-ledger-projects-pid-a5029e",
+        "get-api-v1-ledger-projects-pid-f77b6d",
+        "get-api-v1-ledger-projects-pid-1b7cb4",
+        "post-api-v1-ledger-projects-pi-cd5767",
+        "post-api-v1-ledger-projects-pi-0c382f",
+        "post-api-v1-ledger-projects-pi-15f5b6",
+        "post-api-v1-ledger-projects-pi-c338c1",
+        "get-api-v1-ledger-projects-pid-851203",
+        "get-api-v1-ledger-projects-pid-0dd56d",
+        "post-api-v1-ledger-projects-pi-9f8b7f",
+        "get-api-v1-ledger-projects-pid-context",
+        "post-api-v1-ledger-projects-pid-check",
+        "get-api-v1-pipeline-usage",
+        "post-api-v1-pipeline-storyboar-d5b05c",
+        "get-api-v1-pipeline-storyboard-7a7d57",
+        "get-api-v1-pipeline-storyboard-b3b707",
+        "put-api-v1-pipeline-storyboard-9cd85e",
+        "post-api-v1-pipeline-prompts-s-04f0d7",
+        "get-api-v1-pipeline-prompts-pr-1bbfc6",
+        "get-api-v1-pipeline-prompts-pr-d961d9",
+        "get-api-v1-pipeline-generate-c-61493c",
+        "post-api-v1-pipeline-generate-2c46ae",
+        "post-api-v1-pipeline-shots-sto-fdeda6",
+        "get-api-v1-pipeline-video-capabilities",
+        "post-api-v1-pipeline-video-sto-35804d",
+        "get-api-v1-pipeline-asset-asse-a1b258",
+        "get-api-v1-pipeline-video-status-job-id",
+        "get-api-v1-quality-rubric",
+        "get-api-v1-quality-projects-pid-policy",
+        "put-api-v1-quality-projects-pid-policy",
+        "post-api-v1-quality-projects-pid-assess",
+        "get-api-v1-quality-projects-pi-5b67bf",
+        "get-api-v1-quality-projects-pi-7b1005",
+        "get-api-v1-quality-projects-pi-2c7504",
+        "post-api-v1-quality-projects-p-56f589",
+        "post-api-v1-screenplay-projects",
+        "get-api-v1-screenplay-projects",
+        "get-api-v1-screenplay-projects-pid",
+        "patch-api-v1-screenplay-projects-pid",
+        "post-api-v1-screenplay-project-44773c",
+        "get-api-v1-screenplay-projects-028b52",
+        "get-api-v1-screenplay-projects-47ccda",
+        "patch-api-v1-screenplay-projec-553b7e",
+        "post-api-v1-screenplay-project-567297",
+        "get-api-v1-screenplay-projects-9f19ca",
+        "get-api-v1-screenplay-projects-5addcf",
+        "patch-api-v1-screenplay-projec-d5bb4e",
+        "post-api-v1-screenplay-scenes-sid-lines",
+        "get-api-v1-screenplay-scenes-sid-lines",
+        "patch-api-v1-screenplay-scenes-0dacfe",
+        "post-api-v1-screenplay-project-31f5ae",
+        "get-api-v1-screenplay-projects-8499d9",
+        "get-api-v1-screenplay-projects-0b6917",
+        "post-api-v1-screenplay-project-d017a1",
+        "get-api-v1-screenplay-projects-df99fd",
+        "get-api-v1-screenplay-formats-967de4",
+        "get-api-v1-screenplay-projects-aa9ca5",
+        "post-api-v1-screenplay-project-879ae6",
+        "get-api-v1-screenplay-projects-1db3de",
+        "post-api-v1-screenplay-project-66e8fb",
+        "get-api-v1-screenplay-scenes-s-50a318",
+        "post-api-v1-screenplay-project-554cf2",
+        "post-api-v1-screenplay-project-4d7dc1"
+      ]
+    },
+    {
+      "id": "admin",
+      "title": "管理员",
+      "actions": [
+        "*"
+      ]
+    },
+    {
+      "id": "screenwriter",
+      "title": "编剧",
+      "actions": [
+        "get-api-v1-ledger-projects-pid-status",
+        "post-api-v1-ledger-projects-pid-facts",
+        "get-api-v1-ledger-projects-pid-facts",
+        "get-api-v1-ledger-projects-pid-8b98c9",
+        "post-api-v1-ledger-projects-pi-100a61",
+        "get-api-v1-ledger-projects-pid-fff9c4",
+        "post-api-v1-ledger-projects-pi-2b5a0c",
+        "get-api-v1-ledger-projects-pid-a5029e",
+        "get-api-v1-ledger-projects-pid-f77b6d",
+        "get-api-v1-ledger-projects-pid-1b7cb4",
+        "post-api-v1-ledger-projects-pi-cd5767",
+        "post-api-v1-ledger-projects-pi-0c382f",
+        "post-api-v1-ledger-projects-pi-15f5b6",
+        "post-api-v1-ledger-projects-pi-c338c1",
+        "get-api-v1-ledger-projects-pid-851203",
+        "get-api-v1-ledger-projects-pid-0dd56d",
+        "post-api-v1-ledger-projects-pi-9f8b7f",
+        "get-api-v1-ledger-projects-pid-context",
+        "post-api-v1-ledger-projects-pid-check",
+        "post-api-v1-screenplay-projects",
+        "get-api-v1-screenplay-projects",
+        "get-api-v1-screenplay-projects-pid",
+        "patch-api-v1-screenplay-projects-pid",
+        "delete-api-v1-screenplay-projects-pid",
+        "post-api-v1-screenplay-project-44773c",
+        "get-api-v1-screenplay-projects-028b52",
+        "get-api-v1-screenplay-projects-47ccda",
+        "patch-api-v1-screenplay-projec-553b7e",
+        "delete-api-v1-screenplay-proje-a91cca",
+        "post-api-v1-screenplay-project-567297",
+        "get-api-v1-screenplay-projects-9f19ca",
+        "get-api-v1-screenplay-projects-5addcf",
+        "patch-api-v1-screenplay-projec-d5bb4e",
+        "delete-api-v1-screenplay-proje-3169d7",
+        "post-api-v1-screenplay-scenes-sid-lines",
+        "get-api-v1-screenplay-scenes-sid-lines",
+        "patch-api-v1-screenplay-scenes-0dacfe",
+        "delete-api-v1-screenplay-scene-f66fec",
+        "post-api-v1-screenplay-project-31f5ae",
+        "get-api-v1-screenplay-projects-8499d9",
+        "get-api-v1-screenplay-projects-0b6917",
+        "post-api-v1-screenplay-project-d017a1",
+        "get-api-v1-screenplay-projects-df99fd",
+        "get-api-v1-screenplay-formats-967de4",
+        "get-api-v1-screenplay-projects-aa9ca5",
+        "post-api-v1-screenplay-project-879ae6",
+        "get-api-v1-screenplay-projects-1db3de",
+        "post-api-v1-screenplay-project-66e8fb",
+        "get-api-v1-screenplay-scenes-s-50a318"
+      ]
+    },
+    {
+      "id": "storyboard_artist",
+      "title": "分镜/美术",
+      "actions": [
+        "get-api-v1-ledger-projects-pid-status",
+        "get-api-v1-ledger-projects-pid-facts",
+        "get-api-v1-ledger-projects-pid-8b98c9",
+        "get-api-v1-ledger-projects-pid-fff9c4",
+        "get-api-v1-ledger-projects-pid-a5029e",
+        "get-api-v1-ledger-projects-pid-f77b6d",
+        "get-api-v1-ledger-projects-pid-1b7cb4",
+        "get-api-v1-ledger-projects-pid-851203",
+        "get-api-v1-ledger-projects-pid-0dd56d",
+        "get-api-v1-ledger-projects-pid-context",
+        "get-api-v1-pipeline-usage",
+        "post-api-v1-pipeline-storyboar-d5b05c",
+        "get-api-v1-pipeline-storyboard-7a7d57",
+        "get-api-v1-pipeline-storyboard-b3b707",
+        "put-api-v1-pipeline-storyboard-9cd85e",
+        "post-api-v1-pipeline-prompts-s-04f0d7",
+        "get-api-v1-pipeline-prompts-pr-1bbfc6",
+        "get-api-v1-pipeline-prompts-pr-d961d9",
+        "get-api-v1-pipeline-generate-c-61493c",
+        "post-api-v1-pipeline-generate-2c46ae",
+        "post-api-v1-pipeline-shots-sto-fdeda6",
+        "get-api-v1-pipeline-video-capabilities",
+        "post-api-v1-pipeline-video-sto-35804d",
+        "get-api-v1-pipeline-asset-asse-a1b258",
+        "get-api-v1-pipeline-video-status-job-id",
+        "get-api-v1-quality-rubric",
+        "get-api-v1-quality-projects-pid-policy",
+        "get-api-v1-quality-projects-pi-5b67bf",
+        "get-api-v1-quality-projects-pi-7b1005",
+        "get-api-v1-quality-projects-pi-2c7504",
+        "get-api-v1-screenplay-projects",
+        "get-api-v1-screenplay-projects-pid",
+        "get-api-v1-screenplay-projects-028b52",
+        "get-api-v1-screenplay-projects-47ccda",
+        "get-api-v1-screenplay-projects-9f19ca",
+        "get-api-v1-screenplay-projects-5addcf",
+        "get-api-v1-screenplay-scenes-sid-lines",
+        "get-api-v1-screenplay-projects-8499d9",
+        "get-api-v1-screenplay-projects-0b6917",
+        "get-api-v1-screenplay-projects-df99fd",
+        "get-api-v1-screenplay-formats-967de4",
+        "get-api-v1-screenplay-projects-aa9ca5",
+        "get-api-v1-screenplay-projects-1db3de",
+        "get-api-v1-screenplay-scenes-s-50a318",
+        "post-api-v1-screenplay-project-554cf2",
+        "post-api-v1-screenplay-project-4d7dc1"
+      ]
+    },
+    {
+      "id": "quality_reviewer",
+      "title": "质检评审",
+      "actions": [
+        "get-api-v1-kernel-status",
+        "get-api-v1-ledger-projects-pid-status",
+        "get-api-v1-ledger-projects-pid-facts",
+        "get-api-v1-ledger-projects-pid-8b98c9",
+        "get-api-v1-ledger-projects-pid-fff9c4",
+        "get-api-v1-ledger-projects-pid-a5029e",
+        "get-api-v1-ledger-projects-pid-f77b6d",
+        "get-api-v1-ledger-projects-pid-1b7cb4",
+        "get-api-v1-ledger-projects-pid-851203",
+        "get-api-v1-ledger-projects-pid-0dd56d",
+        "post-api-v1-ledger-projects-pi-9f8b7f",
+        "get-api-v1-ledger-projects-pid-context",
+        "post-api-v1-ledger-projects-pid-check",
+        "get-api-v1-pipeline-usage",
+        "get-api-v1-pipeline-storyboard-7a7d57",
+        "get-api-v1-pipeline-storyboard-b3b707",
+        "get-api-v1-pipeline-prompts-pr-1bbfc6",
+        "get-api-v1-pipeline-prompts-pr-d961d9",
+        "get-api-v1-pipeline-generate-c-61493c",
+        "get-api-v1-pipeline-video-capabilities",
+        "get-api-v1-pipeline-asset-asse-a1b258",
+        "get-api-v1-pipeline-video-status-job-id",
+        "get-api-v1-quality-rubric",
+        "get-api-v1-quality-projects-pid-policy",
+        "put-api-v1-quality-projects-pid-policy",
+        "post-api-v1-quality-projects-pid-assess",
+        "get-api-v1-quality-projects-pi-5b67bf",
+        "get-api-v1-quality-projects-pi-7b1005",
+        "get-api-v1-quality-projects-pi-2c7504",
+        "post-api-v1-quality-projects-p-56f589",
+        "get-api-v1-screenplay-projects",
+        "get-api-v1-screenplay-projects-pid",
+        "get-api-v1-screenplay-projects-028b52",
+        "get-api-v1-screenplay-projects-47ccda",
+        "get-api-v1-screenplay-projects-9f19ca",
+        "get-api-v1-screenplay-projects-5addcf",
+        "get-api-v1-screenplay-scenes-sid-lines",
+        "get-api-v1-screenplay-projects-8499d9",
+        "get-api-v1-screenplay-projects-0b6917",
+        "get-api-v1-screenplay-projects-df99fd",
+        "get-api-v1-screenplay-formats-967de4",
+        "get-api-v1-screenplay-projects-aa9ca5",
+        "get-api-v1-screenplay-projects-1db3de",
+        "get-api-v1-screenplay-scenes-s-50a318"
+      ]
+    },
+    {
+      "id": "director",
+      "title": "导演/项目负责人",
+      "actions": [
+        "get-api-v1-kernel-status",
+        "get-api-v1-ledger-projects-pid-status",
+        "post-api-v1-ledger-projects-pid-facts",
+        "get-api-v1-ledger-projects-pid-facts",
+        "get-api-v1-ledger-projects-pid-8b98c9",
+        "post-api-v1-ledger-projects-pi-100a61",
+        "get-api-v1-ledger-projects-pid-fff9c4",
+        "post-api-v1-ledger-projects-pi-2b5a0c",
+        "get-api-v1-ledger-projects-pid-a5029e",
+        "get-api-v1-ledger-projects-pid-f77b6d",
+        "get-api-v1-ledger-projects-pid-1b7cb4",
+        "post-api-v1-ledger-projects-pi-cd5767",
+        "post-api-v1-ledger-projects-pi-0c382f",
+        "post-api-v1-ledger-projects-pi-15f5b6",
+        "post-api-v1-ledger-projects-pi-c338c1",
+        "get-api-v1-ledger-projects-pid-851203",
+        "get-api-v1-ledger-projects-pid-0dd56d",
+        "post-api-v1-ledger-projects-pi-9f8b7f",
+        "get-api-v1-ledger-projects-pid-context",
+        "post-api-v1-ledger-projects-pid-check",
+        "get-api-v1-pipeline-usage",
+        "post-api-v1-pipeline-storyboar-d5b05c",
+        "get-api-v1-pipeline-storyboard-7a7d57",
+        "get-api-v1-pipeline-storyboard-b3b707",
+        "put-api-v1-pipeline-storyboard-9cd85e",
+        "post-api-v1-pipeline-prompts-s-04f0d7",
+        "get-api-v1-pipeline-prompts-pr-1bbfc6",
+        "get-api-v1-pipeline-prompts-pr-d961d9",
+        "get-api-v1-pipeline-generate-c-61493c",
+        "post-api-v1-pipeline-generate-2c46ae",
+        "post-api-v1-pipeline-shots-sto-fdeda6",
+        "get-api-v1-pipeline-video-capabilities",
+        "post-api-v1-pipeline-video-sto-35804d",
+        "get-api-v1-pipeline-asset-asse-a1b258",
+        "get-api-v1-pipeline-video-status-job-id",
+        "get-api-v1-quality-rubric",
+        "get-api-v1-quality-projects-pid-policy",
+        "put-api-v1-quality-projects-pid-policy",
+        "post-api-v1-quality-projects-pid-assess",
+        "get-api-v1-quality-projects-pi-5b67bf",
+        "get-api-v1-quality-projects-pi-7b1005",
+        "get-api-v1-quality-projects-pi-2c7504",
+        "post-api-v1-quality-projects-p-56f589",
+        "post-api-v1-screenplay-projects",
+        "get-api-v1-screenplay-projects",
+        "get-api-v1-screenplay-projects-pid",
+        "patch-api-v1-screenplay-projects-pid",
+        "delete-api-v1-screenplay-projects-pid",
+        "post-api-v1-screenplay-project-44773c",
+        "get-api-v1-screenplay-projects-028b52",
+        "get-api-v1-screenplay-projects-47ccda",
+        "patch-api-v1-screenplay-projec-553b7e",
+        "delete-api-v1-screenplay-proje-a91cca",
+        "post-api-v1-screenplay-project-567297",
+        "get-api-v1-screenplay-projects-9f19ca",
+        "get-api-v1-screenplay-projects-5addcf",
+        "patch-api-v1-screenplay-projec-d5bb4e",
+        "delete-api-v1-screenplay-proje-3169d7",
+        "post-api-v1-screenplay-scenes-sid-lines",
+        "get-api-v1-screenplay-scenes-sid-lines",
+        "patch-api-v1-screenplay-scenes-0dacfe",
+        "delete-api-v1-screenplay-scene-f66fec",
+        "post-api-v1-screenplay-project-31f5ae",
+        "get-api-v1-screenplay-projects-8499d9",
+        "get-api-v1-screenplay-projects-0b6917",
+        "post-api-v1-screenplay-project-d017a1",
+        "get-api-v1-screenplay-projects-df99fd",
+        "get-api-v1-screenplay-formats-967de4",
+        "get-api-v1-screenplay-projects-aa9ca5",
+        "post-api-v1-screenplay-project-879ae6",
+        "get-api-v1-screenplay-projects-1db3de",
+        "post-api-v1-screenplay-project-66e8fb",
+        "get-api-v1-screenplay-scenes-s-50a318",
+        "post-api-v1-screenplay-project-554cf2",
+        "post-api-v1-screenplay-project-4d7dc1"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+// Static/DOM-free checks for the observability dashboard capability-loop panel:
+// the section + pills exist, the refresh function fetches /api/capability/loop,
+// it is wired into refreshAll and the 60s timer, and the inline script parses.
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const HTML = fs.readFileSync(path.join(HERE, "web", "public", "observability.html"), "utf8");
+
+test("observability.html has the capability-loop panel with fetch, cards, table, interactive approval and drafts wired in", () => {
+  assert.match(HTML, /<section>\s*<h2>能力装配自迭代闭环（L4）/);
+  for (const id of ["cap-snaps", "cap-execs", "cap-drafts", "cap-applied", "capCards", "capTable", "capProposals", "caperr"]) {
+    assert.ok(HTML.includes(`id="${id}"`), `missing #${id}`);
+  }
+  assert.match(HTML, /fetch\("api\/capability\/loop\?days=7", \{ cache: "no-store" \}\)/);
+  assert.match(HTML, /async function refreshCapability\(\)/);
+  assert.match(HTML, /refreshEval\(\), refreshCapability\(\)/);
+  assert.match(HTML, /setInterval\(refreshCapability, 60000\)/);
+  // interactive approval entry: buttons → POST api/capability/revisions/{approve,reject,apply}
+  assert.match(HTML, /async function capDecision\(kind, encId\)/);
+  assert.match(HTML, /onclick="capDecision\('approve','\$\{enc\}'\)"/);
+  assert.match(HTML, /onclick="capDecision\('apply','\$\{enc\}'\)"/);
+  assert.match(HTML, /onclick="capDecision\('reject','\$\{enc\}'\)"/);
+  assert.match(HTML, /fetch\("api\/capability\/revisions\/" \+ kind/);
+  assert.match(HTML, /独立复核人（须与批准人不同/);
+  assert.match(HTML, /修订补丁 JSON/);
+  assert.match(HTML, /acceptanceGuide/);
+  // honest error path: !ok throws and lands in #caperr, never silently renders zeros
+  assert.match(HTML, /if \(!r\.ok\) throw new Error\(r\.error \+ " " \+ \(r\.detail \|\| ""\)\);/);
+  assert.match(HTML, /caperr"\)\.textContent = "读取 \/api\/capability\/loop 失败："/);
+});
+
+test("observability.html inline script compiles", () => {
+  const m = HTML.match(/<script>([\s\S]*)<\/script>/);
+  assert.ok(m, "inline <script> block found");
+  assert.doesNotThrow(() => new Function(m[1]), "inline script has no syntax errors");
+});
+test("observability.html 工位墙按在跑/启动中/异常/空闲分组渲染", () => {
+  assert.match(HTML, /\.wall-grouped/);
+  assert.match(HTML, /\.seat-group-title/);
+  for (const key of ["working", "preparing", "troubled", "idle"]) {
+    assert.ok(HTML.includes(`key: "${key}"`), `missing seat group ${key}`);
+  }
+  assert.match(HTML, /data-group="\$\{g\.key\}"/);
+});
+
+test("observability.html has the Goal Loop panel wired to /api/goal/loops with execution metadata", () => {
+  assert.match(HTML, /<h2>目标驱动自迭代（Goal Loop）/);
+  for (const id of ["goal-total", "goal-active", "goal-paused", "goal-done", "goalCards", "goalTable", "goalerr"]) {
+    assert.ok(HTML.includes(`id="${id}"`), `missing #${id}`);
+  }
+  assert.match(HTML, /fetch\("api\/goal\/loops", \{ cache: "no-store" \}\)/);
+  assert.match(HTML, /async function refreshGoals\(\)/);
+  assert.match(HTML, /refreshCapability\(\), refreshGoals\(\)/);
+  assert.match(HTML, /setInterval\(refreshGoals, 60000\)/);
+  assert.match(HTML, /读取 \/api\/goal\/loops 失败：/);
+  assert.match(HTML, /ex\.workTaskId/);
+  assert.match(HTML, /ex\.localVerify/);
+  assert.match(HTML, /ex\.ciVerify/);
+  assert.match(HTML, /g\.pauseReason/);
+});

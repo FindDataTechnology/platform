@@ -1,11 +1,14 @@
-# Tab navigation: all three tabs render their titles.
+# Work-mode tab navigation: all work tabs render their titles. After the
+# Chat/Work split the work shell has no Chat tab (Chat lives behind the mode
+# switch on the Work screen), so the old final tap on "对话|Chat" failed from
+# Library where ModeSwitch is not mounted.
 appId: com.finddata.platform
 ---
 - launchApp
-- assertVisible: '.*对话|.*Chat'
+- assertVisible: '.*工作|.*Work'
 - tapOn: '.*定时任务|.*Scheduled'
 - assertVisible: '.*定时任务|.*Scheduled'
 - tapOn: '.*资源库|.*Library'
 - assertVisible: '.*资源库|.*Library'
-- tapOn: '.*对话|.*Chat'
-- assertVisible: '.*对话|.*Chat'
+- tapOn: '.*工作|.*Work'
+- assertVisible: '.*工作|.*Work'

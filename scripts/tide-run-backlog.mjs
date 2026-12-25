@@ -93,6 +93,8 @@ import { isPgBackend, pgSyncDb } from "../lib/tide-sync-db.js";
 import { classifyOpenTasks } from "./tide-task-classify.mjs";
 import { assertRepoDispatchable } from "./tide-repo-inflight.mjs";
 import { parseChangeStoryDeclaration } from "../lib/blueprint-rules.js";
+// 判词页元信息（change 键 + ledger_ref）唯一来源：add-tide-memory-domains 1.3。
+import { verdictPageMetaLine } from "../lib/tide-memory-domain.js";
 // 1.3（tide-change-db-pull-plan）：PG changes 行是 change 状态/计划/phase 的
 // 真源——仅 PG 行、旧文件缺失也能直接从行构造计划；落地/归档写回 phase。
 import {
@@ -125,6 +127,10 @@ import { loadEffectivePolicy } from "../lib/tide-policy.js";
 import { resolveChangeBatchPolicy } from "../lib/tide-policy.js";
 import { trailingBlockedVerdictEvents, BLOCKED_VERDICT_EVENT } from "../lib/blocked-verdict.js";
 import { admitMissingOwners } from "../lib/task-state.js";
+import { planRoundPreflight, stewardPreExistingDirt } from "../lib/tide-flow-templates.js";
+import { directionStoryGate, isBlockingDisposition, storyMapOfBlueprints } from "../lib/direction-evolution.js";
+import { loadBlueprints } from "./check-product-blueprint.mjs";
+import { verifyEvidenceBundleInstructions } from "../lib/verify-evidence-bundle.js";
 import { collectorGatePlan, runCollectorGates } from "./lib/collector-gates.mjs";
 import { cardTierInputOf, tieredHarnessBySize, isBigCardTask, choose429FallbackHarness, applyBigCardCapacityFallback, applyDisabledHarnessRemap, isDoubaoPrimaryHarness, BIG_CARD_FALLBACK_POOL_ID, BIG_CARD_FALLBACK_POOL_DEFAULT } from "./lib/harness-tiering.mjs";
 import { canonicalHarnessName, facetHarnessName } from "../lib/harness-alias.js";
@@ -137,6 +143,7 @@ import {
   noteHarness429 as noteHarness429Shared,
   refreshDoubaoCDPHealth,
   environmentFailureReason,
+  envOutageDecision,
   isEnvironmentInfraError,
   isOutageReason,
   cooldownMsFromEnv,
@@ -1715,6 +1722,7 @@ export function commitDelivery({
   gate = null,
   ciPending = false,
   exec = execFileSync,
+  exists = existsSync,
 } = {}) {
   // GIT_* env poisoning defense (incident 2026-12-14: a manual probe with
   // GIT_DIR set made a TEST fixture's `git add -A` write into the real repo
@@ -1833,7 +1841,7 @@ export function commitDelivery({
       files: plan.files,
       hasBiome: existsSync(path.join(cwd, "node_modules", ".bin", "biome")),
     });
-    const gateRun = runCollectorGates({ cwd, biomeFiles: planGates.biomeFiles, locales: planGates.locales, exec });
+    const gateRun = runCollectorGates({ cwd, biomeFiles: planGates.biomeFiles, locales: planGates.locales, exec, exists });
     if (!gateRun.ok) {
       return { committed: false, reason: "repo_gate_failed", gateCommand: gateRun.failedCommand, gateOutput: gateRun.output, ...base };
     }
@@ -1995,6 +2003,58 @@ export function forceRedoIds(argv = []) {
     }
   }
   return [...new Set(ids)];
+}
+
+// ── Interrupted-retry budget across wave closes ─────────────────────────────
+// A driver wave closes at exit; if the turn was interrupted (no quota, runner
+// exit, wave timeout) the row stays `ready` and the next wave's reclaim starts
+// a brand-new row whose event trail is empty. Measured 2026-12-25: one card
+// re-ran 175 times, each ~3 min of a model turn, with zero progress. Carry the
+// consecutive-interruption count across the delete/re-register boundary and
+// back off once the cap is reached; any non-interrupted settle resets it.
+export const INTERRUPTED_RETRY_CAP = 3;
+export const INTERRUPTED_BACKOFF_BASE_MS = 15 * 60_000;
+export const INTERRUPTED_BACKOFF_MAX_MS = 2 * 60 * 60_000;
+
+/** Pure: consecutive interrupted settles since the last carried budget marker. */
+export function interruptedRetryState(events = []) {
+  const list = Array.isArray(events) ? events : [];
+  let streak = 0;
+  let lastAt = 0;
+  let from = 0;
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    const e = list[i];
+    if (e?.kind === "task.retry_budget") {
+      streak = Math.max(0, Number(e?.detail?.interruptedStreak) || 0);
+      lastAt = Number(e?.detail?.lastInterruptedAt) || Number(e?.at) || 0;
+      from = i + 1;
+      break;
+    }
+  }
+  for (let i = from; i < list.length; i += 1) {
+    const e = list[i];
+    if (e?.kind !== "task.settled") continue;
+    if (e?.detail?.reason === "interrupted") {
+      streak += 1;
+      lastAt = Number(e.at) || lastAt;
+    } else {
+      streak = 0; // a real settle is progress: start a fresh streak
+    }
+  }
+  return { streak, lastAt };
+}
+
+/** Pure: how long to wait before reclaiming an interrupted card. 0 = go now. */
+export function interruptedBackoffRemainingMs({
+  streak = 0,
+  lastInterruptedAt = 0,
+  now = Date.now(),
+  cap = INTERRUPTED_RETRY_CAP,
+} = {}) {
+  if (!(Number(streak) >= cap) || !(Number(lastInterruptedAt) > 0)) return 0;
+  const step = Math.min(Number(streak) - cap, 4);
+  const wait = Math.min(INTERRUPTED_BACKOFF_BASE_MS * 2 ** step, INTERRUPTED_BACKOFF_MAX_MS);
+  return Math.max(0, wait - (Number(now) - Number(lastInterruptedAt)));
 }
 
 // ── F17: needs 门接受 ci-only-unknown 前置（tide-needs-gate-env-gated 1.1）────
@@ -2300,7 +2360,7 @@ export function reclaimAndRegister(
   built = [],
   { getTask, deleteTask, registerTideCard, offerTask, recordEvent, forceRedo = new Set(), needsSatisfied, treeChangedSinceOf = null, ciOnlyPendingOf = null, ciWaitGateOf = null, hasUncollectedDelivery = null, refreshCardSnapshot = null, listTaskEvents = null, log = () => {} } = {},
 ) {
-  const out = { registered: [], reclaimed: [], skipped: [], skipBlocked: [], forced: [], error: null };
+  const out = { registered: [], reclaimed: [], skipped: [], skipBlocked: [], skipCiPending: [], retryBackoff: [], forced: [], error: null };
   for (const b of built) {
     const existing = getTask(b.taskId);
     // Snapshot alignment FIRST, for every existing row, before any decision:
@@ -2349,6 +2409,9 @@ export function reclaimAndRegister(
     const action = ciWait && !uncollectedDelivery
       ? "skip_ci_pending"
       : reclaimDecision({ status: existing?.status ?? null, forced, treeChangedSince });
+    const priorEvents = existing && typeof listTaskEvents === "function"
+      ? (listTaskEvents(b.taskId) ?? [])
+      : [];
     if (action === "skip_done") {
       out.skipped.push(b.taskId);
       // Not a silent skip: the operator must see that a done card was left
@@ -2357,11 +2420,38 @@ export function reclaimAndRegister(
       continue;
     }
     if (action === "skip_ci_pending") {
-      out.skipCiPending = (out.skipCiPending ?? []);
       out.skipCiPending.push(b.taskId);
       log(`${b.change}: ${b.taskId} 等 CI 判词（gate 唯一缺项 ci）——跳过重跑（快照覆盖或合并后由 reader/steward 接）`);
-      recordEvent?.(b.taskId, "task.skip_ci_pending", { detail: { change: b.change, reason: "gate_missing_ci_only", status: existing?.status ?? null } });
+      // One event per contiguous CI-wait streak, not one per beat (1214 events
+      // on a handful of cards on 2026-12-24). A different event or status
+      // change breaks the streak and re-arms the record.
+      const lastEvent = priorEvents[priorEvents.length - 1] ?? null;
+      const sameSkipRecorded = lastEvent?.kind === "task.skip_ci_pending"
+        && lastEvent?.detail?.reason === "gate_missing_ci_only"
+        && (lastEvent?.detail?.change ?? null) === b.change
+        && (lastEvent?.detail?.status ?? null) === (existing?.status ?? null);
+      if (!sameSkipRecorded) {
+        recordEvent?.(b.taskId, "task.skip_ci_pending", { detail: { change: b.change, reason: "gate_missing_ci_only", status: existing?.status ?? null } });
+      }
       continue;
+    }
+    if (action === "reclaim" && existing) {
+      const retry = interruptedRetryState(priorEvents);
+      const backoffMs = interruptedBackoffRemainingMs({ streak: retry.streak, lastInterruptedAt: retry.lastAt, now: Date.now() });
+      if (backoffMs > 0) {
+        out.retryBackoff.push(b.taskId);
+        log(`${b.change}: ${b.taskId} 连续中断 ${retry.streak} 次——退避 ${Math.ceil(backoffMs / 60000)} 分钟后再派（--force-redo 可跳过）`);
+        const lastEvent = priorEvents[priorEvents.length - 1] ?? null;
+        const sameBackoff = lastEvent?.kind === "task.retry_backoff"
+          && lastEvent?.detail?.change === b.change
+          && Number(lastEvent?.detail?.streak) === retry.streak;
+        if (!sameBackoff) {
+          recordEvent?.(b.taskId, "task.retry_backoff", {
+            detail: { change: b.change, streak: retry.streak, backoffMs, lastInterruptedAt: retry.lastAt },
+          });
+        }
+        continue;
+      }
     }
     if (action === "skip_blocked") {
       // Keep the blocked row and its event trail; record WHY it was left alone
@@ -2373,7 +2463,9 @@ export function reclaimAndRegister(
       // 5 changes) while the row stayed blocked. One event per contiguous skip
       // streak is enough; a different event (new block, settle) breaks the trail
       // and re-arms the record.
-      const priorEvents = typeof listTaskEvents === "function" ? (listTaskEvents(b.taskId) ?? []) : [];
+      const priorEvents = existing && typeof listTaskEvents === "function"
+        ? (listTaskEvents(b.taskId) ?? [])
+        : [];
       const lastEvent = priorEvents[priorEvents.length - 1] ?? null;
       const sameSkipRecorded = lastEvent?.kind === "task.skip_blocked"
         && lastEvent?.detail?.reason === "tree_unchanged_since_block"
@@ -2390,9 +2482,8 @@ export function reclaimAndRegister(
       // the re-register. Without this the count resets to zero on every
       // redispatch and the same conclusion can loop forever (measured live:
       // each reclaim starts a fresh task_events stream).
-      const carried = typeof listTaskEvents === "function"
-        ? trailingBlockedVerdictEvents(listTaskEvents(b.taskId) ?? []).slice(-2)
-        : [];
+      const carried = trailingBlockedVerdictEvents(priorEvents).slice(-2);
+      const retry = action === "reclaim" ? interruptedRetryState(priorEvents) : { streak: 0, lastAt: 0 };
       const del = deleteTask(b.taskId);
       if (!del.ok) {
         out.error = { taskId: b.taskId, change: b.change, code: del.code };
@@ -2407,6 +2498,16 @@ export function reclaimAndRegister(
             ...(event.code ? { code: event.code } : {}),
             carried: true,
             originalAttempt: event.attempt,
+          },
+        });
+      }
+      if (retry.streak > 0) {
+        recordEvent?.(b.taskId, "task.retry_budget", {
+          detail: {
+            change: b.change,
+            interruptedStreak: retry.streak,
+            lastInterruptedAt: retry.lastAt,
+            carried: true,
           },
         });
       }
@@ -4569,15 +4670,20 @@ export function appendPreviousRoundConclusion(prompt, task) {
 /**
  * 预检 regate 的 pass 能不能直接把这张卡收成 done？
  *
- * merge 卡不能。它的判据是 `tide admit --change X`——admit 检查的是「别的卡全
- * done、门禁齐」，**不检查交付是否真进了 main**。2026-12-22 实测：steward 派发
- * 前预检在 worker worktree 上跑 admit 绿了，`bl-tide-eval-baseline--merge` 被记
- * done，而 `git merge-base --is-ancestor <交付> main` 当时是 1——交付根本没合进
- * main，账上却已是收口。merge 卡只允许由 steward 自己那一轮（它按 admit + 合并
- * 提交定 done）收口。
+ * 不只 merge 卡不能——岗位卡也不能：
+ *   - merge 卡（tide-steward）：判据是 `tide admit --change X`，admit 检查「别的卡全
+ *     done、门禁齐」，不检查交付是否真进了 main。2026-12-22 实测假 done。
+ *   - review/verify 等岗位卡（tide-reviewer / tide-verifier / tide-steward / …）：
+ *     岗位卡的交付是「这一岗的结论」（审核行 / verify 行 / 合并提交），命令型
+ *     acceptance 在当前树满足≠这一岗真的审过/验过。2026-12-25 实测
+ *     component-library-pilot-zhengxin 2.1/3.1 被预检短路成 done，没有起过审核/
+ *     验证会话，admit 缺的 review/verify 行永远没人产出。
+ * 只有实现卡（无声明 role，或 role=tide-implementer）的 acceptance 才是「树满足=做完」。
  */
-export function precheckMaySettle({ steward = false } = {}) {
-  return !steward;
+export function precheckMaySettle({ steward = false, role = null } = {}) {
+  if (steward) return false;
+  const clean = typeof role === "string" ? role.trim() : "";
+  return !clean || clean === "tide-implementer";
 }
 
 /**
@@ -4832,6 +4938,68 @@ export function planEnvGatedRowsOf(specs, envItems = null) {
       text: `plan task ${s.id} 的 acceptance（cls=env-gated；真机/CI 轮才判）`,
     })) : []);
   });
+}
+
+function rowLines(change, openspecRoot, row) {
+  if (!row) return [];
+  // The merge placeholder is a stage, not a slice: it owns no feature files and
+  // its "plan task" wording would invite an implementer reading of the card.
+  if (row.merge) {
+    return [
+      ``,
+      `THIS CARD is the MERGE placeholder of \`${change}\` (kind=review, role=tide-steward) — the LAST card of the plan, not another implementation slice.`,
+      `Its needs chain: ${(row.needs ?? []).map((n) => `\`${n}\``).join(", ") || "(none)"} — every plan card must be done before this card is offered.`,
+      `The plan file is ${openspecRoot}/changes/${change}/tasks.yaml (read it for the other tasks' boundaries).`,
+      `Your gate is the admission read-face: \`node scripts/tide.mjs admit --change ${change}\` must exit 0.`,
+    ];
+  }
+  const acceptance = (row.acceptance ?? []).map((a) => a?.id ? `${a.id}(${a.kind})` : String(a?.kind ?? "?"));
+  // `inputs` names evidence the card MUST read before judging (a review card's
+  // product-acceptance note, a verifier's prior evidence). Printed verbatim so
+  // the field is a channel, not decoration.
+  const inputs = Array.isArray(row.inputs) ? row.inputs.filter((x) => typeof x === "string" && x.trim()) : [];
+  return [
+    ``,
+    `THIS CARD is plan task \`${row.id}\` of \`${change}\` (kind=${row.kind}); it is ONE card of a per-task plan, not the whole change.`,
+    `Your acceptance for this card: ${acceptance.join(", ") || "(none declared)"} — the gate evaluates exactly these; a tasks.md tick is NOT a pass.`,
+    ...(inputs.length ? [`READ THESE FIRST (input evidence, then judge independently): ${inputs.map((x) => `\`${x}\``).join(", ")}`] : []),
+    `The plan file is ${openspecRoot}/changes/${change}/tasks.yaml (read it for the other tasks' boundaries).`,
+  ];
+}
+
+export function reviewerPromptFor(
+  change,
+  openspecRoot,
+  { note = null, row = null, dbPath = null, taskId = null, wave = "<wave>" } = {},
+) {
+  // F21: the ledger verb is the ONLY writer admit reads. Without this line the
+  // reviewer wrote notes/ (zero weight — `latestReviewFor` reads wave_reviews),
+  // the card settled ready, and `:review` answered "missing" forever (measured
+  // on backlog-1797027332654-xqum9l, 2.1 review card).
+  const reviewTaskId = row?.taskId ?? taskId ?? "<本卡任务 id（tide list 里这张卡的 id）>";
+  const dbFlag = dbPath ? ` --db ${shellQuoteWord(path.resolve(dbPath))}` : "";
+  const inputs = Array.isArray(row?.inputs) ? row.inputs.filter((x) => typeof x === "string" && x.trim()) : [];
+  return [
+    `REVIEW OpenSpec change \`${change}\` in this working tree. You are the tide REVIEWER role: your job is the verdict, NOT implementation.`,
+    `Read ${openspecRoot}/changes/${change}/{proposal,design,tasks,specs} first — the delta Scenarios are the contract you judge against.`,
+    ...(inputs.length ? [`Input evidence to CONSUME, then judge independently (do not just endorse it): ${inputs.map((x) => `\`${x}\``).join(", ")}`] : []),
+    ...rowLines(change, openspecRoot, row),
+    ...(note ? [``, `Operator note (constraints for THIS run — obey it):`, note] : []),
+    ``,
+    `Your fixed actions (report real outputs, never fabricate):`,
+    `- 逐条对拍：把 specs/<capability>/spec.md 的 Requirement/Scenario 与 \`git diff\` 的实际改动逐条对上；只认 diff 与测试输出，不认实施者的口述总结。`,
+    `- 复核四约束：只改点名文件 / 未跑全量测试 / 未合并 main / 未 commit。越界要作为 block 的证据点名 文件:行号。`,
+    `- 跑 tasks.md 声明的单文件测试（node --test <file>），把失败断言原文贴进 reasons。`,
+    `- 给一个 verdict：PASS（带证据指针）或 BLOCK（reasons 非空，逐条带 文件:行号 或 复跑命令）。`,
+    `- ${verdictPageMetaLine(change, wave)}`,
+    `- FINAL STEP（不落台账 = 这一轮没交卷）：\`tide review-state ${reviewTaskId} --verdict pass --reasons "..."${dbFlag}\`；判不过就把 --verdict pass 换成 --verdict fail（台账落成 block，reasons 必须非空，逐条 文件:行号 或复跑命令）。notes/ 文件对 admit 零权重——admit 只读 wave_reviews 行。退出码 0=pass 已落 / 1=打回已落 / 2=没写成（用法错或台账读不到）——2 不是结论、更不是通过，要在报告里原样说明。`,
+    ``,
+    `Hard rules:`,
+    `- Do NOT edit feature code and do NOT tick checkboxes; a notes/ file is the only thing you may add.`,
+    `- Do NOT git commit; tide settles the turn.`,
+    `- A block without reasons is refused by the ledger (\`recordReview\`) — say why, with the pointer.`,
+    `- If you need a scratch copy of the ledger for a destructive experiment, create it under \`$TMPDIR\` with \`mktemp\` and DELETE it in the same turn (measured 2026-12-14: review rounds left 20+ × 176MB copies of tide.db in /tmp — 4GB/day of disk churn).`,
+  ].join("\n");
 }
 
 export async function main(argv = process.argv.slice(2)) {
@@ -5263,32 +5431,6 @@ const dispatchWaveId = stewardAttachWaveId ?? wave.waveId;
 // acceptance) so a worker never has to guess which slice of the change it owns:
 // with per-task cards, "do the whole change" would be five workers editing the
 // same files. `row` is null on the legacy single-card path.
-function rowLines(change, openspecRoot, row) {
-  if (!row) return [];
-  // The merge placeholder is a stage, not a slice: it owns no feature files and
-  // its "plan task" wording would invite an implementer reading of the card.
-  if (row.merge) {
-    return [
-      ``,
-      `THIS CARD is the MERGE placeholder of \`${change}\` (kind=review, role=tide-steward) — the LAST card of the plan, not another implementation slice.`,
-      `Its needs chain: ${(row.needs ?? []).map((n) => `\`${n}\``).join(", ") || "(none)"} — every plan card must be done before this card is offered.`,
-      `The plan file is ${openspecRoot}/changes/${change}/tasks.yaml (read it for the other tasks' boundaries).`,
-      `Your gate is the admission read-face: \`node scripts/tide.mjs admit --change ${change}\` must exit 0.`,
-    ];
-  }
-  const acceptance = (row.acceptance ?? []).map((a) => a?.id ? `${a.id}(${a.kind})` : String(a?.kind ?? "?"));
-  // `inputs` names evidence the card MUST read before judging (a review card's
-  // product-acceptance note, a verifier's prior evidence). Printed verbatim so
-  // the field is a channel, not decoration.
-  const inputs = Array.isArray(row.inputs) ? row.inputs.filter((x) => typeof x === "string" && x.trim()) : [];
-  return [
-    ``,
-    `THIS CARD is plan task \`${row.id}\` of \`${change}\` (kind=${row.kind}); it is ONE card of a per-task plan, not the whole change.`,
-    `Your acceptance for this card: ${acceptance.join(", ") || "(none declared)"} — the gate evaluates exactly these; a tasks.md tick is NOT a pass.`,
-    ...(inputs.length ? [`READ THESE FIRST (input evidence, then judge independently): ${inputs.map((x) => `\`${x}\``).join(", ")}`] : []),
-    `The plan file is ${openspecRoot}/changes/${change}/tasks.yaml (read it for the other tasks' boundaries).`,
-  ];
-}
 
 // The prompt a worker gets for one change: enough to read the spec and do the
 // work, with the standing discipline (no build, CI is the judge, own files only)
@@ -5358,13 +5500,14 @@ function verifierPromptFor(change, openspecRoot, { note = null, repo = null, row
     `Your fixed actions (do ALL that apply; report real outputs, never fabricate):`,
     ciLine,
     `- Acceptance: for each Scenario, hit the real judge (a probe script, an HTTP endpoint, a log line, a unit test that exercises the real path) and record the exact command + its real output. A local green unit test is NOT sufficient for a "real CI" criterion.`,
+    ...verifyEvidenceBundleInstructions(change, openspecRoot, { taskId: row?.taskId ?? taskId ?? null }),
     `- Report a per-task verdict: PASS (with evidence), FAIL (with the failing output), or BLOCKED(needs-environment) when the judge genuinely cannot run here (real device / external service down).`,
     // F21: same defect family as the reviewer prompt — notes/ is zero weight.
     // admit reads `latestReviewFor(taskId)` for a verify card (a `task.gate`
     // detail's byRole=verifier only on the legacy implement-card path), and
     // tide-regate is the writer of both. Without this line the verify turn
     // converged, the card settled, and `:verify` stayed missing.
-    `- FINAL STEP（不落台账 = 这一轮没交卷）：\`node scripts/tide-regate.mjs ${row?.taskId ?? taskId ?? "<本卡任务 id（tide list 里这张卡的 id）>"} --role verifier${dbPath ? ` --db ${shellQuoteWord(path.resolve(dbPath))}` : ""}\` —— 重跑 gate（file-whitelist / ci / openspec / acceptance）并留痕：verify 卡落成 wave_reviews 行（reviewer=tide-verifier，admit 的 \`:verify\` 只认这一行）；非 verify 卡落成 task.gate 的 byRole=verifier 证据（legacy 的 implement-gate-detail 通道）。notes/ 零权重。退出码 0=pass / 1=block（fail）/ 2=unknown（证据不足，绝不升级成 pass）——原样报告退出码与真实输出。`,
+    `- FINAL STEP（不落台账 = 这一轮没交卷）：\`node scripts/tide-regate.mjs ${row?.taskId ?? taskId ?? "<本卡任务 id（tide list 里这张卡的 id）>"} --role verifier${dbPath ? ` --db ${shellQuoteWord(path.resolve(dbPath))}` : ""}\` —— 重跑 gate（file-whitelist / ci / openspec / acceptance / verify-evidence-bundle）并留痕：verify 卡落成 wave_reviews 行（reviewer=tide-verifier，admit 的 \`:verify\` 只认这一行）；非 verify 卡落成 task.gate 的 byRole=verifier 证据（legacy 的 implement-gate-detail 通道）。notes/ 零权重。退出码 0=pass / 1=block（fail）/ 2=unknown（证据不足，绝不升级成 pass）——原样报告退出码与真实输出。`,
     ``,
     `Hard rules:`,
     `- Do NOT edit feature code or tick implementation checkboxes. You may add a notes/evidence file only.`,
@@ -5378,34 +5521,15 @@ function verifierPromptFor(change, openspecRoot, { note = null, repo = null, row
 // VERDICT, not code: it reads the diff, walks the delta spec's Scenarios, and
 // either passes (with evidence) or blocks (with non-empty reasons). Writing
 // feature code here would destroy the independence the review stage exists for.
-function reviewerPromptFor(change, openspecRoot, { note = null, row = null, dbPath = null, taskId = null } = {}) {
-  // F21: the ledger verb is the ONLY writer admit reads. Without this line the
-  // reviewer wrote notes/ (zero weight — `latestReviewFor` reads wave_reviews),
-  // the card settled ready, and `:review` answered "missing" forever (measured
-  // on backlog-1797027332654-xqum9l, 2.1 review card).
-  const reviewTaskId = row?.taskId ?? taskId ?? "<本卡任务 id（tide list 里这张卡的 id）>";
-  const dbFlag = dbPath ? ` --db ${shellQuoteWord(path.resolve(dbPath))}` : "";
-  const inputs = Array.isArray(row?.inputs) ? row.inputs.filter((x) => typeof x === "string" && x.trim()) : [];
-  return [
-    `REVIEW OpenSpec change \`${change}\` in this working tree. You are the tide REVIEWER role: your job is the verdict, NOT implementation.`,
-    `Read ${openspecRoot}/changes/${change}/{proposal,design,tasks,specs} first — the delta Scenarios are the contract you judge against.`,
-    ...(inputs.length ? [`Input evidence to CONSUME, then judge independently (do not just endorse it): ${inputs.map((x) => `\`${x}\``).join(", ")}`] : []),
-    ...rowLines(change, openspecRoot, row),
-    ...(note ? [``, `Operator note (constraints for THIS run — obey it):`, note] : []),
-    ``,
-    `Your fixed actions (report real outputs, never fabricate):`,
-    `- 逐条对拍：把 specs/<capability>/spec.md 的 Requirement/Scenario 与 \`git diff\` 的实际改动逐条对上；只认 diff 与测试输出，不认实施者的口述总结。`,
-    `- 复核四约束：只改点名文件 / 未跑全量测试 / 未合并 main / 未 commit。越界要作为 block 的证据点名 文件:行号。`,
-    `- 跑 tasks.md 声明的单文件测试（node --test <file>），把失败断言原文贴进 reasons。`,
-    `- 给一个 verdict：PASS（带证据指针）或 BLOCK（reasons 非空，逐条带 文件:行号 或 复跑命令）。`,
-    `- FINAL STEP（不落台账 = 这一轮没交卷）：\`tide review-state ${reviewTaskId} --verdict pass --reasons "..."${dbFlag}\`；判不过就把 --verdict pass 换成 --verdict fail（台账落成 block，reasons 必须非空，逐条 文件:行号 或复跑命令）。notes/ 文件对 admit 零权重——admit 只读 wave_reviews 行。退出码 0=pass 已落 / 1=打回已落 / 2=没写成（用法错或台账读不到）——2 不是结论、更不是通过，要在报告里原样说明。`,
-    ``,
-    `Hard rules:`,
-    `- Do NOT edit feature code and do NOT tick checkboxes; a notes/ file is the only thing you may add.`,
-    `- Do NOT git commit; tide settles the turn.`,
-    `- A block without reasons is refused by the ledger (\`recordReview\`) — say why, with the pointer.`,
-    `- If you need a scratch copy of the ledger for a destructive experiment, create it under \`$TMPDIR\` with \`mktemp\` and DELETE it in the same turn (measured 2026-12-14: review rounds left 20+ × 176MB copies of tide.db in /tmp — 4GB/day of disk churn).`,
-  ].join("\n");
+
+// 判官卡（combined / review / verify）提示词统一入口：cardWaveId 是这张卡被派发
+// 进入的 wave——判词页路径必须与卡片落账的 wave 一致（add-tide-memory-domains 1.3）。
+// 非判官卡（implement 等）返回 null，调用方走各自岗位提示词。
+function judgePromptForSpec(change, openspecRoot, spec, { note = null, dbPath = null, cardWaveId = null } = {}) {
+  if (spec.combined) return combinedJudgePromptOf(change, openspecRoot, { note, row: spec, dbPath, wave: cardWaveId });
+  if (spec.kind === "review") return reviewerPromptFor(change, openspecRoot, { note, row: spec, dbPath, wave: cardWaveId });
+  if (spec.kind === "verify") return verifierPromptFor(change, openspecRoot, { note, row: spec, dbPath });
+  return null;
 }
 
 // ── steward 探针的三个旋钮（tide-steward-agent-execution 1.1）────────────────
@@ -5686,13 +5810,79 @@ for (const change of changeList) {
       process.exit(2);
     }
     const isMergeRound = ROLE === "steward";
+    let directionRow = null;
+    let directionStoryGateResult = null;
+    if (!dryRun) {
+      try { directionRow = await getChange(change); } catch { directionRow = null; }
+      if (directionRow) {
+        try {
+          directionStoryGateResult = directionStoryGate(directionRow, storyMapOfBlueprints(loadBlueprints(REPO_ROOT)));
+        } catch { directionStoryGateResult = null; }
+        if (isBlockingDisposition(directionRow.disposition)) {
+          console.log(`[tide-run-backlog] ${change}: direction 处置=${directionRow.disposition}（${directionRow.disposition_reason ?? "-"}）——隔离/取消/取代不派发任何会话（含 merge）`);
+          continue;
+        }
+        if (directionStoryGateResult && directionStoryGateResult.ok === false) {
+          console.log(`[tide-run-backlog] ${change}: direction story 契约失效（${directionStoryGateResult.codes.join(",")}）——不派发任何会话（含 merge）`);
+          continue;
+        }
+      }
+    }
     if (isMergeRound && !dryRun) {
+      // Merge worktree dirty preflight (moved out of the steward one-shot 2/8):
+      // refuse BEFORE any LLM session is opened. The filter matches the script
+      // guard exactly, so runtime noise is not mistaken for someone else's WIP.
+      let porcelain = "";
+      try { porcelain = String(git(["status", "--porcelain"], runCwd) ?? ""); } catch { porcelain = ""; }
+      const preExistingDirt = stewardPreExistingDirt(porcelain, { change, openspecRoot });
+      if (preExistingDirt.length > 0) {
+        console.log(`[tide-run-backlog] ${change}: steward worktree 预检 STOP(pre_existing_dirt)（${preExistingDirt.length} 项未提交改动）——不派 merge 会话：${preExistingDirt.slice(0, 3).join(" | ")}`);
+        continue;
+      }
       const admit = stewardAdmitByChange.get(change) ?? null;
       if (!stewardAdmitAllowsRound(admit, mergeSpec.taskId)) {
         const missing = stewardAdmitMissingOf(admit) ?? [];
         console.log(`[tide-run-backlog] ${change}: steward 前置 admit 未过（exit ${admit?.code ?? "?"}；缺失 ${missing.join(", ") || "?"}；责任角色 ${stewardAdmitMissingSummary(missing)}）——不派发 merge 占位卡，等缺失证据补齐/对账`);
         continue;
       }
+    }
+    if (!isMergeRound && !dryRun) {
+      // Claim-time flow preflight: the same template decision the pull-plan
+      // surface exposes now gates session creation. No LLM session is opened
+      // for a node the flow says is not actionable (running / waiting_external
+      // / invalid_state / terminal / deterministic closeout).
+      let changeRow = directionRow;
+      if (!changeRow) {
+        try { changeRow = await getChange(change); } catch { changeRow = null; }
+      }
+      let ledgerTasks = [];
+      try { ledgerTasks = listTaskLedgerByChange(change) ?? []; } catch { ledgerTasks = []; }
+      const storyGate = directionStoryGateResult;
+      const pf = planRoundPreflight({
+        changeRow,
+        taskPlan,
+        specs,
+        mergeSpec,
+        ledgerTasks,
+        admit: null,
+        admitMissing: [],
+        isMergeRound: false,
+        storyGate,
+      });
+      if (!pf.ok) {
+        console.log(`[tide-run-backlog] ${change}: flow/direction preflight 拒派发（${pf.reason}）— fail-closed，不创建会话`);
+        continue;
+      }
+      const d = pf.decision;
+      if (d?.deterministic) {
+        console.log(`[tide-run-backlog] ${change}: flow preflight 不放 LLM 会话（${pf.flowId}@v${pf.flowVersion} node=${d.nodeId ?? "?"} deterministic reason=${d.reason ?? "?"}）——确定性收口由 tide-closeout 执行`);
+        continue;
+      }
+      if (!d?.eligible) {
+        console.log(`[tide-run-backlog] ${change}: flow preflight 不发会话（${pf.flowId}@v${pf.flowVersion} node=${d?.nodeId ?? "?"} reason=${d?.reason ?? "?"} owner=${d?.role ?? "-"}/${d?.mode ?? "-"} release=${d?.releaseCondition ?? "-"}）${d?.terminal ? " — flow 已终态" : ""}`);
+        continue;
+      }
+      console.log(`[tide-run-backlog] ${change}: flow preflight 放行（${pf.flowId}@v${pf.flowVersion} node=${d.nodeId} owner=${d.role}/${d.mode} reason=${d.reason}）`);
     }
     const cardSpecs = isMergeRound ? [mergeSpec] : [...specs, mergeSpec];
     const terminalIds = new Set(terminalImplementIds(specs));
@@ -5742,21 +5932,13 @@ for (const change of changeList) {
         // 调度回合只替换【实施卡】的提示词（产物是计划文件，不是代码）；review/
         // verify 卡仍按 kind 拿本岗判官提示词——与 verifier/steward 回合同形，
         // 角色只改本岗那一面，不吞掉别的岗的判据。
-        prompt = spec.combined
-          ? combinedJudgePromptOf(change, openspecRoot, { note, row: spec, dbPath })
-          : spec.kind === "review"
-            ? reviewerPromptFor(change, openspecRoot, { note, row: spec, dbPath })
-            : spec.kind === "verify"
-              ? verifierPromptFor(change, openspecRoot, { note, row: spec, dbPath })
-              : dispatcherPromptFor(change, openspecRoot, { note, planPath: process.env.TIDE_SCHEDULE_PLAN ?? null, dbPath });
-      } else if (spec.combined) {
-        prompt = combinedJudgePromptOf(change, openspecRoot, { note, row: spec, dbPath });
-      } else if (spec.kind === "review") {
-        prompt = reviewerPromptFor(change, openspecRoot, { note, row: spec, dbPath });
-      } else if (spec.kind === "verify") {
-        prompt = verifierPromptFor(change, openspecRoot, { note, row: spec, dbPath });
+        prompt =
+          judgePromptForSpec(change, openspecRoot, spec, { note, dbPath, cardWaveId }) ??
+          dispatcherPromptFor(change, openspecRoot, { note, planPath: process.env.TIDE_SCHEDULE_PLAN ?? null, dbPath });
       } else {
-        prompt = promptFor(change, openspecRoot, { envGated: envGatedRows, note, subagents: harnessConfig?.subagents ?? "prefer", row: spec });
+        prompt =
+          judgePromptForSpec(change, openspecRoot, spec, { note, dbPath, cardWaveId }) ??
+          promptFor(change, openspecRoot, { envGated: envGatedRows, note, subagents: harnessConfig?.subagents ?? "prefer", row: spec });
       }
       // 先验注入（tide-card-context-priming）：从事实树/文档库检索相关条目拼进 prompt；
       // 库缺位时具名日志并跳过（不阻断派发）；TIDE_CONTEXT_PRIMING=0 时字节等价回滚。
@@ -6105,7 +6287,7 @@ for (const change of changeList) {
         const slotAcceptance = [{ id: `${slot.suffix}-verdict`, kind: "file-contains", target: notePath, expect: LEGACY_PLACEHOLDER_VERDICT_EXPECT }];
         const slotPrompt = [
           slot.kind === "review"
-            ? reviewerPromptFor(change, openspecRoot, { note: arg("note", null), dbPath, taskId: slot.taskId })
+            ? reviewerPromptFor(change, openspecRoot, { note: arg("note", null), dbPath, taskId: slot.taskId, wave: wave.waveId })
             : verifierPromptFor(change, openspecRoot, { note: arg("note", null), repo: repoRoot, dbPath, taskId: slot.taskId }),
           ``,
           `This card IS the ${slot.kind.toUpperCase()} stage of a legacy change (no tasks.yaml — merge-steward-lane 5.1): 本 change 没有 plan 卡，这一张就是它的 ${slot.kind} 行。`,
@@ -6795,11 +6977,12 @@ function facetChatRunner() {
   // (a dead end) instead of interrupted (retriable). exit-by-signal → env class.
   const envKillBySignal = turn.code === null && typeof turn.signal === "string" && turn.signal.length > 0;
   const envKill = envKillByText || envKillByStructure || envKillBySignal;
-          if (envKill && isOutageReason(envReason)) {
+          const outageDecision = envKill ? envOutageDecision(detail, { rateLimitCooldownMs: HARNESS_429_COOLDOWN_MS, healthCooldownMs: HARNESS_HEALTH_COOLDOWN_MS }) : null;
+          if (envKill && outageDecision) {
             // 2026-12-23：换号/风控期间 CDP 不可达、ACP transport 失败或 429 限流——
             // 不做进程内 30s×2 重试（换号前重试也是白烧），直接短冷却 + 走
             // ENV_INFRA_ERROR → interrupted → ready；其余卡由阶梯降档/健康闸门接力。
-            const outageMs = envReason === "rate_limit" ? HARNESS_429_COOLDOWN_MS : HARNESS_HEALTH_COOLDOWN_MS;
+            const outageMs = outageDecision.cooldownMs;
             const failureHarness = taskHarnessName ?? resolvedHarnessName;
             noteHarnessCooldown(failureHarness, {
               taskId: task?.taskId,
@@ -6809,8 +6992,8 @@ function facetChatRunner() {
               now: Date.now(),
             });
             console.error(`[tide-run-backlog] ${task.taskId}: harness=${failureHarness ?? "?"} 环境不可用（${envReason}）——冷却 ${Math.round(outageMs / 1000)}s，卡按 interrupted→ready 结算（不落 failed）`);
-            const err = new Error(`facet chat exited ${turn.code ?? turn.signal} (${envReason}, cooldown ${Math.round(outageMs / 1000)}s): ${detail}`);
-            err.code = "ENV_INFRA_ERROR";
+            const err = new Error(`facet chat exited ${turn.code ?? turn.signal} (${outageDecision.reason}, cooldown ${Math.round(outageMs / 1000)}s): ${detail}`);
+            err.code = outageDecision.code;
             throw err;
           }
           if (envKill && envAttempt < ENV_KILL_ATTEMPTS) {
@@ -7220,15 +7403,22 @@ for (const task of offeredNow) {
   // all-pass verdict settles the card done with real evidence; anything
   // else proceeds to a real turn.
   {
-    // Merge 卡的预检 regate 不能收口（见 precheckMaySettle）：admit 绿 ≠ 交付
-    // 已进 main，12-22 实测把 merge 卡假 done 过一次。它照常进 steward 回合。
+    // Merge 卡与审核/验证等岗位卡的预检 regate 不能收口（见 precheckMaySettle）：
+    // merge 卡 admit 绿 ≠ 交付已进 main；岗位卡的 acceptance 在树满足 ≠ 这一岗
+    // 真的审过/验过。两类都照常进各自 worker 回合。
     const steward = isStewardTask(task);
-    const pre = steward ? { ran: false, code: null } : runAutoRegate({ taskId: task.taskId, dbPath: path.resolve(dbPath), cwd: runCwd });
+    const precheckRole = autoRegateRoleOf({ taskRole: taskRoleOf(task), laneRole: ROLE_AGENTS[ROLE] ?? null });
+    const precheckBlocked = !precheckMaySettle({ steward, role: precheckRole });
+    const pre = precheckBlocked ? { ran: false, code: null } : runAutoRegate({ taskId: task.taskId, dbPath: path.resolve(dbPath), cwd: runCwd });
     const settledRow = pre.ran && pre.code === 0 ? getTask(task.taskId) : null;
-    if (settledRow?.status === "done" && precheckMaySettle({ steward })) {
+    if (settledRow?.status === "done" && !precheckBlocked) {
       console.log(`[tide-run-backlog] ${task.taskId}: 预检 regate 全过——acceptance 已在当前树满足，直接 done（不烧 worker 回合）`);
       recordTaskEvent(task.taskId, "task.prechecked_done", { detail: { via: "pre-dispatch regate", at: Date.now() } });
       continue;
+    }
+    if (precheckBlocked && precheckRole) {
+      // 留一行可观测：说明这张卡为什么不走预检收口（会正常派发）。
+      console.log(`[tide-run-backlog] ${task.taskId}: 岗位卡（role=${precheckRole}）不走预检收口——进真实 worker 回合`);
     }
     // ci-only-pending 不烧 worker（user 22:45：CI 判定应是统一的一个读者）：
     // 预检后最新 gate 仍只缺 ci ⇒ 卡等的是外部快照，不是工作量。开 worker
@@ -7850,6 +8040,15 @@ const dispatchOneCard = async (task) => {
         }
         if (!delivery.committed && (delivery.reason === "git_failed" || delivery.reason === "status_failed")) {
           console.error(`[tide-run-backlog] ${task.taskId}: ✗ 交付提交失败（${delivery.reason}）—— worktree 变更仍未进分支: ${delivery.error}`);
+        }
+        if (!delivery.committed && delivery.reason === "repo_gate_failed") {
+          const outTail = String(delivery.gateOutput ?? "").trim().split("\n").filter(Boolean).slice(-3).join(" | ");
+          console.error(`[tide-run-backlog] ${task.taskId}: ✗ 交付提交被 collector 仓门拒绝（${delivery.gateCommand ?? "?"}）—— worktree 变更仍未进分支${outTail ? `: ${outTail}` : ""}`);
+          try {
+            recordTaskEvent(task.taskId, "task.delivery_gate_failed", {
+              detail: { reason: "repo_gate_failed", command: delivery.gateCommand ?? null, outputTail: outTail || null },
+            });
+          } catch { /* 事件失败不阻塞 */ }
         }
         if (!delivery.committed && delivery.reason === "detached_head") {
           console.error(`[tide-run-backlog] ${task.taskId}: ✗ worktree 是 detached HEAD —— 不建交付提交（不挂在任何分支上的 commit 等于没交付）`);

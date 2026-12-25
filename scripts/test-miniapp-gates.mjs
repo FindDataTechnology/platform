@@ -31,6 +31,7 @@ const CORE = [
   "pages/inbox/index",
   "pages/zhiyu/list/index",
   "pages/zhiyu/room/index",
+  "pages/facet-work/index",
 ];
 
 test("main-package boundary: a business page in the main pages[] is red", () => {

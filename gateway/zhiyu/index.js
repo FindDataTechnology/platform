@@ -33,7 +33,9 @@ import { promoteRoomConclusion } from "../../zhiyu-promote.js";
 import { promoteRoomConclusionToDecision, RoomDecisionError } from "../../room-team-decision.js";
 import { newWidgetToken, newSiteSecret, verifyWidgetToken, hostAllowed, signGuestPass, verifyGuestPass, verifyIdentify, guestRefFor } from "./guest-auth.js";
 import { mintDeeplink, redeemDeeplink, verifyDeeplink, isDeeplinkPurpose, DEEPLINK_PURPOSES } from "./deeplink.js";
-import { registerZhiyuImBridge } from "./im-bridge.js";
+import { registerZhiyuImBridge, seatRefFor } from "./im-bridge.js";
+import { registerZhiyuCommAdapter } from "./comm-adapter.js";
+import { registerZhiyuTopics } from "./topics.js";
 import { registerZhiyuCaptureIngest } from "./capture-ingest.js";
 import { registerMeetingAgentRoutes } from "./meeting-agent-routes.js";
 import { mintLivekitToken } from "./livekit-token.js";
@@ -769,6 +771,16 @@ export function registerZhiyuRoutes(app, {
     res.json({ ok: true, module: "zhiyu" });
   });
 
+  // Long-term interaction observation face: message volume, first-response
+  // latency, rooms and cross-channel identity links. Authenticated like every
+  // other /api/zhiyu read; the cell aggregates it into its own metrics route.
+  app.get("/api/zhiyu/metrics", (req, res) => {
+    const user = resolveUser(req);
+    if (!user) return rejectUnauthenticated(req, res);
+    const metrics = typeof store.commMetrics === "function" ? store.commMetrics() : {};
+    res.json({ ok: true, module: "zhiyu", ...metrics, at: new Date().toISOString() });
+  });
+
   // Deployment-visible config probe: cap bounds + deployment default.
   app.get("/api/zhiyu/config", (req, res) => {
     const user = resolveUser(req);
@@ -1155,7 +1167,7 @@ export function registerZhiyuRoutes(app, {
   // ABSENT: a user who opens the page has not necessarily read the notice, and
   // clearing it there loses the message (broadcast-reaches-zhiyu). Everything
   // else is "ambient" — seeing the list IS having seen it.
-  const BROWSE_CLEARABLE_TYPES = ["invite", "call", "minutes", "budget_warning", "take_over", "handback", "room_ended"];
+  const BROWSE_CLEARABLE_TYPES = ["invite", "call", "minutes", "budget_warning", "take_over", "handback", "room_ended", "topic_message"];
 
   app.get("/api/zhiyu/notifications", (req, res) => {
     const user = resolveUser(req);
@@ -2554,6 +2566,62 @@ export function registerZhiyuRoutes(app, {
     res.json({ ok: true, member });
   });
 
+  // ── Cross-channel identity links ──────────────────────────────────────────
+  // A signed-in user links an IM identity (platform + platform user id) to
+  // their own account. Links are owner-scoped: the same IM id in another
+  // tenant's room stays a guest. Creating a link retrofits the guest seats
+  // already present in this owner's rooms; future IM inbounds resolve straight
+  // to the same user member that site/widget identify uses.
+  const imPlatformOf = (v) => String(v ?? "").trim().toLowerCase().slice(0, 20);
+  app.get("/api/zhiyu/identity-links", (req, res) => {
+    const user = resolveUser(req);
+    if (!user) return rejectUnauthenticated(req, res);
+    res.json({ links: store.identityLinksOf({ ownerEmail: user.email, email: user.email }) });
+  });
+  app.post("/api/zhiyu/identity-links", express.json({ limit: "8kb" }), (req, res) => {
+    const user = resolveUser(req);
+    if (!user) return rejectUnauthenticated(req, res);
+    const platform = imPlatformOf(req.body?.platform);
+    const imUserId = String(req.body?.imUserId ?? "").trim().slice(0, 200);
+    const display = String(req.body?.display ?? "").trim().slice(0, 120);
+    if (!/^[a-z0-9][a-z0-9_-]{0,19}$/.test(platform)) return res.status(400).json({ error: "platform required" });
+    if (!imUserId) return res.status(400).json({ error: "imUserId required" });
+    const link = store.identityLinkSet({
+      ownerEmail: user.email,
+      email: user.email,
+      channel: `im:${platform}`,
+      externalId: imUserId,
+      display,
+    });
+    const unified = [];
+    for (const pair of store.imChatKeysForPlatform({ ownerEmail: user.email, platform })) {
+      const guest = store.memberFor(pair.roomId, "guest", seatRefFor(pair.chatKey, imUserId));
+      if (!guest) continue;
+      const member = store.memberUnifyWithUser({
+        roomId: pair.roomId,
+        memberId: guest.id,
+        email: user.email,
+        display: display || guest.display,
+      });
+      if (member) unified.push({ roomId: pair.roomId, memberId: member.id, ref: member.ref });
+    }
+    res.json({ ok: true, link, unified });
+  });
+  app.delete("/api/zhiyu/identity-links/:platform/:imUserId", (req, res) => {
+    const user = resolveUser(req);
+    if (!user) return rejectUnauthenticated(req, res);
+    const platform = imPlatformOf(req.params.platform);
+    const imUserId = String(req.params.imUserId ?? "").trim();
+    if (!platform || !imUserId) return res.status(400).json({ error: "platform and imUserId required" });
+    const removed = store.identityLinkRemove({
+      ownerEmail: user.email,
+      email: user.email,
+      channel: `im:${platform}`,
+      externalId: imUserId,
+    });
+    res.json({ ok: true, removed });
+  });
+
   // ── Room attachments (zhiyu-room-attachments) ──────────────────────────────
   // Bytes belong to the ROOM (see attachments.js). The attachment rides a
   // normal human message row — no new row kind, so cursors, visibility, the
@@ -2862,6 +2930,32 @@ export function registerZhiyuRoutes(app, {
     cellOwnerOf,
   });
 
+  // ── Comm adapter machine lane (add-zhiyu-agent-comm-adapter) ───────────────
+  // One-way projection of the platform agent_messages ledger onto the room
+  // timeline: per-cell credential + owner check, idempotent on messageId,
+  // and deliberately NOT wired to humanMessageHook/callAgent (a projection
+  // must never start an agent turn).
+  registerZhiyuCommAdapter(app, {
+    store,
+    secret: guestSecret || secret,
+    cellOwnerOf,
+  });
+
+  // ── Topic/issue message center + OpenConnector plugins (zhiyu-topics) ──────
+  // Topics are long-lived rooms; third-party plugins (email/Slack/any
+  // OpenConnector action + inbound webhook) are edge adapters around the
+  // internal connector project. Provider credentials stay in OpenConnector.
+  const topicsRuntime = registerZhiyuTopics(app, {
+    store,
+    resolveUser,
+    rejectUnauthenticated,
+    env,
+    dispatchDirective: (args) => router.directiveTurn(args),
+    startTimers,
+    subSweepMs: Number(env.ZHIYU_TOPIC_SUB_SWEEP_MS) || 8000,
+    inboundPollMs: Number(env.ZHIYU_TOPIC_INBOUND_POLL_MS) || 60_000,
+  });
+
   // ── Room speech (add-room-voice-and-catalog) ──────────────────────────────
   // A seat's message spoken aloud, on demand or queued behind "voice on". The
   // credential is the DEPLOYMENT's (a room has no member cell and a guest has
@@ -2875,7 +2969,7 @@ export function registerZhiyuRoutes(app, {
   // evidence; this face puts them in the room so the existing voiceRoute seam
   // can route them. Capture-only by construction (a message without evidence is
   // refused), so it cannot become a general "post as anyone" door.
-  registerZhiyuCaptureIngest(app, { store, humanMessageHook, secret: guestSecret || secret });
+  const captureIngest = registerZhiyuCaptureIngest(app, { store, humanMessageHook, secret: guestSecret || secret });
 
   // ── Meeting agent (add-ai-native-meeting 2.1/2.2) ──────────────────────────
   // The worker process holds no key; these routes do STT/TTS with the
@@ -3005,7 +3099,12 @@ export function registerZhiyuRoutes(app, {
     // shutdown so a roll never fires a turn into thin air.
     proactiveTimers,
     sweep,
+    // In-process delivery (createCaptureIngestHandler): the single-process local
+    // server calls this from `/api/voice/captures/:id/zhiyu-room` instead of
+    // making an HTTP hop to a gateway port that does not exist there.
+    captureIngest: captureIngest.ingest,
     close() {
+      topicsRuntime?.close?.();
       if (sweepTimer) clearInterval(sweepTimer);
       for (const t of proactiveTimers) clearTimeout(t);
       proactiveTimers.clear();

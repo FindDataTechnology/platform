@@ -1,0 +1,30 @@
+{
+  "schema": "run-card/1",
+  "id": "steward-tide-diagnose",
+  "title": "主理人团队 · Tide/Facet 异常诊断（按需人工/issue 触发）",
+  "space": "tide",
+  "input": {
+    "prompt": "执行 facet-steward-team 的 tide-diagnose 异常诊断（上下文由触发方通过 input.fixture 或任务补充传入）。",
+    "duty": "tide-diagnose",
+    "harness": "doubao"
+  },
+  "requires": {
+    "kinds": [
+      "harness"
+    ],
+    "capabilities": [
+      "steward-duty"
+    ]
+  },
+  "acceptance": [
+    {
+      "id": "dutied",
+      "kind": "command-succeeds"
+    }
+  ],
+  "budget": {},
+  "deadline": {
+    "seconds_max": 420
+  },
+  "allowed_harnesses": []
+}

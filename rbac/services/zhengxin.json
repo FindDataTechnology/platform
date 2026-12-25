@@ -1,0 +1,300 @@
+{
+  "schema": "rbac-service/v1",
+  "service": "zhengxin",
+  "title": "正心（政治认知）API",
+  "description": "正心理解卡、定位/视角/谱系/影响面闭环、态势与判断 API 全量路由。",
+  "domain": "gov-politics",
+  "kind": "external",
+  "owner": "gov-politics",
+  "mode": "enforce",
+  "rollout": {
+    "stage": "enforce",
+    "since": "2026-12-25",
+    "target": "enforce"
+  },
+  "identity": {
+    "require": true,
+    "audience": "zhengxin"
+  },
+  "upstream": {
+    "baseUrlEnv": "ZHENGXIN_API_URL",
+    "repo": "fd-zhengxin"
+  },
+  "guard": {
+    "unmatched": "deny"
+  },
+  "scan": {
+    "repo": "fd-zhengxin",
+    "files": [
+      "server/fd_zhengxin_api/cards_api.py",
+      "server/fd_zhengxin_api/decisions_api.py",
+      "server/fd_zhengxin_api/genealogy.py",
+      "server/fd_zhengxin_api/impact.py",
+      "server/fd_zhengxin_api/judgment_api.py",
+      "server/fd_zhengxin_api/learning_map.py",
+      "server/fd_zhengxin_api/locate.py",
+      "server/fd_zhengxin_api/main.py",
+      "server/fd_zhengxin_api/perspectives.py",
+      "server/fd_zhengxin_api/pulse.py",
+      "server/fd_zhengxin_api/situation_api.py"
+    ],
+    "framework": "fastapi",
+    "exclude": [
+      "/health",
+      "/healthz",
+      "/api/version",
+      "/.well-known/*",
+      "/metrics",
+      "/openapi.json",
+      "/docs",
+      "/redoc"
+    ]
+  },
+  "actions": [
+    {
+      "name": "get-api-v1-cards-annals",
+      "title": "GET /api/v1/cards/annals",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/cards/annals"
+    },
+    {
+      "name": "get-api-v1-cards-card-id",
+      "title": "GET /api/v1/cards/{card_id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/cards/{card_id}"
+    },
+    {
+      "name": "post-api-v1-cards-card-id-verify",
+      "title": "POST /api/v1/cards/{card_id}/verify",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/cards/{card_id}/verify"
+    },
+    {
+      "name": "post-api-v1-cards-card-id-resubmit",
+      "title": "POST /api/v1/cards/{card_id}/resubmit",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/cards/{card_id}/resubmit"
+    },
+    {
+      "name": "post-api-v1-cards-card-id-shelve",
+      "title": "POST /api/v1/cards/{card_id}/shelve",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/cards/{card_id}/shelve"
+    },
+    {
+      "name": "get-api-v1-decisions-did",
+      "title": "GET /api/v1/decisions/{did}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/decisions/{did}"
+    },
+    {
+      "name": "post-api-v1-loops-genealogy",
+      "title": "POST /api/v1/loops/genealogy",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/loops/genealogy"
+    },
+    {
+      "name": "post-api-v1-loops-impact",
+      "title": "POST /api/v1/loops/impact",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/loops/impact"
+    },
+    {
+      "name": "post-api-v1-loops-impact-file",
+      "title": "POST /api/v1/loops/impact/file",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/loops/impact/file"
+    },
+    {
+      "name": "get-api-v1-judgment-prefs",
+      "title": "GET /api/v1/judgment/prefs",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/judgment/prefs"
+    },
+    {
+      "name": "put-api-v1-judgment-prefs",
+      "title": "PUT /api/v1/judgment/prefs",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/v1/judgment/prefs"
+    },
+    {
+      "name": "post-api-v1-map-synthesize",
+      "title": "POST /api/v1/map/synthesize",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/map/synthesize"
+    },
+    {
+      "name": "get-api-v1-map-history",
+      "title": "GET /api/v1/map/history",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/map/history"
+    },
+    {
+      "name": "get-api-v1-map-history-version",
+      "title": "GET /api/v1/map/history/{version}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/map/history/{version}"
+    },
+    {
+      "name": "post-api-v1-loops-locate",
+      "title": "POST /api/v1/loops/locate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/loops/locate"
+    },
+    {
+      "name": "get-api-v1-me",
+      "title": "GET /api/v1/me",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/me"
+    },
+    {
+      "name": "post-api-v1-loops-perspectives",
+      "title": "POST /api/v1/loops/perspectives",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/loops/perspectives"
+    },
+    {
+      "name": "get-api-v1-pulse-spectrum-issue",
+      "title": "GET /api/v1/pulse/spectrum/{issue}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/pulse/spectrum/{issue}"
+    },
+    {
+      "name": "get-api-v1-situation-export",
+      "title": "GET /api/v1/situation/export",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/situation/export"
+    },
+    {
+      "name": "delete-api-v1-situation-sid",
+      "title": "DELETE /api/v1/situation/{sid}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/situation/{sid}"
+    }
+  ],
+  "roles": [
+    {
+      "id": "viewer",
+      "title": "只读",
+      "actions": [
+        "get-api-v1-cards-annals",
+        "get-api-v1-cards-card-id",
+        "get-api-v1-decisions-did",
+        "get-api-v1-judgment-prefs",
+        "get-api-v1-map-history",
+        "get-api-v1-map-history-version",
+        "get-api-v1-me",
+        "get-api-v1-pulse-spectrum-issue",
+        "get-api-v1-situation-export"
+      ]
+    },
+    {
+      "id": "operator",
+      "title": "操作员（不可删除）",
+      "actions": [
+        "get-api-v1-cards-annals",
+        "get-api-v1-cards-card-id",
+        "post-api-v1-cards-card-id-verify",
+        "post-api-v1-cards-card-id-resubmit",
+        "post-api-v1-cards-card-id-shelve",
+        "get-api-v1-decisions-did",
+        "post-api-v1-loops-genealogy",
+        "post-api-v1-loops-impact",
+        "post-api-v1-loops-impact-file",
+        "get-api-v1-judgment-prefs",
+        "put-api-v1-judgment-prefs",
+        "post-api-v1-map-synthesize",
+        "get-api-v1-map-history",
+        "get-api-v1-map-history-version",
+        "post-api-v1-loops-locate",
+        "get-api-v1-me",
+        "post-api-v1-loops-perspectives",
+        "get-api-v1-pulse-spectrum-issue",
+        "get-api-v1-situation-export"
+      ]
+    },
+    {
+      "id": "admin",
+      "title": "管理员",
+      "actions": [
+        "*"
+      ]
+    },
+    {
+      "id": "researcher",
+      "title": "研究员",
+      "actions": [
+        "get-api-v1-cards-annals",
+        "get-api-v1-cards-card-id",
+        "get-api-v1-decisions-did",
+        "post-api-v1-loops-genealogy",
+        "post-api-v1-loops-impact",
+        "post-api-v1-loops-impact-file",
+        "get-api-v1-judgment-prefs",
+        "put-api-v1-judgment-prefs",
+        "post-api-v1-map-synthesize",
+        "get-api-v1-map-history",
+        "get-api-v1-map-history-version",
+        "post-api-v1-loops-locate",
+        "get-api-v1-me",
+        "post-api-v1-loops-perspectives",
+        "get-api-v1-pulse-spectrum-issue",
+        "get-api-v1-situation-export",
+        "delete-api-v1-situation-sid"
+      ]
+    },
+    {
+      "id": "card_editor",
+      "title": "卡牌编辑",
+      "actions": [
+        "get-api-v1-cards-annals",
+        "get-api-v1-cards-card-id",
+        "post-api-v1-cards-card-id-resubmit",
+        "get-api-v1-decisions-did",
+        "get-api-v1-judgment-prefs",
+        "get-api-v1-map-history",
+        "get-api-v1-map-history-version",
+        "get-api-v1-me",
+        "get-api-v1-pulse-spectrum-issue",
+        "get-api-v1-situation-export"
+      ]
+    },
+    {
+      "id": "card_reviewer",
+      "title": "卡牌审核员",
+      "actions": [
+        "get-api-v1-cards-annals",
+        "get-api-v1-cards-card-id",
+        "post-api-v1-cards-card-id-verify",
+        "post-api-v1-cards-card-id-shelve",
+        "get-api-v1-decisions-did",
+        "get-api-v1-judgment-prefs",
+        "get-api-v1-map-history",
+        "get-api-v1-map-history-version",
+        "get-api-v1-me",
+        "get-api-v1-pulse-spectrum-issue",
+        "get-api-v1-situation-export"
+      ]
+    }
+  ]
+}

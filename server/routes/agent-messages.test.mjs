@@ -530,3 +530,59 @@ test("server.js mounts registerAgentMessageRoutes(app, ctx)", () => {
   assert.match(src, /import \{ registerAgentMessageRoutes \} from "\.\/server\/routes\/agent-messages\.js"/);
   assert.match(src, /registerAgentMessageRoutes\(app, ctx\)/);
 });
+
+test("ctx.resolveUser（facet 应用口径）：判不出人=401，不回落 cell 主人；判出人=200", async () => {
+  const { store } = freshStore();
+  const denied = await harness(store, { resolveUser: () => null, authEnabled: true });
+  try {
+    const r = await denied.json("GET", "/api/agent-messages");
+    assert.equal(r.status, 401, "anonymous on a resolveUser host must be refused, not treated as owner");
+  } finally {
+    await denied.close();
+  }
+  const allowed = await harness(store, { resolveUser: () => ({ email: "owner@local", groups: [] }), authEnabled: true });
+  try {
+    const r = await allowed.json("GET", "/api/agent-messages");
+    assert.equal(r.status, 200);
+    assert.equal(r.body.ok, true);
+  } finally {
+    await allowed.close();
+  }
+});
+
+test("ctx.resolveUser actor：facet 口径下 ack/reply/resolve 审计地址取自 resolveUser（不写 req.user）", async () => {
+  const { store } = freshStore();
+  const ask = env({ form: "ask", title: "本地 /comm 回复", body: "请看", now: 1_000_000 });
+  store.insert(ask);
+  const h = await harness(store, { resolveUser: () => ({ email: "owner@local", groups: [] }), authEnabled: true });
+  try {
+    const ack = await h.json("POST", `/api/agent-messages/${ask.id}/ack`, {});
+    assert.equal(ack.status, 200);
+    assert.equal(ack.body.message.ackedBy, "user:owner@local");
+
+    const ask2 = env({ form: "ask", title: "本地 /comm 回复 2", body: "请看", now: 1_000_001 });
+    store.insert(ask2);
+    const replied = await h.json("POST", `/api/agent-messages/${ask2.id}/reply`, { body: "收到，已处理" });
+    assert.equal(replied.status, 200, JSON.stringify(replied.body));
+    assert.deepEqual(replied.body.reply.from, { kind: "user", id: "owner@local" });
+    assert.equal(replied.body.parent.answeredBy, "user:owner@local");
+
+    const resolved = await h.json("POST", `/api/agent-messages/${ask2.id}/resolve`, { note: "done" });
+    assert.equal(resolved.status, 200);
+    assert.equal(resolved.body.message.resolvedBy, "user:owner@local");
+  } finally {
+    await h.close();
+  }
+});
+
+test("facet 可见面接线：facet/index.js 挂同一份路由（facet 库），薄 SPA 有 #/comm 视图", () => {
+  const src = readFileSync(fileURLToPath(new URL("../../facet/index.js", import.meta.url)), "utf8");
+  assert.match(src, /import \{ registerAgentMessageRoutes \} from "\.\.\/server\/routes\/agent-messages\.js"/);
+  assert.match(src, /registerAgentMessageRoutes\(app, \{/);
+  assert.match(src, /authEnabled: true/);
+  assert.match(src, /FACET_AGENT_MSG_DATABASE_URL: process\.env\.FACET_PG_URI/);
+  const app = readFileSync(fileURLToPath(new URL("../../facet/web/src/App.tsx", import.meta.url)), "utf8");
+  assert.match(app, /import \{ CommCenterPage \} from "@\/pages\/CommCenterPage"/);
+  assert.match(app, /if \(path === "#\/comm"\) return user \? "comm" : "intro"/);
+  assert.match(app, /view === "comm" &&/);
+});

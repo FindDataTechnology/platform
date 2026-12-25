@@ -30,11 +30,11 @@ import { createSupplyStore, registerSupplyStoreRoutes } from "../gateway/supply-
 import { registerVendorRoutes } from "../gateway/vendors.js";
 import { registerOnboardingRoutes } from "../gateway/vendor-onboarding.js";
 import { registerMarketRoutes } from "../packages/facet-market/src/market.js";
-import { createLogtoAuth } from "../server/logto-auth.js";
-import { resolveSessionSecret } from "../server/session.js";
+import { createLogtoAuth } from "../packages/facet-runtime/src/index.js";
+import { resolveSessionSecret } from "../packages/facet-runtime/src/index.js";
 import { createResolveUser } from "./identity.js";
 import { initFacetMcpCatalog } from "./mcp-catalog.js";
-import { getFacadeAnnotation, getRepoAnnotation, getRepoSkillAnnotation, loadRepoAnnotations } from "../lib/market-annotations.js";
+import { getFacadeAnnotation, getRepoAnnotation, getRepoSkillAnnotation, loadRepoAnnotations } from "../packages/facet-runtime/src/index.js";
 import { bundledJson } from "../paths.js";
 import { initSupplyCatalog } from "./supply-catalog.js";
 import { registerTeamConsoleProxy } from "./team-console-proxy.js";
@@ -44,11 +44,13 @@ import { createFacetPairing, registerPairingRoutes, withAppBearer } from "./pair
 import { attachChatGatewayWs, registerChatGatewayHttpProxy } from "./chat-gateway-proxy.js";
 import { registerSameNamePublishGate } from "./publish-gate.js";
 import { registerStudioRoutes } from "./studio.js";
-import { configureWaveLedgerDb, getTask as ledgerGetTask, listTaskEvents as ledgerListTaskEvents } from "../lib/wave-ledger.js";
+import { configureWaveLedgerDb, getTask as ledgerGetTask, listTaskEvents as ledgerListTaskEvents } from "../packages/facet-runtime/src/index.js";
 import { createFleetDatabase } from "./fleets-db.js";
 import { registerFleetRoutes } from "./fleets-routes.js";
 import { registerMobileDispatchRoutes } from "./mobile-dispatch-routes.js";
+import { registerMobileWorkRoutes } from "./mobile-work-routes.js";
 import { registerSolutionRoutes } from "./solution-routes.js";
+import { sendDomainsCatalog } from "../packages/facet-runtime/src/index.js";
 import { registerSessionRoutes } from "./session-routes.js";
 import { registerAcpChatRoutes } from "./acp-chat.js";
 import { localIdentityPosture, localIdentity, registerBoardRoutes } from "./board-dispatch.js";
@@ -60,14 +62,16 @@ import { registerTideTaskRoutes } from "./tide-task-routes.js";
 import { tideReadTarget } from "./tide-read-db.js";
 import { registerTaskThreadRoutes } from "./task-thread-routes.js";
 import { registerTidePlanRoutes } from "./tide-plan-routes.js";
+// 交流中心读面 + 动作（add-facet-comm-center 1.1）：与 platform 同一份路由模块。
+import { registerAgentMessageRoutes } from "../packages/facet-runtime/src/index.js";
 // Dispatch-policy read/write face (tide-card-harness-routing 1.3): GET/PUT
 // /api/tide/dispatch-policy — the card routing rule table, same posture.
 import { registerDispatchPolicyRoutes } from "./dispatch-policy-routes.js";
 import { createRbacStore, registerRbacRoutes, rbacMiddleware } from "./rbac-routes.js";
-import { evaluate as rbacEvaluate } from "../lib/rbac-decision.js";
-import { decisionRecord as rbacDecisionRecord } from "../lib/rbac-decision.js";
+import { evaluate as rbacEvaluate } from "../packages/facet-runtime/src/index.js";
+import { decisionRecord as rbacDecisionRecord } from "../packages/facet-runtime/src/index.js";
 import pg from "pg";
-import { facetPgUrl } from "../lib/facet-pg-store.js";
+import { facetPgUrl } from "../packages/facet-runtime/src/index.js";
 // Human-board intervention write face (openspec: add-human-tide-board 2.1).
 // Mounted ONLY in the localPosture.localMode block below — route-not-present
 // beats in-route gate (facet-board-hardening D1): a hosted facet must answer
@@ -78,6 +82,10 @@ import { registerMypacksRoutes } from "./mypacks-routes.js";
 import { registerInfraRoutes } from "./infra-routes.js";
 import { registerCloudProviderRoutes } from "./cloud-provider.js";
 import { registerDashboardRoutes } from "./dashboard-routes.js";
+import { registerCapabilityRoutes } from "./capability-routes.js";
+import { registerGoalRoutes } from "./goal-routes.js";
+import { registerWorkNarrativeRoutes } from "./narrative-routes.js";
+import { registerStewardDutyRoutes } from "./steward-duty-routes.js";
 import { registerToolkitRoutes } from "./toolkit-routes.js";
 import { createBrowserBroker, registerBrowserRoutes } from "./browser-domain/broker.js";
 import { createContextStore, createEnvelopeCrypto, createSqliteContextBackend } from "./browser-domain/context-store.js";
@@ -97,7 +105,7 @@ import {
   publishLocalCatalogEnvironment,
 } from "./mcp-catalog-local.js";
 import { createGatewayCatalogSource } from "./gateway-catalog.js";
-import { readJsonOr } from "../lib/persistence.js";
+import { readJsonOr } from "../packages/facet-runtime/src/index.js";
 import * as db from "../db.js";
 
 const PORT = Number(process.env.PORT || 8080);
@@ -286,10 +294,10 @@ const acpChatRbac = {
     teamId: process.env.FACET_ACP_TEAM_ID || null,
     roleId: process.env.FACET_ACP_ROLE_ID || null,
   }),
-  authorize: async ({ principal, action, resource, defaultEffect = "deny" }) => {
+  authorize: async ({ principal, action, resource, defaultEffect = "deny", context = null, channel = "acp-chat" }) => {
     const policies = await rbacStore.livePolicies().catch(() => []);
-    const result = rbacEvaluate({ principal, action, resource, policies, defaultEffect });
-    rbacStore.recordDecision(rbacDecisionRecord(result, { channel: "acp-chat" })).catch(() => {});
+    const result = rbacEvaluate({ principal, action, resource, policies, defaultEffect, context });
+    rbacStore.recordDecision(rbacDecisionRecord(result, { channel })).catch(() => {});
     return { decision: result.decision === true, verdict: result.verdict, reason: result.reason, policyId: result.policyId ?? null };
   },
 };
@@ -362,6 +370,10 @@ registerMypacksRoutes(app, { resolveUser });
 // + dashboards declared by installed packs. Read-only, same auth posture as
 // /api/mypacks; no board link needs hard-coding in product views.
 registerDashboardRoutes(app, { resolveUser });
+registerCapabilityRoutes(app, { resolveUser });
+registerGoalRoutes(app, { resolveUser });
+registerWorkNarrativeRoutes(app, { resolveUser });
+registerStewardDutyRoutes(app, { resolveUser });
 
 // Named toolkit discovery: one pack may declare several `manifest.toolkits[]`
 // bundles; this read face lists all of them for downstream team builders.
@@ -577,6 +589,19 @@ registerTaskThreadRoutes(app, {
 registerTidePlanRoutes(app, { resolveUser });
 registerDispatchPolicyRoutes(app, { resolveUser });
 
+// 交流中心读面 + 动作（add-facet-comm-center 1.1；2026-12-25 接入 facet 可见面）：
+// 与 platform 同一份 server/routes/agent-messages.js，状态机/表都不复制。
+// DB 口径取 FACET_PG_URI（facet 库）——facet 角色对 tide 库无权限，
+// 而 TIDE_PG_URI 会被 lib/tide-pg-url 的 pgUrl 优先选中，所以显式钉死。
+registerAgentMessageRoutes(app, {
+  resolveUser,
+  // authEnabled: true 让「resolveUser 判不出人 = 401」而不是回落到 cell 主人。
+  authEnabled: true,
+  env: process.env.FACET_PG_URI
+    ? { ...process.env, FACET_AGENT_MSG_DATABASE_URL: process.env.FACET_PG_URI }
+    : process.env,
+});
+
 // Same-origin discovery for the SPA (tide-portable-onboarding 3.3): GET
 // /api/config answers { tideBoardUrl } with THIS service's base, so a local
 // `facet dashboard` shows its own ledger with zero configuration instead of
@@ -604,6 +629,11 @@ registerPackDashboardRoutes(app, { getInstalledPack: (packId) => db.getInstalled
 // AG-UI stream proxy, owner-only inbox and answer lane. Same app-token identity
 // as the rest of the facet; no cell is ever reachable from the phone directly.
 registerMobileDispatchRoutes(app, { resolveUser, fleetDb, runClient, registry, adminGroups });
+
+// Mobile multi-machine work control plane: machines / projects / work over the
+// shared facet work book (same store the `facet work up --node` machines pull
+// from). Pack-agnostic: a project is a project, whatever pack consumes it.
+registerMobileWorkRoutes(app, { resolveUser });
 
 // Solution projection API (read-only domain details + install state + evidence placeholder).
 registerSolutionRoutes(app, {
@@ -983,6 +1013,14 @@ initSupplyCatalog(app, {
 // soft 200 carrying index.html — a soft success is indistinguishable from a
 // real machine face to a crawler.
 
+// Domain solution catalog: one runtime-mounted file (DOMAINS_CATALOG_FILE)
+// serves both platform and FACET; bundled FACET dist file is the fallback.
+// Mounted before SITE_ROOT / WEB_DIST static so the runtime file always wins
+// and edits land without an image rebuild or pod restart.
+app.get("/domains.json", (_req, res) => {
+  sendDomainsCatalog(res, { fallbackFile: path.join(WEB_DIST, "domains.json") });
+});
+
 // The guard is mounted before the static handlers and the catch-all so nothing
 // below can mask a machine path. When SITE_ROOT is set, it serves the four
 // machine surfaces itself; the front hall's human pages fall through to the
@@ -1090,6 +1128,15 @@ app.get(["/tide", "/tide/"], (req, res) => {
   res.redirect(302, `/#/tide${q}`);
 });
 
+// 持续工作叙事看板：独立静态页（无需经过 SPA 路由），与 /api/work-narratives 同源。
+app.get(["/work-narratives", "/work-narratives/", "/work-narratives.html"], (_req, res) => {
+  const distFile = path.join(WEB_DIST, "work-narratives.html");
+  res.sendFile(distFile, (err) => {
+    if (err && !res.headersSent) {
+      res.sendFile(path.join(path.dirname(fileURLToPath(import.meta.url)), "web", "public", "work-narratives.html"));
+    }
+  });
+});
 app.use(express.static(WEB_DIST, { index: "index.html" }));
 app.get(/^\/(?!api\/|auth\/).*/, (_req, res) => res.sendFile(path.join(WEB_DIST, "index.html")));
 

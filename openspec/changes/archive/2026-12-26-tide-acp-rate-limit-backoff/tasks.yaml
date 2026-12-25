@@ -1,0 +1,69 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-acp-rate-limit-backoff
+    harness: doubao
+    files:
+      - scripts/tide-run-backlog.mjs
+      - scripts/test-acp-rate-limit-backoff.mjs
+    acceptance:
+      - id: acp-429-classified-and-backoff
+        kind: command-succeeds
+        command: node --test scripts/test-acp-rate-limit-backoff.mjs
+        note: |
+          三件都验：(a) envKillByText/envOutageDecision 命中 `ACP Too many requests...710022004`
+          与 HTTP 429 文本，归 rate_limit；(b) 命中 outage 时不做进程内重试，记短冷却（默认 5min，
+          env 可配），不消耗 steward 尝试预算；(c) 卡按 ENV_INFRA_ERROR → interrupted → ready 收口，
+          不落 failed 终态。突变自证：删掉 429 正则 / 改回进程内重试后 failed → 用例红。
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-acp-rate-limit-backoff
+    needs: ["1.1"]
+    harness: doubao
+    files:
+      - scripts/tide-drive.mjs
+      - scripts/tide-launch.sh
+      - scripts/test-acp-rate-limit-backoff.mjs
+    acceptance:
+      - id: restart-ramp-caps-first-round
+        kind: command-succeeds
+        command: node --test scripts/test-acp-rate-limit-backoff.mjs
+        note: |
+          夹具：free=21、20 个可派 change → launcher 刚启动的首拍 launched ≤4，skip 行具名
+          restart_ramp；第二拍起上限逐拍放宽到正常上限（受 free 约束）；非重启的正常拍
+          行为不变（回归）。突变自证：去掉渐入 → 首拍又 20 launch，用例红。
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: tide-acp-rate-limit-backoff
+    needs: ["1.1"]
+    harness: doubao
+    files:
+      - scripts/tide-inspect.mjs
+      - scripts/test-acp-rate-limit-backoff.mjs
+    acceptance:
+      - id: inspect-requeues-429-failed
+        kind: command-succeeds
+        command: node --test scripts/test-acp-rate-limit-backoff.mjs
+        note: |
+          夹具台账：一张 failed 卡，settle evidence 带 `Too many requests`/710022004；一张
+          failed 卡（普通失败，非 429）；tide inspect --apply → 429 卡回 ready 并写
+          task.requeued_env_429 事件；普通 failed 卡不动。突变自证：去掉该回收项 → 429 卡仍
+          failed，用例红。
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-acp-rate-limit-backoff
+    needs: ["1.2", "1.3"]
+    files: []
+    cls: codeable
+    acceptance:
+      - id: delta-valid-and-tests-green
+        kind: command-succeeds
+        command: bash -c 'openspec validate tide-acp-rate-limit-backoff --strict && node --test scripts/test-acp-rate-limit-backoff.mjs'
+        note: |
+          spec delta 三个场景各有真证据：429 归环境级+退避重试、重启首拍渐入限并发、
+          inspect 自愈 429-failed 卡；strict 过、测试全绿。

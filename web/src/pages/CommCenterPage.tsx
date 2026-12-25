@@ -401,6 +401,9 @@ function Badge({ text: label, className }: { text: string; className: string }) 
   );
 }
 
+/** 链接落点映射（facet 的 hash 路由把 /tide?... 改写成 #/tide?...；平台不传=原样）。 */
+export type RefHref = (href: string) => string;
+
 interface CommColumnLabels {
   formLabel?: (form: unknown) => string;
   stateLabel?: (state: unknown) => string;
@@ -506,8 +509,17 @@ const DEFAULT_FILTER_VALUES: FilterValues = {
   q: "",
 };
 
-function ThreadPane({ message, onChanged }: { message: AgentMessageRow; onChanged: () => void }) {
+function ThreadPane({
+  message,
+  onChanged,
+  refHref,
+}: {
+  message: AgentMessageRow;
+  onChanged: () => void;
+  refHref?: RefHref;
+}) {
   const { t, i18n } = useTranslation();
+  const hrefOf = refHref ?? ((href: string) => href);
   const formOf = (v: unknown) => translatedLabel(t, i18n, FORM_LABEL_KEYS, v, formLabel);
   const stateOf = (v: unknown) => translatedLabel(t, i18n, STATE_LABEL_KEYS, v, stateLabel);
   const priorityOf = (v: unknown) => translatedLabel(t, i18n, PRIORITY_LABEL_KEYS, v, priorityLabel);
@@ -609,7 +621,7 @@ function ThreadPane({ message, onChanged }: { message: AgentMessageRow; onChange
                 ref.href ? (
                   <a
                     key={`${ref.kind}:${ref.id}`}
-                    href={ref.href}
+                    href={hrefOf(ref.href)}
                     className="inline-flex min-h-7 items-center rounded border border-border px-2 font-mono text-xs text-primary"
                   >
                     {ref.label}
@@ -706,7 +718,7 @@ function ThreadPane({ message, onChanged }: { message: AgentMessageRow; onChange
   );
 }
 
-export function CommCenterPage() {
+export function CommCenterPage({ refHref }: { refHref?: RefHref } = {}) {
   const { t, i18n } = useTranslation();
   const [values, setValues] = useState<FilterValues>(DEFAULT_FILTER_VALUES);
   const [messages, setMessages] = useState<AgentMessageRow[]>([]);
@@ -849,7 +861,7 @@ export function CommCenterPage() {
         listConfig={listConfig}
         rowKey={(row) => row.id}
         detailTitle={(row) => (row ? `${translatedLabel(t, i18n, FORM_LABEL_KEYS, row.form, formLabel)} · ${text(row.title) || row.id}` : t("commCenter.thread"))}
-        detailContent={(row) => (row ? <ThreadPane message={row} onChanged={bumpRefresh} /> : null)}
+        detailContent={(row) => (row ? <ThreadPane message={row} onChanged={bumpRefresh} refHref={refHref} /> : null)}
         emptyDetail={<EmptyState title={t("commCenter.pickMessage")} description={t("commCenter.pickMessageDesc")} size="sm" />}
         breakpoint={1360}
         shortcuts={false}

@@ -62,6 +62,8 @@ const ZH_ENTRIES = {
   rbac: "权限与决策",
   // 2026-12-24: 本地 Facet 六层基础层观测台（#/infra）入口。
   infra: "基础层",
+  // 2026-12-25: 交流中心（#/comm，agent 交流单账本可见面；五语已就位，这里补断言）。
+  comm: "交流中心",
 };
 const ZH_ACCOUNT = {
   menuLabel: "账号",

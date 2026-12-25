@@ -3,6 +3,14 @@
 appId: com.finddata.platform
 ---
 - launchApp
+# Split-mode shell: an unpaired launch intentionally lands on the local Chat
+# surface, not the pairing wall. Work is the pairing gateway — tap it first.
+- extendedWaitUntil:
+    visible:
+      id: 'mode-work'
+    timeout: 90000
+- tapOn:
+    id: 'mode-work'
 # 90s: a release cold start on the software-rendered CI emulator can take
 # well over the default assert window before the first JS frame renders.
 - extendedWaitUntil:
@@ -12,13 +20,22 @@ appId: com.finddata.platform
 - tapOn:
     id: 'server-input'
 - inputText: ${OUTPUT_INSTANCE}
-# The soft keyboard covers the next field (and the bind button) — drop it
-# between inputs (38154792952: tap code-input FAILED behind the keyboard).
-- hideKeyboard
+# Tapping the static title dismisses the software keyboard on both platforms:
+# the keyboard covers the next field/bind button, and iOS Maestro's
+# hideKeyboard can fail after the code input ("Couldn't hide the keyboard") —
+# run 51831226115 iOS failed there. Tap a non-interactive label instead.
+- tapOn:
+    text: '连接你的壹座|Connect to your Yizuo'
+# Let the software keyboard finish dismissing before touching the next field.
+- waitForAnimationToEnd
 - tapOn:
     id: 'code-input'
 - inputText: ${PAIRING_CODE}
-- hideKeyboard
+- tapOn:
+    text: '连接你的壹座|Connect to your Yizuo'
+# iOS keyboard hide animation shifts the button; tapping mid-animation can miss
+# bind-button and leave the flow stuck on the pairing page.
+- waitForAnimationToEnd
 # By id, never by text: the text form matched the subtitle ("Mint a *Pair*ing
 # code…") while the real button sat below the fold (38157370263 — submit
 # never even ran, no [pair] log line).

@@ -72,7 +72,7 @@ if (!COMMAND && existsSync(BUNDLED_DSH_ENTRY)) {
 // Which dsh processes are alive that are not `newPid`. Exported for its test:
 // the container's /proc is the only evidence that two generations coexisted,
 // and a diagnostic nobody can exercise is a diagnostic nobody trusts.
-export function foreignDshProcesses(newPid, procDir = "/proc") {
+export function foreignDshProcesses(newPid, procDir = "/proc", scope = null) {
   let dirs;
   try { dirs = readdirSync(procDir); } catch { return []; }
   const procs = [];
@@ -88,6 +88,7 @@ export function foreignDshProcesses(newPid, procDir = "/proc") {
   const found = [];
   for (const p of procs) {
     if (p.pid === newPid || !/dsh\/lib\/bin\.js/.test(p.cmdline)) continue;
+    if (scope && !p.cmdline.includes(scope)) continue;
     // How many children it still holds, and whether any is a non-dsh process —
     // those are the MCP stdio servers it spawned. That count, not the number of
     // stray dsh, is what says whether a leaked generation still owns channels.
@@ -334,6 +335,18 @@ export class DshBridge {
   // reads like a collision, and a 3-minute-old one is a wedged spawn instead.
   #restartingSince = 0;
   #generation = 0;
+  // Single-flight spawn + lifecycle epoch (2026-12-25):
+  // start() used to call #spawn() unconditionally whenever `#client` was not
+  // assigned yet — but `#client` is assigned only AFTER the 30s initialize
+  // handshake. Concurrent callers (boot retry, profile/MCP restart, route
+  // wake) therefore each spawned another dsh; close() on the abandoned one
+  // could hang, leaving 8-10 live dsh (~250MB each) under one cell until the
+  // host OOM'd. Every spawn is now owned by one promise; shutdown bumps the
+  // epoch so a half-initialized child aborts and is reaped instead of leaking
+  // into the next generation.
+  #startPromise = null;
+  #restartPromise = null;
+  #lifecycleEpoch = 0;
 
   constructor({ onEvent, provider, model, effort, declaredEffortsFor = null, cwd, mcpPatchPath, skillsPatchPath, presetsPatchPath, permissionsPatchPath, toolSearchPatchPath, chartBindPatchPath, userQuestionsPatchPath, pluginSupplyPatchPath, saveLibraryPatchPath, costAttributionPatchPath, profilePatchPath, agentPreset, env } = {}) {
     if (onEvent) this.#onEvent = onEvent;
@@ -372,10 +385,56 @@ export class DshBridge {
   }
 
   // Spawn the runtime, perform the initialize handshake, subscribe to
-  // notifications, and start the fan-out pump. Idempotent while live.
+  // notifications, and start the fan-out pump. Idempotent while live, and
+  // single-flight while a spawn is already in flight.
   async start() {
     if (this.#client && this.#ready) return;
-    return this.#spawn();
+    // A crash-restart or explicit restart owns the lifecycle. Wait for it
+    // rather than racing a second #spawn() beside it (same leak shape as the
+    // old boot-retry collision).
+    if (this.#restarting) {
+      if (this.#restartPromise) { try { await this.#restartPromise; } catch { /* caller retries */ } }
+      if (this.#client && this.#ready) return;
+      if (this.#restarting) throw new Error("dsh restart already in progress");
+    }
+    if (this.#startPromise) return this.#startPromise;
+    let p;
+    p = (async () => {
+      try {
+        return await this.#spawn();
+      } finally {
+        if (this.#startPromise === p) this.#startPromise = null;
+      }
+    })();
+    this.#startPromise = p;
+    return p;
+  }
+
+  // Bounded close + liveness-based reap for ONE client. close() resolving (or
+  // hanging until timeout) does not prove the OS process exited; the old
+  // catch block only awaited close(), so a wedged child stayed behind while
+  // the next spawn started a second generation beside it.
+  async #closeClientBounded(client, label = "close") {
+    if (!client) return;
+    const pid = client.child?.pid ?? null;
+    const known = pid ? descendantPids(pid) : [];
+    let timer;
+    const deadline = new Promise((resolve) => { timer = setTimeout(() => resolve("timeout"), SHUTDOWN_TIMEOUT_MS); });
+    try {
+      const outcome = await Promise.race([
+        Promise.resolve().then(() => client.close()).then(() => "closed"),
+        deadline,
+      ]);
+      if (outcome === "timeout") console.error(`[dsh-bridge] ${label} exceeded ${SHUTDOWN_TIMEOUT_MS}ms (pid=${pid ?? "?"})`);
+    } catch (e) {
+      console.error(`[dsh-bridge] ${label} error (pid=${pid ?? "?"}):`, e?.message || e);
+    } finally {
+      clearTimeout(timer);
+    }
+    if (pid) {
+      const { survived } = await reapProcessTree(pid, { known });
+      if (survived.length) console.error(`[dsh-bridge] leaked dsh pid(s) survived SIGKILL: ${survived.join(",")}`);
+    }
   }
 
   // ── Live runtime control (live-runtime-control) ────────────────────────────
@@ -510,6 +569,7 @@ export class DshBridge {
   }
 
   async #spawn() {
+    const epoch = this.#lifecycleEpoch;
     this.#startupTimeoutServers = new Set();
     // Route exclusivity at boot (harden-plugin-supply-gates D5, fail closed):
     // the write path already refuses to COMPOSE a foreign model route, but the
@@ -645,6 +705,10 @@ export class DshBridge {
           await sleep(500);
         }
       }
+      if (epoch !== this.#lifecycleEpoch || this.#shuttingDown) {
+        await this.#closeClientBounded(client, "superseded spawn cleanup");
+        throw new Error("dsh spawn superseded by shutdown");
+      }
       // Best-effort capability probe — its own request must not outlive the
       // budget either (one wedged child would hold the restart open on it).
       await this.#probeLiveMethods(client, Math.min(REQUEST_TIMEOUT_MS, Math.max(1, remaining())));
@@ -658,10 +722,15 @@ export class DshBridge {
           `[dsh-bridge] spawn ABANDONED after ${Date.now() - startedAt}ms (budget ${budgetMs}ms) — closing the child so the next restart can run (this is a timeout, NOT a restart collision)`,
         );
       }
-      try {
-        await client.close();
-      } catch { /* a dead child is exactly the state we want */ }
+      await this.#closeClientBounded(client, "spawn cleanup");
       throw e;
+    }
+    // shutdown()/restart() may have run while this child was handshaking:
+    // #client was still null then, so shutdown could not close it. Abort here
+    // or the stale generation would be assigned as live beside the new one.
+    if (epoch !== this.#lifecycleEpoch || this.#shuttingDown) {
+      await this.#closeClientBounded(client, "superseded spawn cleanup");
+      throw new Error("dsh spawn superseded by shutdown");
     }
 
     this.#client = client;
@@ -772,31 +841,39 @@ export class DshBridge {
     // backoff ladder (or two pump exits cannot start two ladders).
     this.#restarting = true;
     this.#restartingSince = Date.now();
-    try {
-      // Signal the host so an in-flight turn (isStreaming wedged true) gets
-      // error+done and the UI unwedges; the runtime is gone and won't emit
-      // session.status idle itself. (Task 2.4 child-crash-mid-turn)
-      try { this.#onEvent({ method: "bridge.exit" }); } catch { /* host callback best-effort */ }
-      while (this.#restarts < MAX_RESTARTS) {
-        const delay = Math.min(1000 * 2 ** this.#restarts, 30_000);
-        this.#restarts += 1;
-        console.warn(
-          `[dsh-bridge] runtime exited; restarting in ${delay}ms (attempt ${this.#restarts}/${MAX_RESTARTS})`,
-        );
-        await sleep(delay);
-        if (this.#shuttingDown) return;
-        try {
-          await this.#spawn();
-          this.#restarts = 0;
-          return;
-        } catch (e) {
-          console.error("[dsh-bridge] restart failed:", e?.message || e);
+    const run = (async () => {
+      try {
+        // Signal the host so an in-flight turn (isStreaming wedged true) gets
+        // error+done and the UI unwedges; the runtime is gone and won't emit
+        // session.status idle itself. (Task 2.4 child-crash-mid-turn)
+        try { this.#onEvent({ method: "bridge.exit" }); } catch { /* host callback best-effort */ }
+        while (this.#restarts < MAX_RESTARTS) {
+          const delay = Math.min(1000 * 2 ** this.#restarts, 30_000);
+          this.#restarts += 1;
+          console.warn(
+            `[dsh-bridge] runtime exited; restarting in ${delay}ms (attempt ${this.#restarts}/${MAX_RESTARTS})`,
+          );
+          await sleep(delay);
+          if (this.#shuttingDown) return;
+          try {
+            await this.#spawn();
+            this.#restarts = 0;
+            return;
+          } catch (e) {
+            console.error("[dsh-bridge] restart failed:", e?.message || e);
+          }
         }
+        console.error(`[dsh-bridge] gave up after ${MAX_RESTARTS} restarts`);
+      } finally {
+        this.#restarting = false;
+        this.#restartingSince = 0;
       }
-      console.error(`[dsh-bridge] gave up after ${MAX_RESTARTS} restarts`);
+    })();
+    this.#restartPromise = run;
+    try {
+      await run;
     } finally {
-      this.#restarting = false;
-      this.#restartingSince = 0;
+      if (this.#restartPromise === run) this.#restartPromise = null;
     }
   }
 
@@ -859,25 +936,38 @@ export class DshBridge {
     }
     this.#restarting = true;
     this.#restartingSince = Date.now();
+    const run = (async () => {
+      try {
+        // A boot start() may still be handshaking (its client lives only in
+        // that call's local until #spawn finishes). Shut it down after it
+        // lands, otherwise shutdown() sees #client === null and the pending
+        // child survives as a second generation.
+        if (this.#startPromise) { try { await this.#startPromise; } catch { /* failed start leaves no client */ } }
+        try { this.#onEvent({ method: "bridge.exit", params: { reason: "restart" } }); } catch { /* host callback best-effort */ }
+        await this.shutdown();
+        this.#shuttingDown = false;
+        this.#restarts = 0;
+        if (provider) this.#provider = provider;
+        if (model) this.#model = model;
+        // effort rides restarts too (add-agent-config-dims): undefined = keep,
+        // null = clear back to the deployment default.
+        if (effort !== undefined) this.#effort = this.#gateEffort(effort, model || this.#model);
+        // Stored on the instance, so the unexpected-exit backoff path respawns
+        // in the switched directory rather than reverting to the startup one.
+        if (cwd) this.#cwd = cwd;
+        if (mcpPatchPath !== undefined) this.#mcpPatchPath = mcpPatchPath;
+        if (agentPreset) this.#agentPreset = agentPreset;
+        return await this.#spawn();
+      } finally {
+        this.#restarting = false;
+        this.#restartingSince = 0;
+      }
+    })();
+    this.#restartPromise = run;
     try {
-      try { this.#onEvent({ method: "bridge.exit", params: { reason: "restart" } }); } catch { /* host callback best-effort */ }
-      await this.shutdown();
-      this.#shuttingDown = false;
-      this.#restarts = 0;
-      if (provider) this.#provider = provider;
-      if (model) this.#model = model;
-      // effort rides restarts too (add-agent-config-dims): undefined = keep,
-      // null = clear back to the deployment default.
-      if (effort !== undefined) this.#effort = this.#gateEffort(effort, model || this.#model);
-      // Stored on the instance, so the unexpected-exit backoff path respawns
-      // in the switched directory rather than reverting to the startup one.
-      if (cwd) this.#cwd = cwd;
-      if (mcpPatchPath !== undefined) this.#mcpPatchPath = mcpPatchPath;
-      if (agentPreset) this.#agentPreset = agentPreset;
-      return await this.#spawn();
+      return await run;
     } finally {
-      this.#restarting = false;
-      this.#restartingSince = 0;
+      if (this.#restartPromise === run) this.#restartPromise = null;
     }
   }
 
@@ -976,49 +1066,41 @@ export class DshBridge {
    * does); everywhere else it is a silent no-op, so it cannot break a dev boot.
    */
   #warnOnLiveGenerations(newPid) {
-    const stale = foreignDshProcesses(newPid);
+    const scope = (() => {
+      for (const p of [this.#mcpPatchPath, this.#skillsPatchPath, this.#presetsPatchPath, this.#cwd]) {
+        const m = /\/data\/cells\/[^/]+\//.exec(p || "");
+        if (m) return m[0];
+      }
+      return null;
+    })();
+    const stale = foreignDshProcesses(newPid, "/proc", scope);
     if (!stale.length) return;
     const holding = stale.filter((s) => s.stdioServers > 0).length;
     const list = stale.map((s) => `pid=${s.pid} ppid=${s.ppid} stdio=${s.stdioServers}`).join(", ");
     console.error(`[dsh-bridge] ${stale.length} other dsh process(es) alive alongside pid=${newPid}, ${holding} still holding MCP stdio children: ${list} — a generation that died still owning a channel is why the next one reports its servers disconnected`);
+  // Same-cell stale generations are leaks by definition (one bridge owns one
+    // live child). Reap them so a lifecycle race cannot stack memory forever.
+    if (scope) {
+      for (const s of stale) {
+        void reapProcessTree(s.pid).then(({ survived }) => {
+          if (survived.length) console.error(`[dsh-bridge] stale generation pid ${s.pid} survived: ${survived.join(",")}`);
+        }).catch(() => {});
+      }
+    }
   }
 
   async shutdown() {
     this.#shuttingDown = true;
+    this.#lifecycleEpoch += 1;
     this.#ready = false;
     this.#generation += 1;
     try { this.#subscription?.close(); } catch { /* closing a dead sub is fine */ }
     const client = this.#client;
     this.#client = null;
     if (!client) return;
-    const pid = client.child?.pid ?? null;
-    // Snapshot the dsh's tree BEFORE close: a dying dsh's MCP stdio children
-    // reparent to 1 and lose their ppid link, so they must be remembered now to
-    // be reaped after. A close that never returns used to be swallowed, so the
-    // old dsh and the stdio servers it spawned stayed alive holding their
-    // channels; measured 2026-12-03, three dsh generations under one cell and an
-    // orphaned steward-mcp whose ppid had become 0. The next generation then
-    // connected to a channel the orphan still owned and reported the server
-    // disconnected forever. Bound the wait and kill: a leaked child is worse.
-    const owned = pid ? descendantPids(pid) : [];
-    let timer;
-    const deadline = new Promise((resolve) => { timer = setTimeout(() => resolve("timeout"), SHUTDOWN_TIMEOUT_MS); });
-    try {
-      const outcome = await Promise.race([Promise.resolve(client.close()).then(() => "closed"), deadline]);
-      if (outcome === "timeout") throw new Error(`close exceeded ${SHUTDOWN_TIMEOUT_MS}ms`);
-    } catch (e) {
-      console.error(`[dsh-bridge] close error (pid=${pid ?? "?"}):`, e?.message || e);
-    } finally {
-      clearTimeout(timer);
-    }
-    // `close()` resolving does NOT mean the OS process exited, and `child.killed`
-    // is true once any signal was SENT — so reap by liveness, always. This is
-    // what stops one restart leaking a generation that blocks the next one's
-    // server registration.
-    if (pid) {
-      const { survived } = await reapProcessTree(pid, { known: owned });
-      if (survived.length) console.error(`[dsh-bridge] leaked dsh pid(s) survived SIGKILL: ${survived.join(",")}`);
-    }
+    // Bounded protocol close + liveness reap (the shared helper also cleans
+    // up half-initialized and superseded spawns).
+    await this.#closeClientBounded(client, "close");
   }
 }
 

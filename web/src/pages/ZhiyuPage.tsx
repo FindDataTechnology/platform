@@ -19,6 +19,8 @@ import { PageShell } from "@/components/ui/page-shell";
 import { StatusPill } from "@/components/ui/status-pill";
 import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/states-kit";
 import { TeamAccountsCard } from "@/components/zhiyu/TeamAccountsCard";
+import { TopicsBoard } from "@/components/zhiyu/TopicsBoard";
+import { VoiceCaptureEntry } from "@/components/voice/CaptureSession";
 import { BOARD_VIEW_EVENT, BOARD_VIEW_REQUEST, CopilotDockTrigger } from "@/components/CopilotDock";
 import type { StatusKind } from "@/lib/statusTokens"
 
@@ -27,6 +29,7 @@ interface RoomRow {
   title: string;
   ownerEmail: string;
   status: "active" | "ended";
+  kind?: "chat" | "topic";
   effectiveReplyCap: number;
   lastActivityAt: number;
   createdAt: number;
@@ -77,6 +80,15 @@ export function ZhiyuPage() {
   // Ended rooms are history: grouped under a collapsed header so they never
   // compete with the rooms that still take turns.
   const [endedOpen, setEndedOpen] = useState(false);
+  // 话题/事项 (zhiyu-topics) is a sibling view over the same room kernel, not a
+  // separate app: chat rooms stay here, long-lived topics live in TopicsBoard.
+  const [view, setView] = useState<"rooms" | "topics">(() => {
+    try {
+      return new URLSearchParams(window.location.search).get("view") === "topics" ? "topics" : "rooms";
+    } catch {
+      return "rooms";
+    }
+  });
   // Command palette can ask this list to open its create dialog (openspec:
   // add-workbench-command-palette) — the same dialog, no second create path.
   useEffect(() => {
@@ -92,7 +104,7 @@ export function ZhiyuPage() {
         jcall<{ invites: InviteRow[] }>("GET", "/api/zhiyu/invites"),
         jcall<{ notifications: NoticeRow[]; unread: number }>("GET", "/api/zhiyu/notifications"),
       ]);
-      setRooms(r.rooms);
+      setRooms(r.rooms.filter((room) => room.kind !== "topic"));
       setInvites(i.invites);
       // Show every notification type (invites included) so the panel's row set
       // matches the unread count exactly — a badge can never point at nothing
@@ -266,13 +278,79 @@ export function ZhiyuPage() {
   return (
     <PageShell
       data-testid="zhiyu-page"
-      title={t("zhiyu.title")}
+      title={view === "topics" ? t("zhiyu.topics.pageTitle") : t("zhiyu.title")}
       actions={
         <div className="flex items-center gap-2">
           <CopilotDockTrigger />
-          <Button onClick={() => setCreateOpen(true)} data-testid="zhiyu-create-open">
-            {t("zhiyu.createRoom")}
-          </Button>
+          <VoiceCaptureEntry />
+          {notices.length > 0 && (
+          <Card data-testid="zhiyu-notices" title={t("zhiyu.notices.title")}>
+            <ul className="divide-y divide-border/50 text-sm text-muted-foreground">
+              {notices.map((n) => {
+                // A broadcast carries a title AND a body, so it gets a block of
+                // its own rather than the one-line ambient template every other
+                // type uses (broadcast-reaches-zhiyu). Both fields come from the
+                // server payload verbatim — the client never re-derives them.
+                if (n.type === "broadcast") {
+                  return (
+                    <li key={n.id} className="space-y-1 py-1.5" data-testid="zhiyu-notice-broadcast">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span className="micro-label text-primary">
+                          {t("zhiyu.notices.broadcastTitle")}
+                        </span>
+                        <span className="shrink-0 text-[11px] tabular-nums opacity-60">{new Date(n.createdAt).toLocaleString()}</span>
+                      </div>
+                      <p className="text-sm font-medium text-foreground">
+                        {String(n.payload?.title ?? "")}
+                      </p>
+                      {n.payload?.body ? (
+                        <p className="whitespace-pre-wrap text-sm">{String(n.payload.body)}</p>
+                      ) : null}
+                    </li>
+                  );
+                }
+                const roomTitle = String(n.payload?.roomTitle ?? "");
+                const from = String(n.payload?.from ?? n.payload?.invitedBy ?? "");
+                const seq = Number(n.payload?.seq ?? 0);
+                const openTopic = () => {
+                  if (n.roomId) navigate(`/zhiyu/${n.roomId}${seq > 0 ? `?seq=${seq}` : ""}`);
+                };
+                return (
+                  <li key={n.id} className="flex items-baseline justify-between gap-3 py-1.5" data-testid={`zhiyu-notice-${n.type}`}>
+                    {n.type === "topic_message" && n.roomId ? (
+                      <button
+                        type="button"
+                        onClick={openTopic}
+                        className="min-w-0 flex-1 truncate text-left text-primary hover:underline"
+                        data-testid="zhiyu-notice-topic-link"
+                      >
+                        {t(`zhiyu.notices.${n.type}`, {
+                          room: roomTitle,
+                          from,
+                          preview: String(n.payload?.preview ?? ""),
+                        })}
+                      </button>
+                    ) : (
+                      <span className="truncate">
+                        {t(`zhiyu.notices.${n.type}`, {
+                          room: roomTitle,
+                          from,
+                        })}
+                      </span>
+                    )}
+                    <span className="shrink-0 text-[11px] tabular-nums opacity-60">{new Date(n.createdAt).toLocaleString()}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
+        )}
+
+        {view === "rooms" ? (
+            <Button onClick={() => setCreateOpen(true)} data-testid="zhiyu-create-open">
+              {t("zhiyu.createRoom")}
+            </Button>
+          ) : null}
         </div>
       }
       bodyClassName="w-full"
@@ -281,6 +359,33 @@ export function ZhiyuPage() {
         {error && (
           <div className="rounded-md border border-status-failed/40 bg-card px-3 py-2 text-sm text-status-failed">{error}</div>
         )}
+
+        <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5" role="tablist" aria-label={t("zhiyu.title")}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view === "rooms"}
+            onClick={() => setView("rooms")}
+            className={`rounded-md px-3 py-1.5 text-xs transition-colors ${
+              view === "rooms" ? "bg-background font-medium text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+            }`}
+            data-testid="zhiyu-view-rooms"
+          >
+            {t("zhiyu.topics.tabRooms")}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view === "topics"}
+            onClick={() => setView("topics")}
+            className={`rounded-md px-3 py-1.5 text-xs transition-colors ${
+              view === "topics" ? "bg-background font-medium text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+            }`}
+            data-testid="zhiyu-view-topics"
+          >
+            {t("zhiyu.topics.tabTopics")}
+          </button>
+        </div>
 
         {invites.length > 0 && (
           <Card data-testid="zhiyu-invites" title={t("zhiyu.invites.title")}>
@@ -305,6 +410,8 @@ export function ZhiyuPage() {
           </Card>
         )}
 
+        {view === "rooms" ? (
+          <>
         <Card data-testid="zhiyu-rooms" className="p-0">
           {rooms.length === 0 ? (
             <EmptyState
@@ -368,51 +475,13 @@ export function ZhiyuPage() {
           )}
         </Card>
 
-        {notices.length > 0 && (
-          <Card data-testid="zhiyu-notices" title={t("zhiyu.notices.title")}>
-            <ul className="divide-y divide-border/50 text-sm text-muted-foreground">
-              {notices.map((n) => {
-                // A broadcast carries a title AND a body, so it gets a block of
-                // its own rather than the one-line ambient template every other
-                // type uses (broadcast-reaches-zhiyu). Both fields come from the
-                // server payload verbatim — the client never re-derives them.
-                if (n.type === "broadcast") {
-                  return (
-                    <li key={n.id} className="space-y-1 py-1.5" data-testid="zhiyu-notice-broadcast">
-                      <div className="flex items-baseline justify-between gap-3">
-                        <span className="micro-label text-primary">
-                          {t("zhiyu.notices.broadcastTitle")}
-                        </span>
-                        <span className="shrink-0 text-[11px] tabular-nums opacity-60">{new Date(n.createdAt).toLocaleString()}</span>
-                      </div>
-                      <p className="text-sm font-medium text-foreground">
-                        {String(n.payload?.title ?? "")}
-                      </p>
-                      {n.payload?.body ? (
-                        <p className="whitespace-pre-wrap text-sm">{String(n.payload.body)}</p>
-                      ) : null}
-                    </li>
-                  );
-                }
-                return (
-                  <li key={n.id} className="flex items-baseline justify-between gap-3 py-1.5">
-                    <span className="truncate">
-                      {t(`zhiyu.notices.${n.type}`, {
-                        room: String(n.payload?.roomTitle ?? ""),
-                        from: String(n.payload?.from ?? n.payload?.invitedBy ?? ""),
-                      })}
-                    </span>
-                    <span className="shrink-0 text-[11px] tabular-nums opacity-60">{new Date(n.createdAt).toLocaleString()}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          </Card>
-        )}
-
         {/* A team's own outward address (add-zhiyu-team-account). Sits with
             the rooms because that is where "who can reach us" is decided. */}
         <TeamAccountsCard />
+          </>
+        ) : (
+          <TopicsBoard />
+        )}
       </div>
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>

@@ -37,11 +37,12 @@
 //     stderr. An unreadable ledger is NEVER silently read as "all passed" —
 //     including an unreadable REVIEW face: half the answer is not an answer.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isScriptEntry } from "./lib/entrypoint.mjs";
 import { load as loadYaml } from "js-yaml";
 import { isPgBackend, pgSyncDb } from "../lib/tide-sync-db.js";
 
@@ -125,14 +126,15 @@ function commonGitDir(repoPath) {
     const dotGit = path.join(resolved, ".git");
     const stat = statSync(dotGit);
     if (stat.isDirectory()) {
-      common = dotGit;
+      common = realpathSync(dotGit);
     } else {
       // Worktree: `.git` is a file containing `gitdir: <main>/.git/worktrees/<n>`.
       const m = readFileSync(dotGit, "utf8").match(/^gitdir:\s*(.+)$/m);
       if (m) {
         const gitdir = path.resolve(resolved, m[1].trim());
         const wt = gitdir.match(/^(.*)\/worktrees\/[^/]+$/);
-        common = wt ? wt[1] : gitdir;
+        const candidate = wt ? wt[1] : gitdir;
+        common = existsSync(candidate) ? realpathSync(candidate) : candidate;
       }
     }
   } catch {
@@ -157,9 +159,9 @@ export function repoIdForPath(repoPath, { repos = new Map(), self = "paas-tide",
     if (path.resolve(mapped) === resolved) return id;
   }
   const rootResolved = root ? path.resolve(root) : null;
+  const rootCommon = rootResolved ? commonGitDir(rootResolved) : null;
   if (rootResolved) {
     if (resolved === rootResolved) return self;
-    const rootCommon = commonGitDir(rootResolved);
     if (rootCommon && commonGitDir(resolved) === rootCommon) return self;
   }
   if (path.basename(resolved) === self) return self;
@@ -169,6 +171,32 @@ export function repoIdForPath(repoPath, { repos = new Map(), self = "paas-tide",
   if (common) {
     const base = path.basename(path.dirname(common));
     if (base) return base;
+  }
+  // Deleted lane worktree: `task_ledger.repo` keeps the dispatch path but the
+  // directory (and its `.git`) is pruned after the wave, so `commonGitDir`
+  // answers null and the gate would be keyed by a raw path nobody looks up
+  // (measured 2026-12-25: yongyi-memory-story-evidence-batch1's gate pass was
+  // filed under `/Users/…/paas-tide-drive-…-wt::…`, leaving every yongyi
+  // story at gateVerdict=unknown). Recognize Tide's own worktree naming for
+  // known repo ids: `<id>-drive-…-wt` siblings and `.facet/worktrees/<id>/…`.
+  // Only the exact `<id>-drive-` / worktrees-dir forms match — a real sibling
+  // repo such as `paas-tide-pump-wt-drive-…` must not collapse into `paas-tide`.
+  const base = path.basename(resolved);
+  for (const id of [self, ...repos.keys()]) {
+    if (!id) continue;
+    if (base.startsWith(`${id}-drive-`)) return id;
+    if (resolved.includes(`${path.sep}worktrees${path.sep}${id}${path.sep}`)) return id;
+  }
+  // Deleted lane worktree dispatched from another checkout of THIS repo (e.g.
+  // `paas-tide-pump-wt-drive-<change>-wt` from `paas-tide-pump-wt`). Its own
+  // `.git` is gone, but the parent checkout still exists and shares the root
+  // common git dir, so the worktree is provably the same repo — collapse it to
+  // `self`. A separately cloned sibling repo has a different common git dir and
+  // is not collapsed.
+  const driveIdx = base.indexOf("-drive-");
+  if (rootCommon && driveIdx > 0) {
+    const parentCheckout = path.join(path.dirname(resolved), base.slice(0, driveIdx));
+    if (commonGitDir(parentCheckout) === rootCommon) return self;
   }
   return String(repoPath);
 }
@@ -438,6 +466,16 @@ export async function gatesFromLedger({ dbPath = null, repos = new Map(), self =
           }
           continue;
         }
+        // A cancelled card is not a verdict source: the ledger records cancel
+        // as `countsAsFailure: false` (task.transition event) — it is an
+        // abandoned attempt, not a judgement. Measured 2026-12-25:
+        // memory-recall-bench's ghost card in paas-tide (`bl-memory-recall-bench`,
+        // cancelled) blocked on "change directory incomplete" (a notes-only
+        // half-tree) and shadowed fd-memory's real pass/pass row, leaving
+        // us-ym-recall-quality blocked. Skipping cancelled cards drops the
+        // ghost row (no gate, no repo/review attribution) so the change id is
+        // claimed only by the wave that actually ran it.
+        if (String(task?.status ?? "").toLowerCase() === "cancelled") continue;
         const changeId = String(task?.changeId ?? "").trim();
         if (!changeId) continue;
         const repoId = repoIdForPath(task?.repo, { repos, self, root }) ?? self;
@@ -1520,7 +1558,7 @@ export async function blueprintMain(argv = [], { root = DEFAULT_ROOT, dbPath = n
   return 0;
 }
 
-const invokedDirectly = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+const invokedDirectly = isScriptEntry("tide-blueprint.mjs", import.meta.url);
 if (invokedDirectly) {
   process.exitCode = await blueprintMain(process.argv.slice(2));
 }

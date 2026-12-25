@@ -1,0 +1,4 @@
+# facet-work-projects-mobile：2026-12-25 特殊处置（fix 车道，用户授权「没办法等泵做了，你直接走特殊流程做吧」），
+# P0 内核 project 维度 + P1 手机控制面 API + P1b 手机页 + P2 真机/真浏览器验收均由 main-agent 直接交付，
+# 不立 Tide 派发卡（避免泵重复派同一工作）。人读投影与证据见 tasks.md。
+tasks: []

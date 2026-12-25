@@ -21,6 +21,13 @@
 appId: com.finddata.platform
 ---
 - launchApp
+# Unpaired cold start lands on local Chat; Work opens the pairing screen.
+- extendedWaitUntil:
+    visible:
+      id: 'mode-work'
+    timeout: 90000
+- tapOn:
+    id: 'mode-work'
 - extendedWaitUntil:
     visible:
       text: '连接你的壹座|Connect to your Yizuo'

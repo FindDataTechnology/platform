@@ -156,4 +156,11 @@ agent-runner-serving   platform:sha-4be1577        READY 1/1  (pod agent-runner-
 - agent-runner-serving pod 内同样可见 `dashboard-routes.js` / `toolkit-routes.js` / `rbac-routes.js`。
 - 遗留（发布前已存在，不是本次引入）：`platform` 与 `agent-runner-c` 旧 pod 因 `cheap-7 NotReady` 卡在 Terminating，deployment spec 已指向 `sha-4be1577`，新 pod 待节点恢复/旧 pod 清理后才创建；`platform-demo` 副本数原本为 0。
 
+## 2026-12-26 跟进（cheap-7 恢复后）
+
+- `cheap-7` 已恢复 `Ready`；`platform` 与 `agent-runner-c` 已由后续发布滚到 `platform:sha-a85f9d6`（各 `1/1`，pod 在 cheap-7 Running）。
+- `facet` 已由后续发布滚到 `facet:facet-12e500f`（deployment `READY 1/1`，pod `facet-5f5c87c786-4k94t`，ArgoCD 对齐 `fd-infra-deploy 1618f9a9`）。
+- 新 facet pod 内 `dashboard-routes.js` / `toolkit-routes.js` / `rbac-routes.js` 在位；`GET /tide` → `302 /#/tide`、`/dashboards` → `302 /#/dashboards`，公网同；`/api/dashboards` 未登录返回 `401`（路由在位、auth gate 正常）；前端资产包含 `DashboardHubView` / `/api/dashboards`。
+- 注：ArgoCD 全局仍 `OutOfSync/Progressing` 来自历史 ConfigMap/PV 及其他非本机制资源（如 `image-keeper`、`fd-erp-vertical-api`）；关键四项 deployment 均已 `1/1` 对齐。
+
 注：本次只改 Facet 平台机制与 pack 清单，不改 Tide 常规流程定义；Tide 值守/派发仍沿用既有约束（18 槽位并发等）。

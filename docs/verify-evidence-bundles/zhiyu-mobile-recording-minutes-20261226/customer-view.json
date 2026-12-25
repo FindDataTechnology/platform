@@ -1,0 +1,65 @@
+{
+  "schema": "verify-evidence-customer/1",
+  "bundleId": "zhiyu-mobile-recording-minutes-20261226",
+  "title": "手机录音：实时转写、AI 纪要，一键送入话题",
+  "outcome": "pass",
+  "outcomeLabel": "已通过验收",
+  "summary": "在手机尺寸界面完成长录音、暂停查看实时转写、停止生成 AI 纪要、编辑纪要并送入知语话题的完整流程，四张截图对应四个连续界面状态。",
+  "highlights": [
+    "长录音暂停时实时转写可见：我们今天确认付款周期改为三十天",
+    "AI 纪要包含概要、要点、决议、待办与待跟进，可编辑后送入话题",
+    "送入成功卡片显示纪要已写入「合同评审话题」"
+  ],
+  "verifiedAt": "2026-12-26T03:25:00+08:00",
+  "environment": "本地 macOS + 隔离 PostgreSQL schema + 本地 OpenAI 兼容 mock lane + Expo Web 导出包",
+  "scenarios": [
+    {
+      "id": "ui-flow",
+      "title": "手机长录音：实时转写、AI 纪要一键送入话题",
+      "result": "pass",
+      "evidenceMode": "mixed",
+      "note": "界面来自真实 Expo Web 导出包，用 Chrome 390×844 + 假麦克风真实点击；本轮 /api/** 由 page.route 本地 mock（不调用真实后端与模型），后端链路由 http-e2e 场景单独实测。",
+      "expected": "四个阶段在手机尺寸界面可见，最终送入话题请求体包含编辑后的纪要、confirm=true 和所选 roomId",
+      "actual": "Chrome 真实渲染 4 张截图；zhiyu-room 请求体 roomId=zy_aaaaaaaaaaaaaaa1，confirm=true，minutesMarkdown 为编辑后的 Markdown；HTTP 200 由本地 mock 返回",
+      "artifacts": [
+        {
+          "id": "shot-01",
+          "kind": "screenshot",
+          "caption": "暂停态：计时 00:01，实时转写显示「我们今天确认付款周期改为三十天」",
+          "url": "shots/01-暂停并实时转写.png",
+          "sha256": "8d6835c5526f08acca7c5036df7e7bb3177d6e2907958ddb01d8e0a8a9583666",
+          "bytes": 22396
+        },
+        {
+          "id": "shot-02",
+          "kind": "screenshot",
+          "caption": "AI 纪要结果：概要、要点、决议、待办与待跟进，可编辑或重新生成，底部可送入话题",
+          "url": "shots/02-AI纪要结果.png",
+          "sha256": "eacef399e081ea579c88160ea64fb2798283115701a1773c4870f78c95fccb9a",
+          "bytes": 48128
+        },
+        {
+          "id": "shot-03",
+          "kind": "screenshot",
+          "caption": "编辑后的纪要与话题选择面板：可选「合同评审话题」、搜索或新建话题",
+          "url": "shots/03-选择话题.png",
+          "sha256": "60916c93edfcb1b2eb65f10bec185e088f03941818defd972cb927f8db7d2022",
+          "bytes": 44540
+        },
+        {
+          "id": "shot-04",
+          "kind": "screenshot",
+          "caption": "送入成功：「纪要和转写已写入『合同评审话题』」，提供打开话题与再录一段",
+          "url": "shots/04-已送入话题.png",
+          "sha256": "80452fb31de2fbb2c904618ebef3ee4507ea98864726d081c74c8577facd525c",
+          "bytes": 32365
+        }
+      ]
+    }
+  ],
+  "redactions": [
+    "截图来自本地测试导出包；界面不显示邮箱、令牌、内部路径或真实会议内容，会议文案为验收夹具。",
+    "traces/ 与 repro/ 仅内部可见：包含浏览器调用日志、送入请求体、命令输出与复现脚本，不进入客户投影。",
+    "commit、changeId 与内部步骤只保留在清单中，不进入客户投影。"
+  ]
+}

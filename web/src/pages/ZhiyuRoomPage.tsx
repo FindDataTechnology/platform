@@ -11,7 +11,7 @@ import { MessagesSquare } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Skeleton } from "@/components/ui/states-kit";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input";;
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,7 @@ import { MeetingPanel } from "@/components/zhiyu/MeetingPanel";
 import { CaptureSession } from "@/components/voice/CaptureSession";
 import { createEventSourceTransport } from "@/lib/zhiyu-room-transport";
 import { DecisionCard } from "@/components/zhiyu/DecisionCard";
+import { TopicPanel } from "@/components/zhiyu/TopicPanel";
 import { isNonChatRow, nonChatLabelKey, nonChatLabelParams, nonChatVisible } from "@/lib/zhiyu-events";
 import { fetchVoiceCatalog, speechPlayer, VoiceError, type VoiceCatalog } from "@/lib/voice";
 import { RoomComposer, RoomMessageBody, AttachmentRowCard } from "@/components/zhiyu/RoomComposer";
@@ -36,6 +37,11 @@ interface RoomDetail {
   title: string;
   ownerEmail: string;
   status: "active" | "ended";
+  // zhiyu-topics: a topic is a long-lived room with status/tags/refs.
+  kind?: "chat" | "topic";
+  topicStatus?: "open" | "resolved" | "archived" | null;
+  tags?: string[];
+  refs?: string[];
   effectiveReplyCap: number;
   idleMinutes: number;
   replyCap: number | null;
@@ -63,6 +69,10 @@ interface StreamRow {
   content: string;
   meta: Record<string, unknown> | null;
   provenance: string | null;
+  pinned?: boolean;
+  pinKind?: string | null;
+  pinnedAt?: number | null;
+  pinnedBy?: string | null;
   createdAt: number;
 }
 
@@ -86,6 +96,21 @@ async function jcall<T>(method: string, path: string, body?: unknown): Promise<T
   return data as T;
 }
 
+// A subscribed agent is instructed to lead its reply with 「建议结论：」 (see
+// buildSubscriptionDirective). Detect that line so the owner gets a one-click
+// "adopt as conclusion" action; tolerates Markdown bold/bullets and full-width
+// or half-width colons.
+export function extractSuggestedConclusion(content: string): string | null {
+  const text = String(content ?? "").replace(/\r\n/g, "\n");
+  const match = text.match(/建议结论(?:\*{1,2}|_{1,2}|`)?\s*[】\]]?\s*[：:]\s*([^\n]+)/);
+  if (!match) return null;
+  const line = String(match[1] ?? "")
+    .replace(/^[\s*_`>\-[\]()]+/, "")
+    .replace(/[*_`]+\s*$/, "")
+    .trim();
+  return line ? line.slice(0, 300) : null;
+}
+
 // Non-chat rows (event AND system) share one catalog with the visitor page —
 // see lib/zhiyu-events.ts for why keeping two lists silently leaked a raw
 // i18n key into a production room.
@@ -102,6 +127,8 @@ async function jcall<T>(method: string, path: string, body?: unknown): Promise<T
 export function ZhiyuRoomPage() {
   const { t } = useTranslation();
   const { roomId = "" } = useParams();
+  const [searchParams] = useSearchParams();
+  const seqParam = searchParams.get("seq");
   const navigate = useNavigate();
   const [room, setRoom] = useState<RoomDetail | null>(null);
   const [streamOpen, setStreamOpen] = useState(false);
@@ -113,6 +140,13 @@ export function ZhiyuRoomPage() {
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [myMemberId, setMyMemberId] = useState<string | null>(null);
   const [rows, setRows] = useState<StreamRow[]>([]);
+  // Bumped whenever a message is pinned/unpinned so TopicPanel re-reads the
+  // conclusions list without coupling the two components' data fetching.
+  const [topicVersion, setTopicVersion] = useState(0);
+  // Deep-link target (`?seq=N` from a topic search hit, or a conclusion row):
+  // load older pages until that message is in `rows`, then scroll it into view.
+  const [pendingJumpSeq, setPendingJumpSeq] = useState<number | null>(null);
+  const [highlightSeq, setHighlightSeq] = useState<number | null>(null);
   // 房间播报（add-room-voice-and-catalog）：默认只点播；「开语音」后对会话启用
   // 自动朗读。自动朗读必须先有一次显式点击——这是浏览器的播放许可要求，不是偏好。
   const VOICE_ON_KEY = `zhiyu:voice-on:${roomId}`;
@@ -123,6 +157,7 @@ export function ZhiyuRoomPage() {
   // Room→team decision bridge: which rows are already submitted, and which is
   // in flight. Keyed by message seq (the same key the endpoint uses).
   const [decisionBusy, setDecisionBusy] = useState<number | null>(null);
+  const [adoptBusy, setAdoptBusy] = useState<number | null>(null);
   const [promoted, setPromoted] = useState<Record<number, string>>({});
   const autoSeenRef = useRef<number>(0);
   const voiceOnRef = useRef(voiceOn);
@@ -334,6 +369,8 @@ export function ZhiyuRoomPage() {
     setRows([]);
     setOlderCursor(null);
     setHasOlder(false);
+    setPendingJumpSeq(null);
+    setHighlightSeq(null);
 
     // One state machine, one transport (openspec: add-zhiyu-mobile-clients 2.2).
     // What used to live here — tail-first, dedupe on replay, prepend on demand,
@@ -492,19 +529,117 @@ export function ZhiyuRoomPage() {
     }
   }, [olderCursor, loadingOlder]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: rows/overlays are intentional re-scroll triggers, not values the effect body reads
+  // biome-ignore lint/correctness/useExhaustiveDependencies: rows/overlays are intentional re-scroll triggers; a pending jump suppresses bottom-scroll
   useEffect(() => {
     if (skipScrollRef.current) {
       skipScrollRef.current = false; // a prepend keeps the reader where they were
       return;
     }
+    if (pendingJumpSeq !== null) return; // the jump effect below owns the scroll position
     bottomRef.current?.scrollIntoView({ block: "end" });
   }, [rows, overlays]);
+
+  // Deep link from the topic board: /zhiyu/:id?seq=123.
+  useEffect(() => {
+    if (!roomId) return;
+    const seq = Number(seqParam);
+    if (!Number.isInteger(seq) || seq <= 0) return;
+    setPendingJumpSeq(seq);
+    setHighlightSeq(seq);
+  }, [roomId, seqParam]);
+
+  const jumpToSeq = useCallback((seq: number) => {
+    setPendingJumpSeq(seq);
+    setHighlightSeq(seq);
+  }, []);
+
+  // Resolve a pending jump: scroll if rendered, otherwise pull older pages
+  // until the target appears or history is exhausted (bounded by hasOlder).
+  useEffect(() => {
+    if (pendingJumpSeq === null) return;
+    if (rows.length === 0) return;
+    const target = document.querySelector<HTMLElement>(`[data-testid="zy-msg-${pendingJumpSeq}"]`);
+    if (target) {
+      target.scrollIntoView({ block: "center", behavior: "smooth" });
+      setPendingJumpSeq(null);
+      return;
+    }
+    if (hasOlder && !loadingOlder) {
+      void loadEarlier();
+    } else if (!hasOlder && !loadingOlder) {
+      setPendingJumpSeq(null);
+    }
+  }, [pendingJumpSeq, rows, hasOlder, loadingOlder, loadEarlier]);
 
   const memberById = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
   const me = members.find((m) => m.id === myMemberId) ?? null;
   const isOwner = Boolean(room && me && room.ownerEmail === me.ref);
   const active = room?.status === "active";
+  const isTopic = room?.kind === "topic";
+  // Topic unread cursor: the room page consumes the stream transport rather
+  // than GET /messages, so explicitly mark the topic read at the latest visible
+  // row (including rows arriving while the reader stays in the room).
+  const latestRowSeq = rows.length ? rows[rows.length - 1]!.seq : 0;
+  useEffect(() => {
+    if (!isTopic || latestRowSeq <= 0) return;
+    void jcall("POST", `/api/zhiyu/topics/${encodeURIComponent(roomId)}/read`, { seq: latestRowSeq }).catch(() => {});
+  }, [isTopic, roomId, latestRowSeq]);
+  const togglePin = async (row: StreamRow, kind: "conclusion" | "important" = "conclusion") => {
+    try {
+      const out = await jcall<{ message: StreamRow }>(
+        "POST",
+        `/api/zhiyu/topics/${roomId}/messages/${row.seq}/pin`,
+        row.pinned ? { pinned: false } : { pinned: true, kind },
+      );
+      setRows((prev) =>
+        prev.map((r) =>
+          r.seq === row.seq
+            ? {
+                ...r,
+                pinned: out.message.pinned,
+                pinKind: out.message.pinKind,
+                pinnedAt: out.message.pinnedAt,
+                pinnedBy: out.message.pinnedBy,
+              }
+            : r,
+        ),
+      );
+      setTopicVersion((v) => v + 1);
+      setError(null);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  const adoptConclusion = async (row: StreamRow) => {
+    setAdoptBusy(row.seq);
+    try {
+      const out = await jcall<{ message: StreamRow }>(
+        "POST",
+        `/api/zhiyu/topics/${roomId}/messages/${row.seq}/pin`,
+        { pinned: true, kind: "conclusion" },
+      );
+      setRows((prev) =>
+        prev.map((r) =>
+          r.seq === row.seq
+            ? {
+                ...r,
+                pinned: out.message.pinned,
+                pinKind: out.message.pinKind,
+                pinnedAt: out.message.pinnedAt,
+                pinnedBy: out.message.pinnedBy,
+              }
+            : r,
+        ),
+      );
+      setTopicVersion((v) => v + 1);
+      setError(null);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setAdoptBusy(null);
+    }
+  };
 
   // Fleet bridge state (add-zhiyu-team-memory 刀B). Subscriptions are event
   // sources, not members; the summon plan separates serving members (can be
@@ -994,7 +1129,14 @@ export function ZhiyuRoomPage() {
               );
             }
             return (
-              <div key={row.seq} className={`group mb-3 flex items-end gap-2 ${row.kind === "agent" ? "" : "flex-row-reverse"}`} data-testid={`zy-msg-${row.seq}`}>
+              <div
+                key={row.seq}
+                className={`group mb-3 flex items-end gap-2 ${row.kind === "agent" ? "" : "flex-row-reverse"} ${
+                  highlightSeq === row.seq ? "rounded-xl bg-primary/5 p-2 ring-2 ring-primary/40" : ""
+                }`}
+                data-testid={`zy-msg-${row.seq}`}
+                data-highlighted={highlightSeq === row.seq ? "true" : undefined}
+              >
                 {row.kind === "agent" ? (
                   <span aria-hidden="true" className="mb-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-muted text-[11px] font-medium text-muted-foreground">
                     {(label(row) || "·").trim().slice(0, 1).toUpperCase()}
@@ -1008,7 +1150,21 @@ export function ZhiyuRoomPage() {
                       : ""
                   }`}
                 >
-                  <div className={`mb-0.5 text-[10px] ${row.kind === "agent" ? "text-muted-foreground" : "text-primary-foreground/60"}`}>{label(row)}</div>
+                  <div className={`mb-0.5 text-[10px] ${row.kind === "agent" ? "text-muted-foreground" : "text-chat-user-bubble-foreground/60"}`}>
+                    {label(row)}
+                    {row.pinned ? (
+                      <span
+                        className={`ml-1.5 rounded px-1 py-px text-[9px] font-medium ${
+                          row.kind === "agent"
+                            ? "bg-primary/12 text-primary"
+                            : "bg-chat-user-bubble-foreground/10 text-chat-user-bubble-foreground"
+                        }`}
+                        data-testid={`zy-pinned-badge-${row.seq}`}
+                      >
+                        {t(row.pinKind === "important" ? "zhiyu.topics.badgeImportant" : "zhiyu.topics.badgeConclusion")}
+                      </span>
+                    ) : null}
+                  </div>
                   {/* Markdown, not pre-wrap: agents answer in Markdown and the
                       room used to show its raw syntax (zhiyu-room-attachments). */}
                   <RoomMessageBody text={row.kind === "agent" ? row.content.replace(/\r\n/g, "\n").replace(/\n{2,}/g, "\n") : row.content} />
@@ -1054,6 +1210,55 @@ export function ZhiyuRoomPage() {
                         >
                           {decisionBusy === row.seq ? t("zhiyu.room.decisionSubmitting") : t("zhiyu.room.toDecision")}
                         </Button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  {isTopic && isOwner && row.kind === "agent" && extractSuggestedConclusion(row.content) && !(row.pinned && row.pinKind === "conclusion") ? (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2" data-testid={`zy-suggested-conclusion-${row.seq}`}>
+                      <button
+                        type="button"
+                        data-testid={`zy-adopt-conclusion-${row.seq}`}
+                        data-state={adoptBusy === row.seq ? "loading" : "idle"}
+                        disabled={adoptBusy !== null}
+                        onClick={() => void adoptConclusion(row)}
+                        className="inline-flex min-h-7 items-center rounded-md border border-primary/40 bg-primary/10 px-2 py-1 text-xs font-medium text-primary hover:bg-primary/15 disabled:opacity-50"
+                      >
+                        {adoptBusy === row.seq ? t("zhiyu.topics.adoptingConclusion") : t("zhiyu.topics.adoptConclusion")}
+                      </button>
+                      <span className="text-[11px] text-muted-foreground">{t("zhiyu.topics.suggestedConclusion")}</span>
+                    </div>
+                  ) : null}
+                  {isTopic && isOwner && (row.kind === "human" || row.kind === "agent") && String(row.content ?? "").trim() ? (
+                    <div className="mt-1 flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        data-testid={`zy-pin-${row.seq}`}
+                        onClick={() => void togglePin(row, "conclusion")}
+                        className={`text-xs underline-offset-2 hover:underline ${
+                          row.kind === "agent"
+                            ? "text-muted-foreground hover:text-foreground"
+                            : "text-chat-user-bubble-foreground/65 hover:text-chat-user-bubble-foreground"
+                        }`}
+                      >
+                        {row.pinned
+                          ? row.pinKind === "important"
+                            ? t("zhiyu.topics.unpinImportant")
+                            : t("zhiyu.topics.unpin")
+                          : t("zhiyu.topics.pin")}
+                      </button>
+                      {!row.pinned ? (
+                        <button
+                          type="button"
+                          data-testid={`zy-pin-important-${row.seq}`}
+                          onClick={() => void togglePin(row, "important")}
+                          className={`text-xs underline-offset-2 hover:underline ${
+                            row.kind === "agent"
+                              ? "text-muted-foreground hover:text-foreground"
+                              : "text-chat-user-bubble-foreground/65 hover:text-chat-user-bubble-foreground"
+                          }`}
+                        >
+                          {t("zhiyu.topics.pinImportant")}
+                        </button>
                       ) : null}
                     </div>
                   ) : null}
@@ -1126,6 +1331,16 @@ export function ZhiyuRoomPage() {
             )}
           </div>
         </header>
+
+        {isTopic ? (
+          <TopicPanel
+            roomId={roomId}
+            isOwner={isOwner}
+            refreshKey={topicVersion}
+            onJumpToSeq={jumpToSeq}
+            onTopicUpdated={() => void load()}
+          />
+        ) : null}
 
         {error && <div className="mx-4 mt-2 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
 

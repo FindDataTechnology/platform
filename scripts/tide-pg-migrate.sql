@@ -331,9 +331,22 @@ CREATE TABLE IF NOT EXISTS changes (
     files_union     JSONB NOT NULL DEFAULT '[]',
     created_at      BIGINT NOT NULL,
     updated_at      BIGINT NOT NULL,
-    landed_sha      VARCHAR(64)
+    landed_sha      VARCHAR(64),
+    disposition     VARCHAR(32)
+                    CHECK (disposition IS NULL OR disposition IN ('keep', 'quarantine', 'superseded', 'cancelled')),
+    disposition_reason TEXT,
+    superseded_by   VARCHAR(128),
+    target_story_hash VARCHAR(64),
+    disposition_at  BIGINT
 );
 CREATE INDEX IF NOT EXISTS idx_changes_phase ON changes(phase);
+
+-- 23b. direction evolution columns for databases created before 2026-12-25
+ALTER TABLE changes ADD COLUMN IF NOT EXISTS disposition VARCHAR(32);
+ALTER TABLE changes ADD COLUMN IF NOT EXISTS disposition_reason TEXT;
+ALTER TABLE changes ADD COLUMN IF NOT EXISTS superseded_by VARCHAR(128);
+ALTER TABLE changes ADD COLUMN IF NOT EXISTS target_story_hash VARCHAR(64);
+ALTER TABLE changes ADD COLUMN IF NOT EXISTS disposition_at BIGINT;
 
 -- SQLite 兼容视图：存量代码用 `SELECT name FROM sqlite_master WHERE type='table'`
 CREATE OR REPLACE VIEW sqlite_master AS
@@ -354,3 +367,27 @@ BEGIN
     );
   END LOOP;
 END $$;
+
+-- 24. direction_residue_events (tide-direction-residue)
+-- 方向变化后残留代码/worktree 的可追溯处置台账（append-only）。
+-- 每次 freeze/archive-remove/failed/skipped 动作落一行，关联快照 manifest sha256
+-- 与 refs/tide-residue/<changeId>/<ts> 存档 ref。DDL 与 lib/direction-residue-store.js 保持一致。
+CREATE TABLE IF NOT EXISTS direction_residue_events (
+    id              BIGSERIAL PRIMARY KEY,
+    change_id       VARCHAR(128) NOT NULL,
+    action          VARCHAR(32) NOT NULL CHECK (action IN ('preserve', 'freeze', 'archive-remove', 'skip')),
+    status          VARCHAR(32) NOT NULL,
+    worktree_path   TEXT NOT NULL,
+    branch          TEXT,
+    head_sha        VARCHAR(64),
+    dirty           BOOLEAN NOT NULL DEFAULT FALSE,
+    dirty_files     INTEGER NOT NULL DEFAULT 0,
+    archive_ref     TEXT,
+    snapshot_path   TEXT,
+    snapshot_sha256 VARCHAR(64),
+    plan_file       TEXT,
+    reason          TEXT,
+    detail          JSONB NOT NULL DEFAULT '{}',
+    created_at      BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_direction_residue_change ON direction_residue_events(change_id, created_at DESC);

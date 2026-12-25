@@ -1,27 +1,343 @@
-// Solution projection API (read-only domain details + install state + evidence placeholder).
+// Solution projection API (read-only domain details + install state + ops read model).
 //
-// Reads domain data from the SPA build artifact at WEB_DIST/domains.json.
-// Install state queries the facet's packs.db for active subscriptions.
+// Reads domain data from the SPA build artifact at WEB_DIST/domains.json (or a
+// runtime-mounted DOMAINS_CATALOG_FILE, shared with platform).
+// Install state queries the facet's packs DB for active subscriptions.
+// `/api/solutions/:id/ops` is the generic solution-ops read model: it combines
+// pack-declared toolkits/dashboards from the latest published pack versions
+// (packs schema) with a runtime-mounted per-domain ops config (upstream ops
+// report + public probes). Nothing here is domain-specific; education is only
+// data in solution-ops.json.
 
-import path from "node:path";
 import fs from "node:fs";
+import path from "node:path";
 import { Router } from "express";
 import { openFacetDatabase } from "../lib/facet-pg-store.js";
+import { readDomainsCatalogText } from "../lib/domains-catalog.js";
+import { normalizeToolkits } from "../lib/pack-toolkit-spec.js";
+import { findDashboardDeclaration, normalizeDashboardDeclarations } from "../lib/pack-dashboard-spec.js";
+import { dashboardAssetHeaders, resolveDashboardAssetPath } from "./pack-dashboard-routes.js";
 
-function loadDomains(distDir) {
-  const file = path.join(distDir, "domains.json");
-  if (!fs.existsSync(file)) return [];
-  try {
-    const raw = fs.readFileSync(file, "utf8");
-    const data = JSON.parse(raw);
-    return Array.isArray(data?.domains) ? data.domains : [];
-  } catch {
-    return [];
-  }
+export const SOLUTION_OPS_ENV = "SOLUTION_OPS_FILE";
+export const DEFAULT_SOLUTION_OPS_FILE = "/etc/solution-ops/solution-ops.json";
+
+// Read per request: DOMAINS_CATALOG_FILE (runtime mount) overrides the bundled
+// dist file, so catalog edits take effect without restarting FACET.
+function loadDomains(fallbackFile) {
+  const catalog = readDomainsCatalogText({ fallbackFile });
+  return Array.isArray(catalog?.data?.domains) ? catalog.data.domains : [];
 }
 
 function findDomain(domains, id) {
   return domains.find((d) => d.id === id) ?? null;
+}
+
+function parseJson(value) {
+  if (!value) return null;
+  if (typeof value === "object") return value;
+  try {
+    return JSON.parse(String(value));
+  } catch {
+    return null;
+  }
+}
+
+/** Read the per-domain runtime ops config file; absent/invalid ⇒ null. */
+export function readSolutionOpsConfig(
+  domainId,
+  { file = process.env[SOLUTION_OPS_ENV] || DEFAULT_SOLUTION_OPS_FILE } = {},
+) {
+  if (!file) return null;
+  try {
+    const doc = JSON.parse(fs.readFileSync(file, "utf-8"));
+    const entry = doc?.domains?.[domainId];
+    if (!entry || typeof entry !== "object") return null;
+    return entry;
+  } catch {
+    return null;
+  }
+}
+
+/** Latest published pack row for a domain binding (public/unlisted preferred). */
+function latestPackBy(packsDb, { packId, name }) {
+  if (!packsDb) return null;
+  const sql = packId
+    ? `SELECT p.id AS pack_id, pv.name AS name, pv.version AS version, pv.manifest AS manifest,
+              p.visibility AS visibility, p.unlisted AS unlisted
+         FROM pack_versions pv JOIN packs p ON p.id = pv.pack_id
+        WHERE p.id = ?
+        ORDER BY pv.published_at DESC, pv.version DESC LIMIT 1`
+    : `SELECT p.id AS pack_id, pv.name AS name, pv.version AS version, pv.manifest AS manifest,
+              p.visibility AS visibility, p.unlisted AS unlisted
+         FROM pack_versions pv JOIN packs p ON p.id = pv.pack_id
+        WHERE pv.name = ?
+        ORDER BY CASE WHEN p.visibility = 'public' THEN 0 ELSE 1 END,
+                 COALESCE(p.unlisted, 0) ASC,
+                 pv.published_at DESC, pv.version DESC LIMIT 1`;
+  try {
+    const row = packsDb.prepare(sql).get(packId || name);
+    if (!row) return null;
+    return {
+      packId: String(row.pack_id),
+      name: String(row.name),
+      version: row.version == null ? null : Number(row.version),
+      visibility: row.visibility ?? null,
+      unlisted: row.unlisted == null ? null : Number(row.unlisted),
+      manifest: parseJson(row.manifest),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Resolve latest pack rows for the domain's backing bindings/names. */
+export function lookupDomainPacks(domain, packsDb) {
+  const seen = new Set();
+  const out = [];
+  const push = (row) => {
+    if (!row || seen.has(row.packId)) return;
+    seen.add(row.packId);
+    out.push(row);
+  };
+  const bindings = Array.isArray(domain?.backing?.packBindings) ? domain.backing.packBindings : [];
+  for (const binding of bindings) {
+    if (binding?.packId) push(latestPackBy(packsDb, { packId: binding.packId }));
+    else if (binding?.displayName || binding?.name) {
+      push(latestPackBy(packsDb, { name: binding.displayName || binding.name }));
+    }
+  }
+  for (const name of Array.isArray(domain?.backing?.packs) ? domain.backing.packs : []) {
+    push(latestPackBy(packsDb, { name }));
+  }
+  return out;
+}
+
+/** Project toolkit/dashboard declarations from pack manifests; no secrets/URLs. */
+export function projectPackCapabilities(packRows = [], { domainId = "" } = {}) {
+  const toolkits = [];
+  const dashboards = [];
+  const packs = [];
+  for (const row of packRows) {
+    const manifest = row?.manifest || {};
+    const tks = normalizeToolkits(manifest);
+    const decls = normalizeDashboardDeclarations(manifest);
+    for (const tk of tks) {
+      toolkits.push({
+        packId: row.packId,
+        packName: row.name,
+        version: row.version,
+        ...tk,
+      });
+    }
+    for (const decl of decls) {
+      const section = decl.section || {};
+      // Published-pack hosting: the domain solution page opens the board even
+      // when the pack is not materialized into this standalone FACET (install
+      // is a 壹座 surface). The route serves only files carried inline in the
+      // latest published manifest, under the same sandbox CSP.
+      const href = domainId
+        ? `/api/solutions/${encodeURIComponent(domainId)}/pack-dashboard/${encodeURIComponent(row.packId)}/${encodeURIComponent(decl.id)}/`
+        : decl.legacy
+          ? `/api/pack-dashboard/${encodeURIComponent(row.packId)}/`
+          : `/api/pack-dashboard/${encodeURIComponent(row.packId)}/${encodeURIComponent(decl.id)}/`;
+      dashboards.push({
+        packId: row.packId,
+        packName: row.name,
+        version: row.version,
+        id: decl.id,
+        legacy: decl.legacy === true,
+        title: typeof section.title === "string" && section.title.trim()
+          ? section.title.trim()
+          : (row.name || decl.id),
+        height: Number.isInteger(section.height) ? section.height : null,
+        href,
+      });
+    }
+    packs.push({
+      packId: row.packId,
+      name: row.name,
+      version: row.version,
+      visibility: row.visibility ?? null,
+      toolkits: tks.map((t) => t.id),
+      dashboards: decls.map((d) => d.id),
+    });
+  }
+  return { packs, toolkits, dashboards };
+}
+
+/**
+ * Resolve one asset of a published pack's declared dashboard from the inline
+ * `files` map carried in its manifest. Mirrors the installed-pack host rules:
+ * only declared files within the declared assetsDir, dotfiles/.. refused, and
+ * the exact same sandbox headers (opaque origin, CORS *).
+ */
+export function resolvePublishedDashboardAsset({ manifest, dashboardId = null, urlPath = "" } = {}) {
+  const decl = findDashboardDeclaration(manifest, dashboardId || null);
+  if (!decl) return { ok: false, status: 404, code: "dashboard_undeclared" };
+  const section = decl.section || {};
+  const files = section.files && typeof section.files === "object" && !Array.isArray(section.files)
+    ? section.files
+    : null;
+  if (!files) return { ok: false, status: 404, code: "dashboard_files_missing" };
+  const raw = typeof urlPath === "string" ? urlPath.replace(/^\/+/, "") : "";
+  const assetsDir = typeof section.assetsDir === "string" ? section.assetsDir.replace(/\/+$/, "") : "";
+  const mapped = !raw
+    ? section.entry
+    : assetsDir && (raw === assetsDir || raw.startsWith(`${assetsDir}/`))
+      ? raw
+      : assetsDir ? `${assetsDir}/${raw}` : raw;
+  const resolved = resolveDashboardAssetPath({
+    urlPath: mapped,
+    assetsDir: section.assetsDir,
+    entry: section.entry,
+  });
+  if (!resolved.ok) return resolved;
+  if (!Object.prototype.hasOwnProperty.call(files, resolved.path)) {
+    return { ok: false, status: 404, code: "dashboard_not_found" };
+  }
+  const body = files[resolved.path];
+  if (typeof body !== "string") return { ok: false, status: 404, code: "dashboard_not_found" };
+  return {
+    ok: true,
+    path: resolved.path,
+    rel: resolved.rel,
+    body,
+    headers: dashboardAssetHeaders(resolved.path),
+  };
+}
+
+async function fetchJson(url, { timeoutMs = 8000, fetchImpl = fetch } = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetchImpl(url, {
+      signal: controller.signal,
+      headers: { accept: "application/json" },
+    });
+    const text = await res.text();
+    let body = null;
+    try {
+      body = text ? JSON.parse(text) : null;
+    } catch {
+      body = null;
+    }
+    if (!res.ok) {
+      return { ok: false, status: res.status, error: `HTTP ${res.status}`, body };
+    }
+    return { ok: true, status: res.status, body };
+  } catch (err) {
+    return { ok: false, status: null, error: String(err?.message || err) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function runProbes(probes = [], { fetchImpl = fetch, timeoutMs = 8000 } = {}) {
+  const list = Array.isArray(probes) ? probes : [];
+  return Promise.all(
+    list.map(async (probe) => {
+      const started = Date.now();
+      const expected = Array.isArray(probe.expectStatus)
+        ? probe.expectStatus.map(Number)
+        : [Number(probe.expectStatus ?? 200)];
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), Number(probe.timeoutMs || timeoutMs));
+      try {
+        const res = await fetchImpl(probe.url, { method: "GET", signal: controller.signal });
+        return {
+          id: probe.id || probe.label || probe.url,
+          label: probe.label || probe.id || probe.url,
+          url: probe.url,
+          expectedStatus: expected,
+          httpStatus: res.status,
+          ok: expected.includes(res.status),
+          latencyMs: Date.now() - started,
+        };
+      } catch (err) {
+        return {
+          id: probe.id || probe.label || probe.url,
+          label: probe.label || probe.id || probe.url,
+          url: probe.url,
+          expectedStatus: expected,
+          httpStatus: null,
+          ok: false,
+          latencyMs: Date.now() - started,
+          error: String(err?.message || err),
+        };
+      } finally {
+        clearTimeout(timer);
+      }
+    }),
+  );
+}
+
+/**
+ * Build the generic solution-ops payload (pure over inputs; exported for tests).
+ * `packRows` come from lookupDomainPacks; `config` from solution-ops.json.
+ */
+export async function buildSolutionOps({
+  domainId,
+  packRows = [],
+  config = null,
+  fetchImpl = fetch,
+  now = Date.now(),
+} = {}) {
+  const projected = projectPackCapabilities(packRows, { domainId });
+  // Run upstream ops fetch and public probes concurrently: a cold cluster egress
+  // can take 3-5s per TLS handshake, and sequential awaits made the route exceed
+  // the old 3.5s/4s timeouts under startup load (2026-12-25 prod saw 6/6 aborted).
+  const [upstreamResult, probes] = await Promise.all([
+    config?.opsUrl ? fetchJson(config.opsUrl, { fetchImpl }) : Promise.resolve(null),
+    config?.probes?.length ? runProbes(config.probes, { fetchImpl }) : Promise.resolve([]),
+  ]);
+  const upstream = upstreamResult?.ok && upstreamResult.body ? upstreamResult.body : null;
+  const upstreamError = config?.opsUrl
+    ? (upstream ? null : upstreamResult?.error || "upstream_unavailable")
+    : "no_ops_url_configured";
+  const evaluation = upstream?.evaluation || {
+    available: false,
+    reason: upstreamError,
+  };
+  const monitoring = upstream?.monitoring || {
+    available: false,
+    reason: upstreamError,
+  };
+  const metrics = Array.isArray(upstream?.metrics) ? [...upstream.metrics] : [];
+  if (probes.length > 0) {
+    const okCount = probes.filter((p) => p.ok).length;
+    metrics.unshift({
+      id: "service_probes",
+      label: "公开入口探针",
+      value: `${okCount}/${probes.length} 可达`,
+      status: okCount === probes.length ? "pass" : "fail",
+      threshold: "全部配置探针达到预期 HTTP 状态",
+      source: "solution-ops probes",
+    });
+  }
+  const available = Boolean(config || packRows.length > 0);
+  return {
+    schema: "solution-ops/v1",
+    domain: domainId,
+    generated_at: new Date(now).toISOString(),
+    available,
+    ...(available ? {} : { reason: "no_solution_ops_declared" }),
+    packs: projected.packs,
+    toolkits: projected.toolkits,
+    dashboards: projected.dashboards,
+    evaluation,
+    monitoring,
+    metrics,
+    probes,
+    upstream: config?.opsUrl
+      ? {
+          url: config.opsUrl,
+          ok: Boolean(upstream),
+          status: upstreamResult?.status ?? null,
+          error: upstreamError,
+          generated_at: upstream?.generated_at ?? null,
+        }
+      : null,
+  };
 }
 
 /**
@@ -36,13 +352,10 @@ function findDomain(domains, id) {
 export function registerSolutionRoutes(app, { resolveUser, dataRoot, webDist }) {
   const router = Router();
 
-  // Load domains once at startup (static build artifact, no hot reload needed).
-  // domains.json ships with the SPA bundle at FACET_WEB_DIST — dataRoot is the
-  // PVC and has no web/ subtree, so keying off dataRoot made every lookup 404
-  // on the real deployment while fixture-based tests stayed green.
-  const domains = loadDomains(
-    webDist || path.join(dataRoot, "web", "dist"),
-  );
+  // Fallback is the bundled FACET SPA file; a DOMAINS_CATALOG_FILE runtime
+  // mount (shared with platform) takes precedence and is re-read per request.
+  const fallbackFile = path.join(webDist || path.join(dataRoot, "web", "dist"), "domains.json");
+  const domains = loadDomains(fallbackFile);
 
   let packsDb = null;
   try {
@@ -51,10 +364,73 @@ export function registerSolutionRoutes(app, { resolveUser, dataRoot, webDist }) 
     packsDb = null;
   }
 
+  // ── GET /api/solutions/:id/ops ─────────────────────────────────────────────
+  // Public read model (CORS * so pack dashboards in sandboxed iframe can read
+  // it): pack-declared toolkits/dashboards + configured upstream ops report
+  // (evaluation + monitoring) + live public probes. No credentials/learner data.
+  const opsCache = new Map();
+  router.get("/:id/ops", async (req, res) => {
+    const domain = findDomain(loadDomains(fallbackFile), req.params.id);
+    if (!domain) {
+      return res.status(404).json({ error: "domain not found" });
+    }
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Cache-Control", "public, max-age=15");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+
+    const cacheKey = domain.id;
+    const cached = opsCache.get(cacheKey);
+    if (!req.query?.refresh && cached && Date.now() - cached.at < 15_000) {
+      return res.json(cached.payload);
+    }
+    try {
+      const config = readSolutionOpsConfig(domain.id);
+      const packRows = lookupDomainPacks(domain, packsDb);
+      const payload = await buildSolutionOps({ domainId: domain.id, packRows, config });
+      opsCache.set(cacheKey, { at: Date.now(), payload });
+      res.json(payload);
+    } catch (err) {
+      res.status(500).json({
+        schema: "solution-ops/v1",
+        domain: domain.id,
+        available: false,
+        error: String(err?.message || err).slice(0, 200),
+      });
+    }
+  });
+
+  // ── GET /api/solutions/:id/pack-dashboard/:packId/:dashboardId/* ────────────
+  // Anonymous hosting for dashboards declared by a domain-bound pack's latest
+  // published manifest (`dashboards[].files`). Works without installing the pack
+  // on this standalone FACET; bytes are restricted to declared assets under the
+  // declared assetsDir and served with the same `sandbox allow-scripts` CSP.
+  const publishedDashboardHandler = (req, res) => {
+    try {
+      const domain = findDomain(loadDomains(fallbackFile), req.params.id);
+      if (!domain) return res.status(404).end();
+      const packId = String(req.params.packId ?? "");
+      const dashboardId = String(req.params.dashboardId ?? "") || null;
+      const row = lookupDomainPacks(domain, packsDb).find((p) => p.packId === packId);
+      if (!row) return res.status(404).end();
+      const asset = resolvePublishedDashboardAsset({
+        manifest: row.manifest,
+        dashboardId,
+        urlPath: req.params?.[0] ?? "",
+      });
+      if (!asset.ok) return res.status(asset.status).end();
+      for (const [name, value] of Object.entries(asset.headers)) res.setHeader(name, value);
+      res.status(200).end(Buffer.from(asset.body, "utf8"));
+    } catch {
+      res.status(500).end();
+    }
+  };
+  router.get("/:id/pack-dashboard/:packId/:dashboardId", publishedDashboardHandler);
+  router.get("/:id/pack-dashboard/:packId/:dashboardId/*", publishedDashboardHandler);
+
   // ── GET /api/solutions/:id ──────────────────────────────────────────────────
   // Anonymous read: returns domain detail by id from domains.json.
   router.get("/:id", (req, res) => {
-    const domain = findDomain(domains, req.params.id);
+    const domain = findDomain(loadDomains(fallbackFile), req.params.id);
     if (!domain) {
       return res.status(404).json({ error: "domain not found" });
     }
@@ -69,7 +445,7 @@ export function registerSolutionRoutes(app, { resolveUser, dataRoot, webDist }) 
       return res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
     }
 
-    const domain = findDomain(domains, req.params.id);
+    const domain = findDomain(loadDomains(fallbackFile), req.params.id);
     if (!domain) {
       return res.status(404).json({ error: "domain not found" });
     }

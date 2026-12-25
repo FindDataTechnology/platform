@@ -18,7 +18,7 @@ import { createLaneConfig } from "./lane-config.js";
 const laneCfg = createLaneConfig();
 
 const sha1 = (s) => crypto.createHash("sha1").update(s, "utf8").digest("hex");
-const seatRefFor = (chatKey, imUserId) => `im_${sha1(`${chatKey}:${imUserId}`).slice(0, 12)}`;
+export const seatRefFor = (chatKey, imUserId) => `im_${sha1(`${chatKey}:${imUserId}`).slice(0, 12)}`;
 
 // Rows the group is allowed to hear about. `all_passed` is here for a hard-won
 // reason (2026-11-19): a broadcast round where every seat passes produced 32
@@ -62,6 +62,41 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, se
     return false;
   };
 
+  // Resolve one IM sender to a room seat. Unlinked senders keep the historical
+  // per-chat guest seat; a sender with an owner-scoped identity link is folded
+  // into the SAME user principal as site/widget identify (same member row in
+  // this room, history merged), so one human is one seat across channels.
+  const seatForImSender = ({ roomId, ownerEmail, platform, chatKey, imUserId, senderName }) => {
+    const ref = seatRefFor(chatKey, imUserId);
+    const ensureGuest = () =>
+      store.memberEnsure({
+        roomId,
+        kind: "guest",
+        ref,
+        display: senderName,
+        historyGrant: "join_from",
+        invitedBy: `im:${platform}`,
+      });
+    const link =
+      platform && imUserId && typeof store.identityResolve === "function"
+        ? store.identityResolve({ ownerEmail, channel: `im:${platform}`, externalId: imUserId })
+        : null;
+    if (link && typeof store.memberUnifyWithUser === "function") {
+      const existingGuest = store.memberFor(roomId, "guest", ref);
+      const existingUser = store.memberFor(roomId, "user", link.email);
+      if (!existingGuest && existingUser) return { member: existingUser, ref: existingUser.ref, linked: true };
+      const guest = existingGuest ?? ensureGuest();
+      const unified = store.memberUnifyWithUser({
+        roomId,
+        memberId: guest.id,
+        email: link.email,
+        display: senderName || link.display || link.email,
+      });
+      if (unified) return { member: unified, ref: unified.ref, linked: true };
+    }
+    return { member: ensureGuest(), ref, linked: false };
+  };
+
   const bucket = new Map();
   const take = (key, limit, windowMs) => {
     const now = Date.now();
@@ -94,27 +129,27 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, se
     const platform = String(req.body?.platform ?? "").slice(0, 20);
     const imUserId = String(req.body?.imUserId ?? req.body?.senderName ?? chatKey).slice(0, 200) || senderName;
     if (!take(`ingest:${room.id}:${chatKey}`, 30, 60_000)) return res.status(429).json({ error: "rate limited" });
-    const ref = seatRefFor(chatKey, imUserId);
-    const member = store.memberEnsure({
+    const seat = seatForImSender({
       roomId: room.id,
-      kind: "guest",
-      ref,
-      display: senderName,
-      historyGrant: "join_from",
-      invitedBy: `im:${platform}`,
+      ownerEmail: room.ownerEmail,
+      platform,
+      chatKey,
+      imUserId,
+      senderName,
     });
+    const member = seat.member;
     if (member.state !== "active") store.memberSetState(member.id, "active");
     const { row } = store.messageAppend({
       roomId: room.id,
       kind: "human",
       senderMemberId: member.id,
       content,
-      meta: { im: { platform, chatKey, senderName } },
+      meta: { im: { platform, chatKey, senderName, imUserId } },
     });
     void Promise.resolve(humanMessageHook({ room, member: store.memberById(member.id), message: row })).catch((err) =>
       console.error(`[zhiyu:im-bridge] router failed for ${room.id}:`, err),
     );
-    res.json({ seq: row.seq, member: { ref, display: senderName } });
+    res.json({ seq: row.seq, member: { ref: seat.ref, display: senderName } });
   });
 
   // Outbound read face: bot-scoped replay of the room's answer stream. Rows
@@ -136,6 +171,38 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, se
     // outbound tick silently believing there was nothing to send.
     const window = store.messagesAfter(room.id, after, { viewerMemberId: null, limit: 1000 });
     const watermark = window.reduce((m, r) => Math.max(m, Number(r.seq) || 0), after);
+    // Destination routing: a room can carry several channels (multiple IM
+    // groups, web widget, site members). A bot polling for its chatKey must
+    // only receive answers whose trigger line came from THAT chat; otherwise
+    // one group hears another group's private exchange (cross-talk). Rows with
+    // no chatKey (legacy cells) keep the historical whole-room stream.
+    const chatKeyFilter = String(req.query.chatKey ?? "").trim().slice(0, 200);
+    const bySeq = new Map(window.map((m) => [m.seq, m]));
+    const originCache = new Map();
+    const directChatKey = (m) => {
+      const meta = m && typeof m.meta === "object" ? m.meta : null;
+      const k = meta?.im?.chatKey ?? meta?.chatKey ?? meta?.originChatKey ?? null;
+      return k ? String(k) : null;
+    };
+    const originChatKeyOf = (m) => {
+      const direct = directChatKey(m);
+      if (direct) return direct;
+      let seq = Number(m?.replyToSeq) || 0;
+      const seen = new Set();
+      for (let hops = 0; seq && hops < 20 && !seen.has(seq); hops += 1) {
+        seen.add(seq);
+        if (originCache.has(seq)) return originCache.get(seq);
+        const parent = bySeq.get(seq) ?? (typeof store.messageAt === "function" ? store.messageAt(room.id, seq) : null);
+        if (!parent) return null;
+        const key = directChatKey(parent);
+        if (key) {
+          originCache.set(seq, key);
+          return key;
+        }
+        seq = Number(parent.replyToSeq) || 0;
+      }
+      return null;
+    };
     const rows = window
       .filter((m) => m.visibility === "shared")
       // Both non-chat kinds reach a group: the router writes round outcomes as
@@ -148,6 +215,7 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, se
           ((m.kind === "system" || m.kind === "event") && echoEvents().has(String(m.meta?.event ?? ""))),
       )
       .filter((m) => !(m.meta && typeof m.meta === "object" && m.meta.im))
+      .filter((m) => !chatKeyFilter || originChatKeyOf(m) === chatKeyFilter)
       .map((m) => {
         const sender = m.senderMemberId ? members.get(m.senderMemberId) : null;
         return {
@@ -269,27 +337,27 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, se
     // arrives before its seats would be routed to nobody and answered by
     // nobody — the exact silence this is here to prevent.
     await seeder?.current?.seat(account, room);
-    const ref = seatRefFor(chatKey, imUserId);
-    const member = store.memberEnsure({
+    const seat = seatForImSender({
       roomId: room.id,
-      kind: "guest",
-      ref,
-      display: senderName,
-      historyGrant: "join_from",
-      invitedBy: `im:${platform}`,
+      ownerEmail: room.ownerEmail,
+      platform,
+      chatKey,
+      imUserId,
+      senderName,
     });
+    const member = seat.member;
     if (member.state !== "active") store.memberSetState(member.id, "active");
     const { row } = store.messageAppend({
       roomId: room.id,
       kind: "human",
       senderMemberId: member.id,
       content,
-      meta: { im: { platform, chatKey, senderName }, accountId: account.id },
+      meta: { im: { platform, chatKey, senderName, imUserId }, accountId: account.id },
     });
     void Promise.resolve(humanMessageHook({ room, member: store.memberById(member.id), message: row })).catch((err) =>
       console.error(`[zhiyu:im-bridge] router failed for ${room.id}:`, err),
     );
-    res.json({ seq: row.seq, roomId: room.id, member: { ref, display: senderName } });
+    res.json({ seq: row.seq, roomId: room.id, member: { ref: seat.ref, display: senderName } });
   });
 
   // Open-or-reuse for an account: a live room this account opened that already

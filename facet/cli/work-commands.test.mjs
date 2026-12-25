@@ -902,3 +902,349 @@ test("facet work up: SIGTERM while a tick is in flight waits for the tick and st
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+// ── Fleet mode through the CLI: --node / --capabilities / nodes ─────────────
+
+test("facet work --node: two nodes tick the same root — per-node tick leases, the task runs once; `nodes` lists both", async () => {
+  const root = tempRoot();
+  try {
+    const rootFlag = ["--root", root];
+    const decl = makeDeps({ harnessAvailability: { available: true }, openSession: async () => fakeSession({ text: "fleet ok" }) });
+    const rcDecl = await workMain(["declare", "--card", JSON.stringify(card("fleet-one", { cadence: recurringCadence() })), "--now", T0_ISO, ...rootFlag], decl.deps);
+    assert.equal(rcDecl, 0, decl.errors.join("\n"));
+
+    const slowDeps = (logs, errors) => ({
+      env: {},
+      harnessAvailability: { available: true },
+      openSession: async () => fakeSession({ text: "fleet ok", delayMs: 100 }),
+      log: (line) => logs.push(String(line)),
+      logError: (line) => errors.push(String(line)),
+    });
+    const logsA = []; const logsB = []; const errA = []; const errB = [];
+    const [rcA, rcB] = await Promise.all([
+      workMain(["tick", "--once", "--now", iso(T0 + MIN), "--node", "win-a", "--capabilities", "windows,git", ...rootFlag], slowDeps(logsA, errA)),
+      workMain(["tick", "--once", "--now", iso(T0 + MIN), "--node", "win-b", "--capabilities", "windows", ...rootFlag], slowDeps(logsB, errB)),
+    ]);
+    assert.equal(rcA, 0, errA.join("\n"));
+    assert.equal(rcB, 0, errB.join("\n"));
+    const payloads = [payloadOf(logsA), payloadOf(logsB)];
+    assert.ok(payloads.every((p) => p.ok === true), `each node has its own tick lease (no cross-node BUSY): ${JSON.stringify(payloads)}`);
+    assert.equal(payloads[0].node, "win-a");
+    assert.equal(payloads[1].node, "win-b");
+    const settled = payloads.flatMap((p) => p.settled).filter((item) => !item.skipped);
+    assert.equal(settled.length, 1, "exactly one node settled the task");
+    assert.equal(settled[0].state, "committed");
+    assert.equal(payloads.flatMap((p) => p.triggers).length, 1);
+
+    const store = createWorkStore({ dir: path.join(root, "work") });
+    try {
+      assert.equal(store.listRecords("run", { taskId: "fleet-one" }).length, 1);
+      assert.equal(store.listRecords("ledger", { taskId: "fleet-one" }).length, 1);
+    } finally {
+      store.close();
+    }
+
+    const nodesOut = makeDeps({ env: {} });
+    const rcNodes = await workMain(["nodes", "--json", "--now", iso(T0 + MIN + 1000), ...rootFlag], nodesOut.deps);
+    assert.equal(rcNodes, 0, nodesOut.errors.join("\n"));
+    const nodesPayload = payloadOf(nodesOut.logs);
+    assert.equal(nodesPayload.count, 2);
+    const a = nodesPayload.nodes.find((n) => n.nodeId === "win-a");
+    assert.deepEqual(a.capabilities, ["git", "windows"]);
+    assert.equal(a.status, "online");
+    assert.equal(a.heartbeatAt, T0 + MIN);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("facet work --store: a shared PG ledger carries declare → node tick → ledger read across CLI calls", { skip: process.env.FACET_WORK_STORE_TEST_URL ? false : "FACET_WORK_STORE_TEST_URL not set — postgres not exercised" }, async () => {
+  const url = process.env.FACET_WORK_STORE_TEST_URL;
+  const space = `fleet-cli-${process.pid}-${Date.now().toString(36)}`;
+  const taskId = `fleet-pg-${process.pid}-${Date.now().toString(36)}`;
+  const flags = ["--store", url, "--space", space];
+  const deps = makeDeps({ harnessAvailability: { available: true }, openSession: async () => fakeSession({ text: "pg ok" }) });
+  const rcDecl = await workMain(["declare", "--card", JSON.stringify(card(taskId, { cadence: { at: iso(T0 + MIN) } })), "--now", T0_ISO, ...flags], deps.deps);
+  assert.equal(rcDecl, 0, deps.errors.join("\n"));
+  assert.equal(payloadOf(deps.logs).backend, "postgres");
+
+  const tickDeps = makeDeps({ harnessAvailability: { available: true }, openSession: async () => fakeSession({ text: "pg ok" }) });
+  const rcTick = await workMain(["tick", "--once", "--now", iso(T0 + MIN), "--node", "win-xinru2", "--capabilities", "windows,harness", ...flags], tickDeps.deps);
+  assert.equal(rcTick, 0, tickDeps.errors.join("\n"));
+  const tick = payloadOf(tickDeps.logs);
+  assert.equal(tick.ok, true);
+  assert.equal(tick.backend, "postgres");
+  assert.deepEqual(tick.settled.map((item) => [item.taskId, item.state]), [[taskId, "committed"]]);
+
+  // A second connection (another machine's view) reads the same ledger.
+  const store = createWorkStore({ url });
+  try {
+    assert.equal(store.getTask(taskId).state, "committed");
+    const run = store.listRecords("run", { taskId });
+    assert.equal(run.length, 1);
+    const node = store.getNode("win-xinru2");
+    assert.ok(node && node.capabilities.includes("windows"));
+  } finally {
+    store.close();
+  }
+});
+// ── steward-duty executor (openspec: facet-work-duty-executor 1.2) ──────────
+// The duty executor ships BESIDE the plain harness one and is selected by
+// `requires.capabilities`, not by card shape: a card declaring
+// capabilities=["steward-duty"] must land on it, and a plain prompt card must
+// keep landing on "harness" without ever touching the duty seam.
+
+function dutyPack(dir, { withPlanner = true } = {}) {
+  const packDir = path.join(dir, "duty-pack");
+  fs.mkdirSync(packDir, { recursive: true });
+  const agents = [
+    ...(withPlanner ? [{
+      id: "planner",
+      name: "值守规划岗",
+      persona: "你是值守规划岗：只读巡检，只输出 JSON 判词。",
+      serving: { card: { skills: [{ id: "watch.observe" }, { id: "watch.report" }] } },
+    }] : []),
+    { id: "steward", name: "主理人", persona: "你是主理人。", serving: { card: { skills: [{ id: "watch.escalate" }] } } },
+  ];
+  fs.writeFileSync(path.join(packDir, "manifest.json"), JSON.stringify({
+    id: "duty-pack", name: "值守包", version: "1.0.0", agents, skills: [], mcpServers: [],
+  }, null, 2));
+  return packDir;
+}
+
+function dutyVerdict(status = "healthy") {
+  return {
+    status,
+    summary: status === "healthy" ? "泵心跳新鲜" : "泵心跳 16 分钟未更新",
+    evidence: [{ command: "read pump.heartbeat", result: "age=120ms" }],
+    changes: [],
+    escalate: status === "issue" ? { to: "steward", reason: "泵可能停摆", options: ["重启泵"] } : null,
+    needsUserDecision: status === "issue",
+  };
+}
+
+function dutyCard(id, { cwd, pack } = {}) {
+  return {
+    schema: "run-card/1",
+    id,
+    // the kernel's run-card contract requires input.prompt on every card; a
+    // duty card carries both and the executor turns the ROUND's duty prompt.
+    input: { prompt: "tide-watch 值守：只读巡检并按 runbook 输出 JSON 判词", duty: { duty: "tide-watch", pack, fixture: { heartbeatAgeMs: 120, diskFreeGb: 14 } }, cwd },
+    requires: { kinds: ["harness"], capabilities: ["steward-duty"] },
+    acceptance: [{ id: "dutied", kind: "command-succeeds" }],
+    budget: {},
+    deadline: { seconds_max: 60 },
+    allowed_harnesses: [],
+  };
+}
+
+test("facet work: duty card runs on the built-in steward-duty executor and commits on the verdict", async () => {
+  const root = tempRoot("facet-work-duty-cli-");
+  try {
+    const reports = path.join(root, "reports");
+    const pack = dutyPack(root);
+    const verdict = dutyVerdict("healthy");
+    const cardDoc = dutyCard("duty-life", { cwd: root, pack });
+
+    const calls = { ctxs: [] };
+    const base = {
+      harnessAvailability: { available: true, source: "test" },
+      env: { STEWARD_DUTY_REPORT_DIR: reports },
+      dutyOpenSession: async (ctx) => {
+        calls.ctxs.push(ctx);
+        return {
+          chat: { ok: true, exitCode: 0, elapsedMs: 5, harness: "fake" },
+          session: { async turn() { return { text: JSON.stringify(verdict), stopReason: "end_turn" }; } },
+        };
+      },
+      // the plain seam must NOT be used for a duty card
+      openSession: async () => { throw new Error("plain harness executor was chosen for a duty card"); },
+    };
+    const rootFlag = ["--root", root];
+
+    const setup = makeDeps(base);
+    const rcDecl = await workMain(["declare", "--card", JSON.stringify(cardDoc), "--now", T0_ISO, ...rootFlag], setup.deps);
+    assert.equal(rcDecl, 0, JSON.stringify(setup.errors));
+    assert.equal(payloadOf(setup.logs).task.id, "duty-life");
+
+    const run = makeDeps(base);
+    const rcRun = await workMain(["run-now", "duty-life", "--now", iso(T0 + 30_000), ...rootFlag], run.deps);
+    assert.equal(rcRun, 0, JSON.stringify(run.errors));
+    const ran = payloadOf(run.logs);
+    assert.equal(ran.ok, true);
+    assert.equal(ran.state, "committed");
+    assert.equal(ran.verdict, "pass");
+    assert.equal(ran.executor, "steward-duty", "the duty card landed on the steward-duty executor");
+    assert.equal(calls.ctxs.length, 1);
+    assert.match(calls.ctxs[0].prompt, /值守任务/);
+
+    // one auditable report on disk, and the ledger names the same executor
+    const reportFiles = fs.readdirSync(reports).filter((f) => f.endsWith(".json"));
+    assert.equal(reportFiles.length, 1, `expected one duty report, got ${reportFiles.join(",")}`);
+    const report = JSON.parse(fs.readFileSync(path.join(reports, reportFiles[0]), "utf8"));
+    assert.equal(report.schema, "steward-duty-report/1");
+    assert.equal(report.planned.assignee.id, "planner");
+    assert.equal(report.verdict.status, "healthy");
+
+    const led = makeDeps();
+    const rcLed = await workMain(["ledger", "--task", "duty-life", ...rootFlag], led.deps);
+    assert.equal(rcLed, 0);
+    const ledgerRow = payloadOf(led.logs).ledger[0];
+    assert.equal(ledgerRow.executor, "steward-duty");
+    assert.equal(ledgerRow.kind, "harness");
+    assert.equal(ledgerRow.outcome, "pass");
+    assert.match(String(ledgerRow.output), /^\[healthy\] 泵心跳新鲜/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("facet work: issue verdict commits (execution succeeded) and is never rewritten to healthy", async () => {
+  const root = tempRoot("facet-work-duty-cli-");
+  try {
+    const reports = path.join(root, "reports");
+    const pack = dutyPack(root);
+    const issue = dutyVerdict("issue");
+    const base = {
+      harnessAvailability: { available: true, source: "test" },
+      env: { STEWARD_DUTY_REPORT_DIR: reports },
+      dutyOpenSession: async () => ({
+        chat: { ok: true, exitCode: 0, elapsedMs: 5, harness: "fake" },
+        session: { async turn() { return { text: JSON.stringify(issue), stopReason: "end_turn" }; } },
+      }),
+    };
+    const rootFlag = ["--root", root];
+
+    const setup = makeDeps(base);
+    const rc = await workMain(["declare", "--card", JSON.stringify(dutyCard("duty-issue", { cwd: root, pack })), "--now", T0_ISO, ...rootFlag], setup.deps);
+    assert.equal(rc, 0, JSON.stringify(setup.errors));
+
+    const run = makeDeps(base);
+    const rcRun = await workMain(["run-now", "duty-issue", "--now", iso(T0 + 30_000), ...rootFlag], run.deps);
+    assert.equal(rcRun, 0, JSON.stringify(run.errors));
+    const ran = payloadOf(run.logs);
+    assert.equal(ran.state, "committed", "issue is an execution success");
+    assert.equal(ran.executor, "steward-duty");
+
+    const reportFiles = fs.readdirSync(reports).filter((f) => f.endsWith(".json"));
+    assert.equal(reportFiles.length, 1);
+    const report = JSON.parse(fs.readFileSync(path.join(reports, reportFiles[0]), "utf8"));
+    assert.equal(report.verdict.status, "issue");
+    assert.deepEqual(report.verdict.output.escalate, issue.escalate);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("facet work: a duty card with no eligible role fails before opening a session (predicate_failed)", async () => {
+  const root = tempRoot("facet-work-duty-cli-");
+  try {
+    const reports = path.join(root, "reports");
+    const pack = dutyPack(root, { withPlanner: false });
+    const calls = { ctxs: [] };
+    const base = {
+      harnessAvailability: { available: true, source: "test" },
+      env: { STEWARD_DUTY_REPORT_DIR: reports },
+      dutyOpenSession: async (ctx) => { calls.ctxs.push(ctx); throw new Error("must not be opened"); },
+    };
+    const rootFlag = ["--root", root];
+
+    const setup = makeDeps(base);
+    const rc = await workMain(["declare", "--card", JSON.stringify(dutyCard("duty-norole", { cwd: root, pack })), "--now", T0_ISO, ...rootFlag], setup.deps);
+    assert.equal(rc, 0, JSON.stringify(setup.errors));
+
+    const run = makeDeps(base);
+    const rcRun = await workMain(["run-now", "duty-norole", "--now", iso(T0 + 30_000), ...rootFlag], run.deps);
+    assert.equal(rcRun, 0, JSON.stringify(run.errors));
+    const ran = payloadOf(run.logs);
+    assert.equal(ran.ok, true);
+    assert.equal(ran.verdict, "fail", "NO_ELIGIBLE_ROLE is not a pass");
+    assert.equal(ran.state, "predicate_failed");
+    assert.equal(ran.executor, "steward-duty");
+    assert.equal(calls.ctxs.length, 0, "no ACP session for a role that does not exist");
+    assert.equal(fs.existsSync(reports), false, "no report without a verdict");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("facet work: a plain input.prompt harness card still uses the harness executor and never touches the duty seam", async () => {
+  const root = tempRoot("facet-work-duty-cli-");
+  try {
+    const calls = { turns: [] };
+    const dutyCalls = { ctxs: [] };
+    const base = {
+      harnessAvailability: { available: true, source: "test" },
+      openSession: async () => fakeSession({ text: "plain ok", calls }),
+      dutyOpenSession: async (ctx) => { dutyCalls.ctxs.push(ctx); throw new Error("duty seam used for a plain card"); },
+    };
+    const rootFlag = ["--root", root];
+
+    const setup = makeDeps(base);
+    const rc = await workMain(["declare", "--card", JSON.stringify(card("plain-card")), "--now", T0_ISO, ...rootFlag], setup.deps);
+    assert.equal(rc, 0, JSON.stringify(setup.errors));
+
+    const run = makeDeps(base);
+    const rcRun = await workMain(["run-now", "plain-card", "--now", iso(T0 + 30_000), ...rootFlag], run.deps);
+    assert.equal(rcRun, 0, JSON.stringify(run.errors));
+    const ran = payloadOf(run.logs);
+    assert.equal(ran.state, "committed");
+    assert.equal(ran.executor, "harness", "plain cards keep the original executor");
+    assert.equal(calls.turns.length, 1);
+    assert.equal(calls.turns[0].prompt, "say ok");
+    assert.equal(dutyCalls.ctxs.length, 0, "the duty seam is never opened for a plain card");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("facet work CLI e2e: a duty card through facet.js opens a pack+role ACP session and commits", () => {
+  const root = tempRoot("facet-work-duty-e2e-");
+  try {
+    const home = path.join(root, "home");
+    const reports = path.join(root, "reports");
+    fs.mkdirSync(home, { recursive: true });
+    const pack = dutyPack(root);
+    const verdict = dutyVerdict("healthy");
+    // The repo's fake ACP agent: no network, no model. The pack declares no
+    // mcpServers, so the reply text is exactly FAKE_ACP_REPLY.
+    const spec = JSON.stringify({ command: process.execPath, args: [FAKE_AGENT, "--mode=normal"] });
+    const env = {
+      FACET_ROOT: root,
+      HOME: home,
+      FACET_HOME: home,
+      PLATFORM_DATA_DIR: path.join(root, "platform"),
+      FACET_WORK_ACP_SPEC: spec,
+      FAKE_ACP_REPLY: JSON.stringify(verdict),
+      STEWARD_DUTY_REPORT_DIR: reports,
+    };
+
+    const decl = runCli(["work", "declare", "--card", JSON.stringify(dutyCard("duty-e2e", { cwd: root, pack })), "--now", T0_ISO], { env });
+    assert.equal(decl.code, 0, decl.stderr);
+
+    const run = runCli(["work", "run-now", "duty-e2e", "--json", "--now", iso(T0 + MIN)], { env });
+    assert.equal(run.code, 0, run.stderr);
+    const ran = lastJson(run.stdout);
+    assert.equal(ran.ok, true);
+    assert.equal(ran.state, "committed", `expected committed, got ${JSON.stringify(ran)}`);
+    assert.equal(ran.verdict, "pass");
+    assert.equal(ran.executor, "steward-duty", "facet.js hands the duty card to the steward-duty executor");
+
+    const reportFiles = fs.readdirSync(reports).filter((f) => f.endsWith(".json"));
+    assert.equal(reportFiles.length, 1, `expected one report, got ${reportFiles.join(",")}`);
+    const report = JSON.parse(fs.readFileSync(path.join(reports, reportFiles[0]), "utf8"));
+    assert.equal(report.schema, "steward-duty-report/1");
+    assert.equal(report.planned.assignee.id, "planner");
+    assert.equal(report.verdict.status, "healthy");
+    assert.equal(report.chat.ok, true);
+
+    // the pack+role context really reached the CLI path: the session ran the
+    // planner's duty prompt (the round builds it, not the card's input.prompt)
+    const shown = runCli(["work", "show", "duty-e2e", "--json"], { env });
+    assert.equal(shown.code, 0, shown.stderr);
+    const task = lastJson(shown.stdout).task;
+    assert.equal(task.lastRunState, "committed");
+    assert.equal(task.card.input.prompt.startsWith("tide-watch 值守"), true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
