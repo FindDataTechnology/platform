@@ -6,14 +6,14 @@
   "domain": "gov-politics",
   "kind": "external",
   "owner": "gov-politics",
-  "mode": "shadow",
+  "mode": "enforce",
   "rollout": {
-    "stage": "shadow",
+    "stage": "enforce",
     "since": "2026-12-25",
     "target": "enforce"
   },
   "identity": {
-    "require": false,
+    "require": true,
     "audience": "zhengxin"
   },
   "upstream": {

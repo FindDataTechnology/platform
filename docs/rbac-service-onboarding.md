@@ -184,7 +184,7 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 | `paper-trading` | securities-trading | external | shadow | 43（账户/订单/策略/分组/行情） | `fd-paper-trading` 43/43（`prefixMode=all` 补 `/api/v1`） |
 | `lex` | serious-text / legal-text | external | shadow | 68（控制台/后台/计量/分发/案件/电子签） | `fd-lex` 68/68（APIRouter 前缀自动补全） |
 | `shilun` | serious-text / legal-text | external | shadow | 16（公文/核验/校对/检索） | `fd-shilun` 16/16 |
-| `zhengxin` | gov-politics | external | shadow | 20（理解卡/闭环/态势/判断） | `fd-zhengxin` 20/20 |
+| `zhengxin` | gov-politics | external | **enforce**（2026-12-25） | 20（理解卡/闭环/态势/判断） | `fd-zhengxin` 20/20（FastAPI）；`identity.require=true` |
 | `zhesi` | gov-politics | external | shadow | 20（立场卡/综合/循环/契约） | `fd-zhesi` 20/20 |
 | `juchuang` | video-creation / video-generation | external | **enforce**（2026-12-25） | 77（剧本/流水线/账本/质量/内核） | `fd-juchuang` 77/77（FastAPI）；`identity.require=true` |
 | `wanxing` | wanxing / wanxing-runtime | external | shadow | 86（对话/控制台/部署/任务/A2A/设备/邮箱） | `fd-wanxing` 86/86 |
@@ -274,6 +274,21 @@ ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用
   - 无 RBAC 凭证 POST → 401 `RBAC_IDENTITY_REQUIRED`；
   - 撤销 `juchuang-viewer-get-api-v1-screenplay-projects` → 下一 GET 403；重新 POST 同 ID → 下一 GET 200 allow。
 - 当前 enforce 覆盖：`erp`、`agriculture`、`restaurant`、`hotel`、`shop-directory`、`knowledge`、`juchuang` 共 7/20。
+
+### 6.7 独立仓 enforce 试点：政心 fd-zhengxin（2026-12-25）
+
+`fd-zhengxin` 是带业务 Bearer 鉴权与个人层 SQLite 的 FastAPI 服务，验证「读 + 写状态变更」的 enforce 闭环：
+
+- 真实上游：`uvicorn fd_zhengxin_api.main:app --host 127.0.0.1 --port 8106`，`FDZX__DB=/tmp/zhengxin-rbac-pilot/personal.db`，`FDZX__AUTH_DEV_TOKENS=token1=user_a`；`rbac-proxy` 3197。
+- 策略落库：`plan --service zhengxin` 写入 48 条角色策略（viewer 9 / operator 19 / admin 20）。
+- shadow 观察：viewer `GET /api/v1/me` 200 allow；viewer `PUT /api/v1/judgment/prefs {"statistical":false}` 转发且 200 + `x-rbac-verdict=deny, x-rbac-mode=shadow`（偏好真实变 false）；operator PUT `{"personal":false}` 200 allow 且偏好变 false。
+- 切 enforce 后：
+  - viewer GET me 200 allow（`{"user_id":"user_a"}`）；
+  - viewer PUT prefs `{"means":false}` → 403 `RBAC_DENIED`；再查偏好仍 `means=true`；
+  - operator PUT prefs `{"personal":true}` → 200 allow；再查 `personal=true`；
+  - 无 RBAC 凭证 GET → 401 `RBAC_IDENTITY_REQUIRED`；
+  - 撤销 `zhengxin-viewer-get-api-v1-me` → 下一 GET 403；重新 POST 同 ID → 下一 GET 200 allow。
+- 当前 enforce 覆盖：`erp`、`agriculture`、`restaurant`、`hotel`、`shop-directory`、`knowledge`、`juchuang`、`zhengxin` 共 8/20。
 
 ## 7. 复跑命令
 

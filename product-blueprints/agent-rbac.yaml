@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 15
+version: 16
 updated: 2026-12-25
 
 vision: >-
@@ -528,6 +528,28 @@ user_stories:
         when: 跑 onboarding check
         then: "RBAC_ONBOARDING_CHECK OK services=20 actions=1016 errors=0 warnings=0，enforce 覆盖至少 7 个（含 juchuang）"
 
+  - id: us-rbac-zhengxin-enforce
+    title: 政心 fd-zhengxin 个人层状态写接口复用 RBAC 代理切 enforce
+    as_a: r-owner
+    i_want: 在带业务 Bearer 鉴权与个人层 SQLite 的真实服务上验证「读 allow、未授权写 403 且状态不变、授权写 200 落库」
+    so_that: 证明代理 enforce 对状态写接口和业务鉴权层都成立，不靠只读探活冒充实证
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: 真实 fd-zhengxin（8106，临时 personal.db，dev token）与 rbac-proxy 3197
+        when: 落库 48 条角色策略（viewer 9/operator 19/admin 20）并保持 shadow 跑读写
+        then: "viewer GET me 200 allow；viewer PUT judgment/prefs 转发且 200 + x-rbac-verdict=deny、x-rbac-mode=shadow 且偏好真实变更；operator PUT 200 allow"
+      - id: A2
+        given: 清单切 mode/rollout.stage=enforce、identity.require=true
+        when: 跑授权读、未授权写、授权写与撤销恢复
+        then: "viewer GET me 200 allow；viewer PUT prefs 403 RBAC_DENIED 且再查偏好不变；operator PUT prefs 200 且再查偏好更新；无 RBAC 凭证 401 RBAC_IDENTITY_REQUIRED；撤销读策略下一 GET 403、恢复同 ID 下一 GET 200"
+      - id: A3
+        given: 全部 20 份服务清单
+        when: 跑 onboarding check
+        then: "RBAC_ONBOARDING_CHECK OK services=20 actions=1016 errors=0 warnings=0，enforce 覆盖至少 8 个（含 zhengxin）"
+
 history:
   - version: 1
     date: 2026-12-18
@@ -574,3 +596,6 @@ history:
   - version: 15
     date: 2026-12-25
     note: 带业务 Bearer 鉴权的剧创 fd-juchuang（FastAPI，临时 SQLite）切 enforce：真实上游 8105 + rbac-proxy 3196；189 条角色策略（viewer 39/operator 73/admin 77）；shadow 观察后切 enforce；实证 viewer 读 200、viewer 写 403 且项目不新增、operator 写 201 落库、无 RBAC 凭证 401、撤销即拒/恢复即放行。enforce 覆盖 7/20，其余 13 服务仍 shadow。
+  - version: 16
+    date: 2026-12-25
+    note: 政心 fd-zhengxin（FastAPI + 个人层 SQLite + dev token）切 enforce：真实上游 8106 + rbac-proxy 3197；48 条角色策略（viewer 9/operator 19/admin 20）；shadow 观察后切 enforce；实证 viewer 读 200、viewer PUT prefs 403 且偏好不变、operator PUT prefs 200 且偏好更新、无 RBAC 凭证 401、撤销即拒/恢复即放行。enforce 覆盖 8/20，其余 12 服务仍 shadow。

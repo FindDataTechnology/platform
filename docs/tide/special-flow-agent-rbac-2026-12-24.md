@@ -222,3 +222,10 @@
 2. **策略与 shadow**：`plan` 写 189 条策略（viewer 39 / operator 73 / admin 77）；viewer GET projects 200 allow；viewer POST projects 转发且 201 + `x-rbac-verdict=deny, x-rbac-mode=shadow`（影子建 `shadow-blocked-jc`）；operator POST 201 allow（`shadow-allowed-jc`）。
 3. **切 enforce + 实证**：viewer GET 200 allow（2 条）；viewer POST 403 `RBAC_DENIED` 且再查仍 2 条；operator POST 201（`enforce-allowed-jc`）且再查 3 条；无 RBAC 凭证 POST 401 `RBAC_IDENTITY_REQUIRED`；撤销 `juchuang-viewer-get-api-v1-screenplay-projects` 下一 GET 403、恢复同 ID 下一 GET 200。
 4. **覆盖与验证**：onboarding check 20 服务 / 1016 动作 0 错，enforce 7/20；`node --test test/rbac-*.test.mjs` 85/85；蓝图 v15 通过 strict。
+
+## 2026-12-25 第十六轮：政心 fd-zhengxin 个人层状态写接口完成 shadow → enforce
+
+1. **真实上游**：`fd-zhengxin`（FastAPI + 个人层 SQLite）跑在 8106，`FDZX__DB=/tmp/zhengxin-rbac-pilot/personal.db`、`FDZX__AUTH_DEV_TOKENS=token1=user_a`；`rbac-proxy` 3197。
+2. **策略与 shadow**：`plan` 写 48 条策略（viewer 9 / operator 19 / admin 20）；viewer GET me 200 allow；viewer PUT `judgment/prefs {"statistical":false}` 转发且 200 + `x-rbac-verdict=deny, x-rbac-mode=shadow`（偏好真实变 false）；operator PUT `{"personal":false}` 200 allow。
+3. **切 enforce + 实证**：viewer GET me 200 allow；viewer PUT prefs `{"means":false}` 403 `RBAC_DENIED` 且再查偏好仍 `means=true`；operator PUT prefs `{"personal":true}` 200 且再查 `personal=true`；无 RBAC 凭证 GET 401 `RBAC_IDENTITY_REQUIRED`；撤销 `zhengxin-viewer-get-api-v1-me` 下一 GET 403、恢复同 ID 下一 GET 200。
+4. **覆盖与验证**：onboarding check 20 服务 / 1016 动作 0 错，enforce 8/20；RBAC+team 90/90；replay 31/31；蓝图 v16 通过 strict。
