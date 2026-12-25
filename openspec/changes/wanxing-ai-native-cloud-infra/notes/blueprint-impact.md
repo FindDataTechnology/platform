@@ -2,12 +2,12 @@
 
 - 命令：`node scripts/tide-blueprint.mjs triage --from origin/main --to HEAD`
 - 工作区：`/Users/chengsishi/finddata/paas-tide-wanxing-cloud-infra-wt`（分支 `blueprint/wanxing-ai-native-cloud-infra-20261225`）
-- 对比：`origin/main` `2c335d5` → `HEAD` `3320516`（已 rebase 到最新 origin/main 后重跑；未 rebase 前因 origin/main 前进 2 个法律域蓝图提交而误报过 C 档，已排除）
+- 对比：`origin/main` `3a114f8` → `HEAD` `52aba7a`（已 rebase 到最新 origin/main 后复跑；未 rebase 前曾因 origin/main 前进而误报过 C 档，已排除）
 
 ## 实跑输出（2026-12-25）
 
 ```
-blueprint triage  origin/main → HEAD  (2c335d5..3320516)
+blueprint triage  origin/main → HEAD  (3a114f8..52aba7a)
   档位 A 增补 · requiresChange: no
   理由 additive-only
   故事 +5 ~0 -0（rename 候选覆盖 0） · 基线 495 · 改动比例 0.00
