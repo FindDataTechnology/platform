@@ -4,6 +4,13 @@
 - 工作区：`/Users/chengsishi/finddata/paas-tide-wanxing-cloud-infra-wt`（分支 `blueprint/wanxing-ai-native-cloud-infra-20261225`）
 - 对比：`origin/main` `3a114f8` → `HEAD` `52aba7a`（已 rebase 到最新 origin/main 后复跑；未 rebase 前曾因 origin/main 前进而误报过 C 档，已排除）
 
+## 2026-12-26 继续迭代：rebase 到 `82eb990` 后复跑
+
+- `git rebase origin/main` 至 `82eb990659`（成功后 HEAD `2b2629a01c`，7 个提交重放无冲突）。
+- `node scripts/tide-blueprint.mjs triage --from origin/main --to HEAD` 实跑：`(82eb990..2b2629a)` — **档位 A 增补 · requiresChange: no · 故事 +5 ~0 -0 · 基线 495**（同前）。
+- `node scripts/check-product-blueprint.mjs --strict product-blueprints/wanxing.yaml product-blueprints/wanxing-runtime.yaml` → `✔ strict 通过`（15 / 3 story）；`openspec validate wanxing-ai-native-cloud-infra --strict` → valid。
+- 同步旧口径：`site-plaza/capability-domains.json` 的 `wanxing-runtime` summary/boundary 五语言改为新定位（"AI 原生云端基础设施…纳管其他 AI 原生基础设施的线上运行" + 四条不做）。`node scripts/test-plaza-site.mjs` 中 `capability-domain map is curated, five-locale, and truthful` 通过；同文件另 2 条失败为 fresh worktree 缺 `site-plaza/generated/` 构建产物（`generated/catalog.json`、`generated/llms.txt` 不存在，与本次改动无关）。`node scripts/test-plaza-export.mjs` 41/41 pass。
+
 ## 实跑输出（2026-12-25）
 
 ```
