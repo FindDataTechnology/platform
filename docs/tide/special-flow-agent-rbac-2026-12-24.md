@@ -300,3 +300,10 @@
 - platform 新 Pod `platform-b74bc8578-kwcth` 2/2 Running（`platform:sha-9682109`，节点 cheap-7）；Pod 内 `/app/lib/rbac-decision.js`、`/app/facet/rbac-routes.js`、`/app/scripts/rbac-local-stack.mjs`、`/app/scripts/rbac-host-inventory.mjs` 均在。
 - 公网实证：`https://platform.finddatatech.cloud/healthz` HTTP 200（`cells=3, cellsInError=0, browserLane.reachable=true`）；`/api/rbac/catalog` 401 `Authentication required`；`/api/rbac/settings` 401；`https://facet.finddatatech.cloud/api/health` 200，`/api/rbac/catalog`、`/api/rbac/settings` 401。
 - 结论：RBAC 生产双端（platform + facet）已实际生效并有公网实证（路由在位、登录保护生效）；`cheap-7` 当天多次出现 Ready↔NotReady 抖动（20:11/20:12 等），属独立基础设施稳定性问题，后续仍需持续观察。
+
+## 2026-12-25 第二十六轮：宿主 /api/* 写路由自动收编（facet-host 清单）
+
+- `scripts/rbac-host-inventory.mjs` 补全挂载/模板解析：guard 挂载、工厂默认 `{mount="/api/..."}`（fleets/fleet-architect/role-guidance/steward）、常量展开（`RELAY_PREFIX`）、for-of 枚举（memory promotions accept/ignore）、同形状参数名归一去重；盘点 `total=707 reads=328 writes=379 mappedWrites=372 unmappedWrites=7`，剩余 7 条全部为 `/api/rbac/*` 控制面（中间件豁免）。
+- 新增 `scripts/rbac-host-wire-gen.mjs`（`--check`）生成 `lib/rbac-host-routes.js` 与 `rbac/services/facet-host.json`：656 动作（345 写 + 311 读），`mode=shadow`，viewer/operator/admin；`lib/rbac-wire.js` 导出显式表并与宿主表合并（显式优先）。
+- 复跑：`node scripts/rbac-onboarding.mjs check --service facet-host` → `RBAC_ONBOARDING_CHECK OK actions=656 errors=0 warnings=0`；`node --test test/rbac-host-wire.test.mjs test/rbac-host-inventory.test.mjs test/rbac-*.test.mjs test/team-rbac-build.test.mjs` → 99 tests / 98 pass / 1 skip / 0 fail。
+- 边界：本轮进主干；生产镜像仍为 `sha-9682109`，尚不含宿主动作表，随下一次发布生效；`facet-host` 仍为 shadow，切 enforce 按既有档位推进。

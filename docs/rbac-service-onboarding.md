@@ -445,3 +445,21 @@ node scripts/rbac-host-inventory.mjs --service /api/packs
 本机实测（2026-12-25）：`HOST_INVENTORY total=711 reads=331 writes=380 mappedWrites=25 unmappedWrites=355`，共 122 个服务组；已入清单的 `/api/acp-chat`（24 写）与 `/api/packs`（1 写）全部识别为已映射。未映射写路由最多的组：`(非 /api 相对路由)` 57、`/api/extensions` 15、`/api/fleets` 14、`/api/voice` 13、`/api/resources` 13、`/api/flows` 11、`/api/blueprints` 10。
 
 说明：这是入清单的盘点底座，不是完成态——355 条未映射写路由仍需按服务逐个写清单 + 补 `WRITE_ROUTE_TABLE` 并做本地实证。生产发布仍因 cheap-7 NotReady（kubelet 停止上报）与 platform Pending 阻塞。
+
+### 6.20 宿主 `/api/*` 写路由自动收编（2026-12-25）
+
+在 6.19 盘点基础上把宿主 facet/platform 的 `/api/*` 业务路由一次性收编进规范动作目录，不再逐服务手工列：
+
+- **盘点器补全**（`scripts/rbac-host-inventory.mjs`）：支持同文件带 guard 的 `app.use("/api/x", guard, router)`；支持工厂注册函数默认挂载 `{ mount = "/api/..." }` + `.use(mount, [guard,] router)`（`server/routes/fleets.js`、`server/fleet-architect.js`、`server/routes/role-guidance.js`、`server/routes/steward.js`）；展开同文件字符串常量（`RELAY_PREFIX`）与简单 `for (const x of [...])` 路由模板（`/api/memory/promotions/accept|ignore`）；同一方法+同形状路由按参数名最长者规范化去重（`{memberId}` 与 `{mid}`）。
+- **生成器**（`scripts/rbac-host-wire-gen.mjs`）：从源码路由确定生成 `lib/rbac-host-routes.js`（`HOST_WRITE_ROUTE_TABLE`）与 `rbac/services/facet-host.json`；动作名 = `/api/` 后路径段小写连字符拼接，冲突补方法后缀、超长加稳定短哈希；自带 `--check` 防生成物漂移。排除控制面 `/api/rbac/*` 与已手写显式映射的写路由（packs/acp-chat，显式表优先：`lib/rbac-wire.js` 的 `EXPLICIT_WRITE_ROUTE_TABLE` 导出后与 `HOST_WRITE_ROUTE_TABLE` 合并为 `WRITE_ROUTE_TABLE`）。
+- **本次结果**：`HOST_WIRE actions=656 writes=345 reads=311`；`facet-host` 清单 `mode=shadow`，角色 viewer=311 读 / operator=656 / admin=`*`；`HOST_INVENTORY total=707 reads=328 writes=379 mappedWrites=372 unmappedWrites=7`，剩余 7 条全部是 `/api/rbac/*` 控制面（`rbacMiddleware` 显式豁免，不登记为业务动作）；`RBAC_ONBOARDING_CHECK OK services=21 actions=1672 errors=0 warnings=18`（18 条为本地缺 17 个 fd-* 扫码仓的 warn）；`node --test test/rbac-host-wire.test.mjs test/rbac-host-inventory.test.mjs test/rbac-*.test.mjs test/team-rbac-build.test.mjs` → 99 tests / 98 pass / 1 skip / 0 fail。
+- **复跑命令**：
+
+```bash
+node scripts/rbac-host-inventory.mjs
+node scripts/rbac-host-wire-gen.mjs --check
+node scripts/rbac-onboarding.mjs check --service facet-host
+node --test test/rbac-host-wire.test.mjs test/rbac-host-inventory.test.mjs test/rbac-*.test.mjs test/team-rbac-build.test.mjs
+```
+
+边界：`facet-host` 清单仍为 shadow（记录裁决不拦截），切 enforce 按现有 `rbac_settings` 档位或服务清单推进；本轮变更已进主干，但生产镜像当前仍是 `sha-9682109`，尚未包含本轮宿主动作表，随下一次发布快照生效。

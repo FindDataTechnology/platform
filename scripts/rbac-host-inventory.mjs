@@ -58,24 +58,52 @@ function joinPrefix(prefix, p) {
 export function extractFileRoutes(file) {
   const source = fs.readFileSync(file, "utf8");
   const mounts = new Map();
-  for (const m of source.matchAll(/app\.use\(\s*["']([^"']+)["']\s*,\s*([A-Za-z_$][\w$]*)/g)) {
+  // 同文件固定前缀挂载：app.use("/api/x", [guard,] routerVar)
+  for (const m of source.matchAll(/\.use\(\s*["']([^"']+)["']\s*,\s*(?:[^,()]+,\s*)?([A-Za-z_$][\w$]*)\s*\)/g)) {
     mounts.set(m[2], normPath(m[1]));
   }
+  // 工厂注册函数的默认挂载：function registerX(app, ctx, { mount = "/api/x" }) / createX(...)
+  // 以及其函数体内的 app.use(mount, [guard,] routerVar)（server/routes/fleets.js 等）。
+  const mountDefaults = [];
+  for (const m of source.matchAll(/\{\s*mount\s*=\s*["']([^"']+)["']/g)) mountDefaults.push(normPath(m[1]));
+  if (mountDefaults.length > 0) {
+    for (const m of source.matchAll(/\.use\(\s*mount\s*,\s*(?:[^,()]+,\s*)?([A-Za-z_$][\w$]*)\s*\)/g)) {
+      if (!mounts.has(m[1])) mounts.set(m[1], mountDefaults[0]);
+    }
+  }
+  // 同文件字符串常量（bot-relay 的 RELAY_PREFIX 等）：展开 ${NAME} 再判定是否可解析。
+  const consts = new Map();
+  for (const m of source.matchAll(/(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*=\s*["']([^"']+)["']/g)) consts.set(m[1], m[2]);
+  const expand = (text) => String(text).replace(/\$\{([A-Za-z_$][\w$]*)\}/g, (all, name) => (consts.has(name) ? consts.get(name) : all));
+  // 简单 for-of 枚举：for (const gesture of ["accept","ignore"]) app.post(`...${gesture}`)
+  const loopVars = new Map();
+  for (const m of source.matchAll(/for\s*\(\s*const\s+([A-Za-z_$][\w$]*)\s+of\s*\[([^\]]+)\]\s*\)/g)) {
+    const vals = [...m[2].matchAll(/["']([^"']+)["']/g)].map((x) => x[1]);
+    if (vals.length > 0) loopVars.set(m[1], vals);
+  }
+  const expandAll = (text) => {
+    const names = [...new Set([...String(text).matchAll(/\$\{([A-Za-z_$][\w$]*)\}/g)].map((x) => x[1]))].filter((n) => loopVars.has(n));
+    let out = [String(text)];
+    for (const n of names) out = out.flatMap((t) => loopVars.get(n).map((v) => t.replaceAll(`\${${n}}`, v)));
+    return out.map(expand);
+  };
   const routes = [];
   const re = /\b([A-Za-z_$][\w$]*)\.(get|post|put|patch|delete)\(\s*["'`]([^"'`]+)["'`]/g;
   for (const m of source.matchAll(re)) {
-    const [, target, method, rawPath] = m;
+    const [, target, method, rawRawPath] = m;
     if (!["app", "router"].includes(target) && !mounts.has(target)) continue;
-    const prefix = target === "app" ? "" : (mounts.get(target) ?? "");
-    const resolvedPath = normPath(joinPrefix(prefix, normPath(rawPath)));
-    const unresolved = rawPath.includes("${") || resolvedPath.includes("${");
-    routes.push({
-      method: method.toUpperCase(),
-      path: resolvedPath,
-      file: path.relative(ROOT, file),
-      mounted: Boolean(prefix) || rawPath.startsWith("/"),
-      unresolved,
-    });
+    for (const rawPath of expandAll(rawRawPath)) {
+      const prefix = target === "app" ? "" : (mounts.get(target) ?? "");
+      const resolvedPath = normPath(joinPrefix(prefix, normPath(rawPath)));
+      const unresolved = rawPath.includes("${") || resolvedPath.includes("${");
+      routes.push({
+        method: method.toUpperCase(),
+        path: resolvedPath,
+        file: path.relative(ROOT, file),
+        mounted: Boolean(prefix) || rawPath.startsWith("/"),
+        unresolved,
+      });
+    }
   }
   return routes;
 }
