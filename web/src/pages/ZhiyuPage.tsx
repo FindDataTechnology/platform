@@ -20,6 +20,7 @@ import { StatusPill } from "@/components/ui/status-pill";
 import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/states-kit";
 import { TeamAccountsCard } from "@/components/zhiyu/TeamAccountsCard";
 import { TopicsBoard } from "@/components/zhiyu/TopicsBoard";
+import { VoiceCaptureEntry } from "@/components/voice/CaptureSession";
 import { BOARD_VIEW_EVENT, BOARD_VIEW_REQUEST, CopilotDockTrigger } from "@/components/CopilotDock";
 import type { StatusKind } from "@/lib/statusTokens"
 
@@ -281,6 +282,7 @@ export function ZhiyuPage() {
       actions={
         <div className="flex items-center gap-2">
           <CopilotDockTrigger />
+          <VoiceCaptureEntry />
           {notices.length > 0 && (
           <Card data-testid="zhiyu-notices" title={t("zhiyu.notices.title")}>
             <ul className="divide-y divide-border/50 text-sm text-muted-foreground">

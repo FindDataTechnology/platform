@@ -158,7 +158,7 @@ export function projectPackCapabilities(packRows = []) {
   return { packs, toolkits, dashboards };
 }
 
-async function fetchJson(url, { timeoutMs = 3500, fetchImpl = fetch } = {}) {
+async function fetchJson(url, { timeoutMs = 8000, fetchImpl = fetch } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -184,7 +184,7 @@ async function fetchJson(url, { timeoutMs = 3500, fetchImpl = fetch } = {}) {
   }
 }
 
-async function runProbes(probes = [], { fetchImpl = fetch, timeoutMs = 4000 } = {}) {
+async function runProbes(probes = [], { fetchImpl = fetch, timeoutMs = 8000 } = {}) {
   const list = Array.isArray(probes) ? probes : [];
   return Promise.all(
     list.map(async (probe) => {
@@ -235,9 +235,14 @@ export async function buildSolutionOps({
   now = Date.now(),
 } = {}) {
   const projected = projectPackCapabilities(packRows);
-  const upstreamResult = config?.opsUrl ? await fetchJson(config.opsUrl, { fetchImpl }) : null;
+  // Run upstream ops fetch and public probes concurrently: a cold cluster egress
+  // can take 3-5s per TLS handshake, and sequential awaits made the route exceed
+  // the old 3.5s/4s timeouts under startup load (2026-12-25 prod saw 6/6 aborted).
+  const [upstreamResult, probes] = await Promise.all([
+    config?.opsUrl ? fetchJson(config.opsUrl, { fetchImpl }) : Promise.resolve(null),
+    config?.probes?.length ? runProbes(config.probes, { fetchImpl }) : Promise.resolve([]),
+  ]);
   const upstream = upstreamResult?.ok && upstreamResult.body ? upstreamResult.body : null;
-  const probes = config?.probes?.length ? await runProbes(config.probes, { fetchImpl }) : [];
   const upstreamError = config?.opsUrl
     ? (upstream ? null : upstreamResult?.error || "upstream_unavailable")
     : "no_ops_url_configured";

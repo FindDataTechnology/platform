@@ -1,7 +1,7 @@
 {
   "name": "@platform/app",
   "main": "expo-router/entry",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "dependencies": {
     "@expo/ui": "~57.0.22",
     "@finddatatechnology/fd-conversation-kit": "^0.1.1",

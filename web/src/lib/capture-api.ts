@@ -250,14 +250,96 @@ export function sendCaptureToRoom(
 export function sendCaptureToVoiceRoom(
   id: string,
   roomId: string,
+  opts?: { minutesMarkdown?: string },
 ): Promise<{
   ok: true;
   roomId: string;
   alreadyInRoom?: boolean;
   messages?: number;
+  minutesSent?: boolean;
+  minutes?: { seq: number; duplicate?: boolean };
   delivered?: Array<{ seq: number; senderRef: string; decision?: { basis: string | null } | null }>;
 }> {
-  return requestJson(`/api/voice/captures/${encodeURIComponent(id)}/zhiyu-room`, jsonInit({ roomId, confirm: true }));
+  const minutesMarkdown = opts?.minutesMarkdown?.trim();
+  return requestJson(
+    `/api/voice/captures/${encodeURIComponent(id)}/zhiyu-room`,
+    jsonInit({ roomId, confirm: true, ...(minutesMarkdown ? { minutesMarkdown } : {}) }),
+  );
+}
+
+// ── AI minutes + Zhiyu topics (mobile parity) ───────────────────────────────
+//
+// A finished capture can be turned into structured minutes and published into
+// a Zhiyu topic together with the merged transcript. The endpoint lives on the
+// cell; on hosted deployments the gateway proxies it, and the topic list is
+// the gateway's `/api/zhiyu/topics`. Both are plain same-origin JSON calls.
+
+export interface CaptureMinutesActionItem {
+  task: string;
+  owner: string;
+  due: string;
+}
+
+export interface CaptureMinutes {
+  title: string;
+  overview: string;
+  keyPoints: string[];
+  decisions: string[];
+  actionItems: CaptureMinutesActionItem[];
+  followUps: string[];
+  markdown: string;
+  language?: string;
+  model?: string | null;
+  generatedAt?: number;
+  durationSeconds?: number;
+  transcriptChars?: number;
+  cached?: boolean;
+}
+
+export interface CaptureTopic {
+  id: string;
+  title: string;
+  ownerEmail?: string;
+  topicStatus?: "open" | "resolved" | "archived";
+  lastActivityAt?: number;
+}
+
+/** POST /minutes — cached unless `regenerate`; 503 `minutes_lane_unavailable`
+ *  when the deployment has no minutes/judge model lane. */
+export async function generateCaptureMinutes(
+  id: string,
+  opts?: { regenerate?: boolean; language?: "zh-CN" | "en" },
+): Promise<CaptureMinutes> {
+  const out = await requestJson<{ minutes?: CaptureMinutes }>(
+    `/api/voice/captures/${encodeURIComponent(id)}/minutes`,
+    jsonInit({
+      ...(opts?.regenerate ? { regenerate: true } : {}),
+      ...(opts?.language ? { language: opts.language } : {}),
+    }),
+  );
+  if (!out.minutes || typeof out.minutes.markdown !== "string") {
+    throw new CaptureRequestError("minutes_invalid", 502);
+  }
+  return out.minutes;
+}
+
+/** GET /api/zhiyu/topics — where a capture's minutes can be published. */
+export async function listCaptureTopics(): Promise<CaptureTopic[]> {
+  const out = await requestJson<{ topics?: CaptureTopic[] }>("/api/zhiyu/topics");
+  return Array.isArray(out.topics) ? out.topics : [];
+}
+
+/** POST /api/zhiyu/topics — a fresh topic titled after the minutes. */
+export async function createCaptureTopic(input: { title: string; description?: string }): Promise<CaptureTopic> {
+  const out = await requestJson<{ topic?: CaptureTopic }>(
+    "/api/zhiyu/topics",
+    jsonInit({
+      title: input.title,
+      ...(input.description ? { description: input.description } : {}),
+    }),
+  );
+  if (!out.topic?.id) throw new CaptureRequestError("topic_create_failed", 502);
+  return out.topic;
 }
 
 // ── chunk upload ────────────────────────────────────────────────────────────

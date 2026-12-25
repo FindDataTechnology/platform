@@ -343,3 +343,18 @@ HOST=127.0.0.1 PORT=3311 OOMOL_CONNECT_ORIGIN=http://127.0.0.1:3311 \
 - 手机 App 可见面实测（Expo web 静态导出 + Playwright 真实 Chrome，390×844，注入假麦克风；API 用 Playwright mock 验证客户端真实请求/渲染）：点入口→开始录音→暂停并出现第一条实时字幕（`/tmp/capture-ui-02-paused-live.png`）→继续→停止→自动生成并展示结构化 AI 纪要（`/tmp/capture-ui-03-result-minutes.png`）→编辑纪要→打开话题选择器加载已有话题（`/tmp/capture-ui-04-picker.png`）→选中话题并发送→显示「已送入话题」成功卡（`/tmp/capture-ui-05-sent.png`）；发送请求体含 `{roomId,confirm:true,minutesMarkdown:"# 合同评审（我改过）..."}`，`zhiyu-room` 仅调用 1 次。
 - 校验：`npm --prefix app run typecheck` rc=0；`npm --prefix app run test:unit` 163/163；`npx expo export --platform ios` 成功（entry hbc 3.4MB，1297 modules）；`npx expo export --platform web` 成功。注：本 worktree 根 `node_modules` 是指向主仓的软链，导出时临时给 `packages/core/node_modules` 挂 `../../app/node_modules` 以解析 `react`/`zustand`，导出后已移除，未改任何跟踪文件。
 - 边界：本轮仅本地验证，未提交/未部署生产；浏览器测试的 `/api/*` 为 mock（后端独立由 HTTP E2E 真路由覆盖），未在真机 iOS/Android 上实测麦克风后台录制。
+
+### 2026-12-26 第十三轮本地实测（Web/桌面语音采集补齐 AI 纪要 + 选/建话题送入）
+
+- 实现：
+  - **Web 采集侧补齐手机同款能力**：`web/src/lib/capture-api.ts` 增加 `generateCaptureMinutes`（`POST /api/voice/captures/:id/minutes`，支持 `regenerate`/`language`）、`listCaptureTopics`（`GET /api/zhiyu/topics`）、`createCaptureTopic`（`POST /api/zhiyu/topics`），`sendCaptureToVoiceRoom` 支持可选 `{ minutesMarkdown }` 覆盖并返回 `minutesSent`。
+  - **CaptureSession UI**：结束后自动生成 AI 纪要（无文本/无模型通道/生成失败分别提示，可重试）；展示概要/要点/决议/待办/待跟进；支持「编辑」Markdown 与「重新生成」；支持「送入话题」弹窗——搜索/选择已有话题、输入标题新建话题、确认送入（纪要在前、转写全文在后）并显示「已送入话题」成功卡（打开话题 / 再录一段）。原有「目标会话 ID / 送入房间」与订正/导出流程保留。
+  - **入口**：`web/src/pages/ZhiyuPage.tsx` 页面操作区挂载 `VoiceCaptureEntry`（文案「录音纪要」），保留 `MemoryPage` 既有入口；`web/src/components/voice/CaptureSession.tsx` 五语言 `voiceCapture.*` 新增 41 个 key 并同步标题/副标题。
+- 校验：
+  - `cd web && npx tsc --noEmit` rc=0；`npm --prefix web run build` 成功；`npx biome check` 改动 TS/TSX 无错；`node scripts/check-locales.js` 全部 7 个 locale bundle OK。
+  - 后端回归：`node scripts/test-voice-capture-minutes.mjs` 11/11、`test-capture-ingest-minutes.mjs` 3/3、`test-voice-capture-minutes-e2e.mjs` 3/3（真实 voice 路由 + 真实 gateway + 本地 OpenAI 兼容 mock lane）。
+  - 浏览器可见面实测（真实 Chrome 1440×1100，zh-CN）：本地 3273 网关进程直接服务本 worktree 最新 `web/dist` 与真实 `/api/zhiyu/topics`；`/api/voice/*` 由 Playwright 路由 mock（注入假麦克风、分片返回真实句、`/minutes` 返回结构化纪要、`/zhiyu-room` 记录请求体）。点 `/zhiyu` 的「录音纪要」→ 开始/停止/结束归并 → 自动出 AI 纪要（含决议/待办）→ 编辑加「（人工补充：下周二复核）」→ 打开话题选择器（真实网关 3 个已有话题）→ 搜索无匹配提示 → 新建话题并选中 → 确认送入 → 成功卡显示话题名；断言请求体 `roomId=zy_…`、`confirm=true`、`minutesMarkdown` 含人工补充、`minutes` 请求 `{"language":"zh-CN"}`、`pageErrors=[]`，脚本输出 `WEB_CAPTURE_MINUTES_UI_OK`。截图：`/tmp/web-capture-test/01-minutes-dialog.png`、`/tmp/web-capture-test/02-topic-picker.png`、`/tmp/web-capture-test/03-sent.png`。
+- 部署形态边界（重要）：
+  - **托管/完整 gateway+cells 部署**：Web `/zhiyu` 页面可直接用；前提是 cell 的 `/api/voice/status` 返回 available（`VOICE_CONFIG`/`VOICE_API_KEY` 或用户词元 key），且 AI 纪要通道存在（`VOICE_MINUTES_BASE_URL`+`VOICE_MINUTES_MODEL`+可选 `VOICE_MINUTES_API_KEY`，否则回退 judge/LLM lane），gateway 提供 `/api/zhiyu/topics`。
+  - **手机 App**：录音+纪要入口在「工作」tab 输入区（`CaptureEntry`），不在智语房间页；配对到上述具备 voice+minutes 通道的实例即可用；`expo-audio` 后台录音配置属于原生插件，旧的 0.2.0 安装包未包含新插件，需用包含该提交的新二进制（或新版本）安装；真机后台录音与真实 ASR 质量仍未实测。
+  - **本地单机（`npm start` / Electron 单进程）**：`server.js` 挂载了 `/api/voice/*`（可在「永忆」页或新挂载处录音+生成纪要，需配置分钟模型通道），但 `zhiyu` 房间/话题后端是 `gateway/zhiyu`，单机进程不挂载 `/api/zhiyu/*`；因此本地单机没有可用的 `/zhiyu` 话题列表/送入话题，需要本机同时运行 gateway 拓扑（或后续把 zhiyu 内核接入单机 server）。目前仓库也没有独立的「智语本地安装包」。
