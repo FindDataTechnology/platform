@@ -272,13 +272,14 @@ function parseArgs(argv) {
   return { json, root: path.resolve(root), db, noLedger, nowMs };
 }
 
-function main(argv) {
+export function commitmentMain(argv = []) {
   const args = parseArgs(argv);
   const out = computeMetrics({ root: args.root, dbPath: args.db, noLedger: args.noLedger, nowMs: args.nowMs });
   process.stdout.write(args.json ? `${JSON.stringify(out, null, 2)}\n` : renderText(out));
+  return 0;
 }
 
 const invokedPath = process.argv[1] ? path.resolve(process.argv[1]) : "";
 if (invokedPath && fileURLToPath(import.meta.url) === invokedPath) {
-  main(process.argv.slice(2));
+  commitmentMain(process.argv.slice(2));
 }

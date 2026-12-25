@@ -42,7 +42,8 @@ test("batch metrics：批内并行度 / 落地等待 / CI 冻结 / rework 占比
       ('a--2.1', 'chg-a', 'done', ${now - 2.5 * H}, ${now - 1 * H}, NULL),
       ('a--merge', 'chg-a', 'done', ${now - 2 * H}, ${now - 0.5 * H}, NULL),
       ('b--1.1', 'chg-b', 'ready', ${now - 4 * H}, ${now - 4 * H}, ${now - 4 * H}),
-      ('b--merge', 'chg-b', 'ready', ${now - 2 * H}, ${now - 2 * H}, ${now - 2 * H});
+      ('b--merge', 'chg-b', 'ready', ${now - 2 * H}, ${now - 2 * H}, ${now - 2 * H}),
+      ('c--merge', 'chg-c', 'queued', ${now - 10 * H}, ${now - 10 * H}, ${now - 10 * H});
     INSERT INTO task_claims (task_id, started_at, closed_at) VALUES
       ('a--1.1', ${now - 3 * H}, ${now - 2 * H}),
       ('a--2.1', ${now - 2.5 * H}, ${now - 1 * H});
