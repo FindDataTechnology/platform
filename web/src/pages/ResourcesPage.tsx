@@ -10,7 +10,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { PageShell } from "@/components/ui/page-shell";
+import { PageShell } from "@ds/blocks/page-shell";
+import { showToast } from "@ds/blocks/toast";
+import { Input } from "@ds/atoms/input";
+import { Button } from "@ds/atoms/button";
+import { Checkbox } from "@ds/atoms/checkbox";
 import { ConfirmDialog, EmptyState, ErrorState, LoadingState } from "@finddatatechnology/facet-components";
 import { useNavigate } from "react-router-dom";
 import {
@@ -31,15 +35,11 @@ import {
   type Resource,
   type ResourceGroup,
 } from "@platform/core";
-import { showToast } from "@/components/ui/toast"
-import { Input } from "@/components/ui/input";;
 import { EChart } from "@/components/EChart";
 import { ChartBindingBar, ChartBindPicker, ChartTimeline } from "@/components/resources/ChartBinding";
 import JSZip from "jszip";
 import { useResourcesStore, type ResourceTimePreset, type ResourceTypeFilter } from "@/hooks/useResourcesStore";
 import { usePreviewStore } from "@/hooks/usePreviewStore";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 
 export interface ResourcesPageProps {
   send: (msg: ClientMessage) => void;

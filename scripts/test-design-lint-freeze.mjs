@@ -267,8 +267,8 @@ test("a real adopted page + one new old-primitive import fails and names the fil
   cpSync(webSrc, srcCopy, { recursive: true });
   try {
     // An "已接入页面": it already imports old primitives, so it carries a pin.
-    const rel = "web/src/pages/ResourcesPage.tsx";
-    const page = path.join(srcCopy, "pages", "ResourcesPage.tsx");
+    const rel = "web/src/pages/AgentMarketPage.tsx";
+    const page = path.join(srcCopy, "pages", "AgentMarketPage.tsx");
     const pinned = FROZEN_OLD_PRIMITIVE[rel];
     assert.ok(
       Array.isArray(pinned) && pinned.length > 0,
@@ -319,8 +319,8 @@ test("a same-count swap on a real page fails (drop page-shell, add dialog)", () 
   const srcCopy = path.join(tmp, "web", "src");
   cpSync(webSrc, srcCopy, { recursive: true });
   try {
-    const rel = "web/src/pages/ResourcesPage.tsx";
-    const page = path.join(srcCopy, "pages", "ResourcesPage.tsx");
+    const rel = "web/src/pages/AgentMarketPage.tsx";
+    const page = path.join(srcCopy, "pages", "AgentMarketPage.tsx");
     const pinned = FROZEN_OLD_PRIMITIVE[rel];
     const dropped = "@/components/ui/page-shell";
     assert.ok(pinned.includes(dropped), `${rel} is pinned for ${dropped} — the swap needs a real one to drop`);

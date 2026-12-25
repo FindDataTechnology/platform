@@ -11,7 +11,7 @@ import { MessagesSquare } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Skeleton } from "@/components/ui/states-kit";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input";;
 import { Button } from "@/components/ui/button";
@@ -127,6 +127,8 @@ export function extractSuggestedConclusion(content: string): string | null {
 export function ZhiyuRoomPage() {
   const { t } = useTranslation();
   const { roomId = "" } = useParams();
+  const [searchParams] = useSearchParams();
+  const seqParam = searchParams.get("seq");
   const navigate = useNavigate();
   const [room, setRoom] = useState<RoomDetail | null>(null);
   const [streamOpen, setStreamOpen] = useState(false);
@@ -141,6 +143,10 @@ export function ZhiyuRoomPage() {
   // Bumped whenever a message is pinned/unpinned so TopicPanel re-reads the
   // conclusions list without coupling the two components' data fetching.
   const [topicVersion, setTopicVersion] = useState(0);
+  // Deep-link target (`?seq=N` from a topic search hit, or a conclusion row):
+  // load older pages until that message is in `rows`, then scroll it into view.
+  const [pendingJumpSeq, setPendingJumpSeq] = useState<number | null>(null);
+  const [highlightSeq, setHighlightSeq] = useState<number | null>(null);
   // 房间播报（add-room-voice-and-catalog）：默认只点播；「开语音」后对会话启用
   // 自动朗读。自动朗读必须先有一次显式点击——这是浏览器的播放许可要求，不是偏好。
   const VOICE_ON_KEY = `zhiyu:voice-on:${roomId}`;
@@ -363,6 +369,8 @@ export function ZhiyuRoomPage() {
     setRows([]);
     setOlderCursor(null);
     setHasOlder(false);
+    setPendingJumpSeq(null);
+    setHighlightSeq(null);
 
     // One state machine, one transport (openspec: add-zhiyu-mobile-clients 2.2).
     // What used to live here — tail-first, dedupe on replay, prepend on demand,
@@ -521,14 +529,47 @@ export function ZhiyuRoomPage() {
     }
   }, [olderCursor, loadingOlder]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: rows/overlays are intentional re-scroll triggers, not values the effect body reads
+  // biome-ignore lint/correctness/useExhaustiveDependencies: rows/overlays are intentional re-scroll triggers; a pending jump suppresses bottom-scroll
   useEffect(() => {
     if (skipScrollRef.current) {
       skipScrollRef.current = false; // a prepend keeps the reader where they were
       return;
     }
+    if (pendingJumpSeq !== null) return; // the jump effect below owns the scroll position
     bottomRef.current?.scrollIntoView({ block: "end" });
   }, [rows, overlays]);
+
+  // Deep link from the topic board: /zhiyu/:id?seq=123.
+  useEffect(() => {
+    if (!roomId) return;
+    const seq = Number(seqParam);
+    if (!Number.isInteger(seq) || seq <= 0) return;
+    setPendingJumpSeq(seq);
+    setHighlightSeq(seq);
+  }, [roomId, seqParam]);
+
+  const jumpToSeq = useCallback((seq: number) => {
+    setPendingJumpSeq(seq);
+    setHighlightSeq(seq);
+  }, []);
+
+  // Resolve a pending jump: scroll if rendered, otherwise pull older pages
+  // until the target appears or history is exhausted (bounded by hasOlder).
+  useEffect(() => {
+    if (pendingJumpSeq === null) return;
+    if (rows.length === 0) return;
+    const target = document.querySelector<HTMLElement>(`[data-testid="zy-msg-${pendingJumpSeq}"]`);
+    if (target) {
+      target.scrollIntoView({ block: "center", behavior: "smooth" });
+      setPendingJumpSeq(null);
+      return;
+    }
+    if (hasOlder && !loadingOlder) {
+      void loadEarlier();
+    } else if (!hasOlder && !loadingOlder) {
+      setPendingJumpSeq(null);
+    }
+  }, [pendingJumpSeq, rows, hasOlder, loadingOlder, loadEarlier]);
 
   const memberById = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
   const me = members.find((m) => m.id === myMemberId) ?? null;
@@ -1080,7 +1121,14 @@ export function ZhiyuRoomPage() {
               );
             }
             return (
-              <div key={row.seq} className={`group mb-3 flex items-end gap-2 ${row.kind === "agent" ? "" : "flex-row-reverse"}`} data-testid={`zy-msg-${row.seq}`}>
+              <div
+                key={row.seq}
+                className={`group mb-3 flex items-end gap-2 ${row.kind === "agent" ? "" : "flex-row-reverse"} ${
+                  highlightSeq === row.seq ? "rounded-xl bg-primary/5 p-2 ring-2 ring-primary/40" : ""
+                }`}
+                data-testid={`zy-msg-${row.seq}`}
+                data-highlighted={highlightSeq === row.seq ? "true" : undefined}
+              >
                 {row.kind === "agent" ? (
                   <span aria-hidden="true" className="mb-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-muted text-[11px] font-medium text-muted-foreground">
                     {(label(row) || "·").trim().slice(0, 1).toUpperCase()}
@@ -1258,7 +1306,9 @@ export function ZhiyuRoomPage() {
           </div>
         </header>
 
-        {isTopic ? <TopicPanel roomId={roomId} isOwner={isOwner} refreshKey={topicVersion} /> : null}
+        {isTopic ? (
+          <TopicPanel roomId={roomId} isOwner={isOwner} refreshKey={topicVersion} onJumpToSeq={jumpToSeq} />
+        ) : null}
 
         {error && <div className="mx-4 mt-2 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
 

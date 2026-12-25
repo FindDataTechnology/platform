@@ -227,7 +227,7 @@ export function TopicsBoard() {
               <li key={topic.id}>
                 <button
                   type="button"
-                  onClick={() => navigate(`/zhiyu/${topic.id}`)}
+                  onClick={() => navigate(`/zhiyu/${topic.id}${topic.match ? `?seq=${topic.match.seq}` : ""}`)}
                   className="flex w-full items-start justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   data-testid={`zhiyu-topic-row-${topic.id}`}
                 >

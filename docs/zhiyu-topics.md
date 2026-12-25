@@ -127,8 +127,8 @@ Content-Type: application/json
 
 ## 5. 可见面
 
-- `/zhiyu?view=topics`（`TopicsBoard.tsx`）：话题事项列表、状态筛选、搜索、创建话题；搜索命中消息正文/结论时卡片展示命中标记（置顶结论优先）、`seq` 与命中次数以及高亮片段。
-- `/zhiyu/:roomId`（`ZhiyuRoomPage.tsx` + `TopicPanel.tsx`）：话题房间顶部显示状态/标签/引用/结论数、owner 可标记已解决/归档/重开；插件面板可看连接器状态、挂载/启停/运行/轮换/删除插件并复制一次性入站 URL，支持展开每个插件的运行历史、Gmail 自动收件预设与 owner「拉取新邮件」；顶栏「智能体订阅 (n)」打开 `TopicSubscriptionsPanel.tsx`：订阅列表/状态/游标/关键词/错误、立即运行、启停、删除与新建表单（含关键词输入）；消息气泡支持 owner「设为结论」与结论徽标；含「建议结论：」的智能体消息额外提供 owner 一键「采纳为结论」，直接以 conclusion 置顶（幂等，不依赖原置顶状态）。
+- `/zhiyu?view=topics`（`TopicsBoard.tsx`）：话题事项列表、状态筛选、搜索、创建话题；搜索命中消息正文/结论时卡片展示命中标记（置顶结论优先）、`seq` 与命中次数以及高亮片段；点击带 `match` 的话题卡片会带 `?seq=<命中消息 seq>` 进入房间并定位高亮。
+- `/zhiyu/:roomId`（`ZhiyuRoomPage.tsx` + `TopicPanel.tsx`）：话题房间顶部显示状态/标签/引用/结论数、owner 可标记已解决/归档/重开；点击「结论 n 条」展开置顶结论面板（结论/重要徽标、摘要、seq，点击可跳到原消息并高亮；空态有提示）；支持 `?seq=N` 深链：目标消息不在当前 tail 窗口时自动向上翻页加载更早消息，找到后滚入视口并高亮（`data-highlighted="true"`）；插件面板可看连接器状态、挂载/启停/运行/轮换/删除插件并复制一次性入站 URL，支持展开每个插件的运行历史、Gmail 自动收件预设与 owner「拉取新邮件」；顶栏「智能体订阅 (n)」打开 `TopicSubscriptionsPanel.tsx`：订阅列表/状态/游标/关键词/错误、立即运行、启停、编辑、删除与新建表单（含关键词输入；编辑复用 PATCH，可改名称/目标/模式/来源/关键词/补充要求/摘要参数，清空关键词即取消关键词过滤，取消编辑重置表单）；消息气泡支持 owner「设为结论」与结论徽标；含「建议结论：」的智能体消息额外提供 owner 一键「采纳为结论」，直接以 conclusion 置顶（幂等，不依赖原置顶状态）。
 - 文案已同步五种 locale（`zh-CN` / `en` / `es` / `fr` / `ja`）。
 
 ## 6. 本地验证
@@ -188,3 +188,12 @@ HOST=127.0.0.1 PORT=3311 OOMOL_CONNECT_ORIGIN=http://127.0.0.1:3311 \
   - 订阅面板显示「关注关键词：付款 / 保函」；通过 UI 新建「UI 关键词订阅」（关键词 `风险, 逾期`）卡片显示「关注关键词：风险 / 逾期」，ConfirmDialog 确认删除后从 UI 消失（`/tmp/zhiyu-topic-subs-keywords.png`、`/tmp/zhiyu-topic-subs-keywords-created.png`）；
   - 返回列表搜索「建议结论」显示「命中已置顶结论 · seq 10 · 共 1 条命中」（`/tmp/zhiyu-topics-search-pinned.png`）。
 - 校验：`cd web && npx tsc --noEmit` 通过；`npx biome check` 所查 6 文件无错；`node scripts/design-lint.mjs --changed` → `no new violations`；五语言 key 对等（6867/6867）；临时 vite 构建通过；所有 `scripts/test-zhiyu-*.mjs` 通过。边界不变：真实 Gmail OAuth 成功收件未验证（本机未绑定），生产未部署。
+### 2026-12-25 第四轮本地实测（置顶结论面板 / 消息定位 / 订阅编辑）
+
+- 校验：`cd web && npx tsc --noEmit` 退出 0；`npx biome check` 所查 9 文件（4 个 tsx + 5 个 locale JSON）无错；`node scripts/locale-parity.mjs` 退出 0；`node scripts/design-lint.mjs --changed` → `no new violations`；临时 vite 构建通过；`node scripts/test-zhiyu-topics.mjs` → `8 passed, 0 failed`；全部 `scripts/test-zhiyu-*.mjs` 通过。
+- Playwright（真实 Chrome，zh-CN，1440×1100）：
+  - 话题列表搜索「保函条款」显示「命中智能体消息 · seq 9 · 共 2 条命中」；点击卡片进入房间，URL 带 `?seq=9`，`zy-msg-9` 高亮 `data-highlighted="true"` 且在视口内（top=431/bottom=570/视口 1100，`/tmp/zhiyu-topic-jump-highlight.png`）；
+  - 点击「结论 1 条」展开置顶结论面板，显示结论徽标/摘录/seq 10（`/tmp/zhiyu-topic-conclusions-panel.png`）；点击结论行后 `zy-msg-10` 高亮且在视口内（top=677/bottom=792），旧高亮清除（`/tmp/zhiyu-topic-conclusion-jump.png`）；
+  - 订阅面板「付款节点分诊」显示「关注关键词：付款 / 保函」→ 点「编辑」表单标题变「编辑订阅」且预填关键词 `付款, 保函`（`/tmp/zhiyu-topic-sub-edit.png`）→ 改 `付款, 保函, 违约` 保存，提示「订阅已更新」，卡片徽标出现「违约」且 API `keywords: ["付款","保函","违约"]`（`/tmp/zhiyu-topic-sub-edit-updated.png`）→ 清空关键词保存，卡片徽标消失且 API `keywords: []` → 恢复 `付款, 保函` 保存，API 恢复 `["付款","保函"]`；点「取消编辑」后表单回到「新建订阅」且关键词输入清空；
+  - 长话题「长话题定位测试（第四轮）」（217 条消息，tail 200 初始不含 seq 1）：搜索 `HT-0001` 命中 `seq 1 · 共 1 条命中`，点卡片带 `?seq=1` 进入房间，自动加载更早一页（渲染 216 条 `zy-msg-*` 行），`zy-msg-1` 高亮且在视口内（top=175/bottom=282），消息正文含 `HT-0001`（`/tmp/zhiyu-topic-long-jump.png`）；展开结论面板显示空态「还没有置顶结论。在消息上点击「设为结论」或「采纳为结论」。」。
+- 边界不变：真实 Gmail OAuth 成功收件未验证（本机未绑定），生产未部署。

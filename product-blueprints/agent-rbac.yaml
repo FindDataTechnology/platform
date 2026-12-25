@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 25
+version: 26
 updated: 2026-12-25
 
 vision: >-
@@ -723,6 +723,20 @@ user_stories:
         when: 运行 node scripts/rbac-host-inventory.mjs
         then: "输出 HOST_INVENTORY total=711 reads=331 writes=380 mappedWrites=25 unmappedWrites=355；/api/acp-chat 24 写与 /api/packs 1 写全部识别已映射"
 
+  - id: us-rbac-host-routes-catalog
+    title: 宿主 /api/* 写路由自动收编为 facet-host 规范动作
+    as_a: r-builder
+    i_want: 用生成器把 facet/platform 的 /api/* 写路由确定性地收编为 api:facet-host/<action> 并配套可校验清单
+    so_that: 宿主业务写路由全部有稳定动作名可写策略与看投影，不再回退带实例 id 的 raw path
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: scripts/rbac-host-wire-gen.mjs、lib/rbac-host-routes.js、rbac/services/facet-host.json 与 test/rbac-host-wire.test.mjs（盘点器 scripts/rbac-host-inventory.mjs 支持默认挂载/常量/for-of 展开）
+        when: node scripts/rbac-host-inventory.mjs && node scripts/rbac-host-wire-gen.mjs --check && node scripts/rbac-onboarding.mjs check --service facet-host && node --test test/rbac-host-wire.test.mjs test/rbac-host-inventory.test.mjs test/rbac-*.test.mjs test/team-rbac-build.test.mjs
+        then: "HOST_WIRE actions=656 writes=345 reads=311；RBAC_ONBOARDING_CHECK OK actions=656 errors=0 warnings=0；HOST_INVENTORY total=707 reads=328 writes=379 mappedWrites=372 unmappedWrites=7（未映射仅 /api/rbac 控制面）；测试 99/98 pass/1 skip/0 fail；facet-host mode=shadow，切 enforce 待后续发布"
+
 history:
   - version: 1
     date: 2026-12-18
@@ -799,3 +813,6 @@ history:
   - version: 25
     date: 2026-12-25
     note: 发布节点恢复后生产复检通过（fix 车道）：platform 新 Pod 2/2 Running（image platform:sha-9682109），Pod 内 /app/lib/rbac-decision.js、/app/facet/rbac-routes.js、/app/scripts/rbac-local-stack.mjs、/app/scripts/rbac-host-inventory.mjs 均在；公网 https://platform.finddatatech.cloud/healthz 200（cells=3, cellsInError=0）、/api/rbac/catalog 401、/api/rbac/settings 401；facet 公网 /api/health 200、/api/rbac/catalog 401、/api/rbac/settings 401。RBAC 生产双端已实际生效并有公网实证（路由在位、登录保护生效）；发布节点仍存在间歇性 NotReady，属独立基础设施稳定性问题。
+  - version: 26
+    date: 2026-12-25
+    note: 宿主 /api/* 写路由自动收编（fix 车道）：盘点器支持工厂默认挂载/guard 挂载/常量与 for-of 模板展开/同形状参数名归一；新增 scripts/rbac-host-wire-gen.mjs 生成 lib/rbac-host-routes.js 与 rbac/services/facet-host.json（656 动作 = 345 写 + 311 读，shadow，viewer=读/operator=全/admin=*）；lib/rbac-wire.js 导出 EXPLICIT_WRITE_ROUTE_TABLE 并与 HOST_WRITE_ROUTE_TABLE 合并（显式优先）；实测 HOST_INVENTORY total=707 reads=328 writes=379 mappedWrites=372 unmappedWrites=7（仅 /api/rbac 控制面），onboarding check facet-host 656/656 0 错、全量 21 服务 1672 动作 0 错 18 warn（缺扫码仓），测试 99 tests/98 pass/1 skip/0 fail。本轮进主干，生产镜像仍为 sha-9682109，随下次发布生效。

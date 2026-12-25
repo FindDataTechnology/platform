@@ -170,14 +170,25 @@ function prefillTemplate(action: ConnectorAction): Record<string, unknown> {
   return out;
 }
 
-export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string; isOwner: boolean; refreshKey?: number }) {
+export function TopicPanel({
+  roomId,
+  isOwner,
+  refreshKey = 0,
+  onJumpToSeq,
+}: {
+  roomId: string;
+  isOwner: boolean;
+  refreshKey?: number;
+  onJumpToSeq?: (seq: number) => void;
+}) {
   const { t } = useTranslation();
   const [topic, setTopic] = useState<TopicMeta | null>(null);
   const [plugins, setPlugins] = useState<Plugin[]>([]);
-  const [conclusions, setConclusions] = useState<Array<{ seq: number; content: string }>>([]);
+  const [conclusions, setConclusions] = useState<Array<{ seq: number; content: string; pinKind?: string | null }>>([]);
   const [members, setMembers] = useState<SubscriptionMember[]>([]);
   const [subscriptions, setSubscriptions] = useState<TopicSubscription[]>([]);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [conclusionsOpen, setConclusionsOpen] = useState(false);
   const [subsOpen, setSubsOpen] = useState(false);
   const [runsOpen, setRunsOpen] = useState<string[]>([]);
   const [runsByPlugin, setRunsByPlugin] = useState<Record<string, RunsState>>({});
@@ -206,7 +217,7 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
       const out = await jcall<{
         topic: TopicMeta;
         plugins: Plugin[];
-        conclusions: Array<{ seq: number; content: string }>;
+        conclusions: Array<{ seq: number; content: string; pinKind?: string | null }>;
         members?: SubscriptionMember[];
         subscriptions?: TopicSubscription[];
       }>("GET", `/api/zhiyu/topics/${encodeURIComponent(roomId)}`);
@@ -516,9 +527,19 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
             {ref}
           </span>
         ))}
-        <span className="text-[11px] text-muted-foreground">
+        <button
+          type="button"
+          onClick={() => setConclusionsOpen((v) => !v)}
+          aria-expanded={conclusionsOpen}
+          className={`rounded border px-2 py-1 text-[11px] ${
+            conclusionsOpen
+              ? "border-primary/50 bg-primary/10 font-medium text-primary"
+              : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+          }`}
+          data-testid="zhiyu-topic-conclusions-toggle"
+        >
           {t("zhiyu.topics.panel.conclusionsCount", { n: conclusions.length })}
-        </span>
+        </button>
         <span className="ml-auto flex flex-wrap items-center gap-1.5">
           {isOwner ? (
             <>
@@ -580,6 +601,47 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
       {note ? (
         <div className={`mt-2 rounded px-2 py-1 text-[11px] ${note.kind === "err" ? "bg-status-failed/10 text-status-failed" : "bg-status-running/10 text-status-running"}`} data-testid="zhiyu-topic-note">
           {note.text}
+        </div>
+      ) : null}
+
+      {conclusionsOpen ? (
+        <div className="mt-2 space-y-2 rounded-md border border-border bg-card p-3" data-testid="zhiyu-topic-conclusions-panel">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-medium text-foreground">{t("zhiyu.topics.panel.conclusionsTitle")}</span>
+            <span className="text-[10px] text-muted-foreground">{t("zhiyu.topics.panel.conclusionsHint")}</span>
+          </div>
+          {conclusions.length === 0 ? (
+            <p className="text-[11px] text-muted-foreground" data-testid="zhiyu-conclusions-empty">
+              {t("zhiyu.topics.panel.conclusionsEmpty")}
+            </p>
+          ) : (
+            <ul className="space-y-1.5">
+              {conclusions.map((c) => {
+                const flat = String(c.content ?? "").replace(/\s+/g, " ").trim();
+                const excerpt = flat.length > 220 ? `${flat.slice(0, 220)}…` : flat;
+                return (
+                  <li key={c.seq}>
+                    <button
+                      type="button"
+                      onClick={() => onJumpToSeq?.(c.seq)}
+                      className="flex w-full items-start gap-2 rounded border border-border/70 bg-background px-2.5 py-2 text-left hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      data-testid={`zhiyu-conclusion-${c.seq}`}
+                    >
+                      <span className="shrink-0 rounded bg-primary/12 px-1.5 py-1 text-[10px] font-medium text-primary">
+                        {t(c.pinKind === "important" ? "zhiyu.topics.badgeImportant" : "zhiyu.topics.badgeConclusion")}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block whitespace-pre-wrap break-words text-[11px] leading-relaxed text-foreground">
+                          {excerpt || `#${c.seq}`}
+                        </span>
+                        <span className="mt-1 block text-[10px] text-muted-foreground">seq {c.seq}</span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
       ) : null}
 
