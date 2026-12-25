@@ -339,6 +339,16 @@ export default function HistoryDrawer({
                 </View>
               </Group>
 
+              <Group title="🖥 多机开发">
+                <View
+                  className="grp-sec-link"
+                  data-testid="mp-facet-entry"
+                  onClick={() => Taro.navigateTo({ url: "/pages/facet-work/index" })}
+                >
+                  <Text>机器 · 项目 · 派活 ›</Text>
+                </View>
+              </Group>
+
               <Group title="⏰ 定时任务" count={cronJobs.length} badge={unseenCount > 0}>
                 <View className="grp-sec-link" onClick={() => Taro.navigateTo({ url: "/pages/cron/index" })}>
                   <Text>打开定时任务 ›</Text>

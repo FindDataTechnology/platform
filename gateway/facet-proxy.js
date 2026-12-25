@@ -245,4 +245,11 @@ export function registerFacetProxy(app, {
   // 同样经 facet 面 — 与 /api/packs 同一条 identity 通道。
   app.all("/api/market", forward);
   app.all("/api/market/*", forward);
+  // Phone control plane (mobile-clients): the mini-program's request domain is
+  // already this 壹座 origin, so its mp Bearer reaches FACET's multi-machine
+  // plane (/api/facet/mobile/{machines,projects,work} + dispatch) through the
+  // same verified-identity channel — no second whitelisted host, no second
+  // login door. The App pairs with FACET directly (kind="app" Bearer).
+  app.all("/api/facet/mobile", forward);
+  app.all("/api/facet/mobile/*", forward);
 }

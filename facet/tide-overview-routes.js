@@ -103,7 +103,14 @@ export function tideConfigPayload({ publicBase = "", port = null, env = process.
   // the "" default and silently drop PAAS_BASE_URL.
   const explicit = String(publicBase ?? "").trim() || String(env.PAAS_BASE_URL ?? "").trim();
   const actual = port ?? Number(env.PORT || 8080);
-  return { tideBoardUrl: (explicit || `http://127.0.0.1:${actual}`).replace(/\/+$/, "") };
+  return {
+    tideBoardUrl: (explicit || `http://127.0.0.1:${actual}`).replace(/\/+$/, ""),
+    // Same capability bit the gateway exposes (gateway/index.js), same gate:
+    // the device-pairing doors (/api/app/*, /api/mp/bindcode) answer 503 while
+    // MP_TOKEN_SECRET is unset, so the phone pairing probe must read false
+    // until it is configured (the App treats false as "older server").
+    capabilities: { devicePairing: Boolean(String(env.MP_TOKEN_SECRET ?? "").trim()) },
+  };
 }
 
 /**

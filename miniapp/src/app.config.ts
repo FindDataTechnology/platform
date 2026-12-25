@@ -39,6 +39,8 @@ export default defineAppConfig({
     // 与 web 同一批端点、同一套游标语义；重交互不在移动端实现，改为一次性链接。
     "pages/zhiyu/list/index",
     "pages/zhiyu/room/index",
+    // 多机开发（mobile-clients）：手机端控制面，走网关代理到 FACET。
+    "pages/facet-work/index",
   ],
   // 业务页集的独立分包（add-erp-miniapp-pagesets 的六套页集；P1 UE、P2 SE+SP、
   // P3 CP，以及 restaurant.ops / agriculture.entry）。每套一个 root，pages 是

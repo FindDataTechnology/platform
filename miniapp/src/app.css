@@ -3271,3 +3271,152 @@ page {
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
+
+/* ---- 多机开发页（mobile-clients）----
+   小程序侧控制面：机器 / 项目 / 派活 / 任务详情。沿用指挥台卡片语言。 */
+.facet-page {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #f3f4f6;
+}
+
+.facet-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 0 24px;
+  box-sizing: border-box;
+}
+
+.facet-section-title {
+  margin: 20px 0 10px;
+  font-size: 24px;
+  font-weight: 600;
+  color: #374151;
+}
+
+.facet-card {
+  margin-bottom: 12px;
+  padding: 20px;
+  border-radius: 16px;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.facet-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.facet-card-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 26px;
+  font-weight: 500;
+  color: #111827;
+}
+
+.facet-meta {
+  font-size: 22px;
+  color: #6b7280;
+  overflow-wrap: anywhere;
+}
+
+.facet-state {
+  font-size: 22px;
+  color: #2563eb;
+  flex-shrink: 0;
+}
+
+.facet-online {
+  font-size: 22px;
+  color: #16a34a;
+  flex-shrink: 0;
+}
+
+.facet-offline {
+  font-size: 22px;
+  color: #dc2626;
+  flex-shrink: 0;
+}
+
+.facet-error {
+  font-size: 22px;
+  color: #b91c1c;
+  overflow-wrap: anywhere;
+}
+
+.facet-action {
+  align-self: flex-start;
+  padding: 12px 20px;
+  border-radius: 12px;
+  background: #2563eb;
+  color: #fff;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.facet-label {
+  font-size: 22px;
+  color: #374151;
+}
+
+.facet-input,
+.facet-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 16px;
+  border: 2rpx solid #e5e7eb;
+  border-radius: 12px;
+  background: #fff;
+  font-size: 26px;
+  color: #111827;
+}
+
+.facet-textarea {
+  min-height: 160px;
+}
+
+.facet-btn {
+  margin-top: 8px;
+  padding: 22px 0;
+  border-radius: 16px;
+  background: #2563eb;
+  color: #fff;
+  font-size: 28px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.facet-btn-disabled {
+  opacity: 0.45;
+}
+
+.facet-btn-danger {
+  background: #fff;
+  color: #b91c1c;
+  border: 2rpx solid #fecaca;
+}
+
+.facet-output {
+  padding: 16px;
+  border-radius: 12px;
+  background: #f3f4f6;
+  font-size: 24px;
+  color: #111827;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.facet-close {
+  font-size: 24px;
+  color: #6b7280;
+  padding: 8px;
+}
+
+.facet-bottom {
+  height: 40px;
+}
