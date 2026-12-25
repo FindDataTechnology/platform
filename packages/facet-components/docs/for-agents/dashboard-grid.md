@@ -1,6 +1,6 @@
 ---
 id: dashboard-grid
-version: 1.1.0
+version: 1.1.1
 capabilities:
   can:
     - lay out KPI cards and widgets on a responsive 1/2/3/4 column grid

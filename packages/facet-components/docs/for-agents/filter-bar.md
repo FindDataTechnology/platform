@@ -1,6 +1,6 @@
 ---
 id: filter-bar
-version: 1.1.0
+version: 1.1.1
 capabilities:
   can:
     - render text/select/multi-select/date-range/number-range/boolean controls

@@ -132,6 +132,6 @@ npm run bundle-budget        # total gzip ≤ 48KB, each subpath ≤ 7KB (re-bas
 
 ## Status
 
-v1.1.0. Six paradigms, three hooks, Base UI primitives and contract layer complete. Desktop/tablet
+v1.1.1. Six paradigms, three hooks, Base UI primitives and contract layer complete. Desktop/tablet
 breakpoints only; mobile below 640px degrades to a single column (DataTable
 scrolls horizontally by design). No built-in i18n — hosts pass copy.

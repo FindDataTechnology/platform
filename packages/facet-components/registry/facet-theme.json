@@ -4,7 +4,7 @@
   "type": "registry:theme",
   "title": "Facet theme variables",
   "description": "The appearance contract: every --fc-* CSS variable declared on :root, semantic layer and component layer, in one stylesheet.",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "dependencies": [],
   "registryDependencies": [],
   "capabilityIds": [],

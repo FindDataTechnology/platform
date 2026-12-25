@@ -3,7 +3,7 @@
   "$id": "https://facet.finddata.technology/schemas/data-hooks.schema.json",
   "title": "Data hooks",
   "description": "The three zero-dependency hooks: useResource (CRUD + cache), useServerTable (page/sort/filter synced to the URL) and useFilterSync (URL state only). Describes what a host configures, not the React code.",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "type": "object",
   "properties": {
     "kind": { "enum": ["useResource", "useServerTable", "useFilterSync", "useDebounced"] },

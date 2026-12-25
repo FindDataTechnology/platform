@@ -1,5 +1,5 @@
 /**
- * @finddatatechnology/facet-components v1.0.0
+ * @finddatatechnology/facet-components v1.1.1
  *
  * Paradigm components for work surfaces. Six components, six state primitives
  * and three data hooks, all zero-dependency and themed only through `--fc-*`
@@ -7,7 +7,7 @@
  * (`/data-table`, `/data-hooks`, …) to keep a bundle to one component.
  */
 
-export const VERSION = "1.0.0";
+export const VERSION = "1.1.1";
 
 /* States: the four universal surfaces plus row/bulk actions. */
 export {

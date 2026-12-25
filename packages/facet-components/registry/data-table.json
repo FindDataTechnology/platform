@@ -4,7 +4,7 @@
   "type": "registry:ui",
   "title": "DataTable",
   "description": "List table with columns, pagination, sorting, selection, row/bulk actions and fixed-height virtualisation.",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "dependencies": [],
   "registryDependencies": [
     "facet-theme",
