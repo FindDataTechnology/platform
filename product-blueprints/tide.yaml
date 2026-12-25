@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
-version: 57
-updated: 2026-12-25
+version: 58
+updated: 2026-12-26
 vision: tide 是「人给意图、机器给证据」的开发舰队：目标写成产品蓝图与用户故事，故事拆成 change 与卡，卡在隔离树里并行实施，完成由确定性 gate 判，合并只在 implement/review/verify 三行证据齐备时放行；任何时刻的进度与证据都能从台账读出。
 problem: 直到今天，tide 的机制全部长在代码与台账里，没有故事级的承诺载体：派发、实施、验证、 合并准入、预算各自有命令，却没有任何一处回答「tide 向使用者承诺了什么、哪条已验证、 缺口在哪」。后果是所有自修只有机制面登记，蓝图看板永远不覆盖 tide 自身；机制退化 （例如 gate 长期 0 次 pass、unknown 被折算成 pass）也没有故事级判据能红。
 outcomes:
@@ -1280,7 +1280,35 @@ user_stories:
     given: 一个无对应 change 行的 Tide drive/lane worktree，其 HEAD 已在主子树祖先链上（mergedIntoMain），且非 live/locked
     when: 运行 tide direction residue plan --include-orphan-merged 与 tide direction residue apply --include-orphan-merged
     then: 只有显式带该选项时该树 action=archive-remove、reason=orphan_merged，快照/存档 ref/事件台账使用合成 changeId orphan:<slug>；不带选项仍为 skip/unknown_change；live/locked 优先 skip；apply 时若 fresh 不再 merged 或缺少显式选项则 fail-closed 跳过
+- id: us-tide-verify-evidence-bundle
+  title: 验证证据以可校验、可脱敏的客户证据包交付并在看板可见
+  as_a: 验证岗 / 产品拥有者
+  i_want: 每次 verify 产出带 sha256 校验、场景真实/模拟标注与客户安全投影的 verify-evidence-bundle，并在 Tide 看板「客户证据」页直接查看
+  so_that: 验收结论不只停留在逐卡 gate，客户也能看到脱敏后的实测截图与证据；缺包、篡改、commit 失配都会被 gate 拦截
+  status: ready
+  roles:
+  - r-verifier
+  - r-operator
+  domains: []
+  links:
+    changes: []
+  acceptance:
+  - id: A1
+    given: 任意一张 verify 卡（kind=verify 或 taskId 以 --review-verify 结尾）
+    when: 运行 node scripts/tide-regate.mjs <taskId> --dry-run --json
+    then: gate.checks 追加 verify-evidence-bundle 项；缺少/结构非法/篡改/changeId 不符/commit 不在候选链/customerView 不安全/UI 改动未带客户可见截图或视频时 verdict=block 且 missing 含 verify-evidence-bundle；其余四个必选检查 id 不变
+  - id: A2
+    given: 一个已通过 verify-evidence-bundle 校验并提交在 notes/verify-evidence 的 bundle
+    when: 在运行中的 Facet 看板打开 #/tide?view=evidence 或调用 GET /api/tide/evidence-bundles
+    then: 列表只返回 customerView.visible=true 且脱敏通过的 bundle（其他计入 skipped 且不泄露路径/原因）；点开后连续展示客户标题/结论、场景预期与实测、客户可见截图或视频（经 /api/tide/evidence 200 且图片可加载）；计数只统计客户可见 artifact；刷新与深链均能重现
+  - id: A3
+    given: 首份样板包 docs/verify-evidence-bundles/zhiyu-mobile-recording-minutes-20261226/bundle.json
+    when: 运行 node scripts/verify-evidence-bundle.mjs validate <bundle> 与 node --test lib/verify-evidence-bundle.test.mjs facet/verify-evidence-bundle-route.test.mjs
+    then: integrity 校验通过且 verdict=pass，customerView 仅含 ui-flow 场景与 4 张 customer 截图；单元与路由测试全绿；独立 Facet 实例实测看板四张 390×844 截图 naturalWidth>0 且无页面异常
 history:
+- version: 58
+  date: '2026-12-26'
+  note: "新增 us-tide-verify-evidence-bundle（验证证据包的可校验/脱敏客户投影 + 验证岗 gate 接入 + 看板客户证据 tab + GET /api/tide/evidence-bundles）：verify-evidence-bundle gate check、五语言看板入口与真实浏览器实测。"
 - version: 57
   date: '2026-12-25'
   note: "残留清收扩展 merged-orphan 选择性清理：--include-orphan-merged 允许把 HEAD 已并入主干的未知 drive/lane worktree 留档清理（reason=orphan_merged，台账/快照记 orphan:<slug>），默认仍 skip/unknown_change；同步更新 us-tide-direction-residue A1/A4。"

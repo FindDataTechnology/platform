@@ -17,6 +17,14 @@
 //   node scripts/tide-regate.mjs <taskId> [--json] [--dry-run] [--db path]
 //        [--role verifier] [--merged <sha>]
 //        [--ci-snapshot <sha>] [--ci-snapshot-base <sha>]
+//        [--evidence-bundle <path>]
+//
+// --evidence-bundle <path>: override the verify-evidence-bundle manifest read
+// by the verify-evidence-bundle gate check (default:
+// openspec/changes/<change>/notes/verify-evidence/bundle.json inside the
+// judged worktree). Verify + combined judge cards are blocked when that bundle
+// is missing, invalid, tampered, or pins another commit; --merged mode skips
+// the check so historical landed changes are not retroactively blocked.
 //
 // --merged <sha>: the task's worktree was COLLECTED into main (merge/cherry-pick
 // commit <sha> exists in this repo's object store) and the worktree is gone.
@@ -58,6 +66,7 @@ import { buildCiProbe, buildGithubCiProbe, githubWorkflowNamesOf } from "../serv
 import { resolveBrowserBaseUrl } from "../server/browser-steps-probe.js";
 import { snapshotRelation, parseSnapshotBaseFromMessage, ciVerdictForRelation, makeGitIsAncestor } from "../server/tide-snapshot-pin.js";
 import { runTideGate } from "../server/tide-gate.js";
+import { applyVerifyEvidenceGateCheck, evaluateVerifyEvidenceGate } from "../lib/verify-evidence-bundle.js";
 import { configureWaveLedgerDb, getTask, getWaveDb, listReviews, recordReview, recordTaskEvent, refreshEvidenceGate, completeTask, settleGateBlock, taskTransitionById, listTaskEvents, listTaskLedgerByChange } from "../lib/wave-ledger.js";
 import { runCwdOf } from "../server/tide-task-card.js";
 
@@ -84,6 +93,55 @@ function requiredValue(flags, name) {
     process.exit(2);
   }
   return value;
+}
+
+/**
+ * Commits that all prove the same code state as HEAD: HEAD itself plus any
+ * tail of commits whose diff is confined to this change's own directory
+ * (openspec/changes/<change>/). tide commits the verifier's notes/evidence
+ * bundle AFTER the gate pass, so an auto-regate sees HEAD = notes commit one
+ * step above the commit the bundle pinned; walking that notes-only tail keeps
+ * the pin honest without forcing the verifier to amend history.
+ */
+export function bundleCommitCandidates(cwd, changeId) {
+  const head = gitHeadOf(cwd);
+  if (!head) return [];
+  const out = [head];
+  const change = String(changeId ?? "").trim();
+  if (!change || !cwd) return out;
+  const prefix = `openspec/changes/${change}/`;
+  let cur = head;
+  for (let i = 0; i < 20; i += 1) {
+    let parent;
+    let files;
+    try {
+      parent = execFileSync("git", ["-C", cwd, "rev-parse", "--verify", `${cur}^`], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "pipe"] }).trim();
+      files = execFileSync("git", ["-C", cwd, "diff-tree", "--no-commit-id", "--name-only", "-r", cur], { encoding: "utf8", timeout: 5000 }).split("\n").map((l) => l.trim()).filter(Boolean);
+    } catch { break; }
+    if (!parent || parent === cur) break;
+    if (files.length === 0 || !files.every((f) => f.startsWith(prefix))) break;
+    out.push(parent);
+    cur = parent;
+  }
+  return out;
+}
+
+function gitHeadOf(cwd) {
+  if (!cwd) return null;
+  try {
+    return execFileSync("git", ["-C", cwd, "rev-parse", "HEAD"], { encoding: "utf8", timeout: 5000 }).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Cards that owe a verification evidence bundle: a plan verify card
+ * (kind=verify) and the combined review+verify judge card (kind=review but its
+ * task id ends with --review-verify and it files the verifier-grade gate).
+ */
+export function isVerifyEvidenceCard(task) {
+  return task?.kind === "verify" || String(task?.taskId ?? "").endsWith("--review-verify");
 }
 
 function gitFiles(cwd, baseSha) {
@@ -574,6 +632,7 @@ async function main() {
   // the ledger opens so a valueless flag cannot silently unpin the run.
   const ciSnapshot = requiredValue(flags, "ci-snapshot");
   const ciSnapshotBase = requiredValue(flags, "ci-snapshot-base");
+  const evidenceBundleFlag = requiredValue(flags, "evidence-bundle");
   // tide-regate IS the deterministic verifier (gate + real CI probe +
   // acceptance) — the same checks an LLM verifier lane runs, for when that lane
   // cannot complete in the ACP env (measured 2026-12-11: 2/2 doubao verifier
@@ -781,7 +840,27 @@ async function main() {
       if (recompute.baseRecomputed) console.error(`  ci branch point: ${recompute.reason}`);
     }
   }
-  const gate = await runTideGate({ task, evidence, probes });
+  let gate = await runTideGate({ task, evidence, probes });
+  // verify-evidence-bundle gate: every verify/combined card must hand in a
+  // portable, integrity-pinned evidence bundle (customer-safe projection
+  // included). A missing/invalid/tampered bundle or one pinning another commit
+  // turns the verdict into block — the same gate vocabulary the verifier
+  // already reports, never a silent pass. Merged-mode regates judge historical
+  // landed changes and do not retroactively require the bundle.
+  if (!mergedSha && isVerifyEvidenceCard(task)) {
+    const evaluation = evaluateVerifyEvidenceGate({
+      workspace: evidence.workspace,
+      changeId: task.changeId ?? null,
+      headSha: gitHeadOf(evidence.workspace),
+      acceptableCommits: bundleCommitCandidates(evidence.workspace, task.changeId),
+      changedFiles: Array.isArray(evidence.changedFiles)
+        ? evidence.changedFiles
+        : (Array.isArray(task.fileWhitelist) ? task.fileWhitelist : []),
+      bundlePath: evidenceBundleFlag,
+    });
+    gate = applyVerifyEvidenceGateCheck(gate, evaluation);
+    if (!evaluation.ok) console.error(`[tide-regate] verify-evidence-bundle: ${evaluation.detail}`);
+  }
 
   // byRole provenance in the gate detail is what probe-role-dispatch-compliance
   // judges. A coordinator run carries its override reason so a deliberate

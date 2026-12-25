@@ -32,7 +32,7 @@ import type { AgentSessionLane } from "./multi-agent-model.ts";
 import { sessionTimelineOf, type TimelineEntry, type TaskEventRow } from "./session-timeline.ts";
 import { StatusPill } from "@/components/ui/status-pill";
 
-export type FleetView = "attention" | "agents" | "lanes" | "stories" | "activity" | "config";
+export type FleetView = "attention" | "agents" | "lanes" | "stories" | "activity" | "config" | "evidence";
 
 interface AttentionVerdict {
   verdict?: string | null;
@@ -129,6 +129,80 @@ interface ActivityResponse {
   events: ActivityEvent[];
   empty?: { reason: string };
   error?: { reason: string; detail?: string };
+}
+
+interface EvidenceBundleSummary {
+  path: string;
+  bundleId: string;
+  title: string;
+  summary: string;
+  verdict: string;
+  outcomeLabel: string;
+  executedAt: string;
+  environment: string | null;
+  scenarioCount: number;
+  artifactCount: number;
+  highlights: string[];
+}
+
+interface EvidenceBundlesResponse {
+  ok: boolean;
+  sampledAt?: number;
+  count?: number;
+  skipped?: number;
+  bundles?: EvidenceBundleSummary[];
+  error?: { reason: string; detail?: string };
+}
+
+interface CustomerArtifact {
+  id: string;
+  kind: string;
+  caption: string;
+  url: string;
+  sha256?: string;
+  bytes?: number;
+}
+
+interface CustomerScenario {
+  id: string;
+  title: string;
+  result: string;
+  evidenceMode: string;
+  note?: string | null;
+  expected: string;
+  actual: string;
+  artifacts: CustomerArtifact[];
+}
+
+interface CustomerView {
+  schema: string;
+  bundleId: string;
+  title: string;
+  outcome: string;
+  outcomeLabel: string;
+  summary: string;
+  highlights?: string[];
+  verifiedAt: string;
+  environment?: string | null;
+  scenarios: CustomerScenario[];
+  redactions?: string[];
+}
+
+interface EvidenceBundleDetailResponse {
+  ok: boolean;
+  bundle?: {
+    bundleId: string;
+    changeId: string;
+    title: string;
+    commit: string;
+    verdict: string;
+    executedAt: string;
+    environment?: { name?: string; kind?: string } | null;
+    scenarios: number;
+    artifacts: number;
+  };
+  customerView?: CustomerView;
+  error?: { reason: string; detail?: string; details?: string[] };
 }
 
 interface ActionResult {
@@ -284,6 +358,14 @@ export function HumanBoardView({ view = "attention", basePath = "#/fleets" }: { 
   const [result, setResult] = useState<ActionResult | null>(null);
   const [rolePrefs, setRolePrefs] = useState<RolePrefsResponse | null>(null);
   const [rolePrefsErr, setRolePrefsErr] = useState<string | null>(null);
+  // 客户证据视图（GET /api/tide/evidence-bundles + /api/tide/evidence-bundle）：
+  // 只展示服务端投影后的客户安全视图，不在前端读取内部 manifest。
+  const [evidenceList, setEvidenceList] = useState<EvidenceBundlesResponse | null>(null);
+  const [evidenceErr, setEvidenceErr] = useState<string | null>(null);
+  const [evidenceSelected, setEvidenceSelected] = useState<string | null>(null);
+  const [evidenceDetail, setEvidenceDetail] = useState<EvidenceBundleDetailResponse | null>(null);
+  const [evidenceDetailErr, setEvidenceDetailErr] = useState<string | null>(null);
+  const [evidenceDetailLoading, setEvidenceDetailLoading] = useState(false);
 
   const loadRolePrefs = useCallback(async () => {
     setRolePrefsErr(null);
@@ -319,6 +401,50 @@ export function HumanBoardView({ view = "attention", basePath = "#/fleets" }: { 
       return "network";
     }
   }, [loadRolePrefs]);
+
+  const loadEvidenceList = useCallback(async () => {
+    setEvidenceErr(null);
+    try {
+      const r = await fetch("/api/tide/evidence-bundles", { cache: "no-store" });
+      const body = (await r.json().catch(() => null)) as EvidenceBundlesResponse | null;
+      if (!body) {
+        setEvidenceList(null);
+        setEvidenceErr(`HTTP ${r.status}`);
+        return;
+      }
+      setEvidenceList(body);
+      if (!body.ok) setEvidenceErr(body.error?.reason ?? `HTTP ${r.status}`);
+    } catch {
+      setEvidenceList(null);
+      setEvidenceErr("network");
+    }
+  }, []);
+
+  const openEvidenceBundle = useCallback(async (relPath: string) => {
+    setEvidenceSelected(relPath);
+    setEvidenceDetailErr(null);
+    setEvidenceDetailLoading(true);
+    try {
+      const r = await fetch(`/api/tide/evidence-bundle?path=${encodeURIComponent(relPath)}`, { cache: "no-store" });
+      const body = (await r.json().catch(() => null)) as EvidenceBundleDetailResponse | null;
+      if (!body) {
+        setEvidenceDetail(null);
+        setEvidenceDetailErr(`HTTP ${r.status}`);
+        return;
+      }
+      if (!body.ok || !body.customerView) {
+        setEvidenceDetail(null);
+        setEvidenceDetailErr(body.error?.reason ?? `HTTP ${r.status}`);
+        return;
+      }
+      setEvidenceDetail(body);
+    } catch {
+      setEvidenceDetail(null);
+      setEvidenceDetailErr("network");
+    } finally {
+      setEvidenceDetailLoading(false);
+    }
+  }, []);
 
   const loadAttention = useCallback(async () => {
     setAttnLoading(true);
@@ -445,7 +571,20 @@ export function HumanBoardView({ view = "attention", basePath = "#/fleets" }: { 
     if (view === "stories" && stories === null && storiesErr === null) void loadStories();
     if (view === "activity" && activity === null && activityErr === null) void loadActivity(changeApplied);
     if (view === "config" && rolePrefs === null && rolePrefsErr === null) void loadRolePrefs();
-  }, [view, attention, attnLoading, attnErr, loadAttention, sessions, sessionsErr, loadSessions, lanes, lanesErr, loadLanes, stories, storiesErr, loadStories, activity, activityErr, changeApplied, loadActivity, rolePrefs, rolePrefsErr, loadRolePrefs]);
+    if (view === "evidence" && evidenceList === null && evidenceErr === null) void loadEvidenceList();
+  }, [view, attention, attnLoading, attnErr, loadAttention, sessions, sessionsErr, loadSessions, lanes, lanesErr, loadLanes, stories, storiesErr, loadStories, activity, activityErr, changeApplied, loadActivity, rolePrefs, rolePrefsErr, loadRolePrefs, evidenceList, evidenceErr, loadEvidenceList]);
+
+  // Selecting the first bundle automatically makes the customer view the
+  // landing state of the tab; if a refresh removes the selected bundle, fall
+  // back to the first remaining one.
+  useEffect(() => {
+    if (view !== "evidence" || !evidenceList?.ok) return;
+    const bundles = evidenceList.bundles ?? [];
+    if (bundles.length === 0) return;
+    if (!evidenceSelected || !bundles.some((b) => b.path === evidenceSelected)) {
+      void openEvidenceBundle(bundles[0].path);
+    }
+  }, [view, evidenceList, evidenceSelected, openEvidenceBundle]);
 
   const goto = (next: FleetView) => {
     window.location.hash = next === "attention" ? basePath : `${basePath}?view=${next}`;
@@ -479,6 +618,7 @@ export function HumanBoardView({ view = "attention", basePath = "#/fleets" }: { 
     { id: "agents", label: t("facetFleets.humanBoard.tabAgents") },
     { id: "lanes", label: t("facetFleets.humanBoard.tabLanes") },
     { id: "stories", label: t("facetFleets.humanBoard.tabStories") },
+    { id: "evidence", label: t("facetFleets.humanBoard.tabEvidence") },
     { id: "activity", label: t("facetFleets.humanBoard.tabActivity") },
     { id: "config", label: t("facetFleets.humanBoard.tabConfig") },
   ];
@@ -923,6 +1063,161 @@ export function HumanBoardView({ view = "attention", basePath = "#/fleets" }: { 
                 </ul>
               )}
               <SourcesLine sources={activity.sources} sampledAt={activity.sampledAt} />
+            </div>
+          )}
+        </Card>
+      ) : null}
+
+      {view === "evidence" ? (
+        <Card
+          title={t("facetFleets.humanBoard.evidenceTitle")}
+          actions={
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => {
+                setEvidenceSelected(null);
+                setEvidenceDetail(null);
+                setEvidenceDetailErr(null);
+                setEvidenceList(null);
+                setEvidenceErr(null);
+                void loadEvidenceList();
+              }}
+              data-testid="facet-evidence-refresh"
+            >
+              {t("facetFleets.humanBoard.refresh")}
+            </Button>
+          }
+          data-testid="facet-human-board-evidence"
+        >
+          {evidenceErr ? (
+            <ErrorState
+              message={`${t("facetFleets.humanBoard.errorRead")}: ${evidenceErr}`}
+              onRetry={() => {
+                setEvidenceList(null);
+                setEvidenceErr(null);
+                void loadEvidenceList();
+              }}
+              retryLabel={t("common.retry")}
+            />
+          ) : evidenceList === null ? (
+            <SkeletonList rows={3} />
+          ) : !evidenceList.ok ? (
+            <EmptyState title={t("facetFleets.humanBoard.evidenceEmpty")} hint={evidenceList.error?.reason} />
+          ) : (evidenceList.bundles ?? []).length === 0 ? (
+            <EmptyState title={t("facetFleets.humanBoard.evidenceEmpty")} hint={t("facetFleets.humanBoard.evidenceEmptyHint")} />
+          ) : (
+            <div className="space-y-3">
+              <div className="grid gap-2 md:grid-cols-2" data-testid="facet-evidence-bundle-list">
+                {(evidenceList.bundles ?? []).map((b) => {
+                  const selected = evidenceSelected === b.path;
+                  return (
+                    <button
+                      key={b.path}
+                      type="button"
+                      onClick={() => void openEvidenceBundle(b.path)}
+                      data-testid={`facet-evidence-bundle-${b.bundleId}`}
+                      className={`rounded border p-2 text-left transition-colors ${selected ? "border-foreground/60 bg-muted/50" : "border-border/60 hover:bg-muted/30"}`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-sm font-medium text-foreground">{b.title}</span>
+                        <span className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] ${b.verdict === "pass" ? "bg-emerald-600/15 text-emerald-700 dark:text-emerald-400" : b.verdict === "fail" || b.verdict === "blocked" ? "bg-destructive/15 text-destructive" : "bg-muted text-muted-foreground"}`}>
+                          {b.outcomeLabel || b.verdict}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[11px] text-muted-foreground">{b.summary}</p>
+                      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
+                        <span>{t("facetFleets.humanBoard.evidenceMeta", { scenarios: b.scenarioCount, artifacts: b.artifactCount })}</span>
+                        {b.environment ? <span>{t("facetFleets.humanBoard.evidenceEnvironment")}: {b.environment}</span> : null}
+                        <span>{new Date(b.executedAt).toLocaleString()}</span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+              {evidenceDetailErr ? (
+                <ErrorState
+                  message={`${t("facetFleets.humanBoard.errorRead")}: ${evidenceDetailErr}`}
+                  onRetry={() => {
+                    if (evidenceSelected) void openEvidenceBundle(evidenceSelected);
+                  }}
+                  retryLabel={t("common.retry")}
+                />
+              ) : evidenceDetailLoading ? (
+                <SkeletonList rows={3} />
+              ) : evidenceDetail?.customerView ? (
+                <div className="space-y-3 rounded border border-border/60 p-3" data-testid="facet-evidence-customer-view">
+                  <header className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-base font-semibold text-foreground">{evidenceDetail.customerView.title}</h3>
+                      <span className={`rounded px-1.5 py-0.5 text-[11px] ${evidenceDetail.customerView.outcome === "pass" ? "bg-emerald-600/15 text-emerald-700 dark:text-emerald-400" : "bg-muted text-muted-foreground"}`}>
+                        {evidenceDetail.customerView.outcomeLabel}
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">{evidenceDetail.customerView.summary}</p>
+                    <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
+                      {evidenceDetail.customerView.environment ? (
+                        <span>{t("facetFleets.humanBoard.evidenceEnvironment")}: {evidenceDetail.customerView.environment}</span>
+                      ) : null}
+                      <span>{t("facetFleets.humanBoard.evidenceVerifiedAt")}: {new Date(evidenceDetail.customerView.verifiedAt).toLocaleString()}</span>
+                    </div>
+                  </header>
+                  {(evidenceDetail.customerView.highlights ?? []).length > 0 ? (
+                    <div>
+                      <div className="text-[11px] font-medium text-foreground">{t("facetFleets.humanBoard.evidenceHighlights")}</div>
+                      <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">
+                        {(evidenceDetail.customerView.highlights ?? []).map((h) => (
+                          <li key={h}>{h}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                  <div className="space-y-3">
+                    {evidenceDetail.customerView.scenarios.map((sc) => (
+                      <section key={sc.id} className="space-y-2 rounded border border-border/50 p-2" data-testid={`facet-evidence-scenario-${sc.id}`}>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h4 className="text-sm font-medium text-foreground">{sc.title}</h4>
+                          <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{sc.result}</span>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground">
+                          {t("facetFleets.humanBoard.evidenceMode")}: {sc.evidenceMode}
+                          {sc.note ? ` · ${sc.note}` : ""}
+                        </p>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          <div>
+                            <div className="text-[11px] font-medium text-foreground">{t("facetFleets.humanBoard.evidenceExpected")}</div>
+                            <div className="text-xs text-muted-foreground">{sc.expected}</div>
+                          </div>
+                          <div>
+                            <div className="text-[11px] font-medium text-foreground">{t("facetFleets.humanBoard.evidenceActual")}</div>
+                            <div className="text-xs text-muted-foreground">{sc.actual}</div>
+                          </div>
+                        </div>
+                        {sc.artifacts.length > 0 ? (
+                          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                            {sc.artifacts.map((a) => (
+                              <figure key={a.id} className="overflow-hidden rounded border border-border/60" data-testid={`facet-evidence-artifact-${a.id}`}>
+                                {a.kind === "screenshot" || a.kind === "image" ? (
+                                  <a href={a.url} target="_blank" rel="noreferrer" className="block bg-muted/30">
+                                    <img src={a.url} alt={a.caption} loading="lazy" className="h-auto w-full" />
+                                  </a>
+                                ) : a.kind === "video" ? (
+                                  <video src={a.url} controls preload="metadata" className="w-full bg-black" />
+                                ) : (
+                                  <a href={a.url} target="_blank" rel="noreferrer" className="block px-2 py-2 text-xs underline">
+                                    {a.caption}
+                                  </a>
+                                )}
+                                <figcaption className="px-2 py-1 text-[11px] text-muted-foreground">{a.caption}</figcaption>
+                              </figure>
+                            ))}
+                          </div>
+                        ) : null}
+                      </section>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </div>
           )}
         </Card>

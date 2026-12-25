@@ -167,6 +167,31 @@ GET /api/tide/evidence-bundle?path=<相对 FACET_EVIDENCE_DIR 的 bundle.json �
 
 `Cache-Control: no-store`；成功返回的 `customerView.scenarios[].artifacts[].url` 可再经 `/api/tide/evidence` 读取文件字节。
 
+### 列表：`GET /api/tide/evidence-bundles`
+
+看板「客户证据」入口使用这个有界扫描的清单面（不返回原始 manifest、内部路径或跳过原因）：
+
+- 扫描 evidence root 下最多 4 层、最多 100 个 `bundle.json`，跳过隐藏目录与 `node_modules`；
+- 每个 bundle 复用 detail 路由同一道 `loadCustomerBundle` 安全闸；结构非法、`customerView.visible !== true`、完整性失败或客户投影含敏感串的只计入 `skipped`；
+- 返回 `{ ok, sampledAt, count, skipped, bundles: [{ path, bundleId, title, summary, verdict, outcomeLabel, executedAt, environment, scenarioCount, artifactCount, highlights }] }`，按 `executedAt` 降序；
+- `artifactCount` 只统计客户可见 artifact（internal trace 不计入）；`path` 可原样传给 detail 路由的 `path` 参数；
+- evidence root 未设置返回 503 `evidence_root_unset`；目录不存在返回 200 空列表。
+
+## 验证岗与 gate 接入
+
+- `lib/verify-evidence-bundle.js` 导出 `VERIFY_EVIDENCE_GATE_CHECK_ID = "verify-evidence-bundle"`、`verifyEvidenceBundleInstructions(change, openspecRoot, { taskId })`、`evaluateVerifyEvidenceGate(...)` 与 `applyVerifyEvidenceGateCheck(gate, evaluation)`；四个必选检查 id（`file-whitelist / ci / acceptance / openspec`）保持不变，`verify-evidence-bundle` 作为附加 check 追加在 `gate.checks`。
+- 验证提示词（combined judge prompt 与 `tide-run-backlog` 的 verifier prompt）注入同一段指令：bundle 默认落 `openspec/changes/<change>/notes/verify-evidence/bundle.json`；`commit` 取 `git rev-parse HEAD`；mock/mixed 必须写 note；UI diff（`web/**`、`facet/web/**`、`edge/routes/**`）必须有 `customerView.visible=true` 且至少 1 个客户可见 screenshot/video；bundle 未提交，由 tide 在 gate pass 后提交 `openspec/changes/<change>/`。
+- `scripts/tide-regate.mjs` 对 verify 卡（`kind === "verify"` 或 `taskId` 以 `--review-verify` 结尾）且未带 `--merged` 时运行 `evaluateVerifyEvidenceGate`；失败经 `applyVerifyEvidenceGateCheck` 把 gate 置 `block` 并在 `missing` 追加 `verify-evidence-bundle`；`--evidence-bundle <path>` 可覆盖默认路径。`bundleCommitCandidates()` 接受“HEAD 向上、diff 仅限 `openspec/changes/<change>/` 的 notes-only 提交链”里的父 commit，避免 tide 自动提交 notes 后误报 commit mismatch。
+- 真实 dry-run（2026-12-26，只读）：`node scripts/tide-regate.mjs bl-fix-ci-app-build-20261214--3.1 --dry-run --json` → `verdict=block`、`missing=["verify-evidence-bundle"]`，其余 5 项 checks 全 pass（`/tmp/tide-regate-verify-dryrun.out`）。
+
+## 看板「客户证据」入口
+
+- 路由深链：`#/tide?view=evidence`（等价 `#/fleets?view=evidence`）；Tide board 标签栏新增「客户证据 / Customer evidence」tab，五语言 key 已补齐（`facetFleets.humanBoard.tabEvidence` 等）。
+- 页面数据只走 `/api/tide/evidence-bundles` 与 `/api/tide/evidence-bundle`，不读取内部 manifest；进入 tab 自动选中第一个 bundle，点卡片切换、点刷新重拉、选中 bundle 消失后自动回退到第一个。
+- 每张卡片显示客户标题、`outcomeLabel`、客户可见 `scenarioCount`/`artifactCount`、环境与时间；详情区显示客户摘要、验收要点、每个场景的预期/实测/验证方式/note、客户可见截图或视频（截图可点开原图），与 `customer-view.html` 使用同一份客户投影。
+- 真实浏览器实测（2026-12-26，独立 Facet 实例 `127.0.0.1:3231` + `FACET_WEB_DIST=facet/web/dist` + 临时 `FACET_EVIDENCE_DIR` 含首份样板包）：从 `#/tide` 点击「Customer evidence」→ hash 变为 `#/tide?view=evidence`；列表 1 张卡、1 个场景、4 个 artifact；4 张 390×844 截图 `naturalWidth=390 > 0`；刷新与 `#/tide?view=evidence` 深链均重现；无 pageerror。
+- 回归测试：`node --test lib/verify-evidence-bundle.test.mjs facet/verify-evidence-bundle-route.test.mjs facet/evidence-route.test.mjs`（加上既有 tide-regate 回归；数字见提交记录）。
+
 ## 首份样板包
 
 [`docs/verify-evidence-bundles/zhiyu-mobile-recording-minutes-20261226/`](verify-evidence-bundles/zhiyu-mobile-recording-minutes-20261226/)
@@ -187,9 +212,9 @@ GET /api/tide/evidence-bundle?path=<相对 FACET_EVIDENCE_DIR 的 bundle.json �
   （smoke 输出逐张打印 status/content-type/bytes）；而把 `spec.json` 当清单请求会得到 `422 invalid_verify_evidence_bundle`
   （2026-12-26 已在本地路由进程中验证）。
 
-## 边界（第一版明确没做的）
+## 边界（当前仍没做的）
 
-- **尚未接入 verifier 工作流 / 合入门禁**：目前是模块 + CLI + 路由 + 样板包；要求验证岗“每次 verify 必须附 bundle”的流程改造尚未做，也不把 bundle 缺失当合并阻塞。
-- **看板还没有专门的客户视图页面**：当前可看 `customer-view.html`，或调 `/api/tide/evidence-bundle` 拿 JSON。
-- **不把 mock 当线上实测**：`evidenceMode` 字段只是忠实记录，最终是否足以支撑结论仍由 Review/验证岗按场景判断。
-- **未新增蓝图故事/未写入运行中的看板 evidence root**：样板包先落在仓库文档目录，便于审阅与版本化。
+- **不把 mock 当线上实测**：`evidenceMode` 只是忠实记录，是否足以支撑结论仍由 Review/验证岗按场景判断。
+- **历史卡不追溯**：`--merged` / 非 verify 卡不要求历史 bundle；新 verify 卡从本版起缺 bundle 会 block，旧卡不会被 retro-block。
+- **样板包未写入运行中的 3220 看板 evidence root**：样板包先落在仓库 `docs/verify-evidence-bundles/`；运行中的 3220 实例（另一工作树脏树）未重启，独立实例已实测。要在 3220 看到它，需让运行实例的 `FACET_EVIDENCE_DIR` 指向含该 bundle 的目录（或把 bundle 复制到其默认 evidence root）。
+- **视频样板仍缺**：schema/HTML/看板已支持 `video`，首份样板包只有截图，未新增真实视频 artifact。
