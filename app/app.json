@@ -2,7 +2,7 @@
   "expo": {
     "name": "壹座",
     "slug": "yizuo",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "yizuo",
@@ -35,7 +35,8 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.finddata.platform",
-      "usesCleartextTraffic": true
+      "usesCleartextTraffic": true,
+      "versionCode": 2
     },
     "web": {
       "output": "static",
