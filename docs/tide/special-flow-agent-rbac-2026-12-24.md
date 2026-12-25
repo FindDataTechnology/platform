@@ -284,3 +284,12 @@
 - 新增 `scripts/rbac-host-inventory.mjs` + `test/rbac-host-inventory.test.mjs`：静态扫描 facet/ 与 server/ Express 路由、解析同文件 router 挂载前缀、标注未解析动态前缀，并对照 `lib/rbac-wire.js` 统计已映射/未映射写路由。
 - 实测：`HOST_INVENTORY total=711 reads=331 writes=380 mappedWrites=25 unmappedWrites=355`，122 组；`/api/acp-chat` 24 写、`/api/packs` 1 写全部识别已映射；top 未映射：相对路由 57、/api/extensions 15、/api/fleets 14、/api/voice 13、/api/resources 13。
 - 说明：这是入清单的盘点底座，不是完成态；355 条未映射写路由待逐服务入清单。生产发布阻塞证据：`kubectl --context cheap get nodes` cheap-7 NotReady（kubelet stopped posting node status，lastHeartbeat 2026-12-25T09:48:56Z），`ssh cheap7` 连接超时；`fd-prod/platform-5795c58cd6-dn92t` 0/2 Pending（nodeSelector cheap-7）。
+
+
+## 2026-12-25 第二十四轮：生产发布实录（facet 已上线，platform 待发布节点恢复）
+
+- 发布链路（fix + paas-release）：源提交 `9589960c08`（清蓝图历史集群节点名）→ 公开快照 `9682109` → GitHub `image` run 51769745463 / `facet-image` run 51769745485 success（tag `platform:sha-9682109`、`facet:facet-9682109`）→ cheap9 手动 `skopeo copy` 回灌 ccr 并校验 digest 一致（platform `sha256:f0cbdf91…`、facet `sha256:ccb10047…`）→ `fd-infra-deploy-rbac-wt` 提交 `16729774` 滚 5 份清单（platform.yaml/platform-demo.yaml/agent-runner-c.yaml/agent-runner-serving.yaml/facet.yaml，8 处 `ef2c7ac→9682109`）推 origin/main 并同步 gitee → ArgoCD `all-services-prod` refresh hard，deployment 镜像切到 `9682109`。
+- 现场处置：移除发布节点 `migration=hold:NoSchedule` 污点（否则固定 nodeSelector 的 platform 等无法调度）；公开快照首次因蓝图历史 notes 含集群节点名被禁品扫描拦截，改为发布节点提交后重切通过。
+- 生产实证（facet）：新 Pod `facet-7fcc4b5fbd-65xnx` 在 cheap-8 `1/1 Running`，镜像 `facet:facet-9682109`；Pod 内 `/api/health` 200，`/api/rbac/catalog` 401 `Authentication required`、`/api/rbac/settings` 401；`/app/lib/rbac-decision.js`、`/app/facet/rbac-routes.js`、`/app/scripts/rbac-local-stack.mjs`、`/app/scripts/rbac-host-inventory.mjs` 均在。
+- 生产实证（platform，阻塞）：新 Pod `platform-b74bc8578-lhkfd` 曾 `2/2 Running`，Pod 内 `/healthz` 200（cells=3, cellsInError=0）、`/api/rbac/catalog` 401；19:16 CST 发布节点再次 NotReady（`NodeStatusUnknown`，最后心跳 `2026-12-25T11:16:59Z`，从 cheap9 侧 22/6443 端口均不可达、且本机无该节点 SSH 凭据），Pod 被 TaintManager 驱逐，新 Pod `platform-b74bc8578-wtcq6` `0/2 Pending`。platform 依赖节点本地 hostPath `/opt/platform`（业务数据），不能直接迁到其他节点，需等该节点恢复后由 Recreate 自动调度并复检公网 `/api/rbac/catalog`。
+- 结论：facet 生产已实际运行新镜像并完成 Pod 内 RBAC 路由实证；platform 已滚到新镜像但尚未稳定生效，RBAC 生产全量生效待 platform 复检。
