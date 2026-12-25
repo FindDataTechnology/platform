@@ -194,18 +194,18 @@
       "cluster": "run",
       "labels": { "zh-CN": "萬星·运行时与连接器", "en": "Wanxing runtime & connectors", "es": "萬星·运行时与连接器", "fr": "萬星·运行时与连接器", "ja": "萬星·运行时与连接器" },
       "summary": {
-        "zh-CN": "把集群上线运行：驻留、门面、按量计费，连到外部工具与服务。",
-        "en": "Take clusters online: residency, facade, usage billing, connected to external tools and services.",
-        "es": "把集群上线运行：驻留、门面、按量计费，连到外部工具与服务。",
-        "fr": "把集群上线运行：驻留、门面、按量计费，连到外部工具与服务。",
-        "ja": "把集群上线运行：驻留、门面、按量计费，连到外部工具与服务。"
+        "zh-CN": "把 AI 工作负载上线运行：驻留、门面、调度、按量计费与观测，并纳管其他 AI 原生基础设施的线上运行。",
+        "en": "Take AI workloads online: residency, facade, scheduling, usage billing and observability — and manage the runtime of other AI-native infrastructure.",
+        "es": "把 AI 工作负载上线运行：驻留、门面、调度、按量计费与观测，并纳管其他 AI 原生基础设施的线上运行。",
+        "fr": "把 AI 工作负载上线运行：驻留、门面、调度、按量计费与观测，并纳管其他 AI 原生基础设施的线上运行。",
+        "ja": "把 AI 工作负载上线运行：驻留、门面、调度、按量计费与观测，并纳管其他 AI 原生基础设施的线上运行。"
       },
       "boundary": {
-        "zh-CN": "负责运行，不负责素材发布与市场分发。",
-        "en": "Runs clusters; it does not publish or distribute materials.",
-        "es": "负责运行，不负责素材发布与市场分发。",
-        "fr": "负责运行，不负责素材发布与市场分发。",
-        "ja": "负责运行，不负责素材发布与市场分发。"
+        "zh-CN": "负责 AI 的线上运行；不做通用 IaaS、模型训练托管、建管编排（壹座）与市场分发（谦面）。",
+        "en": "Runs AI online; it does not do general IaaS, model training hosting, build-orchestration (Yizuo), or marketplace distribution (Qianmian).",
+        "es": "负责 AI 的线上运行；不做通用 IaaS、模型训练托管、建管编排（壹座）与市场分发（谦面）。",
+        "fr": "负责 AI 的线上运行；不做通用 IaaS、模型训练托管、建管编排（壹座）与市场分发（谦面）。",
+        "ja": "负责 AI 的线上运行；不做通用 IaaS、模型训练托管、建管编排（壹座）与市场分发（谦面）。"
       },
       "entry": { "kind": "web", "url": "https://wanxing.finddatatech.cloud/" }
     },

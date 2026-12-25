@@ -273,8 +273,8 @@ _Avoid_: 市场（谦面的用户面才是市场）、mcp-gateway-registry（实
 _Avoid_: connector 平台、Nango（实现前身）、open-connector（实现软件名）
 
 **萬星（Wanxing）**:
-独立长期运作的 agent 对外服务平台：以萬星门面对外售卖 Agent 服务调用，sub2api 为其计费与降费引擎，壹座为其底座。萬星亦是 agents 的运行管理层：对常驻（驻留的 Agent 服务）与短期（工作槽承载的）agents 的监控与管理，底座不止 dsh、覆盖主流 harness。
-_Avoid_: 与壹座混称（壹座是底座平台）、paas（仅作工程代号）
+AI 原生云端基础设施：负责 AI 的线上运行（部署、驻留、门面、调度、计量、可观测），并把其他 AI 原生基础设施（runner 机群、词元/模型网关、registry、记忆、共享工作区、沙箱）的线上运行纳管到同一个平面；纳管走契约、不夺产权（ADR-0005）。对外以萬星门面售卖 Agent 服务调用，sub2api 为其计费与降费引擎，壹座为其底座；萬星亦是 agents 的运行管理层：对常驻（驻留的 Agent 服务）与短期（工作槽承载的）agents 的监控与管理，底座不止 dsh、覆盖主流 harness。
+_Avoid_: 与壹座混称（壹座是底座平台）、paas（仅作工程代号）、Agent 服务市场 / Agent 服务目录（v3 旧定位，2026-12-25 起改口径）
 
 **萬星门面（Wanxing Facade）**:
 萬星对外的唯一服务入口：调用键认证、agent 可见性/允许清单鉴权、限流、计量与边界结算皆在此完成；对外说 A2A 等开放协议，对内经既有 registry 通道抵达 runner。registry 不参与对外。
