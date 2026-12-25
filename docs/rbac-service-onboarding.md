@@ -430,3 +430,18 @@ node scripts/rbac-local-stack.mjs down     # 停掉本脚本起的进程
 - **运行时隔离实证**：`scripts/rbac-local-stack.mjs` 的 `up`/`verify` 内置 `verifyErpRoles()`，用统一 Facet 3270 的 enforce 策略与真实 ERP 上游逐条打点，实测 `ERP_ROLE_SEPARATION 6/6 passed`：sales 读 SE 200 allow、sales 读 FI 403 deny、finance 读 FI 报表（`?period=2026-12`，`x-erp-staff: finance-1`）200 allow、finance 读 WH 403 deny、warehouse 读 WH（`x-erp-warehouse: wh-1`）200 allow、procurement 读 SP 采购单（`x-erp-supplier: supp-pilot-0001`，脚本自动 seed 已确认供应商档案）200 allow。
 - **正交说明**：上游业务头（`X-ERP-Tenant`/`X-ERP-Staff`/`X-ERP-Warehouse`/`X-ERP-Supplier`/`X-ERP-Customer`）与 RBAC 凭证是两层：RP B AC 缺省拒绝发生在代理层，业务头缺失是上游 `AUTH_REQUIRED`（401）。四角色越面请求均在代理层 403，不触达上游。
 - **边界**：这是本地整套运行栈的 enforce 实证；生产环境尚未发布（cheap-7 NotReady），不能视为线上生效。
+
+
+### 6.19 宿主 facet/platform 路由入清单：盘点基线（2026-12-25）
+
+宿主路由入清单的第一步是拿到可重复的盘点，而不是凭 grep 估数：新增 `scripts/rbac-host-inventory.mjs`（只读静态扫描 facet/ 与 server/ 的 Express 路由，解析同文件 `app.use("<prefix>", routerVar)` 挂载前缀并标注未解析动态前缀），对照 `lib/rbac-wire.js` 的规范动作目录统计已映射/未映射写路由；契约测试 `test/rbac-host-inventory.test.mjs`。
+
+```bash
+node scripts/rbac-host-inventory.mjs                # 汇总 + 未映射写路由最多的服务组
+node scripts/rbac-host-inventory.mjs --json         # 全量路由与分组
+node scripts/rbac-host-inventory.mjs --service /api/packs
+```
+
+本机实测（2026-12-25）：`HOST_INVENTORY total=711 reads=331 writes=380 mappedWrites=25 unmappedWrites=355`，共 122 个服务组；已入清单的 `/api/acp-chat`（24 写）与 `/api/packs`（1 写）全部识别为已映射。未映射写路由最多的组：`(非 /api 相对路由)` 57、`/api/extensions` 15、`/api/fleets` 14、`/api/voice` 13、`/api/resources` 13、`/api/flows` 11、`/api/blueprints` 10。
+
+说明：这是入清单的盘点底座，不是完成态——355 条未映射写路由仍需按服务逐个写清单 + 补 `WRITE_ROUTE_TABLE` 并做本地实证。生产发布仍因 cheap-7 NotReady（kubelet 停止上报）与 platform Pending 阻塞。

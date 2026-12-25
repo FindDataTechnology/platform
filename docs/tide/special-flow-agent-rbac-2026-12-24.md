@@ -277,3 +277,10 @@
 - 实测：`node scripts/rbac-local-stack.mjs up` → `LOCAL_STACK_VERIFY 18/18 passed`、`ERP_ROLE_SEPARATION 6/6 passed`（sales 读 SE 200 / 越面读 FI 403；finance 读 FI 200 / 越面读 WH 403；warehouse 读 WH 200；procurement 读 SP 200，均 enforce）。
 - 测试与校验：`test/rbac-local-stack.test.mjs` 新增 ERP 业务角色清单/隔离断言；`node --test test/rbac-*.test.mjs test/team-rbac-build.test.mjs test/team-rbac-routes.test.mjs` 94/94；`node scripts/rbac-onboarding.mjs check --repos-root /Users/chengsishi/finddata` 20 服务/1016 动作/0 错（erp roles=7）；`node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml` v22 通过。
 - 文档：`docs/rbac-service-onboarding.md` 补 6.18 并更新 6.2「仍待」；`docs/fix-log.md` 加一行；蓝图 `us-rbac-erp-business-roles`（status ready）+ history v22。
+
+
+## 2026-12-25 第二十三轮：宿主路由入清单盘点基线
+
+- 新增 `scripts/rbac-host-inventory.mjs` + `test/rbac-host-inventory.test.mjs`：静态扫描 facet/ 与 server/ Express 路由、解析同文件 router 挂载前缀、标注未解析动态前缀，并对照 `lib/rbac-wire.js` 统计已映射/未映射写路由。
+- 实测：`HOST_INVENTORY total=711 reads=331 writes=380 mappedWrites=25 unmappedWrites=355`，122 组；`/api/acp-chat` 24 写、`/api/packs` 1 写全部识别已映射；top 未映射：相对路由 57、/api/extensions 15、/api/fleets 14、/api/voice 13、/api/resources 13。
+- 说明：这是入清单的盘点底座，不是完成态；355 条未映射写路由待逐服务入清单。生产发布阻塞证据：`kubectl --context cheap get nodes` cheap-7 NotReady（kubelet stopped posting node status，lastHeartbeat 2026-12-25T09:48:56Z），`ssh cheap7` 连接超时；`fd-prod/platform-5795c58cd6-dn92t` 0/2 Pending（nodeSelector cheap-7）。

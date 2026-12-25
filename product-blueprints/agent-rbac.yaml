@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 22
+version: 23
 updated: 2026-12-25
 
 vision: >-
@@ -709,6 +709,20 @@ user_stories:
         when: check --service erp 并执行 up/verify（含 verifyErpRoles 六用例）
         then: "清单 actions=154 roles=7 errors=0；LOCAL_STACK_VERIFY 18/18 passed 且 ERP_ROLE_SEPARATION 6/6 passed（sales/finance/warehouse/procurement 各自面内 allow、越面 403）"
 
+  - id: us-rbac-host-routes-inventory
+    title: 宿主 facet/platform 路由入清单的盘点基线
+    as_a: r-builder
+    i_want: 用只读脚本盘清 facet/server 的 Express 路由规模并按服务列出已映射/未映射写路由
+    so_that: 逐服务入清单有可重复基线，不再靠 grep 估数
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: scripts/rbac-host-inventory.mjs 与 test/rbac-host-inventory.test.mjs
+        when: 运行 node scripts/rbac-host-inventory.mjs
+        then: "输出 HOST_INVENTORY total=711 reads=331 writes=380 mappedWrites=25 unmappedWrites=355；/api/acp-chat 24 写与 /api/packs 1 写全部识别已映射"
+
 history:
   - version: 1
     date: 2026-12-18
@@ -776,3 +790,6 @@ history:
   - version: 22
     date: 2026-12-25
     note: ERP 真实业务角色落地（fix 车道）：rbac/services/erp.json 新增 sales(27)/procurement(18)/warehouse(12)/finance(69)，保留 viewer/operator/admin 兜底；scripts/rbac-local-stack.mjs 补 ERP 页面集/财务人员/供应商档案与 verifyErpRoles() 六用例；实测 LOCAL_STACK_VERIFY 18/18 passed + ERP_ROLE_SEPARATION 6/6 passed，单测 94/94，onboarding erp 154 动作/7 角色/0 错。生产仍未发布（cheap-7 NotReady）。
+  - version: 23
+    date: 2026-12-25
+    note: 宿主路由入清单盘点基线（fix 车道）：新增 scripts/rbac-host-inventory.mjs + 契约测试；实测 total=711 reads=331 writes=380 mapped=25 unmapped=355（122 组）；这是盘点底座，355 条未映射写路由待逐服务入清单。生产仍未发布（cheap-7 NotReady、platform Pending）。
