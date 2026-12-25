@@ -1,5 +1,9 @@
 # facet-work-runtime Specification
 
+## Purpose
+
+facet work 已上架（facet-work-runtime），steward-duty-workflow 已能只读跑完一轮值守；但触发与执行仍靠外部 cron 调 scripts/steward-duty-run.mjs（内部 spawnSync facet chat --pack ... --agent ...）。facet work 内置的 createSessionHarnessExecutor 只认 input.prompt，不认 duty/pack+role，值守职责没有真正固化进 FACET 任务执行面。 用户要求主理人团队能以 pack/工作流独立承接当前定时任务职责，不再由外部定时会话的 prompt 驱动。
+
 ## ADDED Requirements
 
 ### Requirement: `facet work` 内建主理人团队 pack+role 值守执行器

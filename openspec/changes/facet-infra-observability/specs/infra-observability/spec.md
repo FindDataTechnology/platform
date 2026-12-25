@@ -103,7 +103,7 @@ Pack 角色模板（`kind:"role_template"`）MUST 与 RBAC 运行时主体（`ki
 #### Scenario: Agent 视角区分角色模板与运行时主体
 
 - **WHEN** 在 Pack 装配卡点击主理人「在 Agent 视角打开」，再选中运行时主体 `layer:rbac:agent:acp-chat`
-- **THEN** Agent 视角按「Pack 角色模板(8)」「运行时主体(1)」分组，顶部提示 8 个角色模板未绑定 RBAC；主理人详情显示有效工具面 3 个服务 19 个工具、技能 steward-duty、记忆策略四轴，RBAC 区显示「未绑定」并说明 RBAC 投影中找不到 `agent:steward`；运行时主体 `agent:acp-chat` 显示策略 2 与直接策略资源 `fs:/Users/chengsishi/finddata/* [read, update]`、`fs:/Users/chengsishi/.facet/worktrees/*`（allow/enforce）
+- **THEN** Agent 视角按「Pack 角色模板(8)」「运行时主体(1)」分组，顶部提示 8 个角色模板未绑定 RBAC；主理人详情显示有效工具面 3 个服务 19 个工具、技能 steward-duty、记忆策略四轴，RBAC 区显示「未绑定」并说明 RBAC 投影中找不到 `agent:steward`；运行时主体 `agent:acp-chat` 显示策略 2 与直接策略资源 `fs:<home>/finddata/* [read, update]`、`fs:<home>/.facet/worktrees/*`（allow/enforce）
 
 #### Scenario: 能力目录反查消费方与深链恢复
 

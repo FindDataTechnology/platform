@@ -1,5 +1,9 @@
 # facet-steward-team Specification
 
+## Purpose
+
+当前主理人团队值守（steward-duty-run.mjs / facet work duty executor）只读：发现问题写 issue + escalate，所有卡点仍要用户或外部会话手工处理。用户要求把卡点全部交给主理人团队处理、真正承接定时任务职责。 但直接开放写权限风险高：容易绕过 Tide gate、手改 SQL/共享主树、降并发或误杀进程。需要把 watch.act 定义成**受委托状与显式白名单策略门控的最小修复能力**：默认只读升级；只有 owner 写好策略文件并处于 act 模式时，才执行固定目录里的 Tide 公开 CLI 最小修复动作，每次动作留审计、可回读、失败如实上报。
+
 ## MODIFIED Requirements
 
 ### Requirement: 主理人团队以岗位能力承接值守职责

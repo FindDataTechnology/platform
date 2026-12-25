@@ -93,6 +93,7 @@ import { isPgBackend, pgSyncDb } from "../lib/tide-sync-db.js";
 import { classifyOpenTasks } from "./tide-task-classify.mjs";
 import { assertRepoDispatchable } from "./tide-repo-inflight.mjs";
 import { parseChangeStoryDeclaration } from "../lib/blueprint-rules.js";
+import { runProcessTreeSync } from "../packages/facet-acceptance/src/process-tree.js";
 // 判词页元信息（change 键 + ledger_ref）唯一来源：add-tide-memory-domains 1.3。
 import { verdictPageMetaLine } from "../lib/tide-memory-domain.js";
 // 1.3（tide-change-db-pull-plan）：PG changes 行是 change 状态/计划/phase 的
@@ -1266,6 +1267,46 @@ function pidAlive(pid) {
  * 返回值**不抛**：`{ code, stdout, stderr, killed }`。`killed.reason` 是
  * `steward_zero_output` / `timeout` / `stdout_overflow`，由调用方决定重派或升级。
  */
+// 活跃 turn 树登记表（tide-no-orphan-subprocesses 1.4）：runner 收到信号/崩溃时，
+// 在释放 claim、关会话、关 wave 之前先把这些进程组与后代同步清掉。只登记本进程
+// 自己 spawn 的 turn；不按名字/路径扫描无关进程。
+const activeTurnTrees = new Set();
+
+function sleepSync(ms) {
+  const wait = Math.max(0, Number(ms) || 0);
+  if (!wait) return;
+  try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, wait); } catch { /* best effort */ }
+}
+
+/** 同步终止所有仍在跑的 runWatchedTurn 进程树（SIGTERM → grace → SIGKILL）。 */
+export function killActiveTurnTrees({ graceMs = 3000, killWaitMs = 1500 } = {}) {
+  const entries = [...activeTurnTrees];
+  if (entries.length === 0) return 0;
+  const items = entries.map((entry) => {
+    let pids = [];
+    try { pids = entry.collect(); } catch { /* best effort */ }
+    return { rootPid: entry.rootPid, pids };
+  });
+  const signalAll = (sig) => {
+    for (const { rootPid, pids } of items) {
+      if (process.platform !== "win32" && Number.isFinite(rootPid)) {
+        try { process.kill(-rootPid, sig); } catch { /* already gone */ }
+      }
+      for (const pid of pids) {
+        try { process.kill(pid, sig); } catch { /* already gone */ }
+      }
+    }
+  };
+  signalAll("SIGTERM");
+  const grace = Math.max(0, Number(graceMs) || 0);
+  const graceDeadline = Date.now() + grace;
+  while (Date.now() < graceDeadline && items.some(({ pids }) => pids.some((pid) => pidAlive(pid)))) sleepSync(50);
+  signalAll("SIGKILL");
+  const killDeadline = Date.now() + 1500;
+  while (Date.now() < killDeadline && items.some(({ pids }) => pids.some((pid) => pidAlive(pid)))) sleepSync(40);
+  return entries.length;
+}
+
 export async function runWatchedTurn({
   command,
   args = [],
@@ -1294,6 +1335,19 @@ export async function runWatchedTurn({
       resolve({ code: null, signal: null, stdout: "", stderr: "", killed: null, error: String(err?.message ?? err) });
       return;
     }
+    const registryEntry = {
+      rootPid: child.pid,
+      collect: () => {
+        const targets = new Set();
+        if (Number.isFinite(child.pid)) targets.add(child.pid);
+        if (process.platform !== "win32" && Number.isFinite(child.pid)) {
+          for (const pid of descendantPidsOf(child.pid, processTable())) targets.add(pid);
+        }
+        return [...targets];
+      },
+    };
+    if (Number.isFinite(child.pid)) activeTurnTrees.add(registryEntry);
+
     let stdout = "";
     let stderr = "";
     let settled = false;
@@ -1315,6 +1369,7 @@ export async function runWatchedTurn({
       if (settled) return;
       settled = true;
       clearAll();
+      activeTurnTrees.delete(registryEntry);
       resolve({ code: null, signal: null, stdout, stderr, killed, ...extra });
     };
     const allTargetsDead = () => killTargets.every((pid) => !pidAlive(pid));
@@ -2973,8 +3028,35 @@ export function autoRegateArgs({ taskId, role = null, dbPath = null, script = AU
   return args;
 }
 
+/** 派发前预检：保持有界（默认 60s，可用 TIDE_AUTO_REGATE_PRECHECK_TIMEOUT_MS 覆盖）。 */
+export function autoRegatePrecheckTimeoutMs(env = process.env) {
+  const n = Number(env?.TIDE_AUTO_REGATE_PRECHECK_TIMEOUT_MS);
+  return Number.isFinite(n) && n > 0 ? n : AUTO_REGATE_TIMEOUT_MS;
+}
+
 /**
- * 跑一次 regate：同步（与 facet 的同步 exec 同一姿态）、60s 上限、永不抛。
+ * 结算后的自动 regate 预算：不小于该卡验收命令 timeoutMs 之和 + 60s 宽限，
+ * 下限 120s，上限可配置（TIDE_AUTO_REGATE_MAX_TIMEOUT_MS，默认 30 分钟）。
+ */
+export function autoRegateBudgetMs({ acceptance = [], env = process.env } = {}) {
+  const list = Array.isArray(acceptance) ? acceptance : [];
+  const isCommandAssertion = (a) => a?.kind === "command-succeeds" || (a?.kind === "output-contains" && (typeof a?.target === "string" && a.target.trim() || typeof a?.command === "string" && a.command.trim()));
+  const sum = list.filter(isCommandAssertion).reduce((acc, a) => acc + (Number(a?.timeoutMs) > 0 ? Number(a.timeoutMs) : 120_000), 0);
+  const floor = 120_000;
+  const grace = 60_000;
+  const maxEnv = Number(env?.TIDE_AUTO_REGATE_MAX_TIMEOUT_MS);
+  const cap = Number.isFinite(maxEnv) && maxEnv > 0 ? Math.max(floor, maxEnv) : 30 * 60_000;
+  return Math.min(cap, Math.max(floor, sum + grace));
+}
+
+function acceptanceArrayOf(task) {
+  let a = task?.acceptance;
+  if (typeof a === "string") { try { a = JSON.parse(a); } catch { a = null; } }
+  return Array.isArray(a) ? a : [];
+}
+
+/**
+ * 跑一次 regate：同步（与 facet 的同步 exec 同一姿态）、默认 60s 上限、永不抛。
  * 返回 `{ ran, code, output, reason }`——`ran=false` 只发生在开关关掉时，所以
  * 「没跑」与「跑了但没通过」在日志里不会混成一句。
  * `execFile` 可注入：单测用它断言 argv/超时，不真的起一个判据进程。
@@ -2990,8 +3072,26 @@ export function runAutoRegate({
   timeoutMs = AUTO_REGATE_TIMEOUT_MS,
 } = {}) {
   if (!autoRegateEnabled(env)) return { ran: false, code: null, output: "", reason: "disabled" };
+  const args = autoRegateArgs({ taskId, role, dbPath, script });
+  if (execFile === execFileSync) {
+    // 默认路径：进程树安全执行器（超时/取消/父进程死都清理 sh/npm/vitest 子树）。
+    const res = runProcessTreeSync(process.execPath, args, {
+      cwd: cwd ?? undefined,
+      env,
+      timeoutMs,
+      killGraceMs: Number(env?.TIDE_AUTO_REGATE_KILL_GRACE_MS) > 0 ? Number(env.TIDE_AUTO_REGATE_KILL_GRACE_MS) : 1500,
+      maxBuffer: 4 * 1024 * 1024,
+    });
+    const output = `${res.stdout ?? ""}${res.stderr ?? ""}`;
+    if (!res.error && !res.timedOut && res.status === 0) return { ran: true, code: 0, output: String(output), reason: null };
+    const code = typeof res.status === "number" ? res.status : null;
+    const reason = res.timedOut
+      ? (res.signal ? `signal:${res.signal}` : "timeout")
+      : res.signal ? `signal:${res.signal}` : res.error || code === null ? "spawn_failed" : "non_pass";
+    return { ran: true, code, output: String(output), reason };
+  }
   try {
-    const out = execFile(process.execPath, autoRegateArgs({ taskId, role, dbPath, script }), {
+    const out = execFile(process.execPath, args, {
       cwd: cwd ?? undefined,
       encoding: "utf8",
       timeout: timeoutMs,
@@ -7166,7 +7266,7 @@ function closeOpenBudgetSessions() {
 // halves are idempotent — the normal path already settled the claim, and
 // settleTask then answers claim_not_active (a no-op).
 const claims = createClaimReleaser({ settle: settleTask });
-installExitClaimRelease({ claims, closeSessions: () => {
+installExitClaimRelease({ claims, cleanupChildren: () => { killActiveTurnTrees(); }, closeSessions: () => {
   closeOpenBudgetSessions();
   // A signal exit (SIGHUP from a dying shell included, 2026-12-11) skips
   // finish(), so the wave must be closed here or the next run on the same
@@ -7409,7 +7509,7 @@ for (const task of offeredNow) {
     const steward = isStewardTask(task);
     const precheckRole = autoRegateRoleOf({ taskRole: taskRoleOf(task), laneRole: ROLE_AGENTS[ROLE] ?? null });
     const precheckBlocked = !precheckMaySettle({ steward, role: precheckRole });
-    const pre = precheckBlocked ? { ran: false, code: null } : runAutoRegate({ taskId: task.taskId, dbPath: path.resolve(dbPath), cwd: runCwd });
+    const pre = precheckBlocked ? { ran: false, code: null } : runAutoRegate({ taskId: task.taskId, dbPath: path.resolve(dbPath), cwd: runCwd, timeoutMs: autoRegatePrecheckTimeoutMs(process.env) });
     const settledRow = pre.ran && pre.code === 0 ? getTask(task.taskId) : null;
     if (settledRow?.status === "done" && !precheckBlocked) {
       console.log(`[tide-run-backlog] ${task.taskId}: 预检 regate 全过——acceptance 已在当前树满足，直接 done（不烧 worker 回合）`);
@@ -8096,7 +8196,7 @@ const dispatchOneCard = async (task) => {
             : null;
           const gateDecision = mergeAutoRegateDecision({ steward: stewardCard, landing });
           const regate = gateDecision.run
-            ? runAutoRegate({ taskId: task.taskId, role: regateRole, dbPath: path.resolve(dbPath), cwd: runCwd })
+            ? runAutoRegate({ taskId: task.taskId, role: regateRole, dbPath: path.resolve(dbPath), cwd: runCwd, timeoutMs: autoRegateBudgetMs({ acceptance: acceptanceArrayOf(settledTask ?? task), env: process.env }) })
             : { ran: false, code: null, output: "", reason: gateDecision.reason };
           if (!regate.ran) {
             // ran=false 只可能是开关关掉或本卡的 merge 前置未满足；别的「没跑」不进这条分支（见 runAutoRegate）。

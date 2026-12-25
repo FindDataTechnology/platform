@@ -1,5 +1,9 @@
 # facet-steward-team Specification
 
+## Purpose
+
+平台层 fd-memory（永忆）与知库（OKF wiki + server/library-mcp.js）已上线，Tide 七岗位也有 memory-scopes.json、岗位令牌与 acp-obligations 挂载；但主理人团队 packs/facet-steward-team/manifest.json 五个岗位的 resources.mcpServers 全是 []，manifest 与官方种子没有 memory 声明、没有 mcpServers 声明；scripts/steward-duty-run.mjs 起 ACP 回合时也没注入岗位令牌，平台义务 MCP 门（无令牌不出行）永远不满足。
+
 ## ADDED Requirements
 
 ### Requirement: 主理人团队值守岗位接通永忆与知库

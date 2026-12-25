@@ -1,5 +1,9 @@
 # Delta: tide-no-orphan-subprocesses
 
+## Purpose
+
+2026-12-22 19:05 本机实测 4 个孤立 node (vitest N) 进程： PPID=1、PGID=6805（泵的 slot-worker 进程组），LSTART=18:10:41，cwd 为 paas-tide-pump-wt-drive-component-library-base-ui-wt/packages/facet-components； sample 显示单进程 physical footprint 2.1G，4 个进程在主线程 uncaught exception 报告循环里空转，直到 19:06 人工 kill -TERM 才释放；当天 swap 已用到 91%。
+
 ## ADDED Requirements
 
 ### Requirement: 超时必须清理整棵子进程树

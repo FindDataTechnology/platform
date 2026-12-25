@@ -1,5 +1,9 @@
 # operator-patrol — 运维岗常设巡检回合
 
+## Purpose
+
+**实测三件「没人管」的事**（2026-12-20 事故复盘）：控制面节点恢复后公网仍有 4 域 502 + 3 域 503 未自愈（节点 Ready ≠ 服务恢复）；主检出 main 与远端 main 分叉（ahead 3 / behind 37、111 项脏），launcher 的 ff-only 同步连续失败 21 次——泵在跑非 main 码；刚推上远端的 4 个 change 零台账、没点火（first-dispatch 排在 rework 后面）。三件事都在运维岗职责内，但 tide-operator 只有「收到卡才动」的 playbook——没人来卡就没人管，全靠主人点问才被发现。
+
 ## ADDED Requirements
 
 ### Requirement: 运维岗有常设巡检回合

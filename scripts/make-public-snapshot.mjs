@@ -112,6 +112,12 @@ const EXCLUDE_PATHS = new Set([
   // 说明中继跑在哪；registry 是 hkccr/ccr 这两个腾讯云对外域名。它与镜像仓实际
   // 在跑的那份**逐字节相同**（diff 为空），所以这一条不是"放开"，是"把已经在公开面
   // 上跑的那份放回快照"。
+  // ops-external-probe (2026-12-26 952e796eef) 的真实探测目标与集群 probe 测试：
+  // 点名 cheap-6/cheap-7 节点和内部域名 paas-admin.finddatatech.cloud，属内部运维配置；
+  // 公开面没有这些节点，整体不随快照出货（同 docs/registry-maintenance.md 一类）。
+  "lib/ops-probe-targets.json",
+  "openspec/specs/ops-external-probe/spec.md",
+  "scripts/test-tide-ops-probe.mjs",
   // internal ops artifacts
   "docs/vertical-packs.md", // market-registration runbook (internal registry)
   // yongyi 公开面脱敏善后（820cfc9d）：真源在私有仓，这两份仍带 tailnet/公网 IP

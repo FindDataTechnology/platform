@@ -116,7 +116,7 @@ test("buildRbacLayer projects allowed catalog actions and keeps direct non-catal
     {
       id: "allow-fs",
       principal: { kind: "agent", id: "acp-chat" },
-      resource: "fs:/Users/me/project/*",
+      resource: "fs:/Users/me/project/*", // absolute-ok: test fixture literal, never resolved
       actions: ["read", "update"],
       effect: "allow",
       mode: "enforce",
@@ -135,7 +135,7 @@ test("buildRbacLayer projects allowed catalog actions and keeps direct non-catal
   const agent = layer.details.agents.find((a) => a.id === "acp-chat");
   assert.ok(agent);
   assert.equal(agent.policyCount, 2);
-  assert.ok(agent.directPolicies.some((p) => p.resource === "fs:/Users/me/project/*"));
+  assert.ok(agent.directPolicies.some((p) => p.resource === "fs:/Users/me/project/*")); // absolute-ok: test fixture literal, never resolved
   assert.ok(agent.allowedResources.some((r) => r.resource === "api:/api/mypacks" && r.actions.includes("read")));
   assert.match(layer.agent.notes.join("\n"), /directPolicies/);
 });
