@@ -87,6 +87,9 @@ import { registerDeskEmbedRoutes } from "./server/routes/desk-embed.js";
 import { registerPaperTradingRoutes } from "./server/routes/paper-trading.js";
 import { registerCiyuanAccountRoutes } from "./server/routes/ciyuan-account.js";
 import { registerVoiceRoutes } from "./server/routes/voice.js";
+import { registerZhiyuRoutes } from "./gateway/zhiyu/index.js";
+import { createVoiceRoute } from "./gateway/zhiyu/voice-route.js";
+import { zhiyuPgUrl } from "./lib/zhiyu-pg-store.js";
 import { registerPackUsageRoutes } from "./server/routes/pack-usage.js";
 import { registerEnvironmentRoutes } from "./server/routes/environments.js";
 import { registerFileRoutes } from "./server/routes/files.js";
@@ -742,6 +745,48 @@ registerCiyuanAccountRoutes(ctx);
 // fixed OpenAI audio protocol; the key follows the model lane (user's bound
 // 词元 key first, deployment key second) and never reaches the browser.
 registerVoiceRoutes(ctx);
+// 本地单机智语 (local install): a desktop/self-hosted single process has no
+// gateway, so `/api/zhiyu/*` (rooms, topics, capture-ingest) would 404 and a
+// finished recording could never be sent to a topic. When the zhiyu PostgreSQL
+// store is configured on a non-cloud host, mount the SAME kernel here. Hosted
+// cells (CLOUD_MODE) never enter this path; ZHIYU_LOCAL_ROUTES=0 opts out.
+if (!ctx.CLOUD_MODE && process.env.ZHIYU_LOCAL_ROUTES !== "0" && zhiyuPgUrl(process.env)) {
+  try {
+    const localZhiyuSecret = process.env.CELL_GATEWAY_SECRET || process.env.ZHIYU_LOCAL_SECRET || randomUUID();
+    const localZhiyuUser = () => ({ email: (ctx.cellUserEmail || "owner@local").toLowerCase() });
+    const localZhiyu = registerZhiyuRoutes(app, {
+      dataRoot: process.env.ZHIYU_DATA_ROOT || path.join(storeDir("data"), "zhiyu"),
+      resolveUser: (req) => {
+        if (req.user?.email) return req.user;
+        // Auth off = the machine owner (same identity the local voice capture
+        // routes use). With auth on, an unauthenticated request returns null.
+        if (ctx.authEnabled) return null;
+        return localZhiyuUser();
+      },
+      rejectUnauthenticated: (_req, res) => res.status(401).json({ error: "Authentication required" }),
+      env: process.env,
+      secret: localZhiyuSecret,
+      webDist: null,
+      callAgent: null,
+      settleTurn: null,
+      // Background plugin polling / sweep timers are gateway concerns; the
+      // local kernel only needs rooms, topics and capture ingest.
+      startTimers: false,
+      voiceRoute: createVoiceRoute(),
+    });
+    ctx.zhiyuLocal = localZhiyu;
+    ctx.zhiyuLocalCaptureIngest = localZhiyu.captureIngest;
+    console.log(
+      `[zhiyu-local] in-process zhiyu kernel enabled (/api/zhiyu/*, schema=${process.env.ZHIYU_PG_SCHEMA || "zhiyu"})`,
+    );
+  } catch (err) {
+    console.warn(`[zhiyu-local] mount skipped: ${err?.message || err}`);
+  }
+} else if (!ctx.CLOUD_MODE && process.env.ZHIYU_LOCAL_ROUTES === "1" && !zhiyuPgUrl(process.env)) {
+  console.warn(
+    "[zhiyu-local] ZHIYU_LOCAL_ROUTES=1 but no ZHIYU_DATABASE_URL/ZHIYU_PG_* configured — /api/zhiyu/* stays disabled",
+  );
+}
 // 柏讯模拟交易 token (paper-trading-credentials) — fourth in the same family:
 // paste an fdt_ token, advisory liveness probe, injection via credentialRef.
 registerPaperTradingRoutes(ctx);

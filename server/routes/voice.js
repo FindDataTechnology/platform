@@ -688,7 +688,9 @@ export function registerVoiceRoutes(ctx) {
     return Number.isFinite(v) && v > 0 ? v : 0.006;
   };
 
-  const captureOwner = (req) => identity(req)?.email || ctx.cellUserEmail || "local-owner";
+  // Same local identity the single-process zhiyu kernel uses (owner@local):
+  // capture owner and topic owner must match or delivery is refused as 403.
+  const captureOwner = (req) => identity(req)?.email || ctx.cellUserEmail || "owner@local";
 
   // Feature-owned table, ensured where it is used (same contract as the team
   // approval queue): idempotent CREATE IF NOT EXISTS, no boot ordering to get
@@ -1193,44 +1195,58 @@ export function registerVoiceRoutes(ctx) {
 
     const gatewayBase = () =>
       (process.env.GATEWAY_INTERNAL_URL || `http://127.0.0.1:${process.env.GATEWAY_PORT || 3080}`).replace(/\/+$/, "");
-    let out;
-    try {
-      const r = await fetchWithTimeout(`${gatewayBase()}/api/zhiyu/capture-ingest/rooms/${encodeURIComponent(roomId)}/messages`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          [GATEWAY_SECRET_HEADER]: process.env.CELL_GATEWAY_SECRET || "",
-          "x-actor-email": owner,
-        },
-        body: JSON.stringify({
-          captureId: capture.id,
-          title: capture.title ?? null,
-          // A meeting stream carries its meeting id so the gateway can check
-          // that stream against the meeting it claims (see capture-ingest).
-          ...(capture.meetingId ? { meetingId: capture.meetingId } : {}),
-          // Only present when minutes exist: a plain capture's payload stays
-          // byte-identical to the pre-minutes request.
-          ...(hasMinutes ? { minutes: { markdown: minutesMarkdown, title: minutesTitle } } : {}),
-          ...(messages.length
-            ? {
-                messages: messages.map((m) => ({
-                  content: m.content,
-                  memberRef: m.meta.capture?.seatOwnerMemberId ?? m.meta.capture?.declaredMemberId ?? null,
-                  capture: m.meta.capture,
-                })),
-              }
-            : {}),
-        }),
+    const payload = {
+      captureId: capture.id,
+      title: capture.title ?? null,
+      // A meeting stream carries its meeting id so the gateway can check
+      // that stream against the meeting it claims (see capture-ingest).
+      ...(capture.meetingId ? { meetingId: capture.meetingId } : {}),
+      // Only present when minutes exist: a plain capture's payload stays
+      // byte-identical to the pre-minutes request.
+      ...(hasMinutes ? { minutes: { markdown: minutesMarkdown, title: minutesTitle } } : {}),
+      ...(messages.length
+        ? {
+            messages: messages.map((m) => ({
+              content: m.content,
+              memberRef: m.meta.capture?.seatOwnerMemberId ?? m.meta.capture?.declaredMemberId ?? null,
+              capture: m.meta.capture,
+            })),
+          }
+        : {}),
+    };
+    const refuse = (status, body) =>
+      res.status(status === 404 ? 404 : 502).json({
+        error: status === 403 ? "无权向该房间投递" : "房间暂不可用",
+        code: body?.code ?? "gateway_refused",
       });
-      out = await r.json().catch(() => null);
-      if (!r.ok) {
-        return res.status(r.status === 404 ? 404 : 502).json({
-          error: r.status === 403 ? "无权向该房间投递" : "房间暂不可用",
-          code: out?.code ?? "gateway_refused",
-        });
+    let out;
+    if (typeof ctx.zhiyuLocalCaptureIngest === "function") {
+      // Single-process local server: the zhiyu kernel is mounted on THIS app,
+      // so deliver in-process instead of trying to reach a gateway port that
+      // does not exist in a desktop/local install.
+      try {
+        const local = await ctx.zhiyuLocalCaptureIngest({ roomId, actor: { email: owner }, body: payload });
+        out = local?.body ?? null;
+        if (!(local?.status >= 200 && local?.status < 300)) return refuse(local?.status, out);
+      } catch (err) {
+        return res.status(502).json({ error: `local zhiyu delivery failed: ${redactDetail(err.message)}`, code: "gateway_unreachable" });
       }
-    } catch (err) {
-      return res.status(502).json({ error: `gateway unreachable: ${redactDetail(err.message)}`, code: "gateway_unreachable" });
+    } else {
+      try {
+        const r = await fetchWithTimeout(`${gatewayBase()}/api/zhiyu/capture-ingest/rooms/${encodeURIComponent(roomId)}/messages`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            [GATEWAY_SECRET_HEADER]: process.env.CELL_GATEWAY_SECRET || "",
+            "x-actor-email": owner,
+          },
+          body: JSON.stringify(payload),
+        });
+        out = await r.json().catch(() => null);
+        if (!r.ok) return refuse(r.status, out);
+      } catch (err) {
+        return res.status(502).json({ error: `gateway unreachable: ${redactDetail(err.message)}`, code: "gateway_unreachable" });
+      }
     }
 
     markCaptureZhiyuDelivered(handle, {

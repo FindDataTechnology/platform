@@ -2969,7 +2969,7 @@ export function registerZhiyuRoutes(app, {
   // evidence; this face puts them in the room so the existing voiceRoute seam
   // can route them. Capture-only by construction (a message without evidence is
   // refused), so it cannot become a general "post as anyone" door.
-  registerZhiyuCaptureIngest(app, { store, humanMessageHook, secret: guestSecret || secret });
+  const captureIngest = registerZhiyuCaptureIngest(app, { store, humanMessageHook, secret: guestSecret || secret });
 
   // ── Meeting agent (add-ai-native-meeting 2.1/2.2) ──────────────────────────
   // The worker process holds no key; these routes do STT/TTS with the
@@ -3099,6 +3099,10 @@ export function registerZhiyuRoutes(app, {
     // shutdown so a roll never fires a turn into thin air.
     proactiveTimers,
     sweep,
+    // In-process delivery (createCaptureIngestHandler): the single-process local
+    // server calls this from `/api/voice/captures/:id/zhiyu-room` instead of
+    // making an HTTP hop to a gateway port that does not exist there.
+    captureIngest: captureIngest.ingest,
     close() {
       topicsRuntime?.close?.();
       if (sweepTimer) clearInterval(sweepTimer);
