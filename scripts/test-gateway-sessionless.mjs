@@ -151,6 +151,14 @@ async function main() {
     const noSpawn = () =>
       !existsSync(marker) || failures.push(`a cell WAS spawned (marker ${marker} exists) — the sessionless lane must cost zero cells`);
 
+    // Anonymous platform health probe: must answer 200 with identity slice and
+    // never spawn/boot a cell (edge monitors carry no session cookie).
+    const healthRes = await fetch(`${base}/api/health`);
+    const healthBody = healthRes.status === 200 ? await healthRes.json().catch(() => null) : null;
+    if (healthRes.status !== 200) failures.push(`anonymous /api/health answered ${healthRes.status}, expected 200`);
+    if (healthBody?.ok !== true) failures.push(`anonymous /api/health body wrong: ${JSON.stringify(healthBody)}`);
+    noSpawn();
+
     // 3.1 — anonymous pack skill md, served by the gateway from its registry.
     const md = await fetch(`${base}/api/packs/${packId}/versions/1/skills/probe-skill.md`);
     const mdBody = md.status === 200 ? await md.text() : "";

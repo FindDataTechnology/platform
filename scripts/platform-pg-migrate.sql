@@ -197,7 +197,40 @@ CREATE TABLE IF NOT EXISTS main.chat_messages (
   content TEXT NOT NULL,
   seq BIGINT NOT NULL,
   created_at TEXT NOT NULL,
-  blocks TEXT
+  blocks TEXT,
+  meta TEXT
+);
+-- Existing installs predate the meta column (SQLite migration v157); the
+-- CREATE above only helps fresh databases, so add it idempotently too.
+ALTER TABLE main.chat_messages ADD COLUMN IF NOT EXISTS meta TEXT;
+-- Durable IM outbox + comm interaction counters (SQLite migration v158).
+CREATE TABLE IF NOT EXISTS main.zhiyu_im_outbox (
+  id BIGSERIAL PRIMARY KEY,
+  bot_id TEXT NOT NULL,
+  chat_key TEXT NOT NULL,
+  room_id TEXT NOT NULL,
+  seq BIGINT NOT NULL,
+  chunk_index BIGINT NOT NULL DEFAULT 0,
+  payload TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'pending',
+  attempts BIGINT NOT NULL DEFAULT 0,
+  last_error TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  next_attempt_at TEXT,
+  delivered_at TEXT,
+  UNIQUE (bot_id, chat_key, room_id, seq, chunk_index)
+);
+CREATE INDEX IF NOT EXISTS idx_zhiyu_im_outbox_bot_state ON main.zhiyu_im_outbox (bot_id, state, seq, chunk_index);
+CREATE TABLE IF NOT EXISTS main.comm_metric_counters (
+  name TEXT PRIMARY KEY,
+  value BIGINT NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS main.comm_metric_state (
+  key TEXT PRIMARY KEY,
+  value TEXT,
+  updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS main.chat_sessions (
   id TEXT PRIMARY KEY,
@@ -1102,7 +1135,7 @@ CREATE TABLE IF NOT EXISTS fleets.member_turn_daily (
   cost_cache_read_usd DOUBLE PRECISION NOT NULL DEFAULT 0,
   pricing_at BIGINT,
   updated_at BIGINT NOT NULL,
-  UNIQUE (fleet_id, member_id, carrier, provider, model, day)
+  CONSTRAINT idx_turn_daily_unique UNIQUE (fleet_id, member_id, carrier, provider, model, day)
 );
 CREATE TABLE IF NOT EXISTS fleets.member_turn_events (
   id BIGSERIAL PRIMARY KEY,
@@ -1414,6 +1447,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_fleets_console_slug ON fleets.fleets(conso
 CREATE INDEX IF NOT EXISTS idx_member_reports_member ON fleets.member_reports(member_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_member_reports_run ON fleets.member_reports(run_id);
 CREATE INDEX IF NOT EXISTS idx_turn_daily_day ON fleets.member_turn_daily(day);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_turn_daily_unique ON fleets.member_turn_daily(fleet_id, member_id, carrier, provider, model, day);
 CREATE INDEX IF NOT EXISTS idx_turn_events_carrier ON fleets.member_turn_events(carrier, started_at);
 CREATE INDEX IF NOT EXISTS idx_turn_events_fleet ON fleets.member_turn_events(fleet_id, status, id);
 CREATE INDEX IF NOT EXISTS idx_turn_events_member ON fleets.member_turn_events(member_id, id);
