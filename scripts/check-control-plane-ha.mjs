@@ -20,7 +20,7 @@ export function countControlPlaneNodes(nodesJson) {
   const items = Array.isArray(data) ? data : (data?.items ?? []);
   return items.filter((n) => {
     const labels = n?.metadata?.labels ?? {};
-    return Object.prototype.hasOwnProperty.call(labels, "node-role.kubernetes.io/control-plane");
+    return Object.hasOwn(labels, "node-role.kubernetes.io/control-plane");
   }).length;
 }
 
@@ -43,7 +43,7 @@ function parseKubeconfig(file, contextName) {
   const lines = text.split(/\r?\n/);
   const strip = (v) => String(v ?? "").trim().replace(/^["']|["']$/g, "");
   function sectionItems(section) {
-    const start = lines.findIndex((l) => new RegExp(`^${section}:\s*$`).test(l));
+    const start = lines.findIndex((l) => new RegExp(`^${section}:\\s*$`).test(l));
     if (start < 0) return [];
     const blocks = [];
     let cur = null;
