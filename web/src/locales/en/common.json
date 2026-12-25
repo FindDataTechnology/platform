@@ -1213,6 +1213,13 @@
       "outboundLeg": {
         "same": "Deliver through this same bot (default)",
         "save": "Set delivery leg"
+      },
+      "delivery": {
+        "ok": "Delivery healthy",
+        "retrying": "Messages waiting to retry",
+        "degraded": "Dead-letter messages present",
+        "counts": "pending {{pending}} · dead {{dead}}",
+        "replayDead": "Replay dead letters"
       }
     },
     "disabled": "disabled",

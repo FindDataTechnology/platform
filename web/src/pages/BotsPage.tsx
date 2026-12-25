@@ -590,6 +590,21 @@ interface OutboundState {
   detail: string | null;
 }
 
+interface DeliveryState {
+  state: "ok" | "retrying" | "degraded" | "unknown";
+  outbox: { pending: number; dead: number; delivered: number; total: number };
+  lastError: string | null;
+  lastFailureAt: string | null;
+  lastDeliveredAt: string | null;
+  bridge: {
+    connected: boolean | null;
+    disconnectedSince: number | null;
+    disconnectedMs: number | null;
+    lastDisconnectedMs: number | null;
+    outages: number;
+  };
+}
+
 function RoomBindingSection({
   bot,
   onChanged,
@@ -606,6 +621,7 @@ function RoomBindingSection({
   const [error, setError] = useState<string | null>(null);
   const [roomLive, setRoomLive] = useState<RoomLive>(null);
   const [outbound, setOutbound] = useState<OutboundState | null>(null);
+  const [delivery, setDelivery] = useState<DeliveryState | null>(null);
   const [outboundLeg, setOutboundLeg] = useState(bot.zhiOutboundBotId ?? "");
   const bound = Boolean(bot.zhiRoomId);
 
@@ -615,16 +631,18 @@ function RoomBindingSection({
     if (!bound) {
       setRoomLive(null);
       setOutbound(null);
+      setDelivery(null);
       return;
     }
     let alive = true;
     void (async () => {
       try {
         const r = await fetch(`/api/zhiyu-im-bridge/bots/${encodeURIComponent(bot.id)}/room`);
-        const data = (await r.json().catch(() => null)) as { roomLive?: RoomLive; outbound?: OutboundState } | null;
+        const data = (await r.json().catch(() => null)) as { roomLive?: RoomLive; outbound?: OutboundState; delivery?: DeliveryState } | null;
         if (alive) {
           setRoomLive(data?.roomLive ?? "unknown");
           setOutbound(data?.outbound ?? null);
+          setDelivery(data?.delivery ?? null);
         }
       } catch {
         /* unknown keeps the controls usable; it is not a verdict */
@@ -634,6 +652,22 @@ function RoomBindingSection({
       alive = false;
     };
   }, [bot.id, bound]);
+
+  const replayDead = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await fetch(`/api/zhiyu-im-bridge/bots/${encodeURIComponent(bot.id)}/outbox/replay-dead`, { method: "POST" });
+      const data = (await r.json().catch(() => null)) as { error?: string; delivery?: DeliveryState } | null;
+      if (!r.ok) throw new Error(data?.error ?? `HTTP ${r.status}`);
+      if (data?.delivery) setDelivery(data.delivery);
+      onChanged();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const call = async (method: string, body?: unknown) => {
     setBusy(true);
@@ -720,6 +754,43 @@ function RoomBindingSection({
               {t("botsPage.roomBinding.outboundLeg.save")}
             </Button>
           </div>
+          {/* Delivery health (durable outbox): bound + capable still does not
+              mean the last answers landed. Pending/dead counts and the last
+              failure are shown here, with a one-click replay for dead letters. */}
+          {delivery && delivery.state !== "unknown" ? (
+            <div className="flex flex-col gap-0.5" data-testid="bot-room-delivery">
+              <div className="flex items-center justify-between gap-2">
+                <p
+                  className={`text-xs ${delivery.state === "ok" ? "text-muted-foreground" : "text-status-failed"}`}
+                  data-testid={`bot-room-delivery-${delivery.state}`}
+                >
+                  {t(`botsPage.roomBinding.delivery.${delivery.state}`, {
+                    defaultValue: t("botsPage.roomBinding.delivery.ok"),
+                  })}
+                  {` · ${t("botsPage.roomBinding.delivery.counts", {
+                    pending: delivery.outbox.pending,
+                    dead: delivery.outbox.dead,
+                  })}`}
+                </p>
+                {delivery.outbox.dead > 0 ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => void replayDead()}
+                    data-testid="bot-room-delivery-replay-dead"
+                  >
+                    {t("botsPage.roomBinding.delivery.replayDead")}
+                  </Button>
+                ) : null}
+              </div>
+              {delivery.lastError ? (
+                <p className="truncate text-xs text-status-failed" title={delivery.lastError} data-testid="bot-room-delivery-last-error">
+                  {delivery.lastError}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           {roomLive === false ? (
             <>
               <p className="text-xs text-status-failed" data-testid="bot-room-binding-stale">

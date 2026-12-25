@@ -1213,6 +1213,13 @@
       "outboundLeg": {
         "same": "Envoyer via ce même bot (par défaut)",
         "save": "Définir le canal d'envoi"
+      },
+      "delivery": {
+        "ok": "Livraison normale",
+        "retrying": "Des messages attendent un nouvel essai",
+        "degraded": "Des messages sont en lettre morte",
+        "counts": "en attente {{pending}} · lettre morte {{dead}}",
+        "replayDead": "Rejouer les lettres mortes"
       }
     },
     "disabled": "désactivé",

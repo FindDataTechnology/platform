@@ -33,7 +33,7 @@ import { promoteRoomConclusion } from "../../zhiyu-promote.js";
 import { promoteRoomConclusionToDecision, RoomDecisionError } from "../../room-team-decision.js";
 import { newWidgetToken, newSiteSecret, verifyWidgetToken, hostAllowed, signGuestPass, verifyGuestPass, verifyIdentify, guestRefFor } from "./guest-auth.js";
 import { mintDeeplink, redeemDeeplink, verifyDeeplink, isDeeplinkPurpose, DEEPLINK_PURPOSES } from "./deeplink.js";
-import { registerZhiyuImBridge } from "./im-bridge.js";
+import { registerZhiyuImBridge, seatRefFor } from "./im-bridge.js";
 import { registerZhiyuCommAdapter } from "./comm-adapter.js";
 import { registerZhiyuCaptureIngest } from "./capture-ingest.js";
 import { registerMeetingAgentRoutes } from "./meeting-agent-routes.js";
@@ -768,6 +768,16 @@ export function registerZhiyuRoutes(app, {
   // /healthz, carries no per-user information.
   app.get("/api/zhiyu/health", (_req, res) => {
     res.json({ ok: true, module: "zhiyu" });
+  });
+
+  // Long-term interaction observation face: message volume, first-response
+  // latency, rooms and cross-channel identity links. Authenticated like every
+  // other /api/zhiyu read; the cell aggregates it into its own metrics route.
+  app.get("/api/zhiyu/metrics", (req, res) => {
+    const user = resolveUser(req);
+    if (!user) return rejectUnauthenticated(req, res);
+    const metrics = typeof store.commMetrics === "function" ? store.commMetrics() : {};
+    res.json({ ok: true, module: "zhiyu", ...metrics, at: new Date().toISOString() });
   });
 
   // Deployment-visible config probe: cap bounds + deployment default.
@@ -2553,6 +2563,62 @@ export function registerZhiyuRoutes(app, {
     emit(room.id, "system", "", { event: "guest_identified", member: { id: member.id, display: member.display } });
     res.setHeader("Set-Cookie", `zy_guest=; Path=/; Max-Age=0; SameSite=None; Secure; HttpOnly`);
     res.json({ ok: true, member });
+  });
+
+  // ── Cross-channel identity links ──────────────────────────────────────────
+  // A signed-in user links an IM identity (platform + platform user id) to
+  // their own account. Links are owner-scoped: the same IM id in another
+  // tenant's room stays a guest. Creating a link retrofits the guest seats
+  // already present in this owner's rooms; future IM inbounds resolve straight
+  // to the same user member that site/widget identify uses.
+  const imPlatformOf = (v) => String(v ?? "").trim().toLowerCase().slice(0, 20);
+  app.get("/api/zhiyu/identity-links", (req, res) => {
+    const user = resolveUser(req);
+    if (!user) return rejectUnauthenticated(req, res);
+    res.json({ links: store.identityLinksOf({ ownerEmail: user.email, email: user.email }) });
+  });
+  app.post("/api/zhiyu/identity-links", express.json({ limit: "8kb" }), (req, res) => {
+    const user = resolveUser(req);
+    if (!user) return rejectUnauthenticated(req, res);
+    const platform = imPlatformOf(req.body?.platform);
+    const imUserId = String(req.body?.imUserId ?? "").trim().slice(0, 200);
+    const display = String(req.body?.display ?? "").trim().slice(0, 120);
+    if (!/^[a-z0-9][a-z0-9_-]{0,19}$/.test(platform)) return res.status(400).json({ error: "platform required" });
+    if (!imUserId) return res.status(400).json({ error: "imUserId required" });
+    const link = store.identityLinkSet({
+      ownerEmail: user.email,
+      email: user.email,
+      channel: `im:${platform}`,
+      externalId: imUserId,
+      display,
+    });
+    const unified = [];
+    for (const pair of store.imChatKeysForPlatform({ ownerEmail: user.email, platform })) {
+      const guest = store.memberFor(pair.roomId, "guest", seatRefFor(pair.chatKey, imUserId));
+      if (!guest) continue;
+      const member = store.memberUnifyWithUser({
+        roomId: pair.roomId,
+        memberId: guest.id,
+        email: user.email,
+        display: display || guest.display,
+      });
+      if (member) unified.push({ roomId: pair.roomId, memberId: member.id, ref: member.ref });
+    }
+    res.json({ ok: true, link, unified });
+  });
+  app.delete("/api/zhiyu/identity-links/:platform/:imUserId", (req, res) => {
+    const user = resolveUser(req);
+    if (!user) return rejectUnauthenticated(req, res);
+    const platform = imPlatformOf(req.params.platform);
+    const imUserId = String(req.params.imUserId ?? "").trim();
+    if (!platform || !imUserId) return res.status(400).json({ error: "platform and imUserId required" });
+    const removed = store.identityLinkRemove({
+      ownerEmail: user.email,
+      email: user.email,
+      channel: `im:${platform}`,
+      externalId: imUserId,
+    });
+    res.json({ ok: true, removed });
   });
 
   // ── Room attachments (zhiyu-room-attachments) ──────────────────────────────

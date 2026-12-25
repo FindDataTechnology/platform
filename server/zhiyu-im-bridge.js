@@ -50,7 +50,6 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
   };
 
   const buckets = new Map();
-  const sendFailures = new Map(); // "botId:seq" → consecutive failed attempts
   // Same-cause coalescing (fix-zhiyu-pass-mark-and-delivery-failure-surface):
   // a global misconfiguration used to surface one failure row PER answer (19 in
   // one production room in half an hour, each carrying the egress IP). The room
@@ -114,6 +113,207 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
     b.n -= 1;
     buckets.set(key, b);
     return true;
+  };
+
+  // ── Durable outbox / comm metrics ─────────────────────────────────────────
+  // Production (`db.js`) has the persistent outbox + counters; the in-memory
+  // fallback keeps unit tests (and a degraded DB-less boot) on the exact same
+  // semantics instead of silently taking a different code path.
+  const memOutbox = { nextId: 1, seen: new Set(), rows: new Map() };
+  const memCounters = {};
+  const incCounter = (name, delta = 1) => {
+    try {
+      if (typeof db.incCommCounter === "function") db.incCommCounter(name, delta);
+      else memCounters[name] = (memCounters[name] || 0) + delta;
+    } catch {
+      /* metrics must never break delivery */
+    }
+  };
+  const readCounters = () => {
+    try {
+      return typeof db.commCounters === "function" ? db.commCounters("") : { ...memCounters };
+    } catch {
+      return { ...memCounters };
+    }
+  };
+  const outbox = {
+    enqueue({ botId, chatKey, roomId, seq, chunks }) {
+      if (typeof db.enqueueBotOutbox === "function") return db.enqueueBotOutbox({ botId, chatKey, roomId, seq, chunks });
+      let inserted = 0;
+      const ts = new Date().toISOString();
+      for (let i = 0; i < chunks.length; i += 1) {
+        const payload = String(chunks[i] ?? "");
+        if (!payload) continue;
+        const key = `${botId}|${chatKey}|${roomId}|${seq}|${i}`;
+        if (memOutbox.seen.has(key)) continue;
+        memOutbox.seen.add(key);
+        const row = {
+          id: memOutbox.nextId++,
+          botId,
+          chatKey,
+          roomId,
+          seq: Number(seq),
+          chunkIndex: i,
+          payload,
+          state: "pending",
+          attempts: 0,
+          lastError: null,
+          createdAt: ts,
+          updatedAt: ts,
+          nextAttemptAt: null,
+          deliveredAt: null,
+        };
+        memOutbox.rows.set(row.id, row);
+        inserted += 1;
+      }
+      return inserted;
+    },
+    pending(botId, limit = 50) {
+      if (typeof db.dueBotOutbox === "function") return db.dueBotOutbox(botId, limit);
+      return [...memOutbox.rows.values()]
+        .filter((r) => r.botId === botId && r.state === "pending")
+        .sort((a, b) => a.seq - b.seq || a.chunkIndex - b.chunkIndex || a.id - b.id)
+        .slice(0, limit)
+        .map((r) => ({ ...r }));
+    },
+    delivered(id) {
+      if (typeof db.markBotOutboxDelivered === "function") return db.markBotOutboxDelivered(id);
+      const row = memOutbox.rows.get(Number(id));
+      if (!row || row.state !== "pending") return false;
+      const ts = new Date().toISOString();
+      row.state = "delivered";
+      row.deliveredAt = ts;
+      row.updatedAt = ts;
+      row.lastError = null;
+      return true;
+    },
+    failed(id, error, opts = {}) {
+      if (typeof db.markBotOutboxFailed === "function") return db.markBotOutboxFailed(id, error, opts);
+      const row = memOutbox.rows.get(Number(id));
+      if (!row || row.state !== "pending") return row ? { ...row } : null;
+      row.attempts += 1;
+      row.lastError = String(error ?? "unknown").slice(0, 500);
+      if (row.attempts >= (Number(opts.maxAttempts) || 3)) row.state = "dead";
+      row.updatedAt = new Date().toISOString();
+      return { ...row };
+    },
+    list({ botId, state = null, limit = 100 }) {
+      if (typeof db.listBotOutbox === "function") return db.listBotOutbox({ botId, state, limit });
+      return [...memOutbox.rows.values()]
+        .filter((r) => r.botId === botId && (!state || r.state === state))
+        .sort((a, b) => a.seq - b.seq || a.chunkIndex - b.chunkIndex || a.id - b.id)
+        .slice(0, limit)
+        .map((r) => ({ ...r }));
+    },
+    stats(botId) {
+      if (typeof db.botOutboxStats === "function") return db.botOutboxStats(botId);
+      const rows = [...memOutbox.rows.values()].filter((r) => r.botId === botId);
+      const counts = { pending: 0, dead: 0, delivered: 0 };
+      for (const r of rows) if (Object.hasOwn(counts, r.state)) counts[r.state] += 1;
+      const dead = rows.filter((r) => r.state === "dead").sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+      const delivered = rows
+        .filter((r) => r.state === "delivered" && r.deliveredAt)
+        .sort((a, b) => String(b.deliveredAt).localeCompare(String(a.deliveredAt)));
+      return {
+        ...counts,
+        total: rows.length,
+        lastError: dead[0]?.lastError ?? null,
+        lastFailureAt: dead[0]?.updatedAt ?? null,
+        lastDeliveredAt: delivered[0]?.deliveredAt ?? null,
+      };
+    },
+    replay(botId, id) {
+      if (typeof db.replayBotOutbox === "function") return db.replayBotOutbox(id, botId);
+      const row = memOutbox.rows.get(Number(id));
+      if (!row || row.botId !== botId) return null;
+      // Only a dead letter may be replayed; replaying a delivered row would
+      // send the same answer twice, and a pending row is already scheduled.
+      if (row.state !== "dead") return { row: { ...row }, replayed: false };
+      row.state = "pending";
+      row.attempts = 0;
+      row.lastError = null;
+      row.deliveredAt = null;
+      row.updatedAt = new Date().toISOString();
+      return { row: { ...row }, replayed: true };
+    },
+    replayDead(botId) {
+      if (typeof db.replayDeadBotOutbox === "function") return db.replayDeadBotOutbox(botId);
+      let n = 0;
+      for (const row of memOutbox.rows.values()) {
+        if (row.botId !== botId || row.state !== "dead") continue;
+        row.state = "pending";
+        row.attempts = 0;
+        row.lastError = null;
+        row.deliveredAt = null;
+        row.updatedAt = new Date().toISOString();
+        n += 1;
+      }
+      return n;
+    },
+  };
+
+  // Connection health: gateway poll failures are what make the bridge "down".
+  // The duration is accumulated in a counter so the operator can see how long
+  // a channel was unreachable even after recovery.
+  const bridgeState = { connected: true, disconnectedSince: null, lastDisconnectedMs: null, outages: 0 };
+  const noteBridgeReachable = () => {
+    if (!bridgeState.connected && bridgeState.disconnectedSince) {
+      const downMs = Math.max(0, Date.now() - bridgeState.disconnectedSince);
+      bridgeState.lastDisconnectedMs = downMs;
+      incCounter("bridge_disconnected_ms_total", downMs);
+      incCounter("bridge_recovered_total", 1);
+    }
+    bridgeState.connected = true;
+    bridgeState.disconnectedSince = null;
+  };
+  const noteBridgeUnreachable = () => {
+    if (!bridgeState.connected) return;
+    bridgeState.connected = false;
+    bridgeState.disconnectedSince = Date.now();
+    bridgeState.outages += 1;
+    incCounter("bridge_outages_total", 1);
+  };
+  const healthFor = (botId) => {
+    const stats = outbox.stats(botId);
+    const state = stats.dead > 0 ? "degraded" : stats.pending > 0 ? "retrying" : "ok";
+    const disconnectedMs = bridgeState.disconnectedSince ? Math.max(0, Date.now() - bridgeState.disconnectedSince) : 0;
+    return {
+      state,
+      outbox: { pending: stats.pending, dead: stats.dead, delivered: stats.delivered, total: stats.total },
+      lastError: stats.lastError ?? null,
+      lastFailureAt: stats.lastFailureAt ?? null,
+      lastDeliveredAt: stats.lastDeliveredAt ?? null,
+      bridge: {
+        connected: bridgeState.connected,
+        disconnectedSince: bridgeState.disconnectedSince,
+        disconnectedMs,
+        lastDisconnectedMs: bridgeState.lastDisconnectedMs,
+        outages: bridgeState.outages,
+      },
+    };
+  };
+  const metrics = () => {
+    const counters = readCounters();
+    const delivered = Number(counters.outbox_delivered_total || 0);
+    const attempts = Number(counters.outbox_failed_attempts_total || 0);
+    const total = delivered + attempts;
+    return {
+      counters,
+      outbox: {
+        delivered,
+        dead: Number(counters.outbox_dead_total || 0),
+        failedAttempts: attempts,
+        replays: Number(counters.outbox_replays_total || 0),
+        successRate: total > 0 ? delivered / total : null,
+      },
+      bridge: {
+        connected: bridgeState.connected,
+        disconnectedSince: bridgeState.disconnectedSince,
+        disconnectedMs: bridgeState.disconnectedSince ? Math.max(0, Date.now() - bridgeState.disconnectedSince) : 0,
+        lastDisconnectedMs: bridgeState.lastDisconnectedMs,
+        outages: bridgeState.outages,
+      },
+    };
   };
 
   // Account-bound bots have no room id of their own (add-zhiyu-team-account:
@@ -311,157 +511,169 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
       }
       return;
     }
-    let r;
+    // 1) Poll the gateway and persist every visible row into the durable
+    // outbox BEFORE advancing the cursor. A crash after this point resumes
+    // delivery from the outbox; a repeated poll is idempotent via the
+    // (bot, chat, room, seq, chunk) unique key.
+    let r = null;
     try {
       r = await doFetch(
         `${gatewayBase()}/api/zhiyu/im-bridge/rooms/${encodeURIComponent(roomId)}/events?after=${Number(bot.zhiBridgeCursor || 0)}&chatKey=${encodeURIComponent(chatKey)}`,
         { headers: machineHeaders(actorFor(bot)) },
       );
     } catch (err) {
+      noteBridgeUnreachable();
       log.warn(`[zhiyu-im-bridge] events fetch failed for bot "${bot.name}": ${err.message}`);
-      return;
     }
-    if (!r.ok) {
+    if (r && !r.ok) {
       // Drain the error body: an unread response leaves the connection unusable
       // and the NEXT poll fails with a transport error instead of the real
       // cause (observed in prod: a silent 401 turned into "fetch failed").
       const body = await r.text().catch(() => "");
+      noteBridgeUnreachable();
       log.warn(`[zhiyu-im-bridge] events ${r.status} for bot "${bot.name}": ${body.slice(0, 160)}`);
-      return;
+      r = null;
     }
-    const payload = await r.json().catch(() => ({ rows: [] }));
-    const { rows = [] } = payload;
-    // Advance past rows the gateway deliberately did not show this room's group
-    // (fleet reports, internal events). Without this the cursor pins at the first
-    // unshowable row and every later answer is stuck behind it — 2026-11-19:
-    // cursor 138, room at 144, and the tick quietly believed there was nothing
-    // to deliver.
-    const watermark = Number(payload.watermark ?? 0);
-    if (!rows.length) {
-      const floor = Number(bot.zhiBridgeCursor || 0);
-      if (watermark > floor && typeof db.setBotBridgeCursor === "function") {
+    if (r) {
+      noteBridgeReachable();
+      const payload = await r.json().catch(() => ({ rows: [] }));
+      const rows = Array.isArray(payload.rows) ? payload.rows : [];
+      // Advance past rows the gateway deliberately did not show this room's group
+      // (fleet reports, internal events). Without this the cursor pins at the first
+      // unshowable row and every later answer is stuck behind it — 2026-11-19:
+      // cursor 138, room at 144, and the tick quietly believed there was nothing
+      // to deliver.
+      const watermark = Number(payload.watermark ?? 0);
+      let lastSeq = Number(bot.zhiBridgeCursor || 0);
+      let enqueueFailed = false;
+      for (const row of rows) {
+        const seq = Number(row.seq) || 0;
+        const text = formatRow(row);
+        if (!text.trim()) {
+          lastSeq = Math.max(lastSeq, seq);
+          continue;
+        }
         try {
-          db.setBotBridgeCursor(bot.id, watermark);
-        } catch (e) {
-          log.warn(`[zhiyu-im-bridge] watermark write failed for bot "${bot.name}": ${e.message}`);
+          outbox.enqueue({
+            botId: bot.id,
+            chatKey,
+            roomId,
+            seq,
+            chunks: chunksFor(row.sender?.display, text),
+          });
+          lastSeq = Math.max(lastSeq, seq);
+        } catch (err) {
+          enqueueFailed = true;
+          log.warn(`[zhiyu-im-bridge] outbox enqueue failed for bot "${bot.name}" at seq ${seq}: ${err.message}`);
+          break;
         }
       }
+      if (!enqueueFailed && watermark > lastSeq) lastSeq = watermark;
+      // Cursor write (make-im-lane-outbound-capable 5.2): never move BACKWARDS.
+      // `bot` is a snapshot taken at tick start, so a cursor written from outside
+      // during this tick (a rebind aligning to the room tail) would be clobbered by
+      // our older value — observed 2026-11-18: rebind set 94, the running tick wrote
+      // 57 back, and the room's history started replaying into the group.
+      if (lastSeq !== Number(bot.zhiBridgeCursor || 0)) {
+        try {
+          const fresh = typeof db.getBot === "function" ? db.getBot(bot.id) : null;
+          const current = Number(fresh?.zhiBridgeCursor ?? bot.zhiBridgeCursor ?? 0);
+          if (lastSeq > current) db.setBotBridgeCursor(bot.id, lastSeq);
+        } catch (e) {
+          log.warn(`[zhiyu-im-bridge] cursor write failed for bot "${bot.name}": ${e.message}`);
+        }
+      }
+    }
+
+    // 2) Drain due outbox chunks. Delivery is independent of the poll above:
+    // queued answers still go out while the gateway is unreachable. One failed
+    // chunk is retried on the next tick (bounded 3 attempts); after the third
+    // it becomes a dead letter (replayable) and the stream continues so later
+    // answers are not blocked behind a revoked credential.
+    const pending = outbox.pending(bot.id, 50);
+    if (!pending.length) {
+      failureRuns.delete(bot.id);
       return;
     }
     if (!take(`out:${bot.id}`, OUTBOUND_PER_MIN, 60_000)) {
       log.warn(`[zhiyu-im-bridge] outbound bucket for bot "${bot.name}" exhausted; batch deferred`);
       return;
     }
-    let lastSeq = Number(bot.zhiBridgeCursor || 0);
-    let failed = null;
-    let failedSeq = null;
-    for (const row of rows) {
-      const text = formatRow(row);
-      if (!text.trim()) {
-        lastSeq = Math.max(lastSeq, Number(row.seq) || lastSeq);
-        continue;
-      }
+    // Transport-aware send (unify-im-solution): a bot on fd-bot must send
+    // through fd-bot, NOT the legacy paas adapter. The bridge had its own
+    // adapter.sendText call that never learned about the transport switch, so
+    // a migrated bot's answers hit the legacy passive-window path and failed
+    // ("no live response_url"). Route by transport here so the room's answers
+    // go out the same leg the inbound came in on.
+    const viaFd = outboundBot.transport === "fd-bot" && outboundBot.fdBotBindingId && fdBotConfigured();
+    let failedThisTick = false;
+    for (const item of pending) {
       try {
-        // Transport-aware send (unify-im-solution): a bot on fd-bot must send
-        // through fd-bot, NOT the legacy paas adapter. The bridge had its own
-        // adapter.sendText call that never learned about the transport switch, so
-        // a migrated bot's answers hit the legacy passive-window path and failed
-        // ("no live response_url"). Route by transport here so the room's answers
-        // go out the same leg the inbound came in on.
-        const viaFd = outboundBot.transport === "fd-bot" && outboundBot.fdBotBindingId && fdBotConfigured();
-        for (const chunk of chunksFor(row.sender?.display, text)) {
-          if (viaFd) {
-            const verdict = await sendThrough({ bindingId: outboundBot.fdBotBindingId, chatKey, text: chunk });
-            if (!verdict.ok) {
-              const e = new Error(verdict.detail || `send failed (${verdict.failure})`);
-              e.failure = verdict.failure;
-              throw e;
-            }
-          } else {
-            await adapter.sendText(outboundBot.credentials, chatKey, chunk);
+        if (viaFd) {
+          const verdict = await sendThrough({ bindingId: outboundBot.fdBotBindingId, chatKey: item.chatKey, text: item.payload });
+          if (!verdict.ok) {
+            const e = new Error(verdict.detail || `send failed (${verdict.failure})`);
+            e.failure = verdict.failure;
+            throw e;
           }
+        } else {
+          await adapter.sendText(outboundBot.credentials, item.chatKey, item.payload);
         }
+        outbox.delivered(item.id);
+        incCounter("outbox_delivered_total");
       } catch (err) {
-        failed = err;
-        failedSeq = Number(row.seq) || null;
-        break;
-      }
-      lastSeq = Math.max(lastSeq, Number(row.seq) || lastSeq);
-    }
-    if (failed) {
-      // Bounded retry (design D-E: "retry-three with an honest log, never queue
-      // unbounded"). A permanently-failing send — a revoked platform credential,
-      // a chat the bot was removed from — would otherwise re-attempt the same row
-      // on every poll forever, hammering the platform API and pinning the cursor
-      // so every later answer is blocked behind it. After three attempts the row
-      // is skipped LOUDLY so the stream resumes.
-      const key = `${bot.id}:${failedSeq ?? "?"}`;
-      const seen = (sendFailures.get(key) ?? 0) + 1;
-      sendFailures.set(key, seen);
-      if (seen < 3) {
-        log.warn(`[zhiyu-im-bridge] send failed for bot "${bot.name}" at seq ${failedSeq} (attempt ${seen}/3): ${failed.message}`);
-      } else {
-        sendFailures.delete(key);
-        if (failedSeq) lastSeq = Math.max(lastSeq, failedSeq);
-        log.warn(`[zhiyu-im-bridge] send failed 3x for bot "${bot.name}" at seq ${failedSeq}; SKIPPING that answer to unblock the stream: ${failed.message}`);
-        // Honest surfacing (spec Req5): the room sees WHY the answer never
-        // reached the group. Best-effort — the stream is already unblocked.
-        // Coalesced by cause: the first failure of a cause surfaces, repeats
-        // within the window do not (they are the same fact, not new ones).
-        //
-        // The CLASS decides the wording (4.2): "egress not accepted" and "reply
-        // window closed" have different fixes, so one generic sentence would
-        // send the reader to the wrong settings page half the time.
-        const klass = failureClassOf(failed.message);
-        const surfaced = shouldSurfaceFailure(bot.id, `${klass}|${failed.message}`);
-        if (surfaced) {
-          const base = CLASS_REASON[klass] ?? surfaced.reason;
-          void doFetch(
-            `${gatewayBase()}/api/zhiyu/im-bridge/rooms/${encodeURIComponent(roomId)}/delivery-failed`,
-            {
-              method: "POST",
-              headers: { ...machineHeaders(actorFor(bot)), "Content-Type": "application/json" },
-              body: JSON.stringify({
-                // The platform of the leg that actually TRIED to deliver. With a
-                // separate outbound leg, naming the inbound bot's platform would
-                // point the operator at the wrong settings page.
-                platform: outboundBot.type,
-                chatKey,
-                seq: failedSeq,
-                // Which legs were involved. A combined binding has two, and
-                // "delivery failed" without saying WHICH one is the ambiguity
-                // this change exists to remove.
-                via: outboundBot.id === bot.id ? "same-leg" : `inbound:${bot.type}/${bot.name} outbound:${outboundBot.type}/${outboundBot.name}`,
-                cause: klass,
-                reason: surfaced.count > 1 ? `${base}（已连续 ${surfaced.count} 条）` : base,
-              }),
-            },
-          ).catch((err) => log.warn(`[zhiyu-im-bridge] delivery-failed event POST failed for bot "${bot.name}": ${err.message}`));
+        failedThisTick = true;
+        const updated = outbox.failed(item.id, err.message, { maxAttempts: 3 });
+        incCounter("outbox_failed_attempts_total");
+        const attempts = Number(updated?.attempts || 1);
+        if (updated?.state === "dead") {
+          incCounter("outbox_dead_total");
+          log.warn(
+            `[zhiyu-im-bridge] send failed 3x for bot "${bot.name}" at seq ${item.seq}; moved to dead-letter to unblock the stream: ${err.message}`,
+          );
+          // Honest surfacing (spec Req5): the room sees WHY the answer never
+          // reached the group. Best-effort — the stream is already unblocked.
+          // Coalesced by cause: the first failure of a cause surfaces, repeats
+          // within the window do not (they are the same fact, not new ones).
+          // The CLASS decides the wording (4.2): "egress not accepted" and
+          // "reply window closed" have different fixes.
+          const klass = failureClassOf(err.message);
+          const surfaced = shouldSurfaceFailure(bot.id, `${klass}|${err.message}`);
+          if (surfaced) {
+            const base = CLASS_REASON[klass] ?? surfaced.reason;
+            void doFetch(
+              `${gatewayBase()}/api/zhiyu/im-bridge/rooms/${encodeURIComponent(roomId)}/delivery-failed`,
+              {
+                method: "POST",
+                headers: { ...machineHeaders(actorFor(bot)), "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  // The platform of the leg that actually TRIED to deliver. With a
+                  // separate outbound leg, naming the inbound bot's platform would
+                  // point the operator at the wrong settings page.
+                  platform: outboundBot.type,
+                  chatKey,
+                  seq: item.seq,
+                  // Which legs were involved. A combined binding has two, and
+                  // "delivery failed" without saying WHICH one is the ambiguity
+                  // this change exists to remove.
+                  via: outboundBot.id === bot.id ? "same-leg" : `inbound:${bot.type}/${bot.name} outbound:${outboundBot.type}/${outboundBot.name}`,
+                  cause: klass,
+                  reason: surfaced.count > 1 ? `${base}（已连续 ${surfaced.count} 条）` : base,
+                }),
+              },
+            ).catch((postErr) => log.warn(`[zhiyu-im-bridge] delivery-failed event POST failed for bot "${bot.name}": ${postErr.message}`));
+          }
+        } else {
+          log.warn(`[zhiyu-im-bridge] send failed for bot "${bot.name}" at seq ${item.seq} (attempt ${attempts}/3): ${err.message}`);
+          break;
         }
       }
-    } else if (failedSeq === null) {
+    }
+    if (!failedThisTick) {
       // A clean pass clears any stale counters for this bot — including the
       // same-cause run, so the NEXT failure (whenever it comes) surfaces again
       // as a first-of-cause rather than being suppressed by a stale window.
-      for (const k of sendFailures.keys()) if (k.startsWith(`${bot.id}:`)) sendFailures.delete(k);
       failureRuns.delete(bot.id);
-    }
-    // lastSeq only ever covers rows that were actually SENT (or deliberately
-    // skipped), so persisting it here is duplicate-safe: the failed row keeps
-    // seq > lastSeq and stays queued for the next poll.
-    // Cursor write (make-im-lane-outbound-capable 5.2): never move BACKWARDS.
-    // `bot` is a snapshot taken at tick start, so a cursor written from outside
-    // during this tick (a rebind aligning to the room tail) would be clobbered by
-    // our older value — observed 2026-11-18: rebind set 94, the running tick wrote
-    // 57 back, and the room's history started replaying into the group.
-    if (lastSeq !== Number(bot.zhiBridgeCursor || 0)) {
-      try {
-        const fresh = typeof db.getBot === "function" ? db.getBot(bot.id) : null;
-        const current = Number(fresh?.zhiBridgeCursor ?? bot.zhiBridgeCursor ?? 0);
-        if (lastSeq > current) db.setBotBridgeCursor(bot.id, lastSeq);
-      } catch (e) {
-        log.warn(`[zhiyu-im-bridge] cursor write failed for bot "${bot.name}": ${e.message}`);
-      }
     }
   }
 
@@ -504,7 +716,22 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
     tickBot, // test surface: single-bot outbound pass
     startOutbounds,
     stopOutbounds,
+    outboxList: (botId, opts = {}) => outbox.list({ botId, ...opts }),
+    outboxStats: (botId) => outbox.stats(botId),
+    outboxReplay: (botId, id) => {
+      const result = outbox.replay(botId, id);
+      if (result?.replayed) incCounter("outbox_replays_total");
+      return result;
+    },
+    outboxReplayDead: (botId) => {
+      const n = outbox.replayDead(botId);
+      if (n > 0) incCounter("outbox_replays_total", n);
+      return n;
+    },
+    deliveryHealth: (botId) => healthFor(botId),
+    metrics,
     // Introspection for unit tests.
     _activeChatFor: activeChatFor,
+    _outbox: outbox,
   };
 }

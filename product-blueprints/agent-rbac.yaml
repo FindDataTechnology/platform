@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 20
+version: 23
 updated: 2026-12-25
 
 vision: >-
@@ -695,6 +695,34 @@ user_stories:
         when: 落库 670 条角色策略并走 shadow → enforce
         then: "enforce viewer GET plans 200、viewer POST contact 403 且 contact_messages 无 ENF-BLK、operator POST 202 落 ENF-OK、无凭证 401、撤销即拒/恢复即放行"
 
+  - id: us-rbac-erp-business-roles
+    title: ERP 真实业务角色（销售/采购/仓管/财务）按面收窄并本地实证
+    as_a: r-owner
+    i_want: 把 ERP 通用角色换成销售/采购/仓管/财务四个真实业务角色，并在本地整套运行栈逐条验证越面被拒
+    so_that: 各业务面最小授权可落地，后续接入领域按同一角色建模方式复制
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: rbac/services/erp.json 与本地整套运行栈（scripts/rbac-local-stack.mjs）
+        when: check --service erp 并执行 up/verify（含 verifyErpRoles 六用例）
+        then: "清单 actions=154 roles=7 errors=0；LOCAL_STACK_VERIFY 18/18 passed 且 ERP_ROLE_SEPARATION 6/6 passed（sales/finance/warehouse/procurement 各自面内 allow、越面 403）"
+
+  - id: us-rbac-host-routes-inventory
+    title: 宿主 facet/platform 路由入清单的盘点基线
+    as_a: r-builder
+    i_want: 用只读脚本盘清 facet/server 的 Express 路由规模并按服务列出已映射/未映射写路由
+    so_that: 逐服务入清单有可重复基线，不再靠 grep 估数
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: scripts/rbac-host-inventory.mjs 与 test/rbac-host-inventory.test.mjs
+        when: 运行 node scripts/rbac-host-inventory.mjs
+        then: "输出 HOST_INVENTORY total=711 reads=331 writes=380 mappedWrites=25 unmappedWrites=355；/api/acp-chat 24 写与 /api/packs 1 写全部识别已映射"
+
 history:
   - version: 1
     date: 2026-12-18
@@ -756,3 +784,12 @@ history:
   - version: 20
     date: 2026-12-25
     note: 剩余可起服领域批量切 enforce：open-data-control（18 策略）、edu-lti（7）、wanxing（212）、paper-trading（102）、lex（172）、wire（670），全部真上游 + shadow→enforce + 真实读/写/无凭证/撤销恢复实证；enforce 17/20（另含并行会话 zhesi）。acp-chat 为 facet 宿主内建 rbacMiddleware 强制（不走代理）；research 因本机无可启动 REST 上游标 BLOCKED(needs-environment)，解除条件=提供可跑 fd-daas /api/research/* 服务。
+  - version: 21
+    date: 2026-12-25
+    note: 新增本地整套运行栈 scripts/rbac-local-stack.mjs（up/verify/status/down）+ test/rbac-local-stack.test.mjs：一条命令起独立 Facet 3270 + 15 个真实上游 + 18 个 enforce 代理（3250–3267），隔离测试数据，逐服务三实证，本机实测 18/18 passed；单测 93/93。已知边界与生产未发布状态不变。
+  - version: 22
+    date: 2026-12-25
+    note: ERP 真实业务角色落地（fix 车道）：rbac/services/erp.json 新增 sales(27)/procurement(18)/warehouse(12)/finance(69)，保留 viewer/operator/admin 兜底；scripts/rbac-local-stack.mjs 补 ERP 页面集/财务人员/供应商档案与 verifyErpRoles() 六用例；实测 LOCAL_STACK_VERIFY 18/18 passed + ERP_ROLE_SEPARATION 6/6 passed，单测 94/94，onboarding erp 154 动作/7 角色/0 错。生产仍未发布（发布节点 NotReady）。
+  - version: 23
+    date: 2026-12-25
+    note: 宿主路由入清单盘点基线（fix 车道）：新增 scripts/rbac-host-inventory.mjs + 契约测试；实测 total=711 reads=331 writes=380 mapped=25 unmapped=355（122 组）；这是盘点底座，355 条未映射写路由待逐服务入清单。生产仍未发布（发布节点 NotReady、platform Pending）。

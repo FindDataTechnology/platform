@@ -107,15 +107,27 @@ export function registerBotEventRoutes(ctx) {
     // that tells fd-bot to RETRY must drop it first: otherwise the retry lands
     // on its own claim, is read as a duplicate, and the message is lost.
     const messageId = String(envelope.platformMessageId ?? "").trim();
+    const count = (name, delta = 1) => {
+      try {
+        ctx.db?.incCommCounter?.(name, delta);
+      } catch {
+        /* observability must not break intake */
+      }
+    };
     const canClaim = Boolean(messageId) && typeof ctx.db?.claimBotEvent === "function";
     if (canClaim && !ctx.db.claimBotEvent(bot.id, messageId)) {
+      count("dedupe_duplicates_total");
       console.log(`[bot-events] duplicate ${messageId} for "${bot.name}"; acknowledged without re-running`);
       return res.status(200).json({ ok: true, note: "duplicate" });
     }
+    if (canClaim) count("dedupe_claims_total");
+    let claimReleased = false;
     const releaseClaim = () => {
-      if (!canClaim) return;
+      if (!canClaim || claimReleased) return;
+      claimReleased = true;
       try {
         ctx.db.releaseBotEvent?.(bot.id, messageId);
+        count("dedupe_releases_total");
       } catch (e) {
         console.warn(`[bot-events] claim release failed for ${messageId}: ${e?.message || e}`);
       }

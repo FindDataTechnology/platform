@@ -1213,6 +1213,13 @@
       "outboundLeg": {
         "same": "Enviar con este mismo bot (por defecto)",
         "save": "Definir canal de envío"
+      },
+      "delivery": {
+        "ok": "Entrega normal",
+        "retrying": "Hay mensajes esperando reintento",
+        "degraded": "Hay mensajes en cola de fallidos",
+        "counts": "pendientes {{pending}} · fallidos {{dead}}",
+        "replayDead": "Reintentar fallidos"
       }
     },
     "disabled": "deshabilitado",
