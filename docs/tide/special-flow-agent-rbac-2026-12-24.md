@@ -293,3 +293,10 @@
 - 生产实证（facet）：新 Pod `facet-7fcc4b5fbd-65xnx` 在 cheap-8 `1/1 Running`，镜像 `facet:facet-9682109`；Pod 内 `/api/health` 200，`/api/rbac/catalog` 401 `Authentication required`、`/api/rbac/settings` 401；`/app/lib/rbac-decision.js`、`/app/facet/rbac-routes.js`、`/app/scripts/rbac-local-stack.mjs`、`/app/scripts/rbac-host-inventory.mjs` 均在。
 - 生产实证（platform，阻塞）：新 Pod `platform-b74bc8578-lhkfd` 曾 `2/2 Running`，Pod 内 `/healthz` 200（cells=3, cellsInError=0）、`/api/rbac/catalog` 401；19:16 CST 发布节点再次 NotReady（`NodeStatusUnknown`，最后心跳 `2026-12-25T11:16:59Z`，从 cheap9 侧 22/6443 端口均不可达、且本机无该节点 SSH 凭据），Pod 被 TaintManager 驱逐，新 Pod `platform-b74bc8578-wtcq6` `0/2 Pending`。platform 依赖节点本地 hostPath `/opt/platform`（业务数据），不能直接迁到其他节点，需等该节点恢复后由 Recreate 自动调度并复检公网 `/api/rbac/catalog`。
 - 结论：facet 生产已实际运行新镜像并完成 Pod 内 RBAC 路由实证；platform 已滚到新镜像但尚未稳定生效，RBAC 生产全量生效待 platform 复检。
+
+
+## 2026-12-25 第二十五轮：发布节点恢复后 platform 生产复检通过
+
+- platform 新 Pod `platform-b74bc8578-kwcth` 2/2 Running（`platform:sha-9682109`，节点 cheap-7）；Pod 内 `/app/lib/rbac-decision.js`、`/app/facet/rbac-routes.js`、`/app/scripts/rbac-local-stack.mjs`、`/app/scripts/rbac-host-inventory.mjs` 均在。
+- 公网实证：`https://platform.finddatatech.cloud/healthz` HTTP 200（`cells=3, cellsInError=0, browserLane.reachable=true`）；`/api/rbac/catalog` 401 `Authentication required`；`/api/rbac/settings` 401；`https://facet.finddatatech.cloud/api/health` 200，`/api/rbac/catalog`、`/api/rbac/settings` 401。
+- 结论：RBAC 生产双端（platform + facet）已实际生效并有公网实证（路由在位、登录保护生效）；`cheap-7` 当天多次出现 Ready↔NotReady 抖动（20:11/20:12 等），属独立基础设施稳定性问题，后续仍需持续观察。
