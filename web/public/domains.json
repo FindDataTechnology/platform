@@ -3588,10 +3588,10 @@
     {
       "id": "wanxing",
       "visibility": "public",
-      "label": "萬星（Wanxing · Agent 服务目录）",
-      "label_en": "Wanxing (agent service catalog)",
-      "tagline": "agent 服务目录：语音模型与生成服务可查",
-      "tagline_en": "Agent service catalog: voice models and generation services",
+      "label": "萬星（Wanxing · AI 原生云端基础设施）",
+      "label_en": "Wanxing (AI-native cloud infrastructure)",
+      "tagline": "AI 原生云端基础设施：负责 AI 的线上运行",
+      "tagline_en": "AI-native cloud infrastructure: responsible for AI's online running",
       "line": "constellation",
       "lineLabel": "萬星 Constellation",
       "lineLabel_en": "Constellation",
@@ -3602,25 +3602,29 @@
         "url": "https://wanxing.finddatatech.cloud/"
       },
       "access": "login",
-      "intro": "把 agent 变成可调用服务，要自己处理部署、驻留、门面、鉴权和计费。你会拿到：服务目录与语音模型、按调用计量的部署、控制台的用量与结算。",
-      "intro_en": "Turning an agent into a callable service means deployment, hosting, facade, auth and metering. You get a service catalog and voice models, metered deployment, and usage/settlement in the console.",
+      "intro": "AI 上线运行要自己处理部署、驻留、门面、鉴权、调度、配额与计费，也没有一个平面能看清所有线上运行。萬星是 AI 原生云端基础设施：任何 AI 能力一次声明即上线运行，租约、配额、计量与观测一个平面管住，并把其他 AI 原生基础设施纳管进来。",
+      "intro_en": "Running AI online means handling deployment, hosting, facade, auth, scheduling, quota and metering yourself, with no single plane over what is live. Wanxing is AI-native cloud infrastructure: declare any AI capability and it runs, with leases, quotas, metering and observability in one plane — and other AI-native infrastructure managed in the same plane.",
       "state": "surface-only",
       "externalLinkAllowed": false,
       "dossier": {
-        "problem": "把 agent 变成可调用的服务，要自己处理部署、驻留、门面、鉴权与计费；没有一个目录能看清有哪些服务可用。",
-        "problem_en": "Turning an agent into a callable service means handling deployment, hosting, facade, auth and metering yourself; there is no catalog of what is available.",
+        "problem": "AI 上线运行要自己处理部署、驻留、门面、鉴权、调度、配额与计费；没有一个平面能看清哪些 AI 能力在线、谁在调、花了多少、坏没坏，更管不住承载它们的多套 AI 原生基础设施。",
+        "problem_en": "Running AI online means handling deployment, hosting, facade, auth, scheduling, quota and metering yourself; no single plane shows what is online, who is calling, how much it costs, or what is broken — let alone manages the AI-native infrastructure behind it.",
         "outcomes": [
           {
-            "zh": "agent 服务目录可见：模型、语音与生成服务",
-            "en": "An agent-service catalog of models, voice and generation services"
+            "zh": "上线即运行：任何 AI 能力一次声明即上线——驻留、可达、健康自愈、一个稳定入口",
+            "en": "Run on declaration: any AI capability goes live from one declaration — resident, reachable, self-healing, one stable entry"
           },
           {
-            "zh": "服务可部署、驻留并按调用计量",
-            "en": "Services can be deployed, hosted and metered per call"
+            "zh": "一个平面管所有线上运行：租约、配额、预算、凭据、准入、计量计费与可观测统一口径",
+            "en": "One control plane for every live run: leases, quotas, budget, credentials, admission, metering and observability on one caliber"
           },
           {
-            "zh": "控制台按角色展示用量与结算",
-            "en": "The console shows usage and settlement by role"
+            "zh": "纳管其他 AI 原生基础设施：清单、健康、容量、成本、SLA、生命周期，契约接入",
+            "en": "Other AI-native infrastructure managed as objects: inventory, health, capacity, cost, SLA and lifecycle over contracts"
+          },
+          {
+            "zh": "可交付：公有云、私有化、多机同形",
+            "en": "Deliverable: public cloud, private deployment and multi-machine share one shape"
           }
         ],
         "quickstart": "列出萬星可用的语音模型，并说明其中一个服务的调用方式。",
@@ -3628,8 +3632,8 @@
         "audience": {
           "fit": [
             {
-              "zh": "部署 agent 服务的团队",
-              "en": "Teams deploying agent services"
+              "zh": "把 AI 能力上线运行的团队",
+              "en": "Teams running AI capabilities online"
             },
             {
               "zh": "需要该领域结果而非通用聊天的人",
@@ -3695,8 +3699,8 @@
             "a_en": "Depends on the channel; the entry is hidden without credentials"
           }
         ],
-        "distinct": "唯一把语音模型与生成服务做成目录、按调用计量部署、控制台可查用量结算的 Agent 服务市场。",
-        "distinct_en": "The only agent service market that catalogs voice models and generation services, deploys them metered-per-call, and shows usage/settlement in the console.",
+        "distinct": "唯一把 AI 的线上运行做成一个平面：任何 AI 能力一次声明即上线，租约、配额、计量与观测统一口径，并纳管其他 AI 原生基础设施（契约接入、不夺产权）。",
+        "distinct_en": "The only plane that makes AI's online running first-class: any AI capability goes live from one declaration, with unified leases, quota, metering and observability — and other AI-native infrastructure managed over contracts without taking ownership.",
         "solves": [
           {
             "step": {
@@ -3830,8 +3834,8 @@
         }
       ],
       "distinct": {
-        "zh": "唯一把语音模型与生成服务做成目录、按调用计量部署、控制台可查用量结算的 Agent 服务市场。",
-        "en": "The only agent service market that catalogs voice models and generation services, deploys them metered-per-call, and shows usage/settlement in the console."
+        "zh": "唯一把 AI 的线上运行做成一个平面：任何 AI 能力一次声明即上线，租约、配额、计量与观测统一口径，并纳管其他 AI 原生基础设施（契约接入、不夺产权）。",
+        "en": "The only plane that makes AI's online running first-class: any AI capability goes live from one declaration, with unified leases, quota, metering and observability — and other AI-native infrastructure managed over contracts without taking ownership."
       },
       "solves": [
         {
