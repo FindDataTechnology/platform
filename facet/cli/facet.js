@@ -8717,6 +8717,13 @@ if (isMain) {
       const code = await standardsMain(rawArgs.slice(1));
       process.exit(code);
     }
+    // `facet attention <list|scan|metrics|create|approve|reject|assign>` —
+    // 统一审批/拍板队列与决策闭环（collab-attention/1）。早期拦截。
+    if (rawArgs[0] === "attention") {
+      const { attentionMain } = await import("./collab-attention-commands.mjs");
+      const code = await attentionMain(rawArgs.slice(1));
+      process.exit(code);
+    }
     // `facet task <list|show|ask|cancel>` — 与看板同源的台账命令族
     // （openspec: facet-task-dashboard-interaction 1.2）。实现在
     // task-commands.mjs，四动词与看板同一台账读面；这里的拦截只做参数整形，

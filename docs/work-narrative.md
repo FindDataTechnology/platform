@@ -122,3 +122,36 @@ openspec validate facet-work-narrative --strict
 - 入口：`facet standards <list|show|refresh|revisions|propose|approve|reject>`；HTTP `GET/POST /api/collab/standards*`：
   `GET /api/collab/standards?kind=&status=&q=&limit=`、`GET /api/collab/standards/:id`、`GET /api/collab/standards/:id/revisions`、`GET /api/collab/standards/revisions`、`POST /api/collab/standards/refresh`、`POST /api/collab/standards/revisions`、`POST /api/collab/standards/revisions/:id/approve`、`POST /api/collab/standards/revisions/:id/reject`。鉴权同叙事接口；错误码映射 400/401/403/404/409/503。
 - 测试：`test/collab-standards-core.test.mjs`、`test/collab-standards-pg.test.mjs`、`facet/collab-standards-routes.test.mjs`。
+
+## 长期协作 P3：统一待拍板队列与决策闭环（2026-12-26，change `facet-collab-attention`）
+
+### 统一队列（`collab-attention/1`）
+
+- 纯核心 `lib/collab-attention.js`：五类来源 `goal_decision`（目标决策包）、`tide_landing_approval`（Tide 落地审批）、`fleet_escalation`（fleet 值守升级）、`standard_revision`（标准修订）、`manual_request`（人工请求）。稳定 `itemId`：`goal:<goalId>:decision:<reason>:<decisionAtMs>`、`tide:<changeId>:landing`、`fleet:<agentMessageId>`、`standard:<standardId>:revision:<revisionId>`、`manual:<time36>:<rand>`；`dedupeAttentionItems` 按 itemId 后写覆盖，`sortAttentionItems` 为 pending 优先、紧迫度（优先级 + 超时 + 等待时长）降序、deadline/createdAt/itemId 升序。
+- SLA 与 profile：默认 `system-default@v1`，按类别 SLA（goal 24h / tide 8h / fleet 30m / standard 48h / manual 24h）；`FACET_ATTENTION_SLA_JSON` 可覆盖；显式 profile 缺省类别回退默认并标 `profileFallback:true`。每项保存 `profileId/profileVersion/profileFallback/slaMs/deadlineAt`。
+- 权限区分：owner、协作 owner（`FACET_COLLAB_ATTENTION_OWNERS`/`FACET_COLLAB_OWNERS`，默认 `owner@local`）或 `lib/rbac-decision.js` 对 `update attention:<itemId>`（标准修订为 `update standard:<standardId>`）allow 才可拍板；其余项仍出现在队列但 `actionable=false`、`permission.reason` 标明只读原因；终态项 `item_not_pending`。
+- 只读来源采集 `lib/collab-attention-sources.js`：Goal 仅收集 paused 且带 `decision` 的目标；Tide 收集 `phase=landing` 的 change；fleet 收集 `agent_messages` 中未解决的 `form=alert`（steward-duty 值守升级）；标准收集 `proposed` 修订；单一来源失败进入 `errors`，不阻断其余来源。
+- 指标：`computeAttentionMetrics` 输出 `attention_queue_pending_count`、`overdue_pending_count`、`escalated_total`、`actions_total`、`decisions_total`、`pending_decision_age_p95_hours`、`decision_latency_p95_hours`、`overdue_decision_rate`、`byKind`、`profileId/profileVersion`；分母为 0 时 p95/rate 返回 `null`。
+
+### PostgreSQL 投影与闭环
+
+- 共享 5432 facet 库三表（`lib/collab-attention-store.js`）：`collab_attention_items`（PK item_id，来源/叙事/话题/owner/status/priority/SLA/deadline/决策字段/metadata）、`collab_attention_actions`（PK action_id，approve/reject/assign，actor/target/reason/agent_message_id）、`collab_attention_escalations`（PK escalation_id，UNIQUE(item_id, level)，记录 profile/SLA/deadline/overdue/escalatedTo）。无 PG 抛 `COLLAB_ATTENTION_PG_REQUIRED`。
+- `syncDerivedItems`：按稳定 itemId upsert；新项插入、pending 源字段更新（保留 assignee/升级字段，jsonb metadata 稳定比较避免误更新）、终态跳过、来源不再 pending 的派生项自动 `cancelled`（`decision_action=source_resolved`）；手工项不自动取消。
+- 动作编排 `lib/collab-attention-actions.js`：`decideAttentionItem` 支持 approve/reject/assign；首次动作写 `collab_attention_actions`（actionId=`<itemId>:<action>`，assign 带目标）、写带 actor/time/reason 的叙事事件（`attention_approved/rejected/assigned`）并同步智语话题、写/关联 `agent_messages` 账本（notice，dedupeKey=`attention:<actionId>`；fleet 拍板直接复用并 resolve 源 alert，不重复写 notice）；重复同一动作幂等返回 `idempotent:true`，已决后换动作冲突 `409 COLLAB_ATTENTION_ALREADY_DECIDED`；无权限抛 `403 COLLAB_ATTENTION_FORBIDDEN`。
+- 来源回写：标准修订 approve/reject 调用 `standardsStore.approveRevision/rejectRevision`（协作 owner 自动生成 allow 策略，写标准叙事事件）；Goal approve 调用 `resumeGoal`（非 paused 记为 skipped）；fleet approve/reject resolve 源 alert；Tide 落地审批记录决策事件与账本，实际合并仍由 Tide 合并门执行。
+- 超时升级 `scanAttentionEscalations`：pending 超过 deadline 生成一条 level=1 升级记录（escalatedTo=assignee/owner），写 `attention_escalated` 叙事事件并同步话题；重复扫描按 `(item_id, level)` 幂等。
+- 手工请求：`createManualAttentionItem` 创建 `manual_request`，立即写 `attention_requested` 叙事事件并同步智语话题，进入同一队列与决策闭环。
+
+### 入口与看板
+
+- HTTP（`facet/collab-attention-routes.js`）：`GET /api/collab/attention?status=&kind=&q=&actionable=&limit=`、`GET /api/collab/attention/metrics`、`GET /api/collab/attention/:id`（含 actions/escalations/narrative/events）、`POST /api/collab/attention/sync`（`scan` 为别名，采集→同步→SLA 扫描→指标）、`POST /api/collab/attention/manual`、`POST /api/collab/attention/:id/approve|reject|assign`。鉴权同叙事接口：匿名 401（不打开 store）、缺 PG 503、非法参数 400、无权限 403、不存在 404、冲突 409。列表每项含 `kind/sourceRef/narrativeId/waitedSince/waitedSinceIso/waitedMs/owner/sourceOwner/assignee/deadline/deadlineIso/status/overdue/overdueMs/urgencyScore/permission/actionable/narrativeUrl/sourceLink/topicRoomId/topicUrl`，`profile` 暴露生效交互 profile；客户端 profile 覆盖默认关闭，仅 `allowProfileOverride` 或 `FACET_ATTENTION_ALLOW_PROFILE_OVERRIDE=1` 时接受。
+- CLI：`facet attention <list|scan|sync|metrics|create|approve|reject|assign>`，输出单行 JSON；支持 `--url --actor --collaboration-owners --status --kind --q --limit --title --summary --owner --priority --item-id --assignee --reason --no-topic --no-narrative`。
+- 看板 `/work-narratives`：页头新增视图切换「持续叙事 / 待拍板队列」，`?view=attention` 直达 attention 视图。顶部 KPI 展示待拍板、超时、SLA 升级、已拍板动作、等待/拍板耗时 p95、超时拍板率与生效 profile/SLA；左列表按紧迫度展示来源徽标、可拍板/只读、责任人与等待时长、deadline/超时、来源引用；支持来源/状态/「仅我可拍板 / 仅只读」/搜索筛选与「新建人工请求」。详情展示来源链接、叙事链接、智语话题链接、权限说明、SLA 升级记录、拍板记录与最近叙事事件；可拍板项提供原因输入、指派对象输入与「批准 / 拒绝 / 指派」按钮，只读或终态项禁用并说明原因；动作成功/幂等/失败均有 toast 并刷新队列与详情。`?narrative=<id>` 可直接打开对应叙事。
+- 测试：`test/collab-attention-core.test.mjs`（6 项）、`test/collab-attention-pg.test.mjs`（4 项真实 PG 闭环，含五源采集、标准/Goal/fleet 回写、SLA 升级与幂等）、`facet/collab-attention-routes.test.mjs`（7 项鉴权/列表/详情/动作/同步/错误映射/看板静态契约）。
+
+```bash
+TIDE_ALLOW_PG_IN_TESTS=1 node --test test/collab-attention-core.test.mjs test/collab-attention-pg.test.mjs facet/collab-attention-routes.test.mjs
+node scripts/check-product-blueprint.mjs product-blueprints/long-term-collaboration.yaml --strict
+openspec validate facet-collab-attention --strict
+```
+

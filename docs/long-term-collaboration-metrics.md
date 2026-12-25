@@ -75,11 +75,13 @@
 
 | 指标 ID | 定义 / 分子分母 | 窗口 | 数据源 | 状态 |
 | --- | --- | --- | --- | --- |
-| `attention_queue_pending_count` | 窗口结束时处于 pending 的 attention item 数 | 窗口结束快照 | attention queue、`agent_messages` 关联 | planned |
-| `pending_decision_age_p95_hours` | p95(`windowEnd − item.createdAt`)，仅 pending 项 | 窗口结束快照 | attention queue | planned |
-| `decision_latency_p95_hours` | p95(`decidedAt − createdAt`)，仅窗口内已决策项 | 7 天 | attention queue、决策事件 | planned |
-| `overdue_decision_rate` | 超过 deadline 的 pending 项 ÷ pending 项总数 | 窗口结束快照 | attention queue、交互 profile SLA | planned |
+| `attention_queue_pending_count` | 窗口结束时处于 pending 的 attention item 数 | 窗口结束快照 | attention queue、`agent_messages` 关联 | available（`GET /api/collab/attention/metrics`） |
+| `pending_decision_age_p95_hours` | p95(`windowEnd − item.createdAt`)，仅 pending 项 | 窗口结束快照 | attention queue | available（`GET /api/collab/attention/metrics`） |
+| `decision_latency_p95_hours` | p95(`decidedAt − createdAt`)，仅已决策项（approve/reject 动作） | 当前快照（可扩展窗口） | attention queue、决策事件 | available（`GET /api/collab/attention/metrics`） |
+| `overdue_decision_rate` | 超过 deadline 的 pending 项 ÷ pending 项总数 | 窗口结束快照 | attention queue、交互 profile SLA | available（`GET /api/collab/attention/metrics`） |
 | `decision_closeout_rate` | 已同时写入叙事事件、智语话题与 `agent_messages` 关联记录的决策数 ÷ 窗口内已决策项数 | 7 天 | 叙事事件、智语 outbox、`agent_messages` | planned |
+
+> O4（`facet-collab-attention`）已落地前四项的实时口径：`GET /api/collab/attention/metrics` 基于 `collab_attention_items`、`collab_attention_actions`、`collab_attention_escalations` 计算并返回 `attention_queue_pending_count`、`overdue_pending_count`、`escalated_total`、`actions_total`、`decisions_total`、`pending_decision_age_p95_hours`、`decision_latency_p95_hours`、`overdue_decision_rate` 以及 `byKind` 和生效 `profileId/profileVersion`；分母为 0 时 p95/rate 返回 `null`（不伪装成 0）。`decision_closeout_rate` 仍为 planned，待在 O7 跨窗口快照中实现。
 
 ### 3.4 标准与治理（Standards & Governance）
 

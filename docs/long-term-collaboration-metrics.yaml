@@ -229,7 +229,7 @@ metrics:
     data_sources:
       - attention_queue
       - agent_messages_link
-    status: planned
+    status: available
     guardrail: false
 
   - id: pending_decision_age_p95_hours
@@ -245,7 +245,7 @@ metrics:
     window: window_end
     data_sources:
       - attention_queue
-    status: planned
+    status: available
     guardrail: false
 
   - id: decision_latency_p95_hours
@@ -262,7 +262,7 @@ metrics:
     data_sources:
       - attention_queue
       - decision_events
-    status: planned
+    status: available
     guardrail: false
 
   - id: overdue_decision_rate
@@ -278,7 +278,7 @@ metrics:
     data_sources:
       - attention_queue
       - interaction_profiles
-    status: planned
+    status: available
     guardrail: false
 
   - id: decision_closeout_rate

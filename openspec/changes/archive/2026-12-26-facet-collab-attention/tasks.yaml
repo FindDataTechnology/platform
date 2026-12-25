@@ -1,0 +1,59 @@
+# 机器可读任务计划 —— tasks.md 是人读投影；本轮无 token 不开波次，由 MainAgent 走 Tide 特殊流程自实现自验。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-collab-attention
+    files:
+      - lib/collab-attention.js
+      - lib/collab-attention-sources.js
+      - lib/collab-attention-store.js
+      - lib/collab-attention-actions.js
+    acceptance:
+      - id: attention-core-pg-green
+        kind: command-succeeds
+        command: TIDE_ALLOW_PG_IN_TESTS=1 node --test test/collab-attention-core.test.mjs test/collab-attention-pg.test.mjs
+    cls: codeable
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-collab-attention
+    files:
+      - facet/collab-attention-routes.js
+      - facet/index.js
+      - facet/cli/collab-attention-commands.mjs
+      - facet/cli/facet.js
+      - facet/web/public/work-narratives.html
+    acceptance:
+      - id: attention-routes-green
+        kind: command-succeeds
+        command: node --test facet/collab-attention-routes.test.mjs
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: facet-collab-attention
+    files:
+      - product-blueprints/long-term-collaboration.yaml
+      - docs/work-narrative.md
+      - docs/long-term-collaboration-metrics.md
+      - docs/long-term-collaboration-metrics.yaml
+      - openspec/changes/facet-collab-attention/specs/collab-attention/spec.md
+      - openspec/changes/facet-collab-attention/specs/work-narrative/spec.md
+    acceptance:
+      - id: blueprint-and-change-valid
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs product-blueprints/long-term-collaboration.yaml --strict && openspec validate facet-collab-attention --strict
+    cls: codeable
+  - id: "3.2"
+    kind: verify
+    role: tide-verifier
+    change: facet-collab-attention
+    files:
+      - facet/web/public/work-narratives.html
+      - facet/collab-attention-routes.js
+    acceptance:
+      - id: runtime-surface-checked
+        kind: manual-evidence
+        description: 同步运行树并重启 broker 后核对真实 /api/collab/attention、sync、manual/approve/reject/assign 闭环、SLA 升级与 /work-narratives?view=attention 看板截图
+    cls: environment
