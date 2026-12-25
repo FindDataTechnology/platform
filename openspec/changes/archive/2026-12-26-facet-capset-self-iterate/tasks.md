@@ -46,5 +46,22 @@
     节流/状态/dry-run/CLI 覆盖/巡检 best-effort 接线均与测试一致；无自动改写 SKILL.md/MCP/第二套权限引擎。
   - 证据：`openspec-strict-zero`（Change is valid，0 warning）、`spec-scenario-coverage`（req=4 scenarios=8）、
     `blueprint-strict`（6 stories version 6）、`all-self-iterate-tests-green`（59 pass / 1 skipped，同 PG 门控用例）。
-- [ ] 2.2 verify（tide-verifier 代验，MainAgent，2026-12-26）
-  - 证据：待跑。
+- [x] 2.2 verify（tide-verifier 代验，MainAgent，2026-12-26）
+  - `openspec-strict-zero-verify` PASS（Change is valid，0 warning）。
+  - `regression-green-verify` PASS：50 tests / 50 pass / 0 fail。
+  - `runtime-broker-mobile-workbook` PASS：broker 3155 `/api/health` 200；`GET /api/facet/mobile/work?project=facet` 200 返回真实
+    `facet_work.fleet` 任务 `tasks=5`；`/mobile-work.html` 200；`/api/capability/loop?days=7` 200
+    （backend=postgres、packs=16、drafts=0、revisions counts 全 0）；`/api/facet/mobile/machines` 200 读到 3 个节点（其中 2 个 online）。
+  - `runtime-tick-cli-dry-run` PASS：带真实 `FACET_WORK_STORE_URL`/`FACET_WORK_SPACE=tide` 执行
+    `node facet/cli/facet.js capability tick --dry-run --min-interval 0 --space tide --packs-dir packs`
+    → `action:"dry-run"`、`ok:true`、`policy:{enabled:true,allow:["recalibrate-cost","request-permission"],by:"tide-drive",minIntervalMs:600000}`、
+    `attribution.snapshots=0`、`draftsBefore=0`、`autoApply.dryRun=true`；实跑一次（无 `--dry-run`）写
+    `~/.facet/capability-loop-tick.json`（`lastRunAt=1798221348325`, `applied=0, drafts=0`）。
+  - 真实环境接线：`cloud.finddata.facet-broker.plist` 与 `cloud.finddata.tide-dispatch.plist` 备份后增加
+    `FACET_WORK_STORE_URL=postgres://chengsishi@127.0.0.1:5432/facet_work?schema=fleet`、`FACET_WORK_SPACE=tide`、
+    `FACET_PACKS_DIR`/`FACET_PROFILES_DIR` 指向 local-wt 运行树；写 `~/.facet/capability-loop-policy.json` 启用
+    `allow:["recalibrate-cost","request-permission"]`；broker 用 bootout/bootstrap 重载（PID 16326，env 已在进程中核对）；
+    local-wt 补齐 mobile-work 路由与 work-plane 依赖（index.js 注册 `registerMobileWorkRoutes`），pump-wt 同步新 tick/tide-drive/CLI。
+  - 说明：`cloud.finddata.tide-dispatch` 服务当前未加载（launchctl 查无服务，遵循不擅自 enable 消耗额度泵的约束），
+    已更新其 plist 配置但未启动；`facet_work.fleet.work_tasks` 现有历史 28 条任务带 `capabilitySet` 为 0
+    （历史任务声明于自动装配上线前），验证期间未触发真实手机派单/Windows 节点 harness 消费，首次真实派单后新卡会带快照。
