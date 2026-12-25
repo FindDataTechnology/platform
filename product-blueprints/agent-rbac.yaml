@@ -789,7 +789,7 @@ history:
     note: 新增本地整套运行栈 scripts/rbac-local-stack.mjs（up/verify/status/down）+ test/rbac-local-stack.test.mjs：一条命令起独立 Facet 3270 + 15 个真实上游 + 18 个 enforce 代理（3250–3267），隔离测试数据，逐服务三实证，本机实测 18/18 passed；单测 93/93。已知边界与生产未发布状态不变。
   - version: 22
     date: 2026-12-25
-    note: ERP 真实业务角色落地（fix 车道）：rbac/services/erp.json 新增 sales(27)/procurement(18)/warehouse(12)/finance(69)，保留 viewer/operator/admin 兜底；scripts/rbac-local-stack.mjs 补 ERP 页面集/财务人员/供应商档案与 verifyErpRoles() 六用例；实测 LOCAL_STACK_VERIFY 18/18 passed + ERP_ROLE_SEPARATION 6/6 passed，单测 94/94，onboarding erp 154 动作/7 角色/0 错。生产仍未发布（cheap-7 NotReady）。
+    note: ERP 真实业务角色落地（fix 车道）：rbac/services/erp.json 新增 sales(27)/procurement(18)/warehouse(12)/finance(69)，保留 viewer/operator/admin 兜底；scripts/rbac-local-stack.mjs 补 ERP 页面集/财务人员/供应商档案与 verifyErpRoles() 六用例；实测 LOCAL_STACK_VERIFY 18/18 passed + ERP_ROLE_SEPARATION 6/6 passed，单测 94/94，onboarding erp 154 动作/7 角色/0 错。生产仍未发布（发布节点 NotReady）。
   - version: 23
     date: 2026-12-25
-    note: 宿主路由入清单盘点基线（fix 车道）：新增 scripts/rbac-host-inventory.mjs + 契约测试；实测 total=711 reads=331 writes=380 mapped=25 unmapped=355（122 组）；这是盘点底座，355 条未映射写路由待逐服务入清单。生产仍未发布（cheap-7 NotReady、platform Pending）。
+    note: 宿主路由入清单盘点基线（fix 车道）：新增 scripts/rbac-host-inventory.mjs + 契约测试；实测 total=711 reads=331 writes=380 mapped=25 unmapped=355（122 组）；这是盘点底座，355 条未映射写路由待逐服务入清单。生产仍未发布（发布节点 NotReady、platform Pending）。
