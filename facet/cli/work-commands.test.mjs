@@ -15,6 +15,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
@@ -45,6 +46,12 @@ function cleanEnv(extra = {}) {
     "FACET_WORK_SPACE",
     "FACET_HARNESS_CONFIG",
     "FACET_WORK_TICK_MS",
+    "FACET_WORK_TOOL_ENDPOINT",
+    "FACET_WORK_TOOL_NAME",
+    "FACET_WORK_TOOL_CAPABILITIES",
+    "FACET_WORK_TOOL_TOKEN",
+    "FACET_WORK_TOOL_EXECUTOR",
+    "FACET_WORK_TOOL_TIMEOUT_MS",
   ]) delete env[key];
   return { ...env, ...extra };
 }
@@ -1246,6 +1253,135 @@ test("facet work CLI e2e: a duty card through facet.js opens a pack+role ACP ses
     const task = lastJson(shown.stdout).task;
     assert.equal(task.lastRunState, "committed");
     assert.equal(task.card.input.prompt.startsWith("tide-watch 值守"), true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+// ── deterministic tool executor (facet work × fd-open-data crawl cards) ─────
+
+function crawlCard(overrides = {}) {
+  return {
+    schema: "run-card/1",
+    id: "fd-crawl-task-7",
+    title: "本地采集：试点价格",
+    input: {
+      prompt: "执行本地采集任务 #7（试点价格），排期 每天 22:00 UTC",
+      arguments: { owner_kind: "internal", owner_id: "team-a", task_id: 7 },
+    },
+    requires: { kinds: ["tool"], capabilities: ["crawl-run"] },
+    acceptance: [{ id: "crawl-delivered", kind: "output-contains", expect: "delivered" }],
+    deadline: { seconds_max: 900 },
+    cadence: { cron: "0 22 * * *", tz: "UTC" },
+    ...overrides,
+  };
+}
+
+test("facet work tool executor: FACET_WORK_TOOL_ENDPOINT registers a kind=tool executor; a crawl-run card runs ONE JSON-RPC tools/call and commits", async () => {
+  const root = tempRoot();
+  const requests = [];
+  const server = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (chunk) => { body += chunk; });
+    req.on("end", () => {
+      const parsed = JSON.parse(body || "{}");
+      requests.push({ method: req.method, url: req.url, auth: req.headers.authorization, body: parsed });
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({
+        jsonrpc: "2.0",
+        id: parsed.id,
+        result: {
+          content: [{ type: "text", text: JSON.stringify({ status: "delivered", task_id: 7, rows: 3 }) }],
+          isError: false,
+        },
+      }));
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  const endpoint = `http://127.0.0.1:${port}/local/rpc`;
+  try {
+    const rootFlag = ["--root", root];
+    // No ACP harness on this host: env has only the tool executor vars, so
+    // detectWorkHarnessAvailability finds nothing — the tool executor must
+    // still register or a crawl card could never run here.
+    const env = {
+      FACET_WORK_TOOL_ENDPOINT: endpoint,
+      FACET_WORK_TOOL_CAPABILITIES: "crawl-run",
+      FACET_WORK_TOOL_TOKEN: "t0ken",
+    };
+
+    const declare = makeDeps({ env });
+    let rc = await workMain(["declare", "--card", JSON.stringify(crawlCard()), "--now", T0_ISO, ...rootFlag], declare.deps);
+    assert.equal(rc, 0, declare.errors.join("\n"));
+    assert.equal(payloadOf(declare.logs).task.nextAt, "2026-12-23T22:00:00.000Z");
+
+    // before the cron window: nothing due, zero requests
+    const early = makeDeps({ env });
+    rc = await workMain(["tick", "--once", "--now", iso(T0 + 60_000), ...rootFlag], early.deps);
+    assert.equal(rc, 0);
+    assert.equal(payloadOf(early.logs).triggers.length, 0);
+    assert.equal(requests.length, 0);
+
+    // at the window: matched by requires {kinds:[tool], capabilities:[crawl-run]}
+    const due = makeDeps({ env });
+    rc = await workMain(["tick", "--once", "--now", "2026-12-23T22:00:05.000Z", ...rootFlag], due.deps);
+    assert.equal(rc, 0, due.errors.join("\n"));
+    const tick = payloadOf(due.logs);
+    assert.equal(tick.ok, true);
+    assert.equal(tick.triggers.length, 1);
+    assert.equal(tick.settled[0].state, "committed");
+    assert.equal(tick.settled[0].verdict, "pass");
+    assert.equal(tick.settled[0].executor, "tool");
+
+    assert.equal(requests.length, 1, "one tool card execution = one POST, no session handshake");
+    assert.equal(requests[0].method, "POST");
+    assert.equal(requests[0].url, "/local/rpc");
+    assert.equal(requests[0].auth, "Bearer t0ken");
+    assert.equal(requests[0].body.jsonrpc, "2.0");
+    assert.equal(requests[0].body.method, "tools/call");
+    assert.equal(requests[0].body.params.name, "crawl_run_task");
+    assert.deepEqual(requests[0].body.params.arguments, crawlCard().input.arguments);
+
+    const led = makeDeps({ env });
+    rc = await workMain(["ledger", "--task", "fd-crawl-task-7", ...rootFlag], led.deps);
+    const ledger = payloadOf(led.logs);
+    assert.equal(ledger.count, 1);
+    assert.equal(ledger.ledger[0].executor, "tool");
+    assert.match(String(ledger.ledger[0].output), /delivered/);
+  } finally {
+    server.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("facet work tool executor: no endpoint → tool card settles not_executed/no_executor (never harness); bad endpoint is a usage error", async () => {
+  const root = tempRoot();
+  try {
+    const rootFlag = ["--root", root];
+    const declare = makeDeps();
+    let rc = await workMain(["declare", "--card", JSON.stringify(crawlCard()), "--now", T0_ISO, ...rootFlag], declare.deps);
+    assert.equal(rc, 0, declare.errors.join("\n"));
+
+    // availability forced true (a harness exists) yet the card requires kind=tool:
+    // the harness executor must not steal it.
+    const tick = makeDeps({ harnessAvailability: { available: true, source: "test" } });
+    rc = await workMain(["tick", "--once", "--now", "2026-12-23T22:00:05.000Z", ...rootFlag], tick.deps);
+    assert.equal(rc, 0, tick.errors.join("\n"));
+    const settled = payloadOf(tick.logs).settled[0];
+    assert.equal(settled.state, "not_executed");
+    assert.equal(settled.reason, "no_executor");
+
+    const bad = makeDeps({ env: { FACET_WORK_TOOL_ENDPOINT: "not-a-url" } });
+    rc = await workMain(["list", ...rootFlag], bad.deps);
+    assert.equal(rc, 2);
+    assert.equal(lastJson(bad.errors.join("\n")).error.code, "USAGE");
+
+    // flags work without env: --tool-endpoint + --tool-capabilities
+    const viaFlags = makeDeps({ env: {} });
+    rc = await workMain(["list", "--tool-endpoint", "http://127.0.0.1:1/rpc", "--tool-capabilities", "crawl-run", ...rootFlag], viaFlags.deps);
+    assert.equal(rc, 0, viaFlags.errors.join("\n"));
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

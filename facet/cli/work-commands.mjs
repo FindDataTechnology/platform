@@ -24,7 +24,7 @@ import { catalogFromPacksDir } from "../../lib/capability-catalog.js";
 import { applyActiveCalibrationsToCard } from "../../lib/capability-calibration.js";
 import { resolveCapabilitySet } from "../../packages/facet-kernel/src/capability-assembly.js";
 import { resolveCapabilityProfile } from "../../packages/facet-kernel/src/capability-profile.js";
-import { createWorkEngine, createSessionHarnessExecutor, workError } from "../../packages/facet-kernel/src/work.js";
+import { createWorkEngine, createSessionHarnessExecutor, createToolExecutor, workError } from "../../packages/facet-kernel/src/work.js";
 import { createWorkStore } from "../../packages/facet-kernel/src/work-store.js";
 import { createStewardDutyExecutor, STEWARD_DUTY_CAPABILITY } from "./work-duty-executor.mjs";
 import {
@@ -71,6 +71,9 @@ export const WORK_USAGE = [
   "                --node <node-id>                         run as this fleet node",
   "                --capabilities <a,b>                     what this node offers",
   "                --projects '<json id→path>'              projects hosted here (env FACET_WORK_PROJECTS)",
+  "tool executor:  --tool-endpoint <url>                     JSON-RPC tools/call endpoint (env FACET_WORK_TOOL_ENDPOINT)",
+  "                --tool-name <tool>                       MCP tool called for tool cards (env FACET_WORK_TOOL_NAME; default crawl_run_task)",
+  "                --tool-capabilities <a,b>                capabilities this tool executor advertises (env FACET_WORK_TOOL_CAPABILITIES)",
 ].join("\n");
 
 const BOOLEAN_FLAGS = new Set(["json", "once", "help", "allow-all-permissions"]);
@@ -153,6 +156,10 @@ function emit(deps, payload) {
 function strFlag(flags, name) {
   const value = flags[name];
   return typeof value === "string" && value ? value : null;
+}
+
+function nonEmptyEnv(value) {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
 function readCardArg(raw) {
@@ -250,7 +257,7 @@ const openSession = deps.openSession ?? ((task) => {
         // this node; card input.cwd (explicit, absolute) still wins inside
         // openWorkHarnessSession, and a card with no project keeps --cwd.
         const project = typeof task?.card?.requires?.project === "string" ? task.card.requires.project : null;
-        const projectCwd = project && Object.prototype.hasOwnProperty.call(projects, project) ? projects[project] : null;
+        const projectCwd = project && Object.hasOwn(projects, project) ? projects[project] : null;
         return openWorkHarnessSession(task, {
           env,
           cliHarness: strFlag(flags, "harness"),
@@ -279,6 +286,30 @@ const openSession = deps.openSession ?? ((task) => {
         acp: deps.acp ?? null,
         config: deps.harnessConfig ?? null,
         home: deps.home ?? null,
+      }));
+    }
+    // Deterministic tool executor (kernel createToolExecutor): one JSON-RPC
+    // `tools/call` POST per execution, no ACP session. Registered whenever an
+    // endpoint is given — even with no ACP harness on this host — because a
+    // card with requires.kinds=["tool"] + capability (e.g. crawl-run) must
+    // only ever match this executor and never fall back to an LLM session.
+    // Absent FACET_WORK_TOOL_ENDPOINT/--tool-endpoint nothing is registered
+    // and tool cards settle not_executed/no_executor, as before.
+    const toolEndpoint = strFlag(flags, "tool-endpoint") ?? nonEmptyEnv(env.FACET_WORK_TOOL_ENDPOINT);
+    if (toolEndpoint) {
+      if (!/^https?:\/\//i.test(toolEndpoint)) {
+        throw usageError(`--tool-endpoint / FACET_WORK_TOOL_ENDPOINT must be an http(s) URL: ${toolEndpoint}`);
+      }
+      const toolTimeoutMs = positiveMs(flags["tool-timeout-ms"] ?? env.FACET_WORK_TOOL_TIMEOUT_MS, 30_000);
+      if (!Number.isFinite(toolTimeoutMs)) throw usageError("--tool-timeout-ms must be a positive number");
+      const toolToken = strFlag(flags, "tool-token") ?? nonEmptyEnv(env.FACET_WORK_TOOL_TOKEN);
+      executors.push(createToolExecutor({
+        name: strFlag(flags, "tool-executor") ?? nonEmptyEnv(env.FACET_WORK_TOOL_EXECUTOR) ?? "tool",
+        capabilities: parseCapabilityList(flags["tool-capabilities"] ?? env.FACET_WORK_TOOL_CAPABILITIES),
+        endpoint: toolEndpoint,
+        toolName: strFlag(flags, "tool-name") ?? nonEmptyEnv(env.FACET_WORK_TOOL_NAME) ?? "crawl_run_task",
+        timeoutMs: toolTimeoutMs,
+        headers: toolToken ? { authorization: `Bearer ${toolToken}` } : {},
       }));
     }
   }
