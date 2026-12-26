@@ -1101,6 +1101,7 @@ const pluginHost = createPluginHost({
   root: pluginRoot,
   harness: pluginHarness,
   operator: process.env.FACET_OPERATOR || null,
+  resolveUser,
 });
 app.get("/api/plugins", (_req, res) => {
   // 不报 `root`：这是未鉴权的公开面（同 `/api/mcp-catalog-sources` 刻意不报路径）。

@@ -241,6 +241,15 @@ function readManifest() {
   }
 }
 
+// Lazy proxy module: the read face above never loads it (no network module in
+// this entry), and only requests under `/bench/kernel/*` reach the local
+// zhiyantai kernel configured by BENCH_KERNEL_URL.
+let kernelProxyModule = null;
+async function proxyKernelRoute(req, res) {
+  if (!kernelProxyModule) kernelProxyModule = await import("./kernel-proxy.mjs");
+  await kernelProxyModule.proxyKernel(req, res);
+}
+
 export const plugin = {
   // Plugin id — the route namespace `/bench/`. The pack id (`bench` too) is a
   // separate name; here they happen to coincide.
@@ -271,6 +280,24 @@ export const plugin = {
           respond(res, 200, body);
         } catch (err) {
           respond(res, 500, { error: `bench assets unreadable: ${err?.message ?? err}` });
+        }
+      },
+    },
+    {
+      // Optional local kernel face: FACET session -> trusted identity headers
+      // -> zhiyantai kernel (`AUTH_MODE=facet`). Returns 503 when no kernel is
+      // configured; never proxies anonymously.
+      method: "*",
+      path: "/bench/kernel/*",
+      handler: async (req, res) => {
+        try {
+          await proxyKernelRoute(req, res);
+        } catch (err) {
+          if (!res.headersSent) {
+            respond(res, 502, { error: `zhiyantai kernel proxy failed: ${err?.message ?? err}` });
+          } else if (!res.writableEnded) {
+            res.destroy();
+          }
         }
       },
     },
