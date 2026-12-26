@@ -144,6 +144,7 @@
     "required": [
       "inbox",
       "chat",
+      "projects",
       "resources",
       "agents",
       "tuning",
@@ -171,6 +172,7 @@
     "required": [
       "inbox",
       "chat",
+      "projects",
       "resources",
       "agents",
       "tuning",
