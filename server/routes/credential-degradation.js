@@ -7,7 +7,7 @@
 // counter stays invisible. This route is the data source for the settings
 // notice; it is deliberately read-only and owner-scoped.
 //
-// Family shape (line-credentials / facet-market routes): identity
+// Family shape (line-credentials / facet-market / chatwoot routes): identity
 // from the session, token-free projections only, DB unavailable = 503 rather
 // than an empty list (empty would claim "nothing degraded", which we cannot
 // know).

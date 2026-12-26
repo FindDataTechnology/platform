@@ -2265,7 +2265,7 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
   // masked). It must therefore be at least as wide as every preset face in
   // byPreset — the bridge's own comment calls it "the pod union (never
   // narrower than any member's own allowlist)". Writing just the focused
-  // preset's face here (2026-12-03 live: {fd-open-data-mcp:10, other-server:98} out
+  // preset's face here (2026-12-03 live: {fd-open-data-mcp:10, chatwoot:98} out
   // of 39 composed servers) unregistered 37 servers outright; a chat in
   // data-flow-steward then saw `data_flow_list` as an unknown tool even though
   // the server was connected and the per-preset face granted it.

@@ -45,6 +45,7 @@ import {
 // gate checks both halves so a new exemption cannot land unclassified.
 export const AUTH_EXEMPT_PUBLIC = [
   "/chart-assets/",
+  "/api/widget/visitor-identity",
   "/shop/",
 ];
 
@@ -61,6 +62,10 @@ export const AUTH_EXEMPT_PREFIXES = [
   // subscriber itself supplied when creating the binding. Rotating that token
   // rotates this access.
   "/api/bots/events",
+  // 跨入口访客身份（chatwoot-ai-handoff 5.x）：匿名访客要拿一个可被 Chatwoot 校验的
+  // identifier，必须不登录也能到。安全靠**服务端只给自铸的 id 签名**（路由里证明：
+  // 叫得出 id 但拿不出 hash 就 403），不靠这道门。
+  "/api/widget/visitor-identity",
   "/api/mp/login",
   "/api/mp/login-bindcode",
   "/api/app/pair",
@@ -383,6 +388,16 @@ export const INTERNAL_BRIDGES = [
       (req.method === "POST" && /^\/api\/notify\/send\/[^/]+$/.test(req.path)) ||
       (req.method === "GET" && req.path === "/api/notify/reports"),
     note: "reads, action-proposals, active send and work-report reads; owner comes from the child's profile env",
+  },
+  {
+    // The handoff MCP child (chatwoot-ai-handoff 4.1): the agent's own出口 for
+    // "I can't answer this, hand it to a person". The child is launched with the
+    // bot id it serves, so this bridge trusts only that bot's own escalate path —
+    // never a caller naming someone else's bot.
+    email: "handoff-bridge@internal",
+    match: (req) =>
+      req.method === "POST" && /^\/api\/bots\/[^/]+\/escalate$/.test(req.path),
+    note: "escalate only; the bot id comes from the child's profile env",
   },
 ];
 

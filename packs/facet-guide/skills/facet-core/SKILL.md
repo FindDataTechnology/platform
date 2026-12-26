@@ -1,18 +1,18 @@
 ---
 name: facet-core
-description: 不打开 Facet 看板也能用核心：在任意 harness 里通过 facet core CLI 或 facet-core MCP 查状态、主理人值守/升级、work 卡与暂停/恢复/取消、msg 收发/确认/结案、goal 查看与暂停/恢复/事件/推进、narrative、attention 查看与批准/驳回/指派、记忆检索、packs、tide status。当用户问 Facet 核心功能、主理人值守台、任务卡、消息、目标、叙事、审批或看板之外的读写时使用。
+description: 不打开 Facet 看板也能用核心：在任意 harness 里通过 facet core CLI 或 facet-core MCP 查状态、主理人值守/升级、work 卡、msg 收发/确认/结案、goal、narrative、attention、记忆检索、packs、tide status。当用户问 Facet 核心功能、主理人值守台、任务卡、消息、目标、叙事、审批或看板之外的读写时使用。
 allowed-tools: Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.5.0"
+  version: "1.4.0"
 ---
 
 # 不打开看板用 Facet Core（facet-core）
 
 用户经常**不打开 Facet 看板**，而是在 Claude Code / Doubao / Codex 等 harness 里直接干活。Facet Core 把这些能力做成两套等价入口，读写的都是同一个核心（同一本账、同一个 PG/SQLite、同一套消息与目标）：
 
-- **MCP 工具档**：harness 已接 `facet-core` 本地 stdio MCP，工具名 `facet_core_*`。**所有已知 ACP harness**（claude / acp / codex / doubao）由 `facet chat` / `facet work` 在 `session/new.mcpServers` 自动注入同一条 `facet-core` stdio 行（ACP 会话的单一来源）；`facet connect` / `facet core install` 写出的本地 MCP 配置服务于非 ACP 入口；
+- **MCP 工具档**：harness 已接 `facet-core` 本地 stdio MCP，工具名 `facet_core_*`（豆包 ACP 由 `facet chat` / `facet work` 自动注入 `session/new`）；
 - **Bash CLI 档**：任意能跑命令的 harness 都能用 `facet core call <tool> --args '<json>'`（未挂到 MCP 工具时走这条，返回同一信封）。
 
 两档返回同一个信封：`{schema:"facet-core-tool-result/1", ok, tool, data|error}`。
@@ -32,29 +32,22 @@ facet doctor          # 只读：node / harness / provider / 两把键 / tide �
 
 **看板不是前置条件**：不要先让用户打开 web 控制台；能通过 Core 读写的就在这里完成。
 
-## 工具清单（22 个）
+## 工具清单（19 个）
 
 | 场景 | 工具 | 读/写 |
 |---|---|---|
 | 自检 | `facet_core_status` | 读 |
 | 主理人值守台 | `facet_core_steward_overview`（`recentLimit` 1-50） | 读 |
 | 已装 pack | `facet_core_packs_list`、`facet_core_pack_show` | 读 |
-| work 调度卡 | `facet_core_work_list`、`facet_core_work_show`、`facet_core_work_ledger`、`facet_core_work_update`（`action: pause/resume/cancel`） | 读/写 |
-| Agent 消息 | `facet_core_msg_inbox`、`facet_core_msg_list`、`facet_core_msg_send`、`facet_core_msg_ack`、`facet_core_msg_resolve` | 读/写 |
-| Goal Loop | `facet_core_goal_list`、`facet_core_goal_show`、`facet_core_goal_status`、`facet_core_goal_update`（`action: pause/resume/event/tick`；`event` 带 `eventType`） | 读/写 |
+| work 调度卡 | `facet_core_work_list`、`facet_core_work_show`、`facet_core_work_ledger` | 读 |
+| Agent 消息 | `facet_core_msg_inbox`、`facet_core_msg_list`、`facet_core_msg_send`、`facet_core_msg_ack`、`facet_core_msg_resolve` | 读写 |
+| Goal Loop | `facet_core_goal_list`、`facet_core_goal_show`、`facet_core_goal_status` | 读 |
 | Tide 进度 | `facet_core_tide_status`（可带 `--all` / `{"all":true}`） | 读 |
 | 持续工作叙事 | `facet_core_narrative_list` | 读 |
-| 待拍板/审批队列 | `facet_core_attention_list`、`facet_core_attention_decide`（`action: approve/reject/assign`，`actor` 必填，`assign` 带 `assignee`） | 读/写 |
+| 待拍板/审批队列 | `facet_core_attention_list` | 读 |
 | 协作记忆 | `facet_core_memory_search`（`query` 必填） | 读 |
 
-先跑 `facet core tools` 看机器可读 schema（每个工具的 inputSchema、annotations）。写操作 = `msg_send` / `msg_ack` / `msg_resolve`，以及三个带确认的 Core 写工具 `attention_decide` / `goal_update` / `work_update`；`work run-now` 这类长任务没放进 Core（会阻塞 MCP），需要时用独立终端 `facet work run-now <id>`。
-
-### Core 写工具的确认 / 幂等 / 审计回执
-
-- **必须显式确认**：`attention_decide` / `goal_update` / `work_update` 调用时必须带 `confirm:true`。先在对话里向用户说明目标 id 与动作并得到确认，再传 `confirm:true`；缺确认返回 `error.code="CONFIRMATION_REQUIRED"`，不会改任何状态。可先传 `dryRun:true` 拿 `argvPreview` 预览（不写、不记回执）。
-- **幂等**：可带 `idempotencyKey`（≤200 字符）。同 key + 同参数重试返回上次缓存结果，`receipt.idempotent:true` 且不重复改状态；同 key 换参数返回 `IDEMPOTENCY_KEY_CONFLICT`。不带 key 时自动按「工具+动作+目标+参数」做 10 分钟重试去重，之后仍可再次执行同一动作。
-- **审计回执**：成功响应 `data = {schema:"facet-core-write-result/1", action, targetId, result:<CLI 原始结果>, receipt:{id, at, tool, action, targetId, argsDigest, confirmed:true, ok:true}}`；本地审计追加到 `~/.facet/core/audit.jsonl`（0600），幂等索引在 `~/.facet/core/receipts.json`（0600，7 天滚动）。失败也会写审计并在 `error.details.receipt` 返回回执。
-- `msg_send` / `msg_ack` / `msg_resolve` 保持既有轻量写路径（不要求 `confirm` 字段，但同样只在用户明确要求时调用）。
+先跑 `facet core tools` 看机器可读 schema（每个工具的 inputSchema、annotations）。写操作只有 `msg_send` / `msg_ack` / `msg_resolve`；`work run-now` 这类长任务没放进 Core（会阻塞 MCP），需要时用独立终端 `facet work run-now <id>`。
 
 ## Bash 档怎么调
 
@@ -73,17 +66,13 @@ facet core call facet_core_msg_resolve --args '{"id":"amsg_xxx","by":"agent:my-a
 facet core call facet_core_goal_list --args '{}'
 facet core call facet_core_narrative_list --args '{"limit":10}'
 facet core call facet_core_attention_list --args '{"status":"pending","limit":20}'
-facet core call facet_core_attention_decide --args '{"id":"attn_xxx","action":"approve","actor":"owner@local","reason":"已核对","dryRun":true}'
-facet core call facet_core_attention_decide --args '{"id":"attn_xxx","action":"approve","actor":"owner@local","reason":"已核对","confirm":true,"idempotencyKey":"approve-attn_xxx-1"}'
-facet core call facet_core_goal_update --args '{"goalId":"goal_xxx","action":"pause","note":"等待评审","confirm":true}'
-facet core call facet_core_work_update --args '{"id":"steward-tide-watch","action":"pause","confirm":true}'
 facet core call facet_core_memory_search --args '{"query":"部署约定","limit":5}'
 facet core call facet_core_tide_status --args '{"all":false}'
 ```
 
 - 长 JSON / 含引号内容用 `--args-file <path>`，不要把参数拼进 shell 字符串；`--args` 必须是 JSON 对象。
 - 工具失败时信封是 `ok:false` + `error.code/message`，按它排障，不要把失败说成成功。
-- 环境变量接线（工作台账/消息 PG）不再内嵌在 MCP 配置或 `session/new` 行里：`facet core install` / `facet chat` / `facet work` 会把 allowlist 内的 `FACET_*` / `PLATFORM_*` / `TIDE_*` 快照写入 0600 的 `~/.facet/core-env.json`，MCP 行/配置只带 `FACET_CORE_ENV_FILE=<该文件路径>`；`facet core mcp` 启动时先加载它再合并缺省变量（已有显式 env 优先）。Bash 档如果没经过 `facet chat/work`，仍可在命令前显式带 `FACET_WORK_STORE_URL` 等变量；`facet core install` 的 JSON 响应只给 `envFile` 路径和 `envKeys` 名字，不展开值。
+- 环境变量接线（工作台账/消息 PG）若没进 harness，可在命令前显式带上 `FACET_WORK_STORE_URL` / `FACET_WORK_SPACE` / PG 变量；`facet core install` 写入时会快照 allowlist 内的 `FACET_*` / `PLATFORM_*` / `TIDE_*` 变量。
 
 ## 接入当前 harness
 
@@ -91,25 +80,21 @@ facet core call facet_core_tide_status --args '{"all":false}'
 facet connect --target <harness>                 # 铸键 + 装指南 + 自动写 facet-core（支持的目标）
 facet install <packRef> --target <harness>       # 装 pack 时也会自动写 facet-core MCP
 facet core install --target claude-code --project <dir>   # 只补 facet-core MCP（项目级）
-facet skills sync                                # CLI 升级后刷新已落地的第一方指南技能副本（含 ~/.agents/skills）
 ```
 
 - 支持本地 MCP 配置写入的 target：`claude-code`、`cursor`、`gemini-cli`、`qwen`、`codex`。
-- 写进 harness 的 `facet-core` 条目只有 `command=<绝对 node>`、`args=[<facet CLI>, "core", "mcp"]`、`env: {FACET_CORE_ENV_FILE: "<0600 快照路径>"}`（Claude 还带 `type:"stdio"`）；**不含任何 PG 连接串/密码/令牌**。`facet core install` 输出 `{schema:"facet-core-install/1", ok, target, file, scope, entryName:"facet-core", transport:"stdio", envFile, envKeys[], mcpEnvKeys:["FACET_CORE_ENV_FILE"]}`，`envKeys` 只是快照里的变量名。
+- `--no-core` 可在 `connect` / `install` 跳过写入；`facet core install` 输出 `{schema:"facet-core-install/1", ok, target, file, scope, entryName:"facet-core", transport:"stdio", envKeys[]}`。
 - Claude Code 项目级条目落在 `<project>/.mcp.json`；用户级落 `~/.claude.json`。写完后需要新开/重启该 harness 会话才会加载 MCP。
-- **ACP 所有已知 harness**（claude / acp / codex / doubao）由 `facet chat` / `facet work` 在 `session/new.mcpServers` 自动注入 `facet-core` stdio 行（单一来源，不需要先跑 `facet core install`；同名 session/new 行覆盖 harness 配置里的旧同名条目，避免重复）。如果当前会话里没看到 `facet_core_*` 工具（例如不在 facet 会话中、CDP 桥不承载 mcpServers、或 MCP 启动失败），直接用 Bash 档 `facet core call ...`；pack 技能与岗位 prompt 也按 CLI 降级工作。个别排障可用 `FACET_CORE_MCP=0` 关闭自动 Core 行。
-- `facet core mcp` 启动的是本地 stdio MCP 服务（不连看板、不依赖 broker、不需要 wgk 调用键）；启动时若设置 `FACET_CORE_ENV_FILE`，先加载该 0600 快照（仅 allowlist 变量，不覆盖已有显式 env）。看板只是同一核心的投影。
-- **技能副本同步**：升级 CLI 后，已装到 `~/.claude/skills`、`~/.codex/skills`、`~/.agents/skills` 等目录的 `facet-core` / `facet-connect` / `tide-onboard` 不会自动变；跑 `facet skills sync`（可加 `--target <harness>` / `--json`）从当前 CLI 自带指南重写并更新 applied 台账。
+- 豆包 ACP 由 `facet chat` / `facet work` 会话自动把 `facet-core` stdio MCP 行写进 `session/new`；如果当前会话里没看到 `facet_core_*` 工具（例如不在 facet 会话中或 MCP helper 不可用），直接用 Bash 档 `facet core call ...`；pack 技能与岗位 prompt 也按 CLI 降级工作。
+- `facet core mcp` 启动的是本地 stdio MCP 服务（不连看板、不依赖 broker、不需要 wgk 调用键）；看板只是同一核心的投影。
 
 ## 典型问题怎么答
 
 - **「去看看主理人值守台 / 升级」**：优先 `facet_core_steward_overview`；若 `data.escalations.live.ok === false`，明确说「消息库未接通（PG 环境未加载）」，不要谎报 0 条升级；给出需补的 env 或让用户检查 MCP 的 `envKeys`。
 - **「Tide 现在跑到哪了」**：`facet_core_tide_status` 的 JSON 可能很大（数十万字节），只摘要 `waves` 数、活跃波次、`queueHealth` 和失败项，不要整段倾倒。
 - **「给某个角色/agent 发消息」**：`msg_send` 后必须用 `msg_list`/`msg_inbox` 读回确认，再报告消息 id 和状态。
-- **「work 卡状态 / 暂停恢复取消」**：`work_list` 返回里看 `backend`（`postgres` 才是共享台账，`sqlite` 是本地默认）；`work_show` 看 `paused`、`nextRun/nextAt`、`lastRunState`、`runs`。改状态用 `work_update`（先确认目标与动作，再 `confirm:true`；`cancel` 不可逆）。
-- **「批准/驳回/改派待办」**：先 `attention_list` 确认 id，再用 `attention_decide`（`actor` 必填；`assign` 要 `assignee`），返回 `receipt.id` 与 `result.item.status`。
-- **「暂停/恢复目标 / 记录 CI 或本地反馈」**：用 `goal_update`（`pause`/`resume`/`event`/`tick`；`event` 必带 `eventType`）。
-- **写入类工具**（`msg_send` / `msg_ack` / `msg_resolve` 以及 `attention_decide` / `goal_update` / `work_update`）是共享状态变更：只在用户明确要做时调用；新写工具必须带 `confirm:true`，并报告返回的 id/状态/回执 id（`receipt.id`）。
+- **「work 卡状态」**：`work_list` 返回里看 `backend`（`postgres` 才是共享台账，`sqlite` 是本地默认）；`work_show` 看 `paused`、`nextRun/nextAt`、`lastRunState`、`runs`。
+- **写入类工具**（`msg_send` / `msg_ack` / `msg_resolve`）是共享状态变更：只在用户明确要做时调用，并报告返回的 id/状态。
 
 ## Input
 
@@ -120,9 +105,7 @@ facet skills sync                                # CLI 升级后刷新已落地�
 
 - **If `facet core status` 返回 `ok:false` 或报未知子命令**：当前 CLI/接线不可用，退回对应原始命令族（`facet work` / `facet msg` / `facet goal` / `facet narrative`）并提示升级或重跑 `facet connect`；不要要求用户打开看板。
 - **If 没有 `facet_core_*` MCP 工具**：走 Bash 档 `facet core call <tool> --args '<json>'`，返回值仍按同一信封解析。
-- **If 写入工具返回 `CONFIRMATION_REQUIRED`**：这是防误写门——先向用户说明目标 id/动作，确认后再带 `confirm:true` 重试；不要绕过确认直接调用原始 CLI。
-- **If 写入工具返回 `IDEMPOTENCY_KEY_CONFLICT`**：该 `idempotencyKey` 已被不同参数使用；换一个新 key（或去掉 key），不要复用旧 key 重放不同动作。
-- **If 写入工具返回 `ok:false`**：按 `error.code` / `error.message` / `error.details.receipt` 排障，并调用对应只读工具（`msg_list` / `attention_list` / `goal_status` / `work_show`）核对共享状态，不把失败报成成功。
+- **If 写入工具返回 `ok:false`**：按 `error.code` / `error.message` 排障，并调用 `facet core call facet_core_msg_list --args '{}'` 核对共享状态，不把失败报成成功。
 
 ## Entry types
 
@@ -137,6 +120,6 @@ facet skills sync                                # CLI 升级后刷新已落地�
 ## Guardrails
 
 - 不要求用户打开看板才能用核心；不把「看板能看」当「harness 能用」。
-- 不把键明文、PG 密码、令牌写进回复或日志；`facet core install` 的响应只报 `envFile` 路径与 `envKeys` 名字，不展开值，也不读取/打印 `core-env.json` 的内容。改 Core 写状态前必须得到用户确认并带 `confirm:true`；不滥用 `confirm:true`。
+- 不把键明文、PG 密码、令牌写进回复或日志；`facet core install` 的响应只报 `envKeys` 名字，不展开值。
 - 不绕过 tool 白名单直接拼 shell 参数注入；不要把 `ok:false` 的工具结果包装成成功。
 - 不调用未暴露的长任务入口（`work run-now`、`tide dispatch` 等）；这些留给有明确终端上下文的操作。

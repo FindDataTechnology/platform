@@ -1,6 +1,6 @@
 // ThreadInbox — which task conversations changed (openspec: facet-task-conversations).
 //
-// The Slack channel-list / helpdesk inbox shape: one row per thread, newest
+// The Slack channel-list / Chatwoot inbox shape: one row per thread, newest
 // activity first, unread badge from the server's read cursor. Clicking a row
 // opens that card's thread panel in place. Reads mount in both postures; the
 // server decides which rows are writable and the panel says so.

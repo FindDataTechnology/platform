@@ -8,7 +8,7 @@
 //
 //   门 K  客户级一把钥匙（词元）。一把钥匙喂多条线，按客户计费。
 //   门 A  成员级代做。平台以"这个人"的名义在该线做事，不持有其登录态。默认关。
-//   第三方 别的系统自己的凭据（市场登录、连接器、搜索…）。
+//   第三方 别的系统自己的凭据（市场登录、连接器、Chatwoot、搜索…）。
 //
 // Discipline:
 //   · Additive. Every legacy card below still owns its flow; rows here only

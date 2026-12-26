@@ -16,7 +16,10 @@ import { createBotAcceptance } from "../bot-acceptance.js";
 import { BOT_TYPES, credentialFieldsFor, qrCapabilityFor, adapterForBot, isOutboundOnly } from "../bots/adapter.js";
 import { qrSvg } from "../bots/qr.js";
 import { GENERIC_BOT_TYPES } from "../../lib/generic-bot-types.js";
-import { capabilityFromFdBot, getBinding } from "../../server/fd-bot-client.js";
+import { escalateToHuman } from "../../lib/escalate.js";
+import { handoffToChatwoot } from "../../lib/chatwoot-bridge.js";
+import { notifyHandoff } from "../../lib/handoff-notify.js";
+import { sendThrough, capabilityFromFdBot, getBinding } from "../../server/fd-bot-client.js";
 import { validateConfigDims, effortUnionFrom } from "../fleet-model.js";
 import { summarizeDispositions } from "../fleet-turn-mandate.js";
 import { ensureFdBotBinding, checkFdBotHandshake } from "../../lib/fd-bot-binding.js";
@@ -45,6 +48,7 @@ function feedGatewayBotIndex(kind, keys) {
 function feedBotIndex(bot) {
   feedGatewayBotIndex("bot", [bot.id]);
   if (bot.fdBotBindingId) feedGatewayBotIndex("binding", [bot.fdBotBindingId]);
+  if (bot.type === "chatwoot") feedGatewayBotIndex("website", [bot.credentials?.websiteToken]);
 }
 
 // Re-feed existing bots shortly after boot: a gateway restart or a missed
@@ -691,5 +695,119 @@ export function registerBotRoutes(ctx) {
     }
   });
 
+  // ── Escalate a chatwoot conversation to a human (chatwoot-ai-handoff) ──────
+  // The AI's other half of the human-handoff loop: the stop-guard makes the AI
+  // go silent once a conversation is ASSIGNED TO A HUMAN; THIS performs that
+  // assignment (Conversations::AssignmentService → status open, ai_assignee
+  // cleared). Operator-triggered today; an agent tool that decides to escalate
+  // reuses the same lib function (see tasks.md 4.1).
+  // Shared escalation body (both the operator/bot-id route and the
+  // session-resolved route below): one implementation, two addresses.
+  // The single human console (design B): non-Chatwoot channels bridge into one
+  // support Chatwoot bot. Fails closed when none is configured.
+  const supportChatwootBot = () => {
+    const envId = String(process.env.HANDOFF_CHATWOOT_BOT_ID || "").trim();
+    if (envId) return db.getBot(envId) ?? null;
+    return (
+      db
+        .listBots()
+        .find(
+          (b) =>
+            b.type === "chatwoot" &&
+            b.enabled !== false &&
+            Number(b.credentials?.inboxId) > 0 &&
+            Number(b.credentials?.assigneeId) > 0,
+        ) ?? null
+    );
+  };
 
+  const escalateResolved = async (res, bot, chatKey, { reason, note, summary } = {}) => {
+    try {
+      if (bot.type !== "chatwoot") {
+        const support = supportChatwootBot();
+        if (!support) {
+          return res.status(400).json({
+            error: "no_support_console",
+            detail: "No Chatwoot support bot with inboxId + assigneeId is configured",
+          });
+        }
+        const bridged = await handoffToChatwoot(db, {
+          platform: bot.type,
+          chatKey,
+          supportBot: support,
+          sourceBotId: bot.id,
+          reason,
+          note,
+          summary,
+        });
+        return res.json(bridged);
+      }
+      const result = await escalateToHuman(bot, chatKey, { reason, note, summary });
+      if (result.ok) {
+        // Best-effort page; the assignment already landed.
+        void notifyHandoff(bot, { chatKey, reason, note, summary, assigneeId: result.assigneeId }, { send: sendThrough })
+          .then((n) => { if (!n.sent) console.log(`[bots] handoff alert not sent: ${n.why}`); });
+      }
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: redactDetail(err.message) });
+    }
+  };
+
+  // Session-resolved escalation (unify-channel-conversations P1): the handoff
+  // MCP child knows only the running dsh session — it may hold multiple bots,
+  // so no per-bot env can be injected. Resolve bot + chat from the session.
+  app.post("/api/bots/escalate", async (req, res) => {
+    if (req.user?.email !== "handoff-bridge@internal") return ctx.requireAdmin(req, res);
+    if (!requireDb(res)) return;
+    const { sessionId: rawSession, reason, note, summary } = req.body || {};
+    let sessionId = rawSession;
+    if (!sessionId) {
+      const streaming = [];
+      for (const [sid, turn] of ctx.turnStateBySession ?? []) {
+        if (sid && turn?.isStreaming === true) streaming.push(sid);
+      }
+      if (streaming.length === 1) sessionId = streaming[0];
+    }
+    const found = sessionId ? bots.botChatForSession(sessionId) : null;
+    if (!found) return res.status(400).json({ error: "Missing or unresolvable sessionId" });
+    const bot = db.getBot(found.botId);
+    if (!bot) return res.status(404).json({ error: "Bot not found" });
+    return escalateResolved(res, bot, found.chatKey, { reason, note, summary });
+  });
+
+  app.post("/api/bots/:id/escalate", async (req, res) => {
+    // Two legitimate callers: an operator (admin identity, via requireAdmin) and
+    // the bot's OWN handoff MCP child (loopback, no forwarded email — auth.js
+    // stamps it as handoff-bridge@internal at the INTERNAL_BRIDGES table). The
+    // child knows only its bot id; the chat is resolved from the running turn.
+    const isHandoffChild = req.user?.email === "handoff-bridge@internal";
+    if (isHandoffChild) {
+      const owned = String(process.env.HANDOFF_BOT_ID || "").trim();
+      if (owned && owned !== String(req.params.id)) {
+        return res.status(403).json({ error: "handoff bridge may only escalate the bot it was launched for" });
+      }
+    } else if (!ctx.requireAdmin(req, res)) return;
+    if (!requireDb(res)) return;
+    const bot = db.getBot(req.params.id);
+    if (!bot) return res.status(404).json({ error: "Bot not found" });
+    const { chatKey: rawChatKey, sessionId: rawSession, reason, note, summary } = req.body || {};
+    let chatKey = rawChatKey;
+    if (!chatKey) {
+      let sessionId = rawSession;
+      if (!sessionId) {
+        const streaming = [];
+        for (const [sid, turn] of ctx.turnStateBySession ?? []) {
+          if (sid && turn?.isStreaming === true) streaming.push(sid);
+        }
+        if (streaming.length === 1) sessionId = streaming[0];
+      }
+      if (sessionId) {
+        const found = bots.botChatForSession(sessionId);
+        if (found) chatKey = found.chatKey;
+      }
+    }
+    if (!chatKey) return res.status(400).json({ error: "Missing chatKey (or an unresolvable sessionId)" });
+    return escalateResolved(res, bot, chatKey, { reason, note, summary });
+  });
 }

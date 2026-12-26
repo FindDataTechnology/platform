@@ -680,6 +680,39 @@
     }
    }
   },
+  "handoff": {
+   "annotation": {
+    "human": {
+     "en": {
+      "name": "Handoff",
+      "summary": "把当前对话交给真人接手。"
+     },
+     "zh": {
+      "name": "转人工",
+      "summary": "把当前对话交给真人接手。",
+      "whenToUse": "答不好或用户明确要人时。"
+     }
+    },
+    "provenance": {
+     "source": "platform-builtin",
+     "updatedAt": "2026-11-24"
+    },
+    "tools": {
+     "handoff_to_human": {
+      "human": {
+       "en": {
+        "name": "Hand this conversation to a human",
+        "summary": "Hand this conversation to a human agent."
+       },
+       "zh": {
+        "name": "把本次对话转交真人",
+        "summary": "答不好、或用户明确要人时用。"
+       }
+      }
+     }
+    }
+   }
+  },
   "input-request": {
    "annotation": {
     "human": {

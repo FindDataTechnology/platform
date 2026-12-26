@@ -52,7 +52,7 @@ import { mcpRowsForHarness, harnessMcpTransport } from "./acp-mcp-rows.mjs";
 import { probeMcpBridge } from "./mcp-bridge-probe.mjs";
 export { probeMcpBridge };
 import { resolveLibraryMcpScript, obligationSummary } from "./acp-obligations.mjs";
-import { coreAcpStdioRow, coreEnvFilePath, writeCoreEnvFile } from "./core-install.mjs";
+import { coreAcpStdioRow } from "./core-install.mjs";
 import {
   acknowledgePlatformConnections,
   loadPlatformConnections,
@@ -809,32 +809,6 @@ export const COMMANDS = [
     details: [
       "manifestSource 标明这份 manifest 从哪来：installed（安装行自带）/ registry（旧行按 base 在线回取）/ null（离线不可得，如实标缺，不伪造）。",
       "--outdated 对每行按其记录来源市场比对版本，报告 v旧→v新，不下装；比不上的行（下架/网络）按原版本保留并如实注明。--target 与 --outdated 可组合。",
-    ],
-  },
-  {
-    name: "skills",
-    summary: "同步已安装的第一方能力指南（facet-guide/tide-guide）到各 harness 与 ~/.agents/skills",
-    usage: "  facet skills sync [--target <harness>] [--json]",
-    usageLines: [
-      "  facet skills sync [--target <harness>] [--json]  # 刷新已落地的 facet-core / facet-connect / tide-onboard 等指南",
-    ],
-    flags: [
-      { flag: "sync", desc: "子命令：从当前 CLI 自带指南重写已安装副本（幂等）" },
-      { flag: "--target <harness>", desc: "只同步这个目标（如 claude-code / codex / agents）；缺省扫描所有已装指南的目录" },
-      { flag: "--json", desc: "结构化输出" },
-    ],
-    subcommands: [
-      { name: "sync", desc: "刷新所有已安装的第一方指南技能副本并更新 applied 台账" },
-    ],
-    exitCodes: {"0":"同步完成","1":"指南源缺失或同步失败","2":"未知子命令/参数"},
-    examples: [
-      "facet skills sync",
-      "facet skills sync --json",
-      "facet skills sync --target claude-code",
-    ],
-    details: [
-      "升级 CLI 不会自动改写各 harness 已落地的技能副本；升级后跑一次本命令即可让既有会话读到最新 facet-core 指南（含 Core 写工具、环境快照与 ACP 自动挂载说明），不需要重新铸键。",
-      "缺省同时覆盖 ~/.agents/skills 兼容目录（opencode/pi/豆包等会扫描它）。",
     ],
   },
   {
@@ -1807,11 +1781,6 @@ function parseArgs(argv) {
     out.subcommand = out.packRef;
     out.packRef = null;
   }
-  // `facet skills sync` — first positional is subcommand.
-  if (out.command === "skills" && out.packRef) {
-    out.subcommand = out.packRef;
-    out.packRef = null;
-  }
   // `facet plugin <sub> [ref]` — 位置参数最多两个：子命令 + 目标。
   if (out.command === "plugin") {
     const args = out.pluginArgs ?? [];
@@ -2360,11 +2329,7 @@ function firstPartyPacksRoot() {
   // shadow them — that made capability-guides fail locally on 2026-12-11
   // while CI (fresh tree, no dist) passed. A published package has no
   // packs/ dir, so it still falls back to the bundled copy.
-  for (const cand of [
-    path.join(here, "..", "..", "packs"), // repo checkout: facet/cli -> <repo>/packs
-    path.join(here, "guides"),             // bundled CLI: facet/cli/dist/guides
-    path.join(here, "dist", "guides"),     // published package layout: dist/facet.js
-  ]) {
+  for (const cand of [path.join(here, "..", "..", "packs"), path.join(here, "dist", "guides")]) {
     if (existsSync(path.join(cand, "facet-guide", "manifest.json"))) return cand;
   }
   return null;
@@ -2479,16 +2444,16 @@ function commandOnPath(name) {
   return false;
 }
 
-async function installFirstPartyPack(packId, root, { harness, project = null, dir = null, scope = null } = {}) {
+async function installFirstPartyPack(packId, root, { harness, project = null } = {}) {
   const packFile = path.join(root, packId, "manifest.json");
   const pack = loadLocalPack(packFile);
-  const target = dir ? { dir, scope: scope ?? "用户级" } : targetDir({ target: harness, project });
+  const { dir, scope } = targetDir({ target: harness, project });
   const skills = Array.isArray(pack.manifest?.skills) ? pack.manifest.skills : [];
   const written = [];
   for (const s of skills) {
     const resolved = await loadPackSkill(pack, s);
     if (!resolved.body) { written.push({ name: s.name, status: "skipped", reason: `正文不可得（${resolved.bodySource}）` }); continue; }
-    const skillDir = path.join(target.dir, s.name);
+    const skillDir = path.join(dir, s.name);
     await mkdir(skillDir, { recursive: true });
     // Whole tree, not just SKILL.md: `references/**` and declared `files` are
     // the half of the manual an agent reads (tide-portable-onboarding D6).
@@ -2504,101 +2469,21 @@ async function installFirstPartyPack(packId, root, { harness, project = null, di
     appliedLedger.record({ harness, kind: "skills", path: skillDir, hash: appliedLedger.hashTree(skillDir), packId: pack.id, version: String(pack.version) });
     written.push({ name: s.name, status: "written", path: path.join(skillDir, "SKILL.md"), aux });
   }
-  return { packId: pack.id, scope: target.scope, written };
+  return { packId: pack.id, scope, written };
 }
 
-// Install the first-party guides into one harness (or an explicit skills dir,
-// used for the ~/.agents/skills compatibility root). Returns per-pack results;
+// Install the first-party guides into one harness. Returns per-pack results;
 // never throws on a missing pack (reports absent), so connect stays honest.
-export async function installFirstPartyGuides({ harness, project = null, withPacks = null, dir = null, scope = null } = {}) {
+export async function installFirstPartyGuides({ harness, project = null, withPacks = null } = {}) {
   const root = firstPartyPacksRoot();
   if (!root) return { root: null, results: [], reason: "第一方智能体未随 CLI 提供（repo 与 dist 都没找到）" };
   const ids = Array.isArray(withPacks) && withPacks.length ? withPacks : FIRST_PARTY_GUIDES;
   const results = [];
   for (const id of ids) {
     if (!existsSync(path.join(root, id, "manifest.json"))) { results.push({ packId: id, status: "absent" }); continue; }
-    results.push(await installFirstPartyPack(id, root, { harness, project, dir, scope }));
+    results.push(await installFirstPartyPack(id, root, { harness, project }));
   }
   return { root, results };
-}
-
-// ── First-party skill sync (upgrade CLI without re-running connect) ──────────
-// Pack/repo skill bodies move forward with the CLI, but harnesses read their
-// own copies under ~/.claude/skills, ~/.agents/skills, etc. `facet skills sync`
-// rewrites those copies from the bundled guides and records the applied ledger,
-// so existing sessions stop seeing stale instructions (e.g. old facet-core text).
-const AGENTS_COMPAT_SKILL_TARGET = "agents";
-const FIRST_PARTY_SKILL_MARKERS = ["facet-core", "facet-chat", "tide-onboard", "facet-connect"];
-
-function hasFirstPartyGuideSkill(dir) {
-  return FIRST_PARTY_SKILL_MARKERS.some((name) => existsSync(path.join(dir, name, "SKILL.md")));
-}
-
-export async function skillsRun(opts = {}) {
-  const sub = opts.subcommand ?? "sync";
-  if (sub !== "sync") {
-    console.error(tmsgT("skills 的子命令只接受 sync（收到 {0}）", [sub]));
-    process.exitCode = 2;
-    return;
-  }
-  const root = firstPartyPacksRoot();
-  if (!root) {
-    console.error(tmsg("第一方指南未随 CLI 提供（repo 与 dist 都没找到）"));
-    process.exitCode = 1;
-    return;
-  }
-  const jobs = [];
-  if (opts.targetExplicit) {
-    const target = normalizeTarget(opts.target);
-    if (target === AGENTS_COMPAT_SKILL_TARGET) {
-      jobs.push({ target, harness: AGENTS_COMPAT_SKILL_TARGET, dir: path.join(HOME(), ".agents", "skills"), scope: "用户级" });
-    } else {
-      const { dir, scope } = targetDir({ target, project: opts.project });
-      jobs.push({ target, harness: target, dir, scope });
-    }
-  } else {
-    for (const [target, subdir] of Object.entries(SKILLS_SUBDIR)) {
-      const dir = path.join(HOME(), subdir, "skills");
-      if (!hasFirstPartyGuideSkill(dir)) continue;
-      jobs.push({ target, harness: target, dir, scope: "用户级" });
-    }
-    const agentsDir = path.join(HOME(), ".agents", "skills");
-    if (hasFirstPartyGuideSkill(agentsDir)) jobs.push({ target: AGENTS_COMPAT_SKILL_TARGET, harness: AGENTS_COMPAT_SKILL_TARGET, dir: agentsDir, scope: "用户级" });
-  }
-  const out = [];
-  for (const job of jobs) {
-    const res = await installFirstPartyGuides({ harness: job.harness, project: opts.project, dir: job.dir, scope: job.scope });
-    const packs = res.results.map((r) => ({
-      packId: r.packId,
-      status: r.status ?? "written",
-      skills: (r.written ?? []).map((w) => ({
-        name: w.name,
-        status: w.status,
-        ...(w.reason ? { reason: w.reason } : {}),
-        ...(w.path ? { path: w.path } : {}),
-      })),
-    }));
-    const written = packs.reduce((n, p) => n + p.skills.filter((x) => x.status === "written").length, 0);
-    out.push({ target: job.target, dir: job.dir, scope: job.scope, written, packs });
-  }
-  if (opts.json) {
-    console.log(JSON.stringify({ schema: "facet-skills-sync/1", ok: true, count: out.length, sourceRoot: root, targets: out }, null, 2));
-    return;
-  }
-  if (out.length === 0) {
-    console.log(tmsg("没有找到已安装的第一方指南技能（可用 --target <harness> 指定目标，如 claude-code / codex / agents）"));
-    return;
-  }
-  for (const row of out) {
-    console.log(tmsgT("  ✓ {0} → {1}（{2} 个技能已刷新）", [row.target, row.dir, row.written]));
-    for (const p of row.packs) {
-      if (p.status === "absent") continue;
-      for (const sk of p.skills.filter((x) => x.status !== "written")) {
-        console.log(`      · ${sk.name}：${sk.reason ?? sk.status}`);
-      }
-    }
-  }
-  console.log(tmsgT("已同步 {0} 个目标的第一方指南技能（facet-guide / tide-guide）。", [out.length]));
 }
 
 /**
@@ -7529,33 +7414,26 @@ export function packMcpPlan({
   cwd = process.cwd(),
   cliPath = fileURLToPath(import.meta.url),
   nodePath = process.execPath,
-  envFile = null,
 }) {
   const refs = Array.isArray(mcpServers) ? mcpServers : [];
   const rows = acpPackMcpServers(refs, key);
   const ob = obligations ?? resolvePlatformObligations({ harness, env, cwd });
-  // 本地 Facet Core MCP：所有已知 ACP harness（claude/acp/codex/doubao）都在
-  // session/new 里自动拿到同一条原生 stdio 行——这是 ACP 会话的单一来源；
-  // `facet connect` / `facet core install` 写出的本地配置服务于非 ACP 入口。
-  // Harness 配置/行里只放 FACET_CORE_ENV_FILE（0600 快照路径），不内嵌 PG
-  // 连接串/密码；行里保留绝对 node/CLI 路径（豆包 helper 会清空子进程 env）。
-  // CDP 桥不承载 mcpServers → 不装（否则行被静默丢弃）；FACET_CORE_MCP=0 可显式关闭。
+  // 本地 Facet Core MCP：stdio-only harness（豆包 ACP）在 session/new 里自动拿到
+  // 原生 stdio 行，不依赖 harness 的本地 MCP 配置文件；http harness 仍走
+  // `facet connect` / `facet core install` 写入各自配置（避免同进程重复注册）。
+  // Doubao helper 清空子进程 env，所以行里带绝对 node/CLI 路径 + CORE_ENV_KEYS
+  // 快照。CDP 桥不承载 mcpServers → 不装（否则行被静默丢弃）；FACET_CORE_MCP=0
+  // 可显式关闭。
   const core = { wired: [], skipped: [] };
   const coreRows = [];
-  const transport = harnessMcpTransport(harness);
-  if (transport === "http" || transport === "stdio") {
+  if (harnessMcpTransport(harness) === "stdio") {
     const cdpBridge = (ob.skipped ?? []).some((s) => s?.reason === "cdp-bridge-no-mcp");
     if (cdpBridge) {
       core.skipped.push({ name: "facet-core", reason: "cdp-bridge-no-mcp" });
     } else if (String(env?.FACET_CORE_MCP ?? "").trim() === "0") {
       core.skipped.push({ name: "facet-core", reason: "disabled-by-env" });
     } else {
-      const row = coreAcpStdioRow({
-        cliPath,
-        env,
-        nodePath,
-        envFile: envFile || coreEnvFilePath({ env }),
-      });
+      const row = coreAcpStdioRow({ cliPath, env, nodePath });
       if (row) {
         coreRows.push(row);
         core.wired.push(row.name);
@@ -7745,7 +7623,7 @@ export function acpMcpStartFailureHint(err, { harness = "?", rows = [] } = {}) {
   const servers = Array.isArray(err?.data?.servers) ? err.data.servers : [];
   const codes = [...new Set(servers.map((s) => s?.errorCode).filter(Boolean))].join(",");
   return tmsgT(
-    "ACP_MCP_START_FAILED: harness={0} 的 ACP agent 起不来随 session/new 附带的 MCP 服务器（{1}）——{2}{3}。请先看 errorCode 定位是哪条行（facet-core / fd-memory / library / 包 MCP）。隔离办法：FACET_CORE_MCP=0 跳过 facet-core 行，FACET_MCP_OBLIGATIONS=0 跳过平台义务行（永忆/知库），或换 --harness claude / codex 对照；同时检查对应 MCP 进程能否用绝对 node 路径启动、FACET_CORE_ENV_FILE 是否可读（0600）。豆包 ACP 的 MCP helper 已在 2026-12-27 真机验证可用，不再是默认怀疑对象。",
+    "ACP_MCP_START_FAILED: harness={0} 的 ACP agent 起不来随 session/new 附带的 MCP 服务器（{1}）——{2}{3}。豆包侧 MCP helper 不可用（本机 `doubao mcp register` 同为 START_FAILED）时，任何 stdio 行都会让 session/new 整单失败。出路：改用 --harness codex 或 --harness claude（不依赖豆包 helper）；或设置 FACET_MCP_OBLIGATIONS=0 关掉平台义务 MCP 行；或修好豆包 CLI 的 MCP helper 后重试。",
     [harness, names, msg, codes ? `（errorCode=${codes}）` : ""],
   );
 }
@@ -7896,13 +7774,6 @@ async function chatRun(opts) {
   // 直转 `doubao sessions create …`——它不承载 ACP mcpServers，行会被静默丢弃。
   // 这条通道上义务 MCP 不装（宁可明说未挂载，也不发被丢的行）。
   const cdpBridgeAgent = /acp-cdp-bridge/i.test(path.basename(nonEmpty(process.env[CHAT_ACP_BIN_ENV]) ?? ""));
-  if (acp && !cdpBridgeAgent) {
-    try {
-      await writeCoreEnvFile({ env: process.env });
-    } catch (err) {
-      say.log(`  · Facet Core 环境快照写入失败（不影响会话启动）：${String(err?.message ?? err).slice(0, 160)}`);
-    }
-  }
   const mcpPlan = acp
     ? packMcpPlan({
       harness: acpHarness,
@@ -9635,7 +9506,6 @@ if (isMain) {
     else if (opts.command === "auth") await authRun(opts);
     else if (opts.command === "prefs") await prefs(opts);
     else if (opts.command === "router") await routerRun(opts);
-    else if (opts.command === "skills") await skillsRun(opts);
     else if (opts.command === "permission") await permissionRun(opts);
     else if (opts.command === "pack") await packRun(opts);
     else if (opts.command === "plugin") await pluginRun(opts);

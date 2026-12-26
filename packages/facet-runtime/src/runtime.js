@@ -147,6 +147,7 @@ export {
   resolveSessionSecret,
   sessionCookie,
   signSession,
+  verifyEmbedToken,
   verifySessionCookie,
   verifySignedCookie,
 } from "../../../server/session.js";

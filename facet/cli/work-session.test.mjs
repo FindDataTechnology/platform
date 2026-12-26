@@ -163,7 +163,7 @@ test("work-session: pack + role → session/new carries the role persona (_meta.
       assert.equal(open.opened.pack.agent.id, "planner");
       assert.equal(open.opened.pack.id, "duty-pack");
       assert.equal(open.opened.mcp.mode, "http");
-      assert.deepEqual(open.opened.mcp.rows, ["legal", "facet-core"]);
+      assert.deepEqual(open.opened.mcp.rows, ["legal"]);
     } finally {
       await open.opened.session.stop();
     }
@@ -212,8 +212,6 @@ test("work-session: on a harness that ignores _meta.systemPrompt.append (doubao)
     assert.equal(core.command, process.execPath);
     assert.deepEqual(core.args.slice(-2), ["core", "mcp"]);
     assert.equal(path.isAbsolute(core.args[0]), true, "CLI entry is absolute for Doubao's cleared-env helper");
-    assert.deepEqual(core.env.map((e) => e.name), ["FACET_CORE_ENV_FILE"], "session/new row carries only the env-file pointer");
-    assert.equal(JSON.stringify(core).includes("postgres://"), false, "no credential in the ACP row");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

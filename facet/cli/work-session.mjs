@@ -25,7 +25,6 @@ import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { workError, parseTurnDeclaration, detectQuotaNotice } from "../../packages/facet-kernel/src/work.js";
-import { writeCoreEnvFile } from "./core-install.mjs";
 import { buildCapabilityContext } from "../../lib/capability-context.js";
 import {
   buildWorkMcpPlan,
@@ -194,9 +193,6 @@ export async function buildPackSessionContext({
   // an honest "not mounted" instead of rows that vanish.
   const bridgeBin = typeof env?.FACET_ACP_BIN === "string" ? env.FACET_ACP_BIN : "";
   const cdpBridge = /acp-cdp-bridge/i.test(path.basename(bridgeBin || ""));
-  if (env === process.env && !cdpBridge) {
-    try { await writeCoreEnvFile({ env }); } catch { /* best-effort; core row degrades to env-less local core */ }
-  }
   const mcpPlan = facet.packMcpPlan({
     harness,
     mcpServers: Array.isArray(pack?.manifest?.mcpServers) ? pack.manifest.mcpServers : [],

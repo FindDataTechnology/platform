@@ -3,9 +3,9 @@
 //
 // schema-migrations spec (harden-legacy-cell-migrations): a migration must only
 // own the structure it declares, and "任一迁移抛出未预期错误时，失败 SHALL 局限于
-// 该迁移，不得让整个数据库进入停用状态". `test-db-migration-compacted-ledger.mjs`
-// pins the compacted-ledger upgrade path; this file pins the RULE, so the next
-// missing table does not need its own incident.
+// 该迁移，不得让整个数据库进入停用状态". `test-legacy-table-migration.mjs` pins the
+// one table that was actually missing in production (v100 / chatwoot); this file
+// pins the RULE, so the next missing table does not need its own incident.
 //
 // SQLite has no `ADD COLUMN IF NOT EXISTS`, and a legacy cell ledger is not a
 // faithful record of DDL (it records versions whose CREATE never ran). Without a

@@ -130,7 +130,7 @@ export function createThreadStore({ file } = {}) {
     /**
      * The inbox: one row per thread that has messages — last message, unread
      * count (messages past the thread's read cursor), ownership. Ordered by
-     * last activity desc. This is Slack's channel list / a helpdesk inbox:
+     * last activity desc. This is Slack's channel list / Chatwoot's inbox:
      * a reader answers "which conversations changed" without opening each.
      */
     listThreads({ limit = 200 } = {}) {

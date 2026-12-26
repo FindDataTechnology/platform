@@ -12,6 +12,7 @@
     { "name": "fleet", "aliases": [], "impl": "server/fleet-mcp.js", "faces": ["core", "shared", "annotated"], "hosting": "platform-only", "reason": "Cell-local fleet management; not portable" },
     { "name": "fleet-architect", "aliases": [], "impl": "server/fleet-architect-mcp.js", "faces": ["shared", "bundled", "annotated"], "hosting": "platform-only", "reason": "Cell-local fleet architect; not portable" },
     { "name": "flow", "aliases": [], "impl": "server/flow-mcp.js", "faces": ["bundled", "annotated"], "hosting": "portable", "reason": "Flow orchestration; transportable via gateway" },
+    { "name": "handoff", "aliases": [], "impl": "server/handoff-mcp.js", "faces": ["bundled", "annotated"], "hosting": "portable", "reason": "Conversation handoff; transportable via gateway" },
     { "name": "input-request", "aliases": [], "impl": "server/input-request-mcp.js", "faces": ["core", "annotated"], "hosting": "platform-only", "reason": "Cell-local input request handler; not portable" },
     { "name": "library", "aliases": [], "impl": "server/library-mcp.js", "faces": ["core", "annotated"], "hosting": "platform-only", "reason": "Cell-local library management; not portable" },
     { "name": "notify", "aliases": [], "impl": "server/notify-mcp.js", "faces": ["bundled", "annotated"], "hosting": "portable", "reason": "Notification delivery; transportable via gateway" },

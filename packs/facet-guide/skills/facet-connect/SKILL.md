@@ -5,14 +5,14 @@ allowed-tools: Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.5.0"
+  version: "1.4.0"
 ---
 
 # 连谦面 MCP（facet-connect）
 
 Facet 有两类 MCP 面，别混：
 
-- **本地 Facet Core MCP（`facet-core`，stdio）**：不打开看板就能用核心（work 卡、agent 消息、goal、主理人值守、叙事、待办、记忆、packs、tide status，以及带确认/幂等/审计回执的 attention / goal / work 写工具）。**不需要 wgk- 调用键、不需要网络、不依赖 broker**。`facet connect` 装完指南后会自动写进支持的目标（claude-code / cursor / gemini-cli / qwen / codex）；`--no-core` 可跳过。**所有已知 ACP harness（claude / acp / codex / doubao）的 `facet chat` / `facet work` 会话还会由 `session/new` 自动挂载同一条 `facet-core` stdio 行**；`facet connect` / `facet core install` 的本地配置服务于非 ACP 入口。
+- **本地 Facet Core MCP（`facet-core`，stdio）**：不打开看板就能用核心（work 卡、agent 消息、goal、主理人值守、叙事、待办、记忆、packs、tide status）。**不需要 wgk- 调用键、不需要网络、不依赖 broker**。`facet connect` 装完指南后会自动写进支持的目标（claude-code / cursor / gemini-cli / qwen / codex）；`--no-core` 可跳过。
 - **registry 远程 MCP**（pack 声明的 `mcpServers`）：需要 **wgk- 调用键**。connect 铸取它、验活、存本地 0600；写进 harness 配置是下一步（install/auth --write-mcp），不是 connect 本身。
 
 ## 第一站：先体检
@@ -39,15 +39,13 @@ facet connect --key wgk-…      # 无交互粘贴
 facet connect --target <harness>                 # 铸键 + 装 facet-guide/tide-guide + 自动写 facet-core
 facet connect --target <harness> --no-core       # 只铸键/装指南，不写 facet-core 条目
 facet core install --target claude-code --project <dir>   # 单独补写（也支持 cursor/gemini-cli/qwen/codex）
-facet skills sync                                # 升级 CLI 后刷新已落地的第一方指南技能副本（含 ~/.agents/skills）
 facet core status                                # 自检本地核心是否可达
 ```
 
-- 写进 Claude Code 的是 `mcpServers["facet-core"] = {type:"stdio", command:"<node>", args:["<facet入口>","core","mcp"], env:{FACET_CORE_ENV_FILE:"<0600快照路径>"}}`；项目级落 `<project>/.mcp.json`，用户级落 `~/.claude.json`；Cursor/Gemini/Qwen/Codex 各自写其原生配置。**配置/行里不含 PG 连接串、密码或令牌**。
-- 环境快照写在 `~/.facet/core-env.json`（0600），只含 allowlist 内的 `FACET_*` / `PLATFORM_*` / `TIDE_*` 接线；`facet core mcp` 启动时加载它。`facet core install` 输出的 `envFile` 是路径，`envKeys` 只是变量名（不含值）。
-- 写完后**新开/重启该 harness 会话**；会话里先调 `facet_core_status`（或 Bash 跑 `facet core status`）确认，再按 `facet-core` 技能用 22 个 `facet_core_*` 工具（其中 `attention_decide` / `goal_update` / `work_update` 是带 `confirm:true`、`idempotencyKey`、审计回执的写工具）。
-- **所有已知 ACP harness**（claude / acp / codex / doubao）通过 `facet chat` / `facet work` 开会话时都会自动把 `facet-core` stdio 行注入 `session/new.mcpServers`；同名 session/new 行覆盖 harness 配置里的旧同名条目，不产生重复注册。若 MCP 工具仍不可用（例如 CDP 桥不承载 mcpServers、或排障临时设了 `FACET_CORE_MCP=0`），用 Bash 降级 `facet core call <tool> --args '<json>'`，同一信封 `{schema:"facet-core-tool-result/1", ok, tool, data|error}`，`facet-core` 技能有完整清单。
-- 升级 CLI 后各 harness 目录里的旧指南副本不会自动更新：跑 `facet skills sync`（`--target <harness>` 可限定，`--json` 机器可读；缺省覆盖所有已装指南的 harness 与 `~/.agents/skills`）。
+- 写进 Claude Code 的是 `mcpServers["facet-core"] = {type:"stdio", command:"<node>", args:["<facet入口>","core","mcp"], env:{…allowlist…}}`；项目级落 `<project>/.mcp.json`，用户级落 `~/.claude.json`；Cursor/Gemini/Qwen/Codex 各自写其原生配置。
+- 写完后**新开/重启该 harness 会话**；会话里先调 `facet_core_status`（或 Bash 跑 `facet core status`）确认，再按 `facet-core` 技能用 19 个 `facet_core_*` 工具。
+- 豆包 ACP 没有本地 MCP 配置文件：通过 `facet chat --harness doubao` / `facet work` 开会话时自动把 `facet-core` stdio 行注入 `session/new`；若 MCP 工具仍不可用，用 Bash 降级 `facet core call <tool> --args '<json>'`，同一信封 `{schema:"facet-core-tool-result/1", ok, tool, data|error}`，`facet-core` 技能有完整清单。
+- `facet core install` 打印的 `envKeys` 只是环境变量名（不含值）；它快照 allowlist 里的 `FACET_*` / `PLATFORM_*` / `TIDE_*` 接线，让 MCP 进程读到同一本工作/消息台账。
 
 ## 写进 harness 的 MCP 配置（另一步）
 
@@ -100,8 +98,7 @@ facet connect --platform on       # 重新启用
 
 - **If doctor 报 wgk- 键没铸**：跑 `facet connect`（或 `--key wgk-…` 无交互粘贴）铸键并验活。
 - **If doctor 报平台默认连接缺永忆凭据**：说明本地还没有 `~/.yongyi/credentials.json` 绑定或 env 令牌；给用户 `yongyi connect claude-code --url http://127.0.0.1:49375 --as <身份>`，或让用户用 `facet connect --platform off` 明确取消。
-- **If 键已存但 registry MCP 工具调不到**：键只是存了、没写进 harness——走 `facet install/auth --write-mcp`（见上节），不是再铸一次键；若本地 `facet_core_*` 也没有，ACP 会话重跑 `facet chat --harness <h>` 会自动挂载，非 ACP 入口走 `facet core install --target <harness>`（免键）或 Bash `facet core call`。
-- **If 技能里还是旧文案/工具数不对**：跑 `facet skills sync` 刷新已安装副本；不要重新铸键。
+- **If 键已存但 registry MCP 工具调不到**：键只是存了、没写进 harness——走 `facet install/auth --write-mcp`（见上节），不是再铸一次键；若本地 `facet_core_*` 也没有，走 `facet core install --target <harness>`（免键）或 Bash `facet core call`。
 - **If 拿 sk- 来连 MCP**：sk- 是模型键，与 wgk- 不同域不可互换；用 connect 重铸 wgk-。
 
 ## Output
