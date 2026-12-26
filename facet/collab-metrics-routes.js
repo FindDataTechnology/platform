@@ -16,6 +16,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import yaml from "js-yaml";
 import { createCollabMetricsStore } from "../lib/collab-metrics-store.js";
+import { runTenantIsolationAudit } from "../lib/collab-tenant-audit.js";
 import {
   COLLAB_METRIC_API_SCHEMA,
   CollabMetricsError,
@@ -37,7 +38,7 @@ const REPO_ROOT = path.resolve(HERE, "..");
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "content-type, authorization, x-facet-token, x-facet-user",
   "Access-Control-Allow-Credentials": "false",
 };
@@ -126,6 +127,7 @@ export function registerCollabMetricsRoutes(
     adminIds = null,
     blueprintVersion = null,
     gitSha = null,
+    runTenantAudit = runTenantIsolationAudit,
   } = {},
 ) {
   if (typeof resolveUser !== "function") {
@@ -149,6 +151,8 @@ export function registerCollabMetricsRoutes(
     "/api/collab-metrics/compare",
     "/api/collab-metrics/cohorts",
     "/api/collab-metrics/catalog",
+    "/api/collab-metrics/token-ledger",
+    "/api/collab-metrics/tenant-audit",
   ]) {
     app.options(route, optionsHandler);
   }
@@ -515,6 +519,106 @@ export function registerCollabMetricsRoutes(
     }
   }
 
+  async function handleTokenLedgerList(req, res) {
+    const user = requireUser(req, res);
+    if (!user) return;
+    try {
+      const query = req?.query ?? {};
+      const { tenantId } = resolveTenant(user, { query });
+      const start = query.start ?? query.windowStart ?? null;
+      const end = query.end ?? query.windowEnd ?? null;
+      const entries = await withStore(async (store) =>
+        store.listTokenLedger({
+          tenantId,
+          changeId: query.changeId ?? query.change_id ?? null,
+          start,
+          end,
+          limit: parseLimit(query.limit, 100, 2000),
+        }),
+      );
+      res.json({
+        ok: true,
+        schema: COLLAB_METRICS_API_SCHEMA,
+        tenantId,
+        entries: entries ?? [],
+        count: Array.isArray(entries) ? entries.length : 0,
+      });
+    } catch (err) {
+      sendError(res, err);
+    }
+  }
+
+  async function handleTokenLedgerRecord(req, res) {
+    const user = requireUser(req, res);
+    if (!user) return;
+    try {
+      const body = req?.body && typeof req.body === "object" ? req.body : {};
+      const query = req?.query ?? {};
+      const { tenantId, principal } = resolveTenant(user, { query: { tenant: body.tenant ?? body.tenantId ?? query.tenant } });
+      const entry = await withStore(async (store) =>
+        store.recordTokenLedger({
+          tenantId,
+          changeId: body.changeId ?? body.change_id,
+          tokens: body.tokens,
+          inputTokens: body.inputTokens ?? body.input_tokens,
+          outputTokens: body.outputTokens ?? body.output_tokens,
+          model: body.model,
+          harness: body.harness,
+          source: body.source,
+          evidenceRef: body.evidenceRef ?? body.evidence_ref,
+          actor: principal?.id ?? body.actor ?? null,
+          recordedAt: body.recordedAt ?? body.recorded_at ?? null,
+          metadata: body.metadata,
+        }),
+      );
+      res.status(entry.created ? 201 : 200).json({
+        ok: true,
+        schema: COLLAB_METRICS_API_SCHEMA,
+        tenantId,
+        entry,
+        persisted: { saved: true, created: Boolean(entry.created), idempotent: Boolean(entry.idempotent), entryId: entry.entryId },
+      });
+    } catch (err) {
+      sendError(res, err);
+    }
+  }
+
+  async function handleTenantAudit(req, res) {
+    const user = requireUser(req, res);
+    if (!user) return;
+    try {
+      const query = req?.query ?? {};
+      const body = req?.body && typeof req.body === "object" ? req.body : {};
+      const { tenantId, principal } = resolveTenant(user, { query: { tenant: body.tenant ?? query.tenant } });
+      const result = await withStore(async (store) => {
+        if (typeof store.ensureSchema === "function") await store.ensureSchema();
+        const audit = await runTenantAudit({ tenantId, actor: principal?.id ?? null, now: now() });
+        const recorded =
+          typeof store.recordTenantIsolationAudit === "function" ? await store.recordTenantIsolationAudit(audit) : audit;
+        return { audit, recorded };
+      });
+      res.json({
+        ok: true,
+        schema: COLLAB_METRICS_API_SCHEMA,
+        tenantId,
+        audit: {
+          ...result.audit,
+          persisted: {
+            saved: true,
+            created: Boolean(result.recorded?.created),
+            idempotent: Boolean(result.recorded?.idempotent),
+            auditId: result.recorded?.auditId ?? result.audit.auditId,
+          },
+        },
+      });
+    } catch (err) {
+      sendError(res, err);
+    }
+  }
+
+  app.get("/api/collab-metrics/token-ledger", handleTokenLedgerList);
+  app.post("/api/collab-metrics/token-ledger", handleTokenLedgerRecord);
+  app.post("/api/collab-metrics/tenant-audit", handleTenantAudit);
   app.get("/api/collab-metrics/compare", handleCompare);
   app.get("/api/collab-metrics/cohorts", handleCohorts);
   app.get("/api/collab-metrics/catalog", handleCatalog);

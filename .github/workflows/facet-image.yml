@@ -37,17 +37,25 @@ on:
       - "packages/**"
       - "fd-payments/**"
       - "scripts/**"
+      - "rbac/**"
       - "site-plaza/**"
       - "packs/**"
+      - "services/search-relay/scoped-token.js"
       # facet/web 的 vite alias 指进 web/src（薄 SPA 复用平台组件），平台组件改了
-      # 这个片也得重铸，否则市场面停在旧组件上。
-      - "web/src/**"
-      - "web/package.json"
-      - "web/package-lock.json"
+      # 这个片也得重铸，否则市场面停在旧组件上。web/ 整棵树都进构建上下文。
+      - "web/**"
       - "Dockerfile.facet"
+      - ".dockerignore"
       - "package.json"
       - "package-lock.json"
       - "requirements-office.txt"
+      - "*.js"
+      - "platform.bundle.json"
+      - "mcp.example.json"
+      - "agents.json"
+      - "market-*.json"
+      - "builtin-annotations.json"
+      - "chart-replay-allowlist.json"
       - ".github/workflows/facet-image.yml"
   workflow_dispatch:
 

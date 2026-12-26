@@ -13,7 +13,7 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 10
+version: 11
 updated: 2026-12-26
 
 vision: >-
@@ -384,7 +384,102 @@ user_stories:
         when: 本周期已用金额 + 本次单价将超过 $L
         then: 返回 429 WORKLOAD_BUDGET_EXCEEDED 与 Retry-After，不建立租约、不计量不结算；已接受调用仍按实际计量；跨 UTC 周期重置或清除预算后恢复可调
 
+  - id: us-wx-tenant-budget-alerts
+    title: 租户级花费预算与预算告警：跨 workload 管住总花费，越过阈值提前告警
+    as_a: 平台运营
+    i_want: 给每个租户设置跨所有 workload 的 UTC 周期花费预算与告警阈值，并在预算接近上限或超限时从告警读面与控制台看到具体对象
+    so_that: 单 workload 预算之外还有租户级总闸，预算快用完或已经用尽时运营能提前知道并处置
+    status: ready
+    roles: [r-operator, r-provider]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-tb-1
+        given: 租户 tenant-a 配置了跨 workload 的日/月花费预算 $L
+        when: 该租户对已定价 workload 的下一次调用会使累计花费超过 $L
+        then: 入口与显式租约返回 429 TENANT_BUDGET_EXCEEDED 与 Retry-After，不建立租约、不计量不计费；拒绝入调用轨迹（outcome=rejected、无成本）；已接受调用仍按实际汇总，跨 UTC 周期重置或清除租户预算后恢复可调；未定价 workload 不消耗也不被拦截
+      - id: acc-wx-tb-2
+        given: workload 预算或租户预算配置了 alert_percent（1–100，默认 80）
+        when: 查询预算视图与 GET /api/fleet/v1/budget-alerts
+        then: 视图返回 alert 对象（level=none|unknown|ok|warning|exceeded、threshold_percent、percent_used）；告警读面只列出已越过阈值或超限的预算并给出 warning/exceeded 汇总与排序，不编造未配置预算的读数；控制台可设置/清除租户预算并展示告警条
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-caller-key-scope
+    title: 调用方凭据作用域权限：只放行约定的方法与路径前缀
+    as_a: 服务提供者
+    i_want: 签发调用方凭据时限定可用的 HTTP 方法与入口路径前缀，越权的调用被硬拒绝且不产生租约与计费
+    so_that: 给合作方的凭据只够调约定的入口，不会因凭据外泄或误用触达未授权路径
+    status: ready
+    roles: [r-provider, r-operator]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-ks-1
+        given: 创建调用方凭据时提交 permissions{methods, path_prefixes}
+        when: 查看凭据列表或 workload 审计事件
+        then: 返回 permissions 对象（restricted=true、methods、path_prefixes；方法大写归一、路径前缀去尾斜杠）且 key_created 记录作用域摘要；未配置作用域的存量凭据与平台凭据保持不受限制
+      - id: acc-wx-ks-2
+        given: 一个限定 GET /health 的调用方凭据
+        when: 用它发起越权方法（如 POST /health）或越权路径（如 GET /other）
+        then: 返回 403 KEY_SCOPE_DENIED（错误体含 method/path/allowed_methods/allowed_path_prefixes），记 outcome=rejected 轨迹并带 key_id，不建租约、不计量不计费；合法请求 200；非法 permissions 400 INVALID_KEY_REQUEST 带 details
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-managed-infra-ops
+    title: 被管基础设施的容量/用量读数与控制台登记探测
+    as_a: 被管基础设施主人 / 平台运营
+    i_want: 在控制台登记或重指向被管对象、按需重新探测，并直接看到每个对象最近一次 health/capacity/usage 读数与全平面已上报容量/用量读数的数量
+    so_that: 纳管面不只在服务 API 可读，运营在可见面上就能核验每个被管基础设施是否真的提供了容量与用量读数，没提供就明确显示暂无数据与原因
+    status: ready
+    roles: [r-infra-owner, r-operator]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-mio-1
+        given: 一个被管对象声明了 health/capacity/usage 端点
+        when: 登记并探测它，再查看快照与看板
+        then: 快照与看板 summary 返回 capacity_reported / usage_reported 计数（只统计最近一次读数为 ok 的对象，不推断）；对象 readings 三态明确（ok 原样展示、no_data 带 endpoint_not_declared/not_probed_yet、unreachable 带原因），只声明 health 的对象不产生容量/用量读数
+      - id: acc-wx-mio-2
+        given: 运营在控制台 #/console/ops 的「被管基础设施」面板
+        when: 提交登记/重指向、点击重新探测或刷新读面
+        then: 写请求经 console gate 转发到 observer（携带控制台操作者身份），observer 仍是唯一校验点；读面丢弃 refresh 参数、打开面板不会触发探测；登记/探测结果与读数在面板可见
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
 history:
+  - version: 11
+    date: 2026-12-26
+    note: >-
+      Runtime Plane v8（租户级花费预算 + 预算告警 + 调用方凭据作用域 + 被管基础设施容量/用量读数与控制台登记探测）
+      上线并生产实测，新增 3 条故事并直接 ready：us-wx-tenant-budget-alerts、us-wx-caller-key-scope、
+      us-wx-managed-infra-ops。租户预算：PUT/GET /api/fleet/v1/tenants/:tenant/budget、GET /tenant-budgets、
+      POST /:tenant/budget/clear，按 UTC 周期跨 workload 聚合已接受调用花费；已定价 workload 投影超限
+      返回 429 TENANT_BUDGET_EXCEEDED + Retry-After，不建租约不计量不扣预算，入口拒绝入 rejected 轨迹；
+      跨周期重置、清除恢复；未定价 workload 不消耗不被拦。告警：workload/租户预算增加 alert_percent
+      （1–100 默认 80），视图 alert{level,threshold_percent,percent_used}，GET /api/fleet/v1/budget-alerts
+      只列越过阈值/超限预算并给 summary。凭据作用域：POST .../keys 支持 permissions{methods,path_prefixes}，
+      前缀按路径段匹配、越权 403 KEY_SCOPE_DENIED 记 rejected 轨迹带 key_id、不建租约不计费；存量凭据与平台
+      token 不受限；非法 permissions 400 INVALID_KEY_REQUEST。被管基础设施：summary 增 capacity_reported/
+      usage_reported（只统计最近读数 ok、不推断），控制台 console gate 新增 managed-infra 注册/重指向与
+      probe 转发、OpsView 新增登记表单/读数展示/重新探测。契约（wanxing-runtime/managed-infra x-contract-rev 2/
+      wanxing-public-api）、docs/runtime-plane.md §2.7 与 docs/managed-infra-plane.md 同步；PG 幂等迁移
+      runtime_tenant_budgets 表 + runtime_workload_keys.permissions_json + runtime_workload_budgets.alert_percent。
+      生产实证（fd-wanxing@f624c06 + 694318d 修复 console 租户预算保存按 PUT 转发；images run 51927573818 与
+      51928619398 绿；observer/facade sha-694318d digest b2e7eda3c664/c79405253057，web sha-f624c06 digest
+      642b9fb88098；部署仓 e4a9695d → 4ec681e8，origin/gitee 均 4ec681e8）：console 重指向并探测 facet-runtime
+      返回 200/healthy/health=ok/capacity=no_data(endpoint_not_declared)；wx-v8-my487jgv 经 console 声明
+      $0.002/次，租户预算 $0.004/日 alert 50%：首调 200 后 spent=$0.002、alert=warning、budget-alerts 含该租户
+      warning；再调后 spent=$0.004、alert=exceeded；第三入口 429 TENANT_BUDGET_EXCEEDED（Retry-After=51733）、
+      显式租约 429、usage.calls_total=2/calls_rejected=1、active_leases=0；清除后 changed=true 调用恢复 200；
+      凭据限定 GET /health：合法 200，GET /other 与 POST /health 均 403 KEY_SCOPE_DENIED，rejected 轨迹 2 条
+      带 key_id，calls_total=4/calls_rejected=3；公开站 assets/index-DDzj5ho0.js 与 assets/ConsoleView-Barc_jzN.js
+      200 且含 tenant-budget-panel、budget-alerts-panel、managed-infra-form、KEY_SCOPE_DENIED、
+      TENANT_BUDGET_EXCEEDED、capacity_reported、usage_reported、重新探测；smoke workload 已 retire，生产
+      tenant-budgets 为空、budget-alerts summary 全 0。测试：根 npm test 607 tests / 604 pass / 0 fail / 3 skipped；
+      web 177/177 + build 通过；test-runtime-v8 4/4、test-wanxing-console 20/20；PG pre-v8 旧库迁移 smoke 通过
+      （自动加表/列，legacy budget alert_percent=80、legacy key permissions 不受限、租户预算 429/告警/清除、
+      作用域 403 轨迹、managed-infra capacity_reported=1/usage_reported=1）。详见 change tasks.md 4.15–4.16。
   - version: 10
     date: 2026-12-26
     note: >-

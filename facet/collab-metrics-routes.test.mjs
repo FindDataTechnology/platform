@@ -23,7 +23,7 @@ function makeApp() {
     options: (p, h) => routes.push({ method: "OPTIONS", path: p, handler: h }),
     routes,
   };
-  app.call = async (method, p, { query = {}, headers = {} } = {}) => {
+  app.call = async (method, p, { query = {}, headers = {}, body = null } = {}) => {
     const handler = routes.find((r) => r.method === method && r.path === p)?.handler;
     assert.ok(handler, `route not registered: ${method} ${p}`);
     const res = {
@@ -37,7 +37,7 @@ function makeApp() {
       send(text) { this.sent = text; return this; },
       sendStatus(code) { this.statusCode = code; return this; },
     };
-    await handler({ method, query, headers }, res);
+    await handler({ method, query, headers, body }, res);
     return res;
   };
   return app;
@@ -69,8 +69,11 @@ function dataFor({ badStandard = false } = {}) {
     goalRounds: [],
     workTasks: [],
     tideChanges: [],
+    reviewRecords: [],
+    reworkEvents: [],
+    tokenLedger: [],
+    tenantAudits: [{ auditId: "audit1", tenantId: "t1", probes: 6, leaks: 0, ranAt: NOW - 1000 }],
     comparisons: [],
-    incidents: [],
   };
 }
 
@@ -135,7 +138,7 @@ function makeFixture() {
   return { store, calls, snapshots };
 }
 
-function register(app, fx, { user = { email: "owner@t1", tenantId: "t1", groups: [] }, createStore = () => fx.store } = {}) {
+function register(app, fx, { user = { email: "owner@t1", tenantId: "t1", groups: [] }, createStore = () => fx.store, runTenantAudit } = {}) {
   registerCollabMetricsRoutes(app, {
     resolveUser: () => user,
     createStore,
@@ -143,6 +146,7 @@ function register(app, fx, { user = { email: "owner@t1", tenantId: "t1", groups:
     env: {},
     blueprintVersion: "7",
     gitSha: "abc123",
+    ...(runTenantAudit ? { runTenantAudit } : {}),
   });
 }
 
@@ -321,4 +325,91 @@ test("collab metrics routes: cohorts and catalog faces", async () => {
   register(anonApp, fx, { user: null });
   const anonCat = await anonApp.call("GET", "/api/collab-metrics/catalog");
   assert.equal(anonCat.statusCode, 401);
+});
+test("collab metrics routes O10: token ledger record/list + tenant isolation audit", async () => {
+  const app = makeApp();
+  const fx = makeFixture();
+  const ledger = [];
+  const audits = [];
+  const store = {
+    ...fx.store,
+    async listTokenLedger({ tenantId, changeId = null }) {
+      return ledger.filter((e) => e.tenantId === tenantId && (!changeId || e.changeId === changeId));
+    },
+    async recordTokenLedger(input) {
+      if (!Number.isFinite(Number(input.tokens)) || Number(input.tokens) < 0) {
+        throw new CollabMetricsError("COLLAB_METRICS_INVALID", "tokens must be non-negative");
+      }
+      const entry = {
+        entryId: "tok:test",
+        tenantId: input.tenantId,
+        changeId: input.changeId,
+        tokens: Number(input.tokens),
+        source: input.source ?? "manual",
+        actor: input.actor ?? null,
+        recordedAt: input.recordedAt ?? NOW,
+        created: true,
+        idempotent: false,
+      };
+      ledger.push(entry);
+      return entry;
+    },
+    async ensureSchema() {},
+    async recordTenantIsolationAudit(audit) {
+      const saved = { ...audit, created: true, idempotent: false };
+      audits.push(saved);
+      return saved;
+    },
+  };
+  register(app, fx, {
+    createStore: () => store,
+    runTenantAudit: async ({ tenantId, actor }) => ({
+      auditId: "audit:fake",
+      schema: "collab-tenant-audit/1",
+      tenantId,
+      scope: "memory,knowledge,metrics",
+      probes: 6,
+      leaks: 0,
+      details: { probes: [] },
+      actor,
+      ranAt: NOW,
+    }),
+  });
+
+  const created = await app.call("POST", "/api/collab-metrics/token-ledger", {
+    query: { tenant: "t1" },
+    body: { changeId: "chg-o10", tokens: 1234, inputTokens: 1000, outputTokens: 234, harness: "doubao-acp", evidenceRef: "ev-1" },
+  });
+  assert.equal(created.statusCode, 201);
+  assert.equal(created.body.ok, true);
+  assert.equal(created.body.entry.tokens, 1234);
+  assert.equal(created.body.entry.changeId, "chg-o10");
+  assert.equal(created.body.entry.actor, "owner@t1");
+
+  const listed = await app.call("GET", "/api/collab-metrics/token-ledger", { query: { tenant: "t1", changeId: "chg-o10" } });
+  assert.equal(listed.statusCode, 200);
+  assert.equal(listed.body.count, 1);
+  assert.equal(listed.body.entries[0].tokens, 1234);
+
+  const cross = await app.call("GET", "/api/collab-metrics/token-ledger", { query: { tenant: "t2" } });
+  assert.equal(cross.statusCode, 403);
+  assert.equal(cross.body.error, "COLLAB_METRICS_CROSS_TENANT");
+
+  const invalid = await app.call("POST", "/api/collab-metrics/token-ledger", {
+    query: { tenant: "t1" },
+    body: { changeId: "chg-o10", tokens: -5 },
+  });
+  assert.equal(invalid.statusCode, 400);
+  assert.equal(invalid.body.error, "COLLAB_METRICS_INVALID");
+
+  const audit = await app.call("POST", "/api/collab-metrics/tenant-audit", { query: { tenant: "t1" } });
+  assert.equal(audit.statusCode, 200);
+  assert.equal(audit.body.audit.leaks, 0);
+  assert.equal(audit.body.audit.persisted.saved, true);
+  assert.equal(audits.length, 1);
+
+  const auditCross = await app.call("POST", "/api/collab-metrics/tenant-audit", { query: { tenant: "t2" } });
+  assert.equal(auditCross.statusCode, 403);
+  const opt = await app.call("OPTIONS", "/api/collab-metrics/token-ledger");
+  assert.match(opt.headers["access-control-allow-methods"], /POST/);
 });
