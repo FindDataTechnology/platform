@@ -27,7 +27,7 @@ export function AppErrorBoundary({ error, retry }: BoundaryProps) {
   return (
     <ScrollView style={styles.page} contentContainerStyle={styles.content}>
       <Text testID="app-error-boundary" style={styles.title}>
-        Something went wrong · 出错了
+        Something went wrong
       </Text>
       <Text style={styles.message}>Error: {message}</Text>
       {stack ? (
@@ -37,7 +37,7 @@ export function AppErrorBoundary({ error, retry }: BoundaryProps) {
       ) : null}
       {retry ? (
         <Pressable style={styles.retry} onPress={() => void retry()}>
-          <Text style={styles.retryText}>Retry · 重试</Text>
+          <Text style={styles.retryText}>Retry</Text>
         </Pressable>
       ) : null}
     </ScrollView>
