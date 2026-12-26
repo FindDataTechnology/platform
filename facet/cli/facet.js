@@ -6672,7 +6672,21 @@ function packMcpWiringStatement({ mcpMode, mcpUnresolved = 0, mcpReason = null, 
   return "ACP 会话里这些 MCP 会真接入（session/new mcpServers）";
 }
 
-/** 技能正文之前的固定前缀：persona + 岗位 header + 技能目录（注入与预算共用这一份拼法）。 */
+// Always-on Facet Core entry for every pack session. The dashboard is a
+// projection, not a prerequisite: an agent running any pack via a harness must
+// still know the local CLI/MCP surface exists. Kept deliberately compact (the
+// full manual is the facet-core skill); skipped when that skill is already in
+// the pack so its full body is not duplicated.
+export const FACET_CORE_BASE_PROMPT = [
+  "## Facet Core 基础入口（不打开看板也能读写核心）",
+  "本会话即使不打开 Facet 看板，也可以用本机 Facet Core 读写核心（work 卡、agent 消息、goal、narrative、attention、tide、协作记忆）：",
+  "- 先自检：`facet core status`；PATH 里没有 `facet` 时试 `/opt/homebrew/bin/facet` 或 `~/.facet/bin/facet-runtime`。",
+  "- 查工具与参数：`facet core tools`；调用：`facet core call <tool> --args '<json>'`，返回统一信封 `{schema:\"facet-core-tool-result/1\", ok, tool, data|error}`。",
+  "- 当前会话已有 `facet_core_*` MCP 工具时可直接调用；没有就走上面的 Bash 通道。",
+  "- 工具返回 `ok:false` 时如实报告，不伪造成功；不要要求用户打开看板。完整说明见 `facet-core` 技能。",
+].join("\n");
+
+/** 技能正文之前的固定前缀：persona + 岗位 header + 技能目录 + Facet Core 基础入口（注入与预算共用这一份拼法）。 */
 function packPromptIntro({ pack, agent, persona, skills, root }) {
   const parts = [];
   if (persona.text) {
@@ -6687,6 +6701,8 @@ function packPromptIntro({ pack, agent, persona, skills, root }) {
   } else {
     parts.push("\n\n## 包内技能\n（该岗位未声明技能）");
   }
+  const hasFacetCoreSkill = skills.some((s) => s.name === "facet-core" && s.body);
+  if (!hasFacetCoreSkill) parts.push(`\n\n${FACET_CORE_BASE_PROMPT}`);
   return parts.join("");
 }
 
