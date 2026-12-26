@@ -202,9 +202,10 @@ jobs:
           # the app writes into its own cache; production builds never set it
           # and keep the real picker. See app/.maestro/zhiyu-attachment.yaml.
           EXPO_PUBLIC_E2E_ATTACHMENT: maestro-attachment.txt
-          # Pairing screen prefills the mock origin (emulator's host alias) so
-          # Maestro never types a long URL into the iOS TextInput.
-          EXPO_PUBLIC_E2E_PAIRING_SERVER: http://10.0.2.2:9411
+          # NOTE: no EXPO_PUBLIC_E2E_PAIRING_SERVER on Android — one APK runs
+          # flows against three mock ports (9411/9412/9413), so the origin
+          # cannot be baked in. Android flows keep typing it; only the iOS
+          # job (single 9411 instance) prefills it at build time.
         run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
       - uses: actions/upload-artifact@v4
         with:
