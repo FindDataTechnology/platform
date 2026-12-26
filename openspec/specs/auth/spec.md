@@ -148,7 +148,6 @@ The table, as implemented (`INTERNAL_BRIDGES` in `server/auth.js` — every matc
 | `save-bridge@internal` | any verb on `/api/resources/save-declared` | session resolved server-side |
 | `actions-bridge@internal` | `POST /api/actions/propose` | one verb, pending proposals only; the proposer comes from the child's profile env |
 | `input-request-bridge@internal` | `POST /api/input-requests`; `GET /api/input-requests/:id` and `/api/input-requests/:id/wait` | create + read/wait only; the owner comes from the child's per-user profile env. Answering and cancelling never pass this door — they require a real signed-in identity, or everyone sharing a session could fill in someone else's card |
-| `handoff-bridge@internal` | `POST /api/bots/:id/escalate` | escalate only; the bot id comes from the child's profile env, so this door never accepts a caller naming someone else's bot |
 | `fleet-bridge@internal` | `POST` on `/api/fleets/report`, `/api/fleets/escalate`, `/api/fleets/dispatch`, `/api/fleets/deputy/queue`, `/api/fleets/deputy/resolve`, `/api/fleets/deputy/escalate-to-owner` | post attributed server-side; the deputy routes are additionally guarded by `deputyGuard` |
 | `broadcast-sync@internal` | `POST /api/notifications/read-by-broadcast` | marks one (broadcast, recipient) read; the recipient is the one the gateway already authenticated — this door never names a cell-internal notification id |
 | `notify-bridge@internal` | `GET /api/notify/inbox/:id`, `POST /api/notify/inbox/:id/:actionId/act` | reads and action-proposals only; the owner comes from the child's profile env and the action itself runs through the action gate, so this door grants no authority of its own |
@@ -163,7 +162,6 @@ The bridge table SHALL NOT be the only ledger. Every entry by which a request ca
 | `/api/bots/webhook/` | self-auth | per-bot path secret + the chat platform's signature/decryption | identical refusal for unknown/disabled/bad secret | `server/routes/bots.js#/api/bots/webhook/`: `verifyWebhook` |
 | `/api/bots/relay/` | self-auth | bearer (`BOT` relay token) | 401 | `server/routes/bot-relay.js#/api/bots/relay/`: `secretMatches` |
 | `/api/bots/events` | self-auth | bearer (`BOTS_EVENTS_TOKEN`, constant-time) — the token the subscriber itself gave fd-bot when creating the binding | 404 unconfigured (inert, never a weaker form), 401 wrong | `server/routes/bot-events.js#/api/bots/events`: `secretMatches` |
-| `/api/widget/visitor-identity` | public | 无自身凭据，但**不读不返数据**：服务端对自铸的 visitor id 签名，路由内证明「叫得出 id 却拿不出 hash ⇒ 403」 | 403（id 与签名不符）；门在这里不承担安全职责 | `server/routes/visitor-identity.js#/api/widget/visitor-identity` |
 | `/api/mp/login` | self-auth | the platform's own `wx.login` code2session exchange | 503 when MP credentials absent | `server/routes/mp.js#/api/mp/login`: `mpAuth.login` |
 | `/api/mp/login-bindcode` | self-auth | `wx.login` code + a bind code minted from the web session | 503 when MP credentials absent | `server/routes/mp.js#/api/mp/login-bindcode`: `mpAuth.loginWithBindCode` |
 | `/api/app/pair` | self-auth | device pairing bind code | 503 when no token secret | `server/routes/app.js#/api/app/pair`: `appAuth.pair` |

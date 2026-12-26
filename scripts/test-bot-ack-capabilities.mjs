@@ -27,7 +27,7 @@ test("every platform declares a valid ack mode (coverage derived, not hand-writt
 
 test("editable platforms declare edit (one message becomes the answer)", () => {
   // Each of these exposes a message-update API and the adapter implements it.
-  for (const t of ["telegram", "slack", "mattermost", "feishu", "chatwoot"]) {
+  for (const t of ["telegram", "slack", "mattermost", "feishu"]) {
     assert.equal(ackCapabilityFor(t).mode, "edit", `${t} can rewrite its own message`);
   }
 });
