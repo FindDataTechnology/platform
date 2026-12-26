@@ -77,7 +77,7 @@ docker compose --env-file deploy/local/.env.local -f deploy/local/compose.yaml \
   exec db psql -U crawl -d crawl -c "select count(*) as rows from crawl_items;"
 ```
 
-`crawl_runs` 出现 `completed` 且 `rows_written > 0`（且 `crawl_items` 行数 > 0）即起量成功。
+`crawl_runs` 出现 `success` 且 `rows_written > 0`（且 `crawl_items` 行数 > 0）即起量成功。
 本地形态落的是 canonical 原始落库表 `crawl_runs` / `crawl_items`；`semantic_observations`
 是集群侧抽取管线的语义表，不属于本地抓取交付包的落库目标。
 
