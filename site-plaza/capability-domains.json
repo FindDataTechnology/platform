@@ -172,13 +172,13 @@
     {
       "slug": "service-desk",
       "cluster": "collaborate",
-      "labels": { "zh-CN": "客服台（Chatwoot）", "en": "Service desk (Chatwoot)", "es": "客服台（Chatwoot）", "fr": "客服台（Chatwoot）", "ja": "客服台（Chatwoot）" },
+      "labels": { "zh-CN": "客服台（Facet 线程）", "en": "Service desk (Facet threads)", "es": "客服台（Facet 线程）", "fr": "客服台（Facet 线程）", "ja": "客服台（Facet 线程）" },
       "summary": {
-        "zh-CN": "人工客服的桌：收会话、分工、跟进工单，与智能体接待并存。",
-        "en": "The human service desk: receive conversations, assign, follow up tickets — alongside agent reception.",
-        "es": "人工客服的桌：收会话、分工、跟进工单，与智能体接待并存。",
-        "fr": "人工客服的桌：收会话、分工、跟进工单，与智能体接待并存。",
-        "ja": "人工客服的桌：收会话、分工、跟进工单，与智能体接待并存。"
+        "zh-CN": "人工客服的桌：在 Facet 线程收件箱查看会话、认领并跟进，与智能体接待并存。",
+        "en": "The human service desk in Facet threads: watch conversations, claim and follow up — alongside agent reception.",
+        "es": "人工客服的桌：在 Facet 线程收件箱查看会话、认领并跟进，与智能体接待并存。",
+        "fr": "人工客服的桌：在 Facet 线程收件箱查看会话、认领并跟进，与智能体接待并存。",
+        "ja": "人工客服的桌：在 Facet 线程收件箱查看会话、认领并跟进，与智能体接待并存。"
       },
       "boundary": {
         "zh-CN": "是人工客服面，不做智能体编排。",
@@ -187,7 +187,7 @@
         "fr": "是人工客服面，不做智能体编排。",
         "ja": "是人工客服面，不做智能体编排。"
       },
-      "entry": { "kind": "web", "url": "https://desk.finddatatech.cloud/" }
+      "entry": { "kind": "web", "url": "https://facet.finddatatech.cloud/#/tide?view=attention" }
     },
     {
       "slug": "wanxing-runtime",
