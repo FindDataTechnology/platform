@@ -72,7 +72,7 @@ export const WORK_USAGE = [
   "                --capabilities <a,b>                     what this node offers",
   "                --projects '<json id→path>'              projects hosted here (env FACET_WORK_PROJECTS)",
   "tool executor:  --tool-endpoint <url>                     JSON-RPC tools/call endpoint (env FACET_WORK_TOOL_ENDPOINT)",
-  "                --tool-name <tool>                       MCP tool called for tool cards (env FACET_WORK_TOOL_NAME; default crawl_run_due)",
+  "                --tool-name <tool>                       MCP tool called for tool cards (env FACET_WORK_TOOL_NAME; default crawl_run_task)",
   "                --tool-capabilities <a,b>                capabilities this tool executor advertises (env FACET_WORK_TOOL_CAPABILITIES)",
 ].join("\n");
 
@@ -307,7 +307,7 @@ const openSession = deps.openSession ?? ((task) => {
         name: strFlag(flags, "tool-executor") ?? nonEmptyEnv(env.FACET_WORK_TOOL_EXECUTOR) ?? "tool",
         capabilities: parseCapabilityList(flags["tool-capabilities"] ?? env.FACET_WORK_TOOL_CAPABILITIES),
         endpoint: toolEndpoint,
-        toolName: strFlag(flags, "tool-name") ?? nonEmptyEnv(env.FACET_WORK_TOOL_NAME) ?? "crawl_run_due",
+        toolName: strFlag(flags, "tool-name") ?? nonEmptyEnv(env.FACET_WORK_TOOL_NAME) ?? "crawl_run_task",
         timeoutMs: toolTimeoutMs,
         headers: toolToken ? { authorization: `Bearer ${toolToken}` } : {},
       }));
