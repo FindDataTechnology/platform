@@ -28,7 +28,12 @@ export function resolveNarrativeProjectionConfig({ env = process.env } = {}) {
   const bootDelayMs = envInt(env?.FACET_NARRATIVE_PROJECTION_BOOT_MS, 3000, { min: 0, max: 600_000 });
   const retryBaseMs = envInt(env?.FACET_NARRATIVE_RETRY_BASE_MS, DEFAULT_PROJECTION_RETRY_BASE_MS);
   const retryMaxMs = envInt(env?.FACET_NARRATIVE_RETRY_MAX_MS, DEFAULT_PROJECTION_RETRY_MAX_MS);
-  return { enabled, intervalMs, bootDelayMs, retryBaseMs, retryMaxMs };
+  // Optional projection sources. Both default on; a deployment without a
+  // provisioned Zhiyu PG database (topics) or Tide changes table (changes) can
+  // switch them off without disabling the rest of the narrative projection.
+  const topicsEnabled = String(env?.FACET_NARRATIVE_PROJECTION_TOPICS ?? "1").trim() !== "0";
+  const changesEnabled = String(env?.FACET_NARRATIVE_PROJECTION_CHANGES ?? "1").trim() !== "0";
+  return { enabled, intervalMs, bootDelayMs, retryBaseMs, retryMaxMs, topicsEnabled, changesEnabled };
 }
 
 export function startNarrativeProjectionSchedule({
@@ -50,6 +55,11 @@ export function startNarrativeProjectionSchedule({
   const bootMs = bootDelayMs === null ? cfg.bootDelayMs : envInt(bootDelayMs, cfg.bootDelayMs, { min: 0, max: 600_000 });
   const baseMs = retryBaseMs === null ? cfg.retryBaseMs : envInt(retryBaseMs, cfg.retryBaseMs);
   const maxMs = retryMaxMs === null ? cfg.retryMaxMs : envInt(retryMaxMs, cfg.retryMaxMs);
+  const effectiveSyncOptions = {
+    topics: cfg.topicsEnabled,
+    changes: cfg.changesEnabled,
+    ...(syncOptions && typeof syncOptions === "object" ? syncOptions : {}),
+  };
 
   const state = {
     enabled: on,
@@ -100,7 +110,7 @@ export function startNarrativeProjectionSchedule({
         now,
         retryBaseMs: baseMs,
         retryMaxMs: maxMs,
-        syncOptions,
+        syncOptions: effectiveSyncOptions,
         log,
       });
       state.lastResult = {
