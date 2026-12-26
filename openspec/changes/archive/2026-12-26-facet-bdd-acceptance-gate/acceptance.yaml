@@ -1,0 +1,18 @@
+# BDD 场景证据声明（openspec: story-evidence-binding）。
+# 三条场景分别绑定审计 CLI、覆盖门禁/归档判定、读面与看板真实测试命令。
+scenarios:
+  - story: us-collab-bdd-acceptance-coverage
+    scenario: ac-bdd-coverage-audit
+    kind: command-succeeds
+    target: node --test lib/story-acceptance-audit.test.js scripts/test-story-acceptance-audit.mjs
+    expect: "pass"
+  - story: us-collab-bdd-acceptance-coverage
+    scenario: ac-bdd-open-change-gate
+    kind: command-succeeds
+    target: node --test scripts/check-product-blueprint.test.mjs scripts/test-archive-sweep-gate.mjs
+    expect: "pass"
+  - story: us-collab-bdd-acceptance-coverage
+    scenario: ac-bdd-board-coverage
+    kind: command-succeeds
+    target: node --test lib/story-verdict.test.js facet/tide-human-board.test.mjs facet/observability-html.test.mjs scripts/tide-blueprint.test.mjs
+    expect: "pass"

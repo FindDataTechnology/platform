@@ -1,0 +1,13 @@
+# O11 场景证据声明（openspec: story-evidence-binding）。
+# 两条场景分别绑定趋势连续窗口判定（core + routes）与看板对比/cohort 排序（HTML + 真实 PG）。
+scenarios:
+  - story: us-collab-metrics-regression
+    scenario: ac-collab-trend-consecutive
+    kind: command-succeeds
+    target: node --test --test-name-pattern="O11 trend" test/collab-metrics-core.test.mjs facet/collab-metrics-routes.test.mjs
+    expect: "pass"
+  - story: us-collab-metrics-regression
+    scenario: ac-collab-compare-usability
+    kind: command-succeeds
+    target: node --test facet/observability-html.test.mjs test/collab-metrics-regression-pg.test.mjs
+    expect: "pass"

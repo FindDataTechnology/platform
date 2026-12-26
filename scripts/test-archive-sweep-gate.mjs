@@ -60,6 +60,19 @@ test("rejects: openspec strict red even when every card is terminal+done", () =>
   assert.equal(d.reason, "openspec strict red");
 });
 
+test("rejects: open change leaves story scenarios undeclared (BDD coverage gate)", () => {
+  const d = archiveDecisionFor({
+    cardStatuses: ["done"],
+    strictOk: true,
+    acceptanceOk: false,
+    acceptanceReason: "acceptance coverage missing: change 声明了故事但缺场景 A1",
+  });
+  assert.equal(d.ready, false);
+  assert.match(d.reason, /acceptance coverage missing/);
+  // Default keeps existing card/strict callers unchanged.
+  assert.deepEqual(archiveDecisionFor({ cardStatuses: ["done"], strictOk: true, acceptanceOk: true }), { ready: true, reason: null });
+});
+
 test("negative control: a buggy 'all terminal ⇒ ready' shortcut is caught by the matrix", () => {
   // 坏实现会把 failed 卡放行；本条断言让那种实现必红。
   const buggyReady = ["done", "failed"].every((s) => ARCHIVE_TERMINAL_STATUSES.includes(s));
@@ -81,5 +94,6 @@ test("backup of openspec/specs happens BEFORE openspec archive (source order)", 
 
 test("main() actually uses archiveDecisionFor (pure gate is the single source of truth)", () => {
   assert.match(SOURCE, /archiveDecisionFor\(\{ cardStatuses, strictOk: true \}\)/);
-  assert.match(SOURCE, /archiveDecisionFor\(\{ cardStatuses, strictOk \}\)/);
+  assert.match(SOURCE, /archiveDecisionFor\(\{\s*cardStatuses,\s*strictOk,\s*acceptanceOk,/);
+  assert.match(SOURCE, /evaluateChangeAcceptanceGate\(REPO,/);
 });

@@ -30,6 +30,7 @@ import { fileURLToPath } from "node:url";
 import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { captureFindings } from "./lib/findings-loop.mjs";
 import { isPgBackend, syncSqlLines } from "../lib/tide-sync-db.js";
+import { loadAcceptanceBlueprints, evaluateChangeAcceptanceGate } from "./lib/story-acceptance-repo.js";
 
 const DEFAULT_REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -169,10 +170,10 @@ export const ARCHIVE_TERMINAL_STATUSES = Object.freeze(["done", "failed", "cance
  * sweep; the admit gate is deliberately NOT re-judged here — see the comment
  * at the call site about finished history).
  *
- * @param {{cardStatuses?: string[], strictOk?: boolean}} opts
+ * @param {{cardStatuses?: string[], strictOk?: boolean, acceptanceOk?: boolean, acceptanceReason?: string|null}} opts
  * @returns {{ready: boolean, reason: string|null}}
  */
-export function archiveDecisionFor({ cardStatuses = [], strictOk = false } = {}) {
+export function archiveDecisionFor({ cardStatuses = [], strictOk = false, acceptanceOk = true, acceptanceReason = null } = {}) {
   const rows = (cardStatuses ?? []).map((s) => String(s).trim()).filter(Boolean);
   if (rows.length === 0) return { ready: false, reason: "no ledger rows" };
   if (!rows.every((s) => ARCHIVE_TERMINAL_STATUSES.includes(s))) return { ready: false, reason: "cards not terminal" };
@@ -180,6 +181,10 @@ export function archiveDecisionFor({ cardStatuses = [], strictOk = false } = {})
     return { ready: false, reason: "non-cancelled card not done" };
   }
   if (!strictOk) return { ready: false, reason: "openspec strict red" };
+  // BDD coverage gate at the archive boundary: the last chance to catch an
+  // open change claiming a story while leaving some of its scenarios without
+  // an evidence declaration (e.g. the missing O11 acceptance.yaml).
+  if (!acceptanceOk) return { ready: false, reason: acceptanceReason || "acceptance coverage missing" };
   return { ready: true, reason: null };
 }
 
@@ -212,6 +217,12 @@ function main() {
 
   const ready = [];
   const skipped = [];
+  let acceptanceBlueprints = [];
+  if (candidates.length > 0) {
+    try { acceptanceBlueprints = loadAcceptanceBlueprints(REPO); } catch (e) {
+      console.warn(`tide-archive-sweep: 读取蓝图失败，覆盖率门禁按阻断处理: ${String(e?.message ?? e).slice(0, 160)}`);
+    }
+  }
   for (const cid of candidates) {
     const cardStatuses = sql(`SELECT status FROM task_ledger WHERE change_id='${cid.replace(/'/g, "''")}'`);
     // Archive bar = "every non-cancelled card done + strict green". The admit
@@ -228,7 +239,27 @@ function main() {
     try {
       sh("npx", ["openspec", "validate", cid, "--strict", "--type", "change"], { stdio: "pipe" });
     } catch { strictOk = false; }
-    const decision = archiveDecisionFor({ cardStatuses, strictOk });
+    let acceptanceOk = true;
+    let acceptanceReason = null;
+    try {
+      const gate = evaluateChangeAcceptanceGate(REPO, {
+        changeId: cid,
+        dir: path.join(dir, cid),
+        archived: false,
+        blueprints: acceptanceBlueprints,
+      });
+      acceptanceOk = gate.ok;
+      if (!gate.ok) acceptanceReason = `acceptance coverage missing: ${gate.errors[0]?.message ?? gate.errors.length + " scenario(s) undeclared"}`;
+    } catch (e) {
+      acceptanceOk = false;
+      acceptanceReason = `acceptance coverage unreadable: ${String(e?.message ?? e).slice(0, 160)}`;
+    }
+    const decision = archiveDecisionFor({
+      cardStatuses,
+      strictOk,
+      acceptanceOk,
+      acceptanceReason,
+    });
     if (!decision.ready) { skipped.push({ changeId: cid, reason: decision.reason }); continue; }
     ready.push(cid);
   }

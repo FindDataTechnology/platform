@@ -1,0 +1,54 @@
+# 机器可读任务计划 —— tasks.md 为人读投影；本轮走 MainAgent 自实现自验 + Tide 特殊流程收口（不新开波次）。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-bdd-acceptance-gate
+    files:
+      - lib/story-acceptance-audit.js
+      - scripts/lib/story-acceptance-repo.js
+      - scripts/tide-audit-acceptance.mjs
+    acceptance:
+      - id: bdd-acceptance-audit-green
+        kind: command-succeeds
+        command: node --test lib/story-acceptance-audit.test.js scripts/test-story-acceptance-audit.mjs
+    cls: codeable
+  - id: "3.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-bdd-acceptance-gate
+    files:
+      - scripts/check-product-blueprint.mjs
+      - scripts/tide-archive-sweep.mjs
+    acceptance:
+      - id: bdd-coverage-gate-green
+        kind: command-succeeds
+        command: node --test scripts/check-product-blueprint.test.mjs scripts/test-archive-sweep-gate.mjs
+    cls: codeable
+  - id: "4.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-bdd-acceptance-gate
+    files:
+      - lib/story-verdict.js
+      - scripts/tide-blueprint.mjs
+      - facet/tide-human-board.js
+      - facet/web/public/observability.html
+    acceptance:
+      - id: bdd-coverage-readface-green
+        kind: command-succeeds
+        command: node --test lib/story-verdict.test.js facet/tide-human-board.test.mjs facet/observability-html.test.mjs scripts/tide-blueprint.test.mjs
+    cls: codeable
+  - id: "5.1"
+    kind: docs
+    role: tide-implementer
+    change: facet-bdd-acceptance-gate
+    files:
+      - product-blueprints/long-term-collaboration.yaml
+      - docs/bdd-acceptance-coverage.md
+      - openspec/specs/story-evidence-binding/spec.md
+    acceptance:
+      - id: blueprint-and-openspec-green
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs product-blueprints/long-term-collaboration.yaml --strict
+    cls: codeable

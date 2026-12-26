@@ -721,3 +721,26 @@ test("attention rows carry evidence with a fetchable URL; none = empty array", a
   const blocked = out.groups.find((g) => g.id === "blocked").items[0];
   assert.deepEqual(blocked.evidence, []);
 });
+
+test("stories: declaration coverage (scenarioCoverage) is projected and summed; absent stays available:false", () => {
+  const board = boardFixture();
+  board.boards[0].stories[0].scenarioCoverage = { total: 2, declared: 1, missing: ["sc-1"] };
+  board.boards[0].stories[1].scenarioCoverage = { total: 1, declared: 1, missing: [] };
+  const out = buildStoryPanorama({ board, now: NOW });
+  assert.equal(out.acceptance.available, true);
+  assert.equal(out.acceptance.stories, 2);
+  assert.equal(out.acceptance.scenarios, 3);
+  assert.equal(out.acceptance.declared, 2);
+  assert.equal(out.acceptance.missing, 1);
+  assert.equal(out.acceptance.storiesFullyDeclared, 1);
+  assert.equal(out.acceptance.coverageRatio, 0.667);
+  const a = out.products[0].index.find((s) => s.storyId === "us-a");
+  assert.deepEqual(a.scenarioCoverage, { total: 2, declared: 1, missing: ["sc-1"] });
+  const b = out.products[0].index.find((s) => s.storyId === "us-b");
+  assert.equal(b.scenarioCoverage.declared, 1);
+
+  const oldBoard = boardFixture();
+  const oldOut = buildStoryPanorama({ board: oldBoard, now: NOW });
+  assert.equal(oldOut.acceptance.available, false);
+  assert.equal(oldOut.products[0].index[0].scenarioCoverage, null);
+});
