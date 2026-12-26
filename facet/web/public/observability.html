@@ -203,7 +203,9 @@
       <span class="pill">记忆卫生 <b id="hl-hygiene">—</b></span>
       <span class="pill">跨 harness 一致 <b id="hl-recall">—</b></span>
       <span class="pill">待处理交互 <b id="hl-interactions">—</b></span>
-      <span class="pill">运行装配 <b id="hl-runtime-assemblies">—</b></span></h2>
+      <span class="pill">运行装配 <b id="hl-runtime-assemblies">—</b></span>
+      <span class="pill">运行执行 <b id="hl-runtime-executions">—</b></span>
+      <span class="pill">检查点 <b id="hl-runtime-checkpoints">—</b></span></h2>
     <div class="sub">来源 <code>GET /api/harness/overview</code>（harness-contract-audit/1 · capability-ledger/1 · harness-memory-contract/1 · perspective-ledger/1 · runtime-assembly/1）：规范驱动契约审计、可复用能力账本、跨 harness 记忆卫生/写回回执/同源召回、结构化智能体交互、能力层+记忆层持久化后的运行时沙箱装配；读不到时显式报错，不伪造 0。</div>
     <div class="cards" id="harnessCards"></div>
     <div id="harnessContractTable"></div>
@@ -211,6 +213,8 @@
     <div id="harnessMemoryTable"></div>
     <div id="harnessInteractionsTable"></div>
     <div id="harnessRuntimeTable"></div>
+    <div id="harnessRuntimeExecTable"></div>
+    <div id="harnessRuntimeCheckpointTable"></div>
     <div class="err" id="harnesserr"></div>
   </section>
   <section>
@@ -1188,10 +1192,10 @@ async function refreshCollabTrend() {
 }
 async function refreshHarnessLayer() {
   const errEl = $("harnesserr");
-  const pillIds = ["hl-contract-stories", "hl-open-failures", "hl-ready-caps", "hl-hygiene", "hl-recall", "hl-interactions", "hl-runtime-assemblies"];
+  const pillIds = ["hl-contract-stories", "hl-open-failures", "hl-ready-caps", "hl-hygiene", "hl-recall", "hl-interactions", "hl-runtime-assemblies", "hl-runtime-executions", "hl-runtime-checkpoints"];
   const reset = () => {
     for (const id of pillIds) { const el = $(id); if (el) el.textContent = "—"; }
-    for (const id of ["harnessCards", "harnessContractTable", "harnessCapsTable", "harnessMemoryTable", "harnessInteractionsTable", "harnessRuntimeTable"]) {
+    for (const id of ["harnessCards", "harnessContractTable", "harnessCapsTable", "harnessMemoryTable", "harnessInteractionsTable", "harnessRuntimeTable", "harnessRuntimeExecTable", "harnessRuntimeCheckpointTable"]) {
       const el = $(id); if (el) el.innerHTML = "";
     }
   };
@@ -1209,6 +1213,9 @@ async function refreshHarnessLayer() {
     const recall = mem.recall || {};
     const inter = r.interactions || {};
     const runtime = r.runtimeAssemblies || {};
+    const runtimeExec = r.runtimeExecutions || {};
+    const runtimeCkpt = r.runtimeCheckpoints || {};
+    const runtimeLease = r.runtimeLeases || {};
     $("hl-contract-stories").textContent = cb.available === false ? "—" : String(cb.contractStories ?? "—");
     $("hl-open-failures").textContent = cb.available === false ? "—" : String(cb.openGateFailures ?? "—");
     $("hl-ready-caps").textContent = String(cap.ready ?? "—");
@@ -1216,6 +1223,8 @@ async function refreshHarnessLayer() {
     $("hl-recall").textContent = recall.available === false ? "—" : (recall.consistent ? "一致" : "不一致");
     $("hl-interactions").textContent = String(inter.open ?? "—");
     $("hl-runtime-assemblies").textContent = String(runtime.total ?? "—");
+    $("hl-runtime-executions").textContent = String(runtimeExec.total ?? "—");
+    $("hl-runtime-checkpoints").textContent = String(runtimeCkpt.total ?? "—");
     $("harnessCards").innerHTML = [
       card("契约故事", cb.available === false ? "—" : String(cb.contractStories ?? "—"), "契约能力 " + (cb.requiredCapabilitiesDistinct ?? "—") + " 项", cb.gateOk ? "good" : "bad"),
       card("open 契约失败", cb.available === false ? "—" : String(cb.openGateFailures ?? "—"), "change", cb.gateOk ? "good" : "bad"),
@@ -1226,6 +1235,8 @@ async function refreshHarnessLayer() {
       card("跨 harness 一致", recall.available === false ? "—" : (recall.consistent ? "一致" : "不一致"), String(recall.checked ?? "—") + " harness", recall.consistent ? "good" : "warn"),
       card("待处理交互", String(inter.open ?? "—"), "open / " + String(inter.total ?? "—") + " total", inter.open ? "warn" : ""),
       card("运行装配（沙箱）", String(runtime.total ?? "—"), "capability+memory 持久层 → 运行时", runtime.total ? "good" : ""),
+      card("运行执行记录", String(runtimeExec.total ?? "—"), "按 attempt 记录 · 活跃租约 " + String(runtimeLease.active ?? 0), runtimeExec.total ? "good" : ""),
+      card("恢复检查点", String(runtimeCkpt.total ?? "—"), "原生恢复降级时的持久兜底", runtimeCkpt.total ? "good" : ""),
     ].join("");
     // Contract audit: declared stories + open failures.
     const scs = Array.isArray(r.contract?.storyContracts) ? r.contract.storyContracts : [];
@@ -1282,9 +1293,35 @@ async function refreshHarnessLayer() {
         const memText = mem.attached ? `${esc(mem.address || "—")} · ${(mem.entryIds || []).length} 条 · v${esc(mem.packVersion || "—")}` : "未挂载";
         const mounted = a.mountedCounts || {};
         const at = a.createdAt ? new Date(Number(a.createdAt)).toLocaleString() : "—";
-        return `<tr><td><b>${esc(a.assemblyId || "—")}</b><br><small>${esc(String(a.digest || "").slice(0, 19))}…</small></td><td>${esc(a.goal || "—")}</td><td>${Number(a.capabilityCount) || 0} 项（${esc(kinds)}）</td><td>${memText}</td><td>${esc(a.mode || "—")} · skills=${mounted.skills ?? 0} mcp=${mounted.mcp ?? 0} api=${mounted.apis ?? 0} rbac=${mounted.rbac ?? 0}</td><td>会话 ${esc(a.sessionKey || "—")} · ${a.resumable ? "可恢复" : "不可恢复"}</td><td>${esc(at)}</td></tr>`;
+        const ledger = a.ledger || {};
+        const ledgerText = ledger.checked ? `账本 bound ${ledger.bound ?? 0}/unbound ${ledger.unbound ?? 0}${ledger.required ? " · required" : ""}` : "账本未传入";
+        const enforcement = a.sandboxEnforcement || {};
+        const ckpt = a.checkpoint || {};
+        return `<tr><td><b>${esc(a.assemblyId || "—")}</b><br><small>${esc(String(a.digest || "").slice(0, 19))}…</small></td><td>${esc(a.goal || "—")}</td><td>${Number(a.capabilityCount) || 0} 项（${esc(kinds)}）<br><small>${esc(ledgerText)}</small></td><td>${memText}<br><small>${ckpt.attached ? "检查点 " + esc(ckpt.status || "?") + " · attempts " + (ckpt.attempts ?? 0) : "无检查点"}</small></td><td>${esc(a.mode || "—")} · skills=${mounted.skills ?? 0} mcp=${mounted.mcp ?? 0} api=${mounted.apis ?? 0} rbac=${mounted.rbac ?? 0}<br><small>${esc(enforcement.backend || "—")} · hostWrites=${esc(enforcement.hostWrites || "?")} · secrets=${esc(enforcement.secrets || "?")}</small></td><td>会话 ${esc(a.sessionKey || "—")} · ${a.resumable ? "可恢复" : "不可恢复"}</td><td>${esc(at)}</td></tr>`;
       }).join("");
       $("harnessRuntimeTable").innerHTML = `<div class="sub" style="margin-top:10px">运行时装配（最近 ${Math.min(12, assemblies.length)}/${runtime.total ?? assemblies.length}：能力层与记忆层持久化，运行时为临时沙箱）</div><div class="bp-wrap"><table class="bp-table"><thead><tr><th>装配</th><th>目标</th><th>能力层</th><th>记忆层</th><th>运行时沙箱</th><th>可恢复会话</th><th>时间</th></tr></thead><tbody>${arows}</tbody></table></div>`;
+    }
+    // Runtime executions: per-attempt automatic audit trail.
+    const execs = Array.isArray(runtimeExec.recent) ? runtimeExec.recent : [];
+    if (!execs.length) {
+      $("harnessRuntimeExecTable").innerHTML = `<div class="sub" style="margin-top:10px">运行执行记录（最近 0 条 · work session 每次 attempt 自动落库）</div>`;
+    } else {
+      const erows = execs.slice(0, 12).map((e) => {
+        const st = e.status || "—";
+        const tone = st === "succeeded" ? "good" : (st === "failed" ? "warn" : "");
+        const flags = [e.recovered ? "recovered" : "", e.resumeDegraded ? "resumeDegraded" : "", e.resumed ? `resumed=${e.resumed}` : ""].filter(Boolean).join(" · ") || "—";
+        const at = e.createdAt ? new Date(Number(e.createdAt)).toLocaleString() : "—";
+        return `<tr><td><b>${esc(e.executionId || "—")}</b></td><td>${esc(e.sessionKey || "—")}<br><small>${esc(e.sessionId || "")}</small></td><td>${esc(e.harness || "—")} · #${Number(e.attempt) || 1}</td><td class="${tone}">${esc(st)}</td><td>${esc(flags)}</td><td>${esc(e.error || "—")}</td><td>${esc(e.assemblyId || "—")}</td><td>${esc(at)}</td></tr>`;
+      }).join("");
+      $("harnessRuntimeExecTable").innerHTML = `<div class="sub" style="margin-top:10px">运行执行记录（最近 ${Math.min(12, execs.length)}/${runtimeExec.total ?? execs.length}：装配 + 会话 + attempt + 恢复状态，自动审计）</div><div class="bp-wrap"><table class="bp-table"><thead><tr><th>执行</th><th>会话</th><th>harness / attempt</th><th>状态</th><th>恢复标记</th><th>错误</th><th>装配</th><th>时间</th></tr></thead><tbody>${erows}</tbody></table></div>`;
+    }
+    // Runtime checkpoints: persisted fallback when native resume degrades.
+    const ckpts = Array.isArray(runtimeCkpt.recent) ? runtimeCkpt.recent : [];
+    if (ckpts.length) {
+      const crows = ckpts.slice(0, 8).map((c) => `<tr><td><b>${esc(c.sessionKey || "—")}</b><br><small>${esc(c.harness || "—")}</small></td><td>${esc(c.status || "—")} · attempts ${c.attempts ?? 0}</td><td>${esc(c.summary || "—")}</td><td>${esc(c.updatedAt ? new Date(Number(c.updatedAt)).toLocaleString() : "—")}</td></tr>`).join("");
+      $("harnessRuntimeCheckpointTable").innerHTML = `<div class="sub" style="margin-top:10px">持久检查点（最近 ${Math.min(8, ckpts.length)}/${runtimeCkpt.total ?? ckpts.length}：原生 session/load 失败时带 resumeDegraded 续接）</div><div class="bp-wrap"><table class="bp-table"><thead><tr><th>会话</th><th>状态</th><th>进展摘要</th><th>更新时间</th></tr></thead><tbody>${crows}</tbody></table></div>`;
+    } else {
+      $("harnessRuntimeCheckpointTable").innerHTML = "";
     }
     const degraded = [];
     if (cb.available === false) degraded.push("契约审计不可用：" + (cb.reason || "unknown"));

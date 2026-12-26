@@ -74,3 +74,60 @@ node scripts/probe-acp-session-load.mjs
 ```
 
 已知边界：`scripts/acp-cdp-bridge.mjs` 声明 `loadSession:false`，CDP 无原生会话恢复，本轮只在运行时装配中如实声明会话能力，不伪造 CDP 续接；跨 harness 长期记忆仍走 `harness-memory-contract/1`。
+
+## 5. 第二轮收口：真实强制、账本绑定与可恢复执行闭环（2026-12-26）
+
+第一轮把“能力/记忆持久层 + 临时沙箱装配 + 可恢复 ACP 会话”做成骨架；第二轮把 5 个缺口补成真实执行约束（对应 change `facet-runtime-enforcement-closure`、蓝图 v15 第十九条故事 `us-collab-runtime-enforcement-closure`）。
+
+### 5.1 能力账本绑定与复用闭环
+
+- 能力声明与 capability atom 新增可选 `ledgerId`（`CAPABILITY_DECL_KEYS` 约束），`capabilityAtomsFromManifest` / `normalizeCatalogAtoms` / `selected` 保留；`capabilitySetDigest` 仅在存在 `ledgerId` 时纳入，旧快照摘要保持兼容。
+- `lib/capability-runtime.js` `buildRuntimeAssembly` 新增 `ledgerCapabilities` / `requireLedgerReady` / `checkpoint`：按 `selected.ledgerId` → 账本 `id` 与 atom id 精确匹配 → `ledger.metadata.packAtomId` 绑定；被绑定能力必须 `ready`（否则 `RUNTIME_CAPABILITY_NOT_READY`）；带 `ledgerId` 但账本缺失或 `requireLedgerReady=true` 时未绑定报 `RUNTIME_CAPABILITY_NOT_BOUND`；无 `ledgerId` 且非严格模式进入 `unbound`，不破坏旧快照。
+- `persistentLayers.capability.ledger` 记录 `{schema:"runtime-ledger-binding/1", checked, required, total, bound, unbound, bindings[]}`；`persistentLayers.runtime.checkpoint` 记录 `{schema:"runtime-checkpoint-ref/1", ...}`，verify/summary/Markdown 均展示。
+- `lib/harness-layer-store.js` `saveRuntimeAssembly`：当 `ledger.checked && bindings.length>0` 时自动（幂等）调用 `recordCapabilityReuse`，`evidenceRef=runtime-assembly:<assemblyId>`、`outcome=reused`、`actor=runtime-assembly`；保存前检测账本漂移，能力不存在/非 ready 抛 `RUNTIME_LEDGER_DRIFT`。
+- HTTP `POST /api/harness/runtime/assemble` 与 `facet spec runtime assemble` 自动读取 store 能力账本（可用 `useLedger:false` / `--no-ledger` 关闭），并支持 `requireLedgerReady` 与 `checkpoint` 字段。
+
+### 5.2 沙箱边界实际强制（`lib/runtime-sandbox.js`，schema `sandbox-enforcement/1`）
+
+- **写入边界**：macOS 上 `workspaceWrites=task-cwd-only` / `hostWrites=forbidden` 通过 `sandbox-exec -p <profile>` 真实执行：`(allow default)(deny file-write*)(allow file-write* ...)` 仅放行任务 cwd（原路径 + realpath）、系统临时目录（`/private/tmp`、`/private/var/folders`）与 agent 运行状态目录（`.cache`、`.claude`、`.codex`、`.config`、`.local/share/doubao-native`、`.local/state`、`.npm`、`Library/Application Support/{doubao_cli,doubao-cli,agent_infra,DoubaoWork}`、`Library/Caches/{doubao_cli,doubao-cli,agent_infra,Doubao}`、`Library/Logs/{doubao_cli,Doubao}`、`Library/Keychains`、`Library/.iphonems`、`~/Doubao`、`~/DoubaoWork`，仅存在的目录加入）。
+- **环境边界**：`secrets=by-reference` 时过滤凭证样式环境变量（名称匹配 `API_KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|PRIVATE_KEY|ACCESS_KEY|AUTH`），保留安全白名单（PATH/HOME/TMPDIR/LANG/LC_*/XDG_*/代理/证书等）以及枚举的 `secretRefs` / `envAllowlist` 和显式 `agent.env` / `credential.env` 绑定。注意：**不是全量白名单**，非凭证类环境变量仍会透传，文档与实现保持一致；要做严格白名单需显式列 `envAllowlist`。
+- **cwd 边界**：`assertSandboxCwd` 要求绝对路径；逃逸 `workspaceRoot` 抛 `SANDBOX_CWD_ESCAPE`。
+- **网络边界**：当前只声明并按 `declared-allowlist-audit-only` 审计，`policy.network.enforced=false`，**尚未做 OS 级出站拦截**，不得宣称已拦截。
+- `facet/cli/facet.js` `openAcpSession` 新增 `sandbox` 参数：编译 policy → 过滤 env → `buildSandboxSpawnSpec` 包装 command/args/env 注入 `spawnSpec`；无 sandbox 参数时行为保持不变；返回 `sandboxEnforcement` 摘要。
+- 真实探针 `node scripts/probe-acp-sandbox.mjs`：本机 doubao ACP 2.41.1 在 `darwin:sandbox-exec` + allowlist env 下 `initialize` 成功并 `end_turn` 输出「沙箱」，`/tmp/probe-acp-sandbox.json` 记录 `workspaceWrites=os-sandbox`、`hostWrites=os-sandbox`、`secrets=env-allowlist`。沙箱测试：`test/runtime-closure-pg.test.mjs` 实测 cwd 写入成功、HOME 非状态目录写入被拒（非零退出、文件不存在）、cwd 逃逸报 `SANDBOX_CWD_ESCAPE`。
+
+### 5.3 每回合审计、检查点、租约与幂等（共享 PG `facet`）
+
+新增 4 表与 CRUD（`lib/harness-layer-store.js`）：
+
+| 表 | 作用 | 关键字段 |
+| --- | --- | --- |
+| `harness_runtime_executions` | 每次 attempt 的 turn 运行审计 | `execution_id`（`rte:<hash(tenant,project,assemblyId,sessionKey,taskId,attempt)>`）、assembly/session/harness/attempt/status、resumed、resume_degraded、recovered、error、metadata |
+| `harness_runtime_checkpoints` | 每个 sessionKey 的持久检查点 | `checkpoint_key`、session_key/session_id/harness/assembly_id、status、attempts、last_turn_key、summary、state（含 `lastPromptSummary`/`lastOutputSummary`） |
+| `harness_runtime_leases` | 同会话单写者租约 | `lease_key`、session_key/harness、holder、expires_at；`acquireRuntimeLease` 条件更新仅当过期或同 holder 可获取 |
+| `harness_runtime_turns` | 回合幂等账本 | `turn_key`、task_id/assembly_id、fingerprint、status（started/completed/failed）、attempt、result |
+
+`facet/cli/work-session.mjs` 真实接入：
+
+- 打开会话：优先 `opts.runtimeAuditStore`，其次 `opts.harnessLayerStore`（需具备 `saveRuntimeAssembly`+`saveRuntimeExecution`），否则仅在配置了 PG env（`FACET_NARRATIVE_DATABASE_URL`/`TIDE_PG_*`）时创建并 `ensureSchema`；无 PG 时自动跳过（`FACET_RUNTIME_AUDIT=0` 可显式关闭）。
+- 租约：按 `baseSessionKey` 申请（TTL 900s，holder=`task:<taskId|baseKey>`）；被占用时派生确定性 `forkKey = baseSessionKey#lane-<8hex>`，`leaseMeta` 记录 `baseKey/effectiveKey/lane/acquired/contendedBy/holder`，`stop()` 时释放自己持有的租约。
+- 检查点注入：打开时读取上次 `getRuntimeCheckpoint`，将检查点摘要（含上次 prompt/output 摘要、attempts、resumed/resumeDegraded）追加到 systemPrompt；成功 turn 后写回检查点。
+- 回合生命周期 `attachRuntimeLifecycle`：计算 `fingerprint=shortHash({taskId,sessionKey,harness,prompt})`、`turnKey`；已 `completed` 且 fingerprint 相同则直接返回持久结果并标 `idempotentReplay:true, resumed:"idempotent-replay"`，不调用 ACP turn、不重复副作用；`started` 但无完成结果标 `replayedInterrupted`；`failed` 可重新执行；**抛异常/失败绝不写 completed**；成功记录 checkpoint；每次写 execution 审计（`metadata` 含 `turnKey`/`fingerprint`/`idempotentReplay`/`replayedInterrupted`/`sandboxEnforcement`/`ledger` 摘要等）。
+- 执行器重试：`createSessionHarnessExecutor` 每次 attempt 带 `attempt` 重开同一 sessionId，成功恢复条目标 `recovered=true`；`resumeDegraded` / `resumeError` 进入 facts/evidence 与运行审计。
+
+### 5.4 ACP 原生恢复降级兜底
+
+`agent-runner/harness/acp.js` `#ensureSession` 在普通 lane（非 flotilla）遇到以下情况时标 `resumeDegraded=true` 与 `resumeError`，turn 结果携带：agent 不声明 `session/load` 且没有可用恢复；`session/load` 与 `session/resume` 都失败后回落 `session/new`（`resumed:"new"`）。flotilla lane 仍抛 `SessionResumeRequiredError`，行为不变。
+
+### 5.5 可见面：HTTP / CLI / 看板
+
+- HTTP（`facet/harness-routes.js`）：`GET/POST /api/harness/runtime/executions`、`GET /api/harness/runtime/executions/:id`、`GET /api/harness/runtime/checkpoints`、`GET /api/harness/runtime/leases`、`GET /api/harness/runtime/turns`；overview 增 `runtimeExecutions:{total,recent}`、`runtimeCheckpoints:{total,recent}`、`runtimeLeases:{total,active,recent}`。
+- CLI（`facet/cli/spec-commands.mjs`）：`facet spec runtime executions|execution --id|checkpoints|leases|turns`，支持 `--tenant/--project/--session-key/--task-id/--status/--goal/--limit`。
+- 看板（`facet/web/public/observability.html#harness-layer`）：新增「运行执行」「检查点」pill/卡片与表格；运行装配表展示 ledger bound/unbound、checkpoint、sandbox enforcement；执行/检查点表展示 assembly/session/task/attempt/status/resumeDegraded/recovered 等字段。
+
+### 5.6 测试与容量
+
+- 新测试 `test/runtime-closure-pg.test.mjs`（5 项）：env 凭证过滤；macOS sandbox-exec 越界写拒绝；cwd 逃逸；能力账本绑定 ready/draft/strict 与自动幂等复用；真实 PG 运行时生命周期（审计/检查点/幂等重放/并发 fork lane/租约释放）。
+- 扩展：`test/harness-runtime-pg.test.mjs`（HTTP/CLI 运行审计读面，2 项）、`facet/observability-html.test.mjs`（7 项）；`test/acp-session-continuity.test.mjs`（3 项）。
+- 手工作为真实探针：`node scripts/probe-acp-sandbox.mjs`、`node scripts/probe-acp-session-load.mjs`。
+- 契约：`node scripts/tide-audit-contract.mjs --blueprint long-term-collaboration --ledger --strict` → `ok:true, openGateFailures:0, archivedDebt:0`；能力种子 `node scripts/seed-harness-capabilities.mjs --json` → 20 个能力全部 ready（tenant `default`），新增 4 个复用事件。

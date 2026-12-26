@@ -1,0 +1,80 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-runtime-enforcement-closure
+    files:
+      - packages/facet-kernel/src/capability-assembly.js
+      - lib/capability-runtime.js
+      - lib/harness-layer-store.js
+    acceptance:
+      - id: runtime-ledger-binding-green
+        kind: command-succeeds
+        command: node --test test/runtime-closure-pg.test.mjs
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-runtime-enforcement-closure
+    files:
+      - lib/runtime-sandbox.js
+      - facet/cli/facet.js
+      - scripts/probe-acp-sandbox.mjs
+    acceptance:
+      - id: runtime-sandbox-enforced-green
+        kind: command-succeeds
+        command: node --test test/runtime-closure-pg.test.mjs
+    cls: codeable
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-runtime-enforcement-closure
+    files:
+      - lib/harness-layer-store.js
+      - facet/harness-routes.js
+      - facet/cli/spec-commands.mjs
+      - facet/web/public/observability.html
+    acceptance:
+      - id: runtime-audit-surface-green
+        kind: command-succeeds
+        command: node --test test/harness-runtime-pg.test.mjs facet/observability-html.test.mjs
+    cls: codeable
+  - id: "2.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-runtime-enforcement-closure
+    files:
+      - facet/cli/work-session.mjs
+      - facet/cli/work-commands.mjs
+      - packages/facet-kernel/src/work.js
+    acceptance:
+      - id: runtime-lifecycle-green
+        kind: command-succeeds
+        command: node --test test/runtime-closure-pg.test.mjs test/acp-session-continuity.test.mjs
+    cls: codeable
+  - id: "2.3"
+    kind: implement
+    role: tide-implementer
+    change: facet-runtime-enforcement-closure
+    files:
+      - agent-runner/harness/acp.js
+      - facet/cli/work-session.mjs
+    acceptance:
+      - id: runtime-degraded-resume-green
+        kind: command-succeeds
+        command: node --test test/acp-session-continuity.test.mjs
+    cls: codeable
+  - id: "3.1"
+    kind: docs
+    role: tide-implementer
+    change: facet-runtime-enforcement-closure
+    files:
+      - docs/capability-runtime.md
+      - product-blueprints/long-term-collaboration.yaml
+      - openspec/changes/archive/2026-12-26-facet-runtime-enforcement-closure/harness-contract.yaml
+      - openspec/changes/archive/2026-12-26-facet-runtime-enforcement-closure/acceptance.yaml
+    acceptance:
+      - id: runtime-contract-audit-green
+        kind: command-succeeds
+        command: node scripts/tide-audit-contract.mjs --blueprint long-term-collaboration --ledger --strict
+    cls: codeable

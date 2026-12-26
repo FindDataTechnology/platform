@@ -844,8 +844,9 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
         let capabilityContext = null;
         let narrativeContext = null;
         let runtimeAssembly = null;
+        let runtimeAudit = null;
         try {
-          const opened = await openSession(task);
+          const opened = await openSession(task, { attempt });
           if (isObject(opened) && opened.session) {
             session = opened.session;
             if (typeof opened.harness === "string" && opened.harness) harnessName = opened.harness;
@@ -853,6 +854,7 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
             if (isObject(opened.capabilityContext)) capabilityContext = opened.capabilityContext;
             if (isObject(opened.narrativeContext)) narrativeContext = opened.narrativeContext;
             if (isObject(opened.runtimeAssembly)) runtimeAssembly = opened.runtimeAssembly;
+            if (isObject(opened.runtimeAudit)) runtimeAudit = opened.runtimeAudit;
           } else {
             session = opened;
           }
@@ -866,6 +868,8 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
           const text = typeof result.text === "string" ? result.text : result.text == null ? "" : String(result.text);
           const hasError = result.error !== undefined && result.error !== null && result.error !== false;
           const resumed = typeof result.resumed === "string" && result.resumed ? result.resumed : null;
+          const resumeDegraded = result.resumeDegraded === true;
+          const resumeError = resumeDegraded ? (typeof result.resumeError === "string" && result.resumeError ? result.resumeError : "resume_failed") : null;
           // Success only on an explicit normal end (or a legacy handle that
           // reports no stopReason at all) with no error. `cancelled`, `error` and
           // any unknown terminal state fail closed.
@@ -878,6 +882,8 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
               harness: harnessName,
               ...(stopReason === null ? {} : { stopReason }),
               ...(resumed ? { resumed } : {}),
+              ...(resumeDegraded ? { resumeDegraded: true, resumeError } : {}),
+              ...(runtimeAudit ? { runtimeAudit } : {}),
               ...(capabilityContext ? { capabilityContext } : {}),
               ...(narrativeContext ? { narrativeContext } : {}),
               ...(runtimeAssembly ? { runtimeAssembly } : {}),
@@ -885,6 +891,8 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
             evidence: {
               stopReason,
               ...(resumed ? { resumed } : {}),
+              ...(resumeDegraded ? { resumeDegraded: true, resumeError } : {}),
+              ...(runtimeAudit ? { runtimeAudit } : {}),
               ...(capabilityContext ? { capabilityContext } : {}),
               ...(narrativeContext ? { narrativeContext } : {}),
               ...(runtimeAssembly ? { runtimeAssembly } : {}),

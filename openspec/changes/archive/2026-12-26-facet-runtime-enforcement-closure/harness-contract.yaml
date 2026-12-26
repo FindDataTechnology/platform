@@ -1,0 +1,70 @@
+schema: harness-contract/1
+stories:
+- us-collab-runtime-enforcement-closure
+capabilities:
+- id: cap.runtime-sandbox-enforced
+  mode: new
+  ref: lib/runtime-sandbox.js + facet/cli/facet.js + scripts/probe-acp-sandbox.mjs
+  tests:
+  - test/runtime-closure-pg.test.mjs
+- id: cap.runtime-ledger-binding
+  mode: new
+  ref: lib/capability-runtime.js + packages/facet-kernel/src/capability-assembly.js + lib/harness-layer-store.js#runtime_ledger_binding
+  tests:
+  - test/runtime-closure-pg.test.mjs
+- id: cap.runtime-lifecycle-audit
+  mode: new
+  ref: lib/harness-layer-store.js#harness_runtime_executions + facet/cli/work-session.mjs + facet/harness-routes.js + facet/cli/spec-commands.mjs + facet/web/public/observability.html
+  tests:
+  - test/runtime-closure-pg.test.mjs
+  - test/harness-runtime-pg.test.mjs
+  - facet/observability-html.test.mjs
+- id: cap.runtime-degraded-resume-checkpoint
+  mode: new
+  ref: agent-runner/harness/acp.js#resume-degraded + facet/cli/work-session.mjs#renderRuntimeCheckpointMarkdown
+  tests:
+  - test/acp-session-continuity.test.mjs
+  - test/runtime-closure-pg.test.mjs
+legacy:
+- id: legacy-capability-assembly
+  path: packages/facet-kernel/src/capability-assembly.js
+  adapter: 保留既有 skill/mcp/knowledge/tool 声明与 capability-set/1 校验；ledgerId 仅在声明提供时进入快照摘要，旧快照摘要保持兼容
+  characterization: test/capability-runtime.test.mjs
+- id: legacy-facet-openacp-sandbox
+  path: facet/cli/facet.js
+  adapter: 无 sandbox 参数时 openAcpSession 的 spawnSpec/env 行为保持不变；有 sandbox 时只包装 command/args/filtered env，不改 ACP 会话协议
+  characterization: test/acp-session-continuity.test.mjs
+- id: legacy-acp-adapter
+  path: agent-runner/harness/acp.js
+  adapter: 保留 session/load→resume→new 顺序与 flotilla 行为，仅追加 resumeDegraded/resumeError 事实字段
+  characterization: test/acp-session-continuity.test.mjs
+- id: legacy-session-executor
+  path: packages/facet-kernel/src/work.js
+  adapter: 保留 createSessionHarnessExecutor 成功/失败返回结构，仅透传 attempt 与 runtimeAudit/resumeDegraded 证据
+  characterization: test/acp-session-continuity.test.mjs
+- id: legacy-work-session-id
+  path: facet/cli/work-session.mjs
+  adapter: 保留 pack/persona/能力集/记忆注入顺序与稳定 sessionId 规则；仅追加租约/检查点/运行审计，冲突时用确定性 fork sessionKey；无 PG/无 runtime store 时安全跳过
+  characterization: test/acp-session-continuity.test.mjs
+- id: legacy-observability-harness
+  path: facet/web/public/observability.html
+  adapter: '保留既有 #harness-layer 面板，仅追加运行执行/检查点卡片与表格及装配表增强列'
+  characterization: facet/observability-html.test.mjs
+boundaries_acknowledged: true
+invariants:
+- id: inv-runtime-sandbox-enforced
+  text: 沙箱边界不是只声明：越出任务 cwd/临时目录/agent 状态目录的写入必须被 OS 沙箱拒绝；cwd 逃逸 workspaceRoot 必须报 SANDBOX_CWD_ESCAPE；凭证类环境变量默认不进入子进程
+  verified_by: test/runtime-closure-pg.test.mjs
+- id: inv-ledger-ready-binding
+  text: 能力 atom 绑定账本能力时以 ready 为运行前提；账本能力缺失/未就绪必须 fail-closed，保存装配成功后才记录复用事件
+  verified_by: test/runtime-closure-pg.test.mjs
+- id: inv-per-turn-audit-checkpoint
+  text: 每次执行 attempt 的 turn 必须写运行执行审计（assembly/session/attempt/resumed/resumeDegraded/recovered/错误）；成功回合必须更新持久检查点，跨进程原生恢复不可用时以检查点与记忆层兜底并显式标记降级
+  verified_by: test/runtime-closure-pg.test.mjs + test/harness-runtime-pg.test.mjs
+- id: inv-single-writer-lease-fork
+  text: 同一 tenant+project+sessionKey+harness 同时只允许一个 base lane holder；竞争第二会话必须派生 lane-<8hex> fork 并可审计，stop 时释放租约
+  verified_by: test/runtime-closure-pg.test.mjs
+- id: inv-idempotent-completed-turn
+  text: 已完成且 fingerprint 相同的回合必须返回持久结果并标 idempotent-replay，不重复执行副作用；抛出异常/失败的回合绝不能写成 completed
+  verified_by: test/runtime-closure-pg.test.mjs + test/acp-session-continuity.test.mjs
+non_goals_acknowledged: true

@@ -23,6 +23,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { workError } from "../../packages/facet-kernel/src/work.js";
 import { buildCapabilityContext } from "../../lib/capability-context.js";
 import {
@@ -611,6 +612,254 @@ async function resolveHarnessMemoryContextForTask(task, { env = process.env, opt
   }
 }
 
+function shortHash(value) {
+  return createHash("sha256").update(JSON.stringify(value ?? null)).digest("hex").slice(0, 16);
+}
+
+function isRuntimeAuditStore(store) {
+  return Boolean(store && typeof store.saveRuntimeAssembly === "function" && typeof store.saveRuntimeExecution === "function");
+}
+
+function runtimeAuditEnabled(env, opts = {}) {
+  if (env?.FACET_RUNTIME_AUDIT === "0") return false;
+  if (isRuntimeAuditStore(opts.runtimeAuditStore) || isRuntimeAuditStore(opts.harnessLayerStore)) return true;
+  return Boolean(env?.FACET_NARRATIVE_DATABASE_URL || env?.TIDE_PG_HOST || env?.TIDE_ALLOW_PG_IN_TESTS);
+}
+
+function summarizeText(value, max = 240) {
+  const s = String(value ?? "").replace(/\s+/g, " ").trim();
+  return s.length > max ? `${s.slice(0, Math.max(0, max - 1))}…` : s;
+}
+
+export function renderRuntimeCheckpointMarkdown(checkpoint) {
+  if (!checkpoint || checkpoint.status == null) return "";
+  const summary = summarizeText(checkpoint.summary, 400);
+  const lastOutput = summarizeText(checkpoint.state?.lastOutputSummary, 1200);
+  const lines = [
+    "## 运行时检查点（跨进程/跨机器兜底）",
+    "",
+    `- sessionKey：${checkpoint.sessionKey ?? "（无）"} · harness=${checkpoint.harness ?? "?"} · status=${checkpoint.status} · attempts=${checkpoint.attempts ?? 0}`,
+    `- 更新时间：${checkpoint.updatedAt ?? "?"}${checkpoint.assemblyId ? ` · 上次 assembly ${checkpoint.assemblyId}` : ""}`,
+    ...(summary ? [`- 上次进展摘要：${summary}`] : []),
+    ...(lastOutput ? [`- 上次成功回合输出摘要（截断）：${lastOutput}`] : []),
+    "- 约束：若本会话原生 session/load 恢复成功，本段仅用于核对上下文；若原生恢复降级（resumeDegraded），必须以此检查点和持久记忆层继续，不得假装从未执行过。",
+  ];
+  return lines.join("\n");
+}
+
+function normalTurnResult(raw) {
+  const result = raw && typeof raw === "object" ? raw : { text: raw };
+  const stopReason = result.stopReason ?? null;
+  const hasError = result.error !== undefined && result.error !== null && result.error !== false;
+  const normalEnd = stopReason === null || stopReason === undefined || stopReason === "end_turn";
+  return { result, stopReason, success: normalEnd && !hasError, hasError };
+}
+
+function errorTextOf(result) {
+  if (!result || result.error == null || result.error === false) return null;
+  return typeof result.error === "string" ? result.error : (result.error?.message || JSON.stringify(result.error));
+}
+
+/**
+ * Attach the per-turn runtime ledger to an opened ACP session:
+ *   · turn idempotency: same task+prompt that already completed is returned from
+ *     the persisted turn ledger instead of re-running side effects;
+ *   · per-attempt execution audit row (assembly/session/attempt/resume/degraded);
+ *   · checkpoint write after a successful turn so a later degraded resume
+ *     (session/load unavailable) still carries the last progress;
+ *   · lease release + owned-store close on stop.
+ */
+function attachRuntimeLifecycle(session, {
+  store = null,
+  ownsStore = false,
+  tenantId = "default",
+  projectId = "default",
+  goal = null,
+  taskId = null,
+  changeId = null,
+  assemblyId = null,
+  sessionKey = null,
+  sessionId = null,
+  harness = "unknown",
+  attempt = 1,
+  lease = null,
+  runtimeAssembly = null,
+} = {}) {
+  if (!session || typeof session.turn !== "function") return session;
+  const leaseState = lease ? { ...lease } : null;
+  const wrapper = {
+    ...session,
+    async turn(prompt, options = {}) {
+      if (!store || !sessionKey) return session.turn(prompt, options);
+      const promptText = String(prompt ?? "");
+      const fingerprint = shortHash({ taskId, sessionKey, harness, prompt: promptText });
+      const turnKey = `turn:${shortHash({ tenantId, projectId, sessionKey, taskId, prompt: promptText })}`;
+      let prior = null;
+      let auditError = null;
+      try {
+        prior = await store.reserveRuntimeTurn({
+          turnKey,
+          tenantId,
+          projectId,
+          sessionKey,
+          taskId,
+          assemblyId,
+          fingerprint,
+          attempt,
+        });
+      } catch (err) {
+        auditError = err?.message || String(err);
+      }
+      if (prior && prior.status === "completed" && prior.fingerprint === fingerprint && prior.result) {
+        try {
+          await store.saveRuntimeExecution({
+            tenantId,
+            projectId,
+            goal,
+            taskId,
+            changeId,
+            assemblyId,
+            sessionKey,
+            sessionId,
+            harness,
+            attempt,
+            status: "idempotent_replay",
+            resumed: "idempotent-replay",
+            metadata: { turnKey, idempotentReplay: true, assemblyId, sandbox: runtimeAssembly?.sandboxEnforcement ?? null, ledger: runtimeAssembly?.ledger ?? null },
+          });
+        } catch { /* audit is best-effort; replay is still the safe action */ }
+        return {
+          ...prior.result,
+          resumed: "idempotent-replay",
+          idempotentReplay: true,
+          runtimeAudit: { turnKey, idempotentReplay: true, replayedInterrupted: false, auditError },
+        };
+      }
+      const replayedInterrupted = prior?.status === "started";
+      if (prior && prior.status === "failed") {
+        // Re-arm the same turn key for the retry attempt.
+        try {
+          await store.reserveRuntimeTurn({ turnKey, tenantId, projectId, sessionKey, taskId, assemblyId, fingerprint, attempt });
+        } catch { /* keep going */ }
+      }
+      let raw;
+      let thrown = null;
+      try {
+        raw = await session.turn(prompt, options);
+      } catch (err) {
+        thrown = err;
+      }
+      const { result, success: rawSuccess } = normalTurnResult(raw ?? {});
+      // A thrown harness failure must never be recorded as a completed turn,
+      // otherwise a retry with the same task/prompt would replay an empty
+      // "completed" result instead of re-running the ACP attempt.
+      const success = !thrown && rawSuccess;
+      const errorText = thrown ? (thrown?.message || String(thrown)) : errorTextOf(result);
+      const status = success ? "completed" : "failed";
+      const resumeDegraded = result?.resumeDegraded === true || thrown?.resumeDegraded === true;
+      const resumed = typeof result?.resumed === "string" ? result.resumed : null;
+      let checkpointSaved = false;
+      try {
+        await store.completeRuntimeTurn(turnKey, {
+          status,
+          attempt,
+          error: errorText,
+          result: success ? result : null,
+        });
+        await store.saveRuntimeExecution({
+          tenantId,
+          projectId,
+          goal,
+          taskId,
+          changeId,
+          assemblyId,
+          sessionKey,
+          sessionId,
+          harness,
+          attempt,
+          status: success ? "succeeded" : (result?.cancelled || thrown?.cancelled ? "cancelled" : "failed"),
+          resumed,
+          resumeDegraded,
+          recovered: attempt > 1 && success,
+          error: errorText,
+          metadata: {
+            turnKey,
+            fingerprint,
+            replayedInterrupted,
+            idempotentReplay: false,
+            assemblyId,
+            sandbox: runtimeAssembly?.sandboxEnforcement ?? null,
+            ledger: runtimeAssembly?.ledger ?? null,
+            ...(auditError ? { auditError } : {}),
+          },
+        });
+        if (success) {
+          await store.saveRuntimeCheckpoint({
+            tenantId,
+            projectId,
+            sessionKey,
+            sessionId,
+            harness,
+            assemblyId,
+            status: "succeeded",
+            attempts: attempt,
+            lastTurnKey: turnKey,
+            summary: summarizeText(result?.text, 240),
+            state: {
+              lastTaskId: taskId,
+              lastTurnKey: turnKey,
+              attempts: attempt,
+              resumed,
+              resumeDegraded,
+              lastPromptSummary: summarizeText(promptText, 800),
+              lastOutputSummary: summarizeText(result?.text, 4000),
+            },
+          });
+          checkpointSaved = true;
+        }
+      } catch (err) {
+        auditError = err?.message || String(err);
+      }
+      if (thrown) {
+        if (thrown && typeof thrown === "object") {
+          thrown.runtimeAudit = { turnKey, checkpointSaved, replayedInterrupted, auditError };
+        }
+        throw thrown;
+      }
+      return {
+        ...result,
+        ...(success ? {} : { error: result.error ?? errorText ?? "turn failed" }),
+        runtimeAudit: { turnKey, checkpointSaved, replayedInterrupted, idempotentReplay: false, auditError },
+      };
+    },
+    async stop() {
+      let stopError = null;
+      try {
+        await session.stop();
+      } catch (err) {
+        stopError = err;
+      } finally {
+        if (store && leaseState && typeof store.releaseRuntimeLease === "function") {
+          try {
+            await store.releaseRuntimeLease({
+              tenantId,
+              projectId,
+              sessionKey: leaseState.sessionKey,
+              harness,
+              holder: leaseState.holder,
+            });
+          } catch { /* best-effort lease release */ }
+        }
+        if (ownsStore && store && typeof store.close === "function") {
+          try { await store.close(); } catch { /* best-effort */ }
+        }
+      }
+      if (stopError) throw stopError;
+    },
+  };
+  return wrapper;
+}
+
 /**
  * Open a real ACP session for one work task:
  *   session.turn(prompt, { taskId }) → { text, stopReason, usage }
@@ -688,11 +937,6 @@ export async function openWorkHarnessSession(task, opts = {}) {
     );
   }
 
-  const sessionKey = nonEmptyString(cardInput.sessionKey) ?? nonEmptyString(opts.sessionKey) ?? null;
-  const stableSessionId = sessionKey
-    ? `facet-goal-${sessionKey.replace(/[^A-Za-z0-9._:-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48)}-${agent.harness}`
-    : null;
-  const sessionId = stableSessionId ?? `facet-work-${task?.id ?? "task"}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   // Focused capability context: when the card carries an assembled
   // capability-set/1 snapshot, build the selected-only prompt and hand it to
   // the ACP session (meta systemPrompt for claude/acp; promptPrefix for
@@ -743,17 +987,115 @@ export async function openWorkHarnessSession(task, opts = {}) {
     systemPrompt = systemPrompt ? `${systemPrompt}\n\n${harnessMemory.markdown}` : harnessMemory.markdown;
     if (capabilityContext) capabilityContext.promptChars = systemPrompt.length;
   }
+  const attempt = Math.max(1, Math.floor(Number(opts.attempt) || 1));
+  const tenantId = String(cardInput.tenantId ?? env?.FACET_HARNESS_TENANT_ID ?? env?.FACET_COLLAB_TENANT_ID ?? "default").trim() || "default";
+  const projectId = String(cardInput.projectId ?? env?.FACET_HARNESS_PROJECT_ID ?? "default").trim() || "default";
+  const taskId = task?.id ?? task?.taskId ?? null;
+  const baseSessionKey = nonEmptyString(cardInput.sessionKey) ?? nonEmptyString(opts.sessionKey) ?? null;
+  let runtimeStore = isRuntimeAuditStore(opts.runtimeAuditStore)
+    ? opts.runtimeAuditStore
+    : (isRuntimeAuditStore(opts.harnessLayerStore) ? opts.harnessLayerStore : null);
+  let ownsRuntimeStore = false;
+  if (!runtimeStore && runtimeAuditEnabled(env, opts)) {
+    try {
+      runtimeStore = createHarnessLayerStore({ env });
+      await runtimeStore.ensureSchema();
+      ownsRuntimeStore = true;
+    } catch {
+      runtimeStore = null;
+      ownsRuntimeStore = false;
+    }
+  }
+  // Same-goal concurrency: one writer for the base session key; a second
+  // concurrent task gets a deterministic fork lane (keyed by task) so it never
+  // collides on the base ACP session id. Retries of that task reuse its lane.
+  let effectiveSessionKey = baseSessionKey;
+  let lease = null;
+  let leaseMeta = null;
+  if (runtimeStore && baseSessionKey) {
+    const holder = `task:${taskId ?? baseSessionKey}`;
+    try {
+      const baseRes = await runtimeStore.acquireRuntimeLease({
+        tenantId,
+        projectId,
+        sessionKey: baseSessionKey,
+        harness: agent.harness,
+        holder,
+        ttlMs: 900_000,
+      });
+      if (baseRes.acquired) {
+        lease = { sessionKey: baseSessionKey, holder };
+        leaseMeta = { baseKey: baseSessionKey, effectiveKey: baseSessionKey, lane: "base", acquired: true, holder };
+      } else {
+        const laneSuffix = shortHash({ sessionKey: baseSessionKey, taskId: taskId ?? "no-task", harness: agent.harness }).slice(0, 8);
+        const forkKey = `${baseSessionKey}#lane-${laneSuffix}`;
+        const forkRes = await runtimeStore.acquireRuntimeLease({
+          tenantId,
+          projectId,
+          sessionKey: forkKey,
+          harness: agent.harness,
+          holder,
+          ttlMs: 900_000,
+        });
+        effectiveSessionKey = forkKey;
+        if (forkRes.acquired) lease = { sessionKey: forkKey, holder };
+        leaseMeta = {
+          baseKey: baseSessionKey,
+          effectiveKey: forkKey,
+          lane: "fork",
+          acquired: forkRes.acquired === true,
+          contendedBy: baseRes.lease?.holder ?? null,
+          holder,
+        };
+      }
+    } catch (err) {
+      leaseMeta = { baseKey: baseSessionKey, effectiveKey: baseSessionKey, lane: "base", acquired: false, holder, error: err?.message || String(err) };
+    }
+  }
+  const sessionKey = effectiveSessionKey;
+  const stableSessionId = sessionKey
+    ? `facet-goal-${sessionKey.replace(/[^A-Za-z0-9._:-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48)}-${agent.harness}`
+    : null;
+  const sessionId = stableSessionId ?? `facet-work-${task?.id ?? "task"}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const cleanupRuntimeStore = async () => {
+    if (runtimeStore && lease) {
+      try {
+        await runtimeStore.releaseRuntimeLease({ tenantId, projectId, sessionKey: lease.sessionKey, harness: agent.harness, holder: lease.holder });
+      } catch { /* best-effort */ }
+    }
+    if (ownsRuntimeStore && runtimeStore) {
+      try { await runtimeStore.close(); } catch { /* best-effort */ }
+    }
+  };
+  let ledgerCapabilities = null;
+  let priorCheckpoint = null;
+  if (runtimeStore) {
+    try { ledgerCapabilities = await runtimeStore.listCapabilities({ tenantId, limit: 500 }); } catch { ledgerCapabilities = null; }
+    if (sessionKey) {
+      try { priorCheckpoint = await runtimeStore.getRuntimeCheckpoint({ tenantId, projectId, sessionKey, harness: agent.harness }); } catch { priorCheckpoint = null; }
+    }
+  }
+
   // Persistent capability layer + persistent memory layer → ephemeral runtime
   // assembly. The capability snapshot comes from the card (or the goal card's
   // prebuilt assembly); the memory layer is the live harness memory pack just
-  // resolved for this harness/scope. A tampered snapshot fails closed here.
+  // resolved for this harness/scope. A tampered snapshot, an unready ledger
+  // binding, or a cwd escaping the workspace fails closed here.
   let runtimeAssembly = null;
   const baseAssembly = task?.card?.input?.runtimeAssembly && typeof task.card.input.runtimeAssembly === "object"
     ? task.card.input.runtimeAssembly
     : null;
   const capForAssembly = task?.card?.capabilitySet ?? baseAssembly?.capabilitySet ?? null;
+  const changeId = cardInput.changeId ?? task?.card?.input?.goalLoop?.changeId ?? null;
   if (capForAssembly) {
     try {
+      const boundaryBase = { ...(baseAssembly?.runtime?.boundary ?? {}) };
+      delete boundaryBase.enforcement;
+      const secretRefs = [...new Set([
+        ...(Array.isArray(boundaryBase.secretRefs) ? boundaryBase.secretRefs : []),
+        ...String(env?.FACET_SANDBOX_SECRET_REFS ?? "").split(",").map((x) => x.trim()).filter(Boolean),
+      ])];
+      const workspaceRoot = nonEmptyString(cardInput.workspaceRoot) ?? cwd;
       runtimeAssembly = buildRuntimeAssembly({
         goal: capForAssembly.goal,
         role: baseAssembly?.role ?? capForAssembly.role ?? null,
@@ -764,13 +1106,24 @@ export async function openWorkHarnessSession(task, opts = {}) {
           resumable: true,
           maxAttempts: Number(cardInput.harnessRetry?.maxAttempts) || 7,
         },
-        sandbox: baseAssembly?.runtime?.boundary ?? {},
-        tenantId: cardInput.tenantId ?? env?.FACET_HARNESS_TENANT_ID ?? env?.FACET_COLLAB_TENANT_ID ?? "default",
-        projectId: cardInput.projectId ?? env?.FACET_HARNESS_PROJECT_ID ?? "default",
-        taskId: task?.id ?? task?.taskId ?? null,
-        changeId: cardInput.changeId ?? task?.card?.input?.goalLoop?.changeId ?? null,
+        sandbox: {
+          ...boundaryBase,
+          cwd,
+          workspaceRoot,
+          ...(secretRefs.length ? { secretRefs } : {}),
+          ...(env?.FACET_SANDBOX_OS === "0" ? { allowOsSandbox: false } : {}),
+        },
+        ledgerCapabilities,
+        requireLedgerReady: env?.FACET_RUNTIME_REQUIRE_LEDGER === "1",
+        checkpoint: priorCheckpoint,
+        tenantId,
+        projectId,
+        taskId,
+        changeId,
       });
+      if (runtimeStore) await runtimeStore.saveRuntimeAssembly(runtimeAssembly, { tenantId, projectId });
     } catch (err) {
+      await cleanupRuntimeStore();
       throw workError(
         err?.code ?? "RUNTIME_ASSEMBLY_INVALID",
         `RUNTIME_ASSEMBLY_INVALID: ${err?.message ?? String(err)} — session not opened`,
@@ -779,6 +1132,11 @@ export async function openWorkHarnessSession(task, opts = {}) {
     const runtimeMarkdown = renderRuntimeAssemblyMarkdown(runtimeAssembly);
     if (runtimeMarkdown) {
       systemPrompt = systemPrompt ? `${systemPrompt}\n\n${runtimeMarkdown}` : runtimeMarkdown;
+      if (capabilityContext) capabilityContext.promptChars = systemPrompt.length;
+    }
+    const checkpointMarkdown = priorCheckpoint ? renderRuntimeCheckpointMarkdown(priorCheckpoint) : "";
+    if (checkpointMarkdown) {
+      systemPrompt = systemPrompt ? `${systemPrompt}\n\n${checkpointMarkdown}` : checkpointMarkdown;
       if (capabilityContext) capabilityContext.promptChars = systemPrompt.length;
     }
   }
@@ -802,32 +1160,91 @@ export async function openWorkHarnessSession(task, opts = {}) {
     seenMcp.add(key);
     mcpRows.push(row);
   }
-  const opened = await openAcpSession({
-    work: cwd,
-    credential,
-    model,
-    sessionId,
-    harness: agent.harness,
-    agent,
-    ...(combinedSystemPrompt ? { systemPrompt: combinedSystemPrompt } : {}),
-    ...(mcpRows.length ? { mcpServers: mcpRows } : {}),
-  });
+  let opened = null;
+  try {
+    opened = await openAcpSession({
+      work: cwd,
+      credential,
+      model,
+      sessionId,
+      harness: agent.harness,
+      agent,
+      ...(combinedSystemPrompt ? { systemPrompt: combinedSystemPrompt } : {}),
+      ...(mcpRows.length ? { mcpServers: mcpRows } : {}),
+      ...(runtimeAssembly
+        ? {
+          sandbox: {
+            boundary: runtimeAssembly.runtime.boundary,
+            workspaceRoot: cwd,
+            ...(env?.FACET_SANDBOX_OS === "0" ? { allowOsSandbox: false } : {}),
+          },
+        }
+        : {}),
+    });
+  } catch (err) {
+    await cleanupRuntimeStore();
+    throw err;
+  }
   if (!opened) {
+    await cleanupRuntimeStore();
     throw workError("NO_EXECUTOR", `no ACP agent available for harness '${agent.harness}'`);
   }
-  const promptPrefix = systemPrompt && !ACP_HONORS_META_SYSTEM_PROMPT.has(agent.harness) ? systemPrompt : null;
-  return {
-    session: deliverPackPersona(opened.session, {
-      systemPrompt: packPersonaPrompt,
+  const runtimeAssemblyForAudit = runtimeAssembly
+    ? {
+      ...runtimeAssemblySummary(runtimeAssembly),
+      ...(opened.sandboxEnforcement || runtimeAssembly.runtime?.boundary?.enforcement
+        ? { sandboxEnforcement: opened.sandboxEnforcement ?? runtimeAssembly.runtime?.boundary?.enforcement }
+        : {}),
+    }
+    : null;
+  const runtimeAudit = (runtimeStore || runtimeAssembly)
+    ? {
+      assemblyId: runtimeAssembly?.assemblyId ?? null,
+      digest: runtimeAssembly?.digest ?? null,
+      sessionKey: sessionKey ?? null,
+      sessionId: opened.sessionId,
       harness: agent.harness,
-    }),
+      attempt,
+      ledger: runtimeAssemblyForAudit?.ledger ?? null,
+      sandboxEnforcement: runtimeAssemblyForAudit?.sandboxEnforcement ?? null,
+      lease: leaseMeta,
+      checkpointAttached: Boolean(priorCheckpoint),
+      degradedResumeFallback: Boolean(priorCheckpoint),
+    }
+    : null;
+  const promptPrefix = systemPrompt && !ACP_HONORS_META_SYSTEM_PROMPT.has(agent.harness) ? systemPrompt : null;
+  const baseSession = deliverPackPersona(opened.session, {
+    systemPrompt: packPersonaPrompt,
+    harness: agent.harness,
+  });
+  const wrappedSession = attachRuntimeLifecycle(baseSession, {
+    store: runtimeStore,
+    ownsStore: ownsRuntimeStore,
+    tenantId,
+    projectId,
+    goal: runtimeAssembly?.goal ?? capForAssembly?.goal ?? null,
+    taskId,
+    changeId,
+    assemblyId: runtimeAssembly?.assemblyId ?? null,
+    sessionKey: sessionKey ?? null,
+    sessionId: opened.sessionId,
+    harness: agent.harness,
+    attempt,
+    lease,
+    runtimeAssembly: runtimeAssemblyForAudit,
+  });
+  return {
+    session: wrappedSession,
     harness: agent.harness,
     agent: opened.agent,
     sessionId: opened.sessionId,
     ...(sessionKey ? { sessionKey } : {}),
+    ...(attempt > 1 ? { attempt } : {}),
+    ...(leaseMeta ? { sessionLane: leaseMeta.lane, lease: leaseMeta } : {}),
     ...(capabilityContext ? { capabilityContext } : {}),
     ...(narrativeContextRef ? { narrativeContext: narrativeContextRef } : {}),
-    ...(runtimeAssembly ? { runtimeAssembly: runtimeAssemblySummary(runtimeAssembly) } : {}),
+    ...(runtimeAssemblyForAudit ? { runtimeAssembly: runtimeAssemblyForAudit } : {}),
+    ...(runtimeAudit ? { runtimeAudit } : {}),
     ...(harnessMemory ? { harnessMemory: harnessMemory.summary } : {}),
     ...(promptPrefix ? { promptPrefix } : {}),
     ...(packContext

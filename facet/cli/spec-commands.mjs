@@ -22,6 +22,11 @@
 //   facet spec runtime assemble --file <assembly-input.json> [--tenant <id>] [--project <id>]
 //   facet spec runtime list [--goal <text>] [--session-key <key>] [--limit N]
 //   facet spec runtime show --id <assemblyId> [--verify]
+//   facet spec runtime executions [--session-key <key>] [--task-id <id>] [--status <s>] [--limit N]
+//   facet spec runtime execution --id <executionId>
+//   facet spec runtime checkpoints [--session-key <key>] [--limit N]
+//   facet spec runtime leases [--session-key <key>] [--limit N]
+//   facet spec runtime turns [--session-key <key>] [--task-id <id>] [--limit N]
 //
 // Output: one JSON document per call (or markdown when --format md).
 // PG-only: shared 5432 instance, FACET_NARRATIVE_DATABASE_URL / TIDE_PG_*.
@@ -69,6 +74,11 @@ export const SPEC_USAGE = [
   "  runtime assemble --file <assembly-input.json>   (capability 持久层 + memory 持久层 → 运行时沙箱装配)",
   "  runtime list [--goal <text>] [--session-key <key>] [--limit N]",
   "  runtime show --id <assemblyId> [--verify]",
+  "  runtime executions [--session-key <key>] [--task-id <id>] [--status <s>] [--limit N]",
+  "  runtime execution --id <executionId>",
+  "  runtime checkpoints [--session-key <key>] [--limit N]",
+  "  runtime leases [--session-key <key>] [--limit N]",
+  "  runtime turns [--session-key <key>] [--task-id <id>] [--limit N]",
   "",
   "common options: --tenant <id>  --project <id>  --scope <scope>  --url <postgres-url>  --format json|md",
 ].join("\n");
@@ -453,22 +463,29 @@ async function cmdRuntime(flags, rest) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw Object.assign(new Error("assembly input must be a JSON object"), { code: "USAGE" });
     const tenantId = String(flags.tenant ?? raw.tenantId ?? "default").trim() || "default";
     const projectId = String(flags.project ?? raw.projectId ?? "default").trim() || "default";
-    const assembly = buildRuntimeAssembly({
-      goal: flags.goal ?? raw.goal,
-      role: raw.role ?? null,
-      capabilitySet: raw.capabilitySet ?? raw.capability_set ?? null,
-      catalog: Array.isArray(raw.catalog) ? raw.catalog : null,
-      memory: raw.memory ?? null,
-      memoryPack: raw.memoryPack ?? raw.memory_pack ?? null,
-      permissions: Array.isArray(raw.permissions) ? raw.permissions : [],
-      sandbox: raw.sandbox && typeof raw.sandbox === "object" ? raw.sandbox : {},
-      session: raw.session && typeof raw.session === "object" ? raw.session : {},
-      tenantId,
-      projectId,
-      taskId: raw.taskId ?? raw.task_id ?? null,
-      changeId: raw.changeId ?? raw.change_id ?? null,
-    });
     return withStore({ url: flags.url ?? null }, async (store) => {
+      let ledgerCapabilities = Array.isArray(raw.ledgerCapabilities) ? raw.ledgerCapabilities : null;
+      if (!ledgerCapabilities && raw.useLedger !== false) {
+        try { ledgerCapabilities = await store.listCapabilities({ tenantId, limit: 500 }); } catch { ledgerCapabilities = null; }
+      }
+      const assembly = buildRuntimeAssembly({
+        goal: flags.goal ?? raw.goal,
+        role: raw.role ?? null,
+        capabilitySet: raw.capabilitySet ?? raw.capability_set ?? null,
+        catalog: Array.isArray(raw.catalog) ? raw.catalog : null,
+        memory: raw.memory ?? null,
+        memoryPack: raw.memoryPack ?? raw.memory_pack ?? null,
+        permissions: Array.isArray(raw.permissions) ? raw.permissions : [],
+        sandbox: raw.sandbox && typeof raw.sandbox === "object" ? raw.sandbox : {},
+        session: raw.session && typeof raw.session === "object" ? raw.session : {},
+        ledgerCapabilities,
+        requireLedgerReady: raw.requireLedgerReady === true || raw.require_ledger_ready === true,
+        checkpoint: raw.checkpoint && typeof raw.checkpoint === "object" ? raw.checkpoint : null,
+        tenantId,
+        projectId,
+        taskId: raw.taskId ?? raw.task_id ?? null,
+        changeId: raw.changeId ?? raw.change_id ?? null,
+      });
       const saved = await store.saveRuntimeAssembly(assembly, { tenantId, projectId });
       out({ ok: true, schema: "harness-layer-cli/1", assembly: saved, summary: runtimeAssemblySummary(saved), verification: verifyRuntimeAssembly(saved) });
       return 0;
@@ -495,6 +512,67 @@ async function cmdRuntime(flags, rest) {
       const assembly = await store.getRuntimeAssembly(id, { tenantId: flags.tenant ?? null, projectId: flags.project ?? null });
       if (!assembly) throw Object.assign(new Error(`runtime assembly 不存在：${id}`), { code: "RUNTIME_ASSEMBLY_NOT_FOUND" });
       out({ ok: true, schema: "harness-layer-cli/1", assembly, summary: runtimeAssemblySummary(assembly), verification: verifyRuntimeAssembly(assembly) });
+      return 0;
+    });
+  }
+  if (sub === "executions") {
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const executions = await store.listRuntimeExecutions({
+        tenantId: flags.tenant ?? null,
+        projectId: flags.project ?? null,
+        goal: flags.goal ?? null,
+        sessionKey: flags.sessionKey ?? flags["session-key"] ?? null,
+        taskId: flags.taskId ?? flags["task-id"] ?? null,
+        status: flags.status ?? null,
+        limit: Number(flags.limit ?? 50),
+      });
+      out({ ok: true, schema: "harness-layer-cli/1", count: executions.length, executions });
+      return 0;
+    });
+  }
+  if (sub === "execution") {
+    const id = flags.id;
+    if (!id) throw Object.assign(new Error("runtime execution 需要 --id <executionId>"), { code: "USAGE" });
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const execution = await store.getRuntimeExecution(id);
+      if (!execution) throw Object.assign(new Error(`runtime execution 不存在：${id}`), { code: "RUNTIME_EXECUTION_NOT_FOUND" });
+      out({ ok: true, schema: "harness-layer-cli/1", execution });
+      return 0;
+    });
+  }
+  if (sub === "checkpoints") {
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const checkpoints = await store.listRuntimeCheckpoints({
+        tenantId: flags.tenant ?? null,
+        projectId: flags.project ?? null,
+        sessionKey: flags.sessionKey ?? flags["session-key"] ?? null,
+        limit: Number(flags.limit ?? 50),
+      });
+      out({ ok: true, schema: "harness-layer-cli/1", count: checkpoints.length, checkpoints });
+      return 0;
+    });
+  }
+  if (sub === "leases") {
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const leases = await store.listRuntimeLeases({
+        tenantId: flags.tenant ?? null,
+        sessionKey: flags.sessionKey ?? flags["session-key"] ?? null,
+        limit: Number(flags.limit ?? 50),
+      });
+      out({ ok: true, schema: "harness-layer-cli/1", count: leases.length, leases });
+      return 0;
+    });
+  }
+  if (sub === "turns") {
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const turns = await store.listRuntimeTurns({
+        tenantId: flags.tenant ?? null,
+        projectId: flags.project ?? null,
+        sessionKey: flags.sessionKey ?? flags["session-key"] ?? null,
+        taskId: flags.taskId ?? flags["task-id"] ?? null,
+        limit: Number(flags.limit ?? 50),
+      });
+      out({ ok: true, schema: "harness-layer-cli/1", count: turns.length, turns });
       return 0;
     });
   }

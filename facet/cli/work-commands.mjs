@@ -252,7 +252,7 @@ async function buildContext({ flags, deps = {} } = {}) {
       });
     }
     if (availability?.available) {
-const openSession = deps.openSession ?? ((task) => {
+const openSession = deps.openSession ?? ((task, meta = {}) => {
         // A task that requires a project runs in THAT project's workspace on
         // this node; card input.cwd (explicit, absolute) still wins inside
         // openWorkHarnessSession, and a card with no project keeps --cwd.
@@ -265,6 +265,8 @@ const openSession = deps.openSession ?? ((task) => {
           cwd,
           config: deps.harnessConfig ?? null,
           acp: deps.acp ?? null,
+          attempt: meta?.attempt ?? 1,
+          ...(deps.harnessLayerStore ? { harnessLayerStore: deps.harnessLayerStore } : {}),
         });
       });
       // The duty executor owns the steward-duty capability; a generic harness

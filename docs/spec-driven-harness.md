@@ -38,7 +38,7 @@
 ```
 
 - 解析：`normalizeStoryContract(story.harness_contract)`；未声明 `harness_contract` 的故事不启用门禁。
-- 当前蓝图 v13 在 `long-term-collaboration.yaml` 声明 4 条故事：`us-collab-spec-harness-contract`、`us-collab-capability-ledger`、`us-collab-harness-memory-contract`、`us-collab-perspective-ledger`，共 11 个 required capabilities、6 个遗留触点、11 条不变量。
+- 当前蓝图 v15 在 `long-term-collaboration.yaml` 声明 19 条故事（其中 7 条带 `harness_contract`）；运行时能力/沙箱/会话续接/第二轮强制执行闭环分别由 `us-collab-capability-runtime`、`us-collab-acp-session-continuity`、`us-collab-runtime-enforcement-closure` 等故事与对应 change 契约承载。能力账本种子 20 个 ready 能力，第二轮 4 个新能力已 seed 到共享 PG `facet` 能力账本并写入复用事件。
 
 ## 3. Change 契约（`openspec/changes/<change>/harness-contract.yaml`）
 
@@ -102,7 +102,7 @@ non_goals_acknowledged: true
   node scripts/tide-audit-contract.mjs --ledger --strict --json # openFailures>0 或 --ledger 不可用时退出码 1
   ```
   输出 `harness-contract-audit/1`：顶层 `ok`（open 失败与账本可用性）、`summary`（contractStories、requiredCapabilitiesDistinct、legacyTouchpoints、invariants、changesWithContract、openChanges、openGateFailures、archivedDebt）、`ledger{checked,available,note}`、`storyContracts`、`openFailures`、`byBlueprint`。
-- 能力账本种子（幂等）：`node scripts/seed-harness-capabilities.mjs --tenant default [--json]`。注册 11 个平台 ready 能力并写入 11 条真实复用事件；共享 PG `facet` 库中该账本不保留测试能力行。
+- 能力账本种子（幂等）：`node scripts/seed-harness-capabilities.mjs --tenant default [--json]`。注册 20 个平台 ready 能力（含 `cap.runtime-sandbox-enforced` / `cap.runtime-ledger-binding` / `cap.runtime-lifecycle-audit` / `cap.runtime-degraded-resume-checkpoint`）并写入真实复用事件；共享 PG `facet` 库中该账本保留平台能力行，测试能力按 test tenant 隔离。
 - `scripts/check-product-blueprint.mjs changes`：在既有 acceptance gate 后接入 `evaluateHarnessContract`，审查每个 open change 的 `harness-contract.yaml`。
 - `scripts/tide-archive-sweep.mjs`：`archiveDecisionFor({cardStatuses, strictOk, acceptanceOk, contractOk, contractReason})` 在 `contractOk=false` 时返回 `ready:false`、`reason` 含 `harness contract unresolved`；`main()` 用 `evaluateChangeHarnessContractGate` 读取实际契约。
 

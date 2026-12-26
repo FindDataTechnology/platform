@@ -1,0 +1,21 @@
+scenarios:
+  - story: us-collab-runtime-enforcement-closure
+    scenario: ac-runtime-sandbox-enforced
+    kind: command-succeeds
+    target: node --test test/runtime-closure-pg.test.mjs
+    expect: "pass"
+  - story: us-collab-runtime-enforcement-closure
+    scenario: ac-runtime-ledger-binding
+    kind: command-succeeds
+    target: node --test test/runtime-closure-pg.test.mjs
+    expect: "pass"
+  - story: us-collab-runtime-enforcement-closure
+    scenario: ac-runtime-audit-checkpoint-lease
+    kind: command-succeeds
+    target: node --test test/runtime-closure-pg.test.mjs test/harness-runtime-pg.test.mjs facet/observability-html.test.mjs
+    expect: "pass"
+  - story: us-collab-runtime-enforcement-closure
+    scenario: ac-runtime-degraded-resume-checkpoint
+    kind: command-succeeds
+    target: node --test test/acp-session-continuity.test.mjs test/runtime-closure-pg.test.mjs
+    expect: "pass"

@@ -41,6 +41,7 @@ import { createDshAdapterFactory, materializeDshProfile } from "../../packages/f
 // builtins only, no side effects): importing it costs nothing until a turn runs,
 // and dsh-only machines never spawn it.
 import { AcpHarnessAdapter } from "../../agent-runner/harness/acp.js";
+import { compileSandboxPolicy, filterSandboxEnv, buildSandboxSpawnSpec } from "../../lib/runtime-sandbox.js";
 import { LANE, LANE_LABEL, findCapability, selectLane } from "./mcp-auth-capability.js";
 import { loadBindings, upsertBinding, removeBinding, resolveBinding } from "./key-bindings.mjs";
 import { resolveHarness, loadHarnessConfig, saveHarnessConfig, knownHarnessNames, harnessConfigPath } from "./harness-config.mjs";
@@ -6966,7 +6967,7 @@ function persistChatSessionId(work, sessionId) {
   } catch { /* best-effort */ }
 }
 
-export async function openAcpSession({ work, credential, model: requestedModel = null, systemPrompt = null, mcpServers = [], sessionId = null, harness = "claude", agent: preResolvedAgent = null }) {
+export async function openAcpSession({ work, credential, model: requestedModel = null, systemPrompt = null, mcpServers = [], sessionId = null, harness = "claude", agent: preResolvedAgent = null, sandbox = null }) {
   const agent = preResolvedAgent ?? await resolveAcpAgent({ cwd: work, harness, model: requestedModel });
   if (!agent) return null;
   // spec.model: credential's declared model > the requested one (config/explicit
@@ -6979,24 +6980,60 @@ export async function openAcpSession({ work, credential, model: requestedModel =
   // wins, and agents that are not claude-backed simply ignore the variable.
   const claudeExecutable = nonEmpty(process.env.CLAUDE_CODE_EXECUTABLE) ?? nonEmpty(agent.env.CLAUDE_CODE_EXECUTABLE) ?? findOnPath("claude");
   const usedSessionId = sessionId ?? `facet-acp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const explicitEnv = {
+    ...agent.env,
+    ...credential.env,
+    ...(claudeExecutable ? { CLAUDE_CODE_EXECUTABLE: claudeExecutable } : {}),
+    NO_COLOR: "1",
+  };
+  let spawnCommand = agent.command;
+  let spawnArgs = agent.args;
+  let spawnEnv = { ...process.env, ...explicitEnv };
+  let sandboxEnforcement = null;
+  if (sandbox && typeof sandbox === "object") {
+    const rawBoundary = sandbox.boundary && typeof sandbox.boundary === "object" ? sandbox.boundary : sandbox;
+    const boundary = {
+      ...rawBoundary,
+      ...(sandbox.workspaceRoot ? { workspaceRoot: sandbox.workspaceRoot } : {}),
+    };
+    const policy = compileSandboxPolicy(boundary, {
+      cwd: work,
+      home: sandbox.home ?? homedir(),
+      platform: sandbox.platform ?? process.platform,
+      sandboxExecPath: sandbox.sandboxExecPath ?? "/usr/bin/sandbox-exec",
+      allowOsSandbox: sandbox.allowOsSandbox !== false,
+    });
+    const filtered = filterSandboxEnv(process.env, { explicitEnv, policy });
+    const wrapped = buildSandboxSpawnSpec({
+      command: agent.command,
+      args: agent.args ?? [],
+      env: filtered,
+      cwd: work,
+      boundary,
+      home: sandbox.home ?? homedir(),
+      platform: sandbox.platform ?? process.platform,
+      sandboxExecPath: sandbox.sandboxExecPath ?? "/usr/bin/sandbox-exec",
+      allowOsSandbox: sandbox.allowOsSandbox !== false,
+    });
+    spawnCommand = wrapped.command;
+    spawnArgs = wrapped.args;
+    spawnEnv = wrapped.env;
+    sandboxEnforcement = wrapped.enforcement;
+  }
   const session = createSession({
     harness: createHarnessRegistry({
       adapters: { [CHAT_ACP_HARNESS]: (options) => new AcpHarnessAdapter({ ...options, log: quietHarnessLog() }) },
     }),
     key: CHAT_ACP_HARNESS,
     spawnSpec: {
-      command: agent.command,
-      args: agent.args,
+      command: spawnCommand,
+      args: spawnArgs,
       cwd: work,
       // Claude's own env LAST on ANTHROPIC_*: the agent authenticates as Claude,
-      // so a facet gateway credential must never overwrite it.
-      env: {
-        ...process.env,
-        ...agent.env,
-        ...credential.env,
-        ...(claudeExecutable ? { CLAUDE_CODE_EXECUTABLE: claudeExecutable } : {}),
-        NO_COLOR: "1",
-      },
+      // so a facet gateway credential must never overwrite it. With a runtime
+      // sandbox boundary, the base env is already filtered (secrets by
+      // reference only) before these explicit bindings are layered on.
+      env: spawnEnv,
       provider: "anthropic",
       model,
       // codex-acp 通过 argv `-c model=...` 在启动时已拿到模型；ACP set_config_option
@@ -7008,7 +7045,7 @@ export async function openAcpSession({ work, credential, model: requestedModel =
     provider: { api: "anthropic", baseUrl: credential.baseUrl, apiKey: credential.apiKey, model: model || "agent-default" },
     sessionId: usedSessionId,
   });
-  return { session, agent, sessionId: usedSessionId };
+  return { session, agent, sessionId: usedSessionId, ...(sandboxEnforcement ? { sandboxEnforcement } : {}) };
 }
 
 // doubao 2.39.2 macOS 实测（2026-12-21）：acp serve 的 session/new 带任何 stdio
