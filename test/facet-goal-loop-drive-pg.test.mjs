@@ -934,8 +934,9 @@ test("spawned facet goal continue: not_due refuses to hammer, --force resumes h1
   assert.equal(acpPromptEvents(fx.acpLog).length, 1, "initial drive used one ACP prompt");
 
   // Before cooldown expires: explicit continue must report not_due and not spawn another turn.
-  res = fx.run("continue", "--goal", fx.goalId, "--repo", fx.repo, "--packs-dir", PACKS_DIR,
-    "--harness", "doubao-acp", "--harness-cooldown-ms", "60000",
+  // repo/harness/packs-dir are omitted: continue must restore them from driveContext.
+  res = fx.run("continue", "--goal", fx.goalId,
+    "--harness-cooldown-ms", "60000",
     "--harness-retry-max-attempts", "1", "--max-steps", "20", "--work-backend", "memory");
   assert.equal(res.status, 0, res.stderr);
   const notDue = fx.outOf(res);
@@ -946,8 +947,8 @@ test("spawned facet goal continue: not_due refuses to hammer, --force resumes h1
   assert.equal(acpPromptEvents(fx.acpLog).length, 1, "not_due must not call ACP");
 
   // Explicit --force ignores the remaining cooldown and resumes h1, reusing goal:<goalId>.
-  res = fx.run("continue", "--goal", fx.goalId, "--repo", fx.repo, "--packs-dir", PACKS_DIR,
-    "--harness", "doubao-acp", "--force", "--harness-cooldown-ms", "60000",
+  res = fx.run("continue", "--goal", fx.goalId,
+    "--force", "--harness-cooldown-ms", "60000",
     "--harness-retry-max-attempts", "1", "--max-steps", "20", "--work-backend", "memory");
   assert.equal(res.status, 0, res.stderr);
   const forced = fx.outOf(res);
@@ -1043,3 +1044,73 @@ test("spawned facet goal continue --all --due-only: cron-style sweep resumes a p
     await store.close?.();
   }
 });
+
+
+test("spawned facet goal drive persists driveContext and continue --all --watch resident sweep resumes without harness/repo flags", { skip: !pgAvailable }, async () => {
+  const stateFile = path.join(TMP, `continue-watch-all-state-${Date.now().toString(36)}.txt`);
+  const fx = makeContinueCliFixture("cli-continue-watch-all", {
+    quotaEnv: { FAKE_ACP_QUOTA_TIMES: "2", FAKE_ACP_QUOTA_STATE_FILE: stateFile },
+  });
+  let res = fx.run("declare", "--file", fx.goalFile);
+  assert.equal(res.status, 0, res.stderr);
+  res = fx.run("drive", "--goal", fx.goalId, "--repo", fx.repo, "--packs-dir", PACKS_DIR,
+    "--harness", "doubao-acp", "--harness-cooldown-ms", "5",
+    "--harness-retry-max-attempts", "1", "--max-steps", "20", "--work-backend", "memory");
+  assert.equal(res.status, 0, res.stderr);
+  const first = fx.outOf(res);
+  assert.equal(first.goalStatus, "active");
+  assert.equal(first.actions.find((a) => a.action === "waiting_harness")?.failureClass, "quota_exhausted");
+
+  const store = createGoalLoopStore({ url: testUrl });
+  try {
+    const view = await getGoalView({ store, goalId: fx.goalId });
+    const open = view.rounds.find((r) => r.status === "local_converging" || r.status === "ci_pending");
+    const ctx = open?.execution?.driveContext;
+    assert.ok(ctx, "drive persisted driveContext on the open round");
+    assert.equal(ctx.repo, fx.repo);
+    assert.equal(ctx.harness, "doubao-acp");
+    assert.equal(ctx.packsDir, PACKS_DIR);
+    assert.equal(ctx.space, fx.space);
+  } finally {
+    await store.close?.();
+  }
+
+  // Resident watcher: no --harness/--repo/--packs-dir. It must read each goal's
+  // driveContext, let h1 hit quota again, back off, then resume h2 to completion.
+  res = fx.run("continue", "--all", "--watch", "--space", fx.space,
+    "--poll-ms", "10", "--watch-cycles", "4", "--continue-backoff-max-ms", "30", "--progress",
+    "--harness-cooldown-ms", "5", "--harness-retry-max-attempts", "1",
+    "--max-steps", "20", "--work-backend", "memory");
+  assert.equal(res.status, 0, res.stderr);
+  const lines = res.stdout.trim().split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
+  const progress = lines.filter((l) => l.progress === true);
+  const out = lines[lines.length - 1];
+  assert.equal(progress.length, 4, "one progress line per watched cycle");
+  assert.ok(progress.every((p) => p.action === "continue_watch_tick"));
+  assert.equal(out.ok, true, JSON.stringify(out));
+  assert.equal(out.action, "continue_watch");
+  assert.equal(out.watched, true);
+  assert.equal(out.cycles, 4);
+  assert.equal(out.attempted, 2, "h1 still quota + h2 succeeds");
+  assert.equal(out.continued, 2);
+  assert.equal(out.completed, 1);
+  assert.equal(out.exhausted, true);
+  assert.equal(out.reason, "max_cycles");
+  assert.deepEqual(out.events.map((e) => e.action), ["waiting_harness", "completed"]);
+
+  const prompts = acpPromptEvents(fx.acpLog);
+  assert.equal(prompts.length, 3, "initial quota + watch quota + watch success");
+  assert.equal(prompts[0].sessionId !== null, true);
+  assert.equal(prompts[2].sessionId !== null, true, "watch resumes the same goal:<goalId> session");
+  assert.match(prompts[2].text, /RESULT: done/);
+
+  const store2 = createGoalLoopStore({ url: testUrl });
+  try {
+    const view = await getGoalView({ store: store2, goalId: fx.goalId });
+    assert.equal(view.goal.status, "completed");
+    assert.equal(view.stats.localAttempts, 1, "quota waits in resident watcher never burned localAttempts");
+  } finally {
+    await store2.close?.();
+  }
+});
+

@@ -1161,13 +1161,14 @@ export const COMMANDS = [
       { name: "resume", summary: "恢复暂停的目标（暂停中的 round 取消，下一拍重开）" },
       { name: "scan", summary: "扫描蓝图/OpenSpec 缺口与 Artifact Ledger 缺口，追加证据候选" },
       { name: "drive", summary: "推进目标（可用 --harness 直连 ACP；--auto-continue 同进程自动续跑）" },
-      { name: "continue", summary: "显式续跑 harness_blocked 目标；--watch 持续等待额度恢复，--all --due-only 适合定时巡检" },
+      { name: "continue", summary: "续跑 harness_blocked 目标；自动复用 driveContext，--all --watch 常驻巡守，--all --due-only 适合定时巡检" },
     ],
     exitCodes: {"0":"成功","1":"执行失败（结构化错误 JSON 落 stderr）","2":"未知子命令 / 参数缺失"},
     examples: [
       "facet goal declare --file goal.json",
       "facet goal tick --goal mobile-work-details",
       "facet goal event --goal mobile-work-details --type local_green",
+      "facet goal continue --all --watch --space tide --poll-ms 60000 --progress",
     ],
     details: [
       "内核纯函数在 lib/goal-loop.js，控制器在 lib/goal-loop-controller.js，PG 表 goal_loops/goal_rounds 由 lib/goal-loop-store.js 管理（共享 5432 实例，无 sqlite 回退）。目标状态与决策持久化后可经 GET /api/goal/loops 读取。",

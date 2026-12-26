@@ -37,7 +37,7 @@ import {
   tickGoal,
 } from "../../lib/goal-loop-controller.js";
 import os from "node:os";
-import { GoalLoopError, GOAL_ROUND_EVENT_TYPES } from "../../lib/goal-loop.js";
+import { GoalLoopError, GOAL_ROUND_EVENT_TYPES, openRoundOf } from "../../lib/goal-loop.js";
 import { createGoalLoopStore } from "../../lib/goal-loop-store.js";
 import { scanRepoGaps } from "../../lib/goal-loop-scanner.js";
 import { loadArtifactGate, summarizeArtifactGate } from "../../lib/goal-loop-artifacts.js";
@@ -87,24 +87,29 @@ export const GOAL_USAGE = [
   "        --harness <lane> 时直连 ACP 持久会话执行 work 卡；额度/限流/基础设施中断",
   "        记 harness_blocked，不消耗 localAttempts，重试仍复用同一 goal:<goalId> 会话。",
   "        --auto-continue 在 harness_blocked 后按冷却时间自动续跑（同一进程内，受 --harness-max-waits 限制）。",
-  "  continue --goal <id> --harness <lane> [--repo <dir>] [--packs-dir <dir>]",
+  "  continue --goal <id> [--harness <lane>] [--repo <dir>] [--packs-dir <dir>]",
   "           [--wait] [--watch] [--force] [--continue-max-waits N] [--continue-backoff-max-ms N]",
   "           [--continue-max-duration-ms N] [--space <name>] [--work-url <pg-url>]",
   "       显式续跑 harness_blocked 等待中的 goal：默认在冷却到点后尝试一次；未到点返回 not_due。",
   "       --wait 等待当前冷却到点后尝试一次；--watch 持续等待，按指数退避重试直到完成/暂停/",
   "       retryable=false 或达到 --continue-max-waits/--continue-max-duration-ms（默认不设上限）。",
   "       --force 忽略冷却与 retryable=false 立即尝试。重试复用同一 goal:<goalId> 持久会话，",
-  "       不消耗 localAttempts。",
-  "  continue --all [--due-only] --harness <lane> [--space <name>]",
+  "       不消耗 localAttempts。drive 已把 repo/harness/packsDir 等写入 round.execution.driveContext，",
+  "       因此省略 --harness/--repo 等时自动复用该上下文。",
+  "  continue --all [--due-only] [--watch] [--harness <lane>] [--space <name>]",
+  "           [--poll-ms N] [--watch-cycles N] [--progress]",
   "       巡检所有 active 且处于 harness_blocked 的 goal；--due-only 只续跑到点的目标，",
   "       适合 cron/launchd/Tide 定时调用（幂等；到点后即使原进程已退出也会被拉起续跑）。",
+  "       --all --watch 常驻巡守：按目标分别读取 driveContext、到点续跑并做指数退避；",
+  "       --poll-ms 控制扫描间隔（默认 60000），--watch-cycles 限制扫描轮数（默认无限），",
+  "       --progress 每轮输出一行 JSON 进度日志；常驻模式默认跑到达成或进程被终止。",
   "",
   "common options: --url <postgres-url>   覆盖 PG 目标（默认 FACET_GOAL_DATABASE_URL 或共享 TIDE_PG_* 的 facet 库）",
 ].join("\n");
 
 const BOOLEAN_FLAGS = new Set([
   "json", "help", "scan", "dry-run", "no-dispatch", "no-ci", "no-blueprints", "no-changes", "no-artifacts",
-  "auto-continue", "watch", "wait", "all", "due-only", "force",
+  "auto-continue", "watch", "wait", "all", "due-only", "force", "progress",
 ]);
 
 function parseGoalArgs(argv) {
@@ -343,6 +348,52 @@ function goalContinueScanOptions(flags) {
   };
 }
 
+/** Persistable invocation context stored on round.execution.driveContext. */
+function buildDriveContext({ flags, runtime }) {
+  const config = runtime.config;
+  const context = {};
+  const put = (key, value) => {
+    if (value !== undefined && value !== null && value !== "") context[key] = value;
+  };
+  put("repo", config.repo);
+  put("harness", runtime.requestedHarness);
+  put("packsDir", config.packsDir);
+  put("space", config.space);
+  if (flags.project !== undefined) put("project", config.project);
+  if (flags.node !== undefined) put("node", config.node);
+  if (flags.role !== undefined) put("role", config.role);
+  if (flags["local-command"] !== undefined) put("localCommand", config.verification?.localCommand);
+  if (flags["ci-command"] !== undefined) put("ciCommand", config.verification?.ciCommand);
+  if (flags["timeout-ms"] !== undefined) put("timeoutMs", config.verification?.timeoutMs);
+  if (flags["artifact-tenant"] !== undefined) put("artifactTenant", config.artifactTenant);
+  return context;
+}
+
+/** Fill missing continue flags from the round's recorded driveContext. */
+function effectiveContinueFlags(flags, rounds) {
+  const open = openRoundOf(Array.isArray(rounds) ? rounds : []);
+  const ctx = open?.execution?.driveContext ?? null;
+  if (!ctx || typeof ctx !== "object") return { flags, driveContext: null };
+  const merged = { ...flags };
+  const fill = (flagName, value) => {
+    if (merged[flagName] === undefined && value !== undefined && value !== null && value !== "") {
+      merged[flagName] = value;
+    }
+  };
+  fill("harness", ctx.harness);
+  fill("repo", ctx.repo);
+  fill("packs-dir", ctx.packsDir);
+  fill("space", ctx.space);
+  fill("project", ctx.project);
+  fill("node", ctx.node);
+  fill("role", ctx.role);
+  fill("local-command", ctx.localCommand);
+  fill("ci-command", ctx.ciCommand);
+  fill("timeout-ms", ctx.timeoutMs);
+  fill("artifact-tenant", ctx.artifactTenant);
+  return { flags: merged, driveContext: ctx };
+}
+
 async function runGoalDrive({ store, flags, deps = {} }) {
   const goalId = requireGoalId(flags);
   const goal = await store.getGoal(goalId);
@@ -381,6 +432,7 @@ async function runGoalDrive({ store, flags, deps = {} }) {
         artifactStore,
         artifactTenant,
         autoExecute: Boolean(runtime.harness),
+        driveContext: buildDriveContext({ flags, runtime }),
       });
       if (Array.isArray(result.actions)) allActions.push(...result.actions);
       if (!autoContinue || result.goalStatus !== "active") break;
@@ -408,10 +460,9 @@ async function runGoalDrive({ store, flags, deps = {} }) {
     }
     const finalAction = result?.actions?.length ? result.actions[result.actions.length - 1]?.action : null;
     if (result?.goalStatus === "active" && finalAction === "waiting_harness") {
-      const lane = flags.harness ?? "<lane>";
       result = {
         ...result,
-        resumeHint: `facet goal continue --goal ${goalId} --harness ${lane} --watch（长时间额度等待）；无人值守可定时执行 facet goal continue --all --due-only --harness ${lane}`,
+        resumeHint: `facet goal continue --goal ${goalId} --watch（长时间额度等待；已记录 driveContext 可省略 --harness/--repo）；无人值守可常驻 facet goal continue --all --watch --space ${config.space ?? "<name>"} 或定时 facet goal continue --all --due-only`,
       };
     }
     return result;
@@ -459,6 +510,22 @@ async function continueOneGoal({
   const rounds = await store.listRounds(goalId);
   const info = harnessWaitInfo(goal, rounds, { now: now() });
   if (!info?.waiting) return continueNotWaitingResult(goalId, info);
+  const resolved = effectiveContinueFlags(flags, rounds);
+  const effectiveFlags = resolved.flags;
+  if (!(typeof effectiveFlags.harness === "string" && effectiveFlags.harness.trim())) {
+    return {
+      schema: GOAL_CONTINUE_SCHEMA,
+      goalId,
+      continued: false,
+      action: "missing_context",
+      reason: "no_harness",
+      goalStatus: goal.status,
+      failureClass: info.failureClass,
+      failureReason: info.failureReason,
+      roundId: info.roundId,
+      hint: "该 goal 没有记录 driveContext.harness；请显式传 --harness <lane>",
+    };
+  }
   if (!info.retryable && !force) {
     return {
       schema: GOAL_CONTINUE_SCHEMA,
@@ -493,12 +560,12 @@ async function continueOneGoal({
       hint: "冷却未到点；加 --wait 等待到点续跑一次、--watch 持续等待并自动续跑，或 --force 立即重试",
     };
   }
-  const repoRoot = path.resolve(flags.repo ?? process.cwd());
-  const runtime = await createGoalDriveRuntime({ flags, deps, goal, repoRoot });
+  const repoRoot = path.resolve(effectiveFlags.repo ?? process.cwd());
+  const runtime = await createGoalDriveRuntime({ flags: effectiveFlags, deps, goal, repoRoot });
   const { driveFlags, config, workEngine, artifactStore, artifactTenant } = runtime;
-  const scan = Boolean(flags.scan);
-  const scanOptions = goalContinueScanOptions(flags);
-  const maxSteps = parseIntFlag(flags["max-steps"], "max-steps", { min: 1, max: 100, fallback: 12 });
+  const scan = Boolean(effectiveFlags.scan);
+  const scanOptions = goalContinueScanOptions(effectiveFlags);
+  const maxSteps = parseIntFlag(effectiveFlags["max-steps"], "max-steps", { min: 1, max: 100, fallback: 12 });
   const startedAt = now();
   let waitedMs = 0;
   let cycles = 0;
@@ -541,13 +608,14 @@ async function continueOneGoal({
         flags: driveFlags,
         scan: scan && cycles === 1,
         scanOptions,
-        dispatch: !flags["no-dispatch"],
-        runCi: !flags["no-ci"],
+        dispatch: !effectiveFlags["no-dispatch"],
+        runCi: !effectiveFlags["no-ci"],
         env: process.env,
         maxSteps,
         artifactStore,
         artifactTenant,
         autoExecute: Boolean(runtime.harness),
+        driveContext: buildDriveContext({ flags: effectiveFlags, runtime }),
       });
       if (Array.isArray(result.actions)) allActions.push(...result.actions);
       if (result.goalStatus !== "active") break;
@@ -617,109 +685,316 @@ async function continueOneGoal({
   };
 }
 
-async function runGoalContinue({ store, flags, deps = {} }) {
-  const all = Boolean(flags.all);
-  const watch = Boolean(flags.watch);
-  const wait = Boolean(flags.wait);
-  const dueOnly = Boolean(flags["due-only"]);
-  const force = Boolean(flags.force);
-  if (all && (watch || wait)) {
-    throw Object.assign(new Error("--all 不支持 --watch/--wait；请用 --due-only 配合外部定时器，或针对单个 --goal 使用 --watch"), { code: "USAGE" });
+async function continueAllOnce({ store, flags, deps = {}, now, sleep, dueOnly, force, backoffMaxMs }) {
+  const space = flags.space ?? null;
+  const goals = await store.listGoals({ space, status: "active" });
+  const items = [];
+  let waiting = 0;
+  let continued = 0;
+  let skipped = 0;
+  for (const goal of goals) {
+    const rounds = await store.listRounds(goal.goalId);
+    const info = harnessWaitInfo(goal, rounds, { now: now() });
+    if (!info?.waiting) {
+      skipped += 1;
+      continue;
+    }
+    waiting += 1;
+    const { flags: effectiveFlags } = effectiveContinueFlags(flags, rounds);
+    if (!(typeof effectiveFlags.harness === "string" && effectiveFlags.harness.trim())) {
+      skipped += 1;
+      items.push({
+        goalId: goal.goalId,
+        continued: false,
+        action: "missing_context",
+        goalStatus: goal.status,
+        failureClass: info.failureClass,
+        hint: "该 goal 没有记录 driveContext.harness；请显式传 --harness <lane>",
+      });
+      continue;
+    }
+    if (!info.retryable && !force) {
+      skipped += 1;
+      items.push({
+        goalId: goal.goalId,
+        continued: false,
+        action: "not_retryable",
+        goalStatus: goal.status,
+        failureClass: info.failureClass,
+        retryable: false,
+        hint: "retryable=false；确认外部条件恢复后加 --force",
+      });
+      continue;
+    }
+    if (dueOnly && !force && info.remainingMs > 0) {
+      skipped += 1;
+      items.push({
+        goalId: goal.goalId,
+        continued: false,
+        action: "not_due",
+        goalStatus: goal.status,
+        failureClass: info.failureClass,
+        retryable: info.retryable,
+        retryAt: info.retryAt,
+        remainingMs: info.remainingMs,
+      });
+      continue;
+    }
+    const res = await continueOneGoal({
+      store,
+      flags: { ...effectiveFlags, goal: goal.goalId, all: false, watch: false, wait: false, force: true },
+      deps,
+      goalId: goal.goalId,
+      now,
+      sleep,
+      watch: false,
+      wait: false,
+      force: true,
+      maxWaits: 0,
+      maxDurationMs: 0,
+      backoffMaxMs,
+    });
+    if (res.continued) continued += 1;
+    items.push({
+      goalId: goal.goalId,
+      continued: res.continued,
+      action: res.action,
+      goalStatus: res.goalStatus ?? null,
+      pauseReason: res.pauseReason ?? null,
+      failureClass: info.failureClass,
+      retryable: info.retryable,
+      harnessRetries: res.resumeFrom?.harnessRetries ?? info.harnessRetries,
+      ...(res.continue ? { attempts: res.continue.attempts, waits: res.continue.waits } : {}),
+      ...(res.hint ? { hint: res.hint } : {}),
+      recentActions: (res.actions ?? []).slice(-6),
+    });
   }
-  const goalId = flags.goal !== undefined ? requireGoalId(flags) : null;
-  if (!all && !goalId) throw Object.assign(new Error("continue 需要 --goal <id> 或 --all"), { code: "USAGE" });
-  if (all && goalId) throw Object.assign(new Error("--goal 与 --all 只能选一个"), { code: "USAGE" });
-  if (!(typeof flags.harness === "string" && flags.harness.trim())) {
-    throw Object.assign(new Error("continue 需要 --harness <lane> 以续跑 ACP 任务"), { code: "USAGE" });
-  }
-  const maxWaits = parseIntFlag(flags["continue-max-waits"], "continue-max-waits", { min: 0, max: 10000, fallback: 0 });
-  const maxDurationMs = parseIntFlag(flags["continue-max-duration-ms"], "continue-max-duration-ms", { min: 0, max: 7 * 24 * 3600 * 1000, fallback: 0 });
-  const backoffMaxMs = parseIntFlag(flags["continue-backoff-max-ms"], "continue-backoff-max-ms", { min: 0, max: 24 * 3600 * 1000, fallback: DEFAULT_CONTINUE_BACKOFF_MAX_MS });
-  const sleep = typeof deps.sleep === "function"
-    ? deps.sleep
-    : (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  const now = typeof deps.now === "function" ? deps.now : () => Date.now();
-  if (all) {
-    const space = flags.space ?? null;
+  return {
+    schema: GOAL_CONTINUE_SCHEMA,
+    action: "continue_sweep",
+    scanned: goals.length,
+    waiting,
+    continued,
+    skipped,
+    dueOnly,
+    goals: items,
+  };
+}
+
+/**
+ * Resident sweep watcher for `facet goal continue --all --watch`: polls active
+ * goals, resumes the ones whose retryAt/backoff is due using each goal's
+ * recorded driveContext, and keeps watching until stopped or bounded by
+ * --watch-cycles / --continue-max-duration-ms. Each goal gets its own
+ * exponential backoff so a day-long quota outage does not hammer ACP.
+ */
+async function continueAllWatch({
+  store,
+  flags,
+  deps = {},
+  now,
+  sleep,
+  force,
+  backoffMaxMs,
+  pollMs,
+  watchCycles,
+  maxDurationMs,
+  log,
+}) {
+  const space = flags.space ?? null;
+  const startedAt = now();
+  const nextDue = new Map();
+  const backoff = new Map();
+  const events = [];
+  const totals = { attempted: 0, continued: 0, completed: 0, paused: 0, waiting: 0, skipped: 0 };
+  let cycles = 0;
+  let stopReason = null;
+  for (;;) {
+    if (maxDurationMs > 0 && now() - startedAt >= maxDurationMs) {
+      stopReason = "max_duration";
+      break;
+    }
+    if (watchCycles > 0 && cycles >= watchCycles) {
+      stopReason = "max_cycles";
+      break;
+    }
+    cycles += 1;
+    const cycleAtMs = now();
     const goals = await store.listGoals({ space, status: "active" });
-    const items = [];
+    let attempted = 0;
     let waiting = 0;
-    let continued = 0;
-    let skipped = 0;
+    let nextWakeAt = null;
+    const cycleEvents = [];
     for (const goal of goals) {
       const rounds = await store.listRounds(goal.goalId);
-      const info = harnessWaitInfo(goal, rounds, { now: now() });
+      const info = harnessWaitInfo(goal, rounds, { now: cycleAtMs });
       if (!info?.waiting) {
-        skipped += 1;
+        backoff.delete(goal.goalId);
+        nextDue.delete(goal.goalId);
         continue;
       }
       waiting += 1;
-      if (!info.retryable && !force) {
-        skipped += 1;
-        items.push({
-          goalId: goal.goalId,
-          continued: false,
-          action: "not_retryable",
-          goalStatus: goal.status,
-          failureClass: info.failureClass,
-          retryable: false,
-          hint: "retryable=false；确认外部条件恢复后加 --force",
-        });
+      const { flags: effectiveFlags } = effectiveContinueFlags(flags, rounds);
+      if (!(typeof effectiveFlags.harness === "string" && effectiveFlags.harness.trim())) {
+        totals.skipped += 1;
+        nextWakeAt = Math.min(nextWakeAt ?? Infinity, cycleAtMs + pollMs);
         continue;
       }
-      if (dueOnly && !force && info.remainingMs > 0) {
-        skipped += 1;
-        items.push({
-          goalId: goal.goalId,
-          continued: false,
-          action: "not_due",
-          goalStatus: goal.status,
-          failureClass: info.failureClass,
-          retryable: info.retryable,
-          retryAt: info.retryAt,
-          remainingMs: info.remainingMs,
-        });
+      if (!info.retryable && !force) continue;
+      const dueAt = force
+        ? cycleAtMs
+        : Math.max(info.retryAtMs ?? cycleAtMs, nextDue.get(goal.goalId) ?? 0);
+      if (dueAt > cycleAtMs) {
+        nextWakeAt = Math.min(nextWakeAt ?? Infinity, dueAt);
         continue;
       }
+      attempted += 1;
+      totals.attempted += 1;
       const res = await continueOneGoal({
         store,
-        flags: { ...flags, goal: goal.goalId, all: false, watch: false, wait: false, force: true },
+        flags: { ...effectiveFlags, goal: goal.goalId, all: false, watch: false, wait: false, force: false },
         deps,
         goalId: goal.goalId,
         now,
         sleep,
         watch: false,
         wait: false,
-        force: true,
+        force: false,
         maxWaits: 0,
         maxDurationMs: 0,
         backoffMaxMs,
       });
-      if (res.continued) continued += 1;
-      items.push({
+      if (res.continued) totals.continued += 1;
+      if (res.action === "completed") totals.completed += 1;
+      if (res.action === "paused") totals.paused += 1;
+      const last = res.actions?.length ? res.actions[res.actions.length - 1] : null;
+      if (res.action === "waiting_harness" || (res.goalStatus === "active" && last?.action === "waiting_harness")) {
+        totals.waiting += 1;
+        const prev = backoff.get(goal.goalId) ?? 0;
+        const retryAfter = Number(last?.retryAfterMs ?? 30000);
+        const base = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 30000;
+        let delay = base * (2 ** Math.min(prev, 20));
+        if (!Number.isFinite(delay) || delay < 0) delay = base;
+        if (backoffMaxMs > 0) delay = Math.min(delay, backoffMaxMs);
+        backoff.set(goal.goalId, prev + 1);
+        nextDue.set(goal.goalId, now() + delay);
+        nextWakeAt = Math.min(nextWakeAt ?? Infinity, now() + delay);
+      } else if (res.action === "not_due" && Number.isFinite(Number(res.remainingMs))) {
+        const due = now() + Math.max(0, Number(res.remainingMs));
+        nextDue.set(goal.goalId, due);
+        nextWakeAt = Math.min(nextWakeAt ?? Infinity, due);
+      } else {
+        backoff.delete(goal.goalId);
+        nextDue.delete(goal.goalId);
+      }
+      const entry = {
+        cycle: cycles,
+        at: new Date(cycleAtMs).toISOString(),
         goalId: goal.goalId,
-        continued: res.continued,
         action: res.action,
         goalStatus: res.goalStatus ?? null,
-        pauseReason: res.pauseReason ?? null,
         failureClass: info.failureClass,
-        retryable: info.retryable,
-        harnessRetries: res.resumeFrom?.harnessRetries ?? info.harnessRetries,
-        ...(res.continue ? { attempts: res.continue.attempts, waits: res.continue.waits } : {}),
-        ...(res.hint ? { hint: res.hint } : {}),
-        recentActions: (res.actions ?? []).slice(-6),
+        attempts: res.continue?.attempts ?? 0,
+        waits: res.continue?.waits ?? 0,
+        ...(res.resumeFrom?.nextTaskId ? { nextTaskId: res.resumeFrom.nextTaskId } : {}),
+      };
+      cycleEvents.push(entry);
+      if (events.length < 200) events.push(entry);
+    }
+    totals.waitingLastScan = waiting;
+    if (log) {
+      log(JSON.stringify({
+        ok: true,
+        progress: true,
+        schema: GOAL_CONTINUE_SCHEMA,
+        action: "continue_watch_tick",
+        cycle: cycles,
+        at: new Date(cycleAtMs).toISOString(),
+        activeGoals: goals.length,
+        waiting,
+        attempted,
+        events: cycleEvents,
+      }));
+    }
+    if (watchCycles > 0 && cycles >= watchCycles) {
+      stopReason = "max_cycles";
+      break;
+    }
+    if (maxDurationMs > 0 && now() - startedAt >= maxDurationMs) {
+      stopReason = "max_duration";
+      break;
+    }
+    let delay = pollMs;
+    if (nextWakeAt != null) delay = Math.max(0, Math.min(pollMs, nextWakeAt - now()));
+    if (maxDurationMs > 0) {
+      const left = maxDurationMs - (now() - startedAt);
+      if (left <= 0) {
+        stopReason = "max_duration";
+        break;
+      }
+      delay = Math.min(delay, left);
+    }
+    if (delay > 0) await sleep(delay);
+  }
+  return {
+    schema: GOAL_CONTINUE_SCHEMA,
+    action: "continue_watch",
+    watched: true,
+    space,
+    pollMs,
+    cycles,
+    waiting: totals.waitingLastScan ?? 0,
+    attempted: totals.attempted,
+    continued: totals.continued,
+    completed: totals.completed,
+    paused: totals.paused,
+    skipped: totals.skipped,
+    exhausted: Boolean(stopReason),
+    reason: stopReason,
+    events,
+  };
+}
+
+async function runGoalContinue({ store, flags, deps = {} }) {
+  const all = Boolean(flags.all);
+  const watch = Boolean(flags.watch);
+  const wait = Boolean(flags.wait);
+  const dueOnly = Boolean(flags["due-only"]);
+  const force = Boolean(flags.force);
+  const progress = Boolean(flags.progress);
+  if (all && wait) {
+    throw Object.assign(new Error("--all 不支持 --wait；巡检用 --due-only/--force，或用 --watch 常驻巡守，或针对单个 --goal 使用 --watch"), { code: "USAGE" });
+  }
+  const goalId = flags.goal !== undefined ? requireGoalId(flags) : null;
+  if (!all && !goalId) throw Object.assign(new Error("continue 需要 --goal <id> 或 --all"), { code: "USAGE" });
+  if (all && goalId) throw Object.assign(new Error("--goal 与 --all 只能选一个"), { code: "USAGE" });
+  const maxWaits = parseIntFlag(flags["continue-max-waits"], "continue-max-waits", { min: 0, max: 10000, fallback: 0 });
+  const maxDurationMs = parseIntFlag(flags["continue-max-duration-ms"], "continue-max-duration-ms", { min: 0, max: 7 * 24 * 3600 * 1000, fallback: 0 });
+  const backoffMaxMs = parseIntFlag(flags["continue-backoff-max-ms"], "continue-backoff-max-ms", { min: 0, max: 24 * 3600 * 1000, fallback: DEFAULT_CONTINUE_BACKOFF_MAX_MS });
+  const pollMs = parseIntFlag(flags["poll-ms"], "poll-ms", { min: 10, max: 3_600_000, fallback: 60_000 });
+  const watchCycles = parseIntFlag(flags["watch-cycles"], "watch-cycles", { min: 0, max: 100000, fallback: 0 });
+  const sleep = typeof deps.sleep === "function"
+    ? deps.sleep
+    : (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const now = typeof deps.now === "function" ? deps.now : () => Date.now();
+  const log = progress && typeof deps.log === "function" ? deps.log : null;
+  if (all) {
+    if (watch) {
+      return continueAllWatch({
+        store,
+        flags,
+        deps: { ...deps, log },
+        now,
+        sleep,
+        force,
+        backoffMaxMs,
+        pollMs,
+        watchCycles,
+        maxDurationMs,
+        log,
       });
     }
-    return {
-      schema: GOAL_CONTINUE_SCHEMA,
-      action: "continue_sweep",
-      scanned: goals.length,
-      waiting,
-      continued,
-      skipped,
-      dueOnly,
-      goals: items,
-    };
+    return continueAllOnce({ store, flags, deps, now, sleep, dueOnly, force, backoffMaxMs });
   }
   return continueOneGoal({ store, flags, deps, goalId, now, sleep, watch, wait, force, maxWaits, maxDurationMs, backoffMaxMs });
 }
@@ -876,7 +1151,7 @@ export async function goalMain(argv = [], deps = {}) {
     } else if (cmd === "drive") {
       result = await runGoalDrive({ store, flags, deps });
     } else if (cmd === "continue") {
-      result = await runGoalContinue({ store, flags, deps });
+      result = await runGoalContinue({ store, flags, deps: { ...deps, log } });
     }
     // Goal Loop 是持续工作叙事的权威源之一：每次控制面写操作后自动投影
     // （稳定 eventId 幂等；叙事失败不阻塞控制面，只标注在结果里）。
