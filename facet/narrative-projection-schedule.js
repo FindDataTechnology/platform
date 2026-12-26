@@ -85,10 +85,15 @@ export function startNarrativeProjectionSchedule({
     };
   }
 
+  let sharedStore = null;
+
   async function execute(trigger, { force = false } = {}) {
     let store = null;
     try {
-      store = createStore();
+      // Reuse one store/pool across ticks instead of reconnecting every 30s.
+      // A failed tick drops the store so the next tick starts from a fresh pool.
+      if (!sharedStore) sharedStore = createStore();
+      store = sharedStore;
       if (!force && typeof store.getProjectionState === "function") {
         let prev = null;
         try {
@@ -144,9 +149,9 @@ export function startNarrativeProjectionSchedule({
         errorCount: 1,
       };
       log(`[work-narrative] projection tick threw (${trigger}): ${message}`);
-      return state.lastResult;
-    } finally {
+      if (store && sharedStore === store) sharedStore = null;
       try { await store?.close?.(); } catch { /* best-effort */ }
+      return state.lastResult;
     }
   }
 
@@ -196,6 +201,9 @@ export function startNarrativeProjectionSchedule({
       if (timer) clearInterval(timer);
       bootTimer = null;
       timer = null;
+      const store = sharedStore;
+      sharedStore = null;
+      if (store) void Promise.resolve(store.close?.()).catch(() => {});
     },
   };
 }
