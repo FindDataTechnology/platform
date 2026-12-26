@@ -27,6 +27,7 @@ import { buildBoard } from "../scripts/tide-blueprint.mjs";
 import { readRolePrefs, applyRolePrefUpdate } from "./role-prefs.js";
 // Pool policy plane (tide-task-pool 1.4): the same config the pool builder hot-reads.
 import { readPoolPolicy, applyPoolPolicyUpdate } from "../packages/facet-runtime/src/index.js";
+import { listManagedMappings } from "../lib/verify-evidence-mapping.js";
 import { reportRetro } from "../scripts/tide-retro.mjs";
 import { readEvalV2Report } from "../packages/facet-runtime/src/index.js";
 import {
@@ -274,6 +275,10 @@ export function registerTideOverviewRoutes(app, {
   // Test seam only: inject a fake runtime snapshot cache; production builds
   // the worker-backed cache below.
   runtimeCache = null,
+  // Workspace that owns openspec/changes/*/notes/verify-evidence-map.json.
+  // Defaults to TIDE_WORKSPACE / FACET_WORKSPACE, then the process cwd (a local
+  // `facet dashboard` normally starts from the Tide checkout).
+  mappingWorkspace = null,
 } = {}) {
   if (typeof resolveUser !== "function") throw new TypeError("registerTideOverviewRoutes requires resolveUser(req)");
   const file = dbFile || tideDbPath();
@@ -672,6 +677,56 @@ export function registerTideOverviewRoutes(app, {
     bundles.sort((a, b) => String(b.executedAt).localeCompare(String(a.executedAt)) || a.bundleId.localeCompare(b.bundleId));
     res.setHeader("Cache-Control", "no-store");
     res.status(200).json({ ok: true, sampledAt: Date.now(), count: bundles.length, skipped, bundles });
+  });
+
+  // ── 受管证据映射读面（2026-12-26）─────────────────────────────────────────
+  //
+  // The managed mapping file is the human-owned bridge between raw CI
+  // materials and the verify-evidence bundle. The board needs to see which
+  // changes declare one, whether it is still a DRAFT, whether it resolves into
+  // a bundle, and what each rule maps — without handing the browser arbitrary
+  // filesystem access. Workspace is fixed by option/env/cwd, never by query.
+  const mappingWorkspaceDir = mappingWorkspace || process.env.TIDE_WORKSPACE || process.env.FACET_WORKSPACE || process.cwd();
+  app.get("/api/tide/evidence-mappings", (req, res) => {
+    const user = authFail(req, res);
+    if (!user) return;
+    let listed;
+    try {
+      listed = listManagedMappings(mappingWorkspaceDir);
+    } catch (err) {
+      const missing = String(err?.code ?? "") === "WORKSPACE_MISSING";
+      res.setHeader("Cache-Control", "no-store");
+      res.status(missing ? 503 : 500).json({
+        ok: false,
+        error: { reason: missing ? "workspace_unavailable" : "mapping_list_unreadable", detail: String(err?.message ?? err).slice(0, 200) },
+      });
+      return;
+    }
+    const mappings = listed.mappings.map((m) => ({
+      pathRel: m.pathRel,
+      mappingId: m.mappingId,
+      changeId: m.changeId,
+      title: m.title,
+      verdict: m.verdict,
+      valid: m.valid,
+      errors: m.errors,
+      lifecycle: m.lifecycle,
+      customerVisible: m.customerVisible,
+      scenarioCount: m.scenarioCount,
+      ruleCount: m.ruleCount,
+      scenarios: m.scenarios,
+      mapped: m.mapped,
+      resolution: m.resolution,
+      ...(m.bundleRel ? { bundleRel: m.bundleRel } : {}),
+    }));
+    res.setHeader("Cache-Control", "no-store");
+    res.status(200).json({
+      ok: true,
+      sampledAt: Date.now(),
+      workspaceName: path.basename(path.resolve(mappingWorkspaceDir)),
+      count: mappings.length,
+      mappings,
+    });
   });
 
   // ── Verify Evidence Bundle 客户视图面（2026-12-26）─────────────────────────

@@ -189,10 +189,20 @@ export function changeGateSummary(rows = []) {
 }
 
 /** 开场 prompt：persona 由 facet 经 --pack/--agent 注入，这里负责岗位身份 + change 上下文。 */
+// 证据链（CI 原始材料→受管映射→verify-evidence-bundle）落到会被这三个岗位
+// 在 `tide role open` 对话里直接复述的硬约束；完整流程在岗位 pack 的
+// `tide-ci-evidence-mapping` 技能与 docs/verify-evidence-bundle.md。
+const ROLE_EVIDENCE_DUTY = Object.freeze({
+  verifier: "CI 只产原始材料：先 tide-import-raw-evidence 导入 raw，再用 tide-map-evidence --init-map 在 openspec/changes/<change>/notes/verify-evidence-map.json 建受管映射；人工确认语义/evidenceMode/客户可见性并把 DRAFT（verdict=blocked）改成 pass，--check 后映射成 verify-evidence-bundle；不伪造 ciRunId，不把 mock/mixed 标成 real，不手改已落盘的 verify-evidence/ 快照。",
+  reviewer: "审 CI 证据时只读核对 notes/verify-evidence-map.json 与 notes/verify-evidence/*（bundle/import-receipt/mapping-spec/mapping-resolution）：DRAFT 或 verdict=blocked、映射无效、缺解析/导入快照、provenance 对不上、客户视图超出证据（mock 冒充真实）都必须判 BLOCK 并点名文件。",
+  steward: "合并前确认 change 的受管映射与 verify-evidence/ 来源快照完整且未被手改，gate 的 verify-evidence-bundle 为 pass；缺失/草稿/映射无效是 BLOCKED(no-admit)，不在合并回合手改快照或绕过 gate。",
+});
+
 export function buildRolePrompt({ role, agentId, changeId = null, planText = null, gateText = null, message = null } = {}) {
   const lines = [
     `你现在是潮汐开发舰队的 ${role} 岗（pack agent: ${agentId}）。这是一次岗位对话，不是派发回合：先读懂上下文，再回答。`,
   ];
+  if (ROLE_EVIDENCE_DUTY[role]) lines.push("", `# 证据链职责`, ROLE_EVIDENCE_DUTY[role]);
   if (changeId) {
     lines.push("", `# change 上下文：${changeId}`, "## 计划（tasks.yaml / tasks.md）", planText || "（缺失）", "## gate 状态（台账）", gateText || "（未判）");
     lines.push("", "# 开场要求", "用一两句话复述：①你的岗位职责与硬约束；②该 change 的计划要点与 gate 现状。然后等我提问。");

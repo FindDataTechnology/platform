@@ -66,3 +66,27 @@ TBD - created by archiving change tide-v2-task-lease-acp-workers. Update Purpose
 
 - **WHEN** 任一判据返回 `unknown`（如 CI 探针未接线、验收文件不可读）
 - **THEN** 任务 MUST 停在 `ready` 并记录 `unknown` 原因，MUST NOT 置为完成
+
+### Requirement: CI 原始材料经受管证据映射进入 verify 证明
+
+CI/GitHub Actions 只 MUST 产出原始材料（artifact），MUST NOT 在 CI 内写 Tide 的 verdict、changeId 或客户视图；Tide 侧 MUST 通过规范位置 `openspec/changes/<change>/notes/verify-evidence-map.json`（schema `verify-evidence-map/1`）声明从 raw 文件到场景/artifact 的映射规则，并由映射器生成 `verify-evidence-bundle/1` 与解析/来源快照。验证岗 MUST 负责导入 raw、生成并激活映射、干跑并映射、落 gate；审核岗 MUST 只读核对映射、bundle、来源快照与客户视图；主理人 MUST 在合入/归档前确认该证据链完整且未被手改。DRAFT（`verdict: "blocked"`）、映射校验失败、未覆盖 raw 文件、缺解析快照或 provenance 被篡改 MUST NOT 被折算为通过。看板 MUST 提供受管映射读面（`#/tide?view=mappings`，`GET /api/tide/evidence-mappings`）展示生命周期、规则、解析统计与错误。
+
+#### Scenario: DRAFT 映射不能当通过
+
+- **WHEN** 验证岗用 `--init-map` 生成映射后未人工改成 `verdict: "pass"`，或映射仍为 `verdict: "blocked"`
+- **THEN** gate 的 `verify-evidence-bundle` 检查 MUST 返回 block；看板映射生命周期显示草稿（DRAFT），MUST NOT 显示为已通过
+
+#### Scenario: 受管映射完整链可追溯
+
+- **WHEN** raw 文件经 `tide-map-evidence` 映射成 bundle 并写入 `verify-evidence/`
+- **THEN** 目录内 MUST 同时存在 `bundle.json`、`import-receipt.json`、`mapping-spec.json` 与 `mapping-resolution.json`，且 receipt 的 bundle sha256、mappingId、resolution 快照 sha256 与 mappedArtifacts 的 rawPath/bundlePath 逐项对齐；篡改任一快照 MUST 使 gate block 且证据 API 返回 409/跳过
+
+#### Scenario: 审核/主理人按岗位职责核对证据链
+
+- **WHEN** 审核岗或主理人评审/合并一个带 CI 证据的 change
+- **THEN** 审核岗 MUST 在只读面核对映射与 provenance 并在不一致时判 BLOCK；主理人 MUST 在 `verify-evidence-bundle` pass 且来源快照完整时才能放行合并，不得手改快照绕过 gate
+
+#### Scenario: 看板映射读面受工作区约束
+
+- **WHEN** 客户端请求 `GET /api/tide/evidence-mappings`
+- **THEN** 服务端 MUST 只读配置的单一工作区（`TIDE_WORKSPACE` / `FACET_WORKSPACE` / 启动 cwd），返回生命周期、规则摘要、解析统计与错误，不返回绝对路径、不接受 query 指定任意文件系统路径

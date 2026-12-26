@@ -5097,6 +5097,7 @@ export function reviewerPromptFor(
     `- 逐条对拍：把 specs/<capability>/spec.md 的 Requirement/Scenario 与 \`git diff\` 的实际改动逐条对上；只认 diff 与测试输出，不认实施者的口述总结。`,
     `- 复核四约束：只改点名文件 / 未跑全量测试 / 未合并 main / 未 commit。越界要作为 block 的证据点名 文件:行号。`,
     `- 跑 tasks.md 声明的单文件测试（node --test <file>），把失败断言原文贴进 reasons。`,
+    `- 证据链审阅（只读，不改文件）：当 change 带 CI/验收证据时，读 \`openspec/changes/${change}/notes/verify-evidence-map.json\` 与 \`notes/verify-evidence/{bundle.json,import-receipt.json,mapping-spec.json,mapping-resolution.json}\`，核对证据模式（mock/mixed 必须带 note）、客户可见内容是否超出证据、raw→artifact 解析是否与规则一致；DRAFT/verdict=blocked、映射无效、缺解析/导入快照或 provenance 对不上 MUST 判 BLOCK 并在 reasons 点名文件，不许口头放行。`,
     `- 给一个 verdict：PASS（带证据指针）或 BLOCK（reasons 非空，逐条带 文件:行号 或 复跑命令）。`,
     `- ${verdictPageMetaLine(change, wave)}`,
     `- FINAL STEP（不落台账 = 这一轮没交卷）：\`tide review-state ${reviewTaskId} --verdict pass --reasons "..."${dbFlag}\`；判不过就把 --verdict pass 换成 --verdict fail（台账落成 block，reasons 必须非空，逐条 文件:行号 或复跑命令）。notes/ 文件对 admit 零权重——admit 只读 wave_reviews 行。退出码 0=pass 已落 / 1=打回已落 / 2=没写成（用法错或台账读不到）——2 不是结论、更不是通过，要在报告里原样说明。`,
@@ -5760,6 +5761,7 @@ function stewardPromptFor(change, openspecRoot, { note = null, row = null, branc
     `- \`openspec validate <change-id> --strict && openspec archive <change-id>\`; back up \`openspec/changes/<id>/specs/\` before archiving.`,
     `- Push the baseline branch (\`git -C <repo> push origin <baseline>\`) — multi-repo changes push every repo.`,
     `- Post-merge 判据重跑: run \`node scripts/tide.mjs admit --change ${change}\` again and paste the REAL output — a merge that cannot re-pass admission is not a landing.`,
+    `- Evidence chain: before merge confirm the change's \`notes/verify-evidence-map.json\` and \`notes/verify-evidence/\` snapshots (bundle.json / import-receipt.json / mapping-spec.json / mapping-resolution.json) are present and untouched; never hand-edit provenance snapshots to make a gate pass. DRAFT/blocked mapping or missing snapshot is a BLOCKED(no-admit), not something to patch in the merge round.`,
     // The merge placeholder's own gate re-runs admit, and admit only sees a
     // passing review stage once this row is filed — that filing is the merge
     // round's signature, never a pass written before the merge happened.

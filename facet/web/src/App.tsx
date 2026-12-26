@@ -160,7 +160,7 @@ function hashFleetView(hash: string): FleetView {
   const [path, q] = hash.split("?");
   if ((path !== "#/fleets" && path !== "#/tide") || !q) return "attention";
   const v = new URLSearchParams(q).get("view");
-  return v === "agents" || v === "lanes" || v === "stories" || v === "activity" || v === "config" || v === "boards" || v === "evidence" ? v : "attention";
+  return v === "agents" || v === "lanes" || v === "stories" || v === "activity" || v === "config" || v === "boards" || v === "evidence" || v === "mappings" ? v : "attention";
 }
 
 // `boards` widens the human-board sub-view union owned by HumanBoardView;

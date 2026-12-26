@@ -33,7 +33,7 @@ import { sessionTimelineOf, type TimelineEntry, type TaskEventRow } from "./sess
 import { StatusPill } from "@/components/ui/status-pill";
 import { lt } from "./local-i18n";
 
-export type FleetView = "attention" | "agents" | "lanes" | "stories" | "activity" | "config" | "evidence";
+export type FleetView = "attention" | "agents" | "lanes" | "stories" | "activity" | "config" | "evidence" | "mappings";
 
 interface AttentionVerdict {
   verdict?: string | null;
@@ -204,6 +204,56 @@ interface EvidenceBundleDetailResponse {
   };
   customerView?: CustomerView;
   error?: { reason: string; detail?: string; details?: string[] };
+}
+
+interface EvidenceMappingRule {
+  id: string | null;
+  match: string | null;
+  kind: string | null;
+  visibility: string;
+  required: boolean;
+  caption: string | null;
+}
+
+interface EvidenceMappingScenario {
+  id: string | null;
+  title: string | null;
+  result: string | null;
+  evidenceMode: string | null;
+  rules: EvidenceMappingRule[];
+}
+
+interface EvidenceMapping {
+  pathRel: string;
+  mappingId: string | null;
+  changeId: string | null;
+  title: string | null;
+  verdict: string | null;
+  valid: boolean;
+  errors: string[];
+  lifecycle: string;
+  customerVisible: boolean;
+  scenarioCount: number;
+  ruleCount: number;
+  scenarios: EvidenceMappingScenario[];
+  mapped: boolean;
+  resolution: {
+    schema: string;
+    rawFiles: number;
+    ruleCount: number;
+    resolvedArtifacts: number;
+    ignored: number;
+  } | null;
+  bundleRel?: string;
+}
+
+interface EvidenceMappingsResponse {
+  ok: boolean;
+  sampledAt?: number;
+  workspaceName?: string;
+  count?: number;
+  mappings?: EvidenceMapping[];
+  error?: { reason: string; detail?: string };
 }
 
 interface ActionResult {
@@ -379,6 +429,10 @@ export function HumanBoardView({ view = "attention", basePath = "#/fleets" }: { 
   const [evidenceDetail, setEvidenceDetail] = useState<EvidenceBundleDetailResponse | null>(null);
   const [evidenceDetailErr, setEvidenceDetailErr] = useState<string | null>(null);
   const [evidenceDetailLoading, setEvidenceDetailLoading] = useState(false);
+  // 受管证据映射读面（GET /api/tide/evidence-mappings）：CI 原始材料→bundle 的
+  // 规则、生命周期与解析结果；工作区由服务端固定，前端只读。
+  const [mappingsList, setMappingsList] = useState<EvidenceMappingsResponse | null>(null);
+  const [mappingsErr, setMappingsErr] = useState<string | null>(null);
 
   const loadRolePrefs = useCallback(async () => {
     setRolePrefsErr(null);
@@ -430,6 +484,24 @@ export function HumanBoardView({ view = "attention", basePath = "#/fleets" }: { 
     } catch {
       setEvidenceList(null);
       setEvidenceErr("network");
+    }
+  }, []);
+
+  const loadMappings = useCallback(async () => {
+    setMappingsErr(null);
+    try {
+      const r = await fetch("/api/tide/evidence-mappings", { cache: "no-store" });
+      const body = (await r.json().catch(() => null)) as EvidenceMappingsResponse | null;
+      if (!body) {
+        setMappingsList(null);
+        setMappingsErr(`HTTP ${r.status}`);
+        return;
+      }
+      setMappingsList(body);
+      if (!body.ok) setMappingsErr(body.error?.reason ?? `HTTP ${r.status}`);
+    } catch {
+      setMappingsList(null);
+      setMappingsErr("network");
     }
   }, []);
 
@@ -585,7 +657,8 @@ export function HumanBoardView({ view = "attention", basePath = "#/fleets" }: { 
     if (view === "activity" && activity === null && activityErr === null) void loadActivity(changeApplied);
     if (view === "config" && rolePrefs === null && rolePrefsErr === null) void loadRolePrefs();
     if (view === "evidence" && evidenceList === null && evidenceErr === null) void loadEvidenceList();
-  }, [view, attention, attnLoading, attnErr, loadAttention, sessions, sessionsErr, loadSessions, lanes, lanesErr, loadLanes, stories, storiesErr, loadStories, activity, activityErr, changeApplied, loadActivity, rolePrefs, rolePrefsErr, loadRolePrefs, evidenceList, evidenceErr, loadEvidenceList]);
+    if (view === "mappings" && mappingsList === null && mappingsErr === null) void loadMappings();
+  }, [view, attention, attnLoading, attnErr, loadAttention, sessions, sessionsErr, loadSessions, lanes, lanesErr, loadLanes, stories, storiesErr, loadStories, activity, activityErr, changeApplied, loadActivity, rolePrefs, rolePrefsErr, loadRolePrefs, evidenceList, evidenceErr, loadEvidenceList, mappingsList, mappingsErr, loadMappings]);
 
   // Selecting the first bundle automatically makes the customer view the
   // landing state of the tab; if a refresh removes the selected bundle, fall
@@ -632,6 +705,7 @@ export function HumanBoardView({ view = "attention", basePath = "#/fleets" }: { 
     { id: "lanes", label: t("facetFleets.humanBoard.tabLanes") },
     { id: "stories", label: t("facetFleets.humanBoard.tabStories") },
     { id: "evidence", label: t("facetFleets.humanBoard.tabEvidence") },
+    { id: "mappings", label: t("facetFleets.humanBoard.tabEvidenceMappings") },
     { id: "activity", label: t("facetFleets.humanBoard.tabActivity") },
     { id: "config", label: t("facetFleets.humanBoard.tabConfig") },
   ];
@@ -1239,6 +1313,151 @@ export function HumanBoardView({ view = "attention", basePath = "#/fleets" }: { 
                   </div>
                 </div>
               ) : null}
+            </div>
+          )}
+        </Card>
+      ) : null}
+
+      {view === "mappings" ? (
+        <Card
+          title={t("facetFleets.humanBoard.evidenceMappingsTitle")}
+          actions={
+            <div className="flex items-center gap-2">
+              {mappingsList?.workspaceName ? (
+                <span className="text-[11px] text-muted-foreground" data-testid="facet-evidence-mappings-workspace">
+                  {mappingsList.workspaceName}
+                </span>
+              ) : null}
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={() => {
+                  setMappingsList(null);
+                  setMappingsErr(null);
+                  void loadMappings();
+                }}
+                data-testid="facet-evidence-mappings-refresh"
+              >
+                {t("facetFleets.humanBoard.refresh")}
+              </Button>
+            </div>
+          }
+          data-testid="facet-human-board-mappings"
+        >
+          {mappingsErr ? (
+            <ErrorState
+              message={`${t("facetFleets.humanBoard.errorRead")}: ${mappingsErr}`}
+              onRetry={() => {
+                setMappingsList(null);
+                setMappingsErr(null);
+                void loadMappings();
+              }}
+              retryLabel={t("common.retry")}
+            />
+          ) : mappingsList === null ? (
+            <SkeletonList rows={3} />
+          ) : !mappingsList.ok ? (
+            <EmptyState title={t("facetFleets.humanBoard.evidenceMappingsEmpty")} hint={mappingsList.error?.reason} />
+          ) : (mappingsList.mappings ?? []).length === 0 ? (
+            <EmptyState
+              title={t("facetFleets.humanBoard.evidenceMappingsEmpty")}
+              hint={t("facetFleets.humanBoard.evidenceMappingsEmptyHint")}
+            />
+          ) : (
+            <div className="space-y-3">
+              <p className="text-[11px] text-muted-foreground">{t("facetFleets.humanBoard.evidenceMappingsHint")}</p>
+              <div className="space-y-2" data-testid="facet-evidence-mapping-list">
+                {(mappingsList.mappings ?? []).map((m) => {
+                  const lifecycleLabel =
+                    m.lifecycle === "mapped"
+                      ? t("facetFleets.humanBoard.evidenceMappingsLifecycleMapped")
+                      : m.lifecycle === "draft"
+                        ? t("facetFleets.humanBoard.evidenceMappingsLifecycleDraft")
+                        : m.lifecycle === "unmapped"
+                          ? t("facetFleets.humanBoard.evidenceMappingsLifecycleUnmapped")
+                          : m.lifecycle === "missing_resolution"
+                            ? t("facetFleets.humanBoard.evidenceMappingsLifecycleMissingResolution")
+                            : t("facetFleets.humanBoard.evidenceMappingsLifecycleInvalid");
+                  const lifecycleClass =
+                    m.lifecycle === "mapped"
+                      ? "bg-emerald-600/15 text-emerald-700 dark:text-emerald-400"
+                      : m.lifecycle === "invalid" || m.lifecycle === "missing_resolution"
+                        ? "bg-destructive/15 text-destructive"
+                        : "bg-amber-600/15 text-amber-700 dark:text-amber-400";
+                  return (
+                    <article
+                      key={m.pathRel}
+                      className="space-y-2 rounded border border-border/60 p-2"
+                      data-testid={`facet-evidence-mapping-${m.changeId ?? "unknown"}`}
+                    >
+                      <header className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-medium text-foreground">{m.title || m.changeId || m.mappingId || "—"}</span>
+                            <span className="font-mono text-[11px] text-muted-foreground">{m.changeId ?? "—"}</span>
+                          </div>
+                          <div className="font-mono text-[11px] text-muted-foreground">{m.pathRel}</div>
+                        </div>
+                        <span className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] ${lifecycleClass}`} data-testid="facet-evidence-mapping-lifecycle">
+                          {lifecycleLabel}
+                        </span>
+                      </header>
+                      <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
+                        <span>{t("facetFleets.humanBoard.verdict")}: {m.verdict ?? "—"}</span>
+                        <span>{t("facetFleets.humanBoard.evidenceMappingsMeta", { scenarios: m.scenarioCount, rules: m.ruleCount })}</span>
+                        {m.resolution ? (
+                          <span>
+                            {t("facetFleets.humanBoard.evidenceMappingsResolution", {
+                              raw: m.resolution.rawFiles,
+                              artifacts: m.resolution.resolvedArtifacts,
+                            })}
+                          </span>
+                        ) : null}
+                        {m.customerVisible ? <span>{t("facetFleets.humanBoard.evidenceMappingsCustomerVisible")}</span> : null}
+                        {m.bundleRel ? <span className="font-mono">{m.bundleRel}</span> : null}
+                      </div>
+                      {m.errors.length > 0 ? (
+                        <div className="rounded bg-destructive/10 p-1.5 text-[11px] text-destructive" data-testid="facet-evidence-mapping-errors">
+                          <div className="font-medium">{t("facetFleets.humanBoard.evidenceMappingsErrors")}</div>
+                          <ul className="mt-0.5 list-disc space-y-0.5 pl-4">
+                            {m.errors.slice(0, 8).map((err) => (
+                              <li key={err}>{err}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : null}
+                      <div className="space-y-1.5">
+                        {m.scenarios.map((sc) => (
+                          <div
+                            key={`${sc.id ?? ""}:${sc.title ?? ""}:${sc.result ?? ""}:${sc.evidenceMode ?? ""}`}
+                            className="rounded border border-border/40 p-1.5"
+                          >
+                            <div className="flex flex-wrap items-center gap-2 text-xs">
+                              <span className="font-medium text-foreground">{sc.title || sc.id || "—"}</span>
+                              <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{sc.result ?? "—"}</span>
+                              <span className="text-[11px] text-muted-foreground">{sc.evidenceMode ?? "—"}</span>
+                            </div>
+                            <ul className="mt-1 space-y-0.5">
+                              {(sc.rules ?? []).map((r) => (
+                                <li
+                                  key={`${r.id ?? ""}:${r.match ?? ""}:${r.kind ?? ""}:${r.caption ?? ""}`}
+                                  className="flex flex-wrap items-baseline gap-x-2 text-[11px] text-muted-foreground"
+                                >
+                                  <code className="font-mono text-foreground">{r.match ?? "—"}</code>
+                                  <span>→ {r.kind ?? "—"}</span>
+                                  <span>{r.visibility}</span>
+                                  {!r.required ? <span>{t("facetFleets.humanBoard.evidenceMappingsOptional")}</span> : null}
+                                  {r.caption ? <span>{r.caption}</span> : null}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ))}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
             </div>
           )}
         </Card>

@@ -1,8 +1,8 @@
 {
   "id": "tide-guide",
   "name": "潮汐使用指南",
-  "version": "1.14.0",
-  "description": "在任何 AI harness 里驱动 tide（潮汐）backlog 波次：装完先自检（onboard：入口三级探测 + 档位判定）→ 目标对齐与分道（tide-goal：目标契约 + 世界级基准 + deep/demo/fix 三选一）→ 派发（dispatch，含并行 lane 与跨仓成对派发）→ 看收敛与 gate 判定（status/ask）→ 合并准入 admit → gate pass 后收尾合并（merge）；改 tide 编制本身也有说明书（pack-change）；配置与使用具体 AI harness（tide-harness-usage）；与特定岗位对话（tide-role：role list/open/chat，--change 注入计划与 gate 上下文）；调研与蓝图管理（tide-explore：探索态，对话式共创蓝图与目标契约，落盘前必须确认，check-product-blueprint 机检闸闭环）；全流程管控（tide-flow：先分道，deep 走目标契约→蓝图→战役→厚 change→propose→dispatch→验收合并→归档→自迭代下一轮，demo/fix 轻流程，中断可续）。装完即得可调用的十一段技能，不必打开 dashboard。",
+  "version": "1.15.0",
+  "description": "在任何 AI harness 里驱动 tide（潮汐）backlog 波次：装完先自检（onboard：入口三级探测 + 档位判定）→ 目标对齐与分道（tide-goal：目标契约 + 世界级基准 + deep/demo/fix 三选一）→ 派发（dispatch，含并行 lane 与跨仓成对派发）→ 看收敛与 gate 判定（status/ask）→ 合并准入 admit → gate pass 后收尾合并（merge）；改 tide 编制本身也有说明书（pack-change）；CI 原始材料到 verify 证据的受管映射与看板读面（tide-evidence）；配置与使用具体 AI harness（tide-harness-usage）；与特定岗位对话（tide-role：role list/open/chat，--change 注入计划与 gate 上下文）；调研与蓝图管理（tide-explore：探索态，对话式共创蓝图与目标契约，落盘前必须确认，check-product-blueprint 机检闸闭环）；全流程管控（tide-flow：先分道，deep 走目标契约→蓝图→战役→厚 change→propose→dispatch→验收合并→归档→自迭代下一轮，demo/fix 轻流程，中断可续）。装完即得可调用的十三段技能，不必打开 dashboard。",
   "tags": [
     "潮汐",
     "tide",
@@ -23,6 +23,10 @@
     {
       "name": "tide-status",
       "description": "看 tide 波次与任务的进度、读 gate 结论（能不能合）、按 taskId 读事件轨迹。当用户问 tide 进度/任务跑得怎样/为什么 blocked/gate 过没过/这波收了没时使用。"
+    },
+    {
+      "name": "tide-evidence",
+      "description": "把 GitHub Actions 的 E2E/CI 原始材料经受管映射导入 Tide verify 证明、读客户证据与映射状态。当用户问 CI 证据怎么进 Tide、verify-evidence-bundle 为什么被 gate 拦、映射文件怎么写/校验/映射、或在看板哪里看证据和映射时使用。"
     },
     {
       "name": "tide-ask",
@@ -118,6 +122,26 @@
         "gate 过没过",
         "为什么 blocked",
         "这波收了没"
+      ]
+    },
+    {
+      "id": "tide-evidence",
+      "kind": "skill",
+      "ref": "tide-evidence",
+      "summary": "GitHub Actions 原始材料 → 受管映射 → verify 证据包与看板读面",
+      "provides": [
+        "证据",
+        "CI 证据",
+        "verify 证据",
+        "证据映射",
+        "evidence"
+      ],
+      "triggers": [
+        "CI 证据怎么进 tide",
+        "证据映射",
+        "verify-evidence-bundle",
+        "为什么 gate 拦证据",
+        "看板看证据"
       ]
     },
     {
@@ -303,7 +327,7 @@
   "i18n": {
     "en": {
       "name": "Tide user guide",
-      "description": "Drive tide backlog waves from any AI harness: self-check first (onboard: three-level entry probe + capability tier) → goal alignment and lanes (tide-goal: goal charter + world-class benchmark + deep/demo/fix) → dispatch (incl. parallel lanes and cross-repo pairs) → watch convergence and gate verdicts (status/ask) → merge admission (admit) → merge after gate pass; changing the tide establishment itself has its own guide (pack-change); configure and use specific AI harnesses (tide-harness-usage); talk to a specific role (tide-role: role list/open/chat, --change injects plan + gate context); research and blueprint management (tide-explore: exploration stance, dialogical blueprint + goal charter co-creation, confirm before write, audit closure); full-flow orchestration (tide-flow: route first; deep lane runs goal charter → blueprint → program → thick change → propose → dispatch → admit/merge → archive → self-evolving next round; demo/fix use light lanes; resumable). Eleven skills install and are callable immediately — no dashboard needed.",
+      "description": "Drive tide backlog waves from any AI harness: self-check first (onboard: three-level entry probe + capability tier) → goal alignment and lanes (tide-goal: goal charter + world-class benchmark + deep/demo/fix) → dispatch (incl. parallel lanes and cross-repo pairs) → watch convergence and gate verdicts (status/ask) → merge admission (admit) → merge after gate pass; changing the tide establishment itself has its own guide (pack-change); CI raw materials → managed verify evidence mappings and board read faces (tide-evidence); configure and use specific AI harnesses (tide-harness-usage); talk to a specific role (tide-role: role list/open/chat, --change injects plan + gate context); research and blueprint management (tide-explore: exploration stance, dialogical blueprint + goal charter co-creation, confirm before write, audit closure); full-flow orchestration (tide-flow: route first; deep lane runs goal charter → blueprint → program → thick change → propose → dispatch → admit/merge → archive → self-evolving next round; demo/fix use light lanes; resumable). Thirteen skills install and are callable immediately — no dashboard needed.",
       "skills": {
         "tide-onboard": {
           "description": "First self-check after installing tide: decide which tier the current harness is in (command/Bash, MCP tools, chat-only) and give the actionable next command. Use when the tide command is not found, after switching harnesses, or when unsure where to start."
@@ -313,6 +337,9 @@
         },
         "tide-status": {
           "description": "Read tide wave/task progress, the gate verdict (can it merge?), and a task's event trail by id. Use when asked about tide progress, why a task is blocked, or whether a wave is done."
+        },
+        "tide-evidence": {
+          "description": "Import GitHub Actions E2E/CI raw materials into Tide verify evidence through a managed mapping, and read customer evidence / mapping status. Use when asked how CI evidence enters Tide, why verify-evidence-bundle is blocked by the gate, how to write/check/map the mapping file, or where to view evidence and mappings on the board."
         },
         "tide-ask": {
           "description": "Ask a follow-up question to a finished or running tide worker (facet chat --resume on the same session), e.g. why it blocked or to finish a tail. Use when asked to follow up with a worker or continue a task."

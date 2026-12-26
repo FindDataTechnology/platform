@@ -190,6 +190,21 @@ test("开场 prompt 携带岗位身份 + change 计划 + gate 状态", () => {
   assert.match(p, /复述/);
 });
 
+test("开场 prompt 给验证/审核/主理人注入证据链职责（CI raw → 受管映射 → verify bundle）", () => {
+  const verifier = buildRolePrompt({ role: "verifier", agentId: "tide-verifier", changeId: "demo" });
+  assert.match(verifier, /证据链职责/);
+  assert.match(verifier, /tide-map-evidence --init-map/);
+  assert.match(verifier, /verify-evidence-map\.json/);
+  const reviewer = buildRolePrompt({ role: "reviewer", agentId: "tide-reviewer", changeId: "demo" });
+  assert.match(reviewer, /DRAFT 或 verdict=blocked/);
+  assert.match(reviewer, /BLOCK/);
+  const steward = buildRolePrompt({ role: "steward", agentId: "tide-steward", changeId: "demo" });
+  assert.match(steward, /verify-evidence-bundle/);
+  assert.match(steward, /BLOCKED\(no-admit\)/);
+  const proposer = buildRolePrompt({ role: "proposer", agentId: "tide-proposer", changeId: "demo" });
+  assert.doesNotMatch(proposer, /证据链职责/);
+});
+
 test("lastJsonObject 取最后一个 JSON 行，忽略噪声", () => {
   assert.deepEqual(lastJsonObject('log line\n{"sessionId":"s1","text":"hi"}\n'), { sessionId: "s1", text: "hi" });
   assert.equal(lastJsonObject("no json here"), null);
