@@ -257,7 +257,7 @@ const openSession = deps.openSession ?? ((task) => {
         // this node; card input.cwd (explicit, absolute) still wins inside
         // openWorkHarnessSession, and a card with no project keeps --cwd.
         const project = typeof task?.card?.requires?.project === "string" ? task.card.requires.project : null;
-        const projectCwd = project && Object.prototype.hasOwnProperty.call(projects, project) ? projects[project] : null;
+        const projectCwd = project && Object.hasOwn(projects, project) ? projects[project] : null;
         return openWorkHarnessSession(task, {
           env,
           cliHarness: strFlag(flags, "harness"),
