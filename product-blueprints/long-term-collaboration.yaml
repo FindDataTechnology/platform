@@ -20,7 +20,7 @@
 # 每条故事保持 status=ready 且暂不挂 change，Goal Loop 扫描即可作为自迭代候选。
 
 schema: product-blueprint/v1
-version: 6
+version: 7
 updated: 2026-12-26
 
 vision: >-
@@ -243,6 +243,9 @@ user_stories:
     roles:
       - r-operator
       - r-owner
+    links:
+      changes:
+        - facet-collab-metrics
     acceptance:
       - id: ac-collab-metrics-catalog-snapshot
         given: 真实叙事、决策、标准、Goal Loop 与 Facet work 夹具，以及 docs/long-term-collaboration-metrics.yaml 指标目录（与同名 .md 口径一致）
@@ -272,3 +275,6 @@ history:
   - version: 6
     date: 2026-12-26
     note: 第六条故事 us-collab-memory-knowledge 挂载 change facet-collab-memory 并落地实现（collab-memory/1 纯核心与 PG 三表 jobs/entries/retrievals、digestId 幂等回写与 metadata provenance、内容修订新 digestId 按 supersede-not-delete 关联旧页、适配器失败记录可重试且不破坏调用方、租户隔离检索/context pack 引用/degraded|unavailable 显式标记与检索审计、fd-memory MCP 适配器与本地 PG 文档库适配器、HTTP/CLI/看板入口）。
+  - version: 7
+    date: 2026-12-26
+    note: 第七条故事 us-collab-evolution-metrics 挂载 change facet-collab-metrics 并落地实现（collab-metric-snapshot/1 与 collab-metric-comparison/1：35 指标 × 7 族目录校验、必填维度与 cohortKey、窗口解析与缺失显式 null/分母 0 为 null、PG 两表 collab_metric_snapshots 幂等 upsert 与跨 metric_schema_version 保留、collab_metric_comparisons 幂等审计、世代/企业 profile 对比与护栏/新鲜度/决策/北极星/小样本回归判定、跨租户 403 与跨口径默认拒绝、/api/collab-metrics 与 compare/cohorts/catalog、facet collab-metrics CLI、observability 指标面板与 /work-narratives 指标入口）。

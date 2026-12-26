@@ -8738,6 +8738,13 @@ if (isMain) {
       const code = await collabMemoryMain(rawArgs.slice(1));
       process.exit(code);
     }
+    // `facet collab-metrics <snapshot|cohorts|compare|catalog|show>` —
+    // 长期协作指标快照与世代/profile 对比（collab-metrics/1）。早期拦截。
+    if (rawArgs[0] === "collab-metrics") {
+      const { collabMetricsMain } = await import("./collab-metrics-commands.mjs");
+      const code = await collabMetricsMain(rawArgs.slice(1));
+      process.exit(code);
+    }
     // `facet task <list|show|ask|cancel>` — 与看板同源的台账命令族
     // （openspec: facet-task-dashboard-interaction 1.2）。实现在
     // task-commands.mjs，四动词与看板同一台账读面；这里的拦截只做参数整形，

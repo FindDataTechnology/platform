@@ -215,3 +215,18 @@ TIDE_ALLOW_PG_IN_TESTS=1 node --test test/collab-memory-core.test.mjs test/colla
 node scripts/check-product-blueprint.mjs product-blueprints/long-term-collaboration.yaml --strict
 openspec validate facet-collab-memory --strict
 ```
+
+## 长期协作 P6：分世代/分企业 profile 的长期协作指标快照与看板（2026-12-26，change `facet-collab-metrics`）
+
+- **指标核心** `lib/collab-metrics.js`：读取 `docs/long-term-collaboration-metrics.yaml`（catalog version 4，metric_schema_version 1，35 指标/7 族）并校验；`buildMetricDimensions`/`computeCohortKey` 固定必填维度顺序生成 `coh:<sha256前24hex>`（tenantId 入 key，跨租户不合并）；`computeMetricRows` 从叙事/事件/读取/摘要/投影运行/attention/标准/记忆/goal rounds/tide changes/work tasks/comparisons 计算指标，缺失源显式 `value:null, dataQuality.status:"missing"`、分母 0 为 null、空数据源 count 为 0；`buildMetricSnapshot` 输出 `collab-metric-snapshot/1`（含 catalog/definition version、window、逐指标 value/numerator/denominator/sourceCounts/dataQuality/metricMeta、summary、completeness）；`compareMetricSnapshots` 输出 `collab-metric-comparison/1`（generation/profile 两模式、guardrail_breach/freshness_or_decision_degradation/north_star_drop/small_sample 规则、跨租户/跨口径校验）。
+- **PG 存储** `lib/collab-metrics-store.js`：共享 5432 facet 库 `collab_metric_snapshots`（PK cohort_key+window_start+window_end+metric_id+metric_schema_version，幂等 upsert、跨 schema 保留、`loadSnapshotByCohort` 归一 snake_row→snapshot）与 `collab_metric_comparisons`（幂等审计 `cmp:<hash24>`，`xmax<>0` 标记重复更新）；`loadMetricData` 对非 default 租户按 `metadata->>'tenant'`/`tenant_id`/goal contract 严格过滤，tide/work 数据库可选且缺 URL 只记 `sourceErrors:NO_URL` 不伪造指标；`resolveProfileContext` 读 `collab_profiles`+`collab_profile_versions`，未知 profile 回退 `system-default@v1` 并标记。
+- **HTTP / CLI**：`facet/collab-metrics-routes.js` 注册 `GET /api/collab-metrics`（计算+落快照）、`/compare`、`/cohorts`、`/catalog`，鉴权/错误码/跨租户 403/schema 409/profile 解析同 O4–O6 约定；`facet collab-metrics snapshot|cohorts|compare|catalog|show` CLI 单行 JSON 输出，支持窗口/世代/profile/harness/role/URL 等参数。
+- **看板**：`observability.html` 新增 `#collab-metrics` 面板（筛选、口径/目录/完整性/缺失 pills、北极星/护栏/有值/缺失卡片、7 族摘要、指标明细表、cohort 对比区与回退规则标签；`null` 显示 `—`、失败显式报错不渲染 0）；`/work-narratives` 头部新增「长期协作指标 →」入口与「新鲜度 SLO 5 分钟 · 待拍板 N」提示。
+- **测试**：`test/collab-metrics-core.test.mjs`、`test/collab-metrics-pg.test.mjs`（真实 PG）、`facet/collab-metrics-routes.test.mjs`、`facet/observability-html.test.mjs`、`test/work-narrative-board-polling.test.mjs`。
+
+```bash
+TIDE_ALLOW_PG_IN_TESTS=1 TIDE_PG_HOST=127.0.0.1 TIDE_PG_PORT=5432 TIDE_PG_USER=chengsishi TIDE_PG_DATABASE=facet node --test test/collab-metrics-core.test.mjs test/collab-metrics-pg.test.mjs facet/collab-metrics-routes.test.mjs facet/observability-html.test.mjs test/work-narrative-board-polling.test.mjs
+node scripts/check-product-blueprint.mjs product-blueprints/long-term-collaboration.yaml --strict
+openspec validate facet-collab-metrics --strict
+```
+
