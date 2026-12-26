@@ -13,8 +13,8 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 16
-updated: 2026-12-26
+version: 17
+updated: 2026-12-27
 
 vision: >-
   AI 原生的云端基础设施：负责 AI 的线上运行，并把其他 AI 原生基础设施的线上运行
@@ -783,7 +783,117 @@ user_stories:
       changes:
         - wanxing-ai-native-cloud-infra
 
+  - id: us-wx-workload-protection-limits
+    title: 工作负载容量上限护栏
+    as_a: 平台运营 / 工作负载提供者
+    i_want: 为单个工作负载设置并发租约上限与每分钟调用上限，并在准入时严格拦截超限请求
+    so_that: 单个工作负载突发流量不会拖垮其他服务与共享运行面，上限调整可审计、可随时清除
+    status: ready
+    roles: [r-operator, r-provider]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-wpl-1
+        given: 一个未退役的 runtime workload
+        when: 调用 PUT /api/fleet/v1/workloads/:id/limits（控制台转发 POST /api/wanxing/v1/console/workloads/:id/limits 归属 console actor）传入 max_concurrent_leases 与 max_calls_per_minute
+        then: body 必须是对象且至少包含一个字段，未知字段/空体/非法类型/越界均返回 400 INVALID_WORKLOAD_LIMITS 及 details，max_concurrent_leases 为整数 1..100000 或 null，max_calls_per_minute 为整数 1..1000000 或 null，省略字段等价 null 表示清除，PUT 整体替换两个字段；未知 workload 返回 404 WORKLOAD_NOT_FOUND，已退役返回 409 WORKLOAD_RETIRED；无变化返回 changed=false 且不写审计，变化写 limits_set 审计（reason 含两项上限与 unlimited 标记，actor 由调用方记录，console 写归属 console）；workload 视图新增 limits{max_concurrent_leases,max_calls_per_minute}；SQLite/PG 幂等新增两列与 runtime_leases(workload_id,created_at) 索引；契约、docs/runtime-plane.md §2.13 与 OpsView 容量上限摘要/表单（workload-limits-summary-、workload-limits-concurrency-、workload-limits-rate-、workload-limits-save-、workload-limits-clear-）同步
+      - id: acc-wx-wpl-2
+        given: workload 配置了并发租约上限和每分钟调用上限中的一个或两个
+        when: 通过 POST /api/fleet/v1/leases 或稳定入口调用该 workload，或在已配置上限时调整/清除上限
+        then: 限额在租户预算检查之后、租户配额之前执行；当前 active 租约数达到 max_concurrent_leases 时返回 429 WORKLOAD_QUOTA_EXCEEDED 与 Retry-After 1，error 顶层带 workload_id/active/limit/retry_after_ms=1000；过去 60s 内该 workload 新建租约数达到 max_calls_per_minute 时返回 429 WORKLOAD_RATE_LIMITED 与 Retry-After 1，error 顶层带 workload_id/used_last_minute/limit/retry_after_ms=1000；入口拒绝记 rejected 轨迹且不建租约、不写 invocation、不计费；清除上限后立即恢复不限并发/不限速；OpsView 拒绝码说明包含 WORKLOAD_QUOTA_EXCEEDED 与 WORKLOAD_RATE_LIMITED
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-caller-key-rotation
+    title: 调用方凭据无感轮换
+    as_a: 平台运营 / 工作负载提供者
+    i_want: 用一条新的调用方凭据轮换旧凭据，默认立即吊销旧凭据，也可短暂保留双活
+    so_that: 凭据泄露或例行轮换时能快速切换且权限、租户、版本钉扎等限定原样继承，轮换链路可追溯
+    status: ready
+    roles: [r-operator, r-provider]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-ckr-1
+        given: 一个未退役 workload 下未吊销的调用方凭据
+        when: 调用 POST /api/fleet/v1/workloads/:id/keys/:keyId/rotate（控制台转发 POST /api/wanxing/v1/console/workloads/:id/keys/:keyId/rotate 归属 console actor）
+        then: body 可选 revoke_old 布尔默认 true、expires_at 未来 epoch ms 或 null、rate_limit_per_minute 整数 1..100000 或 null，未知字段/类型/越界或继承的过期时间已过且未覆盖返回 400 INVALID_KEY_REQUEST 及 details；workload 不存在返回 404 WORKLOAD_NOT_FOUND，已退役返回 409 WORKLOAD_RETIRED，源 key 不存在或不属于该 workload 返回 404 KEY_NOT_FOUND，源 key 已吊销返回 409 KEY_NOT_ROTATABLE；新 key 继承 label/tenant/pinned_version/permissions 与未覆盖的 expiry/rate（显式 null 清除），新 key 的 rotated_from=源 key_id，返回 201 {rotated_from,revoked_old,key（含一次性 secret）,previous_key}，吊销旧 key 时 previous_key.revoked_at 非空；写入 key_created（reason 含 rotated from 源 id）与吊销时 key_revoked（reason 含 rotated to 新 id），console 写归属 console；key 视图新增 rotated_from 且列表永不返回原始 secret；SQLite/PG 幂等新增 runtime_workload_keys.rotated_from；OpsView 凭据表 active key 新增轮换按钮（workload-key-rotate-）与轮换后一次性 secret 提示（含 rotated_from/由旧凭据轮换，旧凭据已吊销）以及 lineage 文案（workload-key-lineage-），并说明已吊销凭据不可轮换（KEY_NOT_ROTATABLE）；契约与 docs/runtime-plane.md §2.13 同步
+      - id: acc-wx-ckr-2
+        given: 轮换产生的新旧调用方凭据
+        when: 用旧凭据与新凭据分别经稳定入口调用，并测试 revoke_old=false 的平滑切换
+        then: 默认 revoke_old=true 时旧凭据立即失效，入口返回 401 INVALID_CALLER_KEY，新凭据可正常调用且沿用 pinned_version 的 X-Wanxing-Version 与 permissions（越权仍 403 KEY_SCOPE_DENIED）；revoke_old=false 时旧凭据保持 active 且新旧凭据均可调用，新凭据的 rotated_from 指向源 key 且 rate_limit_per_minute=null 可清除继承限速；已吊销源 key 再次轮换返回 409 KEY_NOT_ROTATABLE；轮换事件、key 列表与审计可追溯
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-alert-webhook-edit-rotate
+    title: 告警 Webhook 编辑、启停与密钥轮换
+    as_a: 平台运营 / 值班负责人
+    i_want: 在线修改已创建告警 Webhook 的标签/地址/事件/冷却时间、启停通知并轮换签名密钥
+    so_that: 通知配置调整不必删除重建，停用期间到期重试不被误判死信，密钥泄露后可立即换签且旧密钥失效
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-awe-1
+        given: 已存在的告警 webhook
+        when: 调用 PATCH /api/fleet/v1/alert-webhooks/:id 或控制台 POST /api/wanxing/v1/console/alert-webhooks/:id/update 编辑配置，调用 POST /api/fleet/v1/alert-webhooks/:id/rotate-secret 或控制台 POST /api/wanxing/v1/console/alert-webhooks/:id/rotate-secret 轮换签名密钥
+        then: PATCH body 只允许 label/url/events/cooldown_secs/enabled 至少一项，未知字段/非法值返回 400 INVALID_ALERT_WEBHOOK 及 details，未知 webhook 返回 404 ALERT_WEBHOOK_NOT_FOUND；更新不触碰 secret，无变化返回 changed=false 且不写 updated_at/updated_by，有变化写 updated_at/updated_by（console 归属 console）；rotate-secret 生成新的 whsec_ 密钥并写 secret_rotated_at/updated_at/updated_by，新 secret 仅在本次响应返回一次；webhook 视图新增 secret_rotated_at 且列表永不返回 secret；OpsView webhook 行新增编辑/启停/轮换密钥按钮（alert-webhook-edit-、alert-webhook-toggle-、alert-webhook-rotate-secret-）、内联编辑表单（alert-webhook-edit-form- 等）、已停用徽标（alert-webhook-disabled-）与密钥轮换时间（alert-webhook-secret-rotated-），一次性密钥提示标注已轮换、旧密钥立即失效；SQLite/PG 幂等新增 runtime_alert_webhooks.secret_rotated_at；契约与 docs/runtime-plane.md §2.13 同步
+      - id: acc-wx-awe-2
+        given: 已存在并启用/停用的告警 webhook 以及到期重试中的投递
+        when: 停用 webhook 后执行 dispatch，或轮换密钥并重新启用后继续 dispatch 到期重试
+        then: 停用后新生告警不再匹配该 webhook，已到期的重试保持 scheduled 且 dispatch 记入 skipped 而不发请求、不标 dead_letter、dead_lettered_at 为 null；被删 webhook 的到期重试转为 dead_letter（error=webhook_removed）；停用期间仍可轮换密钥；重新启用后下一轮 dispatch 继续发送 attempt=2 并计入 retried/retry_delivered，请求签名使用新 secret 且旧 secret 不能再验签；禁用 webhook 的 replay-dead-letters 返回 404 ALERT_WEBHOOK_NOT_FOUND，sendTest 保持原有绕过 enabled 的行为
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
 history:
+  - version: 17
+    date: 2026-12-27
+    note: >-
+      Runtime Plane v14（工作负载容量上限 + 调用方凭据轮换 + 告警 Webhook 编辑/启停/密钥轮换）
+      上线并生产实测，新增 3 条故事并直接 ready：us-wx-workload-protection-limits、us-wx-caller-key-rotation、us-wx-alert-webhook-edit-rotate（当前 38 条故事全部 ready）。
+      容量上限：PUT /api/fleet/v1/workloads/:id/limits（console POST /api/wanxing/v1/console/workloads/:id/limits）
+      body 至少一个字段，max_concurrent_leases 1..100000 / max_calls_per_minute 1..1000000 或 null（省略=清除），
+      整体替换、无变化 changed=false 不写审计，变化写 limits_set；未知 workload 404 WORKLOAD_NOT_FOUND、退役 409
+      WORKLOAD_RETIRED、非法 400 INVALID_WORKLOAD_LIMITS；SQLite/PG 幂等新增两列与 runtime_leases(workload_id,created_at)
+      索引；准入在租户预算后、租户配额前检查，并发超限 429 WORKLOAD_QUOTA_EXCEEDED、近 60s 新建租约超限 429
+      WORKLOAD_RATE_LIMITED，均 Retry-After 1 且 error 顶层带 workload_id/active|used_last_minute/limit/retry_after_ms=1000，
+      入口拒绝记 rejected 轨迹不建租约不写 invocation 不计费；OpsView 新增容量上限摘要/表单/清除与拒绝码说明。
+      凭据轮换：POST /api/fleet/v1/workloads/:id/keys/:keyId/rotate（console 转发）可选 revoke_old（默认 true）、
+      expires_at、rate_limit_per_minute，新 key 继承 label/tenant/pinned_version/permissions 与未覆盖 expiry/rate、
+      rotated_from=源 key，返回 201 含一次性新 secret 与 previous_key；已吊销源 key 409 KEY_NOT_ROTATABLE、未知/不属于
+      404 KEY_NOT_FOUND、退役 409 WORKLOAD_RETIRED、非法 400 INVALID_KEY_REQUEST；写 key_created/key_revoked 审计，
+      key 视图/列表新增 rotated_from 且不泄 secret；SQLite/PG 幂等新增 rotated_from；OpsView 凭据表新增轮换按钮、
+      lineage 与一次性 secret 提示及 KEY_NOT_ROTATABLE 说明。Webhook 管理：PATCH /api/fleet/v1/alert-webhooks/:id
+      （console POST .../alert-webhooks/:id/update）只允许 label/url/events/cooldown_secs/enabled 至少一项，不触碰
+      secret，无变化不写 updated_at/updated_by；POST .../rotate-secret（console 转发）生成新 whsec_ 并写
+      secret_rotated_at，新 secret 仅本次返回；视图新增 secret_rotated_at 且列表不泄 secret；dispatchAll 对停用 webhook
+      的到期重试记 skipped 保持 scheduled 不标死信，删除 webhook 的到期重试转 dead_letter（error=webhook_removed），
+      重新启用后下一轮继续发送 attempt=2 且用新密钥签名；OpsView 新增编辑表单/启停/轮换密钥按钮、已停用徽标与
+      轮换时间展示。验证：新增 scripts/test-runtime-v14.mjs 3/3；test-wanxing-console.mjs 26/26；wanxing-web test
+      183/183 + npm run build 通过；v9-v13 回归 16/16、plane/versions/v5-v8 回归 21/21；PostgreSQL 由 v13 旧 schema
+      迁移 smoke 通过（/tmp/wx-v14-pg-smoke-result.json ok=true，boot 迁移新列/索引并跑通三类场景）。证据：
+      fd-wanxing@72761b0 推 origin/main；images run 51980429126 绿（observer digest 1b702328f682 /
+      facade 7ac251887375 / web 5cad7a3f13f4，三镜像 sha-72761b0）；skopeo 回灌 ccr；部署仓@11af6a55 推 github+gitee；
+      ArgoCD rev 11af6a5521ef60e25121159c5808690973b06f15 Synced Healthy，fleet-observer/wanxing-facade/wanxing-web
+      均 rollout 为 sha-72761b0（1/1、1/1、2/2）。生产实测（/tmp/wx-v14-live-result-72761b0.json ok=true，临时 pod/svc
+      wx-v14-hook 已删、port-forward 已停）：基线 online facet-runtime/fd-mcp-gateway、managed-infra 5、webhooks 0；
+      公开站 assets/index-q6KsGdEC.js 与 /assets/ConsoleView-CXlIzMR9.js 200 且 24 个用户可见 marker 齐全。
+      容量上限：wx-v14-limits-my4oqw6p 经 console 设置 2 并发/3 每分钟，第 3 个租约 429 WORKLOAD_QUOTA_EXCEEDED
+      （active=2/limit=2/Retry-After 1），改为限速 3 后第 4 次 429 WORKLOAD_RATE_LIMITED（used_last_minute=3/limit=3），
+      并发 1 时入口调用 429 且 rejected 轨迹记录、calls_total 不增、active lease 仍 1，清除两项后恢复可调用，limits_set
+      审计 actor=console，非法 0 值 400 INVALID_WORKLOAD_LIMITS。凭据轮换：wx-v14-rotate-my4oqw6p 创建 pinned v1、
+      GET /ok 作用域、rate 5 的 key wkey_01MASNX2ZK3B4A6CEF5D2F1843，console rotate 默认吊销旧 key 生成
+      wkey_01MASNX32C0E3E6A66092C3BC8（rotated_from=旧 id，继承 tenant/pinned_version/permissions/expires_at/rate），
+      旧 key 入口 401 INVALID_CALLER_KEY、新 key 200 且 X-Wanxing-Version=v1、/denied 403 KEY_SCOPE_DENIED、列表有
+      rotated_from 无 secret、旧 key 再轮换 409 KEY_NOT_ROTATABLE；revoke_old=false 再轮换得
+      wkey_01MASNX3Q60D61D267BEDFAEA3（rate_limit_per_minute=null）新旧均可调用，key_created/key_revoked 审计
+      actor=console。Webhook：编辑 label/events/cooldown 200（secret 不返回、updated_by=console），同值再 update
+      changed=false 且 updated_at 不变，非法字段 400 INVALID_ALERT_WEBHOOK；旧密钥测试投递验签通过，失败投递转
+      retrying 后停用，等 61s 执行 dispatch 得 skipped=1/retried=0/dead_lettered=0 且投递保持 retrying/scheduled；
+      停用期间 rotate-secret 得新 secret 与 secret_rotated_at，重新启用后 dispatch 得 retried=1/retry_delivered=1，
+      hook 收到 x-wanxing-attempt=2 且新密钥验签通过、旧密钥不匹配，列表不泄新旧密钥；清理后 webhooks 0、两个
+      smoke workload retired、online 恢复 facet-runtime/fd-mcp-gateway、managed-infra 5、baseline_restored=true。
   - version: 16
     date: 2026-12-26
     note: >-
