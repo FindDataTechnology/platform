@@ -5052,6 +5052,24 @@
       "description": "编码工作区在壹座内按 agent 提供，无独立入口；运行记录与产物留在 workspace。",
       "description_en": "The coding workspace is provisioned per agent inside Base with no standalone entry; run records and artifacts stay in the workspace.",
       "used_by": []
+    },
+    {
+      "id": "service-desk",
+      "label": "客服台（Facet 线程）",
+      "label_en": "Service desk (Facet threads)",
+      "line": "facet",
+      "tagline": "人工客服的桌：在 Facet 线程收件箱查看会话、认领并跟进，与智能体接待并存。",
+      "tagline_en": "The human service desk in Facet threads: watch conversations, claim and follow up — alongside agent reception.",
+      "faces": [
+        {
+          "kind": "web",
+          "url": "https://facet.finddatatech.cloud/#/tide?view=attention",
+          "verified_at": "2026-12-27"
+        }
+      ],
+      "description": "人工客服的桌：在 Facet 线程收件箱查看会话、认领并跟进，与智能体接待并存。",
+      "description_en": "The human service desk in Facet threads: watch conversations, claim and follow up — alongside agent reception.",
+      "used_by": []
     }
   ]
 }
