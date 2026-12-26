@@ -95,7 +95,8 @@ export const GOAL_USAGE = [
   "       retryable=false 或达到 --continue-max-waits/--continue-max-duration-ms（默认不设上限）。",
   "       --force 忽略冷却与 retryable=false 立即尝试。重试复用同一 goal:<goalId> 持久会话，",
   "       不消耗 localAttempts。drive 已把 repo/harness/packsDir 等写入 round.execution.driveContext，",
-  "       因此省略 --harness/--repo 等时自动复用该上下文。",
+  "       因此省略 --harness/--repo 等时自动复用该上下文。同一 goal 用 PG advisory lock 串行化，",
+  "       另一个进程正在续跑时返回 action=busy（不启动 ACP）。",
   "  continue --all [--due-only] [--watch] [--harness <lane>] [--space <name>]",
   "           [--poll-ms N] [--watch-cycles N] [--progress]",
   "       巡检所有 active 且处于 harness_blocked 的 goal；--due-only 只续跑到点的目标，",
@@ -103,6 +104,8 @@ export const GOAL_USAGE = [
   "       --all --watch 常驻巡守：按目标分别读取 driveContext、到点续跑并做指数退避；",
   "       --poll-ms 控制扫描间隔（默认 60000），--watch-cycles 限制扫描轮数（默认无限），",
   "       --progress 每轮输出一行 JSON 进度日志；常驻模式默认跑到达成或进程被终止。",
+  "       单个目标续跑报错会隔离为 action=error 并按退避重试，不会拖垮整个巡守；退避指数",
+  "       会参考已持久化的 harnessRetries，重启后不会把长时间等待重置回最短冷却。",
   "",
   "common options: --url <postgres-url>   覆盖 PG 目标（默认 FACET_GOAL_DATABASE_URL 或共享 TIDE_PG_* 的 facet 库）",
 ].join("\n");
@@ -266,6 +269,7 @@ async function runGoalScan({ store, flags }) {
 }
 
 const GOAL_CONTINUE_SCHEMA = "goal-continue/1";
+const GOAL_CONTINUE_LOCK_PREFIX = "goal-continue:";
 const DEFAULT_CONTINUE_BACKOFF_MAX_MS = 30 * 60 * 1000;
 const CONTINUE_FLAG_MAPPING = [
   ["space", "space"], ["project", "project"], ["node", "node"], ["role", "role"],
@@ -491,7 +495,29 @@ function continueNotWaitingResult(goalId, info) {
   };
 }
 
-async function continueOneGoal({
+async function continueOneGoal(args) {
+  const { store, goalId } = args;
+  if (typeof store.withAdvisoryLock !== "function") {
+    return continueOneGoalUnlocked(args);
+  }
+  const lock = await store.withAdvisoryLock(
+    `${GOAL_CONTINUE_LOCK_PREFIX}${goalId}`,
+    () => continueOneGoalUnlocked(args),
+  );
+  if (!lock.locked) {
+    return {
+      schema: GOAL_CONTINUE_SCHEMA,
+      goalId,
+      continued: false,
+      action: "busy",
+      reason: "goal_continue_locked",
+      hint: "另一个进程正在续跑该 goal；本次跳过，稍后巡检会重试",
+    };
+  }
+  return lock.value;
+}
+
+async function continueOneGoalUnlocked({
   store,
   flags,
   deps = {},
@@ -637,7 +663,8 @@ async function continueOneGoal({
       }
       const retryAfter = Number(last.retryAfterMs ?? config.harnessCooldownMs);
       const baseDelay = Number.isFinite(retryAfter) && retryAfter >= 0 ? retryAfter : config.harnessCooldownMs;
-      let delay = baseDelay * (2 ** Math.min(waits, 20));
+      const backoffExponent = Math.max(waits, Number(info.harnessRetries) || 0);
+      let delay = baseDelay * (2 ** Math.min(backoffExponent, 20));
       if (!Number.isFinite(delay) || delay < 0) delay = baseDelay;
       if (backoffMaxMs > 0) delay = Math.min(delay, backoffMaxMs);
       if (Number.isFinite(retryAfter) && retryAfter > 0) delay = Math.max(delay, retryAfter);
@@ -740,25 +767,43 @@ async function continueAllOnce({ store, flags, deps = {}, now, sleep, dueOnly, f
       });
       continue;
     }
-    const res = await continueOneGoal({
-      store,
-      flags: { ...effectiveFlags, goal: goal.goalId, all: false, watch: false, wait: false, force: true },
-      deps,
-      goalId: goal.goalId,
-      now,
-      sleep,
-      watch: false,
-      wait: false,
-      force: true,
-      maxWaits: 0,
-      maxDurationMs: 0,
-      backoffMaxMs,
-    });
+    let res;
+    try {
+      res = await continueOneGoal({
+        store,
+        flags: { ...effectiveFlags, goal: goal.goalId, all: false, watch: false, wait: false, force: true },
+        deps,
+        goalId: goal.goalId,
+        now,
+        sleep,
+        watch: false,
+        wait: false,
+        force: true,
+        maxWaits: 0,
+        maxDurationMs: 0,
+        backoffMaxMs,
+      });
+    } catch (err) {
+      skipped += 1;
+      items.push({
+        goalId: goal.goalId,
+        continued: false,
+        action: "error",
+        goalStatus: goal.status,
+        failureClass: info.failureClass,
+        retryable: info.retryable,
+        error: { code: err?.code ?? "CONTINUE_FAILED", message: String(err?.message ?? err) },
+        hint: "单个目标续跑失败，巡检继续处理其他目标",
+      });
+      continue;
+    }
+    if (res.action === "busy") skipped += 1;
     if (res.continued) continued += 1;
     items.push({
       goalId: goal.goalId,
       continued: res.continued,
       action: res.action,
+      ...(res.reason ? { reason: res.reason } : {}),
       goalStatus: res.goalStatus ?? null,
       pauseReason: res.pauseReason ?? null,
       failureClass: info.failureClass,
@@ -806,7 +851,7 @@ async function continueAllWatch({
   const nextDue = new Map();
   const backoff = new Map();
   const events = [];
-  const totals = { attempted: 0, continued: 0, completed: 0, paused: 0, waiting: 0, skipped: 0 };
+  const totals = { attempted: 0, continued: 0, completed: 0, paused: 0, waiting: 0, skipped: 0, errors: 0 };
   let cycles = 0;
   let stopReason = null;
   for (;;) {
@@ -850,27 +895,61 @@ async function continueAllWatch({
       }
       attempted += 1;
       totals.attempted += 1;
-      const res = await continueOneGoal({
-        store,
-        flags: { ...effectiveFlags, goal: goal.goalId, all: false, watch: false, wait: false, force: false },
-        deps,
-        goalId: goal.goalId,
-        now,
-        sleep,
-        watch: false,
-        wait: false,
-        force: false,
-        maxWaits: 0,
-        maxDurationMs: 0,
-        backoffMaxMs,
-      });
+      let res;
+      try {
+        res = await continueOneGoal({
+          store,
+          flags: { ...effectiveFlags, goal: goal.goalId, all: false, watch: false, wait: false, force: false },
+          deps,
+          goalId: goal.goalId,
+          now,
+          sleep,
+          watch: false,
+          wait: false,
+          force: false,
+          maxWaits: 0,
+          maxDurationMs: 0,
+          backoffMaxMs,
+        });
+      } catch (err) {
+        // Isolate per-goal failures (bad ACP wiring, store hiccup, missing repo,
+        // etc.) so one broken goal never takes down the resident watcher.
+        const prev = backoff.get(goal.goalId) ?? 0;
+        const base = Math.max(10, pollMs);
+        let delay = base * (2 ** Math.min(prev, 20));
+        if (!Number.isFinite(delay) || delay < 0) delay = base;
+        if (backoffMaxMs > 0) delay = Math.min(delay, backoffMaxMs);
+        backoff.set(goal.goalId, prev + 1);
+        nextDue.set(goal.goalId, now() + delay);
+        nextWakeAt = Math.min(nextWakeAt ?? Infinity, now() + delay);
+        totals.errors += 1;
+        const entry = {
+          cycle: cycles,
+          at: new Date(cycleAtMs).toISOString(),
+          goalId: goal.goalId,
+          action: "error",
+          goalStatus: goal.status,
+          failureClass: info.failureClass,
+          error: { code: err?.code ?? "CONTINUE_FAILED", message: String(err?.message ?? err) },
+        };
+        cycleEvents.push(entry);
+        if (events.length < 200) events.push(entry);
+        continue;
+      }
       if (res.continued) totals.continued += 1;
       if (res.action === "completed") totals.completed += 1;
       if (res.action === "paused") totals.paused += 1;
       const last = res.actions?.length ? res.actions[res.actions.length - 1] : null;
-      if (res.action === "waiting_harness" || (res.goalStatus === "active" && last?.action === "waiting_harness")) {
+      if (res.action === "busy") {
+        totals.skipped += 1;
+        const due = now() + Math.max(10, pollMs);
+        nextDue.set(goal.goalId, due);
+        nextWakeAt = Math.min(nextWakeAt ?? Infinity, due);
+      } else if (res.action === "waiting_harness" || (res.goalStatus === "active" && last?.action === "waiting_harness")) {
         totals.waiting += 1;
-        const prev = backoff.get(goal.goalId) ?? 0;
+        // Use max(local streak, persisted harnessRetries) so restarting the
+        // watcher does not reset a long quota outage back to the shortest delay.
+        const prev = Math.max(backoff.get(goal.goalId) ?? 0, Number(info.harnessRetries) || 0);
         const retryAfter = Number(last?.retryAfterMs ?? 30000);
         const base = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 30000;
         let delay = base * (2 ** Math.min(prev, 20));
@@ -892,6 +971,7 @@ async function continueAllWatch({
         at: new Date(cycleAtMs).toISOString(),
         goalId: goal.goalId,
         action: res.action,
+        ...(res.reason ? { reason: res.reason } : {}),
         goalStatus: res.goalStatus ?? null,
         failureClass: info.failureClass,
         attempts: res.continue?.attempts ?? 0,
@@ -913,6 +993,7 @@ async function continueAllWatch({
         activeGoals: goals.length,
         waiting,
         attempted,
+        errors: cycleEvents.filter((e) => e.action === "error").length,
         events: cycleEvents,
       }));
     }
@@ -949,6 +1030,7 @@ async function continueAllWatch({
     completed: totals.completed,
     paused: totals.paused,
     skipped: totals.skipped,
+    errors: totals.errors,
     exhausted: Boolean(stopReason),
     reason: stopReason,
     events,

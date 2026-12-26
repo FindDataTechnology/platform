@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import pg from "pg";
 import { pgUrl } from "../lib/tide-pg-url.js";
-import { createGoalLoopStore } from "../lib/goal-loop-store.js";
+import { createGoalLoopStore, GOAL_ADVISORY_LOCK_NAMESPACE } from "../lib/goal-loop-store.js";
 import { declareGoal, getGoalView } from "../lib/goal-loop-controller.js";
 import { GOAL_LOOP_SCHEMA, createGoalRecord, createRound } from "../lib/goal-loop.js";
 import { createWorkStore } from "../packages/facet-kernel/src/work-store.js";
@@ -1112,5 +1112,95 @@ test("spawned facet goal drive persists driveContext and continue --all --watch 
   } finally {
     await store2.close?.();
   }
+});
+
+
+test("spawned facet goal continue --all --due-only respects the per-goal PG advisory lock (busy skips without ACP)", { skip: !pgAvailable }, async () => {
+  const quotaFlag = path.join(TMP, `continue-busy-quota-${Date.now().toString(36)}.flag`);
+  const fx = makeContinueCliFixture("cli-continue-busy", { quotaEnv: { FAKE_ACP_QUOTA_ONCE_FILE: quotaFlag } });
+  let res = fx.run("declare", "--file", fx.goalFile);
+  assert.equal(res.status, 0, res.stderr);
+  res = fx.run("drive", "--goal", fx.goalId, "--repo", fx.repo, "--packs-dir", PACKS_DIR,
+    "--harness", "doubao-acp", "--harness-cooldown-ms", "1",
+    "--harness-retry-max-attempts", "1", "--max-steps", "20", "--work-backend", "memory");
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(fx.outOf(res).goalStatus, "active");
+  assert.equal(acpPromptEvents(fx.acpLog).length, 1);
+
+  const holder = new pg.Client({ connectionString: testUrl });
+  await holder.connect();
+  try {
+    await holder.query("SELECT pg_advisory_lock($1, hashtext($2))", [
+      GOAL_ADVISORY_LOCK_NAMESPACE,
+      `goal-continue:${fx.goalId}`,
+    ]);
+    res = fx.run("continue", "--all", "--due-only", "--space", fx.space,
+      "--harness-cooldown-ms", "1", "--harness-retry-max-attempts", "1",
+      "--max-steps", "20", "--work-backend", "memory");
+    assert.equal(res.status, 0, res.stderr);
+    const sweep = fx.outOf(res);
+    assert.equal(sweep.ok, true, JSON.stringify(sweep));
+    assert.equal(sweep.action, "continue_sweep");
+    assert.equal(sweep.waiting, 1);
+    assert.equal(sweep.continued, 0);
+    assert.equal(sweep.skipped, 1);
+    const item = sweep.goals.find((g) => g.goalId === fx.goalId);
+    assert.ok(item);
+    assert.equal(item.action, "busy");
+    assert.equal(item.reason, "goal_continue_locked");
+    assert.equal(acpPromptEvents(fx.acpLog).length, 1, "busy must not start an ACP turn");
+  } finally {
+    await holder.query("SELECT pg_advisory_unlock($1, hashtext($2))", [
+      GOAL_ADVISORY_LOCK_NAMESPACE,
+      `goal-continue:${fx.goalId}`,
+    ]);
+    await holder.end();
+  }
+
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30);
+  res = fx.run("continue", "--all", "--due-only", "--space", fx.space,
+    "--harness-cooldown-ms", "1", "--harness-retry-max-attempts", "1",
+    "--max-steps", "20", "--work-backend", "memory");
+  assert.equal(res.status, 0, res.stderr);
+  const after = fx.outOf(res);
+  assert.equal(after.continued, 1);
+  const done = after.goals.find((g) => g.goalId === fx.goalId);
+  assert.equal(done.action, "completed");
+  assert.equal(acpPromptEvents(fx.acpLog).length, 2);
+});
+
+test("spawned facet goal continue --all --watch isolates per-goal errors and keeps watching", { skip: !pgAvailable }, () => {
+  const quotaFlag = path.join(TMP, `continue-watch-error-quota-${Date.now().toString(36)}.flag`);
+  const fx = makeContinueCliFixture("cli-continue-watch-error", { quotaEnv: { FAKE_ACP_QUOTA_ONCE_FILE: quotaFlag } });
+  let res = fx.run("declare", "--file", fx.goalFile);
+  assert.equal(res.status, 0, res.stderr);
+  res = fx.run("drive", "--goal", fx.goalId, "--repo", fx.repo, "--packs-dir", PACKS_DIR,
+    "--harness", "doubao-acp", "--harness-cooldown-ms", "1",
+    "--harness-retry-max-attempts", "1", "--max-steps", "20", "--work-backend", "memory");
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(fx.outOf(res).goalStatus, "active");
+  assert.equal(acpPromptEvents(fx.acpLog).length, 1);
+
+  // Unreachable work store makes every continue attempt throw. The watcher
+  // must catch per-goal errors, record them as events, keep cycling and exit
+  // cleanly at watch-cycles instead of dying.
+  res = fx.run("continue", "--all", "--watch", "--space", fx.space,
+    "--work-backend", "postgres", "--work-url", "postgres://chengsishi@127.0.0.1:1/facet_work?connect_timeout=1",
+    "--poll-ms", "10", "--watch-cycles", "3", "--continue-backoff-max-ms", "20", "--progress",
+    "--harness-cooldown-ms", "1", "--harness-retry-max-attempts", "1", "--max-steps", "20");
+  assert.equal(res.status, 0, res.stderr);
+  const lines = res.stdout.trim().split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
+  const progress = lines.filter((l) => l.progress === true);
+  const out = lines[lines.length - 1];
+  assert.equal(progress.length, 3);
+  assert.equal(out.ok, true, JSON.stringify(out));
+  assert.equal(out.action, "continue_watch");
+  assert.equal(out.cycles, 3);
+  assert.equal(out.completed, 0);
+  assert.ok(out.errors >= 2 && out.errors <= 3, `errors are isolated and retried (got ${out.errors})`);
+  assert.equal(out.attempted, out.errors);
+  assert.equal(out.events.length, out.errors, "each failed attempt is recorded as an error event");
+  assert.ok(out.events.every((e) => e.action === "error" && e.goalId === fx.goalId && e.error?.message));
+  assert.equal(acpPromptEvents(fx.acpLog).length, 1, "no ACP turn from the failing attempts");
 });
 
