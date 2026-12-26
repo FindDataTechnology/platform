@@ -1,0 +1,16 @@
+scenarios:
+  - story: us-collab-memory-maintenance
+    scenario: ac-memory-maintenance-plan-policy
+    kind: command-succeeds
+    target: node --test test/memory-maintenance.test.mjs
+    expect: "pass"
+  - story: us-collab-memory-maintenance
+    scenario: ac-memory-maintenance-apply-expiry
+    kind: command-succeeds
+    target: node --test test/memory-maintenance-pg.test.mjs
+    expect: "pass"
+  - story: us-collab-memory-maintenance
+    scenario: ac-memory-maintenance-surface
+    kind: command-succeeds
+    target: node --test test/memory-maintenance-pg.test.mjs facet/observability-html.test.mjs
+    expect: "pass"

@@ -1,0 +1,67 @@
+schema: harness-contract/1
+stories:
+- us-collab-memory-maintenance
+capabilities:
+- id: cap.memory-maintenance-core
+  mode: new
+  ref: lib/memory-maintenance.js
+  tests:
+  - test/memory-maintenance.test.mjs
+- id: cap.memory-maintenance-store
+  mode: new
+  ref: lib/harness-layer-store.js#harness_memory_maintenance_runs + planMemoryMaintenance/runMemoryMaintenance/listMemoryMaintenanceRuns
+  tests:
+  - test/memory-maintenance-pg.test.mjs
+- id: cap.memory-reuse-success-feedback
+  mode: new
+  ref: lib/harness-layer-store.js#recordMemoryUsage + facet/cli/work-session.mjs
+  tests:
+  - test/memory-maintenance-pg.test.mjs
+  - test/memory-precipitation-pg.test.mjs
+- id: cap.memory-maintenance-surface
+  mode: new
+  ref: facet/harness-routes.js + facet/cli/spec-commands.mjs + facet/web/public/observability.html
+  tests:
+  - test/memory-maintenance-pg.test.mjs
+  - facet/observability-html.test.mjs
+  - test/harness-spec-cli.test.mjs
+legacy:
+- id: legacy-harness-memory-contract
+  path: lib/harness-memory-contract.js
+  adapter: 保留既有候选规范化/上下文包/卫生与复用评估口径；维护模块只消费既有条目字段与状态，不改写回契约
+  characterization: test/harness-spec-cli.test.mjs
+- id: legacy-harness-layer-store
+  path: lib/harness-layer-store.js
+  adapter: 既有 harness_memory_entries 读写/反馈/健康/上下文包兼容；只追加 expired_at/expire_reason 列、harness_memory_maintenance_runs 表与维护方法，并让 recordMemoryUsage 首次回执同步递增 success_count/last_verified_at
+  characterization: test/harness-layer-store-pg.test.mjs
+- id: legacy-memory-precipitation
+  path: lib/memory-precipitation.js
+  adapter: 既有 memory-precipitation/1 候选提议/复用推荐/复用回执/审计行为不变；维护计划独立成模块，不改变已有 schema
+  characterization: test/memory-precipitation-pg.test.mjs
+- id: legacy-harness-routes
+  path: facet/harness-routes.js
+  adapter: 既有 /api/harness/memory/* 与 overview 字段语义不变；只追加 maintenance/runs 路由与 overview.memory.maintenance
+  characterization: test/harness-routes-pg.test.mjs
+- id: legacy-spec-cli
+  path: facet/cli/spec-commands.mjs
+  adapter: 既有 memory 子命令输出兼容；只追加 maintenance / maintenance-runs 与 --apply/策略 flags
+  characterization: test/harness-spec-cli.test.mjs
+- id: legacy-observability-harness
+  path: facet/web/public/observability.html
+  adapter: 保留既有 #harness-layer 记忆候选/卫生表格与显式读失败降级；只追加记忆维护 pill/卡片/维护表与 memory-maintenance/1 来源说明
+  characterization: facet/observability-html.test.mjs
+boundaries_acknowledged: true
+invariants:
+- id: inv-memory-maintenance-dry-run-default
+  text: 维护计划默认 dry-run 不改条目；只有显式 apply 才将 expire 动作迁移为 status=expired（写 expired_at/expire_reason，不删除行），且维护运行无论 dry-run/apply 都持久化审计记录
+  verified_by: test/memory-maintenance.test.mjs + test/memory-maintenance-pg.test.mjs
+- id: inv-memory-maintenance-policy-deterministic
+  text: 维护判定仅依赖 active 条目字段与策略（矛盾主导或超过 maxAgeDays 且从未复用→expire；未验证矛盾/矛盾压力/低置信/陈旧空闲→review；其余 keep），同输入同 now 输出确定性排序与原因
+  verified_by: test/memory-maintenance.test.mjs
+- id: inv-memory-reuse-success-feedback
+  text: 成功回合的注入记忆复用回执首次写入时同步 used_count+1、success_count+1 并刷新 last_verified_at；同 entryId+turnKey 幂等重放不重复计数，失败回合不产生回执或成功反馈
+  verified_by: test/memory-maintenance-pg.test.mjs + test/memory-precipitation-pg.test.mjs
+- id: inv-memory-expired-exits-context
+  text: expired 条目被 active 上下文包与上下文评估排除，health 只按 active 统计复用/矛盾；维护与过期操作严格按 tenant/project/scope 过滤，不跨租户影响
+  verified_by: test/memory-maintenance-pg.test.mjs
+non_goals_acknowledged: true

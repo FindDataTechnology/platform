@@ -1,7 +1,7 @@
 # 规范驱动的 Harness 契约层（Spec-Driven Harness）
 
 > schema：`harness-contract/1`（故事契约 + change `harness-contract.yaml`）· `harness-contract-audit/1` · `capability-ledger/1` · `capability-candidate/1`
-> 代码：`lib/harness-contract.js`、`lib/capability-ledger.js`、`lib/capability-precipitation.js`（纯规则）、`lib/memory-precipitation.js`（纯规则）、`lib/harness-layer-store.js`（共享 PG）、`scripts/lib/harness-contract-repo.js`（磁盘装配）、`scripts/tide-audit-contract.mjs`、`scripts/check-product-blueprint.mjs`、`scripts/tide-archive-sweep.mjs`、`facet/harness-routes.js`、`facet/cli/spec-commands.mjs`、`facet/web/public/observability.html`
+> 代码：`lib/harness-contract.js`、`lib/capability-ledger.js`、`lib/capability-precipitation.js`（纯规则）、`lib/memory-precipitation.js`（纯规则）、`lib/memory-maintenance.js`（纯规则）、`lib/harness-layer-store.js`（共享 PG）、`scripts/lib/harness-contract-repo.js`（磁盘装配）、`scripts/tide-audit-contract.mjs`、`scripts/check-product-blueprint.mjs`、`scripts/tide-archive-sweep.mjs`、`facet/harness-routes.js`、`facet/cli/spec-commands.mjs`、`facet/web/public/observability.html`
 > OpenSpec：`openspec/changes/facet-spec-harness-contract/`（归档后合并进 `openspec/specs/spec-driven-harness/spec.md`）
 
 ## 1. 为什么是 Harness 契约而不是概率生成器
@@ -38,7 +38,7 @@
 ```
 
 - 解析：`normalizeStoryContract(story.harness_contract)`；未声明 `harness_contract` 的故事不启用门禁。
-- 当前蓝图 v17 在 `long-term-collaboration.yaml` 声明 21 条故事（其中 9 条带 `harness_contract`）；运行时能力/沙箱/会话续接/第二轮强制执行闭环/能力自主沉淀/记忆自主沉淀分别由 `us-collab-capability-runtime`、`us-collab-acp-session-continuity`、`us-collab-runtime-enforcement-closure`、`us-collab-capability-precipitation`、`us-collab-memory-precipitation` 等故事与对应 change 契约承载。能力账本种子 28 个 ready 能力，第三轮 4 个能力候选能力与第四轮 4 个记忆沉淀能力已 seed 到共享 PG `facet` 能力账本并写入复用事件。
+- 当前蓝图 v18 在 `long-term-collaboration.yaml` 声明 22 条故事（其中 10 条带 `harness_contract`）；运行时能力/沙箱/会话续接/第二轮强制执行闭环/能力自主沉淀/记忆自主沉淀/记忆反馈与维护分别由 `us-collab-capability-runtime`、`us-collab-acp-session-continuity`、`us-collab-runtime-enforcement-closure`、`us-collab-capability-precipitation`、`us-collab-memory-precipitation`、`us-collab-memory-maintenance` 等故事与对应 change 契约承载。能力账本种子 32 个 ready 能力，第三轮 4 个能力候选能力、第四轮 4 个记忆沉淀能力与第五轮 4 个记忆维护/成功反馈能力已 seed 到共享 PG `facet` 能力账本并写入复用事件。
 
 ## 3. Change 契约（`openspec/changes/<change>/harness-contract.yaml`）
 
@@ -102,7 +102,7 @@ non_goals_acknowledged: true
   node scripts/tide-audit-contract.mjs --ledger --strict --json # openFailures>0 或 --ledger 不可用时退出码 1
   ```
   输出 `harness-contract-audit/1`：顶层 `ok`（open 失败与账本可用性）、`summary`（contractStories、requiredCapabilitiesDistinct、legacyTouchpoints、invariants、changesWithContract、openChanges、openGateFailures、archivedDebt）、`ledger{checked,available,note}`、`storyContracts`、`openFailures`、`byBlueprint`。
-- 能力账本种子（幂等）：`node scripts/seed-harness-capabilities.mjs --tenant default [--json]`。注册 28 个平台 ready 能力（含沙箱/账本绑定/运行审计/降级恢复、`cap.capability-candidate-*` 4 项与 `cap.memory-precipitation-core` / `cap.memory-precipitation-store` / `cap.memory-precipitation-runtime-hook` / `cap.memory-precipitation-surface`）并写入真实复用事件；共享 PG `facet` 库中该账本保留平台能力行，测试能力按 test tenant 隔离。
+- 能力账本种子（幂等）：`node scripts/seed-harness-capabilities.mjs --tenant default [--json]`。注册 32 个平台 ready 能力（含沙箱/账本绑定/运行审计/降级恢复、`cap.capability-candidate-*` 4 项、`cap.memory-precipitation-*` 4 项与 `cap.memory-maintenance-*` / `cap.memory-reuse-success-feedback` 4 项）并写入真实复用事件；共享 PG `facet` 库中该账本保留平台能力行，测试能力按 test tenant 隔离。
 - `scripts/check-product-blueprint.mjs changes`：在既有 acceptance gate 后接入 `evaluateHarnessContract`，审查每个 open change 的 `harness-contract.yaml`。
 - `scripts/tide-archive-sweep.mjs`：`archiveDecisionFor({cardStatuses, strictOk, acceptanceOk, contractOk, contractReason})` 在 `contractOk=false` 时返回 `ready:false`、`reason` 含 `harness contract unresolved`；`main()` 用 `evaluateChangeHarnessContractGate` 读取实际契约。
 
@@ -111,14 +111,14 @@ non_goals_acknowledged: true
 - `facet spec contract [--ledger|--static] [--blueprint <id>] [--strict]`：契约审计 + 看板摘要 + 账本状态。
 - `facet spec capability ...`：与 HTTP 同源的账本读写；候选队列子命令 `candidates|candidate|propose|promote|reject`。
 - `GET /api/harness/overview` 与 `GET /api/harness/contract`：看板与外部只读入口。
-- `observability.html#harness-layer`：展示契约故事数/open 契约失败、ready 能力/复用率、能力候选（待评审/已晋升/复用建议）、记忆候选（pending/total、复用回执、复用率与候选行）、记忆卫生/回执覆盖、跨 harness 同源一致、结构化智能体交互；读不到时显式报错，不伪造 0。
+- `observability.html#harness-layer`：展示契约故事数/open 契约失败、ready 能力/复用率、能力候选（待评审/已晋升/复用建议）、记忆候选（pending/total、复用回执、复用率与候选行）、记忆维护（expire/review 计划、动作原因、年龄/空闲与运行记录）、记忆卫生/回执覆盖、跨 harness 同源一致、结构化智能体交互；读不到时显式报错，不伪造 0。
 - 真实运行入口：`node facet/cli/facet.js spec ...` 与 broker `GET /api/harness/overview`（需认证，未认证 401、跨租户 403）。
 
 ## 7. 测试与实测
 
 - 单元：`test/harness-contract.test.mjs`、`test/capability-ledger.test.mjs`
 - 磁盘/门禁：`test/harness-contract-gate.test.mjs`、`scripts/test-archive-sweep-gate.mjs`
-- PG/HTTP/CLI：`test/harness-layer-store-pg.test.mjs`、`test/harness-routes-pg.test.mjs`、`test/harness-spec-cli.test.mjs`
+- PG/HTTP/CLI：`test/harness-layer-store-pg.test.mjs`、`test/harness-routes-pg.test.mjs`、`test/harness-spec-cli.test.mjs`、`test/memory-maintenance.test.mjs`、`test/memory-maintenance-pg.test.mjs`
 - 看板静态：`facet/observability-html.test.mjs`
 
 **2026-12-26 本轮实测**：
@@ -142,6 +142,14 @@ non_goals_acknowledged: true
 - 运行时 hook：`facet/cli/work-session.mjs` 成功回合自动从 result 提议 pending 记忆候选并对注入 memory context pack citations 记录复用回执；摘要写入 `runtimeAudit.memoryCandidates/memoryReuse`、execution metadata 与 checkpoint state（`memoryCandidateIds/memoryReusedEntryIds`）；失败/幂等重放回合不沉淀不计数，失败不阻断成功回合。
 - 可见面：HTTP `GET /api/harness/memory/candidates` 过滤参数、overview `memory.candidates`（total/pending/accepted/rejected/byRecommendation/recent/audit）；CLI `facet spec memory candidates|audit|usage`；看板 `observability.html#harness-layer` 新增记忆候选 pill/卡片/表格。
 - 测试：`test/memory-precipitation.test.mjs`（纯规则 5 项）、`test/memory-precipitation-pg.test.mjs`（真实 PG store、HTTP/CLI/overview、runtime lifecycle 自动沉淀+复用回执 3 项）；扩展 `facet/observability-html.test.mjs`、`test/harness-contract-gate.test.mjs`、`test/harness-spec-cli.test.mjs`。
+
+## 10. 记忆效果反馈与维护闭环（`memory-maintenance/1`）
+
+- 纯策略 `lib/memory-maintenance.js`：`normalizeMaintenancePolicy`（默认 `staleDays=30`、`maxAgeDays=90`、`maxContradictions=2`、`minConfidence=0.35`，支持别名/边界）；`evaluateMemoryMaintenance` 对 active 记忆输出确定性 `expire/review/keep`：矛盾主导（`contradicted >= maxContradictions && contradicted > success`）或超过 `maxAgeDays` 且从未复用→`expire`；未验证矛盾/矛盾压力/低置信/陈旧空闲→`review`；`superseded`/`expired` 不产生动作；`buildMemoryMaintenanceRunId` 生成 `mmr:<sha1[:20]>`。
+- PG 持久化：`harness_memory_entries` 追加 `expired_at`/`expire_reason`；新增 `harness_memory_maintenance_runs`；`planMemoryMaintenance` 只读计划，`runMemoryMaintenance` 默认 dry-run、显式 `apply` 仅将 `expire` 条目迁为 `status=expired`（写 `maintenance:<reason>`，不删除行）并持久化每次 dry-run/apply 运行；`listMemoryMaintenanceRuns` 按 tenant/project/scope 查询；过期条目退出 active 上下文包与 health active 统计。
+- 成功反馈：`recordMemoryUsage` 首次写入 `entryId+turnKey` 幂等回执时同步 `used_count+1`、`success_count+1` 并刷新 `last_verified_at`；同回合/幂等重放不重复计数，失败回合不产生回执或成功反馈。
+- 可见面：HTTP `GET/POST /api/harness/memory/maintenance`、`GET /api/harness/memory/maintenance/runs`、overview `memory.maintenance`（plan/lastRun/runs）；CLI `facet spec memory maintenance [--apply]` / `maintenance-runs`；看板 `#harness-layer` 记忆维护 pill/卡片/维护动作表。
+- 测试：`test/memory-maintenance.test.mjs`（纯策略 4 项）、`test/memory-maintenance-pg.test.mjs`（真实 PG store、dry-run/apply、过期退出上下文包、HTTP/CLI/overview 2 项）；扩展 `facet/observability-html.test.mjs`、`test/harness-contract-gate.test.mjs`、`test/harness-spec-cli.test.mjs`。
 
 ## 相关
 
