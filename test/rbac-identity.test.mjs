@@ -193,3 +193,26 @@ test("middleware: 合法凭证按凭证主体裁决；非法/缺失凭证 401 fa
     assert.equal(res.body.reasonCode, "RBAC_IDENTITY_REQUIRED");
   });
 });
+test("strict identity mode: device-pairing doors reach their own auth instead of 401 RBAC gate", async () => {
+  await withEnv({ RBAC_IDENTITY_SECRET: SECRET, RBAC_IDENTITY_REQUIRE: "1" }, async () => {
+    const mw = rbacMiddleware({ resolveUser, store: fakeStore(), channel: "facet-api" });
+    for (const path of ["/api/app/challenge", "/api/app/login", "/api/app/pair"]) {
+      const res = fakeRes();
+      let next = false;
+      await mw(fakeReq({ method: "POST", path, headers: {} }), res, () => {
+        next = true;
+      });
+      assert.equal(next, true, `${path} must bypass the RBAC gate`);
+      assert.equal(res.code, 200);
+    }
+    // Non-public write routes still fail closed without a credential.
+    const res = fakeRes();
+    let next = false;
+    await mw(fakeReq({ method: "POST", path: "/api/packs", headers: {} }), res, () => {
+      next = true;
+    });
+    assert.equal(next, false);
+    assert.equal(res.code, 401);
+    assert.equal(res.body.reasonCode, "RBAC_IDENTITY_REQUIRED");
+  });
+});
