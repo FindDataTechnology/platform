@@ -866,3 +866,180 @@ test("spawned facet goal drive --harness doubao-acp --auto-continue: quota wait 
   assert.equal(prompts[0].sessionId !== null, true);
   assert.equal(prompts[1].sessionId !== null, true);
 });
+
+
+function makeContinueCliFixture(prefix, { quotaEnv = {} } = {}) {
+  const rootDir = fs.mkdtempSync(path.join(TMP, prefix));
+  const home = path.join(rootDir, "home");
+  const repo = path.join(rootDir, "repo");
+  fs.mkdirSync(home, { recursive: true });
+  fs.mkdirSync(repo, { recursive: true });
+  const acpLog = path.join(rootDir, "acp.log");
+  const stamp = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const goalId = `${prefix}-${stamp}`;
+  const space = `${prefix}-space-${stamp}`;
+  const FAKE_AGENT = path.join(REPO_ROOT, "scripts/lib/dsh-contracts/fake-acp-agent.mjs");
+  const spec = JSON.stringify({
+    command: process.execPath,
+    args: [FAKE_AGENT, "--mode=normal"],
+    harness: "doubao-acp",
+    env: { FAKE_ACP_LOG: acpLog, ...quotaEnv },
+  });
+  const env = {
+    ...process.env,
+    FACET_GOAL_DATABASE_URL: testUrl,
+    FACET_WORK_ACP_SPEC: spec,
+    FACET_ROOT: rootDir,
+    HOME: home,
+    FACET_HOME: home,
+  };
+  const goalFile = path.join(rootDir, "goal.json");
+  fs.writeFileSync(goalFile, JSON.stringify(goalContract(goalId, {
+    space,
+    verification: { localCommand: "true", ciCommand: "true", timeoutMs: 30000 },
+    execution: {
+      space,
+      workerCapabilities: [],
+      allowedHarnesses: ["doubao-acp"],
+      maxTokens: 5000,
+      deadlineSeconds: 300,
+    },
+  })));
+  const run = (...args) => spawnSync(process.execPath, [CLI, "goal", ...args], { cwd: REPO_ROOT, env, encoding: "utf8" });
+  const outOf = (res) => JSON.parse(res.stdout.trim().split(/\r?\n/).pop());
+  return { rootDir, repo, acpLog, goalId, space, env, goalFile, run, outOf };
+}
+
+function acpPromptEvents(acpLog) {
+  if (!fs.existsSync(acpLog)) return [];
+  return fs.readFileSync(acpLog, "utf8").trim().split(/\r?\n/).filter(Boolean)
+    .map((line) => JSON.parse(line))
+    .filter((e) => e.event === "session/prompt");
+}
+
+test("spawned facet goal continue: not_due refuses to hammer, --force resumes h1 on the same session", { skip: !pgAvailable }, () => {
+  const quotaFlag = path.join(TMP, `continue-quota-${Date.now().toString(36)}.flag`);
+  const fx = makeContinueCliFixture("cli-continue-force", { quotaEnv: { FAKE_ACP_QUOTA_ONCE_FILE: quotaFlag } });
+  let res = fx.run("declare", "--file", fx.goalFile);
+  assert.equal(res.status, 0, res.stderr);
+  res = fx.run("drive", "--goal", fx.goalId, "--repo", fx.repo, "--packs-dir", PACKS_DIR,
+    "--harness", "doubao-acp", "--harness-cooldown-ms", "60000",
+    "--harness-retry-max-attempts", "1", "--max-steps", "20", "--work-backend", "memory");
+  assert.equal(res.status, 0, res.stderr);
+  const first = fx.outOf(res);
+  assert.equal(first.goalStatus, "active");
+  const waiting = first.actions.find((a) => a.action === "waiting_harness");
+  assert.ok(waiting, "initial drive must park in harness_blocked");
+  assert.equal(waiting.failureClass, "quota_exhausted");
+  assert.equal(acpPromptEvents(fx.acpLog).length, 1, "initial drive used one ACP prompt");
+
+  // Before cooldown expires: explicit continue must report not_due and not spawn another turn.
+  res = fx.run("continue", "--goal", fx.goalId, "--repo", fx.repo, "--packs-dir", PACKS_DIR,
+    "--harness", "doubao-acp", "--harness-cooldown-ms", "60000",
+    "--harness-retry-max-attempts", "1", "--max-steps", "20", "--work-backend", "memory");
+  assert.equal(res.status, 0, res.stderr);
+  const notDue = fx.outOf(res);
+  assert.equal(notDue.continued, false);
+  assert.equal(notDue.action, "not_due");
+  assert.ok(notDue.remainingMs > 0, "not_due must expose remaining cooldown");
+  assert.equal(notDue.goalStatus, "active");
+  assert.equal(acpPromptEvents(fx.acpLog).length, 1, "not_due must not call ACP");
+
+  // Explicit --force ignores the remaining cooldown and resumes h1, reusing goal:<goalId>.
+  res = fx.run("continue", "--goal", fx.goalId, "--repo", fx.repo, "--packs-dir", PACKS_DIR,
+    "--harness", "doubao-acp", "--force", "--harness-cooldown-ms", "60000",
+    "--harness-retry-max-attempts", "1", "--max-steps", "20", "--work-backend", "memory");
+  assert.equal(res.status, 0, res.stderr);
+  const forced = fx.outOf(res);
+  assert.equal(forced.ok, true, JSON.stringify(forced));
+  assert.equal(forced.continued, true);
+  assert.equal(forced.action, "completed");
+  assert.equal(forced.goalStatus, "completed");
+  assert.equal(forced.stats.localAttempts, 1, "explicit continue still does not consume localAttempts");
+  assert.ok(forced.actions.some((a) => a.action === "declare_work" && a.taskId === waiting.nextTaskId), "h1 declared on continue");
+  assert.equal(forced.continue.attempts, 1);
+  const prompts = acpPromptEvents(fx.acpLog);
+  assert.equal(prompts.length, 2);
+  assert.match(prompts[1].text, /额度\/限流\/基础设施中断/);
+});
+
+test("spawned facet goal continue --watch: keeps waiting through repeated quota failures and auto-resumes when quota recovers", { skip: !pgAvailable }, () => {
+  const stateFile = path.join(TMP, `continue-quota-state-${Date.now().toString(36)}.txt`);
+  const fx = makeContinueCliFixture("cli-continue-watch", {
+    quotaEnv: { FAKE_ACP_QUOTA_TIMES: "3", FAKE_ACP_QUOTA_STATE_FILE: stateFile },
+  });
+  let res = fx.run("declare", "--file", fx.goalFile);
+  assert.equal(res.status, 0, res.stderr);
+  res = fx.run("drive", "--goal", fx.goalId, "--repo", fx.repo, "--packs-dir", PACKS_DIR,
+    "--harness", "doubao-acp", "--harness-cooldown-ms", "5",
+    "--harness-retry-max-attempts", "1", "--max-steps", "20", "--work-backend", "memory");
+  assert.equal(res.status, 0, res.stderr);
+  const first = fx.outOf(res);
+  assert.equal(first.goalStatus, "active");
+  assert.equal(first.actions.find((a) => a.action === "waiting_harness")?.failureClass, "quota_exhausted");
+
+  // Prompt #1 hit quota during drive; #2 and #3 also hit quota inside --watch, #4 succeeds.
+  res = fx.run("continue", "--goal", fx.goalId, "--repo", fx.repo, "--packs-dir", PACKS_DIR,
+    "--harness", "doubao-acp", "--watch", "--harness-cooldown-ms", "5",
+    "--continue-backoff-max-ms", "20", "--continue-max-waits", "5",
+    "--harness-retry-max-attempts", "1", "--max-steps", "20", "--work-backend", "memory");
+  assert.equal(res.status, 0, res.stderr);
+  const out = fx.outOf(res);
+  assert.equal(out.ok, true, JSON.stringify(out));
+  assert.equal(out.continued, true);
+  assert.equal(out.action, "completed");
+  assert.equal(out.goalStatus, "completed");
+  assert.equal(out.continue.watched, true);
+  assert.equal(out.continue.attempts, 3, "h1, h2 then h3 success");
+  assert.equal(out.continue.waits, 2, "waited twice between quota failures");
+  assert.equal(out.stats.localAttempts, 1, "three quota failures never burned local attempts");
+  const waitingActions = out.actions.filter((a) => a.action === "waiting_harness");
+  assert.equal(waitingActions.length, 2);
+  assert.deepEqual(waitingActions.map((a) => a.nextTaskId), [
+    `goal-${fx.goalId}-r1-a1-c0-h2`,
+    `goal-${fx.goalId}-r1-a1-c0-h3`,
+  ]);
+  const prompts = acpPromptEvents(fx.acpLog);
+  assert.equal(prompts.length, 4, "one initial quota prompt + two watch quota prompts + one success");
+  assert.match(prompts[3].text, /RESULT: done/);
+  assert.match(prompts[3].text, /额度\/限流\/基础设施中断/);
+});
+
+test("spawned facet goal continue --all --due-only: cron-style sweep resumes a parked goal after process exit", { skip: !pgAvailable }, async () => {
+  const quotaFlag = path.join(TMP, `continue-all-quota-${Date.now().toString(36)}.flag`);
+  const fx = makeContinueCliFixture("cli-continue-all", { quotaEnv: { FAKE_ACP_QUOTA_ONCE_FILE: quotaFlag } });
+  let res = fx.run("declare", "--file", fx.goalFile);
+  assert.equal(res.status, 0, res.stderr);
+  res = fx.run("drive", "--goal", fx.goalId, "--repo", fx.repo, "--packs-dir", PACKS_DIR,
+    "--harness", "doubao-acp", "--harness-cooldown-ms", "1",
+    "--harness-retry-max-attempts", "1", "--max-steps", "20", "--work-backend", "memory");
+  assert.equal(res.status, 0, res.stderr);
+  const first = fx.outOf(res);
+  assert.equal(first.goalStatus, "active");
+  const waiting = first.actions.find((a) => a.action === "waiting_harness");
+  assert.ok(waiting);
+  // Let the 1ms cooldown pass; the previous CLI process is gone (simulates quota recovering later).
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30);
+  res = fx.run("continue", "--all", "--due-only", "--space", fx.space, "--repo", fx.repo, "--packs-dir", PACKS_DIR,
+    "--harness", "doubao-acp", "--harness-cooldown-ms", "1",
+    "--harness-retry-max-attempts", "1", "--max-steps", "20", "--work-backend", "memory");
+  assert.equal(res.status, 0, res.stderr);
+  const sweep = fx.outOf(res);
+  assert.equal(sweep.ok, true, JSON.stringify(sweep));
+  assert.equal(sweep.action, "continue_sweep");
+  assert.equal(sweep.scanned, 1, "space filter isolates this fixture's goal");
+  assert.equal(sweep.waiting, 1);
+  assert.equal(sweep.continued, 1);
+  const item = sweep.goals.find((g) => g.goalId === fx.goalId);
+  assert.ok(item, "sweep result includes the resumed goal");
+  assert.equal(item.action, "completed");
+  assert.equal(item.goalStatus, "completed");
+  assert.equal(acpPromptEvents(fx.acpLog).length, 2);
+  const store = createGoalLoopStore({ url: testUrl });
+  try {
+    const finalView = await getGoalView({ store, goalId: fx.goalId });
+    assert.equal(finalView.stats.localAttempts, 1);
+  } finally {
+    await store.close?.();
+  }
+});

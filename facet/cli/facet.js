@@ -1134,14 +1134,14 @@ export const COMMANDS = [
   {
     name: "goal",
     summary: "FACET 目标驱动自迭代控制面（goal-loop/1）：目标契约、证据候选排序、双层收敛轮次与停机决策（PG 持久化）",
-    usage: "  facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume> [options]",
+    usage: "  facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume|scan|drive|continue> [options]",
     usageLines: [
-      "  facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume> [options]",
+      "  facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume|scan|drive|continue> [options]",
       "                          # 声明目标契约、追加证据候选、推进轮次（本地收敛→CI 裁决）与查看停机决策",
     ],
     flags: [
       { flag: "--file <path>", desc: "declare/add-candidate：goal-loop/1 契约或候选 JSON 文件（- 读 stdin）" },
-      { flag: "--goal <id>", desc: "目标 id（add-candidate/show/status/tick/event/pause/resume 必填）" },
+      { flag: "--goal <id>", desc: "目标 id（add-candidate/show/status/tick/event/pause/resume/scan/drive/continue 必填；continue 也可用 --all）" },
       { flag: "--space <name>", desc: "list：按工作空间过滤" },
       { flag: "--status <status>", desc: "list：按 active|paused|completed 过滤" },
       { flag: "--type <event>", desc: "event：local_attempt_failed|local_green|ci_red|ci_green|abandon|pause" },
@@ -1159,6 +1159,9 @@ export const COMMANDS = [
       { name: "event", summary: "记录本地收敛/CI 反馈/放弃/暂停事件" },
       { name: "pause", summary: "暂停目标与进行中的 round" },
       { name: "resume", summary: "恢复暂停的目标（暂停中的 round 取消，下一拍重开）" },
+      { name: "scan", summary: "扫描蓝图/OpenSpec 缺口与 Artifact Ledger 缺口，追加证据候选" },
+      { name: "drive", summary: "推进目标（可用 --harness 直连 ACP；--auto-continue 同进程自动续跑）" },
+      { name: "continue", summary: "显式续跑 harness_blocked 目标；--watch 持续等待额度恢复，--all --due-only 适合定时巡检" },
     ],
     exitCodes: {"0":"成功","1":"执行失败（结构化错误 JSON 落 stderr）","2":"未知子命令 / 参数缺失"},
     examples: [

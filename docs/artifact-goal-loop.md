@@ -107,10 +107,16 @@ ACP 的 `end_turn` 不等于任务成功，也不等于任务失败。Goal Loop 
 
 - **不重做已完成工作**：等待重试用新 work 任务 id `...-h<N>`（`execution.harnessRetries`）并复用同一持久会话 `goal:<goalId>`；prompt 提示上一轮是额度/限流/基础设施中断而非任务失败，要求基于已改动继续。
 - **结构化收尾约定（辅助，不替代验证）**：round prompt 要求 ACP 在输出末尾写 `RESULT: done|blocked|incomplete|failed` 与可选 `REASON:`。该声明只用于区分“未完成/阻塞”与普通失败，完成与否仍由独立本地验证、CI 与 Artifact 门禁判定。
-- **快速模式自动续跑**：`--auto-continue`（可配 `--watch`）在 `waiting_harness` 后按 `retryAfterMs` / cooldown 等待再 `drive`，直到完成、暂停、达到 `--harness-max-waits`（默认 8）或 `retryable=false`；返回 `autoContinue: { cycles, waits, exhausted, reason }` 并汇总所有周期动作。
+- **快速模式自动续跑**：`drive --auto-continue`（`--watch` 同义）在 `waiting_harness` 后按 `retryAfterMs` / cooldown 等待再 `drive`，直到完成、暂停、达到 `--harness-max-waits`（默认 8）或 `retryable=false`；返回 `autoContinue: { cycles, waits, exhausted, reason }` 并汇总所有周期动作。**它只在当前进程内有效**：进程退出或等待次数用尽后，goal 保持 `active + local_converging + harnessBlocked`，不会凭空自己醒来，需要下面的 continue 命令或定时器触发。
+- **显式续跑命令 `facet goal continue`**：把等待态变成可被命令/守护进程拉起的恢复入口（重试仍复用同一 `goal:<goalId>` 持久会话，不消耗 `localAttempts`）：
+  - `facet goal continue --goal <id> --harness doubao-acp`：默认等冷却到点后尝试一次；未到点返回 `action: "not_due"`、`retryAt` 与 `remainingMs`，不会硬刷 ACP。
+  - `--wait`：等待当前冷却到点后尝试一次；`--force`：忽略冷却（也允许显式重试 `retryable=false` 的中断）立即尝试。
+  - `--watch`：持续守护，额度/限流未恢复时按指数退避重试（起始 `retryAfterMs` / cooldown，上限 `--continue-backoff-max-ms`，默认 30 分钟；可用 `--continue-max-waits`、`--continue-max-duration-ms` 设上限），额度恢复后自动续跑直到完成/暂停/不可重试；进程退出后重新执行即继续。
+  - `facet goal continue --all --due-only --harness doubao-acp --space <space>`：巡检所有 active 且在等待的 goal，只拉起已到 `retryAt` 的目标；幂等，适合放进 cron / launchd / Tide 定时器，让原进程退出后仍能在额度恢复时被自动拉起（例如每 2 分钟一次）。注意：仓库本身不常驻守护进程，无人定时触发时仍需手动执行 `continue` 或 `drive`。
+  - 输出带 `schema: "goal-continue/1"`、`continued`、`action`（`not_due / not_waiting / not_retryable / waiting_harness / completed / paused / exhausted`）与 `continue: { watched, waited, waitedMs, attempts, waits, exhausted?, reason? }`。
 - **进程中断恢复**：`drive --harness` 自动执行遇到 `working/leased` 且租约过期的任务时调用 `workEngine.recoverStale(now)`，记录 `recover_stale_work` 并以 `infra_failed/retryable=true` 进入等待重试，而不是当作 agent 失败消耗预算。
 - **可调项**：`--harness-cooldown-ms`、`--harness-max-waits`、`--harness-retry-max-attempts`、`--harness-retry-base-ms`、`--harness-retry-max-delay-ms`，或 env `FACET_GOAL_HARNESS_COOLDOWN_MS / MAX_WAITS / RETRY_MAX_ATTEMPTS / RETRY_BASE_MS / RETRY_MAX_DELAY_MS`。
-- **测试**：`test/facet-harness-failure-classes.test.mjs` 覆盖分类矩阵、额度文本、`RESULT/REASON` 解析与执行器；`test/facet-goal-loop-drive-pg.test.mjs` 覆盖 quota 等待续跑、blocked/incomplete、stale 租约恢复与 spawned CLI `--auto-continue` 端到端。
+- **测试**：`test/facet-harness-failure-classes.test.mjs` 覆盖分类矩阵、额度文本、`RESULT/REASON` 解析与执行器；`test/facet-goal-loop-drive-pg.test.mjs` 覆盖 quota 等待续跑、blocked/incomplete、stale 租约恢复、spawned CLI `--auto-continue`，以及 `continue` 的 `not_due → --force`、`--watch` 连续多次额度失败后自动恢复、`--all --due-only` 进程退出后巡检续跑端到端。
 
 ## 共享新鲜度探测
 
