@@ -20,6 +20,8 @@ import {
   escalationNeeded,
   recordDutyEscalation,
   resolveDutyEscalationsOnHealthy,
+  listDutyEscalations,
+  dutyEscalationIncidentKey,
 } from "../lib/steward-duty-escalation.js";
 import { openAgentMessageDb, createAgentMessageStore, resetAgentMessageDbCache } from "../lib/agent-message-store.js";
 import { formatAddress } from "../lib/agent-message.js";
@@ -167,6 +169,53 @@ test("healthy round auto-resolves this duty's open alerts only", () => {
     });
     assert.equal(healthyWithEscalation.resolved, 0);
     assert.equal(healthyWithEscalation.skipped, "escalation-requested");
+  } finally {
+    resetAgentMessageDbCache();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test("activeIncidents: a still-issue round closes only escalations whose incident is no longer active", () => {
+  const dir = tmpDir();
+  try {
+    const { store } = sqliteStore(dir);
+    const memory = recordDutyEscalation({
+      duty: "tide-watch",
+      output: { ...ISSUE, escalate: { to: "steward", incidentKey: "tide-host-memory-pressure", reason: "内存低" } },
+      now: 1_800_000_000_000,
+      store,
+    });
+    const board = recordDutyEscalation({
+      duty: "tide-watch",
+      output: { ...ISSUE, escalate: { to: "steward", incidentKey: "tide-board-probe-timeout", reason: "board-probe 超时" } },
+      now: 1_800_000_100_000,
+      store,
+    });
+    const listed = listDutyEscalations({ duty: "tide-watch", store });
+    assert.equal(listed.length, 2);
+    assert.equal(dutyEscalationIncidentKey(listed.find((m) => m.id === memory.id)), "tide-host-memory-pressure");
+    assert.equal(dutyEscalationIncidentKey(listed.find((m) => m.id === board.id)), "tide-board-probe-timeout");
+
+    const reconciled = resolveDutyEscalationsOnHealthy({
+      duty: "tide-watch",
+      output: {
+        ...ISSUE,
+        activeIncidents: ["tide-host-memory-pressure"],
+        escalate: { to: "steward", incidentKey: "tide-host-memory-pressure", reason: "内存仍低" },
+      },
+      now: 1_800_000_200_000,
+      store,
+    });
+    assert.equal(reconciled.ok, true);
+    assert.equal(reconciled.resolved, 1);
+    assert.deepEqual(reconciled.ids, [board.id], "resolved board-probe, kept still-active memory alert");
+    assert.equal(store.getById(memory.id).state, "open");
+    assert.equal(store.getById(board.id).state, "resolved");
+
+    const legacy = resolveDutyEscalationsOnHealthy({ duty: "tide-watch", output: ISSUE, store });
+    assert.equal(legacy.resolved, 0);
+    assert.equal(legacy.skipped, "not-healthy");
   } finally {
     resetAgentMessageDbCache();
     fs.rmSync(dir, { recursive: true, force: true });
