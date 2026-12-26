@@ -44,7 +44,7 @@ facet core status                                # 自检本地核心是否可�
 
 - 写进 Claude Code 的是 `mcpServers["facet-core"] = {type:"stdio", command:"<node>", args:["<facet入口>","core","mcp"], env:{…allowlist…}}`；项目级落 `<project>/.mcp.json`，用户级落 `~/.claude.json`；Cursor/Gemini/Qwen/Codex 各自写其原生配置。
 - 写完后**新开/重启该 harness 会话**；会话里先调 `facet_core_status`（或 Bash 跑 `facet core status`）确认，再按 `facet-core` 技能用 19 个 `facet_core_*` 工具。
-- 豆包 ACP 等无本地 MCP 配置入口的 harness：用 Bash 降级 `facet core call <tool> --args '<json>'`，同一信封 `{schema:"facet-core-tool-result/1", ok, tool, data|error}`；`facet-core` 技能有完整清单。
+- 豆包 ACP 没有本地 MCP 配置文件：通过 `facet chat --harness doubao` / `facet work` 开会话时自动把 `facet-core` stdio 行注入 `session/new`；若 MCP 工具仍不可用，用 Bash 降级 `facet core call <tool> --args '<json>'`，同一信封 `{schema:"facet-core-tool-result/1", ok, tool, data|error}`，`facet-core` 技能有完整清单。
 - `facet core install` 打印的 `envKeys` 只是环境变量名（不含值）；它快照 allowlist 里的 `FACET_*` / `PLATFORM_*` / `TIDE_*` 接线，让 MCP 进程读到同一本工作/消息台账。
 
 ## 写进 harness 的 MCP 配置（另一步）

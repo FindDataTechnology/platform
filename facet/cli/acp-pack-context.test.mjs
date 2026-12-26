@@ -299,6 +299,83 @@ test("packMcpPlan: a pack-declared name that collides with an obligation row yie
   assert.equal(plan.declared, 2);
 });
 
+test("packMcpPlan: stdio harness (doubao) gets the local facet-core native stdio row; http harness does not", () => {
+  const emptyObligations = {
+    httpRows: [],
+    stdioRows: [],
+    wired: [],
+    skipped: [],
+  };
+  const env = { FACET_WORK_SPACE: "tide", FACET_WORK_STORE_URL: "postgres://core@127.0.0.1:5432/facet" };
+  const doubao = packMcpPlan({
+    harness: "doubao",
+    mcpServers: [],
+    bridge: { available: false, command: null },
+    obligations: emptyObligations,
+    env,
+    cliPath: "/opt/facet/dist/facet.js",
+    nodePath: "/opt/homebrew/bin/node",
+  });
+  assert.equal(doubao.mode, "stdio");
+  assert.deepEqual(doubao.rows.map((r) => r.name), ["facet-core"]);
+  assert.deepEqual(doubao.rows[0], {
+    type: "stdio",
+    name: "facet-core",
+    command: "/opt/homebrew/bin/node",
+    args: ["/opt/facet/dist/facet.js", "core", "mcp"],
+    env: [
+      { name: "FACET_WORK_STORE_URL", value: "postgres://core@127.0.0.1:5432/facet" },
+      { name: "FACET_WORK_SPACE", value: "tide" },
+    ],
+  });
+  assert.deepEqual(doubao.core, { wired: ["facet-core"], skipped: [] });
+  assert.equal(doubao.unresolved, 0);
+
+  const claude = packMcpPlan({
+    harness: "claude",
+    mcpServers: [],
+    bridge: { available: false, command: null },
+    obligations: emptyObligations,
+    env,
+  });
+  assert.equal(claude.rows.some((r) => r.name === "facet-core"), false, "http harnesses keep their own MCP config");
+});
+
+test("packMcpPlan: facet-core auto row is skipped for CDP bridge and FACET_CORE_MCP=0; pack collision yields one row", () => {
+  const cdp = packMcpPlan({
+    harness: "doubao",
+    mcpServers: [],
+    bridge: { available: false, command: null },
+    obligations: { httpRows: [], stdioRows: [], wired: [], skipped: [{ name: "obligations", reason: "cdp-bridge-no-mcp" }] },
+    cliPath: "/opt/facet/dist/facet.js",
+  });
+  assert.equal(cdp.rows.some((r) => r.name === "facet-core"), false);
+  assert.deepEqual(cdp.core, { wired: [], skipped: [{ name: "facet-core", reason: "cdp-bridge-no-mcp" }] });
+
+  const disabled = packMcpPlan({
+    harness: "doubao",
+    mcpServers: [],
+    bridge: { available: false, command: null },
+    obligations: { httpRows: [], stdioRows: [], wired: [], skipped: [] },
+    env: { FACET_CORE_MCP: "0" },
+    cliPath: "/opt/facet/dist/facet.js",
+  });
+  assert.equal(disabled.rows.some((r) => r.name === "facet-core"), false);
+  assert.deepEqual(disabled.core, { wired: [], skipped: [{ name: "facet-core", reason: "disabled-by-env" }] });
+
+  const collision = packMcpPlan({
+    harness: "doubao",
+    mcpServers: [{ registryName: "facet-core", resolvedEndpoint: "https://mcp.example/facet-core" }],
+    bridge: { available: false, command: null },
+    obligations: { httpRows: [], stdioRows: [], wired: [], skipped: [] },
+    env: {},
+    cliPath: "/opt/facet/dist/facet.js",
+  });
+  assert.deepEqual(collision.rows.map((r) => r.name), ["facet-core"]);
+  assert.equal(collision.rows[0].type, "stdio");
+  assert.equal(collision.unresolved, 0, "the suppressed duplicate does not lie about an unresolved gap");
+});
+
 test("acpMcpStartFailureHint translates doubao's MCP startup failure and ignores everything else", () => {
   const err = Object.assign(new Error("ACP Internal error: MCP server startup failed."), {
     code: -32603,

@@ -206,6 +206,12 @@ test("work-session: on a harness that ignores _meta.systemPrompt.append (doubao)
     assert.ok(sent.endsWith("\n\n---\n\n值守回合"), "the duty prompt itself stays intact at the end");
     const params = JSON.parse(fs.readFileSync(capture, "utf8"));
     assert.match(params._meta?.systemPrompt?.append ?? "", /只读巡检/, "session/new still carries the persona for harnesses that read it");
+    const core = params.mcpServers.find((r) => r.name === "facet-core");
+    assert.ok(core, "doubao ACP session/new carries the local facet-core stdio row");
+    assert.equal(core.type, "stdio");
+    assert.equal(core.command, process.execPath);
+    assert.deepEqual(core.args.slice(-2), ["core", "mcp"]);
+    assert.equal(path.isAbsolute(core.args[0]), true, "CLI entry is absolute for Doubao's cleared-env helper");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

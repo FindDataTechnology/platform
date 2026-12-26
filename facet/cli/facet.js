@@ -48,10 +48,11 @@ import { resolveHarness, loadHarnessConfig, saveHarnessConfig, knownHarnessNames
 import { t, tmsg, tmsgT, setLocale, getLocale } from "./i18n.mjs";
 // Harness → wire-shape mapping for pack MCP rows. Pure, zero IO: it only sees
 // the rows `acpPackMcpServers` already assembled (add-doubao-mcp-parity D1).
-import { mcpRowsForHarness } from "./acp-mcp-rows.mjs";
+import { mcpRowsForHarness, harnessMcpTransport } from "./acp-mcp-rows.mjs";
 import { probeMcpBridge } from "./mcp-bridge-probe.mjs";
 export { probeMcpBridge };
 import { resolveLibraryMcpScript, obligationSummary } from "./acp-obligations.mjs";
+import { coreAcpStdioRow } from "./core-install.mjs";
 import {
   acknowledgePlatformConnections,
   loadPlatformConnections,
@@ -7351,21 +7352,60 @@ export function acpPackMcpServers(mcpServers, key) {
 // 进同一个 plan、同一张 `session/new.mcpServers`。没有令牌/关闸时义务行为空，
 // 与改动前字节等价。`obligations` 可显式传入（CDP 桥等不承载 mcpServers 的
 // 通道由调用方传空集合并记 skipped 原因）。
-export function packMcpPlan({ harness, mcpServers, key = null, bridge = undefined, obligations = undefined, env = process.env, cwd = process.cwd() }) {
+export function packMcpPlan({
+  harness,
+  mcpServers,
+  key = null,
+  bridge = undefined,
+  obligations = undefined,
+  env = process.env,
+  cwd = process.cwd(),
+  cliPath = fileURLToPath(import.meta.url),
+  nodePath = process.execPath,
+}) {
   const refs = Array.isArray(mcpServers) ? mcpServers : [];
   const rows = acpPackMcpServers(refs, key);
   const ob = obligations ?? resolvePlatformObligations({ harness, env, cwd });
+  // 本地 Facet Core MCP：stdio-only harness（豆包 ACP）在 session/new 里自动拿到
+  // 原生 stdio 行，不依赖 harness 的本地 MCP 配置文件；http harness 仍走
+  // `facet connect` / `facet core install` 写入各自配置（避免同进程重复注册）。
+  // Doubao helper 清空子进程 env，所以行里带绝对 node/CLI 路径 + CORE_ENV_KEYS
+  // 快照。CDP 桥不承载 mcpServers → 不装（否则行被静默丢弃）；FACET_CORE_MCP=0
+  // 可显式关闭。
+  const core = { wired: [], skipped: [] };
+  const coreRows = [];
+  if (harnessMcpTransport(harness) === "stdio") {
+    const cdpBridge = (ob.skipped ?? []).some((s) => s?.reason === "cdp-bridge-no-mcp");
+    if (cdpBridge) {
+      core.skipped.push({ name: "facet-core", reason: "cdp-bridge-no-mcp" });
+    } else if (String(env?.FACET_CORE_MCP ?? "").trim() === "0") {
+      core.skipped.push({ name: "facet-core", reason: "disabled-by-env" });
+    } else {
+      const row = coreAcpStdioRow({ cliPath, env, nodePath });
+      if (row) {
+        coreRows.push(row);
+        core.wired.push(row.name);
+      } else {
+        core.skipped.push({ name: "facet-core", reason: "cli-entry-not-absolute" });
+      }
+    }
+  }
+  const nativeStdioRows = [...(ob.stdioRows ?? []), ...coreRows];
   // ACP 行以 name 标识服务器：岗位包若也声明了同名条目（tide-coding-roles 就声明
   // 了 fd-memory），两条同名行会让 harness 只认其一/直接丢工具——包行让位给
-  // 平台义务行（义务行带岗位令牌、URL 由平台钉住），并把它从 declared 分母里
-  // 扣掉（否则 unresolved 会谎报一个「未解析」缺口）。
-  const obNames = new Set([...(ob.httpRows ?? []), ...(ob.stdioRows ?? [])].map((r) => String(r?.name ?? "").trim()).filter(Boolean));
+  // 平台义务行/内置 facet-core 行（义务行带岗位令牌、URL 由平台钉住），并把它从
+  // declared 分母里扣掉（否则 unresolved 会谎报一个「未解析」缺口）。
+  const obNames = new Set(
+    [...(ob.httpRows ?? []), ...nativeStdioRows]
+      .map((r) => String(r?.name ?? "").trim())
+      .filter(Boolean),
+  );
   const dedupedPack = rows.filter((r) => !obNames.has(String(r?.name ?? "").trim()));
   const suppressed = rows.length - dedupedPack.length;
   const plan = mcpRowsForHarness({
     harness,
     rows: [...dedupedPack, ...(ob.httpRows ?? [])],
-    stdioRows: ob.stdioRows ?? [],
+    stdioRows: nativeStdioRows,
     bridge: bridge ?? probeMcpBridge(),
     // 义务 http 行也进 rows，所以 declared 要把它们算进来（被义务行顶掉的同名包行
     // 不计），unresolved 才仍等于「包声明里没上线的个数」。
@@ -7375,6 +7415,7 @@ export function packMcpPlan({ harness, mcpServers, key = null, bridge = undefine
     ...plan,
     declared: refs.length,
     obligations: { wired: ob.wired ?? [], skipped: ob.skipped ?? [] },
+    core,
     // 平台默认连接（永忆+知库）的同意/凭据摘要（不含令牌）；显式传入
     // obligations 的调用方（CDP 桥/测试）为 null。
     platform: ob.platform ?? null,
@@ -7732,6 +7773,10 @@ async function chatRun(opts) {
     } else if (visibleSkip.length > 0) {
       say.log(`  MCP·义务  ${obligationSummary(obligation)}`);
     }
+  }
+  const coreWired = mcpPlan?.core?.wired ?? [];
+  if (acp && coreWired.length > 0) {
+    say.log(`  MCP·Core  已挂载 ${coreWired.join("、")}（本地 stdio 行，见 session/new mcpServers）`);
   }
   if (acp) {
     let platformConsent = mcpPlan?.platform ?? null;
