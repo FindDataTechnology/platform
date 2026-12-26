@@ -358,6 +358,7 @@ export function createPluginHost({
   coreRoutes = CORE_ROUTE_PREFIXES,
   activationTimeoutMs = DEFAULT_ACTIVATION_TIMEOUT_MS,
   importer = (url) => import(url),
+  resolveUser = null,
 } = {}) {
   if (typeof root !== "string" || !root) throw new TypeError("createPluginHost requires a root directory");
 
@@ -944,6 +945,10 @@ export function createPluginHost({
       const hit = matchRoute(live.routes, { method, path: requestPath });
       if (!hit) continue;
       try {
+        // Host-resolved identity, when the caller supplied a resolver. A plugin
+        // that proxies to an upstream (e.g. the zhiyantai kernel) can require a
+        // logged-in FACET user without re-inventing session parsing.
+        req.facetUser = typeof resolveUser === "function" ? resolveUser(req) : null;
         await hit.handler(req, res);
       } catch (err) {
         if (!res.headersSent) respond(res, 500, { error: `plugin handler failed: ${err?.message ?? err}` });
