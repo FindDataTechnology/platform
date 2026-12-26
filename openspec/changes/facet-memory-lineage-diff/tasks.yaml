@@ -1,0 +1,83 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-memory-lineage-diff
+    files:
+      - lib/memory-lineage.js
+      - test/memory-lineage-diff.test.mjs
+    acceptance:
+      - id: lineage-diff-tests-green
+        kind: command-succeeds
+        command: node --test test/memory-lineage-diff.test.mjs
+        note: |
+          在 lib/memory-lineage.js 末尾追加导出 MEMORY_LINEAGE_DIFF_SCHEMA = "memory-lineage-diff/1" 与
+          diffMemoryLineages(before, after, { now = Date.now() } = {})；不要改现有 buildMemoryLineage /
+          summarizeMemoryLineages / compactMemoryLineage 行为。
+          输入归一化：数组直接用；对象依次接受 lineages/chains 数组或单个 lineage 对象；其他情况抛
+          new MemoryLineageError("MEMORY_LINEAGE_DIFF_INVALID", ...)。元素必须是对象且非空 lineageId；
+          同一输入内 lineageId 重复或缺失也抛 MEMORY_LINEAGE_DIFF_INVALID（fail-closed）。
+          每个 lineage 归一到稳定签名：lineageId/addressKey/subject/headEntryId/headStatus/headHarness/
+          crossHarness/harnesses(排序)/hops/origin(kind,entryId,harness,external)/
+          stats(nodes,active,superseded,expired,transferredEntries,conflictResolutions,openConflicts,anomalies)/
+          chain entryIds/anomalies（异常身份键=code|entryId|reference|conflictId|bundleId|sorted entryIds；
+          保留 code/entryId/reference/conflictId/bundleId/entryIds/message 等字段）。忽略 createdAt/updatedAt/asOf。
+          输出：{ schema: "memory-lineage-diff/1", asOf, before:{chains,anomalies,crossHarnessChains},
+          after:{...}, summary:{added,removed,changed,unchanged,anomaliesOpened,anomaliesResolved,headChanges,
+          crossHarnessChanges,byAnomalyOpened,byAnomalyResolved}, added:[快照], removed:[快照],
+          changed:[{lineageId,addressKey,subject,changedFields,headChanged,fromHeadEntryId,toHeadEntryId,
+          crossHarnessChanged,entriesAdded,entriesRemoved,anomaliesOpened,anomaliesResolved,before,after}],
+          unchanged:[lineageId...], anomalies:{opened:[扁平行],resolved:[扁平行]} }。
+          changedFields 可包含 "head"|"crossHarness"|"origin"|"entries"|"anomalies"|"stats"；
+          added/removed/changed/unchanged 按 lineageId 升序；扁平 anomaly 行含 lineageId/addressKey/subject。
+          新增 test/memory-lineage-diff.test.mjs（node:test + assert/strict，纯函数无 PG），至少覆盖：
+          ① added/removed/unchanged 与 summary 计数、顺序无关；
+          ② 用 buildMemoryLineage 构造 before/after：supersede 链 head 从旧变新 + multiple_active_nodes /
+             supersede_reference_missing 打开、旧 anomaly 收敛，断言 changedFields/anomaliesOpened/Resolved；
+          ③ crossHarness/harnesses 变更；
+          ④ 四种包装输入等价；缺 lineageId/重复 lineageId/非法输入抛 MEMORY_LINEAGE_DIFF_INVALID；
+          ⑤ 只变 updatedAt/asOf 不产生 changed。
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-memory-lineage-diff
+    needs: ["1.1"]
+    files:
+      - facet/cli/spec-commands.mjs
+      - test/memory-lineage-diff-cli.test.mjs
+    acceptance:
+      - id: lineage-diff-cli-green
+        kind: command-succeeds
+        command: node --test test/memory-lineage-diff-cli.test.mjs
+        note: |
+          在 facet/cli/spec-commands.mjs 的 cmdMemory 中、任何 withStore/PG 调用之前新增：
+          sub === "lineage-diff" 时读 flags.before 与 flags.after，缺任一则抛出
+          Object.assign(new Error("memory lineage-diff 需要 --before <file> 与 --after <file>"), { code: "USAGE" })；
+          用 readJsonFile 读取两个 JSON，调用 diffMemoryLineages(before, after, { now: Date.now() }) 并
+          out({ ok: true, schema: "harness-layer-cli/1", diff })，return 0。不连接数据库。
+          同步更新文件头注释与 GOAL_USAGE 帮助文本，加入
+          "memory lineage-diff --before <file> --after <file>" 一行。
+          新增 test/memory-lineage-diff-cli.test.mjs（node:test + child_process.spawnSync，纯 CLI 黑盒、无 PG）：
+          用临时文件写 before/after（可复用简化 lineage 对象），断言 stdout 最后一行 JSON 的 ok/schema/diff.schema/
+          summary；断言缺 --after 时 status 非 0（实际应为 2）且 stderr 含 USAGE；测试 spawn facet/cli/facet.js 时
+          env 删掉 FACET_NARRATIVE_DATABASE_URL/TIDE_ALLOW_PG_IN_TESTS 以证明不依赖 PG。
+    cls: codeable
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: facet-memory-lineage-diff
+    needs: ["1.1", "1.2"]
+    files:
+      - docs/multi-harness-memory.md
+    acceptance:
+      - id: docs-lineage-diff-section
+        kind: command-succeeds
+        command: node -e "const fs=require('fs');const s=fs.readFileSync('docs/multi-harness-memory.md','utf8');for(const k of ['memory-lineage-diff/1','lineage-diff --before','test/memory-lineage-diff.test.mjs','MEMORY_LINEAGE_DIFF_INVALID'])if(!s.includes(k))throw new Error('missing '+k)"
+        note: |
+          在 docs/multi-harness-memory.md 末尾追加「## 19. 记忆血缘差异（memory-lineage-diff/1）」章节：
+          说明 diffMemoryLineages 的输入形态、输出 summary/changed/anomalies 字段、异常身份键与 fail-closed
+          MEMORY_LINEAGE_DIFF_INVALID、CLI 用法 facet spec memory lineage-diff --before <file> --after <file>
+          （不连 PG）、测试入口 test/memory-lineage-diff.test.mjs 与 test/memory-lineage-diff-cli.test.mjs。
+    cls: codeable
