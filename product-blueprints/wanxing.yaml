@@ -13,7 +13,7 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 13
+version: 14
 updated: 2026-12-26
 
 vision: >-
@@ -594,7 +594,105 @@ user_stories:
       changes:
         - wanxing-ai-native-cloud-infra
 
+  - id: us-wx-version-activate
+    title: 工作负载版本显式激活与回滚
+    as_a: 平台运营
+    i_want: 把在线工作负载一键切到已发布的版本（含回滚到旧版本），而不必重新声明 entry_url
+    so_that: 上线回退和版本切换即时生效、幂等且可审计
+    status: ready
+    roles: [r-operator]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-va-1
+        given: 一个已发布多个版本的非退役 workload
+        when: 调用 POST /api/fleet/v1/workloads/:id/versions/:version/activate（或控制台门禁 POST /api/wanxing/v1/console/workloads/:id/versions/:version/activate，归属 console 操作者）
+        then: active_version 与稳定入口即时切到目标版本（下一次入口响应 X-Wanxing-Version 为目标版本），返回 changed/previous_version/active_version/version/workload；已是当前版本返回 200 changed=false 且不重复写审计；成功写 version_activated 审计（reason=activated version <v> (previous <old>)）；未知版本 404 VERSION_NOT_FOUND、非法版本名 400 INVALID_VERSION、目标版本已退役 409 VERSION_RETIRED、workload 已退役 409 WORKLOAD_RETIRED；能力关闭 501 CAPABILITY_NOT_AVAILABLE、匿名 401
+      - id: acc-wx-va-2
+        given: 运营在控制台 #/console/ops 的 workload 版本表
+        when: 对非当前且未退役版本点击「设为当前」
+        then: 按钮标记 workload-version-activate-<id>-<version>，经 console gate 立即切换并刷新版本/凭据读数，成功/失败有明确提示；契约 wanxing-runtime.v1.json 与 docs/runtime-plane.md §2.10 记录端点、错误码与语义
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-alert-silences
+    title: 告警静默（维护窗口）
+    as_a: 平台运营 / 值班负责人
+    i_want: 在维护窗口按事件与目标临时静默告警，并能在窗口结束前手动取消
+    so_that: 计划内维护不产生噪声告警，同时静默可追溯、到期或取消后自动恢复投递
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-as-1
+        given: 平台运营或值班人员需要为维护窗口创建一条告警静默
+        when: 调用 POST/GET/DELETE /api/fleet/v1/alert-silences（控制台 POST /api/wanxing/v1/console/alert-silences 与 .../:id/cancel，GET 读转发保留 query）
+        then: 创建 {event?, target?, reason?, duration_secs?}（event 省略=全部事件且须在允许事件内，target 省略=全部目标且否则按 exact token 匹配 alert_key/冒号分段/payload 的 id/tenant/scope 不做子串，duration_secs 60–604800 默认 3600）返回 201 与 wxsil_ 开头 id、state=active、created_by；非法 400 INVALID_ALERT_SILENCE；列表返回 generated_at、summary{total,active,expired,cancelled} 与 silences（最新在前，?active=1 仅活跃）；取消返回 {cancelled:true,silence}（state=cancelled、cancelled_by），重复取消 cancelled:false，未知 404 ALERT_SILENCE_NOT_FOUND；SQLite/PG 新表 runtime_alert_silences，过期/取消行保留
+      - id: acc-wx-as-2
+        given: 存在匹配某条告警的活跃静默
+        when: 执行告警扫描 dispatch（或控制台/运维面板触发）
+        then: 被静默告警不投递、不消耗冷却、不落投递记录，dispatch 摘要新增 silenced 计数、evaluated 为过滤后告警数；POST .../:id/test 测试投递绕过静默仍留痕；取消或到期后 dispatch 恢复投递；OpsView 新增「告警静默」面板（alert-silences-panel、alert-silence-form、alert-silence-event/-target/-duration/-reason/-submit、alert-silence-row-<id>、alert-silence-cancel-<id>、alert-silences-refresh、状态生效中/已过期/已取消、扫描提示含静默跳过）；能力关闭 501、匿名 401；契约与 docs/runtime-plane.md §2.10 同步
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-managed-infra-sla-cost
+    title: 被管基础设施 SLA / 成本读数
+    as_a: 平台运营 / 基础设施原主
+    i_want: 被管对象在只读契约里声明独立的 sla 与 cost 端点，并在同一个平面看到原样读数与汇总
+    so_that: 被管 AI 原生基础设施的可用性与成本可被读懂，不再从 health 或 usage 推断
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-msc-1
+        given: 被管对象声明可选 endpoints.sla / endpoints.cost
+        when: 注册并探测对象，或读取 GET /api/fleet/v1/managed-infra（?refresh=1 现场探测）
+        then: 对象 readings 含 health/capacity/usage/sla/cost 五键，sla/cost 读数原样保存不重算且探测只发 GET；未声明端点保持 no_data endpoint_not_declared，绝不从 health/usage 推断；snapshot.summary 与 board.managed_infra.summary 新增 sla_reported/cost_reported（仅 state=ok 的对象计数）；contracts/managed-infra.v1.json 升 x-contract-rev 3，docs/managed-infra-plane.md 与 docs/runtime-plane.md §2.10 同步
+      - id: acc-wx-msc-2
+        given: 运营在控制台 #/console/ops「被管基础设施」面板
+        when: 登记或查看带 sla/cost 端点的被管对象
+        then: 登记/重指向表单含 managed-infra-sla / managed-infra-cost 输入，对象读数行与汇总显示「SLA 读数」「成本读数」，未声明显示 no_data 及原因；写入仍只经 console gate 转发，observer 是唯一校验点
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
 history:
+  - version: 14
+    date: 2026-12-26
+    note: >-
+      Runtime Plane v11（版本显式激活/回滚 + 告警静默/维护窗口 + 被管基础设施 SLA/成本读数）上线并生产实测，新增 3 条故事并直接 ready：
+      us-wx-version-activate、us-wx-alert-silences、us-wx-managed-infra-sla-cost。版本激活：POST /api/fleet/v1/workloads/:id/versions/:version/activate
+      切 active_version 与稳定入口（下一次入口 X-Wanxing-Version 即目标版本），已当前 changed=false 不写审计，成功写
+      version_activated（reason=activated version <v> (previous <old>)），未知 404 VERSION_NOT_FOUND、非法 400 INVALID_VERSION、
+      已退役版本 409 VERSION_RETIRED、已退役 workload 409 WORKLOAD_RETIRED；console gate POST
+      /api/wanxing/v1/console/workloads/:id/versions/:version/activate 归属 console actor，OpsView 版本表「设为当前」。
+      告警静默：新表 runtime_alert_silences，POST/GET/DELETE /api/fleet/v1/alert-silences（event/target 可省，target 精确 token
+      匹配 alert_key/分段/payload id/tenant/scope 非子串，duration 60–604800 默认 3600），非法 400 INVALID_ALERT_SILENCE、
+      未知取消 404 ALERT_SILENCE_NOT_FOUND，取消返回 cancelled/state=cancelled，过期/取消行保留；dispatch 过滤活跃静默并新增
+      silenced 计数（不投递不耗冷却不落投递），test 投递绕过静默；console gate 三个转发，OpsView「告警静默」面板（alert-silences-panel）。
+      被管 SLA/成本：endpoints.sla / endpoints.cost 成一等只读 GET 端点，readings 五键原样保存不重算，未声明 no_data 不推断，
+      summary 与 board 新增 sla_reported/cost_reported，managed-infra.v1.json 升 rev 3，OpsView 登记表单与读数行/汇总同步。
+      生产实证（fd-wanxing@f8632a8；tests run 51942476375 绿；images run 51942618455 绿；observer digest
+      209eae886a83、facade cfcda722b2bc、web 55b4317ce6cb；部署仓 413aeed7（并入 gitee 独有提交后的 29314eeb）推 github+gitee，
+      ArgoCD Synced 后三镜像 sha-f8632a8 rollout 1/1、1/1、2/2；skopeo 回灌 ccr）：contract 含 fields.alert_silence 与
+      alerts.silences（endpoint=/api/fleet/v1/alert-silences、默认 3600、范围 60–604800）与新错误码；存量 facet-runtime/fd-mcp-gateway
+      仍 online、managed-infra 5 对象（sla_reported=0/cost_reported=0）不变；wx-v11-my4czki2 发布 v2 后入口版本序列 v1→v2，
+      console 激活 v1 返回 changed=true/previous=v2/active=v1 且入口回到 v1，审计 version_activated actor=console、reason=
+      activated version v1 (previous v2)，重复激活 changed=false 不再写审计，未知 v9 404 VERSION_NOT_FOUND；探测 unreachable 后
+      创建订阅 workload_health 的 webhook，创建静默 wxsil_01MAS32DF545A76D1323552494（created_by=console），dispatch
+      silenced=1/evaluated=0/attempted=0/delivered=0 且无投递记录，test 投递落 event=test 失败记录，取消返回 cancelled=true/state=cancelled/
+      cancelled_by=console，重复取消 cancelled=false，未知取消 404 ALERT_SILENCE_NOT_FOUND，取消后 dispatch silenced=0/attempted=1/
+      failed=1 并落 workload_health:wx-v11-my4czki2:unreachable 失败投递，静默 summary total=1/cancelled=1/active=0；临时被管对象
+      wx-v11-managed-my4czki2 以 observer/facade /healthz 作为 health/sla/cost 契约探测端点，probe 200 healthy，readings
+      health=ok/sla=ok/cost=ok、capacity=usage=no_data(endpoint_not_declared)，snapshot 与 board summary sla_reported=1/cost_reported=1，
+      移除后对象数回到 5、计数归 0；公开站 assets/index-fLyBQGgR.js 与 assets/ConsoleView-TNtq47_U.js 200 且含
+      workload-version-activate-、设为当前、alert-silences-panel、alert-silence-submit、alert-silence-cancel-、静默跳过、
+      managed-infra-sla、managed-infra-cost、SLA 读数、成本读数、version_activated；清理后 webhooks 0、workloads online 2/retired 31、
+      managed-infra 5、静默保留 1 条 cancelled。测试：根 npm test 619 tests/616 pass/0 fail/3 skipped；test-runtime-v11 3/3；
+      test-managed-infra 11/11；test-wanxing-console 23/23；wanxing-web 180/180 + build 通过；PG pre-v11 旧库迁移 smoke 通过
+      （启动前 runtime_alert_silences 不存在，启动后自动建表，版本激活/静默 silenced=1→取消后 delivered=1/sla_reported=1/cost_reported=1）。
+      详见 change tasks.md 4.21–4.22。
   - version: 13
     date: 2026-12-26
     note: >-
