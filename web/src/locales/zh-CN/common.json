@@ -7864,6 +7864,25 @@
     }
   },
   "domainsPage": {
+    "abilityCatalog": {
+      "title": "能力目录",
+      "subtitle": "按能力而不是按套装浏览领域方案；每项能力都标明所属领域与提供它的智能体包。",
+      "back": "返回领域方案",
+      "browse": "按能力浏览",
+      "searchPlaceholder": "搜索能力、技能、工具包或提供包",
+      "all": "全部",
+      "professional": "专业",
+      "selfService": "自助",
+      "empty": "没有匹配的能力",
+      "summaryAbilities": "{{count}} 项能力",
+      "summarySkills": "{{count}} 个技能",
+      "summaryToolkits": "{{count}} 个工具包",
+      "summaryPacks": "{{count}} 个提供包",
+      "summaryDomains": "{{count}} 个领域",
+      "providedBy": "提供包",
+      "skills": "技能",
+      "toolkits": "工具包"
+    },
     "detail": {
       "audience": {
         "fit": "适合",

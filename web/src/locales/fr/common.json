@@ -7864,6 +7864,25 @@
     }
   },
   "domainsPage": {
+    "abilityCatalog": {
+      "title": "Catalogue des capacités",
+      "subtitle": "Parcourez les solutions par capacité plutôt que par lot ; chaque capacité indique son domaine et le pack d'agents qui la fournit.",
+      "back": "Retour aux solutions",
+      "browse": "Parcourir par capacité",
+      "searchPlaceholder": "Rechercher capacités, compétences, kits ou packs",
+      "all": "Toutes",
+      "professional": "Professionnel",
+      "selfService": "Libre-service",
+      "empty": "Aucune capacité correspondante",
+      "summaryAbilities": "{{count}} capacités",
+      "summarySkills": "{{count}} compétences",
+      "summaryToolkits": "{{count}} kits",
+      "summaryPacks": "{{count}} packs fournisseurs",
+      "summaryDomains": "{{count}} domaines",
+      "providedBy": "Pack fournisseur",
+      "skills": "Compétences",
+      "toolkits": "Kits"
+    },
     "detail": {
       "audience": {
         "fit": "BONNE ADÉQUATION",

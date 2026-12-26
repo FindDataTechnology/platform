@@ -7864,6 +7864,25 @@
     }
   },
   "domainsPage": {
+    "abilityCatalog": {
+      "title": "ケイパビリティカタログ",
+      "subtitle": "バンドルではなくケイパビリティから領域ソリューションを探せます。各ケイパビリティには所属領域と提供するエージェントパックを表示します。",
+      "back": "領域ソリューションに戻る",
+      "browse": "ケイパビリティから探す",
+      "searchPlaceholder": "ケイパビリティ、スキル、ツールキット、パックを検索",
+      "all": "すべて",
+      "professional": "プロフェッショナル",
+      "selfService": "セルフサービス",
+      "empty": "一致するケイパビリティはありません",
+      "summaryAbilities": "{{count}} 件のケイパビリティ",
+      "summarySkills": "{{count}} 個のスキル",
+      "summaryToolkits": "{{count}} 個のツールキット",
+      "summaryPacks": "{{count}} 個の提供パック",
+      "summaryDomains": "{{count}} 個の領域",
+      "providedBy": "提供パック",
+      "skills": "スキル",
+      "toolkits": "ツールキット"
+    },
     "detail": {
       "audience": {
         "fit": "向いている",
