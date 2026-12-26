@@ -5,7 +5,7 @@
 # facet/ tree and mirrors the facet face plus Dockerfile.facet build inputs to the
 # facet repo on every push that touches them. The mirror is idempotent and scoped:
 #   - facet/** + packages/** + gateway/** + server/** + lib/** + fd-payments/**
-#   - scripts/** + rbac/** + packs/** + site-plaza/** + web/**
+#   - scripts/** + rbac/** + packs/** + site-plaza/** + web/** + app/src/** + miniapp/src/**
 #   - services/search-relay/scoped-token.js
 #   - Dockerfile.facet, .dockerignore, root runtime *.js/*.json, package*.json
 #   - .github/workflows/facet-image.yml
@@ -37,6 +37,8 @@ on:
       - "packs/**"
       - "site-plaza/**"
       - "web/**"
+      - "app/src/**"
+      - "miniapp/src/**"
       - "services/search-relay/scoped-token.js"
       - "Dockerfile.facet"
       - ".dockerignore"

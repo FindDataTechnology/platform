@@ -44,6 +44,8 @@ on:
       # facet/web 的 vite alias 指进 web/src（薄 SPA 复用平台组件），平台组件改了
       # 这个片也得重铸，否则市场面停在旧组件上。web/ 整棵树都进构建上下文。
       - "web/**"
+      - "app/src/**"
+      - "miniapp/src/**"
       - "Dockerfile.facet"
       - ".dockerignore"
       - "package.json"
