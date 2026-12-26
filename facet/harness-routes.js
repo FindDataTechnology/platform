@@ -4,7 +4,8 @@
 //   · harness contract audit             GET  /api/harness/contract
 //   · reusable capability ledger         GET/POST /api/harness/capabilities, POST .../capabilities/reuse
 //   · multi-harness memory contract      GET/POST /api/harness/memory/candidates, entries, health,
-//                                        context-pack (JSON or markdown), eval, feedback, accept/reject
+//                                        context-pack (JSON or markdown), eval, feedback, accept/reject,
+//                                        maintenance/runs, reviews (keep/pin/unpin/expire)
 //   · multi-perspective ledger           GET  /api/harness/perspective, GET/POST /api/harness/interactions, ack
 //   · runtime assemblies                 GET/POST /api/harness/runtime/assemblies, GET .../:id
 //   · runtime executions/checkpoints/leases/turns: read faces + POST execution audit
@@ -26,6 +27,10 @@ import {
   projectPerspective,
   renderPerspectiveMarkdown,
 } from "../lib/perspective-ledger.js";
+import {
+  buildMemoryReviewQueue,
+  filterMemoryReviewQueue,
+} from "../lib/memory-review-queue.js";
 import { summarizeBoardContract } from "../lib/harness-contract.js";
 import {
   buildRuntimeAssembly,
@@ -56,13 +61,17 @@ function sendError(res, err) {
     CAPABILITY_CANDIDATE_ALREADY_PROMOTED: 409,
     MEMORY_CANDIDATE_NOT_FOUND: 404,
     MEMORY_ENTRY_NOT_FOUND: 404,
+    MEMORY_REVIEW_BATCH_NOT_FOUND: 404,
+    MEMORY_REVIEW_BATCH_CONFLICT: 409,
+    MEMORY_TRANSFER_RUN_NOT_FOUND: 404,
+    MEMORY_TRANSFER_RUN_CONFLICT: 409,
     INTERACTION_NOT_FOUND: 404,
     PERSPECTIVE_NOT_FOUND: 404,
     RUNTIME_ASSEMBLY_NOT_FOUND: 404,
   };
   let status = statusMap[code] ?? 400;
   if (code.startsWith("CAPABILITY_") && code !== "CAPABILITY_NOT_FOUND" && code !== "CAPABILITY_NOT_READY") status = 400;
-  if (code.startsWith("MEMORY_") && code !== "MEMORY_CANDIDATE_NOT_FOUND" && code !== "MEMORY_ENTRY_NOT_FOUND") status = 400;
+  if (code.startsWith("MEMORY_") && !["MEMORY_CANDIDATE_NOT_FOUND", "MEMORY_ENTRY_NOT_FOUND", "MEMORY_REVIEW_BATCH_NOT_FOUND", "MEMORY_REVIEW_BATCH_CONFLICT", "MEMORY_TRANSFER_RUN_NOT_FOUND", "MEMORY_TRANSFER_RUN_CONFLICT"].includes(code)) status = 400;
   if (code.startsWith("INTERACTION_") && code !== "INTERACTION_NOT_FOUND") status = 400;
   if (code.startsWith("PERSPECTIVE_") && code !== "PERSPECTIVE_NOT_FOUND") status = 400;
   if (!["GET", "POST"].includes(String(err?.method ?? "")) && status === 400) status = 400;
@@ -149,6 +158,14 @@ export function registerHarnessRoutes(
     "/api/harness/memory/candidates/:id/reject",
     "/api/harness/memory/maintenance",
     "/api/harness/memory/maintenance/runs",
+    "/api/harness/memory/reviews",
+    "/api/harness/memory/review-queue",
+    "/api/harness/memory/review-batches",
+    "/api/harness/memory/review-batches/:id",
+    "/api/harness/memory/transfer/export",
+    "/api/harness/memory/transfer/import",
+    "/api/harness/memory/transfer/runs",
+    "/api/harness/memory/transfer/runs/:id",
     "/api/harness/memory/health",
     "/api/harness/memory/context-pack",
     "/api/harness/memory/eval",
@@ -288,6 +305,11 @@ export function registerHarnessRoutes(
       let memoryCandidates = [];
       let memoryPrecipitationAudit = null;
       let memoryMaintenance = null;
+      let memoryReviews = [];
+      let memoryPinned = 0;
+      let memoryReviewQueue = null;
+      let memoryReviewBatches = [];
+      let memoryTransferRuns = [];
       try {
         runtimeAssemblies = await store.listRuntimeAssemblies({ tenantId, projectId, limit: 20 });
       } catch { runtimeAssemblies = []; }
@@ -320,6 +342,32 @@ export function registerHarnessRoutes(
           };
         }
       } catch { memoryMaintenance = null; }
+      try {
+        if (typeof store.listMemoryReviews === "function") {
+          const [reviewRows, activeEntries] = await Promise.all([
+            store.listMemoryReviews({ tenantId, limit: 500 }),
+            store.listMemoryEntries({ tenantId, status: "active", limit: 2000 }),
+          ]);
+          memoryReviews = reviewRows;
+          memoryPinned = activeEntries.filter((e) => e.pinned).length;
+        }
+      } catch { memoryReviews = []; memoryPinned = 0; }
+      try {
+        if (typeof store.planMemoryMaintenance === "function") {
+          const queuePlan = await store.planMemoryMaintenance({ tenantId, nowMs: now() });
+          memoryReviewQueue = buildMemoryReviewQueue({ actions: queuePlan.actions, reviews: memoryReviews, now: now() });
+        }
+      } catch { memoryReviewQueue = null; }
+      try {
+        if (typeof store.listMemoryReviewBatches === "function") {
+          memoryReviewBatches = await store.listMemoryReviewBatches({ tenantId, limit: 20 });
+        }
+      } catch { memoryReviewBatches = []; }
+      try {
+        if (typeof store.listMemoryTransferRuns === "function") {
+          memoryTransferRuns = await store.listMemoryTransferRuns({ tenantId, limit: 200 });
+        }
+      } catch { memoryTransferRuns = []; }
       return {
         ok: true,
         schema: HARNESS_LAYER_API_SCHEMA,
@@ -346,6 +394,33 @@ export function registerHarnessRoutes(
             audit: memoryPrecipitationAudit,
           },
           maintenance: memoryMaintenance,
+          reviews: {
+            schema: "memory-review/1",
+            pinned: memoryPinned,
+            total: memoryReviews.length,
+            recent: memoryReviews.slice(0, 10),
+            lastReview: memoryReviews[0] ?? null,
+          },
+          reviewQueue: memoryReviewQueue
+            ? {
+                schema: memoryReviewQueue.schema,
+                summary: memoryReviewQueue.summary,
+                total: memoryReviewQueue.summary.total,
+                items: memoryReviewQueue.items.slice(0, 20),
+                top: memoryReviewQueue.items[0] ?? null,
+              }
+            : null,
+          reviewBatches: {
+            total: memoryReviewBatches.length,
+            recent: memoryReviewBatches.slice(0, 8),
+            lastBatch: memoryReviewBatches[0] ?? null,
+          },
+          transfer: {
+            schema: "memory-transfer/1",
+            total: memoryTransferRuns.length,
+            recent: memoryTransferRuns.slice(0, 8),
+            lastRun: memoryTransferRuns[0] ?? null,
+          },
         },
         interactions: {
           total: interactions.length,
@@ -643,6 +718,180 @@ export function registerHarnessRoutes(
         limit: parseLimit(req.query?.limit, 50, 200),
       });
       return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, runs };
+    });
+    res.json(result);
+  }));
+
+  app.get("/api/harness/memory/reviews", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const result = await withStores(async ({ store }) => {
+      const [reviews, activeEntries] = await Promise.all([
+        store.listMemoryReviews({
+          tenantId,
+          entryId: req.query?.entryId ? String(req.query.entryId) : (req.query?.entry ? String(req.query.entry) : null),
+          decision: req.query?.decision ? String(req.query.decision) : null,
+          batchId: req.query?.batchId ? String(req.query.batchId) : (req.query?.batch_id ? String(req.query.batch_id) : null),
+          limit: parseLimit(req.query?.limit, 50, 200),
+        }),
+        store.listMemoryEntries({ tenantId, status: "active", limit: 2000 }),
+      ]);
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, pinned: activeEntries.filter((e) => e.pinned).length, reviews };
+    });
+    res.json(result);
+  }));
+
+  app.post("/api/harness/memory/reviews", wrap(async (req, res) => {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const { tenantId, principal } = resolveTenant(req, { body });
+    const entryId = String(body.entryId ?? body.entry_id ?? body.id ?? "").trim();
+    const result = await withStores(async ({ store }) => {
+      const out = await store.reviewMemoryEntry({
+        entryId,
+        decision: body.decision ?? body.action,
+        actor: principal?.id ?? body.actor ?? "api",
+        note: body.note ?? body.reason ?? "",
+        tenantId,
+        nowMs: now(),
+      });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, ...out };
+    });
+    res.json(result);
+  }));
+
+  app.get("/api/harness/memory/review-queue", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const { projectId, scope } = resolveScopeQuery(req.query);
+    const result = await withStores(async ({ store }) => {
+      const plan = await store.planMemoryMaintenance({
+        tenantId,
+        projectId: req.query?.allProjects ? null : projectId,
+        scope: req.query?.allScopes ? null : scope,
+        nowMs: now(),
+      });
+      const reviews = await store.listMemoryReviews({ tenantId, limit: 500 });
+      const queue = buildMemoryReviewQueue({ actions: plan.actions, reviews, now: now() });
+      const filtered = filterMemoryReviewQueue(queue, {
+        priority: req.query?.priority ? String(req.query.priority) : null,
+        action: req.query?.action ? String(req.query.action) : null,
+        reason: req.query?.reason ? String(req.query.reason) : null,
+        limit: parseLimit(req.query?.limit, 100, 200),
+      });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, queue: filtered };
+    });
+    res.json(result);
+  }));
+
+  app.get("/api/harness/memory/review-batches", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const projectId = req.query?.projectId ? String(req.query.projectId) : null;
+    const applyRaw = req.query?.apply;
+    const apply = applyRaw === undefined ? null : ["1", "true", "yes"].includes(String(applyRaw).toLowerCase());
+    const result = await withStores(async ({ store }) => {
+      const batches = await store.listMemoryReviewBatches({
+        tenantId,
+        projectId,
+        apply,
+        limit: parseLimit(req.query?.limit, 50, 200),
+      });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, batches };
+    });
+    res.json(result);
+  }));
+
+  app.get("/api/harness/memory/review-batches/:id", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const id = decodeURIComponent(String(req.params?.id ?? ""));
+    const result = await withStores(async ({ store }) => {
+      const batch = await store.getMemoryReviewBatch(id, { tenantId });
+      if (!batch) {
+        const err = new Error(`批量评审不存在：${id}`);
+        err.code = "MEMORY_REVIEW_BATCH_NOT_FOUND";
+        throw err;
+      }
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, batch };
+    });
+    res.json(result);
+  }));
+
+  app.post("/api/harness/memory/review-batches", wrap(async (req, res) => {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const { tenantId, principal } = resolveTenant(req, { body });
+    const projectId = String(body.projectId ?? body.project_id ?? "default").trim() || "default";
+    const items = Array.isArray(body.items) ? body.items : [];
+    const result = await withStores(async ({ store }) => {
+      const out = await store.runMemoryReviewBatch({
+        tenantId,
+        projectId,
+        items,
+        actor: principal?.id ?? body.actor ?? "api",
+        note: body.note ?? "",
+        apply: body.apply === true,
+        nowMs: now(),
+        batchId: body.batchId ?? body.batch_id ?? null,
+      });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, ...out };
+    });
+    res.json(result);
+  }));
+
+  app.get("/api/harness/memory/transfer/export", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const { projectId, scope } = resolveScopeQuery(req.query);
+    const harness = String(req.query?.harness ?? "unknown").trim() || "unknown";
+    const note = String(req.query?.note ?? "");
+    const result = await withStores(async ({ store }) => {
+      const out = await store.exportMemoryTransfer({ tenantId, projectId, scope, harness, note, nowMs: now() });
+      return { ok: true, schema: out.schema, tenantId, projectId, scope, bundle: out.bundle, entries: out.entries, exportedAt: out.exportedAt };
+    });
+    res.json(result);
+  }));
+
+  app.post("/api/harness/memory/transfer/import", wrap(async (req, res) => {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const { tenantId, principal } = resolveTenant(req, { body });
+    const { projectId, scope } = resolveScopeQuery(null, body);
+    const result = await withStores(async ({ store }) => {
+      const out = await store.runMemoryTransferImport({
+        tenantId,
+        projectId,
+        scope,
+        bundle: body.bundle,
+        onConflict: body.onConflict ?? body.on_conflict ?? "skip",
+        apply: body.apply === true,
+        actor: principal?.id ?? body.actor ?? "api",
+        note: body.note ?? "",
+        runId: body.runId ?? body.run_id ?? null,
+        nowMs: now(),
+      });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, ...out };
+    });
+    res.json(result);
+  }));
+
+  app.get("/api/harness/memory/transfer/runs", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const projectId = req.query?.projectId ? String(req.query.projectId) : null;
+    const scope = req.query?.scope ? String(req.query.scope) : null;
+    const applyRaw = req.query?.apply;
+    const apply = applyRaw === undefined ? null : ["1", "true", "yes"].includes(String(applyRaw).toLowerCase());
+    const result = await withStores(async ({ store }) => {
+      const runs = await store.listMemoryTransferRuns({ tenantId, projectId, scope, apply, limit: parseLimit(req.query?.limit, 50, 200) });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, runs };
+    });
+    res.json(result);
+  }));
+
+  app.get("/api/harness/memory/transfer/runs/:id", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const id = decodeURIComponent(String(req.params?.id ?? ""));
+    const result = await withStores(async ({ store }) => {
+      const run = await store.getMemoryTransferRun(id, { tenantId });
+      if (!run) {
+        const err = new Error(`记忆传递批次不存在：${id}`);
+        err.code = "MEMORY_TRANSFER_RUN_NOT_FOUND";
+        throw err;
+      }
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, run };
     });
     res.json(result);
   }));

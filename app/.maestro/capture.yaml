@@ -54,16 +54,12 @@ appId: com.finddata.platform
     timeout: 30000
 - tapOn:
     id: 'capture-entry'
-- extendedWaitUntil:
-    visible:
-      id: 'capture-start'
-    timeout: 10000
-- tapOn:
-    id: 'capture-start'
+# capture-entry starts the take directly (onEntryPress → startRecording); the
+# sheet's idle/capture-start branch is only reachable after a failed start.
 - extendedWaitUntil:
     visible:
       id: 'capture-timer'
-    timeout: 15000
+    timeout: 30000
 
 # ── pause cuts the first slice; its ASR text becomes a live caption ─────────
 - tapOn:
@@ -86,20 +82,27 @@ appId: com.finddata.platform
     visible:
       text: '.*合同付款周期评审.*'
     timeout: 45000
-- extendedWaitUntil:
-    visible:
+- scrollUntilVisible:
+    element:
       id: 'capture-open-picker'
+    direction: DOWN
     timeout: 45000
 
 # ── create a topic from the prefilled minutes title and send ────────────────
 - tapOn:
     id: 'capture-open-picker'
-- extendedWaitUntil:
-    visible:
+- scrollUntilVisible:
+    element:
       id: 'capture-new-topic-create'
+    direction: DOWN
     timeout: 15000
 - tapOn:
     id: 'capture-new-topic-create'
+- scrollUntilVisible:
+    element:
+      id: 'capture-send-topic'
+    direction: DOWN
+    timeout: 20000
 - extendedWaitUntil:
     # Not the "Send to topic" picker heading: the send button names the
     # selected topic only after createAndSelectTopic finished.
@@ -108,9 +111,10 @@ appId: com.finddata.platform
     timeout: 20000
 - tapOn:
     id: 'capture-send-topic'
-- extendedWaitUntil:
-    visible:
+- scrollUntilVisible:
+    element:
       id: 'capture-open-topic'
+    direction: DOWN
     timeout: 30000
 - tapOn:
     id: 'capture-open-topic'

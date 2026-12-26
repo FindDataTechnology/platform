@@ -15,6 +15,14 @@
 //   facet spec memory reject --id <candidateId> [--reason <text>]
 //   facet spec memory entries [--project <id>] [--scope <scope>] [--status active|superseded|expired|all]
 //   facet spec memory feedback --entry <entryId> --outcome used|success|contradicted [--evidence <ref>]
+//   facet spec memory review --entry <entryId> --decision keep|pin|unpin|expire [--note <text>]
+//   facet spec memory reviews [--entry <entryId>] [--decision <d>] [--limit N]
+//   facet spec memory review-queue [--priority high|normal|low] [--action review|expire] [--reason <r>] [--limit N]
+//   facet spec memory review-batch --file <batch.json> [--apply] [--actor <who>] [--note <text>]
+//   facet spec memory review-batches [--project <p>] [--apply] [--limit N]
+//   facet spec memory transfer-export [--tenant <id>] [--project <p>] [--scope <s>] [--harness <h>] [--note <text>]
+//   facet spec memory transfer-import --file <bundle.json> [--tenant <id>] [--project <p>] [--scope <s>] [--on-conflict skip|supersede] [--apply] [--actor <who>] [--note <text>]
+//   facet spec memory transfer-runs [--tenant <id>] [--project <p>] [--scope <s>] [--apply] [--limit N]
 //   facet spec memory health
 //   facet spec memory context [--tenant <t>] [--project <p>] [--scope <s>] [--harness <h>]
 //                             [--role <r>] [--token-budget N] [--format json|md]
@@ -53,6 +61,11 @@ import {
   verifyRuntimeAssembly,
   runtimeAssemblySummary,
 } from "../../lib/capability-runtime.js";
+import {
+  buildMemoryReviewQueue,
+  filterMemoryReviewQueue,
+} from "../../lib/memory-review-queue.js";
+import { MEMORY_TRANSFER_BUNDLE_SCHEMA } from "../../lib/memory-transfer.js";
 
 export const SPEC_USAGE = [
   "usage: facet spec <contract|capability|memory|perspective|interaction|runtime> [subcommand] [options]",
@@ -74,6 +87,14 @@ export const SPEC_USAGE = [
   "  memory reject --id <candidateId> [--reason <text>]",
   "  memory entries [--project <id>] [--scope <scope>] [--status active|superseded|expired|all]",
   "  memory feedback --entry <entryId> --outcome used|success|contradicted [--evidence <ref>]",
+  "  memory review --entry <entryId> --decision keep|pin|unpin|expire [--note <text>] [--actor <who>] [--tenant <id>]",
+  "  memory reviews [--tenant <id>] [--entry <entryId>] [--decision keep|pin|unpin|expire] [--batch <batchId>] [--limit N]",
+  "  memory review-queue [--tenant <id>] [--project <p>] [--scope <s>] [--priority high|normal|low] [--action review|expire] [--reason <r>] [--limit N]",
+  "  memory review-batch --file <batch.json> [--apply] [--actor <who>] [--note <text>] [--tenant <id>] [--project <p>]",
+  "  memory review-batches [--tenant <id>] [--project <p>] [--apply] [--limit N]",
+  "  memory transfer-export [--tenant <id>] [--project <p>] [--scope <s>] [--harness <h>] [--note <text>]",
+  "  memory transfer-import --file <bundle.json> [--tenant <id>] [--project <p>] [--scope <s>] [--on-conflict skip|supersede] [--apply] [--actor <who>] [--note <text>]",
+  "  memory transfer-runs [--tenant <id>] [--project <p>] [--scope <s>] [--apply] [--limit N]",
   "  memory maintenance [--tenant <id>] [--project <id>] [--scope <scope>] [--apply] [--stale-days N] [--max-age-days N] [--max-contradictions N] [--min-confidence X]",
   "  memory maintenance-runs [--tenant <id>] [--project <id>] [--scope <scope>] [--limit N]",
   "  memory health [--tenant <id>]",
@@ -404,6 +425,154 @@ async function cmdMemory(flags, positional) {
     return withStore({ url: flags.url ?? null }, async (store) => {
       const result = await store.recordMemoryFeedback({ entryId, outcome: flags.outcome, evidenceRef: flags.evidence ?? null, actor: flags.actor ?? "cli" });
       out({ ok: true, schema: "harness-layer-cli/1", ...result });
+      return 0;
+    });
+  }
+  if (sub === "review") {
+    const entryId = flags.entry ?? flags.id ?? positional[1];
+    const decision = flags.decision ?? flags.action ?? positional[2];
+    if (!entryId || !decision) throw Object.assign(new Error("review 需要 --entry <entryId> --decision keep|pin|unpin|expire"), { code: "USAGE" });
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const result = await store.reviewMemoryEntry({
+        entryId,
+        decision,
+        tenantId: flags.tenant ?? null,
+        actor: flags.actor ?? "cli",
+        note: flags.note ?? flags.reason ?? "",
+      });
+      out({ ok: true, schema: "harness-layer-cli/1", ...result });
+      return 0;
+    });
+  }
+  if (sub === "reviews") {
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const [reviews, activeEntries] = await Promise.all([
+        store.listMemoryReviews({
+          tenantId: flags.tenant ?? null,
+          entryId: flags.entry ?? null,
+          decision: flags.decision ?? null,
+          batchId: flags.batch ?? null,
+          limit: Number(flags.limit ?? 50),
+        }),
+        store.listMemoryEntries({ tenantId: flags.tenant ?? null, status: "active", limit: 2000 }),
+      ]);
+      out({ ok: true, schema: "harness-layer-cli/1", pinned: activeEntries.filter((e) => e.pinned).length, reviews });
+      return 0;
+    });
+  }
+  if (sub === "review-queue") {
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const tenantId = flags.tenant ?? "default";
+      const ts = Date.now();
+      const plan = await store.planMemoryMaintenance({
+        tenantId,
+        projectId: flags.project ?? null,
+        scope: flags.scope ?? null,
+        nowMs: ts,
+      });
+      const reviews = await store.listMemoryReviews({ tenantId, limit: 500 });
+      const queue = buildMemoryReviewQueue({ actions: plan.actions, reviews, now: ts });
+      const filtered = filterMemoryReviewQueue(queue, {
+        priority: flags.priority ?? null,
+        action: flags.action ?? null,
+        reason: flags.reason ?? null,
+        limit: flags.limit !== undefined ? Number(flags.limit) : 100,
+      });
+      out({ ok: true, schema: "harness-layer-cli/1", tenantId, queue: filtered });
+      return 0;
+    });
+  }
+  if (sub === "review-batch") {
+    let raw = null;
+    if (flags.file) raw = readJsonFile(flags.file);
+    else if (flags.items) {
+      try { raw = { items: JSON.parse(flags.items) }; } catch (err) {
+        throw Object.assign(new Error(`--items 不是合法 JSON：${err?.message ?? err}`), { code: "USAGE" });
+      }
+    }
+    if (Array.isArray(raw)) raw = { items: raw };
+    raw = raw && typeof raw === "object" ? raw : {};
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const result = await store.runMemoryReviewBatch({
+        tenantId: flags.tenant ?? raw.tenantId ?? "default",
+        projectId: flags.project ?? raw.projectId ?? "default",
+        items: raw.items,
+        actor: flags.actor ?? raw.actor ?? "cli",
+        note: flags.note ?? raw.note ?? "",
+        apply: flags.apply === true || raw.apply === true,
+        batchId: flags["batch-id"] ?? raw.batchId ?? null,
+      });
+      out({ ok: true, schema: "harness-layer-cli/1", ...result });
+      return 0;
+    });
+  }
+  if (sub === "review-batches") {
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const tenantId = flags.tenant ?? "default";
+      const batches = await store.listMemoryReviewBatches({
+        tenantId,
+        projectId: flags.project ?? null,
+        apply: flags.apply === true ? true : null,
+        limit: Number(flags.limit ?? 50),
+      });
+      out({ ok: true, schema: "harness-layer-cli/1", tenantId, batches });
+      return 0;
+    });
+  }
+  if (sub === "transfer-export") {
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const tenantId = flags.tenant ?? "default";
+      const projectId = flags.project ?? "default";
+      const scope = flags.scope ?? "project";
+      const res = await store.exportMemoryTransfer({
+        tenantId,
+        projectId,
+        scope,
+        harness: flags.harness ?? "unknown",
+        note: flags.note ?? "",
+      });
+      out({ ok: true, schema: "harness-layer-cli/1", tenantId, projectId, scope, bundle: res.bundle, entries: res.entries, exportedAt: res.exportedAt });
+      return 0;
+    });
+  }
+  if (sub === "transfer-import") {
+    let raw = null;
+    if (flags.file) raw = readJsonFile(flags.file);
+    else if (flags.bundle) {
+      try { raw = JSON.parse(flags.bundle); } catch (err) {
+        throw Object.assign(new Error(`--bundle 不是合法 JSON：${err?.message ?? err}`), { code: "USAGE" });
+      }
+    }
+    if (!raw || typeof raw !== "object") throw Object.assign(new Error("transfer-import 需要 --file <bundle.json> 或 --bundle '<json>'"), { code: "USAGE" });
+    const bundle = raw.schema === MEMORY_TRANSFER_BUNDLE_SCHEMA ? raw : raw.bundle;
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const result = await store.runMemoryTransferImport({
+        tenantId: flags.tenant ?? raw.tenantId ?? "default",
+        projectId: flags.project ?? raw.projectId ?? "default",
+        scope: flags.scope ?? raw.scope ?? "project",
+        bundle,
+        onConflict: flags["on-conflict"] ?? raw.onConflict ?? "skip",
+        apply: flags.apply === true || raw.apply === true,
+        actor: flags.actor ?? raw.actor ?? "cli",
+        note: flags.note ?? raw.note ?? "",
+        runId: flags["run-id"] ?? raw.runId ?? null,
+      });
+      const { schema: runSchema, ...rest } = result;
+      out({ ok: true, schema: "harness-layer-cli/1", runSchema, ...rest });
+      return 0;
+    });
+  }
+  if (sub === "transfer-runs") {
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const tenantId = flags.tenant ?? "default";
+      const runs = await store.listMemoryTransferRuns({
+        tenantId,
+        projectId: flags.project ?? null,
+        scope: flags.scope ?? null,
+        apply: flags.apply === true ? true : null,
+        limit: Number(flags.limit ?? 50),
+      });
+      out({ ok: true, schema: "harness-layer-cli/1", tenantId, runs });
       return 0;
     });
   }

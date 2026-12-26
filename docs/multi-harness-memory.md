@@ -151,3 +151,28 @@ memoryAddress({ tenantId, projectId, scope })
 - 共享 PG `facet`：`harness_memory_entries` 追加 `expired_at/expire_reason`；新增 `harness_memory_maintenance_runs` 持久化每次 dry-run/apply 运行；`runMemoryMaintenance` 默认 dry-run，显式 `apply` 才把 `expire` 条目迁为 `status='expired'`（`expire_reason=maintenance:<reason>`，不删除行），过期条目自动退出 active 上下文包与跨 harness 评测。
 - 可见面：HTTP `GET/POST /api/harness/memory/maintenance`、`GET /api/harness/memory/maintenance/runs`、overview `memory.maintenance`（plan/lastRun/runs）；CLI `facet spec memory maintenance [--apply]` / `maintenance-runs`；看板 `observability.html#harness-layer` 新增「记忆维护」pill/卡片/维护动作表（expire/review、原因、used/success/contradicted、age/idle）。
 - 测试：`test/memory-maintenance.test.mjs`、`test/memory-maintenance-pg.test.mjs`、`facet/observability-html.test.mjs`；真实运行树烟测验证复用成功反馈、矛盾条目 dry-run→apply 过期、过期退出上下文包、HTTP/CLI/overview/看板一致。
+
+
+## 14. 第六轮补强：记忆评审、固定保护与 append-only 审计（2026-12-26）
+
+- `lib/memory-review.js`（`memory-review/1`）为 active 记忆提供显式评审决策：`keep` 刷新 `reviewed_at/reviewed_by/review_note` 且不虚增 `used_count/success_count`；`pin` 将长期规则固定（`pinned=true`）；`unpin` 解除保护；`expire` 人工过期（`status=expired`、`expire_reason=review:manual`）并保留原始条目；决策按 (entryId, decision, at, actor, note) 生成 `mrev:<sha1[:20]>` 确定性审计 ID。
+- 共享 PG `facet`：`harness_memory_entries` 追加 `pinned/pinned_at/pinned_by/reviewed_at/reviewed_by/review_note`，新增 append-only `harness_memory_reviews`（含 from/to 状态、pinned 前后、actor/note）；`reviewMemoryEntry` 事务内行锁迁移 + 幂等写入；`listMemoryReviews` 可按 tenant/project/entry/decision 查询；跨租户条目不可见。
+- 维护语义：pinned active 条目不进入自动维护 `expire`（老/低置信/闲置保持 keep），出现矛盾反馈进入 `review`/`pinned_contradicted` 等待人工决策；`reviewedAt` 计入最近活动且 `never_reused_stale` 同时要求 age/idle ≥ maxAgeDays，因此 keep 后从评审时间重算陈旧窗口、unpin 后恢复自动过期资格。
+- 上下文包：`memoryContextPack` 按 pinned 优先排序（其余维持 confidence/updatedAt/entryId 确定性顺序），citations 暴露 `pinned` 布尔标记，使长期固定规则在注入时稳定靠前。
+- 可见面：HTTP `GET/POST /api/harness/memory/reviews`、overview `memory.reviews` 与 maintenance pinned 标记；CLI `facet spec memory review|reviews`；看板 `observability.html#harness-layer` 记忆评审/固定 pill、卡片、评审表；测试 `test/memory-review.test.mjs`、`test/memory-review-pg.test.mjs`（真实 PG/HTTP/CLI/overview/维护保护）与 `facet/observability-html.test.mjs`。
+
+## 15. 第七轮补强：记忆评审队列、批量 dry-run/apply 与批次审计（2026-12-26）
+
+- `lib/memory-review-queue.js` 把维护计划中的待处理 `review/expire` 动作整理为只读、确定性排序的评审队列：条目带优先级、可解释的 `recommendedDecision/recommendationWhy`、复用反馈、固定标记、最近评审信息与 `mrq:<sha1[:20]>` 队列 id；推荐仅为建议，不自动改动记忆。`filterMemoryReviewQueue` 支持 priority/action/reason/limit。
+- 批量评审 `memory-review-batch/1`：`normalizeMemoryReviewBatchInput` 校验非空/≤200/唯一 entryId/合法决策；`planMemoryReviewBatch` 复用单条评审策略，整批校验 active 与租户归属，任一条无效整批拒绝；`buildMemoryReviewBatchId` 生成对条目顺序不敏感的确定性 `mrb:<sha1[:20]>`。
+- 共享 PG `facet`：`harness_memory_reviews` 追加 `batch_id`，新增 `harness_memory_review_batches`。`runMemoryReviewBatch` 默认 dry-run（只落批次运行记录，不改条目、不写评审）；显式 `apply` 在单事务内 `FOR UPDATE` 逐条更新条目并写入带 `batch_id` 的 append-only 评审行，任一条失败整体回滚；相同批次重放 `duplicate=true` 不重复写评审；同 batchId 跨租户返回 `MEMORY_REVIEW_BATCH_CONFLICT`（409）。
+- 可见面：HTTP `GET/POST /api/harness/memory/review-queue`/`review-batches`、`GET /review-batches/:id`、`GET /reviews?batchId`、overview `memory.reviewQueue/reviewBatches`；CLI `facet spec memory review-queue|review-batch|review-batches` 与 `reviews --batch`；看板 `#harness-layer` 评审队列/评审批量 pill、卡片、队列表与批量运行表。
+- 测试：`test/memory-review-queue.test.mjs`、`test/memory-review-queue-pg.test.mjs`（真实 PG/HTTP/CLI/overview）、`facet/observability-html.test.mjs`。
+
+## 16. 第八轮补强：跨 harness 记忆传递 bundle、fail-closed 导入与 provenance（2026-12-26）
+
+- `lib/memory-transfer.js` 把 active 记忆导出为 digest 寻址的 `memory-transfer-bundle/1`：只携带内容、证据与来源，不携带本地计数器/pin/reviewed 状态；条目按 `sourceEntryId` 排序，证据必填，空集合/重复/非法 kind/超限 fail-closed；`verifyMemoryTransferBundle` 校验 schema/digest/bundleId，任何篡改失败；`bundleId = mtb:<digest[:20]>`。
+- 导入规划 `memory-transfer-plan/1`：按目标地址重算内容 hash 并给出确定性动作——同内容 active 为 duplicate、同 subject 不同内容默认 conflict(skip) 不覆盖、显式 `onConflict=supersede` 才替换旧 active、目标同内容非 active 记 skip 不复活；仅 insert/supersede 生成新条目，重置 used/success/contradicted/pinned/reviewed 并写 `source.transfer`（bundleId/bundleDigest/fromEntryId/from/importedAt）保留跨 harness 来源。
+- 共享 PG `facet`：`harness_memory_transfer_runs` 持久化每次 dry-run/apply 导入运行；dry-run 只落审计不改目标条目，显式 apply 单事务内行锁目标地址、supersede 旧 active、插入新条目并记录 compact items；相同 runId 重放 `duplicate=true` 不重复写入，跨租户 `MEMORY_TRANSFER_RUN_CONFLICT`（409）；`exportMemoryTransfer` 空作用域失败关闭。
+- 可见面：HTTP `GET /api/harness/memory/transfer/export`、`POST /api/harness/memory/transfer/import`（默认 dry-run）、`GET /transfer/runs` 与 `/:id`、overview `memory.transfer`；CLI `facet spec memory transfer-export|transfer-import|transfer-runs`；看板 `#harness-layer` 记忆传递 pill、卡片与运行表。
+- 测试：`test/memory-transfer.test.mjs`、`test/memory-transfer-pg.test.mjs`（真实 PG/HTTP/CLI/overview/context pack）、`facet/observability-html.test.mjs`。

@@ -275,11 +275,11 @@ test("legacy story without harness_contract is not gated", () => {
 test("real repo: the Harness changes resolve all contracts under the current blueprints", () => {
   const audit = auditContractRepo(REPO_ROOT, { blueprintId: "long-term-collaboration" });
   assert.equal(audit.schema, "harness-contract-audit/1");
-  assert.equal(audit.summary.contractStories, 10);
+  assert.equal(audit.summary.contractStories, 13);
   assert.equal(audit.summary.openGateFailures, 0, JSON.stringify(audit.openFailures));
-  assert.equal(audit.summary.changesWithContract, 7);
+  assert.equal(audit.summary.changesWithContract, 10);
   const ids = audit.storyContracts.map((s) => s.storyId).sort();
-  for (const id of ["us-collab-spec-harness-contract", "us-collab-capability-ledger", "us-collab-harness-memory-contract", "us-collab-perspective-ledger", "us-collab-capability-runtime", "us-collab-acp-session-continuity", "us-collab-runtime-enforcement-closure", "us-collab-capability-precipitation", "us-collab-memory-precipitation", "us-collab-memory-maintenance"]) {
+  for (const id of ["us-collab-spec-harness-contract", "us-collab-capability-ledger", "us-collab-harness-memory-contract", "us-collab-perspective-ledger", "us-collab-capability-runtime", "us-collab-acp-session-continuity", "us-collab-runtime-enforcement-closure", "us-collab-capability-precipitation", "us-collab-memory-precipitation", "us-collab-memory-maintenance", "us-collab-memory-review", "us-collab-memory-review-queue", "us-collab-memory-transfer"]) {
     assert.ok(ids.includes(id), `missing ${id}`);
   }
 });
