@@ -477,7 +477,13 @@ export function nextOccurrence(cadence, afterMs) {
     return anchor + k * step;
   }
   if (cadence.kind === "cron") {
-    const parsed = cadence.parsed ?? parseCronExpression(cadence.expr, cadence.tz, { requiredTz: true });
+    // `parsed` holds Sets (minute/hour/dom/month/dow). A cadence persisted in
+    // the work store goes through JSON, where Sets become `{}` — not iterable —
+    // so derive the parse from the expression whenever it is present and only
+    // fall back to an in-memory `parsed` for hand-built objects without `expr`.
+    const parsed = cadence.expr
+      ? parseCronExpression(cadence.expr, cadence.tz, { requiredTz: true })
+      : cadence.parsed;
     return nextCronOccurrence(parsed, after);
   }
   return null;
