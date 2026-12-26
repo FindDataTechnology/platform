@@ -125,3 +125,6 @@ memoryAddress({ tenantId, projectId, scope })
 - work-session 真实注入：`test/harness-work-session-memory.test.mjs` 验证 CDP 桥（`liveMcp=false`, `reason=cdp-bridge-no-mcp`）收到 `promptPrefix` 记忆包，ACP 收到同一 `systemPrompt` 记忆包；同一地址 `hmem:<tenant>:<project>:<scope>` 的包版本与 citations/capabilities 完全一致。
 - 运行树 broker 真实写入：`POST /api/harness/memory/candidates` 写入 2 条带证据决策（receipt `MEMORY_WRITEBACK_ACCEPTED`），`POST /api/harness/interactions` 建立 request→ack 与 decision→resolved 2 条结构化交互；`facet spec memory feedback` 记录 used/success 后，`GET /api/harness/overview` 返回 `memory.health.active=2`、`hygieneScore=1`、`candidateReceiptCoverage=1`、`reuse.usedCount=2`、`reuse.successRate=1`，`memory.recall.consistent=true`（doubao-acp / doubao-cdp 同版本）。
 - 看板真实渲染：`observability.html#harness-layer` 显示记忆卫生 100.0%、写回回执覆盖 100.0%、跨 harness 一致（2 harness）、结构化智能体交互 2 条（1 open）；Playwright 渲染无 pageerror，截图见交付 `harness-layer-board.png`。
+## 相关
+
+- 记忆层是持久层；运行时按 capability-set 装配临时沙箱：`docs/capability-runtime.md`。

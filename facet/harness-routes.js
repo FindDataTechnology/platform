@@ -6,6 +6,7 @@
 //   · multi-harness memory contract      GET/POST /api/harness/memory/candidates, entries, health,
 //                                        context-pack (JSON or markdown), eval, feedback, accept/reject
 //   · multi-perspective ledger           GET  /api/harness/perspective, GET/POST /api/harness/interactions, ack
+//   · runtime assemblies                 GET/POST /api/harness/runtime/assemblies, GET .../:id
 //   · one overview for the observability board: GET /api/harness/overview
 //
 // Auth matches /api/collab/*: anonymous 401, missing PG 503, invalid input 400,
@@ -25,6 +26,11 @@ import {
   renderPerspectiveMarkdown,
 } from "../lib/perspective-ledger.js";
 import { summarizeBoardContract } from "../lib/harness-contract.js";
+import {
+  buildRuntimeAssembly,
+  verifyRuntimeAssembly,
+  runtimeAssemblySummary,
+} from "../lib/capability-runtime.js";
 import { auditContractRepo } from "../scripts/lib/harness-contract-repo.js";
 
 export const HARNESS_LAYER_API_SCHEMA = "harness-layer-api/1";
@@ -48,6 +54,7 @@ function sendError(res, err) {
     MEMORY_ENTRY_NOT_FOUND: 404,
     INTERACTION_NOT_FOUND: 404,
     PERSPECTIVE_NOT_FOUND: 404,
+    RUNTIME_ASSEMBLY_NOT_FOUND: 404,
   };
   let status = statusMap[code] ?? 400;
   if (code.startsWith("CAPABILITY_") && code !== "CAPABILITY_NOT_FOUND" && code !== "CAPABILITY_NOT_READY") status = 400;
@@ -138,6 +145,8 @@ export function registerHarnessRoutes(
     "/api/harness/perspective",
     "/api/harness/interactions",
     "/api/harness/interactions/:id/ack",
+    "/api/harness/runtime/assemblies",
+    "/api/harness/runtime/assemblies/:id",
   ];
   const optionsHandler = (_req, res) => {
     for (const [k, v] of Object.entries(CORS_HEADERS)) res.setHeader(k, v);
@@ -255,6 +264,10 @@ export function registerHarnessRoutes(
       }
       const interactions = await store.listInteractions({ tenantId, projectId, limit: 200 });
       const openInteractions = interactions.filter((i) => i.status === "open" || i.status === "acked").length;
+      let runtimeAssemblies = [];
+      try {
+        runtimeAssemblies = await store.listRuntimeAssemblies({ tenantId, projectId, limit: 20 });
+      } catch { runtimeAssemblies = []; }
       return {
         ok: true,
         schema: HARNESS_LAYER_API_SCHEMA,
@@ -276,6 +289,19 @@ export function registerHarnessRoutes(
           total: interactions.length,
           open: openInteractions,
           recent: interactions.slice(0, 20),
+        },
+        runtimeAssemblies: {
+          total: runtimeAssemblies.length,
+          recent: runtimeAssemblies.slice(0, 12).map((row) => ({
+            ...runtimeAssemblySummary(row),
+            tenantId: row.tenantId ?? tenantId,
+            projectId: row.projectId ?? projectId,
+            createdAt: row.createdAt ?? null,
+            persistentLayers: {
+              capability: row.persistentLayers?.capability ?? null,
+              memory: row.persistentLayers?.memory ?? null,
+            },
+          })),
         },
       };
     });
@@ -523,6 +549,88 @@ export function registerHarnessRoutes(
       res.type("text/markdown; charset=utf-8").send(renderPerspectiveMarkdown(result.perspective));
       return;
     }
+    res.json(result);
+  }));
+
+  app.get("/api/harness/runtime/assemblies", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const { projectId } = resolveScopeQuery(req.query);
+    const limit = parseLimit(req.query?.limit, 50, 200);
+    const result = await withStores(async ({ store }) => {
+      const rows = await store.listRuntimeAssemblies({
+        tenantId,
+        projectId: req.query?.allProjects ? null : projectId,
+        goal: req.query?.goal ? String(req.query.goal) : null,
+        sessionKey: req.query?.sessionKey ? String(req.query.sessionKey) : null,
+        limit,
+      });
+      const assemblies = rows.map((row) => ({
+        ...runtimeAssemblySummary(row),
+        tenantId: row.tenantId ?? tenantId,
+        projectId: row.projectId ?? projectId,
+        createdAt: row.createdAt ?? null,
+        verification: verifyRuntimeAssembly(row),
+        persistentLayers: row.persistentLayers ?? null,
+        runtime: row.runtime ?? null,
+      }));
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, projectId, count: assemblies.length, assemblies };
+    });
+    res.json(result);
+  }));
+
+  app.post("/api/harness/runtime/assemblies", wrap(async (req, res) => {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const { tenantId, principal } = resolveTenant(req, { body });
+    const projectId = String(body.projectId ?? body.project_id ?? "default").trim() || "default";
+    const assembly = buildRuntimeAssembly({
+      goal: body.goal,
+      role: body.role ?? null,
+      capabilitySet: body.capabilitySet ?? body.capability_set ?? null,
+      catalog: Array.isArray(body.catalog) ? body.catalog : null,
+      memory: body.memory ?? null,
+      memoryPack: body.memoryPack ?? body.memory_pack ?? null,
+      permissions: Array.isArray(body.permissions) ? body.permissions : [],
+      sandbox: body.sandbox && typeof body.sandbox === "object" ? body.sandbox : {},
+      session: body.session && typeof body.session === "object" ? body.session : {},
+      tenantId,
+      projectId,
+      taskId: body.taskId ?? body.task_id ?? null,
+      changeId: body.changeId ?? body.change_id ?? null,
+    });
+    const saved = await withStores(async ({ store }) => store.saveRuntimeAssembly(assembly, { tenantId, projectId, nowMs: now() }));
+    res.status(201).json({
+      ok: true,
+      schema: HARNESS_LAYER_API_SCHEMA,
+      tenantId,
+      projectId,
+      assembly: saved,
+      summary: runtimeAssemblySummary(saved),
+      saved: Boolean(saved),
+      actor: principal?.id ?? null,
+    });
+  }));
+
+  app.get("/api/harness/runtime/assemblies/:id", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const { projectId } = resolveScopeQuery(req.query);
+    const id = decodeURIComponent(String(req.params?.id ?? ""));
+    const result = await withStores(async ({ store }) => {
+      const assembly = await store.getRuntimeAssembly(id, { tenantId, projectId });
+      if (!assembly) {
+        const err = new Error(`runtime assembly 不存在：${id}`);
+        err.code = "RUNTIME_ASSEMBLY_NOT_FOUND";
+        throw err;
+      }
+      return {
+        ok: true,
+        schema: HARNESS_LAYER_API_SCHEMA,
+        tenantId,
+        projectId,
+        assembly,
+        summary: runtimeAssemblySummary(assembly),
+        verification: verifyRuntimeAssembly(assembly),
+      };
+    });
     res.json(result);
   }));
 }

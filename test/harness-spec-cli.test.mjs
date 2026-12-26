@@ -41,13 +41,13 @@ test("facet spec CLI: contract, capability, memory writeback/context/health/eval
   const pool = new pg.Pool({ connectionString: pgUrl, max: 2 });
 
   try {
-    // 1. Static contract audit: the two Harness changes resolve cleanly.
+    // 1. Static contract audit: the Harness changes resolve cleanly.
     const contract = runSpec(["contract", "--static", "--blueprint", "long-term-collaboration"]);
     assert.equal(contract.ok, true);
     assert.equal(contract.contract.schema, "harness-contract-audit/1");
-    assert.equal(contract.contract.summary.contractStories, 4);
+    assert.equal(contract.contract.summary.contractStories, 6);
     assert.equal(contract.contract.summary.openGateFailures, 0);
-    assert.equal(contract.contract.summary.changesWithContract, 2);
+    assert.equal(contract.contract.summary.changesWithContract, 3);
 
     // 2. Capability ledger: register ready capability, record a reuse event.
     const capFile = path.join(tmp, "cap.json");

@@ -34,6 +34,11 @@ import { loadHarnessConfig } from "./harness-config.mjs";
 import { createWorkNarrativeStore } from "../../lib/work-narrative-store.js";
 import { createHarnessLayerStore } from "../../lib/harness-layer-store.js";
 import { renderMemoryContextMarkdown } from "../../lib/harness-memory-contract.js";
+import {
+  buildRuntimeAssembly,
+  renderRuntimeAssemblyMarkdown,
+  runtimeAssemblySummary,
+} from "../../lib/capability-runtime.js";
 import { recordContextPackAccessSafe } from "../../lib/collab-context-access.js";
 import {
   buildNarrativeHarnessPromptSection,
@@ -683,7 +688,11 @@ export async function openWorkHarnessSession(task, opts = {}) {
     );
   }
 
-  const sessionId = `facet-work-${task?.id ?? "task"}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const sessionKey = nonEmptyString(cardInput.sessionKey) ?? nonEmptyString(opts.sessionKey) ?? null;
+  const stableSessionId = sessionKey
+    ? `facet-goal-${sessionKey.replace(/[^A-Za-z0-9._:-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48)}-${agent.harness}`
+    : null;
+  const sessionId = stableSessionId ?? `facet-work-${task?.id ?? "task"}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   // Focused capability context: when the card carries an assembled
   // capability-set/1 snapshot, build the selected-only prompt and hand it to
   // the ACP session (meta systemPrompt for claude/acp; promptPrefix for
@@ -734,6 +743,45 @@ export async function openWorkHarnessSession(task, opts = {}) {
     systemPrompt = systemPrompt ? `${systemPrompt}\n\n${harnessMemory.markdown}` : harnessMemory.markdown;
     if (capabilityContext) capabilityContext.promptChars = systemPrompt.length;
   }
+  // Persistent capability layer + persistent memory layer → ephemeral runtime
+  // assembly. The capability snapshot comes from the card (or the goal card's
+  // prebuilt assembly); the memory layer is the live harness memory pack just
+  // resolved for this harness/scope. A tampered snapshot fails closed here.
+  let runtimeAssembly = null;
+  const baseAssembly = task?.card?.input?.runtimeAssembly && typeof task.card.input.runtimeAssembly === "object"
+    ? task.card.input.runtimeAssembly
+    : null;
+  const capForAssembly = task?.card?.capabilitySet ?? baseAssembly?.capabilitySet ?? null;
+  if (capForAssembly) {
+    try {
+      runtimeAssembly = buildRuntimeAssembly({
+        goal: capForAssembly.goal,
+        role: baseAssembly?.role ?? capForAssembly.role ?? null,
+        capabilitySet: capForAssembly,
+        memory: harnessMemory?.pack ?? baseAssembly?.memoryPack ?? null,
+        session: {
+          key: sessionKey ?? baseAssembly?.runtime?.session?.key ?? null,
+          resumable: true,
+          maxAttempts: Number(cardInput.harnessRetry?.maxAttempts) || 7,
+        },
+        sandbox: baseAssembly?.runtime?.boundary ?? {},
+        tenantId: cardInput.tenantId ?? env?.FACET_HARNESS_TENANT_ID ?? env?.FACET_COLLAB_TENANT_ID ?? "default",
+        projectId: cardInput.projectId ?? env?.FACET_HARNESS_PROJECT_ID ?? "default",
+        taskId: task?.id ?? task?.taskId ?? null,
+        changeId: cardInput.changeId ?? task?.card?.input?.goalLoop?.changeId ?? null,
+      });
+    } catch (err) {
+      throw workError(
+        err?.code ?? "RUNTIME_ASSEMBLY_INVALID",
+        `RUNTIME_ASSEMBLY_INVALID: ${err?.message ?? String(err)} — session not opened`,
+      );
+    }
+    const runtimeMarkdown = renderRuntimeAssemblyMarkdown(runtimeAssembly);
+    if (runtimeMarkdown) {
+      systemPrompt = systemPrompt ? `${systemPrompt}\n\n${runtimeMarkdown}` : runtimeMarkdown;
+      if (capabilityContext) capabilityContext.promptChars = systemPrompt.length;
+    }
+  }
   const narrativeContextRef = narrativePack ? contextPackRef(narrativePack) : null;
   const { openAcpSession } = await facetHelpers(opts.acp ?? null);
   // A card may carry BOTH a pack/role context (duty cards) and a capability-set
@@ -776,8 +824,10 @@ export async function openWorkHarnessSession(task, opts = {}) {
     harness: agent.harness,
     agent: opened.agent,
     sessionId: opened.sessionId,
+    ...(sessionKey ? { sessionKey } : {}),
     ...(capabilityContext ? { capabilityContext } : {}),
     ...(narrativeContextRef ? { narrativeContext: narrativeContextRef } : {}),
+    ...(runtimeAssembly ? { runtimeAssembly: runtimeAssemblySummary(runtimeAssembly) } : {}),
     ...(harnessMemory ? { harnessMemory: harnessMemory.summary } : {}),
     ...(promptPrefix ? { promptPrefix } : {}),
     ...(packContext

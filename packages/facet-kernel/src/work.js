@@ -819,77 +819,183 @@ export function createHarnessExecutor({ name = "harness", capabilities = [], har
  * `unknown` never becomes a pass. A session whose `stop()` throws never
  * rewrites the verdict.
  */
-export function createSessionHarnessExecutor({ openSession, name = "harness", capabilities = [] } = {}) {
+export function createSessionHarnessExecutor({ openSession, name = "harness", capabilities = [], retry = null, sleep = null } = {}) {
   if (typeof openSession !== "function") {
     fail("INVALID_EXECUTOR", `session harness executor '${name}' needs an openSession(task) function`);
   }
+  const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const doSleep = typeof sleep === "function" ? sleep : defaultSleep;
   return assertExecutor({
     name,
     kind: "harness",
     capabilities,
     async execute(task) {
       const prompt = typeof task?.card?.input?.prompt === "string" ? task.card.input.prompt : "";
-      let session = null;
-      let harnessName = name;
-      let promptPrefix = "";
-      let capabilityContext = null;
-      let narrativeContext = null;
-      try {
-        const opened = await openSession(task);
-        if (isObject(opened) && opened.session) {
-          session = opened.session;
-          if (typeof opened.harness === "string" && opened.harness) harnessName = opened.harness;
-          if (typeof opened.promptPrefix === "string" && opened.promptPrefix.trim()) promptPrefix = opened.promptPrefix;
-          if (isObject(opened.capabilityContext)) capabilityContext = opened.capabilityContext;
-          if (isObject(opened.narrativeContext)) narrativeContext = opened.narrativeContext;
-        } else {
-          session = opened;
+      const cardRetry = task?.card?.input?.harnessRetry;
+      const retryPolicy = normalizeRetryPolicy(retry ?? cardRetry);
+      const maxAttempts = retryPolicy ? retryPolicy.maxAttempts : 1;
+      const history = [];
+      let lastFailure = null;
+
+      const runAttempt = async (attempt) => {
+        let session = null;
+        let harnessName = name;
+        let promptPrefix = "";
+        let capabilityContext = null;
+        let narrativeContext = null;
+        let runtimeAssembly = null;
+        try {
+          const opened = await openSession(task);
+          if (isObject(opened) && opened.session) {
+            session = opened.session;
+            if (typeof opened.harness === "string" && opened.harness) harnessName = opened.harness;
+            if (typeof opened.promptPrefix === "string" && opened.promptPrefix.trim()) promptPrefix = opened.promptPrefix;
+            if (isObject(opened.capabilityContext)) capabilityContext = opened.capabilityContext;
+            if (isObject(opened.narrativeContext)) narrativeContext = opened.narrativeContext;
+            if (isObject(opened.runtimeAssembly)) runtimeAssembly = opened.runtimeAssembly;
+          } else {
+            session = opened;
+          }
+          if (!session || typeof session.turn !== "function" || typeof session.stop !== "function") {
+            return { success: false, output: "", facts: { harness: harnessName }, error: "openSession returned no session with turn/stop", retryable: false };
+          }
+          const effectivePrompt = promptPrefix ? `${promptPrefix}\n\n---\n\n${prompt}` : prompt;
+          const raw = await session.turn(effectivePrompt, { taskId: task?.id ?? null });
+          const result = isObject(raw) ? raw : { text: raw };
+          const stopReason = result.stopReason ?? null;
+          const text = typeof result.text === "string" ? result.text : result.text == null ? "" : String(result.text);
+          const hasError = result.error !== undefined && result.error !== null && result.error !== false;
+          const resumed = typeof result.resumed === "string" && result.resumed ? result.resumed : null;
+          // Success only on an explicit normal end (or a legacy handle that
+          // reports no stopReason at all) with no error. `cancelled`, `error` and
+          // any unknown terminal state fail closed.
+          const normalEnd = stopReason === null || stopReason === undefined || stopReason === "end_turn";
+          const success = normalEnd && !hasError;
+          const draft = {
+            success,
+            output: text,
+            facts: {
+              harness: harnessName,
+              ...(stopReason === null ? {} : { stopReason }),
+              ...(resumed ? { resumed } : {}),
+              ...(capabilityContext ? { capabilityContext } : {}),
+              ...(narrativeContext ? { narrativeContext } : {}),
+              ...(runtimeAssembly ? { runtimeAssembly } : {}),
+            },
+            evidence: {
+              stopReason,
+              ...(resumed ? { resumed } : {}),
+              ...(capabilityContext ? { capabilityContext } : {}),
+              ...(narrativeContext ? { narrativeContext } : {}),
+              ...(runtimeAssembly ? { runtimeAssembly } : {}),
+            },
+          };
+          if (isObject(result.usage)) draft.usage = result.usage;
+          if (!success) {
+            const errorText = hasError
+              ? (typeof result.error === "string" ? result.error : result.error?.message || String(result.error))
+              : `stopReason '${stopReason}' is not a successful end`;
+            draft.error = errorText;
+            draft.retryable = isRetryableHarnessFailure({
+              message: errorText,
+              stopReason,
+              cancelled: result.cancelled === true || stopReason === "cancelled",
+            });
+          }
+          return draft;
+        } catch (err) {
+          const message = err?.message || String(err);
+          return {
+            success: false,
+            output: "",
+            facts: { harness: harnessName },
+            error: message,
+            retryable: isRetryableHarnessFailure({ message, code: err?.code ?? null }),
+          };
+        } finally {
+          if (session && typeof session.stop === "function") {
+            try { await session.stop(); } catch { /* stop failures do not rewrite the verdict */ }
+          }
         }
-        if (!session || typeof session.turn !== "function" || typeof session.stop !== "function") {
-          return { success: false, output: "", facts: { harness: harnessName }, error: "openSession returned no session with turn/stop" };
+      };
+
+      for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+        const draft = await runAttempt(attempt);
+        if (draft.success) {
+          if (attempt > 1) {
+            const attemptHistory = [...history, { attempt, error: null, retryable: false, recovered: true }];
+            draft.facts = { ...(draft.facts ?? {}), attempts: attempt, recoveredAttempts: true, attemptHistory };
+            draft.evidence = { ...(draft.evidence ?? {}), attempts: attempt, attemptHistory };
+          }
+          return draft;
         }
-        const effectivePrompt = promptPrefix ? `${promptPrefix}\n\n---\n\n${prompt}` : prompt;
-        const raw = await session.turn(effectivePrompt, { taskId: task?.id ?? null });
-        const result = isObject(raw) ? raw : { text: raw };
-        const stopReason = result.stopReason ?? null;
-        const text = typeof result.text === "string" ? result.text : result.text == null ? "" : String(result.text);
-        const hasError = result.error !== undefined && result.error !== null && result.error !== false;
-        // Success only on an explicit normal end (or a legacy handle that
-        // reports no stopReason at all) with no error. `cancelled`, `error` and
-        // any unknown terminal state fail closed.
-        const normalEnd = stopReason === null || stopReason === undefined || stopReason === "end_turn";
-        const success = normalEnd && !hasError;
-        const draft = {
-          success,
-          output: text,
-          facts: {
-            harness: harnessName,
-            ...(stopReason === null ? {} : { stopReason }),
-            ...(capabilityContext ? { capabilityContext } : {}),
-            ...(narrativeContext ? { narrativeContext } : {}),
-          },
-          evidence: {
-            stopReason,
-            ...(capabilityContext ? { capabilityContext } : {}),
-            ...(narrativeContext ? { narrativeContext } : {}),
-          },
-        };
-        if (isObject(result.usage)) draft.usage = result.usage;
-        if (!success) {
-          draft.error = hasError
-            ? (typeof result.error === "string" ? result.error : result.error?.message || String(result.error))
-            : `stopReason '${stopReason}' is not a successful end`;
-        }
-        return draft;
-      } catch (err) {
-        return { success: false, output: "", facts: { harness: harnessName }, error: err?.message || String(err) };
-      } finally {
-        if (session && typeof session.stop === "function") {
-          try { await session.stop(); } catch { /* stop failures do not rewrite the verdict */ }
-        }
+        const entry = { attempt, error: draft.error ?? null, retryable: Boolean(draft.retryable) };
+        history.push(entry);
+        lastFailure = draft;
+        const canRetry = draft.retryable === true && attempt < maxAttempts;
+        if (!canRetry) break;
+        const delayMs = Math.min(retryPolicy.maxDelayMs, retryPolicy.baseDelayMs * 2 ** (attempt - 1));
+        entry.nextDelayMs = delayMs;
+        await doSleep(delayMs);
       }
+      if (history.length > 1) {
+        lastFailure = {
+          ...lastFailure,
+          facts: { ...(lastFailure.facts ?? {}), attempts: history.length, recoveredAttempts: false, attemptHistory: history },
+          evidence: { ...(lastFailure.evidence ?? {}), attempts: history.length, attemptHistory: history },
+        };
+      }
+      return lastFailure;
     },
   });
+}
+
+function normalizeRetryPolicy(raw) {
+  if (!isObject(raw)) return null;
+  const maxAttempts = Math.min(20, Math.max(1, Math.floor(Number(raw.maxAttempts) || 1)));
+  const baseDelayMs = Math.min(60_000, Math.max(0, Math.floor(Number(raw.baseDelayMs) || 1000)));
+  const maxDelayMs = Math.min(300_000, Math.max(baseDelayMs, Math.floor(Number(raw.maxDelayMs) || 30_000)));
+  if (maxAttempts <= 1) return null;
+  return { maxAttempts, baseDelayMs, maxDelayMs };
+}
+
+// Environment failures (quota/rate-limit/429/transport/ACP process exit) must
+// not burn the goal's logical local attempt: the conversation survives, the
+// executor restarts the ACP process and reattaches to the same session.
+const RETRYABLE_HARNESS_PATTERNS = [
+  /rate[ _-]?limit/i,
+  /quota/i,
+  /too many requests/i,
+  /\b429\b/,
+  /\b(500|502|503|504)\b/,
+  /710022004/,
+  /overloaded/i,
+  /resource[ _-]?exhausted/i,
+  /usage limit/i,
+  /额度|限流|配额|稍后重试|服务繁忙/,
+  /ECONNRESET|ECONNREFUSED|ETIMEDOUT|EPIPE|ENOTFOUND|EAI_AGAIN/i,
+  /socket hang up/i,
+  /connection (closed|reset|lost)/i,
+  /transport (closed|error)/i,
+  /process exited|acp (process )?(exited|closed|died)|agent (exited|closed)/i,
+  /timeout|timed out/i,
+  /stream (closed|ended)/i,
+];
+const NON_RETRYABLE_HARNESS_PATTERNS = [
+  /\b401\b|\b403\b/,
+  /unauthorized|invalid[_ ]api[_ ]key|authentication|login required/i,
+  /MCP server startup failed/i,
+  /method not found|-32601/i,
+  /invalid params|-32602/i,
+];
+
+export function isRetryableHarnessFailure({ message = "", code = null, stopReason = null, cancelled = false } = {}) {
+  if (cancelled || stopReason === "cancelled") return false;
+  if (code && /^(AUTH|INVALID|PERMISSION|MCP_)/i.test(String(code))) return false;
+  const text = String(message ?? "");
+  if (NON_RETRYABLE_HARNESS_PATTERNS.some((re) => re.test(text))) return false;
+  if (stopReason === "error" && !text.trim()) return true;
+  return RETRYABLE_HARNESS_PATTERNS.some((re) => re.test(text));
 }
 
 // ── Ledger (D9) ─────────────────────────────────────────────────────────────
