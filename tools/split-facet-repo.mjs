@@ -2,11 +2,18 @@
 // One-way mirror: paas tree → the standalone facet repo (openspec: facet-own-repo 1.3).
 //
 // Transitional shape (proposal §2): paas keeps facet/ until phase 3, and
-// FindDataTechnology/facet receives exactly the facet-side face:
-//   facet/**  ·  packages/facet-*/**  ·  .github/workflows/facet-image.yml
-// Everything else in paas (server/, gateway/, other packages) stays behind —
-// the scope allowlist below is the whole boundary, and the test pins it with
-// a negative fixture.
+// FindDataTechnology/facet receives the facet-side face plus every build input
+// Dockerfile.facet needs while facet still imports gateway/, server/, lib/ and
+// root *.js modules:
+//   facet/** · packages/** · gateway/** · server/** · lib/** · fd-payments/**
+//   scripts/** · rbac/** · packs/** · site-plaza/** · web/**
+//   services/search-relay/scoped-token.js · Dockerfile.facet · root runtime JSON/JS
+//   .github/workflows/facet-image.yml
+// The 2026-12-26 CI failures were the proof: the mirror only carried facet/**,
+// so the workflow died on missing scripts/check-facet-image-modules.mjs before
+// it could even reach docker build (Dockerfile.facet itself was missing too).
+// Private/paas-only files (openspec/, docs/, AGENTS.md, other workflows,
+// services/search-relay/keys.json) stay out — the test pins that boundary.
 //
 // Source files come from `git ls-files`, so untracked/ignored trees
 // (node_modules, dist) can never leak into the mirror.
@@ -26,10 +33,40 @@ import { isEntrypoint } from "../scripts/lib/entrypoint.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
+const ROOT_IMAGE_FILES = new Set([
+  ".dockerignore",
+  "Dockerfile.facet",
+  "package.json",
+  "package-lock.json",
+  "requirements-office.txt",
+  "platform.bundle.json",
+  "mcp.example.json",
+  "agents.json",
+  "market-catalog.json",
+  "market-catalog-skills.json",
+  "market-starters.json",
+  "market-starters-skills.json",
+  "market-annotations.json",
+  "builtin-annotations.json",
+  "chart-replay-allowlist.json",
+]);
+
 const IN_SCOPE = [
   (p) => p.startsWith("facet/"),
-  (p) => /^packages\/facet-[^/]+\//.test(p),
+  (p) => p.startsWith("packages/"),
+  (p) => p.startsWith("gateway/"),
+  (p) => p.startsWith("server/"),
+  (p) => p.startsWith("lib/"),
+  (p) => p.startsWith("fd-payments/"),
+  (p) => p.startsWith("scripts/"),
+  (p) => p.startsWith("rbac/"),
+  (p) => p.startsWith("packs/"),
+  (p) => p.startsWith("site-plaza/"),
+  (p) => p.startsWith("web/"),
+  (p) => p === "services/search-relay/scoped-token.js",
   (p) => p === ".github/workflows/facet-image.yml",
+  (p) => ROOT_IMAGE_FILES.has(p),
+  (p) => /^[^/]+\.js$/.test(p),
 ];
 
 /** Filter a repo-relative tracked-file list down to the facet face. */

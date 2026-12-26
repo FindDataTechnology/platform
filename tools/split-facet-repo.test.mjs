@@ -31,38 +31,75 @@ function runCli(args) {
   return JSON.parse(out);
 }
 
-test("scope: facet/**, packages/facet-*/**, facet-image.yml — and nothing paas-face", () => {
-  const tracked = [
+test("scope: facet face + Dockerfile.facet build inputs, and no private/paas-only files", () => {
+  const mustInclude = [
     "facet/index.js",
     "facet/web/src/app.tsx",
     "packages/facet-runtime/package.json",
-    "packages/facet-components/schemas/x.json",
-    ".github/workflows/facet-image.yml",
-    // paas face planted as a negative fixture — each must fall out of scope:
-    "server/index.js",
+    "packages/core/src/index.ts",
     "gateway/market/index.js",
-    "packages/chat-kit/package.json",
+    "server/index.js",
+    "lib/foo.js",
+    "fd-payments/x.js",
+    "scripts/check-facet-image-modules.mjs",
+    "scripts/lib/entrypoint.mjs",
+    "rbac/services/erp.json",
+    "packs/knowledge/manifest.json",
+    "site-plaza/index.html",
+    "web/src/App.tsx",
+    "web/package.json",
+    "services/search-relay/scoped-token.js",
+    "Dockerfile.facet",
+    ".dockerignore",
+    "package.json",
+    "package-lock.json",
+    "requirements-office.txt",
+    "platform.bundle.json",
+    "mcp.example.json",
+    "agents.json",
+    "market-catalog.json",
+    "builtin-annotations.json",
+    "chart-replay-allowlist.json",
     "db.js",
+    ".github/workflows/facet-image.yml",
+  ];
+  const mustExclude = [
+    "openspec/changes/x/proposal.md",
+    "docs/internal.md",
+    "AGENTS.md",
     ".github/workflows/image.yml",
     "facet2/not-facet.js",
+    "services/ops-console/index.js",
+    "services/search-relay/keys.json",
+    "electron/main.js",
   ];
-  assert.deepEqual(selectMirrorPaths(tracked), [
-    ".github/workflows/facet-image.yml",
-    "facet/index.js",
-    "facet/web/src/app.tsx",
-    "packages/facet-components/schemas/x.json",
-    "packages/facet-runtime/package.json",
-  ]);
+  const out = selectMirrorPaths([...mustInclude, ...mustExclude]);
+  for (const rel of mustInclude) assert.ok(out.includes(rel), `${rel} must be mirrored for facet-image`);
+  for (const rel of mustExclude) assert.ok(!out.includes(rel), `${rel} must stay out of the mirror`);
+  assert.equal(out.length, mustInclude.length);
 });
 
-test("real tree: export list carries the facet face and no server/ or gateway/ prefix", () => {
+test("real tree: export list carries the Dockerfile.facet inputs and nothing private", () => {
   const paths = selectMirrorPaths(trackedFiles(REPO));
-  for (const must of ["facet/index.js", "packages/facet-runtime/package.json", ".github/workflows/facet-image.yml"]) {
+  for (const must of [
+    "facet/index.js",
+    "packages/facet-runtime/package.json",
+    ".github/workflows/facet-image.yml",
+    "Dockerfile.facet",
+    "scripts/check-facet-image-modules.mjs",
+    "scripts/lib/entrypoint.mjs",
+    "package.json",
+    "web/package.json",
+    "gateway/app-auth.js",
+    "server/a2a-client.js",
+    "lib/action-executor.js",
+  ]) {
     assert.ok(paths.includes(must), `${must} must be mirrored`);
   }
-  assert.ok(paths.length > 100, `mirror list looks truncated: ${paths.length}`);
+  assert.ok(paths.length > 500, `mirror list looks truncated: ${paths.length}`);
   for (const p of paths) {
-    assert.ok(!p.startsWith("server/") && !p.startsWith("gateway/"), `paas face leaked: ${p}`);
+    assert.ok(!p.startsWith("openspec/") && !p.startsWith("docs/"), `private face leaked: ${p}`);
+    assert.ok(p !== "AGENTS.md" && p !== ".github/workflows/image.yml", `private face leaked: ${p}`);
   }
 });
 
@@ -72,19 +109,21 @@ test("mirror is idempotent: second run over the same source writes zero files", 
     "packages/facet-runtime/src/runtime.js",
     ".github/workflows/facet-image.yml",
     "server/index.js",
+    "openspec/changes/x/proposal.md",
   ]);
   const src = makeSource(files);
   const dst = mkdtempSync(path.join(tmpdir(), "split-facet-dst-"));
   try {
     const first = mirrorTree({ sourceRoot: src, targetRoot: dst, tracked: files.map(([rel]) => rel) });
-    assert.equal(first.written.length, 3);
+    assert.equal(first.written.length, 4);
     assert.equal(first.unchanged.length, 0);
     assert.equal(readFileSync(path.join(dst, "facet/index.js"), "utf8"), "// fixture facet/index.js\n");
-    assert.ok(!existsSync(path.join(dst, "server")), "server/ must never be written");
+    assert.ok(existsSync(path.join(dst, "server/index.js")), "server/ is a Dockerfile.facet runtime input");
+    assert.ok(!existsSync(path.join(dst, "openspec")), "openspec/ must never be written");
 
     const second = mirrorTree({ sourceRoot: src, targetRoot: dst, tracked: files.map(([rel]) => rel) });
     assert.equal(second.written.length, 0, `expected zero writes, got ${second.written.join(", ")}`);
-    assert.equal(second.unchanged.length, 3);
+    assert.equal(second.unchanged.length, 4);
   } finally {
     rmSync(src, { recursive: true, force: true });
     rmSync(dst, { recursive: true, force: true });

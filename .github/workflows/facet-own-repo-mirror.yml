@@ -2,16 +2,19 @@
 #
 # Why this exists: facet is the product with its own repo (FindDataTechnology/facet);
 # paas is one implementation. During the transition (proposal §2), paas keeps the
-# facet/ tree and mirrors the facet face to the facet repo on every push that
-# touches it. The mirror is idempotent and scoped:
-#   - facet/**
-#   - packages/facet-*/**
+# facet/ tree and mirrors the facet face plus Dockerfile.facet build inputs to the
+# facet repo on every push that touches them. The mirror is idempotent and scoped:
+#   - facet/** + packages/** + gateway/** + server/** + lib/** + fd-payments/**
+#   - scripts/** + rbac/** + packs/** + site-plaza/** + web/**
+#   - services/search-relay/scoped-token.js
+#   - Dockerfile.facet, .dockerignore, root runtime *.js/*.json, package*.json
 #   - .github/workflows/facet-image.yml
-# Everything else in paas (server/, gateway/, other packages) stays behind.
+# Without the build inputs the standalone facet-image CI dies before docker build
+# (2026-12-26: missing scripts/check-facet-image-modules.mjs / Dockerfile.facet).
+# Everything private (openspec/, docs/, AGENTS.md, other workflows) stays behind.
 #
-# Trigger: pushes that touch the facet face only fire THIS workflow (same paths
-# as facet-image.yml). A push that also touches server/, gateway/ etc still
-# fires the paas pipelines as before.
+# Trigger: every push touching any mirrored input fires THIS workflow, so the
+# facet repo always carries the exact tree Dockerfile.facet builds from.
 #
 # The facet repo runs its own CI (facet-image.yml) which is included in the
 # mirrored files. The mirror workflow here does NOT build images — it only
@@ -24,8 +27,32 @@ on:
     branches: [main]
     paths:
       - "facet/**"
-      - "packages/facet-*/**"
+      - "packages/**"
+      - "gateway/**"
+      - "server/**"
+      - "lib/**"
+      - "fd-payments/**"
+      - "scripts/**"
+      - "rbac/**"
+      - "packs/**"
+      - "site-plaza/**"
+      - "web/**"
+      - "services/search-relay/scoped-token.js"
+      - "Dockerfile.facet"
+      - ".dockerignore"
+      - "package.json"
+      - "package-lock.json"
+      - "requirements-office.txt"
+      - "*.js"
+      - "platform.bundle.json"
+      - "mcp.example.json"
+      - "agents.json"
+      - "market-*.json"
+      - "builtin-annotations.json"
+      - "chart-replay-allowlist.json"
       - ".github/workflows/facet-image.yml"
+      - ".github/workflows/facet-own-repo-mirror.yml"
+      - "tools/split-facet-repo.mjs"
   workflow_dispatch:
 
 # Fixed group, NOT per-SHA: the mirror force-pushes main, so with per-SHA
