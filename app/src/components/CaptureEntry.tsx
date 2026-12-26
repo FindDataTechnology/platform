@@ -45,6 +45,8 @@ import {
   type CaptureUploadResponse,
 } from "@/lib/capture-upload";
 import { createExpoRecorderAdapter, type ExpoRecorderLike } from "@/lib/recorder";
+import { createE2eCaptureAdapter } from "@/lib/e2e-capture-fixture";
+import { e2eCaptureName } from "@/lib/e2e-capture-seam";
 import { runtime } from "@/lib/session";
 import {
   bindMeetingCapture,
@@ -156,27 +158,29 @@ export function CaptureEntry({
 }) {
   const { t, i18n } = useTranslation();
   const audioRecorder = useAudioRecorder(RecordingPresets.LOW_QUALITY);
-  const adapter = useMemo(
-    () =>
-      createExpoRecorderAdapter({
-        recorder: audioRecorder as unknown as ExpoRecorderLike,
-        requestPermission: async () => Boolean((await requestRecordingPermissionsAsync())?.granted),
-        recordingOptions: RecordingPresets.LOW_QUALITY,
-        beforeStart: async () => {
-          // iOS records into a silent route without allowsRecording; background
-          // recording + the config plugin keep the session alive on lock screen
-          // (iOS UIBackgroundModes:audio, Android microphone foreground service).
-          await setAudioModeAsync({
-            allowsRecording: true,
-            playsInSilentMode: true,
-            allowsBackgroundRecording: true,
-            shouldPlayInBackground: true,
-            interruptionMode: "doNotMix",
-          });
-        },
-      }),
-    [audioRecorder],
-  );
+  const adapter = useMemo(() => {
+    // E2E seam only: a headless emulator has no microphone input. Production
+    // never sets EXPO_PUBLIC_E2E_CAPTURE, so this is always the expo adapter.
+    const fixture = e2eCaptureName();
+    if (fixture) return createE2eCaptureAdapter(fixture);
+    return createExpoRecorderAdapter({
+      recorder: audioRecorder as unknown as ExpoRecorderLike,
+      requestPermission: async () => Boolean((await requestRecordingPermissionsAsync())?.granted),
+      recordingOptions: RecordingPresets.LOW_QUALITY,
+      beforeStart: async () => {
+        // iOS records into a silent route without allowsRecording; background
+        // recording + the config plugin keep the session alive on lock screen
+        // (iOS UIBackgroundModes:audio, Android microphone foreground service).
+        await setAudioModeAsync({
+          allowsRecording: true,
+          playsInSilentMode: true,
+          allowsBackgroundRecording: true,
+          shouldPlayInBackground: true,
+          interruptionMode: "doNotMix",
+        });
+      },
+    });
+  }, [audioRecorder]);
   const uploader = useMemo(
     () =>
       createCaptureUploader({
