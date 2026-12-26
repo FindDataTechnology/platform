@@ -13,7 +13,7 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 20
+version: 21
 updated: 2026-12-27
 
 vision: >-
@@ -1035,7 +1035,104 @@ user_stories:
       changes:
         - wanxing-ai-native-cloud-infra
 
+  - id: us-wx-key-policy-update
+    title: 调用方凭据策略在线更新
+    as_a: 平台运营
+    i_want: 在线编辑调用方凭据的标签、作用域、限速与有效期，不必吊销重签
+    so_that: 凭据策略能即时随调用方变化，并留下可审计记录
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-kpu-1
+        given: 存在未退役工作负载的活跃调用方凭据
+        when: 调用 PATCH /api/fleet/v1/workloads/:id/keys/:keyId（console 转发 POST /api/wanxing/v1/console/workloads/:id/keys/:keyId/update）并携带 label/permissions/rate_limit_per_minute/expires_at 至少一项
+        then: body 仅允许 label、permissions、rate_limit_per_minute、expires_at 四字段且至少一项，permissions 为 null/{} 清作用域、rate_limit_per_minute 为 null 清限速、expires_at 为未来 epoch-ms 或 null 清除，secret/tenant/pinned_version 不可改，否则 400 INVALID_KEY_REQUEST 及 details；未知 workload 404 WORKLOAD_NOT_FOUND、未知或不属于该负载的 key 404 KEY_NOT_FOUND、已退役 409 WORKLOAD_RETIRED、已吊销或已过期 key 409 KEY_NOT_ACTIVE（error 带 key_id/workload_id/status=revoked|expired）；同值 200 changed=false 不写审计；变化 200 changed=true 写 key_updated 审计（actor 归属操作者，console 归属 console，reason 含标签/前缀与变更摘要）；返回 {workload_id, changed, key}；契约 caller_keys 段、error_codes 与 docs/runtime-plane.md §2.17 同步
+      - id: acc-wx-kpu-2
+        given: 活跃凭据原有作用域/限速/有效期限制，或被吊销、已过期
+        when: 在线更新成功后立即调用稳定入口，或在 OpsView 凭据表编辑并保存
+        then: 新作用域/限速/有效期对入口立即生效（清作用域后原 403 KEY_SCOPE_DENIED 路径返回 200，清限速后不再 429 KEY_RATE_LIMITED）；吊销或过期凭据更新返回 409 KEY_NOT_ACTIVE；OpsView 凭据行提供「编辑」按钮与编辑行（workload-key-edit-open-*、workload-key-edit-row-*、workload-key-edit-label-*、workload-key-edit-methods-*、workload-key-edit-prefixes-*、workload-key-edit-rate-*、workload-key-edit-expires-*、workload-key-edit-save-*、workload-key-edit-cancel-*），并提示「在线更新标签 / 作用域 / 限速 / 有效期」、key_updated 与 KEY_NOT_ACTIVE
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-workload-bulk-lease-reclaim
+    title: 工作负载批量回收活跃租约
+    as_a: 平台运营 / 值班负责人
+    i_want: 一次回收某个工作负载的全部活跃租约
+    so_that: 卡住或异常堆积的并发配额能快速释放，并为每个租约留下审计证据
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-wblr-1
+        given: 某工作负载存在多个 active 租约
+        when: 调用 POST /api/fleet/v1/workloads/:id/leases/reclaim（console 转发 POST /api/wanxing/v1/console/workloads/:id/leases/reclaim）并携带可选 reason
+        then: body 仅允许 reason（可选单行 <=200），否则 400 INVALID_LEASE_RECLAIM 及 details；未知 workload 404 WORKLOAD_NOT_FOUND；允许 retired/paused 工作负载；无分页上限取全部 active 租约逐个转 reclaimed 并写 reclaimed_at/released_at，立即释放并发/配额；每租约各写一条 lease_reclaimed 审计（含 lease_id/holder/tenant/操作原因并带 [bulk] 标记，actor 归属操作者/console）；返回 {workload_id, changed, reclaimed_count, lease_ids, leases, workload}；无活跃租约返回 200 changed=false 且不写审计；契约 lease_control 段与 docs/runtime-plane.md §2.17 同步
+      - id: acc-wx-wblr-2
+        given: 工作负载达到并发上限（如 max_concurrent_leases=3）且存在 3 个 active 租约
+        when: 批量回收后再次申请租约、重复调用批量回收，并在 OpsView 活跃租约面板操作
+        then: 并发额度立即释放，新租约申请 201 成功且不再 429 WORKLOAD_QUOTA_EXCEEDED；重复批量回收 changed=false、reclaimed_count=0、lease_ids=[] 且不新增审计；OpsView 活跃租约面板提供批量回收表单（runtime-leases-bulk-form、runtime-leases-bulk-workload、runtime-leases-bulk-reason、runtime-leases-bulk-reclaim、runtime-leases-bulk-msg）与「批量回收该负载全部活跃租约」按钮
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-invocation-csv-export
+    title: 调用轨迹 CSV 导出
+    as_a: 平台运营 / 合规审计人员
+    i_want: 按过滤条件把单个工作负载的调用轨迹导出为可直接打开电子表格的 CSV
+    so_that: 离线对账与争议核对不必手工复制，且对公式注入保持防护
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-ice-1
+        given: 工作负载已有调用轨迹
+        when: 调用 GET /api/fleet/v1/workloads/:id/invocations/export（console 专用代理 GET /api/wanxing/v1/console/workloads/:id/invocations/export）并携带 outcome/tenant/since/until/limit
+        then: 复用 listInvocations 的 outcome/tenant/since/until 过滤与 400 INVALID_QUERY 校验，limit 默认 1000、上限 5000；未知 workload 404 WORKLOAD_NOT_FOUND；响应 text/csv; charset=utf-8 且 Content-Disposition 为 attachment; filename="wanxing-invocations-<workloadId>-<ms>.csv"；列固定为 id,started_at,ended_at,outcome,http_status,error_code,tenant,caller,caller_kind,key_id,version,holder,method,path,duration_ms,cost_usd,dispute_status（时间 ISO-8601），UTF-8 BOM 开头、RFC 4180 引号转义并做公式防护；cost_usd 对已定价且已受理调用为 round6(unit_price_usd)，pending/rejected 或未定价为空；响应头 X-Wanxing-Invocations-Total/Shown/Limit 反映过滤总数/本次行数/生效上限；console 代理保留 content-type/content-disposition/计数头并逐字节透传 BOM；契约 invocation_export 段与 docs/runtime-plane.md §2.17 同步
+      - id: acc-wx-ice-2
+        given: 存在 ok 与 rejected 调用轨迹（如 KEY_RATE_LIMITED 429、KEY_SCOPE_DENIED 403）且工作负载已定价
+        when: 导出全量/按 outcome=ok&limit=1 过滤/limit=9999/非法 outcome 或时间范围，并在 OpsView 操作
+        then: 全量导出行数与计数头一致、ok 行 cost_usd 有值且 rejected 行为空、key_id/caller/caller_kind 与在线更新后的凭据标签正确；outcome 过滤仅返回匹配行且 total 为过滤总数；limit=9999 收敛为 5000；非法 outcome、非法时间或 since>until 返回 400 INVALID_QUERY；OpsView 调用轨迹面板提供「导出轨迹 CSV」按钮（workload-trace-export-*）与错误提示（workload-trace-export-error-*）
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
 history:
+  - version: 21
+    date: 2026-12-27
+    note: >-
+      Runtime Plane v18（调用方凭据策略在线更新 + 工作负载批量回收活跃租约 + 调用轨迹 CSV 导出）
+      上线并生产实测，新增 3 条故事并直接 ready：us-wx-key-policy-update、us-wx-workload-bulk-lease-reclaim、
+      us-wx-invocation-csv-export（当前 50 条故事全部 ready）。凭据策略在线更新：PATCH /api/fleet/v1/workloads/:id/keys/:keyId
+      （console 转发 POST /api/wanxing/v1/console/workloads/:id/keys/:keyId/update）body 仅 label/permissions/rate_limit_per_minute/expires_at
+      至少一项，permissions null/{} 清作用域、rate_limit_per_minute null 清限速、expires_at 为未来 epoch-ms 或 null 清除，
+      secret/tenant/pinned_version 不可改，非法 400 INVALID_KEY_REQUEST + details；未知 404 WORKLOAD_NOT_FOUND/KEY_NOT_FOUND、
+      退役 409 WORKLOAD_RETIRED、吊销或过期 key 409 KEY_NOT_ACTIVE（error 带 key_id/workload_id/status）；同值 changed=false
+      不写审计，变化写 key_updated（actor console/service）并立即作用于入口鉴权/作用域/限速/有效期。批量回收活跃租约：
+      POST /api/fleet/v1/workloads/:id/leases/reclaim（console 转发 POST /api/wanxing/v1/console/workloads/:id/leases/reclaim），
+      可选单行 reason <=200，非法 400 INVALID_LEASE_RECLAIM + details，未知 404 WORKLOAD_NOT_FOUND，允许 retired/paused；
+      无分页上限取全部 active 逐个转 reclaimed 并写 reclaimed_at/released_at、立即释放并发/配额，每租约一条 lease_reclaimed
+      审计（含 holder/tenant/reason 并带 [bulk]，actor console/service）；返回 {workload_id, changed, reclaimed_count,
+      lease_ids, leases, workload}，无活跃租约 changed=false 不写审计。调用轨迹 CSV 导出：GET /api/fleet/v1/workloads/:id/invocations/export
+      （console 专用代理 GET /api/wanxing/v1/console/workloads/:id/invocations/export）复用 outcome/tenant/since/until 过滤与
+      400 INVALID_QUERY 校验，limit 默认 1000 上限 5000（runtimeInvocationList 新增 maxLimit），未知 404 WORKLOAD_NOT_FOUND；
+      列固定 id,started_at,ended_at,outcome,http_status,error_code,tenant,caller,caller_kind,key_id,version,holder,method,path,duration_ms,cost_usd,dispute_status，
+      UTF-8 BOM + RFC4180 引号 + csvCellText 公式防护，cost_usd 仅定价且已受理调用为 round6(unit_price_usd)、rejected/pending 为空；
+      响应头 X-Wanxing-Invocations-Total/Shown/Limit；console 代理保留 content-disposition/计数头并逐字节透传 BOM；
+      OpsView 新增凭据行内编辑、活跃租约批量回收表单与调用轨迹「导出轨迹 CSV」按钮。验证：新增 scripts/test-runtime-v18.mjs 3/3；
+      test-wanxing-console.mjs 30/30；wanxing-web test 187/187 + npm run build 通过（index-Dm35OJyF.js /
+      ConsoleView-B4tH_fIx.js）；根 npm test 648 tests（645 pass / 3 skipped / 0 fail）；PostgreSQL 由 v15 旧 schema
+      基线启动 smoke 通过（/tmp/wx-v18-pg-smoke-result.json ok=true）。证据：fd-wanxing@2b6c405 推 origin/main；
+      tests run 51999086030 绿；images run 51999203302 绿（三镜像 sha-2b6c405，digest fleet-observer 81b7cea0a2b7 /
+      wanxing-facade a41d019e5d0d / wanxing-web bfa05d216d11）；cheap9 以 /etc/tcr-relay/env 凭据 skopeo copy --all 回灌 ccr
+      且 raw manifest 摘要 hkccr=ccr 一致；部署仓 fd-infra-deploy@463776f3 推 github+gitee；集群 fd-prod
+      fleet-observer/wanxing-facade/wanxing-web 均 rollout 为 sha-2b6c405（1/1、1/1、2/2），公开站 index-Dm35OJyF.js /
+      ConsoleView-B4tH_fIx.js 21 个用户可见 marker 齐全；生产 live 实测 /tmp/wx-v18-live-result-2b6c405.json ok=true
+      （凭据策略更新 200/changed、无效 400 INVALID_KEY_REQUEST、吊销/过期 409 KEY_NOT_ACTIVE、退役 409 WORKLOAD_RETIRED，
+      作用域与限速即时生效；3 个活跃租约批量回收 reclaimed_count=3、每租约 [bulk] 审计 actor=console、重复 changed=false、
+      配额立即释放；调用轨迹 CSV 8 行 BOM/列/计数头/cost 0.0025 与 rejected 空/cost、outcome 过滤 total=6、limit=9999→5000）；
+      临时 pod/svc wx-v18-hook 已删、port-forward 已停，清理后 online 2 / managed-infra 5 / webhooks 0 基线一致
   - version: 20
     date: 2026-12-27
     note: >-
