@@ -186,6 +186,16 @@
     <div class="sub">来源：<code>product-blueprints/*.yaml</code>（故事↔change）+ PG 5432 <code>task_ledger</code>（卡 done/total、近 12h 完成）+ <code>openspec/changes/archive</code>（已归档 change 记完成，避免旧 change 被算成未完成）。未建卡 change 单列不计入 ETA；ETA 只按「可推进卡（queued/ready/running/offered）÷ 近 12h 实际完成卡数」线性外推，blocked 单列不计入，样本少时波动大。<b>在跑席位</b>只计真实 working 席位（有 facet chat/会话/台账 running），按进程树归属到蓝图，仅领 claim 的启动中席位不计入；未挂蓝图的 change 在表尾单列，跨蓝图共享的席位会在各蓝图重复计入</div>
     <div id="bpGrid"></div>
   </section>
+  <section id="bdd-acceptance">
+    <h2>BDD 验收覆盖 <span class="pill">场景声明覆盖 <b id="bdd-ratio">—</b></span>
+      <span class="pill">完整覆盖故事 <b id="bdd-stories">—</b></span>
+      <span class="pill">已声明场景 <b id="bdd-declared">—</b></span>
+      <span class="pill">缺声明场景 <b id="bdd-missing">—</b></span></h2>
+    <div class="sub">来源 <code>GET /api/tide/stories</code> 的 <code>acceptance</code> 汇总 + 每故事 <code>scenarioCoverage</code>：蓝图故事 Given/When/Then 场景 ↔ 各 change 的 <code>acceptance.yaml</code> 声明覆盖（缺声明 = 无证据生产者；与右侧“证据覆盖”分开显示）。CI 侧只产 raw evidence、Tide 侧按受管映射消费，不把 CI 输出直接等同于此声明覆盖率。</div>
+    <div class="cards" id="bddCards"></div>
+    <div class="bp-wrap" id="bddTable"></div>
+    <div class="err" id="bdderr"></div>
+  </section>
   <section>
     <h2>L1 · Facet 平台运行时</h2>
     <div class="sub">来源 <code>GET /api/metrics</code>（broker 进程内环形缓冲，每 15 秒自动刷新）</div>
@@ -716,6 +726,65 @@ async function capDecision(kind, encId) {
     await refreshCapability();
   } catch (e) { $("caperr").textContent = "操作失败：" + (e && e.message ? e.message : e); }
 }
+async function refreshBddCoverage() {
+  const errEl = $("bdderr");
+  const reset = () => {
+    for (const id of ["bdd-ratio", "bdd-stories", "bdd-declared", "bdd-missing"]) { const el = $(id); if (el) el.textContent = "—"; }
+    if ($("bddCards")) $("bddCards").innerHTML = "";
+    if ($("bddTable")) $("bddTable").innerHTML = "";
+  };
+  try {
+    const r = await fetch("api/tide/stories", { cache: "no-store" }).then((x) => x.json());
+    const acc = r && r.acceptance;
+    if (!acc || acc.available !== true) {
+      reset();
+      errEl.textContent = "当前 /api/tide/stories 未返回场景声明覆盖（acceptance.available=false；需新版 broker）";
+      return;
+    }
+    const totalSc = Number(acc.scenarios) || 0;
+    const declared = Number(acc.declared) || 0;
+    const missingCount = Number(acc.missing) || 0;
+    const storyCount = Number(acc.stories) || 0;
+    const fullStories = Number(acc.storiesFullyDeclared) || 0;
+    $("bdd-ratio").textContent = pct(acc.coverageRatio);
+    $("bdd-stories").textContent = `${fullStories}/${storyCount}`;
+    $("bdd-declared").textContent = `${declared}/${totalSc}`;
+    $("bdd-missing").textContent = String(missingCount);
+    $("bddCards").innerHTML = [
+      card("故事全场景声明", `${fullStories}/${storyCount}`, "个故事", missingCount ? "warn" : "good"),
+      card("场景声明覆盖", pct(acc.coverageRatio), `${declared}/${totalSc}`),
+      card("缺声明场景", String(missingCount), "待补 acceptance.yaml", missingCount ? "warn" : "good"),
+      card("未完整覆盖故事", String(Math.max(0, storyCount - fullStories)), "个故事"),
+    ].join("");
+    const rows = [];
+    for (const p of (Array.isArray(r.products) ? r.products : [])) {
+      for (const s of (Array.isArray(p.index) ? p.index : [])) {
+        const cov = s && s.scenarioCoverage;
+        if (!cov || !Array.isArray(cov.missing) || cov.missing.length === 0) continue;
+        rows.push({ product: p.productId || p.name || "—", storyId: s.storyId || "—", title: s.title || "", missing: cov.missing, cov, s });
+      }
+    }
+    rows.sort((a, b) => b.missing.length - a.missing.length || String(a.product).localeCompare(String(b.product)) || String(a.storyId).localeCompare(String(b.storyId)));
+    if (!rows.length) {
+      $("bddTable").innerHTML = `<div class="empty">所有故事的全部场景均已在 acceptance.yaml 声明</div>`;
+    } else {
+      const top = rows.slice(0, 60);
+      const trs = top.map(({ product, storyId, title, missing, cov, s }) => {
+        const ev = s.scenarios || {};
+        return `<tr><td>${esc(product)}</td><td><b>${esc(storyId)}</b><div class="sub">${esc(title)}</div></td><td>${Number(cov.declared) || 0}/${Number(cov.total) || 0}</td><td>${ev.covered ?? 0}/${ev.total ?? 0}</td><td>${esc((missing || []).join("、"))}</td><td>${esc(s.verdict || "—")}</td></tr>`;
+      }).join("");
+      $("bddTable").innerHTML = `<div class="sub" style="margin-bottom:6px">按缺声明场景数排序，显示前 ${top.length} / ${rows.length} 个未完整覆盖故事</div><table class="bp-table"><thead><tr><th>产品/蓝图</th><th>故事</th><th>场景声明</th><th>证据覆盖</th><th>缺声明场景</th><th>判定</th></tr></thead><tbody>${trs}</tbody></table>`;
+    }
+    if (r.ok === false && r.error) {
+      errEl.textContent = "看板部分降级：" + String(r.error.reason || r.error.message || r.error);
+    } else {
+      errEl.textContent = "";
+    }
+  } catch (e) {
+    reset();
+    errEl.textContent = "读取 /api/tide/stories 失败：" + (e && e.message ? e.message : e);
+  }
+}
 async function refreshGoals() {
   try {
     const r = await fetch("api/goal/loops", { cache: "no-store" }).then((x) => x.json());
@@ -1100,7 +1169,7 @@ async function refreshCollabTrend() {
     return null;
   }
 }
-async function refreshAll() { await Promise.all([refreshSlots(), refreshL1(), refreshRetro(), refreshEval(), refreshCapability(), refreshGoals(), refreshNarratives(), refreshCollabMetrics()]); $("meta").textContent = "最近刷新 " + new Date().toLocaleTimeString() + " · 工位 5s / 运行时 15s / 收尾 30s / 评测 60s / 能力闭环 60s / Goal Loop 60s / 叙事 60s / 长期协作指标 60s"; }
+async function refreshAll() { await Promise.all([refreshSlots(), refreshL1(), refreshRetro(), refreshEval(), refreshCapability(), refreshGoals(), refreshNarratives(), refreshCollabMetrics(), refreshBddCoverage()]); $("meta").textContent = "最近刷新 " + new Date().toLocaleTimeString() + " · 工位 5s / 运行时 15s / 收尾 30s / 评测 60s / 能力闭环 60s / Goal Loop 60s / 叙事 60s / 长期协作指标 60s / BDD 验收 60s"; }
 
 // ── 观测助手：只读对话，SSE 流式 ──
 let chatOpen = false;
@@ -1160,6 +1229,7 @@ setInterval(refreshEval, 60000);
 setInterval(refreshCapability, 60000);
 setInterval(refreshGoals, 60000);
 setInterval(refreshCollabMetrics, 60000);
+setInterval(refreshBddCoverage, 60000);
 </script>
 </body>
 </html>

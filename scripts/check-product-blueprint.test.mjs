@@ -38,6 +38,7 @@ function makeRepo({ blueprints = {}, changes = {}, sources = true } = {}) {
     const dir = path.join(repo, "openspec", "changes", id);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, "proposal.md"), spec.proposal);
+    if (spec.acceptance) fs.writeFileSync(path.join(dir, "acceptance.yaml"), spec.acceptance);
     fs.writeFileSync(path.join(dir, ".openspec.yaml"), `schema: spec-driven\ncreated: ${spec.created ?? "2026-12-12"}\n`);
   }
   const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" });
@@ -131,11 +132,13 @@ test("2.4 version 未递增而内容变化：非 strict 警告、strict 红", ()
   assert.match(strict.stdout, /STRICT_WARN_VERSION_NOT_BUMPED/);
 });
 
+const ACCEPT_A1 = `scenarios:\n  - story: S-timeline\n    scenario: A1\n    kind: command-succeeds\n    target: "node --test scripts/x.test.mjs"\n    expect: "pass"\n`;
+
 test("3.1 三类 change 夹具：有 stories 过 / 有豁免过 / 皆无红", () => {
   const repo = makeRepo({
     blueprints: { "x.yaml": blueprint() },
     changes: {
-      "case-timeline": { proposal: PROPOSAL("stories: [S-timeline]") },
+      "case-timeline": { proposal: PROPOSAL("stories: [S-timeline]"), acceptance: ACCEPT_A1 },
       "infra-only": { proposal: "---\nstory: none\nstory_exempt_reason: 纯基础设施\n---\n\n# Proposal\n" },
     },
   });
@@ -186,4 +189,39 @@ test("legacy change（cutoff 之前）不判红——历史 change 不被追溯�
   const r = run(repo, "changes", "--strict");
   assert.equal(r.code, 0, r.stdout);
   assert.match(r.stdout, /WARN/);
+});
+
+test("3.4 open change 声明故事但缺 acceptance.yaml：覆盖门禁红（SCENARIO_NOT_DECLARED）", () => {
+  const repo = makeRepo({
+    blueprints: { "x.yaml": blueprint() },
+    changes: { "case-timeline": { proposal: PROPOSAL("stories: [S-timeline]") } },
+  });
+  const r = run(repo, "changes");
+  assert.equal(r.code, 1, r.stdout);
+  assert.match(r.stdout, /SCENARIO_NOT_DECLARED/);
+  assert.match(r.stdout, /S-timeline/);
+  assert.match(r.stdout, /A1/);
+});
+
+test("3.5 open change 的 acceptance.yaml 只声明部分场景：缺的 A2 红，全声明才过", () => {
+  const twoScen = blueprint().replace(
+    "      - id: A1\n        given: 案卷已导入\n        when: 点整理\n        then: 输出按日期排序的事件列表\n",
+    "      - id: A1\n        given: 案卷已导入\n        when: 点整理\n        then: 输出按日期排序的事件列表\n      - id: A2\n        given: 案卷缺失\n        when: 点整理\n        then: 明确提示缺少材料\n",
+  );
+  const partial = makeRepo({
+    blueprints: { "x.yaml": twoScen },
+    changes: { "case-timeline": { proposal: PROPOSAL("stories: [S-timeline]"), acceptance: ACCEPT_A1 } },
+  });
+  const red = run(partial, "changes", "--strict");
+  assert.equal(red.code, 1, red.stdout);
+  assert.match(red.stdout, /SCENARIO_NOT_DECLARED/);
+  assert.match(red.stdout, /A2/);
+
+  const fullAccept = ACCEPT_A1 + "  - story: S-timeline\n    scenario: A2\n    kind: command-succeeds\n    target: \"node --test scripts/y.test.mjs\"\n    expect: \"pass\"\n";
+  const okRepo = makeRepo({
+    blueprints: { "x.yaml": twoScen },
+    changes: { "case-timeline": { proposal: PROPOSAL("stories: [S-timeline]"), acceptance: fullAccept } },
+  });
+  const green = run(okRepo, "changes", "--strict");
+  assert.equal(green.code, 0, green.stdout);
 });

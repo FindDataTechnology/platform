@@ -20,7 +20,7 @@
 # 每条故事保持 status=ready 且暂不挂 change，Goal Loop 扫描即可作为自迭代候选。
 
 schema: product-blueprint/v1
-version: 11
+version: 12
 updated: 2026-12-26
 
 vision: >-
@@ -356,6 +356,33 @@ user_stories:
         when: 调用 GET /api/collab-metrics/cohorts（含 windowSizeMs 过滤与 limit）及打开 observability.html#collab-metrics 对比区
         then: cohort 列表按 computed_at DESC/window_end DESC 在外层排序后再 LIMIT，windowSizeMs 过滤只返回同窗口大小 cohort；看板自动配对同租户、同 metricSchemaVersion、同窗口大小的两代或两 profile cohort 并成功对比（无报错红字）；无兼容组合时显示“暂无可比 cohort”提示；手动选择不兼容组合显示“不可对比：…”且不发请求；新增连续窗口回归检查按钮并显示判定与北极星三窗值
 
+  - id: us-collab-bdd-acceptance-coverage
+    title: BDD 验收契约覆盖审计、门禁与看板（自迭代验收层）
+    as_a: r-operator
+    i_want: 让每个蓝图故事的全部 Given/When/Then 场景都能追溯到 change 的 acceptance.yaml 声明，在 open change 与归档前拦截缺声明覆盖，并在看板看到真实声明覆盖率与缺口清单
+    so_that: 自迭代 loop 的验收层是闭合的：故事场景有明确证据生产者，缺失不会被藏在证据命令文本里，CI raw→Tide 映射证据也能沿同一场景口径持续接入
+    status: ready
+    roles:
+      - r-operator
+      - r-agent
+      - r-owner
+    links:
+      changes:
+        - facet-bdd-acceptance-gate
+    acceptance:
+      - id: ac-bdd-coverage-audit
+        given: 仓库 product-blueprints 与 openspec/changes（含 archive）中的 acceptance.yaml 声明，以及缺声明的归档变更
+        when: 运行 node scripts/tide-audit-acceptance.mjs --json（或 --blueprint long-term-collaboration）
+        then: 输出 story-acceptance-audit/1，含全仓/分蓝图/分故事场景声明总数、已声明、缺失场景与覆盖率、完整覆盖故事数、change 有/无声明、open 门禁失败数与归档缺声明债务；O11 story us-collab-metrics-regression 两条场景均已声明并完整覆盖
+      - id: ac-bdd-open-change-gate
+        given: open change 在 proposal.md 声明了某蓝图的用户故事，但缺少 acceptance.yaml 或只声明部分场景
+        when: 运行 node scripts/check-product-blueprint.mjs changes --strict，以及 tide-archive-sweep 归档判定
+        then: check-product-blueprint 以 SCENARIO_NOT_DECLARED 逐条报错（strict 退出 1），全场景声明才通过；archiveDecisionFor 在 acceptanceOk=false 时返回 ready=false 并说明 acceptance coverage missing；归档历史缺声明仅作为审计债务/warning，不追溯判红
+      - id: ac-bdd-board-coverage
+        given: 真实仓库的 buildBoard / GET /api/tide/stories 与 observability.html
+        when: 调用 GET /api/tide/stories 并打开 observability.html#bdd-acceptance
+        then: 响应包含 acceptance 汇总（available/stories/scenarios/declared/missing/storiesFullyDeclared/coverageRatio）与每故事 scenarioCoverage{total,declared,missing}；看板显示场景声明覆盖率、完整覆盖故事、缺声明数及缺声明故事清单，读不到声明时显式提示而非伪造 0；CI 侧 raw 证据由 Tide 侧 verify-evidence-map/1 受管映射消费，不把 CI 输出直接等同声明覆盖
+
 history:
   - version: 1
     date: 2026-12-26
@@ -391,3 +418,6 @@ history:
   - version: 11
     date: 2026-12-26
     note: 第十一条故事 us-collab-metrics-regression 挂载 change facet-collab-metrics-regression 并落地实现（连续对齐窗口 trend 判定：北极星单窗待确认、连续两窗才回退、护栏/新鲜度/决策回退立即生效；/api/collab-metrics/trend 与 CLI trend；listCohorts 外层排序修复与 windowSizeMs 过滤；observability 对比自动配对、兼容性校验、可读标签与连续窗口回归检查入口；指标目录口径保持 version 7，文档 §3 状态表与 YAML 对齐并新增 §15）。
+  - version: 12
+    date: 2026-12-26
+    note: 第十二条故事 us-collab-bdd-acceptance-coverage 挂载 change facet-bdd-acceptance-gate 并落地实现（story-acceptance-audit/1 全仓声明覆盖审计 CLI 与 O11 acceptance.yaml 补齐；open change 全场景声明覆盖门禁 SCENARIO_NOT_DECLARED 与 archive-sweep 归档前校验；buildBoard /api/tide/stories acceptance 汇总与 scenarioCoverage；observability.html#bdd-acceptance 覆盖率卡片与缺声明故事清单；CI raw→Tide verify-evidence-map/1 受管映射边界保持解耦兼容）。

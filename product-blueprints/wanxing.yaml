@@ -13,7 +13,7 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 12
+version: 13
 updated: 2026-12-26
 
 vision: >-
@@ -531,7 +531,106 @@ user_stories:
       changes:
         - wanxing-ai-native-cloud-infra
 
+  - id: us-wx-runtime-health-alerts
+    title: 运行质量告警 Webhook 事件（健康退化与 SLA 违约）
+    as_a: 平台运营 / 值班负责人
+    i_want: 把工作负载健康退化与 SLA 违约也订阅成 Webhook 告警，并能按事件选择接收
+    so_that: 线上运行质量问题不必等人工巡检就能主动推送，且与预算/被管基础设施告警共用同一套签名、冷却与投递留痕
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-rha-1
+        given: 一个 online 的 workload 健康探测为 unhealthy/unreachable，或近 24h SLA 可用率低于 sla_target
+        when: 告警扫描 dispatch 且存在订阅 workload_health / sla_breach 的 Webhook
+        then: contract.alerts.events 列出 budget/managed_infra/workload_health/sla_breach 且 alerts.default_events 保持 [budget,managed_infra]；workload_health 告警键 workload_health:<id>:<status>、payload 含 scope/id/display_name/owner/tenant/status/status_reason/probed_at；sla_breach 在 sla_target 有限、24h calls>0 且 availability<target 时触发，告警键 sla_breach:<id>:24h、payload 含 availability/target/window_hours/calls/ok/failed/window_start/window_end；paused/retired 或无调用不告警
+      - id: acc-wx-rha-2
+        given: 运营在控制台 #/console/ops 的告警 Webhook 创建表单
+        when: 勾选「健康退化」「SLA 违约」创建 Webhook 并触发扫描
+        then: 创建请求带 events 列表（含 workload_health/sla_breach）被 observer 原样保存，投递具有与既有事件相同的 HMAC 签名、冷却去重与投递留痕，非法事件名 400 INVALID_ALERT_WEBHOOK；未勾选新事件的 Webhook 默认仍只订阅 budget/managed_infra，面板与事件名显示「健康退化」「SLA 违约」
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-tenant-quota-reset
+    title: 租户配额恢复默认
+    as_a: 平台运营
+    i_want: 在控制台把某个租户已配置的配额一键恢复为部署默认值，而不是手工猜默认数字
+    so_that: 临时调整过的租户配额可以干净回退，恢复动作可审计且重复执行幂等
+    status: ready
+    roles: [r-operator]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-tqr-1
+        given: 某租户已配置并发租约/每分钟调用配额
+        when: 请求 DELETE /api/fleet/v1/tenants/:tenant/quota 或经控制台点击「恢复默认配额」
+        then: 删除该租户配额覆盖行并返回部署默认值（并发 8 / 每分钟 240、source=default、reset=true、updated_by 为空）；再次恢复返回 200 且 reset=false、不重复写审计；非法租户名 400 INVALID_QUOTA；恢复后读回为 default 并写入 quota_reset 租户审计（actor=console）
+      - id: acc-wx-tqr-2
+        given: 运营在 OpsView 租户配额面板
+        when: 点击某租户的「恢复默认配额」按钮
+        then: 请求经 console gate POST /api/wanxing/v1/console/tenants/:tenant/quota/reset 以 DELETE 转发 observer 并归属 console 操作者（忽略伪造 actor 头），成功后刷新看板与租户审计；未登录 401；契约/文档记录 quota_reset 端点与语义
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-tenant-audit
+    title: 租户级配置审计读面
+    as_a: 平台运营 / 合规审计者
+    i_want: 集中读懂谁在什么时候改了哪个租户的配额或预算，并可按租户、动作与时间窗过滤
+    so_that: 租户级配置变更不再只散落在当前读数里，能被追责与回溯，并与 workload 级审计互补
+    status: ready
+    roles: [r-operator]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-ta-1
+        given: 租户配额设置/恢复默认与租户预算设置/清除已发生（含经控制台的操作）
+        when: 请求 GET /api/fleet/v1/tenant-audit（可带 limit/tenant/action/since/until）
+        then: 返回 contract=wanxing-runtime.v1、filters、total、shown 与按 at DESC,id DESC 排序的 events（字段 id/tenant/action/actor/reason/at）；动作仅 quota_reset/quota_set/tenant_budget_set/tenant_budget_clear，控制台写经 console gate 归属 actor=console；limit 默认 50 最大 500，since/until 非法或 since>until 返回 400 INVALID_QUERY，无变化的预算清除不写审计；契约/文档与 PG/SQLite 表 runtime_tenant_events 同步
+      - id: acc-wx-ta-2
+        given: 运营在控制台 #/console/ops 或经 console gate 读取租户审计
+        when: 打开 OpsView「租户配置审计」面板、点击刷新或保存/恢复配额与租户预算
+        then: 未登录 401；登录后原样转发查询参数到 observer；面板展示总条数与已显示条数、每条事件的租户/动作/操作者/原因/时间（tenant-audit-event-<id>），配置变更成功后自动刷新；workloads 能力关闭时 501 CAPABILITY_NOT_AVAILABLE
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
 history:
+  - version: 13
+    date: 2026-12-26
+    note: >-
+      Runtime Plane v10（运行质量告警 Webhook 事件 + 租户配额恢复默认 + 租户级配置审计）上线并生产实测，新增 3 条故事并直接 ready：
+      us-wx-runtime-health-alerts、us-wx-tenant-quota-reset、us-wx-tenant-audit。运行质量告警：alerts.events 扩为
+      budget/managed_infra/workload_health/sla_breach，alerts.default_events 保持 [budget,managed_infra] 兼容；
+      online workload 健康为 unhealthy/unreachable 时产 workload_health:<id>:<status> 告警，sla_target 有限且 24h calls>0
+      且可用率低于目标时产 sla_breach:<id>:24h 告警，paused/retired 或无调用不告警，复用既有 HMAC、冷却与投递留痕；
+      OpsView 告警表单新增「健康退化」「SLA 违约」勾选。租户配额恢复默认：DELETE /api/fleet/v1/tenants/:tenant/quota
+      删除覆盖行返回部署默认（8/240、source=default、reset=true，二次 reset=false 不写审计），非法 400 INVALID_QUOTA；
+      console gate POST /api/wanxing/v1/console/tenants/:tenant/quota/reset 以 DELETE 转发并归属 console actor；
+      OpsView 租户配额面板新增「恢复默认配额」。租户级配置审计：新表 runtime_tenant_events，GET /api/fleet/v1/tenant-audit
+      （at DESC,id DESC，limit 默认 50 最大 500，tenant/action/since/until 过滤，非法 400 INVALID_QUERY），动作
+      quota_set/quota_reset/tenant_budget_set/tenant_budget_clear（仅 changed 写），actor=console；OpsView 新增
+      「租户配置审计」面板。契约 wanxing-runtime.v1.json（端点 quota_reset/tenant_audit/console_tenant_quota_reset、
+      fields.tenant_audit_event、status.tenant_actions、alerts.default_events、告警来源与 payload）与
+      docs/runtime-plane.md §2.9 同步。生产实证（fd-wanxing@ae699cd；images run 51935934984 绿；observer digest
+      078f014745f53bd26b982e3052960ce6bf1a45de56d4b7c16a3ed6b8a8980f53、facade
+      c4c20be91bda5037e453ba1274fd334224db5d24976ac3b0cd248596b96a53bd、web
+      c55c9fea0621d2c02501c889cf047b6b2c58c7f931dc71692692bdd183a0fab7；部署仓 ec9d7c82 推送并镜像 gitee，
+      mirror run 51936455523 成功；三镜像 sha-ae699cd rollout 1/1、1/1、2/2）：contract 含新事件与 tenant_audit 字段；
+      存量 facet-runtime/fd-mcp-gateway 仍 online、webhooks 0；tenant-v10-my4arei8 经 console 设配额 1/2
+      （updated_by=console、source=configured），恢复默认得 8/240/reset=true、二次 reset=false，读回 default；
+      租户预算 $5/monthly/75% 设置再清除；tenant-audit 4 条动作 [tenant_budget_clear,tenant_budget_set,quota_reset,
+      quota_set] 且 actor 全为 console，action=quota_reset 过滤 1 条，since>until 400 INVALID_QUERY；
+      声明 wx-v10-my4arei8（缺失 health 路径）探测 unreachable，创建 events=[workload_health,sla_breach] Webhook
+      wxwh_01MARZG3PYABD7DD935D5BB9D7 后 dispatch attempted=2/failed=2/evaluated=3 得
+      workload_health:wx-v10-my4arei8:unreachable 失败投递；入口 /health 200 与缺失路径 401（1 ok + 1 failed）后
+      dispatch attempted=1/failed=1/evaluated=4 得 sla_breach:wx-v10-my4arei8:24h（availability=0.5、target=0.99、
+      calls=2、ok=1、failed=1）失败投递，test 再落 1 条；删除 webhook 后投递日志保留 4 条，workload retire；
+      公开站 assets/index-CZAGAvfx.js 与 assets/ConsoleView-BOswBoIE.js 200 且含 alert-webhook-event-workload-health、
+      alert-webhook-event-sla-breach、tenant-quota-reset、tenant-audit-panel、tenant-audit-refresh、
+      tenant-audit-event-、恢复默认配额、租户配置审计、健康退化、SLA 违约、GET /api/fleet/v1/tenant-audit；
+      清理后 webhooks 0、workloads online 2/retired 30、audit 无 smoke 残留。测试：根 npm test 615 tests/612 pass/
+      0 fail/3 skipped；test-wanxing-console 22/22；wanxing-web 179/179 + build 通过；PG pre-v10 旧库迁移 smoke 通过
+      （启动前 runtime_tenant_events 不存在，启动后自动建表）。详见 change tasks.md 4.19–4.20。
   - version: 12
     date: 2026-12-26
     note: >-

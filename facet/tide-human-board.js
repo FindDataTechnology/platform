@@ -27,6 +27,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 // PG-first read handle (TIDE_PG_* → shared Postgres, otherwise SQLite readonly).
 import { openTideReadDb, tideReadTarget } from "./tide-read-db.js";
+import { summarizeBoardAcceptance } from "../lib/story-acceptance-audit.js";
 
 const require = createRequire(import.meta.url);
 
@@ -512,6 +513,9 @@ export function buildStoryPanorama({ board = null, now = Date.now(), root = null
         verdict: story?.verdict ?? null,
         declaredStatus: story?.declaredStatus ?? null,
         scenarios: stats,
+        // acceptance.yaml declaration coverage (additive; null when the board
+        // was built without declarations — never a fake 0/total).
+        scenarioCoverage: story?.scenarioCoverage ?? null,
         changes: (Array.isArray(story?.changes) ? story.changes : []).map((c) => c?.changeId ?? null),
         reasons: Array.isArray(story?.reasons) ? story.reasons : [],
         repoUnresolved: story?.repoUnresolved ?? [],
@@ -554,6 +558,9 @@ export function buildStoryPanorama({ board = null, now = Date.now(), root = null
     }))
     .sort((a, b) => String(a.domain ?? "\uffff").localeCompare(String(b.domain ?? "\uffff")));
 
+  const acceptance = summarizeBoardAcceptance(
+    boards.flatMap((b) => (Array.isArray(b?.stories) ? b.stories : [])),
+  );
   const base = {
     ok: parseErrors.length === 0,
     root: root ?? board?.root ?? null,
@@ -563,6 +570,7 @@ export function buildStoryPanorama({ board = null, now = Date.now(), root = null
     verdictSource,
     ...scopeField,
     unresolvedRepos: board?.unresolvedRepos ?? [],
+    acceptance,
     totals: { ...totals, domains: groups.length },
     groups,
     products,

@@ -50,6 +50,7 @@ import { impactReport } from "../lib/blueprint-impact.js";
 import { auditExemptions, parseChangeStoryDeclaration, REPO_ID_RE, validateBlueprint } from "../lib/blueprint-rules.js";
 import { blueprintTriage } from "../lib/blueprint-triage.js";
 import { boardDocument, evidenceFromGate } from "../lib/story-verdict.js";
+import { readAcceptanceDecl } from "../lib/story-evidence-decl.js";
 import { loadChanges, loadRepoChanges, loadSources } from "./check-product-blueprint.mjs";
 
 const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -680,7 +681,27 @@ export async function buildBoard({ root = DEFAULT_ROOT, gates = null, dbPath = n
       hasSection: decl.section.present,
     };
   });
-  const localRows = loadRows(loadChanges(root), null);
+  const localChangeRows = loadChanges(root);
+  const localRows = loadRows(localChangeRows, null);
+  // acceptance.yaml declarations for every local change (open + archived):
+  // boardDocument turns these into per-story scenarioCoverage {total,
+  // declared, missing} — the actionable half of BDD coverage that evidence
+  // alone cannot show (a missing declaration means no producer can ever lift
+  // the verdict). Unreadable declarations are reported by
+  // check-product-blueprint, not turned into fake zeros here.
+  const localDeclarations = [];
+  for (const row of localChangeRows) {
+    try {
+      const decl = readAcceptanceDecl(row.dir);
+      if (decl && decl.ok) {
+        for (const sc of decl.scenarios) {
+          localDeclarations.push({ storyId: sc.story, scenarioId: sc.scenario, changeId: row.changeId });
+        }
+      }
+    } catch {
+      // best-effort: declaration validity is a gate concern, see above
+    }
+  }
 
   // Federation set = the union of the loaded stories' own `links.repos`, minus
   // this repo (a `--self` id resolves here and must not spawn a git read).
@@ -761,6 +782,7 @@ export async function buildBoard({ root = DEFAULT_ROOT, gates = null, dbPath = n
       evidence: dedupeEvidence([...gateEvidence, ...sidecarEvidence]),
       generatedAt: now ?? new Date().toISOString(),
       unresolvedRepos: unresolvedRepos.map((row) => row.repo),
+      declarations: localDeclarations,
     });
     // depth (blueprint-story-depth) needs outcomes/roles/uses — fields that
     // live on the raw doc, which boardDocument deliberately does not emit.

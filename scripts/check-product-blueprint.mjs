@@ -40,6 +40,7 @@ import { load as loadYaml } from "js-yaml";
 import { isScriptEntry } from "./lib/entrypoint.mjs";
 
 import * as declMod from "../lib/story-evidence-decl.js";
+import { acceptanceGateForChange } from "../lib/story-acceptance-audit.js";
 import {
   PRODUCT_BLUEPRINT_SCHEMA,
   REPO_ID_RE,
@@ -435,9 +436,11 @@ export function check({ root = DEFAULT_ROOT, strict = false, files = null, chang
       // findings surface as warnings instead.
       const archivedRow = row.archived === true;
       const pushDeclError = (e) => (archivedRow ? warnings : errors).push(archivedRow ? { ...e, legacy: true, archived: true } : e);
+      let declRead = { ok: true, scenarios: [], errors: [] };
       try {
         const { readAcceptanceDecl, validateAcceptanceDecl } = declMod;
         const decl = readAcceptanceDecl(row.dir);
+        declRead = decl;
         if (!decl.ok) {
           decl.errors.map((e) => ({ ...e, file: `openspec/changes/${row.changeId}/acceptance.yaml` })).forEach(pushDeclError);
         } else if (decl.scenarios.length > 0) {
@@ -450,6 +453,22 @@ export function check({ root = DEFAULT_ROOT, strict = false, files = null, chang
       const result = validateChangeStoryDeclaration({ changeId: row.changeId, proposalText: row.proposalText, created: row.created, archived: row.archived === true });
       errors.push(...result.errors.map((e) => ({ ...e, file: `openspec/changes/${row.changeId}/proposal.md` })));
       warnings.push(...result.warnings.map((e) => ({ ...e, file: `openspec/changes/${row.changeId}/proposal.md` })));
+      // BDD coverage gate: an OPEN change that claims a story must declare ALL
+      // of that story's Given/When/Then scenarios in acceptance.yaml. Without
+      // this, a change can land on one scenario and still leave the story's
+      // remaining scenarios without any evidence producer. Archived rows stay
+      // frozen history; the audit view reports their debt explicitly.
+      if (!archivedRow) {
+        const gate = acceptanceGateForChange({
+          changeId: row.changeId,
+          archived: false,
+          proposalStories: result.declaration.stories,
+          storyNone: result.declaration.storyNone === true,
+          acceptanceDecl: declRead,
+          blueprints: allBlueprints,
+        });
+        errors.push(...gate.errors.map((e) => ({ ...e, file: `openspec/changes/${row.changeId}/acceptance.yaml` })));
+      }
       return { ...result.declaration, archived: row.archived, legacy: result.legacy, ok: result.ok };
     });
     // Cross-repo federation (design D3). The repo set is the UNION of this

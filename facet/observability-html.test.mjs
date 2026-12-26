@@ -102,3 +102,19 @@ test("observability.html has the long-term collaboration metrics panel with snap
   assert.match(HTML, /不可对比：/);
   assert.match(HTML, /连续窗口回归检查/);
 });
+
+test("observability.html has BDD acceptance coverage panel wired to /api/tide/stories", () => {
+  assert.match(HTML, /<section id="bdd-acceptance">/);
+  assert.match(HTML, /<h2>BDD 验收覆盖 /);
+  for (const id of ["bdd-ratio", "bdd-stories", "bdd-declared", "bdd-missing", "bddCards", "bddTable", "bdderr"]) {
+    assert.ok(HTML.includes(`id="${id}"`), `missing #${id}`);
+  }
+  assert.match(HTML, /fetch\("api\/tide\/stories", \{ cache: "no-store" \}\)/);
+  assert.match(HTML, /async function refreshBddCoverage\(\)/);
+  assert.match(HTML, /refreshCollabMetrics\(\), refreshBddCoverage\(\)/);
+  assert.match(HTML, /setInterval\(refreshBddCoverage, 60000\)/);
+  assert.match(HTML, /读取 \/api\/tide\/stories 失败：/);
+  assert.match(HTML, /acceptance\.available=false/);
+  assert.match(HTML, /scenarioCoverage/);
+  assert.match(HTML, /缺声明场景/);
+});

@@ -434,3 +434,19 @@ test("gatesFromLedger：cancelled 卡不作判词来源，不压住真跑波 pas
     ledger.closeWaveDb();
   }
 });
+
+test("buildBoard: 真实仓 acceptance.yaml 声明进入 acceptance 汇总与故事 scenarioCoverage", async () => {
+  const { buildBoard } = await import("./tide-blueprint.mjs");
+  const built = await buildBoard({ gates: new Map(), federate: false });
+  assert.ok(built.boards.length > 0);
+  const ltc = built.boards.find((b) => b.product?.id === "long-term-collaboration" || String(b.sourceFile || "").includes("long-term-collaboration"));
+  assert.ok(ltc, "long-term-collaboration board must exist");
+  assert.equal(ltc.acceptance.available, true);
+  const o11 = ltc.stories.find((s) => s.id === "us-collab-metrics-regression");
+  assert.ok(o11, "O11 story must exist");
+  assert.equal(o11.scenarioCoverage.total, 2);
+  assert.equal(o11.scenarioCoverage.declared, 2);
+  assert.deepEqual(o11.scenarioCoverage.missing, []);
+  assert.ok(ltc.acceptance.declared >= 2);
+  assert.ok(ltc.acceptance.missing > 0, "uncovered collaboration stories are reported, not hidden");
+});
