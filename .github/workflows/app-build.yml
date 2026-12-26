@@ -103,8 +103,18 @@ jobs:
           # (the consumer provides it — see core's package.json note). Local
           # dev gets it from the repo root's node_modules; CI only installs
           # app/, so link app's copy into core's lookup path.
+          # Root `npm ci` runs postinstall-web.js, which replaces
+          # packages/core/node_modules with a symlink onto web/node_modules.
+          # mkdir -p follows that symlink and the ln below then lands inside
+          # web/node_modules/zustand — core ends up on web's zustand + web's
+          # React, a SECOND React copy in the app bundle (null hooks
+          # dispatcher: "Cannot read property 'useCallback' of null").
+          # Drop any existing link and make a real directory; also link the
+          # finddatatechnology scope core imports (fd-conversation-kit).
+          rm -rf packages/core/node_modules
           mkdir -p packages/core/node_modules
           ln -sfn ../../../app/node_modules/zustand packages/core/node_modules/zustand
+          ln -sfn ../../../app/node_modules/@finddatatechnology packages/core/node_modules/@finddatatechnology
 
       - name: Typecheck
         run: npm --prefix app run typecheck
@@ -495,8 +505,18 @@ jobs:
           # Metro resolves core's imports from the REALPATH
           # (packages/core), so zustand must sit in core's lookup path —
           # same fix the gates job applies for tsc.
+          # Root `npm ci` runs postinstall-web.js, which replaces
+          # packages/core/node_modules with a symlink onto web/node_modules.
+          # mkdir -p follows that symlink and the ln below then lands inside
+          # web/node_modules/zustand — core ends up on web's zustand + web's
+          # React, a SECOND React copy in the app bundle (null hooks
+          # dispatcher: "Cannot read property 'useCallback' of null").
+          # Drop any existing link and make a real directory; also link the
+          # finddatatechnology scope core imports (fd-conversation-kit).
+          rm -rf packages/core/node_modules
           mkdir -p packages/core/node_modules
           ln -sfn ../../../app/node_modules/zustand packages/core/node_modules/zustand
+          ln -sfn ../../../app/node_modules/@finddatatechnology packages/core/node_modules/@finddatatechnology
       - name: Prebuild native iOS project
         working-directory: app
         run: npx expo prebuild --platform ios --no-install
