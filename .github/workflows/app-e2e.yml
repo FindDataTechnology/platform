@@ -478,12 +478,13 @@ jobs:
     # workflow) must stay explicitly excluded here.
     if: github.event_name == 'workflow_dispatch'
     needs: gates
-    # Pin macOS 15 instead of macos-latest: since 2026-11 GitHub-hosted
-    # macOS 26 arm64 (macos-latest) jobs sit in the shared queue and get
-    # cancelled after ~15m without a runner (community #211885). macOS 15 is
-    # a separate image pool and is the current workaround; revisit once
+    # macOS arm64 capacity crunch: since 2026-11 GitHub-hosted macos-latest
+    # (macOS 26 arm64) and macos-15 jobs sit in the shared queue and get
+    # cancelled after ~15m without a runner (community #211885). Intel is a
+    # separate pool; macos-26-intel carries the same Xcode 26.6 default as
+    # macos-latest, so the simulator build recipe is unchanged. Revisit once
     # GitHub adds Mac capacity (staff estimate: Jan-Feb 2027).
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
