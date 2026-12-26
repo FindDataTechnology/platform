@@ -1252,8 +1252,8 @@ history:
       根 npm test 656 tests（653 pass / 3 skipped / 0 fail）；PostgreSQL 由 v15 旧 schema 基线启动 smoke 通过（/tmp/wx-v20-pg-smoke-result.json
       ok=true，expiring keys 1 条 hours_remaining 1.97、stale lease active 1/stale 1、三类告警 evaluated/delivered 3、hook 实收 3、
       PG 投递行 3）。证据：fd-wanxing@87caf41 推 origin/main；images run 52016796281 绿（三镜像 sha-87caf41；build digest fleet-observer
-      8ac17561cc9d / wanxing-facade 855818257611 / wanxing-web f6471fe8a894；ccr/hkccr raw manifest sha256 一致：fleet-observer
-      sha256:f807a4c1fd74 / wanxing-facade sha256:417d70a1485b / wanxing-web sha256:fc82cc31be72）；部署仓 fd-infra-deploy
+      8ac17561cc9d / wanxing-facade 855818257611 / wanxing-web f6471fe8a894；源/目标镜像 raw manifest sha256 一致：fleet-observer
+      sha256:f807a4c1fd74 / wanxing-facade sha256:417d70a1485b / wanxing-web sha256:fc82cc31be72）；部署仓
       github@73eb32cf、gitee@181e94f6 推 main；ArgoCD all-services-prod Synced Healthy；fd-prod fleet-observer/wanxing-facade/
       wanxing-web 均 rollout 为 sha-87caf41（1/1、1/1、2/2）；公开站 index-CMJTGbUJ.js / ConsoleView-DTyLt9EP.js 9 个用户可见
       marker 齐全；生产 live 实测 /tmp/wx-v20-live-result-87caf41.json ok=true（expiring 168h count=1、1h=0、10h=1、hours_remaining=2、
