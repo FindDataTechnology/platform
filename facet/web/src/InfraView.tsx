@@ -2536,6 +2536,7 @@ export function InfraView({ fetchImpl = fetch }: { fetchImpl?: typeof fetch } = 
 
   // The three infra faces stay on one scrollable line on narrow screens; keep
   // the active face visible on mode changes and deep links.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: mode is the deliberate scroll trigger; the selected face is read from the DOM after render.
   useEffect(() => {
     const nav = modeTabsRef.current;
     const active = nav?.querySelector<HTMLElement>('[aria-selected="true"]');

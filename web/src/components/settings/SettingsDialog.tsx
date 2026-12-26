@@ -137,6 +137,7 @@ export function SettingsDialog({ backgroundPath }: { backgroundPath: string }) {
 
   // Keep the active mobile tab visible in the horizontal strip (deep links
   // to 用户角色/系统状态 start at the far end of the tab list).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: slug/query/visibleSections.length are deliberate triggers; the active tab is read from the DOM.
   useEffect(() => {
     const nav = panelRef.current?.querySelector<HTMLElement>('[data-testid="settings-nav-mobile"]');
     const activeTab = nav?.querySelector<HTMLElement>('[data-active="true"]');

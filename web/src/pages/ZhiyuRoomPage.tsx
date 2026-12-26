@@ -729,7 +729,7 @@ export function ZhiyuRoomPage() {
     } finally {
       setSpeakBusy(null);
     }
-  }, [roomId]);
+  }, [roomId, t]);
 
   // 提交给团队决策（bridge-room-conclusions-to-team-decisions）：显式、幂等、
   // 只对已绑定团队的房间显示。成功后把决策 id 记在本地，卡片即刻显示已提交。

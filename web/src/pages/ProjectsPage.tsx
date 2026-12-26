@@ -88,6 +88,9 @@ export function ProjectsPage({ send }: { send: (m: ClientMessage) => void }) {
   // Fetch each project's composite overview once per roster revision. Failures
   // degrade per-project to null and render "—" (never a synthetic 0).
   const rosterKey = useMemo(() => projects.map((p) => p.id).join("|"), [projects]);
+  // `rosterKey` is the stable identity of the roster; `projects` itself is a
+  // new array reference on every store update.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: rosterKey tracks the ids the fetch is keyed by
   useEffect(() => {
     let cancelled = false;
     if (projects.length === 0) {
@@ -114,9 +117,6 @@ export function ProjectsPage({ send }: { send: (m: ClientMessage) => void }) {
     return () => {
       cancelled = true;
     };
-    // `rosterKey` is the stable identity of the roster; `projects` itself is a
-    // new array reference on every store update.
-    // biome-ignore lint/correctness/useExhaustiveDependencies: rosterKey tracks the ids the fetch is keyed by
   }, [rosterKey]);
 
   // Paired machines summary: the same /api/machines roster the /machines
