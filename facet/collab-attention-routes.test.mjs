@@ -501,3 +501,45 @@ test("attention resolves stored interaction profile SLA when profileId is explic
   assert.equal(missing.body.profile.profileFallback, true);
   assert.equal(fx.calls.getMetrics.at(-1).profile.profileFallback, true);
 });
+
+test("O9: manual and sync emit notifications best-effort without blocking attention flow", async () => {
+  const app = makeApp();
+  const fx = makeFixture();
+  const emitted = [];
+  let closed = 0;
+  const notificationStore = {
+    async upsertNotification({ intent, receipts }) {
+      emitted.push({ intent, receipts });
+      return { created: true, notificationId: intent.notificationId, receiptsCreated: receipts.map((r) => r.channel) };
+    },
+    async close() { closed += 1; },
+  };
+  register(app, fx, { createNotificationsStore: () => notificationStore });
+  const manual = await app.call("POST", "/api/collab/attention/manual", {
+    headers: { authorization: "owner" },
+    body: { title: "请确认发布窗口", summary: "周五晚", priority: "high" },
+  });
+  assert.equal(manual.statusCode, 201);
+  assert.equal(manual.body.notifications.created, true);
+  assert.equal(emitted.length, 1);
+  assert.equal(emitted[0].intent.recipient, "owner@local");
+  assert.equal(emitted[0].intent.category, "attention");
+  assert.deepEqual(emitted[0].receipts.map((r) => `${r.channel}:${r.status}`), ["in_app:delivered", "zhiyu_topic:pending_adapter", "agent_message:pending_adapter"]);
+  assert.equal(closed, 1);
+
+  const sync = await app.call("POST", "/api/collab/attention/sync", { headers: { authorization: "owner" }, body: { goals: true, tide: true, fleet: true } });
+  assert.equal(sync.statusCode, 200);
+  assert.equal(sync.body.notifications.scanned, 2);
+  assert.equal(sync.body.notifications.created, 2);
+  assert.equal(emitted.length, 3, "two pending items emitted after manual emit");
+  assert.equal(closed, 2, "notification store opened and closed once per request");
+
+  // Failing notification store never blocks sync results.
+  const appFail = makeApp();
+  const fxFail = makeFixture();
+  register(appFail, fxFail, { createNotificationsStore: () => ({ async upsertNotification() { throw new Error("ntf down"); }, async close() {} }) });
+  const resFail = await appFail.call("POST", "/api/collab/attention/sync", { headers: { authorization: "owner" }, body: { goals: true } });
+  assert.equal(resFail.statusCode, 200);
+  assert.equal(resFail.body.ok, true);
+  assert.ok(resFail.body.notifications.errors.length >= 1);
+});

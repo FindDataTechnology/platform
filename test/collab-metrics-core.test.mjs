@@ -538,3 +538,43 @@ test("O8: missing access log keeps context metrics null; empty standards scan is
   assert.equal(rows.standard_reference_resolution_rate.dataQuality.reason, "no_standard_references");
   assert.equal(rows.standard_drift_count.value, 0);
 });
+
+test("O9 notification receipts: ack rate, p50 latency, noise ratio and explicit pending adapters", () => {
+  const base = NOW - 60_000;
+  const receipts = [
+    { receiptId: "r1", channel: "in_app", status: "acked", createdAt: base, deliveredAt: base, ackedAt: base + 2 * 60_000, feedback: "noisy", feedbackAt: base + 3 * 60_000, noiseFlag: false },
+    { receiptId: "r2", channel: "in_app", status: "acked", createdAt: base, deliveredAt: base, ackedAt: base + 4 * 60_000, feedback: "useful", noiseFlag: false },
+    { receiptId: "r3", channel: "in_app", status: "delivered", createdAt: base, deliveredAt: base, ackedAt: null, feedback: null, noiseFlag: true, noiseReason: "cadence_override" },
+    { receiptId: "r4", channel: "zhiyu_topic", status: "pending_adapter", createdAt: base, deliveredAt: null, ackedAt: null, feedback: null, noiseFlag: false },
+    { receiptId: "r5", channel: "in_app", status: "scheduled", createdAt: base, deliveredAt: null, ackedAt: null, feedback: null, noiseFlag: false },
+  ];
+  const snap = snapshot({}, { notificationReceipts: receipts });
+  const rows = byId(snap);
+  const ack = rows.notification_ack_rate;
+  assert.equal(ack.numeratorValue, 2);
+  assert.equal(ack.denominatorValue, 3);
+  assert.equal(ack.value, 0.666667);
+  assert.equal(ack.sourceCounts.pendingAdapter, 1);
+  assert.equal(ack.sourceCounts.scheduled, 1);
+  assert.equal(ack.sourceCounts.receipts, 5);
+  assert.equal(ack.dataQuality.status, "partial");
+  const latency = rows.notification_ack_latency_p50_minutes;
+  assert.equal(latency.value, 3, "p50 of 2min and 4min");
+  assert.equal(latency.denominatorValue, 2);
+  assert.equal(latency.dataQuality.status, "partial");
+  const noise = rows.noise_ratio;
+  assert.equal(noise.numeratorValue, 2);
+  assert.equal(noise.denominatorValue, 3);
+  assert.equal(noise.value, 0.666667);
+  assert.equal(noise.sourceCounts.feedbackNoisy, 1);
+  assert.equal(noise.sourceCounts.noiseFlagged, 1);
+  assert.equal(noise.sourceCounts.feedbackUseful, 1);
+
+  // Receipts exist but none delivered -> explicit null, never 0.
+  const noneDelivered = snapshot({}, { notificationReceipts: receipts.filter((r) => r.status !== "delivered" && r.status !== "acked") });
+  const nr = byId(noneDelivered);
+  assert.equal(nr.notification_ack_rate.value, null);
+  assert.equal(nr.notification_ack_rate.dataQuality.reason, "no_delivered_notifications");
+  assert.equal(nr.notification_ack_latency_p50_minutes.value, null);
+  assert.equal(nr.noise_ratio.value, null);
+});

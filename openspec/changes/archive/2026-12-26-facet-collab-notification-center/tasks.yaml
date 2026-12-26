@@ -1,0 +1,62 @@
+# 机器可读任务计划 —— tasks.md 是人读投影；本轮无 token 不开波次，由 MainAgent 走 Tide 特殊流程自实现自验。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-collab-notification-center
+    files:
+      - lib/collab-notifications.js
+      - lib/collab-notifications-store.js
+    acceptance:
+      - id: notification-pg-green
+        kind: command-succeeds
+        command: TIDE_ALLOW_PG_IN_TESTS=1 node --test test/collab-notifications-core.test.mjs test/collab-notifications-pg.test.mjs
+    cls: codeable
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-collab-notification-center
+    files:
+      - facet/collab-notifications-routes.js
+      - facet/collab-notifications-routes.test.mjs
+      - facet/collab-attention-routes.js
+      - facet/narrative-routes.js
+      - facet/collab-profiles-routes.js
+      - facet/index.js
+      - facet/cli/collab-notifications-commands.mjs
+      - facet/cli/facet.js
+      - facet/web/public/work-narratives.html
+    acceptance:
+      - id: notification-routes-green
+        kind: command-succeeds
+        command: node --test facet/collab-notifications-routes.test.mjs facet/work-narrative-routes.test.mjs facet/collab-attention-routes.test.mjs
+    cls: codeable
+  - id: "3.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-collab-notification-center
+    files:
+      - lib/collab-metrics.js
+      - lib/collab-metrics-store.js
+      - test/collab-metrics-core.test.mjs
+    acceptance:
+      - id: notification-metrics-green
+        kind: command-succeeds
+        command: TIDE_ALLOW_PG_IN_TESTS=1 node --test test/collab-metrics-core.test.mjs test/collab-metrics-pg.test.mjs
+    cls: codeable
+  - id: "3.2"
+    kind: docs
+    role: tide-implementer
+    change: facet-collab-notification-center
+    files:
+      - product-blueprints/long-term-collaboration.yaml
+      - docs/long-term-collaboration-metrics.yaml
+      - docs/long-term-collaboration-metrics.md
+      - docs/work-narrative.md
+      - openspec/specs/collab-notifications/spec.md
+      - openspec/specs/work-narrative/spec.md
+    acceptance:
+      - id: blueprint-and-openspec-green
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs product-blueprints/long-term-collaboration.yaml --strict
+    cls: codeable

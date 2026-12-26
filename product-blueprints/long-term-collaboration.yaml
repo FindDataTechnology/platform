@@ -20,7 +20,7 @@
 # 每条故事保持 status=ready 且暂不挂 change，Goal Loop 扫描即可作为自迭代候选。
 
 schema: product-blueprint/v1
-version: 8
+version: 9
 updated: 2026-12-26
 
 vision: >-
@@ -279,6 +279,33 @@ user_stories:
         when: 计算 standard_reference_resolution_rate 与 standard_drift_count
         then: 无版本引用在标准生效时算已解析；显式生效版本或可等价哈希前缀算已解析；指向已知但非 active 的版本计入漂移数；未知标准/未知版本计入未解析；无标准或扫描源缺失时显式 null/缺失原因，不伪造 0 或全解析
 
+  - id: us-collab-notification-center
+    title: 通知中心：投递计划、逐渠道回执、反馈与降噪遥测
+    as_a: r-owner
+    i_want: 把 attention 待拍板项与交互 profile 摘要转成按企业/角色 profile 的渠道、节奏、静默时段与升级规则规划的确定性通知意图，逐渠道记录投递回执（in_app 真实送达，智语话题/agent_message 显式 pending_adapter），并支持确认已读、有用/噪音/静音反馈与降噪指标
+    so_that: 需要人处理的事项能按合适节奏送达而不淹没负责人，通知是否送达、是否被确认、是否构成噪音都可核对，长期协作的沟通与信息交流闭环有真实遥测可用
+    status: ready
+    roles:
+      - r-owner
+      - r-operator
+      - r-agent
+    links:
+      changes:
+        - facet-collab-notification-center
+    acceptance:
+      - id: ac-collab-notification-delivery-plan
+        given: 同一 attention 源项与一份交互 profile（含渠道、静默时段、节奏与升级 SLA）
+        when: 连续两次 emit 通知，并分别构造普通待拍板、静默时段普通通知、urgent 通知与强制 immediate 通知
+        then: notificationId/receiptId 按 tenant/recipient/source 确定性生成且重复 emit 不产生重复行；in_app 按送达计划 delivered，未接入渠道显式 pending_adapter 且不伪报送达；静默时段普通通知 scheduled 到 nextAllowedAt；urgent 绕过静默且不算噪音；强制 immediate 越过静默/节奏时回执标 noiseFlag 与 override 原因
+      - id: ac-collab-notification-receipt-feedback
+        given: 已送达与未送达的通知回执，以及来自两个租户/不同 recipient 的访问主体
+        when: 依次执行确认已读、重复确认、有用/噪音/静音反馈、未送达确认、跨租户/非收件人操作，并在叙事已读时联动确认通知
+        then: 已送达回执确认成功且重复确认幂等保留首次 ackedAt/ackActor；未送达确认被拒（409）；反馈校验 verdict 且同 verdict/reason 幂等；跨租户 403 且列表/详情只返回本租户本收件人通知；叙事 read 按 tenant+narrative+recipient 批量确认 delivered in_app 回执且通知失败不阻断 read；/work-narratives 通知中心可查看渠道回执并操作
+      - id: ac-collab-notification-metrics
+        given: 窗口内包含 delivered、acked、scheduled、pending_adapter 以及 noisy/muted/noiseFlag 的通知回执
+        when: 调用 /api/collab-metrics 计算长期协作指标快照
+        then: notification_ack_rate=已确认送达回执÷已送达回执、notification_ack_latency_p50_minutes=已确认回执 ackedAt-deliveredAt 的 p50 分钟数、noise_ratio=噪音/静音/超节奏送达回执÷已送达回执，均返回分子/分母/sourceCounts；有回执但无送达时三项显式 null 并给缺失原因，不伪造 0；规则与真源写入 docs/long-term-collaboration-metrics.yaml（version 6）
+
 history:
   - version: 1
     date: 2026-12-26
@@ -305,3 +332,6 @@ history:
   - version: 8
     date: 2026-12-26
     note: 第八条故事 us-collab-metrics-telemetry 挂载 change facet-collab-metrics-telemetry 并落地实现（collab-context-access/1 访问日志表与安全记录器、HTTP JSON/Markdown/CLI/work-session 四路接线且失败不阻断、context_pack_access 进入指标数据加载、context_budget_compliance_rate 真实比值、context_pack_load_rate 与 north_star_continuation_success_rate 代理口径、标准引用扫描解析生效版本/哈希前缀/旧版本漂移/未知引用与无源显式缺失）。
+  - version: 9
+    date: 2026-12-26
+    note: 第九条故事 us-collab-notification-center 挂载 change facet-collab-notification-center 并落地实现（collab-notification/1 确定性通知意图与投递计划、静默/节奏/urgent/immediate 语义、PG 两表 collab_notifications/collab_notification_receipts 逐渠道回执、in_app 真实送达与 zhiyu_topic/agent_message 显式 pending_adapter、ack/反馈/噪音标记、attention 手动与同步自动发射、叙事已读联动确认、profile 摘要 notify、HTTP/CLI 与 /work-narratives 通知中心看板、三项通知/噪音指标真实计算）。

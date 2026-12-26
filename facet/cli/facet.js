@@ -8745,6 +8745,13 @@ if (isMain) {
       const code = await collabMetricsMain(rawArgs.slice(1));
       process.exit(code);
     }
+    // `facet collab-notifications <list|emit|ack|feedback|deliver-due>` —
+    // 通知中心、回执与反馈（collab-notification/1）。早期拦截。
+    if (rawArgs[0] === "collab-notifications") {
+      const { collabNotificationsMain } = await import("./collab-notifications-commands.mjs");
+      const code = await collabNotificationsMain(rawArgs.slice(1));
+      process.exit(code);
+    }
     // `facet task <list|show|ask|cancel>` — 与看板同源的台账命令族
     // （openspec: facet-task-dashboard-interaction 1.2）。实现在
     // task-commands.mjs，四动词与看板同一台账读面；这里的拦截只做参数整形，

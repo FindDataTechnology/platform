@@ -33,6 +33,8 @@ import {
   systemDefaultResolvedProfile,
 } from "../lib/collab-profiles.js";
 import { collaborationOwnersFromEnv } from "../lib/collab-attention.js";
+import { buildDigestNotificationInput } from "../lib/collab-notifications.js";
+import { emitNotificationSafe } from "../lib/collab-notifications-store.js";
 
 export { COLLAB_PROFILE_API_SCHEMA };
 
@@ -98,6 +100,7 @@ export function registerCollabProfilesRoutes(
     createStore = () => createCollabProfilesStore({ env }),
     createNarrativeStore = () => createWorkNarrativeStore({ env }),
     createAttentionStore = () => createCollabAttentionStore({ env }),
+    createNotificationsStore = null,
     collaborationOwners = null,
     adminIds = null,
   } = {},
@@ -355,15 +358,39 @@ export function registerCollabProfilesRoutes(
           try { escalations = await attentionStore.listEscalations({ limit: 500 }); } catch { escalations = []; }
         }
         const digest = buildProfileDigest({ profile, narratives, attentionItems, actions, escalations, now: ts });
-        return { profile: profileDescriptorMeta(profile), digest };
+        return { profile: profileDescriptorMeta(profile), digest, resolvedProfile: profile };
       }, { narrative: true, attention: true });
+      const wantNotifyPost = req.method === "POST" && (body.notify === true || ["1", "true", "yes"].includes(String(body.notify ?? req.query?.notify ?? "").toLowerCase()));
+      let notification = null;
+      if (wantNotifyPost && typeof createNotificationsStore === "function") {
+        let notificationStore = null;
+        try {
+          notificationStore = createNotificationsStore();
+          const recipient = String(body.recipient ?? req.query?.recipient ?? "").trim() || user.email || (user.id !== undefined && user.id !== null ? String(user.id) : "") || "owner@local";
+          const emitted = await emitNotificationSafe({
+            store: notificationStore,
+            profile: result.resolvedProfile,
+            immediate: Boolean(body.immediate),
+            now: ts,
+            input: buildDigestNotificationInput({ digest: result.digest, tenantId, recipient }),
+          });
+          notification = emitted.ok
+            ? { notificationId: emitted.notificationId, created: emitted.created, receiptsCreated: emitted.receiptsCreated, plan: emitted.plan }
+            : { error: emitted.error };
+        } catch (err) {
+          notification = { error: { code: err?.code ?? "COLLAB_NOTIFICATION_FAILED", message: String(err?.message ?? err).slice(0, 300) } };
+        } finally {
+          try { await notificationStore?.close?.(); } catch { /* best-effort close */ }
+        }
+      }
       const format = String(body.format ?? req.query?.format ?? "json").toLowerCase();
       if (format === "md" || format === "markdown") {
         res.setHeader("Content-Type", "text/markdown; charset=utf-8");
         res.send(result.digest.text);
         return;
       }
-      res.json({ ok: true, schema: COLLAB_PROFILE_API_SCHEMA, now: ts, ...result });
+      const { resolvedProfile: _resolvedProfile, ...publicResult } = result;
+      res.json({ ok: true, schema: COLLAB_PROFILE_API_SCHEMA, now: ts, ...publicResult, ...(notification ? { notification } : {}) });
     } catch (err) {
       sendError(res, err);
     }

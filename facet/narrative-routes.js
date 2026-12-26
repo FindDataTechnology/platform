@@ -105,6 +105,7 @@ export function registerWorkNarrativeRoutes(
     createMemoryStore = null,
     createMemoryAdapters = null,
     createContextAccessStore = null,
+    createNotificationsStore = null,
     syncFn = syncWorkNarratives,
     env = process.env,
     now = () => Date.now(),
@@ -575,8 +576,32 @@ export function registerWorkNarrativeRoutes(
       const narrativeId = String(req.params?.id ?? "").trim();
       const reader = user.email || user.id || "owner@local";
       const seq = req.body && req.body.seq !== undefined ? req.body.seq : null;
-      const readInfo = await withStore(async (store) => store.markRead(reader, narrativeId, seq, now()));
-      res.json({ ok: true, schema: WORK_NARRATIVE_API_SCHEMA, narrativeId, reader, readInfo });
+      const ts = now();
+      const readInfo = await withStore(async (store) => store.markRead(reader, narrativeId, seq, ts));
+      let notificationsAcked = null;
+      if (typeof createNotificationsStore === "function") {
+        let notificationStore = null;
+        try {
+          notificationStore = createNotificationsStore();
+          if (notificationStore) {
+            const tenantId = String(req.query?.tenantId ?? req.body?.tenantId ?? user.tenantId ?? "default").trim() || "default";
+            const acked = await notificationStore.ackNarrativeNotifications({
+              tenantId,
+              narrativeId,
+              recipient: reader,
+              actor: reader,
+              source: "narrative_read",
+              now: ts,
+            });
+            notificationsAcked = { acked: acked.acked, receiptIds: acked.receiptIds };
+          }
+        } catch {
+          /* read ack of notifications is best-effort and never blocks marking the narrative read */
+        } finally {
+          try { await notificationStore?.close?.(); } catch { /* best-effort close */ }
+        }
+      }
+      res.json({ ok: true, schema: WORK_NARRATIVE_API_SCHEMA, narrativeId, reader, readInfo, ...(notificationsAcked ? { notificationsAcked } : {}) });
     } catch (err) {
       sendError(res, err);
     }

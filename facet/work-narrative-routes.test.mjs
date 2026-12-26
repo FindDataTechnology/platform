@@ -481,3 +481,51 @@ test("O8: GET context records context pack access (JSON + Markdown) and never fa
   assert.equal(failedLog.body.ok, true);
   assert.equal(failedLog.body.contextAccess, undefined);
 });
+
+test("O9: POST read auto-acks delivered notifications for the narrative and never blocks on failure", async () => {
+  const fx = makeFixture();
+  const ackCalls = [];
+  let closes = 0;
+  const notificationStore = {
+    async ackNarrativeNotifications(args) {
+      ackCalls.push(args);
+      return { acked: 1, receiptIds: ["rcp:1"] };
+    },
+    async close() { closes += 1; },
+  };
+  const app = makeApp();
+  registerWorkNarrativeRoutes(app, {
+    resolveUser: () => ({ email: "owner@local", tenantId: "tenant-a" }),
+    createStore: () => fx.store,
+    createNotificationsStore: () => notificationStore,
+    now: () => NOW,
+    env: {},
+  });
+  const res = await app.call("POST", "/api/work-narratives/:id/read", { params: { id: "goal:g1" }, body: { seq: 2 } });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.ok, true);
+  assert.deepEqual(res.body.notificationsAcked, { acked: 1, receiptIds: ["rcp:1"] });
+  assert.equal(ackCalls.length, 1);
+  assert.deepEqual(ackCalls[0], {
+    tenantId: "tenant-a",
+    narrativeId: "goal:g1",
+    recipient: "owner@local",
+    actor: "owner@local",
+    source: "narrative_read",
+    now: NOW,
+  });
+  assert.equal(closes, 1);
+
+  const appFail = makeApp();
+  registerWorkNarrativeRoutes(appFail, {
+    resolveUser: () => ({ email: "owner@local", tenantId: "tenant-a" }),
+    createStore: () => fx.store,
+    createNotificationsStore: () => ({ async ackNarrativeNotifications() { throw new Error("notifications down"); }, async close() {} }),
+    now: () => NOW,
+    env: {},
+  });
+  const failed = await appFail.call("POST", "/api/work-narratives/:id/read", { params: { id: "goal:g1" }, body: { seq: 2 } });
+  assert.equal(failed.statusCode, 200);
+  assert.equal(failed.body.ok, true);
+  assert.equal(failed.body.notificationsAcked, undefined);
+});
