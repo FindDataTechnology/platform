@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { groupDomains, domainById, domainTrialPrompt, evidenceState, backingKind, packLabels, cardEvidenceState, packHref, filterDomains, filterBuckets, coverageStats, readVerdict, verdictView, employerAnchorKind, capabilityUsesRows, capabilityUsedByRows, employerReadingStale, type DomainPayload } from "./domainsRender.ts";
+import { groupDomains, domainById, domainTrialPrompt, evidenceState, backingKind, packLabels, cardEvidenceState, packHref, filterDomains, filterBuckets, coverageStats, readVerdict, verdictView, employerAnchorKind, capabilityUsesRows, capabilityUsedByRows, abilityRows, employerReadingStale, type DomainPayload } from "./domainsRender.ts";
 
 const payload: DomainPayload = {
   lines: [
@@ -373,4 +373,48 @@ test("employerReadingStale: within 30 days is current, older is needs-re-check",
   assert.equal(employerReadingStale("", now), false);
   assert.equal(employerReadingStale(null, now), false);
   assert.equal(employerReadingStale("not-a-date", now), false);
+});
+
+test("abilityRows: normalizes skill lists, keeps order, drops empty labels and duplicate ids", () => {
+  const rows = abilityRows([
+    { id: "research", label: "法律检索", skills: [" statute-validity-check ", ""], toolkits: ["legal-research"] },
+    { id: "research", label: "重复", skills: ["x"] },
+    { id: "", label: "无 id" },
+    { id: "blank", label: "   " },
+    { id: "selfhelp", label: "法律自助", label_en: "Self-service", audience: "self-service" },
+  ]);
+  assert.deepEqual(rows.map((r) => r.id), ["research", "selfhelp"]);
+  assert.deepEqual(rows[0]!.skills, ["statute-validity-check"]);
+  assert.deepEqual(rows[0]!.toolkits, ["legal-research"]);
+  assert.equal(rows[1]!.label, "法律自助");
+  assert.deepEqual(abilityRows(undefined), []);
+});
+
+test("payload contract: serious-text converges to two agent packs with an ability layer", () => {
+  const raw = readFileSync(new URL("../../public/domains.json", import.meta.url), "utf8");
+  const payload = JSON.parse(raw) as DomainPayload;
+  const legal = payload.domains.find((d) => d.id === "serious-text");
+  assert.ok(legal, "serious-text domain must exist");
+  const bindings = legal.backing?.packBindings ?? [];
+  assert.equal(bindings.length, 2, "serious-text should bind two agent packs");
+  assert.deepEqual(bindings.map((b) => b.displayName).sort(), ["识律 · 法律工作台", "识律 · 法律自助"].sort());
+  assert.deepEqual((legal.backing?.packs ?? []).map((p) => (typeof p === "string" ? p : p.displayName)).sort(), ["识律 · 法律工作台", "识律 · 法律自助"].sort());
+  const abilities = abilityRows(legal.abilities);
+  assert.equal(abilities.length, 8, "serious-text exposes eight ability groups");
+  const packIds = new Set(bindings.map((b) => b.packId));
+  for (const a of abilities) {
+    assert.ok(a.packId && packIds.has(a.packId), `ability ${a.id} must point at a bound pack`);
+    assert.ok(a.skills?.length, `ability ${a.id} must list skills`);
+  }
+  assert.equal(abilities.filter((a) => a.audience === "professional").length, 7);
+  assert.equal(abilities.filter((a) => a.audience === "self-service").length, 1);
+  // The old eight suite packs are deleted, not kept as hidden compatibility aliases.
+  assert.ok(!("legacyPackBindings" in (legal.backing ?? {})), "serious-text must not carry legacy pack bindings");
+  for (const retired of [
+    "zxuH617BsFnj1QQk81QY-A", "mfaIAXHRVFQJaXPXyiAzKQ", "rz-ebXHD5astVGcyqlhmqA",
+    "UzMQPvaZqdmpluQsbY-eng", "ndVkyAg2NfIVXg7oSDAWxw", "3uOELnBMA6WiWSTQxrV93g",
+    "ga7V-ooqKKzTRcnZeoqdOw", "LPHBHv2K-Su5GjlQu9W5Hg",
+  ]) {
+    assert.ok(!raw.includes(retired), `retired legal pack ${retired} must not remain in domains.json`);
+  }
 });

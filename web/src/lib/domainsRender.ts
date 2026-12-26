@@ -51,6 +51,22 @@ export type DomainEvidence = {
 };
 type PackRef = string | { displayName?: string; packId?: string };
 export type DomainBacking = { kind: "pack" | "recipe" | "none"; packs: PackRef[]; packBindings?: { packId: string; displayName: string; role: string; requirement: string }[] | null; recipe: string | null };
+/** Reusable ability grouped from domain packs (skills/toolkits). The domain
+ *  keeps a small number of agent packs; display and capability discovery can
+ *  still enumerate the abilities those packs expose. Optional so older
+ *  payloads render unchanged. */
+export type DomainAbility = {
+  id: string;
+  label: string;
+  label_en?: string;
+  description?: string;
+  description_en?: string;
+  packId?: string;
+  pack?: string;
+  audience?: "professional" | "self-service" | string;
+  skills?: string[];
+  toolkits?: string[];
+};
 export type DomainMedia = {
   type: "video" | "image";
   src: string;
@@ -70,6 +86,28 @@ export function packLabels(backing: DomainBacking | null | undefined): string[] 
     .map((p) => (typeof p === "string" ? p : p?.displayName ?? p?.packId ?? ""))
     .filter(Boolean);
 }
+/** Normalize the optional domain-level ability layer for display. Keeps the
+ *  authored order, strips empty labels, and dedupes by id so a bad payload
+ *  cannot render duplicate rows. */
+export function abilityRows(abilities: DomainAbility[] | null | undefined): DomainAbility[] {
+  const seen = new Set<string>();
+  const out: DomainAbility[] = [];
+  for (const a of abilities ?? []) {
+    const id = String(a?.id ?? "").trim();
+    const label = String(a?.label ?? a?.label_en ?? "").trim();
+    if (!id || !label || seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      ...a,
+      id,
+      label,
+      skills: (a.skills ?? []).map((s) => String(s).trim()).filter(Boolean),
+      toolkits: (a.toolkits ?? []).map((s) => String(s).trim()).filter(Boolean),
+    });
+  }
+  return out;
+}
+
 export type Domain = {
   id: string; label: string; label_en?: string;
   tagline: string; tagline_en?: string;
@@ -80,6 +118,7 @@ export type Domain = {
   dossier?: DomainDossier | null;
   evidence?: DomainEvidence | null;
   backing?: DomainBacking | null;
+  abilities?: DomainAbility[] | null;
   /** Capability domain slugs this solution uses (top-level mirror of the dossier field). */
   uses?: string[];
   uses_reason?: { zh: string; en: string };

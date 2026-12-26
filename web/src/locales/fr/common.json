@@ -7971,6 +7971,13 @@
       "howItWorks": {
         "title": "Comment ça marche"
       },
+      "abilities": {
+        "pack": "Pack",
+        "professional": "professionnel",
+        "selfService": "auto-assistance",
+        "title": "Capacités",
+        "toolkits": "Kits d'outils"
+      },
       "included": {
         "optional": "opt",
         "packs": "PACKS",
