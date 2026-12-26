@@ -874,13 +874,25 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
           // reports no stopReason at all) with no error. `cancelled`, `error` and
           // any unknown terminal state fail closed.
           const normalEnd = stopReason === null || stopReason === undefined || stopReason === "end_turn";
-          const success = normalEnd && !hasError;
+          const declaration = parseTurnDeclaration(text);
+          const cancelled = result.cancelled === true || stopReason === "cancelled";
+          const errorTextOnNormalEnd = hasError
+            ? (typeof result.error === "string" ? result.error : result.error?.message || String(result.error))
+            : null;
+          // Protocol normal end is necessary but not sufficient:
+          //  · an explicit `RESULT: incomplete|failed|blocked` self-report fails closed;
+          //  · quota/usage-limit notices that the provider wraps in `end_turn` text
+          //    are classified as quota_exhausted instead of a green turn.
+          const declaredNotDone = normalEnd && !hasError && declaration && declaration.status !== "done";
+          const quotaNotice = normalEnd && !hasError && !declaredNotDone ? detectQuotaNotice(text) : null;
+          const success = normalEnd && !hasError && !declaredNotDone && !quotaNotice;
           const draft = {
             success,
             output: text,
             facts: {
               harness: harnessName,
               ...(stopReason === null ? {} : { stopReason }),
+              ...(declaration ? { turnDeclaration: declaration } : {}),
               ...(resumed ? { resumed } : {}),
               ...(resumeDegraded ? { resumeDegraded: true, resumeError } : {}),
               ...(runtimeAudit ? { runtimeAudit } : {}),
@@ -890,6 +902,7 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
             },
             evidence: {
               stopReason,
+              ...(declaration ? { turnDeclaration: declaration } : {}),
               ...(resumed ? { resumed } : {}),
               ...(resumeDegraded ? { resumeDegraded: true, resumeError } : {}),
               ...(runtimeAudit ? { runtimeAudit } : {}),
@@ -900,25 +913,49 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
           };
           if (isObject(result.usage)) draft.usage = result.usage;
           if (!success) {
-            const errorText = hasError
-              ? (typeof result.error === "string" ? result.error : result.error?.message || String(result.error))
-              : `stopReason '${stopReason}' is not a successful end`;
+            let errorText;
+            let failureClass;
+            let retryable;
+            if (declaredNotDone) {
+              failureClass = declaration.status === "blocked" ? "agent_blocked" : "agent_incomplete";
+              retryable = false;
+              errorText = declaration.reason
+                ? `agent declared ${declaration.status}: ${declaration.reason}`
+                : `agent declared ${declaration.status}`;
+            } else if (quotaNotice) {
+              failureClass = "quota_exhausted";
+              retryable = true;
+              errorText = quotaNotice;
+            } else {
+              errorText = errorTextOnNormalEnd ?? (hasError
+                ? String(result.error)
+                : `stopReason '${stopReason}' is not a successful end`);
+              const classified = classifyHarnessFailure({
+                message: errorText,
+                stopReason,
+                cancelled,
+              });
+              failureClass = classified.failureClass;
+              retryable = classified.retryable;
+            }
             draft.error = errorText;
-            draft.retryable = isRetryableHarnessFailure({
-              message: errorText,
-              stopReason,
-              cancelled: result.cancelled === true || stopReason === "cancelled",
-            });
+            draft.failureClass = failureClass;
+            draft.retryable = retryable;
+            draft.facts = { ...(draft.facts ?? {}), failureClass };
+            draft.evidence = { ...(draft.evidence ?? {}), failureClass, retryable };
           }
           return draft;
         } catch (err) {
           const message = err?.message || String(err);
+          const classified = classifyHarnessFailure({ message, code: err?.code ?? null });
           return {
             success: false,
             output: "",
-            facts: { harness: harnessName },
+            facts: { harness: harnessName, failureClass: classified.failureClass },
+            evidence: { failureClass: classified.failureClass, retryable: classified.retryable },
             error: message,
-            retryable: isRetryableHarnessFailure({ message, code: err?.code ?? null }),
+            failureClass: classified.failureClass,
+            retryable: classified.retryable,
           };
         } finally {
           if (session && typeof session.stop === "function") {
@@ -937,7 +974,12 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
           }
           return draft;
         }
-        const entry = { attempt, error: draft.error ?? null, retryable: Boolean(draft.retryable) };
+        const entry = {
+          attempt,
+          error: draft.error ?? null,
+          retryable: Boolean(draft.retryable),
+          ...(draft.failureClass ? { failureClass: draft.failureClass } : {}),
+        };
         history.push(entry);
         lastFailure = draft;
         const canRetry = draft.retryable === true && attempt < maxAttempts;
@@ -970,6 +1012,15 @@ function normalizeRetryPolicy(raw) {
 // Environment failures (quota/rate-limit/429/transport/ACP process exit) must
 // not burn the goal's logical local attempt: the conversation survives, the
 // executor restarts the ACP process and reattaches to the same session.
+export const HARNESS_FAILURE_CLASSES = Object.freeze([
+  "agent_failed",
+  "agent_incomplete",
+  "agent_blocked",
+  "infra_failed",
+  "quota_exhausted",
+  "cancelled",
+]);
+
 const RETRYABLE_HARNESS_PATTERNS = [
   /rate[ _-]?limit/i,
   /quota/i,
@@ -996,14 +1047,95 @@ const NON_RETRYABLE_HARNESS_PATTERNS = [
   /method not found|-32601/i,
   /invalid params|-32602/i,
 ];
+const QUOTA_FAILURE_PATTERNS = [
+  /rate[ _-]?limit/i,
+  /\bquota\b/i,
+  /\b429\b/,
+  /710022004/,
+  /too many requests/i,
+  /usage limit/i,
+  /resource[ _-]?exhausted/i,
+  /out of (?:credits?|quota)/i,
+  /额度|配额|限流|余额不足|服务繁忙|稍后重试|用量.{0,8}(?:上限|用完|耗尽)|额度.{0,12}(?:用完|耗尽|不足|超限|上限)/,
+];
+// Tighter patterns for quota notices emitted as ordinary assistant text under
+// `end_turn`: avoid misclassifying a long technical answer that merely mentions
+// quota/rate-limit semantics.
+const QUOTA_NOTICE_TEXT_PATTERNS = [
+  /(?:今日|本月|当前|您的|免费)?(?:额度|配额|用量|余额)(?:已经?|已)?(?:用完|耗尽|不足|超限|达到上限)/,
+  /(?:额度|配额).{0,12}(?:用完|耗尽|不足|超限)/,
+  /(?:quota|usage limit|credit(?:s)?)[^\n]{0,32}(?:exceeded|exhausted|reached|used up)/i,
+  /out of (?:credits?|quota)/i,
+  /\b429 too many requests\b/i,
+  /rate[ _-]?limit[^\n]{0,24}(?:exceeded|reached)/i,
+  /resource[ _-]?exhausted/i,
+  /\b710022004\b/,
+];
+// stopReason vocabulary (ACP protocol plus provider-specific extras).
+const QUOTA_STOP_REASONS = new Set(["quota_exhausted", "quota_exceeded", "rate_limited", "usage_limit", "resource_exhausted", "429"]);
+const INFRA_RETRYABLE_STOP_REASONS = new Set(["error", "max_tokens", "max_turn_requests", "overloaded", "unavailable", "timeout", "internal_error"]);
+const AGENT_STOP_REASONS = new Set(["refusal", "safety", "content_filter", "unknown"]);
 
-export function isRetryableHarnessFailure({ message = "", code = null, stopReason = null, cancelled = false } = {}) {
-  if (cancelled || stopReason === "cancelled") return false;
-  if (code && /^(AUTH|INVALID|PERMISSION|MCP_)/i.test(String(code))) return false;
+export function detectQuotaNotice(text) {
+  const raw = String(text ?? "").trim();
+  if (!raw) return null;
+  // Provider quota notices are usually short; only scan modest texts to avoid
+  // flagging a long answer that happens to talk about quota handling.
+  if (raw.length > 1200) return null;
+  for (const re of QUOTA_NOTICE_TEXT_PATTERNS) {
+    const match = raw.match(re);
+    if (match) return `quota notice in turn text: ${match[0].slice(0, 160)}`;
+  }
+  return null;
+}
+
+/**
+ * Parse the optional structured closing declaration requested by the prompt:
+ *   RESULT: done|blocked|incomplete|failed
+ *   REASON: <one-line reason>
+ * It is advisory: the controller still judges completion via work evidence +
+ * independent verification/CI/artifact gates. Returns the LAST declaration.
+ */
+export function parseTurnDeclaration(text) {
+  const raw = String(text ?? "");
+  if (!raw.trim()) return null;
+  const resultRe = /^\s*RESULT\s*[:：]\s*(done|blocked|incomplete|failed)\s*[。.!！]?\s*$/i;
+  const reasonRe = /^\s*REASON\s*[:：]\s*(.+?)\s*$/i;
+  let current = null;
+  for (const line of raw.split(/\r?\n/)) {
+    const m = line.match(resultRe);
+    if (m) {
+      current = { status: m[1].toLowerCase(), reason: null };
+      continue;
+    }
+    if (current && current.reason == null) {
+      const r = line.match(reasonRe);
+      if (r) current.reason = r[1].trim().slice(0, 500);
+    }
+  }
+  return current;
+}
+
+export function classifyHarnessFailure({ message = "", code = null, stopReason = null, cancelled = false } = {}) {
+  const reason = stopReason == null ? null : String(stopReason);
   const text = String(message ?? "");
-  if (NON_RETRYABLE_HARNESS_PATTERNS.some((re) => re.test(text))) return false;
-  if (stopReason === "error" && !text.trim()) return true;
-  return RETRYABLE_HARNESS_PATTERNS.some((re) => re.test(text));
+  if (cancelled || reason === "cancelled") return { failureClass: "cancelled", retryable: false };
+  if (reason && QUOTA_STOP_REASONS.has(reason.toLowerCase())) return { failureClass: "quota_exhausted", retryable: true };
+  if (/^agent declared blocked\b/i.test(text)) return { failureClass: "agent_blocked", retryable: false };
+  if (/^agent declared (?:incomplete|failed)\b/i.test(text)) return { failureClass: "agent_incomplete", retryable: false };
+  if (code && /^(AUTH|INVALID|PERMISSION|MCP_)/i.test(String(code))) return { failureClass: "infra_failed", retryable: false };
+  if (NON_RETRYABLE_HARNESS_PATTERNS.some((re) => re.test(text))) return { failureClass: "infra_failed", retryable: false };
+  if (QUOTA_FAILURE_PATTERNS.some((re) => re.test(text))) return { failureClass: "quota_exhausted", retryable: true };
+  if (reason && INFRA_RETRYABLE_STOP_REASONS.has(reason.toLowerCase())) return { failureClass: "infra_failed", retryable: true };
+  if (reason && AGENT_STOP_REASONS.has(reason.toLowerCase())) return { failureClass: "agent_failed", retryable: false };
+  if (reason && reason !== "end_turn") return { failureClass: "agent_failed", retryable: false };
+  if (RETRYABLE_HARNESS_PATTERNS.some((re) => re.test(text))) return { failureClass: "infra_failed", retryable: true };
+  if (reason === "error" && !text.trim()) return { failureClass: "infra_failed", retryable: true };
+  return { failureClass: "agent_failed", retryable: false };
+}
+
+export function isRetryableHarnessFailure(input = {}) {
+  return classifyHarnessFailure(input).retryable;
 }
 
 // ── Ledger (D9) ─────────────────────────────────────────────────────────────
@@ -1522,6 +1654,11 @@ export function createWorkEngine({
     task.lastRunAt = iso(nowMs);
     task.lastRunState = finalState;
     task.stateReason = verdict.outcome === "pass" ? null : verdict.outcome === "unknown" ? "evidence_unknown" : "predicate_failed";
+    task.failureClass = verdict.outcome === "pass" ? null : (typeof evidence.failureClass === "string" && evidence.failureClass ? evidence.failureClass : "agent_failed");
+    task.failureRetryable = verdict.outcome === "pass" ? false : evidence.retryable === true;
+    task.failureReason = verdict.outcome === "pass"
+      ? null
+      : (typeof evidence.error === "string" && evidence.error ? evidence.error.slice(0, 500) : null);
     task.evidence = { verdict, at: iso(nowMs), executor: executor.name };
     const capped = task.cadence?.maxRuns != null && task.runs >= task.cadence.maxRuns;
     const terminalOneShot = !task.cadence || task.cadence.kind === "at";
@@ -1727,7 +1864,14 @@ export function createWorkEngine({
         name: deferred.executor ?? "harness",
         kind: deferred.executorKind ?? "harness",
       };
-      const evidence = { success: false, output: "", facts: { workerLost: true }, error: "worker_lost: lease expired" };
+      const evidence = {
+        success: false,
+        output: "",
+        facts: { workerLost: true },
+        error: "worker_lost: lease expired",
+        failureClass: "infra_failed",
+        retryable: true,
+      };
       const windowStart = deferred.windowStart ?? task.nextAt ?? null;
       const startedAt = Date.parse(deferred.startedAt) || nowMs;
       // The dead holder's task lease is deliberately NOT deleted here. It is
@@ -1756,6 +1900,9 @@ export function createWorkEngine({
   const engine = {
     space,
     holder,
+    recoverStale(now = Date.now()) {
+      return recoverStaleWorking(toMs(now));
+    },
     node: nodeId,
     capabilities: nodeId ? [...nodeCaps] : null,
     projects: nodeId ? [...nodeProjectIds] : null,

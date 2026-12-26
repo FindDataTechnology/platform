@@ -147,6 +147,8 @@ test("goal work adapter: config precedence, capability-set snapshot and card sha
   assert.equal(config.verification.timeoutMs, 123456);
   assert.equal(config.deadlineSeconds, 777);
   assert.equal(config.maxTokens, 6000);
+  assert.equal(config.harnessCooldownMs, 30000);
+  assert.equal(config.harnessMaxWaits, 8);
   assert.ok(config.packsDirExists);
   // Explicit CLI flags win; explicit null clears a contract command.
   const overridden = resolveGoalWorkConfig({
@@ -160,6 +162,18 @@ test("goal work adapter: config precedence, capability-set snapshot and card sha
   assert.equal(overridden.verification.ciCommand, null);
   assert.equal(overridden.verification.timeoutMs, 5000);
   assert.equal(overridden.project, "facet");
+  const cooldown = resolveGoalWorkConfig({
+    goal,
+    repoRoot: repo,
+    flags: { harnessCooldownMs: 42, harnessMaxWaits: 3 },
+    env: {},
+  });
+  assert.equal(cooldown.harnessCooldownMs, 42);
+  assert.equal(cooldown.harnessMaxWaits, 3);
+  assert.throws(
+    () => resolveGoalWorkConfig({ goal, repoRoot: repo, flags: { harnessCooldownMs: -1 }, env: {} }),
+    (err) => err?.code === "GOAL_VERIFY_INVALID",
+  );
 
   const candidate = goal.contract.candidates[0];
   const round = createRound({ goal, candidate, roundNumber: 2, now: T0 });
@@ -565,4 +579,290 @@ user_stories:
   const shown = JSON.parse(res.stdout.trim().split(/\r?\n/).pop());
   assert.equal(shown.goal.contract.candidates.length, 2);
   assert.equal(shown.rounds.length, 1);
+});
+
+
+function makeQuotaThenSuccessEngine(calls) {
+  const store = createWorkStore({ backend: "memory" });
+  const executor = createSessionHarnessExecutor({
+    name: "harness",
+    sleep: async () => {},
+    openSession: async (task) => {
+      calls.push({ taskId: task.id, sessionKey: task.card.input.sessionKey, prompt: task.card.input.prompt });
+      return {
+        harness: "fake",
+        session: {
+          async turn() {
+            if (!String(task.id).endsWith("-h1")) {
+              // Provider wraps quota exhaustion in a normal end_turn message.
+              return { text: "今日额度已用完，请稍后重试", stopReason: "end_turn" };
+            }
+            return { text: "ok\nRESULT: done\nREASON: completed", stopReason: "end_turn" };
+          },
+          async stop() {},
+        },
+      };
+    },
+  });
+  const engine = createWorkEngine({ store, space: "goal-drive-test", holder: "drive-test", capabilities: [], executors: [executor] });
+  return { store, engine };
+}
+
+test("real PG + memory work: quota/infra failure enters harness_blocked without consuming localAttempts, resumes same goal session", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  try {
+    const repo = fs.mkdtempSync(path.join(TMP, "quota-"));
+    const calls = [];
+    const { engine } = makeQuotaThenSuccessEngine(calls);
+    await declareGoal({
+      store,
+      contract: goalContract("g-quota", {
+        verification: { localCommand: "true", ciCommand: "true", timeoutMs: 30000 },
+        execution: { space: "goal-drive-test", workerCapabilities: [], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 },
+      }),
+      now: T0,
+    });
+
+    const d1 = await driveGoal({
+      store,
+      goalId: "g-quota",
+      workEngine: engine,
+      repoRoot: repo,
+      flags: { packsDir: PACKS_DIR, harnessCooldownMs: 5 },
+      now: () => T0,
+      autoExecute: true,
+    });
+    assert.deepEqual(d1.actions.map((a) => a.action), ["start_round", "declare_work", "execute_work", "round_event", "waiting_harness"]);
+    const blocked = d1.actions.find((a) => a.action === "waiting_harness");
+    assert.equal(blocked.failureClass, "quota_exhausted");
+    assert.equal(blocked.retryable, true);
+    assert.equal(blocked.retryAfterMs, 5);
+    assert.equal(blocked.taskId, "goal-g-quota-r1-a1-c0");
+    assert.equal(blocked.nextTaskId, "goal-g-quota-r1-a1-c0-h1");
+    assert.equal(blocked.localAttempts, 1, "quota interruption must not burn the logical local attempt");
+    assert.equal(d1.goalStatus, "active");
+    assert.equal(d1.openRound.status, "local_converging");
+    assert.equal(d1.openRound.localAttempts, 1);
+    assert.equal(d1.openRound.harnessRetries, 1);
+    const firstTask = engine.get("goal-g-quota-r1-a1-c0");
+    assert.equal(firstTask.state, "predicate_failed");
+    assert.equal(firstTask.failureClass, "quota_exhausted");
+    // Executor exhausted its in-turn retries (7) then settled the work task.
+    assert.equal(calls.filter((c) => c.taskId === "goal-g-quota-r1-a1-c0").length, 7);
+    assert.ok(calls.every((c) => c.sessionKey === "goal:g-quota"), "every attempt stays on the same goal:<goalId> session key");
+
+    // Second drive (as --auto-continue does after cooldown) declares h1 and
+    // completes using the same session key + prompt history mentioning the block.
+    const d2 = await driveGoal({
+      store,
+      goalId: "g-quota",
+      workEngine: engine,
+      repoRoot: repo,
+      flags: { packsDir: PACKS_DIR, harnessCooldownMs: 5 },
+      now: () => T0 + 1000,
+      autoExecute: true,
+    });
+    const h1Call = calls.find((c) => c.taskId === "goal-g-quota-r1-a1-c0-h1");
+    assert.ok(h1Call, "h1 task executed");
+    assert.equal(h1Call.sessionKey, "goal:g-quota");
+    assert.match(h1Call.prompt, /额度\/限流\/基础设施中断/);
+    assert.match(h1Call.prompt, /RESULT: done/);
+    assert.equal(d2.goalStatus, "completed");
+    assert.equal(d2.openRound, null);
+    const finalView = await getGoalView({ store, goalId: "g-quota", now: T0 + 2000 });
+    assert.equal(finalView.stats.totalRounds, 1);
+    assert.equal(finalView.stats.localAttempts, 1, "one round still consumed exactly one logical local attempt");
+    const round = finalView.rounds[0];
+    assert.equal(round.events.some((e) => e.type === "harness_blocked"), true);
+    assert.equal(round.events.some((e) => e.type === "local_attempt_failed"), false);
+  } finally {
+    await store.close?.();
+  }
+});
+
+test("real PG + memory work: ACP RESULT blocked pauses goal (agent_blocked), RESULT incomplete consumes a local attempt", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  try {
+    const repo = fs.mkdtempSync(path.join(TMP, "declared-"));
+    const makeEngine = (text) => {
+      const wstore = createWorkStore({ backend: "memory" });
+      const executor = createSessionHarnessExecutor({
+        name: "harness",
+        openSession: async () => ({
+          harness: "fake",
+          session: {
+            async turn() { return { text, stopReason: "end_turn" }; },
+            async stop() {},
+          },
+        }),
+      });
+      return createWorkEngine({ store: wstore, space: "goal-drive-test", holder: "drive-test", capabilities: [], executors: [executor] });
+    };
+
+    await declareGoal({
+      store,
+      contract: goalContract("g-blocked", {
+        verification: { localCommand: "true", ciCommand: null, timeoutMs: 30000 },
+        execution: { space: "goal-drive-test", workerCapabilities: [], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 },
+      }),
+      now: T0,
+    });
+    const blockedEngine = makeEngine("缺 API key\nRESULT: blocked\nREASON: need API key");
+    const b1 = await driveGoal({ store, goalId: "g-blocked", workEngine: blockedEngine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0, autoExecute: true });
+    assert.equal(b1.goalStatus, "paused");
+    assert.equal(b1.pauseReason, "agent_blocked");
+    assert.equal(b1.actions.some((a) => a.action === "round_event" && a.eventType === "agent_blocked"), true);
+    const blockedTask = blockedEngine.get("goal-g-blocked-r1-a1-c0");
+    assert.equal(blockedTask.failureClass, "agent_blocked");
+    assert.match(blockedTask.failureReason ?? "", /need API key/);
+    assert.equal(b1.openRound, null);
+
+    await declareGoal({
+      store,
+      contract: goalContract("g-incomplete", {
+        budget: { maxRounds: 2, maxLocalAttemptsPerRound: 3, maxCiRetriesPerRound: 1, maxNoProgressRounds: 2 },
+        verification: { localCommand: "true", ciCommand: null, timeoutMs: 30000 },
+        execution: { space: "goal-drive-test", workerCapabilities: [], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 },
+      }),
+      now: T0,
+    });
+    const incompleteEngine = makeEngine("还没做好\nRESULT: incomplete\nREASON: tests failing");
+    const i1 = await driveGoal({ store, goalId: "g-incomplete", workEngine: incompleteEngine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0, autoExecute: true });
+    // Agent-declared incomplete is a logical local failure (not harness_blocked):
+    // autoExecute keeps retrying until maxLocalAttemptsPerRound=3 is exhausted.
+    assert.equal(i1.goalStatus, "paused");
+    assert.equal(i1.pauseReason, "local_attempts_exhausted");
+    assert.equal(i1.actions.filter((a) => a.action === "round_event" && a.eventType === "local_attempt_failed").length, 3);
+    assert.equal(i1.actions.some((a) => a.action === "waiting_harness"), false);
+    const incTask = incompleteEngine.get("goal-g-incomplete-r1-a1-c0");
+    assert.equal(incTask.failureClass, "agent_incomplete");
+    const incView = await getGoalView({ store, goalId: "g-incomplete", now: T0 + 100 });
+    assert.equal(incView.stats.localAttempts, 3);
+    assert.equal(incView.rounds[0].events.filter((e) => e.type === "local_attempt_failed").length, 3);
+  } finally {
+    await store.close?.();
+  }
+});
+
+test("drive autoExecute recovers an expired working lease as infra_failed and retries as harness_blocked", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  try {
+    const repo = fs.mkdtempSync(path.join(TMP, "stale-"));
+    const calls = [];
+    const wstore = createWorkStore({ backend: "memory" });
+    const executor = createSessionHarnessExecutor({
+      name: "harness",
+      openSession: async (task) => {
+        calls.push({ taskId: task.id, sessionKey: task.card.input.sessionKey });
+        return {
+          harness: "fake",
+          session: {
+            async turn() { return { text: "ok\nRESULT: done\nREASON: ok", stopReason: "end_turn" }; },
+            async stop() {},
+          },
+        };
+      },
+    });
+    const engine = createWorkEngine({ store: wstore, space: "goal-drive-test", holder: "drive-test", capabilities: [], executors: [executor] });
+    await declareGoal({
+      store,
+      contract: goalContract("g-stale", {
+        verification: { localCommand: "true", ciCommand: "true", timeoutMs: 30000 },
+        execution: { space: "goal-drive-test", workerCapabilities: [], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 },
+      }),
+      now: T0,
+    });
+    // First pass only declares (autoExecute false), then simulate a worker that died mid-turn.
+    const d0 = await driveGoal({ store, goalId: "g-stale", workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0, autoExecute: false });
+    assert.equal(d0.actions.some((a) => a.action === "declare_work"), true);
+    const raw = wstore.getTask("goal-g-stale-r1-a1-c0");
+    raw.state = "working";
+    raw.leaseHolder = "dead-worker";
+    raw.leaseExpiresAt = new Date(T0 + 60_000).toISOString();
+    raw.runs = 1;
+    wstore.putTask(raw);
+
+    // Re-run after lease expiry: recover stale → infra_failed → harness_blocked (h1) without burning attempts.
+    const d1 = await driveGoal({ store, goalId: "g-stale", workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 + 120_000, autoExecute: true });
+    assert.equal(d1.actions.some((a) => a.action === "recover_stale_work"), true);
+    const waiting = d1.actions.find((a) => a.action === "waiting_harness");
+    assert.ok(waiting, "stale worker_lost is treated as infra failure waiting, not a logical attempt failure");
+    assert.equal(waiting.failureClass, "infra_failed");
+    assert.equal(waiting.nextTaskId, "goal-g-stale-r1-a1-c0-h1");
+    assert.equal(waiting.localAttempts, 1);
+    const staleTask = engine.get("goal-g-stale-r1-a1-c0");
+    assert.equal(staleTask.failureClass, "infra_failed");
+    assert.equal(engine.get("goal-g-stale-r1-a1-c0-h1"), null);
+
+    // Next pass declares h1 and completes.
+    const d2 = await driveGoal({ store, goalId: "g-stale", workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 + 180_000, autoExecute: true });
+    assert.equal(d2.goalStatus, "completed");
+    assert.equal(calls.some((c) => c.taskId === "goal-g-stale-r1-a1-c0-h1" && c.sessionKey === "goal:g-stale"), true);
+  } finally {
+    await store.close?.();
+  }
+});
+
+test("spawned facet goal drive --harness doubao-acp --auto-continue: quota wait auto-resumes h1 with same goal session and completes", { skip: !pgAvailable }, () => {
+  const rootDir = fs.mkdtempSync(path.join(TMP, "cli-acp-root-"));
+  const home = path.join(rootDir, "home");
+  const repo = path.join(rootDir, "repo");
+  fs.mkdirSync(home, { recursive: true });
+  fs.mkdirSync(repo, { recursive: true });
+  const quotaFlag = path.join(rootDir, "quota-once.flag");
+  const acpLog = path.join(rootDir, "acp.log");
+  const goalId = `cli-acp-auto-${Date.now().toString(36)}`;
+  const goalFile = path.join(rootDir, "goal.json");
+  fs.writeFileSync(goalFile, JSON.stringify(goalContract(goalId, {
+    space: "cli-acp-space",
+    verification: { localCommand: "true", ciCommand: "true", timeoutMs: 30000 },
+    execution: {
+      space: "cli-acp-space",
+      workerCapabilities: [],
+      allowedHarnesses: ["doubao-acp"],
+      maxTokens: 5000,
+      deadlineSeconds: 300,
+    },
+  })));
+  const FAKE_AGENT = path.join(REPO_ROOT, "scripts/lib/dsh-contracts/fake-acp-agent.mjs");
+  const spec = JSON.stringify({
+    command: process.execPath,
+    args: [FAKE_AGENT, "--mode=normal"],
+    harness: "doubao-acp",
+    env: { FAKE_ACP_QUOTA_ONCE_FILE: quotaFlag, FAKE_ACP_LOG: acpLog },
+  });
+  const env = {
+    ...process.env,
+    FACET_GOAL_DATABASE_URL: testUrl,
+    FACET_WORK_ACP_SPEC: spec,
+    FACET_ROOT: rootDir,
+    HOME: home,
+    FACET_HOME: home,
+  };
+  const run = (...args) => spawnSync(process.execPath, [CLI, "goal", ...args], { cwd: REPO_ROOT, env, encoding: "utf8" });
+  let res = run("declare", "--file", goalFile);
+  assert.equal(res.status, 0, res.stderr);
+  res = run("drive", "--goal", goalId, "--repo", repo, "--packs-dir", PACKS_DIR,
+    "--harness", "doubao-acp", "--auto-continue", "--harness-cooldown-ms", "5",
+    "--harness-retry-max-attempts", "1", "--harness-max-waits", "2", "--max-steps", "20",
+    "--work-backend", "memory");
+  assert.equal(res.status, 0, res.stderr);
+  const out = JSON.parse(res.stdout.trim().split(/\r?\n/).pop());
+  assert.equal(out.ok, true, JSON.stringify(out));
+  assert.equal(out.goalStatus, "completed", JSON.stringify(out.actions));
+  const waiting = out.actions.find((a) => a.action === "waiting_harness");
+  assert.ok(waiting, "harness_blocked wait was recorded");
+  assert.equal(waiting.failureClass, "quota_exhausted");
+  assert.equal(waiting.localAttempts, 1);
+  assert.ok(out.actions.some((a) => a.action === "declare_work" && a.taskId === `${waiting.nextTaskId}`));
+  assert.equal(out.autoContinue.cycles, 2);
+  assert.equal(out.autoContinue.waits, 1);
+  assert.equal(out.stats.localAttempts, 1, "quota wait never consumed the logical local attempt");
+  const logLines = fs.readFileSync(acpLog, "utf8").trim().split(/\r?\n/).map((l) => JSON.parse(l));
+  const prompts = logLines.filter((e) => e.event === "session/prompt");
+  assert.equal(prompts.length, 2, "one prompt on the failed task + one on h1");
+  assert.match(prompts[1].text, /额度\/限流\/基础设施中断/);
+  assert.match(prompts[1].text, /RESULT: done \| blocked \| incomplete \| failed/);
+  assert.equal(prompts[0].sessionId !== null, true);
+  assert.equal(prompts[1].sessionId !== null, true);
 });

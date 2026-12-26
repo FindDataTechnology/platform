@@ -61,7 +61,7 @@ export const GOAL_USAGE = [
   "  status --goal <id>       紧凑状态（适合巡检/脚本）",
   "  tick --goal <id>         推进一拍：选最高分候选开 round，或给出暂停/完成决策",
   "  event --goal <id> --type <type> [--note <text>]",
-  "      type = local_attempt_failed | local_green | ci_red | ci_green | abandon | pause",
+  "      type = local_attempt_failed | local_green | ci_red | ci_green | harness_blocked | agent_blocked | abandon | pause",
   "      记录本地收敛/CI 反馈事件（CI 红会回到 local_converging，超过预算则暂停）。",
   "  pause --goal <id> [--note <text>]",
   "  resume --goal <id>",
@@ -75,16 +75,22 @@ export const GOAL_USAGE = [
   "        [--space <name>] [--project <id>] [--node <id>] [--role <r>] [--packs-dir <dir>]",
   "        [--artifact-tenant <id>] [--local-command <cmd>] [--ci-command <cmd>] [--timeout-ms N]",
   "        [--work-url <postgres-url>] [--work-dir <dir>] [--work-backend <backend>]",
-  "        [--no-dispatch] [--no-ci] [--max-steps N]",
+  "        [--no-dispatch] [--no-ci] [--max-steps N] [--harness <lane>]",
+  "        [--auto-continue] [--harness-cooldown-ms N] [--harness-max-waits N]",
+  "        [--harness-retry-max-attempts N] [--harness-retry-base-ms N] [--harness-retry-max-delay-ms N]",
   "        驱动一拍：可选先扫描加候选 → tick 开 round → 派生 work 任务并回填",
   "        独立本地/CI 验证事件；声明 artifacts 时自动登记产出物并执行 artifact 门禁。",
   "        artifacts 未达到要求状态不会停机完成；评审/新鲜度缺口会自动转成下一轮候选。",
+  "        --harness <lane> 时直连 ACP 持久会话执行 work 卡；额度/限流/基础设施中断",
+  "        记 harness_blocked，不消耗 localAttempts，重试仍复用同一 goal:<goalId> 会话。",
+  "        --auto-continue 在 harness_blocked 后按冷却时间自动续跑（同一进程内）。",
   "",
   "common options: --url <postgres-url>   覆盖 PG 目标（默认 FACET_GOAL_DATABASE_URL 或共享 TIDE_PG_* 的 facet 库）",
 ].join("\n");
 
 const BOOLEAN_FLAGS = new Set([
   "json", "help", "scan", "dry-run", "no-dispatch", "no-ci", "no-blueprints", "no-changes", "no-artifacts",
+  "auto-continue", "watch",
 ]);
 
 function parseGoalArgs(argv) {
@@ -250,6 +256,10 @@ async function runGoalDrive({ store, flags, deps = {} }) {
     ["space", "space"], ["project", "project"], ["node", "node"], ["role", "role"],
     ["packs-dir", "packsDir"], ["local-command", "localCommand"], ["ci-command", "ciCommand"],
     ["timeout-ms", "timeoutMs"], ["repo", "repo"], ["artifact-tenant", "artifactTenant"],
+    ["harness-cooldown-ms", "harnessCooldownMs"], ["harness-max-waits", "harnessMaxWaits"],
+    ["harness-retry-max-attempts", "harnessRetryMaxAttempts"],
+    ["harness-retry-base-ms", "harnessRetryBaseMs"],
+    ["harness-retry-max-delay-ms", "harnessRetryMaxDelayMs"],
   ];
   for (const [from, to] of mapping) {
     if (flags[from] !== undefined) driveFlags[to] = flags[from];
@@ -308,22 +318,58 @@ async function runGoalDrive({ store, flags, deps = {} }) {
       scanChanges: !flags["no-changes"],
     };
     const maxSteps = parseIntFlag(flags["max-steps"], "max-steps", { min: 1, max: 100, fallback: 12 });
-    const result = await driveGoal({
-      store,
-      goalId,
-      workEngine,
-      repoRoot,
-      flags: driveFlags,
-      scan,
-      scanOptions,
-      dispatch: !flags["no-dispatch"],
-      runCi: !flags["no-ci"],
-      env: process.env,
-      maxSteps,
-      artifactStore,
-      artifactTenant,
-      autoExecute: Boolean(harness),
-    });
+    const autoContinue = Boolean(flags["auto-continue"] || flags.watch);
+    const maxWaitCalls = config.harnessMaxWaits ?? 8;
+    const maxCycles = Math.max(1, maxWaitCalls + 4);
+    const sleep = typeof deps.sleep === "function"
+      ? deps.sleep
+      : (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    let result = null;
+    const allActions = [];
+    let cycles = 0;
+    let waits = 0;
+    for (;;) {
+      cycles += 1;
+      result = await driveGoal({
+        store,
+        goalId,
+        workEngine,
+        repoRoot,
+        flags: driveFlags,
+        scan: scan && cycles === 1,
+        scanOptions,
+        dispatch: !flags["no-dispatch"],
+        runCi: !flags["no-ci"],
+        env: process.env,
+        maxSteps,
+        artifactStore,
+        artifactTenant,
+        autoExecute: Boolean(harness),
+      });
+      if (Array.isArray(result.actions)) allActions.push(...result.actions);
+      if (!autoContinue || result.goalStatus !== "active") break;
+      const last = result.actions.length ? result.actions[result.actions.length - 1] : null;
+      if (last?.action === "waiting_harness") {
+        if (last.retryable === false) break;
+        if (waits >= maxWaitCalls || cycles >= maxCycles) {
+          result = { ...result, autoContinue: { cycles, waits, exhausted: true, reason: "harness_max_waits" } };
+          break;
+        }
+        waits += 1;
+        const delayMs = Number(last.retryAfterMs ?? config.harnessCooldownMs) || 0;
+        await sleep(Math.max(0, Math.min(3_600_000, delayMs)));
+        continue;
+      }
+      if (last?.action === "step_limit" && cycles < maxCycles) continue;
+      break;
+    }
+    if (cycles > 1) {
+      result = {
+        ...result,
+        actions: allActions,
+        autoContinue: { ...(result.autoContinue ?? {}), cycles, waits },
+      };
+    }
     return result;
   } finally {
     try { await artifactStore?.close?.(); } catch { /* best-effort close */ }

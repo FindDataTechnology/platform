@@ -27,10 +27,13 @@
 //     timing-dependent.
 
 import { createInterface } from "node:readline";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, existsSync, writeFileSync } from "node:fs";
 
 const mode = (process.argv.find((a) => a.startsWith("--mode=")) || "--mode=normal").slice("--mode=".length);
 const REPLY = process.env.FAKE_ACP_REPLY || "fake acp ok";
+// Test-only: when set, the first session/prompt answers a quota notice wrapped
+// in end_turn (the provider behavior Goal Loop must classify as quota_exhausted).
+const QUOTA_ONCE_FILE = process.env.FAKE_ACP_QUOTA_ONCE_FILE || null;
 // Test observability (tide-v2 ACPTaskRunner): when set, append one JSON line
 // per session/new and session/prompt so a parent test can count sessions and
 // verify the cwd/prompt that actually reached the wire.
@@ -145,6 +148,13 @@ async function handle(msg) {
         // cancel-park mode: wait only for cancel, never timeout — makes the
         // test signal-driven instead of timing-dependent.
         if (mode === "cancel-park") return;
+        if (QUOTA_ONCE_FILE && !existsSync(QUOTA_ONCE_FILE)) {
+          try { writeFileSync(QUOTA_ONCE_FILE, "1"); } catch { /* test-only */ }
+          parked.delete(sessionId);
+          out({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "今日额度已用完，请稍后重试" } } } });
+          resolve("end_turn");
+          return;
+        }
         setTimeout(() => {
           if (!parked.has(sessionId)) return; // already cancelled
           parked.delete(sessionId);

@@ -92,6 +92,26 @@
 - **HTTP `facet/goal-routes.js`**：`registerGoalRoutes` 支持 `createArtifactStore / artifactTenant / baseDir`；`GET /api/goal/loops` 在有声明时按需计算 gate 摘要，`GET /api/goal/loops/:goalId` 返回完整 `artifactGate`。
 - **观测看板 `facet/web/public/observability.html`**：Goal Loop 表格新增“产出物门禁”列，展示 `达标/声明 ✓`、待评审/发布数、缺口数、未检查数；说明文案更新为“证据候选 → 本地 round → CI → Artifact 门禁”。
 
+## ACP 回合结束判定与中断恢复
+
+ACP 的 `end_turn` 不等于任务成功，也不等于任务失败。Goal Loop 对每个 work 任务证据做失败分类（`work evidence.execution.failureClass`、任务字段 `failureClass / failureRetryable / failureReason`）：
+
+| failureClass | 典型来源 | 是否消耗 `localAttempts` | 处理 |
+|---|---|---|---|
+| `quota_exhausted` | `stopReason` 含 quota/rate_limited/usage_limit/429，或 `end_turn` 文本命中额度提示（如“今日额度已用完，请稍后重试”） | 否 | `harness_blocked`，保持 round `local_converging` / goal `active`，保留同一 `goal:<goalId>` 会话等待后续跑 |
+| `infra_failed` | timeout / max_tokens / overloaded / unavailable / worker_lost / 401/403/auth/MCP 错误 | 否（可重试的 infra） | 同上；不可重试的 auth 类停止自动续跑并如实等待 |
+| `cancelled` | `stopReason=cancelled` | 否 | 记录 `harness_blocked`，`retryable=false`，不自动重试 |
+| `agent_blocked` | ACP 明确收尾 `RESULT: blocked` + `REASON:` | 否 | 记录 `agent_blocked` 并暂停 goal（`pauseReason=agent_blocked`），等待人/上游处理 |
+| `agent_incomplete` | ACP 明确收尾 `RESULT: incomplete` / `failed`，或 `refusal / safety / unknown` | 是 | 记录 `local_attempt_failed`，在预算内开下一次尝试 |
+| `agent_failed` | 未声明或未分类的普通回合失败 | 是 | 记录 `local_attempt_failed` |
+
+- **不重做已完成工作**：等待重试用新 work 任务 id `...-h<N>`（`execution.harnessRetries`）并复用同一持久会话 `goal:<goalId>`；prompt 提示上一轮是额度/限流/基础设施中断而非任务失败，要求基于已改动继续。
+- **结构化收尾约定（辅助，不替代验证）**：round prompt 要求 ACP 在输出末尾写 `RESULT: done|blocked|incomplete|failed` 与可选 `REASON:`。该声明只用于区分“未完成/阻塞”与普通失败，完成与否仍由独立本地验证、CI 与 Artifact 门禁判定。
+- **快速模式自动续跑**：`--auto-continue`（可配 `--watch`）在 `waiting_harness` 后按 `retryAfterMs` / cooldown 等待再 `drive`，直到完成、暂停、达到 `--harness-max-waits`（默认 8）或 `retryable=false`；返回 `autoContinue: { cycles, waits, exhausted, reason }` 并汇总所有周期动作。
+- **进程中断恢复**：`drive --harness` 自动执行遇到 `working/leased` 且租约过期的任务时调用 `workEngine.recoverStale(now)`，记录 `recover_stale_work` 并以 `infra_failed/retryable=true` 进入等待重试，而不是当作 agent 失败消耗预算。
+- **可调项**：`--harness-cooldown-ms`、`--harness-max-waits`、`--harness-retry-max-attempts`、`--harness-retry-base-ms`、`--harness-retry-max-delay-ms`，或 env `FACET_GOAL_HARNESS_COOLDOWN_MS / MAX_WAITS / RETRY_MAX_ATTEMPTS / RETRY_BASE_MS / RETRY_MAX_DELAY_MS`。
+- **测试**：`test/facet-harness-failure-classes.test.mjs` 覆盖分类矩阵、额度文本、`RESULT/REASON` 解析与执行器；`test/facet-goal-loop-drive-pg.test.mjs` 覆盖 quota 等待续跑、blocked/incomplete、stale 租约恢复与 spawned CLI `--auto-continue` 端到端。
+
 ## 共享新鲜度探测
 
 `lib/artifact-freshness.js` 抽出 `probeArtifactPath(filePath, { baseDir })`，供 `facet/artifact-routes.js` 与 `lib/goal-loop-artifacts.js` 共用；保持 Artifact 纯核心不依赖文件系统。
@@ -102,7 +122,7 @@
 node --test lib/goal-loop.test.mjs lib/goal-loop-scanner.test.mjs lib/goal-loop-artifacts.test.mjs \
   facet/goal-routes.test.mjs lib/artifact-ledger.test.mjs facet/artifact-routes.test.mjs \
   facet/cli/artifact-commands.test.mjs test/artifact-goal-loop-drive-pg.test.mjs \
-  test/facet-goal-loop-drive-pg.test.mjs
+  test/facet-goal-loop-drive-pg.test.mjs test/facet-harness-failure-classes.test.mjs
 ```
 
 覆盖：
