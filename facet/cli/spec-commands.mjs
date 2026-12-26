@@ -15,6 +15,8 @@
 //   facet spec memory reject --id <candidateId> [--reason <text>]
 //   facet spec memory entries [--project <id>] [--scope <scope>] [--status active|superseded|expired|all]
 //   facet spec memory feedback --entry <entryId> --outcome used|success|contradicted [--evidence <ref>]
+//   facet spec memory review --entry <entryId> --decision keep|pin|unpin|expire [--note <text>]
+//   facet spec memory reviews [--entry <entryId>] [--decision <d>] [--limit N]
 //   facet spec memory health
 //   facet spec memory context [--tenant <t>] [--project <p>] [--scope <s>] [--harness <h>]
 //                             [--role <r>] [--token-budget N] [--format json|md]
@@ -74,6 +76,8 @@ export const SPEC_USAGE = [
   "  memory reject --id <candidateId> [--reason <text>]",
   "  memory entries [--project <id>] [--scope <scope>] [--status active|superseded|expired|all]",
   "  memory feedback --entry <entryId> --outcome used|success|contradicted [--evidence <ref>]",
+  "  memory review --entry <entryId> --decision keep|pin|unpin|expire [--note <text>] [--actor <who>] [--tenant <id>]",
+  "  memory reviews [--tenant <id>] [--entry <entryId>] [--decision keep|pin|unpin|expire] [--limit N]",
   "  memory maintenance [--tenant <id>] [--project <id>] [--scope <scope>] [--apply] [--stale-days N] [--max-age-days N] [--max-contradictions N] [--min-confidence X]",
   "  memory maintenance-runs [--tenant <id>] [--project <id>] [--scope <scope>] [--limit N]",
   "  memory health [--tenant <id>]",
@@ -404,6 +408,37 @@ async function cmdMemory(flags, positional) {
     return withStore({ url: flags.url ?? null }, async (store) => {
       const result = await store.recordMemoryFeedback({ entryId, outcome: flags.outcome, evidenceRef: flags.evidence ?? null, actor: flags.actor ?? "cli" });
       out({ ok: true, schema: "harness-layer-cli/1", ...result });
+      return 0;
+    });
+  }
+  if (sub === "review") {
+    const entryId = flags.entry ?? flags.id ?? positional[1];
+    const decision = flags.decision ?? flags.action ?? positional[2];
+    if (!entryId || !decision) throw Object.assign(new Error("review 需要 --entry <entryId> --decision keep|pin|unpin|expire"), { code: "USAGE" });
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const result = await store.reviewMemoryEntry({
+        entryId,
+        decision,
+        tenantId: flags.tenant ?? null,
+        actor: flags.actor ?? "cli",
+        note: flags.note ?? flags.reason ?? "",
+      });
+      out({ ok: true, schema: "harness-layer-cli/1", ...result });
+      return 0;
+    });
+  }
+  if (sub === "reviews") {
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const [reviews, activeEntries] = await Promise.all([
+        store.listMemoryReviews({
+          tenantId: flags.tenant ?? null,
+          entryId: flags.entry ?? null,
+          decision: flags.decision ?? null,
+          limit: Number(flags.limit ?? 50),
+        }),
+        store.listMemoryEntries({ tenantId: flags.tenant ?? null, status: "active", limit: 2000 }),
+      ]);
+      out({ ok: true, schema: "harness-layer-cli/1", pinned: activeEntries.filter((e) => e.pinned).length, reviews });
       return 0;
     });
   }

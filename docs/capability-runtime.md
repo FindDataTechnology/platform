@@ -168,3 +168,12 @@ node scripts/probe-acp-session-load.mjs
 - 存储 `lib/harness-layer-store.js`：`harness_memory_entries` 追加 `expired_at/expire_reason`、新增 `harness_memory_maintenance_runs`；`recordMemoryUsage` 首次成功回执同步 `success_count+1` 并刷新 `last_verified_at`；`planMemoryMaintenance/runMemoryMaintenance/listMemoryMaintenanceRuns`，默认 dry-run、显式 apply 仅状态迁移不删除行，过期条目退出 active `memoryContextPack`；跨租户/项目/scope 隔离。
 - 可见面：HTTP `GET/POST /api/harness/memory/maintenance` 与 `/runs`、overview `memory.maintenance`；CLI `facet spec memory maintenance [--apply/--stale-days/--max-age-days/--max-contradictions/--min-confidence]` 与 `maintenance-runs`；看板 `observability.html#harness-layer` 记忆维护 pill/卡片/维护动作表。
 - 测试：`node --test test/memory-maintenance.test.mjs test/memory-maintenance-pg.test.mjs facet/observability-html.test.mjs`；真实运行烟测覆盖 3 轮 runtime 复用成功计数、矛盾维护 dry-run/apply 与过期退出上下文包。
+
+
+## 9. 第六轮：记忆评审与固定生命周期（`memory-review/1`，2026-12-26）
+
+- 纯核心 `lib/memory-review.js`：`memory-review/1` 的 `keep/pin/unpin/expire` 决策与 `mrev:<sha1[:20]>` 审计 ID；仅 active 条目可评审，跨租户/缺失/非 active 显式报错；`keep` 只刷新审查字段不虚增复用计数，`pin/unpin` 维护固定保护，`expire` 迁移 `review:manual` 并保留行。
+- 存储 `lib/harness-layer-store.js`：`harness_memory_entries` 追加 pinned/reviewed 列，新增 append-only `harness_memory_reviews`；`reviewMemoryEntry` 事务内 `FOR UPDATE` + 幂等 `ON CONFLICT`（`duplicate=true`），`listMemoryReviews` 支持 tenant/project/entry/decision 过滤。
+- 维护策略 `lib/memory-maintenance.js` 与上下文包 `lib/harness-memory-contract.js`：pinned 条目免自动过期、矛盾转 `pinned_contradicted` review；`reviewedAt` 计入活动且从未复用过期需同时满足 age/idle 门槛；上下文包 pinned 优先并携带 `pinned` 标记。
+- 可见面：HTTP `GET/POST /api/harness/memory/reviews`、overview `memory.reviews`、CLI `facet spec memory review|reviews`、看板 `#harness-layer` 记忆评审/固定 pill、卡片、评审表。
+- 测试：`node --test test/memory-review.test.mjs test/memory-review-pg.test.mjs facet/observability-html.test.mjs`；真实运行烟测覆盖 HTTP/CLI keep/pin/unpin/expire、pinned 矛盾计划与看板渲染。

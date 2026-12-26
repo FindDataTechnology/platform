@@ -1,0 +1,44 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-memory-review
+    files:
+      - lib/memory-review.js
+      - lib/memory-maintenance.js
+      - lib/harness-memory-contract.js
+      - lib/harness-layer-store.js
+    acceptance:
+      - id: memory-review-store-green
+        kind: command-succeeds
+        command: node --test test/memory-review.test.mjs test/memory-review-pg.test.mjs
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-memory-review
+    files:
+      - facet/harness-routes.js
+      - facet/cli/spec-commands.mjs
+      - facet/web/public/observability.html
+    acceptance:
+      - id: memory-review-surface-green
+        kind: command-succeeds
+        command: node --test test/memory-review-pg.test.mjs facet/observability-html.test.mjs
+    cls: codeable
+  - id: "2.1"
+    kind: docs
+    role: tide-implementer
+    change: facet-memory-review
+    files:
+      - docs/spec-driven-harness.md
+      - docs/capability-runtime.md
+      - docs/multi-harness-memory.md
+      - product-blueprints/long-term-collaboration.yaml
+      - openspec/changes/archive/2026-12-26-facet-memory-review/harness-contract.yaml
+      - openspec/changes/archive/2026-12-26-facet-memory-review/acceptance.yaml
+    acceptance:
+      - id: memory-review-contract-audit-green
+        kind: command-succeeds
+        command: node scripts/tide-audit-contract.mjs --blueprint long-term-collaboration --ledger --strict
+    cls: codeable

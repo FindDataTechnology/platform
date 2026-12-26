@@ -151,6 +151,14 @@ non_goals_acknowledged: true
 - 可见面：HTTP `GET/POST /api/harness/memory/maintenance`、`GET /api/harness/memory/maintenance/runs`、overview `memory.maintenance`（plan/lastRun/runs）；CLI `facet spec memory maintenance [--apply]` / `maintenance-runs`；看板 `#harness-layer` 记忆维护 pill/卡片/维护动作表。
 - 测试：`test/memory-maintenance.test.mjs`（纯策略 4 项）、`test/memory-maintenance-pg.test.mjs`（真实 PG store、dry-run/apply、过期退出上下文包、HTTP/CLI/overview 2 项）；扩展 `facet/observability-html.test.mjs`、`test/harness-contract-gate.test.mjs`、`test/harness-spec-cli.test.mjs`。
 
+## 11. 记忆评审与固定生命周期（`memory-review/1`）
+
+- 纯核心 `lib/memory-review.js`：`normalizeMemoryReviewInput` 校验 `entryId` 与 `keep|pin|unpin|expire` 决策；`planMemoryReview` 仅允许 active 条目并输出确定性迁移（`keep` 刷新 `reviewed_at/reviewed_by/review_note` 不虚增 used/success；`pin` 置 `pinned=true/pinned_at/pinned_by`；`unpin` 清除固定字段；`expire` 迁移 `status=expired`、`expire_reason=review:manual` 并清除固定）；`buildMemoryReviewId` 生成确定性 `mrev:<sha1[:20]>` 审计 ID；非 active/缺失/跨租户分别显式报错。
+- PG 持久化：`harness_memory_entries` 追加 `pinned/pinned_at/pinned_by/reviewed_at/reviewed_by/review_note`；新增 append-only `harness_memory_reviews`（含 from/to 状态、pinned 前后、actor/note）；`reviewMemoryEntry` 在事务内 `FOR UPDATE` 迁移并 `ON CONFLICT DO NOTHING` 幂等（`duplicate=true`），不删除或改写正文；`listMemoryReviews` 支持 tenant/project/entry/decision 过滤。
+- 维护与上下文包：pinned active 条目不被自动维护过期（老/低置信/闲置仍 keep），矛盾反馈升级为 `review`/`pinned_contradicted`；`reviewedAt` 计入活动且 `never_reused_stale` 需同时满足 age 与 idle ≥ maxAgeDays（keep 后重算陈旧窗口，unpin 后恢复可过期）；`memoryContextPack` 将 pinned 条目优先排序并暴露 `citation.pinned`。
+- 可见面：`GET/POST /api/harness/memory/reviews`（匿名 401、非法决策 400、跨租户 404）、overview `memory.reviews`（schema/pinned/total/recent/lastReview）、CLI `facet spec memory review|reviews`、看板 `#harness-layer` 记忆评审/固定 pill、卡片与评审表、维护表 pinned 标记。
+- 测试：`test/memory-review.test.mjs`、`test/memory-review-pg.test.mjs`（真实 PG + HTTP + CLI + overview + 维护保护生命周期）、`facet/observability-html.test.mjs`、契约门禁/CLI 计数测试。
+
 ## 相关
 
 - 统一 capability 与运行时沙箱装配、可恢复 ACP 会话：`docs/capability-runtime.md`（`runtime-assembly/1`、`facet spec runtime`、`harness_runtime_assemblies`）。

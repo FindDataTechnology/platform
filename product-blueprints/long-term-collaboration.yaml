@@ -20,7 +20,7 @@
 # 每条故事保持 status=ready 且暂不挂 change，Goal Loop 扫描即可作为自迭代候选。
 
 schema: product-blueprint/v1
-version: 18
+version: 19
 updated: 2026-12-26
 
 vision: >-
@@ -960,6 +960,76 @@ user_stories:
         when: 运行 node --test test/memory-maintenance-pg.test.mjs facet/observability-html.test.mjs，并调用 HTTP/CLI/overview 读面
         then: 匿名访问维护接口 401；GET 维护返回 memory-maintenance/1 计划与 runs；POST 默认 dry-run、显式 apply 过期并返回 expiredEntryIds；overview.memory.maintenance 返回 plan/lastRun/runs；CLI memory maintenance（--apply/策略 flags）与 maintenance-runs JSON 与 PG 一致；observability.html 展示记忆维护 pill、卡片与维护动作表格（expire/review、原因、复用反馈、年龄/空闲）
 
+  - id: us-collab-memory-review
+    title: 记忆评审与固定（pin/keep/expire/unpin）生命周期闭环
+    as_a: r-agent
+    i_want: 维护计划与人工/智能体评审形成闭环：对 active 记忆显式执行 keep 刷新校验时间、pin 固定为长期规则、unpin 解除保护或 expire 人工过期，每次决策都留 append-only 审计；被固定的记忆不被自动维护过期，但矛盾证据仍会升级为待评审，并在上下文包中优先携带 pinned 标记
+    so_that: Multi-Harness 的持久记忆层不会在“自动过期”与“永不清理”之间二选一，而是把维护建议交给可审计的评审决策，使长期规则、一次性经验和矛盾记忆各有明确的保护/淘汰路径
+    status: ready
+    roles:
+      - r-agent
+      - r-operator
+      - r-enterprise-admin
+    harness_contract:
+      required_capabilities:
+        - cap.memory-review-core
+        - cap.memory-review-store
+        - cap.memory-pin-protection
+        - cap.memory-review-surface
+      boundaries:
+        - 只有 active 条目可评审；keep/pin/unpin/expire 四种决策的迁移与审计记录确定且不可物理删除条目或改写正文
+        - keep 只刷新 reviewed_at/reviewed_by/review_note（不虚增 used_count/success_count）；pin 保护条目不被维护自动过期，但矛盾证据仍暴露为 review（pinned_contradicted），需人工 keep/unpin/expire
+        - expire 为人工显式过期（status=expired、expired_at、expire_reason=review:manual）；评审记录 append-only 持久化到共享 PG harness_memory_reviews 并可按 tenant/entry/decision 查询
+        - pinned 记忆在上下文包中优先排序并携带 pinned 标记；未固定条目排序与既有行为不变
+        - 评审严格按 tenant 隔离（跨租户返回不可见）；读不到时显式报错，不伪造 0
+      legacy_touchpoints:
+        - id: legacy-harness-memory-contract
+          path: lib/harness-memory-contract.js
+          risk: 既有候选规范化/上下文包/卫生与复用评估口径不变；仅追加 normalizeMemoryEntry 评审字段、上下文包 pinned 优先排序与 citation.pinned 标记
+        - id: legacy-memory-maintenance
+          path: lib/memory-maintenance.js
+          risk: 既有 expire/review/keep 判定与 dry-run/apply 审计不变；仅在策略中追加 pinned 保护（矛盾转 pinned_contradicted review）与 reviewedAt 计入活动、从未复用过期需同时满足 idle 阈值
+        - id: legacy-harness-layer-store
+          path: lib/harness-layer-store.js
+          risk: 既有 harness_memory_entries/candidates/receipts/usage/maintenance 读写与反馈口径兼容；只追加 pinned/reviewed 列、harness_memory_reviews 表与 reviewMemoryEntry/listMemoryReviews，不改变既有反馈与过期语义
+        - id: legacy-harness-routes
+          path: facet/harness-routes.js
+          risk: 既有 /api/harness/memory/* 与 overview 字段语义不变；只追加 GET/POST /api/harness/memory/reviews 与 overview.memory.reviews
+        - id: legacy-spec-cli
+          path: facet/cli/spec-commands.mjs
+          risk: 既有 memory 子命令输出兼容；只追加 memory review / memory reviews 子命令
+        - id: legacy-observability-harness
+          path: facet/web/public/observability.html
+          risk: 既有 #harness-layer 面板记忆候选/维护表格与显式读失败降级不变；只追加记忆评审/固定 pill、卡片、评审表与维护表 pinned 标记
+      invariants:
+        - id: inv-memory-review-decisions-active-only
+          text: 只有 active 条目可被评审；keep 仅刷新 reviewed_at 不虚增 used/success，pin/unpin 更新固定保护与审计，expire 只做状态迁移为 expired（review:manual）并保留行；同一评审幂等重放 duplicate=true
+        - id: inv-memory-pin-protects-auto-expiry
+          text: pinned active 条目不会进入自动维护 expire（老/低置信/闲置仍 keep），但存在矛盾反馈时进入 review（pinned_contradicted）等待人工决策；unpin 后恢复自动过期资格，keep 后从 reviewed_at 重新计算陈旧窗口
+        - id: inv-memory-review-audit-append-only
+          text: 每次评审决策都向共享 PG harness_memory_reviews 追加不可覆盖记录（review_id 确定性、含 from/to 状态、pinned 前后与 actor/note），可按 tenant/project/entry/decision 查询且不删除原始条目
+        - id: inv-memory-review-tenant-isolation
+          text: 评审读写严格按 tenant 隔离（跨租户条目返回 MEMORY_ENTRY_NOT_FOUND）；overview/CLI/HTTP 只返回当前租户数据，读不到时显式报错而非伪造空 0
+      non_goals:
+        - 本轮不做后台自动评审/自动 keep 或自动 apply，不做恢复 expired 条目或物理删除/正文重写
+        - 不新增独立数据库/SQLite 或第二套记忆存储，沿用共享 PG facet.harness_memory_* 表
+    links:
+      changes:
+        - facet-memory-review
+    acceptance:
+      - id: ac-memory-review-decisions
+        given: active 记忆条目与多租户环境（含已过期条目与其他租户条目）
+        when: 运行 node --test test/memory-review.test.mjs test/memory-review-pg.test.mjs 并执行 store reviewMemoryEntry
+        then: keep/pin/unpin/expire 产生确定状态迁移与审查字段，expired 条目不可再评审，跨租户条目不可见；keep 不虚增 used/success；每次决策 append-only 记录 harness_memory_reviews 并可按 entry/decision 查询、幂等重放 duplicate=true
+      - id: ac-memory-pin-protection
+        given: 老且从未复用的 pinned 记忆、被矛盾反馈的 pinned 记忆与 unpinned 对照条目
+        when: 运行纯策略与真实 PG 维护计划/apply 测试
+        then: pinned 条目不进入自动 expire（老/低置信仍 keep）；pinned 矛盾进入 review（pinned_contradicted）；unpin 后经过陈旧窗口恢复可过期；keep 刷新 reviewed_at 后从该时间重新计算陈旧窗口；上下文包 pinned 优先并带 pinned 标记
+      - id: ac-memory-review-surface
+        given: 真实共享 PG 与 Harness HTTP 路由、CLI、observability 看板
+        when: 运行 node --test test/memory-review-pg.test.mjs facet/observability-html.test.mjs，并调用 HTTP/CLI/overview
+        then: 匿名访问 reviews 401；POST reviews 返回 memory-review/1 并更新条目/审计；GET reviews 支持 entryId/decision 过滤并返回 pinned；overview.memory.reviews 返回 pinned/total/recent/lastReview，overview.memory.maintenance 计划标记 pinned；CLI memory review/reviews JSON 与 PG 一致；看板展示记忆评审/固定 pill、卡片与评审表及维护表 pinned 标记
+
 
 history:
   - version: 1
@@ -1017,3 +1087,6 @@ history:
   - version: 18
     date: 2026-12-26
     note: 新增第二十二条故事 us-collab-memory-maintenance 并挂载 change facet-memory-maintenance。落地记忆效果反馈与维护闭环：成功回合复用回执同步计入 success_count/last_verified_at；lib/memory-maintenance.js 确定性策略输出 expire/review/keep（矛盾主导/从未复用过期→expire；未验证矛盾/矛盾压力/低置信/陈旧空闲→review）；PG 新增 expired_at/expire_reason 与 harness_memory_maintenance_runs，默认 dry-run、显式 apply 仅状态迁移不删除并存审计；过期记忆退出上下文包；HTTP/CLI/overview/看板新增记忆维护读面与 apply 入口。
+  - version: 19
+    date: 2026-12-26
+    note: 新增第二十三条故事 us-collab-memory-review 并挂载 change facet-memory-review。落地记忆评审与固定生命周期：lib/memory-review.js 的 memory-review/1 决策（keep/pin/unpin/expire）纯核心与 mrev 确定性审计 id；PG harness_memory_entries 追加 pinned/reviewed 列与 append-only harness_memory_reviews 表、reviewMemoryEntry/listMemoryReviews；维护策略 pinned 保护（不自动过期，矛盾转 pinned_contradicted review）与 reviewedAt/空闲阈值；上下文包 pinned 优先并携带 pinned 标记；HTTP /api/harness/memory/reviews、overview.memory.reviews、CLI memory review/reviews 与看板记忆评审/固定 pill、卡片、评审表。

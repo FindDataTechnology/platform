@@ -203,13 +203,14 @@
       <span class="pill">能力候选 <b id="hl-capability-candidates">—</b></span>
       <span class="pill">记忆候选 <b id="hl-memory-candidates">—</b></span>
       <span class="pill">记忆维护 <b id="hl-memory-maintenance">—</b></span>
+      <span class="pill">记忆评审/固定 <b id="hl-memory-reviews">—</b></span>
       <span class="pill">记忆卫生 <b id="hl-hygiene">—</b></span>
       <span class="pill">跨 harness 一致 <b id="hl-recall">—</b></span>
       <span class="pill">待处理交互 <b id="hl-interactions">—</b></span>
       <span class="pill">运行装配 <b id="hl-runtime-assemblies">—</b></span>
       <span class="pill">运行执行 <b id="hl-runtime-executions">—</b></span>
       <span class="pill">检查点 <b id="hl-runtime-checkpoints">—</b></span></h2>
-    <div class="sub">来源 <code>GET /api/harness/overview</code>（harness-contract-audit/1 · capability-ledger/1 · capability-candidate/1 · memory-precipitation/1 · memory-maintenance/1 · harness-memory-contract/1 · perspective-ledger/1 · runtime-assembly/1）：规范驱动契约审计、可复用能力账本、AI 沉淀的能力候选（复用优先判重→显式晋升）、运行时自动沉淀的记忆候选（仅 pending→显式 accept）与记忆复用回执（成功回合同时计入 success/lastVerified）、记忆维护计划（默认 dry-run→显式 apply 过期并可审计）、跨 harness 记忆卫生/写回回执/同源召回、结构化智能体交互、能力层+记忆层持久化后的运行时沙箱装配；读不到时显式报错，不伪造 0。</div>
+    <div class="sub">来源 <code>GET /api/harness/overview</code>（harness-contract-audit/1 · capability-ledger/1 · capability-candidate/1 · memory-precipitation/1 · memory-maintenance/1 · memory-review/1 · harness-memory-contract/1 · perspective-ledger/1 · runtime-assembly/1）：规范驱动契约审计、可复用能力账本、AI 沉淀的能力候选（复用优先判重→显式晋升）、运行时自动沉淀的记忆候选（仅 pending→显式 accept）与记忆复用回执（成功回合同时计入 success/lastVerified）、记忆维护计划（默认 dry-run→显式 apply 过期并可审计）、记忆评审与固定（keep 刷新 reviewed_at / pin 防自动过期 / unpin 解除 / expire 人工过期，保留审计）、跨 harness 记忆卫生/写回回执/同源召回、结构化智能体交互、能力层+记忆层持久化后的运行时沙箱装配；读不到时显式报错，不伪造 0。</div>
     <div class="cards" id="harnessCards"></div>
     <div id="harnessContractTable"></div>
     <div id="harnessCapsTable"></div>
@@ -217,6 +218,7 @@
     <div id="harnessMemoryTable"></div>
     <div id="harnessMemoryCandidateTable"></div>
     <div id="harnessMemoryMaintenanceTable"></div>
+    <div id="harnessMemoryReviewTable"></div>
     <div id="harnessInteractionsTable"></div>
     <div id="harnessRuntimeTable"></div>
     <div id="harnessRuntimeExecTable"></div>
@@ -1198,10 +1200,10 @@ async function refreshCollabTrend() {
 }
 async function refreshHarnessLayer() {
   const errEl = $("harnesserr");
-  const pillIds = ["hl-contract-stories", "hl-open-failures", "hl-ready-caps", "hl-capability-candidates", "hl-memory-candidates", "hl-memory-maintenance", "hl-hygiene", "hl-recall", "hl-interactions", "hl-runtime-assemblies", "hl-runtime-executions", "hl-runtime-checkpoints"];
+  const pillIds = ["hl-contract-stories", "hl-open-failures", "hl-ready-caps", "hl-capability-candidates", "hl-memory-candidates", "hl-memory-maintenance", "hl-memory-reviews", "hl-hygiene", "hl-recall", "hl-interactions", "hl-runtime-assemblies", "hl-runtime-executions", "hl-runtime-checkpoints"];
   const reset = () => {
     for (const id of pillIds) { const el = $(id); if (el) el.textContent = "—"; }
-    for (const id of ["harnessCards", "harnessContractTable", "harnessCapsTable", "harnessCapCandidateTable", "harnessMemoryTable", "harnessMemoryCandidateTable", "harnessMemoryMaintenanceTable", "harnessInteractionsTable", "harnessRuntimeTable", "harnessRuntimeExecTable", "harnessRuntimeCheckpointTable"]) {
+    for (const id of ["harnessCards", "harnessContractTable", "harnessCapsTable", "harnessCapCandidateTable", "harnessMemoryTable", "harnessMemoryCandidateTable", "harnessMemoryMaintenanceTable", "harnessMemoryReviewTable", "harnessInteractionsTable", "harnessRuntimeTable", "harnessRuntimeExecTable", "harnessRuntimeCheckpointTable"]) {
       const el = $(id); if (el) el.innerHTML = "";
     }
   };
@@ -1231,12 +1233,18 @@ async function refreshHarnessLayer() {
     const memMaintSummary = memMaintPlan.summary || {};
     const memMaintActions = Array.isArray(memMaintPlan.actions) ? memMaintPlan.actions : [];
     const maintLast = memMaint.lastRun ? `${memMaint.lastRun.dryRun ? "dry-run" : "apply"} @ ${memMaint.lastRun.createdAt ? new Date(Number(memMaint.lastRun.createdAt)).toLocaleString() : "—"}` : "—";
+    const memReviews = mem.reviews || {};
+    const memReviewRows = Array.isArray(memReviews.recent) ? memReviews.recent : [];
+    const memReviewPinned = Number(memReviews.pinned ?? 0);
+    const memReviewTotal = Number(memReviews.total ?? memReviewRows.length);
+    const memReviewLast = memReviews.lastReview ? `${memReviews.lastReview.decision || "—"} · ${esc(memReviews.lastReview.note || "—")}` : "—";
     $("hl-contract-stories").textContent = cb.available === false ? "—" : String(cb.contractStories ?? "—");
     $("hl-open-failures").textContent = cb.available === false ? "—" : String(cb.openGateFailures ?? "—");
     $("hl-ready-caps").textContent = String(cap.ready ?? "—");
     $("hl-capability-candidates").textContent = String(capCand.proposed ?? "—") + "/" + String(capCand.total ?? "—");
     $("hl-memory-candidates").textContent = String(memCand.pending ?? "—") + "/" + String(memCand.total ?? "—");
     $("hl-memory-maintenance").textContent = String(memMaintSummary.expire ?? "—") + "/" + String(memMaintSummary.review ?? "—");
+    $("hl-memory-reviews").textContent = String(memReviews.pinned ?? "—") + "/" + String(memReviews.total ?? "—");
     $("hl-hygiene").textContent = board.available === false ? "—" : pct(board.hygieneScore);
     $("hl-recall").textContent = recall.available === false ? "—" : (recall.consistent ? "一致" : "不一致");
     $("hl-interactions").textContent = String(inter.open ?? "—");
@@ -1251,6 +1259,7 @@ async function refreshHarnessLayer() {
       card("能力候选（待评审）", String(capCand.proposed ?? "—") + " / " + String(capCand.total ?? "—"), "已晋升 " + String(capCand.promoted ?? "—") + " · 建议复用 " + String((capCand.byRecommendation || {}).reuse ?? "—") + " · 建议采纳 " + String((capCand.byRecommendation || {}).adopt ?? "—"), capCand.proposed ? "warn" : (capCand.total ? "good" : "")),
       card("记忆候选（待评审）", String(memCand.pending ?? "—") + " / " + String(memCand.total ?? "—"), "已接受 " + String(memCand.accepted ?? "—") + " · 复用回执 " + String(memCandAudit.usageReceipts?.total ?? "—") + " · 复用条目 " + String(memCandAudit.entries?.reused ?? "—"), memCand.pending ? "warn" : (memCand.total ? "good" : "")),
       card("记忆维护", String(memMaintSummary.expire ?? "—") + " / " + String(memMaintSummary.review ?? "—"), "active " + String(memMaintSummary.active ?? "—") + " · 近期 " + maintLast, memMaintSummary.expire ? "warn" : (memMaintSummary.review ? "warn" : "good")),
+      card("记忆评审/固定", String(memReviewPinned) + " / " + String(memReviewTotal), "pinned / reviews · 最近 " + memReviewLast, memReviewLast !== "—" ? "good" : ""),
       card("记忆卫生", board.available === false ? "—" : pct(board.hygieneScore), "active " + (board.active ?? "—"), board.available === false ? "warn" : ""),
       card("写回回执覆盖", board.available === false ? "—" : pct(board.candidateReceiptCoverage), String(board.candidates ?? "—") + " 候选 / " + String(board.receipts ?? "—") + " 回执"),
       card("跨 harness 一致", recall.available === false ? "—" : (recall.consistent ? "一致" : "不一致"), String(recall.checked ?? "—") + " harness", recall.consistent ? "good" : "warn"),
@@ -1332,12 +1341,23 @@ async function refreshHarnessLayer() {
     const mmRows = memMaintActions.slice(0, 12).map((a) => {
       const action = a.action === "expire" ? "expire" : "review";
       const tone = action === "expire" ? "bad" : "warn";
-      return `<tr><td><b>${esc(a.subject || "—")}</b><br><small>${esc(a.entryId || "")}</small></td><td>${esc(a.kind || "—")} · ${esc(a.title || "—")}<br><small>${esc(a.scope || "—")}</small></td><td class="${tone}">${esc(a.action || "—")}<br><small>${esc(a.reason || "—")}</small></td><td>used ${Number(a.usedCount || 0)} · success ${Number(a.successCount || 0)} · contradicted ${Number(a.contradictedCount || 0)}</td><td>age ${esc(a.ageDays ?? "—")}d · idle ${esc(a.idleDays ?? "—")}d</td></tr>`;
+      const pinTag = a.pinned ? " · pinned" : "";
+      return `<tr><td><b>${esc(a.subject || "—")}</b><br><small>${esc(a.entryId || "")}</small></td><td>${esc(a.kind || "—")} · ${esc(a.title || "—")}<br><small>${esc(a.scope || "—")}</small></td><td class="${tone}">${esc(a.action || "—")}${pinTag}<br><small>${esc(a.reason || "—")}</small></td><td>used ${Number(a.usedCount || 0)} · success ${Number(a.successCount || 0)} · contradicted ${Number(a.contradictedCount || 0)}</td><td>age ${esc(a.ageDays ?? "—")}d · idle ${esc(a.idleDays ?? "—")}d</td></tr>`;
     }).join("");
-    $("harnessMemoryMaintenanceTable").innerHTML = `<div class="sub" style="margin-top:10px">记忆自主维护（扫描 ${memMaintSummary.scanned ?? "—"} · active ${memMaintSummary.active ?? "—"} · expire ${memMaintSummary.expire ?? "—"} · review ${memMaintSummary.review ?? "—"} · keep ${memMaintSummary.keep ?? "—"} · 已有 expired ${memMaintSummary.expired ?? "—"}；默认 dry-run，显式 apply 才过期；最近运行 ${esc(maintLast)}）</div>` +
+    $("harnessMemoryMaintenanceTable").innerHTML = `<div class="sub" style="margin-top:10px">记忆自主维护（扫描 ${memMaintSummary.scanned ?? "—"} · active ${memMaintSummary.active ?? "—"} · pinned ${memMaintSummary.pinned ?? "—"} · expire ${memMaintSummary.expire ?? "—"} · review ${memMaintSummary.review ?? "—"} · keep ${memMaintSummary.keep ?? "—"} · 已有 expired ${memMaintSummary.expired ?? "—"}；默认 dry-run，显式 apply 才过期；pinned 条目不自动过期，矛盾仍进入 pinned_contradicted review；最近运行 ${esc(maintLast)}）</div>` +
       (mmRows
         ? `<div class="bp-wrap"><table class="bp-table"><thead><tr><th>条目</th><th>种类 / 标题 / 范围</th><th>维护动作 / 原因</th><th>复用反馈</th><th>年龄 / 空闲</th></tr></thead><tbody>${mmRows}</tbody></table></div>`
         : `<div class="empty">暂无需要维护的记忆（矛盾主导或长期未复用者会进入 expire；低置信/陈旧/未验证矛盾进入 review）</div>`);
+    // Memory reviews: explicit keep/pin/unpin/expire decisions (append-only audit).
+    const mrRows = memReviewRows.slice(0, 12).map((rv) => {
+      const tone = rv.decision === "expire" ? "bad" : (rv.decision === "unpin" ? "warn" : "good");
+      const pinState = (rv.pinnedBefore ? "pinned" : "—") + " → " + (rv.pinnedAfter ? "pinned" : "—");
+      return `<tr><td><b>${esc(rv.entryId || "—")}</b><br><small>${esc(rv.reviewId || "")}</small></td><td class="${tone}">${esc(rv.decision || "—")}<br><small>${esc(rv.fromStatus || "—")} → ${esc(rv.toStatus || "—")}</small></td><td>${esc(pinState)}</td><td>${esc(rv.actor || "—")}<br><small>${esc(rv.note || "—")}</small></td><td>${esc(rv.createdAt ? new Date(Number(rv.createdAt)).toLocaleString() : "—")}</td></tr>`;
+    }).join("");
+    $("harnessMemoryReviewTable").innerHTML = `<div class="sub" style="margin-top:10px">记忆评审与固定（pinned ${memReviewPinned} · 评审记录 ${memReviewTotal}；keep 刷新 reviewed_at 而不虚增 success、pin 防自动过期、unpin 解除保护、expire 写 review:manual 人工过期；append-only 审计，不删除条目）</div>` +
+      (mrRows
+        ? `<div class="bp-wrap"><table class="bp-table"><thead><tr><th>条目 / 评审</th><th>决策 / 状态</th><th>固定变化</th><th>操作者 / 备注</th><th>时间</th></tr></thead><tbody>${mrRows}</tbody></table></div>`
+        : `<div class="empty">暂无记忆评审记录（使用 <code>facet spec memory review --entry &lt;id&gt; --decision keep|pin|unpin|expire</code> 或 POST /api/harness/memory/reviews）</div>`);
     // Structured agent interactions (recent).
     const recent = Array.isArray(inter.recent) ? inter.recent : [];
     if (!recent.length) {

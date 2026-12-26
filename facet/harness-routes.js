@@ -4,7 +4,8 @@
 //   · harness contract audit             GET  /api/harness/contract
 //   · reusable capability ledger         GET/POST /api/harness/capabilities, POST .../capabilities/reuse
 //   · multi-harness memory contract      GET/POST /api/harness/memory/candidates, entries, health,
-//                                        context-pack (JSON or markdown), eval, feedback, accept/reject
+//                                        context-pack (JSON or markdown), eval, feedback, accept/reject,
+//                                        maintenance/runs, reviews (keep/pin/unpin/expire)
 //   · multi-perspective ledger           GET  /api/harness/perspective, GET/POST /api/harness/interactions, ack
 //   · runtime assemblies                 GET/POST /api/harness/runtime/assemblies, GET .../:id
 //   · runtime executions/checkpoints/leases/turns: read faces + POST execution audit
@@ -149,6 +150,7 @@ export function registerHarnessRoutes(
     "/api/harness/memory/candidates/:id/reject",
     "/api/harness/memory/maintenance",
     "/api/harness/memory/maintenance/runs",
+    "/api/harness/memory/reviews",
     "/api/harness/memory/health",
     "/api/harness/memory/context-pack",
     "/api/harness/memory/eval",
@@ -288,6 +290,8 @@ export function registerHarnessRoutes(
       let memoryCandidates = [];
       let memoryPrecipitationAudit = null;
       let memoryMaintenance = null;
+      let memoryReviews = [];
+      let memoryPinned = 0;
       try {
         runtimeAssemblies = await store.listRuntimeAssemblies({ tenantId, projectId, limit: 20 });
       } catch { runtimeAssemblies = []; }
@@ -320,6 +324,16 @@ export function registerHarnessRoutes(
           };
         }
       } catch { memoryMaintenance = null; }
+      try {
+        if (typeof store.listMemoryReviews === "function") {
+          const [reviewRows, activeEntries] = await Promise.all([
+            store.listMemoryReviews({ tenantId, limit: 500 }),
+            store.listMemoryEntries({ tenantId, status: "active", limit: 2000 }),
+          ]);
+          memoryReviews = reviewRows;
+          memoryPinned = activeEntries.filter((e) => e.pinned).length;
+        }
+      } catch { memoryReviews = []; memoryPinned = 0; }
       return {
         ok: true,
         schema: HARNESS_LAYER_API_SCHEMA,
@@ -346,6 +360,13 @@ export function registerHarnessRoutes(
             audit: memoryPrecipitationAudit,
           },
           maintenance: memoryMaintenance,
+          reviews: {
+            schema: "memory-review/1",
+            pinned: memoryPinned,
+            total: memoryReviews.length,
+            recent: memoryReviews.slice(0, 10),
+            lastReview: memoryReviews[0] ?? null,
+          },
         },
         interactions: {
           total: interactions.length,
@@ -643,6 +664,41 @@ export function registerHarnessRoutes(
         limit: parseLimit(req.query?.limit, 50, 200),
       });
       return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, runs };
+    });
+    res.json(result);
+  }));
+
+  app.get("/api/harness/memory/reviews", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const result = await withStores(async ({ store }) => {
+      const [reviews, activeEntries] = await Promise.all([
+        store.listMemoryReviews({
+          tenantId,
+          entryId: req.query?.entryId ? String(req.query.entryId) : (req.query?.entry ? String(req.query.entry) : null),
+          decision: req.query?.decision ? String(req.query.decision) : null,
+          limit: parseLimit(req.query?.limit, 50, 200),
+        }),
+        store.listMemoryEntries({ tenantId, status: "active", limit: 2000 }),
+      ]);
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, pinned: activeEntries.filter((e) => e.pinned).length, reviews };
+    });
+    res.json(result);
+  }));
+
+  app.post("/api/harness/memory/reviews", wrap(async (req, res) => {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const { tenantId, principal } = resolveTenant(req, { body });
+    const entryId = String(body.entryId ?? body.entry_id ?? body.id ?? "").trim();
+    const result = await withStores(async ({ store }) => {
+      const out = await store.reviewMemoryEntry({
+        entryId,
+        decision: body.decision ?? body.action,
+        actor: principal?.id ?? body.actor ?? "api",
+        note: body.note ?? body.reason ?? "",
+        tenantId,
+        nowMs: now(),
+      });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, ...out };
     });
     res.json(result);
   }));

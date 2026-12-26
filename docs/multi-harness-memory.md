@@ -151,3 +151,12 @@ memoryAddress({ tenantId, projectId, scope })
 - 共享 PG `facet`：`harness_memory_entries` 追加 `expired_at/expire_reason`；新增 `harness_memory_maintenance_runs` 持久化每次 dry-run/apply 运行；`runMemoryMaintenance` 默认 dry-run，显式 `apply` 才把 `expire` 条目迁为 `status='expired'`（`expire_reason=maintenance:<reason>`，不删除行），过期条目自动退出 active 上下文包与跨 harness 评测。
 - 可见面：HTTP `GET/POST /api/harness/memory/maintenance`、`GET /api/harness/memory/maintenance/runs`、overview `memory.maintenance`（plan/lastRun/runs）；CLI `facet spec memory maintenance [--apply]` / `maintenance-runs`；看板 `observability.html#harness-layer` 新增「记忆维护」pill/卡片/维护动作表（expire/review、原因、used/success/contradicted、age/idle）。
 - 测试：`test/memory-maintenance.test.mjs`、`test/memory-maintenance-pg.test.mjs`、`facet/observability-html.test.mjs`；真实运行树烟测验证复用成功反馈、矛盾条目 dry-run→apply 过期、过期退出上下文包、HTTP/CLI/overview/看板一致。
+
+
+## 14. 第六轮补强：记忆评审、固定保护与 append-only 审计（2026-12-26）
+
+- `lib/memory-review.js`（`memory-review/1`）为 active 记忆提供显式评审决策：`keep` 刷新 `reviewed_at/reviewed_by/review_note` 且不虚增 `used_count/success_count`；`pin` 将长期规则固定（`pinned=true`）；`unpin` 解除保护；`expire` 人工过期（`status=expired`、`expire_reason=review:manual`）并保留原始条目；决策按 (entryId, decision, at, actor, note) 生成 `mrev:<sha1[:20]>` 确定性审计 ID。
+- 共享 PG `facet`：`harness_memory_entries` 追加 `pinned/pinned_at/pinned_by/reviewed_at/reviewed_by/review_note`，新增 append-only `harness_memory_reviews`（含 from/to 状态、pinned 前后、actor/note）；`reviewMemoryEntry` 事务内行锁迁移 + 幂等写入；`listMemoryReviews` 可按 tenant/project/entry/decision 查询；跨租户条目不可见。
+- 维护语义：pinned active 条目不进入自动维护 `expire`（老/低置信/闲置保持 keep），出现矛盾反馈进入 `review`/`pinned_contradicted` 等待人工决策；`reviewedAt` 计入最近活动且 `never_reused_stale` 同时要求 age/idle ≥ maxAgeDays，因此 keep 后从评审时间重算陈旧窗口、unpin 后恢复自动过期资格。
+- 上下文包：`memoryContextPack` 按 pinned 优先排序（其余维持 confidence/updatedAt/entryId 确定性顺序），citations 暴露 `pinned` 布尔标记，使长期固定规则在注入时稳定靠前。
+- 可见面：HTTP `GET/POST /api/harness/memory/reviews`、overview `memory.reviews` 与 maintenance pinned 标记；CLI `facet spec memory review|reviews`；看板 `observability.html#harness-layer` 记忆评审/固定 pill、卡片、评审表；测试 `test/memory-review.test.mjs`、`test/memory-review-pg.test.mjs`（真实 PG/HTTP/CLI/overview/维护保护）与 `facet/observability-html.test.mjs`。

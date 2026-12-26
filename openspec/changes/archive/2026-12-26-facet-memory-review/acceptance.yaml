@@ -1,0 +1,16 @@
+scenarios:
+  - story: us-collab-memory-review
+    scenario: ac-memory-review-decisions
+    kind: command-succeeds
+    target: node --test test/memory-review.test.mjs test/memory-review-pg.test.mjs
+    expect: "pass"
+  - story: us-collab-memory-review
+    scenario: ac-memory-pin-protection
+    kind: command-succeeds
+    target: node --test test/memory-review.test.mjs test/memory-maintenance.test.mjs test/memory-review-pg.test.mjs
+    expect: "pass"
+  - story: us-collab-memory-review
+    scenario: ac-memory-review-surface
+    kind: command-succeeds
+    target: node --test test/memory-review-pg.test.mjs facet/observability-html.test.mjs
+    expect: "pass"
