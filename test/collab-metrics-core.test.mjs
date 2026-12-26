@@ -8,10 +8,12 @@ import {
   CollabMetricsError,
   buildMetricDimensions,
   buildMetricSnapshot,
+  buildTrendWindowSpecs,
   compareMetricSnapshots,
   computeCohortKey,
   computeMetricRows,
   definitionVersionFor,
+  evaluateMetricTrend,
   loadMetricsCatalog,
   resolveWindowSpec,
 } from "../lib/collab-metrics.js";
@@ -671,4 +673,140 @@ test("O10 completeness: rework post-verification, token ledger, implicit unread 
   assert.equal(unread.unread_age_p95_hours.denominatorValue, 1);
   assert.equal(unread.unread_age_p95_hours.sourceCounts.implicitReaders, 1);
   assert.equal(unread.unread_age_p95_hours.dataQuality.status, "partial");
+});
+
+
+function trendSnapshot({ start, end, successCount, generation = "g1" }) {
+  const accesses = Array.from({ length: 30 }, (_, i) => ({
+    accessId: `a${i}`,
+    narrativeId: `n${i}`,
+    contextPackVersion: "pack-1",
+    sessionId: `s${i}`,
+    tokenBudget: 1000,
+    estimatedTokens: 100,
+    withinBudget: true,
+    trimmed: false,
+    standards: [],
+    createdAt: start + 1000 + i * 10,
+  }));
+  const narratives = Array.from({ length: 30 }, (_, i) => ({
+    narrativeId: `n${i}`,
+    kind: "goal",
+    status: "active",
+    createdAt: start + 500,
+    updatedAt: end - 1000,
+  }));
+  const events = Array.from({ length: 30 }, (_, i) => ({
+    eventId: `base${i}`,
+    narrativeId: `n${i}`,
+    seq: 1,
+    kind: "progress",
+    occurredAt: start + 1000 + i * 10,
+    createdAt: start + 1000 + i * 10,
+    topicSyncedAt: start + 1000 + i * 10 + 1000,
+    meta: {},
+    refs: [],
+  }));
+  for (let i = 0; i < successCount; i += 1) {
+    events.push({
+      eventId: `follow${i}`,
+      narrativeId: `n${i}`,
+      seq: 2,
+      kind: "work_progress",
+      occurredAt: start + 5000 + i * 10,
+      createdAt: start + 5000 + i * 10,
+      topicSyncedAt: start + 5000 + i * 10 + 1000,
+      meta: {},
+      refs: [],
+    });
+  }
+  const data = {
+    narratives,
+    events,
+    reads: [],
+    digests: [],
+    projectionRuns: [],
+    attentionItems: [],
+    standards: [],
+    standardVersions: [],
+    standardRevisions: [],
+    memoryJobs: [],
+    memoryEntries: [],
+    memoryRetrievals: [],
+    contextPackAccess: accesses,
+    workTasks: [],
+    tokenLedger: [],
+    tenantAudits: [],
+    goalRounds: [],
+  };
+  const dims = buildMetricDimensions(
+    {
+      tenantId: "t1",
+      generation,
+      profileId: "system-default",
+      profileVersion: "v1",
+      windowStart: start,
+      windowEnd: end,
+      blueprintVersion: 1,
+      gitSha: "b".repeat(40),
+    },
+    catalog,
+  );
+  return buildMetricSnapshot({ catalog, dims, data, now: end, windowLabel: "24h", freshnessSloSeconds: 86400 });
+}
+
+test("O11 trend windows: epoch-aligned contiguous buckets and bucket bounds validation", () => {
+  const specs = buildTrendWindowSpecs({ window: "24h", buckets: 3, now: NOW });
+  assert.equal(specs.length, 3);
+  assert.equal(specs[0].sizeMs, 86_400_000);
+  assert.equal(specs[2].end % 86_400_000, 0);
+  assert.equal(specs[1].start, specs[0].end);
+  assert.equal(specs[2].start, specs[1].end);
+  assert.equal(specs[2].end - specs[0].start, 3 * 86_400_000);
+  assert.throws(() => buildTrendWindowSpecs({ window: "24h", buckets: 1, now: NOW }), (e) => e.code === "COLLAB_METRICS_INVALID");
+  assert.throws(() => buildTrendWindowSpecs({ window: "24h", buckets: 13, now: NOW }), (e) => e.code === "COLLAB_METRICS_INVALID");
+});
+
+test("O11 trend: north-star drop needs two consecutive windows; single drop stays pending; guardrail still immediate", () => {
+  const day = 86_400_000;
+  const ends = [NOW - 2 * day, NOW - day, NOW];
+  const specs = ends.map((end) => ({ start: end - day, end }));
+  const windows = [
+    trendSnapshot({ ...specs[0], successCount: 27 }),
+    trendSnapshot({ ...specs[1], successCount: 24 }),
+    trendSnapshot({ ...specs[2], successCount: 21 }),
+  ];
+  assert.deepEqual(windows.map((w) => byId(w).north_star_continuation_success_rate.value), [0.9, 0.8, 0.7]);
+  const trend = evaluateMetricTrend({ snapshots: windows, catalog, minSamples: 30 });
+  assert.equal(trend.pairCount, 2);
+  assert.equal(trend.consecutiveNorthStarDrop, true);
+  assert.equal(trend.hasRegression, true);
+  assert.equal(trend.latestVerdict, "regression");
+  assert.equal(trend.regressionRule, "consecutive_north_star_drop");
+  assert.equal(trend.latestImmediateRegressionCount, 0);
+  assert.equal(trend.pendingConfirmation, false);
+  assert.equal(trend.northStarDropStreakMax, 2);
+  assert.deepEqual(trend.northStarPoints.map((p) => p.value), [0.9, 0.8, 0.7]);
+
+  // One pair with a north-star drop is not yet promoted; it waits for the next window.
+  const single = evaluateMetricTrend({ snapshots: windows.slice(0, 2), catalog, minSamples: 30 });
+  assert.equal(single.pairCount, 1);
+  assert.equal(single.consecutiveNorthStarDrop, false);
+  assert.equal(single.hasRegression, false);
+  assert.equal(single.pendingConfirmation, true);
+  assert.equal(single.latestVerdict, "needs_confirmation");
+  assert.equal(single.regressionRule, "north_star_drop_pending_confirmation");
+
+  // A guardrail breach on the latest window is immediate even without a north-star streak.
+  const guardrail = structuredClone(windows[2]);
+  const bad = guardrail.metrics.find((m) => m.id === "unapproved_standard_effective_count");
+  bad.value = 1;
+  bad.denominatorValue = 1;
+  const immediate = evaluateMetricTrend({ snapshots: [windows[0], windows[1], guardrail], catalog, minSamples: 30 });
+  assert.equal(immediate.latestImmediateRegressionCount, 1);
+  assert.equal(immediate.hasRegression, true);
+  assert.equal(immediate.latestVerdict, "regression");
+  assert.equal(immediate.pairs[1].immediateRegressions[0].id, "unapproved_standard_effective_count");
+  assert.throws(() => evaluateMetricTrend({ snapshots: [windows[0]], catalog }), (e) => e.code === "COLLAB_METRICS_INVALID");
+  assert.throws(() => evaluateMetricTrend({ snapshots: "not-array", catalog }), (e) => e.code === "COLLAB_METRICS_INVALID");
 });

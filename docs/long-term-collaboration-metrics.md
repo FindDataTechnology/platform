@@ -48,28 +48,29 @@
 
 ## 3. 指标目录
 
-状态说明：`available` 可从现有表直接计算；`partial` 有部分数据但缺少自动投影/上下文访问日志；
-`planned` 需随对应故事补齐埋点。**状态不是 0 值**，未埋点时为 `null` 并在快照中保留定义。
+状态说明：`available` 可从现有表直接计算；`partial` 有部分数据、代理口径或尚未完整接入自动埋点；
+`planned` 指标定义/缺失口径已实现但尚无埋点或完整数据源。状态与 `docs/long-term-collaboration-metrics.yaml` v7 对齐。
+**状态不是 0 值**，无数据时为 `null` 并保留缺失原因。
 
 ### 3.1 连续性与新鲜度（Freshness & Continuity）
 
 | 指标 ID | 定义 / 分子分母 | 窗口 | 数据源 | 状态 |
 | --- | --- | --- | --- | --- |
-| `north_star_continuation_success_rate` | 成功接力次数 ÷ 合格接力机会数。成功 = 新会话/harness 加载 context pack 后，在不重复询问已有目标/决策/标准的前提下产生至少一条有效进展事件或完成交接，且引用可回溯 | 滚动 14 天 | context pack 访问日志、Goal/Facet work 进展事件、抽检 | planned |
+| `north_star_continuation_success_rate` | 成功接力次数 ÷ 合格接力机会数。成功 = 新会话/harness 加载 context pack 后，在不重复询问已有目标/决策/标准的前提下产生至少一条有效进展事件或完成交接，且引用可回溯 | 滚动 14 天 | context pack 访问日志、Goal/Facet work 进展事件、抽检 | partial（O8 代理口径；数据源缺失显式 null） |
 | `narrative_projection_lag_p95_seconds` | p95(`event.created_at − event.occurred_at`)；自动投影后还记录 tick 级 lag | 24 小时 | `work_narrative_events`、projection_run | partial |
-| `stale_narrative_ratio` | 超过新鲜度 SLO（默认 5 分钟，可按 profile 配置）仍未投影最新源变化的活跃叙事 ÷ 活跃叙事总数 | 窗口结束快照 | 各投影器 source watermark、`work_narratives` | planned |
+| `stale_narrative_ratio` | 超过新鲜度 SLO（默认 5 分钟，可按 profile 配置）仍未投影最新源变化的活跃叙事 ÷ 活跃叙事总数 | 窗口结束快照 | 各投影器 source watermark、`work_narratives` | planned（公式与缺失口径已实现；源 watermark 待接） |
 | `auto_projection_coverage_rate` | 由常驻自动投影产生的事件数 ÷ 全部投影事件数 | 24 小时 | projection_run、`work_narrative_events.source` | planned |
-| `context_pack_load_rate` | 成功加载 context pack 的合格智能体会话 ÷ 全部合格智能体会话 | 24 小时 | context pack 访问日志、work session | planned |
-| `context_budget_compliance_rate` | 裁剪后不超过配置 token 预算的 context pack 数 ÷ 全部 context pack 请求数 | 24 小时 | context pack 访问日志 | planned |
+| `context_pack_load_rate` | 成功加载 context pack 的合格智能体会话 ÷ 全部合格智能体会话 | 24 小时 | context pack 访问日志、work session | partial（O8 代理口径） |
+| `context_budget_compliance_rate` | 裁剪后不超过配置 token 预算的 context pack 数 ÷ 全部 context pack 请求数 | 24 小时 | context pack 访问日志 | available |
 
 ### 3.2 记忆与知识（Memory & Knowledge）
 
 | 指标 ID | 定义 / 分子分母 | 窗口 | 数据源 | 状态 |
 | --- | --- | --- | --- | --- |
-| `memory_writeback_coverage_rate` | 已成功回写永忆（fd-memory）或文档库的合格 digest/决策数 ÷ 全部合格 digest/决策数 | 7 天 | `work_narrative_digests`、`collab_memory_jobs`/`collab_memory_entries`、永忆/文档库回执 | partial（O6 已落回写账本与 provenance；跨窗口快照待 O7） |
-| `memory_reuse_rate` | 至少引用 1 条永忆/知识库条目的 context pack 数 ÷ 全部已加载 context pack 数 | 14 天 | context pack 引用、`collab_memory_retrievals` | partial（O6 已记录检索引用与审计；context pack 加载全量分母待 O7） |
-| `knowledge_citation_valid_rate` | 抽检中可解析、权限合法且未失效的引用数 ÷ 抽检引用总数 | 7 天 | 引用解析探针、`collab_memory_entries`、永忆/文档库 | partial（O6 已提供稳定引用与租户过滤；自动抽检探针待 O7） |
-| `memory_writeback_failure_rate` | 回写失败 job 数 ÷ 回写 job 总数 | 24 小时 | `collab_memory_jobs`（`status=failed`） | partial（O6 已持久化失败 job 与重试；自动窗口快照待 O7） |
+| `memory_writeback_coverage_rate` | 已成功回写永忆（fd-memory）或文档库的合格 digest/决策数 ÷ 全部合格 digest/决策数 | 7 天 | `work_narrative_digests`、`collab_memory_jobs`/`collab_memory_entries`、永忆/文档库回执 | partial（O6/O7 已接指标快照） |
+| `memory_reuse_rate` | 至少引用 1 条永忆/知识库条目的 context pack 数 ÷ 全部已加载 context pack 数 | 14 天 | context pack 引用、`collab_memory_retrievals` | partial（O6/O7 已接指标快照） |
+| `knowledge_citation_valid_rate` | 抽检中可解析、权限合法且未失效的引用数 ÷ 抽检引用总数 | 7 天 | 引用解析探针、`collab_memory_entries`、永忆/文档库 | partial（O6/O7 已接指标快照） |
+| `memory_writeback_failure_rate` | 回写失败 job 数 ÷ 回写 job 总数 | 24 小时 | `collab_memory_jobs`（`status=failed`） | partial（O6/O7 已接指标快照） |
 
 ### 3.3 决策与审批（Decisions）
 
@@ -88,37 +89,37 @@
 | 指标 ID | 定义 / 分子分母 | 窗口 | 数据源 | 状态 |
 | --- | --- | --- | --- | --- |
 | `standards_catalog_coverage_rate` | 已编目且有 owner、版本/哈希、适用范围的生效标准数 ÷ 发现的适用标准总数 | 窗口结束快照 | standards catalog、repo 扫描 | planned |
-| `standard_reference_resolution_rate` | 能解析到生效版本的叙事/上下文标准引用数 ÷ 全部标准引用数 | 24 小时 | `work_narrative_events`、context pack、standards catalog | planned |
-| `standard_drift_count` | 指向被取代/未批准版本的标准引用数（越低越好，目标 0） | 窗口结束快照 | standards catalog、引用扫描 | planned |
+| `standard_reference_resolution_rate` | 能解析到生效版本的叙事/上下文标准引用数 ÷ 全部标准引用数 | 24 小时 | `work_narrative_events`、context pack、standards catalog | available（O8） |
+| `standard_drift_count` | 指向被取代/未批准版本的标准引用数（越低越好，目标 0） | 窗口结束快照 | standards catalog、引用扫描 | available（O8） |
 | `standard_revision_lead_time_p95_hours` | p95(`approvedAt − proposedAt`)，窗口内已批准修订 | 30 天 | standards revision 生命周期事件 | planned |
 
 ### 3.5 自迭代与交付（Self-Iteration）
 
 | 指标 ID | 定义 / 分子分母 | 窗口 | 数据源 | 状态 |
 | --- | --- | --- | --- | --- |
-| `goal_round_verified_rate` | 以 verified（含真实证据）收口的 Goal Loop 轮次 ÷ 已关闭轮次 | 14 天 | Goal Loop rounds/events、verify bundle | partial |
+| `goal_round_verified_rate` | 以 verified（含真实证据）收口的 Goal Loop 轮次 ÷ 已关闭轮次 | 14 天 | Goal Loop rounds/events、verify bundle | partial（O10 接真实 Goal Loop 轮次） |
 | `change_verified_rate` | 通过验证并留下证据链的 change/故事数 ÷ 已关闭 change/故事数 | 14 天 | `tide.changes`、verify bundle、蓝图故事状态 | partial |
-| `iteration_rework_rate` | 验证后被退回/重开/拒绝的迭代数 ÷ 已验证迭代数 | 14 天 | change 阶段事件、审核/验收记录 | partial |
+| `iteration_rework_rate` | 验证后被退回/重开/拒绝的迭代数 ÷ 已验证迭代数 | 14 天 | change 阶段事件、审核/验收记录 | partial（O10 接 tide wave_reviews/task_events） |
 | `time_to_verified_p95_hours` | p95(`verifiedAt − createdAt`)，窗口内达到 verified 的对象 | 14 天 | Goal/change/work 时间戳 | partial |
-| `human_intervention_rate` | 需要人工解阻或拍板才能关闭的轮次数 ÷ 已关闭轮次数 | 14 天 | Goal/change 事件、attention queue、fleet 升级 | planned |
-| `cost_per_verified_change_tokens` | 已验证 change 消耗的 token 总数 ÷ 已验证 change 数；无 token 账本时记 `null` | 14 天 | 词元账本、verify 记录 | planned |
+| `human_intervention_rate` | 需要人工解阻或拍板才能关闭的轮次数 ÷ 已关闭轮次数 | 14 天 | Goal/change 事件、attention queue、fleet 升级 | partial（O10 接真实 Goal Loop 轮次） |
+| `cost_per_verified_change_tokens` | 已验证 change 消耗的 token 总数 ÷ 已验证 change 数；无 token 账本时记 `null` | 14 天 | 词元账本、verify 记录 | partial（O10 token 账本；当前真实值 null） |
 | `iteration_regression_rate` | 出现护栏或主指标回退的世代/企业对比次数 ÷ 全部对比次数 | 30 天 | 快照对比结果 | planned |
 
 ### 3.6 信息体验与噪音（Experience & Noise）
 
 | 指标 ID | 定义 / 分子分母 | 窗口 | 数据源 | 状态 |
 | --- | --- | --- | --- | --- |
-| `unread_age_p95_hours` | p95(`windowEnd − 最旧未读事件 occurredAt`)，按活跃读者/叙事 | 窗口结束快照 | `work_narrative_reads`、`work_narrative_events` | available |
-| `notification_ack_rate` | 被打开/标记已读的通知数 ÷ 已送达通知数 | 7 天 | 智语话题/通知中心回执 | planned |
-| `notification_ack_latency_p50_minutes` | 中位数(`ackedAt − deliveredAt`)；仅已确认通知 | 7 天 | 通知回执 | planned |
-| `noise_ratio` | 被静音/标记无用或超出 profile 节奏的推送数 ÷ 已送达推送数；需显式反馈机制 | 14 天 | 通知反馈事件 | planned |
-| `profile_adoption_rate` | 使用显式非默认 profile 的活跃视图/会话数 ÷ 全部活跃视图/会话数 | 14 天 | 看板/上下文访问日志、profile 审计（`GET /api/collab/profiles/audit`） | partial（O5 已提供 profile 版本/审计事件与看板解析；访问日志分母待 O7） |
+| `unread_age_p95_hours` | p95(`windowEnd − 最旧未读事件 occurredAt`)，按活跃读者/叙事 | 窗口结束快照 | `work_narrative_reads`、`work_narrative_events` | partial（O10 含隐式未读游标） |
+| `notification_ack_rate` | 被打开/标记已读的通知数 ÷ 已送达通知数 | 7 天 | 智语话题/通知中心回执 | partial（O9 回执口径） |
+| `notification_ack_latency_p50_minutes` | 中位数(`ackedAt − deliveredAt`)；仅已确认通知 | 7 天 | 通知回执 | partial（O9 回执口径） |
+| `noise_ratio` | 被静音/标记无用或超出 profile 节奏的推送数 ÷ 已送达推送数；需显式反馈机制 | 14 天 | 通知反馈事件 | partial（O9 回执反馈口径） |
+| `profile_adoption_rate` | 使用显式非默认 profile 的活跃视图/会话数 ÷ 全部活跃视图/会话数 | 14 天 | 看板/上下文访问日志、profile 审计（`GET /api/collab/profiles/audit`） | partial（O5 审计与解析可用；访问日志分母待接） |
 
 ### 3.7 护栏指标（Guardrails）
 
 | 指标 ID | 目标 | 数据源 | 状态 |
 | --- | --- | --- | --- |
-| `cross_tenant_leak_incidents` | 必须为 0；出现即阻断发布/迭代 | 权限测试、审计日志 | planned |
+| `cross_tenant_leak_incidents` | 必须为 0；出现即阻断发布/迭代 | 权限测试、审计日志 | available（O10 真实隔离审计） |
 | `unapproved_standard_effective_count` | 必须为 0；未批准修订不得出现在生效上下文 | standards catalog、context pack 测试 | planned |
 | `metric_snapshot_completeness` | 必填维度齐全且已定义指标均有值或显式 `null` 的快照数 ÷ 全部快照数 | 快照校验器 | planned |
 | `projection_error_budget_minutes` | 每 24 小时自动投影不可用或持续失败累计分钟数；超过 profile 配置阈值告警 | projection_run | planned |
@@ -217,7 +218,7 @@
 - **纯核心** `lib/collab-metrics.js`：`COLLAB_METRIC_SNAPSHOT_SCHEMA=collab-metric-snapshot/1`、`COLLAB_METRIC_COMPARISON_SCHEMA=collab-metric-comparison/1`、`loadMetricsCatalog` 读取本目录 YAML 并严格校验（schema/version/metric_schema_version/必填维度/35 指标/7 族）；`buildMetricDimensions` + `computeCohortKey` 按必填维度固定顺序 SHA-256 取前 24 hex（`coh:` 前缀，tenantId 在内，跨租户不合并）；`resolveWindowSpec` 支持 `24h|7d|14d|30d`/自定义起止；缺失数据源列表为 `null`（`dataQuality.status:"missing"`），空数据源的 count 为真实 0，rate 分母 0 或数据源为 null 时 `value:null`；`metric_snapshot_completeness` 仅当必填维度齐全且其余 34 项均已产出条目（有值或显式 `null`）时为 1，否则 0（护栏；显式 null 计入已产出，`sourceCounts.missingIds` 记录未计算项）。
 - **实际计算来源**：`work_narratives`/`work_narrative_events`/`work_narrative_reads`/`work_narrative_digests`/`work_narrative_projection_runs`、`collab_attention_items`、`collab_standards`/`collab_standard_versions`/`collab_standard_revisions`（activeVersion 与 version/contentHash 归一匹配，支持 `sha256:` 前缀/短 hash）、`collab_memory_jobs`/`entries`/`retrievals`、`goal_loops`/`goal_rounds`、`tide.public.changes`（可选 tide URL）、`facet_work.fleet.work_tasks`（default 租户，可选 work URL）、`collab_metric_comparisons`。无可埋点数据源的指标（北极星/context_pack_load_rate/context_budget_compliance_rate/standard_reference_resolution_rate/standard_drift_count/iteration_rework_rate/cost_per_verified_change_tokens/notification_*/noise_ratio/cross_tenant_leak_incidents）显式 `value:null, dataQuality.status:"missing"`，不伪造 0。`profile_adoption_rate`、`memory_reuse_rate`、`auto_projection_coverage_rate`、`change_verified_rate` 等为当前可观测来源的 partial 代理，分子/分母/来源计数随响应返回可核对。
 - **PG 存储** `lib/collab-metrics-store.js`（共享 5432 facet 库，无 SQLite）：`collab_metric_snapshots` 主键 `(cohort_key, window_start, window_end, metric_id, metric_schema_version)`，同窗口重复保存逐指标 upsert 幂等（`computed_at` 取原值、`updated_at` 刷新、行数不增）；不同 `metric_schema_version` 并排保留不覆盖；`collab_metric_comparisons` 唯一 `(tenant_id, mode, left_cohort_key, right_cohort_key, schema_version)` 幂等审计（`comparison_id = cmp:<hash24>`，`xmax<>0` 标识更新）；默认租户读取全局表，非默认租户按 `metadata->>'tenant'`/`tenant_id`/goal contract 严格过滤，tide/work 可选 URL 缺失时记 `sourceErrors`（`NO_URL`）并把对应指标保持 null。
-- **对比与回归规则**：`compareMetricSnapshots` 支持 `mode=generation`（同 tenant+profileId+profileVersion，不同 generation）与 `mode=profile`（同 tenant+generation，不同 profileId/profileVersion），两模式均要求窗口大小一致；跨租户抛 `COLLAB_METRICS_CROSS_TENANT`，`metricSchemaVersion` 不一致默认 `COLLAB_METRICS_SCHEMA_MISMATCH`（显式 `allowSchemaMismatch` 才返回 `schemaMismatch:true` + “口径不同”提示）。`guardrail_breach`（护栏绝对阈值，small sample 不抑制）、`freshness_or_decision_degradation`（投影 lag > 2×SLO 或 stale>5% 或 overdue>10%）、`north_star_drop`（单次 compare 中相对基线下降 ≥5pp 且样本≥30）、`small_sample`（<30 或分母 0 → 只给趋势无判定，`no_verdict_small_sample`）。**边界说明**：本版 `north_star_drop` 在单次 compare 判定；文档“连续 2 个窗口”需由调用方按相邻窗口比较或后续跨快照趋势校验补齐，不在本 change 伪造连续窗口。
+- **对比与回归规则**：`compareMetricSnapshots` 支持 `mode=generation`（同 tenant+profileId+profileVersion，不同 generation）与 `mode=profile`（同 tenant+generation，不同 profileId/profileVersion），两模式均要求窗口大小一致；跨租户抛 `COLLAB_METRICS_CROSS_TENANT`，`metricSchemaVersion` 不一致默认 `COLLAB_METRICS_SCHEMA_MISMATCH`（显式 `allowSchemaMismatch` 才返回 `schemaMismatch:true` + “口径不同”提示）。`guardrail_breach`（护栏绝对阈值，small sample 不抑制）、`freshness_or_decision_degradation`（投影 lag > 2×SLO 或 stale>5% 或 overdue>10%）、`north_star_drop`（单次 compare 中相对基线下降 ≥5pp 且样本≥30）、`small_sample`（<30 或分母 0 → 只给趋势无判定，`no_verdict_small_sample`）。**边界说明**：O7 的 `north_star_drop` 在单次 compare 仍保留为单窗信号；O11 已补齐 `/api/collab-metrics/trend` 与 CLI `trend` 按连续对齐窗口判定：北极星单窗下降为 `needs_confirmation`，连续 2 个窗口成立才升级 `consecutive_north_star_drop` 回退，护栏/新鲜度/决策回退仍立即生效。
 - **HTTP**（`facet/collab-metrics-routes.js`，挂载 `facet/index.js`）：`GET /api/collab-metrics`（计算并落快照）、`GET /api/collab-metrics/compare`、`GET /api/collab-metrics/cohorts`、`GET /api/collab-metrics/catalog`；鉴权同 collab-memory：匿名 401、缺 PG 503、非法 400、跨租户 403（platform-admin 可跨租户加载左右但仍须同租户比较）、未知 profile/cohort 404、schema mismatch 409；profileId 非 `system-default` 解析失败显式 404 `COLLAB_METRICS_PROFILE_NOT_FOUND`，ops-concise@v2 等真实 profile 解析并把 profileVersion/freshnessSlo 记录进 cohort 维度。
 - **CLI**（`facet collab-metrics <snapshot|cohorts|compare|catalog|show>`，`facet/cli/collab-metrics-commands.mjs`）：单行 JSON stdout、错误 stderr JSON；支持 `--window/--start/--end/--tenant/--generation/--blueprint-version/--git-sha/--profile-id/--profile-version/--harness/--role/--url/--tide-url/--work-url/--freshness-slo/--mode/--left/--right/--allow-schema-mismatch/--min-samples/--cohort`。
 - **看板**：`observability.html` 新增 `#collab-metrics` 长期协作指标面板（口径/目录/完整/缺失 pills、租户/窗口/世代/profile/harness/role 筛选、北极星/护栏/有值/显式缺失卡片、7 族摘要、35 指标明细含分子/分母/来源计数/质量/目录状态、cohort 对比选择器与逐指标 delta/趋势/判定/样本/回退规则）；`null` 显示 `—`、接口失败清空面板并显式显示“读取 /api/collab-metrics 失败：…”（不渲染 0 指标）、`schemaMismatch` 显示“口径不同”。`/work-narratives` 头部新增「长期协作指标 →」下钻链接（`/observability.html#collab-metrics`）与新鲜度 SLO/待拍板数量提示。
@@ -258,3 +259,15 @@
 - **`unread_age_p95_hours`（partial）**：已有显式 `work_narrative_reads` 游标的叙事按游标计算；无游标的活跃（`active|blocked`）叙事按默认读者 `owner@local`、`lastSeq=0` 作为隐式未读游标计入，不伪造已读；无未读样本显式 `null`（`no_unread_events`），`sourceCounts.implicitReaders` 可核对隐式样本数。
 - **`goal_round_verified_rate` / `human_intervention_rate`**：复用已有真实 `goal_rounds` 计算；O10 通过真实 Goal Loop 流程（`facet goal declare/tick` → 实际测试验证 → `local_green` + `ci_green`）产生已验证关闭轮次作为真实样本；无已关闭轮次显式 `null`（`no_closed_goal_rounds`）。
 - **测试**：`test/collab-metrics-core.test.mjs` 追加 O10 用例（验证前 block/reopen 不计、token 仅归属已验证 change、无账本/无审计显式 null、隐式未读游标排除 completed 与已读）；`test/collab-metrics-completeness-pg.test.mjs`（真实 PG：token ledger 幂等/租户隔离、隔离审计 6 probes/0 leaks/事务回滚无残留/审计幂等、`loadMetricData` 读取真实 tide `wave_reviews`）；`facet/collab-metrics-routes.test.mjs` 追加 token-ledger 与 tenant-audit 路由/跨租户/非法输入用例。
+
+
+## 15. O11 连续窗口回归与对比可用性（2026-12-26，change `facet-collab-metrics-regression`）
+
+- **连续窗口趋势**：新增纯核心 `buildTrendWindowSpecs`（`window=24h|7d|14d|30d`、`buckets=2..12`，按 epoch 对齐、相邻窗口首尾相接且不重叠）与 `evaluateMetricTrend`（`collab-metric-trend/1`）；共享运行器 `lib/collab-metrics-trend.js` 逐桶调用真实 `store.loadMetricData` 计算快照后按相邻窗口调用 `compareMetricSnapshots` 判定。
+  - 北极星单窗相对基线下降 ≥5pp 且右窗口样本 ≥30 → `latestNorthStarDrop=true`，仅返回 `latestVerdict=needs_confirmation`、`pendingConfirmation=true`、`regressionRule=north_star_drop_pending_confirmation`，不立即判回退。
+  - 连续 2 个相邻窗口比较均出现北极星下降 → `consecutiveNorthStarDrop=true`、`latestVerdict=regression`、`regressionRule=consecutive_north_star_drop`。
+  - 护栏阈值（如 `cross_tenant_leak_incidents`/`unapproved_standard_effective_count`/`metric_snapshot_completeness`）与新鲜度/决策体验回退（投影 lag、stale、overdue）在最新窗口立即判回退；小样本仍只给趋势不判回退；所有点/对/判定均返回可核对。
+  - HTTP `GET /api/collab-metrics/trend?tenant=&window=24h&buckets=3&generation=&profileId=&profileVersion=&harness=&role=&minSamples=&freshnessSloSeconds=`，CLI `facet collab-metrics trend ...`。
+- **cohorts 读取修复**：`listCohorts` 改为内层 `DISTINCT ON (cohort_key) ORDER BY cohort_key, updated_at DESC`、外层 `ORDER BY computed_at DESC, window_end DESC, cohort_key` 后再 `LIMIT`，修复原先先按 `cohort_key` 截断导致最新 cohort 可能丢失；新增 `windowSizeMs` 过滤参数（HTTP `windowSizeMs`、CLI `--window-size-ms`），并返回 `window.sizeMs`。
+- **看板可用性修复**：`observability.html` 对比下拉标签加入窗口结束时间；自动配对 `cmPickCohortPair` 只选择同租户、同 `metricSchemaVersion`、同窗口大小的两代（generation 模式，同 profile 不同 generation）或两 profile（profile 模式，同 generation 不同 profile）cohort，并偏好当前窗口大小与最新世代；无可用组合时给出“暂无可比 cohort”说明而非报错。手动选择不兼容组合前端显式“不可对比：…”；成功时在 `#cmCompareInfo` 显示当前对比对象/模式/对比 ID。新增“连续窗口回归检查”按钮调用 `trend` 并把判定、连续两窗北极星回退、待确认与三个窗口北极星值渲染到 `#cmTrendInfo`。
+- **测试**：`test/collab-metrics-core.test.mjs` 追加 O11 窗口/趋势用例（连续两窗才判回退、单窗待确认、护栏立即回退、参数校验）；`test/collab-metrics-regression-pg.test.mjs` 验证 `listCohorts` `LIMIT` 前后排序与 `windowSizeMs` 过滤；`facet/collab-metrics-routes.test.mjs` 追加 `/api/collab-metrics/trend` 与 cohorts 过滤/非法参数/跨租户用例；`facet/observability-html.test.mjs` 追加对比配对与趋势按钮静态断言。

@@ -71,6 +71,7 @@ test("observability.html has the long-term collaboration metrics panel with snap
     "cm-tenant", "cm-window", "cm-generation", "cm-profile", "cm-harness", "cm-role", "cm-cohort",
     "cmCards", "cmFamilies", "cmTable", "cmErr",
     "cm-compare-mode", "cm-left", "cm-right", "cm-reg-count", "cmCompareCards", "cmCompareTable", "cmCompareErr",
+    "cmCompareInfo", "cmTrendInfo",
   ]) {
     assert.ok(HTML.includes(`id="${id}"`), `missing #${id}`);
   }
@@ -85,9 +86,19 @@ test("observability.html has the long-term collaboration metrics panel with snap
   // errors are explicit, never rendered as zero-valued metrics
   assert.match(HTML, /读取 \/api\/collab-metrics 失败：/);
   assert.match(HTML, /读取 \/api\/collab-metrics\/compare 失败：/);
+  assert.match(HTML, /if \(unit === "seconds"\) \{[\s\S]*abs >= 3600[\s\S]*\+ " h";[\s\S]*\+ " s";/);
+  assert.match(HTML, /if \(unit === "hours"\) return sign \+ n\.toFixed\(2\) \+ " h";/);
   assert.match(HTML, /口径不同：/);
   // missing values render as em-dash
   assert.match(HTML, /<span class="nullval">—<\/span>/);
   assert.match(HTML, /北极星接力成功率/);
   assert.match(HTML, /护栏告警/);
+  // O11 compare usability + consecutive-window trend
+  assert.match(HTML, /function cmCohortPairMode\(/);
+  assert.match(HTML, /function cmPickCohortPair\(/);
+  assert.match(HTML, /async function refreshCollabTrend\(/);
+  assert.match(HTML, /fetch\("api\/collab-metrics\/trend\?" \+ qs\.toString\(\), \{ cache: "no-store" \}\)/);
+  assert.match(HTML, /暂无可比 cohort：需要同租户、同口径版本、同窗口大小的两代或两 profile 快照/);
+  assert.match(HTML, /不可对比：/);
+  assert.match(HTML, /连续窗口回归检查/);
 });

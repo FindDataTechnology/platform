@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import yaml from "js-yaml";
 import { createCollabMetricsStore } from "../lib/collab-metrics-store.js";
 import { runTenantIsolationAudit } from "../lib/collab-tenant-audit.js";
+import { runMetricTrend } from "../lib/collab-metrics-trend.js";
 import {
   COLLAB_METRIC_API_SCHEMA,
   CollabMetricsError,
@@ -150,6 +151,7 @@ export function registerCollabMetricsRoutes(
     "/api/collab-metrics",
     "/api/collab-metrics/compare",
     "/api/collab-metrics/cohorts",
+    "/api/collab-metrics/trend",
     "/api/collab-metrics/catalog",
     "/api/collab-metrics/token-ledger",
     "/api/collab-metrics/tenant-audit",
@@ -462,7 +464,21 @@ export function registerCollabMetricsRoutes(
     try {
       const query = req?.query ?? {};
       const { tenantId } = resolveTenant(user, { query });
-      const cohortList = await withStore(async (store) => store.listCohorts({ tenantId, metricSchemaVersion: query.metricSchemaVersion ? Number(query.metricSchemaVersion) : null, limit: parseLimit(query.limit, 50, 200) }));
+      const sizeRaw = query.windowSizeMs ?? query.window_size_ms;
+      let windowSizeMs = null;
+      if (sizeRaw !== undefined && sizeRaw !== null && sizeRaw !== "") {
+        const n = Number(sizeRaw);
+        if (!Number.isFinite(n) || n <= 0) throw new CollabMetricsError("COLLAB_METRICS_INVALID", `windowSizeMs 必须是正整数：${sizeRaw}`);
+        windowSizeMs = Math.trunc(n);
+      }
+      const cohortList = await withStore(async (store) =>
+        store.listCohorts({
+          tenantId,
+          metricSchemaVersion: query.metricSchemaVersion ? Number(query.metricSchemaVersion) : null,
+          windowSizeMs,
+          limit: parseLimit(query.limit, 50, 200),
+        }),
+      );
       res.json({
         ok: true,
         schema: COLLAB_METRICS_API_SCHEMA,
@@ -470,6 +486,53 @@ export function registerCollabMetricsRoutes(
         cohorts: cohortList ?? [],
         count: Array.isArray(cohortList) ? cohortList.length : 0,
       });
+    } catch (err) {
+      sendError(res, err);
+    }
+  }
+
+  // GET /api/collab-metrics/trend?window=24h&buckets=3 — consecutive aligned windows
+  async function handleTrend(req, res) {
+    const user = requireUser(req, res);
+    if (!user) return;
+    try {
+      const query = req?.query ?? {};
+      const { tenantId } = resolveTenant(user, { query });
+      const catalog = loadMetricsCatalog({ env });
+      const win = nonEmpty(query.window) || "24h";
+      const buckets = query.buckets === undefined || query.buckets === "" ? 3 : Number(query.buckets);
+      if (!Number.isInteger(buckets) || buckets < 2 || buckets > 12) {
+        throw new CollabMetricsError("COLLAB_METRICS_INVALID", `buckets 必须是 2..12 的整数：${query.buckets}`);
+      }
+      const result = await withStore(async (store) => {
+        const profile = await resolveProfileForSnapshot(store, { tenantId, query });
+        const freshnessSloSeconds =
+          Number(query.freshnessSloSeconds ?? query.freshnessSlo) || Number(profile?.config?.freshnessSloSeconds) || DEFAULT_FRESHNESS_SLO_SECONDS;
+        const minSamples = Number(query.minSamples ?? query.min_samples) || Number(catalog.defaultWindows?.min_samples_for_regression) || 30;
+        const allowSchemaMismatch = parseBool(query.allowSchemaMismatch ?? query.allow_schema_mismatch);
+        const trend = await runMetricTrend({
+          store,
+          catalog,
+          tenantId,
+          window: win,
+          buckets,
+          dimensions: {
+            generation: query.generation,
+            blueprintVersion: query.blueprintVersion ?? query.blueprint_version ?? defaultBlueprintVersion,
+            gitSha: query.gitSha ?? query.git_sha ?? defaultGitSha,
+            profileId: profile.profileId,
+            profileVersion: profile.profileVersion,
+            harness: query.harness,
+            role: query.role,
+          },
+          freshnessSloSeconds,
+          minSamples,
+          now: now(),
+          allowSchemaMismatch,
+        });
+        return { ...trend, profile: { profileId: profile.profileId, profileVersion: profile.profileVersion, fallback: Boolean(profile.fallback), freshnessSloSeconds } };
+      });
+      res.json(result);
     } catch (err) {
       sendError(res, err);
     }
@@ -621,6 +684,7 @@ export function registerCollabMetricsRoutes(
   app.post("/api/collab-metrics/tenant-audit", handleTenantAudit);
   app.get("/api/collab-metrics/compare", handleCompare);
   app.get("/api/collab-metrics/cohorts", handleCohorts);
+  app.get("/api/collab-metrics/trend", handleTrend);
   app.get("/api/collab-metrics/catalog", handleCatalog);
   app.get("/api/collab-metrics", handleSnapshot);
 }

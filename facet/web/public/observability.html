@@ -271,9 +271,14 @@
       <select id="cm-right" aria-label="右快照"><option value="">右快照（cohort）</option></select>
       <button onclick="refreshCollabCompare()">对比</button>
     </div>
+    <div class="sub" id="cmCompareInfo"></div>
     <div class="cards" id="cmCompareCards"></div>
     <div class="cm-wrap" id="cmCompareTable"></div>
     <div class="err" id="cmCompareErr"></div>
+    <div class="sub" style="margin-top:8px">
+      <button onclick="refreshCollabTrend()">连续窗口回归检查</button>
+      <span id="cmTrendInfo">尚未检查（按当前窗口/世代/profile 计算最近 3 个对齐窗口，北极星回退需连续 2 个窗口确认）</span>
+    </div>
   </section>
 </main>
 <aside id="chatPanel" aria-label="观测助手">
@@ -802,10 +807,20 @@ function fmtMetricValue(m, v = m && m.value) {
 function fmtMetricDelta(m, delta) {
   if (delta === null || delta === undefined || !Number.isFinite(Number(delta))) return "—";
   const n = Number(delta);
+  const unit = (m && m.unit) || "";
   const sign = n > 0 ? "+" : "";
-  if ((m && m.unit) === "ratio") return sign + (n * 100).toFixed(1) + "pp";
-  if (m && (m.unit === "count" || m.unit === "hours" || m.unit === "minutes")) return sign + n.toFixed(2);
-  return sign + n.toFixed(2);
+  if (unit === "ratio") return sign + (n * 100).toFixed(1) + "pp";
+  if (unit === "seconds") {
+    const abs = Math.abs(n);
+    if (abs >= 3600) return sign + (n / 3600).toFixed(2) + " h";
+    if (abs >= 60) return sign + (n / 60).toFixed(1) + " min";
+    return sign + n.toFixed(1) + " s";
+  }
+  if (unit === "hours") return sign + n.toFixed(2) + " h";
+  if (unit === "minutes") return sign + n.toFixed(2) + " min";
+  if (unit === "count") return sign + String(Math.round(n));
+  if (unit === "usd") return sign + "$" + n.toFixed(3);
+  return sign + n.toFixed(2) + (unit ? " " + unit : "");
 }
 function cmTag(text, cls) { return `<span class="cm-tag ${cls || ""}">${esc(text)}</span>`; }
 function cmSources(sc) {
@@ -821,7 +836,61 @@ function cmQuality(m) {
   return `<span title="${esc((q.note || "") + reason)}">${cmTag((CM_QUALITY_LABEL[st] || st) + reason, cls)}</span>`;
 }
 let cmCohortsAutoDone = false;
+let cmCohortList = [];
 function cmTenant() { return (($("cm-tenant") && $("cm-tenant").value) || "default").trim() || "default"; }
+function cmWindowLabelMs(label) {
+  const m = /^(\d+)(h|d)$/.exec(String(label || "").trim());
+  return m ? Number(m[1]) * (m[2] === "h" ? 3600000 : 86400000) : null;
+}
+function cmCohortWindowMs(c) {
+  const w = c && c.window ? c.window : {};
+  const ms = Number(w.sizeMs);
+  if (Number.isFinite(ms) && ms > 0) return ms;
+  const a = Number(w.start), b = Number(w.end);
+  return Number.isFinite(a) && Number.isFinite(b) && b > a ? b - a : null;
+}
+function cmCohortPairMode(a, b) {
+  const da = (a && a.dimensions) || {}, db = (b && b.dimensions) || {};
+  if (!da.tenantId || !db.tenantId || da.tenantId !== db.tenantId) return null;
+  if (Number(da.metricSchemaVersion) !== Number(db.metricSchemaVersion)) return null;
+  const wa = cmCohortWindowMs(a), wb = cmCohortWindowMs(b);
+  if (!wa || !wb || wa !== wb) return null;
+  if (da.profileId === db.profileId && da.profileVersion === db.profileVersion && da.generation !== db.generation) return "generation";
+  if (da.generation === db.generation && (da.profileId !== db.profileId || da.profileVersion !== db.profileVersion)) return "profile";
+  return null;
+}
+function cmFindCohort(key) { return cmCohortList.find((c) => c.cohortKey === key) || null; }
+function cmCohortTime(c) {
+  const end = Number(c && c.window && c.window.end);
+  return Number.isFinite(end) ? new Date(end).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
+}
+function cmCohortLabel(c) {
+  const d = (c && c.dimensions) || {};
+  return `${d.generation || "?"} · ${d.profileId || "system-default"}@${d.profileVersion || "v1"} · ${(c && c.window && c.window.size) || "?"} · ${cmCohortTime(c)}`;
+}
+function cmPickCohortPair(list) {
+  const arr = Array.isArray(list) ? list : [];
+  const tenant = cmTenant();
+  const preferredMs = cmWindowLabelMs($("cm-window") && $("cm-window").value);
+  const cands = [];
+  for (let i = 0; i < arr.length; i += 1) {
+    for (let j = i + 1; j < arr.length; j += 1) {
+      const a = arr[i], b = arr[j];
+      if ((a.dimensions && a.dimensions.tenantId) !== tenant) continue;
+      const mode = cmCohortPairMode(a, b);
+      if (!mode) continue;
+      const aAt = Number(a.computedAt) || 0, bAt = Number(b.computedAt) || 0;
+      const older = aAt < bAt || (aAt === bAt && Number(a.window?.start) <= Number(b.window?.start)) ? a : b;
+      const newer = older === a ? b : a;
+      const size = cmCohortWindowMs(a);
+      let score = mode === "generation" ? 4 : 2;
+      if (preferredMs && size === preferredMs) score += 1;
+      cands.push({ left: older, right: newer, mode, score, newestAt: Math.max(aAt, bAt) });
+    }
+  }
+  cands.sort((x, y) => y.score - x.score || y.newestAt - x.newestAt || Number(y.right.window?.end || 0) - Number(x.right.window?.end || 0));
+  return cands[0] || null;
+}
 function cmProfileParts() {
   const raw = ($("cm-profile") && $("cm-profile").value) || "system-default@v1";
   const at = raw.lastIndexOf("@");
@@ -892,12 +961,12 @@ async function refreshCollabMetrics() {
 async function refreshCollabCohorts() {
   try {
     const tenant = cmTenant();
-    const r = await fetch("api/collab-metrics/cohorts?tenant=" + encodeURIComponent(tenant) + "&limit=30", { cache: "no-store" }).then((x) => x.json());
+    const r = await fetch("api/collab-metrics/cohorts?tenant=" + encodeURIComponent(tenant) + "&limit=60", { cache: "no-store" }).then((x) => x.json());
     if (!r.ok) throw new Error((r.error || "HTTP") + " " + (r.message || ""));
     const list = Array.isArray(r.cohorts) ? r.cohorts : [];
+    cmCohortList = list;
     const opts = list.map((c) => {
-      const d = c.dimensions || {};
-      const label = `${d.generation || "?"} · ${d.profileId || "system-default"}@${d.profileVersion || "v1"} · ${c.window?.size || "?"} · ${String(c.cohortKey || "").slice(0, 14)}`;
+      const label = `${cmCohortLabel(c)} · ${String(c.cohortKey || "").slice(0, 10)}`;
       return `<option value="${esc(c.cohortKey)}">${esc(label)}</option>`;
     }).join("");
     for (const id of ["cm-left", "cm-right"]) {
@@ -907,16 +976,20 @@ async function refreshCollabCohorts() {
     }
     if (list.length >= 2 && !cmCohortsAutoDone) {
       cmCohortsAutoDone = true;
-      const newest = list[0];
-      const older = list.slice(1).find((c) => {
-        const a = newest.dimensions || {}, b = c.dimensions || {};
-        return (a.generation !== b.generation && a.profileId === b.profileId) || (a.profileId !== b.profileId && a.generation === b.generation);
-      }) || list[1];
-      $("cm-left").value = older.cohortKey;
-      $("cm-right").value = newest.cohortKey;
-      const a = newest.dimensions || {}, b = older.dimensions || {};
-      $("cm-compare-mode").value = (a.generation !== b.generation && a.profileId === b.profileId) ? "generation" : "profile";
-      await refreshCollabCompare();
+      const pair = cmPickCohortPair(list);
+      if (pair) {
+        $("cm-left").value = pair.left.cohortKey;
+        $("cm-right").value = pair.right.cohortKey;
+        $("cm-compare-mode").value = pair.mode;
+        await refreshCollabCompare();
+      } else {
+        $("cm-left").value = "";
+        $("cm-right").value = "";
+        $("cmCompareInfo").textContent = "暂无可比 cohort：需要同租户、同口径版本、同窗口大小的两代或两 profile 快照";
+        $("cmCompareCards").innerHTML = "";
+        $("cmCompareTable").innerHTML = "";
+        $("cm-reg-count").textContent = "—";
+      }
     }
   } catch (e) {
     $("cmCompareErr").textContent = "读取 /api/collab-metrics/cohorts 失败：" + (e && e.message ? e.message : e);
@@ -936,6 +1009,24 @@ async function refreshCollabCompare() {
       $("cm-reg-count").textContent = "—";
       return;
     }
+    const lc = cmFindCohort(left), rc = cmFindCohort(right);
+    if (lc && rc) {
+      const ld = lc.dimensions || {}, rd = rc.dimensions || {};
+      let mismatch = null;
+      if (!cmCohortPairMode(lc, rc)) mismatch = "两边需同租户、同口径版本、同窗口大小";
+      else if (mode === "generation" && (ld.profileId !== rd.profileId || ld.profileVersion !== rd.profileVersion)) mismatch = "generation 对比需要同 profileId/profileVersion";
+      else if (mode === "generation" && ld.generation === rd.generation) mismatch = "generation 对比需要两个不同世代";
+      else if (mode === "profile" && ld.generation !== rd.generation) mismatch = "profile 对比需要同 generation";
+      else if (mode === "profile" && ld.profileId === rd.profileId && ld.profileVersion === rd.profileVersion) mismatch = "profile 对比需要两个不同 profile";
+      if (mismatch) {
+        errEl.textContent = "不可对比：" + mismatch;
+        $("cmCompareInfo").textContent = "";
+        $("cmCompareCards").innerHTML = "";
+        $("cmCompareTable").innerHTML = "";
+        $("cm-reg-count").textContent = "—";
+        return;
+      }
+    }
     const qs = new URLSearchParams({ tenant, mode, left, right });
     const r = await fetch("api/collab-metrics/compare?" + qs.toString(), { cache: "no-store" }).then((x) => x.json());
     if (!r.ok) throw new Error((r.error || "HTTP") + " " + (r.message || ""));
@@ -952,6 +1043,9 @@ async function refreshCollabCompare() {
       $("cmCompareErr").textContent = "口径不同：" + (r.schemaMismatchNote || "左右快照 metricSchemaVersion 不一致，delta 仅供参考");
     } else {
       $("cmCompareErr").textContent = "";
+    }
+    if (lc && rc) {
+      $("cmCompareInfo").textContent = `当前对比：${cmCohortLabel(lc)} → ${cmCohortLabel(rc)} · mode=${mode} · 对比 ID ${r.comparisonId || "—"}`;
     }
     const rows = metrics.map((m) => {
       const trendCls = m.regressed ? "bad" : m.trend === "improved" ? "good" : m.trend === "worsened" ? "warn" : "";
@@ -973,6 +1067,39 @@ async function refreshCollabCompare() {
   }
 }
 
+async function refreshCollabTrend() {
+  const info = $("cmTrendInfo");
+  try {
+    if (info) info.textContent = "连续窗口检查中…";
+    const tenant = cmTenant();
+    const [profileId, profileVersion] = cmProfileParts();
+    const qs = new URLSearchParams({
+      tenant,
+      window: $("cm-window").value || "14d",
+      buckets: "3",
+      generation: ($("cm-generation").value || "g1").trim() || "g1",
+      profileId,
+      profileVersion,
+      harness: ($("cm-harness").value || "all").trim() || "all",
+      role: ($("cm-role").value || "all").trim() || "all",
+    });
+    const r = await fetch("api/collab-metrics/trend?" + qs.toString(), { cache: "no-store" }).then((x) => x.json());
+    if (!r.ok) throw new Error((r.error || "HTTP") + " " + (r.message || ""));
+    const t = r.trend || {};
+    const verdictLabel = { regression: "判定回退", needs_confirmation: "单窗下降，待下一窗口确认", ok: "正常", no_verdict_small_sample: "小样本/无判定" }[t.latestVerdict] || t.latestVerdict || "—";
+    const anyNsSample = (r.buckets || []).some((b) => b && b.northStar && b.northStar.value !== null && b.northStar.value !== undefined);
+    const verdictText = !anyNsSample && t.latestVerdict === "ok" ? "正常（北极星窗口无样本）" : verdictLabel;
+    const pts = (r.buckets || []).map((b) => {
+      const v = b.northStar && b.northStar.value;
+      return v === null || v === undefined ? "—" : (Number(v) * 100).toFixed(1) + "%（n=" + (b.northStar.denominatorValue ?? "—") + "）";
+    }).join(" → ");
+    if (info) info.textContent = `连续 ${r.window ? r.window.buckets : 3}×${r.window ? r.window.label : "?"}：${verdictText} · 连续两窗北极星回退=${t.consecutiveNorthStarDrop ? "是" : "否"} · 待确认=${t.pendingConfirmation ? "是" : "否"} · 北极星 ${pts || "—"}`;
+    return r;
+  } catch (e) {
+    if (info) info.textContent = "读取 /api/collab-metrics/trend 失败：" + (e && e.message ? e.message : e);
+    return null;
+  }
+}
 async function refreshAll() { await Promise.all([refreshSlots(), refreshL1(), refreshRetro(), refreshEval(), refreshCapability(), refreshGoals(), refreshNarratives(), refreshCollabMetrics()]); $("meta").textContent = "最近刷新 " + new Date().toLocaleTimeString() + " · 工位 5s / 运行时 15s / 收尾 30s / 评测 60s / 能力闭环 60s / Goal Loop 60s / 叙事 60s / 长期协作指标 60s"; }
 
 // ── 观测助手：只读对话，SSE 流式 ──
