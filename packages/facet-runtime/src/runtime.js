@@ -202,6 +202,7 @@ export {
   validateCustomerView,
   validateVerifyEvidenceBundle,
   verifyBundleIntegrity,
+  verifyEvidenceProvenance,
 } from "../../../lib/verify-evidence-bundle.js";
 
 export {
