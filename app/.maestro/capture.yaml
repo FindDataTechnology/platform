@@ -101,8 +101,10 @@ appId: com.finddata.platform
 - tapOn:
     id: 'capture-new-topic-create'
 - extendedWaitUntil:
+    # Not the "Send to topic" picker heading: the send button names the
+    # selected topic only after createAndSelectTopic finished.
     visible:
-      text: '送入.*|Send to.*'
+      text: '送入.*合同付款周期评审.*|Send to.*合同付款周期评审.*'
     timeout: 20000
 - tapOn:
     id: 'capture-send-topic'

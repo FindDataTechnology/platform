@@ -224,7 +224,7 @@ jobs:
           # app/.maestro/capture.yaml and app/src/lib/e2e-capture-fixture.ts.
           EXPO_PUBLIC_E2E_CAPTURE: maestro-capture.m4a
           # NOTE: no EXPO_PUBLIC_E2E_PAIRING_SERVER on Android — one APK runs
-          # flows against three mock ports (9411/9412/9413), so the origin
+          # flows against four mock ports (9411/9412/9413/9414), so the origin
           # cannot be baked in. Android flows keep typing it; only the iOS
           # job (single 9411 instance) prefills it at build time.
         run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
