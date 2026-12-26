@@ -34,8 +34,8 @@ const REQUIRED = {
     "mcp__fd-find-data-business-mcp__law_read",
   ],
   "legal-contract-workflow": [
-    "mcp__law-bench__law_info",
-    "mcp__law-bench__search_clauses",
+    "mcp__zhiyantai__law_info",
+    "mcp__zhiyantai__search_clauses",
   ],
   "stock-research-workflow": [
     "mcp__fd-cn-report__search_reports",
@@ -69,7 +69,7 @@ test("no pack skill relies on wildcard-only tool patterns", () => {
     // server names) is the live failure shape — never acceptable in guidance.
     assert.doesNotMatch(
       text,
-      /mcp__(?!fd-open-data-mcp__|fd-cn-report__|law-bench__|fd-find-data-business-mcp__|fd-legal-search-mcp__)[a-z0-9_-]+__/,
+      /mcp__(?!fd-open-data-mcp__|fd-cn-report__|zhiyantai__|fd-find-data-business-mcp__|fd-legal-search-mcp__)[a-z0-9_-]+__/,
       `${name} references an unknown/malformed MCP server name`,
     );
   }

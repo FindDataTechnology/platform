@@ -1,6 +1,6 @@
 ---
 name: legal-contract-workflow
-description: 合同全流程审查工作流（法律-合同包入口技能）。当用户提交合同文本或合同要点，要求审查、风险排查、修改建议或起草合同时使用。驱动从合同识别到分级风险报告的完整流程，按需调用合同审查技能与 law-bench 条款工具。
+description: 合同全流程审查工作流（法律-合同包入口技能）。当用户提交合同文本或合同要点，要求审查、风险排查、修改建议或起草合同时使用。驱动从合同识别到分级风险报告的完整流程，按需调用合同审查技能与 zhiyantai 条款工具。
 ---
 
 # 合同审查工作流
@@ -35,16 +35,16 @@ description: 合同全流程审查工作流（法律-合同包入口技能）。
 
 若技能库中已安装 **`contract-review`**（中文合同审查：风险维度系统审查商事合同条款），按其风险维度框架执行审查；若已安装 **`contract-copilot`**（分层分析与四步流程），用它输出可执行的风险清单与推荐措辞。未安装时按本技能内置的八项检查直接审查，并在报告末尾注明"建议安装 contract-review 技能获得更系统的审查维度"。
 
-## 阶段 4：法条与条款库核对（需要 law-bench MCP）
+## 阶段 4：法条与条款库核对（需要 zhiyantai MCP）
 
-若已连接 law-bench 的合同工具（服务器名 `law-bench`，**用精确完整工具名调用**；不确定某工具是否在册时，先用 `tool_search` 查询确认）：
+若已连接 zhiyantai 的合同工具（服务器名 `zhiyantai`，**用精确完整工具名调用**；不确定某工具是否在册时，先用 `tool_search` 查询确认）：
 
-1. 类型确认：先调 `mcp__law-bench__contract_type_catalog` / `mcp__law-bench__law_types` 确认该合同类型在库内的覆盖，再调 `mcp__law-bench__law_info` 取该类型的两类法条调查内容、`mcp__law-bench__law_references` 汇总涉及的法条清单——这是审查依据的首选来源。
-2. 条款比对：对每条可疑条款，调 `mcp__law-bench__search_clauses`（自然语言检索条款库，返回排序后的条款块），对比当前文本与规范条款的差距。
-3. 风险评测：对高风险条款或整份合同，调 `mcp__law-bench__rubric_list` 选合适评分维度，再调 `mcp__law-bench__contract_evaluate` 做量化评测；有硬性合规疑点的调 `mcp__law-bench__validation_check` 校验法律硬约束。
-4. 法条引用：优先用 law-bench 的 `mcp__law-bench__law_info` / `mcp__law-bench__law_references`；**补充路径**：若已连接法律法规数据工具（服务器名 `fd-find-data-business-mcp`），用 `mcp__fd-find-data-business-mcp__law_search`（`title_query` 按标题查法规，`category` 过滤类别）+ `mcp__fd-find-data-business-mcp__law_read`（按 id 读全文）核对引用条文的现行有效版本（`status` 字段）。引用必须给出法律名称 + 条文号（如《民法典》第五百七十七条）。**只引用工具返回或你确定的条文；不确定时写"建议核对该条文"，禁止编造条文号或案号。**
+1. 类型确认：先调 `mcp__zhiyantai__contract_type_catalog` / `mcp__zhiyantai__law_types` 确认该合同类型在库内的覆盖，再调 `mcp__zhiyantai__law_info` 取该类型的两类法条调查内容、`mcp__zhiyantai__law_references` 汇总涉及的法条清单——这是审查依据的首选来源。
+2. 条款比对：对每条可疑条款，调 `mcp__zhiyantai__search_clauses`（自然语言检索条款库，返回排序后的条款块），对比当前文本与规范条款的差距。
+3. 风险评测：对高风险条款或整份合同，调 `mcp__zhiyantai__rubric_list` 选合适评分维度，再调 `mcp__zhiyantai__contract_evaluate` 做量化评测；有硬性合规疑点的调 `mcp__zhiyantai__validation_check` 校验法律硬约束。
+4. 法条引用：优先用 zhiyantai 的 `mcp__zhiyantai__law_info` / `mcp__zhiyantai__law_references`；**补充路径**：若已连接法律法规数据工具（服务器名 `fd-find-data-business-mcp`），用 `mcp__fd-find-data-business-mcp__law_search`（`title_query` 按标题查法规，`category` 过滤类别）+ `mcp__fd-find-data-business-mcp__law_read`（按 id 读全文）核对引用条文的现行有效版本（`status` 字段）。引用必须给出法律名称 + 条文号（如《民法典》第五百七十七条）。**只引用工具返回或你确定的条文；不确定时写"建议核对该条文"，禁止编造条文号或案号。**
 
-若 law-bench 未连接：跳过本阶段，在报告中注明"未连接 law-bench 条款库，以下建议基于模型内置法律知识，未经条款库比对"。
+若 zhiyantai 未连接：跳过本阶段，在报告中注明"未连接 zhiyantai 条款库，以下建议基于模型内置法律知识，未经条款库比对"。
 
 ## 阶段 5：分级风险报告
 
@@ -61,7 +61,7 @@ description: 合同全流程审查工作流（法律-合同包入口技能）。
 逐条给出替换后的完整条款文本（不是只说"建议修改"）。
 
 ## 依据附录
-引用的法条清单（名称+条文号）；law-bench 检索到的参考条款（如有）。
+引用的法条清单（名称+条文号）；zhiyantai 检索到的参考条款（如有）。
 ```
 
 约束：

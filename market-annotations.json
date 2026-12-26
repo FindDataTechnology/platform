@@ -20791,28 +20791,28 @@
   "packs-btnrv2p_jhmczqqxcf0gia-intro-lex": {
    "annotation": {
     "canonical": {
-     "brief": "The Lex line: making law readable. LawBench contract intelligence, fine-tuned legal models, and the legal corpus."
+     "brief": "The Lex line: making law readable. Zhiyantai contract intelligence, fine-tuned legal models, and the legal corpus."
     },
     "human": {
      "en": {
       "name": "Lex Specialist",
-      "summary": "The Lex line: making law readable. LawBench contract intelligence, fine-tuned legal models, and the legal corpus."
+      "summary": "The Lex line: making law readable. Zhiyantai contract intelligence, fine-tuned legal models, and the legal corpus."
      },
      "es": {
       "name": "Especialista de Lex",
-      "summary": "La línea Lex: hacer legible el derecho. Inteligencia contractual de LawBench, modelos jurídicos ajustados y el corpus legal."
+      "summary": "La línea Lex: hacer legible el derecho. Inteligencia contractual de Zhiyantai, modelos jurídicos ajustados y el corpus legal."
      },
      "fr": {
       "name": "Spécialiste Lex",
-      "summary": "La ligne Lex : rendre le droit lisible. Intelligence contractuelle LawBench, modèles juridiques affinés et corpus juridique."
+      "summary": "La ligne Lex : rendre le droit lisible. Intelligence contractuelle Zhiyantai, modèles juridiques affinés et corpus juridique."
      },
      "ja": {
       "name": "Lex スペシャリスト",
-      "summary": "Lex ライン。法を読めるものにする。LawBench の契約インテリジェンス、調整済み法律モデル、法律コーパス。"
+      "summary": "Lex ライン。法を読めるものにする。Zhiyantai の契約インテリジェンス、調整済み法律モデル、法律コーパス。"
      },
      "zh": {
       "name": "识律专家",
-      "summary": "识律产品线：让法律被读懂。LawBench 合同智能、微调法律模型、法律语料库。"
+      "summary": "识律产品线：让法律被读懂。知验台合同智能、微调法律模型、法律语料库。"
      }
     },
     "provenance": {
@@ -26119,23 +26119,23 @@
     "human": {
      "en": {
       "name": "Contract review workflow",
-      "summary": "Contract review workflow, entry skill of the law-contract pack: drives from contract identification to a tiered risk report, calling contract-review skills and law-bench clause tools as needed."
+      "summary": "Contract review workflow, entry skill of the law-contract pack: drives from contract identification to a tiered risk report, calling contract-review skills and zhiyantai clause tools as needed."
      },
      "es": {
       "name": "Flujo de trabajo de revisión de contratos",
-      "summary": "Flujo de revisión contractual, entrada del paquete contratos: de identificar el contrato a un informe de riesgos por niveles, usando las herramientas de revisión y de cláusulas law-bench."
+      "summary": "Flujo de revisión contractual, entrada del paquete contratos: de identificar el contrato a un informe de riesgos por niveles, usando las herramientas de revisión y de cláusulas zhiyantai."
      },
      "fr": {
       "name": "Flux de travail de revue de contrats",
-      "summary": "Flux de revue contractuelle, entrée du pack contrats : de l’identification au rapport de risques gradué, en mobilisant les compétences de revue et les outils de clauses law-bench."
+      "summary": "Flux de revue contractuelle, entrée du pack contrats : de l’identification au rapport de risques gradué, en mobilisant les compétences de revue et les outils de clauses zhiyantai."
      },
      "ja": {
       "name": "契約審査ワークフロー",
-      "summary": "契約全プロセス審査ワークフロー（法務-契約パックの入口スキル）：契約識別から段階別リスク報告までを進め、必要に応じて契約審査スキルとlaw-bench条項ツールを呼び出す。"
+      "summary": "契約全プロセス審査ワークフロー（法務-契約パックの入口スキル）：契約識別から段階別リスク報告までを進め、必要に応じて契約審査スキルとzhiyantai条項ツールを呼び出す。"
      },
      "zh": {
       "name": "合同审查流程",
-      "summary": "合同全流程审查工作流(法律-合同包入口技能):从合同识别到分级风险报告,按需调用合同审查技能与law-bench条款工具。"
+      "summary": "合同全流程审查工作流(法律-合同包入口技能):从合同识别到分级风险报告,按需调用合同审查技能与zhiyantai条款工具。"
      }
     },
     "provenance": {
