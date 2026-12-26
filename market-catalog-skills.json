@@ -1110,7 +1110,7 @@
     {
       "name": "/skills/legal-contract-workflow",
       "displayName": "legal-contract-workflow",
-      "description": "合同全流程审查工作流（法律-合同包入口技能）。当用户提交合同文本或合同要点，要求审查、风险排查、修改建议或起草合同时使用。驱动从合同识别到分级风险报告的完整流程，按需调用合同审查技能与 law-bench 条款工具。",
+      "description": "合同全流程审查工作流（法律-合同包入口技能）。当用户提交合同文本或合同要点，要求审查、风险排查、修改建议或起草合同时使用。驱动从合同识别到分级风险报告的完整流程，按需调用合同审查技能与 zhiyantai 条款工具。",
       "category": "Catalog",
       "icon": "file-text",
       "origin": "facet-catalog",
