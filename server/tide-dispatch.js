@@ -387,7 +387,19 @@ export async function gateProbesOf({ task, evidence, cwd, openspecRoot = null, c
     }
   }
   if (typeof probes.openspecValidate !== "function") {
-    probes.openspecValidate = buildOpenSpecProbe({ root: openspecRoot ?? cwd ?? null });
+    // execution-plan/1 交付的契约是计划卡自身的 acceptance（a1..an），不是
+    // OpenSpec spec delta；物化生成的 openspec/changes/<planId>/ 只有
+    // proposal.md + tasks.yaml，没有 specs/，让 openspec validate 判它必报
+    // "No deltas found" 并把整张卡 block 掉（实测 plan-run-command 07:56）。
+    // 只豁免明确的执行计划卡；普通 OpenSpec change 照旧走 strict 校验。
+    const tide = task?.card?.source?.tide ?? task?.source?.tide ?? {};
+    const planPrompt = String(tide.planPrompt ?? task?.card?.input?.prompt ?? task?.input?.prompt ?? "");
+    const isExecutionPlan = tide.planSource === "execution-plan/1"
+      || (typeof tide.planId === "string" && tide.planId.trim() !== "")
+      || /^\[AI 执行计划 /.test(planPrompt);
+    probes.openspecValidate = isExecutionPlan
+      ? async () => ({ status: "not_applicable", reason: "execution-plan/1 change: contract is the plan card's acceptance, not OpenSpec spec deltas" })
+      : buildOpenSpecProbe({ root: openspecRoot ?? cwd ?? null });
   }
   if (typeof probes.ci !== "function") {
     const file = ciVerdictFile ?? process.env.TIDE_CI_VERDICT_FILE ?? null;

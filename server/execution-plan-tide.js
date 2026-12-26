@@ -271,6 +271,7 @@ export function materializeExecutionPlan(rawPlan, {
     built.source.tide.permissions = Array.isArray(role?.permissions) ? role.permissions : [];
     if (role?.budget) built.source.tide.planRoleBudget = role.budget;
     if (isMerge) built.source.tide.merge = true;
+    built.source.tide.planSource = "execution-plan/1";
     built.source.tide.planPrompt = prompt;
     // `input.prompt` carries the plan-specific block; buildTidePrompt (called
     // when the card is dispatched) wraps identity, whitelist, acceptance and

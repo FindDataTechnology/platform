@@ -2442,7 +2442,7 @@ export function preservePlanOwnedCard(existingCard, builtCard) {
   if (tide.merge === true || tide.planCardId === "merge") return null;
   const builtTide = builtCard?.source?.tide ?? {};
   const merged = { ...tide };
-  for (const key of ["waveId", "repo", "baseSha", "branch", "runCwd", "taskClass"]) {
+  for (const key of ["waveId", "repo", "baseSha", "branch", "runCwd", "taskClass", "planSource"]) {
     if (builtTide[key] !== undefined && builtTide[key] !== null) merged[key] = builtTide[key];
   }
   if (builtTide.clusterId != null) merged.clusterId = builtTide.clusterId;
@@ -6250,6 +6250,7 @@ for (const change of changeList) {
       // planned task and a hand-registered card must agree. registerTideCard
       // reads them back into task_ledger.kind/.needs; the claim role comes from
       // the same field (taskRoleOf), never from a dispatch argument.
+      if (isExecutionPlan) card.source.tide.planSource = "execution-plan/1";
       card.source.tide[TIDE_CARD_KIND_FIELD] = spec.kind;
       if (spec.role) card.source.tide[TIDE_CARD_ROLE_FIELD] = spec.role;
       card.source.tide[TIDE_CARD_NEEDS_FIELD] = ledgerNeeds;

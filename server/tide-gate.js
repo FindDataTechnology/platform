@@ -561,7 +561,9 @@ export async function runTideGate({ task, evidence = {}, probes = {} } = {}) {
     checks.push(check("openspec", "unknown", "openspec strict probe not wired"));
   } else {
     const r = await probes.openspecValidate(task);
-    const status = r?.status === "pass" || r?.status === "fail" ? r.status : "unknown";
+    // openspec 与 ci/lint 同口径：执行计划卡不是 OpenSpec change，探针可返回
+    // not_applicable（由调用方按 execution-plan/1 显式判定），不能被吞成 unknown。
+    const status = r?.status === "pass" || r?.status === "fail" || r?.status === "not_applicable" ? r.status : "unknown";
     checks.push(check("openspec", status, status === "pass" ? null : (r?.reason ?? "strict verdict unavailable"), r ?? null));
   }
 
