@@ -9,7 +9,9 @@ import { useTranslation } from "react-i18next";
 import { initI18n } from "@/i18n";
 import { useAppStore } from "@/store/app-store";
 
-export { ErrorBoundary } from "expo-router";
+// Custom boundary: keeps the stock retry UI and shows the JS stack so a failed
+// CI screenshot/log names the crashing module (release builds have no Metro).
+export { AppErrorBoundary as ErrorBoundary } from "@/components/AppErrorBoundary";
 
 export default function RootLayout() {
   initI18n();

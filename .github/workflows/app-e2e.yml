@@ -529,7 +529,7 @@ jobs:
             mkdir -p "$GITHUB_WORKSPACE/ios-art/maestro-tests"
             xcrun simctl io "$DEVICE_UDID" screenshot "$GITHUB_WORKSPACE/ios-art/fail.png" || true
             xcrun simctl spawn "$DEVICE_UDID" log show --last 4m --style compact \
-              --predicate 'eventMessage CONTAINS "[pair]" OR eventMessage CONTAINS "com.finddata.platform" OR processImagePath CONTAINS "platform" OR process == "SpringBoard" OR process == "installd" OR process == "amfid" OR process == "launchd_sim"' \
+              --predicate 'eventMessage CONTAINS "[pair]" OR eventMessage CONTAINS "com.finddata.platform" OR processImagePath CONTAINS "platform" OR process == "app" OR process == "SpringBoard" OR process == "installd" OR process == "amfid" OR process == "launchd_sim"' \
               > "$GITHUB_WORKSPACE/ios-art/simulator.log" 2>&1 || true
             cp -R "$HOME/.maestro/tests"/. "$GITHUB_WORKSPACE/ios-art/maestro-tests/" 2>/dev/null || true
             cp -R /tmp/app-mock "$GITHUB_WORKSPACE/ios-art/app-mock" 2>/dev/null || true
