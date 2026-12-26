@@ -13,7 +13,7 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 22
+version: 23
 updated: 2026-12-27
 
 vision: >-
@@ -1161,7 +1161,106 @@ user_stories:
       changes:
         - wanxing-ai-native-cloud-infra
 
+  - id: us-wx-caller-key-expiring
+    title: 调用方凭据到期预警查询
+    as_a: 平台运营 / 值班负责人
+    i_want: 按时间窗查询某个工作负载即将到期的有效调用方凭据
+    so_that: 在凭据失效前安排轮换，不必逐条比对 expires_at
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-cke-1
+        given: 工作负载下存在 active、已吊销、已过期、未设到期以及即将到期的调用方凭据
+        when: 调用 GET /api/fleet/v1/workloads/:id/keys/expiring?within_hours=1..720（默认 168；未知或非法 400 INVALID_QUERY；未知 workload 404 WORKLOAD_NOT_FOUND；retired 可读），或经控制台代理 GET /api/wanxing/v1/console/workloads/:id/keys/expiring（同参代理 GET /api/fleet/v1/workloads/:id/keys/expiring）
+        then: 只返回 active、未吊销、未过期且 expires_at ∈ (now, now+within_hours] 的凭据视图，不含 secret，附 hours_remaining（2 位小数），按 expires_at asc、key_id asc 排序；响应含 generated_at/workload_id/within_hours/window{since,until}/count/keys；契约与 docs/runtime-plane.md §2.19 同步
+      - id: acc-wx-cke-2
+        given: OpsView 打开工作负载凭据面板
+        when: 渲染工作负载行并拉取 /keys/expiring?within_hours=168
+        then: 显示 workload-keys-expiring-<id> 的“凭据即将到期”提示与数量，已吊销/已过期/无到期凭据不计入，未知或非法查询显示错误而不崩溃
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-lease-stale-detection
+    title: 租约心跳停滞检测
+    as_a: 平台运营 / 值班负责人
+    i_want: 找出仍处于 active 但心跳超过阈值的租约
+    so_that: 在租约自然到期前发现失联的持有者并及时处置
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-lsd-1
+        given: 工作负载存在活跃租约，部分心跳落后、部分正常或已到期
+        when: 调用 GET /api/fleet/v1/leases/stale?threshold_secs=10..3600&workload_id=（默认 90；非法 400 INVALID_QUERY），或经控制台代理 GET /api/wanxing/v1/console/leases/stale（同参代理 GET /api/fleet/v1/leases/stale）
+        then: 先 sweep 过期租约；只返回 active、未到期且 now-heartbeat_at > threshold*1000 的租约，含 heartbeat_age_ms/expires_in_ms/stale:true，按 heartbeat_at asc、lease_id asc 排序；响应含 summary{active_total,stale,threshold_secs} 与 filters{workload_id}；只读不改租约行；契约与 docs/runtime-plane.md §2.19 同步
+      - id: acc-wx-lsd-2
+        given: 租约心跳恢复或到达阈值边界、或 OpsView 租约面板
+        when: 刷新心跳/推进时间/修改 threshold_secs，或渲染 OpsView
+        then: 心跳恢复后不再列入 stale，正好等于阈值不算 stale；OpsView 展示 runtime-leases-stale 的“心跳停滞”摘要（stale 数）并透传 /leases/stale 查询，失败不阻塞租约列表
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-caller-error-rate-alert
+    title: 调用方错误率 / 租约停滞 / 凭据到期 Webhook 告警
+    as_a: 平台运营 / 值班负责人
+    i_want: 通过 Webhook 订阅调用方错误率、租约心跳停滞与凭据即将到期告警
+    so_that: 在故障扩大或凭据失效前由外部系统自动告警
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-cera-1
+        given: online 工作负载存在最近 1 小时调用轨迹、活跃租约与即将到期凭据
+        when: 调用 alertSignals/collectSignalAlerts 或触发 alert-webhooks/dispatch，且 Webhook 订阅 caller_error_rate 等 opt-in 事件
+        then: 默认事件仍仅 budget、managed_infra，新增 opt-in 事件 caller_error_rate、lease_stale、caller_key_expiring；caller_error_rate 按 caller+caller_kind+key_id 分组（仅 workload-key/platform，total>=5 且 (failed+rejected)/total>=0.5，每 workload 最多 20 组，alert_key=caller_error_rate:<workload_id>:<caller_kind>:<key_id|caller>）；lease_stale 对 active 未到期且 heartbeat_age_ms>90000 的租约生成 alert_key=lease_stale:<workload_id>:<lease_id>；caller_key_expiring 对 active 且 expires_at ∈ (now, now+168h] 的凭据生成 alert_key=caller_key_expiring:<workload_id>:<key_id>:<expires_at>（不含 secret）；payload 字段与 docs/runtime-plane.md §2.19 一致
+      - id: acc-wx-cera-2
+        given: 工作负载处于维护窗口、Webhook 配置 workload_ids 过滤，或为匿名/invalid-key 调用
+        when: 派发告警或编辑 Webhook 告警事件
+        then: 维护窗口自动静默三类新告警并计入 maintenance_silenced 且不投递；workload_ids 过滤对其他工作负载生效；匿名与 invalid-key 调用不参与 caller_error_rate；OpsView 提供 alert-webhook-event-caller-error-rate/lease-stale/caller-key-expiring 勾选框与中文标签（调用方错误率、租约心跳停滞、凭据即将到期）
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
 history:
+  - version: 23
+    date: 2026-12-27
+    note: >-
+      Runtime Plane v20（租约心跳停滞检测 + 调用方凭据到期预警 + 调用方错误率/租约停滞/凭据到期 Webhook 告警）
+      上线并生产实测，新增 3 条故事并直接 ready：us-wx-caller-key-expiring、us-wx-lease-stale-detection、
+      us-wx-caller-error-rate-alert（当前 56 条故事全部 ready）。租约停滞：GET /api/fleet/v1/leases/stale?threshold_secs=10..3600&workload_id=
+      （默认 90，非法 400 INVALID_QUERY；console 同参代理 /api/wanxing/v1/console/leases/stale 与 /api/fleet/v1/leases/stale），
+      先 sweep 过期租约，只读返回 active、未到期且 now-heartbeat_at > threshold*1000 的租约（含 heartbeat_age_ms/expires_in_ms/stale:true），
+      按 heartbeat_at asc、lease_id asc 排序，响应 summary{active_total,stale,threshold_secs} 与 filters{workload_id}。凭据到期预警：
+      GET /api/fleet/v1/workloads/:id/keys/expiring?within_hours=1..720（默认 168，非法 400 INVALID_QUERY，未知 404 WORKLOAD_NOT_FOUND，
+      retired 可读；console 同参代理），只返回 active 未吊销未过期且 expires_at ∈ (now, now+within_hours] 的 keyView，不含 secret，
+      附 hours_remaining（2 位小数），按 expires_at asc、key_id asc 排序，响应含 generated_at/workload_id/within_hours/window/count/keys。
+      告警：默认事件仍仅 budget、managed_infra，新增 opt-in caller_error_rate、lease_stale、caller_key_expiring；caller_error_rate 按
+      caller+caller_kind+key_id 分组（仅 workload-key/platform，total>=5 且 (failed+rejected)/total>=0.5，每 workload 最多 20 组，
+      alert_key=caller_error_rate:<workload_id>:<caller_kind>:<key_id|caller>，payload 含 total/ok/failed/pending/rejected/error_rate/
+      top_error_code/top_error_count/window_hours=1/min_calls=5/threshold=0.5 等，匿名与 invalid-key 排除）；lease_stale 对 active
+      未到期且 heartbeat_age_ms>90000 的租约生成 alert_key=lease_stale:<workload_id>:<lease_id>，payload 含 lease_id/holder/
+      lease_tenant/heartbeat_at/heartbeat_age_ms/expires_at/expires_in_ms/threshold_secs=90；caller_key_expiring 对 active 且
+      expires_at ∈ (now, now+168h] 的凭据生成 alert_key=caller_key_expiring:<workload_id>:<key_id>:<expires_at>，payload 含 key_id/
+      label/key_tenant/expires_at/hours_remaining/alert_window_hours=168，不含 secret；三类新告警均受维护窗口自动静默并计入
+      maintenance_silenced，受 Webhook workload_ids 过滤；OpsView 新增租约停滞摘要 runtime-leases-stale、凭据到期提示
+      workload-keys-expiring-<id> 与三类告警事件勾选（ALERT_EVENT_LABEL）。契约 contracts/wanxing-runtime.v1.json、RUNTIME_CONTRACT
+      与 docs/runtime-plane.md §2.19、§3、§6 同步（v20 无新表/列，沿用 v15 基线 schema）。验证：新增 scripts/test-runtime-v20.mjs 3/3；
+      test-wanxing-console.mjs 32/32；wanxing-web test 189/189 + npm run build 通过（index-CMJTGbUJ.js / ConsoleView-DTyLt9EP.js）；
+      根 npm test 656 tests（653 pass / 3 skipped / 0 fail）；PostgreSQL 由 v15 旧 schema 基线启动 smoke 通过（/tmp/wx-v20-pg-smoke-result.json
+      ok=true，expiring keys 1 条 hours_remaining 1.97、stale lease active 1/stale 1、三类告警 evaluated/delivered 3、hook 实收 3、
+      PG 投递行 3）。证据：fd-wanxing@87caf41 推 origin/main；images run 52016796281 绿（三镜像 sha-87caf41；build digest fleet-observer
+      8ac17561cc9d / wanxing-facade 855818257611 / wanxing-web f6471fe8a894；源/目标镜像 raw manifest sha256 一致：fleet-observer
+      sha256:f807a4c1fd74 / wanxing-facade sha256:417d70a1485b / wanxing-web sha256:fc82cc31be72）；部署仓
+      github@73eb32cf、gitee@181e94f6 推 main；ArgoCD all-services-prod Synced Healthy；fd-prod fleet-observer/wanxing-facade/
+      wanxing-web 均 rollout 为 sha-87caf41（1/1、1/1、2/2）；公开站 index-CMJTGbUJ.js / ConsoleView-DTyLt9EP.js 9 个用户可见
+      marker 齐全；生产 live 实测 /tmp/wx-v20-live-result-87caf41.json ok=true（expiring 168h count=1、1h=0、10h=1、hours_remaining=2、
+      非法 400 INVALID_QUERY、未知 404 WORKLOAD_NOT_FOUND、无 secret、retired 仍可读；stale 默认 90s 下 heartbeat_age_ms=92697 的租约
+      stale=1、threshold 120s stale=0、非法 400；webhook 三类事件 delivered=3/failed=0、caller_error_rate total=5/error_rate=0.6/
+      top_error_code=http_500、lease_stale heartbeat_age_ms=92140、caller_key_expiring 无 secret；维护窗口 maintenance_silenced=3 且
+      hook hits 不变，释放后恢复；清理后 online 2 / managed-infra 5 / webhooks 0 基线一致，临时 pod/svc wx-v20-hook 与 port-forward 已清理）
   - version: 22
     date: 2026-12-27
     note: >-

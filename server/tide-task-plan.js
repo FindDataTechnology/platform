@@ -672,6 +672,20 @@ export function weakCriterionWarningsOf(tasks = [], { fileContentAtBase = null }
  * RESOLVED needs so the caller (dispatcher) writes exactly the graph that was
  * validated. Every failure names the task id and the offending field.
  */
+/**
+ * 顶层计划元信息（execution-plan/1 的 mergeMode/mergeAcceptance 等）——校验后
+ * 必须随 plan 返回，否则 runner 在文件路径派发时读不到 planMeta，会把
+ * merge.mode=manual 的计划仍补出 merge 占位卡 / 自动收编。
+ */
+export function taskPlanMetaOf(parsed) {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+  const meta = {};
+  for (const key of ["source", "goalId", "planId", "objective", "mergeMode", "mergeAfter", "planAcceptance", "mergeAcceptance"]) {
+    if (parsed[key] !== undefined && parsed[key] !== null) meta[key] = parsed[key];
+  }
+  return meta;
+}
+
 export function validateTaskPlan(parsed, { changeId = null, repoFileExists = null, baseFileContentOf = null } = {}) {
   const { tasks: candidates, errors, reviewVerify, combined, explicit, synthesized, reason } = normalizeTaskPlan(parsed, { changeId });
   const warnings = [];
@@ -752,7 +766,7 @@ export function validateTaskPlan(parsed, { changeId = null, repoFileExists = nul
   if (!combined && resolved.some((t) => t.kind === "implement") && !resolved.some((t) => t.kind === "review")) {
     warnings.push(error("review_segment_absent", null, "tasks", "plan has implement cards but no review card and no `review_verify: combined` — admit will hold this change at `missing: [review]` forever; add a review card or declare review_verify: combined"));
   }
-  return { ok: errors.length === 0, changeId, tasks: resolved, errors, warnings, reviewVerify, combined, explicit, synthesized, combineReason: reason };
+  return { ok: errors.length === 0, changeId, tasks: resolved, errors, warnings, reviewVerify, combined, explicit, synthesized, combineReason: reason, meta: taskPlanMetaOf(parsed) };
 }
 
 /** Parse + validate YAML text. Throws TaskPlanError naming every violation. */

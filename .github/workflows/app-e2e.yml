@@ -587,6 +587,10 @@ jobs:
           done
           CODE=$(python3 -c 'import json;print(json.load(open("/tmp/app-mock/code.json"))["code"])')
           export PATH="$HOME/.maestro/bin:$PATH"
+          # Intel simulators launch the XCUITest driver slowly; the default
+          # startup wait timed out at 2m49s before the first flow (run
+          # 52013868252). Give each Maestro session up to 10 minutes.
+          export MAESTRO_DRIVER_STARTUP_TIMEOUT=600000
           cd app
           # Capture UI/log evidence on failure; without it the macOS runner
           # tears down Maestro's debug dir and pairing failures are blind.
