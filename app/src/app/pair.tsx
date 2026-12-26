@@ -25,12 +25,19 @@ import { useAppStore } from "@/store/app-store";
 
 type PairError = "code" | "network" | "older-server" | "unknown" | null;
 
+// E2E seam: the CI builds inline the mock instance origin here at build time
+// (same pattern as rn-secure's keystore seam). Maestro's iOS inputText dropped
+// the URL tail on run 51932475847, leaving "h" in the field and the bind button
+// stuck on "Pairing…". Production builds never set the env and keep the field
+// empty for manual entry.
+const E2E_PAIRING_SERVER = process.env.EXPO_PUBLIC_E2E_PAIRING_SERVER ?? "";
+
 export default function PairScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const [scanning, setScanning] = useState(false);
   const [permission, requestPermission] = useCameraPermissions();
-  const [server, setServer] = useState("");
+  const [server, setServer] = useState(E2E_PAIRING_SERVER);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<PairError>(null);

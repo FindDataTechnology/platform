@@ -202,6 +202,9 @@ jobs:
           # the app writes into its own cache; production builds never set it
           # and keep the real picker. See app/.maestro/zhiyu-attachment.yaml.
           EXPO_PUBLIC_E2E_ATTACHMENT: maestro-attachment.txt
+          # Pairing screen prefills the mock origin (emulator's host alias) so
+          # Maestro never types a long URL into the iOS TextInput.
+          EXPO_PUBLIC_E2E_PAIRING_SERVER: http://10.0.2.2:9411
         run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
       - uses: actions/upload-artifact@v4
         with:
@@ -474,6 +477,7 @@ jobs:
             WS=$(find . -maxdepth 1 -name "*.xcworkspace" | head -1) && \
             SCHEME=$(basename "$WS" .xcworkspace) && \
             EXPO_PUBLIC_E2E_INSECURE_KEYSTORE=1 \
+            EXPO_PUBLIC_E2E_PAIRING_SERVER=http://127.0.0.1:9411 \
             xcodebuild -workspace "$SCHEME.xcworkspace" -scheme "$SCHEME" \
               -configuration Release -sdk iphonesimulator -derivedDataPath build \
               CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
