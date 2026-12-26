@@ -27,6 +27,20 @@ permissions:
 jobs:
   build-check:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: platform
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d platform"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     # Cold builds exceeded 90m before the gha cache had its first success;
     # 240m lets the first success break the cache deadlock.
     timeout-minutes: 240
@@ -82,8 +96,10 @@ jobs:
           set -e
           docker rm -f platform-smoke >/dev/null 2>&1 || true
           docker run -d --name platform-smoke \
+            --add-host=host.docker.internal:host-gateway \
             -e AUTH_MODE=none -e PORT=3000 -e HOST=0.0.0.0 \
             -e PLATFORM_DATA_DIR=/data -e NODE_ENV=production \
+            -e PLATFORM_PG_URI=postgresql://postgres:postgres@host.docker.internal:5432/platform \
             platform:check >/dev/null
           ok=0
           for i in $(seq 1 40); do

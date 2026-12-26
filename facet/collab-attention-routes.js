@@ -44,6 +44,11 @@ import {
   decideAttentionItem,
   scanAttentionEscalations,
 } from "../lib/collab-attention-actions.js";
+import { buildAttentionNotificationInput } from "../lib/collab-notifications.js";
+import {
+  emitNotificationSafe,
+  emitPendingAttentionNotifications,
+} from "../lib/collab-notifications-store.js";
 
 export { COLLAB_ATTENTION_API_SCHEMA };
 
@@ -131,6 +136,8 @@ export function registerCollabAttentionRoutes(
     createStandardsStore = () => createCollabStandardsStore({ env }),
     createProfilesStore = () => createCollabProfilesStore({ env }),
     createAgentMessageStoreFn = () => defaultAgentMessageStore(env),
+    createNotificationsStore = null,
+    emitNotifications = true,
     createTopicSink = null,
     loadChanges = () => listChanges({ phases: ["landing"] }),
     collectSources = collectAttentionSources,
@@ -399,12 +406,31 @@ export function registerCollabAttentionRoutes(
           const sync = await store.syncDerivedItems({ items: collected.items, profile, now: ts });
           const escalations = await scanEscalations({ store, narrativeStore, topicSink: sink, profile, now: ts });
           const metrics = await store.getMetrics({ now: ts, profile });
+          let notifications = null;
+          if (emitNotifications && typeof createNotificationsStore === "function") {
+            let notificationStore = null;
+            try {
+              notificationStore = createNotificationsStore();
+              notifications = await emitPendingAttentionNotifications({
+                attentionStore: store,
+                notificationStore,
+                profile,
+                tenantId: profile?.tenantId ?? "default",
+                now: ts,
+              });
+            } catch (err) {
+              notifications = { scanned: 0, created: 0, existing: 0, receiptsCreated: 0, notificationIds: [], results: [], errors: [{ code: err?.code ?? "COLLAB_NOTIFICATION_FAILED", message: String(err?.message ?? err).slice(0, 300) }] };
+            } finally {
+              try { await notificationStore?.close?.(); } catch { /* best-effort close */ }
+            }
+          }
           return {
             sources: collected.sources,
             sourceErrors: collected.errors,
             sync,
             escalations,
             metrics,
+            ...(notifications ? { notifications } : {}),
           };
         }, { withSources: true });
         res.json({
@@ -455,7 +481,27 @@ export function registerCollabAttentionRoutes(
             },
           });
           const narrative = created.item?.narrativeId ? await narrativeStore.getNarrative(created.item.narrativeId).catch(() => null) : null;
-          return { ...created, item: itemView(created.item, { actor, narrative, ts, req }) };
+          let notifications = null;
+          if (created.created && emitNotifications && typeof createNotificationsStore === "function") {
+            let notificationStore = null;
+            try {
+              notificationStore = createNotificationsStore();
+              const emitted = await emitNotificationSafe({
+                store: notificationStore,
+                profile,
+                now: ts,
+                input: buildAttentionNotificationInput({ item: created.item, tenantId: profile?.tenantId ?? "default" }),
+              });
+              notifications = emitted.ok
+                ? { notificationId: emitted.notificationId, created: emitted.created, receiptsCreated: emitted.receiptsCreated }
+                : { error: emitted.error };
+            } catch (err) {
+              notifications = { error: { code: err?.code ?? "COLLAB_NOTIFICATION_FAILED", message: String(err?.message ?? err).slice(0, 300) } };
+            } finally {
+              try { await notificationStore?.close?.(); } catch { /* best-effort close */ }
+            }
+          }
+          return { ...created, item: itemView(created.item, { actor, narrative, ts, req }), ...(notifications ? { notifications } : {}) };
         });
         res.status(result.created ? 201 : 200).json({ ok: true, schema: COLLAB_ATTENTION_API_SCHEMA, now: ts, ...result });
       } finally {

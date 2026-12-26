@@ -4,7 +4,7 @@
 # 修改口径/分母/窗口/必填维度时：递增 version 与 metric_schema_version，并在 history 记账。
 
 schema: collab-metric-catalog/v1
-version: 5
+version: 6
 metric_schema_version: 1
 updated: 2026-12-26
 blueprint: long-term-collaboration
@@ -515,10 +515,11 @@ metrics:
     denominator: 已送达通知数
     window: rolling_7d
     data_sources:
-      - zhiyu_topic_receipts
       - notification_center_receipts
-    status: planned
+      - collab_notification_receipts
+    status: partial
     guardrail: false
+    note: O9（facet-collab-notification-center）已按 collab_notification_receipts 计算：分母为窗口内 deliveredAt 非空且 status=delivered|acked 的回执，分子为其中 ackedAt 非空；当前仅 in_app 真实送达，zhiyu_topic/agent_message 为显式 pending_adapter 不进分母；无回执源或窗口内无送达时显式 null 并给出缺失原因。
 
   - id: notification_ack_latency_p50_minutes
     family: experience
@@ -533,8 +534,10 @@ metrics:
     window: rolling_7d
     data_sources:
       - notification_receipts
-    status: planned
+      - collab_notification_receipts
+    status: partial
     guardrail: false
+    note: O9（facet-collab-notification-center）已对 deliveredAt 与 ackedAt 均非空的回执计算 (ackedAt-deliveredAt)/60000 的 p50；无确认样本时显式 null（no_acked_notifications），不伪造 0。
 
   - id: noise_ratio
     family: experience
@@ -548,8 +551,10 @@ metrics:
     window: rolling_14d
     data_sources:
       - notification_feedback_events
-    status: planned
+      - collab_notification_receipts
+    status: partial
     guardrail: false
+    note: O9（facet-collab-notification-center）已按 collab_notification_receipts 计算：分母为窗口内已送达回执（deliveredAt 非空且 status=delivered|acked），分子为其中 noiseFlag=true 或 feedback=noisy|muted；有回执但无送达时显式 null（no_delivered_notifications），不伪造 0。
 
   - id: profile_adoption_rate
     family: experience
@@ -677,3 +682,6 @@ history:
   - version: 5
     date: 2026-12-26
     note: O8 facet-collab-metrics-telemetry 补齐遥测：collab_context_pack_access 访问日志（HTTP JSON/Markdown、CLI、work-session 记录）与标准引用扫描（叙事 metadata、事件 refs/evidence/standard 事件、访问日志 standards）；context_budget_compliance_rate、standard_reference_resolution_rate、standard_drift_count 标 available，context_pack_load_rate 与 north_star_continuation_success_rate 标 partial 并明确代理口径（24h 内同叙事进展事件+可追溯 pack 版本；访问日志缺失仍显式 null）。未改既有指标公式、分母或必填维度，metric_schema_version 保持 1。
+  - version: 6
+    date: 2026-12-26
+    note: O9 facet-collab-notification-center 补齐通知投递/回执/反馈遥测：collab_notifications 与 collab_notification_receipts 进入 loadMetricData；notification_ack_rate、notification_ack_latency_p50_minutes、noise_ratio 由 planned 标 partial 并按上述口径真实计算（有回执无送达/无确认时显式 null）；未改既有指标公式、分母、窗口或必填维度，metric_schema_version 保持 1。

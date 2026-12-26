@@ -236,3 +236,18 @@ openspec validate facet-collab-metrics --strict
 - **访问日志** `lib/collab-context-access.js`：`collab_context_pack_access` 记录每次 context pack 加载（HTTP JSON/Markdown、CLI、work-session 注入），带 `context_pack_version/token_budget/estimated_tokens/trimmed/within_budget/source/format/session_id/task_id/profile/harness/standards`；记录失败永不阻断上下文返回，JSON 响应成功记录时附带 `contextAccess:{recorded,accessId}`。
 - **指标消费**：`lib/collab-metrics-store.js` 的 `loadMetricData` 读取窗口内访问日志；`lib/collab-metrics.js` 用其计算 `context_budget_compliance_rate`（真实值）与 `context_pack_load_rate`、`north_star_continuation_success_rate`（partial 代理），并新增 `scanStandardReferences` 扫描叙事/事件/访问日志中的标准引用解析 `standard_reference_resolution_rate` 与 `standard_drift_count`。
 - **测试**：`test/collab-metrics-core.test.mjs`、`test/collab-context-access-pg.test.mjs`、`facet/work-narrative-routes.test.mjs`。
+
+
+## 长期协作 P8：通知中心与降噪遥测（2026-12-26，change `facet-collab-notification-center`）
+
+- **核心与存储** `lib/collab-notifications.js` + `lib/collab-notifications-store.js`（`collab-notification/1`）：将 attention 待拍板项与 profile 摘要转成确定性通知意图，按 profile 渠道/节奏/静默时段规划投递；PG 两表 `collab_notifications` 与 `collab_notification_receipts` 逐渠道记录回执（`in_app` 真实 delivered，`zhiyu_topic`/`agent_message` 显式 `pending_adapter`）；支持 `deliverDue`、ack（幂等）、feedback（useful/noisy/muted）、噪音标记与租户/收件人校验。
+- **HTTP / CLI**：`GET /api/collab/notifications`、`GET /api/collab/notifications/:id`、`POST /api/collab/notifications/emit`、`POST /api/collab/notifications/deliver-due`、`POST /api/collab/notifications/:id/ack`、`POST /api/collab/notifications/:id/feedback`；CLI `facet collab-notifications <list|emit|deliver-due|ack|feedback>`。
+- **自动发射/确认**：`POST /api/collab/attention/manual` 创建成功即发射；`/sync|/scan` 对 pending 项幂等发射且失败不阻断；`POST /api/work-narratives/:id/read` 批量确认本叙事 delivered in_app 回执；`POST /api/collab/profiles/digest` 带 `notify` 时发射摘要通知。
+- **看板**：`/work-narratives` 新增「通知中心」视图（`view=notifications`）：KPI、状态/未读筛选、列表、详情渠道回执表与确认已读/有用/噪音/静音按钮，tab 带未读数 badge。
+- **指标**：`notification_ack_rate`、`notification_ack_latency_p50_minutes`、`noise_ratio` 由 `collab_metrics` 按通知回执真实计算（partial，有源无送达/无确认显式 null）；指标目录 version 6、蓝图 version 9。
+
+```bash
+TIDE_ALLOW_PG_IN_TESTS=1 TIDE_PG_HOST=127.0.0.1 TIDE_PG_PORT=5432 TIDE_PG_USER=chengsishi TIDE_PG_DATABASE=facet node --test test/collab-notifications-core.test.mjs test/collab-notifications-pg.test.mjs facet/collab-notifications-routes.test.mjs test/collab-metrics-core.test.mjs test/collab-metrics-pg.test.mjs facet/work-narrative-routes.test.mjs facet/collab-attention-routes.test.mjs
+node scripts/check-product-blueprint.mjs product-blueprints/long-term-collaboration.yaml --strict
+openspec validate facet-collab-notification-center --strict
+```

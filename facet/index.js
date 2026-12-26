@@ -91,6 +91,8 @@ import { registerCollabAttentionRoutes } from "./collab-attention-routes.js";
 import { registerCollabProfilesRoutes } from "./collab-profiles-routes.js";
 import { registerCollabMemoryRoutes } from "./collab-memory-routes.js";
 import { registerCollabMetricsRoutes } from "./collab-metrics-routes.js";
+import { registerCollabNotificationsRoutes } from "./collab-notifications-routes.js";
+import { createCollabNotificationsStore } from "../lib/collab-notifications-store.js";
 import { registerStewardDutyRoutes } from "./steward-duty-routes.js";
 import { registerToolkitRoutes } from "./toolkit-routes.js";
 import { createBrowserBroker, registerBrowserRoutes } from "./browser-domain/broker.js";
@@ -397,12 +399,20 @@ registerGoalRoutes(app, { resolveUser });
 registerWorkNarrativeRoutes(app, {
   resolveUser,
   createContextAccessStore: () => createCollabContextAccessStore({ env: process.env }),
+  createNotificationsStore: () => createCollabNotificationsStore({ env: process.env }),
 });
 registerCollabStandardsRoutes(app, { resolveUser });
-registerCollabAttentionRoutes(app, { resolveUser });
-registerCollabProfilesRoutes(app, { resolveUser });
+registerCollabAttentionRoutes(app, {
+  resolveUser,
+  createNotificationsStore: () => createCollabNotificationsStore({ env: process.env }),
+});
+registerCollabProfilesRoutes(app, {
+  resolveUser,
+  createNotificationsStore: () => createCollabNotificationsStore({ env: process.env }),
+});
 registerCollabMemoryRoutes(app, { resolveUser });
 registerCollabMetricsRoutes(app, { resolveUser });
+registerCollabNotificationsRoutes(app, { resolveUser });
 registerStewardDutyRoutes(app, { resolveUser });
 
 // Named toolkit discovery: one pack may declare several `manifest.toolkits[]`

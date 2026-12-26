@@ -56,6 +56,23 @@ env:
 jobs:
   build-push:
     runs-on: ubuntu-latest
+    # 2026-12-26: FACET/Platform 本地启动不再回退 SQLite（pg-only），镜像冒烟
+    # 必须自带 PostgreSQL；schema 由镜像启动时的 ensurePlatformPgReady() 幂等
+    # 执行 platform-pg-migrate.sql，而不是靠 runner 预置。
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: platform
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d platform"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     # Cold builds exceeded 90m before the gha cache had its first success;
     # 240m lets the first success break the cache deadlock.
     timeout-minutes: 240
@@ -119,8 +136,10 @@ jobs:
           TAG="${{ steps.tag.outputs.tag }}"
           docker rm -f platform-smoke >/dev/null 2>&1 || true
           docker run -d --name platform-smoke \
+            --add-host=host.docker.internal:host-gateway \
             -e AUTH_MODE=none -e PORT=3000 -e HOST=0.0.0.0 \
             -e PLATFORM_DATA_DIR=/data -e NODE_ENV=production \
+            -e PLATFORM_PG_URI=postgresql://postgres:postgres@host.docker.internal:5432/platform \
             "${{ env.REGISTRY }}/${{ env.NAMESPACE }}/${{ env.IMAGE_NAME }}:$TAG" >/dev/null
           ok=0
           for i in $(seq 1 40); do

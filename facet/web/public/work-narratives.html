@@ -208,6 +208,7 @@
     <nav class="view-tabs" aria-label="视图切换">
       <button class="btn tab-btn active" id="tab-narratives" data-view="narratives"><span id="tab-narratives-label">持续叙事</span></button>
       <button class="btn tab-btn" id="tab-attention" data-view="attention"><span id="tab-attention-label">待拍板队列</span> <span class="badge" id="tab-att-count">0</span></button>
+      <button class="btn tab-btn" id="tab-notifications" data-view="notifications"><span id="tab-notifications-label">通知中心</span> <span class="badge" id="tab-ntf-count">0</span></button>
     </nav>
     <span class="grow"></span>
     <button class="btn" id="btn-refresh" title="重新读取叙事列表">刷新</button>
@@ -317,9 +318,35 @@
       </section>
     </div>
   </div>
+  <div id="notifications-view" hidden>
+    <div class="att-top">
+      <div class="att-kpis" id="ntf-kpis"><div class="kpi"><b>…</b><span>加载中</span></div></div>
+      <div class="att-top-actions">
+        <select id="ntf-status" aria-label="通知状态筛选">
+          <option value="all">全部通知</option>
+          <option value="delivered">待确认</option>
+          <option value="acked">已确认</option>
+          <option value="scheduled">待推送</option>
+          <option value="pending_adapter">待接通道</option>
+        </select>
+        <label style="font-size:12px;color:#667085"><input type="checkbox" id="ntf-unread" /> 仅未读</label>
+        <button class="btn" id="ntf-refresh">刷新通知</button>
+      </div>
+    </div>
+    <div class="att-profile" id="ntf-profile-note">通知回执：当前仅 <code>in_app</code> 通道真实送达；<code>zhiyu_topic</code> / <code>agent_message</code> 记录为 <code>pending_adapter</code>，不进入送达分母。</div>
+    <div class="layout attention-layout">
+      <section class="panel">
+        <div id="ntf-list-error"></div>
+        <div class="list" id="ntf-list"><div class="empty">加载中…</div></div>
+      </section>
+      <section class="panel" id="ntf-detail">
+        <div class="empty">选择一条通知查看渠道回执、确认与反馈。</div>
+      </section>
+    </div>
+  </div>
   <div class="toast" id="toast"></div>
   <script>
-    const state = { view: "narratives", narratives: [], selectedId: null, detail: null, projection: null, projectionError: null, refreshMs: 10000, polling: false, lang: "zh-CN", profileResolved: null, profileRequest: {}, profileList: [], memory: { loading: false, data: null, error: null }, attention: { items: [], metrics: null, profile: null, counts: null, kinds: [], kindLabels: {}, selectedId: null, detail: null, loading: false, actionBusy: false, error: null } };
+    const state = { view: "narratives", narratives: [], selectedId: null, detail: null, projection: null, projectionError: null, refreshMs: 10000, polling: false, lang: "zh-CN", profileResolved: null, profileRequest: {}, profileList: [], memory: { loading: false, data: null, error: null }, attention: { items: [], metrics: null, profile: null, counts: null, kinds: [], kindLabels: {}, selectedId: null, detail: null, loading: false, actionBusy: false, error: null }, notifications: { items: [], counts: null, status: "all", unread: false, selectedId: null, detail: null, loading: false, actionBusy: false, error: null } };
     const $ = (id) => document.getElementById(id);
     const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     const STATUS = { active: "进行中", paused: "已暂停", blocked: "受阻", completed: "已完成", archived: "已归档", unknown: "未知" };
@@ -1171,8 +1198,169 @@
         btn.disabled = false; btn.textContent = "同步来源";
       }
     }
+    const NTF_STATUS_LABEL = { delivered: "待确认", acked: "已确认", scheduled: "待推送", pending_adapter: "待接通道", no_channels: "无渠道" };
+    const NTF_STATUS_EN = { delivered: "Delivered", acked: "Acknowledged", scheduled: "Scheduled", pending_adapter: "Pending adapter", no_channels: "No channels" };
+    const ntfStatusLabel = (s) => (isEn() ? (NTF_STATUS_EN[s] || s) : (NTF_STATUS_LABEL[s] || s));
+    function ntfQuery() {
+      const q = new URLSearchParams();
+      if (state.notifications.status && state.notifications.status !== "all") q.set("status", state.notifications.status);
+      if (state.notifications.unread) q.set("unread", "1");
+      q.set("limit", "100");
+      return q.toString();
+    }
+    function renderNotificationKpis() {
+      const c = state.notifications.counts || {};
+      const rows = [
+        ["待确认", c.delivered ?? 0, "delivered"],
+        ["未读回执", c.unread ?? 0, "unread"],
+        ["已确认", c.acked ?? 0, "acked"],
+        ["待推送", c.scheduled ?? 0, "scheduled"],
+        ["待接通道", c.pendingAdapter ?? 0, "pending_adapter"],
+      ];
+      $("ntf-kpis").innerHTML = rows.map(([label, value]) => `<div class="kpi"><b>${esc(value)}</b><span>${esc(label)}</span></div>`).join("");
+    }
+    function renderNotificationList() {
+      const list = state.notifications.items || [];
+      if (!list.length) {
+        $("ntf-list").innerHTML = `<div class="empty">${isEn() ? "No notifications yet." : "暂无通知。同步待拍板或生成摘要后会在这里出现通知回执。"}</div>`;
+        return;
+      }
+      $("ntf-list").innerHTML = list.map((it) => {
+        const active = it.notificationId === state.notifications.selectedId ? " active" : "";
+        const s = it.summary || {};
+        const when = it.createdAt ? new Date(Number(it.createdAt)).toLocaleString() : "—";
+        const pillClass = it.status === "delivered" ? "warn" : it.status === "acked" ? "ok" : "muted";
+        return `<div class="item${active}" data-ntf-id="${esc(it.notificationId)}">
+          <div class="row1"><span class="pill">${esc(it.category || "attention")}</span><span class="pill ${pillClass}">${esc(ntfStatusLabel(it.status))}</span><span class="pill">${esc(it.priority || "normal")}</span><span class="when">${esc(when)}</span></div>
+          <div class="title" data-field="title">${esc(it.title)}</div>
+          <div class="summary" data-field="summary">${esc((it.body || "").split("\n")[0] || "—")}</div>
+          <div class="meta">渠道 ${esc((s.channels || []).join(" / ") || "—")} · 送达 ${esc(s.delivered ?? 0)} · 已确认 ${esc(s.acked ?? 0)} · 噪音 ${esc(s.noisy ?? 0)} · 收件人 ${esc(it.recipient || "—")}</div>
+        </div>`;
+      }).join("");
+      for (const el of $("ntf-list").querySelectorAll("[data-ntf-id]")) {
+        el.addEventListener("click", () => void selectNotification(el.getAttribute("data-ntf-id")));
+      }
+    }
+    function renderNotificationDetail() {
+      const d = state.notifications.detail;
+      if (!d) {
+        $("ntf-detail").innerHTML = `<div class="empty">${isEn() ? "Select a notification to inspect channel receipts, ack and feedback." : "选择一条通知查看渠道回执、确认与反馈。"}</div>`;
+        return;
+      }
+      const receipts = d.receipts || [];
+      const rows = receipts.map((r) => {
+        const when = (v) => (v ? new Date(Number(v)).toLocaleString() : "—");
+        return `<tr><td><code>${esc(r.channel)}</code></td><td>${esc(ntfStatusLabel(r.status))}</td><td>${esc(when(r.scheduledAt))}</td><td>${esc(when(r.deliveredAt))}</td><td>${esc(when(r.ackedAt))}</td><td>${esc(r.feedback || "—")}</td><td>${r.noiseFlag ? esc(r.noiseReason || "noise") : "—"}</td></tr>`;
+      }).join("");
+      const delivered = receipts.some((r) => r.channel === "in_app" && (r.status === "delivered" || r.status === "acked") && r.deliveredAt);
+      const inApp = receipts.find((r) => r.channel === "in_app");
+      const disabled = state.notifications.actionBusy ? " disabled" : "";
+      const actions = [
+        delivered ? `<button class="btn primary" id="ntf-ack"${disabled}>${inApp && inApp.ackedAt ? "已确认（幂等）" : "确认已读"}</button>` : "",
+        delivered ? `<button class="btn" data-ntf-feedback="useful"${disabled}>有用</button><button class="btn" data-ntf-feedback="noisy"${disabled}>噪音</button><button class="btn" data-ntf-feedback="muted"${disabled}>静音</button>` : "",
+      ].filter(Boolean).join("");
+      $("ntf-detail").innerHTML = `
+        <div class="detail-head"><div><div class="detail-title">${esc(d.title)}</div><div class="meta">${esc(d.notificationId)} · ${esc(d.category)} · 收件人 ${esc(d.recipient)} · 租户 ${esc(d.tenantId)}</div></div><span class="pill ${d.status === "delivered" ? "warn" : d.status === "acked" ? "ok" : "muted"}">${esc(ntfStatusLabel(d.status))}</span></div>
+        <div class="detail-body"><pre style="white-space:pre-wrap;font:inherit;margin:0 0 10px">${esc(d.body || "—")}</pre>
+        <div class="meta">来源：${esc(d.sourceType)}:${esc(d.sourceId)}${d.narrativeId ? ` · 叙事：${esc(d.narrativeId)}` : ""}${d.attentionId ? ` · 待拍板：${esc(d.attentionId)}` : ""}</div>
+        ${d.linkUrl ? `<div class="meta">链接：<a href="${esc(d.linkUrl)}" target="_blank" rel="noopener">${esc(d.linkUrl)}</a></div>` : ""}
+        <div class="section-title" style="margin-top:12px">渠道回执</div>
+        <table class="tbl" style="width:100%;font-size:12px;border-collapse:collapse"><thead><tr><th>渠道</th><th>状态</th><th>计划</th><th>送达</th><th>确认</th><th>反馈</th><th>噪音标记</th></tr></thead><tbody>${rows || `<tr><td colspan="7">无回执</td></tr>`}</tbody></table>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">${actions || `<span class="meta">${isEn() ? "No delivered in_app receipt yet; ack/feedback unavailable." : "尚无已送达的 in_app 回执，暂不能确认或反馈。"}</span>`}</div>
+        </div>`;
+      if ($("ntf-ack")) $("ntf-ack").addEventListener("click", () => void ackSelectedNotification());
+      for (const btn of $("ntf-detail").querySelectorAll("[data-ntf-feedback]")) {
+        btn.addEventListener("click", () => void feedbackSelectedNotification(btn.getAttribute("data-ntf-feedback")));
+      }
+    }
+    async function loadNotifications({ keepDetail = false } = {}) {
+      state.notifications.loading = true;
+      try {
+        const data = await api(`/api/collab/notifications?${ntfQuery()}`);
+        state.notifications.items = data.notifications || [];
+        state.notifications.counts = data.counts || null;
+        state.notifications.error = null;
+        $("ntf-list-error").innerHTML = "";
+        renderNotificationKpis();
+        renderNotificationList();
+        const tabCount = $("tab-ntf-count");
+        if (tabCount) tabCount.textContent = String(data.counts?.unread ?? 0);
+        const list = state.notifications.items;
+        const selectedStillListed = state.notifications.selectedId && list.some((it) => it.notificationId === state.notifications.selectedId);
+        if (list.length && (!keepDetail || !selectedStillListed)) {
+          await selectNotification(list[0].notificationId);
+        } else if (!list.length) {
+          state.notifications.selectedId = null;
+          state.notifications.detail = null;
+          renderNotificationDetail();
+        } else if (keepDetail && state.notifications.selectedId) {
+          await selectNotification(state.notifications.selectedId);
+        }
+      } catch (e) {
+        state.notifications.error = e.message;
+        $("ntf-list-error").innerHTML = `<div class="error">${esc("读取通知失败：" + e.message)}</div>`;
+      } finally {
+        state.notifications.loading = false;
+      }
+    }
+    async function selectNotification(id) {
+      state.notifications.selectedId = id;
+      renderNotificationList();
+      try {
+        const data = await api(`/api/collab/notifications/${encodeURIComponent(id)}`);
+        state.notifications.detail = data.notification || null;
+        renderNotificationDetail();
+      } catch (e) {
+        state.notifications.detail = null;
+        $("ntf-detail").innerHTML = `<div class="error">${esc("读取通知详情失败：" + e.message)}</div>`;
+      }
+    }
+    async function ackSelectedNotification() {
+      const id = state.notifications.selectedId;
+      if (!id || state.notifications.actionBusy) return;
+      state.notifications.actionBusy = true;
+      try {
+        const data = await api(`/api/collab/notifications/${encodeURIComponent(id)}/ack`, { method: "POST", body: JSON.stringify({ channel: "in_app" }) });
+        state.notifications.detail = data.notification || null;
+        toast(data.changed ? "已确认通知" : "通知已确认（幂等）");
+        renderNotificationDetail();
+        await loadNotifications({ keepDetail: false });
+        await selectNotification(id);
+      } catch (e) {
+        toast(`确认失败：${e.message}`);
+      } finally {
+        state.notifications.actionBusy = false;
+      }
+    }
+    async function feedbackSelectedNotification(verdict) {
+      const id = state.notifications.selectedId;
+      if (!id || state.notifications.actionBusy) return;
+      state.notifications.actionBusy = true;
+      try {
+        const data = await api(`/api/collab/notifications/${encodeURIComponent(id)}/feedback`, { method: "POST", body: JSON.stringify({ channel: "in_app", verdict }) });
+        state.notifications.detail = data.notification || null;
+        toast(`已反馈：${verdict}`);
+        renderNotificationDetail();
+        await loadNotifications({ keepDetail: false });
+        await selectNotification(id);
+      } catch (e) {
+        toast(`反馈失败：${e.message}`);
+      } finally {
+        state.notifications.actionBusy = false;
+      }
+    }
+    async function refreshNotificationBadge() {
+      try {
+        const data = await api("/api/collab/notifications?limit=1");
+        const tabCount = $("tab-ntf-count");
+        if (tabCount) tabCount.textContent = String(data.counts?.unread ?? 0);
+      } catch { /* badge is best-effort */ }
+    }
     async function refreshCurrentView() {
-      if (state.view === "attention") {
+      if (state.view === "notifications") {
+        await loadNotifications({ keepDetail: true });
+        if (state.notifications.selectedId) await selectNotification(state.notifications.selectedId);
+      } else if (state.view === "attention") {
         await loadAttention({ keepDetail: true });
         if (state.attention.selectedId) await selectAttention(state.attention.selectedId);
       } else {
@@ -1181,24 +1369,32 @@
     }
     async function syncCurrentView() {
       if (state.view === "attention") await syncAttention();
-      else await syncAll();
+      else if (state.view === "narratives") await syncAll();
+      else await loadNotifications({ keepDetail: true });
     }
     function setView(view, { updateUrl = true, load = true } = {}) {
-      state.view = view === "attention" ? "attention" : "narratives";
+      state.view = ["attention", "notifications"].includes(view) ? view : "narratives";
       $("narrative-view").hidden = state.view !== "narratives";
       $("attention-view").hidden = state.view !== "attention";
+      $("notifications-view").hidden = state.view !== "notifications";
       $("tab-narratives").classList.toggle("active", state.view === "narratives");
       $("tab-attention").classList.toggle("active", state.view === "attention");
+      $("tab-notifications").classList.toggle("active", state.view === "notifications");
       if (updateUrl) {
         const url = new URL(location.href);
-        if (state.view === "attention") url.searchParams.set("view", "attention");
+        if (state.view === "attention" || state.view === "notifications") url.searchParams.set("view", state.view);
         else url.searchParams.delete("view");
-        history.replaceState(null, "", url.pathname + url.search + (state.view === "attention" ? "" : url.hash));
+        history.replaceState(null, "", url.pathname + url.search + (state.view === "narratives" ? url.hash : ""));
       }
       if (load && state.view === "attention") void loadAttention({ keepDetail: true });
+      if (load && state.view === "notifications") void loadNotifications({ keepDetail: true });
     }
     $("tab-narratives").addEventListener("click", () => setView("narratives"));
     $("tab-attention").addEventListener("click", () => setView("attention"));
+    $("tab-notifications").addEventListener("click", () => setView("notifications"));
+    $("ntf-status").addEventListener("change", (e) => { state.notifications.status = e.target.value; void loadNotifications({ keepDetail: true }); });
+    $("ntf-unread").addEventListener("change", (e) => { state.notifications.unread = e.target.checked; void loadNotifications({ keepDetail: true }); });
+    $("ntf-refresh").addEventListener("click", () => void loadNotifications({ keepDetail: true }));
     $("btn-refresh").addEventListener("click", () => void refreshCurrentView());
     $("btn-sync").addEventListener("click", () => void syncCurrentView());
     $("att-filter").addEventListener("click", () => void loadAttention({ keepDetail: true }));
@@ -1239,7 +1435,10 @@
       state.polling = true;
       try {
         if (state.view === "attention") await loadAttention({ keepDetail: true });
-        else {
+        else if (state.view === "notifications") {
+          await loadNotifications({ keepDetail: true });
+          await refreshPendingBadge();
+        } else {
           await loadList();
           if (state.selectedId && state.detail) await refreshDetail();
           await refreshPendingBadge();
@@ -1257,15 +1456,18 @@
       const queryNarrative = params.get("narrative") || "";
       await loadProfile();
       await refreshPendingBadge();
+      await refreshNotificationBadge();
       const requestedView = params.get("view");
       const profileDefaultView = state.profileResolved && state.profileResolved.config && state.profileResolved.config.board ? state.profileResolved.config.board.defaultView : "narratives";
-      const initialView = (requestedView || profileDefaultView) === "attention" ? "attention" : "narratives";
+      const initialView = ["attention", "notifications"].includes(requestedView || profileDefaultView) ? (requestedView || profileDefaultView) : "narratives";
       const attStatus = params.get("status") || "";
       if (attStatus && [...$("att-status").options].some((o) => o.value === attStatus)) $("att-status").value = attStatus;
       const attItem = params.get("item") || "";
       setView(initialView, { updateUrl: false, load: false });
       await loadProjection();
-      if (initialView === "attention") {
+      if (initialView === "notifications") {
+        await loadNotifications({ keepDetail: false });
+      } else if (initialView === "attention") {
         await loadAttention({ keepDetail: false });
         if (attItem) await selectAttention(attItem);
       } else {

@@ -147,6 +147,17 @@ test("validateDutyOutput: valid contract passes; missing evidence / bad status /
   });
   assert.equal(badIncident.ok, false, "over-long incidentKey is a contract error");
 
+  const withActive = validateDutyOutput({
+    ...HEALTHY,
+    status: "issue",
+    activeIncidents: ["tide-host-memory-pressure", "tide-pump-stopped"],
+  });
+  assert.equal(withActive.ok, true, JSON.stringify(withActive.errors));
+  const badActive = validateDutyOutput({ ...HEALTHY, activeIncidents: ["ok", ""] });
+  assert.equal(badActive.ok, false, "empty activeIncidents entry is a contract error");
+  const badActiveShape = validateDutyOutput({ ...HEALTHY, activeIncidents: "tide-pump-stopped" });
+  assert.equal(badActiveShape.ok, false);
+
   const badChanges = validateDutyOutput({ ...HEALTHY, changes: "none" });
   assert.equal(badChanges.ok, false);
 

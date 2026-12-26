@@ -1,0 +1,145 @@
+name: e2e-evidence
+
+# Reusable GitHub Actions → Tide Verify Evidence Bundle producer.
+#
+# Call it from a concrete E2E workflow (caller owns env/secrets/checkout):
+#
+#   jobs:
+#     evidence:
+#       uses: ./.github/workflows/e2e-evidence.yml
+#       with:
+#         change_id: my-change
+#         task_id: my-change--verify
+#         evidence_spec: docs/verify-evidence-specs/my-change.json
+#         e2e_command: npm run e2e:evidence
+#
+# Requirements for the spec template (schema verify-evidence-bundle-spec/1):
+#   · artifact `src` paths are relative to the spec file's directory (or absolute);
+#     the E2E command must have written them before this workflow builds;
+#   · video artifacts must be `.mp4` (Playwright records `.webm`: transcode with
+#     ffmpeg, available on ubuntu-latest; `/api/tide/evidence` serves .mp4 only);
+#   · the bundle is pinned to `git rev-parse HEAD` — for pull_request events the
+#     checkout below uses `github.event.pull_request.head.sha`, never the
+#     synthetic merge commit; `GITHUB_RUN_ID` becomes bundle.ciRunId.
+#
+# Tide imports the uploaded artifact with:
+#   node scripts/tide-import-evidence.mjs --repo <owner/repo> --run-id <run-id> \
+#     --artifact verify-evidence-bundle-<change_id> --change <change_id> \
+#     --workspace <tide-worktree> [--evidence-root <FACET_EVIDENCE_DIR>]
+
+on:
+  workflow_call:
+    inputs:
+      change_id:
+        description: Tide change id (becomes bundle.changeId)
+        required: true
+        type: string
+      evidence_spec:
+        description: Path to the verify-evidence-bundle-spec/1 template in the repo
+        required: true
+        type: string
+      e2e_command:
+        description: Command that runs E2E and writes the artifacts referenced by the spec
+        required: true
+        type: string
+      task_id:
+        description: Optional Tide task id
+        required: false
+        type: string
+        default: ""
+      bundle_id:
+        description: Bundle id (default `<change_id>-<run_id>`)
+        required: false
+        type: string
+        default: ""
+      ref:
+        description: Commit/ref to test (default PR head or github.sha)
+        required: false
+        type: string
+        default: ""
+      install_command:
+        description: Dependency install command
+        required: false
+        type: string
+        default: npm ci
+      node_version:
+        description: Node.js version
+        required: false
+        type: string
+        default: "22"
+      artifact_name:
+        description: Artifact name (default verify-evidence-bundle-<change_id>)
+        required: false
+        type: string
+        default: ""
+      retention_days:
+        description: GitHub artifact retention days
+        required: false
+        type: number
+        default: 30
+      timeout_minutes:
+        description: Job timeout in minutes
+        required: false
+        type: number
+        default: 45
+
+jobs:
+  e2e-evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout_minutes }}
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout tested commit
+        uses: actions/checkout@v4
+        with:
+          # pull_request workflows must test the real head commit, not the
+          # synthetic merge ref, so bundle.commit matches the Tide worktree HEAD.
+          ref: ${{ inputs.ref || github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node_version }}
+          cache: npm
+
+      - name: Install dependencies
+        run: ${{ inputs.install_command }}
+
+      - name: Resolve artifact name
+        id: meta
+        env:
+          TIDE_CHANGE_ID: ${{ inputs.change_id }}
+          INPUT_ARTIFACT_NAME: ${{ inputs.artifact_name }}
+        run: |
+          if [ -n "$INPUT_ARTIFACT_NAME" ]; then
+            echo "artifact_name=$INPUT_ARTIFACT_NAME" >> "$GITHUB_OUTPUT"
+          else
+            echo "artifact_name=verify-evidence-bundle-${TIDE_CHANGE_ID}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run E2E
+        run: ${{ inputs.e2e_command }}
+
+      - name: Build and validate evidence bundle
+        env:
+          TIDE_CHANGE_ID: ${{ inputs.change_id }}
+          TIDE_TASK_ID: ${{ inputs.task_id }}
+          TIDE_BUNDLE_ID: ${{ inputs.bundle_id }}
+          EVIDENCE_ARTIFACT_NAME: ${{ steps.meta.outputs.artifact_name }}
+          EVIDENCE_SPEC: ${{ inputs.evidence_spec }}
+        run: |
+          node scripts/tide-build-ci-evidence.mjs \
+            --spec "$EVIDENCE_SPEC" \
+            --out "$RUNNER_TEMP/verify-evidence-bundle"
+          node scripts/verify-evidence-bundle.mjs validate "$RUNNER_TEMP/verify-evidence-bundle/bundle.json"
+
+      - name: Upload verify evidence bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.artifact_name }}
+          path: ${{ runner.temp }}/verify-evidence-bundle
+          retention-days: ${{ inputs.retention_days }}
+          if-no-files-found: warn
