@@ -15,6 +15,7 @@ import { Router } from "express";
 import { openFacetDatabase } from "../lib/facet-pg-store.js";
 import { readDomainsCatalogText } from "../lib/domains-catalog.js";
 import { normalizeToolkits } from "../lib/pack-toolkit-spec.js";
+import { buildSolutionAbilities } from "./domain-abilities.js";
 import { findDashboardDeclaration, normalizeDashboardDeclarations } from "../lib/pack-dashboard-spec.js";
 import { dashboardAssetHeaders, resolveDashboardAssetPath } from "./pack-dashboard-routes.js";
 
@@ -588,6 +589,30 @@ export function registerSolutionRoutes(app, { resolveUser, dataRoot, webDist }) 
   };
   router.get("/:id/pack-dashboard/:packId/:dashboardId", publishedDashboardHandler);
   router.get("/:id/pack-dashboard/:packId/:dashboardId/*", publishedDashboardHandler);
+
+  // ── GET /api/solutions/:id/abilities ───────────────────────────────────────
+  // Managed ability-layer read model: normalized abilities + a live integrity
+  // report against the latest manifests of the domain's bound packs.
+  router.get("/:id/abilities", (req, res) => {
+    const domain = findDomain(loadDomains(fallbackFile), req.params.id);
+    if (!domain) {
+      return res.status(404).json({ error: "domain not found" });
+    }
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Cache-Control", "public, max-age=15");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    try {
+      const packRows = lookupDomainPacks(domain, packsDb);
+      res.json(buildSolutionAbilities(domain, packRows));
+    } catch (err) {
+      res.status(500).json({
+        schema: "solution-abilities/v1",
+        domain: domain.id,
+        ok: false,
+        error: String(err?.message || err).slice(0, 200),
+      });
+    }
+  });
 
   // ── GET /api/solutions/:id ──────────────────────────────────────────────────
   // Anonymous read: returns domain detail by id from domains.json.

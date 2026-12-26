@@ -7975,7 +7975,8 @@
         "pack": "パック",
         "professional": "専門",
         "selfService": "セルフ",
-        "title": "ケイパビリティ層"
+        "title": "ケイパビリティ層",
+        "toolkits": "ツールキット"
       },
       "included": {
         "optional": "任意",

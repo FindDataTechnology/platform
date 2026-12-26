@@ -616,6 +616,14 @@ export function DomainSolutionView({
                       ))}
                     </div>
                   ) : null}
+                  {a.toolkits?.length ? (
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-muted-foreground">{t("domainsPage.detail.abilities.toolkits")}</span>
+                      {a.toolkits.map((tk) => (
+                        <span key={tk} className="rounded border border-border px-1.5 py-0.5 font-mono text-[0.68rem] text-muted-foreground">{tk}</span>
+                      ))}
+                    </div>
+                  ) : null}
                 </li>
               ))}
             </ul>

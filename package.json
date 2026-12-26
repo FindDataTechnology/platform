@@ -23,6 +23,7 @@
     "test:unit:shard": "node scripts/unit-shard.mjs --run --shard",
     "test:unit:shard:check": "node scripts/unit-shard.mjs --check-artifacts",
     "test:tide": "node --test scripts/tide.test.mjs",
+    "check:domain-abilities": "node scripts/check-domain-abilities.mjs",
     "dsh:contracts": "node scripts/dsh-contracts.mjs",
     "acpx:upgrade-check": "node scripts/acpx-upgrade-check.mjs",
     "check:locales": "node scripts/check-locales.js",

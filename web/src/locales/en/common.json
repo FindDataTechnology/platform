@@ -7975,7 +7975,8 @@
         "pack": "Pack",
         "professional": "professional",
         "selfService": "self-service",
-        "title": "Abilities"
+        "title": "Abilities",
+        "toolkits": "Toolkits"
       },
       "included": {
         "optional": "opt",

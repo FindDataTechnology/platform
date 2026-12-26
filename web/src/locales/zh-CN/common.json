@@ -7975,7 +7975,8 @@
         "pack": "所属包",
         "professional": "专业",
         "selfService": "自助",
-        "title": "能力层"
+        "title": "能力层",
+        "toolkits": "工具包"
       },
       "included": {
         "optional": "可选",

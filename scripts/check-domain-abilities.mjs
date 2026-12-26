@@ -1,0 +1,96 @@
+#!/usr/bin/env node
+// Gate / inspection tool for the domain solution ability layer.
+//
+// Structural checks run against the checked-in domains.json files. With
+// `--live` it also queries FACET's `/api/solutions/:id/abilities` read model,
+// which validates every ability's skills/toolkits against the latest published
+// manifests of the domain's bound packs (catching catalog<->pack drift).
+//
+// Usage:
+//   node scripts/check-domain-abilities.mjs
+//   node scripts/check-domain-abilities.mjs --live
+//   node scripts/check-domain-abilities.mjs --live https://facet.finddatatech.cloud
+
+import fs from "node:fs";
+import path from "node:path";
+
+const args = process.argv.slice(2);
+const liveIdx = args.indexOf("--live");
+const liveBase = liveIdx >= 0
+  ? (args[liveIdx + 1] && !args[liveIdx + 1].startsWith("--") ? args[liveIdx + 1] : "https://facet.finddatatech.cloud")
+  : null;
+
+const files = ["web/public/domains.json", "facet/web/public/domains.json"];
+const failures = [];
+const summaries = [];
+
+for (const rel of files) {
+  const file = path.resolve(process.cwd(), rel);
+  if (!fs.existsSync(file)) continue;
+  let payload;
+  try {
+    payload = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (err) {
+    failures.push(`${rel}: invalid JSON (${err.message})`);
+    continue;
+  }
+  for (const domain of payload?.domains ?? []) {
+    if (!Array.isArray(domain?.abilities) || !domain.abilities.length) continue;
+    const bindings = new Set((domain.backing?.packBindings ?? []).map((b) => b?.packId).filter(Boolean));
+    if ((domain.backing?.legacyPackBindings ?? []).length) {
+      failures.push(`${rel} ${domain.id}: legacyPackBindings must be removed`);
+    }
+    const seen = new Set();
+    for (const [i, a] of domain.abilities.entries()) {
+      const id = String(a?.id ?? "").trim();
+      const label = String(a?.label ?? a?.label_en ?? "").trim();
+      if (!id || !label) failures.push(`${rel} ${domain.id} abilities[${i}]: missing id or label`);
+      if (id && seen.has(id)) failures.push(`${rel} ${domain.id} ability ${id}: duplicate id`);
+      seen.add(id);
+      if (!a?.packId || !bindings.has(a.packId)) {
+        failures.push(`${rel} ${domain.id} ability ${id}: packId ${a?.packId || "(none)"} not in backing.packBindings`);
+      }
+      if (!Array.isArray(a?.skills) || !a.skills.length) {
+        failures.push(`${rel} ${domain.id} ability ${id}: must list at least one skill`);
+      }
+    }
+    summaries.push(`${rel} ${domain.id}: ${bindings.size} packs, ${domain.abilities.length} abilities`);
+  }
+}
+
+if (liveBase) {
+  let payload;
+  try {
+    payload = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), files[0]), "utf8"));
+  } catch (err) {
+    failures.push(`live: cannot read ${files[0]} (${err.message})`);
+    payload = null;
+  }
+  for (const domain of payload?.domains ?? []) {
+    if (!Array.isArray(domain?.abilities) || !domain.abilities.length) continue;
+    const url = `${liveBase.replace(/\/$/, "")}/api/solutions/${encodeURIComponent(domain.id)}/abilities`;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) {
+        failures.push(`live ${domain.id}: HTTP ${res.status} from ${url}`);
+        continue;
+      }
+      const report = await res.json();
+      if (!report?.ok) {
+        for (const issue of report?.issues ?? []) failures.push(`live ${domain.id}: ${issue.code}: ${issue.message}`);
+        if (!report?.issues?.length) failures.push(`live ${domain.id}: report.ok=false`);
+      }
+      summaries.push(`live ${domain.id}: ok=${report?.ok} packs_ready=${report?.summary?.packs_ready}/${report?.summary?.packs} abilities=${report?.summary?.abilities} unassigned=${report?.summary?.unassigned_skills}/${report?.summary?.unassigned_toolkits}`);
+    } catch (err) {
+      failures.push(`live ${domain.id}: ${err.message}`);
+    }
+  }
+}
+
+for (const line of summaries) console.log(`ok  ${line}`);
+for (const f of failures) console.error(`FAIL ${f}`);
+if (failures.length) {
+  console.error(`domain abilities gate: ${failures.length} failure(s)`);
+  process.exit(1);
+}
+console.log("domain abilities gate: ok");

@@ -7975,7 +7975,8 @@
         "pack": "Paquete",
         "professional": "profesional",
         "selfService": "autoservicio",
-        "title": "Capacidades"
+        "title": "Capacidades",
+        "toolkits": "Kits de herramientas"
       },
       "included": {
         "optional": "opt",
