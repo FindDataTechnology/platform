@@ -110,6 +110,9 @@ assert.equal(
 assert.equal(ops.dashboards[0].title, "启材教育方案看板");
 assert.equal(ops.evaluation.available, true);
 assert.equal(ops.monitoring.graph.knowledge_points, 208);
+assert.equal(ops.monitoring.status, "pass");
+assert.ok(ops.monitoring.signals.length >= 1);
+assert.match(ops.monitoring.source, /health-normalized/);
 assert.equal(ops.probes.length, 2);
 assert.equal(ops.probes[0].ok, true);
 assert.equal(ops.probes[1].ok, true);
@@ -185,6 +188,27 @@ assert.equal(notDerived.evaluation.available, false);
 assert.equal(notDerived.evaluation.reason, "no_ops_url_configured");
 assert.equal(notDerived.upstream, null);
 console.log("ok 2d without deriveEvaluation the legacy unavailable reading is unchanged");
+
+// Platform/infrastructure domains can opt into an explicit check subset so a
+// guide-only pack without toolkits/dashboards is evaluated on what it actually
+// promises (public surface + resolvable backup pack), never silently 4/4.
+const scoped = await buildSolutionOps({
+  domainId: "yizuo-platform",
+  packRows: [packRows[1]],
+  config: {
+    deriveEvaluation: true,
+    deriveChecks: ["public_surfaces", "backing_pack"],
+    probes: [{ id: "entry", label: "入口", url: `${upBase}/health`, expectStatus: 200 }],
+  },
+});
+assert.equal(scoped.evaluation.status, "pass");
+assert.deepEqual(scoped.evaluation.checks.map((c) => c.id), ["public_surfaces", "backing_pack"]);
+assert.deepEqual(scoped.evaluation.scope, ["public_surfaces", "backing_pack"]);
+assert.equal(scoped.evaluation.summary.startsWith("2/2"), true);
+assert.equal(scoped.metrics.find((m) => m.id === "evaluation_checks_passed").value, "2/2");
+assert.equal(scoped.metrics.find((m) => m.id === "toolkits_total").status, "pass");
+assert.match(scoped.metrics.find((m) => m.id === "toolkits_total").threshold, /不强制/);
+console.log("ok 2e deriveChecks scopes checks honestly for platform infrastructure domains");
 
 // Route arm: runtime-mounted DOMAINS_CATALOG_FILE + SOLUTION_OPS_FILE, public + CORS.
 const catalogFile = path.join(tmp, "domains.json");
