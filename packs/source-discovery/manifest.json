@@ -31,5 +31,76 @@
         "source_coverage_check"
       ]
     }
-  ]
+  ],
+  "promise": "把网站或行业线索变成可审批的数据源登记",
+  "audience": [
+    "data-eng",
+    "investing"
+  ],
+  "domain": [
+    "data-eng"
+  ],
+  "identity": {
+    "mark": {
+      "kind": "glyph",
+      "value": "源"
+    }
+  },
+  "outcomes": [
+    {
+      "title": "候选源自动覆盖判定",
+      "detail": "发现记录按 URL 去重并标记 covered/partial/new，避免重复建源。"
+    },
+    {
+      "title": "Manifest 干跑校验",
+      "detail": "先 source_manifest_validate 再存 draft，非法协议不落库。"
+    }
+  ],
+  "examples": [
+    {
+      "title": "调研跨境电商数据源",
+      "prompt": "帮我调研深圳跨境电商相关的可采集数据源，按 fd-source-discovery 管线记录候选与证据，产出一份 datasource manifest 草稿。"
+    },
+    {
+      "title": "核对数据源是否已登记",
+      "prompt": "帮我检查 nbs-gdp 这个数据源是否已经登记，以及覆盖情况如何。"
+    }
+  ],
+  "i18n": {
+    "en": {
+      "name": "Source Discovery (OpenDataMCP)",
+      "description": "Turn a website or industry lead into an approvable data-source registration: record candidates, save page-analysis evidence, validate and save a DatasourceManifest draft with OpenDataMCP ops tools, then approve via source_manifest_decide. Includes the fd-source-discovery skill and the 8-tool source_* allowlist on fd-open-data-mcp (scope data:admin).",
+      "promise": "Turn a site or industry lead into an approved data source",
+      "tags": [
+        "Data sources",
+        "Source discovery",
+        "Crawling"
+      ],
+      "outcomes": [
+        {
+          "title": "Automatic coverage checks",
+          "detail": "Discovery records dedupe by URL and mark covered/partial/new so you never rebuild an existing source."
+        },
+        {
+          "title": "Dry-run manifest validation",
+          "detail": "Run source_manifest_validate before saving a draft; invalid manifests never reach the database."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Research cross-border e-commerce sources",
+          "prompt": "Research collectable data sources for Shenzhen cross-border e-commerce with the fd-source-discovery pipeline, recording candidates and evidence, and produce a draft datasource manifest."
+        },
+        {
+          "title": "Check whether a source is registered",
+          "prompt": "Check whether the nbs-gdp data source is already registered and how well it is covered."
+        }
+      ],
+      "skills": {
+        "fd-source-discovery": {
+          "description": "Source-discovery pipeline (OpenDataMCP ops face): turn a website or industry lead into an approvable data-source registration — record candidates and coverage, save page-analysis evidence, draft and validate a DatasourceManifest, then save the draft."
+        }
+      }
+    }
+  }
 }
