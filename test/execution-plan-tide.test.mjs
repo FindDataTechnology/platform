@@ -227,3 +227,62 @@ test("preservePlanOwnedCard keeps plan prompt/acceptance and syncs Tide runtime 
   const mergeExisting = { ...existing, source: { tide: { ...existing.source.tide, planCardId: "merge", merge: true } } };
   assert.equal(preservePlanOwnedCard(mergeExisting, built), null);
 });
+
+test("preservePlanOwnedCard 用当前 lane 仓库重建 prompt，不沿用物化时旧仓库路径", async () => {
+  const { preservePlanOwnedCard, extractPlanOwnedPrompt } = await import("../scripts/tide-run-backlog.mjs");
+  const planBody = "[AI 执行计划 plan] 目标：演示";
+  const oldPrompt = [
+    "任务: bl-plan--impl-a",
+    "波次: old-wave / 簇: cluster-1",
+    "仓库: /old/repo",
+    "基线: oldsha",
+    "分支: old-branch",
+    "",
+    "任务说明:",
+    planBody,
+    "",
+    "只允许改这些文件:",
+    "- src/a.js",
+    "",
+    "验收判据:",
+    "1. node --test",
+    "",
+    "交付纪律 [advisory]: x",
+  ].join("\n");
+  assert.equal(extractPlanOwnedPrompt(oldPrompt), planBody);
+  const acceptance = [{ id: "a1", kind: "command-succeeds", target: "node --test" }];
+  const existing = {
+    id: "bl-plan--impl-a",
+    title: "planned card",
+    input: { prompt: oldPrompt },
+    acceptance,
+    source: { tide: {
+      planId: "plan", planCardId: "impl-a", waveId: "old-wave", repo: "/old/repo",
+      baseSha: "oldsha", branch: "old-branch", fileWhitelist: ["src/a.js"], deliverable: "required",
+      role: "tide-implementer",
+    } },
+  };
+  const { buildTideTaskCard } = await import("../server/tide-task-card.js");
+  const built = buildTideTaskCard({
+    taskId: "bl-plan--impl-a",
+    prompt: "OPENSPEC PROMPT",
+    waveId: "new-wave",
+    clusterId: "cluster-1",
+    changeId: "plan",
+    repo: "/new/wt",
+    baseSha: "newsha",
+    branch: "drive/plan",
+    fileWhitelist: ["src/a.js"],
+    acceptance,
+    deadlineSeconds: 1800,
+    deliverable: "required",
+    runCwd: "/new/wt",
+  });
+  const kept = preservePlanOwnedCard(existing, built);
+  assert.ok(kept);
+  assert.ok(kept.input.prompt.includes("仓库: /new/wt"), kept.input.prompt);
+  assert.ok(!kept.input.prompt.includes("/old/repo"), kept.input.prompt);
+  assert.ok(kept.input.prompt.includes("波次: new-wave"), kept.input.prompt);
+  assert.ok(kept.input.prompt.includes(planBody));
+  assert.equal(kept.source.tide.planPrompt, planBody);
+});
