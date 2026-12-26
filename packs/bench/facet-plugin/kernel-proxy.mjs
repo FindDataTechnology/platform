@@ -89,7 +89,9 @@ export function buildUpstreamHeaders(req, { secret, body }) {
   headers["x-forwarded-email"] = String(user.email);
   headers["x-forwarded-groups"] = Array.isArray(user.groups) ? user.groups.join(",") : "";
   if (user.name) headers["x-forwarded-name"] = String(user.name);
-  if (user.isAdmin) headers["x-forwarded-role-admin"] = "1";
+  // The loopback, login-less FACET owner (`via: "local"`) is the machine owner;
+  // give it the kernel's admin scope as well as hosted admins.
+  if (user.isAdmin || user.via === "local") headers["x-forwarded-role-admin"] = "1";
   headers["x-cloud-gateway-secret"] = secret;
   if (body) {
     headers["content-length"] = String(body.length);

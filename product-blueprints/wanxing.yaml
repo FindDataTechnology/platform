@@ -13,7 +13,7 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 8
+version: 9
 updated: 2026-12-26
 
 vision: >-
@@ -231,7 +231,7 @@ user_stories:
     as_a: 服务提供者
     i_want: 把一个 agent 能力发布成常驻服务，调用方凭凭据经统一门面访问
     so_that: 不用每次调用都重搭鉴权与转发
-    status: draft
+    status: ready
     roles: [r-provider]
     domains: [wanxing]
     acceptance:
@@ -245,7 +245,7 @@ user_stories:
     as_a: 选型中的开发者
     i_want: 在服务目录里对任一服务发起一次带真实返回的试调（不扣额度或明示扣减），先看实际输出再决定是否接入
     so_that: 选服务依据是真实返回而不是目录页的宣传语
-    status: draft
+    status: ready
     roles: [r-consumer, r-provider]
     domains: [wanxing]
     acceptance:
@@ -263,7 +263,7 @@ user_stories:
     as_a: 服务提供方
     i_want: 把某个服务从目录下架时，调用方收到明确信号且存量订阅者有迁移提示
     so_that: 下架不是让调用方某天突然 404
-    status: draft
+    status: ready
     roles: [r-provider, r-operator]
     domains: [wanxing]
     acceptance:
@@ -299,7 +299,7 @@ user_stories:
     as_a: 服务提供者
     i_want: 提交服务上架后经审核才出现在目录，未过审时目录不可见
     so_that: 目录里的服务都过了同一道闸
-    status: draft
+    status: ready
     roles: [r-provider, r-operator]
     domains: [wanxing]
     acceptance:
@@ -367,6 +367,48 @@ user_stories:
         then: 争议状态可见且记录不被删除，结算侧同步冻结该项
 
 history:
+  - version: 9
+    date: 2026-12-26
+    note: >-
+      Runtime Plane v6（目录上架审核 + 购买前试调 + 下架迁移）上线并生产实测：
+      us-wx-deploy-serve、us-wx-playground-before-buy、us-wx-retire-service、us-wx-listing-review
+      四条 draft → ready（蓝图 15 条故事全部 ready，无剩余 draft）。
+      上架审核：workload 声明默认 listing=unlisted；POST .../listing/submit 必填
+      description/category/calling_method（及可考试调配置）→ pending；POST .../listing/approve →
+      approved；POST .../listing/reject {reason} → rejected 且原因回显在提供者 workload 视图；
+      GET /api/fleet/v1/catalog/workloads 与公开 /api/wanxing/v1/catalog/workloads 只返回
+      listing=approved 且 status=online 的服务，字段（描述/分类/调用方式/定价/试调/SLA）与提交一致。
+      试调：POST .../catalog/workloads/:id/playground（或 observer .../workloads/:id/playground）
+      做一次真实上游调用并返回 upstream_status/ok/body/latency_ms，响应 billing 明示
+      charged=false/amount_usd=0/quota_deducted=false 与「试调不扣额度」说明，不写
+      invocation/lease/settlement；未开通返回 409 PLAYGROUND_NOT_OPEN + missing（如 ["playground"]），
+      缺凭据返回 409 PLAYGROUND_CREDENTIAL_MISSING + credential_names，不伪造成功。
+      下架：POST .../retire {reason?, migration_advice?}（migration_advice 必填非空 ≤1000，否则
+      400 INVALID_RETIREMENT）；下架后目录立即移除，入口/租约/试调返回 410 WORKLOAD_RETIRED +
+      error.migration_advice 与 error.migration{advice,reason,retired_at}；workload 视图
+      retirement.subscribers_notified 列出活跃调用方凭据；历史调用、结算、SLA 保持可查。
+      生产实证（wx-v6-my45iu8b / wx-v6-off-my45iu8b，console gate 声明 → 上架 → 试调 → 调用 → 结算 →
+      下架）：声明后 listing=unlisted 且公开目录 404；提交上架 pending 目录不可见；审核驳回原因
+      「v6 实测：描述需补充调用方式」在提供者视图可见；重新提交并 approved 后目录出现，description/
+      category/calling_method/pricing($0.002)/playground(GET /health) 与提交一致；公开试调
+      GET /health 返回 trial=true/ok=true/upstream_status=200/真实响应体，billing charged=false/
+      amount_usd=0/quota_deducted=false，调用后 usage.calls_total=0、active_leases=0、
+      calls_last_minute=0；未开通试调的 wx-v6-off-my45iu8b 公开目录 playground.enabled=false，
+      试调 409 PLAYGROUND_NOT_OPEN missing=["playground"]；统一入口无鉴权 401 AUTH_REQUIRED、
+      平台 token 200、调用方凭据 wxk_ 200（跨 workload 401）、未知路径上游 401 记 failed；
+      结算 stl_01MARQ3ME97E21C68851D5BC91 3 条调用 $0.006、matches_amount=true；retire 携带
+      migration_advice 后公开目录隐藏，凭据/试调均 410 WORKLOAD_RETIRED 且
+      error.migration_advice="请迁移到 wx-v6-next；旧轨迹与结算保留可查"，
+      retirement.subscribers_notified 含 v6-live-subscriber(wxk_JCSki4j4RUcz, tenant-v6-my45iu8b)；
+      下架后结算明细仍 3 条 $0.006 matches_amount=true、轨迹 5 条（含 rejected WORKLOAD_RETIRED）、
+      SLA calls=3。证据：fd-wanxing@690d381；images run 51919891528 绿；部署仓@d8a99480（含
+      wanxing v6 eb918b96）→ gitee mirror run 51920474224 成功；observer/facade/web 三镜像
+      sha-690d381 rollout 成功；公开站 https://wanxing.finddatatech.cloud/ 的
+      assets/index-C0GI6cIn.js 与 assets/ConsoleView-CM40tgpB.js 200（含 runtime-catalog-section、
+      试调不扣额度、试调未开通、workload-listing-toggle-、workload-retire-migration-、
+      存量订阅者通知）。测试：根 npm test 598 tests/595 pass/0 fail/3 skipped；web 175/175 +
+      build 通过；PG pre-v6 旧库迁移 smoke 通过（legacy listing=unlisted、legacy invocation 保留，
+      listing/catalog/playground/settlement/retire 全链路）。详见 change tasks.md 4.11–4.12。
   - version: 8
     date: 2026-12-26
     note: >-

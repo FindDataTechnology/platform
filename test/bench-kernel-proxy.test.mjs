@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 
 import { createPluginHost } from "../facet/plugin-host.js";
+import { buildUpstreamHeaders } from "../packs/bench/facet-plugin/kernel-proxy.mjs";
 
 const PACK_DIR = path.join(fileURLToPath(new URL("..", import.meta.url)), "packs", "bench");
 const SECRET = "kernel-test-secret";
@@ -186,4 +187,25 @@ test("kernel proxy fails closed with 503 when unconfigured and 502 when unreacha
     await server.close();
     await host.close();
   }
+});
+
+test("loopback local FACET owner is forwarded as kernel admin; hosted non-admin is not", () => {
+  const local = buildUpstreamHeaders(
+    { facetUser: { email: "owner@local", groups: [], via: "local" } },
+    { secret: SECRET },
+  );
+  assert.equal(local["x-forwarded-role-admin"], "1");
+  assert.equal(local["x-forwarded-email"], "owner@local");
+
+  const hosted = buildUpstreamHeaders(
+    { facetUser: { email: "member@example.com", groups: ["users"], isAdmin: false, via: "logto" } },
+    { secret: SECRET },
+  );
+  assert.equal(hosted["x-forwarded-role-admin"], undefined);
+
+  const hostedAdmin = buildUpstreamHeaders(
+    { facetUser: { email: "admin@example.com", groups: ["admins"], isAdmin: true, via: "logto" } },
+    { secret: SECRET },
+  );
+  assert.equal(hostedAdmin["x-forwarded-role-admin"], "1");
 });
