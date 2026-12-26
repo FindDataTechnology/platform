@@ -150,7 +150,7 @@ test("A1: duty spec normalization — string form, object form, default pack, re
   assert.equal(stringForm.packPath, path.join(cwd, DEFAULT_STEWARD_PACK));
   assert.equal(stringForm.harness, null);
   assert.equal(stringForm.fixture, null);
-  assert.equal(stringForm.timeoutMs, 240_000);
+  assert.equal(stringForm.timeoutMs, 360_000);
   assert.equal(stringForm.act, false, "act defaults off (read-only)");
 
   const objectForm = normalizeDutySpec({
