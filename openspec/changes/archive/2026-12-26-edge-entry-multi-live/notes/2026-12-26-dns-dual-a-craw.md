@@ -31,3 +31,12 @@ $ node scripts/edge-entry-probe.mjs craw.finddatatech.cloud
 - `platform.finddatatech.cloud`：仍只有 A `103.236.89.212`；两入口实测均为 `200`，可安全加第二条 A `103.236.94.58`，待用户/有凭据者加。
 - `facet.finddatatech.cloud`：仍只有 A `103.236.89.212`；19:0x 实测 `@103.236.89.212` 200、`@103.236.94.58` 502（cheap-2 无 127.0.0.1:3001 facet tunnel）；19:28 起 facet deployment 拉 `zhiyantai-facet:facet-1d3a5a3`（cheap-8 PodInitializing），两入口都暂为 502，属后端滚动，不是 DNS。修好第二入口 facet 路由前不应加第二条 A。
 - 本变更验收判据（`tasks.yaml`）只点名 `craw.finddatatech.cloud`：`second-entry-answers` 与 `dns-has-two-targets` 均已满足。
+
+## 2026-12-26 19:4x 更新：facet 第二入口已修复
+
+- cheap2 缺 `127.0.0.1:3001` listener（Caddyfile 的 facet 站点块固定反代到 3001）。已在 cheap2 安装
+  `/etc/systemd/system/tunnel-facet.service`（`/usr/bin/ssh -N -T ... -L 127.0.0.1:3001:127.0.0.1:3200 root@100.64.0.15`，
+  `enabled`、`active`、`NRestarts=0`）；单元文件已入库 `fd-infra-deploy/edge/systemd/tunnel-facet.service`。
+- 实测连续 3 轮：`facet.finddatatech.cloud` 在 `@103.236.89.212` 与 `@103.236.94.58` 的 `/`、`/api/health` 全部 200；
+  `craw`、`platform` 两入口也都 200。
+- 因此 `platform` 和 `facet` 的第二条 A `103.236.94.58` 已具备前置；当前两者 DNS 仍单 A，待加记录。

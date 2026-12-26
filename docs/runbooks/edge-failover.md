@@ -834,3 +834,15 @@ node --test scripts/test-unit-shard-coverage.mjs         # tests 8  / pass 8  / 
   三件是本 change 点名（tasks.md 1.1.1 / 1.1.4）的交付物，但不在本卡（或任何卡）的文件白名单里 → tide 永不提交，
   手册（§一 / §13.2 / §14.1）里引它们作值班命令，链在「真正判事那一环」仍断。
 - 本轮不删引用来「对齐」——删引用等于扔掉 1.1.4 的探针成果。**继续报回调度岗**：把这三件纳入某张卡的白名单或另开卡。
+
+
+## 2026-12-26 补充：第二入口 facet 隧道与 DNS 双 A 现状
+
+- 第二入口 cheap2 原先缺 `127.0.0.1:3001` 监听（Caddyfile facet 站点块 `reverse_proxy 127.0.0.1:3001`），
+  表现为 facet @103.236.89.212 → 200、@103.236.94.58 → 502。
+- 已在 cheap2 安装并启用 `/etc/systemd/system/tunnel-facet.service`：`ssh -N -T ... -L 127.0.0.1:3001:127.0.0.1:3200 root@100.64.0.15`；
+  单元真源 `fd-infra-deploy/edge/systemd/tunnel-facet.service`（cheap1 已有 autossh 版本）。
+- 2026-12-26 19:4x CST 实测：`facet` 在两入口 `@103.236.89.212` / `@103.236.94.58` 连续 3 轮 `/` 与 `/api/health` 均 200；
+  `craw` 两入口均 200；`platform` 两入口均 200。
+- DNS：`craw.finddatatech.cloud` 已有双 A `103.236.89.212` + `103.236.94.58`；`platform` / `facet` 仍只有单 A `103.236.89.212`，
+  两入口已就绪，待补第二条 A `103.236.94.58`。
