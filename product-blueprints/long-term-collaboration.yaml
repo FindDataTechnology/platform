@@ -20,7 +20,7 @@
 # 每条故事保持 status=ready 且暂不挂 change，Goal Loop 扫描即可作为自迭代候选。
 
 schema: product-blueprint/v1
-version: 17
+version: 18
 updated: 2026-12-26
 
 vision: >-
@@ -890,6 +890,75 @@ user_stories:
         given: 真实共享 PG facet 库与已启动 Harness HTTP 路由、CLI 与 observability 看板
         when: 运行 node --test test/memory-precipitation-pg.test.mjs facet/observability-html.test.mjs，并调用 HTTP/CLI/overview 读面
         then: 匿名访问记忆候选 401；POST autoAccept=false 首次 201、重复 200 duplicate=true；accept/reject 产出 receipt/状态；GET 列表按 projectId/status 过滤；overview.memory.candidates 返回 total/pending/accepted/rejected/recent/audit；CLI memory candidates（project/status/recommendation 过滤）、memory audit、memory usage 输出 JSON 与 PG 一致；observability.html 展示记忆候选 pill/卡片/表格（pending/total、复用回执、复用率、候选行）
+  - id: us-collab-memory-maintenance
+    title: 记忆效果反馈、自主维护计划与过期治理闭环
+    as_a: r-agent
+    i_want: 成功回合复用注入记忆时同步计入有效成功与最近校验时间，并由确定性维护策略扫描 active 记忆给出 expire/review 计划；默认 dry-run，只有显式 apply 才把矛盾主导或长期未复用的记忆置为 expired 并留存可审计运行记录，使过期记忆自动退出运行时上下文包
+    so_that: Multi-Harness 的持久记忆层不只是沉淀和复用计数，还能持续按证据做效果反馈、陈旧/矛盾治理与显式过期，避免低质或过时记忆长期污染上下文，也避免维护动作不可解释或不可审计
+    status: ready
+    roles:
+      - r-agent
+      - r-operator
+      - r-enterprise-admin
+    harness_contract:
+      required_capabilities:
+        - cap.memory-maintenance-core
+        - cap.memory-maintenance-store
+        - cap.memory-reuse-success-feedback
+        - cap.memory-maintenance-surface
+      boundaries:
+        - 维护策略只读 active 记忆并输出确定性 expire/review/keep 判定与原因；superseded/expired 不进入维护动作
+        - 默认 dry-run，任何自动/定时或显式维护都必须显式 apply 才把 expire 动作写为 status=expired；只做状态迁移不物理删除，不自动改写记忆正文
+        - 成功回合的注入记忆复用回执同时计入 used_count 与 success_count 并刷新 last_verified_at；幂等重放/失败回合不重复计数
+        - 过期记忆必须不进入 active 记忆上下文包；维护运行记录（dry-run 与 apply）持久化到共享 PG harness_memory_maintenance_runs 并可按 tenant/project/scope 查询
+        - 维护与过期按 tenant/project/scope 隔离；读不到时显式报错，不伪造 0
+      legacy_touchpoints:
+        - id: legacy-harness-memory-contract
+          path: lib/harness-memory-contract.js
+          risk: 既有候选规范化、上下文包、卫生与复用评估口径不变；维护模块只消费既有条目字段与状态，不改变写回契约
+        - id: legacy-harness-layer-store
+          path: lib/harness-layer-store.js
+          risk: 既有 harness_memory_entries 读写/反馈/健康/上下文包兼容；只追加 expired_at/expire_reason 列、harness_memory_maintenance_runs 表与 planMemoryMaintenance/runMemoryMaintenance/listMemoryMaintenanceRuns，并让 recordMemoryUsage 首次回执同步递增 success_count/last_verified_at
+        - id: legacy-memory-precipitation
+          path: lib/memory-precipitation.js
+          risk: 既有 memory-precipitation/1 候选提议/复用推荐/复用回执/审计行为不变；维护计划独立成模块，不改变已有候选与回执 schema
+        - id: legacy-harness-routes
+          path: facet/harness-routes.js
+          risk: 既有 /api/harness/memory/* 路由与 overview 字段语义不变；只追加 GET/POST /api/harness/memory/maintenance、GET /api/harness/memory/maintenance/runs 与 overview.memory.maintenance
+        - id: legacy-spec-cli
+          path: facet/cli/spec-commands.mjs
+          risk: 既有 memory 子命令输出兼容；只追加 memory maintenance / maintenance-runs 子命令与 --apply/策略阈值 flags
+        - id: legacy-observability-harness
+          path: facet/web/public/observability.html
+          risk: 既有 #harness-layer 面板记忆候选/卫生表格与显式读失败降级不变；只追加记忆维护 pill/卡片/维护表与 memory-maintenance/1 来源说明
+      invariants:
+        - id: inv-memory-maintenance-dry-run-default
+          text: 维护计划默认 dry-run 不改变条目；只有显式 apply 才将 expire 动作迁移为 status=expired（写 expired_at/expire_reason，不删除行），且维护运行无论 dry-run/apply 都持久化审计记录
+        - id: inv-memory-maintenance-policy-deterministic
+          text: 维护判定仅依赖 active 条目字段与策略（contradicted 主导或超过 maxAgeDays 且从未复用→expire；未验证矛盾/矛盾压力/低置信/陈旧空闲→review；其余 keep），同输入同 now 输出确定性排序与原因
+        - id: inv-memory-reuse-success-feedback
+          text: 成功回合的注入记忆复用回执首次写入时同步 used_count+1、success_count+1 并刷新 last_verified_at；同 entryId+turnKey 幂等重放不重复计数，失败回合不产生回执或成功反馈
+        - id: inv-memory-expired-exits-context
+          text: expired 条目必须被 active 上下文包与上下文评估排除，health 只按 active 统计复用/矛盾；维护与过期操作严格按 tenant/project/scope 过滤，不跨租户影响
+      non_goals:
+        - 本轮不做后台定时自动 apply，也不做物理删除/正文重写或自动降级 review 条目
+        - 不新增独立数据库/SQLite 或第二套记忆存储，沿用共享 PG facet.harness_memory_* 表
+    links:
+      changes:
+        - facet-memory-maintenance
+    acceptance:
+      - id: ac-memory-maintenance-plan-policy
+        given: active 记忆同时包含矛盾主导、从未复用的过期条目、低置信条目、陈旧空闲条目与近期成功复用条目
+        when: 运行 node --test test/memory-maintenance.test.mjs 并调用真实 store planMemoryMaintenance
+        then: 策略规范化默认与边界正确；矛盾主导与从未复用过期判 expire，低置信/未验证矛盾/矛盾压力/陈旧空闲判 review，近期成功复用判 keep；排序与原因确定；superseded/expired 不产生动作
+      - id: ac-memory-maintenance-apply-expiry
+        given: 真实共享 PG facet 库中存在 active/矛盾/陈旧记忆与跨租户条目，且成功回合记录过注入记忆复用回执
+        when: 运行 node --test test/memory-maintenance-pg.test.mjs，先 dry-run 再显式 apply 维护并读取上下文包/健康/runs
+        then: 复用回执同步递增 used_count 与 success_count 并刷新 last_verified_at（幂等重放不重复）；dry-run 不改条目但记录 run；apply 仅将 expire 条目迁为 expired（写 expired_at 与 maintenance:<reason>），不删除行；过期条目退出 active 上下文包；runs 可按 tenant/project/scope 查询且跨租户条目保持 active；再次 apply 幂等
+      - id: ac-memory-maintenance-surface
+        given: 真实共享 PG facet 与 Harness HTTP 路由、CLI 与 observability 看板
+        when: 运行 node --test test/memory-maintenance-pg.test.mjs facet/observability-html.test.mjs，并调用 HTTP/CLI/overview 读面
+        then: 匿名访问维护接口 401；GET 维护返回 memory-maintenance/1 计划与 runs；POST 默认 dry-run、显式 apply 过期并返回 expiredEntryIds；overview.memory.maintenance 返回 plan/lastRun/runs；CLI memory maintenance（--apply/策略 flags）与 maintenance-runs JSON 与 PG 一致；observability.html 展示记忆维护 pill、卡片与维护动作表格（expire/review、原因、复用反馈、年龄/空闲）
 
 
 history:
@@ -945,3 +1014,6 @@ history:
   - version: 17
     date: 2026-12-26
     note: 新增第二十一条故事 us-collab-memory-precipitation 并挂载 change facet-memory-precipitation。落地运行时记忆自主沉淀与复用回执闭环：成功回合从 result.memoryProposals 自动沉淀 pending 记忆候选（带 runtime-turn/runtime-assembly 证据）、按同地址 active/候选/回执 reuse-first 判重（adopt/reuse/merge/supersede/rejected）并幂等合并证据、仅显式 accept 才写 active 与 receipt、注入记忆按 entryId+turnKey 幂等记录复用回执而不重复递增 used_count（失败/重放不计数）、PG harness_memory_usage_events 与候选扩展列、HTTP/CLI/overview/看板记忆候选与复用审计读面。
+  - version: 18
+    date: 2026-12-26
+    note: 新增第二十二条故事 us-collab-memory-maintenance 并挂载 change facet-memory-maintenance。落地记忆效果反馈与维护闭环：成功回合复用回执同步计入 success_count/last_verified_at；lib/memory-maintenance.js 确定性策略输出 expire/review/keep（矛盾主导/从未复用过期→expire；未验证矛盾/矛盾压力/低置信/陈旧空闲→review）；PG 新增 expired_at/expire_reason 与 harness_memory_maintenance_runs，默认 dry-run、显式 apply 仅状态迁移不删除并存审计；过期记忆退出上下文包；HTTP/CLI/overview/看板新增记忆维护读面与 apply 入口。

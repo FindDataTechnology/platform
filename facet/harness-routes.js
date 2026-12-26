@@ -147,6 +147,8 @@ export function registerHarnessRoutes(
     "/api/harness/memory/entries/:id/feedback",
     "/api/harness/memory/candidates/:id/accept",
     "/api/harness/memory/candidates/:id/reject",
+    "/api/harness/memory/maintenance",
+    "/api/harness/memory/maintenance/runs",
     "/api/harness/memory/health",
     "/api/harness/memory/context-pack",
     "/api/harness/memory/eval",
@@ -285,6 +287,7 @@ export function registerHarnessRoutes(
       let capabilityCandidateAudit = null;
       let memoryCandidates = [];
       let memoryPrecipitationAudit = null;
+      let memoryMaintenance = null;
       try {
         runtimeAssemblies = await store.listRuntimeAssemblies({ tenantId, projectId, limit: 20 });
       } catch { runtimeAssemblies = []; }
@@ -305,6 +308,18 @@ export function registerHarnessRoutes(
         memoryCandidates = await store.listMemoryCandidates({ tenantId, projectId, limit: 30 });
         memoryPrecipitationAudit = await store.memoryPrecipitationAudit({ tenantId, projectId });
       } catch { memoryCandidates = []; }
+      try {
+        if (typeof store.planMemoryMaintenance === "function") {
+          const maintenancePlan = await store.planMemoryMaintenance({ tenantId, nowMs: now() });
+          const maintenanceRuns = await store.listMemoryMaintenanceRuns({ tenantId, limit: 5 });
+          memoryMaintenance = {
+            schema: maintenancePlan.schema,
+            plan: { ...maintenancePlan, actions: maintenancePlan.actions.slice(0, 20) },
+            lastRun: maintenanceRuns[0] ?? null,
+            runs: maintenanceRuns,
+          };
+        }
+      } catch { memoryMaintenance = null; }
       return {
         ok: true,
         schema: HARNESS_LAYER_API_SCHEMA,
@@ -330,6 +345,7 @@ export function registerHarnessRoutes(
             recent: memoryCandidates.slice(0, 12),
             audit: memoryPrecipitationAudit,
           },
+          maintenance: memoryMaintenance,
         },
         interactions: {
           total: interactions.length,
@@ -556,6 +572,77 @@ export function registerHarnessRoutes(
     const result = await withStores(async ({ store }) => {
       const out = await store.rejectMemoryCandidate(id, { reason: body.reason ?? "rejected", actor: body.actor ?? "api", nowMs: now() });
       return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, ...out };
+    });
+    res.json(result);
+  }));
+
+  function maintenancePolicyFrom(raw = {}) {
+    const out = {};
+    for (const [key, aliases] of Object.entries({
+      staleDays: ["staleDays", "stale_days"],
+      maxAgeDays: ["maxAgeDays", "max_age_days"],
+      maxContradictions: ["maxContradictions", "max_contradictions"],
+      minConfidence: ["minConfidence", "min_confidence"],
+    })) {
+      for (const alias of aliases) {
+        if (raw?.[alias] !== undefined && raw?.[alias] !== null && raw?.[alias] !== "") {
+          out[key] = raw[alias];
+          break;
+        }
+      }
+    }
+    return out;
+  }
+
+  app.get("/api/harness/memory/maintenance", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const projectId = req.query?.projectId ? String(req.query.projectId) : null;
+    const scope = req.query?.scope ? String(req.query.scope) : null;
+    const policy = maintenancePolicyFrom(req.query ?? {});
+    const result = await withStores(async ({ store }) => {
+      const [plan, runs] = await Promise.all([
+        store.planMemoryMaintenance({ tenantId, projectId, scope, nowMs: now(), policy }),
+        store.listMemoryMaintenanceRuns({ tenantId, projectId, scope, limit: parseLimit(req.query?.limit, 20, 100) }),
+      ]);
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, plan, runs };
+    });
+    res.json(result);
+  }));
+
+  app.post("/api/harness/memory/maintenance", wrap(async (req, res) => {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const { tenantId, principal } = resolveTenant(req, { body });
+    const projectId = body.projectId || body.project_id ? String(body.projectId ?? body.project_id) : null;
+    const scope = body.scope ? String(body.scope) : null;
+    const apply = body.apply === true || body.apply === "true";
+    const policy = maintenancePolicyFrom(body);
+    const result = await withStores(async ({ store }) => {
+      const out = await store.runMemoryMaintenance({
+        tenantId,
+        projectId,
+        scope,
+        apply,
+        actor: principal?.id ?? body.actor ?? "api",
+        nowMs: now(),
+        policy,
+      });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, ...out };
+    });
+    res.json(result);
+  }));
+
+  app.get("/api/harness/memory/maintenance/runs", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const projectId = req.query?.projectId ? String(req.query.projectId) : null;
+    const scope = req.query?.scope ? String(req.query.scope) : null;
+    const result = await withStores(async ({ store }) => {
+      const runs = await store.listMemoryMaintenanceRuns({
+        tenantId,
+        projectId,
+        scope,
+        limit: parseLimit(req.query?.limit, 50, 200),
+      });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, runs };
     });
     res.json(result);
   }));

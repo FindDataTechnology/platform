@@ -143,3 +143,11 @@ memoryAddress({ tenantId, projectId, scope })
 - 复用回执：注入到运行时上下文包的 active 记忆在成功回合记录 `memory-reuse-receipt/1`（`mue:<sha1(entryId,turnKey)[:24]>`，证据 `runtime-turn:<turnKey>`），同回合/幂等重放不重复递增 `used_count`，跨租户/不存在/非 active 跳过；失败回合不沉淀、不计数。
 - PG 与可见面：`harness_memory_candidates` 扩展 recommendation/matches/updated_at，新增 `harness_memory_usage_events`；HTTP `GET /api/harness/memory/candidates` 支持 projectId/kind/recommendation/status 过滤，overview `memory.candidates.audit` 暴露复用率与回执；CLI `facet spec memory audit|usage`；看板 `observability.html#harness-layer` 记忆候选 pill/卡片/表格。
 - 测试：`test/memory-precipitation.test.mjs`、`test/memory-precipitation-pg.test.mjs`（真实 PG/HTTP/CLI/runtime lifecycle）与 `facet/observability-html.test.mjs`。
+
+## 13. 第五轮补强：记忆效果反馈与维护治理（2026-12-26）
+
+- 成功回合复用注入记忆的 `memory-reuse-receipt/1` 首次写入时同步递增 `used_count` 与 `success_count` 并刷新 `last_verified_at`；同 `entryId+turnKey` 幂等重放不重复，失败回合无回执无成功反馈，使 `memoryHealth.reuse.successRate` 与 `lastVerifiedAt` 反映真实有效复用。
+- `lib/memory-maintenance.js`（`memory-maintenance/1`）对 active 记忆做确定性维护评估：矛盾主导（达到 maxContradictions 且高于 successCount）或超过 maxAgeDays 且从未复用→`expire`；未验证矛盾、矛盾压力、低置信、陈旧空闲→`review`；`superseded`/`expired` 不动作。
+- 共享 PG `facet`：`harness_memory_entries` 追加 `expired_at/expire_reason`；新增 `harness_memory_maintenance_runs` 持久化每次 dry-run/apply 运行；`runMemoryMaintenance` 默认 dry-run，显式 `apply` 才把 `expire` 条目迁为 `status='expired'`（`expire_reason=maintenance:<reason>`，不删除行），过期条目自动退出 active 上下文包与跨 harness 评测。
+- 可见面：HTTP `GET/POST /api/harness/memory/maintenance`、`GET /api/harness/memory/maintenance/runs`、overview `memory.maintenance`（plan/lastRun/runs）；CLI `facet spec memory maintenance [--apply]` / `maintenance-runs`；看板 `observability.html#harness-layer` 新增「记忆维护」pill/卡片/维护动作表（expire/review、原因、used/success/contradicted、age/idle）。
+- 测试：`test/memory-maintenance.test.mjs`、`test/memory-maintenance-pg.test.mjs`、`facet/observability-html.test.mjs`；真实运行树烟测验证复用成功反馈、矛盾条目 dry-run→apply 过期、过期退出上下文包、HTTP/CLI/overview/看板一致。

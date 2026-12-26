@@ -74,6 +74,8 @@ export const SPEC_USAGE = [
   "  memory reject --id <candidateId> [--reason <text>]",
   "  memory entries [--project <id>] [--scope <scope>] [--status active|superseded|expired|all]",
   "  memory feedback --entry <entryId> --outcome used|success|contradicted [--evidence <ref>]",
+  "  memory maintenance [--tenant <id>] [--project <id>] [--scope <scope>] [--apply] [--stale-days N] [--max-age-days N] [--max-contradictions N] [--min-confidence X]",
+  "  memory maintenance-runs [--tenant <id>] [--project <id>] [--scope <scope>] [--limit N]",
   "  memory health [--tenant <id>]",
   "  memory context [--tenant <id>] [--project <id>] [--scope <scope>] [--harness <name>] [--role <role>] [--token-budget N] [--format json|md]",
   "  memory eval [--harnesses doubao-acp,doubao-cdp]",
@@ -93,7 +95,7 @@ export const SPEC_USAGE = [
   "common options: --tenant <id>  --project <id>  --scope <scope>  --url <postgres-url>  --format json|md",
 ].join("\n");
 
-const BOOLEAN_FLAGS = new Set(["help", "json", "static", "ledger", "strict", "no-auto-accept", "auto-reject", "all-projects", "all-scopes"]);
+const BOOLEAN_FLAGS = new Set(["help", "json", "static", "ledger", "strict", "no-auto-accept", "auto-reject", "all-projects", "all-scopes", "apply"]);
 
 function parseArgs(argv) {
   const flags = {};
@@ -402,6 +404,41 @@ async function cmdMemory(flags, positional) {
     return withStore({ url: flags.url ?? null }, async (store) => {
       const result = await store.recordMemoryFeedback({ entryId, outcome: flags.outcome, evidenceRef: flags.evidence ?? null, actor: flags.actor ?? "cli" });
       out({ ok: true, schema: "harness-layer-cli/1", ...result });
+      return 0;
+    });
+  }
+  if (sub === "maintenance" || sub === "maintain") {
+    const policy = {};
+    for (const [key, flag] of [
+      ["staleDays", "stale-days"],
+      ["maxAgeDays", "max-age-days"],
+      ["maxContradictions", "max-contradictions"],
+      ["minConfidence", "min-confidence"],
+    ]) {
+      if (flags[flag] !== undefined) policy[key] = Number(flags[flag]);
+    }
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const result = await store.runMemoryMaintenance({
+        tenantId: flags.tenant ?? "default",
+        projectId: flags.project ?? null,
+        scope: flags.scope ?? null,
+        apply: flags.apply === true,
+        actor: flags.actor ?? "cli",
+        policy,
+      });
+      out({ ok: true, schema: "harness-layer-cli/1", ...result });
+      return 0;
+    });
+  }
+  if (sub === "maintenance-runs") {
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const runs = await store.listMemoryMaintenanceRuns({
+        tenantId: flags.tenant ?? null,
+        projectId: flags.project ?? null,
+        scope: flags.scope ?? null,
+        limit: Number(flags.limit ?? 50),
+      });
+      out({ ok: true, schema: "harness-layer-cli/1", runs });
       return 0;
     });
   }

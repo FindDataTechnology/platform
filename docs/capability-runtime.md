@@ -161,3 +161,10 @@ node scripts/probe-acp-session-load.mjs
 - 运行时：work-session 成功回合后自动沉淀 pending 候选并记录注入记忆复用回执，摘要进入 `runtimeAudit`/execution metadata/checkpoint state；失败/幂等重放不重复；失败不阻断成功回合。
 - 可见面：HTTP 候选过滤与 `overview.memory.candidates`；CLI `facet spec memory audit|usage`；看板记忆候选 pill/卡片/表格。
 - 测试：`node --test test/memory-precipitation.test.mjs test/memory-precipitation-pg.test.mjs facet/observability-html.test.mjs`。
+
+## 8. 第五轮：记忆反馈、维护计划与显式过期（`memory-maintenance/1`，2026-12-26）
+
+- 纯策略 `lib/memory-maintenance.js`：对 active 记忆输出确定性 `expire/review/keep` 计划（矛盾主导/长期未复用过期→`expire`；未验证矛盾/矛盾压力/低置信/陈旧空闲→`review`），`summary/actions/expireEntryIds/reviewEntryIds` 可解释排序；`mmr:<sha1[:20]>` 运维 ID。
+- 存储 `lib/harness-layer-store.js`：`harness_memory_entries` 追加 `expired_at/expire_reason`、新增 `harness_memory_maintenance_runs`；`recordMemoryUsage` 首次成功回执同步 `success_count+1` 并刷新 `last_verified_at`；`planMemoryMaintenance/runMemoryMaintenance/listMemoryMaintenanceRuns`，默认 dry-run、显式 apply 仅状态迁移不删除行，过期条目退出 active `memoryContextPack`；跨租户/项目/scope 隔离。
+- 可见面：HTTP `GET/POST /api/harness/memory/maintenance` 与 `/runs`、overview `memory.maintenance`；CLI `facet spec memory maintenance [--apply/--stale-days/--max-age-days/--max-contradictions/--min-confidence]` 与 `maintenance-runs`；看板 `observability.html#harness-layer` 记忆维护 pill/卡片/维护动作表。
+- 测试：`node --test test/memory-maintenance.test.mjs test/memory-maintenance-pg.test.mjs facet/observability-html.test.mjs`；真实运行烟测覆盖 3 轮 runtime 复用成功计数、矛盾维护 dry-run/apply 与过期退出上下文包。

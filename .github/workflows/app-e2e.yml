@@ -218,8 +218,13 @@ jobs:
           # the app writes into its own cache; production builds never set it
           # and keep the real picker. See app/.maestro/zhiyu-attachment.yaml.
           EXPO_PUBLIC_E2E_ATTACHMENT: maestro-attachment.txt
+          # The long-recording flow's way past the headless emulator (-noaudio):
+          # swaps only the recorder adapter for a cache file, leaving upload,
+          # ASR, minutes and topic delivery production's. See
+          # app/.maestro/capture.yaml and app/src/lib/e2e-capture-fixture.ts.
+          EXPO_PUBLIC_E2E_CAPTURE: maestro-capture.m4a
           # NOTE: no EXPO_PUBLIC_E2E_PAIRING_SERVER on Android — one APK runs
-          # flows against three mock ports (9411/9412/9413), so the origin
+          # flows against four mock ports (9411/9412/9413/9414), so the origin
           # cannot be baked in. Android flows keep typing it; only the iOS
           # job (single 9411 instance) prefills it at build time.
         run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
@@ -418,6 +423,22 @@ jobs:
             #    extraction → chip terminal state → send.
             adb shell pm clear com.finddata.platform
             (cd app && ZY_CODE=$(python3 -c 'import json; objs=[json.loads(l) for l in open("/tmp/zy-mock/out.json") if l.strip().startswith("{")]; print(objs[-1]["code"])') && MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 $HOME/.maestro/bin/maestro test -e OUTPUT_INSTANCE=http://10.0.2.2:9413 -e PAIRING_CODE="$ZY_CODE" .maestro/zhiyu-attachment.yaml) || { adb exec-out screencap -p > /tmp/zy-mock/att-fail.png; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/zy-mock/att-ui.xml >/dev/null 2>&1; adb logcat -d > /tmp/zy-mock/att-logcat.txt; exit 1; }
+            # 7) Long recording → live captions → AI minutes → topic delivery
+            #    (openspec: add-voice-capture-lane). A FOURTH instance: the real
+            #    server.js with ZHIYU_LOCAL_ROUTES=1 (the local-install path),
+            #    voice capture routes, a mock ASR/minutes upstream and a fresh
+            #    PG schema. The emulator boots with -noaudio, so the APK's
+            #    EXPO_PUBLIC_E2E_CAPTURE seam swaps only the recorder adapter.
+            mkdir -p /tmp/app-capture/data /tmp/app-capture/zhiyu
+            (CAPTURE_UPSTREAM_PORT=3291 nohup node e2e/capture-upstream-mock.mjs > /tmp/app-capture/upstream.log 2>&1 &)
+            for i in $(seq 1 30); do curl -sf -m 2 http://127.0.0.1:3291/healthz -o /dev/null && break; sleep 1; done
+            node --input-type=module -e 'import pg from "pg"; const c = new pg.Client({ connectionString: "postgresql://postgres:postgres@127.0.0.1:5432/zhiyu_test" }); await c.connect(); await c.query("DROP SCHEMA IF EXISTS capture_e2e CASCADE"); await c.end();'
+            (ZHIYU_LOCAL_ROUTES=1 ZHIYU_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/zhiyu_test ZHIYU_PG_SCHEMA=capture_e2e ZHIYU_DATA_ROOT=/tmp/app-capture/zhiyu PORT=9414 HOST=0.0.0.0 PLATFORM_ALLOW_SQLITE_TESTS=1 PLATFORM_DATA_DIR=/tmp/app-capture/data DSH_HOME=/tmp/app-capture/dsh MCP_CONFIG_PATH=/tmp/app-capture/data/mcp.json LLM_API_KEY="" VOICE_API_KEY=x VOICE_API_BASE=http://127.0.0.1:3291 VOICE_MINUTES_BASE_URL=http://127.0.0.1:3291/v1 VOICE_MINUTES_MODEL=mock-minutes-model VOICE_MINUTES_API_KEY=x AUTH_MODE=forward_auth MP_TOKEN_SECRET=app-mock-secret nohup node server.js > /tmp/app-capture/server.log 2>&1 &)
+            for i in $(seq 1 90); do curl -sf -m 2 -H "x-forwarded-email: mobile@corp.com" -H "x-forwarded-groups: users" -H "accept: application/json" http://127.0.0.1:9414/api/mp/bindcode -o /tmp/app-capture/code.json && break; sleep 1; done
+            cat /tmp/app-capture/code.json
+            grep -q '\[zhiyu-local\] in-process zhiyu kernel enabled' /tmp/app-capture/server.log || { echo "capture mock zhiyu kernel did not mount"; tail -100 /tmp/app-capture/server.log; exit 1; }
+            adb shell pm clear com.finddata.platform
+            (cd app && CAP_CODE=$(python3 -c 'import json;print(json.load(open("/tmp/app-capture/code.json"))["code"])') && MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 $HOME/.maestro/bin/maestro test -e OUTPUT_INSTANCE=http://10.0.2.2:9414 -e PAIRING_CODE="$CAP_CODE" .maestro/capture.yaml) || { adb exec-out screencap -p > /tmp/app-capture/fail.png; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/app-capture/ui.xml >/dev/null 2>&1; adb logcat -d > /tmp/app-capture/logcat.txt; exit 1; }
       - name: Upload logs on failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -438,6 +459,12 @@ jobs:
             /tmp/zy-mock/fail.png
             /tmp/zy-mock/ui.xml
             /tmp/zy-mock/logcat.txt
+            /tmp/app-capture/server.log
+            /tmp/app-capture/upstream.log
+            /tmp/app-capture/code.json
+            /tmp/app-capture/fail.png
+            /tmp/app-capture/ui.xml
+            /tmp/app-capture/logcat.txt
             /home/runner/.maestro/tests/
           retention-days: 7
           if-no-files-found: ignore

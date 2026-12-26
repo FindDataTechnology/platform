@@ -1,0 +1,124 @@
+# Phone long recording → live captions → AI minutes → topic delivery, on a
+# real Android runtime (openspec: add-voice-capture-lane / capture-minutes).
+#
+# WHAT THIS PROVES that no node gate does: the capture control renders only
+# when the server's voice lane is configured; a slice travels through RN's
+# FormData path to the real capture route; the live caption renders; pause and
+# resume drive the shared uploader; stop merges and asks the minutes lane for
+# the AI note; the picker creates a topic and delivers both transcript and
+# minutes; the room the app opens shows the result.
+#
+# HOW audio gets in: the CI emulator boots with -noaudio, so this E2E build
+# sets EXPO_PUBLIC_E2E_CAPTURE and app/src/lib/e2e-capture-fixture.ts swaps
+# ONLY the recorder adapter for a cache file. Server routes, upload, minutes
+# and Zhiyu delivery are production's; the upstream ASR/LLM endpoint is the
+# stub in e2e/capture-upstream-mock.mjs.
+#
+# Runs against a real server.js with ZHIYU_LOCAL_ROUTES=1, a throwaway PG
+# schema and the mock upstream:
+#   (cd app && maestro test -e OUTPUT_INSTANCE=http://10.0.2.2:9414 \
+#                            -e PAIRING_CODE=<code> .maestro/capture.yaml)
+appId: com.finddata.platform
+---
+- launchApp
+# Unpaired cold start lands on local Chat; Work opens the pairing screen.
+- extendedWaitUntil:
+    visible:
+      id: 'mode-work'
+    timeout: 90000
+- tapOn:
+    id: 'mode-work'
+- extendedWaitUntil:
+    visible:
+      text: '连接你的壹座|Connect to your Yizuo'
+    timeout: 90000
+- tapOn:
+    id: 'server-input'
+- inputText: ${OUTPUT_INSTANCE}
+- hideKeyboard
+- tapOn:
+    id: 'code-input'
+- inputText: ${PAIRING_CODE}
+- hideKeyboard
+- tapOn:
+    id: 'bind-button'
+- extendedWaitUntil:
+    visible:
+      text: '.*对话|.*Chat'
+    timeout: 30000
+
+# ── entry: only rendered when /api/voice/status says the lane is available ──
+- extendedWaitUntil:
+    visible:
+      id: 'capture-entry'
+    timeout: 30000
+- tapOn:
+    id: 'capture-entry'
+- extendedWaitUntil:
+    visible:
+      id: 'capture-start'
+    timeout: 10000
+- tapOn:
+    id: 'capture-start'
+- extendedWaitUntil:
+    visible:
+      id: 'capture-timer'
+    timeout: 15000
+
+# ── pause cuts the first slice; its ASR text becomes a live caption ─────────
+- tapOn:
+    id: 'capture-pause'
+- extendedWaitUntil:
+    visible:
+      text: '.*付款周期改为三十天.*'
+    timeout: 30000
+
+# ── resume, then stop: finish + AI minutes over the same capture ────────────
+- tapOn:
+    id: 'capture-pause'
+- extendedWaitUntil:
+    visible:
+      id: 'capture-timer'
+    timeout: 10000
+- tapOn:
+    id: 'capture-stop'
+- extendedWaitUntil:
+    visible:
+      text: '.*合同付款周期评审.*'
+    timeout: 45000
+- extendedWaitUntil:
+    visible:
+      id: 'capture-open-picker'
+    timeout: 45000
+
+# ── create a topic from the prefilled minutes title and send ────────────────
+- tapOn:
+    id: 'capture-open-picker'
+- extendedWaitUntil:
+    visible:
+      id: 'capture-new-topic-create'
+    timeout: 15000
+- tapOn:
+    id: 'capture-new-topic-create'
+- extendedWaitUntil:
+    # Not the "Send to topic" picker heading: the send button names the
+    # selected topic only after createAndSelectTopic finished.
+    visible:
+      text: '送入.*合同付款周期评审.*|Send to.*合同付款周期评审.*'
+    timeout: 20000
+- tapOn:
+    id: 'capture-send-topic'
+- extendedWaitUntil:
+    visible:
+      id: 'capture-open-topic'
+    timeout: 30000
+- tapOn:
+    id: 'capture-open-topic'
+- extendedWaitUntil:
+    visible:
+      id: 'app-zy-stream'
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      text: '.*合同付款周期评审.*'
+    timeout: 30000
