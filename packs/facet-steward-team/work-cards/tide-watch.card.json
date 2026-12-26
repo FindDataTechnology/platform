@@ -24,7 +24,7 @@
   ],
   "budget": {},
   "deadline": {
-    "seconds_max": 900
+    "seconds_max": 1080
   },
   "allowed_harnesses": [],
   "cadence": {

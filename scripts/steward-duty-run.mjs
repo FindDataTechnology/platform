@@ -31,7 +31,7 @@
 //   node scripts/steward-duty-run.mjs --duty tide-watch [--harness doubao]
 //        [--pack packs/facet-steward-team/manifest.json] [--fixture input.json]
 //        [--work-dir dir] [--out-dir dir] [--unavailable scout,scribe]
-//        [--timeout-ms 600000] [--plan-only] [--no-write]
+//        [--timeout-ms 840000] [--plan-only] [--no-write]
 //        [--no-consume-inbox] [--no-memory] [--memory-url URL]
 //        [--act] [--policy path/to/act-policy.json] [--json]
 
@@ -53,7 +53,7 @@ const dutyId = arg("duty", "tide-watch");
 const packPath = path.resolve(arg("pack", path.join(ROOT, "packs", "facet-steward-team", "manifest.json")));
 const harness = arg("harness", process.env.STEWARD_DUTY_HARNESS || "doubao");
 const fixtureArg = arg("fixture", null);
-const timeoutMs = Number(arg("timeout-ms", "600000"));
+const timeoutMs = Number(arg("timeout-ms", "840000"));
 const unavailable = String(arg("unavailable", "")).split(",").map((s) => s.trim()).filter(Boolean);
 const planOnly = flag("plan-only");
 const noWrite = flag("no-write");

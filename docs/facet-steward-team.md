@@ -238,7 +238,7 @@ node scripts/test-facet-steward-team.mjs
 
 值守的节奏住在 `facet work` 账本里，不靠 fleet cadence，也不新增逐岗 launchd cron：
 
-- 30 分钟 `tide-watch` 卡模板：`packs/facet-steward-team/work-cards/tide-watch.card.json`（id `steward-tide-watch`，`requires.kinds=["harness"]`、`requires.capabilities=["steward-duty"]`，`input.duty="tide-watch"`，`deadline.seconds_max=900`）。
+- 30 分钟 `tide-watch` 卡模板：`packs/facet-steward-team/work-cards/tide-watch.card.json`（id `steward-tide-watch`，`requires.kinds=["harness"]`、`requires.capabilities=["steward-duty"]`，`input.duty="tide-watch"`，`deadline.seconds_max=1080`）。
 - `tide-diagnose` 手工/issue 触发卡模板：`packs/facet-steward-team/work-cards/tide-diagnose.card.json`（无 `cadence`，按需 `declare` + 手动 `run-now`/tick）。
 - **cadence 真实形状**是 `{"every":{"number":30,"unit":"minute"},"anchor":"2026-12-26T00:00:00+08:00"}`（`packages/facet-kernel/src/work.js#parseCadence` 拒绝 `{"every":"30m"}` 字符串写法）；`anchor` 钉在 `+08:00` 整点，所以下一轮落在 Asia/Shanghai `:00/:30` 边界。
 - 真实声明到共享 PG（schema `fleet`，workspace `tide`）：
@@ -253,7 +253,7 @@ node facet/cli/facet.js work declare --space tide \
 - 执行驱动 `facet work up` 是平台的 work node（不是值守定时器本身）：本机 launchd `cloud.finddata.facet-work-steward` 保持
   `facet work up --space tide --node mac-steward-duty --capabilities steward-duty --cwd <runtime> --harness doubao --interval-ms 15000` 常驻；
   `FACET_WORK_STORE_URL`、`FACET_WORK_SPACE=tide`、`FACET_BIN` 与 `TIDE_PG_*` 由 `/Users/chengsishi/.facet/bin/facet-work-steward-launch.sh` 注入。稳定运行态固定为 `~/.facet/runtime/steward-duty`（paas 主仓的 locked worktree，`node_modules` 软链回 `/Users/chengsishi/finddata/paas-tide/node_modules`）；launch script 额外 `source ~/.config/fd-shared-pg/roles.env`、`FACET_WORK_TASK_TTL_MS=720000`（须大于 600s 轮超时）；当前以 `FACET_MCP_OBLIGATIONS=0` 规避 Doubao ACP MCP helper `HELPER_UNAVAILABLE`，轮前 recall / 轮后写永忆仍走 HTTP 侧并已由真机轮验证。
-- 卡领取后走 `facet/cli/work-duty-executor.mjs` → 共享 `runStewardDutyRound`（轮前 recall、轮后永忆、升级闭环、30 分钟判词落盘）；单轮有超时护栏（`timeoutMs`，默认 600s 覆盖整个 ACP turn；高于 360s 是为高负载（18 槽全满、load 16+）下仍能完成整轮，仍低于卡 `deadline.seconds_max=900`），超时会 `cancel` + `stop` 会话并把本轮写成 `invalid`（不把 `working` 卡无条件留给手工恢复）。租约过期时内核按 `worker_lost` 结算为 `predicate_failed` 并按 cadence 重排。
+- 卡领取后走 `facet/cli/work-duty-executor.mjs` → 共享 `runStewardDutyRound`（轮前 recall、轮后永忆、升级闭环、30 分钟判词落盘）；单轮有超时护栏（`timeoutMs`，默认 840s 覆盖整个 ACP turn；高于 600s 是为高负载（18 槽全满、真机轮实测 7m29s–9m23s）下仍能完成整轮，仍低于卡 `deadline.seconds_max=1080`），超时会 `cancel` + `stop` 会话并把本轮写成 `invalid`（不把 `working` 卡无条件留给手工恢复）。租约过期时内核按 `worker_lost` 结算为 `predicate_failed` 并按 cadence 重排。
 
 ## 7. 主理人值守台（pack dashboard + monitoring + 只读聚合面）
 
