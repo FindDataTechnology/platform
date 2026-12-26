@@ -258,17 +258,19 @@ test("chat --pack banner: 打 skill-prompt 预算行；声明的小预算把技�
     fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({
       id: "tight-pack",
       name: "紧预算包",
-      agents: [{ id: "reviewer", persona: "你是紧预算岗：只答一句。", prompt_budget_chars: 500 }],
+      // Facet Core base entry is prepended to every pack prompt now; keep the
+      // declared budget above that fixed prefix but well below the 2k skill.
+      agents: [{ id: "reviewer", persona: "你是紧预算岗：只答一句。", prompt_budget_chars: 1200 }],
       skills: [{ name: "big-skill", description: "大技能", content: `# 大技能\n${"甲".repeat(2000)}` }],
       mcpServers: [],
     }, null, 2) + "\n");
     const tight = await run(["chat", "--pack", dir, "--prompt", "说一句"], { ...env });
     assert.equal(tight.code, 0, tight.stderr);
-    assert.match(tight.stdout, /skill-prompt: agent=tight-pack\/reviewer used=\d+ budget=500 excluded=big-skill/);
+    assert.match(tight.stdout, /skill-prompt: agent=tight-pack\/reviewer used=\d+ budget=1200 excluded=big-skill/);
     assert.match(tight.stdout, /⚠ 超预算：big-skill 的正文没有进 SYSTEM_PROMPT/, "超预算必须在 banner 上响，不静默");
     const promptFile = path.join(home, ".facet", "chat", "workspace", ".facet", "pack", "tight-pack", "reviewer", "system-prompt.md");
     const promptText = fs.readFileSync(promptFile, "utf8");
-    assert.match(promptText, /### 技能 big-skill\n（⚠ 超出注入预算：正文 \d+ 字，预算 500 字/);
+    assert.match(promptText, /### 技能 big-skill\n（⚠ 超出注入预算：正文 \d+ 字，预算 1200 字/);
     assert.ok(!promptText.includes("甲".repeat(50)), "被挤出的技能正文不许半截进 SYSTEM_PROMPT");
   } finally {
     await stub.close();
