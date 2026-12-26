@@ -19,6 +19,7 @@ import { CurateView } from "./CurateView";
 import { DocsView } from "./DocsView";
 import { DomainsView } from "./DomainsView";
 import { DomainDetailView } from "./DomainDetailView";
+import { AbilityCatalogView } from "@/components/domain/AbilityCatalogView";
 import { FleetsView } from "./FleetsView";
 import { RbacView } from "./RbacView";
 import { InfraView } from "./InfraView";
@@ -62,7 +63,7 @@ import { CopilotHost } from "./CopilotHost";
 // the view level — anonymous viewers get login guidance per pane, so the
 // provider pane (browser-local) stays viewable and #/settings never bounces
 // to the intro landing.
-type View = "intro" | "chat" | "infra" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "mine" | "curate" | "studio" | "fleets" | "tide" | "dashboards" | "settings" | "rbac" | "comm" | "legalTerms" | "legalPrivacy";
+type View = "intro" | "chat" | "infra" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "abilities" | "mine" | "curate" | "studio" | "fleets" | "tide" | "dashboards" | "settings" | "rbac" | "comm" | "legalTerms" | "legalPrivacy";
 
 /** Identity probe result, in THREE states, and the difference matters:
  *    undefined — the probe has not answered yet (paint nothing identity-gated)
@@ -89,6 +90,7 @@ const VIEW_HASH: Record<View, string> = {
   domains: "#/domains",
   // 领域详情是 `<id>` 地址，同 packDetail：go("domainDetail") 不该被调用。
   domainDetail: "#/domains",
+  abilities: "#/abilities",
   mine: "#/mine",
   curate: "#/curate",
   studio: "#/studio",
@@ -184,6 +186,7 @@ function viewFromHash(hash: string, user: WhoamiUser): View {
   if (path === "#/catalog") return "catalog";
   if ((path.startsWith("#/domains/") || path.startsWith("#/solutions/")) && path.length > ("#/domains/").length) return "domainDetail";
   if (path === "#/domains") return "domains";
+  if (path === "#/abilities") return "abilities";
   if (path === "#/docs") return "docs";
   // 设置面匿名可达（facet-settings-surface D5）：身份门在页内按 pane 给登录引导，
   // 不在视图级退回 intro——否则匿名访客连「未配置」的诚实状态都看不到。
@@ -1158,6 +1161,11 @@ export function App() {
           )}
           {view === "docs" && <DocsView />}
           {view === "domains" && <DomainsView />}
+          {view === "abilities" && (
+            <Container>
+              <AbilityCatalogView surface="facet" backHref="#/domains" />
+            </Container>
+          )}
           {view === "domainDetail" && (
             <Container>
               <DomainDetailView id={domainDetailId ?? ""} />

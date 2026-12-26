@@ -85,6 +85,25 @@ if (liveBase) {
       failures.push(`live ${domain.id}: ${err.message}`);
     }
   }
+  // Cross-domain aggregate read model (the catalog the /abilities page reads).
+  const catalogUrl = `${liveBase.replace(/\/$/, "")}/api/ability-catalog`;
+  try {
+    const res = await fetch(catalogUrl);
+    if (!res.ok) {
+      failures.push(`live catalog: HTTP ${res.status} from ${catalogUrl}`);
+    } else {
+      const catalog = await res.json();
+      if (!catalog?.ok) {
+        for (const d of catalog?.domains ?? []) {
+          for (const issue of d?.issues ?? []) failures.push(`live catalog ${d.domainId}: ${issue.code}: ${issue.message}`);
+        }
+        if (!catalog?.summary?.issues) failures.push("live catalog: ok=false");
+      }
+      summaries.push(`live catalog: ok=${catalog?.ok} domains=${catalog?.summary?.domains} packs=${catalog?.summary?.packs_ready}/${catalog?.summary?.packs} abilities=${catalog?.summary?.abilities} unassigned=${catalog?.summary?.unassigned_skills}/${catalog?.summary?.unassigned_toolkits}`);
+    }
+  } catch (err) {
+    failures.push(`live catalog: ${err.message}`);
+  }
 }
 
 for (const line of summaries) console.log(`ok  ${line}`);

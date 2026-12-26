@@ -7864,6 +7864,25 @@
     }
   },
   "domainsPage": {
+    "abilityCatalog": {
+      "title": "Ability catalog",
+      "subtitle": "Browse solutions by ability rather than by bundle; each ability names its domain and the agent pack that provides it.",
+      "back": "Back to solutions",
+      "browse": "Browse by ability",
+      "searchPlaceholder": "Search abilities, skills, toolkits or packs",
+      "all": "All",
+      "professional": "Professional",
+      "selfService": "Self-service",
+      "empty": "No matching abilities",
+      "summaryAbilities": "{{count}} abilities",
+      "summarySkills": "{{count}} skills",
+      "summaryToolkits": "{{count}} toolkits",
+      "summaryPacks": "{{count}} provider packs",
+      "summaryDomains": "{{count}} domains",
+      "providedBy": "Provider pack",
+      "skills": "Skills",
+      "toolkits": "Toolkits"
+    },
     "detail": {
       "audience": {
         "fit": "A GOOD FIT",

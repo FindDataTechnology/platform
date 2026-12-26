@@ -7864,6 +7864,25 @@
     }
   },
   "domainsPage": {
+    "abilityCatalog": {
+      "title": "Catálogo de capacidades",
+      "subtitle": "Explora soluciones por capacidad en lugar de por paquete; cada capacidad indica su dominio y el paquete de agente que la ofrece.",
+      "back": "Volver a soluciones",
+      "browse": "Explorar por capacidad",
+      "searchPlaceholder": "Buscar capacidades, habilidades, kits o paquetes",
+      "all": "Todas",
+      "professional": "Profesional",
+      "selfService": "Autoservicio",
+      "empty": "No hay capacidades coincidentes",
+      "summaryAbilities": "{{count}} capacidades",
+      "summarySkills": "{{count}} habilidades",
+      "summaryToolkits": "{{count}} kits",
+      "summaryPacks": "{{count}} paquetes proveedores",
+      "summaryDomains": "{{count}} dominios",
+      "providedBy": "Paquete proveedor",
+      "skills": "Habilidades",
+      "toolkits": "Kits"
+    },
     "detail": {
       "audience": {
         "fit": "ENCAJA BIEN",
