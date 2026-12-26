@@ -1186,7 +1186,7 @@ history:
       （649 pass / 3 skipped / 0 fail）；PostgreSQL 由 v15 旧 schema 基线启动 smoke 通过（/tmp/wx-v19-pg-smoke-result.json ok=true）。
       证据：fd-wanxing@9662a22 推 origin/main；images run 52006708575 绿（test job 成功，三镜像 sha-9662a22；tag manifest 摘要
       fleet-observer bc31d37ed414 / wanxing-facade 07f7a371cc87 / wanxing-web f67125a3ee74）；cheap9 以 /etc/tcr-relay/env 凭据
-      skopeo copy --all 回灌 ccr 三镜像且 raw manifest 摘要 hkccr=ccr 一致；部署仓 fd-infra-deploy@9d69038f 推 github+gitee；
+      skopeo copy --all 回灌三镜像且 raw manifest 摘要一致；部署清单已同步推送；
       集群 fd-prod fleet-observer/wanxing-facade/wanxing-web 均 rollout 为 sha-9662a22（1/1、1/1、2/2），公开站
       index-BqsRd8no.js / ConsoleView-mpuK8-DR.js 16 个用户可见 marker 齐全；生产 live 实测 /tmp/wx-v19-live-result-9662a22.json
       ok=true（批量吊销 revoked_count=2/key_ids 升序/kept 正确、被吊销 401 INVALID_CALLER_KEY、保留 200、二次 changed=false、
