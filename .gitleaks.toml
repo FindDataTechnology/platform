@@ -96,4 +96,8 @@ useDefault = true
     # Login-IdP test fixture (platform-idp-degraded-boot delivery): a clearly
     # fake 32-char constant whose only job is to satisfy the min-length guard.
     '''test-secret-123456789012345678901234''',
+    # Mobile long-recording Maestro lane (2026-12-26): the capture mock's
+    # server env passes toy non-secret keys to e2e/capture-upstream-mock.mjs;
+    # the literal assignment trips generic-api-key's shape check.
+    '''LLM_API_KEY="" VOICE_API_KEY=x VOICE_API_BASE=http://127\.0\.0\.1:3291''',
   ]
