@@ -8710,6 +8710,27 @@ if (isMain) {
       const code = await narrativeMain(rawArgs.slice(1));
       process.exit(code);
     }
+    // `facet standards <list|show|refresh|revisions|propose|approve|reject>` —
+    // 长期标准目录与修订审批（collab-standards/1）。早期拦截。
+    if (rawArgs[0] === "standards") {
+      const { standardsMain } = await import("./collab-standards-commands.mjs");
+      const code = await standardsMain(rawArgs.slice(1));
+      process.exit(code);
+    }
+    // `facet attention <list|scan|metrics|create|approve|reject|assign>` —
+    // 统一审批/拍板队列与决策闭环（collab-attention/1）。早期拦截。
+    if (rawArgs[0] === "attention") {
+      const { attentionMain } = await import("./collab-attention-commands.mjs");
+      const code = await attentionMain(rawArgs.slice(1));
+      process.exit(code);
+    }
+    // `facet profiles <list|show|resolve|validate|save|diff|audit|digest>` —
+    // 企业/角色交互 profile 与可审计差异（collab-profile/1）。早期拦截。
+    if (rawArgs[0] === "profiles") {
+      const { profilesMain } = await import("./collab-profiles-commands.mjs");
+      const code = await profilesMain(rawArgs.slice(1));
+      process.exit(code);
+    }
     // `facet task <list|show|ask|cancel>` — 与看板同源的台账命令族
     // （openspec: facet-task-dashboard-interaction 1.2）。实现在
     // task-commands.mjs，四动词与看板同一台账读面；这里的拦截只做参数整形，

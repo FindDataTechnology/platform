@@ -66,6 +66,16 @@ test("the app room page calls the shared machine and this transport", async () =
   assert.match(api, /roomAttachmentPath\(opts\.roomId\)/, "and the path through the shared helper");
 });
 
+test("FormData uploads bypass expo/fetch and go through RN XHR", async () => {
+  // Expo SDK installs expo/fetch as global fetch; its FormData walker rejects
+  // the RN {uri,name,type} descriptor with "Unsupported FormDataPart
+  // implementation". XHR streams the URI through RN native networking.
+  const platform = await readFile(path.join(ROOT, "src", "lib", "platform.ts"), "utf8");
+  assert.match(platform, /init\?\.body instanceof FormData/, "detects multipart bodies in the transport");
+  assert.match(platform, /new XMLHttpRequest\(\)/, "uses RN XHR for multipart");
+  assert.match(platform, /xhr\.send\(body\)/, "and sends the FormData directly");
+});
+
 // ── the picker seam (EXPO_PUBLIC_E2E_ATTACHMENT) ────────────────────────────
 // The seam exists only because Maestro cannot drive Android's chooser. These
 // assertions keep it from becoming a second behaviour: unset ⇒ null (production
@@ -74,7 +84,7 @@ test("the app room page calls the shared machine and this transport", async () =
 
 test("the seam is OFF unless the env var is set", () => {
   assert.equal(e2eAttachmentPath({}), null);
-  assert.equal(e2eAttachmentPath({ EXPO_PUBLIC_E2E_ATTACHMENT: "   " }), null, "whitespace is not a path");
+  assert.equal(e2eAttachmentPath({ EXPO_PUBLIC_E2E_ATTACHMENT: "   " }), null, "whitespace is not a fixture name");
 });
 
 test("the seam returns exactly the configured path", () => {
@@ -91,5 +101,14 @@ test("an e2e picked file is a plain text fixture with a real name", () => {
 test("the page takes the seam only when it is set (production keeps the picker)", async () => {
   const page = await readFile(path.join(ROOT, "src", "app", "(tabs)", "zhiyu", "[roomId].tsx"), "utf8");
   assert.match(page, /e2eAttachmentPath\(\)/, "asks the seam");
+  assert.match(page, /materializeE2eAttachment/, "turns the seam into an app-owned file");
   assert.match(page, /DocumentPicker\.getDocumentAsync/, "and keeps the real picker as the fallback");
+});
+
+test("the e2e fixture lives in the app cache, not an adb-owned path the sandbox cannot read", async () => {
+  const fixture = await readFile(path.join(ROOT, "src", "lib", "e2e-attachment-fixture.ts"), "utf8");
+  assert.match(fixture, /from "expo-file-system"/, "uses the bundled file-system module");
+  assert.match(fixture, /Paths\.cache/, "writes inside the app sandbox cache");
+  assert.match(fixture, /\.create\(\)/, "creates the file");
+  assert.match(fixture, /\.write\(/, "writes the fixture content");
 });

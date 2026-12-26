@@ -4,7 +4,7 @@
 # 修改口径/分母/窗口/必填维度时：递增 version 与 metric_schema_version，并在 history 记账。
 
 schema: collab-metric-catalog/v1
-version: 1
+version: 2
 metric_schema_version: 1
 updated: 2026-12-26
 blueprint: long-term-collaboration
@@ -229,7 +229,7 @@ metrics:
     data_sources:
       - attention_queue
       - agent_messages_link
-    status: planned
+    status: available
     guardrail: false
 
   - id: pending_decision_age_p95_hours
@@ -245,7 +245,7 @@ metrics:
     window: window_end
     data_sources:
       - attention_queue
-    status: planned
+    status: available
     guardrail: false
 
   - id: decision_latency_p95_hours
@@ -262,7 +262,7 @@ metrics:
     data_sources:
       - attention_queue
       - decision_events
-    status: planned
+    status: available
     guardrail: false
 
   - id: overdue_decision_rate
@@ -278,7 +278,7 @@ metrics:
     data_sources:
       - attention_queue
       - interaction_profiles
-    status: planned
+    status: available
     guardrail: false
 
   - id: decision_closeout_rate
@@ -565,8 +565,9 @@ metrics:
       - board_access_log
       - context_pack_access_log
       - profile_audit
-    status: planned
+    status: partial
     guardrail: false
+    note: O5（facet-collab-profiles）已提供 profile 版本/解析/审计事件与看板消费；活跃视图/会话访问日志待 O7 指标快照接入。
 
   # 3.7 护栏指标
   - id: cross_tenant_leak_incidents
@@ -664,3 +665,6 @@ history:
   - version: 1
     date: 2026-12-26
     note: 首版：建立 35 个指标（连续性、记忆知识、决策、标准、自迭代、体验与护栏）与世代/企业 profile 维度、对比与回归规则；状态 available/partial/planned 明确标注，缺数据为 null。
+  - version: 2
+    date: 2026-12-26
+    note: O5 facet-collab-profiles 落地交互 profile 版本/审计/diff/digest 与看板、context pack、attention SLA 消费；profile_adoption_rate 标 partial（审计与解析可用，视图/会话访问日志待 O7），未改既有指标公式与分母口径。

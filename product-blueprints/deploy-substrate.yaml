@@ -127,9 +127,9 @@ user_stories:
     when: 同时写入 N 次
     then: 零 SQLITE_BUSY；写冲突由 Postgres 事务裁决（不再出现 ledger_contended 拒绝）
   - id: A3
-    given: 未设置 PG URL（本地零依赖开发）
-    when: 启动服务
-    then: 回退 SQLite 仍可用，且启动日志具名声明回退（不是静默）
+    given: 本地/运行时未设置 PG URL
+    when: 启动 FACET/Platform 服务（npm start / Electron / facet/index.js / steward）
+    then: fail-closed：以「PostgreSQL 必需」明确报错退出，不创建任何 .db 文件；仅测试夹具可显式设置 NODE_TEST_CONTEXT 或 PLATFORM_ALLOW_SQLITE_TESTS=1 使用 SQLite
 non_goals:
 - 不做多集群调度器——形态差异只到「同一份声明渲染」，不做跨集群自愈搬迁
 - 不做云厂商抽象层（不做 Terraform/Crossplane 那种）
@@ -147,3 +147,6 @@ history:
 - version: 3
   date: '2026-12-18'
   note: 新增 us-sub-single-database-one-postgres（用户 12-18 裁决：所有用 SQLite 的应用都切 Postgres，客户本地单库）。
+- version: 4
+  date: '2026-12-26'
+  note: A3 改判（用户 12-26 裁决：FACET/Platform 本地也走 PostgreSQL，本地服务全部迁移；运行时去 SQLite 回退，SQLite 仅作测试夹具/迁移源）。

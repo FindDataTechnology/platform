@@ -211,8 +211,8 @@ function createRemoteTrialDeps({ base, token, fetchImpl = fetch } = {}) {
 }
 
 // ── 装配 ─────────────────────────────────────────────────────────────────────
-export function createStudioDocDatabase({ file } = {}) {
-  return createBlueprintDatabase(file ? { file } : {});
+export function createStudioDocDatabase({ file, allowSqliteFile = false } = {}) {
+  return createBlueprintDatabase(file ? { file, allowSqliteFile } : {});
 }
 
 export function registerStudioRoutes(app, {

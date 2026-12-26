@@ -403,6 +403,9 @@ const service = spawn(NODE, serviceArgv, {
   env: {
     ...process.env,
     PORT: String(PORT),
+    // 2026-12-26: local FACET runtime is PostgreSQL-only; e2e keeps its
+    // hermetic SQLite fixture by setting this explicit test-only flag.
+    PLATFORM_ALLOW_SQLITE_TESTS: "1",
     FACET_DATA_ROOT: dataRoot,
     PLATFORM_DATA_DIR: platformDataDir,
     // Pin the platform DB the read face projects, so the seed below and the

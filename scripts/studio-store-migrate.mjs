@@ -65,7 +65,7 @@ if (!args.actor) {
 // lifecycle stamps ride a direct INSERT because migration must preserve the
 // exact lifecycle state (draft/approved/cast + provenance + trial report),
 // not replay it.
-const studio = createBlueprintDatabase({ file: args.studio });
+const studio = createBlueprintDatabase({ file: args.studio, allowSqliteFile: true });
 
 let migrated = 0;
 let skipped = [];

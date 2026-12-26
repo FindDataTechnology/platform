@@ -140,6 +140,10 @@ test("GET /api/work-narratives requires auth and maps filters + labels + topicUr
   assert.equal(fx.calls.listNarratives.at(-1).kind, null);
   assert.equal(fx.calls.listNarratives.at(-1).status, null);
   assert.equal(fx.calls.listNarratives.at(-1).unreadOnly, false);
+
+  const res3 = await app2.call("GET", "/api/work-narratives", { query: { excludeKind: "standard" } });
+  assert.equal(res3.statusCode, 200);
+  assert.equal(fx.calls.listNarratives.at(-1).excludeKind, "standard");
 });
 
 test("GET detail / POST read / POST digest / export / digest.md work on the route surface", async () => {
@@ -330,6 +334,12 @@ test("GET /api/work-narratives/:id/context returns deterministic JSON/Markdown o
     createStore: () => ({
       async getNarrative(id) { return id === narrative.narrativeId ? narrative : null; },
       async listEvents() { return fx.events; },
+      async close() {},
+    }),
+    createProfilesStore: () => ({
+      async resolveProfile() {
+        return { profileId: "p1", profileVersion: "2", profileFallback: false, profileSource: "explicit", tenantId: "t1", role: null, generation: null, config: null };
+      },
       async close() {},
     }),
     now: () => NOW,

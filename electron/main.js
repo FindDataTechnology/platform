@@ -18,6 +18,7 @@ import { attachSteward } from "../supervisor/steward-client.js";
 import { resolveEnv } from "./config/settings.js";
 import { registerStewardIpc } from "./steward-ipc.js";
 import { runFirstRun } from "./bootstrap/first-run.js";
+import { ensurePlatformPgReady } from "../lib/platform-pg-bootstrap.js";
 import { openPreferencesWindow, registerPreferencesIpc } from "./preferences/window.js";
 import { createDesktopUpdater } from "./updater.js";
 import { resolveSigned } from "./build-flags.js";
@@ -233,6 +234,12 @@ async function boot() {
   }
 
   if (!supervisor) {
+    try {
+      await ensurePlatformPgReady({ env: agentEnv });
+    } catch (err) {
+      console.error("[electron] local PostgreSQL not ready:", err);
+      return openErrorWindow?.(`本地 PostgreSQL 未就绪：${err?.message || err}`);
+    }
     supervisor = new Supervisor({
       nodeBin,
       projectRoot: PROJECT_ROOT,

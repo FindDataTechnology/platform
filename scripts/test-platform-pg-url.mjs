@@ -43,3 +43,32 @@ test("schemaFor 按数据域推 cell schema 名", () => {
   assert.equal(schemaFor("task_flows", "abc123"), "cell_abc123_taskflows");
   assert.equal(schemaFor("main", ""), "main");
 });
+
+test("runtime without PG URL fails closed (no SQLite fallback)", () => {
+  const be = resolvePlatformBackend({}, { kind: "main" });
+  assert.equal(be.backend, "error");
+  assert.equal(be.url, null);
+  assert.match(be.reason, /PostgreSQL 必需/);
+  assert.match(be.reason, /不再回退 SQLite/);
+  assert.match(be.reason, /PLATFORM_PG_URI/);
+});
+
+test("runtime DB_BACKEND=sqlite is rejected (SQLite removed from runtime)", () => {
+  const be = resolvePlatformBackend({ DB_BACKEND: "sqlite" }, { kind: "main" });
+  assert.equal(be.backend, "error");
+  assert.match(be.reason, /SQLite 后端已从运行时移除/);
+});
+
+test("test fixture mode still allows SQLite (explicit flag or node --test)", () => {
+  for (const env of [
+    { NODE_TEST_CONTEXT: "child-v8" },
+    { PLATFORM_ALLOW_SQLITE_TESTS: "1" },
+  ]) {
+    const be = resolvePlatformBackend(env, { kind: "main" });
+    assert.equal(be.backend, "sqlite");
+    assert.match(be.reason, /仅测试/);
+  }
+  const forced = resolvePlatformBackend({ NODE_TEST_CONTEXT: "1", DB_BACKEND: "sqlite" });
+  assert.equal(forced.backend, "sqlite");
+  assert.match(forced.reason, /测试夹具模式/);
+});

@@ -107,3 +107,81 @@ openspec validate facet-work-narrative --strict
 - 入口：`facet narrative context --id <id> [--role --harness --token-budget --profile-id --profile-version --tenant-id] [--format json|md]`、`GET /api/work-narratives/:id/context?...&format=md|json`、stdio MCP `server/work-narrative-mcp.js` 工具 `work_narrative_context` / `work_narrative_list`。不存在叙事显式返回 `WORK_NARRATIVE_NOT_FOUND`（API 404 / CLI 退出 1 / MCP `isError:true`），不返回空成功。
 - Goal Loop 注入：`buildGoalRoundWorkCard` 在 `card.input.narrativeContext` 写入紧凑引用 + 完整 pack，并在 prompt 增加「叙事上下文包引用」小节（含 `facet narrative context ...` 命令与写回要求）；`openWorkHarnessSession` 读取 `card.input.narrativeContext` 或 `card.input.narrativeId`，把上下文包段落注入 `systemPrompt`（honoring harness 走 ACP `_meta.systemPrompt.append`，其他 harness 由 `promptPrefix` 经 kernel executor 注入 turn prompt），返回 `narrativeContext` 引用；`createSessionHarnessExecutor` 把引用写入 run `facts.narrativeContext` 与 `evidence.narrativeContext`。缺失叙事在开会话前抛 `NARRATIVE_NOT_FOUND`。
 - 测试：`test/work-narrative-context.test.mjs`（纯核心/预算/确定性/工作卡）、`test/work-narrative-context-pg.test.mjs`（真实 PG 自动投影、失败退避恢复、跨 doubao-acp/doubao-cdp 接力、CLI/MCP）、`facet/work-narrative-routes.test.mjs`（projection/context/sync 失败路由）、`test/work-narrative-board-polling.test.mjs`（看板轮询静态契约）。
+
+## 长期协作 P2：长期标准目录、生效版本与修订叙事（2026-12-26，change `facet-collab-standards`）
+
+### 标准目录（`collab-standards/1`）
+
+- 纯核心 `lib/collab-standards.js`：`scanStandardFiles({root, constraintsDir, env})` 确定性扫描 `product-blueprints/*.yaml`、`openspec/specs/*/spec.md`、约束目录（`constraints/*.md`，默认 sibling `../constraints`，可用 `FACET_COLLAB_CONSTRAINTS_DIR`）、`skills/*/SKILL.md`、`packs/*/skills/*/SKILL.md` 与可选 `rubrics/**/*.md`。每项标准有稳定 id（`blueprint:*` / `spec:*` / `constraint:*` / `skill:*` / `skill:pack:<pack>:<skill>` / `rubric:*`）、kind、title、owner、appliesTo、status、sourceRef、sha256 contentHash、内容寻址版本 `sha256:<16 hex>` 与 declaredVersion；重复 id 抛 `COLLAB_STANDARD_DUPLICATE`。
+- 审批权限：标准 owner 可直接批准；其他审批人必须由 `lib/rbac-decision.js` 对 `action=update`、`resource=standard:<id>` 返回 allow；缺少审批人 `COLLAB_STANDARD_APPROVER_REQUIRED`，权限不足 `COLLAB_STANDARD_APPROVAL_FORBIDDEN`。
+- PG 表（共享 5432 facet 库）：`collab_standards`（active_version 指针）、`collab_standard_versions`（不可覆盖版本历史 + 内容 + 审批）、`collab_standard_revisions`（proposed/approved/rejected）、`collab_standard_events`（append-only 事件）。
+- 刷新 `refreshStandardsCatalog`：未变化幂等不改变 `updatedAt`；内容变化新增版本、旧版本标记 `superseded` 但内容保留，并写 `standard_version_changed` 事件；首次入目录写 `standard_version_discovered`。
+- 修订流：`createRevision`（proposed）→ `rejectRevision` → `createRevision`（resubmit）→ `approveRevision`（切换 active_version 并新增 effective 版本）；无变化、版本冲突、重复审批分别以 `COLLAB_STANDARD_NO_CHANGE` / `COLLAB_STANDARD_VERSION_CONFLICT` / `COLLAB_STANDARD_REVISION_STATE` 拒收。提交/拒绝/批准事件均携带 `previousVersion/version/revisionId/approval` 引用。
+- 标准叙事：Work Narrative 新增 `standard` kind（`narrativeId=standard:<standardId>`，space=`collab-standards`），`work_narratives.kind` CHECK 约束自动兼容迁移；标准目录变化与修订审批写入同一叙事时间线，看板类型映射含「标准」。
+- 上下文包解析：`buildContextPack({..., standardsCatalog})` 与 `loadNarrativeContext({..., standardsStore})` 将叙事引用的标准解析为目录 `active_version` 且 `effective` 的版本（`versionSource=registry`）；proposed/rejected/draft/superseded 不进入生效标准。CLI/HTTP/MCP context 均接入目录解析。
+- 入口：`facet standards <list|show|refresh|revisions|propose|approve|reject>`；HTTP `GET/POST /api/collab/standards*`：
+  `GET /api/collab/standards?kind=&status=&q=&limit=`、`GET /api/collab/standards/:id`、`GET /api/collab/standards/:id/revisions`、`GET /api/collab/standards/revisions`、`POST /api/collab/standards/refresh`、`POST /api/collab/standards/revisions`、`POST /api/collab/standards/revisions/:id/approve`、`POST /api/collab/standards/revisions/:id/reject`。鉴权同叙事接口；错误码映射 400/401/403/404/409/503。
+- 测试：`test/collab-standards-core.test.mjs`、`test/collab-standards-pg.test.mjs`、`facet/collab-standards-routes.test.mjs`。
+
+## 长期协作 P3：统一待拍板队列与决策闭环（2026-12-26，change `facet-collab-attention`）
+
+### 统一队列（`collab-attention/1`）
+
+- 纯核心 `lib/collab-attention.js`：五类来源 `goal_decision`（目标决策包）、`tide_landing_approval`（Tide 落地审批）、`fleet_escalation`（fleet 值守升级）、`standard_revision`（标准修订）、`manual_request`（人工请求）。稳定 `itemId`：`goal:<goalId>:decision:<reason>:<decisionAtMs>`、`tide:<changeId>:landing`、`fleet:<agentMessageId>`、`standard:<standardId>:revision:<revisionId>`、`manual:<time36>:<rand>`；`dedupeAttentionItems` 按 itemId 后写覆盖，`sortAttentionItems` 为 pending 优先、紧迫度（优先级 + 超时 + 等待时长）降序、deadline/createdAt/itemId 升序。
+- SLA 与 profile：默认 `system-default@v1`，按类别 SLA（goal 24h / tide 8h / fleet 30m / standard 48h / manual 24h）；`FACET_ATTENTION_SLA_JSON` 可覆盖；显式 profile 缺省类别回退默认并标 `profileFallback:true`。每项保存 `profileId/profileVersion/profileFallback/slaMs/deadlineAt`。
+- 权限区分：owner、协作 owner（`FACET_COLLAB_ATTENTION_OWNERS`/`FACET_COLLAB_OWNERS`，默认 `owner@local`）或 `lib/rbac-decision.js` 对 `update attention:<itemId>`（标准修订为 `update standard:<standardId>`）allow 才可拍板；其余项仍出现在队列但 `actionable=false`、`permission.reason` 标明只读原因；终态项 `item_not_pending`。
+- 只读来源采集 `lib/collab-attention-sources.js`：Goal 仅收集 paused 且带 `decision` 的目标；Tide 收集 `phase=landing` 的 change；fleet 收集 `agent_messages` 中未解决的 `form=alert`（steward-duty 值守升级）；标准收集 `proposed` 修订；单一来源失败进入 `errors`，不阻断其余来源。
+- 指标：`computeAttentionMetrics` 输出 `attention_queue_pending_count`、`overdue_pending_count`、`escalated_total`、`actions_total`、`decisions_total`、`pending_decision_age_p95_hours`、`decision_latency_p95_hours`、`overdue_decision_rate`、`byKind`、`profileId/profileVersion`；分母为 0 时 p95/rate 返回 `null`。
+
+### PostgreSQL 投影与闭环
+
+- 共享 5432 facet 库三表（`lib/collab-attention-store.js`）：`collab_attention_items`（PK item_id，来源/叙事/话题/owner/status/priority/SLA/deadline/决策字段/metadata）、`collab_attention_actions`（PK action_id，approve/reject/assign，actor/target/reason/agent_message_id）、`collab_attention_escalations`（PK escalation_id，UNIQUE(item_id, level)，记录 profile/SLA/deadline/overdue/escalatedTo）。无 PG 抛 `COLLAB_ATTENTION_PG_REQUIRED`。
+- `syncDerivedItems`：按稳定 itemId upsert；新项插入、pending 源字段更新（保留 assignee/升级字段，jsonb metadata 稳定比较避免误更新）、终态跳过、来源不再 pending 的派生项自动 `cancelled`（`decision_action=source_resolved`）；手工项不自动取消。
+- 动作编排 `lib/collab-attention-actions.js`：`decideAttentionItem` 支持 approve/reject/assign；首次动作写 `collab_attention_actions`（actionId=`<itemId>:<action>`，assign 带目标）、写带 actor/time/reason 的叙事事件（`attention_approved/rejected/assigned`）并同步智语话题、写/关联 `agent_messages` 账本（notice，dedupeKey=`attention:<actionId>`；fleet 拍板直接复用并 resolve 源 alert，不重复写 notice）；重复同一动作幂等返回 `idempotent:true`，已决后换动作冲突 `409 COLLAB_ATTENTION_ALREADY_DECIDED`；无权限抛 `403 COLLAB_ATTENTION_FORBIDDEN`。
+- 来源回写：标准修订 approve/reject 调用 `standardsStore.approveRevision/rejectRevision`（协作 owner 自动生成 allow 策略，写标准叙事事件）；Goal approve 调用 `resumeGoal`（非 paused 记为 skipped）；fleet approve/reject resolve 源 alert；Tide 落地审批记录决策事件与账本，实际合并仍由 Tide 合并门执行。
+- 超时升级 `scanAttentionEscalations`：pending 超过 deadline 生成一条 level=1 升级记录（escalatedTo=assignee/owner），写 `attention_escalated` 叙事事件并同步话题；重复扫描按 `(item_id, level)` 幂等。
+- 手工请求：`createManualAttentionItem` 创建 `manual_request`，立即写 `attention_requested` 叙事事件并同步智语话题，进入同一队列与决策闭环。
+
+### 入口与看板
+
+- HTTP（`facet/collab-attention-routes.js`）：`GET /api/collab/attention?status=&kind=&q=&actionable=&limit=`、`GET /api/collab/attention/metrics`、`GET /api/collab/attention/:id`（含 actions/escalations/narrative/events）、`POST /api/collab/attention/sync`（`scan` 为别名，采集→同步→SLA 扫描→指标）、`POST /api/collab/attention/manual`、`POST /api/collab/attention/:id/approve|reject|assign`。鉴权同叙事接口：匿名 401（不打开 store）、缺 PG 503、非法参数 400、无权限 403、不存在 404、冲突 409。列表每项含 `kind/sourceRef/narrativeId/waitedSince/waitedSinceIso/waitedMs/owner/sourceOwner/assignee/deadline/deadlineIso/status/overdue/overdueMs/urgencyScore/permission/actionable/narrativeUrl/sourceLink/topicRoomId/topicUrl`，`profile` 暴露生效交互 profile；客户端 profile 覆盖默认关闭，仅 `allowProfileOverride` 或 `FACET_ATTENTION_ALLOW_PROFILE_OVERRIDE=1` 时接受。
+- CLI：`facet attention <list|scan|sync|metrics|create|approve|reject|assign>`，输出单行 JSON；支持 `--url --actor --collaboration-owners --status --kind --q --limit --title --summary --owner --priority --item-id --assignee --reason --no-topic --no-narrative`。
+- 看板 `/work-narratives`：页头新增视图切换「持续叙事 / 待拍板队列」，`?view=attention` 直达 attention 视图。顶部 KPI 展示待拍板、超时、SLA 升级、已拍板动作、等待/拍板耗时 p95、超时拍板率与生效 profile/SLA；左列表按紧迫度展示来源徽标、可拍板/只读、责任人与等待时长、deadline/超时、来源引用；支持来源/状态/「仅我可拍板 / 仅只读」/搜索筛选与「新建人工请求」。详情展示来源链接、叙事链接、智语话题链接、权限说明、SLA 升级记录、拍板记录与最近叙事事件；可拍板项提供原因输入、指派对象输入与「批准 / 拒绝 / 指派」按钮，只读或终态项禁用并说明原因；动作成功/幂等/失败均有 toast 并刷新队列与详情。`?narrative=<id>` 可直接打开对应叙事。
+- 测试：`test/collab-attention-core.test.mjs`（6 项）、`test/collab-attention-pg.test.mjs`（4 项真实 PG 闭环，含五源采集、标准/Goal/fleet 回写、SLA 升级与幂等）、`facet/collab-attention-routes.test.mjs`（7 项鉴权/列表/详情/动作/同步/错误映射/看板静态契约）。
+
+```bash
+TIDE_ALLOW_PG_IN_TESTS=1 node --test test/collab-attention-core.test.mjs test/collab-attention-pg.test.mjs facet/collab-attention-routes.test.mjs
+node scripts/check-product-blueprint.mjs product-blueprints/long-term-collaboration.yaml --strict
+openspec validate facet-collab-attention --strict
+```
+
+
+## 长期协作 P4：企业/角色交互 profile 与可审计差异（2026-12-26，change `facet-collab-profiles`）
+
+### 数据模型（`collab-profile/1`）
+
+- 纯核心 `lib/collab-profiles.js`：版本化配置由四段组成——`board`（density `compact|comfortable|executive`、layout `timeline|cards|digest`、defaultView `narratives|attention`、defaultFilters `{kind,status,onlyMine}`、visibleFields 子集必含 `title`）、`notifications`（channels `in_app|zhiyu_topic|agent_message`、cadence `instant|15m|hourly|daily`、quietHours `{start,end,timezone}`、digestPeriod `daily|weekly|monthly`）、`escalationSlaByKind`（五类 attention kind 的正整数毫秒 SLA）、`context`（tokenBudget 300–12000、language `zh-CN|en`）。
+- 字段级校验 `validateProfileConfig` 返回 `{path, code, message}[]`：未知渠道 `UNKNOWN_CHANNEL`、非法节奏 `INVALID_CADENCE`、缺失/非正 SLA `MISSING_SLA`/`INVALID_SLA`、非法预算/语言/密度/布局/字段、未知字段与 duplicate/缺失 title；`normalizeProfileDraft` 禁止 `system-default` 保留 id 并检查跨租户 `scope.tenantId` (`CROSS_TENANT`)；`profileWriteAuthorization`：platform-admin 可跨租户，协作 owner（默认 `owner@local`）或 enterprise-admin 仅本租户。
+- 解析 `resolveProfileFromCandidates`：显式 `profileId` 可 pin `vN`/`N`；否则按 active 且 tenant+role+generation 匹配（role 2 分、generation 2 分）；缺失/版本不存在/格式非法/无匹配均回退 `system-default@v1` 并标 `profileFallback:true`、`profileSource:"system-default"`、`fallbackReason`。
+- 可审计与计划：`compareProfiles` 输出 `collab-profile-diff/1` 路径 diff；`evaluateQuietHours` 时区与跨午夜感知（时区通过 Intl 计算偏移）；`planProfileNotifications` 输出 channels/cadence 间隔/digest 窗口/`deliverNow`/`suppressedReason:"quiet_hours"`；`buildProfileDigest` 同输入同 now 字节稳定，支持 zh-CN/en 文本与 `[nar:...]`/`[att:...]` 引用。
+
+### PG 存储与审计
+
+- `lib/collab-profiles-store.js` 在共享 5432 facet 库维护 `collab_profiles`（tenant_id+profile_id、active_version 指针、scope）、`collab_profile_versions`（tenant+profile+version、active/superseded、content_hash、config JSONB 永不覆盖）、`collab_profile_events`（event_id、action `profile_created|profile_updated`、actor、previous_version、diff、metadata）。
+- `saveProfile`：同内容 hash 幂等 `unchanged:true`；合法更新递增版本并 superseded 旧版；非法抛 `COLLAB_PROFILE_INVALID` + `fieldErrors` 且 active 不变；合法保存写审计事件并 upsert `kind=profile` 叙事（ID `profile:<tenant>:<profileId>`）追加 `profile_created`/`profile_updated` 事件（带 diff 证据）；叙事写失败不失败保存，返回 `narrativeError`。
+- Work Narrative `NARRATIVE_KINDS` 增加 `profile`（label「交互配置」），表 CHECK 与增量 DO 迁移同步升级。
+
+### 消费面
+
+- **看板 `/work-narratives`**：按 URL `?profileId=&profileVersion=&tenantId=&role=&generation=` 调用 `GET /api/collab/profiles/resolve` 与列表接口；应用 `board.density/layout/defaultFilters/visibleFields`（`body[data-density|data-layout]`、`hide-f-<field>` 类与 `data-field` 标注）、`context.language`（中英切换 chrome/徽标/列表详情/attention KPI 文案），显示 `profileId@profileVersion` banner 与 `profileFallback=true` 显式提示；提供 `/api/collab/profiles` 驱动的 profile 切换器并更新 URL；保留 `?view=attention`、`?item=`、`?narrative=` 与既有截图行为。
+- **叙事列表/context 路由**（`facet/narrative-routes.js`）：列表显式 profileId 时应用 profile `defaultFilters`（非 standard → excludeKind standard；status 等）并返回 `profile` meta + `profileFilterApplied`；`/:id/context` 解析 profile，把 `profileConfig/profileFallback/language` 传入 `buildContextPack`，未显式 tokenBudget 时使用 profile 预算，Markdown 与 harness prompt 按 language 输出，响应带 `context.profile` 与顶层 `profile` meta；PG 不可用且显式 profileId 保留旧式透传以兼容旧测试。
+- **Attention 路由**（`facet/collab-attention-routes.js`）：list/metrics/sync/manual 显式 `profileId` 时从 profile store 解析 `escalationSlaByKind` 映射为 `slaMsByKind`，响应 `profile` 增加 `slaSource/slaMsByKind` 并记录于 sync/metrics；未显式 profileId 保持 O4 `allowProfileOverride` 默认关闭行为。
+- **摘要/审计/diff**：`GET/POST /api/collab/profiles/digest`（`format=md|json`，合并叙事与 attention 数据）；`GET /api/collab/profiles/diff?left=id@vN&right=id@vM`；`GET /api/collab/profiles/audit`；`GET/POST /api/collab/profiles[/validate|/resolve]`；`GET /api/collab/profiles/:id?version=`。
+- **CLI**：`facet profiles <list|show|resolve|validate|save|diff|audit|digest>`（`--file --profile-id --version --role --generation --tenant --now --format --actor --url`），单行 JSON 输出；save 同时写 profile 叙事。
+- **测试**：`test/collab-profiles-core.test.mjs`（6 项）、`test/collab-profiles-pg.test.mjs`（真实 PG：版本不可覆盖/审计/叙事/fallback/非法字段）、`facet/collab-profiles-routes.test.mjs`、`test/collab-profiles-consumers.test.mjs`（context pack 预算/语言），并回归 `facet/work-narrative-routes.test.mjs`、`facet/collab-attention-routes.test.mjs`、`test/work-narrative-context.test.mjs`。
+
+```bash
+TIDE_ALLOW_PG_IN_TESTS=1 node --test test/collab-profiles-core.test.mjs test/collab-profiles-pg.test.mjs test/collab-profiles-consumers.test.mjs facet/collab-profiles-routes.test.mjs facet/work-narrative-routes.test.mjs facet/collab-attention-routes.test.mjs
+node scripts/check-product-blueprint.mjs product-blueprints/long-term-collaboration.yaml --strict
+openspec validate facet-collab-profiles --strict
+```

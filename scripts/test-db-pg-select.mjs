@@ -2,7 +2,8 @@
 //
 // 验收判据 `db-prefers-pg`（openspec: sqlite-to-postgres-migration 1.1）：
 //
-//   PG URL 设置时 open 走 PgSyncDatabase；未设置时回退 SQLite 且日志具名。
+//   PG URL 设置时 open 走 PgSyncDatabase；运行时未设置 PG URL 必须 fail-closed，
+//   SQLite 只允许在显式测试夹具模式下使用（2026-12-26 用户裁决）。
 //
 // 为什么这条判据要在「选择函数」上判，而不是在 `initDb()` 上判：
 // `initDb()` 会真的开一个 3GB 的 app.db 并跑 100+ 条迁移——那既慢又要求
@@ -12,7 +13,8 @@
 //
 // 三态判据（与 chain-electrification 同一口径：判不出不是通过）：
 //   · 有 PG URL        → backend="pg"，且 URL 原样带出（不截断、不改写）
-//   · 无 PG URL        → backend="sqlite" + 具名理由（不能静默回退）
+//   · 运行时无 PG URL  → backend="error"（PostgreSQL 必需，不再回退 SQLite）
+//   · 测试夹具模式     → backend="sqlite" + 具名测试理由
 //   · 空白/无效值      → 按「未设置」处理，理由里点名是哪个变量为空
 //
 // 负例自证：每个正例都配一条「改了判据就会红」的反例（见文件末尾）。
@@ -48,29 +50,39 @@ test("explicit DB_BACKEND=pg without a URL is a配置错误, not a silent SQLite
   assert.match(r.reason, /URL/);
 });
 
-// ── 2. 无 PG URL → SQLite 且理由具名 ────────────────────────────────────────
+// ── 2. 运行时无 PG URL → fail-closed（PostgreSQL 必需）────────────────────
 
-test("no PG URL → backend=sqlite with a named reason (never a silent fallback)", () => {
+test("runtime no PG URL → backend=error with an actionable reason", () => {
   const r = resolveDbBackend({});
-  assert.equal(r.backend, "sqlite");
+  assert.equal(r.backend, "error");
   assert.equal(r.url, null);
-  assert.ok(r.reason, "回退必须带理由，否则「为什么还在用 SQLite」没人答得出来");
-  assert.match(r.reason, /SQLite/, "理由必须点名回退目标");
+  assert.ok(r.reason, "拒绝必须带理由");
+  assert.match(r.reason, /PostgreSQL 必需/);
+  assert.match(r.reason, /不再回退 SQLite/);
   assert.match(r.reason, /PG_URL|DAAS_DATABASE_URL/, "理由必须点名缺的是哪个变量");
 });
 
-test("blank / whitespace PG URL counts as unset, and the reason names the empty var", () => {
+test("blank / whitespace PG URL counts as unset, and the reason names the empty vars", () => {
   for (const blank of ["", "   ", "\n\t"]) {
     const r = resolveDbBackend({ DAAS_DATABASE_URL: blank });
-    assert.equal(r.backend, "sqlite", `空白值 ${JSON.stringify(blank)} 必须当成未设置`);
+    assert.equal(r.backend, "error", `空白值 ${JSON.stringify(blank)} 不能算有效 PG URL`);
     assert.match(r.reason, /DAAS_DATABASE_URL/);
   }
 });
 
-test("explicit DB_BACKEND=sqlite wins over a present PG URL (deliberate rollback switch)", () => {
+test("runtime DB_BACKEND=sqlite no longer overrides PG (SQLite removed from runtime)", () => {
   const r = resolveDbBackend({ DB_BACKEND: "sqlite", DAAS_DATABASE_URL: PG_URL });
-  assert.equal(r.backend, "sqlite", "回退开关必须能压过 URL——迁移出问题时这是唯一止血阀");
-  assert.match(r.reason, /DB_BACKEND=sqlite/);
+  assert.equal(r.backend, "error");
+  assert.match(r.reason, /SQLite 后端已从运行时移除/);
+});
+
+test("test fixture mode allows SQLite (never the default runtime)", () => {
+  const r = resolveDbBackend({ NODE_TEST_CONTEXT: "test" });
+  assert.equal(r.backend, "sqlite");
+  assert.match(r.reason, /仅测试/);
+  const forced = resolveDbBackend({ NODE_TEST_CONTEXT: "test", DB_BACKEND: "sqlite", DAAS_DATABASE_URL: PG_URL });
+  assert.equal(forced.backend, "sqlite");
+  assert.match(forced.reason, /测试夹具模式/);
 });
 
 // ── 3. 反例自证：判据被改坏时这几条必须红 ───────────────────────────────────
@@ -78,9 +90,9 @@ test("explicit DB_BACKEND=sqlite wins over a present PG URL (deliberate rollback
 test("negative arms — these fail the moment the predicate is weakened", () => {
   // ① 把「有 URL 就走 PG」改成永远 SQLite ⇒ 这里红
   assert.notEqual(resolveDbBackend({ DAAS_DATABASE_URL: PG_URL }).backend, "sqlite");
-  // ② 把「没 URL」静默当 pg（或当 ok）⇒ 这里红
-  assert.notEqual(resolveDbBackend({}).backend, "pg");
-  assert.ok(resolveDbBackend({}).reason, "回退理由不能为空串");
+  // ② 把「没 URL」静默当 pg 或静默回退 SQLite ⇒ 这里红
+  assert.equal(resolveDbBackend({}).backend, "error");
+  assert.ok(resolveDbBackend({}).reason, "拒绝理由不能为空串");
   // ③ 把空白值当成有效 URL ⇒ 这里红
   assert.notEqual(resolveDbBackend({ PG_DATABASE_URL: "  " }).backend, "pg");
 });

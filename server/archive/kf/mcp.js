@@ -298,7 +298,7 @@ export function buildServer({ db, now }) {
 
 /** 直接执行时的入口（被 import 时不启动）。 */
 export function openKfDbFromEnv(env = process.env) {
-  return createKfDatabase({ file: env.KF_DB || undefined });
+  return createKfDatabase({ file: env.KF_DB || undefined, allowSqliteFile: Boolean(env.KF_DB) });
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

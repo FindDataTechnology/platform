@@ -201,3 +201,27 @@ Goal Loop 工作卡 MUST 在 `card.input.narrativeContext` 携带紧凑引用与
 #### Scenario: 不存在叙事与非法参数显式失败
 - **WHEN** 对不存在叙事分别调用 HTTP context、CLI context 与 MCP `work_narrative_context`，并传入空 narrativeId 或越界 tokenBudget
 - **THEN** HTTP 返回 404 与 `WORK_NARRATIVE_NOT_FOUND`；CLI 退出 1 且 stderr 含 `WORK_NARRATIVE_NOT_FOUND`；MCP 返回 `isError:true` 且错误码为 `WORK_NARRATIVE_NOT_FOUND`/`WORK_NARRATIVE_INVALID`；越界 tokenBudget 的 CLI 退出 2
+
+### Requirement: 标准叙事类型与注册表生效版本解析
+
+Work Narrative MUST 支持 `standard` 类型（narrativeId 前缀 `standard:`、标签 `标准`、持久化 CHECK 约束兼容已有表迁移），并 MUST 在上下文包构建/加载中支持注入标准目录，将叙事引用的标准解析为目录 active 且 effective 的版本；未批准或非生效版本 MUST NOT 进入上下文包的 `standards` 列表。
+
+#### Scenario: standard kind 可保存并解析到目录生效版本
+- **WHEN** 在既有 work_narratives 表上写入 kind=`standard` 叙事，并用标准目录构建包含未批准版本引用的上下文包
+- **THEN** 写入成功且叙事可通过 `standard:` 前缀查询；上下文包 standards 只包含目录 active effective 版本；批准切换 active_version 后重新加载上下文包解析到新版本
+
+### Requirement: 待拍板决策与 SLA 升级写入叙事时间线
+
+Work Narrative MUST 接收 attention queue 的决策与升级事件：人工请求创建 `attention_requested`；批准/拒绝/指派写 `attention_approved`/`attention_rejected`/`attention_assigned`（body 含 actor、action、itemId、sourceRef、target、reason 与 agent_messages 引用）；超时升级写 `attention_escalated`（body 含 SLA 分钟、profile@version 与升级对象）。事件 MUST 按 `eventId` 幂等，引用 MUST 含 `attention:<itemId>` 与来源引用，并 MUST 同步到对应智语话题；手工请求叙事 MUST 使用 `work:attention:<itemId>`，其他来源沿用既有叙事 ID（goal/change/fleet/standard）。
+
+#### Scenario: 拍板动作与超时升级写回叙事并可跳转
+- **WHEN** 对手工请求或来源项执行批准/拒绝/指派，并对超时项执行升级扫描
+- **THEN** 对应叙事时间线可按 eventId 查到唯一事件且含决策 actor/time/reason、agentMessageId 与来源引用；叙事读取模型返回事件与话题同步状态；看板可经 `?narrative=<id>` 打开同一叙事
+
+### Requirement: Profile 叙事类型与上下文包语言/预算
+
+Work Narrative MUST 增加 `kind=profile` 叙事类型（label「交互配置」，ID `profile:<tenant>:<profileId>`）并扩展表 CHECK 与增量迁移；`buildContextPack` MUST 在未显式传 tokenBudget 时采用 profile 的 `context.tokenBudget`（300–12000），显式参数仍优先；MUST 支持 profile 的 `context.language`（zh-CN/en）切换 Markdown 标题/字段与 harness prompt section 语言，并在包内携带 `profile.language/profileSource` 与 `profileFallback` 标记。显式 profile 透传旧行为 MUST 保留。
+
+#### Scenario: 英文预算消费与默认中文兼容
+- **WHEN** 用 tokenBudget=900、language=en 的 profile 构建 context pack，再用 system-default 与显式 tokenBudget=1500 各构建一次
+- **THEN** 首包预算 900、语言 en、Markdown 为英文标题并含 `profile exec-weekly@v2`；system-default 包预算 2400、中文输出且 `profileSource=system-default`、`profileFallback=true`；显式 tokenBudget 覆盖 profile 预算

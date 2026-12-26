@@ -20,7 +20,7 @@
 # 每条故事保持 status=ready 且暂不挂 change，Goal Loop 扫描即可作为自迭代候选。
 
 schema: product-blueprint/v1
-version: 2
+version: 5
 updated: 2026-12-26
 
 vision: >-
@@ -152,6 +152,9 @@ user_stories:
       - r-standard-owner
       - r-reviewer
       - r-agent
+    links:
+      changes:
+        - facet-collab-standards
     acceptance:
       - id: ac-collab-standards-catalog-version
         given: 仓库内 product-blueprints、openspec/specs、工作区约束与 skills/rubrics 的真实文件
@@ -172,6 +175,9 @@ user_stories:
       - r-owner
       - r-operator
       - r-reviewer
+    links:
+      changes:
+        - facet-collab-attention
     acceptance:
       - id: ac-collab-attention-unified
         given: 来自 Goal、Tide、fleet、标准修订与人工请求的待拍板夹具
@@ -192,6 +198,9 @@ user_stories:
       - r-enterprise-admin
       - r-owner
       - r-agent
+    links:
+      changes:
+        - facet-collab-profiles
     acceptance:
       - id: ac-collab-profile-same-data-diff
         given: 同一份叙事数据与两个合法 profile（例如精简日常运维版与高管周报版），其信息密度、通知节奏、静默时段、摘要周期、升级 SLA、语言与上下文预算不同
@@ -248,3 +257,12 @@ history:
   - version: 2
     date: 2026-12-26
     note: 首批两条基础故事 us-collab-auto-projection 与 us-collab-context-pack 挂载 change facet-collab-auto-context 并落地实现（常驻自动投影/失败退避/看板轮询、确定性上下文包/预算裁剪/CLI-API-MCP/跨 harness 注入接力）。
+  - version: 3
+    date: 2026-12-26
+    note: 第三条故事 us-collab-standards-registry 挂载 change facet-collab-standards 并落地实现（标准扫描与内容寻址版本、PG 目录与不可覆盖历史、修订 propose→reject→resubmit→approve 审批、standard 叙事与审批引用事件、上下文包解析生效版本、HTTP/CLI/看板入口）。
+  - version: 4
+    date: 2026-12-26
+    note: 第四条故事 us-collab-attention-queue 挂载 change facet-collab-attention 并落地实现（统一五类待拍板来源、稳定 itemId 去重与紧迫度排序、PG 投影/动作/升级账本、批准/拒绝/指派幂等闭环并写回叙事与智语话题及 agent_messages、SLA 超时升级与生效 profile 记录、HTTP/CLI/看板 attention 视图与实时指标）。
+  - version: 5
+    date: 2026-12-26
+    note: 第五条故事 us-collab-interaction-profiles 挂载 change facet-collab-profiles 并落地实现（collab-profile/1 版本化数据配置、字段级校验与不可覆盖版本历史/审计/profile 叙事、tenant+role+generation 解析与 system-default/profileFallback 标记、diff/静默时段/通知计划/确定性双语摘要、/work-narratives 密度布局字段语言与切换器、context pack 预算语言、attention SLA 与 HTTP/CLI 入口）。

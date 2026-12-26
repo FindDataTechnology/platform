@@ -75,11 +75,13 @@
 
 | 指标 ID | 定义 / 分子分母 | 窗口 | 数据源 | 状态 |
 | --- | --- | --- | --- | --- |
-| `attention_queue_pending_count` | 窗口结束时处于 pending 的 attention item 数 | 窗口结束快照 | attention queue、`agent_messages` 关联 | planned |
-| `pending_decision_age_p95_hours` | p95(`windowEnd − item.createdAt`)，仅 pending 项 | 窗口结束快照 | attention queue | planned |
-| `decision_latency_p95_hours` | p95(`decidedAt − createdAt`)，仅窗口内已决策项 | 7 天 | attention queue、决策事件 | planned |
-| `overdue_decision_rate` | 超过 deadline 的 pending 项 ÷ pending 项总数 | 窗口结束快照 | attention queue、交互 profile SLA | planned |
+| `attention_queue_pending_count` | 窗口结束时处于 pending 的 attention item 数 | 窗口结束快照 | attention queue、`agent_messages` 关联 | available（`GET /api/collab/attention/metrics`） |
+| `pending_decision_age_p95_hours` | p95(`windowEnd − item.createdAt`)，仅 pending 项 | 窗口结束快照 | attention queue | available（`GET /api/collab/attention/metrics`） |
+| `decision_latency_p95_hours` | p95(`decidedAt − createdAt`)，仅已决策项（approve/reject 动作） | 当前快照（可扩展窗口） | attention queue、决策事件 | available（`GET /api/collab/attention/metrics`） |
+| `overdue_decision_rate` | 超过 deadline 的 pending 项 ÷ pending 项总数 | 窗口结束快照 | attention queue、交互 profile SLA | available（`GET /api/collab/attention/metrics`） |
 | `decision_closeout_rate` | 已同时写入叙事事件、智语话题与 `agent_messages` 关联记录的决策数 ÷ 窗口内已决策项数 | 7 天 | 叙事事件、智语 outbox、`agent_messages` | planned |
+
+> O4（`facet-collab-attention`）已落地前四项的实时口径：`GET /api/collab/attention/metrics` 基于 `collab_attention_items`、`collab_attention_actions`、`collab_attention_escalations` 计算并返回 `attention_queue_pending_count`、`overdue_pending_count`、`escalated_total`、`actions_total`、`decisions_total`、`pending_decision_age_p95_hours`、`decision_latency_p95_hours`、`overdue_decision_rate` 以及 `byKind` 和生效 `profileId/profileVersion`；分母为 0 时 p95/rate 返回 `null`（不伪装成 0）。`decision_closeout_rate` 仍为 planned，待在 O7 跨窗口快照中实现。
 
 ### 3.4 标准与治理（Standards & Governance）
 
@@ -110,7 +112,7 @@
 | `notification_ack_rate` | 被打开/标记已读的通知数 ÷ 已送达通知数 | 7 天 | 智语话题/通知中心回执 | planned |
 | `notification_ack_latency_p50_minutes` | 中位数(`ackedAt − deliveredAt`)；仅已确认通知 | 7 天 | 通知回执 | planned |
 | `noise_ratio` | 被静音/标记无用或超出 profile 节奏的推送数 ÷ 已送达推送数；需显式反馈机制 | 14 天 | 通知反馈事件 | planned |
-| `profile_adoption_rate` | 使用显式非默认 profile 的活跃视图/会话数 ÷ 全部活跃视图/会话数 | 14 天 | 看板/上下文访问日志、profile 审计 | planned |
+| `profile_adoption_rate` | 使用显式非默认 profile 的活跃视图/会话数 ÷ 全部活跃视图/会话数 | 14 天 | 看板/上下文访问日志、profile 审计（`GET /api/collab/profiles/audit`） | partial（O5 已提供 profile 版本/审计事件与看板解析；访问日志分母待 O7） |
 
 ### 3.7 护栏指标（Guardrails）
 
@@ -190,3 +192,11 @@
   `docs/long-term-collaboration-metrics.yaml` 的 `history` 记录变更说明。
 - 看板与 API 必须同时展示 `metricSchemaVersion`；跨版本对比默认拒绝，除非显式请求并标注“口径不同”。
 - 新增指标先以 `planned` 加入目录，不改变既有指标 id；弃用指标保留定义并标 `deprecated`，不能删除后造成历史缺口。
+
+## 9. O5 交互 profile 观测补充（2026-12-26，change `facet-collab-profiles`）
+
+- profile 真源：`GET /api/collab/profiles`、`/resolve`、`/:id`、`/audit`、`/diff`、`/digest`；所有 profile 审计事件带 `profileId/profileVersion/tenantId/actor/previousVersion/diff`，合法更新同时投影 `kind=profile` 叙事事件，可直接用于按 `profileId/profileVersion/tenantId/generation` 切分 cohort。
+- 看板 `/work-narratives` 顶部展示当前 `profileId@profileVersion`（及 `profileFallback=true` 显式回退提示）与密度/布局/语言元数据；`profile_adoption_rate` 的分子/分母待接入看板/context 访问日志后从 partial 转 available，在此之前不伪造 0。
+- 通知/摘要：`GET /api/collab/profiles/digest` 输出 profile 对应的 channels/cadence/quietHours/摘要窗口与确定性文本，`noise_ratio` 仍需显式通知反馈事件（保持 planned）。
+- 世代/profile 对比基线：`GET /api/collab/profiles/diff?left=<id>@vN&right=<id>@vM` 给出配置差异路径，结合 O7 的 cohort 快照可比较改版前后体验/噪音指标。
+- 验收：同一份叙事数据在两个 profile（如 `ops-concise` 与 `exec-weekly`）下看板密度/布局/默认筛选/可见字段/语言不同而叙事数据不变；context pack tokenBudget/language、attention SLA、摘要与审计均记录生效 profile；非法配置按字段拒收且旧版本保持 active。

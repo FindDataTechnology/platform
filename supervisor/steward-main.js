@@ -16,6 +16,7 @@ import { createSteward } from "./steward.js";
 import { createPolicyEngine } from "./steward-policy.js";
 import { CRASH_DEFAULTS, createCrashGuard } from "./steward-health.js";
 import { SETTING_KEYS } from "../lib/settings-keys.js";
+import { ensurePlatformPgReady } from "../lib/platform-pg-bootstrap.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.resolve(__dirname, "..");
@@ -103,6 +104,12 @@ const agentEnv = {
   ...settingsEnv,
   ...(resourcesDir ? { PLATFORM_RESOURCES_DIR: resourcesDir } : {}),
 };
+try {
+  await ensurePlatformPgReady({ env: agentEnv });
+} catch (err) {
+  console.error(`[steward] local PostgreSQL not ready: ${err?.message || err}`);
+  process.exit(1);
+}
 const supervisor = new Supervisor({ nodeBin, projectRoot: PROJECT_ROOT, dataDir, agentEnv });
 const steward = createSteward({ supervisor, dataDir });
 

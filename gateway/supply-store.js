@@ -21,10 +21,8 @@
 // is exactly "public" (groups still gate on top). Bridge-legacy entries don't
 // carry the key, so the incumbent no-groups-is-public rule is untouched.
 
-import Database from "better-sqlite3";
-import { mkdirSync } from "node:fs";
-import path from "node:path";
 import { mergeAnnotations } from "../lib/supply-annotations.js";
+import { openFacetDatabase } from "../lib/facet-pg-store.js";
 
 // standardize-mcp-public-endpoints: the internal-form guard, ported from
 // registry-bridge's INTERNAL_URL_PATTERN (keep the two in sync by test — the
@@ -142,8 +140,9 @@ function toolDetails(toolList) {
 }
 
 export function createSupplyStore({ file, gatewayBase = "", now = () => Date.now() }) {
-  mkdirSync(path.dirname(file), { recursive: true });
-  const db = new Database(file);
+  // PG-first (via the shared facet store opener); runtime requires PostgreSQL,
+  // explicit temp files / test mode keep the hermetic SQLite fixture.
+  const { db } = openFacetDatabase({ file, label: "packs" });
   db.pragma("journal_mode = WAL");
   db.exec(`CREATE TABLE IF NOT EXISTS mcp_servers (
     id TEXT PRIMARY KEY,

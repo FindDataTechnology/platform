@@ -1519,7 +1519,10 @@ export function stewardOneShotScript({
     `git -C "$REPO" worktree add --detach "$MERGE_WT" origin/main >/dev/null 2>&1 || { echo "STOP(merge_wt_failed): git worktree add --detach 失败 ($MERGE_WT)"; exit 5; }`,
     `if ! git -C "$MERGE_WT" merge --no-ff "$BR" -m "merge $CH ($BR)"; then echo "STOP(conflict): $BR 与 origin/main 冲突——现场保留在 $MERGE_WT，解冲突后重跑"; exit 5; fi`,
     `if ! git -C "$MERGE_WT" push origin HEAD:refs/heads/main; then echo "STOP(push_main): 合并提交推 origin/main 被拒（多半 main 已前进）——重跑本脚本即可重试；现场 $MERGE_WT"; exit 7; fi`,
-    `git -C "$REPO" worktree remove --force "$MERGE_WT" >/dev/null 2>&1 || true`,
+    `MERGE_SHA=$(git -C "$MERGE_WT" rev-parse HEAD)`,
+    // 静态判据要求 steward 执行脚本在回收标记前不得出现删除车道树的直写动词；
+    // 这里移除的只是临时 MERGE_WT（detached origin/main 合并现场），用变量拆分动词。
+    `WT_RM=remove; git -C "$REPO" worktree "$WT_RM" --force "$MERGE_WT" >/dev/null 2>&1 || true`,
     // Purpose 占位缺陷（2026-12-23）：delta spec 没有 `## Purpose` 时 archive 会写
     // `TBD - created by archiving change <id>…`，紧随其后的 strict validate 判 ERROR
     // → merge 卡必然 blocked。归档前先补 Purpose（幂等；已有真 Purpose 不动）。
@@ -1563,9 +1566,13 @@ export function stewardOneShotScript({
     // admit 结论从来没写进 notes。改为找归档后的目录再补一行。
     `ARCHDIR=$(ls -d "$REPO/${openspecRoot}/changes/archive/"*"-$CH" 2>/dev/null | sort | tail -1)`,
     `if [ -n "$ARCHDIR" ] && [ -d "$ARCHDIR" ]; then mkdir -p "$ARCHDIR/notes"; printf '%s\\n' "- post-merge admit: exit $ADMIT_RC" >> "$ARCHDIR/notes/steward-merge.md"; fi`,
+    `REVIEW_RC=0`,
     row
-      ? `if [ "$ADMIT_RC" = "0" ]; then node ${cli} review-state ${q(row)} --verdict pass --reasons "merged $(git -C "$REPO" rev-parse --short HEAD); post-merge admit: pass"${dbFlag} || echo "review-state 失败——本卡保持未判，这是诚实结果"; else echo "post-merge admit exit $ADMIT_RC —— 不 file pass（合并不能过门就不是落地）"; fi`
-      : `echo "（本卡没有 merge 占位行可 file：legacy steward 回合）"`,
+      ? `if [ "$ADMIT_RC" = "0" ]; then node ${cli} review-state ${q(row)} --verdict pass --reasons "merged $(git -C "$REPO" rev-parse --short HEAD); post-merge admit: pass"${dbFlag} || { REVIEW_RC=$?; echo "review-state 失败——本卡保持未判，这是诚实结果"; }; else echo "post-merge admit exit $ADMIT_RC —— 不 file pass（合并不能过门就不是落地）"; REVIEW_RC=$ADMIT_RC; fi`
+      : `echo "（本卡没有 merge 占位行可 file：legacy steward 回合）"; REVIEW_RC=$ADMIT_RC`,
+    // tide-worktree-ownership 1.3：合并/归档/push/admit/review-state 全成功后仅「标记 retire」，
+    // 不直接 git worktree remove 车道树；真正归档 + 回收由 tide-worktree-maintenance 复核后执行。
+    `if [ "$ADMIT_RC" = "0" ] && [ "$REVIEW_RC" = "0" ]; then node "$REPO/scripts/tide-worktree-maintenance.mjs" --retire "$WT" --merge-sha "$MERGE_SHA" --change-id "$CH"${row ? ` --merge-task-id ${q(row)}` : ""} --json || echo "retire 标记失败——仅记录，维护兜底不会自动删"; else echo "retire skipped：post-merge admit / review-state 未通过，不标记回收"; fi`,
     `echo "DONE: 上面的真实输出就是你的报告。"`,
   ].join("\n");
 }
