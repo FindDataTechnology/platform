@@ -237,6 +237,23 @@ export default function ZhiyuRoomScreen() {
     const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
     stickToBottom.current = contentSize.height - (contentOffset.y + layoutMeasurement.height) < 80;
   };
+  const pinToTail = useCallback(() => {
+    if (stickToBottom.current && !dragging.current) listRef.current?.scrollToEnd({ animated: false });
+  }, []);
+  // The first scrollToEnd is easy to lose: FlatList may not be laid out yet
+  // when onContentSizeChange fires (a single early size event with
+  // initialNumToRender=30), and no later content event retries. Re-pin over
+  // the first second so initial rendering settles on the newest rows; user
+  // drags stop the retries immediately.
+  const initialPinDone = useRef(false);
+  useEffect(() => {
+    if (!rows.length || initialPinDone.current) return;
+    initialPinDone.current = true;
+    const timers = [0, 80, 200, 500, 900, 1400].map((ms) => setTimeout(pinToTail, ms));
+    return () => {
+      for (const timer of timers) clearTimeout(timer);
+    };
+  }, [rows.length, pinToTail]);
   const connNote = connectionNote(screen.transport);
   const presence = useMemo(
     () => presenceLine(members.map((m) => ({ id: m.id, display: m.display, kind: m.kind, presence: m.presence }))),
@@ -277,9 +294,8 @@ export default function ZhiyuRoomScreen() {
           dragging.current = false;
           syncStickToBottom(e);
         }}
-        onContentSizeChange={() => {
-          if (stickToBottom.current) listRef.current?.scrollToEnd({ animated: false });
-        }}
+        onLayout={pinToTail}
+        onContentSizeChange={pinToTail}
         ListHeaderComponent={
           screen.hasOlder ? (
             <Pressable testID="app-zy-load-earlier" onPress={() => void loadEarlier()}>
