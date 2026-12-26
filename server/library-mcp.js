@@ -613,6 +613,12 @@ function errOut(message) {
 // A fresh Server per transport: stdio uses one for the process lifetime; the
 // http mode below connects one per request (the SDK's stateless pattern — a
 // Server instance refuses a second connect).
+let dbReadyPromise = null;
+function ensureDbReady() {
+  if (!dbReadyPromise) dbReadyPromise = db.initDb();
+  return dbReadyPromise;
+}
+
 function buildServer() {
   const server = new Server(
     { name: "library", version: "1.0.0" },
@@ -624,6 +630,7 @@ function buildServer() {
   server.setRequestHandler(CallToolRequestSchema, async (req) => {
     const { name, arguments: args = {} } = req.params ?? {};
     try {
+      await ensureDbReady();
       switch (name) {
         case "list_library":
           return toolListLibrary(args);
@@ -656,10 +663,15 @@ function buildServer() {
   return server;
 }
 
-// Open the database read-side, then serve until stdio closes. A DB failure is
-// fatal for the child but never for the platform — the agent sees tool errors
-// and dsh-mcp-client handles restarts.
-await db.initDb();
+// Serve the MCP handshake before opening the database. On PG the idempotent
+// baseline DDL takes ~22s over the forwarded local port and blocks the event
+// loop; doubao's MCP helper cancels any stdio server that has not finished
+// initialize + tools/list within ~15s, so blocking startup on db.initDb()
+// turns library into a session-wide failure. Handshake/ListTools need no DB;
+// the first CallTool starts and awaits db.initDb() (once, cached promise).
+
+// DB init is lazy (first CallTool); a failure turns each tool call into an
+// Error result, never a silently dead stdio channel.
 
 // Stdio is the default (dsh mounts it via mcp.json). With LIBRARY_MCP_HTTP_PORT
 // set, the same tools are also served over streamable-http at /mcp — used to
