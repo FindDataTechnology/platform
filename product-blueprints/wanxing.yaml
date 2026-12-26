@@ -816,7 +816,7 @@ history:
       25/25；wanxing-web test 182/182 + npm run build 通过；PostgreSQL 由 v12 旧 schema 迁移 smoke 通过（/tmp/wx-v13-pg-smoke-result.json ok=true，
       三个 rollout 列 + 两个 key 列 + index 迁移并跑通三段场景）。证据：fd-wanxing@2c41bf8 + 修复 ab9f8c1 推 origin/main；
       images run 51966437110 绿（observer digest dce9ca612bed / facade 2784ca080e5f / web 9cf612ec156a，三镜像 sha-ab9f8c1）；
-      skopeo 回灌 ccr；fd-infra-deploy@376955a9 推 github+gitee；ArgoCD rev
+      skopeo 回灌 ccr；部署仓@376955a9 推 github+gitee；ArgoCD rev
       376955a9b6a6f94029bee3a2ebebf84628d2e822 Synced Healthy，observer/facade/web 均 rollout 为 sha-ab9f8c1（1/1、1/1、2/2）。
       生产实测（/tmp/wx-v13-live-result-ab9f8c1.json ok=true，临时 pod/svc wx-v13-hook 已删、port-forward 已停）：基线
       online facet-runtime/fd-mcp-gateway、managed-infra 5、webhooks 0；公开站 assets/index-B3ltsOj6.js 与
