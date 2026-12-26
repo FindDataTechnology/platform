@@ -279,40 +279,50 @@ async function runProbes(probes = [], { fetchImpl = fetch, timeoutMs = 15000 } =
  * upstream report. Opt-in via config.deriveEvaluation so unconfigured domains
  * still report evaluation.available=false instead of inferred green.
  */
-function buildDerivedOperability({ probes = [], projected, now = Date.now() } = {}) {
+function buildDerivedOperability({ probes = [], projected, now = Date.now(), checks: requestedChecks = null } = {}) {
   const iso = new Date(now).toISOString();
   const probeTotal = probes.length;
   const probeOk = probes.filter((p) => p.ok === true).length;
-  const checks = [];
-  if (probeTotal > 0) {
-    checks.push({
+  const requested = Array.isArray(requestedChecks) && requestedChecks.length > 0
+    ? requestedChecks.filter((id) => typeof id === "string" && id)
+    : null;
+  const available = {};
+  if (probeTotal > 0 || (requested && requested.includes("public_surfaces"))) {
+    available.public_surfaces = {
       id: "public_surfaces",
       label: "公开入口 / MCP 探针",
-      ok: probeOk === probeTotal,
-      detail: `${probeOk}/${probeTotal} 达预期 HTTP 状态`,
-    });
+      ok: probeTotal > 0 && probeOk === probeTotal,
+      detail: probeTotal > 0 ? `${probeOk}/${probeTotal} 达预期 HTTP 状态` : "未配置公开探针",
+    };
   }
   const packCount = projected.packs.length;
   const toolkitCount = projected.toolkits.length;
   const dashboardCount = projected.dashboards.length;
-  checks.push({
+  available.backing_pack = {
     id: "backing_pack",
     label: "领域绑定 pack 可解析",
     ok: packCount > 0,
     detail: packCount > 0 ? `${packCount} 个已发布 pack` : "未绑定可用 pack",
-  });
-  checks.push({
+  };
+  available.toolkit = {
     id: "toolkit",
     label: "已声明 toolkit",
     ok: toolkitCount > 0,
     detail: toolkitCount > 0 ? `${toolkitCount} 个工具包` : "未声明 toolkits[]",
-  });
-  checks.push({
+  };
+  available.dashboard = {
     id: "dashboard",
     label: "已声明业务看板",
     ok: dashboardCount > 0,
     detail: dashboardCount > 0 ? `${dashboardCount} 个看板` : "未声明 dashboards[]",
-  });
+  };
+  const defaultOrder = ["public_surfaces", "backing_pack", "toolkit", "dashboard"];
+  const order = requested ? requested : defaultOrder;
+  let checks = order.map((id) => available[id]).filter(Boolean);
+  // Unknown ids never collapse to an empty 0/0 pass: fall back to the default suite.
+  if (checks.length === 0) checks = defaultOrder.map((id) => available[id]).filter(Boolean);
+  const toolkitRequired = checks.some((c) => c.id === "toolkit");
+  const dashboardRequired = checks.some((c) => c.id === "dashboard");
   const passed = checks.filter((c) => c.ok === true).length;
   const allOk = passed === checks.length;
   const status = allOk ? "pass" : "fail";
@@ -324,6 +334,7 @@ function buildDerivedOperability({ probes = [], projected, now = Date.now() } = 
     summary: `${passed}/${checks.length} 项可操作性检查通过（公开探针 × 套件能力声明，非领域业务质量指标）`,
     generated_at: iso,
     checks,
+    ...(requested ? { scope: requested.slice() } : {}),
   };
   const monitoring = {
     available: true,
@@ -336,16 +347,16 @@ function buildDerivedOperability({ probes = [], projected, now = Date.now() } = 
       id: "toolkits_total",
       label: "已声明工具包",
       value: toolkitCount,
-      status: toolkitCount > 0 ? "pass" : "fail",
-      threshold: "≥ 1 个 toolkit 声明",
+      status: toolkitCount > 0 || !toolkitRequired ? "pass" : "fail",
+      threshold: toolkitRequired ? "≥ 1 个 toolkit 声明" : "该域不强制要求 toolkit（仅展示声明数）",
       source: "solution-ops derived",
     },
     {
       id: "dashboards_total",
       label: "已声明业务看板",
       value: dashboardCount,
-      status: dashboardCount > 0 ? "pass" : "fail",
-      threshold: "≥ 1 个 dashboard 声明",
+      status: dashboardCount > 0 || !dashboardRequired ? "pass" : "fail",
+      threshold: dashboardRequired ? "≥ 1 个 dashboard 声明" : "该域不强制要求 dashboard（仅展示声明数）",
       source: "solution-ops derived",
     },
     {
@@ -361,11 +372,45 @@ function buildDerivedOperability({ probes = [], projected, now = Date.now() } = 
       label: "可操作性评估通过项",
       value: `${passed}/${checks.length}`,
       status: allOk ? "pass" : status,
-      threshold: "全部可操作性检查通过",
+      threshold: "全部启用的可操作性检查通过",
       source: "solution-ops derived",
     },
   ];
   return { evaluation, monitoring, metrics };
+}
+
+/**
+ * Older domain ops upstreams expose monitoring as `{health, graph, policy, usage}`
+ * without a top-level status/signals envelope. Derive an honest envelope from
+ * explicit health booleans/problem arrays only; never invent a status when the
+ * upstream gives no machine-checkable signal.
+ */
+function normalizeUpstreamMonitoring(monitoring) {
+  if (!monitoring || typeof monitoring !== "object" || Array.isArray(monitoring)) return monitoring;
+  if (monitoring.status || Array.isArray(monitoring.signals)) return monitoring;
+  const health = monitoring.health;
+  if (!health || typeof health !== "object" || Array.isArray(health)) return monitoring;
+  const signals = [];
+  for (const [key, value] of Object.entries(health)) {
+    if (typeof value === "boolean") {
+      signals.push({ id: key, label: key, ok: value, detail: value ? "正常" : "异常" });
+    } else if (Array.isArray(value) && /problems?$/i.test(key)) {
+      signals.push({
+        id: key,
+        label: key,
+        ok: value.length === 0,
+        detail: value.length === 0 ? "无问题" : `${value.length} 项问题`,
+      });
+    }
+  }
+  if (signals.length === 0) return monitoring;
+  return {
+    ...monitoring,
+    available: monitoring.available !== false,
+    status: signals.every((s) => s.ok === true) ? "pass" : "fail",
+    signals,
+    source: monitoring.source ? `${monitoring.source}+health-normalized` : "upstream:health-normalized",
+  };
 }
 
 /**
@@ -396,13 +441,13 @@ export async function buildSolutionOps({
     ? (upstream ? null : upstreamResult?.error || "upstream_unavailable")
     : "no_ops_url_configured";
   const derived = !upstream && !config?.opsUrl && config?.deriveEvaluation === true
-    ? buildDerivedOperability({ probes, projected, now })
+    ? buildDerivedOperability({ probes, projected, now, checks: config?.deriveChecks || null })
     : null;
   const evaluation = upstream?.evaluation || derived?.evaluation || {
     available: false,
     reason: upstreamError,
   };
-  const monitoring = upstream?.monitoring || derived?.monitoring || {
+  const monitoring = normalizeUpstreamMonitoring(upstream?.monitoring) || derived?.monitoring || {
     available: false,
     reason: upstreamError,
   };
