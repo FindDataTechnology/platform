@@ -1,0 +1,16 @@
+scenarios:
+  - story: us-collab-memory-conflict-resolution
+    scenario: ac-memory-conflict-core
+    kind: command-succeeds
+    target: node --test test/memory-conflict.test.mjs
+    expect: "pass"
+  - story: us-collab-memory-conflict-resolution
+    scenario: ac-memory-conflict-pg
+    kind: command-succeeds
+    target: node --test test/memory-conflict-pg.test.mjs
+    expect: "pass"
+  - story: us-collab-memory-conflict-resolution
+    scenario: ac-memory-conflict-surface
+    kind: command-succeeds
+    target: node --test test/memory-conflict-pg.test.mjs facet/observability-html.test.mjs
+    expect: "pass"

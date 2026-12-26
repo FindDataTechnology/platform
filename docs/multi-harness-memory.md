@@ -176,3 +176,11 @@ memoryAddress({ tenantId, projectId, scope })
 - 共享 PG `facet`：`harness_memory_transfer_runs` 持久化每次 dry-run/apply 导入运行；dry-run 只落审计不改目标条目，显式 apply 单事务内行锁目标地址、supersede 旧 active、插入新条目并记录 compact items；相同 runId 重放 `duplicate=true` 不重复写入，跨租户 `MEMORY_TRANSFER_RUN_CONFLICT`（409）；`exportMemoryTransfer` 空作用域失败关闭。
 - 可见面：HTTP `GET /api/harness/memory/transfer/export`、`POST /api/harness/memory/transfer/import`（默认 dry-run）、`GET /transfer/runs` 与 `/:id`、overview `memory.transfer`；CLI `facet spec memory transfer-export|transfer-import|transfer-runs`；看板 `#harness-layer` 记忆传递 pill、卡片与运行表。
 - 测试：`test/memory-transfer.test.mjs`、`test/memory-transfer-pg.test.mjs`（真实 PG/HTTP/CLI/overview/context pack）、`facet/observability-html.test.mjs`。
+
+## 17. 第九轮补强：记忆传递冲突收件箱、显式解决与 stale fail-closed（2026-12-26）
+
+- `lib/memory-conflict.js`（`memory-conflict/1` + `memory-conflict-resolution/1`）补上跨 harness 传递冲突的治理闭环：导入默认 skip 的主体冲突不再只停留在 run 审计 item 中，而是在显式 apply 时冻结为收件箱记录——`mcf:<sha1[:20]>` 确定性冲突 ID 覆盖租户/地址/bundle/双方条目，记录保存 sourceItem、targetSnapshot 与 targetContentHash 以及 run/bundle/source 来源；`memory-conflict-summary/1` 汇总 open/resolved/动作/harness/scope/最老 open 时长。
+- 解决必须显式三选一：`keep_target` 不改目标条目；`merge_evidence` 只并集 evidenceRefs/tags 与 updatedAt 且不改 title/body/confidence/contentHash；`accept_source` 将同地址同 subject 的 active 目标全部标记 superseded，写入新 active 条目并重置 used/success/contradicted/pinned/reviewed，`source.transfer` 追加 conflictId/resolvedBy provenance；每次解决产生 `mcr:<sha1[:20]>` 审计 ID。
+- 共享 PG `facet`：新增 `harness_memory_conflicts`（含解决审计列）；`runMemoryTransferImport` 在 apply 且 conflict 时同事务建行（`ON CONFLICT DO NOTHING`，重放/重复导入不重复建行）并在 compact item 回填 `conflictId`（dry-run 为 null）；`getMemoryConflict`/`listMemoryConflicts`（默认 open、支持 resolved/all/runId/scope/limit）按租户隔离；`resolveMemoryConflict` 事务内 `FOR UPDATE` 锁冲突与目标地址条目，目标缺失/非 active/contentHash 变化返回 `MEMORY_CONFLICT_TARGET_STALE`，已解决返回 `MEMORY_CONFLICT_ALREADY_RESOLVED`，并发只成功一次。
+- 可见面：HTTP `GET /api/harness/memory/conflicts`、`GET /conflicts/:id`、`POST /conflicts/:id/resolve`（principal 优先 actor、跨租户 404、非法动作 400、已解决/stale 409）；overview `memory.conflicts`（summary/total/open/recent/recentOpen）；CLI `facet spec memory conflicts|conflict|conflict-resolve`；看板 `#harness-layer` 记忆冲突 pill、卡片与冲突表。
+- 测试：`test/memory-conflict.test.mjs`、`test/memory-conflict-pg.test.mjs`（真实 PG/HTTP/CLI/overview）、`facet/observability-html.test.mjs`。

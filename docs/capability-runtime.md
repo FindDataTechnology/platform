@@ -191,3 +191,10 @@ node scripts/probe-acp-session-load.mjs
 - 存储 `lib/harness-layer-store.js`：`harness_memory_transfer_runs` 审计表；`exportMemoryTransfer`、`runMemoryTransferImport`（dry-run 只落审计；apply 单事务行锁、supersede 旧 active 并插入新条目、幂等重放、跨租户冲突）、`get/listMemoryTransferRuns`。
 - 可见面：HTTP `transfer/export|import|runs`、overview `memory.transfer`、CLI `memory transfer-export|transfer-import|transfer-runs` 与看板记忆传递 pill/卡片/运行表。
 - 测试：`node --test test/memory-transfer.test.mjs test/memory-transfer-pg.test.mjs facet/observability-html.test.mjs`。
+
+## 12. 第九轮：记忆传递冲突收件箱与显式解决（`memory-conflict/1` + `memory-conflict-resolution/1`，2026-12-26）
+
+- 纯核心 `lib/memory-conflict.js`：冲突快照记录（`mcf:` 确定性 ID、sourceItem/targetSnapshot/targetContentHash/run-bundle provenance、`memory-conflict-summary/1`）与显式解决规划（`keep_target`/`merge_evidence`/`accept_source`、`mcr:` 审计 ID、已解决/stale fail-closed、accept_source 的 transfer+conflictId provenance）。
+- 存储 `lib/harness-layer-store.js`：`harness_memory_conflicts` 表；`runMemoryTransferImport` apply 时同事务建冲突行并回填 `item.conflictId`；`get/listMemoryConflicts` 与 `resolveMemoryConflict` 事务内行锁冲突行+地址条目、merge 只并集证据/tags、accept supersede 旧 active 并插入新 active 条目、已解决/target stale 分别 409。
+- 可见面：HTTP `/api/harness/memory/conflicts`（列表/详情/解决）、overview `memory.conflicts`、CLI `memory conflicts|conflict|conflict-resolve` 与看板记忆冲突 pill/卡片/冲突表。
+- 测试：`node --test test/memory-conflict.test.mjs test/memory-conflict-pg.test.mjs facet/observability-html.test.mjs`。

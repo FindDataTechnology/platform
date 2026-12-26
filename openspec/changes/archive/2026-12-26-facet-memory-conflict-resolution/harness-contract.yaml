@@ -1,0 +1,66 @@
+schema: harness-contract/1
+stories:
+- us-collab-memory-conflict-resolution
+capabilities:
+- id: cap.memory-conflict-core
+  mode: new
+  ref: lib/memory-conflict.js#buildMemoryConflictRecord/buildMemoryConflictId/summarizeMemoryConflicts
+  tests:
+  - test/memory-conflict.test.mjs
+- id: cap.memory-conflict-resolver
+  mode: new
+  ref: lib/memory-conflict.js#planMemoryConflictResolution
+  tests:
+  - test/memory-conflict.test.mjs
+- id: cap.memory-conflict-store
+  mode: new
+  ref: lib/harness-layer-store.js#harness_memory_conflicts + get/listMemoryConflicts/resolveMemoryConflict
+  tests:
+  - test/memory-conflict-pg.test.mjs
+- id: cap.memory-conflict-surface
+  mode: new
+  ref: facet/harness-routes.js + facet/cli/spec-commands.mjs + facet/web/public/observability.html
+  tests:
+  - test/memory-conflict-pg.test.mjs
+  - facet/observability-html.test.mjs
+  - test/harness-spec-cli.test.mjs
+legacy:
+- id: legacy-memory-transfer
+  path: lib/memory-transfer.js
+  adapter: 导入规划动作与 bundle 语义不变；conflict 仍默认 skip 不覆盖，只追加在 apply 事务内持久化冲突快照与 item.conflictId
+  characterization: test/memory-transfer.test.mjs
+- id: legacy-harness-memory-contract
+  path: lib/harness-memory-contract.js
+  adapter: 复用 memoryAddress/normalizeMemoryEntry 校验目标地址与内容 hash；冲突解决不绕过记忆契约
+  characterization: test/harness-memory-contract.test.mjs
+- id: legacy-harness-layer-store
+  path: lib/harness-layer-store.js
+  adapter: 既有 entries/transfer 方法兼容；只新增 harness_memory_conflicts 表、冲突读写与解决事务
+  characterization: test/harness-layer-store-pg.test.mjs
+- id: legacy-harness-routes
+  path: facet/harness-routes.js
+  adapter: 既有 /api/harness/memory/* 字段兼容；只追加 conflicts 列表/详情/解决路由与 overview.memory.conflicts
+  characterization: test/harness-routes-pg.test.mjs
+- id: legacy-spec-cli
+  path: facet/cli/spec-commands.mjs
+  adapter: 既有 memory 子命令兼容；只追加 memory conflicts/conflict/conflict-resolve
+  characterization: test/harness-spec-cli.test.mjs
+- id: legacy-observability-harness
+  path: facet/web/public/observability.html
+  adapter: 既有 #harness-layer 面板降级不变；只追加记忆冲突 pill、卡片与冲突表
+  characterization: facet/observability-html.test.mjs
+boundaries_acknowledged: true
+invariants:
+- id: inv-memory-conflict-durable-snapshot
+  text: 冲突是持久化快照而非视图：sourceItem、targetSnapshot、targetContentHash、bundle/run 来源在创建时冻结；列表与详情只读该持久化记录
+  verified_by: test/memory-conflict.test.mjs + test/memory-conflict-pg.test.mjs
+- id: inv-memory-conflict-explicit-resolution
+  text: 冲突只能通过显式 keep_target/merge_evidence/accept_source 解决；没有自动合并/自动覆盖路径；解决动作产生确定性 mcr 审计 ID 与操作者/备注/时间
+  verified_by: test/memory-conflict.test.mjs + test/memory-conflict-pg.test.mjs
+- id: inv-memory-conflict-stale-failclosed
+  text: 目标已非 active、目标内容 hash 与快照不一致或目标缺失时必须拒绝解决且不修改条目/冲突；并发解决通过行锁与 status='open' 条件更新保证只成功一次
+  verified_by: test/memory-conflict.test.mjs + test/memory-conflict-pg.test.mjs
+- id: inv-memory-conflict-visible-isolated
+  text: 冲突收件箱在 PG/HTTP/CLI/overview/看板可见且按租户隔离；overview 暴露 summary 与最近记录，读不到时显式降级，不伪造 0
+  verified_by: test/memory-conflict-pg.test.mjs + facet/observability-html.test.mjs
+non_goals_acknowledged: true
