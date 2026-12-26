@@ -38,7 +38,7 @@ function StatusPill({ status, zh }: { status?: string; zh: boolean }) {
     status === "pass" || status === "ok"
       ? "border-primary text-primary"
       : status === "fail" || status === "error" || status === "down"
-        ? "border-red-400 text-red-500"
+        ? "border-destructive text-destructive"
         : "border-border text-muted-foreground";
   const text =
     status === "pass" || status === "ok"
@@ -323,7 +323,7 @@ export function SolutionOpsSection({
             {probes.map((p: any) => (
               <span
                 key={p.id}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[0.78rem] ${p.ok ? "border-border" : "border-red-400 text-red-500"}`}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[0.78rem] ${p.ok ? "border-border" : "border-destructive text-destructive"}`}
                 title={p.error || p.url}
               >
                 <span className="font-medium">{p.label}</span>

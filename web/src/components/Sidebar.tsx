@@ -1135,7 +1135,7 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
                 ) : null}
                 {n.to === "/machines" && machineRoster ? (
                   <span
-                    className="ml-auto rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground"
+                    className="ml-auto rounded-full bg-muted px-2 py-1 text-xs font-medium text-muted-foreground"
                     data-testid="nav-machines-badge"
                     title={t("sidebar.machinesOnline", machineRoster)}
                   >

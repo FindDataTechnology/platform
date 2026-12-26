@@ -146,7 +146,7 @@ test("coldRetry: opt-in budget keeps the loading frame until it is spent", () =>
 
 test("coldRetry: only the app-center catalog read opts in", () => {
   const src = readFileSync(new URL("../web/src/pages/AppCenterPage.tsx", import.meta.url), "utf8");
-  assert.match(src, /useListCache\("catalog", fetchCatalog, \{ coldRetry: 1 \}\)/, "catalog opts in once");
+  assert.match(src, /useListCache\(`catalog:\$\{[^}]+\}`, fetchCatalog, \{ coldRetry: 1 \}\)/, "catalog opts in once");
   // connections stays silent-by-design (app-center spec: badge failure hides
   // badges, never an error frame)
   assert.match(src, /useListCache\("connections", fetchConnectionStates\)/, "connections keeps default posture");

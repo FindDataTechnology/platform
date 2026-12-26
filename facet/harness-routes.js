@@ -283,6 +283,8 @@ export function registerHarnessRoutes(
       let runtimeLeases = [];
       let capabilityCandidates = [];
       let capabilityCandidateAudit = null;
+      let memoryCandidates = [];
+      let memoryPrecipitationAudit = null;
       try {
         runtimeAssemblies = await store.listRuntimeAssemblies({ tenantId, projectId, limit: 20 });
       } catch { runtimeAssemblies = []; }
@@ -299,6 +301,10 @@ export function registerHarnessRoutes(
         capabilityCandidates = await store.listCapabilityCandidates({ tenantId, projectId, limit: 20 });
         capabilityCandidateAudit = await store.capabilityCandidateAudit({ tenantId, projectId });
       } catch { capabilityCandidates = []; }
+      try {
+        memoryCandidates = await store.listMemoryCandidates({ tenantId, projectId, limit: 30 });
+        memoryPrecipitationAudit = await store.memoryPrecipitationAudit({ tenantId, projectId });
+      } catch { memoryCandidates = []; }
       return {
         ok: true,
         schema: HARNESS_LAYER_API_SCHEMA,
@@ -315,6 +321,15 @@ export function registerHarnessRoutes(
           health,
           board: summarizeBoardMemoryHealth(health),
           recall: evalRes,
+          candidates: {
+            total: memoryPrecipitationAudit?.total ?? memoryCandidates.length,
+            pending: memoryPrecipitationAudit?.pending ?? memoryCandidates.filter((c) => c.status === "pending").length,
+            accepted: memoryPrecipitationAudit?.accepted ?? memoryCandidates.filter((c) => c.status === "accepted").length,
+            rejected: memoryPrecipitationAudit?.rejected ?? memoryCandidates.filter((c) => c.status === "rejected").length,
+            byRecommendation: memoryPrecipitationAudit?.byRecommendation ?? {},
+            recent: memoryCandidates.slice(0, 12),
+            audit: memoryPrecipitationAudit,
+          },
         },
         interactions: {
           total: interactions.length,
@@ -495,7 +510,14 @@ export function registerHarnessRoutes(
   app.get("/api/harness/memory/candidates", wrap(async (req, res) => {
     const { tenantId } = resolveTenant(req, { query: req.query });
     const result = await withStores(async ({ store }) => {
-      const candidates = await store.listMemoryCandidates({ tenantId, status: req.query?.status ? String(req.query.status) : null, limit: parseLimit(req.query?.limit, 200, 500) });
+      const candidates = await store.listMemoryCandidates({
+        tenantId,
+        projectId: req.query?.projectId ? String(req.query.projectId) : null,
+        kind: req.query?.kind ? String(req.query.kind) : null,
+        recommendation: req.query?.recommendation ? String(req.query.recommendation) : null,
+        status: req.query?.status ? String(req.query.status) : null,
+        limit: parseLimit(req.query?.limit, 200, 500),
+      });
       return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, candidates };
     });
     res.json(result);

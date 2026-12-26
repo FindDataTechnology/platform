@@ -23,6 +23,21 @@ import path from "node:path";
 const tmpRoot = mkdtempSync(path.join(tmpdir(), "cap-check-writer-"));
 process.env.DB_PATH = path.join(tmpRoot, "app.db");
 process.env.PLATFORM_DATA_DIR = path.join(tmpRoot, "data");
+// This self-check owns a throwaway SQLite fixture; declare test fixture mode
+// and ignore any developer/CI PG URL so it can never touch a real database.
+process.env.PLATFORM_ALLOW_SQLITE_TESTS = "1";
+for (const key of [
+  "PLATFORM_PG_URI",
+  "PLATFORM_PG_URL",
+  "PG_URL",
+  "DAAS_DATABASE_URL",
+  "PG_DATABASE_URL",
+  "FD_OPEN_DATA_MCP_DATABASE_URL",
+  "FACET_PG_URI",
+  "FACET_PG_URL",
+]) {
+  delete process.env[key];
+}
 
 const db = await import("../db.js");
 await db.initDb();

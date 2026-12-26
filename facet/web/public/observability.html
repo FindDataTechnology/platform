@@ -201,18 +201,20 @@
       <span class="pill">open 契约失败 <b id="hl-open-failures">—</b></span>
       <span class="pill">ready 能力 <b id="hl-ready-caps">—</b></span>
       <span class="pill">能力候选 <b id="hl-capability-candidates">—</b></span>
+      <span class="pill">记忆候选 <b id="hl-memory-candidates">—</b></span>
       <span class="pill">记忆卫生 <b id="hl-hygiene">—</b></span>
       <span class="pill">跨 harness 一致 <b id="hl-recall">—</b></span>
       <span class="pill">待处理交互 <b id="hl-interactions">—</b></span>
       <span class="pill">运行装配 <b id="hl-runtime-assemblies">—</b></span>
       <span class="pill">运行执行 <b id="hl-runtime-executions">—</b></span>
       <span class="pill">检查点 <b id="hl-runtime-checkpoints">—</b></span></h2>
-    <div class="sub">来源 <code>GET /api/harness/overview</code>（harness-contract-audit/1 · capability-ledger/1 · capability-candidate/1 · harness-memory-contract/1 · perspective-ledger/1 · runtime-assembly/1）：规范驱动契约审计、可复用能力账本、AI 沉淀的能力候选（复用优先判重→显式晋升）、跨 harness 记忆卫生/写回回执/同源召回、结构化智能体交互、能力层+记忆层持久化后的运行时沙箱装配；读不到时显式报错，不伪造 0。</div>
+    <div class="sub">来源 <code>GET /api/harness/overview</code>（harness-contract-audit/1 · capability-ledger/1 · capability-candidate/1 · memory-precipitation/1 · harness-memory-contract/1 · perspective-ledger/1 · runtime-assembly/1）：规范驱动契约审计、可复用能力账本、AI 沉淀的能力候选（复用优先判重→显式晋升）、运行时自动沉淀的记忆候选（仅 pending→显式 accept）与记忆复用回执、跨 harness 记忆卫生/写回回执/同源召回、结构化智能体交互、能力层+记忆层持久化后的运行时沙箱装配；读不到时显式报错，不伪造 0。</div>
     <div class="cards" id="harnessCards"></div>
     <div id="harnessContractTable"></div>
     <div id="harnessCapsTable"></div>
     <div id="harnessCapCandidateTable"></div>
     <div id="harnessMemoryTable"></div>
+    <div id="harnessMemoryCandidateTable"></div>
     <div id="harnessInteractionsTable"></div>
     <div id="harnessRuntimeTable"></div>
     <div id="harnessRuntimeExecTable"></div>
@@ -1194,10 +1196,10 @@ async function refreshCollabTrend() {
 }
 async function refreshHarnessLayer() {
   const errEl = $("harnesserr");
-  const pillIds = ["hl-contract-stories", "hl-open-failures", "hl-ready-caps", "hl-capability-candidates", "hl-hygiene", "hl-recall", "hl-interactions", "hl-runtime-assemblies", "hl-runtime-executions", "hl-runtime-checkpoints"];
+  const pillIds = ["hl-contract-stories", "hl-open-failures", "hl-ready-caps", "hl-capability-candidates", "hl-memory-candidates", "hl-hygiene", "hl-recall", "hl-interactions", "hl-runtime-assemblies", "hl-runtime-executions", "hl-runtime-checkpoints"];
   const reset = () => {
     for (const id of pillIds) { const el = $(id); if (el) el.textContent = "—"; }
-    for (const id of ["harnessCards", "harnessContractTable", "harnessCapsTable", "harnessCapCandidateTable", "harnessMemoryTable", "harnessInteractionsTable", "harnessRuntimeTable", "harnessRuntimeExecTable", "harnessRuntimeCheckpointTable"]) {
+    for (const id of ["harnessCards", "harnessContractTable", "harnessCapsTable", "harnessCapCandidateTable", "harnessMemoryTable", "harnessMemoryCandidateTable", "harnessInteractionsTable", "harnessRuntimeTable", "harnessRuntimeExecTable", "harnessRuntimeCheckpointTable"]) {
       const el = $(id); if (el) el.innerHTML = "";
     }
   };
@@ -1220,10 +1222,13 @@ async function refreshHarnessLayer() {
     const runtimeLease = r.runtimeLeases || {};
     const capCand = r.capabilityCandidates || {};
     const capCandAudit = capCand.audit || {};
+    const memCand = mem.candidates || {};
+    const memCandAudit = memCand.audit || {};
     $("hl-contract-stories").textContent = cb.available === false ? "—" : String(cb.contractStories ?? "—");
     $("hl-open-failures").textContent = cb.available === false ? "—" : String(cb.openGateFailures ?? "—");
     $("hl-ready-caps").textContent = String(cap.ready ?? "—");
     $("hl-capability-candidates").textContent = String(capCand.proposed ?? "—") + "/" + String(capCand.total ?? "—");
+    $("hl-memory-candidates").textContent = String(memCand.pending ?? "—") + "/" + String(memCand.total ?? "—");
     $("hl-hygiene").textContent = board.available === false ? "—" : pct(board.hygieneScore);
     $("hl-recall").textContent = recall.available === false ? "—" : (recall.consistent ? "一致" : "不一致");
     $("hl-interactions").textContent = String(inter.open ?? "—");
@@ -1236,6 +1241,7 @@ async function refreshHarnessLayer() {
       card("能力账本", String(cap.ready ?? "—") + "/" + String(cap.total ?? "—"), "ready/total", cap.deprecated ? "warn" : ""),
       card("能力复用", pct(cap.reuseRate), String(cap.reuseEvents ?? "—") + " 次事件"),
       card("能力候选（待评审）", String(capCand.proposed ?? "—") + " / " + String(capCand.total ?? "—"), "已晋升 " + String(capCand.promoted ?? "—") + " · 建议复用 " + String((capCand.byRecommendation || {}).reuse ?? "—") + " · 建议采纳 " + String((capCand.byRecommendation || {}).adopt ?? "—"), capCand.proposed ? "warn" : (capCand.total ? "good" : "")),
+      card("记忆候选（待评审）", String(memCand.pending ?? "—") + " / " + String(memCand.total ?? "—"), "已接受 " + String(memCand.accepted ?? "—") + " · 复用回执 " + String(memCandAudit.usageReceipts?.total ?? "—") + " · 复用条目 " + String(memCandAudit.entries?.reused ?? "—"), memCand.pending ? "warn" : (memCand.total ? "good" : "")),
       card("记忆卫生", board.available === false ? "—" : pct(board.hygieneScore), "active " + (board.active ?? "—"), board.available === false ? "warn" : ""),
       card("写回回执覆盖", board.available === false ? "—" : pct(board.candidateReceiptCoverage), String(board.candidates ?? "—") + " 候选 / " + String(board.receipts ?? "—") + " 回执"),
       card("跨 harness 一致", recall.available === false ? "—" : (recall.consistent ? "一致" : "不一致"), String(recall.checked ?? "—") + " harness", recall.consistent ? "good" : "warn"),
@@ -1297,6 +1303,22 @@ async function refreshHarnessLayer() {
         (recallRows ? `<div class="bp-wrap" style="margin-top:8px"><table class="bp-table"><thead><tr><th>harness</th><th>传输</th><th>原因</th><th>召回记忆</th><th>记忆版本</th><th>同源一致</th></tr></thead><tbody>${recallRows}</tbody></table></div>` : "") +
         (recall.available === false ? `<div class="empty">跨 harness 召回不可用：${esc(recall.reason || "unknown")}</div>` : "")
       : `<div class="empty">暂无记忆健康或跨 harness 召回数据</div>`;
+    // Memory candidates: runtime auto-proposed PENDING memories with reuse-first plan; explicit accept only.
+    const memCandRows = Array.isArray(memCand.recent) ? memCand.recent : [];
+    if (!memCandRows.length) {
+      $("harnessMemoryCandidateTable").innerHTML = `<div class="sub" style="margin-top:10px">记忆候选（0 条 · 成功回合自动沉淀 result.memoryProposals 为 pending，显式 accept 后才写 active；使用 <code>facet spec memory accept/reject</code>）</div>`;
+    } else {
+      const mcrows = memCandRows.slice(0, 12).map((c) => {
+        const evidence = Array.isArray(c.evidenceRefs) ? c.evidenceRefs : (Array.isArray(c.evidence_refs) ? c.evidence_refs : []);
+        const matches = Array.isArray(c.matches) ? c.matches : [];
+        const recTone = c.recommendation === "reuse" ? "good" : (["supersede", "merge", "rejected"].includes(c.recommendation) ? "warn" : "");
+        const statusTone = c.status === "accepted" ? "good" : (c.status === "rejected" ? "warn" : "");
+        const decided = c.decidedBy ? ` · ${esc(c.decidedBy)}` : "";
+        const reason = c.reason ? `<br><small>${esc(c.reason)}</small>` : "";
+        return `<tr><td><b>${esc(c.subject || "—")}</b><br><small>${esc(c.candidateId || "")}</small></td><td>${esc(c.kind || "—")} · ${esc(c.title || "—")}<br><small>${esc(c.source?.harness || c.sourceHarness || "—")} · ${esc(c.scope || "—")}</small></td><td class="${recTone}">${esc(c.recommendation || "—")}<br><small>匹配 ${matches.length} 项</small></td><td>${evidence.length} 条<br><small>${esc(evidence.slice(0, 2).join("、") || "—")}</small></td><td class="${statusTone}">${esc(c.status || "—")}${decided}${reason}</td><td>${esc(c.updatedAt ? new Date(Number(c.updatedAt)).toLocaleString() : "—")}</td></tr>`;
+      }).join("");
+      $("harnessMemoryCandidateTable").innerHTML = `<div class="sub" style="margin-top:10px">记忆自主沉淀（pending ${memCandAudit.pending ?? memCand.pending ?? "—"} · accepted ${memCandAudit.accepted ?? memCand.accepted ?? "—"} · rejected ${memCandAudit.rejected ?? memCand.rejected ?? "—"} · 复用回执 ${memCandAudit.usageReceipts?.total ?? "—"} · 条目复用率 ${pct(memCandAudit.entries?.reuseRate)}；自动沉淀仅落 pending，accept 后才写 active 并生成 receipt）</div><div class="bp-wrap"><table class="bp-table"><thead><tr><th>候选</th><th>种类 / 标题 / 来源</th><th>复用推荐</th><th>证据</th><th>状态</th><th>更新时间</th></tr></thead><tbody>${mcrows}</tbody></table></div>`;
+    }
     // Structured agent interactions (recent).
     const recent = Array.isArray(inter.recent) ? inter.recent : [];
     if (!recent.length) {

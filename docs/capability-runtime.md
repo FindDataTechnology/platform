@@ -153,3 +153,11 @@ node scripts/probe-acp-session-load.mjs
 - CLI：`facet spec capability candidates [--status --kind --project]`、`candidate --id`、`propose --file/--kind/--name/--contract/--evidence/--source_refs`、`promote --id --file/--capability_id/--contract/--tests/--source_refs`、`reject --id --reason`。
 - 看板：`observability.html#harness-layer` 新增能力候选 pill（proposed/total）、卡片（已晋升/复用建议/采纳建议）、表格（候选/种类名称来源/复用推荐与匹配/证据/状态/更新时间）。
 - 测试：`node --test test/capability-precipitation.test.mjs test/capability-precipitation-pg.test.mjs facet/observability-html.test.mjs`；真实运行树冒烟与截图见 `capability-precipitation-board.png`。
+
+## 7. 第四轮：运行时记忆自主沉淀与复用回执（`memory-precipitation/1`，2026-12-26）
+
+- 纯规则 `lib/memory-precipitation.js`：提取 `result.memoryProposals`/`memoryCandidates` 并补 `runtime-turn`/`runtime-assembly` 证据；`planMemoryCandidateProposal` 以同租户/同地址的 active 记忆与既有候选/回执做 reuse-first 判重（reuse/merge/supersede/rejected/adopt）；`buildMemoryUsageEvent` 生成确定性 `(entryId, turnKey)` 回执；`buildMemoryPrecipitationAudit` 汇总候选状态/推荐/种类与入口复用率、回执计数。
+- PG：`harness_memory_candidates` 增加 recommendation/matches/updated_at；新增 `harness_memory_usage_events` 与 store 方法 `proposeMemoryCandidate`、`recordMemoryUsage`（幂等递增 used_count，跨租户/不存在/非 active 跳过）、`listMemoryUsageEvents`、`memoryPrecipitationAudit`。
+- 运行时：work-session 成功回合后自动沉淀 pending 候选并记录注入记忆复用回执，摘要进入 `runtimeAudit`/execution metadata/checkpoint state；失败/幂等重放不重复；失败不阻断成功回合。
+- 可见面：HTTP 候选过滤与 `overview.memory.candidates`；CLI `facet spec memory audit|usage`；看板记忆候选 pill/卡片/表格。
+- 测试：`node --test test/memory-precipitation.test.mjs test/memory-precipitation-pg.test.mjs facet/observability-html.test.mjs`。

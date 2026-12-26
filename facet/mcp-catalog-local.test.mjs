@@ -224,7 +224,7 @@ test("1.2 snapshotConfigTemplate：stdio 形态保留 command/args/env 且不伪
 // fd-knowledge 两条（SOURCE_SNAPSHOT 计数从 30 增至 32）；既有 30 条的投影键集不变。
 // 负例：从真实快照克隆删任一条，投影断言必红并点名缺的那条。
 
-const REQUIRED_LOCAL_SNAPSHOT_NAMES = ["fd-memory", "fd-knowledge"];
+const REQUIRED_LOCAL_SNAPSHOT_NAMES = ["fd-memory", "fd-knowledge", "fd-open-data-mcp"];
 const readRealMarketCatalog = () =>
   JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "..", "market-catalog.json"), "utf8"));
 
@@ -241,7 +241,7 @@ function requireBothSnapshotNames(entries) {
 test("1.2 真实快照投影含 fd-memory 与 fd-knowledge：SOURCE_SNAPSHOT 计数 30 → 37（2026-12-17 刷新 +5）", () => {
   const doc = readRealMarketCatalog();
   const incumbentCount = doc.mcpServers.filter((s) => !REQUIRED_LOCAL_SNAPSHOT_NAMES.includes(s.name)).length;
-  assert.equal(incumbentCount, 35, `既有条目应为 35 条，实测 ${incumbentCount}`);
+  assert.equal(incumbentCount, 34, `既有条目应为 34 条，实测 ${incumbentCount}`);
   assert.equal(doc.mcpServers.length, 37);
 
   const { entries, sources } = projectLocalCatalog({ installedPacks: [], snapshot: doc });
@@ -300,7 +300,7 @@ test("1.2 createLocalMcpCatalogSource 读真实快照：无已装 pack 也含两
   assert.equal(remoteCalls, 0);
 });
 
-test("1.2 随包 pack 声明两条（local-installed 赢），快照计数仍为 37 且 shadowedByInstalled 点名", () => {
+test("1.2 随包 pack 声明三条（local-installed 赢），快照计数仍为 37 且 shadowedByInstalled 点名", () => {
   const source = createLocalMcpCatalogSource({
     installedPacksFn: () => [],
     bundledPacksDir: path.resolve(import.meta.dirname, "..", "packs"),
@@ -454,7 +454,8 @@ test("composeCatalogSources 可单独调用（纯函数）：本地在前、远�
 test("2.1 index.js：默认路径注入本地组合源 + 注册 /api/mcp-catalog-sources", () => {
   const src = fs.readFileSync(path.resolve(import.meta.dirname, "index.js"), "utf8");
   assert.match(src, /createLocalMcpCatalogSource\(/, "启动序列必须建本地组合源");
-  assert.match(src, /entriesFn: \(\) => mcpCatalogSource\.entries\(\)/, "默认（非 SUPPLY_STORE_CATALOG）路径必须注入本地源");
+  assert.match(src, /entriesFn: mcpEntriesFn/, "默认（非 SUPPLY_STORE_CATALOG）路径必须注入组合 entriesFn");
+  assert.match(src, /:\s*mcpCatalogSource\.entries\(\)/, "组合 entriesFn 默认落到本地组合源");
   assert.match(src, /app\.get\("\/api\/mcp-catalog-sources"/, "来源读面必须在核心注册（空态诚实/unavailable 的可判落点）");
   assert.match(src, /registryUrl: REGISTRY_BRIDGE_URL/, "远程只在配置了 REGISTRY_URL 时并入");
 });

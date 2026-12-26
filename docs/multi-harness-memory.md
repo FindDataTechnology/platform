@@ -136,3 +136,10 @@ memoryAddress({ tenantId, projectId, scope })
 - 同 `tenant+project+sessionKey+harness` 并发会话通过 `harness_runtime_leases` 保证单写者；竞争会话派生确定性 `#lane-<8hex>` sessionKey（`sessionLane="fork"`、`lease.contendedBy` 指向 base holder），避免互相覆盖记忆/检查点。
 - 回合幂等账本 `harness_runtime_turns`：相同 task+prompt 且已完成（fingerprint 一致）的回合重放持久结果、不重复副作用；异常/失败回合不会写成 completed。
 - 运行执行审计 `harness_runtime_executions` 与读面：HTTP `/api/harness/runtime/executions|checkpoints|leases|turns`、CLI `facet spec runtime executions|execution|checkpoints|leases|turns`、看板 `#harness-layer` 运行执行/检查点表。
+
+## 12. 第四轮补强：运行时记忆自主沉淀与复用回执（2026-12-26）
+
+- 写回候选扩展：`lib/memory-precipitation.js`（`memory-precipitation/1`）从成功回合 `memoryProposals` 提取 pending 候选（补 runtime-turn/runtime-assembly 证据），按同地址 active 条目/候选/回执给出 adopt/reuse/merge/supersede/rejected 建议并合并证据；绝不自动 accept，显式 accept 仍生成既有写回回执。
+- 复用回执：注入到运行时上下文包的 active 记忆在成功回合记录 `memory-reuse-receipt/1`（`mue:<sha1(entryId,turnKey)[:24]>`，证据 `runtime-turn:<turnKey>`），同回合/幂等重放不重复递增 `used_count`，跨租户/不存在/非 active 跳过；失败回合不沉淀、不计数。
+- PG 与可见面：`harness_memory_candidates` 扩展 recommendation/matches/updated_at，新增 `harness_memory_usage_events`；HTTP `GET /api/harness/memory/candidates` 支持 projectId/kind/recommendation/status 过滤，overview `memory.candidates.audit` 暴露复用率与回执；CLI `facet spec memory audit|usage`；看板 `observability.html#harness-layer` 记忆候选 pill/卡片/表格。
+- 测试：`test/memory-precipitation.test.mjs`、`test/memory-precipitation-pg.test.mjs`（真实 PG/HTTP/CLI/runtime lifecycle）与 `facet/observability-html.test.mjs`。

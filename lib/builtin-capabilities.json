@@ -24,6 +24,7 @@
     { "name": "surface", "aliases": [], "impl": "server/surface-mcp.js", "faces": ["annotated"], "hosting": "platform-only", "reason": "Cell-local surface rendering; not portable" },
     { "name": "trade", "aliases": [], "impl": "server/trade-mcp.js", "faces": ["annotated"], "hosting": "platform-only", "reason": "Cell-local trading ops; not portable" },
     { "name": "websearch", "aliases": [], "impl": "server/websearch-mcp.js", "faces": ["bundled", "annotated"], "hosting": "portable", "reason": "Web search via relay; portable via BYOK" },
+    { "name": "work-narrative", "aliases": [], "impl": "server/work-narrative-mcp.js", "faces": [], "hosting": "platform-only", "reason": "Standalone stdio MCP over shared PG (work narrative context); not wired into core startup, shared satellites, bundles, or annotations" },
     { "name": "zhiyu-manager", "aliases": [], "impl": "server/zhiyu-manager-mcp.js", "faces": ["bundled", "annotated"], "hosting": "portable", "reason": "Zhiyu manager; transportable via gateway" },
     { "name": "fd-memory", "aliases": [], "impl": "N/A", "faces": ["core"], "hosting": "platform-only", "reason": "Injected at runtime (no server script); platform-only" }
   ]

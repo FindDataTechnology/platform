@@ -67,7 +67,9 @@ export const SPEC_USAGE = [
   "  capability reject --id <candidateId> --reason <text>",
   "  capability audit",
   "  memory writeback --file <candidate.json> [--no-auto-accept] [--auto-reject]",
-  "  memory candidates [--status pending|accepted|rejected]",
+  "  memory candidates [--status pending|accepted|rejected] [--project <id>] [--recommendation <r>]",
+  "  memory audit [--tenant <id>] [--project <id>]",
+  "  memory usage [--tenant <id>] [--entry <entryId>]",
   "  memory accept --id <candidateId>",
   "  memory reject --id <candidateId> [--reason <text>]",
   "  memory entries [--project <id>] [--scope <scope>] [--status active|superseded|expired|all]",
@@ -339,8 +341,33 @@ async function cmdMemory(flags, positional) {
   }
   if (sub === "candidates") {
     return withStore({ url: flags.url ?? null }, async (store) => {
-      const candidates = await store.listMemoryCandidates({ tenantId: flags.tenant ?? null, status: flags.status ?? null, limit: Number(flags.limit ?? 200) });
+      const candidates = await store.listMemoryCandidates({
+        tenantId: flags.tenant ?? null,
+        projectId: flags.project ?? null,
+        kind: flags.kind ?? null,
+        recommendation: flags.recommendation ?? null,
+        status: flags.status ?? null,
+        limit: Number(flags.limit ?? 200),
+      });
       out({ ok: true, schema: "harness-layer-cli/1", candidates });
+      return 0;
+    });
+  }
+  if (sub === "audit") {
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const audit = await store.memoryPrecipitationAudit({ tenantId: flags.tenant ?? null, projectId: flags.project ?? null });
+      out({ ok: true, schema: "harness-layer-cli/1", audit });
+      return 0;
+    });
+  }
+  if (sub === "usage" || sub === "usage-events") {
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const events = await store.listMemoryUsageEvents({
+        tenantId: flags.tenant ?? null,
+        entryId: flags.entry ?? flags.id ?? null,
+        limit: Number(flags.limit ?? 200),
+      });
+      out({ ok: true, schema: "harness-layer-cli/1", events });
       return 0;
     });
   }

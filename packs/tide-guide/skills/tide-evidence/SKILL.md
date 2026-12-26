@@ -63,6 +63,28 @@ node scripts/tide-map-evidence.mjs --list-mappings --workspace <worktree>
 - **legacy 兼容**：显式 `--map <verify-evidence-bundle-spec/1>` 与 CI 预构建 bundle + `tide-import-evidence.mjs` 仍可用，但新接入优先 raw → 受管映射。
 - **不编造**：真实 CI 材料不能标 `real` 以外的假 provenance；mock/mixed 必须在映射 note 里说清假的部分。
 
+## Input
+- `--run-id`、`--change`、`--raw`、`--map` 省略时：从当前 worktree 的 `openspec/changes/<change>/notes/verify-evidence-map.json` 与最近一次 CI run 推断；推不出就停下询问用户，不猜 change、run 或可见性。
+- 出现多个候选（多个 change、多个 run artifact、多个未映射 raw 文件）属于歧义：先列出候选并请用户澄清，确认后再执行映射。
+
+## Handle states
+- **If 映射仍是 DRAFT（`verdict=blocked`）:** 改 `openspec/changes/<change>/notes/verify-evidence-map.json` 为 `verdict=pass` 并确认 `customerView.visible`，再重跑 `node scripts/tide-map-evidence.mjs --raw <raw> --workspace <worktree> --check`。
+- **If 校验报 `evidence_provenance_failed` 或 409:** 不手改已落盘文件；改规范映射后重跑 `node scripts/tide-map-evidence.mjs --raw <raw> --workspace <worktree> --replace` 重建 bundle。
+- **If raw 文件未被规则覆盖或缺少 receipt 字段:** 回到 `node scripts/tide-import-raw-evidence.mjs --repo <owner/repo> --run-id <runId> --change <change> --workspace <worktree>` 重新导入后再映射。
+
+## Output
+完成后向用户报告以下内容：
+- 结论：已映射 / 仍被 gate 拦 / 缺哪些材料，以及 change、CI run/commit、映射 verdict 与规则数。
+- 产物与验证：bundle 路径、客户可见产物、provenance 校验结果，以及可复现命令和 `#/tide?view=evidence`、`#/tide?view=mappings` 入口。
+
+## Guardrails
+- 不把 DRAFT 说成通过，不伪造 CI provenance、commit/run id 或客户可见性。
+- 不手改 `verify-evidence/` 下已落盘的 `bundle.json`、`mapping-spec.json`、`mapping-resolution.json`、`import-receipt.json`；raw 覆盖不全时不拿旧 bundle 冒充新证据。
+
+## Entry types
+- **模糊进入**（「CI 的截图怎么让 Tide 认」「verify-evidence-bundle 为什么被 gate 拦」）→ 按「导入 raw → 生成/改映射 → `--check` → 构建 bundle」逐步排查，缺材料先问。
+- **明确点名**（用户已给出 run id、change 或映射文件）→ 直接进入对应步骤，不再重复讲三层解耦。
+
 ## 相关
 
 - 详细契约与故障排查：`docs/verify-evidence-bundle.md` 的「GitHub Actions CI 产出与导入」；
