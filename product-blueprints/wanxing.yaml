@@ -13,7 +13,7 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 22
+version: 21
 updated: 2026-12-27
 
 vision: >-
@@ -1098,104 +1098,7 @@ user_stories:
       changes:
         - wanxing-ai-native-cloud-infra
 
-  - id: us-wx-caller-key-bulk-revoke
-    title: 调用方凭据批量吊销
-    as_a: 平台运营 / 值班负责人
-    i_want: 一次吊销某个工作负载的全部活跃调用方凭据，并可显式保留其中一个
-    so_that: 凭据批量泄露或轮换时能快速收敛到单个新凭据，同时保留逐个吊销的审计证据
-    status: ready
-    roles: [r-operator, r-infra-owner]
-    domains: [wanxing]
-    acceptance:
-      - id: acc-wx-ckbr-1
-        given: 未退役工作负载存在多个未吊销且未过期的调用方凭据（含混合已吊销/已过期凭据）
-        when: 调用 POST /api/fleet/v1/workloads/:id/keys/revoke-all（console 转发 POST /api/wanxing/v1/console/workloads/:id/keys/revoke-all）并携带可选 reason 与 keep_key_id
-        then: body 仅允许 reason（可选单行 <=200）与 keep_key_id（可选非空字符串 <=100 或 null/空串，空串视为未指定），非法或未知字段 400 INVALID_KEY_REQUEST 并带 details；未知 workload 404 WORKLOAD_NOT_FOUND、keep_key_id 不存在或属于其他 workload 404 KEY_NOT_FOUND、keep 凭据已吊销/已过期 409 KEY_NOT_ACTIVE（error.status=revoked|expired）、已退役 409 WORKLOAD_RETIRED；仅处理 active（未吊销且未过期）凭据并排除 keep，按创建顺序逐个写 key_revoked 审计（reason 含凭据标签/前缀/操作原因并带 [bulk]，actor 归属操作者/console）；返回 {workload_id, changed, revoked_count, key_ids, keys, kept_key_id}；无 active 可吊销时 200 changed=false、revoked_count=0、key_ids=[]、keys=[] 且不写审计；契约 caller_keys 段与 docs/runtime-plane.md §2.18 同步
-      - id: acc-wx-ckbr-2
-        given: 某工作负载有 3 个活跃凭据（另含 1 个已吊销、1 个已过期）且已生成调用轨迹
-        when: 携带 keep_key_id 与 reason 批量吊销、再次批量调用、并用被吊销/保留凭据调用稳定入口，或在 OpsView 凭据区提交批量吊销表单
-        then: 仅非 keep 的活跃凭据被吊销（revoked_at 写入、active=false），keep 凭据继续调用返回 200，被吊销凭据入口 401 INVALID_CALLER_KEY；审计只为实际吊销的凭据各写一条并带 [bulk] 与原因；重复调用 changed=false 且不新增审计；OpsView 提供批量吊销表单（workload-keys-bulk-form-*、workload-keys-bulk-keep-*、workload-keys-bulk-reason-*、workload-keys-bulk-revoke-*、workload-keys-bulk-msg-*）与「批量吊销活跃凭据」按钮
-    links:
-      changes:
-        - wanxing-ai-native-cloud-infra
-
-  - id: us-wx-lease-admin-extend
-    title: 租约管理员在线延长
-    as_a: 平台运营 / 值班负责人
-    i_want: 在线延长活跃租约的到期时间而不触碰持有方心跳
-    so_that: 已知的长任务在到期前被管理员安全续期，且续期动作有明确审计记录
-    status: ready
-    roles: [r-operator, r-infra-owner]
-    domains: [wanxing]
-    acceptance:
-      - id: acc-wx-lae-1
-        given: 工作负载存在活跃租约
-        when: 调用 POST /api/fleet/v1/leases/:id/extend（console 转发 POST /api/wanxing/v1/console/leases/:id/extend）并携带 ttl_ms 与可选 reason
-        then: body 仅允许必填 ttl_ms（整数，范围 1000..300000，布尔值视为非法）与可选单行 reason（<=200），否则 400 INVALID_LEASE_EXTEND 并带 details；未知租约 404 LEASE_NOT_FOUND、已释放/已过期等非 active 租约 409 LEASE_NOT_ACTIVE（error 带 lease）；先清理到期租约；目标到期时间为 max(原 expires_at, now+ttl_ms)，不晚于原到期时间时 200 changed=false、previous_expires_at 原值、不写审计也不改过期时间；延长生效时 200 changed=true 返回 {lease, changed, previous_expires_at}，只更新 expires_at、不改 heartbeat_at/status，并写 lease_extended 审计（含 lease_id/holder/tenant/旧新到期 ISO 时间与操作原因，actor 归属操作者/console）；契约 lease_control 段、error_codes 与 docs/runtime-plane.md §2.18 同步
-      - id: acc-wx-lae-2
-        given: 活跃租约距离到期较近，另存在已释放与即将过期的租约
-        when: 先以较小 ttl_ms 调用（不晚于原到期）、再以较大 ttl_ms 延长、对已释放/已过期租约调用，并在 OpsView 活跃租约面板操作
-        then: 小 ttl 调用 changed=false 且 expires_at/heartbeat_at 不变、无新增审计；较大 ttl 调用 changed=true 且 expires_at=now+ttl_ms > 原值、heartbeat_at 保持不变、生成一条 actor=console 的 lease_extended 审计；已释放与已过期租约均 409 LEASE_NOT_ACTIVE（error.lease.status=released|expired）；OpsView 活跃租约行提供延长秒数输入（lease-extend-secs-*）、「延长有效期」按钮（lease-extend-*）与租约消息（runtime-leases-msg），延长前校验秒数为 1–300 的整数
-    links:
-      changes:
-        - wanxing-ai-native-cloud-infra
-
-  - id: us-wx-invocation-caller-insights
-    title: 调用轨迹按调用方筛选与调用方/错误码聚合
-    as_a: 平台运营 / 值班负责人
-    i_want: 按调用方和凭据筛选单负载调用轨迹，并查看时间窗内的调用方与错误码排行
-    so_that: 定位哪个调用方或凭据在制造失败与拒绝时不必导出后再人工统计
-    status: ready
-    roles: [r-operator, r-infra-owner]
-    domains: [wanxing]
-    acceptance:
-      - id: acc-wx-ici-1
-        given: 工作负载存在多调用方、多凭据的 ok/failed/rejected 调用轨迹
-        when: 调用 GET /api/fleet/v1/workloads/:id/invocations 或 /invocations/export 并携带 caller/key_id，或调用 GET /api/fleet/v1/workloads/:id/invocations/stats?window_hours=&tenant=（console 同参代理 GET /api/wanxing/v1/console/workloads/:id/invocations/stats，另提供 GET /api/fleet/v1/workloads/:id/invocations/stats 代理）
-        then: list/export 新增 caller 与 key_id 精确筛选（trim 后空为 null，分别限 200/100 字符，超长 400 INVALID_QUERY），filters 返回 outcome/tenant/caller/key_id/since/until，带筛选时 reconciliation.scope=filtered，CSV 导出沿用同样过滤与计数头；stats 的 window_hours 默认 24、范围 1..168（非纯数字或越界 400 INVALID_QUERY）、tenant 非空且 <=100 字符，未知 workload 404 WORKLOAD_NOT_FOUND；窗口 [now-window_hours, now]，返回 {generated_at, contract, workload_id, window_hours, window, filters, summary, by_caller_total, by_caller, by_error_total, by_error}；by_caller 按 caller/caller_kind/key_id 分组并按 total desc→caller asc→caller_kind asc→key_id asc 取前 20，组内给出 total/ok/failed/pending/rejected/last_call_at/top_error_code/top_error_count；by_error 只统计非空 error_code 并按 count desc→error_code asc 取前 20；契约 invocation_export/invocation_stats 段与 docs/runtime-plane.md §2.18 同步
-      - id: acc-wx-ici-2
-        given: 同一工作负载混合平台调用、多个凭据调用、已吊销/过期凭据拒绝与匿名拒绝，且时间上跨过窗口边界
-        when: 按 caller、key_id、组合条件、outcome 查询列表与 CSV，并按 24h/1h/168h 与 tenant 查询 stats，或在 OpsView 展开调用轨迹面板
-        then: caller 过滤只返回该调用方轨迹且 summary/reconciliation 反映过滤范围；caller+key_id 组合无匹配返回空；超长 caller/key_id 400 INVALID_QUERY；CSV 行数/计数头与 caller 列一致；stats 24h 的 summary 与 by_caller/by_error 准确（未认证拒绝归 unauthenticated 且 key_id=null，top error 为对应拒绝错误码），1h 窗口排除窗口外历史调用，tenant 过滤仅统计该租户，空租户返回 0 与空数组；OpsView 轨迹面板自动拉取当前窗口 stats，展示 workload-trace-stats-* 摘要（窗口、调用方数、错误码数、前 4 调用方及主错、前 4 错误码），失败时独立显示 workload-trace-stats-error-* 不阻塞轨迹列表
-    links:
-      changes:
-        - wanxing-ai-native-cloud-infra
-
 history:
-  - version: 22
-    date: 2026-12-27
-    note: >-
-      Runtime Plane v19（调用方凭据批量吊销 + 租约管理员在线延长 + 调用轨迹按调用方筛选与调用方/错误码聚合）
-      上线并生产实测，新增 3 条故事并直接 ready：us-wx-caller-key-bulk-revoke、us-wx-lease-admin-extend、
-      us-wx-invocation-caller-insights（当前 53 条故事全部 ready）。批量吊销：POST /api/fleet/v1/workloads/:id/keys/revoke-all
-      （console 转发 POST /api/wanxing/v1/console/workloads/:id/keys/revoke-all）body 仅 reason 与 keep_key_id，非法/未知字段
-      400 INVALID_KEY_REQUEST + details，未知 workload 404 WORKLOAD_NOT_FOUND、keep 不存在/跨负载 404 KEY_NOT_FOUND、
-      keep 已吊销/过期 409 KEY_NOT_ACTIVE（status=revoked|expired）、已退役 409 WORKLOAD_RETIRED；只吊销 active 且非 keep 的凭据，
-      逐个写 key_revoked [bulk] 审计（actor console/service），返回 {workload_id, changed, revoked_count, key_ids, keys, kept_key_id}，
-      无 active 时 changed=false 不写审计。租约延长：POST /api/fleet/v1/leases/:id/extend（console 转发
-      POST /api/wanxing/v1/console/leases/:id/extend）ttl_ms 1000..300000 必填 + 单行 reason <=200，非法 400 INVALID_LEASE_EXTEND；
-      先清理到期租约，未知 404 LEASE_NOT_FOUND、非 active 409 LEASE_NOT_ACTIVE（error 带 lease）；target=max(原 expires_at, now+ttl_ms)，
-      不晚于原值 changed=false 不写审计，否则只更新 expires_at（保留 heartbeat_at/status）并写 lease_extended 审计（旧新到期 ISO、
-      holder/tenant/reason）。调用轨迹：list/export 新增 caller/key_id 精确筛选（200/100 字符上限，超长 400 INVALID_QUERY），
-      filters 含 caller/key_id，reconciliation.scope=filtered；新增 GET /api/fleet/v1/workloads/:id/invocations/stats?window_hours=1..168&tenant=
-      （console 同参代理），按 caller/caller_kind/key_id 分组 top20（total desc、caller asc、caller_kind asc、key_id asc）与
-      非空 error_code top20（count desc、error_code asc），返回 summary/by_caller_total/by_caller/by_error_total/by_error 与 window；
-      OpsView 新增凭据批量吊销表单（workload-keys-bulk-*）、租约延长秒数/按钮（lease-extend-secs-*、lease-extend-*）与轨迹调用方聚合摘要
-      （workload-trace-stats-*）。验证：新增 scripts/test-runtime-v19.mjs 3/3；test-wanxing-console.mjs 31/31；
-      wanxing-web test 188/188 + npm run build 通过（index-BqsRd8no.js / ConsoleView-mpuK8-DR.js）；根 npm test 652 tests
-      （649 pass / 3 skipped / 0 fail）；PostgreSQL 由 v15 旧 schema 基线启动 smoke 通过（/tmp/wx-v19-pg-smoke-result.json ok=true）。
-      证据：fd-wanxing@9662a22 推 origin/main；images run 52006708575 绿（test job 成功，三镜像 sha-9662a22；tag manifest 摘要
-      fleet-observer bc31d37ed414 / wanxing-facade 07f7a371cc87 / wanxing-web f67125a3ee74）；cheap9 以 /etc/tcr-relay/env 凭据
-      skopeo copy --all 回灌三镜像且 raw manifest 摘要一致；部署清单已同步推送；
-      集群 fd-prod fleet-observer/wanxing-facade/wanxing-web 均 rollout 为 sha-9662a22（1/1、1/1、2/2），公开站
-      index-BqsRd8no.js / ConsoleView-mpuK8-DR.js 16 个用户可见 marker 齐全；生产 live 实测 /tmp/wx-v19-live-result-9662a22.json
-      ok=true（批量吊销 revoked_count=2/key_ids 升序/kept 正确、被吊销 401 INVALID_CALLER_KEY、保留 200、二次 changed=false、
-      2 条 [bulk] 审计 actor=console、retired 409 WORKLOAD_RETIRED；租约 no-op changed=false 无审计、延长后 expires_at 前移且
-      heartbeat_at 不变、lease_extended 审计 actor=console、已释放/过期 409 LEASE_NOT_ACTIVE；caller=keep-b 过滤 total=3、
-      key_id=k1 过滤 total=1、组合 0、超长 400 INVALID_QUERY；CSV caller=keep-b 3 行 BOM/计数头/caller 列一致；stats 24h
-      total=7/ok=5/rejected=2、by_caller 4 组（keep-b 3 ok、unauthenticated invalid-key 2 rejected INVALID_CALLER_KEY、
-      runner-a/runner-c 各 1 ok）、by_error INVALID_CALLER_KEY×2；1h 相同、tenant 过滤 5 ok、空租户 0；window=0/169/abc 400、
-      未知 404）；临时 pod/svc wx-v19-hook 已删、port-forward 已停，清理后 online 2 / managed-infra 5 / webhooks 0 基线一致
   - version: 21
     date: 2026-12-27
     note: >-

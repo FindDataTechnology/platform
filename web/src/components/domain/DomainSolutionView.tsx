@@ -4,7 +4,7 @@
 // Pages own data loading, routing and the back link; this file owns the shape.
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { packLabels, cardEvidenceState, packHref, domainTrialPrompt, readVerdict, verdictView, employerAnchorKind, capabilityUsesRows, abilityRows, employerReadingStale, type Domain, type DomainCapability, type Surface } from "@/lib/domainsRender";
+import { packLabels, cardEvidenceState, packHref, domainTrialPrompt, readVerdict, verdictView, employerAnchorKind, capabilityUsesRows, employerReadingStale, type Domain, type DomainCapability, type Surface } from "@/lib/domainsRender";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SolutionOpsSection, type SolutionOpsPayload } from "./SolutionOpsSection";
@@ -399,7 +399,6 @@ export function DomainSolutionView({
   const pick = (z?: string, e?: string) => (zh ? z ?? "" : e || z || "");
   const faceLabel = (kind: string) => (FACE_KINDS.has(kind) ? t(`domainsPage.face.${kind}`) : kind);
   const dossier = d.dossier ?? null;
-  const abilities = abilityRows(d.abilities);
   const status = d.status ?? { kind: "internal", last_verified: null, time_to_try_sec: null };
   const cls = cardEvidenceState(d);
   const isAvailable = cls === "available";
@@ -580,45 +579,6 @@ export function DomainSolutionView({
                 {pick(dossier.uses_reason.zh, dossier.uses_reason.en)}
               </p>
             ) : null}
-          </Block>
-        ) : null}
-
-        {abilities.length ? (
-          <Block title={t("domainsPage.detail.abilities.title")} className="lg:col-span-7">
-            <ul className="space-y-4" data-testid="domain-abilities">
-              {abilities.map((a) => (
-                <li key={a.id} className="border-t border-border pt-4 first:border-t-0 first:pt-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-foreground">{pick(a.label, a.label_en)}</span>
-                    {a.audience ? (
-                      <span className="rounded border border-border px-1.5 py-0.5 font-mono text-[0.62rem] uppercase tracking-[0.08em] text-muted-foreground">
-                        {a.audience === "self-service" ? t("domainsPage.detail.abilities.selfService") : t("domainsPage.detail.abilities.professional")}
-                      </span>
-                    ) : null}
-                    {a.packId || a.pack ? (
-                      <a
-                        href={packHref(a.packId ?? "", surface)}
-                        target={surface === "app" ? undefined : "_blank"}
-                        rel="noopener noreferrer"
-                        className="ml-auto font-mono text-[0.68rem] text-primary no-underline hover:underline"
-                      >
-                        {a.pack ?? t("domainsPage.detail.abilities.pack")} ↗
-                      </a>
-                    ) : null}
-                  </div>
-                  {a.description || a.description_en ? (
-                    <p className="mt-1 text-[0.86rem] leading-6 text-muted-foreground">{pick(a.description, a.description_en)}</p>
-                  ) : null}
-                  {a.skills?.length ? (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {a.skills.map((s) => (
-                        <span key={s} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.68rem] text-muted-foreground">{s}</span>
-                      ))}
-                    </div>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
           </Block>
         ) : null}
 

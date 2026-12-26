@@ -44,17 +44,8 @@ export const DEFAULT_MEMORY_MCP_URL = "http://127.0.0.1:49375/mcp";
 // 传给 library stdio 子进程的环境变量白名单（dsh library 行的同构最小集）：
 // 数据目录钉住平台库（PLATFORM_DATA_DIR），LIBRARY_* 是边界/署名（LIBRARY_BOUND
 // 一旦出现即为「显式成员绑定」——只透传调用方进程里已存在的值，本模块不发明）。
-// 豆包 ACP helper 会清空子进程环境变量（只保留这里显式列出的项），所以 library
-// 启动必需的 PG 连接串也必须透传，否则 initialize 时 db.js 直接 PLATFORM_PG_REQUIRED
-// 退出，连带整个 session/new 的 MCP 启动失败。多个别名与 db.js 的读取顺序一致。
 const LIBRARY_ENV_PASSTHROUGH = Object.freeze([
   "PLATFORM_DATA_DIR",
-  "PLATFORM_PG_URI",
-  "PLATFORM_PG_URL",
-  "PG_URL",
-  "DAAS_DATABASE_URL",
-  "PG_DATABASE_URL",
-  "FD_OPEN_DATA_MCP_DATABASE_URL",
   "LIBRARY_BOUND",
   "LIBRARY_PROJECT_ID",
   "LIBRARY_COLLECTIONS",
