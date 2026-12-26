@@ -5,10 +5,15 @@
 appId: com.finddata.platform
 ---
 - launchApp
-- assertVisible: '.*工作|.*Work'
-- tapOn: '.*定时任务|.*Scheduled'
-- assertVisible: '.*定时任务|.*Scheduled'
-- tapOn: '.*资源库|.*Library'
-- assertVisible: '.*资源库|.*Library'
-- tapOn: '.*工作|.*Work'
-- assertVisible: '.*工作|.*Work'
+# Let the first frame settle on the work surface. Trailing `.*` on every tab
+# label is required on iOS: React Navigation exposes each tab's accessibility
+# label as "<label>, tab, <n> of <total>", so an anchored `.*Work` (no trailing
+# wildcard) passed the mode switch but never matched the bottom tab bar
+# (run 51943632647 failed at tapOn Scheduled after pairing/Work went green).
+- assertVisible: '.*工作.*|.*Work.*'
+- tapOn: '.*定时任务.*|.*Scheduled.*'
+- assertVisible: '.*定时任务.*|.*Scheduled.*'
+- tapOn: '.*资源库.*|.*Library.*'
+- assertVisible: '.*资源库.*|.*Library.*'
+- tapOn: '.*工作.*|.*Work.*'
+- assertVisible: '.*工作.*|.*Work.*'
