@@ -807,10 +807,20 @@ function fmtMetricValue(m, v = m && m.value) {
 function fmtMetricDelta(m, delta) {
   if (delta === null || delta === undefined || !Number.isFinite(Number(delta))) return "—";
   const n = Number(delta);
+  const unit = (m && m.unit) || "";
   const sign = n > 0 ? "+" : "";
-  if ((m && m.unit) === "ratio") return sign + (n * 100).toFixed(1) + "pp";
-  if (m && (m.unit === "count" || m.unit === "hours" || m.unit === "minutes")) return sign + n.toFixed(2);
-  return sign + n.toFixed(2);
+  if (unit === "ratio") return sign + (n * 100).toFixed(1) + "pp";
+  if (unit === "seconds") {
+    const abs = Math.abs(n);
+    if (abs >= 3600) return sign + (n / 3600).toFixed(2) + " h";
+    if (abs >= 60) return sign + (n / 60).toFixed(1) + " min";
+    return sign + n.toFixed(1) + " s";
+  }
+  if (unit === "hours") return sign + n.toFixed(2) + " h";
+  if (unit === "minutes") return sign + n.toFixed(2) + " min";
+  if (unit === "count") return sign + String(Math.round(n));
+  if (unit === "usd") return sign + "$" + n.toFixed(3);
+  return sign + n.toFixed(2) + (unit ? " " + unit : "");
 }
 function cmTag(text, cls) { return `<span class="cm-tag ${cls || ""}">${esc(text)}</span>`; }
 function cmSources(sc) {

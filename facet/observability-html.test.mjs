@@ -86,6 +86,8 @@ test("observability.html has the long-term collaboration metrics panel with snap
   // errors are explicit, never rendered as zero-valued metrics
   assert.match(HTML, /读取 \/api\/collab-metrics 失败：/);
   assert.match(HTML, /读取 \/api\/collab-metrics\/compare 失败：/);
+  assert.match(HTML, /if \(unit === "seconds"\) \{[\s\S]*abs >= 3600[\s\S]*\+ " h";[\s\S]*\+ " s";/);
+  assert.match(HTML, /if \(unit === "hours"\) return sign \+ n\.toFixed\(2\) \+ " h";/);
   assert.match(HTML, /口径不同：/);
   // missing values render as em-dash
   assert.match(HTML, /<span class="nullval">—<\/span>/);
