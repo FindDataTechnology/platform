@@ -37,6 +37,11 @@ import {
 } from "../lib/rbac-entry-issuer.js";
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+// Device-pairing doors authenticate themselves with a bind code / Ed25519
+// challenge signature (facet/pairing.js). Anonymous callers MUST be able to
+// reach them even under RBAC_IDENTITY_REQUIRE=1 — the route itself is the auth
+// boundary, and rejecting here breaks `facet publish` pairing.
+const SELF_AUTH_WRITE_PATHS = new Set(["/api/app/challenge", "/api/app/login", "/api/app/pair"]);
 const METHOD_ACTION = {
   GET: "read",
   HEAD: "read",
@@ -455,7 +460,8 @@ export function rbacMiddleware({
   resolveUser,
   store,
   channel = "facet-api",
-  shouldCheck = (req) => WRITE_METHODS.has(req.method) && !req.path.startsWith("/api/rbac"),
+  shouldCheck = (req) =>
+    WRITE_METHODS.has(req.method) && !req.path.startsWith("/api/rbac") && !SELF_AUTH_WRITE_PATHS.has(req.path),
   onError = null,
   // 策略读面是热路径：DB 抖动不能把每个写请求拖成 5s 等待。超时即熔断 30s，
   // 期间按空策略集走默认档（并如实写进 reason），恢复后自动再试。
