@@ -20,7 +20,7 @@
 # 每条故事保持 status=ready 且暂不挂 change，Goal Loop 扫描即可作为自迭代候选。
 
 schema: product-blueprint/v1
-version: 15
+version: 16
 updated: 2026-12-26
 
 vision: >-
@@ -751,6 +751,76 @@ user_stories:
         when: 运行 node --test test/acp-session-continuity.test.mjs test/runtime-closure-pg.test.mjs
         then: 原生恢复降级时 turn 结果与运行执行审计带 resumeDegraded=true 与 resumeError；重试失败回合不被误记为 completed；重启后的 systemPrompt 含上次检查点摘要与输出摘要，标明降级时不得假装从未执行
 
+  - id: us-collab-capability-precipitation
+    title: 能力候选自主沉淀、复用优先判重与显式晋升闭环
+    as_a: r-agent
+    i_want: 运行时成功回合把未绑定账本的 atom 与结构化 capabilityProposals 自动沉淀为带 runtime-turn/runtime-assembly 证据的能力候选，按既有 ready/draft 能力给出 reuse/merge/adopt 建议并对重复观测幂等累积证据，且只在显式 promote 且通过 contract/tests/sourceRefs 校验后才晋升为 ready 能力
+    so_that: 规范驱动 Harness 能从每次真实迭代里自主沉淀可复用能力而不是每轮重新生成；同时保持 AI 只能提议、账本 ready 必须由真实契约与测试证据把关，避免能力库被低质候选污染
+    status: ready
+    roles:
+      - r-agent
+      - r-operator
+      - r-enterprise-admin
+    harness_contract:
+      required_capabilities:
+        - cap.capability-candidate-core
+        - cap.capability-candidate-store
+        - cap.capability-candidate-runtime-hook
+        - cap.capability-candidate-surface
+      boundaries:
+        - 自动沉淀只产生 proposed 候选，绝不自动写 ready；晋升必须显式调用 promote 并通过 normalizeCapability 的 contract/tests/sourceRefs 校验，缺一即 fail-closed
+        - 候选身份由 tenantId+projectId+kind+归一化 name 确定性生成；重复观测幂等合并 evidenceRefs/sourceRefs/tests/tags，不重复建行，不改变已 promoted/rejected 决策
+        - 候选提议前必须在同租户 ready 能力账本上做 reuse-first 判重：高相似或精确匹配给出 recommendation=reuse 与 ledgerMatches，同名 draft/deprecated 给出 merge，其余 adopt
+        - 运行时只在成功回合后沉淀候选（unbound atom + result.capabilityProposals），证据 ref 至少含 runtime-turn:<turnKey> 与 runtime-assembly:<assemblyId>；失败/幂等重放回合不重复沉淀
+        - 复用共享 PostgreSQL facet 库 harness_capability_candidates 表，tenant/project 隔离，HTTP/CLI 跨租户 fail-closed
+      legacy_touchpoints:
+        - id: legacy-capability-ledger
+          path: lib/capability-ledger.js
+          risk: 既有能力规范化/复用事件/排序/审计不能回归；候选晋升复用同一 normalizeCapability ready 校验，不新增第二套 ready 规则
+        - id: legacy-harness-layer-store
+          path: lib/harness-layer-store.js
+          risk: 既有能力账本/记忆/交互/运行审计表与查询行为不变；只新增 harness_capability_candidates 与候选方法
+        - id: legacy-work-session-runtime-audit
+          path: facet/cli/work-session.mjs
+          risk: 既有 runtimeAssembly/检查点/幂等/租约/fork 行为不变；候选沉淀只发生在成功回合且失败不阻断成功结果，仅把摘要写入 runtimeAudit/execution metadata
+        - id: legacy-harness-routes
+          path: facet/harness-routes.js
+          risk: 既有 /api/harness/* 路由与错误语义不变；只追加 capability-candidates 路由与 overview.capabilityCandidates
+        - id: legacy-spec-cli
+          path: facet/cli/spec-commands.mjs
+          risk: 既有 capability list/register/reuse/audit 子命令输出兼容；只追加 candidates/candidate/propose/promote/reject
+        - id: legacy-observability-harness
+          path: facet/web/public/observability.html
+          risk: 既有 #harness-layer 面板与无数据降级渲染不变；只追加能力候选 pill/卡片/表格
+      invariants:
+        - id: inv-candidate-never-auto-ready
+          text: 自动沉淀与 HTTP/CLI propose 只能创建/更新 proposed 候选，禁止直接写 ready；promote 必须经过 contract/tests/sourceRefs 校验（缺失返回 CAPABILITY_*_MISSING），被拒/已晋升候选不得被误晋升或误拒绝
+        - id: inv-candidate-dedupe-and-reuse-first
+          text: 同一 tenant+project+kind+name 的候选必须幂等合并并累积去重后的 evidenceRefs；判重必须在 ready 账本上输出 ledgerMatches 与 reuse/merge/adopt 建议，重复观测不产生第二行
+        - id: inv-candidate-evidence-trail
+          text: 运行时自动沉淀的每个候选必须可追溯到 runtime-turn:<turnKey> 与 runtime-assembly:<assemblyId>（以及可选 changeId/taskId/sessionId），候选与晋升能力 metadata 保留 candidateId 与 evidenceRefs
+        - id: inv-candidate-tenant-isolation
+          text: 候选读写/晋升/拒绝按 tenant/project 隔离，未认证 401、跨租户 403；PG 不可用时显式报错，不静默返回空结果冒充 0
+      non_goals:
+        - 本轮不做自动晋升或自动修改既有 ready 能力内容（必须显式 promote/人工或受控自动化）
+        - 不引入独立数据库/SQLite 或第二套能力注册表
+    links:
+      changes:
+        - facet-capability-precipitation
+    acceptance:
+      - id: ac-capability-candidate-propose-dedupe
+        given: runtime assembly 中未绑定账本的 atom 与 turn result 中结构化 capabilityProposals，以及已有 ready/draft 能力账本
+        when: 运行 node --test test/capability-precipitation.test.mjs test/capability-precipitation-pg.test.mjs 并执行真实 work-session 成功回合
+        then: 成功回合自动产生带 runtime-turn/runtime-assembly 证据的 proposed 候选；重复观测只合并证据不新增行；已有 ready 相似能力给出 reuse + ledgerMatches，同名 draft 给出 merge，其余 adopt；kind/name/evidence 非法 fail-closed；失败/幂等重放回合不新增候选
+      - id: ac-capability-candidate-promote-reject
+        given: 带 contract/sourceRefs 但缺 tests 的候选、带完整证据的候选与被拒候选
+        when: 运行 node --test test/capability-precipitation-pg.test.mjs，调用 store/HTTP/CLI promote 与 reject
+        then: 缺 tests/sourceRefs/contract 的晋升分别报 CAPABILITY_TESTS_MISSING/CAPABILITY_SOURCE_MISSING/CAPABILITY_CONTRACT_MISSING；完整候选显式 promote 后候选 status=promoted 且账本出现 ready 能力（metadata 保留 candidateId 与 evidenceRefs）；重复 promote 幂等 alreadyPromoted=true；被拒候选 status=rejected 且再晋升报 CAPABILITY_CANDIDATE_REJECTED；已晋升候选拒绝报 CAPABILITY_CANDIDATE_ALREADY_PROMOTED
+      - id: ac-capability-candidate-surface
+        given: 真实共享 PG facet 库与已启动 Harness HTTP 路由、CLI 与 observability 看板
+        when: 运行 node --test test/capability-precipitation-pg.test.mjs facet/observability-html.test.mjs，并调用 HTTP/CLI/overview 读面
+        then: 匿名访问 401、跨租户候选详情 403；POST 提议首次 201、重复 200 duplicate=true；GET 列表与 audit 返回 proposed/promoted/rejected 计数；overview.capabilityCandidates 与看板能力候选 pill/卡片/表格真实展示；CLI candidates/propose/promote/reject 输出 JSON 与 PG 一致；runtime execution metadata 与检查点 state 记录 capabilityCandidates 摘要/ID
+
 history:
   - version: 1
     date: 2026-12-26
@@ -798,3 +868,6 @@ history:
   - version: 15
     date: 2026-12-26
     note: 新增第十九条故事 us-collab-runtime-enforcement-closure 并挂载 change facet-runtime-enforcement-closure。落地运行时沙箱强制（macOS sandbox-exec 越界写拒绝 + env 凭证过滤，网络仍只审计）、能力 atom ledgerId 绑定 ready 能力账本并自动幂等记复用、每回合运行执行审计/持久检查点、同 goal 并发租约与确定性 fork lane、完成回合幂等重放且异常失败不记 completed、原生恢复降级 resumeDegraded 与检查点兜底，以及 HTTP/CLI/看板 executions/checkpoints/leases/turns 读面。
+  - version: 16
+    date: 2026-12-26
+    note: 新增第二十条故事 us-collab-capability-precipitation 并挂载 change facet-capability-precipitation。落地能力自主沉淀闭环：runtime 成功回合自动从 unbound atom 与 result.capabilityProposals 沉淀 proposed 候选（带 runtime-turn/runtime-assembly 证据）、按 ready/draft 账本 reuse-first 判重并幂等合并证据、显式 promote 经 contract/tests/sourceRefs 校验后晋升 ready（拒绝/已晋升不可误改）、PG harness_capability_candidates 与 HTTP/CLI/overview/看板能力候选读面。

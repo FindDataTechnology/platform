@@ -131,3 +131,25 @@ node scripts/probe-acp-session-load.mjs
 - 扩展：`test/harness-runtime-pg.test.mjs`（HTTP/CLI 运行审计读面，2 项）、`facet/observability-html.test.mjs`（7 项）；`test/acp-session-continuity.test.mjs`（3 项）。
 - 手工作为真实探针：`node scripts/probe-acp-sandbox.mjs`、`node scripts/probe-acp-session-load.mjs`。
 - 契约：`node scripts/tide-audit-contract.mjs --blueprint long-term-collaboration --ledger --strict` → `ok:true, openGateFailures:0, archivedDebt:0`；能力种子 `node scripts/seed-harness-capabilities.mjs --json` → 20 个能力全部 ready（tenant `default`），新增 4 个复用事件。
+
+## 6. 第三轮收口：能力自主沉淀闭环（`capability-candidate/1`，2026-12-26）
+
+### 6.1 候选核心与复用优先判重
+
+- `lib/capability-precipitation.js`：候选身份 `cand:<sha256(tenant|project|kind|name)[:16]>`；kind/name/evidenceRef 校验 fail-closed；`planCapabilityCandidateProposal` 在 ready 账本上输出 `ledgerMatches` 与 `recommendation`（精确/高相似 ready→`reuse`，同名 draft/deprecated→`merge`，其余→`adopt`）；重复观测幂等合并去重证据，保留 promoted/rejected 决策；`buildPromotedCapability` 直接复用账本 `normalizeCapability` 校验 contract/tests/sourceRefs。
+- `extractUnboundCapabilityProposals` 从 runtime assembly 的 `persistentLayers.capability.ledger.unbound` 提取候选；`extractRuntimeResultProposals` 从 turn result 的 `capabilityProposals`/`capabilityCandidates` 提取结构化提议（非法条目进 errors 不中断回合）。
+
+### 6.2 PG 候选队列与显式晋升
+
+- 共享 PG `facet` 新增 `harness_capability_candidates`；store 方法 `proposeCapabilityCandidate`（幂等 upsert + 判重）、`getCapabilityCandidate`、`listCapabilityCandidates`（tenant/project/status/kind/recommendation 过滤）、`promoteCapabilityCandidate`（校验后原子写 ledger ready + 候选 promoted，重复 promote 幂等 `alreadyPromoted`，metadata 保留 candidateId/evidenceRefs）、`rejectCapabilityCandidate`（保留 rejectionReason/操作者，已晋升拒绝报错）、`capabilityCandidateAudit`（`capability-candidate-audit/1`：proposed/promoted/rejected、byKind、byRecommendation、evidenceCoverage/promotionRate）。
+
+### 6.3 运行时成功回合自动沉淀
+
+- `facet/cli/work-session.mjs` `attachRuntimeLifecycle` 在成功回合写入时调用 `collectRuntimeCapabilityCandidates`：把 assembly unbound 提案与 result 结构化提案合并后按 tenant/project 提议，证据加入 `runtime-turn:<turnKey>` 与 `runtime-assembly:<assemblyId>`；摘要写入 `runtimeAudit.capabilityCandidates`、execution metadata 与 checkpoint `state.capabilityCandidateIds`。候选沉淀全程 best-effort，不阻断成功回合；幂等重放/失败回合不重复沉淀。
+
+### 6.4 可见面与测试
+
+- HTTP：`GET/POST /api/harness/capability-candidates`、`GET /:id`、`POST /:id/promote`、`POST /:id/reject`；overview 增 `capabilityCandidates`（total/proposed/promoted/rejected/byRecommendation/recent/audit）；未认证 401、跨租户 403；缺失/被拒/已晋升错误码映射 404/409/400。
+- CLI：`facet spec capability candidates [--status --kind --project]`、`candidate --id`、`propose --file/--kind/--name/--contract/--evidence/--source_refs`、`promote --id --file/--capability_id/--contract/--tests/--source_refs`、`reject --id --reason`。
+- 看板：`observability.html#harness-layer` 新增能力候选 pill（proposed/total）、卡片（已晋升/复用建议/采纳建议）、表格（候选/种类名称来源/复用推荐与匹配/证据/状态/更新时间）。
+- 测试：`node --test test/capability-precipitation.test.mjs test/capability-precipitation-pg.test.mjs facet/observability-html.test.mjs`；真实运行树冒烟与截图见 `capability-precipitation-board.png`。

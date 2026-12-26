@@ -13,7 +13,7 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 14
+version: 15
 updated: 2026-12-26
 
 vision: >-
@@ -657,7 +657,137 @@ user_stories:
       changes:
         - wanxing-ai-native-cloud-infra
 
+  - id: us-wx-alert-delivery-retry
+    title: 告警投递重试、死信与手动重放
+    as_a: 平台运营 / 值班负责人
+    i_want: 告警 webhook 投递失败时自动按退避阶梯重试、耗尽后进入死信，并能对死信手动重放
+    so_that: 外部通知端点的短暂故障不丢告警，坏地址不会无限重试，且每次尝试与重放都可追溯
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-adr-1
+        given: 一个启用的告警 webhook 且目标首次返回非 2xx 或超时
+        when: 执行 alert-webhooks dispatch（手动或 60s 定时扫描）
+        then: 首次失败落一条 state=retrying 的尝试行（attempt_number=1、max_attempts=4、next_attempt_at=当前+60s，job_id=首条 id），请求头带 x-wanxing-delivery=job id 与 x-wanxing-attempt=N；到期重试按 60s/120s/240s 指数退避（封顶 1h），前序失败行状态转 superseded，第 4 次仍失败转 dead_letter 并记 dead_lettered_at；dispatch 摘要新增 retried/retry_delivered/retry_failed/dead_lettered，重试成功刷新冷却抑制同 key 新告警，webhook 被删/禁用时到期重试标 dead_letter（error=webhook_removed）；deliveries 返回 summary{total,delivered,retrying,dead_letter,superseded} 且每行在原始 status=delivered|failed 外派生 state
+      - id: acc-wx-adr-2
+        given: 存在一条最终 dead_letter（或旧版无重试调度的 failed）投递
+        when: 调用 POST /api/fleet/v1/alert-deliveries/:id/replay（或控制台门禁 POST /api/wanxing/v1/console/alert-deliveries/:id/replay，归属 console actor）
+        then: 创建全新 job id 并重签 payload（id=新 job、replayed_from=原 job），新投递行 replay_of=原 job，返回 {replayed_from, delivery}，目标 2xx 即 delivered、失败重新进入重试阶梯；已送达、重试中或历史 superseded 尝试分别 409 ALERT_DELIVERY_NOT_REPLAYABLE / 409 ALERT_DELIVERY_RETRY_PENDING / 409 ALERT_DELIVERY_NOT_REPLAYABLE，未知交付 404 ALERT_DELIVERY_NOT_FOUND；SQLite/PG 幂等迁移 runtime_alert_deliveries 新列与 retry 索引；OpsView 投递记录按 state 显示送达/重试中/死信/历史尝试、第 attempt/max 次、下次重试时间与 replay_of，仅死信行提供「手动重放」按钮；契约与 docs/runtime-plane.md §2.11 同步
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-canary-rollout
+    title: 工作负载灰度发布与自动回滚
+    as_a: 平台运营 / 发布负责人
+    i_want: 把新版本按权重灰度给部分调用方，验证后提升或中止，并在候选健康或 SLA 变差时自动回滚
+    so_that: 新版本上线风险可控、分流确定可复现，坏版本不需要人工盯守就能回退到稳定版本
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-cr-1
+        given: 一个 online workload 已发布稳定版本与候选版本
+        when: 调用 POST /api/fleet/v1/workloads/:id/rollout（或 console gate POST /api/wanxing/v1/console/workloads/:id/rollout）启动灰度，并读取 GET /api/fleet/v1/workloads/:id/rollout 或 workload/versions 视图
+        then: 新表 runtime_workload_rollouts 记录 stable_version/candidate_version/weight_percent(整数 1..99)/status/reason/审计人；未 pin 且未显式传 x-wanxing-version 的入口按 sha256(workload_id:tenant:holder) 前 4 字节映射权重稳定分桶（同一 tenant+holder 在灰度期粘住同一版本），响应头带 X-Wanxing-Rollout=stable|candidate、X-Wanxing-Rollout-Id 与 X-Wanxing-Version；显式 x-wanxing-version 或 pin 凭据绕过灰度；校验失败分别 400 INVALID_ROLLOUT、404 VERSION_NOT_FOUND、409 VERSION_RETIRED / ROLLOUT_SAME_VERSION / ROLLOUT_ACTIVE；灰度活动期间禁止发布或激活其它版本（ROLLOUT_ACTIVE）与退役候选（VERSION_IN_ROLLOUT）；workload 视图与 versions 返回 rollout，rollout 读面带 candidate_health 与候选 24h candidate_sla_window
+      - id: acc-wx-cr-2
+        given: 存在活跃灰度，或候选版本出现健康/SLA 异常
+        when: 调用 promote/abort 接口（控制台 POST .../rollout/promote|abort）或入口调用完成/健康探测触发评估
+        then: promote 把 active_version 切到候选并结束灰度 status=promoted（previous_version/active_version 返回）；abort 保持稳定版本并结束 status=aborted；分别写 rollout_started/promoted/aborted 审计（console 操作为 console、自动回滚为 system）；候选版本被退役/删除、候选健康探测为 unhealthy/unreachable、或声明了数值型 sla_target 且候选近 24h calls>0 且 availability<sla_target 时自动中止（auto_aborted=true、ended_by=system、end_reason 以 auto (<source>) 前缀开头），未声明 sla_target 或无调用绝不推断；OpsView 版本表下方新增灰度面板（workload-rollout-panel/candidate/weight/reason/start/promote/abort/history，展示候选健康与候选 24h SLA）；SQLite/PG 幂等建表；契约与 docs/runtime-plane.md §2.11 同步
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-managed-infra-thresholds
+    title: 被管基础设施 SLA / 成本阈值告警
+    as_a: 平台运营 / 基础设施原主
+    i_want: 为被管基础设施声明 SLA 下限与成本上限阈值，在越界时收到可签名的告警，并在恢复后自动停止告警
+    so_that: 被管 AI 原生基础设施的可用性与花费越界能被及时发现，且只在有可靠读数时告警，绝不凭空推断
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-mit-1
+        given: 被管对象声明可选 thresholds（sla_min_availability ∈ (0,1] 需 endpoints.sla；cost_max_usd > 0 需 endpoints.cost；cost_period ∈ day|month|total 默认 day 且需 cost_max_usd）
+        when: 注册/重指向对象并读取对象视图或快照
+        then: 非法阈值（缺对应端点/范围错误/未知字段）400 并返回 details；thresholds 持久化到 managed_infra_objects.thresholds_json（SQLite/PG 幂等迁移）；对象视图返回 thresholds 与 threshold_status（sla/cost 各自 declared/threshold/value/state=not_declared|no_data|ok|breached/reason）；仅已声明且对应读数 state=ok 且字段合法时判定 breach（SLA 取 data.availability 0..1 与 threshold 比较，成本取 data.cost_usd>=0，带 period 时须等于声明周期，否则 no_data period_mismatch:<p>；缺字段 no_data invalid_reading_missing_*）；未声明/未探测/非 ok/非法读数一律不 breached；contracts/managed-infra.v1.json 升 rev 4，docs/managed-infra-plane.md 与 docs/runtime-plane.md §2.11 同步
+      - id: acc-wx-mit-2
+        given: 被管对象 threshold_status 中 sla 或 cost 为 breached，且存在显式订阅新事件的 webhook
+        when: 执行告警扫描 dispatch
+        then: 生成 managed_sla_breach（alert_key=managed_sla_breach:<id>，payload 带 availability/threshold）或 managed_cost_threshold（alert_key=managed_cost_threshold:<id>:<period>，payload 带 cost_usd/threshold_usd/period）事件；alerts.events 扩为 budget|managed_infra|workload_health|sla_breach|managed_sla_breach|managed_cost_threshold 且默认订阅仍为 budget+managed_infra；复用 HMAC 签名、冷却、静默与重试/死信/重放链路；读数恢复后不再产生告警；OpsView 登记表单新增 managed-infra-threshold-sla/-cost/-period 输入、对象行展示 managed-infra-thresholds-<id> 评估状态，Webhook 事件勾选与告警静默事件下拉新增两项
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
 history:
+  - version: 15
+    date: 2026-12-26
+    note: >-
+      Runtime Plane v12（告警投递重试/死信/手动重放 + 工作负载灰度发布/提升/中止/自动回滚 + 被管基础设施 SLA/成本阈值告警）
+      上线并生产实测，新增 3 条故事并直接 ready：us-wx-alert-delivery-retry、us-wx-canary-rollout、us-wx-managed-infra-thresholds。
+      交付重试：runtime_alert_deliveries 新增 job_id/attempt_number(默认1)/max_attempts(默认4)/retry_state/next_attempt_at/
+      dead_lettered_at/replay_of 与 (retry_state,next_attempt_at) 索引，失败 attempt<4 按 60s/120s/240s 指数退避（封顶 1h），
+      第 4 次失败转 dead_letter，前序失败行派生 superseded；deliveries.summary 为
+      {total,delivered,retrying,dead_letter,superseded}，每次尝试共享 job_id 并带 x-wanxing-delivery=job_id 与
+      x-wanxing-attempt=n；POST /api/fleet/v1/alert-deliveries/:id/replay（console gate POST
+      /api/wanxing/v1/console/alert-deliveries/:id/replay 归属 console actor）仅最终死信可重放，新 job id、payload
+      replayed_from=原job、新行 replay_of=原job，重试中 409 ALERT_DELIVERY_RETRY_PENDING、已送达/历史 superseded 409
+      ALERT_DELIVERY_NOT_REPLAYABLE、未知 404 ALERT_DELIVERY_NOT_FOUND；dispatchAll 先处理到期重试再扫新告警并新增
+      retried/retry_delivered/retry_failed/dead_lettered 摘要，重试成功刷新冷却，webhook 被删/禁用时到期重试标
+      dead_letter（error=webhook_removed）；OpsView 投递记录显示送达/重试中/死信/历史尝试、attempt/max、下次重试与
+      replay_of，仅死信行「手动重放」。灰度发布：新表 runtime_workload_rollouts，GET/POST
+      /api/fleet/v1/workloads/:id/rollout 与 POST .../rollout/promote|abort（console 全量转发），权重整数 1..99，校验 400
+      INVALID_ROLLOUT / 404 VERSION_NOT_FOUND / 409 VERSION_RETIRED / ROLLOUT_SAME_VERSION / ROLLOUT_ACTIVE /
+      ROLLOUT_NOT_ACTIVE / VERSION_IN_ROLLOUT；入口按 sha256(workload_id:tenant:holder) 前 4 字节映射权重分桶（同
+      tenant+holder 粘滞），响应与上游带 X-Wanxing-Rollout=stable|candidate、X-Wanxing-Rollout-Id 与
+      X-Wanxing-Version，pin 凭据或显式 x-wanxing-version 绕过；promote 切 active_version 到候选，abort 保持稳定版本；
+      审计 rollout_started/rollout_promoted/rollout_aborted（console 操作 actor=console，自动回滚 actor=system）；
+      候选退役/缺失、候选健康 unhealthy/unreachable、或声明数值 sla_target 且候选近 24h calls>0 且 availability<sla_target
+      时自动中止（auto_aborted=true、end_reason 以 auto (<source>) 前缀开头），无 sla_target 或无调用不推断；probe 同时探
+      stable 与候选健康，workloads 视图含 rollout，读面带 candidate_health 与候选 24h candidate_sla_window；OpsView 版本表
+      下方灰度面板支持启动/提升/中止/历史与候选健康/SLA 展示。被管阈值：managed-infra.v1.json 升 x-contract-rev 4，可选
+      thresholds（sla_min_availability∈(0,1] 需 endpoints.sla；cost_max_usd>0 需 endpoints.cost；cost_period∈day|month|total
+      默认 day 需 cost_max_usd；未知字段报错），存 managed_infra_objects.thresholds_json（SQLite/PG 幂等加列）；
+      threshold_status 仅 declared + 读数 state=ok + 合法数值才 breached（SLA < 阈值；成本 > 阈值且读数 period 若带则须等于
+      声明周期，否则 no_data period_mismatch；缺字段 invalid_reading_missing_*；未声明/未探测/非 ok 不告警）；新告警事件
+      managed_sla_breach（key managed_sla_breach:<id>，payload availability/threshold）与 managed_cost_threshold（key
+      managed_cost_threshold:<id>:<period>，payload cost_usd/threshold_usd/period），alerts.events 扩为 6 项且默认仍
+      budget+managed_infra，复用签名/冷却/静默/重试/死信/重放链；OpsView 登记表单阈值输入、对象行 threshold_status 展示、
+      Webhook 事件与静默事件新增两项。生产实测（fd-wanxing@d7d5f21，随后现场发现并修复 d7d5f21 重放丢失 alert 载荷的真实缺陷
+      → 337426e：replayDelivery 改为读取映射行 payload，补回归断言；tests run 51956131407 绿；images run 51956775722 绿：
+      observer digest ca7633992fd7、facade 17bde238f183，web 内容未变沿用 sha-d7d5f21/8209785add3e；ccr 两镜像 OCI index
+      存在；部署仓 61812f31..9cc109a3 合并 gitee 独有提交后推 github+gitee；ArgoCD rev 9cc109a3 Synced Healthy，三 deploy
+      为 observer/facade sha-337426e、web sha-d7d5f21，1/1、1/1、2/2）：contract 含 alert_delivery 新字段/四态、retry 策略、
+      rollout routing 与错误码；基线 online 2（facet-runtime/fd-mcp-gateway）、managed-infra 5、webhooks 0；wx-v12-live 结果
+      /tmp/wx-v12-live-result-337426e.json ok=true——重试：webhook wxwh_01MASASBGFD88D0C53469ACDBB job
+      wxad_01MASASBQY61D3F9BC091616A0 4 次实际 HTTP（500）attempts 1..4，状态 superseded×3+dead_letter，等待 431526ms，
+      请求头 attempts=[1,2,3,4]/delivery=job/signature 全部校验，summary total=4/delivered=0/retrying=0/dead_letter=1/
+      superseded=3，retrying 重放 409 ALERT_DELIVERY_RETRY_PENDING、历史行重放 409 ALERT_DELIVERY_NOT_REPLAYABLE；死信行
+      wxad_01MASB6B00E48EA816B2BB5B75 重放 200，新 job wxad_01MASB6EWRA34A606D6EE92EEA delivered、replay_of=原 job、
+      attempt=1、签名校验通过且重放 payload 保留原 alert（script 断言 alert.id=webhook id、scope=test），重复重放 409
+      ALERT_DELIVERY_NOT_REPLAYABLE、未知 404 ALERT_DELIVERY_NOT_FOUND；灰度：wx-v12-canary-my4ht2xb 发布 v2 后稳定 v1，
+      启动 50% 灰度 wxro_01MASASCVHD571530955BC147C，24 holders 分桶 candidate 10 / stable 14，显式版本绕过走 v1，
+      读面返回活动 rollout，promote previous=v1→active=v2 ended_by=console，第二次 start 后 abort status=aborted
+      active_after=v2，历史 [aborted,promoted]，审计 started=2/promoted=1/aborted=1 全 actor=console，发布/退役/重复 promote
+      守卫分别返回 ROLLOUT_ACTIVE / VERSION_IN_ROLLOUT / ROLLOUT_NOT_ACTIVE；自动回滚：wx-v12-auto-my4ht2xb 候选不可达时
+      probe 自动中止 reason「auto (probe): candidate health unreachable: fetch failed」actor=system，另一轮显式调用候选失败
+      触发 entry 自动中止 reason「auto (entry): candidate 24h SLA 0 below target 0.99 (0/1 ok)」actor=system，active_version
+      保持 v1、系统审计 2 条；被管阈值：wx-v12-managed-my4ht2xb 注册 thresholds{sla_min_availability:0.99,cost_max_usd:50,
+      cost_period:day} 初始 sla/cost threshold_status 均 no_data(not_probed_yet)，probe healthy 后 sla breached(value=0.95)、
+      cost breached(value=60)，snapshot 与 board summary sla_reported=1/cost_reported=1，dispatch attempted=2/delivered=2/
+      evaluated=4，投递事件 managed_cost_threshold:wx-v12-managed-my4ht2xb:day（cost_usd=60/threshold_usd=50/period=day）与
+      managed_sla_breach:wx-v12-managed-my4ht2xb（availability=0.95/threshold=0.99），owner /hook 实际收到 2 次且 HMAC 校验通过，
+      冷却再 dispatch attempted=0/skipped=2，owner 切 ok 后 probe threshold_status 均 ok，dispatch attempted=0、owner 无新增命中；
+      公开站 https://wanxing.finddatatech.cloud/ 200，assets/index-CEhINcJu.js 与 /assets/ConsoleView-D99LyTJK.js 200，bundle 含
+      workload-rollout-panel-/-candidate-/-weight-/-promote-/-abort-/-history-、alert-delivery-state-、alert-delivery-replay-、
+      历史尝试、手动重放、managed-infra-threshold-sla/-cost/-period、managed-infra-thresholds-、managed-sla-breach、
+      managed-cost-threshold；清理后 webhooks 0、workloads online 2/retired 37、managed-infra 5（healthy 3/unknown 2，
+      sla_reported=0/cost_reported=0），临时 pod/svc wx-v12-hook、wx-v12-owner 已删除。测试：root npm test 624 tests/621
+      pass/0 fail/3 skipped；test-runtime-v12 4/4（含重放保留 alert 回归断言）；test-wanxing-console 24/24；wanxing-web
+      181/181 + build 通过；PG pre-v12 旧库迁移 smoke 通过（wx_v12_smoke：新表/7 新列/thresholds 列自动迁移，重试死信重放、
+      canary 分桶 cand=16/stable=14 与两次自动回滚、托管阈值告警 delivered=2/cooldown_skipped=2）。详见 change tasks.md
+      4.23–4.24。
   - version: 14
     date: 2026-12-26
     note: >-

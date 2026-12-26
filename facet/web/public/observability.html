@@ -200,16 +200,18 @@
     <h2>规范驱动 Harness 层 <span class="pill">契约故事 <b id="hl-contract-stories">—</b></span>
       <span class="pill">open 契约失败 <b id="hl-open-failures">—</b></span>
       <span class="pill">ready 能力 <b id="hl-ready-caps">—</b></span>
+      <span class="pill">能力候选 <b id="hl-capability-candidates">—</b></span>
       <span class="pill">记忆卫生 <b id="hl-hygiene">—</b></span>
       <span class="pill">跨 harness 一致 <b id="hl-recall">—</b></span>
       <span class="pill">待处理交互 <b id="hl-interactions">—</b></span>
       <span class="pill">运行装配 <b id="hl-runtime-assemblies">—</b></span>
       <span class="pill">运行执行 <b id="hl-runtime-executions">—</b></span>
       <span class="pill">检查点 <b id="hl-runtime-checkpoints">—</b></span></h2>
-    <div class="sub">来源 <code>GET /api/harness/overview</code>（harness-contract-audit/1 · capability-ledger/1 · harness-memory-contract/1 · perspective-ledger/1 · runtime-assembly/1）：规范驱动契约审计、可复用能力账本、跨 harness 记忆卫生/写回回执/同源召回、结构化智能体交互、能力层+记忆层持久化后的运行时沙箱装配；读不到时显式报错，不伪造 0。</div>
+    <div class="sub">来源 <code>GET /api/harness/overview</code>（harness-contract-audit/1 · capability-ledger/1 · capability-candidate/1 · harness-memory-contract/1 · perspective-ledger/1 · runtime-assembly/1）：规范驱动契约审计、可复用能力账本、AI 沉淀的能力候选（复用优先判重→显式晋升）、跨 harness 记忆卫生/写回回执/同源召回、结构化智能体交互、能力层+记忆层持久化后的运行时沙箱装配；读不到时显式报错，不伪造 0。</div>
     <div class="cards" id="harnessCards"></div>
     <div id="harnessContractTable"></div>
     <div id="harnessCapsTable"></div>
+    <div id="harnessCapCandidateTable"></div>
     <div id="harnessMemoryTable"></div>
     <div id="harnessInteractionsTable"></div>
     <div id="harnessRuntimeTable"></div>
@@ -1192,10 +1194,10 @@ async function refreshCollabTrend() {
 }
 async function refreshHarnessLayer() {
   const errEl = $("harnesserr");
-  const pillIds = ["hl-contract-stories", "hl-open-failures", "hl-ready-caps", "hl-hygiene", "hl-recall", "hl-interactions", "hl-runtime-assemblies", "hl-runtime-executions", "hl-runtime-checkpoints"];
+  const pillIds = ["hl-contract-stories", "hl-open-failures", "hl-ready-caps", "hl-capability-candidates", "hl-hygiene", "hl-recall", "hl-interactions", "hl-runtime-assemblies", "hl-runtime-executions", "hl-runtime-checkpoints"];
   const reset = () => {
     for (const id of pillIds) { const el = $(id); if (el) el.textContent = "—"; }
-    for (const id of ["harnessCards", "harnessContractTable", "harnessCapsTable", "harnessMemoryTable", "harnessInteractionsTable", "harnessRuntimeTable", "harnessRuntimeExecTable", "harnessRuntimeCheckpointTable"]) {
+    for (const id of ["harnessCards", "harnessContractTable", "harnessCapsTable", "harnessCapCandidateTable", "harnessMemoryTable", "harnessInteractionsTable", "harnessRuntimeTable", "harnessRuntimeExecTable", "harnessRuntimeCheckpointTable"]) {
       const el = $(id); if (el) el.innerHTML = "";
     }
   };
@@ -1216,9 +1218,12 @@ async function refreshHarnessLayer() {
     const runtimeExec = r.runtimeExecutions || {};
     const runtimeCkpt = r.runtimeCheckpoints || {};
     const runtimeLease = r.runtimeLeases || {};
+    const capCand = r.capabilityCandidates || {};
+    const capCandAudit = capCand.audit || {};
     $("hl-contract-stories").textContent = cb.available === false ? "—" : String(cb.contractStories ?? "—");
     $("hl-open-failures").textContent = cb.available === false ? "—" : String(cb.openGateFailures ?? "—");
     $("hl-ready-caps").textContent = String(cap.ready ?? "—");
+    $("hl-capability-candidates").textContent = String(capCand.proposed ?? "—") + "/" + String(capCand.total ?? "—");
     $("hl-hygiene").textContent = board.available === false ? "—" : pct(board.hygieneScore);
     $("hl-recall").textContent = recall.available === false ? "—" : (recall.consistent ? "一致" : "不一致");
     $("hl-interactions").textContent = String(inter.open ?? "—");
@@ -1230,6 +1235,7 @@ async function refreshHarnessLayer() {
       card("open 契约失败", cb.available === false ? "—" : String(cb.openGateFailures ?? "—"), "change", cb.gateOk ? "good" : "bad"),
       card("能力账本", String(cap.ready ?? "—") + "/" + String(cap.total ?? "—"), "ready/total", cap.deprecated ? "warn" : ""),
       card("能力复用", pct(cap.reuseRate), String(cap.reuseEvents ?? "—") + " 次事件"),
+      card("能力候选（待评审）", String(capCand.proposed ?? "—") + " / " + String(capCand.total ?? "—"), "已晋升 " + String(capCand.promoted ?? "—") + " · 建议复用 " + String((capCand.byRecommendation || {}).reuse ?? "—") + " · 建议采纳 " + String((capCand.byRecommendation || {}).adopt ?? "—"), capCand.proposed ? "warn" : (capCand.total ? "good" : "")),
       card("记忆卫生", board.available === false ? "—" : pct(board.hygieneScore), "active " + (board.active ?? "—"), board.available === false ? "warn" : ""),
       card("写回回执覆盖", board.available === false ? "—" : pct(board.candidateReceiptCoverage), String(board.candidates ?? "—") + " 候选 / " + String(board.receipts ?? "—") + " 回执"),
       card("跨 harness 一致", recall.available === false ? "—" : (recall.consistent ? "一致" : "不一致"), String(recall.checked ?? "—") + " harness", recall.consistent ? "good" : "warn"),
@@ -1259,6 +1265,23 @@ async function refreshHarnessLayer() {
     } else {
       const top = caps.slice(0, 16);
       $("harnessCapsTable").innerHTML = `<div class="sub" style="margin-top:10px">可复用能力账本（按复用次数排序，显示 ${top.length}/${caps.length}）</div><div class="bp-wrap"><table class="bp-table"><thead><tr><th>能力</th><th>名称</th><th>种类</th><th>状态</th><th>复用次数</th></tr></thead><tbody>${top.map((c) => `<tr><td><b>${esc(c.id)}</b></td><td>${esc(c.name || "")}</td><td>${esc(c.kind || "—")}</td><td>${esc(c.status || "—")}</td><td>${Number(c.reuseCount) || 0}</td></tr>`).join("")}</tbody></table></div>`;
+    }
+    // Capability candidates: AI proposes with evidence, reuse-first, explicit promotion only.
+    const candRows = Array.isArray(capCand.recent) ? capCand.recent : [];
+    if (!candRows.length) {
+      $("harnessCapCandidateTable").innerHTML = `<div class="sub" style="margin-top:10px">能力候选（0 条 · runtime 成功回合自动沉淀 unbound/proposal 候选；使用 <code>facet spec capability propose/promote/reject</code>）</div>`;
+    } else {
+      const crows = candRows.slice(0, 12).map((c) => {
+        const matches = Array.isArray(c.ledgerMatches) ? c.ledgerMatches : (Array.isArray(c.ledger_matches) ? c.ledger_matches : []);
+        const evidence = Array.isArray(c.evidenceRefs) ? c.evidenceRefs : (Array.isArray(c.evidence_refs) ? c.evidence_refs : []);
+        const recTone = c.recommendation === "reuse" ? "good" : (c.recommendation === "merge" ? "warn" : "");
+        const statusTone = c.status === "promoted" ? "good" : (c.status === "rejected" ? "warn" : "");
+        const rejected = c.rejectionReason ? ` · ${esc(c.rejectionReason)}` : "";
+        const promoted = c.promotedCapabilityId ? `<br><small>→ ${esc(c.promotedCapabilityId)}</small>` : "";
+        const topMatch = matches.length ? `${esc(matches[0].id || "—")}${matches[0].score != null ? ` (${matches[0].score})` : ""}` : "—";
+        return `<tr><td><b>${esc(c.candidateId || "—")}</b><br><small>${esc(c.suggestedCapabilityId || "")}</small></td><td>${esc(c.kind || "—")} · ${esc(c.name || "—")}<br><small>${esc(c.sourceKind || c.source_kind || "manual")}${c.sourceRef || c.source_ref ? " · " + esc(c.sourceRef || c.source_ref) : ""}</small></td><td class="${recTone}">${esc(c.recommendation || "—")}<br><small>匹配 ${topMatch} · ${matches.length} 项</small></td><td>${evidence.length} 条<br><small>${esc(evidence.slice(0, 2).join("、") || "—")}</small></td><td class="${statusTone}">${esc(c.status || "—")}${promoted}${rejected}</td><td>${esc(c.updatedAt ? new Date(Number(c.updatedAt)).toLocaleString() : "—")}</td></tr>`;
+      }).join("");
+      $("harnessCapCandidateTable").innerHTML = `<div class="sub" style="margin-top:10px">能力候选（proposed ${capCandAudit.proposed ?? capCand.proposed ?? "—"} · promoted ${capCandAudit.promoted ?? capCand.promoted ?? "—"} · rejected ${capCandAudit.rejected ?? capCand.rejected ?? "—"}；自动沉淀只落到 proposed，晋升 ready 需 contract/tests/sourceRefs）</div><div class="bp-wrap"><table class="bp-table"><thead><tr><th>候选</th><th>种类 / 名称 / 来源</th><th>复用推荐</th><th>证据</th><th>状态</th><th>更新时间</th></tr></thead><tbody>${crows}</tbody></table></div>`;
     }
     // Memory health + cross-harness recall.
     const memRows = [];

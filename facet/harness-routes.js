@@ -51,6 +51,9 @@ function sendError(res, err) {
     HARNESS_CROSS_TENANT: 403,
     CAPABILITY_NOT_FOUND: 404,
     CAPABILITY_NOT_READY: 409,
+    CAPABILITY_CANDIDATE_NOT_FOUND: 404,
+    CAPABILITY_CANDIDATE_REJECTED: 409,
+    CAPABILITY_CANDIDATE_ALREADY_PROMOTED: 409,
     MEMORY_CANDIDATE_NOT_FOUND: 404,
     MEMORY_ENTRY_NOT_FOUND: 404,
     INTERACTION_NOT_FOUND: 404,
@@ -135,6 +138,10 @@ export function registerHarnessRoutes(
     "/api/harness/contract",
     "/api/harness/capabilities",
     "/api/harness/capabilities/reuse",
+    "/api/harness/capability-candidates",
+    "/api/harness/capability-candidates/:id",
+    "/api/harness/capability-candidates/:id/promote",
+    "/api/harness/capability-candidates/:id/reject",
     "/api/harness/memory/candidates",
     "/api/harness/memory/entries",
     "/api/harness/memory/entries/:id/feedback",
@@ -274,6 +281,8 @@ export function registerHarnessRoutes(
       let runtimeExecutions = [];
       let runtimeCheckpoints = [];
       let runtimeLeases = [];
+      let capabilityCandidates = [];
+      let capabilityCandidateAudit = null;
       try {
         runtimeAssemblies = await store.listRuntimeAssemblies({ tenantId, projectId, limit: 20 });
       } catch { runtimeAssemblies = []; }
@@ -286,6 +295,10 @@ export function registerHarnessRoutes(
       try {
         runtimeLeases = await store.listRuntimeLeases({ tenantId, limit: 20 });
       } catch { runtimeLeases = []; }
+      try {
+        capabilityCandidates = await store.listCapabilityCandidates({ tenantId, projectId, limit: 20 });
+        capabilityCandidateAudit = await store.capabilityCandidateAudit({ tenantId, projectId });
+      } catch { capabilityCandidates = []; }
       return {
         ok: true,
         schema: HARNESS_LAYER_API_SCHEMA,
@@ -334,6 +347,15 @@ export function registerHarnessRoutes(
           active: runtimeLeases.filter((l) => Number(l.expiresAt ?? 0) > now()).length,
           recent: runtimeLeases.slice(0, 8),
         },
+        capabilityCandidates: {
+          total: capabilityCandidateAudit?.total ?? capabilityCandidates.length,
+          proposed: capabilityCandidateAudit?.proposed ?? capabilityCandidates.filter((c) => c.status === "proposed").length,
+          promoted: capabilityCandidateAudit?.promoted ?? capabilityCandidates.filter((c) => c.status === "promoted").length,
+          rejected: capabilityCandidateAudit?.rejected ?? capabilityCandidates.filter((c) => c.status === "rejected").length,
+          byRecommendation: capabilityCandidateAudit?.byRecommendation ?? {},
+          recent: capabilityCandidates.slice(0, 12),
+          audit: capabilityCandidateAudit,
+        },
       };
     });
     res.json(result);
@@ -380,6 +402,94 @@ export function registerHarnessRoutes(
       return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, event };
     });
     res.status(201).json(result);
+  }));
+
+  function assertCandidateTenant(candidate, tenantId, isPlatformAdmin) {
+    if (candidate && candidate.tenantId !== tenantId && !isPlatformAdmin) {
+      const err = new Error(`不可访问其他租户的能力候选：requested=${tenantId} candidate=${candidate.tenantId}`);
+      err.code = "HARNESS_CROSS_TENANT";
+      err.details = { requestedTenant: tenantId, candidateTenant: candidate.tenantId, candidateId: candidate.candidateId };
+      throw err;
+    }
+  }
+
+  app.get("/api/harness/capability-candidates", wrap(async (req, res) => {
+    const { tenantId, isPlatformAdmin } = resolveTenant(req, { query: req.query });
+    const { projectId } = resolveScopeQuery(req.query);
+    const status = req.query?.status ? String(req.query.status) : null;
+    const kind = req.query?.kind ? String(req.query.kind) : null;
+    const recommendation = req.query?.recommendation ? String(req.query.recommendation) : null;
+    const result = await withStores(async ({ store }) => {
+      const candidates = await store.listCapabilityCandidates({
+        tenantId: isPlatformAdmin && req.query?.tenantId === undefined ? null : tenantId,
+        projectId,
+        status,
+        kind,
+        recommendation,
+        limit: parseLimit(req.query?.limit, 200, 500),
+      });
+      const audit = await store.capabilityCandidateAudit({ tenantId: isPlatformAdmin && req.query?.tenantId === undefined ? null : tenantId, projectId });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, projectId, candidates, audit };
+    });
+    res.json(result);
+  }));
+
+  app.post("/api/harness/capability-candidates", wrap(async (req, res) => {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const { tenantId, principal } = resolveTenant(req, { body });
+    const { projectId } = resolveScopeQuery(null, body);
+    const result = await withStores(async ({ store }) => {
+      const proposed = await store.proposeCapabilityCandidate({
+        ...body,
+        tenantId,
+        projectId,
+        proposedBy: body.proposedBy ?? principal?.id ?? "api",
+      });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, projectId, ...proposed };
+    });
+    res.status(result.created ? 201 : 200).json(result);
+  }));
+
+  app.get("/api/harness/capability-candidates/:id", wrap(async (req, res) => {
+    const { tenantId, isPlatformAdmin } = resolveTenant(req, { query: req.query });
+    const result = await withStores(async ({ store }) => {
+      const candidate = await store.getCapabilityCandidate(req.params.id);
+      if (!candidate) {
+        const err = new Error(`能力候选不存在：${req.params.id}`);
+        err.code = "CAPABILITY_CANDIDATE_NOT_FOUND";
+        throw err;
+      }
+      assertCandidateTenant(candidate, tenantId, isPlatformAdmin);
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, candidate };
+    });
+    res.json(result);
+  }));
+
+  app.post("/api/harness/capability-candidates/:id/promote", wrap(async (req, res) => {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const { tenantId, principal, isPlatformAdmin } = resolveTenant(req, { body });
+    const result = await withStores(async ({ store }) => {
+      const existing = await store.getCapabilityCandidate(req.params.id);
+      assertCandidateTenant(existing, tenantId, isPlatformAdmin);
+      const promoted = await store.promoteCapabilityCandidate(req.params.id, body, { actor: principal?.id ?? "api" });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, ...promoted };
+    });
+    res.status(result.alreadyPromoted ? 200 : 201).json(result);
+  }));
+
+  app.post("/api/harness/capability-candidates/:id/reject", wrap(async (req, res) => {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const { tenantId, principal, isPlatformAdmin } = resolveTenant(req, { body });
+    const result = await withStores(async ({ store }) => {
+      const existing = await store.getCapabilityCandidate(req.params.id);
+      assertCandidateTenant(existing, tenantId, isPlatformAdmin);
+      const candidate = await store.rejectCapabilityCandidate(req.params.id, {
+        reason: body.reason ?? body.note ?? "rejected",
+        actor: principal?.id ?? "api",
+      });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, candidate };
+    });
+    res.json(result);
   }));
 
   app.get("/api/harness/memory/candidates", wrap(async (req, res) => {
