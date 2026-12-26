@@ -34,7 +34,7 @@ export const STEWARD_DUTY_CAPABILITY = "steward-duty";
 export const STEWARD_DUTY_EXECUTOR_NAME = "steward-duty";
 export const DEFAULT_STEWARD_PACK = "packs/facet-steward-team/manifest.json";
 export const DEFAULT_DUTY_HARNESS = "doubao";
-const DEFAULT_DUTY_TIMEOUT_MS = 240_000;
+const DEFAULT_DUTY_TIMEOUT_MS = 360_000;
 
 function isObj(v) {
   return Boolean(v) && typeof v === "object" && !Array.isArray(v);
