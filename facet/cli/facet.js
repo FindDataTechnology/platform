@@ -1217,6 +1217,54 @@ export const COMMANDS = [
     ],
   },
   {
+    name: "artifact",
+    summary: "产出物账本（work-artifact/1）：登记/评审/发布/归档人可读成果（架构图、规范、报告、证据包、交互页），版本绑定评审，发布需当前版本通过",
+    usage: "  facet artifact <register|list|show|review|publish|archive|stats> [options]",
+    usageLines: [
+      "  facet artifact <register|list|show|review|publish|archive|stats> [options]",
+      "                          # 人侧产出物账本；输出单行 JSON",
+    ],
+    flags: [
+      { flag: "--file <path>", desc: "register: 内容文件（md/html/svg/json…）或 artifact 描述 JSON" },
+      { flag: "--id <artifactId>", desc: "show/review/publish/archive 的产出物 id；register 可指定 id" },
+      { flag: "--title <text>", desc: "register: 标题" },
+      { flag: "--summary <text>", desc: "register: 摘要" },
+      { flag: "--kind <kind>", desc: "register/list: architecture/spec/diagram/document/report/dashboard/evidence/interactive/code/release_note/asset/other" },
+      { flag: "--audience <human|agent|both>", desc: "register: 读者，默认 human" },
+      { flag: "--renderer <id>", desc: "register: markdown/diagram/html/image/evidence/json/pdf/code/link" },
+      { flag: "--source <ref>", desc: "register: 来源引用，可重复（goal:tide-plan / change:xxx / card:xxx）" },
+      { flag: "--evidence <ref>", desc: "register: 证据引用，可重复" },
+      { flag: "--tag <tag>", desc: "register: 标签，可重复" },
+      { flag: "--url <url>", desc: "register: 外部链接" },
+      { flag: "--status <draft|in_review>", desc: "register: 初始状态，默认 draft" },
+      { flag: "--decision <approve|reject|request_change|comment>", desc: "review: 评审决定（绑定当前 revision）" },
+      { flag: "--note <text>", desc: "review/publish/archive: 说明" },
+      { flag: "--tenant <id>", desc: "租户（默认 default / FACET_ARTIFACT_TENANT_ID）" },
+      { flag: "--limit <n>", desc: "list: 条数上限（1..200）" },
+      { flag: "--q <text>", desc: "list: 按标题/摘要搜索" },
+      { flag: "--json", desc: "结构化输出（默认即为单行 JSON）" },
+    ],
+    subcommands: [
+      { name: "register", summary: "登记或更新一份产出物；内容变化自动递增 revision 并使旧评审失效" },
+      { name: "list", summary: "列出产出物、状态与统计" },
+      { name: "show", summary: "查看产出物详情、评审、事件与新鲜度" },
+      { name: "review", summary: "对当前版本给出评审结论（approve/reject/request_change/comment）" },
+      { name: "publish", summary: "发布当前版本（必须已通过评审）" },
+      { name: "archive", summary: "归档产出物" },
+      { name: "stats", summary: "按类型/状态/读者汇总" },
+    ],
+    exitCodes: {"0":"成功","1":"执行失败（结构化错误 JSON 落 stderr）","2":"未知子命令 / 参数缺失"},
+    examples: [
+      "facet artifact register --file architecture.html --title \"Tide 架构\" --kind architecture --source goal:tide",
+      "facet artifact review art-demo --decision approve --note 通过",
+      "facet artifact publish art-demo",
+      "facet artifact list --status published",
+    ],
+    details: [
+      "契约在 lib/artifact-ledger.js（work-artifact/1：版本/评审/发布门禁/渲染器注册表），PG 存储在 lib/artifact-ledger-store.js（work_artifacts/work_artifact_reviews/work_artifact_events，共享 5432 实例），HTTP 面在 facet/artifact-routes.js（GET/POST /api/artifacts），人类协作面在 /artifacts。",
+    ],
+  },
+  {
     name: "msg",
     summary: "FACET agent 通讯面：一份信封多种形式（notice/topic/alert/request/ask/handoff/delegate）的收发、认领、回复、结案与卡点扫描",
     usage: "  facet msg <send|inbox|list|ack|reply|resolve|promote|scan> [options]",
@@ -9080,6 +9128,13 @@ if (isMain) {
       const { planMain } = await import("./plan-commands.mjs");
       const code = await planMain(rawArgs.slice(1));
       process.exit(code);
+    }
+    // `facet artifact <register|list|show|review|publish|archive|stats>` —
+    // 人侧产出物账本（work-artifact/1）。早期拦截，不进 parseArgs。
+    if (rawArgs[0] === "artifact") {
+      const { artifactMain } = await import("./artifact-commands.mjs");
+      const code = await artifactMain(rawArgs.slice(1));
+      await exitAfterFlush(code);
     }
     // `facet narrative <list|show|sync|read|digest|export>` — 持续工作叙事
     // （work-narrative/1）：权威台账投影、摘要、未读与导出。早期拦截。
