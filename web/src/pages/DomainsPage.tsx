@@ -67,6 +67,11 @@ export function DomainsPage() {
         <SkeletonList rows={3} />
       ) : (
         <div className="space-y-10">
+          <div className="flex justify-end">
+            <Link to="/abilities" data-testid="domain-abilities-link" className="text-xs text-primary no-underline hover:underline">
+              {t("domainsPage.abilityCatalog.browse")} →
+            </Link>
+          </div>
           {cov ? (
             <section
               className="flex flex-wrap items-baseline gap-x-5 gap-y-1 border-y border-border py-2 text-xs text-muted-foreground"

@@ -165,6 +165,7 @@
   <span class="meta" id="meta">加载中…</span>
   <button onclick="refreshAll()">立即刷新</button>
   <button id="chatToggle" onclick="toggleChat()">观测助手</button>
+  <a href="/artifacts" style="margin-left:6px;padding:6px 12px;border:1px solid var(--line);border-radius:6px;color:inherit;text-decoration:none;font-size:13px">产出物看板</a>
 </header>
 <main>
   <section>
@@ -275,7 +276,7 @@
       <span class="pill">活跃 <b id="goal-active">—</b></span>
       <span class="pill">暂停待决 <b id="goal-paused">—</b></span>
       <span class="pill">已完成 <b id="goal-done">—</b></span></h2>
-    <div class="sub">来源 <code>GET /api/goal/loops</code>（goal-loop/1：证据候选 → 本地收敛 round → CI 验证；<code>facet goal scan</code> 自动发现缺口，<code>facet goal drive</code> 派生 work 任务并回填独立本地/CI 验证事件）</div>
+    <div class="sub">来源 <code>GET /api/goal/loops</code>（goal-loop/1：证据候选 → 本地收敛 round → CI 验证 → Artifact Ledger 产出物评审/新鲜度门禁；<code>facet goal scan</code> 自动发现缺口，<code>facet goal drive</code> 派生 work 任务、回填独立验证事件并自动登记产出物；产出物待评审/修改会进入下一轮候选，未达标不会停机完成）</div>
     <div class="cards" id="goalCards"></div>
     <div id="goalTable"></div>
     <div class="err" id="goalerr"></div>
@@ -857,10 +858,14 @@ async function refreshGoals() {
       if (ex.ciVerify && ex.ciVerify.status) execBits.push("ci=" + ex.ciVerify.status);
       const execText = execBits.join(" · ") || "—";
       const decision = g.decision && g.decision.reason ? esc(g.decision.reason) : "—";
-      return `<tr><td><b>${esc(g.goalId)}</b></td><td style="text-align:left">${esc(g.title || "")}</td><td class="${statusCls}">${esc(g.status)}</td><td style="text-align:left">${roundText}</td><td style="text-align:left;font-size:12px">${esc(execText)}</td><td>${esc(g.pauseReason || "—")}</td><td>${st.candidates ?? 0} 候选 / ${st.verifiedCandidates ?? 0} 已验证 / ${st.totalRounds ?? 0}/${st.maxRounds ?? "—"} rounds</td><td>${decision}</td></tr>`;
+      const ag = g.artifactGate;
+      const artifactText = ag
+        ? `${ag.satisfied ?? 0}/${ag.declared ?? 0} 达标${ag.ok ? " ✓" : ""}${ag.waiting ? ` · 待评审/发布 ${ag.waiting}` : ""}${ag.actionable ? ` · 缺口 ${ag.actionable}` : ""}${ag.unchecked ? ` · 未检查 ${ag.unchecked}` : ""}`
+        : (g.declaredArtifacts ? `${g.declaredArtifacts} 声明（gate 不可用）` : "—");
+      return `<tr><td><b>${esc(g.goalId)}</b></td><td style="text-align:left">${esc(g.title || "")}</td><td class="${statusCls}">${esc(g.status)}</td><td style="text-align:left">${roundText}</td><td style="text-align:left;font-size:12px">${esc(execText)}</td><td>${esc(g.pauseReason || "—")}</td><td>${st.candidates ?? 0} 候选 / ${st.verifiedCandidates ?? 0} 已验证 / ${st.totalRounds ?? 0}/${st.maxRounds ?? "—"} rounds</td><td style="text-align:left;font-size:12px">${esc(artifactText)}</td><td>${decision}</td></tr>`;
     }).join("");
     $("goalTable").innerHTML = rows
-      ? `<table><thead><tr><th>目标</th><th>标题</th><th>状态</th><th>当前 round</th><th>执行元数据（work / 本地验证 / CI）</th><th>暂停原因</th><th>候选 / 轮次</th><th>停机决策</th></tr></thead><tbody>${rows}</tbody></table>`
+      ? `<table><thead><tr><th>目标</th><th>标题</th><th>状态</th><th>当前 round</th><th>执行元数据（work / 本地验证 / CI）</th><th>暂停原因</th><th>候选 / 轮次</th><th>产出物门禁</th><th>停机决策</th></tr></thead><tbody>${rows}</tbody></table>`
       : `<div class="empty">还没有 Goal Loop 目标（<code>facet goal declare --file &lt;goal.json&gt;</code>）</div>`;
     $("goalerr").textContent = "";
   } catch (e) {

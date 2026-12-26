@@ -43,7 +43,7 @@ facet core call facet_core_tide_status --args '{}'
 - 有 MCP 工具档时优先调 `facet_core_status` / `facet_core_tide_status` / `facet_core_steward_overview`（同一信封 `{schema:"facet-core-tool-result/1", ok, tool, data|error}`）；没有 MCP 工具或拿不到工具列表时再走上面 Bash 档。
 - `facet core` 报未知子命令（旧 CLI）或 `ok:false`：如实说明 Core 未接通，不阻塞 tide 主流程——继续用本口令的 `tide` / `facet tide` 命令，并给用户 `facet connect --target <harness>` 或 `facet core install --target claude-code|cursor|gemini-cli|qwen|codex` 补写本地 `facet-core` MCP。
 - `steward_overview.data.escalations.live.ok === false` 表示消息库 PG 未接通（不是 0 条升级）；`tide_status` 的 JSON 很大，只摘要波次/活跃任务/队列健康度。
-- 豆包 ACP 等无本地 MCP helper 的 harness：直接用 Bash 档 `facet core call ...`；**不要因为没有 MCP 就让用户去打开 Facet 看板**。
+- 豆包 ACP 由 `facet chat` / `facet work` 自动挂载 `facet-core` MCP；若当前会话没有 `facet_core_*` 工具（例如 MCP helper 不可用），直接用 Bash 档 `facet core call ...`；**不要因为没有 MCP 就让用户去打开 Facet 看板**。
 
 ## 3. 按档给下一步
 | 档位 | 判据 | 能做什么 |

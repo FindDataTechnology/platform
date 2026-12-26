@@ -48,10 +48,11 @@ import { resolveHarness, loadHarnessConfig, saveHarnessConfig, knownHarnessNames
 import { t, tmsg, tmsgT, setLocale, getLocale } from "./i18n.mjs";
 // Harness → wire-shape mapping for pack MCP rows. Pure, zero IO: it only sees
 // the rows `acpPackMcpServers` already assembled (add-doubao-mcp-parity D1).
-import { mcpRowsForHarness } from "./acp-mcp-rows.mjs";
+import { mcpRowsForHarness, harnessMcpTransport } from "./acp-mcp-rows.mjs";
 import { probeMcpBridge } from "./mcp-bridge-probe.mjs";
 export { probeMcpBridge };
 import { resolveLibraryMcpScript, obligationSummary } from "./acp-obligations.mjs";
+import { coreAcpStdioRow } from "./core-install.mjs";
 import {
   acknowledgePlatformConnections,
   loadPlatformConnections,
@@ -1134,14 +1135,14 @@ export const COMMANDS = [
   {
     name: "goal",
     summary: "FACET 目标驱动自迭代控制面（goal-loop/1）：目标契约、证据候选排序、双层收敛轮次与停机决策（PG 持久化）",
-    usage: "  facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume> [options]",
+    usage: "  facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume|scan|drive|continue> [options]",
     usageLines: [
-      "  facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume> [options]",
+      "  facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume|scan|drive|continue> [options]",
       "                          # 声明目标契约、追加证据候选、推进轮次（本地收敛→CI 裁决）与查看停机决策",
     ],
     flags: [
       { flag: "--file <path>", desc: "declare/add-candidate：goal-loop/1 契约或候选 JSON 文件（- 读 stdin）" },
-      { flag: "--goal <id>", desc: "目标 id（add-candidate/show/status/tick/event/pause/resume 必填）" },
+      { flag: "--goal <id>", desc: "目标 id（add-candidate/show/status/tick/event/pause/resume/scan/drive/continue 必填；continue 也可用 --all）" },
       { flag: "--space <name>", desc: "list：按工作空间过滤" },
       { flag: "--status <status>", desc: "list：按 active|paused|completed 过滤" },
       { flag: "--type <event>", desc: "event：local_attempt_failed|local_green|ci_red|ci_green|abandon|pause" },
@@ -1159,12 +1160,16 @@ export const COMMANDS = [
       { name: "event", summary: "记录本地收敛/CI 反馈/放弃/暂停事件" },
       { name: "pause", summary: "暂停目标与进行中的 round" },
       { name: "resume", summary: "恢复暂停的目标（暂停中的 round 取消，下一拍重开）" },
+      { name: "scan", summary: "扫描蓝图/OpenSpec 缺口与 Artifact Ledger 缺口，追加证据候选" },
+      { name: "drive", summary: "推进目标（可用 --harness 直连 ACP；--auto-continue 同进程自动续跑）" },
+      { name: "continue", summary: "续跑 harness_blocked 目标；自动复用 driveContext，--all --watch 常驻巡守，--all --due-only 适合定时巡检" },
     ],
     exitCodes: {"0":"成功","1":"执行失败（结构化错误 JSON 落 stderr）","2":"未知子命令 / 参数缺失"},
     examples: [
       "facet goal declare --file goal.json",
       "facet goal tick --goal mobile-work-details",
       "facet goal event --goal mobile-work-details --type local_green",
+      "facet goal continue --all --watch --space tide --poll-ms 60000 --progress",
     ],
     details: [
       "内核纯函数在 lib/goal-loop.js，控制器在 lib/goal-loop-controller.js，PG 表 goal_loops/goal_rounds 由 lib/goal-loop-store.js 管理（共享 5432 实例，无 sqlite 回退）。目标状态与决策持久化后可经 GET /api/goal/loops 读取。",
@@ -1214,6 +1219,54 @@ export const COMMANDS = [
     ],
     details: [
       "纯核心在 lib/execution-plan.js（权限最小化、聚类、波次、同波文件冲突门禁、自动 merge），AI 适配器在 lib/execution-plan-planner.js，本地存储在 ~/.facet/execution-plans，Tide 物化在 server/execution-plan-tide.js。只读 HTTP 面：GET /api/execution-plans 与 /api/execution-plans/:planId。",
+    ],
+  },
+  {
+    name: "artifact",
+    summary: "产出物账本（work-artifact/1）：登记/评审/发布/归档人可读成果（架构图、规范、报告、证据包、交互页），版本绑定评审，发布需当前版本通过",
+    usage: "  facet artifact <register|list|show|review|publish|archive|stats> [options]",
+    usageLines: [
+      "  facet artifact <register|list|show|review|publish|archive|stats> [options]",
+      "                          # 人侧产出物账本；输出单行 JSON",
+    ],
+    flags: [
+      { flag: "--file <path>", desc: "register: 内容文件（md/html/svg/json…）或 artifact 描述 JSON" },
+      { flag: "--id <artifactId>", desc: "show/review/publish/archive 的产出物 id；register 可指定 id" },
+      { flag: "--title <text>", desc: "register: 标题" },
+      { flag: "--summary <text>", desc: "register: 摘要" },
+      { flag: "--kind <kind>", desc: "register/list: architecture/spec/diagram/document/report/dashboard/evidence/interactive/code/release_note/asset/other" },
+      { flag: "--audience <human|agent|both>", desc: "register: 读者，默认 human" },
+      { flag: "--renderer <id>", desc: "register: markdown/diagram/html/image/evidence/json/pdf/code/link" },
+      { flag: "--source <ref>", desc: "register: 来源引用，可重复（goal:tide-plan / change:xxx / card:xxx）" },
+      { flag: "--evidence <ref>", desc: "register: 证据引用，可重复" },
+      { flag: "--tag <tag>", desc: "register: 标签，可重复" },
+      { flag: "--url <url>", desc: "register: 外部链接" },
+      { flag: "--status <draft|in_review>", desc: "register: 初始状态，默认 draft" },
+      { flag: "--decision <approve|reject|request_change|comment>", desc: "review: 评审决定（绑定当前 revision）" },
+      { flag: "--note <text>", desc: "review/publish/archive: 说明" },
+      { flag: "--tenant <id>", desc: "租户（默认 default / FACET_ARTIFACT_TENANT_ID）" },
+      { flag: "--limit <n>", desc: "list: 条数上限（1..200）" },
+      { flag: "--q <text>", desc: "list: 按标题/摘要搜索" },
+      { flag: "--json", desc: "结构化输出（默认即为单行 JSON）" },
+    ],
+    subcommands: [
+      { name: "register", summary: "登记或更新一份产出物；内容变化自动递增 revision 并使旧评审失效" },
+      { name: "list", summary: "列出产出物、状态与统计" },
+      { name: "show", summary: "查看产出物详情、评审、事件与新鲜度" },
+      { name: "review", summary: "对当前版本给出评审结论（approve/reject/request_change/comment）" },
+      { name: "publish", summary: "发布当前版本（必须已通过评审）" },
+      { name: "archive", summary: "归档产出物" },
+      { name: "stats", summary: "按类型/状态/读者汇总" },
+    ],
+    exitCodes: {"0":"成功","1":"执行失败（结构化错误 JSON 落 stderr）","2":"未知子命令 / 参数缺失"},
+    examples: [
+      "facet artifact register --file architecture.html --title \"Tide 架构\" --kind architecture --source goal:tide",
+      "facet artifact review art-demo --decision approve --note 通过",
+      "facet artifact publish art-demo",
+      "facet artifact list --status published",
+    ],
+    details: [
+      "契约在 lib/artifact-ledger.js（work-artifact/1：版本/评审/发布门禁/渲染器注册表），PG 存储在 lib/artifact-ledger-store.js（work_artifacts/work_artifact_reviews/work_artifact_events，共享 5432 实例），HTTP 面在 facet/artifact-routes.js（GET/POST /api/artifacts），人类协作面在 /artifacts。",
     ],
   },
   {
@@ -7351,21 +7404,60 @@ export function acpPackMcpServers(mcpServers, key) {
 // 进同一个 plan、同一张 `session/new.mcpServers`。没有令牌/关闸时义务行为空，
 // 与改动前字节等价。`obligations` 可显式传入（CDP 桥等不承载 mcpServers 的
 // 通道由调用方传空集合并记 skipped 原因）。
-export function packMcpPlan({ harness, mcpServers, key = null, bridge = undefined, obligations = undefined, env = process.env, cwd = process.cwd() }) {
+export function packMcpPlan({
+  harness,
+  mcpServers,
+  key = null,
+  bridge = undefined,
+  obligations = undefined,
+  env = process.env,
+  cwd = process.cwd(),
+  cliPath = fileURLToPath(import.meta.url),
+  nodePath = process.execPath,
+}) {
   const refs = Array.isArray(mcpServers) ? mcpServers : [];
   const rows = acpPackMcpServers(refs, key);
   const ob = obligations ?? resolvePlatformObligations({ harness, env, cwd });
+  // 本地 Facet Core MCP：stdio-only harness（豆包 ACP）在 session/new 里自动拿到
+  // 原生 stdio 行，不依赖 harness 的本地 MCP 配置文件；http harness 仍走
+  // `facet connect` / `facet core install` 写入各自配置（避免同进程重复注册）。
+  // Doubao helper 清空子进程 env，所以行里带绝对 node/CLI 路径 + CORE_ENV_KEYS
+  // 快照。CDP 桥不承载 mcpServers → 不装（否则行被静默丢弃）；FACET_CORE_MCP=0
+  // 可显式关闭。
+  const core = { wired: [], skipped: [] };
+  const coreRows = [];
+  if (harnessMcpTransport(harness) === "stdio") {
+    const cdpBridge = (ob.skipped ?? []).some((s) => s?.reason === "cdp-bridge-no-mcp");
+    if (cdpBridge) {
+      core.skipped.push({ name: "facet-core", reason: "cdp-bridge-no-mcp" });
+    } else if (String(env?.FACET_CORE_MCP ?? "").trim() === "0") {
+      core.skipped.push({ name: "facet-core", reason: "disabled-by-env" });
+    } else {
+      const row = coreAcpStdioRow({ cliPath, env, nodePath });
+      if (row) {
+        coreRows.push(row);
+        core.wired.push(row.name);
+      } else {
+        core.skipped.push({ name: "facet-core", reason: "cli-entry-not-absolute" });
+      }
+    }
+  }
+  const nativeStdioRows = [...(ob.stdioRows ?? []), ...coreRows];
   // ACP 行以 name 标识服务器：岗位包若也声明了同名条目（tide-coding-roles 就声明
   // 了 fd-memory），两条同名行会让 harness 只认其一/直接丢工具——包行让位给
-  // 平台义务行（义务行带岗位令牌、URL 由平台钉住），并把它从 declared 分母里
-  // 扣掉（否则 unresolved 会谎报一个「未解析」缺口）。
-  const obNames = new Set([...(ob.httpRows ?? []), ...(ob.stdioRows ?? [])].map((r) => String(r?.name ?? "").trim()).filter(Boolean));
+  // 平台义务行/内置 facet-core 行（义务行带岗位令牌、URL 由平台钉住），并把它从
+  // declared 分母里扣掉（否则 unresolved 会谎报一个「未解析」缺口）。
+  const obNames = new Set(
+    [...(ob.httpRows ?? []), ...nativeStdioRows]
+      .map((r) => String(r?.name ?? "").trim())
+      .filter(Boolean),
+  );
   const dedupedPack = rows.filter((r) => !obNames.has(String(r?.name ?? "").trim()));
   const suppressed = rows.length - dedupedPack.length;
   const plan = mcpRowsForHarness({
     harness,
     rows: [...dedupedPack, ...(ob.httpRows ?? [])],
-    stdioRows: ob.stdioRows ?? [],
+    stdioRows: nativeStdioRows,
     bridge: bridge ?? probeMcpBridge(),
     // 义务 http 行也进 rows，所以 declared 要把它们算进来（被义务行顶掉的同名包行
     // 不计），unresolved 才仍等于「包声明里没上线的个数」。
@@ -7375,6 +7467,7 @@ export function packMcpPlan({ harness, mcpServers, key = null, bridge = undefine
     ...plan,
     declared: refs.length,
     obligations: { wired: ob.wired ?? [], skipped: ob.skipped ?? [] },
+    core,
     // 平台默认连接（永忆+知库）的同意/凭据摘要（不含令牌）；显式传入
     // obligations 的调用方（CDP 桥/测试）为 null。
     platform: ob.platform ?? null,
@@ -7732,6 +7825,10 @@ async function chatRun(opts) {
     } else if (visibleSkip.length > 0) {
       say.log(`  MCP·义务  ${obligationSummary(obligation)}`);
     }
+  }
+  const coreWired = mcpPlan?.core?.wired ?? [];
+  if (acp && coreWired.length > 0) {
+    say.log(`  MCP·Core  已挂载 ${coreWired.join("、")}（本地 stdio 行，见 session/new mcpServers）`);
   }
   if (acp) {
     let platformConsent = mcpPlan?.platform ?? null;
@@ -9262,7 +9359,20 @@ if (isMain) {
     // — FACET 目标驱动自迭代控制面（goal-loop/1）。早期拦截，不进 parseArgs。
     if (rawArgs[0] === "goal") {
       const { goalMain } = await import("./goal-commands.mjs");
-      const code = await goalMain(rawArgs.slice(1));
+      // Same ACP helper handover as `facet work`: goal drive --harness may open
+      // a real ACP session while facet.js is still mid-evaluation, so
+      // work-session must not import back into this module (deadlock).
+      const code = await goalMain(rawArgs.slice(1), {
+        acp: {
+          openAcpSession,
+          claudeAcpCredential,
+          resolveProvider,
+          resolvePack,
+          preparePackTurn,
+          packMcpPlan,
+          loadCredentials,
+        },
+      });
       await exitAfterFlush(code);
     }
     // `facet plan <propose|list|show|validate|apply|status>` — AI 执行计划
@@ -9271,6 +9381,13 @@ if (isMain) {
       const { planMain } = await import("./plan-commands.mjs");
       const code = await planMain(rawArgs.slice(1));
       process.exit(code);
+    }
+    // `facet artifact <register|list|show|review|publish|archive|stats>` —
+    // 人侧产出物账本（work-artifact/1）。早期拦截，不进 parseArgs。
+    if (rawArgs[0] === "artifact") {
+      const { artifactMain } = await import("./artifact-commands.mjs");
+      const code = await artifactMain(rawArgs.slice(1));
+      await exitAfterFlush(code);
     }
     // `facet narrative <list|show|sync|read|digest|export>` — 持续工作叙事
     // （work-narrative/1）：权威台账投影、摘要、未读与导出。早期拦截。

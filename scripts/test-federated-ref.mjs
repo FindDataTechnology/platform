@@ -29,10 +29,10 @@ const ciyuan = await import("../ciyuan-account-credentials.js");
 
 test.after(() => rmSync(tmpRoot, { recursive: true, force: true }));
 
-// 基线键集：改动前 REFS 里的 8 条（手写模块）。联邦轨默认不参与。
+// 基线键集：现存手写 REFS 的 7 条（chatwoot 已于 2026-12-27 退役）。联邦轨默认不参与。
 const LEGACY_REFS = [
   "registry", "connector", "facet-market", "paper-trading",
-  "wire-customer", "lex", "wanxing-caller", "chatwoot",
+  "wire-customer", "lex", "wanxing-caller",
 ];
 
 test("默认关闭：entries 为空", () => {

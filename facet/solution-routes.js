@@ -15,7 +15,7 @@ import { Router } from "express";
 import { openFacetDatabase } from "../lib/facet-pg-store.js";
 import { readDomainsCatalogText } from "../lib/domains-catalog.js";
 import { normalizeToolkits } from "../lib/pack-toolkit-spec.js";
-import { buildSolutionAbilities } from "./domain-abilities.js";
+import { buildSolutionAbilities, buildAbilityCatalog } from "./domain-abilities.js";
 import { findDashboardDeclaration, normalizeDashboardDeclarations } from "../lib/pack-dashboard-spec.js";
 import { dashboardAssetHeaders, resolveDashboardAssetPath } from "./pack-dashboard-routes.js";
 
@@ -671,6 +671,31 @@ export function registerSolutionRoutes(app, { resolveUser, dataRoot, webDist }) 
       available: false,
       reason: "no stable run id provider yet",
     });
+  });
+
+  // ── GET /api/ability-catalog ───────────────────────────────────────────────
+  // Cross-domain ability catalog: same managed report as /api/solutions/:id/abilities,
+  // aggregated across every domain that authors an ability layer.
+  app.get("/api/ability-catalog", (_req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Cache-Control", "public, max-age=15");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    try {
+      const domains = loadDomains(fallbackFile);
+      const packRowsByDomainId = new Map();
+      for (const domain of domains) {
+        if (Array.isArray(domain?.abilities) && domain.abilities.length > 0) {
+          packRowsByDomainId.set(domain.id, lookupDomainPacks(domain, packsDb));
+        }
+      }
+      res.json(buildAbilityCatalog(domains, packRowsByDomainId));
+    } catch (err) {
+      res.status(500).json({
+        schema: "ability-catalog/v1",
+        ok: false,
+        error: String(err?.message || err).slice(0, 200),
+      });
+    }
   });
 
   app.use("/api/solutions", router);

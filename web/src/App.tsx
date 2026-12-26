@@ -78,6 +78,7 @@ const DocumentsPage = lazy(() =>
 const AgentMarketPage = lazy(() => import("@/pages/AgentMarketPage").then((m) => ({ default: m.AgentMarketPage })));
 const DomainsPage = lazy(() => import("@/pages/DomainsPage").then((m) => ({ default: m.DomainsPage })));
 const DomainDetailPage = lazy(() => import("@/pages/DomainDetailPage").then((m) => ({ default: m.DomainDetailPage })));
+const AbilityCatalogPage = lazy(() => import("@/pages/AbilityCatalogPage").then((m) => ({ default: m.AbilityCatalogPage })));
 // 智能体详情页（pack-detail-as-page）：pack-detail 从市场弹窗升为独立地址，
 // 交易面（订阅/安装/部署/版本对比）全在这一页。
 const AgentPackDetailPage = lazy(() =>
@@ -572,6 +573,7 @@ export default function App() {
             <Route path="/agents" element={<AgentMarketPage />} />
             <Route path="/domains" element={<DomainsPage />} />
             <Route path="/domains/:id" element={<DomainDetailPage />} />
+            <Route path="/abilities" element={<AbilityCatalogPage />} />
             {/* 招聘投递读面（recruitment-local-executor §7）：设备在线 + write_enabled + 来源开启才显示投递按钮 */}
             <Route path="/recruitment" element={<RecruitmentPage />} />
             {/* Must come after nothing and match longer than /agents: the

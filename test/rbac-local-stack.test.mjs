@@ -74,6 +74,19 @@ test("ERP 清单具备销售/采购/仓管/财务四个真实业务角色且按�
   assert.equal(surfaceOnly("finance", "-se-").length, 0);
   assert.equal(surfaceOnly("warehouse", "-fi-").length, 0);
   assert.equal(surfaceOnly("procurement", "-wh-").length, 0);
+  assert.equal(m.actions.length, 154);
+  assert.equal(m.roles.length, 7);
+  const script = fs.readFileSync(path.join(ROOT, "scripts/rbac-local-stack.mjs"), "utf8");
+  for (const name of [
+    "sales 读 SE 工作台",
+    "sales 读 FI 报表（越面应拒）",
+    "finance 读 FI 报表",
+    "finance 读 WH 收料单（越面应拒）",
+    "warehouse 读 WH 收料单",
+    "procurement 读 SP 采购单",
+  ]) {
+    assert.ok(script.includes(`name: "${name}"`), `verifyErpRoles 缺少检查：${name}`);
+  }
 });
 
 test("Coding 工作区 acp-chat 清单已切 enforce 并纳入本地栈角色隔离", () => {
@@ -81,7 +94,19 @@ test("Coding 工作区 acp-chat 清单已切 enforce 并纳入本地栈角色隔
   assert.equal(m.mode, "enforce");
   assert.equal(m.rollout.stage, "enforce");
   assert.equal(m.identity.require, true);
+  assert.equal(m.actions.length, 45);
+  assert.deepEqual(m.roles.map((r) => r.id), ["viewer", "reviewer", "coder", "admin"]);
   const script = fs.readFileSync(path.join(ROOT, "scripts/rbac-local-stack.mjs"), "utf8");
   assert.match(script, /HOST_INTERNAL_SERVICES\s*=\s*\["acp-chat"\]/);
   assert.match(script, /ACP_CHAT_ROLE_SEPARATION/);
+  for (const name of [
+    "acp-chat viewer 改工作区文件（越面应拒）",
+    "acp-chat coder 改工作区文件（allow 到 handler）",
+    "acp-chat reviewer 改工作区文件（越面应拒）",
+    "acp-chat viewer 规则审核（越面应拒）",
+    "acp-chat reviewer 规则审核（allow 到 handler）",
+    "acp-chat coder 规则审核（allow 到 handler）",
+  ]) {
+    assert.ok(script.includes(`await check("${name}"`), `verifyAcpChatRoles 缺少检查：${name}`);
+  }
 });

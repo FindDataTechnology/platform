@@ -196,3 +196,53 @@ export function buildSolutionAbilities(domain, packRows = [], now = new Date()) 
     issues,
   };
 }
+
+/**
+ * Cross-domain ability catalog: run every domain that authors an ability layer
+ * through buildSolutionAbilities and aggregate the summaries. Purely derived
+ * from the domain catalog + bound pack rows; no extra storage.
+ *
+ * @param {Array} domains        domain records (domains.json)
+ * @param {Map<string, Array>} packRowsByDomainId lookupDomainPacks() rows per domain id
+ * @param {Date} now
+ */
+export function buildAbilityCatalog(domains = [], packRowsByDomainId = new Map(), now = new Date()) {
+  const entries = [];
+  for (const domain of Array.isArray(domains) ? domains : []) {
+    if (!Array.isArray(domain?.abilities) || domain.abilities.length === 0) continue;
+    const rows =
+      packRowsByDomainId instanceof Map
+        ? packRowsByDomainId.get(domain.id) ?? []
+        : packRowsByDomainId?.[domain.id] ?? [];
+    const report = buildSolutionAbilities(domain, rows, now);
+    entries.push({
+      domainId: domain.id ?? null,
+      domainLabel: domain.label ?? domain.id ?? null,
+      domainLabel_en: domain.label_en ?? null,
+      line: domain.line ?? null,
+      lineLabel: domain.lineLabel ?? null,
+      lineLabel_en: domain.lineLabel_en ?? null,
+      ...report,
+    });
+  }
+
+  const sum = (key) => entries.reduce((n, e) => n + Number(e.summary?.[key] ?? 0), 0);
+  const issues = entries.reduce((n, e) => n + (Array.isArray(e.issues) ? e.issues.length : 0), 0);
+  return {
+    schema: "ability-catalog/v1",
+    generated_at: now.toISOString(),
+    ok: issues === 0,
+    summary: {
+      domains: entries.length,
+      packs: sum("packs"),
+      packs_ready: sum("packs_ready"),
+      abilities: sum("abilities"),
+      skills: sum("skills"),
+      toolkits: sum("toolkits"),
+      unassigned_skills: sum("unassigned_skills"),
+      unassigned_toolkits: sum("unassigned_toolkits"),
+      issues,
+    },
+    domains: entries,
+  };
+}

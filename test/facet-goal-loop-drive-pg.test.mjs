@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import pg from "pg";
 import { pgUrl } from "../lib/tide-pg-url.js";
-import { createGoalLoopStore } from "../lib/goal-loop-store.js";
+import { createGoalLoopStore, GOAL_ADVISORY_LOCK_NAMESPACE } from "../lib/goal-loop-store.js";
 import { declareGoal, getGoalView } from "../lib/goal-loop-controller.js";
 import { GOAL_LOOP_SCHEMA, createGoalRecord, createRound } from "../lib/goal-loop.js";
 import { createWorkStore } from "../packages/facet-kernel/src/work-store.js";
@@ -147,6 +147,8 @@ test("goal work adapter: config precedence, capability-set snapshot and card sha
   assert.equal(config.verification.timeoutMs, 123456);
   assert.equal(config.deadlineSeconds, 777);
   assert.equal(config.maxTokens, 6000);
+  assert.equal(config.harnessCooldownMs, 30000);
+  assert.equal(config.harnessMaxWaits, 8);
   assert.ok(config.packsDirExists);
   // Explicit CLI flags win; explicit null clears a contract command.
   const overridden = resolveGoalWorkConfig({
@@ -160,6 +162,18 @@ test("goal work adapter: config precedence, capability-set snapshot and card sha
   assert.equal(overridden.verification.ciCommand, null);
   assert.equal(overridden.verification.timeoutMs, 5000);
   assert.equal(overridden.project, "facet");
+  const cooldown = resolveGoalWorkConfig({
+    goal,
+    repoRoot: repo,
+    flags: { harnessCooldownMs: 42, harnessMaxWaits: 3 },
+    env: {},
+  });
+  assert.equal(cooldown.harnessCooldownMs, 42);
+  assert.equal(cooldown.harnessMaxWaits, 3);
+  assert.throws(
+    () => resolveGoalWorkConfig({ goal, repoRoot: repo, flags: { harnessCooldownMs: -1 }, env: {} }),
+    (err) => err?.code === "GOAL_VERIFY_INVALID",
+  );
 
   const candidate = goal.contract.candidates[0];
   const round = createRound({ goal, candidate, roundNumber: 2, now: T0 });
@@ -442,6 +456,38 @@ user_stories:
   }
 });
 
+test("real PG + memory work: autoExecute runs work inline and completes in one drive pass", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  try {
+    const repo = fs.mkdtempSync(path.join(TMP, "auto-"));
+    const calls = [];
+    const { engine } = makeWorkEngine({ capabilities: [], calls });
+    await declareGoal({ store, contract: goalContract("drive-auto", {
+      verification: { localCommand: "node -e \"process.exit(0)\"", ciCommand: "node -e \"process.exit(0)\"", timeoutMs: 30000 },
+      execution: { space: "goal-drive-test", workerCapabilities: [], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 },
+    }), now: T0 });
+    const res = await driveGoal({
+      store,
+      goalId: "drive-auto",
+      workEngine: engine,
+      repoRoot: repo,
+      flags: { packsDir: PACKS_DIR },
+      autoExecute: true,
+      now: () => T0,
+    });
+    assert.equal(res.actions[0].action, "start_round");
+    assert.equal(res.actions[1].action, "declare_work");
+    assert.equal(res.actions[2].action, "execute_work");
+    assert.equal(res.actions[2].state, "committed");
+    assert.ok(res.actions.some((a) => a.action === "round_event" && a.eventType === "local_green"));
+    assert.ok(res.actions.some((a) => a.action === "round_event" && a.eventType === "ci_green"));
+    assert.equal(res.goalStatus, "completed");
+    assert.equal(calls.length, 1);
+  } finally {
+    await store.close?.();
+  }
+});
+
 test("spawned facet goal scan/drive CLI: scan adds candidates, dedupes, drive --no-dispatch starts round without work store", { skip: !pgAvailable }, async () => {
   const repo = fs.mkdtempSync(path.join(TMP, "cli-scan-"));
   fs.mkdirSync(path.join(repo, "product-blueprints"), { recursive: true });
@@ -534,3 +580,627 @@ user_stories:
   assert.equal(shown.goal.contract.candidates.length, 2);
   assert.equal(shown.rounds.length, 1);
 });
+
+
+function makeQuotaThenSuccessEngine(calls) {
+  const store = createWorkStore({ backend: "memory" });
+  const executor = createSessionHarnessExecutor({
+    name: "harness",
+    sleep: async () => {},
+    openSession: async (task) => {
+      calls.push({ taskId: task.id, sessionKey: task.card.input.sessionKey, prompt: task.card.input.prompt });
+      return {
+        harness: "fake",
+        session: {
+          async turn() {
+            if (!String(task.id).endsWith("-h1")) {
+              // Provider wraps quota exhaustion in a normal end_turn message.
+              return { text: "今日额度已用完，请稍后重试", stopReason: "end_turn" };
+            }
+            return { text: "ok\nRESULT: done\nREASON: completed", stopReason: "end_turn" };
+          },
+          async stop() {},
+        },
+      };
+    },
+  });
+  const engine = createWorkEngine({ store, space: "goal-drive-test", holder: "drive-test", capabilities: [], executors: [executor] });
+  return { store, engine };
+}
+
+test("real PG + memory work: quota/infra failure enters harness_blocked without consuming localAttempts, resumes same goal session", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  try {
+    const repo = fs.mkdtempSync(path.join(TMP, "quota-"));
+    const calls = [];
+    const { engine } = makeQuotaThenSuccessEngine(calls);
+    await declareGoal({
+      store,
+      contract: goalContract("g-quota", {
+        verification: { localCommand: "true", ciCommand: "true", timeoutMs: 30000 },
+        execution: { space: "goal-drive-test", workerCapabilities: [], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 },
+      }),
+      now: T0,
+    });
+
+    const d1 = await driveGoal({
+      store,
+      goalId: "g-quota",
+      workEngine: engine,
+      repoRoot: repo,
+      flags: { packsDir: PACKS_DIR, harnessCooldownMs: 5 },
+      now: () => T0,
+      autoExecute: true,
+    });
+    assert.deepEqual(d1.actions.map((a) => a.action), ["start_round", "declare_work", "execute_work", "round_event", "waiting_harness"]);
+    const blocked = d1.actions.find((a) => a.action === "waiting_harness");
+    assert.equal(blocked.failureClass, "quota_exhausted");
+    assert.equal(blocked.retryable, true);
+    assert.equal(blocked.retryAfterMs, 5);
+    assert.equal(blocked.taskId, "goal-g-quota-r1-a1-c0");
+    assert.equal(blocked.nextTaskId, "goal-g-quota-r1-a1-c0-h1");
+    assert.equal(blocked.localAttempts, 1, "quota interruption must not burn the logical local attempt");
+    assert.equal(d1.goalStatus, "active");
+    assert.equal(d1.openRound.status, "local_converging");
+    assert.equal(d1.openRound.localAttempts, 1);
+    assert.equal(d1.openRound.harnessRetries, 1);
+    const firstTask = engine.get("goal-g-quota-r1-a1-c0");
+    assert.equal(firstTask.state, "predicate_failed");
+    assert.equal(firstTask.failureClass, "quota_exhausted");
+    // Executor exhausted its in-turn retries (7) then settled the work task.
+    assert.equal(calls.filter((c) => c.taskId === "goal-g-quota-r1-a1-c0").length, 7);
+    assert.ok(calls.every((c) => c.sessionKey === "goal:g-quota"), "every attempt stays on the same goal:<goalId> session key");
+
+    // Second drive (as --auto-continue does after cooldown) declares h1 and
+    // completes using the same session key + prompt history mentioning the block.
+    const d2 = await driveGoal({
+      store,
+      goalId: "g-quota",
+      workEngine: engine,
+      repoRoot: repo,
+      flags: { packsDir: PACKS_DIR, harnessCooldownMs: 5 },
+      now: () => T0 + 1000,
+      autoExecute: true,
+    });
+    const h1Call = calls.find((c) => c.taskId === "goal-g-quota-r1-a1-c0-h1");
+    assert.ok(h1Call, "h1 task executed");
+    assert.equal(h1Call.sessionKey, "goal:g-quota");
+    assert.match(h1Call.prompt, /额度\/限流\/基础设施中断/);
+    assert.match(h1Call.prompt, /RESULT: done/);
+    assert.equal(d2.goalStatus, "completed");
+    assert.equal(d2.openRound, null);
+    const finalView = await getGoalView({ store, goalId: "g-quota", now: T0 + 2000 });
+    assert.equal(finalView.stats.totalRounds, 1);
+    assert.equal(finalView.stats.localAttempts, 1, "one round still consumed exactly one logical local attempt");
+    const round = finalView.rounds[0];
+    assert.equal(round.events.some((e) => e.type === "harness_blocked"), true);
+    assert.equal(round.events.some((e) => e.type === "local_attempt_failed"), false);
+  } finally {
+    await store.close?.();
+  }
+});
+
+test("real PG + memory work: ACP RESULT blocked pauses goal (agent_blocked), RESULT incomplete consumes a local attempt", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  try {
+    const repo = fs.mkdtempSync(path.join(TMP, "declared-"));
+    const makeEngine = (text) => {
+      const wstore = createWorkStore({ backend: "memory" });
+      const executor = createSessionHarnessExecutor({
+        name: "harness",
+        openSession: async () => ({
+          harness: "fake",
+          session: {
+            async turn() { return { text, stopReason: "end_turn" }; },
+            async stop() {},
+          },
+        }),
+      });
+      return createWorkEngine({ store: wstore, space: "goal-drive-test", holder: "drive-test", capabilities: [], executors: [executor] });
+    };
+
+    await declareGoal({
+      store,
+      contract: goalContract("g-blocked", {
+        verification: { localCommand: "true", ciCommand: null, timeoutMs: 30000 },
+        execution: { space: "goal-drive-test", workerCapabilities: [], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 },
+      }),
+      now: T0,
+    });
+    const blockedEngine = makeEngine("缺 API key\nRESULT: blocked\nREASON: need API key");
+    const b1 = await driveGoal({ store, goalId: "g-blocked", workEngine: blockedEngine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0, autoExecute: true });
+    assert.equal(b1.goalStatus, "paused");
+    assert.equal(b1.pauseReason, "agent_blocked");
+    assert.equal(b1.actions.some((a) => a.action === "round_event" && a.eventType === "agent_blocked"), true);
+    const blockedTask = blockedEngine.get("goal-g-blocked-r1-a1-c0");
+    assert.equal(blockedTask.failureClass, "agent_blocked");
+    assert.match(blockedTask.failureReason ?? "", /need API key/);
+    assert.equal(b1.openRound, null);
+
+    await declareGoal({
+      store,
+      contract: goalContract("g-incomplete", {
+        budget: { maxRounds: 2, maxLocalAttemptsPerRound: 3, maxCiRetriesPerRound: 1, maxNoProgressRounds: 2 },
+        verification: { localCommand: "true", ciCommand: null, timeoutMs: 30000 },
+        execution: { space: "goal-drive-test", workerCapabilities: [], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 },
+      }),
+      now: T0,
+    });
+    const incompleteEngine = makeEngine("还没做好\nRESULT: incomplete\nREASON: tests failing");
+    const i1 = await driveGoal({ store, goalId: "g-incomplete", workEngine: incompleteEngine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0, autoExecute: true });
+    // Agent-declared incomplete is a logical local failure (not harness_blocked):
+    // autoExecute keeps retrying until maxLocalAttemptsPerRound=3 is exhausted.
+    assert.equal(i1.goalStatus, "paused");
+    assert.equal(i1.pauseReason, "local_attempts_exhausted");
+    assert.equal(i1.actions.filter((a) => a.action === "round_event" && a.eventType === "local_attempt_failed").length, 3);
+    assert.equal(i1.actions.some((a) => a.action === "waiting_harness"), false);
+    const incTask = incompleteEngine.get("goal-g-incomplete-r1-a1-c0");
+    assert.equal(incTask.failureClass, "agent_incomplete");
+    const incView = await getGoalView({ store, goalId: "g-incomplete", now: T0 + 100 });
+    assert.equal(incView.stats.localAttempts, 3);
+    assert.equal(incView.rounds[0].events.filter((e) => e.type === "local_attempt_failed").length, 3);
+  } finally {
+    await store.close?.();
+  }
+});
+
+test("drive autoExecute recovers an expired working lease as infra_failed and retries as harness_blocked", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  try {
+    const repo = fs.mkdtempSync(path.join(TMP, "stale-"));
+    const calls = [];
+    const wstore = createWorkStore({ backend: "memory" });
+    const executor = createSessionHarnessExecutor({
+      name: "harness",
+      openSession: async (task) => {
+        calls.push({ taskId: task.id, sessionKey: task.card.input.sessionKey });
+        return {
+          harness: "fake",
+          session: {
+            async turn() { return { text: "ok\nRESULT: done\nREASON: ok", stopReason: "end_turn" }; },
+            async stop() {},
+          },
+        };
+      },
+    });
+    const engine = createWorkEngine({ store: wstore, space: "goal-drive-test", holder: "drive-test", capabilities: [], executors: [executor] });
+    await declareGoal({
+      store,
+      contract: goalContract("g-stale", {
+        verification: { localCommand: "true", ciCommand: "true", timeoutMs: 30000 },
+        execution: { space: "goal-drive-test", workerCapabilities: [], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 },
+      }),
+      now: T0,
+    });
+    // First pass only declares (autoExecute false), then simulate a worker that died mid-turn.
+    const d0 = await driveGoal({ store, goalId: "g-stale", workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0, autoExecute: false });
+    assert.equal(d0.actions.some((a) => a.action === "declare_work"), true);
+    const raw = wstore.getTask("goal-g-stale-r1-a1-c0");
+    raw.state = "working";
+    raw.leaseHolder = "dead-worker";
+    raw.leaseExpiresAt = new Date(T0 + 60_000).toISOString();
+    raw.runs = 1;
+    wstore.putTask(raw);
+
+    // Re-run after lease expiry: recover stale → infra_failed → harness_blocked (h1) without burning attempts.
+    const d1 = await driveGoal({ store, goalId: "g-stale", workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 + 120_000, autoExecute: true });
+    assert.equal(d1.actions.some((a) => a.action === "recover_stale_work"), true);
+    const waiting = d1.actions.find((a) => a.action === "waiting_harness");
+    assert.ok(waiting, "stale worker_lost is treated as infra failure waiting, not a logical attempt failure");
+    assert.equal(waiting.failureClass, "infra_failed");
+    assert.equal(waiting.nextTaskId, "goal-g-stale-r1-a1-c0-h1");
+    assert.equal(waiting.localAttempts, 1);
+    const staleTask = engine.get("goal-g-stale-r1-a1-c0");
+    assert.equal(staleTask.failureClass, "infra_failed");
+    assert.equal(engine.get("goal-g-stale-r1-a1-c0-h1"), null);
+
+    // Next pass declares h1 and completes.
+    const d2 = await driveGoal({ store, goalId: "g-stale", workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 + 180_000, autoExecute: true });
+    assert.equal(d2.goalStatus, "completed");
+    assert.equal(calls.some((c) => c.taskId === "goal-g-stale-r1-a1-c0-h1" && c.sessionKey === "goal:g-stale"), true);
+  } finally {
+    await store.close?.();
+  }
+});
+
+test("spawned facet goal drive --harness doubao-acp --auto-continue: quota wait auto-resumes h1 with same goal session and completes", { skip: !pgAvailable }, () => {
+  const rootDir = fs.mkdtempSync(path.join(TMP, "cli-acp-root-"));
+  const home = path.join(rootDir, "home");
+  const repo = path.join(rootDir, "repo");
+  fs.mkdirSync(home, { recursive: true });
+  fs.mkdirSync(repo, { recursive: true });
+  const quotaFlag = path.join(rootDir, "quota-once.flag");
+  const acpLog = path.join(rootDir, "acp.log");
+  const goalId = `cli-acp-auto-${Date.now().toString(36)}`;
+  const goalFile = path.join(rootDir, "goal.json");
+  fs.writeFileSync(goalFile, JSON.stringify(goalContract(goalId, {
+    space: "cli-acp-space",
+    verification: { localCommand: "true", ciCommand: "true", timeoutMs: 30000 },
+    execution: {
+      space: "cli-acp-space",
+      workerCapabilities: [],
+      allowedHarnesses: ["doubao-acp"],
+      maxTokens: 5000,
+      deadlineSeconds: 300,
+    },
+  })));
+  const FAKE_AGENT = path.join(REPO_ROOT, "scripts/lib/dsh-contracts/fake-acp-agent.mjs");
+  const spec = JSON.stringify({
+    command: process.execPath,
+    args: [FAKE_AGENT, "--mode=normal"],
+    harness: "doubao-acp",
+    env: { FAKE_ACP_QUOTA_ONCE_FILE: quotaFlag, FAKE_ACP_LOG: acpLog },
+  });
+  const env = {
+    ...process.env,
+    FACET_GOAL_DATABASE_URL: testUrl,
+    FACET_WORK_ACP_SPEC: spec,
+    FACET_ROOT: rootDir,
+    HOME: home,
+    FACET_HOME: home,
+  };
+  const run = (...args) => spawnSync(process.execPath, [CLI, "goal", ...args], { cwd: REPO_ROOT, env, encoding: "utf8" });
+  let res = run("declare", "--file", goalFile);
+  assert.equal(res.status, 0, res.stderr);
+  res = run("drive", "--goal", goalId, "--repo", repo, "--packs-dir", PACKS_DIR,
+    "--harness", "doubao-acp", "--auto-continue", "--harness-cooldown-ms", "5",
+    "--harness-retry-max-attempts", "1", "--harness-max-waits", "2", "--max-steps", "20",
+    "--work-backend", "memory");
+  assert.equal(res.status, 0, res.stderr);
+  const out = JSON.parse(res.stdout.trim().split(/\r?\n/).pop());
+  assert.equal(out.ok, true, JSON.stringify(out));
+  assert.equal(out.goalStatus, "completed", JSON.stringify(out.actions));
+  const waiting = out.actions.find((a) => a.action === "waiting_harness");
+  assert.ok(waiting, "harness_blocked wait was recorded");
+  assert.equal(waiting.failureClass, "quota_exhausted");
+  assert.equal(waiting.localAttempts, 1);
+  assert.ok(out.actions.some((a) => a.action === "declare_work" && a.taskId === `${waiting.nextTaskId}`));
+  assert.equal(out.autoContinue.cycles, 2);
+  assert.equal(out.autoContinue.waits, 1);
+  assert.equal(out.stats.localAttempts, 1, "quota wait never consumed the logical local attempt");
+  const logLines = fs.readFileSync(acpLog, "utf8").trim().split(/\r?\n/).map((l) => JSON.parse(l));
+  const prompts = logLines.filter((e) => e.event === "session/prompt");
+  assert.equal(prompts.length, 2, "one prompt on the failed task + one on h1");
+  assert.match(prompts[1].text, /额度\/限流\/基础设施中断/);
+  assert.match(prompts[1].text, /RESULT: done \| blocked \| incomplete \| failed/);
+  assert.equal(prompts[0].sessionId !== null, true);
+  assert.equal(prompts[1].sessionId !== null, true);
+});
+
+
+function makeContinueCliFixture(prefix, { quotaEnv = {} } = {}) {
+  const rootDir = fs.mkdtempSync(path.join(TMP, prefix));
+  const home = path.join(rootDir, "home");
+  const repo = path.join(rootDir, "repo");
+  fs.mkdirSync(home, { recursive: true });
+  fs.mkdirSync(repo, { recursive: true });
+  const acpLog = path.join(rootDir, "acp.log");
+  const stamp = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const goalId = `${prefix}-${stamp}`;
+  const space = `${prefix}-space-${stamp}`;
+  const FAKE_AGENT = path.join(REPO_ROOT, "scripts/lib/dsh-contracts/fake-acp-agent.mjs");
+  const spec = JSON.stringify({
+    command: process.execPath,
+    args: [FAKE_AGENT, "--mode=normal"],
+    harness: "doubao-acp",
+    env: { FAKE_ACP_LOG: acpLog, ...quotaEnv },
+  });
+  const env = {
+    ...process.env,
+    FACET_GOAL_DATABASE_URL: testUrl,
+    FACET_WORK_ACP_SPEC: spec,
+    FACET_ROOT: rootDir,
+    HOME: home,
+    FACET_HOME: home,
+  };
+  const goalFile = path.join(rootDir, "goal.json");
+  fs.writeFileSync(goalFile, JSON.stringify(goalContract(goalId, {
+    space,
+    verification: { localCommand: "true", ciCommand: "true", timeoutMs: 30000 },
+    execution: {
+      space,
+      workerCapabilities: [],
+      allowedHarnesses: ["doubao-acp"],
+      maxTokens: 5000,
+      deadlineSeconds: 300,
+    },
+  })));
+  const run = (...args) => spawnSync(process.execPath, [CLI, "goal", ...args], { cwd: REPO_ROOT, env, encoding: "utf8" });
+  const outOf = (res) => JSON.parse(res.stdout.trim().split(/\r?\n/).pop());
+  return { rootDir, repo, acpLog, goalId, space, env, goalFile, run, outOf };
+}
+
+function acpPromptEvents(acpLog) {
+  if (!fs.existsSync(acpLog)) return [];
+  return fs.readFileSync(acpLog, "utf8").trim().split(/\r?\n/).filter(Boolean)
+    .map((line) => JSON.parse(line))
+    .filter((e) => e.event === "session/prompt");
+}
+
+test("spawned facet goal continue: not_due refuses to hammer, --force resumes h1 on the same session", { skip: !pgAvailable }, () => {
+  const quotaFlag = path.join(TMP, `continue-quota-${Date.now().toString(36)}.flag`);
+  const fx = makeContinueCliFixture("cli-continue-force", { quotaEnv: { FAKE_ACP_QUOTA_ONCE_FILE: quotaFlag } });
+  let res = fx.run("declare", "--file", fx.goalFile);
+  assert.equal(res.status, 0, res.stderr);
+  res = fx.run("drive", "--goal", fx.goalId, "--repo", fx.repo, "--packs-dir", PACKS_DIR,
+    "--harness", "doubao-acp", "--harness-cooldown-ms", "60000",
+    "--harness-retry-max-attempts", "1", "--max-steps", "20", "--work-backend", "memory");
+  assert.equal(res.status, 0, res.stderr);
+  const first = fx.outOf(res);
+  assert.equal(first.goalStatus, "active");
+  const waiting = first.actions.find((a) => a.action === "waiting_harness");
+  assert.ok(waiting, "initial drive must park in harness_blocked");
+  assert.equal(waiting.failureClass, "quota_exhausted");
+  assert.equal(acpPromptEvents(fx.acpLog).length, 1, "initial drive used one ACP prompt");
+
+  // Before cooldown expires: explicit continue must report not_due and not spawn another turn.
+  // repo/harness/packs-dir are omitted: continue must restore them from driveContext.
+  res = fx.run("continue", "--goal", fx.goalId,
+    "--harness-cooldown-ms", "60000",
+    "--harness-retry-max-attempts", "1", "--max-steps", "20", "--work-backend", "memory");
+  assert.equal(res.status, 0, res.stderr);
+  const notDue = fx.outOf(res);
+  assert.equal(notDue.continued, false);
+  assert.equal(notDue.action, "not_due");
+  assert.ok(notDue.remainingMs > 0, "not_due must expose remaining cooldown");
+  assert.equal(notDue.goalStatus, "active");
+  assert.equal(acpPromptEvents(fx.acpLog).length, 1, "not_due must not call ACP");
+
+  // Explicit --force ignores the remaining cooldown and resumes h1, reusing goal:<goalId>.
+  res = fx.run("continue", "--goal", fx.goalId,
+    "--force", "--harness-cooldown-ms", "60000",
+    "--harness-retry-max-attempts", "1", "--max-steps", "20", "--work-backend", "memory");
+  assert.equal(res.status, 0, res.stderr);
+  const forced = fx.outOf(res);
+  assert.equal(forced.ok, true, JSON.stringify(forced));
+  assert.equal(forced.continued, true);
+  assert.equal(forced.action, "completed");
+  assert.equal(forced.goalStatus, "completed");
+  assert.equal(forced.stats.localAttempts, 1, "explicit continue still does not consume localAttempts");
+  assert.ok(forced.actions.some((a) => a.action === "declare_work" && a.taskId === waiting.nextTaskId), "h1 declared on continue");
+  assert.equal(forced.continue.attempts, 1);
+  const prompts = acpPromptEvents(fx.acpLog);
+  assert.equal(prompts.length, 2);
+  assert.match(prompts[1].text, /额度\/限流\/基础设施中断/);
+});
+
+test("spawned facet goal continue --watch: keeps waiting through repeated quota failures and auto-resumes when quota recovers", { skip: !pgAvailable }, () => {
+  const stateFile = path.join(TMP, `continue-quota-state-${Date.now().toString(36)}.txt`);
+  const fx = makeContinueCliFixture("cli-continue-watch", {
+    quotaEnv: { FAKE_ACP_QUOTA_TIMES: "3", FAKE_ACP_QUOTA_STATE_FILE: stateFile },
+  });
+  let res = fx.run("declare", "--file", fx.goalFile);
+  assert.equal(res.status, 0, res.stderr);
+  res = fx.run("drive", "--goal", fx.goalId, "--repo", fx.repo, "--packs-dir", PACKS_DIR,
+    "--harness", "doubao-acp", "--harness-cooldown-ms", "5",
+    "--harness-retry-max-attempts", "1", "--max-steps", "20", "--work-backend", "memory");
+  assert.equal(res.status, 0, res.stderr);
+  const first = fx.outOf(res);
+  assert.equal(first.goalStatus, "active");
+  assert.equal(first.actions.find((a) => a.action === "waiting_harness")?.failureClass, "quota_exhausted");
+
+  // Prompt #1 hit quota during drive; #2 and #3 also hit quota inside --watch, #4 succeeds.
+  res = fx.run("continue", "--goal", fx.goalId, "--repo", fx.repo, "--packs-dir", PACKS_DIR,
+    "--harness", "doubao-acp", "--watch", "--harness-cooldown-ms", "5",
+    "--continue-backoff-max-ms", "20", "--continue-max-waits", "5",
+    "--harness-retry-max-attempts", "1", "--max-steps", "20", "--work-backend", "memory");
+  assert.equal(res.status, 0, res.stderr);
+  const out = fx.outOf(res);
+  assert.equal(out.ok, true, JSON.stringify(out));
+  assert.equal(out.continued, true);
+  assert.equal(out.action, "completed");
+  assert.equal(out.goalStatus, "completed");
+  assert.equal(out.continue.watched, true);
+  assert.equal(out.continue.attempts, 3, "h1, h2 then h3 success");
+  assert.equal(out.continue.waits, 2, "waited twice between quota failures");
+  assert.equal(out.stats.localAttempts, 1, "three quota failures never burned local attempts");
+  const waitingActions = out.actions.filter((a) => a.action === "waiting_harness");
+  assert.equal(waitingActions.length, 2);
+  assert.deepEqual(waitingActions.map((a) => a.nextTaskId), [
+    `goal-${fx.goalId}-r1-a1-c0-h2`,
+    `goal-${fx.goalId}-r1-a1-c0-h3`,
+  ]);
+  const prompts = acpPromptEvents(fx.acpLog);
+  assert.equal(prompts.length, 4, "one initial quota prompt + two watch quota prompts + one success");
+  assert.match(prompts[3].text, /RESULT: done/);
+  assert.match(prompts[3].text, /额度\/限流\/基础设施中断/);
+});
+
+test("spawned facet goal continue --all --due-only: cron-style sweep resumes a parked goal after process exit", { skip: !pgAvailable }, async () => {
+  const quotaFlag = path.join(TMP, `continue-all-quota-${Date.now().toString(36)}.flag`);
+  const fx = makeContinueCliFixture("cli-continue-all", { quotaEnv: { FAKE_ACP_QUOTA_ONCE_FILE: quotaFlag } });
+  let res = fx.run("declare", "--file", fx.goalFile);
+  assert.equal(res.status, 0, res.stderr);
+  res = fx.run("drive", "--goal", fx.goalId, "--repo", fx.repo, "--packs-dir", PACKS_DIR,
+    "--harness", "doubao-acp", "--harness-cooldown-ms", "1",
+    "--harness-retry-max-attempts", "1", "--max-steps", "20", "--work-backend", "memory");
+  assert.equal(res.status, 0, res.stderr);
+  const first = fx.outOf(res);
+  assert.equal(first.goalStatus, "active");
+  const waiting = first.actions.find((a) => a.action === "waiting_harness");
+  assert.ok(waiting);
+  // Let the 1ms cooldown pass; the previous CLI process is gone (simulates quota recovering later).
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30);
+  res = fx.run("continue", "--all", "--due-only", "--space", fx.space, "--repo", fx.repo, "--packs-dir", PACKS_DIR,
+    "--harness", "doubao-acp", "--harness-cooldown-ms", "1",
+    "--harness-retry-max-attempts", "1", "--max-steps", "20", "--work-backend", "memory");
+  assert.equal(res.status, 0, res.stderr);
+  const sweep = fx.outOf(res);
+  assert.equal(sweep.ok, true, JSON.stringify(sweep));
+  assert.equal(sweep.action, "continue_sweep");
+  assert.equal(sweep.scanned, 1, "space filter isolates this fixture's goal");
+  assert.equal(sweep.waiting, 1);
+  assert.equal(sweep.continued, 1);
+  const item = sweep.goals.find((g) => g.goalId === fx.goalId);
+  assert.ok(item, "sweep result includes the resumed goal");
+  assert.equal(item.action, "completed");
+  assert.equal(item.goalStatus, "completed");
+  assert.equal(acpPromptEvents(fx.acpLog).length, 2);
+  const store = createGoalLoopStore({ url: testUrl });
+  try {
+    const finalView = await getGoalView({ store, goalId: fx.goalId });
+    assert.equal(finalView.stats.localAttempts, 1);
+  } finally {
+    await store.close?.();
+  }
+});
+
+
+test("spawned facet goal drive persists driveContext and continue --all --watch resident sweep resumes without harness/repo flags", { skip: !pgAvailable }, async () => {
+  const stateFile = path.join(TMP, `continue-watch-all-state-${Date.now().toString(36)}.txt`);
+  const fx = makeContinueCliFixture("cli-continue-watch-all", {
+    quotaEnv: { FAKE_ACP_QUOTA_TIMES: "2", FAKE_ACP_QUOTA_STATE_FILE: stateFile },
+  });
+  let res = fx.run("declare", "--file", fx.goalFile);
+  assert.equal(res.status, 0, res.stderr);
+  res = fx.run("drive", "--goal", fx.goalId, "--repo", fx.repo, "--packs-dir", PACKS_DIR,
+    "--harness", "doubao-acp", "--harness-cooldown-ms", "5",
+    "--harness-retry-max-attempts", "1", "--max-steps", "20", "--work-backend", "memory");
+  assert.equal(res.status, 0, res.stderr);
+  const first = fx.outOf(res);
+  assert.equal(first.goalStatus, "active");
+  assert.equal(first.actions.find((a) => a.action === "waiting_harness")?.failureClass, "quota_exhausted");
+
+  const store = createGoalLoopStore({ url: testUrl });
+  try {
+    const view = await getGoalView({ store, goalId: fx.goalId });
+    const open = view.rounds.find((r) => r.status === "local_converging" || r.status === "ci_pending");
+    const ctx = open?.execution?.driveContext;
+    assert.ok(ctx, "drive persisted driveContext on the open round");
+    assert.equal(ctx.repo, fx.repo);
+    assert.equal(ctx.harness, "doubao-acp");
+    assert.equal(ctx.packsDir, PACKS_DIR);
+    assert.equal(ctx.space, fx.space);
+  } finally {
+    await store.close?.();
+  }
+
+  // Resident watcher: no --harness/--repo/--packs-dir. It must read each goal's
+  // driveContext, let h1 hit quota again, back off, then resume h2 to completion.
+  res = fx.run("continue", "--all", "--watch", "--space", fx.space,
+    "--poll-ms", "10", "--watch-cycles", "4", "--continue-backoff-max-ms", "30", "--progress",
+    "--harness-cooldown-ms", "5", "--harness-retry-max-attempts", "1",
+    "--max-steps", "20", "--work-backend", "memory");
+  assert.equal(res.status, 0, res.stderr);
+  const lines = res.stdout.trim().split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
+  const progress = lines.filter((l) => l.progress === true);
+  const out = lines[lines.length - 1];
+  assert.equal(progress.length, 4, "one progress line per watched cycle");
+  assert.ok(progress.every((p) => p.action === "continue_watch_tick"));
+  assert.equal(out.ok, true, JSON.stringify(out));
+  assert.equal(out.action, "continue_watch");
+  assert.equal(out.watched, true);
+  assert.equal(out.cycles, 4);
+  assert.equal(out.attempted, 2, "h1 still quota + h2 succeeds");
+  assert.equal(out.continued, 2);
+  assert.equal(out.completed, 1);
+  assert.equal(out.exhausted, true);
+  assert.equal(out.reason, "max_cycles");
+  assert.deepEqual(out.events.map((e) => e.action), ["waiting_harness", "completed"]);
+
+  const prompts = acpPromptEvents(fx.acpLog);
+  assert.equal(prompts.length, 3, "initial quota + watch quota + watch success");
+  assert.equal(prompts[0].sessionId !== null, true);
+  assert.equal(prompts[2].sessionId !== null, true, "watch resumes the same goal:<goalId> session");
+  assert.match(prompts[2].text, /RESULT: done/);
+
+  const store2 = createGoalLoopStore({ url: testUrl });
+  try {
+    const view = await getGoalView({ store: store2, goalId: fx.goalId });
+    assert.equal(view.goal.status, "completed");
+    assert.equal(view.stats.localAttempts, 1, "quota waits in resident watcher never burned localAttempts");
+  } finally {
+    await store2.close?.();
+  }
+});
+
+
+test("spawned facet goal continue --all --due-only respects the per-goal PG advisory lock (busy skips without ACP)", { skip: !pgAvailable }, async () => {
+  const quotaFlag = path.join(TMP, `continue-busy-quota-${Date.now().toString(36)}.flag`);
+  const fx = makeContinueCliFixture("cli-continue-busy", { quotaEnv: { FAKE_ACP_QUOTA_ONCE_FILE: quotaFlag } });
+  let res = fx.run("declare", "--file", fx.goalFile);
+  assert.equal(res.status, 0, res.stderr);
+  res = fx.run("drive", "--goal", fx.goalId, "--repo", fx.repo, "--packs-dir", PACKS_DIR,
+    "--harness", "doubao-acp", "--harness-cooldown-ms", "1",
+    "--harness-retry-max-attempts", "1", "--max-steps", "20", "--work-backend", "memory");
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(fx.outOf(res).goalStatus, "active");
+  assert.equal(acpPromptEvents(fx.acpLog).length, 1);
+
+  const holder = new pg.Client({ connectionString: testUrl });
+  await holder.connect();
+  try {
+    await holder.query("SELECT pg_advisory_lock($1, hashtext($2))", [
+      GOAL_ADVISORY_LOCK_NAMESPACE,
+      `goal-continue:${fx.goalId}`,
+    ]);
+    res = fx.run("continue", "--all", "--due-only", "--space", fx.space,
+      "--harness-cooldown-ms", "1", "--harness-retry-max-attempts", "1",
+      "--max-steps", "20", "--work-backend", "memory");
+    assert.equal(res.status, 0, res.stderr);
+    const sweep = fx.outOf(res);
+    assert.equal(sweep.ok, true, JSON.stringify(sweep));
+    assert.equal(sweep.action, "continue_sweep");
+    assert.equal(sweep.waiting, 1);
+    assert.equal(sweep.continued, 0);
+    assert.equal(sweep.skipped, 1);
+    const item = sweep.goals.find((g) => g.goalId === fx.goalId);
+    assert.ok(item);
+    assert.equal(item.action, "busy");
+    assert.equal(item.reason, "goal_continue_locked");
+    assert.equal(acpPromptEvents(fx.acpLog).length, 1, "busy must not start an ACP turn");
+  } finally {
+    await holder.query("SELECT pg_advisory_unlock($1, hashtext($2))", [
+      GOAL_ADVISORY_LOCK_NAMESPACE,
+      `goal-continue:${fx.goalId}`,
+    ]);
+    await holder.end();
+  }
+
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30);
+  res = fx.run("continue", "--all", "--due-only", "--space", fx.space,
+    "--harness-cooldown-ms", "1", "--harness-retry-max-attempts", "1",
+    "--max-steps", "20", "--work-backend", "memory");
+  assert.equal(res.status, 0, res.stderr);
+  const after = fx.outOf(res);
+  assert.equal(after.continued, 1);
+  const done = after.goals.find((g) => g.goalId === fx.goalId);
+  assert.equal(done.action, "completed");
+  assert.equal(acpPromptEvents(fx.acpLog).length, 2);
+});
+
+test("spawned facet goal continue --all --watch isolates per-goal errors and keeps watching", { skip: !pgAvailable }, () => {
+  const quotaFlag = path.join(TMP, `continue-watch-error-quota-${Date.now().toString(36)}.flag`);
+  const fx = makeContinueCliFixture("cli-continue-watch-error", { quotaEnv: { FAKE_ACP_QUOTA_ONCE_FILE: quotaFlag } });
+  let res = fx.run("declare", "--file", fx.goalFile);
+  assert.equal(res.status, 0, res.stderr);
+  res = fx.run("drive", "--goal", fx.goalId, "--repo", fx.repo, "--packs-dir", PACKS_DIR,
+    "--harness", "doubao-acp", "--harness-cooldown-ms", "1",
+    "--harness-retry-max-attempts", "1", "--max-steps", "20", "--work-backend", "memory");
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(fx.outOf(res).goalStatus, "active");
+  assert.equal(acpPromptEvents(fx.acpLog).length, 1);
+
+  // Unreachable work store makes every continue attempt throw. The watcher
+  // must catch per-goal errors, record them as events, keep cycling and exit
+  // cleanly at watch-cycles instead of dying.
+  res = fx.run("continue", "--all", "--watch", "--space", fx.space,
+    "--work-backend", "postgres", "--work-url", "postgres://chengsishi@127.0.0.1:1/facet_work?connect_timeout=1",
+    "--poll-ms", "10", "--watch-cycles", "3", "--continue-backoff-max-ms", "20", "--progress",
+    "--harness-cooldown-ms", "1", "--harness-retry-max-attempts", "1", "--max-steps", "20");
+  assert.equal(res.status, 0, res.stderr);
+  const lines = res.stdout.trim().split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
+  const progress = lines.filter((l) => l.progress === true);
+  const out = lines[lines.length - 1];
+  assert.equal(progress.length, 3);
+  assert.equal(out.ok, true, JSON.stringify(out));
+  assert.equal(out.action, "continue_watch");
+  assert.equal(out.cycles, 3);
+  assert.equal(out.completed, 0);
+  assert.ok(out.errors >= 2 && out.errors <= 3, `errors are isolated and retried (got ${out.errors})`);
+  assert.equal(out.attempted, out.errors);
+  assert.equal(out.events.length, out.errors, "each failed attempt is recorded as an error event");
+  assert.ok(out.events.every((e) => e.action === "error" && e.goalId === fx.goalId && e.error?.message));
+  assert.equal(acpPromptEvents(fx.acpLog).length, 1, "no ACP turn from the failing attempts");
+});
+

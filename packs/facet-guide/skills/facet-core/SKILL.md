@@ -12,8 +12,8 @@ metadata:
 
 用户经常**不打开 Facet 看板**，而是在 Claude Code / Doubao / Codex 等 harness 里直接干活。Facet Core 把这些能力做成两套等价入口，读写的都是同一个核心（同一本账、同一个 PG/SQLite、同一套消息与目标）：
 
-- **MCP 工具档**：harness 已接 `facet-core` 本地 stdio MCP，工具名 `facet_core_*`；
-- **Bash CLI 档**：任意能跑命令的 harness 都能用 `facet core call <tool> --args '<json>'`（豆包 ACP 等无可用 MCP helper 时走这条）。
+- **MCP 工具档**：harness 已接 `facet-core` 本地 stdio MCP，工具名 `facet_core_*`（豆包 ACP 由 `facet chat` / `facet work` 自动注入 `session/new`）；
+- **Bash CLI 档**：任意能跑命令的 harness 都能用 `facet core call <tool> --args '<json>'`（未挂到 MCP 工具时走这条，返回同一信封）。
 
 两档返回同一个信封：`{schema:"facet-core-tool-result/1", ok, tool, data|error}`。
 
@@ -85,7 +85,7 @@ facet core install --target claude-code --project <dir>   # 只补 facet-core MC
 - 支持本地 MCP 配置写入的 target：`claude-code`、`cursor`、`gemini-cli`、`qwen`、`codex`。
 - `--no-core` 可在 `connect` / `install` 跳过写入；`facet core install` 输出 `{schema:"facet-core-install/1", ok, target, file, scope, entryName:"facet-core", transport:"stdio", envKeys[]}`。
 - Claude Code 项目级条目落在 `<project>/.mcp.json`；用户级落 `~/.claude.json`。写完后需要新开/重启该 harness 会话才会加载 MCP。
-- 豆包等没有本地 MCP 配置入口的 harness：**不要等 MCP**——直接用 Bash 档 `facet core call ...`；pack 技能与岗位 prompt 也按 CLI 降级工作。
+- 豆包 ACP 由 `facet chat` / `facet work` 会话自动把 `facet-core` stdio MCP 行写进 `session/new`；如果当前会话里没看到 `facet_core_*` 工具（例如不在 facet 会话中或 MCP helper 不可用），直接用 Bash 档 `facet core call ...`；pack 技能与岗位 prompt 也按 CLI 降级工作。
 - `facet core mcp` 启动的是本地 stdio MCP 服务（不连看板、不依赖 broker、不需要 wgk 调用键）；看板只是同一核心的投影。
 
 ## 典型问题怎么答

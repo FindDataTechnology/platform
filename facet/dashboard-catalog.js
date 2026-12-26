@@ -27,6 +27,14 @@ export const BUILTIN_DASHBOARDS = Object.freeze([
     openMode: "new-tab",
   }),
   Object.freeze({
+    id: "artifacts",
+    title: "产出物看板",
+    description: "人可读成果：架构图、规范、报告、证据包与交互页面；版本化评审、发布门禁与来源证据",
+    href: "/artifacts",
+    kind: "static",
+    openMode: "new-tab",
+  }),
+  Object.freeze({
     id: "tide-human-board",
     title: "Tide 人工看板",
     description: "我现在该关心什么、多智能体、波次全景、产品故事全景、系统活动与编制配置",

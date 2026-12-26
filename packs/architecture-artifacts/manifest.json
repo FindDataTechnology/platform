@@ -1,0 +1,104 @@
+{
+  "id": "architecture-artifacts",
+  "name": "架构产出物",
+  "version": "1.0.0",
+  "description": "把架构工作变成可评审、可追溯、可复用的成果：按 arc42-lite / C4 / ADR 与图即代码范式产出架构文档和图示，登记进 Artifact Ledger，在人侧看板评审与发布。吸收 arc42、C4 model、Structurizr DSL、ADR、Mermaid/PlantUML/D2、Backstage TechDocs 的最小纪律。",
+  "tags": [
+    "架构",
+    "architecture",
+    "artifact",
+    "产出物",
+    "c4",
+    "adr",
+    "diagram"
+  ],
+  "visibility": "public",
+  "category": "tool",
+  "skills": [
+    {
+      "name": "architecture-artifact",
+      "description": "产出可评审、可发布的架构成果：按 arc42-lite + C4 + ADR 范式写清 what/why/约束，把架构图与说明登记进 Artifact Ledger 并进入人侧看板。当用户要画或更新产品架构图、写架构说明、整理 ADR、给架构成果补 owner/来源/证据并登记/发布时使用。"
+    },
+    {
+      "name": "diagram-as-code",
+      "description": "用图即代码产出可复现架构图：按 C4 选视图，用 Mermaid / PlantUML C4 / D2 / Structurizr DSL 编写源码，校验渲染并登记为 diagram 产出物（附 SVG/PNG 证据）。当用户要画 C4、时序、部署或组件图，或把架构图变成可版本化源码时使用。"
+    },
+    {
+      "name": "artifact-review",
+      "description": "评审并发布人侧产出物（Artifact）：检查新鲜度/来源/证据与读者匹配度，按当前 revision 给出通过/修改/驳回意见，通过后发布并归档旧版。当用户说评审产出物、审一下架构图/文档、通过后发布或归档成果时使用。"
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "architecture-artifact",
+      "kind": "skill",
+      "ref": "architecture-artifact",
+      "summary": "按 arc42-lite + C4 + ADR 产出并登记架构成果",
+      "provides": [
+        "架构文档",
+        "架构图",
+        "ADR",
+        "产出物登记"
+      ],
+      "triggers": [
+        "画架构图",
+        "写架构说明",
+        "整理 ADR",
+        "登记架构成果"
+      ]
+    },
+    {
+      "id": "diagram-as-code",
+      "kind": "skill",
+      "ref": "diagram-as-code",
+      "summary": "用 Mermaid / PlantUML C4 / D2 / Structurizr 产出可复现图示并登记",
+      "provides": [
+        "图即代码",
+        "C4 图",
+        "SVG 证据",
+        "图示登记"
+      ],
+      "triggers": [
+        "画 C4 图",
+        "写 mermaid",
+        "diagram as code",
+        "导出架构图"
+      ]
+    },
+    {
+      "id": "artifact-review",
+      "kind": "skill",
+      "ref": "artifact-review",
+      "summary": "评审并发布人侧产出物，绑定当前 revision 与发布门禁",
+      "provides": [
+        "成果评审",
+        "发布门禁",
+        "新鲜度检查",
+        "归档"
+      ],
+      "triggers": [
+        "评审产出物",
+        "通过发布",
+        "归档成果",
+        "审一下架构图"
+      ]
+    }
+  ],
+  "i18n": {
+    "en": {
+      "name": "Architecture Artifacts",
+      "description": "Turn architecture work into reviewable, traceable, reusable artifacts: architecture docs and diagrams following arc42-lite, C4, ADR and diagrams-as-code, registered in the Artifact Ledger and reviewed/published on the human-facing board.",
+      "skills": {
+        "architecture-artifact": {
+          "description": "Produce reviewable architecture artifacts using arc42-lite + C4 + ADR, register them in the Artifact Ledger and expose them on the human board."
+        },
+        "diagram-as-code": {
+          "description": "Produce reproducible diagrams with Mermaid / PlantUML C4 / D2 / Structurizr DSL and register them as diagram artifacts."
+        },
+        "artifact-review": {
+          "description": "Review and publish human-facing artifacts with revision-bound review and a publish gate."
+        }
+      }
+    }
+  }
+}

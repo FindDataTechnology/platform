@@ -274,11 +274,6 @@ export function ControlDeck({
               </div>
               <p className="text-xs text-muted-foreground">{t("zhiyu.widget.linkSecretHint")}</p>
               {widgetNote && <p className="text-xs text-muted-foreground">{widgetNote}</p>}
-              <p className="border-t pt-3 text-xs text-muted-foreground">
-                {t("zhiyu.widget.legacyDeskBefore")}{" "}
-                <a className="text-primary hover:underline" href="/external/crm-desk/sso">{t("zhiyu.widget.legacyDeskLink")}</a>
-                {t("zhiyu.widget.legacyDeskAfter")}
-              </p>
             </div>
           </div>
 

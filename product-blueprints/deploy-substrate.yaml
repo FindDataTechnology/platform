@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
-version: 3
-updated: 2026-12-17
+version: 4
+updated: 2026-12-26
 vision: 一份声明，三种形态：同一套服务定义在单机、云上集群、多机舰队上跑出同样的 行为与契约，只有容量与冗余不同；领域层与能力层共享同一个部署底座， 不再各自手抄 k8s 清单。
 problem: 部署面已经是「每服务一份 values.yaml + 一个通用 chart」的骨架，但缺三件事： ① 形态只对 cheap 舰队调过，单机（tencent）与多机没有同源判据，一个形态漂了
   （API server 不可达）也没人知道；② 请求与用量脱节——18.7Gi 请求撑 10.5Gi 用量，多付的节点钱买不到任何东西；③ 领域层（lex/wire/zhesi/zhengxin 等）

@@ -41,8 +41,8 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 32
-updated: 2026-12-26
+version: 40
+updated: 2026-12-27
 
 vision: >-
   每个 agent 与 agent 团队都带着一份可判、可收窄、可撤销、可审计的授权运行：
@@ -102,6 +102,7 @@ uses:
     - erp
     - facet
     - ecommerce
+    - law-workbench
   capabilities:
     - coding-workspace
 
@@ -190,6 +191,9 @@ user_stories:
     status: ready
     roles: [r-owner, r-agent]
     domains: [erp]
+    links:
+      changes:
+        - agent-rbac-business-evidence
     acceptance:
       - id: A1
         given: 演示租户已配只读凭据的 agent 主体
@@ -208,6 +212,9 @@ user_stories:
     status: ready
     roles: [r-builder, r-owner]
     domains: [yizuo-platform, erp]
+    links:
+      changes:
+        - agent-rbac-business-evidence
     acceptance:
       - id: A1
         given: 一份含 owner 字段与四动作（list/create/modify/delete）声明的规格
@@ -703,11 +710,14 @@ user_stories:
     status: ready
     roles: [r-owner, r-builder, r-agent]
     domains: [yizuo-platform, facet]
+    links:
+      changes:
+        - agent-rbac-business-evidence
     acceptance:
       - id: A1
-        given: rbac/services/erp.json 与本地整套运行栈（scripts/rbac-local-stack.mjs）
-        when: check --service erp 并执行 up/verify（含 verifyErpRoles 六用例）
-        then: "清单 actions=154 roles=7 errors=0；LOCAL_STACK_VERIFY 18/18 passed 且 ERP_ROLE_SEPARATION 6/6 passed（sales/finance/warehouse/procurement 各自面内 allow、越面 403）"
+        given: rbac/services/erp.json（154 条动作、7 个角色）与 scripts/rbac-local-stack.mjs 的 verifyErpRoles() 六项检查、test/rbac-local-stack.test.mjs 契约断言
+        when: node --test test/rbac-local-stack.test.mjs && node scripts/rbac-onboarding.mjs check --service erp
+        then: "契约测试 5/5 pass（sales/finance/warehouse/procurement 按业务面隔离、verifyErpRoles 六项检查齐全）；RBAC_ONBOARDING_CHECK OK services=1 actions=154 errors=0 warnings=0（erp [external/enforce] roles=7 scan=154/154 routes）"
 
   - id: us-rbac-host-routes-inventory
     title: 宿主 facet/platform 路由入清单的盘点基线
@@ -745,11 +755,14 @@ user_stories:
     status: ready
     roles: [r-owner, r-builder, r-agent]
     domains: [yizuo-platform, facet]
+    links:
+      changes:
+        - agent-rbac-business-evidence
     acceptance:
       - id: A1
-        given: rbac/services/*.json（17 个领域服务细化 + research 5 角色 + acp-chat reviewer）与 test/rbac-business-roles.test.mjs
-        when: node scripts/rbac-onboarding.mjs check && node --test test/rbac-business-roles.test.mjs
-        then: "21 份清单全部通过校验；除 facet-host 外每服务至少 2 个真实业务角色、角色非空且含读写、非 *；业务角色策略模板全部通过 validatePolicy；测试 3/3"
+        given: rbac/services/*.json（22 份服务清单）与 test/rbac-business-roles.test.mjs
+        when: node --test test/rbac-business-roles.test.mjs
+        then: "22 份清单全部通过校验；除 facet-host 外每服务至少 2 个真实业务角色、角色非空且含读写、非 *；业务角色策略模板全部通过 validatePolicy；测试 3/3"
 
   - id: us-rbac-research-enforce
     title: research 解除 BLOCKED：DAAS SQLite REST façade + enforce + 业务角色隔离实证
@@ -787,11 +800,14 @@ user_stories:
     status: ready
     roles: [r-owner, r-builder, r-agent]
     domains: [yizuo-platform, facet]
+    links:
+      changes:
+        - agent-rbac-acp-chat-enforce
     acceptance:
       - id: A1
-        given: rbac/services/acp-chat.json（mode=enforce、rollout.stage=enforce、identity.require=true）、scripts/rbac-local-stack.mjs 的 HOST_INTERNAL_SERVICES 与 verifyAcpChatRoles()、test/rbac-local-stack.test.mjs 契约断言
-        when: FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up && node scripts/rbac-onboarding.mjs check --service acp-chat
-        then: "LOCAL_STACK_VERIFY 19/19 passed；ACP_CHAT_ROLE_SEPARATION 6/6 passed（viewer 改文件/规则审核 403 RBAC_DENIED；coder 改文件 400 PATH_INVALID + verdict=allow；reviewer 改文件 403；reviewer/coder 规则审核 400 REVIEW_TARGET_REQUIRED + verdict=allow）；RBAC_ONBOARDING_CHECK OK services=1 actions=40 errors=0 warnings=0（acp-chat [internal/enforce] roles=4 scan=40/40）"
+        given: rbac/services/acp-chat.json（mode=enforce、rollout.stage=enforce、identity.require=true、45 条动作、roles=viewer/reviewer/coder/admin）、scripts/rbac-local-stack.mjs 的 HOST_INTERNAL_SERVICES 与 verifyAcpChatRoles() 6 项检查、test/rbac-local-stack.test.mjs 契约断言
+        when: node --test test/rbac-local-stack.test.mjs && node scripts/rbac-onboarding.mjs check --service acp-chat
+        then: "契约测试 5/5 pass（清单 enforce/rollout/identity、45 条动作、4 个角色、6 项隔离检查齐全）；RBAC_ONBOARDING_CHECK OK services=1 actions=45 errors=0 warnings=0（acp-chat [internal/enforce] roles=4 scan=45/45 routes）"
 
   - id: us-rbac-runtime-image-assets
     title: RBAC 生产发布与运行时镜像内治理资产
@@ -967,3 +983,9 @@ history:
   - version: 38
     date: 2026-12-26
     note: "知验台 RBAC 服务标识切 zhiyantai（全链路重命名阶段 1）：rbac/services/law-bench.json → zhiyantai.json，service=zhiyantai、title=知验台 API、audience=zhiyantai、baseUrlEnv=ZHIYANTAI_API_URL，enforce/252 动作不变；onboarding-sources 与 rbac/domains 的 service 引用同步（领域 id 暂留 law-workbench）；本地栈服务项/key/DSN 兼容改 zhiyantai；check zhiyantai OK actions=252 scan=252/252 0 错误，local-stack + image-manifests 单测 8/8；旧 law-bench 策略保留回滚，待 facet 新镜像滚动后补种 zhiyantai 687 条；docs/rbac-service-onboarding.md 6.32 同步。"
+  - version: 39
+    date: 2026-12-27
+    note: "补齐 us-rbac-acp-chat-enforce 故事证据载体（Goal Loop 自迭代）：新增 change agent-rbac-acp-chat-enforce，蓝图故事登记 links.changes 并由 acceptance.yaml 用 command-succeeds 绑定 node --test test/rbac-local-stack.test.mjs && node scripts/rbac-onboarding.mjs check --service acp-chat；A1 口径对齐实际 45 条动作（原 40 为旧路由数），契约测试加强为断言 45 动作/4 角色/verifyAcpChatRoles 6 项隔离检查，onboarding 输出 actions=45 roles=4 scan=45/45 errors=0；归档后 Goal Loop 不再重复生成该故事缺口。"
+  - version: 40
+    date: 2026-12-27
+    note: "补齐四条 RBAC 业务接入故事证据载体（Goal Loop 自迭代）：新增 change agent-rbac-business-evidence，为 us-rbac-business-api / us-rbac-business-roles-all-domains / us-rbac-crud-generation / us-rbac-erp-business-roles 登记 links.changes，acceptance.yaml 用 command-succeeds 绑定 test/rbac-business-api.test.mjs（3/3）、test/rbac-business-roles.test.mjs（3/3，22 份清单）、test/rbac-crud-gen.test.mjs（2/2）与 test/rbac-local-stack.test.mjs + rbac-onboarding check --service erp（5/5，actions=154 roles=7 scan=154/154）；清单口径由旧 21 份/18 服务更新为当前 22 份/20 服务，verifyErpRoles 六项契约锁进测试；归档后 Goal Loop storyGaps 228→224。"

@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：389 条写 + 393 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：391 条写 + 395 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -414,6 +414,48 @@
       "kind": "create",
       "method": "POST",
       "path": "/api/apps/{id}/connect"
+    },
+    {
+      "name": "artifacts-get",
+      "title": "GET /api/artifacts",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/artifacts"
+    },
+    {
+      "name": "artifacts-post",
+      "title": "POST /api/artifacts",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/artifacts"
+    },
+    {
+      "name": "artifacts-artifact-id",
+      "title": "GET /api/artifacts/{artifactId}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/artifacts/{artifactId}"
+    },
+    {
+      "name": "artifacts-artifact-id-archive",
+      "title": "POST /api/artifacts/{artifactId}/archive",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/artifacts/{artifactId}/archive"
+    },
+    {
+      "name": "artifacts-artifact-id-publish",
+      "title": "POST /api/artifacts/{artifactId}/publish",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/artifacts/{artifactId}/publish"
+    },
+    {
+      "name": "artifacts-artifact-id-reviews",
+      "title": "POST /api/artifacts/{artifactId}/reviews",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/artifacts/{artifactId}/reviews"
     },
     {
       "name": "assistant-chat",
@@ -855,27 +897,6 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/chat/mention-candidates"
-    },
-    {
-      "name": "chatwoot-connection-delete",
-      "title": "DELETE /api/chatwoot/connection",
-      "kind": "delete",
-      "method": "DELETE",
-      "path": "/api/chatwoot/connection"
-    },
-    {
-      "name": "chatwoot-connection-get",
-      "title": "GET /api/chatwoot/connection",
-      "kind": "read",
-      "method": "GET",
-      "path": "/api/chatwoot/connection"
-    },
-    {
-      "name": "chatwoot-connection-post",
-      "title": "POST /api/chatwoot/connection",
-      "kind": "create",
-      "method": "POST",
-      "path": "/api/chatwoot/connection"
     },
     {
       "name": "ciyuan-account",
@@ -4630,6 +4651,13 @@
       "path": "/api/solutions/{id}"
     },
     {
+      "name": "solutions-id-abilities",
+      "title": "GET /api/solutions/{id}/abilities",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/solutions/{id}/abilities"
+    },
+    {
       "name": "solutions-id-evidence",
       "title": "GET /api/solutions/{id}/evidence",
       "kind": "read",
@@ -5535,6 +5563,8 @@
         "agent-usage",
         "agents",
         "app-devices",
+        "artifacts-get",
+        "artifacts-artifact-id",
         "auth-logout-get",
         "auth-me",
         "bench-asset-detail",
@@ -5563,7 +5593,6 @@
         "chat-history-sessions-id-get",
         "chat-history-sessions-id-export",
         "chat-mention-candidates",
-        "chatwoot-connection-get",
         "ciyuan-account-connection",
         "cloud-provider",
         "clusters-id-get",
@@ -5829,6 +5858,7 @@
         "skills-catalog",
         "skills-catalog-name-content",
         "solutions-id",
+        "solutions-id-abilities",
         "solutions-id-evidence",
         "solutions-id-install-state",
         "solutions-id-ops",
@@ -5958,6 +5988,12 @@
         "app-login",
         "app-pair",
         "apps-id-connect",
+        "artifacts-get",
+        "artifacts-post",
+        "artifacts-artifact-id",
+        "artifacts-artifact-id-archive",
+        "artifacts-artifact-id-publish",
+        "artifacts-artifact-id-reviews",
         "assistant-chat",
         "auth-logout-get",
         "auth-logout-post",
@@ -6021,9 +6057,6 @@
         "chat-history-sessions-id-patch",
         "chat-history-sessions-id-export",
         "chat-mention-candidates",
-        "chatwoot-connection-delete",
-        "chatwoot-connection-get",
-        "chatwoot-connection-post",
         "ciyuan-account",
         "ciyuan-account-connect",
         "ciyuan-account-connection",
@@ -6560,6 +6593,7 @@
         "skills-catalog",
         "skills-catalog-name-content",
         "solutions-id",
+        "solutions-id-abilities",
         "solutions-id-evidence",
         "solutions-id-install-state",
         "solutions-id-ops",

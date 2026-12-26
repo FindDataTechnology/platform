@@ -27,10 +27,18 @@
 //     timing-dependent.
 
 import { createInterface } from "node:readline";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 
 const mode = (process.argv.find((a) => a.startsWith("--mode=")) || "--mode=normal").slice("--mode=".length);
 const REPLY = process.env.FAKE_ACP_REPLY || "fake acp ok";
+// Test-only: when set, the first session/prompt answers a quota notice wrapped
+// in end_turn (the provider behavior Goal Loop must classify as quota_exhausted).
+const QUOTA_ONCE_FILE = process.env.FAKE_ACP_QUOTA_ONCE_FILE || null;
+// Test-only: answer the first N prompts with the quota notice, recording the
+// count in FAKE_ACP_QUOTA_STATE_FILE (lets --watch tests survive multiple
+// quota failures before quota "recovers").
+const QUOTA_TIMES = Number(process.env.FAKE_ACP_QUOTA_TIMES) > 0 ? Number(process.env.FAKE_ACP_QUOTA_TIMES) : 0;
+const QUOTA_STATE_FILE = process.env.FAKE_ACP_QUOTA_STATE_FILE || null;
 // Test observability (tide-v2 ACPTaskRunner): when set, append one JSON line
 // per session/new and session/prompt so a parent test can count sessions and
 // verify the cwd/prompt that actually reached the wire.
@@ -145,6 +153,24 @@ async function handle(msg) {
         // cancel-park mode: wait only for cancel, never timeout — makes the
         // test signal-driven instead of timing-dependent.
         if (mode === "cancel-park") return;
+        let quotaHit = false;
+        if (QUOTA_ONCE_FILE && !existsSync(QUOTA_ONCE_FILE)) {
+          try { writeFileSync(QUOTA_ONCE_FILE, "1"); } catch { /* test-only */ }
+          quotaHit = true;
+        } else if (QUOTA_TIMES > 0 && QUOTA_STATE_FILE) {
+          let used = 0;
+          try { used = existsSync(QUOTA_STATE_FILE) ? Number(readFileSync(QUOTA_STATE_FILE, "utf8").trim()) || 0 : 0; } catch { /* test-only */ }
+          if (used < QUOTA_TIMES) {
+            try { writeFileSync(QUOTA_STATE_FILE, String(used + 1)); } catch { /* test-only */ }
+            quotaHit = true;
+          }
+        }
+        if (quotaHit) {
+          parked.delete(sessionId);
+          out({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "今日额度已用完，请稍后重试" } } } });
+          resolve("end_turn");
+          return;
+        }
         setTimeout(() => {
           if (!parked.has(sessionId)) return; // already cancelled
           parked.delete(sessionId);

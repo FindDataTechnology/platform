@@ -28,6 +28,7 @@
 //   facet spec memory conflict-resolve --id <conflictId> --action keep_target|accept_source|merge_evidence [--actor <who>] [--note <text>] [--tenant <id>]
 //   facet spec memory lineage --id <entryId> [--tenant <id>]
 //   facet spec memory lineages [--tenant <id>] [--project <p>] [--scope <s>] [--limit N]
+//   facet spec memory lineage-diff --before <file> --after <file>
 //   facet spec memory health
 //   facet spec memory context [--tenant <t>] [--project <p>] [--scope <s>] [--harness <h>]
 //                             [--role <r>] [--token-budget N] [--format json|md]
@@ -72,6 +73,7 @@ import {
 } from "../../lib/memory-review-queue.js";
 import { MEMORY_TRANSFER_BUNDLE_SCHEMA } from "../../lib/memory-transfer.js";
 import { summarizeMemoryConflicts } from "../../lib/memory-conflict.js";
+import { diffMemoryLineages } from "../../lib/memory-lineage.js";
 
 export const SPEC_USAGE = [
   "usage: facet spec <contract|capability|memory|perspective|interaction|runtime> [subcommand] [options]",
@@ -106,6 +108,7 @@ export const SPEC_USAGE = [
   "  memory conflict-resolve --id <conflictId> --action keep_target|accept_source|merge_evidence [--actor <who>] [--note <text>] [--tenant <id>]",
   "  memory lineage --id <entryId> [--tenant <id>]",
   "  memory lineages [--tenant <id>] [--project <p>] [--scope <s>] [--limit N]",
+  "  memory lineage-diff --before <file> --after <file>   (纯离线对比，不连接 PG)",
   "  memory maintenance [--tenant <id>] [--project <id>] [--scope <scope>] [--apply] [--stale-days N] [--max-age-days N] [--max-contradictions N] [--min-confidence X]",
   "  memory maintenance-runs [--tenant <id>] [--project <id>] [--scope <scope>] [--limit N]",
   "  memory health [--tenant <id>]",
@@ -343,6 +346,18 @@ async function cmdCapability(flags, positional) {
 
 async function cmdMemory(flags, positional) {
   const sub = positional[0] ?? "health";
+  if (sub === "lineage-diff") {
+    const beforeFile = flags.before ?? positional[1];
+    const afterFile = flags.after ?? positional[2];
+    if (!beforeFile || !afterFile) {
+      throw Object.assign(new Error("memory lineage-diff 需要 --before <file> 与 --after <file>"), { code: "USAGE" });
+    }
+    const before = readJsonFile(beforeFile);
+    const after = readJsonFile(afterFile);
+    const diff = diffMemoryLineages(before, after, { now: Date.now() });
+    out({ ok: true, schema: "harness-layer-cli/1", diff });
+    return 0;
+  }
   if (sub === "writeback" || sub === "propose") {
     let raw = flags.file ? readJsonFile(flags.file) : {};
     if (!raw || typeof raw !== "object") raw = {};

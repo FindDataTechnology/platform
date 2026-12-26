@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { groupDomains, domainById, domainTrialPrompt, evidenceState, backingKind, packLabels, cardEvidenceState, packHref, filterDomains, filterBuckets, coverageStats, readVerdict, verdictView, employerAnchorKind, capabilityUsesRows, capabilityUsedByRows, abilityRows, employerReadingStale, type DomainPayload } from "./domainsRender.ts";
+import { groupDomains, domainById, domainTrialPrompt, evidenceState, backingKind, packLabels, cardEvidenceState, packHref, filterDomains, filterBuckets, coverageStats, readVerdict, verdictView, employerAnchorKind, capabilityUsesRows, capabilityUsedByRows, abilityRows, catalogAbilities, filterCatalogAbilities, employerReadingStale, type DomainPayload } from "./domainsRender.ts";
 
 const payload: DomainPayload = {
   lines: [
@@ -417,4 +417,68 @@ test("payload contract: serious-text converges to two agent packs with an abilit
   ]) {
     assert.ok(!raw.includes(retired), `retired legal pack ${retired} must not remain in domains.json`);
   }
+});
+
+
+test("catalogAbilities: flattens ability layers across domains with domain/line context", () => {
+  const p: DomainPayload = {
+    lines: [{ id: "serious", label: "严肃文本", label_en: "Serious text" }],
+    domains: [
+      {
+        id: "serious-text", label: "法律", label_en: "Legal", tagline: "t", line: "serious",
+        lineLabel: "严肃文本", lineLabel_en: "Serious text",
+        entry: { kind: "web", name: "法律", url: "https://x" }, state: "clickable", externalLinkAllowed: true,
+        abilities: [
+          { id: "research", label: "法律检索", label_en: "Legal research", packId: "p-work", pack: "识律 · 法律工作台", audience: "professional", skills: ["s1"], toolkits: ["legal-research"] },
+          { id: "selfhelp", label: "法律自助", packId: "p-self", audience: "self-service", skills: ["s2"] },
+        ],
+      },
+      {
+        id: "plain", label: "无能力层", tagline: "t", line: "serious",
+        entry: { kind: "web", name: "x", url: "https://y" }, state: "clickable", externalLinkAllowed: true,
+      },
+    ],
+  };
+  const rows = catalogAbilities(p.domains);
+  assert.deepEqual(rows.map((r) => `${r.domainId}:${r.id}`), ["serious-text:research", "serious-text:selfhelp"]);
+  assert.equal(rows[0]!.domainLabel, "法律");
+  assert.equal(rows[0]!.domainLabel_en, "Legal");
+  assert.equal(rows[0]!.lineLabel, "严肃文本");
+  assert.deepEqual(rows[0]!.toolkits, ["legal-research"]);
+  assert.deepEqual(catalogAbilities(undefined), []);
+});
+
+test("filterCatalogAbilities: filters by audience and free-text across label/domain/pack/skill/toolkit", () => {
+  const p: DomainPayload = {
+    lines: [],
+    domains: [{
+      id: "serious-text", label: "法律", label_en: "Legal", tagline: "t", line: "serious",
+      entry: { kind: "web", name: "法律", url: "https://x" }, state: "clickable", externalLinkAllowed: true,
+      abilities: [
+        { id: "research", label: "法律检索", label_en: "Legal research", packId: "p-work", pack: "识律 · 法律工作台", audience: "professional", skills: ["statute-validity-check"], toolkits: ["legal-research"] },
+        { id: "selfhelp", label: "法律自助", packId: "p-self", pack: "识律 · 法律自助", audience: "self-service", skills: ["self-help-guide"] },
+      ],
+    }],
+  };
+  const rows = catalogAbilities(p.domains);
+  assert.equal(filterCatalogAbilities(rows, {}).length, 2);
+  assert.equal(filterCatalogAbilities(rows, { audience: "all" }).length, 2);
+  assert.deepEqual(filterCatalogAbilities(rows, { audience: "self-service" }).map((r) => r.id), ["selfhelp"]);
+  assert.deepEqual(filterCatalogAbilities(rows, { q: "statute" }).map((r) => r.id), ["research"]);
+  assert.deepEqual(filterCatalogAbilities(rows, { q: "legal-research" }).map((r) => r.id), ["research"]);
+  assert.deepEqual(filterCatalogAbilities(rows, { q: "工作台" }).map((r) => r.id), ["research"]);
+  assert.deepEqual(filterCatalogAbilities(rows, { q: "legal", audience: "professional" }).map((r) => r.id), ["research"]);
+  assert.equal(filterCatalogAbilities(rows, { q: "不存在" }).length, 0);
+  assert.equal(filterCatalogAbilities(rows, { audience: "unknown" }).length, 0);
+});
+
+test("catalog contract: serious-text contributes all eight abilities to the cross-domain catalog", () => {
+  const raw = readFileSync(new URL("../../public/domains.json", import.meta.url), "utf8");
+  const payload = JSON.parse(raw) as DomainPayload;
+  const rows = catalogAbilities(payload.domains);
+  const legal = rows.filter((r) => r.domainId === "serious-text");
+  assert.equal(legal.length, 8);
+  assert.equal(legal.filter((r) => r.audience === "professional").length, 7);
+  assert.equal(legal.filter((r) => r.audience === "self-service").length, 1);
+  assert.ok(legal.some((r) => r.id === "legal-research" && r.toolkits?.includes("legal-research")));
 });

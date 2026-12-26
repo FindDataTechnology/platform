@@ -36,6 +36,66 @@ export function planMergeTaskId(planId) {
   return `bl-${planId}--merge`;
 }
 
+/** plan card → Tide changes.acceptance.tasks item（PG 行即是调度计划源）。 */
+export function planChangeTasks(plan) {
+  return plan.cards.map((card) => {
+    const role = plan.roles.find((r) => r.id === card.role) ?? null;
+    return {
+      id: card.id,
+      kind: card.kind,
+      title: card.title,
+      role: tideRoleOf(role) ?? card.role,
+      files: [...card.files],
+      acceptance: card.acceptance ?? [],
+      needs: [...card.needs],
+      inputs: [],
+      cls: "codeable",
+      priority: card.priority ?? 0,
+      ...(card.cluster ? { cluster: card.cluster } : {}),
+      ...(role?.pack ? { pack: role.pack } : {}),
+      ...(role?.agent ? { agent: role.agent } : {}),
+      ...(role?.harness ? { harness: role.harness } : {}),
+    };
+  });
+}
+
+/**
+ * PG `changes` 行输入：execution-plan/1 → Tide 调度候选。
+ * change_id 必须是 planId（与 bl-<planId>--<cardId> 的 changeId 对齐）；
+ * acceptance.tasks 让 Tide 无 openspec 目录也能从 PG 行派生计划。
+ */
+export function buildPlanChangeRowInput(plan) {
+  const tasks = planChangeTasks(plan);
+  const filesUnion = [...new Set(plan.cards.flatMap((c) => c.files ?? []).map(String))].sort();
+  return {
+    changeId: plan.planId,
+    phase: "planned",
+    blueprintId: plan.goalId,
+    intent: [
+      `[AI 执行计划 ${plan.planId}] ${plan.objective}`,
+      "",
+      `计划完成判据：${plan.acceptance.join("；")}`,
+      `执行模式：${plan.executionMode}`,
+      `合并模式：${plan.merge.mode}`,
+    ].join("\n"),
+    acceptance: {
+      scenarios: [],
+      tasks,
+      meta: {
+        source: "execution-plan/1",
+        planId: plan.planId,
+        goalId: plan.goalId,
+        objective: plan.objective,
+        planAcceptance: [...plan.acceptance],
+        mergeMode: plan.merge.mode,
+        mergeAfter: [...plan.merge.after],
+        mergeAcceptance: plan.merge.mode === "auto" ? [...(plan.merge.acceptance ?? [])] : [],
+      },
+    },
+    filesUnion,
+  };
+}
+
 const TIDE_ROLE_BY_KIND = Object.freeze({
   implementer: "tide-implementer",
   reviewer: "tide-reviewer",
@@ -70,6 +130,18 @@ function roleLines(role) {
 
 function cardPrompt(plan, card, role) {
   const deps = card.needs.length ? card.needs.join(", ") : "无";
+  const taskId = planTaskId(plan.planId, card.id);
+  const tideClosing = card.kind === "review"
+    ? [
+      "",
+      `Tide 收口（必须落台账，不落 = 这一轮没交卷）：\`node scripts/tide.mjs review-state ${taskId} --verdict pass --reasons "..."\`；判不过就把 --verdict pass 改为 --verdict fail，且 reasons 必须非空（逐条 文件:行号 或 复跑命令）。`,
+    ]
+    : card.kind === "verify"
+      ? [
+        "",
+        `Tide 收口（必须落台账，不落 = 这一轮没交卷）：\`node scripts/tide-regate.mjs ${taskId} --role verifier\`；退出码 0=pass / 1=block / 2=unknown，原样报告真实输出。`,
+      ]
+      : [];
   const lines = [
     `[AI 执行计划 ${plan.planId}] 目标：${plan.objective}`,
     "",
@@ -82,6 +154,7 @@ function cardPrompt(plan, card, role) {
     ...(card.cluster ? [`聚类：${card.cluster}`] : []),
     "",
     "只在本卡白名单与权限边界内工作；完成标准以本卡验收判据和真实输出证据为准。",
+    ...tideClosing,
   ];
   return lines.join("\n");
 }
@@ -149,7 +222,7 @@ export function materializeExecutionPlan(rawPlan, {
     const files = [...new Set(cardsIn.flatMap((c) => c.files))];
     return {
       clusterId: cl.id,
-      changeIds: [plan.goalId],
+      changeIds: [plan.planId],
       targetRepo: repoAbs,
       sharedFiles: files,
       width: 1,
@@ -169,7 +242,7 @@ export function materializeExecutionPlan(rawPlan, {
       prompt,
       waveId: wave.waveId,
       clusterId,
-      changeId: plan.goalId,
+      changeId: plan.planId,
       repo: repoAbs,
       baseSha: String(baseSha).trim(),
       branch: String(branch).trim(),
@@ -320,5 +393,7 @@ export default {
   planCardObservations,
   planTaskId,
   planMergeTaskId,
+  planChangeTasks,
+  buildPlanChangeRowInput,
   PLAN_MERGE_PLACEHOLDER_ROLE,
 };

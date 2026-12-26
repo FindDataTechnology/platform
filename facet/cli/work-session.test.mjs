@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { openWorkHarnessSession } from "./work-session.mjs";
+import { openWorkHarnessSession, normalizeAllowedHarnesses } from "./work-session.mjs";
 
 function tmpDir(prefix = "facet-work-session-") {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -206,6 +206,12 @@ test("work-session: on a harness that ignores _meta.systemPrompt.append (doubao)
     assert.ok(sent.endsWith("\n\n---\n\n值守回合"), "the duty prompt itself stays intact at the end");
     const params = JSON.parse(fs.readFileSync(capture, "utf8"));
     assert.match(params._meta?.systemPrompt?.append ?? "", /只读巡检/, "session/new still carries the persona for harnesses that read it");
+    const core = params.mcpServers.find((r) => r.name === "facet-core");
+    assert.ok(core, "doubao ACP session/new carries the local facet-core stdio row");
+    assert.equal(core.type, "stdio");
+    assert.equal(core.command, process.execPath);
+    assert.deepEqual(core.args.slice(-2), ["core", "mcp"]);
+    assert.equal(path.isAbsolute(core.args[0]), true, "CLI entry is absolute for Doubao's cleared-env helper");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -415,4 +421,10 @@ test("resolveSessionPackRef: paths resolve against the session cwd; market ids s
     "a bare market/installed id is not a path — it keeps going to the registry");
   assert.equal(resolveSessionPackRef(null, cwd), null);
   assert.equal(resolveSessionPackRef("  ", cwd), null);
+});
+
+test("normalizeAllowedHarnesses maps ACP lane aliases to local catalog names without widening CDP lanes", () => {
+  assert.deepEqual(normalizeAllowedHarnesses(["doubao-acp", "claude-acp", "codex-acp", "doubao-cdp"]), [
+    "doubao-acp", "doubao", "claude-acp", "claude", "codex-acp", "codex", "doubao-cdp",
+  ]);
 });

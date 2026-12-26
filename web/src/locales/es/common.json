@@ -1056,24 +1056,6 @@
       "zoneTitle": "Mercado externo",
       "zoneSubtitle": "Mercados de skills de terceros sin revisión de la plataforma; cada entrada lleva origen y licencia, y la instalación muestra una vista previa completa."
     },
-    "chatwoot": {
-      "title": "Mesa CRM (Chatwoot)",
-      "connected": "Conectado",
-      "notConnected": "No conectado",
-      "staleBadge": "No válido",
-      "staleHint": "Tu token de Chatwoot fue rechazado: pega uno nuevo para recuperarlo.",
-      "pasteHint": "Pega el token API de TU cuenta de Chatwoot (Perfil → Access Token). Tu panel de herramientas y envíos usan tu propio tenant.",
-      "tokenLabel": "Token API de Chatwoot",
-      "tokenPlaceholder": "Pega el token…",
-      "loginSection": "Credenciales de acceso para el escritorio integrado (opcional)",
-      "loginEmail": "Email de acceso de Chatwoot",
-      "loginPassword": "Contraseña de acceso de Chatwoot",
-      "loginHint": "Se usa solo para iniciarte sesión al abrir el escritorio en esta plataforma. Si lo dejas vacío, la entrada integrada no estará disponible (las herramientas no se afectan).",
-      "save": "Conectar",
-      "disconnect": "Desconectar",
-      "loginReady": "Integración lista (credenciales guardadas)",
-      "tokenOnly": "Token conectado: la integración necesita credenciales de acceso"
-    },
     "credentials": {
       "endpointTitle": "Endpoint personalizado",
       "endpointHint": "Apunta este servidor a tu propio despliegue. Déjalo vacío para usar el registrado.",
@@ -1536,9 +1518,6 @@
         "search": {
           "title": "Servicio de búsqueda",
           "subtitle": "Credenciales y cableado de la búsqueda web: tu clave y el servicio compartido (admin)."
-        },
-        "chatwoot": {
-          "subtitle": "Tu propio tenant de Chatwoot: pega tu token; el agente y el escritorio usan tu cuenta"
         }
       },
       "bindings": {
@@ -1636,7 +1615,6 @@
           "facet-market": "Mercado Facet (emparejamiento de dispositivos)",
           "connector": "Wanxing Connector",
           "connector-bindings": "Vinculaciones de conectores",
-          "chatwoot": "Mesa de soporte de Chatwoot",
           "search": "Servicio de búsqueda",
           "paper-trading": "Trading simulado de Wire",
           "line-wire-customer": "Operaciones de Wire",
@@ -1648,7 +1626,6 @@
           "facet-market": "Emparejamiento de dispositivo para el MCP del mercado Facet",
           "connector": "Credenciales SaaS alojadas para habilitar las herramientas de conectores",
           "connector-bindings": "Vinculaciones de cuenta por conector",
-          "chatwoot": "Token de tu propio inquilino de Chatwoot",
           "search": "Credenciales de búsqueda web y conexión del servicio",
           "paper-trading": "Token fdt_ para herramientas de trading simulado",
           "line-wire-customer": "Credencial de pista propia para la línea Wire",
@@ -5546,10 +5523,7 @@
       "copiedLink": "Link copied",
       "copyFailed": "Copy failed — select and copy manually",
       "allowlistUpdated": "Allowlist updated",
-      "secretRotated": "Site secret rotated (the old secret is void immediately)",
-      "legacyDeskBefore": "Existing helpdesk (Chatwoot) merchants can run both lanes in parallel: current conversations continue in ",
-      "legacyDeskLink": "Helpdesk",
-      "legacyDeskAfter": ", while new visitor conversations can start from this room's embed or join link; migrate in phases without interruption."
+      "secretRotated": "Site secret rotated (the old secret is void immediately)"
     },
     "event": {
       "member_joined": "{{name}} entró en la sala",
@@ -7890,6 +7864,25 @@
     }
   },
   "domainsPage": {
+    "abilityCatalog": {
+      "title": "Catálogo de capacidades",
+      "subtitle": "Explora soluciones por capacidad en lugar de por paquete; cada capacidad indica su dominio y el paquete de agente que la ofrece.",
+      "back": "Volver a soluciones",
+      "browse": "Explorar por capacidad",
+      "searchPlaceholder": "Buscar capacidades, habilidades, kits o paquetes",
+      "all": "Todas",
+      "professional": "Profesional",
+      "selfService": "Autoservicio",
+      "empty": "No hay capacidades coincidentes",
+      "summaryAbilities": "{{count}} capacidades",
+      "summarySkills": "{{count}} habilidades",
+      "summaryToolkits": "{{count}} kits",
+      "summaryPacks": "{{count}} paquetes proveedores",
+      "summaryDomains": "{{count}} dominios",
+      "providedBy": "Paquete proveedor",
+      "skills": "Habilidades",
+      "toolkits": "Kits"
+    },
     "detail": {
       "audience": {
         "fit": "ENCAJA BIEN",

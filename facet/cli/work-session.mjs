@@ -24,7 +24,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { workError } from "../../packages/facet-kernel/src/work.js";
+import { workError, parseTurnDeclaration, detectQuotaNotice } from "../../packages/facet-kernel/src/work.js";
 import { buildCapabilityContext } from "../../lib/capability-context.js";
 import {
   buildWorkMcpPlan,
@@ -32,6 +32,7 @@ import {
   summarizeWorkMcpPlan,
 } from "./work-mcp.mjs";
 import { loadHarnessConfig } from "./harness-config.mjs";
+import { facetHarnessName } from "../../lib/harness-alias.js";
 import { createWorkNarrativeStore } from "../../lib/work-narrative-store.js";
 import { createHarnessLayerStore } from "../../lib/harness-layer-store.js";
 import { renderMemoryContextMarkdown } from "../../lib/harness-memory-contract.js";
@@ -326,9 +327,19 @@ function isClaudeFamily(harness) {
 export function normalizeAllowedHarnesses(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const add = (raw) => {
+    if (raw && !out.includes(raw)) out.push(raw);
+  };
   for (const item of list) {
     const name = typeof item === "string" ? item.trim() : "";
-    if (name && !out.includes(name)) out.push(name);
+    if (!name) continue;
+    add(name);
+    // ACP lane names in contracts (doubao-acp / claude-acp / codex-acp) resolve
+    // to facet catalog names (doubao / claude / codex) inside a work session.
+    // Keep the original lane label AND allow the catalog name it binds to.
+    if (name === "doubao-acp" || name === "claude-acp" || name === "codex-acp") {
+      add(facetHarnessName(name));
+    }
   }
   return out;
 }
@@ -657,7 +668,24 @@ function normalTurnResult(raw) {
   const stopReason = result.stopReason ?? null;
   const hasError = result.error !== undefined && result.error !== null && result.error !== false;
   const normalEnd = stopReason === null || stopReason === undefined || stopReason === "end_turn";
-  return { result, stopReason, success: normalEnd && !hasError, hasError };
+  const text = typeof result.text === "string" ? result.text : result.text == null ? "" : String(result.text);
+  const declaration = parseTurnDeclaration(text);
+  const declaredNotDone = Boolean(declaration && declaration.status !== "done");
+  const quotaNotice = !declaredNotDone && normalEnd && !hasError ? detectQuotaNotice(text) : null;
+  const errorText = hasError
+    ? errorTextOf(result)
+    : declaredNotDone
+      ? (declaration.reason ? `agent declared ${declaration.status}: ${declaration.reason}` : `agent declared ${declaration.status}`)
+      : quotaNotice;
+  return {
+    result,
+    stopReason,
+    success: normalEnd && !hasError && !declaredNotDone && !quotaNotice,
+    hasError: hasError || declaredNotDone || Boolean(quotaNotice),
+    errorText,
+    ...(declaration ? { declaration } : {}),
+    ...(quotaNotice ? { quotaNotice } : {}),
+  };
 }
 
 function errorTextOf(result) {
@@ -923,12 +951,13 @@ function attachRuntimeLifecycle(session, {
       } catch (err) {
         thrown = err;
       }
-      const { result, success: rawSuccess } = normalTurnResult(raw ?? {});
+      const normal = normalTurnResult(raw ?? {});
+      const { result, success: rawSuccess } = normal;
       // A thrown harness failure must never be recorded as a completed turn,
       // otherwise a retry with the same task/prompt would replay an empty
       // "completed" result instead of re-running the ACP attempt.
       const success = !thrown && rawSuccess;
-      const errorText = thrown ? (thrown?.message || String(thrown)) : errorTextOf(result);
+      const errorText = thrown ? (thrown?.message || String(thrown)) : (errorTextOf(result) ?? normal.errorText ?? null);
       const status = success ? "completed" : "failed";
       const resumeDegraded = result?.resumeDegraded === true || thrown?.resumeDegraded === true;
       const resumed = typeof result?.resumed === "string" ? result.resumed : null;

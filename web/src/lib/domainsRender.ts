@@ -150,6 +150,58 @@ export type DomainCapability = {
 };
 export type DomainPayload = { lines: DomainLine[]; domains: Domain[]; capabilities?: DomainCapability[] };
 
+/** Cross-domain ability catalog entry: the authored domain ability plus the
+ *  domain/line context needed to browse abilities across solutions. */
+export type DomainAbilityEntry = DomainAbility & {
+  domainId: string;
+  domainLabel: string;
+  domainLabel_en?: string;
+  line?: string;
+  lineLabel?: string;
+  lineLabel_en?: string;
+};
+
+/** Flatten the ability layers of every domain into one catalog, preserving
+ *  domain and authored ability order. Domains without abilities contribute none. */
+export function catalogAbilities(domains: Domain[] | null | undefined): DomainAbilityEntry[] {
+  const out: DomainAbilityEntry[] = [];
+  for (const d of domains ?? []) {
+    for (const a of abilityRows(d.abilities)) {
+      out.push({
+        ...a,
+        domainId: d.id,
+        domainLabel: d.label,
+        domainLabel_en: d.label_en,
+        line: d.line,
+        lineLabel: d.lineLabel,
+        lineLabel_en: d.lineLabel_en,
+      });
+    }
+  }
+  return out;
+}
+
+/** Filter catalog abilities by audience and free-text query (label, description,
+ *  domain, pack, skill ids, toolkit ids). An unknown audience matches nothing
+ *  except "all"/empty, so a bad filter cannot silently widen the result. */
+export function filterCatalogAbilities(
+  entries: DomainAbilityEntry[] | null | undefined,
+  { q, audience }: { q?: string; audience?: string } = {},
+): DomainAbilityEntry[] {
+  const needle = String(q ?? "").trim().toLowerCase();
+  const aud = String(audience ?? "").trim();
+  return (entries ?? []).filter((e) => {
+    if (aud && aud !== "all" && e.audience !== aud) return false;
+    if (!needle) return true;
+    const haystack = [
+      e.label, e.label_en, e.description, e.description_en,
+      e.domainLabel, e.domainLabel_en, e.pack,
+      ...(e.skills ?? []), ...(e.toolkits ?? []),
+    ].filter(Boolean).join(" ").toLowerCase();
+    return haystack.includes(needle);
+  });
+}
+
 /** Forward projection: the capability rows a solution page lists under `uses`.
  *  Unknown ids stay visible (as the raw id) — hiding them would make a broken
  *  projection look like "no capability", which is the failure this fix is for. */

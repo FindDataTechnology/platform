@@ -72,6 +72,12 @@ export function DomainsView() {
         <p className="max-w-3xl text-sm text-muted-foreground">{t("facetDomains.subtitle")}</p>
       </header>
 
+      <div className="flex justify-end">
+        <a href="#/abilities" data-testid="domain-abilities-link" className="text-xs text-primary no-underline hover:underline">
+          {t("domainsPage.abilityCatalog.browse")} →
+        </a>
+      </div>
+
       <section
         className="flex flex-wrap items-baseline gap-x-5 gap-y-1 border-y border-border py-2 text-xs text-muted-foreground"
         data-testid="domain-coverage"

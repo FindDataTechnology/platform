@@ -170,3 +170,56 @@ test("GET /api/goal/loops list/detail expose round execution metadata", async ()
   assert.equal(detailRes.statusCode, 200);
   assert.equal(detailRes.body.rounds[0].execution.workState, "committed");
 });
+
+test("GOAL routes list/detail expose artifactGate for goals declaring artifacts and close artifact store", async () => {
+  const goal = {
+    ...GOAL,
+    contract: {
+      ...CONTRACT,
+      candidates: [],
+      artifacts: [{ id: "arch-art", title: "架构产出物", kind: "architecture", path: "arch.html", requiredStatus: "published", requireFresh: true, minRevision: 1 }],
+    },
+  };
+  const store = {
+    async getGoal(id) { return id === goal.goalId ? goal : null; },
+    async listRounds() { return []; },
+    async listGoals() { return [goal]; },
+    async close() {},
+  };
+  let created = 0;
+  let closed = 0;
+  const artifactStore = {
+    async getArtifact() { return null; },
+    async listReviews() { return []; },
+    async close() { closed += 1; },
+  };
+  const app = fakeApp();
+  registerGoalRoutes(app, {
+    resolveUser: () => ({ email: "owner@local" }),
+    createStore: () => store,
+    createArtifactStore: () => { created += 1; return artifactStore; },
+    artifactTenant: () => "default",
+    baseDir: () => "/tmp",
+    now: () => 100,
+  });
+
+  const listHandler = app.route("GET", "/api/goal/loops");
+  const listRes = fakeRes();
+  await listHandler.handler({ query: {} }, listRes);
+  assert.equal(listRes.statusCode, 200);
+  assert.equal(listRes.body.goals[0].declaredArtifacts, 1);
+  assert.equal(listRes.body.goals[0].artifactGate.declared, 1);
+  assert.equal(listRes.body.goals[0].artifactGate.actionable, 1);
+  assert.equal(created, 1);
+  assert.equal(closed, 1);
+
+  const detailHandler = app.route("GET", "/api/goal/loops/:goalId");
+  const detailRes = fakeRes();
+  await detailHandler.handler({ params: { goalId: goal.goalId } }, detailRes);
+  assert.equal(detailRes.statusCode, 200);
+  assert.equal(detailRes.body.artifactGate.declared, 1);
+  assert.equal(detailRes.body.artifactGate.requirements[0].state, "missing");
+  assert.equal(detailRes.body.nextAction.action, "artifact_gaps");
+  assert.equal(created, 2);
+  assert.equal(closed, 2);
+});

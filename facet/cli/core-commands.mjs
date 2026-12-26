@@ -31,7 +31,7 @@ export const CORE_USAGE = [
   "      把本地 facet-core stdio MCP 条目写入该 harness 的 MCP 配置（不需要调用键/网络/看板）。",
   "",
   "统一工具名：" + CORE_TOOL_NAMES.join(", "),
-  "其他 harness（如无 MCP helper 的豆包 ACP）直接用 CLI 降级：facet core call <tool> --args '<json>'。",
+  "未接 facet-core MCP 的 harness 用 CLI 降级：facet core call <tool> --args '<json>'（豆包 ACP 由 facet chat/work 自动挂载 MCP）。",
 ].join("\n");
 
 const VALUE_FLAGS = new Set(["args", "args-file", "target", "project"]);

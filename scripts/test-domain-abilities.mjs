@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { buildSolutionAbilities } from "../facet/domain-abilities.js";
+import { buildSolutionAbilities, buildAbilityCatalog } from "../facet/domain-abilities.js";
 
 const domain = {
   id: "serious-text",
@@ -84,6 +84,45 @@ const packRows = [
   const r = buildSolutionAbilities({ id: "other", backing: { packBindings: [] } }, []);
   assert.equal(r.ok, true);
   assert.deepEqual(r.abilities, []);
+}
+
+// Cross-domain catalog: aggregates authored domains, skips domains without abilities,
+// carries domain/line context, and surfaces any issue from any domain.
+{
+  const other = { id: "plain", label: "无能力层", line: "wire" };
+  const second = {
+    id: "health",
+    label: "健康",
+    label_en: "Health",
+    line: "care",
+    lineLabel: "照护",
+    lineLabel_en: "Care",
+    backing: { packBindings: [{ packId: "p-h", displayName: "健康包" }] },
+    abilities: [{ id: "triage", label: "分诊", packId: "p-h", audience: "professional", skills: ["s-h"] }],
+  };
+  const catalog = buildAbilityCatalog(
+    [other, domain, second],
+    new Map([
+      ["serious-text", packRows],
+      ["health", [{ packId: "p-h", name: "健康包", version: "2", manifest: { skills: [{ name: "s-h" }] } }]],
+    ]),
+    new Date("2026-12-27T01:00:00Z"),
+  );
+  assert.equal(catalog.schema, "ability-catalog/v1");
+  assert.equal(catalog.ok, true);
+  assert.deepEqual(catalog.summary, {
+    domains: 2, packs: 3, packs_ready: 3, abilities: 3, skills: 4, toolkits: 1,
+    unassigned_skills: 0, unassigned_toolkits: 0, issues: 0,
+  });
+  assert.deepEqual(catalog.domains.map((d) => d.domainId), ["serious-text", "health"]);
+  assert.equal(catalog.domains[1].domainLabel_en, "Health");
+  assert.equal(catalog.domains[1].lineLabel, "照护");
+  assert.equal(catalog.domains[0].abilities.length, 2);
+  // Missing pack rows propagate as issues into the aggregate.
+  const broken = buildAbilityCatalog([domain], new Map(), new Date("2026-12-27T01:00:00Z"));
+  assert.equal(broken.ok, false);
+  assert.ok(broken.summary.issues > 0);
+  assert.deepEqual(buildAbilityCatalog([], new Map()).domains, []);
 }
 
 console.log("facet domain abilities: ok");

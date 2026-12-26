@@ -323,11 +323,11 @@ const DYNAMIC_KEY_VALUES = {
   // CredentialDoors 按连接 id / 线 id 取展示名与用途；值来自 /api/connections。
   "settings.connections.doors.refPurpose.": [
     "ciyuan-account", "registry", "facet-market", "connector", "connector-bindings",
-    "chatwoot", "search", "paper-trading", "line-wire-customer", "line-lex",
+    "search", "paper-trading", "line-wire-customer", "line-lex",
   ],
   "settings.connections.doors.refName.": [
     "ciyuan-account", "registry", "facet-market", "connector", "connector-bindings",
-    "chatwoot", "search", "paper-trading", "line-wire-customer", "line-lex",
+    "search", "paper-trading", "line-wire-customer", "line-lex",
   ],
   "settings.connections.doors.lineName.": ["wire", "wire-customer", "lex"],
 };

@@ -77,9 +77,10 @@ test("catalog includes built-in boards even when no pack has a dashboard", () =>
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.ok, true);
   const builtins = res.body.dashboards.filter((d) => d.source === "builtin");
-  assert.deepEqual(builtins.map((d) => d.id), ["observability", "tide-human-board"]);
+  assert.deepEqual(builtins.map((d) => d.id), ["observability", "artifacts", "tide-human-board"]);
   assert.equal(builtins[0].href, "/observability.html");
-  assert.equal(builtins[1].href, "#/tide");
+  assert.equal(builtins[1].href, "/artifacts");
+  assert.equal(builtins[2].href, "#/tide");
   assert.equal(res.body.store, undefined);
   assert.equal(res.body.error, undefined);
 });
@@ -108,7 +109,7 @@ test("store not ready → built-ins still listed, honest store reason", () => {
   const res = callCatalog({ db: mockDb({ ready: false }) });
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.ok, true);
-  assert.equal(res.body.dashboards.filter((d) => d.source === "builtin").length, 2);
+  assert.equal(res.body.dashboards.filter((d) => d.source === "builtin").length, 3);
   assert.equal(res.body.dashboards.filter((d) => d.source === "pack").length, 0);
   assert.deepEqual(res.body.store, { ready: false, reason: "store_not_ready" });
 });
@@ -117,7 +118,7 @@ test("installed packs unreadable → built-ins still usable, error reason is sur
   const res = callCatalog({ db: mockDb({ ready: true, listThrows: true }) });
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.ok, true);
-  assert.equal(res.body.dashboards.filter((d) => d.source === "builtin").length, 2);
+  assert.equal(res.body.dashboards.filter((d) => d.source === "builtin").length, 3);
   assert.equal(res.body.error?.reason, "installed_packs_unreadable");
   assert.equal(typeof res.body.error?.detail, "string");
   assert.ok(res.body.error.detail.length <= 200);
