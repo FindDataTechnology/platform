@@ -1222,6 +1222,25 @@ function main() {
           // 基座里仍有副本，additive restore 会把它们带回来，A3「模块已删除」立刻红。
           "lib/mattermost-notify.js",
           "lib/mattermost-notify.test.js",
+          // chore(chatwoot): retire BYOK desk integration and env surface — 私有主干
+          // 已整体删除这组 Chatwoot/CRM desk 文件；旧公开基座仍留副本，additive
+          // restore 带回后会让 facet/web 的 locale 门禁（ChatwootConnectPanel 缺
+          // extensions.chatwoot.* 文案）直接失败，故明确丢弃。
+          "chatwoot-credentials.js",
+          "lib/crm-desk-pack.js",
+          "lib/desk-bridge.js",
+          "lib/desk-bridge.test.js",
+          "packs/crm-desk-suite/manifest.json",
+          "packs/crm-desk-suite/skills/crm-desk-reception-merchant/SKILL.md",
+          "scripts/fixtures/stub-crm-mcp.mjs",
+          "scripts/test-credential-vault-parity.mjs",
+          "scripts/test-crm-desk-bridge.mjs",
+          "scripts/test-crm-desk-pack-embed.mjs",
+          "scripts/test-desk-embed.mjs",
+          "server/routes/chatwoot-credentials.js",
+          "server/routes/desk-embed.js",
+          "skills/crm-desk-reception/SKILL.md",
+          "web/src/components/extensions/ChatwootConnectPanel.tsx",
         ]);
         const restore = dels.filter((d) => !DROP_FROM_BASE.has(d));
         const dropped = dels.filter((d) => DROP_FROM_BASE.has(d));
