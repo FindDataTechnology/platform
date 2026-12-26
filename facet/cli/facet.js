@@ -8731,6 +8731,13 @@ if (isMain) {
       const code = await profilesMain(rawArgs.slice(1));
       process.exit(code);
     }
+    // `facet collab-memory <writeback|retry|search|list|retrievals|stats>` —
+    // 长期记忆/知识回写与检索（collab-memory/1）。早期拦截。
+    if (rawArgs[0] === "collab-memory") {
+      const { collabMemoryMain } = await import("./collab-memory-commands.mjs");
+      const code = await collabMemoryMain(rawArgs.slice(1));
+      process.exit(code);
+    }
     // `facet task <list|show|ask|cancel>` — 与看板同源的台账命令族
     // （openspec: facet-task-dashboard-interaction 1.2）。实现在
     // task-commands.mjs，四动词与看板同一台账读面；这里的拦截只做参数整形，

@@ -6,7 +6,16 @@
 // 如果这一页开始自己算游标或自己决定失败后草稿怎么办，就是三端开始分叉了。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import {
+  FlatList,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import { useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -218,6 +227,16 @@ export default function ZhiyuRoomScreen() {
   // up to load earlier, prepended rows must not yank the viewport back down
   // (maintainVisibleContentPosition keeps row 31 anchored while 11..30 arrive).
   const stickToBottom = useRef(true);
+  // Only a USER drag may unpin the list. Programmatic scrollToEnd calls also
+  // emit onScroll, and during initial render they fire while contentSize is
+  // still growing — recomputing stickToBottom from those events reads the old
+  // offset against the new height as "scrolled away", so the list stopped
+  // halfway (run 51872178480: opened on 第 43–51 条 instead of 第 31–60 条).
+  const dragging = useRef(false);
+  const syncStickToBottom = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+    stickToBottom.current = contentSize.height - (contentOffset.y + layoutMeasurement.height) < 80;
+  };
   const connNote = connectionNote(screen.transport);
   const presence = useMemo(
     () => presenceLine(members.map((m) => ({ id: m.id, display: m.display, kind: m.kind, presence: m.presence }))),
@@ -238,10 +257,25 @@ export default function ZhiyuRoomScreen() {
         keyExtractor={(r) => String(r.seq)}
         contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 8 }}
         maintainVisibleContentPosition={{ minIndexForVisible: 1 }}
+        // The tail window is 30 rows; render it in one batch so the first
+        // scrollToEnd has the full contentSize instead of chasing a growing
+        // virtualized window.
+        initialNumToRender={30}
+        maxToRenderPerBatch={30}
         scrollEventThrottle={16}
+        onScrollBeginDrag={() => {
+          dragging.current = true;
+        }}
         onScroll={(e) => {
-          const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
-          stickToBottom.current = contentSize.height - (contentOffset.y + layoutMeasurement.height) < 80;
+          if (dragging.current) syncStickToBottom(e);
+        }}
+        onScrollEndDrag={(e) => {
+          dragging.current = false;
+          syncStickToBottom(e);
+        }}
+        onMomentumScrollEnd={(e) => {
+          dragging.current = false;
+          syncStickToBottom(e);
         }}
         onContentSizeChange={() => {
           if (stickToBottom.current) listRef.current?.scrollToEnd({ animated: false });

@@ -4,7 +4,7 @@
 # 修改口径/分母/窗口/必填维度时：递增 version 与 metric_schema_version，并在 history 记账。
 
 schema: collab-metric-catalog/v1
-version: 2
+version: 3
 metric_schema_version: 1
 updated: 2026-12-26
 blueprint: long-term-collaboration
@@ -163,7 +163,7 @@ metrics:
       - memory_writeback_jobs
       - fd_memory_receipts
       - knowledge_base_receipts
-    status: planned
+    status: partial
     guardrail: false
 
   - id: memory_reuse_rate
@@ -180,7 +180,7 @@ metrics:
       - context_pack_citations
       - memory_retrieval_log
       - knowledge_retrieval_log
-    status: planned
+    status: partial
     guardrail: false
 
   - id: knowledge_citation_valid_rate
@@ -197,7 +197,7 @@ metrics:
       - citation_resolution_probe
       - fd_memory
       - knowledge_base
-    status: planned
+    status: partial
     guardrail: false
 
   - id: memory_writeback_failure_rate
@@ -212,7 +212,7 @@ metrics:
     window: rolling_24h
     data_sources:
       - memory_writeback_jobs
-    status: planned
+    status: partial
     guardrail: false
 
   # 3.3 决策与审批
@@ -668,3 +668,6 @@ history:
   - version: 2
     date: 2026-12-26
     note: O5 facet-collab-profiles 落地交互 profile 版本/审计/diff/digest 与看板、context pack、attention SLA 消费；profile_adoption_rate 标 partial（审计与解析可用，视图/会话访问日志待 O7），未改既有指标公式与分母口径。
+  - version: 3
+    date: 2026-12-26
+    note: O6 facet-collab-memory 落地长期记忆/知识回写与检索：新增 collab_memory_jobs/entries/retrievals 账本与租户隔离检索审计，memory_writeback_coverage_rate、memory_reuse_rate、knowledge_citation_valid_rate、memory_writeback_failure_rate 由 planned 标 partial（原始数据已可查，跨窗口快照与自动汇总待 O7）；未改既有指标公式与分母口径。

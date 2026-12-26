@@ -120,7 +120,7 @@ openspec validate facet-work-narrative --strict
 - 标准叙事：Work Narrative 新增 `standard` kind（`narrativeId=standard:<standardId>`，space=`collab-standards`），`work_narratives.kind` CHECK 约束自动兼容迁移；标准目录变化与修订审批写入同一叙事时间线，看板类型映射含「标准」。
 - 上下文包解析：`buildContextPack({..., standardsCatalog})` 与 `loadNarrativeContext({..., standardsStore})` 将叙事引用的标准解析为目录 `active_version` 且 `effective` 的版本（`versionSource=registry`）；proposed/rejected/draft/superseded 不进入生效标准。CLI/HTTP/MCP context 均接入目录解析。
 - 入口：`facet standards <list|show|refresh|revisions|propose|approve|reject>`；HTTP `GET/POST /api/collab/standards*`：
-  `GET /api/collab/standards?kind=&status=&q=&limit=`、`GET /api/collab/standards/:id`、`GET /api/collab/standards/:id/revisions`、`GET /api/collab/standards/revisions`、`POST /api/collab/standards/refresh`、`POST /api/collab/standards/revisions`、`POST /api/collab/standards/revisions/:id/approve`、`POST /api/collab/standards/revisions/:id/reject`。鉴权同叙事接口；错误码映射 400/401/403/404/409/503。
+  `GET /api/collab/standards?kind=&status=&q=&limit=`、`GET /api/collab/standards/:id`、`GET /api/collab/standards/:id/revisions`、`GET /api/collab/standards/revisions`、`POST /api/collab/standards/refresh`、`POST /api/collab/standards/revisions`、`POST /api/collab/standards/revisions/:id/approve`、`POST /api/collab/standards/revisions/:id/reject`。鉴权同叙事接口；错误码映射 400/401/403/404/503（同 digestId 内容冲突按 target 返回 `conflict` 且不覆盖）。
 - 测试：`test/collab-standards-core.test.mjs`、`test/collab-standards-pg.test.mjs`、`facet/collab-standards-routes.test.mjs`。
 
 ## 长期协作 P3：统一待拍板队列与决策闭环（2026-12-26，change `facet-collab-attention`）
@@ -184,4 +184,34 @@ openspec validate facet-collab-attention --strict
 TIDE_ALLOW_PG_IN_TESTS=1 node --test test/collab-profiles-core.test.mjs test/collab-profiles-pg.test.mjs test/collab-profiles-consumers.test.mjs facet/collab-profiles-routes.test.mjs facet/work-narrative-routes.test.mjs facet/collab-attention-routes.test.mjs
 node scripts/check-product-blueprint.mjs product-blueprints/long-term-collaboration.yaml --strict
 openspec validate facet-collab-profiles --strict
+```
+
+
+## 长期协作 P5：长期记忆与知识库回写/检索（2026-12-26，change `facet-collab-memory`）
+
+### 核心模型（`collab-memory/1`）
+
+- 纯核心 `lib/collab-memory.js`：`normalizeDigest` 把叙事摘要（`buildNarrativeDigest`）或交互 profile 摘要归一为 `collab-memory-digest/1`：`digestId/narrativeId/tenantId/title/body/kind/asOf/eventIds/standardVersions/contentHash/metadata`；`metadata` 固定包含 `digestId/narrativeId/tenant/as_of/kind/eventIds/standardVersions/source:"work_narrative_digest"`（profile 摘要另带 `profileId/profileVersion`）。`contentHash` 为规范化 JSON 的 SHA-256，与数组顺序无关；同一 digestId 不可改内容（内容修订必须生成新 digestId）。
+- 稳定引用：`memory:collab:<tenant>:<digestId>` 与 `knowledge:collab:<tenant>:<digestId>`；`buildWritePayload` 为 fd-memory 产出 `memory_write_page` 参数（`type:"note"`, `title`, `body`, `tags`, `metadata` 含 `localRef` 与 `supersedes`），为文档库产出 `writeDocument` 参数（同 metadata）。
+- 检索：`buildNarrativeQuery` + `scoreEntry`/`rankEntries`（同 narrativeId 1000 分、文本/标准版本命中加分、superseded 扣 500 分，仅相关项返回；recency 仅作 tie-breaker），`entryToCitation` 输出 `kind/ref/title/sourceRefs/digestId/narrativeId/tenantId/asOf/standardVersions/source/externalRef`；`buildRetrievalDescriptor` 输出 `status ok|degraded|unavailable`、`degraded/available`、`reason`、`sources`、`counts`、`refs`，无法取得时不编造引用。
+- 适配器 `lib/collab-memory-adapters.js`：默认 memory 适配器复用 `steward-memory-bridge` 的岗位令牌（`STEWARD_ROLE_TOKEN_<ROLE>` → `role-tokens.json`，默认角色 `steward`，可用 `FACET_COLLAB_MEMORY_ROLE` 覆盖）与本机 fd-memory MCP（`memory_write_page` 写、`memory_query` 健康探针），缺令牌/不可达抛 `COLLAB_MEMORY_ADAPTER_UNAVAILABLE/FAILED` 或返回显式 unavailable；knowledge 默认为本地 PG 文档库适配器（返回 `knowledge:collab:...` 引用，`backend:"facet-pg"`）；全部可注入替换。
+
+### PG 存储与写回语义
+
+- `lib/collab-memory-store.js` 在共享 5432 facet 库维护三表：`collab_memory_jobs`（唯一 `(tenant_id,digest_id,target)`，`status pending|succeeded|failed`、`attempts`、`last_error`、`content_hash`、`metadata`、`ref/external_ref`、`supersedes` JSONB）、`collab_memory_entries`（唯一 `(tenant_id,target,digest_id)`，仅在适配器成功后写 active；`status active|superseded`、`superseded_by_digest_id`、`superseded_at`，永不删除旧页）、`collab_memory_retrievals`（`retrieval_id`、`tenant_id`、`narrative_id`、`actor`、`profile_id/profile_version`、`query`、`status`、`reason`、`sources`、`memory_refs/knowledge_refs`、`result_count`）。所有 SQL 读写强制携带 `tenant_id`。
+- `lib/collab-memory-service.js`：`writebackDigest` 逐 target 执行 `beginWriteback`（已成功且同 hash → `duplicate:true` 不调适配器；同 digestId 不同 hash → `conflict` 不调适配器；否则记录 pending 并计算同叙事同 target 的 active 旧 digest 为 `supersedes`）→ 调适配器 → `markWritebackSucceeded` 在同一事务里更新 job、将旧 active 条目标 superseded 并 upsert 新 active 条目；适配器失败 `markWritebackFailed` 记录错误并返回 `status:"failed", retriable:true`，HTTP 仍 200 不破坏叙事同步。`retryWritebackFromStore` 从已存 job 的 title/body/metadata 重建 digest 重试失败/待处理 target。`retrieveMemoryKnowledge` 并发探测 memory/knowledge 健康与本地租户索引检索、按需写检索审计并返回 `{descriptor,citations,entries}`。
+- 失败/降级语义：适配器失败不伪造成功、不写 active entry；检索时适配器不可用但本租户有索引引用 → `degraded` 并标来源状态/原因；适配器不可用且无引用 → `unavailable` 且 `citations=[]`；检索审计记录 actor/profile/query/status/sources/refs，可通过接口/CLI 核对。
+
+### HTTP / CLI / 上下文包 / 看板
+
+- HTTP（`facet/collab-memory-routes.js`）：`POST /api/collab/memory/writeback`（支持 `{digest,tenantId,targets}` 或 `{narrativeId,kind,from,to,tenantId,targets}` 由叙事摘要生成并补 `standardVersions`）、`POST /api/collab/memory/retry`、`GET /api/collab/memory/writebacks`、`GET /api/collab/memory/retrievals`、`GET /api/collab/memory/search?narrativeId=&q=&target=&limit=&includeSuperseded=`、`GET /api/collab/memory/stats`。鉴权同叙事/attention：匿名 401、缺 PG 503、非法 400、跨租户 403（platform-admin 可跨租户）、不存在 404、digest 冲突 409；适配器失败在 200 响应体返回 `status:"partial|failed", retriable:true`。
+- CLI（`facet collab-memory <writeback|retry|search|list|retrievals|stats>`，`facet/cli/collab-memory-commands.mjs`）：支持 `--digest-file --narrative-id --kind --from --to --tenant --targets --target --limit --status --digest-id --include-superseded --actor --url`，单行 JSON 输出。
+- Context pack：`buildContextPack({extraCitations, memoryRetrieval})` 把检索引用合并进 `citations.memory/knowledge`（按 `kind:ref` 去重并合并 eventIds/sourceRefs），包内增加可选 `memoryRetrieval` 描述符，Markdown 增加「长期记忆与知识检索 / Long-term memory & knowledge retrieval」段（显示 status、degraded、原因、来源状态与引用计数）；`loadNarrativeContext({withMemoryRetrieval:true,memoryStore,memoryAdapters,memoryActor,profileId,profileVersion})` 自动按租户检索并写审计，审计 id 不进入内容寻址 pack（通过返回值 `memoryAudit` 单独暴露），保持同一状态 pack 字节稳定；`GET /api/work-narratives/:id/context` 默认启用检索（`?memory=0` 可关闭），无 memory store 时返回显式 `unavailable/memory_store_unavailable` 不清空既有引用。
+- 看板 `/work-narratives`：详情新增「长期记忆与知识引用」面板（`ok/degraded/unavailable` 状态徽标、来源健康与原因、引用条目的 ref/title/digestId/as_of/source/standards/事件引用、审计状态与刷新按钮），每份摘要（含 `digestId`）新增「回写记忆/文档库」按钮调用 writeback 并 toast 幂等/成功/部分失败结果；面板检索带当前 profile 参数与 narrativeId，跨租户/降级/不可用均显式显示。
+- 测试：`test/collab-memory-core.test.mjs`、`test/collab-memory-pg.test.mjs`（真实 PG：幂等/修订 supersede/冲突/失败重试/跨租户/降级与审计）、`facet/collab-memory-routes.test.mjs`、`test/collab-memory-consumers.test.mjs`（context pack 与 CLI）。
+
+```bash
+TIDE_ALLOW_PG_IN_TESTS=1 node --test test/collab-memory-core.test.mjs test/collab-memory-pg.test.mjs test/collab-memory-consumers.test.mjs facet/collab-memory-routes.test.mjs facet/work-narrative-routes.test.mjs test/work-narrative-context.test.mjs facet/collab-profiles-routes.test.mjs facet/collab-attention-routes.test.mjs
+node scripts/check-product-blueprint.mjs product-blueprints/long-term-collaboration.yaml --strict
+openspec validate facet-collab-memory --strict
 ```

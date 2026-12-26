@@ -76,6 +76,25 @@
     .digest { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; background: #fbfcfd; }
     .digest pre { margin: 6px 0 0; white-space: pre-wrap; font-family: inherit; font-size: 12.5px; line-height: 1.55; color: #344054; }
     .digest .dg-meta { color: var(--muted); font-size: 11.5px; }
+    .memory-panel { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; background: #fbfcfd; }
+    .memory-panel.ok { border-color: #bfe8d5; background: #f6fdf9; }
+    .memory-panel.degraded { border-color: #f6e1bd; background: #fffbf2; }
+    .memory-panel.unavailable { border-color: #f6c9c5; background: #fff7f6; }
+    .mem-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12px; color: #475467; }
+    .mem-badge { display: inline-flex; border-radius: 999px; padding: 1px 7px; font-size: 11px; border: 1px solid transparent; }
+    .mem-badge.ok { background: var(--ok-bg); color: var(--ok); border-color: #bfe8d5; }
+    .mem-badge.degraded { background: var(--warn-bg); color: var(--warn); border-color: #f6e1bd; }
+    .mem-badge.unavailable { background: var(--err-bg); color: var(--err); border-color: #f6c9c5; }
+    .mem-banner { margin-top: 7px; padding: 7px 9px; border-radius: 8px; font-size: 12px; line-height: 1.5; background: #fff; border: 1px dashed #f6c9c5; color: var(--err); }
+    .mem-banner.degraded { border-color: #f6e1bd; color: var(--warn); }
+    .mem-sources { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
+    .mem-source-chip { font-size: 11px; color: #475467; background: #f2f4f7; border-radius: 6px; padding: 1px 6px; }
+    .mem-item { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-top: 8px; background: #fff; }
+    .mem-item .mem-top { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 11.5px; color: #475467; }
+    .mem-item .mem-title { font-weight: 600; font-size: 12.5px; margin-top: 4px; }
+    .mem-item .mem-meta { color: var(--muted); font-size: 11.5px; margin-top: 4px; line-height: 1.5; word-break: break-word; }
+    .memory-panel .btn.small { padding: 4px 8px; font-size: 12px; margin-top: 8px; }
+    .digest .btn.small { padding: 3px 8px; font-size: 11.5px; margin-left: 8px; }
     .toast { position: fixed; right: 18px; bottom: 18px; background: #101828; color: #fff; padding: 10px 14px; border-radius: 10px; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 20; max-width: 420px; }
     .toast.show { opacity: .95; }
     .topic-link { color: var(--accent); text-decoration: none; }
@@ -298,7 +317,7 @@
   </div>
   <div class="toast" id="toast"></div>
   <script>
-    const state = { view: "narratives", narratives: [], selectedId: null, detail: null, projection: null, projectionError: null, refreshMs: 10000, polling: false, lang: "zh-CN", profileResolved: null, profileRequest: {}, profileList: [], attention: { items: [], metrics: null, profile: null, counts: null, kinds: [], kindLabels: {}, selectedId: null, detail: null, loading: false, actionBusy: false, error: null } };
+    const state = { view: "narratives", narratives: [], selectedId: null, detail: null, projection: null, projectionError: null, refreshMs: 10000, polling: false, lang: "zh-CN", profileResolved: null, profileRequest: {}, profileList: [], memory: { loading: false, data: null, error: null }, attention: { items: [], metrics: null, profile: null, counts: null, kinds: [], kindLabels: {}, selectedId: null, detail: null, loading: false, actionBusy: false, error: null } };
     const $ = (id) => document.getElementById(id);
     const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     const STATUS = { active: "进行中", paused: "已暂停", blocked: "受阻", completed: "已完成", archived: "已归档", unknown: "未知" };
@@ -633,6 +652,119 @@
       if (!list.length) return "";
       return `<div class="ev-evidence" data-field="evidence">${list.map((e) => `<span class="evidence-chip">${esc(e.label || e.kind || "证据")}</span>${esc(fmtEvidenceValue(e.value ?? e.command ?? ""))}${e.outputTail ? `<br/><span class="muted">${esc(fmtEvidenceValue(e.outputTail))}</span>` : ""}`).join("<br/>")}</div>`;
     }
+    function renderMemoryPanel() {
+      const en = isEn();
+      const m = state.memory || {};
+      const title = en ? "Long-term memory & knowledge citations" : "长期记忆与知识引用";
+      if (!state.selectedId) return "";
+      if (m.loading) {
+        return `<div class="section-title" data-field="memory">${title}</div><div class="memory-panel"><span class="muted">${en ? "Retrieving tenant-scoped memory & knowledge…" : "正在检索本租户长期记忆与知识引用…"}</span></div>`;
+      }
+      if (m.error) {
+        return `<div class="section-title" data-field="memory">${title}</div><div class="memory-panel unavailable"><div class="mem-banner">${en ? "Retrieval failed: " : "检索失败："}${esc(m.error)}</div><button class="btn small" id="btn-memory-retry">${en ? "Retry" : "重试"}</button></div>`;
+      }
+      const d = m.data;
+      if (!d) {
+        return `<div class="section-title" data-field="memory">${title}</div><div class="memory-panel"><span class="muted">${en ? "Not retrieved yet." : "尚未检索。"}</span><button class="btn small" id="btn-memory-retry">${en ? "Retrieve" : "检索"}</button></div>`;
+      }
+      const status = ["ok", "degraded", "unavailable"].includes(d.status) ? d.status : "unavailable";
+      const stText = status === "ok" ? (en ? "ok" : "正常") : status === "degraded" ? (en ? "degraded" : "降级") : (en ? "unavailable" : "不可用");
+      const src = d.sources && typeof d.sources === "object" ? d.sources : {};
+      const srcChips = Object.entries(src).map(([k, v]) => `<span class="mem-source-chip">${esc(k)} · ${esc(v?.status || "unavailable")}${v?.reason ? ` · ${esc(v.reason)}` : ""}</span>`).join(" ");
+      const citations = Array.isArray(d.citations) ? d.citations : [];
+      const auditText = d.audit?.audited ? (en ? `audited · ${d.audit.retrievalId || "ok"}` : `已审计 · ${d.audit.retrievalId || "ok"}`) : (en ? "audit not written" : "审计未写入");
+      let html = `<div class="section-title" data-field="memory">${title}</div><div class="memory-panel ${status}" data-memory-status="${status}">`;
+      html += `<div class="mem-head"><span class="mem-badge ${status}">${esc(stText)}</span><span>${en ? "Total" : "引用"} ${citations.length}${d.total !== undefined && Number(d.total) !== citations.length ? ` / ${Number(d.total)}` : ""}</span><span>${esc(auditText)}</span></div>`;
+      if (srcChips) html += `<div class="mem-sources">${srcChips}</div>`;
+      if (status !== "ok") {
+        const msg = status === "unavailable"
+          ? (en ? "Retrieval unavailable: no fabricated memory or knowledge citations are returned." : "检索不可用：不会编造任何长期记忆/知识引用。")
+          : (en ? "Retrieval degraded: only local indexed citations for this tenant are shown; check adapter health." : "检索降级：仅返回本租户已索引引用，请检查记忆/知识适配器健康。");
+        html += `<div class="mem-banner ${status === "degraded" ? "degraded" : ""}">${msg}${d.reason ? ` (${esc(d.reason)})` : ""}</div>`;
+      }
+      if (!citations.length) {
+        html += `<div class="muted" style="font-size:12px;margin-top:8px">${en ? "No long-term memory or knowledge citations for this narrative yet. Use “Write to memory & library” on a digest below." : "该叙事尚无已回写的长期记忆/知识引用；可在下方摘要点击「回写记忆/文档库」。"}</div>`;
+      } else {
+        html += citations.map((c) => {
+          const metaBits = [];
+          if (c.digestId) metaBits.push(`digest ${esc(c.digestId)}`);
+          if (c.asOf) metaBits.push(`as_of ${esc(c.asOf)}`);
+          if (c.source) metaBits.push(`source ${esc(c.source)}${c.externalRef && c.externalRef !== c.ref ? ` → ${esc(c.externalRef)}` : ""}`);
+          if (Array.isArray(c.standardVersions) && c.standardVersions.length) metaBits.push(`standards ${esc(c.standardVersions.join(", "))}`);
+          const evRefs = Array.isArray(c.sourceRefs) ? c.sourceRefs.filter((r) => String(r).startsWith("ev:")) : [];
+          if (evRefs.length) metaBits.push(evRefs.map((r) => esc(r)).join(" "));
+          return `<div class="mem-item" data-memory-ref="${esc(c.ref)}">
+            <div class="mem-top"><span class="badge kind">${esc(c.kind)}</span><span>${esc(c.ref)}</span></div>
+            ${c.title ? `<div class="mem-title">${esc(c.title)}</div>` : ""}
+            <div class="mem-meta">${metaBits.join(" · ")}</div>
+          </div>`;
+        }).join("");
+      }
+      html += `<button class="btn small" id="btn-memory-retry">${en ? "Refresh retrieval" : "刷新检索"}</button></div>`;
+      return html;
+    }
+
+    function bindMemoryActions() {
+      const retry = $("btn-memory-retry");
+      if (retry) retry.addEventListener("click", () => { if (state.selectedId) loadMemoryPanel(state.selectedId); });
+      for (const btn of document.querySelectorAll("[data-memory-writeback]")) {
+        if (btn.dataset.bound === "1") continue;
+        btn.dataset.bound = "1";
+        btn.addEventListener("click", () => writebackDigest(btn.dataset.memoryWriteback, btn));
+      }
+    }
+
+    async function writebackDigest(digestId, btn) {
+      if (!digestId || !state.selectedId || !state.detail) return;
+      const g = (state.detail.digests || []).find((x) => String(x.digestId || "") === String(digestId));
+      if (!g) { toast(isEn() ? "Digest not found" : "未找到摘要"); return; }
+      if (btn) btn.disabled = true;
+      try {
+        toast(isEn() ? "Writing back to memory & library…" : "正在回写长期记忆与文档库…");
+        const data = await api("/api/collab/memory/writeback", {
+          method: "POST",
+          body: JSON.stringify({ digest: g, narrativeId: state.selectedId, ...profileBody() }),
+        });
+        const st = data.status;
+        const duplicate = (data.results || []).some((r) => r.duplicate);
+        const msg = st === "succeeded"
+          ? (duplicate ? (isEn() ? "Idempotent writeback: already stored" : "幂等回写：已存在，未重复写入") : (isEn() ? "Written to long-term memory & library" : "已回写长期记忆与文档库"))
+          : st === "partial" ? (isEn() ? "Partial writeback failed (retriable)" : "部分回写失败（可重试）")
+            : (isEn() ? "Writeback failed (retriable)" : "回写失败（可重试）");
+        toast(msg);
+        await loadMemoryPanel(state.selectedId);
+      } catch (e) {
+        toast(`${isEn() ? "Writeback failed: " : "回写失败："}${e.message}`);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function loadMemoryPanel(id) {
+      if (!id) return;
+      state.memory = { loading: true, data: null, error: null };
+      if (state.selectedId === id && $("memory-panel")) {
+        $("memory-panel").innerHTML = renderMemoryPanel();
+        bindMemoryActions();
+      }
+      try {
+        const p = profileParams();
+        p.set("narrativeId", id);
+        const title = state.detail?.narrative?.narrativeId === id ? (state.detail.narrative.title || "") : "";
+        if (title) p.set("q", title);
+        const data = await api(`/api/collab/memory/search?${p.toString()}`);
+        if (state.selectedId !== id) return;
+        state.memory = { loading: false, data, error: null };
+      } catch (e) {
+        if (state.selectedId !== id) return;
+        state.memory = { loading: false, data: null, error: e.message || String(e) };
+      }
+      if (state.selectedId === id && $("memory-panel")) {
+        $("memory-panel").innerHTML = renderMemoryPanel();
+        bindMemoryActions();
+      }
+    }
+
     function renderDetail() {
       const root = $("detail");
       const d = state.detail;
@@ -670,9 +802,10 @@
         <div class="detail-body">
           ${digests.length ? `<div class="section-title" data-field="digests">${isEn() ? "Digests & weekly reports (with citations)" : "摘要与周报（带证据引用）"}</div>` + digests.map((g) => `
             <div class="digest">
-              <div class="dg-meta">${esc(g.kind)} · ${fmtTime(g.createdAt)} · 事件 ${Number(g.eventCount || 0)} 条 · through #${Number(g.throughSeq || 0)}${Array.isArray(g.citations) && g.citations.length ? ` · 引用 ${g.citations.length} 条` : ""}</div>
+              <div class="dg-meta">${esc(g.kind)} · ${fmtTime(g.createdAt)} · 事件 ${Number(g.eventCount || 0)} 条 · through #${Number(g.throughSeq || 0)}${Array.isArray(g.citations) && g.citations.length ? ` · 引用 ${g.citations.length} 条` : ""}${g.digestId ? `<button class="btn small" data-memory-writeback="${esc(g.digestId)}">${isEn() ? "Write to memory & library" : "回写记忆/文档库"}</button>` : ""}</div>
               <pre>${esc(g.text)}</pre>
             </div>`).join("") : ""}
+          <div id="memory-panel">${renderMemoryPanel()}</div>
           <div class="section-title" data-field="timeline">${isEn() ? "Timeline" : "时间线"}（${events.length} ${isEn() ? "events" : "个事件"}）</div>
           ${events.length ? events.map((ev) => `
             <div class="ev sev-${esc(ev.severity || "info")}" data-field="timeline">
@@ -689,6 +822,7 @@
       $("btn-digest").addEventListener("click", () => createDigest(n.narrativeId, "milestone"));
       $("btn-weekly-one").addEventListener("click", () => createDigest(n.narrativeId, "weekly"));
       $("btn-copy-link").addEventListener("click", copyLink);
+      bindMemoryActions();
     }
     function copyLink(e) {
       if (e) e.preventDefault();
@@ -699,13 +833,16 @@
     async function selectNarrative(id) {
       if (!id) return;
       state.selectedId = id;
+      state.memory = { loading: true, data: null, error: null };
       renderList();
       $("detail").innerHTML = `<div class="empty">加载 ${esc(id)} …</div>`;
       try {
         const data = await api(`/api/work-narratives/${encodeURIComponent(id)}`);
+        if (state.selectedId !== id) return;
         state.detail = data;
         renderDetail();
         history.replaceState(null, "", `#${encodeURIComponent(id)}`);
+        await loadMemoryPanel(id);
       } catch (e) {
         $("detail").innerHTML = `<div class="error-box">${esc(e.message)}</div>`;
       }
