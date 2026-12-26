@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*), Bash(git:*), Bash(npx:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.14.0"
+  version: "1.15.0"
 ---
 
 > **入口梯度**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide`（逐级降级，语义等价）；档位与自检见 `tide-onboard`。
@@ -117,6 +117,8 @@ tide dispatch --changes <change-id> --role steward --repo <repo> --cwd <worktree
 ```
 
 admit exit 0 且三段齐 → steward 合并归档，**不再逐 change 等主人放行**（主人可随时叫停）。exit 1 → 按点名补证据。
+
+**verify 节点的证据链（受管映射）**：验证岗/审核岗把 GitHub Actions E2E 原始材料导入后，在 `openspec/changes/<change>/notes/verify-evidence-map.json`（schema `verify-evidence-map/1`）建立受管映射，经 `node scripts/tide-map-evidence.mjs --check` 干跑、再映射成 `verify-evidence-bundle/1`；DRAFT（`verdict:blocked`）不算通过，`mapping-resolution.json` 等快照被改会直接被 gate/看板 provenance 拒绝。看板 `#/tide?view=mappings` 看映射状态、`#/tide?view=evidence` 看客户可见证据；完整命令与卡点读 `tide-evidence`。
 
 ## 第 7 步：归档
 

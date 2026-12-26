@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*), Bash(git:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.14.0"
+  version: "1.15.0"
 ---
 
 # gate pass 之后：收尾合并（tide-merge）
@@ -20,7 +20,7 @@ gate pass 只在台账里，分支还在 worker 的 worktree——不合等于�
 tide admit --change <changeId>      # exit 0 才可合；exit 1 不可合（缺失: 点名）
 ```
 - **exit 0**：三段齐（implement done+gate pass / review pass / verify pass 或环境尾巴）→ 进 0.5。
-- **exit 1**：`缺失:` 点名哪张卡哪段没过——`tide ask <id> "补证据"`，**不许口头放行**。
+- **exit 1**：`缺失:` 点名哪张卡哪段没过——`tide ask <id> "补证据"`，**不许口头放行**；若点名 `verify-evidence-bundle` / provenance / 映射快照，先读 `tide-evidence` 修受管映射并重新映射，不许手改 `verify-evidence/` 下已落盘快照。
 - **exit 2**：用法错 / 台账读不到 / 留痕写不进——都不算过。
 
 ## 0.5 合并是 steward 回合，不是本会话的手
@@ -31,6 +31,7 @@ steward 在 worktree 里 cherry-pick → validate+archive → 回推基线分支
 
 ## 1. 对账
 - `tide show <taskId> --json` 的 `task.gate.evidence.changedFiles` 与 worker 分支逐一对数。
+- 证据链对账：change 若走 CI 证据，确认 `openspec/changes/<id>/notes/verify-evidence-map.json`、`notes/verify-evidence/{bundle.json,import-receipt.json,mapping-spec.json,mapping-resolution.json}` 随 change 归档且未被手改；`tide-map-evidence.mjs --list-mappings --workspace <worktree>` 应为已映射、校验通过。
 - `deliverable=required` 而产物缺失 = 没交付：回 tide-ask，别用合并掩盖。
 
 ## 2. 收尾

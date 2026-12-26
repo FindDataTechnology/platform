@@ -3,7 +3,7 @@ name: tide-harness-usage
 description: 在任何 AI harness（claude/codex/doubao/qwen/gemini…）里正确驱动 tide 的一页式入口：选哪个 harness、模型怎么配、启动/续跑/凭证的实测陷阱。
 metadata:
   author: finddata
-  version: "1.14.0"
+  version: "1.15.0"
 ---
 
 # tide 在 AI harness 里的用法（一页入口）

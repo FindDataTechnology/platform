@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.14.0"
+  version: "1.15.0"
 ---
 
 # 与特定岗位对话（tide-role）
@@ -32,6 +32,8 @@ tide role list [--json]
 ```
 
 输出岗位表（角色 / 当前 harness+model / 可用工具面）。七岗 = planner / proposer / implementer / reviewer / verifier / steward / dispatcher；agent id 一般是 `tide-<role>`，唯 dispatcher 是 `tide-dispatch`（真源 `scripts/tide-role.mjs` 的 `ROLE_AGENT_IDS`，漂移由 `scripts/tide-role.test.mjs` 的 manifest 对拍判红）。
+
+岗位职责里已写入证据链：验证岗与审核岗带 `tide-ci-evidence-mapping` 技能（CI 原始材料→受管映射→verify-evidence-bundle），主理人合并前确认映射与 provenance 快照完整；讨论 CI 证据/映射时可直接 `open verifier --change <id>` 或读 `tide-evidence`。
 
 ## 第 2 步：开一个岗位会话
 

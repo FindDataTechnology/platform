@@ -302,3 +302,12 @@ node scripts/tide-map-evidence.mjs --list-mappings --workspace <tide-worktree>
 - **历史卡不追溯**：`--merged` / 非 verify 卡不要求历史 bundle；新 verify 卡从本版起缺 bundle 会 block，旧卡不会被 retro-block。
 - **样板包未写入运行中的 3220 看板 evidence root**：样板包先落在仓库 `docs/verify-evidence-bundles/`；运行中的 3220 实例（另一工作树脏树）未重启，独立实例已实测。要在 3220 看到它，需让运行实例的 `FACET_EVIDENCE_DIR` 指向含该 bundle 的目录（或把 bundle 复制到其默认 evidence root）。
 - **视频样板仍缺**：schema/HTML/看板已支持 `video`，首份样板包只有截图，未新增真实视频 artifact。
+
+### 5. 看板读面与岗位职责
+
+- **受管映射读面**：`GET /api/tide/evidence-mappings`（Tide 看板 `#/tide?view=mappings`）读取服务端固定工作区（`TIDE_WORKSPACE` / `FACET_WORKSPACE` / 启动 cwd）下所有规范映射，返回 `lifecycle`（`draft` / `unmapped` / `mapped` / `invalid` / `missing_resolution`）、`verdict`、`customerVisible`、场景与规则摘要（`match → kind`、可见性、是否必选）、解析统计（raw 文件数、artifact 数、忽略数）与错误列表；不返回绝对路径，也不接受 query 指定任意路径。
+- **客户证据读面**：`#/tide?view=evidence`（`/api/tide/evidence-bundles`、`/api/tide/evidence-bundle`）展示客户视图；来源/快照被篡改返回 `409 evidence_provenance_failed`，列表跳过该 bundle。
+- **岗位职责**：
+  - 验证岗（verifier）：导入 raw → `--init-map` 生成 DRAFT → 人工确认语义/`evidenceMode`/可见性/客户视图并把 `verdict` 改成 `pass` → `--check` → 映射 bundle → `--list-mappings` 确认 → `tide-regate` 落 gate；对应岗位 pack 技能 `tide-ci-evidence-mapping`、用户引导技能 `tide-evidence`。
+  - 审核岗（reviewer）：只读核对 `verify-evidence-map.json` 与 `verify-evidence/` 下四份文件（bundle / import-receipt / mapping-spec / mapping-resolution），DRAFT、映射无效、缺快照、provenance 对不上、客户视图超出证据（mock 冒充真实）均判 BLOCK。
+  - 主理人（steward）：合并前确认 gate 的 `verify-evidence-bundle` pass 且证据链快照完整；缺失/草稿/映射无效是 `BLOCKED(no-admit)`，不手改快照；归档保留映射与证据链。
