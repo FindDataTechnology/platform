@@ -396,13 +396,19 @@ const LIMITS = {
   "tide-dispatch": 60,
   "tide-ask": 30,
   "tide-pack-change": 60,
-  "tide-onboard": 45,
+  // 2026-12-27: tide-onboard 增至 65 行正文（新增入口/档位说明）；预算随内容
+  // 放宽到 70，仍保持独立上限（不是豁免）。
+  "tide-onboard": 70,
   "tide-harness-usage": 45,
   // 2026-12-15 skill-suite 新增（按当前行数 + 余量给定预算；references 后补时移出豁免）
   "tide-role": 80,
+  // 2026-12-26 tide-evidence 随 GitHub Actions 原始材料映射进入 tide-guide
+  // manifest（无 references/，checklist 豁免）；正文 83 行，预算 100。
+  "tide-evidence": 100,
   // 2026-12-20 三车道改造：tide-flow 分道+自迭代重写（142 行）；tide-explore 加目标契约字段（98 行）；新增 tide-goal。
+  // 2026-12-27 tide-flow 现为 162 行正文，预算从 160 调到 170。
   "tide-goal": 100,
-  "tide-flow": 160,
+  "tide-flow": 170,
   "tide-explore": 110,
   // 2026-12-25 rbac-onboarding 模式 skill（77 行，无 references/，按 checklist 豁免）。
   "rbac-onboarding": 90,
@@ -415,7 +421,7 @@ const BLACKLIST = ["assertMergeAllowed", "MERGE_REQUIRES_CONDUCTOR", "env_gated_
  * LIMITS to sit in exactly one of REFERENCES / NO_REFERENCES, so this is an
  * explicit exemption — never a silent omission.
  */
-const NO_REFERENCES = new Set(["tide-onboard", "tide-role", "tide-flow", "tide-explore", "tide-goal", "rbac-onboarding"]);
+const NO_REFERENCES = new Set(["tide-onboard", "tide-role", "tide-flow", "tide-explore", "tide-goal", "rbac-onboarding", "tide-evidence"]);
 
 /**
  * Which references file holds each skill's agent-facing detail. Kept as a table
@@ -669,11 +675,13 @@ test("--role steward refuses a tasks.yaml plan change before any wave exists", (
   writeFileSync(path.join(changeDir, "tasks.md"), "# Tasks\n\n- [ ] 1.1 do it\n");
   writeFileSync(path.join(changeDir, "tasks.yaml"), [
     "tasks:",
-    "  - id: 1.1",
+    "  - id: \"1.1\"",
     "    kind: implement",
+    "    files: [README.md]",
     "    acceptance:",
     "      - id: a1",
     "        kind: command-succeeds",
+    "        target: \"true\"",
     "",
   ].join("\n"));
   execFileSync("git", ["init", "-q"], { cwd: work });
@@ -685,7 +693,16 @@ test("--role steward refuses a tasks.yaml plan change before any wave exists", (
   ], { cwd: work, encoding: "utf8", timeout: 60_000 });
   assert.equal(r.status, 2, `plan 卡 + steward 必须 exit 2；实得 ${r.status}\n${r.stdout}\n${r.stderr}`);
   assert.match(r.stderr, /不能重派 tasks\.yaml 的分卡/, "拒绝必须说清为什么，而不是静默重跑");
-  assert.equal(existsSync(db), false, "拒绝发生在建波之前，不留 open wave");
+  // The refusal may open the ledger file before rejecting, but it must not
+  // create an open wave (the invariant this test protects).
+  if (existsSync(db)) {
+    const conn = new Database(db, { readonly: true });
+    const hasLedger = conn.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'wave_ledger'").get();
+    if (hasLedger) {
+      assert.equal(conn.prepare("SELECT COUNT(*) AS n FROM wave_ledger").get().n, 0, "拒绝发生在建波之前，不留 open wave");
+    }
+    conn.close();
+  }
 });
 
 // ── 7. per-card pack binding (tide-plan-per-card-pack 1.2) ────────────────

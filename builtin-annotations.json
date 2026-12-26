@@ -1422,7 +1422,51 @@
      }
     }
    }
-  }
+  },
+    "work-narrative": {
+      "annotation": {
+        "human": {
+          "en": {
+            "name": "Work narrative",
+            "summary": "Read long-running work narratives and their current state."
+          },
+          "zh": {
+            "name": "工作叙事",
+            "summary": "读取长期工作叙事与当前进展。"
+          }
+        },
+        "provenance": {
+          "source": "platform-builtin",
+          "updatedAt": "2026-12-27"
+        },
+        "tools": {
+          "work_narrative_context": {
+            "human": {
+              "en": {
+                "name": "Read one work narrative context",
+                "summary": "Fetch a bounded context view for a goal/change/work/fleet_duty/standard narrative, optionally trimmed by role, harness and token budget."
+              },
+              "zh": {
+                "name": "读取单个工作叙事上下文",
+                "summary": "按叙事 id 取有界上下文，可按角色、harness 与 token 预算裁剪。"
+              }
+            }
+          },
+          "work_narrative_list": {
+            "human": {
+              "en": {
+                "name": "List work narratives",
+                "summary": "List long-running work narratives with kind, status, phase and summary."
+              },
+              "zh": {
+                "name": "列出工作叙事",
+                "summary": "列出长期工作叙事及其类型、状态、阶段与摘要。"
+              }
+            }
+          }
+        }
+      }
+    }
  },
  "skills": {},
  "version": 1

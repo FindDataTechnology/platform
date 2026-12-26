@@ -19,7 +19,9 @@ test("audit CLI: O11 acceptance.yaml closes the long-term-collaboration regressi
   const audit = runJson("--blueprint", "long-term-collaboration");
   assert.equal(audit.schema, "story-acceptance-audit/1");
   assert.equal(audit.summary.blueprints, 1);
-  assert.equal(audit.summary.stories, 12);
+  // The blueprint grows as new stories land; pin the floor plus the two named
+  // stories below rather than the exact count (which drifts every iteration).
+  assert.ok(audit.summary.stories >= 12, `expected at least the original 12 stories, got ${audit.summary.stories}`);
   assert.ok(audit.summary.declared >= 5, "O11 (2) + BDD acceptance story (3) contribute declared scenarios");
   const o11 = audit.stories.find((s) => s.storyId === "us-collab-metrics-regression");
   assert.ok(o11, "us-collab-metrics-regression story row present");

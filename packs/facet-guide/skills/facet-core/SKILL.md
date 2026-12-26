@@ -96,6 +96,22 @@ facet core install --target claude-code --project <dir>   # 只补 facet-core MC
 - **「work 卡状态」**：`work_list` 返回里看 `backend`（`postgres` 才是共享台账，`sqlite` 是本地默认）；`work_show` 看 `paused`、`nextRun/nextAt`、`lastRunState`、`runs`。
 - **写入类工具**（`msg_send` / `msg_ack` / `msg_resolve`）是共享状态变更：只在用户明确要做时调用，并报告返回的 id/状态。
 
+## Input
+
+- **参数缺省**：未提供工具名或参数时，先跑 `facet core status` 看可用工具与存储接线；`--args` 省略按 `{}`，长 JSON 或含引号内容用 `--args-file <path>`；`recentLimit` 未提供时用工具默认值，用户明确要多少才带。
+- **歧义**：用户只说「看看核心/看看情况」没点名工具，或同时有多个候选（多张 work 卡、多个会话/目标）时，先用只读列表缩小范围并询问用户澄清，不猜；读不到 MCP 工具列表时先确认 harness 能否跑 Bash，再选 MCP 或 CLI 档。
+
+## Handle states
+
+- **If `facet core status` 返回 `ok:false` 或报未知子命令**：当前 CLI/接线不可用，退回对应原始命令族（`facet work` / `facet msg` / `facet goal` / `facet narrative`）并提示升级或重跑 `facet connect`；不要要求用户打开看板。
+- **If 没有 `facet_core_*` MCP 工具**：走 Bash 档 `facet core call <tool> --args '<json>'`，返回值仍按同一信封解析。
+- **If 写入工具返回 `ok:false`**：按 `error.code` / `error.message` 排障，并调用 `facet core call facet_core_msg_list --args '{}'` 核对共享状态，不把失败报成成功。
+
+## Entry types
+
+- **模糊进入**：用户只说「在 harness 里看看 Facet / 主理人在干嘛」没点名工具——先跑 `facet core status`，再挑最贴近的只读工具（`facet_core_steward_overview` / `facet_core_tide_status` / `facet_core_work_list`）给摘要。
+- **明确点名**：用户点名 `facet_core_*` 工具或 `facet core call ...`——直接按对应工具调用，并按 Output 报告关键字段。
+
 ## Output
 
 - 报告用信封里的 `ok` 与现实字段：自检给「MCP/CLI 档位 + 存储接线 + tool 数」；值守给「最新轮时间/状态、最近报告数、open 升级数与标题、30 分钟卡状态」；列表只摘关键行与数量。

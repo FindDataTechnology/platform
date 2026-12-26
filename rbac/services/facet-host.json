@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：350 条写 + 330 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：389 条写 + 393 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -969,6 +969,328 @@
       "path": "/api/clusters/user/{email}"
     },
     {
+      "name": "collab-metrics",
+      "title": "GET /api/collab-metrics",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/collab-metrics"
+    },
+    {
+      "name": "collab-metrics-catalog",
+      "title": "GET /api/collab-metrics/catalog",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/collab-metrics/catalog"
+    },
+    {
+      "name": "collab-metrics-cohorts",
+      "title": "GET /api/collab-metrics/cohorts",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/collab-metrics/cohorts"
+    },
+    {
+      "name": "collab-metrics-compare",
+      "title": "GET /api/collab-metrics/compare",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/collab-metrics/compare"
+    },
+    {
+      "name": "collab-metrics-tenant-audit",
+      "title": "POST /api/collab-metrics/tenant-audit",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/collab-metrics/tenant-audit"
+    },
+    {
+      "name": "collab-metrics-token-ledger-get",
+      "title": "GET /api/collab-metrics/token-ledger",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/collab-metrics/token-ledger"
+    },
+    {
+      "name": "collab-metrics-token-ledger-post",
+      "title": "POST /api/collab-metrics/token-ledger",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/collab-metrics/token-ledger"
+    },
+    {
+      "name": "collab-metrics-trend",
+      "title": "GET /api/collab-metrics/trend",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/collab-metrics/trend"
+    },
+    {
+      "name": "collab-attention",
+      "title": "GET /api/collab/attention",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/collab/attention"
+    },
+    {
+      "name": "collab-attention-id",
+      "title": "GET /api/collab/attention/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/collab/attention/{id}"
+    },
+    {
+      "name": "collab-attention-id-approve",
+      "title": "POST /api/collab/attention/{id}/approve",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/collab/attention/{id}/approve"
+    },
+    {
+      "name": "collab-attention-id-assign",
+      "title": "POST /api/collab/attention/{id}/assign",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/collab/attention/{id}/assign"
+    },
+    {
+      "name": "collab-attention-id-reject",
+      "title": "POST /api/collab/attention/{id}/reject",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/collab/attention/{id}/reject"
+    },
+    {
+      "name": "collab-attention-manual",
+      "title": "POST /api/collab/attention/manual",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/collab/attention/manual"
+    },
+    {
+      "name": "collab-attention-metrics",
+      "title": "GET /api/collab/attention/metrics",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/collab/attention/metrics"
+    },
+    {
+      "name": "collab-attention-scan",
+      "title": "POST /api/collab/attention/scan",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/collab/attention/scan"
+    },
+    {
+      "name": "collab-attention-sync",
+      "title": "POST /api/collab/attention/sync",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/collab/attention/sync"
+    },
+    {
+      "name": "collab-memory-retrievals",
+      "title": "GET /api/collab/memory/retrievals",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/collab/memory/retrievals"
+    },
+    {
+      "name": "collab-memory-retry",
+      "title": "POST /api/collab/memory/retry",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/collab/memory/retry"
+    },
+    {
+      "name": "collab-memory-search",
+      "title": "GET /api/collab/memory/search",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/collab/memory/search"
+    },
+    {
+      "name": "collab-memory-stats",
+      "title": "GET /api/collab/memory/stats",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/collab/memory/stats"
+    },
+    {
+      "name": "collab-memory-writeback",
+      "title": "POST /api/collab/memory/writeback",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/collab/memory/writeback"
+    },
+    {
+      "name": "collab-memory-writebacks",
+      "title": "GET /api/collab/memory/writebacks",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/collab/memory/writebacks"
+    },
+    {
+      "name": "collab-notifications",
+      "title": "GET /api/collab/notifications",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/collab/notifications"
+    },
+    {
+      "name": "collab-notifications-id",
+      "title": "GET /api/collab/notifications/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/collab/notifications/{id}"
+    },
+    {
+      "name": "collab-notifications-id-ack",
+      "title": "POST /api/collab/notifications/{id}/ack",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/collab/notifications/{id}/ack"
+    },
+    {
+      "name": "collab-notifications-id-feedback",
+      "title": "POST /api/collab/notifications/{id}/feedback",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/collab/notifications/{id}/feedback"
+    },
+    {
+      "name": "collab-notifications-deliver-due",
+      "title": "POST /api/collab/notifications/deliver-due",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/collab/notifications/deliver-due"
+    },
+    {
+      "name": "collab-notifications-emit",
+      "title": "POST /api/collab/notifications/emit",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/collab/notifications/emit"
+    },
+    {
+      "name": "collab-profiles-get",
+      "title": "GET /api/collab/profiles",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/collab/profiles"
+    },
+    {
+      "name": "collab-profiles-post",
+      "title": "POST /api/collab/profiles",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/collab/profiles"
+    },
+    {
+      "name": "collab-profiles-id",
+      "title": "GET /api/collab/profiles/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/collab/profiles/{id}"
+    },
+    {
+      "name": "collab-profiles-audit",
+      "title": "GET /api/collab/profiles/audit",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/collab/profiles/audit"
+    },
+    {
+      "name": "collab-profiles-diff",
+      "title": "GET /api/collab/profiles/diff",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/collab/profiles/diff"
+    },
+    {
+      "name": "collab-profiles-digest-get",
+      "title": "GET /api/collab/profiles/digest",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/collab/profiles/digest"
+    },
+    {
+      "name": "collab-profiles-digest-post",
+      "title": "POST /api/collab/profiles/digest",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/collab/profiles/digest"
+    },
+    {
+      "name": "collab-profiles-resolve",
+      "title": "GET /api/collab/profiles/resolve",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/collab/profiles/resolve"
+    },
+    {
+      "name": "collab-profiles-validate",
+      "title": "POST /api/collab/profiles/validate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/collab/profiles/validate"
+    },
+    {
+      "name": "collab-standards",
+      "title": "GET /api/collab/standards",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/collab/standards"
+    },
+    {
+      "name": "collab-standards-id",
+      "title": "GET /api/collab/standards/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/collab/standards/{id}"
+    },
+    {
+      "name": "collab-standards-id-revisions",
+      "title": "GET /api/collab/standards/{id}/revisions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/collab/standards/{id}/revisions"
+    },
+    {
+      "name": "collab-standards-refresh",
+      "title": "POST /api/collab/standards/refresh",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/collab/standards/refresh"
+    },
+    {
+      "name": "collab-standards-revisions-get",
+      "title": "GET /api/collab/standards/revisions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/collab/standards/revisions"
+    },
+    {
+      "name": "collab-standards-revisions-post",
+      "title": "POST /api/collab/standards/revisions",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/collab/standards/revisions"
+    },
+    {
+      "name": "collab-standards-revisions-id-approve",
+      "title": "POST /api/collab/standards/revisions/{id}/approve",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/collab/standards/revisions/{id}/approve"
+    },
+    {
+      "name": "collab-standards-revisions-id-reject",
+      "title": "POST /api/collab/standards/revisions/{id}/reject",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/collab/standards/revisions/{id}/reject"
+    },
+    {
       "name": "collections-get",
       "title": "GET /api/collections",
       "kind": "read",
@@ -1415,6 +1737,20 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/environments/pool"
+    },
+    {
+      "name": "execution-plans",
+      "title": "GET /api/execution-plans",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/execution-plans"
+    },
+    {
+      "name": "execution-plans-plan-id",
+      "title": "GET /api/execution-plans/{planId}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/execution-plans/{planId}"
     },
     {
       "name": "extensions-external-entry-source-slug",
@@ -2668,6 +3004,363 @@
       "kind": "create",
       "method": "POST",
       "path": "/api/harness-prefs"
+    },
+    {
+      "name": "harness-capabilities-get",
+      "title": "GET /api/harness/capabilities",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/capabilities"
+    },
+    {
+      "name": "harness-capabilities-post",
+      "title": "POST /api/harness/capabilities",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/harness/capabilities"
+    },
+    {
+      "name": "harness-capabilities-reuse-get",
+      "title": "GET /api/harness/capabilities/reuse",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/capabilities/reuse"
+    },
+    {
+      "name": "harness-capabilities-reuse-post",
+      "title": "POST /api/harness/capabilities/reuse",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/harness/capabilities/reuse"
+    },
+    {
+      "name": "harness-capability-candidates-get",
+      "title": "GET /api/harness/capability-candidates",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/capability-candidates"
+    },
+    {
+      "name": "harness-capability-candidates-post",
+      "title": "POST /api/harness/capability-candidates",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/harness/capability-candidates"
+    },
+    {
+      "name": "harness-capability-candidates-id",
+      "title": "GET /api/harness/capability-candidates/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/capability-candidates/{id}"
+    },
+    {
+      "name": "harness-capability-candidates-id-423165",
+      "title": "POST /api/harness/capability-candidates/{id}/promote",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/harness/capability-candidates/{id}/promote"
+    },
+    {
+      "name": "harness-capability-candidates-id-reject",
+      "title": "POST /api/harness/capability-candidates/{id}/reject",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/harness/capability-candidates/{id}/reject"
+    },
+    {
+      "name": "harness-contract",
+      "title": "GET /api/harness/contract",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/contract"
+    },
+    {
+      "name": "harness-interactions-get",
+      "title": "GET /api/harness/interactions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/interactions"
+    },
+    {
+      "name": "harness-interactions-post",
+      "title": "POST /api/harness/interactions",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/harness/interactions"
+    },
+    {
+      "name": "harness-interactions-id-ack",
+      "title": "POST /api/harness/interactions/{id}/ack",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/harness/interactions/{id}/ack"
+    },
+    {
+      "name": "harness-memory-candidates-get",
+      "title": "GET /api/harness/memory/candidates",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/memory/candidates"
+    },
+    {
+      "name": "harness-memory-candidates-post",
+      "title": "POST /api/harness/memory/candidates",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/harness/memory/candidates"
+    },
+    {
+      "name": "harness-memory-candidates-id-accept",
+      "title": "POST /api/harness/memory/candidates/{id}/accept",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/harness/memory/candidates/{id}/accept"
+    },
+    {
+      "name": "harness-memory-candidates-id-reject",
+      "title": "POST /api/harness/memory/candidates/{id}/reject",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/harness/memory/candidates/{id}/reject"
+    },
+    {
+      "name": "harness-memory-conflicts",
+      "title": "GET /api/harness/memory/conflicts",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/memory/conflicts"
+    },
+    {
+      "name": "harness-memory-conflicts-id",
+      "title": "GET /api/harness/memory/conflicts/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/memory/conflicts/{id}"
+    },
+    {
+      "name": "harness-memory-conflicts-id-resolve",
+      "title": "POST /api/harness/memory/conflicts/{id}/resolve",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/harness/memory/conflicts/{id}/resolve"
+    },
+    {
+      "name": "harness-memory-context-pack",
+      "title": "GET /api/harness/memory/context-pack",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/memory/context-pack"
+    },
+    {
+      "name": "harness-memory-entries",
+      "title": "GET /api/harness/memory/entries",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/memory/entries"
+    },
+    {
+      "name": "harness-memory-entries-id-feedback",
+      "title": "POST /api/harness/memory/entries/{id}/feedback",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/harness/memory/entries/{id}/feedback"
+    },
+    {
+      "name": "harness-memory-entries-id-lineage",
+      "title": "GET /api/harness/memory/entries/{id}/lineage",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/memory/entries/{id}/lineage"
+    },
+    {
+      "name": "harness-memory-eval",
+      "title": "GET /api/harness/memory/eval",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/memory/eval"
+    },
+    {
+      "name": "harness-memory-health",
+      "title": "GET /api/harness/memory/health",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/memory/health"
+    },
+    {
+      "name": "harness-memory-lineage",
+      "title": "GET /api/harness/memory/lineage",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/memory/lineage"
+    },
+    {
+      "name": "harness-memory-maintenance-get",
+      "title": "GET /api/harness/memory/maintenance",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/memory/maintenance"
+    },
+    {
+      "name": "harness-memory-maintenance-post",
+      "title": "POST /api/harness/memory/maintenance",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/harness/memory/maintenance"
+    },
+    {
+      "name": "harness-memory-maintenance-runs",
+      "title": "GET /api/harness/memory/maintenance/runs",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/memory/maintenance/runs"
+    },
+    {
+      "name": "harness-memory-review-batches-get",
+      "title": "GET /api/harness/memory/review-batches",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/memory/review-batches"
+    },
+    {
+      "name": "harness-memory-review-batches-post",
+      "title": "POST /api/harness/memory/review-batches",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/harness/memory/review-batches"
+    },
+    {
+      "name": "harness-memory-review-batches-id",
+      "title": "GET /api/harness/memory/review-batches/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/memory/review-batches/{id}"
+    },
+    {
+      "name": "harness-memory-review-queue",
+      "title": "GET /api/harness/memory/review-queue",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/memory/review-queue"
+    },
+    {
+      "name": "harness-memory-reviews-get",
+      "title": "GET /api/harness/memory/reviews",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/memory/reviews"
+    },
+    {
+      "name": "harness-memory-reviews-post",
+      "title": "POST /api/harness/memory/reviews",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/harness/memory/reviews"
+    },
+    {
+      "name": "harness-memory-transfer-export",
+      "title": "GET /api/harness/memory/transfer/export",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/memory/transfer/export"
+    },
+    {
+      "name": "harness-memory-transfer-import",
+      "title": "POST /api/harness/memory/transfer/import",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/harness/memory/transfer/import"
+    },
+    {
+      "name": "harness-memory-transfer-runs",
+      "title": "GET /api/harness/memory/transfer/runs",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/memory/transfer/runs"
+    },
+    {
+      "name": "harness-memory-transfer-runs-id",
+      "title": "GET /api/harness/memory/transfer/runs/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/memory/transfer/runs/{id}"
+    },
+    {
+      "name": "harness-overview",
+      "title": "GET /api/harness/overview",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/overview"
+    },
+    {
+      "name": "harness-perspective",
+      "title": "GET /api/harness/perspective",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/perspective"
+    },
+    {
+      "name": "harness-runtime-assemblies-get",
+      "title": "GET /api/harness/runtime/assemblies",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/runtime/assemblies"
+    },
+    {
+      "name": "harness-runtime-assemblies-post",
+      "title": "POST /api/harness/runtime/assemblies",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/harness/runtime/assemblies"
+    },
+    {
+      "name": "harness-runtime-assemblies-id",
+      "title": "GET /api/harness/runtime/assemblies/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/runtime/assemblies/{id}"
+    },
+    {
+      "name": "harness-runtime-checkpoints",
+      "title": "GET /api/harness/runtime/checkpoints",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/runtime/checkpoints"
+    },
+    {
+      "name": "harness-runtime-executions-get",
+      "title": "GET /api/harness/runtime/executions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/runtime/executions"
+    },
+    {
+      "name": "harness-runtime-executions-post",
+      "title": "POST /api/harness/runtime/executions",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/harness/runtime/executions"
+    },
+    {
+      "name": "harness-runtime-executions-id",
+      "title": "GET /api/harness/runtime/executions/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/runtime/executions/{id}"
+    },
+    {
+      "name": "harness-runtime-leases",
+      "title": "GET /api/harness/runtime/leases",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/runtime/leases"
+    },
+    {
+      "name": "harness-runtime-turns",
+      "title": "GET /api/harness/runtime/turns",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/harness/runtime/turns"
     },
     {
       "name": "health",
@@ -4266,6 +4959,13 @@
       "path": "/api/tide/evidence-bundles"
     },
     {
+      "name": "tide-evidence-mappings",
+      "title": "GET /api/tide/evidence-mappings",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/evidence-mappings"
+    },
+    {
       "name": "tide-overview",
       "title": "GET /api/tide/overview",
       "kind": "read",
@@ -4658,6 +5358,13 @@
       "path": "/api/work-narratives/{id}"
     },
     {
+      "name": "work-narratives-id-context",
+      "title": "GET /api/work-narratives/{id}/context",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/work-narratives/{id}/context"
+    },
+    {
       "name": "work-narratives-id-digest",
       "title": "POST /api/work-narratives/{id}/digest",
       "kind": "create",
@@ -4691,6 +5398,13 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/work-narratives/digest.md"
+    },
+    {
+      "name": "work-narratives-projection",
+      "title": "GET /api/work-narratives/projection",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/work-narratives/projection"
     },
     {
       "name": "work-narratives-sync",
@@ -4855,6 +5569,31 @@
         "clusters-id-get",
         "clusters-mine",
         "clusters-user-email",
+        "collab-metrics",
+        "collab-metrics-catalog",
+        "collab-metrics-cohorts",
+        "collab-metrics-compare",
+        "collab-metrics-token-ledger-get",
+        "collab-metrics-trend",
+        "collab-attention",
+        "collab-attention-id",
+        "collab-attention-metrics",
+        "collab-memory-retrievals",
+        "collab-memory-search",
+        "collab-memory-stats",
+        "collab-memory-writebacks",
+        "collab-notifications",
+        "collab-notifications-id",
+        "collab-profiles-get",
+        "collab-profiles-id",
+        "collab-profiles-audit",
+        "collab-profiles-diff",
+        "collab-profiles-digest-get",
+        "collab-profiles-resolve",
+        "collab-standards",
+        "collab-standards-id",
+        "collab-standards-id-revisions",
+        "collab-standards-revisions-get",
         "collections-get",
         "collections-id-documents-get",
         "config",
@@ -4883,6 +5622,8 @@
         "documents-get",
         "documents-id-get",
         "environments-pool",
+        "execution-plans",
+        "execution-plans-plan-id",
         "extensions-external-entry-source-slug",
         "extensions-external-install-prev-a4f09f",
         "extensions-external-search",
@@ -4964,6 +5705,39 @@
         "goal-loops",
         "goal-loops-goal-id",
         "harness-prefs-get",
+        "harness-capabilities-get",
+        "harness-capabilities-reuse-get",
+        "harness-capability-candidates-get",
+        "harness-capability-candidates-id",
+        "harness-contract",
+        "harness-interactions-get",
+        "harness-memory-candidates-get",
+        "harness-memory-conflicts",
+        "harness-memory-conflicts-id",
+        "harness-memory-context-pack",
+        "harness-memory-entries",
+        "harness-memory-entries-id-lineage",
+        "harness-memory-eval",
+        "harness-memory-health",
+        "harness-memory-lineage",
+        "harness-memory-maintenance-get",
+        "harness-memory-maintenance-runs",
+        "harness-memory-review-batches-get",
+        "harness-memory-review-batches-id",
+        "harness-memory-review-queue",
+        "harness-memory-reviews-get",
+        "harness-memory-transfer-export",
+        "harness-memory-transfer-runs",
+        "harness-memory-transfer-runs-id",
+        "harness-overview",
+        "harness-perspective",
+        "harness-runtime-assemblies-get",
+        "harness-runtime-assemblies-id",
+        "harness-runtime-checkpoints",
+        "harness-runtime-executions-get",
+        "harness-runtime-executions-id",
+        "harness-runtime-leases",
+        "harness-runtime-turns",
         "health",
         "inbox",
         "inbox-lanes",
@@ -5086,6 +5860,7 @@
         "tide-evidence",
         "tide-evidence-bundle",
         "tide-evidence-bundles",
+        "tide-evidence-mappings",
         "tide-overview",
         "tide-pool-policy-get",
         "tide-retro",
@@ -5113,8 +5888,10 @@
         "whoami",
         "work-narratives",
         "work-narratives-id",
+        "work-narratives-id-context",
         "work-narratives-id-export",
         "work-narratives-digest-md",
+        "work-narratives-projection",
         "workspaces-hosted-id-status",
         "zhiyu-im-bridge-bots-bot-id-outbox",
         "zhiyu-im-bridge-bots-bot-id-room-get",
@@ -5260,6 +6037,52 @@
         "clusters-dynamic",
         "clusters-mine",
         "clusters-user-email",
+        "collab-metrics",
+        "collab-metrics-catalog",
+        "collab-metrics-cohorts",
+        "collab-metrics-compare",
+        "collab-metrics-tenant-audit",
+        "collab-metrics-token-ledger-get",
+        "collab-metrics-token-ledger-post",
+        "collab-metrics-trend",
+        "collab-attention",
+        "collab-attention-id",
+        "collab-attention-id-approve",
+        "collab-attention-id-assign",
+        "collab-attention-id-reject",
+        "collab-attention-manual",
+        "collab-attention-metrics",
+        "collab-attention-scan",
+        "collab-attention-sync",
+        "collab-memory-retrievals",
+        "collab-memory-retry",
+        "collab-memory-search",
+        "collab-memory-stats",
+        "collab-memory-writeback",
+        "collab-memory-writebacks",
+        "collab-notifications",
+        "collab-notifications-id",
+        "collab-notifications-id-ack",
+        "collab-notifications-id-feedback",
+        "collab-notifications-deliver-due",
+        "collab-notifications-emit",
+        "collab-profiles-get",
+        "collab-profiles-post",
+        "collab-profiles-id",
+        "collab-profiles-audit",
+        "collab-profiles-diff",
+        "collab-profiles-digest-get",
+        "collab-profiles-digest-post",
+        "collab-profiles-resolve",
+        "collab-profiles-validate",
+        "collab-standards",
+        "collab-standards-id",
+        "collab-standards-id-revisions",
+        "collab-standards-refresh",
+        "collab-standards-revisions-get",
+        "collab-standards-revisions-post",
+        "collab-standards-revisions-id-approve",
+        "collab-standards-revisions-id-reject",
         "collections-get",
         "collections-post",
         "collections-id-delete",
@@ -5324,6 +6147,8 @@
         "documents-id-delete",
         "documents-id-get",
         "environments-pool",
+        "execution-plans",
+        "execution-plans-plan-id",
         "extensions-external-entry-source-slug",
         "extensions-external-install",
         "extensions-external-install-prev-a4f09f",
@@ -5503,6 +6328,57 @@
         "goal-loops-goal-id",
         "harness-prefs-get",
         "harness-prefs-post",
+        "harness-capabilities-get",
+        "harness-capabilities-post",
+        "harness-capabilities-reuse-get",
+        "harness-capabilities-reuse-post",
+        "harness-capability-candidates-get",
+        "harness-capability-candidates-post",
+        "harness-capability-candidates-id",
+        "harness-capability-candidates-id-423165",
+        "harness-capability-candidates-id-reject",
+        "harness-contract",
+        "harness-interactions-get",
+        "harness-interactions-post",
+        "harness-interactions-id-ack",
+        "harness-memory-candidates-get",
+        "harness-memory-candidates-post",
+        "harness-memory-candidates-id-accept",
+        "harness-memory-candidates-id-reject",
+        "harness-memory-conflicts",
+        "harness-memory-conflicts-id",
+        "harness-memory-conflicts-id-resolve",
+        "harness-memory-context-pack",
+        "harness-memory-entries",
+        "harness-memory-entries-id-feedback",
+        "harness-memory-entries-id-lineage",
+        "harness-memory-eval",
+        "harness-memory-health",
+        "harness-memory-lineage",
+        "harness-memory-maintenance-get",
+        "harness-memory-maintenance-post",
+        "harness-memory-maintenance-runs",
+        "harness-memory-review-batches-get",
+        "harness-memory-review-batches-post",
+        "harness-memory-review-batches-id",
+        "harness-memory-review-queue",
+        "harness-memory-reviews-get",
+        "harness-memory-reviews-post",
+        "harness-memory-transfer-export",
+        "harness-memory-transfer-import",
+        "harness-memory-transfer-runs",
+        "harness-memory-transfer-runs-id",
+        "harness-overview",
+        "harness-perspective",
+        "harness-runtime-assemblies-get",
+        "harness-runtime-assemblies-post",
+        "harness-runtime-assemblies-id",
+        "harness-runtime-checkpoints",
+        "harness-runtime-executions-get",
+        "harness-runtime-executions-post",
+        "harness-runtime-executions-id",
+        "harness-runtime-leases",
+        "harness-runtime-turns",
         "health",
         "inbox",
         "inbox-lanes",
@@ -5731,6 +6607,7 @@
         "tide-evidence",
         "tide-evidence-bundle",
         "tide-evidence-bundles",
+        "tide-evidence-mappings",
         "tide-overview",
         "tide-pool-policy-get",
         "tide-pool-policy-put",
@@ -5787,11 +6664,13 @@
         "widget-visitor-identity",
         "work-narratives",
         "work-narratives-id",
+        "work-narratives-id-context",
         "work-narratives-id-digest",
         "work-narratives-id-export",
         "work-narratives-id-read",
         "work-narratives-digest",
         "work-narratives-digest-md",
+        "work-narratives-projection",
         "work-narratives-sync",
         "workspaces-hosted",
         "workspaces-hosted-id-claim",

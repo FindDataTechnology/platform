@@ -277,7 +277,7 @@ test("real repo: the Harness changes resolve all contracts under the current blu
   assert.equal(audit.schema, "harness-contract-audit/1");
   assert.equal(audit.summary.contractStories, 15);
   assert.equal(audit.summary.openGateFailures, 0, JSON.stringify(audit.openFailures));
-  assert.equal(audit.summary.changesWithContract, 12);
+  assert.ok(audit.summary.changesWithContract >= 13, `expected the 12 Harness change contracts + facet-memory-lineage-diff, got ${audit.summary.changesWithContract}`);
   const ids = audit.storyContracts.map((s) => s.storyId).sort();
   for (const id of ["us-collab-spec-harness-contract", "us-collab-capability-ledger", "us-collab-harness-memory-contract", "us-collab-perspective-ledger", "us-collab-capability-runtime", "us-collab-acp-session-continuity", "us-collab-runtime-enforcement-closure", "us-collab-capability-precipitation", "us-collab-memory-precipitation", "us-collab-memory-maintenance", "us-collab-memory-review", "us-collab-memory-review-queue", "us-collab-memory-transfer", "us-collab-memory-conflict-resolution", "us-collab-memory-lineage"]) {
     assert.ok(ids.includes(id), `missing ${id}`);

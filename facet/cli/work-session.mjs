@@ -1359,7 +1359,7 @@ export async function openWorkHarnessSession(task, opts = {}) {
         `RUNTIME_ASSEMBLY_INVALID: ${err?.message ?? String(err)} — session not opened`,
       );
     }
-    const runtimeMarkdown = renderRuntimeAssemblyMarkdown(runtimeAssembly);
+    const runtimeMarkdown = env?.FACET_WORK_CAPSET_CONTEXT !== "0" ? renderRuntimeAssemblyMarkdown(runtimeAssembly) : "";
     if (runtimeMarkdown) {
       systemPrompt = systemPrompt ? `${systemPrompt}\n\n${runtimeMarkdown}` : runtimeMarkdown;
       if (capabilityContext) capabilityContext.promptChars = systemPrompt.length;

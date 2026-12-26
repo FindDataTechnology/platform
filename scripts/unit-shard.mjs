@@ -124,6 +124,10 @@ export const UNIT_DIRS = [
   // walks only the top level of a lane dir, so the bare `{ dir: "facet" }` entry
   // above does NOT reach them (caught by the coverage gate on 2026-12-10).
   { dir: "facet/browser-domain", test: (f) => f.endsWith(".test.mjs") },
+  // `research/ai-native-language/` (diagnose.test.mjs + parser.test.mjs) was
+  // authored beside the modules and sat outside every lane; the coverage gate
+  // flagged both files on 2026-12-26. Measured green (10 tests) before onboarding.
+  { dir: "research/ai-native-language", test: (f) => f.endsWith(".test.mjs") },
   // agent-runner's top-level tests (acp-task-runner.test.js): `agent-runner/test`
   // was a lane but files beside it were not.
   { dir: "agent-runner", test: (f) => f.endsWith(".test.js") || f.endsWith(".test.mjs") },

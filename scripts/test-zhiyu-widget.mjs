@@ -44,6 +44,12 @@ async function boot({ agentAnswer = "副驾占位回答", moduleOpts = {} } = {}
   const srv = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
+  // The long-room test appends >1000 rows synchronously; on PG-backed CI that
+  // can block the event loop past Node's 5s keep-alive timeout, so the next
+  // fetch reuses a socket the server just closed (ECONNRESET). Keep sockets
+  // alive longer than any fixture setup in this file.
+  srv.keepAliveTimeout = 120_000;
+  srv.headersTimeout = 125_000;
   const base = `http://127.0.0.1:${srv.address().port}`;
   const cli = (email, extraHeaders = {}) => {
     const call = async (method, p, body, headers = {}) => {

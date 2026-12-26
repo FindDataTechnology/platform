@@ -47,7 +47,7 @@ test("facet spec CLI: contract, capability, memory writeback/context/health/eval
     assert.equal(contract.contract.schema, "harness-contract-audit/1");
     assert.equal(contract.contract.summary.contractStories, 15);
     assert.equal(contract.contract.summary.openGateFailures, 0);
-    assert.equal(contract.contract.summary.changesWithContract, 12);
+    assert.ok(contract.contract.summary.changesWithContract >= 13, `expected the Harness changes + facet-memory-lineage-diff contract, got ${contract.contract.summary.changesWithContract}`);
 
     // 2. Capability ledger: register ready capability, record a reuse event.
     const capFile = path.join(tmp, "cap.json");

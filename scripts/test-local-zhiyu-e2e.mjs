@@ -121,10 +121,18 @@ async function main() {
   for (const k of Object.keys(childEnv)) {
     if (/^(ZHIYU_PG_|ZHIYU_TEST_PG|VOICE_|GATEWAY_|CELL_|CLOUD_MODE|NODE_TEST_CONTEXT)/.test(k)) delete childEnv[k];
   }
+  // This spec exercises the zhiyu PG schema only; the platform store stays on
+  // the temporary SQLite fixture so a PG-only zhiyu run does not require a
+  // second platform database.
+  for (const k of [
+    "PLATFORM_PG_URI", "PLATFORM_PG_URL", "PG_URL", "DAAS_DATABASE_URL",
+    "PG_DATABASE_URL", "FD_OPEN_DATA_MCP_DATABASE_URL",
+  ]) delete childEnv[k];
   Object.assign(childEnv, {
     PORT: String(port),
     HOST: "127.0.0.1",
     AUTH_MODE: "none",
+    PLATFORM_ALLOW_SQLITE_TESTS: "1",
     PLATFORM_DATA_DIR: path.join(tmp, "data"),
     DSH_HOME: path.join(tmp, "dsh"),
     MCP_CONFIG_PATH: path.join(tmp, "data", "mcp.json"),
