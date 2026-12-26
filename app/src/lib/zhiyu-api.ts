@@ -42,7 +42,12 @@ export class ZhiyuApiError extends Error {
 }
 
 async function json<T>(path: string, init?: { method?: string; body?: string }): Promise<T> {
-  const res = await http(path, init);
+  // A string body without an explicit content-type goes out as text/plain, and
+  // the server's express.json() then leaves req.body empty (topic create saw
+  // "title required" while every GET worked). Declare JSON on every body.
+  const withHeaders =
+    init?.body !== undefined ? { ...init, headers: { "content-type": "application/json" } } : init;
+  const res = await http(path, withHeaders);
   const body = await res.json().catch(() => null);
   if (!res.ok) {
     const err = body as { error?: string; code?: string } | null;

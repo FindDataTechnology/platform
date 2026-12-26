@@ -13,7 +13,7 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 15
+version: 16
 updated: 2026-12-26
 
 vision: >-
@@ -720,7 +720,125 @@ user_stories:
       changes:
         - wanxing-ai-native-cloud-infra
 
+  - id: us-wx-rollout-auto-promote
+    title: 灰度发布到期自动晋级
+    as_a: 平台运营 / 发布负责人
+    i_want: 在启动灰度时声明到期自动晋级策略与最少候选调用门槛，到期且候选验证达标后自动切换稳定版本
+    so_that: 低风险版本无需人工盯守即可完成发布，未达标或异常时保持灰度或先行回滚，不误切流量
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-rap-1
+        given: 一个 online workload 的活跃灰度，启动时声明 auto_promote_after_secs（整数 30..86400）与可选 auto_promote_min_calls（整数 0..100000，默认 1，提供时必须同时提供 after_secs）
+        when: 启动灰度并读取 GET /api/fleet/v1/workloads/:id/rollout、workload 或 versions 视图
+        then: 非法值或缺 after_secs 返回 400 INVALID_ROLLOUT；runtime_workload_rollouts 幂等新增 auto_promote_after_secs/auto_promote_min_calls/auto_promoted（SQLite/PG），rollout 视图新增 auto_promote（未配置为 null，配置后为 {after_secs,min_calls,due_at}）与 auto_promoted；未配置策略时行为与 v12 一致，手动 promote/abort 仍可用；OpsView 灰度表单新增自动晋级秒数（workload-rollout-auto-secs-）与最少候选调用（workload-rollout-auto-calls-）输入，活动灰度显示策略与到期时间（workload-rollout-auto-），历史列表以 (auto) 标注自动晋级、以 (auto-abort) 标注自动回滚
+      - id: acc-wx-rap-2
+        given: 活跃灰度带自动晋级策略且当前时间已过 due_at
+        when: 60s 定时探测、手动 probe 或入口调用触发 evaluateRollout
+        then: 先执行既有自动回滚检查（候选退役/缺失、候选健康 unhealthy|unreachable、声明 sla_target 且候选 24h calls>0 且 availability<sla_target 时仍优先自动中止，auto_promoted=false）；无中止时仅当候选健康 healthy、候选 24h calls 达门槛（声明 sla_target 时至少 1）、声明 sla_target 时 availability>=target 才自动 promote：active_version 切到候选、rollout 置 status=promoted/auto_promoted=true/ended_by=system、审计 rollout_promoted（actor=system，reason 以 auto (<source>) 开头且含候选健康与调用数）；任一条件未满足保持 active 且不写审计；手动 promote 保持 auto_promoted=false
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-caller-key-lifecycle
+    title: 调用方凭据有效期与按 key 限速
+    as_a: 平台运营 / 工作负载提供者
+    i_want: 给调用方凭据设置过期时间与每分钟调用上限，过期自动失效、超限按 key 限速并可追溯
+    so_that: 临时凭据到期即失去访问且不再卡住旧版本退役，单个调用方突发流量被隔离而不影响其他调用方与平台凭据
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-ckl-1
+        given: workload 调用方凭据签发与读取流程
+        when: 调用 POST /api/fleet/v1/workloads/:id/keys（控制台转发 POST /api/wanxing/v1/console/workloads/:id/keys）传入可选 expires_at 与 rate_limit_per_minute，或读取 GET .../keys
+        then: expires_at 必须为未来 epoch ms 且不晚于 2100-01-01，rate_limit_per_minute 必须为整数 1..100000，非法返回 400 INVALID_KEY_REQUEST 及 details；runtime_workload_keys 幂等新增 expires_at 与 rate_limit_per_minute（SQLite/PG）；key 视图新增 expires_at/expired/rate_limit_per_minute，active 仅在未吊销且未过期时为 true；过期凭据不再计入 activeKeysPinned，不阻塞旧版本退役或 VERSION_PINNED 守卫；OpsView 凭据表新增有效期/限速列（workload-key-limits-）与 有效/已过期/已吊销 状态，签发表单新增有效秒数（workload-key-expires-）与每分钟调用上限（workload-key-rate-），签发说明展示 CALLER_KEY_EXPIRED/KEY_RATE_LIMITED
+      - id: acc-wx-ckl-2
+        given: 一个带 expires_at 或 rate_limit_per_minute 的调用方凭据经稳定入口调用
+        when: 调用方凭据过期后调用入口，或配置限速的凭据在任意 60s 窗口内超过每分钟上限
+        then: 过期凭据返回 401 CALLER_KEY_EXPIRED 且 error 带 expired_at，写 rejected 轨迹（caller_kind=workload-key、保留 key_id），不建租约、不计费；限速在鉴权/版本解析之后、建租约之前统计该 key 最近 60s 的已接受调用（outcome!=rejected，严格区间 (t-60s,t]，新增索引 runtime_invocations(key_id,started_at)），达到上限返回 429 KEY_RATE_LIMITED 与 Retry-After（按窗口内最早已接受调用计算秒数，向上取整至少 1s），error 带 key_id/limit_per_minute/retry_after_secs，写 rejected 轨迹且不消耗配额、不建租约、不计费、不计入 usage.calls_total；平台服务凭据不受 key 限速影响；窗口滑出后调用恢复
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-alert-dead-letter-batch-replay
+    title: 告警死信按 Webhook 批量重放
+    as_a: 平台运营 / 值班负责人
+    i_want: 按告警 Webhook 一次批量重放尚未重放过的死信，最早优先、限量并可重复安全调用
+    so_that: 通知端恢复后值班人员不必逐条点重放，已重放死信不会被重复发送，每次重放仍可签名校验和追溯
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-adb-1
+        given: 一个启用的告警 webhook 下存在最终 dead_letter 行（含旧版未送达且非 scheduled/superseded 的 failed 行）
+        when: 调用 POST /api/fleet/v1/alert-webhooks/:id/replay-dead-letters（控制台门禁 POST /api/wanxing/v1/console/alert-webhooks/:id/replay-dead-letters 归属 console actor）并可选传入 limit
+        then: limit 必须为整数 1..100（默认 20），非法返回 400 INVALID_REPLAY_REQUEST；webhook 不存在或禁用返回 404 ALERT_WEBHOOK_NOT_FOUND；候选死信按 attempted_at ASC,id ASC 最早优先，排除同 webhook 下已存在 replay_of=COALESCE(d.job_id,d.id) 投递的死信（已单条或批量重放过则永不再选），返回 {generated_at,webhook_id,found,replayed,failed,jobs:[{delivery_id,replayed_from,job_id,state}],failures}；重复调用 found=0 且不产生新投递
+      - id: acc-wx-adb-2
+        given: 候选死信待批量重放，或单条重放/上一批重放后再调用批量重放
+        when: 批量重放逐条复用 replayDelivery 发送并读取投递记录
+        then: 每条重放创建全新 job id、payload.replayed_from=原 job、新投递行 replay_of=原 job 并保留原 alert 内容、重签 HMAC-SHA256 签名，请求头 x-wanxing-delivery=新 job id 且 x-wanxing-attempt=1，目标 2xx 记 delivered；重放失败进入正常 60s/120s/240s 重试阶梯并在耗尽后回到 dead_letter；已通过单条重放完成的死信会被批量重放跳过，重复批量调用无额外发送；OpsView 投递记录面板新增按 Webhook 的「重放死信」按钮（alert-webhook-replay-dead-）与 found/replayed/failed 结果汇总；契约与 docs/runtime-plane.md §2.12 同步
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
 history:
+  - version: 16
+    date: 2026-12-26
+    note: >-
+      Runtime Plane v13（灰度到期自动晋级 + 调用方凭据过期与按 key 限速 + 告警死信按 Webhook 批量重放）
+      上线并生产实测，新增 3 条故事并直接 ready：us-wx-rollout-auto-promote、us-wx-caller-key-lifecycle、us-wx-alert-dead-letter-batch-replay。
+      自动晋级：rollout 启动支持可选 auto_promote_after_secs（30..86400）与 auto_promote_min_calls（0..100000，默认 1，
+      提供 min_calls 必须同时给 after_secs，非法 400 INVALID_ROLLOUT）；runtime_workload_rollouts 幂等新增
+      auto_promote_after_secs/auto_promote_min_calls/auto_promoted；rollout 视图新增 auto_promote{after_secs,min_calls,due_at}
+      与 auto_promoted；evaluateRollout 先跑既有自动回滚（仍优先），无中止且到期时要求候选健康 healthy、候选 24h calls
+      达门槛（声明 sla_target 时 max(1,min_calls)）且声明 sla_target 时 availability>=target 才自动 promote，结果
+      status=promoted/auto_promoted=true/ended_by=system、审计 rollout_promoted actor=system 且 reason 以 auto (<source>):
+      开头，未达标保持 active 不写审计；60s 定时探测与入口评估统一走 maybeEvaluateRollout；手动 promote 保持
+      auto_promoted=false；OpsView 灰度表单新增自动晋级秒数/最少候选调用、活动策略展示与历史 (auto)/(auto-abort) 标注。
+      凭据生命周期：runtime_workload_keys 幂等新增 expires_at/rate_limit_per_minute（SQLite/PG），签发校验未来时间且
+      <=2100-01-01、限速整数 1..100000（非法 400 INVALID_KEY_REQUEST）；key 视图新增 expires_at/expired/rate_limit_per_minute，
+      active 仅未吊销且未过期；activeKeysPinned 过滤过期 key，过期凭据不再阻塞旧版本退役或 VERSION_PINNED；
+      入口过期 401 CALLER_KEY_EXPIRED + expired_at 并记 rejected 轨迹（caller_kind=workload-key、key_id）；按 key 限速在
+      鉴权/版本解析后、beginInvocation 前统计最近 60s 非 rejected 调用（严格区间 (t-60s,t]，新增索引
+      runtime_invocations(key_id,started_at)），超限 429 KEY_RATE_LIMITED + Retry-After + key_id/limit_per_minute/
+      retry_after_secs，写 rejected 轨迹且不消耗配额、不建租约、不计费、不计入 calls_total；平台 token 不受限速影响；
+      OpsView 凭据表新增有效期/限速列与 有效/已过期/已吊销 状态及签发输入提示。死信批量重放：store 新增
+      runtimeAlertDeliveryDeadLetters(webhookId,limit)（dead_letter 或旧版未送达非 scheduled/superseded failed，NOT EXISTS
+      同 webhook 下 replay_of=COALESCE(d.job_id,d.id) 的投递，ORDER BY attempted_at ASC,id ASC LIMIT），alert-webhooks
+      新增 replayDeadLetters(limit 默认 20，非法 400 INVALID_REPLAY_REQUEST，webhook 缺失/禁用 404
+      ALERT_WEBHOOK_NOT_FOUND)，逐条复用 replayDelivery；observer POST /api/fleet/v1/alert-webhooks/:id/replay-dead-letters
+      与 console 转发 POST /api/wanxing/v1/console/alert-webhooks/:id/replay-dead-letters；OpsView 投递面板新增
+      alert-webhook-replay-dead-*「重放死信」按钮与结果汇总；contracts/wanxing-runtime.v1.json 与 docs/runtime-plane.md §2.12 同步。
+      验证：新增 scripts/test-runtime-v13.mjs 3/3（自动晋级校验/门槛/system 审计/SLA 回滚优先；凭据过期/退役阻塞解除/
+      滑动窗口限速/拒绝轨迹；批量重放顺序/limit/跳过已重放/重复调用 0/签名与 replay_of 保留）；test-wanxing-console.mjs
+      25/25；wanxing-web test 182/182 + npm run build 通过；PostgreSQL 由 v12 旧 schema 迁移 smoke 通过（/tmp/wx-v13-pg-smoke-result.json ok=true，
+      三个 rollout 列 + 两个 key 列 + index 迁移并跑通三段场景）。证据：fd-wanxing@2c41bf8 + 修复 ab9f8c1 推 origin/main；
+      images run 51966437110 绿（observer digest dce9ca612bed / facade 2784ca080e5f / web 9cf612ec156a，三镜像 sha-ab9f8c1）；
+      skopeo 回灌 ccr；部署仓@376955a9 推 github+gitee；ArgoCD rev
+      376955a9b6a6f94029bee3a2ebebf84628d2e822 Synced Healthy，observer/facade/web 均 rollout 为 sha-ab9f8c1（1/1、1/1、2/2）。
+      生产实测（/tmp/wx-v13-live-result-ab9f8c1.json ok=true，临时 pod/svc wx-v13-hook 已删、port-forward 已停）：基线
+      online facet-runtime/fd-mcp-gateway、managed-infra 5、webhooks 0；公开站 assets/index-B3ltsOj6.js 与
+      /assets/ConsoleView-BhWa1esl.js 200 且 19 个用户可见 marker 齐全。自动晋级：wx-v13-auto-my4lxyuo 发布 v2 后激活 v1、
+      启动 99% 灰度 wxro_01MASHDDCR60B8342CD9DC1018（auto 30s/min_calls 2），probe healthy 后 2 次真实入口调用均
+      X-Wanxing-Version=v2/X-Wanxing-Rollout=candidate；due 前读面仍 active_rollout=该 rollout/active_version=v1，等待
+      30202ms 后 probe 自动 promote 成功（active_version=v2、status=promoted、auto_promoted=true、ended_by=system、
+      end_reason="auto (probe): candidate v2 healthy, 2 calls after 30s"），rollout_promoted 审计 1 条 actor=system，
+      之后入口 v2 且无 rollout 头；auto_promote_after_secs=29 返回 400 INVALID_ROLLOUT。凭据：wx-v13-keys-my4lxyuo 签发
+      pinned v1、12s 过期、限速 2 的 key wkey_01MASHEE7KF38E1A36FDAF68D5（过期前退役 v1 被 409 VERSION_IN_USE 阻挡）；
+      前两次调用 200/v1，第 3 次 429 KEY_RATE_LIMITED + Retry-After=60 + key_id，rejected 轨迹 1 条含 key_id 且
+      calls_total 仍 2；到期后调用 401 CALLER_KEY_EXPIRED + expired_at=1798300984745，key 视图 expired=true/active=false/
+      revoked_at=null，rejected 轨迹补齐，退役 v1 200 changed=true，平台入口仍 200。死信批量重放：webhook
+      wxwh_01MASHDATA93C886B7CE463478 的 3 个 test job 经 60s/120s/240s 共 4 次真实 HTTP 500 后（等待 430496ms，hits 每 job
+      4 次）得到 summary {total:12,delivered:0,retrying:0,dead_letter:3,superseded:9}；hook 切 ok 后单条重放最老 job
+      wxad_01MASHDAX29E10C1FD8E79CB8F → 新 job wxad_01MASHTGFD5994BF334321D317 delivered；批量 limit=1 取第二老
+      wxad_01MASHDB5GE5BD7B7E341693BC → wxad_01MASHTGNGD25062B2C28F605A delivered（found=1/replayed=1/failed=0）；默认批量
+      取第三老 wxad_01MASHDB8T4B951EB42AC9C6F9 → wxad_01MASHTGW7A4C084C608D7574A delivered；再次批量 found=0 无新增
+      hook 命中；3 条重放 hit 的 HMAC 签名全部校验通过、x-wanxing-delivery=新 job id、payload.replayed_from=原 job、
+      alert.scope=test，投递记录 delivered 且 replay_of=原 job 的 3 行；非法 limit=0 400 INVALID_REPLAY_REQUEST、未知
+      webhook 404 ALERT_WEBHOOK_NOT_FOUND；清理后 webhook 删除、两个 smoke workload retired、online 恢复
+      facet-runtime/fd-mcp-gateway、managed-infra 5、hook 不存在、baseline_restored=true。
   - version: 15
     date: 2026-12-26
     note: >-

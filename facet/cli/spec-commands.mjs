@@ -23,6 +23,11 @@
 //   facet spec memory transfer-export [--tenant <id>] [--project <p>] [--scope <s>] [--harness <h>] [--note <text>]
 //   facet spec memory transfer-import --file <bundle.json> [--tenant <id>] [--project <p>] [--scope <s>] [--on-conflict skip|supersede] [--apply] [--actor <who>] [--note <text>]
 //   facet spec memory transfer-runs [--tenant <id>] [--project <p>] [--scope <s>] [--apply] [--limit N]
+//   facet spec memory conflicts [--tenant <id>] [--project <p>] [--scope <s>] [--status open|resolved|all] [--run <id>] [--limit N]
+//   facet spec memory conflict --id <conflictId> [--tenant <id>]
+//   facet spec memory conflict-resolve --id <conflictId> --action keep_target|accept_source|merge_evidence [--actor <who>] [--note <text>] [--tenant <id>]
+//   facet spec memory lineage --id <entryId> [--tenant <id>]
+//   facet spec memory lineages [--tenant <id>] [--project <p>] [--scope <s>] [--limit N]
 //   facet spec memory health
 //   facet spec memory context [--tenant <t>] [--project <p>] [--scope <s>] [--harness <h>]
 //                             [--role <r>] [--token-budget N] [--format json|md]
@@ -66,6 +71,7 @@ import {
   filterMemoryReviewQueue,
 } from "../../lib/memory-review-queue.js";
 import { MEMORY_TRANSFER_BUNDLE_SCHEMA } from "../../lib/memory-transfer.js";
+import { summarizeMemoryConflicts } from "../../lib/memory-conflict.js";
 
 export const SPEC_USAGE = [
   "usage: facet spec <contract|capability|memory|perspective|interaction|runtime> [subcommand] [options]",
@@ -95,6 +101,11 @@ export const SPEC_USAGE = [
   "  memory transfer-export [--tenant <id>] [--project <p>] [--scope <s>] [--harness <h>] [--note <text>]",
   "  memory transfer-import --file <bundle.json> [--tenant <id>] [--project <p>] [--scope <s>] [--on-conflict skip|supersede] [--apply] [--actor <who>] [--note <text>]",
   "  memory transfer-runs [--tenant <id>] [--project <p>] [--scope <s>] [--apply] [--limit N]",
+  "  memory conflicts [--tenant <id>] [--project <p>] [--scope <s>] [--status open|resolved|all] [--run <id>] [--limit N]",
+  "  memory conflict --id <conflictId> [--tenant <id>]",
+  "  memory conflict-resolve --id <conflictId> --action keep_target|accept_source|merge_evidence [--actor <who>] [--note <text>] [--tenant <id>]",
+  "  memory lineage --id <entryId> [--tenant <id>]",
+  "  memory lineages [--tenant <id>] [--project <p>] [--scope <s>] [--limit N]",
   "  memory maintenance [--tenant <id>] [--project <id>] [--scope <scope>] [--apply] [--stale-days N] [--max-age-days N] [--max-contradictions N] [--min-confidence X]",
   "  memory maintenance-runs [--tenant <id>] [--project <id>] [--scope <scope>] [--limit N]",
   "  memory health [--tenant <id>]",
@@ -573,6 +584,79 @@ async function cmdMemory(flags, positional) {
         limit: Number(flags.limit ?? 50),
       });
       out({ ok: true, schema: "harness-layer-cli/1", tenantId, runs });
+      return 0;
+    });
+  }
+  if (sub === "conflicts") {
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const tenantId = flags.tenant ?? "default";
+      const status = flags.status ?? "open";
+      const conflicts = await store.listMemoryConflicts({
+        tenantId,
+        projectId: flags.project ?? null,
+        scope: flags.scope ?? null,
+        runId: flags.run ?? flags["run-id"] ?? null,
+        status,
+        limit: Number(flags.limit ?? 100),
+      });
+      out({
+        ok: true,
+        schema: "harness-layer-cli/1",
+        tenantId,
+        status,
+        count: conflicts.length,
+        summary: summarizeMemoryConflicts(conflicts, { now: Date.now() }),
+        conflicts,
+      });
+      return 0;
+    });
+  }
+  if (sub === "conflict") {
+    const id = flags.id ?? positional[1] ?? flags.conflict;
+    if (!id) throw Object.assign(new Error("memory conflict 需要 --id <conflictId>"), { code: "USAGE" });
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const conflict = await store.getMemoryConflict(id, { tenantId: flags.tenant ?? null });
+      if (!conflict) throw Object.assign(new Error(`记忆冲突不存在：${id}`), { code: "MEMORY_CONFLICT_NOT_FOUND" });
+      out({ ok: true, schema: "harness-layer-cli/1", conflict });
+      return 0;
+    });
+  }
+  if (sub === "conflict-resolve") {
+    const id = flags.id ?? positional[1] ?? flags.conflict;
+    if (!id) throw Object.assign(new Error("memory conflict-resolve 需要 --id <conflictId>"), { code: "USAGE" });
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const result = await store.resolveMemoryConflict(id, {
+        tenantId: flags.tenant ?? "default",
+        action: flags.action ?? flags.decision,
+        actor: flags.actor ?? "cli",
+        note: flags.note ?? "",
+        nowMs: Date.now(),
+      });
+      const { schema: resolutionSchema, ...rest } = result;
+      out({ ok: true, schema: "harness-layer-cli/1", resolutionSchema, ...rest });
+      return 0;
+    });
+  }
+  if (sub === "lineage") {
+    const id = flags.id ?? positional[1] ?? flags.entry;
+    if (!id) throw Object.assign(new Error("memory lineage 需要 --id <entryId>"), { code: "USAGE" });
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const lineage = await store.getMemoryLineage(id, { tenantId: flags.tenant ?? null });
+      if (!lineage) throw Object.assign(new Error(`记忆条目不存在或不属于当前租户：${id}`), { code: "MEMORY_LINEAGE_ENTRY_NOT_FOUND" });
+      out({ ok: true, schema: "harness-layer-cli/1", lineage });
+      return 0;
+    });
+  }
+  if (sub === "lineages") {
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const result = await store.listMemoryLineages({
+        tenantId: flags.tenant ?? "default",
+        projectId: flags.project ?? null,
+        scope: flags.scope ?? null,
+        limit: Number(flags.limit ?? 20),
+      });
+      const { schema: lineageListSchema, ...rest } = result;
+      out({ ok: true, schema: "harness-layer-cli/1", lineageListSchema, ...rest });
       return 0;
     });
   }

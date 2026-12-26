@@ -207,13 +207,15 @@
       <span class="pill">评审队列 <b id="hl-memory-review-queue">—</b></span>
       <span class="pill">评审批量 <b id="hl-memory-review-batches">—</b></span>
       <span class="pill">记忆传递 <b id="hl-memory-transfer">—</b></span>
+      <span class="pill">记忆冲突 <b id="hl-memory-conflicts">—</b></span>
+      <span class="pill">记忆血缘 <b id="hl-memory-lineage">—</b></span>
       <span class="pill">记忆卫生 <b id="hl-hygiene">—</b></span>
       <span class="pill">跨 harness 一致 <b id="hl-recall">—</b></span>
       <span class="pill">待处理交互 <b id="hl-interactions">—</b></span>
       <span class="pill">运行装配 <b id="hl-runtime-assemblies">—</b></span>
       <span class="pill">运行执行 <b id="hl-runtime-executions">—</b></span>
       <span class="pill">检查点 <b id="hl-runtime-checkpoints">—</b></span></h2>
-    <div class="sub">来源 <code>GET /api/harness/overview</code>（harness-contract-audit/1 · capability-ledger/1 · capability-candidate/1 · memory-precipitation/1 · memory-maintenance/1 · memory-review/1 · memory-review-queue/1 · memory-review-batch/1 · memory-transfer-bundle/1 · memory-transfer-import/1 · harness-memory-contract/1 · perspective-ledger/1 · runtime-assembly/1）：规范驱动契约审计、可复用能力账本、AI 沉淀的能力候选（复用优先判重→显式晋升）、运行时自动沉淀的记忆候选（仅 pending→显式 accept）与记忆复用回执（成功回合同时计入 success/lastVerified）、记忆维护计划（默认 dry-run→显式 apply 过期并可审计）、记忆评审与固定（keep 刷新 reviewed_at / pin 防自动过期 / unpin 解除 / expire 人工过期，保留审计）、记忆评审队列（维护动作按优先级与推荐决策排序）与评审批量（dry-run 规划→显式 apply，fail-closed 事务与 append-only 批次审计）、跨 harness 记忆传递（digest 寻址 bundle 导出→目标地址 dry-run 规划→显式 apply 事务写入并记录 provenance/fail-closed 冲突策略）、跨 harness 记忆卫生/写回回执/同源召回、结构化智能体交互、能力层+记忆层持久化后的运行时沙箱装配；读不到时显式报错，不伪造 0。</div>
+    <div class="sub">来源 <code>GET /api/harness/overview</code>（harness-contract-audit/1 · capability-ledger/1 · capability-candidate/1 · memory-precipitation/1 · memory-maintenance/1 · memory-review/1 · memory-review-queue/1 · memory-review-batch/1 · memory-transfer-bundle/1 · memory-transfer-import/1 · memory-conflict/1 · memory-conflict-resolution/1 · memory-lineage/1 · memory-lineage-summary/1 · harness-memory-contract/1 · perspective-ledger/1 · runtime-assembly/1）：规范驱动契约审计、可复用能力账本、AI 沉淀的能力候选（复用优先判重→显式晋升）、运行时自动沉淀的记忆候选（仅 pending→显式 accept）与记忆复用回执（成功回合同时计入 success/lastVerified）、记忆维护计划（默认 dry-run→显式 apply 过期并可审计）、记忆评审与固定（keep 刷新 reviewed_at / pin 防自动过期 / unpin 解除 / expire 人工过期，保留审计）、记忆评审队列（维护动作按优先级与推荐决策排序）与评审批量（dry-run 规划→显式 apply，fail-closed 事务与 append-only 批次审计）、跨 harness 记忆传递（digest 寻址 bundle 导出→目标地址 dry-run 规划→显式 apply 事务写入并记录 provenance/fail-closed 冲突策略）、记忆传递冲突收件箱（冲突快照持久化→显式 keep_target/merge_evidence/accept_source 解决，目标内容变化时 fail-closed stale）、记忆血缘与溯源审计（supersede/transfer/conflict 图→来源 harness/外部 origin/异常检测）、跨 harness 记忆卫生/写回回执/同源召回、结构化智能体交互、能力层+记忆层持久化后的运行时沙箱装配；读不到时显式报错，不伪造 0。</div>
     <div class="cards" id="harnessCards"></div>
     <div id="harnessContractTable"></div>
     <div id="harnessCapsTable"></div>
@@ -224,6 +226,8 @@
     <div id="harnessMemoryReviewQueueTable"></div>
     <div id="harnessMemoryReviewBatchTable"></div>
     <div id="harnessMemoryTransferTable"></div>
+    <div id="harnessMemoryConflictTable"></div>
+    <div id="harnessMemoryLineageTable"></div>
     <div id="harnessMemoryReviewTable"></div>
     <div id="harnessInteractionsTable"></div>
     <div id="harnessRuntimeTable"></div>
@@ -1206,10 +1210,10 @@ async function refreshCollabTrend() {
 }
 async function refreshHarnessLayer() {
   const errEl = $("harnesserr");
-  const pillIds = ["hl-contract-stories", "hl-open-failures", "hl-ready-caps", "hl-capability-candidates", "hl-memory-candidates", "hl-memory-maintenance", "hl-memory-reviews", "hl-memory-review-queue", "hl-memory-review-batches", "hl-memory-transfer", "hl-hygiene", "hl-recall", "hl-interactions", "hl-runtime-assemblies", "hl-runtime-executions", "hl-runtime-checkpoints"];
+  const pillIds = ["hl-contract-stories", "hl-open-failures", "hl-ready-caps", "hl-capability-candidates", "hl-memory-candidates", "hl-memory-maintenance", "hl-memory-reviews", "hl-memory-review-queue", "hl-memory-review-batches", "hl-memory-transfer", "hl-memory-conflicts", "hl-memory-lineage", "hl-hygiene", "hl-recall", "hl-interactions", "hl-runtime-assemblies", "hl-runtime-executions", "hl-runtime-checkpoints"];
   const reset = () => {
     for (const id of pillIds) { const el = $(id); if (el) el.textContent = "—"; }
-    for (const id of ["harnessCards", "harnessContractTable", "harnessCapsTable", "harnessCapCandidateTable", "harnessMemoryTable", "harnessMemoryCandidateTable", "harnessMemoryMaintenanceTable", "harnessMemoryReviewQueueTable", "harnessMemoryReviewBatchTable", "harnessMemoryTransferTable", "harnessMemoryReviewTable", "harnessInteractionsTable", "harnessRuntimeTable", "harnessRuntimeExecTable", "harnessRuntimeCheckpointTable"]) {
+    for (const id of ["harnessCards", "harnessContractTable", "harnessCapsTable", "harnessCapCandidateTable", "harnessMemoryTable", "harnessMemoryCandidateTable", "harnessMemoryMaintenanceTable", "harnessMemoryReviewQueueTable", "harnessMemoryReviewBatchTable", "harnessMemoryTransferTable", "harnessMemoryConflictTable", "harnessMemoryLineageTable", "harnessMemoryReviewTable", "harnessInteractionsTable", "harnessRuntimeTable", "harnessRuntimeExecTable", "harnessRuntimeCheckpointTable"]) {
       const el = $(id); if (el) el.innerHTML = "";
     }
   };
@@ -1258,6 +1262,22 @@ async function refreshHarnessLayer() {
     const memTransferRows = Array.isArray(memTransfer.recent) ? memTransfer.recent : [];
     const memTransferLast = memTransfer.lastRun || null;
     const memTransferSummary = memTransferLast ? `${memTransferLast.apply ? "apply" : "dry-run"} · ${memTransferLast.summary?.planned ?? 0}/${memTransferLast.summary?.applied ?? 0}${memTransferLast.actor ? " · " + esc(memTransferLast.actor) : ""}` : "—";
+    const memConflict = mem.conflicts || {};
+    const memConflictRows = Array.isArray(memConflict.recent) ? memConflict.recent : [];
+    const memConflictSummary = memConflict.summary || {};
+    const memConflictOpen = Number(memConflict.open ?? memConflictSummary.open ?? 0);
+    const memConflictResolved = Number(memConflictSummary.resolved ?? 0);
+    const memConflictTotal = Number(memConflict.total ?? memConflictRows.length);
+    const memLineage = mem.lineage || {};
+    const memLineageAvailable = memLineage.available === true && Boolean(memLineage.summary);
+    const memLineageSummary = memLineage.summary || {};
+    const memLineageRows = Array.isArray(memLineage.recent) ? memLineage.recent : [];
+    const memLineageTotal = Number(memLineage.total ?? memLineageSummary.chains ?? 0);
+    const memLineageAnomalies = Number(memLineageSummary.anomalies ?? 0);
+    const memLineageCross = Number(memLineageSummary.crossHarnessChains ?? 0);
+    const memLineageTransferred = Number(memLineageSummary.transferredEntries ?? 0);
+    const memLineageConflictChains = Number(memLineageSummary.conflictChains ?? 0);
+    const memLineageMaxHops = Number(memLineageSummary.maxHops ?? 0);
     $("hl-contract-stories").textContent = cb.available === false ? "—" : String(cb.contractStories ?? "—");
     $("hl-open-failures").textContent = cb.available === false ? "—" : String(cb.openGateFailures ?? "—");
     $("hl-ready-caps").textContent = String(cap.ready ?? "—");
@@ -1268,6 +1288,8 @@ async function refreshHarnessLayer() {
     $("hl-memory-review-queue").textContent = String(memReviewQueueHigh) + "/" + String(memReviewQueueTotal);
     $("hl-memory-review-batches").textContent = String(memReviewBatchRows.length) + "/" + String(memReviewBatch.total ?? memReviewBatchRows.length);
     $("hl-memory-transfer").textContent = String(memTransferRows.length) + "/" + String(memTransfer.total ?? memTransferRows.length);
+    $("hl-memory-conflicts").textContent = String(memConflictOpen) + "/" + String(memConflictTotal);
+    $("hl-memory-lineage").textContent = memLineageAvailable ? (String(memLineageTotal) + " 链" + (memLineageAnomalies ? " · " + String(memLineageAnomalies) + " 异常" : "")) : "—";
     $("hl-hygiene").textContent = board.available === false ? "—" : pct(board.hygieneScore);
     $("hl-recall").textContent = recall.available === false ? "—" : (recall.consistent ? "一致" : "不一致");
     $("hl-interactions").textContent = String(inter.open ?? "—");
@@ -1286,6 +1308,8 @@ async function refreshHarnessLayer() {
       card("记忆评审队列", String(memReviewQueueHigh) + " / " + String(memReviewQueueTotal), "高优先 / 待评审 · 固定 " + memReviewQueuePinned + " · 建议 expire " + String((memReviewQueueSummary.byRecommendedDecision || {}).expire ?? 0), memReviewQueueHigh ? "warn" : (memReviewQueueTotal ? "" : "good")),
       card("记忆评审批量", String(memReviewBatchRows.length), "最近运行 " + memReviewBatchSummary + " · 已记录 " + String(memReviewBatch.total ?? memReviewBatchRows.length), memReviewBatchLast ? (memReviewBatchLast.apply ? "good" : "warn") : ""),
       card("记忆传递", String(memTransferRows.length), "最近运行 " + memTransferSummary + " · 已记录 " + String(memTransfer.total ?? memTransferRows.length), memTransferLast ? (memTransferLast.apply ? "good" : "warn") : ""),
+      card("记忆冲突", String(memConflictOpen) + " / " + String(memConflictTotal), "open / 全部 · 已解决 " + String(memConflictResolved) + " · 来源 harness " + String(Object.keys(memConflictSummary.bySourceHarness || {}).length) + " 个", memConflictOpen ? "warn" : (memConflictTotal ? "good" : "")),
+      card("记忆血缘", memLineageAvailable ? String(memLineageTotal) : "—", "链 · 跨 harness " + (memLineageAvailable ? String(memLineageCross) : "—") + " · 传递条目 " + (memLineageAvailable ? String(memLineageTransferred) : "—") + " · 异常 " + (memLineageAvailable ? String(memLineageAnomalies) : "—"), !memLineageAvailable ? "warn" : (memLineageAnomalies ? "bad" : (memLineageTotal ? "good" : ""))),
       card("记忆卫生", board.available === false ? "—" : pct(board.hygieneScore), "active " + (board.active ?? "—"), board.available === false ? "warn" : ""),
       card("写回回执覆盖", board.available === false ? "—" : pct(board.candidateReceiptCoverage), String(board.candidates ?? "—") + " 候选 / " + String(board.receipts ?? "—") + " 回执"),
       card("跨 harness 一致", recall.available === false ? "—" : (recall.consistent ? "一致" : "不一致"), String(recall.checked ?? "—") + " harness", recall.consistent ? "good" : "warn"),
@@ -1410,6 +1434,49 @@ async function refreshHarnessLayer() {
       (mtRows
         ? `<div class="bp-wrap"><table class="bp-table"><thead><tr><th>批次 / bundle</th><th>来源 → 目标</th><th>模式 / 策略</th><th>结果分布</th><th>操作者 / 备注</th><th>时间</th></tr></thead><tbody>${mtRows}</tbody></table></div>`
         : `<div class="empty">暂无记忆传递记录（使用 <code>facet spec memory transfer-export</code> 导出 bundle，再 <code>facet spec memory transfer-import --file &lt;bundle.json&gt; --apply</code> 或 POST /api/harness/memory/transfer/import）</div>`);
+    // Memory transfer conflicts: durable inbox with explicit resolution actions.
+    const mcRows = memConflictRows.slice(0, 12).map((c) => {
+      const src = c.sourceItem || {};
+      const tgt = c.targetSnapshot || {};
+      const srcEv = Array.isArray(src.evidenceRefs) ? src.evidenceRefs : [];
+      const tgtEv = Array.isArray(tgt.evidenceRefs) ? tgt.evidenceRefs : [];
+      const srcTags = Array.isArray(src.tags) ? src.tags : [];
+      const tgtTags = Array.isArray(tgt.tags) ? tgt.tags : [];
+      const res = c.resolution || null;
+      const statusCell = c.status === "resolved"
+        ? `<span class="good">resolved</span><br><small>${esc(res?.action || "—")}${res?.actor ? " · " + esc(res.actor) : ""}</small>`
+        : `<span class="warn">open</span><br><small>等待显式解决</small>`;
+      const srcScope = c.source ? `${esc(c.source.tenantId || "—")}/${esc(c.source.projectId || "—")}/${esc(c.source.scope || "—")}` : "—";
+      return `<tr><td><b>${esc(c.conflictId || "—")}</b><br><small>${esc(c.sourceEntryId || "")} → ${esc(c.targetEntryId || "")}</small><br><small>bundle ${esc(c.bundleId || "")}</small></td><td>${srcScope}<br><small>harness ${esc(c.source?.harness || "unknown")}</small></td><td>${esc(c.scope || "—")} / ${esc(c.projectId || "—")}<br><small>${esc(c.addressKey || "")}</small></td><td>${esc(src.title || "—")}<br><small>${esc(src.body || "")}</small></td><td>${esc(tgt.title || "—")}<br><small>${esc(tgt.body || "")}</small></td><td>来源 ${srcEv.length} 条 / 目标 ${tgtEv.length} 条<br><small>tags ${srcTags.length} → ${tgtTags.length}</small></td><td>${statusCell}<br><small>${esc(res?.note || "")}</small></td><td>${esc(c.createdAt ? new Date(Number(c.createdAt)).toLocaleString() : "—")}</td></tr>`;
+    }).join("");
+    $("harnessMemoryConflictTable").innerHTML = `<div class="sub" style="margin-top:10px">记忆冲突（open ${memConflictOpen} / 共 ${memConflictTotal}；传递冲突默认 skip 时持久化为快照收件箱，显式 keep_target / merge_evidence / accept_source 解决，目标内容已变化时 fail-closed stale；持久化于 harness_memory_conflicts）</div>` +
+      (mcRows
+        ? `<div class="bp-wrap"><table class="bp-table"><thead><tr><th>冲突</th><th>来源地址 / harness</th><th>目标地址</th><th>来源内容</th><th>目标内容</th><th>证据 / 标签差异</th><th>状态 / 解决方式</th><th>时间</th></tr></thead><tbody>${mcRows}</tbody></table></div>`
+        : `<div class="empty">暂无记忆冲突（使用 <code>facet spec memory transfer-import --file &lt;bundle.json&gt; --apply</code> 导入同名 active 冲突，再用 <code>facet spec memory conflict-resolve --id &lt;id&gt; --action keep_target|merge_evidence|accept_source</code> 或 POST /api/harness/memory/conflicts/:id/resolve）</div>`);
+    // Memory lineage: provenance graph over supersede / transfer / conflict resolution.
+    if (!memLineageAvailable) {
+      $("harnessMemoryLineageTable").innerHTML = `<div class="sub" style="margin-top:10px">记忆血缘不可用：${esc(memLineage.reason || "overview 未返回 memory.lineage")}</div>`;
+    } else {
+      const mlRows = memLineageRows.slice(0, 12).map((c) => {
+        const origin = c.origin || {};
+        const originText = origin.kind === "transfer"
+          ? `外部 ${esc(origin.harness || "unknown")} · ${esc(origin.entryId || "—")}`
+          : `本地 ${esc(origin.harness || "unknown")} · ${esc(origin.entryId || "—")}`;
+        const chain = Array.isArray(c.chain) ? c.chain : [];
+        const chainHtml = chain.map((n) => `${esc(n.status || "—")} · ${esc(n.sourceHarness || "unknown")}${n.imported ? " · import" : ""}<br><small>${esc(n.entryId || "")}${n.title ? " · " + esc(n.title) : ""}</small>`).join("<br>↓ ");
+        const st = c.stats || {};
+        const anoms = Array.isArray(c.anomalies) ? c.anomalies : [];
+        const anomalyHtml = anoms.length ? `<span class="bad">${esc(anoms.map((a) => a.code).join("、"))}</span>` : `<span class="good">无</span>`;
+        const conflictHtml = (Array.isArray(c.conflicts) && c.conflicts.length)
+          ? c.conflicts.map((x) => `${esc(x.status || "—")}${x.action ? " · " + esc(x.action) : ""}`).join("<br>")
+          : "—";
+        return `<tr><td><b>${esc(c.subject || "—")}</b><br><small>${esc(c.lineageId || "")}</small></td><td>${esc(c.scope || "—")} / ${esc(c.projectId || "—")}<br><small>${esc(c.addressKey || "")}</small></td><td>${originText}<br><small>→ 当前 ${esc(c.headHarness || "unknown")}${c.crossHarness ? " · 跨 harness" : ""}</small></td><td>${chainHtml || "—"}</td><td>${Number(c.hops || 0)} 步<br><small>active ${Number(st.active || 0)} · superseded ${Number(st.superseded || 0)} · expired ${Number(st.expired || 0)}</small></td><td>传递 ${Number(st.transferredEntries || 0)} · 冲突 ${Number(st.conflictResolutions || 0)} 解决 / ${Number(st.openConflicts || 0)} open<br><small>${conflictHtml}</small></td><td>${anomalyHtml}</td></tr>`;
+      }).join("");
+      $("harnessMemoryLineageTable").innerHTML = `<div class="sub" style="margin-top:10px">记忆血缘（${memLineageTotal} 条链 · 跨 harness ${memLineageCross} · 传递条目 ${memLineageTransferred} · 冲突链 ${memLineageConflictChains} · 最长 ${memLineageMaxHops} 步 · 异常 ${memLineageAnomalies}；按 address×subject 由 supersede/transfer/conflict 持久事实构建，异常 fail-closed 标出，不修改任何条目）</div>` +
+        (mlRows
+          ? `<div class="bp-wrap"><table class="bp-table"><thead><tr><th>主题 / 血缘</th><th>地址</th><th>origin → 当前 harness</th><th>条目链（旧 → 新）</th><th>深度 / 状态</th><th>传递 / 冲突</th><th>异常</th></tr></thead><tbody>${mlRows}</tbody></table></div>`
+          : `<div class="empty">暂无记忆血缘（写入或传递记忆后自动投影）</div>`);
+    }
     // Memory reviews: explicit keep/pin/unpin/expire decisions (append-only audit).
     const mrRows = memReviewRows.slice(0, 12).map((rv) => {
       const tone = rv.decision === "expire" ? "bad" : (rv.decision === "unpin" ? "warn" : "good");
