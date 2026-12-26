@@ -9119,7 +9119,20 @@ if (isMain) {
     // — FACET 目标驱动自迭代控制面（goal-loop/1）。早期拦截，不进 parseArgs。
     if (rawArgs[0] === "goal") {
       const { goalMain } = await import("./goal-commands.mjs");
-      const code = await goalMain(rawArgs.slice(1));
+      // Same ACP helper handover as `facet work`: goal drive --harness may open
+      // a real ACP session while facet.js is still mid-evaluation, so
+      // work-session must not import back into this module (deadlock).
+      const code = await goalMain(rawArgs.slice(1), {
+        acp: {
+          openAcpSession,
+          claudeAcpCredential,
+          resolveProvider,
+          resolvePack,
+          preparePackTurn,
+          packMcpPlan,
+          loadCredentials,
+        },
+      });
       await exitAfterFlush(code);
     }
     // `facet plan <propose|list|show|validate|apply|status>` — AI 执行计划

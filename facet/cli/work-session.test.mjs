@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { openWorkHarnessSession } from "./work-session.mjs";
+import { openWorkHarnessSession, normalizeAllowedHarnesses } from "./work-session.mjs";
 
 function tmpDir(prefix = "facet-work-session-") {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -415,4 +415,10 @@ test("resolveSessionPackRef: paths resolve against the session cwd; market ids s
     "a bare market/installed id is not a path — it keeps going to the registry");
   assert.equal(resolveSessionPackRef(null, cwd), null);
   assert.equal(resolveSessionPackRef("  ", cwd), null);
+});
+
+test("normalizeAllowedHarnesses maps ACP lane aliases to local catalog names without widening CDP lanes", () => {
+  assert.deepEqual(normalizeAllowedHarnesses(["doubao-acp", "claude-acp", "codex-acp", "doubao-cdp"]), [
+    "doubao-acp", "doubao", "claude-acp", "claude", "codex-acp", "codex", "doubao-cdp",
+  ]);
 });

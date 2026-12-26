@@ -88,6 +88,7 @@
   - `scan --goal ...` 合并 Artifact 缺口候选，`--no-artifacts` 可关闭该扫描；
   - `status` 输出 `artifactGate` 摘要与逐项 requirements；
   - `drive` 输出 `artifactGate`，动作流包含 `artifact_scan / register_artifacts / awaiting_artifacts / artifact_register_failed`。
+  - `drive --harness <doubao-acp>` 直连 ACP 执行器：drive 内同步执行声明的 work 任务并继续下一轮，不再停在 `waiting_work` 等外部 `facet work tick`；同一目标复用持久会话 `goal:<goalId>`（重试/重启续接），本地与 CI 验证仍由控制面独立执行，ACP 的 `committed` 不等于绿灯。`doubao-acp / claude-acp` 等 tide 车道名会映射到本地 catalog 名（`doubao / claude`）；设置 `FACET_WORK_ACP_SPEC` 时按 spec 的 harness 名精确匹配。
 - **HTTP `facet/goal-routes.js`**：`registerGoalRoutes` 支持 `createArtifactStore / artifactTenant / baseDir`；`GET /api/goal/loops` 在有声明时按需计算 gate 摘要，`GET /api/goal/loops/:goalId` 返回完整 `artifactGate`。
 - **观测看板 `facet/web/public/observability.html`**：Goal Loop 表格新增“产出物门禁”列，展示 `达标/声明 ✓`、待评审/发布数、缺口数、未检查数；说明文案更新为“证据候选 → 本地 round → CI → Artifact 门禁”。
 

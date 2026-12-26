@@ -32,6 +32,7 @@ import {
   summarizeWorkMcpPlan,
 } from "./work-mcp.mjs";
 import { loadHarnessConfig } from "./harness-config.mjs";
+import { facetHarnessName } from "../../lib/harness-alias.js";
 import { createWorkNarrativeStore } from "../../lib/work-narrative-store.js";
 import { createHarnessLayerStore } from "../../lib/harness-layer-store.js";
 import { renderMemoryContextMarkdown } from "../../lib/harness-memory-contract.js";
@@ -326,9 +327,19 @@ function isClaudeFamily(harness) {
 export function normalizeAllowedHarnesses(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const add = (raw) => {
+    if (raw && !out.includes(raw)) out.push(raw);
+  };
   for (const item of list) {
     const name = typeof item === "string" ? item.trim() : "";
-    if (name && !out.includes(name)) out.push(name);
+    if (!name) continue;
+    add(name);
+    // ACP lane names in contracts (doubao-acp / claude-acp / codex-acp) resolve
+    // to facet catalog names (doubao / claude / codex) inside a work session.
+    // Keep the original lane label AND allow the catalog name it binds to.
+    if (name === "doubao-acp" || name === "claude-acp" || name === "codex-acp") {
+      add(facetHarnessName(name));
+    }
   }
   return out;
 }

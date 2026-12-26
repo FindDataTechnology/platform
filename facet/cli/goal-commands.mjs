@@ -45,7 +45,9 @@ import {
   resolveGoalWorkConfig,
 } from "../../lib/goal-loop-work-adapter.js";
 import { createWorkStore } from "../../packages/facet-kernel/src/work-store.js";
-import { createWorkEngine } from "../../packages/facet-kernel/src/work.js";
+import { createWorkEngine, createSessionHarnessExecutor } from "../../packages/facet-kernel/src/work.js";
+import { detectWorkHarnessAvailability, openWorkHarnessSession } from "./work-session.mjs";
+import { facetHarnessName } from "../../lib/harness-alias.js";
 
 export const GOAL_USAGE = [
   "usage: facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume|scan|drive> [options]",
@@ -238,7 +240,7 @@ async function runGoalScan({ store, flags }) {
   };
 }
 
-async function runGoalDrive({ store, flags }) {
+async function runGoalDrive({ store, flags, deps = {} }) {
   const goalId = requireGoalId(flags);
   const goal = await store.getGoal(goalId);
   if (!goal) throw new GoalLoopError("GOAL_NOT_FOUND", `goal 不存在：${goalId}`, { goalId });
@@ -259,7 +261,37 @@ async function runGoalDrive({ store, flags }) {
   const root = flags["work-root"] ?? process.env.FACET_ROOT ?? path.join(os.homedir(), ".facet");
   const workDir = flags["work-dir"] ?? path.join(root, "work");
   const workStore = createWorkStore({ dir: workDir, backend, url: workUrl });
-  const workEngine = createWorkEngine({ store: workStore, space: config.space, holder: "facet-goal-drive" });
+  const requestedHarness = typeof flags.harness === "string" && flags.harness.trim() ? flags.harness.trim() : null;
+  // Tide lane names (doubao-acp / claude-acp) map to the local ACP catalog
+  // name (doubao / claude) that work-session resolves and binds to. An
+  // explicit FACET_WORK_ACP_SPEC owns its own harness label, so keep the
+  // requested lane verbatim there (resolveWorkAcpAgent requires an exact match).
+  const specConfigured = typeof process.env.FACET_WORK_ACP_SPEC === "string" && process.env.FACET_WORK_ACP_SPEC.trim();
+  const harness = requestedHarness ? (specConfigured ? requestedHarness : facetHarnessName(requestedHarness)) : null;
+  const executors = [];
+  if (harness) {
+    const availability = await detectWorkHarnessAvailability({ env: process.env, cwd: repoRoot, harness });
+    if (!availability.available) {
+      await workStore.close?.();
+      throw new GoalLoopError(
+        "GOAL_HARNESS_UNAVAILABLE",
+        `harness '${requestedHarness}'（catalog: ${harness}）不可用：${availability.reason ?? availability.warning ?? "no ACP agent"}`,
+        { harness: requestedHarness, catalogHarness: harness },
+      );
+    }
+    executors.push(createSessionHarnessExecutor({
+      name: "harness",
+      capabilities: [...(config.workerCapabilities ?? [])],
+      openSession: (task, meta = {}) => openWorkHarnessSession(task, {
+        env: process.env,
+        cliHarness: harness,
+        cwd: repoRoot,
+        attempt: meta?.attempt ?? 1,
+        acp: deps.acp ?? null,
+      }),
+    }));
+  }
+  const workEngine = createWorkEngine({ store: workStore, space: config.space, holder: "facet-goal-drive", executors });
   let artifactStore = null;
   const artifactTenant = flags["artifact-tenant"] ?? process.env.FACET_ARTIFACT_TENANT_ID ?? "default";
   if ((goal.contract?.artifacts?.length ?? 0) > 0) {
@@ -290,6 +322,7 @@ async function runGoalDrive({ store, flags }) {
       maxSteps,
       artifactStore,
       artifactTenant,
+      autoExecute: Boolean(harness),
     });
     return result;
   } finally {
@@ -448,7 +481,7 @@ export async function goalMain(argv = [], deps = {}) {
     } else if (cmd === "scan") {
       result = await runGoalScan({ store, flags });
     } else if (cmd === "drive") {
-      result = await runGoalDrive({ store, flags });
+      result = await runGoalDrive({ store, flags, deps });
     }
     // Goal Loop 是持续工作叙事的权威源之一：每次控制面写操作后自动投影
     // （稳定 eventId 幂等；叙事失败不阻塞控制面，只标注在结果里）。

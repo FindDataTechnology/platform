@@ -442,6 +442,38 @@ user_stories:
   }
 });
 
+test("real PG + memory work: autoExecute runs work inline and completes in one drive pass", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  try {
+    const repo = fs.mkdtempSync(path.join(TMP, "auto-"));
+    const calls = [];
+    const { engine } = makeWorkEngine({ capabilities: [], calls });
+    await declareGoal({ store, contract: goalContract("drive-auto", {
+      verification: { localCommand: "node -e \"process.exit(0)\"", ciCommand: "node -e \"process.exit(0)\"", timeoutMs: 30000 },
+      execution: { space: "goal-drive-test", workerCapabilities: [], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 },
+    }), now: T0 });
+    const res = await driveGoal({
+      store,
+      goalId: "drive-auto",
+      workEngine: engine,
+      repoRoot: repo,
+      flags: { packsDir: PACKS_DIR },
+      autoExecute: true,
+      now: () => T0,
+    });
+    assert.equal(res.actions[0].action, "start_round");
+    assert.equal(res.actions[1].action, "declare_work");
+    assert.equal(res.actions[2].action, "execute_work");
+    assert.equal(res.actions[2].state, "committed");
+    assert.ok(res.actions.some((a) => a.action === "round_event" && a.eventType === "local_green"));
+    assert.ok(res.actions.some((a) => a.action === "round_event" && a.eventType === "ci_green"));
+    assert.equal(res.goalStatus, "completed");
+    assert.equal(calls.length, 1);
+  } finally {
+    await store.close?.();
+  }
+});
+
 test("spawned facet goal scan/drive CLI: scan adds candidates, dedupes, drive --no-dispatch starts round without work store", { skip: !pgAvailable }, async () => {
   const repo = fs.mkdtempSync(path.join(TMP, "cli-scan-"));
   fs.mkdirSync(path.join(repo, "product-blueprints"), { recursive: true });
