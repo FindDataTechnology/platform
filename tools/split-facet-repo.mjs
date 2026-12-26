@@ -6,7 +6,7 @@
 // Dockerfile.facet needs while facet still imports gateway/, server/, lib/ and
 // root *.js modules:
 //   facet/** · packages/** · gateway/** · server/** · lib/** · fd-payments/**
-//   scripts/** · rbac/** · packs/** · site-plaza/** · web/**
+//   scripts/** · rbac/** · packs/** · site-plaza/** · web/** · app/src/** · miniapp/src/**
 //   services/search-relay/scoped-token.js · Dockerfile.facet · root runtime JSON/JS
 //   .github/workflows/facet-image.yml
 // The 2026-12-26 CI failures were the proof: the mirror only carried facet/**,
@@ -63,6 +63,10 @@ const IN_SCOPE = [
   (p) => p.startsWith("packs/"),
   (p) => p.startsWith("site-plaza/"),
   (p) => p.startsWith("web/"),
+  // facet/web build runs scripts/check-locales.js, which reads the Expo app's
+  // app/src/i18n JSON + scans app/src and miniapp/src source keys.
+  (p) => p.startsWith("app/src/"),
+  (p) => p.startsWith("miniapp/src/"),
   (p) => p === "services/search-relay/scoped-token.js",
   (p) => p === ".github/workflows/facet-image.yml",
   (p) => ROOT_IMAGE_FILES.has(p),

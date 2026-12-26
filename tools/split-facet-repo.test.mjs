@@ -48,6 +48,8 @@ test("scope: facet face + Dockerfile.facet build inputs, and no private/paas-onl
     "site-plaza/index.html",
     "web/src/App.tsx",
     "web/package.json",
+    "app/src/i18n/en.json",
+    "miniapp/src/app.ts",
     "services/search-relay/scoped-token.js",
     "Dockerfile.facet",
     ".dockerignore",
