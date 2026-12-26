@@ -341,7 +341,7 @@ jobs:
             # 2) Mock instance + a FRESH bind code (TTL is 5 minutes, so it
             #    is minted right before the flows, never earlier).
             mkdir -p /tmp/app-mock/data
-            (PORT=9411 HOST=0.0.0.0 PLATFORM_DATA_DIR=/tmp/app-mock/data DSH_HOME=/tmp/app-mock/dsh MCP_CONFIG_PATH=/tmp/app-mock/data/mcp.json LLM_API_KEY="" AUTH_MODE=forward_auth MP_TOKEN_SECRET=app-mock-secret nohup node server.js > /tmp/app-mock/server.log 2>&1 &)
+            (PORT=9411 HOST=0.0.0.0 PLATFORM_ALLOW_SQLITE_TESTS=1 PLATFORM_DATA_DIR=/tmp/app-mock/data DSH_HOME=/tmp/app-mock/dsh MCP_CONFIG_PATH=/tmp/app-mock/data/mcp.json LLM_API_KEY="" AUTH_MODE=forward_auth MP_TOKEN_SECRET=app-mock-secret nohup node server.js > /tmp/app-mock/server.log 2>&1 &)
             for i in $(seq 1 60); do curl -sf -m 2 -H "x-forwarded-email: mobile@corp.com" -H "x-forwarded-groups: users" -H "accept: application/json" http://127.0.0.1:9411/api/mp/bindcode -o /tmp/app-mock/code.json && break; sleep 1; done
             cat /tmp/app-mock/code.json
             # 3) Flows in dependency order: pairing FIRST (the tab shell gates
@@ -361,7 +361,7 @@ jobs:
             (CHAOS_LLM_PORT=3288 nohup node e2e/chaos-llm.js > /tmp/app-mock/chaos.log 2>&1 &)
             for i in $(seq 1 30); do curl -sf -m 2 -X POST http://127.0.0.1:3288/__chaos/control -H 'content-type: application/json' -d '{"mode":"chart"}' -o /dev/null && break; sleep 1; done
             mkdir -p /tmp/app-mock2/data
-            (PORT=9412 HOST=0.0.0.0 PLATFORM_DATA_DIR=/tmp/app-mock2/data DSH_HOME=/tmp/app-mock2/dsh MCP_CONFIG_PATH=/tmp/app-mock2/data/mcp.json LLM_API_KEY=chaos LLM_BASE_URL=http://127.0.0.1:3288/v1 AUTH_MODE=forward_auth MP_TOKEN_SECRET=app-mock-secret nohup node server.js > /tmp/app-mock2/server.log 2>&1 &)
+            (PORT=9412 HOST=0.0.0.0 PLATFORM_ALLOW_SQLITE_TESTS=1 PLATFORM_DATA_DIR=/tmp/app-mock2/data DSH_HOME=/tmp/app-mock2/dsh MCP_CONFIG_PATH=/tmp/app-mock2/data/mcp.json LLM_API_KEY=chaos LLM_BASE_URL=http://127.0.0.1:3288/v1 AUTH_MODE=forward_auth MP_TOKEN_SECRET=app-mock-secret nohup node server.js > /tmp/app-mock2/server.log 2>&1 &)
             # The bind code answers before the dsh agent finishes booting; a
             # turn sent too early dies silently (first charts run, 2026-10-27).
             for i in $(seq 1 120); do curl -sf -m 2 -o /dev/null http://127.0.0.1:9412/api/ready && break; sleep 1; done
@@ -509,7 +509,7 @@ jobs:
           # bundles its JS — no Metro needed; the simulator reaches the host
           # through plain localhost.
           mkdir -p /tmp/app-mock/data
-          PORT=9411 HOST=0.0.0.0 PLATFORM_DATA_DIR=/tmp/app-mock/data \
+          PORT=9411 HOST=0.0.0.0 PLATFORM_ALLOW_SQLITE_TESTS=1 PLATFORM_DATA_DIR=/tmp/app-mock/data \
             DSH_HOME=/tmp/app-mock/dsh MCP_CONFIG_PATH=/tmp/app-mock/data/mcp.json \
             LLM_API_KEY="" AUTH_MODE=forward_auth MP_TOKEN_SECRET=app-mock-secret \
             node server.js > /tmp/app-mock/server.log 2>&1 &
