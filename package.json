@@ -61,6 +61,7 @@
     "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.5",
     "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
     "@deepseek-ai/schemastery": "^3.19.0",
+    "@fazer-ai/mcp-chatwoot": "1.1.0",
     "@finddatatechnology/fd-conversation-kit": "^0.1.1",
     "@finddatatechnology/fd-knowledge": "0.1.8",
     "@finddatatechnology/yongyi-client": "0.1.10",
@@ -99,6 +100,9 @@
   "overrides": {
     "@mapbox/node-pre-gyp": {
       "tar": "^7.5.22"
+    },
+    "@fazer-ai/mcp-chatwoot": {
+      "typescript": "-"
     }
   }
 }

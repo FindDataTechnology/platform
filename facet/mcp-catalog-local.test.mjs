@@ -429,9 +429,14 @@ test("readBundledPacks：仓库 packs/ 目录里声明了 mcpServers 的 pack �
     }
   }
   // register-memory-knowledge-mcp 1.1 起 memory/knowledge 两个随包 pack 也声明了 mcpServers。
-  assert.equal(byRegistryName.get("chatwoot"), undefined);
+  assert.equal(byRegistryName.get("chatwoot"), "crm-desk-suite");
   assert.equal(byRegistryName.get("fd-memory"), "memory");
   assert.equal(byRegistryName.get("fd-knowledge"), "knowledge");
+  const crm = packs.find((p) => p.packId === "crm-desk-suite");
+  assert.deepEqual(
+    crm.manifest.mcpServers.map((m) => m.registryName),
+    ["chatwoot"],
+  );
 });
 
 test("composeCatalogSources 可单独调用（纯函数）：本地在前、远程同名覆盖", () => {

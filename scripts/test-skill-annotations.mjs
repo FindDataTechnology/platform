@@ -48,7 +48,7 @@ test("data-in-tree: committed skills key carries both domains with five locales"
   const doc = JSON.parse(fs.readFileSync(liveFile, "utf8"));
   assert.equal(doc.version, 1);
   const skills = doc.skills ?? {};
-  assert.ok(Object.keys(skills).length >= 276, `expected >=276 skills, got ${Object.keys(skills).length}`);
+  assert.ok(Object.keys(skills).length >= 278, `expected >=278 skills, got ${Object.keys(skills).length}`);
   const origins = new Set(Object.values(skills).map((v) => v.origin));
   assert.deepEqual([...origins].sort(), ["registry", "yizuo-file"]);
   for (const [name, val] of Object.entries(skills)) {

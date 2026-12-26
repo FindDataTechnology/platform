@@ -480,6 +480,7 @@ export const FROZEN_OLD_PRIMITIVE = {
   "web/src/components/CronToolCard.tsx": ["@/components/ui/button", "@/components/ui/confirm-dialog"],
   "web/src/components/domain/DomainSolutionView.tsx": ["@/components/ui/button", "@/components/ui/input"],
   "web/src/components/DomainGuide.tsx": ["@/components/ui/button"],
+  "web/src/components/extensions/ChatwootConnectPanel.tsx": ["@/components/ui/button", "@/components/ui/icon", "@/components/ui/input", "@/components/ui/label"],
   "web/src/components/extensions/CiyuanAccountConnectPanel.tsx": ["@/components/ui/button", "@/components/ui/icon", "@/components/ui/input"],
   "web/src/components/extensions/ConnectorConnectPanel.tsx": ["@/components/ui/button", "@/components/ui/icon", "@/components/ui/input", "@/components/ui/label"],
   "web/src/components/extensions/ExternalInstallDialog.tsx": ["@/components/ui/button", "@/components/ui/checkbox", "@/components/ui/dialog", "@/components/ui/icon"],

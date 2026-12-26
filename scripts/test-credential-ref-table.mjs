@@ -45,6 +45,7 @@ const EXPECTED = {
   lex: ["line-lex", "connect your lex line first — no live lex credential"],
   "wanxing-caller": ["ciyuan-account", "connect your Wanxing caller key first — no live caller credential"],
   "ciyuan-account": ["ciyuan-account", "connect your Ciyuan account first — no live Ciyuan account key"],
+  chatwoot: ["chatwoot", "connect your Chatwoot account first — no live Chatwoot credential"],
 };
 
 test("每条在册 ref 都在表里，且三个查询返回原值", () => {

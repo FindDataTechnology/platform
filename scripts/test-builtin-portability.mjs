@@ -27,7 +27,7 @@ test("a platform-only ref with default (all-install) targets is a hit", () => {
 });
 
 test("NEGATIVE: a portable builtin is not a hit", () => {
-  assert.deepEqual(builtinPortabilityHits({ ...BASE, mcpServers: [{ registryName: "flow" }] }), []);
+  assert.deepEqual(builtinPortabilityHits({ ...BASE, mcpServers: [{ registryName: "chatwoot" }] }), []);
 });
 
 test("NEGATIVE: a pack declaring only the platform host does not hit", () => {

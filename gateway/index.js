@@ -18,12 +18,14 @@ import http from "node:http";
 import path from "node:path";
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { verifyEmbedToken } from "../server/session.js";
 import { healthIdentity } from "../server/logto-auth.js";
 import { meetingCapability } from "../server/meeting-capability.js";
 import { applySpaHeaders, SHELL_CACHE_CONTROL } from "../lib/spa-static-headers.js";
 import { sendDomainsCatalog } from "../lib/domains-catalog.js";
 import { kernelSummary } from "../lib/substrate-kernel.js";
 import { getPublicProjection, listPublicProjections, publicationEnabled } from "../knowledge-publication.js";
+const sessionHelpers = { verifyEmbedToken };
 import { createCellRegistry, userIdFor } from "./spawner.js";
 import { createIdentity } from "./identity.js";
 import { createWarmHandler } from "./warm.js";
@@ -1985,8 +1987,9 @@ app.all(RUNNER_FLEET_PATH_RE, async (req, res) => {
 });
 
 // Everything else belongs to a cell.
-// One cell dispatch shared by the Logto path: ensure the user's cell, then
-// proxy with the verified identity injected.
+// One cell dispatch shared by the Logto path and the desk-embed host path
+// (add-crm-desk-pack-embed D6): ensure the user's cell, then proxy with the
+// verified identity injected.
 async function dispatchToCell(req, res, user) {
   // The roster is what the admin surface lists (cells are keyed by hash, so
   // this write is where a real email enters the store).
@@ -2013,6 +2016,49 @@ async function dispatchToCell(req, res, user) {
   });
 }
 
+// Desk embed host (add-crm-desk-pack-embed D6): the edge serves a dedicated
+// sibling host (DESK_EMBED_HOST) so the proxied Chatwoot SPA is same-origin —
+// its session cookie is JS-written on its own origin and cannot be injected
+// cross-origin. The Logto session cookie does not ride a sibling host either,
+// so identity here = the short-lived HMAC embed token the user's cell minted
+// when they clicked the desk entry (query `et` on entry, then the embed cookie
+// the cell set on this host). Everything else on this host is rejected.
+const DESK_EMBED_HOST = process.env.DESK_EMBED_HOST || "";
+if (DESK_EMBED_HOST) {
+  const embedEmail = (req) => {
+    if ((req.headers.host || "").split(":")[0] !== DESK_EMBED_HOST) return null;
+    const cookies = req.headers.cookie || "";
+    const m = /(?:^|;\s*)desk_embed=([^;]+)/.exec(cookies);
+    const { verifyEmbedToken } = sessionHelpers;
+    // The minting cell signs with its OWN credential (1.1), so the gateway
+    // derives the key from the payload's email — which it must anyway trust
+    // only after the signature proves it.
+    const verifyForCell = (token) => {
+      try {
+        const [payload] = String(token || "").split(".");
+        const email = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"))?.e;
+        return typeof email === "string" && email ? verifyEmbedToken(token, credentialForEmail(email)) : null;
+      } catch {
+        return null;
+      }
+    };
+    if (m) {
+      const hit = verifyForCell(decodeURIComponent(m[1]));
+      if (hit) return hit;
+    }
+    const et = new URL(req.url, "http://x").searchParams.get("et");
+    return et ? verifyForCell(et) : null;
+  };
+  app.use((req, res, next) => {
+    if ((req.headers.host || "").split(":")[0] !== DESK_EMBED_HOST) return next();
+    const hit = embedEmail(req);
+    if (!hit) return res.status(401).send("嵌入会话无效或已过期，请从壹座重新进入客服台");
+    dispatchToCell(req, res, { email: hit.email, groups: [] }).catch((err) => {
+      console.error(`[gateway] desk-embed dispatch failed: ${err.message}`);
+      if (!res.headersSent) res.status(502).send("客服台嵌入暂时不可用");
+    });
+  });
+}
 
 // 主人经营的跨机占位 (fleet-owner-surface)：坞面渲染的「机位行」读面 —
 // cells-registry 的 durable 行 × 在线判定, 必须在 cell-proxy catch-all 之前

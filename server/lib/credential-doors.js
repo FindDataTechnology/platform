@@ -21,6 +21,7 @@ export const DOOR_OF = {
   "facet-market": "third-party",
   connector: "third-party",
   "connector-bindings": "third-party",
+  chatwoot: "third-party",
   search: "third-party",
   "paper-trading": "third-party",
   "line-wire-customer": "third-party",

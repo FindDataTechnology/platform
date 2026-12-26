@@ -1056,6 +1056,24 @@
       "zoneTitle": "External market",
       "zoneSubtitle": "Third-party skill markets, not reviewed by this platform; entries carry source and license marks, and installs show a full preview first."
     },
+    "chatwoot": {
+      "title": "CRM desk (Chatwoot)",
+      "connected": "Connected",
+      "notConnected": "Not connected",
+      "staleBadge": "Invalid",
+      "staleHint": "Your Chatwoot token was rejected — paste a fresh one to recover.",
+      "pasteHint": "Paste the API token of YOUR Chatwoot account (Profile → Access Token). Your tool face and sends run on your own tenant.",
+      "tokenLabel": "Chatwoot API token",
+      "tokenPlaceholder": "Paste token…",
+      "loginSection": "Login credentials for the embedded desk (optional)",
+      "loginEmail": "Chatwoot login email",
+      "loginPassword": "Chatwoot login password",
+      "loginHint": "Used only to sign you in when opening the desk inside this platform. Leave empty and the embed entry stays unavailable (tools are unaffected).",
+      "save": "Connect",
+      "disconnect": "Disconnect",
+      "loginReady": "Embed ready (login credentials saved)",
+      "tokenOnly": "Token connected — embed needs login credentials"
+    },
     "credentials": {
       "endpointTitle": "Custom endpoint",
       "endpointHint": "Point this server at your own deployment. Leave empty to use the registered one.",
@@ -1531,6 +1549,9 @@
         "search": {
           "title": "Search service",
           "subtitle": "Web-search credentials and wiring: your own key, and the shared service (admin)."
+        },
+        "chatwoot": {
+          "subtitle": "Your own Chatwoot tenant — paste your token; the agent and the desk embed run on your account"
         }
       },
       "bindings": {
@@ -1628,6 +1649,7 @@
           "facet-market": "Facet market (device pairing)",
           "connector": "Wanxing Connector",
           "connector-bindings": "Connector bindings",
+          "chatwoot": "Chatwoot support desk",
           "search": "Search service",
           "paper-trading": "Wire paper trading",
           "line-wire-customer": "Wire operations",
@@ -1639,6 +1661,7 @@
           "facet-market": "Device pairing for the Facet market MCP",
           "connector": "Hosted SaaS credentials that unlock connector tools",
           "connector-bindings": "Per-app connector account bindings",
+          "chatwoot": "Token for your own Chatwoot tenant",
           "search": "Web-search credentials and service wiring",
           "paper-trading": "fdt_ token for simulated trading tools",
           "line-wire-customer": "Own-track credential for the Wire line",
@@ -5577,7 +5600,10 @@
       "copiedLink": "Link copied",
       "copyFailed": "Copy failed — select and copy manually",
       "allowlistUpdated": "Allowlist updated",
-      "secretRotated": "Site secret rotated (the old secret is void immediately)"
+      "secretRotated": "Site secret rotated (the old secret is void immediately)",
+      "legacyDeskBefore": "Existing helpdesk (Chatwoot) merchants can run both lanes in parallel: current conversations continue in ",
+      "legacyDeskLink": "Helpdesk",
+      "legacyDeskAfter": ", while new visitor conversations can start from this room's embed or join link; migrate in phases without interruption."
     },
     "fleet": {
       "title": "Team subscriptions",

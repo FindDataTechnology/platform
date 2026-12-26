@@ -38,6 +38,7 @@ import * as lawBenchCredentials from "./law-bench-credentials.js";
 // incumbent registry credential) only speaks the wire data plane; every
 // control-plane read in these servers 401s (real-machine acceptance 10-21).
 import { WIRE_TOOL_RISK } from "./lib/wire-tool-risk.js";
+import * as chatwootCredentials from "./chatwoot-credentials.js";
 // 数据驱动的线凭据轨（converge-line-identity-and-keys D4）：默认关闭，
 // 开启的那一行会以同形五件套并入 REFS，未开启时本表与改动前一致。
 import * as federatedRef from "./federated-ref.js";
@@ -208,6 +209,18 @@ const REFS = new Map(
       staleEvent: "line_credential_stale",
       connected: (email) => Boolean(lineCredentials.liveToken(email, "wanxing-deployer")),
       missingReason: "connect your Wanxing deployer key first — no live deployer credential",
+    },
+    {
+      // add-crm-desk-pack-embed: the merchant's own Chatwoot token — cell patch
+      // env (credentialEnv) and the gated send execution alike. Paste family.
+      refName: chatwootCredentials.CHATWOOT_CREDENTIAL_REF,
+      isRef: chatwootCredentials.isChatwootRef,
+      liveToken: (email) => chatwootCredentials.liveToken(email),
+      markInvalid: (email) => chatwootCredentials.markInvalid(email),
+      staleEvent: "chatwoot_credential_stale",
+      connected: (email) => chatwootCredentials.status(email).connected,
+      missingReason: "connect your Chatwoot account first — no live Chatwoot credential",
+      panel: "chatwoot",
     },
     {
       // add-connector-bindings D4: one connector MCP row per authorized binding,

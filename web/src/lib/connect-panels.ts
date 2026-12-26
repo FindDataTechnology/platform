@@ -30,6 +30,7 @@ export const CONNECT_PANEL_IDS = [
   "line-wire-customer",
   "line-lex",
   "paper-trading",
+  "chatwoot",
   "search",
 ] as const;
 
