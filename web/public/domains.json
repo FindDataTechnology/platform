@@ -1,6 +1,6 @@
 {
   "schema": "domains-site/v1",
-  "generatedAt": "2026-12-26T20:54:52+00:00",
+  "generatedAt": "2026-12-26T21:35:20+00:00",
   "lines": [
     {
       "id": "lex",
@@ -291,56 +291,6 @@
             "packId": "kIWhSZNDno-jsOk1e5yoNg",
             "displayName": "识律 · 法律自助",
             "role": "法律自助",
-            "requirement": "optional"
-          }
-        ],
-        "legacyPackBindings": [
-          {
-            "packId": "zxuH617BsFnj1QQk81QY-A",
-            "displayName": "识律 · 法律检索套件",
-            "role": "检索",
-            "requirement": "required"
-          },
-          {
-            "packId": "mfaIAXHRVFQJaXPXyiAzKQ",
-            "displayName": "识律 · 合同审查套件",
-            "role": "审查",
-            "requirement": "optional"
-          },
-          {
-            "packId": "rz-ebXHD5astVGcyqlhmqA",
-            "displayName": "识律 · 民事诉讼套件",
-            "role": "诉讼",
-            "requirement": "optional"
-          },
-          {
-            "packId": "UzMQPvaZqdmpluQsbY-eng",
-            "displayName": "识律 · 刑事辩护套件",
-            "role": "辩护",
-            "requirement": "optional"
-          },
-          {
-            "packId": "ndVkyAg2NfIVXg7oSDAWxw",
-            "displayName": "识律 · 劳动法套件",
-            "role": "劳动",
-            "requirement": "optional"
-          },
-          {
-            "packId": "3uOELnBMA6WiWSTQxrV93g",
-            "displayName": "识律 · 诉讼文书套件",
-            "role": "文书",
-            "requirement": "optional"
-          },
-          {
-            "packId": "ga7V-ooqKKzTRcnZeoqdOw",
-            "displayName": "识律 · 政心政策解读套件",
-            "role": "政策",
-            "requirement": "optional"
-          },
-          {
-            "packId": "LPHBHv2K-Su5GjlQu9W5Hg",
-            "displayName": "识律 · 法律自助套件",
-            "role": "自助",
             "requirement": "optional"
           }
         ]

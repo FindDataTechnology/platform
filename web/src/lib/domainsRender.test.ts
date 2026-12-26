@@ -408,4 +408,13 @@ test("payload contract: serious-text converges to two agent packs with an abilit
   }
   assert.equal(abilities.filter((a) => a.audience === "professional").length, 7);
   assert.equal(abilities.filter((a) => a.audience === "self-service").length, 1);
+  // The old eight suite packs are deleted, not kept as hidden compatibility aliases.
+  assert.ok(!("legacyPackBindings" in (legal.backing ?? {})), "serious-text must not carry legacy pack bindings");
+  for (const retired of [
+    "zxuH617BsFnj1QQk81QY-A", "mfaIAXHRVFQJaXPXyiAzKQ", "rz-ebXHD5astVGcyqlhmqA",
+    "UzMQPvaZqdmpluQsbY-eng", "ndVkyAg2NfIVXg7oSDAWxw", "3uOELnBMA6WiWSTQxrV93g",
+    "ga7V-ooqKKzTRcnZeoqdOw", "LPHBHv2K-Su5GjlQu9W5Hg",
+  ]) {
+    assert.ok(!raw.includes(retired), `retired legal pack ${retired} must not remain in domains.json`);
+  }
 });
