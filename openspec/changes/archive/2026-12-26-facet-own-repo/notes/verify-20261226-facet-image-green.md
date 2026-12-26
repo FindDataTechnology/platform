@@ -20,4 +20,4 @@
    - `d045c38a76`：补 `app/src/**` 与 `miniapp/src/**`——`facet/web` build 前置 `scripts/check-locales.js` 要读 `app/src/i18n` 并扫描两棵源树，否则 `Build image` 红在缺 `app/src/i18n`。
    - 本地独立镜像树演练：`node scripts/check-facet-image-modules.mjs --dockerfile Dockerfile.facet`、`node scripts/check-locales.js`、root/web/facet/web `npm ci` + `npm --prefix facet/web run build` 全过；Dockerfile 显式 COPY 输入无缺失。
    - 并行会话在 main 的旧启动链修复一并进入本次绿跑：`e0a86395e7`（facet smoke 自带 PostgreSQL service）、`006b1050c5`（FACET-only 全域 PG 兜底 + 可写数据目录）、`a733332ca2`（基线迁移不再硬绑 `OWNER TO platform`）、`314e1361fa`（facet 自举先建完整 platform schema 再补 facet 表，避免精简 fleets 抢建）。
-3. 产物去向：`hkccr.ccs.tencentyun.com/finddata/zhiyantai-facet:main` / `facet-5761439` / `sha-5761439` 已由 GHA 推送；`ccr.ccs.tencentyun.com` 侧由 cheap9 `tcr-relay`（每 5 分钟、repo 列表含 `finddata/zhiyantai-facet`）自动回灌。
+3. 产物去向：`hkccr.ccs.tencentyun.com/finddata/zhiyantai-facet:main` / `facet-5761439` 已由 GHA 推送；cheap9 `tcr-relay` 当时卡在 `zhiyantai-platform` 重试，已用本机 skopeo 把 `facet-5761439` 与 `main` 从 hkccr 回灌 ccr，`skopeo inspect --raw` sha256 两边逐字节一致（`facet-5761439`=979c2d59…，`main`=abf12f29…），ccr tags 现含 `facet-5761439`、`main`（relay 后续轮次幂等跳过）。
