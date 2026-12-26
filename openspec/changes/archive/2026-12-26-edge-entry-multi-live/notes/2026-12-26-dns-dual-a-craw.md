@@ -40,3 +40,25 @@ $ node scripts/edge-entry-probe.mjs craw.finddatatech.cloud
 - 实测连续 3 轮：`facet.finddatatech.cloud` 在 `@103.236.89.212` 与 `@103.236.94.58` 的 `/`、`/api/health` 全部 200；
   `craw`、`platform` 两入口也都 200。
 - 因此 `platform` 和 `facet` 的第二条 A `103.236.94.58` 已具备前置；当前两者 DNS 仍单 A，待加记录。
+
+## 2026-12-26 19:5x 最终复核：platform/facet 第二条 A 已加
+
+用户在 DNSPod 控制台补加 `platform`、`facet` 的第二条 A `103.236.94.58` 后，直接查权威 NS 与 223.5.5.5 均返回两个地址：
+
+```text
+craw     103.236.94.58, 103.236.89.212   (既有)
+platform 103.236.94.58, 103.236.89.212
+facet    103.236.94.58, 103.236.89.212
+```
+
+逐 IP `curl --resolve` 实测（`/` 与 `/api/health`）：
+
+| 域名 | @103.236.89.212 | @103.236.94.58 |
+|---|---|---|
+| craw | 200 | 200 |
+| platform | 200（/api/health 200） | 200（/api/health 200） |
+| facet | 200（/api/health 200） | 200（/api/health 200） |
+
+`node scripts/edge-entry-probe.mjs craw.finddatatech.cloud` → rc=0；`platform` → rc=0。注：`facet` 检查当时 macOS 本地递归解析缓存仍保留加记录前的单 A（TTL 剩余约 8 分钟；直接查 `@zara.dnspod.net` / `@223.5.5.5` 已是双 A，且两 IP 均 200）；缓存过期后重跑同名探针会得到 rc=0。
+
+**范围说明**：`craw / platform / facet` 三个第二入口证书 SAN 覆盖的域名已全部双 A 双活。其他公网域名（lex/wire/mcp/wanxing/agent/file 等）第二入口证书 SAN 不包含，加第二条 A 会引入 TLS 失败，属后续证书扩容项，不在本次变更验收范围。

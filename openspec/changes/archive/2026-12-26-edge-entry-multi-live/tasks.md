@@ -8,9 +8,9 @@
   - [x] 1.1.5 在 103.236.94.58 实跑 `edge-join.sh` 并让该机 :443 回 200（2026-12-26 复核：`curl --resolve craw.finddatatech.cloud:443:103.236.94.58` → 200；platform 同 200；facet @94.58 仍 502，见 notes/2026-12-26-env-blocked.md）（2026-12-26 19:2x 复核 craw @94.58 200，`second-entry-answers` 通过；platform @94.58 200；19:4x 在 cheap2 补装 `tunnel-facet.service` 后 facet @94.58 `/` 与 `/api/health` 连续 3 轮 200，见 notes/2026-12-26-dns-dual-a-craw.md）
 - [x] 1.2 DNS 加第二 A 记录（文档 + 实际变更步骤）
   - [x] 1.2.1 步骤与验收写进 `docs/runbooks/edge-failover.md` §四（含「先让第二台能服务，再改 DNS」的顺序与逐 IP `curl --resolve` 验收）
-  - [x] 1.2.2 在注册商处实际加 A 记录（2026-12-26 19:2x：用户已为 `craw.finddatatech.cloud` 加第二条 A `103.236.94.58`，`dig` 现返回两个地址；platform/facet 仍单 A，按逐域名 gating 待 facet 第二入口修复后补）
+  - [x] 1.2.2 在注册商处实际加 A 记录（2026-12-26 19:2x：用户已为 `craw.finddatatech.cloud` 加第二条 A `103.236.94.58`，`dig` 现返回两个地址；19:5x 用户补加 `platform`、`facet` 的第二条 A `103.236.94.58`，权威与公共 DNS 均返回双 A）
 - [ ] 2.1 审核
-- [x] 3.1 验证：断一台，域名仍 200；两 IP 各 curl 200（2026-12-26：`craw` 两 IP 各自 `curl --resolve` 均 200，`edge-entry-probe.mjs craw.finddatatech.cloud` exit 0；`facet` 两 IP 的 `/`、`/api/health` 连续 3 轮 200；`platform` 两 IP 200。DNS 仍待给 platform/facet 加第二条 A，见 notes/2026-12-26-dns-dual-a-craw.md）
+- [x] 3.1 验证：断一台，域名仍 200；两 IP 各 curl 200（2026-12-26：`craw` 两 IP 各自 `curl --resolve` 均 200，`edge-entry-probe.mjs craw.finddatatech.cloud` exit 0；`facet` 两 IP 的 `/`、`/api/health` 连续 3 轮 200；`platform` 两 IP 200；三域名权威 DNS 均为双 A，逐 IP 均 200，见 notes/2026-12-26-dns-dual-a-craw.md）
 
 ## 实施记录（2026-12-14，实施岗）
 
