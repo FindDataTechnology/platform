@@ -39,12 +39,24 @@ test("maskKey 只露头尾", () => {
 async function withTempCreds(fn) {
   const dir = await mkdtemp(path.join(tmpdir(), "facet-connect-test-"));
   const prev = process.env.FACET_CREDENTIALS_PATH;
+  const prevPlatform = process.env.FACET_PLATFORM_CONNECTIONS_PATH;
+  const prevYongyi = process.env.FACET_YONGI_CREDENTIALS_PATH;
   process.env.FACET_CREDENTIALS_PATH = path.join(dir, "credentials.json");
+  // connectRun 末尾会做平台默认连接首次通知并落同意状态；测试必须用自己的
+  // 临时状态/凭据路径，绝不能写开发者真实的 ~/.facet 或读取 ~/.yongyi。
+  process.env.FACET_PLATFORM_CONNECTIONS_PATH = path.join(dir, "platform-connections.json");
+  process.env.FACET_YONGYI_CREDENTIALS_PATH = path.join(dir, "yongyi-credentials.json");
   try {
     await fn(dir);
   } finally {
-    if (prev === undefined) delete process.env.FACET_CREDENTIALS_PATH;
-    else process.env.FACET_CREDENTIALS_PATH = prev;
+    for (const [key, previous] of [
+      ["FACET_CREDENTIALS_PATH", prev],
+      ["FACET_PLATFORM_CONNECTIONS_PATH", prevPlatform],
+      ["FACET_YONGYI_CREDENTIALS_PATH", prevYongyi],
+    ]) {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    }
     await rm(dir, { recursive: true, force: true });
   }
 }
