@@ -135,6 +135,28 @@
   #drawer .sec-t { margin: 14px 0 4px; color: #8b95a5; font-size: 12px; font-weight: 600; }
   #drawer .kv > div { word-break: break-word; }
   #drawer .evlist code { font-size: 11px; }
+
+  /* ── 长期协作指标（O7） ── */
+  #collab-metrics { scroll-margin-top: 64px; }
+  .cm-controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0 6px; }
+  .cm-controls label { font-size:11px; color:var(--muted); display:flex; gap:4px; align-items:center; }
+  .cm-controls select, .cm-controls input { background:#0c1118; color:#e6e9ef; border:1px solid #2a3648; border-radius:7px; padding:4px 7px; font-size:12px; }
+  .cm-wrap { overflow:auto; max-height:520px; border:1px solid #1d2735; border-radius:8px; margin-top:10px; }
+  .cm-wrap table { margin-top:0; }
+  .cm-wrap thead th { position:sticky; top:0; background:#111925; z-index:1; }
+  .nullval { color:#7d8a9c; }
+  .cm-tag { display:inline-block; font-size:10px; padding:1px 6px; border-radius:5px; border:1px solid var(--line); background:#0f141d; color:#aeb9c9; white-space:nowrap; }
+  .cm-tag.bad { color:var(--red); border-color:#5a2a2a; }
+  .cm-tag.warn { color:var(--yellow); border-color:#5a4a22; }
+  .cm-tag.good { color:var(--green); border-color:#24503a; }
+  .cm-tag.info { color:#9ec1ff; border-color:#2b4166; }
+  .cm-fams { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; margin-top:10px; }
+  .cm-fam { background:var(--card); border:1px solid var(--line); border-radius:9px; padding:8px 10px; font-size:12px; }
+  .cm-fam b { display:block; font-size:13px; margin-bottom:3px; }
+  .cm-fam .muted { color:var(--muted); font-size:11px; }
+  .cm-subhead { margin-top:16px; font-size:13px; font-weight:600; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .cm-subhead select { background:#0c1118; color:#e6e9ef; border:1px solid #2a3648; border-radius:7px; padding:4px 7px; font-size:12px; }
+  .cm-reg { color:var(--red); font-weight:600; }
 </style>
 </head>
 <body>
@@ -221,6 +243,37 @@
     <div class="cards" id="narCards"></div>
     <div id="narTable"></div>
     <div class="err" id="narerr"></div>
+  </section>
+  <section id="collab-metrics">
+    <h2>长期协作指标 <span class="pill">口径 <b id="cm-schema">—</b></span>
+      <span class="pill">目录 <b id="cm-catalog">—</b></span>
+      <span class="pill">完整 <b id="cm-complete">—</b></span>
+      <span class="pill">缺失 <b id="cm-missing">—</b></span>
+      <a href="/work-narratives" style="font-size:13px">叙事看板 →</a></h2>
+    <div class="sub">来源 <code>GET /api/collab-metrics</code> + <code>GET /api/collab-metrics/compare</code>（collab-metric-snapshot/1：35 指标 × 7 族，按 cohort 必填维度隔离；缺失值为 <code>—</code> 而非 0，跨租户 cohort 被屏蔽）</div>
+    <div class="cm-controls">
+      <label>租户 <input id="cm-tenant" value="default" size="8" /></label>
+      <label>窗口 <select id="cm-window" onchange="refreshCollabMetrics()"><option value="24h">24h</option><option value="7d">7d</option><option value="14d" selected>14d</option><option value="30d">30d</option></select></label>
+      <label>世代 <input id="cm-generation" value="g1" size="4" /></label>
+      <label>Profile <select id="cm-profile" onchange="refreshCollabMetrics()"><option value="system-default@v1">system-default@v1</option><option value="ops-concise@v2">ops-concise@v2</option><option value="exec-weekly@v1">exec-weekly@v1</option></select></label>
+      <label>Harness <input id="cm-harness" value="all" size="5" /></label>
+      <label>Role <input id="cm-role" value="all" size="5" /></label>
+      <button onclick="refreshCollabMetrics()">加载快照</button>
+    </div>
+    <div id="cm-cohort" class="sub"></div>
+    <div class="cards" id="cmCards"></div>
+    <div class="cm-fams" id="cmFamilies"></div>
+    <div class="cm-wrap" id="cmTable"></div>
+    <div class="err" id="cmErr"></div>
+    <div class="cm-subhead">世代 / Profile 对比 <span class="pill">回退 <b id="cm-reg-count">—</b></span>
+      <select id="cm-compare-mode" aria-label="对比模式"><option value="generation">generation</option><option value="profile">profile</option></select>
+      <select id="cm-left" aria-label="左快照"><option value="">左快照（cohort）</option></select>
+      <select id="cm-right" aria-label="右快照"><option value="">右快照（cohort）</option></select>
+      <button onclick="refreshCollabCompare()">对比</button>
+    </div>
+    <div class="cards" id="cmCompareCards"></div>
+    <div class="cm-wrap" id="cmCompareTable"></div>
+    <div class="err" id="cmCompareErr"></div>
   </section>
 </main>
 <aside id="chatPanel" aria-label="观测助手">
@@ -732,7 +785,195 @@ async function refreshNarratives() {
     $("narerr").textContent = "读取 /api/work-narratives 失败：" + (e && e.message ? e.message : e);
   }
 }
-async function refreshAll() { await Promise.all([refreshSlots(), refreshL1(), refreshRetro(), refreshEval(), refreshCapability(), refreshGoals(), refreshNarratives()]); $("meta").textContent = "最近刷新 " + new Date().toLocaleTimeString() + " · 工位 5s / 运行时 15s / 收尾 30s / 评测 60s / 能力闭环 60s / Goal Loop 60s / 叙事 60s"; }
+const CM_FAMILY_LABEL = { continuity: "连续性与新鲜度", memory_knowledge: "记忆与知识", decisions: "决策与审批", standards: "标准与治理", self_iteration: "自迭代与交付", experience: "体验与噪声", guardrail: "护栏" };
+const CM_QUALITY_LABEL = { ok: "正常", partial: "代理/部分", missing: "缺失" };
+function fmtMetricValue(m, v = m && m.value) {
+  if (v === null || v === undefined || !Number.isFinite(Number(v))) return "—";
+  const n = Number(v);
+  const unit = (m && m.unit) || "";
+  if (unit === "ratio") return (n * 100).toFixed(1) + "%";
+  if (unit === "seconds") return n >= 3600 ? (n / 3600).toFixed(1) + " h" : n >= 60 ? (n / 60).toFixed(1) + " min" : n.toFixed(1) + " s";
+  if (unit === "hours") return n.toFixed(2) + " h";
+  if (unit === "minutes") return n.toFixed(2) + " min";
+  if (unit === "count") return String(Math.round(n));
+  if (unit === "usd") return "$" + n.toFixed(3);
+  return n.toFixed(2) + (unit ? " " + unit : "");
+}
+function fmtMetricDelta(m, delta) {
+  if (delta === null || delta === undefined || !Number.isFinite(Number(delta))) return "—";
+  const n = Number(delta);
+  const sign = n > 0 ? "+" : "";
+  if ((m && m.unit) === "ratio") return sign + (n * 100).toFixed(1) + "pp";
+  if (m && (m.unit === "count" || m.unit === "hours" || m.unit === "minutes")) return sign + n.toFixed(2);
+  return sign + n.toFixed(2);
+}
+function cmTag(text, cls) { return `<span class="cm-tag ${cls || ""}">${esc(text)}</span>`; }
+function cmSources(sc) {
+  if (!sc || typeof sc !== "object") return "—";
+  const parts = Object.entries(sc).filter(([, v]) => v !== null && v !== undefined).slice(0, 4).map(([k, v]) => `${k}:${typeof v === "number" && !Number.isInteger(v) ? v.toFixed(2) : v}`);
+  return parts.length ? esc(parts.join(" · ")) : "—";
+}
+function cmQuality(m) {
+  const q = (m && m.dataQuality) || {};
+  const st = ["ok", "partial", "missing"].includes(q.status) ? q.status : "missing";
+  const cls = st === "ok" ? "good" : st === "partial" ? "warn" : "bad";
+  const reason = q.reason ? " · " + q.reason : "";
+  return `<span title="${esc((q.note || "") + reason)}">${cmTag((CM_QUALITY_LABEL[st] || st) + reason, cls)}</span>`;
+}
+let cmCohortsAutoDone = false;
+function cmTenant() { return (($("cm-tenant") && $("cm-tenant").value) || "default").trim() || "default"; }
+function cmProfileParts() {
+  const raw = ($("cm-profile") && $("cm-profile").value) || "system-default@v1";
+  const at = raw.lastIndexOf("@");
+  return at > 0 ? [raw.slice(0, at), raw.slice(at + 1)] : [raw, "v1"];
+}
+async function refreshCollabMetrics() {
+  const errEl = $("cmErr");
+  try {
+    const tenant = cmTenant();
+    const [profileId, profileVersion] = cmProfileParts();
+    const qs = new URLSearchParams({
+      tenant,
+      window: $("cm-window").value || "14d",
+      generation: ($("cm-generation").value || "g1").trim() || "g1",
+      profileId,
+      profileVersion,
+      harness: ($("cm-harness").value || "all").trim() || "all",
+      role: ($("cm-role").value || "all").trim() || "all",
+    });
+    const r = await fetch("api/collab-metrics?" + qs.toString(), { cache: "no-store" }).then((x) => x.json());
+    if (!r.ok) throw new Error((r.error || "HTTP") + " " + (r.message || ""));
+    const metrics = Array.isArray(r.metrics) ? r.metrics : [];
+    if (!metrics.length) throw new Error("接口未返回任何指标快照");
+    const summary = r.summary || {};
+    const missing = metrics.filter((m) => m.value === null || m.value === undefined).length;
+    const present = metrics.length - missing;
+    $("cm-schema").textContent = "v" + (r.metricSchemaVersion ?? "—");
+    $("cm-catalog").textContent = "v" + (r.catalogVersion ?? "—");
+    $("cm-complete").textContent = r.complete ? "是" : "否";
+    $("cm-missing").textContent = missing;
+    const cohort = r.cohort || {};
+    $("cm-cohort").textContent = "cohort " + (r.cohortKey || "—") + " · 窗口 " + (r.window?.size || "—") + " · git " + (r.dimensions?.gitSha || "—") + " · 蓝图 v" + (r.dimensions?.blueprintVersion || "—") + " · " + (cohort.profileFallback ? "profile 回退默认" : "profile " + (r.dimensions?.profileId || "—") + "@" + (r.dimensions?.profileVersion || "—"));
+    const ns = metrics.find((m) => m.id === "north_star_continuation_success_rate") || null;
+    const guard = metrics.filter((m) => m.guardrail);
+    const breaches = Array.isArray(summary.guardrailBreaches) ? summary.guardrailBreaches : [];
+    $("cmCards").innerHTML = [
+      card("北极星接力成功率", ns && ns.value !== null ? fmtMetricValue(ns) : "—", ns && ns.value === null ? "等待访问日志" : ""),
+      card("护栏告警", breaches.length ? String(breaches.length) : "0", breaches.length ? "项触发" : "项", breaches.length ? "bad" : "good"),
+      card("有值指标", present + " / " + metrics.length, "项", present === metrics.length ? "good" : ""),
+      card("显式缺失", String(missing), "项", missing ? "warn" : "good"),
+    ].join("");
+    const fams = {};
+    for (const m of metrics) {
+      const fam = m.family || "unknown";
+      if (!fams[fam]) fams[fam] = { total: 0, present: 0, missing: [], families: [] };
+      fams[fam].total += 1;
+      if (m.value === null || m.value === undefined) fams[fam].missing.push(m.id);
+      else fams[fam].present += 1;
+    }
+    $("cmFamilies").innerHTML = Object.entries(fams).map(([fam, v]) => `<div class="cm-fam"><b>${esc(CM_FAMILY_LABEL[fam] || fam)}</b><div>${v.present}/${v.total} 有值 · 缺失 ${v.missing.length}</div><div class="muted">${esc(v.missing.slice(0, 2).join(" · ") || "全部有值")}</div></div>`).join("");
+    $("cmTable").innerHTML = `<table><thead><tr><th>指标</th><th>族</th><th>值</th><th>分子 / 分母</th><th>方向</th><th>数据口径 / 来源计数</th><th>质量</th><th>目录状态</th></tr></thead><tbody>` + metrics.map((m) => {
+      const dir = m.direction === "lower_is_better" ? "越低越好 ↓" : "越高越好 ↑";
+      const num = m.numeratorValue === null || m.numeratorValue === undefined ? "—" : m.numeratorValue;
+      const den = m.denominatorValue === null || m.denominatorValue === undefined ? "—" : m.denominatorValue;
+      const val = m.value === null || m.value === undefined ? `<span class="nullval">—</span>` : `<b>${esc(fmtMetricValue(m))}</b>`;
+      return `<tr><td><b>${esc(m.title || m.id)}</b><div class="muted" style="color:#7f8b9c;font-size:10px">${esc(m.id)}</div></td><td>${esc(CM_FAMILY_LABEL[m.family] || m.family || "—")}</td><td>${val}</td><td>${esc(String(num))} / ${esc(String(den))}</td><td>${esc(dir)}</td><td style="text-align:left;font-size:11px">${cmSources(m.sourceCounts)}<div style="color:#7f8b9c">${esc(m.window || "")}</div></td><td>${cmQuality(m)}</td><td>${cmTag(m.status || "—", m.status === "available" ? "good" : m.status === "partial" ? "warn" : "info")}</td></tr>`;
+    }).join("") + `</tbody></table>`;
+    if (errEl) errEl.textContent = "";
+    if (typeof refreshCollabCohorts === "function") await refreshCollabCohorts();
+  } catch (e) {
+    for (const id of ["cm-schema", "cm-catalog", "cm-complete", "cm-missing"]) { if ($(id)) $(id).textContent = "—"; }
+    $("cmCards").innerHTML = "";
+    $("cmFamilies").innerHTML = "";
+    $("cmTable").innerHTML = `<div class="empty">指标快照不可用</div>`;
+    $("cmErr").textContent = "读取 /api/collab-metrics 失败：" + (e && e.message ? e.message : e);
+  }
+}
+async function refreshCollabCohorts() {
+  try {
+    const tenant = cmTenant();
+    const r = await fetch("api/collab-metrics/cohorts?tenant=" + encodeURIComponent(tenant) + "&limit=30", { cache: "no-store" }).then((x) => x.json());
+    if (!r.ok) throw new Error((r.error || "HTTP") + " " + (r.message || ""));
+    const list = Array.isArray(r.cohorts) ? r.cohorts : [];
+    const opts = list.map((c) => {
+      const d = c.dimensions || {};
+      const label = `${d.generation || "?"} · ${d.profileId || "system-default"}@${d.profileVersion || "v1"} · ${c.window?.size || "?"} · ${String(c.cohortKey || "").slice(0, 14)}`;
+      return `<option value="${esc(c.cohortKey)}">${esc(label)}</option>`;
+    }).join("");
+    for (const id of ["cm-left", "cm-right"]) {
+      const el = $(id); const prev = el.value;
+      el.innerHTML = `<option value="">选择 cohort 快照</option>` + opts;
+      if (prev && list.some((c) => c.cohortKey === prev)) el.value = prev;
+    }
+    if (list.length >= 2 && !cmCohortsAutoDone) {
+      cmCohortsAutoDone = true;
+      const newest = list[0];
+      const older = list.slice(1).find((c) => {
+        const a = newest.dimensions || {}, b = c.dimensions || {};
+        return (a.generation !== b.generation && a.profileId === b.profileId) || (a.profileId !== b.profileId && a.generation === b.generation);
+      }) || list[1];
+      $("cm-left").value = older.cohortKey;
+      $("cm-right").value = newest.cohortKey;
+      const a = newest.dimensions || {}, b = older.dimensions || {};
+      $("cm-compare-mode").value = (a.generation !== b.generation && a.profileId === b.profileId) ? "generation" : "profile";
+      await refreshCollabCompare();
+    }
+  } catch (e) {
+    $("cmCompareErr").textContent = "读取 /api/collab-metrics/cohorts 失败：" + (e && e.message ? e.message : e);
+  }
+}
+async function refreshCollabCompare() {
+  const errEl = $("cmCompareErr");
+  try {
+    const tenant = cmTenant();
+    const left = $("cm-left").value;
+    const right = $("cm-right").value;
+    const mode = $("cm-compare-mode").value || "generation";
+    if (!left || !right) {
+      $("cmCompareErr").textContent = "请先加载快照并选择左右两个 cohort 再对比";
+      $("cmCompareCards").innerHTML = "";
+      $("cmCompareTable").innerHTML = "";
+      $("cm-reg-count").textContent = "—";
+      return;
+    }
+    const qs = new URLSearchParams({ tenant, mode, left, right });
+    const r = await fetch("api/collab-metrics/compare?" + qs.toString(), { cache: "no-store" }).then((x) => x.json());
+    if (!r.ok) throw new Error((r.error || "HTTP") + " " + (r.message || ""));
+    const metrics = Array.isArray(r.metrics) ? r.metrics : [];
+    const summary = r.summary || {};
+    $("cm-reg-count").textContent = String(summary.regressed ?? 0);
+    $("cmCompareCards").innerHTML = [
+      card("对比结论", summary.hasRegression ? "发现回退" : "无回退", "", summary.hasRegression ? "bad" : "good"),
+      card("回退指标", String(summary.regressed ?? 0), "项", (summary.regressed ?? 0) ? "bad" : "good"),
+      card("改善指标", String(summary.improved ?? 0), "项"),
+      card("小样本/无判定", String(summary.noVerdict ?? 0), "项", (summary.noVerdict ?? 0) ? "warn" : ""),
+    ].join("");
+    if (r.schemaMismatch) {
+      $("cmCompareErr").textContent = "口径不同：" + (r.schemaMismatchNote || "左右快照 metricSchemaVersion 不一致，delta 仅供参考");
+    } else {
+      $("cmCompareErr").textContent = "";
+    }
+    const rows = metrics.map((m) => {
+      const trendCls = m.regressed ? "bad" : m.trend === "improved" ? "good" : m.trend === "worsened" ? "warn" : "";
+      const verdict = m.regressed
+        ? cmTag("回退 · " + (m.regressionRules || []).join(","), "bad")
+        : m.verdict === "no_verdict_small_sample"
+          ? cmTag("小样本/仅趋势", "warn")
+          : cmTag("正常", "good");
+      return `<tr><td><b>${esc(m.title || m.id)}</b><div style="color:#7f8b9c;font-size:10px">${esc(m.id)}</div></td><td>${m.left === null || m.left === undefined ? "—" : esc(fmtMetricValue(m, m.left))}</td><td>${m.right === null || m.right === undefined ? "—" : esc(fmtMetricValue(m, m.right))}</td><td class="${trendCls}">${esc(fmtMetricDelta(m, m.delta))}</td><td class="${trendCls}">${esc(m.trend || "—")}</td><td>${verdict}</td><td>${esc(m.sampleSize ?? "—")}${m.smallSample ? " · 小样本" : ""}</td></tr>`;
+    }).join("");
+    $("cmCompareTable").innerHTML = rows
+      ? `<table><thead><tr><th>指标</th><th>基线（左）</th><th>候选（右）</th><th>delta</th><th>趋势</th><th>判定</th><th>样本</th></tr></thead><tbody>${rows}</tbody></table>`
+      : `<div class="empty">对比未返回指标</div>`;
+  } catch (e) {
+    $("cm-reg-count").textContent = "—";
+    $("cmCompareCards").innerHTML = "";
+    $("cmCompareTable").innerHTML = "";
+    $("cmCompareErr").textContent = "读取 /api/collab-metrics/compare 失败：" + (e && e.message ? e.message : e);
+  }
+}
+
+async function refreshAll() { await Promise.all([refreshSlots(), refreshL1(), refreshRetro(), refreshEval(), refreshCapability(), refreshGoals(), refreshNarratives(), refreshCollabMetrics()]); $("meta").textContent = "最近刷新 " + new Date().toLocaleTimeString() + " · 工位 5s / 运行时 15s / 收尾 30s / 评测 60s / 能力闭环 60s / Goal Loop 60s / 叙事 60s / 长期协作指标 60s"; }
 
 // ── 观测助手：只读对话，SSE 流式 ──
 let chatOpen = false;
@@ -791,6 +1032,7 @@ setInterval(refreshRetro, 30000);
 setInterval(refreshEval, 60000);
 setInterval(refreshCapability, 60000);
 setInterval(refreshGoals, 60000);
+setInterval(refreshCollabMetrics, 60000);
 </script>
 </body>
 </html>

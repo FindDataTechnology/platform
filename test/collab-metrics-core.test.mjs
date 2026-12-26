@@ -1,0 +1,437 @@
+// Core unit tests for O7 collab-metrics: catalog, dimensions/cohortKey,
+// deterministic calculation with fixtures, null-vs-zero, snapshot completeness,
+// compare + regression rules (guardrail / freshness / small sample / schema /
+// cross-tenant).
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  CollabMetricsError,
+  buildMetricDimensions,
+  buildMetricSnapshot,
+  compareMetricSnapshots,
+  computeCohortKey,
+  computeMetricRows,
+  definitionVersionFor,
+  loadMetricsCatalog,
+  resolveWindowSpec,
+} from "../lib/collab-metrics.js";
+
+const NOW = 1_800_000_000_000;
+const WINDOW_MS = 7 * 86_400_000;
+const START = NOW - WINDOW_MS;
+const catalog = loadMetricsCatalog();
+
+function makeData(overrides = {}) {
+  const hash = "a".repeat(64);
+  const activeVersion = `sha256:${hash.slice(0, 16)}`;
+  const narratives = Array.from({ length: 30 }, (_, i) => ({
+    narrativeId: `n${i}`,
+    kind: "goal",
+    status: "active",
+    createdAt: START + 1000,
+    updatedAt: NOW - 1000,
+  }));
+  const events = Array.from({ length: 30 }, (_, i) => ({
+    narrativeId: `n${i}`,
+    seq: 1,
+    kind: "progress",
+    occurredAt: START + i * 1000,
+    createdAt: START + i * 1000 + (i + 1) * 1000,
+    topicSyncedAt: null,
+    meta: {},
+  }));
+  // Unread event for n0 (read lastSeq=0): 10h old at window end.
+  events.push({ narrativeId: "n0", seq: 1, kind: "progress", occurredAt: NOW - 10 * 3_600_000, createdAt: NOW - 10 * 3_600_000 + 500, topicSyncedAt: null, meta: {} });
+  // Decision closeout event for a3 (approved).
+  events.push({ narrativeId: "attention:a3", seq: 2, kind: "attention_decided", occurredAt: NOW - 2 * 3_600_000 + 100, createdAt: NOW - 2 * 3_600_000 + 200, topicSyncedAt: NOW - 2 * 3_600_000 + 300, meta: { itemId: "a3", action: "approve" } });
+  const data = {
+    narratives,
+    events,
+    reads: [{ reader: "r1", narrativeId: "n0", lastSeq: 0, updatedAt: NOW - 5 * 3_600_000 }],
+    digests: [
+      { digestId: "d1", narrativeId: "n0", kind: "digest", createdAt: NOW - 1000 },
+      { digestId: "d2", narrativeId: "n1", kind: "digest", createdAt: NOW - 2000 },
+    ],
+    projectionRuns: [
+      { runId: "run1", trigger: "auto", status: "ok", startedAt: NOW - 3_600_000, finishedAt: NOW - 3_500_000, durationMs: 1000, eventCount: 10 },
+      { runId: "run2", trigger: "periodic", status: "ok", startedAt: NOW - 2 * 3_600_000, finishedAt: NOW - 2 * 3_600_000 + 1000, durationMs: 1000, eventCount: 5 },
+      { runId: "run3", trigger: "manual", status: "ok", startedAt: NOW - 3 * 3_600_000, finishedAt: NOW - 3 * 3_600_000 + 1000, durationMs: 1000, eventCount: 5 },
+      { runId: "run4", trigger: "periodic", status: "partial", startedAt: NOW - 4 * 3_600_000, finishedAt: NOW - 4 * 3_600_000 + 120_000, durationMs: 120_000, eventCount: 0 },
+    ],
+    attentionItems: [
+      { itemId: "a1", status: "pending", createdAt: NOW - 5 * 3_600_000, updatedAt: NOW - 5 * 3_600_000, deadlineAt: NOW - 2 * 3_600_000, decisionAt: null, agentMessageId: null },
+      { itemId: "a2", status: "pending", createdAt: NOW - 3_600_000, updatedAt: NOW - 3_600_000, deadlineAt: NOW + 5 * 3_600_000, decisionAt: null, agentMessageId: null },
+      { itemId: "a3", status: "approved", createdAt: NOW - 3 * 3_600_000, updatedAt: NOW - 2 * 3_600_000, deadlineAt: NOW, decisionAt: NOW - 2 * 3_600_000, agentMessageId: "msg-1" },
+      { itemId: "a4", status: "rejected", createdAt: NOW - 4 * 3_600_000, updatedAt: NOW - 3_600_000, deadlineAt: NOW, decisionAt: NOW - 3_600_000, agentMessageId: null },
+    ],
+    standards: [
+      { id: "std.good", kind: "rule", status: "effective", activeVersion, owner: "owner", appliesTo: ["facet"], updatedAt: NOW - 1000 },
+    ],
+    standardVersions: [{ standardId: "std.good", version: activeVersion, contentHash: hash, status: "effective", createdAt: START }],
+    standardRevisions: [
+      { revisionId: "rev1", standardId: "std.good", status: "approved", submittedAt: NOW - 5 * 3_600_000, decidedAt: NOW - 2 * 3_600_000 },
+      { revisionId: "rev2", standardId: "std.good", status: "approved", submittedAt: NOW - 10 * 3_600_000, decidedAt: NOW - 4 * 3_600_000 },
+      { revisionId: "rev3", standardId: "std.good", status: "rejected", submittedAt: NOW - 3 * 3_600_000, decidedAt: NOW - 2 * 3_600_000 },
+    ],
+    memoryJobs: [
+      { jobId: "j1", tenantId: "t1", digestId: "d1", target: "memory", status: "succeeded", attempts: 1, createdAt: NOW - 1000, updatedAt: NOW - 1000 },
+      { jobId: "j2", tenantId: "t1", digestId: "d2", target: "knowledge", status: "failed", attempts: 1, createdAt: NOW - 2000, updatedAt: NOW - 2000 },
+    ],
+    memoryEntries: [
+      { entryId: "e1", tenantId: "t1", digestId: "d1", target: "memory", ref: "memory:collab:t1:d1", status: "active", createdAt: NOW - 1000, updatedAt: NOW - 1000 },
+      { entryId: "e2", tenantId: "t1", digestId: "d2", target: "knowledge", ref: "knowledge:collab:t1:d2", status: "active", createdAt: NOW - 2000, updatedAt: NOW - 2000 },
+      { entryId: "e3", tenantId: "t1", digestId: "dold", target: "memory", ref: "memory:collab:t1:dold", status: "superseded", createdAt: NOW - 3000, updatedAt: NOW - 3000 },
+    ],
+    memoryRetrievals: [
+      {
+        retrievalId: "ret1",
+        tenantId: "t1",
+        narrativeId: "n0",
+        profileId: "ops-concise",
+        profileVersion: "v2",
+        status: "ok",
+        memoryRefs: ["memory:collab:t1:d1", "memory:collab:t1:dold"],
+        knowledgeRefs: ["knowledge:collab:t1:d2"],
+        resultCount: 3,
+        createdAt: NOW - 1000,
+      },
+      {
+        retrievalId: "ret2",
+        tenantId: "t1",
+        narrativeId: "n1",
+        profileId: null,
+        profileVersion: null,
+        status: "ok",
+        memoryRefs: [],
+        knowledgeRefs: [],
+        resultCount: 0,
+        createdAt: NOW - 2000,
+      },
+    ],
+    goalRounds: [
+      { roundId: "gr1", goalId: "goal1", status: "verified", pauseReason: null, execution: {}, createdAt: NOW - 6 * 3_600_000, finishedAt: NOW - 3_600_000 },
+      { roundId: "gr2", goalId: "goal1", status: "paused", pauseReason: "waiting human approval", execution: {}, createdAt: NOW - 6 * 3_600_000, finishedAt: NOW - 2 * 3_600_000 },
+      { roundId: "gr3", goalId: "goal1", status: "abandoned", pauseReason: null, execution: { workTaskId: "w-fail" }, createdAt: NOW - 6 * 3_600_000, finishedAt: NOW - 3 * 3_600_000 },
+    ],
+    workTasks: [{ id: "w-fail", space: "fleet", state: "predicate_failed", updatedAt: NOW - 3 * 3_600_000 }],
+    tideChanges: [
+      { changeId: "c1", phase: "archived", createdAt: NOW - 10 * 3_600_000, updatedAt: NOW - 3_600_000, dispositionAt: NOW - 3_600_000, disposition: "archived", landedSha: "abc123" },
+      { changeId: "c2", phase: "archived", createdAt: NOW - 10 * 3_600_000, updatedAt: NOW - 2 * 3_600_000, dispositionAt: NOW - 2 * 3_600_000, disposition: "archived", landedSha: null },
+    ],
+    comparisons: [
+      { comparisonId: "cmp1", hasRegression: true, createdAt: NOW - 1000, updatedAt: NOW - 1000 },
+      { comparisonId: "cmp2", hasRegression: false, createdAt: NOW - 2000, updatedAt: NOW - 2000 },
+    ],
+    incidents: [],
+    ...overrides,
+  };
+  return data;
+}
+
+function makeDims(overrides = {}) {
+  return buildMetricDimensions(
+    {
+      tenantId: "t1",
+      generation: "g1",
+      blueprintVersion: "7",
+      gitSha: "abcdef123456",
+      profileId: "system-default",
+      profileVersion: "v1",
+      harness: "all",
+      role: "all",
+      windowStart: START,
+      windowEnd: NOW,
+      ...overrides,
+    },
+    catalog,
+  );
+}
+
+function snapshot(overrides = {}, dataOverrides = {}) {
+  const dims = makeDims(overrides);
+  return buildMetricSnapshot({ catalog, dims, data: makeData(dataOverrides), now: NOW, windowLabel: "7d" });
+}
+
+function byId(snap) {
+  return Object.fromEntries(snap.metrics.map((m) => [m.id, m]));
+}
+
+test("metrics catalog is valid, versioned and covers 35 metrics / 7 families / required dimensions", () => {
+  assert.equal(catalog.schema, "collab-metric-catalog/v1");
+  assert.ok(catalog.version >= 3);
+  assert.equal(catalog.metricSchemaVersion, 1);
+  assert.equal(catalog.metrics.length, 35);
+  assert.equal(new Set(catalog.metrics.map((m) => m.family)).size, 7);
+  assert.equal(catalog.metricsById.north_star_continuation_success_rate.family, "continuity");
+  assert.equal(catalog.metricsById.metric_snapshot_completeness.guardrail, true);
+  assert.equal(catalog.metricsById.unapproved_standard_effective_count.threshold.value, 0);
+  for (const dim of ["metricSchemaVersion", "generation", "blueprintVersion", "gitSha", "profileId", "profileVersion", "tenantId", "harness", "role", "windowStart", "windowEnd"]) {
+    assert.ok(catalog.requiredDimensions.includes(dim), `missing required dim ${dim}`);
+  }
+  for (const m of catalog.metrics) {
+    assert.ok(m.id && m.family && m.title && m.kind && m.unit && m.direction && m.definition && m.window, `incomplete metric ${m.id}`);
+    assert.ok(m.dataSources.length > 0, `metric ${m.id} missing data_sources`);
+  }
+  assert.equal(definitionVersionFor(catalog), `collab-metric-catalog@v${catalog.version}`);
+});
+
+test("dimensions + cohortKey: deterministic from all required dims, tenantId included", () => {
+  const a = makeDims();
+  const b = makeDims();
+  assert.deepEqual(a, b);
+  assert.equal(computeCohortKey(a, catalog), computeCohortKey(b, catalog));
+  assert.match(computeCohortKey(a, catalog), /^coh:[0-9a-f]{24}$/);
+  const otherTenant = computeCohortKey(makeDims({ tenantId: "t2" }), catalog);
+  assert.notEqual(computeCohortKey(a, catalog), otherTenant);
+  assert.notEqual(computeCohortKey(a, catalog), computeCohortKey(makeDims({ profileId: "ops-concise", profileVersion: "v2" }), catalog));
+  assert.throws(() => buildMetricDimensions({ tenantId: "t1", windowStart: NOW }, catalog), (e) => e instanceof CollabMetricsError && e.code === "COLLAB_METRICS_INVALID");
+  assert.throws(() => computeCohortKey({ ...a, tenantId: "" }, catalog), /./);
+});
+
+test("fixture snapshot calculates deterministic metric values with numerator/denominator/sources", () => {
+  const snap = snapshot();
+  assert.equal(snap.schema, "collab-metric-snapshot/1");
+  assert.equal(snap.metricSchemaVersion, 1);
+  assert.equal(snap.catalogVersion, catalog.version);
+  assert.equal(snap.complete, true);
+  assert.equal(snap.metrics.length, 35);
+  assert.deepEqual(snap.window, { label: "7d", start: START, end: NOW, sizeMs: WINDOW_MS, size: "7d" });
+  const m = byId(snap);
+
+  assert.equal(m.north_star_continuation_success_rate.value, null);
+  assert.equal(m.north_star_continuation_success_rate.dataQuality.status, "missing");
+  assert.ok(m.narrative_projection_lag_p95_seconds.value > 0);
+  assert.equal(m.narrative_projection_lag_p95_seconds.denominatorValue, 32);
+  assert.equal(m.stale_narrative_ratio.value, 0);
+  assert.equal(m.stale_narrative_ratio.denominatorValue, 30);
+
+  // memory/knowledge
+  assert.equal(m.memory_writeback_coverage_rate.value, 0.5);
+  assert.equal(m.memory_writeback_coverage_rate.numeratorValue, 1);
+  assert.equal(m.memory_writeback_coverage_rate.denominatorValue, 2);
+  assert.equal(m.memory_reuse_rate.value, 0.5);
+  assert.equal(m.memory_reuse_rate.dataQuality.status, "partial");
+  assert.equal(m.knowledge_citation_valid_rate.value, 0.666667);
+  assert.equal(m.knowledge_citation_valid_rate.numeratorValue, 2);
+  assert.equal(m.knowledge_citation_valid_rate.denominatorValue, 3);
+  assert.equal(m.memory_writeback_failure_rate.value, 0.5);
+
+  // decisions/approval
+  assert.equal(m.attention_queue_pending_count.value, 2);
+  assert.equal(m.overdue_decision_rate.value, 0.5);
+  assert.equal(m.decision_closeout_rate.value, 0.5);
+  assert.ok(m.pending_decision_age_p95_hours.value > 0);
+  assert.ok(m.decision_latency_p95_hours.value > 0);
+
+  // standards
+  assert.equal(m.standards_catalog_coverage_rate.value, 1);
+  assert.equal(m.unapproved_standard_effective_count.value, 0);
+  assert.ok(m.standard_revision_lead_time_p95_hours.value > 0);
+  assert.equal(m.standard_revision_lead_time_p95_hours.denominatorValue, 2);
+
+  // self-iteration / experience / guardrails
+  assert.equal(m.goal_round_verified_rate.value, 0.333333);
+  assert.equal(m.change_verified_rate.value, 0.5);
+  assert.equal(m.human_intervention_rate.value, 0.666667);
+  assert.equal(m.iteration_regression_rate.value, 0.5);
+  assert.equal(m.profile_adoption_rate.value, 0.5);
+  assert.equal(m.unread_age_p95_hours.value, 168);
+  assert.equal(m.cross_tenant_leak_incidents.value, 0);
+  assert.equal(m.metric_snapshot_completeness.value, 1);
+  assert.equal(snap.summary.total, 35);
+  assert.equal(snap.summary.missing, snap.metrics.filter((x) => x.value === null).length);
+  assert.equal(snap.summary.hasGuardrailBreach, false);
+  for (const row of snap.metrics) {
+    assert.equal(typeof row.definition, "string");
+    assert.ok(row.definition.length > 0);
+    assert.ok(row.sourceCounts && typeof row.sourceCounts === "object");
+  }
+});
+
+test("missing data is explicitly null, never zero; denominator 0 yields null", () => {
+  const empty = {
+    narratives: [],
+    events: [],
+    reads: [],
+    digests: [],
+    projectionRuns: [],
+    attentionItems: [],
+    standards: [],
+    standardVersions: [],
+    standardRevisions: [],
+    memoryJobs: [],
+    memoryEntries: [],
+    memoryRetrievals: [],
+    goalRounds: [],
+    workTasks: [],
+    tideChanges: [],
+    comparisons: [],
+    incidents: null,
+  };
+  const snap = buildMetricSnapshot({ catalog, dims: makeDims(), data: empty, now: NOW });
+  const m = byId(snap);
+  for (const id of [
+    "north_star_continuation_success_rate",
+    "context_pack_load_rate",
+    "standard_reference_resolution_rate",
+    "notification_ack_rate",
+    "noise_ratio",
+    "cost_per_verified_change_tokens",
+    "stale_narrative_ratio",
+    "memory_writeback_coverage_rate",
+    "memory_writeback_failure_rate",
+    "knowledge_citation_valid_rate",
+    "overdue_decision_rate",
+    "decision_closeout_rate",
+    "goal_round_verified_rate",
+    "change_verified_rate",
+    "iteration_regression_rate",
+    "profile_adoption_rate",
+    "unapproved_standard_effective_count",
+  ]) {
+    assert.equal(m[id].value, null, `${id} should be null on empty data, not 0`);
+    assert.equal(m[id].dataQuality.status, "missing", `${id} should be marked missing`);
+  }
+  assert.equal(m.attention_queue_pending_count.value, 0, "count gauge with loaded empty source is a genuine 0");
+  assert.equal(m.decision_latency_p95_hours.denominatorValue, 0);
+  assert.equal(m.decision_latency_p95_hours.value, null);
+  assert.equal(m.metric_snapshot_completeness.value, 1);
+  assert.equal(snap.complete, true);
+
+  // Null-out unavailable sources (null list) also stays null.
+  const withNulls = computeMetricRows({ catalog, dims: makeDims(), data: { narratives: null, events: null, memoryJobs: null }, now: NOW });
+  const nm = Object.fromEntries(withNulls.map((r) => [r.id, r]));
+  assert.equal(nm.narrative_projection_lag_p95_seconds.value, null);
+  assert.equal(nm.memory_writeback_failure_rate.value, null);
+  assert.equal(nm.metric_snapshot_completeness.value, 1);
+});
+
+test("snapshot for the same window is deterministic/idempotent and metric schema mismatch is rejected", () => {
+  const a = snapshot();
+  const b = snapshot();
+  assert.deepEqual(a.metrics, b.metrics);
+  assert.equal(a.cohortKey, b.cohortKey);
+  assert.equal(a.computedAt, b.computedAt);
+  assert.throws(() => makeDims({ metricSchemaVersion: 999 }), (e) => e instanceof CollabMetricsError && e.code === "COLLAB_METRICS_SCHEMA_MISMATCH");
+});
+
+test("generation compare: regression rules (guardrail, freshness, decision, trend, small sample)", () => {
+  const left = snapshot({ generation: "g1" });
+  const rightData = makeData({
+    standards: [
+      { id: "std.good", kind: "rule", status: "effective", activeVersion: "sha256:" + "a".repeat(16), owner: "owner", appliesTo: ["facet"], updatedAt: NOW - 1000 },
+      { id: "std.bad", kind: "rule", status: "effective", activeVersion: "sha256:" + "b".repeat(16), owner: "owner", appliesTo: ["facet"], updatedAt: NOW - 1000 },
+    ],
+    standardVersions: [
+      { standardId: "std.good", version: "sha256:" + "a".repeat(16), contentHash: "a".repeat(64), status: "effective", createdAt: START },
+      { standardId: "std.bad", version: "sha256:" + "b".repeat(16), contentHash: "b".repeat(64), status: "superseded", createdAt: START },
+    ],
+    events: Array.from({ length: 30 }, (_, i) => ({
+      narrativeId: `n${i}`,
+      seq: 1,
+      kind: "progress",
+      occurredAt: START + i * 1000,
+      createdAt: START + i * 1000 + 900_000,
+      topicSyncedAt: null,
+      meta: {},
+    })),
+    narratives: Array.from({ length: 30 }, (_, i) => ({
+      narrativeId: `n${i}`,
+      kind: "goal",
+      status: "active",
+      createdAt: START + 1000,
+      updatedAt: i < 10 ? START + 1000 : NOW - 1000,
+    })),
+    attentionItems: Array.from({ length: 30 }, (_, i) => ({
+      itemId: `p${i}`,
+      status: "pending",
+      createdAt: NOW - 2 * 3_600_000,
+      updatedAt: NOW - 2 * 3_600_000,
+      deadlineAt: NOW - 3_600_000,
+      decisionAt: null,
+      agentMessageId: null,
+    })),
+  });
+  const right = buildMetricSnapshot({ catalog, dims: makeDims({ generation: "g2" }), data: rightData, now: NOW, windowLabel: "7d" });
+  const comparison = compareMetricSnapshots({ left, right, catalog, mode: "generation", minSamples: 30 });
+  assert.equal(comparison.schema, "collab-metric-comparison/1");
+  assert.equal(comparison.mode, "generation");
+  assert.equal(comparison.metrics.length, 35);
+  assert.equal(comparison.summary.hasRegression, true);
+  assert.equal(comparison.summary.verdict, "regression");
+  const map = Object.fromEntries(comparison.metrics.map((m) => [m.id, m]));
+  assert.equal(map.unapproved_standard_effective_count.left, 0);
+  assert.equal(map.unapproved_standard_effective_count.right, 1);
+  assert.equal(map.unapproved_standard_effective_count.regressed, true);
+  assert.ok(map.unapproved_standard_effective_count.regressionRules.includes("guardrail_breach"));
+  assert.equal(map.narrative_projection_lag_p95_seconds.regressed, true);
+  assert.ok(map.narrative_projection_lag_p95_seconds.regressionRules.includes("freshness_or_decision_degradation"));
+  assert.equal(map.stale_narrative_ratio.regressed, true);
+  assert.ok(map.stale_narrative_ratio.regressionRules.includes("freshness_or_decision_degradation"));
+  assert.equal(map.overdue_decision_rate.regressed, true);
+  assert.ok(map.overdue_decision_rate.regressionRules.includes("freshness_or_decision_degradation"));
+  assert.equal(map.attention_queue_pending_count.left, 2);
+  assert.equal(map.attention_queue_pending_count.right, 30);
+  assert.equal(map.attention_queue_pending_count.trend, "worsened");
+  assert.equal(map.north_star_continuation_success_rate.delta, null);
+  assert.equal(map.north_star_continuation_success_rate.trend, "missing");
+  assert.ok(comparison.summary.regressionRules.includes("guardrail_breach"));
+
+  // Small sample: statistical degradation with <30 samples must NOT be marked regressed.
+  const smallLeft = buildMetricSnapshot({ catalog, dims: makeDims({ generation: "g1" }), data: makeData({ events: makeData().events.slice(0, 5) }), now: NOW });
+  const smallRight = buildMetricSnapshot({ catalog, dims: makeDims({ generation: "g2" }), data: makeData({ events: makeData().events.slice(0, 5).map((e) => ({ ...e, createdAt: e.occurredAt + 900_000 })) }), now: NOW });
+  const tinyCmp = compareMetricSnapshots({ left: smallLeft, right: smallRight, catalog, mode: "generation", minSamples: 30 });
+  const tiny = Object.fromEntries(tinyCmp.metrics.map((m) => [m.id, m]));
+  assert.equal(tiny.narrative_projection_lag_p95_seconds.smallSample, true);
+  assert.equal(tiny.narrative_projection_lag_p95_seconds.regressed, false);
+  assert.equal(tiny.narrative_projection_lag_p95_seconds.verdict, "no_verdict_small_sample");
+  assert.deepEqual(tiny.narrative_projection_lag_p95_seconds.regressionRules, []);
+});
+
+test("profile compare: same tenant+generation; generation compare rejects different profile/window/schema; cross-tenant rejected", () => {
+  const base = snapshot({ profileId: "ops-concise", profileVersion: "v2" });
+  const otherProfile = snapshot({ profileId: "exec-weekly", profileVersion: "v1" });
+  const cmp = compareMetricSnapshots({ left: base, right: otherProfile, catalog, mode: "profile" });
+  assert.equal(cmp.mode, "profile");
+  assert.equal(cmp.metrics.length, 35);
+  assert.equal(cmp.left.dimensions.profileId, "ops-concise");
+  assert.equal(cmp.right.dimensions.profileId, "exec-weekly");
+
+  assert.throws(
+    () => compareMetricSnapshots({ left: base, right: otherProfile, catalog, mode: "generation" }),
+    (e) => e.code === "COLLAB_METRICS_INVALID",
+  );
+  const otherGen = snapshot({ generation: "g2", profileId: "exec-weekly", profileVersion: "v1" });
+  assert.throws(
+    () => compareMetricSnapshots({ left: otherProfile, right: otherGen, catalog, mode: "profile" }),
+    (e) => e.code === "COLLAB_METRICS_INVALID",
+  );
+  const otherTenant = snapshot({ tenantId: "t2" });
+  assert.throws(
+    () => compareMetricSnapshots({ left: base, right: otherTenant, catalog, mode: "profile" }),
+    (e) => e.code === "COLLAB_METRICS_CROSS_TENANT",
+  );
+  // Window size must match.
+  const w = resolveWindowSpec({ window: "24h", now: NOW });
+  const shortSnap = buildMetricSnapshot({
+    catalog,
+    dims: buildMetricDimensions({ tenantId: "t1", generation: "g1", profileId: "ops-concise", profileVersion: "v2", windowStart: w.start, windowEnd: w.end }, catalog),
+    data: makeData(),
+    now: NOW,
+  });
+  assert.throws(
+    () => compareMetricSnapshots({ left: base, right: shortSnap, catalog, mode: "profile" }),
+    (e) => e.code === "COLLAB_METRICS_INVALID",
+  );
+
+  // Metric schema mismatch rejected unless explicitly allowed and annotated.
+  const mismatched = structuredClone(base);
+  mismatched.dimensions.metricSchemaVersion = 2;
+  assert.throws(
+    () => compareMetricSnapshots({ left: base, right: mismatched, catalog, mode: "profile" }),
+    (e) => e.code === "COLLAB_METRICS_SCHEMA_MISMATCH",
+  );
+  const allowed = compareMetricSnapshots({ left: base, right: mismatched, catalog, mode: "profile", allowSchemaMismatch: true });
+  assert.equal(allowed.schemaMismatch, true);
+  assert.match(allowed.schemaMismatchNote, /口径不同/);
+});

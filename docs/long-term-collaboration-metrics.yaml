@@ -4,7 +4,7 @@
 # 修改口径/分母/窗口/必填维度时：递增 version 与 metric_schema_version，并在 history 记账。
 
 schema: collab-metric-catalog/v1
-version: 3
+version: 4
 metric_schema_version: 1
 updated: 2026-12-26
 blueprint: long-term-collaboration
@@ -671,3 +671,6 @@ history:
   - version: 3
     date: 2026-12-26
     note: O6 facet-collab-memory 落地长期记忆/知识回写与检索：新增 collab_memory_jobs/entries/retrievals 账本与租户隔离检索审计，memory_writeback_coverage_rate、memory_reuse_rate、knowledge_citation_valid_rate、memory_writeback_failure_rate 由 planned 标 partial（原始数据已可查，跨窗口快照与自动汇总待 O7）；未改既有指标公式与分母口径。
+  - version: 4
+    date: 2026-12-26
+    note: O7 facet-collab-metrics 落地指标计算/快照/对比/看板实现（collab-metric-snapshot/1，metric_schema_version 仍为 1）：35 指标按目录口径从真实 PG 源计算，缺数据源显式 null（不伪造 0），分母 0 为 null；observability.html 与 /work-narratives 接入指标面板与口径/缺失/回退展示。未改既有指标公式、分母、窗口或必填维度。

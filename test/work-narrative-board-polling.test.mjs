@@ -25,3 +25,10 @@ test("work-narratives board polls projection status and refreshes automatically"
   assert.match(html, /stale/, "status bar highlights stale projection");
   assert.match(html, /loadProjection\(\)/, "loadProjection wired into init/syncAll/autoRefresh");
 });
+
+test("work-narratives board exposes profile freshness and links to the collaboration metrics panel", () => {
+  assert.match(html, /id="profile-freshness"/, "profile freshness slo badge exists");
+  assert.match(html, /id="profile-pending-count"/, "pending attention count wired in header");
+  assert.match(html, /新鲜度 SLO 5 分钟/, "freshness SLO 300s shown in plain language");
+  assert.match(html, /id="link-metrics"[\s\S]{0,120}\/observability.html#collab-metrics/, "drill-down link to observability metrics panel");
+});

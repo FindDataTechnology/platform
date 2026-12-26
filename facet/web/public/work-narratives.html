@@ -213,6 +213,7 @@
     <button class="btn" id="btn-refresh" title="重新读取叙事列表">刷新</button>
     <button class="btn primary" id="btn-sync" title="从 Goal Loop、Tide、Facet work、fleet 值守同步并关联智语话题">同步来源</button>
     <a class="btn" id="link-weekly" href="/api/work-narratives/digest.md?since=7d&kind=weekly" target="_blank" rel="noopener">近 7 天周报</a>
+    <a class="btn" id="link-metrics" href="/observability.html#collab-metrics" title="查看长期协作指标、世代/profile 对比与回退标记">长期协作指标 →</a>
     <button class="btn" id="btn-weekly" title="为窗口内有事件的叙事生成并保存周报摘要">生成周报摘要</button>
     <div class="proj-bar" id="proj-status"><span class="proj-dot"></span><span>自动投影状态加载中…</span></div>
   </header>
@@ -220,6 +221,7 @@
     <span class="profile-pill" id="profile-pill">交互 profile</span>
     <strong id="profile-banner">profile 解析中…</strong>
     <span class="profile-fallback" id="profile-fallback" hidden></span>
+    <span class="profile-pill" id="profile-freshness" title="长期协作新鲜度 SLO 与待拍板队列可下钻指标面板">新鲜度 SLO 5 分钟 · 待拍板 <b id="profile-pending-count">—</b></span>
     <span class="grow"></span>
     <label for="profile-select" id="profile-select-label">切换交互 profile</label>
     <select id="profile-select" aria-label="切换交互 profile"><option value="__default__">系统默认（system-default@v1）</option></select>
@@ -956,6 +958,8 @@
       }
       const tabCount = $("tab-att-count");
       if (tabCount) tabCount.textContent = String(pending);
+      const pendingPill = $("profile-pending-count");
+      if (pendingPill) pendingPill.textContent = String(pending);
     }
     function renderAttentionList() {
       const a = state.attention;
@@ -1218,6 +1222,18 @@
       const id = decodeURIComponent(location.hash.replace(/^#/, ""));
       if (id && id !== state.selectedId) selectNarrative(id);
     });
+    async function refreshPendingBadge() {
+      try {
+        const q = new URLSearchParams(attentionQuery().replace(/^\?/, ""));
+        q.set("limit", "1");
+        const data = await api(`/api/collab/attention?${q.toString()}`);
+        const pending = data.counts?.pending ?? data.total ?? 0;
+        const tabCount = $("tab-att-count");
+        if (tabCount) tabCount.textContent = String(pending);
+        const pendingPill = $("profile-pending-count");
+        if (pendingPill) pendingPill.textContent = String(pending);
+      } catch { /* header badge is best-effort; list view surfaces full errors */ }
+    }
     async function autoRefresh() {
       if (document.hidden || state.polling) return;
       state.polling = true;
@@ -1226,6 +1242,7 @@
         else {
           await loadList();
           if (state.selectedId && state.detail) await refreshDetail();
+          await refreshPendingBadge();
         }
         await loadProjection();
       } catch { /* transient polling errors are surfaced by loadList/loadProjection */ }
@@ -1239,6 +1256,7 @@
       const hashId = decodeURIComponent(location.hash.replace(/^#/, ""));
       const queryNarrative = params.get("narrative") || "";
       await loadProfile();
+      await refreshPendingBadge();
       const requestedView = params.get("view");
       const profileDefaultView = state.profileResolved && state.profileResolved.config && state.profileResolved.config.board ? state.profileResolved.config.board.defaultView : "narratives";
       const initialView = (requestedView || profileDefaultView) === "attention" ? "attention" : "narratives";

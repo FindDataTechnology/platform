@@ -63,3 +63,31 @@ test("observability.html has the Goal Loop panel wired to /api/goal/loops with e
   assert.match(HTML, /ex\.ciVerify/);
   assert.match(HTML, /g\.pauseReason/);
 });
+
+test("observability.html has the long-term collaboration metrics panel with snapshot + compare + honest nulls/errors", () => {
+  assert.match(HTML, /<h2>长期协作指标 /);
+  for (const id of [
+    "collab-metrics", "cm-schema", "cm-catalog", "cm-complete", "cm-missing",
+    "cm-tenant", "cm-window", "cm-generation", "cm-profile", "cm-harness", "cm-role", "cm-cohort",
+    "cmCards", "cmFamilies", "cmTable", "cmErr",
+    "cm-compare-mode", "cm-left", "cm-right", "cm-reg-count", "cmCompareCards", "cmCompareTable", "cmCompareErr",
+  ]) {
+    assert.ok(HTML.includes(`id="${id}"`), `missing #${id}`);
+  }
+  assert.match(HTML, /fetch\("api\/collab-metrics\?" \+ qs\.toString\(\), \{ cache: "no-store" \}\)/);
+  assert.match(HTML, /fetch\("api\/collab-metrics\/compare\?" \+ qs\.toString\(\), \{ cache: "no-store" \}\)/);
+  assert.match(HTML, /fetch\("api\/collab-metrics\/cohorts\?tenant="/);
+  assert.match(HTML, /async function refreshCollabMetrics\(\)/);
+  assert.match(HTML, /async function refreshCollabCohorts\(\)/);
+  assert.match(HTML, /async function refreshCollabCompare\(\)/);
+  assert.match(HTML, /refreshNarratives\(\), refreshCollabMetrics\(\)/);
+  assert.match(HTML, /setInterval\(refreshCollabMetrics, 60000\)/);
+  // errors are explicit, never rendered as zero-valued metrics
+  assert.match(HTML, /读取 \/api\/collab-metrics 失败：/);
+  assert.match(HTML, /读取 \/api\/collab-metrics\/compare 失败：/);
+  assert.match(HTML, /口径不同：/);
+  // missing values render as em-dash
+  assert.match(HTML, /<span class="nullval">—<\/span>/);
+  assert.match(HTML, /北极星接力成功率/);
+  assert.match(HTML, /护栏告警/);
+});

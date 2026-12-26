@@ -250,6 +250,15 @@ async function proxyKernelRoute(req, res) {
   await kernelProxyModule.proxyKernel(req, res);
 }
 
+// Same lazy-import shape for the unified workbench page: the offline read face
+// (`/bench/status`, `/bench/assets`) still loads zero extra modules, and the
+// workbench page itself is only read from disk on an actual page request.
+let workbenchPageModule = null;
+async function serveWorkbenchRoute(req, res) {
+  if (!workbenchPageModule) workbenchPageModule = await import("./workbench-page.mjs");
+  workbenchPageModule.serveWorkbench(req, res);
+}
+
 export const plugin = {
   // Plugin id — the route namespace `/bench/`. The pack id (`bench` too) is a
   // separate name; here they happen to coincide.
@@ -280,6 +289,21 @@ export const plugin = {
           respond(res, 200, body);
         } catch (err) {
           respond(res, 500, { error: `bench assets unreadable: ${err?.message ?? err}` });
+        }
+      },
+    },
+    {
+      // Unified workbench entry inside FACET: same-origin page reading the
+      // kernel through `/bench/kernel/*` and the offline asset ledger. Requires
+      // a FACET identity (`req.facetUser`); never renders for anonymous callers.
+      method: "GET",
+      path: "/bench/workbench",
+      handler: async (req, res) => {
+        try {
+          await serveWorkbenchRoute(req, res);
+        } catch (err) {
+          if (!res.headersSent) respond(res, 500, { error: `bench workbench failed: ${err?.message ?? err}` });
+          else if (!res.writableEnded) res.destroy();
         }
       },
     },
