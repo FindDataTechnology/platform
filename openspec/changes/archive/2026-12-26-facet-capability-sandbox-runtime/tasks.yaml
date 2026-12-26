@@ -1,0 +1,56 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-capability-sandbox-runtime
+    files:
+      - packages/facet-kernel/src/capability-assembly.js
+      - lib/capability-ledger.js
+      - lib/capability-runtime.js
+    acceptance:
+      - id: capability-runtime-unit-green
+        kind: command-succeeds
+        command: node --test test/capability-runtime.test.mjs
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-capability-sandbox-runtime
+    files:
+      - lib/harness-layer-store.js
+      - facet/harness-routes.js
+      - facet/cli/spec-commands.mjs
+      - facet/web/public/observability.html
+    acceptance:
+      - id: capability-runtime-pg-surface-green
+        kind: command-succeeds
+        command: node --test test/harness-runtime-pg.test.mjs facet/observability-html.test.mjs
+    cls: codeable
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-capability-sandbox-runtime
+    files:
+      - agent-runner/harness/acp.js
+      - lib/goal-loop-work-adapter.js
+      - facet/cli/work-session.mjs
+      - packages/facet-kernel/src/work.js
+    acceptance:
+      - id: acp-session-continuity-green
+        kind: command-succeeds
+        command: node --test test/acp-session-continuity.test.mjs test/facet-goal-loop-drive-pg.test.mjs
+    cls: codeable
+  - id: "2.2"
+    kind: docs
+    role: tide-implementer
+    change: facet-capability-sandbox-runtime
+    files:
+      - docs/capability-runtime.md
+      - product-blueprints/long-term-collaboration.yaml
+      - openspec/changes/archive/2026-12-26-facet-capability-sandbox-runtime/harness-contract.yaml
+      - openspec/changes/archive/2026-12-26-facet-capability-sandbox-runtime/acceptance.yaml
+    acceptance:
+      - id: runtime-contract-audit-green
+        kind: command-succeeds
+        command: node scripts/tide-audit-contract.mjs --blueprint long-term-collaboration --ledger --strict
+    cls: codeable

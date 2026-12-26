@@ -19,6 +19,9 @@
 //   facet spec interaction list [--change <id>] [--narrative <id>] [--status open]
 //   facet spec interaction post --file <interaction.json>
 //   facet spec interaction ack --id <interactionId> [--by <agent>] [--status acked]
+//   facet spec runtime assemble --file <assembly-input.json> [--tenant <id>] [--project <id>]
+//   facet spec runtime list [--goal <text>] [--session-key <key>] [--limit N]
+//   facet spec runtime show --id <assemblyId> [--verify]
 //
 // Output: one JSON document per call (or markdown when --format md).
 // PG-only: shared 5432 instance, FACET_NARRATIVE_DATABASE_URL / TIDE_PG_*.
@@ -36,9 +39,14 @@ import {
 } from "../../lib/perspective-ledger.js";
 import { summarizeBoardContract } from "../../lib/harness-contract.js";
 import { auditContractRepo } from "../../scripts/lib/harness-contract-repo.js";
+import {
+  buildRuntimeAssembly,
+  verifyRuntimeAssembly,
+  runtimeAssemblySummary,
+} from "../../lib/capability-runtime.js";
 
 export const SPEC_USAGE = [
-  "usage: facet spec <contract|capability|memory|perspective|interaction> [subcommand] [options]",
+  "usage: facet spec <contract|capability|memory|perspective|interaction|runtime> [subcommand] [options]",
   "",
   "  contract [--ledger|--static] [--blueprint <id>] [--strict]",
   "  capability list [--status draft|ready|deprecated] [--kind <kind>]",
@@ -58,6 +66,9 @@ export const SPEC_USAGE = [
   "  interaction list [--change <id>] [--narrative <id>] [--status open]",
   "  interaction post --file <interaction.json>",
   "  interaction ack --id <interactionId> [--by <agent>]",
+  "  runtime assemble --file <assembly-input.json>   (capability 持久层 + memory 持久层 → 运行时沙箱装配)",
+  "  runtime list [--goal <text>] [--session-key <key>] [--limit N]",
+  "  runtime show --id <assemblyId> [--verify]",
   "",
   "common options: --tenant <id>  --project <id>  --scope <scope>  --url <postgres-url>  --format json|md",
 ].join("\n");
@@ -434,6 +445,62 @@ async function cmdInteraction(flags, positional) {
   throw Object.assign(new Error(`未知 interaction 子命令：${sub}`), { code: "USAGE" });
 }
 
+async function cmdRuntime(flags, rest) {
+  const sub = rest[0] ?? "list";
+  if (sub === "assemble") {
+    if (!flags.file) throw Object.assign(new Error("runtime assemble 需要 --file <assembly-input.json>"), { code: "USAGE" });
+    const raw = readJsonFile(flags.file);
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw Object.assign(new Error("assembly input must be a JSON object"), { code: "USAGE" });
+    const tenantId = String(flags.tenant ?? raw.tenantId ?? "default").trim() || "default";
+    const projectId = String(flags.project ?? raw.projectId ?? "default").trim() || "default";
+    const assembly = buildRuntimeAssembly({
+      goal: flags.goal ?? raw.goal,
+      role: raw.role ?? null,
+      capabilitySet: raw.capabilitySet ?? raw.capability_set ?? null,
+      catalog: Array.isArray(raw.catalog) ? raw.catalog : null,
+      memory: raw.memory ?? null,
+      memoryPack: raw.memoryPack ?? raw.memory_pack ?? null,
+      permissions: Array.isArray(raw.permissions) ? raw.permissions : [],
+      sandbox: raw.sandbox && typeof raw.sandbox === "object" ? raw.sandbox : {},
+      session: raw.session && typeof raw.session === "object" ? raw.session : {},
+      tenantId,
+      projectId,
+      taskId: raw.taskId ?? raw.task_id ?? null,
+      changeId: raw.changeId ?? raw.change_id ?? null,
+    });
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const saved = await store.saveRuntimeAssembly(assembly, { tenantId, projectId });
+      out({ ok: true, schema: "harness-layer-cli/1", assembly: saved, summary: runtimeAssemblySummary(saved), verification: verifyRuntimeAssembly(saved) });
+      return 0;
+    });
+  }
+  if (sub === "list") {
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const rows = await store.listRuntimeAssemblies({
+        tenantId: flags.tenant ?? null,
+        projectId: flags.project ?? null,
+        goal: flags.goal ?? null,
+        sessionKey: flags.sessionKey ?? flags["session-key"] ?? null,
+        limit: Number(flags.limit ?? 50),
+      });
+      const assemblies = rows.map((row) => ({ ...runtimeAssemblySummary(row), tenantId: row.tenantId, projectId: row.projectId, createdAt: row.createdAt ?? null }));
+      out({ ok: true, schema: "harness-layer-cli/1", count: assemblies.length, assemblies });
+      return 0;
+    });
+  }
+  if (sub === "show") {
+    const id = flags.id;
+    if (!id) throw Object.assign(new Error("runtime show 需要 --id <assemblyId>"), { code: "USAGE" });
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const assembly = await store.getRuntimeAssembly(id, { tenantId: flags.tenant ?? null, projectId: flags.project ?? null });
+      if (!assembly) throw Object.assign(new Error(`runtime assembly 不存在：${id}`), { code: "RUNTIME_ASSEMBLY_NOT_FOUND" });
+      out({ ok: true, schema: "harness-layer-cli/1", assembly, summary: runtimeAssemblySummary(assembly), verification: verifyRuntimeAssembly(assembly) });
+      return 0;
+    });
+  }
+  throw Object.assign(new Error(`未知 runtime 子命令：${sub}`), { code: "USAGE" });
+}
+
 export async function specMain(argv = []) {
   let parsed;
   try {
@@ -457,6 +524,7 @@ export async function specMain(argv = []) {
     else if (group === "memory") code = await cmdMemory(flags, rest);
     else if (group === "perspective") code = await cmdPerspective(flags);
     else if (group === "interaction") code = await cmdInteraction(flags, rest);
+    else if (group === "runtime") code = await cmdRuntime(flags, rest);
     else throw Object.assign(new Error(`未知 spec 子命令组：${group}`), { code: "USAGE" });
     return code;
   } catch (err) {

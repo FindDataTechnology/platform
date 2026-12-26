@@ -1,0 +1,85 @@
+schema: harness-contract/1
+stories:
+  - us-collab-capability-runtime
+  - us-collab-acp-session-continuity
+capabilities:
+  - id: cap.capability-runtime-assembly
+    mode: new
+    ref: lib/capability-runtime.js
+    tests:
+      - test/capability-runtime.test.mjs
+  - id: cap.capability-runtime-store
+    mode: new
+    ref: lib/harness-layer-store.js#harness_runtime_assemblies
+    tests:
+      - test/harness-runtime-pg.test.mjs
+  - id: cap.capability-runtime-surface
+    mode: new
+    ref: facet/harness-routes.js + facet/cli/spec-commands.mjs + facet/web/public/observability.html
+    tests:
+      - test/harness-runtime-pg.test.mjs
+      - facet/observability-html.test.mjs
+  - id: cap.acp-session-load-resume
+    mode: new
+    ref: agent-runner/harness/acp.js#load-first-resume
+    tests:
+      - test/acp-session-continuity.test.mjs
+      - agent-runner/test/flotilla-acp-lane.test.mjs
+  - id: cap.resumable-work-executor
+    mode: new
+    ref: packages/facet-kernel/src/work.js#createSessionHarnessExecutor + facet/cli/work-session.mjs + lib/goal-loop-work-adapter.js
+    tests:
+      - test/acp-session-continuity.test.mjs
+      - test/facet-goal-loop-drive-pg.test.mjs
+legacy:
+  - id: legacy-capability-assembly
+    path: packages/facet-kernel/src/capability-assembly.js
+    adapter: 保留既有 skill/mcp/knowledge/tool 声明与 capability-set/1 校验，新增 api/rbac 与可选 binding 作为向后兼容扩展
+    characterization: test/capability-runtime.test.mjs
+  - id: legacy-acp-adapter
+    path: agent-runner/harness/acp.js
+    adapter: 恢复顺序改为 load→resume→new；保留既有 session/new、flotilla journal、会话索引与 resumed 语义
+    characterization: agent-runner/test/flotilla-acp-lane.test.mjs
+  - id: legacy-session-executor
+    path: packages/facet-kernel/src/work.js
+    adapter: 保留 createSessionHarnessExecutor 与 legacy createHarnessExecutor 接口，仅在可重试失败时按策略重开同一 sessionId 并补全 attemptHistory
+    characterization: test/acp-session-continuity.test.mjs
+  - id: legacy-goal-work-card
+    path: lib/goal-loop-work-adapter.js
+    adapter: 保留 goal round work card 既有字段/能力集/叙事上下文，只追加以 goal 为粒度的 sessionKey/harnessRetry/runtimeAssembly
+    characterization: test/facet-goal-loop-drive-pg.test.mjs
+  - id: legacy-work-session-id
+    path: facet/cli/work-session.mjs
+    adapter: 保留既有人格/能力集/记忆上下文注入顺序；稳定 sessionId 仅由 goal sessionKey+harness 决定，并追加 runtime-assembly Markdown 段
+    characterization: test/acp-session-continuity.test.mjs
+  - id: legacy-observability-harness
+    path: facet/web/public/observability.html
+    adapter: 保留既有 #harness-layer 契约/能力/记忆/交互面板，只追加运行装配 pill/卡片/表格
+    characterization: facet/observability-html.test.mjs
+boundaries_acknowledged: true
+invariants:
+  - id: inv-capability-kinds-unified
+    text: skills/MCP/API/RBAC/知识库/工具均作为统一 capability kind 声明并可携带 binding，不再按类型另建平行注册体系
+    verified_by: test/capability-runtime.test.mjs
+  - id: inv-persistent-vs-ephemeral
+    text: 运行时装配必须显式区分 persistentLayers.capability/memory 与 runtime.mode=ephemeral-sandbox，禁止把沙箱进程状态写成持久层
+    verified_by: test/capability-runtime.test.mjs
+  - id: inv-runtime-assembly-deterministic
+    text: 同 capability-set 与记忆层输入生成相同 assemblyId/digest；篡改装配或跨 goal 快照必须拒绝
+    verified_by: test/capability-runtime.test.mjs
+  - id: inv-runtime-assembly-fail-closed
+    text: 缺 capability-set、权限不足、非法 binding 或目标不一致必须拒绝装配
+    verified_by: test/capability-runtime.test.mjs
+  - id: inv-acp-resume-load-first
+    text: 恢复必须优先调用 session/load，仅当 agent 不支持或失败才尝试 session/resume，二者都失败才回落 session/new（flotilla 例外报错）
+    verified_by: test/acp-session-continuity.test.mjs
+  - id: inv-stable-goal-session
+    text: 同一 goal 跨 work card、轮次与进程使用同一 sessionKey 与 worker sessionId，禁止每轮生成随机会话 ID
+    verified_by: test/acp-session-continuity.test.mjs + test/facet-goal-loop-drive-pg.test.mjs
+  - id: inv-retry-same-session
+    text: 可重试失败后的每次重试必须重新打开同一 sessionId 并通过 agent-side 会话恢复保留原始上下文；每次 attempt 记入 attemptHistory，成功恢复条目 recovered=true
+    verified_by: test/acp-session-continuity.test.mjs
+  - id: inv-retry-fail-closed
+    text: 不可重试错误必须立即返回失败，不得消耗重试或更换会话
+    verified_by: test/acp-session-continuity.test.mjs
+non_goals_acknowledged: true

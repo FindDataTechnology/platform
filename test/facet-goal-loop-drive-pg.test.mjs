@@ -193,6 +193,14 @@ test("goal work adapter: config precedence, capability-set snapshot and card sha
   assert.equal(card.capabilitySet.schema, "capability-set/1");
   assert.equal(typeof card.capabilitySet.digest, "string");
   assert.ok(Array.isArray(card.capabilitySet.selected));
+  assert.equal(card.input.sessionKey, "goal:g-card");
+  assert.deepEqual(card.input.harnessRetry, { maxAttempts: 7, baseDelayMs: 1000, maxDelayMs: 30000 });
+  assert.equal(card.input.runtimeAssembly.schema, "runtime-assembly/1");
+  assert.equal(card.input.runtimeAssembly.runtime.mode, "ephemeral-sandbox");
+  assert.equal(card.input.runtimeAssembly.runtime.session.key, "goal:g-card");
+  assert.equal(card.input.runtimeAssembly.runtime.session.resumable, true);
+  assert.equal(card.input.runtimeAssembly.persistentLayers.capability.persistent, true);
+  assert.equal(card.input.runtimeAssembly.persistentLayers.memory.persistent, true);
   // Without a packs dir the card is still valid, just carried without a snapshot.
   const noPacks = buildGoalRoundWorkCard({ goal, round, config: { ...config, packsDir: path.join(repo, "missing"), packsDirExists: false }, now: T0 });
   assert.equal(noPacks.capabilitySet, undefined);

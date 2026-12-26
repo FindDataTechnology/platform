@@ -738,29 +738,42 @@ export class AcpHarnessAdapter {
       );
     }
     if (this.#loadSession && persistedId) {
-      try {
-        // resume with mcpServers (resend-mcp-servers-on-acp-resume): the
-        // protocol allows mcpServers on resume (zResumeSessionRequest has
-        // mcpServers?), so the resumed session gets the CURRENT generation's
-        // MCP rows, not the stale ones from the previous process.
-        await this.#request("session/resume", { sessionId: persistedId, cwd, mcpServers });
+      // Standard ACP names the reattach method `session/load`; older bridges
+      // (claude-code-acp) expose `session/resume`. Try the standard method
+      // first and fall back to the legacy one so a real agent that advertises
+      // loadSession (doubao 2.41.1 verified) actually resumes its transcript
+      // instead of failing with -32601 and silently starting a new session.
+      // mcpServers is resent either way so the resumed session gets the
+      // CURRENT generation's MCP rows, not the stale ones from the old process.
+      let resumeError = null;
+      let resumeMethod = null;
+      for (const method of ["session/load", "session/resume"]) {
+        try {
+          await this.#request(method, { sessionId: persistedId, cwd, mcpServers });
+          resumeMethod = method;
+          break;
+        } catch (err) {
+          resumeError = err;
+        }
+      }
+      if (resumeMethod) {
         const rec = { acpSessionId: persistedId, model: null, mcpServersSnapshot: mcpServers, cwd, resumed: "resume" };
         this.#sessions.set(sessionId, rec);
         // Record in global transcript index
         recordTranscript(sessionId, cwd, persistedId);
         return rec;
-      } catch (err) {
-        if (this.#sessionJournal) {
-          // Flotilla lane: a resume failure is FINAL. Falling through to
-          // session/new would hand back a different conversation under the same
-          // task address — the one outcome the spec forbids.
-          throw new SessionResumeRequiredError(
-            `resume of ACP session ${persistedId} failed on the flotilla lane: ${err?.message || err}`,
-            { sessionId, reason: "resume_rejected", cause: err, detail: { acpSessionId: persistedId } },
-          );
-        }
-        this.log.warn?.(`[acp] resume ${persistedId} failed, falling back to new: ${err?.message || err}`);
       }
+      const err = resumeError;
+      if (this.#sessionJournal) {
+        // Flotilla lane: a resume failure is FINAL. Falling through to
+        // session/new would hand back a different conversation under the same
+        // task address — the one outcome the spec forbids.
+        throw new SessionResumeRequiredError(
+          `resume of ACP session ${persistedId} failed on the flotilla lane: ${err?.message || err}`,
+          { sessionId, reason: "resume_rejected", cause: err, detail: { acpSessionId: persistedId } },
+        );
+      }
+      this.log.warn?.(`[acp] resume ${persistedId} failed, falling back to new: ${err?.message || err}`);
     }
     // mcpServers is an ARRAY on the ACP wire (schema.json: items → McpServer;
     // SDK 0.14+). The dsh-era object-map shape came from contract ⑬'s dsh ACP

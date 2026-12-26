@@ -124,11 +124,12 @@ test("observability.html has the Spec-Driven Harness layer panel wired to /api/h
   assert.match(HTML, /<h2>规范驱动 Harness 层 /);
   for (const id of [
     "hl-contract-stories", "hl-open-failures", "hl-ready-caps", "hl-hygiene", "hl-recall", "hl-interactions",
-    "harnessCards", "harnessContractTable", "harnessCapsTable", "harnessMemoryTable", "harnessInteractionsTable", "harnesserr",
+    "harnessCards", "harnessContractTable", "harnessCapsTable", "harnessMemoryTable", "harnessInteractionsTable", "harnessRuntimeTable", "hl-runtime-assemblies", "harnesserr",
   ]) {
     assert.ok(HTML.includes(`id="${id}"`), `missing #${id}`);
   }
-  assert.match(HTML, /fetch\("api\/harness\/overview", \{ cache: "no-store" \}\)/);
+  assert.match(HTML, /fetch\(harnessOverviewUrl, \{ cache: "no-store" \}\)/);
+  assert.match(HTML, /api\/harness\/overview\?projectId=/);
   assert.match(HTML, /async function refreshHarnessLayer\(\)/);
   assert.match(HTML, /refreshBddCoverage\(\), refreshHarnessLayer\(\)/);
   assert.match(HTML, /setInterval\(refreshHarnessLayer, 60000\)/);

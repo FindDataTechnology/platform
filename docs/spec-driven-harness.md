@@ -126,3 +126,6 @@ non_goals_acknowledged: true
 - `node scripts/tide-audit-contract.mjs --blueprint long-term-collaboration --ledger --strict` → `ok=true`，`contractStories=4`、`requiredCapabilitiesDistinct=11`、`legacyTouchpoints=6`、`invariants=11`、`changesWithContract=2`、`openGateFailures=0`、`archivedDebt=0`（归档前 openChanges=2；两个 change 已 `openspec archive` 归档后 openChanges=0），`PG ledger ready=11`，退出码 0。
 - `node scripts/seed-harness-capabilities.mjs --tenant default --json` → `ready=11`、`total=11`、`reuseEvents=11`、`reuseRate=1`。
 - 运行树 `paas-tide-local-wt` 已同步并重启 broker（3155）；真实 `GET /api/harness/overview` 返回：`contractStories=4`、`openFailures=0`、`capabilities ready=11/11 reuseRate=1`、`memory hygiene=1 / active=2 / receiptCoverage=1`、`cross-harness consistent=true`、`interactions total=2 open=1`；`observability.html#harness-layer` 由 Playwright 真实渲染无 JS 错误，截图见交付 `harness-layer-board.png`（契约故事 4 / open 契约失败 0 / ready 能力 11 / 能力复用 100% / 记忆卫生 100% / 写回回执覆盖 100% / 跨 harness 一致 / 待处理交互 1）。
+## 相关
+
+- 统一 capability 与运行时沙箱装配、可恢复 ACP 会话：`docs/capability-runtime.md`（`runtime-assembly/1`、`facet spec runtime`、`harness_runtime_assemblies`）。

@@ -34,7 +34,7 @@
 import { createHash } from "node:crypto";
 
 export const CAPABILITY_SET_SCHEMA = "capability-set/1";
-export const CAPABILITY_KINDS = Object.freeze(["skill", "mcp", "knowledge", "tool"]);
+export const CAPABILITY_KINDS = Object.freeze(["skill", "mcp", "knowledge", "tool", "api", "rbac"]);
 export const CAPABILITY_DECL_ID_RE = /^[a-z0-9][a-z0-9:._-]{0,79}$/;
 export const CAPABILITY_DECL_KEYS = Object.freeze([
   "id",
@@ -48,6 +48,7 @@ export const CAPABILITY_DECL_KEYS = Object.freeze([
   "permissions",
   "verifiers",
   "roles",
+  "binding",
 ]);
 export const CAPABILITY_LIMITS = Object.freeze({
   maxDeclarations: 64,
@@ -178,6 +179,11 @@ export function validateCapabilityDeclarations(list, { manifest = null } = {}) {
     normalizeTerms(decl.permissions, { field: "permissions", entry, errors });
     normalizeTerms(decl.verifiers, { field: "verifiers", entry, errors });
     normalizeTerms(decl.roles, { field: "roles", entry, errors });
+    if (decl.binding !== undefined) {
+      if (!isPlainObject(decl.binding) || Object.keys(decl.binding).length > 16) {
+        pushError(errors, `${entry}.binding must be an object with at most 16 keys (api endpoint / rbac resource descriptor)`, `${entry}.binding`, "capability_binding_invalid");
+      }
+    }
     const requires = normalizeTerms(decl.requires, { field: "requires", entry, errors });
     for (const req of requires) {
       if (typeof decl.id === "string" && req === decl.id) {
@@ -245,6 +251,7 @@ export function capabilityAtomsFromManifest(manifest, { packId = null } = {}) {
       permissions: Array.isArray(decl.permissions) ? decl.permissions.map((s) => String(s).trim()).filter(Boolean) : [],
       verifiers: Array.isArray(decl.verifiers) ? decl.verifiers.map((s) => String(s).trim()).filter(Boolean) : [],
       roles: Array.isArray(decl.roles) ? decl.roles.map((s) => String(s).trim()).filter(Boolean) : [],
+      binding: isPlainObject(decl.binding) ? decl.binding : null,
       origin: "declared",
     });
     usedLocalIds.add(localId);
@@ -469,6 +476,7 @@ function normalizeCatalogAtoms(catalog) {
       permissions: Array.isArray(raw.permissions) ? raw.permissions.map(String) : [],
       verifiers: Array.isArray(raw.verifiers) ? raw.verifiers.map(String) : [],
       roles: Array.isArray(raw.roles) ? raw.roles.map(String) : [],
+      binding: isPlainObject(raw.binding) ? raw.binding : null,
       origin: raw.origin === "derived" ? "derived" : "declared",
     });
   }

@@ -20,7 +20,7 @@
 # 每条故事保持 status=ready 且暂不挂 change，Goal Loop 扫描即可作为自迭代候选。
 
 schema: product-blueprint/v1
-version: 13
+version: 14
 updated: 2026-12-26
 
 vision: >-
@@ -568,6 +568,113 @@ user_stories:
         when: 运行 node --test test/harness-routes-pg.test.mjs test/harness-spec-cli.test.mjs，并访问 observability.html#harness-layer
         then: 未认证 401、跨租户 403；overview 聚合契约/能力/记忆健康/跨 harness 召回与交互计数；context-pack 支持 JSON 与 Markdown；capabilities/memory/interactions/perspective 读写接口与 CLI 返回真实持久化结果；看板展示契约、能力账本、记忆卫生、跨 harness 一致性与多视角面板且读不到时显式报错
 
+  - id: us-collab-capability-runtime
+    title: 能力与记忆持久化，运行时沙箱按 capability-set 临时装配
+    as_a: r-agent
+    i_want: 把 skills、MCP、API、RBAC、知识库、工具等统一为 capability（可带 binding 元数据），能力层与记忆层作为持久化层保存，每次智能体运行时按 capability-set 确定性装配出 runtime-assembly/1 的临时沙箱环境并可审计、可持久查询
+    so_that: 构建智能体或新能力时不再把工具/权限/记忆硬编码进运行时，持久层可持续沉淀与复用，沙箱运行态可销毁重建而不丢能力与记忆，保持灵活性与可持续迭代
+    status: ready
+    roles:
+      - r-agent
+      - r-operator
+      - r-enterprise-admin
+    harness_contract:
+      required_capabilities:
+        - cap.capability-runtime-assembly
+        - cap.capability-runtime-store
+        - cap.capability-runtime-surface
+      boundaries:
+        - 能力层（skill/mcp/knowledge/tool/api/rbac）与记忆层是持久层；智能体运行时是 runtime.mode=ephemeral-sandbox 的临时装配，不得把临时进程状态写成持久资产
+        - api/rbac 等能力声明可携带 binding（对象、最多 16 键）；缺少所需权限或 binding 非法时装配必须 fail-closed
+        - 复用共享 PostgreSQL facet 库逻辑隔离，不新增 SQLite 或独立数据库实例
+      legacy_touchpoints:
+        - id: legacy-capability-assembly
+          path: packages/facet-kernel/src/capability-assembly.js
+          risk: 既有 skill/mcp/knowledge/tool 能力集与 capability-set/1 快照校验不能回归，api/rbac 与 binding 必须为可选扩展
+        - id: legacy-goal-work-card
+          path: lib/goal-loop-work-adapter.js
+          risk: 既有 goal round work card 字段、能力集与叙事上下文保持兼容，只追加 sessionKey/harnessRetry/runtimeAssembly
+        - id: legacy-observability-harness
+          path: facet/web/public/observability.html
+          risk: 既有 #harness-layer 面板读面保留，只追加运行装配 pill/卡片/表格
+      invariants:
+        - id: inv-capability-kinds-unified
+          text: skills/MCP/API/RBAC/知识库/工具均作为统一 capability kind 声明并可携带 binding，不再按类型另建平行注册体系
+        - id: inv-persistent-vs-ephemeral
+          text: 运行时装配必须显式区分 persistentLayers.capability/memory 与 runtime.mode=ephemeral-sandbox，禁止把沙箱进程状态写成持久层
+        - id: inv-runtime-assembly-deterministic
+          text: 同 capability-set 与记忆层输入生成相同 assemblyId/digest；篡改装配或跨 goal 快照必须拒绝
+        - id: inv-runtime-assembly-fail-closed
+          text: 缺 capability-set、权限不足、非法 binding 或目标不一致必须拒绝装配
+      non_goals:
+        - 不新建平行能力注册系统、独立数据库实例或 SQLite 回退
+    links:
+      changes:
+        - facet-capability-sandbox-runtime
+    acceptance:
+      - id: ac-capability-kinds-binding
+        given: 带 api/rbac 能力声明与 binding 的 manifest，以及非法 binding 声明
+        when: 运行 node --test test/capability-runtime.test.mjs，调用 validateCapabilityDeclarations 与 capabilityAtomsFromManifest
+        then: api/rbac 合法声明校验通过且 atom 保留 binding；非对象 binding 报 capability_binding_invalid；runtime assembly 将 api/rbac 分别挂载到 mounted.apis/mounted.rbac 并保留 binding
+      - id: ac-runtime-assembly-deterministic
+        given: 同一 capability-set/1、记忆上下文包、权限与会话 key
+        when: 运行 node --test test/capability-runtime.test.mjs，构建、验证并渲染 runtime-assembly/1
+        then: 两次构建 assemblyId/digest 完全一致；persistentLayers.capability/memory 标记 persistent=true；runtime.mode=ephemeral-sandbox 且边界声明 workspaceWrites=task-cwd-only/hostWrites=forbidden；篡改 goal 或 digest 校验失败；缺权限/跨 goal/缺快照分别报 RUNTIME_PERMISSION_DENIED/RUNTIME_GOAL_MISMATCH/CAPABILITY_SET_REQUIRED；Markdown 渲染包含持久层、mode 与可恢复会话
+      - id: ac-runtime-assembly-persist-surface
+        given: 运行中的共享 PG 与真实 Facet HTTP broker，以及 facet spec runtime CLI
+        when: 运行 node --test test/harness-runtime-pg.test.mjs，POST/GET /api/harness/runtime/assemblies、GET /api/harness/overview、CLI assemble/list/show，并访问 observability.html#harness-layer
+        then: 装配持久化到 harness_runtime_assemblies 且可按 assemblyId 读回；未认证 401、跨租户 403、篡改快照 400、不存在 404；overview 返回 runtimeAssemblies；CLI 与看板展示真实装配记录（assemblyId、goal、能力层、记忆层、挂载计数、可恢复会话、时间）
+  - id: us-collab-acp-session-continuity
+    title: 可恢复 ACP 会话：重启或额度失败后带原始上下文续接同一会话
+    as_a: r-agent
+    i_want: Goal 轮次工作卡携带稳定 sessionKey 与重试策略，work-session 为同一 goal 生成稳定 sessionId；ACP 重启后优先用 session/load（兼容 session/resume）恢复 agent-side 原始会话，遇到 429/quota/超时/传输/ACP 退出等可重试失败时按退避策略最多重试 7 次且每次重开同一 sessionId，并记录 attempts/attemptHistory/resumed/恢复事实
+    so_that: 一个 ACP 会话反复迭代 7 次时，即使中途因额度或进程原因停止也能带着原始上下文续接，而不是空白重启丢掉已有推理与工作，从而提高迭代质量并降低重复上下文注入与重做成本
+    status: ready
+    roles:
+      - r-agent
+      - r-operator
+    harness_contract:
+      required_capabilities:
+        - cap.acp-session-load-resume
+        - cap.resumable-work-executor
+      boundaries:
+        - 恢复的是 harness agent-side 原生会话历史，不是单纯重启进程；普通 lane 两者都不支持时回落 session/new 并如实标记 resumed=new，flotilla lane 必须抛 SessionResumeRequiredError
+        - 只重试可重试错误（429/quota/rate limit/timeout/transport/ACP exit）；auth/401/403、MCP startup failed、-32601/-32602 等不可重试错误立即失败
+        - 临时 ACP 进程不写持久层；跨 harness 长期记忆仍走既有 harness-memory-contract/1
+      legacy_touchpoints:
+        - id: legacy-acp-adapter
+          path: agent-runner/harness/acp.js
+          risk: 既有 session/new、flotilla journal、会话索引与 resumed 语义不能回归；恢复顺序必须 load 优先、resume 兼容、最后才 new
+        - id: legacy-session-executor
+          path: packages/facet-kernel/src/work.js
+          risk: 既有 createSessionHarnessExecutor 成功/失败返回结构、legacy createHarnessExecutor 与单次 turn 行为保持不变，重试只发生在可重试失败且达到重试上限后返回最后一次失败
+        - id: legacy-work-session-id
+          path: facet/cli/work-session.mjs
+          risk: 既有 pack/persona/能力集/记忆注入顺序不能破坏；稳定 sessionId 仅由 sessionKey+harness 确定，避免每轮随机
+      invariants:
+        - id: inv-acp-resume-load-first
+          text: 恢复必须优先调用 session/load，仅当 agent 不支持或失败才尝试 session/resume，二者都失败才回落 session/new（flotilla 例外报错）
+        - id: inv-stable-goal-session
+          text: 同一 goal 跨 work card、轮次与进程使用同一 sessionKey 与 worker sessionId，禁止每轮生成随机会话 ID
+        - id: inv-retry-same-session
+          text: 可重试失败后的每次重试必须重新打开同一 sessionId 并通过 agent-side 会话恢复保留原始上下文；每次 attempt 记入 attemptHistory，成功恢复条目 recovered=true
+        - id: inv-retry-fail-closed
+          text: 不可重试错误必须立即返回失败，不得消耗重试或更换会话
+      non_goals:
+        - 不实现 CDP 桥的原生会话恢复（CDP 无原生恢复，运行时装配仅声明能力边界）
+    links:
+      changes:
+        - facet-capability-sandbox-runtime
+    acceptance:
+      - id: ac-acp-session-load-resume
+        given: 同一 goal sessionKey 的连续两个 work task，以及模拟 ACP 进程退出后重新启动的新进程；另有真实 doubao ACP 双进程探针
+        when: 运行 node --test test/acp-session-continuity.test.mjs，并在本机运行 node scripts/probe-acp-session-load.mjs
+        then: 同一 goal 生成稳定 sessionId facet-goal-<sessionKey>-<harness>；首轮 session/new，跨进程续接通过 session/load 且 resumed=resume，第二轮能回答首轮记住的词；work card 含 sessionKey=goal:<id>、harnessRetry 与 runtimeAssembly；真实探针跨进程恢复并输出「蓝鲸7742」
+      - id: ac-executor-retry-same-session
+        given: 首 attempt 返回 429 quota exceeded (710022004) 且会话已存入 agent-side 存储的可恢复 ACP 会话，以及 MCP startup failed/auth 不可重试失败
+        when: 运行 node --test test/acp-session-continuity.test.mjs，执行 createSessionHarnessExecutor
+        then: quota 失败后按 baseDelayMs 退避重试且 log 记录 session/new→session/load；重试经 session/load 复用同一 agent-side 会话并恢复上下文；facts/evidence 含 attempts=2、recoveredAttempts=true、resumed=resume、attemptHistory 两条（失败 retryable=true + 成功 recovered=true）；不可重试失败 attempts=1、无 sleep、不重试
+
 history:
   - version: 1
     date: 2026-12-26
@@ -609,3 +716,6 @@ history:
   - version: 13
     date: 2026-12-26
     note: 第十三/十四条故事 us-collab-spec-harness-contract 与 us-collab-capability-ledger 挂载 change facet-spec-harness-contract；第十五/十六条故事 us-collab-harness-memory-contract 与 us-collab-perspective-ledger 挂载 change facet-harness-memory-perspective。落地规范驱动 Harness 契约（故事 harness_contract + change harness-contract.yaml + open 门禁/审计）、能力账本（契约/测试/源码证据晋升 ready、复用事件、reuse-first 排序、PG/HTTP/CLI/看板）、Multi-Harness 记忆契约（harness 无关地址、ACP/CDP 同源召回、CDP prompt 注入、候选-回执写回、supersede、卫生与复用指标）、多视角账本（all_tasks/task/change 同源投影与结构化智能体交互）。
+  - version: 14
+    date: 2026-12-26
+    note: 第十七/十八条故事 us-collab-capability-runtime 与 us-collab-acp-session-continuity 挂载 change facet-capability-sandbox-runtime。落地统一 capability（skills/MCP/API/RBAC/知识库/工具 + binding）与 runtime-assembly/1 临时沙箱装配（持久层 capability/memory、确定性 digest、fail-closed、PG harness_runtime_assemblies、HTTP/CLI/看板）以及可恢复 ACP 会话（稳定 goal sessionKey/sessionId、session/load 优先 + session/resume 兼容、quota/timeout/ACP exit 最多 7 次同会话重试与 attemptHistory 审计、真实 doubao ACP 双进程恢复探针）。

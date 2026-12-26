@@ -1,0 +1,26 @@
+scenarios:
+  - story: us-collab-capability-runtime
+    scenario: ac-capability-kinds-binding
+    kind: command-succeeds
+    target: node --test test/capability-runtime.test.mjs
+    expect: "pass"
+  - story: us-collab-capability-runtime
+    scenario: ac-runtime-assembly-deterministic
+    kind: command-succeeds
+    target: node --test test/capability-runtime.test.mjs
+    expect: "pass"
+  - story: us-collab-capability-runtime
+    scenario: ac-runtime-assembly-persist-surface
+    kind: command-succeeds
+    target: node --test test/harness-runtime-pg.test.mjs facet/observability-html.test.mjs
+    expect: "pass"
+  - story: us-collab-acp-session-continuity
+    scenario: ac-acp-session-load-resume
+    kind: command-succeeds
+    target: node --test test/acp-session-continuity.test.mjs
+    expect: "pass"
+  - story: us-collab-acp-session-continuity
+    scenario: ac-executor-retry-same-session
+    kind: command-succeeds
+    target: node --test test/acp-session-continuity.test.mjs
+    expect: "pass"
