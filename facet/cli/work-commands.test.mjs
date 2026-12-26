@@ -1341,7 +1341,7 @@ test("facet work tool executor: FACET_WORK_TOOL_ENDPOINT registers a kind=tool e
     assert.equal(requests[0].auth, "Bearer t0ken");
     assert.equal(requests[0].body.jsonrpc, "2.0");
     assert.equal(requests[0].body.method, "tools/call");
-    assert.equal(requests[0].body.params.name, "crawl_run_due");
+    assert.equal(requests[0].body.params.name, "crawl_run_task");
     assert.deepEqual(requests[0].body.params.arguments, crawlCard().input.arguments);
 
     const led = makeDeps({ env });
