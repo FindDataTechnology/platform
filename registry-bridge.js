@@ -394,12 +394,41 @@ export function toolListNames(toolList) {
 // counts, surfaced as surfaceCountsOnly so the gate can skip closure with an
 // observable note instead of guessing), and the probe endpoint.
 let serverIndexCache = { at: 0, map: null };
-export async function registryServerIndex({ maxAgeMs = 60_000, fetchImpl: overrideFetch = null } = {}) {
+const SERVER_INDEX_ATTEMPTS = 3;
+const SERVER_INDEX_RETRY_MS = 400;
+
+// One transient timeout on a cold facet pod (registry fetch aborted after 10s while
+// the event loop was still warming up) used to leave pack detail/install reporting
+// mcpResolution=unavailable until a later request happened to succeed. Retry the
+// single list call with short linear backoff so the first read heals itself.
+async function fetchServerIndexDoc(impl, { attempts, retryDelayMs } = {}) {
+  const tries = Math.max(1, Math.min(10, Number(attempts) || SERVER_INDEX_ATTEMPTS));
+  const baseDelay = Math.max(0, Number(retryDelayMs) || 0);
+  let lastErr;
+  for (let i = 1; i <= tries; i += 1) {
+    try {
+      return await impl("/api/servers?limit=500");
+    } catch (err) {
+      lastErr = err;
+      if (i >= tries) break;
+      const delay = baseDelay * i;
+      if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+  throw lastErr;
+}
+
+export async function registryServerIndex({
+  maxAgeMs = 60_000,
+  fetchImpl: overrideFetch = null,
+  attempts = SERVER_INDEX_ATTEMPTS,
+  retryDelayMs = SERVER_INDEX_RETRY_MS,
+} = {}) {
   if (serverIndexCache.map && Date.now() - serverIndexCache.at < maxAgeMs) return serverIndexCache.map;
   // Same authenticated REGISTRY_URL-relative channel as doRefresh; tests
   // override with a bare (path → doc) fetch.
   const impl = overrideFetch || ((endpoint) => fetchJson(endpoint));
-  const doc = await impl("/api/servers?limit=500");
+  const doc = await fetchServerIndexDoc(impl, { attempts, retryDelayMs });
   const rows = Array.isArray(doc?.servers) ? doc.servers : [];
   const map = new Map();
   for (const s of rows) {

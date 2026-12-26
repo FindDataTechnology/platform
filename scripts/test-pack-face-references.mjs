@@ -212,6 +212,46 @@ test("registryServerIndex: face entry has kind=face, members, aliasCount", async
   assert.equal(faceEntry.aliasCount, 3);
   assert.match(faceEntry.endpoint, /\/virtual\/quant\/mcp$/);
 });
+test("registryServerIndex: retries a transient registry timeout then succeeds", async () => {
+  let listCalls = 0;
+  const fetchImpl = async (endpoint) => {
+    if (endpoint === "/api/servers?limit=500") {
+      listCalls += 1;
+      if (listCalls === 1) {
+        const err = new Error("The operation was aborted due to timeout");
+        err.name = "TimeoutError";
+        throw err;
+      }
+      return { servers: [{ path: "/fd-open-data-mcp", tool_list: ["source_manifests"] }] };
+    }
+    if (endpoint === "/api/virtual-servers") return { virtual_servers: [] };
+    throw new Error(`unexpected endpoint ${endpoint}`);
+  };
+  const index = await registryServerIndex({ fetchImpl, maxAgeMs: 0, retryDelayMs: 0 });
+  assert.equal(listCalls, 2);
+  const entry = index.get("fd-open-data-mcp");
+  assert.ok(entry, "server should be indexed after retry");
+  assert.deepEqual(entry.toolList, ["source_manifests"]);
+  assert.match(entry.endpoint, /\/fd-open-data-mcp\/mcp$/);
+});
+
+test("registryServerIndex: surfaces the last error after exhausting retries", async () => {
+  let listCalls = 0;
+  const fetchImpl = async (endpoint) => {
+    if (endpoint === "/api/servers?limit=500") {
+      listCalls += 1;
+      throw new Error("registry down");
+    }
+    if (endpoint === "/api/virtual-servers") return { virtual_servers: [] };
+    throw new Error(`unexpected endpoint ${endpoint}`);
+  };
+  await assert.rejects(
+    () => registryServerIndex({ fetchImpl, maxAgeMs: 0, attempts: 2, retryDelayMs: 0 }),
+    /registry down/,
+  );
+  assert.equal(listCalls, 2);
+});
+
 // Regression guard (found on CI run 47503770551): a legacy manifest that
 // declares NO tools and NO face refs used to bypass the publish tool gate
 // entirely, so an unreachable registry could not turn it into a 503. Adding
