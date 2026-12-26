@@ -8,7 +8,10 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "facet-exec-plan-tide-"));
 process.env.PLATFORM_DATA_DIR = tmp;
 const ledger = await import("../lib/wave-ledger.js");
 ledger.configureWaveLedgerDb(path.join(tmp, "tide.db"), { explicit: true });
-const { materializeExecutionPlan, planCardObservations, planTaskId, planMergeTaskId } = await import("../server/execution-plan-tide.js");
+const {
+  materializeExecutionPlan, planCardObservations, planTaskId, planMergeTaskId,
+  buildPlanChangeRowInput, planChangeTasks,
+} = await import("../server/execution-plan-tide.js");
 const { validateExecutionPlan, derivePlanState } = await import("../lib/execution-plan.js");
 
 after(() => {
@@ -104,6 +107,7 @@ test("materializeExecutionPlan creates wave, cards, merge card and role bindings
   const merge = byId[applied.mergeTaskId];
 
   assert.equal(a.kind, "implement");
+  assert.equal(a.changeId, "tide-demo-plan", "Tide ledger changeId aligns with planId, not goalId");
   assert.equal(a.priority, 3);
   assert.deepEqual(a.needs, []);
   const ta = a.card.source.tide;
@@ -162,4 +166,64 @@ test("planCardObservations maps Tide rows and drives next action", () => {
   assert.equal(state.nextAction, "run");
   assert.deepEqual(state.ready, ["impl-a"]);
   assert.equal(state.merge.ready, false);
+});
+
+test("buildPlanChangeRowInput builds a PG changes row keyed by planId", () => {
+  const checked = validateExecutionPlan(rawPlan());
+  const row = buildPlanChangeRowInput(checked.plan);
+  assert.equal(row.changeId, "tide-demo-plan");
+  assert.equal(row.phase, "planned");
+  assert.equal(row.blueprintId, "tide-demo-goal");
+  assert.deepEqual(row.filesUnion, ["src/a.js", "src/b.js"]);
+  const tasks = planChangeTasks(checked.plan);
+  assert.equal(tasks.length, 2);
+  assert.deepEqual(tasks.map((t) => t.id), ["impl-a", "impl-b"]);
+  assert.equal(tasks[0].role, "tide-implementer");
+  assert.deepEqual(tasks[1].needs, ["impl-a"]);
+  assert.equal(tasks[0].kind, "implement");
+  assert.deepEqual(row.acceptance.tasks, tasks);
+  assert.equal(row.acceptance.meta.source, "execution-plan/1");
+  assert.equal(row.acceptance.meta.planId, "tide-demo-plan");
+  assert.equal(row.acceptance.meta.mergeMode, "auto");
+  assert.deepEqual(
+    row.acceptance.meta.mergeAcceptance.map(({ id, kind, target }) => ({ id, kind, target })),
+    [{ id: "m1", kind: "command-succeeds", target: "node --test" }],
+  );
+});
+
+test("preservePlanOwnedCard keeps plan prompt/acceptance and syncs Tide runtime fields", async () => {
+  const { preservePlanOwnedCard } = await import("../scripts/tide-run-backlog.mjs");
+  const existing = {
+    id: "bl-plan--impl-a",
+    title: "planned card",
+    input: { prompt: "PLAN PROMPT" },
+    acceptance: [{ id: "a1", kind: "command-succeeds", target: "node --test" }],
+    source: { tide: {
+      planId: "plan", planCardId: "impl-a", waveId: "old-wave", repo: "/old/repo",
+      baseSha: "oldsha", branch: "old-branch", fileWhitelist: ["src/a.js"], role: "tide-implementer",
+    } },
+  };
+  const built = {
+    id: "bl-plan--impl-a",
+    input: { prompt: "OPENSPEC PROMPT" },
+    acceptance: [{ id: "other", kind: "command-succeeds", target: "echo other" }],
+    source: { tide: {
+      waveId: "new-wave", repo: "/new/repo", baseSha: "newsha", branch: "drive/plan",
+      runCwd: "/new/wt", clusterId: "cluster-1",
+    } },
+  };
+  const kept = preservePlanOwnedCard(existing, built);
+  assert.ok(kept);
+  assert.equal(kept.input.prompt, "PLAN PROMPT");
+  assert.deepEqual(kept.acceptance, existing.acceptance);
+  assert.equal(kept.source.tide.planId, "plan");
+  assert.equal(kept.source.tide.waveId, "new-wave");
+  assert.equal(kept.source.tide.repo, "/new/repo");
+  assert.equal(kept.source.tide.baseSha, "newsha");
+  assert.equal(kept.source.tide.branch, "drive/plan");
+  assert.equal(kept.source.tide.runCwd, "/new/wt");
+  assert.deepEqual(kept.source.tide.fileWhitelist, ["src/a.js"]);
+  // merge placeholder is deliberately NOT preserved: Tide's standard steward card owns it
+  const mergeExisting = { ...existing, source: { tide: { ...existing.source.tide, planCardId: "merge", merge: true } } };
+  assert.equal(preservePlanOwnedCard(mergeExisting, built), null);
 });

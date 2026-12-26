@@ -2418,6 +2418,28 @@ export function hasUncollectedDelivery({ dirty = [], whitelist = [], changeId = 
   });
 }
 
+/**
+ * Execution-plan 卡保留器：物化器写入的 prompt/acceptance/角色/计划 metadata
+ * 比 runner 从 openspec 语义重新合成的 prompt 更准确。重派时只把 Tide lane
+ * 运行时字段（waveId/repo/baseSha/branch/runCwd/taskClass）对齐到本次 built card，
+ * 保留计划卡本体；merge 占位卡仍用 Tide 标准 steward 卡（合并收口协议不替换）。
+ */
+export function preservePlanOwnedCard(existingCard, builtCard) {
+  const tide = existingCard?.source?.tide;
+  if (!tide || typeof tide.planId !== "string" || !tide.planId) return null;
+  if (tide.merge === true || tide.planCardId === "merge") return null;
+  const builtTide = builtCard?.source?.tide ?? {};
+  const merged = { ...tide };
+  for (const key of ["waveId", "repo", "baseSha", "branch", "runCwd", "taskClass"]) {
+    if (builtTide[key] !== undefined && builtTide[key] !== null) merged[key] = builtTide[key];
+  }
+  if (builtTide.clusterId != null) merged.clusterId = builtTide.clusterId;
+  return {
+    ...existingCard,
+    source: { ...existingCard.source, tide: merged },
+  };
+}
+
 export function reclaimAndRegister(
   built = [],
   { getTask, deleteTask, registerTideCard, offerTask, recordEvent, forceRedo = new Set(), needsSatisfied, treeChangedSinceOf = null, ciOnlyPendingOf = null, ciWaitGateOf = null, hasUncollectedDelivery = null, refreshCardSnapshot = null, listTaskEvents = null, log = () => {} } = {},
@@ -2425,13 +2447,15 @@ export function reclaimAndRegister(
   const out = { registered: [], reclaimed: [], skipped: [], skipBlocked: [], skipCiPending: [], retryBackoff: [], forced: [], error: null };
   for (const b of built) {
     const existing = getTask(b.taskId);
+    // AI 执行计划物化出的卡：保留 plan prompt/acceptance，只同步 Tide 运行时字段。
+    const planCard = existing ? preservePlanOwnedCard(existing.card, b.card) : null;
     // Snapshot alignment FIRST, for every existing row, before any decision:
     // the row's embedded card is what the gate judges, and a keeper path
     // (skip/blocked) never re-registers — measured twice (finddata-39): a skip
     // kept the row froze the snapshot, and after the fix a row judged BLOCK by
     // its OLD acceptance never reached the skip path at all, freezing again.
     // Only the card column moves; status/trail/claims are untouched.
-    if (existing && typeof refreshCardSnapshot === "function") {
+    if (existing && !planCard && typeof refreshCardSnapshot === "function") {
       try { refreshCardSnapshot(b.taskId, b.card); } catch { /* best-effort */ }
     }
     const forced = forceRedo instanceof Set ? forceRedo.has(b.taskId) : (forceRedo ?? []).includes(b.taskId);
@@ -2552,7 +2576,7 @@ export function reclaimAndRegister(
         return out;
       }
       out.reclaimed.push(b.taskId);
-      registerTideCard(b.card); // writes the ledger task (via the card→task bridge)
+      registerTideCard(planCard ?? b.card); // writes the ledger task (via the card→task bridge)
       for (const event of carried) {
         recordEvent?.(b.taskId, BLOCKED_VERDICT_EVENT, {
           detail: {
@@ -2574,7 +2598,7 @@ export function reclaimAndRegister(
         });
       }
     } else {
-      registerTideCard(b.card); // writes the ledger task (via the card→task bridge)
+      registerTideCard(planCard ?? b.card); // writes the ledger task (via the card→task bridge)
     }
     offerTask(b.taskId, { needsSatisfied });
     if (action === "force_redo") {
@@ -5914,11 +5938,24 @@ for (const change of changeList) {
         `${openspecRoot}/specs/`,
       ],
     });
+    // AI 执行计划把 merge.acceptance 存在 PG changes 行的 acceptance.meta 里；
+    // 自动合并卡除了 Tide 的 admit 闸，也必须守住计划声明的合并判据。
+    const planMeta = taskPlan?.meta && typeof taskPlan.meta === "object" ? taskPlan.meta : {};
+    const isExecutionPlan = planMeta.source === "execution-plan/1";
+    const suppressMergeCard = isExecutionPlan && (planMeta.mergeMode ?? "manual") !== "auto";
+    const planMergeAcceptance = isExecutionPlan && Array.isArray(planMeta.mergeAcceptance) ? planMeta.mergeAcceptance : [];
+    if (planMergeAcceptance.length) {
+      mergeSpec.acceptance = [...(mergeSpec.acceptance ?? []), ...planMergeAcceptance];
+    }
     if (specs.some((s) => s.taskId === mergeSpec.taskId)) {
       console.error(`[tide-run-backlog] ${change}: 计划里已有一张 ${mergeSpec.taskId}——merge 占位卡与 plan 卡 id 冲突，不派发`);
       process.exit(2);
     }
     const isMergeRound = ROLE === "steward";
+    if (isMergeRound && suppressMergeCard) {
+      console.log(`[tide-run-backlog] ${change}: execution-plan merge.mode=${planMeta.mergeMode ?? "manual"}（非 auto）——不派 merge 占位卡/steward 回合`);
+      continue;
+    }
     let directionRow = null;
     let directionStoryGateResult = null;
     if (!dryRun) {
@@ -5993,7 +6030,7 @@ for (const change of changeList) {
       }
       console.log(`[tide-run-backlog] ${change}: flow preflight 放行（${pf.flowId}@v${pf.flowVersion} node=${d.nodeId} owner=${d.role}/${d.mode} reason=${d.reason}）`);
     }
-    const cardSpecs = isMergeRound ? [mergeSpec] : [...specs, mergeSpec];
+    const cardSpecs = isMergeRound ? [mergeSpec] : (suppressMergeCard ? [...specs] : [...specs, mergeSpec]);
     const terminalIds = new Set(terminalImplementIds(specs));
     const isTerminalImplement = (spec) => spec.kind === "implement" && terminalIds.has(spec.id);
     // A steward round registers its card in the wave the plan ran in (resolved

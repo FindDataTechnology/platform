@@ -289,18 +289,50 @@ async function runApply({ flags, deps }) {
   const fleetId = flags.fleet ?? ("plan-" + plan.planId);
   const capacity = intFlag(flags.capacity, "capacity", { min: 1, max: 18, fallback: plan.budget?.maxConcurrent ?? 1 });
   const ledger = await configureLedger(flags);
-  const { materializeExecutionPlan } = await import("../../server/execution-plan-tide.js");
-  const result = materializeExecutionPlan(plan, {
-    repo, baseSha, branch, waveId, fleetId, capacity,
-    runCwd: repo,
-  });
+  const { materializeExecutionPlan, buildPlanChangeRowInput } = await import("../../server/execution-plan-tide.js");
+  const pgBackend = ledger.ledgerUsesPg?.() === true;
+  let changeRow = null;
+  let createdChange = false;
+  if (pgBackend) {
+    const changes = await import("../../lib/tide-change-store.js");
+    await changes.ensureChangesTable();
+    const existing = await changes.getChange(plan.planId);
+    if (existing && (existing.phase === "archived" || existing.phase === "cancelled")) {
+      throw Object.assign(
+        new Error(`Tide change ${plan.planId} 处于终态 ${existing.phase}，不能重新 apply；请生成新 planId 的计划`),
+        { code: "PLAN_CHANGE_TERMINAL", changeId: plan.planId, phase: existing.phase },
+      );
+    }
+    if (existing) {
+      changeRow = existing;
+    } else {
+      changeRow = await changes.createChange(buildPlanChangeRowInput(plan));
+      createdChange = true;
+    }
+  }
+  let result;
+  try {
+    result = materializeExecutionPlan(plan, {
+      repo, baseSha, branch, waveId, fleetId, capacity,
+      runCwd: repo,
+    });
+  } catch (e) {
+    if (pgBackend && createdChange && changeRow) {
+      try {
+        const changes = await import("../../lib/tide-change-store.js");
+        await changes.setChangePhase(plan.planId, "cancelled");
+      } catch { /* best-effort rollback; the original error is the one to report */ }
+    }
+    throw e;
+  }
   const updated = updateExecutionPlanApplied(id, result.applied, { dir: deps.dir ?? null });
   return {
     ok: true,
     planId: id,
     applied: result.applied,
     updatedAt: updated.updatedAt,
-    ledgerBackend: ledger.ledgerUsesPg?.() ? "pg" : "sqlite",
+    ledgerBackend: pgBackend ? "pg" : "sqlite",
+    ...(changeRow ? { tideChange: { changeId: changeRow.change_id, phase: changeRow.phase } } : {}),
   };
 }
 
@@ -317,7 +349,16 @@ async function runStatus({ flags, deps }) {
     try {
       const ledger = await configureLedger(flags);
       const waveId = flags.wave ?? record.applied.waveId;
-      const rows = ledger.listTaskLedger(waveId);
+      // Tide 每次 dispatch 会把卡片 reclaim 到新的 run wave（行被删除并在新 wave 重建），
+      // 所以计划状态不能只看 apply 时的初始 wave；按 changeId 跨波读取并按 taskId 取最新行。
+      const rowsRaw = typeof ledger.listTaskLedgerByChange === "function"
+        ? ledger.listTaskLedgerByChange(id)
+        : ledger.listTaskLedger(waveId);
+      const latest = new Map();
+      for (const row of rowsRaw) {
+        if (row?.taskId && !latest.has(row.taskId)) latest.set(row.taskId, row);
+      }
+      const rows = [...latest.values()];
       const { planCardObservations } = await import("../../server/execution-plan-tide.js");
       observations = planCardObservations(plan, rows);
       taskRows = rows;
