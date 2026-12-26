@@ -221,6 +221,7 @@ yongyi token mint --kind deployment --namespace d/facet-steward-team/planner
 - 输出契约可选 `escalate.incidentKey`（稳定事件 slug，如 `tide-pump-stopped`、`tide-host-memory-pressure`；提示词要求不含耗时/数量/日期等波动信息，同一未解决事件跨轮复用）；存在时 `dedupeKey = steward-duty:<duty>:<incidentKey 指纹>`，否则退回 `<问题+选项指纹>`——同一未结事件在措辞变化时仍只累加 `occurrences`，不刷屏；不同 `incidentKey` 保持独立；
 - 恢复闭环：校验通过的 `healthy` 轮（且无新升级）自动把该 duty 遗留的 `open/acked` 升级结案为 `resolved`（`resolvedBy=agent:facet-steward-team/steward`，只动 `steward-duty:<duty>:` 前缀），结果写入报告 `escalationResolution`（`resolved` / `ids`）；
 - 部分恢复：真机 `tide-watch` 输入会带上本 duty 当前 `open/acked` 升级的 `dutyEscalations`（含 `incidentKey`、`occurrences`、`title`），提示词要求 `issue/healthy` 轮追加顶层 `activeIncidents`（复用已有 `incidentKey`，必须包含 `escalate.incidentKey`）；校验通过后只结案 `incidentKey` 不在 `activeIncidents` 里的旧升级，仍活跃的继续保留（无 `incidentKey` 的旧格式升级只在 healthy 轮结案）；
+- 输入还带 `boardProbe`（`~/.facet/tide-board-probe.state.json` 快照：`rc/okState/error/failedFaces/lastAt/ageMs/stale`）；runbook 明确 board-probe 以该快照为准，`/tmp/tide-inspect.log` 无时间戳，历史 ETIMEDOUT 行不算本轮新发证据；
 - 结果写入报告 `escalationDelivery`（`queued` / `created` / `merged` / `id` / `skipped`），不改变 verdict 与退出码；`unknown`/契约失败/未落盘报告不投递；`STEWARD_ESCALATION=0` 或 `--no-escalation` 可关闭；无消息存储目标时 `skipped:"no-message-store"` 降级。
 
 主理人收件箱读面：`GET /api/agent-messages?to=agent:facet-steward-team/steward`（或 `facet msg inbox --to agent:facet-steward-team/steward`）。
