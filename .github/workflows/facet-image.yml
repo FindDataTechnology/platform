@@ -63,10 +63,10 @@ permissions:
 
 env:
   REGISTRY: hkccr.ccs.tencentyun.com
-  NAMESPACE: law-bench
-  IMAGE_NAME: facet
+  NAMESPACE: finddata
+  IMAGE_NAME: zhiyantai-facet
   DOCKERFILE: Dockerfile.facet
-  CCR_IMAGE: ccr.ccs.tencentyun.com/law-bench/facet
+  CCR_IMAGE: ccr.ccs.tencentyun.com/finddata/zhiyantai-facet
   # 压缩体积上限（MB）。超了不是"优化建议"：同片 1.25GB 的教训写在 Dockerfile.facet
   # 头注里——每滚一版都要在 5.5GB 余量的 hostPath 节点上先驱逐一轮缓存。
   SIZE_BUDGET_MB: "1000"

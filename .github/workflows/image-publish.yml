@@ -47,11 +47,11 @@ env:
   # law-bench/platform (platform-demo was repointed off yizuo on 2026-11-08).
   # This said yizuo until then, so every snapshot had to be hand-patched before
   # pushing or the image landed in a namespace nothing deploys from.
-  NAMESPACE: law-bench
-  IMAGE_NAME: platform
+  NAMESPACE: finddata
+  IMAGE_NAME: zhiyantai-platform
   DOCKERFILE: Dockerfile
   # The tag GitOps manifests reference (after the relay lands it on ccr).
-  CCR_IMAGE: ccr.ccs.tencentyun.com/law-bench/platform
+  CCR_IMAGE: ccr.ccs.tencentyun.com/finddata/zhiyantai-platform
 
 jobs:
   build-push:
