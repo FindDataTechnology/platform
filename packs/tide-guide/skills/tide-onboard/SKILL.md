@@ -26,6 +26,13 @@ facet doctor && facet harness list   # facet 不在 PATH 用第 0 步命中的 n
 ```
 每条 ✗ 翻成「缺什么 + 下一步敲什么」，不要只贴原始输出。
 
+平台默认连接（永忆 fd-memory + 知库 library）也在这里看：
+```bash
+facet connect --platform status     # 首次 connect/chat 已通知并默认启用；用户可 --platform off 取消
+```
+- 若显示未找到永忆凭据：先告诉用户，并给 `yongyi connect claude-code --url http://127.0.0.1:49375 --as <身份>`（或设置 `YONGYI_TOKEN_CLAUDE_CODE`）；不要假装已挂载。
+- 用户明确不想连接：执行 `facet connect --platform off`（或让用户设 `FACET_MCP_OBLIGATIONS=0`）。
+
 ## 3. 按档给下一步
 | 档位 | 判据 | 能做什么 |
 |---|---|---|

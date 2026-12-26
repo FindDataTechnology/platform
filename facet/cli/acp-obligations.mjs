@@ -8,11 +8,13 @@
 // 实测（2026-12-21）：`facet chat --harness doubao --pack tide-coding-roles`
 // 的 session/new mcpServers=[]，永忆与知库都没有挂上。
 //
-// 本模块是「固有挂载」的唯一来源：与岗位包声明无关，平台对每个**带岗位令牌**
-// 的 ACP 会话都追加这两条义务行：
+// 本模块是「固有挂载」的唯一来源：与岗位包声明无关，平台默认对 ACP 会话
+// 追加这两条义务行（2026-12-27 起：本地 `~/.yongyi/credentials.json` 绑定也
+// 算凭据；首次使用先通知再默认启用，用户可 `facet connect --platform off`
+// 主动取消 —— 状态与凭据解析在 platform-connections.mjs）：
 //
 //   · fd-memory（永忆）— http 行，指向本机 fd-memory 的 streamable HTTP 面
-//     （默认 http://127.0.0.1:49375/mcp），Bearer 取岗位令牌 env。
+//     （默认 http://127.0.0.1:49375/mcp），Bearer 取岗位令牌 env 或本机 yongyi 绑定。
 //     doubao 的 stdio-only ACP 由 acp-mcp-rows 的 supergateway 桥转成 stdio；
 //     claude / acp / codex 收 http 行原样。
 //   · library（知库）— 原生 stdio 行 `{type:"stdio", command:<node>,
@@ -20,12 +22,10 @@
 //     的 McpServerStdio 是三种 harness 的公共子集，原样直通 session/new，
 //     不依赖 supergateway 桥。
 //
-// 门（缺一不出行，改动前字节等价）：
-//   1. 无岗位令牌——没有令牌就没有平台身份；知库 unbound 时是「全账户视图」，
-//      匿名本地 `facet chat` 不得静默把它挂给 agent。tide-run-backlog 只在注入
-//      `YONGYI_TOKEN_CLAUDE_CODE`（resolveRoleToken → memoryTokenEnvFor）时到
-//      这里，回滚/共享关闭时 env 不动 → 本模块不出行。
-//   2. `FACET_MCP_OBLIGATIONS=0` 显式关闸。
+// 门（缺一不出行）：
+//   1. 没有凭据（env 无令牌且本机 yongyi 绑定也没有）——没有令牌就没有平台
+//      身份；知库 unbound 时是「全账户视图」，不得静默挂给匿名会话。
+//   2. `FACET_MCP_OBLIGATIONS=0` 显式关闸，或用户主动取消（enabled=false → user-disabled）。
 //   3. 平台 server 树找不到（发布包缺 server/ 且 cwd 也不在仓库）→ 知库跳过并
 //      在 skipped 里记明原因，不猜路径。
 //
@@ -75,11 +75,17 @@ export function memoryTokenForEnv(env = process.env, harness = "") {
   return "";
 }
 
+/** 永忆 MCP URL 归一：补 /mcp 后缀、去尾斜杠；空值回落本机默认端口。 */
+export function normalizeMemoryUrl(raw) {
+  const value = trimmed(raw) || DEFAULT_MEMORY_MCP_URL;
+  const base = value.replace(/\/+$/, "");
+  return /\/mcp$/i.test(base) ? base : `${base}/mcp`;
+}
+
 /** 永忆 MCP URL：显式覆盖 → YONGYI_URL（fd-memory connect 写出的 env 文件）→ 本机默认端口。 */
 export function memoryUrlForEnv(env = process.env) {
   const raw = trimmed(env?.FACET_MEMORY_MCP_URL) || trimmed(env?.YONGYI_URL) || DEFAULT_MEMORY_MCP_URL;
-  const base = raw.replace(/\/+$/, "");
-  return /\/mcp$/i.test(base) ? base : `${base}/mcp`;
+  return normalizeMemoryUrl(raw);
 }
 
 /**
@@ -138,6 +144,8 @@ function libraryStdioRow({ env, cwd, cliDir, nodePath, exists }) {
  * @param {string} [input.cliDir]   默认 import.meta.dirname（找 server/ 的起点）
  * @param {string} [input.nodePath] 默认 process.execPath（stdio library 行的 command）
  * @param {function} [input.exists] 默认 existsSync（测试注入）
+ * @param {boolean} [input.enabled] 默认 true；false = 用户主动取消平台默认连接（skipped user-disabled）
+ * @param {{token?:string,url?:string}|null} [input.memory] 调用方解析的本机凭据（env / ~/.yongyi）；空则回落 env
  * @returns {{httpRows:object[], stdioRows:object[], wired:string[], skipped:object[]}}
  *   httpRows 交给 mcpRowsForHarness 的 rows 之后（http harness 直发，doubao 走桥）；
  *   stdioRows 原样直通 session/new。wired/skipped 是给日志与 prompt 的真话账本。
@@ -149,21 +157,30 @@ export function platformMcpObligationRows({
   cliDir = import.meta.dirname,
   nodePath = process.execPath,
   exists = existsSync,
+  enabled = true,
+  memory = null,
 } = {}) {
   const out = { httpRows: [], stdioRows: [], wired: [], skipped: [] };
   if (trimmed(env?.[OBLIGATIONS_GATE_ENV]) === "0") {
     out.skipped.push({ name: "obligations", reason: "disabled-by-env" });
     return out;
   }
-  const token = memoryTokenForEnv(env, harness);
+  if (enabled === false) {
+    out.skipped.push({ name: "obligations", reason: "user-disabled" });
+    return out;
+  }
+  const token = trimmed(memory?.token) || memoryTokenForEnv(env, harness);
   if (!token) {
     out.skipped.push({ name: "obligations", reason: "no-role-token" });
     return out;
   }
+  const url = trimmed(memory?.url)
+    ? normalizeMemoryUrl(memory.url)
+    : memoryUrlForEnv(env);
   out.httpRows.push({
     type: "http",
     name: MEMORY_OBLIGATION_NAME,
-    url: memoryUrlForEnv(env),
+    url,
     headers: [{ name: "Authorization", value: `Bearer ${token}` }],
   });
   out.wired.push(MEMORY_OBLIGATION_NAME);
@@ -184,6 +201,7 @@ export function obligationSummary({ wired = [], skipped = [] } = {}) {
   for (const s of skipped) {
     if (s.name === LIBRARY_OBLIGATION_NAME) parts.push(`知库未挂载（${s.reason}）`);
     else if (s.name === "obligations" && s.reason === "cdp-bridge-no-mcp") parts.push("未挂载（CDP 桥不承载 ACP mcpServers）");
+    else if (s.name === "obligations" && s.reason === "user-disabled") parts.push("未挂载（已取消平台默认连接）");
   }
   return parts.join("；");
 }

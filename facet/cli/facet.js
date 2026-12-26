@@ -51,7 +51,15 @@ import { t, tmsg, tmsgT, setLocale, getLocale } from "./i18n.mjs";
 import { mcpRowsForHarness } from "./acp-mcp-rows.mjs";
 import { probeMcpBridge } from "./mcp-bridge-probe.mjs";
 export { probeMcpBridge };
-import { platformMcpObligationRows, obligationSummary } from "./acp-obligations.mjs";
+import { resolveLibraryMcpScript, obligationSummary } from "./acp-obligations.mjs";
+import {
+  acknowledgePlatformConnections,
+  loadPlatformConnections,
+  platformConnectionsPath,
+  resolvePlatformObligations,
+  resolveYongyiCredentials,
+  savePlatformConnections,
+} from "./platform-connections.mjs";
 export { setLocale, getLocale };
 import { startWireBridge } from "./wire-bridge.mjs";
 import { validateListing } from "@finddatatechnology/run-card";
@@ -418,9 +426,10 @@ export const COMMANDS = [
   {
     name: "connect",
     summary: "铸取并验活 wgk- 调用键，存本地 0600",
-    usage: "  facet connect [--key wgk-…] [--registry <url>] [--clear] [--show] [--no-open]",
+    usage: "  facet connect [--key wgk-…] [--registry <url>] [--clear] [--show] [--no-open]\n                          [--platform on|off|status]",
     usageLines: [
       "  facet connect [--key wgk-…] [--registry <url>] [--clear] [--show] [--no-open]",
+      "  facet connect --platform on|off|status",
     ],
     flags: [
       { flag: "--key wgk-…", desc: "免交互粘贴" },
@@ -428,16 +437,20 @@ export const COMMANDS = [
       { flag: "--show", desc: "看已存状态" },
       { flag: "--clear", desc: "清除本地键" },
       { flag: "--no-open", desc: "不自动打开铸造页" },
+      { flag: "--platform on|off|status", desc: "平台默认连接（永忆+知库）：启用 / 取消 / 查看" },
     ],
     subcommands: [
     ],
     exitCodes: {"0":"成功","1":"失败（网络/参数/凭证/未找到）","2":"用法错误（未知参数）"},
     examples: [
       "facet connect --key wgk-…",
+      "facet connect --platform status",
+      "facet connect --platform off",
       "facet connect --show",
     ],
     details: [
       "wgk- 是工具面调用键；install 之后可代写各编辑器的 MCP 连接配置。",
+      "首次 connect/chat 会通知并默认连接永忆(fd-memory) + 知库(library)；--platform off 可主动取消，--platform on 重新启用。",
     ],
   },
   {
@@ -1393,6 +1406,11 @@ function parseArgs(argv) {
     else if (a === "--skip-conflicts") out.skipConflicts = true;
     else if (a === "--rename-conflicts") out.renameConflicts = true;
     else if (a === "--oauth-client") out.oauthClient = rest.shift();
+    else if (a === "--platform") {
+      const v = rest.shift();
+      if (v === undefined || v === "" || v.startsWith("--")) throw new Error(tmsg("--platform 需要 on|off|status"));
+      out.platform = v;
+    }
     else if (a === "--refresh") out.refresh = true;
     else if (a === "--self-test") out.selfTest = true;
     else if (a === "--server") out.server = rest.shift();
@@ -3245,8 +3263,122 @@ export async function authRun(opts) {
   }
 }
 
+// ── 平台默认连接（永忆 + 知库）：首次通知 / 同意状态 / 显式取消 ─────────────
+// 用户 2026-12-27 定调：用 facet 就默认连接永忆与知库，先通知后主动处理，
+// 用户可主动取消；既要覆盖 ACP/chat 会话，也要覆盖在特定 harness 里使用
+// facet 的入口（facet connect / doctor / work）。状态与凭据解析在
+// platform-connections.mjs；这里只负责人话输出。
+function platformHarnessForTarget(target) {
+  const t = String(target ?? "").trim();
+  if (!t) return "claude";
+  if (t === "claude-code" || t === "cursor") return "claude";
+  return t;
+}
+
+function platformConnectionsSnapshot({ harness = "claude" } = {}) {
+  const consent = loadPlatformConnections();
+  const creds = resolveYongyiCredentials({ harness });
+  const libraryScript = resolveLibraryMcpScript({});
+  return { consent, creds, libraryScript };
+}
+
+function printPlatformConnectionStatus({ harness = "claude", log = console.log } = {}) {
+  const { consent, creds, libraryScript } = platformConnectionsSnapshot({ harness });
+  const decisionText = consent.reason === "accepted"
+    ? "已启用（用户已确认）"
+    : consent.reason === "declined"
+      ? "已取消（facet connect --platform off）"
+      : consent.reason === "disabled-by-env"
+        ? "已关闭（FACET_MCP_OBLIGATIONS=0）"
+        : "未决定（首次使用会通知并默认启用）";
+  log(tmsgT("平台默认连接（永忆 fd-memory + 知库 library）：{0}", [decisionText]));
+  log(tmsgT("  · 状态文件：{0}", [platformConnectionsPath()]));
+  if (consent.reason === "disabled-by-env" || consent.reason === "declined") {
+    log(tmsg("  · 重新启用：facet connect --platform on"));
+    return;
+  }
+  if (creds.token) {
+    const where = creds.source === "env" ? "环境变量" : `~/.yongyi 绑定 ${creds.binding ?? "(未知)"}`;
+    log(tmsgT("  · 永忆凭据：{0}（{1}）", [where, creds.url]));
+  } else {
+    log(tmsgT("  · 永忆凭据：未找到（查 {0}）", [creds.credentialsPath]));
+    log(tmsg("    → yongyi connect claude-code --url http://127.0.0.1:49375 --as <你的身份>（或设 YONGYI_TOKEN_CLAUDE_CODE）"));
+  }
+  if (libraryScript) log(tmsgT("  · 知库脚本：{0}", [libraryScript]));
+  else log(tmsg("  · 知库脚本：未定位（设 FACET_LIBRARY_MCP_SCRIPT，或从含 server/library-mcp.js 的仓库运行）"));
+  log(tmsg("  · 取消：facet connect --platform off（或设 FACET_MCP_OBLIGATIONS=0）"));
+}
+
+function printPlatformConnectionsNotice({ platform, log = console.log, cdpBridge = false } = {}) {
+  if (!platform?.firstRun) return;
+  log("");
+  log(tmsg("平台默认连接（首次使用通知）：永忆 fd-memory 与 知库 library 默认连接已启用。"));
+  const creds = platform.credentials ?? {};
+  if (creds.source === "env") log(tmsg("  · 永忆凭据：环境变量（Tide 岗位令牌 / YONGYI_TOKEN_*）"));
+  else if (creds.source === "yongyi-credentials") log(tmsgT("  · 永忆凭据：~/.yongyi 绑定 {0}（{1}）", [creds.binding ?? "(未知)", creds.url ?? ""]));
+  else {
+    log(tmsg("  · 永忆凭据：未找到（~/.yongyi/credentials.json 无可用绑定）"));
+    log(tmsg("    → yongyi connect claude-code --url http://127.0.0.1:49375 --as <你的身份>（之后自动挂载）"));
+  }
+  if (cdpBridge) {
+    log(tmsg("  · 本次会话：当前是 doubao CDP 桥，不承载 ACP mcpServers → 本次未挂载；改用 ACP 车道（如 doubao-acp/claude）即可自动挂载"));
+  } else if ((platform.wired ?? []).includes("fd-memory")) {
+    log(tmsg("  · 本次会话：已按 ACP 义务行挂载永忆与知库"));
+  } else if (creds.source === "none") {
+    log(tmsg("  · 本次会话：未找到永忆凭据，暂未挂载（配置凭据后下次会话自动挂载）"));
+  }
+  const libMissing = (platform.skipped ?? []).find((s) => s.name === "library");
+  if (libMissing) log(tmsgT("  · 知库：本次未挂载（{0}）", [libMissing.reason]));
+  log(tmsg("  · 取消：facet connect --platform off（或设 FACET_MCP_OBLIGATIONS=0）；查看状态：facet connect --platform status"));
+}
+
+function initPlatformConnectionsOnConnect({ target = null, log = console.log } = {}) {
+  const harness = platformHarnessForTarget(target);
+  const consent = loadPlatformConnections();
+  if (consent.firstRun) {
+    log("");
+    log(tmsg("平台默认连接（首次使用通知）：永忆 fd-memory 与 知库 library 已默认启用（后续 ACP 会话自动挂载）。"));
+    const creds = resolveYongyiCredentials({ harness });
+    if (creds.token) {
+      const where = creds.source === "env" ? "环境变量" : `~/.yongyi 绑定 ${creds.binding ?? "(未知)"}`;
+      log(tmsgT("  ✓ 永忆凭据：{0}（{1}）", [where, creds.url]));
+    } else {
+      log(tmsg("  ! 永忆凭据未找到：yongyi connect claude-code --url http://127.0.0.1:49375 --as <你的身份>（或设 YONGYI_TOKEN_CLAUDE_CODE）"));
+    }
+    const libraryScript = resolveLibraryMcpScript({});
+    if (libraryScript) log(tmsgT("  ✓ 知库脚本：{0}", [libraryScript]));
+    else log(tmsg("  ! 知库脚本未定位：设 FACET_LIBRARY_MCP_SCRIPT，或从含 server/library-mcp.js 的仓库运行"));
+    acknowledgePlatformConnections();
+    log(tmsg("  取消默认连接：facet connect --platform off；查看状态：facet connect --platform status"));
+  } else if (consent.reason === "declined" || consent.reason === "disabled-by-env") {
+    log("");
+    log(tmsgT("平台默认连接（永忆/知库）：已取消（{0}）。重新启用：facet connect --platform on", [
+      consent.reason === "disabled-by-env" ? "FACET_MCP_OBLIGATIONS=0" : "facet connect --platform off",
+    ]));
+  }
+}
+
 export async function connectRun(opts) {
   const registry = String(opts.registry).replace(/\/+$/, "");
+  const platformArg = String(opts.platform ?? "").trim().toLowerCase();
+  if (platformArg) {
+    if (platformArg === "on" || platformArg === "enable" || platformArg === "1") {
+      savePlatformConnections("accepted", { source: "facet-connect" });
+      console.log(tmsg("平台默认连接已启用：永忆 fd-memory 与 知库 library（ACP 会话会自动挂载）。"));
+      printPlatformConnectionStatus({ harness: platformHarnessForTarget(opts.targetExplicit ? opts.target : null) });
+      return;
+    }
+    if (platformArg === "off" || platformArg === "disable" || platformArg === "0") {
+      savePlatformConnections("declined", { source: "facet-connect" });
+      console.log(tmsg("已取消平台默认连接：后续会话不再挂载永忆与知库（已写入本地状态；FACET_MCP_OBLIGATIONS=0 同为关闸）。"));
+      return;
+    }
+    if (platformArg === "status" || platformArg === "show") {
+      printPlatformConnectionStatus({ harness: platformHarnessForTarget(opts.targetExplicit ? opts.target : null) });
+      return;
+    }
+    throw new Error(tmsg("用法：facet connect --platform on|off|status"));
+  }
 
   if (opts.clear === true) {
     await clearCredentials();
@@ -3319,6 +3451,9 @@ export async function connectRun(opts) {
       console.log(onboardingNextSteps({ entry }));
     }
   }
+  // 平台默认连接首次通知 + 落同意状态（用户可 `--platform off` 取消）。
+  // 放在 connect 末尾：键已验活、指南已落地之后，用户看到的是一套完整 init。
+  initPlatformConnectionsOnConnect({ target: opts.targetExplicit ? opts.target : null });
 }
 
 // ── install target: auto-discovery (facet-cli-local-host 2.2) ───────────────
@@ -5665,6 +5800,46 @@ async function doctorRun(opts) {
   const tideRow = doctorTideRow({ hasTide: commandOnPath("tide"), hasFacet: commandOnPath("facet") });
   row(tideRow.ok, tideRow.label, tideRow.next);
 
+  // 4c. 平台默认连接（永忆 + 知库）：首次通知/默认启用/可取消的只读体检。
+  // doctor 本身零写盘：undecided 只报状态，不在这里落 accepted。
+  try {
+    const platformHarness = platformHarnessForTarget(target);
+    const platformStatus = loadPlatformConnections();
+    if (platformStatus.reason === "disabled-by-env" || platformStatus.reason === "declined") {
+      row(
+        true,
+        tmsgT("平台默认连接（永忆/知库）：已取消（{0}）", [platformStatus.reason === "disabled-by-env" ? "FACET_MCP_OBLIGATIONS=0" : "facet connect --platform off"]),
+        tmsg("facet connect --platform on 可重新启用"),
+      );
+    } else {
+      const resolved = resolvePlatformObligations({ harness: platformHarness });
+      const creds = resolved.platform?.credentials ?? {};
+      const wired = resolved.wired ?? [];
+      if (creds.source === "none") {
+        row(
+          null,
+          tmsgT("平台默认连接（永忆/知库）：{0}，但未找到永忆凭据", [platformStatus.firstRun ? "首次使用将默认启用" : "已启用"]),
+          tmsg("yongyi connect claude-code --url http://127.0.0.1:49375 --as <你的身份>（或设 YONGYI_TOKEN_CLAUDE_CODE）；不想连接：facet connect --platform off"),
+        );
+      } else {
+        const where = creds.source === "env" ? "环境变量" : `~/.yongyi 绑定 ${creds.binding ?? "(未知)"}`;
+        const libOk = wired.includes("library");
+        row(
+          libOk ? true : null,
+          tmsgT("平台默认连接（永忆/知库）：{0}，凭据 {1}（{2}）{3}", [
+            platformStatus.firstRun ? "首次使用将默认启用" : "已启用",
+            where,
+            creds.url ?? "",
+            libOk ? "，知库脚本已定位" : "，知库脚本未定位",
+          ]),
+          libOk ? null : tmsg("设 FACET_LIBRARY_MCP_SCRIPT，或从含 server/library-mcp.js 的仓库运行；不想连接：facet connect --platform off"),
+        );
+      }
+    }
+  } catch (e) {
+    row(null, tmsgT("平台默认连接（永忆/知库）检查失败：{0}", [String(e?.message ?? e).slice(0, 160)]));
+  }
+
   // 5. provider (BYOK / platform) for model calls
   let provider = null;
   try { provider = await resolveProvider({ flags: {} }); } catch { provider = null; }
@@ -6938,7 +7113,7 @@ export function acpPackMcpServers(mcpServers, key) {
 export function packMcpPlan({ harness, mcpServers, key = null, bridge = undefined, obligations = undefined, env = process.env, cwd = process.cwd() }) {
   const refs = Array.isArray(mcpServers) ? mcpServers : [];
   const rows = acpPackMcpServers(refs, key);
-  const ob = obligations ?? platformMcpObligationRows({ harness, env, cwd });
+  const ob = obligations ?? resolvePlatformObligations({ harness, env, cwd });
   // ACP 行以 name 标识服务器：岗位包若也声明了同名条目（tide-coding-roles 就声明
   // 了 fd-memory），两条同名行会让 harness 只认其一/直接丢工具——包行让位给
   // 平台义务行（义务行带岗位令牌、URL 由平台钉住），并把它从 declared 分母里
@@ -6955,7 +7130,14 @@ export function packMcpPlan({ harness, mcpServers, key = null, bridge = undefine
     // 不计），unresolved 才仍等于「包声明里没上线的个数」。
     declared: refs.length + (ob.httpRows?.length ?? 0) - suppressed,
   });
-  return { ...plan, declared: refs.length, obligations: { wired: ob.wired ?? [], skipped: ob.skipped ?? [] } };
+  return {
+    ...plan,
+    declared: refs.length,
+    obligations: { wired: ob.wired ?? [], skipped: ob.skipped ?? [] },
+    // 平台默认连接（永忆+知库）的同意/凭据摘要（不含令牌）；显式传入
+    // obligations 的调用方（CDP 桥/测试）为 null。
+    platform: ob.platform ?? null,
+  };
 }
 
 // Which ACP harnesses actually honor `_meta.systemPrompt.append`? claude's
@@ -7299,15 +7481,39 @@ async function chatRun(opts) {
     });
   }
 
-  // 平台义务 MCP 的真话账本（add-acp-obligation-mcp）：有内容才打一行——
-  // 匿名本地 chat（无岗位令牌）与显式关闸保持安静，与改动前输出等价。
+  // 平台义务 MCP 的真话账本（add-acp-obligation-mcp）：有内容才打一行；
+  // 首次使用另打一次平台默认连接通知（永忆+知库），随后落 accepted 同意状态。
   const obligation = mcpPlan?.obligations ?? null;
   if (acp && obligation) {
-    const visibleSkip = obligation.skipped.filter((s) => s.name === "library" || s.reason === "cdp-bridge-no-mcp");
+    const visibleSkip = obligation.skipped.filter((s) => s.name === "library" || s.reason === "cdp-bridge-no-mcp" || s.reason === "user-disabled");
     if (obligation.wired.length > 0) {
       say.log(`  MCP·义务  ${obligationSummary(obligation)}（平台固有行，见 session/new mcpServers）`);
     } else if (visibleSkip.length > 0) {
       say.log(`  MCP·义务  ${obligationSummary(obligation)}`);
+    }
+  }
+  if (acp) {
+    let platformConsent = mcpPlan?.platform ?? null;
+    if (!platformConsent && cdpBridgeAgent) {
+      // CDP 桥不承载 mcpServers： obligations 被调用方置空，但首次通知与
+      // 同意状态仍要覆盖这条 harness 入口（如实说明本次未挂载）。
+      const consent = loadPlatformConnections();
+      const creds = resolveYongyiCredentials({ harness: acpHarness });
+      platformConsent = {
+        decision: consent.state.decision,
+        enabled: consent.enabled,
+        reason: consent.reason,
+        firstRun: consent.firstRun,
+        envDisabled: consent.envDisabled,
+        statePath: consent.path,
+        credentials: { source: creds.source, binding: creds.binding, identity: creds.identity, url: creds.url, credentialsPath: creds.credentialsPath },
+        wired: [],
+        skipped: [{ name: "obligations", reason: "cdp-bridge-no-mcp" }],
+      };
+    }
+    if (platformConsent?.firstRun) {
+      printPlatformConnectionsNotice({ platform: platformConsent, log: say.log, cdpBridge: cdpBridgeAgent });
+      acknowledgePlatformConnections();
     }
   }
 

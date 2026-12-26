@@ -380,3 +380,78 @@ test("chat --harness acp --pack: FACET_MCP_OBLIGATIONS=0 keeps the pre-change si
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
+
+test("chat --harness acp: ~/.yongyi local credentials mount fd-memory + library by default, first-use notice persisted", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "facet-platform-default-"));
+  const capture = path.join(home, "captured.json");
+  const fake = writeFakeAcp(home, { captureNew: capture, capturePrompt: path.join(home, "captured-prompt.json") });
+  const libraryScript = path.join(home, "library-mcp.js");
+  fs.writeFileSync(libraryScript, "// dummy\n");
+  const packDir = _writePack(home, [{ registryName: "legal", resolvedEndpoint: "https://mcp.example/legal" }]);
+  fs.mkdirSync(path.join(home, ".facet"), { recursive: true });
+  fs.writeFileSync(path.join(home, ".facet", "credentials.json"), JSON.stringify({ key: "wgk-testkey" }), { mode: 0o600 });
+  fs.writeFileSync(path.join(home, ".facet", "provider.json"),
+    JSON.stringify({ baseUrl: "http://127.0.0.1:1", apiKey: "sk-test", model: "test-model" }), { mode: 0o600 });
+  fs.mkdirSync(path.join(home, ".yongyi"), { recursive: true });
+  fs.writeFileSync(path.join(home, ".yongyi", "credentials.json"), JSON.stringify({
+    version: 1,
+    bindings: {
+      "claude-code": { url: "http://127.0.0.1:49375", namespace: "u/alice@example.com", token: "tok-local" },
+    },
+  }), { mode: 0o600 });
+  const env = _sandboxEnv(home, {
+    FACET_ACP_BIN: fake,
+    FACET_LIBRARY_MCP_SCRIPT: libraryScript,
+    PLATFORM_DATA_DIR: path.join(home, "platform-data"),
+  });
+  try {
+    const r = await _runChat(["--harness", "acp", "--pack", packDir, "--prompt", "hi"], env);
+    assert.equal(r.code, 0, r.stderr || r.stdout);
+    const params = JSON.parse(fs.readFileSync(capture, "utf8"));
+    const memory = params.mcpServers.find((row) => row.name === "fd-memory");
+    assert.ok(memory, JSON.stringify(params.mcpServers));
+    assert.equal(memory.url, "http://127.0.0.1:49375/mcp");
+    assert.equal(memory.headers[0].value, "Bearer tok-local");
+    const library = params.mcpServers.find((row) => row.name === "library");
+    assert.ok(library, JSON.stringify(params.mcpServers));
+    assert.equal(library.type, "stdio");
+    assert.match(r.stdout, /平台默认连接（首次使用通知）/);
+    assert.match(r.stdout, /facet connect --platform off/);
+    const state = JSON.parse(fs.readFileSync(path.join(home, ".facet", "platform-connections.json"), "utf8"));
+    assert.equal(state.decision, "accepted");
+    assert.equal(fs.readFileSync(path.join(home, ".facet", "platform-connections.json"), "utf8").includes("tok-local"), false);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("chat --harness acp: user-declined platform connections stay unmounted with a truthful notice", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "facet-platform-off-"));
+  const capture = path.join(home, "captured.json");
+  const fake = writeFakeAcp(home, { captureNew: capture, capturePrompt: path.join(home, "captured-prompt.json") });
+  const libraryScript = path.join(home, "library-mcp.js");
+  fs.writeFileSync(libraryScript, "// dummy\n");
+  const packDir = _writePack(home, [{ registryName: "legal", resolvedEndpoint: "https://mcp.example/legal" }]);
+  fs.mkdirSync(path.join(home, ".facet"), { recursive: true });
+  fs.writeFileSync(path.join(home, ".facet", "credentials.json"), JSON.stringify({ key: "wgk-testkey" }), { mode: 0o600 });
+  fs.writeFileSync(path.join(home, ".facet", "provider.json"),
+    JSON.stringify({ baseUrl: "http://127.0.0.1:1", apiKey: "sk-test", model: "test-model" }), { mode: 0o600 });
+  fs.writeFileSync(path.join(home, ".facet", "platform-connections.json"),
+    JSON.stringify({ version: 1, decision: "declined", decidedAt: "2026-12-27T00:00:00.000Z" }), { mode: 0o600 });
+  fs.mkdirSync(path.join(home, ".yongyi"), { recursive: true });
+  fs.writeFileSync(path.join(home, ".yongyi", "credentials.json"), JSON.stringify({
+    version: 1,
+    bindings: { "claude-code": { url: "http://127.0.0.1:49375", namespace: "u/alice@example.com", token: "tok-local" } },
+  }), { mode: 0o600 });
+  const env = _sandboxEnv(home, { FACET_ACP_BIN: fake, FACET_LIBRARY_MCP_SCRIPT: libraryScript });
+  try {
+    const r = await _runChat(["--harness", "acp", "--pack", packDir, "--prompt", "hi"], env);
+    assert.equal(r.code, 0, r.stderr || r.stdout);
+    const params = JSON.parse(fs.readFileSync(capture, "utf8"));
+    assert.deepEqual(params.mcpServers.map((row) => row.name), ["legal"]);
+    assert.match(r.stdout, /未挂载（已取消平台默认连接）/);
+    assert.doesNotMatch(r.stdout, /首次使用通知/);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});

@@ -48,6 +48,20 @@ facet connect --show     # 看本地存的键（掩码）与可见 server
 facet connect --clear    # 清本地键
 ```
 
+## 平台默认连接（永忆 + 知库）
+
+首次运行 `facet connect` 或 `facet chat` 时，Facet 会先打印一次通知，然后**默认连接**永忆（`fd-memory`）与知库（`library`）：以后 ACP 会话（claude / doubao / codex…）的 `session/new.mcpServers` 会自动挂载这两条平台固有行，不再要求调用方先注入岗位令牌。
+
+```bash
+facet connect --platform status   # 看同意状态、凭据来源与知库脚本位置（不打印令牌）
+facet connect --platform off      # 主动取消默认连接（写入本地状态；等价于 FACET_MCP_OBLIGATIONS=0）
+facet connect --platform on       # 重新启用
+```
+
+- 永忆凭据来源：先看 env（`YONGYI_TOKEN_<HARNESS>` / `FACET_MEMORY_TOKEN` / `YONGYI_TOKEN_CLAUDE_CODE`），没有则从 `~/.yongyi/credentials.json`（`yongyi connect <harness>` 写出）取本机绑定；`claude`/`acp`/`doubao`/`codex` 在无专属绑定时回落 `claude-code`。
+- 没有永忆凭据时不会静默假装已连接：doctor / 首次通知会点名缺口，先让用户执行 `yongyi connect claude-code --url http://127.0.0.1:49375 --as <身份>`（或设置环境变量）。
+- 用户可随时取消；取消后会话不再挂载永忆与知库，`facet connect --platform on` 恢复。
+
 ## 两把键别混
 
 - **wgk-**（connect 铸）= 工具面调用键，连 MCP / 调 facet 工具。
@@ -66,6 +80,7 @@ MCP 配置写好后，本会话就有 `mcp__facet__*`（或 registry 暴露）�
 ## Handle states
 
 - **If doctor 报 wgk- 键没铸**：跑 `facet connect`（或 `--key wgk-…` 无交互粘贴）铸键并验活。
+- **If doctor 报平台默认连接缺永忆凭据**：说明本地还没有 `~/.yongyi/credentials.json` 绑定或 env 令牌；给用户 `yongyi connect claude-code --url http://127.0.0.1:49375 --as <身份>`，或让用户用 `facet connect --platform off` 明确取消。
 - **If 键已存但 MCP 工具调不到**：键只是存了、没写进 harness——走 `facet install/auth --write-mcp`（见上节），不是再铸一次键。
 - **If 拿 sk- 来连 MCP**：sk- 是模型键，与 wgk- 不同域不可互换；用 connect 重铸 wgk-。
 
