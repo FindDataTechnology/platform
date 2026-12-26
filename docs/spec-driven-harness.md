@@ -159,6 +159,14 @@ non_goals_acknowledged: true
 - 可见面：`GET/POST /api/harness/memory/reviews`（匿名 401、非法决策 400、跨租户 404）、overview `memory.reviews`（schema/pinned/total/recent/lastReview）、CLI `facet spec memory review|reviews`、看板 `#harness-layer` 记忆评审/固定 pill、卡片与评审表、维护表 pinned 标记。
 - 测试：`test/memory-review.test.mjs`、`test/memory-review-pg.test.mjs`（真实 PG + HTTP + CLI + overview + 维护保护生命周期）、`facet/observability-html.test.mjs`、契约门禁/CLI 计数测试。
 
+## 12. 记忆评审队列与批量治理（`memory-review-queue/1` + `memory-review-batch/1`）
+
+- 纯核心 `lib/memory-review-queue.js`：`buildMemoryReviewQueue` 将维护计划中的 `review/expire` 动作整理成只读评审队列（`review` 之外忽略 `keep`），按高→普通→低优先级、`expire` 先于 `review`、矛盾数降序、空闲天数降序、`entryId` 升序排序，并附最近评审（`lastReviewDecision/Actor/At`）与 `summary` 分布；`recommendMemoryReviewDecision` 给出确定性 `expire/keep` 建议、优先级与 `recommendationWhy`（只是建议，绝不自动执行）；`queueId = mrq:<sha1[:20]>`；`filterMemoryReviewQueue` 支持 priority/action/reason/limit。
+- 批量规划 `memory-review-batch/1`：`normalizeMemoryReviewBatchInput` 要求 items 非空、≤200、`entryId` 唯一、决策合法（缺省继承批次 note，重复报 `MEMORY_REVIEW_BATCH_DUPLICATE_ENTRY`）；`buildMemoryReviewBatchId` 生成对 items 顺序不敏感的 `mrb:<sha1[:20]>`；`planMemoryReviewBatch` 复用 `planMemoryReview` 对整批做 active/租户校验并输出逐条 patch/reviewId，任一条缺失/跨租户/非 active 整批拒绝（fail-closed）。
+- PG 持久化：`harness_memory_reviews` 追加 `batch_id` 与索引；新增 `harness_memory_review_batches`（batch_id PK、tenant/project、apply、actor/note、summary/items/review_ids、created_at）；`runMemoryReviewBatch` 默认 dry-run 只落批次运行记录；显式 `apply` 在单事务内 `FOR UPDATE` 逐条更新条目并插入带 `batch_id` 的 append-only 评审行，任一条失败整体回滚；同 batchId 重放 `duplicate=true` 不重复写评审，跨租户冲突返回 `MEMORY_REVIEW_BATCH_CONFLICT`（HTTP 409）。`getMemoryReviewBatch`/`listMemoryReviewBatches` 与 `listMemoryReviews({batchId})` 支持过滤。
+- 可见面：HTTP `GET /api/harness/memory/review-queue`、`GET/POST /api/harness/memory/review-batches`、`GET /api/harness/memory/review-batches/:id`、`GET /api/harness/memory/reviews?batchId`；overview `memory.reviewQueue`/`memory.reviewBatches`；CLI `facet spec memory review-queue|review-batch|review-batches` 与 `memory reviews --batch`；看板 `observability.html#harness-layer` 评审队列/评审批量 pill、卡片、队列表与批量运行表。
+- 测试：`test/memory-review-queue.test.mjs`（4 项纯测试）、`test/memory-review-queue-pg.test.mjs`（真实 PG 存储 + HTTP + CLI + overview 2 项）；扩展 `facet/observability-html.test.mjs`、`test/harness-contract-gate.test.mjs`、`test/harness-spec-cli.test.mjs`；蓝图 v20 第二十四条故事 `us-collab-memory-review-queue`。
+
 ## 相关
 
 - 统一 capability 与运行时沙箱装配、可恢复 ACP 会话：`docs/capability-runtime.md`（`runtime-assembly/1`、`facet spec runtime`、`harness_runtime_assemblies`）。

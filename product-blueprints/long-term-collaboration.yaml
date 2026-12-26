@@ -20,7 +20,7 @@
 # 每条故事保持 status=ready 且暂不挂 change，Goal Loop 扫描即可作为自迭代候选。
 
 schema: product-blueprint/v1
-version: 19
+version: 20
 updated: 2026-12-26
 
 vision: >-
@@ -1030,6 +1030,75 @@ user_stories:
         when: 运行 node --test test/memory-review-pg.test.mjs facet/observability-html.test.mjs，并调用 HTTP/CLI/overview
         then: 匿名访问 reviews 401；POST reviews 返回 memory-review/1 并更新条目/审计；GET reviews 支持 entryId/decision 过滤并返回 pinned；overview.memory.reviews 返回 pinned/total/recent/lastReview，overview.memory.maintenance 计划标记 pinned；CLI memory review/reviews JSON 与 PG 一致；看板展示记忆评审/固定 pill、卡片与评审表及维护表 pinned 标记
 
+  - id: us-collab-memory-review-queue
+    title: 记忆评审队列与批量治理（dry-run→显式 apply、fail-closed 事务与审计）
+    as_a: r-agent
+    i_want: 把维护计划中未解决的 review/expire 动作整理成按优先级排序的评审队列，给出可解释的推荐决策；并支持对多条 active 记忆进行批量评审（keep/pin/unpin/expire）——默认 dry-run 只规划不写入，显式 apply 才在单事务内对全部条目迁移状态并追加带 batch_id 的评审审计，任何一条无效/缺失/跨租户/非 active 都拒绝整批
+    so_that: 长期记忆治理可以从逐条决策升级为可运营的队列与批量操作，同时保持 fail-closed、租户隔离、幂等重放与 append-only 审计，不让自动化绕过“显式决策”
+    status: ready
+    roles:
+      - r-agent
+      - r-operator
+      - r-enterprise-admin
+    harness_contract:
+      required_capabilities:
+        - cap.memory-review-queue-core
+        - cap.memory-review-batch-planner
+        - cap.memory-review-batch-store
+        - cap.memory-review-queue-surface
+      boundaries:
+        - 评审队列是只读建议层：只消费维护计划的 review/expire 动作，按高→普通→低优先级、expire 先于 review、矛盾数降序、空闲天数降序、entryId 升序排序；recommendedDecision 永不自动执行
+        - 批量评审要求 items 非空且 ≤200、entryId 不重复、每条均为 active 且属于当前租户；任一校验失败整批拒绝且不写条目/不写批次；apply 在事务内逐条 FOR UPDATE 后更新并插入带 batch_id 的 append-only 评审行，dry-run 只持久化批次运行记录
+        - 批次 ID 由 (tenant, project, apply, actor, note, at, 规范化 items) 确定性生成（items 顺序不敏感）；相同批次重放返回 duplicate=true 且不重复插评审行；同 ID 属于其他租户返回 409 冲突
+        - 批次运行记录持久化在共享 PG harness_memory_review_batches，可按 tenant/project/apply 查询并出现在 overview/CLI/HTTP/看板；跨租户不可见且读不到时不伪造 0
+      legacy_touchpoints:
+        - id: legacy-memory-review
+          path: lib/memory-review.js
+          risk: 既有单条评审 keep/pin/unpin/expire 决策与 planMemoryReview 校验完全复用不改变；批量只在其上组合并在评审行追加可选 batch_id
+        - id: legacy-memory-maintenance
+          path: lib/memory-maintenance.js
+          risk: 维护策略与 dry-run/apply 语义不变；评审队列只读取其 plan actions 生成建议，不改变维护判定与过期口径
+        - id: legacy-harness-layer-store
+          path: lib/harness-layer-store.js
+          risk: 既有 entries/reviews/maintenance 方法兼容；只追加 harness_memory_reviews.batch_id、harness_memory_review_batches 表与 run/get/listMemoryReviewBatch(s)，reviewMemoryEntry 保持原行为仅接受可选 batchId
+        - id: legacy-harness-routes
+          path: facet/harness-routes.js
+          risk: 既有 /api/harness/memory/* 与 overview 字段不变；只追加 review-queue、review-batches 路由、reviews 的 batchId 过滤与 overview.memory.reviewQueue/reviewBatches
+        - id: legacy-spec-cli
+          path: facet/cli/spec-commands.mjs
+          risk: 既有 memory 子命令输出兼容；只追加 memory review-queue、review-batch、review-batches 与 reviews 的 --batch 过滤
+        - id: legacy-observability-harness
+          path: facet/web/public/observability.html
+          risk: 既有 #harness-layer 记忆/维护/评审面板降级行为不变；只追加评审队列/评审批量 pill、卡片、队列表与批量运行表
+      invariants:
+        - id: inv-memory-review-queue-recommendation-only
+          text: 评审队列只读且确定性：仅 review/expire 动作进入队列并附 lastReview 信息，按优先级/动作/矛盾数/空闲天数/entryId 排序；推荐决策只是建议，不修改条目或评审记录
+        - id: inv-memory-review-batch-fail-closed
+          text: 批量评审先整体校验（非空≤200、entryId 唯一、全部 active 且同租户）再执行；任一失败整批拒绝无副作用；apply 在单事务内更新条目与追加 batch_id 评审行，dry-run 只落批次运行记录
+        - id: inv-memory-review-batch-idempotent
+          text: 批次 ID 为 mrb:<sha1[:20]> 且对 items 顺序不敏感；相同内容/时间/模式重放返回 duplicate=true 且不新增评审行；同 ID 跨租户返回 MEMORY_REVIEW_BATCH_CONFLICT（409）
+        - id: inv-memory-review-batch-audit-visible
+          text: 每次 dry-run/apply 都持久化到 harness_memory_review_batches（含 summary/items/reviewIds），可按 tenant/project/apply 查询并暴露在 HTTP/CLI/overview/看板；跨租户不可见
+      non_goals:
+        - 本轮不做自动按推荐决策 apply、定时批量清理或审批工作流编排；批量决策仍必须显式给出 items 并 apply
+        - 不新增独立数据库/第二套记忆存储，沿用共享 PG facet.harness_memory_* 表
+    links:
+      changes:
+        - facet-memory-review-queue
+    acceptance:
+      - id: ac-memory-review-queue-ranked
+        given: active 记忆的维护计划动作（review/expire）与历史评审记录
+        when: 运行 node --test test/memory-review-queue.test.mjs 并调用 buildMemoryReviewQueue / filterMemoryReviewQueue
+        then: 队列只包含 review/expire 动作并按确定性规则排序；每条带 priority/recommendedDecision/recommendationWhy 与 lastReview 信息；summary 按 reason/action/priority/recommendedDecision 计数；过滤与 limit 生效
+      - id: ac-memory-review-batch-failclosed
+        given: 真实共享 PG 中的多租户 active/expired 记忆与批量评审请求
+        when: 运行 node --test test/memory-review-queue-pg.test.mjs 并调用 runMemoryReviewBatch（dry-run、apply、缺失/跨租户/非 active/重复条目、重放、跨租户冲突）
+        then: dry-run 不修改条目且不产生评审行但落批次记录；apply 事务内完成条目迁移与带 batch_id 的 append-only 评审行；任一无效项整批拒绝无副作用；同批次重放 duplicate=true；跨租户不可见且冲突返回 MEMORY_REVIEW_BATCH_CONFLICT
+      - id: ac-memory-review-batch-surface
+        given: 真实共享 PG 与 Harness HTTP/CLI/overview/看板
+        when: 运行 node --test test/memory-review-queue-pg.test.mjs facet/observability-html.test.mjs 并调用 review-queue/review-batches/review-batch
+        then: 匿名访问队列/批量接口 401；GET review-queue 返回 schema/summary/排序项与 priority/action/reason 过滤；POST review-batches 默认 dry-run、显式 apply 生效并返回 batchId/reviewIds；GET review-batches/:id 支持详情且跨租户 404；overview.memory.reviewQueue/reviewBatches、CLI review-queue/review-batch/review-batches 与看板队列/批量表展示一致，读不到时显式降级
+
 
 history:
   - version: 1
@@ -1090,3 +1159,6 @@ history:
   - version: 19
     date: 2026-12-26
     note: 新增第二十三条故事 us-collab-memory-review 并挂载 change facet-memory-review。落地记忆评审与固定生命周期：lib/memory-review.js 的 memory-review/1 决策（keep/pin/unpin/expire）纯核心与 mrev 确定性审计 id；PG harness_memory_entries 追加 pinned/reviewed 列与 append-only harness_memory_reviews 表、reviewMemoryEntry/listMemoryReviews；维护策略 pinned 保护（不自动过期，矛盾转 pinned_contradicted review）与 reviewedAt/空闲阈值；上下文包 pinned 优先并携带 pinned 标记；HTTP /api/harness/memory/reviews、overview.memory.reviews、CLI memory review/reviews 与看板记忆评审/固定 pill、卡片、评审表。
+  - version: 20
+    date: 2026-12-26
+    note: 新增第二十四条故事 us-collab-memory-review-queue 并挂载 change facet-memory-review-queue。落地记忆评审队列与批量治理：lib/memory-review-queue.js（memory-review-queue/1 排序与可解释推荐决策、memory-review-batch/1 输入归一化/fail-closed 规划/确定性 mrb 批次 ID）；PG harness_memory_reviews 追加 batch_id 与 harness_memory_review_batches 表、runMemoryReviewBatch（dry-run 仅落批次记录；apply 事务内行锁迁移+append-only 评审审计，幂等重放）与 get/listMemoryReviewBatches；HTTP review-queue/review-batches、reviews batchId 过滤、overview.memory.reviewQueue/reviewBatches、CLI memory review-queue/review-batch/review-batches 与看板评审队列/批量运行表。

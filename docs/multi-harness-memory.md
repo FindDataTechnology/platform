@@ -160,3 +160,11 @@ memoryAddress({ tenantId, projectId, scope })
 - 维护语义：pinned active 条目不进入自动维护 `expire`（老/低置信/闲置保持 keep），出现矛盾反馈进入 `review`/`pinned_contradicted` 等待人工决策；`reviewedAt` 计入最近活动且 `never_reused_stale` 同时要求 age/idle ≥ maxAgeDays，因此 keep 后从评审时间重算陈旧窗口、unpin 后恢复自动过期资格。
 - 上下文包：`memoryContextPack` 按 pinned 优先排序（其余维持 confidence/updatedAt/entryId 确定性顺序），citations 暴露 `pinned` 布尔标记，使长期固定规则在注入时稳定靠前。
 - 可见面：HTTP `GET/POST /api/harness/memory/reviews`、overview `memory.reviews` 与 maintenance pinned 标记；CLI `facet spec memory review|reviews`；看板 `observability.html#harness-layer` 记忆评审/固定 pill、卡片、评审表；测试 `test/memory-review.test.mjs`、`test/memory-review-pg.test.mjs`（真实 PG/HTTP/CLI/overview/维护保护）与 `facet/observability-html.test.mjs`。
+
+## 15. 第七轮补强：记忆评审队列、批量 dry-run/apply 与批次审计（2026-12-26）
+
+- `lib/memory-review-queue.js` 把维护计划中的待处理 `review/expire` 动作整理为只读、确定性排序的评审队列：条目带优先级、可解释的 `recommendedDecision/recommendationWhy`、复用反馈、固定标记、最近评审信息与 `mrq:<sha1[:20]>` 队列 id；推荐仅为建议，不自动改动记忆。`filterMemoryReviewQueue` 支持 priority/action/reason/limit。
+- 批量评审 `memory-review-batch/1`：`normalizeMemoryReviewBatchInput` 校验非空/≤200/唯一 entryId/合法决策；`planMemoryReviewBatch` 复用单条评审策略，整批校验 active 与租户归属，任一条无效整批拒绝；`buildMemoryReviewBatchId` 生成对条目顺序不敏感的确定性 `mrb:<sha1[:20]>`。
+- 共享 PG `facet`：`harness_memory_reviews` 追加 `batch_id`，新增 `harness_memory_review_batches`。`runMemoryReviewBatch` 默认 dry-run（只落批次运行记录，不改条目、不写评审）；显式 `apply` 在单事务内 `FOR UPDATE` 逐条更新条目并写入带 `batch_id` 的 append-only 评审行，任一条失败整体回滚；相同批次重放 `duplicate=true` 不重复写评审；同 batchId 跨租户返回 `MEMORY_REVIEW_BATCH_CONFLICT`（409）。
+- 可见面：HTTP `GET/POST /api/harness/memory/review-queue`/`review-batches`、`GET /review-batches/:id`、`GET /reviews?batchId`、overview `memory.reviewQueue/reviewBatches`；CLI `facet spec memory review-queue|review-batch|review-batches` 与 `reviews --batch`；看板 `#harness-layer` 评审队列/评审批量 pill、卡片、队列表与批量运行表。
+- 测试：`test/memory-review-queue.test.mjs`、`test/memory-review-queue-pg.test.mjs`（真实 PG/HTTP/CLI/overview）、`facet/observability-html.test.mjs`。

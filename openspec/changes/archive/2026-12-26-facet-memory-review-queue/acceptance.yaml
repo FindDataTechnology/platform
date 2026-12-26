@@ -1,0 +1,16 @@
+scenarios:
+  - story: us-collab-memory-review-queue
+    scenario: ac-memory-review-queue-ranked
+    kind: command-succeeds
+    target: node --test test/memory-review-queue.test.mjs
+    expect: "pass"
+  - story: us-collab-memory-review-queue
+    scenario: ac-memory-review-batch-failclosed
+    kind: command-succeeds
+    target: node --test test/memory-review-queue-pg.test.mjs
+    expect: "pass"
+  - story: us-collab-memory-review-queue
+    scenario: ac-memory-review-batch-surface
+    kind: command-succeeds
+    target: node --test test/memory-review-queue-pg.test.mjs facet/observability-html.test.mjs
+    expect: "pass"

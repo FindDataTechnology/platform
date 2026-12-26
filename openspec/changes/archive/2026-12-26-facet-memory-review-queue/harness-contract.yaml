@@ -1,0 +1,66 @@
+schema: harness-contract/1
+stories:
+- us-collab-memory-review-queue
+capabilities:
+- id: cap.memory-review-queue-core
+  mode: new
+  ref: lib/memory-review-queue.js#recommendMemoryReviewDecision/buildMemoryReviewQueue/filterMemoryReviewQueue
+  tests:
+  - test/memory-review-queue.test.mjs
+- id: cap.memory-review-batch-planner
+  mode: new
+  ref: lib/memory-review-queue.js#normalizeMemoryReviewBatchInput/planMemoryReviewBatch/buildMemoryReviewBatchId
+  tests:
+  - test/memory-review-queue.test.mjs
+- id: cap.memory-review-batch-store
+  mode: new
+  ref: lib/harness-layer-store.js#harness_memory_review_batches + runMemoryReviewBatch/listMemoryReviewBatches
+  tests:
+  - test/memory-review-queue-pg.test.mjs
+- id: cap.memory-review-queue-surface
+  mode: new
+  ref: facet/harness-routes.js + facet/cli/spec-commands.mjs + facet/web/public/observability.html
+  tests:
+  - test/memory-review-queue-pg.test.mjs
+  - facet/observability-html.test.mjs
+  - test/harness-spec-cli.test.mjs
+legacy:
+- id: legacy-memory-review
+  path: lib/memory-review.js
+  adapter: 既有单条评审 keep/pin/unpin/expire 决策与 planMemoryReview 校验复用不改变；批量只组合并追加可选 batch_id
+  characterization: test/memory-review.test.mjs
+- id: legacy-memory-maintenance
+  path: lib/memory-maintenance.js
+  adapter: 既有维护策略与 dry-run/apply 语义不变；评审队列只读取 plan actions，不改变维护判定
+  characterization: test/memory-maintenance.test.mjs
+- id: legacy-harness-layer-store
+  path: lib/harness-layer-store.js
+  adapter: 既有 entries/reviews/maintenance 方法兼容；只追加 batch_id、review_batches 表与 batch 读写方法
+  characterization: test/harness-layer-store-pg.test.mjs
+- id: legacy-harness-routes
+  path: facet/harness-routes.js
+  adapter: 既有 /api/harness/memory/* 与 overview 字段不变；只追加 review-queue/review-batches 路由与 overview 字段
+  characterization: test/harness-routes-pg.test.mjs
+- id: legacy-spec-cli
+  path: facet/cli/spec-commands.mjs
+  adapter: 既有 memory 子命令兼容；只追加 review-queue/review-batch/review-batches 与 --batch 过滤
+  characterization: test/harness-spec-cli.test.mjs
+- id: legacy-observability-harness
+  path: facet/web/public/observability.html
+  adapter: 既有 #harness-layer 记忆/维护/评审面板降级不变；只追加队列/批量 pill、卡片与表格
+  characterization: facet/observability-html.test.mjs
+boundaries_acknowledged: true
+invariants:
+- id: inv-memory-review-queue-recommendation-only
+  text: 评审队列只读且确定性：仅 review/expire 动作进入队列并附 lastReview 信息，按优先级/动作/矛盾数/空闲天数/entryId 排序；推荐决策只是建议，不修改条目或评审记录
+  verified_by: test/memory-review-queue.test.mjs
+- id: inv-memory-review-batch-fail-closed
+  text: 批量评审先整体校验（非空≤200、entryId 唯一、全部 active 且同租户）再执行；任一失败整批拒绝无副作用；apply 在单事务内更新条目与追加 batch_id 评审行，dry-run 只落批次运行记录
+  verified_by: test/memory-review-queue.test.mjs + test/memory-review-queue-pg.test.mjs
+- id: inv-memory-review-batch-idempotent
+  text: 批次 ID 为 mrb:<sha1[:20]> 且对 items 顺序不敏感；相同内容/时间/模式重放返回 duplicate=true 且不新增评审行；同 ID 跨租户返回 MEMORY_REVIEW_BATCH_CONFLICT（409）
+  verified_by: test/memory-review-queue.test.mjs + test/memory-review-queue-pg.test.mjs
+- id: inv-memory-review-batch-audit-visible
+  text: 每次 dry-run/apply 都持久化到 harness_memory_review_batches（含 summary/items/reviewIds），可按 tenant/project/apply 查询并暴露在 HTTP/CLI/overview/看板；跨租户不可见
+  verified_by: test/memory-review-queue-pg.test.mjs
+non_goals_acknowledged: true

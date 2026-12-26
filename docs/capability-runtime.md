@@ -177,3 +177,10 @@ node scripts/probe-acp-session-load.mjs
 - 维护策略 `lib/memory-maintenance.js` 与上下文包 `lib/harness-memory-contract.js`：pinned 条目免自动过期、矛盾转 `pinned_contradicted` review；`reviewedAt` 计入活动且从未复用过期需同时满足 age/idle 门槛；上下文包 pinned 优先并携带 `pinned` 标记。
 - 可见面：HTTP `GET/POST /api/harness/memory/reviews`、overview `memory.reviews`、CLI `facet spec memory review|reviews`、看板 `#harness-layer` 记忆评审/固定 pill、卡片、评审表。
 - 测试：`node --test test/memory-review.test.mjs test/memory-review-pg.test.mjs facet/observability-html.test.mjs`；真实运行烟测覆盖 HTTP/CLI keep/pin/unpin/expire、pinned 矛盾计划与看板渲染。
+
+## 10. 第七轮：记忆评审队列与批量治理（`memory-review-queue/1` + `memory-review-batch/1`，2026-12-26）
+
+- 纯核心 `lib/memory-review-queue.js`：维护计划 `review/expire` 动作→只读评审队列（高/普通/低优先级、expire 先于 review、矛盾数/空闲天数/entryId 排序），`recommendationWhy` 给出确定性推荐决策依据，`mrq:` 队列 ID 与 summary 分布；批量输入归一化/fail-closed 规划/顺序不敏感 `mrb:` 批次 ID。
+- 存储 `lib/harness-layer-store.js`：`harness_memory_reviews.batch_id`、`harness_memory_review_batches`、`runMemoryReviewBatch`（dry-run 仅审计批次；apply 单事务行锁迁移 + append-only 评审行，幂等重放，跨租户冲突）、`get/listMemoryReviewBatches`。
+- 可见面：HTTP `review-queue`、`review-batches`（默认 dry-run/显式 apply）、overview `memory.reviewQueue/reviewBatches`、CLI `memory review-queue|review-batch|review-batches` 与看板队列/批量表。
+- 测试：`node --test test/memory-review-queue.test.mjs test/memory-review-queue-pg.test.mjs facet/observability-html.test.mjs`。
