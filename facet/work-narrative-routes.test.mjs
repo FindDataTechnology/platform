@@ -336,6 +336,12 @@ test("GET /api/work-narratives/:id/context returns deterministic JSON/Markdown o
       async listEvents() { return fx.events; },
       async close() {},
     }),
+    createProfilesStore: () => ({
+      async resolveProfile() {
+        return { profileId: "p1", profileVersion: "2", profileFallback: false, profileSource: "explicit", tenantId: "t1", role: null, generation: null, config: null };
+      },
+      async close() {},
+    }),
     now: () => NOW,
     env: {},
   });

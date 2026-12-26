@@ -1,0 +1,65 @@
+# 机器可读任务计划 —— tasks.md 是人读投影；本轮无 token 不开波次，由 MainAgent 走 Tide 特殊流程自实现自验。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-collab-profiles
+    files:
+      - lib/collab-profiles.js
+      - lib/collab-profiles-store.js
+    acceptance:
+      - id: profiles-core-pg-green
+        kind: command-succeeds
+        command: TIDE_ALLOW_PG_IN_TESTS=1 node --test test/collab-profiles-core.test.mjs test/collab-profiles-pg.test.mjs
+    cls: codeable
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-collab-profiles
+    files:
+      - facet/collab-profiles-routes.js
+      - facet/cli/collab-profiles-commands.mjs
+      - facet/index.js
+      - facet/cli/facet.js
+      - facet/narrative-routes.js
+      - facet/collab-attention-routes.js
+      - facet/web/public/work-narratives.html
+      - lib/work-narrative-context.js
+      - lib/work-narrative.js
+      - lib/work-narrative-store.js
+    acceptance:
+      - id: profiles-routes-consumers-green
+        kind: command-succeeds
+        command: node --test facet/collab-profiles-routes.test.mjs test/collab-profiles-consumers.test.mjs facet/work-narrative-routes.test.mjs facet/collab-attention-routes.test.mjs test/work-narrative-context.test.mjs
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: facet-collab-profiles
+    files:
+      - product-blueprints/long-term-collaboration.yaml
+      - docs/work-narrative.md
+      - docs/long-term-collaboration-metrics.md
+      - docs/long-term-collaboration-metrics.yaml
+      - openspec/changes/facet-collab-profiles/specs/collab-profiles/spec.md
+      - openspec/changes/facet-collab-profiles/specs/work-narrative/spec.md
+      - openspec/changes/facet-collab-profiles/specs/collab-attention/spec.md
+    acceptance:
+      - id: blueprint-and-change-valid
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs product-blueprints/long-term-collaboration.yaml --strict && openspec validate facet-collab-profiles --strict
+    cls: codeable
+  - id: "3.2"
+    kind: verify
+    role: tide-verifier
+    change: facet-collab-profiles
+    files:
+      - facet/web/public/work-narratives.html
+      - facet/collab-profiles-routes.js
+      - facet/narrative-routes.js
+      - facet/collab-attention-routes.js
+    acceptance:
+      - id: runtime-surface-checked
+        kind: manual-evidence
+        description: 同步运行树并重启 broker 后核对真实 profile 保存/非法拒收/缺失 fallback、看板两 profile 截图、context pack 语言与预算、digest、diff 与 attention SLA
+    cls: environment

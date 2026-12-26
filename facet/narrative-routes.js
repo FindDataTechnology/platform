@@ -21,6 +21,8 @@ import {
 } from "../lib/work-narrative.js";
 import { createWorkNarrativeStore } from "../lib/work-narrative-store.js";
 import { createCollabStandardsStore } from "../lib/collab-standards-store.js";
+import { createCollabProfilesStore } from "../lib/collab-profiles-store.js";
+import { profileDescriptorMeta, systemDefaultResolvedProfile } from "../lib/collab-profiles.js";
 import { syncWorkNarratives } from "../lib/work-narrative-projectors.js";
 import { runProjectionTick } from "../lib/work-narrative-projection-runner.js";
 import { loadNarrativeContext } from "../lib/work-narrative-context.js";
@@ -37,8 +39,9 @@ const CORS_HEADERS = {
 
 function errorStatus(err) {
   if (err?.code === "WORK_NARRATIVE_NOT_FOUND") return 404;
-  if (err?.code === "WORK_NARRATIVE_PG_REQUIRED" || err?.code === "WORK_NARRATIVE_TOPIC_PG_REQUIRED") return 503;
-  if (err?.code === "WORK_NARRATIVE_INVALID") return 400;
+  if (err?.code === "WORK_NARRATIVE_PG_REQUIRED" || err?.code === "WORK_NARRATIVE_TOPIC_PG_REQUIRED" || err?.code === "COLLAB_PROFILE_PG_REQUIRED") return 503;
+  if (err?.code === "COLLAB_PROFILE_CROSS_TENANT" || err?.code === "COLLAB_PROFILE_FORBIDDEN") return 403;
+  if (err?.code === "WORK_NARRATIVE_INVALID" || err?.code === "COLLAB_PROFILE_INVALID") return 400;
   return 500;
 }
 
@@ -85,6 +88,7 @@ function sendError(res, err) {
     ok: false,
     error: err?.code ?? "WORK_NARRATIVE_FAILED",
     message: err?.message ?? String(err),
+    ...(err?.details ? { details: err.details } : {}),
   });
 }
 
@@ -94,6 +98,7 @@ export function registerWorkNarrativeRoutes(
     resolveUser,
     createStore = () => createWorkNarrativeStore({ env: process.env }),
     createStandardsStore = () => createCollabStandardsStore({ env: process.env }),
+    createProfilesStore = () => createCollabProfilesStore({ env: process.env }),
     syncFn = syncWorkNarratives,
     env = process.env,
     now = () => Date.now(),
@@ -137,6 +142,53 @@ export function registerWorkNarrativeRoutes(
     return user;
   };
 
+  async function resolveRequestProfile(user, query = {}) {
+    const read = (snake, camel) => query?.[camel] ?? query?.[snake] ?? null;
+    const profileId = String(read("profile_id", "profileId") ?? "").trim() || null;
+    const profileVersion = read("profile_version", "profileVersion") ?? read(null, "version");
+    const role = String(query?.role ?? "").trim() || null;
+    const generation = String(query?.generation ?? "").trim() || null;
+    const actorTenant = String(user?.tenantId ?? user?.tenant ?? env?.FACET_COLLAB_TENANT_ID ?? "default").trim() || "default";
+    const requestedTenant = String(read("tenant_id", "tenantId") ?? actorTenant).trim() || actorTenant;
+    if (user?.tenantId && requestedTenant !== user.tenantId) {
+      throw Object.assign(new Error(`不可读取其他租户的 profile：actor=${user.tenantId} requested=${requestedTenant}`), {
+        code: "COLLAB_PROFILE_CROSS_TENANT",
+        details: { fieldErrors: [{ path: "tenantId", code: "CROSS_TENANT", message: `actor=${user.tenantId} requested=${requestedTenant}` }] },
+      });
+    }
+    let profilesStore = null;
+    try {
+      profilesStore = createProfilesStore();
+      return await profilesStore.resolveProfile({ profileId, profileVersion, tenantId: requestedTenant, role, generation });
+    } catch (err) {
+      if (err?.code === "COLLAB_PROFILE_CROSS_TENANT" || err?.code === "COLLAB_PROFILE_FORBIDDEN") throw err;
+      if (profileId) {
+        return {
+          schema: "collab-profile-resolved/1",
+          profileId,
+          profileVersion: profileVersion ? String(profileVersion) : "1",
+          profileFallback: false,
+          profileSource: "explicit",
+          fallbackReason: null,
+          tenantId: requestedTenant,
+          scope: { tenantId: requestedTenant, role, generation },
+          config: null,
+          contentHash: null,
+        };
+      }
+      return systemDefaultResolvedProfile({
+        requestedProfileId: null,
+        requestedProfileVersion: profileVersion,
+        tenantId: requestedTenant,
+        role,
+        generation,
+        reason: "profile_store_unavailable",
+      });
+    } finally {
+      try { await profilesStore?.close?.(); } catch { /* best-effort */ }
+    }
+  }
+
   async function withStore(fn) {
     let store = null;
     try {
@@ -153,9 +205,27 @@ export function registerWorkNarrativeRoutes(
     const user = requireUser(req, res);
     if (!user) return;
     try {
-      const kind = typeof req.query?.kind === "string" && req.query.kind.trim() && req.query.kind !== "all" ? req.query.kind.trim() : null;
-      const excludeKind = typeof req.query?.excludeKind === "string" && req.query.excludeKind.trim() && req.query.excludeKind !== "all" ? req.query.excludeKind.trim() : null;
-      const status = typeof req.query?.status === "string" && req.query.status.trim() && req.query.status !== "all" ? req.query.status.trim() : null;
+      let kind = typeof req.query?.kind === "string" && req.query.kind.trim() && req.query.kind !== "all" ? req.query.kind.trim() : null;
+      let excludeKind = typeof req.query?.excludeKind === "string" && req.query.excludeKind.trim() && req.query.excludeKind !== "all" ? req.query.excludeKind.trim() : null;
+      let status = typeof req.query?.status === "string" && req.query.status.trim() && req.query.status !== "all" ? req.query.status.trim() : null;
+      let resolvedProfile = null;
+      let profileFilterApplied = null;
+      const explicitProfile = Boolean(String(req.query?.profileId ?? req.query?.profile_id ?? "").trim());
+      if (explicitProfile) {
+        resolvedProfile = await resolveRequestProfile(user, req.query);
+        const df = resolvedProfile?.config?.board?.defaultFilters;
+        if (df) {
+          const hasKindParam = typeof req.query?.kind === "string" && req.query.kind.trim() !== "" && req.query.kind.trim() !== "all";
+          const hasExcludeParam = typeof req.query?.excludeKind === "string" && req.query.excludeKind.trim() !== "" && req.query.excludeKind.trim() !== "all";
+          const hasStatusParam = typeof req.query?.status === "string" && req.query.status.trim() !== "" && req.query.status.trim() !== "all";
+          profileFilterApplied = { kind: hasKindParam ? kind : null, excludeKind: hasExcludeParam ? excludeKind : null, status: hasStatusParam ? status : null };
+          if (!hasKindParam && !hasExcludeParam) {
+            if (df.kind === "non_standard") { excludeKind = "standard"; profileFilterApplied.excludeKind = excludeKind; }
+            else if (df.kind && df.kind !== "all") { kind = df.kind; profileFilterApplied.kind = kind; }
+          }
+          if (!hasStatusParam && df.status && df.status !== "all") { status = df.status; profileFilterApplied.status = status; }
+        }
+      }
       const space = typeof req.query?.space === "string" && req.query.space.trim() ? req.query.space.trim() : null;
       const q = typeof req.query?.q === "string" && req.query.q.trim() ? req.query.q.trim() : null;
       const unreadOnly = ["1", "true", "yes"].includes(String(req.query?.unread ?? "").toLowerCase());
@@ -175,6 +245,7 @@ export function registerWorkNarrativeRoutes(
         count: payload.narratives.length,
         facets: payload.facets,
         topicBaseUrl: topicBaseUrl(req, env),
+        ...(resolvedProfile ? { profile: profileDescriptorMeta(resolvedProfile), profileFilterApplied } : {}),
         narratives: payload.narratives.map((n) => narrativeView(n, req, env)),
       });
     } catch (err) {
@@ -367,6 +438,7 @@ export function registerWorkNarrativeRoutes(
       const narrativeId = String(req.params?.id ?? "").trim();
       const format = String(req.query?.format ?? "json").toLowerCase();
       const tokenBudgetRaw = req.query?.tokenBudget ?? req.query?.token_budget ?? null;
+      const resolvedProfile = await resolveRequestProfile(user, req.query);
       const payload = await withStore(async (store) => {
         let standardsStore = null;
         try {
@@ -382,9 +454,12 @@ export function registerWorkNarrativeRoutes(
             role: req.query?.role ?? null,
             harness: req.query?.harness ?? null,
             tokenBudget: tokenBudgetRaw === null || tokenBudgetRaw === "" ? undefined : Number(tokenBudgetRaw),
-            profileId: req.query?.profileId ?? req.query?.profile_id ?? null,
-            profileVersion: req.query?.profileVersion ?? req.query?.profile_version ?? null,
-            tenantId: req.query?.tenantId ?? req.query?.tenant_id ?? null,
+            profileId: resolvedProfile.profileId,
+            profileVersion: resolvedProfile.profileVersion,
+            tenantId: resolvedProfile.tenantId ?? (req.query?.tenantId ?? req.query?.tenant_id ?? null),
+            profileFallback: resolvedProfile.profileFallback,
+            profileConfig: resolvedProfile.config ?? null,
+            language: resolvedProfile.config?.context?.language ?? null,
           });
         } finally {
           try {
@@ -398,7 +473,13 @@ export function registerWorkNarrativeRoutes(
         res.send(payload.markdown);
         return;
       }
-      res.json({ ok: true, schema: WORK_NARRATIVE_API_SCHEMA, context: payload.pack, markdown: payload.markdown });
+      res.json({
+        ok: true,
+        schema: WORK_NARRATIVE_API_SCHEMA,
+        context: payload.pack,
+        markdown: payload.markdown,
+        profile: profileDescriptorMeta(resolvedProfile),
+      });
     } catch (err) {
       sendError(res, err);
     }

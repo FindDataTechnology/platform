@@ -131,15 +131,64 @@
     .att-action-ev { border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; margin-bottom: 8px; background: #fff; font-size: 12.5px; line-height: 1.5; }
     .att-action-ev .att-ev-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .att-action-ev .att-ev-time { color: #98a2b3; font-size: 11.5px; margin-left: auto; }
+
+    /* ── Interaction profile (collab-profile/1): density / layout / visible fields / profile bar ── */
+    .profile-bar { max-width: 1480px; margin: 10px auto 0; padding: 8px 22px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12.5px; color: #475467; }
+    .profile-bar .profile-pill { background: var(--accent-weak); color: #1d4ed8; border: 1px solid #bfcffb; border-radius: 999px; padding: 2px 9px; font-size: 11.5px; font-weight: 600; }
+    .profile-bar strong { color: var(--text); font-size: 13px; }
+    .profile-bar .profile-fallback { background: var(--warn-bg); color: var(--warn); border: 1px solid #f6e1bd; border-radius: 999px; padding: 2px 9px; font-size: 11.5px; font-weight: 600; }
+    .profile-bar .profile-fallback[hidden] { display: none; }
+    .profile-bar select { border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 5px 8px; font-size: 12.5px; color: var(--text); max-width: 360px; }
+    .profile-bar label { color: var(--muted); font-size: 12px; }
+    .kind.profile { background: #eef6ff; color: #0b5cad; border-color: #cfe4fb; }
+    body[data-density="compact"] .layout { padding: 10px 16px 22px; gap: 12px; }
+    body[data-density="compact"] .item { padding: 7px 12px; }
+    body[data-density="compact"] .item .title { font-size: 12.5px; }
+    body[data-density="compact"] .item .summary { font-size: 11.5px; margin-top: 2px; -webkit-line-clamp: 1; }
+    body[data-density="compact"] .item .meta { margin-top: 3px; font-size: 11px; }
+    body[data-density="compact"] .list { max-height: calc(100vh - 170px); }
+    body[data-density="compact"] .detail-head { padding: 11px 14px; }
+    body[data-density="compact"] .detail-body { padding: 12px 14px 18px; max-height: calc(100vh - 240px); }
+    body[data-density="compact"] .kpi { padding: 5px 8px; min-width: 92px; }
+    body[data-density="compact"] .kpi b { font-size: 14px; }
+    body[data-density="executive"] .layout { padding: 22px 28px 40px; gap: 20px; max-width: 1380px; }
+    body[data-density="executive"] .item { padding: 18px 20px; }
+    body[data-density="executive"] .item .title { font-size: 15.5px; }
+    body[data-density="executive"] .item .summary { font-size: 13.5px; -webkit-line-clamp: 3; }
+    body[data-density="executive"] .item .meta { font-size: 12.5px; margin-top: 10px; }
+    body[data-density="executive"] .detail-head h2 { font-size: 21px; }
+    body[data-density="executive"] .detail-summary { font-size: 15px; line-height: 1.7; }
+    body[data-density="executive"] .section-title { font-size: 13px; }
+    body[data-density="executive"] .kpi b { font-size: 20px; }
+    body[data-layout="cards"] .list { display: grid; grid-template-columns: 1fr; gap: 9px; padding: 10px; }
+    body[data-layout="cards"] .item { border: 1px solid var(--line); border-radius: 10px; border-bottom: 1px solid var(--line); background: #fff; }
+    body[data-layout="cards"] .item.active { border-color: #bfcffb; }
+    body[data-layout="digest"] #narrative-view .layout { grid-template-columns: 1fr; max-width: 1080px; }
+    body[data-layout="digest"] #narrative-view .list { max-height: none; }
+    body[data-layout="digest"] #narrative-view .item .summary { -webkit-line-clamp: 4; }
+    body[data-layout="digest"] #narrative-view .detail-body { max-height: none; }
+    body.hide-f-unread [data-field="unread"],
+    body.hide-f-kind [data-field="kind"],
+    body.hide-f-status [data-field="status"],
+    body.hide-f-title [data-field="title"],
+    body.hide-f-summary [data-field="summary"],
+    body.hide-f-phase [data-field="phase"],
+    body.hide-f-timestamp [data-field="timestamp"],
+    body.hide-f-nextAction [data-field="nextAction"],
+    body.hide-f-objective [data-field="objective"],
+    body.hide-f-topic [data-field="topic"],
+    body.hide-f-evidence [data-field="evidence"],
+    body.hide-f-timeline [data-field="timeline"],
+    body.hide-f-digests [data-field="digests"] { display: none !important; }
   </style>
 </head>
 <body>
   <header>
-    <h1>持续工作叙事看板</h1>
-    <span class="sub">权威台账投影 · 智语话题联动 · 证据引用</span>
+    <h1 id="app-title">持续工作叙事看板</h1>
+    <span class="sub" id="app-sub">权威台账投影 · 智语话题联动 · 证据引用</span>
     <nav class="view-tabs" aria-label="视图切换">
-      <button class="btn tab-btn active" id="tab-narratives" data-view="narratives">持续叙事</button>
-      <button class="btn tab-btn" id="tab-attention" data-view="attention">待拍板队列 <span class="badge" id="tab-att-count">0</span></button>
+      <button class="btn tab-btn active" id="tab-narratives" data-view="narratives"><span id="tab-narratives-label">持续叙事</span></button>
+      <button class="btn tab-btn" id="tab-attention" data-view="attention"><span id="tab-attention-label">待拍板队列</span> <span class="badge" id="tab-att-count">0</span></button>
     </nav>
     <span class="grow"></span>
     <button class="btn" id="btn-refresh" title="重新读取叙事列表">刷新</button>
@@ -148,6 +197,14 @@
     <button class="btn" id="btn-weekly" title="为窗口内有事件的叙事生成并保存周报摘要">生成周报摘要</button>
     <div class="proj-bar" id="proj-status"><span class="proj-dot"></span><span>自动投影状态加载中…</span></div>
   </header>
+  <div class="profile-bar" id="profile-bar" aria-label="交互 profile">
+    <span class="profile-pill" id="profile-pill">交互 profile</span>
+    <strong id="profile-banner">profile 解析中…</strong>
+    <span class="profile-fallback" id="profile-fallback" hidden></span>
+    <span class="grow"></span>
+    <label for="profile-select" id="profile-select-label">切换交互 profile</label>
+    <select id="profile-select" aria-label="切换交互 profile"><option value="__default__">系统默认（system-default@v1）</option></select>
+  </div>
   <div id="narrative-view">
   <div class="layout">
     <section class="panel">
@@ -160,6 +217,7 @@
           <option value="work">Facet Work</option>
           <option value="fleet_duty">Fleet 值守</option>
           <option value="standard">长期标准</option>
+          <option value="profile">交互配置</option>
         </select>
         <select id="f-status">
           <option value="all">全部状态</option>
@@ -240,11 +298,30 @@
   </div>
   <div class="toast" id="toast"></div>
   <script>
-    const state = { view: "narratives", narratives: [], selectedId: null, detail: null, projection: null, projectionError: null, refreshMs: 10000, polling: false, attention: { items: [], metrics: null, profile: null, counts: null, kinds: [], kindLabels: {}, selectedId: null, detail: null, loading: false, actionBusy: false, error: null } };
+    const state = { view: "narratives", narratives: [], selectedId: null, detail: null, projection: null, projectionError: null, refreshMs: 10000, polling: false, lang: "zh-CN", profileResolved: null, profileRequest: {}, profileList: [], attention: { items: [], metrics: null, profile: null, counts: null, kinds: [], kindLabels: {}, selectedId: null, detail: null, loading: false, actionBusy: false, error: null } };
     const $ = (id) => document.getElementById(id);
     const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     const STATUS = { active: "进行中", paused: "已暂停", blocked: "受阻", completed: "已完成", archived: "已归档", unknown: "未知" };
-    const KIND = { goal: "目标", change: "变更", work: "工作", fleet_duty: "值守", standard: "标准" };
+    const KIND = { goal: "目标", change: "变更", work: "工作", fleet_duty: "值守", standard: "标准", profile: "交互配置" };
+    const KIND_EN = { goal: "Goal", change: "Change", work: "Work", fleet_duty: "Fleet duty", standard: "Standard", profile: "Profile" };
+    const STATUS_EN = { active: "Active", paused: "Paused", blocked: "Blocked", completed: "Completed", archived: "Archived", unknown: "Unknown" };
+    const ATT_KIND_EN = { goal_decision: "Goal decision", tide_landing_approval: "Tide landing approval", fleet_escalation: "Fleet escalation", standard_revision: "Standard revision", manual_request: "Manual request" };
+    const ATT_STATUS_EN = { pending: "Pending", approved: "Approved", rejected: "Rejected", cancelled: "Cancelled" };
+    const ATT_PRIORITY_EN = { low: "Low", normal: "Normal", high: "High", urgent: "Urgent" };
+    const ATT_ACTION_EN = { approve: "Approve", reject: "Reject", assign: "Assign" };
+    const FIELD_NAMES = ["unread","kind","status","title","summary","phase","timestamp","nextAction","objective","topic","evidence","timeline","digests"];
+    const DEFAULT_PROFILE_CONFIG = {
+      board: { density: "comfortable", layout: "timeline", defaultView: "narratives", defaultFilters: { kind: "non_standard", status: "all", onlyMine: false }, visibleFields: [...FIELD_NAMES] },
+      notifications: { channels: ["in_app", "zhiyu_topic", "agent_message"], cadence: "instant", duration: 0, quietHours: { start: "00:00", end: "00:00", timezone: "Asia/Shanghai" }, digestPeriod: "daily" },
+      escalationSlaByKind: {}, context: { tokenBudget: 2400, language: "zh-CN" },
+    };
+    const isEn = () => state.lang === "en";
+    const kindLabel = (k) => (isEn() ? (KIND_EN[k] || k) : (KIND[k] || k));
+    const statusLabel = (st) => (isEn() ? (STATUS_EN[st] || st) : (STATUS[st] || st));
+    const attKindLabel = (it) => (isEn() ? (ATT_KIND_EN[it.kind] || it.kindLabel || it.kind) : (it.kindLabel || ATT_KIND[it.kind] || it.kind));
+    const attStatusLabel = (st) => (isEn() ? (ATT_STATUS_EN[st] || st) : (ATT_STATUS[st] || st));
+    const attPriorityLabel = (p) => (isEn() ? (ATT_PRIORITY_EN[p] || p) : (ATT_PRIORITY[p] || p));
+    const attActionLabel = (a) => (isEn() ? (ATT_ACTION_EN[a] || a) : (ATT_ACTION[a] || a));
     const ATT_KIND = { goal_decision: "目标决策", tide_landing_approval: "Tide 落地审批", fleet_escalation: "Fleet 值守升级", standard_revision: "标准修订", manual_request: "人工请求" };
     const ATT_STATUS = { pending: "待拍板", approved: "已批准", rejected: "已拒绝", cancelled: "已取消" };
     const ATT_PRIORITY = { low: "低", normal: "普通", high: "高", urgent: "紧急" };
@@ -314,6 +391,185 @@
       if (!res.ok) throw new Error((data && (data.message || data.error)) || `HTTP ${res.status}`);
       return data;
     }
+    function profileRequestFromUrl() {
+      const params = new URLSearchParams(location.search);
+      return {
+        profileId: params.get("profileId") || params.get("profile_id") || "",
+        profileVersion: params.get("profileVersion") || params.get("profile_version") || "",
+        tenantId: params.get("tenantId") || params.get("tenant_id") || "",
+        role: params.get("role") || "",
+        generation: params.get("generation") || "",
+      };
+    }
+    function profileParams({ includeResolved = true } = {}) {
+      const p = new URLSearchParams();
+      const req = state.profileRequest || {};
+      for (const k of ["profileId", "profileVersion", "tenantId", "role", "generation"]) {
+        if (req[k]) p.set(k, req[k]);
+      }
+      const resolved = state.profileResolved;
+      if (includeResolved && !req.profileId && !req.role && resolved && !resolved.profileFallback) {
+        p.set("profileId", resolved.profileId);
+        p.set("profileVersion", resolved.profileVersion);
+      }
+      return p;
+    }
+    function profileQueryString() {
+      const s = profileParams().toString();
+      return s ? `?${s}` : "";
+    }
+    function profileBody() {
+      const out = {};
+      for (const [k, v] of profileParams().entries()) out[k] = v;
+      return out;
+    }
+    function applyChromeLanguage() {
+      const en = isEn();
+      document.documentElement.lang = en ? "en" : "zh-CN";
+      document.title = en ? "Continuous work narrative board · Facet" : "持续工作叙事看板 · Facet";
+      $("app-title").textContent = en ? "Continuous Work Narrative Board" : "持续工作叙事看板";
+      $("app-sub").textContent = en ? "Authoritative ledger projection · Zhiyu topic sync · evidence citations" : "权威台账投影 · 智语话题联动 · 证据引用";
+      $("tab-narratives-label").textContent = en ? "Narratives" : "持续叙事";
+      $("tab-attention-label").textContent = en ? "Attention queue" : "待拍板队列";
+      $("btn-refresh").textContent = en ? "Refresh" : "刷新";
+      $("btn-sync").textContent = en ? "Sync sources" : "同步来源";
+      $("link-weekly").textContent = en ? "7-day digest" : "近 7 天周报";
+      $("btn-weekly").textContent = en ? "Generate digest" : "生成周报摘要";
+      $("profile-pill").textContent = en ? "Interaction profile" : "交互 profile";
+      $("profile-select-label").textContent = en ? "Switch profile" : "切换交互 profile";
+      $("f-q").placeholder = en ? "Search title / summary / evidence" : "搜索标题 / 概要 / 证据";
+      const optText = {
+        "non_standard": [en ? "Work narratives (exclude standards)" : "工作叙事（不含标准）"],
+        "all": [en ? "All types / statuses" : "全部类型"],
+        "goal": [en ? "Goal Loop goal" : "目标 Goal Loop"],
+        "change": [en ? "Tide change" : "Tide Change"],
+        "work": [en ? "Facet work" : "Facet Work"],
+        "fleet_duty": [en ? "Fleet duty" : "Fleet 值守"],
+        "standard": [en ? "Long-term standard" : "长期标准"],
+        "profile": [en ? "Interaction profile" : "交互配置"],
+      };
+      for (const opt of $("f-kind").options) {
+        if (opt.value === "all" && opt.parentElement === $("f-kind")) continue;
+        if (optText[opt.value]) opt.textContent = optText[opt.value][0];
+      }
+      for (const opt of $("f-status").options) {
+        if (opt.value === "all") opt.textContent = en ? "All statuses" : "全部状态";
+        else opt.textContent = isEn() ? (STATUS_EN[opt.value] || opt.value) : (STATUS[opt.value] || opt.value);
+      }
+      for (const opt of $("att-status").options) {
+        if (opt.value === "all") opt.textContent = en ? "All statuses" : "全部状态";
+        else opt.textContent = isEn() ? (ATT_STATUS_EN[opt.value] || opt.value) : (ATT_STATUS[opt.value] || opt.value);
+      }
+      for (const opt of $("att-kind").options) {
+        if (opt.value === "all") opt.textContent = en ? "All sources (5 kinds)" : "全部来源（五类）";
+        else opt.textContent = isEn() ? (ATT_KIND_EN[opt.value] || opt.value) : (ATT_KIND[opt.value] || opt.value);
+      }
+      $("att-q").placeholder = en ? "Search title / source / itemId" : "搜索标题 / 来源 / itemId";
+      $("att-new-toggle").textContent = en ? "New manual request" : "新建人工请求";
+      $("att-refresh").textContent = en ? "Refresh queue" : "刷新队列";
+      const fallback = $("profile-fallback");
+      if (fallback && !fallback.hidden) {
+        fallback.textContent = en ? "profileFallback=true · no tenant/role profile matched; using system default config" : "profileFallback=true · 未命中企业/角色 profile，回退系统默认配置";
+      }
+      const selected = state.profileResolved;
+      if (selected) renderProfileBar(selected);
+    }
+    function applyProfile(resolved) {
+      const config = resolved && resolved.config ? resolved.config : DEFAULT_PROFILE_CONFIG;
+      const board = config.board || DEFAULT_PROFILE_CONFIG.board;
+      const language = config.context && config.context.language === "en" ? "en" : "zh-CN";
+      state.lang = language;
+      const body = document.body;
+      body.dataset.density = board.density || "comfortable";
+      body.dataset.layout = board.layout || "timeline";
+      body.dataset.profileId = resolved ? (resolved.profileId || "system-default") : "system-default";
+      body.dataset.profileVersion = resolved ? (resolved.profileVersion || "v1") : "v1";
+      body.dataset.profileFallback = resolved && resolved.profileFallback ? "true" : "false";
+      const visible = new Set(Array.isArray(board.visibleFields) && board.visibleFields.length ? board.visibleFields : FIELD_NAMES);
+      for (const field of FIELD_NAMES) body.classList.toggle(`hide-f-${field}`, !visible.has(field));
+      // Profile default filters only apply when the URL did not explicitly pin a filter.
+      const params = new URLSearchParams(location.search);
+      const df = board.defaultFilters || {};
+      if (!params.get("kind")) {
+        const val = df.kind === "all" || !df.kind ? "all" : String(df.kind);
+        $("f-kind").value = [...$("f-kind").options].some((o) => o.value === val) ? val : "non_standard";
+      }
+      if (!params.get("status")) {
+        const val = df.status && df.status !== "all" ? String(df.status) : "all";
+        $("f-status").value = [...$("f-status").options].some((o) => o.value === val) ? val : "all";
+      }
+      applyChromeLanguage();
+    }
+    function renderProfileBar(resolved) {
+      const req = state.profileRequest || {};
+      const requested = req.profileId ? `${req.profileId}${req.profileVersion ? `@${req.profileVersion}` : ""}` : "";
+      const idLabel = `${resolved.profileId || "system-default"}@${resolved.profileVersion || "v1"}`;
+      $("profile-banner").textContent = resolved.profileFallback
+        ? (isEn() ? `fallback → ${idLabel}${requested ? ` (requested ${requested})` : ""}` : `回退 → ${idLabel}${requested ? `（请求 ${requested}）` : ""}`)
+        : `${idLabel}${resolved.scope && resolved.scope.role ? ` · role=${resolved.scope.role}` : ""}${resolved.scope && resolved.scope.generation ? ` · gen=${resolved.scope.generation}` : ""}`;
+      const fb = $("profile-fallback");
+      fb.hidden = resolved.profileFallback !== true;
+      fb.textContent = isEn() ? "profileFallback=true · no tenant/role profile matched; using system default config" : "profileFallback=true · 未命中企业/角色 profile，回退系统默认配置";
+      const cfg = resolved.config || DEFAULT_PROFILE_CONFIG;
+      const meta = `${cfg.board?.density || "—"}/${cfg.board?.layout || "—"}/${cfg.context?.language || "—"}`;
+      $("profile-banner").textContent += ` · ${meta}`;
+      const sel = $("profile-select");
+      const opts = [`<option value="__default__">${isEn() ? "System default (system-default@v1)" : "系统默认（system-default@v1）"}</option>`];
+      for (const p of state.profileList || []) {
+        const scope = p.scope && p.scope.role ? `role=${p.scope.role}${p.scope.generation ? `/${p.scope.generation}` : ""}` : "tenant";
+        opts.push(`<option value="${esc(p.profileId)}">${esc(p.name || p.profileId)} · ${esc(p.profileId)}@${esc(p.profileVersion)} · ${esc(scope)} · ${esc(p.config?.board?.density || "—")}/${esc(p.config?.board?.layout || "—")}/${esc(p.config?.context?.language || "—")}</option>`);
+      }
+      sel.innerHTML = opts.join("");
+      const match = (state.profileList || []).some((p) => p.profileId === (req.profileId || (!resolved.profileFallback && resolved.profileId)));
+      sel.value = match ? (req.profileId || resolved.profileId) : "__default__";
+    }
+    async function loadProfile() {
+      const req = profileRequestFromUrl();
+      state.profileRequest = req;
+      const qs = new URLSearchParams();
+      for (const k of ["profileId", "profileVersion", "tenantId", "role", "generation"]) if (req[k]) qs.set(k, req[k]);
+      let resolved = null;
+      let list = [];
+      try {
+        const [rRes, lRes] = await Promise.allSettled([
+          api(`/api/collab/profiles/resolve${qs.toString() ? `?${qs}` : ""}`),
+          api(`/api/collab/profiles${req.tenantId ? `?tenantId=${encodeURIComponent(req.tenantId)}` : ""}`),
+        ]);
+        if (rRes.status === "fulfilled") resolved = rRes.value.resolved || null;
+        if (lRes.status === "fulfilled") list = lRes.value.profiles || [];
+      } catch { /* handled by fallback below */ }
+      if (!resolved) {
+        resolved = {
+          profileId: "system-default",
+          profileVersion: "v1",
+          profileFallback: true,
+          profileSource: "system-default",
+          fallbackReason: "profile_unreachable",
+          tenantId: req.tenantId || "default",
+          scope: null,
+          config: DEFAULT_PROFILE_CONFIG,
+        };
+      }
+      state.profileResolved = resolved;
+      state.profileList = list;
+      applyProfile(resolved);
+    }
+    async function switchProfile(value) {
+      const url = new URL(location.href);
+      url.searchParams.delete("profileVersion");
+      url.searchParams.delete("role");
+      url.searchParams.delete("generation");
+      if (!value || value === "__default__") url.searchParams.delete("profileId");
+      else url.searchParams.set("profileId", value);
+      history.replaceState(null, "", url.pathname + url.search + url.hash);
+      await loadProfile();
+      if (state.view === "attention") {
+        await loadAttention({ keepDetail: false });
+      } else {
+        await loadList({ keepDetail: false });
+        if (state.narratives.length && window.innerWidth > 900) await selectNarrative(state.narratives[0].narrativeId);
+      }
+    }
     function filterQuery() {
       const p = new URLSearchParams();
       const kind = $("f-kind").value;
@@ -322,6 +578,7 @@
       const status = $("f-status").value; if (status !== "all") p.set("status", status);
       const q = $("f-q").value.trim(); if (q) p.set("q", q);
       if ($("f-unread").checked) p.set("unread", "1");
+      for (const [k, v] of profileParams().entries()) p.set(k, v);
       const s = p.toString();
       return s ? `?${s}` : "";
     }
@@ -335,16 +592,16 @@
       list.innerHTML = state.narratives.map((n) => `
         <div class="item ${n.narrativeId === state.selectedId ? "active" : ""}" data-id="${esc(n.narrativeId)}">
           <div class="row">
-            ${n.unreadCount > 0 ? `<span class="unread-dot" title="未读"></span>` : ""}
-            <span class="badge kind ${esc(n.kind)}">${esc(KIND[n.kind] || n.kind)}</span>
-            <span class="badge status-${esc(n.status)}">${esc(STATUS[n.status] || n.status)}</span>
-            <span class="title">${esc(n.title)}</span>
-            ${n.unreadCount > 0 ? `<span class="unread-count">${Number(n.unreadCount)}</span>` : ""}
+            ${n.unreadCount > 0 ? `<span class="unread-dot" data-field="unread" title="${isEn() ? "Unread" : "未读"}"></span>` : ""}
+            <span class="badge kind ${esc(n.kind)}" data-field="kind">${esc(kindLabel(n.kind))}</span>
+            <span class="badge status-${esc(n.status)}" data-field="status">${esc(statusLabel(n.status))}</span>
+            <span class="title" data-field="title">${esc(n.title)}</span>
+            ${n.unreadCount > 0 ? `<span class="unread-count" data-field="unread">${Number(n.unreadCount)}</span>` : ""}
           </div>
-          <div class="summary">${esc(n.summary || n.objective || "")}</div>
+          <div class="summary" data-field="summary">${esc(n.summary || n.objective || "")}</div>
           <div class="meta">
-            <span>阶段：${esc(n.phase || "—")}${n.metadata && n.metadata.currentRound ? ` · 第 ${Number(n.metadata.currentRound)} 轮` : ""}</span>
-            <span>${fmtTime(n.updatedAt)}</span>
+            <span data-field="phase">${isEn() ? "Stage" : "阶段"}：${esc(n.phase || "—")}${n.metadata && n.metadata.currentRound ? ` · ${isEn() ? "round" : "第"} ${Number(n.metadata.currentRound)}${isEn() ? "" : " 轮"}` : ""}</span>
+            <span data-field="timestamp">${fmtTime(n.updatedAt)}</span>
           </div>
         </div>`).join("");
       for (const el of list.querySelectorAll(".item")) {
@@ -374,7 +631,7 @@
     function renderEvidence(ev) {
       const list = Array.isArray(ev.evidence) ? ev.evidence : [];
       if (!list.length) return "";
-      return `<div class="ev-evidence">${list.map((e) => `<span class="evidence-chip">${esc(e.label || e.kind || "证据")}</span>${esc(fmtEvidenceValue(e.value ?? e.command ?? ""))}${e.outputTail ? `<br/><span class="muted">${esc(fmtEvidenceValue(e.outputTail))}</span>` : ""}`).join("<br/>")}</div>`;
+      return `<div class="ev-evidence" data-field="evidence">${list.map((e) => `<span class="evidence-chip">${esc(e.label || e.kind || "证据")}</span>${esc(fmtEvidenceValue(e.value ?? e.command ?? ""))}${e.outputTail ? `<br/><span class="muted">${esc(fmtEvidenceValue(e.outputTail))}</span>` : ""}`).join("<br/>")}</div>`;
     }
     function renderDetail() {
       const root = $("detail");
@@ -387,19 +644,19 @@
       root.innerHTML = `
         <div class="detail-head">
           <div class="row">
-            <span class="badge kind ${esc(n.kind)}">${esc(KIND[n.kind] || n.kind)}</span>
-            <span class="badge status-${esc(n.status)}">${esc(STATUS[n.status] || n.status)}</span>
-            <span class="badge kind">阶段 ${esc(n.phase || "—")}</span>
-            ${n.unreadCount > 0 ? `<span class="unread-count">未读 ${Number(n.unreadCount)} 条</span>` : `<span class="muted" style="font-size:12px">已读</span>`}
+            <span class="badge kind ${esc(n.kind)}" data-field="kind">${esc(kindLabel(n.kind))}</span>
+            <span class="badge status-${esc(n.status)}" data-field="status">${esc(statusLabel(n.status))}</span>
+            <span class="badge kind" data-field="phase">${isEn() ? "Stage" : "阶段"} ${esc(n.phase || "—")}</span>
+            ${n.unreadCount > 0 ? `<span class="unread-count" data-field="unread">${isEn() ? "Unread" : "未读"} ${Number(n.unreadCount)}${isEn() ? "" : " 条"}</span>` : `<span class="muted" style="font-size:12px" data-field="unread">${isEn() ? "Read" : "已读"}</span>`}
           </div>
-          <h2>${esc(n.title)}</h2>
-          <p class="detail-summary">${esc(n.summary || "")}</p>
+          <h2 data-field="title">${esc(n.title)}</h2>
+          <p class="detail-summary" data-field="summary">${esc(n.summary || "")}</p>
           <div class="kv">
-            <span>下一步：${esc(n.nextAction || "—")}</span>
-            <span>ID：${esc(n.narrativeId)}</span>
-            <span>更新时间：${fmtTime(n.updatedAt)}</span>
-            ${n.objective && n.objective !== n.title ? `<span>目标：${esc(n.objective.slice(0, 160))}</span>` : ""}
-            ${topic ? `<span>智语话题：<a class="topic-link" href="${esc(topic)}" target="_blank" rel="noopener">打开话题 ↗</a></span>` : `<span>智语话题：未关联（同步来源后可挂载）</span>`}
+            <span data-field="nextAction">${isEn() ? "Next" : "下一步"}：${esc(n.nextAction || "—")}</span>
+            <span data-field="phase">ID：${esc(n.narrativeId)}</span>
+            <span data-field="timestamp">${isEn() ? "Updated" : "更新时间"}：${fmtTime(n.updatedAt)}</span>
+            ${n.objective && n.objective !== n.title ? `<span data-field="objective">${isEn() ? "Objective" : "目标"}：${esc(n.objective.slice(0, 160))}</span>` : ""}
+            ${topic ? `<span data-field="topic">${isEn() ? "Zhiyu topic" : "智语话题"}：<a class="topic-link" href="${esc(topic)}" target="_blank" rel="noopener">${isEn() ? "Open topic ↗" : "打开话题 ↗"}</a></span>` : `<span data-field="topic">${isEn() ? "Zhiyu topic: not linked yet" : "智语话题：未关联（同步来源后可挂载）"}</span>`}
           </div>
           <div class="detail-actions">
             <button class="btn" id="btn-mark-read">标记已读</button>
@@ -411,14 +668,14 @@
           </div>
         </div>
         <div class="detail-body">
-          ${digests.length ? `<div class="section-title">摘要与周报（带证据引用）</div>` + digests.map((g) => `
+          ${digests.length ? `<div class="section-title" data-field="digests">${isEn() ? "Digests & weekly reports (with citations)" : "摘要与周报（带证据引用）"}</div>` + digests.map((g) => `
             <div class="digest">
               <div class="dg-meta">${esc(g.kind)} · ${fmtTime(g.createdAt)} · 事件 ${Number(g.eventCount || 0)} 条 · through #${Number(g.throughSeq || 0)}${Array.isArray(g.citations) && g.citations.length ? ` · 引用 ${g.citations.length} 条` : ""}</div>
               <pre>${esc(g.text)}</pre>
             </div>`).join("") : ""}
-          <div class="section-title">时间线（${events.length} 个事件）</div>
+          <div class="section-title" data-field="timeline">${isEn() ? "Timeline" : "时间线"}（${events.length} ${isEn() ? "events" : "个事件"}）</div>
           ${events.length ? events.map((ev) => `
-            <div class="ev sev-${esc(ev.severity || "info")}">
+            <div class="ev sev-${esc(ev.severity || "info")}" data-field="timeline">
               <div class="ev-top">
                 <span class="ev-title">${esc(ev.title || ev.kind)}</span>
                 <span class="badge kind">${esc(ev.kind)}</span>
@@ -502,10 +759,10 @@
     const fmtDateTime = (ms) => { if (!ms) return "—"; const d = new Date(Number(ms)); if (Number.isNaN(d.getTime())) return "—"; return d.toLocaleString("zh-CN", { hour12: false, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }); };
     const fmtHours = (h) => { if (h === null || h === undefined || !Number.isFinite(Number(h))) return "—"; const n = Number(h); return n < 1 ? `${Math.round(n * 60)} 分钟` : `${n.toFixed(1)} h`; };
     const fmtPercent = (r) => { if (r === null || r === undefined || !Number.isFinite(Number(r))) return "—"; return `${Math.round(Number(r) * 100)}%`; };
-    const attKindBadge = (it) => `<span class="badge kind att-k-${esc(it.kind)}">${esc(it.kindLabel || ATT_KIND[it.kind] || it.kind)}</span>`;
+    const attKindBadge = (it) => `<span class="badge kind att-k-${esc(it.kind)}">${esc(attKindLabel(it))}</span>`;
     const attStatusBadge = (it) => it.status === "pending"
-      ? `<span class="badge ${it.actionable ? "att-badge-actionable" : "att-badge-readonly"}">${it.actionable ? "可拍板" : "只读"}</span>`
-      : `<span class="badge att-badge-readonly">${esc(ATT_STATUS[it.status] || it.status)}</span>`;
+      ? `<span class="badge ${it.actionable ? "att-badge-actionable" : "att-badge-readonly"}">${it.actionable ? (isEn() ? "Actionable" : "可拍板") : (isEn() ? "Read-only" : "只读")}</span>`
+      : `<span class="badge att-badge-readonly">${esc(attStatusLabel(it.status))}</span>`;
     const attPermExplain = (item) => {
       const perm = item.permission || {};
       const reason = perm.reason || "";
@@ -532,6 +789,7 @@
       const perm = $("att-perm").value; if (perm === "1") p.set("actionable", "1"); else if (perm === "0") p.set("actionable", "0");
       const q = $("att-q").value.trim(); if (q) p.set("q", q);
       p.set("limit", "200");
+      for (const [k, v] of profileParams().entries()) p.set(k, v);
       return `?${p.toString()}`;
     }
     function renderAttentionMetrics() {
@@ -554,8 +812,10 @@
       const noteEl = $("att-profile-note");
       if (noteEl) {
         const slas = profile.slaMsByKind || {};
-        const parts = Object.entries(slas).map(([k, v]) => `${ATT_KIND[k] || k} ${fmtDuration(v)}`).join(" · ");
-        noteEl.textContent = `生效交互 profile：${profile.profileId || "—"}@${profile.profileVersion || "—"}${profile.profileFallback ? "（未命中企业 profile，使用系统默认 SLA 兜底）" : "（显式指定 profile）"}${parts ? ` · SLA：${parts}` : ""} · 队列口径：pending 先按紧迫度/等待时长排序`;
+        const parts = Object.entries(slas).map(([k, v]) => `${isEn() ? (ATT_KIND_EN[k] || k) : (ATT_KIND[k] || k)} ${fmtDuration(v)}`).join(" · ");
+        noteEl.textContent = isEn()
+          ? `Active interaction profile: ${profile.profileId || "—"}@${profile.profileVersion || "—"}${profile.profileFallback ? " (no matching profile; system default SLA fallback, profileFallback=true)" : " (explicit profile)"}${parts ? ` · SLA: ${parts}` : ""} · Queue order: pending by urgency / wait time`
+          : `生效交互 profile：${profile.profileId || "—"}@${profile.profileVersion || "—"}${profile.profileFallback ? "（未命中企业 profile，使用系统默认 SLA 兜底）" : "（显式指定 profile）"}${parts ? ` · SLA：${parts}` : ""} · 队列口径：pending 先按紧迫度/等待时长排序`;
       }
       const tabCount = $("tab-att-count");
       if (tabCount) tabCount.textContent = String(pending);
@@ -576,18 +836,18 @@
       list.innerHTML = a.items.map((it) => `
         <div class="item att-item ${it.itemId === a.selectedId ? "active" : ""}" data-id="${esc(it.itemId)}">
           <div class="row">
-            ${it.overdue ? `<span class="badge att-badge-overdue">超时</span>` : ""}
+            ${it.overdue ? `<span class="badge att-badge-overdue">${isEn() ? "Overdue" : "超时"}</span>` : ""}
             ${attKindBadge(it)}
             ${attStatusBadge(it)}
-            ${it.priority === "urgent" || it.priority === "high" ? `<span class="badge att-badge-urgent">${esc(ATT_PRIORITY[it.priority] || it.priority)}</span>` : ""}
-            <span class="title">${esc(it.title)}</span>
+            ${it.priority === "urgent" || it.priority === "high" ? `<span class="badge att-badge-urgent">${esc(attPriorityLabel(it.priority))}</span>` : ""}
+            <span class="title" data-field="title">${esc(it.title)}</span>
           </div>
-          <div class="summary">${esc(it.summary || "")}</div>
+          <div class="summary" data-field="summary">${esc(it.summary || "")}</div>
           <div class="meta">
-            <span>责任人 ${esc(it.owner || "—")}${it.assignee ? ` · 指派 ${esc(it.assignee)}` : ""} · 已等待 ${fmtDuration(it.waitedMs)}</span>
+            <span>${isEn() ? "Owner" : "责任人"} ${esc(it.owner || "—")}${it.assignee ? ` · ${isEn() ? "assigned" : "指派"} ${esc(it.assignee)}` : ""} · ${isEn() ? "waited" : "已等待"} ${fmtDuration(it.waitedMs)}</span>
             <span>${esc(attDeadlineText(it))}</span>
           </div>
-          <div class="att-submeta"><span>来源 ${esc(it.sourceRef || "—")}</span><span>${esc(it.narrativeId || "")}</span></div>
+          <div class="att-submeta"><span>${isEn() ? "Source" : "来源"} ${esc(it.sourceRef || "—")}</span><span>${esc(it.narrativeId || "")}</span></div>
         </div>`).join("");
       for (const el of list.querySelectorAll(".att-item")) {
         el.addEventListener("click", () => selectAttention(el.dataset.id));
@@ -600,7 +860,7 @@
       try {
         const [listRes, metricsRes] = await Promise.allSettled([
           api(`/api/collab/attention${attentionQuery()}`),
-          api("/api/collab/attention/metrics"),
+          api(`/api/collab/attention/metrics${profileQueryString()}`),
         ]);
         if (listRes.status !== "fulfilled") throw listRes.reason;
         const data = listRes.value || {};
@@ -656,12 +916,12 @@
             ${attKindBadge(it)}
             ${attStatusBadge(it)}
             ${it.overdue ? `<span class="badge att-badge-overdue">超时 ${fmtDuration(it.overdueMs)}</span>` : ""}
-            <span class="badge ${it.priority === "urgent" || it.priority === "high" ? "att-badge-urgent" : "kind"}">${esc(ATT_PRIORITY[it.priority] || it.priority)}优先级</span>
+            <span class="badge ${it.priority === "urgent" || it.priority === "high" ? "att-badge-urgent" : "kind"}">${esc(attPriorityLabel(it.priority))}${isEn() ? "" : "优先级"}</span>
             ${it.escalatedAt ? `<span class="badge att-badge-urgent">已升级 L${Number(it.escalationLevel || 1)} → ${esc(it.escalatedTo || "")}</span>` : ""}
           </div>
           <h2>${esc(it.title)}</h2>
           <p class="detail-summary">${esc(it.summary || "")}</p>
-          <div class="att-banner ${it.actionable ? "ok" : "ro"}">${it.actionable ? "可拍板" : "只读"}：${esc(attPermExplain(it))}${it.status === "pending" ? "" : ` · 当前状态：${esc(ATT_STATUS[it.status] || it.status)}`}${it.decisionActor ? ` · 决策人 ${esc(it.decisionActor)} · ${fmtDateTime(it.decisionAt)}${it.decisionReason ? ` · 原因：${esc(it.decisionReason)}` : ""}` : ""}</div>
+          <div class="att-banner ${it.actionable ? "ok" : "ro"}">${it.actionable ? "可拍板" : "只读"}：${esc(attPermExplain(it))}${it.status === "pending" ? "" : ` · ${isEn() ? "status" : "当前状态"}：${esc(attStatusLabel(it.status))}`}${it.decisionActor ? ` · 决策人 ${esc(it.decisionActor)} · ${fmtDateTime(it.decisionAt)}${it.decisionReason ? ` · 原因：${esc(it.decisionReason)}` : ""}` : ""}</div>
           <div class="kv">
             <span>责任人：${esc(it.owner || "—")}${it.assignee ? ` · 指派：${esc(it.assignee)}` : ""}</span>
             <span>来源：${esc(it.sourceRef || "—")}</span>
@@ -691,7 +951,7 @@
           <div class="section-title">SLA 升级（${escalations.length}）</div>
           ${escalations.length ? escalations.map((e) => `<div class="att-escalation"><b>L${Number(e.level || 1)} 升级</b> · ${esc(e.profileId || "—")}@${esc(e.profileVersion || "—")} · SLA ${fmtDuration(e.slaMs)} · 超时 ${fmtDuration(e.overdueMs)} · 截止 ${fmtDateTime(e.deadlineAt)} · 升级至 ${esc(e.escalatedTo || "—")} · ${fmtDateTime(e.createdAt)}</div>`).join("") : `<div class="muted" style="font-size:12.5px">未触发 SLA 超时升级。</div>`}
           <div class="section-title">拍板记录（${actions.length}）</div>
-          ${actions.length ? actions.map((a) => `<div class="att-action-ev"><div class="att-ev-top"><b>${esc(ATT_ACTION[a.action] || a.action)}</b><span class="badge kind">${esc(a.actor || "—")}</span>${a.target ? `<span class="badge kind">目标 ${esc(a.target)}</span>` : ""}<span class="att-ev-time">${fmtDateTime(a.createdAt)}</span></div>${a.reason ? `<div style="margin-top:4px;color:#475467">原因：${esc(a.reason)}</div>` : ""}${a.agentMessageId ? `<div class="muted" style="font-size:11.5px;margin-top:3px">agent_messages：${esc(a.agentMessageId)}</div>` : ""}</div>`).join("") : `<div class="muted" style="font-size:12.5px">还没有拍板动作记录。</div>`}
+          ${actions.length ? actions.map((a) => `<div class="att-action-ev"><div class="att-ev-top"><b>${esc(attActionLabel(a.action))}</b><span class="badge kind">${esc(a.actor || "—")}</span>${a.target ? `<span class="badge kind">目标 ${esc(a.target)}</span>` : ""}<span class="att-ev-time">${fmtDateTime(a.createdAt)}</span></div>${a.reason ? `<div style="margin-top:4px;color:#475467">原因：${esc(a.reason)}</div>` : ""}${a.agentMessageId ? `<div class="muted" style="font-size:11.5px;margin-top:3px">agent_messages：${esc(a.agentMessageId)}</div>` : ""}</div>`).join("") : `<div class="muted" style="font-size:12.5px">还没有拍板动作记录。</div>`}
           <div class="section-title">叙事时间线（最近 ${Math.min(events.length, 20)} / ${events.length} 个事件）</div>
           ${events.length ? events.slice(-20).reverse().map((ev) => `<div class="ev sev-${esc(ev.severity || "info")}"><div class="ev-top"><span class="ev-title">${esc(ev.title || ev.kind)}</span><span class="badge kind">${esc(ev.kind)}</span><span class="ev-time">#${Number(ev.seq || 0)} · ${fmtTime(ev.occurredAt)}</span></div>${ev.body ? `<div class="ev-body">${esc(ev.body)}</div>` : ""}</div>`).join("") : `<div class="empty">暂无叙事事件（执行拍板动作后会自动写入）</div>`}
         </div>`;
@@ -720,11 +980,11 @@
           method: "POST",
           body: JSON.stringify({ reason, ...(assignee ? { assignee } : {}) }),
         });
-        toast(data.idempotent ? `重复动作已幂等忽略（${ATT_ACTION[action]}）` : `已${ATT_ACTION[action]}：${it.title || it.itemId}`);
+        toast(data.idempotent ? `重复动作已幂等忽略（${attActionLabel(action)}）` : `已${attActionLabel(action)}：${it.title || it.itemId}`);
         await loadAttention({ keepDetail: true });
         await selectAttention(data.item?.itemId || it.itemId);
       } catch (e) {
-        toast(`${ATT_ACTION[action]}失败：${e.message}`);
+        toast(`${attActionLabel(action)}失败：${e.message}`);
       } finally {
         a.actionBusy = false;
         setAttentionButtonsDisabled(false);
@@ -758,7 +1018,7 @@
       const btn = $("btn-sync");
       btn.disabled = true; btn.textContent = "同步待拍板…";
       try {
-        const data = await api("/api/collab/attention/sync", { method: "POST", body: JSON.stringify({}) });
+        const data = await api("/api/collab/attention/sync", { method: "POST", body: JSON.stringify(profileBody()) });
         const s = data.sync || {};
         const errs = (data.errors || []).length;
         toast(`待拍板同步完成：新增 ${s.created || 0}，更新 ${s.updated || 0}，取消 ${s.cancelled || 0}，SLA 升级 ${data.escalations?.escalated || 0}${errs ? `，来源错误 ${errs} 个` : ""}`);
@@ -810,6 +1070,7 @@
     $("att-new-cancel").addEventListener("click", () => $("att-new-form").classList.add("hidden"));
     $("att-new-submit").addEventListener("click", () => void submitManualAttention());
 
+    $("profile-select").addEventListener("change", (e) => void switchProfile(e.target.value));
     $("btn-weekly").addEventListener("click", makeWeekly);
     $("btn-filter").addEventListener("click", () => loadList());
     $("f-kind").addEventListener("change", () => loadList());
@@ -840,7 +1101,10 @@
       if (configuredRefresh > 0) state.refreshMs = Math.max(2000, configuredRefresh);
       const hashId = decodeURIComponent(location.hash.replace(/^#/, ""));
       const queryNarrative = params.get("narrative") || "";
-      const initialView = params.get("view") === "attention" ? "attention" : "narratives";
+      await loadProfile();
+      const requestedView = params.get("view");
+      const profileDefaultView = state.profileResolved && state.profileResolved.config && state.profileResolved.config.board ? state.profileResolved.config.board.defaultView : "narratives";
+      const initialView = (requestedView || profileDefaultView) === "attention" ? "attention" : "narratives";
       const attStatus = params.get("status") || "";
       if (attStatus && [...$("att-status").options].some((o) => o.value === attStatus)) $("att-status").value = attStatus;
       const attItem = params.get("item") || "";

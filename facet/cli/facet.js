@@ -8724,6 +8724,13 @@ if (isMain) {
       const code = await attentionMain(rawArgs.slice(1));
       process.exit(code);
     }
+    // `facet profiles <list|show|resolve|validate|save|diff|audit|digest>` —
+    // 企业/角色交互 profile 与可审计差异（collab-profile/1）。早期拦截。
+    if (rawArgs[0] === "profiles") {
+      const { profilesMain } = await import("./collab-profiles-commands.mjs");
+      const code = await profilesMain(rawArgs.slice(1));
+      process.exit(code);
+    }
     // `facet task <list|show|ask|cancel>` — 与看板同源的台账命令族
     // （openspec: facet-task-dashboard-interaction 1.2）。实现在
     // task-commands.mjs，四动词与看板同一台账读面；这里的拦截只做参数整形，

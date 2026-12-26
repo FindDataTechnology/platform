@@ -112,7 +112,7 @@
 | `notification_ack_rate` | 被打开/标记已读的通知数 ÷ 已送达通知数 | 7 天 | 智语话题/通知中心回执 | planned |
 | `notification_ack_latency_p50_minutes` | 中位数(`ackedAt − deliveredAt`)；仅已确认通知 | 7 天 | 通知回执 | planned |
 | `noise_ratio` | 被静音/标记无用或超出 profile 节奏的推送数 ÷ 已送达推送数；需显式反馈机制 | 14 天 | 通知反馈事件 | planned |
-| `profile_adoption_rate` | 使用显式非默认 profile 的活跃视图/会话数 ÷ 全部活跃视图/会话数 | 14 天 | 看板/上下文访问日志、profile 审计 | planned |
+| `profile_adoption_rate` | 使用显式非默认 profile 的活跃视图/会话数 ÷ 全部活跃视图/会话数 | 14 天 | 看板/上下文访问日志、profile 审计（`GET /api/collab/profiles/audit`） | partial（O5 已提供 profile 版本/审计事件与看板解析；访问日志分母待 O7） |
 
 ### 3.7 护栏指标（Guardrails）
 
@@ -192,3 +192,11 @@
   `docs/long-term-collaboration-metrics.yaml` 的 `history` 记录变更说明。
 - 看板与 API 必须同时展示 `metricSchemaVersion`；跨版本对比默认拒绝，除非显式请求并标注“口径不同”。
 - 新增指标先以 `planned` 加入目录，不改变既有指标 id；弃用指标保留定义并标 `deprecated`，不能删除后造成历史缺口。
+
+## 9. O5 交互 profile 观测补充（2026-12-26，change `facet-collab-profiles`）
+
+- profile 真源：`GET /api/collab/profiles`、`/resolve`、`/:id`、`/audit`、`/diff`、`/digest`；所有 profile 审计事件带 `profileId/profileVersion/tenantId/actor/previousVersion/diff`，合法更新同时投影 `kind=profile` 叙事事件，可直接用于按 `profileId/profileVersion/tenantId/generation` 切分 cohort。
+- 看板 `/work-narratives` 顶部展示当前 `profileId@profileVersion`（及 `profileFallback=true` 显式回退提示）与密度/布局/语言元数据；`profile_adoption_rate` 的分子/分母待接入看板/context 访问日志后从 partial 转 available，在此之前不伪造 0。
+- 通知/摘要：`GET /api/collab/profiles/digest` 输出 profile 对应的 channels/cadence/quietHours/摘要窗口与确定性文本，`noise_ratio` 仍需显式通知反馈事件（保持 planned）。
+- 世代/profile 对比基线：`GET /api/collab/profiles/diff?left=<id>@vN&right=<id>@vM` 给出配置差异路径，结合 O7 的 cohort 快照可比较改版前后体验/噪音指标。
+- 验收：同一份叙事数据在两个 profile（如 `ops-concise` 与 `exec-weekly`）下看板密度/布局/默认筛选/可见字段/语言不同而叙事数据不变；context pack tokenBudget/language、attention SLA、摘要与审计均记录生效 profile；非法配置按字段拒收且旧版本保持 active。

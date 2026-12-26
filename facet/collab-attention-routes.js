@@ -19,6 +19,7 @@ import { createCollabAttentionStore } from "../lib/collab-attention-store.js";
 import { createWorkNarrativeStore } from "../lib/work-narrative-store.js";
 import { createGoalLoopStore } from "../lib/goal-loop-store.js";
 import { createCollabStandardsStore } from "../lib/collab-standards-store.js";
+import { createCollabProfilesStore } from "../lib/collab-profiles-store.js";
 import { createAgentMessageStore, openAgentMessageDb } from "../lib/agent-message-store.js";
 import { createNarrativeTopicSink } from "../lib/work-narrative-topic.js";
 import { listChanges } from "../lib/tide-change-store.js";
@@ -61,9 +62,10 @@ function errorStatus(err) {
     code === "COLLAB_ATTENTION_SOURCE_UNAVAILABLE" ||
     code === "GOAL_LOOP_PG_REQUIRED" ||
     code === "COLLAB_STANDARD_PG_REQUIRED" ||
+    code === "COLLAB_PROFILE_PG_REQUIRED" ||
     code === "WORK_NARRATIVE_PG_REQUIRED"
   ) return 503;
-  if (code === "COLLAB_ATTENTION_FORBIDDEN" || code === "COLLAB_STANDARD_APPROVAL_FORBIDDEN" || code === "COLLAB_STANDARD_APPROVAL_DENIED") return 403;
+  if (code === "COLLAB_ATTENTION_FORBIDDEN" || code === "COLLAB_STANDARD_APPROVAL_FORBIDDEN" || code === "COLLAB_STANDARD_APPROVAL_DENIED" || code === "COLLAB_PROFILE_CROSS_TENANT" || code === "COLLAB_PROFILE_FORBIDDEN") return 403;
   if (
     code === "COLLAB_ATTENTION_INVALID" ||
     code === "COLLAB_ATTENTION_ACTOR_REQUIRED" ||
@@ -127,6 +129,7 @@ export function registerCollabAttentionRoutes(
     createNarrativeStore = () => createWorkNarrativeStore({ env }),
     createGoalStore = () => createGoalLoopStore({ env }),
     createStandardsStore = () => createCollabStandardsStore({ env }),
+    createProfilesStore = () => createCollabProfilesStore({ env }),
     createAgentMessageStoreFn = () => defaultAgentMessageStore(env),
     createTopicSink = null,
     loadChanges = () => listChanges({ phases: ["landing"] }),
@@ -259,8 +262,37 @@ export function registerCollabAttentionRoutes(
     return map;
   }
 
-  function resolveProfileFromBody(body = {}) {
-    const profile = allowProfileOverride && body && typeof body.profile === "object" ? body.profile : null;
+  async function resolveProfileFromBody(body = {}) {
+    const source = body && typeof body === "object" ? body : {};
+    const profileIdRaw = source.profileId ?? source.profile_id ?? null;
+    const profileId = typeof profileIdRaw === "string" && profileIdRaw.trim() ? profileIdRaw.trim() : null;
+    if (profileId) {
+      const profileVersion = source.profileVersion ?? source.profile_version ?? source.version ?? null;
+      const role = typeof source.role === "string" && source.role.trim() ? source.role.trim() : null;
+      const generation = typeof source.generation === "string" && source.generation.trim() ? source.generation.trim() : null;
+      const tenantId = typeof source.tenantId === "string" && source.tenantId.trim() ? source.tenantId.trim() : (typeof source.tenant_id === "string" && source.tenant_id.trim() ? source.tenant_id.trim() : null);
+      let store = null;
+      try {
+        store = createProfilesStore();
+        const resolved = await store.resolveProfile({ profileId, profileVersion, tenantId, role, generation });
+        return resolveAttentionProfile({
+          profile: {
+            profileId: resolved.profileId,
+            profileVersion: resolved.profileVersion,
+            profileFallback: resolved.profileFallback,
+            slaSource: resolved.profileSource,
+            slaMsByKind: resolved.config?.escalationSlaByKind,
+          },
+          env,
+        });
+      } catch (err) {
+        if (err?.code === "COLLAB_PROFILE_CROSS_TENANT" || err?.code === "COLLAB_PROFILE_FORBIDDEN") throw err;
+        return resolveAttentionProfile({ profile: null, env });
+      } finally {
+        try { await store?.close?.(); } catch { /* best-effort */ }
+      }
+    }
+    const profile = allowProfileOverride && source && typeof source.profile === "object" ? source.profile : null;
     return resolveAttentionProfile({ profile, env });
   }
 
@@ -309,7 +341,7 @@ export function registerCollabAttentionRoutes(
           },
         };
       });
-      const effectiveProfile = resolveProfileFromBody();
+      const effectiveProfile = await resolveProfileFromBody(req.query ?? {});
       res.json({
         ok: true,
         schema: COLLAB_ATTENTION_API_SCHEMA,
@@ -319,7 +351,7 @@ export function registerCollabAttentionRoutes(
         kind,
         kinds: ATTENTION_KINDS,
         kindLabels: ATTENTION_KIND_LABELS,
-        profile: { profileId: effectiveProfile.profileId, profileVersion: effectiveProfile.profileVersion, profileFallback: effectiveProfile.profileFallback },
+        profile: { profileId: effectiveProfile.profileId, profileVersion: effectiveProfile.profileVersion, profileFallback: effectiveProfile.profileFallback, slaSource: effectiveProfile.slaSource, slaMsByKind: effectiveProfile.slaMsByKind },
         ...result,
       });
     } catch (err) {
@@ -332,13 +364,13 @@ export function registerCollabAttentionRoutes(
     if (!user) return;
     try {
       const ts = now();
-      const profile = resolveProfileFromBody();
+      const profile = await resolveProfileFromBody(req.query ?? {});
       const metrics = await withCoreStores(async ({ store }) => store.getMetrics({ now: ts, profile }));
       res.json({
         ok: true,
         schema: COLLAB_ATTENTION_API_SCHEMA,
         now: ts,
-        profile: { profileId: profile.profileId, profileVersion: profile.profileVersion, profileFallback: profile.profileFallback },
+        profile: { profileId: profile.profileId, profileVersion: profile.profileVersion, profileFallback: profile.profileFallback, slaSource: profile.slaSource, slaMsByKind: profile.slaMsByKind },
         metrics,
       });
     } catch (err) {
@@ -352,7 +384,7 @@ export function registerCollabAttentionRoutes(
     try {
       const body = req.body && typeof req.body === "object" ? req.body : {};
       const ts = now();
-      const profile = resolveProfileFromBody(body);
+      const profile = await resolveProfileFromBody(body);
       const sink = makeTopicSink();
       try {
         const result = await withCoreStores(async ({ store, narrativeStore, goalStore, standardsStore, agentMessageStore, creationErrors }) => {
@@ -379,7 +411,7 @@ export function registerCollabAttentionRoutes(
           ok: true,
           schema: COLLAB_ATTENTION_API_SCHEMA,
           now: ts,
-          profile: { profileId: profile.profileId, profileVersion: profile.profileVersion, profileFallback: profile.profileFallback },
+          profile: { profileId: profile.profileId, profileVersion: profile.profileVersion, profileFallback: profile.profileFallback, slaSource: profile.slaSource, slaMsByKind: profile.slaMsByKind },
           ...result,
         });
       } finally {
@@ -400,7 +432,7 @@ export function registerCollabAttentionRoutes(
       const body = req.body && typeof req.body === "object" ? req.body : {};
       const actor = actorFromUser(user);
       const ts = now();
-      const profile = resolveProfileFromBody(body);
+      const profile = await resolveProfileFromBody(body);
       const sink = makeTopicSink();
       try {
         const result = await withCoreStores(async ({ store, narrativeStore }) => {

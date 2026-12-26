@@ -155,3 +155,33 @@ node scripts/check-product-blueprint.mjs product-blueprints/long-term-collaborat
 openspec validate facet-collab-attention --strict
 ```
 
+
+## 长期协作 P4：企业/角色交互 profile 与可审计差异（2026-12-26，change `facet-collab-profiles`）
+
+### 数据模型（`collab-profile/1`）
+
+- 纯核心 `lib/collab-profiles.js`：版本化配置由四段组成——`board`（density `compact|comfortable|executive`、layout `timeline|cards|digest`、defaultView `narratives|attention`、defaultFilters `{kind,status,onlyMine}`、visibleFields 子集必含 `title`）、`notifications`（channels `in_app|zhiyu_topic|agent_message`、cadence `instant|15m|hourly|daily`、quietHours `{start,end,timezone}`、digestPeriod `daily|weekly|monthly`）、`escalationSlaByKind`（五类 attention kind 的正整数毫秒 SLA）、`context`（tokenBudget 300–12000、language `zh-CN|en`）。
+- 字段级校验 `validateProfileConfig` 返回 `{path, code, message}[]`：未知渠道 `UNKNOWN_CHANNEL`、非法节奏 `INVALID_CADENCE`、缺失/非正 SLA `MISSING_SLA`/`INVALID_SLA`、非法预算/语言/密度/布局/字段、未知字段与 duplicate/缺失 title；`normalizeProfileDraft` 禁止 `system-default` 保留 id 并检查跨租户 `scope.tenantId` (`CROSS_TENANT`)；`profileWriteAuthorization`：platform-admin 可跨租户，协作 owner（默认 `owner@local`）或 enterprise-admin 仅本租户。
+- 解析 `resolveProfileFromCandidates`：显式 `profileId` 可 pin `vN`/`N`；否则按 active 且 tenant+role+generation 匹配（role 2 分、generation 2 分）；缺失/版本不存在/格式非法/无匹配均回退 `system-default@v1` 并标 `profileFallback:true`、`profileSource:"system-default"`、`fallbackReason`。
+- 可审计与计划：`compareProfiles` 输出 `collab-profile-diff/1` 路径 diff；`evaluateQuietHours` 时区与跨午夜感知（时区通过 Intl 计算偏移）；`planProfileNotifications` 输出 channels/cadence 间隔/digest 窗口/`deliverNow`/`suppressedReason:"quiet_hours"`；`buildProfileDigest` 同输入同 now 字节稳定，支持 zh-CN/en 文本与 `[nar:...]`/`[att:...]` 引用。
+
+### PG 存储与审计
+
+- `lib/collab-profiles-store.js` 在共享 5432 facet 库维护 `collab_profiles`（tenant_id+profile_id、active_version 指针、scope）、`collab_profile_versions`（tenant+profile+version、active/superseded、content_hash、config JSONB 永不覆盖）、`collab_profile_events`（event_id、action `profile_created|profile_updated`、actor、previous_version、diff、metadata）。
+- `saveProfile`：同内容 hash 幂等 `unchanged:true`；合法更新递增版本并 superseded 旧版；非法抛 `COLLAB_PROFILE_INVALID` + `fieldErrors` 且 active 不变；合法保存写审计事件并 upsert `kind=profile` 叙事（ID `profile:<tenant>:<profileId>`）追加 `profile_created`/`profile_updated` 事件（带 diff 证据）；叙事写失败不失败保存，返回 `narrativeError`。
+- Work Narrative `NARRATIVE_KINDS` 增加 `profile`（label「交互配置」），表 CHECK 与增量 DO 迁移同步升级。
+
+### 消费面
+
+- **看板 `/work-narratives`**：按 URL `?profileId=&profileVersion=&tenantId=&role=&generation=` 调用 `GET /api/collab/profiles/resolve` 与列表接口；应用 `board.density/layout/defaultFilters/visibleFields`（`body[data-density|data-layout]`、`hide-f-<field>` 类与 `data-field` 标注）、`context.language`（中英切换 chrome/徽标/列表详情/attention KPI 文案），显示 `profileId@profileVersion` banner 与 `profileFallback=true` 显式提示；提供 `/api/collab/profiles` 驱动的 profile 切换器并更新 URL；保留 `?view=attention`、`?item=`、`?narrative=` 与既有截图行为。
+- **叙事列表/context 路由**（`facet/narrative-routes.js`）：列表显式 profileId 时应用 profile `defaultFilters`（非 standard → excludeKind standard；status 等）并返回 `profile` meta + `profileFilterApplied`；`/:id/context` 解析 profile，把 `profileConfig/profileFallback/language` 传入 `buildContextPack`，未显式 tokenBudget 时使用 profile 预算，Markdown 与 harness prompt 按 language 输出，响应带 `context.profile` 与顶层 `profile` meta；PG 不可用且显式 profileId 保留旧式透传以兼容旧测试。
+- **Attention 路由**（`facet/collab-attention-routes.js`）：list/metrics/sync/manual 显式 `profileId` 时从 profile store 解析 `escalationSlaByKind` 映射为 `slaMsByKind`，响应 `profile` 增加 `slaSource/slaMsByKind` 并记录于 sync/metrics；未显式 profileId 保持 O4 `allowProfileOverride` 默认关闭行为。
+- **摘要/审计/diff**：`GET/POST /api/collab/profiles/digest`（`format=md|json`，合并叙事与 attention 数据）；`GET /api/collab/profiles/diff?left=id@vN&right=id@vM`；`GET /api/collab/profiles/audit`；`GET/POST /api/collab/profiles[/validate|/resolve]`；`GET /api/collab/profiles/:id?version=`。
+- **CLI**：`facet profiles <list|show|resolve|validate|save|diff|audit|digest>`（`--file --profile-id --version --role --generation --tenant --now --format --actor --url`），单行 JSON 输出；save 同时写 profile 叙事。
+- **测试**：`test/collab-profiles-core.test.mjs`（6 项）、`test/collab-profiles-pg.test.mjs`（真实 PG：版本不可覆盖/审计/叙事/fallback/非法字段）、`facet/collab-profiles-routes.test.mjs`、`test/collab-profiles-consumers.test.mjs`（context pack 预算/语言），并回归 `facet/work-narrative-routes.test.mjs`、`facet/collab-attention-routes.test.mjs`、`test/work-narrative-context.test.mjs`。
+
+```bash
+TIDE_ALLOW_PG_IN_TESTS=1 node --test test/collab-profiles-core.test.mjs test/collab-profiles-pg.test.mjs test/collab-profiles-consumers.test.mjs facet/collab-profiles-routes.test.mjs facet/work-narrative-routes.test.mjs facet/collab-attention-routes.test.mjs
+node scripts/check-product-blueprint.mjs product-blueprints/long-term-collaboration.yaml --strict
+openspec validate facet-collab-profiles --strict
+```

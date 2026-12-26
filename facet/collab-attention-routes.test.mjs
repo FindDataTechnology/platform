@@ -458,3 +458,46 @@ test("dashboard /work-narratives.html exposes the attention view and actions", (
     assert.ok(html.includes(needle), `work-narratives.html should include ${needle}`);
   }
 });
+
+test("attention resolves stored interaction profile SLA when profileId is explicit", async () => {
+  const app = makeApp();
+  const fx = makeFixture();
+  const { SYSTEM_DEFAULT_PROFILE_CONFIG, systemDefaultResolvedProfile } = await import("../lib/collab-profiles.js");
+  const customConfig = JSON.parse(JSON.stringify(SYSTEM_DEFAULT_PROFILE_CONFIG));
+  customConfig.escalationSlaByKind.fleet_escalation = 12_345;
+  const resolvedProfiles = {
+    "ops-concise": {
+      profileId: "ops-concise",
+      profileVersion: "v2",
+      profileFallback: false,
+      profileSource: "store",
+      tenantId: "default",
+      scope: { role: "ops", generation: "g1" },
+      config: customConfig,
+      contentHash: "hash",
+    },
+  };
+  register(app, fx, {
+    createProfilesStore: () => ({
+      async resolveProfile({ profileId }) {
+        return resolvedProfiles[profileId] ?? systemDefaultResolvedProfile({ requestedProfileId: profileId, reason: "profile_not_found" });
+      },
+      async close() {},
+    }),
+  });
+  const sync = await app.call("POST", "/api/collab/attention/sync", { headers: { authorization: "owner" }, body: { profileId: "ops-concise" } });
+  assert.equal(sync.statusCode, 200);
+  assert.equal(sync.body.profile.profileId, "ops-concise");
+  assert.equal(sync.body.profile.profileVersion, "v2");
+  assert.equal(sync.body.profile.profileFallback, false);
+  assert.equal(sync.body.profile.slaMsByKind.fleet_escalation, 12_345);
+  assert.equal(fx.calls.syncDerived.at(-1).profile.profileId, "ops-concise");
+  assert.equal(fx.calls.syncDerived.at(-1).profile.slaMsByKind.fleet_escalation, 12_345);
+  assert.equal(fx.calls.syncDerived.at(-1).profile.slaMsByKind.manual_request, SYSTEM_DEFAULT_PROFILE_CONFIG.escalationSlaByKind.manual_request);
+
+  const missing = await app.call("GET", "/api/collab/attention/metrics", { headers: { authorization: "owner" }, query: { profileId: "ghost" } });
+  assert.equal(missing.statusCode, 200);
+  assert.equal(missing.body.profile.profileId, "system-default");
+  assert.equal(missing.body.profile.profileFallback, true);
+  assert.equal(fx.calls.getMetrics.at(-1).profile.profileFallback, true);
+});
