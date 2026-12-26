@@ -892,6 +892,10 @@ export function planCardSpecs({ plan, changeId = null, taskIdPrefix = "bl" } = {
     model: typeof t.model === "string" && t.model.trim() ? t.model.trim() : null,
     priority: Number.isFinite(Number(t.priority)) ? Number(t.priority) : 0,
     deliverable: t.kind === "implement" ? "required" : "none",
+    // Execution-plan tasks carry their plan-authored prompt in the PG row;
+    // keep it on the spec so a re-dispatch does not replace it with the
+    // generic OpenSpec prompt.
+    prompt: typeof t.prompt === "string" && t.prompt.trim() ? t.prompt : null,
   });
   const info = combinedPlanInfoOf(plan);
   if (!info.combined) return plan.tasks.map((t) => specOf(t));

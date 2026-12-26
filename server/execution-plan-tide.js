@@ -15,7 +15,7 @@ import {
   getTask,
   setWaveClusters,
 } from "../lib/wave-ledger.js";
-import { buildTideTaskCard, buildTidePrompt } from "./tide-task-card.js";
+import { buildTideTaskCard } from "./tide-task-card.js";
 import { registerTideCard } from "./tide-dispatch.js";
 import {
   TIDE_CARD_KIND_FIELD,
@@ -51,6 +51,11 @@ export function planChangeTasks(plan) {
       inputs: [],
       cls: "codeable",
       priority: card.priority ?? 0,
+      // The plan-authored prompt is part of the plan contract: PG-only
+      // changes (no openspec dir) are re-dispatched from the changes row,
+      // so losing this field silently downgrades execution-plan cards to
+      // the generic OpenSpec prompt (measured on plan-run-command-plan).
+      prompt: cardPrompt(plan, card, role),
       ...(card.cluster ? { cluster: card.cluster } : {}),
       ...(role?.pack ? { pack: role.pack } : {}),
       ...(role?.agent ? { agent: role.agent } : {}),
@@ -267,9 +272,11 @@ export function materializeExecutionPlan(rawPlan, {
     if (role?.budget) built.source.tide.planRoleBudget = role.budget;
     if (isMerge) built.source.tide.merge = true;
     built.source.tide.planPrompt = prompt;
-    // `input.prompt` carries the plan-specific block; buildTidePrompt wraps
-    // identity, whitelist, acceptance and evidence rules around it.
-    built.input.prompt = buildTidePrompt(built);
+    // `input.prompt` carries the plan-specific block; buildTidePrompt (called
+    // when the card is dispatched) wraps identity, whitelist, acceptance and
+    // evidence rules around it. Do NOT pre-wrap here: double wrapping made the
+    // worker see a nested 「任务说明」 block (measured on plan-run-command-plan).
+    built.input.prompt = prompt;
     return registerTideCard(built, { waveId: wave.waveId, priority });
   };
 

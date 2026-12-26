@@ -13,6 +13,7 @@ const {
   buildPlanChangeRowInput, planChangeTasks,
 } = await import("../server/execution-plan-tide.js");
 const { validateExecutionPlan, derivePlanState } = await import("../lib/execution-plan.js");
+const { buildTidePrompt } = await import("../server/tide-task-card.js");
 
 after(() => {
   try { ledger.closeWaveDb?.(); } catch { /* best-effort */ }
@@ -124,7 +125,9 @@ test("materializeExecutionPlan creates wave, cards, merge card and role bindings
   assert.equal(ta.planRoleBudget.maxRounds, 3);
   assert.match(a.card.input.prompt, /Edit src\/a\.js to add the feature/);
   assert.match(a.card.input.prompt, /权限边界：repo:src\/a\.js:read,update/);
-  assert.match(a.card.input.prompt, /只允许改这些文件:\n- src\/a\.js/);
+  const renderedA = buildTidePrompt(a.card);
+  assert.match(renderedA, /只允许改这些文件:\n- src\/a\.js/);
+  assert.ok(!renderedA.includes("任务说明:\n任务:"), "prompt wrapped exactly once");
 
   assert.equal(b.kind, "implement");
   assert.deepEqual(b.needs, [planTaskId("tide-demo-plan", "impl-a")]);
@@ -181,6 +184,7 @@ test("buildPlanChangeRowInput builds a PG changes row keyed by planId", () => {
   assert.equal(tasks[0].role, "tide-implementer");
   assert.deepEqual(tasks[1].needs, ["impl-a"]);
   assert.equal(tasks[0].kind, "implement");
+  assert.ok(tasks[0].prompt.includes("[AI 执行计划 tide-demo-plan]"), "execution-plan card prompt survives in PG row");
   assert.deepEqual(row.acceptance.tasks, tasks);
   assert.equal(row.acceptance.meta.source, "execution-plan/1");
   assert.equal(row.acceptance.meta.planId, "tide-demo-plan");
@@ -251,18 +255,24 @@ test("preservePlanOwnedCard 用当前 lane 仓库重建 prompt，不沿用物化
   ].join("\n");
   assert.equal(extractPlanOwnedPrompt(oldPrompt), planBody);
   const acceptance = [{ id: "a1", kind: "command-succeeds", target: "node --test" }];
-  const existing = {
-    id: "bl-plan--impl-a",
-    title: "planned card",
-    input: { prompt: oldPrompt },
-    acceptance,
-    source: { tide: {
-      planId: "plan", planCardId: "impl-a", waveId: "old-wave", repo: "/old/repo",
-      baseSha: "oldsha", branch: "old-branch", fileWhitelist: ["src/a.js"], deliverable: "required",
-      role: "tide-implementer",
-    } },
-  };
   const { buildTideTaskCard } = await import("../server/tide-task-card.js");
+  const existing = buildTideTaskCard({
+    taskId: "bl-plan--impl-a",
+    prompt: oldPrompt,
+    waveId: "old-wave",
+    clusterId: "cluster-1",
+    changeId: "plan",
+    repo: "/old/repo",
+    baseSha: "oldsha",
+    branch: "old-branch",
+    fileWhitelist: ["src/a.js"],
+    acceptance,
+    deadlineSeconds: 1800,
+    deliverable: "required",
+  });
+  existing.source.tide.planId = "plan";
+  existing.source.tide.planCardId = "impl-a";
+  existing.source.tide.role = "tide-implementer";
   const built = buildTideTaskCard({
     taskId: "bl-plan--impl-a",
     prompt: "OPENSPEC PROMPT",
@@ -280,9 +290,12 @@ test("preservePlanOwnedCard 用当前 lane 仓库重建 prompt，不沿用物化
   });
   const kept = preservePlanOwnedCard(existing, built);
   assert.ok(kept);
-  assert.ok(kept.input.prompt.includes("仓库: /new/wt"), kept.input.prompt);
-  assert.ok(!kept.input.prompt.includes("/old/repo"), kept.input.prompt);
-  assert.ok(kept.input.prompt.includes("波次: new-wave"), kept.input.prompt);
-  assert.ok(kept.input.prompt.includes(planBody));
+  // input.prompt stays RAW; buildTidePrompt applies the lane runtime header once at dispatch.
+  assert.equal(kept.input.prompt, planBody);
   assert.equal(kept.source.tide.planPrompt, planBody);
+  const rendered = buildTidePrompt(kept);
+  assert.ok(rendered.includes("仓库: /new/wt"), rendered);
+  assert.ok(!rendered.includes("/old/repo"), rendered);
+  assert.ok(rendered.includes("波次: new-wave"), rendered);
+  assert.ok(rendered.includes(planBody));
 });

@@ -2454,19 +2454,11 @@ export function preservePlanOwnedCard(existingCard, builtCard) {
     ...existingCard,
     source: { ...existingCard.source, tide: merged },
   };
-  if (planPrompt && builtCard?.source?.tide) {
-    try {
-      preserved.input = {
-        ...existingCard.input,
-        prompt: buildTidePrompt({
-          ...builtCard,
-          source: { ...builtCard.source, tide: merged },
-          input: { ...(builtCard.input ?? {}), prompt: planPrompt },
-        }),
-      };
-    } catch {
-      // 结构不全（测试夹具/旧卡）：保留原 prompt，不因重建失败丢任务说明。
-    }
+  if (planPrompt) {
+    // `input.prompt` is the RAW task block; buildTidePrompt() is applied once
+    // at dispatch (tide-dispatch.js), using the lane's runtime header. The old
+    // pre-wrapped value made the worker see a nested 「任务说明」 block.
+    preserved.input = { ...existingCard.input, prompt: planPrompt };
   }
   return preserved;
 }
@@ -5472,8 +5464,18 @@ const planByChange = new Map();
 // below, before the ledger is opened, when no such wave can exist.
 const stewardPlanChanges = [];
 for (const change of changeList) {
-  let planPath = resolvePlanPathFor({ change, openspecRoot, planRootRepo, repoRoot, role: ROLE });
-  if (!planPath) {
+  // Execution plans are PG-native: their changes row carries the task plan
+  // AND the plan-authored prompt. Prefer it over any rendered openspec files
+  // (which do not carry the prompt) so a re-dispatch keeps the real plan.
+  let pgPlan = null;
+  try {
+    const row = await getChange(change);
+    if (row?.acceptance?.meta?.source === "execution-plan/1") {
+      pgPlan = planForChangeFromRow(row, { changeId: change });
+    }
+  } catch { /* changes 表未建 / PG 不可用：走文件路径 */ }
+  let planPath = pgPlan ? null : resolvePlanPathFor({ change, openspecRoot, planRootRepo, repoRoot, role: ROLE });
+  if (!planPath && !pgPlan) {
     // tide-change-db-first 1.3：openspec 目录缺文件（仅 PG 立案 / 旧文件缺失）时
     // 从 PG changes 行补齐渲染后重试一次——lane 仓是 main 的检出，PG-only 的 change
     // 还没 commit；行在就能调度，不再退回 legacy 单卡路径（旧文件缺失 ≠ change 不存在）。
@@ -5489,8 +5491,7 @@ for (const change of changeList) {
   // tide-change-db-pull-plan 1.3：旧文件缺失（无目录 / 只剩 notes）不再等于
   // change 不存在——PG changes 行本身就是计划源，直接从行构造 plan，不依赖
   // 渲染落盘兜底（渲染失败 / 只读检出也照样能调度）。
-  let pgPlan = null;
-  if (!planPath) {
+  if (!planPath && !pgPlan) {
     try {
       const row = await getChange(change);
       pgPlan = planForChangeFromRow(row, { changeId: change });
@@ -6115,7 +6116,9 @@ for (const change of changeList) {
       } else {
         prompt =
           judgePromptForSpec(change, openspecRoot, spec, { note, dbPath, cardWaveId }) ??
-          promptFor(change, openspecRoot, { envGated: envGatedRows, note, subagents: harnessConfig?.subagents ?? "prefer", row: spec });
+          (spec.prompt
+            ? spec.prompt
+            : promptFor(change, openspecRoot, { envGated: envGatedRows, note, subagents: harnessConfig?.subagents ?? "prefer", row: spec }));
       }
       // 先验注入（tide-card-context-priming）：从事实树/文档库检索相关条目拼进 prompt；
       // 库缺位时具名日志并跳过（不阻断派发）；TIDE_CONTEXT_PRIMING=0 时字节等价回滚。
