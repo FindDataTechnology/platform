@@ -132,6 +132,24 @@ jobs:
   unit:
     name: unit (shard ${{ matrix.shard }}/8)
     runs-on: ubuntu-latest
+    # zhiyu is PostgreSQL-only even under node --test; test processes isolate
+    # themselves into throwaway schemas inside zhiyu_test (lib/zhiyu-pg-store.js).
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: zhiyu_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d zhiyu_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ZHIYU_TEST_PG_URL: postgresql://postgres:postgres@127.0.0.1:5432/zhiyu_test
     needs: tier-plan
     # Only the code tier runs the full suite; area (tide/facet) runs the
     # --area tide-facet subset on the same runners; data/docs run no unit.
@@ -807,6 +825,25 @@ jobs:
   e2e:
     name: e2e (shard ${{ matrix.shard }}/4)
     needs: tier-plan
+    # The shell server still runs the platform store on its SQLite fixture
+    # (PLATFORM_ALLOW_SQLITE_TESTS=1), but zhiyu room specs hit the PG-only
+    # zhiyu store; give each shard a real, isolated zhiyu_test database.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: zhiyu_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d zhiyu_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ZHIYU_TEST_PG_URL: postgresql://postgres:postgres@127.0.0.1:5432/zhiyu_test
     # 2026-12-20 巡检 #24：run_e2e=false 档（data / area）跳过 e2e（e2e-budget 随
     # needs: e2e 自动 skip）。此前 run_e2e 只写进 plan 输出，没有任何 job 读它，
     # 纯数据改动也照样跑 4 片 e2e——这是「tide 的 CI 还要跑 paas 全量」的一半。
