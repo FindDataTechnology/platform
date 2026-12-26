@@ -79,7 +79,9 @@ test("FACET-only runtime resolves facet DB for Facet db.js main schema", () => {
   assert.equal(be.backend, "pg");
   assert.equal(be.url, facet);
   assert.equal(be.schema, "main");
-  // platforms keep their own URL source; FACET fallback is main-only
+  // facet 进程的其它域存储（blueprints/trace）也走同一 facet 库
   const other = resolvePlatformBackend({ FACET_PG_URI: facet }, { kind: "trace" });
-  assert.equal(other.backend, "error");
+  assert.equal(other.backend, "pg");
+  assert.equal(other.url, facet);
+  assert.equal(other.schema, "trace");
 });
