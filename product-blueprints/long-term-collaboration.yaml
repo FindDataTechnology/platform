@@ -20,7 +20,7 @@
 # 每条故事保持 status=ready 且暂不挂 change，Goal Loop 扫描即可作为自迭代候选。
 
 schema: product-blueprint/v1
-version: 20
+version: 21
 updated: 2026-12-26
 
 vision: >-
@@ -1099,6 +1099,75 @@ user_stories:
         when: 运行 node --test test/memory-review-queue-pg.test.mjs facet/observability-html.test.mjs 并调用 review-queue/review-batches/review-batch
         then: 匿名访问队列/批量接口 401；GET review-queue 返回 schema/summary/排序项与 priority/action/reason 过滤；POST review-batches 默认 dry-run、显式 apply 生效并返回 batchId/reviewIds；GET review-batches/:id 支持详情且跨租户 404；overview.memory.reviewQueue/reviewBatches、CLI review-queue/review-batch/review-batches 与看板队列/批量表展示一致，读不到时显式降级
 
+  - id: us-collab-memory-transfer
+    title: 跨 harness 记忆传递（digest 寻址 bundle、fail-closed 导入规划与事务 apply 审计）
+    as_a: r-agent
+    i_want: 把一个作用域里经过评审的 active 记忆导出为确定性 digest 寻址 bundle，并在另一个 harness/作用域先 dry-run 规划目标地址冲突（insert/supersede/duplicate/conflict/skip），显式 apply 才在事务内写入并保留 provenance
+    so_that: Multi-Harness 之间可以稳定传递、复用和迁移长期记忆，不靠手工复制或概率重述，且不覆盖目标作用域既有评审/固定/计数状态
+    status: ready
+    roles:
+      - r-agent
+      - r-operator
+      - r-enterprise-admin
+    harness_contract:
+      required_capabilities:
+        - cap.memory-transfer-bundle
+        - cap.memory-transfer-planner
+        - cap.memory-transfer-store
+        - cap.memory-transfer-surface
+      boundaries:
+        - 导出只包含 active 记忆的内容、证据与来源，不导出 used/success/contradicted/pinned/reviewed 等本地运行状态；bundle 按 sourceEntryId 排序、digest 覆盖 source/generatedAt/note/items、bundleId=mtb:<sha1[:20]>，空集合/缺证据/重复/非 active 一律 fail-closed
+        - 导入先校验 schema/条目数≤200/证据/kind/digest/bundleId，再按目标地址重算内容 hash 并给出确定性动作：duplicate 同内容幂等跳过；conflict 默认 skip 不覆盖；supersede 仅在显式 onConflict=supersede 时替换旧 active；目标同内容非 active 记 skip 不复活
+        - 导入运行记录持久化在共享 PG harness_memory_transfer_runs；dry-run 只落审计不改条目；apply 在单事务内对目标地址行锁、supersede 旧 active 并插入新条目，新条目重置计数/pin/review 并写 source.transfer provenance（bundleId/bundleDigest/fromEntryId/from/importedAt）
+        - 导入运行 ID 为 mti:<sha1[:20]> 且对 bundleId/目标/策略/模式/actor/note/时间敏感；相同 ID 重放返回 duplicate=true 不重复写入；同 ID 跨租户返回 409 冲突；外部只读导出与运行记录均按租户隔离
+      legacy_touchpoints:
+        - id: legacy-harness-memory-contract
+          path: lib/harness-memory-contract.js
+          risk: 复用 memoryAddress/normalizeMemoryEntry 计算目标地址与内容 hash 和校验证据；既有记忆契约与本地评审/计数语义不变
+        - id: legacy-memory-review
+          path: lib/memory-review.js
+          risk: 评审/固定状态属于来源本地状态，不进入 bundle；导入后的新条目以未评审/未固定状态开始，需在目标作用域重新评审
+        - id: legacy-harness-layer-store
+          path: lib/harness-layer-store.js
+          risk: 既有 entries/reviews/candidates/maintenance 方法兼容；只新增 harness_memory_transfer_runs 表与 exportMemoryTransfer/runMemoryTransferImport/get/listMemoryTransferRuns
+        - id: legacy-harness-routes
+          path: facet/harness-routes.js
+          risk: 既有 /api/harness/memory/* 与 overview 字段不变；只追加 transfer/export|import|runs 路由与 overview.memory.transfer
+        - id: legacy-spec-cli
+          path: facet/cli/spec-commands.mjs
+          risk: 既有 memory 子命令输出兼容；只追加 memory transfer-export、transfer-import、transfer-runs
+        - id: legacy-observability-harness
+          path: facet/web/public/observability.html
+          risk: 既有 #harness-layer 记忆/评审面板降级行为不变；只追加记忆传递 pill、卡片与传递运行表
+      invariants:
+        - id: inv-memory-transfer-bundle-deterministic
+          text: bundle 是内容与证据的确定性快照：条目按 sourceEntryId 排序、只含 active 且证据必填，不携带本地计数器/pin/review 状态；digest/bundleId 对内容、来源、时间与备注敏感，任何篡改或缺失都 fail-closed
+        - id: inv-memory-transfer-import-fail-closed
+          text: 导入先验证 bundle 再规划；冲突默认 skip 不覆盖目标，supersede 必须显式策略；不含任何自动覆盖或静默复活路径
+        - id: inv-memory-transfer-dry-run-then-apply
+          text: dry-run 只持久化审计运行记录且不修改目标条目；apply 在单事务内行锁与事务写入，任一步失败整体回滚；新条目重置运行计数/pin/review 并写 source.transfer provenance
+        - id: inv-memory-transfer-idempotent-visible
+          text: 运行 ID 由 bundleId/目标/策略/模式/actor/note/时间确定性生成；相同运行 ID 重放 duplicate=true 不重复写入，跨租户冲突 409；导出与运行记录在 PG/HTTP/CLI/overview/看板可见且租户隔离
+      non_goals:
+        - 本轮不做自动跨租户同步、定时双向复制、冲突自动合并或跨 harness 实时订阅推送；传递仍是显式 export→dry-run→apply
+        - 不新增独立数据库或第二套记忆存储，沿用共享 PG facet.harness_memory_* 表
+    links:
+      changes:
+        - facet-memory-transfer
+    acceptance:
+      - id: ac-memory-transfer-bundle-failclosed
+        given: 作用域内 active/expired 记忆与证据
+        when: 运行 node --test test/memory-transfer.test.mjs 并调用 buildMemoryTransferBundle / verifyMemoryTransferBundle
+        then: 只导出 active 且按 sourceEntryId 排序、证据必填、拒绝空集合/重复/非法 kind/非 active；digest 覆盖 source/generatedAt/note/items 且 bundleId=mtb:<digest[:20]>，任何字段或条目篡改都验证失败；bundle 不含 used/success/pinned/reviewed 本地状态
+      - id: ac-memory-transfer-plan-policies
+        given: 目标作用域已有 active/superseded 记忆与导入 bundle
+        when: 调用 planMemoryTransferImport 规划 insert/duplicate/conflict/supersede/skip 与导入 ID 生成
+        then: 同内容 active 记 duplicate；同 subject 不同内容默认 conflict(skip) 且不覆盖；显式 supersede 规划旧 active 替换并填 supersedes；目标同内容非 active 记 skip 不复活；import ID 对 bundle/目标/策略/模式/actor/note/时间敏感
+      - id: ac-memory-transfer-pg-surface
+        given: 真实共享 PG、Harness HTTP/CLI/overview/看板与多租户
+        when: 运行 node --test test/memory-transfer-pg.test.mjs facet/observability-html.test.mjs 并调用 transfer-export/transfer-import/transfer-runs 与 HTTP 端点
+        then: 导出→dry-run 不写条目但落审计→显式 apply 事务写入并带 source.transfer provenance、supersede 只替换旧 active；同 runId 重放 duplicate=true；跨租户详情 404/冲突 409；overview.memory.transfer 与看板传递表显示一致；context pack 使用导入记忆
+
 
 history:
   - version: 1
@@ -1162,3 +1231,6 @@ history:
   - version: 20
     date: 2026-12-26
     note: 新增第二十四条故事 us-collab-memory-review-queue 并挂载 change facet-memory-review-queue。落地记忆评审队列与批量治理：lib/memory-review-queue.js（memory-review-queue/1 排序与可解释推荐决策、memory-review-batch/1 输入归一化/fail-closed 规划/确定性 mrb 批次 ID）；PG harness_memory_reviews 追加 batch_id 与 harness_memory_review_batches 表、runMemoryReviewBatch（dry-run 仅落批次记录；apply 事务内行锁迁移+append-only 评审审计，幂等重放）与 get/listMemoryReviewBatches；HTTP review-queue/review-batches、reviews batchId 过滤、overview.memory.reviewQueue/reviewBatches、CLI memory review-queue/review-batch/review-batches 与看板评审队列/批量运行表。
+  - version: 21
+    date: 2026-12-26
+    note: 新增第二十五条故事 us-collab-memory-transfer 并挂载 change facet-memory-transfer。落地跨 harness 记忆传递：lib/memory-transfer.js（memory-transfer-bundle/1 确定性 digest 寻址导出、fail-closed 校验、memory-transfer-plan/1 目标地址冲突规划与确定性 mti 导入 ID）；PG harness_memory_transfer_runs 审计表、exportMemoryTransfer/runMemoryTransferImport（dry-run 只落审计、显式 apply 单事务行锁写入并写 source.transfer provenance、幂等重放、跨租户冲突 409）与 get/listMemoryTransferRuns；HTTP transfer/export|import|runs、overview.memory.transfer、CLI memory transfer-export/transfer-import/transfer-runs 与看板记忆传递 pill/卡片/运行表。

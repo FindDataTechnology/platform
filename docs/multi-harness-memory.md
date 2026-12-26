@@ -168,3 +168,11 @@ memoryAddress({ tenantId, projectId, scope })
 - 共享 PG `facet`：`harness_memory_reviews` 追加 `batch_id`，新增 `harness_memory_review_batches`。`runMemoryReviewBatch` 默认 dry-run（只落批次运行记录，不改条目、不写评审）；显式 `apply` 在单事务内 `FOR UPDATE` 逐条更新条目并写入带 `batch_id` 的 append-only 评审行，任一条失败整体回滚；相同批次重放 `duplicate=true` 不重复写评审；同 batchId 跨租户返回 `MEMORY_REVIEW_BATCH_CONFLICT`（409）。
 - 可见面：HTTP `GET/POST /api/harness/memory/review-queue`/`review-batches`、`GET /review-batches/:id`、`GET /reviews?batchId`、overview `memory.reviewQueue/reviewBatches`；CLI `facet spec memory review-queue|review-batch|review-batches` 与 `reviews --batch`；看板 `#harness-layer` 评审队列/评审批量 pill、卡片、队列表与批量运行表。
 - 测试：`test/memory-review-queue.test.mjs`、`test/memory-review-queue-pg.test.mjs`（真实 PG/HTTP/CLI/overview）、`facet/observability-html.test.mjs`。
+
+## 16. 第八轮补强：跨 harness 记忆传递 bundle、fail-closed 导入与 provenance（2026-12-26）
+
+- `lib/memory-transfer.js` 把 active 记忆导出为 digest 寻址的 `memory-transfer-bundle/1`：只携带内容、证据与来源，不携带本地计数器/pin/reviewed 状态；条目按 `sourceEntryId` 排序，证据必填，空集合/重复/非法 kind/超限 fail-closed；`verifyMemoryTransferBundle` 校验 schema/digest/bundleId，任何篡改失败；`bundleId = mtb:<digest[:20]>`。
+- 导入规划 `memory-transfer-plan/1`：按目标地址重算内容 hash 并给出确定性动作——同内容 active 为 duplicate、同 subject 不同内容默认 conflict(skip) 不覆盖、显式 `onConflict=supersede` 才替换旧 active、目标同内容非 active 记 skip 不复活；仅 insert/supersede 生成新条目，重置 used/success/contradicted/pinned/reviewed 并写 `source.transfer`（bundleId/bundleDigest/fromEntryId/from/importedAt）保留跨 harness 来源。
+- 共享 PG `facet`：`harness_memory_transfer_runs` 持久化每次 dry-run/apply 导入运行；dry-run 只落审计不改目标条目，显式 apply 单事务内行锁目标地址、supersede 旧 active、插入新条目并记录 compact items；相同 runId 重放 `duplicate=true` 不重复写入，跨租户 `MEMORY_TRANSFER_RUN_CONFLICT`（409）；`exportMemoryTransfer` 空作用域失败关闭。
+- 可见面：HTTP `GET /api/harness/memory/transfer/export`、`POST /api/harness/memory/transfer/import`（默认 dry-run）、`GET /transfer/runs` 与 `/:id`、overview `memory.transfer`；CLI `facet spec memory transfer-export|transfer-import|transfer-runs`；看板 `#harness-layer` 记忆传递 pill、卡片与运行表。
+- 测试：`test/memory-transfer.test.mjs`、`test/memory-transfer-pg.test.mjs`（真实 PG/HTTP/CLI/overview/context pack）、`facet/observability-html.test.mjs`。

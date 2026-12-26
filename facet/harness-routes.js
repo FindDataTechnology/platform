@@ -63,13 +63,15 @@ function sendError(res, err) {
     MEMORY_ENTRY_NOT_FOUND: 404,
     MEMORY_REVIEW_BATCH_NOT_FOUND: 404,
     MEMORY_REVIEW_BATCH_CONFLICT: 409,
+    MEMORY_TRANSFER_RUN_NOT_FOUND: 404,
+    MEMORY_TRANSFER_RUN_CONFLICT: 409,
     INTERACTION_NOT_FOUND: 404,
     PERSPECTIVE_NOT_FOUND: 404,
     RUNTIME_ASSEMBLY_NOT_FOUND: 404,
   };
   let status = statusMap[code] ?? 400;
   if (code.startsWith("CAPABILITY_") && code !== "CAPABILITY_NOT_FOUND" && code !== "CAPABILITY_NOT_READY") status = 400;
-  if (code.startsWith("MEMORY_") && !["MEMORY_CANDIDATE_NOT_FOUND", "MEMORY_ENTRY_NOT_FOUND", "MEMORY_REVIEW_BATCH_NOT_FOUND", "MEMORY_REVIEW_BATCH_CONFLICT"].includes(code)) status = 400;
+  if (code.startsWith("MEMORY_") && !["MEMORY_CANDIDATE_NOT_FOUND", "MEMORY_ENTRY_NOT_FOUND", "MEMORY_REVIEW_BATCH_NOT_FOUND", "MEMORY_REVIEW_BATCH_CONFLICT", "MEMORY_TRANSFER_RUN_NOT_FOUND", "MEMORY_TRANSFER_RUN_CONFLICT"].includes(code)) status = 400;
   if (code.startsWith("INTERACTION_") && code !== "INTERACTION_NOT_FOUND") status = 400;
   if (code.startsWith("PERSPECTIVE_") && code !== "PERSPECTIVE_NOT_FOUND") status = 400;
   if (!["GET", "POST"].includes(String(err?.method ?? "")) && status === 400) status = 400;
@@ -160,6 +162,10 @@ export function registerHarnessRoutes(
     "/api/harness/memory/review-queue",
     "/api/harness/memory/review-batches",
     "/api/harness/memory/review-batches/:id",
+    "/api/harness/memory/transfer/export",
+    "/api/harness/memory/transfer/import",
+    "/api/harness/memory/transfer/runs",
+    "/api/harness/memory/transfer/runs/:id",
     "/api/harness/memory/health",
     "/api/harness/memory/context-pack",
     "/api/harness/memory/eval",
@@ -303,6 +309,7 @@ export function registerHarnessRoutes(
       let memoryPinned = 0;
       let memoryReviewQueue = null;
       let memoryReviewBatches = [];
+      let memoryTransferRuns = [];
       try {
         runtimeAssemblies = await store.listRuntimeAssemblies({ tenantId, projectId, limit: 20 });
       } catch { runtimeAssemblies = []; }
@@ -356,6 +363,11 @@ export function registerHarnessRoutes(
           memoryReviewBatches = await store.listMemoryReviewBatches({ tenantId, limit: 20 });
         }
       } catch { memoryReviewBatches = []; }
+      try {
+        if (typeof store.listMemoryTransferRuns === "function") {
+          memoryTransferRuns = await store.listMemoryTransferRuns({ tenantId, limit: 200 });
+        }
+      } catch { memoryTransferRuns = []; }
       return {
         ok: true,
         schema: HARNESS_LAYER_API_SCHEMA,
@@ -402,6 +414,12 @@ export function registerHarnessRoutes(
             total: memoryReviewBatches.length,
             recent: memoryReviewBatches.slice(0, 8),
             lastBatch: memoryReviewBatches[0] ?? null,
+          },
+          transfer: {
+            schema: "memory-transfer/1",
+            total: memoryTransferRuns.length,
+            recent: memoryTransferRuns.slice(0, 8),
+            lastRun: memoryTransferRuns[0] ?? null,
           },
         },
         interactions: {
@@ -812,6 +830,68 @@ export function registerHarnessRoutes(
         batchId: body.batchId ?? body.batch_id ?? null,
       });
       return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, ...out };
+    });
+    res.json(result);
+  }));
+
+  app.get("/api/harness/memory/transfer/export", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const { projectId, scope } = resolveScopeQuery(req.query);
+    const harness = String(req.query?.harness ?? "unknown").trim() || "unknown";
+    const note = String(req.query?.note ?? "");
+    const result = await withStores(async ({ store }) => {
+      const out = await store.exportMemoryTransfer({ tenantId, projectId, scope, harness, note, nowMs: now() });
+      return { ok: true, schema: out.schema, tenantId, projectId, scope, bundle: out.bundle, entries: out.entries, exportedAt: out.exportedAt };
+    });
+    res.json(result);
+  }));
+
+  app.post("/api/harness/memory/transfer/import", wrap(async (req, res) => {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const { tenantId, principal } = resolveTenant(req, { body });
+    const { projectId, scope } = resolveScopeQuery(null, body);
+    const result = await withStores(async ({ store }) => {
+      const out = await store.runMemoryTransferImport({
+        tenantId,
+        projectId,
+        scope,
+        bundle: body.bundle,
+        onConflict: body.onConflict ?? body.on_conflict ?? "skip",
+        apply: body.apply === true,
+        actor: principal?.id ?? body.actor ?? "api",
+        note: body.note ?? "",
+        runId: body.runId ?? body.run_id ?? null,
+        nowMs: now(),
+      });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, ...out };
+    });
+    res.json(result);
+  }));
+
+  app.get("/api/harness/memory/transfer/runs", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const projectId = req.query?.projectId ? String(req.query.projectId) : null;
+    const scope = req.query?.scope ? String(req.query.scope) : null;
+    const applyRaw = req.query?.apply;
+    const apply = applyRaw === undefined ? null : ["1", "true", "yes"].includes(String(applyRaw).toLowerCase());
+    const result = await withStores(async ({ store }) => {
+      const runs = await store.listMemoryTransferRuns({ tenantId, projectId, scope, apply, limit: parseLimit(req.query?.limit, 50, 200) });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, runs };
+    });
+    res.json(result);
+  }));
+
+  app.get("/api/harness/memory/transfer/runs/:id", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const id = decodeURIComponent(String(req.params?.id ?? ""));
+    const result = await withStores(async ({ store }) => {
+      const run = await store.getMemoryTransferRun(id, { tenantId });
+      if (!run) {
+        const err = new Error(`记忆传递批次不存在：${id}`);
+        err.code = "MEMORY_TRANSFER_RUN_NOT_FOUND";
+        throw err;
+      }
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, run };
     });
     res.json(result);
   }));

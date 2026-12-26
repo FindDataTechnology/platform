@@ -1,0 +1,16 @@
+scenarios:
+  - story: us-collab-memory-transfer
+    scenario: ac-memory-transfer-bundle-failclosed
+    kind: command-succeeds
+    target: node --test test/memory-transfer.test.mjs
+    expect: "pass"
+  - story: us-collab-memory-transfer
+    scenario: ac-memory-transfer-plan-policies
+    kind: command-succeeds
+    target: node --test test/memory-transfer.test.mjs
+    expect: "pass"
+  - story: us-collab-memory-transfer
+    scenario: ac-memory-transfer-pg-surface
+    kind: command-succeeds
+    target: node --test test/memory-transfer-pg.test.mjs facet/observability-html.test.mjs
+    expect: "pass"

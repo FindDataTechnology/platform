@@ -1,0 +1,66 @@
+schema: harness-contract/1
+stories:
+- us-collab-memory-transfer
+capabilities:
+- id: cap.memory-transfer-bundle
+  mode: new
+  ref: lib/memory-transfer.js#buildMemoryTransferBundle/verifyMemoryTransferBundle
+  tests:
+  - test/memory-transfer.test.mjs
+- id: cap.memory-transfer-planner
+  mode: new
+  ref: lib/memory-transfer.js#planMemoryTransferImport/buildMemoryTransferImportId
+  tests:
+  - test/memory-transfer.test.mjs
+- id: cap.memory-transfer-store
+  mode: new
+  ref: lib/harness-layer-store.js#harness_memory_transfer_runs + exportMemoryTransfer/runMemoryTransferImport/get/listMemoryTransferRuns
+  tests:
+  - test/memory-transfer-pg.test.mjs
+- id: cap.memory-transfer-surface
+  mode: new
+  ref: facet/harness-routes.js + facet/cli/spec-commands.mjs + facet/web/public/observability.html
+  tests:
+  - test/memory-transfer-pg.test.mjs
+  - facet/observability-html.test.mjs
+  - test/harness-spec-cli.test.mjs
+legacy:
+- id: legacy-harness-memory-contract
+  path: lib/harness-memory-contract.js
+  adapter: 复用 memoryAddress/normalizeMemoryEntry 计算目标地址、内容 hash 与证据校验；既有记忆契约与本地状态语义不变
+  characterization: test/harness-memory-contract.test.mjs
+- id: legacy-memory-review
+  path: lib/memory-review.js
+  adapter: 评审/固定状态是来源本地状态不进入 bundle；导入条目重置为未评审/未固定，既有评审 API 不变
+  characterization: test/memory-review.test.mjs
+- id: legacy-harness-layer-store
+  path: lib/harness-layer-store.js
+  adapter: 既有 entries/reviews/candidates/maintenance 方法兼容；只新增 harness_memory_transfer_runs 表与 transfer 读写方法
+  characterization: test/harness-layer-store-pg.test.mjs
+- id: legacy-harness-routes
+  path: facet/harness-routes.js
+  adapter: 既有 /api/harness/memory/* 与 overview 字段不变；只追加 transfer/export|import|runs 路由与 overview.memory.transfer
+  characterization: test/harness-routes-pg.test.mjs
+- id: legacy-spec-cli
+  path: facet/cli/spec-commands.mjs
+  adapter: 既有 memory 子命令兼容；只追加 transfer-export/transfer-import/transfer-runs
+  characterization: test/harness-spec-cli.test.mjs
+- id: legacy-observability-harness
+  path: facet/web/public/observability.html
+  adapter: 既有 #harness-layer 记忆/评审面板降级不变；只追加记忆传递 pill、卡片与运行表
+  characterization: facet/observability-html.test.mjs
+boundaries_acknowledged: true
+invariants:
+- id: inv-memory-transfer-bundle-deterministic
+  text: bundle 是内容与证据的确定性快照：条目按 sourceEntryId 排序、只含 active 且证据必填，不携带本地计数器/pin/review 状态；digest/bundleId 对内容、来源、时间与备注敏感，任何篡改或缺失都 fail-closed
+  verified_by: test/memory-transfer.test.mjs
+- id: inv-memory-transfer-import-fail-closed
+  text: 导入先验证 bundle 再规划；冲突默认 skip 不覆盖目标，supersede 必须显式策略；不含任何自动覆盖或静默复活路径
+  verified_by: test/memory-transfer.test.mjs + test/memory-transfer-pg.test.mjs
+- id: inv-memory-transfer-dry-run-then-apply
+  text: dry-run 只持久化审计运行记录且不修改目标条目；apply 在单事务内行锁与事务写入，任一步失败整体回滚；新条目重置运行计数/pin/review 并写 source.transfer provenance
+  verified_by: test/memory-transfer-pg.test.mjs
+- id: inv-memory-transfer-idempotent-visible
+  text: 运行 ID 由 bundleId/目标/策略/模式/actor/note/时间确定性生成；相同运行 ID 重放 duplicate=true 不重复写入，跨租户冲突 409；导出与运行记录在 PG/HTTP/CLI/overview/看板可见且租户隔离
+  verified_by: test/memory-transfer-pg.test.mjs
+non_goals_acknowledged: true

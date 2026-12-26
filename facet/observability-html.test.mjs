@@ -123,8 +123,8 @@ test("observability.html has the Spec-Driven Harness layer panel wired to /api/h
   assert.match(HTML, /<section id="harness-layer">/);
   assert.match(HTML, /<h2>规范驱动 Harness 层 /);
   for (const id of [
-    "hl-contract-stories", "hl-open-failures", "hl-ready-caps", "hl-capability-candidates", "hl-memory-candidates", "hl-memory-maintenance", "hl-memory-reviews", "hl-memory-review-queue", "hl-memory-review-batches", "hl-hygiene", "hl-recall", "hl-interactions",
-    "harnessCards", "harnessContractTable", "harnessCapsTable", "harnessCapCandidateTable", "harnessMemoryTable", "harnessMemoryCandidateTable", "harnessMemoryMaintenanceTable", "harnessMemoryReviewQueueTable", "harnessMemoryReviewBatchTable", "harnessMemoryReviewTable", "harnessInteractionsTable", "harnessRuntimeTable", "hl-runtime-assemblies",
+    "hl-contract-stories", "hl-open-failures", "hl-ready-caps", "hl-capability-candidates", "hl-memory-candidates", "hl-memory-maintenance", "hl-memory-reviews", "hl-memory-review-queue", "hl-memory-review-batches", "hl-memory-transfer", "hl-hygiene", "hl-recall", "hl-interactions",
+    "harnessCards", "harnessContractTable", "harnessCapsTable", "harnessCapCandidateTable", "harnessMemoryTable", "harnessMemoryCandidateTable", "harnessMemoryMaintenanceTable", "harnessMemoryReviewQueueTable", "harnessMemoryReviewBatchTable", "harnessMemoryTransferTable", "harnessMemoryReviewTable", "harnessInteractionsTable", "harnessRuntimeTable", "hl-runtime-assemblies",
     "harnessRuntimeExecTable", "harnessRuntimeCheckpointTable", "hl-runtime-executions", "hl-runtime-checkpoints", "harnesserr",
   ]) {
     assert.ok(HTML.includes(`id="${id}"`), `missing #${id}`);
@@ -173,4 +173,10 @@ test("observability.html has the Spec-Driven Harness layer panel wired to /api/h
   assert.match(HTML, /memReviewQueue/);
   assert.match(HTML, /memReviewBatch/);
   assert.match(HTML, /review-batch/);
+  assert.match(HTML, /memory-transfer-bundle\/1/);
+  assert.match(HTML, /memory-transfer-import\/1/);
+  assert.match(HTML, /记忆传递/);
+  assert.match(HTML, /harnessMemoryTransferTable/);
+  assert.match(HTML, /memTransfer/);
+  assert.match(HTML, /transfer-import/);
 });

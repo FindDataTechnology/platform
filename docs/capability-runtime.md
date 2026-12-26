@@ -184,3 +184,10 @@ node scripts/probe-acp-session-load.mjs
 - 存储 `lib/harness-layer-store.js`：`harness_memory_reviews.batch_id`、`harness_memory_review_batches`、`runMemoryReviewBatch`（dry-run 仅审计批次；apply 单事务行锁迁移 + append-only 评审行，幂等重放，跨租户冲突）、`get/listMemoryReviewBatches`。
 - 可见面：HTTP `review-queue`、`review-batches`（默认 dry-run/显式 apply）、overview `memory.reviewQueue/reviewBatches`、CLI `memory review-queue|review-batch|review-batches` 与看板队列/批量表。
 - 测试：`node --test test/memory-review-queue.test.mjs test/memory-review-queue-pg.test.mjs facet/observability-html.test.mjs`。
+
+## 11. 第八轮：跨 harness 记忆传递（`memory-transfer-bundle/1` + `memory-transfer-plan/1`，2026-12-26）
+
+- 纯核心 `lib/memory-transfer.js`：`memory-transfer-bundle/1` 确定性导出 active 记忆（只含内容/证据/来源，不含本地计数/pin/review 状态），按 `sourceEntryId` 排序、证据必填、digest 寻址 `mtb:`、fail-closed 校验；`memory-transfer-plan/1` 按目标地址冲突给出 insert/supersede/duplicate/conflict/skip，仅显式 `supersede` 覆盖，新条目带 `source.transfer` provenance 且重置本地状态；`mti:` 导入运行 ID 对 bundle/目标/策略/模式/actor/note/时间敏感。
+- 存储 `lib/harness-layer-store.js`：`harness_memory_transfer_runs` 审计表；`exportMemoryTransfer`、`runMemoryTransferImport`（dry-run 只落审计；apply 单事务行锁、supersede 旧 active 并插入新条目、幂等重放、跨租户冲突）、`get/listMemoryTransferRuns`。
+- 可见面：HTTP `transfer/export|import|runs`、overview `memory.transfer`、CLI `memory transfer-export|transfer-import|transfer-runs` 与看板记忆传递 pill/卡片/运行表。
+- 测试：`node --test test/memory-transfer.test.mjs test/memory-transfer-pg.test.mjs facet/observability-html.test.mjs`。

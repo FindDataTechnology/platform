@@ -20,6 +20,9 @@
 //   facet spec memory review-queue [--priority high|normal|low] [--action review|expire] [--reason <r>] [--limit N]
 //   facet spec memory review-batch --file <batch.json> [--apply] [--actor <who>] [--note <text>]
 //   facet spec memory review-batches [--project <p>] [--apply] [--limit N]
+//   facet spec memory transfer-export [--tenant <id>] [--project <p>] [--scope <s>] [--harness <h>] [--note <text>]
+//   facet spec memory transfer-import --file <bundle.json> [--tenant <id>] [--project <p>] [--scope <s>] [--on-conflict skip|supersede] [--apply] [--actor <who>] [--note <text>]
+//   facet spec memory transfer-runs [--tenant <id>] [--project <p>] [--scope <s>] [--apply] [--limit N]
 //   facet spec memory health
 //   facet spec memory context [--tenant <t>] [--project <p>] [--scope <s>] [--harness <h>]
 //                             [--role <r>] [--token-budget N] [--format json|md]
@@ -62,6 +65,7 @@ import {
   buildMemoryReviewQueue,
   filterMemoryReviewQueue,
 } from "../../lib/memory-review-queue.js";
+import { MEMORY_TRANSFER_BUNDLE_SCHEMA } from "../../lib/memory-transfer.js";
 
 export const SPEC_USAGE = [
   "usage: facet spec <contract|capability|memory|perspective|interaction|runtime> [subcommand] [options]",
@@ -88,6 +92,9 @@ export const SPEC_USAGE = [
   "  memory review-queue [--tenant <id>] [--project <p>] [--scope <s>] [--priority high|normal|low] [--action review|expire] [--reason <r>] [--limit N]",
   "  memory review-batch --file <batch.json> [--apply] [--actor <who>] [--note <text>] [--tenant <id>] [--project <p>]",
   "  memory review-batches [--tenant <id>] [--project <p>] [--apply] [--limit N]",
+  "  memory transfer-export [--tenant <id>] [--project <p>] [--scope <s>] [--harness <h>] [--note <text>]",
+  "  memory transfer-import --file <bundle.json> [--tenant <id>] [--project <p>] [--scope <s>] [--on-conflict skip|supersede] [--apply] [--actor <who>] [--note <text>]",
+  "  memory transfer-runs [--tenant <id>] [--project <p>] [--scope <s>] [--apply] [--limit N]",
   "  memory maintenance [--tenant <id>] [--project <id>] [--scope <scope>] [--apply] [--stale-days N] [--max-age-days N] [--max-contradictions N] [--min-confidence X]",
   "  memory maintenance-runs [--tenant <id>] [--project <id>] [--scope <scope>] [--limit N]",
   "  memory health [--tenant <id>]",
@@ -509,6 +516,63 @@ async function cmdMemory(flags, positional) {
         limit: Number(flags.limit ?? 50),
       });
       out({ ok: true, schema: "harness-layer-cli/1", tenantId, batches });
+      return 0;
+    });
+  }
+  if (sub === "transfer-export") {
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const tenantId = flags.tenant ?? "default";
+      const projectId = flags.project ?? "default";
+      const scope = flags.scope ?? "project";
+      const res = await store.exportMemoryTransfer({
+        tenantId,
+        projectId,
+        scope,
+        harness: flags.harness ?? "unknown",
+        note: flags.note ?? "",
+      });
+      out({ ok: true, schema: "harness-layer-cli/1", tenantId, projectId, scope, bundle: res.bundle, entries: res.entries, exportedAt: res.exportedAt });
+      return 0;
+    });
+  }
+  if (sub === "transfer-import") {
+    let raw = null;
+    if (flags.file) raw = readJsonFile(flags.file);
+    else if (flags.bundle) {
+      try { raw = JSON.parse(flags.bundle); } catch (err) {
+        throw Object.assign(new Error(`--bundle 不是合法 JSON：${err?.message ?? err}`), { code: "USAGE" });
+      }
+    }
+    if (!raw || typeof raw !== "object") throw Object.assign(new Error("transfer-import 需要 --file <bundle.json> 或 --bundle '<json>'"), { code: "USAGE" });
+    const bundle = raw.schema === MEMORY_TRANSFER_BUNDLE_SCHEMA ? raw : raw.bundle;
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const result = await store.runMemoryTransferImport({
+        tenantId: flags.tenant ?? raw.tenantId ?? "default",
+        projectId: flags.project ?? raw.projectId ?? "default",
+        scope: flags.scope ?? raw.scope ?? "project",
+        bundle,
+        onConflict: flags["on-conflict"] ?? raw.onConflict ?? "skip",
+        apply: flags.apply === true || raw.apply === true,
+        actor: flags.actor ?? raw.actor ?? "cli",
+        note: flags.note ?? raw.note ?? "",
+        runId: flags["run-id"] ?? raw.runId ?? null,
+      });
+      const { schema: runSchema, ...rest } = result;
+      out({ ok: true, schema: "harness-layer-cli/1", runSchema, ...rest });
+      return 0;
+    });
+  }
+  if (sub === "transfer-runs") {
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const tenantId = flags.tenant ?? "default";
+      const runs = await store.listMemoryTransferRuns({
+        tenantId,
+        projectId: flags.project ?? null,
+        scope: flags.scope ?? null,
+        apply: flags.apply === true ? true : null,
+        limit: Number(flags.limit ?? 50),
+      });
+      out({ ok: true, schema: "harness-layer-cli/1", tenantId, runs });
       return 0;
     });
   }

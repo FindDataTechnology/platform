@@ -167,6 +167,13 @@ non_goals_acknowledged: true
 - 可见面：HTTP `GET /api/harness/memory/review-queue`、`GET/POST /api/harness/memory/review-batches`、`GET /api/harness/memory/review-batches/:id`、`GET /api/harness/memory/reviews?batchId`；overview `memory.reviewQueue`/`memory.reviewBatches`；CLI `facet spec memory review-queue|review-batch|review-batches` 与 `memory reviews --batch`；看板 `observability.html#harness-layer` 评审队列/评审批量 pill、卡片、队列表与批量运行表。
 - 测试：`test/memory-review-queue.test.mjs`（4 项纯测试）、`test/memory-review-queue-pg.test.mjs`（真实 PG 存储 + HTTP + CLI + overview 2 项）；扩展 `facet/observability-html.test.mjs`、`test/harness-contract-gate.test.mjs`、`test/harness-spec-cli.test.mjs`；蓝图 v20 第二十四条故事 `us-collab-memory-review-queue`。
 
+## 13. 跨 harness 记忆传递（`memory-transfer-bundle/1` + `memory-transfer-plan/1`）
+
+- 纯核心 `lib/memory-transfer.js`：`buildMemoryTransferBundle` 只导出 active 记忆的内容/证据/来源（不含 used/success/contradicted/pinned/reviewed 本地状态），按 `sourceEntryId` 排序、证据必填、重复/非法 kind/空集合/超限 fail-closed；digest 覆盖 `{source,generatedAt,note,items}`，`bundleId = mtb:<sha1[:20]>`；`verifyMemoryTransferBundle` 校验 schema/条目上限/证据/source/digest/bundleId 任一失败关闭。`planMemoryTransferImport` 按目标地址重算内容 hash，给出 `insert/supersede/duplicate/conflict/skip`：同内容 active 幂等 duplicate、同 subject 不同内容默认 conflict（skip）不覆盖、仅显式 `onConflict=supersede` 替换旧 active、目标同内容非 active 记 skip 不复活；新条目重置本地状态并写 `source.transfer` provenance。`buildMemoryTransferImportId` 生成 `mti:<sha1[:20]>`，对 bundle/目标/策略/模式/actor/note/时间敏感。
+- 共享 PG `facet`：新增 `harness_memory_transfer_runs`（run_id PK、bundle_id/digest、source/policy/apply/actor/note/summary/items、tenant/project/scope、created_at）；`exportMemoryTransfer` 只读 active 导出 bundle；`runMemoryTransferImport` 在事务内校验 bundle 后检查 runId——同租户重放 `duplicate=true`，跨租户 `MEMORY_TRANSFER_RUN_CONFLICT`（409）；dry-run 只落审计不改条目，显式 apply 事务内对目标地址行锁、supersede 旧 active 并插入新条目；`getMemoryTransferRun`/`listMemoryTransferRuns` 支持 tenant/project/scope/apply 过滤。
+- 可见面：HTTP `GET /api/harness/memory/transfer/export`、`POST /api/harness/memory/transfer/import`、`GET /api/harness/memory/transfer/runs`、`GET .../runs/:id`（匿名 401、篡改 bundle 400、跨租户 404/冲突 409）；overview `memory.transfer`（schema/total/recent/lastRun）；CLI `facet spec memory transfer-export|transfer-import|transfer-runs`；看板 `observability.html#harness-layer` 记忆传递 pill、卡片与运行表（批次/bundle、来源→目标、模式/策略、结果分布、操作者/备注、时间）。
+- 测试：`test/memory-transfer.test.mjs`（4 项纯测试）、`test/memory-transfer-pg.test.mjs`（真实 PG 存储 + HTTP + CLI + overview + context pack 2 项）；扩展 `facet/observability-html.test.mjs`、`test/harness-contract-gate.test.mjs`、`test/harness-spec-cli.test.mjs`；蓝图 v21 第二十五条故事 `us-collab-memory-transfer`。
+
 ## 相关
 
 - 统一 capability 与运行时沙箱装配、可恢复 ACP 会话：`docs/capability-runtime.md`（`runtime-assembly/1`、`facet spec runtime`、`harness_runtime_assemblies`）。
