@@ -19,10 +19,10 @@ test("real repo file: skills key loads, registry + yizuo-file domains present", 
   resetRepoAnnotationsCache();
   const map = loadRepoAnnotations(REAL_FILE);
   assert.ok(map.size >= 23, "MCP entries still load alongside skills");
-  const hit = getRepoSkillAnnotation("crm-desk-reception");
+  const hit = getRepoSkillAnnotation("example-skill");
   assert.ok(hit, "file skill annotation loads");
   assert.equal(hit.origin, "yizuo-file");
-  assert.equal(hit.annotation.human.zh.name, "客服台接待");
+  assert.equal(hit.annotation.human.zh.name, "示例技能");
   const reg = getRepoSkillAnnotation("contract-review");
   assert.equal(reg.origin, "registry");
   assert.equal(getRepoSkillAnnotation("no-such-skill"), undefined);
@@ -31,13 +31,13 @@ test("real repo file: skills key loads, registry + yizuo-file domains present", 
 test("locale projection on a loaded skill annotation", () => {
   resetRepoAnnotationsCache();
   loadRepoAnnotations(REAL_FILE);
-  const { annotation } = getRepoSkillAnnotation("crm-desk-reception");
+  const { annotation } = getRepoSkillAnnotation("example-skill");
   const zh = projectAnnotation(annotation, "zh");
   const en = projectAnnotation(annotation, "en");
   const jaMissing = projectAnnotation(annotation, "de"); // unknown locale → zh track? normalizeLocale fails → zh
-  assert.equal(zh.name, "客服台接待");
-  assert.equal(en.name, "CRM desk reception");
-  assert.equal(jaMissing.name, "客服台接待");
+  assert.equal(zh.name, "示例技能");
+  assert.equal(en.name, "Example skill");
+  assert.equal(jaMissing.name, "示例技能");
 });
 
 test("invalid skill entries are dropped with siblings surviving", () => {

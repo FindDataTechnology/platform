@@ -450,9 +450,10 @@ test("MCP: 索引不可达 ⇒ 未知（不是确定缺失）", () => {
   assert.equal(r.mcp.resolution, "unavailable");
 });
 
-test("本地绑定 roster 覆盖真实名字：chatwoot（bundle）与 fd-memory（平台内置）", async () => {
+test("本地绑定 roster 覆盖真实名字：bundled starter 与 fd-memory（平台内置）", async () => {
   const { localBindingServerNames } = await import("../lib/local-binding-servers.js");
   const names = localBindingServerNames();
-  assert.ok(names.has("chatwoot"), "bundled starter chatwoot 必须在 roster");
+  assert.equal(names.has("chatwoot"), false, "已退役的 chatwoot 不应再进 roster");
   assert.ok(names.has("fd-memory"), "平台内置 fd-memory 必须在 roster");
+  assert.ok(names.has("actions"), "平台内置 actions 必须在 roster");
 });

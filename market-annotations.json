@@ -23324,68 +23324,6 @@
    },
    "origin": "registry"
   },
-  "crm-desk-reception": {
-   "annotation": {
-    "human": {
-     "en": {
-      "name": "CRM desk reception",
-      "summary": "Reads open conversations, messages and contacts from the Finddata CRM desk and drafts replies in the conversation — drafts only by default, sending requires confirmation."
-     },
-     "es": {
-      "name": "Recepción de mostrador CRM",
-      "summary": "Lee conversaciones abiertas, mensajes y contactos del mostrador de CRM de Finddata y redacta borradores de respuesta — solo borradores por defecto, enviar requiere confirmación."
-     },
-     "fr": {
-      "name": "Réception CRM",
-      "summary": "Lit les conversations ouvertes, les messages et les contacts du bureau CRM Finddata et prépare des brouillons de réponse — brouillon par défaut, l'envoi exige une confirmation."
-     },
-     "ja": {
-      "name": "カスタマー受付",
-      "summary": "Finddata カスタマー台の未対応会話・メッセージ・連絡先を読み、会話内で返信案を作成——既定では下書きのみ、送信には確認が必要。"
-     },
-     "zh": {
-      "name": "客服台接待",
-      "summary": "读寻数客服台未处理会话、读消息与联系人、在对话里出回复草稿——默认只草不发，发送必须经确认。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-supply-annotations",
-     "updatedAt": "2026-11-04"
-    }
-   },
-   "origin": "yizuo-file"
-  },
-  "crm-desk-reception-merchant": {
-   "annotation": {
-    "human": {
-     "en": {
-      "name": "Merchant CRM desk reception",
-      "summary": "CRM desk for a merchant Chatwoot tenant: reads open conversations, messages and contacts, drafts replies; sending needs an approved action proposal; failures reported as-is with causes classified."
-     },
-     "es": {
-      "name": "Recepción de mostrador CRM para comercios",
-      "summary": "Mesa del tenant Chatwoot del comercio: lee conversaciones abiertas, mensajes y contactos y prepara borradores; enviar requiere una acción aprobada; fallos informados tal cual y clasificados."
-     },
-     "fr": {
-      "name": "Réception CRM pour commerçants",
-      "summary": "Bureau du tenant Chatwoot du marchand : lit conversations ouvertes, messages et contacts, prépare des brouillons ; l'envoi exige une action approuvée ; échecs rapportés tels quels et classés."
-     },
-     "ja": {
-      "name": "出店者向けカスタマー受付",
-      "summary": "店舗自前の Chatwoot テナント向けカスタマー受付：アカウント発見、未対応会話・メッセージ・連絡先の読み取り、会話内での返信案作成。既定は下書きのみで、送信は提案アクションの承認後に実行。ツール失敗はそのまま報告し四分類で説明。"
-     },
-     "zh": {
-      "name": "商家客服台接待",
-      "summary": "商家自带 Chatwoot 租户的客服接待：发现账号、读取未处理会话、消息与联系人，在对话中生成回复草稿；默认只草不发，发送须经提议动作并等用户批准后由平台执行；工具失败原样上报并按四分类说明原因。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-supply-annotations",
-     "updatedAt": "2026-11-04"
-    }
-   },
-   "origin": "registry"
-  },
   "data-analysis": {
    "annotation": {
     "human": {

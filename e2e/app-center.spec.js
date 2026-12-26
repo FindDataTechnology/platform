@@ -13,9 +13,8 @@ import { pinLocaleEn } from "./helpers.js";
 const GRID_ORDER = [
   "yizuo",
   "yizuo-packs",
-  // crm-desk and fleet-templates carry line:yizuo; catalog.js forwards `line`,
-  // so they render inside the yizuo brand group.
-  "crm-desk",
+  // fleet-templates carry line:yizuo; catalog.js forwards `line`,
+  // so it renders inside the yizuo brand group.
   "fleet-templates",
   "facet",
   "wanxing",

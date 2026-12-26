@@ -21,7 +21,6 @@ import { FacetMarketConnectPanel } from "@/components/extensions/FacetMarketConn
 import { LineOpsConnectPanel } from "@/components/extensions/LineOpsConnectPanel";
 import { PaperTradingConnectPanel } from "@/components/extensions/PaperTradingConnectPanel";
 import { CiyuanAccountConnectPanel } from "@/components/extensions/CiyuanAccountConnectPanel";
-import { ChatwootConnectPanel } from "@/components/extensions/ChatwootConnectPanel";
 import { SearchServiceCard } from "./SearchServiceCard";
 import { ConnectorBindingsView } from "./ConnectorBindingsView";
 import { CredentialDoors } from "./CredentialDoors";
@@ -265,17 +264,6 @@ export function ConnectionsSection() {
           )}
         >
           <PaperTradingConnectPanel />
-        </CardAnchor>
-
-        {/* 商家 Chatwoot BYOK（add-crm-desk-pack-embed）：自带 token 驱动自己的
-            租户面；登录对仅嵌入代登录用。 */}
-        <CardAnchor
-          ids={["chatwoot"]}
-          active={isActive("chatwoot")}
-          subtitleKey="settings.connections.cards.chatwoot.subtitle"
-          hidden={cardHidden(t("settings.connections.cards.chatwoot.subtitle"), isActive("chatwoot"))}
-        >
-          <ChatwootConnectPanel />
         </CardAnchor>
 
         {/* The search card renders its own title + subtitle (SearchServiceCard). */}

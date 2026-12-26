@@ -115,8 +115,8 @@ test("A: wire.demand.submit declares the two compliance fields as user-filled (f
 test("A: existing facet/wanxing roster is untouched by the wire additions", () => {
   assert.equal(registry.listActions({ line: "facet" }).length, 4);
   assert.equal(registry.listActions({ line: "wanxing" }).length, 5);
-  // 19 = facet 4 + wanxing 5 + wire 10 (pre-crm); crm.message.send (add-crm-desk-bridge) is the 20th.
-  assert.equal(registry.listActions({ line: "crm" }).length, 1);
+  // Chatwoot was retired 2026-12-27, so the crm line no longer has actions.
+  assert.equal(registry.listActions({ line: "crm" }).length, 0);
   // Count grows with the registry by design; what must hold is that the
   // PRE-EXISTING per-line rosters above did not move. The total is asserted as
   // a lower bound plus the exact per-line sums so a new action is visible here
@@ -125,7 +125,7 @@ test("A: existing facet/wanxing roster is untouched by the wire additions", () =
   // under exactly one home. `listActions({line})` filters by truthiness, so
   // `line: null` means "no filter" — the invariant is checked by summing the
   // per-line rosters plus the line-less ones and comparing to the total.
-  const perLine = ["facet", "wanxing", "wire", "crm", "lex"].reduce(
+  const perLine = ["facet", "wanxing", "wire", "lex"].reduce(
     (n, l) => n + registry.listActions({ line: l }).length,
     0,
   );
@@ -134,7 +134,7 @@ test("A: existing facet/wanxing roster is untouched by the wire additions", () =
     assert.equal(a.target, "any", `${a.id} declares no line, so it must be target "any"`);
   }
   assert.equal(perLine + lineLess.length, registry.listActions().length, "every action has exactly one home");
-  assert.ok(registry.listActions().length >= 20, "the roster only grows here");
+  assert.ok(registry.listActions().length >= 19, "the roster only grows here");
 });
 
 test("B: source tool-surface.json tool_risk equals the vendored snapshot (skips without checkouts)", (t) => {

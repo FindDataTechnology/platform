@@ -84,14 +84,12 @@ test("i18n keys exist in all five locales", () => {
 
 test("unified grid: bundled products are attributed and brand-ordered (2.1)", () => {
   const order = buildAppGrid(APP_LINES, CATALOG_APPS).map((e) => e.id);
-  // add-crm-desk-pack-embed: the desk embed card joins the yizuo brand group.
   // agent-fleet-templates: the fleet-templates card joins it too.
   // add-paper-trading-board 3.1: the paper-trading card joins the wire brand
   // group (its own card, not folded into the wire card's badge).
   assert.deepEqual(order, [
     "yizuo",
     "yizuo-packs",
-    "crm-desk",
     "fleet-templates",
     "facet",
     "wanxing",

@@ -30,7 +30,7 @@
 // hidden rather than rendered as dead links (the account area below still
 // offers paste/zero-paste connect).
 //
-// Local fetch on purpose (same shape as ChatwootConnectPanel): the card is
+// Local fetch on purpose (same shape as the other connect panels): the card is
 // self-contained and reads the projection GET /api/connections already serves.
 // Nothing here holds credential material — the projection carries states only.
 //
