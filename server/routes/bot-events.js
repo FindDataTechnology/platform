@@ -44,7 +44,6 @@ export function registerBotEventRoutes(ctx) {
   // production binding and gives the suite a seam that does not need to reach
   // into a frozen ESM namespace.
   const runTurn = (botId, args) => (ctx.botTurnRunner ?? bots.handleMessage)(botId, args);
-  const sendTo = (botId, chatKey, text) => (ctx.botSendTo ?? bots.sendTo)(botId, chatKey, text);
 
   app.post([EVENTS_PREFIX, `${EVENTS_PREFIX}/:bindingId`], express.json({ limit: "64kb" }), async (req, res) => {
     const expected = eventsToken();
@@ -176,62 +175,8 @@ export function registerBotEventRoutes(ctx) {
     }
     if (!text.trim() && !media.length) return res.status(200).json({ ok: true, note: "empty" });
 
-    // Human agent reply coming back from Chatwoot (unify-channel-conversations
-    // P1): relay it to the originating channel, never to the AI. Only threads
-    // this cell bridged are relayed; an unrelated Chatwoot conversation is
-    // ignored (the human console serves more than our channels).
-    if (String(envelope.platform) === "chatwoot" && envelope.direction === "outgoing") {
-      const key = String(envelope.chatKey ?? "");
-      const i = key.indexOf(":");
-      const account = i === -1 ? "" : key.slice(0, i);
-      const conversation = i === -1 ? "" : key.slice(i + 1);
-      let relayed = false;
-      let row;
-      try {
-        row = rawDb
-          .prepare("SELECT platform, chat_key, bot_id FROM thread_bridges WHERE chatwoot_account = ? AND conversation_id = ?")
-          .get(account, conversation);
-      } catch (e) {
-        // Without the destination we cannot claim "delivered"; ask for a retry.
-        releaseClaim();
-        console.warn(`[bot-events] human reply lookup failed: ${e?.message || e}`);
-        return res.status(503).json({ error: "human reply lookup failed", retry: true });
-      }
-      if (row?.bot_id && row?.chat_key) {
-        try {
-          const { appendMessage } = await import("../../lib/thread-history.js");
-          appendMessage(rawDb, { surface: row.platform, threadKey: row.chat_key, role: "human", text });
-        } catch (e) {
-          console.warn(`[bot-events] human history write failed: ${e?.message || e}`);
-        }
-        try {
-          await sendTo(row.bot_id, row.chat_key, text);
-          relayed = true;
-        } catch (e) {
-          // The visitor never got the human's reply. A 200 would let fd-bot mark
-          // it delivered and the reply would vanish; drop the claim and retry.
-          releaseClaim();
-          console.warn(`[bot-events] human reply relay failed for bot "${bot.name}": ${e?.message || e}`);
-          return res.status(503).json({ error: "human reply relay failed", retry: true });
-        }
-      }
-      return res.status(200).json({ ok: true, note: relayed ? "relayed" : "outgoing ignored" });
-    }
-
-    // Human-in-the-loop guard: the AI must go silent exactly when a HUMAN owns
-    // the conversation. The ONLY trustworthy signal for that is the assignee:
-    // Chatwoot's `assignee_type` returns the AI when ai_assignee is set, and
-    // "User" when a person is assigned (conversation.rb:224). Once assigned,
-    // `assignee_id` stays set even across resolve→reopen, so this one condition
-    // also covers "a human took over, the conversation was resolved, the visitor
-    // came back" — where an AI must NOT grab the conversation again.
-    //
-    // It must NOT be `conversationStatus === "pending"` (the bug this change
-    // fixed): on a bot inbox Chatwoot writes `pending` on EVERY new conversation
-    // (set_active_bot_conversation) and bot_handoff! only fires FROM pending —
-    // pending means "the AI is serving", so gating on it silenced the AI on
-    // every first message. Verified 2026-11-23 against the live 4.19.0 source,
-    // the conversations table, and a replay through fd-bot's parseCallback.
+    // Human-in-the-loop guard: the AI goes silent when a human owns the
+    // conversation (an assignee of type "User").
     // Identity crosswalk producer (unify-channel-conversations P0): every
     // inbound address gets a row so usage/history resolve by the same key even
     // when it never maps to a room. Never overwrites an existing mapping.
@@ -260,8 +205,7 @@ export function registerBotEventRoutes(ctx) {
       });
       ownership = threads.ownershipOf(rawDb, platform, threadKey);
     } catch (e) {
-      // A thread-write failure must not make the bot drop the message; the
-      // Chatwoot assignee guard below still protects the human.
+      // A thread-write failure must not make the bot drop the message.
       console.warn(`[bot-events] thread upsert failed for bot "${bot.name}": ${e?.message || e}`);
       if (humanOwned) ownership = { ownerKind: "human", ownerRef: String(assignee?.id ?? "") || null };
     }

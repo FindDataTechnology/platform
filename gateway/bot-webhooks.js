@@ -128,7 +128,6 @@ export function createBotWebhookRouter({ dataRoot, openDb, registryDb = null }) 
   // for the other.
   const byBotId = new Map(); // botId → { email, userId, at } (email null = miss)
   const byBinding = new Map(); // fd_bot_binding_id → same shape
-  const byWebsite = new Map(); // website token → same shape
 
   // One scan at a time (harden-cell-isolation 2.1): the fallback still exists
   // for deployments with no registry/index, but concurrent anonymous requests
@@ -175,12 +174,6 @@ export function createBotWebhookRouter({ dataRoot, openDb, registryDb = null }) 
             const email = row.owner_email || ownerFromRegistry(dir) || ownerEmailOf(db);
             if (row.id) registryDb.botIndexPut({ key: row.id, kind: "bot", cellId: dir, ownerEmail: email });
             if (row.fd_bot_binding_id) registryDb.botIndexPut({ key: row.fd_bot_binding_id, kind: "binding", cellId: dir, ownerEmail: email });
-            if (row.type === "chatwoot") {
-              try {
-                const token = JSON.parse(row.credentials || "{}")?.websiteToken;
-                if (token) registryDb.botIndexPut({ key: token, kind: "website", cellId: dir, ownerEmail: email });
-              } catch { /* unreadable credentials: that key just stays unindexed */ }
-            }
           }
         } catch {
           // Schema drift on ONE cell must not stop the index for the rest.
@@ -234,12 +227,5 @@ export function createBotWebhookRouter({ dataRoot, openDb, registryDb = null }) 
     // created on fd-bot's side; we store what it returns on the row).
     resolveByBinding: (bindingId) =>
       lookup(byBinding, bindingId, "binding", "SELECT id, owner_email FROM bots WHERE fd_bot_binding_id = ?"),
-    // The visitor-identity door (chatwoot-ai-handoff 5.x) is addressed by the
-    // widget's website token, because that is the only id the anonymous
-    // browser knows. It is stored in the bot's credentials JSON, so the SQL
-    // matches on that column rather than a dedicated one.
-    resolveByWebsiteToken: (websiteToken) =>
-      lookup(byWebsite, websiteToken, "website",
-        "SELECT id, owner_email FROM bots WHERE type = 'chatwoot' AND json_extract(credentials, '$.websiteToken') = ?"),
   };
 }

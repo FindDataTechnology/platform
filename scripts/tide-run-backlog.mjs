@@ -183,7 +183,7 @@ import { DEFAULT_MIN_N, harnessHealthOf, busyTimeoutRateFromEnv } from "../lib/h
 // the ledger face so `tide env-round --tails` can answer "what is still owed?"
 // without reading a closed run's log (tide-env-gated-round 2.1).
 import { exportEnvGatedTails, envTailsStorePath } from "./tide-env-round.mjs";
-import { parseReposSpec, planCrossRepoChildren } from "../server/tide-task-card.js";
+import { buildTidePrompt, parseReposSpec, planCrossRepoChildren } from "../server/tide-task-card.js";
 import { buildLintProbe, evaluateCrossRepoPairing } from "../server/tide-gate.js";
 import { buildCiNotApplicableProbe, NO_CI_PREDICATE_REASON } from "../server/tide-gate-probes.js";
 // 交付提交（tide-worker-commit-discipline）：过滤用 gate 的同一把尺子，卡片
@@ -2419,10 +2419,22 @@ export function hasUncollectedDelivery({ dirty = [], whitelist = [], changeId = 
 }
 
 /**
+ * 从已渲染的 Tide prompt 里剥出纯计划段（任务说明正文）：重派时要用新 lane 的
+ * 运行时头（仓库/基线/波次）重建整张 prompt，而不是沿用物化时的旧仓库路径。
+ */
+export function extractPlanOwnedPrompt(prompt) {
+  const s = String(prompt ?? "");
+  const m = s.match(/^任务说明:\n([\s\S]*?)\n(?:只允许改这些文件:|本任务不需要文件交付)/m);
+  return m ? m[1].replace(/\n+$/, "") : null;
+}
+
+/**
  * Execution-plan 卡保留器：物化器写入的 prompt/acceptance/角色/计划 metadata
  * 比 runner 从 openspec 语义重新合成的 prompt 更准确。重派时只把 Tide lane
  * 运行时字段（waveId/repo/baseSha/branch/runCwd/taskClass）对齐到本次 built card，
  * 保留计划卡本体；merge 占位卡仍用 Tide 标准 steward 卡（合并收口协议不替换）。
+ * prompt 用保留的纯计划段 + 本次 built card 的运行时头重建：旧实现整段保留
+ * 物化时 prompt，会把仓库锁在 apply 时的主树，worker 写错树（实测 plan-run-command）。
  */
 export function preservePlanOwnedCard(existingCard, builtCard) {
   const tide = existingCard?.source?.tide;
@@ -2434,10 +2446,29 @@ export function preservePlanOwnedCard(existingCard, builtCard) {
     if (builtTide[key] !== undefined && builtTide[key] !== null) merged[key] = builtTide[key];
   }
   if (builtTide.clusterId != null) merged.clusterId = builtTide.clusterId;
-  return {
+  const planPrompt = (typeof tide.planPrompt === "string" && tide.planPrompt.trim())
+    ? tide.planPrompt
+    : extractPlanOwnedPrompt(existingCard?.input?.prompt);
+  if (planPrompt) merged.planPrompt = planPrompt;
+  const preserved = {
     ...existingCard,
     source: { ...existingCard.source, tide: merged },
   };
+  if (planPrompt && builtCard?.source?.tide) {
+    try {
+      preserved.input = {
+        ...existingCard.input,
+        prompt: buildTidePrompt({
+          ...builtCard,
+          source: { ...builtCard.source, tide: merged },
+          input: { ...(builtCard.input ?? {}), prompt: planPrompt },
+        }),
+      };
+    } catch {
+      // 结构不全（测试夹具/旧卡）：保留原 prompt，不因重建失败丢任务说明。
+    }
+  }
+  return preserved;
 }
 
 export function reclaimAndRegister(

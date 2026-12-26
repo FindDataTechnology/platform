@@ -634,15 +634,6 @@ CREATE TABLE IF NOT EXISTS main.surface_candidates (
   decided_by TEXT,
   lineage TEXT
 );
-CREATE TABLE IF NOT EXISTS main.thread_bridges (
-  chatwoot_account TEXT NOT NULL,
-  conversation_id TEXT NOT NULL,
-  platform TEXT NOT NULL,
-  chat_key TEXT NOT NULL,
-  bot_id TEXT,
-  created_at BIGINT NOT NULL,
-  PRIMARY KEY (chatwoot_account, conversation_id)
-);
 CREATE TABLE IF NOT EXISTS main.thread_messages (
   id BIGSERIAL PRIMARY KEY,
   surface TEXT NOT NULL,
@@ -670,15 +661,6 @@ CREATE TABLE IF NOT EXISTS main.tool_credential_overrides (
   value_encrypted TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   PRIMARY KEY (email, server_name, tool_name, field)
-);
-CREATE TABLE IF NOT EXISTS main.user_chatwoot_credentials (
-  email TEXT PRIMARY KEY,
-  token TEXT NOT NULL,
-  login_email TEXT,
-  login_password TEXT,
-  stale BIGINT NOT NULL DEFAULT 0,
-  updated_at TEXT NOT NULL,
-  chatwoot_user_id BIGINT
 );
 CREATE TABLE IF NOT EXISTS main.user_ciyuan_account (
   email TEXT NOT NULL PRIMARY KEY,
@@ -1597,7 +1579,6 @@ CREATE INDEX IF NOT EXISTS idx_skill_candidates_status ON main.skill_candidates(
 CREATE INDEX IF NOT EXISTS idx_subagent_usage_parent ON main.subagent_usage_events(parent_session_id, parent_turn_id);
 CREATE INDEX IF NOT EXISTS idx_subagent_usage_ts ON main.subagent_usage_events(ts);
 CREATE INDEX IF NOT EXISTS idx_surface_candidates_active ON main.surface_candidates(pack_id, surface_id, status);
-CREATE INDEX IF NOT EXISTS idx_thread_bridges_target ON main.thread_bridges(platform, chat_key);
 CREATE INDEX IF NOT EXISTS idx_thread_messages_tail ON main.thread_messages(surface, thread_key, id);
 CREATE INDEX IF NOT EXISTS idx_thread_events_key ON main.thread_ownership_events(surface, thread_key, at);
 CREATE INDEX IF NOT EXISTS idx_tool_cred_overrides_email ON main.tool_credential_overrides (email, server_name, tool_name);

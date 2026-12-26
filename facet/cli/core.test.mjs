@@ -12,7 +12,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { CORE_TOOLS, CORE_TOOL_NAMES, executeCoreTool, listCoreTools } from "./core-tools.mjs";
 import { runCoreMcpTool } from "./core-mcp.mjs";
-import { installCoreMcp, snapshotCoreEnv, coreAcpStdioRow } from "./core-install.mjs";
+import { installCoreMcp, snapshotCoreEnv, coreAcpStdioRow, writeCoreEnvFile, readCoreEnvFile } from "./core-install.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FACET_CLI = path.join(HERE, "facet.js");
@@ -31,7 +31,7 @@ function cleanEnv(home, extra = {}) {
 }
 
 test("registry exposes the full read/write core surface with valid JSON schemas", () => {
-  assert.equal(CORE_TOOLS.length, 19);
+  assert.equal(CORE_TOOLS.length, 22);
   assert.equal(new Set(CORE_TOOL_NAMES).size, CORE_TOOLS.length);
   for (const tool of listCoreTools()) {
     assert.match(tool.name, /^facet_core_[a-z0-9_]+$/, tool.name);
@@ -46,6 +46,11 @@ test("registry exposes the full read/write core surface with valid JSON schemas"
   }
   for (const name of ["facet_core_msg_send", "facet_core_msg_ack", "facet_core_msg_resolve"]) {
     assert.equal(readOnly(name), false, `${name} writes shared state`);
+  }
+  for (const name of ["facet_core_attention_decide", "facet_core_goal_update", "facet_core_work_update"]) {
+    assert.equal(readOnly(name), false, `${name} is a Core write`);
+    const tool = listCoreTools().find((t) => t.name === name);
+    assert.ok(tool.inputSchema.properties.confirm && tool.inputSchema.properties.dryRun && tool.inputSchema.properties.idempotencyKey, `${name} exposes confirm/dryRun/idempotencyKey`);
   }
 });
 
@@ -237,6 +242,8 @@ test("core install writes claude-code user config, preserves existing entries, a
     assert.equal(res.scope, "user");
     assert.ok(res.envKeys.includes("FACET_WORK_STORE_URL"));
     assert.ok(!res.envKeys.includes("OPENAI_API_KEY"));
+    assert.equal(res.envFile, path.join(home, ".facet", "core-env.json"));
+    assert.deepEqual(res.mcpEnvKeys, ["FACET_CORE_ENV_FILE"]);
     const doc = JSON.parse(fs.readFileSync(path.join(home, ".claude.json"), "utf8"));
     assert.equal(doc.numStartups, 3, "unrelated keys preserved");
     assert.equal(doc.mcpServers.context7.type, "http", "existing MCP servers preserved");
@@ -244,15 +251,23 @@ test("core install writes claude-code user config, preserves existing entries, a
     assert.equal(entry.type, "stdio");
     assert.equal(entry.command, process.execPath);
     assert.deepEqual(entry.args, [FACET_CLI, "core", "mcp"]);
-    assert.equal(entry.env.FACET_WORK_STORE_URL, "postgres://chengsishi@127.0.0.1:5432/facet_work?schema=fleet");
-    assert.equal(entry.env.FACET_WORK_SPACE, "tide");
-    assert.equal(entry.env.OPENAI_API_KEY, undefined);
+    assert.deepEqual(entry.env, { FACET_CORE_ENV_FILE: path.join(home, ".facet", "core-env.json") }, "MCP config only carries the env-file pointer");
+    assert.equal(JSON.stringify(entry).includes("postgres://"), false, "no PG URI in harness config");
+    assert.equal(JSON.stringify(entry).includes("must-not-leak"), false, "no secret in harness config");
+    assert.equal(fs.statSync(res.envFile).mode & 0o777, 0o600, "env snapshot is 0600");
+    const envDoc = JSON.parse(fs.readFileSync(res.envFile, "utf8"));
+    assert.equal(envDoc.schema, "facet-core-env/1");
+    assert.equal(envDoc.env.FACET_WORK_STORE_URL, "postgres://chengsishi@127.0.0.1:5432/facet_work?schema=fleet");
+    assert.equal(envDoc.env.FACET_WORK_SPACE, "tide");
+    assert.equal(envDoc.env.OPENAI_API_KEY, undefined);
 
     // Idempotent upsert: still exactly one facet-core entry after a second install.
     await installCoreMcp({ target: "claude-code", cliPath: FACET_CLI, home, env: { FACET_WORK_SPACE: "tide" } });
     const doc2 = JSON.parse(fs.readFileSync(path.join(home, ".claude.json"), "utf8"));
     assert.equal(Object.keys(doc2.mcpServers).filter((k) => k === "facet-core").length, 1);
-    assert.equal(doc2.mcpServers["facet-core"].env.FACET_WORK_STORE_URL, undefined, "entry replaced, not merged");
+    assert.deepEqual(doc2.mcpServers["facet-core"].env, { FACET_CORE_ENV_FILE: path.join(home, ".facet", "core-env.json") });
+    const envDoc2 = JSON.parse(fs.readFileSync(res.envFile, "utf8"));
+    assert.equal(envDoc2.env.FACET_WORK_STORE_URL, undefined, "snapshot replaced, not merged");
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
@@ -287,7 +302,8 @@ test("core install supports project scope, cursor/gemini/qwen JSON and codex TOM
     assert.match(toml, /\[mcp_servers\.other\]\ncommand = "other"/);
     assert.equal((toml.match(/^\[mcp_servers\.facet-core\]$/gm) || []).length, 1, "codex block upsert is idempotent");
     assert.match(toml, /args = \["[^"]*facet\.js", "core", "mcp"\]/);
-    assert.match(toml, /"FACET_WORK_SPACE" = "tide"/);
+    assert.match(toml, /"FACET_CORE_ENV_FILE" = /);
+    assert.equal(toml.includes("FACET_WORK_SPACE"), false, "codex config carries only the env-file pointer");
 
     const unsupported = await installCoreMcp({ target: "workbuddy", cliPath: FACET_CLI, home, env: {} });
     assert.equal(unsupported.ok, false);
@@ -313,7 +329,9 @@ test("facet core install CLI writes the harness config and reports JSON", () => 
     assert.equal(body.file, path.join(home, ".claude.json"));
     const doc = JSON.parse(fs.readFileSync(body.file, "utf8"));
     assert.deepEqual(doc.mcpServers["facet-core"].args, [FACET_CLI, "core", "mcp"]);
-    assert.equal(doc.mcpServers["facet-core"].env.FACET_WORK_SPACE, "tide");
+    assert.deepEqual(doc.mcpServers["facet-core"].env, { FACET_CORE_ENV_FILE: path.join(home, ".facet", "core-env.json") });
+    const envDoc = JSON.parse(fs.readFileSync(body.envFile, "utf8"));
+    assert.equal(envDoc.env.FACET_WORK_SPACE, "tide");
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
@@ -332,10 +350,11 @@ test("snapshotCoreEnv only copies the explicit allowlist", () => {
   assert.deepEqual(snap, { FACET_WORK_SPACE: "tide", PLATFORM_PG_URI: "pg://local", TIDE_PG_DATABASE: "tide" });
 });
 
-test("coreAcpStdioRow builds Doubao's native stdio row with absolute paths and allowlisted env", () => {
+test("coreAcpStdioRow carries only FACET_CORE_ENV_FILE and absolute paths", () => {
   const row = coreAcpStdioRow({
     cliPath: "/repo/facet/cli/facet.js",
     nodePath: "/opt/homebrew/bin/node",
+    home: "/srv/tester",
     env: {
       FACET_WORK_SPACE: "tide",
       FACET_WORK_STORE_URL: "postgres://core:secret@127.0.0.1:5432/facet",
@@ -348,12 +367,136 @@ test("coreAcpStdioRow builds Doubao's native stdio row with absolute paths and a
     name: "facet-core",
     command: "/opt/homebrew/bin/node",
     args: ["/repo/facet/cli/facet.js", "core", "mcp"],
-    env: [
-      { name: "FACET_WORK_STORE_URL", value: "postgres://core:secret@127.0.0.1:5432/facet" },
-      { name: "FACET_WORK_SPACE", value: "tide" },
-    ],
+    env: [{ name: "FACET_CORE_ENV_FILE", value: "/srv/tester/.facet/core-env.json" }],
   });
-  assert.equal(JSON.stringify(row).includes("must-not-leak"), false, "row env is the Core allowlist only");
+  assert.equal(JSON.stringify(row).includes("secret"), false, "no env values in the ACP row");
+  assert.equal(JSON.stringify(row).includes("must-not-leak"), false, "no secrets in the ACP row");
   assert.equal(coreAcpStdioRow({ cliPath: "relative/facet.js" }), null, "never guesses a relative CLI path");
   assert.equal(coreAcpStdioRow({ cliPath: "/abs/facet.js", nodePath: "node" }), null, "node must be absolute for Doubao's cleared env");
+});
+
+test("Core env snapshot is written 0600 and read back through an allowlist", async () => {
+  const home = tmp();
+  try {
+    const envFile = path.join(home, ".facet", "core-env.json");
+    await writeCoreEnvFile({
+      home,
+      file: envFile,
+      env: {
+        FACET_WORK_STORE_URL: "postgres://u:p@127.0.0.1:5432/facet_work",
+        PLATFORM_PG_URI: "postgres://u:p@127.0.0.1:5432/facet",
+        AWS_SECRET_ACCESS_KEY: "must-not-be-read",
+      },
+    });
+    assert.equal(fs.statSync(envFile).mode & 0o777, 0o600);
+    const got = await readCoreEnvFile(envFile);
+    assert.deepEqual(got, {
+      FACET_WORK_STORE_URL: "postgres://u:p@127.0.0.1:5432/facet_work",
+      PLATFORM_PG_URI: "postgres://u:p@127.0.0.1:5432/facet",
+    });
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("facet core status loads FACET_CORE_ENV_FILE when the harness passes no other env", () => {
+  const home = tmp();
+  try {
+    const envFile = path.join(home, ".facet", "core-env.json");
+    fs.mkdirSync(path.dirname(envFile), { recursive: true });
+    fs.writeFileSync(envFile, JSON.stringify({
+      schema: "facet-core-env/1",
+      env: {
+        FACET_WORK_STORE_URL: "postgres://u:p@127.0.0.1:5432/facet_work",
+        FACET_WORK_SPACE: "tide",
+        PLATFORM_PG_URI: "postgres://u:p@127.0.0.1:5432/facet",
+      },
+    }), { mode: 0o600 });
+    const r = spawnSync(process.execPath, [FACET_CLI, "core", "status"], {
+      encoding: "utf8",
+      env: { FACET_CORE_ENV_FILE: envFile, HOME: home, PATH: process.env.PATH || "/usr/bin:/bin" },
+      cwd: home,
+    });
+    assert.equal(r.status, 0, r.stderr);
+    const body = JSON.parse(r.stdout);
+    assert.equal(body.ok, true);
+    assert.equal(body.data.stores.workStoreConfigured, true);
+    assert.equal(body.data.stores.workSpace, "tide");
+    assert.equal(body.data.stores.platformPgConfigured, true);
+    assert.equal(r.stdout.includes("postgres://"), false, "status reports wiring booleans, never credentials");
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("Core write tools require confirm, support dryRun/idempotency, and write an audit receipt", async () => {
+  const home = tmp();
+  try {
+    const calls = [];
+    const ctx = {
+      cliPath: FACET_CLI,
+      env: { FACET_HOME: home },
+      home,
+      cliRunner: async (argv) => { calls.push(argv); return { ok: true, data: { ok: true, echoed: argv.slice(0, 2) } }; },
+    };
+    const missing = await executeCoreTool("facet_core_work_update", { id: "card-1", action: "pause" }, ctx);
+    assert.equal(missing.ok, false);
+    assert.equal(missing.error.code, "CONFIRMATION_REQUIRED");
+    assert.equal(calls.length, 0);
+
+    const preview = await executeCoreTool("facet_core_work_update", { id: "card-1", action: "pause", dryRun: true }, ctx);
+    assert.equal(preview.ok, true);
+    assert.equal(preview.data.schema, "facet-core-write-preview/1");
+    assert.equal(preview.data.writes, true);
+    assert.equal(preview.data.confirmationRequired, true);
+    assert.equal(calls.length, 0);
+
+    const first = await executeCoreTool("facet_core_work_update", {
+      id: "card-1", action: "pause", confirm: true, idempotencyKey: "card-1-pause-1",
+    }, ctx);
+    assert.equal(first.ok, true);
+    assert.equal(first.data.schema, "facet-core-write-result/1");
+    assert.equal(first.data.targetId, "card-1");
+    assert.ok(first.data.receipt.id.startsWith("fcr_"));
+    assert.equal(first.data.receipt.confirmed, true);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(calls[0].slice(0, 3), ["work", "pause", "card-1"]);
+
+    const replay = await executeCoreTool("facet_core_work_update", {
+      id: "card-1", action: "pause", confirm: true, idempotencyKey: "card-1-pause-1",
+    }, ctx);
+    assert.equal(replay.ok, true);
+    assert.equal(replay.data.receipt.idempotent, true);
+    assert.equal(replay.data.receipt.originalReceiptId, first.data.receipt.id);
+    assert.equal(calls.length, 1, "idempotent replay does not call the CLI again");
+
+    const conflict = await executeCoreTool("facet_core_work_update", {
+      id: "card-1", action: "resume", confirm: true, idempotencyKey: "card-1-pause-1",
+    }, ctx);
+    assert.equal(conflict.ok, false);
+    assert.equal(conflict.error.code, "IDEMPOTENCY_KEY_CONFLICT");
+    assert.equal(calls.length, 1);
+
+    const attention = await executeCoreTool("facet_core_attention_decide", {
+      id: "attn-1", action: "approve", actor: "owner@local", reason: "核对过", confirm: true,
+    }, ctx);
+    assert.equal(attention.ok, true);
+    assert.deepEqual(calls.at(-1).slice(0, 4), ["attention", "approve", "--id", "attn-1"]);
+
+    const goal = await executeCoreTool("facet_core_goal_update", {
+      goalId: "goal-1", action: "event", eventType: "ci_green", note: "green", confirm: true,
+    }, ctx);
+    assert.equal(goal.ok, true);
+    assert.deepEqual(calls.at(-1).slice(0, 5), ["goal", "event", "--goal", "goal-1", "--type"]);
+
+    const auditFile = path.join(home, ".facet", "core", "audit.jsonl");
+    const auditLines = fs.readFileSync(auditFile, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    assert.equal(auditLines.length, 4, "write + replay + attention + goal audit lines");
+    assert.equal(auditLines[0].ok, true);
+    assert.equal(auditLines[1].idempotent, true);
+    assert.equal(fs.statSync(auditFile).mode & 0o777, 0o600);
+    assert.equal(fs.existsSync(path.join(home, ".facet", "core", "receipts.json")), true);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
 });

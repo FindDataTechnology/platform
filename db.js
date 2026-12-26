@@ -828,57 +828,16 @@ const MIGRATIONS = [
     ],
   },
   {
+    // Retired legacy helpdesk schema (v35). Kept as a no-op so migration
+    // versions stay contiguous; v159 drops the leftover tables.
     version: 35,
-    // add-crm-desk-pack-embed (task 2.1): per-user Chatwoot BYOK credential —
-    // the API token (tool face + action execution) plus optional login
-    // email/password (embed server-side sign-in only). One row per user;
-    // paste semantics (401 flips stale, re-paste to recover) like the
-    // connector family. Plaintext at rest matches the line/registry
-    // credential tables' existing posture (same threat domain, owner-keyed).
-    statements: [
-      `CREATE TABLE IF NOT EXISTS user_chatwoot_credentials (
-        email TEXT PRIMARY KEY,
-        token TEXT NOT NULL,
-        login_email TEXT,
-        login_password TEXT,
-        stale INTEGER NOT NULL DEFAULT 0,
-        updated_at TEXT NOT NULL
-      )`,
-    ],
+    statements: [],
   },
   {
-    // version 100 on purpose: cell ledgers carry their own compacted history
-    // (old cells sat at 60+), so a low number would collide with an
-    // already-recorded entry and NEVER run on those cells. 100 is beyond any
-    // ledger seen in the wild; versions need not be contiguous.
+    // Retired legacy helpdesk schema (v100). Kept as a no-op so migration
+    // versions stay contiguous; v159 drops the leftover tables.
     version: 100,
-    // add-crm-desk-pack-embed task 6.x (SSO): the Chatwoot user id behind the
-    // stored API token — discovered lazily via /api/v1/profile and cached so
-    // the platform-API SSO login endpoint can be addressed per user.
-    //
-    // Guarded, not a bare ALTER: a cell whose ledger already records v35 can
-    // still be missing the table (compacted/legacy cell DB — cell
-    // 2b043ce050ca134c is one: 42 tables at v37, no user_chatwoot_credentials).
-    // A bare ALTER there throws `no such table`, runMigrations aborts, initDb
-    // catches and disables the WHOLE database — every feature of that cell,
-    // not just the Chatwoot one. Recreate the v35 shape, then add the column
-    // only when it is absent; both steps are no-ops on a healthy database.
-    apply: (db) => {
-      db.exec(`CREATE TABLE IF NOT EXISTS user_chatwoot_credentials (
-        email TEXT PRIMARY KEY,
-        token TEXT NOT NULL,
-        login_email TEXT,
-        login_password TEXT,
-        stale INTEGER NOT NULL DEFAULT 0,
-        updated_at TEXT NOT NULL
-      )`);
-      const cols = new Set(
-        db.prepare("PRAGMA table_info(user_chatwoot_credentials)").all().map((c) => c.name)
-      );
-      if (!cols.has("chatwoot_user_id")) {
-        db.exec(`ALTER TABLE user_chatwoot_credentials ADD COLUMN chatwoot_user_id INTEGER`);
-      }
-    },
+    statements: [],
   },
   {
     // fix-gateway-bot-owner: the creator email on the bot row — the gateway's
@@ -1456,7 +1415,7 @@ const MIGRATIONS = [
   },
   {
     version: 127,
-    // Channel → room/conversation mapping (Chatwoot reception). Purely additive:
+    // Channel → room/conversation mapping (IM reception). Purely additive:
     // no existing table changes, no consumers yet. One row per (platform, chat
     // key); `unbound_at` retires a mapping without deleting it, so a resolve
     // after unbind reads as unmapped while the history survives. Integer ms for
@@ -1476,7 +1435,7 @@ const MIGRATIONS = [
   {
     version: 128,
     // Outbound accountability ledger (unify-im-solution C4). Every message the
-    // system says on someone's behalf — bot lane, Chatwoot, alert relay, copilot
+    // system says on someone's behalf — bot lane, alert relay, copilot
     // notice — lands one row here, carrying the 7+1 fields the
     // principal-disclosure-accountability spec requires. Content原文 is NEVER
     // stored: only its digest. Kept SEPARATE from action_audit (that table is
@@ -1726,22 +1685,10 @@ const MIGRATIONS = [
     ],
   },
   {
+    // Retired legacy helpdesk bridge schema (v137). Kept as a no-op so
+    // migration versions stay contiguous; v159 drops the leftover tables.
     version: 137,
-    // Cross-channel -> Chatwoot bridge (unify-channel-conversations P1): the
-    // Chatwoot conversation a non-Chatwoot thread was handed into, so a human
-    // reply can be routed back to the originating platform/chat.
-    statements: [
-      `CREATE TABLE IF NOT EXISTS thread_bridges (
-        chatwoot_account TEXT NOT NULL,
-        conversation_id TEXT NOT NULL,
-        platform TEXT NOT NULL,
-        chat_key TEXT NOT NULL,
-        bot_id TEXT,
-        created_at INTEGER NOT NULL,
-        PRIMARY KEY (chatwoot_account, conversation_id)
-      )`,
-      `CREATE INDEX IF NOT EXISTS idx_thread_bridges_target ON thread_bridges(platform, chat_key)`,
-    ],
+    statements: [],
   },
   {
     version: 138,
@@ -2177,6 +2124,14 @@ const MIGRATIONS = [
         value TEXT,
         updated_at TEXT NOT NULL
       )`,
+    ],
+  },
+  {
+    version: 159,
+    // Retire the former Chatwoot integration: drop its two leftover tables.
+    statements: [
+      `DROP TABLE IF EXISTS user_chatwoot_credentials`,
+      `DROP TABLE IF EXISTS thread_bridges`,
     ],
   },
 
@@ -4413,70 +4368,6 @@ export function clearLineCredential(email, line) {
   const key = normalizeIdentityEmail(email);
   if (!key) return false;
   return stmt("DELETE FROM user_line_credentials WHERE email = ? AND line = ?").run(key, line).changes > 0;
-}
-
-// ── User Chatwoot credential (add-crm-desk-pack-embed task 2.1) ─────────────
-// Per-user BYOK: API token (tool face + gated send) + optional login
-// email/password (embed server-side sign-in). Paste semantics like the
-// connector family: 401 flips stale, re-save recovers.
-
-export function getChatwootCredential(email) {
-  if (!dbReady) return null;
-  const key = normalizeIdentityEmail(email);
-  if (!key) return null;
-  const row = stmt(
-    "SELECT token, login_email AS loginEmail, login_password AS loginPassword, chatwoot_user_id AS chatwootUserId, stale, updated_at AS updatedAt FROM user_chatwoot_credentials WHERE email = ?"
-  ).get(key);
-  return row
-    ? {
-        ...row,
-        token: readCredentialMaybeEncryptedSync(row.token),
-        loginPassword: readCredentialMaybeEncryptedSync(row.loginPassword),
-      }
-    : null;
-}
-
-export function setChatwootCredential({ email, token, loginEmail = null, loginPassword = null }) {
-  if (!dbReady) return null;
-  const key = normalizeIdentityEmail(email);
-  if (!key) return null;
-  stmt(
-    `INSERT INTO user_chatwoot_credentials (email, token, login_email, login_password, stale, updated_at)
-     VALUES (@email, @token, @loginEmail, @loginPassword, 0, @now)
-     ON CONFLICT(email) DO UPDATE SET
-       token = excluded.token, login_email = excluded.login_email,
-       login_password = excluded.login_password, stale = 0, updated_at = excluded.updated_at`
-  ).run({
-    email: key,
-    token: encryptCredentialSync(token),
-    loginEmail: loginEmail ?? null,
-    loginPassword: encryptCredentialSync(loginPassword ?? null),
-    now: nowIso(),
-  });
-  return getChatwootCredential(key);
-}
-
-export function markChatwootCredentialStale(email) {
-  if (!dbReady) return false;
-  const key = normalizeIdentityEmail(email);
-  if (!key) return false;
-  return stmt("UPDATE user_chatwoot_credentials SET stale = 1, updated_at = ? WHERE email = ?")
-    .run(nowIso(), key).changes > 0;
-}
-
-export function setChatwootUserId(email, chatwootUserId) {
-  if (!dbReady) return false;
-  const key = normalizeIdentityEmail(email);
-  if (!key || !Number.isInteger(chatwootUserId)) return false;
-  return stmt("UPDATE user_chatwoot_credentials SET chatwoot_user_id = ?, updated_at = ? WHERE email = ?")
-    .run(chatwootUserId, nowIso(), key).changes > 0;
-}
-
-export function clearChatwootCredential(email) {
-  if (!dbReady) return false;
-  const key = normalizeIdentityEmail(email);
-  if (!key) return false;
-  return stmt("DELETE FROM user_chatwoot_credentials WHERE email = ?").run(key).changes > 0;
 }
 
 // ── User 词元 account binding (ciyuan-account-lane) ──────────────────────────

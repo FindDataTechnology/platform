@@ -1,13 +1,13 @@
 // ── Notification MCP server (add-broadcast-and-notification-inbox 3.1/3.2/3.3) ─
 //
 // Exposes the recipient's own inbox to the agent. Same shape as
-// `input-request-mcp.js` / `handoff-mcp.js`: a very thin stdio child plus a
+// `input-request-mcp.js`: a very thin stdio child plus a
 // loopback REST bridge; identity comes from the per-user profile's env, so the
 // model can never declare who it is.
 //
-// Why a separate server rather than more tools on `handoff-mcp`: that one means
-// "hand this conversation to a human". Reading and acting on your own notices is
-// a different capability, and mixing them would make both tool descriptions lie.
+// Why a separate server rather than more tools on an existing MCP: reading and
+// acting on your own notices is a different capability from task execution, and
+// mixing them would make both tool descriptions lie.
 //
 // The action discipline (design D5) is the point of this file: acting on a
 // notice runs it through the action gate, which applies the platform's own

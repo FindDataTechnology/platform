@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：391 条写 + 395 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：388 条写 + 396 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -23,6 +23,13 @@
     "unmatched": "deny"
   },
   "actions": [
+    {
+      "name": "ability-catalog",
+      "title": "GET /api/ability-catalog",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/ability-catalog"
+    },
     {
       "name": "acp-chat-files",
       "title": "GET /api/acp-chat/files",
@@ -689,13 +696,6 @@
       "path": "/api/bots/{id}/dispositions"
     },
     {
-      "name": "bots-id-escalate",
-      "title": "POST /api/bots/{id}/escalate",
-      "kind": "create",
-      "method": "POST",
-      "path": "/api/bots/{id}/escalate"
-    },
-    {
       "name": "bots-id-qr",
       "title": "GET /api/bots/{id}/qr",
       "kind": "read",
@@ -743,13 +743,6 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/bots/chats"
-    },
-    {
-      "name": "bots-escalate",
-      "title": "POST /api/bots/escalate",
-      "kind": "create",
-      "method": "POST",
-      "path": "/api/bots/escalate"
     },
     {
       "name": "bots-generic-types",
@@ -5365,13 +5358,6 @@
       "path": "/api/whoami"
     },
     {
-      "name": "widget-visitor-identity",
-      "title": "POST /api/widget/visitor-identity",
-      "kind": "create",
-      "method": "POST",
-      "path": "/api/widget/visitor-identity"
-    },
-    {
       "name": "work-narratives",
       "title": "GET /api/work-narratives",
       "kind": "read",
@@ -5531,6 +5517,7 @@
       "id": "viewer",
       "title": "只读",
       "actions": [
+        "ability-catalog",
         "acp-chat-files",
         "acp-chat-harnesses",
         "acp-chat-outcomes",
@@ -5932,6 +5919,7 @@
       "id": "operator",
       "title": "操作员",
       "actions": [
+        "ability-catalog",
         "acp-chat-files",
         "acp-chat-harnesses",
         "acp-chat-outcomes",
@@ -6027,7 +6015,6 @@
         "bots-id-delete",
         "bots-id-patch",
         "bots-id-dispositions",
-        "bots-id-escalate",
         "bots-id-qr",
         "bots-id-send",
         "bots-id-verify",
@@ -6035,7 +6022,6 @@
         "bots-channels-post",
         "bots-channels-name",
         "bots-chats",
-        "bots-escalate",
         "bots-generic-types",
         "bots-relay-owner",
         "bots-relay-send",
@@ -6695,7 +6681,6 @@
         "wanxing-fleet-presets",
         "wanxing-fleet-presets-import",
         "whoami",
-        "widget-visitor-identity",
         "work-narratives",
         "work-narratives-id",
         "work-narratives-id-context",

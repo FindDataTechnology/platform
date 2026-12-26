@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.4.0"
+  version: "1.5.0"
 ---
 
 # 配 harness（facet-harness）
