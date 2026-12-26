@@ -20,7 +20,7 @@
 # 每条故事保持 status=ready 且暂不挂 change，Goal Loop 扫描即可作为自迭代候选。
 
 schema: product-blueprint/v1
-version: 16
+version: 17
 updated: 2026-12-26
 
 vision: >-
@@ -821,6 +821,77 @@ user_stories:
         when: 运行 node --test test/capability-precipitation-pg.test.mjs facet/observability-html.test.mjs，并调用 HTTP/CLI/overview 读面
         then: 匿名访问 401、跨租户候选详情 403；POST 提议首次 201、重复 200 duplicate=true；GET 列表与 audit 返回 proposed/promoted/rejected 计数；overview.capabilityCandidates 与看板能力候选 pill/卡片/表格真实展示；CLI candidates/propose/promote/reject 输出 JSON 与 PG 一致；runtime execution metadata 与检查点 state 记录 capabilityCandidates 摘要/ID
 
+  - id: us-collab-memory-precipitation
+    title: 运行时记忆自主沉淀、复用优先合并与复用回执闭环
+    as_a: r-agent
+    i_want: 运行时成功回合把结构化 memoryProposals 自动沉淀为带 runtime-turn/runtime-assembly 证据的 pending 记忆候选，按同地址 active 记忆与既有候选/回执给出 adopt/reuse/merge/supersede/rejected 建议并幂等合并证据，注入记忆在成功回合产生按 (entryId, turnKey) 幂等的复用回执，且只有显式 accept 才写 active 记忆与写回回执
+    so_that: Multi-Harness 的持久记忆层能由真实迭代自主沉淀、跨 harness 复用并受显式接受与同源证据约束，避免记忆库被重复/低质内容污染，也避免注入记忆的复用价值无法计量
+    status: ready
+    roles:
+      - r-agent
+      - r-operator
+      - r-enterprise-admin
+    harness_contract:
+      required_capabilities:
+        - cap.memory-precipitation-core
+        - cap.memory-precipitation-store
+        - cap.memory-precipitation-runtime-hook
+        - cap.memory-precipitation-surface
+      boundaries:
+        - 自动沉淀只产生 pending 候选，绝不自动 accept 或绕过写回回执；accept/reject 仍走既有显式流程并保留 receipt
+        - 判重按同租户/地址进行 reuse-first：命中相同 contentHash 的 active 条目给出 reuse 并累积证据；已拒绝候选不复活；pending 候选合并证据；同 subject 不同内容仅推荐 supersede，显式 accept 才真正 supersede 旧 active
+        - 复用回执按 (entryId, turnKey) 生成确定性事件 mue:<sha1[:24]>，同回合/幂等重放不重复递增 used_count；跨租户/不存在/非 active 条目跳过；只统计已注入且成功完成的回合
+        - 运行时自动沉淀与复用回执只在成功回合生效（result.memoryProposals/memoryCandidates 与注入记忆 citations）；抛异常/失败回合与幂等重放不沉淀、不计数
+        - 复用共享 PostgreSQL facet 库 harness_memory_candidates 扩展列与 harness_memory_usage_events 表；tenant/project/scope/address 隔离；读不到时显式报错，不伪造 0
+      legacy_touchpoints:
+        - id: legacy-harness-memory-contract
+          path: lib/harness-memory-contract.js
+          risk: 既有候选规范化/写回回执/上下文包/卫生与复用评估行为不变；本能力不改既有写回契约，仅在其上叠加运行时沉淀计划与复用事件
+        - id: legacy-harness-layer-store
+          path: lib/harness-layer-store.js
+          risk: 既有 harness_memory_candidates/entries/receipts 读写与 writeMemoryCandidate/accept/reject 默认自动接受行为兼容；只追加列、usage events 表与 proposeMemoryCandidate/recordMemoryUsage/listMemoryUsageEvents/memoryPrecipitationAudit，并修正 pending 重复写入 duplicate 标记
+        - id: legacy-work-session-memory-injection
+          path: facet/cli/work-session.mjs
+          risk: 既有记忆上下文包注入、runtime audit/检查点/幂等/租约/能力候选沉淀行为不变；只追加成功回合后的 pending 记忆提议与注入记忆复用回执，失败不阻断成功回合
+        - id: legacy-harness-routes
+          path: facet/harness-routes.js
+          risk: 既有 /api/harness/memory/* 路由语义不变；只扩展候选列表 projectId/kind/recommendation 过滤与 overview.memory.candidates
+        - id: legacy-spec-cli
+          path: facet/cli/spec-commands.mjs
+          risk: 既有 memory writeback/candidates/accept/reject/entries/feedback/health/context/eval 子命令输出兼容；只追加 candidates 过滤参数与 audit/usage 子命令
+        - id: legacy-observability-harness
+          path: facet/web/public/observability.html
+          risk: 既有 #harness-layer 面板记忆卫生/召回表格与无数据降级不变；只追加记忆候选 pill/卡片/表格与 memory-precipitation/1 来源说明
+      invariants:
+        - id: inv-memory-never-auto-accept
+          text: 运行时自动沉淀与候选提议只能产生/更新 pending 候选，禁止自动 accept 或直接写 active；只有显式 accept 才创建 active 条目与写回回执，被拒候选重复观测保持 rejected 不复活
+        - id: inv-memory-reuse-first-evidence-merge
+          text: 同一 tenant/address 的 active 记忆按 contentHash reuse-first：相同内容复用现有条目并合并证据不新建行，pending 重复候选合并证据，同 subject 不同内容只给 supersede 建议且 accept 时才 supersede；所有候选/条目证据去重并保留 runtime-turn/runtime-assembly
+        - id: inv-memory-reuse-receipt-idempotent
+          text: 注入记忆的复用回执按 entryId+turnKey 确定性幂等，同回合/幂等重放不重复递增 used_count；只记录成功完成回合且仅限同租户 active 条目，跨租户/不存在/非 active 跳过；失败回合不产生回执
+        - id: inv-memory-tenant-project-isolation
+          text: 候选、条目、复用事件与审计按 tenant/project/scope/address 隔离；候选列表过滤、overview 与 CLI 只返回当前 tenant/project 数据，读不到时显式报错而非伪造空 0
+      non_goals:
+        - 本轮不做自动 accept 记忆候选或自动改写/删除既有 active 记忆内容（supersede 仍由显式 accept 触发）
+        - 不新增独立数据库/SQLite 或第二套记忆存储，复用共享 PG facet.harness_memory_* 表
+    links:
+      changes:
+        - facet-memory-precipitation
+    acceptance:
+      - id: ac-memory-candidate-propose-dedupe
+        given: 运行时成功回合结果包含结构化 memoryProposals/memoryCandidates，且同地址已有 active 记忆、pending 候选、accepted 候选与 rejected 候选
+        when: 运行 node --test test/memory-precipitation.test.mjs test/memory-precipitation-pg.test.mjs 并执行真实 work-session 成功回合
+        then: 提取与规范化补齐 runtime-turn/runtime-assembly 证据且非法项隔离不阻断回合；首次提议落 pending adopt；重复提议合并证据（merge）不新增行；相同 content 命中 active 给出 reuse 并累积证据；同 subject 不同内容给出 supersede 建议且仅显式 accept 后旧 active 才 superseded；被拒候选保持 rejected 不复活；自动沉淀绝不新增 active 条目
+      - id: ac-memory-reuse-receipts
+        given: 任务 scope 下有 active 记忆条目被注入运行时上下文包，并存在失败回合与幂等重放场景
+        when: 运行 node --test test/memory-precipitation-pg.test.mjs，驱动真实 work-session 成功/失败/重放回合与 store recordMemoryUsage
+        then: 成功回合按注入 entryId 记录 memory-reuse-receipt/1 事件并递增 used_count；同回合再次记录或幂等重放不重复计数；失败回合不沉淀、不记录回执；跨租户/不存在/非 active 条目跳过；同 subject 新记忆显式 accept 后下一回合注入并各自计一次，runtimeAudit/execution metadata/checkpoint 记录 memoryCandidates 与 memoryReuse 摘要/ID
+      - id: ac-memory-candidate-surface
+        given: 真实共享 PG facet 库与已启动 Harness HTTP 路由、CLI 与 observability 看板
+        when: 运行 node --test test/memory-precipitation-pg.test.mjs facet/observability-html.test.mjs，并调用 HTTP/CLI/overview 读面
+        then: 匿名访问记忆候选 401；POST autoAccept=false 首次 201、重复 200 duplicate=true；accept/reject 产出 receipt/状态；GET 列表按 projectId/status 过滤；overview.memory.candidates 返回 total/pending/accepted/rejected/recent/audit；CLI memory candidates（project/status/recommendation 过滤）、memory audit、memory usage 输出 JSON 与 PG 一致；observability.html 展示记忆候选 pill/卡片/表格（pending/total、复用回执、复用率、候选行）
+
+
 history:
   - version: 1
     date: 2026-12-26
@@ -871,3 +942,6 @@ history:
   - version: 16
     date: 2026-12-26
     note: 新增第二十条故事 us-collab-capability-precipitation 并挂载 change facet-capability-precipitation。落地能力自主沉淀闭环：runtime 成功回合自动从 unbound atom 与 result.capabilityProposals 沉淀 proposed 候选（带 runtime-turn/runtime-assembly 证据）、按 ready/draft 账本 reuse-first 判重并幂等合并证据、显式 promote 经 contract/tests/sourceRefs 校验后晋升 ready（拒绝/已晋升不可误改）、PG harness_capability_candidates 与 HTTP/CLI/overview/看板能力候选读面。
+  - version: 17
+    date: 2026-12-26
+    note: 新增第二十一条故事 us-collab-memory-precipitation 并挂载 change facet-memory-precipitation。落地运行时记忆自主沉淀与复用回执闭环：成功回合从 result.memoryProposals 自动沉淀 pending 记忆候选（带 runtime-turn/runtime-assembly 证据）、按同地址 active/候选/回执 reuse-first 判重（adopt/reuse/merge/supersede/rejected）并幂等合并证据、仅显式 accept 才写 active 与 receipt、注入记忆按 entryId+turnKey 幂等记录复用回执而不重复递增 used_count（失败/重放不计数）、PG harness_memory_usage_events 与候选扩展列、HTTP/CLI/overview/看板记忆候选与复用审计读面。

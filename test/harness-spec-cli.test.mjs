@@ -45,9 +45,9 @@ test("facet spec CLI: contract, capability, memory writeback/context/health/eval
     const contract = runSpec(["contract", "--static", "--blueprint", "long-term-collaboration"]);
     assert.equal(contract.ok, true);
     assert.equal(contract.contract.schema, "harness-contract-audit/1");
-    assert.equal(contract.contract.summary.contractStories, 8);
+    assert.equal(contract.contract.summary.contractStories, 9);
     assert.equal(contract.contract.summary.openGateFailures, 0);
-    assert.equal(contract.contract.summary.changesWithContract, 5);
+    assert.equal(contract.contract.summary.changesWithContract, 6);
 
     // 2. Capability ledger: register ready capability, record a reuse event.
     const capFile = path.join(tmp, "cap.json");

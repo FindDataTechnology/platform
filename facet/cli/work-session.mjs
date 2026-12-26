@@ -39,6 +39,7 @@ import {
   extractUnboundCapabilityProposals,
   extractRuntimeResultProposals,
 } from "../../lib/capability-precipitation.js";
+import { extractRuntimeMemoryProposals } from "../../lib/memory-precipitation.js";
 import {
   buildRuntimeAssembly,
   renderRuntimeAssemblyMarkdown,
@@ -727,6 +728,107 @@ async function collectRuntimeCapabilityCandidates(store, {
   };
 }
 
+async function collectRuntimeMemoryCandidates(store, {
+  result,
+  tenantId = "default",
+  projectId = "default",
+  scope = "project",
+  harness = "unknown",
+  role = null,
+  agentId = null,
+  changeId = null,
+  taskId = null,
+  sessionId = null,
+  assemblyId = null,
+  turnKey = null,
+  nowMs = null,
+} = {}) {
+  if (!store || typeof store.proposeMemoryCandidate !== "function") return null;
+  const extracted = extractRuntimeMemoryProposals(result, {
+    tenantId,
+    projectId,
+    scope,
+    harness,
+    role,
+    agentId,
+    changeId,
+    taskId,
+    sessionId,
+    assemblyId,
+    turnKey,
+    now: nowMs ?? Date.now(),
+  });
+  if (extracted.proposals.length === 0) {
+    return extracted.errors.length > 0
+      ? { proposed: 0, created: 0, duplicate: 0, reused: 0, failed: 0, proposals: [], proposalErrors: extracted.errors }
+      : null;
+  }
+  const outcomes = [];
+  for (const proposal of extracted.proposals) {
+    try {
+      const out = await store.proposeMemoryCandidate(proposal, {
+        actor: `runtime:${harness || "unknown"}`,
+        nowMs: nowMs ?? null,
+      });
+      outcomes.push({
+        candidateId: out.candidate?.candidateId ?? proposal.candidateId ?? null,
+        subject: out.candidate?.subject ?? proposal.subject ?? null,
+        kind: out.candidate?.kind ?? proposal.kind ?? null,
+        status: out.candidate?.status ?? null,
+        recommendation: out.recommendation ?? out.candidate?.recommendation ?? null,
+        created: out.created === true,
+        duplicate: out.duplicate === true,
+        reused: out.reused === true,
+      });
+    } catch (err) {
+      outcomes.push({
+        subject: proposal.subject ?? null,
+        kind: proposal.kind ?? null,
+        error: err?.code || "MEMORY_PROPOSE_FAILED",
+        message: summarizeText(err?.message ?? err, 300),
+      });
+    }
+  }
+  return {
+    proposed: extracted.proposals.length,
+    created: outcomes.filter((o) => o.created).length,
+    duplicate: outcomes.filter((o) => o.duplicate).length,
+    reused: outcomes.filter((o) => o.reused).length,
+    failed: outcomes.filter((o) => o.error).length,
+    proposals: outcomes,
+    ...(extracted.errors.length > 0 ? { proposalErrors: extracted.errors } : {}),
+  };
+}
+
+async function recordRuntimeMemoryReuse(store, {
+  entryIds = [],
+  tenantId = "default",
+  projectId = null,
+  harness = "unknown",
+  turnKey = null,
+  assemblyId = null,
+} = {}) {
+  if (!store || typeof store.recordMemoryUsage !== "function") return null;
+  const ids = [...new Set((Array.isArray(entryIds) ? entryIds : []).map((x) => String(x ?? "").trim()).filter(Boolean))];
+  if (ids.length === 0) return null;
+  const out = await store.recordMemoryUsage({
+    entryIds: ids,
+    tenantId,
+    projectId,
+    harness,
+    turnKey,
+    assemblyId,
+  });
+  return {
+    schema: out.schema,
+    requested: out.requested,
+    recorded: out.recorded,
+    duplicate: out.duplicate,
+    skipped: out.skipped,
+    events: out.events,
+  };
+}
+
 /**
  * Attach the per-turn runtime ledger to an opened ACP session:
  *   · turn idempotency: same task+prompt that already completed is returned from
@@ -752,6 +854,10 @@ function attachRuntimeLifecycle(session, {
   lease = null,
   runtimeAssembly = null,
   unboundProposals = [],
+  memoryScope = "project",
+  memoryEntryIds = [],
+  role = null,
+  agentId = null,
 } = {}) {
   if (!session || typeof session.turn !== "function") return session;
   const leaseState = lease ? { ...lease } : null;
@@ -828,6 +934,8 @@ function attachRuntimeLifecycle(session, {
       const resumed = typeof result?.resumed === "string" ? result.resumed : null;
       let checkpointSaved = false;
       let capabilityCandidates = null;
+      let memoryCandidates = null;
+      let memoryReuse = null;
       try {
         await store.completeRuntimeTurn(turnKey, {
           status,
@@ -850,6 +958,36 @@ function attachRuntimeLifecycle(session, {
             });
           } catch (err) {
             capabilityCandidates = { error: err?.message || String(err) };
+          }
+          try {
+            memoryCandidates = await collectRuntimeMemoryCandidates(store, {
+              result,
+              tenantId,
+              projectId,
+              scope: memoryScope,
+              harness,
+              role,
+              agentId,
+              changeId,
+              taskId,
+              sessionId,
+              assemblyId,
+              turnKey,
+            });
+          } catch (err) {
+            memoryCandidates = { error: err?.message || String(err) };
+          }
+          try {
+            memoryReuse = await recordRuntimeMemoryReuse(store, {
+              entryIds: memoryEntryIds,
+              tenantId,
+              projectId,
+              harness,
+              turnKey,
+              assemblyId,
+            });
+          } catch (err) {
+            memoryReuse = { error: err?.message || String(err) };
           }
         }
         await store.saveRuntimeExecution({
@@ -877,6 +1015,8 @@ function attachRuntimeLifecycle(session, {
             sandbox: runtimeAssembly?.sandboxEnforcement ?? null,
             ledger: runtimeAssembly?.ledger ?? null,
             ...(capabilityCandidates ? { capabilityCandidates } : {}),
+            ...(memoryCandidates ? { memoryCandidates } : {}),
+            ...(memoryReuse ? { memoryReuse } : {}),
             ...(auditError ? { auditError } : {}),
           },
         });
@@ -901,6 +1041,8 @@ function attachRuntimeLifecycle(session, {
               lastPromptSummary: summarizeText(promptText, 800),
               lastOutputSummary: summarizeText(result?.text, 4000),
               capabilityCandidateIds: (capabilityCandidates?.proposals ?? []).map((p) => p.candidateId).filter(Boolean),
+              memoryCandidateIds: (memoryCandidates?.proposals ?? []).map((p) => p.candidateId).filter(Boolean),
+              memoryReusedEntryIds: (memoryReuse?.events ?? []).filter((e) => e.recorded === true).map((e) => e.entryId).filter(Boolean),
             },
           });
           checkpointSaved = true;
@@ -910,14 +1052,14 @@ function attachRuntimeLifecycle(session, {
       }
       if (thrown) {
         if (thrown && typeof thrown === "object") {
-          thrown.runtimeAudit = { turnKey, checkpointSaved, replayedInterrupted, auditError, capabilityCandidates };
+          thrown.runtimeAudit = { turnKey, checkpointSaved, replayedInterrupted, auditError, capabilityCandidates, memoryCandidates, memoryReuse };
         }
         throw thrown;
       }
       return {
         ...result,
         ...(success ? {} : { error: result.error ?? errorText ?? "turn failed" }),
-        runtimeAudit: { turnKey, checkpointSaved, replayedInterrupted, idempotentReplay: false, auditError, capabilityCandidates },
+        runtimeAudit: { turnKey, checkpointSaved, replayedInterrupted, idempotentReplay: false, auditError, capabilityCandidates, memoryCandidates, memoryReuse },
       };
     },
     async stop() {
@@ -1288,6 +1430,13 @@ export async function openWorkHarnessSession(task, opts = {}) {
   const runtimeUnboundProposals = runtimeAssembly
     ? extractUnboundCapabilityProposals(runtimeAssembly, { changeId, taskId, sessionId: opened.sessionId })
     : [];
+  const runtimeMemoryEntryIds = (harnessMemory?.pack?.citations ?? []).map((c) => c.entryId).filter(Boolean);
+  const runtimeMemoryScope = harnessMemory?.pack?.address?.scope
+    ?? cardInput.memoryScope
+    ?? opts.memoryScope
+    ?? (taskId ? `task:${taskId}` : narrativePack?.narrativeId ? `task:${narrativePack.narrativeId}` : "project");
+  const runtimeRole = opts.role ?? cardInput.role ?? null;
+  const runtimeAgentId = opts.agent ?? roleId ?? null;
   const runtimeAudit = (runtimeStore || runtimeAssembly)
     ? {
       assemblyId: runtimeAssembly?.assemblyId ?? null,
@@ -1298,6 +1447,7 @@ export async function openWorkHarnessSession(task, opts = {}) {
       attempt,
       ledger: runtimeAssemblyForAudit?.ledger ?? null,
       unboundProposals: runtimeUnboundProposals.length,
+      memoryEntries: runtimeMemoryEntryIds.length,
       sandboxEnforcement: runtimeAssemblyForAudit?.sandboxEnforcement ?? null,
       lease: leaseMeta,
       checkpointAttached: Boolean(priorCheckpoint),
@@ -1325,6 +1475,10 @@ export async function openWorkHarnessSession(task, opts = {}) {
     lease,
     runtimeAssembly: runtimeAssemblyForAudit,
     unboundProposals: runtimeUnboundProposals,
+    memoryScope: runtimeMemoryScope,
+    memoryEntryIds: runtimeMemoryEntryIds,
+    role: runtimeRole,
+    agentId: runtimeAgentId,
   });
   return {
     session: wrappedSession,

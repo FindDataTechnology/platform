@@ -1,0 +1,66 @@
+schema: harness-contract/1
+stories:
+- us-collab-memory-precipitation
+capabilities:
+- id: cap.memory-precipitation-core
+  mode: new
+  ref: lib/memory-precipitation.js
+  tests:
+  - test/memory-precipitation.test.mjs
+- id: cap.memory-precipitation-store
+  mode: new
+  ref: lib/harness-layer-store.js#harness_memory_usage_events + proposeMemoryCandidate/recordMemoryUsage/memoryPrecipitationAudit
+  tests:
+  - test/memory-precipitation-pg.test.mjs
+- id: cap.memory-precipitation-runtime-hook
+  mode: new
+  ref: facet/cli/work-session.mjs#collectRuntimeMemoryCandidates/recordRuntimeMemoryReuse + lib/memory-precipitation.js
+  tests:
+  - test/memory-precipitation-pg.test.mjs
+- id: cap.memory-precipitation-surface
+  mode: new
+  ref: facet/harness-routes.js + facet/cli/spec-commands.mjs + facet/web/public/observability.html
+  tests:
+  - test/memory-precipitation-pg.test.mjs
+  - facet/observability-html.test.mjs
+  - test/harness-spec-cli.test.mjs
+legacy:
+- id: legacy-harness-memory-contract
+  path: lib/harness-memory-contract.js
+  adapter: 保留既有候选规范化/写回回执/上下文包/卫生与复用评估；本能力不改写回契约，只在其上叠加运行时沉淀计划与复用事件
+  characterization: test/harness-spec-cli.test.mjs
+- id: legacy-harness-layer-store
+  path: lib/harness-layer-store.js
+  adapter: 既有 harness_memory_candidates/entries/receipts 与 writeMemoryCandidate/accept/reject 默认自动接受行为兼容；只追加扩展列/usage events 表与新方法，并修正 pending 重复写入 duplicate 标记
+  characterization: test/harness-layer-store-pg.test.mjs
+- id: legacy-work-session-memory-injection
+  path: facet/cli/work-session.mjs
+  adapter: 既有记忆上下文包注入与 runtime audit/检查点/幂等/租约/能力候选沉淀行为不变；只追加成功回合后的 pending 记忆提议与复用回执
+  characterization: test/runtime-closure-pg.test.mjs
+- id: legacy-harness-routes
+  path: facet/harness-routes.js
+  adapter: 既有 /api/harness/memory/* 路由语义不变；只扩展候选过滤参数与 overview.memory.candidates
+  characterization: test/harness-routes-pg.test.mjs
+- id: legacy-spec-cli
+  path: facet/cli/spec-commands.mjs
+  adapter: 既有 memory 子命令输出兼容；只追加 candidates 过滤参数与 audit/usage
+  characterization: test/harness-spec-cli.test.mjs
+- id: legacy-observability-harness
+  path: facet/web/public/observability.html
+  adapter: 保留既有 #harness-layer 面板记忆卫生/召回与读失败显式报错；只追加记忆候选 pill/卡片/表格与无数据降级
+  characterization: facet/observability-html.test.mjs
+boundaries_acknowledged: true
+invariants:
+- id: inv-memory-never-auto-accept
+  text: 运行时自动沉淀与候选提议只能产生/更新 pending 候选，禁止自动 accept 或直接写 active；只有显式 accept 才创建 active 条目与写回回执，被拒候选重复观测保持 rejected 不复活
+  verified_by: test/memory-precipitation.test.mjs + test/memory-precipitation-pg.test.mjs
+- id: inv-memory-reuse-first-evidence-merge
+  text: 同一 tenant/address 的 active 记忆按 contentHash reuse-first：相同内容复用现有条目并合并证据不新建行，pending 重复候选合并证据，同 subject 不同内容只给 supersede 建议且 accept 时才 supersede；证据去重并保留 runtime-turn/runtime-assembly
+  verified_by: test/memory-precipitation.test.mjs + test/memory-precipitation-pg.test.mjs
+- id: inv-memory-reuse-receipt-idempotent
+  text: 注入记忆的复用回执按 entryId+turnKey 确定性幂等，同回合/幂等重放不重复递增 used_count；只记录成功完成回合且仅限同租户 active 条目，跨租户/不存在/非 active 跳过；失败回合不产生回执
+  verified_by: test/memory-precipitation-pg.test.mjs
+- id: inv-memory-tenant-project-isolation
+  text: 候选、条目、复用事件与审计按 tenant/project/scope/address 隔离；候选列表过滤、overview 与 CLI 只返回当前 tenant/project 数据，读不到时显式报错而非伪造空 0
+  verified_by: test/memory-precipitation-pg.test.mjs
+non_goals_acknowledged: true

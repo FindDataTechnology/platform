@@ -123,8 +123,8 @@ test("observability.html has the Spec-Driven Harness layer panel wired to /api/h
   assert.match(HTML, /<section id="harness-layer">/);
   assert.match(HTML, /<h2>规范驱动 Harness 层 /);
   for (const id of [
-    "hl-contract-stories", "hl-open-failures", "hl-ready-caps", "hl-capability-candidates", "hl-hygiene", "hl-recall", "hl-interactions",
-    "harnessCards", "harnessContractTable", "harnessCapsTable", "harnessCapCandidateTable", "harnessMemoryTable", "harnessInteractionsTable", "harnessRuntimeTable", "hl-runtime-assemblies",
+    "hl-contract-stories", "hl-open-failures", "hl-ready-caps", "hl-capability-candidates", "hl-memory-candidates", "hl-hygiene", "hl-recall", "hl-interactions",
+    "harnessCards", "harnessContractTable", "harnessCapsTable", "harnessCapCandidateTable", "harnessMemoryTable", "harnessMemoryCandidateTable", "harnessInteractionsTable", "harnessRuntimeTable", "hl-runtime-assemblies",
     "harnessRuntimeExecTable", "harnessRuntimeCheckpointTable", "hl-runtime-executions", "hl-runtime-checkpoints", "harnesserr",
   ]) {
     assert.ok(HTML.includes(`id="${id}"`), `missing #${id}`);
@@ -146,4 +146,9 @@ test("observability.html has the Spec-Driven Harness layer panel wired to /api/h
   assert.match(HTML, /capability-candidate\/1/);
   assert.match(HTML, /能力候选/);
   assert.match(HTML, /capCandAudit/);
+  assert.match(HTML, /memory-precipitation\/1/);
+  assert.match(HTML, /记忆候选/);
+  assert.match(HTML, /memCand/);
+  assert.match(HTML, /记忆自主沉淀/);
+  assert.match(HTML, /harnessMemoryCandidateTable/);
 });
