@@ -2,22 +2,16 @@
 // ── Compacted cell ledgers must still upgrade (2026-11-08 incident) ──────────
 //
 // A cell's `schema_migrations` is not a faithful record of DDL. Old cells carry
-// a COMPACTED ledger (see the v100 note in db.js), so a version can be marked
-// applied without its `CREATE TABLE` ever having run. Two live cells are in
-// exactly that state: `2b043ce050ca134c` (ledger v37) and `0f483a072f22ae37`
-// (v54) both lack `user_chatwoot_credentials` (created by v35).
+// a COMPACTED ledger (see the historical note in db.js), so a version can be
+// marked applied without its `CREATE TABLE` ever having run. Before the runner
+// had guards, a bare `ALTER TABLE` on one of those missing tables threw inside
+// the migration transaction and `initDb` disabled the whole database.
 //
-// Before the fix, v100's bare `ALTER TABLE user_chatwoot_credentials ADD COLUMN
-// chatwoot_user_id` threw `no such table: user_chatwoot_credentials`. Each
-// migration runs inside one transaction, so the throw aborted the whole run and
-// `initDb` reported `[db] disabled: could not open/migrate …` — the cell then
-// served with NO database at all (verified in production on 2b043ce050ca134c).
-//
-// This test builds that exact shape (full v115 database, then rolled back to a
-// v37 ledger with the chatwoot table dropped) and asserts the upgrade completes
-// to head with the table and its SSO column restored. It also pins the runner's
-// ADD COLUMN guard: re-running a column-adding migration whose column already
-// exists must not throw.
+// This test builds a compacted v37 shape (tables created above v37 dropped,
+// ledger trimmed) and asserts the upgrade completes to head with the later
+// tables restored, while the retired legacy Chatwoot tables are dropped by the
+// retirement migration. It also pins the runner's ADD COLUMN guard: re-running
+// a column-adding migration whose column already exists must not throw.
 //
 //   node --test scripts/test-db-migration-compacted-ledger.mjs
 
@@ -67,45 +61,39 @@ function columnsOf(table) {
 test("a compacted v37 cell ledger upgrades to head instead of disabling the database", async () => {
   assert.equal(schemaVersion(), SCHEMA_HEAD);
 
-  // ── Reproduce the two production cells ────────────────────────────────────
+  // ── Reproduce a compacted pre-v100 cell ───────────────────────────────────
   const handle = db.getDb();
-  handle.exec("DROP TABLE user_chatwoot_credentials");
   for (const table of ABOVE_37) handle.exec(`DROP TABLE IF EXISTS ${table}`);
   // Versions need not be contiguous (nothing sits between 36 and 99), so the
-  // base is whatever is left — the point is that the chatwoot CREATE is gone
-  // while its version is still recorded, exactly like the two live cells.
+  // base is whatever is left.
   handle.exec("DELETE FROM schema_migrations WHERE version > 37");
+  // Simulate leftover retired tables from an old cell so the retirement
+  // migration's DROP can be observed.
+  handle.exec("CREATE TABLE user_chatwoot_credentials (email TEXT PRIMARY KEY, token TEXT)");
+  handle.exec("CREATE TABLE thread_bridges (platform TEXT, chat_key TEXT)");
   const base = schemaVersion();
   assert.ok(base <= 37, `expected a pre-v100 base, got v${base}`);
-  assert.equal(tableNames().has("user_chatwoot_credentials"), false, "the pre-state must be missing the table");
 
   // ── The upgrade ───────────────────────────────────────────────────────────
   await db.initDb();
 
   assert.equal(schemaVersion(), SCHEMA_HEAD, "the run must reach head, not stop at the first ALTER");
   const tables = tableNames();
-  assert.equal(tables.has("user_chatwoot_credentials"), true, "the skipped CREATE is replayed at v100");
-  assert.ok(columnsOf("user_chatwoot_credentials").includes("chatwoot_user_id"), "and its SSO column lands");
+  assert.equal(tables.has("user_chatwoot_credentials"), false, "retired credential table is dropped at head");
+  assert.equal(tables.has("thread_bridges"), false, "retired bridge table is dropped at head");
   assert.equal(tables.has("connector_binding_ledger"), true);
   assert.ok(columnsOf("connector_binding_ledger").includes("role"));
   assert.equal(tables.has("connector_role_mappings"), true);
-  // The repaired table is usable, not just present.
-  db.getDb()
-    .prepare("INSERT INTO user_chatwoot_credentials (email, token, updated_at) VALUES (?, ?, ?)")
-    .run("compacted@example.com", "tok", new Date().toISOString());
-  assert.equal(
-    db.getDb().prepare("SELECT count(*) AS c FROM user_chatwoot_credentials").get().c,
-    1,
-  );
 });
 
 test("re-running a column-adding migration whose column exists does not throw", async () => {
-  // Forget v100 while leaving its column in place: the naive ALTER would throw
+  // Forget v101 while leaving its column in place: the naive ALTER would throw
   // "duplicate column name" and, inside one transaction, kill the whole run.
-  db.getDb().exec("DELETE FROM schema_migrations WHERE version = 100");
+  assert.ok(columnsOf("bots").includes("owner_email"));
+  db.getDb().exec("DELETE FROM schema_migrations WHERE version = 101");
   await db.initDb();
   assert.equal(schemaVersion(), SCHEMA_HEAD);
-  assert.ok(columnsOf("user_chatwoot_credentials").includes("chatwoot_user_id"));
+  assert.ok(columnsOf("bots").includes("owner_email"));
 });
 
 test("a column-adding migration on an absent table is skipped, not fatal", async () => {

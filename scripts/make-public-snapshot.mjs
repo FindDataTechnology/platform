@@ -1241,6 +1241,24 @@ function main() {
           "server/routes/desk-embed.js",
           "skills/crm-desk-reception/SKILL.md",
           "web/src/components/extensions/ChatwootConnectPanel.tsx",
+          // chore(chatwoot): remove internal compatibility layer — 私有主干已删除
+          // bridge/escalate/handoff/visitor-identity/chatwoot bot 等内部兼容层，
+          // 旧公开基座里仍有副本，additive restore 不得带回。
+          "lib/chatwoot-bridge.js",
+          "lib/chatwoot-bridge.test.js",
+          "lib/escalate.js",
+          "lib/escalate.test.js",
+          "lib/handoff-notify.js",
+          "lib/handoff-notify.test.js",
+          "lib/visitor-identity.js",
+          "lib/visitor-identity.test.js",
+          "lib/visitor-identity-route.test.js",
+          "lib/handoff-mcp.test.js",
+          "server/bots/chatwoot.js",
+          "server/handoff-mcp.js",
+          "server/routes/visitor-identity.js",
+          "test/bot-events-handoff.test.mjs",
+          "scripts/test-legacy-table-migration.mjs",
         ]);
         const restore = dels.filter((d) => !DROP_FROM_BASE.has(d));
         const dropped = dels.filter((d) => DROP_FROM_BASE.has(d));

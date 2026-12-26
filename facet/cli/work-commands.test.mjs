@@ -1212,8 +1212,10 @@ test("facet work CLI e2e: a duty card through facet.js opens a pack+role ACP ses
     fs.mkdirSync(home, { recursive: true });
     const pack = dutyPack(root);
     const verdict = dutyVerdict("healthy");
-    // The repo's fake ACP agent: no network, no model. The pack declares no
-    // mcpServers, so the reply text is exactly FAKE_ACP_REPLY.
+    // The repo's fake ACP agent: no network, no model. It appends an mcp= tag
+    // whenever session/new carries MCP rows; this e2e test is about the duty
+    // contract/report path (Core auto-mount is covered in work-session tests),
+    // so disable the automatic facet-core row to keep the reply exact JSON.
     const spec = JSON.stringify({ command: process.execPath, args: [FAKE_AGENT, "--mode=normal"] });
     const env = {
       FACET_ROOT: root,
@@ -1223,6 +1225,7 @@ test("facet work CLI e2e: a duty card through facet.js opens a pack+role ACP ses
       FACET_WORK_ACP_SPEC: spec,
       FAKE_ACP_REPLY: JSON.stringify(verdict),
       STEWARD_DUTY_REPORT_DIR: reports,
+      FACET_CORE_MCP: "0",
     };
 
     const decl = runCli(["work", "declare", "--card", JSON.stringify(dutyCard("duty-e2e", { cwd: root, pack })), "--now", T0_ISO], { env });

@@ -15,6 +15,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import { CORE_RESULT_SCHEMA, CORE_TOOL_NAMES, executeCoreTool, listCoreTools } from "./core-tools.mjs";
+import { readCoreEnvFile } from "./core-install.mjs";
 
 export const CORE_USAGE = [
   "usage: facet core <status|tools|call|mcp|install> [options]",
@@ -28,10 +29,12 @@ export const CORE_USAGE = [
   "  mcp",
   "      启动本地 stdio MCP 服务（tools/list + tools/call），供 Claude Code / Cursor / Gemini / Qwen / Codex 等接入。",
   "  install --target claude-code|cursor|gemini-cli|qwen|codex [--project <dir>] [--json]",
-  "      把本地 facet-core stdio MCP 条目写入该 harness 的 MCP 配置（不需要调用键/网络/看板）。",
+  "      把本地 facet-core stdio MCP 条目写入该 harness 的 MCP 配置（只带 FACET_CORE_ENV_FILE，环境快照写入 0600 本地文件；不需要调用键/网络/看板）。",
+  "  mcp 启动时若设置 FACET_CORE_ENV_FILE，会先加载该 0600 快照并只合并 allowlist 变量。",
   "",
   "统一工具名：" + CORE_TOOL_NAMES.join(", "),
-  "未接 facet-core MCP 的 harness 用 CLI 降级：facet core call <tool> --args '<json>'（豆包 ACP 由 facet chat/work 自动挂载 MCP）。",
+  "任意 ACP harness（claude / acp / codex / doubao）由 facet chat/work 在 session/new 自动挂载 facet-core stdio 行；未接 MCP 时用 CLI 降级：facet core call <tool> --args '<json>'。",
+  "写工具（attention 决策 / goal 推进 / work 卡调整）必须显式 confirm:true，返回回执并写本地审计；同 idempotencyKey 重试返回幂等结果。",
 ].join("\n");
 
 const VALUE_FLAGS = new Set(["args", "args-file", "target", "project"]);
@@ -129,10 +132,29 @@ export async function coreMain(argv = [], deps = {}) {
     return flags.help || command === "help" ? 0 : 2;
   }
 
+  // FACET_CORE_ENV_FILE 是 harness 配置/session-new 里唯一携带的 Core 环境引用：
+  // 行本身不带 PG 连接串/密码，进程启动时从 0600 快照补回 allowlist 变量。
+  const baseEnv = deps.env ?? process.env;
+  let mergedEnv = baseEnv;
+  const envFile = String(baseEnv?.FACET_CORE_ENV_FILE ?? process.env.FACET_CORE_ENV_FILE ?? "").trim();
+  if (envFile) {
+    try {
+      const loaded = await readCoreEnvFile(envFile);
+      mergedEnv = { ...loaded, ...baseEnv };
+      if (baseEnv === process.env) {
+        for (const [k, v] of Object.entries(loaded)) {
+          if (process.env[k] === undefined || process.env[k] === null || process.env[k] === "") process.env[k] = v;
+        }
+      }
+    } catch (err) {
+      process.stderr.write(`facet core: failed to load FACET_CORE_ENV_FILE: ${err?.message ?? err}\n`);
+    }
+  }
+
   const ctx = {
     cliPath: deps.cliPath || null,
     version: deps.version ?? null,
-    env: deps.env ?? process.env,
+    env: mergedEnv,
     cwd: deps.cwd ?? process.cwd(),
     home: deps.home ?? os.homedir(),
     ...(deps.ctx ?? {}),
