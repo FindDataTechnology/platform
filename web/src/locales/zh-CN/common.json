@@ -7971,6 +7971,12 @@
       "howItWorks": {
         "title": "怎么做到"
       },
+      "abilities": {
+        "pack": "所属包",
+        "professional": "专业",
+        "selfService": "自助",
+        "title": "能力层"
+      },
       "included": {
         "optional": "可选",
         "packs": "套装",

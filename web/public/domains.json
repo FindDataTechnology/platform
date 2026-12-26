@@ -1,6 +1,6 @@
 {
   "schema": "domains-site/v1",
-  "generatedAt": "2026-12-25T18:08:34+00:00",
+  "generatedAt": "2026-12-26T20:54:52+00:00",
   "lines": [
     {
       "id": "lex",
@@ -65,8 +65,8 @@
       "access": "public",
       "intro": "法律与政务检索常只给关键词，不给文书口径和出处。你会拿到：按文书口径检索的条文/决定书/公文、可引用的出处、直接可用的检索预设。",
       "intro_en": "Legal and government search often returns keywords without caliber or provenance. You get statutes, decisions and official documents by document caliber, citable provenance, and ready retrieval presets.",
-      "state": "surface-only",
-      "externalLinkAllowed": false,
+      "state": "clickable",
+      "externalLinkAllowed": true,
       "dossier": {
         "problem": "法律与政务文本的检索常常只给关键词命中，不给文书口径与出处；写材料时还得回头人工核对。",
         "problem_en": "Legal and government text search often returns keyword hits without document caliber or provenance; writing then needs manual re-checking.",
@@ -124,12 +124,15 @@
         ],
         "included": {
           "packs": [
-            "识律 · 法律检索套件"
+            "识律 · 法律工作台",
+            "识律 · 法律自助"
           ],
           "skills": [],
           "mcp": [
-            "fd-text-core",
-            "fd-lex"
+            "fd-legal-search-mcp",
+            "fd-find-data-business-mcp",
+            "zhiyantai",
+            "fd-zhengxin"
           ],
           "tools": null
         },
@@ -207,10 +210,10 @@
           "url": "https://platform.finddatatech.cloud/login?domain=serious-text&prompt=%E6%9F%A5%E3%80%8A%E4%B8%AD%E5%8D%8E%E4%BA%BA%E6%B0%91%E5%85%B1%E5%92%8C%E5%9B%BD%E8%A1%8C%E6%94%BF%E5%A4%84%E7%BD%9A%E6%B3%95%E3%80%8B%E7%AC%AC%E4%B8%89%E5%8D%81%E4%BA%8C%E6%9D%A1%E5%85%B3%E4%BA%8E%E4%BB%8E%E8%BD%BB%E3%80%81%E5%87%8F%E8%BD%BB%E5%A4%84%E7%BD%9A%E7%9A%84%E8%A7%84%E5%AE%9A%EF%BC%8C%E7%BB%99%E5%87%BA%E6%9D%A5%E6%BA%90%E4%B8%8E%E6%95%88%E5%8A%9B%E7%8A%B6%E6%80%81%E3%80%82"
         },
         "agent": {
-          "name": "识律检索助手",
-          "name_en": "Lex retrieval assistant",
-          "blurb": "按文书口径检索条文、决定书与公文，结果带出处。",
-          "blurb_en": "Retrieves statutes, decisions and official documents with provenance."
+          "name": "识律法律工作台",
+          "name_en": "Lex Legal Workbench",
+          "blurb": "在同一个工作台里调用法律检索、合同审查、诉讼、劳动、文书与政策能力。",
+          "blurb_en": "Invoke legal research, contract review, litigation, labor, drafting and policy abilities from one workbench."
         },
         "prompt_en": "Look up Article 32 of the Administrative Penalty Law on mitigated penalties, with its source and validity status.",
         "channels": [
@@ -257,24 +260,41 @@
       },
       "status": {
         "kind": "available",
-        "last_verified": "2026-12-26",
+        "last_verified": "2026-11-30",
         "time_to_try_sec": 120
       },
       "evidence": {
         "present": true,
-        "checked_at": "2026-12-25T18:08:34+00:00",
+        "reading": true,
+        "ok": true,
+        "checked_at": "2026-12-26T00:41:13+00:00",
         "public_ok": true,
-        "click_ok": false,
+        "click_ok": true,
         "reset_ok": null,
         "fresh": true
       },
       "backing": {
         "kind": "pack",
         "packs": [
-          "识律 · 法律检索套件"
+          "识律 · 法律工作台",
+          "识律 · 法律自助"
         ],
         "recipe": null,
         "packBindings": [
+          {
+            "packId": "G9yCxgu9RYC1MeR-Ci500g",
+            "displayName": "识律 · 法律工作台",
+            "role": "专业法律工作台",
+            "requirement": "required"
+          },
+          {
+            "packId": "kIWhSZNDno-jsOk1e5yoNg",
+            "displayName": "识律 · 法律自助",
+            "role": "法律自助",
+            "requirement": "optional"
+          }
+        ],
+        "legacyPackBindings": [
           {
             "packId": "zxuH617BsFnj1QQk81QY-A",
             "displayName": "识律 · 法律检索套件",
@@ -368,6 +388,134 @@
       ],
       "uses": [
         "lex"
+      ],
+      "abilities": [
+        {
+          "id": "legal-research",
+          "label": "法律检索与效力核查",
+          "label_en": "Legal research & validity check",
+          "description": "按文书口径检索法条、案例与法律文档，核验条文效力、生命周期与法律概念关系。",
+          "description_en": "Retrieve statutes, cases and legal documents by document caliber, and verify validity, lifecycle and legal concept relationships.",
+          "packId": "G9yCxgu9RYC1MeR-Ci500g",
+          "pack": "识律 · 法律工作台",
+          "audience": "professional",
+          "skills": [
+            "statute-validity-check",
+            "case-retrieval-report",
+            "legal-concept-map",
+            "legal-corpus-explorer",
+            "statute-lifecycle-tracker"
+          ],
+          "toolkits": [
+            "legal-research"
+          ]
+        },
+        {
+          "id": "contract-review",
+          "label": "合同审查",
+          "label_en": "Contract review",
+          "description": "以行业审查卡为骨架审查中国法合同，核验法条效力并输出风险清单、审查备忘录与修订对比表。",
+          "description_en": "Review PRC-law contracts with industry review cards, verify statutory validity, and produce a risk list, review memo and redline table.",
+          "packId": "G9yCxgu9RYC1MeR-Ci500g",
+          "pack": "识律 · 法律工作台",
+          "audience": "professional",
+          "skills": [
+            "contract-review-cn"
+          ]
+        },
+        {
+          "id": "civil-litigation",
+          "label": "民事诉讼九步",
+          "label_en": "Civil litigation nine-step workflow",
+          "description": "按九步流程梳理民事案件事实、争点、证据与诉讼路径。",
+          "description_en": "Work through civil case facts, issues, evidence and litigation paths with a nine-step workflow.",
+          "packId": "G9yCxgu9RYC1MeR-Ci500g",
+          "pack": "识律 · 法律工作台",
+          "audience": "professional",
+          "skills": [
+            "civil-nine-step-workflow"
+          ]
+        },
+        {
+          "id": "criminal-defense",
+          "label": "刑事辩护",
+          "label_en": "Criminal defense",
+          "description": "覆盖刑事辩护工作流、认罪认罚与不起诉评估、庭审发问提纲。",
+          "description_en": "Covers the criminal defense workflow, plea and non-prosecution assessment, and trial examination outlines.",
+          "packId": "G9yCxgu9RYC1MeR-Ci500g",
+          "pack": "识律 · 法律工作台",
+          "audience": "professional",
+          "skills": [
+            "criminal-defense-workflow",
+            "criminal-plea-and-nonprosecution",
+            "criminal-trial-examination-outline"
+          ]
+        },
+        {
+          "id": "labor-compensation",
+          "label": "劳动争议与赔偿计算",
+          "label_en": "Labor disputes & compensation",
+          "description": "劳动仲裁流程、劳动赔偿与人身损害赔偿计算。",
+          "description_en": "Labor arbitration workflow plus labor compensation and personal injury damage calculators.",
+          "packId": "G9yCxgu9RYC1MeR-Ci500g",
+          "pack": "识律 · 法律工作台",
+          "audience": "professional",
+          "skills": [
+            "labor-arbitration-workflow",
+            "labor-compensation-calculator",
+            "personal-injury-calculator"
+          ]
+        },
+        {
+          "id": "litigation-docs",
+          "label": "诉讼文书与证据整理",
+          "label_en": "Litigation drafting & evidence",
+          "description": "起草诉讼文书、整理证据卡并将材料格式化为要素式文书。",
+          "description_en": "Draft litigation documents, organize evidence cards and format materials into element-based filings.",
+          "packId": "G9yCxgu9RYC1MeR-Ci500g",
+          "pack": "识律 · 法律工作台",
+          "audience": "professional",
+          "skills": [
+            "litigation-drafting",
+            "evidence-card-organizer",
+            "format-conversion-elementized"
+          ]
+        },
+        {
+          "id": "policy-interpretation",
+          "label": "政策与政治主体解读",
+          "label_en": "Policy & political-entity reading",
+          "description": "按原文提取政策作用范围与名义方向，跟踪政治主体公开信息与出处。",
+          "description_en": "Extract a policy's scope and nominal direction verbatim, and trace public information and sources on political entities.",
+          "packId": "G9yCxgu9RYC1MeR-Ci500g",
+          "pack": "识律 · 法律工作台",
+          "audience": "professional",
+          "skills": [
+            "policy-impact-read",
+            "political-entity-trail"
+          ]
+        },
+        {
+          "id": "legal-selfhelp",
+          "label": "法律自助",
+          "label_en": "Legal self-service",
+          "description": "面向普通人的问题分流、消费维权、人身损害与治安应对、婚姻家事、和解协议与文书草稿。",
+          "description_en": "Plain-language routing for the public: consumer rights, personal injury, public-security response, family matters, settlement agreements and document drafts.",
+          "packId": "kIWhSZNDno-jsOk1e5yoNg",
+          "pack": "识律 · 法律自助",
+          "audience": "self-service",
+          "skills": [
+            "selfhelp-router",
+            "consumer-penalty-calculator",
+            "injury-compensation-calculator",
+            "public-security-response",
+            "assault-liability",
+            "settlement-agreement",
+            "marriage-family-workflow",
+            "evidence-card-organizer",
+            "litigation-drafting"
+          ]
+        }
       ]
     },
     {
@@ -5051,6 +5199,24 @@
       ],
       "description": "编码工作区在壹座内按 agent 提供，无独立入口；运行记录与产物留在 workspace。",
       "description_en": "The coding workspace is provisioned per agent inside Base with no standalone entry; run records and artifacts stay in the workspace.",
+      "used_by": []
+    },
+    {
+      "id": "service-desk",
+      "label": "客服台（Facet 线程）",
+      "label_en": "Service desk (Facet threads)",
+      "line": "facet",
+      "tagline": "人工客服的桌：在 Facet 线程收件箱查看会话、认领并跟进，与智能体接待并存。",
+      "tagline_en": "The human service desk in Facet threads: watch conversations, claim and follow up — alongside agent reception.",
+      "faces": [
+        {
+          "kind": "web",
+          "url": "https://facet.finddatatech.cloud/#/tide?view=attention",
+          "verified_at": "2026-12-27"
+        }
+      ],
+      "description": "人工客服的桌：在 Facet 线程收件箱查看会话、认领并跟进，与智能体接待并存。",
+      "description_en": "The human service desk in Facet threads: watch conversations, claim and follow up — alongside agent reception.",
       "used_by": []
     }
   ]

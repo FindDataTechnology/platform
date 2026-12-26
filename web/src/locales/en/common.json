@@ -7971,6 +7971,12 @@
       "howItWorks": {
         "title": "How it works"
       },
+      "abilities": {
+        "pack": "Pack",
+        "professional": "professional",
+        "selfService": "self-service",
+        "title": "Abilities"
+      },
       "included": {
         "optional": "opt",
         "packs": "PACKS",
