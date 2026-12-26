@@ -214,49 +214,94 @@ GET /api/tide/evidence-bundle?path=<相对 FACET_EVIDENCE_DIR 的 bundle.json �
 
 ## GitHub Actions CI 产出与导入
 
-GitHub Actions 的 E2E 可以成为正式 verify 证据的生产线，但 Tide 不直接读 GitHub artifact 链接：CI 上传 zip，Tide 用导入器校验来源并落成 evidence 目录。
+GitHub Actions 与 Tide verify 解耦为三层：CI 只生产**原始材料**，Tide 导入层只做**来源可信校验**，Tide 映射层按 verify 侧的映射规则把原始材料映射为 `verify-evidence-bundle/1`。`tide-regate` 与客户证据看板消费的仍是同一个 bundle 路径，不感知 CI 细节。
 
-### CI 侧：产出 bundle artifact
+### 1. CI 侧：上传原始 E2E 材料
 
-仓库提供可复用 workflow `.github/workflows/e2e-evidence.yml`（`workflow_call`），由具体 E2E workflow 调用：
+使用可复用 workflow `.github/workflows/e2e-raw-evidence.yml`（`workflow_call`），由具体 E2E workflow 调用：
 
 ```yaml
 jobs:
-  evidence:
-    uses: ./.github/workflows/e2e-evidence.yml
+  e2e:
+    uses: ./.github/workflows/e2e-raw-evidence.yml
     with:
-      change_id: my-change
-      task_id: my-change--verify
-      evidence_spec: docs/verify-evidence-specs/my-change.json
-      e2e_command: npm run e2e:evidence
+      e2e_command: npm run e2e
+      artifact_path: e2e-artifacts/
+      # artifact_name: ci-evidence-raw
 ```
 
-- workflow 检出 `inputs.ref || pull_request.head.sha || github.sha`（PR 不用合成 merge commit），运行 E2E 命令，然后执行 `scripts/tide-build-ci-evidence.mjs --spec <spec> --out $RUNNER_TEMP/verify-evidence-bundle` 并跑 `validate`，最后上传 artifact `verify-evidence-bundle-<change_id>`。
-- `scripts/tide-build-ci-evidence.mjs` 会把 spec 模板里的 `commit` 固定为实际检出的 `git rev-parse HEAD`（不是 `GITHUB_SHA`），写入 `ciRunId = GITHUB_RUN_ID`、`branch`、`environment.kind = "ci"` 和 `environment.ci { provider, repository, workflow, event, runId, runUrl, artifactName, testedSha }`，并把 artifact 的 `src` 解析到模板 spec 所在目录。
-- E2E 产出的视频请转成 `.mp4`（Playwright 的 `.webm` 用 ffmpeg 转码；`/api/tide/evidence` 只支持 mp4 视频 MIME）。
-- `evidenceMode`/`note` 仍按真实程度填写：mock 接口的 E2E 是 `mock`/`mixed`，不能标成 `real`。
+- workflow 不接收 `change_id`、`evidence_spec`、`verdict` 或客户视图配置，只负责检出被测 commit、运行 E2E、把原始文件上传为 artifact（默认名 `ci-evidence-raw`）。
+- PR 事件检出 `github.event.pull_request.head.sha`（不用合成 merge commit），确保原始材料记录的 commit 与 Tide worktree HEAD 一致。
+- E2E 产出的视频请转 `.mp4`（Playwright `.webm` 用 ffmpeg 转码；`/api/tide/evidence` 只支持 mp4 视频 MIME）。
+- `if-no-files-found: error`：成功 run 必须真有原始材料，否则不产生可导入 artifact。
 
-### Tide 侧：导入 artifact
+### 2. Tide 侧：导入原始材料（source adapter）
 
 ```sh
-node scripts/tide-import-evidence.mjs \
+node scripts/tide-import-raw-evidence.mjs \
   --repo FindDataTechnology/platform \
   --run-id <github-run-id> \
-  --artifact verify-evidence-bundle-<change> \
   --change <change> \
   --workspace <tide-worktree> \
-  [--evidence-root "$FACET_EVIDENCE_DIR"] \
-  [--expected-commit <sha>] [--replace]
+  [--artifact ci-evidence-raw] [--expected-commit <sha>] \
+  [--workflow <name-or-path>] [--replace]
 ```
 
 - 鉴权：`GITHUB_TOKEN` / `GH_TOKEN`，缺省回退 `gh auth token`；需要 `actions:read`。
-- 导入前 fail-closed 校验：run `completed + success`（可选 `--workflow` 白名单）；artifact 未过期；zip 无路径穿越/反斜杠/绝对路径/过大文件；`bundle.json` 结构合法且 `changeId` 匹配；`environment.kind === "ci"`；`ciRunId === run.id`；`bundle.commit` 命中该 run 实际测试 commit（`head_sha` 或 PR `head.sha`）且与 Tide worktree `HEAD` / `--expected-commit` 一致；重新哈希校验全部 artifact `sha256/bytes`；`customerView` 敏感串扫描。
-- 落地位置：gate 路径 `<workspace>/openspec/changes/<change>/notes/verify-evidence/`（`tide-regate` 直接读取）；若设置 `--evidence-root` 或 `FACET_EVIDENCE_DIR`，同时复制到 `<evidence-root>/<bundleId>/` 供 FACET「客户证据」看板读取。每个目录写内部 `import-receipt.json`（记录仓库、run URL、artifact id、archive sha256、headSha、testedSha、导入时间）。
-- 目标已有不同 bundle 默认失败（`EVIDENCE_DEST_CONFLICT`），重复导入同一内容幂等返回 `reused=true`，覆盖需显式 `--replace`。
-- 命令 stdout 输出单个 JSON：`{ ok, bundleId, changeId, commit, ciRunId, verdict, run, artifact, gatePath, evidencePath, reused, artifacts, extraction, importedAt }`；失败输出 `{ ok:false, error:{ code, message, details } }` 且退出码 1。
-- 常用错误码：`RUN_NOT_SUCCESS`、`ARTIFACT_EXPIRED`、`ARTIFACT_NOT_FOUND`、`BUNDLE_INVALID`、`ENVIRONMENT_NOT_CI`、`CI_RUN_MISMATCH`、`COMMIT_MISMATCH`、`WORKSPACE_COMMIT_MISMATCH`、`INTEGRITY_FAILED`、`CUSTOMER_VIEW_UNSAFE`、`EVIDENCE_DEST_CONFLICT`。
+- fail-closed 校验：run `completed + success`、workflow 白名单（可选）、artifact 未过期、zip 路径穿越/反斜杠/绝对路径/符号链接/大小上限、run 实际测试 commit 命中 workspace HEAD（或 `--expected-commit`）。
+- 原始材料落盘：`<workspace>/.tide/evidence-raw/<change>/github-<runId>-<artifact>/files/`，旁边写 `import-receipt.json`（schema `ci-evidence-raw-import/1`），记录 GitHub run/artifact 来源、commit、每个文件的 `sha256/bytes` 清单。**不会写 gate 路径，也不要求 artifact 里有任何 Tide 文件。**
+- 同内容重复导入幂等返回 `reused: true`，不同内容默认冲突（`EVIDENCE_DEST_CONFLICT`），需显式 `--replace`。
+- 输出 JSON 包含 `rawDir`、`rawRoot`、`receiptPath`、`files`、`fileCount`、`commit`、`ciRunId` 等。
 
-导入后可直接跑 `tide-regate`（gate 仍只校验 bundle 结构与 commit，不联网访问 GitHub）；GitHub 来源校验发生在导入阶段，`import-receipt.json` 留给审计，不进入客户视图。
+### 3. Tide 侧：映射为 verify 证明（Tide-owned mapping）
+
+映射规则文件由 verify 侧持有，可放在 `openspec/changes/<change>/notes/verify-evidence-map.json` 或任意路径；schema 复用 `verify-evidence-bundle-spec/1`，但其中 artifact `src` 是**相对 raw root 的路径**（即上一步 `files` 清单里的路径）：
+
+```json
+{
+  "schema": "verify-evidence-bundle-spec/1",
+  "bundleId": "<change>-ci-<run-id>",
+  "changeId": "<change>",
+  "title": "…",
+  "environment": { "name": "GitHub Actions", "kind": "ci" },
+  "verifier": "<verify 侧签名>",
+  "verdict": "pass",
+  "summary": "…",
+  "scenarios": [
+    {
+      "id": "ui-flow",
+      "title": "…",
+      "result": "pass",
+      "evidenceMode": "mock",
+      "note": "mock/mixed 必须写清模拟了什么",
+      "artifacts": [
+        { "id": "shot-01", "kind": "screenshot", "src": "e2e-artifacts/shot.png", "file": "shots/shot.png", "visibility": "customer" }
+      ]
+    }
+  ],
+  "customerView": { "visible": true }
+}
+```
+
+```sh
+node scripts/tide-map-evidence.mjs \
+  --raw <raw-dir-or-import-receipt.json> \
+  --map <verify-evidence-map.json> \
+  --workspace <tide-worktree> \
+  [--evidence-root "$FACET_EVIDENCE_DIR"] \
+  [--bundle-id <id>] [--task-id <id>] [--expected-commit <sha>] [--replace]
+```
+
+- mapper 先重新校验 raw 目录：文件列表、每个文件 `sha256/bytes` 必须与 `import-receipt.json` 清单一致（`RAW_FILES_MISMATCH` / `RAW_INTEGRITY_FAILED`），防止导入后被篡改或加料；artifact `src` 必须落在 raw root 内（`MAP_PATH_UNSAFE`）。
+- **来源字段由 receipt 钉死**：`commit`、`ciRunId`、`branch`、`environment.kind="ci"`、`environment.ci { provider, repository, workflow, event, runId, runUrl, artifactName, headSha, testedSha }` 从 raw receipt 写入，不信任映射文件里的占位值；`changeId` 必须与 raw receipt 一致；commit 必须匹配 Tide worktree HEAD（或 `--expected-commit`）。
+- `verdict`、`evidenceMode`/`note`、`scenarios`、`customerView`、脱敏由 Tide 侧映射文件决定；构建时仍走 `buildBundleFromSpec` 的结构/完整性/客户视图安全校验。
+- 落地位置：`<workspace>/openspec/changes/<change>/notes/verify-evidence/`（`tide-regate` 默认读取）和（若设置 `--evidence-root` / `$FACET_EVIDENCE_DIR`）`<evidence-root>/<bundleId>/`；每个目录写 `import-receipt.json`（schema `tide-evidence-map-receipt/1`，含 raw receipt/map 文件 sha256、GitHub run/artifact 来源、bundle 钉扎信息）。
+- 输出 JSON：`{ ok, mode:"mapped", bundleId, changeId, commit, ciRunId, verdict, gatePath, evidencePath, reused:{gate,evidence}, artifacts, mappedAt }`。
+- 映射后直接跑 `tide-regate`；它仍只校 bundle 结构与 commit/客户视图，verify 卡仍由 `tide-regate --role verifier` 落 `:verify`。
+
+### 4. 兼容：CI 预构建 bundle（legacy）
+
+旧的耦合流程仍可用：`.github/workflows/e2e-evidence.yml` + `scripts/tide-build-ci-evidence.mjs` 在 CI 里直接构建 `verify-evidence-bundle/1`，再由 `scripts/tide-import-evidence.mjs` 校验 GitHub 来源后导入（检查 `ciRunId`、`environment.kind="ci"`、测试 commit、sha256、客户视图安全；落盘到同样的 gate 路径与 evidence root，冲突默认拒绝、幂等复用）。新接入建议优先使用上面的 raw → map 解耦流程。
 
 ## 边界（当前仍没做的）
 

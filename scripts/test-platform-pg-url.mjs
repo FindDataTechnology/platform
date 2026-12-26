@@ -72,3 +72,14 @@ test("test fixture mode still allows SQLite (explicit flag or node --test)", () 
   assert.equal(forced.backend, "sqlite");
   assert.match(forced.reason, /测试夹具模式/);
 });
+
+test("FACET-only runtime resolves facet DB for Facet db.js main schema", () => {
+  const facet = "postgresql://facet:pw@127.0.0.1:5432/facet";
+  const be = resolvePlatformBackend({ FACET_PG_URI: facet }, { kind: "main" });
+  assert.equal(be.backend, "pg");
+  assert.equal(be.url, facet);
+  assert.equal(be.schema, "main");
+  // platforms keep their own URL source; FACET fallback is main-only
+  const other = resolvePlatformBackend({ FACET_PG_URI: facet }, { kind: "trace" });
+  assert.equal(other.backend, "error");
+});

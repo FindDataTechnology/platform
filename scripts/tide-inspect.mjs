@@ -467,6 +467,17 @@ export function shouldRunProbe({ lastAt = null, now = Date.now(), everyMs = PROB
   return !Number.isFinite(lastAt) || now - lastAt >= everyMs;
 }
 
+export function parseBoardProbeOutput(raw) {
+  const text = String(raw ?? "").trim();
+  if (!text) return null;
+  try { return JSON.parse(text); } catch { /* probe prints log lines before the JSON payload */ }
+  const start = text.search(/^\{/m);
+  if (start >= 0) {
+    try { return JSON.parse(text.slice(start)); } catch { /* not a JSON payload */ }
+  }
+  return null;
+}
+
 export function runBoardProbe({ db = DB, now = Date.now(), everyMs = PROBE_EVERY_MS, stateFile = PROBE_STATE, script = PROBE_SCRIPT } = {}) {
   let state = null;
   try { state = JSON.parse(readFileSync(stateFile, "utf8")); } catch { /* first run */ }
@@ -481,11 +492,12 @@ export function runBoardProbe({ db = DB, now = Date.now(), everyMs = PROBE_EVERY
       maxBuffer: 32 << 20,
     });
     rc = 0;
-    try { summary = JSON.parse(out); } catch { error = "probe_output_unparseable"; }
+    summary = parseBoardProbeOutput(out);
+    if (!summary) error = "probe_output_unparseable";
   } catch (err) {
     rc = typeof err?.status === "number" ? err.status : -1;
     error = String(err?.stderr || err?.message || err).trim().split("\n").pop()?.slice(0, 300) ?? "probe_failed";
-    try { summary = JSON.parse(err?.stdout ?? "null"); } catch { /* rc already says it */ }
+    summary = parseBoardProbeOutput(err?.stdout);
   }
   const next = {
     lastAt: now,
