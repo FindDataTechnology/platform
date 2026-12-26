@@ -17,19 +17,10 @@ appId: com.finddata.platform
     visible:
       text: '连接你的壹座|Connect to your Yizuo'
     timeout: 90000
-- tapOn:
-    id: 'server-input'
-- inputText: ${OUTPUT_INSTANCE}
-# Tapping a static label dismisses the software keyboard on both platforms:
-# the keyboard covers the next field/bind button, and iOS Maestro's
-# hideKeyboard can fail after the code input ("Couldn't hide the keyboard") —
-# run 51831226115 iOS failed there. Use the scan hint BELOW the status bar,
-# not the title: on run 51872178480 a first-boot com.apple.Preferences
-# notification banner sat at the title's coordinates, so tapping the title
-# opened Settings > Siri instead of dismissing the keyboard.
-- tapOn:
-    text: '.*二维码同时携带服务器地址与绑定码.*|.*The QR carries both the server address and the code.*'
-# Let the software keyboard finish dismissing before touching the next field.
+# The E2E build prefills the instance origin (EXPO_PUBLIC_E2E_PAIRING_SERVER)
+# so this lane no longer types a long URL into the simulator TextInput:
+# Maestro's iOS inputText dropped the URL tail on run 51932475847 ("h" only),
+# stranding the bind request. The code field stays typed below.
 - waitForAnimationToEnd
 - tapOn:
     id: 'code-input'
