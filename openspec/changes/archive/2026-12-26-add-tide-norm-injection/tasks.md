@@ -11,4 +11,4 @@
 ## 2. 审核与真跑
 
 - [ ] 2.1 审核：四维（含词汇）spec delta 逐条对拍；桩点 = 闸夹具红绿 + spec 文件词汇维 scenario — **verify**: 无 must-fix；review 行落台账
-- [ ] 2.2（env-gated）真跑一轮 doubao harness 的 implementer，核 `--runner facet` 的 systemPrompt 通道上承载技能是否到达模型（提示词里出现 `_Avoid_`）；未取证就写「未取证」，不写 pass — **verify**: `notes/` 有 doubao 记录
+- [x] 2.2（env-gated）真跑一轮 doubao harness 的 implementer，核 `--runner facet` 的 systemPrompt 通道上承载技能是否到达模型（提示词里出现 `_Avoid_`）；未取证就写「未取证」，不写 pass — **verify**: `notes/` 有 doubao 记录（见 `notes/2026-12-26-doubao-acp-real-session.md`：两轮真会话均 ok:true，system prompt 落盘含 `_Avoid_`，模型输出引用 `_Avoid_` 与 `subproject-task`）
