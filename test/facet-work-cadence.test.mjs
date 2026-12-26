@@ -101,6 +101,18 @@ test("cron occurrence: a DST-gap wall time is skipped, not shifted silently", ()
   assert.equal(new Date(second).toISOString(), "2027-03-15T06:30:00.000Z");
 });
 
+test("a cron cadence that went through the store (JSON round-trip) still yields occurrences", () => {
+  // The store persists the normalized cadence as JSON: Set fields inside
+  // `parsed` arrive as `{}`. Occurrence math must re-derive the parse from
+  // `expr` instead of trusting the round-tripped Sets.
+  const stored = JSON.parse(JSON.stringify(parseCadence({ cron: "0 22 * * *", tz: "UTC" })));
+  assert.equal(nextOccurrence(stored, Date.parse("2026-12-23T00:00:00Z")), Date.parse("2026-12-23T22:00:00Z"));
+  assert.deepEqual(
+    occurrencesBetween(stored, Date.parse("2026-12-23T00:00:00Z"), Date.parse("2026-12-25T00:00:00Z")),
+    { count: 2, capped: false },
+  );
+});
+
 test("every 40 days steps on the anchor grid, never a cron approximation", () => {
   const c = parseCadence({ every: { number: 40, unit: "day" }, anchor: "2026-01-01T00:00:00Z" });
   const times = [];
