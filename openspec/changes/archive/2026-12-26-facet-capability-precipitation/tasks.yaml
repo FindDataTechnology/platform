@@ -1,0 +1,53 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-capability-precipitation
+    files:
+      - lib/capability-precipitation.js
+      - lib/harness-layer-store.js
+    acceptance:
+      - id: capability-candidate-store-green
+        kind: command-succeeds
+        command: node --test test/capability-precipitation.test.mjs test/capability-precipitation-pg.test.mjs
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-capability-precipitation
+    files:
+      - facet/cli/work-session.mjs
+      - lib/capability-precipitation.js
+    acceptance:
+      - id: capability-candidate-runtime-hook-green
+        kind: command-succeeds
+        command: node --test test/capability-precipitation-pg.test.mjs test/runtime-closure-pg.test.mjs
+    cls: codeable
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-capability-precipitation
+    files:
+      - facet/harness-routes.js
+      - facet/cli/spec-commands.mjs
+      - facet/web/public/observability.html
+    acceptance:
+      - id: capability-candidate-surface-green
+        kind: command-succeeds
+        command: node --test test/capability-precipitation-pg.test.mjs facet/observability-html.test.mjs
+    cls: codeable
+  - id: "3.1"
+    kind: docs
+    role: tide-implementer
+    change: facet-capability-precipitation
+    files:
+      - docs/spec-driven-harness.md
+      - docs/capability-runtime.md
+      - product-blueprints/long-term-collaboration.yaml
+      - openspec/changes/archive/2026-12-26-facet-capability-precipitation/harness-contract.yaml
+      - openspec/changes/archive/2026-12-26-facet-capability-precipitation/acceptance.yaml
+    acceptance:
+      - id: capability-candidate-contract-audit-green
+        kind: command-succeeds
+        command: node scripts/tide-audit-contract.mjs --blueprint long-term-collaboration --ledger --strict
+    cls: codeable

@@ -36,6 +36,10 @@ import { createWorkNarrativeStore } from "../../lib/work-narrative-store.js";
 import { createHarnessLayerStore } from "../../lib/harness-layer-store.js";
 import { renderMemoryContextMarkdown } from "../../lib/harness-memory-contract.js";
 import {
+  extractUnboundCapabilityProposals,
+  extractRuntimeResultProposals,
+} from "../../lib/capability-precipitation.js";
+import {
   buildRuntimeAssembly,
   renderRuntimeAssemblyMarkdown,
   runtimeAssemblySummary,
@@ -660,6 +664,69 @@ function errorTextOf(result) {
   return typeof result.error === "string" ? result.error : (result.error?.message || JSON.stringify(result.error));
 }
 
+async function collectRuntimeCapabilityCandidates(store, {
+  result,
+  unboundProposals = [],
+  tenantId = "default",
+  projectId = "default",
+  changeId = null,
+  taskId = null,
+  sessionId = null,
+  assemblyId = null,
+  turnKey = null,
+} = {}) {
+  if (!store || typeof store.proposeCapabilityCandidate !== "function") return null;
+  const runtimeProposal = extractRuntimeResultProposals(result, { changeId, taskId, sessionId, assemblyId, turnKey });
+  const withScope = (p) => ({
+    ...p,
+    tenantId: p.tenantId ?? p.tenant_id ?? tenantId,
+    projectId: p.projectId ?? p.project_id ?? projectId,
+  });
+  const proposals = [
+    ...(Array.isArray(unboundProposals) ? unboundProposals : []).map((p) => withScope({
+      ...p,
+      evidenceRefs: [...new Set([...(Array.isArray(p.evidenceRefs) ? p.evidenceRefs : []), turnKey ? `runtime-turn:${turnKey}` : null].filter(Boolean))],
+      changeId: p.changeId ?? changeId,
+      taskId: p.taskId ?? taskId,
+      sessionId: p.sessionId ?? sessionId,
+    })),
+    ...runtimeProposal.proposals.map(withScope),
+  ];
+  if (proposals.length === 0) {
+    return runtimeProposal.errors.length > 0 ? { proposed: 0, created: 0, duplicate: 0, failed: 0, proposals: [], resultProposalErrors: runtimeProposal.errors } : null;
+  }
+  const outcomes = [];
+  for (const proposal of proposals) {
+    try {
+      const out = await store.proposeCapabilityCandidate(proposal);
+      outcomes.push({
+        candidateId: out.candidate?.candidateId ?? null,
+        name: out.candidate?.name ?? proposal.name ?? null,
+        kind: out.candidate?.kind ?? proposal.kind ?? null,
+        status: out.candidate?.status ?? null,
+        recommendation: out.candidate?.recommendation ?? null,
+        created: out.created === true,
+        duplicate: out.duplicate === true,
+      });
+    } catch (err) {
+      outcomes.push({
+        name: proposal.name ?? null,
+        kind: proposal.kind ?? null,
+        error: err?.code || "CANDIDATE_PROPOSE_FAILED",
+        message: summarizeText(err?.message ?? err, 300),
+      });
+    }
+  }
+  return {
+    proposed: proposals.length,
+    created: outcomes.filter((o) => o.created).length,
+    duplicate: outcomes.filter((o) => o.duplicate).length,
+    failed: outcomes.filter((o) => o.error).length,
+    proposals: outcomes,
+    ...(runtimeProposal.errors.length > 0 ? { resultProposalErrors: runtimeProposal.errors } : {}),
+  };
+}
+
 /**
  * Attach the per-turn runtime ledger to an opened ACP session:
  *   · turn idempotency: same task+prompt that already completed is returned from
@@ -684,6 +751,7 @@ function attachRuntimeLifecycle(session, {
   attempt = 1,
   lease = null,
   runtimeAssembly = null,
+  unboundProposals = [],
 } = {}) {
   if (!session || typeof session.turn !== "function") return session;
   const leaseState = lease ? { ...lease } : null;
@@ -759,6 +827,7 @@ function attachRuntimeLifecycle(session, {
       const resumeDegraded = result?.resumeDegraded === true || thrown?.resumeDegraded === true;
       const resumed = typeof result?.resumed === "string" ? result.resumed : null;
       let checkpointSaved = false;
+      let capabilityCandidates = null;
       try {
         await store.completeRuntimeTurn(turnKey, {
           status,
@@ -766,6 +835,23 @@ function attachRuntimeLifecycle(session, {
           error: errorText,
           result: success ? result : null,
         });
+        if (success) {
+          try {
+            capabilityCandidates = await collectRuntimeCapabilityCandidates(store, {
+              result,
+              unboundProposals,
+              tenantId,
+              projectId,
+              changeId,
+              taskId,
+              sessionId,
+              assemblyId,
+              turnKey,
+            });
+          } catch (err) {
+            capabilityCandidates = { error: err?.message || String(err) };
+          }
+        }
         await store.saveRuntimeExecution({
           tenantId,
           projectId,
@@ -790,6 +876,7 @@ function attachRuntimeLifecycle(session, {
             assemblyId,
             sandbox: runtimeAssembly?.sandboxEnforcement ?? null,
             ledger: runtimeAssembly?.ledger ?? null,
+            ...(capabilityCandidates ? { capabilityCandidates } : {}),
             ...(auditError ? { auditError } : {}),
           },
         });
@@ -813,6 +900,7 @@ function attachRuntimeLifecycle(session, {
               resumeDegraded,
               lastPromptSummary: summarizeText(promptText, 800),
               lastOutputSummary: summarizeText(result?.text, 4000),
+              capabilityCandidateIds: (capabilityCandidates?.proposals ?? []).map((p) => p.candidateId).filter(Boolean),
             },
           });
           checkpointSaved = true;
@@ -822,14 +910,14 @@ function attachRuntimeLifecycle(session, {
       }
       if (thrown) {
         if (thrown && typeof thrown === "object") {
-          thrown.runtimeAudit = { turnKey, checkpointSaved, replayedInterrupted, auditError };
+          thrown.runtimeAudit = { turnKey, checkpointSaved, replayedInterrupted, auditError, capabilityCandidates };
         }
         throw thrown;
       }
       return {
         ...result,
         ...(success ? {} : { error: result.error ?? errorText ?? "turn failed" }),
-        runtimeAudit: { turnKey, checkpointSaved, replayedInterrupted, idempotentReplay: false, auditError },
+        runtimeAudit: { turnKey, checkpointSaved, replayedInterrupted, idempotentReplay: false, auditError, capabilityCandidates },
       };
     },
     async stop() {
@@ -1197,6 +1285,9 @@ export async function openWorkHarnessSession(task, opts = {}) {
         : {}),
     }
     : null;
+  const runtimeUnboundProposals = runtimeAssembly
+    ? extractUnboundCapabilityProposals(runtimeAssembly, { changeId, taskId, sessionId: opened.sessionId })
+    : [];
   const runtimeAudit = (runtimeStore || runtimeAssembly)
     ? {
       assemblyId: runtimeAssembly?.assemblyId ?? null,
@@ -1206,6 +1297,7 @@ export async function openWorkHarnessSession(task, opts = {}) {
       harness: agent.harness,
       attempt,
       ledger: runtimeAssemblyForAudit?.ledger ?? null,
+      unboundProposals: runtimeUnboundProposals.length,
       sandboxEnforcement: runtimeAssemblyForAudit?.sandboxEnforcement ?? null,
       lease: leaseMeta,
       checkpointAttached: Boolean(priorCheckpoint),
@@ -1232,6 +1324,7 @@ export async function openWorkHarnessSession(task, opts = {}) {
     attempt,
     lease,
     runtimeAssembly: runtimeAssemblyForAudit,
+    unboundProposals: runtimeUnboundProposals,
   });
   return {
     session: wrappedSession,

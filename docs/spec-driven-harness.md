@@ -1,7 +1,7 @@
 # 规范驱动的 Harness 契约层（Spec-Driven Harness）
 
-> schema：`harness-contract/1`（故事契约 + change `harness-contract.yaml`）· `harness-contract-audit/1` · `capability-ledger/1`
-> 代码：`lib/harness-contract.js`、`lib/capability-ledger.js`（纯规则）、`lib/harness-layer-store.js`（共享 PG）、`scripts/lib/harness-contract-repo.js`（磁盘装配）、`scripts/tide-audit-contract.mjs`、`scripts/check-product-blueprint.mjs`、`scripts/tide-archive-sweep.mjs`、`facet/harness-routes.js`、`facet/cli/spec-commands.mjs`、`facet/web/public/observability.html`
+> schema：`harness-contract/1`（故事契约 + change `harness-contract.yaml`）· `harness-contract-audit/1` · `capability-ledger/1` · `capability-candidate/1`
+> 代码：`lib/harness-contract.js`、`lib/capability-ledger.js`、`lib/capability-precipitation.js`（纯规则）、`lib/harness-layer-store.js`（共享 PG）、`scripts/lib/harness-contract-repo.js`（磁盘装配）、`scripts/tide-audit-contract.mjs`、`scripts/check-product-blueprint.mjs`、`scripts/tide-archive-sweep.mjs`、`facet/harness-routes.js`、`facet/cli/spec-commands.mjs`、`facet/web/public/observability.html`
 > OpenSpec：`openspec/changes/facet-spec-harness-contract/`（归档后合并进 `openspec/specs/spec-driven-harness/spec.md`）
 
 ## 1. 为什么是 Harness 契约而不是概率生成器
@@ -38,7 +38,7 @@
 ```
 
 - 解析：`normalizeStoryContract(story.harness_contract)`；未声明 `harness_contract` 的故事不启用门禁。
-- 当前蓝图 v15 在 `long-term-collaboration.yaml` 声明 19 条故事（其中 7 条带 `harness_contract`）；运行时能力/沙箱/会话续接/第二轮强制执行闭环分别由 `us-collab-capability-runtime`、`us-collab-acp-session-continuity`、`us-collab-runtime-enforcement-closure` 等故事与对应 change 契约承载。能力账本种子 20 个 ready 能力，第二轮 4 个新能力已 seed 到共享 PG `facet` 能力账本并写入复用事件。
+- 当前蓝图 v16 在 `long-term-collaboration.yaml` 声明 20 条故事（其中 8 条带 `harness_contract`）；运行时能力/沙箱/会话续接/第二轮强制执行闭环/能力自主沉淀分别由 `us-collab-capability-runtime`、`us-collab-acp-session-continuity`、`us-collab-runtime-enforcement-closure`、`us-collab-capability-precipitation` 等故事与对应 change 契约承载。能力账本种子 24 个 ready 能力，第三轮 4 个能力候选能力已 seed 到共享 PG `facet` 能力账本并写入复用事件。
 
 ## 3. Change 契约（`openspec/changes/<change>/harness-contract.yaml`）
 
@@ -102,16 +102,16 @@ non_goals_acknowledged: true
   node scripts/tide-audit-contract.mjs --ledger --strict --json # openFailures>0 或 --ledger 不可用时退出码 1
   ```
   输出 `harness-contract-audit/1`：顶层 `ok`（open 失败与账本可用性）、`summary`（contractStories、requiredCapabilitiesDistinct、legacyTouchpoints、invariants、changesWithContract、openChanges、openGateFailures、archivedDebt）、`ledger{checked,available,note}`、`storyContracts`、`openFailures`、`byBlueprint`。
-- 能力账本种子（幂等）：`node scripts/seed-harness-capabilities.mjs --tenant default [--json]`。注册 20 个平台 ready 能力（含 `cap.runtime-sandbox-enforced` / `cap.runtime-ledger-binding` / `cap.runtime-lifecycle-audit` / `cap.runtime-degraded-resume-checkpoint`）并写入真实复用事件；共享 PG `facet` 库中该账本保留平台能力行，测试能力按 test tenant 隔离。
+- 能力账本种子（幂等）：`node scripts/seed-harness-capabilities.mjs --tenant default [--json]`。注册 24 个平台 ready 能力（含沙箱/账本绑定/运行审计/降级恢复与 `cap.capability-candidate-core` / `cap.capability-candidate-store` / `cap.capability-candidate-runtime-hook` / `cap.capability-candidate-surface`）并写入真实复用事件；共享 PG `facet` 库中该账本保留平台能力行，测试能力按 test tenant 隔离。
 - `scripts/check-product-blueprint.mjs changes`：在既有 acceptance gate 后接入 `evaluateHarnessContract`，审查每个 open change 的 `harness-contract.yaml`。
 - `scripts/tide-archive-sweep.mjs`：`archiveDecisionFor({cardStatuses, strictOk, acceptanceOk, contractOk, contractReason})` 在 `contractOk=false` 时返回 `ready:false`、`reason` 含 `harness contract unresolved`；`main()` 用 `evaluateChangeHarnessContractGate` 读取实际契约。
 
 ## 6. API / CLI / 看板
 
 - `facet spec contract [--ledger|--static] [--blueprint <id>] [--strict]`：契约审计 + 看板摘要 + 账本状态。
-- `facet spec capability ...`：与 HTTP 同源的账本读写。
+- `facet spec capability ...`：与 HTTP 同源的账本读写；候选队列子命令 `candidates|candidate|propose|promote|reject`。
 - `GET /api/harness/overview` 与 `GET /api/harness/contract`：看板与外部只读入口。
-- `observability.html#harness-layer`：展示契约故事数/open 契约失败、ready 能力/复用率、记忆卫生/回执覆盖、跨 harness 同源一致、结构化智能体交互；读不到时显式报错，不伪造 0。
+- `observability.html#harness-layer`：展示契约故事数/open 契约失败、ready 能力/复用率、能力候选（待评审/已晋升/复用建议）、记忆卫生/回执覆盖、跨 harness 同源一致、结构化智能体交互；读不到时显式报错，不伪造 0。
 - 真实运行入口：`node facet/cli/facet.js spec ...` 与 broker `GET /api/harness/overview`（需认证，未认证 401、跨租户 403）。
 
 ## 7. 测试与实测
@@ -126,6 +126,15 @@ non_goals_acknowledged: true
 - `node scripts/tide-audit-contract.mjs --blueprint long-term-collaboration --ledger --strict` → `ok=true`，`contractStories=4`、`requiredCapabilitiesDistinct=11`、`legacyTouchpoints=6`、`invariants=11`、`changesWithContract=2`、`openGateFailures=0`、`archivedDebt=0`（归档前 openChanges=2；两个 change 已 `openspec archive` 归档后 openChanges=0），`PG ledger ready=11`，退出码 0。
 - `node scripts/seed-harness-capabilities.mjs --tenant default --json` → `ready=11`、`total=11`、`reuseEvents=11`、`reuseRate=1`。
 - 运行树 `paas-tide-local-wt` 已同步并重启 broker（3155）；真实 `GET /api/harness/overview` 返回：`contractStories=4`、`openFailures=0`、`capabilities ready=11/11 reuseRate=1`、`memory hygiene=1 / active=2 / receiptCoverage=1`、`cross-harness consistent=true`、`interactions total=2 open=1`；`observability.html#harness-layer` 由 Playwright 真实渲染无 JS 错误，截图见交付 `harness-layer-board.png`（契约故事 4 / open 契约失败 0 / ready 能力 11 / 能力复用 100% / 记忆卫生 100% / 写回回执覆盖 100% / 跨 harness 一致 / 待处理交互 1）。
+
+## 8. 能力自主沉淀（`capability-candidate/1`）
+
+- 纯核心 `lib/capability-precipitation.js`：候选身份由 tenant+project+kind+归一化 name 确定性生成 `cand:<16hex>`；kind 限能力账本种类、name 非空、至少一条 evidenceRef；提议时按同租户账本做 reuse-first 判重（精确/高相似 ready → `reuse` + `ledgerMatches`，同名 draft/deprecated → `merge`，其余 → `adopt`）；重复观测幂等合并证据且不改变已 promoted/rejected 决策；晋升委托 `normalizeCapability` 强制 contract/tests/sourceRefs。
+- 运行时自动沉淀：`facet/cli/work-session.mjs` 成功回合自动从 runtime assembly 的 unbound atom 与 result `capabilityProposals`/`capabilityCandidates` 产生 proposed 候选，证据含 `runtime-turn:<turnKey>` 与 `runtime-assembly:<assemblyId>`，摘要写入 `runtimeAudit.capabilityCandidates`、execution metadata 与 checkpoint state；失败不阻断成功回合，失败/幂等重放回合不重复沉淀。
+- 共享 PG `facet`：`harness_capability_candidates` 表 + store `proposeCapabilityCandidate/get/list/promoteCapabilityCandidate/rejectCapabilityCandidate/capabilityCandidateAudit`；显式 promote 原子写 ledger ready + 候选 promoted（`alreadyPromoted` 幂等），被拒/已晋升不可误改；tenant/project 隔离。
+- 可见面：HTTP `GET/POST /api/harness/capability-candidates`、`GET /:id`、`POST /:id/promote|reject`、overview `capabilityCandidates`；CLI `facet spec capability candidates|candidate|propose|promote|reject`；看板 `observability.html#harness-layer` 能力候选 pill/卡片/表格。
+- 测试：`test/capability-precipitation.test.mjs`（纯规则 6 项）、`test/capability-precipitation-pg.test.mjs`（真实 PG store、HTTP/CLI/overview、runtime lifecycle 自动沉淀 3 项）；扩展 `facet/observability-html.test.mjs`、`test/harness-contract-gate.test.mjs`、`test/harness-spec-cli.test.mjs`。
+
 ## 相关
 
 - 统一 capability 与运行时沙箱装配、可恢复 ACP 会话：`docs/capability-runtime.md`（`runtime-assembly/1`、`facet spec runtime`、`harness_runtime_assemblies`）。

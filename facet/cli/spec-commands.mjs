@@ -4,6 +4,10 @@
 //   facet spec capability list [--status <s>] [--kind <k>]
 //   facet spec capability register --file <cap.json> [--tenant <id>]
 //   facet spec capability reuse --capability <id> --change <id> --evidence <ref> [--outcome reused]
+//   facet spec capability candidates [--status proposed|promoted|rejected] [--kind <kind>]
+//   facet spec capability propose --file <candidate.json>
+//   facet spec capability promote --id cand:<id> --file <patch.json>
+//   facet spec capability reject --id cand:<id> --reason <text>
 //   facet spec capability audit
 //   facet spec memory writeback --file <candidate.json> [--no-auto-accept] [--auto-reject]
 //   facet spec memory candidates [--status pending|accepted|rejected]
@@ -57,6 +61,10 @@ export const SPEC_USAGE = [
   "  capability list [--status draft|ready|deprecated] [--kind <kind>]",
   "  capability register --file <cap.json>",
   "  capability reuse --capability <id> --change <id> --evidence <ref> [--outcome reused]",
+  "  capability candidates [--status proposed|promoted|rejected] [--kind <kind>] [--project <p>]",
+  "  capability propose --file <candidate.json>   (或 --kind --name --contract --evidence --source_ref)",
+  "  capability promote --id <candidateId> --file <patch.json>   (需 contract/tests/sourceRefs)",
+  "  capability reject --id <candidateId> --reason <text>",
   "  capability audit",
   "  memory writeback --file <candidate.json> [--no-auto-accept] [--auto-reject]",
   "  memory candidates [--status pending|accepted|rejected]",
@@ -217,6 +225,82 @@ async function cmdCapability(flags, positional) {
     }));
     out({ ok: true, schema: "harness-layer-cli/1", event });
     return 0;
+  }
+  if (sub === "candidates") {
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const scope = {
+        tenantId: flags.tenant ?? null,
+        projectId: flags.project ?? null,
+      };
+      const candidates = await store.listCapabilityCandidates({
+        ...scope,
+        status: flags.status ?? null,
+        kind: flags.kind ?? null,
+        recommendation: flags.recommendation ?? null,
+        limit: Number(flags.limit ?? 200),
+      });
+      const audit = await store.capabilityCandidateAudit(scope);
+      out({ ok: true, schema: "harness-layer-cli/1", candidates, audit });
+      return 0;
+    });
+  }
+  if (sub === "candidate") {
+    const id = flags.id ?? flags.candidate;
+    if (!id) throw Object.assign(new Error("capability candidate 需要 --id <cand:id>"), { code: "USAGE" });
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const candidate = await store.getCapabilityCandidate(id);
+      if (!candidate) throw Object.assign(new Error(`能力候选不存在：${id}`), { code: "CAPABILITY_CANDIDATE_NOT_FOUND" });
+      out({ ok: true, schema: "harness-layer-cli/1", candidate });
+      return 0;
+    });
+  }
+  if (sub === "propose") {
+    let raw = flags.file ? readJsonFile(flags.file) : {};
+    if (!raw || typeof raw !== "object") raw = {};
+    for (const [key, value] of [
+      ["kind", flags.kind], ["name", flags.name], ["contract", flags.contract],
+      ["suggestedCapabilityId", flags.capability_id ?? flags.capability], ["evidenceRef", flags.evidence ?? flags.ref],
+      ["sourceRef", flags.source_ref], ["sourceKind", flags.source_kind], ["projectId", flags.project],
+      ["changeId", flags.change], ["taskId", flags.task], ["sessionId", flags.session],
+    ]) if (value !== undefined) raw[key] = value;
+    if (flags.tags !== undefined) raw.tags = csv(flags.tags);
+    if (flags.source_refs !== undefined) raw.sourceRefs = csv(flags.source_refs);
+    if (flags.tests !== undefined) raw.tests = csv(flags.tests);
+    if (flags.evidence_refs !== undefined) raw.evidenceRefs = csv(flags.evidence_refs);
+    if (flags.tenant !== undefined) raw.tenantId = flags.tenant;
+    if (raw.proposedBy === undefined) raw.proposedBy = flags.actor ?? "cli";
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const proposed = await store.proposeCapabilityCandidate(raw);
+      out({ ok: true, schema: "harness-layer-cli/1", ...proposed });
+      return 0;
+    });
+  }
+  if (sub === "promote") {
+    const id = flags.id ?? flags.candidate;
+    if (!id) throw Object.assign(new Error("capability promote 需要 --id <cand:id>"), { code: "USAGE" });
+    let patch = flags.file ? readJsonFile(flags.file) : {};
+    if (!patch || typeof patch !== "object") patch = {};
+    for (const [key, value] of [
+      ["capabilityId", flags.capability_id ?? flags.capability], ["kind", flags.kind], ["name", flags.name],
+      ["contract", flags.contract], ["owner", flags.owner], ["version", flags.version],
+    ]) if (value !== undefined) patch[key] = value;
+    if (flags.tags !== undefined) patch.tags = csv(flags.tags);
+    if (flags.source_refs !== undefined) patch.sourceRefs = csv(flags.source_refs);
+    if (flags.tests !== undefined) patch.tests = csv(flags.tests);
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const promoted = await store.promoteCapabilityCandidate(id, patch, { actor: flags.actor ?? "cli" });
+      out({ ok: true, schema: "harness-layer-cli/1", ...promoted });
+      return 0;
+    });
+  }
+  if (sub === "reject") {
+    const id = flags.id ?? flags.candidate;
+    if (!id) throw Object.assign(new Error("capability reject 需要 --id <cand:id>"), { code: "USAGE" });
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const candidate = await store.rejectCapabilityCandidate(id, { reason: flags.reason ?? flags.note ?? "rejected", actor: flags.actor ?? "cli" });
+      out({ ok: true, schema: "harness-layer-cli/1", candidate });
+      return 0;
+    });
   }
   throw Object.assign(new Error(`未知 capability 子命令：${sub}`), { code: "USAGE" });
 }

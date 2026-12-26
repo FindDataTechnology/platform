@@ -1,0 +1,66 @@
+schema: harness-contract/1
+stories:
+- us-collab-capability-precipitation
+capabilities:
+- id: cap.capability-candidate-core
+  mode: new
+  ref: lib/capability-precipitation.js
+  tests:
+  - test/capability-precipitation.test.mjs
+- id: cap.capability-candidate-store
+  mode: new
+  ref: lib/harness-layer-store.js#harness_capability_candidates
+  tests:
+  - test/capability-precipitation-pg.test.mjs
+- id: cap.capability-candidate-runtime-hook
+  mode: new
+  ref: facet/cli/work-session.mjs#collectRuntimeCapabilityCandidates + lib/capability-precipitation.js
+  tests:
+  - test/capability-precipitation-pg.test.mjs
+- id: cap.capability-candidate-surface
+  mode: new
+  ref: facet/harness-routes.js + facet/cli/spec-commands.mjs + facet/web/public/observability.html
+  tests:
+  - test/capability-precipitation-pg.test.mjs
+  - facet/observability-html.test.mjs
+  - test/harness-spec-cli.test.mjs
+legacy:
+- id: legacy-capability-ledger
+  path: lib/capability-ledger.js
+  adapter: 保留既有 normalizeCapability/复用事件/排序/审计；候选晋升复用同一 normalizeCapability ready 校验，不新增第二套 ready 规则
+  characterization: test/capability-ledger.test.mjs
+- id: legacy-harness-layer-store
+  path: lib/harness-layer-store.js
+  adapter: 既有能力账本/记忆/交互/运行审计表与查询行为不变；只新增 harness_capability_candidates 与候选方法
+  characterization: test/harness-layer-store-pg.test.mjs
+- id: legacy-work-session-runtime-audit
+  path: facet/cli/work-session.mjs
+  adapter: 既有 runtimeAssembly/检查点/幂等/租约/fork 行为不变；候选沉淀只在成功回合生效且失败不阻断成功结果，摘要写入 runtimeAudit/execution metadata/checkpoint state
+  characterization: test/runtime-closure-pg.test.mjs
+- id: legacy-harness-routes
+  path: facet/harness-routes.js
+  adapter: 既有 /api/harness/* 路由与错误语义不变；只追加 capability-candidates 路由与 overview.capabilityCandidates
+  characterization: test/harness-runtime-pg.test.mjs
+- id: legacy-spec-cli
+  path: facet/cli/spec-commands.mjs
+  adapter: 既有 capability list/register/reuse/audit 子命令输出兼容；只追加 candidates/candidate/propose/promote/reject
+  characterization: test/harness-spec-cli.test.mjs
+- id: legacy-observability-harness
+  path: facet/web/public/observability.html
+  adapter: 保留既有 #harness-layer 面板与读失败显式报错，只追加能力候选 pill/卡片/表格与无数据降级
+  characterization: facet/observability-html.test.mjs
+boundaries_acknowledged: true
+invariants:
+- id: inv-candidate-never-auto-ready
+  text: 自动沉淀与 HTTP/CLI propose 只能创建/更新 proposed 候选，禁止直接写 ready；promote 必须经过 contract/tests/sourceRefs 校验（缺失返回 CAPABILITY_*_MISSING），被拒/已晋升候选不得被误晋升或误拒绝
+  verified_by: test/capability-precipitation.test.mjs + test/capability-precipitation-pg.test.mjs
+- id: inv-candidate-dedupe-and-reuse-first
+  text: 同一 tenant+project+kind+name 的候选必须幂等合并并累积去重后的 evidenceRefs，不新增第二行；判重必须在同租户 ready 账本输出 ledgerMatches 与 reuse/merge/adopt 建议
+  verified_by: test/capability-precipitation.test.mjs + test/capability-precipitation-pg.test.mjs
+- id: inv-candidate-evidence-trail
+  text: 运行时自动沉淀的每个候选必须可追溯到 runtime-turn:<turnKey> 与 runtime-assembly:<assemblyId>（以及可选 changeId/taskId/sessionId），候选与晋升能力 metadata 保留 candidateId 与 evidenceRefs
+  verified_by: test/capability-precipitation-pg.test.mjs
+- id: inv-candidate-tenant-isolation
+  text: 候选读写/晋升/拒绝按 tenant/project 隔离，未认证 401、跨租户 403；PG 不可用时显式报错，不静默返回空结果冒充 0
+  verified_by: test/capability-precipitation-pg.test.mjs
+non_goals_acknowledged: true
