@@ -16,6 +16,8 @@
 // is called in-process because it is a pure read function shared with the board.
 
 import { execFile } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { buildStewardDutyOverview, dutyReportDir } from "../../lib/steward-duty-overview.js";
@@ -262,6 +264,222 @@ function cliTool({ name, title, description, inputSchema, readOnly = true, argv 
       const callArgs = argv(clean);
       const invoke = ctx.cliRunner ?? runFacetCli;
       return invoke(callArgs, ctx);
+    },
+  };
+}
+
+// ── Write tools: confirm + idempotency + audit receipt ─────────────────────────
+// State-changing Core tools share one wrapper:
+//   · confirm:true is mandatory (dryRun:true gives a no-write preview instead);
+//   · every executed write appends a local audit line (0600) and returns a receipt;
+//   · the same idempotencyKey with the same args replays the cached result without
+//     calling the CLI again; a different payload under the same key is refused;
+//   · without an explicit key, an automatic 10-minute retry key keeps rapid
+//     duplicate calls idempotent while still allowing the same action later.
+// The derived CLI families remain the single source of truth for semantics.
+const WRITE_COMMON_PROPS = {
+  confirm: B("Must be true to execute this state-changing write. Ask the user to confirm the target/action first; dryRun:true previews without writing."),
+  dryRun: B("Preview validation and the CLI argv without writing or recording a receipt."),
+  idempotencyKey: S("Optional retry key (max 200 chars). Replaying the same key + args returns the cached receipt; reusing a key with different args is refused."),
+};
+const WRITE_AUTO_IDEMPOTENCY_MS = 10 * 60 * 1000;
+const WRITE_RECEIPT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+
+function stableStringify(value) {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.keys(value).sort().map((k) => `${JSON.stringify(k)}:${stableStringify(value[k])}`).join(",")}}`;
+  }
+  return JSON.stringify(value === undefined ? null : value);
+}
+
+function sha256(text) {
+  return createHash("sha256").update(String(text)).digest("hex");
+}
+
+function coreReceiptPaths(env, home) {
+  const dir = path.join(home || os.homedir(), ".facet", "core");
+  return { dir, auditPath: path.join(dir, "audit.jsonl"), receiptsPath: path.join(dir, "receipts.json") };
+}
+
+function readReceiptIndex(file) {
+  try {
+    const doc = JSON.parse(fs.readFileSync(file, "utf8"));
+    const receipts = doc?.receipts && typeof doc.receipts === "object" && !Array.isArray(doc.receipts) ? doc.receipts : {};
+    const out = {};
+    const now = Date.now();
+    for (const [key, row] of Object.entries(receipts)) {
+      if (!row || typeof row !== "object") continue;
+      const at = Date.parse(row.at ?? "");
+      if (Number.isFinite(at) && now - at > WRITE_RECEIPT_RETENTION_MS) continue;
+      out[key] = row;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function writeJsonAtomic(file, value) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 2) + "\n", { encoding: "utf8", mode: 0o600 });
+  fs.chmodSync(tmp, 0o600);
+  fs.renameSync(tmp, file);
+}
+
+function appendAuditLine(file, row) {
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.appendFileSync(file, JSON.stringify(row) + "\n", { encoding: "utf8", mode: 0o600 });
+    try { fs.chmodSync(file, 0o600); } catch { /* best-effort */ }
+  } catch { /* audit failure must not mask the write result; receipt still returned */ }
+}
+
+function writeTool({ name, title, description, inputSchema, action, targetId, buildArgv, destructive = false }) {
+  return {
+    name,
+    title,
+    description,
+    inputSchema,
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: destructive,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    async run(args, ctx = {}) {
+      const clean = checkObject(args);
+      rejectUnknown(clean, Object.keys(inputSchema.properties || {}));
+      const confirm = boolArg(clean, "confirm");
+      const dryRun = boolArg(clean, "dryRun");
+      const idempotencyKey = strArg(clean, "idempotencyKey", { max: 200 });
+      const act = action(clean);
+      const tid = targetId(clean);
+      const argv = buildArgv(clean, act);
+      if (dryRun) {
+        return {
+          ok: true,
+          data: {
+            schema: "facet-core-write-preview/1",
+            tool: name,
+            action: act,
+            targetId: tid,
+            argvPreview: ["facet", ...argv],
+            writes: true,
+            confirmationRequired: true,
+          },
+        };
+      }
+      if (confirm !== true) {
+        return {
+          ok: false,
+          error: {
+            code: "CONFIRMATION_REQUIRED",
+            message: `${name} changes shared state (${act} on '${tid}'). Confirm with the user first, then retry with confirm:true.`,
+            details: { tool: name, action: act, targetId: tid },
+          },
+        };
+      }
+      const env = ctx.env ?? process.env;
+      const home = ctx.home ?? os.homedir();
+      const paths = coreReceiptPaths(env, home);
+      const mutationArgs = { ...clean };
+      delete mutationArgs.confirm;
+      delete mutationArgs.dryRun;
+      delete mutationArgs.idempotencyKey;
+      const argsDigest = sha256(stableStringify(mutationArgs));
+      const explicitKey = idempotencyKey || null;
+      const storeKey = explicitKey || `auto:${sha256(stableStringify({ tool: name, action: act, targetId: tid, argsDigest }))}`;
+      const index = readReceiptIndex(paths.receiptsPath);
+      const prior = index[storeKey];
+      if (prior && prior.tool === name && prior.argsDigest === argsDigest && prior.result && prior.receipt) {
+        const ageMs = Date.now() - Date.parse(prior.at ?? "");
+        const fresh = explicitKey ? true : Number.isFinite(ageMs) && ageMs < WRITE_AUTO_IDEMPOTENCY_MS;
+        if (fresh) {
+          const replayReceipt = { ...prior.receipt, idempotent: true, originalReceiptId: prior.receipt.id };
+          appendAuditLine(paths.auditPath, {
+            schema: "facet-core-audit/1",
+            ...replayReceipt,
+            ok: true,
+            idempotent: true,
+            replayAt: new Date().toISOString(),
+          });
+          return {
+            ok: true,
+            data: {
+              schema: "facet-core-write-result/1",
+              action: act,
+              targetId: tid,
+              result: prior.result,
+              receipt: replayReceipt,
+            },
+          };
+        }
+      }
+      if (prior && explicitKey && (prior.tool !== name || prior.argsDigest !== argsDigest)) {
+        return {
+          ok: false,
+          error: {
+            code: "IDEMPOTENCY_KEY_CONFLICT",
+            message: `idempotencyKey '${explicitKey}' was already used for a different Core write`,
+            details: {
+              tool: prior.tool,
+              action: prior.receipt?.action ?? null,
+              targetId: prior.receipt?.targetId ?? null,
+            },
+          },
+        };
+      }
+      const invoke = ctx.cliRunner ?? runFacetCli;
+      let res;
+      try {
+        res = await invoke(argv, ctx);
+      } catch (err) {
+        res = { ok: false, error: { code: "CORE_WRITE_FAILED", message: String(err?.message ?? err) } };
+      }
+      const at = new Date().toISOString();
+      const receipt = {
+        id: `fcr_${randomUUID().replace(/-/g, "").slice(0, 12)}`,
+        at,
+        tool: name,
+        action: act,
+        targetId: tid,
+        ...(explicitKey ? { idempotencyKey: explicitKey } : {}),
+        argsDigest,
+        confirmed: true,
+      };
+      if (!res || res.ok !== true) {
+        const error = res?.error && typeof res.error === "object"
+          ? res.error
+          : { code: "CORE_WRITE_FAILED", message: "Core write CLI failed" };
+        const failReceipt = { ...receipt, ok: false, errorCode: error.code ?? "CORE_WRITE_FAILED" };
+        appendAuditLine(paths.auditPath, { schema: "facet-core-audit/1", ...failReceipt });
+        return {
+          ok: false,
+          error: {
+            code: error.code ?? "CORE_WRITE_FAILED",
+            message: error.message ?? "Core write CLI failed",
+            details: { ...(error.details && typeof error.details === "object" ? error.details : {}), receipt: failReceipt },
+          },
+        };
+      }
+      const resultData = res.data;
+      index[storeKey] = { tool: name, argsDigest, at, result: resultData, receipt };
+      try {
+        writeJsonAtomic(paths.receiptsPath, { schema: "facet-core-receipts/1", receipts: index });
+      } catch { /* idempotency cache is best-effort; the write itself succeeded */ }
+      appendAuditLine(paths.auditPath, { schema: "facet-core-audit/1", ...receipt, ok: true });
+      return {
+        ok: true,
+        data: {
+          schema: "facet-core-write-result/1",
+          action: act,
+          targetId: tid,
+          result: resultData,
+          receipt: { ...receipt, ok: true },
+        },
+      };
     },
   };
 }
@@ -573,6 +791,105 @@ export const CORE_TOOLS = [
       pushFlag(argv, "--q", strArg(args, "q", { max: 500 }));
       pushFlag(argv, "--actor", strArg(args, "actor", { max: 240 }));
       pushFlag(argv, "--limit", intArg(args, "limit", { min: 1, max: 200 }));
+      return argv;
+    },
+  }),
+
+  writeTool({
+    name: "facet_core_attention_decide",
+    title: "Decide an attention item",
+    description: "Approve, reject, or assign a collaboration attention/approval item (same store as `facet attention`). State-changing: requires confirm:true; returns an audit receipt and supports idempotencyKey.",
+    inputSchema: obj({
+      id: S("Attention item id."),
+      action: S("Decision action.", { enum: ["approve", "reject", "assign"] }),
+      actor: S("Actor id deciding the item."),
+      assignee: S("Assignee id (required when action=assign)."),
+      reason: S("Decision reason / note.", { maxLength: 2000 }),
+      ...WRITE_COMMON_PROPS,
+    }, ["id", "action", "actor"]),
+    action(args) {
+      return enumArg(args, "action", ["approve", "reject", "assign"], { required: true });
+    },
+    targetId(args) {
+      return idArg(args, "id");
+    },
+    buildArgv(args, act) {
+      const argv = [
+        "attention", act,
+        "--id", idArg(args, "id"),
+        "--actor", strArg(args, "actor", { required: true, max: 240 }),
+        "--json",
+      ];
+      pushFlag(argv, "--reason", strArg(args, "reason", { max: 2000, empty: true }));
+      const assignee = strArg(args, "assignee", { max: 240 });
+      if (act === "assign") {
+        if (!assignee) throw argError("assignee is required when action=assign");
+        argv.push("--assignee", assignee);
+      } else if (assignee) {
+        throw argError("assignee is only valid when action=assign");
+      }
+      return argv;
+    },
+  }),
+
+  writeTool({
+    name: "facet_core_goal_update",
+    title: "Update a Goal Loop goal",
+    description: "Advance a Goal Loop goal state: pause, resume, record a convergence/CI event, or tick one step (same store as `facet goal`). State-changing: requires confirm:true; returns an audit receipt and supports idempotencyKey.",
+    inputSchema: obj({
+      goalId: S("Goal id."),
+      action: S("State advance action.", { enum: ["pause", "resume", "event", "tick"] }),
+      eventType: S("Event type (required when action=event).", { enum: ["local_attempt_failed", "local_green", "ci_red", "ci_green", "abandon", "pause"] }),
+      note: S("Optional note for pause/event.", { maxLength: 2000 }),
+      ...WRITE_COMMON_PROPS,
+    }, ["goalId", "action"]),
+    action(args) {
+      return enumArg(args, "action", ["pause", "resume", "event", "tick"], { required: true });
+    },
+    targetId(args) {
+      return idArg(args, "goalId");
+    },
+    buildArgv(args, act) {
+      const goalId = idArg(args, "goalId");
+      const note = strArg(args, "note", { max: 2000, empty: true });
+      const eventType = enumArg(args, "eventType", ["local_attempt_failed", "local_green", "ci_red", "ci_green", "abandon", "pause"]);
+      if (act === "event") {
+        if (!eventType) throw argError("eventType is required when action=event");
+        const argv = ["goal", "event", "--goal", goalId, "--type", eventType, "--json"];
+        pushFlag(argv, "--note", note);
+        return argv;
+      }
+      if (eventType) throw argError("eventType is only valid when action=event");
+      if (act === "pause") {
+        const argv = ["goal", "pause", "--goal", goalId, "--json"];
+        pushFlag(argv, "--note", note);
+        return argv;
+      }
+      if (note) throw argError("note is only valid for pause/event");
+      return ["goal", act, "--goal", goalId, "--json"];
+    },
+  }),
+
+  writeTool({
+    name: "facet_core_work_update",
+    title: "Adjust a work card",
+    description: "Pause, resume, or cancel a work scheduling card in a Facet work space (same ledger as `facet work`). State-changing: requires confirm:true; returns an audit receipt and supports idempotencyKey. `cancel` is terminal.",
+    destructive: true,
+    inputSchema: obj({
+      id: S("Work task id."),
+      action: S("Card adjustment.", { enum: ["pause", "resume", "cancel"] }),
+      ...WORK_COMMON_PROPS,
+      ...WRITE_COMMON_PROPS,
+    }, ["id", "action"]),
+    action(args) {
+      return enumArg(args, "action", ["pause", "resume", "cancel"], { required: true });
+    },
+    targetId(args) {
+      return idArg(args, "id");
+    },
+    buildArgv(args, act) {
+      const argv = ["work", act, idArg(args, "id"), "--json"];
+      workCommonArgs(args, argv);
       return argv;
     },
   }),
