@@ -106,6 +106,14 @@ jobs:
           # finddatatechnology packages are listed from core's own imports —
           # a missing link surfaces as Metro "Unable to resolve module" inside
           # gradle's bundling step (measured 2026-12-14: fd-conversation-kit).
+          # Root `npm ci` runs postinstall-web.js, which replaces
+          # packages/core/node_modules with a symlink onto web/node_modules.
+          # mkdir -p follows that symlink and the ln below then lands inside
+          # web/node_modules/zustand — core ends up on web's zustand + web's
+          # React, a SECOND React copy in the app bundle (null hooks
+          # dispatcher: "Cannot read property 'useCallback' of null" on iOS,
+          # run 51938059555). Drop any existing link and make a real directory.
+          rm -rf packages/core/node_modules
           mkdir -p packages/core/node_modules
           ln -sfn ../../../app/node_modules/zustand packages/core/node_modules/zustand
           ln -sfn ../../../app/node_modules/@finddatatechnology packages/core/node_modules/@finddatatechnology
@@ -146,6 +154,14 @@ jobs:
           # @platform/core resolves its runtime deps through
           # packages/core/node_modules (the consumer provides them). CI only
           # installs app/, so link app's copies into core's lookup path.
+          # Root `npm ci` runs postinstall-web.js, which replaces
+          # packages/core/node_modules with a symlink onto web/node_modules.
+          # mkdir -p follows that symlink and the ln below then lands inside
+          # web/node_modules/zustand — core ends up on web's zustand + web's
+          # React, a SECOND React copy in the app bundle (null hooks
+          # dispatcher: "Cannot read property 'useCallback' of null" on iOS,
+          # run 51938059555). Drop any existing link and make a real directory.
+          rm -rf packages/core/node_modules
           mkdir -p packages/core/node_modules
           ln -sfn ../../../app/node_modules/zustand packages/core/node_modules/zustand
           ln -sfn ../../../app/node_modules/@finddatatechnology packages/core/node_modules/@finddatatechnology
@@ -460,6 +476,14 @@ jobs:
           # finddatatechnology packages are listed from core's own imports —
           # a missing link surfaces as Metro "Unable to resolve module" inside
           # gradle's bundling step (measured 2026-12-14: fd-conversation-kit).
+          # Root `npm ci` runs postinstall-web.js, which replaces
+          # packages/core/node_modules with a symlink onto web/node_modules.
+          # mkdir -p follows that symlink and the ln below then lands inside
+          # web/node_modules/zustand — core ends up on web's zustand + web's
+          # React, a SECOND React copy in the app bundle (null hooks
+          # dispatcher: "Cannot read property 'useCallback' of null" on iOS,
+          # run 51938059555). Drop any existing link and make a real directory.
+          rm -rf packages/core/node_modules
           mkdir -p packages/core/node_modules
           ln -sfn ../../../app/node_modules/zustand packages/core/node_modules/zustand
           ln -sfn ../../../app/node_modules/@finddatatechnology packages/core/node_modules/@finddatatechnology
