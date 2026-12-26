@@ -1,0 +1,63 @@
+# 机器可读任务计划 —— tasks.md 是人读投影；本轮无 token 不开波次，由 MainAgent 走 Tide 特殊流程自实现自验。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-collab-memory
+    files:
+      - lib/collab-memory.js
+      - lib/collab-memory-store.js
+      - lib/collab-memory-adapters.js
+      - lib/collab-memory-service.js
+    acceptance:
+      - id: memory-core-pg-green
+        kind: command-succeeds
+        command: TIDE_ALLOW_PG_IN_TESTS=1 node --test test/collab-memory-core.test.mjs test/collab-memory-pg.test.mjs
+    cls: codeable
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-collab-memory
+    files:
+      - facet/collab-memory-routes.js
+      - facet/cli/collab-memory-commands.mjs
+      - facet/index.js
+      - facet/cli/facet.js
+      - facet/narrative-routes.js
+      - lib/work-narrative-context.js
+      - facet/web/public/work-narratives.html
+    acceptance:
+      - id: memory-routes-consumers-green
+        kind: command-succeeds
+        command: node --test facet/collab-memory-routes.test.mjs test/collab-memory-consumers.test.mjs facet/work-narrative-routes.test.mjs test/work-narrative-context.test.mjs
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: facet-collab-memory
+    files:
+      - product-blueprints/long-term-collaboration.yaml
+      - docs/work-narrative.md
+      - docs/long-term-collaboration-metrics.md
+      - docs/long-term-collaboration-metrics.yaml
+      - openspec/changes/facet-collab-memory/specs/collab-memory/spec.md
+      - openspec/changes/facet-collab-memory/specs/work-narrative/spec.md
+    acceptance:
+      - id: blueprint-and-change-valid
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs product-blueprints/long-term-collaboration.yaml --strict && openspec validate facet-collab-memory --strict
+    cls: codeable
+  - id: "3.2"
+    kind: verify
+    role: tide-verifier
+    change: facet-collab-memory
+    files:
+      - facet/web/public/work-narratives.html
+      - facet/collab-memory-routes.js
+      - facet/narrative-routes.js
+      - lib/collab-memory-adapters.js
+    acceptance:
+      - id: runtime-surface-checked
+        kind: manual-evidence
+        description: 同步运行树并重启 broker 后核对真实 PG + fd-memory 的写回幂等/修订 supersede/失败重试/跨租户隔离/degraded-unavailable/检索审计/context pack 与看板截图
+    cls: environment

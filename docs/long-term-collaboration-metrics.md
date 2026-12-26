@@ -1,6 +1,6 @@
 # 长期协作层监控指标（Long-Term Collaboration Metrics）
 
-> 版本：`metricSchemaVersion: 1`（2026-12-26）  
+> 版本：`metricSchemaVersion: 1`（指标目录 version 3，2026-12-26）  
 > 机器可读目录：`docs/long-term-collaboration-metrics.yaml`（`schema: collab-metric-catalog/v1`）  
 > 对应蓝图：`product-blueprints/long-term-collaboration.yaml`
 
@@ -66,10 +66,10 @@
 
 | 指标 ID | 定义 / 分子分母 | 窗口 | 数据源 | 状态 |
 | --- | --- | --- | --- | --- |
-| `memory_writeback_coverage_rate` | 已成功回写永忆（fd-memory）或文档库的合格 digest/决策数 ÷ 全部合格 digest/决策数 | 7 天 | `work_narrative_digests`、writeback 日志、永忆/文档库回执 | planned |
-| `memory_reuse_rate` | 至少引用 1 条永忆/知识库条目的 context pack 数 ÷ 全部已加载 context pack 数 | 14 天 | context pack 引用、记忆/知识检索日志 | planned |
-| `knowledge_citation_valid_rate` | 抽检中可解析、权限合法且未失效的引用数 ÷ 抽检引用总数 | 7 天 | 引用解析探针、永忆/文档库 | planned |
-| `memory_writeback_failure_rate` | 回写失败 job 数 ÷ 回写 job 总数 | 24 小时 | writeback 日志 | planned |
+| `memory_writeback_coverage_rate` | 已成功回写永忆（fd-memory）或文档库的合格 digest/决策数 ÷ 全部合格 digest/决策数 | 7 天 | `work_narrative_digests`、`collab_memory_jobs`/`collab_memory_entries`、永忆/文档库回执 | partial（O6 已落回写账本与 provenance；跨窗口快照待 O7） |
+| `memory_reuse_rate` | 至少引用 1 条永忆/知识库条目的 context pack 数 ÷ 全部已加载 context pack 数 | 14 天 | context pack 引用、`collab_memory_retrievals` | partial（O6 已记录检索引用与审计；context pack 加载全量分母待 O7） |
+| `knowledge_citation_valid_rate` | 抽检中可解析、权限合法且未失效的引用数 ÷ 抽检引用总数 | 7 天 | 引用解析探针、`collab_memory_entries`、永忆/文档库 | partial（O6 已提供稳定引用与租户过滤；自动抽检探针待 O7） |
+| `memory_writeback_failure_rate` | 回写失败 job 数 ÷ 回写 job 总数 | 24 小时 | `collab_memory_jobs`（`status=failed`） | partial（O6 已持久化失败 job 与重试；自动窗口快照待 O7） |
 
 ### 3.3 决策与审批（Decisions）
 
@@ -200,3 +200,12 @@
 - 通知/摘要：`GET /api/collab/profiles/digest` 输出 profile 对应的 channels/cadence/quietHours/摘要窗口与确定性文本，`noise_ratio` 仍需显式通知反馈事件（保持 planned）。
 - 世代/profile 对比基线：`GET /api/collab/profiles/diff?left=<id>@vN&right=<id>@vM` 给出配置差异路径，结合 O7 的 cohort 快照可比较改版前后体验/噪音指标。
 - 验收：同一份叙事数据在两个 profile（如 `ops-concise` 与 `exec-weekly`）下看板密度/布局/默认筛选/可见字段/语言不同而叙事数据不变；context pack tokenBudget/language、attention SLA、摘要与审计均记录生效 profile；非法配置按字段拒收且旧版本保持 active。
+
+
+## 10. O6 长期记忆与知识库观测补充（2026-12-26，change `facet-collab-memory`）
+
+- 账本真源（共享 5432 facet 库）：`collab_memory_jobs`（每个 `(tenant_id, digest_id, target)` 一行，记录 `status pending|succeeded|failed`、`attempts`、`last_error`、`superseded` digest 列表与不可变 `content_hash`）、`collab_memory_entries`（仅在适配器成功后写入 active 条目；内容修订按 `status=superseded` + `superseded_by_digest_id` 关联旧页，永不删除）、`collab_memory_retrievals`（每次 context pack / search 检索的租户、actor、profile、query、`status ok|degraded|unavailable`、来源健康与返回引用审计）。
+- 指标补充口径：`memory_writeback_coverage_rate` 的分母来自既有 `work_narrative_digests` 等合格 digest/决策，分子可结合 `collab_memory_jobs` 与 `collab_memory_entries`；`memory_reuse_rate` 可直接统计 `collab_memory_retrievals.memory_refs/knowledge_refs` 非空比例（context pack 全量访问分母待 O7 补齐）；`memory_writeback_failure_rate` 可直接由 `collab_memory_jobs.status='failed'` ÷ 总 job 数计算；`knowledge_citation_valid_rate` 引用稳定形如 `memory:collab:<tenant>:<digestId>` / `knowledge:collab:<tenant>:<digestId>`，租户过滤在 SQL 层强制 `tenant_id`（跨租户测试为护栏）。
+- 可观测入口：`GET /api/collab/memory/stats`（entries active/superseded、jobs succeeded/failed/pending、retrievals ok/degraded/unavailable）、`/api/collab/memory/retrievals`、`/api/collab/memory/writebacks`、`/api/collab/memory/search`、`/api/collab/memory/writeback|retry`；CLI `facet collab-memory <writeback|retry|search|list|retrievals|stats>`；`/work-narratives` 详情展示「长期记忆与知识引用」面板（ok/degraded/unavailable 徽标、来源健康、引用 provenance、审计状态）与摘要「回写记忆/文档库」按钮。
+- 降级语义：适配器不可用或超时不得伪造记忆/知识引用；无本地索引且适配器不可用返回 `status=unavailable`、`available=false`；有本租户已索引引用但适配器异常返回 `status=degraded` 并标明来源状态/原因，且仍写入检索审计。检索 `audit.audited=true` 与 `retrievalId` 可在 `/api/collab/memory/retrievals` 核对。
+- 验收：同一 digestId 连续回写两次仅一条 active 记录且不重复调用适配器；修改内容生成新 digestId 时旧条目标记 superseded 不删除；适配器失败返回 failed/retriable 且重试只补失败 target；两租户共享同一 narrativeId 检索互不泄露且 context pack 带稳定引用与来源；以上均有核心/PG/路由/消费面测试与真实运行面证据。

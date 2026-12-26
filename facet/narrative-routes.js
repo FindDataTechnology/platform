@@ -20,6 +20,8 @@ import {
   WorkNarrativeError,
 } from "../lib/work-narrative.js";
 import { createWorkNarrativeStore } from "../lib/work-narrative-store.js";
+import { createCollabMemoryStore } from "../lib/collab-memory-store.js";
+import { createCollabMemoryAdapters } from "../lib/collab-memory-adapters.js";
 import { createCollabStandardsStore } from "../lib/collab-standards-store.js";
 import { createCollabProfilesStore } from "../lib/collab-profiles-store.js";
 import { profileDescriptorMeta, systemDefaultResolvedProfile } from "../lib/collab-profiles.js";
@@ -39,7 +41,7 @@ const CORS_HEADERS = {
 
 function errorStatus(err) {
   if (err?.code === "WORK_NARRATIVE_NOT_FOUND") return 404;
-  if (err?.code === "WORK_NARRATIVE_PG_REQUIRED" || err?.code === "WORK_NARRATIVE_TOPIC_PG_REQUIRED" || err?.code === "COLLAB_PROFILE_PG_REQUIRED") return 503;
+  if (err?.code === "WORK_NARRATIVE_PG_REQUIRED" || err?.code === "WORK_NARRATIVE_TOPIC_PG_REQUIRED" || err?.code === "COLLAB_PROFILE_PG_REQUIRED" || err?.code === "COLLAB_MEMORY_PG_REQUIRED") return 503;
   if (err?.code === "COLLAB_PROFILE_CROSS_TENANT" || err?.code === "COLLAB_PROFILE_FORBIDDEN") return 403;
   if (err?.code === "WORK_NARRATIVE_INVALID" || err?.code === "COLLAB_PROFILE_INVALID") return 400;
   return 500;
@@ -99,6 +101,8 @@ export function registerWorkNarrativeRoutes(
     createStore = () => createWorkNarrativeStore({ env: process.env }),
     createStandardsStore = () => createCollabStandardsStore({ env: process.env }),
     createProfilesStore = () => createCollabProfilesStore({ env: process.env }),
+    createMemoryStore = null,
+    createMemoryAdapters = null,
     syncFn = syncWorkNarratives,
     env = process.env,
     now = () => Date.now(),
@@ -141,6 +145,9 @@ export function registerWorkNarrativeRoutes(
     }
     return user;
   };
+
+  const memoryStoreFactory = createMemoryStore ?? (() => createCollabMemoryStore({ env }));
+  const memoryAdaptersFactory = createMemoryAdapters ?? (() => createCollabMemoryAdapters({ env }));
 
   async function resolveRequestProfile(user, query = {}) {
     const read = (snake, camel) => query?.[camel] ?? query?.[snake] ?? null;
@@ -441,12 +448,19 @@ export function registerWorkNarrativeRoutes(
       const resolvedProfile = await resolveRequestProfile(user, req.query);
       const payload = await withStore(async (store) => {
         let standardsStore = null;
+        let memoryStore = null;
         try {
           standardsStore = createStandardsStore();
         } catch {
           standardsStore = null;
         }
         try {
+          memoryStore = memoryStoreFactory();
+        } catch {
+          memoryStore = null;
+        }
+        try {
+          const withMemory = !["0", "false", "no"].includes(String(req.query?.memory ?? "").toLowerCase());
           return await loadNarrativeContext({
             store,
             standardsStore,
@@ -460,10 +474,19 @@ export function registerWorkNarrativeRoutes(
             profileFallback: resolvedProfile.profileFallback,
             profileConfig: resolvedProfile.config ?? null,
             language: resolvedProfile.config?.context?.language ?? null,
+            withMemoryRetrieval: withMemory,
+            memoryStore,
+            memoryAdapters: memoryAdaptersFactory(),
+            memoryActor: user.email ?? user.id ?? null,
+            memoryProfileId: resolvedProfile.profileId,
+            memoryProfileVersion: resolvedProfile.profileVersion,
           });
         } finally {
           try {
             await standardsStore?.close?.();
+          } catch { /* best-effort close */ }
+          try {
+            await memoryStore?.close?.();
           } catch { /* best-effort close */ }
         }
       });
@@ -479,6 +502,7 @@ export function registerWorkNarrativeRoutes(
         context: payload.pack,
         markdown: payload.markdown,
         profile: profileDescriptorMeta(resolvedProfile),
+        ...(payload.memoryAudit ? { memoryAudit: payload.memoryAudit } : {}),
       });
     } catch (err) {
       sendError(res, err);
