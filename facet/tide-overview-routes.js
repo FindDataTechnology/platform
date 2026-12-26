@@ -34,6 +34,7 @@ import {
   validateCustomerView,
   validateVerifyEvidenceBundle,
   verifyBundleIntegrity,
+  verifyEvidenceProvenance,
 } from "../packages/facet-runtime/src/index.js";
 import {
   compactRuntimeResponse,
@@ -569,6 +570,10 @@ export function registerTideOverviewRoutes(app, {
     if (!integrity.ok) {
       return { status: 409, error: { reason: "artifact_integrity_failed", details: integrity.errors.slice(0, 20) } };
     }
+    const provenance = verifyEvidenceProvenance({ bundle, bundleAbs: abs });
+    if (!provenance.ok) {
+      return { status: 409, error: { reason: "evidence_provenance_failed", details: provenance.errors.slice(0, 20) } };
+    }
     if (bundle.customerView?.visible !== true) {
       return { status: 404, error: { reason: "customer_view_unavailable" } };
     }
@@ -683,6 +688,9 @@ export function registerTideOverviewRoutes(app, {
   //   2. manifest must pass validateVerifyEvidenceBundle (422 otherwise);
   //   3. every artifact is re-hashed under the bundle's own directory, so an
   //      altered/missing/path-escaping file is 409, not a broken screenshot;
+  //   3b. CI/provenance receipts are re-verified: a CI bundle without
+  //      import-receipt.json, or whose bundle.json/snapshots/raw inventory no
+  //      longer match, is 409 evidence_provenance_failed;
   //   4. customerView.visible must be true (404 if the verifier kept it
   //      internal);
   //   5. only scenarios in customerView.scenarioIds and artifacts with

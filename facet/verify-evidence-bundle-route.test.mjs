@@ -9,7 +9,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import express from "express";
-import { buildBundleFromSpec, VERIFY_EVIDENCE_SPEC_SCHEMA } from "../lib/verify-evidence-bundle.js";
+import { buildBundleFromSpec, sha256Hex, VERIFY_EVIDENCE_SPEC_SCHEMA } from "../lib/verify-evidence-bundle.js";
+import { mapRawEvidenceToBundle } from "../lib/verify-evidence-map.js";
 import { registerTideOverviewRoutes } from "./tide-overview-routes.js";
 
 const PNG_1PX = Buffer.from(
@@ -72,6 +73,88 @@ function buildDemo(dir, outName = "bundles/demo") {
   const out = path.join(dir, outName);
   buildBundleFromSpec({ specPath: makeSpec(dir), outDir: out });
   return { out, relBundle: `${outName}/bundle.json` };
+}
+
+function buildMappedDemo(dir) {
+  const changeId = "change-route-mapped";
+  const commit = "b54cdb4d4d";
+  const rawDir = path.join(dir, "raw-import");
+  const filesDir = path.join(rawDir, "files");
+  mkdirSync(filesDir, { recursive: true });
+  writeFileSync(path.join(filesDir, "shot.png"), PNG_1PX);
+  const rawReceipt = {
+    schema: "ci-evidence-raw-import/1",
+    kind: "raw",
+    importedAt: "2026-12-26T09:44:00.000Z",
+    changeId,
+    commit,
+    rawRoot: "files",
+    source: {
+      provider: "github",
+      repository: "o/r",
+      runId: "51929741413",
+      runUrl: "https://github.com/o/r/actions/runs/51929741413",
+      workflowName: "ci-raw-evidence-smoke",
+      workflowPath: ".github/workflows/ci-raw-evidence-smoke.yml",
+      event: "push",
+      headSha: commit,
+      headBranch: "ci-raw-evidence-smoke",
+      testedCommits: [commit],
+      runStartedAt: "2026-12-26T09:42:21Z",
+      runUpdatedAt: "2026-12-26T09:43:04Z",
+      artifact: {
+        id: "1",
+        name: "ci-evidence-raw",
+        sizeBytes: 100,
+        expiresAt: "2027-01-25T00:00:00Z",
+        archiveSha256: "a".repeat(64),
+      },
+    },
+    files: [{ path: "shot.png", bytes: PNG_1PX.length, sha256: sha256Hex(PNG_1PX) }],
+    fileCount: 1,
+    totalBytes: PNG_1PX.length,
+  };
+  writeFileSync(path.join(rawDir, "import-receipt.json"), JSON.stringify(rawReceipt, null, 2));
+  const mapSpec = {
+    schema: VERIFY_EVIDENCE_SPEC_SCHEMA,
+    bundleId: "bundle-route-mapped-1",
+    changeId,
+    title: "CI mapped evidence",
+    commit: "0000000000000000000000000000000000000000",
+    environment: { name: "GitHub Actions ubuntu-latest", kind: "ci" },
+    verifier: "tide-verifier",
+    verdict: "pass",
+    summary: "Mapped from raw CI artifact.",
+    scenarios: [
+      {
+        id: "ui-flow",
+        title: "UI",
+        result: "pass",
+        evidenceMode: "mock",
+        note: "synthetic 1px screenshot",
+        steps: ["run"],
+        expected: "ok",
+        actual: "ok",
+        artifacts: [
+          { id: "shot", kind: "screenshot", src: "shot.png", file: "shots/01.png", caption: "screenshot", visibility: "customer" },
+        ],
+      },
+    ],
+    customerView: {
+      visible: true,
+      title: "Mapped CI evidence",
+      summary: "Mapped CI evidence",
+      highlights: ["screenshot"],
+      scenarioIds: ["ui-flow"],
+    },
+    repro: { commands: ["gh run view 1"] },
+  };
+  const mapPath = path.join(dir, "mapping-spec.json");
+  writeFileSync(mapPath, JSON.stringify(mapSpec, null, 2));
+  const workspace = path.join(dir, "ws");
+  mkdirSync(workspace, { recursive: true });
+  const mapped = mapRawEvidenceToBundle({ raw: rawDir, mapPath, workspace, evidenceRoot: dir, expectedCommit: commit });
+  return { mapped, relBundle: `${mapped.bundleId}/bundle.json`, evidenceDir: mapped.evidencePath };
 }
 
 async function withServer(fn) {
@@ -259,5 +342,40 @@ test("lists nothing when the evidence root is missing or unset", async () => {
     assert.equal(body.skipped, 0);
     assert.deepEqual(body.bundles, []);
     mkdirSync(dir, { recursive: true });
+  });
+});
+
+
+test("serves mapped CI evidence only while its provenance receipt and snapshots match", async () => {
+  await withServer(async (base, dir) => {
+    const { mapped, relBundle, evidenceDir } = buildMappedDemo(dir);
+    assert.equal(mapped.ok, true);
+    const okRes = await fetch(`${base}/api/tide/evidence-bundle?path=${encodeURIComponent(relBundle)}`);
+    assert.equal(okRes.status, 200);
+    assert.equal((await okRes.json()).bundle.bundleId, "bundle-route-mapped-1");
+
+    const bundleFile = path.join(evidenceDir, "bundle.json");
+    const bundle = JSON.parse(readFileSync(bundleFile, "utf8"));
+    bundle.title = "edited after mapping";
+    writeFileSync(bundleFile, JSON.stringify(bundle, null, 2));
+    const tampered = await fetch(`${base}/api/tide/evidence-bundle?path=${encodeURIComponent(relBundle)}`);
+    assert.equal(tampered.status, 409);
+    const body = await tampered.json();
+    assert.equal(body.error.reason, "evidence_provenance_failed");
+    assert.ok(body.error.details.some((d) => /sha256 mismatch/.test(d)));
+
+    const list = await (await fetch(`${base}/api/tide/evidence-bundles`)).json();
+    assert.equal(list.count, 0);
+    assert.equal(list.skipped, 1);
+  });
+
+  await withServer(async (base, dir) => {
+    const { relBundle, evidenceDir } = buildMappedDemo(dir);
+    writeFileSync(path.join(evidenceDir, "raw-import-receipt.json"), "{}\n");
+    const tampered = await fetch(`${base}/api/tide/evidence-bundle?path=${encodeURIComponent(relBundle)}`);
+    assert.equal(tampered.status, 409);
+    const body = await tampered.json();
+    assert.equal(body.error.reason, "evidence_provenance_failed");
+    assert.ok(body.error.details.some((d) => /raw import receipt snapshot/.test(d)));
   });
 });

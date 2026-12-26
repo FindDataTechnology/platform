@@ -295,13 +295,17 @@ node scripts/tide-map-evidence.mjs \
 - mapper 先重新校验 raw 目录：文件列表、每个文件 `sha256/bytes` 必须与 `import-receipt.json` 清单一致（`RAW_FILES_MISMATCH` / `RAW_INTEGRITY_FAILED`），防止导入后被篡改或加料；artifact `src` 必须落在 raw root 内（`MAP_PATH_UNSAFE`）。
 - **来源字段由 receipt 钉死**：`commit`、`ciRunId`、`branch`、`environment.kind="ci"`、`environment.ci { provider, repository, workflow, event, runId, runUrl, artifactName, headSha, testedSha }` 从 raw receipt 写入，不信任映射文件里的占位值；`changeId` 必须与 raw receipt 一致；commit 必须匹配 Tide worktree HEAD（或 `--expected-commit`）。
 - `verdict`、`evidenceMode`/`note`、`scenarios`、`customerView`、脱敏由 Tide 侧映射文件决定；构建时仍走 `buildBundleFromSpec` 的结构/完整性/客户视图安全校验。
-- 落地位置：`<workspace>/openspec/changes/<change>/notes/verify-evidence/`（`tide-regate` 默认读取）和（若设置 `--evidence-root` / `$FACET_EVIDENCE_DIR`）`<evidence-root>/<bundleId>/`；每个目录写 `import-receipt.json`（schema `tide-evidence-map-receipt/1`，含 raw receipt/map 文件 sha256、GitHub run/artifact 来源、bundle 钉扎信息）。
+- 落地位置：`<workspace>/openspec/changes/<change>/notes/verify-evidence/`（`tide-regate` 默认读取）和（若设置 `--evidence-root` / `$FACET_EVIDENCE_DIR`）`<evidence-root>/<bundleId>/`；每个目录写：
+  - `import-receipt.json`（schema `tide-evidence-map-receipt/1`）：含 GitHub run/artifact 来源、`bundle.sha256`（bundle.json 字节的 sha256）、`mappedArtifacts`（每个 bundle artifact 对应的 raw 路径/哈希/字节数）、raw receipt/map spec 的 sha256 与快照文件名。
+  - `raw-import-receipt.json`：raw 导入 receipt 快照（`ci-evidence-raw-import/1`，含 raw 文件 inventory）。
+  - `mapping-spec.json`：本次实际用于映射的映射规则快照。
 - 输出 JSON：`{ ok, mode:"mapped", bundleId, changeId, commit, ciRunId, verdict, gatePath, evidencePath, reused:{gate,evidence}, artifacts, mappedAt }`。
-- 映射后直接跑 `tide-regate`；它仍只校 bundle 结构与 commit/客户视图，verify 卡仍由 `tide-regate --role verifier` 落 `:verify`。
+- **来源可验证（gate 与证据看板 fail-closed）**：`verifyEvidenceProvenance()` 会重算 `bundle.json` 的 sha256 与 receipt 里钉的值对比，校验 `raw-import-receipt.json` / `mapping-spec.json` 快照哈希、bundle 与 receipt 的 `bundleId/changeId/title/commit/ciRunId/verdict` 和 `environment.kind=ci`/`environment.ci` 一致性，并逐个核对 `mappedArtifacts` 与 raw inventory 的 `sha256/bytes`。任何一项不符（映射后手改 bundle、改/删快照、artifact 来源不匹配、CI bundle 缺 `import-receipt.json`），`tide-regate` 的 `verify-evidence-bundle` gate 直接 block，`GET /api/tide/evidence-bundle(s)` 返回 `409 evidence_provenance_failed`（列表跳过该 bundle）。本地手工构建的非 CI bundle（`environment.kind != "ci"` 且无 `ciRunId`）不需要 receipt，行为不变。
+- 映射后直接跑 `tide-regate`；它仍校 bundle 结构、commit、客户视图与上述来源证明，verify 卡仍由 `tide-regate --role verifier` 落 `:verify`。
 
 ### 4. 兼容：CI 预构建 bundle（legacy）
 
-旧的耦合流程仍可用：`.github/workflows/e2e-evidence.yml` + `scripts/tide-build-ci-evidence.mjs` 在 CI 里直接构建 `verify-evidence-bundle/1`，再由 `scripts/tide-import-evidence.mjs` 校验 GitHub 来源后导入（检查 `ciRunId`、`environment.kind="ci"`、测试 commit、sha256、客户视图安全；落盘到同样的 gate 路径与 evidence root，冲突默认拒绝、幂等复用）。新接入建议优先使用上面的 raw → map 解耦流程。
+旧的耦合流程仍可用：`.github/workflows/e2e-evidence.yml` + `scripts/tide-build-ci-evidence.mjs` 在 CI 里直接构建 `verify-evidence-bundle/1`，再由 `scripts/tide-import-evidence.mjs` 校验 GitHub 来源后导入（检查 `ciRunId`、`environment.kind="ci"`、测试 commit、sha256、客户视图安全；receipt `tide-evidence-import-receipt/1` 同样钉 `bundle.sha256`，落盘到同样的 gate 路径与 evidence root，冲突默认拒绝、幂等复用）。legacy 导入的 bundle 映射后一样受 gate/看板来源校验保护。新接入建议优先使用上面的 raw → map 解耦流程。
 
 ## 边界（当前仍没做的）
 
