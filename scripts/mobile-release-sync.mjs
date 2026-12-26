@@ -177,12 +177,17 @@ async function main() {
 
   // Fail closed: verify every url this write would publish BEFORE the manifest
   // moves. A static host can answer a moment after rsync, hence the retries.
+  // Ask for one byte (Range: bytes=0-0) instead of downloading the whole APK:
+  // a full GET of a ~56 MB APK over a slow uplink times out even when the URL
+  // is healthy, which kept the manifest stuck behind a 30s timeout. Hosts that
+  // ignore Range answer 200; hosts that honor it answer 206.
   const urlAnswers = (url) => {
     for (let attempt = 1; attempt <= 3; attempt += 1) {
-      const res = spawnSync("curl", ["-sS", "--max-time", "30", "-o", "/dev/null", "-w", "%{http_code}", url], {
+      const res = spawnSync("curl", ["-sS", "--max-time", "30", "-r", "0-0", "-o", "/dev/null", "-w", "%{http_code}", url], {
         encoding: "utf8",
       });
-      if (res.status === 0 && res.stdout.trim() === "200") return true;
+      const code = res.stdout.trim();
+      if (res.status === 0 && (code === "200" || code === "206")) return true;
       if (attempt < 3) spawnSync("sleep", ["5"]);
     }
     return false;
