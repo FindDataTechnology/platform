@@ -290,6 +290,7 @@ node scripts/tide-map-evidence.mjs --list-mappings --workspace <tide-worktree>
   - `mapping-spec.json`：原始映射文件快照（受管映射 schema `verify-evidence-map/1`，legacy 显式 spec 为 `verify-evidence-bundle-spec/1`）；
   - `mapping-resolution.json`（仅受管映射）：规则 → 匹配文件 → artifact/落点/raw sha256 的解析结果快照；
   - `verifyEvidenceProvenance()` 在既有校验上追加：受管映射的 `mapping-resolution.json` 必须存在且 sha256 对齐、schema/changeId 正确，且每个 `mappedArtifacts` 的 `rawPath`/`bundlePath` 与解析快照一致；任何一项被改/删/伪造，gate 直接 block，`GET /api/tide/evidence-bundle(s)` 返回 `409 evidence_provenance_failed`（列表跳过该 bundle）。本地手工构建的非 CI bundle（`environment.kind != "ci"` 且无 `ciRunId`）不需要 receipt，行为不变。
+  - 映射过期（stale）：映射构建 bundle 后若规范映射文件 `verify-evidence-map.json` 又被修改（或 bundle 缺少 `mapping-spec.json` 快照、解析快照 `mappingId` 与当前映射不一致），看板与 `--list-mappings` 不再显示 `mapped`，而是 `lifecycle: "stale"` 并带 `staleReason`（如 `mapping_changed_after_map`）；重新运行 `tide-map-evidence.mjs --replace` 刷新全部快照后才恢复 `mapped`。
 - 兼容显式 spec：仍可 `--map <file.json>` 传入 `verify-evidence-bundle-spec/1`（artifact `src` 相对 raw root），行为与上一版一致；该模式不做 glob 展开和逐文件覆盖校验，作为 legacy/手写精确映射保留。
 
 ### 4. 兼容：CI 预构建 bundle（legacy）
@@ -305,9 +306,9 @@ node scripts/tide-map-evidence.mjs --list-mappings --workspace <tide-worktree>
 
 ### 5. 看板读面与岗位职责
 
-- **受管映射读面**：`GET /api/tide/evidence-mappings`（Tide 看板 `#/tide?view=mappings`）读取服务端固定工作区（`TIDE_WORKSPACE` / `FACET_WORKSPACE` / 启动 cwd）下所有规范映射，返回 `lifecycle`（`draft` / `unmapped` / `mapped` / `invalid` / `missing_resolution`）、`verdict`、`customerVisible`、场景与规则摘要（`match → kind`、可见性、是否必选）、解析统计（raw 文件数、artifact 数、忽略数）与错误列表；不返回绝对路径，也不接受 query 指定任意路径。
+- **受管映射读面**：`GET /api/tide/evidence-mappings`（Tide 看板 `#/tide?view=mappings`）读取服务端固定工作区（`TIDE_WORKSPACE` / `FACET_WORKSPACE` / 启动 cwd）下所有规范映射，返回 `lifecycle`（`draft` / `unmapped` / `mapped` / `stale` / `invalid` / `missing_resolution`）、`stale`/`staleReason`、`verdict`、`customerVisible`、场景与规则摘要（`match → kind`、可见性、是否必选）、解析统计（raw 文件数、artifact 数、忽略数）与错误列表；不返回绝对路径，也不接受 query 指定任意路径。`stale` 表示映射构建后又被修改（映射快照 `mapping-spec.json` 与当前映射不一致），不得按已映射放行。
 - **客户证据读面**：`#/tide?view=evidence`（`/api/tide/evidence-bundles`、`/api/tide/evidence-bundle`）展示客户视图；来源/快照被篡改返回 `409 evidence_provenance_failed`，列表跳过该 bundle。
 - **岗位职责**：
-  - 验证岗（verifier）：导入 raw → `--init-map` 生成 DRAFT → 人工确认语义/`evidenceMode`/可见性/客户视图并把 `verdict` 改成 `pass` → `--check` → 映射 bundle → `--list-mappings` 确认 → `tide-regate` 落 gate；对应岗位 pack 技能 `tide-ci-evidence-mapping`、用户引导技能 `tide-evidence`。
-  - 审核岗（reviewer）：只读核对 `verify-evidence-map.json` 与 `verify-evidence/` 下四份文件（bundle / import-receipt / mapping-spec / mapping-resolution），DRAFT、映射无效、缺快照、provenance 对不上、客户视图超出证据（mock 冒充真实）均判 BLOCK。
-  - 主理人（steward）：合并前确认 gate 的 `verify-evidence-bundle` pass 且证据链快照完整；缺失/草稿/映射无效是 `BLOCKED(no-admit)`，不手改快照；归档保留映射与证据链。
+  - 验证岗（verifier）：导入 raw → `--init-map` 生成 DRAFT → 人工确认语义/`evidenceMode`/可见性/客户视图并把 `verdict` 改成 `pass` → `--check` → 映射 bundle → `--list-mappings` 确认生命周期为 `mapped`（不是 `stale`）→ `tide-regate` 落 gate；对应岗位 pack 技能 `tide-ci-evidence-mapping`、用户引导技能 `tide-evidence`。
+  - 审核岗（reviewer）：只读核对 `verify-evidence-map.json` 与 `verify-evidence/` 下四份文件（bundle / import-receipt / mapping-spec / mapping-resolution），DRAFT、映射无效、缺快照、映射过期（stale）、provenance 对不上、客户视图超出证据（mock 冒充真实）均判 BLOCK。
+  - 主理人（steward）：合并前确认 gate 的 `verify-evidence-bundle` pass 且证据链快照完整；缺失/草稿/映射无效/映射过期是 `BLOCKED(no-admit)`，不手改快照；归档保留映射与证据链。

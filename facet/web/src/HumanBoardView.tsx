@@ -237,6 +237,8 @@ interface EvidenceMapping {
   ruleCount: number;
   scenarios: EvidenceMappingScenario[];
   mapped: boolean;
+  stale?: boolean;
+  staleReason?: string | null;
   resolution: {
     schema: string;
     rawFiles: number;
@@ -1377,7 +1379,9 @@ export function HumanBoardView({ view = "attention", basePath = "#/fleets" }: { 
                           ? t("facetFleets.humanBoard.evidenceMappingsLifecycleUnmapped")
                           : m.lifecycle === "missing_resolution"
                             ? t("facetFleets.humanBoard.evidenceMappingsLifecycleMissingResolution")
-                            : t("facetFleets.humanBoard.evidenceMappingsLifecycleInvalid");
+                            : m.lifecycle === "stale"
+                              ? t("facetFleets.humanBoard.evidenceMappingsLifecycleStale")
+                              : t("facetFleets.humanBoard.evidenceMappingsLifecycleInvalid");
                   const lifecycleClass =
                     m.lifecycle === "mapped"
                       ? "bg-emerald-600/15 text-emerald-700 dark:text-emerald-400"
@@ -1416,6 +1420,12 @@ export function HumanBoardView({ view = "attention", basePath = "#/fleets" }: { 
                         {m.customerVisible ? <span>{t("facetFleets.humanBoard.evidenceMappingsCustomerVisible")}</span> : null}
                         {m.bundleRel ? <span className="font-mono">{m.bundleRel}</span> : null}
                       </div>
+                      {m.stale ? (
+                        <p className="text-[11px] text-amber-700 dark:text-amber-400" data-testid="facet-evidence-mapping-stale-hint">
+                          {t("facetFleets.humanBoard.evidenceMappingsStaleHint")}
+                          {m.staleReason ? ` (${m.staleReason})` : ""}
+                        </p>
+                      ) : null}
                       {m.errors.length > 0 ? (
                         <div className="rounded bg-destructive/10 p-1.5 text-[11px] text-destructive" data-testid="facet-evidence-mapping-errors">
                           <div className="font-medium">{t("facetFleets.humanBoard.evidenceMappingsErrors")}</div>

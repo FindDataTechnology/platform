@@ -2542,6 +2542,8 @@
       "evidenceMappingsLifecycleMapped": "マッピング済み",
       "evidenceMappingsLifecycleInvalid": "マッピング無効",
       "evidenceMappingsLifecycleMissingResolution": "解決スナップショット欠落",
+      "evidenceMappingsLifecycleStale": "マッピング期限切れ（マッピング後に変更）",
+      "evidenceMappingsStaleHint": "bundle 作成後にマッピングファイルが変更されました。tide-map-evidence を再実行してスナップショットを更新してください。",
       "evidenceMappingsErrors": "マッピングエラー",
       "evidenceMappingsOptional": "任意",
       "tabAgents": "マルチエージェント",

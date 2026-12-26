@@ -717,6 +717,8 @@ export function registerTideOverviewRoutes(app, {
       scenarios: m.scenarios,
       mapped: m.mapped,
       resolution: m.resolution,
+      stale: m.stale === true,
+      ...(m.staleReason ? { staleReason: m.staleReason } : {}),
       ...(m.bundleRel ? { bundleRel: m.bundleRel } : {}),
     }));
     res.setHeader("Cache-Control", "no-store");

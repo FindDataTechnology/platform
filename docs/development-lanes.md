@@ -215,6 +215,6 @@ CI 与 verify 解耦，任何岗位不得把「CI 跑绿」直接当成 Tide 的
 
 - **CI（GitHub Actions）**：只运行 E2E 并把截图/视频/日志作为 artifact 上传（`.github/workflows/e2e-raw-evidence.yml`），不接收 `change_id`/verdict/客户视图配置。
 - **验证岗（verifier）**：`tide-import-raw-evidence.mjs` 导入 raw 并校验来源 → `tide-map-evidence.mjs --init-map` 在 `openspec/changes/<change>/notes/verify-evidence-map.json` 生成 DRAFT → 人工确认场景语义/`evidenceMode`/可见性/客户视图并把 `verdict` 改成 `pass` → `--check` 干跑 → 映射构建 `verify-evidence-bundle/1` 与 `mapping-resolution.json` 等快照 → `tide-regate --role verifier` 落 gate；岗位技能 `tide-ci-evidence-mapping`（pack）与 `tide-evidence`（guide）。
-- **审核岗（reviewer）**：只读核对映射、bundle、`import-receipt.json`、`mapping-spec.json`、`mapping-resolution.json` 与客户视图；DRAFT/映射无效/缺快照/provenance 对不上或 mock 冒充真实一律 BLOCK。
+- **审核岗（reviewer）**：只读核对映射、bundle、`import-receipt.json`、`mapping-spec.json`、`mapping-resolution.json` 与客户视图；DRAFT/映射无效/缺快照/映射过期（stale）/provenance 对不上或 mock 冒充真实一律 BLOCK。
 - **主理人（steward）**：只合并 gate 的 `verify-evidence-bundle` 为 pass 且证据链快照完整的 change；归档保留 `notes/verify-evidence-map.json` 与 `notes/verify-evidence/`，不得手改快照或绕过 gate。
 - **看板**：`#/tide?view=evidence` 看客户可见证据，`#/tide?view=mappings` 看受管映射生命周期/规则/解析统计/错误；`GET /api/tide/evidence-mappings` 只读服务端配置的单一工作区（`TIDE_WORKSPACE`/`FACET_WORKSPACE`/启动 cwd），不接受任意路径。契约与命令见 `docs/verify-evidence-bundle.md`。

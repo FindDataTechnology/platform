@@ -2542,6 +2542,8 @@
       "evidenceMappingsLifecycleMapped": "Mappé",
       "evidenceMappingsLifecycleInvalid": "Mappage invalide",
       "evidenceMappingsLifecycleMissingResolution": "Instantané de résolution manquant",
+      "evidenceMappingsLifecycleStale": "Mapping obsolète (modifié après mappage)",
+      "evidenceMappingsStaleHint": "Le fichier de mapping a changé après la génération du bundle ; relancez tide-map-evidence pour actualiser les instantanés.",
       "evidenceMappingsErrors": "Erreurs de mappage",
       "evidenceMappingsOptional": "optionnel",
       "tabAgents": "Agents",
