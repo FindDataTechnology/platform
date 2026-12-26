@@ -49,7 +49,7 @@ tasks:
       - id: mirror-script-idempotent
         kind: command-succeeds
         command: node --test tools/split-facet-repo.test.mjs
-        note: "镜像判据（tempdir fixture）：首次导出 facet/** + packages/facet-*/** + facet-image.yml 到目标树；第二次零 diff（幂等）；不含 paas 面文件（负例断言 server/ 与 gateway/ 不出现在导出清单）；--dry-run 不写盘。"
+        note: "镜像判据（tempdir fixture）：首次导出 Dockerfile.facet 全量构建输入（facet/** + packages/** + gateway/server/lib/fd-payments/scripts/rbac/packs/site-plaza/web/app/src/miniapp/src + 根运行态 js/json + Dockerfile.facet + facet-image.yml）到目标树；第二次零 diff（幂等）；不含私有/非构建面（负例断言 openspec/、docs/、AGENTS.md、其他 workflow、services/search-relay/keys.json、electron/ 不出现在导出清单）；--dry-run 不写盘。2026-12-26 扩展范围：原镜像只有 facet 面导致独立仓 CI 缺 scripts/check-facet-image-modules.mjs / Dockerfile.facet 等连续红。"
     cls: codeable
   - id: "1.4"
     kind: implement
