@@ -1126,7 +1126,7 @@ history:
       基线启动 smoke 通过（/tmp/wx-v18-pg-smoke-result.json ok=true）。证据：fd-wanxing@2b6c405 推 origin/main；
       tests run 51999086030 绿；images run 51999203302 绿（三镜像 sha-2b6c405，digest fleet-observer 81b7cea0a2b7 /
       wanxing-facade a41d019e5d0d / wanxing-web bfa05d216d11）；cheap9 以 /etc/tcr-relay/env 凭据 skopeo copy --all 回灌 ccr
-      且 raw manifest 摘要 hkccr=ccr 一致；部署仓@463776f3 推 github+gitee；集群 fd-prod
+      且 raw manifest 摘要 源/目标镜像 一致；部署仓@463776f3 推 github+gitee；集群 fd-prod
       fleet-observer/wanxing-facade/wanxing-web 均 rollout 为 sha-2b6c405（1/1、1/1、2/2），公开站 index-Dm35OJyF.js /
       ConsoleView-B4tH_fIx.js 21 个用户可见 marker 齐全；生产 live 实测 /tmp/wx-v18-live-result-2b6c405.json ok=true
       （凭据策略更新 200/changed、无效 400 INVALID_KEY_REQUEST、吊销/过期 409 KEY_NOT_ACTIVE、退役 409 WORKLOAD_RETIRED，
@@ -1158,7 +1158,7 @@ history:
       落库 reclaimed|true|true + quota 释放 + 409/404、CSV BOM/RFC4180/公式防护/limit 1 与 5000/clamp/零行）。证据：
       fd-wanxing@7942ffd 推 origin/main；tests run 51996706696 绿；images run 51996721813 绿（三镜像 sha-7942ffd，
       digest fleet-observer 73cdf3881a6e / wanxing-facade 26bb4a515c50 / wanxing-web 83dafc187b94）；cheap9 以
-      /etc/tcr-relay/env 凭据 skopeo copy --all 回灌 ccr 且 raw manifest 摘要 hkccr=ccr 一致；部署仓@cf18f649
+      /etc/tcr-relay/env 凭据 skopeo copy --all 回灌 ccr 且 raw manifest 摘要 源/目标镜像 一致；部署仓@cf18f649
       推 github+gitee；ArgoCD hard refresh 后 rev cf18f6490236ffc7a0fde1d3b15be7afbb6e9888 Synced Healthy，
       fleet-observer/wanxing-facade/wanxing-web 均 rollout 为 sha-7942ffd（1/1、1/1、2/2）。生产实测
       （/tmp/wx-v17-live-result-7942ffd.json ok=true；临时 pod/svc wx-v17-hook 已删、port-forward 已停）：基线 online
@@ -1197,7 +1197,7 @@ history:
       PATCH 清空/测试绕过、维护窗口内/到期后计数与投递行）。证据：fd-wanxing@44f6af1 推 origin/main；images run
       51990900478 绿（三镜像 sha-44f6af1，digest fleet-observer 9748314b1dad / wanxing-facade a3d60a1f744f /
       wanxing-web b98c6b837d83）；cheap9 以 /etc/tcr-relay/env 凭据 skopeo copy --all 回灌 ccr 且 raw manifest 摘要
-      hkccr=ccr 一致；部署仓@552891c4 推 github+gitee；ArgoCD hard refresh 后 rev
+      源/目标镜像 一致；部署仓@552891c4 推 github+gitee；ArgoCD hard refresh 后 rev
       552891c4c22354398de31539a08788865292a6f7 Synced Healthy，fleet-observer/wanxing-facade/wanxing-web 均 rollout 为
       sha-44f6af1（1/1、1/1、2/2）。生产实测（/tmp/wx-v16-live-result-44f6af1.json ok=true，临时 pod/svc wx-v16-hook 已删、
       port-forward 已停）：基线 online facet-runtime/fd-mcp-gateway、managed-infra 5、webhooks 0；公开站
