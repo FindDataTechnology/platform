@@ -5,6 +5,14 @@
 -- Role=facet, db=facet. Schemas: packs / fleets / threads / studio_docs /
 -- browser_contexts / clusters / task_flows.
 -- ─────────────────────────────────────────────────────────────────────
+
+CREATE SCHEMA IF NOT EXISTS packs;
+CREATE SCHEMA IF NOT EXISTS fleets;
+CREATE SCHEMA IF NOT EXISTS threads;
+CREATE SCHEMA IF NOT EXISTS studio_docs;
+CREATE SCHEMA IF NOT EXISTS browser_contexts;
+CREATE SCHEMA IF NOT EXISTS clusters;
+CREATE SCHEMA IF NOT EXISTS task_flows;
 -- ── packs → packs ──
 CREATE TABLE IF NOT EXISTS "packs"."agent_runners" (
   "id" TEXT,
