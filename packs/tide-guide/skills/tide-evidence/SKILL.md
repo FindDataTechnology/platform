@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*), Bash(node:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.15.0"
+  version: "1.17.0"
 ---
 
 # CI 原始材料 → Tide verify 证明（tide-evidence）
@@ -52,14 +52,14 @@ node scripts/tide-map-evidence.mjs --list-mappings --workspace <worktree>
 ## 看板在哪看
 
 - 客户可见证据：`#/tide?view=evidence`（`GET /api/tide/evidence-bundles` / `evidence-bundle`）；只投影 `customerView.visible=true` 且 `visibility="customer"` 的产物，篡改/缺 provenance 直接 409/跳过。
-- 受管映射：`#/tide?view=mappings`（`GET /api/tide/evidence-mappings`）；每个 change 显示生命周期（草稿 / 未映射 / 已映射 / 映射无效 / 缺解析快照）、场景与规则（`match → kind`、可见性）、解析统计与错误清单。看板的工作区由服务端 `TIDE_WORKSPACE` / `FACET_WORKSPACE` / 启动 cwd 固定，不接受 query 指定任意路径。
+- 受管映射：`#/tide?view=mappings`（`GET /api/tide/evidence-mappings`）；每个 change 显示生命周期（草稿 / 未映射 / 已映射 / 已过期 / 映射无效 / 缺解析快照）、场景与规则（`match → kind`、可见性）、解析统计与错误清单。看板的工作区由服务端 `TIDE_WORKSPACE` / `FACET_WORKSPACE` / 启动 cwd 固定，不接受 query 指定任意路径。已过期（`stale`）表示映射构建成 bundle 后又被修改（与 `mapping-spec.json` 快照不一致），必须重跑 `--replace` 映射，不能当已映射。
 
 ## 判据与常见卡点
 
 - **DRAFT 不算通过**：`--init-map` 产物 `verdict=blocked`、`customerView.visible=false`；必须人工确认语义并改 `verdict=pass`，否则 gate 仍 block。
 - **覆盖 fail-closed**：raw 里每个文件都要被某条规则映射，或在 `unmapped` 里显式忽略（或 `unmappedPolicy: "ignore"`）；同一 raw 文件不能被两条规则复用；必需规则匹配为空即报错。
 - **来源字段不可伪造**：`commit` / `ciRunId` / `branch` / `environment.kind="ci"` 及 `environment.ci` 由 raw receipt 钉死，不信任映射文件里的占位值；`changeId` 必须与 receipt 和规范目录一致。
-- **一旦落盘就别手改**：`verify-evidence/` 下的 `bundle.json`、`mapping-spec.json`、`mapping-resolution.json`、`import-receipt.json` 任一被改/删，`verifyEvidenceProvenance()` 直接 block，看板返回 `409 evidence_provenance_failed`。要改语义就改规范映射并重新映射（冲突时显式 `--replace`）。
+- **一旦落盘就别手改**：`verify-evidence/` 下的 `bundle.json`、`mapping-spec.json`、`mapping-resolution.json`、`import-receipt.json` 任一被改/删，`verifyEvidenceProvenance()` 直接 block，看板返回 `409 evidence_provenance_failed`。要改语义就改规范映射并重新映射（冲突时显式 `--replace`）；改完规范映射没重跑映射，看板/`--list-mappings` 会显示 `stale`（已过期）。
 - **legacy 兼容**：显式 `--map <verify-evidence-bundle-spec/1>` 与 CI 预构建 bundle + `tide-import-evidence.mjs` 仍可用，但新接入优先 raw → 受管映射。
 - **不编造**：真实 CI 材料不能标 `real` 以外的假 provenance；mock/mixed 必须在映射 note 里说清假的部分。
 
@@ -69,6 +69,7 @@ node scripts/tide-map-evidence.mjs --list-mappings --workspace <worktree>
 
 ## Handle states
 - **If 映射仍是 DRAFT（`verdict=blocked`）:** 改 `openspec/changes/<change>/notes/verify-evidence-map.json` 为 `verdict=pass` 并确认 `customerView.visible`，再重跑 `node scripts/tide-map-evidence.mjs --raw <raw> --workspace <worktree> --check`。
+- **If 看板/`--list-mappings` 显示 `stale`（已过期）:** 规范映射在映射后被修改；不要手改 `verify-evidence/` 快照，重新运行 `node scripts/tide-map-evidence.mjs --raw <raw> --workspace <worktree> --replace` 刷新映射与快照，再确认生命周期回到 `mapped`。
 - **If 校验报 `evidence_provenance_failed` 或 409:** 不手改已落盘文件；改规范映射后重跑 `node scripts/tide-map-evidence.mjs --raw <raw> --workspace <worktree> --replace` 重建 bundle。
 - **If raw 文件未被规则覆盖或缺少 receipt 字段:** 回到 `node scripts/tide-import-raw-evidence.mjs --repo <owner/repo> --run-id <runId> --change <change> --workspace <worktree>` 重新导入后再映射。
 

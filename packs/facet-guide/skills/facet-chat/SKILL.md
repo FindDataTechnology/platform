@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.3.0"
+  version: "1.4.0"
 ---
 
 # 跑一轮本地会话（facet-chat）
@@ -83,7 +83,7 @@ facet 只负责把命令转到同一入口，不在 facet 通用技能里重定�
 ## 纪律
 
 - 会话状态落 `~/.facet/chat`，不进代码仓。
-- 带 `--pack` 时 persona+技能+MCP 会物化并注入 ACP 会话；MCP 真接入取决于 harness（claude 收 HTTP MCP，doubao 只 stdio→跳过）。
+- 带 `--pack` 时 persona+技能+MCP 会物化并注入 ACP 会话；harness 只收它支持的线形（claude 收 HTTP MCP，doubao 的 HTTP 行走本地 stdio 桥）。平台默认连接（永忆 `fd-memory` + 知库 `library`）首次会通知并自动挂载；取消：`facet connect --platform off`。
 
 ## Input
 

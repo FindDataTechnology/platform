@@ -56,10 +56,11 @@ function managedMapping(changeId, overrides = {}) {
   };
 }
 
-function writeMapping(ws, changeId, doc, { resolution = null, bundle = false } = {}) {
+function writeMapping(ws, changeId, doc, { resolution = null, bundle = false, mappingSpec = null } = {}) {
   const notes = path.join(ws, "openspec", "changes", changeId, "notes");
   mkdirSync(notes, { recursive: true });
-  writeFileSync(path.join(notes, "verify-evidence-map.json"), JSON.stringify(doc, null, 2));
+  const mapText = JSON.stringify(doc, null, 2);
+  writeFileSync(path.join(notes, "verify-evidence-map.json"), mapText);
   if (bundle || resolution) {
     const evidence = path.join(notes, "verify-evidence");
     mkdirSync(evidence, { recursive: true });
@@ -67,6 +68,7 @@ function writeMapping(ws, changeId, doc, { resolution = null, bundle = false } =
   }
   if (resolution) {
     writeFileSync(path.join(notes, "verify-evidence", "mapping-resolution.json"), JSON.stringify(resolution, null, 2));
+    writeFileSync(path.join(notes, "verify-evidence", "mapping-spec.json"), mappingSpec ?? mapText);
   }
 }
 
@@ -112,6 +114,10 @@ test("lists managed mappings with lifecycle, rule summaries and resolution count
     writeMapping(ws, "unmapped-change", managedMapping("unmapped-change"));
     writeMapping(ws, "invalid-change", managedMapping("wrong-change-id"));
     writeMapping(ws, "missing-res-change", managedMapping("missing-res-change"), { bundle: true });
+    writeMapping(ws, "stale-change", managedMapping("stale-change"), {
+      resolution: resolutionFor("stale-change"),
+      mappingSpec: JSON.stringify(managedMapping("stale-change", { summary: "mapping before the edit" }), null, 2),
+    });
 
     await withServer(ws, async (base) => {
       const r = await fetch(`${base}/api/tide/evidence-mappings`);
@@ -120,7 +126,7 @@ test("lists managed mappings with lifecycle, rule summaries and resolution count
       const body = await r.json();
       assert.equal(body.ok, true);
       assert.equal(body.workspaceName, "workspace-visible-name");
-      assert.equal(body.count, 5);
+      assert.equal(body.count, 6);
       assert.equal(JSON.stringify(body).includes(dir), false, "absolute workspace paths never leak");
       const byChange = new Map(body.mappings.map((m) => [m.changeId, m]));
 
@@ -150,6 +156,12 @@ test("lists managed mappings with lifecycle, rule summaries and resolution count
       assert.equal(invalid.lifecycle, "invalid");
       assert.ok(invalid.errors.some((e) => /does not match change directory/.test(e)));
       assert.equal(byChange.get("missing-res-change").lifecycle, "missing_resolution");
+      const stale = byChange.get("stale-change");
+      assert.equal(stale.lifecycle, "stale");
+      assert.equal(stale.stale, true);
+      assert.equal(stale.staleReason, "mapping_changed_after_map");
+      assert.equal(stale.mapped, true);
+      assert.equal(mapped.stale, false);
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });

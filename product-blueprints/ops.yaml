@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
-version: 16
-updated: 2026-12-26
+version: 17
+updated: 2026-12-27
 vision: 平台的关键服务不因单点、盘满或通道故障静默消失：任何告警最终触达人，任何关键服务 能调度到第二个节点，入口有多个活跃上游，备份恢复被真演练过而不是只写在 runbook 里。
 problem: 2026-12-12 的事故链——节点 DiskPressure（30G 盘 84%）→ platform 因 nodeSelector 单节点钉死被 taint 驱逐、永久 Pending → edge Caddy 上游仍指向旧 IP → 公网 502 → 通知通道 502 落 dead_letter，告警与故障同命运——暴露出运维承诺没有任何 承载处：`product-blueprints/`
   下六份蓝图都写「产品做成什么样」，没有一份写 「平台故障时向谁承诺什么、什么算恢复」。运维知识散落在 `docs/runbooks/`、 `openspec/changes/platform-single-node-unpin/` 与事故记忆里，没有故事级判据能红。
@@ -30,6 +30,7 @@ out_of_scope:
 - 不自研监控/告警平台：沿用节点 kubelet 判据、Caddy 与平台级通知通道（交流账本/交流中心、原生收件箱 inbox、通用 email/webhook 出口）现成能力
 - 不覆盖业务告警规则：各产品自己的告警语义（什么时候该响）不在本蓝图定义
 - 不承诺多集群/多云容灾：范围只到当前 cheap 集群 + edge 入口拓扑
+- 不做控制面 3 节点 / etcd 法定人数扩容：当前没有富余机器，平台业务状态在 PostgreSQL 而不是 etcd（2026-12-27 裁决，us-control-plane-not-single-point 置 retired）
 - 不在本蓝图里承载各条故事的真实交付：实装分别在 add-facet-comm-center / retire-mattermost-native-delivery / platform-single-node-unpin 等 change 与其仓，本蓝图只立承诺与判据
 user_stories:
 - id: us-alert-reaches-human
@@ -294,6 +295,8 @@ user_stories:
   i_want: k3s 控制面（server+etcd）从 1 节点扩到 ≥3 节点法定人数，且 MCP registry 栈不钉死在控制面节点上（多副本或多上游 + 健康检查）
   so_that: 单节点整机离线不再让集群 API 与 registry 一起消失 37 小时
   status: ready
+  lifecycle: retired
+  lifecycle_reason: 2026-12-27 用户裁决：没有足够机器扩 3 节点控制面/quorum etcd，平台业务状态在 PostgreSQL 而非 etcd；现状维持单控制面 + 外部探针/巡检兜底，本故事不再作为在途承诺，旧 change 未执行项随之撤项
   roles:
   - r-owner
   links:
@@ -407,3 +410,6 @@ history:
 - version: 16
   date: '2026-12-26'
   note: 告警口径改到自建交流体系——O1 与 us-alert-reaches-human 由「Mattermost 主通道、邮箱停投」改写为「告警先落交流账本（agent_messages）→ 交流中心 / 原生收件箱；外部 email/webhook 仅可选通用出口」；出处 add-facet-comm-center / retire-mattermost-native-delivery（2026-12-25 归档），Mattermost 内置通道已退役。
+- version: 17
+  date: '2026-12-27'
+  note: us-control-plane-not-single-point 置 retired（用户裁决：无富余机器、不做 3 节点控制面/etcd quorum、平台业务状态在 PostgreSQL 不拿 etcd 当数据库），out_of_scope 同步声明；旧 change ops-controlplane-not-single-point 未执行的 1.3/1.4/2.1 撤项。

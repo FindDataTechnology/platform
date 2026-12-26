@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*), Bash(git:*), Bash(npx:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.15.0"
+  version: "1.17.0"
 ---
 
 > **入口梯度**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide`（逐级降级，语义等价）；档位与自检见 `tide-onboard`。

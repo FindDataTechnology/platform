@@ -1,7 +1,7 @@
 {
   "id": "facet-guide",
   "name": "谦面使用指南",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "在任何 AI harness（Claude Code / Codex / Cursor / Qwen / opencode…）里使用谦面 facet：装市场功能集、铸造调用键连 MCP、跑本地会话、按名选 harness。新装机先跑 facet doctor 体检；装完即得可 /调用的动词技能，不必打开 web 控制台。",
   "tags": [
     "谦面",
@@ -26,6 +26,10 @@
     {
       "name": "facet-harness",
       "description": "配置 facet 用哪个 AI harness：全局默认 / 按 pack / 按 agent 三层。当用户说配 harness、默认用豆包/qwen、按 agent 指定 harness、facet harness 时使用。"
+    },
+    {
+      "name": "facet-core",
+      "description": "不打开 Facet 看板也能用核心：在任意 harness 里通过 facet core CLI 或 facet-core MCP 查状态、主理人值守/升级、work 卡、msg 收发/确认/结案、goal、narrative、attention、记忆检索、packs、tide status。当用户问 Facet 核心功能、主理人值守台、任务卡、消息、目标、叙事、审批或看板之外的读写时使用。"
     }
   ],
   "i18n": {
@@ -44,6 +48,9 @@
         },
         "facet-harness": {
           "description": "Configure which AI harness facet uses: global default / per pack / per agent, plus ACP preference plane (models, priority, limits, subagents)."
+        },
+        "facet-core": {
+          "description": "Use Facet Core without opening the dashboard from any harness: status, steward duty overview/escalations, work cards, agent messages, goals, narratives, attention items, memory search, packs and Tide status via facet core CLI or the local facet-core MCP server."
         }
       }
     }

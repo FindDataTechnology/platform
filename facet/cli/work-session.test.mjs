@@ -68,8 +68,10 @@ function writePack(dir, { agents, mcpServers = [] }) {
   return packDir;
 }
 
-// A clean env: no host role token / MCP obligations, so the pack rows are the
-// only rows and the assertion is about THIS change, not platform wiring.
+// A clean env: no host role token / MCP obligations / local yongyi binding,
+// so the pack rows are the only rows and the assertion is about THIS change,
+// not platform wiring. Point the platform state/credentials at nonexistent
+// temp paths so a developer machine's real ~/.facet or ~/.yongyi never leaks in.
 function cleanEnv(extra = {}) {
   const env = { ...process.env };
   for (const key of [
@@ -79,10 +81,14 @@ function cleanEnv(extra = {}) {
     "FACET_MEMORY_TOKEN",
     "FACET_MEMORY_MCP_URL",
     "FACET_LIBRARY_MCP_SCRIPT",
+    "FACET_PLATFORM_CONNECTIONS_PATH",
+    "FACET_YONGYI_CREDENTIALS_PATH",
     "YONGYI_TOKEN",
     "YONGYI_URL",
   ]) delete env[key];
   for (const key of Object.keys(env)) if (key.startsWith("YONGYI_TOKEN_")) delete env[key];
+  env.FACET_PLATFORM_CONNECTIONS_PATH = path.join(os.tmpdir(), `facet-work-session-no-state-${process.pid}.json`);
+  env.FACET_YONGYI_CREDENTIALS_PATH = path.join(os.tmpdir(), `facet-work-session-no-creds-${process.pid}.json`);
   return { ...env, ...extra };
 }
 

@@ -2542,6 +2542,8 @@
       "evidenceMappingsLifecycleMapped": "已映射",
       "evidenceMappingsLifecycleInvalid": "映射无效",
       "evidenceMappingsLifecycleMissingResolution": "缺少解析快照",
+      "evidenceMappingsLifecycleStale": "映射已过期（映射后又被修改）",
+      "evidenceMappingsStaleHint": "映射文件在映射成 bundle 后被修改；重新运行 tide-map-evidence 刷新快照后才能视为已映射。",
       "evidenceMappingsErrors": "映射错误",
       "evidenceMappingsOptional": "可选",
       "tabAgents": "多智能体",

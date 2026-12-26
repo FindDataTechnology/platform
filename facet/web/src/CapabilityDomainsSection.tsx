@@ -99,9 +99,9 @@ const DOMAINS: Domain[] = [
   {
     slug: "service-desk",
     cluster: "collaborate",
-    url: "https://desk.finddatatech.cloud/",
-    zh: { name: "客服台（Chatwoot）", summary: "人工客服的桌：收会话、分工、跟进工单，与智能体接待并存。", boundary: "是人工客服面，不做智能体编排。" },
-    en: { name: "Service desk (Chatwoot)", summary: "The human service desk: receive conversations, assign, follow up tickets — alongside agent reception.", boundary: "A human service surface; it does not orchestrate agents." },
+    url: "https://facet.finddatatech.cloud/#/tide?view=attention",
+    zh: { name: "客服台（Facet 线程）", summary: "人工客服的桌：在 Facet 线程收件箱查看会话、认领并跟进，与智能体接待并存。", boundary: "是人工客服面，不做智能体编排。" },
+    en: { name: "Service desk (Facet threads)", summary: "The human service desk in Facet threads: watch conversations, claim and follow up — alongside agent reception.", boundary: "A human service surface; it does not orchestrate agents." },
   },
   {
     slug: "wanxing-runtime",

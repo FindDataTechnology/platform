@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*), Bash(npx:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.15.0"
+  version: "1.17.0"
 ---
 
 # 装完先自检（tide-onboard）
@@ -26,6 +26,25 @@ facet doctor && facet harness list   # facet 不在 PATH 用第 0 步命中的 n
 ```
 每条 ✗ 翻成「缺什么 + 下一步敲什么」，不要只贴原始输出。
 
+平台默认连接（永忆 fd-memory + 知库 library）也在这里看：
+```bash
+facet connect --platform status     # 首次 connect/chat 已通知并默认启用；用户可 --platform off 取消
+```
+- 若显示未找到永忆凭据：先告诉用户，并给 `yongyi connect claude-code --url http://127.0.0.1:49375 --as <身份>`（或设置 `YONGYI_TOKEN_CLAUDE_CODE`）；不要假装已挂载。
+- 用户明确不想连接：执行 `facet connect --platform off`（或让用户设 `FACET_MCP_OBLIGATIONS=0`）。
+
+## 2.5 Facet Core 自检（不打开看板；直接在当前 harness 里用）
+先 `command -v facet`；若 PATH 没有（豆包 Bash 沙箱等），改试 `/opt/homebrew/bin/facet` 或 `~/.facet/bin/facet-runtime`，能执行就用它继续。
+```bash
+facet core status                                       # 自检：返回 ok:true 且 data.tools[] 非空
+facet core call facet_core_steward_overview --args '{"recentLimit":3}'
+facet core call facet_core_tide_status --args '{}'
+```
+- 有 MCP 工具档时优先调 `facet_core_status` / `facet_core_tide_status` / `facet_core_steward_overview`（同一信封 `{schema:"facet-core-tool-result/1", ok, tool, data|error}`）；没有 MCP 工具或拿不到工具列表时再走上面 Bash 档。
+- `facet core` 报未知子命令（旧 CLI）或 `ok:false`：如实说明 Core 未接通，不阻塞 tide 主流程——继续用本口令的 `tide` / `facet tide` 命令，并给用户 `facet connect --target <harness>` 或 `facet core install --target claude-code|cursor|gemini-cli|qwen|codex` 补写本地 `facet-core` MCP。
+- `steward_overview.data.escalations.live.ok === false` 表示消息库 PG 未接通（不是 0 条升级）；`tide_status` 的 JSON 很大，只摘要波次/活跃任务/queueHealth。
+- 豆包 ACP 等无本地 MCP helper 的 harness：直接用 Bash 档 `facet core call ...`；**不要因为没有 MCP 就让用户去打开 Facet 看板**。
+
 ## 3. 按档给下一步
 | 档位 | 判据 | 能做什么 |
 |---|---|---|
@@ -41,6 +60,7 @@ facet doctor && facet harness list   # facet 不在 PATH 用第 0 步命中的 n
 ## Handle states
 - **If 命中 tide/facet tide/npx**: 命令档用同一前缀（npx 首次较慢）；全不通→对话档。
 - **If doctor 有 ✗**: 按下一步逐条做，全 ✓ 再派发。
+- **If Facet Core 不通**: 先分清是 CLI 旧/未接 MCP 还是存储未接线；CLI 旧则给升级/重连路径，MCP 缺失用 `facet core install` 或改走 Bash `facet core call`，不要卡在「必须打开看板」。
 
 ## Output
 完成后面向用户报告：档位（命令/工具/对话）+ 能做什么；工具/对话档给清单：

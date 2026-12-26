@@ -69,7 +69,7 @@ TBD - created by archiving change tide-v2-task-lease-acp-workers. Update Purpose
 
 ### Requirement: CI 原始材料经受管证据映射进入 verify 证明
 
-CI/GitHub Actions 只 MUST 产出原始材料（artifact），MUST NOT 在 CI 内写 Tide 的 verdict、changeId 或客户视图；Tide 侧 MUST 通过规范位置 `openspec/changes/<change>/notes/verify-evidence-map.json`（schema `verify-evidence-map/1`）声明从 raw 文件到场景/artifact 的映射规则，并由映射器生成 `verify-evidence-bundle/1` 与解析/来源快照。验证岗 MUST 负责导入 raw、生成并激活映射、干跑并映射、落 gate；审核岗 MUST 只读核对映射、bundle、来源快照与客户视图；主理人 MUST 在合入/归档前确认该证据链完整且未被手改。DRAFT（`verdict: "blocked"`）、映射校验失败、未覆盖 raw 文件、缺解析快照或 provenance 被篡改 MUST NOT 被折算为通过。看板 MUST 提供受管映射读面（`#/tide?view=mappings`，`GET /api/tide/evidence-mappings`）展示生命周期、规则、解析统计与错误。
+CI/GitHub Actions 只 MUST 产出原始材料（artifact），MUST NOT 在 CI 内写 Tide 的 verdict、changeId 或客户视图；Tide 侧 MUST 通过规范位置 `openspec/changes/<change>/notes/verify-evidence-map.json`（schema `verify-evidence-map/1`）声明从 raw 文件到场景/artifact 的映射规则，并由映射器生成 `verify-evidence-bundle/1` 与解析/来源快照。验证岗 MUST 负责导入 raw、生成并激活映射、干跑并映射、落 gate；审核岗 MUST 只读核对映射、bundle、来源快照与客户视图；主理人 MUST 在合入/归档前确认该证据链完整且未被手改。DRAFT（`verdict: "blocked"`）、映射校验失败、未覆盖 raw 文件、缺解析快照、映射构建后又被修改（stale）或 provenance 被篡改 MUST NOT 被折算为通过。看板 MUST 提供受管映射读面（`#/tide?view=mappings`，`GET /api/tide/evidence-mappings`）展示生命周期、规则、解析统计与错误。
 
 #### Scenario: DRAFT 映射不能当通过
 
@@ -90,3 +90,8 @@ CI/GitHub Actions 只 MUST 产出原始材料（artifact），MUST NOT 在 CI �
 
 - **WHEN** 客户端请求 `GET /api/tide/evidence-mappings`
 - **THEN** 服务端 MUST 只读配置的单一工作区（`TIDE_WORKSPACE` / `FACET_WORKSPACE` / 启动 cwd），返回生命周期、规则摘要、解析统计与错误，不返回绝对路径、不接受 query 指定任意文件系统路径
+
+#### Scenario: 映射在构建后修改必须标为过期
+
+- **WHEN** 规范映射文件在映射成 bundle 之后又被修改（当前映射字节与 `mapping-spec.json` 快照不一致），或 bundle 缺少映射快照
+- **THEN** 看板与 `--list-mappings` MUST 返回 `lifecycle: "stale"`（带 `staleReason`），MUST NOT 显示为 `mapped`；重新映射刷新快照后才恢复 `mapped`

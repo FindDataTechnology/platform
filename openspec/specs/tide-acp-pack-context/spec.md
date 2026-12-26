@@ -95,25 +95,30 @@ tide 经 ACP 派发任务时，把任务所属 pack 的 persona（systemPrompt �
 
 ### Requirement: 平台义务 MCP（知库 + 永忆）是 ACP 会话的固有行
 
-平台 SHALL 在**任何带岗位令牌**的 ACP 会话（`facet chat --harness claude|acp|codex|doubao`，无论是否绑定岗位包）的 `session/new.mcpServers` 里附加两条固有行，与岗位包声明无关：
+平台 SHALL 在**任何 ACP 会话**（`facet chat --harness claude|acp|codex|doubao`、`facet work`，无论是否绑定岗位包）的 `session/new.mcpServers` 里默认附加两条固有行，与岗位包声明无关；首次使用 SHALL 先通知用户再默认启用，用户可主动取消（`facet connect --platform off` 或 `FACET_MCP_OBLIGATIONS=0`）：
 
-- `fd-memory`（永忆）：`{type:"http", name:"fd-memory", url:<FACET_MEMORY_MCP_URL | YONGYI_URL | http://127.0.0.1:49375/mcp>, headers:[{name:"Authorization", value:"Bearer <岗位令牌>"}]}`；令牌按 `YONGYI_TOKEN_<HARNESS>` → `FACET_MEMORY_TOKEN` → `YONGYI_TOKEN_CLAUDE_CODE` → `YONGYI_TOKEN` 取第一个非空；stdio-only harness（doubao）由既有 supergateway 桥转换。
+- `fd-memory`（永忆）：`{type:"http", name:"fd-memory", url:<FACET_MEMORY_MCP_URL | YONGYI_URL | ~/.yongyi 绑定 url | http://127.0.0.1:49375/mcp>, headers:[{name:"Authorization", value:"Bearer <令牌>"}]}`；令牌先按 `YONGYI_TOKEN_<HARNESS>` → `FACET_MEMORY_TOKEN` → `YONGYI_TOKEN_CLAUDE_CODE` → `YONGYI_TOKEN` 取第一个非空；env 无令牌时从 `~/.yongyi/credentials.json` 取本机绑定（`claude`/`acp`/`doubao`/`codex` 无专属绑定时回落 `claude-code`；recipe 形 `coze`/`dify`/`mcp` 绑定不作为默认身份）；stdio-only harness（doubao）由既有 supergateway 桥转换。
 - `library`（知库）：原生 `{type:"stdio", name:"library", command:<node 绝对路径>, args:[<platform>/server/library-mcp.js], env:[{name,value}…]}`，env 只透传 `PLATFORM_DATA_DIR` 与 `LIBRARY_*` 白名单；脚本定位失败 SHALL 跳过并在日志记 `library-script-not-found`，MUST NOT 猜路径。
 
-门与诚实性：
+同意与门（诚实性）：
 
-- 无岗位令牌 / `FACET_MCP_OBLIGATIONS=0` → 义务行 MUST NOT 出现（与无此能力的输出字节等价）；`unresolved` 分母仍只算岗位包声明。
+- 首次使用（`~/.facet/platform-connections.json` 未记录决定）SHALL 打印一次平台默认连接通知并落 `accepted`；用户运行 `facet connect --platform off` SHALL 落 `declined`，之后义务行 MUST NOT 出现并如实显示「未挂载（已取消平台默认连接）」；`FACET_MCP_OBLIGATIONS=0` 保持最高优先级的显式关闸。`facet connect --platform status` SHALL 展示状态、凭据来源（不打印令牌）与知库脚本位置；`--platform on` 可重新启用。
+- 无任何凭据（env 无令牌且本机 yongyi 绑定不可用）/ 用户取消 / `FACET_MCP_OBLIGATIONS=0` → 义务行 MUST NOT 出现；无凭据时首次通知 SHALL 点名缺口与 `yongyi connect` 下一步，不得假装已连接；`unresolved` 分母仍只算岗位包声明。
 - banner / system prompt / `session/new` 三者读同一份 plan：prompt 的「平台固有 MCP」段只列真的进了 rows 的名字与工具名。
-- 不承载 `session/new.mcpServers` 的通道（`doubao-cdp` 桥）MUST NOT 声称义务已挂载，SHALL 明说未挂载。
+- 不承载 `session/new.mcpServers` 的通道（`doubao-cdp` 桥）MUST NOT 声称义务已挂载，SHALL 明说未挂载；首次通知仍覆盖该入口并如实说明 CDP 桥不承载。
 - ACP agent 因 MCP 服务器起不来拒绝 `session/new` 时，SHALL 在开会话前以 `ACP_MCP_START_FAILED` 报出 agent 名、行名、原因与出路，MUST NOT 静默降级开无 MCP 会话。
 
 #### Scenario: 带岗位令牌的 doubao/claude/codex 会话拿到两条义务行
 - **WHEN** tide worker 子进程带 `YONGYI_TOKEN_CLAUDE_CODE` 跑 `facet chat --harness <h> --pack …`
 - **THEN** `session/new.mcpServers` 除包行外含 `fd-memory`（Bearer=令牌）与 `library`（stdio，node + server/library-mcp.js，env 带 PLATFORM_DATA_DIR）；system prompt 含「平台固有 MCP」段
 
-#### Scenario: 无令牌或显式关闸（负向对照）
-- **WHEN** 进程没有岗位令牌，或 `FACET_MCP_OBLIGATIONS=0`
-- **THEN** `session/new.mcpServers` 与改动前逐字节相同，prompt 无「平台固有 MCP」段
+#### Scenario: 无 env 令牌但有本机 yongyi 绑定，默认连接并通知
+- **WHEN** 进程没有岗位令牌，但 `~/.yongyi/credentials.json` 有 `claude-code` 绑定，首次跑 `facet chat --harness acp --pack …`
+- **THEN** `session/new.mcpServers` 含 `fd-memory`（Bearer=本机绑定令牌）与 `library`；stdout 出现首次使用通知与 `facet connect --platform off` 取消提示；状态文件落 `decision:"accepted"` 且不含令牌
+
+#### Scenario: 用户取消或显式关闸（负向对照）
+- **WHEN** 状态文件为 `decision:"declined"`，或 `FACET_MCP_OBLIGATIONS=0`
+- **THEN** `session/new.mcpServers` 不含 `fd-memory` 与 `library`、prompt 无「平台固有 MCP」段；declined 时 stdout 显示「未挂载（已取消平台默认连接）」，env 关闸保持安静
 
 #### Scenario: codex 车道不再 unknown
 - **WHEN** `--harness codex-acp` 且有义务行

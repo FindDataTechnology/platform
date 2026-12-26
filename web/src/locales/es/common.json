@@ -2542,6 +2542,8 @@
       "evidenceMappingsLifecycleMapped": "Mapeado",
       "evidenceMappingsLifecycleInvalid": "Mapeo inválido",
       "evidenceMappingsLifecycleMissingResolution": "Falta instantánea de resolución",
+      "evidenceMappingsLifecycleStale": "Mapeo desactualizado (editado tras mapear)",
+      "evidenceMappingsStaleHint": "El archivo de mapeo cambió después de generar el bundle; vuelve a ejecutar tide-map-evidence para refrescar las instantáneas.",
       "evidenceMappingsErrors": "Errores de mapeo",
       "evidenceMappingsOptional": "opcional",
       "tabAgents": "Agentes",

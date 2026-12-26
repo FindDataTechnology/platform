@@ -51,7 +51,15 @@ import { t, tmsg, tmsgT, setLocale, getLocale } from "./i18n.mjs";
 import { mcpRowsForHarness } from "./acp-mcp-rows.mjs";
 import { probeMcpBridge } from "./mcp-bridge-probe.mjs";
 export { probeMcpBridge };
-import { platformMcpObligationRows, obligationSummary } from "./acp-obligations.mjs";
+import { resolveLibraryMcpScript, obligationSummary } from "./acp-obligations.mjs";
+import {
+  acknowledgePlatformConnections,
+  loadPlatformConnections,
+  platformConnectionsPath,
+  resolvePlatformObligations,
+  resolveYongyiCredentials,
+  savePlatformConnections,
+} from "./platform-connections.mjs";
 export { setLocale, getLocale };
 import { startWireBridge } from "./wire-bridge.mjs";
 import { validateListing } from "@finddatatechnology/run-card";
@@ -418,9 +426,10 @@ export const COMMANDS = [
   {
     name: "connect",
     summary: "铸取并验活 wgk- 调用键，存本地 0600",
-    usage: "  facet connect [--key wgk-…] [--registry <url>] [--clear] [--show] [--no-open]",
+    usage: "  facet connect [--key wgk-…] [--registry <url>] [--clear] [--show] [--no-open]\n                          [--platform on|off|status]",
     usageLines: [
       "  facet connect [--key wgk-…] [--registry <url>] [--clear] [--show] [--no-open]",
+      "  facet connect --platform on|off|status",
     ],
     flags: [
       { flag: "--key wgk-…", desc: "免交互粘贴" },
@@ -428,16 +437,20 @@ export const COMMANDS = [
       { flag: "--show", desc: "看已存状态" },
       { flag: "--clear", desc: "清除本地键" },
       { flag: "--no-open", desc: "不自动打开铸造页" },
+      { flag: "--platform on|off|status", desc: "平台默认连接（永忆+知库）：启用 / 取消 / 查看" },
     ],
     subcommands: [
     ],
     exitCodes: {"0":"成功","1":"失败（网络/参数/凭证/未找到）","2":"用法错误（未知参数）"},
     examples: [
       "facet connect --key wgk-…",
+      "facet connect --platform status",
+      "facet connect --platform off",
       "facet connect --show",
     ],
     details: [
       "wgk- 是工具面调用键；install 之后可代写各编辑器的 MCP 连接配置。",
+      "首次 connect/chat 会通知并默认连接永忆(fd-memory) + 知库(library)；--platform off 可主动取消，--platform on 重新启用。",
     ],
   },
   {
@@ -773,6 +786,7 @@ export const COMMANDS = [
     summary: "列已装 pack（岗位 / 命令 / MCP）与单包详情——读安装台账，离线可用；可查可更新 / 按 harness 反查",
     usage: "  facet packs [--json] [--target <t>] [--outdated]\n  facet packs <packId> [--json]",
     usageLines: [
+      "  facet core <status|tools|call|mcp|install>         # harness-agnostic core: CLI fallback + local stdio MCP",
       "  facet packs [--json] [--target <t>] [--outdated]   # 列已装（读台账，离线）",
       "  facet packs <packId> [--json]   # 单包详情 + 磁盘落点（applied.json）",
     ],
@@ -1157,6 +1171,52 @@ export const COMMANDS = [
     ],
   },
   {
+    name: "plan",
+    summary: "AI 执行计划（execution-plan/1）：AI 统筹给出实现方案、卡片聚类、波次、角色权限与合并收口，并可物化到 Tide",
+    usage: "  facet plan <propose|list|show|validate|apply|status> [options]",
+    usageLines: [
+      "  facet plan <propose|list|show|validate|apply|status> [options]",
+      "                          # 规划/校验/查看/物化执行计划；输出单行 JSON",
+    ],
+    flags: [
+      { flag: "--file <path>", desc: "propose: goal JSON；validate: execution-plan/1 JSON" },
+      { flag: "--repo <dir>", desc: "目标仓库（propose 收集仓库事实；apply 解析 base/branch）" },
+      { flag: "--id <planId>", desc: "show/apply/status 的执行计划 id" },
+      { flag: "--harness <name>", desc: "propose 调用的 facet chat harness（默认 doubao）" },
+      { flag: "--model <name>", desc: "propose 调用的模型（可选）" },
+      { flag: "--attempts <n>", desc: "propose 校验失败重试次数（1..3，默认 1）" },
+      { flag: "--out <path>", desc: "propose 额外导出计划 JSON" },
+      { flag: "--dry-run", desc: "propose 只输出规划 prompt，不调用 AI" },
+      { flag: "--no-save", desc: "propose 不写入本地计划库" },
+      { flag: "--base <sha>", desc: "apply 的 base commit（默认 git HEAD）" },
+      { flag: "--branch <name>", desc: "apply 的分支（默认当前分支）" },
+      { flag: "--wave <id>", desc: "apply 指定 wave id" },
+      { flag: "--fleet <id>", desc: "apply 的 fleet 归属（默认 plan-<planId>）" },
+      { flag: "--capacity <n>", desc: "apply 的 wave 并发（1..18）" },
+      { flag: "--db <path>", desc: "apply/status 的 sqlite 台账路径（缺省按 Tide PG 环境或 ~/.facet/tide.db）" },
+      { flag: "--force", desc: "apply 允许对已物化计划再次物化" },
+      { flag: "--json", desc: "结构化输出（默认也为单行 JSON）" },
+    ],
+    subcommands: [
+      { name: "propose", summary: "把 goal 交给 AI 生成并校验 execution-plan/1" },
+      { name: "list", summary: "列出本地保存的执行计划" },
+      { name: "show", summary: "查看计划全文、摘要、波次与物化状态" },
+      { name: "validate", summary: "校验一份 execution-plan/1 JSON" },
+      { name: "apply", summary: "把计划物化为 Tide wave + task_ledger 卡片（含自动 merge 卡）" },
+      { name: "status", summary: "结合 Tide 台账判断下一动作（run/wait/merge/done/blocked）" },
+    ],
+    exitCodes: {"0":"成功","1":"执行失败（结构化错误 JSON 落 stderr）","2":"未知子命令 / 参数缺失"},
+    examples: [
+      "facet plan propose --file goal.json --repo . --harness doubao",
+      "facet plan validate --file plan.json",
+      "facet plan apply --id demo-plan --repo .",
+      "facet plan status --id demo-plan",
+    ],
+    details: [
+      "纯核心在 lib/execution-plan.js（权限最小化、聚类、波次、同波文件冲突门禁、自动 merge），AI 适配器在 lib/execution-plan-planner.js，本地存储在 ~/.facet/execution-plans，Tide 物化在 server/execution-plan-tide.js。只读 HTTP 面：GET /api/execution-plans 与 /api/execution-plans/:planId。",
+    ],
+  },
+  {
     name: "msg",
     summary: "FACET agent 通讯面：一份信封多种形式（notice/topic/alert/request/ask/handoff/delegate）的收发、认领、回复、结案与卡点扫描",
     usage: "  facet msg <send|inbox|list|ack|reply|resolve|promote|scan> [options]",
@@ -1342,11 +1402,17 @@ function parseArgs(argv) {
     else if (a === "--no-guides") out.noGuides = true;
     else if (a === "--write-mcp") out.writeMcp = true;
     else if (a === "--no-write-mcp") out.noWriteMcp = true;
+    else if (a === "--no-core") out.noCore = true;
     else if (a === "--oauth") out.oauth = true;
     else if (a === "--force") out.force = true;
     else if (a === "--skip-conflicts") out.skipConflicts = true;
     else if (a === "--rename-conflicts") out.renameConflicts = true;
     else if (a === "--oauth-client") out.oauthClient = rest.shift();
+    else if (a === "--platform") {
+      const v = rest.shift();
+      if (v === undefined || v === "" || v.startsWith("--")) throw new Error(tmsg("--platform 需要 on|off|status"));
+      out.platform = v;
+    }
     else if (a === "--refresh") out.refresh = true;
     else if (a === "--self-test") out.selfTest = true;
     else if (a === "--server") out.server = rest.shift();
@@ -3199,8 +3265,122 @@ export async function authRun(opts) {
   }
 }
 
+// ── 平台默认连接（永忆 + 知库）：首次通知 / 同意状态 / 显式取消 ─────────────
+// 用户 2026-12-27 定调：用 facet 就默认连接永忆与知库，先通知后主动处理，
+// 用户可主动取消；既要覆盖 ACP/chat 会话，也要覆盖在特定 harness 里使用
+// facet 的入口（facet connect / doctor / work）。状态与凭据解析在
+// platform-connections.mjs；这里只负责人话输出。
+function platformHarnessForTarget(target) {
+  const t = String(target ?? "").trim();
+  if (!t) return "claude";
+  if (t === "claude-code" || t === "cursor") return "claude";
+  return t;
+}
+
+function platformConnectionsSnapshot({ harness = "claude" } = {}) {
+  const consent = loadPlatformConnections();
+  const creds = resolveYongyiCredentials({ harness });
+  const libraryScript = resolveLibraryMcpScript({});
+  return { consent, creds, libraryScript };
+}
+
+function printPlatformConnectionStatus({ harness = "claude", log = console.log } = {}) {
+  const { consent, creds, libraryScript } = platformConnectionsSnapshot({ harness });
+  const decisionText = consent.reason === "accepted"
+    ? "已启用（用户已确认）"
+    : consent.reason === "declined"
+      ? "已取消（facet connect --platform off）"
+      : consent.reason === "disabled-by-env"
+        ? "已关闭（FACET_MCP_OBLIGATIONS=0）"
+        : "未决定（首次使用会通知并默认启用）";
+  log(tmsgT("平台默认连接（永忆 fd-memory + 知库 library）：{0}", [decisionText]));
+  log(tmsgT("  · 状态文件：{0}", [platformConnectionsPath()]));
+  if (consent.reason === "disabled-by-env" || consent.reason === "declined") {
+    log(tmsg("  · 重新启用：facet connect --platform on"));
+    return;
+  }
+  if (creds.token) {
+    const where = creds.source === "env" ? "环境变量" : `~/.yongyi 绑定 ${creds.binding ?? "(未知)"}`;
+    log(tmsgT("  · 永忆凭据：{0}（{1}）", [where, creds.url]));
+  } else {
+    log(tmsgT("  · 永忆凭据：未找到（查 {0}）", [creds.credentialsPath]));
+    log(tmsg("    → yongyi connect claude-code --url http://127.0.0.1:49375 --as <你的身份>（或设 YONGYI_TOKEN_CLAUDE_CODE）"));
+  }
+  if (libraryScript) log(tmsgT("  · 知库脚本：{0}", [libraryScript]));
+  else log(tmsg("  · 知库脚本：未定位（设 FACET_LIBRARY_MCP_SCRIPT，或从含 server/library-mcp.js 的仓库运行）"));
+  log(tmsg("  · 取消：facet connect --platform off（或设 FACET_MCP_OBLIGATIONS=0）"));
+}
+
+function printPlatformConnectionsNotice({ platform, log = console.log, cdpBridge = false } = {}) {
+  if (!platform?.firstRun) return;
+  log("");
+  log(tmsg("平台默认连接（首次使用通知）：永忆 fd-memory 与 知库 library 默认连接已启用。"));
+  const creds = platform.credentials ?? {};
+  if (creds.source === "env") log(tmsg("  · 永忆凭据：环境变量（Tide 岗位令牌 / YONGYI_TOKEN_*）"));
+  else if (creds.source === "yongyi-credentials") log(tmsgT("  · 永忆凭据：~/.yongyi 绑定 {0}（{1}）", [creds.binding ?? "(未知)", creds.url ?? ""]));
+  else {
+    log(tmsg("  · 永忆凭据：未找到（~/.yongyi/credentials.json 无可用绑定）"));
+    log(tmsg("    → yongyi connect claude-code --url http://127.0.0.1:49375 --as <你的身份>（之后自动挂载）"));
+  }
+  if (cdpBridge) {
+    log(tmsg("  · 本次会话：当前是 doubao CDP 桥，不承载 ACP mcpServers → 本次未挂载；改用 ACP 车道（如 doubao-acp/claude）即可自动挂载"));
+  } else if ((platform.wired ?? []).includes("fd-memory")) {
+    log(tmsg("  · 本次会话：已按 ACP 义务行挂载永忆与知库"));
+  } else if (creds.source === "none") {
+    log(tmsg("  · 本次会话：未找到永忆凭据，暂未挂载（配置凭据后下次会话自动挂载）"));
+  }
+  const libMissing = (platform.skipped ?? []).find((s) => s.name === "library");
+  if (libMissing) log(tmsgT("  · 知库：本次未挂载（{0}）", [libMissing.reason]));
+  log(tmsg("  · 取消：facet connect --platform off（或设 FACET_MCP_OBLIGATIONS=0）；查看状态：facet connect --platform status"));
+}
+
+function initPlatformConnectionsOnConnect({ target = null, log = console.log } = {}) {
+  const harness = platformHarnessForTarget(target);
+  const consent = loadPlatformConnections();
+  if (consent.firstRun) {
+    log("");
+    log(tmsg("平台默认连接（首次使用通知）：永忆 fd-memory 与 知库 library 已默认启用（后续 ACP 会话自动挂载）。"));
+    const creds = resolveYongyiCredentials({ harness });
+    if (creds.token) {
+      const where = creds.source === "env" ? "环境变量" : `~/.yongyi 绑定 ${creds.binding ?? "(未知)"}`;
+      log(tmsgT("  ✓ 永忆凭据：{0}（{1}）", [where, creds.url]));
+    } else {
+      log(tmsg("  ! 永忆凭据未找到：yongyi connect claude-code --url http://127.0.0.1:49375 --as <你的身份>（或设 YONGYI_TOKEN_CLAUDE_CODE）"));
+    }
+    const libraryScript = resolveLibraryMcpScript({});
+    if (libraryScript) log(tmsgT("  ✓ 知库脚本：{0}", [libraryScript]));
+    else log(tmsg("  ! 知库脚本未定位：设 FACET_LIBRARY_MCP_SCRIPT，或从含 server/library-mcp.js 的仓库运行"));
+    acknowledgePlatformConnections();
+    log(tmsg("  取消默认连接：facet connect --platform off；查看状态：facet connect --platform status"));
+  } else if (consent.reason === "declined" || consent.reason === "disabled-by-env") {
+    log("");
+    log(tmsgT("平台默认连接（永忆/知库）：已取消（{0}）。重新启用：facet connect --platform on", [
+      consent.reason === "disabled-by-env" ? "FACET_MCP_OBLIGATIONS=0" : "facet connect --platform off",
+    ]));
+  }
+}
+
 export async function connectRun(opts) {
   const registry = String(opts.registry).replace(/\/+$/, "");
+  const platformArg = String(opts.platform ?? "").trim().toLowerCase();
+  if (platformArg) {
+    if (platformArg === "on" || platformArg === "enable" || platformArg === "1") {
+      savePlatformConnections("accepted", { source: "facet-connect" });
+      console.log(tmsg("平台默认连接已启用：永忆 fd-memory 与 知库 library（ACP 会话会自动挂载）。"));
+      printPlatformConnectionStatus({ harness: platformHarnessForTarget(opts.targetExplicit ? opts.target : null) });
+      return;
+    }
+    if (platformArg === "off" || platformArg === "disable" || platformArg === "0") {
+      savePlatformConnections("declined", { source: "facet-connect" });
+      console.log(tmsg("已取消平台默认连接：后续会话不再挂载永忆与知库（已写入本地状态；FACET_MCP_OBLIGATIONS=0 同为关闸）。"));
+      return;
+    }
+    if (platformArg === "status" || platformArg === "show") {
+      printPlatformConnectionStatus({ harness: platformHarnessForTarget(opts.targetExplicit ? opts.target : null) });
+      return;
+    }
+    throw new Error(tmsg("用法：facet connect --platform on|off|status"));
+  }
 
   if (opts.clear === true) {
     await clearCredentials();
@@ -3264,6 +3444,26 @@ export async function connectRun(opts) {
     } catch (e) {
       console.log(tmsgT("  · 能力指南安装失败（不影响铸键）：{0}", [String(e?.message ?? e).slice(0, 160)]));
     }
+    if (!opts.noCore) {
+      try {
+        const { installCoreMcp } = await import("./core-install.mjs");
+        const core = await installCoreMcp({
+          target,
+          project: opts.project,
+          cliPath: fileURLToPath(import.meta.url),
+          env: process.env,
+        });
+        if (core.ok) {
+          console.log(tmsgT("  ✓ Facet Core 已接入 {0}（{1}）→ {2}", [target, core.scope, core.file]));
+        } else if (core.supported === false) {
+          console.log(tmsgT("  · Facet Core 无 {0} 的本地 MCP 配置入口；保留 CLI 降级：facet core call", [target]));
+        } else {
+          console.log(tmsgT("  · Facet Core 未接入：{0}", [core.message || core.code]));
+        }
+      } catch (e) {
+        console.log(tmsgT("  · Facet Core 接入失败（不影响铸键）：{0}", [String(e?.message ?? e).slice(0, 160)]));
+      }
+    }
     // The moment the guides land is the moment the user asks "now what?"
     // (tide-portable-onboarding D3). Human prose only — `facet install --json`
     // is a different command and its machine contract is untouched.
@@ -3273,6 +3473,9 @@ export async function connectRun(opts) {
       console.log(onboardingNextSteps({ entry }));
     }
   }
+  // 平台默认连接首次通知 + 落同意状态（用户可 `--platform off` 取消）。
+  // 放在 connect 末尾：键已验活、指南已落地之后，用户看到的是一套完整 init。
+  initPlatformConnectionsOnConnect({ target: opts.targetExplicit ? opts.target : null });
 }
 
 // ── install target: auto-discovery (facet-cli-local-host 2.2) ───────────────
@@ -3840,6 +4043,33 @@ async function installPack(opts) {
     }
   }
 
+  // Facet Core local MCP bridge: no key, no network, same local core. Wired
+  // automatically on install (unless --no-core) so packs work from Claude /
+  // Cursor / Gemini / Qwen / Codex without opening the dashboard. Targets
+  // without a local MCP writer keep the CLI fallback documented in the packs.
+  let coreMcp = null;
+  if (opts.noCore !== true && opts.dryRun !== true) {
+    try {
+      const { installCoreMcp } = await import("./core-install.mjs");
+      coreMcp = await installCoreMcp({
+        target: opts.target,
+        project: opts.project,
+        cliPath: fileURLToPath(import.meta.url),
+        env: process.env,
+      });
+      if (coreMcp.ok) {
+        say.log(`\nFacet Core 本地 MCP 已接入 ${opts.target}（${coreMcp.scope}）→ ${coreMcp.file}`);
+      } else if (coreMcp.supported === false) {
+        say.log(`\nFacet Core：${opts.target} 无本地 MCP 配置入口；packs 技能走 CLI 降级（facet core call）。`);
+      } else {
+        say.log(`\nFacet Core 未接入 ${opts.target}：${coreMcp.message || coreMcp.code}`);
+      }
+    } catch (e) {
+      coreMcp = { ok: false, supported: true, target: opts.target, code: "INSTALL_FAILED", message: String(e?.message ?? e).slice(0, 240) };
+      say.log(`\nFacet Core 未接入（不影响 pack 安装）：${coreMcp.message}`);
+    }
+  }
+
   // facet-cli-catalog-contract: the machine result. `written[]` is the file
   // list this run actually produced; `skippedKinds[]` is the honest degrade;
   // `mcp[]` carries one status per server (written / printed / needs-key /
@@ -3855,6 +4085,7 @@ async function installPack(opts) {
       written: [...new Set(written)],
       skippedKinds: modules.skipped,
       mcp: mcpReport,
+      ...(coreMcp ? { coreMcp } : {}),
     };
     console.log(JSON.stringify(result));
     return result;
@@ -5619,6 +5850,46 @@ async function doctorRun(opts) {
   const tideRow = doctorTideRow({ hasTide: commandOnPath("tide"), hasFacet: commandOnPath("facet") });
   row(tideRow.ok, tideRow.label, tideRow.next);
 
+  // 4c. 平台默认连接（永忆 + 知库）：首次通知/默认启用/可取消的只读体检。
+  // doctor 本身零写盘：undecided 只报状态，不在这里落 accepted。
+  try {
+    const platformHarness = platformHarnessForTarget(target);
+    const platformStatus = loadPlatformConnections();
+    if (platformStatus.reason === "disabled-by-env" || platformStatus.reason === "declined") {
+      row(
+        true,
+        tmsgT("平台默认连接（永忆/知库）：已取消（{0}）", [platformStatus.reason === "disabled-by-env" ? "FACET_MCP_OBLIGATIONS=0" : "facet connect --platform off"]),
+        tmsg("facet connect --platform on 可重新启用"),
+      );
+    } else {
+      const resolved = resolvePlatformObligations({ harness: platformHarness });
+      const creds = resolved.platform?.credentials ?? {};
+      const wired = resolved.wired ?? [];
+      if (creds.source === "none") {
+        row(
+          null,
+          tmsgT("平台默认连接（永忆/知库）：{0}，但未找到永忆凭据", [platformStatus.firstRun ? "首次使用将默认启用" : "已启用"]),
+          tmsg("yongyi connect claude-code --url http://127.0.0.1:49375 --as <你的身份>（或设 YONGYI_TOKEN_CLAUDE_CODE）；不想连接：facet connect --platform off"),
+        );
+      } else {
+        const where = creds.source === "env" ? "环境变量" : `~/.yongyi 绑定 ${creds.binding ?? "(未知)"}`;
+        const libOk = wired.includes("library");
+        row(
+          libOk ? true : null,
+          tmsgT("平台默认连接（永忆/知库）：{0}，凭据 {1}（{2}）{3}", [
+            platformStatus.firstRun ? "首次使用将默认启用" : "已启用",
+            where,
+            creds.url ?? "",
+            libOk ? "，知库脚本已定位" : "，知库脚本未定位",
+          ]),
+          libOk ? null : tmsg("设 FACET_LIBRARY_MCP_SCRIPT，或从含 server/library-mcp.js 的仓库运行；不想连接：facet connect --platform off"),
+        );
+      }
+    }
+  } catch (e) {
+    row(null, tmsgT("平台默认连接（永忆/知库）检查失败：{0}", [String(e?.message ?? e).slice(0, 160)]));
+  }
+
   // 5. provider (BYOK / platform) for model calls
   let provider = null;
   try { provider = await resolveProvider({ flags: {} }); } catch { provider = null; }
@@ -6401,7 +6672,21 @@ function packMcpWiringStatement({ mcpMode, mcpUnresolved = 0, mcpReason = null, 
   return "ACP 会话里这些 MCP 会真接入（session/new mcpServers）";
 }
 
-/** 技能正文之前的固定前缀：persona + 岗位 header + 技能目录（注入与预算共用这一份拼法）。 */
+// Always-on Facet Core entry for every pack session. The dashboard is a
+// projection, not a prerequisite: an agent running any pack via a harness must
+// still know the local CLI/MCP surface exists. Kept deliberately compact (the
+// full manual is the facet-core skill); skipped when that skill is already in
+// the pack so its full body is not duplicated.
+export const FACET_CORE_BASE_PROMPT = [
+  "## Facet Core 基础入口（不打开看板也能读写核心）",
+  "本会话即使不打开 Facet 看板，也可以用本机 Facet Core 读写核心（work 卡、agent 消息、goal、narrative、attention、tide、协作记忆）：",
+  "- 先自检：`facet core status`；PATH 里没有 `facet` 时试 `/opt/homebrew/bin/facet` 或 `~/.facet/bin/facet-runtime`。",
+  "- 查工具与参数：`facet core tools`；调用：`facet core call <tool> --args '<json>'`，返回统一信封 `{schema:\"facet-core-tool-result/1\", ok, tool, data|error}`。",
+  "- 当前会话已有 `facet_core_*` MCP 工具时可直接调用；没有就走上面的 Bash 通道。",
+  "- 工具返回 `ok:false` 时如实报告，不伪造成功；不要要求用户打开看板。完整说明见 `facet-core` 技能。",
+].join("\n");
+
+/** 技能正文之前的固定前缀：persona + 岗位 header + 技能目录 + Facet Core 基础入口（注入与预算共用这一份拼法）。 */
 function packPromptIntro({ pack, agent, persona, skills, root }) {
   const parts = [];
   if (persona.text) {
@@ -6416,6 +6701,8 @@ function packPromptIntro({ pack, agent, persona, skills, root }) {
   } else {
     parts.push("\n\n## 包内技能\n（该岗位未声明技能）");
   }
+  const hasFacetCoreSkill = skills.some((s) => s.name === "facet-core" && s.body);
+  if (!hasFacetCoreSkill) parts.push(`\n\n${FACET_CORE_BASE_PROMPT}`);
   return parts.join("");
 }
 
@@ -6892,7 +7179,7 @@ export function acpPackMcpServers(mcpServers, key) {
 export function packMcpPlan({ harness, mcpServers, key = null, bridge = undefined, obligations = undefined, env = process.env, cwd = process.cwd() }) {
   const refs = Array.isArray(mcpServers) ? mcpServers : [];
   const rows = acpPackMcpServers(refs, key);
-  const ob = obligations ?? platformMcpObligationRows({ harness, env, cwd });
+  const ob = obligations ?? resolvePlatformObligations({ harness, env, cwd });
   // ACP 行以 name 标识服务器：岗位包若也声明了同名条目（tide-coding-roles 就声明
   // 了 fd-memory），两条同名行会让 harness 只认其一/直接丢工具——包行让位给
   // 平台义务行（义务行带岗位令牌、URL 由平台钉住），并把它从 declared 分母里
@@ -6909,7 +7196,14 @@ export function packMcpPlan({ harness, mcpServers, key = null, bridge = undefine
     // 不计），unresolved 才仍等于「包声明里没上线的个数」。
     declared: refs.length + (ob.httpRows?.length ?? 0) - suppressed,
   });
-  return { ...plan, declared: refs.length, obligations: { wired: ob.wired ?? [], skipped: ob.skipped ?? [] } };
+  return {
+    ...plan,
+    declared: refs.length,
+    obligations: { wired: ob.wired ?? [], skipped: ob.skipped ?? [] },
+    // 平台默认连接（永忆+知库）的同意/凭据摘要（不含令牌）；显式传入
+    // obligations 的调用方（CDP 桥/测试）为 null。
+    platform: ob.platform ?? null,
+  };
 }
 
 // Which ACP harnesses actually honor `_meta.systemPrompt.append`? claude's
@@ -7253,15 +7547,39 @@ async function chatRun(opts) {
     });
   }
 
-  // 平台义务 MCP 的真话账本（add-acp-obligation-mcp）：有内容才打一行——
-  // 匿名本地 chat（无岗位令牌）与显式关闸保持安静，与改动前输出等价。
+  // 平台义务 MCP 的真话账本（add-acp-obligation-mcp）：有内容才打一行；
+  // 首次使用另打一次平台默认连接通知（永忆+知库），随后落 accepted 同意状态。
   const obligation = mcpPlan?.obligations ?? null;
   if (acp && obligation) {
-    const visibleSkip = obligation.skipped.filter((s) => s.name === "library" || s.reason === "cdp-bridge-no-mcp");
+    const visibleSkip = obligation.skipped.filter((s) => s.name === "library" || s.reason === "cdp-bridge-no-mcp" || s.reason === "user-disabled");
     if (obligation.wired.length > 0) {
       say.log(`  MCP·义务  ${obligationSummary(obligation)}（平台固有行，见 session/new mcpServers）`);
     } else if (visibleSkip.length > 0) {
       say.log(`  MCP·义务  ${obligationSummary(obligation)}`);
+    }
+  }
+  if (acp) {
+    let platformConsent = mcpPlan?.platform ?? null;
+    if (!platformConsent && cdpBridgeAgent) {
+      // CDP 桥不承载 mcpServers： obligations 被调用方置空，但首次通知与
+      // 同意状态仍要覆盖这条 harness 入口（如实说明本次未挂载）。
+      const consent = loadPlatformConnections();
+      const creds = resolveYongyiCredentials({ harness: acpHarness });
+      platformConsent = {
+        decision: consent.state.decision,
+        enabled: consent.enabled,
+        reason: consent.reason,
+        firstRun: consent.firstRun,
+        envDisabled: consent.envDisabled,
+        statePath: consent.path,
+        credentials: { source: creds.source, binding: creds.binding, identity: creds.identity, url: creds.url, credentialsPath: creds.credentialsPath },
+        wired: [],
+        skipped: [{ name: "obligations", reason: "cdp-bridge-no-mcp" }],
+      };
+    }
+    if (platformConsent?.firstRun) {
+      printPlatformConnectionsNotice({ platform: platformConsent, log: say.log, cdpBridge: cdpBridgeAgent });
+      acknowledgePlatformConnections();
     }
   }
 
@@ -8686,6 +9004,18 @@ async function boardRun(opts) {
 const isMain =
   process.argv[1] &&
   realOrSelf(fileURLToPath(import.meta.url)) === realOrSelf(path.resolve(process.argv[1]));
+
+// Early subcommands print JSON/markdown straight to stdout. process.exit()
+// right after a large write truncates at the 64KiB pipe buffer (measured on
+// `facet tide status --json`), which silently breaks every harness/MCP caller
+// that reads the child's stdout through a pipe. Drain stdout before exiting.
+async function exitAfterFlush(code = 0) {
+  try {
+    await new Promise((resolve) => process.stdout.write("", resolve));
+  } catch { /* broken pipe: fall through to exit */ }
+  process.exit(code);
+}
+
 if (isMain) {
   try {
     // `facet tide <args…>` forwards to the tide CLI (a coding solution built ON
@@ -8694,10 +9024,30 @@ if (isMain) {
     // bin too; this is the "as part of facet" entry, so users need neither a
     // hardcoded wrapper nor a separate install.
     const rawArgs = process.argv.slice(2);
+    // `facet core <status|tools|call|mcp|install>` — harness-agnostic Facet Core
+    // surface (CLI fallback + local stdio MCP bridge). Intercepted before
+    // parseArgs so tool args are never eaten by the legacy flag parser.
+    if (rawArgs[0] === "core") {
+      const { coreMain } = await import("./core-commands.mjs");
+      const code = await coreMain(rawArgs.slice(1), {
+        cliPath: fileURLToPath(import.meta.url),
+        version: VERSION,
+      });
+      if (code === null) {
+        // stdio MCP server took over: wait for the transport to close, then
+        // exit cleanly — never fall through to parseArgs below.
+        await new Promise((resolve) => {
+          process.stdin.once("end", resolve);
+          process.stdin.once("close", resolve);
+        });
+        process.exit(0);
+      }
+      await exitAfterFlush(code);
+    }
     if (rawArgs[0] === "tide") {
       const { main: tideMain } = await import("../../scripts/tide.mjs");
       const code = await tideMain(rawArgs.slice(1));
-      process.exit(code || 0);
+      await exitAfterFlush(code || 0);
     }
     // `facet work <declare|list|show|ledger|pause|resume|run-now|cancel|tick|up>`
     // — FACET 本地任务执行面（openspec: facet-work-runtime 1.2）。实现在
@@ -8723,7 +9073,7 @@ if (isMain) {
           loadCredentials,
         },
       });
-      process.exit(code);
+      await exitAfterFlush(code);
     }
     // `facet capability <catalog|resolve>` — 能力集装配的用户面（capability-set/1）：
     // 从 pack 的能力清单按目标+角色+权限+预算装配最小充分集并给出带摘要的快照。
@@ -8731,13 +9081,20 @@ if (isMain) {
     if (rawArgs[0] === "capability") {
       const { capabilityMain } = await import("./capability-commands.mjs");
       const code = await capabilityMain(rawArgs.slice(1));
-      process.exit(code);
+      await exitAfterFlush(code);
     }
     // `facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume>`
     // — FACET 目标驱动自迭代控制面（goal-loop/1）。早期拦截，不进 parseArgs。
     if (rawArgs[0] === "goal") {
       const { goalMain } = await import("./goal-commands.mjs");
       const code = await goalMain(rawArgs.slice(1));
+      await exitAfterFlush(code);
+    }
+    // `facet plan <propose|list|show|validate|apply|status>` — AI 执行计划
+    // （execution-plan/1）：AI 统筹产出的可调度执行计划。早期拦截，不进 parseArgs。
+    if (rawArgs[0] === "plan") {
+      const { planMain } = await import("./plan-commands.mjs");
+      const code = await planMain(rawArgs.slice(1));
       process.exit(code);
     }
     // `facet narrative <list|show|sync|read|digest|export>` — 持续工作叙事
@@ -8745,7 +9102,7 @@ if (isMain) {
     if (rawArgs[0] === "narrative") {
       const { narrativeMain } = await import("./narrative-commands.mjs");
       const code = await narrativeMain(rawArgs.slice(1));
-      process.exit(code);
+      await exitAfterFlush(code);
     }
     // `facet standards <list|show|refresh|revisions|propose|approve|reject>` —
     // 长期标准目录与修订审批（collab-standards/1）。早期拦截。
@@ -8759,7 +9116,7 @@ if (isMain) {
     if (rawArgs[0] === "attention") {
       const { attentionMain } = await import("./collab-attention-commands.mjs");
       const code = await attentionMain(rawArgs.slice(1));
-      process.exit(code);
+      await exitAfterFlush(code);
     }
     // `facet profiles <list|show|resolve|validate|save|diff|audit|digest>` —
     // 企业/角色交互 profile 与可审计差异（collab-profile/1）。早期拦截。
@@ -8773,7 +9130,7 @@ if (isMain) {
     if (rawArgs[0] === "collab-memory") {
       const { collabMemoryMain } = await import("./collab-memory-commands.mjs");
       const code = await collabMemoryMain(rawArgs.slice(1));
-      process.exit(code);
+      await exitAfterFlush(code);
     }
     // `facet spec <contract|capability|memory|perspective|interaction>` —
     // Spec-Driven Harness layer（契约审计 / 能力账本 / 跨 harness 记忆契约 /
@@ -8781,10 +9138,7 @@ if (isMain) {
     if (rawArgs[0] === "spec") {
       const { specMain } = await import("./spec-commands.mjs");
       const code = await specMain(rawArgs.slice(1));
-      // Large JSON/markdown outputs go through a pipe: wait for stdout to flush
-      // before exiting, otherwise process.exit can truncate at the pipe buffer.
-      await new Promise((resolve) => process.stdout.write("", resolve));
-      process.exit(code);
+      await exitAfterFlush(code);
     }
     // `facet collab-metrics <snapshot|cohorts|compare|catalog|show>` —
     // 长期协作指标快照与世代/profile 对比（collab-metrics/1）。早期拦截。
@@ -8833,7 +9187,7 @@ if (isMain) {
     // 与 tide/metrics 同一条；实现在 scripts/agent-msg.mjs。
     if (rawArgs[0] === "msg") {
       const { msgMain } = await import("../../scripts/agent-msg.mjs");
-      process.exit((await msgMain(rawArgs.slice(1))) || 0);
+      await exitAfterFlush((await msgMain(rawArgs.slice(1))) || 0);
     }
     const opts = parseArgs(rawArgs);
     if (opts.command === "help" || opts.command === null) {

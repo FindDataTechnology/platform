@@ -2542,6 +2542,8 @@
       "evidenceMappingsLifecycleMapped": "Mapped",
       "evidenceMappingsLifecycleInvalid": "Invalid mapping",
       "evidenceMappingsLifecycleMissingResolution": "Missing resolution snapshot",
+      "evidenceMappingsLifecycleStale": "Stale mapping (edited after map)",
+      "evidenceMappingsStaleHint": "The mapping file changed after the bundle was mapped; re-run tide-map-evidence to refresh snapshots before treating it as passed.",
       "evidenceMappingsErrors": "Mapping errors",
       "evidenceMappingsOptional": "optional",
       "tabAgents": "Agents",

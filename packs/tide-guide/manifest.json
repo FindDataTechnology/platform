@@ -1,7 +1,7 @@
 {
   "id": "tide-guide",
   "name": "潮汐使用指南",
-  "version": "1.15.0",
+  "version": "1.17.0",
   "description": "在任何 AI harness 里驱动 tide（潮汐）backlog 波次：装完先自检（onboard：入口三级探测 + 档位判定）→ 目标对齐与分道（tide-goal：目标契约 + 世界级基准 + deep/demo/fix 三选一）→ 派发（dispatch，含并行 lane 与跨仓成对派发）→ 看收敛与 gate 判定（status/ask）→ 合并准入 admit → gate pass 后收尾合并（merge）；改 tide 编制本身也有说明书（pack-change）；CI 原始材料到 verify 证据的受管映射与看板读面（tide-evidence）；配置与使用具体 AI harness（tide-harness-usage）；与特定岗位对话（tide-role：role list/open/chat，--change 注入计划与 gate 上下文）；调研与蓝图管理（tide-explore：探索态，对话式共创蓝图与目标契约，落盘前必须确认，check-product-blueprint 机检闸闭环）；全流程管控（tide-flow：先分道，deep 走目标契约→蓝图→战役→厚 change→propose→dispatch→验收合并→归档→自迭代下一轮，demo/fix 轻流程，中断可续）。装完即得可调用的十三段技能，不必打开 dashboard。",
   "tags": [
     "潮汐",

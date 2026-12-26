@@ -193,3 +193,12 @@ non_goals_acknowledged: true
 ## 相关
 
 - 统一 capability 与运行时沙箱装配、可恢复 ACP 会话：`docs/capability-runtime.md`（`runtime-assembly/1`、`facet spec runtime`、`harness_runtime_assemblies`）。
+
+## 16. AI 执行计划（`execution-plan/1`）
+
+- 纯核心 `lib/execution-plan.js`：校验并归一化 AI 产出的执行计划——目标/判据、岗位（kind/pack/agent/harness/capabilities/permissions/budget）、带 `approach/files/acceptance` 的卡片、依赖 needs、自动聚类（共享文件或依赖相连并查集）、同波文件重叠禁止（`PARALLEL_FILE_OVERLAP`）、`single_session` 单卡约束、`merge.auto` 收口全部实现卡；岗位权限复用 `lib/rbac-decision.js` 动作表并做最小权限硬上限（reviewer/verifier 仅 read/call，只有 steward 可 delete，禁 `*`）；`planSchedule/derivePlanState/summarizeExecutionPlan` 输出波次、合并波次、nextAction 与摘要。
+- AI 规划器 `lib/execution-plan-planner.js`：紧凑 prompt 约束 schema/硬规则/最少会话/可执行 acceptance；`extractPlannerJson` 容错 fenced/解释文本/字符串括号；`planExecutionWithAI` 对校验错误带 `previousErrors` 有界重试，runner 失败报 `PLANNER_RUNNER_FAILED`。
+- 本地计划库 `lib/execution-plan-store.js`：`FACET_EXECUTION_PLANS_DIR` 或 `~/.facet/execution-plans/<planId>.json`（`execution-plan-record/1`），原子写 0600，保留 applied；坏文件列表跳过、show 报错。
+- Tide 物化 `server/execution-plan-tide.js`：`materializeExecutionPlan` 建 wave + `bl-<planId>--<cardId>` 卡片，映射 `tide-*` 角色并把 AI 岗位/能力/权限/依赖/思路/验收写入 `card.source.tide` 与 prompt；`merge.auto` 额外建 `bl-<planId>--merge`（`kind=review`、`tide-steward`、needs=after、合并白名单并集）；重复 taskId 预检查 `TASK_DUPLICATE`。
+- 可见面：`facet plan propose|list|show|validate|apply|status`；`GET /api/execution-plans`、`GET /api/execution-plans/:planId`（`execution-plan-api/1`，匿名 401/未知 404/非法 400）。
+- 测试与实测：`test/execution-plan.test.mjs`、`test/execution-plan-planner.test.mjs`、`test/execution-plan-tide.test.mjs`、`test/execution-plan-routes.test.mjs`、`test/execution-plan-cli.test.mjs` → 21 pass / 0 fail；真实 `facet plan propose --harness doubao` 生成 `smoke-plan-plan`（single_session，1 implement + auto merge），`plan show/apply/status` 对临时 sqlite 台账跑通。详见 `docs/ai-work-plan.md`。
