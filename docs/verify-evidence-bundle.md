@@ -253,55 +253,44 @@ node scripts/tide-import-raw-evidence.mjs \
 - 同内容重复导入幂等返回 `reused: true`，不同内容默认冲突（`EVIDENCE_DEST_CONFLICT`），需显式 `--replace`。
 - 输出 JSON 包含 `rawDir`、`rawRoot`、`receiptPath`、`files`、`fileCount`、`commit`、`ciRunId` 等。
 
-### 3. Tide 侧：映射为 verify 证明（Tide-owned mapping）
+### 3. Tide 侧：建立并管理映射关系（`verify-evidence-map/1`）
 
-映射规则文件由 verify 侧持有，可放在 `openspec/changes/<change>/notes/verify-evidence-map.json` 或任意路径；schema 复用 `verify-evidence-bundle-spec/1`，但其中 artifact `src` 是**相对 raw root 的路径**（即上一步 `files` 清单里的路径）：
+映射关系是 Tide 侧受管的声明式配置，规范位置固定为 `openspec/changes/<change>/notes/verify-evidence-map.json`（随 change 进入仓库、可评审/可追溯），不再依赖临时手写文件：
 
-```json
-{
-  "schema": "verify-evidence-bundle-spec/1",
-  "bundleId": "<change>-ci-<run-id>",
-  "changeId": "<change>",
-  "title": "…",
-  "environment": { "name": "GitHub Actions", "kind": "ci" },
-  "verifier": "<verify 侧签名>",
-  "verdict": "pass",
-  "summary": "…",
-  "scenarios": [
-    {
-      "id": "ui-flow",
-      "title": "…",
-      "result": "pass",
-      "evidenceMode": "mock",
-      "note": "mock/mixed 必须写清模拟了什么",
-      "artifacts": [
-        { "id": "shot-01", "kind": "screenshot", "src": "e2e-artifacts/shot.png", "file": "shots/shot.png", "visibility": "customer" }
-      ]
-    }
-  ],
-  "customerView": { "visible": true }
-}
-```
+- schema `verify-evidence-map/1`：声明 `mappingId`、`changeId`、`title`、`verifier`、`verdict`、`summary`、`scenarios`、`customerView`、`repro`，以及 raw root 下的**映射规则**；
+- 每条规则把 raw 文件匹配（`match`，支持 `*` / `**` / `?`）到场景 artifact：`id`、`kind`、`caption`、`visibility`、可选 `required:false`、可选 `file` 落点模板（`{name}/{base}/{ext}/{index}`，多文件匹配时必须含 `{name}/{base}/{index}`）；
+- **覆盖校验 fail-closed**：raw receipt 里的每个文件都必须被某条规则映射，或在 `unmapped` glob 里显式忽略（或显式 `unmappedPolicy: "ignore"`）；否则编译报 `MAP_UNMAPPED_RAW_FILES`；同一个 raw 文件不能被两条规则重复映射（`MAP_RAW_FILE_REUSED`），落点/生成 artifact id 冲突也会拒绝；
+- 可选规则 `required:false` 匹配不到文件时跳过；必需规则匹配为空报 `MAP_MATCH_EMPTY`。
+
+映射生命周期（CLI 全部走 `scripts/tide-map-evidence.mjs`）：
 
 ```sh
-node scripts/tide-map-evidence.mjs \
-  --raw <raw-dir-or-import-receipt.json> \
-  --map <verify-evidence-map.json> \
-  --workspace <tide-worktree> \
-  [--evidence-root "$FACET_EVIDENCE_DIR"] \
-  [--bundle-id <id>] [--task-id <id>] [--expected-commit <sha>] [--replace]
+# 0) 先导入 raw（见上一节），再生成 DRAFT 映射（覆盖 raw 清单中的每个文件）
+node scripts/tide-map-evidence.mjs   --raw <raw-dir-or-import-receipt.json>   --init-map <tide-worktree>/openspec/changes/<change>/notes/verify-evidence-map.json   [--change <change>] [--title "…"] [--replace]
+
+# 1) 人工编辑映射：确认场景语义、evidenceMode/note、artifact 可见性、customerView，
+#    并将 verdict 从 blocked 改为 pass（草稿默认 blocked，无法直接通过 gate）
+
+# 2) 干跑校验（不写 bundle）；省略 --map 时自动读规范路径
+node scripts/tide-map-evidence.mjs --raw <raw> --workspace <tide-worktree> --check
+
+# 3) 映射构建 bundle；省略 --map 时自动发现规范路径映射
+node scripts/tide-map-evidence.mjs   --raw <raw-dir-or-import-receipt.json>   --workspace <tide-worktree>   [--evidence-root "$FACET_EVIDENCE_DIR"]   [--bundle-id <id>] [--task-id <id>] [--expected-commit <sha>] [--replace]
+
+# 4) 管理读面：列出 worktree 内规范映射的校验状态/规则数/是否已映射 bundle
+node scripts/tide-map-evidence.mjs --list-mappings --workspace <tide-worktree>
 ```
 
-- mapper 先重新校验 raw 目录：文件列表、每个文件 `sha256/bytes` 必须与 `import-receipt.json` 清单一致（`RAW_FILES_MISMATCH` / `RAW_INTEGRITY_FAILED`），防止导入后被篡改或加料；artifact `src` 必须落在 raw root 内（`MAP_PATH_UNSAFE`）。
-- **来源字段由 receipt 钉死**：`commit`、`ciRunId`、`branch`、`environment.kind="ci"`、`environment.ci { provider, repository, workflow, event, runId, runUrl, artifactName, headSha, testedSha }` 从 raw receipt 写入，不信任映射文件里的占位值；`changeId` 必须与 raw receipt 一致；commit 必须匹配 Tide worktree HEAD（或 `--expected-commit`）。
-- `verdict`、`evidenceMode`/`note`、`scenarios`、`customerView`、脱敏由 Tide 侧映射文件决定；构建时仍走 `buildBundleFromSpec` 的结构/完整性/客户视图安全校验。
-- 落地位置：`<workspace>/openspec/changes/<change>/notes/verify-evidence/`（`tide-regate` 默认读取）和（若设置 `--evidence-root` / `$FACET_EVIDENCE_DIR`）`<evidence-root>/<bundleId>/`；每个目录写：
-  - `import-receipt.json`（schema `tide-evidence-map-receipt/1`）：含 GitHub run/artifact 来源、`bundle.sha256`（bundle.json 字节的 sha256）、`mappedArtifacts`（每个 bundle artifact 对应的 raw 路径/哈希/字节数）、raw receipt/map spec 的 sha256 与快照文件名。
-  - `raw-import-receipt.json`：raw 导入 receipt 快照（`ci-evidence-raw-import/1`，含 raw 文件 inventory）。
-  - `mapping-spec.json`：本次实际用于映射的映射规则快照。
-- 输出 JSON：`{ ok, mode:"mapped", bundleId, changeId, commit, ciRunId, verdict, gatePath, evidencePath, reused:{gate,evidence}, artifacts, mappedAt }`。
-- **来源可验证（gate 与证据看板 fail-closed）**：`verifyEvidenceProvenance()` 会重算 `bundle.json` 的 sha256 与 receipt 里钉的值对比，校验 `raw-import-receipt.json` / `mapping-spec.json` 快照哈希、bundle 与 receipt 的 `bundleId/changeId/title/commit/ciRunId/verdict` 和 `environment.kind=ci`/`environment.ci` 一致性，并逐个核对 `mappedArtifacts` 与 raw inventory 的 `sha256/bytes`。任何一项不符（映射后手改 bundle、改/删快照、artifact 来源不匹配、CI bundle 缺 `import-receipt.json`），`tide-regate` 的 `verify-evidence-bundle` gate 直接 block，`GET /api/tide/evidence-bundle(s)` 返回 `409 evidence_provenance_failed`（列表跳过该 bundle）。本地手工构建的非 CI bundle（`environment.kind != "ci"` 且无 `ciRunId`）不需要 receipt，行为不变。
-- 映射后直接跑 `tide-regate`；它仍校 bundle 结构、commit、客户视图与上述来源证明，verify 卡仍由 `tide-regate --role verifier` 落 `:verify`。
+- `--init-map` 生成的 DRAFT：`verdict:"blocked"`、`customerView.visible:false`、`evidenceMode:"mock"` 且带 DRAFT note，所有媒体默认 `visibility:"internal"`；它覆盖全部 raw 文件、可以干跑和试映射，但在人工改成 `verdict:"pass"` 并确认语义前不能通过 gate。
+- `--check` 输出编译后的规则解析报告（每条规则匹配到的 raw 文件、生成的 artifact id/落点、ignored 列表），并做结构、覆盖、冲突与客户视图基本校验；失败不落盘。
+- 映射文件仍由 verify 侧持有，构建后走 `buildBundleFromSpec` 校验；来源字段 `commit`、`ciRunId`、`branch`、`environment.kind="ci"`、`environment.ci { provider, repository, workflow, event, runId, runUrl, artifactName, headSha, testedSha }` 强制从 raw receipt 钉死，不信任映射文件里的占位值；`changeId` 必须与 raw receipt 及规范路径目录一致。
+- 落地与来源证明：
+  - gate 目录 `<workspace>/openspec/changes/<change>/notes/verify-evidence/` +（若设置）`<evidence-root>/<bundleId>/`；
+  - `import-receipt.json`（`tide-evidence-map-receipt/1`）：含 GitHub 来源、`bundle.sha256`、`mappedArtifacts[{scenarioId,artifactId,bundlePath,rawPath,sha256,bytes}]`、raw receipt/map spec 快照哈希；受管映射还记录 `map.schema`/`map.mappingId`/`map.resolutionSnapshot`/`map.resolutionSha256`；
+  - `mapping-spec.json`：原始映射文件快照（受管映射 schema `verify-evidence-map/1`，legacy 显式 spec 为 `verify-evidence-bundle-spec/1`）；
+  - `mapping-resolution.json`（仅受管映射）：规则 → 匹配文件 → artifact/落点/raw sha256 的解析结果快照；
+  - `verifyEvidenceProvenance()` 在既有校验上追加：受管映射的 `mapping-resolution.json` 必须存在且 sha256 对齐、schema/changeId 正确，且每个 `mappedArtifacts` 的 `rawPath`/`bundlePath` 与解析快照一致；任何一项被改/删/伪造，gate 直接 block，`GET /api/tide/evidence-bundle(s)` 返回 `409 evidence_provenance_failed`（列表跳过该 bundle）。本地手工构建的非 CI bundle（`environment.kind != "ci"` 且无 `ciRunId`）不需要 receipt，行为不变。
+- 兼容显式 spec：仍可 `--map <file.json>` 传入 `verify-evidence-bundle-spec/1`（artifact `src` 相对 raw root），行为与上一版一致；该模式不做 glob 展开和逐文件覆盖校验，作为 legacy/手写精确映射保留。
 
 ### 4. 兼容：CI 预构建 bundle（legacy）
 
