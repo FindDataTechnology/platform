@@ -13,7 +13,7 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 9
+version: 10
 updated: 2026-12-26
 
 vision: >-
@@ -366,7 +366,60 @@ user_stories:
         when: 查看该调用的记录
         then: 争议状态可见且记录不被删除，结算侧同步冻结该项
 
+  - id: us-wx-admission-budget
+    title: 预算与准入：谁能被调、花多少有硬护栏
+    as_a: 平台运营 / 服务提供者
+    i_want: 给每个线上 workload 配准入白名单（只允许指定租户调用）和按 UTC 自然日/自然月的花费预算，触线时调用被硬拒绝且不产生租约与计量
+    so_that: 「预算、凭据与权限、准入」是一套可执行的口径，不会因漏配或超调产生意外调用与账单
+    status: ready
+    roles: [r-provider, r-operator]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-ab-1
+        given: 一个已上线 workload 配置了准入白名单 [tenant-a]
+        when: 白名单外的 tenant-b 经稳定入口或显式租约发起调用
+        then: 返回 403 CALLER_NOT_ALLOWED，不建立租约、不计入 usage.calls_total 与成本；白名单内 tenant-a 正常 200；改回 open 后所有租户恢复可调
+      - id: acc-wx-ab-2
+        given: 一个已定价 workload 配置了每日（或每月）预算 $L
+        when: 本周期已用金额 + 本次单价将超过 $L
+        then: 返回 429 WORKLOAD_BUDGET_EXCEEDED 与 Retry-After，不建立租约、不计量不结算；已接受调用仍按实际计量；跨 UTC 周期重置或清除预算后恢复可调
+
 history:
+  - version: 10
+    date: 2026-12-26
+    note: >-
+      Runtime Plane v7（准入白名单 + 花费预算护栏）上线并生产实测，新增并直接进入 ready：
+      us-wx-admission-budget（acc-wx-ab-1/2 均有自动化与生产实证）。
+      准入：POST /api/fleet/v1/workloads/:id/admission（console gate 转发）设 mode=open|allowlist
+      与 1–100 个 allowed_tenants，默认 open；白名单外经稳定入口或显式 POST /leases 调用返回
+      403 CALLER_NOT_ALLOWED，不建租约不计量，入口拒绝入调用轨迹（outcome=rejected、cost=null），
+      写审计事件 admission_updated。
+      预算：POST .../budget {limit_usd,period:daily|monthly}（需 workload 有正单价且
+      limit_usd>=unit_price_usd，否则 400 INVALID_BUDGET）与 POST .../budget/clear；按 UTC 自然日/
+      自然月统计本周期已接受调用，spent_usd=round6(calls_in_period×unit_price_usd)，下一笔将超过
+      limit 即判定 exceeded；入口与显式租约返回 429 WORKLOAD_BUDGET_EXCEEDED + Retry-After，不建
+      租约、不计量不结算；已有预算的 workload 重声明时去掉/归零单价被 400 INVALID_DECLARATION 拒绝
+      （不静默关闭预算）；写事件 budget_set / budget_cleared；契约/文档/PG 幂等新表
+      runtime_admission_policies 与 runtime_workload_budgets 同步；看板 summary 增加
+      admission_allowlist / budgets_configured / budgets_exceeded（只计未退役负载）。
+      生产实证（fd-wanxing@a91feab；images run 51923888365 绿，observer/facade sha-a91feab
+      digest bd391693e9d1 / d224200c70a8，web 内容未变保持 sha-aa6196d digest 91c9ce8fe93b；
+      部署仓 4b8c8b42 → 17188e12，随后并入其他线至 7a333eb7，origin/gitee 均 7a333eb7）：
+      存量 facet-runtime / fd-mcp-gateway 升级后 admission=open(source=default)、budget 未配置；
+      wx-v7-my46mrup 经 console gate 声明（$0.002/次）→ allowlist=[tenant-v7-my46mrup]
+      （updated_by=console）→ 其他租户入口 403 CALLER_NOT_ALLOWED、显式租约 403，白名单租户入口
+      200（calls_total=2、calls_rejected=1、active_leases=0）→ 日预算 $0.004 置位后 spent_usd=0.004、
+      calls_in_period=2、exceeded=true、remaining_calls=0，下一入口 429 WORKLOAD_BUDGET_EXCEEDED
+      + Retry-After 54378，显式租约同样 429，usage.calls_total 仍 2、rejected 2（入口
+      CALLER_NOT_ALLOWED + WORKLOAD_BUDGET_EXCEEDED）、billed $0.004、active_leases=0 → 清除预算
+      changed=true 后白名单租户调用恢复 200；审计事件 budget_cleared/budget_set/admission_updated
+      均 actor=console；公开目录不含未上架 smoke workload；公开站 assets/index-DlG2hC3L.js 与
+      assets/ConsoleView-Y0JYJKkH.js 200（含 workload-guard-、workload-admission-save-、
+      workload-budget-form-、CALLER_NOT_ALLOWED、WORKLOAD_BUDGET_EXCEEDED、已触顶）；随后 retire
+      清理，看板 summary 的准入/预算计数归 0（已退役负载不计）。测试：根 npm test 602 tests /
+      599 pass / 0 fail / 3 skipped；web 176/176 + build 通过；PG pre-v7 旧库迁移 smoke 通过
+      （自动建两张新表，legacy admission=open/budget 未配置/历史调用保留，全链路 403/429/跨日重置/
+      清除/审计通过）。详见 change tasks.md 4.13–4.14。
   - version: 9
     date: 2026-12-26
     note: >-

@@ -32,6 +32,7 @@ import {
 } from "./work-mcp.mjs";
 import { loadHarnessConfig } from "./harness-config.mjs";
 import { createWorkNarrativeStore } from "../../lib/work-narrative-store.js";
+import { recordContextPackAccessSafe } from "../../lib/collab-context-access.js";
 import {
   buildNarrativeHarnessPromptSection,
   contextPackRef,
@@ -512,6 +513,24 @@ async function resolveNarrativeContextForTask(task, { env = process.env, opts = 
         harness: harness ?? cardInput.harness ?? opts.cliHarness ?? null,
       });
       pack = loaded.pack;
+      const taskId = task?.id ?? task?.taskId ?? null;
+      try {
+        await recordContextPackAccessSafe(
+          {
+            pack,
+            format: "injected",
+            source: "work_session",
+            sessionId: taskId ?? opts.sessionId ?? null,
+            taskId,
+            role: cardInput.role ?? opts.role ?? opts.agent ?? "agent",
+            harness: harness ?? cardInput.harness ?? opts.cliHarness ?? null,
+            tenantId: task?.card?.input?.tenantId ?? null,
+          },
+          { store: opts.contextAccessStore ?? null, env },
+        );
+      } catch {
+        /* access telemetry is best-effort and never blocks harness execution */
+      }
     } catch (err) {
       if (err?.code === "WORK_NARRATIVE_NOT_FOUND") {
         throw workError("NARRATIVE_NOT_FOUND", `narrative 不存在：${narrativeId}`);

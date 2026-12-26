@@ -230,3 +230,9 @@ node scripts/check-product-blueprint.mjs product-blueprints/long-term-collaborat
 openspec validate facet-collab-metrics --strict
 ```
 
+
+## 长期协作 P7：上下文加载遥测补齐（2026-12-26，change `facet-collab-metrics-telemetry`）
+
+- **访问日志** `lib/collab-context-access.js`：`collab_context_pack_access` 记录每次 context pack 加载（HTTP JSON/Markdown、CLI、work-session 注入），带 `context_pack_version/token_budget/estimated_tokens/trimmed/within_budget/source/format/session_id/task_id/profile/harness/standards`；记录失败永不阻断上下文返回，JSON 响应成功记录时附带 `contextAccess:{recorded,accessId}`。
+- **指标消费**：`lib/collab-metrics-store.js` 的 `loadMetricData` 读取窗口内访问日志；`lib/collab-metrics.js` 用其计算 `context_budget_compliance_rate`（真实值）与 `context_pack_load_rate`、`north_star_continuation_success_rate`（partial 代理），并新增 `scanStandardReferences` 扫描叙事/事件/访问日志中的标准引用解析 `standard_reference_resolution_rate` 与 `standard_drift_count`。
+- **测试**：`test/collab-metrics-core.test.mjs`、`test/collab-context-access-pg.test.mjs`、`facet/work-narrative-routes.test.mjs`。
