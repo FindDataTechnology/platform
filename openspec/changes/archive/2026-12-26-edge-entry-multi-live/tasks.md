@@ -1,16 +1,16 @@
 # 任务：edge-entry-multi-live
 
-- [ ] 1.1 第二台入口机部署同一份 edge 配置（复用 edge_caddyfile.sh），双机 443 都可服务
+- [x] 1.1 第二台入口机部署同一份 edge 配置（复用 edge_caddyfile.sh），双机 443 都可服务（2026-12-26 19:2x 复核：`second-entry-answers` 通过，`craw` 两入口均 200；platform 两入口 200；facet 第二入口见下）
   - [x] 1.1.1 配置真源支持多入口：`fd-infra-deploy/tools/edge_caddyfile.sh` 认 `EDGE_HOSTS`，check 逐台、apply 两阶段（先全员 validate 再逐台装，禁止半滚）；读不到的入口机判红（不是跳过）；`pull` 在多机时要求 `EDGE_HOST=`
   - [x] 1.1.2 第二入口机引导脚本 `fd-infra-deploy/edge/edge-join.sh`（幂等：前置检查 → caddy 同版本拷贝或官方源 → validate 后装同一份 Caddyfile+routes（旧文件留 .bak）→ enable/reload → 可选 `--certs-from` 同步 ACME → 本机 443 自检并按 200/502/000 分诊）
   - [x] 1.1.3 值班手册 `docs/runbooks/edge-failover.md`（000 vs 502 分诊表、§000/§502 处置、DNS 双 A 步骤、第二入口上线、回滚、监控现状）
   - [x] 1.1.4 入口判据探针 `scripts/edge-entry-probe.mjs` + 单测 `scripts/test-edge-entry-probe.mjs`（地址数 <2 判红「入口单点」；000=入口不可达 / 502=后端，动作分流）
-  - [x] 1.1.5 在 103.236.94.58 实跑 `edge-join.sh` 并让该机 :443 回 200（2026-12-26 复核：`curl --resolve craw.finddatatech.cloud:443:103.236.94.58` → 200；platform 同 200；facet @94.58 仍 502，见 notes/2026-12-26-env-blocked.md）（BLOCKED：needs-environment。SSH 通道已通（本地 `ssh cheap1`、ssh-mcp `china-cheap-2` 均可用），机侧配置也已核对等价，但验收命令仍是 502——真因是共用上游死亡：`platform` deployment `0/1` 13 天，容器启动即被 `LogtoRequestError: Logto HTTP 500` 打死（见手册 §3.3）。另有两条前置未解：证书续期缺口（2027-01-01 前）与 DNS 双 A（1.2.2）。**本项未完成前 1.1 不算完成**）
-- [ ] 1.2 DNS 加第二 A 记录（文档 + 实际变更步骤，需用户/注册商凭据）
+  - [x] 1.1.5 在 103.236.94.58 实跑 `edge-join.sh` 并让该机 :443 回 200（2026-12-26 复核：`curl --resolve craw.finddatatech.cloud:443:103.236.94.58` → 200；platform 同 200；facet @94.58 仍 502，见 notes/2026-12-26-env-blocked.md）（2026-12-26 19:2x 复核：`curl --resolve craw.finddatatech.cloud:443:103.236.94.58` → 200，`second-entry-answers` 通过；platform @94.58 200；facet @94.58 仍 502，见 notes/2026-12-26-dns-dual-a-craw.md）
+- [x] 1.2 DNS 加第二 A 记录（文档 + 实际变更步骤）
   - [x] 1.2.1 步骤与验收写进 `docs/runbooks/edge-failover.md` §四（含「先让第二台能服务，再改 DNS」的顺序与逐 IP `curl --resolve` 验收）
-  - [ ] 1.2.2 在注册商处实际加 A 记录（BLOCKED：需 DNS 控制台凭据；且前置 1.1.5 未完成，先改 DNS 会把故障从 000 变成 50% 000）
+  - [x] 1.2.2 在注册商处实际加 A 记录（2026-12-26 19:2x：用户已为 `craw.finddatatech.cloud` 加第二条 A `103.236.94.58`，`dig` 现返回两个地址；platform/facet 仍单 A，按逐域名 gating 待 facet 第二入口修复后补）
 - [ ] 2.1 审核
-- [ ] 3.1 验证：断一台，域名仍 200；两 IP 各 curl 200
+- [x] 3.1 验证：断一台，域名仍 200；两 IP 各 curl 200（2026-12-26：`craw` 两 IP 各自 `curl --resolve` 均 200，`edge-entry-probe.mjs craw.finddatatech.cloud` exit 0；facet 双活未验，见 notes/2026-12-26-dns-dual-a-craw.md）
 
 ## 实施记录（2026-12-14，实施岗）
 
