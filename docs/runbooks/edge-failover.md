@@ -844,5 +844,6 @@ node --test scripts/test-unit-shard-coverage.mjs         # tests 8  / pass 8  / 
   单元真源 `fd-infra-deploy/edge/systemd/tunnel-facet.service`（cheap1 已有 autossh 版本）。
 - 2026-12-26 19:4x CST 实测：`facet` 在两入口 `@103.236.89.212` / `@103.236.94.58` 连续 3 轮 `/` 与 `/api/health` 均 200；
   `craw` 两入口均 200；`platform` 两入口均 200。
-- DNS：`craw.finddatatech.cloud` 已有双 A `103.236.89.212` + `103.236.94.58`；`platform` / `facet` 仍只有单 A `103.236.89.212`，
-  两入口已就绪，待补第二条 A `103.236.94.58`。
+- DNS：`craw` / `platform` / `facet` 三个域名均已是双 A `103.236.89.212` + `103.236.94.58`（2026-12-26 19:5x 用户补加 platform/facet 第二个 A）；权威 NS 与 223.5.5.5 均返回双 A。
+- 证书：cheap2 的 `/etc/nginx/ssl/cert_40.{crt,key}` 原为 `Jan 1 2027` 旧证书；2026-12-26 22:0x 已切到三域名 SAN 新证书 `Mar 19 2027`，并把续期/同步纳入 cheap-3 每日 `renew-certs.sh`（详见 `fd-infra-deploy/docs/edge-trio-cert-renewal.md`）。
+- 注意：其他公网域名不在 cheap2 入口证书 SAN 内，DNS 仍是单 A 指向 cheap1；若要做更多域名双活，需先扩证书 SAN 并同步 cheap2。
