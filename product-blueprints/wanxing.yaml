@@ -13,7 +13,7 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 23
+version: 24
 updated: 2026-12-27
 
 vision: >-
@@ -1224,7 +1224,104 @@ user_stories:
       changes:
         - wanxing-ai-native-cloud-infra
 
+  - id: us-wx-alert-delivery-filter
+    title: 告警投递记录按事件 / 状态 / Webhook / 时间窗筛选
+    as_a: 平台运营 / 值班负责人
+    i_want: 按事件、投递状态、Webhook 与时间窗筛选告警投递记录并看到命中状态汇总
+    so_that: 快速定位失败、重试中或死信投递并逐条排查
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-adf-1
+        given: 存在多条告警投递记录（含不同事件与 delivered/retrying/dead_letter/superseded 派生状态）
+        when: 调用 GET /api/fleet/v1/alert-deliveries?limit=&webhook_id=&event=&state=&since=&until=
+        then: 兼容原 limit（默认 50、上限 500）/webhook_id；event 仅允许告警事件或 test，state 仅 delivered|retrying|dead_letter|superseded，since/until 接受 epoch 毫秒或 ISO-8601 且 since<=until，webhook_id 最长 100；非法统一 400 INVALID_QUERY 且 error.details 列明细；state 按 deliveryView 派生状态过滤后再按 limit 截断，排序 attempted_at desc、id desc；响应含 generated_at、summary{total,delivered,retrying,dead_letter,superseded}、filters 与 deliveries
+      - id: acc-wx-adf-2
+        given: 告警投递面板或非法查询参数
+        when: 在 OpsView 选择事件/状态/Webhook 筛选、刷新，或以非法 state/since 调用列表
+        then: OpsView 提供 alert-delivery-filter-event/state/webhook、alert-delivery-refresh 与空态 alert-deliveries-empty，筛选条件透传列表查询；非法参数返回 400 INVALID_QUERY（控制台代理同参转发）
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-alert-delivery-stats
+    title: 告警投递健康统计（窗口内按事件与 Webhook 聚合）
+    as_a: 平台运营 / 值班负责人
+    i_want: 查看最近窗口内告警投递的送达率、各事件与各 Webhook 的投递健康统计
+    so_that: 快速判断告警通道整体可靠性并定位问题事件或 Webhook
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-ads-1
+        given: 告警投递记录分布在最近 1..720 小时窗口内
+        when: 调用 GET /api/fleet/v1/alert-deliveries/stats?window_hours=&webhook_id=，或经控制台 /api/wanxing/v1/console/alert-deliveries/stats 与 /api/fleet/v1/alert-deliveries/stats 代理
+        then: window_hours 默认 24 且须为 1..720 整数（非法或 webhook_id 超长 400 INVALID_QUERY）；窗口为 [now-window_hours, now] 闭区间；响应含 contract=wanxing-runtime.v1、generated_at、window_hours、window、filters 与 summary{total,delivered,retrying,dead_letter,superseded,delivery_rate}，delivery_rate=round4(delivered/total)（total=0 时为 0）
+      - id: acc-wx-ads-2
+        given: 存在多事件与多 Webhook 的历史投递（含已删除 Webhook 的投递）
+        when: 读取健康统计并渲染 OpsView 告警投递面板
+        then: by_event 与 by_webhook 各返回组内 total/delivered/retrying/dead_letter/superseded/delivery_rate，按 total desc 后事件名/webhook_id asc 排序取前 20，by_event_total/by_webhook_total 为截断前组数；by_webhook 附 Webhook label，已删除 Webhook 为 null；OpsView 展示 24h 健康统计摘要与分组（alert-delivery-stats-summary/events/webhooks、24h 健康统计、投递观测）
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-alert-delivery-csv-export
+    title: 告警投递筛选结果导出 CSV
+    as_a: 平台运营 / 审计负责人
+    i_want: 按筛选条件把告警投递记录导出为可直接用表格软件打开分析的 CSV
+    so_that: 离线核对待重试、死信与各 Webhook 投递明细并留档
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-adcx-1
+        given: 存在可按 webhook_id/event/state/时间窗筛选的告警投递记录
+        when: 调用 GET /api/fleet/v1/alert-deliveries/export?webhook_id=&event=&state=&since=&until=&limit=
+        then: 过滤与校验复用列表规则（非法 400 INVALID_QUERY JSON）；limit 默认 1000、上限 5000；固定 18 列（id,webhook_id,event,alert_key,level,state,status,http_status,error,attempted_at,duration_ms,attempt_number,max_attempts,retry_state,next_attempt_at,dead_lettered_at,replay_of,job_id），时间为 ISO-8601 或空；输出 UTF-8 BOM + RFC 4180 引号转义 + 公式注入防护；响应头带 text/csv; charset=utf-8、attachment; filename="wanxing-alert-deliveries-<ms>.csv" 与 X-Wanxing-Alert-Deliveries-Total/Shown/Limit
+      - id: acc-wx-adcx-2
+        given: 控制台告警投递面板或控制台导出代理
+        when: 调用 GET /api/wanxing/v1/console/alert-deliveries/export 或在 OpsView 点击「导出投递 CSV」
+        then: 控制台代理保留 content-type、content-disposition、三个计数响应头与 BOM 字节（不重复加 BOM）；非法过滤仍返回 400 INVALID_QUERY JSON；OpsView 提供 alert-delivery-export 按钮、alert-delivery-export-error 错误提示与 alert-delivery-filter-* 条件透传
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
 history:
+  - version: 24
+    date: 2026-12-27
+    note: >-
+      Runtime Plane v21（告警投递筛选 + 投递健康统计 + 投递 CSV 导出）上线并生产实测，新增 3 条故事并直接 ready：
+      us-wx-alert-delivery-filter、us-wx-alert-delivery-stats、us-wx-alert-delivery-csv-export（当前 59 条故事全部 ready）。
+      列表筛选 GET /api/fleet/v1/alert-deliveries 新增 event（告警事件或 test）、state（delivered|retrying|dead_letter|superseded）、
+      since/until（epoch 毫秒或 ISO-8601，since<=until），保留 limit（默认 50/上限 500）与 webhook_id（<=100）兼容；按 deliveryView 派生
+      状态过滤后再截断 limit，排序 attempted_at desc/id desc，非法统一 400 INVALID_QUERY + details，响应含 summary 与 filters。健康统计
+      GET /api/fleet/v1/alert-deliveries/stats?window_hours=1..720&webhook_id=（默认 24，闭区间 [now-window, now]）返回 window/summary
+      （delivery_rate=round4(delivered/total)，total=0 时为 0）、by_event 与 by_webhook 各取前 20（total desc 后名称/id asc，
+      by_event_total/by_webhook_total 为截断前组数，已删除 Webhook label=null）；控制台 /api/wanxing/v1/console/alert-deliveries/stats
+      与 /api/fleet/v1/alert-deliveries/stats 两条同参代理。导出 GET /api/fleet/v1/alert-deliveries/export 复用列表过滤与校验，
+      limit 默认 1000/上限 5000，固定 18 列（id,webhook_id,event,alert_key,level,state,status,http_status,error,attempted_at,duration_ms,
+      attempt_number,max_attempts,retry_state,next_attempt_at,dead_lettered_at,replay_of,job_id），时间 ISO-8601 或空，UTF-8 BOM + RFC 4180
+      引号 + 公式注入防护，响应头 Content-Type: text/csv; charset=utf-8、Content-Disposition: attachment; filename="wanxing-alert-deliveries-<ms>.csv"、
+      X-Wanxing-Alert-Deliveries-Total/Shown/Limit；控制台代理 /api/wanxing/v1/console/alert-deliveries/export 保留文件名、计数头与 BOM
+      字节；OpsView 投递观测区新增事件/状态/Webhook 筛选、刷新、24h 健康统计摘要与分组、导出按钮与错误提示。契约 contracts/wanxing-runtime.v1.json、
+      RUNTIME_CONTRACT 与 docs/runtime-plane.md §2.20、§6 同步（v21 无新表/列，沿用 v15 基线 schema）。验证：新增 scripts/test-runtime-v21.mjs 3/3；
+      scripts/test-wanxing-console.mjs 33/33；wanxing-web test 190/190 + npm run build 通过（index-CVNxhcMw.js / ConsoleView-BI4662hd.js）；
+      根 npm test 660 tests（657 pass / 3 skipped / 0 fail）；PostgreSQL 由 v15 旧 schema 基线启动 smoke 通过（/tmp/wx-v21-pg-smoke-result.json
+      ok=true，筛选列表/时间窗、stats 聚合与删除 label=null、CSV BOM/18 列/计数头/公式防护、非法 400 INVALID_QUERY）。证据：fd-wanxing@d1ece0d
+      推 origin/main；images run 52023526074 绿（三镜像 sha-d1ece0d；源/目标镜像 raw manifest sha256 一致：fleet-observer
+      sha256:820b13a72ccbe0d11e9f478c6665ae7d8256f54ba147e85fe39c7d9f82d4f4ab / wanxing-facade
+      sha256:255cf7599166e810e78537999553877c361c2a4a70efa191ac00a06acbbb20d8 / wanxing-web
+      sha256:d1a39a0ad20ea0e47a02c33474870774beca5b8bd7bac37ff857c1935833e795）；部署仓 github@7abedc7c、gitee@f5ec828f 推 main；
+      ArgoCD all-services-prod Synced Healthy rev f5ec828f；fd-prod fleet-observer/wanxing-facade/wanxing-web 均 rollout 为 sha-d1ece0d
+      （1/1、1/1、2/2）；公开站 index-CVNxhcMw.js / ConsoleView-BI4662hd.js 16 个用户可见 marker 齐全；生产 live 实测
+      /tmp/wx-v21-live-result-d1ece0d.json ok=true（四类投递 delivered/dead_letter/retrying/budget-delivered 与 dispatch
+      evaluated=1/delivered=1/failed=0；列表按 event/state/webhook/时间窗筛选、未来窗口 0 条、非法 state/time 400 INVALID_QUERY、
+      未登录 401；健康统计 window_hours=24 窗口长度 24h、全局 total=116（delivered 52/retrying 2/dead_letter 37/superseded 25）/
+      delivery_rate=0.4483/by_event_total=10/by_webhook_total=36/top20，budget 过滤 total=1/rate=1，dead 过滤 dead_letter=1/rate=0，
+      window 0 与 721 均 400；已删 Webhook 统计 label=null 且保留 total=1；控制台 CSV 导出总/展示/上限=1/1/5000、18 列、BOM
+      EF BB BF、filename 与计数头正确，observer 导出 retrying 行正确，limit=9999 收敛 5000，非法事件 400、未登录 401；清理后
+      online 2 / managed-infra 5 / webhooks 0 基线一致，临时 pod/svc wx-v21-hook 与 port-forward 已清理）
   - version: 23
     date: 2026-12-27
     note: >-
