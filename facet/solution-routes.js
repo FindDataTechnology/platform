@@ -272,6 +272,103 @@ async function runProbes(probes = [], { fetchImpl = fetch, timeoutMs = 15000 } =
 }
 
 /**
+ * Derive an honest operability evaluation when a domain has no domain-owned
+ * ops upstream yet: public probes + declared capabilities are facts FACET can
+ * observe on every request. This is NOT a domain business-quality verdict, so
+ * it is labelled `source: "derived:operability"` and never replaces a real
+ * upstream report. Opt-in via config.deriveEvaluation so unconfigured domains
+ * still report evaluation.available=false instead of inferred green.
+ */
+function buildDerivedOperability({ probes = [], projected, now = Date.now() } = {}) {
+  const iso = new Date(now).toISOString();
+  const probeTotal = probes.length;
+  const probeOk = probes.filter((p) => p.ok === true).length;
+  const checks = [];
+  if (probeTotal > 0) {
+    checks.push({
+      id: "public_surfaces",
+      label: "公开入口 / MCP 探针",
+      ok: probeOk === probeTotal,
+      detail: `${probeOk}/${probeTotal} 达预期 HTTP 状态`,
+    });
+  }
+  const packCount = projected.packs.length;
+  const toolkitCount = projected.toolkits.length;
+  const dashboardCount = projected.dashboards.length;
+  checks.push({
+    id: "backing_pack",
+    label: "领域绑定 pack 可解析",
+    ok: packCount > 0,
+    detail: packCount > 0 ? `${packCount} 个已发布 pack` : "未绑定可用 pack",
+  });
+  checks.push({
+    id: "toolkit",
+    label: "已声明 toolkit",
+    ok: toolkitCount > 0,
+    detail: toolkitCount > 0 ? `${toolkitCount} 个工具包` : "未声明 toolkits[]",
+  });
+  checks.push({
+    id: "dashboard",
+    label: "已声明业务看板",
+    ok: dashboardCount > 0,
+    detail: dashboardCount > 0 ? `${dashboardCount} 个看板` : "未声明 dashboards[]",
+  });
+  const passed = checks.filter((c) => c.ok === true).length;
+  const allOk = passed === checks.length;
+  const status = allOk ? "pass" : "fail";
+  const source = "derived:operability";
+  const evaluation = {
+    available: true,
+    status,
+    source,
+    summary: `${passed}/${checks.length} 项可操作性检查通过（公开探针 × 套件能力声明，非领域业务质量指标）`,
+    generated_at: iso,
+    checks,
+  };
+  const monitoring = {
+    available: true,
+    status,
+    source,
+    signals: checks.map((c) => ({ id: c.id, label: c.label, ok: c.ok, detail: c.detail })),
+  };
+  const metrics = [
+    {
+      id: "toolkits_total",
+      label: "已声明工具包",
+      value: toolkitCount,
+      status: toolkitCount > 0 ? "pass" : "fail",
+      threshold: "≥ 1 个 toolkit 声明",
+      source: "solution-ops derived",
+    },
+    {
+      id: "dashboards_total",
+      label: "已声明业务看板",
+      value: dashboardCount,
+      status: dashboardCount > 0 ? "pass" : "fail",
+      threshold: "≥ 1 个 dashboard 声明",
+      source: "solution-ops derived",
+    },
+    {
+      id: "backing_packs_total",
+      label: "领域绑定套件",
+      value: packCount,
+      status: packCount > 0 ? "pass" : "fail",
+      threshold: "≥ 1 个已发布 pack",
+      source: "solution-ops derived",
+    },
+    {
+      id: "evaluation_checks_passed",
+      label: "可操作性评估通过项",
+      value: `${passed}/${checks.length}`,
+      status: allOk ? "pass" : status,
+      threshold: "全部可操作性检查通过",
+      source: "solution-ops derived",
+    },
+  ];
+  return { evaluation, monitoring, metrics };
+}
+
+/**
  * Build the generic solution-ops payload (pure over inputs; exported for tests).
  * `packRows` come from lookupDomainPacks; `config` from solution-ops.json.
  */
@@ -298,15 +395,22 @@ export async function buildSolutionOps({
   const upstreamError = config?.opsUrl
     ? (upstream ? null : upstreamResult?.error || "upstream_unavailable")
     : "no_ops_url_configured";
-  const evaluation = upstream?.evaluation || {
+  const derived = !upstream && !config?.opsUrl && config?.deriveEvaluation === true
+    ? buildDerivedOperability({ probes, projected, now })
+    : null;
+  const evaluation = upstream?.evaluation || derived?.evaluation || {
     available: false,
     reason: upstreamError,
   };
-  const monitoring = upstream?.monitoring || {
+  const monitoring = upstream?.monitoring || derived?.monitoring || {
     available: false,
     reason: upstreamError,
   };
-  const metrics = Array.isArray(upstream?.metrics) ? [...upstream.metrics] : [];
+  const metrics = Array.isArray(upstream?.metrics)
+    ? [...upstream.metrics]
+    : derived?.metrics
+      ? [...derived.metrics]
+      : [];
   if (probes.length > 0) {
     const okCount = probes.filter((p) => p.ok).length;
     metrics.unshift({
@@ -340,7 +444,16 @@ export async function buildSolutionOps({
           error: upstreamError,
           generated_at: upstream?.generated_at ?? null,
         }
-      : null,
+      : derived
+        ? {
+            url: derived.evaluation.source,
+            ok: true,
+            status: null,
+            error: null,
+            generated_at: derived.evaluation.generated_at,
+            derived: true,
+          }
+        : null,
   };
 }
 
