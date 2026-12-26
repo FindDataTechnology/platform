@@ -1,7 +1,7 @@
 # artifact-ledger Specification
 
 ## Purpose
-TBD - created by archiving change add-artifact-ledger. Update Purpose after archive.
+把 Artifact（产出物）提升为人可读、可评、可追溯、可复用的一等成果对象：定义 artifact 契约/版本/revision/评审/发布门禁/新鲜度，经共享 PG 存储、HTTP/CLI 与 `/artifacts` 看板管理，并提供架构产出物技能包。
 
 ## Requirements
 
