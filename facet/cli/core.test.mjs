@@ -12,7 +12,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { CORE_TOOLS, CORE_TOOL_NAMES, executeCoreTool, listCoreTools } from "./core-tools.mjs";
 import { runCoreMcpTool } from "./core-mcp.mjs";
-import { installCoreMcp, snapshotCoreEnv } from "./core-install.mjs";
+import { installCoreMcp, snapshotCoreEnv, coreAcpStdioRow } from "./core-install.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FACET_CLI = path.join(HERE, "facet.js");
@@ -330,4 +330,30 @@ test("snapshotCoreEnv only copies the explicit allowlist", () => {
     FACET_RANDOM_TOKEN: "nope",
   });
   assert.deepEqual(snap, { FACET_WORK_SPACE: "tide", PLATFORM_PG_URI: "pg://local", TIDE_PG_DATABASE: "tide" });
+});
+
+test("coreAcpStdioRow builds Doubao's native stdio row with absolute paths and allowlisted env", () => {
+  const row = coreAcpStdioRow({
+    cliPath: "/repo/facet/cli/facet.js",
+    nodePath: "/opt/homebrew/bin/node",
+    env: {
+      FACET_WORK_SPACE: "tide",
+      FACET_WORK_STORE_URL: "postgres://core:secret@127.0.0.1:5432/facet",
+      YONGYI_TOKEN_CLAUDE_CODE: "role-token-must-not-leak",
+      AWS_SECRET_ACCESS_KEY: "must-not-leak",
+    },
+  });
+  assert.deepEqual(row, {
+    type: "stdio",
+    name: "facet-core",
+    command: "/opt/homebrew/bin/node",
+    args: ["/repo/facet/cli/facet.js", "core", "mcp"],
+    env: [
+      { name: "FACET_WORK_STORE_URL", value: "postgres://core:secret@127.0.0.1:5432/facet" },
+      { name: "FACET_WORK_SPACE", value: "tide" },
+    ],
+  });
+  assert.equal(JSON.stringify(row).includes("must-not-leak"), false, "row env is the Core allowlist only");
+  assert.equal(coreAcpStdioRow({ cliPath: "relative/facet.js" }), null, "never guesses a relative CLI path");
+  assert.equal(coreAcpStdioRow({ cliPath: "/abs/facet.js", nodePath: "node" }), null, "node must be absolute for Doubao's cleared env");
 });

@@ -10,8 +10,10 @@
 //   gemini-cli   ~/.gemini/settings.json
 //   qwen         ~/.qwen/settings.json
 //   codex        ~/.codex/config.toml
-// Other harnesses (e.g. Doubao ACP without a working MCP helper) keep the
-// Bash/CLI fallback: the installed pack skills call `facet core call ...`.
+// Doubao ACP has no local MCP config file; `facet chat` / `facet work` inject
+// the same local stdio row into ACP `session/new.mcpServers` (see
+// coreAcpStdioRow below and packMcpPlan). Other harnesses without MCP config
+// support keep the Bash/CLI fallback: installed pack skills call `facet core call ...`.
 
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -69,6 +71,29 @@ export function snapshotCoreEnv(env = process.env) {
     if (typeof value === "string" && value.length > 0) out[key] = value;
   }
   return out;
+}
+
+/**
+ * ACP `session/new` native stdio row for Facet Core (Doubao ACP's wire shape:
+ * `env` is an array of `{name,value}`). Doubao's MCP helper clears the child
+ * env and keeps only the row's env list, so the projected ACP schema requires
+ * absolute node + CLI paths and the same CORE_ENV_KEYS snapshot that
+ * `facet core install` writes into harness configs. Returns null when the
+ * caller has no absolute CLI entry to point at (never guesses a path).
+ */
+export function coreAcpStdioRow({ cliPath, env = process.env, nodePath = process.execPath } = {}) {
+  const cli = typeof cliPath === "string" ? cliPath.trim() : "";
+  const node = typeof nodePath === "string" ? nodePath.trim() : "";
+  if (!cli || !path.isAbsolute(cli)) return null;
+  if (!node || !path.isAbsolute(node)) return null;
+  const envVars = Object.entries(snapshotCoreEnv(env)).map(([name, value]) => ({ name, value }));
+  return {
+    type: "stdio",
+    name: CORE_MCP_NAME,
+    command: node,
+    args: [cli, "core", "mcp"],
+    env: envVars,
+  };
 }
 
 function launchSpec({ cliPath, env }) {

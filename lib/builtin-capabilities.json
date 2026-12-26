@@ -7,7 +7,6 @@
     { "name": "blueprint-author", "aliases": [], "impl": "server/blueprint-author-mcp.js", "faces": ["shared", "bundled", "annotated"], "hosting": "platform-only", "reason": "Cell-local blueprint authoring; not portable" },
     { "name": "board", "aliases": ["board-read"], "impl": "server/board-mcp.js", "faces": ["annotated"], "hosting": "platform-only", "reason": "Cell-local board read; bundled seed uses board-read alias" },
     { "name": "browser", "aliases": ["playwright"], "impl": "server/browser-mcp.js", "faces": ["bundled"], "hosting": "platform-only", "reason": "Cell-local browser automation (Playwright); not portable" },
-    { "name": "chatwoot", "aliases": [], "impl": "server/websearch-mcp.js", "faces": ["bundled"], "hosting": "portable", "reason": "Bundled npm dist (@fazer-ai/mcp-chatwoot); portable via BYOK credentials" },
     { "name": "cron", "aliases": [], "impl": "server/cron-mcp.js", "faces": ["core", "shared", "annotated"], "hosting": "platform-only", "reason": "Cell-local cron scheduling; not portable" },
     { "name": "delegation", "aliases": [], "impl": "server/delegation-mcp.js", "faces": ["core", "shared", "annotated"], "hosting": "platform-only", "reason": "Cell-local delegation engine; not portable" },
     { "name": "fleet", "aliases": [], "impl": "server/fleet-mcp.js", "faces": ["core", "shared", "annotated"], "hosting": "platform-only", "reason": "Cell-local fleet management; not portable" },
