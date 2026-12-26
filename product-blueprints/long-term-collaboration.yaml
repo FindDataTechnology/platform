@@ -20,8 +20,8 @@
 # 每条故事保持 status=ready 且暂不挂 change，Goal Loop 扫描即可作为自迭代候选。
 
 schema: product-blueprint/v1
-version: 22
-updated: 2026-12-26
+version: 23
+updated: 2026-12-27
 
 vision: >-
   FACET 为 AI native、Multi-agent、Multi-harness 的长期协作（天、月、年）提供统一的长期
@@ -1236,6 +1236,74 @@ user_stories:
         given: 真实共享 PG 与 Harness HTTP/CLI/overview/看板
         when: 运行 node --test test/memory-conflict-pg.test.mjs facet/observability-html.test.mjs 并调用 conflicts/conflict/conflict-resolve 与 HTTP /api/harness/memory/conflicts*
         then: 匿名访问 401；GET 列表支持 status/runId/scope/limit 且默认 open；GET 详情跨租户 404；POST resolve 校验动作 400、已解决 409、未知冲突 404，principal 优先为 actor；overview.memory.conflicts 返回 schema/summary/total/open/recent/recentOpen；CLI conflicts/conflict/conflict-resolve 输出与 HTTP 一致；看板记忆冲突 pill、卡片与冲突表展示一致
+  - id: us-collab-memory-lineage
+    title: 记忆血缘与跨 harness 溯源审计（supersede / transfer / conflict 图与 fail-closed 异常）
+    as_a: r-agent
+    i_want: 对任意记忆条目追溯它从本地写入、跨 harness 传递、冲突解决到 supersede 的完整血缘链，并显式暴露断链、循环、多 active 头与悬空 provenance 异常
+    so_that: Multi-Harness 记忆的来源与演化可审计、可复核，智能体复用时能判断来源 harness 与证据链，断链不会被静默吞掉
+    status: ready
+    roles:
+      - r-agent
+      - r-operator
+      - r-enterprise-admin
+    harness_contract:
+      required_capabilities:
+        - cap.memory-lineage-core
+        - cap.memory-lineage-audit
+        - cap.memory-lineage-store
+        - cap.memory-lineage-surface
+      boundaries:
+        - 血缘只是只读投影，不新增/修改记忆条目，也不新增表；事实来源仅为 harness_memory_entries（supersedes、source.transfer、status）、harness_memory_conflicts 与 harness_memory_transfer_runs 的 bundle 存在性
+        - 血缘单元为 addressKey × subject；链顺序从旧到新按 supersede 的旧→新优先级确定性排序，transfer/conflict_resolution 仅在两端都是本地条目时参与排序；origin 追溯至最早本地条目，若其为导入条目则记录外部 fromEntryId/来源 harness/地址（不复制外部条目）
+        - 异常必须 fail-closed 显式列出：supersede_reference_missing、supersede_cycle、multiple_active_nodes、transfer_provenance_invalid、transfer_run_missing、transfer_conflict_missing、transfer_conflict_unresolved、conflict_result_missing；不得静默修复、丢弃或伪造正常
+        - 所有读取按 tenant 隔离；HTTP 详情跨租户/不存在 404，列表与 overview 只返回当前 tenant/project/scope；overview 读取失败时 available=false 且不伪造 0
+      legacy_touchpoints:
+        - id: legacy-memory-conflict
+          path: lib/memory-conflict.js
+          risk: 冲突记录/解决语义不变；血缘只读取快照与 resolution（action、resultEntryId、superseded）生成冲突链与 resolvedConflicts，不触发解决
+        - id: legacy-memory-transfer
+          path: lib/memory-transfer.js
+          risk: 传递 bundle/import 规划与审计不变；血缘只消费条目 source.transfer provenance 与 transfer run 的 bundle 存在性
+        - id: legacy-harness-layer-store
+          path: lib/harness-layer-store.js
+          risk: 既有 entries/conflicts/transfer 方法兼容；只新增 getMemoryLineage 与 listMemoryLineages 两个只读方法，不修改任何写入事务
+        - id: legacy-harness-routes
+          path: facet/harness-routes.js
+          risk: 既有 /api/harness/memory/* 字段兼容；只追加 GET /api/harness/memory/lineage、GET /api/harness/memory/entries/:id/lineage 与 overview.memory.lineage，错误码 404 映射
+        - id: legacy-spec-cli
+          path: facet/cli/spec-commands.mjs
+          risk: 既有 memory 子命令兼容；只追加 memory lineage --id 与 memory lineages
+        - id: legacy-observability-harness
+          path: facet/web/public/observability.html
+          risk: 既有 #harness-layer 面板降级行为不变；只追加记忆血缘 pill、卡片与血缘表
+      invariants:
+        - id: inv-memory-lineage-readonly-projection
+          text: 血缘是严格只读投影：不写 harness_memory_entries/conflicts/transfer_runs，不新增表，不修改计数与状态；同一事实重算结果稳定
+        - id: inv-memory-lineage-deterministic-graph
+          text: 对相同条目/冲突/bundle 集合，lineageId、chain 顺序、nodes、edges、conflicts 与 anomalies 必须与输入顺序无关且确定性；冲突解决记录按 conflictId 归并到结果条目
+        - id: inv-memory-lineage-failclosed-anomalies
+          text: 断链（缺失 supersede 引用/冲突结果）、循环、多 active 头、无效 transfer provenance、找不到 transfer run 或 conflict、未解决 conflict 被 entry provenance 引用都必须作为显式 anomaly 输出，不自动修复
+        - id: inv-memory-lineage-tenant-visible
+          text: 血缘读取按租户/项目/范围过滤；HTTP 列表、详情、overview 与 CLI/看板一致，跨租户详情 404；读不到时显式降级不伪造 0
+      non_goals:
+        - 本轮不做跨租户全局血缘、外部条目本地复制、历史表重写或自动修复断链/循环
+        - 不做图形可视化 UI 或 LLM 推理来源；看板仅展示确定性链与异常列表，不新增第二套存储
+    links:
+      changes:
+        - facet-memory-lineage
+    acceptance:
+      - id: ac-memory-lineage-core
+        given: 本地 supersede 链、跨 harness 导入条目、冲突 accept_source/merge_evidence 记录与异常构造数据
+        when: 运行 node --test test/memory-lineage.test.mjs 并调用 buildMemoryLineage / buildMemoryLineages / summarizeMemoryLineages / collectMemoryLineageAnomalies / compactMemoryLineage
+        then: 链按旧→新确定性排序并识别 active head；本地 origin 与外部 transfer origin 正确；transfer/conflict_resolution/supersede 边与 resolvedConflicts 正确；八类 anomaly 全部 fail-closed 命中；summary 汇总 chains/entries/transferred/crossHarness/conflict/anomaly；输入乱序结果一致；空条目抛 MEMORY_LINEAGE_INVALID
+      - id: ac-memory-lineage-pg
+        given: 真实共享 PG、跨 harness 传递与冲突解决后的真实条目
+        when: 运行 node --test test/memory-lineage-pg.test.mjs 并通过 store 调用 runMemoryTransferImport / resolveMemoryConflict / getMemoryLineage / listMemoryLineages
+        then: accept_source 链包含 supersede+transfer+conflict_resolution 三边、旧条目 superseded、新条目 active 且带 accept 审计；插入条目 origin=transfer external；merge/open 冲突挂在对应链；summary 计数与真实数据一致且 anomalies=0；跨租户 get 返回 null、list 为空
+      - id: ac-memory-lineage-surface
+        given: 真实共享 PG 与 Harness HTTP/CLI/overview/看板
+        when: 运行 node --test test/memory-lineage-pg.test.mjs facet/observability-html.test.mjs 并调用 HTTP /api/harness/memory/lineage、/entries/:id/lineage 与 CLI memory lineage/lineages
+        then: 匿名 401；列表按 project/scope 过滤并返回 lineageListSchema/total/summary/chains/anomalies；详情返回完整 lineage（focusEntryId/chain/edges/nodes/origin/stats）；未知或跨租户 404 MEMORY_LINEAGE_ENTRY_NOT_FOUND；overview.memory.lineage 返回 schema/summary/total/recent/anomalies（失败 available=false 不伪造 0）；CLI 与 HTTP 一致，缺 --id 退出码 2；看板记忆血缘 pill、卡片与血缘表展示链/harness/传递/冲突/异常
 
 history:
   - version: 1
@@ -1305,3 +1373,6 @@ history:
   - version: 22
     date: 2026-12-26
     note: 新增第二十六条故事 us-collab-memory-conflict-resolution 并挂载 change facet-memory-conflict-resolution。落地记忆传递冲突收件箱与显式解决：lib/memory-conflict.js（memory-conflict/1 快照记录、确定性 mcf 冲突 ID、memory-conflict-resolution/1 的 keep_target/merge_evidence/accept_source 规划、stale/已解决 fail-closed 与 memory-conflict-summary/1 汇总）；PG harness_memory_conflicts 表与 import apply 事务内建冲突行、get/listMemoryConflicts、resolveMemoryConflict（行锁冲突+地址条目、accept_source 旧 active 变 superseded 并写 transfer/conflict provenance）；HTTP /api/harness/memory/conflicts* 与 overview.memory.conflicts、CLI memory conflicts/conflict/conflict-resolve、看板记忆冲突 pill/卡片/冲突表。
+  - version: 23
+    date: 2026-12-27
+    note: 新增第二十七条故事 us-collab-memory-lineage 并挂载 change facet-memory-lineage。落地记忆血缘与跨 harness 溯源审计：lib/memory-lineage.js（memory-lineage/1 按 addressKey×subject 构建 supersede / transfer / conflict_resolution 图、确定性旧→新链排序、active head、local/transfer origin、harnesses/crossHarness、resolvedConflicts、八类 fail-closed 异常、memory-lineage-summary/1 汇总与 compact/anomaly flatten）；store 只读 getMemoryLineage/listMemoryLineages（租户/项目/范围隔离、bundle run 存在性核对，不新增表不改写入）；HTTP /api/harness/memory/lineage 与 /entries/:id/lineage、overview.memory.lineage、CLI memory lineage/lineages、看板记忆血缘 pill/卡片/血缘表。

@@ -1,0 +1,42 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-memory-lineage
+    files:
+      - lib/memory-lineage.js
+      - lib/harness-layer-store.js
+    acceptance:
+      - id: memory-lineage-core-green
+        kind: command-succeeds
+        command: node --test test/memory-lineage.test.mjs test/memory-lineage-pg.test.mjs
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-memory-lineage
+    files:
+      - facet/harness-routes.js
+      - facet/cli/spec-commands.mjs
+      - facet/web/public/observability.html
+    acceptance:
+      - id: memory-lineage-surface-green
+        kind: command-succeeds
+        command: node --test test/memory-lineage-pg.test.mjs facet/observability-html.test.mjs
+    cls: codeable
+  - id: "2.1"
+    kind: docs
+    role: tide-implementer
+    change: facet-memory-lineage
+    files:
+      - docs/spec-driven-harness.md
+      - docs/capability-runtime.md
+      - docs/multi-harness-memory.md
+      - product-blueprints/long-term-collaboration.yaml
+      - openspec/changes/archive/2026-12-27-facet-memory-lineage/harness-contract.yaml
+      - openspec/changes/archive/2026-12-27-facet-memory-lineage/acceptance.yaml
+    acceptance:
+      - id: memory-lineage-contract-audit-green
+        kind: command-succeeds
+        command: node scripts/tide-audit-contract.mjs --blueprint long-term-collaboration --ledger --strict
+    cls: codeable

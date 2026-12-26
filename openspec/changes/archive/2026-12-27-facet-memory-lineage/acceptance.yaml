@@ -1,0 +1,16 @@
+scenarios:
+  - story: us-collab-memory-lineage
+    scenario: ac-memory-lineage-core
+    kind: command-succeeds
+    target: node --test test/memory-lineage.test.mjs
+    expect: "pass"
+  - story: us-collab-memory-lineage
+    scenario: ac-memory-lineage-pg
+    kind: command-succeeds
+    target: node --test test/memory-lineage-pg.test.mjs
+    expect: "pass"
+  - story: us-collab-memory-lineage
+    scenario: ac-memory-lineage-surface
+    kind: command-succeeds
+    target: node --test test/memory-lineage-pg.test.mjs facet/observability-html.test.mjs
+    expect: "pass"

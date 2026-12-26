@@ -26,6 +26,8 @@
 //   facet spec memory conflicts [--tenant <id>] [--project <p>] [--scope <s>] [--status open|resolved|all] [--run <id>] [--limit N]
 //   facet spec memory conflict --id <conflictId> [--tenant <id>]
 //   facet spec memory conflict-resolve --id <conflictId> --action keep_target|accept_source|merge_evidence [--actor <who>] [--note <text>] [--tenant <id>]
+//   facet spec memory lineage --id <entryId> [--tenant <id>]
+//   facet spec memory lineages [--tenant <id>] [--project <p>] [--scope <s>] [--limit N]
 //   facet spec memory health
 //   facet spec memory context [--tenant <t>] [--project <p>] [--scope <s>] [--harness <h>]
 //                             [--role <r>] [--token-budget N] [--format json|md]
@@ -102,6 +104,8 @@ export const SPEC_USAGE = [
   "  memory conflicts [--tenant <id>] [--project <p>] [--scope <s>] [--status open|resolved|all] [--run <id>] [--limit N]",
   "  memory conflict --id <conflictId> [--tenant <id>]",
   "  memory conflict-resolve --id <conflictId> --action keep_target|accept_source|merge_evidence [--actor <who>] [--note <text>] [--tenant <id>]",
+  "  memory lineage --id <entryId> [--tenant <id>]",
+  "  memory lineages [--tenant <id>] [--project <p>] [--scope <s>] [--limit N]",
   "  memory maintenance [--tenant <id>] [--project <id>] [--scope <scope>] [--apply] [--stale-days N] [--max-age-days N] [--max-contradictions N] [--min-confidence X]",
   "  memory maintenance-runs [--tenant <id>] [--project <id>] [--scope <scope>] [--limit N]",
   "  memory health [--tenant <id>]",
@@ -630,6 +634,29 @@ async function cmdMemory(flags, positional) {
       });
       const { schema: resolutionSchema, ...rest } = result;
       out({ ok: true, schema: "harness-layer-cli/1", resolutionSchema, ...rest });
+      return 0;
+    });
+  }
+  if (sub === "lineage") {
+    const id = flags.id ?? positional[1] ?? flags.entry;
+    if (!id) throw Object.assign(new Error("memory lineage 需要 --id <entryId>"), { code: "USAGE" });
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const lineage = await store.getMemoryLineage(id, { tenantId: flags.tenant ?? null });
+      if (!lineage) throw Object.assign(new Error(`记忆条目不存在或不属于当前租户：${id}`), { code: "MEMORY_LINEAGE_ENTRY_NOT_FOUND" });
+      out({ ok: true, schema: "harness-layer-cli/1", lineage });
+      return 0;
+    });
+  }
+  if (sub === "lineages") {
+    return withStore({ url: flags.url ?? null }, async (store) => {
+      const result = await store.listMemoryLineages({
+        tenantId: flags.tenant ?? "default",
+        projectId: flags.project ?? null,
+        scope: flags.scope ?? null,
+        limit: Number(flags.limit ?? 20),
+      });
+      const { schema: lineageListSchema, ...rest } = result;
+      out({ ok: true, schema: "harness-layer-cli/1", lineageListSchema, ...rest });
       return 0;
     });
   }

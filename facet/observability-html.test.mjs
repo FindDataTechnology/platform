@@ -123,8 +123,8 @@ test("observability.html has the Spec-Driven Harness layer panel wired to /api/h
   assert.match(HTML, /<section id="harness-layer">/);
   assert.match(HTML, /<h2>规范驱动 Harness 层 /);
   for (const id of [
-    "hl-contract-stories", "hl-open-failures", "hl-ready-caps", "hl-capability-candidates", "hl-memory-candidates", "hl-memory-maintenance", "hl-memory-reviews", "hl-memory-review-queue", "hl-memory-review-batches", "hl-memory-transfer", "hl-memory-conflicts", "hl-hygiene", "hl-recall", "hl-interactions",
-    "harnessCards", "harnessContractTable", "harnessCapsTable", "harnessCapCandidateTable", "harnessMemoryTable", "harnessMemoryCandidateTable", "harnessMemoryMaintenanceTable", "harnessMemoryReviewQueueTable", "harnessMemoryReviewBatchTable", "harnessMemoryTransferTable", "harnessMemoryConflictTable", "harnessMemoryReviewTable", "harnessInteractionsTable", "harnessRuntimeTable", "hl-runtime-assemblies",
+    "hl-contract-stories", "hl-open-failures", "hl-ready-caps", "hl-capability-candidates", "hl-memory-candidates", "hl-memory-maintenance", "hl-memory-reviews", "hl-memory-review-queue", "hl-memory-review-batches", "hl-memory-transfer", "hl-memory-conflicts", "hl-memory-lineage", "hl-hygiene", "hl-recall", "hl-interactions",
+    "harnessCards", "harnessContractTable", "harnessCapsTable", "harnessCapCandidateTable", "harnessMemoryTable", "harnessMemoryCandidateTable", "harnessMemoryMaintenanceTable", "harnessMemoryReviewQueueTable", "harnessMemoryReviewBatchTable", "harnessMemoryTransferTable", "harnessMemoryConflictTable", "harnessMemoryLineageTable", "harnessMemoryReviewTable", "harnessInteractionsTable", "harnessRuntimeTable", "hl-runtime-assemblies",
     "harnessRuntimeExecTable", "harnessRuntimeCheckpointTable", "hl-runtime-executions", "hl-runtime-checkpoints", "harnesserr",
   ]) {
     assert.ok(HTML.includes(`id="${id}"`), `missing #${id}`);
@@ -185,4 +185,11 @@ test("observability.html has the Spec-Driven Harness layer panel wired to /api/h
   assert.match(HTML, /harnessMemoryConflictTable/);
   assert.match(HTML, /memConflict/);
   assert.match(HTML, /conflict-resolve/);
+  assert.match(HTML, /memory-lineage\/1/);
+  assert.match(HTML, /memory-lineage-summary\/1/);
+  assert.match(HTML, /记忆血缘/);
+  assert.match(HTML, /harnessMemoryLineageTable/);
+  assert.match(HTML, /memLineage/);
+  assert.match(HTML, /跨 harness/);
+  assert.match(HTML, /记忆血缘与溯源审计/);
 });

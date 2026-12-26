@@ -69,13 +69,14 @@ function sendError(res, err) {
     MEMORY_CONFLICT_NOT_FOUND: 404,
     MEMORY_CONFLICT_ALREADY_RESOLVED: 409,
     MEMORY_CONFLICT_TARGET_STALE: 409,
+    MEMORY_LINEAGE_ENTRY_NOT_FOUND: 404,
     INTERACTION_NOT_FOUND: 404,
     PERSPECTIVE_NOT_FOUND: 404,
     RUNTIME_ASSEMBLY_NOT_FOUND: 404,
   };
   let status = statusMap[code] ?? 400;
   if (code.startsWith("CAPABILITY_") && code !== "CAPABILITY_NOT_FOUND" && code !== "CAPABILITY_NOT_READY") status = 400;
-  if (code.startsWith("MEMORY_") && !["MEMORY_CANDIDATE_NOT_FOUND", "MEMORY_ENTRY_NOT_FOUND", "MEMORY_REVIEW_BATCH_NOT_FOUND", "MEMORY_REVIEW_BATCH_CONFLICT", "MEMORY_TRANSFER_RUN_NOT_FOUND", "MEMORY_TRANSFER_RUN_CONFLICT", "MEMORY_CONFLICT_NOT_FOUND", "MEMORY_CONFLICT_ALREADY_RESOLVED", "MEMORY_CONFLICT_TARGET_STALE"].includes(code)) status = 400;
+  if (code.startsWith("MEMORY_") && !["MEMORY_CANDIDATE_NOT_FOUND", "MEMORY_ENTRY_NOT_FOUND", "MEMORY_REVIEW_BATCH_NOT_FOUND", "MEMORY_REVIEW_BATCH_CONFLICT", "MEMORY_TRANSFER_RUN_NOT_FOUND", "MEMORY_TRANSFER_RUN_CONFLICT", "MEMORY_CONFLICT_NOT_FOUND", "MEMORY_CONFLICT_ALREADY_RESOLVED", "MEMORY_CONFLICT_TARGET_STALE", "MEMORY_LINEAGE_ENTRY_NOT_FOUND"].includes(code)) status = 400;
   if (code.startsWith("INTERACTION_") && code !== "INTERACTION_NOT_FOUND") status = 400;
   if (code.startsWith("PERSPECTIVE_") && code !== "PERSPECTIVE_NOT_FOUND") status = 400;
   if (!["GET", "POST"].includes(String(err?.method ?? "")) && status === 400) status = 400;
@@ -173,6 +174,8 @@ export function registerHarnessRoutes(
     "/api/harness/memory/conflicts",
     "/api/harness/memory/conflicts/:id",
     "/api/harness/memory/conflicts/:id/resolve",
+    "/api/harness/memory/lineage",
+    "/api/harness/memory/entries/:id/lineage",
     "/api/harness/memory/health",
     "/api/harness/memory/context-pack",
     "/api/harness/memory/eval",
@@ -318,6 +321,8 @@ export function registerHarnessRoutes(
       let memoryReviewBatches = [];
       let memoryTransferRuns = [];
       let memoryConflicts = [];
+      let memoryLineage = null;
+      let memoryLineageError = null;
       try {
         runtimeAssemblies = await store.listRuntimeAssemblies({ tenantId, projectId, limit: 20 });
       } catch { runtimeAssemblies = []; }
@@ -381,6 +386,15 @@ export function registerHarnessRoutes(
           memoryConflicts = await store.listMemoryConflicts({ tenantId, projectId, status: "all", limit: 500 });
         }
       } catch { memoryConflicts = []; }
+      try {
+        if (typeof store.listMemoryLineages === "function") {
+          const explicitScope = req.query?.scope != null && String(req.query.scope).trim() ? scope : null;
+          memoryLineage = await store.listMemoryLineages({ tenantId, projectId, scope: explicitScope, limit: 12 });
+        }
+      } catch (err) {
+        memoryLineage = null;
+        memoryLineageError = String(err?.message ?? err);
+      }
       const memoryConflictSummary = summarizeMemoryConflicts(memoryConflicts, { now: now() });
       return {
         ok: true,
@@ -443,6 +457,24 @@ export function registerHarnessRoutes(
             recent: memoryConflicts.slice(0, 12),
             recentOpen: memoryConflicts.filter((c) => c.status === "open").slice(0, 10),
           },
+          lineage: memoryLineage
+            ? {
+                schema: memoryLineage.summary?.schema ?? "memory-lineage-summary/1",
+                available: true,
+                summary: memoryLineage.summary,
+                total: memoryLineage.total,
+                recent: memoryLineage.chains.slice(0, 12),
+                anomalies: memoryLineage.anomalies,
+              }
+            : {
+                schema: "memory-lineage-summary/1",
+                available: false,
+                reason: memoryLineageError,
+                summary: null,
+                total: null,
+                recent: [],
+                anomalies: [],
+              },
         },
         interactions: {
           total: interactions.length,
@@ -973,6 +1005,37 @@ export function registerHarnessRoutes(
         nowMs: now(),
       });
       return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, ...out };
+    });
+    res.json(result);
+  }));
+
+  app.get("/api/harness/memory/lineage", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const { projectId, scope } = resolveScopeQuery(req.query);
+    const result = await withStores(async ({ store }) => {
+      const out = await store.listMemoryLineages({
+        tenantId,
+        projectId: req.query?.allProjects ? null : projectId,
+        scope: req.query?.allScopes ? null : scope,
+        limit: parseLimit(req.query?.limit, 20, 50),
+      });
+      const { schema: lineageListSchema, ...rest } = out;
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, lineageListSchema, ...rest };
+    });
+    res.json(result);
+  }));
+
+  app.get("/api/harness/memory/entries/:id/lineage", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const id = decodeURIComponent(String(req.params?.id ?? ""));
+    const result = await withStores(async ({ store }) => {
+      const lineage = await store.getMemoryLineage(id, { tenantId });
+      if (!lineage) {
+        const err = new Error(`记忆条目不存在或不属于当前租户：${id}`);
+        err.code = "MEMORY_LINEAGE_ENTRY_NOT_FOUND";
+        throw err;
+      }
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, lineage };
     });
     res.json(result);
   }));

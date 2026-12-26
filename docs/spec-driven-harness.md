@@ -182,6 +182,14 @@ non_goals_acknowledged: true
 - 可见面：HTTP `GET /api/harness/memory/conflicts`、`GET /api/harness/memory/conflicts/:id`、`POST /api/harness/memory/conflicts/:id/resolve`（非法动作/状态 400、未知或跨租户 404、已解决/target stale 409，principal 优先 actor）；overview `memory.conflicts`（schema/summary/total/open/recent/recentOpen）；CLI `facet spec memory conflicts|conflict|conflict-resolve`；看板 `observability.html#harness-layer` 记忆冲突 pill、卡片与冲突表（双方摘要、证据/标签差异、解决方式、时间）。
 - 测试：`test/memory-conflict.test.mjs`（8 项纯测试）、`test/memory-conflict-pg.test.mjs`（真实 PG/HTTP/CLI/overview 2 项）；扩展 `facet/observability-html.test.mjs`、`test/harness-contract-gate.test.mjs`、`test/harness-spec-cli.test.mjs`；蓝图 v22 第二十六条故事 `us-collab-memory-conflict-resolution`。
 
+## 15. 记忆血缘与跨 harness 溯源审计（`memory-lineage/1` + `memory-lineage-summary/1`）
+
+- 纯核心 `lib/memory-lineage.js`：按 tenant+addressKey+subject 构建只读血缘图——节点含 status/kind/sourceHarness/imported/transfer/supersedes/计数/resolvedConflicts；边含 `supersede`（新→旧）、`transfer`（from→entry，外部来源标 external）、`conflict_resolution`（accept_source source→result）；Kahn 拓扑确定性旧→新排序，active 最新为 `headEntryId`，`origin` 为最早本地节点或外部 transfer 来源（external=true，不复制外部条目）；`harnesses/crossHarness/hops/conflicts/stats` 汇总。
+- 八类 fail-closed 异常：`supersede_reference_missing`、`supersede_cycle`、`multiple_active_nodes`、`transfer_provenance_invalid`、`transfer_run_missing`、`transfer_conflict_missing`、`transfer_conflict_unresolved`、`conflict_result_missing`，只显式报告不修复。`summarizeMemoryLineages` 输出 `memory-lineage-summary/1`（chains/entries/active/superseded/expired/transferredEntries/crossHarnessChains/conflictChains/resolvedConflicts/openConflicts/byOriginHarness/byAnomalyCode/anomalies/maxHops 等）；`compactMemoryLineage` 供列表/看板。
+- 共享 PG 只读投影 `lib/harness-layer-store.js`：`getMemoryLineage(entryId,{tenantId})` 加载同地址全部状态条目、同地址冲突与租户 transfer bundle 存在性后构建完整 lineage（跨租户/不存在 null）；`listMemoryLineages({tenantId,projectId,scope,limit})` 分组、汇总、异常优先排序返回 `memory-lineage-list/1`；不新增表、不改写入事务。
+- 可见面：HTTP `GET /api/harness/memory/lineage`、`GET /api/harness/memory/entries/:id/lineage`（跨租户/不存在 404 `MEMORY_LINEAGE_ENTRY_NOT_FOUND`，匿名 401）；overview `memory.lineage`（available=false 显式降级不伪造 0）；CLI `facet spec memory lineage --id` / `memory lineages`；看板 `observability.html#harness-layer` 记忆血缘 pill、卡片与血缘表（主题/地址/origin→当前 harness/条目链/深度状态/传递冲突/异常）。
+- 测试：`test/memory-lineage.test.mjs`（6 项纯测试）、`test/memory-lineage-pg.test.mjs`（真实 PG/HTTP/CLI/overview 1 项）；扩展 `facet/observability-html.test.mjs`、`test/harness-contract-gate.test.mjs`、`test/harness-spec-cli.test.mjs`；蓝图 v23 第二十七条故事 `us-collab-memory-lineage`。
+
 ## 相关
 
 - 统一 capability 与运行时沙箱装配、可恢复 ACP 会话：`docs/capability-runtime.md`（`runtime-assembly/1`、`facet spec runtime`、`harness_runtime_assemblies`）。
