@@ -1,0 +1,226 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  validateExecutionPlan,
+  normalizeExecutionPlan,
+  autoClusterCards,
+  computeCardWaves,
+  planSchedule,
+  summarizeExecutionPlan,
+  derivePlanState,
+} from "../lib/execution-plan.js";
+
+function basePlan(over = {}) {
+  return {
+    schema: "execution-plan/1",
+    planId: "demo-plan",
+    goalId: "demo-goal",
+    title: "Demo plan",
+    objective: "Ship the feature",
+    acceptance: ["npm test passes"],
+    executionMode: "multi_session",
+    roles: [
+      {
+        id: "implementer",
+        kind: "implementer",
+        capabilities: ["edit-code"],
+        permissions: [{ resource: "repo:src", actions: ["read", "update"] }],
+        budget: { maxRounds: 3 },
+      },
+      {
+        id: "reviewer",
+        kind: "reviewer",
+        permissions: [{ resource: "repo:src", actions: ["read"] }],
+      },
+      {
+        id: "steward",
+        kind: "steward",
+        permissions: [{ resource: "repo:all", actions: ["read", "create", "update", "delete"] }],
+      },
+    ],
+    cards: [
+      {
+        id: "c1", title: "part 1", kind: "implement", role: "implementer",
+        approach: "edit src/a.js", files: ["src/a.js"],
+        acceptance: [{ id: "a1", kind: "command-succeeds", target: "node --test" }],
+        needs: [], priority: 0,
+      },
+      {
+        id: "c2", title: "part 2", kind: "implement", role: "implementer",
+        approach: "edit src/b.js", files: ["src/b.js"],
+        acceptance: [{ id: "a2", kind: "command-succeeds", target: "node --test" }],
+        needs: [], priority: 0,
+      },
+    ],
+    merge: { mode: "none" },
+    budget: { maxConcurrent: 2, maxRounds: 5 },
+    ...over,
+  };
+}
+
+test("valid multi-session plan normalizes, clusters and schedules", () => {
+  const raw = basePlan({
+    merge: {
+      mode: "auto", role: "steward", after: ["c1", "c2"],
+      acceptance: [{ id: "m1", kind: "command-succeeds", target: "node --test" }],
+    },
+  });
+  const v = validateExecutionPlan(raw, { now: 1000 });
+  assert.equal(v.ok, true, JSON.stringify(v.errors));
+  assert.equal(v.plan.schema, "execution-plan/1");
+  assert.equal(v.plan.cards[0].cluster, "cluster-1");
+  assert.equal(v.plan.cards[1].cluster, "cluster-2");
+  assert.equal(v.plan.roles[0].permissions[0].actions.join(","), "read,update");
+  const schedule = planSchedule(v.plan);
+  assert.equal(schedule.waves.length, 1);
+  assert.deepEqual(schedule.waves[0].cards, ["c1", "c2"]);
+  assert.equal(schedule.merge.wave, 2);
+  assert.deepEqual(schedule.merge.after, ["c1", "c2"]);
+  const summary = summarizeExecutionPlan(v.plan);
+  assert.equal(summary.cards, 2);
+  assert.equal(summary.estimatedSessions, 3);
+  assert.equal(summary.mergeScheduled, true);
+  // Own normalized output (with null target/expect fields materialized) must re-validate.
+  const roundTrip = validateExecutionPlan(v.plan);
+  assert.equal(roundTrip.ok, true, JSON.stringify(roundTrip.errors));
+});
+
+test("single-session is the default for one card and rejects multiple cards", () => {
+  const one = basePlan({ cards: [basePlan().cards[0]], merge: { mode: "none" } });
+  delete one.executionMode;
+  const ok = validateExecutionPlan(one);
+  assert.equal(ok.ok, true, JSON.stringify(ok.errors));
+  assert.equal(ok.plan.executionMode, "single_session");
+
+  const bad = basePlan({ executionMode: "single_session" });
+  const v = validateExecutionPlan(bad);
+  assert.equal(v.ok, false);
+  assert.ok(v.errors.some((e) => e.code === "EXECUTION_MODE_MISMATCH"));
+  assert.equal(v.plan, null);
+});
+
+test("missing required card fields produce actionable errors", () => {
+  const raw = basePlan();
+  raw.cards[0].approach = " ";
+  raw.cards[0].files = [];
+  raw.cards[0].acceptance = [];
+  raw.cards[0].role = "ghost";
+  raw.cards[0].extra = "nope";
+  const v = validateExecutionPlan(raw);
+  assert.equal(v.ok, false);
+  const codes = v.errors.map((e) => e.code);
+  assert.ok(codes.includes("CARD_APPROACH_REQUIRED"));
+  assert.ok(codes.includes("CARD_FILES_REQUIRED"));
+  assert.ok(codes.includes("ACCEPTANCE_REQUIRED"));
+  assert.ok(codes.includes("CARD_ROLE_UNKNOWN"));
+  assert.ok(codes.includes("CARD_FIELD_UNKNOWN"));
+});
+
+test("permissions are least-privilege and wildcard resources are refused", () => {
+  const raw = basePlan();
+  raw.roles[0].permissions = [{ resource: "*", actions: ["read"] }];
+  raw.roles[1].permissions = [{ resource: "repo:src", actions: ["read", "update"] }];
+  raw.roles[2].permissions = [{ resource: "repo:all", actions: ["delete", "bogus"] }];
+  const v = validateExecutionPlan(raw);
+  assert.equal(v.ok, false);
+  const codes = v.errors.map((e) => e.code);
+  assert.ok(codes.includes("ROLE_PERMISSION_TOO_BROAD"));
+  assert.ok(codes.includes("ROLE_PERMISSION_UNSAFE"));
+  assert.ok(codes.includes("ROLE_PERMISSIONS_INVALID"));
+  assert.ok(!codes.includes("ROLE_PERMISSION_UNSAFE") || v.errors.some((e) => e.code === "ROLE_PERMISSION_UNSAFE" && e.message.includes("reviewer")));
+});
+
+test("parallel cards editing the same file are rejected; needs serializes them", () => {
+  const parallel = basePlan();
+  parallel.cards[1].files = ["src/a.js"];
+  const vp = validateExecutionPlan(parallel);
+  assert.equal(vp.ok, false);
+  assert.ok(vp.errors.some((e) => e.code === "PARALLEL_FILE_OVERLAP"));
+
+  const serial = basePlan();
+  serial.cards[1].files = ["src/a.js"];
+  serial.cards[1].needs = ["c1"];
+  const vs = validateExecutionPlan(serial);
+  assert.equal(vs.ok, true, JSON.stringify(vs.errors));
+  assert.deepEqual(computeCardWaves(vs.plan.cards), [
+    { index: 1, cards: ["c1"] },
+    { index: 2, cards: ["c2"] },
+  ]);
+  // Same-file cards auto-cluster into one scope.
+  assert.equal(vs.plan.cards[0].cluster, vs.plan.cards[1].cluster);
+});
+
+test("cycles and unknown dependencies are refused", () => {
+  const raw = basePlan();
+  raw.cards[0].needs = ["c2"];
+  raw.cards[1].needs = ["c1"];
+  const v = validateExecutionPlan(raw);
+  assert.equal(v.ok, false);
+  assert.ok(v.errors.some((e) => e.code === "CARD_NEEDS_CYCLE"));
+
+  const unknown = basePlan();
+  unknown.cards[0].needs = ["nope"];
+  const vu = validateExecutionPlan(unknown);
+  assert.ok(vu.errors.some((e) => e.code === "CARD_NEED_UNKNOWN"));
+});
+
+test("auto merge requires steward role, executable acceptance and all implement cards", () => {
+  const raw = basePlan({
+    merge: {
+      mode: "auto", role: "ghost", after: ["c1"],
+      acceptance: [],
+    },
+  });
+  const v = validateExecutionPlan(raw);
+  assert.equal(v.ok, false);
+  const codes = v.errors.map((e) => e.code);
+  assert.ok(codes.includes("MERGE_ROLE_UNKNOWN"));
+  assert.ok(codes.includes("MERGE_MISSING_IMPLEMENT"));
+  assert.ok(codes.includes("ACCEPTANCE_REQUIRED"));
+});
+
+test("derivePlanState walks ready -> wait -> merge -> done and blocked", () => {
+  const plan = normalizeExecutionPlan(basePlan({
+    cards: [
+      { ...basePlan().cards[0], id: "c1", files: ["src/a.js"] },
+      { ...basePlan().cards[1], id: "c2", files: ["src/b.js"], needs: ["c1"] },
+    ],
+    merge: {
+      mode: "auto", role: "steward", after: ["c1", "c2"],
+      acceptance: [{ id: "m1", kind: "command-succeeds", target: "node --test" }],
+    },
+  }));
+  let st = derivePlanState(plan, {});
+  assert.equal(st.nextAction, "run");
+  assert.deepEqual(st.ready, ["c1"]);
+
+  st = derivePlanState(plan, { c1: "running", c2: "queued" });
+  assert.equal(st.nextAction, "wait");
+
+  st = derivePlanState(plan, { c1: "done", c2: "queued" });
+  assert.equal(st.nextAction, "run");
+  assert.deepEqual(st.ready, ["c2"]);
+
+  st = derivePlanState(plan, { c1: "done", c2: "done" });
+  assert.equal(st.nextAction, "merge");
+  assert.equal(st.merge.ready, true);
+
+  st = derivePlanState(plan, { c1: "done", c2: "done", merge: "done" });
+  assert.equal(st.nextAction, "done");
+
+  st = derivePlanState(plan, { c1: "failed", c2: "queued" });
+  assert.equal(st.nextAction, "blocked");
+  assert.deepEqual(st.blocked, ["c1"]);
+});
+
+test("autoClusterCards groups dependency and shared-file cards", () => {
+  const groups = autoClusterCards([
+    { id: "a", files: ["x.js"], needs: [] },
+    { id: "b", files: ["x.js"], needs: [] },
+    { id: "c", files: ["y.js"], needs: ["a"] },
+    { id: "d", files: ["z.js"], needs: [] },
+  ]);
+  const byId = Object.fromEntries(groups.map((g) => [g.id, g.cards.sort()]));
+  assert.deepEqual(byId["cluster-1"], ["a", "b", "c"]);
+  assert.deepEqual(byId["cluster-2"], ["d"]);
+});

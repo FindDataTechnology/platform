@@ -1157,6 +1157,52 @@ export const COMMANDS = [
     ],
   },
   {
+    name: "plan",
+    summary: "AI 执行计划（execution-plan/1）：AI 统筹给出实现方案、卡片聚类、波次、角色权限与合并收口，并可物化到 Tide",
+    usage: "  facet plan <propose|list|show|validate|apply|status> [options]",
+    usageLines: [
+      "  facet plan <propose|list|show|validate|apply|status> [options]",
+      "                          # 规划/校验/查看/物化执行计划；输出单行 JSON",
+    ],
+    flags: [
+      { flag: "--file <path>", desc: "propose: goal JSON；validate: execution-plan/1 JSON" },
+      { flag: "--repo <dir>", desc: "目标仓库（propose 收集仓库事实；apply 解析 base/branch）" },
+      { flag: "--id <planId>", desc: "show/apply/status 的执行计划 id" },
+      { flag: "--harness <name>", desc: "propose 调用的 facet chat harness（默认 doubao）" },
+      { flag: "--model <name>", desc: "propose 调用的模型（可选）" },
+      { flag: "--attempts <n>", desc: "propose 校验失败重试次数（1..3，默认 1）" },
+      { flag: "--out <path>", desc: "propose 额外导出计划 JSON" },
+      { flag: "--dry-run", desc: "propose 只输出规划 prompt，不调用 AI" },
+      { flag: "--no-save", desc: "propose 不写入本地计划库" },
+      { flag: "--base <sha>", desc: "apply 的 base commit（默认 git HEAD）" },
+      { flag: "--branch <name>", desc: "apply 的分支（默认当前分支）" },
+      { flag: "--wave <id>", desc: "apply 指定 wave id" },
+      { flag: "--fleet <id>", desc: "apply 的 fleet 归属（默认 plan-<planId>）" },
+      { flag: "--capacity <n>", desc: "apply 的 wave 并发（1..18）" },
+      { flag: "--db <path>", desc: "apply/status 的 sqlite 台账路径（缺省按 Tide PG 环境或 ~/.facet/tide.db）" },
+      { flag: "--force", desc: "apply 允许对已物化计划再次物化" },
+      { flag: "--json", desc: "结构化输出（默认也为单行 JSON）" },
+    ],
+    subcommands: [
+      { name: "propose", summary: "把 goal 交给 AI 生成并校验 execution-plan/1" },
+      { name: "list", summary: "列出本地保存的执行计划" },
+      { name: "show", summary: "查看计划全文、摘要、波次与物化状态" },
+      { name: "validate", summary: "校验一份 execution-plan/1 JSON" },
+      { name: "apply", summary: "把计划物化为 Tide wave + task_ledger 卡片（含自动 merge 卡）" },
+      { name: "status", summary: "结合 Tide 台账判断下一动作（run/wait/merge/done/blocked）" },
+    ],
+    exitCodes: {"0":"成功","1":"执行失败（结构化错误 JSON 落 stderr）","2":"未知子命令 / 参数缺失"},
+    examples: [
+      "facet plan propose --file goal.json --repo . --harness doubao",
+      "facet plan validate --file plan.json",
+      "facet plan apply --id demo-plan --repo .",
+      "facet plan status --id demo-plan",
+    ],
+    details: [
+      "纯核心在 lib/execution-plan.js（权限最小化、聚类、波次、同波文件冲突门禁、自动 merge），AI 适配器在 lib/execution-plan-planner.js，本地存储在 ~/.facet/execution-plans，Tide 物化在 server/execution-plan-tide.js。只读 HTTP 面：GET /api/execution-plans 与 /api/execution-plans/:planId。",
+    ],
+  },
+  {
     name: "msg",
     summary: "FACET agent 通讯面：一份信封多种形式（notice/topic/alert/request/ask/handoff/delegate）的收发、认领、回复、结案与卡点扫描",
     usage: "  facet msg <send|inbox|list|ack|reply|resolve|promote|scan> [options]",
@@ -8738,6 +8784,13 @@ if (isMain) {
     if (rawArgs[0] === "goal") {
       const { goalMain } = await import("./goal-commands.mjs");
       const code = await goalMain(rawArgs.slice(1));
+      process.exit(code);
+    }
+    // `facet plan <propose|list|show|validate|apply|status>` — AI 执行计划
+    // （execution-plan/1）：AI 统筹产出的可调度执行计划。早期拦截，不进 parseArgs。
+    if (rawArgs[0] === "plan") {
+      const { planMain } = await import("./plan-commands.mjs");
+      const code = await planMain(rawArgs.slice(1));
       process.exit(code);
     }
     // `facet narrative <list|show|sync|read|digest|export>` — 持续工作叙事
