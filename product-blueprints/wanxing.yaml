@@ -13,7 +13,7 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 17
+version: 18
 updated: 2026-12-27
 
 vision: >-
@@ -846,7 +846,107 @@ user_stories:
       changes:
         - wanxing-ai-native-cloud-infra
 
+  - id: us-wx-workload-maintenance-window
+    title: 工作负载维护窗口
+    as_a: 平台运营 / 工作负载提供者
+    i_want: 为单个工作负载排期或立即开启维护窗口，并在窗口内阻断新准入
+    so_that: 计划内升级或迁移期间流量受控、不建租约不计费，窗口到期自动恢复且可提前取消
+    status: ready
+    roles: [r-operator, r-provider]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-wmw-1
+        given: 一个未退役的 runtime workload
+        when: 调用 GET /api/fleet/v1/workloads/:id/maintenance、POST /api/fleet/v1/workloads/:id/maintenance 或 POST /api/fleet/v1/workloads/:id/maintenance/:maintenanceId/cancel（console 转发 POST /api/wanxing/v1/console/workloads/:id/maintenance 与 .../maintenance/:maintenanceId/cancel，归属 console actor）
+        then: POST 仅允许 starts_at/duration_secs/ends_at/reason，starts_at 缺省 now 且须为整数 epoch ms（>=now-5000 且 <=4102444800000），duration_secs 与 ends_at 必须二选一，时长 60..604800s（duration_secs 整数），reason 单行 <=200 字符；未知字段或非法值返回 400 INVALID_MAINTENANCE 及 details；未知 workload 404 WORKLOAD_NOT_FOUND，已退役 409 WORKLOAD_RETIRED，未取消且未结束窗口重叠 409 MAINTENANCE_OVERLAP（error 带 overlapping_id/overlapping_starts_at/overlapping_ends_at），未知或不属于该 workload 的窗口 404 MAINTENANCE_NOT_FOUND；成功 201 {maintenance,active_maintenance,workload} 并写 maintenance_scheduled 审计（console 归属 console）；取消 upcoming/active 返回 changed=true,cancelled=true 并写 maintenance_cancelled 审计（console 归属 console），已 ended/cancelled 幂等返回 changed=false,cancelled=false 不写审计；状态按 now 派生 upcoming/active/ended/cancelled（取消优先，starts_at<=now<ends_at 为 active，starts_at>now 为 upcoming），无需定时任务；maintenance 视图字段 id/workload_id/starts_at/ends_at/reason/state/active/created_at/created_by/cancelled_at/cancelled_by/retry_after_secs；list 返回 generated_at/workload_id/active_maintenance/summary{total,upcoming,active,ended,cancelled}/maintenances；workload 视图新增 maintenance{active,upcoming}，board summary 新增 maintenance_active/maintenance_upcoming；SQLite runtime_workload_maintenances 表与索引及 PG scripts/sql/fleet-observer.sql 幂等建表同步；契约、docs/runtime-plane.md §2.14 与 OpsView 摘要/表单/取消（workload-maintenance-summary-、-form-、-minutes-、-reason-、-schedule-、-row-、-cancel-）同步
+      - id: acc-wx-wmw-2
+        given: workload 存在 active 维护窗口
+        when: 平台 token 或调用方凭据经稳定入口调用该 workload，或 POST /api/fleet/v1/leases 显式申请租约
+        then: 在 paused 检查之后、租户解析/准入/预算/限额/租户配额之前返回 503 WORKLOAD_MAINTENANCE 与 Retry-After（max(1,ceil((ends_at-now)/1000))），error 带 workload_id/maintenance_id/starts_at/ends_at/retry_after_secs/reason；不调用上游、不建租约、不写调用、不计费；入口拒绝记 rejected 轨迹 error_code=WORKLOAD_MAINTENANCE（calls_rejected+1、calls_total 不变）；窗口到 ends_at 自动过期（state=ended、active=false），入口与租约立即恢复；OpsView 拒绝码说明包含 WORKLOAD_MAINTENANCE 与 MAINTENANCE_OVERLAP
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-caller-key-rotation-grace
+    title: 调用方凭据轮换宽限期
+    as_a: 平台运营 / 工作负载提供者
+    i_want: 轮换调用方凭据时指定旧凭据宽限保留秒数，到期后再让旧凭据自动失效
+    so_that: 调用方可在不中断流量的情况下平滑切换密钥，又不必长期保留双活
+    status: ready
+    roles: [r-operator, r-provider]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-ckg-1
+        given: 一个未退役 workload 下未吊销且未过期的调用方凭据
+        when: 调用 POST /api/fleet/v1/workloads/:id/keys/:keyId/rotate（console 转发 POST /api/wanxing/v1/console/workloads/:id/keys/:keyId/rotate）并携带 grace_period_secs
+        then: grace_period_secs 必须为整数 1..86400，且与显式 revoke_old=true 互斥（400 INVALID_KEY_REQUEST 及 details）；源 key 已过期（expires_at<=now）拒绝 grace 400；任何非法 grace 不修改源 key；提供合法 grace 时强制 revoke_old=false 且不写 key_revoked，把源 key expires_at 收紧为 min(源原 expires_at, now+grace*1000)（无原过期则 now+grace*1000），key_created reason 追加 old key grace Ns expires_at ISO；响应 201 {rotated_from,revoked_old=false,grace_period_secs,grace_expires_at,key（一次性 secret，继承原 expires_at 与 rate_limit_per_minute）,previous_key}，previous_key.expires_at=grace_expires_at 且 revoked_at=null；未给 grace 时保持 v14 默认立即吊销与显式 revoke_old=false 行为；契约 caller_keys.rotation_semantics 与 docs/runtime-plane.md §2.14 同步
+      - id: acc-wx-ckg-2
+        given: 使用 grace_period_secs 轮换得到的新旧调用方凭据
+        when: 在宽限期内与到期后分别用旧凭据和新凭据经稳定入口调用，并读取 key 列表
+        then: 宽限期内新旧凭据均调用成功，旧 key 视图 revoked_at=null、expired=false、expires_at=grace_expires_at；到期后旧凭据入口返回 401 CALLER_KEY_EXPIRED，视图 expired=true、active=false、revoked_at=null（不记为吊销）；源 key 原 expires_at 早于宽限期截止时以原 expires_at 为准；新凭据继承源 key 原 expires_at 并持续可用；OpsView 有效 key 行新增宽限秒输入（workload-key-rotate-grace-，空=立即吊销），一次性密钥提示显示「旧凭据宽限 Ns 保留至 …」或「旧凭据已吊销」
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-alert-webhook-retry-policy
+    title: 告警 Webhook 单条重试策略
+    as_a: 平台运营 / 值班负责人
+    i_want: 为每个告警 Webhook 单独配置最大尝试次数与重试基础间隔，并在线修改立即生效
+    so_that: 不同通知通道可匹配各自的退避节奏，在途重试遵循最新策略，死信重放按当前策略执行
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-awr-1
+        given: 创建或编辑告警 Webhook
+        when: 调用 POST /api/fleet/v1/alert-webhooks 或 PATCH /api/fleet/v1/alert-webhooks/:id（console 转发 POST /api/wanxing/v1/console/alert-webhooks 与 POST /api/wanxing/v1/console/alert-webhooks/:id/update）
+        then: max_attempts 为整数 1..10 默认 4，retry_base_secs 为整数 1..3600 默认 60；null、空串、布尔、非整数或越界返回 400 INVALID_ALERT_WEBHOOK 及 details；webhook 视图及创建/更新响应返回两字段（缺省回落 4/60），更新不触碰 secret；无变化 changed=false 不写 updated_by，有变化写 updated_by（console 归属 console）；runtime_alert_webhooks 幂等新增 max_attempts 与 retry_base_secs（SQLite 建表/PRAGMA ALTER 与 PG ADD COLUMN IF NOT EXISTS 同步）；契约 alerts.retry.per_webhook、alerts.management.update_fields 与 docs/runtime-plane.md §2.14 同步
+      - id: acc-wx-awr-2
+        given: webhook 配置了 max_attempts 与 retry_base_secs，且存在在途 scheduled 重试或死信
+        when: 投递失败、PATCH 修改重试策略并执行 dispatch 或 replay
+        then: 失败退避按 backoffMs(attempt, retry_base_secs*1000)=retry_base_secs*1000*2^(attempt-1) 计算，达到 max_attempts 后转 dead_letter 并写 dead_lettered_at；PATCH 修改 max_attempts 时立即同步该 webhook 所有 retry_state=scheduled 行的 max_attempts，后续重试按新上限与当前 retry_base_secs 退避；重放新 job 的 max_attempts 取 webhook 当前值而非死信行旧值；OpsView 创建/编辑表单新增最大尝试次数与重试基础间隔输入（alert-webhook-max-attempts、alert-webhook-retry-base、alert-webhook-edit-max-attempts-、alert-webhook-edit-retry-base-），行内显示重试策略（alert-webhook-retry-policy-「重试 n 次 · 间隔 Ns」）
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
 history:
+  - version: 18
+    date: 2026-12-27
+    note: >-
+      Runtime Plane v15（工作负载维护窗口 + 调用方凭据轮换宽限期 + 告警 Webhook 单条重试策略）
+      上线并生产实测，新增 3 条故事并直接 ready：us-wx-workload-maintenance-window、us-wx-caller-key-rotation-grace、us-wx-alert-webhook-retry-policy（当前 41 条故事全部 ready）。
+      维护窗口：新增 runtime_workload_maintenances 表与索引，GET/POST /api/fleet/v1/workloads/:id/maintenance 与 POST .../:maintenanceId/cancel
+      （console 转发并归属 console actor）；body 仅允许 starts_at/duration_secs/ends_at/reason，duration_secs 与 ends_at 二选一，
+      时长 60..604800s，reason 单行 <=200，非法 400 INVALID_MAINTENANCE，未知 workload 404 WORKLOAD_NOT_FOUND，退役 409
+      WORKLOAD_RETIRED，重叠 409 MAINTENANCE_OVERLAP，取消幂等；状态按 now 派生 upcoming/active/ended/cancelled；
+      活跃窗口在 paused 检查之后、租户解析/预算/限额/配额之前以 503 WORKLOAD_MAINTENANCE + Retry-After 拒绝入口与显式租约，
+      不调上游、不建租约、不写调用、不计费，入口拒绝记 rejected 轨迹；workload 视图新增 maintenance{active,upcoming}，
+      board summary 新增 maintenance_active/maintenance_upcoming；到期自动恢复。凭据轮换宽限期：rotate 新增 grace_period_secs
+      整数 1..86400，与显式 revoke_old=true 互斥，源 key 已过期拒绝 grace，合法 grace 强制 revoke_old=false、不写 key_revoked，
+      将源 key expires_at 收紧为 min(原过期, now+grace*1000)，新 key 继承原 expires_at 与限速，响应含 grace_period_secs/
+      grace_expires_at/previous_key，宽限内双活、到期旧 key 401 CALLER_KEY_EXPIRED 且不记吊销；未给 grace 保持 v14 行为。
+      Webhook 重试策略：runtime_alert_webhooks 幂等新增 max_attempts（1..10 默认 4）与 retry_base_secs（1..3600 默认 60），
+      创建/PATCH 校验并在视图与响应返回；退避按 retry_base_secs*1000*2^(attempt-1)，达到上限转 dead_letter；PATCH max_attempts
+      立即同步在途 retry_state=scheduled 行，重放新 job 取 webhook 当前 max_attempts；OpsView 新增维护窗口排期/取消与汇总、
+      凭据轮换宽限秒输入与一次性密钥宽限提示、Webhook 重试次数/退避基数创建编辑与行内策略展示。验证：新增 scripts/test-runtime-v15.mjs
+      3/3；test-wanxing-console.mjs 27/27；wanxing-web test 184/184 + npm run build 通过；根 npm test 636 tests（633 pass /
+      3 skipped / 0 fail）；PostgreSQL 由 v14 旧 schema 迁移 smoke 通过（/tmp/wx-v15-pg-smoke-result.json ok=true，迁移表/列/索引
+      并跑通维护窗口 503+Retry-After+无租约无计费、宽限期旧 key 到期 CALLER_KEY_EXPIRED、webhook 重试/死信/重放当前 max_attempts）。
+      证据：fd-wanxing@9854036 推 origin/main；images run 51985485933 绿（observer digest 008b9f13f006 / facade 7dad12597fbb /
+      web 4f2cb22f9ccd，三镜像 sha-9854036）；skopeo 回灌 ccr；部署仓@39954d80 推 github+gitee；ArgoCD rev
+      39954d808ee9c3f80aed88969dd7c42b076e9535 Synced Healthy，fleet-observer/wanxing-facade/wanxing-web 均 rollout 为
+      sha-9854036（1/1、1/1、2/2）。生产实测（/tmp/wx-v15-live-result-9854036.json ok=true，临时 pod/svc wx-v15-hook 已删、
+      port-forward 已停）：基线 online facet-runtime/fd-mcp-gateway、managed-infra 5、webhooks 0；公开站 assets/index-BHQt-QDK.js
+      与 /assets/ConsoleView-BUCgkbB2.js 200 且 18 个用户可见 marker 齐全。维护窗口：wx-v15-maint-my4q8u8j 未来窗口 upcoming、
+      重叠 409 MAINTENANCE_OVERLAP、取消幂等 cancelled=true→false，活跃 60s 窗口入口 503 WORKLOAD_MAINTENANCE + Retry-After 55、
+      显式租约 503、无租约且 calls_total=0/calls_rejected=1 并留 rejected 轨迹，61s 后自动 ended 且入口 200、租约 201，
+      maintenance_scheduled/maintenance_cancelled 审计 actor=console；轮换宽限：wx-v15-grace-my4q8u8j 的 key 以
+      grace_period_secs=4 轮换（revoked_old=false，旧 key 保留 4s，新 key 继承原 expires_at），宽限内新旧均 200，4.5s 后旧 key
+      401 CALLER_KEY_EXPIRED 且 revoked_at=null、新 key 200，默认轮换旧 key 立即 401 INVALID_CALLER_KEY；Webhook 重试：
+      wx-v15 创建 max_attempts=2/retry_base_secs=1，PATCH 3/1 后 scheduled 行立即 adopted max=3，第二次失败 2s 退避（step=2000ms），
+      PATCH 上限回 2 后在途行同步 cap=2、第 3 次失败 dead_letter，PATCH 4/1 后重放 attempt=1/max_attempts=4 且 delivered、HMAC 验签通过，
+      默认 webhook 策略 4/60；清理后 webhooks 0、两个 smoke workload retired、online 恢复 facet-runtime/fd-mcp-gateway、
+      managed-infra 5、baseline_restored=true。
   - version: 17
     date: 2026-12-27
     note: >-
