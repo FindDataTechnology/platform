@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.3.0"
+  version: "1.4.0"
 ---
 
 # 装一个谦面功能集（facet-install）
@@ -35,7 +35,8 @@ facet install <packRef> --target <harness>
 
 - `<harness>` ∈ `claude-code|cursor|codex|qwen|opencode|gemini-cli|zcode|workbuddy|qoder|pi|openclaw|hermes|trae`
 - `--target` 省略时自动发现本机已装 harness：命中一个就用它，多个列出来让你选（不猜），一个都没有时回落到 `claude-code`。
-- `--json` 出结构化结果（`{ok, packId, version, target, written[], skippedKinds[], mcp[], harnessCompat, mitigations}`）。
+- `--json` 出结构化结果（`{ok, packId, version, target, written[], skippedKinds[], mcp[], coreMcp, harnessCompat, mitigations}`）。
+- 装完会自动把本地 `facet-core` stdio MCP 写进支持的目标（`claude-code|cursor|gemini-cli|qwen|codex`；`--no-core` 跳过）；不需要 wgk- 调用键。目标是豆包等无本地 MCP 配置入口的 harness 时，`coreMcp.supported=false`，packs 技能走 Bash 降级 `facet core call`。
 
 ## 装之前：这个 pack 支不支持我的 harness
 
@@ -65,6 +66,7 @@ pack manifest 可声明 `harnessCompat`：
 ## 装完能做什么
 
 - 技能进 harness 的技能列表、persona 进角色选择器；
+- 本地 `facet-core` MCP 自动接入（支持的目标）：不打开看板也能用 `facet_core_*`；新会话先跑 `facet_core_status` / `facet core status` 自检，缺失时用 `facet core install --target <harness>` 补写，或无 MCP 时 `facet core call <tool> --args '<json>'`；
 - `facet packs` 看本机装了哪些（离线，读台账）；
 - `facet update` 升级、`facet uninstall` 卸载（只撤台账记过的字节，MCP 配置不动）。
 
@@ -84,11 +86,11 @@ pack manifest 可声明 `harnessCompat`：
 - **If doctor 报两把键没配好**：先 `facet provider` / `facet key provision` 备模型凭证、`facet connect` 铸工具面键，再装。
 - **If target 在 manifest `unsupported`**：拒绝安装且不写任何字节——把兼容目标列表报给用户，不硬绕。
 - **If 装完 MCP 工具静默不可见（qwen）**：审批门在 qwen 自己的存储——执行 `qwen mcp approve <server-name>`，文件侧改不了。
-- **If 装完 MCP 仍连不上**：铸键与写配置是两步——`facet connect` 铸键、`--write-mcp` 写配置，缺哪步补哪步。
+- **If 装完 registry MCP 仍连不上**：铸键与写配置是两步——`facet connect` 铸键、`--write-mcp` 写配置，缺哪步补哪步；本地 `facet-core` 不需要键，只查 `coreMcp` / 跑 `facet core status`，未写则 `facet core install --target <harness>`。
 
 ## Output
 
-- **完成后报告**：`facet install --json` 结构化结果要点（packId / version / target / written[] / skippedKinds[] / mcp[]），并给 `facet packs` 核对命令。
+- **完成后报告**：`facet install --json` 结构化结果要点（packId / version / target / written[] / skippedKinds[] / mcp[] / coreMcp），并给 `facet packs` 与 `facet core status` 核对命令。
 - **失败时**：报拒绝或落位失败原因，给 `facet harness matrix` / `facet doctor --target` 的下一条命令。
 
 ## Entry types

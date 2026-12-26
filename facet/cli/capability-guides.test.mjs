@@ -24,7 +24,7 @@ async function withHome(home, fn) {
 }
 
 // One verb-named skill per action, like openspec's skill suite — so /facet-install works.
-const FACET_SKILLS = ["facet-install", "facet-connect", "facet-chat", "facet-harness"];
+const FACET_SKILLS = ["facet-install", "facet-connect", "facet-chat", "facet-harness", "facet-core"];
 // 2026-12-14: tide-harness-usage joined the guide set (7).
 // 2026-12-15：集合从 pack manifest 推导而非钉字面量——skill-suite 扩集（7→10）时
 // 钉死列表假红。断言语义不变：ledger 条目数 == manifest 声明的技能数。

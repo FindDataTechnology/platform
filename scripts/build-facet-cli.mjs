@@ -322,6 +322,17 @@ const build = spawnSync(
     // dynamic import at run time with an exact-pin check); bundling it is both
     // wrong and unbuildable (its exports map hides acpx/runtime at build time).
     "--external:acpx",
+    // @modelcontextprotocol/sdk is a declared runtime dependency and uses CJS
+    // dynamic requires (e.g. require("process")) that break inside an ESM
+    // bundle ("Dynamic require of process is not supported"). `facet core mcp`
+    // imports it lazily at runtime from the installed package instead.
+    "--external:@modelcontextprotocol/sdk",
+    "--external:@modelcontextprotocol/sdk/*",
+    // yaml is a declared runtime dependency too; its CJS build loads process
+    // via a dynamic require, which breaks in the ESM bundle when any lazily
+    // imported command family touches capability-revisions (facet work /
+    // facet core). Keep it external like better-sqlite3/pg.
+    "--external:yaml",
     `--outfile=${bundle}`,
   ],
   { encoding: "utf8", cwd: repoRoot },
@@ -534,6 +545,22 @@ if (smoke.status !== 0 || /Dynamic require/.test(smokeOut)) {
   console.error("build-facet-cli: bundled CLI cannot run `facet tide status` — refusing to ship it.");
   console.error(smokeOut.split("\n").slice(-8).join("\n"));
   process.exit(smoke.status ?? 1);
+}
+
+// The Facet Core bridge (facet core / facet work) lazily imports the
+// capability family, which touches the external `yaml` package. A bundle that
+// inlines a CJS dep with a dynamic require("process") fails HERE (2026-12-27:
+// `core status` / `work list` both died with "Dynamic require of process").
+const coreSmoke = spawnSync(process.execPath, [bundle, "core", "status"], {
+  encoding: "utf8",
+  env: { ...process.env, FACET_HOME: path.join(repoRoot, ".facet-home", "build-smoke-core") },
+  timeout: 60_000,
+});
+const coreSmokeOut = `${coreSmoke.stdout ?? ""}${coreSmoke.stderr ?? ""}`;
+if (coreSmoke.status !== 0 || /Dynamic require/.test(coreSmokeOut) || !/facet_core_status/.test(coreSmokeOut)) {
+  console.error("build-facet-cli: bundled CLI cannot run `facet core status` — refusing to ship it.");
+  console.error(coreSmokeOut.split("\n").slice(-8).join("\n"));
+  process.exit(coreSmoke.status ?? 1);
 }
 
 if (buildBoard) {

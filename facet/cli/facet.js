@@ -786,6 +786,7 @@ export const COMMANDS = [
     summary: "列已装 pack（岗位 / 命令 / MCP）与单包详情——读安装台账，离线可用；可查可更新 / 按 harness 反查",
     usage: "  facet packs [--json] [--target <t>] [--outdated]\n  facet packs <packId> [--json]",
     usageLines: [
+      "  facet core <status|tools|call|mcp|install>         # harness-agnostic core: CLI fallback + local stdio MCP",
       "  facet packs [--json] [--target <t>] [--outdated]   # 列已装（读台账，离线）",
       "  facet packs <packId> [--json]   # 单包详情 + 磁盘落点（applied.json）",
     ],
@@ -1401,6 +1402,7 @@ function parseArgs(argv) {
     else if (a === "--no-guides") out.noGuides = true;
     else if (a === "--write-mcp") out.writeMcp = true;
     else if (a === "--no-write-mcp") out.noWriteMcp = true;
+    else if (a === "--no-core") out.noCore = true;
     else if (a === "--oauth") out.oauth = true;
     else if (a === "--force") out.force = true;
     else if (a === "--skip-conflicts") out.skipConflicts = true;
@@ -3442,6 +3444,26 @@ export async function connectRun(opts) {
     } catch (e) {
       console.log(tmsgT("  · 能力指南安装失败（不影响铸键）：{0}", [String(e?.message ?? e).slice(0, 160)]));
     }
+    if (!opts.noCore) {
+      try {
+        const { installCoreMcp } = await import("./core-install.mjs");
+        const core = await installCoreMcp({
+          target,
+          project: opts.project,
+          cliPath: fileURLToPath(import.meta.url),
+          env: process.env,
+        });
+        if (core.ok) {
+          console.log(tmsgT("  ✓ Facet Core 已接入 {0}（{1}）→ {2}", [target, core.scope, core.file]));
+        } else if (core.supported === false) {
+          console.log(tmsgT("  · Facet Core 无 {0} 的本地 MCP 配置入口；保留 CLI 降级：facet core call", [target]));
+        } else {
+          console.log(tmsgT("  · Facet Core 未接入：{0}", [core.message || core.code]));
+        }
+      } catch (e) {
+        console.log(tmsgT("  · Facet Core 接入失败（不影响铸键）：{0}", [String(e?.message ?? e).slice(0, 160)]));
+      }
+    }
     // The moment the guides land is the moment the user asks "now what?"
     // (tide-portable-onboarding D3). Human prose only — `facet install --json`
     // is a different command and its machine contract is untouched.
@@ -4021,6 +4043,33 @@ async function installPack(opts) {
     }
   }
 
+  // Facet Core local MCP bridge: no key, no network, same local core. Wired
+  // automatically on install (unless --no-core) so packs work from Claude /
+  // Cursor / Gemini / Qwen / Codex without opening the dashboard. Targets
+  // without a local MCP writer keep the CLI fallback documented in the packs.
+  let coreMcp = null;
+  if (opts.noCore !== true && opts.dryRun !== true) {
+    try {
+      const { installCoreMcp } = await import("./core-install.mjs");
+      coreMcp = await installCoreMcp({
+        target: opts.target,
+        project: opts.project,
+        cliPath: fileURLToPath(import.meta.url),
+        env: process.env,
+      });
+      if (coreMcp.ok) {
+        say.log(`\nFacet Core 本地 MCP 已接入 ${opts.target}（${coreMcp.scope}）→ ${coreMcp.file}`);
+      } else if (coreMcp.supported === false) {
+        say.log(`\nFacet Core：${opts.target} 无本地 MCP 配置入口；packs 技能走 CLI 降级（facet core call）。`);
+      } else {
+        say.log(`\nFacet Core 未接入 ${opts.target}：${coreMcp.message || coreMcp.code}`);
+      }
+    } catch (e) {
+      coreMcp = { ok: false, supported: true, target: opts.target, code: "INSTALL_FAILED", message: String(e?.message ?? e).slice(0, 240) };
+      say.log(`\nFacet Core 未接入（不影响 pack 安装）：${coreMcp.message}`);
+    }
+  }
+
   // facet-cli-catalog-contract: the machine result. `written[]` is the file
   // list this run actually produced; `skippedKinds[]` is the honest degrade;
   // `mcp[]` carries one status per server (written / printed / needs-key /
@@ -4036,6 +4085,7 @@ async function installPack(opts) {
       written: [...new Set(written)],
       skippedKinds: modules.skipped,
       mcp: mcpReport,
+      ...(coreMcp ? { coreMcp } : {}),
     };
     console.log(JSON.stringify(result));
     return result;
@@ -8938,6 +8988,18 @@ async function boardRun(opts) {
 const isMain =
   process.argv[1] &&
   realOrSelf(fileURLToPath(import.meta.url)) === realOrSelf(path.resolve(process.argv[1]));
+
+// Early subcommands print JSON/markdown straight to stdout. process.exit()
+// right after a large write truncates at the 64KiB pipe buffer (measured on
+// `facet tide status --json`), which silently breaks every harness/MCP caller
+// that reads the child's stdout through a pipe. Drain stdout before exiting.
+async function exitAfterFlush(code = 0) {
+  try {
+    await new Promise((resolve) => process.stdout.write("", resolve));
+  } catch { /* broken pipe: fall through to exit */ }
+  process.exit(code);
+}
+
 if (isMain) {
   try {
     // `facet tide <args…>` forwards to the tide CLI (a coding solution built ON
@@ -8946,10 +9008,30 @@ if (isMain) {
     // bin too; this is the "as part of facet" entry, so users need neither a
     // hardcoded wrapper nor a separate install.
     const rawArgs = process.argv.slice(2);
+    // `facet core <status|tools|call|mcp|install>` — harness-agnostic Facet Core
+    // surface (CLI fallback + local stdio MCP bridge). Intercepted before
+    // parseArgs so tool args are never eaten by the legacy flag parser.
+    if (rawArgs[0] === "core") {
+      const { coreMain } = await import("./core-commands.mjs");
+      const code = await coreMain(rawArgs.slice(1), {
+        cliPath: fileURLToPath(import.meta.url),
+        version: VERSION,
+      });
+      if (code === null) {
+        // stdio MCP server took over: wait for the transport to close, then
+        // exit cleanly — never fall through to parseArgs below.
+        await new Promise((resolve) => {
+          process.stdin.once("end", resolve);
+          process.stdin.once("close", resolve);
+        });
+        process.exit(0);
+      }
+      await exitAfterFlush(code);
+    }
     if (rawArgs[0] === "tide") {
       const { main: tideMain } = await import("../../scripts/tide.mjs");
       const code = await tideMain(rawArgs.slice(1));
-      process.exit(code || 0);
+      await exitAfterFlush(code || 0);
     }
     // `facet work <declare|list|show|ledger|pause|resume|run-now|cancel|tick|up>`
     // — FACET 本地任务执行面（openspec: facet-work-runtime 1.2）。实现在
@@ -8975,7 +9057,7 @@ if (isMain) {
           loadCredentials,
         },
       });
-      process.exit(code);
+      await exitAfterFlush(code);
     }
     // `facet capability <catalog|resolve>` — 能力集装配的用户面（capability-set/1）：
     // 从 pack 的能力清单按目标+角色+权限+预算装配最小充分集并给出带摘要的快照。
@@ -8983,14 +9065,14 @@ if (isMain) {
     if (rawArgs[0] === "capability") {
       const { capabilityMain } = await import("./capability-commands.mjs");
       const code = await capabilityMain(rawArgs.slice(1));
-      process.exit(code);
+      await exitAfterFlush(code);
     }
     // `facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume>`
     // — FACET 目标驱动自迭代控制面（goal-loop/1）。早期拦截，不进 parseArgs。
     if (rawArgs[0] === "goal") {
       const { goalMain } = await import("./goal-commands.mjs");
       const code = await goalMain(rawArgs.slice(1));
-      process.exit(code);
+      await exitAfterFlush(code);
     }
     // `facet plan <propose|list|show|validate|apply|status>` — AI 执行计划
     // （execution-plan/1）：AI 统筹产出的可调度执行计划。早期拦截，不进 parseArgs。
@@ -9004,7 +9086,7 @@ if (isMain) {
     if (rawArgs[0] === "narrative") {
       const { narrativeMain } = await import("./narrative-commands.mjs");
       const code = await narrativeMain(rawArgs.slice(1));
-      process.exit(code);
+      await exitAfterFlush(code);
     }
     // `facet standards <list|show|refresh|revisions|propose|approve|reject>` —
     // 长期标准目录与修订审批（collab-standards/1）。早期拦截。
@@ -9018,7 +9100,7 @@ if (isMain) {
     if (rawArgs[0] === "attention") {
       const { attentionMain } = await import("./collab-attention-commands.mjs");
       const code = await attentionMain(rawArgs.slice(1));
-      process.exit(code);
+      await exitAfterFlush(code);
     }
     // `facet profiles <list|show|resolve|validate|save|diff|audit|digest>` —
     // 企业/角色交互 profile 与可审计差异（collab-profile/1）。早期拦截。
@@ -9032,7 +9114,7 @@ if (isMain) {
     if (rawArgs[0] === "collab-memory") {
       const { collabMemoryMain } = await import("./collab-memory-commands.mjs");
       const code = await collabMemoryMain(rawArgs.slice(1));
-      process.exit(code);
+      await exitAfterFlush(code);
     }
     // `facet spec <contract|capability|memory|perspective|interaction>` —
     // Spec-Driven Harness layer（契约审计 / 能力账本 / 跨 harness 记忆契约 /
@@ -9040,10 +9122,7 @@ if (isMain) {
     if (rawArgs[0] === "spec") {
       const { specMain } = await import("./spec-commands.mjs");
       const code = await specMain(rawArgs.slice(1));
-      // Large JSON/markdown outputs go through a pipe: wait for stdout to flush
-      // before exiting, otherwise process.exit can truncate at the pipe buffer.
-      await new Promise((resolve) => process.stdout.write("", resolve));
-      process.exit(code);
+      await exitAfterFlush(code);
     }
     // `facet collab-metrics <snapshot|cohorts|compare|catalog|show>` —
     // 长期协作指标快照与世代/profile 对比（collab-metrics/1）。早期拦截。
@@ -9092,7 +9171,7 @@ if (isMain) {
     // 与 tide/metrics 同一条；实现在 scripts/agent-msg.mjs。
     if (rawArgs[0] === "msg") {
       const { msgMain } = await import("../../scripts/agent-msg.mjs");
-      process.exit((await msgMain(rawArgs.slice(1))) || 0);
+      await exitAfterFlush((await msgMain(rawArgs.slice(1))) || 0);
     }
     const opts = parseArgs(rawArgs);
     if (opts.command === "help" || opts.command === null) {
