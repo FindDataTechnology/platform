@@ -10,7 +10,6 @@
 // Auth posture: anonymous 401; missing PG 503; cross-tenant 403; validation 400;
 // missing 404; stale revision / missing approval / archived 409.
 
-import fs from "node:fs";
 import {
   ARTIFACT_LEDGER_SCHEMA,
   ARTIFACT_RENDERERS,
@@ -21,6 +20,7 @@ import {
   summarizeArtifact,
 } from "../lib/artifact-ledger.js";
 import { createArtifactLedgerStore } from "../lib/artifact-ledger-store.js";
+import { probeArtifactPath } from "../lib/artifact-freshness.js";
 
 export const ARTIFACT_API_SCHEMA = "artifact-api/1";
 
@@ -68,16 +68,6 @@ function actorFromUser(user) {
 function parseLimit(v, def = 50, max = 200) {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? Math.min(max, Math.trunc(n)) : def;
-}
-
-function probePathFor(filePath) {
-  if (!filePath || typeof filePath !== "string") return null;
-  try {
-    const stat = fs.statSync(filePath);
-    return { exists: stat.isFile(), mtimeMs: stat.mtimeMs };
-  } catch {
-    return { exists: false };
-  }
 }
 
 export function registerArtifactRoutes(
@@ -184,7 +174,7 @@ export function registerArtifactRoutes(
   async function detailOf(store, tenantId, artifact) {
     const reviews = await store.listReviews({ tenantId, artifactId: artifact.id });
     const events = typeof store.listEvents === "function" ? await store.listEvents({ tenantId, artifactId: artifact.id, limit: 100 }) : [];
-    const annotated = annotateArtifactFreshness(artifact, probePathFor, new Date(now()).toISOString());
+    const annotated = annotateArtifactFreshness(artifact, probeArtifactPath, new Date(now()).toISOString());
     return {
       artifact: summarizeArtifact(annotated, reviews, { includeContent: true }),
       reviews,
@@ -211,7 +201,7 @@ export function registerArtifactRoutes(
         });
         const reviewsById = await reviewsFor(store, tenantId, artifacts);
         const summaries = artifacts.map((artifact) => {
-          const annotated = annotateArtifactFreshness(artifact, probePathFor, new Date(now()).toISOString());
+          const annotated = annotateArtifactFreshness(artifact, probeArtifactPath, new Date(now()).toISOString());
           return summarizeArtifact(annotated, reviewsById.get(artifact.id) ?? []);
         });
         return {

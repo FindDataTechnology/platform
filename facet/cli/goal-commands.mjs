@@ -38,6 +38,8 @@ import os from "node:os";
 import { GoalLoopError, GOAL_ROUND_EVENT_TYPES } from "../../lib/goal-loop.js";
 import { createGoalLoopStore } from "../../lib/goal-loop-store.js";
 import { scanRepoGaps } from "../../lib/goal-loop-scanner.js";
+import { loadArtifactGate, summarizeArtifactGate } from "../../lib/goal-loop-artifacts.js";
+import { createArtifactLedgerStore } from "../../lib/artifact-ledger-store.js";
 import {
   driveGoal,
   resolveGoalWorkConfig,
@@ -63,21 +65,24 @@ export const GOAL_USAGE = [
   "  resume --goal <id>",
   "  scan [--goal <id>] [--repo <dir>] [--blueprint <name>] [--domain <d>]",
   "       [--change <id,id>] [--limit N] [--dry-run] [--no-blueprints] [--no-changes]",
+  "       [--no-artifacts] [--artifact-tenant <id>]",
   "       从 product-blueprints 未覆盖故事 + 活跃 openspec/changes 未完成任务扫描带证据候选。",
-  "       带 --goal 且非 --dry-run 时自动追加到 goal 候选队列（已存在的 id 去重跳过）。",
+  "       带 --goal 且非 --dry-run 时自动追加到 goal 候选队列（已存在的 id 去重跳过）；",
+  "       目标声明 artifacts 时同时扫描 Artifact Ledger 缺口（待评审/发布为等待态，不算候选）。",
   "  drive --goal <id> [--repo <dir>] [--scan] [--blueprint] [--domain] [--change]",
   "        [--space <name>] [--project <id>] [--node <id>] [--role <r>] [--packs-dir <dir>]",
-  "        [--local-command <cmd>] [--ci-command <cmd>] [--timeout-ms N]",
+  "        [--artifact-tenant <id>] [--local-command <cmd>] [--ci-command <cmd>] [--timeout-ms N]",
   "        [--work-url <postgres-url>] [--work-dir <dir>] [--work-backend <backend>]",
   "        [--no-dispatch] [--no-ci] [--max-steps N]",
   "        驱动一拍：可选先扫描加候选 → tick 开 round → 派生 work 任务并回填",
-  "        独立本地/CI 验证事件；返回 actions 与最新 round/goal 状态。",
+  "        独立本地/CI 验证事件；声明 artifacts 时自动登记产出物并执行 artifact 门禁。",
+  "        artifacts 未达到要求状态不会停机完成；评审/新鲜度缺口会自动转成下一轮候选。",
   "",
   "common options: --url <postgres-url>   覆盖 PG 目标（默认 FACET_GOAL_DATABASE_URL 或共享 TIDE_PG_* 的 facet 库）",
 ].join("\n");
 
 const BOOLEAN_FLAGS = new Set([
-  "json", "help", "scan", "dry-run", "no-dispatch", "no-ci", "no-blueprints", "no-changes",
+  "json", "help", "scan", "dry-run", "no-dispatch", "no-ci", "no-blueprints", "no-changes", "no-artifacts",
 ]);
 
 function parseGoalArgs(argv) {
@@ -157,10 +162,11 @@ async function runGoalScan({ store, flags }) {
   const repoRoot = path.resolve(flags.repo ?? process.cwd());
   const limit = parseIntFlag(flags.limit, "limit", { min: 0, max: 200, fallback: 20 });
   let goalId = null;
+  let goal = null;
   let excludeIds = [];
   if (flags.goal !== undefined) {
     goalId = requireGoalId(flags);
-    const goal = await store.getGoal(goalId);
+    goal = await store.getGoal(goalId);
     if (!goal) throw new GoalLoopError("GOAL_NOT_FOUND", `goal 不存在：${goalId}`, { goalId });
     excludeIds = (goal.contract?.candidates ?? []).map((c) => c.id);
   }
@@ -174,16 +180,57 @@ async function runGoalScan({ store, flags }) {
     excludeIds,
     limit,
   });
+  let candidates = [...scan.candidates];
+  let artifactGate = null;
+  if (goal && (goal.contract?.artifacts?.length ?? 0) > 0 && !flags["no-artifacts"]) {
+    let artifactStore = null;
+    try {
+      artifactStore = createArtifactLedgerStore({ env: process.env });
+      artifactGate = await loadArtifactGate({
+        goal,
+        artifactStore,
+        tenantId: flags["artifact-tenant"] ?? process.env.FACET_ARTIFACT_TENANT_ID ?? "default",
+        baseDir: repoRoot,
+      });
+      const seen = new Set([...excludeIds, ...candidates.map((c) => c.id)]);
+      for (const gap of artifactGate.gaps) {
+        if (!gap || seen.has(gap.id)) continue;
+        seen.add(gap.id);
+        candidates.push(gap);
+      }
+      candidates = candidates.slice(0, limit === 0 ? candidates.length : limit);
+    } finally {
+      try {
+        await artifactStore?.close?.();
+      } catch {
+        /* best-effort */
+      }
+    }
+  }
   let added = 0;
   let goalStatus = null;
   const dryRun = Boolean(flags["dry-run"]);
-  if (goalId && !dryRun && scan.candidates.length > 0) {
-    const updated = await addGoalCandidates({ store, goalId, candidates: scan.candidates });
-    added = scan.candidates.length;
+  if (goalId && !dryRun && candidates.length > 0) {
+    const updated = await addGoalCandidates({
+      store,
+      goalId,
+      candidates,
+      artifactStore: null,
+      artifactTenant: flags["artifact-tenant"] ?? process.env.FACET_ARTIFACT_TENANT_ID ?? "default",
+      baseDir: repoRoot,
+    });
+    added = candidates.length;
     goalStatus = updated.goal?.status ?? null;
   }
   return {
     ...scan,
+    candidates,
+    stats: {
+      ...scan.stats,
+      ...(artifactGate ? { artifactGaps: artifactGate.gaps.length, artifactsSatisfied: artifactGate.satisfied, artifactsDeclared: artifactGate.declared } : {}),
+      returned: candidates.length,
+    },
+    ...(artifactGate ? { artifactGate: { ...summarizeArtifactGate(artifactGate), requirements: artifactGate.requirements } } : {}),
     ...(goalId ? { goalId } : {}),
     added,
     dryRun,
@@ -200,7 +247,7 @@ async function runGoalDrive({ store, flags }) {
   const mapping = [
     ["space", "space"], ["project", "project"], ["node", "node"], ["role", "role"],
     ["packs-dir", "packsDir"], ["local-command", "localCommand"], ["ci-command", "ciCommand"],
-    ["timeout-ms", "timeoutMs"], ["repo", "repo"],
+    ["timeout-ms", "timeoutMs"], ["repo", "repo"], ["artifact-tenant", "artifactTenant"],
   ];
   for (const [from, to] of mapping) {
     if (flags[from] !== undefined) driveFlags[to] = flags[from];
@@ -213,6 +260,11 @@ async function runGoalDrive({ store, flags }) {
   const workDir = flags["work-dir"] ?? path.join(root, "work");
   const workStore = createWorkStore({ dir: workDir, backend, url: workUrl });
   const workEngine = createWorkEngine({ store: workStore, space: config.space, holder: "facet-goal-drive" });
+  let artifactStore = null;
+  const artifactTenant = flags["artifact-tenant"] ?? process.env.FACET_ARTIFACT_TENANT_ID ?? "default";
+  if ((goal.contract?.artifacts?.length ?? 0) > 0) {
+    artifactStore = createArtifactLedgerStore({ env: process.env });
+  }
   try {
     const scan = Boolean(flags.scan);
     const scanOptions = {
@@ -236,9 +288,12 @@ async function runGoalDrive({ store, flags }) {
       runCi: !flags["no-ci"],
       env: process.env,
       maxSteps,
+      artifactStore,
+      artifactTenant,
     });
     return result;
   } finally {
+    try { await artifactStore?.close?.(); } catch { /* best-effort close */ }
     try { await workStore?.close?.(); } catch { /* best-effort close */ }
   }
 }
@@ -323,6 +378,17 @@ export async function goalMain(argv = [], deps = {}) {
 
   let store = deps.store ?? null;
   let ownsStore = false;
+  let artifactStore = null;
+  const artifactTenant = flags["artifact-tenant"] ?? process.env.FACET_ARTIFACT_TENANT_ID ?? "default";
+  const artifactBaseDir = path.resolve(flags.repo ?? process.cwd());
+  const ensureArtifactStore = () => {
+    if (!artifactStore) artifactStore = createArtifactLedgerStore({ env: process.env });
+    return artifactStore;
+  };
+  const artifactStoreForGoal = async (goalId) => {
+    const goal = await store.getGoal(goalId);
+    return (goal?.contract?.artifacts?.length ?? 0) > 0 ? ensureArtifactStore() : null;
+  };
   try {
     if (!store) {
       store = createGoalLoopStore({ url: flags.url ?? null, env: process.env });
@@ -331,19 +397,22 @@ export async function goalMain(argv = [], deps = {}) {
     let result;
     if (cmd === "declare") {
       const contract = readJsonFile(flags.file, { code: "GOAL_FILE_INVALID" });
-      result = await declareGoal({ store, contract });
+      const contractArtifactStore = (contract?.artifacts?.length ?? 0) > 0 ? ensureArtifactStore() : null;
+      result = await declareGoal({ store, contract, artifactStore: contractArtifactStore, artifactTenant });
     } else if (cmd === "add-candidate") {
       const goalId = requireGoalId(flags);
       const file = readJsonFile(flags.file, { code: "GOAL_CANDIDATE_FILE_INVALID" });
       const candidates = Array.isArray(file) ? file : file?.candidates !== undefined && !file?.id ? file.candidates : file;
-      result = await addGoalCandidates({ store, goalId, candidates });
+      result = await addGoalCandidates({ store, goalId, candidates, artifactStore: await artifactStoreForGoal(goalId), artifactTenant });
     } else if (cmd === "list") {
       const goals = await listGoalSummaries({ store, space: flags.space ?? null, status: flags.status ?? null });
       result = { goals, count: goals.length };
     } else if (cmd === "show") {
-      result = await getGoalView({ store, goalId: requireGoalId(flags) });
+      const goalId = requireGoalId(flags);
+      result = await getGoalView({ store, goalId, artifactStore: await artifactStoreForGoal(goalId), artifactTenant, baseDir: artifactBaseDir });
     } else if (cmd === "status") {
-      const view = await getGoalView({ store, goalId: requireGoalId(flags) });
+      const goalId = requireGoalId(flags);
+      const view = await getGoalView({ store, goalId, artifactStore: await artifactStoreForGoal(goalId), artifactTenant, baseDir: artifactBaseDir });
       result = {
         goalId: view.goal.goalId,
         space: view.goal.space,
@@ -357,10 +426,12 @@ export async function goalMain(argv = [], deps = {}) {
           ...(view.nextAction.candidate ? { candidateId: view.nextAction.candidate.id } : {}),
           ...(view.nextAction.round ? { roundId: view.nextAction.round.roundId } : {}),
         },
+        ...(view.artifactGate ? { artifactGate: { ...summarizeArtifactGate(view.artifactGate), requirements: view.artifactGate.requirements } } : {}),
         decision: view.goal.decision ?? null,
       };
     } else if (cmd === "tick") {
-      result = await tickGoal({ store, goalId: requireGoalId(flags) });
+      const goalId = requireGoalId(flags);
+      result = await tickGoal({ store, goalId, artifactStore: await artifactStoreForGoal(goalId), artifactTenant, baseDir: artifactBaseDir });
     } else if (cmd === "event") {
       const goalId = requireGoalId(flags);
       const type = String(flags.type ?? "").trim();
@@ -368,11 +439,12 @@ export async function goalMain(argv = [], deps = {}) {
         throw Object.assign(new Error(`--type 必须是 ${GOAL_ROUND_EVENT_TYPES.join("|")}`), { code: "USAGE" });
       }
       const event = { type, ...(flags.note ? { note: String(flags.note) } : {}), ...(flags.reason ? { reason: String(flags.reason) } : {}) };
-      result = await recordGoalEvent({ store, goalId, event });
+      result = await recordGoalEvent({ store, goalId, event, artifactStore: await artifactStoreForGoal(goalId), artifactTenant, baseDir: artifactBaseDir });
     } else if (cmd === "pause") {
       result = await pauseGoal({ store, goalId: requireGoalId(flags), note: flags.note ?? null, reason: flags.reason ?? null });
     } else if (cmd === "resume") {
-      result = await resumeGoal({ store, goalId: requireGoalId(flags) });
+      const goalId = requireGoalId(flags);
+      result = await resumeGoal({ store, goalId, artifactStore: await artifactStoreForGoal(goalId), artifactTenant, baseDir: artifactBaseDir });
     } else if (cmd === "scan") {
       result = await runGoalScan({ store, flags });
     } else if (cmd === "drive") {
@@ -394,6 +466,9 @@ export async function goalMain(argv = [], deps = {}) {
     logError(JSON.stringify(formatError(err)));
     return err?.code === "USAGE" ? 2 : 1;
   } finally {
+    try {
+      await artifactStore?.close?.();
+    } catch { /* best-effort close */ }
     if (ownsStore && store) {
       try {
         await store.close?.();

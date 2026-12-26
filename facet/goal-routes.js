@@ -13,6 +13,7 @@ import {
   listGoalSummaries,
 } from "../lib/goal-loop-controller.js";
 import { createGoalLoopStore } from "../lib/goal-loop-store.js";
+import { createArtifactLedgerStore } from "../lib/artifact-ledger-store.js";
 
 export const GOAL_LOOP_API_SCHEMA = "goal-loop-api/1";
 
@@ -31,7 +32,14 @@ function errorStatus(err) {
 
 export function registerGoalRoutes(
   app,
-  { resolveUser, createStore = () => createGoalLoopStore({ env: process.env }), now = () => Date.now() } = {},
+  {
+    resolveUser,
+    createStore = () => createGoalLoopStore({ env: process.env }),
+    createArtifactStore = () => createArtifactLedgerStore({ env: process.env }),
+    artifactTenant = () => process.env.FACET_ARTIFACT_TENANT_ID || "default",
+    baseDir = () => process.env.FACET_GOAL_REPO_ROOT || null,
+    now = () => Date.now(),
+  } = {},
 ) {
   if (typeof resolveUser !== "function") {
     throw new TypeError("registerGoalRoutes requires resolveUser(req)");
@@ -58,9 +66,18 @@ export function registerGoalRoutes(
     const space = typeof req.query?.space === "string" && req.query.space.trim() ? req.query.space.trim() : null;
     const status = typeof req.query?.status === "string" && req.query.status.trim() ? req.query.status.trim() : null;
     let store = null;
+    let artifactStore = null;
     try {
       store = createStore();
-      const goals = await listGoalSummaries({ store, space, status });
+      let goals = await listGoalSummaries({ store, space, status });
+      if (goals.some((g) => (g.declaredArtifacts ?? 0) > 0)) {
+        try {
+          artifactStore = createArtifactStore();
+          goals = await listGoalSummaries({ store, space, status, artifactStore, artifactTenant: artifactTenant(), baseDir: baseDir() });
+        } catch {
+          /* artifact gate stays unavailable in summary; goal list still readable */
+        }
+      }
       res.json({ ok: true, schema: GOAL_LOOP_API_SCHEMA, space, status, count: goals.length, goals });
     } catch (err) {
       res.status(errorStatus(err)).json({
@@ -69,6 +86,9 @@ export function registerGoalRoutes(
         message: err?.message ?? String(err),
       });
     } finally {
+      try {
+        await artifactStore?.close?.();
+      } catch { /* best-effort close */ }
       try {
         await store?.close?.();
       } catch { /* best-effort close */ }
@@ -87,9 +107,18 @@ export function registerGoalRoutes(
       return;
     }
     let store = null;
+    let artifactStore = null;
     try {
       store = createStore();
-      const view = await getGoalView({ store, goalId, now });
+      const goal = await store.getGoal(goalId);
+      if ((goal?.contract?.artifacts?.length ?? 0) > 0) {
+        try {
+          artifactStore = createArtifactStore();
+        } catch {
+          artifactStore = null;
+        }
+      }
+      const view = await getGoalView({ store, goalId, now, artifactStore, artifactTenant: artifactTenant(), baseDir: baseDir() });
       res.json({ ok: true, schema: GOAL_LOOP_API_SCHEMA, ...view });
     } catch (err) {
       res.status(errorStatus(err)).json({
@@ -98,6 +127,9 @@ export function registerGoalRoutes(
         message: err?.message ?? String(err),
       });
     } finally {
+      try {
+        await artifactStore?.close?.();
+      } catch { /* best-effort close */ }
       try {
         await store?.close?.();
       } catch { /* best-effort close */ }

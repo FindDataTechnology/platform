@@ -1,0 +1,114 @@
+# Artifact-driven Goal Loop — 产出物驱动的目标停机门禁
+
+> Goal Loop 回答“目标什么时候算完成、下一轮做什么”。本模块把 **Artifact Ledger 的产出物**接入 Goal Loop：目标可以在契约里声明必须交付的产出物；产出物没达到要求状态或已过期，目标就不能停机完成；评审意见、缺文件、内容漂移会转成下一轮候选。
+
+## 为什么需要它
+
+- 旧 Goal Loop 的“完成”只看候选是否全部 `verified`（本地+CI 绿）。但很多目标真正的成果是人要看的架构图、规范、报告或证据包——测试绿不等于产出物达标。
+- 只靠概率式多次生成不稳定：必须让**目标契约**声明产出物要求，让**机器门禁**检查状态、revision 与新鲜度，让**人**保留评审与发布权。
+- 产出物发生变更后，旧审批自动失效；目标重新打开并进入下一轮修订，而不是凭旧结论结束。
+
+## 契约：`goal-loop/1` 新增 `artifacts`
+
+`goal-contract.artifacts` 为数组（缺省 `[]`），每项字段（未知字段会报 `GOAL_CONTRACT_INVALID`）：
+
+| 字段 | 说明 |
+|---|---|
+| `id` | 必填，对应 Artifact Ledger `artifactId`（2-120 位，字母数字开头，允许 `._:-`，目标内不重复） |
+| `title` / `description` | 产出物标题与说明，会进入提示词与缺口证据 |
+| `kind` / `audience` | 可选，受 Artifact Ledger 枚举约束 |
+| `path` | 相对仓库根的产出物文件；有 `path` 时 `drive` 可在本地验证绿后自动登记 |
+| `requiredStatus` | `draft / in_review / approved / published`，默认 `published`；状态等级 `draft < in_review < approved < published` |
+| `requireFresh` | 默认 `true`；`path` 产出物必须 `freshness=ok`（文件存在且与账本一致） |
+| `minRevision` | 默认 `1`；当前 revision 低于要求视为缺口 |
+| `sources` / `evidence` / `tags` | 登记时带入 Artifact 的元数据 |
+
+```json
+{
+  "schema": "goal-loop/1",
+  "goalId": "tide-architecture-blueprint",
+  "candidates": [],
+  "artifacts": [
+    {
+      "id": "tide-architecture-intro",
+      "title": "Tide 产品架构图",
+      "kind": "architecture",
+      "path": "tide-architecture-intro.html",
+      "requiredStatus": "published",
+      "requireFresh": true
+    }
+  ]
+}
+```
+
+## 门禁语义（`lib/goal-loop-artifacts.js`，`goal-loop-artifact-gate/1`）
+
+纯函数 `evaluateArtifactGate({ requirements, artifacts, reviews, probeArtifact, checkedAt })` 逐项判定：
+
+- **达标**：状态满足 `requiredStatus`（`published` 要求确为 `published`；`approved` 可接受已发布），revision 达到 `minRevision`，且 `requireFresh` 时新鲜度为 `ok`。
+- **等待人工**（不生成候选、不消耗轮次）：
+  - `awaiting_review`：`in_review` 等待评审决定；
+  - `awaiting_publish`：`approved` 等待发布。
+- **可执行缺口**（生成正常候选进入下一轮）：
+  - `missing` 尚未登记；`archived` 已归档；
+  - `changes_requested` / `rejected`（证据包含最新评审意见）；
+  - `draft` / `status_below_required` / `revision_too_low`；
+  - `missing_file` / `stale`（文件缺失或与账本不一致）。
+- 缺口候选 id 形如 `artifact:<id>:<state>:r<revision>[:<reviewId>]`，带 `metadata.source=artifact_requirement`；不重复追加已存在的候选 id。
+- 门禁输出汇总：`ok / declared / satisfied / waiting / actionable / unchecked / waitingReason / requirements / gaps`。
+- Artifact store 不可用时返回 `unchecked` 失败态（fail-closed），绝不把未检查当达标。
+- 机器**绝不自动 approve / publish**；评审与发布只能由人或带权限的 API 调用完成。
+
+## 停机与下一动作
+
+`decideNextAction` / `applyRoundEvent` 在声明了 `artifacts` 时：
+
+1. 还有未验证候选 → 正常按分数开下一轮（artifact 等待评审不阻塞其他候选）。
+2. 候选都已验证但门禁有可执行缺口 → `artifact_gaps`（`reason=artifacts_incomplete`），缺口候选可继续开轮。
+3. 候选都已验证且只剩等待评审/发布 → `wait_artifacts`（`reason=awaiting_artifacts_review|awaiting_artifacts_publish`），`drive` 记录 `awaiting_artifacts` 后停止本轮推进。
+4. 候选都已验证且门禁 `ok` → 才能 `complete`，`pauseReason=artifacts_verified`。
+5. `ci_green` 时同样检查门禁：未达标不会把目标标为 `completed`。
+
+## 自动登记与缺口回流
+
+`registerGoalArtifactsFromRound({ goal, artifactStore, repoRoot, round, tenantId, actor, now })` 在 `driveGoal` 本地验证通过（进入 `local_green` 前）执行：
+
+- 对声明了 `path` 的产出物读取真实文件：文本扩展名读取正文计算 revision 指纹，二进制记录 size/mtime；**文件不存在则失败**（`missingFiles`），不伪造登记。
+- 新产出物登记为 `in_review`；内容变化自动 `revision + 1` 并提交评审；已发布且未变化的产出物保持 `published`，不降级。
+- 任一文件缺失或登记报错：记录 `register_artifacts`（`ok=false`）与 `artifact_register_failed`，**不记录 `local_green`**，不进入 CI，不给假装绿灯。
+- 登记成功后正常记录 `local_green` / `ci_green`；后续由门禁决定等待评审还是完成。
+- 每轮开始与 `drive` 启动时 `refreshArtifactGaps`：有可执行缺口（缺文件、漂移、要求修改）就自动 `addGoalCandidates`（已完成目标会恢复 `active`），记录 `artifact_scan`；可执行缺口持续进入下一轮直到达标。
+
+## 接入面
+
+- **控制器 `lib/goal-loop-controller.js`**：`getGoalView / tickGoal / recordGoalEvent / declareGoal / resumeGoal / addGoalCandidates / listGoalSummaries` 接受 `artifactStore`、`artifactTenant`、`baseDir`；视图中带 `artifactGate`，摘要带 `declaredArtifacts`。
+- **执行适配器 `lib/goal-loop-work-adapter.js`**：round prompt 注入产出物要求与“禁止伪造评审”；run-card `goalLoop.artifactRequirements` 带声明；`driveGoal({ artifactStore, artifactTenant })` 自动扫描缺口、自动登记、传递门禁。
+- **CLI `facet goal`**：
+  - `--artifact-tenant <id>` 指定租户；`drive` 与 `scan/show/status/tick/event/resume` 自动为声明 artifacts 的目标加载 Artifact Ledger store；
+  - `scan --goal ...` 合并 Artifact 缺口候选，`--no-artifacts` 可关闭该扫描；
+  - `status` 输出 `artifactGate` 摘要与逐项 requirements；
+  - `drive` 输出 `artifactGate`，动作流包含 `artifact_scan / register_artifacts / awaiting_artifacts / artifact_register_failed`。
+- **HTTP `facet/goal-routes.js`**：`registerGoalRoutes` 支持 `createArtifactStore / artifactTenant / baseDir`；`GET /api/goal/loops` 在有声明时按需计算 gate 摘要，`GET /api/goal/loops/:goalId` 返回完整 `artifactGate`。
+- **观测看板 `facet/web/public/observability.html`**：Goal Loop 表格新增“产出物门禁”列，展示 `达标/声明 ✓`、待评审/发布数、缺口数、未检查数；说明文案更新为“证据候选 → 本地 round → CI → Artifact 门禁”。
+
+## 共享新鲜度探测
+
+`lib/artifact-freshness.js` 抽出 `probeArtifactPath(filePath, { baseDir })`，供 `facet/artifact-routes.js` 与 `lib/goal-loop-artifacts.js` 共用；保持 Artifact 纯核心不依赖文件系统。
+
+## 测试与真实验证
+
+```bash
+node --test lib/goal-loop.test.mjs lib/goal-loop-scanner.test.mjs lib/goal-loop-artifacts.test.mjs \
+  facet/goal-routes.test.mjs lib/artifact-ledger.test.mjs facet/artifact-routes.test.mjs \
+  facet/cli/artifact-commands.test.mjs test/artifact-goal-loop-drive-pg.test.mjs \
+  test/facet-goal-loop-drive-pg.test.mjs
+```
+
+覆盖：
+
+- `lib/goal-loop-artifacts.test.mjs`：契约校验、missing/in_review/approved/published/changes_requested/stale/missing_file 门禁、缺口候选、停机语义（`artifact_gaps` / `wait_artifacts` / `artifacts_verified`）、自动登记 revision 推进与保留已发布态。
+- `test/artifact-goal-loop-drive-pg.test.mjs`（真实 PG 临时库 + 内存 Artifact Ledger + fake work session）：
+  1. round 本地/CI 绿但产出物 `in_review` → 目标保持 `active` 并 `awaiting_artifacts`；人工 approve+publish 后再 `drive` 才 `completed`（`artifacts_verified`），不重开轮次；
+  2. 对已发布产出物 `request_change` → `artifact_scan` 生成缺口候选并重开 round 2，自动登记 revision 2 为 `in_review`（等待新评审，不自动通过）；
+  3. 缺失声明文件 → `artifact_register_failed`，不记录 `local_green`、不完成、不伪造 Artifact；
+  4. 真实 PG Artifact Ledger + spawned `facet goal status/scan/add-candidate/tick/event`：`ci_green` 遵守未达标门禁，发布后 `tick` 才 `complete`。
