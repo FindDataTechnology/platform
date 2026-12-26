@@ -27,7 +27,6 @@ const LIVE_IDS = [
   "line-lex",
   "ciyuan-account",
   "paper-trading",
-  "chatwoot",
   "search",
 ];
 
@@ -77,7 +76,7 @@ test("真声明了代做的线才会进成员门", () => {
 test("第三方门收其余自有凭据，词元不在其中", () => {
   const g = groupDoors(asItems(LIVE_IDS), FEDERATED_LINES);
   const t = g.doors.find((d) => d.id === "third-party");
-  for (const id of ["registry", "connector", "chatwoot", "search", "paper-trading"]) {
+  for (const id of ["registry", "connector", "search", "paper-trading"]) {
     assert.ok(t.connections.includes(id), `${id} 属第三方`);
   }
   assert.equal(t.connections.includes("ciyuan-account"), false, "词元不属于第三方门");

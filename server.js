@@ -81,9 +81,7 @@ import { registerConnectorRoutes } from "./server/routes/connector.js";
 import { registerConnectorBindingRoutes } from "./server/routes/connector-bindings.js";
 import { registerFacetMarketRoutes } from "./server/routes/facet-market.js";
 import { registerLineCredentialRoutes } from "./server/routes/line-credentials.js";
-import { registerChatwootCredentialRoutes } from "./server/routes/chatwoot-credentials.js";
 import { registerVisitorIdentityRoute } from "./server/routes/visitor-identity.js";
-import { registerDeskEmbedRoutes } from "./server/routes/desk-embed.js";
 import { registerPaperTradingRoutes } from "./server/routes/paper-trading.js";
 import { registerCiyuanAccountRoutes } from "./server/routes/ciyuan-account.js";
 import { registerVoiceRoutes } from "./server/routes/voice.js";
@@ -731,13 +729,9 @@ registerLineCredentialRoutes(ctx);
 registerCredentialDegradationRoutes(ctx);
 // 舰队级凭据包（4.1）：只读规划，不写库、不新增状态读面。
 registerFleetCredentialPackRoutes(ctx);
-// 商家 Chatwoot BYOK 凭据（add-crm-desk-pack-embed）：粘贴 token(+嵌入用登录对)。
-registerChatwootCredentialRoutes(ctx);
 // 跨入口访客身份（chatwoot-ai-handoff 5.x）：把匿名 id 换成 widget 可验证的
 // { identifier, identifier_hash }。哈希用的 hmac_token 是服务端密钥，从不下发。
 registerVisitorIdentityRoute(ctx);
-// CRM 客服台嵌入反代（add-crm-desk-pack-embed 6.x）：go 铸发 + 同源代理。
-registerDeskEmbedRoutes(ctx);
 // 词元账号 (ciyuan-account-lane): zero-paste bind — server-side 词元 login →
 // key mint → stored key; serves the cell model lane + the wanxing-caller ref.
 registerCiyuanAccountRoutes(ctx);

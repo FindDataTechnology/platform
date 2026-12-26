@@ -1056,24 +1056,6 @@
       "zoneTitle": "外部市场",
       "zoneSubtitle": "未经平台审校的第三方技能市场，条目带来源与许可标记；安装前展示完整预览并需确认。"
     },
-    "chatwoot": {
-      "title": "CRM 客服台（Chatwoot）",
-      "connected": "已连接",
-      "notConnected": "未连接",
-      "staleBadge": "已失效",
-      "staleHint": "你的 Chatwoot token 被拒绝——重新粘贴即可恢复。",
-      "pasteHint": "粘贴你自己 Chatwoot 账号的 API token（Profile → Access Token）。工具面与发送都跑在你自己的租户上。",
-      "tokenLabel": "Chatwoot API token",
-      "tokenPlaceholder": "粘贴 token…",
-      "loginSection": "嵌入用登录凭据（选填）",
-      "loginEmail": "Chatwoot 登录邮箱",
-      "loginPassword": "Chatwoot 登录密码",
-      "loginHint": "仅用于在壹座内代登录打开客服台。不填则嵌入入口不可用（工具面不受影响）。",
-      "save": "连接",
-      "disconnect": "断开",
-      "loginReady": "嵌入就绪（已存登录凭据）",
-      "tokenOnly": "token 已连接——嵌入需补登录凭据"
-    },
     "credentials": {
       "endpointTitle": "自定义端点",
       "endpointHint": "让这个服务指向你自己的部署；留空则使用登记地址。",
@@ -1536,9 +1518,6 @@
         "search": {
           "title": "搜索服务",
           "subtitle": "网络搜索的凭据与服务接线：个人搜索密钥、共享服务（管理员）。"
-        },
-        "chatwoot": {
-          "subtitle": "你自己的 Chatwoot 租户——粘贴你的 token，套件与嵌入都跑在你的账号上"
         }
       },
       "bindings": {
@@ -1636,7 +1615,6 @@
           "facet-market": "谦面市场（设备配对）",
           "connector": "萬星·连接器",
           "connector-bindings": "连接器绑定",
-          "chatwoot": "CRM 客服台（自带 Chatwoot）",
           "search": "搜索服务",
           "paper-trading": "柏讯·模拟交易",
           "line-wire-customer": "柏讯（操作）",
@@ -1648,7 +1626,6 @@
           "facet-market": "设备配对，用于启用谦面市场 MCP",
           "connector": "托管 SaaS 凭据，解锁连接器生态工具",
           "connector-bindings": "各连接器的账号绑定",
-          "chatwoot": "你自己的 Chatwoot 租户 token",
           "search": "网络搜索凭据与服务接线",
           "paper-trading": "模拟盘工具的 fdt_ token",
           "line-wire-customer": "柏讯业务线的自有轨凭据",
@@ -5600,10 +5577,7 @@
       "copiedLink": "链接已复制",
       "copyFailed": "复制失败，请手动选择复制",
       "allowlistUpdated": "白名单已更新",
-      "secretRotated": "站点密钥已轮换（旧密钥即刻失效）",
-      "legacyDeskBefore": "老客服台（Chatwoot）商家两条线可并行：既有会话继续走",
-      "legacyDeskLink": "客服台",
-      "legacyDeskAfter": "，新接待访客可从本房间的嵌入或进房链接起线，分期迁移互不打断。"
+      "secretRotated": "站点密钥已轮换（旧密钥即刻失效）"
     },
     "fleet": {
       "title": "团队订阅",

@@ -31,17 +31,6 @@
       "description_en": "SaaS connection gateway — hosted external-service credentials with minted access tokens for agents"
     },
     {
-      "id": "crm-desk",
-      "type": "app",
-      "kind": "link",
-      "name": "客服台",
-      "url": "/external/crm-desk/sso",
-      "description": "CRM 客服台（Chatwoot）——免密直达你自己的客服台租户；需先在连接面板连接你的 Chatwoot 凭据",
-      "line": "yizuo",
-      "name_en": "Service desk",
-      "description_en": "CRM service desk (Chatwoot) — passwordless access to your own service-desk tenant; connect your Chatwoot credentials in Connections first"
-    },
-    {
       "id": "fleet-templates",
       "type": "app",
       "kind": "link",

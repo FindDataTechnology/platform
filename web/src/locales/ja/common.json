@@ -1056,24 +1056,6 @@
       "zoneTitle": "外部マーケット",
       "zoneSubtitle": "プラットフォーム未審査のサードパーティ・スキル市場。出典とライセンス表示付き、導入前に完全なプレビューを表示します。"
     },
-    "chatwoot": {
-      "title": "CRM デスク（Chatwoot）",
-      "connected": "接続済み",
-      "notConnected": "未接続",
-      "staleBadge": "無効",
-      "staleHint": "Chatwoot トークンが拒否されました。貼り直すと復旧します。",
-      "pasteHint": "自分の Chatwoot アカウントの API トークン（プロフィール → Access Token）を貼り付けてください。ツール面と送信は自分のテナントで動作します。",
-      "tokenLabel": "Chatwoot API トークン",
-      "tokenPlaceholder": "トークンを貼り付け…",
-      "loginSection": "埋め込みデスク用ログイン情報（任意）",
-      "loginEmail": "Chatwoot ログインメール",
-      "loginPassword": "Chatwoot ログインパスワード",
-      "loginHint": "プラットフォーム内でデスクを開く際のサインインにのみ使用します。空のままでは埋め込み入口は使えません（ツールには影響しません）。",
-      "save": "接続",
-      "disconnect": "切断",
-      "loginReady": "埋め込み準備完了（ログイン情報あり）",
-      "tokenOnly": "トークン接続済み — 埋め込みにはログイン情報が必要"
-    },
     "credentials": {
       "endpointTitle": "カスタムエンドポイント",
       "endpointHint": "このサーバーを独自のデプロイに向けます。空欄なら登録済みの URL を使います。",
@@ -1536,9 +1518,6 @@
         "search": {
           "title": "検索サービス",
           "subtitle": "ウェブ検索の認証情報と接続：自分のキー、共有サービス（管理者）。"
-        },
-        "chatwoot": {
-          "subtitle": "自分の Chatwoot テナント — トークンを貼り付ければ pack もデスクも自分のアカウントで動きます"
         }
       },
       "bindings": {
@@ -1636,7 +1615,6 @@
           "facet-market": "Facet マーケット（デバイス連携）",
           "connector": "Wanxing Connector",
           "connector-bindings": "コネクター連携",
-          "chatwoot": "Chatwoot サポートデスク",
           "search": "検索サービス",
           "paper-trading": "Wire ペーパートレード",
           "line-wire-customer": "Wire オペレーション",
@@ -1648,7 +1626,6 @@
           "facet-market": "Facet マーケット MCP を有効にするデバイス連携",
           "connector": "SaaS 認証情報をホストしてコネクター連携ツールを有効化",
           "connector-bindings": "コネクターごとのアカウント連携",
-          "chatwoot": "自前の Chatwoot テナント用トークン",
           "search": "Web 検索の認証情報とサービス接続",
           "paper-trading": "模擬取引ツール用の fdt_ トークン",
           "line-wire-customer": "Wire ラインの独自トラック用認証情報",
@@ -5546,10 +5523,7 @@
       "copiedLink": "Link copied",
       "copyFailed": "Copy failed — select and copy manually",
       "allowlistUpdated": "Allowlist updated",
-      "secretRotated": "Site secret rotated (the old secret is void immediately)",
-      "legacyDeskBefore": "Existing helpdesk (Chatwoot) merchants can run both lanes in parallel: current conversations continue in ",
-      "legacyDeskLink": "Helpdesk",
-      "legacyDeskAfter": ", while new visitor conversations can start from this room's embed or join link; migrate in phases without interruption."
+      "secretRotated": "Site secret rotated (the old secret is void immediately)"
     },
     "event": {
       "member_joined": "{{name}} がルームに入りました",
