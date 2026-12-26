@@ -1,0 +1,186 @@
+#!/usr/bin/env node
+// Idempotently registers the Spec-Driven Harness platform capabilities in the
+// shared PG capability ledger and records their real reuse events.
+// Usage: node scripts/seed-harness-capabilities.mjs [--tenant default] [--json]
+import { createHarnessLayerStore } from "../lib/harness-layer-store.js";
+
+export const HARNESS_CAPABILITIES = [
+  {
+    id: "cap.harness-contract-evaluator",
+    kind: "service",
+    name: "规范驱动 Harness 契约评估",
+    contract: "故事 harness_contract + change harness-contract.yaml 解析与门禁；缺失/未解析即红；旧故事不追溯",
+    sourceRefs: ["lib/harness-contract.js", "scripts/lib/harness-contract-repo.js"],
+    tests: ["test/harness-contract.test.mjs", "test/harness-contract-gate.test.mjs"],
+    tags: ["harness-contract", "gate", "spec-driven"],
+    changeId: "facet-spec-harness-contract",
+    evidenceRef: "test/harness-contract-gate.test.mjs",
+  },
+  {
+    id: "cap.spec-gate-integration",
+    kind: "service",
+    name: "契约门禁接入蓝图检查与归档判定",
+    contract: "check-product-blueprint changes + tide-archive-sweep 归档前 + tide-audit-contract CLI 共用同一契约规则",
+    sourceRefs: ["scripts/check-product-blueprint.mjs", "scripts/tide-archive-sweep.mjs", "scripts/tide-audit-contract.mjs"],
+    tests: ["test/harness-contract-gate.test.mjs", "scripts/test-archive-sweep-gate.mjs"],
+    tags: ["harness-contract", "archive-gate", "blueprint-gate"],
+    changeId: "facet-spec-harness-contract",
+    evidenceRef: "test/harness-contract-gate.test.mjs",
+  },
+  {
+    id: "cap.capability-ledger-core",
+    kind: "service",
+    name: "能力账本纯规则",
+    contract: "capability-ledger/1：ready 强制 contract+tests+sourceRefs；复用事件带证据；reuse-first 确定性排序；审计汇总",
+    sourceRefs: ["lib/capability-ledger.js"],
+    tests: ["test/capability-ledger.test.mjs"],
+    tags: ["capability-ledger", "reuse-first", "pure"],
+    changeId: "facet-spec-harness-contract",
+    evidenceRef: "test/capability-ledger.test.mjs",
+  },
+  {
+    id: "cap.capability-ledger-store",
+    kind: "service",
+    name: "能力账本 PG 存储与复用事件",
+    contract: "共享 PostgreSQL harness_capabilities / harness_capability_reuse_events；非 ready 不可记录复用",
+    sourceRefs: ["lib/harness-layer-store.js"],
+    tests: ["test/harness-layer-store-pg.test.mjs"],
+    tags: ["capability-ledger", "postgresql", "store"],
+    changeId: "facet-spec-harness-contract",
+    evidenceRef: "test/harness-layer-store-pg.test.mjs",
+  },
+  {
+    id: "cap.capability-ledger-surface",
+    kind: "service",
+    name: "能力账本 HTTP/CLI/看板读面",
+    contract: "GET/POST /api/harness/capabilities* + facet spec capability + observability.html#harness-layer",
+    sourceRefs: ["facet/harness-routes.js", "facet/cli/spec-commands.mjs", "facet/web/public/observability.html"],
+    tests: ["test/harness-routes-pg.test.mjs", "test/harness-spec-cli.test.mjs", "facet/observability-html.test.mjs"],
+    tags: ["capability-ledger", "http", "cli", "board"],
+    changeId: "facet-spec-harness-contract",
+    evidenceRef: "test/harness-routes-pg.test.mjs",
+  },
+  {
+    id: "cap.harness-memory-contract",
+    kind: "service",
+    name: "跨 harness 记忆契约",
+    contract: "harness 无关地址 hmem:<tenant>:<project>:<scope>；ACP/CDP 同源上下文包；CDP prompt 注入；候选-回执与卫生/复用/跨 harness 评测",
+    sourceRefs: ["lib/harness-memory-contract.js"],
+    tests: ["test/harness-memory-contract.test.mjs"],
+    tags: ["multi-harness", "memory", "pure"],
+    changeId: "facet-harness-memory-perspective",
+    evidenceRef: "test/harness-memory-contract.test.mjs",
+  },
+  {
+    id: "cap.harness-memory-store",
+    kind: "service",
+    name: "记忆候选/回执/条目 PG 存储与 supersede",
+    contract: "harness_memory_candidates/receipts/entries；重复候选幂等；同 subject 新证据 supersede-not-delete；反馈计数",
+    sourceRefs: ["lib/harness-layer-store.js"],
+    tests: ["test/harness-layer-store-pg.test.mjs"],
+    tags: ["multi-harness", "memory", "postgresql", "store"],
+    changeId: "facet-harness-memory-perspective",
+    evidenceRef: "test/harness-layer-store-pg.test.mjs",
+  },
+  {
+    id: "cap.work-session-memory-injection",
+    kind: "service",
+    name: "work-session 跨 harness 记忆上下文包注入",
+    contract: "openWorkHarnessSession 在 ACP systemPrompt 与 CDP promptPrefix 注入同版本记忆包与写回契约；CDP 不伪报 MCP",
+    sourceRefs: ["facet/cli/work-session.mjs"],
+    tests: ["test/harness-work-session-memory.test.mjs"],
+    tags: ["multi-harness", "memory", "work-session"],
+    changeId: "facet-harness-memory-perspective",
+    evidenceRef: "test/harness-work-session-memory.test.mjs",
+  },
+  {
+    id: "cap.perspective-ledger",
+    kind: "service",
+    name: "多视角账本投影与结构化智能体交互纯规则",
+    contract: "perspective-ledger/1：all_tasks/task/change 同源投影；agent-interaction/1 六种 intent、decision/objection 强制证据",
+    sourceRefs: ["lib/perspective-ledger.js"],
+    tests: ["test/perspective-ledger.test.mjs"],
+    tags: ["perspective", "agent-interaction", "pure"],
+    changeId: "facet-harness-memory-perspective",
+    evidenceRef: "test/perspective-ledger.test.mjs",
+  },
+  {
+    id: "cap.harness-layer-store",
+    kind: "service",
+    name: "Harness 层统一 PG 存储",
+    contract: "共享 5432 facet 库逻辑隔离；能力/复用/记忆候选/回执/条目/智能体交互六表；无 SQLite 回退",
+    sourceRefs: ["lib/harness-layer-store.js"],
+    tests: ["test/harness-layer-store-pg.test.mjs"],
+    tags: ["harness-layer", "postgresql", "store"],
+    changeId: "facet-harness-memory-perspective",
+    evidenceRef: "test/harness-layer-store-pg.test.mjs",
+  },
+  {
+    id: "cap.harness-routes-surface",
+    kind: "service",
+    name: "Harness 层 HTTP/CLI/看板真实可见面",
+    contract: "/api/harness/* + facet spec + observability.html#harness-layer；未认证 401、跨租户 403、缺 PG 503",
+    sourceRefs: ["facet/harness-routes.js", "facet/cli/spec-commands.mjs", "facet/web/public/observability.html"],
+    tests: ["test/harness-routes-pg.test.mjs", "test/harness-spec-cli.test.mjs", "facet/observability-html.test.mjs"],
+    tags: ["harness-layer", "http", "cli", "board"],
+    changeId: "facet-harness-memory-perspective",
+    evidenceRef: "test/harness-routes-pg.test.mjs",
+  },
+];
+
+export async function seedHarnessCapabilities({ tenantId = "default", env = process.env } = {}) {
+  const store = createHarnessLayerStore({ env });
+  try {
+    await store.ensureSchema();
+    const capabilities = [];
+    const reuseEvents = [];
+    for (const def of HARNESS_CAPABILITIES) {
+      const cap = await store.upsertCapability({
+        id: def.id,
+        tenantId,
+        kind: def.kind,
+        name: def.name,
+        status: "ready",
+        contract: def.contract,
+        owner: "facet",
+        version: "1.0.0",
+        tags: def.tags,
+        sourceRefs: def.sourceRefs,
+        tests: def.tests,
+      });
+      capabilities.push(cap.id);
+      const existing = await store.listCapabilityReuseEvents({ capabilityId: def.id, limit: 500 });
+      const already = existing.some((ev) => ev.changeId === def.changeId && ev.evidenceRef === def.evidenceRef && ev.outcome === "reused");
+      if (!already) {
+        await store.recordCapabilityReuse({
+          capabilityId: def.id,
+          changeId: def.changeId,
+          outcome: "reused",
+          evidenceRef: def.evidenceRef,
+          actor: "seed-harness-capabilities",
+          note: "契约层落地复用证据",
+          tenantId,
+        });
+        reuseEvents.push(def.id);
+      }
+    }
+    const audit = await store.capabilityAudit();
+    return { ok: true, schema: "harness-capability-seed/1", tenantId, capabilities, newReuseEvents: reuseEvents, audit };
+  } finally {
+    try { await store.close(); } catch { /* best-effort */ }
+  }
+}
+
+if (process.argv[1] && process.argv[1].endsWith("seed-harness-capabilities.mjs")) {
+  const args = process.argv.slice(2);
+  const idx = args.indexOf("--tenant");
+  const tenantId = idx >= 0 ? args[idx + 1] : "default";
+  try {
+    const result = await seedHarnessCapabilities({ tenantId });
+    if (args.includes("--json")) console.log(JSON.stringify(result, null, 2));
+    else console.log(`Harness capabilities seeded: ready=${result.audit.ready}, total=${result.audit.total}, reuseEvents=${result.audit.reuseEvents}, new=${result.newReuseEvents.length}`);
+  } catch (err) {
+    console.error(`seed-harness-capabilities: ${String(err?.message ?? err)}`);
+    process.exitCode = 1;
+  }
+}

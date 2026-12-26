@@ -31,6 +31,7 @@ import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { captureFindings } from "./lib/findings-loop.mjs";
 import { isPgBackend, syncSqlLines } from "../lib/tide-sync-db.js";
 import { loadAcceptanceBlueprints, evaluateChangeAcceptanceGate } from "./lib/story-acceptance-repo.js";
+import { evaluateChangeHarnessContractGate, loadContractBlueprints } from "./lib/harness-contract-repo.js";
 
 const DEFAULT_REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -173,7 +174,7 @@ export const ARCHIVE_TERMINAL_STATUSES = Object.freeze(["done", "failed", "cance
  * @param {{cardStatuses?: string[], strictOk?: boolean, acceptanceOk?: boolean, acceptanceReason?: string|null}} opts
  * @returns {{ready: boolean, reason: string|null}}
  */
-export function archiveDecisionFor({ cardStatuses = [], strictOk = false, acceptanceOk = true, acceptanceReason = null } = {}) {
+export function archiveDecisionFor({ cardStatuses = [], strictOk = false, acceptanceOk = true, acceptanceReason = null, contractOk = true, contractReason = null } = {}) {
   const rows = (cardStatuses ?? []).map((s) => String(s).trim()).filter(Boolean);
   if (rows.length === 0) return { ready: false, reason: "no ledger rows" };
   if (!rows.every((s) => ARCHIVE_TERMINAL_STATUSES.includes(s))) return { ready: false, reason: "cards not terminal" };
@@ -185,6 +186,10 @@ export function archiveDecisionFor({ cardStatuses = [], strictOk = false, accept
   // open change claiming a story while leaving some of its scenarios without
   // an evidence declaration (e.g. the missing O11 acceptance.yaml).
   if (!acceptanceOk) return { ready: false, reason: acceptanceReason || "acceptance coverage missing" };
+  // Spec-Driven Harness contract gate: an open change that claims a story
+  // declaring harness_contract must resolve its capabilities/legacy/boundaries/
+  // invariants before it may be archived.
+  if (!contractOk) return { ready: false, reason: contractReason || "harness contract unresolved" };
   return { ready: true, reason: null };
 }
 
@@ -254,11 +259,28 @@ function main() {
       acceptanceOk = false;
       acceptanceReason = `acceptance coverage unreadable: ${String(e?.message ?? e).slice(0, 160)}`;
     }
+    let contractOk = true;
+    let contractReason = null;
+    try {
+      const contractGate = evaluateChangeHarnessContractGate(REPO, {
+        changeId: cid,
+        dir: path.join(dir, cid),
+        archived: false,
+        blueprints: loadContractBlueprints(REPO),
+      });
+      contractOk = contractGate.ok;
+      if (!contractGate.ok) contractReason = `harness contract unresolved: ${contractGate.errors[0]?.message ?? contractGate.errors.length + " issue(s)"}`;
+    } catch (e) {
+      contractOk = false;
+      contractReason = `harness contract unreadable: ${String(e?.message ?? e).slice(0, 160)}`;
+    }
     const decision = archiveDecisionFor({
       cardStatuses,
       strictOk,
       acceptanceOk,
       acceptanceReason,
+      contractOk,
+      contractReason,
     });
     if (!decision.ready) { skipped.push({ changeId: cid, reason: decision.reason }); continue; }
     ready.push(cid);

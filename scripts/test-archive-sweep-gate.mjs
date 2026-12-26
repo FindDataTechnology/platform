@@ -73,6 +73,18 @@ test("rejects: open change leaves story scenarios undeclared (BDD coverage gate)
   assert.deepEqual(archiveDecisionFor({ cardStatuses: ["done"], strictOk: true, acceptanceOk: true }), { ready: true, reason: null });
 });
 
+test("rejects: open change has unresolved harness contract (Spec-Driven Harness gate)", () => {
+  const d = archiveDecisionFor({
+    cardStatuses: ["done"],
+    strictOk: true,
+    contractOk: false,
+    contractReason: "harness contract unresolved: 缺少 harness-contract.yaml",
+  });
+  assert.equal(d.ready, false);
+  assert.match(d.reason, /harness contract unresolved/);
+  assert.deepEqual(archiveDecisionFor({ cardStatuses: ["done"], strictOk: true, contractOk: true }), { ready: true, reason: null });
+});
+
 test("negative control: a buggy 'all terminal ⇒ ready' shortcut is caught by the matrix", () => {
   // 坏实现会把 failed 卡放行；本条断言让那种实现必红。
   const buggyReady = ["done", "failed"].every((s) => ARCHIVE_TERMINAL_STATUSES.includes(s));
@@ -96,4 +108,5 @@ test("main() actually uses archiveDecisionFor (pure gate is the single source of
   assert.match(SOURCE, /archiveDecisionFor\(\{ cardStatuses, strictOk: true \}\)/);
   assert.match(SOURCE, /archiveDecisionFor\(\{\s*cardStatuses,\s*strictOk,\s*acceptanceOk,/);
   assert.match(SOURCE, /evaluateChangeAcceptanceGate\(REPO,/);
+  assert.match(SOURCE, /evaluateChangeHarnessContractGate\(REPO,/);
 });

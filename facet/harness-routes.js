@@ -1,0 +1,528 @@
+// ── Spec-Driven Harness layer HTTP faces (harness-layer-api/1) ─────────────
+//
+// Read/write surfaces for:
+//   · harness contract audit             GET  /api/harness/contract
+//   · reusable capability ledger         GET/POST /api/harness/capabilities, POST .../capabilities/reuse
+//   · multi-harness memory contract      GET/POST /api/harness/memory/candidates, entries, health,
+//                                        context-pack (JSON or markdown), eval, feedback, accept/reject
+//   · multi-perspective ledger           GET  /api/harness/perspective, GET/POST /api/harness/interactions, ack
+//   · one overview for the observability board: GET /api/harness/overview
+//
+// Auth matches /api/collab/*: anonymous 401, missing PG 503, invalid input 400,
+// cross-tenant 403 (never silent coercion).
+
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { createHarnessLayerStore } from "../lib/harness-layer-store.js";
+import { createWorkNarrativeStore } from "../lib/work-narrative-store.js";
+import {
+  renderMemoryContextMarkdown,
+  summarizeBoardMemoryHealth,
+} from "../lib/harness-memory-contract.js";
+import {
+  projectPerspective,
+  renderPerspectiveMarkdown,
+} from "../lib/perspective-ledger.js";
+import { summarizeBoardContract } from "../lib/harness-contract.js";
+import { auditContractRepo } from "../scripts/lib/harness-contract-repo.js";
+
+export const HARNESS_LAYER_API_SCHEMA = "harness-layer-api/1";
+
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "content-type, authorization, x-facet-token, x-facet-user",
+  "Access-Control-Allow-Credentials": "false",
+};
+
+function sendError(res, err) {
+  const code = err?.code ?? "HARNESS_LAYER_FAILED";
+  const statusMap = {
+    HARNESS_LAYER_PG_REQUIRED: 503,
+    WORK_NARRATIVE_PG_REQUIRED: 503,
+    HARNESS_CROSS_TENANT: 403,
+    CAPABILITY_NOT_FOUND: 404,
+    CAPABILITY_NOT_READY: 409,
+    MEMORY_CANDIDATE_NOT_FOUND: 404,
+    MEMORY_ENTRY_NOT_FOUND: 404,
+    INTERACTION_NOT_FOUND: 404,
+    PERSPECTIVE_NOT_FOUND: 404,
+  };
+  let status = statusMap[code] ?? 400;
+  if (code.startsWith("CAPABILITY_") && code !== "CAPABILITY_NOT_FOUND" && code !== "CAPABILITY_NOT_READY") status = 400;
+  if (code.startsWith("MEMORY_") && code !== "MEMORY_CANDIDATE_NOT_FOUND" && code !== "MEMORY_ENTRY_NOT_FOUND") status = 400;
+  if (code.startsWith("INTERACTION_") && code !== "INTERACTION_NOT_FOUND") status = 400;
+  if (code.startsWith("PERSPECTIVE_") && code !== "PERSPECTIVE_NOT_FOUND") status = 400;
+  if (!["GET", "POST"].includes(String(err?.method ?? "")) && status === 400) status = 400;
+  res.status(status).json({
+    ok: false,
+    schema: HARNESS_LAYER_API_SCHEMA,
+    error: code,
+    message: err?.message ?? String(err),
+    ...(err?.details ? { details: err.details } : {}),
+  });
+}
+
+function actorFromUser(user, env = process.env) {
+  if (!user) return null;
+  const groups = Array.isArray(user.groups)
+    ? user.groups
+    : typeof user.groups === "string"
+      ? user.groups.split(",").map((s) => s.trim()).filter(Boolean)
+      : [];
+  const tenantId = String(user.tenantId ?? user.tenant ?? env?.FACET_HARNESS_TENANT_ID ?? env?.FACET_COLLAB_TENANT_ID ?? "").trim() || null;
+  const email = user.email ?? null;
+  const id = email ?? (user.id !== undefined ? String(user.id) : user.name ? String(user.name) : null);
+  if (!id) return null;
+  return { id, email: email ?? (id.includes("@") ? id : null), name: user.name ?? id, tenantId, groups };
+}
+
+function parseLimit(v, def = 100, max = 500) {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? Math.min(max, Math.trunc(n)) : def;
+}
+
+function findWorkspaceRoot(env = process.env) {
+  const starts = [
+    env?.FACET_WORKSPACE_ROOT,
+    env?.TIDE_WORKSPACE_ROOT,
+    process.cwd(),
+    path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."),
+  ].filter(Boolean);
+  for (const start of starts) {
+    let dir = path.resolve(start);
+    for (let i = 0; i < 8; i += 1) {
+      if (fs.existsSync(path.join(dir, "product-blueprints"))) return dir;
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+  }
+  return process.cwd();
+}
+
+export function registerHarnessRoutes(
+  app,
+  {
+    resolveUser,
+    env = process.env,
+    now = () => Date.now(),
+    createStore = () => createHarnessLayerStore({ env }),
+    createNarrativeStore = () => createWorkNarrativeStore({ env }),
+    contractRoot = null,
+    adminIds = null,
+  } = {},
+) {
+  if (typeof resolveUser !== "function") {
+    throw new TypeError("registerHarnessRoutes requires resolveUser(req)");
+  }
+  const admins = Array.isArray(adminIds)
+    ? adminIds
+    : String(env?.FACET_HARNESS_ADMINS ?? env?.FACET_COLLAB_MEMORY_ADMINS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  const workspaceRoot = contractRoot || findWorkspaceRoot(env);
+
+  const routes = [
+    "/api/harness/overview",
+    "/api/harness/contract",
+    "/api/harness/capabilities",
+    "/api/harness/capabilities/reuse",
+    "/api/harness/memory/candidates",
+    "/api/harness/memory/entries",
+    "/api/harness/memory/entries/:id/feedback",
+    "/api/harness/memory/candidates/:id/accept",
+    "/api/harness/memory/candidates/:id/reject",
+    "/api/harness/memory/health",
+    "/api/harness/memory/context-pack",
+    "/api/harness/memory/eval",
+    "/api/harness/perspective",
+    "/api/harness/interactions",
+    "/api/harness/interactions/:id/ack",
+  ];
+  const optionsHandler = (_req, res) => {
+    for (const [k, v] of Object.entries(CORS_HEADERS)) res.setHeader(k, v);
+    res.sendStatus(204);
+  };
+  for (const route of routes) app.options(route, optionsHandler);
+
+  const setHeaders = (res) => {
+    for (const [k, v] of Object.entries(CORS_HEADERS)) res.setHeader(k, v);
+    res.setHeader("Cache-Control", "no-store");
+  };
+  const requireUser = (req, res) => {
+    setHeaders(res);
+    const user = resolveUser(req);
+    if (!user) {
+      res.status(401).json({ ok: false, schema: HARNESS_LAYER_API_SCHEMA, error: "Authentication required", loginUrl: "/auth/login" });
+      return null;
+    }
+    return user;
+  };
+
+  function resolveTenant(userOrReq, { body = null, query = null } = {}) {
+    // Route handlers pass `req`; wrap() attaches the authenticated user on
+    // `req.user`. Never treat a raw request object as a principal.
+    const user = userOrReq?.user ?? userOrReq;
+    const principal = actorFromUser(user, env);
+    const actorTenant = principal?.tenantId || String(env?.FACET_HARNESS_TENANT_ID ?? env?.FACET_COLLAB_TENANT_ID ?? "").trim() || "default";
+    const requestedRaw = body?.tenantId ?? body?.tenant_id ?? query?.tenantId ?? query?.tenant_id ?? actorTenant;
+    const requested = String(requestedRaw ?? actorTenant).trim() || "default";
+    const isPlatformAdmin = Boolean(
+      principal && (principal.groups.includes("platform-admin") || admins.includes(principal.id) || (principal.email && admins.includes(principal.email))),
+    );
+    if (!isPlatformAdmin && principal?.tenantId && requested !== principal.tenantId) {
+      const err = new Error(`不可访问其他租户的 Harness 层数据：actor=${principal.tenantId} requested=${requested}`);
+      err.code = "HARNESS_CROSS_TENANT";
+      err.details = { actorTenant: principal.tenantId, requested };
+      throw err;
+    }
+    return { tenantId: requested, actorTenant, principal, isPlatformAdmin };
+  }
+
+  async function withStores(fn, { narrative = false } = {}) {
+    let store = null;
+    let narrativeStore = null;
+    try {
+      store = createStore();
+      await store.ensureSchema();
+      if (narrative) {
+        try {
+          narrativeStore = createNarrativeStore();
+          await narrativeStore.ensureSchema();
+        } catch {
+          narrativeStore = null;
+        }
+      }
+      return await fn({ store, narrativeStore });
+    } finally {
+      try { await store?.close?.(); } catch { /* best-effort */ }
+      try { await narrativeStore?.close?.(); } catch { /* best-effort */ }
+    }
+  }
+
+  function wrap(handler) {
+    return async (req, res) => {
+      const user = requireUser(req, res);
+      if (!user) return;
+      req.user = user;
+      try {
+        await handler(req, res, user);
+      } catch (err) {
+        sendError(res, err);
+      }
+    };
+  }
+
+  function resolveScopeQuery(query, body = null) {
+    const projectId = String(body?.projectId ?? body?.project_id ?? query?.projectId ?? query?.project_id ?? "default").trim() || "default";
+    const scope = String(body?.scope ?? query?.scope ?? "project").trim() || "project";
+    return { projectId, scope };
+  }
+
+  app.get("/api/harness/contract", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const result = await withStores(async ({ store }) => {
+      const caps = await store.listCapabilities({ status: "ready", limit: 500 });
+      const audit = auditContractRepo(workspaceRoot, { capabilities: caps });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, contractRoot: workspaceRoot, audit, board: summarizeBoardContract(audit) };
+    });
+    res.json(result);
+  }));
+
+  app.get("/api/harness/overview", wrap(async (req, res) => {
+    const { tenantId, principal } = resolveTenant(req, { query: req.query });
+    const { projectId, scope } = resolveScopeQuery(req.query);
+    const role = String(req.query?.role ?? "agent").trim() || "agent";
+    const result = await withStores(async ({ store }) => {
+      const [caps, capAudit, health, evalRes] = await Promise.all([
+        store.listCapabilities({ limit: 500 }),
+        store.capabilityAudit(),
+        store.memoryHealth({ tenantId, nowMs: now() }),
+        store.memoryEvaluation({ tenantId, projectId, scope, role }),
+      ]);
+      let contract = null;
+      let contractBoard = null;
+      try {
+        const audit = auditContractRepo(workspaceRoot, { capabilities: caps });
+        contractBoard = summarizeBoardContract(audit);
+        contract = {
+          summary: audit.summary,
+          openFailures: audit.openFailures,
+          storyContracts: audit.storyContracts,
+        };
+      } catch (err) {
+        contractBoard = { available: false, reason: String(err?.message ?? err) };
+      }
+      const interactions = await store.listInteractions({ tenantId, projectId, limit: 200 });
+      const openInteractions = interactions.filter((i) => i.status === "open" || i.status === "acked").length;
+      return {
+        ok: true,
+        schema: HARNESS_LAYER_API_SCHEMA,
+        asOf: now(),
+        tenantId,
+        projectId,
+        scope,
+        role,
+        actor: principal?.id ?? null,
+        contract,
+        contractBoard,
+        capabilities: capAudit,
+        memory: {
+          health,
+          board: summarizeBoardMemoryHealth(health),
+          recall: evalRes,
+        },
+        interactions: {
+          total: interactions.length,
+          open: openInteractions,
+          recent: interactions.slice(0, 20),
+        },
+      };
+    });
+    res.json(result);
+  }));
+
+  app.get("/api/harness/capabilities", wrap(async (req, res) => {
+    resolveTenant(req, { query: req.query });
+    const status = req.query?.status ? String(req.query.status) : null;
+    const kind = req.query?.kind ? String(req.query.kind) : null;
+    const limit = parseLimit(req.query?.limit, 200, 500);
+    const result = await withStores(async ({ store }) => {
+      const capabilities = await store.listCapabilities({ status, kind, limit });
+      const audit = await store.capabilityAudit();
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, capabilities, audit };
+    });
+    res.json(result);
+  }));
+
+  app.post("/api/harness/capabilities", wrap(async (req, res) => {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const { tenantId } = resolveTenant(req, { body });
+    const result = await withStores(async ({ store }) => {
+      const capability = await store.upsertCapability({ ...body, tenantId });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, capability };
+    });
+    res.status(201).json(result);
+  }));
+
+  app.get("/api/harness/capabilities/reuse", wrap(async (req, res) => {
+    resolveTenant(req, { query: req.query });
+    const capabilityId = req.query?.capabilityId ? String(req.query.capabilityId) : null;
+    const result = await withStores(async ({ store }) => {
+      const events = await store.listCapabilityReuseEvents({ capabilityId, limit: parseLimit(req.query?.limit, 200, 500) });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, events };
+    });
+    res.json(result);
+  }));
+
+  app.post("/api/harness/capabilities/reuse", wrap(async (req, res) => {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const { tenantId } = resolveTenant(req, { body });
+    const result = await withStores(async ({ store }) => {
+      const event = await store.recordCapabilityReuse({ ...body, tenantId });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, event };
+    });
+    res.status(201).json(result);
+  }));
+
+  app.get("/api/harness/memory/candidates", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const result = await withStores(async ({ store }) => {
+      const candidates = await store.listMemoryCandidates({ tenantId, status: req.query?.status ? String(req.query.status) : null, limit: parseLimit(req.query?.limit, 200, 500) });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, candidates };
+    });
+    res.json(result);
+  }));
+
+  app.post("/api/harness/memory/candidates", wrap(async (req, res) => {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const { tenantId, principal } = resolveTenant(req, { body });
+    const { projectId, scope } = resolveScopeQuery(req.query, body);
+    const autoAccept = body.autoAccept !== false && body.auto_accept !== false;
+    const result = await withStores(async ({ store }) => {
+      const out = await store.writeMemoryCandidate(
+        { ...body, tenantId, projectId, scope },
+        { autoAccept, actor: principal?.id ?? body.actor ?? "api", nowMs: now() },
+      );
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, ...out };
+    });
+    res.status(result.duplicate ? 200 : 201).json(result);
+  }));
+
+  app.post("/api/harness/memory/candidates/:id/accept", wrap(async (req, res) => {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    resolveTenant(req, { body });
+    const id = decodeURIComponent(String(req.params?.id ?? ""));
+    const result = await withStores(async ({ store }) => {
+      const out = await store.acceptMemoryCandidate(id, { actor: body.actor ?? "api", nowMs: now() });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, ...out };
+    });
+    res.json(result);
+  }));
+
+  app.post("/api/harness/memory/candidates/:id/reject", wrap(async (req, res) => {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    resolveTenant(req, { body });
+    const id = decodeURIComponent(String(req.params?.id ?? ""));
+    const result = await withStores(async ({ store }) => {
+      const out = await store.rejectMemoryCandidate(id, { reason: body.reason ?? "rejected", actor: body.actor ?? "api", nowMs: now() });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, ...out };
+    });
+    res.json(result);
+  }));
+
+  app.get("/api/harness/memory/entries", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const { projectId, scope } = resolveScopeQuery(req.query);
+    const result = await withStores(async ({ store }) => {
+      const entries = await store.listMemoryEntries({
+        tenantId,
+        projectId: req.query?.allProjects ? null : projectId,
+        scope: req.query?.allScopes ? null : scope,
+        kind: req.query?.kind ? String(req.query.kind) : null,
+        status: req.query?.status === "all" ? null : (req.query?.status ? String(req.query.status) : "active"),
+        limit: parseLimit(req.query?.limit, 200, 500),
+      });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, entries };
+    });
+    res.json(result);
+  }));
+
+  app.post("/api/harness/memory/entries/:id/feedback", wrap(async (req, res) => {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    resolveTenant(req, { body });
+    const id = decodeURIComponent(String(req.params?.id ?? ""));
+    const result = await withStores(async ({ store }) => {
+      const out = await store.recordMemoryFeedback({ entryId: id, outcome: body.outcome, evidenceRef: body.evidenceRef ?? body.evidence_ref ?? null, actor: body.actor ?? "api" });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, ...out };
+    });
+    res.json(result);
+  }));
+
+  app.get("/api/harness/memory/health", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const result = await withStores(async ({ store }) => {
+      const health = await store.memoryHealth({ tenantId, nowMs: now() });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, health, board: summarizeBoardMemoryHealth(health) };
+    });
+    res.json(result);
+  }));
+
+  app.get("/api/harness/memory/context-pack", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const { projectId, scope } = resolveScopeQuery(req.query);
+    const harness = String(req.query?.harness ?? "unknown").trim() || "unknown";
+    const role = req.query?.role ? String(req.query.role) : null;
+    const tokenBudget = Number(req.query?.tokenBudget ?? req.query?.token_budget ?? 1800) || 1800;
+    const includeNarratives = ["1", "true", "yes"].includes(String(req.query?.includeNarratives ?? "").toLowerCase());
+    const markdown = ["markdown", "md", "text"].includes(String(req.query?.format ?? "").toLowerCase()) || String(req.headers.accept ?? "").includes("text/markdown");
+    const result = await withStores(async ({ store, narrativeStore }) => {
+      let narratives = [];
+      if (includeNarratives && narrativeStore) {
+        try {
+          const list = await narrativeStore.listNarratives({ limit: 8 });
+          narratives = list.map((n) => ({ narrativeId: n.narrativeId, title: n.title, kind: n.kind, status: n.status, phase: n.phase, summary: n.summary }));
+        } catch { narratives = []; }
+      }
+      const pack = await store.memoryContextPack({ tenantId, projectId, scope, harness, role, tokenBudget, narratives });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, pack };
+    }, { narrative: includeNarratives });
+    if (markdown) {
+      res.type("text/markdown; charset=utf-8").send(renderMemoryContextMarkdown(result.pack));
+      return;
+    }
+    res.json(result);
+  }));
+
+  app.get("/api/harness/memory/eval", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const { projectId, scope } = resolveScopeQuery(req.query);
+    const harnesses = String(req.query?.harnesses ?? "doubao-acp,doubao-cdp").split(",").map((s) => s.trim()).filter(Boolean);
+    const result = await withStores(async ({ store }) => {
+      const evalRes = await store.memoryEvaluation({ tenantId, projectId, scope, role: req.query?.role ? String(req.query.role) : "agent", harnesses });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, eval: evalRes };
+    });
+    res.json(result);
+  }));
+
+  app.get("/api/harness/interactions", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const result = await withStores(async ({ store }) => {
+      const interactions = await store.listInteractions({
+        tenantId,
+        projectId: req.query?.projectId ? String(req.query.projectId) : null,
+        narrativeId: req.query?.narrativeId ? String(req.query.narrativeId) : null,
+        changeId: req.query?.changeId ? String(req.query.changeId) : null,
+        status: req.query?.status ? String(req.query.status) : null,
+        limit: parseLimit(req.query?.limit, 200, 500),
+      });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, interactions };
+    });
+    res.json(result);
+  }));
+
+  app.post("/api/harness/interactions", wrap(async (req, res) => {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const { tenantId } = resolveTenant(req, { body });
+    const result = await withStores(async ({ store }) => {
+      const interaction = await store.createInteraction({ ...body, tenantId, projectId: body.projectId ?? body.project_id ?? "default" });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, interaction };
+    });
+    res.status(201).json(result);
+  }));
+
+  app.post("/api/harness/interactions/:id/ack", wrap(async (req, res) => {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    resolveTenant(req, { body });
+    const id = decodeURIComponent(String(req.params?.id ?? ""));
+    const result = await withStores(async ({ store }) => {
+      const interaction = await store.ackInteraction(id, { by: body.by ?? "api", nowMs: now(), status: body.status ?? "acked" });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, interaction };
+    });
+    res.json(result);
+  }));
+
+  app.get("/api/harness/perspective", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const { projectId } = resolveScopeQuery(req.query);
+    const scope = String(req.query?.scope ?? "all_tasks").trim() || "all_tasks";
+    const targetId = req.query?.targetId ? String(req.query.targetId) : null;
+    const markdown = ["markdown", "md", "text"].includes(String(req.query?.format ?? "").toLowerCase());
+    const result = await withStores(async ({ store, narrativeStore }) => {
+      const interactions = await store.listInteractions({ tenantId, projectId: req.query?.allProjects ? null : projectId, limit: 500 });
+      let narratives = [];
+      const eventsByNarrative = {};
+      if (narrativeStore) {
+        try {
+          const list = await narrativeStore.listNarratives({ limit: scope === "all_tasks" ? parseLimit(req.query?.limit, 40, 100) : 200 });
+          for (const n of list) narratives.push(n);
+          let wanted = narratives;
+          if (scope === "task") {
+            wanted = narratives.filter((n) => n.narrativeId === targetId);
+          } else if (scope === "change") {
+            const id = String(targetId ?? "");
+            wanted = narratives.filter((n) => n.narrativeId === id || n.narrativeId === `change:${id}` || (n.kind === "change" && n.subjectId === id));
+            if (wanted.length === 0) narratives = [];
+            else narratives = wanted;
+          }
+          for (const n of wanted) {
+            try {
+              const events = await narrativeStore.listEvents(n.narrativeId, { limit: scope === "all_tasks" ? 80 : 300 });
+              eventsByNarrative[n.narrativeId] = events;
+            } catch {
+              eventsByNarrative[n.narrativeId] = [];
+            }
+          }
+          if (scope === "task" || scope === "change") narratives = wanted;
+        } catch { /* narrative store unavailable: perspective still projects interactions */ }
+      }
+      const perspective = projectPerspective({ scope, targetId, narratives, eventsByNarrative, interactions });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, projectId, perspective };
+    }, { narrative: true });
+    if (markdown) {
+      res.type("text/markdown; charset=utf-8").send(renderPerspectiveMarkdown(result.perspective));
+      return;
+    }
+    res.json(result);
+  }));
+}

@@ -86,10 +86,12 @@ import { registerCapabilityRoutes } from "./capability-routes.js";
 import { registerGoalRoutes } from "./goal-routes.js";
 import { registerWorkNarrativeRoutes } from "./narrative-routes.js";
 import { createCollabContextAccessStore } from "../lib/collab-context-access.js";
+import { createHarnessLayerStore } from "../lib/harness-layer-store.js";
 import { registerCollabStandardsRoutes } from "./collab-standards-routes.js";
 import { registerCollabAttentionRoutes } from "./collab-attention-routes.js";
 import { registerCollabProfilesRoutes } from "./collab-profiles-routes.js";
 import { registerCollabMemoryRoutes } from "./collab-memory-routes.js";
+import { registerHarnessRoutes } from "./harness-routes.js";
 import { registerCollabMetricsRoutes } from "./collab-metrics-routes.js";
 import { registerCollabNotificationsRoutes } from "./collab-notifications-routes.js";
 import { createCollabNotificationsStore } from "../lib/collab-notifications-store.js";
@@ -411,6 +413,10 @@ registerCollabProfilesRoutes(app, {
   createNotificationsStore: () => createCollabNotificationsStore({ env: process.env }),
 });
 registerCollabMemoryRoutes(app, { resolveUser });
+registerHarnessRoutes(app, {
+  resolveUser,
+  createStore: () => createHarnessLayerStore({ env: process.env }),
+});
 registerCollabMetricsRoutes(app, { resolveUser });
 registerCollabNotificationsRoutes(app, { resolveUser });
 registerStewardDutyRoutes(app, { resolveUser });

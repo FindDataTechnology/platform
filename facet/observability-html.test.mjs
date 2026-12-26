@@ -118,3 +118,22 @@ test("observability.html has BDD acceptance coverage panel wired to /api/tide/st
   assert.match(HTML, /scenarioCoverage/);
   assert.match(HTML, /缺声明场景/);
 });
+
+test("observability.html has the Spec-Driven Harness layer panel wired to /api/harness/overview", () => {
+  assert.match(HTML, /<section id="harness-layer">/);
+  assert.match(HTML, /<h2>规范驱动 Harness 层 /);
+  for (const id of [
+    "hl-contract-stories", "hl-open-failures", "hl-ready-caps", "hl-hygiene", "hl-recall", "hl-interactions",
+    "harnessCards", "harnessContractTable", "harnessCapsTable", "harnessMemoryTable", "harnessInteractionsTable", "harnesserr",
+  ]) {
+    assert.ok(HTML.includes(`id="${id}"`), `missing #${id}`);
+  }
+  assert.match(HTML, /fetch\("api\/harness\/overview", \{ cache: "no-store" \}\)/);
+  assert.match(HTML, /async function refreshHarnessLayer\(\)/);
+  assert.match(HTML, /refreshBddCoverage\(\), refreshHarnessLayer\(\)/);
+  assert.match(HTML, /setInterval\(refreshHarnessLayer, 60000\)/);
+  assert.match(HTML, /读取 \/api\/harness\/overview 失败：/);
+  assert.match(HTML, /harness-contract-audit\/1/);
+  assert.match(HTML, /cdp-bridge-no-mcp|候选回执覆盖/);
+  assert.match(HTML, /不伪造 0/);
+});

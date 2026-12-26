@@ -17,11 +17,24 @@ appId: com.finddata.platform
     visible:
       text: '连接你的壹座|Connect to your Yizuo'
     timeout: 90000
-# The E2E build prefills the instance origin (EXPO_PUBLIC_E2E_PAIRING_SERVER)
+# The iOS E2E build prefills the instance origin (EXPO_PUBLIC_E2E_PAIRING_SERVER)
 # so this lane no longer types a long URL into the simulator TextInput:
 # Maestro's iOS inputText dropped the URL tail on run 51932475847 ("h" only),
-# stranding the bind request. The code field stays typed below.
+# stranding the bind request. Android deliberately does not prefill it (one
+# APK pairs against three mock ports), so only Android types it here. The
+# code field is typed on both platforms below.
 - waitForAnimationToEnd
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          id: 'server-input'
+      - inputText: ${OUTPUT_INSTANCE}
+      # Dismiss the software keyboard before tapping the code field.
+      - tapOn:
+          text: '.*二维码同时携带服务器地址与绑定码.*|.*The QR carries both the server address and the code.*'
+      - waitForAnimationToEnd
 - tapOn:
     id: 'code-input'
 - inputText: ${PAIRING_CODE}
