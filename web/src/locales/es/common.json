@@ -7971,12 +7971,6 @@
       "howItWorks": {
         "title": "Cómo funciona"
       },
-      "abilities": {
-        "pack": "Paquete",
-        "professional": "profesional",
-        "selfService": "autoservicio",
-        "title": "Capacidades"
-      },
       "included": {
         "optional": "opt",
         "packs": "PAQUETES",

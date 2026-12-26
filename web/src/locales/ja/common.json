@@ -7971,12 +7971,6 @@
       "howItWorks": {
         "title": "仕組み"
       },
-      "abilities": {
-        "pack": "パック",
-        "professional": "専門",
-        "selfService": "セルフ",
-        "title": "ケイパビリティ層"
-      },
       "included": {
         "optional": "任意",
         "packs": "パック",

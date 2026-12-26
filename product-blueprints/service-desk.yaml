@@ -1,17 +1,16 @@
-# 产品蓝图：service-desk（客服台 · Facet 线程收件箱 · 能力面）
+# 产品蓝图：service-desk（客服台 · Chatwoot · 能力面）
 #
-# 依据（2026-12-27 复核）：
+# 依据（写文件前逐条复核，2026-12-14）：
 # - site-plaza/capability-domains.json `service-desk`：cluster=collaborate、
-#   entry=https://facet.finddatatech.cloud/#/tide?view=attention、
-#   summary「人工客服的桌：在 Facet 线程收件箱查看会话、认领并跟进，与智能体接待并存」、
-#   boundary「是人工客服面，不做智能体编排」
-# - 线上入口：desk.finddatatech.cloud 302 到 Facet 线程收件箱；Chatwoot 自托管栈
-#   已于 2026-12-27 全量退役；能力卡已进入 web/public/domains.json 的 capabilities。
+#   entry=https://desk.finddatatech.cloud/、summary「人工客服的桌：收会话、分工、
+#   跟进工单，与智能体接待并存」、boundary「是人工客服面，不做智能体编排」
+# - 工作区证据：edge Caddyfile 的 chatwoot 路由（AGENTS.md 部署表 cheap 集群
+#   `chatwoot` Application）、crm-desk-reception-merchant skill（客服接待）
 #
-# 注册状态：capability 面已进入 web/public/domains.json capabilities；solution 域注册留人裁决。
+# 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 2
-updated: 2026-12-27
+version: 1
+updated: 2026-12-14
 
 vision: >-
   智能体接待接不住的时候，人无缝接手：会话进同一张桌、分工清楚、工单跟到底。
@@ -88,9 +87,6 @@ user_stories:
         then: 结单有结论与操作者记录，不被静默关闭
 
 history:
-  - version: 2
-    date: 2026-12-27
-    note: 证据更新：Chatwoot 自托管栈退役，entry 改指 Facet 线程收件箱（#/tide?view=attention），service-desk 能力卡进入 domains.json capabilities。
   - version: 1
     date: 2026-12-14
     note: 首版：capability-domains service-desk 面首份蓝图（12 未注册面之一）。证据锚 capability-domains.json、chatwoot 部署、crm-desk-reception-merchant skill。
