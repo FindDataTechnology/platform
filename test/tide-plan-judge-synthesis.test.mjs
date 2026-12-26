@@ -230,3 +230,26 @@ test("criterion: the synthesized acceptance names THIS change and its verdict ca
   }
   assert.notEqual(status, 0, "a nonexistent change must go red, otherwise this criterion is a constant true");
 });
+
+test("execution-plan/1 顶层 meta 随 loadTaskPlan 返回（merge.mode=manual 不被丢失）", () => {
+  const text = planText(
+    [{ id: "c1", kind: "implement", files: ["facet/cli/plan-commands.mjs"] }],
+    [
+      "source: execution-plan/1",
+      "planId: plan-run-command-plan",
+      "goalId: plan-run-command",
+      "mergeMode: manual",
+      "mergeAcceptance:",
+      "  - id: m1",
+      "    kind: command-succeeds",
+      "    target: node --test test/execution-plan-cli.test.mjs",
+    ].join("\n"),
+  );
+  const plan = loadTaskPlan(text, { changeId: "plan-run-command-plan" });
+  assert.equal(plan.ok, true, JSON.stringify(plan.errors));
+  assert.equal(plan.meta.source, "execution-plan/1");
+  assert.equal(plan.meta.planId, "plan-run-command-plan");
+  assert.equal(plan.meta.goalId, "plan-run-command");
+  assert.equal(plan.meta.mergeMode, "manual");
+  assert.equal(plan.meta.mergeAcceptance.length, 1);
+});
