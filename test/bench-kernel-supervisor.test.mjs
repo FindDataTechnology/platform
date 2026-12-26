@@ -13,6 +13,7 @@ import express from "express";
 import { createPluginHost } from "../facet/plugin-host.js";
 import {
   createBenchKernelSupervisor,
+  discoverLocalBenchKernel,
   resolveBenchKernelConfig,
 } from "../lib/bench-kernel-supervisor.js";
 
@@ -90,7 +91,7 @@ async function waitFor(fn, { timeoutMs = 6000, intervalMs = 100 } = {}) {
 }
 
 test("config: disabled / external / managed + generated secret", () => {
-  assert.equal(resolveBenchKernelConfig({}).mode, "disabled");
+  assert.equal(resolveBenchKernelConfig({ BENCH_KERNEL_DISCOVER: "0" }).mode, "disabled");
   const ext = resolveBenchKernelConfig({ BENCH_KERNEL_URL: "http://127.0.0.1:9000/", BENCH_KERNEL_CMD: "ignored" });
   assert.equal(ext.mode, "external");
   assert.equal(ext.url, "http://127.0.0.1:9000");
@@ -103,6 +104,58 @@ test("config: disabled / external / managed + generated secret", () => {
     BENCH_KERNEL_SECRET: "s3cret",
   });
   assert.equal(pinned.secret, "s3cret");
+});
+
+test("auto-discovery: finds sibling kernel checkout and builds kernel_app command", () => {
+  const root = path.join(tmpParent, "discover-root");
+  const finddata = path.join(root, "finddata");
+  const facetRepo = path.join(finddata, "paas-tide");
+  const kernelRepo = path.join(finddata, "law-bench-internal");
+  const kernelRepoNewer = path.join(finddata, "law-bench-internal-zz-worktree");
+  fs.mkdirSync(path.join(facetRepo, "lib"), { recursive: true });
+  for (const repo of [kernelRepo, kernelRepoNewer]) {
+    fs.mkdirSync(path.join(repo, "src", "web"), { recursive: true });
+    fs.writeFileSync(path.join(repo, "src", "web", "kernel_app.py"), "# kernel\n");
+    fs.mkdirSync(path.join(repo, ".venv", "bin"), { recursive: true });
+    const py = path.join(repo, ".venv", "bin", "python");
+    fs.writeFileSync(py, "#!/bin/sh\nexit 0\n");
+    fs.chmodSync(py, 0o755);
+  }
+  // An old clone without kernel_app.py must be ignored.
+  const oldRepo = path.join(finddata, "law-bench");
+  fs.mkdirSync(path.join(oldRepo, "src", "web"), { recursive: true });
+  fs.writeFileSync(path.join(oldRepo, "src", "web", "app.py"), "# old\n");
+
+  const env = { HOME: root, PATH: "", BENCH_KERNEL_PORT: "8123" };
+  const found = discoverLocalBenchKernel({ env, repoRoot: facetRepo });
+  assert.equal(found.repo, kernelRepo, "stable sibling wins over worktree suffix");
+  assert.equal(found.python, path.join(kernelRepo, ".venv", "bin", "python"));
+  assert.equal(found.source, "sibling");
+
+  const cfg = resolveBenchKernelConfig(env, { discover: () => found });
+  assert.equal(cfg.mode, "managed");
+  assert.equal(cfg.autoDiscovered, true);
+  assert.equal(cfg.discoveredRepo, kernelRepo);
+  assert.equal(cfg.cwd, kernelRepo);
+  assert.match(cfg.cmd, /src\.web\.kernel_app:app/);
+  assert.match(cfg.cmd, /--port 8123/);
+
+  // Explicit repo wins, including a worktree suffix the default order would skip.
+  const explicit = discoverLocalBenchKernel({
+    env: { ...env, BENCH_KERNEL_REPO: kernelRepoNewer },
+    repoRoot: facetRepo,
+  });
+  assert.equal(explicit.repo, kernelRepoNewer);
+  assert.equal(explicit.source, "BENCH_KERNEL_REPO");
+
+  // Discovery can be turned off; explicit CMD still wins over discovery.
+  assert.equal(discoverLocalBenchKernel({ env: { ...env, BENCH_KERNEL_DISCOVER: "0" }, repoRoot: facetRepo }), null);
+  const explicitCmd = resolveBenchKernelConfig(
+    { ...env, BENCH_KERNEL_CMD: "uvicorn custom:app", BENCH_KERNEL_CWD: facetRepo },
+    { discover: () => found },
+  );
+  assert.equal(explicitCmd.autoDiscovered, false);
+  assert.equal(explicitCmd.cmd, "uvicorn custom:app");
 });
 
 test("managed kernel: FACET spawns it, proxy reaches it with trusted identity, stop kills it", async () => {

@@ -152,11 +152,11 @@ function filesUnder(dir) {
 
 // ── 1. 真包与声明形状 ───────────────────────────────────────────────────────
 
-test("1.2 真包：plugin.id=bench、两句只读 GET + 内核代理路由都在 /bench/*、activate 就位", async () => {
+test("1.2 真包：plugin.id=bench、只读 GET + 工作台 + 内核代理路由都在 /bench/*、activate 就位", async () => {
   assert.equal(ENTRY.plugin.id, "bench");
   assert.deepEqual(
     ENTRY.plugin.routes.map((route) => `${route.method} ${route.path}`),
-    ["GET /bench/status", "GET /bench/assets", "* /bench/kernel/*"],
+    ["GET /bench/status", "GET /bench/assets", "GET /bench/workbench", "* /bench/kernel/*"],
   );
   assert.equal(typeof ENTRY.plugin.activate, "function", "没有 activate 就拿不到 stateDir，台账无处可落");
 
