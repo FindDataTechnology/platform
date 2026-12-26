@@ -1,0 +1,7 @@
+# 故事场景证据声明：us-rbac-acp-chat-enforce.A1
+scenarios:
+  - story: us-rbac-acp-chat-enforce
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/rbac-local-stack.test.mjs && node scripts/rbac-onboarding.mjs check --service acp-chat
+    expect: "RBAC_ONBOARDING_CHECK OK services=1 actions=45 errors=0 warnings=0"
