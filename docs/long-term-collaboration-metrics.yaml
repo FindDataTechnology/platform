@@ -4,7 +4,7 @@
 # 修改口径/分母/窗口/必填维度时：递增 version 与 metric_schema_version，并在 history 记账。
 
 schema: collab-metric-catalog/v1
-version: 4
+version: 5
 metric_schema_version: 1
 updated: 2026-12-26
 blueprint: long-term-collaboration
@@ -61,7 +61,7 @@ metrics:
       - goal_loop_events
       - facet_work_events
       - handoff_verification_samples
-    status: planned
+    status: partial
     guardrail: false
 
   - id: narrative_projection_lag_p95_seconds
@@ -128,7 +128,7 @@ metrics:
     data_sources:
       - context_pack_access_log
       - work_sessions
-    status: planned
+    status: partial
     guardrail: false
 
   - id: context_budget_compliance_rate
@@ -143,7 +143,7 @@ metrics:
     window: rolling_24h
     data_sources:
       - context_pack_access_log
-    status: planned
+    status: available
     guardrail: false
 
   # 3.2 记忆与知识
@@ -331,7 +331,7 @@ metrics:
       - work_narrative_events
       - context_pack
       - standards_catalog
-    status: planned
+    status: available
     guardrail: false
 
   - id: standard_drift_count
@@ -347,7 +347,7 @@ metrics:
     data_sources:
       - standards_catalog
       - reference_scan
-    status: planned
+    status: available
     guardrail: false
 
   - id: standard_revision_lead_time_p95_hours
@@ -674,3 +674,6 @@ history:
   - version: 4
     date: 2026-12-26
     note: O7 facet-collab-metrics 落地指标计算/快照/对比/看板实现（collab-metric-snapshot/1，metric_schema_version 仍为 1）：35 指标按目录口径从真实 PG 源计算，缺数据源显式 null（不伪造 0），分母 0 为 null；observability.html 与 /work-narratives 接入指标面板与口径/缺失/回退展示。未改既有指标公式、分母、窗口或必填维度。
+  - version: 5
+    date: 2026-12-26
+    note: O8 facet-collab-metrics-telemetry 补齐遥测：collab_context_pack_access 访问日志（HTTP JSON/Markdown、CLI、work-session 记录）与标准引用扫描（叙事 metadata、事件 refs/evidence/standard 事件、访问日志 standards）；context_budget_compliance_rate、standard_reference_resolution_rate、standard_drift_count 标 available，context_pack_load_rate 与 north_star_continuation_success_rate 标 partial 并明确代理口径（24h 内同叙事进展事件+可追溯 pack 版本；访问日志缺失仍显式 null）。未改既有指标公式、分母或必填维度，metric_schema_version 保持 1。

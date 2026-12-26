@@ -20,7 +20,7 @@
 # 每条故事保持 status=ready 且暂不挂 change，Goal Loop 扫描即可作为自迭代候选。
 
 schema: product-blueprint/v1
-version: 7
+version: 8
 updated: 2026-12-26
 
 vision: >-
@@ -256,6 +256,29 @@ user_stories:
         when: 调用 /api/collab-metrics 的对比能力并打开 observability.html 或 /work-narratives 指标面板
         then: 返回逐指标 delta/趋势/cohort 元数据并按文档化规则标出回退；未授权或跨租户 cohort 被屏蔽；看板展示趋势、cohort 筛选与 null 缺失标记，接口失败显式报错；测试覆盖分母为 0 与跨租户屏蔽场景
 
+  - id: us-collab-metrics-telemetry
+    title: 长期协作遥测补齐：上下文加载日志、接力成功率与标准引用扫描
+    as_a: r-operator
+    i_want: 每次 context pack 加载（HTTP/Markdown/CLI/work-session）都留下可审计访问记录，指标能基于真实访问日志计算北极星接力成功率、上下文加载率与预算合规率，并能扫描叙事/事件/访问日志中的标准引用解析出生效版本解析率与被取代版本漂移数
+    so_that: 长期协作指标不再因遥测缺口长期为 null，改版与企业 profile 对比能看到真实趋势与退化，标准引用是否仍指向生效版本也可被机器持续核查
+    status: ready
+    roles:
+      - r-operator
+      - r-agent
+      - r-owner
+    links:
+      changes:
+        - facet-collab-metrics-telemetry
+    acceptance:
+      - id: ac-collab-telemetry-access-log
+        given: 一条存在叙事与共享 PostgreSQL 的 context pack 请求（HTTP JSON/Markdown、CLI 或 work-session）
+        when: 加载上下文包并随后以同一租户按窗口读取长期协作指标
+        then: 访问日志写入 collab_context_pack_access（access_id/schema/tenant/narrative/context_pack_version/token_budget/estimated_tokens/trimmed/within_budget/format/source/session_id/task_id/profile/harness/standards/created_at），replay 幂等、跨租户隔离；日志写入失败不阻断 context pack 返回且不伪报成功；context_budget_compliance_rate 基于访问日志产出真实比值，context_pack_load_rate 与 north_star_continuation_success_rate 在日志缺失时仍显式 null 并标注代理口径
+      - id: ac-collab-telemetry-standard-scan
+        given: 窗口内叙事 metadata、work_* 事件 refs/evidence、standard 事件与 context pack 访问日志中引用了标准 id 及生效/旧版本
+        when: 计算 standard_reference_resolution_rate 与 standard_drift_count
+        then: 无版本引用在标准生效时算已解析；显式生效版本或可等价哈希前缀算已解析；指向已知但非 active 的版本计入漂移数；未知标准/未知版本计入未解析；无标准或扫描源缺失时显式 null/缺失原因，不伪造 0 或全解析
+
 history:
   - version: 1
     date: 2026-12-26
@@ -278,3 +301,7 @@ history:
   - version: 7
     date: 2026-12-26
     note: 第七条故事 us-collab-evolution-metrics 挂载 change facet-collab-metrics 并落地实现（collab-metric-snapshot/1 与 collab-metric-comparison/1：35 指标 × 7 族目录校验、必填维度与 cohortKey、窗口解析与缺失显式 null/分母 0 为 null、PG 两表 collab_metric_snapshots 幂等 upsert 与跨 metric_schema_version 保留、collab_metric_comparisons 幂等审计、世代/企业 profile 对比与护栏/新鲜度/决策/北极星/小样本回归判定、跨租户 403 与跨口径默认拒绝、/api/collab-metrics 与 compare/cohorts/catalog、facet collab-metrics CLI、observability 指标面板与 /work-narratives 指标入口）。
+
+  - version: 8
+    date: 2026-12-26
+    note: 第八条故事 us-collab-metrics-telemetry 挂载 change facet-collab-metrics-telemetry 并落地实现（collab-context-access/1 访问日志表与安全记录器、HTTP JSON/Markdown/CLI/work-session 四路接线且失败不阻断、context_pack_access 进入指标数据加载、context_budget_compliance_rate 真实比值、context_pack_load_rate 与 north_star_continuation_success_rate 代理口径、标准引用扫描解析生效版本/哈希前缀/旧版本漂移/未知引用与无源显式缺失）。

@@ -435,3 +435,106 @@ test("profile compare: same tenant+generation; generation compare rejects differ
   assert.equal(allowed.schemaMismatch, true);
   assert.match(allowed.schemaMismatchNote, /口径不同/);
 });
+test("O8 telemetry: context pack access logs drive load/budget/north-star metrics with explicit proxies", () => {
+  const hash = "a".repeat(64);
+  const activeVersion = `sha256:${hash.slice(0, 16)}`;
+  const access = [
+    { accessId: "a1", narrativeId: "n0", contextPackVersion: "pack-1", tokenBudget: 1000, estimatedTokens: 800, trimmed: false, withinBudget: true, sessionId: "s1", taskId: null, standards: [{ id: "std.good", effectiveVersion: activeVersion }], createdAt: NOW - 5 * 3_600_000 },
+    { accessId: "a2", narrativeId: "n1", contextPackVersion: "pack-2", tokenBudget: 100, estimatedTokens: 200, trimmed: true, withinBudget: false, sessionId: "s2", taskId: null, standards: [], createdAt: NOW - 4 * 3_600_000 },
+    { accessId: "a3", narrativeId: "n0", contextPackVersion: "pack-1", tokenBudget: 1000, estimatedTokens: 900, trimmed: false, withinBudget: true, sessionId: "s1", taskId: null, standards: [], createdAt: NOW - 2 * 3_600_000 },
+    { accessId: "a4", narrativeId: "n2", contextPackVersion: "pack-1", tokenBudget: 1000, estimatedTokens: 500, trimmed: false, withinBudget: true, sessionId: "s4", taskId: null, standards: [{ id: "std.good", effectiveVersion: null }], createdAt: NOW - 3_600_000 },
+  ];
+  const events = [
+    { eventId: "ev-follow-n0", narrativeId: "n0", seq: 5, kind: "work_progress", createdAt: NOW - 4 * 3_600_000, occurredAt: NOW - 4 * 3_600_000, meta: { taskId: "s2" }, refs: [] },
+    { eventId: "ev-follow-n1", narrativeId: "n1", seq: 6, kind: "attention_approved", createdAt: NOW - 3 * 3_600_000, occurredAt: NOW - 3 * 3_600_000, meta: {}, refs: [] },
+  ];
+  const snap = snapshot(
+    { profileId: "system-default", profileVersion: "v1" },
+    { contextPackAccess: access, events, workTasks: [{ id: "w-fail", updatedAt: NOW - 3 * 3_600_000 }] },
+  );
+  const rows = byId(snap);
+  const load = rows.context_pack_load_rate;
+  assert.equal(load.value, 0.75);
+  assert.equal(load.numeratorValue, 3);
+  assert.equal(load.denominatorValue, 4);
+  assert.equal(load.sourceCounts.taskSessions, 2); // w-fail + s2(linked via work event)
+  assert.equal(load.sourceCounts.loadedSessions, 3);
+  assert.equal(load.sourceCounts.unlinkedLoads, 2);
+  assert.equal(load.dataQuality.status, "partial");
+
+  const budget = rows.context_budget_compliance_rate;
+  assert.equal(budget.value, 0.75);
+  assert.equal(budget.numeratorValue, 3);
+  assert.equal(budget.denominatorValue, 4);
+  assert.equal(budget.sourceCounts.trimmed, 1);
+  assert.equal(budget.dataQuality.status, "ok");
+
+  const north = rows.north_star_continuation_success_rate;
+  assert.equal(north.numeratorValue, 2);
+  assert.equal(north.denominatorValue, 3);
+  assert.equal(north.value, 0.666667);
+  assert.equal(north.sourceCounts.traceable, 2);
+  assert.equal(north.dataQuality.status, "partial");
+  assert.match(north.dataQuality.note, /24h/);
+});
+
+test("O8 standards scan: resolves effective versions, counts non-active drift and unknown refs", () => {
+  const hash = "a".repeat(64);
+  const oldHash = "b".repeat(64);
+  const activeVersion = `sha256:${hash.slice(0, 16)}`;
+  const oldVersion = `sha256:${oldHash.slice(0, 16)}`;
+  const narratives = [
+    { narrativeId: "n0", status: "active", createdAt: START + 1000, updatedAt: NOW - 1000, metadata: { standards: [{ id: "std.good", version: activeVersion }] } },
+  ];
+  const events = [
+    { eventId: "e1", kind: "standard_reference", createdAt: NOW - 5 * 3_600_000, meta: { standardId: "std.good", version: activeVersion } },
+    { eventId: "e2", kind: "work_progress", createdAt: NOW - 4 * 3_600_000, meta: {}, refs: [`standard:std.good@${activeVersion}`] },
+    { eventId: "e3", kind: "work_progress", createdAt: NOW - 3 * 3_600_000, meta: {}, refs: [`standard:std.good@${oldVersion}`] },
+    { eventId: "e4", kind: "work_progress", createdAt: NOW - 2 * 3_600_000, meta: {}, refs: ["standard:std.missing"] },
+  ];
+  const contextPackAccess = [
+    { accessId: "a1", narrativeId: "n0", standards: [{ id: "std.good", effectiveVersion: activeVersion }], createdAt: NOW - 3_600_000 },
+    { accessId: "a2", narrativeId: "n0", standards: [{ id: "std.good", effectiveVersion: null }], createdAt: NOW - 2 * 3_600_000 },
+  ];
+  const snap = buildMetricSnapshot({
+    catalog,
+    dims: makeDims(),
+    data: makeData({
+      narratives,
+      events,
+      contextPackAccess,
+      standards: [{ id: "std.good", kind: "rule", status: "effective", activeVersion, owner: "owner", appliesTo: ["facet"], updatedAt: NOW - 1000 }],
+      standardVersions: [
+        { standardId: "std.good", version: activeVersion, contentHash: hash, status: "effective", createdAt: START },
+        { standardId: "std.good", version: oldVersion, contentHash: oldHash, status: "superseded", createdAt: START },
+      ],
+    }),
+    now: NOW,
+  });
+  const rows = byId(snap);
+  const rate = rows.standard_reference_resolution_rate;
+  assert.equal(rate.numeratorValue, 5);
+  assert.equal(rate.denominatorValue, 7);
+  assert.equal(rate.value, 0.714286);
+  assert.equal(rate.sourceCounts.narrativeRefs, 1);
+  assert.equal(rate.sourceCounts.eventRefs, 4);
+  assert.equal(rate.sourceCounts.contextPackRefs, 2);
+  const drift = rows.standard_drift_count;
+  assert.equal(drift.value, 1);
+  assert.equal(drift.sourceCounts.drift, 1);
+  assert.equal(drift.sourceCounts.driftSamples[0].standardId, "std.good");
+  assert.match(drift.sourceCounts.driftSamples[0].reason, /non_active_version/);
+});
+
+test("O8: missing access log keeps context metrics null; empty standards scan is explicit", () => {
+  const snap = snapshot({}, { contextPackAccess: undefined, narratives: [], events: [], standards: [], standardVersions: [] });
+  const rows = byId(snap);
+  for (const id of ["north_star_continuation_success_rate", "context_pack_load_rate", "context_budget_compliance_rate"]) {
+    assert.equal(rows[id].value, null);
+    assert.equal(rows[id].dataQuality.status, "missing");
+    assert.equal(rows[id].dataQuality.reason, "context_pack_access_log_unavailable");
+  }
+  assert.equal(rows.standard_reference_resolution_rate.value, null);
+  assert.equal(rows.standard_reference_resolution_rate.dataQuality.reason, "no_standard_references");
+  assert.equal(rows.standard_drift_count.value, 0);
+});

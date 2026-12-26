@@ -24,6 +24,7 @@ import { createCollabStandardsStore } from "../../lib/collab-standards-store.js"
 import { syncWorkNarratives } from "../../lib/work-narrative-projectors.js";
 import { runProjectionTick } from "../../lib/work-narrative-projection-runner.js";
 import { loadNarrativeContext } from "../../lib/work-narrative-context.js";
+import { recordContextPackAccessSafe } from "../../lib/collab-context-access.js";
 import {
   NARRATIVE_DIGEST_KINDS,
   WorkNarrativeError,
@@ -271,6 +272,26 @@ export async function narrativeMain(argv = [], deps = {}) {
         } catch { /* best-effort close */ }
       }
       const format = String(flags.format ?? "json").toLowerCase();
+      try {
+        await recordContextPackAccessSafe(
+          {
+            pack: upload.pack,
+            format: format === "md" || format === "markdown" ? "markdown" : format,
+            source: "cli",
+            actor: flags.actor ?? null,
+            sessionId: flags["session-id"] ?? flags.sessionId ?? null,
+            taskId: flags["task-id"] ?? flags.taskId ?? null,
+            role: flags.role ?? null,
+            harness: flags.harness ?? null,
+            profileId: flags["profile-id"] ?? null,
+            profileVersion: flags["profile-version"] ?? null,
+            tenantId: flags["tenant-id"] ?? null,
+          },
+          { store: deps.contextAccessStore ?? null, env: process.env },
+        );
+      } catch {
+        /* access log is best-effort and never blocks context output */
+      }
       if (format === "md" || format === "markdown") {
         log(upload.markdown);
         return 0;

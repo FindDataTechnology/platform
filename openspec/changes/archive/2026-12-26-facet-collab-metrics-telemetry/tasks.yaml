@@ -1,0 +1,45 @@
+# 机器可读任务计划 —— tasks.md 是人读投影；本轮无 token 不开波次，由 MainAgent 走 Tide 特殊流程自实现自验。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-collab-metrics-telemetry
+    files:
+      - lib/collab-context-access.js
+      - lib/collab-metrics-store.js
+    acceptance:
+      - id: access-pg-green
+        kind: command-succeeds
+        command: TIDE_ALLOW_PG_IN_TESTS=1 node --test test/collab-context-access-pg.test.mjs
+    cls: codeable
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-collab-metrics-telemetry
+    files:
+      - lib/collab-metrics.js
+      - facet/narrative-routes.js
+      - facet/index.js
+      - facet/cli/narrative-commands.mjs
+      - facet/cli/work-session.mjs
+    acceptance:
+      - id: telemetry-metrics-green
+        kind: command-succeeds
+        command: TIDE_ALLOW_PG_IN_TESTS=1 node --test test/collab-metrics-core.test.mjs test/collab-metrics-pg.test.mjs facet/work-narrative-routes.test.mjs test/work-narrative-context-pg.test.mjs
+    cls: codeable
+  - id: "3.1"
+    kind: docs
+    role: tide-implementer
+    change: facet-collab-metrics-telemetry
+    files:
+      - product-blueprints/long-term-collaboration.yaml
+      - docs/long-term-collaboration-metrics.yaml
+      - docs/long-term-collaboration-metrics.md
+      - docs/work-narrative.md
+      - openspec/specs/collab-metrics/spec.md
+      - openspec/specs/work-narrative/spec.md
+    acceptance:
+      - id: blueprint-and-openspec-green
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs product-blueprints/long-term-collaboration.yaml --strict
+    cls: codeable

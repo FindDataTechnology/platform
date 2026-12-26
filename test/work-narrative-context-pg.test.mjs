@@ -393,6 +393,11 @@ test("doubao-acp and doubao-cdp sessions get the same pack, write progress back,
     const narrativeId = `goal:${G_AUTO}`;
     const before = await loadNarrativeContext({ store: narrativeStore, narrativeId, role: "worker", harness: "doubao-acp", tokenBudget: 2000 });
     const results = {};
+    const recordedAccess = [];
+    const contextAccessStore = {
+      async record(rec) { recordedAccess.push(rec); return { recorded: true, accessId: rec.accessId, record: rec }; },
+      async close() {},
+    };
     for (const harness of ["doubao-acp", "doubao-cdp"]) {
       const dir = fs.mkdtempSync(path.join(TMP, `relay-${harness}-`));
       const capture = path.join(dir, "session-new.json");
@@ -411,7 +416,7 @@ test("doubao-acp and doubao-cdp sessions get the same pack, write progress back,
           allowed_harnesses: [],
         },
       };
-      const openSession = (tk) => openWorkHarnessSession(tk, { env, cwd: dir, narrativeStore, role: "worker" });
+      const openSession = (tk) => openWorkHarnessSession(tk, { env, cwd: dir, narrativeStore, role: "worker", contextAccessStore });
       const executor = createSessionHarnessExecutor({ openSession, name: harness });
       const draft = await executor.execute(task);
       assert.equal(draft.success, true, draft.error || "executor should succeed");
@@ -451,6 +456,16 @@ test("doubao-acp and doubao-cdp sessions get the same pack, write progress back,
       assert.deepEqual(after.pack.evidenceEventIds, before.pack.evidenceEventIds);
       results[harness] = { ref: draft.facts.narrativeContext, afterPack: after.pack };
       fs.rmSync(dir, { recursive: true, force: true });
+    }
+    assert.equal(recordedAccess.length, 2, "each harness session logs one work_session context pack access");
+    assert.deepEqual(recordedAccess.map((r) => r.taskId).sort(), ["relay-doubao-acp", "relay-doubao-cdp"]);
+    for (const rec of recordedAccess) {
+      assert.equal(rec.source, "work_session");
+      assert.equal(rec.format, "injected");
+      assert.equal(rec.narrativeId, narrativeId);
+      assert.equal(rec.role, "worker");
+      assert.equal(rec.tenantId, "default");
+      assert.ok(rec.contextPackVersion);
     }
     // Both harnesses reported the same goal / next actions / decision citations.
     assert.equal(results["doubao-acp"].afterPack.objective, results["doubao-cdp"].afterPack.objective);

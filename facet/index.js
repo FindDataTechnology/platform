@@ -85,6 +85,7 @@ import { registerDashboardRoutes } from "./dashboard-routes.js";
 import { registerCapabilityRoutes } from "./capability-routes.js";
 import { registerGoalRoutes } from "./goal-routes.js";
 import { registerWorkNarrativeRoutes } from "./narrative-routes.js";
+import { createCollabContextAccessStore } from "../lib/collab-context-access.js";
 import { registerCollabStandardsRoutes } from "./collab-standards-routes.js";
 import { registerCollabAttentionRoutes } from "./collab-attention-routes.js";
 import { registerCollabProfilesRoutes } from "./collab-profiles-routes.js";
@@ -393,7 +394,10 @@ registerMypacksRoutes(app, { resolveUser });
 registerDashboardRoutes(app, { resolveUser });
 registerCapabilityRoutes(app, { resolveUser });
 registerGoalRoutes(app, { resolveUser });
-registerWorkNarrativeRoutes(app, { resolveUser });
+registerWorkNarrativeRoutes(app, {
+  resolveUser,
+  createContextAccessStore: () => createCollabContextAccessStore({ env: process.env }),
+});
 registerCollabStandardsRoutes(app, { resolveUser });
 registerCollabAttentionRoutes(app, { resolveUser });
 registerCollabProfilesRoutes(app, { resolveUser });

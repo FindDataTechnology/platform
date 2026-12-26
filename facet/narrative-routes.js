@@ -28,6 +28,7 @@ import { profileDescriptorMeta, systemDefaultResolvedProfile } from "../lib/coll
 import { syncWorkNarratives } from "../lib/work-narrative-projectors.js";
 import { runProjectionTick } from "../lib/work-narrative-projection-runner.js";
 import { loadNarrativeContext } from "../lib/work-narrative-context.js";
+import { recordContextPackAccessSafe } from "../lib/collab-context-access.js";
 import { resolveNarrativeProjectionConfig } from "./narrative-projection-schedule.js";
 
 export const WORK_NARRATIVE_API_SCHEMA = "work-narrative-api/1";
@@ -103,6 +104,7 @@ export function registerWorkNarrativeRoutes(
     createProfilesStore = () => createCollabProfilesStore({ env: process.env }),
     createMemoryStore = null,
     createMemoryAdapters = null,
+    createContextAccessStore = null,
     syncFn = syncWorkNarratives,
     env = process.env,
     now = () => Date.now(),
@@ -490,6 +492,42 @@ export function registerWorkNarrativeRoutes(
           } catch { /* best-effort close */ }
         }
       });
+      let contextAccess = null;
+      if (typeof createContextAccessStore === "function") {
+        let accessStore = null;
+        try {
+          accessStore = createContextAccessStore();
+          if (accessStore) {
+            const query = req.query ?? {};
+            const headers = req.headers ?? {};
+            const saved = await recordContextPackAccessSafe(
+              {
+                pack: payload.pack,
+                format: format === "md" || format === "markdown" ? "markdown" : "json",
+                source: "http",
+                actor: user.email ?? user.id ?? null,
+                sessionId: query.sessionId ?? query.session_id ?? headers["x-facet-session-id"] ?? headers["x-session-id"] ?? null,
+                taskId: query.taskId ?? query.task_id ?? headers["x-facet-task-id"] ?? null,
+                tenantId: resolvedProfile.tenantId ?? query.tenantId ?? query.tenant_id ?? null,
+                role: query.role ?? null,
+                harness: query.harness ?? null,
+                profileId: resolvedProfile.profileId,
+                profileVersion: resolvedProfile.profileVersion,
+              },
+              { store: accessStore, env },
+            );
+            if (saved?.recorded) contextAccess = { recorded: true, accessId: saved.accessId };
+          }
+        } catch {
+          /* access accounting is best-effort and never blocks context loading */
+        } finally {
+          try {
+            await accessStore?.close?.();
+          } catch {
+            /* best-effort close */
+          }
+        }
+      }
       if (format === "md" || format === "markdown") {
         res.setHeader("Content-Type", "text/markdown; charset=utf-8");
         res.setHeader("Content-Disposition", `inline; filename="narrative-context-${narrativeId.replace(/[^A-Za-z0-9._-]+/g, "_")}.md"`);
@@ -502,6 +540,7 @@ export function registerWorkNarrativeRoutes(
         context: payload.pack,
         markdown: payload.markdown,
         profile: profileDescriptorMeta(resolvedProfile),
+        ...(contextAccess ? { contextAccess } : {}),
         ...(payload.memoryAudit ? { memoryAudit: payload.memoryAudit } : {}),
       });
     } catch (err) {

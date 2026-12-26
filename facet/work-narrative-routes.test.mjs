@@ -407,3 +407,77 @@ test("POST /api/work-narratives/sync routes failures through the projection runn
   assert.equal(finished[0].retryCount, 1);
   assert.ok(finished[0].nextRetryAt > NOW);
 });
+
+test("O8: GET context records context pack access (JSON + Markdown) and never fails when logging breaks", async () => {
+  const fx = makeFixture();
+  const narrative = { ...fx.narrative, objective: "记录上下文加载", lastSeq: 2 };
+  const recorded = [];
+  let closes = 0;
+  const accessStore = {
+    async record(rec) { recorded.push(rec); return { recorded: true, duplicate: false, accessId: rec.accessId, record: rec }; },
+    async close() { closes += 1; },
+  };
+  const app = makeApp();
+  registerWorkNarrativeRoutes(app, {
+    resolveUser: () => ({ email: "owner@local", id: "u-1" }),
+    createStore: () => ({
+      async getNarrative(id) { return id === narrative.narrativeId ? narrative : null; },
+      async listEvents() { return fx.events; },
+      async close() {},
+    }),
+    createContextAccessStore: () => accessStore,
+    now: () => NOW,
+    env: {},
+  });
+  const q = { role: "worker", harness: "doubao-acp", tokenBudget: "1500", tenantId: "t1" };
+  const res = await app.call("GET", "/api/work-narratives/:id/context", {
+    params: { id: "goal:g1" },
+    query: { ...q, sessionId: "sess-9", taskId: "task-7" },
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(recorded.length, 1);
+  assert.equal(closes, 1);
+  assert.equal(res.body.contextAccess.recorded, true);
+  assert.equal(res.body.contextAccess.accessId, recorded[0].accessId);
+  assert.equal(recorded[0].tenantId, "t1");
+  assert.equal(recorded[0].narrativeId, "goal:g1");
+  assert.equal(recorded[0].format, "json");
+  assert.equal(recorded[0].source, "http");
+  assert.equal(recorded[0].actor, "owner@local");
+  assert.equal(recorded[0].sessionId, "sess-9");
+  assert.equal(recorded[0].taskId, "task-7");
+  assert.equal(recorded[0].role, "worker");
+  assert.equal(recorded[0].harness, "doubao-acp");
+  assert.equal(recorded[0].tokenBudget, 1500);
+  assert.equal(recorded[0].withinBudget, res.body.context.budget.estimatedTokens <= 1500);
+  assert.ok(recorded[0].contextPackVersion);
+
+  const md = await app.call("GET", "/api/work-narratives/:id/context", {
+    params: { id: "goal:g1" },
+    query: { ...q, format: "md", "x-facet-session-id": "ignored-via-query" },
+    headers: { "x-facet-session-id": "sess-md" },
+  });
+  assert.equal(md.statusCode, 200);
+  assert.equal(recorded.length, 2);
+  assert.equal(recorded[1].format, "markdown");
+  assert.equal(recorded[1].sessionId, "sess-md");
+  assert.equal(closes, 2);
+
+  // Failing access store never blocks context loading and is not exposed as success.
+  const appFail = makeApp();
+  registerWorkNarrativeRoutes(appFail, {
+    resolveUser: () => ({ email: "owner@local" }),
+    createStore: () => ({
+      async getNarrative(id) { return id === narrative.narrativeId ? narrative : null; },
+      async listEvents() { return fx.events; },
+      async close() {},
+    }),
+    createContextAccessStore: () => ({ async record() { throw new Error("pg down"); }, async close() {} }),
+    now: () => NOW,
+    env: {},
+  });
+  const failedLog = await appFail.call("GET", "/api/work-narratives/:id/context", { params: { id: "goal:g1" }, query: q });
+  assert.equal(failedLog.statusCode, 200);
+  assert.equal(failedLog.body.ok, true);
+  assert.equal(failedLog.body.contextAccess, undefined);
+});
