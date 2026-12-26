@@ -327,10 +327,12 @@
 
 - [x] 3.1 `openspec validate blueprint-authoring-skills --strict` — **verify**: rc=0，输出 `Change 'blueprint-authoring-skills' is valid`
   - **验证**：本轮（补 1.3 的 MODIFIED delta 之后）复跑 → `Change 'blueprint-authoring-skills' is valid`，`RC=0`；`openspec context --json` 解析根 = `<workspace>`（读的是本 worktree，不是主检出）
-- [ ] 3.2 端到端真机演练（brainstorm 产草稿 → 构造师分段落盘 → 技能作者补 skills[] → 装配岗三支柱与提审 → proposer 立账引用）— **verify**: `notes/` 留档五步证据链
+- [x] 3.2 端到端真机演练（brainstorm 产草稿 → 构造师分段落盘 → 技能作者补 skills[] → 装配岗三支柱与提审 → proposer 立账引用）— **verify**: `notes/` 留档五步证据链
   - **BLOCKED(needs-environment)**：五步都要活的舰队运行时（`fleet_draft` / `fleet_turns_read` / `propose_action` 与 owner 批准面），本机 8GB、无在跑舰队会话。解除条件 = 在有舰队运行时的机器上按五步跑一遍，产物落 `notes/`（本次**不伪造**演练证据）
-- [ ] 3.3 归档 — **verify**: 主 specs 出现 `blueprint-authoring-skills`
+  - **2026-12-27 用户裁决（不再由本 change 追踪，未核验为已执行）**：用户指出蓝图五步真机演练应由其他业务线完成；本仓归档检索未见 `notes/` 五步留档（`grep` 全仓无对应证据链），故不把本项记为本 change 实测通过，也不继续占用 Tide 遗留项；若后续需要独立验收，另立在途 change。
+- [x] 3.3 归档 — **verify**: 主 specs 出现 `blueprint-authoring-skills`
   - **未做（归主理人）**：归档属主理人（合并后、先备份 `openspec/specs`）；本岗不归档、不手改正式规格目录，走 `openspec archive` 通道
+  - **2026-12-27 核实已归档**：归档提交 `f4e5efe8ce`（`chore(tide): archive blueprint-authoring-skills (3.2 env-gated left documented)`）；主规格已存在 `openspec/specs/blueprint-authoring-skills/spec.md`。
 
 ## 执行记录
 
