@@ -136,6 +136,56 @@ assert.equal(degraded.metrics[0].status, "fail");
 assert.equal(degraded.upstream.ok, false);
 console.log("ok 2 degraded upstream/probe never fakes green");
 
+// Opt-in derived operability evaluation (no domain-owned ops upstream yet):
+// facts FACET can observe (probes + declared capabilities) are reported as an
+// explicitly labelled derived snapshot and checked for pass/fail.
+const derived = await buildSolutionOps({
+  domainId: "bench",
+  packRows,
+  config: {
+    deriveEvaluation: true,
+    probes: [
+      { id: "entry", label: "入口", url: `${upBase}/health`, expectStatus: 200 },
+      { id: "mcp", label: "MCP", url: `${upBase}/mcp`, expectStatus: [401, 405] },
+    ],
+  },
+  now: Date.parse("2026-12-26T02:00:00Z"),
+});
+assert.equal(derived.evaluation.available, true);
+assert.equal(derived.evaluation.source, "derived:operability");
+assert.equal(derived.evaluation.status, "pass");
+assert.equal(derived.evaluation.checks.length, 4);
+assert.equal(derived.monitoring.available, true);
+assert.equal(derived.monitoring.status, "pass");
+assert.equal(derived.metrics.find((m) => m.id === "toolkits_total").value, 1);
+assert.equal(derived.metrics.find((m) => m.id === "dashboards_total").value, 1);
+assert.equal(derived.metrics.find((m) => m.id === "evaluation_checks_passed").value, "4/4");
+assert.equal(derived.upstream.derived, true);
+assert.equal(derived.upstream.ok, true);
+console.log("ok 2b deriveEvaluation reports explicit operability checks + metrics");
+
+const derivedFail = await buildSolutionOps({
+  domainId: "empty",
+  packRows: [],
+  config: { deriveEvaluation: true },
+});
+assert.equal(derivedFail.evaluation.available, true);
+assert.equal(derivedFail.evaluation.source, "derived:operability");
+assert.equal(derivedFail.evaluation.status, "fail");
+assert.equal(derivedFail.evaluation.checks.length, 3);
+assert.equal(derivedFail.metrics.find((m) => m.id === "evaluation_checks_passed").value, "0/3");
+console.log("ok 2c derived evaluation stays honest red when capabilities are missing");
+
+const notDerived = await buildSolutionOps({
+  domainId: "no-derive",
+  packRows,
+  config: { probes: [{ id: "entry", label: "入口", url: `${upBase}/health`, expectStatus: 200 }] },
+});
+assert.equal(notDerived.evaluation.available, false);
+assert.equal(notDerived.evaluation.reason, "no_ops_url_configured");
+assert.equal(notDerived.upstream, null);
+console.log("ok 2d without deriveEvaluation the legacy unavailable reading is unchanged");
+
 // Route arm: runtime-mounted DOMAINS_CATALOG_FILE + SOLUTION_OPS_FILE, public + CORS.
 const catalogFile = path.join(tmp, "domains.json");
 const opsFile = path.join(tmp, "solution-ops.json");
