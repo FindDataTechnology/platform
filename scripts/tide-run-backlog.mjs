@@ -183,7 +183,7 @@ import { DEFAULT_MIN_N, harnessHealthOf, busyTimeoutRateFromEnv } from "../lib/h
 // the ledger face so `tide env-round --tails` can answer "what is still owed?"
 // without reading a closed run's log (tide-env-gated-round 2.1).
 import { exportEnvGatedTails, envTailsStorePath } from "./tide-env-round.mjs";
-import { buildTidePrompt, parseReposSpec, planCrossRepoChildren } from "../server/tide-task-card.js";
+import { parseReposSpec, planCrossRepoChildren } from "../server/tide-task-card.js";
 import { buildLintProbe, evaluateCrossRepoPairing } from "../server/tide-gate.js";
 import { buildCiNotApplicableProbe, NO_CI_PREDICATE_REASON } from "../server/tide-gate-probes.js";
 // 交付提交（tide-worker-commit-discipline）：过滤用 gate 的同一把尺子，卡片
