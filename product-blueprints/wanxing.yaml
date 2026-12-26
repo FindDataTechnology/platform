@@ -13,7 +13,7 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 11
+version: 12
 updated: 2026-12-26
 
 vision: >-
@@ -447,7 +447,130 @@ user_stories:
       changes:
         - wanxing-ai-native-cloud-infra
 
+  - id: us-wx-alert-webhooks
+    title: 告警通知 Webhook 与投递留痕
+    as_a: 平台运营 / 值班负责人
+    i_want: 把预算告警与被管基础设施退化订阅成带 HMAC 签名的 Webhook，并在控制台管理、测试和查看每次投递
+    so_that: 不用盯着控制台也能收到告警，重复告警被冷却去重，升级告警不被吞掉，每次投递都能追溯
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-aw-1
+        given: 已创建订阅预算与被管基础设施事件的 Webhook
+        when: 预算从 warning 升级到 exceeded，或被管对象从 healthy 变为 unhealthy、再变为 unreachable，或同一告警在冷却期内再次出现
+        then: 每次投递带 x-wanxing-event / x-wanxing-delivery / x-wanxing-timestamp / x-wanxing-signature（sha256=HMAC-SHA256 原始请求体）；升级为不同 alert_key 立即投递不被冷却吞掉，同一 alert_key 冷却期内跳过；health/unknown/no_data 不告警；每次尝试（含失败与 test）落投递记录并更新 last_attempt_at/last_status/last_error
+      - id: acc-wx-aw-2
+        given: 运营在控制台 #/console/ops 的告警 Webhook 面板
+        when: 创建、查看列表、发送测试、手动触发扫描或删除 Webhook
+        then: 创建返回 201 且 secret（whsec_…）仅此一次，列表/详情不泄漏 secret；非法输入 400 INVALID_ALERT_WEBHOOK；测试投递绕过冷却与事件过滤并落投递日志，返回 200 与 delivery 状态；删除后历史投递日志保留；能力关闭时返回 501 CAPABILITY_NOT_AVAILABLE；60s 定时扫描与启动后首轮扫描自动运行
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-runtime-audit
+    title: 全局运行审计读面
+    as_a: 平台运营 / 合规审计者
+    i_want: 跨全部 workload 一次读出生命周期审计事件并按 workload、动作与时间窗过滤
+    so_that: 谁在什么时候对哪个服务做了什么变更可以集中核对，而不必逐个 workload 翻事件
+    status: ready
+    roles: [r-operator]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-ra-1
+        given: 多个 workload 已发生声明、预算、版本、凭据等生命周期事件
+        when: 请求 GET /api/fleet/v1/audit（可带 limit/workload_id/action/since/until）
+        then: 返回 contract=wanxing-runtime.v1、generated_at、filters、total、shown 与按 at DESC,id DESC 排序的 events（跨 workload）；limit 默认 50 最大 500；since/until 支持 epoch ms 或 ISO-8601，非法或 since>until 返回 400 INVALID_QUERY；契约/文档同步说明审计只覆盖 workload 级事件
+      - id: acc-wx-ra-2
+        given: 运营在控制台 #/console/ops 或经 console gate 读取审计
+        when: 打开 OpsView 审计面板或调用 GET /api/fleet/v1/audit
+        then: 控制台门禁未登录 401，登录后原样保留查询参数转发 observer；OpsView 展示最近审计事件并可刷新；workloads 能力关闭时 501 CAPABILITY_NOT_AVAILABLE
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-managed-infra-remove
+    title: 被管基础设施移除纳管
+    as_a: 被管基础设施主人 / 平台运营
+    i_want: 在控制台把不再纳管的被管对象从萬星侧移除，只删萬星里的声明与最近读数
+    so_that: 纳管清单保持准确，同时明确不动对象本身及其归属（契约纳管不夺产权）
+    status: ready
+    roles: [r-infra-owner, r-operator]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-mir-1
+        given: 一个已登记且可能已有读数的被管对象
+        when: 请求 DELETE /api/fleet/v1/managed-infra/:id
+        then: 返回 200 与 removed=true、id、object（含 id/kind/display_name/owner）；快照与看板 summary 计数相应减少，该对象声明与最近读数一并删除，但萬星不删除或修改对象本身及其归属；重复移除或未知 id 返回 404 MANAGED_INFRA_NOT_FOUND；契约 managed-infra.v1.json 增 removalResponse 并说明边界
+      - id: acc-wx-mir-2
+        given: 运营在控制台 #/console/ops 的「被管基础设施」面板
+        when: 点击某个对象的「移除纳管」
+        then: 请求经 console gate 以 DELETE 转发 observer 并归属 console 操作者（忽略客户端伪造 actor）；移除成功后面板刷新被管对象、看板与审计读面；未登录 401
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-tenant-quota-console
+    title: 租户配额控制台管理
+    as_a: 平台运营
+    i_want: 在控制台按租户设置并发租约上限与每分钟调用上限，而不必手工调用 observer API
+    so_that: 租户配额能在运营可见面直接调整并真实生效，操作带操作者归属
+    status: ready
+    roles: [r-operator]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-tqc-1
+        given: 运营在 OpsView 租户配额表单填写租户与正整数配额（并发上限/每分钟上限至少一项）
+        when: 保存配额
+        then: 控制台门禁以 PUT 转发到 observer /api/fleet/v1/tenants/:tenant/quota 并携带 x-wanxing-actor（归属 console 操作者）；observer 返回 configured 配额与 updated_by；非法输入 400 INVALID_QUOTA；保存后的配额对后续租约/入口调用真实生效
+      - id: acc-wx-tqc-2
+        given: 未登录用户或已登录运营访问租户配额入口
+        when: 调用控制台租户配额写接口或打开 OpsView
+        then: 未登录 401；登录后 OpsView 展示每个租户当前配置的并发/速率配额，保存成功/失败有明确提示；console gate 仍只转发不替代 observer 校验
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
 history:
+  - version: 12
+    date: 2026-12-26
+    note: >-
+      Runtime Plane v9（告警通知 Webhook + 全局运行审计 + 被管基础设施移除纳管 + 租户配额控制台管理）上线并生产实测，
+      新增 4 条故事并直接 ready：us-wx-alert-webhooks、us-wx-runtime-audit、us-wx-managed-infra-remove、
+      us-wx-tenant-quota-console。告警 Webhook：POST/GET/DELETE /api/fleet/v1/alert-webhooks（secret 仅创建时
+      返回一次，列表不泄漏）、POST .../dispatch、POST .../:id/test、GET /alert-deliveries；订阅 budget 与
+      managed_infra 事件，x-wanxing-signature 为 sha256=HMAC-SHA256 原始请求体，按 (webhook, alert_key) 冷却去重，
+      升级（warning→exceeded、unhealthy→unreachable）换键立即投递，每次尝试落投递记录并更新 last_attempt_at/
+      last_status/last_error，60s 定时扫描 + 启动首轮，能力开关 alert_webhooks。全局审计：GET /api/fleet/v1/audit
+      跨 workload 生命周期事件（at DESC, id DESC），limit 默认 50 最大 500，workload_id/action/since/until 过滤，
+      非法 400 INVALID_QUERY，明确只覆盖 workload 级事件（租户配额是租户级配置不写入）。被管基础设施移除：
+      DELETE /api/fleet/v1/managed-infra/:id 只删萬星侧声明与最近读数，不动对象及归属，重复/未知 404
+      MANAGED_INFRA_NOT_FOUND，契约 managed-infra.v1.json 增 removalResponse。租户配额控制台：
+      POST /api/wanxing/v1/console/tenants/:tenant/quota 以 PUT 转发 observer 并归属 console actor，非法
+      400 INVALID_QUOTA；OpsView 新增租户配额表单、告警 Webhook 面板、投递记录、审计面板与「移除纳管」按钮。
+      契约 wanxing-runtime.v1.json（新端点/错误码/字段/顶层 alerts 段）、docs/runtime-plane.md §2.8 与
+      docs/managed-infra-plane.md 同步；SQLite/PG 幂等新增 runtime_alert_webhooks/runtime_alert_deliveries 表与
+      idx_runtime_workload_events_at 索引。生产实证（fd-wanxing@da2a064；images run 51932383154 绿；observer
+      digest 9a55721fbac4、facade c3af4db82865、web dc6605e0737e；部署仓 c1afad34，gitee mirror run 51932763755
+      成功；三镜像 sha-da2a064 rollout 1/1、1/1、2/2）：存量 facet-runtime/fd-mcp-gateway 仍 online、
+      managed-infra 5 个对象不变、升级前 audit 123 条；wx-v9-my49m5ie 经 console gate 声明 $0.002/次，console
+      写租户配额 tenant-v9-my49m5ie 为并发 1/每分钟 2（updated_by=console、source=configured），两次入口 200、
+      第三次 429 TENANT_RATE_LIMITED，spent=$0.004（宽预算 $0.02 alert 20% 时 warning，收紧为 $0.004 alert 50%
+      后 exceeded）；console 创建 alert webhook 返回 201 且 secret 仅一次，dispatch evaluated=1/attempted=1/
+      failed=1（测试 URL 127.0.0.1:9 从集群内不可达，失败落痕 last_status=failed/error=fetch failed），立即再
+      dispatch attempted=0/skipped=1（冷却），test 返回 200 且 delivery status=failed 并落投递日志，投递记录含
+      budget exceeded 与 test 两条；被管对象 wx-v9-infra-my49m5ie 探测为 unreachable 后 dispatch 投递
+      managed_infra 告警（attempted=1、skipped=1），console「移除纳管」200 removed=true（owner 原样返回），
+      summary 6→5 且存量 5 对象不受影响，重复移除 404 MANAGED_INFRA_NOT_FOUND；审计按 workload 过滤得
+      budget_set×2 + declared 且 actor=console；删除 webhook 200 后投递日志仍保留 3 条；公开站
+      assets/index-DUnlQe0s.js 与 assets/ConsoleView-qw86FlWK.js 200 且含 alert-webhooks-panel、
+      alert-webhook-form、alert-deliveries-list、audit-panel、tenant-quota-panel、managed-infra-remove-、
+      移除纳管、保存租户配额、告警 Webhook；smoke workload 已 retire（首次脚本尝试的 wx-v9-my49kleu/
+      my49l9ar/my49lmpe 也已 retire，最终 webhooks 0 条、budget-alerts 0、managed-infra 5、online 2/retired 29）。
+      测试：根 npm test 611 tests / 608 pass / 0 fail / 3 skipped；web 178/178 + build 通过；test-runtime-v9 3/3、
+      test-wanxing-console 21/21；PG pre-v9 旧库（运行时删两张 v9 表与索引）启动自动补表并端到端 smoke 通过
+      （deliveries 3、audit_total 2、签名校验、冷却/升级、managed-infra unhealthy 告警与移除、租户配额 PUT）。
+      详见 change tasks.md 4.17–4.18。
   - version: 11
     date: 2026-12-26
     note: >-
