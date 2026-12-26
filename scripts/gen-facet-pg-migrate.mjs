@@ -108,6 +108,8 @@ function main() {
     "-- browser_contexts / clusters / task_flows.",
     "-- ─────────────────────────────────────────────────────────────────────",
     "",
+    ...new Set(Object.values(SOURCES).map((src) => `CREATE SCHEMA IF NOT EXISTS ${quoteIdent(src.schema)};`)),
+    "",
   ];
 
   const body = [];
