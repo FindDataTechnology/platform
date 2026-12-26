@@ -113,6 +113,7 @@ import { createGatewayCatalogSource } from "./gateway-catalog.js";
 import { readJsonOr } from "../packages/facet-runtime/src/index.js";
 import * as db from "../db.js";
 import { ensurePlatformPgReady } from "../lib/platform-pg-bootstrap.js";
+import { createBenchKernelSupervisor } from "../lib/bench-kernel-supervisor.js";
 
 const PORT = Number(process.env.PORT || 8080);
 // The port the socket ACTUALLY holds (filled in onListening). PORT=0 means
@@ -194,6 +195,13 @@ const localPosture = localIdentityPosture({ loginEnabled: logtoAuth !== null, ho
 // with an actionable message before opening any store; test fixtures can set
 // PLATFORM_ALLOW_SQLITE_TESTS=1 / NODE_TEST_CONTEXT.
 await ensurePlatformPgReady({ env: process.env });
+
+// 2026-12-26: optional local zhiyantai kernel lifecycle. With BENCH_KERNEL_CMD
+// set (and no explicit BENCH_KERNEL_URL), FACET spawns uvicorn under its own
+// trust secret and stops it on SIGTERM/SIGINT; the bench pack proxy uses the
+// injected BENCH_KERNEL_URL/BENCH_KERNEL_SECRET. No config = no-op.
+const benchKernel = createBenchKernelSupervisor();
+await benchKernel.start();
 
 // `/api/mypacks`, `/api/dashboards` and `/api/toolkits` read `installed_packs`
 // through db.js. The cell process initializes this database in server.js; the
@@ -1205,6 +1213,11 @@ async function shutdown(signal) {
   console.log(`[facet] ${signal}: stopping`);
   plazaExport.stop();
   narrativeProjection.stop();
+  try {
+    await benchKernel.stop();
+  } catch {
+    /* kernel shutdown must not block the exit either */
+  }
   try {
     await pluginHost.close();
   } catch {
