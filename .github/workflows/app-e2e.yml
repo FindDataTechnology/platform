@@ -478,8 +478,17 @@ jobs:
     # workflow) must stay explicitly excluded here.
     if: github.event_name == 'workflow_dispatch'
     needs: gates
-    runs-on: macos-latest
-    timeout-minutes: 60
+    # macOS arm64 capacity crunch: since 2026-11 GitHub-hosted macos-latest
+    # (macOS 26 arm64) and macos-15 jobs sit in the shared queue and get
+    # cancelled after ~15m without a runner (community #211885). Intel is a
+    # separate pool; macos-26-intel carries the same Xcode 26.6 default as
+    # macos-latest, so the simulator build recipe is unchanged. Revisit once
+    # GitHub adds Mac capacity (staff estimate: Jan-Feb 2027).
+    # Intel is slower than arm64: measured 2026-12-26, prebuild+pods+Xcode took
+    # 46m (21:51→21:37 build succeeded), simulator boot/install 7m, leaving no
+    # room in the old 60m budget. 100m covers the ~65m lane with headroom.
+    runs-on: macos-26-intel
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

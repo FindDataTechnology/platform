@@ -66,11 +66,12 @@ test("memory URL: FACET_MEMORY_MCP_URL / YONGYI_URL override, /mcp suffix normal
   assert.equal(memoryUrlForEnv({ YONGYI_URL: "http://x", FACET_MEMORY_MCP_URL: "http://y/mcp" }), "http://y/mcp", "explicit facet env wins");
 });
 
-test("library row: native stdio with absolute node + script path, PLATFORM_DATA_DIR/LIBRARY_* passed through", () => {
+test("library row: native stdio with absolute node + script path, PLATFORM_DATA_DIR/PG/LIBRARY_* passed through", () => {
   const env = {
     YONGYI_TOKEN_CLAUDE_CODE: "tok-role-1",
     FACET_LIBRARY_MCP_SCRIPT: SCRIPT,
     PLATFORM_DATA_DIR: "/Users/u/.facet/data", // absolute-ok: fixture literal, never resolved
+    PLATFORM_PG_URI: "postgresql://platform@127.0.0.1:5432/platform",
     LIBRARY_PROJECT_ID: "proj-1",
     LIBRARY_COLLECTIONS: "c1,c2",
     LIBRARY_BOUND: " ",
@@ -85,6 +86,7 @@ test("library row: native stdio with absolute node + script path, PLATFORM_DATA_
     args: [SCRIPT],
     env: [
       { name: "PLATFORM_DATA_DIR", value: "/Users/u/.facet/data" }, // absolute-ok: fixture literal, never resolved
+      { name: "PLATFORM_PG_URI", value: "postgresql://platform@127.0.0.1:5432/platform" },
       { name: "LIBRARY_PROJECT_ID", value: "proj-1" },
       { name: "LIBRARY_COLLECTIONS", value: "c1,c2" },
     ],

@@ -13,7 +13,7 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 19
+version: 22
 updated: 2026-12-27
 
 vision: >-
@@ -972,7 +972,305 @@ user_stories:
       changes:
         - wanxing-ai-native-cloud-infra
 
+  - id: us-wx-sla-target-adjust
+    title: SLA 目标在线调整
+    as_a: 平台运营
+    i_want: 在线上直接调整工作负载的 SLA 目标而不必重新声明或重启
+    so_that: SLA 判定、违约告警与灰度自动回滚阈值能随业务承诺立即变化，并留下可审计记录
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-sta-1
+        given: 存在未退役的 online 工作负载及其当前 sla_target
+        when: 调用 POST /api/fleet/v1/workloads/:id/sla-target（console 转发 POST /api/wanxing/v1/console/workloads/:id/sla-target）并携带 sla_target 与可选 reason
+        then: body 仅允许 sla_target（必填，(0,1] 数字或 null 清除）与 reason（可选单行 <=500），否则 400 INVALID_SLA_TARGET 及 details；未知 workload 404 WORKLOAD_NOT_FOUND、已退役 409 WORKLOAD_RETIRED；同值 200 changed=false 不写审计；变化 200 changed=true 更新 workload.sla_target 并写审计 sla_target_updated（reason 含旧值/新值/操作原因，actor 归属操作者，console 归属 console）；契约 workload_sla_target 段与 error_codes 及 docs/runtime-plane.md §2.16 同步
+      - id: acc-wx-sta-2
+        given: 工作负载已被在线调整 sla_target 或已清除 sla_target
+        when: 读取 alertSignals、GET /api/fleet/v1/workloads/:id/sla 与执行告警 dispatch / 灰度评估
+        then: alertSignals 与 sla_window.target 立即反映新值；sla_breach 立即按新目标判定（可用率 0.5 时目标 0.6 违约、降到 0.4 不再违约），清除为 null 后不再产生 sla_breach；ops 视图 workload SLA 表单（workload-sla-form-*、-value-*、-reason-*、-save-*、-clear-*）提供「SLA 目标在线调整」「保存 SLA 目标」「清除 SLA 目标」与 sla_target_updated / INVALID_SLA_TARGET 提示
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-lease-admin-reclaim
+    title: 租约管理员强制回收
+    as_a: 平台运营 / 值班负责人
+    i_want: 对卡住不发心跳的活跃租约执行管理员强制回收
+    so_that: 被占用的并发与配额立即释放，同时保留租约持有者与回收原因的审计证据
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-lar-1
+        given: 存在状态为 active 的租约
+        when: 调用 POST /api/fleet/v1/leases/:id/reclaim（console 转发 POST /api/wanxing/v1/console/leases/:id/reclaim）并携带可选 reason
+        then: body 仅允许 reason（可选单行 <=200），否则 400 INVALID_LEASE_RECLAIM 及 details；未知租约 404 LEASE_NOT_FOUND、非 active 409 LEASE_NOT_ACTIVE（error.lease 回显当前状态）；active 租约转为 reclaimed 并写入 reclaimed_at/released_at，写 workload 审计 lease_reclaimed（含 lease_id/holder/tenant/reason，actor 归属操作者/console）；LEASE_STATUSES 扩为 active|released|expired|reclaimed，runtimeLeaseCounts 增加 reclaimed 且 total=active+released+expired+reclaimed；GET /api/fleet/v1/leases 支持 status=reclaimed；契约 lease_control/status/error_codes 与 docs/runtime-plane.md §2.16 同步
+      - id: acc-wx-lar-2
+        given: 工作负载设置了 max_concurrent_leases=1 且唯一租约被管理员强制回收
+        when: 回收后再次申请租约、重复回收或读取租约列表/OpsView
+        then: 并发额度立即释放，新租约申请 201 成功且不再 429 WORKLOAD_QUOTA_EXCEEDED；重复回收返回 409 LEASE_NOT_ACTIVE，已释放/已过期租约同样 409；OpsView 活跃租约管理面板（runtime-leases-panel、runtime-leases-refresh、runtime-leases-error、runtime-lease-row-*、lease-reclaim-reason-*、lease-reclaim-*）支持查看活跃租约、填写原因并「强制回收」，摘要显示 reclaimed/active/released/expired 计数与 lease_reclaimed 审计提示
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-audit-csv-export
+    title: 审计 CSV 导出
+    as_a: 平台运营 / 合规审计人员
+    i_want: 按过滤条件把运行审计事件导出为可直接打开电子表格的 CSV
+    so_that: 离线归档与合规核对不必手工复制，且对公式注入保持防护
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-ace-1
+        given: 已存在运行审计事件
+        when: 调用 GET /api/fleet/v1/audit/export（console 同参转发 GET /api/wanxing/v1/console/audit/export）并携带 workload_id/action/since/until/limit
+        then: 复用审计过滤与 400 INVALID_QUERY 校验，limit 默认 1000、上限 5000；响应 text/csv; charset=utf-8 且 Content-Disposition 为 attachment; filename="wanxing-audit-<ms>.csv"；列固定为 id,at,workload_id,action,actor,reason（at 为 ISO 时间），UTF-8 BOM 开头、RFC 4180 引号转义，并以 = + - @ 或 tab 开头的单元格前置单引号做公式防护；响应头 X-Wanxing-Audit-Total/Shown/Limit 反映过滤总数/本次行数/生效上限；console 转发保留 content-type/content-disposition/计数头并逐字节透传 BOM；契约 audit_export 段与 docs/runtime-plane.md §2.16 同步
+      - id: acc-wx-ace-2
+        given: 审计事件可按 workload_id/action 过滤且存在历史事件
+        when: 按过滤条件导出、设置 limit=1 或 limit 超上限、或导出无匹配结果的时间窗，并在 OpsView 操作
+        then: 过滤仅返回匹配行且计数头与实际行数一致；limit=1 时 shown=1 且 total 仍为过滤总数；limit=9999 收敛为 5000；无匹配时仍带 BOM 与表头行且 total=shown=0；OpsView 审计面板提供「导出 CSV」按钮（audit-export）与错误提示（audit-export-error），触发下载 /audit/export 并保留 400 INVALID_QUERY 错误可见
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-key-policy-update
+    title: 调用方凭据策略在线更新
+    as_a: 平台运营
+    i_want: 在线编辑调用方凭据的标签、作用域、限速与有效期，不必吊销重签
+    so_that: 凭据策略能即时随调用方变化，并留下可审计记录
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-kpu-1
+        given: 存在未退役工作负载的活跃调用方凭据
+        when: 调用 PATCH /api/fleet/v1/workloads/:id/keys/:keyId（console 转发 POST /api/wanxing/v1/console/workloads/:id/keys/:keyId/update）并携带 label/permissions/rate_limit_per_minute/expires_at 至少一项
+        then: body 仅允许 label、permissions、rate_limit_per_minute、expires_at 四字段且至少一项，permissions 为 null/{} 清作用域、rate_limit_per_minute 为 null 清限速、expires_at 为未来 epoch-ms 或 null 清除，secret/tenant/pinned_version 不可改，否则 400 INVALID_KEY_REQUEST 及 details；未知 workload 404 WORKLOAD_NOT_FOUND、未知或不属于该负载的 key 404 KEY_NOT_FOUND、已退役 409 WORKLOAD_RETIRED、已吊销或已过期 key 409 KEY_NOT_ACTIVE（error 带 key_id/workload_id/status=revoked|expired）；同值 200 changed=false 不写审计；变化 200 changed=true 写 key_updated 审计（actor 归属操作者，console 归属 console，reason 含标签/前缀与变更摘要）；返回 {workload_id, changed, key}；契约 caller_keys 段、error_codes 与 docs/runtime-plane.md §2.17 同步
+      - id: acc-wx-kpu-2
+        given: 活跃凭据原有作用域/限速/有效期限制，或被吊销、已过期
+        when: 在线更新成功后立即调用稳定入口，或在 OpsView 凭据表编辑并保存
+        then: 新作用域/限速/有效期对入口立即生效（清作用域后原 403 KEY_SCOPE_DENIED 路径返回 200，清限速后不再 429 KEY_RATE_LIMITED）；吊销或过期凭据更新返回 409 KEY_NOT_ACTIVE；OpsView 凭据行提供「编辑」按钮与编辑行（workload-key-edit-open-*、workload-key-edit-row-*、workload-key-edit-label-*、workload-key-edit-methods-*、workload-key-edit-prefixes-*、workload-key-edit-rate-*、workload-key-edit-expires-*、workload-key-edit-save-*、workload-key-edit-cancel-*），并提示「在线更新标签 / 作用域 / 限速 / 有效期」、key_updated 与 KEY_NOT_ACTIVE
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-workload-bulk-lease-reclaim
+    title: 工作负载批量回收活跃租约
+    as_a: 平台运营 / 值班负责人
+    i_want: 一次回收某个工作负载的全部活跃租约
+    so_that: 卡住或异常堆积的并发配额能快速释放，并为每个租约留下审计证据
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-wblr-1
+        given: 某工作负载存在多个 active 租约
+        when: 调用 POST /api/fleet/v1/workloads/:id/leases/reclaim（console 转发 POST /api/wanxing/v1/console/workloads/:id/leases/reclaim）并携带可选 reason
+        then: body 仅允许 reason（可选单行 <=200），否则 400 INVALID_LEASE_RECLAIM 及 details；未知 workload 404 WORKLOAD_NOT_FOUND；允许 retired/paused 工作负载；无分页上限取全部 active 租约逐个转 reclaimed 并写 reclaimed_at/released_at，立即释放并发/配额；每租约各写一条 lease_reclaimed 审计（含 lease_id/holder/tenant/操作原因并带 [bulk] 标记，actor 归属操作者/console）；返回 {workload_id, changed, reclaimed_count, lease_ids, leases, workload}；无活跃租约返回 200 changed=false 且不写审计；契约 lease_control 段与 docs/runtime-plane.md §2.17 同步
+      - id: acc-wx-wblr-2
+        given: 工作负载达到并发上限（如 max_concurrent_leases=3）且存在 3 个 active 租约
+        when: 批量回收后再次申请租约、重复调用批量回收，并在 OpsView 活跃租约面板操作
+        then: 并发额度立即释放，新租约申请 201 成功且不再 429 WORKLOAD_QUOTA_EXCEEDED；重复批量回收 changed=false、reclaimed_count=0、lease_ids=[] 且不新增审计；OpsView 活跃租约面板提供批量回收表单（runtime-leases-bulk-form、runtime-leases-bulk-workload、runtime-leases-bulk-reason、runtime-leases-bulk-reclaim、runtime-leases-bulk-msg）与「批量回收该负载全部活跃租约」按钮
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-invocation-csv-export
+    title: 调用轨迹 CSV 导出
+    as_a: 平台运营 / 合规审计人员
+    i_want: 按过滤条件把单个工作负载的调用轨迹导出为可直接打开电子表格的 CSV
+    so_that: 离线对账与争议核对不必手工复制，且对公式注入保持防护
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-ice-1
+        given: 工作负载已有调用轨迹
+        when: 调用 GET /api/fleet/v1/workloads/:id/invocations/export（console 专用代理 GET /api/wanxing/v1/console/workloads/:id/invocations/export）并携带 outcome/tenant/since/until/limit
+        then: 复用 listInvocations 的 outcome/tenant/since/until 过滤与 400 INVALID_QUERY 校验，limit 默认 1000、上限 5000；未知 workload 404 WORKLOAD_NOT_FOUND；响应 text/csv; charset=utf-8 且 Content-Disposition 为 attachment; filename="wanxing-invocations-<workloadId>-<ms>.csv"；列固定为 id,started_at,ended_at,outcome,http_status,error_code,tenant,caller,caller_kind,key_id,version,holder,method,path,duration_ms,cost_usd,dispute_status（时间 ISO-8601），UTF-8 BOM 开头、RFC 4180 引号转义并做公式防护；cost_usd 对已定价且已受理调用为 round6(unit_price_usd)，pending/rejected 或未定价为空；响应头 X-Wanxing-Invocations-Total/Shown/Limit 反映过滤总数/本次行数/生效上限；console 代理保留 content-type/content-disposition/计数头并逐字节透传 BOM；契约 invocation_export 段与 docs/runtime-plane.md §2.17 同步
+      - id: acc-wx-ice-2
+        given: 存在 ok 与 rejected 调用轨迹（如 KEY_RATE_LIMITED 429、KEY_SCOPE_DENIED 403）且工作负载已定价
+        when: 导出全量/按 outcome=ok&limit=1 过滤/limit=9999/非法 outcome 或时间范围，并在 OpsView 操作
+        then: 全量导出行数与计数头一致、ok 行 cost_usd 有值且 rejected 行为空、key_id/caller/caller_kind 与在线更新后的凭据标签正确；outcome 过滤仅返回匹配行且 total 为过滤总数；limit=9999 收敛为 5000；非法 outcome、非法时间或 since>until 返回 400 INVALID_QUERY；OpsView 调用轨迹面板提供「导出轨迹 CSV」按钮（workload-trace-export-*）与错误提示（workload-trace-export-error-*）
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-caller-key-bulk-revoke
+    title: 调用方凭据批量吊销
+    as_a: 平台运营 / 值班负责人
+    i_want: 一次吊销某个工作负载的全部活跃调用方凭据，并可显式保留其中一个
+    so_that: 凭据批量泄露或轮换时能快速收敛到单个新凭据，同时保留逐个吊销的审计证据
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-ckbr-1
+        given: 未退役工作负载存在多个未吊销且未过期的调用方凭据（含混合已吊销/已过期凭据）
+        when: 调用 POST /api/fleet/v1/workloads/:id/keys/revoke-all（console 转发 POST /api/wanxing/v1/console/workloads/:id/keys/revoke-all）并携带可选 reason 与 keep_key_id
+        then: body 仅允许 reason（可选单行 <=200）与 keep_key_id（可选非空字符串 <=100 或 null/空串，空串视为未指定），非法或未知字段 400 INVALID_KEY_REQUEST 并带 details；未知 workload 404 WORKLOAD_NOT_FOUND、keep_key_id 不存在或属于其他 workload 404 KEY_NOT_FOUND、keep 凭据已吊销/已过期 409 KEY_NOT_ACTIVE（error.status=revoked|expired）、已退役 409 WORKLOAD_RETIRED；仅处理 active（未吊销且未过期）凭据并排除 keep，按创建顺序逐个写 key_revoked 审计（reason 含凭据标签/前缀/操作原因并带 [bulk]，actor 归属操作者/console）；返回 {workload_id, changed, revoked_count, key_ids, keys, kept_key_id}；无 active 可吊销时 200 changed=false、revoked_count=0、key_ids=[]、keys=[] 且不写审计；契约 caller_keys 段与 docs/runtime-plane.md §2.18 同步
+      - id: acc-wx-ckbr-2
+        given: 某工作负载有 3 个活跃凭据（另含 1 个已吊销、1 个已过期）且已生成调用轨迹
+        when: 携带 keep_key_id 与 reason 批量吊销、再次批量调用、并用被吊销/保留凭据调用稳定入口，或在 OpsView 凭据区提交批量吊销表单
+        then: 仅非 keep 的活跃凭据被吊销（revoked_at 写入、active=false），keep 凭据继续调用返回 200，被吊销凭据入口 401 INVALID_CALLER_KEY；审计只为实际吊销的凭据各写一条并带 [bulk] 与原因；重复调用 changed=false 且不新增审计；OpsView 提供批量吊销表单（workload-keys-bulk-form-*、workload-keys-bulk-keep-*、workload-keys-bulk-reason-*、workload-keys-bulk-revoke-*、workload-keys-bulk-msg-*）与「批量吊销活跃凭据」按钮
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-lease-admin-extend
+    title: 租约管理员在线延长
+    as_a: 平台运营 / 值班负责人
+    i_want: 在线延长活跃租约的到期时间而不触碰持有方心跳
+    so_that: 已知的长任务在到期前被管理员安全续期，且续期动作有明确审计记录
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-lae-1
+        given: 工作负载存在活跃租约
+        when: 调用 POST /api/fleet/v1/leases/:id/extend（console 转发 POST /api/wanxing/v1/console/leases/:id/extend）并携带 ttl_ms 与可选 reason
+        then: body 仅允许必填 ttl_ms（整数，范围 1000..300000，布尔值视为非法）与可选单行 reason（<=200），否则 400 INVALID_LEASE_EXTEND 并带 details；未知租约 404 LEASE_NOT_FOUND、已释放/已过期等非 active 租约 409 LEASE_NOT_ACTIVE（error 带 lease）；先清理到期租约；目标到期时间为 max(原 expires_at, now+ttl_ms)，不晚于原到期时间时 200 changed=false、previous_expires_at 原值、不写审计也不改过期时间；延长生效时 200 changed=true 返回 {lease, changed, previous_expires_at}，只更新 expires_at、不改 heartbeat_at/status，并写 lease_extended 审计（含 lease_id/holder/tenant/旧新到期 ISO 时间与操作原因，actor 归属操作者/console）；契约 lease_control 段、error_codes 与 docs/runtime-plane.md §2.18 同步
+      - id: acc-wx-lae-2
+        given: 活跃租约距离到期较近，另存在已释放与即将过期的租约
+        when: 先以较小 ttl_ms 调用（不晚于原到期）、再以较大 ttl_ms 延长、对已释放/已过期租约调用，并在 OpsView 活跃租约面板操作
+        then: 小 ttl 调用 changed=false 且 expires_at/heartbeat_at 不变、无新增审计；较大 ttl 调用 changed=true 且 expires_at=now+ttl_ms > 原值、heartbeat_at 保持不变、生成一条 actor=console 的 lease_extended 审计；已释放与已过期租约均 409 LEASE_NOT_ACTIVE（error.lease.status=released|expired）；OpsView 活跃租约行提供延长秒数输入（lease-extend-secs-*）、「延长有效期」按钮（lease-extend-*）与租约消息（runtime-leases-msg），延长前校验秒数为 1–300 的整数
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-invocation-caller-insights
+    title: 调用轨迹按调用方筛选与调用方/错误码聚合
+    as_a: 平台运营 / 值班负责人
+    i_want: 按调用方和凭据筛选单负载调用轨迹，并查看时间窗内的调用方与错误码排行
+    so_that: 定位哪个调用方或凭据在制造失败与拒绝时不必导出后再人工统计
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-ici-1
+        given: 工作负载存在多调用方、多凭据的 ok/failed/rejected 调用轨迹
+        when: 调用 GET /api/fleet/v1/workloads/:id/invocations 或 /invocations/export 并携带 caller/key_id，或调用 GET /api/fleet/v1/workloads/:id/invocations/stats?window_hours=&tenant=（console 同参代理 GET /api/wanxing/v1/console/workloads/:id/invocations/stats，另提供 GET /api/fleet/v1/workloads/:id/invocations/stats 代理）
+        then: list/export 新增 caller 与 key_id 精确筛选（trim 后空为 null，分别限 200/100 字符，超长 400 INVALID_QUERY），filters 返回 outcome/tenant/caller/key_id/since/until，带筛选时 reconciliation.scope=filtered，CSV 导出沿用同样过滤与计数头；stats 的 window_hours 默认 24、范围 1..168（非纯数字或越界 400 INVALID_QUERY）、tenant 非空且 <=100 字符，未知 workload 404 WORKLOAD_NOT_FOUND；窗口 [now-window_hours, now]，返回 {generated_at, contract, workload_id, window_hours, window, filters, summary, by_caller_total, by_caller, by_error_total, by_error}；by_caller 按 caller/caller_kind/key_id 分组并按 total desc→caller asc→caller_kind asc→key_id asc 取前 20，组内给出 total/ok/failed/pending/rejected/last_call_at/top_error_code/top_error_count；by_error 只统计非空 error_code 并按 count desc→error_code asc 取前 20；契约 invocation_export/invocation_stats 段与 docs/runtime-plane.md §2.18 同步
+      - id: acc-wx-ici-2
+        given: 同一工作负载混合平台调用、多个凭据调用、已吊销/过期凭据拒绝与匿名拒绝，且时间上跨过窗口边界
+        when: 按 caller、key_id、组合条件、outcome 查询列表与 CSV，并按 24h/1h/168h 与 tenant 查询 stats，或在 OpsView 展开调用轨迹面板
+        then: caller 过滤只返回该调用方轨迹且 summary/reconciliation 反映过滤范围；caller+key_id 组合无匹配返回空；超长 caller/key_id 400 INVALID_QUERY；CSV 行数/计数头与 caller 列一致；stats 24h 的 summary 与 by_caller/by_error 准确（未认证拒绝归 unauthenticated 且 key_id=null，top error 为对应拒绝错误码），1h 窗口排除窗口外历史调用，tenant 过滤仅统计该租户，空租户返回 0 与空数组；OpsView 轨迹面板自动拉取当前窗口 stats，展示 workload-trace-stats-* 摘要（窗口、调用方数、错误码数、前 4 调用方及主错、前 4 错误码），失败时独立显示 workload-trace-stats-error-* 不阻塞轨迹列表
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
 history:
+  - version: 22
+    date: 2026-12-27
+    note: >-
+      Runtime Plane v19（调用方凭据批量吊销 + 租约管理员在线延长 + 调用轨迹按调用方筛选与调用方/错误码聚合）
+      上线并生产实测，新增 3 条故事并直接 ready：us-wx-caller-key-bulk-revoke、us-wx-lease-admin-extend、
+      us-wx-invocation-caller-insights（当前 53 条故事全部 ready）。批量吊销：POST /api/fleet/v1/workloads/:id/keys/revoke-all
+      （console 转发 POST /api/wanxing/v1/console/workloads/:id/keys/revoke-all）body 仅 reason 与 keep_key_id，非法/未知字段
+      400 INVALID_KEY_REQUEST + details，未知 workload 404 WORKLOAD_NOT_FOUND、keep 不存在/跨负载 404 KEY_NOT_FOUND、
+      keep 已吊销/过期 409 KEY_NOT_ACTIVE（status=revoked|expired）、已退役 409 WORKLOAD_RETIRED；只吊销 active 且非 keep 的凭据，
+      逐个写 key_revoked [bulk] 审计（actor console/service），返回 {workload_id, changed, revoked_count, key_ids, keys, kept_key_id}，
+      无 active 时 changed=false 不写审计。租约延长：POST /api/fleet/v1/leases/:id/extend（console 转发
+      POST /api/wanxing/v1/console/leases/:id/extend）ttl_ms 1000..300000 必填 + 单行 reason <=200，非法 400 INVALID_LEASE_EXTEND；
+      先清理到期租约，未知 404 LEASE_NOT_FOUND、非 active 409 LEASE_NOT_ACTIVE（error 带 lease）；target=max(原 expires_at, now+ttl_ms)，
+      不晚于原值 changed=false 不写审计，否则只更新 expires_at（保留 heartbeat_at/status）并写 lease_extended 审计（旧新到期 ISO、
+      holder/tenant/reason）。调用轨迹：list/export 新增 caller/key_id 精确筛选（200/100 字符上限，超长 400 INVALID_QUERY），
+      filters 含 caller/key_id，reconciliation.scope=filtered；新增 GET /api/fleet/v1/workloads/:id/invocations/stats?window_hours=1..168&tenant=
+      （console 同参代理），按 caller/caller_kind/key_id 分组 top20（total desc、caller asc、caller_kind asc、key_id asc）与
+      非空 error_code top20（count desc、error_code asc），返回 summary/by_caller_total/by_caller/by_error_total/by_error 与 window；
+      OpsView 新增凭据批量吊销表单（workload-keys-bulk-*）、租约延长秒数/按钮（lease-extend-secs-*、lease-extend-*）与轨迹调用方聚合摘要
+      （workload-trace-stats-*）。验证：新增 scripts/test-runtime-v19.mjs 3/3；test-wanxing-console.mjs 31/31；
+      wanxing-web test 188/188 + npm run build 通过（index-BqsRd8no.js / ConsoleView-mpuK8-DR.js）；根 npm test 652 tests
+      （649 pass / 3 skipped / 0 fail）；PostgreSQL 由 v15 旧 schema 基线启动 smoke 通过（/tmp/wx-v19-pg-smoke-result.json ok=true）。
+      证据：fd-wanxing@9662a22 推 origin/main；images run 52006708575 绿（test job 成功，三镜像 sha-9662a22；tag manifest 摘要
+      fleet-observer bc31d37ed414 / wanxing-facade 07f7a371cc87 / wanxing-web f67125a3ee74）；cheap9 以 /etc/tcr-relay/env 凭据
+      skopeo copy --all 回灌三镜像且 raw manifest 摘要一致；部署清单已同步推送；
+      集群 fd-prod fleet-observer/wanxing-facade/wanxing-web 均 rollout 为 sha-9662a22（1/1、1/1、2/2），公开站
+      index-BqsRd8no.js / ConsoleView-mpuK8-DR.js 16 个用户可见 marker 齐全；生产 live 实测 /tmp/wx-v19-live-result-9662a22.json
+      ok=true（批量吊销 revoked_count=2/key_ids 升序/kept 正确、被吊销 401 INVALID_CALLER_KEY、保留 200、二次 changed=false、
+      2 条 [bulk] 审计 actor=console、retired 409 WORKLOAD_RETIRED；租约 no-op changed=false 无审计、延长后 expires_at 前移且
+      heartbeat_at 不变、lease_extended 审计 actor=console、已释放/过期 409 LEASE_NOT_ACTIVE；caller=keep-b 过滤 total=3、
+      key_id=k1 过滤 total=1、组合 0、超长 400 INVALID_QUERY；CSV caller=keep-b 3 行 BOM/计数头/caller 列一致；stats 24h
+      total=7/ok=5/rejected=2、by_caller 4 组（keep-b 3 ok、unauthenticated invalid-key 2 rejected INVALID_CALLER_KEY、
+      runner-a/runner-c 各 1 ok）、by_error INVALID_CALLER_KEY×2；1h 相同、tenant 过滤 5 ok、空租户 0；window=0/169/abc 400、
+      未知 404）；临时 pod/svc wx-v19-hook 已删、port-forward 已停，清理后 online 2 / managed-infra 5 / webhooks 0 基线一致
+  - version: 21
+    date: 2026-12-27
+    note: >-
+      Runtime Plane v18（调用方凭据策略在线更新 + 工作负载批量回收活跃租约 + 调用轨迹 CSV 导出）
+      上线并生产实测，新增 3 条故事并直接 ready：us-wx-key-policy-update、us-wx-workload-bulk-lease-reclaim、
+      us-wx-invocation-csv-export（当前 50 条故事全部 ready）。凭据策略在线更新：PATCH /api/fleet/v1/workloads/:id/keys/:keyId
+      （console 转发 POST /api/wanxing/v1/console/workloads/:id/keys/:keyId/update）body 仅 label/permissions/rate_limit_per_minute/expires_at
+      至少一项，permissions null/{} 清作用域、rate_limit_per_minute null 清限速、expires_at 为未来 epoch-ms 或 null 清除，
+      secret/tenant/pinned_version 不可改，非法 400 INVALID_KEY_REQUEST + details；未知 404 WORKLOAD_NOT_FOUND/KEY_NOT_FOUND、
+      退役 409 WORKLOAD_RETIRED、吊销或过期 key 409 KEY_NOT_ACTIVE（error 带 key_id/workload_id/status）；同值 changed=false
+      不写审计，变化写 key_updated（actor console/service）并立即作用于入口鉴权/作用域/限速/有效期。批量回收活跃租约：
+      POST /api/fleet/v1/workloads/:id/leases/reclaim（console 转发 POST /api/wanxing/v1/console/workloads/:id/leases/reclaim），
+      可选单行 reason <=200，非法 400 INVALID_LEASE_RECLAIM + details，未知 404 WORKLOAD_NOT_FOUND，允许 retired/paused；
+      无分页上限取全部 active 逐个转 reclaimed 并写 reclaimed_at/released_at、立即释放并发/配额，每租约一条 lease_reclaimed
+      审计（含 holder/tenant/reason 并带 [bulk]，actor console/service）；返回 {workload_id, changed, reclaimed_count,
+      lease_ids, leases, workload}，无活跃租约 changed=false 不写审计。调用轨迹 CSV 导出：GET /api/fleet/v1/workloads/:id/invocations/export
+      （console 专用代理 GET /api/wanxing/v1/console/workloads/:id/invocations/export）复用 outcome/tenant/since/until 过滤与
+      400 INVALID_QUERY 校验，limit 默认 1000 上限 5000（runtimeInvocationList 新增 maxLimit），未知 404 WORKLOAD_NOT_FOUND；
+      列固定 id,started_at,ended_at,outcome,http_status,error_code,tenant,caller,caller_kind,key_id,version,holder,method,path,duration_ms,cost_usd,dispute_status，
+      UTF-8 BOM + RFC4180 引号 + csvCellText 公式防护，cost_usd 仅定价且已受理调用为 round6(unit_price_usd)、rejected/pending 为空；
+      响应头 X-Wanxing-Invocations-Total/Shown/Limit；console 代理保留 content-disposition/计数头并逐字节透传 BOM；
+      OpsView 新增凭据行内编辑、活跃租约批量回收表单与调用轨迹「导出轨迹 CSV」按钮。验证：新增 scripts/test-runtime-v18.mjs 3/3；
+      test-wanxing-console.mjs 30/30；wanxing-web test 187/187 + npm run build 通过（index-Dm35OJyF.js /
+      ConsoleView-B4tH_fIx.js）；根 npm test 648 tests（645 pass / 3 skipped / 0 fail）；PostgreSQL 由 v15 旧 schema
+      基线启动 smoke 通过（/tmp/wx-v18-pg-smoke-result.json ok=true）。证据：fd-wanxing@2b6c405 推 origin/main；
+      tests run 51999086030 绿；images run 51999203302 绿（三镜像 sha-2b6c405，digest fleet-observer 81b7cea0a2b7 /
+      wanxing-facade a41d019e5d0d / wanxing-web bfa05d216d11）；cheap9 以 /etc/tcr-relay/env 凭据 skopeo copy --all 回灌 ccr
+      且 raw manifest 摘要 源/目标镜像 一致；部署仓@463776f3 推 github+gitee；集群 fd-prod
+      fleet-observer/wanxing-facade/wanxing-web 均 rollout 为 sha-2b6c405（1/1、1/1、2/2），公开站 index-Dm35OJyF.js /
+      ConsoleView-B4tH_fIx.js 21 个用户可见 marker 齐全；生产 live 实测 /tmp/wx-v18-live-result-2b6c405.json ok=true
+      （凭据策略更新 200/changed、无效 400 INVALID_KEY_REQUEST、吊销/过期 409 KEY_NOT_ACTIVE、退役 409 WORKLOAD_RETIRED，
+      作用域与限速即时生效；3 个活跃租约批量回收 reclaimed_count=3、每租约 [bulk] 审计 actor=console、重复 changed=false、
+      配额立即释放；调用轨迹 CSV 8 行 BOM/列/计数头/cost 0.0025 与 rejected 空/cost、outcome 过滤 total=6、limit=9999→5000）；
+      临时 pod/svc wx-v18-hook 已删、port-forward 已停，清理后 online 2 / managed-infra 5 / webhooks 0 基线一致
+  - version: 20
+    date: 2026-12-27
+    note: >-
+      Runtime Plane v17（SLA 目标在线调整 + 租约管理员强制回收 + 审计 CSV 导出）
+      上线并生产实测，新增 3 条故事并直接 ready：us-wx-sla-target-adjust、us-wx-lease-admin-reclaim、
+      us-wx-audit-csv-export（当前 47 条故事全部 ready）。SLA 目标：POST /api/fleet/v1/workloads/:id/sla-target
+      （console 转发 POST /api/wanxing/v1/console/workloads/:id/sla-target）body 仅 sla_target（必填，(0,1] 数字或 null）
+      与可选 reason 单行 <=500，非法 400 INVALID_SLA_TARGET，未知 404 WORKLOAD_NOT_FOUND、退役 409 WORKLOAD_RETIRED；
+      同值 changed=false 不写审计，变化写 sla_target_updated 并立即影响 alertSignals / sla_window.target / sla_breach /
+      灰度自动回滚阈值，清除 null 后不再产生 sla_breach。租约强制回收：POST /api/fleet/v1/leases/:id/reclaim
+      （console 转发 POST /api/wanxing/v1/console/leases/:id/reclaim）可选 reason 单行 <=200，非法 400 INVALID_LEASE_RECLAIM、
+      未知 404 LEASE_NOT_FOUND、非 active 409 LEASE_NOT_ACTIVE；active→reclaimed 写 reclaimed_at/released_at、立即释放并发与配额、
+      写 workload 审计 lease_reclaimed（lease_id/holder/tenant/reason）；LEASE_STATUSES 与 runtimeLeaseCounts 扩为
+      active|released|expired|reclaimed 且 total 为四态之和，GET /leases 支持 status=reclaimed。审计 CSV 导出：
+      GET /api/fleet/v1/audit/export（console 转发 GET /api/wanxing/v1/console/audit/export）复用 workload_id/action/since/until
+      过滤与 400 INVALID_QUERY；limit 默认 1000 上限 5000；text/csv; charset=utf-8 + attachment; filename="wanxing-audit-<ms>.csv"，
+      列 id,at,workload_id,action,actor,reason，UTF-8 BOM + RFC4180 引号转义 + 公式防护（= + - @ 或 tab 开头前置单引号），
+      响应头 X-Wanxing-Audit-Total/Shown/Limit；console 专用转发保留 content-disposition/计数头并逐字节透传 BOM；
+      OpsView 新增 SLA 表单、活跃租约管理面板与审计「导出 CSV」按钮。验证：新增 scripts/test-runtime-v17.mjs 3/3；
+      test-wanxing-console.mjs 29/29；wanxing-web test 186/186 + npm run build 通过（index-C06ZUoAg.js /
+      ConsoleView-BIh8KXyX.js）；根 npm test 644 tests（641 pass / 3 skipped / 0 fail）；PostgreSQL 由 v15 旧 schema
+      基线启动 smoke 通过（/tmp/wx-v17-pg-smoke-result.json ok=true：SLA 0.99->0.6 持久化/审计/清除 NULL、租约 reclaim
+      落库 reclaimed|true|true + quota 释放 + 409/404、CSV BOM/RFC4180/公式防护/limit 1 与 5000/clamp/零行）。证据：
+      fd-wanxing@7942ffd 推 origin/main；tests run 51996706696 绿；images run 51996721813 绿（三镜像 sha-7942ffd，
+      digest fleet-observer 73cdf3881a6e / wanxing-facade 26bb4a515c50 / wanxing-web 83dafc187b94）；cheap9 以
+      /etc/tcr-relay/env 凭据 skopeo copy --all 回灌 ccr 且 raw manifest 摘要 源/目标镜像 一致；部署仓@cf18f649
+      推 github+gitee；ArgoCD hard refresh 后 rev cf18f6490236ffc7a0fde1d3b15be7afbb6e9888 Synced Healthy，
+      fleet-observer/wanxing-facade/wanxing-web 均 rollout 为 sha-7942ffd（1/1、1/1、2/2）。生产实测
+      （/tmp/wx-v17-live-result-7942ffd.json ok=true；临时 pod/svc wx-v17-hook 已删、port-forward 已停）：基线 online
+      facet-runtime/fd-mcp-gateway、managed-infra 5、webhooks 0；公开站 assets/index-C06ZUoAg.js 与
+      /assets/ConsoleView-BIh8KXyX.js 200 且 22 个用户可见 marker 齐全。SLA：wx-v17-sla-my4tftkz 入口 ok+unhealthy 后
+      SLA calls=2/ok=1/failed=1/availability=0.5/target=0.99，非法 0 返回 400 INVALID_SLA_TARGET，经 console 调整为 0.6
+      后读面 target=0.6 且审计 actor=console（reason set sla_target=0.6 (was 0.99) — v17 live adjust），同值 changed=false
+      审计仍 1 条，清除 null 后 target=null、审计 2 条。租约：wx-v17-lease-my4tftkz 限 1 并发后第二个租约 429
+      WORKLOAD_QUOTA_EXCEEDED，非法 reason 400 INVALID_LEASE_RECLAIM，console 回收 ls_01MASXDR7YA8432580171960FE 得
+      status=reclaimed + reclaimed_at/released_at，审计 actor=console（reclaimed lease ... holder live-h1），重复回收 409
+      LEASE_NOT_ACTIVE，新租约 201，status=reclaimed 列表 1 条、all 2 条、summary reclaimed=1/active=0。CSV：非法 since 400
+      INVALID_QUERY；sla 过滤 action=sla_target_updated&limit=1 得 total=2/shown=1/limit=1、content-type text/csv; charset=utf-8、
+      content-disposition attachment; filename="wanxing-audit-1798313534526.csv"、BOM 字节 EF BB BF；csv 工作负载 actor
+      '=cmd|'!A0 行被前置单引号防护；limit=9999 收敛为 5000；清理后 online 恢复 2、managed-infra 5、webhooks 0、三个 smoke
+      workload retired、baseline_restored=true。
   - version: 19
     date: 2026-12-27
     note: >-
@@ -996,7 +1294,7 @@ history:
       PATCH 清空/测试绕过、维护窗口内/到期后计数与投递行）。证据：fd-wanxing@44f6af1 推 origin/main；images run
       51990900478 绿（三镜像 sha-44f6af1，digest fleet-observer 9748314b1dad / wanxing-facade a3d60a1f744f /
       wanxing-web b98c6b837d83）；cheap9 以 /etc/tcr-relay/env 凭据 skopeo copy --all 回灌 ccr 且 raw manifest 摘要
-      hkccr=ccr 一致；部署仓 fd-infra-deploy@552891c4 推 github+gitee；ArgoCD hard refresh 后 rev
+      源/目标镜像 一致；部署仓@552891c4 推 github+gitee；ArgoCD hard refresh 后 rev
       552891c4c22354398de31539a08788865292a6f7 Synced Healthy，fleet-observer/wanxing-facade/wanxing-web 均 rollout 为
       sha-44f6af1（1/1、1/1、2/2）。生产实测（/tmp/wx-v16-live-result-44f6af1.json ok=true，临时 pod/svc wx-v16-hook 已删、
       port-forward 已停）：基线 online facet-runtime/fd-mcp-gateway、managed-infra 5、webhooks 0；公开站

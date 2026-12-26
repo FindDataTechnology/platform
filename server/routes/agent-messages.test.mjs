@@ -577,10 +577,13 @@ test("ctx.resolveUser actor：facet 口径下 ack/reply/resolve 审计地址取�
 
 test("facet 可见面接线：facet/index.js 挂同一份路由（facet 库），薄 SPA 有 #/comm 视图", () => {
   const src = readFileSync(fileURLToPath(new URL("../../facet/index.js", import.meta.url)), "utf8");
-  assert.match(src, /import \{ registerAgentMessageRoutes \} from "\.\.\/server\/routes\/agent-messages\.js"/);
+  // facet 侧经 facet-runtime 的统一边界取路由；runtime 再 re-export 根 server/routes（不复制实现）。
+  assert.match(src, /import \{ registerAgentMessageRoutes \} from "\.\.\/packages\/facet-runtime\/src\/index\.js"/);
   assert.match(src, /registerAgentMessageRoutes\(app, \{/);
   assert.match(src, /authEnabled: true/);
   assert.match(src, /FACET_AGENT_MSG_DATABASE_URL: process\.env\.FACET_PG_URI/);
+  const runtime = readFileSync(fileURLToPath(new URL("../../packages/facet-runtime/src/runtime.js", import.meta.url)), "utf8");
+  assert.match(runtime, /registerAgentMessageRoutes,[\s\S]{0,160}from "\.\.\/\.\.\/\.\.\/server\/routes\/agent-messages\.js"/);
   const app = readFileSync(fileURLToPath(new URL("../../facet/web/src/App.tsx", import.meta.url)), "utf8");
   assert.match(app, /import \{ CommCenterPage \} from "@\/pages\/CommCenterPage"/);
   assert.match(app, /if \(path === "#\/comm"\) return user \? "comm" : "intro"/);

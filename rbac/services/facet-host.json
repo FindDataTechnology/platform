@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：393 条写 + 395 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：393 条写 + 396 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -4672,6 +4672,13 @@
       "path": "/api/solutions/{id}"
     },
     {
+      "name": "solutions-id-abilities",
+      "title": "GET /api/solutions/{id}/abilities",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/solutions/{id}/abilities"
+    },
+    {
       "name": "solutions-id-evidence",
       "title": "GET /api/solutions/{id}/evidence",
       "kind": "read",
@@ -5873,6 +5880,7 @@
         "skills-catalog",
         "skills-catalog-name-content",
         "solutions-id",
+        "solutions-id-abilities",
         "solutions-id-evidence",
         "solutions-id-install-state",
         "solutions-id-ops",
@@ -6610,6 +6618,7 @@
         "skills-catalog",
         "skills-catalog-name-content",
         "solutions-id",
+        "solutions-id-abilities",
         "solutions-id-evidence",
         "solutions-id-install-state",
         "solutions-id-ops",

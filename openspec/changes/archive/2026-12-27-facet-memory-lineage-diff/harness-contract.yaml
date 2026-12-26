@@ -1,0 +1,56 @@
+schema: harness-contract/1
+stories:
+- us-collab-memory-lineage
+capabilities:
+- id: cap.memory-lineage-core
+  mode: reuse
+  ref: lib/memory-lineage.js#buildMemoryLineage/diffMemoryLineages
+- id: cap.memory-lineage-audit
+  mode: reuse
+  ref: lib/memory-lineage.js#summarizeMemoryLineages/collectMemoryLineageAnomalies
+- id: cap.memory-lineage-store
+  mode: reuse
+  ref: lib/harness-layer-store.js#getMemoryLineage/listMemoryLineages
+- id: cap.memory-lineage-surface
+  mode: reuse
+  ref: facet/cli/spec-commands.mjs#memory lineage-diff
+legacy:
+- id: legacy-memory-conflict
+  path: lib/memory-conflict.js
+  adapter: 冲突记录/解决语义不变；diff 只消费 lineage 快照中的冲突链与 resolvedConflicts，不触发解决
+  characterization: test/memory-conflict.test.mjs
+- id: legacy-memory-transfer
+  path: lib/memory-transfer.js
+  adapter: 传递 bundle/import 规划与审计不变；diff 只消费 lineage 快照中的 transfer provenance 与 crossHarness
+  characterization: test/memory-transfer.test.mjs
+- id: legacy-harness-layer-store
+  path: lib/harness-layer-store.js
+  adapter: 存储读写与 lineage 查询不变；diff 是纯函数，不读写 PG、不新增表
+  characterization: test/harness-layer-store-pg.test.mjs
+- id: legacy-harness-routes
+  path: facet/harness-routes.js
+  adapter: 既有 /api/harness/memory/* 字段与路由不变；本 change 不修改 HTTP 路由
+  characterization: test/harness-routes-pg.test.mjs
+- id: legacy-spec-cli
+  path: facet/cli/spec-commands.mjs
+  adapter: 既有 memory 子命令兼容；只追加 memory lineage-diff（读两份 JSON，不连 PG）
+  characterization: test/harness-spec-cli.test.mjs
+- id: legacy-observability-harness
+  path: facet/web/public/observability.html
+  adapter: 既有 #harness-layer 面板降级行为不变；本 change 不修改看板 DOM
+  characterization: facet/observability-html.test.mjs
+boundaries_acknowledged: true
+invariants:
+- id: inv-memory-lineage-readonly-projection
+  text: 血缘是严格只读投影：不写 harness_memory_entries/conflicts/transfer_runs，不新增表，不修改计数与状态；同一事实重算结果稳定
+  verified_by: test/memory-lineage.test.mjs + test/memory-lineage-diff.test.mjs
+- id: inv-memory-lineage-deterministic-graph
+  text: 对相同条目/冲突/bundle 集合，lineageId、chain 顺序、nodes、edges、conflicts 与 anomalies 必须与输入顺序无关且确定性；冲突解决记录按 conflictId 归并到结果条目
+  verified_by: test/memory-lineage.test.mjs + test/memory-lineage-diff.test.mjs
+- id: inv-memory-lineage-failclosed-anomalies
+  text: 断链、循环、多 active 头、无效 transfer provenance、找不到 transfer run 或 conflict、未解决 conflict 被 entry provenance 引用都必须作为显式 anomaly 输出，不自动修复
+  verified_by: test/memory-lineage.test.mjs + test/memory-lineage-diff.test.mjs
+- id: inv-memory-lineage-tenant-visible
+  text: 血缘读取按租户/项目/范围过滤；HTTP 列表、详情、overview 与 CLI/看板一致，跨租户详情 404；读不到时显式降级不伪造 0
+  verified_by: test/memory-lineage-pg.test.mjs + facet/observability-html.test.mjs
+non_goals_acknowledged: true
