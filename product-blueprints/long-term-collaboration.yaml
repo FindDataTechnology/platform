@@ -20,7 +20,7 @@
 # 每条故事保持 status=ready 且暂不挂 change，Goal Loop 扫描即可作为自迭代候选。
 
 schema: product-blueprint/v1
-version: 9
+version: 10
 updated: 2026-12-26
 
 vision: >-
@@ -306,6 +306,33 @@ user_stories:
         when: 调用 /api/collab-metrics 计算长期协作指标快照
         then: notification_ack_rate=已确认送达回执÷已送达回执、notification_ack_latency_p50_minutes=已确认回执 ackedAt-deliveredAt 的 p50 分钟数、noise_ratio=噪音/静音/超节奏送达回执÷已送达回执，均返回分子/分母/sourceCounts；有回执但无送达时三项显式 null 并给缺失原因，不伪造 0；规则与真源写入 docs/long-term-collaboration-metrics.yaml（version 6）
 
+  - id: us-collab-metrics-completeness
+    title: 长期协作指标补齐：验证后退回/重开、token 账本、隐式未读与跨租户隔离审计
+    as_a: r-operator
+    i_want: 把剩余无值指标补齐到真实可计算：从 tide 评审/返工事件计算验证后返工率，建立可写入可归属的 token 账本计算单次验证通过变更 token 成本，为无读游标的活跃叙事建立隐式未读口径，并通过真实跨租户事务隔离审计给出泄露护栏值；同时用真实 Goal Loop 轮次产出 goal 验证率与人工介入率样本
+    so_that: 长期协作指标目录不再有纯占位项，缺失仅由真实无数据触发且显式 null 并给原因，所有指标计算逻辑可审计、可测试、可随真实工作产生样本
+    status: ready
+    roles:
+      - r-operator
+      - r-agent
+      - r-owner
+    links:
+      changes:
+        - facet-collab-metrics-completeness
+    acceptance:
+      - id: ac-collab-metrics-rework-unread
+        given: tide 窗口内 wave_reviews（pass/block）与 task_events 的 task.rework/task.wave_reopened/task.forced_redo，以及含活跃/完成叙事与显式/缺失读游标的 work_narratives/events/reads
+        when: 计算 iteration_rework_rate 与 unread_age_p95_hours
+        then: 仅统计每个 change 首次 pass 之后出现的 block/reopen 为返工分子、首次 pass 的 change 数为分母；无 wave_reviews 源或无已验证 change 时显式 null 并给原因；无显式读游标的 active|blocked 叙事按默认读者 owner@local lastSeq=0 计入隐式未读，completed/已有显式游标不重复计入，无未读样本显式 null
+      - id: ac-collab-metrics-token-ledger
+        given: 共享 PostgreSQL facet 库、一个已验证 change（archived+landed_sha 或 review pass）以及归属到该 change 的 token 账本记录
+        when: 通过 POST/GET /api/collab-metrics/token-ledger 或 facet collab-metrics token-record/token-list 写入并查询，然后计算 cost_per_verified_change_tokens
+        then: 账本 entry_id 确定性幂等、按租户隔离、非法负数/缺 changeId 拒收；指标分子只汇总归属到窗口内已验证 change 的 token，分母为已验证 change 数；无账本条目显式 null（no_token_ledger_entries），不伪造 token 数；sourceCounts 暴露 entries/coveredEntries/uncoveredEntries/coveredVerifiedChanges
+      - id: ac-collab-metrics-tenant-audit-goal
+        given: 共享 PostgreSQL facet 库中的记忆条目、检索与 token 账本表，以及真实 Goal Loop 轮次声明/关闭事件
+        when: 执行 facet collab-metrics tenant-audit 或 POST /api/collab-metrics/tenant-audit；通过 facet goal declare/tick + local_green + ci_green 关闭一个真实轮次；再计算 cross_tenant_leak_incidents、goal_round_verified_rate 与 human_intervention_rate
+        then: 隔离审计在事务内向 collab_memory_entries/collab_memory_retrievals/collab_token_ledger 写入被审计租户与临时 peer 租户 synthetic 行，验证 own 可见 foreign 不可见后回滚无残留，6 probes 落账 collab_tenant_isolation_audits；无审计显式 null，有审计汇总 leaks 为真实 0；真实 verified Goal round 使 goal_round_verified_rate 与 human_intervention_rate 有非空真实值，无已关闭轮次仍显式 null
+
 history:
   - version: 1
     date: 2026-12-26
@@ -335,3 +362,6 @@ history:
   - version: 9
     date: 2026-12-26
     note: 第九条故事 us-collab-notification-center 挂载 change facet-collab-notification-center 并落地实现（collab-notification/1 确定性通知意图与投递计划、静默/节奏/urgent/immediate 语义、PG 两表 collab_notifications/collab_notification_receipts 逐渠道回执、in_app 真实送达与 zhiyu_topic/agent_message 显式 pending_adapter、ack/反馈/噪音标记、attention 手动与同步自动发射、叙事已读联动确认、profile 摘要 notify、HTTP/CLI 与 /work-narratives 通知中心看板、三项通知/噪音指标真实计算）。
+  - version: 10
+    date: 2026-12-26
+    note: 第十条故事 us-collab-metrics-completeness 挂载 change facet-collab-metrics-completeness 并落地实现（iteration_rework_rate 接真实 tide wave_reviews + task_events 验证后 block/reopen；collab_token_ledger + HTTP/CLI token 账本与 cost_per_verified_change_tokens；collab_tenant_isolation_audits + 事务探针隔离审计与 cross_tenant_leak_incidents 真实 0；unread_age_p95_hours 活跃叙事隐式未读游标；真实 Goal Loop 轮次产出 goal_round_verified_rate/human_intervention_rate 非空值；指标目录 version 7）。

@@ -4,7 +4,7 @@
 # 修改口径/分母/窗口/必填维度时：递增 version 与 metric_schema_version，并在 history 记账。
 
 schema: collab-metric-catalog/v1
-version: 6
+version: 7
 metric_schema_version: 1
 updated: 2026-12-26
 blueprint: long-term-collaboration
@@ -383,6 +383,7 @@ metrics:
       - verify_bundles
     status: partial
     guardrail: false
+    note: O10（facet-collab-metrics-completeness）已用真实 Goal Loop 轮次（facet goal tick + local_green + ci_green，带验证证据）验证：窗口内已关闭 goal_rounds 中 status=verified 占已关闭轮次；无 goal_rounds 或无已关闭轮次显式 null（no_closed_goal_rounds）。
 
   - id: change_verified_rate
     family: self_iteration
@@ -412,11 +413,12 @@ metrics:
     denominator: 已验证迭代数
     window: rolling_14d
     data_sources:
-      - change_phase_events
-      - review_records
-      - verify_records
+      - tide_wave_reviews
+      - tide_task_events
+      - tide_task_ledger
     status: partial
     guardrail: false
+    note: O10 已按真实 tide.wave_reviews（verdict=pass/block）+ tide.task_events task.rework/task.wave_reopened/task.forced_redo 计算：以 change 首次 review pass 为验证通过，其后同 change 再出现 block 或 reopened/rework 事件计入返工分子；无 wave_reviews 源显式 null，无已验证 change 显式 null（no_verified_iterations）。
 
   - id: time_to_verified_p95_hours
     family: self_iteration
@@ -447,12 +449,12 @@ metrics:
     denominator: 已关闭轮次数
     window: rolling_14d
     data_sources:
+      - goal_loop_rounds
+      - facet_work_tasks
       - goal_loop_events
-      - change_events
-      - attention_queue
-      - fleet_escalations
-    status: planned
+    status: partial
     guardrail: false
+    note: O10 已用真实 goal_rounds 计算：已关闭轮次中 pause_reason 非空或 status=paused，或 execution.workTaskId 对应 facet work task 为 predicate_failed/not_executed 计入人工介入；无已关闭轮次显式 null（no_closed_goal_rounds）。
 
   - id: cost_per_verified_change_tokens
     family: self_iteration
@@ -465,10 +467,12 @@ metrics:
     denominator: 已验证 change 数
     window: rolling_14d
     data_sources:
-      - token_ledger
-      - verify_records
-    status: planned
+      - collab_token_ledger
+      - tide_changes
+      - tide_wave_reviews
+    status: partial
     guardrail: false
+    note: O10 已落地 collab_token_ledger（HTTP POST/GET /api/collab-metrics/token-ledger、CLI token-record/token-list）与真实计算：分子仅汇总归属到窗口内已验证 change（archived+landed_sha 或 review pass）的 token；无账本条目显式 null（no_token_ledger_entries）并暴露 coveredVerifiedChanges，不伪造 token 数。
 
   - id: iteration_regression_rate
     family: self_iteration
@@ -501,8 +505,10 @@ metrics:
     data_sources:
       - work_narrative_reads
       - work_narrative_events
-    status: available
+      - work_narratives
+    status: partial
     guardrail: false
+    note: O10 对无显式 work_narrative_reads 游标的活跃(active|blocked)叙事按默认读者 owner@local、lastSeq=0 作为隐式未读游标（不伪造已读）；已有显式游标的叙事按游标计算；无未读样本时显式 null（no_unread_events）。
 
   - id: notification_ack_rate
     family: experience
@@ -586,13 +592,15 @@ metrics:
     denominator: null
     window: window_end
     data_sources:
+      - collab_tenant_isolation_audits
       - permission_tests
       - audit_log
-    status: planned
+    status: available
     guardrail: true
     threshold:
       op: eq
       value: 0
+    note: O10 已落地 collab_tenant_isolation_audits 与真实隔离审计（POST /api/collab-metrics/tenant-audit、CLI tenant-audit）：事务内写入两租户探针行验证 collab_memory_entries/retrievals/token_ledger 租户隔离后回滚，leaks 累加到该护栏；窗口内无审计记录显式 null（no_tenant_isolation_audits），不伪造成 0。
 
   - id: unapproved_standard_effective_count
     family: guardrail
@@ -685,3 +693,6 @@ history:
   - version: 6
     date: 2026-12-26
     note: O9 facet-collab-notification-center 补齐通知投递/回执/反馈遥测：collab_notifications 与 collab_notification_receipts 进入 loadMetricData；notification_ack_rate、notification_ack_latency_p50_minutes、noise_ratio 由 planned 标 partial 并按上述口径真实计算（有回执无送达/无确认时显式 null）；未改既有指标公式、分母、窗口或必填维度，metric_schema_version 保持 1。
+  - version: 7
+    date: 2026-12-26
+    note: O10 facet-collab-metrics-completeness 补齐剩余 6 项指标：iteration_rework_rate 接真实 tide wave_reviews + task_events；cost_per_verified_change_tokens 新增 collab_token_ledger 账本与 HTTP/CLI 写入并按已验证 change 计算（无条目显式 null）；cross_tenant_leak_incidents 新增 collab_tenant_isolation_audits 与真实事务探针审计（无审计显式 null）；unread_age_p95_hours 对无读游标的活跃叙事采用 owner@local 隐式未读游标；goal_round_verified_rate/human_intervention_rate 由真实 Goal Loop 轮次验证。未改既有指标公式/分母/窗口/必填维度，metric_schema_version 保持 1。

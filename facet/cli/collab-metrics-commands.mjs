@@ -23,6 +23,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import yaml from "js-yaml";
 import { createCollabMetricsStore } from "../../lib/collab-metrics-store.js";
+import { runTenantIsolationAudit } from "../../lib/collab-tenant-audit.js";
 import {
   COLLAB_METRIC_API_SCHEMA,
   DEFAULT_FRESHNESS_SLO_SECONDS,
@@ -31,6 +32,7 @@ import {
   compareMetricSnapshots,
   definitionVersionFor,
   loadMetricsCatalog,
+  parseTimeValue,
   resolveWindowSpec,
 } from "../../lib/collab-metrics.js";
 
@@ -38,7 +40,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "..", "..");
 
 export const COLLAB_METRICS_USAGE = [
-  "usage: facet collab-metrics <snapshot|cohorts|compare|catalog|show> [options]",
+  "usage: facet collab-metrics <snapshot|cohorts|compare|catalog|show|token-record|token-list|tenant-audit> [options]",
   "",
   "  snapshot [--window 24h|7d|14d|30d] [--start <ms|iso>] [--end <ms|iso>]",
   "           [--tenant default] [--generation g1] [--blueprint-version N] [--git-sha sha]",
@@ -50,6 +52,11 @@ export const COLLAB_METRICS_USAGE = [
   "          [--allow-schema-mismatch] [--min-samples N]",
   "  catalog",
   "  show --cohort <cohortKey>",
+  "  token-record --change-id <id> --tokens <n> [--input-tokens n] [--output-tokens n]",
+  "               [--model m] [--harness h] [--source s] [--evidence-ref ref] [--recorded-at ms|iso]",
+  "               [--tenant default] [--actor a]",
+  "  token-list [--tenant default] [--change-id id] [--start ms|iso] [--end ms|iso] [--limit N]",
+  "  tenant-audit [--tenant default] [--actor a]",
   "",
   "common options: --url <postgres-url> --tide-url <postgres-url> --work-url <postgres-url> --tenant <id>",
 ].join("\n");
@@ -111,6 +118,27 @@ function parsePositiveInt(raw, name) {
   const n = Number(raw);
   if (!Number.isFinite(n) || n <= 0) throw Object.assign(new Error(`${name} 必须是正整数`), { code: "COLLAB_METRICS_INVALID" });
   return Math.trunc(n);
+}
+
+function parseNonNegativeInt(raw, name, { required = false } = {}) {
+  if (raw === undefined || raw === null || raw === "") {
+    if (required) throw Object.assign(new Error(`${name} 必填`), { code: "COLLAB_METRICS_INVALID" });
+    return null;
+  }
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) {
+    throw Object.assign(new Error(`${name} 必须是非负整数`), { code: "COLLAB_METRICS_INVALID" });
+  }
+  return n;
+}
+
+function parseOptionalTime(raw, name) {
+  if (raw === undefined || raw === null || raw === "") return null;
+  try {
+    return parseTimeValue(raw, name);
+  } catch {
+    throw Object.assign(new Error(`${name} 非法时间：${raw}`), { code: "COLLAB_METRICS_INVALID" });
+  }
 }
 
 function defaultBlueprintVersion(env) {
@@ -327,6 +355,68 @@ export async function collabMetricsMain(argv = [], deps = {}) {
       const snapshot = await store.loadSnapshotByCohort(key);
       if (!snapshot) throw Object.assign(new Error(`未找到 cohort 快照：${key}`), { code: "COLLAB_METRICS_COHORT_NOT_FOUND" });
       log(JSON.stringify({ ok: true, schema: COLLAB_METRIC_API_SCHEMA, ...snapshot, definitionVersion: snapshot.definitionVersion ?? definitionVersionFor(catalog) }));
+      return 0;
+    }
+    if (cmd === "token-record") {
+      const tenantId = nonEmpty(flags.tenant) || "default";
+      const changeId = nonEmpty(flags["change-id"]);
+      if (!changeId) throw Object.assign(new Error("token-record 需要 --change-id <id>"), { code: "COLLAB_METRICS_INVALID" });
+      const tokens = parseNonNegativeInt(flags.tokens, "--tokens", { required: true });
+      const entry = await store.recordTokenLedger({
+        tenantId,
+        changeId,
+        tokens,
+        inputTokens: parseNonNegativeInt(flags["input-tokens"], "--input-tokens"),
+        outputTokens: parseNonNegativeInt(flags["output-tokens"], "--output-tokens"),
+        model: flags.model,
+        harness: flags.harness,
+        source: flags.source ?? "cli",
+        evidenceRef: flags["evidence-ref"],
+        actor: flags.actor,
+        recordedAt: parseOptionalTime(flags["recorded-at"], "--recorded-at"),
+      });
+      log(
+        JSON.stringify({
+          ok: true,
+          schema: COLLAB_METRIC_API_SCHEMA,
+          tenantId,
+          entry,
+          persisted: { saved: true, created: Boolean(entry.created), idempotent: Boolean(entry.idempotent), entryId: entry.entryId },
+        }),
+      );
+      return 0;
+    }
+    if (cmd === "token-list") {
+      const tenantId = nonEmpty(flags.tenant) || "default";
+      const entries = await store.listTokenLedger({
+        tenantId,
+        changeId: flags["change-id"] ?? null,
+        start: parseOptionalTime(flags.start, "--start"),
+        end: parseOptionalTime(flags.end, "--end"),
+        limit: parsePositiveInt(flags.limit, "--limit") ?? 100,
+      });
+      log(JSON.stringify({ ok: true, schema: COLLAB_METRIC_API_SCHEMA, tenantId, entries, count: entries.length }));
+      return 0;
+    }
+    if (cmd === "tenant-audit") {
+      const tenantId = nonEmpty(flags.tenant) || "default";
+      if (typeof store.ensureSchema === "function") await store.ensureSchema();
+      const audit = await runTenantIsolationAudit({
+        url: flags.url ?? null,
+        env,
+        tenantId,
+        actor: nonEmpty(flags.actor) || null,
+        now: deps.now ?? (() => Date.now()),
+      });
+      const recorded = await store.recordTenantIsolationAudit(audit);
+      log(
+        JSON.stringify({
+          ok: true,
+          schema: COLLAB_METRIC_API_SCHEMA,
+          tenantId,
+          audit: { ...audit, persisted: { saved: true, created: Boolean(recorded.created), idempotent: Boolean(recorded.idempotent), auditId: recorded.auditId } },
+        }),
+      );
       return 0;
     }
     if (cmd === "compare") {

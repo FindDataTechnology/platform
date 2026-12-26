@@ -118,11 +118,19 @@ function makeData(overrides = {}) {
       { changeId: "c1", phase: "archived", createdAt: NOW - 10 * 3_600_000, updatedAt: NOW - 3_600_000, dispositionAt: NOW - 3_600_000, disposition: "archived", landedSha: "abc123" },
       { changeId: "c2", phase: "archived", createdAt: NOW - 10 * 3_600_000, updatedAt: NOW - 2 * 3_600_000, dispositionAt: NOW - 2 * 3_600_000, disposition: "archived", landedSha: null },
     ],
+    reviewRecords: [
+      { changeId: "c1", verdict: "pass", at: NOW - 4 * 3_600_000 },
+      { changeId: "c1", verdict: "block", at: NOW - 3 * 3_600_000 },
+      { changeId: "c2", verdict: "pass", at: NOW - 3 * 3_600_000 },
+      { changeId: "c3", verdict: "block", at: NOW - 2 * 3_600_000 },
+    ],
+    reworkEvents: [{ changeId: "c1", kind: "task.wave_reopened", at: NOW - 3.5 * 3_600_000 }],
+    tokenLedger: [{ entryId: "tok1", tenantId: "t1", changeId: "c1", tokens: 1200, recordedAt: NOW - 1000 }],
+    tenantAudits: [{ auditId: "audit1", tenantId: "t1", probes: 6, leaks: 0, ranAt: NOW - 1000 }],
     comparisons: [
       { comparisonId: "cmp1", hasRegression: true, createdAt: NOW - 1000, updatedAt: NOW - 1000 },
       { comparisonId: "cmp2", hasRegression: false, createdAt: NOW - 2000, updatedAt: NOW - 2000 },
     ],
-    incidents: [],
     ...overrides,
   };
   return data;
@@ -232,10 +240,18 @@ test("fixture snapshot calculates deterministic metric values with numerator/den
   // self-iteration / experience / guardrails
   assert.equal(m.goal_round_verified_rate.value, 0.333333);
   assert.equal(m.change_verified_rate.value, 0.5);
+  assert.equal(m.iteration_rework_rate.value, 0.5);
+  assert.equal(m.iteration_rework_rate.numeratorValue, 1);
+  assert.equal(m.iteration_rework_rate.denominatorValue, 2);
+  assert.equal(m.iteration_rework_rate.dataQuality.status, "partial");
+  assert.equal(m.cost_per_verified_change_tokens.value, 600);
+  assert.equal(m.cost_per_verified_change_tokens.numeratorValue, 1200);
+  assert.equal(m.cost_per_verified_change_tokens.denominatorValue, 2);
+  assert.equal(m.cost_per_verified_change_tokens.dataQuality.status, "partial");
   assert.equal(m.human_intervention_rate.value, 0.666667);
   assert.equal(m.iteration_regression_rate.value, 0.5);
   assert.equal(m.profile_adoption_rate.value, 0.5);
-  assert.equal(m.unread_age_p95_hours.value, 168);
+  assert.equal(m.unread_age_p95_hours.value, 167.999597);
   assert.equal(m.cross_tenant_leak_incidents.value, 0);
   assert.equal(m.metric_snapshot_completeness.value, 1);
   assert.equal(snap.summary.total, 35);
@@ -265,8 +281,11 @@ test("missing data is explicitly null, never zero; denominator 0 yields null", (
     goalRounds: [],
     workTasks: [],
     tideChanges: [],
+    reviewRecords: null,
+    reworkEvents: null,
+    tokenLedger: null,
+    tenantAudits: null,
     comparisons: [],
-    incidents: null,
   };
   const snap = buildMetricSnapshot({ catalog, dims: makeDims(), data: empty, now: NOW });
   const m = byId(snap);
@@ -285,8 +304,11 @@ test("missing data is explicitly null, never zero; denominator 0 yields null", (
     "decision_closeout_rate",
     "goal_round_verified_rate",
     "change_verified_rate",
+    "iteration_rework_rate",
+    "cost_per_verified_change_tokens",
     "iteration_regression_rate",
     "profile_adoption_rate",
+    "cross_tenant_leak_incidents",
     "unapproved_standard_effective_count",
   ]) {
     assert.equal(m[id].value, null, `${id} should be null on empty data, not 0`);
@@ -577,4 +599,76 @@ test("O9 notification receipts: ack rate, p50 latency, noise ratio and explicit 
   assert.equal(nr.notification_ack_rate.dataQuality.reason, "no_delivered_notifications");
   assert.equal(nr.notification_ack_latency_p50_minutes.value, null);
   assert.equal(nr.noise_ratio.value, null);
+});
+
+test("O10 completeness: rework post-verification, token ledger, implicit unread reader and audit guardrail", () => {
+  // Rework only counts block/reopen AFTER first pass; pre-pass block/reopen ignored.
+  const snap = snapshot({}, {
+    reviewRecords: [
+      { changeId: "c1", verdict: "block", at: NOW - 6 * 3_600_000 },
+      { changeId: "c1", verdict: "pass", at: NOW - 5 * 3_600_000 },
+      { changeId: "c1", verdict: "block", at: NOW - 4 * 3_600_000 },
+      { changeId: "c2", verdict: "rework", at: NOW - 3 * 3_600_000 },
+      { changeId: "c2", verdict: "pass", at: NOW - 2 * 3_600_000 },
+      { changeId: "c3", verdict: "pass", at: NOW - 2 * 3_600_000 },
+    ],
+    reworkEvents: [
+      { changeId: "c1", kind: "task.rework", at: NOW - 5.5 * 3_600_000 },
+      { changeId: "c3", kind: "task.wave_reopened", at: NOW - 1 * 3_600_000 },
+    ],
+    tideChanges: [
+      { changeId: "c1", phase: "archived", updatedAt: NOW - 4 * 3_600_000, dispositionAt: NOW - 4 * 3_600_000, disposition: "archived", landedSha: "sha-c1" },
+      { changeId: "c2", phase: "archived", updatedAt: NOW - 2 * 3_600_000, dispositionAt: NOW - 2 * 3_600_000, disposition: "archived", landedSha: "sha-c2" },
+      { changeId: "c3", phase: "archived", updatedAt: NOW - 2 * 3_600_000, dispositionAt: NOW - 2 * 3_600_000, disposition: "archived", landedSha: "sha-c3" },
+    ],
+    tokenLedger: [
+      { entryId: "t1", tenantId: "t1", changeId: "c1", tokens: 100, recordedAt: NOW - 1000 },
+      { entryId: "t2", tenantId: "t1", changeId: "c2", tokens: 200, recordedAt: NOW - 1000 },
+      { entryId: "t3", tenantId: "t1", changeId: "unverified-x", tokens: 999, recordedAt: NOW - 1000 },
+    ],
+    tenantAudits: [
+      { auditId: "a1", probes: 6, leaks: 0, ranAt: NOW - 1000 },
+      { auditId: "a2", probes: 6, leaks: 1, ranAt: NOW - 500 },
+    ],
+  });
+  const m = byId(snap);
+  assert.equal(m.iteration_rework_rate.value, 0.666667, "c1 post-pass block + c3 post-pass reopen = 2/3");
+  assert.equal(m.iteration_rework_rate.numeratorValue, 2);
+  assert.equal(m.iteration_rework_rate.denominatorValue, 3);
+  assert.equal(m.iteration_rework_rate.sourceCounts.blockedAfterPass, 1);
+  assert.equal(m.iteration_rework_rate.sourceCounts.reopenedAfterPass, 1);
+  assert.equal(m.cost_per_verified_change_tokens.value, 100, "(100+200)/3 verified changes; unverified entry excluded");
+  assert.equal(m.cost_per_verified_change_tokens.sourceCounts.uncoveredEntries, 1);
+  assert.equal(m.cross_tenant_leak_incidents.value, 1, "guardrail sums real audit leaks");
+  assert.equal(m.cross_tenant_leak_incidents.sourceCounts.audits, 2);
+  assert.equal(m.cross_tenant_leak_incidents.sourceCounts.probes, 12);
+
+  // No token ledger entries -> explicit null (not zero); no audits -> explicit null.
+  const empty = byId(snapshot({}, { tokenLedger: [], tenantAudits: [] }));
+  assert.equal(empty.cost_per_verified_change_tokens.value, null);
+  assert.equal(empty.cost_per_verified_change_tokens.dataQuality.reason, "no_token_ledger_entries");
+  assert.equal(empty.cross_tenant_leak_incidents.value, null);
+  assert.equal(empty.cross_tenant_leak_incidents.dataQuality.reason, "no_tenant_isolation_audits");
+
+  // Implicit unread reader: active narrative without a read cursor counts from seq 0;
+  // completed narratives and fully-read explicit cursors are not counted.
+  const unread = byId(
+    snapshot({}, {
+      narratives: [
+        { narrativeId: "u-read", status: "active", createdAt: START + 1000, updatedAt: NOW - 1000 },
+        { narrativeId: "u-done", status: "completed", createdAt: START + 1000, updatedAt: NOW - 1000 },
+        { narrativeId: "u-implicit", status: "blocked", createdAt: START + 1000, updatedAt: NOW - 1000 },
+      ],
+      reads: [{ reader: "r1", narrativeId: "u-read", lastSeq: 5, updatedAt: NOW - 2 * 3_600_000 }],
+      events: [
+        { narrativeId: "u-read", seq: 1, kind: "progress", occurredAt: NOW - 50 * 3_600_000, createdAt: NOW - 50 * 3_600_000 },
+        { narrativeId: "u-done", seq: 1, kind: "progress", occurredAt: NOW - 50 * 3_600_000, createdAt: NOW - 50 * 3_600_000 },
+        { narrativeId: "u-implicit", seq: 1, kind: "progress", occurredAt: NOW - 2 * 3_600_000, createdAt: NOW - 2 * 3_600_000 },
+      ],
+    }),
+  );
+  assert.equal(unread.unread_age_p95_hours.value, 2);
+  assert.equal(unread.unread_age_p95_hours.denominatorValue, 1);
+  assert.equal(unread.unread_age_p95_hours.sourceCounts.implicitReaders, 1);
+  assert.equal(unread.unread_age_p95_hours.dataQuality.status, "partial");
 });
