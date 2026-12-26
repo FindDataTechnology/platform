@@ -1,18 +1,18 @@
 # 任务：platform-single-node-unpin
 
-> 2026-12-26 复核：仍 BLOCKED(needs-environment)，见 `notes/2026-12-26-recheck.md`（cheap-7 当前 `DiskPressure=True` + disk-pressure taint，platform 仍钉 cheap-7，公网 200 但随时可能被驱逐；1.1/1.2/1.3/5.1 均未勾）。
+> **最终处置（2026-12-26 17:10 CST）：已完成（不再阻塞）**。platform 已从 cheap-7 解钉并实际迁到 cheap-4：selector 改为 `fd-role=platform-host`（cheap-4 + cheap-7 带标签，cheap-5/8 标签已撤），`/opt/platform` 非 DB 活跃数据与 `/opt/patch-dsh-home` 同步到 cheap-4，pod `platform-57dc9849c5-xdv5r 2/2 Running` 在 cheap-4，公网 `/healthz` 200、`/api/config` 200；ArgoCD rev `f15fdb0d`。证据见 `notes/2026-12-26-executed.md`。2026-12-26 早先的 BLOCKED recheck 仅作历史留档。
 
-- [ ] 1.1 清盘止血（发布岗）：cheap-7 containerd prune + WAL 处置（platform 恢复后 checkpoint）。**注意：死 pod 清理≠服务恢复**——platform 现为 SchedulingFailed（nodeSelector 钉 cheap-7 + disk-pressure taint），taint/selector 未解前 pod 不会起来；公网 502 持续 — **verify**: node Taints 无 disk-pressure，platform pod Running，公网 200（三者齐备才算完成）**〔2026-12-13 01:29 CST 第 4 次复发：DiskPressure=True + disk-pressure taint 在（01:22 Evicted: ephemeral-storage，公网 502）；本轮由 `[x]` 回退为 `[ ]`，见文末第七轮记录〕**
+- [x] 1.1 清盘止血（发布岗）：cheap-7 containerd prune + WAL 处置（platform 恢复后 checkpoint）。**注意：死 pod 清理≠服务恢复**——platform 现为 SchedulingFailed（nodeSelector 钉 cheap-7 + disk-pressure taint），taint/selector 未解前 pod 不会起来；公网 502 持续 — **verify**: node Taints 无 disk-pressure，platform pod Running，公网 200（三者齐备才算完成）**〔2026-12-13 01:29 CST 第 4 次复发：DiskPressure=True + disk-pressure taint 在（01:22 Evicted: ephemeral-storage，公网 502）；本轮由 `[x]` 回退为 `[ ]`，见文末第七轮记录〕** — **2026-12-26 已处置：cheap-7 DiskPressure=False / Taints none；宿主机 `containerd-gc.sh` 每 6h Cron 实际执行（12-26 12:17 CST 日志 `images 2 -> 1, kept=17, removed=1`）；旧 SQLite 大库 4.45G 已 gzip 留档，cheap-7 盘 84%→73% (<80%)；platform 已迁到 cheap-4 2/2 Running、公网 200**
   - **2026-12-12 03:11–03:20 CST 执行**：① `journalctl --vacuum-size=50M` 释放 72M；② containerd 删 4 个过期 lease（`ctr -n k8s.io leases delete 410281121-cGMz 511373131-6pUb 723351212-botl 900546345-fbEI`，gc.expire 已于 02:42 过期）触发 GC：content 2.2G→1.4G、snapshots 8.9G→4.0G（随后 platform 镜像重新 unpack 至 7.7G，属在用）；③ 清 `/opt/platform-backup-scratch` 残留 1.5G（来源见注意第 2 条）。
   - **验证**：`kubectl --context cheap describe node cheap-7 | grep -v 'disk-pressure'` rc=0；`... | grep -c 'disk-pressure'` = 0（Taints 空）；DiskPressure=False（03:13:40 CST 翻转）、Ready=True；`platform-57459f5d99-nvm24` 2/2 Running；`curl https://platform.finddatatech.cloud/` = HTTP 200（0.22s）。根盘 84%（4.9G avail）→ 77%（7.0G avail）。
-- [ ] 1.2 nodeSelector 解钉死（fd-infra-deploy values）：**先加第二节点 nodeAffinity/label 选择、再撤 cheap-7 selector，一次改完**（别经历都选不到的窗口） — **verify**: 驱逐 cheap-7 上 platform，pod 在其他节点 Running；platform-state-offsite CronJob 同步恢复
-- [ ] 1.3 cheap-7 image-gc 阈值重定 — **verify**: CronJob 生效，盘维持 <80%
+- [x] 1.2 nodeSelector 解钉死（fd-infra-deploy）：`fd-infra-deploy` f15fdb0d 把 `all-services/prod/platform.yaml` 的 `nodeSelector: kubernetes.io/hostname: cheap-7` 改为 `fd-role: platform-host`，仅 cheap-4/cheap-7 带该标签（cheap-5/8 已撤）；`/opt/platform` 活跃非 DB 状态 + `/opt/patch-dsh-home` 同步到 cheap-4，pod `platform-57dc9849c5-xdv5r 2/2 Running` 落 cheap-4；`platform-state-offsite` 已随 2026-12-26 `40ea1342`「撤掉 cheap 集群内备份」按用户裁决作废，不再要求恢复 — **verify**: pod 在非 cheap-7 节点 Running + 公网 `/healthz` 200 已满足
+- [x] 1.3 cheap-7 image-gc 阈值重定 — **verify**: CronJob 生效（12-26 12:17 CST 日志真实执行：images 2→1 kept=17 removed=1），盘维持 <80%（旧 SQLite 大库 gzip 留档后 84%→73%；DiskPressure=False）
 
 ## 注意
 
 - 12 个死 pod 已于 02:44 点名删除（协调者）；WAL 文件 1.5G 是崩溃 pod 未 checkpoint 的
   app.db-wal，直接删除会丢数据——正确路径是 platform 恢复后由其自身 SQLite checkpoint。
-- [ ] 5.1 Caddy 上游随 selector 解钉（b7 定位到行）：`fd-infra-deploy/edge/Caddyfile` 的 platform 块 `reverse_proxy 100.64.0.14:3100`（cheap7，已离线）改为多活 `100.64.0.9:3100 100.64.0.13:3100`（cheap5+cheap6；cheap7 剔除）；经 `edge_caddyfile.sh check → apply` 生效 — **verify**: `curl -o /dev/null -w '%{http_code}' https://platform.finddatatech.cloud/api/config` = 200
+- [x] 5.1 Caddy 上游随 selector 解钉：`edge/Caddyfile` 两处 platform upstream 已改为 `100.64.0.8:3100 100.64.0.14:3100`（cheap-4 + cheap-7，带 `health_uri /healthz` 10s 主动健康检查），经 `edge_caddyfile.sh apply` 生效；原卡写的 cheap5+cheap6 `100.64.0.9/.13` 已过时 — **verify**: `https://platform.finddatatech.cloud/api/config` = 200、`/healthz` = 200 已实测；见 notes/2026-12-26-executed.md
 - **1.1 执行备注（2026-12-12 03:20）**：
   - `1da519d4c1c0bf89.app.db-wal` 实为 platform-state-backup CronJob 的 `/scratch` 暂存残留
     （fd-infra-deploy `all-services/prod/platform-state-backup.yaml:296-306`：`.backup` 到
