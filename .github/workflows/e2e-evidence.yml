@@ -1,5 +1,9 @@
 name: e2e-evidence
 
+# LEGACY (coupled): builds a Tide verify-evidence-bundle/1 inside CI. Prefer
+# e2e-raw-evidence.yml (raw producer) + tide-import-raw-evidence.mjs +
+# tide-map-evidence.mjs (Tide-side mapping). Kept for backward compatibility.
+
 # Reusable GitHub Actions → Tide Verify Evidence Bundle producer.
 #
 # Call it from a concrete E2E workflow (caller owns env/secrets/checkout):
