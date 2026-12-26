@@ -714,7 +714,7 @@
           "packs": [],
           "skills": [],
           "mcp": [
-            "law-bench"
+            "zhiyantai"
           ],
           "tools": null
         },
@@ -1154,7 +1154,7 @@
           ],
           "skills": [],
           "mcp": [
-            "law-bench"
+            "zhiyantai"
           ],
           "tools": null
         },
@@ -1201,7 +1201,7 @@
               "en": "Cannot drill down by domain unit to see coverage"
             },
             "evidence": {
-              "zh": "domain_units 按 domain 分组返回实体与指标覆盖，bench 面可按域筛选（domain-demo-readiness.json code 含 law-bench、fd-bench-web 可核）",
+              "zh": "domain_units 按 domain 分组返回实体与指标覆盖，bench 面可按域筛选（domain-demo-readiness.json 可核）",
               "en": "domain_units returns entities and indicators grouped by domain; bench face filters by domain (verifiable in domain-demo-readiness.json code)"
             }
           },
@@ -1311,7 +1311,7 @@
         {
           "problem_zh": "无法按领域单元下钻看覆盖",
           "problem_en": "Cannot drill down by domain unit to see coverage",
-          "evidence_zh": "domain_units 按 domain 分组返回实体与指标覆盖，bench 面可按域筛选（domain-demo-readiness.json code 含 law-bench、fd-bench-web 可核）",
+          "evidence_zh": "domain_units 按 domain 分组返回实体与指标覆盖，bench 面可按域筛选（domain-demo-readiness.json 可核）",
           "evidence_en": "domain_units returns entities and indicators grouped by domain; bench face filters by domain (verifiable in domain-demo-readiness.json code)"
         },
         {

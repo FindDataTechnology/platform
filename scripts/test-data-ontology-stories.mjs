@@ -40,8 +40,8 @@ const unitText = JSON.stringify(units);
 const CHECKS = {
   "us-ont-domain-inventory.acc-ont-list-1": () => {
     if (entry?.status?.kind !== "available") fail(`status.kind=${entry?.status?.kind}（应 available）`);
-    if (!demoSource.includes("law-bench")) fail(`demo.expected.source 不含 law-bench：${demoSource}`);
-    return "域条目 available 且 demo 出处指向 law-bench MCP";
+    if (!/知验台|zhiyantai/.test(demoSource)) fail(`demo.expected.source 不含知验台/zhiyantai：${demoSource}`);
+    return "域条目 available 且 demo 出处指向知验台 MCP";
   },
   "us-ont-domain-inventory.acc-ont-list-2": () => {
     if (!(entry?.entry?.kind === "web")) fail(`entry.kind=${entry?.entry?.kind}（应 web 控制台）`);
@@ -71,19 +71,19 @@ const CHECKS = {
   },
   "us-ont-agent-batch.acc-ont-mcp-1": () => {
     const catalog = JSON.parse(readFileSync(path.join(ROOT, "market-catalog.json"), "utf8"));
-    const lb = (catalog.mcpServers ?? []).find((s) => s?.name === "law-bench");
-    if (!lb) fail("market-catalog.json 缺 law-bench MCP 条目");
+    const lb = (catalog.mcpServers ?? []).find((s) => s?.name === "zhiyantai");
+    if (!lb) fail("market-catalog.json 缺 zhiyantai MCP 条目");
     const url = lb?.configTemplate?.url ?? "";
-    if (!url.includes("/law-bench/mcp")) fail(`law-bench 端点异常：${url}`);
-    return `law-bench MCP 在册（${url}）`;
+    if (!url.includes("/zhiyantai/mcp")) fail(`zhiyantai 端点异常：${url}`);
+    return `zhiyantai MCP 在册（${url}）`;
   },
   "us-ont-agent-batch.acc-ont-mcp-2": () => {
     // 匿名必拒已实测（401）；这里做机器可跑的声明面断言：条目要求 Authorization 头
     const catalog = JSON.parse(readFileSync(path.join(ROOT, "market-catalog.json"), "utf8"));
-    const lb = (catalog.mcpServers ?? []).find((s) => s?.name === "law-bench");
+    const lb = (catalog.mcpServers ?? []).find((s) => s?.name === "zhiyantai");
     const auth = lb?.configTemplate?.headers?.Authorization ?? "";
-    if (!auth) fail("law-bench 条目未声明 Authorization 头（匿名必拒的证据锚不在了）");
-    return "law-bench 条目声明 Authorization 头（鉴权门在）";
+    if (!auth) fail("zhiyantai 条目未声明 Authorization 头（匿名必拒的证据锚不在了）");
+    return "zhiyantai 条目声明 Authorization 头（鉴权门在）";
   },
   "us-ont-quickstart-demo.acc-ont-qs-1": () => {
     const demo = entry?.demo ?? {};

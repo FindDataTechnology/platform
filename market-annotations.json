@@ -15458,15 +15458,15 @@
     }
    }
   },
-  "law-bench": {
+  "zhiyantai": {
    "annotation": {
     "canonical": {
      "brief": "Contract/statute workbench MCP: assembly, clause read/review, statutory citation verification; internal eval and corpus tools are not part of the commercial surface."
     },
     "human": {
      "en": {
-      "name": "Contract & statute workbench",
-      "summary": "Contract assembly, clause reading and review, statutory citation checks, plus internal evaluation and corpus tools.",
+      "name": "Zhiyantai",
+      "summary": "Zhiyantai: contract assembly, clause reading and review, statutory citation checks, plus internal evaluation and corpus tools.",
       "whenToUse": "For contract review, clause checks, or verifying statutory citations."
      },
      "es": {
@@ -15485,8 +15485,8 @@
       "whenToUse": "契約レビュー、条項確認、法令引用の検証を行うとき。"
      },
      "zh": {
-      "name": "合同与法规工作台",
-      "summary": "合同装配、条款读取与评审、法条引用与验证，另含内部评测与语料治理工具。",
+      "name": "知验台",
+      "summary": "知验台：合同装配、条款读取与评审、法条引用与验证，另含内部评测与语料治理工具。",
       "whenToUse": "做合同评审、条款核对或法条引用验证时。"
      }
     },
