@@ -13,7 +13,7 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 7
+version: 8
 updated: 2026-12-26
 
 vision: >-
@@ -335,7 +335,7 @@ user_stories:
     as_a: 消费者
     i_want: 在目录里看到每个服务近周期的成功率与延迟读数
     so_that: 选服务有据可依，不用试错
-    status: draft
+    status: ready
     roles: [r-consumer, r-operator]
     domains: [wanxing]
     acceptance:
@@ -353,7 +353,7 @@ user_stories:
     as_a: 消费者
     i_want: 对一笔结算有疑问时，能按时间与调用 id 回查原始记录
     so_that: 结算不是黑箱（控制台按角色展示用量与结算的上游数据）
-    status: draft
+    status: ready
     roles: [r-consumer, r-operator]
     domains: [wanxing]
     acceptance:
@@ -367,6 +367,33 @@ user_stories:
         then: 争议状态可见且记录不被删除，结算侧同步冻结该项
 
 history:
+  - version: 8
+    date: 2026-12-26
+    note: >-
+      Runtime Plane v5（SLA 公开读数 + 结算记录与调用争议）上线并生产实测：
+      us-wx-sla-readout、us-wx-billing-dispute draft → ready。
+      SLA：GET /api/fleet/v1/workloads/:id/sla?window_hours=1..168（默认 24）返回
+      {window_hours, window_start, window_end, calls, ok, failed, availability,
+      latency_ms:{samples,p50_ms,p95_ms,max_ms}, target}（nearest-rank 百分位，只计 ok/failed）；
+      无调用时 availability/latency 全为 null，界面显示「暂无数据」，不编造 100%/0ms。
+      acc-wx-sla-1：生产 wx-v5-my3otn8f 经稳定入口 3 次真实调用（gateway /health 200、
+      /healthz 200、未知路径 401）后 1h 窗口 calls=3/ok=2/failed=1/availability=0.6667，
+      latency P50=13ms/P95=92ms/max=92ms；显式 3h 窗口起点随之移动；board 24h 窗口同读数；
+      存量 facet-runtime/fd-mcp-gateway SLA 形状有效（calls=2/1、availability=1、延迟非空）。
+      acc-wx-sla-2：新声明 wx-v5-my3otn8f 尚无调用时 1h 窗口 calls=0、availability=null、
+      latency_ms 全 null。结算：settlement 快照区间内 ok/failed 原始调用（id/时间/cost_usd），
+      行项目不可变；POST settlements 生成 stl_01MAQWBKYW1056441CBB707965（3 次调用、金额
+      $0.003、明细 3 条合计 $0.003，reconciliation.matches_amount=true）。
+      acc-wx-bd-1：GET settlements/:settlementId 列出构成它的 3 条原始调用，id/时间/计量值
+      合计 = 结算金额。acc-wx-bd-2：争议 inv_01MAQWBH72B0FF3A736D11DEC2 后 dispute.status=
+      disputed，轨迹仍保留 3 条且计量 $0.001 不变；结算同项冻结：amount 仍 $0.003、
+      disputed_count=1、disputed_usd=$0.001、payable_usd=$0.002、reconciliation 仍 true；
+      事件 settlement_created + invocation_disputed 落库。证据：fd-wanxing@13a6f98；
+      images run 51870786066 绿；部署仓@43996800；observer/facade/web sha-13a6f98；
+      公开站 assets/index-RgRGEdyH.js + ConsoleView-BURgBlP-.js 200（含 P50、结算与争议面板、
+      标记争议、已冻结）；PG 旧库（pre-v5）迁移 smoke 通过（legacy dispute none、legacy SLA
+      calls=1/p50=42ms、新结算冻结后 payable=0.0075、matches_amount=true）；详见 change
+      tasks.md 4.9–4.10。
   - version: 7
     date: 2026-12-26
     note: >-
