@@ -13,7 +13,7 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 19
+version: 20
 updated: 2026-12-27
 
 vision: >-
@@ -972,7 +972,111 @@ user_stories:
       changes:
         - wanxing-ai-native-cloud-infra
 
+  - id: us-wx-sla-target-adjust
+    title: SLA 目标在线调整
+    as_a: 平台运营
+    i_want: 在线上直接调整工作负载的 SLA 目标而不必重新声明或重启
+    so_that: SLA 判定、违约告警与灰度自动回滚阈值能随业务承诺立即变化，并留下可审计记录
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-sta-1
+        given: 存在未退役的 online 工作负载及其当前 sla_target
+        when: 调用 POST /api/fleet/v1/workloads/:id/sla-target（console 转发 POST /api/wanxing/v1/console/workloads/:id/sla-target）并携带 sla_target 与可选 reason
+        then: body 仅允许 sla_target（必填，(0,1] 数字或 null 清除）与 reason（可选单行 <=500），否则 400 INVALID_SLA_TARGET 及 details；未知 workload 404 WORKLOAD_NOT_FOUND、已退役 409 WORKLOAD_RETIRED；同值 200 changed=false 不写审计；变化 200 changed=true 更新 workload.sla_target 并写审计 sla_target_updated（reason 含旧值/新值/操作原因，actor 归属操作者，console 归属 console）；契约 workload_sla_target 段与 error_codes 及 docs/runtime-plane.md §2.16 同步
+      - id: acc-wx-sta-2
+        given: 工作负载已被在线调整 sla_target 或已清除 sla_target
+        when: 读取 alertSignals、GET /api/fleet/v1/workloads/:id/sla 与执行告警 dispatch / 灰度评估
+        then: alertSignals 与 sla_window.target 立即反映新值；sla_breach 立即按新目标判定（可用率 0.5 时目标 0.6 违约、降到 0.4 不再违约），清除为 null 后不再产生 sla_breach；ops 视图 workload SLA 表单（workload-sla-form-*、-value-*、-reason-*、-save-*、-clear-*）提供「SLA 目标在线调整」「保存 SLA 目标」「清除 SLA 目标」与 sla_target_updated / INVALID_SLA_TARGET 提示
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-lease-admin-reclaim
+    title: 租约管理员强制回收
+    as_a: 平台运营 / 值班负责人
+    i_want: 对卡住不发心跳的活跃租约执行管理员强制回收
+    so_that: 被占用的并发与配额立即释放，同时保留租约持有者与回收原因的审计证据
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-lar-1
+        given: 存在状态为 active 的租约
+        when: 调用 POST /api/fleet/v1/leases/:id/reclaim（console 转发 POST /api/wanxing/v1/console/leases/:id/reclaim）并携带可选 reason
+        then: body 仅允许 reason（可选单行 <=200），否则 400 INVALID_LEASE_RECLAIM 及 details；未知租约 404 LEASE_NOT_FOUND、非 active 409 LEASE_NOT_ACTIVE（error.lease 回显当前状态）；active 租约转为 reclaimed 并写入 reclaimed_at/released_at，写 workload 审计 lease_reclaimed（含 lease_id/holder/tenant/reason，actor 归属操作者/console）；LEASE_STATUSES 扩为 active|released|expired|reclaimed，runtimeLeaseCounts 增加 reclaimed 且 total=active+released+expired+reclaimed；GET /api/fleet/v1/leases 支持 status=reclaimed；契约 lease_control/status/error_codes 与 docs/runtime-plane.md §2.16 同步
+      - id: acc-wx-lar-2
+        given: 工作负载设置了 max_concurrent_leases=1 且唯一租约被管理员强制回收
+        when: 回收后再次申请租约、重复回收或读取租约列表/OpsView
+        then: 并发额度立即释放，新租约申请 201 成功且不再 429 WORKLOAD_QUOTA_EXCEEDED；重复回收返回 409 LEASE_NOT_ACTIVE，已释放/已过期租约同样 409；OpsView 活跃租约管理面板（runtime-leases-panel、runtime-leases-refresh、runtime-leases-error、runtime-lease-row-*、lease-reclaim-reason-*、lease-reclaim-*）支持查看活跃租约、填写原因并「强制回收」，摘要显示 reclaimed/active/released/expired 计数与 lease_reclaimed 审计提示
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-audit-csv-export
+    title: 审计 CSV 导出
+    as_a: 平台运营 / 合规审计人员
+    i_want: 按过滤条件把运行审计事件导出为可直接打开电子表格的 CSV
+    so_that: 离线归档与合规核对不必手工复制，且对公式注入保持防护
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-ace-1
+        given: 已存在运行审计事件
+        when: 调用 GET /api/fleet/v1/audit/export（console 同参转发 GET /api/wanxing/v1/console/audit/export）并携带 workload_id/action/since/until/limit
+        then: 复用审计过滤与 400 INVALID_QUERY 校验，limit 默认 1000、上限 5000；响应 text/csv; charset=utf-8 且 Content-Disposition 为 attachment; filename="wanxing-audit-<ms>.csv"；列固定为 id,at,workload_id,action,actor,reason（at 为 ISO 时间），UTF-8 BOM 开头、RFC 4180 引号转义，并以 = + - @ 或 tab 开头的单元格前置单引号做公式防护；响应头 X-Wanxing-Audit-Total/Shown/Limit 反映过滤总数/本次行数/生效上限；console 转发保留 content-type/content-disposition/计数头并逐字节透传 BOM；契约 audit_export 段与 docs/runtime-plane.md §2.16 同步
+      - id: acc-wx-ace-2
+        given: 审计事件可按 workload_id/action 过滤且存在历史事件
+        when: 按过滤条件导出、设置 limit=1 或 limit 超上限、或导出无匹配结果的时间窗，并在 OpsView 操作
+        then: 过滤仅返回匹配行且计数头与实际行数一致；limit=1 时 shown=1 且 total 仍为过滤总数；limit=9999 收敛为 5000；无匹配时仍带 BOM 与表头行且 total=shown=0；OpsView 审计面板提供「导出 CSV」按钮（audit-export）与错误提示（audit-export-error），触发下载 /audit/export 并保留 400 INVALID_QUERY 错误可见
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
 history:
+  - version: 20
+    date: 2026-12-27
+    note: >-
+      Runtime Plane v17（SLA 目标在线调整 + 租约管理员强制回收 + 审计 CSV 导出）
+      上线并生产实测，新增 3 条故事并直接 ready：us-wx-sla-target-adjust、us-wx-lease-admin-reclaim、
+      us-wx-audit-csv-export（当前 47 条故事全部 ready）。SLA 目标：POST /api/fleet/v1/workloads/:id/sla-target
+      （console 转发 POST /api/wanxing/v1/console/workloads/:id/sla-target）body 仅 sla_target（必填，(0,1] 数字或 null）
+      与可选 reason 单行 <=500，非法 400 INVALID_SLA_TARGET，未知 404 WORKLOAD_NOT_FOUND、退役 409 WORKLOAD_RETIRED；
+      同值 changed=false 不写审计，变化写 sla_target_updated 并立即影响 alertSignals / sla_window.target / sla_breach /
+      灰度自动回滚阈值，清除 null 后不再产生 sla_breach。租约强制回收：POST /api/fleet/v1/leases/:id/reclaim
+      （console 转发 POST /api/wanxing/v1/console/leases/:id/reclaim）可选 reason 单行 <=200，非法 400 INVALID_LEASE_RECLAIM、
+      未知 404 LEASE_NOT_FOUND、非 active 409 LEASE_NOT_ACTIVE；active→reclaimed 写 reclaimed_at/released_at、立即释放并发与配额、
+      写 workload 审计 lease_reclaimed（lease_id/holder/tenant/reason）；LEASE_STATUSES 与 runtimeLeaseCounts 扩为
+      active|released|expired|reclaimed 且 total 为四态之和，GET /leases 支持 status=reclaimed。审计 CSV 导出：
+      GET /api/fleet/v1/audit/export（console 转发 GET /api/wanxing/v1/console/audit/export）复用 workload_id/action/since/until
+      过滤与 400 INVALID_QUERY；limit 默认 1000 上限 5000；text/csv; charset=utf-8 + attachment; filename="wanxing-audit-<ms>.csv"，
+      列 id,at,workload_id,action,actor,reason，UTF-8 BOM + RFC4180 引号转义 + 公式防护（= + - @ 或 tab 开头前置单引号），
+      响应头 X-Wanxing-Audit-Total/Shown/Limit；console 专用转发保留 content-disposition/计数头并逐字节透传 BOM；
+      OpsView 新增 SLA 表单、活跃租约管理面板与审计「导出 CSV」按钮。验证：新增 scripts/test-runtime-v17.mjs 3/3；
+      test-wanxing-console.mjs 29/29；wanxing-web test 186/186 + npm run build 通过（index-C06ZUoAg.js /
+      ConsoleView-BIh8KXyX.js）；根 npm test 644 tests（641 pass / 3 skipped / 0 fail）；PostgreSQL 由 v15 旧 schema
+      基线启动 smoke 通过（/tmp/wx-v17-pg-smoke-result.json ok=true：SLA 0.99->0.6 持久化/审计/清除 NULL、租约 reclaim
+      落库 reclaimed|true|true + quota 释放 + 409/404、CSV BOM/RFC4180/公式防护/limit 1 与 5000/clamp/零行）。证据：
+      fd-wanxing@7942ffd 推 origin/main；tests run 51996706696 绿；images run 51996721813 绿（三镜像 sha-7942ffd，
+      digest fleet-observer 73cdf3881a6e / wanxing-facade 26bb4a515c50 / wanxing-web 83dafc187b94）；cheap9 以
+      /etc/tcr-relay/env 凭据 skopeo copy --all 回灌 ccr 且 raw manifest 摘要 hkccr=ccr 一致；部署仓 fd-infra-deploy@cf18f649
+      推 github+gitee；ArgoCD hard refresh 后 rev cf18f6490236ffc7a0fde1d3b15be7afbb6e9888 Synced Healthy，
+      fleet-observer/wanxing-facade/wanxing-web 均 rollout 为 sha-7942ffd（1/1、1/1、2/2）。生产实测
+      （/tmp/wx-v17-live-result-7942ffd.json ok=true；临时 pod/svc wx-v17-hook 已删、port-forward 已停）：基线 online
+      facet-runtime/fd-mcp-gateway、managed-infra 5、webhooks 0；公开站 assets/index-C06ZUoAg.js 与
+      /assets/ConsoleView-BIh8KXyX.js 200 且 22 个用户可见 marker 齐全。SLA：wx-v17-sla-my4tftkz 入口 ok+unhealthy 后
+      SLA calls=2/ok=1/failed=1/availability=0.5/target=0.99，非法 0 返回 400 INVALID_SLA_TARGET，经 console 调整为 0.6
+      后读面 target=0.6 且审计 actor=console（reason set sla_target=0.6 (was 0.99) — v17 live adjust），同值 changed=false
+      审计仍 1 条，清除 null 后 target=null、审计 2 条。租约：wx-v17-lease-my4tftkz 限 1 并发后第二个租约 429
+      WORKLOAD_QUOTA_EXCEEDED，非法 reason 400 INVALID_LEASE_RECLAIM，console 回收 ls_01MASXDR7YA8432580171960FE 得
+      status=reclaimed + reclaimed_at/released_at，审计 actor=console（reclaimed lease ... holder live-h1），重复回收 409
+      LEASE_NOT_ACTIVE，新租约 201，status=reclaimed 列表 1 条、all 2 条、summary reclaimed=1/active=0。CSV：非法 since 400
+      INVALID_QUERY；sla 过滤 action=sla_target_updated&limit=1 得 total=2/shown=1/limit=1、content-type text/csv; charset=utf-8、
+      content-disposition attachment; filename="wanxing-audit-1798313534526.csv"、BOM 字节 EF BB BF；csv 工作负载 actor
+      '=cmd|'!A0 行被前置单引号防护；limit=9999 收敛为 5000；清理后 online 恢复 2、managed-infra 5、webhooks 0、三个 smoke
+      workload retired、baseline_restored=true。
   - version: 19
     date: 2026-12-27
     note: >-
