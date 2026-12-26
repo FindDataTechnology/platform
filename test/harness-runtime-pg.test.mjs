@@ -202,3 +202,139 @@ test("runtime assemblies: PG store, HTTP API, overview and CLI (real PG 5432)", 
     try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* ignore */ }
   }
 });
+test("runtime audit surface: executions/checkpoints/leases/turns via PG store, HTTP API, overview and CLI", { skip }, async () => {
+  const stamp = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
+  const tenantId = `rte${stamp}`;
+  const projectId = "finddata";
+  const sessionKey = `goal:audit-${stamp}`;
+  const pool = new pg.Pool({ connectionString: pgUrl, max: 2 });
+  let server = null;
+  let store = null;
+  try {
+    store = createHarnessLayerStore({ env: process.env, now: () => T0 });
+    await store.ensureSchema();
+    const app = await startApp(tenantId);
+    server = app.server;
+    const headers = { "content-type": "application/json", "x-test-user": "runtime-test@local", "x-test-tenant": tenantId };
+
+    const execution = await store.saveRuntimeExecution({
+      tenantId,
+      projectId,
+      goal: `goal:${stamp}`,
+      taskId: `task-${stamp}`,
+      changeId: "facet-runtime-enforcement-closure",
+      assemblyId: "asm:0123456789abcdef",
+      sessionKey,
+      sessionId: `facet-goal-${sessionKey}-acp`,
+      harness: "acp",
+      attempt: 2,
+      status: "succeeded",
+      resumed: "resume",
+      resumeDegraded: true,
+      recovered: true,
+      metadata: { turnKey: "turn:test", sandbox: { backend: "darwin:sandbox-exec" }, ledger: { bound: 1 } },
+    });
+    assert.match(execution.executionId, /^rte:/);
+    const checkpoint = await store.saveRuntimeCheckpoint({
+      tenantId,
+      projectId,
+      sessionKey,
+      sessionId: `facet-goal-${sessionKey}-acp`,
+      harness: "acp",
+      assemblyId: "asm:0123456789abcdef",
+      status: "succeeded",
+      attempts: 2,
+      lastTurnKey: "turn:test",
+      summary: "checkpoint summary from runtime test",
+      state: { lastOutputSummary: "partial output" },
+    });
+    assert.match(checkpoint.checkpointKey, /^ckpt:/);
+    const turnKey = `turn:${stamp}`;
+    await store.reserveRuntimeTurn({ turnKey, tenantId, projectId, sessionKey, taskId: `task-${stamp}`, assemblyId: "asm:0123456789abcdef", fingerprint: "fp-test", attempt: 1 });
+    await store.completeRuntimeTurn(turnKey, { status: "completed", attempt: 1, result: { text: "ok" } });
+    const acquired = await store.acquireRuntimeLease({ tenantId, projectId, sessionKey, harness: "acp", holder: `task:${stamp}`, ttlMs: 600000 });
+    assert.equal(acquired.acquired, true);
+
+    // Anonymous → 401 on the new surface.
+    assert.equal((await fetch(`${app.base}/api/harness/runtime/executions?projectId=${projectId}`)).status, 401);
+
+    const execList = await (await fetch(`${app.base}/api/harness/runtime/executions?projectId=${projectId}&sessionKey=${encodeURIComponent(sessionKey)}`, { headers })).json();
+    assert.equal(execList.ok, true);
+    assert.equal(execList.count, 1);
+    assert.equal(execList.executions[0].executionId, execution.executionId);
+    assert.equal(execList.executions[0].recovered, true);
+    assert.equal(execList.executions[0].resumeDegraded, true);
+    assert.equal(execList.executions[0].resumed, "resume");
+
+    const execDetail = await (await fetch(`${app.base}/api/harness/runtime/executions/${encodeURIComponent(execution.executionId)}?projectId=${projectId}`, { headers })).json();
+    assert.equal(execDetail.ok, true);
+    assert.equal(execDetail.execution.assemblyId, "asm:0123456789abcdef");
+    const crossTenant = await fetch(`${app.base}/api/harness/runtime/executions/${encodeURIComponent(execution.executionId)}?tenantId=other-tenant`, { headers });
+    assert.equal(crossTenant.status, 403);
+
+    const ckptList = await (await fetch(`${app.base}/api/harness/runtime/checkpoints?projectId=${projectId}&sessionKey=${encodeURIComponent(sessionKey)}`, { headers })).json();
+    assert.equal(ckptList.count, 1);
+    assert.equal(ckptList.checkpoints[0].summary, "checkpoint summary from runtime test");
+    assert.equal(ckptList.checkpoints[0].attempts, 2);
+
+    const leaseList = await (await fetch(`${app.base}/api/harness/runtime/leases?sessionKey=${encodeURIComponent(sessionKey)}`, { headers })).json();
+    assert.equal(leaseList.count, 1);
+    assert.equal(leaseList.leases[0].holder, `task:${stamp}`);
+    assert.ok(leaseList.leases[0].expiresAt > T0 + 60_000);
+
+    const turnList = await (await fetch(`${app.base}/api/harness/runtime/turns?projectId=${projectId}&sessionKey=${encodeURIComponent(sessionKey)}`, { headers })).json();
+    assert.equal(turnList.count, 1);
+    assert.equal(turnList.turns[0].status, "completed");
+    assert.equal(turnList.turns[0].attempt, 1);
+
+    const ov = await (await fetch(`${app.base}/api/harness/overview?projectId=${projectId}&tenantId=${tenantId}`, { headers })).json();
+    assert.equal(ov.runtimeExecutions.total, 1);
+    assert.equal(ov.runtimeExecutions.recent[0].executionId, execution.executionId);
+    assert.equal(ov.runtimeCheckpoints.total, 1);
+    assert.equal(ov.runtimeLeases.active, 1);
+
+    // POST execution (e.g. an externally-observed failure row).
+    const posted = await fetch(`${app.base}/api/harness/runtime/executions`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        projectId,
+        goal: `goal:${stamp}`,
+        taskId: `task-${stamp}`,
+        sessionKey,
+        harness: "acp",
+        attempt: 3,
+        status: "failed",
+        error: "429 quota exceeded",
+      }),
+    });
+    assert.equal(posted.status, 201);
+    const postedJson = await posted.json();
+    assert.equal(postedJson.execution.status, "failed");
+    assert.equal(postedJson.execution.attempt, 3);
+
+    // CLI read surface.
+    const cliExecs = runSpec(["runtime", "executions", "--tenant", tenantId, "--project", projectId, "--session-key", sessionKey]);
+    assert.equal(cliExecs.ok, true);
+    assert.equal(cliExecs.count, 2);
+    const cliExec = runSpec(["runtime", "execution", "--id", execution.executionId]);
+    assert.equal(cliExec.execution.executionId, execution.executionId);
+    const cliCkpts = runSpec(["runtime", "checkpoints", "--tenant", tenantId, "--project", projectId, "--session-key", sessionKey]);
+    assert.equal(cliCkpts.count, 1);
+    const cliLeases = runSpec(["runtime", "leases", "--tenant", tenantId, "--session-key", sessionKey]);
+    assert.equal(cliLeases.count, 1);
+    const cliTurns = runSpec(["runtime", "turns", "--tenant", tenantId, "--project", projectId, "--session-key", sessionKey]);
+    assert.equal(cliTurns.count, 1);
+    assert.equal(cliTurns.turns[0].status, "completed");
+  } finally {
+    try { if (server) await new Promise((resolve) => server.close(resolve)); } catch { /* ignore */ }
+    try { await store?.close?.(); } catch { /* ignore */ }
+    try {
+      await pool.query("DELETE FROM harness_runtime_executions WHERE tenant_id = $1", [tenantId]);
+      await pool.query("DELETE FROM harness_runtime_checkpoints WHERE tenant_id = $1", [tenantId]);
+      await pool.query("DELETE FROM harness_runtime_leases WHERE tenant_id = $1", [tenantId]);
+      await pool.query("DELETE FROM harness_runtime_turns WHERE tenant_id = $1", [tenantId]);
+    } catch { /* ignore */ }
+    try { await pool.end(); } catch { /* ignore */ }
+  }
+});

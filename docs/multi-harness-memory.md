@@ -128,3 +128,11 @@ memoryAddress({ tenantId, projectId, scope })
 ## 相关
 
 - 记忆层是持久层；运行时按 capability-set 装配临时沙箱：`docs/capability-runtime.md`。
+
+## 11. 第二轮补强：跨进程检查点与降级恢复（2026-12-26）
+
+- 每个成功 turn 自动写 `harness_runtime_checkpoints`（按 tenant/project/sessionKey/harness）；下次同 sessionKey 打开会话时，`work-session.mjs` 会把上次检查点摘要（lastPromptSummary/lastOutputSummary/attempts/resumed/resumeDegraded）追加到 systemPrompt，实现跨进程持久上下文兜底。
+- 原生 ACP `session/load`/`session/resume` 不支持或失败而回落 `session/new` 时，结果与审计显式带 `resumeDegraded=true` 与 `resumeError`，不假装从未执行；`packages/facet-kernel/src/work.js` 将恢复事实写入 facts/evidence。
+- 同 `tenant+project+sessionKey+harness` 并发会话通过 `harness_runtime_leases` 保证单写者；竞争会话派生确定性 `#lane-<8hex>` sessionKey（`sessionLane="fork"`、`lease.contendedBy` 指向 base holder），避免互相覆盖记忆/检查点。
+- 回合幂等账本 `harness_runtime_turns`：相同 task+prompt 且已完成（fingerprint 一致）的回合重放持久结果、不重复副作用；异常/失败回合不会写成 completed。
+- 运行执行审计 `harness_runtime_executions` 与读面：HTTP `/api/harness/runtime/executions|checkpoints|leases|turns`、CLI `facet spec runtime executions|execution|checkpoints|leases|turns`、看板 `#harness-layer` 运行执行/检查点表。

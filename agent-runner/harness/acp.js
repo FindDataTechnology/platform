@@ -729,6 +729,8 @@ export class AcpHarnessAdapter {
         }
       }
     }
+    let resumeDegraded = false;
+    let resumeError = null;
     if (this.#sessionJournal && persistedId && !this.#loadSession) {
       // The agent did not advertise resume but we hold a conversation for this
       // task: starting a fresh session would silently replace the transcript.
@@ -736,6 +738,13 @@ export class AcpHarnessAdapter {
         `agent does not advertise session/resume; session ${sessionId} (ACP ${persistedId}) cannot be continued on this host`,
         { sessionId, reason: "agent_does_not_support_resume", detail: { acpSessionId: persistedId } },
       );
+    }
+    if (!this.#sessionJournal && persistedId && !this.#loadSession) {
+      // Native reattach is unavailable; the host explicitly marks the fallback
+      // as degraded so a persisted checkpoint can carry the context instead of
+      // silently pretending this were a fresh task.
+      resumeDegraded = true;
+      resumeError = "agent_does_not_advertise_load_session";
     }
     if (this.#loadSession && persistedId) {
       // Standard ACP names the reattach method `session/load`; older bridges
@@ -773,7 +782,9 @@ export class AcpHarnessAdapter {
           { sessionId, reason: "resume_rejected", cause: err, detail: { acpSessionId: persistedId } },
         );
       }
-      this.log.warn?.(`[acp] resume ${persistedId} failed, falling back to new: ${err?.message || err}`);
+      resumeDegraded = true;
+      resumeError = err?.message || String(err);
+      this.log.warn?.(`[acp] resume ${persistedId} failed, falling back to new: ${resumeError}`);
     }
     // mcpServers is an ARRAY on the ACP wire (schema.json: items → McpServer;
     // SDK 0.14+). The dsh-era object-map shape came from contract ⑬'s dsh ACP
@@ -814,7 +825,14 @@ export class AcpHarnessAdapter {
     if (res?.sessionId) {
       recordTranscript(sessionId, cwd, res.sessionId);
     }
-    const rec = { acpSessionId, model: null, mcpServersSnapshot: mcpServers, cwd, resumed: "new" };
+    const rec = {
+      acpSessionId,
+      model: null,
+      mcpServersSnapshot: mcpServers,
+      cwd,
+      resumed: "new",
+      ...(resumeDegraded ? { resumeDegraded: true, resumeError: resumeError ?? "resume_failed" } : {}),
+    };
     this.#sessions.set(sessionId, rec);
     return rec;
   }
@@ -1057,8 +1075,9 @@ export class AcpHarnessAdapter {
       const billingUsage = resUsage ?? null;
       // Cancellation maps to the dsh budget family: the manager's budget path
       // settles the structured error; the adapter only reports what happened.
+      const resumeFacts = rec.resumeDegraded ? { resumeDegraded: true, resumeError: rec.resumeError ?? "resume_failed" } : {};
       if (stopReason === "cancelled") {
-        return { text: text_acc, stopReason, usage: billingUsage, contextWindow, cost, model: modelFromDeclaration, cancelled: true, resumed: rec.resumed ?? "new" };
+        return { text: text_acc, stopReason, usage: billingUsage, contextWindow, cost, model: modelFromDeclaration, cancelled: true, resumed: rec.resumed ?? "new", ...resumeFacts };
       }
       // Empty-turn recognition (same discipline as the dsh path): a turn that
       // produced no assistant text is the silent shape of failure — settle with
@@ -1079,7 +1098,7 @@ export class AcpHarnessAdapter {
       // stopReason is the turn's own account of how it ended (`end_turn` is
       // NOT a claim that work was delivered — see tide-turn-convergence 1.1):
       // the convergence check needs it verbatim, so it rides the result.
-      const result = { text: text_acc, stopReason, usage: billingUsage, contextWindow, cost, model: modelFromDeclaration, resumed: rec.resumed ?? "new" };
+      const result = { text: text_acc, stopReason, usage: billingUsage, contextWindow, cost, model: modelFromDeclaration, resumed: rec.resumed ?? "new", ...resumeFacts };
       if (this.#permissionPolicy && !this.#permissionRequestSeen) {
         result.toolPolicy = { enforced: false, reason: "no permission request received from agent" };
       } else if (this.#permissionPolicy) {

@@ -7,6 +7,7 @@
 //                                        context-pack (JSON or markdown), eval, feedback, accept/reject
 //   · multi-perspective ledger           GET  /api/harness/perspective, GET/POST /api/harness/interactions, ack
 //   · runtime assemblies                 GET/POST /api/harness/runtime/assemblies, GET .../:id
+//   · runtime executions/checkpoints/leases/turns: read faces + POST execution audit
 //   · one overview for the observability board: GET /api/harness/overview
 //
 // Auth matches /api/collab/*: anonymous 401, missing PG 503, invalid input 400,
@@ -147,6 +148,11 @@ export function registerHarnessRoutes(
     "/api/harness/interactions/:id/ack",
     "/api/harness/runtime/assemblies",
     "/api/harness/runtime/assemblies/:id",
+    "/api/harness/runtime/executions",
+    "/api/harness/runtime/executions/:id",
+    "/api/harness/runtime/checkpoints",
+    "/api/harness/runtime/leases",
+    "/api/harness/runtime/turns",
   ];
   const optionsHandler = (_req, res) => {
     for (const [k, v] of Object.entries(CORS_HEADERS)) res.setHeader(k, v);
@@ -265,9 +271,21 @@ export function registerHarnessRoutes(
       const interactions = await store.listInteractions({ tenantId, projectId, limit: 200 });
       const openInteractions = interactions.filter((i) => i.status === "open" || i.status === "acked").length;
       let runtimeAssemblies = [];
+      let runtimeExecutions = [];
+      let runtimeCheckpoints = [];
+      let runtimeLeases = [];
       try {
         runtimeAssemblies = await store.listRuntimeAssemblies({ tenantId, projectId, limit: 20 });
       } catch { runtimeAssemblies = []; }
+      try {
+        runtimeExecutions = await store.listRuntimeExecutions({ tenantId, projectId, limit: 30 });
+      } catch { runtimeExecutions = []; }
+      try {
+        runtimeCheckpoints = await store.listRuntimeCheckpoints({ tenantId, projectId, limit: 20 });
+      } catch { runtimeCheckpoints = []; }
+      try {
+        runtimeLeases = await store.listRuntimeLeases({ tenantId, limit: 20 });
+      } catch { runtimeLeases = []; }
       return {
         ok: true,
         schema: HARNESS_LAYER_API_SCHEMA,
@@ -302,6 +320,19 @@ export function registerHarnessRoutes(
               memory: row.persistentLayers?.memory ?? null,
             },
           })),
+        },
+        runtimeExecutions: {
+          total: runtimeExecutions.length,
+          recent: runtimeExecutions.slice(0, 12),
+        },
+        runtimeCheckpoints: {
+          total: runtimeCheckpoints.length,
+          recent: runtimeCheckpoints.slice(0, 8),
+        },
+        runtimeLeases: {
+          total: runtimeLeases.length,
+          active: runtimeLeases.filter((l) => Number(l.expiresAt ?? 0) > now()).length,
+          recent: runtimeLeases.slice(0, 8),
         },
       };
     });
@@ -582,30 +613,40 @@ export function registerHarnessRoutes(
     const body = req.body && typeof req.body === "object" ? req.body : {};
     const { tenantId, principal } = resolveTenant(req, { body });
     const projectId = String(body.projectId ?? body.project_id ?? "default").trim() || "default";
-    const assembly = buildRuntimeAssembly({
-      goal: body.goal,
-      role: body.role ?? null,
-      capabilitySet: body.capabilitySet ?? body.capability_set ?? null,
-      catalog: Array.isArray(body.catalog) ? body.catalog : null,
-      memory: body.memory ?? null,
-      memoryPack: body.memoryPack ?? body.memory_pack ?? null,
-      permissions: Array.isArray(body.permissions) ? body.permissions : [],
-      sandbox: body.sandbox && typeof body.sandbox === "object" ? body.sandbox : {},
-      session: body.session && typeof body.session === "object" ? body.session : {},
-      tenantId,
-      projectId,
-      taskId: body.taskId ?? body.task_id ?? null,
-      changeId: body.changeId ?? body.change_id ?? null,
+    const result = await withStores(async ({ store }) => {
+      let ledgerCapabilities = Array.isArray(body.ledgerCapabilities) ? body.ledgerCapabilities : null;
+      if (!ledgerCapabilities && body.useLedger !== false) {
+        try { ledgerCapabilities = await store.listCapabilities({ tenantId, limit: 500 }); } catch { ledgerCapabilities = null; }
+      }
+      const assembly = buildRuntimeAssembly({
+        goal: body.goal,
+        role: body.role ?? null,
+        capabilitySet: body.capabilitySet ?? body.capability_set ?? null,
+        catalog: Array.isArray(body.catalog) ? body.catalog : null,
+        memory: body.memory ?? null,
+        memoryPack: body.memoryPack ?? body.memory_pack ?? null,
+        permissions: Array.isArray(body.permissions) ? body.permissions : [],
+        sandbox: body.sandbox && typeof body.sandbox === "object" ? body.sandbox : {},
+        session: body.session && typeof body.session === "object" ? body.session : {},
+        ledgerCapabilities,
+        requireLedgerReady: body.requireLedgerReady === true || body.require_ledger_ready === true,
+        checkpoint: body.checkpoint && typeof body.checkpoint === "object" ? body.checkpoint : null,
+        tenantId,
+        projectId,
+        taskId: body.taskId ?? body.task_id ?? null,
+        changeId: body.changeId ?? body.change_id ?? null,
+      });
+      const saved = await store.saveRuntimeAssembly(assembly, { tenantId, projectId, nowMs: now() });
+      return { saved, ledgerChecked: Array.isArray(ledgerCapabilities) };
     });
-    const saved = await withStores(async ({ store }) => store.saveRuntimeAssembly(assembly, { tenantId, projectId, nowMs: now() }));
     res.status(201).json({
       ok: true,
       schema: HARNESS_LAYER_API_SCHEMA,
       tenantId,
       projectId,
-      assembly: saved,
-      summary: runtimeAssemblySummary(saved),
-      saved: Boolean(saved),
+      assembly: result.saved,
+      summary: runtimeAssemblySummary(result.saved),
+      saved: Boolean(result.saved),
       actor: principal?.id ?? null,
     });
   }));
@@ -630,6 +671,101 @@ export function registerHarnessRoutes(
         summary: runtimeAssemblySummary(assembly),
         verification: verifyRuntimeAssembly(assembly),
       };
+    });
+    res.json(result);
+  }));
+
+  app.get("/api/harness/runtime/executions", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const { projectId } = resolveScopeQuery(req.query);
+    const limit = parseLimit(req.query?.limit, 50, 300);
+    const result = await withStores(async ({ store }) => {
+      const executions = await store.listRuntimeExecutions({
+        tenantId,
+        projectId: req.query?.allProjects ? null : projectId,
+        goal: req.query?.goal ? String(req.query.goal) : null,
+        sessionKey: req.query?.sessionKey ? String(req.query.sessionKey) : null,
+        assemblyId: req.query?.assemblyId ? String(req.query.assemblyId) : null,
+        taskId: req.query?.taskId ? String(req.query.taskId) : null,
+        status: req.query?.status ? String(req.query.status) : null,
+        limit,
+      });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, projectId, count: executions.length, executions };
+    });
+    res.json(result);
+  }));
+
+  app.post("/api/harness/runtime/executions", wrap(async (req, res) => {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const { tenantId, principal } = resolveTenant(req, { body });
+    const projectId = String(body.projectId ?? body.project_id ?? "default").trim() || "default";
+    const execution = await withStores(async ({ store }) => store.saveRuntimeExecution({
+      ...body,
+      tenantId,
+      projectId,
+      metadata: {
+        ...(body.metadata && typeof body.metadata === "object" ? body.metadata : {}),
+        recordedBy: principal?.id ?? "api",
+      },
+    }));
+    res.status(201).json({ ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, projectId, execution });
+  }));
+
+  app.get("/api/harness/runtime/executions/:id", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const id = decodeURIComponent(String(req.params?.id ?? ""));
+    const execution = await withStores(async ({ store }) => store.getRuntimeExecution(id));
+    if (!execution || execution.tenantId !== tenantId) {
+      const err = new Error(`runtime execution 不存在：${id}`);
+      err.code = "RUNTIME_EXECUTION_NOT_FOUND";
+      throw err;
+    }
+    res.json({ ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, execution });
+  }));
+
+  app.get("/api/harness/runtime/checkpoints", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const { projectId } = resolveScopeQuery(req.query);
+    const limit = parseLimit(req.query?.limit, 50, 200);
+    const result = await withStores(async ({ store }) => {
+      const checkpoints = await store.listRuntimeCheckpoints({
+        tenantId,
+        projectId: req.query?.allProjects ? null : projectId,
+        sessionKey: req.query?.sessionKey ? String(req.query.sessionKey) : null,
+        limit,
+      });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, projectId, count: checkpoints.length, checkpoints };
+    });
+    res.json(result);
+  }));
+
+  app.get("/api/harness/runtime/leases", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const limit = parseLimit(req.query?.limit, 50, 200);
+    const result = await withStores(async ({ store }) => {
+      const leases = await store.listRuntimeLeases({
+        tenantId,
+        sessionKey: req.query?.sessionKey ? String(req.query.sessionKey) : null,
+        limit,
+      });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, count: leases.length, leases };
+    });
+    res.json(result);
+  }));
+
+  app.get("/api/harness/runtime/turns", wrap(async (req, res) => {
+    const { tenantId } = resolveTenant(req, { query: req.query });
+    const { projectId } = resolveScopeQuery(req.query);
+    const limit = parseLimit(req.query?.limit, 50, 200);
+    const result = await withStores(async ({ store }) => {
+      const turns = await store.listRuntimeTurns({
+        tenantId,
+        projectId: req.query?.allProjects ? null : projectId,
+        sessionKey: req.query?.sessionKey ? String(req.query.sessionKey) : null,
+        taskId: req.query?.taskId ? String(req.query.taskId) : null,
+        limit,
+      });
+      return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, projectId, count: turns.length, turns };
     });
     res.json(result);
   }));

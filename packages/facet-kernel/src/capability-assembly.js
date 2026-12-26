@@ -49,7 +49,9 @@ export const CAPABILITY_DECL_KEYS = Object.freeze([
   "verifiers",
   "roles",
   "binding",
+  "ledgerId",
 ]);
+export const CAPABILITY_LEDGER_REF_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{1,79}$/;
 export const CAPABILITY_LIMITS = Object.freeze({
   maxDeclarations: 64,
   maxTermsPerList: 16,
@@ -184,6 +186,11 @@ export function validateCapabilityDeclarations(list, { manifest = null } = {}) {
         pushError(errors, `${entry}.binding must be an object with at most 16 keys (api endpoint / rbac resource descriptor)`, `${entry}.binding`, "capability_binding_invalid");
       }
     }
+    if (decl.ledgerId !== undefined) {
+      if (typeof decl.ledgerId !== "string" || !CAPABILITY_LEDGER_REF_RE.test(decl.ledgerId.trim())) {
+        pushError(errors, `${entry}.ledgerId must be a capability-ledger id (2-80 chars: letters digits . _ : -)`, `${entry}.ledgerId`, "capability_ledger_id_invalid");
+      }
+    }
     const requires = normalizeTerms(decl.requires, { field: "requires", entry, errors });
     for (const req of requires) {
       if (typeof decl.id === "string" && req === decl.id) {
@@ -252,6 +259,7 @@ export function capabilityAtomsFromManifest(manifest, { packId = null } = {}) {
       verifiers: Array.isArray(decl.verifiers) ? decl.verifiers.map((s) => String(s).trim()).filter(Boolean) : [],
       roles: Array.isArray(decl.roles) ? decl.roles.map((s) => String(s).trim()).filter(Boolean) : [],
       binding: isPlainObject(decl.binding) ? decl.binding : null,
+      ...(typeof decl.ledgerId === "string" && decl.ledgerId.trim() ? { ledgerId: decl.ledgerId.trim() } : {}),
       origin: "declared",
     });
     usedLocalIds.add(localId);
@@ -398,6 +406,7 @@ export function capabilitySetDigest(set) {
       kind: s?.kind ?? null,
       ref: s?.ref ?? null,
       cost: s?.cost ?? null,
+      ...(typeof s?.ledgerId === "string" && s.ledgerId ? { ledgerId: s.ledgerId } : {}),
     })),
   };
   return sha256(canonicalJson(core));
@@ -431,6 +440,9 @@ export function verifyCapabilitySetSnapshot(snapshot) {
       if (!CAPABILITY_KINDS.includes(s.kind)) errors.push(`capabilitySet.selected[${i}].kind must be one of ${CAPABILITY_KINDS.join(" / ")}`);
       if (typeof s.ref !== "string" || !s.ref) errors.push(`capabilitySet.selected[${i}].ref must be a non-empty string`);
       if (!Number.isInteger(s.cost) || s.cost < 0) errors.push(`capabilitySet.selected[${i}].cost must be a non-negative integer`);
+      if (s.ledgerId !== undefined && (typeof s.ledgerId !== "string" || !CAPABILITY_LEDGER_REF_RE.test(s.ledgerId))) {
+        errors.push(`capabilitySet.selected[${i}].ledgerId must be a valid capability-ledger id`);
+      }
     });
   }
   if (!isPlainObject(snapshot.budget) || !Number.isFinite(snapshot.budget.maxTokens) || snapshot.budget.maxTokens <= 0) {
@@ -477,6 +489,7 @@ function normalizeCatalogAtoms(catalog) {
       verifiers: Array.isArray(raw.verifiers) ? raw.verifiers.map(String) : [],
       roles: Array.isArray(raw.roles) ? raw.roles.map(String) : [],
       binding: isPlainObject(raw.binding) ? raw.binding : null,
+      ...(typeof raw.ledgerId === "string" && CAPABILITY_LEDGER_REF_RE.test(raw.ledgerId.trim()) ? { ledgerId: raw.ledgerId.trim() } : {}),
       origin: raw.origin === "derived" ? "derived" : "declared",
     });
   }
@@ -663,6 +676,7 @@ export function resolveCapabilitySet({
       cost: atomCost(atom),
       why: whyById.get(atom.id),
       score: 0,
+      ...(atom.ledgerId ? { ledgerId: atom.ledgerId } : {}),
     })),
     ...selectedOptional.map(({ atom, score, explicit }) => ({
       id: atom.id,
@@ -673,6 +687,7 @@ export function resolveCapabilitySet({
       cost: atomCost(atom),
       why: explicit ? "optional" : "match",
       score,
+      ...(atom.ledgerId ? { ledgerId: atom.ledgerId } : {}),
     })),
   ];
 
