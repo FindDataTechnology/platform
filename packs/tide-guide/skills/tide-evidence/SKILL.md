@@ -10,7 +10,7 @@ metadata:
 
 # CI 原始材料 → Tide verify 证明（tide-evidence）
 
-> **入口自检**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide` 逐级试；档位与降级见 `tide-onboard`。
+> **第 0 步：入口自检**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide` 逐级试；档位与降级见 `tide-onboard`。
 
 ## 什么时候读这份
 

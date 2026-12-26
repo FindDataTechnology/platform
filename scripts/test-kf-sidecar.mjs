@@ -24,7 +24,10 @@ const ENTRY = path.join(HERE, "..", "server", "archive", "kf", "sidecar.mjs");
 function start(env) {
   const dir = mkdtempSync(path.join(tmpdir(), "kf-sidecar-"));
   const child = spawn(process.execPath, [ENTRY], {
-    env: { PATH: process.env.PATH, KF_DB: path.join(dir, "kf.db"), ...env },
+    // This test exercises the sidecar's event-loop keepalive, not the
+    // platform store: allow the temp SQLite fixture so the child does not
+    // refuse to boot now that production requires PostgreSQL.
+    env: { PATH: process.env.PATH, PLATFORM_ALLOW_SQLITE_TESTS: "1", KF_DB: path.join(dir, "kf.db"), ...env },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let out = "";

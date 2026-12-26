@@ -199,8 +199,8 @@ test("the lifecycle copy tells the server's truth (validate→approve→cast→t
     "zh-CN": ["批准", "试跑"],
     "ja": ["承認", "試走"],
     "en": ["approve", "trial"],
-    "es": ["aprobar", "prueba"],
-    "fr": ["approuver", "essai"],
+    "es": ["aprueba", "prueba"],
+    "fr": ["approuvez", "essai"],
   };
   for (const [loc, [ap, tr]] of Object.entries(TERMS)) {
     const d = JSON.parse(read(`web/src/locales/${loc}/common.json`));

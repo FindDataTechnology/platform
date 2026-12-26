@@ -94,9 +94,10 @@ test("install materializes skills, reports MCP refs, and snapshots the pack", as
     manifest: {
       ...MANIFEST_BASE,
       // A name the shipped catalogue does NOT know, so the awaiting-local-binding
-      // branch stays covered even as the bundled catalogue grows (law-bench is
-      // itself a facet-catalog starter since d910aa6bc).
-      mcpServers: [{ registryName: "law-bench" }, { registryName: "fetch" }, { registryName: "no-such-server" }],
+      // branch stays covered even as the bundled catalogue grows.
+      // MANIFEST_BASE's generic names are validation fixtures; install uses the
+      // live catalog's current entry names so the market-credential branch fires.
+      mcpServers: [{ registryName: "eco-mcp-fetch" }, { registryName: "fd-legal-search-mcp" }, { registryName: "no-such-server" }],
       skills: [
         ...MANIFEST_BASE.skills,
         { name: "shared-skill", description: "pack's version", content: "pack content" },
@@ -126,27 +127,24 @@ test("install materializes skills, reports MCP refs, and snapshots the pack", as
   assert.ok(readFileSync(skillMd, "utf8").includes("# v1"));
 
   // MCP refs, three classes, all reported, none fatal:
-  //  - law-bench / fetch are installer-shipped catalogue starters → unavailable
-  //    here (a pack may only reference a market entry or bind a local server);
+  //  - eco-mcp-fetch / fd-legal-search-mcp are market (facet-catalog) entries →
+  //    unavailable here with no live registry credential (a pack may only
+  //    reference a market entry or bind a local server);
   //  - no-such-server is known nowhere and has no local row → awaiting a local
   //    binding, which activates the reference once one is installed.
-  assert.equal(report.mcpServers[0].name, "law-bench");
+  assert.equal(report.mcpServers[0].name, "eco-mcp-fetch");
   assert.equal(report.mcpServers[0].status, "unavailable");
-  // law-bench is a market (facet-catalog) entry now: with no live registry
-  // credential in the unit fixture the install reports the connect path rather
-  // than silently binding anything.
+  // Market entries with no live registry credential in the unit fixture report
+  // the connect path rather than silently binding anything.
   assert.equal(report.mcpServers[0].code, "credential-required");
   assert.match(report.mcpServers[0].reason, /connect the MCP market first/);
+  assert.equal(report.mcpServers[1].name, "fd-legal-search-mcp");
   assert.equal(report.mcpServers[1].status, "unavailable");
+  assert.equal(report.mcpServers[1].code, "credential-required");
+  assert.match(report.mcpServers[1].reason, /connect the MCP market first/);
   assert.equal(report.mcpServers[2].name, "no-such-server");
   assert.equal(report.mcpServers[2].status, "awaiting-local-binding");
   assert.match(report.mcpServers[2].reason, /install or connect one/);
-  // The refusal names the MARKET, not the (older, narrower) "registry server":
-  // pack-store's message grew into "not a market server (an installer-shipped
-  // starter; packs may only reference market entries or bind a local server of
-  // the same name)" — the vocabulary follows the catalogue's own rename, so pin
-  // the word that survived both.
-  assert.match(report.mcpServers[1].reason, /not a \w+ server/);
 
   // Agent installed; snapshot recorded with the version's manifest.
   assert.equal(report.agents[0].status, "installed");

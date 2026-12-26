@@ -250,10 +250,14 @@ test("hosted: self-service role write lands in the gateway store and rides the h
 
     const cfg = await gw.call("/api/config", { cookie: dana });
     assert.equal(cfg.json.roles.primary, "legal", "the layout chain reads the same resolved role");
-    assert.ok(
-      cfg.json.resolvedLayout.nav.length < 7,
-      `the legal recipe narrows the navigation (got ${JSON.stringify(cfg.json.resolvedLayout.nav)})`,
-    );
+    const legalNav = cfg.json.resolvedLayout.nav;
+    assert.ok(Array.isArray(legalNav), `resolvedLayout.nav must be an array (got ${JSON.stringify(legalNav)})`);
+    // The legal recipe resolves to the simple preset: core work surfaces stay,
+    // while the technical surfaces from the full snapshot are narrowed away.
+    assert.ok(legalNav.includes("chat") && legalNav.includes("apps"), `the legal recipe keeps chat + apps (got ${JSON.stringify(legalNav)})`);
+    for (const hidden of ["inbox", "tasks", "fleet", "channels"]) {
+      assert.ok(!legalNav.includes(hidden), `the legal recipe narrows away technical surface ${hidden} (got ${JSON.stringify(legalNav)})`);
+    }
 
     // Divergence probe (2026-11-16): the profile endpoint must be able to SEE
     // a stored answer whose role never reached the store. Without this, that
