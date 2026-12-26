@@ -20,7 +20,7 @@
 # 每条故事保持 status=ready 且暂不挂 change，Goal Loop 扫描即可作为自迭代候选。
 
 schema: product-blueprint/v1
-version: 12
+version: 13
 updated: 2026-12-26
 
 vision: >-
@@ -383,6 +383,191 @@ user_stories:
         when: 调用 GET /api/tide/stories 并打开 observability.html#bdd-acceptance
         then: 响应包含 acceptance 汇总（available/stories/scenarios/declared/missing/storiesFullyDeclared/coverageRatio）与每故事 scenarioCoverage{total,declared,missing}；看板显示场景声明覆盖率、完整覆盖故事、缺声明数及缺声明故事清单，读不到声明时显式提示而非伪造 0；CI 侧 raw 证据由 Tide 侧 verify-evidence-map/1 受管映射消费，不把 CI 输出直接等同声明覆盖
 
+  - id: us-collab-spec-harness-contract
+    title: 规范驱动的 Harness 契约层：开工前装配基础设施与旧设施处置
+    as_a: r-operator
+    i_want: 在蓝图故事里提前声明该领域需要的基础设施能力、架构边界、需要特殊处置的旧设施触点和不变量，并让每个 open change 用 harness-contract.yaml 在实现前逐项解析复用或新建能力、适配旧设施、确认边界并给出不变量验证证据
+    so_that: 迭代不再把基础设施留到事后补丁或靠概率重新生成，AI 可以在有约束的 Harness 包络内稳定复用公共能力、显式处理旧设施，规范驱动的开发真正提前装配能力层
+    status: ready
+    roles:
+      - r-operator
+      - r-agent
+      - r-reviewer
+    harness_contract:
+      required_capabilities:
+        - cap.harness-contract-evaluator
+        - cap.spec-gate-integration
+      boundaries:
+        - 不绕过 OpenSpec 蓝图与既有 acceptance/story 门禁另建一套规范系统
+        - 旧故事未声明 harness_contract 时保持字节等价，不做追溯判红
+      legacy_touchpoints:
+        - id: legacy-check-product-blueprint
+          path: scripts/check-product-blueprint.mjs
+          risk: 既有 changes 校验入口同时承载故事声明、acceptance 覆盖与关系校验，扩展契约门禁必须保持原有语义
+        - id: legacy-archive-sweep
+          path: scripts/tide-archive-sweep.mjs
+          risk: 归档门禁需要区分 open 阻断与归档历史债务，不能把旧变更重新判红
+      invariants:
+        - id: inv-contract-gate-truth
+          text: 声明 harness_contract 的故事必须由 change 的 harness-contract.yaml 解析全部能力、遗留触点、边界与不变量，缺失即红
+        - id: inv-legacy-no-regression
+          text: 未声明 harness_contract 的旧故事不新增任何门禁错误
+      non_goals:
+        - 不自动绕过 Tide 合并门或替代人工拍板
+    links:
+      changes:
+        - facet-spec-harness-contract
+    acceptance:
+      - id: ac-harness-contract-preflight
+        given: 蓝图故事声明了 required_capabilities/boundaries/legacy_touchpoints/invariants，open change 的 harness-contract.yaml 缺失、能力未解析、遗留触点缺适配或边界/不变量未确认
+        when: 运行 node scripts/tide-audit-contract.mjs --ledger --json 与 node scripts/check-product-blueprint.mjs changes --strict
+        then: 缺文件报 HARNESS_CONTRACT_MISSING；reuse 能力需 ref 且账本状态 ready（CAPABILITY_NOT_READY），new 能力需 ref+tests（NEW_CAPABILITY_UNVERIFIED）；遗留触点需 adapter 与 characterization（LEGACY_ADAPTER_MISSING/LEGACY_CHARACTERIZATION_MISSING）；边界需 boundaries_acknowledged，不变量需 verified_by；全部解析才通过
+      - id: ac-harness-contract-compat
+        given: 没有 harness_contract 的旧故事，以及带 harness_contract 故事的归档历史 change
+        when: 运行契约审计与 check-product-blueprint changes
+        then: 未声明 harness_contract 的旧故事不启用契约门禁且不产生新错误；归档历史缺契约仅计入 archivedDebt/warning，不阻断当前 open change；仓库自身两个新 change 的 harness-contract.yaml 通过门禁
+  - id: us-collab-capability-ledger
+    title: 能力账本：AI 自主沉淀、验证与复用优先（reuse-first）的公共能力
+    as_a: r-agent
+    i_want: 把每次迭代沉淀出的工具、脚本、技能、组件、适配器、服务契约与标准登记为带契约、所有者、版本、源码和测试证据的能力，并记录每次 change 的真实复用事件与结果，让下一次迭代先查账本再决定复用
+    so_that: 公共能力会被持续沉淀和复用而不是每轮重新生成，能力 readiness 与复用效果可核对，形成项目持续迭代的工具与方法论资产
+    status: ready
+    roles:
+      - r-agent
+      - r-operator
+      - r-standard-owner
+    harness_contract:
+      required_capabilities:
+        - cap.capability-ledger-core
+        - cap.capability-ledger-store
+        - cap.capability-ledger-surface
+      boundaries:
+        - 能力账本只记录可复用能力与复用证据，不替代 pack 运行时的领域目录，也不新建独立数据库实例
+        - 能力晋升 ready 必须有 contract、tests 与 sourceRefs，禁止无证据置 ready
+      legacy_touchpoints:
+        - id: legacy-capability-catalog
+          path: lib/capability-catalog.js
+          risk: 既有 pack/能力集目录按运行时装配使用，不是跨迭代可复用账本；账本排序必须作为只读复用预检衔接而不改目录语义
+      invariants:
+        - id: inv-capability-ready-evidence
+          text: 任何 ready 能力必须同时具备 contract、tests 与 sourceRefs，缺一即拒收
+        - id: inv-reuse-events-evidence
+          text: 每次复用事件必须带 capabilityId、changeId、outcome 与 evidenceRef，非 ready 能力不可记录复用
+        - id: inv-reuse-first-order
+          text: 复用预检排序对同一输入确定性一致，优先匹配且优先复用次数高的 ready 能力，非 ready 能力不参与
+      non_goals:
+        - 不把能力账本变成第二个插件市场或组件库发布系统
+    links:
+      changes:
+        - facet-spec-harness-contract
+    acceptance:
+      - id: ac-capability-ledger-core
+        given: 一份包含 draft/ready 能力、标签、契约、源码与测试引用的账本，以及复用事件
+        when: 运行 node --test test/capability-ledger.test.mjs，校验 normalizeCapability/normalizeReuseEvent/rankReuseCandidates/buildCapabilityAudit
+        then: ready 缺 contract/tests/sourceRefs 分别报 CAPABILITY_CONTRACT_MISSING/CAPABILITY_TESTS_MISSING/CAPABILITY_SOURCE_MISSING；复用事件缺 changeId/evidenceRef/非法 outcome 被拒；排序忽略非 ready 并稳定优先匹配/复用次数；审计输出 ready/draft/deprecated、reuseEvents、reuseRate 与逐能力计数
+      - id: ac-capability-ledger-pg-surface
+        given: 共享 PostgreSQL facet 库与 /api/harness/capabilities、/api/harness/capabilities/reuse 路由
+        when: 运行 node --test test/harness-layer-store-pg.test.mjs test/harness-routes-pg.test.mjs，注册 ready 能力、记录复用并查询账本
+        then: 能力与复用事件持久化到 harness_capabilities/harness_capability_reuse_events；账本返回复用计数与审计；HTTP 与 CLI 能注册/查询并记录复用；非 ready 记录复用被拒收
+  - id: us-collab-harness-memory-contract
+    title: Multi-Harness 记忆契约：统一地址、跨 harness 同源召回、写回回执与卫生治理
+    as_a: r-agent
+    i_want: 让同一任务在 ACP（带实时 MCP）与 CDP（无 MCP 桥）等不同 harness 下读到同一地址、同一版本的记忆上下文包，所有写回都走统一的候选-回执-证据流程并支持 supersede 而非删除，同时按真实存储行计算重复/陈旧/无引用/复用/矛盾与候选回执覆盖率
+    so_that: 多 harness 协作时记忆传递、维护与复用不再靠人复制或丢失：CDP 也能收到渲染好的记忆包并按契约写回，记忆卫生可衡量，下一轮智能体能稳定复用已有结论
+    status: ready
+    roles:
+      - r-agent
+      - r-operator
+      - r-enterprise-admin
+    harness_contract:
+      required_capabilities:
+        - cap.harness-memory-contract
+        - cap.harness-memory-store
+        - cap.work-session-memory-injection
+      boundaries:
+        - 记忆地址不包含 harness 名；harness 只作为来源与传输差异记录
+        - 复用共享 PostgreSQL 逻辑隔离与既有长期记忆底座，不另建第二套记忆库或消息系统
+        - CDP 桥不承载 mcpServers 时必须通过 prompt 渲染包交付，不得假装实时 MCP 已挂载
+      legacy_touchpoints:
+        - id: legacy-work-session
+          path: facet/cli/work-session.mjs
+          risk: 既有能力集上下文、pack persona、叙事上下文注入与 executor 包装顺序不能回归
+        - id: legacy-collab-memory
+          path: lib/collab-memory-store.js
+          risk: 既有长期协作记忆写回/检索与审计继续保留，新记忆契约通过独立地址与候选回执补齐而非覆盖旧表
+      invariants:
+        - id: inv-memory-address-agnostic
+          text: 同一 tenant/project/scope 的地址与上下文包版本在不同 harness 间完全一致，只有 transport 元数据不同
+        - id: inv-memory-supersede-not-delete
+          text: 同地址同 subject 的新证据记忆必须 supersede 旧 active 条目并保留历史行，禁止静默删除或重复 active
+        - id: inv-memory-writeback-evidence
+          text: 共享记忆写入必须经过候选、evidenceRefs、候选回执三要素，重复候选幂等返回同一回执
+      non_goals:
+        - 不新建独立的第二套数据库实例或通用聊天消息系统
+    links:
+      changes:
+        - facet-harness-memory-perspective
+    acceptance:
+      - id: ac-memory-contract-address-transport
+        given: 同一 tenant/project/scope 的 active 记忆、能力账本与 ACP/CDP harness
+        when: 运行 node --test test/harness-memory-contract.test.mjs，调用 buildMemoryContextPack 与 evaluateCrossHarnessRecall
+        then: memoryAddress 输出 hmem:<tenant>:<project>:<scope> 且不含 harness；ACP liveMcp=true 需 role token，CDP reason=cdp-bridge-no-mcp/liveMcp=false；同地址两 harness 选择、citations、version 完全一致；token 预算裁剪后 estimatedTokens 不超预算且标记 trimmed；候选缺 evidenceRefs 报 MEMORY_EVIDENCE_MISSING；同候选重复写回返回同一回执
+      - id: ac-memory-writeback-hygiene-reuse
+        given: 共享 PG 中多候选（接受/拒绝/重复/新证据）、supersede 后条目、反馈 used/success/contradicted 与回执
+        when: 运行 node --test test/harness-layer-store-pg.test.mjs，执行候选写回/接受/拒绝/反馈/健康评估/上下文包/跨 harness 评测
+        then: accepted 候选生成 active 记忆与 accepted 回执，重复候选幂等；同 subject 新证据 supersede 旧条目且旧行保留；拒绝候选无记忆条目但有 rejected 回执；feedback 累加 used/success/contradicted；health 返回 duplicate/stale/uncited、reuse 与 candidateReceiptCoverage 真实值；ACP/CDP 上下文包验证同 version/同 citations；HTTP 路由返回同样候选、回执、健康与 context-pack Markdown
+      - id: ac-memory-work-session-injection
+        given: 一个带真实任务 id 的 work card、PG 中该任务地址的 active 记忆与 ready 能力，以及 doubao-cdp 与 claude 两种 harness
+        when: 运行 node --test test/harness-work-session-memory.test.mjs，通过 openWorkHarnessSession 打开会话
+        then: doubao-cdp 会话 mcpServers 为空但 systemPrompt/promptPrefix 含同一记忆包、记忆引用、地址、cdp-bridge-no-mcp 与写回契约；claude 收到同一版本与 citations；会话返回 harnessMemory 摘要；既有能力集上下文不被破坏
+  - id: us-collab-perspective-ledger
+    title: 多视角账本与结构化智能体交互：全任务、单任务、单变更同源投影
+    as_a: r-agent
+    i_want: 用同一份叙事事件与结构化智能体交互流投影出全任务、单任务、单变更三种视角，交互以 request/offer/handoff/objection/decision/ack 结构化并携带义务与证据，让不同智能体在长期协作中看到各自需要的消息源知识视图
+    so_that: 人与智能体、智能体与智能体之间不再靠自由聊天和重复同步，所有任务维度共享权威事件但按视角呈现目标、决策、阻塞、未决问题与待处理交互，长期协作保持可追溯与可核对
+    status: ready
+    roles:
+      - r-agent
+      - r-operator
+      - r-owner
+    harness_contract:
+      required_capabilities:
+        - cap.perspective-ledger
+        - cap.harness-layer-store
+        - cap.harness-routes-surface
+      boundaries:
+        - 不新建第二套聊天/消息账本：交互行是结构化 agent interaction，事件仍来自 Work Narrative 与权威台账
+        - 决策/异议类智能体交互必须带证据引用，不接受无证据拍板
+      legacy_touchpoints:
+        - id: legacy-work-narrative
+          path: lib/work-narrative.js
+          risk: 既有叙事事件 envelope 与投影器继续作为权威源；多视角投影只读消费，不改旧事件结构
+      invariants:
+        - id: inv-perspective-single-source
+          text: all_tasks/task/change 三种视角必须由同一事件与交互流投影，无法找到目标任务时不伪造数据
+        - id: inv-interaction-evidence
+          text: decision/objection 交互必须有 evidenceRefs；request/handoff 等携带 obligation 时可查询与 ack
+        - id: inv-perspective-no-duplicate-ledger
+          text: 多视角与交互存储复用共享 PG 逻辑隔离，不新建第二套消息账本
+      non_goals:
+        - 不替代智语/现有交流中心做通用群聊
+    links:
+      changes:
+        - facet-harness-memory-perspective
+    acceptance:
+      - id: ac-perspective-projection-scopes
+        given: 同一批叙事（goal 与 change）、事件与结构化交互
+        when: 运行 node --test test/perspective-ledger.test.mjs，分别投影 all_tasks/task/change 视角
+        then: all_tasks 汇总任务数/状态/待处理交互并按待处理交互排序；task 返回目标、决策、阻塞、未决问题记录与关联交互；change 能按 changeId 或 change:<id> 找到对应叙事/交互；不存在的 task 报 PERSPECTIVE_NOT_FOUND；三种视角共享同一交互流且 Markdown 渲染可读
+      - id: ac-agent-interaction-structured
+        given: 来自不同 harness 智能体的 request/decision/objection/ack 交互与 obligation
+        when: 运行 node --test test/perspective-ledger.test.mjs test/harness-layer-store-pg.test.mjs，校验结构、落库、ack 与查询
+        then: intent 仅允许 request/offer/handoff/objection/decision/ack；缺 from/summary 被拒；decision/objection 缺 evidenceRefs 报 INTERACTION_EVIDENCE_MISSING；ack 默认状态 acked 且记录 ackedAt；PG 持久化 open→acked 状态转换与列表查询；决策交互默认 resolved 不计入待处理义务
+      - id: ac-harness-layer-surface
+        given: 运行中的 Facet broker 与真实 PG，及 /api/harness/* 与 facet spec CLI
+        when: 运行 node --test test/harness-routes-pg.test.mjs test/harness-spec-cli.test.mjs，并访问 observability.html#harness-layer
+        then: 未认证 401、跨租户 403；overview 聚合契约/能力/记忆健康/跨 harness 召回与交互计数；context-pack 支持 JSON 与 Markdown；capabilities/memory/interactions/perspective 读写接口与 CLI 返回真实持久化结果；看板展示契约、能力账本、记忆卫生、跨 harness 一致性与多视角面板且读不到时显式报错
+
 history:
   - version: 1
     date: 2026-12-26
@@ -421,3 +606,6 @@ history:
   - version: 12
     date: 2026-12-26
     note: 第十二条故事 us-collab-bdd-acceptance-coverage 挂载 change facet-bdd-acceptance-gate 并落地实现（story-acceptance-audit/1 全仓声明覆盖审计 CLI 与 O11 acceptance.yaml 补齐；open change 全场景声明覆盖门禁 SCENARIO_NOT_DECLARED 与 archive-sweep 归档前校验；buildBoard /api/tide/stories acceptance 汇总与 scenarioCoverage；observability.html#bdd-acceptance 覆盖率卡片与缺声明故事清单；CI raw→Tide verify-evidence-map/1 受管映射边界保持解耦兼容）。
+  - version: 13
+    date: 2026-12-26
+    note: 第十三/十四条故事 us-collab-spec-harness-contract 与 us-collab-capability-ledger 挂载 change facet-spec-harness-contract；第十五/十六条故事 us-collab-harness-memory-contract 与 us-collab-perspective-ledger 挂载 change facet-harness-memory-perspective。落地规范驱动 Harness 契约（故事 harness_contract + change harness-contract.yaml + open 门禁/审计）、能力账本（契约/测试/源码证据晋升 ready、复用事件、reuse-first 排序、PG/HTTP/CLI/看板）、Multi-Harness 记忆契约（harness 无关地址、ACP/CDP 同源召回、CDP prompt 注入、候选-回执写回、supersede、卫生与复用指标）、多视角账本（all_tasks/task/change 同源投影与结构化智能体交互）。

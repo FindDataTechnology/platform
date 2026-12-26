@@ -1,0 +1,32 @@
+# Multi-Harness 记忆契约与多视角账本场景证据声明（openspec: story-evidence-binding）。
+scenarios:
+  - story: us-collab-harness-memory-contract
+    scenario: ac-memory-contract-address-transport
+    kind: command-succeeds
+    target: node --test test/harness-memory-contract.test.mjs
+    expect: "pass"
+  - story: us-collab-harness-memory-contract
+    scenario: ac-memory-writeback-hygiene-reuse
+    kind: command-succeeds
+    target: node --test test/harness-layer-store-pg.test.mjs test/harness-memory-contract.test.mjs test/harness-routes-pg.test.mjs
+    expect: "pass"
+  - story: us-collab-harness-memory-contract
+    scenario: ac-memory-work-session-injection
+    kind: command-succeeds
+    target: node --test test/harness-work-session-memory.test.mjs
+    expect: "pass"
+  - story: us-collab-perspective-ledger
+    scenario: ac-perspective-projection-scopes
+    kind: command-succeeds
+    target: node --test test/perspective-ledger.test.mjs
+    expect: "pass"
+  - story: us-collab-perspective-ledger
+    scenario: ac-agent-interaction-structured
+    kind: command-succeeds
+    target: node --test test/perspective-ledger.test.mjs test/harness-layer-store-pg.test.mjs
+    expect: "pass"
+  - story: us-collab-perspective-ledger
+    scenario: ac-harness-layer-surface
+    kind: command-succeeds
+    target: node --test test/harness-routes-pg.test.mjs test/harness-spec-cli.test.mjs
+    expect: "pass"

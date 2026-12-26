@@ -1,0 +1,47 @@
+# 机器可读任务计划 —— tasks.md 为人读投影；本轮走 MainAgent 自实现自验 + Tide 特殊流程收口（不新开波次）。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-spec-harness-contract
+    files:
+      - lib/harness-contract.js
+      - scripts/lib/harness-contract-repo.js
+      - scripts/tide-audit-contract.mjs
+      - scripts/check-product-blueprint.mjs
+    acceptance:
+      - id: harness-contract-green
+        kind: command-succeeds
+        command: node --test test/harness-contract.test.mjs test/harness-contract-gate.test.mjs
+    cls: codeable
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-spec-harness-contract
+    files:
+      - lib/capability-ledger.js
+      - lib/harness-layer-store.js
+      - facet/harness-routes.js
+      - facet/cli/spec-commands.mjs
+      - facet/index.js
+      - facet/cli/facet.js
+    acceptance:
+      - id: capability-ledger-green
+        kind: command-succeeds
+        command: node --test test/capability-ledger.test.mjs test/harness-layer-store-pg.test.mjs test/harness-routes-pg.test.mjs test/harness-spec-cli.test.mjs
+    cls: codeable
+  - id: "4.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-spec-harness-contract
+    files:
+      - product-blueprints/long-term-collaboration.yaml
+      - openspec/changes/facet-spec-harness-contract/harness-contract.yaml
+      - openspec/changes/facet-spec-harness-contract/acceptance.yaml
+      - docs/spec-driven-harness.md
+      - facet/web/public/observability.html
+    acceptance:
+      - id: blueprint-contract-gate-green
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs changes --strict
+    cls: codeable

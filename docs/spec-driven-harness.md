@@ -1,0 +1,128 @@
+# 规范驱动的 Harness 契约层（Spec-Driven Harness）
+
+> schema：`harness-contract/1`（故事契约 + change `harness-contract.yaml`）· `harness-contract-audit/1` · `capability-ledger/1`
+> 代码：`lib/harness-contract.js`、`lib/capability-ledger.js`（纯规则）、`lib/harness-layer-store.js`（共享 PG）、`scripts/lib/harness-contract-repo.js`（磁盘装配）、`scripts/tide-audit-contract.mjs`、`scripts/check-product-blueprint.mjs`、`scripts/tide-archive-sweep.mjs`、`facet/harness-routes.js`、`facet/cli/spec-commands.mjs`、`facet/web/public/observability.html`
+> OpenSpec：`openspec/changes/facet-spec-harness-contract/`（归档后合并进 `openspec/specs/spec-driven-harness/spec.md`）
+
+## 1. 为什么是 Harness 契约而不是概率生成器
+
+传统 Loop + verify 只回答「跑完测试没有」，没有回答三个会让迭代退化成概率生成器的问题：
+
+1. **开工前基础设施在哪**：领域需要哪些能力、由谁提供、是否 ready、复用哪个真实产物；不能每次从零生成。
+2. **旧设施怎么处置**：`check-product-blueprint.mjs`、`tide-archive-sweep.mjs`、能力目录等旧入口必须显式列出 touched 点、适配器与 characterization 证据，不能悄悄绕过。
+3. **约束是否可验证**：故事先声明边界与不变量，change 开工前逐项解析，合入/归档前有门禁；未声明的旧故事保持兼容，不追溯判红。
+
+因此这一层把「故事契约」写进产品蓝图，把「change 解析」写成 `harness-contract.yaml`，把「能力资产」写入可复用账本，并接入既有蓝图 gate、归档 gate、CLI/HTTP/看板。
+
+## 2. 故事契约（`product-blueprints/*.yaml`）
+
+产品蓝图故事可选声明 `harness_contract`（仅声明了才启用本门禁）：
+
+```yaml
+- id: us-collab-spec-harness-contract
+  harness_contract:
+    required_capabilities:
+      - cap.harness-contract-evaluator
+      - cap.spec-gate-integration
+    boundaries:
+      - 不绕过 OpenSpec 蓝图与既有 acceptance/story 门禁另建一套规范系统
+    legacy_touchpoints:
+      - id: legacy-check-product-blueprint
+        path: scripts/check-product-blueprint.mjs
+        risk: 既有 changes 校验入口同时承载故事声明、acceptance 覆盖与关系校验
+    invariants:
+      - id: inv-contract-gate-truth
+        text: 声明 harness_contract 的故事必须由 change 的 harness-contract.yaml 解析全部能力、遗留触点、边界与不变量，缺失即红
+    non_goals:
+      - 不自动绕过 Tide 合并门或替代人工拍板
+```
+
+- 解析：`normalizeStoryContract(story.harness_contract)`；未声明 `harness_contract` 的故事不启用门禁。
+- 当前蓝图 v13 在 `long-term-collaboration.yaml` 声明 4 条故事：`us-collab-spec-harness-contract`、`us-collab-capability-ledger`、`us-collab-harness-memory-contract`、`us-collab-perspective-ledger`，共 11 个 required capabilities、6 个遗留触点、11 条不变量。
+
+## 3. Change 契约（`openspec/changes/<change>/harness-contract.yaml`）
+
+```yaml
+schema: harness-contract/1
+stories: [us-collab-spec-harness-contract, us-collab-capability-ledger]
+capabilities:
+  - id: cap.harness-contract-evaluator
+    mode: reuse           # reuse | new
+    ref: lib/harness-contract.js
+  - id: cap.new-thing
+    mode: new
+    ref: lib/new-thing.js
+    tests: [test/new-thing.test.mjs]
+legacy:
+  - id: legacy-check-product-blueprint
+    path: scripts/check-product-blueprint.mjs
+    adapter: readChangeContractFile + evaluateHarnessContract 接入既有 changes 校验
+    characterization: test/harness-contract-gate.test.mjs
+boundaries_acknowledged: true
+invariants:
+  - id: inv-contract-gate-truth
+    text: 声明 harness_contract 的故事必须由 change 的 harness-contract.yaml 解析全部能力、遗留触点、边界与不变量，缺失即红
+    verified_by: test/harness-contract.test.mjs
+non_goals_acknowledged: true
+```
+
+### 错误码
+
+| 错误码 | 含义 |
+| --- | --- |
+| `HARNESS_CONTRACT_MISSING` | 故事声明了 `harness_contract`，open change 缺 `harness-contract.yaml` |
+| `CAPABILITY_NOT_DECLARED` | 故事要求的能力未在 change 契约中解析 |
+| `CAPABILITY_REUSE_REF_MISSING` | `reuse` 能力缺少 `ref`（真实产物/账本条目） |
+| `CAPABILITY_NOT_READY` | `reuse` 能力在 PG 能力账本里不存在或状态不是 `ready` |
+| `NEW_CAPABILITY_UNVERIFIED` | `new` 能力缺少 `ref` 或 `tests` 证据 |
+| `LEGACY_ADAPTER_MISSING` / `LEGACY_CHARACTERIZATION_MISSING` | 遗留触点缺适配说明或 characterization 测试证据 |
+| `BOUNDARIES_NOT_ACKNOWLEDGED` | 未设置 `boundaries_acknowledged: true` |
+| `INVARIANT_NOT_VERIFIED` | 不变量缺少 `verified_by` 证据 |
+| `HARNESS_CONTRACT_YAML_INVALID` | YAML/schema 解析失败 |
+
+门禁语义：open change 有问题 → error（`check-product-blueprint.mjs changes --strict` 非零退出）；归档历史仅 warning/`archivedDebt`；无 `harness_contract` 的旧故事不新增错误。
+
+## 4. 能力账本（`capability-ledger/1`）
+
+- 纯规则 `lib/capability-ledger.js`：
+  - 状态 `draft|ready|deprecated`；种类 `tool|script|skill|component|adapter|service|standard`；
+  - `ready` 强制同时具备 `contract`、`tests`、`sourceRefs`；
+  - 复用事件强制 `capabilityId`、`changeId`、`outcome`（`reused|blocked|failed|replaced`）、`evidenceRef`，非 ready 能力拒绝复用；
+  - `rankReuseCandidates`：reuse-first 确定性排序（仅 ready，优先匹配 query/tags/kind 与复用次数高者）；
+  - `buildCapabilityAudit`：ready/draft/deprecated、按 kind/status 分布、reuseEvents、reusedCapabilities、reuseRate、逐能力复用计数。
+- 存储 `lib/harness-layer-store.js`（共享 5432 PG，无 SQLite 回退）：`harness_capabilities`、`harness_capability_reuse_events`。
+- 读面：`GET/POST /api/harness/capabilities`、`GET/POST /api/harness/capabilities/reuse`；`facet spec capability list|register|reuse|audit`。
+
+## 5. 门禁、审计与归档
+
+- 契约审计 CLI：
+  ```sh
+  node scripts/tide-audit-contract.mjs --blueprint long-term-collaboration --json
+  node scripts/tide-audit-contract.mjs --ledger --json          # 用共享 PG 能力账本校验 reuse ready
+  node scripts/tide-audit-contract.mjs --ledger --strict --json # openFailures>0 或 --ledger 不可用时退出码 1
+  ```
+  输出 `harness-contract-audit/1`：顶层 `ok`（open 失败与账本可用性）、`summary`（contractStories、requiredCapabilitiesDistinct、legacyTouchpoints、invariants、changesWithContract、openChanges、openGateFailures、archivedDebt）、`ledger{checked,available,note}`、`storyContracts`、`openFailures`、`byBlueprint`。
+- 能力账本种子（幂等）：`node scripts/seed-harness-capabilities.mjs --tenant default [--json]`。注册 11 个平台 ready 能力并写入 11 条真实复用事件；共享 PG `facet` 库中该账本不保留测试能力行。
+- `scripts/check-product-blueprint.mjs changes`：在既有 acceptance gate 后接入 `evaluateHarnessContract`，审查每个 open change 的 `harness-contract.yaml`。
+- `scripts/tide-archive-sweep.mjs`：`archiveDecisionFor({cardStatuses, strictOk, acceptanceOk, contractOk, contractReason})` 在 `contractOk=false` 时返回 `ready:false`、`reason` 含 `harness contract unresolved`；`main()` 用 `evaluateChangeHarnessContractGate` 读取实际契约。
+
+## 6. API / CLI / 看板
+
+- `facet spec contract [--ledger|--static] [--blueprint <id>] [--strict]`：契约审计 + 看板摘要 + 账本状态。
+- `facet spec capability ...`：与 HTTP 同源的账本读写。
+- `GET /api/harness/overview` 与 `GET /api/harness/contract`：看板与外部只读入口。
+- `observability.html#harness-layer`：展示契约故事数/open 契约失败、ready 能力/复用率、记忆卫生/回执覆盖、跨 harness 同源一致、结构化智能体交互；读不到时显式报错，不伪造 0。
+- 真实运行入口：`node facet/cli/facet.js spec ...` 与 broker `GET /api/harness/overview`（需认证，未认证 401、跨租户 403）。
+
+## 7. 测试与实测
+
+- 单元：`test/harness-contract.test.mjs`、`test/capability-ledger.test.mjs`
+- 磁盘/门禁：`test/harness-contract-gate.test.mjs`、`scripts/test-archive-sweep-gate.mjs`
+- PG/HTTP/CLI：`test/harness-layer-store-pg.test.mjs`、`test/harness-routes-pg.test.mjs`、`test/harness-spec-cli.test.mjs`
+- 看板静态：`facet/observability-html.test.mjs`
+
+**2026-12-26 本轮实测**：
+- `node --test test/harness-contract.test.mjs test/harness-contract-gate.test.mjs test/capability-ledger.test.mjs test/harness-memory-contract.test.mjs test/perspective-ledger.test.mjs test/harness-layer-store-pg.test.mjs test/harness-work-session-memory.test.mjs test/harness-routes-pg.test.mjs test/harness-spec-cli.test.mjs facet/observability-html.test.mjs scripts/test-archive-sweep-gate.mjs` → **48 pass / 0 fail**（并发与串行均通过）；`facet/cli/work-session.test.mjs` 11 pass，`test/facet-work-session-executor.test.mjs` 19 pass。
+- `node scripts/tide-audit-contract.mjs --blueprint long-term-collaboration --ledger --strict` → `ok=true`，`contractStories=4`、`requiredCapabilitiesDistinct=11`、`legacyTouchpoints=6`、`invariants=11`、`changesWithContract=2`、`openGateFailures=0`、`archivedDebt=0`，`PG ledger ready=11`，退出码 0。
+- `node scripts/seed-harness-capabilities.mjs --tenant default --json` → `ready=11`、`total=11`、`reuseEvents=11`、`reuseRate=1`。
+- 运行树 `paas-tide-local-wt` 已同步并重启 broker（3155）；真实 `GET /api/harness/overview` 返回：`contractStories=4`、`openFailures=0`、`capabilities ready=11/11 reuseRate=1`、`memory hygiene=1 / active=2 / receiptCoverage=1`、`cross-harness consistent=true`、`interactions total=2 open=1`；`observability.html#harness-layer` 由 Playwright 真实渲染无 JS 错误，截图见交付 `harness-layer-board.png`（契约故事 4 / open 契约失败 0 / ready 能力 11 / 能力复用 100% / 记忆卫生 100% / 写回回执覆盖 100% / 跨 harness 一致 / 待处理交互 1）。

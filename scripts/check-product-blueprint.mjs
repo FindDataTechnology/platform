@@ -42,6 +42,11 @@ import { isScriptEntry } from "./lib/entrypoint.mjs";
 import * as declMod from "../lib/story-evidence-decl.js";
 import { acceptanceGateForChange } from "../lib/story-acceptance-audit.js";
 import {
+  HARNESS_CONTRACT_FILE,
+  evaluateHarnessContract,
+  validateChangeContractFile,
+} from "../lib/harness-contract.js";
+import {
   PRODUCT_BLUEPRINT_SCHEMA,
   REPO_ID_RE,
   auditExemptions,
@@ -174,6 +179,18 @@ function defaultGit(args, cwd) {
 }
 
 /** Change dirs: open ones first, then archive (archived changes keep relations). */
+function readChangeContractFile(changeDir) {
+  const file = path.join(changeDir, HARNESS_CONTRACT_FILE);
+  if (!existsSync(file)) return { present: false, contract: null, errors: [] };
+  try {
+    const raw = loadYaml(readFileSync(file, "utf8"));
+    const validated = validateChangeContractFile(raw);
+    return { present: true, contract: validated.contract ?? null, errors: validated.errors ?? [] };
+  } catch (err) {
+    return { present: true, contract: null, errors: [{ code: "HARNESS_CONTRACT_YAML_INVALID", path: HARNESS_CONTRACT_FILE, message: `YAML 解析失败：${err?.message ?? err}` }] };
+  }
+}
+
 export function loadChanges(root = DEFAULT_ROOT) {
   const base = path.join(root, "openspec", "changes");
   const out = [];
@@ -468,6 +485,27 @@ export function check({ root = DEFAULT_ROOT, strict = false, files = null, chang
           blueprints: allBlueprints,
         });
         errors.push(...gate.errors.map((e) => ({ ...e, file: `openspec/changes/${row.changeId}/acceptance.yaml` })));
+      }
+      // Spec-Driven Harness contract gate: only enforces for stories that
+      // declare a `harness_contract` block (legacy stories stay untouched).
+      // Open changes must resolve capabilities, legacy touchpoints, boundaries
+      // and invariants in harness-contract.yaml; archived rows keep warnings.
+      const contractRead = readChangeContractFile(row.dir);
+      const contractGate = evaluateHarnessContract({
+        changeId: row.changeId,
+        archived: archivedRow,
+        proposalStories: result.declaration.stories,
+        storyNone: result.declaration.storyNone === true,
+        changeContract: contractRead.contract,
+        blueprints: allBlueprints,
+      });
+      const contractIssues = contractRead.errors.length > 0 ? contractRead.errors : contractGate.errors;
+      if (contractIssues.length > 0) {
+        for (const e of contractIssues) {
+          const issue = { ...e, changeId: row.changeId, file: `openspec/changes/${row.changeId}/${HARNESS_CONTRACT_FILE}` };
+          if (archivedRow) warnings.push({ ...issue, legacy: true, archived: true });
+          else errors.push(issue);
+        }
       }
       return { ...result.declaration, archived: row.archived, legacy: result.legacy, ok: result.ok };
     });

@@ -32,6 +32,8 @@ import {
 } from "./work-mcp.mjs";
 import { loadHarnessConfig } from "./harness-config.mjs";
 import { createWorkNarrativeStore } from "../../lib/work-narrative-store.js";
+import { createHarnessLayerStore } from "../../lib/harness-layer-store.js";
+import { renderMemoryContextMarkdown } from "../../lib/harness-memory-contract.js";
 import { recordContextPackAccessSafe } from "../../lib/collab-context-access.js";
 import {
   buildNarrativeHarnessPromptSection,
@@ -511,6 +513,8 @@ async function resolveNarrativeContextForTask(task, { env = process.env, opts = 
         narrativeId,
         role: cardInput.role ?? opts.role ?? opts.agent ?? "agent",
         harness: harness ?? cardInput.harness ?? opts.cliHarness ?? null,
+        withMemoryRetrieval: env?.FACET_WORK_NARRATIVE_MEMORY_RETRIEVAL !== "0",
+        memoryStore: opts.collabMemoryStore ?? null,
       });
       pack = loaded.pack;
       const taskId = task?.id ?? task?.taskId ?? null;
@@ -543,6 +547,63 @@ async function resolveNarrativeContextForTask(task, { env = process.env, opts = 
     }
   }
   return pack;
+}
+
+/**
+ * Multi-harness memory contract at execution time: every harness (ACP with
+ * live MCP, CDP bridge without MCP, unknown prompt-only) receives the SAME
+ * bounded memory context pack for the same task address. The CDP bridge drops
+ * mcpServers, so this rendered prompt section is how CDP gets memory at all;
+ * writeback follows the contract in the section (candidate + receipt API/CLI).
+ * Best-effort: memory unavailability never blocks a work session.
+ */
+async function resolveHarnessMemoryContextForTask(task, { env = process.env, opts = {}, harness = null, narrativePack = null } = {}) {
+  if (env?.FACET_WORK_MEMORY_CONTEXT === "0") return null;
+  const cardInput = task?.card?.input && typeof task.card.input === "object" ? task.card.input : {};
+  const tenantId = String(cardInput.tenantId ?? env?.FACET_HARNESS_TENANT_ID ?? env?.FACET_COLLAB_TENANT_ID ?? "default").trim() || "default";
+  const projectId = String(cardInput.projectId ?? env?.FACET_HARNESS_PROJECT_ID ?? "default").trim() || "default";
+  const taskId = task?.id ?? task?.taskId ?? null;
+  const narrativeId = narrativePack?.narrativeId ?? cardInput.narrativeId ?? null;
+  const scope = String(
+    cardInput.memoryScope ?? opts.memoryScope ?? (taskId ? `task:${taskId}` : narrativeId ? `task:${narrativeId}` : "project"),
+  ).trim() || "project";
+  const role = cardInput.role ?? opts.role ?? opts.agent ?? "agent";
+  const tokenBudget = Number(cardInput.memoryTokenBudget ?? opts.memoryTokenBudget ?? env?.FACET_WORK_MEMORY_TOKEN_BUDGET ?? 1200) || 1200;
+  const narratives = narrativePack
+    ? [{
+        narrativeId: narrativePack.narrativeId,
+        title: narrativePack.title ?? null,
+        kind: narrativePack.kind ?? null,
+        status: narrativePack.status ?? null,
+        phase: narrativePack.phase ?? null,
+        summary: narrativePack.summary ?? null,
+      }]
+    : [];
+  let store = null;
+  const owns = !opts.harnessLayerStore;
+  try {
+    store = opts.harnessLayerStore ?? createHarnessLayerStore({ env });
+    await store.ensureSchema();
+    const pack = await store.memoryContextPack({ tenantId, projectId, scope, harness: harness ?? "unknown", role, tokenBudget, narratives });
+    return {
+      pack,
+      markdown: renderMemoryContextMarkdown(pack),
+      summary: {
+        address: pack.address.key,
+        version: pack.version,
+        harness: pack.harness,
+        budget: pack.budget,
+        citations: pack.citations.map((c) => c.ref),
+        capabilities: pack.capabilities.map((c) => c.id),
+      },
+    };
+  } catch {
+    return null;
+  } finally {
+    if (owns) {
+      try { await store?.close?.(); } catch { /* best-effort */ }
+    }
+  }
 }
 
 /**
@@ -668,6 +729,11 @@ export async function openWorkHarnessSession(task, opts = {}) {
     systemPrompt = systemPrompt ? `${systemPrompt}\n\n${narrativePromptSection}` : narrativePromptSection;
     if (capabilityContext) capabilityContext.promptChars = systemPrompt.length;
   }
+  const harnessMemory = await resolveHarnessMemoryContextForTask(task, { env, opts, harness: agent.harness, narrativePack });
+  if (harnessMemory?.markdown) {
+    systemPrompt = systemPrompt ? `${systemPrompt}\n\n${harnessMemory.markdown}` : harnessMemory.markdown;
+    if (capabilityContext) capabilityContext.promptChars = systemPrompt.length;
+  }
   const narrativeContextRef = narrativePack ? contextPackRef(narrativePack) : null;
   const { openAcpSession } = await facetHelpers(opts.acp ?? null);
   // A card may carry BOTH a pack/role context (duty cards) and a capability-set
@@ -712,6 +778,7 @@ export async function openWorkHarnessSession(task, opts = {}) {
     sessionId: opened.sessionId,
     ...(capabilityContext ? { capabilityContext } : {}),
     ...(narrativeContextRef ? { narrativeContext: narrativeContextRef } : {}),
+    ...(harnessMemory ? { harnessMemory: harnessMemory.summary } : {}),
     ...(promptPrefix ? { promptPrefix } : {}),
     ...(packContext
       ? {

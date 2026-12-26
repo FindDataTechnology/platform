@@ -196,6 +196,21 @@
     <div class="bp-wrap" id="bddTable"></div>
     <div class="err" id="bdderr"></div>
   </section>
+  <section id="harness-layer">
+    <h2>规范驱动 Harness 层 <span class="pill">契约故事 <b id="hl-contract-stories">—</b></span>
+      <span class="pill">open 契约失败 <b id="hl-open-failures">—</b></span>
+      <span class="pill">ready 能力 <b id="hl-ready-caps">—</b></span>
+      <span class="pill">记忆卫生 <b id="hl-hygiene">—</b></span>
+      <span class="pill">跨 harness 一致 <b id="hl-recall">—</b></span>
+      <span class="pill">待处理交互 <b id="hl-interactions">—</b></span></h2>
+    <div class="sub">来源 <code>GET /api/harness/overview</code>（harness-contract-audit/1 · capability-ledger/1 · harness-memory-contract/1 · perspective-ledger/1）：规范驱动契约审计、可复用能力账本、跨 harness 记忆卫生/写回回执/同源召回、结构化智能体交互；读不到时显式报错，不伪造 0。</div>
+    <div class="cards" id="harnessCards"></div>
+    <div id="harnessContractTable"></div>
+    <div id="harnessCapsTable"></div>
+    <div id="harnessMemoryTable"></div>
+    <div id="harnessInteractionsTable"></div>
+    <div class="err" id="harnesserr"></div>
+  </section>
   <section>
     <h2>L1 · Facet 平台运行时</h2>
     <div class="sub">来源 <code>GET /api/metrics</code>（broker 进程内环形缓冲，每 15 秒自动刷新）</div>
@@ -1169,7 +1184,96 @@ async function refreshCollabTrend() {
     return null;
   }
 }
-async function refreshAll() { await Promise.all([refreshSlots(), refreshL1(), refreshRetro(), refreshEval(), refreshCapability(), refreshGoals(), refreshNarratives(), refreshCollabMetrics(), refreshBddCoverage()]); $("meta").textContent = "最近刷新 " + new Date().toLocaleTimeString() + " · 工位 5s / 运行时 15s / 收尾 30s / 评测 60s / 能力闭环 60s / Goal Loop 60s / 叙事 60s / 长期协作指标 60s / BDD 验收 60s"; }
+async function refreshHarnessLayer() {
+  const errEl = $("harnesserr");
+  const pillIds = ["hl-contract-stories", "hl-open-failures", "hl-ready-caps", "hl-hygiene", "hl-recall", "hl-interactions"];
+  const reset = () => {
+    for (const id of pillIds) { const el = $(id); if (el) el.textContent = "—"; }
+    for (const id of ["harnessCards", "harnessContractTable", "harnessCapsTable", "harnessMemoryTable", "harnessInteractionsTable"]) {
+      const el = $(id); if (el) el.innerHTML = "";
+    }
+  };
+  try {
+    const r = await fetch("api/harness/overview", { cache: "no-store" }).then((x) => x.json());
+    if (!r || r.ok !== true) throw new Error((r && r.error ? r.error : "HTTP") + " " + (r && (r.detail || r.message) || ""));
+    const cb = r.contractBoard || {};
+    const cap = r.capabilities || {};
+    const mem = r.memory || {};
+    const health = mem.health || {};
+    const board = mem.board || {};
+    const recall = mem.recall || {};
+    const inter = r.interactions || {};
+    $("hl-contract-stories").textContent = cb.available === false ? "—" : String(cb.contractStories ?? "—");
+    $("hl-open-failures").textContent = cb.available === false ? "—" : String(cb.openGateFailures ?? "—");
+    $("hl-ready-caps").textContent = String(cap.ready ?? "—");
+    $("hl-hygiene").textContent = board.available === false ? "—" : pct(board.hygieneScore);
+    $("hl-recall").textContent = recall.available === false ? "—" : (recall.consistent ? "一致" : "不一致");
+    $("hl-interactions").textContent = String(inter.open ?? "—");
+    $("harnessCards").innerHTML = [
+      card("契约故事", cb.available === false ? "—" : String(cb.contractStories ?? "—"), "契约能力 " + (cb.requiredCapabilitiesDistinct ?? "—") + " 项", cb.gateOk ? "good" : "bad"),
+      card("open 契约失败", cb.available === false ? "—" : String(cb.openGateFailures ?? "—"), "change", cb.gateOk ? "good" : "bad"),
+      card("能力账本", String(cap.ready ?? "—") + "/" + String(cap.total ?? "—"), "ready/total", cap.deprecated ? "warn" : ""),
+      card("能力复用", pct(cap.reuseRate), String(cap.reuseEvents ?? "—") + " 次事件"),
+      card("记忆卫生", board.available === false ? "—" : pct(board.hygieneScore), "active " + (board.active ?? "—"), board.available === false ? "warn" : ""),
+      card("写回回执覆盖", board.available === false ? "—" : pct(board.candidateReceiptCoverage), String(board.candidates ?? "—") + " 候选 / " + String(board.receipts ?? "—") + " 回执"),
+      card("跨 harness 一致", recall.available === false ? "—" : (recall.consistent ? "一致" : "不一致"), String(recall.checked ?? "—") + " harness", recall.consistent ? "good" : "warn"),
+      card("待处理交互", String(inter.open ?? "—"), "open / " + String(inter.total ?? "—") + " total", inter.open ? "warn" : ""),
+    ].join("");
+    // Contract audit: declared stories + open failures.
+    const scs = Array.isArray(r.contract?.storyContracts) ? r.contract.storyContracts : [];
+    const fails = Array.isArray(r.contract?.openFailures) ? r.contract.openFailures : [];
+    if (cb.available === false) {
+      $("harnessContractTable").innerHTML = `<div class="empty">契约审计不可用：${esc(cb.reason || "unknown")}</div>`;
+    } else if (!scs.length && !fails.length) {
+      $("harnessContractTable").innerHTML = `<div class="empty">暂无声明 harness_contract 的蓝图故事</div>`;
+    } else {
+      const srows = scs.map((x) => `<tr><td>${esc(x.blueprintId || "—")}</td><td><b>${esc(x.storyId || "—")}</b></td><td>${esc((x.requiredCapabilities || []).join("、") || "—")}</td><td>${esc((x.legacyTouchpoints || []).join("、") || "—")}</td><td>${esc(String((x.invariants || []).length))}</td></tr>`).join("");
+      const frows = fails.map((f) => `<tr><td><b>${esc(f.changeId || "—")}</b></td><td>${esc((f.errors || []).map((e) => e.code || e.message || "?").join("、"))}</td></tr>`).join("");
+      $("harnessContractTable").innerHTML =
+        `<div class="bp-wrap"><table class="bp-table"><thead><tr><th>蓝图</th><th>故事</th><th>required capabilities</th><th>legacy touchpoints</th><th>不变量</th></tr></thead><tbody>${srows || `<tr><td colspan="5">—</td></tr>`}</tbody></table></div>` +
+        (fails.length ? `<div class="bp-wrap" style="margin-top:8px"><table class="bp-table"><thead><tr><th>open change 契约失败</th><th>错误码</th></tr></thead><tbody>${frows}</tbody></table></div>` : "");
+    }
+    // Capability ledger.
+    const caps = Array.isArray(cap.capabilities) ? cap.capabilities.slice().sort((a, b) => (Number(b.reuseCount) || 0) - (Number(a.reuseCount) || 0) || String(a.id).localeCompare(String(b.id))) : [];
+    if (!caps.length) {
+      $("harnessCapsTable").innerHTML = `<div class="empty">能力账本暂无条目</div>`;
+    } else {
+      const top = caps.slice(0, 16);
+      $("harnessCapsTable").innerHTML = `<div class="sub" style="margin-top:10px">可复用能力账本（按复用次数排序，显示 ${top.length}/${caps.length}）</div><div class="bp-wrap"><table class="bp-table"><thead><tr><th>能力</th><th>名称</th><th>种类</th><th>状态</th><th>复用次数</th></tr></thead><tbody>${top.map((c) => `<tr><td><b>${esc(c.id)}</b></td><td>${esc(c.name || "")}</td><td>${esc(c.kind || "—")}</td><td>${esc(c.status || "—")}</td><td>${Number(c.reuseCount) || 0}</td></tr>`).join("")}</tbody></table></div>`;
+    }
+    // Memory health + cross-harness recall.
+    const memRows = [];
+    if (health.schema) {
+      memRows.push(`<tr><td>记忆条目</td><td>${health.active ?? "—"} active · ${health.totalEntries ?? "—"} total</td><td>superseded ${health.superseded ?? "—"} · expired ${health.expired ?? "—"}</td><td>${health.staleRate == null ? "—" : "stale " + pct(health.staleRate)}</td><td>${health.duplicateRate == null ? "—" : "dup " + pct(health.duplicateRate)}</td><td>${health.uncitedRate == null ? "—" : "uncited " + pct(health.uncitedRate)}</td></tr>`);
+      memRows.push(`<tr><td>复用 / 写回</td><td>复用率 ${pct(health.reuse?.reuseRate)}</td><td>used ${health.reuse?.usedCount ?? "—"} · success ${health.reuse?.successCount ?? "—"} · contradicted ${health.reuse?.contradictedCount ?? "—"}</td><td colspan="3">候选回执覆盖 ${pct(health.writeback?.candidateReceiptCoverage)}（候选 ${health.writeback?.candidates ?? "—"} / 回执 ${health.writeback?.receipts ?? "—"} / 待决 ${health.writeback?.pending ?? "—"}）</td></tr>`);
+    }
+    const harnesses = Array.isArray(recall.harnesses) ? recall.harnesses : [];
+    const recallRows = harnesses.map((h) => `<tr><td>${esc(h.harness)}</td><td>liveMcp=${h.liveMcp ? "是" : "否"} · prompt=${h.promptInjection ? "是" : "否"}</td><td>${esc(h.reason || "—")}</td><td>${Number(h.memoryIds?.length || 0)} 条</td><td>${esc(h.version || "—")}</td><td class="${h.matchesBaseline ? "good" : "warn"}">${h.matchesBaseline ? "一致" : "不一致"}</td></tr>`).join("");
+    $("harnessMemoryTable").innerHTML = memRows.length || recallRows
+      ? `<div class="sub" style="margin-top:10px">记忆卫生与跨 harness 同源召回（地址 ${esc(r.tenantId || "—")}/${esc(r.projectId || "—")}/${esc(r.scope || "—")}）</div>` +
+        (memRows.length ? `<div class="bp-wrap"><table class="bp-table"><thead><tr><th>维度</th><th>规模</th><th>状态</th><th>陈旧</th><th>重复</th><th>证据</th></tr></thead><tbody>${memRows.join("")}</tbody></table></div>` : "") +
+        (recallRows ? `<div class="bp-wrap" style="margin-top:8px"><table class="bp-table"><thead><tr><th>harness</th><th>传输</th><th>原因</th><th>召回记忆</th><th>记忆版本</th><th>同源一致</th></tr></thead><tbody>${recallRows}</tbody></table></div>` : "") +
+        (recall.available === false ? `<div class="empty">跨 harness 召回不可用：${esc(recall.reason || "unknown")}</div>` : "")
+      : `<div class="empty">暂无记忆健康或跨 harness 召回数据</div>`;
+    // Structured agent interactions (recent).
+    const recent = Array.isArray(inter.recent) ? inter.recent : [];
+    if (!recent.length) {
+      $("harnessInteractionsTable").innerHTML = `<div class="sub" style="margin-top:10px">结构化智能体交互（最近 0 条）</div>`;
+    } else {
+      const rows = recent.slice(0, 12).map((i) => `<tr><td>${esc(i.intent || "—")}</td><td>${esc(i.from?.agentId || i.from?.role || "?")} → ${esc(i.to?.agentId || i.to?.role || "all")}</td><td>${esc(i.summary || "")}</td><td>${esc(i.status || "—")}</td><td>${esc((i.evidenceRefs || []).join("、") || "—")}</td></tr>`).join("");
+      $("harnessInteractionsTable").innerHTML = `<div class="sub" style="margin-top:10px">结构化智能体交互（最近 ${Math.min(12, recent.length)}/${inter.total ?? recent.length}，open ${inter.open ?? "—"}）</div><div class="bp-wrap"><table class="bp-table"><thead><tr><th>intent</th><th>from → to</th><th>摘要</th><th>状态</th><th>证据</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    }
+    const degraded = [];
+    if (cb.available === false) degraded.push("契约审计不可用：" + (cb.reason || "unknown"));
+    if (board.available === false) degraded.push("记忆健康不可用：" + (board.reason || "unknown"));
+    if (recall.available === false) degraded.push("跨 harness 召回不可用：" + (recall.reason || "unknown"));
+    errEl.textContent = degraded.join("；");
+  } catch (e) {
+    reset();
+    errEl.textContent = "读取 /api/harness/overview 失败：" + (e && e.message ? e.message : e);
+  }
+}
+async function refreshAll() { await Promise.all([refreshSlots(), refreshL1(), refreshRetro(), refreshEval(), refreshCapability(), refreshGoals(), refreshNarratives(), refreshCollabMetrics(), refreshBddCoverage(), refreshHarnessLayer()]); $("meta").textContent = "最近刷新 " + new Date().toLocaleTimeString() + " · 工位 5s / 运行时 15s / 收尾 30s / 评测 60s / 能力闭环 60s / Goal Loop 60s / 叙事 60s / 长期协作指标 60s / BDD 验收 60s / Harness 层 60s"; }
 
 // ── 观测助手：只读对话，SSE 流式 ──
 let chatOpen = false;
@@ -1230,6 +1334,7 @@ setInterval(refreshCapability, 60000);
 setInterval(refreshGoals, 60000);
 setInterval(refreshCollabMetrics, 60000);
 setInterval(refreshBddCoverage, 60000);
+setInterval(refreshHarnessLayer, 60000);
 </script>
 </body>
 </html>

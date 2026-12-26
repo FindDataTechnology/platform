@@ -1,0 +1,127 @@
+# Multi-Harness 记忆契约与多视角账本
+
+> schema：`harness-memory-contract/1` · `harness-memory-candidate/1` · `harness-memory-writeback-receipt/1` · `harness-memory-health/1` · `harness-memory-eval/1` · `perspective-ledger/1` · `agent-interaction/1`
+> 代码：`lib/harness-memory-contract.js`、`lib/perspective-ledger.js`（纯规则）、`lib/harness-layer-store.js`（共享 PG）、`facet/harness-routes.js`、`facet/cli/spec-commands.mjs`、`facet/cli/work-session.mjs`、`facet/web/public/observability.html`
+> OpenSpec：`openspec/changes/facet-harness-memory-perspective/`（归档后合并进 `openspec/specs/harness-memory-perspective/spec.md`）
+
+## 1. 问题与边界
+
+Multi-Harness 下不同 harness 的记忆能力并不对等：
+
+- **ACP**（`doubao-acp` / `claude` / `codex` 等）：可在岗位令牌下挂实时 fd-memory MCP，同时收到 systemPrompt 记忆包；
+- **CDP**（`doubao-cdp`）：桥明确不承载 `mcpServers`（`cdp-bridge-no-mcp`），必须走 prompt 注入；写回走平台候选/回执 API；
+- **未知 harness**：统一 fallback 为 prompt 注入 + 平台写回。
+
+因此本层把「记忆」做成 harness 无关的契约：同一 `hmem:<tenant>:<project>:<scope>` 地址在不同 harness 下得到同一版本、同一记忆选择与引用，只有 `transport` 元数据不同；写回统一经过候选 → 回执 → 条目；卫生与复用按真实存储行计算。复用共享 PG 实例（`facet` 库逻辑隔离，无 SQLite 回退），不新建第二套数据库或聊天系统。
+
+## 2. 记忆地址与传输矩阵
+
+```js
+memoryAddress({ tenantId, projectId, scope })
+// → { key: "hmem:<tenant>:<project>:<scope>", ... }；harness 不进 key
+```
+
+| harness | liveMcp | promptInjection | platformWriteback | requiresRoleToken | reason |
+| --- | --- | --- | --- | --- | --- |
+| `doubao-acp` / `claude` / `codex` / `acp` | true | true | true | true | `mcp-when-role-token-plus-prompt-pack` |
+| 含 `cdp` 的 harness | false | true | true | false | `cdp-bridge-no-mcp` |
+| 未知/空 | false | true | true | false | `unknown-harness-prompt-fallback` / `prompt-fallback` |
+
+## 3. 候选、回执与条目（写回契约）
+
+- 候选 `normalizeMemoryCandidate`：
+  - `kind`: `fact|decision|experience|risk|open_question|handoff`
+  - 必填 `title`、`body`、`evidenceRefs`（缺失报 `MEMORY_EVIDENCE_MISSING`）；`source` 记录 harness/role/agentId/changeId/narrativeId/taskId/roundId；
+  - 产出确定性 `candidateId` 与 `contentHash`（同地址同内容重复写回幂等返回同一回执）。
+- 接受候选：生成 `accepted` 回执（`MEMORY_WRITEBACK_ACCEPTED`）与 `active` 条目；同地址同 `subject` 的新证据候选会 **supersede** 旧 active 条目（旧行保留，状态 `superseded`，记录 `supersedes` 链），不静默删除、不出现同 subject 双 active。
+- 拒绝候选：只产 `rejected` 回执（`MEMORY_WRITEBACK_REJECTED`），不进入上下文包。
+- 反馈：`recordMemoryFeedback(entryId, outcome)`，`outcome ∈ used|success|contradicted`，计数进入复用/卫生指标。
+- 写回检查点：`round_end` / `gate` / `archive`；HTTP `POST /api/harness/memory/candidates`，CLI `facet spec memory writeback`。
+
+## 4. 上下文包与 work-session 注入
+
+`buildMemoryContextPack` 对同一地址/预算/角色产出确定性包：
+
+- `version = sha1({addressKey, role, memories[str], capabilities[str], narratives[str]})` 前 16 位；
+- `sections` / `citations` / `capabilities`（ready，按复用次数）/ `narratives`；
+- `budget {tokenBudget, estimatedTokens, dropped, trimmed}`：按字符预算裁剪并显式标记；
+- `writebackContract {checkpoints, requiredFields, api, cli}`。
+
+`renderMemoryContextMarkdown(pack)` 渲染 prompt 文本（含地址、version、当前 harness 传输说明、相关记忆、可复用能力、关联叙事与写回契约）。
+
+`openWorkHarnessSession`（`facet/cli/work-session.mjs`）：
+
+1. `resolveHarnessMemoryContextForTask` 默认开启（`FACET_WORK_MEMORY_CONTEXT=0` 关闭；`FACET_WORK_MEMORY_TOKEN_BUDGET` 默认 1200）；
+2. tenant/project 取自 cardInput、`FACET_HARNESS_TENANT_ID`/`FACET_HARNESS_PROJECT_ID` 或 `default`；scope 偏好 `cardInput.memoryScope`，否则 `task:<taskId>` / `task:<narrativeId>` / `project`；
+3. 把 markdown 追加到既有 capabilitySet/narrative/pack persona 之后，`combinedSystemPrompt` 用于 ACP，`promptPrefix` 用于 CDP/其他 harness —— CDP 的 `mcpServers` 保持为空但 prompt 中拥有同一记忆包，不伪报 MCP 已挂载；
+4. 返回 `harnessMemory` 摘要（address/version/harness transport/budget/citations/capabilities）；失败不阻断会话；
+5. `loadNarrativeContext` 默认开启 `withMemoryRetrieval`（`FACET_WORK_NARRATIVE_MEMORY_RETRIEVAL=0` 关闭）。
+
+## 5. 卫生、复用与跨 harness 评测
+
+`evaluateMemoryHygiene` 仅基于真实存储行计算：
+
+- 规模：`totalEntries`、`active`、`superseded`、`expired`；
+- 卫生：`duplicateGroups/duplicateEntries/duplicateRate`、`stale/staleRate`（默认 30 天未复验或 90 天过期）、`uncited/uncitedRate`、`hygieneScore`；
+- 复用：`entriesUsed`、`reuseRate`、`usedCount`、`successCount`、`successRate`、`contradictedCount`、`contradictionRate`；
+- 写回：`candidates`、`receipts`、`accepted`、`rejected`、`pending`、`candidateReceiptCoverage`、`acceptanceRate`。
+
+`evaluateCrossHarnessRecall` 对同一地址为多个 harness 构建上下文包，比较 `citations[].entryId` 与 `version`；输出 `perHarness[]`、`consistent`、`checked`、`mismatched`、`recalledMemoryIds`。
+
+## 6. 单账本多视角投影
+
+`lib/perspective-ledger.js` 投影同一批叙事事件与结构化交互：
+
+- `all_tasks`：任务列表（`narrativeSummary`，含 objective/status/phase/decisions/blockers/openQuestions/pendingInteractionCount）、按待处理交互排序、`summary` 与最近 30 条交互；
+- `task`：按 `narrativeId` 取单任务视角，返回 `task` + 关联 `interactions`；找不到抛 `PERSPECTIVE_NOT_FOUND`（不伪造数据）；
+- `change`：按 `changeId` / `change:<id>` 定位 change 叙事或交互，缺失时返回 `status:"unknown"` 的诚实空壳（不编造事件）；
+- `renderPerspectiveMarkdown` 输出人读 Markdown。
+
+`Work Narrative` 的事件 envelope 保持原样，本层只读消费，不修改旧事件结构。
+
+## 7. 结构化智能体交互（`agent-interaction/1`）
+
+- `intent`: `request|offer|handoff|objection|decision|ack`
+- 必填 `from`、`summary`；`decision`/`objection` 必须带 `evidenceRefs`，缺失报 `INTERACTION_EVIDENCE_MISSING`；
+- 可带 `to`、`narrativeId`、`changeId`、`taskId`、`obligation`（assignee/assigneeRole/dueBy/dueAt/note）、`details`；
+- 默认状态：`ack` → `acked`（写入 `ackedAt`），`decision` → `resolved`，其余 → `open`；
+- 存储：`harness_agent_interactions`（共享 PG）；
+- 读面：`GET/POST /api/harness/interactions`、`POST /api/harness/interactions/:id/ack`；`facet spec interaction list|post|ack`；`GET /api/harness/perspective?scope=...&target=...&format=md|json`。
+
+## 8. 数据表（共享 PG `facet`）
+
+| 表 | 用途 |
+| --- | --- |
+| `harness_capabilities` | 能力账本（契约、所有者、版本、标签、源码/测试证据、状态、metadata） |
+| `harness_capability_reuse_events` | 复用事件（changeId、outcome、evidenceRef、actor、note） |
+| `harness_memory_candidates` | 记忆写回候选（地址、subject、contentHash、状态、sourceHarness） |
+| `harness_memory_receipts` | 候选中介回执（accepted/rejected、code、entryId、reason） |
+| `harness_memory_entries` | 有效/被替换记忆条目（supersedes 链、证据、反馈计数） |
+| `harness_agent_interactions` | 结构化智能体交互（intent、from/to、obligation、evidence、status/ackedAt） |
+
+## 9. API / CLI / 看板
+
+- HTTP（均要求认证；跨租户 403；缺 PG 503）：
+  - `GET /api/harness/overview`
+  - `GET/POST /api/harness/memory/candidates`、`POST .../:id/accept|reject`
+  - `GET /api/harness/memory/entries`、`POST .../:id/feedback`
+  - `GET /api/harness/memory/health`
+  - `GET /api/harness/memory/context-pack?format=json|markdown`
+  - `GET /api/harness/memory/eval`
+  - `GET /api/harness/perspective`、`GET/POST /api/harness/interactions`、`POST .../:id/ack`
+- CLI：`facet spec memory writeback|candidates|accept|reject|entries|feedback|health|context|eval`、`facet spec perspective`、`facet spec interaction list|post|ack`。
+- 看板：`observability.html#harness-layer` 的「记忆卫生/写回回执覆盖/跨 harness 同源召回/结构化智能体交互」区。
+
+## 10. 测试与实测
+
+- 纯函数：`test/harness-memory-contract.test.mjs`、`test/perspective-ledger.test.mjs`
+- PG 集成：`test/harness-layer-store-pg.test.mjs`
+- work-session 跨 harness 注入：`test/harness-work-session-memory.test.mjs`
+- HTTP 路由：`test/harness-routes-pg.test.mjs`；CLI 冒烟：`test/harness-spec-cli.test.mjs`
+- 看板静态：`facet/observability-html.test.mjs`
+
+**2026-12-26 本轮实测**：
+- 真实 PG + Express HTTP：`test/harness-routes-pg.test.mjs`、`test/harness-layer-store-pg.test.mjs`、`test/harness-spec-cli.test.mjs` 全绿（含未认证 401、跨租户 403、缺 PG 503、候选回执、supersede、卫生、跨 harness 召回、交互 ack）。
+- work-session 真实注入：`test/harness-work-session-memory.test.mjs` 验证 CDP 桥（`liveMcp=false`, `reason=cdp-bridge-no-mcp`）收到 `promptPrefix` 记忆包，ACP 收到同一 `systemPrompt` 记忆包；同一地址 `hmem:<tenant>:<project>:<scope>` 的包版本与 citations/capabilities 完全一致。
+- 运行树 broker 真实写入：`POST /api/harness/memory/candidates` 写入 2 条带证据决策（receipt `MEMORY_WRITEBACK_ACCEPTED`），`POST /api/harness/interactions` 建立 request→ack 与 decision→resolved 2 条结构化交互；`facet spec memory feedback` 记录 used/success 后，`GET /api/harness/overview` 返回 `memory.health.active=2`、`hygieneScore=1`、`candidateReceiptCoverage=1`、`reuse.usedCount=2`、`reuse.successRate=1`，`memory.recall.consistent=true`（doubao-acp / doubao-cdp 同版本）。
+- 看板真实渲染：`observability.html#harness-layer` 显示记忆卫生 100.0%、写回回执覆盖 100.0%、跨 harness 一致（2 harness）、结构化智能体交互 2 条（1 open）；Playwright 渲染无 pageerror，截图见交付 `harness-layer-board.png`。

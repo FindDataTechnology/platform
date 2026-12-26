@@ -1,0 +1,57 @@
+schema: harness-contract/1
+stories:
+  - us-collab-harness-memory-contract
+  - us-collab-perspective-ledger
+capabilities:
+  - id: cap.harness-memory-contract
+    mode: reuse
+    ref: lib/harness-memory-contract.js
+  - id: cap.harness-memory-store
+    mode: reuse
+    ref: lib/harness-layer-store.js (harness_memory_entries/candidates/receipts)
+  - id: cap.work-session-memory-injection
+    mode: reuse
+    ref: facet/cli/work-session.mjs#resolveHarnessMemoryContextForTask
+  - id: cap.perspective-ledger
+    mode: reuse
+    ref: lib/perspective-ledger.js
+  - id: cap.harness-layer-store
+    mode: reuse
+    ref: lib/harness-layer-store.js (harness_agent_interactions)
+  - id: cap.harness-routes-surface
+    mode: reuse
+    ref: facet/harness-routes.js + facet/cli/spec-commands.mjs
+legacy:
+  - id: legacy-work-session
+    path: facet/cli/work-session.mjs
+    adapter: 在既有 capabilitySet/narrative/pack persona 注入之后追加 resolveHarnessMemoryContextForTask 统一记忆包，保留 promptPrefix/persona 顺序
+    characterization: test/harness-work-session-memory.test.mjs
+  - id: legacy-collab-memory
+    path: lib/collab-memory-store.js
+    adapter: 保留 collab-memory 表/服务/检索审计；新增 harness_memory_* 表与候选回执契约，不覆盖旧路径
+    characterization: test/harness-layer-store-pg.test.mjs
+  - id: legacy-work-narrative
+    path: lib/work-narrative.js
+    adapter: lib/perspective-ledger.js 只读消费既有叙事事件 envelope 与交互流，不改旧事件结构
+    characterization: test/perspective-ledger.test.mjs
+boundaries_acknowledged: true
+invariants:
+  - id: inv-memory-address-agnostic
+    text: 同一 tenant/project/scope 的地址与上下文包版本在不同 harness 间完全一致，只有 transport 元数据不同
+    verified_by: test/harness-memory-contract.test.mjs
+  - id: inv-memory-supersede-not-delete
+    text: 同地址同 subject 的新证据记忆必须 supersede 旧 active 条目并保留历史行，禁止静默删除或重复 active
+    verified_by: test/harness-layer-store-pg.test.mjs
+  - id: inv-memory-writeback-evidence
+    text: 共享记忆写入必须经过候选、evidenceRefs、候选回执三要素，重复候选幂等返回同一回执
+    verified_by: test/harness-layer-store-pg.test.mjs
+  - id: inv-perspective-single-source
+    text: all_tasks/task/change 三种视角必须由同一事件与交互流投影，无法找到目标任务时不伪造数据
+    verified_by: test/perspective-ledger.test.mjs
+  - id: inv-interaction-evidence
+    text: decision/objection 交互必须有 evidenceRefs；request/handoff 等携带 obligation 时可查询与 ack
+    verified_by: test/perspective-ledger.test.mjs
+  - id: inv-perspective-no-duplicate-ledger
+    text: 多视角与交互存储复用共享 PG 逻辑隔离，不新建第二套消息账本
+    verified_by: test/harness-layer-store-pg.test.mjs
+non_goals_acknowledged: true

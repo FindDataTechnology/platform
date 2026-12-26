@@ -1,0 +1,22 @@
+# Spec-Driven Harness 场景证据声明（openspec: story-evidence-binding）。
+scenarios:
+  - story: us-collab-spec-harness-contract
+    scenario: ac-harness-contract-preflight
+    kind: command-succeeds
+    target: node --test test/harness-contract.test.mjs test/harness-contract-gate.test.mjs
+    expect: "pass"
+  - story: us-collab-spec-harness-contract
+    scenario: ac-harness-contract-compat
+    kind: command-succeeds
+    target: node --test test/harness-contract.test.mjs test/harness-contract-gate.test.mjs
+    expect: "pass"
+  - story: us-collab-capability-ledger
+    scenario: ac-capability-ledger-core
+    kind: command-succeeds
+    target: node --test test/capability-ledger.test.mjs
+    expect: "pass"
+  - story: us-collab-capability-ledger
+    scenario: ac-capability-ledger-pg-surface
+    kind: command-succeeds
+    target: node --test test/harness-layer-store-pg.test.mjs test/harness-routes-pg.test.mjs
+    expect: "pass"

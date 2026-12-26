@@ -1,0 +1,51 @@
+schema: harness-contract/1
+stories:
+  - us-collab-spec-harness-contract
+  - us-collab-capability-ledger
+capabilities:
+  - id: cap.harness-contract-evaluator
+    mode: reuse
+    ref: lib/harness-contract.js
+  - id: cap.spec-gate-integration
+    mode: reuse
+    ref: scripts/check-product-blueprint.mjs + scripts/tide-audit-contract.mjs
+  - id: cap.capability-ledger-core
+    mode: reuse
+    ref: lib/capability-ledger.js
+  - id: cap.capability-ledger-store
+    mode: reuse
+    ref: lib/harness-layer-store.js
+  - id: cap.capability-ledger-surface
+    mode: reuse
+    ref: facet/harness-routes.js + facet/cli/spec-commands.mjs
+legacy:
+  - id: legacy-check-product-blueprint
+    path: scripts/check-product-blueprint.mjs
+    adapter: readChangeContractFile + evaluateHarnessContract 接入既有 changes 校验；保留故事声明/acceptance/关系门禁
+    characterization: test/harness-contract-gate.test.mjs
+  - id: legacy-archive-sweep
+    path: scripts/tide-archive-sweep.mjs
+    adapter: 归档缺契约仅记 archivedDebt/warning，不追溯把历史变更重新判红
+    characterization: test/harness-contract-gate.test.mjs
+  - id: legacy-capability-catalog
+    path: lib/capability-catalog.js
+    adapter: lib/capability-ledger.js rankReuseCandidates 作为只读复用预检，不改变 pack 能力目录语义
+    characterization: test/capability-ledger.test.mjs
+boundaries_acknowledged: true
+invariants:
+  - id: inv-contract-gate-truth
+    text: 声明 harness_contract 的故事必须由 change 的 harness-contract.yaml 解析全部能力、遗留触点、边界与不变量，缺失即红
+    verified_by: test/harness-contract.test.mjs
+  - id: inv-legacy-no-regression
+    text: 未声明 harness_contract 的旧故事不新增任何门禁错误
+    verified_by: test/harness-contract.test.mjs
+  - id: inv-capability-ready-evidence
+    text: 任何 ready 能力必须同时具备 contract、tests 与 sourceRefs，缺一即拒收
+    verified_by: test/capability-ledger.test.mjs
+  - id: inv-reuse-events-evidence
+    text: 每次复用事件必须带 capabilityId、changeId、outcome 与 evidenceRef，非 ready 能力不可记录复用
+    verified_by: test/capability-ledger.test.mjs
+  - id: inv-reuse-first-order
+    text: 复用预检排序对同一输入确定性一致，优先匹配且优先复用次数高的 ready 能力，非 ready 能力不参与
+    verified_by: test/capability-ledger.test.mjs
+non_goals_acknowledged: true

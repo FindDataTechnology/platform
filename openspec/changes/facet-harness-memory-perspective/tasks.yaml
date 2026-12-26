@@ -1,0 +1,53 @@
+# 机器可读任务计划 —— tasks.md 为人读投影；本轮走 MainAgent 自实现自验 + Tide 特殊流程收口（不新开波次）。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-harness-memory-perspective
+    files:
+      - lib/harness-memory-contract.js
+      - lib/harness-layer-store.js
+    acceptance:
+      - id: memory-contract-green
+        kind: command-succeeds
+        command: node --test test/harness-memory-contract.test.mjs test/harness-layer-store-pg.test.mjs
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-harness-memory-perspective
+    files:
+      - facet/cli/work-session.mjs
+      - facet/harness-routes.js
+      - facet/cli/spec-commands.mjs
+    acceptance:
+      - id: memory-injection-surface-green
+        kind: command-succeeds
+        command: node --test test/harness-work-session-memory.test.mjs test/harness-routes-pg.test.mjs test/harness-spec-cli.test.mjs
+    cls: codeable
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-harness-memory-perspective
+    files:
+      - lib/perspective-ledger.js
+      - facet/web/public/observability.html
+    acceptance:
+      - id: perspective-and-board-green
+        kind: command-succeeds
+        command: node --test test/perspective-ledger.test.mjs facet/observability-html.test.mjs
+    cls: codeable
+  - id: "3.1"
+    kind: docs
+    role: tide-implementer
+    change: facet-harness-memory-perspective
+    files:
+      - product-blueprints/long-term-collaboration.yaml
+      - openspec/changes/facet-harness-memory-perspective/harness-contract.yaml
+      - openspec/changes/facet-harness-memory-perspective/acceptance.yaml
+      - docs/multi-harness-memory.md
+    acceptance:
+      - id: blueprint-contract-gate-green
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs changes --strict
+    cls: codeable

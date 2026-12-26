@@ -8738,6 +8738,17 @@ if (isMain) {
       const code = await collabMemoryMain(rawArgs.slice(1));
       process.exit(code);
     }
+    // `facet spec <contract|capability|memory|perspective|interaction>` —
+    // Spec-Driven Harness layer（契约审计 / 能力账本 / 跨 harness 记忆契约 /
+    // 多视角账本与结构化智能体交互）。早期拦截。
+    if (rawArgs[0] === "spec") {
+      const { specMain } = await import("./spec-commands.mjs");
+      const code = await specMain(rawArgs.slice(1));
+      // Large JSON/markdown outputs go through a pipe: wait for stdout to flush
+      // before exiting, otherwise process.exit can truncate at the pipe buffer.
+      await new Promise((resolve) => process.stdout.write("", resolve));
+      process.exit(code);
+    }
     // `facet collab-metrics <snapshot|cohorts|compare|catalog|show>` —
     // 长期协作指标快照与世代/profile 对比（collab-metrics/1）。早期拦截。
     if (rawArgs[0] === "collab-metrics") {
