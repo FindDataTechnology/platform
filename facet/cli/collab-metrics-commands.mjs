@@ -5,7 +5,11 @@
 //                                 [--profile-id id] [--profile-version vN]
 //                                 [--harness all] [--role all]
 //                                 [--blueprint-version N] [--git-sha sha]
-//   facet collab-metrics cohorts [--tenant default] [--limit N]
+//   facet collab-metrics cohorts [--tenant default] [--limit N] [--window-size-ms N]
+//   facet collab-metrics trend [--window 24h|7d|14d|30d] [--buckets 3]
+//                              [--tenant default] [--generation g1] [--profile-id id] [--profile-version vN]
+//                              [--harness all] [--role all] [--blueprint-version N] [--git-sha sha]
+//                              [--min-samples N] [--freshness-slo N]
 //   facet collab-metrics compare --mode generation|profile --left <coh|token> --right <coh|token>
 //                                [--tenant default] [--generation g1]
 //                                [--profile-id id] [--profile-version vN]
@@ -24,6 +28,7 @@ import { fileURLToPath } from "node:url";
 import yaml from "js-yaml";
 import { createCollabMetricsStore } from "../../lib/collab-metrics-store.js";
 import { runTenantIsolationAudit } from "../../lib/collab-tenant-audit.js";
+import { runMetricTrend } from "../../lib/collab-metrics-trend.js";
 import {
   COLLAB_METRIC_API_SCHEMA,
   DEFAULT_FRESHNESS_SLO_SECONDS,
@@ -40,12 +45,15 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "..", "..");
 
 export const COLLAB_METRICS_USAGE = [
-  "usage: facet collab-metrics <snapshot|cohorts|compare|catalog|show|token-record|token-list|tenant-audit> [options]",
+  "usage: facet collab-metrics <snapshot|cohorts|trend|compare|catalog|show|token-record|token-list|tenant-audit> [options]",
   "",
   "  snapshot [--window 24h|7d|14d|30d] [--start <ms|iso>] [--end <ms|iso>]",
   "           [--tenant default] [--generation g1] [--blueprint-version N] [--git-sha sha]",
   "           [--profile-id id] [--profile-version vN] [--harness all] [--role all]",
-  "  cohorts [--tenant default] [--limit N]",
+  "  cohorts [--tenant default] [--limit N] [--window-size-ms N]",
+  "  trend [--window 24h|7d|14d|30d] [--buckets 2..12] [--tenant default] [--generation g1]",
+  "        [--profile-id id] [--profile-version vN] [--harness all] [--role all]",
+  "        [--blueprint-version N] [--git-sha sha] [--min-samples N] [--freshness-slo N]",
   "  compare --mode generation|profile --left <cohortKey|generationOrProfileToken> --right <...>",
   "          [--tenant default] [--generation g1] [--profile-id id] [--profile-version vN]",
   "          [--left-window-start ms --left-window-end ms --right-window-start ms --right-window-end ms]",
@@ -345,8 +353,51 @@ export async function collabMetricsMain(argv = [], deps = {}) {
     }
     if (cmd === "cohorts") {
       const tenantId = nonEmpty(flags.tenant) || "default";
-      const list = await store.listCohorts({ tenantId, limit: parsePositiveInt(flags.limit, "--limit") ?? 50 });
+      const list = await store.listCohorts({
+        tenantId,
+        windowSizeMs: parsePositiveInt(flags["window-size-ms"], "--window-size-ms"),
+        limit: parsePositiveInt(flags.limit, "--limit") ?? 50,
+      });
       log(JSON.stringify({ ok: true, schema: COLLAB_METRIC_API_SCHEMA, tenantId, cohorts: list, count: list.length }));
+      return 0;
+    }
+    if (cmd === "trend") {
+      const tenantId = nonEmpty(flags.tenant) || "default";
+      const profile = await resolveProfileForSnapshot(store, {
+        tenantId,
+        profileId: flags["profile-id"],
+        profileVersion: flags["profile-version"],
+      });
+      const freshnessSloSeconds = Number(flags["freshness-slo"]) || Number(profile?.config?.freshnessSloSeconds) || DEFAULT_FRESHNESS_SLO_SECONDS;
+      const nowMs = deps.now ? deps.now() : Date.now();
+      const buckets = parsePositiveInt(flags.buckets, "--buckets") ?? 3;
+      const minSamples = parsePositiveInt(flags["min-samples"], "--min-samples") ?? 30;
+      const trend = await runMetricTrend({
+        store,
+        catalog,
+        tenantId,
+        window: flags.window ?? "24h",
+        buckets,
+        dimensions: {
+          generation: flags.generation,
+          blueprintVersion: flags["blueprint-version"] ?? defaultBlueprintVersion(env),
+          gitSha: flags["git-sha"] ?? defaultGitSha(env),
+          profileId: profile.profileId,
+          profileVersion: profile.profileVersion,
+          harness: flags.harness,
+          role: flags.role,
+        },
+        freshnessSloSeconds,
+        minSamples,
+        now: nowMs,
+        allowSchemaMismatch: Boolean(flags["allow-schema-mismatch"]),
+      });
+      log(
+        JSON.stringify({
+          ...trend,
+          profile: { profileId: profile.profileId, profileVersion: profile.profileVersion, fallback: Boolean(profile.fallback), freshnessSloSeconds },
+        }),
+      );
       return 0;
     }
     if (cmd === "show") {

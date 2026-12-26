@@ -20,7 +20,7 @@
 # 每条故事保持 status=ready 且暂不挂 change，Goal Loop 扫描即可作为自迭代候选。
 
 schema: product-blueprint/v1
-version: 10
+version: 11
 updated: 2026-12-26
 
 vision: >-
@@ -333,6 +333,29 @@ user_stories:
         when: 执行 facet collab-metrics tenant-audit 或 POST /api/collab-metrics/tenant-audit；通过 facet goal declare/tick + local_green + ci_green 关闭一个真实轮次；再计算 cross_tenant_leak_incidents、goal_round_verified_rate 与 human_intervention_rate
         then: 隔离审计在事务内向 collab_memory_entries/collab_memory_retrievals/collab_token_ledger 写入被审计租户与临时 peer 租户 synthetic 行，验证 own 可见 foreign 不可见后回滚无残留，6 probes 落账 collab_tenant_isolation_audits；无审计显式 null，有审计汇总 leaks 为真实 0；真实 verified Goal round 使 goal_round_verified_rate 与 human_intervention_rate 有非空真实值，无已关闭轮次仍显式 null
 
+  - id: us-collab-metrics-regression
+    title: 长期协作指标对比可用性修复与连续窗口回归判定
+    as_a: r-operator
+    i_want: 在指标看板中自动选择同租户、同口径版本、同窗口大小的可对比 cohort，避免跨窗口误配报错；并能通过趋势检查按连续对齐窗口验证北极星回退（连续 2 个窗口才升级回退，单窗进入待确认），同时修复 cohort 列表按最新计算时间截断的排序缺陷
+    so_that: 长期协作的世代/企业 profile 对比和自迭代回归判定可以直接在真实看板上使用，单窗波动不会被误判为回退，连续退化能被及时识别，指标口径与文档一致可审计
+    status: ready
+    roles:
+      - r-operator
+      - r-agent
+      - r-owner
+    links:
+      changes:
+        - facet-collab-metrics-regression
+    acceptance:
+      - id: ac-collab-trend-consecutive
+        given: 同一租户/世代/profile 的连续 3 个对齐窗口真实指标（北极星成功率依次 90%、80%、70%，右窗口样本均 ≥30）及含护栏越界的窗口
+        when: 调用 GET /api/collab-metrics/trend 或 facet collab-metrics trend，并分别评估单窗下降与连续两窗下降
+        then: 窗口按 epoch 对齐、首尾相接、大小为 24h/7d/14d/30d 且 buckets 限 2..12；单次北极星下降只返回 needs_confirmation/pendingConfirmation=true 而不判回退；连续 2 个相邻窗口均下降才返回 consecutiveNorthStarDrop=true 与 latestVerdict=regression；护栏/新鲜度/决策回退在最新窗口立即判回退；小样本不判回退；无数据时显式 null 不伪造 0
+      - id: ac-collab-compare-usability
+        given: 共享 PG 中多代/多窗口的 collab_metric_snapshots，及可能混有不同窗口大小的 cohort 列表
+        when: 调用 GET /api/collab-metrics/cohorts（含 windowSizeMs 过滤与 limit）及打开 observability.html#collab-metrics 对比区
+        then: cohort 列表按 computed_at DESC/window_end DESC 在外层排序后再 LIMIT，windowSizeMs 过滤只返回同窗口大小 cohort；看板自动配对同租户、同 metricSchemaVersion、同窗口大小的两代或两 profile cohort 并成功对比（无报错红字）；无兼容组合时显示“暂无可比 cohort”提示；手动选择不兼容组合显示“不可对比：…”且不发请求；新增连续窗口回归检查按钮并显示判定与北极星三窗值
+
 history:
   - version: 1
     date: 2026-12-26
@@ -365,3 +388,6 @@ history:
   - version: 10
     date: 2026-12-26
     note: 第十条故事 us-collab-metrics-completeness 挂载 change facet-collab-metrics-completeness 并落地实现（iteration_rework_rate 接真实 tide wave_reviews + task_events 验证后 block/reopen；collab_token_ledger + HTTP/CLI token 账本与 cost_per_verified_change_tokens；collab_tenant_isolation_audits + 事务探针隔离审计与 cross_tenant_leak_incidents 真实 0；unread_age_p95_hours 活跃叙事隐式未读游标；真实 Goal Loop 轮次产出 goal_round_verified_rate/human_intervention_rate 非空值；指标目录 version 7）。
+  - version: 11
+    date: 2026-12-26
+    note: 第十一条故事 us-collab-metrics-regression 挂载 change facet-collab-metrics-regression 并落地实现（连续对齐窗口 trend 判定：北极星单窗待确认、连续两窗才回退、护栏/新鲜度/决策回退立即生效；/api/collab-metrics/trend 与 CLI trend；listCohorts 外层排序修复与 windowSizeMs 过滤；observability 对比自动配对、兼容性校验、可读标签与连续窗口回归检查入口；指标目录口径保持 version 7，文档 §3 状态表与 YAML 对齐并新增 §15）。

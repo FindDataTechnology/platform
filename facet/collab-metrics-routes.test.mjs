@@ -99,7 +99,7 @@ function snapshotFor({ tenantId = "t1", generation = "g1", profileId = "system-d
 
 function makeFixture() {
   const snapshots = new Map();
-  const calls = { savedSnapshots: [], savedComparisons: [], loadData: [] };
+  const calls = { savedSnapshots: [], savedComparisons: [], loadData: [], listCohorts: [] };
   const store = {
     snapshots,
     calls,
@@ -126,8 +126,9 @@ function makeFixture() {
       if (q.profileId === "exec-weekly") return { cohort_key: "coh-exec" };
       return null;
     },
-    async listCohorts() {
-      return [{ cohortKey: "coh-left", dimensions: { tenantId: "t1", generation: "g1", profileId: "system-default", profileVersion: "v1" }, metricCount: 35, computedAt: NOW }];
+    async listCohorts(opts) {
+      calls.listCohorts.push(opts);
+      return [{ cohortKey: "coh-left", window: { size: "7d", start: START, end: NOW, sizeMs: NOW - START }, dimensions: { tenantId: "t1", generation: "g1", profileId: "system-default", profileVersion: "v1", metricSchemaVersion: 1 }, metricCount: 35, computedAt: NOW }];
     },
     async saveComparison(comparison) {
       calls.savedComparisons.push(comparison);
@@ -316,6 +317,13 @@ test("collab metrics routes: cohorts and catalog faces", async () => {
   assert.equal(cohorts.statusCode, 200);
   assert.equal(cohorts.body.count, 1);
   assert.equal(cohorts.body.cohorts[0].cohortKey, "coh-left");
+  assert.equal(fx.calls.listCohorts.at(-1).windowSizeMs, null);
+  const filtered = await app.call("GET", "/api/collab-metrics/cohorts", { query: { tenant: "t1", windowSizeMs: String(86_400_000) } });
+  assert.equal(filtered.statusCode, 200);
+  assert.equal(fx.calls.listCohorts.at(-1).windowSizeMs, 86_400_000);
+  const badSize = await app.call("GET", "/api/collab-metrics/cohorts", { query: { tenant: "t1", windowSizeMs: "nope" } });
+  assert.equal(badSize.statusCode, 400);
+  assert.equal(badSize.body.error, "COLLAB_METRICS_INVALID");
   const cat = await app.call("GET", "/api/collab-metrics/catalog");
   assert.equal(cat.statusCode, 200);
   assert.equal(cat.body.metricCount, 35);
@@ -412,4 +420,35 @@ test("collab metrics routes O10: token ledger record/list + tenant isolation aud
   assert.equal(auditCross.statusCode, 403);
   const opt = await app.call("OPTIONS", "/api/collab-metrics/token-ledger");
   assert.match(opt.headers["access-control-allow-methods"], /POST/);
+});
+
+
+test("collab metrics routes O11: trend computes 3 aligned windows and validates buckets/tenant", async () => {
+  const app = makeApp();
+  const fx = makeFixture();
+  fx.calls.loadData.length = 0;
+  register(app, fx);
+  const res = await app.call("GET", "/api/collab-metrics/trend", { query: { tenant: "t1", window: "24h", buckets: "3", minSamples: "30" } });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.ok, true);
+  assert.equal(res.body.schema, "collab-metrics-api/1");
+  assert.equal(res.body.window.label, "24h");
+  assert.equal(res.body.window.buckets, 3);
+  assert.equal(res.body.window.sizeMs, 86_400_000);
+  assert.equal(res.body.buckets.length, 3);
+  assert.equal(res.body.trend.schema, "collab-metric-trend/1");
+  assert.equal(res.body.trend.pairCount, 2);
+  assert.equal(res.body.trend.pairs.length, 2);
+  assert.equal(fx.calls.loadData.length, 3);
+  for (let i = 0; i < 3; i += 1) {
+    assert.equal(res.body.buckets[i].end - res.body.buckets[i].start, 86_400_000);
+    if (i > 0) assert.equal(res.body.buckets[i].start, res.body.buckets[i - 1].end);
+    assert.ok(res.body.trend.northStarPoints[i].windowStart === res.body.buckets[i].start);
+  }
+  const bad = await app.call("GET", "/api/collab-metrics/trend", { query: { tenant: "t1", buckets: "1" } });
+  assert.equal(bad.statusCode, 400);
+  assert.equal(bad.body.error, "COLLAB_METRICS_INVALID");
+  const cross = await app.call("GET", "/api/collab-metrics/trend", { query: { tenant: "t2" } });
+  assert.equal(cross.statusCode, 403);
+  assert.equal(cross.body.error, "COLLAB_METRICS_CROSS_TENANT");
 });
