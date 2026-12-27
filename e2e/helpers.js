@@ -11,6 +11,15 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect } from "@playwright/test";
 
+// 2026-12-27: platform-store is PostgreSQL-only at runtime; hermetic e2e
+// fixtures (the Playwright webServer and specs that spawnTestServer) must opt
+// into SQLite explicitly. Set it on the runner process env here so every
+// Playwright config and self-booted spec server inherits the same opt-in;
+// PW_LIVE targets a deployed service and never spawns a local server.
+if (process.env.PW_LIVE !== "1" && !process.env.PLATFORM_ALLOW_SQLITE_TESTS) {
+  process.env.PLATFORM_ALLOW_SQLITE_TESTS = "1";
+}
+
 export const E2E_PORT = Number(process.env.E2E_PORT) || 3100;
 export const baseURL = `http://127.0.0.1:${E2E_PORT}`;
 
