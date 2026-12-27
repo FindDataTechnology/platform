@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：407 条写 + 426 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：411 条写 + 431 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -4833,6 +4833,55 @@
       "path": "/api/securities-trading/paper/accounts/{accountId}/reconciliation"
     },
     {
+      "name": "securities-trading-paper-limit-o-6cfc3d",
+      "title": "GET /api/securities-trading/paper/limit-orders",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/securities-trading/paper/limit-orders"
+    },
+    {
+      "name": "securities-trading-paper-limit-o-ec1036",
+      "title": "POST /api/securities-trading/paper/limit-orders",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/securities-trading/paper/limit-orders"
+    },
+    {
+      "name": "securities-trading-paper-limit-o-5d7d5a",
+      "title": "GET /api/securities-trading/paper/limit-orders/{orderId}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/securities-trading/paper/limit-orders/{orderId}"
+    },
+    {
+      "name": "securities-trading-paper-limit-o-ad30a0",
+      "title": "POST /api/securities-trading/paper/limit-orders/{orderId}/amend",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/securities-trading/paper/limit-orders/{orderId}/amend"
+    },
+    {
+      "name": "securities-trading-paper-limit-o-379531",
+      "title": "POST /api/securities-trading/paper/limit-orders/{orderId}/cancel",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/securities-trading/paper/limit-orders/{orderId}/cancel"
+    },
+    {
+      "name": "securities-trading-paper-limit-o-12d18b",
+      "title": "GET /api/securities-trading/paper/limit-orders/journal",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/securities-trading/paper/limit-orders/journal"
+    },
+    {
+      "name": "securities-trading-paper-limit-o-79e7e2",
+      "title": "GET /api/securities-trading/paper/limit-orders/summary",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/securities-trading/paper/limit-orders/summary"
+    },
+    {
       "name": "securities-trading-paper-orders",
       "title": "POST /api/securities-trading/paper/orders",
       "kind": "create",
@@ -4845,6 +4894,20 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/securities-trading/paper/orders/{orderId}/receipt"
+    },
+    {
+      "name": "securities-trading-paper-quotes-get",
+      "title": "GET /api/securities-trading/paper/quotes",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/securities-trading/paper/quotes"
+    },
+    {
+      "name": "securities-trading-paper-quotes-post",
+      "title": "POST /api/securities-trading/paper/quotes",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/securities-trading/paper/quotes"
     },
     {
       "name": "securities-trading-replay",
@@ -6207,7 +6270,12 @@
         "securities-trading-paper-account-cb49a0",
         "securities-trading-paper-account-e89140",
         "securities-trading-paper-account-9dc58e",
+        "securities-trading-paper-limit-o-6cfc3d",
+        "securities-trading-paper-limit-o-5d7d5a",
+        "securities-trading-paper-limit-o-12d18b",
+        "securities-trading-paper-limit-o-79e7e2",
         "securities-trading-paper-orders-c1b718",
+        "securities-trading-paper-quotes-get",
         "skill-evolution-candidates",
         "skill-evolution-candidates-id",
         "skills-catalog",
@@ -6979,8 +7047,17 @@
         "securities-trading-paper-account-cb49a0",
         "securities-trading-paper-account-e89140",
         "securities-trading-paper-account-9dc58e",
+        "securities-trading-paper-limit-o-6cfc3d",
+        "securities-trading-paper-limit-o-ec1036",
+        "securities-trading-paper-limit-o-5d7d5a",
+        "securities-trading-paper-limit-o-ad30a0",
+        "securities-trading-paper-limit-o-379531",
+        "securities-trading-paper-limit-o-12d18b",
+        "securities-trading-paper-limit-o-79e7e2",
         "securities-trading-paper-orders",
         "securities-trading-paper-orders-c1b718",
+        "securities-trading-paper-quotes-get",
+        "securities-trading-paper-quotes-post",
         "securities-trading-replay",
         "securities-trading-replay-coverage",
         "session",

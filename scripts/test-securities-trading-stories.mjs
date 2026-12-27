@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // lane-skip: parameterized probe — requires --story/--scenario（无参被单元分片收集不算失败）
 // securities-trading 故事场景判据（us-sec-account-summary / us-sec-deterministic-replay /
-// us-sec-fill-receipt）。
+// us-sec-fill-receipt / us-sec-limit-order）。
 //
 // 验收（product-blueprints/securities-trading.yaml）：
 //   acc-sec-1 登录路径：演示账户的真实回执（domains.json demo.sample）字段齐全，
@@ -18,10 +18,17 @@
 //             REST 可按订单 id 读回执，看板 fills 行把 order_id/fee 暴露为顶层机读字段。
 //   acc-sec-fr-2 成交回执与账户摘要的持仓/最近成交逐笔对照：数量与价格逐笔一致，
 //             手续费计入现金变化（忽略手续费会算错现金，且对账会具名报错）。
+//   acc-sec-limit-1 模拟账户 + 确定性行情下限价单：返回挂单状态（待成交/部分成交/
+//             全部成交/已撤）；未达价不成交且资金保持占用（reserved_cash > 0, 无持仓）。
+//   acc-sec-limit-2 待成交限价单改价改量：返回新状态与旧状态对照；撤单后冻结资金释放，
+//             账本流水（journal）留下 CANCEL 记录。
+//   acc-sec-limit-3 撤单/改单引用不存在的订单号：明确报 ORDER_NOT_FOUND（订单不存在），
+//             不静默成功、不改动账户/订单/流水。
 //
 // 用法：node scripts/test-securities-trading-stories.mjs --story us-sec-account-summary --scenario acc-sec-1
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-deterministic-replay --scenario acc-sec-replay-1
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-fill-receipt --scenario acc-sec-fr-1
+//      node scripts/test-securities-trading-stories.mjs --story us-sec-limit-order --scenario acc-sec-limit-1
 //      node scripts/test-securities-trading-stories.mjs --all
 
 import fs from "node:fs";
@@ -30,8 +37,10 @@ import { fileURLToPath } from "node:url";
 import { PaperTradingBoardAdapter } from "../lib/board-adapters.js";
 import { MarketDataArchive, ReplayDataMissingError, replayStrategy } from "../lib/securities-replay.js";
 import { PaperFillLedger, reconcileFillReceipts } from "../lib/securities-fill-receipt.js";
+import { LimitOrderError, PaperLimitOrderLedger } from "../lib/securities-limit-order.js";
 import { registerSecuritiesReplayRoutes } from "../server/routes/securities-replay.js";
 import { registerSecuritiesFillReceiptRoutes } from "../server/routes/securities-fill-receipts.js";
+import { registerSecuritiesLimitOrderRoutes } from "../server/routes/securities-limit-orders.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DOMAINS_FILE = path.join(ROOT, "web/public/domains.json");
@@ -571,6 +580,353 @@ async function fillReceiptAcc2() {
     + `现金 100000 + 448 - 1550 - 8.82 = 98849.18（忽略手续费会错成 98858，被 CASH_MISMATCH 抓住）`;
 }
 
+// ── us-sec-limit-order 场景 ─────────────────────────────────────────────────
+function limitOrderRouteHarness(ledger) {
+  const routes = { get: [], post: [] };
+  const app = {
+    get: (pattern, handler) => { routes.get.push({ pattern, handler }); },
+    post: (pattern, handler) => { routes.post.push({ pattern, handler }); },
+  };
+  registerSecuritiesLimitOrderRoutes({ app, securitiesLimitLedger: ledger });
+  const match = (method, pathname) => {
+    for (const r of routes[method] ?? []) {
+      const names = [];
+      const source = r.pattern.split("/").map((seg) => {
+        if (seg.startsWith(":")) { names.push(seg.slice(1)); return "([^/]+)"; }
+        return seg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      }).join("/");
+      const m = new RegExp(`^${source}$`).exec(pathname);
+      if (m) {
+        return {
+          handler: r.handler,
+          params: Object.fromEntries(names.map((n, i) => [n, decodeURIComponent(m[i + 1])])),
+        };
+      }
+    }
+    return null;
+  };
+  return (method, pathname, body = {}) => {
+    const url = new URL(pathname, "http://127.0.0.1");
+    const hit = match(method, url.pathname);
+    if (!hit) return { statusCode: 404, body: { ok: false, error: { code: "ROUTE_NOT_FOUND" } } };
+    let statusCode = 200;
+    let json;
+    const res = {
+      status(code) { statusCode = code; return this; },
+      json(payload) { json = payload; return this; },
+    };
+    hit.handler({ params: hit.params, query: Object.fromEntries(url.searchParams.entries()), body }, res);
+    return { statusCode, body: json };
+  };
+}
+
+function runLimitOrderTimeline() {
+  const ledger = new PaperLimitOrderLedger({ accountId: "pt-lo", startingCash: "100000" });
+  const call = limitOrderRouteHarness(ledger);
+  const out = {};
+  out.quote0 = call("post", "/api/securities-trading/paper/quotes", {
+    symbol: "600519", price: "10.5", quantity: 100, ts: "2026-12-28T01:00:00Z",
+  });
+  out.place1 = call("post", "/api/securities-trading/paper/limit-orders", {
+    order_id: "lim-1", symbol: "600519", side: "BUY", quantity: 100, price: "9.5", fee: "5", ts: "2026-12-28T01:01:00Z",
+  });
+  out.afterPlace = call("get", "/api/securities-trading/paper/limit-orders/lim-1");
+  out.summaryAfterPlace = call("get", "/api/securities-trading/paper/limit-orders/summary");
+  out.journalAfterPlace = call("get", "/api/securities-trading/paper/limit-orders/journal?order_id=lim-1");
+  out.noCross = call("post", "/api/securities-trading/paper/quotes", {
+    symbol: "600519", price: "10.4", quantity: 100, ts: "2026-12-28T01:02:00Z",
+  });
+  out.afterNoCross = call("get", "/api/securities-trading/paper/limit-orders/lim-1");
+  out.summaryAfterNoCross = call("get", "/api/securities-trading/paper/limit-orders/summary");
+  out.partial = call("post", "/api/securities-trading/paper/quotes", {
+    symbol: "600519", price: "9.4", quantity: 40, ts: "2026-12-28T01:03:00Z",
+  });
+  out.afterPartial = call("get", "/api/securities-trading/paper/limit-orders/lim-1");
+  out.summaryAfterPartial = call("get", "/api/securities-trading/paper/limit-orders/summary");
+  out.partialList = call("get", "/api/securities-trading/paper/limit-orders?status=PARTIAL");
+  out.full = call("post", "/api/securities-trading/paper/quotes", {
+    symbol: "600519", price: "9.3", quantity: 100, ts: "2026-12-28T01:04:00Z",
+  });
+  out.afterFull = call("get", "/api/securities-trading/paper/limit-orders/lim-1");
+  out.summaryAfterFull = call("get", "/api/securities-trading/paper/limit-orders/summary");
+  out.filledList = call("get", "/api/securities-trading/paper/limit-orders?status=FILLED");
+  out.place2 = call("post", "/api/securities-trading/paper/limit-orders", {
+    order_id: "lim-2", symbol: "600519", side: "BUY", quantity: 10, price: "9.0", fee: "1", ts: "2026-12-28T01:05:00Z",
+  });
+  out.cancel2 = call("post", "/api/securities-trading/paper/limit-orders/lim-2/cancel", {
+    ts: "2026-12-28T01:06:00Z",
+  });
+  out.cancelledList = call("get", "/api/securities-trading/paper/limit-orders?status=CANCELLED");
+  out.summaryAfterCancel = call("get", "/api/securities-trading/paper/limit-orders/summary");
+  out.ledger = ledger;
+  return out;
+}
+
+function limitOrderAcc1() {
+  const run1 = runLimitOrderTimeline();
+  assert(run1.quote0.statusCode === 200 && run1.quote0.body.ok === true, "确定性行情写入失败");
+  assert(run1.place1.statusCode === 200 && run1.place1.body.ok === true, `限价单提交失败：${JSON.stringify(run1.place1.body)}`);
+  const placed = run1.place1.body.order;
+  assert(placed.status === "PENDING" && placed.status_label === "待成交",
+    `未达价限价单应为待成交：${placed.status}/${placed.status_label}`);
+  assert(placed.remaining_quantity === "100" && placed.reserved_cash === "955" && placed.fills.length === 0,
+    `挂单字段漂移：${JSON.stringify(placed)}`);
+  assert(JSON.stringify(run1.afterPlace.body.order) === JSON.stringify(placed), "GET 状态必须与提交返回一致");
+
+  const sum0 = run1.summaryAfterPlace.body;
+  assert(sum0.account.cash_balance === "100000" && sum0.account.reserved_cash === "955"
+    && sum0.account.available_cash === "99045" && sum0.account.open_orders === 1,
+    `待成交资金占用口径漂移：${JSON.stringify(sum0.account)}`);
+  assert(sum0.fills_count === 0 && sum0.positions.length === 0, "未达价不得产生成交或持仓");
+  assert(run1.journalAfterPlace.body.entries.length === 1
+    && run1.journalAfterPlace.body.entries[0].type === "PLACE"
+    && run1.journalAfterPlace.body.entries[0].reserved_cash_delta === "955",
+    "挂单必须写入 PLACE 冻结流水");
+
+  // 未达价（行情 10.4 > 买限价 9.5）不成交且资金继续占用。
+  assert(run1.noCross.statusCode === 200 && run1.noCross.body.fills.length === 0, "未达价不得成交");
+  assert(run1.afterNoCross.body.order.status === "PENDING", "未达价订单必须保持待成交");
+  const sumNoCross = run1.summaryAfterNoCross.body;
+  assert(sumNoCross.account.reserved_cash === "955" && sumNoCross.account.available_cash === "99045"
+    && sumNoCross.fills_count === 0, `未达价后资金占用漂移：${JSON.stringify(sumNoCross.account)}`);
+
+  // 行情 9.4 <= 限价 9.5，仅 40 股流动性 → PARTIAL（部分成交）。
+  assert(run1.partial.statusCode === 200 && run1.partial.body.fills.length === 1, "行情越过限价必须成交");
+  const f1 = run1.partial.body.fills[0];
+  assert(f1.order_id === "lim-1" && f1.quantity === "40" && f1.price === "9.4"
+    && f1.fee === "2" && f1.notional === "376" && f1.cash_delta === "-378",
+    `首笔部分成交回执漂移：${JSON.stringify(f1)}`);
+  const partialOrder = run1.afterPartial.body.order;
+  assert(partialOrder.status === "PARTIAL" && partialOrder.status_label === "部分成交"
+    && partialOrder.filled_quantity === "40" && partialOrder.remaining_quantity === "60"
+    && partialOrder.reserved_cash === "573",
+    `部分成交状态漂移：${JSON.stringify(partialOrder)}`);
+  const sumPartial = run1.summaryAfterPartial.body;
+  assert(sumPartial.account.cash_balance === "99622" && sumPartial.account.reserved_cash === "573"
+    && sumPartial.account.available_cash === "99049", `部分成交资金口径漂移：${JSON.stringify(sumPartial.account)}`);
+  assert(sumPartial.positions.length === 1 && sumPartial.positions[0].quantity === "40"
+    && sumPartial.positions[0].avg_price === "9.4", `部分成交持仓漂移：${JSON.stringify(sumPartial.positions)}`);
+  assert(run1.partialList.body.orders.length === 1 && run1.partialList.body.orders[0].order_id === "lim-1",
+    "按 PARTIAL 过滤应查到 lim-1");
+
+  // 行情 9.3 充足流动性 → 剩余 60 股成交，FILLED（全部成交）。
+  assert(run1.full.statusCode === 200 && run1.full.body.fills.length === 1, "第二笔行情必须完成剩余成交");
+  const f2 = run1.full.body.fills[0];
+  assert(f2.quantity === "60" && f2.price === "9.3" && f2.fee === "3" && f2.cash_delta === "-561",
+    `第二笔成交回执漂移：${JSON.stringify(f2)}`);
+  const filledOrder = run1.afterFull.body.order;
+  assert(filledOrder.status === "FILLED" && filledOrder.status_label === "全部成交"
+    && filledOrder.filled_quantity === "100" && filledOrder.remaining_quantity === "0"
+    && filledOrder.reserved_cash === "0" && filledOrder.avg_fill_price === "9.34",
+    `全部成交状态漂移：${JSON.stringify(filledOrder)}`);
+  const sumFull = run1.summaryAfterFull.body;
+  assert(sumFull.account.cash_balance === "99061" && sumFull.account.reserved_cash === "0"
+    && sumFull.account.available_cash === "99061" && sumFull.fills_count === 2,
+    `全部成交资金口径漂移：${JSON.stringify(sumFull.account)}`);
+  assert(run1.filledList.body.orders.length === 1 && run1.filledList.body.orders[0].status === "FILLED",
+    "按 FILLED 过滤应查到 lim-1");
+
+  // 再挂一单然后撤单 → CANCELLED（已撤），补齐四种状态。
+  assert(run1.place2.statusCode === 200 && run1.place2.body.order.status === "PENDING"
+    && run1.place2.body.order.reserved_cash === "91", `第二张挂单漂移：${JSON.stringify(run1.place2.body)}`);
+  assert(run1.cancel2.statusCode === 200 && run1.cancel2.body.order.status === "CANCELLED"
+    && run1.cancel2.body.order.status_label === "已撤" && run1.cancel2.body.released.cash === "91",
+    `撤单后状态漂移：${JSON.stringify(run1.cancel2.body)}`);
+  assert(run1.cancelledList.body.orders.length === 1 && run1.cancelledList.body.orders[0].order_id === "lim-2",
+    "按 CANCELLED 过滤应查到 lim-2");
+  const sumCancel = run1.summaryAfterCancel.body;
+  assert(sumCancel.account.reserved_cash === "0" && sumCancel.account.available_cash === "99061"
+    && sumCancel.account.cash_balance === "99061", `撤单后资金口径漂移：${JSON.stringify(sumCancel.account)}`);
+
+  const labels = new Set([
+    placed.status_label,
+    partialOrder.status_label,
+    filledOrder.status_label,
+    run1.cancel2.body.order.status_label,
+  ]);
+  assert(JSON.stringify([...labels].sort()) === JSON.stringify(["全部成交", "已撤", "待成交", "部分成交"].sort()),
+    `四种挂单状态标签不齐：${[...labels].join(",")}`);
+
+  const rec = run1.ledger.reconcile();
+  assert(rec.ok === true && rec.cash.expected === "99061" && rec.cash.fees_total === "5",
+    `限价单成交对账失败：${JSON.stringify(rec.errors)}`);
+
+  // 同一组确定性行情与下单输入重放两个账本：成交/订单/流水逐字段相同。
+  const run2 = runLimitOrderTimeline();
+  assert(JSON.stringify(run1.ledger.fills()) === JSON.stringify(run2.ledger.fills()), "两次确定性重放成交回执不一致");
+  assert(JSON.stringify(run1.ledger.orders()) === JSON.stringify(run2.ledger.orders()), "两次确定性重放订单状态不一致");
+  assert(JSON.stringify(run1.ledger.journal()) === JSON.stringify(run2.ledger.journal()), "两次确定性重放账本流水不一致");
+
+  return `确定性行情 10.5→10.4→9.4×40→9.3 驱动限价单：PENDING 待成交（冻结 955）→`
+    + ` 未达价不成交且资金保持占用 → PARTIAL 部分成交 40@9.4（冻结 573）→`
+    + ` FILLED 全部成交 100 均价 9.34（现金 99061，手续费 5 对账通过）；`
+    + ` 二单撤单 CANCELLED 已撤释放 91，四种状态齐全且重放逐字段一致`;
+}
+
+function limitOrderAcc2() {
+  const ledger = new PaperLimitOrderLedger({ accountId: "pt-lo", startingCash: "100000" });
+  const call = limitOrderRouteHarness(ledger);
+  const quote = call("post", "/api/securities-trading/paper/quotes", {
+    symbol: "600519", price: "10.5", quantity: 100, ts: "2026-12-28T02:00:00Z",
+  });
+  assert(quote.statusCode === 200, "行情写入失败");
+  const placed = call("post", "/api/securities-trading/paper/limit-orders", {
+    order_id: "lim-amend", symbol: "600519", side: "BUY", quantity: 100, price: "9.5", fee: "5", ts: "2026-12-28T02:01:00Z",
+  });
+  assert(placed.statusCode === 200 && placed.body.order.status === "PENDING", "挂单失败");
+
+  // 改价改量：返回新状态与旧状态对照。
+  const amend1 = call("post", "/api/securities-trading/paper/limit-orders/lim-amend/amend", {
+    price: "9.8", quantity: 120, ts: "2026-12-28T02:02:00Z",
+  });
+  assert(amend1.statusCode === 200 && amend1.body.ok === true, `改单失败：${JSON.stringify(amend1.body)}`);
+  const prev1 = amend1.body.previous;
+  const next1 = amend1.body.order;
+  assert(prev1.status === "PENDING" && prev1.price === "9.5" && prev1.quantity === "100" && prev1.reserved_cash === "955",
+    `改单旧状态漂移：${JSON.stringify(prev1)}`);
+  assert(next1.status === "PENDING" && next1.price === "9.8" && next1.quantity === "120"
+    && next1.reserved_cash === "1181" && next1.notional === "1176" && next1.filled_quantity === "0",
+    `改单新状态漂移：${JSON.stringify(next1)}`);
+  let summary = call("get", "/api/securities-trading/paper/limit-orders/summary").body;
+  assert(summary.account.reserved_cash === "1181" && summary.account.available_cash === "98819"
+    && summary.account.cash_balance === "100000", `改单后冻结口径漂移：${JSON.stringify(summary.account)}`);
+
+  // 只改价：旧/新对照仍完整（quantity 保持不变）。
+  const amend2 = call("post", "/api/securities-trading/paper/limit-orders/lim-amend/amend", {
+    price: "9.9", ts: "2026-12-28T02:03:00Z",
+  });
+  assert(amend2.statusCode === 200, "只改价失败");
+  assert(amend2.body.previous.price === "9.8" && amend2.body.previous.quantity === "120"
+    && amend2.body.order.price === "9.9" && amend2.body.order.quantity === "120"
+    && amend2.body.order.reserved_cash === "1193", `只改价对照漂移：${JSON.stringify(amend2.body)}`);
+  summary = call("get", "/api/securities-trading/paper/limit-orders/summary").body;
+  assert(summary.account.reserved_cash === "1193" && summary.account.available_cash === "98807", "只改价冻结漂移");
+
+  // 撤单：释放冻结资金，账目有记录。
+  const cancelled = call("post", "/api/securities-trading/paper/limit-orders/lim-amend/cancel", {
+    ts: "2026-12-28T02:04:00Z",
+  });
+  assert(cancelled.statusCode === 200 && cancelled.body.ok === true, `撤单失败：${JSON.stringify(cancelled.body)}`);
+  const order = cancelled.body.order;
+  assert(order.status === "CANCELLED" && order.status_label === "已撤" && order.cancelled_quantity === "120"
+    && order.remaining_quantity === "0" && order.reserved_cash === "0", `撤单订单状态漂移：${JSON.stringify(order)}`);
+  assert(cancelled.body.released.cash === "1193" && cancelled.body.released.quantity === "0",
+    `撤单释放金额漂移：${JSON.stringify(cancelled.body.released)}`);
+  summary = call("get", "/api/securities-trading/paper/limit-orders/summary").body;
+  assert(summary.account.cash_balance === "100000" && summary.account.reserved_cash === "0"
+    && summary.account.available_cash === "100000" && summary.account.open_orders === 0,
+    `撤单后资金未释放：${JSON.stringify(summary.account)}`);
+  assert(summary.positions.length === 0, "未成交撤单不得产生持仓");
+
+  const entries = call("get", "/api/securities-trading/paper/limit-orders/journal?order_id=lim-amend").body.entries;
+  assert(entries.map((e) => e.type).join(",") === "PLACE,AMEND,AMEND,CANCEL",
+    `账本流水类型漂移：${entries.map((e) => e.type).join(",")}`);
+  const timestamps = entries.map((e) => e.ts);
+  assert(JSON.stringify(timestamps) === JSON.stringify([...timestamps].sort()), "账本流水时间戳必须顺序递增");
+  const amendEntry = entries[1];
+  assert(amendEntry.previous.price === "9.5" && amendEntry.previous.quantity === "100"
+    && amendEntry.next.price === "9.8" && amendEntry.next.quantity === "120"
+    && amendEntry.reserved_cash_delta === "226"
+    && amendEntry.status_before === "PENDING" && amendEntry.status_after === "PENDING",
+    `AMEND 流水对照缺失：${JSON.stringify(amendEntry)}`);
+  const amendEntry2 = entries[2];
+  assert(amendEntry2.previous.price === "9.8" && amendEntry2.next.price === "9.9"
+    && amendEntry2.reserved_cash_delta === "12", `第二次 AMEND 流水漂移：${JSON.stringify(amendEntry2)}`);
+  const cancelEntry = entries[3];
+  assert(cancelEntry.type === "CANCEL" && cancelEntry.order_id === "lim-amend"
+    && cancelEntry.released_cash === "1193" && cancelEntry.reserved_cash_delta === "-1193"
+    && cancelEntry.reserved_cash === "0" && cancelEntry.available_cash === "100000"
+    && cancelEntry.cash_balance === "100000" && cancelEntry.status_before === "PENDING"
+    && cancelEntry.status_after === "CANCELLED", `CANCEL 账目记录漂移：${JSON.stringify(cancelEntry)}`);
+
+  // 终态订单再次改/撤不能静默成功。
+  const amendAfter = call("post", "/api/securities-trading/paper/limit-orders/lim-amend/amend", {
+    price: "9.5", ts: "2026-12-28T02:05:00Z",
+  });
+  assert(amendAfter.statusCode === 409 && amendAfter.body.error.code === "ORDER_NOT_OPEN", "已撤订单改单必须拒绝");
+  const cancelAfter = call("post", "/api/securities-trading/paper/limit-orders/lim-amend/cancel", {
+    ts: "2026-12-28T02:05:00Z",
+  });
+  assert(cancelAfter.statusCode === 409 && cancelAfter.body.error.code === "ORDER_NOT_OPEN", "已撤订单重复撤单必须拒绝");
+  assert(ledger.journal().length === 4, "被拒的终态操作不得追加流水");
+  assert(ledger.summary().account.cash_balance === "100000" && ledger.summary().fills_count === 0,
+    "撤单后账户必须回到未成交现金状态");
+
+  return `待成交限价单 9.5×100（冻结 955）改价改量到 9.8×120（冻结 1181，旧/新对照返回）`
+    + ` → 只改价 9.9（冻结 1193）→ 撤单 CANCELLED 已撤释放 1193、可用现金回 100000；`
+    + ` 流水 PLACE→AMEND(226)→AMEND(12)→CANCEL(-1193) 带时间戳顺序完整；终态再改/再撤 409`;
+}
+
+function limitOrderAcc3() {
+  const ledger = new PaperLimitOrderLedger({ accountId: "pt-lo", startingCash: "100000" });
+  const call = limitOrderRouteHarness(ledger);
+  call("post", "/api/securities-trading/paper/quotes", {
+    symbol: "600519", price: "10.5", quantity: 100, ts: "2026-12-28T03:00:00Z",
+  });
+  const placed = call("post", "/api/securities-trading/paper/limit-orders", {
+    order_id: "lim-live", symbol: "600519", side: "BUY", quantity: 100, price: "9.5", fee: "5", ts: "2026-12-28T03:01:00Z",
+  });
+  assert(placed.statusCode === 200 && placed.body.order.status === "PENDING", "背景挂单失败");
+  const snapshot = () => JSON.stringify({
+    summary: call("get", "/api/securities-trading/paper/limit-orders/summary").body,
+    orders: call("get", "/api/securities-trading/paper/limit-orders").body,
+    journal: call("get", "/api/securities-trading/paper/limit-orders/journal").body,
+    live: call("get", "/api/securities-trading/paper/limit-orders/lim-live").body,
+  });
+  const before = snapshot();
+
+  const cancelGhost = call("post", "/api/securities-trading/paper/limit-orders/ghost-cancel/cancel", {
+    ts: "2026-12-28T03:02:00Z",
+  });
+  assert(cancelGhost.statusCode === 404 && cancelGhost.body.ok === false, `未知订单撤单必须 404：${cancelGhost.statusCode}`);
+  assert(cancelGhost.body.error.code === "ORDER_NOT_FOUND", `撤单错单 code 漂移：${cancelGhost.body.error.code}`);
+  assert(cancelGhost.body.error.message.includes("订单不存在") && cancelGhost.body.error.message.includes("ghost-cancel"),
+    `撤单错单必须明确报订单不存在：${cancelGhost.body.error.message}`);
+
+  const amendGhost = call("post", "/api/securities-trading/paper/limit-orders/ghost-amend/amend", {
+    price: "9.0", quantity: 50, ts: "2026-12-28T03:02:00Z",
+  });
+  assert(amendGhost.statusCode === 404 && amendGhost.body.ok === false, `未知订单改单必须 404：${amendGhost.statusCode}`);
+  assert(amendGhost.body.error.code === "ORDER_NOT_FOUND", `改单错单 code 漂移：${amendGhost.body.error.code}`);
+  assert(amendGhost.body.error.message.includes("订单不存在") && amendGhost.body.error.message.includes("ghost-amend"),
+    `改单错单必须明确报订单不存在：${amendGhost.body.error.message}`);
+
+  const getGhost = call("get", "/api/securities-trading/paper/limit-orders/ghost-get");
+  assert(getGhost.statusCode === 404 && getGhost.body.error.code === "ORDER_NOT_FOUND", "查询未知订单必须 404");
+
+  let cancelErr;
+  try {
+    ledger.cancelOrder("ghost-cancel", { ts: "2026-12-28T03:02:00Z" });
+  } catch (err) {
+    cancelErr = err;
+  }
+  assert(cancelErr instanceof LimitOrderError && cancelErr.code === "ORDER_NOT_FOUND"
+    && cancelErr.message.includes("订单不存在"), `账本撤单未知订单未明确报错：${cancelErr?.code} ${cancelErr?.message}`);
+  let amendErr;
+  try {
+    ledger.amendOrder("ghost-amend", { price: "9.0", ts: "2026-12-28T03:02:00Z" });
+  } catch (err) {
+    amendErr = err;
+  }
+  assert(amendErr instanceof LimitOrderError && amendErr.code === "ORDER_NOT_FOUND"
+    && amendErr.message.includes("订单不存在"), `账本改单未知订单未明确报错：${amendErr?.code} ${amendErr?.message}`);
+  let blankErr;
+  try {
+    ledger.cancelOrder("", { ts: "2026-12-28T03:02:00Z" });
+  } catch (err) {
+    blankErr = err;
+  }
+  assert(blankErr instanceof LimitOrderError && blankErr.code === "ORDER_NOT_FOUND"
+    && blankErr.message.includes("订单不存在"), "空订单号撤单也必须明确报订单不存在");
+
+  assert(snapshot() === before, "未知订单号的撤单/改单不得改变账户、订单或流水");
+  assert(ledger.journal().length === 1 && ledger.orderFor("lim-live").status === "PENDING"
+    && ledger.orderFor("lim-live").reserved_cash === "955", "背景挂单与冻结额度必须保持不变");
+
+  return `不存在的订单号撤单/改单（REST 404 + ORDER_NOT_FOUND「订单不存在」，账本抛 ORDER_NOT_FOUND）`
+    + ` 均明确拒绝且不静默成功；账户/订单/流水与冻结 955 保持不变`;
+}
+
 const CHECKS = {
   "us-sec-account-summary.acc-sec-1": accountSummaryAcc1,
   "us-sec-account-summary.acc-sec-2": publicFaceAcc2,
@@ -578,6 +934,9 @@ const CHECKS = {
   "us-sec-deterministic-replay.acc-sec-replay-2": deterministicReplayAcc2,
   "us-sec-fill-receipt.acc-sec-fr-1": fillReceiptAcc1,
   "us-sec-fill-receipt.acc-sec-fr-2": fillReceiptAcc2,
+  "us-sec-limit-order.acc-sec-limit-1": limitOrderAcc1,
+  "us-sec-limit-order.acc-sec-limit-2": limitOrderAcc2,
+  "us-sec-limit-order.acc-sec-limit-3": limitOrderAcc3,
 };
 
 if (all) {
