@@ -1,5 +1,9 @@
 # document-processing-edit-in-place Specification
 
+## Purpose
+
+锁定 `us-dp-edit-in-place` 故事的两条验收场景判据：xlsx/pptx 原地修改后保存仍通过结构校验（样式、公式、图表及引用保留），以及断链引用被拒并给出精确位置且不产出损坏文档，作为 `document-processing-edit-in-place-evidence` 的声明与执行证据口径。
+
 ## ADDED Requirements
 
 ### Requirement: us-dp-edit-in-place 以真实编辑与保存链路为场景证据
