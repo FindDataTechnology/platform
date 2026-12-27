@@ -4,10 +4,11 @@
 // investment-research-series-lookup-evidence / investment-research-agent-wiring-evidence）。
 // 证据源：web/public/domains.json 与 facet 同源副本的 investment-research 条目 +
 // market-catalog.json 的 fd-daas-mcp 在册声明 + agent 直连 MCP 的带日期回执
-// （openspec/changes/investment-research-agent-wiring-evidence/receipts/）；判据是
+// （openspec/changes/archive/2026-12-28-investment-research-agent-wiring-evidence/receipts/，
+//   判据脚本同时兼容归档前的 active 路径）；判据是
 // 真实载荷的结构断言与真实接线函数（buildWorkMcpPlan），不是散文。
 // 退出码：0=pass｜1=fail（具名）｜2=用法/读不出
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildWorkMcpPlan, summarizeWorkMcpPlan } from "../facet/cli/work-mcp.mjs";
@@ -29,7 +30,17 @@ const SERIES_AS_OF = "2026-11-30";
 const SERIES_SOURCE = "fd-daas-mcp · alerts_list_series";
 const AGENT_STORY = "us-inv-agent-wiring";
 const DAAS_ENDPOINT = "https://mcp.finddatatech.cloud/fd-daas-mcp/mcp";
-const AGENT_RECEIPT_FILE = "openspec/changes/investment-research-agent-wiring-evidence/receipts/agent-direct-alerts-list-series-2026-12-27.json";
+const AGENT_RECEIPT_REL = "receipts/agent-direct-alerts-list-series-2026-12-27.json";
+const AGENT_RECEIPT_FILE = (() => {
+  const active = `openspec/changes/investment-research-agent-wiring-evidence/${AGENT_RECEIPT_REL}`;
+  if (existsSync(path.join(ROOT, active))) return active;
+  try {
+    const dir = readdirSync(path.join(ROOT, "openspec", "changes", "archive"))
+      .find((n) => n.endsWith("-investment-research-agent-wiring-evidence"));
+    if (dir) return `openspec/changes/archive/${dir}/${AGENT_RECEIPT_REL}`;
+  } catch { /* archive dir not present yet */ }
+  return active;
+})();
 const AGENT_RECEIPT_DATE = "2026-12-27";
 const AGENT_CAPABILITY_SET = {
   schema: "capability-set/1",
