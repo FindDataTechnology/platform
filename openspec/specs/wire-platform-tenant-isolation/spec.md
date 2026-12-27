@@ -1,6 +1,9 @@
-# Delta for wire-platform-tenant-isolation
+# wire-platform-tenant-isolation Specification
 
-## ADDED Requirements
+## Purpose
+锁定 `us-wp-tenant-isolation`（企业之间互不可见、互不可调）的故事证据口径与两条验收场景判据：A1 用 A 的 key 列目录只见共享业务面 + 自己 cell；A2 用 A 的 key 调 B 的 cell 被 403 拒且不返回 B 数据，作为 `wire-platform-tenant-isolation-evidence` 的声明与执行证据。
+
+## Requirements
 
 ### Requirement: 企业之间目录互不可见（列目录只见共享业务面 + 自己 cell）
 客户 key 的组快照 SHALL 为 `["wire-customers", "wire-cust-<customer_id>"]`（`fd-wire`
