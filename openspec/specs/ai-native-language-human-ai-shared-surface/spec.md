@@ -1,6 +1,10 @@
 # ai-native-language-human-ai-shared-surface Specification
 
-## ADDED Requirements
+## Purpose
+
+锁定 `us-ainl-human-ai-shared-surface`（人机同面）故事的可执行证据口径：以 `research/ai-native-language/` 的等价性评审（真实法条与方言规格→需裁定差异、逐条裁定留痕、空报告判红）和构造级 diff（逐构造 accept/reject、未裁定保基线、合回同一 `.ainl` 文本）为判据对象，并要求声明与蓝图双侧登记，由 Tide gate/verdict 按证据判定故事状态。
+
+## Requirements
 
 ### Requirement: 人机同面故事以等价性评审与构造级 diff 的真实原型为可执行证据
 
