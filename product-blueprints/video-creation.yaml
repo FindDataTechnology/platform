@@ -17,8 +17,8 @@
 # 不写 links（白名单只含本文件；接线归规划岗回合）。
 
 schema: product-blueprint/v1
-version: 4
-updated: 2026-12-15
+version: 5
+updated: 2026-12-28
 
 vision: >-
   一句话意图变一段真实渲染的视频：剧本→分镜→生成提示词的结构化路径全程可见，
@@ -239,6 +239,8 @@ user_stories:
     status: draft
     roles: [r-creator, r-agent]
     domains: [video-creation]
+    links:
+      changes: [video-creation-asset-list-evidence]
     acceptance:
       - id: acc-jc-al-1
         given: 多次生成产生的若干 asset（asset_id/file_path 形态，solves[0]）
@@ -268,6 +270,16 @@ user_stories:
         then: 产出新 asset 且生成记录参数与原始一致；参数已不可用（车道下线）时明确说明
 
 history:
+  - version: 5
+    date: '2026-12-28'
+    note: >-
+      us-jc-asset-list 挂 video-creation-asset-list-evidence：2 条场景判据（acc-jc-al-1 两次生成
+      两个批次按生成时点倒序回查，每条带 asset_id/file_path/generated_at，按 file_path 重下载
+      shot0.png 与 clip-i2v.mp4 字节与存储原文件一致，落盘账本新实例读回历史；acc-jc-al-2 存储侧
+      清理后列表明确标注「产物不可取回」（retrievable=false/status_label=产物不可取回/
+      unavailable_reason=file_missing/download_path=null），下载 410 ASSET_UNAVAILABLE 明确报
+      产物不可取回而非 404 空响应，同批在盘条目仍可取回）；status 保持 draft（剧创外部服务线上
+      批次实测未接，不手改 verified）。
   - version: 4
     date: '2026-12-17'
     note: 五条 ready 故事挂 video-creation-story-evidence（双侧登记）；9 条场景判据全部通过。
