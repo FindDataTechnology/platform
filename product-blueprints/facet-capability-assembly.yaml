@@ -19,8 +19,8 @@
 # 注册状态：domain 名 facet-capability-assembly 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 与 stories.domains 只引用既有 id）。
 schema: product-blueprint/v1
-version: 8
-updated: 2026-12-26
+version: 9
+updated: 2026-12-28
 
 vision: >-
   智能体团队不再靠「按团队静态隔离 skills + MCP」构造：Facet 从统一资源库把每个 pack 的
@@ -146,6 +146,8 @@ user_stories:
       - r-operator
     domains:
       - facet
+    links:
+      changes: [facet-capset-snapshot-trace-evidence]
     acceptance:
       - id: ac-capset-card-valid
         given: 一张合法 run card，capabilitySet 字段是 resolve 产出的 capability-set/1 快照
@@ -334,3 +336,7 @@ history:
   - version: 8
     date: 2026-12-26
     note: 补齐自迭代闭环最后三处断点：立 change facet-capset-self-iterate-closure——lib/capability-applied-store.js 持久快照 apply 改动文件（完整内容+sha256+修订 ID，可选源检出镜像），tick 与 CLI reconcile 自动恢复被运行树同步覆盖的修订；facet/cli/work-mcp.mjs 按 manifest/操作员 mcp.json/本地市场目录快照解析选中 MCP 的真实端点并经 openAcpSession({mcpServers}) 接线（占位 token 不复制、wgk 键只进 headers、未解析诚实 skipped）；buildCapabilityContext 把卡片 verificationCalibrations 内联进执行上下文，让 command-succeeds 手机卡真实消费验证校准。新增故事 us-capset-self-iterate-closure。
+
+  - version: 9
+    date: 2026-12-28
+    note: us-capset-snapshot-trace 挂 story-evidence change：真实 `facet capability resolve` 快照写入 run card 后经 `facet work declare/show` 校验固化并进入 pending；篡改 selected / 错 schema 经 CLI 声明被拒为 INVALID_CARD 且不落任务；带/无快照两张卡由同一确定性 executor 同拍 tick 结算，重开落盘 work book 后 evidence 与 ledger 仅对带快照卡写 capabilitySet{digest,goal,role,selected[]}。status 保持 ready，verified 由 Tide 证据链判定。

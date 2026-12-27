@@ -1,0 +1,17 @@
+# facet-capability-assembly us-capset-snapshot-trace 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-capset-snapshot-trace
+    scenario: ac-capset-card-valid
+    kind: command-succeeds
+    target: node scripts/test-facet-capset-snapshot-trace.mjs --story us-capset-snapshot-trace --scenario ac-capset-card-valid
+    expect: "pass"
+  - story: us-capset-snapshot-trace
+    scenario: ac-capset-card-tampered
+    kind: command-succeeds
+    target: node scripts/test-facet-capset-snapshot-trace.mjs --story us-capset-snapshot-trace --scenario ac-capset-card-tampered
+    expect: "pass"
+  - story: us-capset-snapshot-trace
+    scenario: ac-capset-settle-ref
+    kind: command-succeeds
+    target: node scripts/test-facet-capset-snapshot-trace.mjs --story us-capset-snapshot-trace --scenario ac-capset-settle-ref
+    expect: "pass"
