@@ -18,7 +18,7 @@
 # 检索与引证核验复用 fd-legal-search-mcp，不另立检索协议或语料源。
 # 2026-12-26 v2：明确不做 Word/WPS 原生加载项，文档处理统一走文件级通用方案（DOCX OOXML 修订稿+批注，PDF/文本解析）。
 schema: product-blueprint/v1
-version: 6
+version: 7
 updated: 2026-12-27
 
 vision: >-
@@ -191,6 +191,12 @@ user_stories:
     so_that: 合规自查有清单可依、有事项可跟
     status: ready
     roles: [r-inhouse]
+    links:
+      # 指针：实现落在兄弟仓 law-bench-internal（src/workspace/packs.py 的 COMPLIANCE_MODULES /
+      # create_compliance_matter、src/web/routes/workspace.py 的 /compliance 页面与 API）；
+      # 本 change 只做场景证据载体。
+      changes:
+        - law-workbench-compliance-evidence
     acceptance:
       - id: acc-lw-comp-1
         given: 访问 /compliance 或 GET /api/workspace/compliance
@@ -236,6 +242,16 @@ user_stories:
         then: 该项显式标 unknown / blocked / warn 并说明原因，不折算为通过；scripts/verify_legal_solution.py 可复跑同一份检查并输出证据 JSON
 
 history:
+  - version: 7
+    date: 2026-12-27
+    note: >-
+      补齐 us-lw-compliance-selfcheck 故事证据载体：新增 change law-workbench-compliance-evidence，
+      蓝图故事登记 links.changes 并由 acceptance.yaml 用 command-succeeds 绑定
+      scripts/test-law-workbench-compliance.mjs 两条场景判据（真实加载兄弟仓 law-bench-internal
+      的 packs.py 与 workspace 路由，以最小 FastAPI 应用 + 内存假 DB 经 TestClient 走 /compliance、
+      /compliance/labor、/api/workspace/compliance 与 POST /api/workspace/compliance/labor/matters，
+      断言 6 个合规模块、labor 6 项自查项均带法条依据，以及建事项 cause=合规自查·劳动用工 +
+      预置技能「合规自查·劳动用工」prompt 含该模块全部清单）；不改故事正文与 ready 状态。
   - version: 6
     date: 2026-12-27
     note: >-
