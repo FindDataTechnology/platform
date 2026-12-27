@@ -78,7 +78,28 @@ const transport = args.httpUrl
     env: { ...process.env, ...args.stdioEnv },
   });
 
-await client.connect(transport);
+// Start the upstream connection in the background. The harness bounds the
+// whole MCP stdio handshake (initialize + tools/list) with a startup deadline;
+// awaiting upstream connect before answering initialize would make the gateway
+// itself look dead while a slow upstream is still booting. Answer initialize
+// immediately and await upstream on the first list/call instead.
+const upstreamReady = client.connect(transport).then(
+  () => null,
+  (err) => {
+    console.error(`mcp-ability-gateway: upstream connect failed: ${err?.message || err}`);
+    return err ?? new Error("upstream connect failed");
+  },
+);
+
+async function requireUpstream() {
+  const err = await upstreamReady;
+  if (err) {
+    throw new McpError(
+      ErrorCode.InternalError,
+      `ability gateway upstream unavailable: ${err?.message || err}`,
+    );
+  }
+}
 
 async function listAllTools() {
   const tools = [];
@@ -99,11 +120,13 @@ const server = new Server(
 );
 
 server.setRequestHandler(ListToolsRequestSchema, async () => {
+  await requireUpstream();
   const tools = await listAllTools();
   return { tools: tools.filter((tool) => allowSet.has(String(tool?.name ?? ""))) };
 });
 
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
+  await requireUpstream();
   const name = String(request.params?.name ?? "");
   if (!allowSet.has(name)) {
     throw new McpError(

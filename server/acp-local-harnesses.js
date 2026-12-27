@@ -47,6 +47,26 @@ const DOUBAO_MODEL_ALIASES = Object.freeze({
   "person-deepseek-v4-1-flash-261017": "DeepSeek V4.1 Flash",
 });
 
+// Models that actually accept `--effort max` (from `doubao model list --json`).
+// Forcing max on every model breaks ones capped at high/medium (e.g. 豆包 2.1
+// Lite / Auto → "此模型不支持所选的推理强度"). Only the default worker model
+// keeps the explicit max default; other models fall back to doubao's own
+// default_effort unless the caller passes `effort` explicitly.
+const DOUBAO_MAX_EFFORT_MODELS = new Set([
+  "DeepSeek V4.1 Flash",
+  "DeepSeek V4 Pro",
+  "Kimi K3.2 Flash",
+  "Kimi K3.1 Pro 高速",
+  "Kimi K3.1 Pro",
+  "Kimi K3",
+  "GLM 5.4",
+  "GLM 5.3",
+  "GLM 5.3 Flash",
+  "MiniMax M4",
+  "MiniMax M4 高速",
+  "Step 5",
+]);
+
 // Catalog id aliases the tide lanes have historically used by friendly name.
 const CATALOG_ALIASES = Object.freeze({
   claude: "claude-code",
@@ -99,11 +119,12 @@ export function localAcpSpawnSpec(
       if (row.id === "doubao") {
         if (cwd) args.push("-C", cwd);
         if (permissionMode === "bypass" && !args.includes("-y")) args.push("-y");
-        // Doubao quota is effectively unlimited; default it to DeepSeek at max
-        // reasoning (the strongest model it exposes) so worker turns are high quality.
+        // Doubao default worker model stays DeepSeek at max reasoning; other
+        // models only get max when they advertise support for it.
         const wanted = model ? (DOUBAO_MODEL_ALIASES[model] ?? model) : "DeepSeek V4.1 Flash";
         args.push("--model", wanted);
-        args.push("--effort", effort || "max");
+        if (effort) args.push("--effort", effort);
+        else if (DOUBAO_MAX_EFFORT_MODELS.has(wanted)) args.push("--effort", "max");
       }
       // codex-acp takes config overrides, not a --model flag (its --help).
       if (row.id === "codex" && model) {

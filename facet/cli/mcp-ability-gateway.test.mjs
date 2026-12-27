@@ -28,6 +28,7 @@ rl.on("line", (line) => {
   const msg = JSON.parse(line);
   if (msg.id === undefined) return;
   if (msg.method === "initialize") {
+    if (process.env.FIXTURE_NO_INIT_RESPONSE === "1") return;
     send({ jsonrpc: "2.0", id: msg.id, result: {
       protocolVersion: msg.params && msg.params.protocolVersion || "2024-11-05",
       capabilities: { tools: {} },
@@ -77,6 +78,30 @@ test("ability gateway filters tools/list and rejects unlisted tools/call", async
       /not allowed by this session's ability allowlist/,
       "guessing an unlisted tool name must be rejected at the gateway",
     );
+  } finally {
+    await client.close().catch(() => {});
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("ability gateway answers initialize before a slow upstream finishes connecting", async () => {
+  const dir = tmp("facet-ability-gateway-slow-");
+  const fixture = path.join(dir, "fixture-mcp.cjs");
+  fs.writeFileSync(fixture, fixtureServerSource());
+  const client = new Client({ name: "ability-gateway-slow-test", version: "1.0.0" }, { capabilities: {} });
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [GATEWAY, "--allow", "echo", "--stdio-command", process.execPath, "--stdio-arg", fixture],
+    // The upstream fixture never answers initialize. If the gateway awaited
+    // upstream connect before answering initialize, this client.connect would
+    // hang past the 5s assertion instead of returning.
+    env: { ...process.env, FIXTURE_NO_INIT_RESPONSE: "1" },
+  });
+  const t0 = Date.now();
+  try {
+    await client.connect(transport);
+    const initMs = Date.now() - t0;
+    assert.ok(initMs < 5000, `gateway initialize waited for upstream (${initMs}ms)`);
   } finally {
     await client.close().catch(() => {});
     fs.rmSync(dir, { recursive: true, force: true });

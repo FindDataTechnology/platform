@@ -8095,6 +8095,7 @@ export function turnFailureEnvelope(err) {
   const e = err && typeof err === "object" ? err : {};
   const code = typeof e.code === "string" && e.code.trim() ? e.code.trim() : "TURN_FAILED";
   const error = { code, message: String(e.message ?? err ?? "turn failed") };
+  if (typeof e.acpMethod === "string" && e.acpMethod) error.method = e.acpMethod;
   if (e.stalled && typeof e.stalled === "object") error.stalled = e.stalled;
   return { ok: false, error };
 }

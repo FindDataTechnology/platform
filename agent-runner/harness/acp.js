@@ -476,7 +476,12 @@ export class AcpHarnessAdapter {
       const p = this.#pending.get(msg.id);
       this.#pending.delete(msg.id);
       if (msg.error) {
-        p.reject(Object.assign(new Error(`ACP ${msg.error.message || "error"}`), { code: msg.error.code, data: msg.error.data }));
+        const reason = msg.error.message || "error";
+        p.reject(Object.assign(new Error(`ACP ${p.method || "request"} ${reason}`), {
+          code: msg.error.code,
+          data: msg.error.data,
+          acpMethod: p.method || null,
+        }));
       } else {
         p.resolve(msg.result);
       }
@@ -625,6 +630,7 @@ export class AcpHarnessAdapter {
         }, timeoutMs);
       }
       this.#pending.set(id, {
+        method,
         resolve: (v) => { clearTimeout(timer); resolve(v); },
         reject: (e) => { clearTimeout(timer); reject(e); },
       });
