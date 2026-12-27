@@ -138,7 +138,16 @@ if [ "${TIDE_SLOT_SUPERVISOR:-1}" != "0" ]; then
     old_sup=$(cat "$D/slot-supervisor.pid" 2>/dev/null || true)
     if [ -n "$old_sup" ] && kill -0 "$old_sup" 2>/dev/null && ps -p "$old_sup" -o command= 2>/dev/null | grep -q 'tide-slot-supervisor\.sh'; then
       kill "$old_sup" 2>/dev/null || true
-      for _i in 1 2 3 4 5; do kill -0 "$old_sup" 2>/dev/null || break; sleep 0.2; done
+      # 旧版 supervisor 的 sleep 10 不可打断，TERM trap 要等当前 sleep 返回；
+      # 必须等到进程真的退出（或成 zombie）再起新进程，否则新进程看到旧 pid 还活着会直接 exit 0。
+      for _i in $(seq 1 60); do
+        ps -p "$old_sup" -o stat= 2>/dev/null | grep -q '^ *Z' && break
+        kill -0 "$old_sup" 2>/dev/null || break
+        sleep 0.2
+      done
+      if kill -0 "$old_sup" 2>/dev/null && ! ps -p "$old_sup" -o stat= 2>/dev/null | grep -q '^ *Z'; then
+        kill -9 "$old_sup" 2>/dev/null || true
+      fi
       wait "$old_sup" 2>/dev/null || true
     fi
   fi
@@ -152,7 +161,14 @@ if [ "${TIDE_SPRINT_SUPERVISOR:-1}" != "0" ]; then
     old_ssup=$(cat "$D/sprint-supervisor.pid" 2>/dev/null || true)
     if [ -n "$old_ssup" ] && kill -0 "$old_ssup" 2>/dev/null && ps -p "$old_ssup" -o command= 2>/dev/null | grep -q 'tide-sprint-supervisor\.mjs'; then
       kill "$old_ssup" 2>/dev/null || true
-      for _i in 1 2 3 4 5; do kill -0 "$old_ssup" 2>/dev/null || break; sleep 0.2; done
+      for _i in $(seq 1 60); do
+        ps -p "$old_ssup" -o stat= 2>/dev/null | grep -q '^ *Z' && break
+        kill -0 "$old_ssup" 2>/dev/null || break
+        sleep 0.2
+      done
+      if kill -0 "$old_ssup" 2>/dev/null && ! ps -p "$old_ssup" -o stat= 2>/dev/null | grep -q '^ *Z'; then
+        kill -9 "$old_ssup" 2>/dev/null || true
+      fi
       wait "$old_ssup" 2>/dev/null || true
     fi
   fi
