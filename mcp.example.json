@@ -97,9 +97,11 @@
       "envRefs": [
         "BENCH_URL",
         "BENCH_FLEET_TOKEN",
-        "BENCH_PROPOSAL_DOMAIN"
+        "BENCH_PROPOSAL_DOMAIN",
+        "BENCH_MCP_URL",
+        "BENCH_MCP_TOKEN"
       ],
-      "comment": "舰队执行面（add-bench-ops-tools）——四个工具：bench_work_order_list / claim / complete / bench_run_report。**凭据与 bench-proposal 不是同一枚**：机器面（/api/v1/distribution/*）只认 X-Consumer-Token，故用 BENCH_FLEET_TOKEN（舰队登记的消费者令牌）；BENCH_CONSUMER_TOKEN 属提案面（lbk_ api key 走 X-API-Key 或 Logto JWT 走 Bearer），两者不可互换、也没有回退——拿它顶替只会得到 403「未登记」，读起来像舰队被删了。初版曾照搬提案面的 authHeaders()，于是每条调用都是 401 而 14 条测试全绿（测试都注入 transport，没人看头）。envRefs 仍需显式转发：dsh 子进程会擦除形似凭据的环境名（含 *TOKEN*）；URL/域一并走 refs 好随部署档切换。**身份不由配置给**：fleet_ref 取自 list 的响应（对端刚认证的就是它），runner_ref 由 fleet:<fleet_ref>/<post>#<round> 拼出，因此一笔回写没法被记到没跑它的舰队头上。404 的两种含义在客户端分开报：裸 404=该面未上线（等部署/改 BENCH_URL），正文点名域或工单=东西不存在；403=不是本舰队的活；409=别人已认领。"
+      "comment": "舰队执行面（add-bench-ops-tools）——读面工具 bench_work_order_list / bench_verdict_list / bench_verdict_get / bench_ruler_list / bench_batch_list 与写面 bench_work_order_claim / complete / bench_run_report。**凭据与 bench-proposal 不是同一枚**：机器面（/api/v1/distribution/*）只认 X-Consumer-Token，故用 BENCH_FLEET_TOKEN（舰队登记的消费者令牌）；BENCH_CONSUMER_TOKEN 属提案面（lbk_ api key 走 X-API-Key 或 Logto JWT 走 Bearer），两者不可互换、也没有回退——拿它顶替只会得到 403「未登记」，读起来像舰队被删了。bench_batch_list（us-bench-batch-list）另读知验台 MCP 的 pipeline_list：走 BENCH_MCP_URL（缺省 market-catalog 的 zhiyantai 网关地址）与 BENCH_MCP_TOKEN（网关 Bearer；缺省回退 FACET_MCP_KEY / ~/.facet/credentials.json），两项同样必须显式进 envRefs 才过得了 dsh 的凭据擦除。envRefs 显式转发：dsh 子进程会擦除形似凭据的环境名（含 *TOKEN*）；URL/域一并走 refs 好随部署档切换。**身份不由配置给**：fleet_ref 取自 list 的响应（对端刚认证的就是它），runner_ref 由 fleet:<fleet_ref>/<post>#<round> 拼出，因此一笔回写没法被记到没跑它的舰队头上。404 的两种含义在客户端分开报：裸 404=该面未上线（等部署/改 BENCH_URL），正文点名域或工单=东西不存在；403=不是本舰队的活；409=别人已认领。"
     },
     "archive": {
       "command": "node",
