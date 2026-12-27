@@ -298,6 +298,12 @@ function publicRuntime(env, now, selectedRecord) {
   const heartbeatAgeMs = hbAt !== null ? Math.max(0, now - hbAt) : null;
   const supervisorLog = env.TIDE_SPRINT_SUPERVISOR_LOG || "/tmp/tide-sprint-supervisor.log";
   const loopLog = runnerState?.logFile || env.TIDE_SPRINT_LOOP_LOG || "/tmp/tide-sprint-loop.log";
+  const rawLoopLines = tailLines(loopLog, { maxLines: 80, maxLineLen: 260 });
+  let loopLines = rawLoopLines.slice(-6);
+  if (selectedRecord?.sprintId) {
+    const forSprint = rawLoopLines.filter((line) => line.includes(selectedRecord.sprintId));
+    if (forSprint.length) loopLines = forSprint.slice(-8);
+  }
   return {
     storeDir: sprintStoreDir(env),
     dispatchDir,
@@ -321,8 +327,8 @@ function publicRuntime(env, now, selectedRecord) {
     logs: {
       supervisorFile: supervisorLog,
       loopFile: loopLog,
-      supervisor: tailLines(supervisorLog, { maxLines: 10 }),
-      loop: tailLines(loopLog, { maxLines: 10 }),
+      supervisor: tailLines(supervisorLog, { maxLines: 10, maxLineLen: 260 }),
+      loop: loopLines,
     },
   };
 }

@@ -258,7 +258,7 @@
   .guide-lead code, .inline-code { font-family: var(--mono); font-size: 11.5px; background: #eef2ff; color: #3730a3; padding: 1px 5px; border-radius: 5px; }
   .code-block {
     background: #0f172a; color: #e2e8f0; border-radius: 9px; padding: 10px 12px; font-family: var(--mono);
-    font-size: 11px; line-height: 1.65; overflow-x: auto; white-space: pre; margin: 0 0 10px;
+    font-size: 11px; line-height: 1.65; overflow-x: auto; white-space: pre-wrap; word-break: break-word; margin: 0 0 10px;
   }
   .code-block .cm { color: #94a3b8; }
   .guide-list { margin: 8px 0 0; padding-left: 18px; color: #475569; font-size: 12px; }
@@ -743,7 +743,6 @@
     const prog = sel ? (sel.progress || {}) : {};
     const byStatus = sel ? (sel.byStatus || {}) : {};
     const cap = rt && rt.capacity != null ? rt.capacity : (sel && sel.capacity);
-    const scanDone = scan && scan.returned != null;
     let nowStep = "";
     if (sel) {
       if ((prog.active || 0) > 0 || (prog.queued || 0) > 0) nowStep = "run";
@@ -993,9 +992,9 @@
     card.innerHTML = '<h3>给智能体 / CLI 的同一份数据</h3>' +
       '<p class="guide-lead">人与智能体读同一个只读接口：<code>' + esc(endpoint) + '</code>。页面每 5 秒拉一次；智能体可直接 GET，不需要解析页面 HTML。</p>' +
       '<pre class="code-block"><span class="cm"># 当前 sprint 摘要 + 运行中任务</span>\ncurl -s ' + esc(origin + endpoint) + ' | jq \'{sprint:.selectedId, progress:.selected.progress, running:[.selected.packets[]|select(.status=="running")|.id]}\'\n\n<span class="cm"># 只看需要关注的包（精简字段）</span>\ncurl -s \'' + esc(origin + endpoint) + '?view=summary&column=attention\' | jq \'.selected.packets[]|{id,title,status,lastError}\'</pre>' +
-      '<div class="guide-box" open><details open><summary>接口参数</summary><dl class="query-list">' + (queryRows || "<dt>—</dt><dd>暂无</dd>") + '</dl></details></div>' +
-      '<div class="guide-box"><details open><summary>智能体读法（' + agents.length + ' 条）</summary><ul class="guide-list">' + agents.map((g) => '<li>' + esc(g) + '</li>').join("") + '</ul></details></div>' +
-      '<div class="guide-box"><details><summary>CLI 等价命令（工作目录：' + esc(cli.cwd || "—") + '）</summary><pre>' + esc(cliLines.join("\n\n") || "暂无") + '</pre></details></div>';
+      '<details open class="guide-box"><summary>接口参数</summary><dl class="query-list">' + (queryRows || "<dt>—</dt><dd>暂无</dd>") + '</dl></details>' +
+      '<details open class="guide-box"><summary>智能体读法（' + agents.length + ' 条）</summary><ul class="guide-list">' + agents.map((g) => '<li>' + esc(g) + '</li>').join("") + '</ul></details>' +
+      '<details class="guide-box"><summary>CLI 等价命令（工作目录：' + esc(cli.cwd || "—") + '）</summary><pre>' + esc(cliLines.join("\n\n") || "暂无") + '</pre></details>';
   }
 
   function findPacket(id) {
