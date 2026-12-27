@@ -13,7 +13,7 @@ PUMP_WT=${TIDE_PUMP_WT:-/Users/chengsishi/finddata/paas-tide-pump-wt}  # // abso
 pump_wt_ensure() {
   git -C "$SHARED_REPO" worktree list --porcelain 2>/dev/null | grep -qx "worktree $PUMP_WT" && return 0
   git -C "$SHARED_REPO" worktree prune 2>/dev/null
-  git -C "$SHARED_REPO" worktree add "$PUMP_WT" --detach gitee/main -q 2>/dev/null && return 0
+  git -C "$SHARED_REPO" worktree add "$PUMP_WT" --detach refs/remotes/gitee/main -q 2>/dev/null && return 0
   return 1
 }
 if [ ! -d "$PUMP_WT/.git" ] && [ ! -f "$PUMP_WT/.git" ]; then
@@ -265,11 +265,11 @@ while true; do
     # 2026-12-21：专属树只归泵所有，脏/分叉一律硬重置到 gitee/main（不再 ff-only
     # 静默跳过）。共享主树（有人工作）仍走 ff-only、失败只报名不动手。
     if [ "$REPO" = "$SHARED_REPO" ]; then
-      if timeout 60 git fetch gitee main -q 2>/dev/null && git merge --ff-only gitee/main -q >/dev/null 2>&1; then :;
+      if timeout 60 git fetch gitee "+refs/heads/main:refs/remotes/gitee/main" -q 2>/dev/null && git merge --ff-only refs/remotes/gitee/main -q >/dev/null 2>&1; then :;
       else echo "tide launcher: ⚠ 主树 ff-only 失败（branch=$(git -C "$REPO" branch --show-current 2>/dev/null)）——泵在跑非 main 码" >> /tmp/tide-drive.log; fi
     else
-      if timeout 60 git -C "$REPO" fetch gitee main -q 2>/dev/null && timeout 60 git -C "$REPO" reset --hard gitee/main -q >/dev/null 2>&1; then :;
-      else echo "tide launcher: ⚠ 泵专属树同步 gitee/main 失败——继续跑当前码" >> /tmp/tide-drive.log; fi
+      if timeout 60 git -C "$REPO" fetch gitee "+refs/heads/main:refs/remotes/gitee/main" -q 2>/dev/null && timeout 60 git -C "$REPO" reset --hard refs/remotes/gitee/main -q >/dev/null 2>&1; then :;
+      else echo "tide launcher: ⚠ 泵专属树同步 refs/remotes/gitee/main 失败——继续跑当前码" >> /tmp/tide-drive.log; fi
     fi
   fi
   if [ "$MODE" = "tide" ]; then
@@ -330,9 +330,9 @@ while true; do
   # 与主泵完全解耦——提案岗再慢也不影响 drive 节拍。
   if [ "$MODE" = "tide" ] && [ "${TIDE_PROPOSER_ENABLED:-0}" = "1" ]; then
     maint_run proposer "PROP_WT=\"\$HOME/finddata/paas-tide-drive-tide-proposer-sweep-wt\"; \
-      if [ ! -d \"\$PROP_WT\" ]; then git -C \"$REPO\" worktree add \"\$PROP_WT\" --detach gitee/main -q 2>/dev/null || true; fi; \
+      if [ ! -d \"\$PROP_WT\" ]; then git -C \"$REPO\" worktree add \"\$PROP_WT\" --detach refs/remotes/gitee/main -q 2>/dev/null || true; fi; \
       if [ -d \"\$PROP_WT\" ]; then \
-        timeout 60 git -C \"\$PROP_WT\" fetch gitee main -q 2>/dev/null && timeout 60 git -C \"\$PROP_WT\" reset --hard gitee/main -q 2>/dev/null; \
+        timeout 60 git -C \"\$PROP_WT\" fetch gitee "+refs/heads/main:refs/remotes/gitee/main" -q 2>/dev/null && timeout 60 git -C \"\$PROP_WT\" reset --hard refs/remotes/gitee/main -q 2>/dev/null; \
         TIDE_PROPOSER_BATCH=3 timeout \"\${TIDE_PROPOSER_CAP:-3600}\" node scripts/tide-run-backlog.mjs --changes tide-proposer-sweep --role proposer --harness claude --fleet blueprint-sweep-\$(date +%m%d%H) --repo \"\$PROP_WT\" --cwd \"\$PROP_WT\" --allow-in-flight --force-redo bl-tide-proposer-sweep; \
       else echo 'tide launcher: ⚠ proposer worktree add failed — proposer round skipped (不跑主树)'; fi" 7200
   fi
