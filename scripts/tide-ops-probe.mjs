@@ -68,12 +68,16 @@ function probeHttps(host, timeoutMs) {
 }
 
 async function realRound(targets, timeoutMs) {
-  const nodes = await Promise.all((targets.criticalNodes ?? []).map(async (n) => ({
-    host: n.host ?? n.name,
-    port: n.port ?? 6443,
-    target: `${n.host ?? n.name}:${n.port ?? 6443}`,
-    ok: await probeTcp(n.host ?? n.name, n.port ?? 6443, timeoutMs),
-  })));
+  const nodes = await Promise.all((targets.criticalNodes ?? []).map(async (n) => {
+    const host = n.host ?? n.name;
+    const port = n.port ?? 6443;
+    return {
+      host,
+      port,
+      target: n.target ?? `${host}:${port}`,
+      ok: await probeTcp(host, port, timeoutMs),
+    };
+  }));
   const endpoints = await Promise.all((targets.publicEndpoints ?? []).map(async (d) => {
     const domain = typeof d === "string" ? d : d.url ?? d.host ?? d.domain;
     return { url: domain, status: await probeHttps(domain, timeoutMs) };

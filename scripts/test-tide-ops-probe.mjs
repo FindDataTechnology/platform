@@ -94,7 +94,7 @@ test("state machine: open once per key, continues without duplicate, recovers af
   assert.equal(s3.recoveredAt, 4000);
 });
 
-test("targets file shape: critical nodes + 16 public endpoints", () => {
+test("targets file shape: dialable critical nodes + live public endpoints", () => {
   const t = JSON.parse(readFileSync(path.join(ROOT, "lib", "ops-probe-targets.json"), "utf8"));
   assert.ok(Array.isArray(t.criticalNodes) && t.criticalNodes.length >= 1);
   // ops-incident-20261227-2305: host was the k8s node name "cheap-6", which has no
@@ -102,8 +102,28 @@ test("targets file shape: critical nodes + 16 public endpoints", () => {
   // the resolvable mesh FQDN while keeping the node name for card slugs.
   assert.ok(t.criticalNodes.some((n) => n.name === "cheap-6" && n.host === "cheap6.mesh.finddata.cn" && n.port === 6443));
   assert.ok(t.criticalNodes.some((n) => n.name === "cheap-6-etcd" && n.host === "cheap6.mesh.finddata.cn" && n.port === 2379));
-  assert.ok(Array.isArray(t.publicEndpoints) && t.publicEndpoints.length === 16);
+  // Dial host must be an IP literal or FQDN — never an unresolvable bare short name.
+  assert.ok(
+    t.criticalNodes.every((n) => typeof n.host === "string" && (/^(\d{1,3}\.){3}\d{1,3}$/.test(n.host) || n.host.includes("."))),
+    JSON.stringify(t.criticalNodes),
+  );
+  // ops-incident-20261228-0018: api./serving. are NXDOMAIN (status 0 every round) and
+  // were not registered at the edge; together with one real 502 they hit "5xx 域数=3".
+  assert.ok(Array.isArray(t.publicEndpoints) && t.publicEndpoints.length === 14);
+  assert.equal(new Set(t.publicEndpoints).size, t.publicEndpoints.length);
   assert.ok(t.publicEndpoints.every((d) => typeof d === "string" && d.includes(".")));
+  assert.ok(!t.publicEndpoints.includes("api.finddatatech.cloud"));
+  assert.ok(!t.publicEndpoints.includes("serving.finddatatech.cloud"));
+});
+
+test("classifyProbeRound keeps the readable target label when dial host is an IP/FQDN", () => {
+  const fqdnNodes = (ok) => [
+    { target: "cheap-6:6443", host: "cheap6.mesh.finddata.cn", port: 6443, ok },
+  ];
+  const r1 = classifyProbeRound({ nodes: fqdnNodes(false), endpoints: endpoints(0) });
+  const r2 = classifyProbeRound({ nodes: fqdnNodes(false), endpoints: endpoints(0), prev: r1 });
+  assert.equal(r2.incident, true);
+  assert.ok(r2.reasons.some((x) => x.includes("cheap-6:6443 不可达 ×2 轮")), JSON.stringify(r2.reasons));
 });
 
 function tmpWork() {
