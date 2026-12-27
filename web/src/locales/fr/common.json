@@ -2559,6 +2559,11 @@
       "threadOpen": "Conversation",
       "threadClose": "Fermer la conversation",
       "threadSend": "Envoyer",
+      "threadHandoff": "Parler à un humain",
+      "threadHandoffWaiting": "Aucun agent en ligne — ticket asynchrone #{{id}} enregistré. Un agent verra toute la conversation à sa connexion.",
+      "threadHandoffAssigned": "Transféré à l'agent {{agent}} avec tout l'historique de la conversation.",
+      "inboxHandoffWaiting": "En attente d'un humain",
+      "inboxHandoffAssigned": "Pris en charge",
       "inboxTitle": "Conversations de tâches",
       "inboxEmpty": "Aucune conversation de tâche — ouvrez une carte."
     },

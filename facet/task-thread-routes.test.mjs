@@ -26,7 +26,7 @@ const DEFAULT_RUN_TURN = async () => ({ ok: true, state: "done", text: "ai says 
 
 // runTurn: null → registerTaskThreadRoutes' own default runner (the production
 // chain route → defaultRunTurn → runThreadTurn), which the hosted cases pin.
-function freshHarness({ posture = { localMode: true }, runTurn = DEFAULT_RUN_TURN, runHostedTurn = null, getTask = null, listEvents = null, adminGroups = [] } = {}) {
+function freshHarness({ posture = { localMode: true }, runTurn = DEFAULT_RUN_TURN, runHostedTurn = null, getTask = null, listEvents = null, adminGroups = [], now = undefined, agentOnlineWindowMs = undefined } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "thread-routes-"));
   const app = express();
   app.use(express.json());
@@ -42,6 +42,8 @@ function freshHarness({ posture = { localMode: true }, runTurn = DEFAULT_RUN_TUR
     runHostedTurn,
     getTask: getTask ?? (async (id) => ({ taskId: id, card: { source: { tide: { runCwd: dir } } } })),
     listEvents: listEvents ?? (async () => [{ kind: "task.session", detail: { facetSessionId: "sid-1" } }]),
+    ...(now ? { now } : {}),
+    ...(agentOnlineWindowMs != null ? { agentOnlineWindowMs } : {}),
   });
   const server = app.listen(0);
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -108,6 +110,8 @@ test("hosted posture: a non-admin writer is 403 write_face_hosted and lands zero
       ["/api/tide/tasks/t1/thread/claim", {}],
       ["/api/tide/tasks/t1/thread/release", {}],
       ["/api/tide/tasks/t1/thread/read", { cursor: 1 }],
+      ["/api/tide/tasks/t1/thread/handoff", {}],
+      ["/api/tide/service-desk/presence", { ref: "agent@x" }],
     ]) {
       const r = await post(h.base, p, body);
       assert.equal(r.status, 403, p);
@@ -319,6 +323,185 @@ test("validation: empty text and oversized text refused", async () => {
   try {
     assert.equal((await post(h.base, "/api/tide/tasks/t1/thread", { text: "  " })).status, 400);
     assert.equal((await post(h.base, "/api/tide/tasks/t1/thread", { text: "x".repeat(16_001) })).status, 400);
+  } finally {
+    await h.close();
+  }
+});
+
+// ── Service desk handoff (blueprint service-desk, us-sd-seamless-handoff) ──
+
+test("A1: seamless handoff — multi-turn agent chat → online human reads full history and continues in context", async () => {
+  let turns = 0;
+  const h = freshHarness({
+    runTurn: async ({ text }) => {
+      turns += 1;
+      return { ok: true, state: "done", text: `agent:${text}`, meta: { sessionId: "s-1" } };
+    },
+  });
+  try {
+    // Customer and agent have a multi-turn conversation.
+    await post(h.base, "/api/tide/tasks/t1/thread", { text: "我的订单是 42", reply: true }, "customer@x");
+    await sleep(60);
+    await post(h.base, "/api/tide/tasks/t1/thread", { text: "为什么还没发货", reply: true }, "customer@x");
+    await sleep(60);
+    const before = await (await get(h.base, "/api/tide/tasks/t1/thread", "customer@x")).json();
+    assert.equal(before.messages.filter((m) => m.kind === "human").length, 2);
+    assert.equal(before.messages.filter((m) => m.kind === "ai").length, 2);
+    assert.equal(turns, 2);
+
+    // A service-desk agent is online (heartbeat).
+    const hb = await post(h.base, "/api/tide/service-desk/presence", {}, "agent@x");
+    assert.equal(hb.status, 200);
+    const hbBody = await hb.json();
+    assert.equal(hbBody.agent.ref, "agent@x");
+    assert.deepEqual(hbBody.agents.map((a) => a.ref), ["agent@x"]);
+    const online = await (await get(h.base, "/api/tide/service-desk/agents", "agent@x")).json();
+    assert.deepEqual(online.agents.map((a) => a.ref), ["agent@x"]);
+
+    // Customer asks for a human.
+    const req = await post(h.base, "/api/tide/tasks/t1/thread/handoff", { note: "需要人工确认地址" }, "customer@x");
+    assert.equal(req.status, 200);
+    const res = await req.json();
+    assert.equal(res.ok, true);
+    assert.equal(res.mode, "assigned");
+    assert.equal(res.agentRef, "agent@x");
+    assert.equal(res.historyCount, 4);
+    assert.equal(res.state.ownerKind, "human");
+    assert.equal(res.state.ownerRef, "agent@x");
+
+    // The service desk opens the session: complete pre-handoff history + record.
+    const desk = await (await get(h.base, "/api/tide/tasks/t1/thread", "agent@x")).json();
+    assert.equal(desk.handoff.status, "assigned");
+    assert.deepEqual(
+      desk.messages.slice(0, 4).map((m) => [m.kind, m.author, m.body]),
+      before.messages.map((m) => [m.kind, m.author, m.body]),
+      "handoff preserves every earlier message in order",
+    );
+    assert.equal(desk.messages[4].kind, "system");
+    assert.equal(desk.messages[4].meta.code, "handoff_assigned");
+
+    // The human replies from context; the agent stays silent and ownership holds.
+    const reply = await post(h.base, "/api/tide/tasks/t1/thread", { text: "已核对，马上为你改地址" }, "agent@x");
+    assert.equal(reply.status, 202);
+    const rb = await reply.json();
+    assert.equal(rb.reply.state, "none");
+    assert.equal(rb.reply.reason, "handoff_assigned");
+    await sleep(60);
+    assert.equal(turns, 2, "no AI turn while the human owns the handoff");
+    const after = await (await get(h.base, "/api/tide/tasks/t1/thread", "agent@x")).json();
+    assert.equal(after.state.ownerKind, "human");
+    assert.equal(after.state.ownerRef, "agent@x");
+    assert.equal(after.messages.at(-1).body, "已核对，马上为你改地址");
+    assert.equal(after.messages.at(-1).kind, "human");
+    assert.equal(after.messages.at(-1).author, "agent@x");
+
+    // Releasing hands the thread back to AI; the next message may run the agent.
+    const rel = await (await post(h.base, "/api/tide/tasks/t1/thread/release", {}, "agent@x")).json();
+    assert.equal(rel.state.ownerKind, "ai");
+    assert.equal(rel.handoff.status, "returned");
+    await post(h.base, "/api/tide/tasks/t1/thread", { text: "还有问题吗" }, "customer@x");
+    await sleep(60);
+    assert.equal(turns, 3, "AI answers again after release");
+  } finally {
+    await h.close();
+  }
+});
+
+test("A2: no agent online — customer is told waiting/async ticket, nobody fakes a takeover, history intact", async () => {
+  let turns = 0;
+  const h = freshHarness({
+    runTurn: async ({ text }) => {
+      turns += 1;
+      return { ok: true, state: "done", text: `agent:${text}`, meta: { sessionId: "s-1" } };
+    },
+  });
+  try {
+    await post(h.base, "/api/tide/tasks/t1/thread", { text: "订单 42 在哪", reply: true }, "customer@x");
+    await sleep(60);
+    await post(h.base, "/api/tide/tasks/t1/thread", { text: "一直没收到", reply: true }, "customer@x");
+    await sleep(60);
+    assert.equal(turns, 2);
+    const before = await (await get(h.base, "/api/tide/tasks/t1/thread", "customer@x")).json();
+    const historyBodies = before.messages.map((m) => m.body);
+    assert.equal(historyBodies.length, 4);
+
+    // Nobody is on the service desk.
+    const online0 = await (await get(h.base, "/api/tide/service-desk/agents", "customer@x")).json();
+    assert.deepEqual(online0.agents, []);
+
+    const req = await post(h.base, "/api/tide/tasks/t1/thread/handoff", { note: "转人工" }, "customer@x");
+    assert.equal(req.status, 202);
+    const res = await req.json();
+    assert.equal(res.ok, true);
+    assert.equal(res.mode, "waiting");
+    assert.equal(res.status, "waiting");
+    assert.ok(String(res.ticketId).startsWith("sd_"));
+    assert.equal(res.historyCount, 4);
+    assert.equal(res.state.ownerKind, "unassigned", "must not claim a human agent took over");
+    assert.equal(res.state.ownerRef, null);
+
+    // The thread carries the full history + an honest waiting notice.
+    const thread = await (await get(h.base, "/api/tide/tasks/t1/thread", "customer@x")).json();
+    assert.equal(thread.handoff.status, "waiting");
+    assert.equal(thread.handoff.ticketId, res.ticketId);
+    assert.deepEqual(thread.messages.slice(0, 4).map((m) => m.body), historyBodies);
+    const notice = thread.messages[4];
+    assert.equal(notice.kind, "system");
+    assert.equal(notice.meta.code, "handoff_waiting");
+    assert.match(notice.body, /没有客服在线/);
+    assert.match(notice.body, /异步工单/);
+    assert.ok(notice.body.includes(res.ticketId));
+
+    // The service-desk inbox surfaces the waiting ticket.
+    const inbox = await (await get(h.base, "/api/tide/threads", "customer@x")).json();
+    const row = inbox.threads.find((t) => t.taskId === "t1");
+    assert.equal(row.handoff.status, "waiting");
+    assert.equal(row.handoff.ticketId, res.ticketId);
+
+    // A follow-up message while waiting does not run the AI nor fake ownership.
+    const follow = await post(h.base, "/api/tide/tasks/t1/thread", { text: "那我先等着" }, "customer@x");
+    assert.equal(follow.status, 202);
+    const fb = await follow.json();
+    assert.equal(fb.reply.state, "none");
+    assert.equal(fb.reply.reason, "handoff_waiting");
+    await sleep(60);
+    assert.equal(turns, 2, "AI must not answer while the handoff is waiting");
+    const still = await (await get(h.base, "/api/tide/tasks/t1/thread", "customer@x")).json();
+    assert.equal(still.state.ownerKind, "unassigned");
+
+    // A human agent comes online and claims the waiting ticket.
+    await post(h.base, "/api/tide/service-desk/presence", {}, "agent@x");
+    const claimed = await (await post(h.base, "/api/tide/tasks/t1/thread/claim", {}, "agent@x")).json();
+    assert.equal(claimed.state.ownerKind, "human");
+    assert.equal(claimed.state.ownerRef, "agent@x");
+    assert.equal(claimed.handoff.status, "assigned");
+    assert.equal(claimed.handoff.agentRef, "agent@x");
+    const afterClaim = await (await get(h.base, "/api/tide/tasks/t1/thread", "agent@x")).json();
+    assert.equal(afterClaim.handoff.status, "assigned");
+    assert.deepEqual(afterClaim.messages.slice(0, 4).map((m) => m.body), historyBodies);
+  } finally {
+    await h.close();
+  }
+});
+
+test("handoff refuses an empty thread (nothing to hand over) and expires stale presence via injected clock", async () => {
+  let clock = 1_800_000_000_000;
+  const h = freshHarness({ now: () => clock, agentOnlineWindowMs: 60_000 });
+  try {
+    const empty = await post(h.base, "/api/tide/tasks/empty/thread/handoff", {}, "customer@x");
+    assert.equal(empty.status, 409);
+    assert.equal((await empty.json()).code, "thread_empty");
+
+    await post(h.base, "/api/tide/tasks/t1/thread", { text: "hi", reply: false }, "customer@x");
+    await post(h.base, "/api/tide/service-desk/presence", { ref: "agent@x" }, "agent@x");
+    clock += 60_001; // heartbeat is now stale
+    const agents = await (await get(h.base, "/api/tide/service-desk/agents", "customer@x")).json();
+    assert.deepEqual(agents.agents, []);
+    const req = await post(h.base, "/api/tide/tasks/t1/thread/handoff", {}, "customer@x");
+    assert.equal(req.status, 202);
+    const body = await req.json();
+    assert.equal(body.mode, "waiting");
+    assert.equal(body.state.ownerKind, "unassigned");
   } finally {
     await h.close();
   }

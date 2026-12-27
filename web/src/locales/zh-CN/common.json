@@ -2559,6 +2559,11 @@
       "threadOpen": "对话",
       "threadClose": "收起对话",
       "threadSend": "发送",
+      "threadHandoff": "转人工",
+      "threadHandoffWaiting": "暂无客服在线，已登记异步工单 #{{id}}；客服上线后会看到完整对话。",
+      "threadHandoffAssigned": "已转接人工客服 {{agent}}，历史对话已完整移交。",
+      "inboxHandoffWaiting": "待人工",
+      "inboxHandoffAssigned": "人工处理中",
       "inboxTitle": "任务对话",
       "inboxEmpty": "还没有任务对话——打开一张卡说点什么。"
     },

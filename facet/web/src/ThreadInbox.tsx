@@ -13,6 +13,13 @@ import { TaskThreadPanel } from "./TaskThreadPanel";
 /** Refresh cadence while the board stays open (new conversations appear). */
 const INBOX_POLL_MS = 30_000;
 
+interface InboxHandoff {
+  id: number;
+  status: "waiting" | "assigned" | "returned";
+  ticketId: string;
+  agentRef: string | null;
+}
+
 interface InboxRow {
   taskId: string;
   messages: number;
@@ -20,6 +27,18 @@ interface InboxRow {
   ownerKind: "human" | "ai" | "unassigned";
   lastAt: number | null;
   last: { kind: "human" | "ai" | "system"; body: string; author: string } | null;
+  handoff?: InboxHandoff | null;
+}
+
+// An open service-desk tab is a human agent on duty: keep the presence
+// heartbeat fresh so handoff can route to a real online agent (and a closed
+// tab stops looking online after the server's presence window).
+function heartbeatPresence() {
+  void fetch("/api/tide/service-desk/presence", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}",
+  }).catch(() => {});
 }
 
 export function ThreadInbox() {
@@ -45,11 +64,15 @@ export function ThreadInbox() {
 
   useEffect(() => {
     void load();
+    heartbeatPresence();
     // The inbox is a LIVE surface: messages land from other tabs (and from the
     // panel's own AI turns) while this card sits mounted. Without a refresh it
     // kept showing the empty state captured at mount (measured in production
     // acceptance: the endpoint had 1 thread, the card still said "none").
-    const timer = setInterval(() => void load(), INBOX_POLL_MS);
+    const timer = setInterval(() => {
+      void load();
+      heartbeatPresence();
+    }, INBOX_POLL_MS);
     return () => clearInterval(timer);
   }, [load]);
 
@@ -69,6 +92,15 @@ export function ThreadInbox() {
           >
             <span className="font-mono">{row.taskId}</span>
             <span className="text-muted-foreground">{row.ownerKind}</span>
+            {row.handoff?.status === "waiting" ? (
+              <span className="rounded bg-amber-100 px-1.5 text-[10px] font-medium text-amber-800" data-testid={`facet-thread-inbox-handoff-${row.taskId}`}>
+                {t("facetFleets.humanBoard.inboxHandoffWaiting")}
+              </span>
+            ) : row.handoff?.status === "assigned" ? (
+              <span className="rounded bg-emerald-100 px-1.5 text-[10px] font-medium text-emerald-800" data-testid={`facet-thread-inbox-handoff-${row.taskId}`}>
+                {t("facetFleets.humanBoard.inboxHandoffAssigned")}
+              </span>
+            ) : null}
             {row.unread > 0 ? (
               <span className="rounded-full bg-emerald-600 px-1.5 text-[10px] font-semibold text-white" data-testid={`facet-thread-inbox-unread-${row.taskId}`}>
                 {row.unread}
