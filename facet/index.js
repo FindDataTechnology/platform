@@ -82,6 +82,7 @@ import { registerPackDashboardRoutes } from "./pack-dashboard-routes.js";
 import { registerMypacksRoutes } from "./mypacks-routes.js";
 import { registerInfraRoutes } from "./infra-routes.js";
 import { registerCloudProviderRoutes } from "./cloud-provider.js";
+import { registerFacetSelfOpsRoute } from "./self-ops.js";
 import { registerDashboardRoutes } from "./dashboard-routes.js";
 import { registerCapabilityRoutes } from "./capability-routes.js";
 import { registerGoalRoutes } from "./goal-routes.js";
@@ -333,6 +334,8 @@ const acpChatRbac = {
 };
 
 app.get("/api/health", (_req, res) => res.json({ ok: true, service: "facet" }));
+// FACET 自身的领域 solution-ops 读面（匿名、只读、仅聚合计数），挂在 RBAC 闸之前。
+registerFacetSelfOpsRoute(app);
 // 云端 remote provider 声明 + 连接状态（public：匿名壳层也要能决定显隐云端入口）。
 registerCloudProviderRoutes(app);
 app.get("/api/metrics", (_req, res) => res.json({ ok: true, service: "facet", ...requestMetrics.snapshot(), uptimeSec: Math.round(process.uptime()), rssBytes: process.memoryUsage().rss }));
