@@ -1,0 +1,12 @@
+# 故事场景证据声明：us-wp-panel-caliber-visible 两场景（真实运行兄弟仓 fd-wire 看板实现）。
+scenarios:
+  - story: us-wp-panel-caliber-visible
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-wire-platform-panel-caliber.mjs --story us-wp-panel-caliber-visible --scenario A1
+    expect: "pass"
+  - story: us-wp-panel-caliber-visible
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-wire-platform-panel-caliber.mjs --story us-wp-panel-caliber-visible --scenario A2
+    expect: "pass"
