@@ -4304,6 +4304,7 @@
       "suites": "Lex suites",
       "billing": "Billing",
       "positions": "Positions",
+      "fills": "Recent fills",
       "orders": "Open orders",
       "runs": "Strategy runs"
     },
@@ -4333,7 +4334,9 @@
       "usage_calls": "Search calls",
       "quota_state": "Quota state",
       "account": "Account",
-      "cash": "Cash",
+      "currency": "Currency",
+      "cash_balance": "Cash",
+      "open_positions": "Open positions",
       "equity": "Equity",
       "daily_pnl": "Daily P&L",
       "live_runs": "Live runs"

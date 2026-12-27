@@ -151,6 +151,10 @@ export async function createServer({ email = userEmailFromEnv(), defaultLine = n
           tab: block.tab ?? null,
           error: block.error ?? null,
           data: block.data ?? null,
+          // A list block may surface the latest normalized record separately
+          // (paper-trading `fills.last_fill`); pass it through so agent
+          // consumers see the same field the HTTP board returns.
+          ...(block.last_fill !== undefined ? { last_fill: block.last_fill } : {}),
           links: block.links ?? [],
           actions: (block.actions ?? []).map((a) => ({ id: a.id, label: a.label })),
         };

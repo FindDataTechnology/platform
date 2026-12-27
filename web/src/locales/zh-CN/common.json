@@ -4304,6 +4304,7 @@
       "suites": "识律套件",
       "billing": "账单",
       "positions": "持仓",
+      "fills": "最近成交",
       "orders": "未结订单",
       "runs": "策略运行"
     },
@@ -4333,7 +4334,9 @@
       "usage_calls": "检索调用",
       "quota_state": "额度状态",
       "account": "账户",
-      "cash": "现金",
+      "currency": "币种",
+      "cash_balance": "现金",
+      "open_positions": "持仓数",
       "equity": "权益",
       "daily_pnl": "当日盈亏",
       "live_runs": "在跑策略"

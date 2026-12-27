@@ -4464,6 +4464,7 @@
       "suites": "Lex スイート",
       "billing": "請求",
       "positions": "ポジション",
+      "fills": "最近の約定",
       "orders": "未約定注文",
       "runs": "戦略実行"
     },
@@ -4493,7 +4494,9 @@
       "usage_calls": "検索呼び出し",
       "quota_state": "クォータ状態",
       "account": "口座",
-      "cash": "現金",
+      "currency": "通貨",
+      "cash_balance": "現金",
+      "open_positions": "保有銘柄数",
       "equity": "純資産",
       "daily_pnl": "当日損益",
       "live_runs": "稼働中の実行"
