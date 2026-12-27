@@ -270,3 +270,50 @@ test("仓库：读不存在/坏文件返回 null；list 不含模型本体；rem
     assert.match(newDocId("sheet"), /^sheet_[A-Za-z0-9_-]+$/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("doc 模型：table/chart 块通过校验；非法表格/图表断链带位置拒绝", () => {
+  const ok = {
+    kind: "doc",
+    blocks: [
+      { text: "标题", style: "heading-1" },
+      { type: "table", header: true, rows: [["品名", "数量"], ["矿泉水", 12], ["饼干", 3]] },
+      { type: "chart", chartType: "bar", title: "销量", categories: ["Q1"], series: [{ name: "销量", values: [10] }] },
+      { type: "chart", description: "只有文字描述的图表" },
+    ],
+  };
+  assert.doesNotThrow(() => validateModel(ok));
+
+  const emptyRows = { kind: "doc", blocks: [{ type: "table", rows: [] }] };
+  assert.throws(() => validateModel(emptyRows), (e) => e.code === "BAD_MODEL" && e.location === "blocks[0].rows");
+
+  const badCell = { kind: "doc", blocks: [{ type: "table", rows: [["a", { nested: 1 }]] }] };
+  assert.throws(() => validateModel(badCell), (e) => e.code === "BAD_MODEL" && e.location === "blocks[0].rows[0][1]");
+
+  const badChart = { kind: "doc", blocks: [{ type: "chart", series: "not-array" }] };
+  assert.throws(() => validateModel(badChart), (e) => e.code === "BAD_MODEL" && e.location === "blocks[0].series");
+
+  const noBody = { kind: "doc", blocks: [{ type: "chart", chartType: "bar" }] };
+  assert.throws(() => validateModel(noBody), (e) => e.code === "BAD_MODEL" && e.location === "blocks[0].title");
+});
+
+test("replace_text 只改文本块：表格/图表块明确拒绝，不静默改成空文本", () => {
+  const m = {
+    kind: "doc",
+    blocks: [{ text: "段落" }, { type: "table", rows: [["a", "b"]] }],
+  };
+  const r = applyOperations(m, [{ op: "replace_text", block: 0, text: "新段落" }]);
+  assert.equal(r.model.blocks[0].text, "新段落");
+  assert.throws(
+    () => applyOperations(m, [{ op: "replace_text", block: 1, text: "x" }]),
+    (e) => e.code === "BAD_OPERATION" && /table/.test(e.message),
+  );
+});
+
+test("deck 模型：table 元素通过校验，坏 rows 带位置拒绝", () => {
+  const ok = { kind: "deck", slides: [{ elements: [{ type: "table", rows: [["a", 1], ["b", null]] }] }] };
+  assert.doesNotThrow(() => validateModel(ok));
+  const bad = { kind: "deck", slides: [{ elements: [{ type: "table", rows: "oops" }] }] };
+  assert.throws(() => validateModel(bad), (e) => e.code === "BAD_MODEL" && e.location === "slides[0].elements[0].rows");
+  const badCell = { kind: "deck", slides: [{ elements: [{ type: "table", rows: [[{ x: 1 }]] }] }] };
+  assert.throws(() => validateModel(badCell), (e) => e.code === "BAD_MODEL" && e.location === "slides[0].elements[0].rows[0][0]");
+});

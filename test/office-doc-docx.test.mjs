@@ -66,3 +66,24 @@ test("往返：模型 → docx 描述 → 模型，文字与样式不丢", () =>
 test("跨 kind 被拒", () => {
   assert.throws(() => modelToDocxSpec({ kind: "sheet", sheets: [] }), /需要 doc 模型/);
 });
+
+test("表格与图表块：模型 → docx 描述保留结构；往返读回不丢", () => {
+  const model = { kind: "doc", blocks: [
+    { text: "标题", style: "heading-1" },
+    { type: "table", header: true, rows: [["品名", "数量"], ["矿泉水", 12]] },
+    { type: "chart", chartType: "bar", title: "销量", categories: ["Q1"], series: [{ name: "销量", values: [10] }] },
+  ] };
+  const spec = modelToDocxSpec(model);
+  const children = spec.sections[0].children;
+  assert.equal(children[0].heading, 1);
+  assert.deepEqual(children[1].table, { rows: [["品名", "数量"], ["矿泉水", 12]], header: true });
+  assert.equal(children[2].chart.title, "销量");
+  assert.equal(children[2].chart.chartType, "bar");
+
+  const back = docxSpecToModel(spec);
+  assert.equal(back.blocks[1].type, "table");
+  assert.deepEqual(back.blocks[1].rows, [["品名", "数量"], ["矿泉水", 12]]);
+  assert.equal(back.blocks[2].type, "chart");
+  assert.equal(back.blocks[2].chartType, "bar");
+  assert.deepEqual(back.blocks[2].series, [{ name: "销量", values: [10] }]);
+});
