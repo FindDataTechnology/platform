@@ -83,6 +83,7 @@ import { registerConnectorBindingRoutes } from "./server/routes/connector-bindin
 import { registerFacetMarketRoutes } from "./server/routes/facet-market.js";
 import { registerLineCredentialRoutes } from "./server/routes/line-credentials.js";
 import { registerPaperTradingRoutes } from "./server/routes/paper-trading.js";
+import { registerSecuritiesReplayRoutes } from "./server/routes/securities-replay.js";
 import { registerCiyuanAccountRoutes } from "./server/routes/ciyuan-account.js";
 import { registerVoiceRoutes } from "./server/routes/voice.js";
 import { registerZhiyuRoutes } from "./gateway/zhiyu/index.js";
@@ -784,6 +785,9 @@ if (!ctx.CLOUD_MODE && process.env.ZHIYU_LOCAL_ROUTES !== "0" && zhiyuPgUrl(proc
 // 柏讯模拟交易 token (paper-trading-credentials) — fourth in the same family:
 // paste an fdt_ token, advisory liveness probe, injection via credentialRef.
 registerPaperTradingRoutes(ctx);
+// 证券策略确定性重放（product-blueprints/securities-trading.yaml
+// us-sec-deterministic-replay）：同一输入两次重放逐笔全等；行情缺失 409 列出缺失区间。
+registerSecuritiesReplayRoutes(ctx);
 // The relay must register BEFORE the bots routes: POST /api/bots/relay/send
 // would otherwise match POST /api/bots/:id/send with id = "relay", and the
 // admin-gated handler there would answer a machine caller.
