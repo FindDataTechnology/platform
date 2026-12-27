@@ -42,7 +42,8 @@ node facet/cli/facet.js sprint cleanup --id <sprintId>
 
 - `facet sprint run/loop` 的 worktree 在槽位启动前**串行、按需**创建（本仓 2.6 万文件，18 个并发 `git worktree add` 会抢锁/超时；200 个排队的包也不预先建树）；
 - `sprint loop` = 实时扫描排最多 200 个包 + 18 槽队列持续补位 + `--auto-integrate` 默认开启；单包完成立即进集成分支做 `git diff --check` / 可选 `--verify-command`，失败自动回滚该包合并；
-- **磁盘保护（2026-12-27 特别处理）**：每个包只是一个 worktree（~240MB）。集成/blocked/no_changes 后自动回收该包 worktree（保留分支和 commit，`worktreeRemovedAt` 记账）；每次建新 worktree 前检查可用磁盘，低于 `FACET_SPRINT_MIN_FREE_MB`（默认 3000MB）进入 `paused_low_disk`，保留 `queued` 不误标失败；`facet sprint cleanup --id <id>` 可手工兜底回收；
+- **磁盘保护（2026-12-27 特别处理；2026-12-28 自愈增强）**：每个包只是一个 worktree（~240MB）。集成/blocked/no_changes 后自动回收该包 worktree（保留分支和 commit，`worktreeRemovedAt` 记账）；每次建新 worktree 前检查可用磁盘，低于 `FACET_SPRINT_MIN_FREE_MB`（默认 3000MB）时先立即回收终态/失败干净/孤儿 worktree（`reclaimDiskNow`），有在跑会话时轮询等待其完成（默认上限 1h）并在回收后继续派发；无活跃可等仍不足才进入 `paused_low_disk` 保留 `queued` 不误标失败。supervisor 在低磁盘时也会先跑一次 `facet sprint cleanup --id <id>` 回收再判是否暂停；`facet sprint cleanup --id <id>` 可手工兜底回收；
+- **系统级 ACP 故障熔断 + Doubao CLI 本地存储自动修剪（2026-12-28）**：Doubao CLI 账号本地存储 `db_storage.json` 有 4MiB 上限，sprint 大量短会话的 `acp:session/choices/conversation` 键会把文件写满，导致所有 `session/new` 报 `ACP "invalid argument"` / MCP 等待超时；旧逻辑会把整队列逐包烧成 `failed`。现在：①`facet/cli/doubao-storage.mjs` 在 loop 启动 / supervisor 拉起 loop / 熔断时，若 `db_storage.json` ≥ 3MiB（`FACET_DOUBAO_STORAGE_PRUNE_MIN_BYTES`）就备份 `.prune-bak` 并原子修剪未被任何活跃 sprint worktree（`.facet-acp-sessions.json`）引用的 `acp:session:*`、`acp:choices:*`、`acp:conversation:*`、`acp:failed*` 键；②`ACP "invalid argument"` 立即按系统级失败处理，不走 3 次退避；MCP 就绪超时等系统级错误在重试耗尽/熔断后也不标 `failed`，而是重置回 `queued` 并清理干净 worktree 的会话映射；③窗口内（默认 180s）出现 ≥3 次（`FACET_SPRINT_SYSTEMIC_FAILURE_THRESHOLD`）即打开熔断，停止派发、立即尝试修剪存储、sprint 置 `paused_systemic_acp`，supervisor 60s 冷却后复用同一 sprint 重试；队列不再被系统性故障烧掉；
 - **瞬态失败重试（2026-12-27）**：18 路同时冷启动偶发 `MCP servers did not become ready in time` 等 ACP 瞬态错误，不再直接 `failed`，默认退避重试 3 次（`FACET_SPRINT_TRANSIENT_RETRIES` / `FACET_SPRINT_RETRY_DELAY_MS`），有 session 时同会话发「继续」；
 - **崩溃恢复（2026-12-27）**：`facet sprint run/loop` 自带单实例锁 `workbenches/../runner.lock`；上一 runner 崩溃/被杀后遗留的 `running` 包在下次启动时转为 `interrupted`，保留 worktree 和 sessionId，用「继续」续跑；超时也落 `interrupted` 而不是 `failed`；
 - **自动落 main（2026-12-27 修复）**：`--auto-integrate --auto-land` 下每包合入集成分支后先以显式 refspec `+refs/heads/main:refs/remotes/<remote>/main` fetch 远端 main（避免共享仓陈旧本地分支 `refs/heads/gitee/main` 遮蔽），在独立工作树 `workbenches/landing` 基于最新远端 main 合并集成分支再 `push --no-verify <remote> HEAD:refs/heads/main`；main 被并发推进时自动重新 fetch + merge + push（最多 4 次），成功记录 `integration.landedSha/landedAt/landedRemote`；失败/冲突记录在 `integration.lastLandError` 不丢集成分支；也可用 `facet sprint land --id <id>` 单独重试；
@@ -50,7 +51,7 @@ node facet/cli/facet.js sprint cleanup --id <sprintId>
 - 上一轮卡死恢复：`facet sprint recover --id <sprintId>` 把结算失败但 worktree 里有改动的包补提交为待集成分支，不重开会话；
 - 默认只跑 `queued` / `interrupted`；`--only pkt-001,pkt-002` 或 `--force` 可重跑 `blocked` / `failed` / `no_changes`；
 - 同一工作包复用 worktree 和 `sessionId`；额度提示会通过 `scripts/lib/quota-continue.mjs` 在同会话自动发「继续」；
-- 状态：`queued` → `running` → `awaiting_integration`（有提交） / `blocked` / `no_changes` / `interrupted`（额度或超时）/ `failed`；sprint 状态含 `paused_low_disk`；
+- 状态：`queued` → `running` → `awaiting_integration`（有提交） / `blocked` / `no_changes` / `interrupted`（额度或超时）/ `failed`；sprint 状态含 `paused_low_disk`、`paused_systemic_acp`；
 - `facet sprint integrate` 默认只合并 `awaiting_integration` 的包到 `sprint/<sprintId>/integration` 分支，不改主分支；验收命令通过 `--verify-command` 传入（省略时只做 `git diff --check`）；`--auto-land` / `sprint land` 才推进远端 main。
 
 ## 与 Tide pump 的关系（模式切换，2026-12-27）
@@ -77,5 +78,5 @@ node facet/cli/facet.js sprint cleanup --id <sprintId>
 ## 验证
 
 ```bash
-node --test test/facet-sprint.test.mjs
+node --test test/facet-sprint.test.mjs test/doubao-storage.test.mjs test/tide-sprint-supervisor.test.mjs
 ```

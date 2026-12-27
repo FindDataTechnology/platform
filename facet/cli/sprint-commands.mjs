@@ -9,6 +9,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { scanRepoGaps } from "../../lib/goal-loop-scanner.js";
 import { facetHarnessName } from "../../lib/harness-alias.js";
+import { pruneDoubaoAcpLocalStorage } from "./doubao-storage.mjs";
 import { quotaContinueConfig } from "../../scripts/lib/quota-continue.mjs";
 import {
   buildSprintPlan,
@@ -321,6 +322,18 @@ function isTransientAcpError(text) {
   return /MCP servers did not become ready in time|ACP Internal error|ACP "invalid argument"|ECONNRESET|ECONNREFUSED|EPIPE|socket hang up|fetch failed|rate limit|too many requests|\b429\b|overloaded|temporarily unavailable|No space left on device/i.test(String(text ?? ""));
 }
 
+// Errors that indicate the local ACP runtime itself is broken for every
+// session (e.g. Doubao CLI local storage full → `"invalid argument"` on
+// session/new), not that one packet's task is bad. These must never burn a
+// queued packet into `failed`: requeue the packet and trip a circuit breaker.
+function isSystemicAcpError(text) {
+  return /ACP "invalid argument"|MCP servers did not become ready in time/i.test(String(text ?? ""));
+}
+
+function isImmediateSystemicAcpError(text) {
+  return /ACP "invalid argument"/i.test(String(text ?? ""));
+}
+
 function readSessionFile(worktree) {
   try {
     const parsed = JSON.parse(fs.readFileSync(path.join(worktree, ".facet-chat-session.json"), "utf8"));
@@ -411,7 +424,7 @@ function commitPacketWorktree({ sprint, packet }) {
   return { ok: true, changed: changedFiles.length > 0, commitSha: head, changedFiles };
 }
 
-async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, persist, facetScript }) {
+async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, persist, facetScript, isCircuitOpen = null }) {
   const env = deps.env ?? process.env;
   const resumingInterrupted = packet.status === "interrupted";
   const sleepFn = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
@@ -423,6 +436,26 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
   packet.resultMarker = null;
   refreshSprintStats(sprint);
   persist();
+
+  const requeueSystemic = (errText, kind = "systemic_acp_failure") => {
+    packet.status = "queued";
+    packet.attempts = 0;
+    packet.sessionId = null;
+    packet.lastError = `${kind}: ${String(errText ?? "").trim().slice(-280)}`;
+    packet.finishedAt = null;
+    if (packet.worktree && fs.existsSync(packet.worktree)) {
+      let clean = false;
+      try { clean = dirtyEntries(packet.worktree).length === 0; } catch { clean = false; }
+      if (clean) {
+        for (const name of [".facet-chat-session.json", ".facet-acp-sessions.json"]) {
+          try { fs.rmSync(path.join(packet.worktree, name), { force: true }); } catch { /* ignore */ }
+        }
+      }
+    }
+    refreshSprintStats(sprint);
+    persist();
+    return packet;
+  };
 
   try {
     const root = sprint.worktreeRoot || path.join(sprintStoreDir(env), sprint.sprintId);
@@ -454,6 +487,8 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
       if (session.ok && session.result) break;
       if (session.quotaExhausted || session.timedOut) break;
       const errText = [session.stderr, session.stdout, session.result?.text].filter(Boolean).join("\n");
+      if (isImmediateSystemicAcpError(errText)) return requeueSystemic(errText);
+      if (isCircuitOpen?.()) break;
       if (!isTransientAcpError(errText) || attempt >= maxTransient) break;
       packet.lastError = `transient ACP failure; retry ${attempt + 1}/${maxTransient}: ${errText.trim().slice(-280)}`;
       refreshSprintStats(sprint);
@@ -477,6 +512,8 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
       return packet;
     }
     if (!session.ok || !session.result) {
+      const finalErr = [session.stderr, session.stdout, session.result?.text].filter(Boolean).join("\n") || "facet chat failed";
+      if (isSystemicAcpError(finalErr)) return requeueSystemic(finalErr);
       packet.status = "failed";
       packet.lastError = String(session.stderr || session.stdout || "facet chat failed").slice(-800);
       packet.finishedAt = Date.now();
@@ -549,11 +586,18 @@ async function runRun({ flags, deps = {} }) {
   let results = [];
   let lowDisk = false;
   let resetStale = 0;
+  let storagePrune = null;
+  let systemicPause = null;
   try {
     // A live lock guarantees no other runner owns this sprint; any `running`
     // packet left in the record is from a crashed/killed runner. Requeue it as
     // interrupted so it resumes in the same worktree + same ACP session.
     resetStale = resetStaleRunningPackets(sprint, persist);
+    try {
+      storagePrune = pruneDoubaoAcpLocalStorage({ env, sprintRoot: dir ?? sprint._recordDir ?? sprintStoreDir(env) });
+    } catch (err) {
+      storagePrune = { ok: false, error: String(err?.message ?? err) };
+    }
     const packets = sprint.packets.filter((p) => {
       if (only && !only.has(p.id)) return false;
       if (p.status === "integrated" || p.status === "awaiting_integration" || p.status === "merge_conflict" || p.status === "verify_failed") return false;
@@ -561,7 +605,7 @@ async function runRun({ flags, deps = {} }) {
       return defaultStatuses.has(p.status);
     });
     if (!packets.length) {
-      return { ok: true, sprintId: sprint.sprintId, ran: 0, skipped: true, reason: "no runnable packets", resetStale, stats: summarizeSprintPackets(sprint.packets) };
+      return { ok: true, sprintId: sprint.sprintId, ran: 0, skipped: true, reason: "no runnable packets", resetStale, storagePrune, stats: summarizeSprintPackets(sprint.packets) };
     }
     // Worktrees are created lazily, one at a time, right before a slot launches:
     // this repo has 26k tracked files, and concurrent `git worktree add` calls
@@ -762,9 +806,12 @@ async function runRun({ flags, deps = {} }) {
       });
       return integrationChain;
     };
+    const systemicThreshold = Math.max(1, Number(env.FACET_SPRINT_SYSTEMIC_FAILURE_THRESHOLD ?? 3) || 3);
+    const systemicWindowMs = Math.max(1000, Number(env.FACET_SPRINT_SYSTEMIC_FAILURE_WINDOW_MS ?? 180000) || 180000);
+    const systemicFailures = [];
     const worker = async () => {
       for (;;) {
-        if (lowDisk) return;
+        if (lowDisk || systemicPause) return;
         const packet = queue.shift();
         if (!packet) return;
         let worktreeReady = true;
@@ -791,7 +838,31 @@ async function runRun({ flags, deps = {} }) {
           }
         }
         if (!worktreeReady) continue;
-        const done = await runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, persist, facetScript });
+        const done = await runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, persist, facetScript, isCircuitOpen: () => Boolean(systemicPause) });
+        if (done.status === "queued" && isSystemicAcpError(done.lastError)) {
+          const now = Date.now();
+          systemicFailures.push(now);
+          while (systemicFailures.length && systemicFailures[0] < now - systemicWindowMs) systemicFailures.shift();
+          if (!systemicPause && systemicFailures.length >= systemicThreshold) {
+            systemicPause = {
+              reason: "systemic_acp_failure",
+              count: systemicFailures.length,
+              windowMs: systemicWindowMs,
+              sample: String(done.lastError).slice(-300),
+              at: now,
+            };
+            try {
+              storagePrune = pruneDoubaoAcpLocalStorage({ env, sprintRoot: dir ?? sprint._recordDir ?? sprintStoreDir(env) });
+            } catch (err) {
+              storagePrune = { ok: false, error: String(err?.message ?? err) };
+            }
+            refreshSprintStats(sprint);
+            persist();
+          }
+          results.push(summarizeDone(done));
+          if (systemicPause) return;
+          continue;
+        }
         if (autoIntegrate && done.status === "awaiting_integration") {
           await autoIntegratePacket(done);
           results.push(summarizeDone(done, { integration: done.status }));
@@ -806,7 +877,7 @@ async function runRun({ flags, deps = {} }) {
     await Promise.all(Array.from({ length: Math.min(capacity, queue.length) }, () => worker()));
     if (autoIntegrate && integrationChain) await integrationChain;
     if (autoIntegrate) await cleanupChain;
-    if (autoLand && autoIntegrate && !lowDisk) {
+    if (autoLand && autoIntegrate && !lowDisk && !systemicPause) {
       try {
         landIntegration({ sprint, persist, remote: landRemote, push: true, verifyCommand: null, timeoutMs: integrationTimeoutMs });
       } catch (err) {
@@ -821,6 +892,7 @@ async function runRun({ flags, deps = {} }) {
     refreshSprintStats(sprint);
     const by = sprint.stats.byStatus;
     if (lowDisk) sprint.status = "paused_low_disk";
+    else if (systemicPause) sprint.status = "paused_systemic_acp";
     else if (by.awaiting_integration) sprint.status = "awaiting_integration";
     else if (by.queued || by.running || by.interrupted || by.failed || by.blocked || by.no_changes || by.merge_conflict || by.verify_failed) sprint.status = "partially_integrated";
     else sprint.status = "integrated";
@@ -834,6 +906,8 @@ async function runRun({ flags, deps = {} }) {
       ran: results.length,
       resetStale,
       lowDisk,
+      systemicPause,
+      storagePrune,
       freeDiskMb: diskFreeMb(sprint.repoRoot),
       stats: sprint.stats,
       integration: sprint.integration ?? null,
@@ -1233,7 +1307,7 @@ async function runLoop({ flags, deps = {} }) {
         }
       }
     }
-  } else if (autoLand && result && !result.skipped) {
+  } else if (autoLand && result && !result.skipped && !result.systemicPause && !result.lowDisk) {
     const afterRun = readSprintRecord(id, { dir, env });
     if (afterRun?.packets?.some((p) => p.status === "integrated" && !p.landedAt)) {
       try {

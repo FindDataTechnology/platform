@@ -489,3 +489,39 @@ test("facet sprint retries a merge conflict once from the latest integration hea
     fs.rmSync(store, { recursive: true, force: true });
   }
 });
+
+test("facet sprint circuit-breaks systemic ACP invalid argument errors without burning queued packets", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-systemic-"));
+  try {
+    await runCli(["plan", "--repo", repo, "--limit", "3", "--capacity", "1", "--id", "systemic-sprint", "--dir", store]);
+    let calls = 0;
+    const r = await runCli(["run", "--id", "systemic-sprint", "--dir", store, "--capacity", "1", "--harness", "doubao-acp", "--timeout-ms", "5000"], {
+      env: {
+        ...process.env,
+        FACET_SPRINT_RETRY_DELAY_MS: "0",
+        FACET_SPRINT_SYSTEMIC_FAILURE_THRESHOLD: "2",
+        FACET_SPRINT_SYSTEMIC_FAILURE_WINDOW_MS: "60000",
+        FACET_DOUBAO_STORAGE_PRUNE: "0",
+      },
+      sleep: async () => {},
+      runChatTurn: async () => {
+        calls += 1;
+        return { ok: false, result: { ok: false, sessionId: null, text: "" }, stderr: 'facet: ACP "invalid argument"' };
+      },
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(calls, 2, "circuit opens after threshold failures with capacity 1");
+    assert.ok(r.out.systemicPause, JSON.stringify(r.out));
+    assert.equal(r.out.stats.total, 3);
+    assert.equal(r.out.stats.byStatus.queued, 3, JSON.stringify(r.out.stats));
+    assert.equal(r.out.stats.byStatus.failed ?? 0, 0, "systemic failures are requeued, not failed");
+    const rec = JSON.parse(fs.readFileSync(path.join(store, "systemic-sprint.json"), "utf8"));
+    assert.equal(rec.status, "paused_systemic_acp");
+    assert.ok(rec.packets.every((p) => p.status === "queued"));
+    assert.ok(rec.packets.every((p) => p.lastError === null || /systemic_acp_failure/.test(p.lastError)));
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});

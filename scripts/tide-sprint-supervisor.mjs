@@ -19,7 +19,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { pruneDoubaoAcpLocalStorage } from "../facet/cli/doubao-storage.mjs";
 
 const env = process.env;
 const repo = path.resolve(env.TIDE_DRIVE_REPO || path.join(os.homedir(), "finddata", "paas-tide-pump-wt"));
@@ -151,6 +152,12 @@ function liveRunnerState() {
 
 function spawnRunner({ sprintId, reuse }) {
   fs.mkdirSync(dispatchDir, { recursive: true });
+  try {
+    const pruned = pruneDoubaoAcpLocalStorage({ env: process.env, sprintRoot: storeDir });
+    if (pruned.pruned > 0) log(`doubao storage prune: files=${pruned.pruned} removedKeys=${pruned.removedKeys} saved=${pruned.savedBytes}B`);
+  } catch (err) {
+    log(`doubao storage prune failed: ${err?.message ?? err}`);
+  }
   const args = [
     facetCli,
     "sprint",
@@ -208,6 +215,7 @@ function spawnRunner({ sprintId, reuse }) {
     if (err) { cooldownMs = 60000; reason = "spawn_error"; }
     else if (code !== 0) { cooldownMs = 60000; reason = `exit_${code ?? signal ?? "unknown"}`; }
     else if (parsed?.lowDisk || rec?.status === "paused_low_disk") { cooldownMs = 180000; reason = "paused_low_disk"; }
+    else if (parsed?.systemicPause || rec?.status === "paused_systemic_acp") { cooldownMs = 60000; reason = "paused_systemic_acp"; }
     else if (parsed?.skipped && parsed?.reason === "no runnable packets") {
       const hasWork = (rec?.packets ?? []).some((p) => ["queued", "running", "interrupted", "awaiting_integration"].includes(p.status));
       cooldownMs = hasWork ? 30000 : 600000;
@@ -254,12 +262,36 @@ function tick() {
     heartbeat({ phase: "cooldown", cooldownUntil: state.cooldownUntil, remainingSec: Math.max(0, Math.ceil((state.cooldownUntil - Date.now()) / 1000)) });
     return;
   }
-  const free = diskFreeMb(fs.existsSync(repo) ? repo : dispatchDir);
+  let free = diskFreeMb(fs.existsSync(repo) ? repo : dispatchDir);
   if (free !== null && free < minFreeMb) {
-    state.cooldownUntil = Date.now() + 60000;
-    heartbeat({ phase: "paused_low_disk", freeMb: free, needMb: minFreeMb, cooldownUntil: state.cooldownUntil });
-    log(`paused: free disk ${free}MB < ${minFreeMb}MB`);
-    return;
+    // Self-heal before pausing: the loop may not be running (e.g. it just
+    // exited or crashed), so reclaim terminal/orphan worktrees right here
+    // instead of sitting in paused_low_disk until someone cleans manually.
+    const latest = readRecords()[0];
+    let after = free;
+    if (latest && fs.existsSync(facetCli)) {
+      try {
+        const cleaned = spawnSync(process.execPath, [facetCli, "sprint", "cleanup", "--id", latest.sprintId, "--dir", storeDir], {
+          cwd: repo,
+          env: process.env,
+          encoding: "utf8",
+          timeout: 180000,
+          maxBuffer: 16 * 1024 * 1024,
+        });
+        after = diskFreeMb(fs.existsSync(repo) ? repo : dispatchDir);
+        log(`low disk ${free}MB < ${minFreeMb}MB: sprint cleanup id=${latest.sprintId} code=${cleaned.status} -> ${after}MB`);
+      } catch (err) {
+        log(`low disk ${free}MB < ${minFreeMb}MB: sprint cleanup failed: ${err?.message ?? err}`);
+      }
+    }
+    if (after !== null && after >= minFreeMb) {
+      free = after;
+    } else {
+      state.cooldownUntil = Date.now() + 60000;
+      heartbeat({ phase: "paused_low_disk", freeMb: after, needMb: minFreeMb, cooldownUntil: state.cooldownUntil });
+      log(`paused: free disk ${after}MB < ${minFreeMb}MB`);
+      return;
+    }
   }
   if (!fs.existsSync(facetCli)) {
     state.cooldownUntil = Date.now() + 60000;

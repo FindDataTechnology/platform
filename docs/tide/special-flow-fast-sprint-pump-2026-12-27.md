@@ -81,3 +81,20 @@ bash -n scripts/tide-launch.sh && bash -n scripts/tide-slot-supervisor.sh  # OK
   - 临时 land bridge（pid 35661）在旧 loop 阶段负责同步共享仓 `refs/heads/gitee/main` 并兜底 land；新 loop 原生 land 生效后已通过 stop 文件 + SIGTERM 停止，避免与原生 landing 工作树竞争（曾因并发操作同一 `workbenches/landing` 目录留下一条瞬时 `lastLandError`，桥退出后已恢复并清空）。
   - 磁盘：清除 12 个 merge_conflict 旧工作树后释放到 9502MB；新 loop 18 槽运行时 15:56 CST 可用 5901MB、15:58 CST 可用 5776MB（阈值 3000MB），integrated 包 worktree 继续自动回收；心跳 `~/.facet/dispatch/sprint.heartbeat` 持续更新（`phase=running`，`runnerPid=875`）。
 - **遗留观察项（非阻塞）**：pkt-031 需后续以独立工作包/手工解决 `rbac/services/facet-host.json` 冲突；`blocked` 包（pkt-025、pkt-059）需外部依赖就绪后用 `--only` / `--force` 重跑。
+
+## 2026-12-28 追补：低磁盘自愈 + Doubao CLI 本地存储 4MiB 根因
+
+### 1. 低磁盘不再粘性暂停
+
+- `6b0f3fda0d`：`facet sprint run/loop` 在磁盘低于水位时先走 `reclaimDiskNow()` 回收终态/失败干净/孤儿 worktree（修复 `worktreeChain` 一次 reject 永久毒化、cleanup 漏 `merge_conflict`/`verify_failed`/干净 failed），有活跃会话时轮询等其收尾并在回收后继续派发；只有无活跃可等仍不足才置 `paused_low_disk`。
+- 2026-12-28 追加：`tide-sprint-supervisor` 在无存活 runner 且低磁盘时不再直接暂停，而是先执行 `facet sprint cleanup --id <latest> --dir <store>` 回收终态/孤儿 worktree，回收成功即继续拉起 loop。
+
+### 2. 2026-12-28 00:00 全队列 ACP 失败的真实根因
+
+- 重启新 loop 后全 18 槽迅速报 `facet: ACP "invalid argument"` 或 `MCP servers did not become ready in time`，67 个包被烧成 `failed`；直连 `doubao acp serve` 也复现 `session/new` 返回 `-32603 "invalid argument"`，而 `doubao -p` 正常。
+- 根因：`~/Library/Application Support/doubao_cli/doubao-cli-pc-login/4149969592530720/db_storage.json` 达到 **4 MiB 上限**（4,186,650B，14,950 keys），Doubao CLI 写存储 `storage_error=5` → 每次 `session/new` 失败；其中大量 `acp:session:*` / `acp:choices:*` / `acp:conversation:*` 为历史 sprint 会话残留。
+- 处置：备份 `db_storage.json.bak-20261228` 后修剪过期 `acp:*` 键，文件 4,186,650 → 1,765,962B（5,157 keys）；实测直连 ACP `session/new + prompt` 返回 `OK`，`facet chat --harness doubao` 返回 `{"ok":true,"text":"OK",...}`（~9s）。
+- 防复发代码（本轮）：
+  - 新增 `facet/cli/doubao-storage.mjs`：`db_storage.json` ≥ 3MiB 时备份 `.prune-bak` 并原子修剪未被任何活跃 sprint worktree（`.facet-acp-sessions.json`）引用的 `acp:session:*`、`acp:choices:*`、`acp:conversation:*`、`acp:failed*` 键；在 `sprint run/loop` 启动、supervisor 拉起 loop、熔断触发时调用。
+  - `facet sprint` 系统级 ACP 故障熔断：`ACP "invalid argument"` 立即重排为 `queued` 不重试；`MCP servers did not become ready in time` 等瞬态重试耗尽/熔断时也重置 `queued`（清 attempts/sessionId 及干净 worktree 的会话映射）而不是 `failed`；窗口内默认 3 次即打开熔断，停止派发、立即修剪存储、sprint 置 `paused_systemic_acp`，supervisor 60s 后复用同一 sprint 续跑。
+  - 队列恢复：真实 sprint `sprint-20261227-222603` 的 67 个系统性 `failed` 包（全部 worktree 已回收、无提交）重置为 `queued`（备份记录），待新 loop 加载修复后 18 槽重跑。
