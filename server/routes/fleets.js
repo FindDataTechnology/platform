@@ -36,6 +36,7 @@ import { rosterPresetId, readFleetPluginRows } from "../../dsh-profile.js";
 import { materializeFleetPlugins, declaredPluginsForFleet, composeFleetPluginView } from "../fleet-plugins.js";
 import { resolveDispatchTarget } from "../../server/fleet-chat-context.js";
 import { contextPressureFace } from "../context-pressure.js";
+import { resolveUsagePeriod, buildUsageSummary } from "../fleet-usage-settlement.js";
 import { targetRunnable } from "../fleet-target-runnable.js";
 import { getClusterDatabase } from "./clusters-db.js";
 import {
@@ -2467,6 +2468,108 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.status(500).json(publicError(err));
     }
   });
+
+  // ── Settleable usage by role + period (us-yz-usage-settleable) ────────────
+  //
+  // The bill-shaped projection over the permanent daily rollup: ask for one
+  // role (member id / ref / title) and a period, get that role's usage total
+  // plus its detail entry. `total` is computed from the exact `details` array
+  // returned in the same response, so total === Σ details by construction.
+  // No turns in the period is a 200 with zero totals and note「无记录」— never
+  // an error and never a non-zero number. Read-only; owner or steward/admin.
+  const resolveUsageRole = (db, fleetId, key) => {
+    const members = db.listMembers(fleetId);
+    const byId = members.find((m) => m.id === key) ?? null;
+    if (byId) return { member: byId };
+    const matches = members.filter((m) => (m.ref ?? null) === key || m.title === key);
+    if (matches.length > 1) {
+      return {
+        error: `role '${key}' is ambiguous — matches posts ${matches
+          .map((m) => `${m.id} (${m.title})`)
+          .join(", ")}; pass the member id`,
+      };
+    }
+    const member = matches[0] ?? null;
+    if (!member) {
+      return {
+        member: null,
+        role: { id: key, memberId: key, known: false, title: null, ref: null, targetKind: null, targetId: null },
+      };
+    }
+    return { member };
+  };
+
+  const handleUsageSummary = (req, res, { detailView = false } = {}) => {
+    try {
+      const owned = requireFleetOperator(req, res);
+      if (!owned) return;
+      const q = req.query ?? {};
+      const resolvedPeriod = resolveUsagePeriod({
+        period: typeof q.period === "string" ? q.period : undefined,
+        from: q.from ?? q.since ?? q.start,
+        to: q.to ?? q.until ?? q.end,
+        now: Date.now(),
+      });
+      if (!resolvedPeriod.ok) {
+        return res.status(400).json({ ok: false, error: resolvedPeriod.error, code: "invalid_period" });
+      }
+      const db = getFleetDatabase();
+      const fleetId = owned.fleet.id;
+      const roleKey = [q.role, q.memberId, q.member].find((v) => typeof v === "string" && v.trim())?.trim() ?? null;
+      let role = null;
+      let memberFilter = null;
+      if (roleKey) {
+        const found = resolveUsageRole(db, fleetId, roleKey);
+        if (found.error) {
+          return res.status(400).json({ ok: false, error: found.error, code: "ambiguous_role" });
+        }
+        if (found.member) {
+          const m = found.member;
+          role = {
+            id: m.id,
+            memberId: m.id,
+            known: true,
+            title: m.title,
+            ref: m.ref ?? null,
+            targetKind: m.targetKind,
+            targetId: m.targetId,
+          };
+          memberFilter = m.id;
+        } else {
+          role = found.role;
+          memberFilter = roleKey;
+        }
+      }
+      const rows = db.listUsageDaily({
+        fleetId,
+        memberId: memberFilter,
+        fromDay: resolvedPeriod.period.fromDay,
+        toDay: resolvedPeriod.period.toDay,
+      });
+      const detailQuery = new URLSearchParams();
+      if (memberFilter) detailQuery.set("role", memberFilter);
+      detailQuery.set("from", resolvedPeriod.period.fromDay);
+      detailQuery.set("to", resolvedPeriod.period.toDay);
+      const detailUrl = `/api/fleets/${encodeURIComponent(fleetId)}/usage/details?${detailQuery.toString()}`;
+      const summary = buildUsageSummary({
+        fleetId,
+        role,
+        period: resolvedPeriod.period,
+        rows,
+        detailUrl,
+        now: Date.now(),
+      });
+      res.json(detailView ? { ...summary, detailView: true } : summary);
+    } catch (err) {
+      console.error("[fleets] usage settlement error:", err.message);
+      res.status(500).json(publicError(err));
+    }
+  };
+
+  router.get("/:id/usage", (req, res) => handleUsageSummary(req, res));
+  router.get("/:id/usage/summary", (req, res) => handleUsageSummary(req, res));
+  router.get("/:id/usage/settlement", (req, res) => handleUsageSummary(req, res));
+  router.get("/:id/usage/details", (req, res) => handleUsageSummary(req, res, { detailView: true }));
 
   // ── 跨线成本聚合 (add-owner-cross-line-view 1.2, charter C1) ──────────────
   // 主人侧只读聚合：六账按线分组、各带口径与最近对账时间、互相不混加（schema

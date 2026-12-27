@@ -3324,6 +3324,30 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     };
   }
 
+  // Settleable usage read (us-yz-usage-settleable): the permanent daily rollup
+  // rows for one role (or the whole team when memberId is null) across an
+  // inclusive UTC day range. Read-only projection — the route folds these rows
+  // into line items and sums the exact same array so total === Σ details.
+  function listUsageDaily({ fleetId, memberId = null, fromDay, toDay } = {}) {
+    const where = ["fleet_id = ?", "day >= ?", "day <= ?"];
+    const args = [fleetId, fromDay, toDay];
+    if (memberId) {
+      where.push("member_id = ?");
+      args.push(memberId);
+    }
+    return db
+      .prepare(`
+        SELECT day, member_id, carrier, provider, model,
+               turns, ok_count, failed_count, skipped_count,
+               usage_input, usage_cached_input, usage_cache_write, usage_reasoning, usage_output,
+               cost_input_usd, cost_output_usd, cost_cache_write_usd, cost_cache_read_usd, pricing_at
+        FROM member_turn_daily
+        WHERE ${where.join(" AND ")}
+        ORDER BY day ASC, member_id ASC
+      `)
+      .all(...args);
+  }
+
   // Edge traffic for the canvas (cockpit D9): hops in the window grouped by
   // (from post, to post, edge kind), with the outcome split. The parent turn
   // row supplies the from post; a parent already pruned leaves the hop out,
@@ -4130,6 +4154,7 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     edgeTraffic,
     fingerprintGroups,
     spendProjection,
+    listUsageDaily,
     getFleetByConsoleSlug,
     pruneRuns,
     reclaimOrphanRuns,
