@@ -47,6 +47,7 @@ import { resolveReadPolicy, applyReadPolicy } from "./lib/pack-memory.js";
 import { registerDocumentRoutes } from "./server/routes/documents.js";
 import { registerKnowledgeRoutes, isKnowledgeInprocEnabled, knowledgeMountLogLine } from "./server/routes/knowledge.js";
 import { registerOfficeDocRoutes } from "./server/routes/office-docs.js";
+import { registerLegalTextRoutes } from "./server/routes/legal-text.js";
 import { registerMiscRoutes, registerStaticAndFallback } from "./server/routes/misc.js";
 import { registerLlmRoutes } from "./server/routes/llm.js";
 import { registerExtensionRoutes } from "./server/routes/extensions.js";
@@ -398,6 +399,9 @@ registerDocumentRoutes(ctx);
 registerKnowledgeRoutes(ctx);
 console.log(knowledgeMountLogLine());
 registerOfficeDocRoutes(ctx);
+// 法律文本按文书口径检索（product-blueprints/legal-text.yaml
+// us-lt-caliber-retrieval）：命中带 caliber 三维度，零命中返回口径空态。
+registerLegalTextRoutes(ctx);
 // ERP 代理必须早于静态 SPA 兜底（registerMiscRoutes 里挂 express.static +
 // 深链 fallback）：否则 GET /erp/... 会被前端 fallback 抢走返回 index.html。
 // 它自带会话闸（无会话 401），不依赖全局闸对 /erp 的判断。
