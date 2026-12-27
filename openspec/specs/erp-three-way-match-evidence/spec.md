@@ -1,6 +1,9 @@
 # erp-three-way-match-evidence Specification
 
-## ADDED Requirements
+## Purpose
+为 `us-erp-three-way-match` 故事提供可执行契约：以 `reconcileThreeWay` 输出订单金额 / 已收 / 库存变动价值三方对照与逐条差异清单、零差异明确报「对平」，并以跨境/餐饮/仓配三套行业模板为下单/收款/入库/出库动作自动生成借贷平衡分录，作为 acc-erp-3 / acc-erp-4 的场景证据。
+
+## Requirements
 
 ### Requirement: erp 的 ready 故事 us-erp-three-way-match 以三方对账查询与模板过账判据为证据源
 
