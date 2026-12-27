@@ -56,7 +56,10 @@ history: [{ version: 1, date: 2026-12-11, note: 一句话变更理由 }]
    草稿、逐字段采用/跳过、草稿带可追溯来源。采用前文件不变。
 2. **人直接编辑 YAML**（快捷路径）：改完跑 `--strict` 兜底。
 3. **agent 提议**（辅助路径）：提案岗把缺口写成「故事提案」进提案箱，人确认后才写
-   进本目录；agent 不直写。
+   进本目录；agent 不直写。提案箱是 `product-blueprints/story-proposals.json`：
+   `tide blueprint propose <proposal.json>` 进箱（蓝图不变），`tide blueprint proposals`
+   逐条审阅，`tide blueprint approve <id>` / `reject <id>` 批或驳（驳回蓝图不变；
+   批准才追加故事并抬 version/updated/history）。
 
 ## 命令
 

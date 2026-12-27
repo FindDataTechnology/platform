@@ -49,6 +49,14 @@ import { isPgBackend, pgSyncDb } from "../lib/tide-sync-db.js";
 import { impactReport } from "../lib/blueprint-impact.js";
 import { auditExemptions, parseChangeStoryDeclaration, REPO_ID_RE, validateBlueprint } from "../lib/blueprint-rules.js";
 import { blueprintTriage } from "../lib/blueprint-triage.js";
+import {
+  approveStoryProposal,
+  getStoryProposal,
+  listStoryProposals,
+  proposeStoryProposal,
+  rejectStoryProposal,
+  resolveStoryProposalsFile,
+} from "../lib/story-proposals.js";
 import { boardDocument, evidenceFromGate } from "../lib/story-verdict.js";
 import { readAcceptanceDecl } from "../lib/story-evidence-decl.js";
 import { loadChanges, loadRepoChanges, loadSources } from "./check-product-blueprint.mjs";
@@ -1368,6 +1376,151 @@ function runTriage({ root, from, to, json }) {
 
 // ── command ────────────────────────────────────────────────────────────────
 
+function proposalDefaultActor() {
+  return process.env.FACET_USER_EMAIL || process.env.USER || "owner";
+}
+
+function printProposalDetail(p) {
+  console.log(`${p.id}  [${p.status}]`);
+  console.log(`  产品: ${p.product}  → ${p.blueprint}`);
+  console.log(`  故事: ${p.story?.id ?? "?"}  ${p.story?.title ?? ""}`);
+  if (p.story?.as_a) console.log(`  as_a: ${p.story.as_a}`);
+  if (p.story?.i_want) console.log(`  i_want: ${p.story.i_want}`);
+  if (p.story?.so_that) console.log(`  so_that: ${p.story.so_that}`);
+  if (Array.isArray(p.story?.acceptance)) {
+    for (const [i, sc] of p.story.acceptance.entries()) {
+      console.log(`  场景 ${sc?.id ?? i + 1}: 给定 ${sc?.given ?? ""}；当 ${sc?.when ?? ""}；则 ${sc?.then ?? ""}`);
+    }
+  }
+  console.log(`  依据: ${p.rationale}`);
+  console.log(`  来源: ${p.source}  提出于 ${p.createdAt}`);
+  if (p.evidence !== undefined) console.log(`  证据: ${JSON.stringify(p.evidence)}`);
+  if (p.gap !== undefined) console.log(`  缺口: ${JSON.stringify(p.gap)}`);
+  if (p.decision) console.log(`  决策: ${p.decision.by} @ ${p.decision.at}${p.decision.note ? `（${p.decision.note}）` : ""}`);
+  if (p.applied) console.log(`  写入: ${p.applied.blueprint} version ${p.applied.versionBefore} → ${p.applied.versionAfter} @ ${p.applied.at}`);
+}
+
+function runStoryProposalCommand({ verb, subject, root, json, inboxFlag, statusFlag, product, byFlag, noteFlag }) {
+  try {
+    const inboxFile = inboxFlag
+      ? path.resolve(root, inboxFlag)
+      : resolveStoryProposalsFile({ root });
+
+    if (verb === "proposals") {
+      const rows = listStoryProposals({ file: inboxFile, status: statusFlag, product });
+      if (json) {
+        console.log(JSON.stringify(rows, null, 2));
+        return 0;
+      }
+      const pending = rows.filter((r) => r.status === "pending").length;
+      console.log(`提案箱 ${inboxFile}（待审 ${pending} 条 / 共 ${rows.length} 条）`);
+      if (rows.length === 0) {
+        console.log("  （空）");
+        return 0;
+      }
+      for (const p of rows) {
+        console.log(`  ${p.id}  ${String(p.status).padEnd(8)}  ${p.product}  ${p.story?.id ?? "?"}  ${p.story?.title ?? ""}  (${p.source}, ${p.createdAt})`);
+      }
+      return 0;
+    }
+
+    if (verb === "proposal") {
+      if (!subject) {
+        console.error("tide blueprint proposal <id> [--json] [--inbox <file>]");
+        return 2;
+      }
+      const p = getStoryProposal({ file: inboxFile, id: subject });
+      if (json) console.log(JSON.stringify(p, null, 2));
+      else printProposalDetail(p);
+      return 0;
+    }
+
+    if (verb === "propose") {
+      if (!subject) {
+        console.error("tide blueprint propose <proposal.json> [--json] [--inbox <file>]");
+        console.error('  JSON: { "product": "yizuo", "story": {...}, "rationale": "...", "source": "...", "evidence": {...} }');
+        return 2;
+      }
+      const cwdPath = path.resolve(subject);
+      const payloadPath = existsSync(cwdPath) ? cwdPath : path.resolve(root, subject);
+      let payload;
+      try {
+        payload = JSON.parse(readFileSync(payloadPath, "utf8"));
+      } catch (err) {
+        console.error(`tide blueprint propose: 读不了提案 JSON「${subject}」：${err.message}`);
+        return 1;
+      }
+      if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+        console.error("tide blueprint propose: 提案 JSON 顶层必须是对象");
+        return 1;
+      }
+      const result = proposeStoryProposal({
+        file: inboxFile,
+        root,
+        product: payload.product,
+        story: payload.story,
+        rationale: payload.rationale,
+        source: payload.source,
+        evidence: payload.evidence ?? null,
+        gap: payload.gap ?? null,
+        now: payload.now ?? new Date(),
+      });
+      if (json) {
+        console.log(JSON.stringify(result, null, 2));
+        return 0;
+      }
+      const p = result.proposal;
+      console.log(result.idempotent
+        ? `提案已在箱中（幂等）：${p.id} [${p.status}] ${p.product}/${p.story.id}（蓝图未改）`
+        : `已进提案箱：${p.id} [${p.status}] ${p.product}/${p.story.id}（待审，蓝图未改）`);
+      return 0;
+    }
+
+    if (verb === "approve" || verb === "reject") {
+      if (!subject) {
+        console.error(`tide blueprint ${verb} <proposalId> [--by <who>] [--note <text>] [--json] [--inbox <file>]`);
+        return 2;
+      }
+      const by = byFlag || proposalDefaultActor();
+      if (verb === "approve") {
+        const result = approveStoryProposal({
+          file: inboxFile,
+          root,
+          id: subject,
+          by,
+          note: noteFlag ?? "",
+          now: new Date(),
+        });
+        if (json) {
+          console.log(JSON.stringify(result, null, 2));
+          return 0;
+        }
+        console.log(`已批准 ${result.proposal.id}：${result.proposal.story.id} 写入 ${result.blueprint}（version ${result.versionBefore} → ${result.versionAfter}）`);
+        return 0;
+      }
+      const result = rejectStoryProposal({
+        file: inboxFile,
+        root,
+        id: subject,
+        by,
+        note: noteFlag ?? "",
+        now: new Date(),
+      });
+      if (json) {
+        console.log(JSON.stringify(result, null, 2));
+        return 0;
+      }
+      console.log(`已驳回 ${result.proposal.id}：${result.proposal.story.id}（蓝图未改）`);
+      return 0;
+    }
+
+    return 2;
+  } catch (err) {
+    console.error(`tide blueprint: ${err?.code ? `${err.code}: ` : ""}${err?.message ?? err}`);
+    return 1;
+  }
+}
+
 export async function blueprintMain(argv = [], { root = DEFAULT_ROOT, dbPath = null } = {}) {
   const args = [...argv];
   // `--flag value` pairs carry values, so they must leave argv before the verb
@@ -1439,6 +1592,11 @@ export async function blueprintMain(argv = [], { root = DEFAULT_ROOT, dbPath = n
   // `verb`/`subject` (a ref read as a verb is a silent no-op).
   const fromRef = valueFlag("from");
   const toRef = valueFlag("to");
+  // Story proposal inbox flags (consumed before verb/subject are read).
+  const inboxFlag = valueFlag("inbox");
+  const statusFlag = valueFlag("status");
+  const byFlag = valueFlag("by");
+  const noteFlag = valueFlag("note");
   const json = args.includes("--json");
   const verb = args.find((a) => !a.startsWith("--")) ?? "list";
   const subject = args.filter((a) => !a.startsWith("--"))[1] ?? null;
@@ -1466,6 +1624,23 @@ export async function blueprintMain(argv = [], { root = DEFAULT_ROOT, dbPath = n
   // missing ledger (or missing better-sqlite3) must not change its verdict.
   if (verb === "triage") {
     return runTriage({ root: rootDir, from: fromRef, to: toRef, json });
+  }
+
+  // Story proposal inbox (blueprint-coauthoring channel ③): proposer writes to
+  // the inbox; owner lists/reviews/approves/rejects. Pure ledger reads/writes —
+  // dispatch before buildBoard so inbox review never depends on the gate ledger.
+  if (verb === "proposals" || verb === "proposal" || verb === "propose" || verb === "approve" || verb === "reject") {
+    return runStoryProposalCommand({
+      verb,
+      subject,
+      root: rootDir,
+      json,
+      inboxFlag,
+      statusFlag,
+      product,
+      byFlag,
+      noteFlag,
+    });
   }
 
   const gates = gatesFile ? normalizeGateFile(readJson(path.resolve(rootDir, gatesFile))) : null;
@@ -1568,7 +1743,7 @@ export async function blueprintMain(argv = [], { root = DEFAULT_ROOT, dbPath = n
   }
 
   if (verb !== "list") {
-    console.error(`tide blueprint: 未知子命令「${verb}」——list | show <story> | trace <story> | board | audit | depth | triage --from <ref> --to <ref>`);
+    console.error(`tide blueprint: 未知子命令「${verb}」——list | show <story> | trace <story> | board | audit | depth | triage --from <ref> --to <ref> | proposals | proposal <id> | propose <json> | approve <id> | reject <id>`);
     return 2;
   }
 

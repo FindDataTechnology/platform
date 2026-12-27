@@ -3,9 +3,16 @@
 // yizuo 故事场景判据（openspec: yizuo-story-evidence）。
 // 每个场景必须写成真实锚（文件/命令/结构断言）；TODO 桩一律红。
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  approveStoryProposal,
+  listStoryProposals,
+  proposeStoryProposal,
+  resolveStoryProposalsFile,
+} from "../lib/story-proposals.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
@@ -78,6 +85,97 @@ const CHECKS = {
     const strict = execFileSync("node", [path.join(ROOT,"scripts/check-product-blueprint.mjs"), "--strict"], { cwd: ROOT, encoding:"utf8", timeout: 60_000, stdio: ["ignore","pipe","pipe"] });
     if (!/strict 通过/.test(strict)) fail("blueprint strict 未过（蓝图结构完整性不在）");
     return "blueprint --strict 通过（共创草稿的字段校验面在）";
+  },
+  "S-story-proposal-inbox.A1": () => {
+    // 提案岗扫到缺口 → 提议写入：内容只落提案箱（可审阅），未确认前蓝图文件字节不变；
+    // 主理人批准后才写进蓝图（写门只在批准上）。
+    const tmp = mkdtempSync(path.join(tmpdir(), "yizuo-proposal-inbox-"));
+    try {
+      mkdirSync(path.join(tmp, "product-blueprints"), { recursive: true });
+      const bp = path.join(tmp, "product-blueprints", "yizuo.yaml");
+      const fixture = `schema: product-blueprint/v1
+version: 5
+updated: 2026-12-15
+vision: 提案箱探针夹具
+problem: 验证 A1
+out_of_scope:
+- 不做多产品视图
+roles:
+- id: R-steward
+  name: 主理人
+uses:
+  domains:
+  - yizuo-platform
+user_stories:
+- id: S-existing
+  title: 已有故事
+  as_a: 主理人
+  i_want: 已有能力
+  so_that: 不破坏已有行为
+  status: ready
+  roles:
+  - R-steward
+  domains:
+  - yizuo-platform
+  acceptance:
+  - id: A1
+    given: 已有前提
+    when: 做某事
+    then: 有结果
+history:
+- version: 5
+  date: '2026-12-17'
+  note: 首版
+`;
+      writeFileSync(bp, fixture, "utf8");
+      const before = readFileSync(bp);
+      const inboxFile = resolveStoryProposalsFile({ root: tmp });
+      const { proposal } = proposeStoryProposal({
+        file: inboxFile,
+        root: tmp,
+        product: "yizuo",
+        story: {
+          id: "S-gap-from-proposer",
+          title: "提案岗扫到的缺口故事",
+          as_a: "主理人",
+          i_want: "把扫到的缺口变成可审阅的故事提案",
+          so_that: "agent 能主动找活，但不能绕过我把想法写成蓝图",
+          roles: ["R-steward"],
+          domains: ["yizuo-platform"],
+          acceptance: [{
+            id: "A1",
+            given: "提案岗发现一条缺口故事",
+            when: "提议写入",
+            then: "内容只落提案箱（可审阅），未确认前蓝图文件不变",
+          }],
+        },
+        rationale: "提案岗扫代码与领域发现 yizuo-platform 缺「提案审阅」故事",
+        source: "fleet:tide-coding-roles/tide-proposer",
+        evidence: { scan: "story-gap" },
+        now: "2026-12-28T09:00:00.000Z",
+      });
+      if (proposal.status !== "pending") fail(`新提案状态应为 pending，实际 ${proposal.status}`);
+      if (!readFileSync(bp).equals(before)) fail("未确认前蓝图文件被改动（A1 要求字节不变）");
+      const rows = listStoryProposals({ file: inboxFile, status: "pending" });
+      if (rows.length !== 1 || rows[0].id !== proposal.id) fail("提案箱里查不到待审提案（不可审阅）");
+      if (rows[0].story?.acceptance?.[0]?.then !== "内容只落提案箱（可审阅），未确认前蓝图文件不变") {
+        fail("提案箱内故事内容不完整，无法审阅");
+      }
+      // 主理人确认后才写入蓝图。
+      approveStoryProposal({
+        file: inboxFile,
+        root: tmp,
+        id: proposal.id,
+        by: "owner",
+        note: "确认缺口",
+        now: "2026-12-28T10:00:00.000Z",
+      });
+      const after = readFileSync(bp, "utf8");
+      if (!after.includes("S-gap-from-proposer")) fail("批准后故事未写入蓝图");
+      return `提案 ${proposal.id} 只落提案箱（pending、蓝图字节不变），批准后才写入蓝图`;
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   },
 };
 const check = CHECKS[`${story}.${scenario}`];
