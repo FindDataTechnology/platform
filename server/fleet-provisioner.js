@@ -71,7 +71,14 @@ function targetFor(m) {
 // 槽走默认值、必填槽缺失按 params-invalid 如实 422。无参数槽时逐字节同旧行为。
 function parseTemplateInput(manifest, params) {
   let parsed = parseFleetTemplate(manifest);
-  if (!parsed.ok) return { ok: false, error: `invalid fleet template: ${parsed.error}` };
+  if (!parsed.ok) {
+    return {
+      ok: false,
+      error: `invalid fleet template: ${parsed.error}`,
+      ...(parsed.code ? { code: parsed.code } : {}),
+      ...(parsed.exceeding ? { exceeding: parsed.exceeding } : {}),
+    };
+  }
   let template = parsed.template;
   if (template.params) {
     const resolved = resolveFleetTemplateParams(template, params ?? {});
@@ -81,7 +88,14 @@ function parseTemplateInput(manifest, params) {
     // 结构闸后置：替换后的模板必须自己重新通过整条解析链（cron/形状/编排
     // 各项位置检查都是在 placeholder 处被有意延期的）。
     parsed = parseFleetTemplate({ ...manifest, fleet: resolved.resolved.template });
-    if (!parsed.ok) return { ok: false, code: "params-invalid", error: `template params leave an invalid template: ${parsed.error}` };
+    if (!parsed.ok) {
+      return {
+        ok: false,
+        code: "params-invalid",
+        error: `template params leave an invalid template: ${parsed.error}`,
+        ...(parsed.exceeding ? { exceeding: parsed.exceeding } : {}),
+      };
+    }
     template = parsed.template;
   }
   return { ok: true, template };
@@ -251,6 +265,9 @@ export async function provisionFleetFromTemplate({
     // 3.1: a cross-domain cast carries the workspace in the request body, which
     // outranks the template; undefined falls back to the template declaration.
     workspace: workspace !== undefined ? workspace : (template.workspace ?? null),
+    // 团队级知库授权（us-tb-member-knowledge-role A2）：随舰队行落库，供成员
+    // 写面校验与模板导出 round-trip 使用；未声明 = null。
+    knowledgeGrants: template.knowledge?.grants ?? null,
   });
 
   const idByRef = new Map();
@@ -289,6 +306,8 @@ export async function provisionFleetFromTemplate({
       harness: harnessByRef.get(r.member.ref).value,
       // 建队期编译好的每岗 RBAC（四层交集）；模板没声明 RBAC 时不写。
       ...(rbacByRef ? { rbac: rbacByRef[r.member.ref] ?? null } : {}),
+      // 逐岗知库权限（us-tb-member-knowledge-role）：模板声明即落库，未声明 = null。
+      knowledge: r.member.knowledge ?? null,
     });
   }
 
@@ -479,6 +498,9 @@ export async function upgradeFleetFromTemplate({
     if (m.cadence) updates.cadence = { ...m.cadence, enabled: post.cadence?.enabled === true };
     if (m.parentRef) updates.parentId = idByRef.get(m.parentRef) ?? null;
     Object.assign(updates, declaredRuntimeFields(m));
+    // 逐岗知库权限（us-tb-member-knowledge-role）：模板声明了新值时覆盖；
+    // 未声明（parser 输出无该键）保留既有声明，不改写。
+    if (m.knowledge !== undefined) updates.knowledge = m.knowledge;
     // Matched posts take the harness only when this host executes it.
     const dh = landHarness(m, getHarness);
     if (dh.value) updates.harness = dh.value;
@@ -513,6 +535,7 @@ export async function upgradeFleetFromTemplate({
       concurrency: Number.isInteger(r.member.concurrency) ? r.member.concurrency : null,
       workbench: r.member.workbench ?? null,
       harness: d.value,
+      knowledge: r.member.knowledge ?? null,
     });
     added.push(r.member.ref);
   }
@@ -529,6 +552,8 @@ export async function upgradeFleetFromTemplate({
       version: version ?? null,
       memberRefs: Object.fromEntries(idByRef),
     },
+    // 新模板声明了团队知库授权才覆盖；未声明保留既有授权。
+    ...(template.knowledge !== undefined ? { knowledgeGrants: template.knowledge.grants } : {}),
   });
   await deps.reconcile(existingFleet.id);
 

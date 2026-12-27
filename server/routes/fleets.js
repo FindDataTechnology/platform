@@ -16,6 +16,7 @@ import { fetchLexUsageFor, fetchWireUsageFor } from "../../lib/board-adapters.js
 // 3b.2 / 3c.1): see lib/agent-authorization.js for the keys and defaults.
 import { auditorMayReadDeputyQueue } from "../../lib/agent-authorization.js";
 import { evaluateTeamMemberCall, revokeTeamPermission } from "../../lib/team-rbac.js";
+import { normalizeMemberKnowledge, checkMemberKnowledgeAgainstGrants } from "../../lib/team-knowledge.js";
 import {
   INTERACTION_TRACE_RETENTION_ENV,
   authorizeInteractionTraceExport,
@@ -601,6 +602,9 @@ function memberView(db, fleet, member, tasks, { now = Date.now(), resolver = res
     // 播报音色（add-room-voice-and-catalog）：本岗位声明的 `{model, voice}` 原文，
     // null = 未声明。房间侧据此把音色带进座席，无需直连岗位库。
     voice: member.voice ?? null,
+    // 逐岗知库权限（team-builder us-tb-member-knowledge-role）：岗位声明的
+    // `{audience, permissions}` 原文，null = 未声明。
+    knowledge: member.knowledge ?? null,
     // 逐岗记忆章程（enrich-fleet-template-member-config 3.2）：**读的是真正生效的
     // 那一份**——与 `catalogEntryPersona` 注入 persona 的是同一个 `memory.guidance`。
     // 未声明时报 null（前端显示「未声明章程」），MUST NOT 用包根处理策略冒充：
@@ -3207,7 +3211,11 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         if (out.code === "params-invalid") {
           return res.status(422).json({ error: out.error, code: "params-invalid", errors: out.errors ?? [] });
         }
-        return res.status(400).json({ error: out.error });
+        return res.status(400).json({
+          error: out.error,
+          ...(out.code ? { code: out.code } : {}),
+          ...(out.exceeding ? { exceeding: out.exceeding } : {}),
+        });
       }
       // Re-cast convergence (land-fleet-workspace-shared-agent-declaration): the
       // provisioner's dedup anchor answers `deduped: true` with the existing row
@@ -3313,7 +3321,11 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         if (out.code === "params-invalid") {
           return res.status(422).json({ error: out.error, code: "params-invalid", errors: out.errors ?? [] });
         }
-        return res.status(400).json({ error: out.error });
+        return res.status(400).json({
+          error: out.error,
+          ...(out.code ? { code: out.code } : {}),
+          ...(out.exceeding ? { exceeding: out.exceeding } : {}),
+        });
       }
       syncFleetPlugins(getFleetDatabase());
       res.status(200).json(out);
@@ -5779,6 +5791,27 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         }
       }
 
+      // 逐岗知库权限（us-tb-member-knowledge-role A2）：形状闸 + 不得超出团队
+      // 授权（fleet.knowledgeGrants），超出的条目逐条点名，不静默截断。
+      let knowledge = null;
+      if (req.body?.knowledge !== undefined) {
+        const checked = normalizeMemberKnowledge(req.body.knowledge, "knowledge");
+        if (!checked.ok) {
+          return res.status(400).json({ error: checked.error, code: "fleet_member_knowledge_invalid" });
+        }
+        if (checked.knowledge) {
+          const exceeds = checkMemberKnowledgeAgainstGrants(checked.knowledge, fleet?.knowledgeGrants ?? null);
+          if (!exceeds.ok) {
+            return res.status(400).json({
+              error: exceeds.error,
+              code: "team_knowledge_exceeds_team_grant",
+              exceeding: exceeds.exceeding,
+            });
+          }
+        }
+        knowledge = checked.knowledge;
+      }
+
       const member = db.createMember({
         id: memberId(),
         fleetId: fleet.id,
@@ -5796,7 +5829,9 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         packId: packId == null ? null : packId.trim(),
         concurrency: concDims.concurrency,
         workbench: concDims.workbench,
+        knowledge,
       });
+      if (knowledge !== null) invalidateMemberPatchCache?.();
       const reconcile = await runReconcile(fleet.id);
       writeMemberFleetPost(fleet, member);
       const tasks = taskIndexFor(fleet.id);
@@ -5956,7 +5991,30 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         }
       }
 
+      // 逐岗知库权限（us-tb-member-knowledge-role A2）：写面同一套闸——形状 +
+      // 不得超出团队授权；null 清空声明。超出的条目逐条点名，不静默截断。
+      if (req.body?.knowledge !== undefined) {
+        const checked = normalizeMemberKnowledge(req.body.knowledge, "knowledge");
+        if (!checked.ok) {
+          return res.status(400).json({ error: checked.error, code: "fleet_member_knowledge_invalid" });
+        }
+        if (checked.knowledge) {
+          const exceeds = checkMemberKnowledgeAgainstGrants(checked.knowledge, fleet?.knowledgeGrants ?? null, {
+            memberRef: member.ref ?? member.id,
+          });
+          if (!exceeds.ok) {
+            return res.status(400).json({
+              error: exceeds.error,
+              code: "team_knowledge_exceeds_team_grant",
+              exceeding: exceeds.exceeding,
+            });
+          }
+        }
+        updates.knowledge = checked.knowledge;
+      }
+
       const updated = db.updateMember(member.id, updates);
+      if (Object.hasOwn(updates, "knowledge")) invalidateMemberPatchCache?.();
       const reconcile = await runReconcile(fleet.id);
       recordBuildSnapshot(fleet.id, "change");
       const tasks = taskIndexFor(fleet.id);
