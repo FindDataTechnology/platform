@@ -26,6 +26,23 @@ const REPO_ROOT = path.resolve(HERE, "..");
 const CLI = path.join(REPO_ROOT, "facet/cli/facet.js");
 const T0 = Date.parse("2026-12-25T00:00:00.000Z");
 const MIN = 60_000;
+const CLEAN_ENV_KEYS = [
+  "FACET_WORK_ACP_SPEC",
+  "FACET_ACP_BIN",
+  "FACET_WORK_SPACE",
+  "FACET_HARNESS_CONFIG",
+  "FACET_WORK_TICK_MS",
+  "FACET_PACKS_DIR",
+  "FACET_WORK_STORE_URL",
+  "FACET_WORK_STORE_BACKEND",
+  "FACET_WORK_PROJECTS",
+];
+
+function cleanEnv() {
+  const env = { ...process.env };
+  for (const key of CLEAN_ENV_KEYS) delete env[key];
+  return env;
+}
 
 const MANIFEST = {
   id: "demo-pack",
@@ -91,42 +108,43 @@ test("declare rejects a tampered or malformed capabilitySet snapshot", () => {
   assert.equal(engine.list().length, 0, "nothing was declared");
 });
 
-test("settlement copies the snapshot ref into the evidence and ledger rows", async () => {
+test("tick settlement writes the snapshot ref into evidence and ledger only for cards that carry a snapshot", async () => {
   const store = createWorkStore({ backend: "memory" });
-  const engine = createWorkEngine({ store, holder: "A", executors: [okExecutor()] });
+  const calls = [];
+  const executor = {
+    name: "deterministic",
+    kind: "tool",
+    capabilities: [],
+    async execute(task) {
+      calls.push(task.id);
+      return { success: true, output: "done", facts: {}, usage: { provider: "p", model: "m", tokensIn: 1, tokensOut: 1, costUsd: 0.01 } };
+    },
+  };
+  const engine = createWorkEngine({ store, holder: "A", executors: [executor] });
   const set = snapshotFor("来了一个新需求并派任务");
   engine.declare(card("with-set", { capabilitySet: set }), { now: T0 });
+  engine.declare(card("plain"), { now: T0 });
   const result = await engine.tick(T0 + MIN);
-  assert.equal(result.settled[0].state, "committed");
+  assert.equal(result.settled.length, 2);
+  assert.deepEqual(result.settled.map((s) => s.state), ["committed", "committed"]);
+  assert.deepEqual([...calls].sort(), ["plain", "with-set"], "both cards were completed by the same deterministic executor");
 
   const expectedRef = {
     digest: set.digest,
     goal: set.goal,
     role: null,
-    selected: [...set.selected.map((s) => s.id)].sort(),
+    selected: set.selected.map((s) => s.id),
   };
-  const evidence = store.listRecords("evidence", { taskId: "with-set" });
-  assert.equal(evidence.length, 1);
-  assert.equal(evidence[0].capabilitySet.digest, expectedRef.digest);
-  assert.equal(evidence[0].capabilitySet.goal, expectedRef.goal);
-  assert.equal(evidence[0].capabilitySet.role, null);
-  assert.deepEqual([...evidence[0].capabilitySet.selected].sort(), expectedRef.selected);
+  for (const kind of ["evidence", "ledger"]) {
+    const withSet = store.listRecords(kind, { taskId: "with-set" });
+    assert.equal(withSet.length, 1);
+    assert.deepEqual(Object.keys(withSet[0].capabilitySet).sort(), ["digest", "goal", "role", "selected"]);
+    assert.deepEqual(withSet[0].capabilitySet, expectedRef);
 
-  const ledger = store.listRecords("ledger", { taskId: "with-set" });
-  assert.equal(ledger.length, 1);
-  assert.deepEqual(ledger[0].capabilitySet, evidence[0].capabilitySet);
-});
-
-test("cards without a capabilitySet keep records without the field (no new null columns)", async () => {
-  const store = createWorkStore({ backend: "memory" });
-  const engine = createWorkEngine({ store, holder: "A", executors: [okExecutor()] });
-  engine.declare(card("plain"), { now: T0 });
-  const result = await engine.tick(T0 + MIN);
-  assert.equal(result.settled[0].state, "committed");
-  const evidence = store.listRecords("evidence", { taskId: "plain" });
-  const ledger = store.listRecords("ledger", { taskId: "plain" });
-  assert.equal(Object.hasOwn(evidence[0], "capabilitySet"), false);
-  assert.equal(Object.hasOwn(ledger[0], "capabilitySet"), false);
+    const plain = store.listRecords(kind, { taskId: "plain" });
+    assert.equal(plain.length, 1);
+    assert.equal(Object.hasOwn(plain[0], "capabilitySet"), false, `${kind} for a card without a snapshot must omit capabilitySet`);
+  }
 });
 
 test("facet work declare/show: the snapshot is visible on the task through the CLI", () => {
@@ -134,19 +152,50 @@ test("facet work declare/show: the snapshot is visible on the task through the C
   const set = snapshotFor("来了一个新需求");
   const cardFile = path.join(root, "card.json");
   fs.writeFileSync(cardFile, JSON.stringify({ ...card("cli-set", { capabilitySet: set }), cadence: { at: new Date(T0 + MIN).toISOString() } }));
-  const env = { ...process.env };
-  for (const key of ["FACET_WORK_ACP_SPEC", "FACET_ACP_BIN", "FACET_WORK_SPACE", "FACET_HARNESS_CONFIG", "FACET_WORK_TICK_MS"]) delete env[key];
-
   const run = (args) =>
-    spawnSync(process.execPath, [CLI, "work", ...args], { cwd: root, env, encoding: "utf8", timeout: 60_000 });
+    spawnSync(process.execPath, [CLI, "work", ...args], { cwd: root, env: cleanEnv(), encoding: "utf8", timeout: 60_000 });
   const declare = run(["declare", "--root", root, "--card", cardFile, "--now", new Date(T0).toISOString()]);
   assert.equal(declare.status, 0, declare.stderr);
   const declared = JSON.parse(declare.stdout.trim().split("\n").pop());
   assert.equal(declared.task.card.capabilitySet.digest, set.digest);
+  assert.equal(declared.task.state, "pending");
 
   const show = run(["show", "cli-set", "--root", root, "--now", new Date(T0).toISOString()]);
   assert.equal(show.status, 0, show.stderr);
   const shown = JSON.parse(show.stdout.trim().split("\n").pop());
+  assert.equal(shown.task.state, "pending");
   assert.equal(shown.task.card.capabilitySet.digest, set.digest);
   assert.deepEqual(shown.task.card.capabilitySet.selected.map((s) => s.id), ["demo-pack:alpha"]);
+});
+
+test("facet work declare rejects tampered or wrong-schema snapshots with INVALID_CARD and stores no task", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "facet-work-capset-bad-"));
+  const set = snapshotFor("来了一个新需求");
+  const tampered = {
+    ...set,
+    selected: set.selected.map((s) => ({ ...s, summary: `${s.summary} (tampered)` })),
+  };
+  const wrongSchema = { ...set, schema: "capability-set/0" };
+  const env = cleanEnv();
+  const run = (args) =>
+    spawnSync(process.execPath, [CLI, "work", ...args], { cwd: root, env, encoding: "utf8", timeout: 60_000 });
+
+  for (const [id, snapshot, pattern] of [
+    ["bad-digest", tampered, /digest does not match/],
+    ["bad-schema", wrongSchema, /schema/],
+  ]) {
+    const cardFile = path.join(root, `${id}.json`);
+    fs.writeFileSync(cardFile, JSON.stringify(card(id, { capabilitySet: snapshot })));
+    const res = run(["declare", "--root", root, "--card", cardFile, "--now", new Date(T0).toISOString()]);
+    assert.notEqual(res.status, 0, `declare must fail for ${id}`);
+    const err = JSON.parse(res.stderr.trim().split("\n").pop());
+    assert.equal(err.ok, false);
+    assert.equal(err.error.code, "INVALID_CARD");
+    assert.match(err.error.message, pattern);
+  }
+
+  const list = run(["list", "--root", root, "--json"]);
+  assert.equal(list.status, 0, list.stderr);
+  const listed = JSON.parse(list.stdout.trim().split("\n").pop());
+  assert.equal(listed.tasks.length, 0, "rejected cards must not be stored");
 });
