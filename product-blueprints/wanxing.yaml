@@ -13,7 +13,7 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 25
+version: 26
 updated: 2026-12-27
 
 vision: >-
@@ -365,6 +365,9 @@ user_stories:
         given: 一笔调用被标记争议
         when: 查看该调用的记录
         then: 争议状态可见且记录不被删除，结算侧同步冻结该项
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
 
   - id: us-wx-admission-budget
     title: 预算与准入：谁能被调、花多少有硬护栏
@@ -2119,3 +2122,12 @@ history:
     note: >-
       首版：按 domains.json wanxing（:3393-3700）与 solves[0] 2026-11-27 实测起草
       3 故事 5 场景；目录与计量面有回执标 ready，部署驻留无带日期回执标 draft。
+  - version: 26
+    date: 2026-12-27
+    note: >-
+      补 us-wx-billing-dispute 的 links.changes：挂回载体 change wanxing-ai-native-cloud-infra
+      （Runtime Plane v5 的结算记录与调用争议由该 change tasks 4.9–4.10 实现并生产实证：
+      fd-wanxing 13a6f98；GET settlements/:settlementId 列出构成结算的原始调用且
+      reconciliation.matches_amount=true；调用标记争议后记录保留、结算同步冻结
+      payable_usd=amount_usd-disputed_usd）。纯关系补登，故事正文、status=ready 与验收场景不变；
+      补后实时缺口扫描不再把该故事判为无载体缺口。
