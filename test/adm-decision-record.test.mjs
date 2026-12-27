@@ -124,9 +124,11 @@ test("facet work declare --goal: writes one verified adm-decision/1; replay dedu
   const cardFile = path.join(root, "card.json");
   fs.writeFileSync(cardFile, JSON.stringify(card("adm-cli-1")));
   const env = { ...process.env, FACET_WORK_STORE_BACKEND: "sqlite" };
-  for (const key of ["FACET_WORK_ACP_SPEC", "FACET_ACP_BIN", "FACET_WORK_SPACE", "FACET_HARNESS_CONFIG", "FACET_WORK_TICK_MS", ADM_ENV_KEY]) {
-    delete env[key];
-  }
+  for (const key of [
+    "FACET_WORK_ACP_SPEC", "FACET_ACP_BIN", "FACET_WORK_SPACE", "FACET_HARNESS_CONFIG",
+    "FACET_WORK_TICK_MS", "FACET_WORK_STORE_URL", "FACET_PACKS_DIR", "FACET_WORK_PROJECTS",
+    "FACET_ROOT", ADM_ENV_KEY,
+  ]) delete env[key];
   const run = (args, extraEnv = {}) =>
     spawnSync(process.execPath, [CLI, "work", ...args], {
       cwd: root,
@@ -180,7 +182,11 @@ test("FACET_ADM=shadow: records mode=shadow + scorer_unavailable fallback, snaps
   const cardFile = path.join(root, "card.json");
   fs.writeFileSync(cardFile, JSON.stringify(card("adm-cli-shadow")));
   const env = { ...process.env, FACET_WORK_STORE_BACKEND: "sqlite" };
-  for (const key of ["FACET_WORK_ACP_SPEC", "FACET_ACP_BIN", "FACET_WORK_SPACE", "FACET_HARNESS_CONFIG", "FACET_WORK_TICK_MS", ADM_ENV_KEY]) {
+  for (const key of [
+    "FACET_WORK_ACP_SPEC", "FACET_ACP_BIN", "FACET_WORK_SPACE", "FACET_HARNESS_CONFIG",
+    "FACET_WORK_TICK_MS", "FACET_WORK_STORE_URL", "FACET_PACKS_DIR", "FACET_WORK_PROJECTS",
+    "FACET_ROOT", ADM_ENV_KEY,
+  ]) {
     delete env[key];
   }
   const run = (extraEnv) =>

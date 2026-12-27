@@ -4,7 +4,7 @@
 # 默认关闭。注册状态：domain 名 ability-decision-model 为本蓝图私有 key；
 # 不在 web/public/domains.json 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 1
+version: 2
 updated: 2026-12-28
 
 vision: >-
@@ -68,6 +68,8 @@ user_stories:
     roles: [r-operator]
     domains:
       - facet
+    links:
+      changes: [facet-adm-decision-dataset-evidence]
     acceptance:
       - id: ac-adm-decision-record
         given: 一张通过 facet work declare --goal … --role … 自动装配了 capabilitySet 的 run card
@@ -143,6 +145,13 @@ user_stories:
         then: 被强停为 over_budget 并发告警；结束后 actual vs estimate 写回对账，偏差 >20% 产出 estimate 修订草稿
 
 history:
+  - version: 2
+    date: 2026-12-28
+    note: >-
+      us-adm-decision-dataset 挂 facet-adm-decision-dataset-evidence：2 条场景判据
+      （ac-adm-decision-record 真实 declare 写 adm-decision/1 + 幂等 + registryDigestOf 敏感性；
+      ac-adm-dataset-manifest 真实 adm dataset build --since 产出 adm-dataset/1 + 坏样本剔除计数 +
+      G1–G4 非零退出不出包）；status 保持 draft，不手改 verified。
   - version: 1
     date: 2026-12-28
     note: 首版提案：ADM 作为 facet-capability-assembly 的下一步；5 条故事（决策数据集 / 影子打分 / 适配器注册表 / 增量重训 / 资源计划审批）。

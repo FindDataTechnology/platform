@@ -90,6 +90,10 @@ test("buildAdmDecisionRecord: decisionId is idempotent on taskId + snapshot + re
   assert.deepEqual(a.decision.selectedIds, ["demo-pack:alpha"]);
   assert.equal(a.snapshot.digest, snapshot.digest);
   assert.equal(a.registry.digest, registry.digest);
+  // Blueprint acceptance names registry.registryDigest / decision.snapshotDigest;
+  // both aliases mirror the canonical digests and are tamper-checked.
+  assert.equal(a.registry.registryDigest, registry.digest);
+  assert.equal(a.decision.snapshotDigest, snapshot.digest);
   const changed = buildAdmDecisionRecord({ taskId: "t2", snapshot, registry });
   assert.equal(validateAdmDecisionRecord(a).ok, true);
   assert.notEqual(changed.decisionId, a.decisionId);
@@ -114,6 +118,10 @@ test("validateAdmDecisionRecord: passes valid record, catches tampering + malfor
   assert.equal(validateAdmDecisionRecord(badMode).ok, false);
   const badFallback = { ...rec, fallback: { reason: "made_up" } };
   assert.equal(validateAdmDecisionRecord(badFallback).ok, false);
+  const badAlias = { ...rec, decision: { ...rec.decision, snapshotDigest: "sha256:" + "0".repeat(64) } };
+  assert.equal(validateAdmDecisionRecord(badAlias).ok, false);
+  const badRegistryAlias = { ...rec, registry: { ...rec.registry, registryDigest: "sha256:" + "0".repeat(64) } };
+  assert.equal(validateAdmDecisionRecord(badRegistryAlias).ok, false);
 });
 
 test("work-store: accepts kind=decision and lists records by task", () => {
