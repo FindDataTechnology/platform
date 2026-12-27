@@ -67,7 +67,10 @@ for (const root of ROOTS) {
     // collecting 31 dead lanes brought 116 findings, all `--db /Users/.../tide.db`
     // reproduce lines inside notes/). Prose evidence records what ran here; the
     // shipped-source rule still applies everywhere else under changes/.
-    if (/^openspec\/changes\/[^/]+\/notes\//.test(file)) continue;
+    // receipts/ are machine-generated evidence the same way (12-28: pkt-059
+    // agent-device receipt contains workbench paths and otherwise blocks every
+    // pre-push gate run repo-wide).
+    if (/^openspec\/changes\/[^/]+\/(notes|receipts)\//.test(file)) continue;
     // Skip this gate itself (its patterns and docs name the literals).
     if (file === "scripts/check-no-workspace-absolute.mjs") continue;
     let text;
