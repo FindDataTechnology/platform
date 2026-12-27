@@ -29,6 +29,19 @@
 //       active pointer. A failing gate records status=candidate and leaves the
 //       active pointer untouched.
 //
+//   facet adm adapter promote --id <adapterId> --stage <shadow|canary|active>
+//          [--root <dir>] [--packs-dir <dir>] [--registry-digest <digest>]
+//          [--now <iso|ms>] [--by <actor>] [--json]
+//       Advance a gate-passed adapter one stage at a time along
+//       candidate → shadow → canary → active and append an audit entry. The
+//       active transition moves the active pointer and requires the adapter's
+//       training registryDigest coverage to include the current registry.
+//
+//   facet adm adapter rollback [--root <dir>] [--id <adapterId>|--to <id>]
+//          [--now <iso|ms>] [--by <actor>] [--json]
+//       Point the active pointer back to the previous adapter; both adapter
+//       records are retained and an audit entry is appended.
+//
 //   facet adm mode
 //       Show the effective FACET_ADM mode (off | shadow | canary:<pct> | enforce).
 //
@@ -43,6 +56,10 @@ import { admModeFromEnv, ADM_ENV_KEY } from "../../lib/capability-assembly-servi
 import {
   runAdmRegistryDiff,
   registerRetrainedAdapter,
+  promoteAdapter,
+  rollbackAdapter,
+  readActiveAdapterPointer,
+  readRegistryState,
   resolveRegistryStateFile,
   ADM_DEFAULT_DROP_THRESHOLD,
   ADM_DEFAULT_REPLAY_RATIO,
@@ -52,6 +69,8 @@ import {
   ADM_DEFAULT_KL_TEMPERATURE,
 } from "../../lib/adm-registry-smoke.js";
 import { resolveWorkRoot, resolveWorkSpace } from "./work-session.mjs";
+import { catalogFromPacksDir } from "../../lib/capability-catalog.js";
+import { registryDigestOf } from "../../packages/facet-kernel/src/capability-assembly.js";
 
 /** Default packs directory: deps.packsDir > FACET_PACKS_DIR > repo packs/ > dist/guides. */
 function defaultAdmPacksDir({ env = process.env, deps = {} } = {}) {
@@ -65,7 +84,7 @@ function defaultAdmPacksDir({ env = process.env, deps = {} } = {}) {
 }
 
 export const ADM_USAGE = [
-  "usage: facet adm <dataset build|registry diff|adapter register|mode> [options]",
+  "usage: facet adm <dataset build|registry diff|adapter register|adapter promote|adapter rollback|mode> [options]",
   "",
   "  dataset build [--root <dir>] [--space <name>]",
   "                [--store postgres://user@host:5432/db]",
@@ -87,6 +106,15 @@ export const ADM_USAGE = [
   "                records a retrained adapter (parentAdapterId + training",
   "                window) and applies the eval gate; active pointer only moves",
   "                after the gate passes",
+  "  adapter promote --id <adapterId> --stage <shadow|canary|active>",
+  "                [--root <dir>] [--packs-dir <dir>] [--registry-digest <d>]",
+  "                [--now <iso|ms>] [--by <actor>] [--json]",
+  "                advances a gate-passed adapter candidate→shadow→canary→active",
+  "                with audit; active requires matching training registryDigest",
+  "  adapter rollback [--root <dir>] [--id <id>|--to <id>]",
+  "                [--now <iso|ms>] [--by <actor>] [--json]",
+  "                points active pointer back to the previous adapter; keeps",
+  "                both adapter records and writes audit",
   "  mode          show effective FACET_ADM mode (default off)",
   "",
   `environment: ${ADM_ENV_KEY}=off|shadow|canary:<0-100>|enforce`,
@@ -406,6 +434,120 @@ function cmdAdapterRegister({ flags, deps = {} }) {
   return 0;
 }
 
+function currentRegistryDigestsForPromote({ flags, deps = {}, env, root }) {
+  const explicitDigest = strFlag(flags, "registry-digest");
+  if (explicitDigest) return { digests: [explicitDigest.trim()], packsDir: null };
+  const packsFlag = strFlag(flags, "packs-dir");
+  const packsDir = packsFlag ? path.resolve(packsFlag) : defaultAdmPacksDir({ env, deps });
+  const digests = [];
+  if (packsDir) {
+    const catalog = catalogFromPacksDir(packsDir);
+    if (!Array.isArray(catalog.atoms) || catalog.atoms.length === 0) {
+      throw Object.assign(new Error(`capability catalog is empty (packsDir=${packsDir})`), { code: "ADM_REGISTRY_EMPTY" });
+    }
+    digests.push(registryDigestOf(catalog.atoms).digest);
+  }
+  if (!packsFlag) {
+    const state = readRegistryState({ root, env, home: deps.home });
+    if (typeof state?.registryDigest === "string" && state.registryDigest.trim()) {
+      digests.push(state.registryDigest.trim());
+    }
+  }
+  return { digests: [...new Set(digests)], packsDir: packsDir ?? null };
+}
+
+function cmdAdapterPromote({ flags, deps = {} }) {
+  const env = deps.env ?? process.env;
+  const adapterId = strFlag(flags, "id");
+  if (!adapterId) throw usageError("adapter promote needs --id <adapterId>");
+  const stage = strFlag(flags, "stage");
+  if (!stage) throw usageError("adapter promote needs --stage <shadow|canary|active>");
+  if (!["shadow", "canary", "active"].includes(stage)) {
+    throw usageError(`--stage must be shadow|canary|active (got '${stage}')`);
+  }
+  const root = resolveWorkRoot({ root: strFlag(flags, "root"), env, home: deps.home });
+  let digests = [];
+  let packsDir = null;
+  if (stage === "active") {
+    const resolved = currentRegistryDigestsForPromote({ flags, deps, env, root });
+    digests = resolved.digests;
+    packsDir = resolved.packsDir;
+  }
+  const result = promoteAdapter({
+    root,
+    env,
+    home: deps.home,
+    adapterId,
+    stage,
+    currentRegistryDigests: digests,
+    now: resolveNowFlag(flags, deps),
+    actor: strFlag(flags, "by") ?? strFlag(flags, "actor") ?? null,
+  });
+  out(deps)(JSON.stringify({
+    ok: true,
+    root,
+    adapterId: result.adapterId,
+    stage: result.toStage,
+    fromStage: result.fromStage,
+    toStage: result.toStage,
+    transitioned: result.transitioned,
+    activated: result.activated,
+    unchanged: result.unchanged,
+    status: result.adapter.status,
+    activeAdapterId: result.activePointer?.activeAdapterId ?? null,
+    previousActiveAdapterId: result.activePointer?.previousActiveAdapterId ?? null,
+    adapter: result.adapter,
+    adapterFile: result.adapterFile,
+    activePointerFile: result.activePointerFile,
+    auditFile: result.auditFile,
+    auditEntry: result.auditEntry,
+    currentRegistryDigests: result.currentRegistryDigests ?? (stage === "active" ? digests : null),
+    packsDir,
+  }));
+  return 0;
+}
+
+function cmdAdapterRollback({ flags, deps = {} }) {
+  const env = deps.env ?? process.env;
+  const root = resolveWorkRoot({ root: strFlag(flags, "root"), env, home: deps.home });
+  const idFlag = strFlag(flags, "id");
+  const toFlag = strFlag(flags, "to");
+  let targetAdapterId = toFlag ?? null;
+  if (!targetAdapterId && idFlag) {
+    const pointer = readActiveAdapterPointer({ root, env, home: deps.home });
+    // rollback --id <currentActive> behaves like plain rollback (restores
+    // previousActiveAdapterId); --id <oldAdapter> restores that adapter.
+    targetAdapterId = pointer?.activeAdapterId === idFlag ? null : idFlag;
+  }
+  const result = rollbackAdapter({
+    root,
+    env,
+    home: deps.home,
+    targetAdapterId,
+    now: resolveNowFlag(flags, deps),
+    actor: strFlag(flags, "by") ?? strFlag(flags, "actor") ?? null,
+  });
+  out(deps)(JSON.stringify({
+    ok: true,
+    root,
+    adapterId: result.restoredAdapterId,
+    rolledBackAdapterId: result.rolledBackAdapterId,
+    restoredAdapterId: result.restoredAdapterId,
+    activeAdapterId: result.activeAdapterId,
+    previousActiveAdapterId: result.activePointer?.previousActiveAdapterId ?? null,
+    status: result.rolledBackAdapter.status,
+    activePointer: result.activePointer,
+    rolledBackAdapter: result.rolledBackAdapter,
+    restoredAdapter: result.restoredAdapter,
+    activePointerFile: result.activePointerFile,
+    rolledBackAdapterFile: result.rolledBackAdapterFile,
+    restoredAdapterFile: result.restoredAdapterFile,
+    auditFile: result.auditFile,
+    auditEntry: result.auditEntry,
+  }));
+  return 0;
+}
+
 export async function admMain(argv = [], deps = {}) {
   const { flags, positional } = parseArgs(Array.isArray(argv) ? argv : []);
   const sub = positional[0] ?? "help";
@@ -428,7 +570,9 @@ export async function admMain(argv = [], deps = {}) {
     if (sub === "adapter") {
       const action = positional[1] ?? "help";
       if (action === "register") return cmdAdapterRegister({ flags, deps });
-      throw usageError(`unknown adm adapter action '${action}' (expected register)`);
+      if (action === "promote") return cmdAdapterPromote({ flags, deps });
+      if (action === "rollback") return cmdAdapterRollback({ flags, deps });
+      throw usageError(`unknown adm adapter action '${action}' (expected register|promote|rollback)`);
     }
     throw Object.assign(new Error(`unknown adm subcommand '${sub}'`), { code: "UNKNOWN_COMMAND", exitCode: 2 });
   } catch (err) {
