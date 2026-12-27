@@ -1,0 +1,7 @@
+# 故事场景证据声明：us-rbac-edu-lti-enforce.A1
+scenarios:
+  - story: us-rbac-edu-lti-enforce
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/rbac-edu-lti-enforce.test.mjs && node scripts/rbac-onboarding.mjs check --service edu-lti
+    expect: "pass"

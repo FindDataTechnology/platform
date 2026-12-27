@@ -41,8 +41,8 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 40
-updated: 2026-12-27
+version: 41
+updated: 2026-12-28
 
 vision: >-
   每个 agent 与 agent 团队都带着一份可判、可收窄、可撤销、可审计的授权运行：
@@ -644,6 +644,9 @@ user_stories:
     status: ready
     roles: [r-owner, r-builder, r-agent]
     domains: [yizuo-platform, facet]
+    links:
+      changes:
+        - agent-rbac-edu-lti-enforce
     acceptance:
       - id: A1
         given: 真实 fd-industry-data edu_assembly.lti.app（8142）与 rbac-proxy 3211
@@ -989,3 +992,6 @@ history:
   - version: 40
     date: 2026-12-27
     note: "补齐四条 RBAC 业务接入故事证据载体（Goal Loop 自迭代）：新增 change agent-rbac-business-evidence，为 us-rbac-business-api / us-rbac-business-roles-all-domains / us-rbac-crud-generation / us-rbac-erp-business-roles 登记 links.changes，acceptance.yaml 用 command-succeeds 绑定 test/rbac-business-api.test.mjs（3/3）、test/rbac-business-roles.test.mjs（3/3，22 份清单）、test/rbac-crud-gen.test.mjs（2/2）与 test/rbac-local-stack.test.mjs + rbac-onboarding check --service erp（5/5，actions=154 roles=7 scan=154/154）；清单口径由旧 21 份/18 服务更新为当前 22 份/20 服务，verifyErpRoles 六项契约锁进测试；归档后 Goal Loop storyGaps 228→224。"
+  - version: 41
+    date: 2026-12-28
+    note: "补齐 us-rbac-edu-lti-enforce 故事证据载体（Goal Loop 自迭代）：新增 change agent-rbac-edu-lti-enforce，蓝图故事登记 links.changes（status 保持 ready），acceptance.yaml 用 command-succeeds 绑定 node --test test/rbac-edu-lti-enforce.test.mjs && node scripts/rbac-onboarding.mjs check --service edu-lti；真实上游 fd-industry-data edu_assembly.lti.app（8142）+ 独立 Facet（3176）+ rbac-proxy（3211）复跑 scripts/rbac-edu-lti-acceptance.mjs 输出 EDU_LTI_ENFORCE_ACCEPTANCE 11/11 passed（7 条核心策略落库、shadow→enforce、viewer GET 307、viewer POST 403 不触达上游、operator POST 放行上游 422 缺 id_token、无凭证 401、撤销即拒恢复即放行；真实 IdP 登录闭环仍因缺 JWKS 标 BLOCKED(needs-environment)）；归档后 Goal Loop 不再重复生成该故事缺口。"
