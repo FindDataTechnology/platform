@@ -125,6 +125,9 @@ async function main() {
   const policyIds = [];
   let agentToken = "";
   let serviceToken = "";
+  // A1 严格身份模式裁决面：用一次性主体（无任何策略）验证 default-deny 与审计 row。
+  const probeId = `rbac-probe-${process.pid}-${randomUUID().slice(0, 8)}`;
+  let probeToken = "";
   try {
     await waitHealth(base, child, () => log);
 
@@ -206,6 +209,26 @@ async function main() {
       return `reasonCode=${r.body.reasonCode}`;
     });
 
+    await check("合法短票 authorize 未授权资源返回 200 default-deny", async () => {
+      const signed = await jsonFetch(base, "/api/rbac/identity/sign", {
+        method: "POST",
+        headers: { "x-rbac-issuer-token": ISSUER_TOKEN },
+        body: { principal: { kind: "agent", id: probeId }, ttlSec: 60 },
+      });
+      assert(signed.status === 200, `probe sign status=${signed.status} body=${signed.text.slice(0, 200)}`);
+      probeToken = signed.body.token;
+      const r = await jsonFetch(base, "/api/rbac/authorize", {
+        method: "POST",
+        headers: { "x-rbac-identity": probeToken },
+        body: { action: "read", resource: "api:prod-rbac-probe/read" },
+      });
+      assert(r.status === 200, `status=${r.status} body=${r.text.slice(0, 200)}`);
+      assert(r.body.decision === false, `decision=${r.body.decision}`);
+      assert(r.body.verdict === "default-deny", `verdict=${r.body.verdict}`);
+      assert(r.body.principal?.id === probeId, `principal=${JSON.stringify(r.body.principal)}`);
+      return `status=200 decision=false verdict=${r.body.verdict}`;
+    });
+
     let readPolicyId = "";
     await check("合法短票命中 allow 策略（authorize decision=true）", async () => {
       readPolicyId = `entry-check-read-${process.pid}-${randomUUID().slice(0, 8)}`;
@@ -245,6 +268,20 @@ async function main() {
       return `status=401 reasonCode=${r.body.reasonCode}`;
     });
 
+    await check("合法短票写路由 default-deny 返回 403 RBAC_DENIED", async () => {
+      const r = await jsonFetch(base, "/api/mypacks", {
+        method: "POST",
+        headers: { "x-rbac-identity": probeToken },
+        body: {},
+      });
+      assert(r.status === 403, `status=${r.status} body=${r.text.slice(0, 200)}`);
+      assert(r.body.code === "RBAC_DENIED", `code=${r.body.code}`);
+      assert(r.body.verdict === "default-deny", `verdict=${r.body.verdict}`);
+      assert(r.body.resource === "/api/mypacks", `resource=${r.body.resource}`);
+      assert(r.body.action === "create", `action=${r.body.action}`);
+      return `status=403 code=RBAC_DENIED resource=/api/mypacks action=create`;
+    });
+
     await check("写路由中间件接受合法短票（命中 allow 后触达 handler）", async () => {
       const id = `entry-check-mypacks-${process.pid}-${randomUUID().slice(0, 8)}`;
       const created = await jsonFetch(base, "/api/rbac/policies", {
@@ -279,6 +316,29 @@ async function main() {
       assert(signed.action === "call", `action=${signed.action}`);
       assert(String(signed.reason || "").startsWith("entry-issuer:"), `reason=${signed.reason}`);
       return `decisions=${rows.length} reason=${signed.reason}`;
+    });
+
+    await check("default-deny 裁决与签票审计落 rbac_decisions 三类 row", async () => {
+      let rows = [];
+      let want = null;
+      for (let i = 0; i < 20; i++) {
+        const r = await jsonFetch(base, `/api/rbac/decisions?principal=${encodeURIComponent(probeId)}&limit=50`);
+        assert(r.status === 200, `status=${r.status} body=${r.text.slice(0, 200)}`);
+        rows = r.body.decisions || [];
+        const signed = rows.find((d) => d.channel === "rbac-entry-issuer" && d.resource === "identity:rbac" && d.action === "call");
+        const probe = rows.find((d) => d.resource === "api:prod-rbac-probe/read" && d.action === "read");
+        const mypacks = rows.find((d) => d.channel === "facet-api" && d.resource === "/api/mypacks" && d.action === "create");
+        if (signed && probe && mypacks) {
+          want = { signed, probe, mypacks };
+          break;
+        }
+        await sleep(200);
+      }
+      assert(want, `rbac_decisions 缺 default-deny/签票审计 row：${JSON.stringify(rows.slice(0, 6))}`);
+      assert(want.signed.verdict === "allow" && want.signed.decision === true, `identity:rbac=${want.signed.verdict}/${want.signed.decision}`);
+      assert(want.probe.verdict === "default-deny" && want.probe.decision === false, `api:prod-rbac-probe/read=${want.probe.verdict}/${want.probe.decision}`);
+      assert(want.mypacks.verdict === "default-deny" && want.mypacks.decision === false, `/api/mypacks=${want.mypacks.verdict}/${want.mypacks.decision}`);
+      return `identity:rbac allow / api:prod-rbac-probe/read default-deny / /api/mypacks create default-deny (${rows.length} rows)`;
     });
 
     await check("人类会话在严格模式下继续可读策略/设置", async () => {
