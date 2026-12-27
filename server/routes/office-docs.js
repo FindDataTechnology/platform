@@ -16,6 +16,15 @@ import { modelToWorkbook } from "../../lib/office-sheet-xlsx.js";
 
 const KINDS = new Set(["sheet", "doc", "deck"]);
 
+/** 错误回传：校验失败时带上断链位置与完整错误清单，前端/调用方不用猜。 */
+function errorPayload(e, fallback) {
+  const body = { error: (e && e.message) || fallback };
+  if (e && e.code) body.code = e.code;
+  if (e && e.location) body.location = e.location;
+  if (e && Array.isArray(e.errors)) body.errors = e.errors;
+  return body;
+}
+
 export function registerOfficeDocRoutes(ctx) {
   const { app } = ctx;
   const docs = createOfficeDocs({});
@@ -36,7 +45,7 @@ export function registerOfficeDocRoutes(ctx) {
       const doc = docs.save({ kind, title: String(req.body?.title || "未命名"), model });
       res.status(201).json({ document: { id: doc.id, kind: doc.kind, title: doc.title, rev: doc.rev } });
     } catch (e) {
-      res.status(400).json({ error: (e && e.message) || "创建失败" });
+      res.status(400).json(errorPayload(e, "创建失败"));
     }
   });
 
@@ -55,7 +64,7 @@ export function registerOfficeDocRoutes(ctx) {
       const saved = docs.save({ id: doc.id, kind: model.kind, title: doc.title, model });
       res.json({ rev: saved.rev, summary });
     } catch (e) {
-      res.status(400).json({ error: (e && e.message) || "操作失败" });
+      res.status(400).json(errorPayload(e, "操作失败"));
     }
   });
 
@@ -68,7 +77,7 @@ export function registerOfficeDocRoutes(ctx) {
       const saved = docs.save({ id: doc.id, kind: doc.kind, title: doc.title, model });
       res.json({ rev: saved.rev });
     } catch (e) {
-      res.status(400).json({ error: (e && e.message) || "写入失败" });
+      res.status(400).json(errorPayload(e, "写入失败"));
     }
   });
 
@@ -79,7 +88,7 @@ export function registerOfficeDocRoutes(ctx) {
       res.status(201).json({ proposal: { id: p.id, summary: p.summary, stale: p.stale, previewModel: p.previewModel } });
     } catch (e) {
       const code = e && e.code;
-      res.status(code === "NO_DOC" ? 404 : 400).json({ error: (e && e.message) || "提案失败" });
+      res.status(code === "NO_DOC" ? 404 : 400).json(errorPayload(e, "提案失败"));
     }
   });
 
@@ -101,7 +110,7 @@ export function registerOfficeDocRoutes(ctx) {
     } catch (e) {
       const code = e && e.code;
       res.status(code === "NO_PROPOSAL" || code === "NO_DOC" ? 404 : code === "CONFLICT" ? 409 : 400)
-        .json({ error: (e && e.message) || "审批失败" });
+        .json(errorPayload(e, "审批失败"));
     }
   });
 
@@ -131,6 +140,7 @@ export function registerOfficeDocRoutes(ctx) {
       if (/Cannot find (module|package)/i.test(msg)) {
         return res.status(501).json({ error: `导出依赖未安装：${msg}`, code: "EXPORT_DEPS_MISSING" });
       }
+      if (e && e.code === "BAD_MODEL") return res.status(400).json(errorPayload(e, "导出失败"));
       res.status(500).json({ error: msg });
     }
   });
