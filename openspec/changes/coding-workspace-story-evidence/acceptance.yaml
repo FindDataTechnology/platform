@@ -1,0 +1,12 @@
+# coding-workspace ready 故事场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-cw-artifacts-persist
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-coding-workspace-stories.mjs --story us-cw-artifacts-persist --scenario A1
+    expect: "pass"
+  - story: us-cw-artifacts-persist
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-coding-workspace-stories.mjs --story us-cw-artifacts-persist --scenario A2
+    expect: "pass"
