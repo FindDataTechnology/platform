@@ -338,3 +338,51 @@ test("facet sprint auto-integrates, auto-lands to gitee main, and reclaims packe
     fs.rmSync(store, { recursive: true, force: true });
   }
 });
+
+test("facet sprint land fetches latest remote main even when a stale local gitee/main branch exists", async () => {
+  const repo = makeRepo();
+  const remote = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-remote-"));
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-other-"));
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-land2-"));
+  try {
+    git(remote, ["init", "--bare", "-q"]);
+    git(repo, ["remote", "add", "gitee", remote]);
+    git(repo, ["push", "-q", "gitee", "HEAD:refs/heads/main"]);
+    // A stale local branch named like the remote tracking ref used to shadow
+    // refs/remotes/gitee/main and make land skip merging the real remote main.
+    git(repo, ["branch", "gitee/main"]);
+    await runCli(["plan", "--repo", repo, "--limit", "1", "--capacity", "1", "--id", "land-race", "--dir", store]);
+    const r = await runCli(["run", "--id", "land-race", "--dir", store, "--capacity", "1", "--harness", "doubao-acp", "--auto-integrate", "--timeout-ms", "5000"], {
+      sleep: async () => {},
+      runChatTurn: async ({ packet }) => {
+        fs.writeFileSync(path.join(packet.worktree, "packet.txt"), "packet\n");
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\npacket", sessionId: "sid-race" } };
+      },
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    // Another agent advances remote main while the sprint is running.
+    const clone = spawnSync("git", ["clone", "-q", remote, other], { encoding: "utf8" });
+    assert.equal(clone.status, 0, clone.stderr);
+    git(other, ["config", "user.email", "other@example.com"]);
+    git(other, ["config", "user.name", "Other"]);
+    fs.writeFileSync(path.join(other, "remote-advance.txt"), "advance\n");
+    git(other, ["add", "remote-advance.txt"]);
+    git(other, ["commit", "-qm", "remote advance"]);
+    git(other, ["push", "-q", "origin", "HEAD:refs/heads/main"]);
+    const land = await runCli(["land", "--id", "land-race", "--dir", store, "--remote", "gitee"]);
+    assert.equal(land.code, 0, JSON.stringify(land));
+    assert.ok(land.out.head, JSON.stringify(land));
+    const files = git(remote, ["ls-tree", "-r", "--name-only", "main"]).split(/\r?\n/);
+    assert.ok(files.includes("packet.txt"), files.join(","));
+    assert.ok(files.includes("remote-advance.txt"), files.join(","));
+    const rec = JSON.parse(fs.readFileSync(path.join(store, "land-race.json"), "utf8"));
+    assert.equal(rec.integration.lastLandError ?? null, null);
+    assert.ok(rec.integration.landedSha);
+    assert.equal(fs.existsSync(path.join(rec.worktreeRoot, "workbenches", "landing")), false, "landing worktree cleaned up");
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(remote, { recursive: true, force: true });
+    fs.rmSync(other, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
