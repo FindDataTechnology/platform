@@ -414,6 +414,14 @@ export function createThreadStore({ file } = {}) {
       const ref = agentRef == null ? latest.agentRef : String(agentRef);
       const at = Number.isFinite(Number(now)) ? Number(now) : Date.now();
       updateHandoffStmt.run("assigned", ref, at, latest.id);
+      // Claiming the ticket also hands the thread to that agent, even when the
+      // caller uses the store directly (routes set owner before calling here).
+      if (ref) {
+        const state = readStateImpl(id);
+        if (state.ownerKind !== "human" || state.ownerRef !== ref) {
+          upsertState.run(id, "human", ref, state.lastReadCursor, at);
+        }
+      }
       const handoff = rowToHandoff(getHandoffById.get(latest.id));
       appendMessageImpl({
         taskId: id,
@@ -513,6 +521,10 @@ export function createThreadStore({ file } = {}) {
       if (!latest || latest.status !== "assigned") return { ok: true, handoff: latest, changed: false };
       const at = Number.isFinite(Number(now)) ? Number(now) : Date.now();
       updateHandoffStmt.run("returned", latest.agentRef, at, latest.id);
+      const state = readStateImpl(id);
+      if (state.ownerKind !== "ai" || state.ownerRef != null) {
+        upsertState.run(id, "ai", null, state.lastReadCursor, at);
+      }
       const handoff = rowToHandoff(getHandoffById.get(latest.id));
       appendMessageImpl({
         taskId: id,
