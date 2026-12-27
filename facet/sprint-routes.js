@@ -1,0 +1,519 @@
+// ── Tide fast-sprint read face ──────────────────────────────────────────────
+//
+// GET /api/tide/sprint — one read-only projection over the live fast-sprint
+// store (~/.facet/sprint/*.json) + dispatch runtime (~/.facet/dispatch).
+//
+// Built for two readers at once:
+//   - humans: the /sprint board renders the same payload (cards, pipeline, runtime)
+//   - agents: the JSON is stable, self-describing, and carries `pipeline` (how a
+//     packet moves), `runtime` (supervisor/runner/heartbeat/disk), and all
+//     packets so they can decide what is running and what to do next.
+//
+// No writes here. The sprint runner owns every mutation of the record/store.
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { sprintStoreDir } from "../lib/facet-sprint.js";
+
+const SPRINT_SCHEMA = "facet-sprint/1";
+
+const DONE_STATUSES = new Set(["integrated", "no_changes"]);
+const ACTIVE_STATUSES = new Set(["running", "awaiting_integration"]);
+const QUEUED_STATUSES = new Set(["queued"]);
+const ATTENTION_STATUSES = new Set([
+  "blocked",
+  "failed",
+  "merge_conflict",
+  "verify_failed",
+  "interrupted",
+  "needs_attention",
+]);
+
+export const SPRINT_STATUS_LABELS = Object.freeze({
+  queued: "排队中",
+  running: "运行中",
+  awaiting_integration: "待集成",
+  integrated: "已集成",
+  no_changes: "无需变更",
+  blocked: "阻塞",
+  failed: "失败",
+  merge_conflict: "合并冲突",
+  verify_failed: "验证失败",
+  interrupted: "已中断",
+  needs_attention: "需关注",
+  unknown: "未知状态",
+});
+
+export const SPRINT_PIPELINE = Object.freeze([
+  Object.freeze({
+    id: "scan",
+    title: "扫描缺口",
+    description:
+      "扫描 product-blueprints 的草稿/就绪故事与 openspec 活跃 change；跳过其它 sprint 已覆盖候选，保留 interrupted 以便新批次重试。",
+    source: "facet goal scan --repo . --include-changes",
+  }),
+  Object.freeze({
+    id: "plan",
+    title: "规划批次",
+    description:
+      "最多 200 个包；每个包写清 objective、evidence、scope、acceptance，并生成独立分支与 worktree，避免互相改到同一文件。",
+    source: "facet sprint plan / runLoop",
+  }),
+  Object.freeze({
+    id: "run",
+    title: "18 槽并发执行",
+    description:
+      "每个包在独立 worktree 跑 doubao-acp 会话；额度用完自动同会话发送「继续」续跑；瞬态错误重试；单包 30 分钟无进展标记 interrupted。",
+    source: "facet sprint run --capacity 18",
+  }),
+  Object.freeze({
+    id: "integrate",
+    title: "集成与验证",
+    description:
+      "包完成后提交到自己的分支，合并进 sprint 集成分支并跑验证；冲突自动重试一次，通过后进入 integrated。",
+    source: "facet sprint integrate / land",
+  }),
+  Object.freeze({
+    id: "land",
+    title: "落地 main 与续批",
+    description:
+      "fetch 最新 gitee/main，合并集成并 push，清理终态 worktree；没有可跑任务时自动同步 main 再扫描下一批，无新缺口则冷却等待。",
+    source: "tide-sprint-supervisor",
+  }),
+]);
+
+export function sprintStatusColumn(status) {
+  if (ACTIVE_STATUSES.has(status)) return "running";
+  if (QUEUED_STATUSES.has(status)) return "queued";
+  if (DONE_STATUSES.has(status)) return "done";
+  if (ATTENTION_STATUSES.has(status)) return "attention";
+  return "attention";
+}
+
+export function sprintStatusLabel(status) {
+  return SPRINT_STATUS_LABELS[status] || status || "unknown";
+}
+
+function resolveDispatchDir(env = process.env) {
+  const raw = typeof env.TIDE_DISPATCH_DIR === "string" ? env.TIDE_DISPATCH_DIR.trim() : "";
+  return raw ? path.resolve(raw) : path.join(os.homedir(), ".facet", "dispatch");
+}
+
+function readJsonSafe(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function readTextSafe(file) {
+  try {
+    return fs.readFileSync(file, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+function pidAlive(pid) {
+  const n = Number(pid);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  try {
+    process.kill(n, 0);
+    return true;
+  } catch (err) {
+    return err?.code === "EPERM";
+  }
+}
+
+function tailLines(file, { maxLines = 12, maxBytes = 16000, maxLineLen = 400 } = {}) {
+  try {
+    const stat = fs.statSync(file);
+    if (!stat.isFile() || stat.size === 0) return [];
+    const start = Math.max(0, stat.size - maxBytes);
+    const length = stat.size - start;
+    const buf = Buffer.alloc(length);
+    const fd = fs.openSync(file, "r");
+    try {
+      fs.readSync(fd, buf, 0, length, start);
+    } finally {
+      fs.closeSync(fd);
+    }
+    const lines = buf
+      .toString("utf8")
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    return lines.slice(-maxLines).map((line) => (line.length > maxLineLen ? line.slice(0, maxLineLen) + "…" : line));
+  } catch {
+    return [];
+  }
+}
+
+function toEpochMs(value) {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim()) {
+    const n = Number(value);
+    if (Number.isFinite(n)) return n;
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return null;
+}
+
+function normalizePacket(packet, now) {
+  const status = typeof packet?.status === "string" && packet.status ? packet.status : "unknown";
+  const startedAt = toEpochMs(packet?.startedAt);
+  const finishedAt = toEpochMs(packet?.finishedAt);
+  let durationMs = null;
+  if (startedAt !== null) {
+    const end = finishedAt ?? (ACTIVE_STATUSES.has(status) ? now : null);
+    if (end !== null && end >= startedAt) durationMs = end - startedAt;
+  }
+  return {
+    ...packet,
+    status,
+    statusLabel: sprintStatusLabel(status),
+    statusColumn: sprintStatusColumn(status),
+    startedAt,
+    finishedAt,
+    durationMs,
+  };
+}
+
+function summarizePackets(packets, now = Date.now()) {
+  const byStatus = {};
+  let done = 0;
+  let active = 0;
+  let queued = 0;
+  let attention = 0;
+  let unknown = 0;
+  let durationSum = 0;
+  let durationCount = 0;
+  let finishedLastHour = 0;
+  for (const p of packets) {
+    byStatus[p.status] = (byStatus[p.status] || 0) + 1;
+    if (DONE_STATUSES.has(p.status)) done += 1;
+    else if (ACTIVE_STATUSES.has(p.status)) active += 1;
+    else if (QUEUED_STATUSES.has(p.status)) queued += 1;
+    else {
+      attention += 1;
+      if (!ATTENTION_STATUSES.has(p.status)) unknown += 1;
+    }
+    if (Number.isFinite(p.durationMs) && DONE_STATUSES.has(p.status)) {
+      durationSum += p.durationMs;
+      durationCount += 1;
+    }
+    if (p.finishedAt && now - p.finishedAt >= 0 && now - p.finishedAt <= 3_600_000) finishedLastHour += 1;
+  }
+  const total = packets.length;
+  return {
+    total,
+    byStatus,
+    progress: {
+      done,
+      active,
+      queued,
+      attention,
+      unknown,
+      completedRatio: total > 0 ? Number((done / total).toFixed(4)) : 0,
+      percent: total > 0 ? Math.round((done / total) * 100) : 0,
+    },
+    avgDurationMs: durationCount > 0 ? Math.round(durationSum / durationCount) : null,
+    finishedLastHour,
+  };
+}
+
+function summarizeRecord(record, { file = null, mtimeMs = null, now = Date.now() } = {}) {
+  const packets = Array.isArray(record?.packets) ? record.packets.map((p) => normalizePacket(p, now)) : [];
+  const derived = summarizePackets(packets, now);
+  return {
+    sprintId: record.sprintId,
+    status: record.status || "unknown",
+    createdAt: toEpochMs(record.createdAt),
+    updatedAt: toEpochMs(record.updatedAt) ?? mtimeMs ?? toEpochMs(record.createdAt),
+    baseSha: record.baseSha ?? null,
+    repoRoot: record.repoRoot ?? null,
+    worktreeRoot: record.worktreeRoot ?? null,
+    capacity: record.capacity ?? null,
+    scanStats: record.scanStats ?? null,
+    integration: record.integration ?? null,
+    ...derived,
+    file,
+    updatedAtMs: toEpochMs(record.updatedAt) ?? mtimeMs ?? null,
+  };
+}
+
+function loadStore(dir, env) {
+  const root = dir ? path.resolve(dir) : sprintStoreDir(env);
+  const records = [];
+  const messages = [];
+  let names = [];
+  try {
+    names = fs.readdirSync(root).filter((name) => name.endsWith(".json"));
+  } catch (err) {
+    if (err?.code !== "ENOENT") messages.push(`sprint store unreadable: ${err?.message ?? err}`);
+    return { root, records, messages };
+  }
+  for (const name of names) {
+    const file = path.join(root, name);
+    try {
+      const stat = fs.statSync(file);
+      const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (!parsed || parsed.schema !== SPRINT_SCHEMA || typeof parsed.sprintId !== "string") {
+        messages.push(`skipped non-sprint json: ${name}`);
+        continue;
+      }
+      records.push({ record: parsed, file, mtimeMs: stat.mtimeMs });
+    } catch (err) {
+      messages.push(`skipped unreadable sprint json: ${name} (${err?.message ?? err})`);
+    }
+  }
+  records.sort((a, b) => {
+    const ta = toEpochMs(a.record.updatedAt) ?? toEpochMs(a.record.createdAt) ?? a.mtimeMs;
+    const tb = toEpochMs(b.record.updatedAt) ?? toEpochMs(b.record.createdAt) ?? b.mtimeMs;
+    return tb - ta;
+  });
+  return { root, records, messages };
+}
+
+function pickSelectedId(records, heartbeat, requestedId) {
+  if (requestedId) return requestedId;
+  const liveId = typeof heartbeat?.sprintId === "string" ? heartbeat.sprintId : null;
+  if (liveId && records.some((entry) => entry.record.sprintId === liveId)) return liveId;
+  const newestRunning = records.find((entry) => entry.record.status === "running");
+  if (newestRunning) return newestRunning.record.sprintId;
+  return records[0]?.record.sprintId ?? null;
+}
+
+function publicRuntime(env, now, selectedRecord) {
+  const dispatchDir = resolveDispatchDir(env);
+  const heartbeat = readJsonSafe(path.join(dispatchDir, "sprint.heartbeat"));
+  const runnerState = readJsonSafe(path.join(dispatchDir, "sprint-runner.json"));
+  const pumpMode = (readTextSafe(path.join(dispatchDir, "pump-mode")) || "").trim() || null;
+  const supervisorPid = heartbeat?.supervisorPid ?? null;
+  const runnerPid = runnerState?.pid ?? heartbeat?.runnerPid ?? null;
+  const hbAt = toEpochMs(heartbeat?.at);
+  const heartbeatAgeMs = hbAt !== null ? Math.max(0, now - hbAt) : null;
+  const supervisorLog = env.TIDE_SPRINT_SUPERVISOR_LOG || "/tmp/tide-sprint-supervisor.log";
+  const loopLog = runnerState?.logFile || env.TIDE_SPRINT_LOOP_LOG || "/tmp/tide-sprint-loop.log";
+  return {
+    storeDir: sprintStoreDir(env),
+    dispatchDir,
+    pumpMode,
+    heartbeat,
+    heartbeatAgeMs,
+    heartbeatFresh: heartbeatAgeMs !== null ? heartbeatAgeMs <= 120_000 : false,
+    phase: heartbeat?.phase ?? null,
+    cooldownUntil: heartbeat?.cooldownUntil ?? null,
+    lastSprintId: heartbeat?.sprintId ?? null,
+    capacity: heartbeat?.capacity ?? selectedRecord?.capacity ?? null,
+    limit: heartbeat?.limit ?? null,
+    freeMb: heartbeat?.freeMb ?? null,
+    minFreeMb: heartbeat?.minFreeMb ?? null,
+    supervisor: { pid: supervisorPid, alive: pidAlive(supervisorPid) },
+    runner: {
+      pid: runnerPid,
+      alive: pidAlive(runnerPid),
+      state: runnerState,
+    },
+    logs: {
+      supervisorFile: supervisorLog,
+      loopFile: loopLog,
+      supervisor: tailLines(supervisorLog, { maxLines: 10 }),
+      loop: tailLines(loopLog, { maxLines: 10 }),
+    },
+  };
+}
+
+function publicGuide({ selectedId, repoRoot, env }) {
+  const cwd = repoRoot || readJsonSafe(path.join(resolveDispatchDir(env), "sprint.heartbeat"))?.repo || null;
+  return {
+    readOnly: true,
+    endpoint: "/api/tide/sprint",
+    dashboardUrl: "/sprint",
+    dashboardHubUrl: "/#/dashboards",
+    query: {
+      id: "sprintId（缺省=心跳里的当前 sprint，否则最新活跃 sprint）",
+      status: "按 packet.status 过滤，支持逗号分隔多个状态",
+      column: "按状态分组过滤：running | queued | done | attention",
+      view: "summary 仅返回精简字段；默认返回完整 packet（含 objective/evidence/scope/acceptance）",
+    },
+    forAgents: [
+      "GET 只读；响应包含 selected（当前 sprint 摘要 + packets）、sprints（所有历史/当前 sprint 摘要）、pipeline（任务如何运行）、runtime（supervisor/runner/heartbeat/磁盘/日志尾部）。",
+      "用 selected.packets[].status / statusColumn 判断哪些任务在跑、排队、完成或需要关注；lastError/summary/commitSha 给出结果。",
+      "用 ?view=summary 拉轻量清单，用 ?id=<sprintId> 切换历史 sprint，用 ?status=... 或 ?column=... 过滤。",
+      "pipeline 是固定流程说明；runtime.heartbeat.phase / freeMb / minFreeMb / cooldownUntil 解释泵当前节奏。",
+    ],
+    cli: {
+      cwd,
+      status: "node facet/cli/facet.js sprint status",
+      show: selectedId
+        ? `node facet/cli/facet.js sprint show --id ${selectedId}`
+        : "node facet/cli/facet.js sprint show --id <sprintId>",
+      goalScan: "node facet/cli/facet.js goal scan --repo . --include-changes",
+      list: "node facet/cli/facet.js sprint list",
+    },
+  };
+}
+
+function compactPacket(packet) {
+  return {
+    id: packet.id,
+    title: packet.title,
+    status: packet.status,
+    statusLabel: packet.statusLabel,
+    statusColumn: packet.statusColumn,
+    source: packet.source ?? null,
+    blueprint: packet.blueprint ?? null,
+    storyId: packet.storyId ?? null,
+    changeId: packet.changeId ?? null,
+    candidateId: packet.candidateId ?? null,
+    attempts: packet.attempts ?? null,
+    startedAt: packet.startedAt ?? null,
+    finishedAt: packet.finishedAt ?? null,
+    durationMs: packet.durationMs ?? null,
+    lastError: packet.lastError ?? null,
+    summary: packet.summary ?? null,
+    commitSha: packet.commitSha ?? null,
+    changedFiles: Array.isArray(packet.changedFiles) ? packet.changedFiles : [],
+  };
+}
+
+export function readSprintSnapshot({
+  env = process.env,
+  dir = null,
+  id = null,
+  status = null,
+  column = null,
+  view = null,
+  now = Date.now(),
+} = {}) {
+  const { root, records, messages } = loadStore(dir, env);
+  const dispatchDir = resolveDispatchDir(env);
+  const heartbeat = readJsonSafe(path.join(dispatchDir, "sprint.heartbeat"));
+  const requestedId = typeof id === "string" && id.trim() ? id.trim() : null;
+  const selectedId = pickSelectedId(records, heartbeat, requestedId);
+
+  const sprints = records.map(({ record, file, mtimeMs }) => summarizeRecord(record, { file, mtimeMs, now }));
+
+  if (requestedId && selectedId && !records.some((entry) => entry.record.sprintId === requestedId)) {
+    return {
+      ok: false,
+      error: "sprint_not_found",
+      requestedId,
+      available: sprints.map((s) => s.sprintId),
+      storeDir: root,
+      generatedAt: now,
+    };
+  }
+
+  const entry = selectedId ? records.find((item) => item.record.sprintId === selectedId) : null;
+  if (!entry) {
+    return {
+      ok: true,
+      service: "facet-tide-sprint",
+      generatedAt: now,
+      readOnly: true,
+      selectedId: null,
+      selected: null,
+      sprints: [],
+      messages: [...messages, "no sprint records in store"],
+      pipeline: SPRINT_PIPELINE,
+      runtime: publicRuntime(env, now, null),
+      guide: publicGuide({ selectedId: null, repoRoot: null, env }),
+    };
+  }
+
+  const record = entry.record;
+  const summary = sprints.find((item) => item.sprintId === selectedId);
+  const normalized = (Array.isArray(record.packets) ? record.packets : []).map((p) => normalizePacket(p, now));
+
+  const statuses = typeof status === "string" && status.trim()
+    ? new Set(status.split(",").map((s) => s.trim()).filter(Boolean))
+    : null;
+  const columnFilter = typeof column === "string" && column.trim() ? column.trim() : null;
+  const compact = view === "summary";
+
+  let packets = normalized;
+  if (statuses) packets = packets.filter((p) => statuses.has(p.status));
+  if (columnFilter) packets = packets.filter((p) => p.statusColumn === columnFilter);
+
+  const selected = {
+    ...summary,
+    packets: compact ? packets.map(compactPacket) : packets,
+    filter: {
+      status: statuses ? [...statuses] : null,
+      column: columnFilter,
+      view: compact ? "summary" : "full",
+      returned: packets.length,
+    },
+    totalPackets: normalized.length,
+  };
+
+  return {
+    ok: true,
+    service: "facet-tide-sprint",
+    generatedAt: now,
+    readOnly: true,
+    selectedId,
+    selected,
+    sprints,
+    messages,
+    pipeline: SPRINT_PIPELINE,
+    runtime: publicRuntime(env, now, record),
+    guide: publicGuide({ selectedId, repoRoot: record.repoRoot || null, env }),
+  };
+}
+
+function corsHeaders(req) {
+  const origin = String(req?.headers?.origin || "");
+  const allow = origin || "*";
+  return {
+    "Access-Control-Allow-Origin": allow,
+    "Access-Control-Allow-Methods": "GET, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    Vary: "Origin",
+  };
+}
+
+export function registerSprintRoutes(app, { resolveUser } = {}) {
+  if (typeof resolveUser !== "function") {
+    throw new TypeError("registerSprintRoutes requires resolveUser(req)");
+  }
+
+  app.options("/api/tide/sprint", (req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", String(req?.headers?.origin || "*"));
+    res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    res.setHeader("Vary", "Origin");
+    res.status(204).end();
+  });
+
+  app.get("/api/tide/sprint", (req, res) => {
+    for (const [k, v] of Object.entries(corsHeaders(req))) res.setHeader(k, v);
+    res.setHeader("Cache-Control", "no-store");
+    const user = resolveUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+      return;
+    }
+    try {
+      const snapshot = readSprintSnapshot({
+        id: typeof req.query?.id === "string" ? req.query.id : null,
+        status: typeof req.query?.status === "string" ? req.query.status : null,
+        column: typeof req.query?.column === "string" ? req.query.column : null,
+        view: typeof req.query?.view === "string" ? req.query.view : null,
+      });
+      res.status(snapshot.ok === false ? 404 : 200).json(snapshot);
+    } catch (err) {
+      console.error("[tide-sprint] read failed:", err?.message ?? err);
+      res.status(500).json({
+        ok: false,
+        error: "sprint_read_failed",
+        detail: String(err?.message ?? err).slice(0, 240),
+      });
+    }
+  });
+}

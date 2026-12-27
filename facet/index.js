@@ -56,6 +56,7 @@ import { registerSessionRoutes } from "./session-routes.js";
 import { registerAcpChatRoutes } from "./acp-chat.js";
 import { localIdentityPosture, localIdentity, registerBoardRoutes } from "./board-dispatch.js";
 import { registerTideOverviewRoutes, registerTideConfigRoute, tideDbPath } from "./tide-overview-routes.js";
+import { registerSprintRoutes } from "./sprint-routes.js";
 import { registerAssistantRoutes, readRetroFromDb } from "./assistant-routes.js";
 import { registerTideTaskRoutes } from "./tide-task-routes.js";
 // Tide read-face backend resolution (PG-first, SQLite fallback) — one shared
@@ -533,6 +534,8 @@ if (localPosture.localMode) {
 // the honest mount reason. The write face above exists only in the localMode
 // block, so the read face and the write face agree by construction.
 registerTideOverviewRoutes(app, { resolveUser, posture: localPosture });
+// Tide fast-sprint read face (human board /sprint + agent-readable JSON).
+registerSprintRoutes(app, { resolveUser });
 registerAssistantRoutes(app, {
   resolveUser,
   readSlotsSnapshot: async () => {
@@ -1203,6 +1206,15 @@ app.get(["/work-narratives", "/work-narratives/", "/work-narratives.html"], (_re
   res.sendFile(distFile, (err) => {
     if (err && !res.headersSent) {
       res.sendFile(path.join(path.dirname(fileURLToPath(import.meta.url)), "web", "public", "work-narratives.html"));
+    }
+  });
+});
+// Tide 快速冲刺看板：独立静态页，与 /api/tide/sprint 同源。
+app.get(["/sprint", "/sprint/", "/sprint.html"], (_req, res) => {
+  const distFile = path.join(WEB_DIST, "sprint.html");
+  res.sendFile(distFile, (err) => {
+    if (err && !res.headersSent) {
+      res.sendFile(path.join(path.dirname(fileURLToPath(import.meta.url)), "web", "public", "sprint.html"));
     }
   });
 });

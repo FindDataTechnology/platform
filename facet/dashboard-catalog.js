@@ -35,6 +35,14 @@ export const BUILTIN_DASHBOARDS = Object.freeze([
     openMode: "new-tab",
   }),
   Object.freeze({
+    id: "tide-sprint",
+    title: "Tide 快速冲刺看板",
+    description: "全量任务看板：分组状态、18 槽泵运行态、任务流水线说明与给智能体的只读 API（/api/tide/sprint）",
+    href: "/sprint",
+    kind: "static",
+    openMode: "new-tab",
+  }),
+  Object.freeze({
     id: "tide-human-board",
     title: "Tide 人工看板",
     description: "我现在该关心什么、多智能体、波次全景、产品故事全景、系统活动与编制配置",

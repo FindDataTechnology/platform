@@ -1,0 +1,349 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import express from "express";
+import { readSprintSnapshot, registerSprintRoutes, sprintStatusColumn, sprintStatusLabel } from "./sprint-routes.js";
+import { BUILTIN_DASHBOARDS, buildDashboardCatalogPayload } from "./dashboard-catalog.js";
+
+const NOW = 1_800_000_000_000;
+
+function writeJson(file, value) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(value, null, 2));
+}
+
+function makeFixture() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-board-"));
+  const sprintDir = path.join(root, "sprint");
+  const dispatchDir = path.join(root, "dispatch");
+  const supervisorLog = path.join(root, "supervisor.log");
+  const loopLog = path.join(root, "loop.log");
+  fs.mkdirSync(sprintDir, { recursive: true });
+  fs.mkdirSync(dispatchDir, { recursive: true });
+  fs.writeFileSync(supervisorLog, "supervisor boot\nheartbeat ok\nlast line visible\n");
+  fs.writeFileSync(loopLog, `{"noise":"${"x".repeat(600)}"}\nloop finished tick\n`);
+
+  const recordA = {
+    schema: "facet-sprint/1",
+    sprintId: "sprint-20261228-010000",
+    status: "running",
+    repoRoot: "/tmp/repo",
+    baseSha: "abcdef1234567890",
+    createdAt: NOW - 600_000,
+    updatedAt: NOW - 1_000,
+    capacity: 18,
+    worktreeRoot: "/tmp/worktrees",
+    scanStats: { blueprintsScanned: 3, activeChangesScanned: 2, changeGaps: 2, storyGaps: 3, total: 10, skippedExisting: 5, returned: 5 },
+    stats: { total: 5, byStatus: { running: 1 } },
+    packets: [
+      {
+        id: "pkt-001",
+        title: "正在运行的任务",
+        source: "active_change",
+        changeId: "change-a",
+        candidateId: "change:change-a",
+        blueprint: null,
+        storyId: null,
+        objective: "完成 change A",
+        evidence: ["tasks.md 剩 1 项"],
+        scope: ["openspec/changes/change-a/"],
+        acceptance: ["任务全部勾选"],
+        status: "running",
+        attempts: 1,
+        branch: "sprint/sprint-20261228-010000/pkt-001",
+        worktree: "/tmp/worktrees/pkt-001",
+        startedAt: NOW - 60_000,
+        finishedAt: null,
+      },
+      {
+        id: "pkt-002",
+        title: "排队中的故事",
+        source: "blueprint_story",
+        blueprint: "yizuo",
+        storyId: "story-1",
+        candidateId: "story:yizuo/story-1",
+        objective: "实现故事 1",
+        evidence: [],
+        scope: [],
+        acceptance: [],
+        status: "queued",
+        attempts: 0,
+        startedAt: null,
+        finishedAt: null,
+      },
+      {
+        id: "pkt-003",
+        title: "已完成的任务",
+        source: "active_change",
+        changeId: "change-b",
+        status: "integrated",
+        attempts: 1,
+        summary: "完成并验证",
+        commitSha: "1234567890abcdef",
+        startedAt: NOW - 180_000,
+        finishedAt: NOW - 60_000,
+      },
+      {
+        id: "pkt-004",
+        title: "失败的任务",
+        source: "blueprint_story",
+        blueprint: "yizuo",
+        storyId: "story-2",
+        status: "failed",
+        attempts: 2,
+        lastError: "boom: quota exhausted forever",
+        startedAt: NOW - 100_000,
+        finishedAt: NOW - 40_000,
+      },
+      {
+        id: "pkt-005",
+        title: "待集成的任务",
+        source: "active_change",
+        changeId: "change-c",
+        status: "awaiting_integration",
+        attempts: 1,
+        startedAt: NOW - 20_000,
+        finishedAt: null,
+      },
+    ],
+  };
+  const recordB = {
+    schema: "facet-sprint/1",
+    sprintId: "sprint-20261227-010000",
+    status: "partially_integrated",
+    repoRoot: "/tmp/repo",
+    baseSha: "bbbbbbbb",
+    createdAt: NOW - 86_400_000,
+    updatedAt: NOW - 43_200_000,
+    capacity: 18,
+    packets: [
+      {
+        id: "pkt-001",
+        title: "历史阻塞任务",
+        source: "active_change",
+        changeId: "old-change",
+        status: "blocked",
+        attempts: 3,
+        lastError: "waiting for human",
+        startedAt: NOW - 86_100_000,
+        finishedAt: NOW - 86_000_000,
+      },
+    ],
+  };
+  writeJson(path.join(sprintDir, "sprint-20261228-010000.json"), recordA);
+  writeJson(path.join(sprintDir, "sprint-20261227-010000.json"), recordB);
+  writeJson(path.join(dispatchDir, "sprint.heartbeat"), {
+    at: NOW - 5_000,
+    supervisorPid: process.pid,
+    mode: "sprint",
+    repo: "/tmp/repo",
+    capacity: 18,
+    limit: 200,
+    freeMb: 4200,
+    minFreeMb: 3000,
+    phase: "running",
+    runnerPid: process.pid,
+    sprintId: "sprint-20261228-010000",
+  });
+  writeJson(path.join(dispatchDir, "sprint-runner.json"), {
+    pid: process.pid,
+    sprintId: "sprint-20261228-010000",
+    startedAt: NOW - 500_000,
+    logFile: loopLog,
+    supervisorPid: process.pid,
+  });
+  fs.writeFileSync(path.join(dispatchDir, "pump-mode"), "sprint\n");
+  return {
+    root, sprintDir, dispatchDir, supervisorLog, loopLog,
+    env: {
+      FACET_SPRINT_DIR: sprintDir,
+      TIDE_DISPATCH_DIR: dispatchDir,
+      TIDE_SPRINT_SUPERVISOR_LOG: supervisorLog,
+    },
+  };
+}
+
+test("sprint status mapping covers the four board columns", () => {
+  assert.equal(sprintStatusColumn("running"), "running");
+  assert.equal(sprintStatusColumn("awaiting_integration"), "running");
+  assert.equal(sprintStatusColumn("queued"), "queued");
+  assert.equal(sprintStatusColumn("integrated"), "done");
+  assert.equal(sprintStatusColumn("no_changes"), "done");
+  assert.equal(sprintStatusColumn("failed"), "attention");
+  assert.equal(sprintStatusColumn("interrupted"), "attention");
+  assert.equal(sprintStatusColumn("something-new"), "attention");
+  assert.equal(sprintStatusLabel("merge_conflict"), "合并冲突");
+});
+
+test("readSprintSnapshot selects the live sprint and projects summary, pipeline, runtime and guide", () => {
+  const fx = makeFixture();
+  try {
+    const snap = readSprintSnapshot({ env: fx.env, dir: fx.sprintDir, now: NOW });
+    assert.equal(snap.ok, true);
+    assert.equal(snap.readOnly, true);
+    assert.equal(snap.selectedId, "sprint-20261228-010000");
+    assert.equal(snap.sprints.length, 2);
+    assert.equal(snap.selected.total, 5);
+    assert.deepEqual(snap.selected.byStatus, { running: 1, queued: 1, integrated: 1, failed: 1, awaiting_integration: 1 });
+    assert.deepEqual(
+      { done: snap.selected.progress.done, active: snap.selected.progress.active, queued: snap.selected.progress.queued, attention: snap.selected.progress.attention },
+      { done: 1, active: 2, queued: 1, attention: 1 }
+    );
+    assert.equal(snap.selected.progress.percent, 20);
+    assert.equal(snap.selected.avgDurationMs, 120_000);
+    assert.equal(snap.selected.packets.length, 5);
+    const running = snap.selected.packets.find((p) => p.id === "pkt-001");
+    assert.equal(running.statusColumn, "running");
+    assert.equal(running.statusLabel, "运行中");
+    assert.equal(running.durationMs, 60_000);
+    assert.equal(running.objective, "完成 change A");
+
+    assert.equal(snap.pipeline.length, 5);
+    assert.deepEqual(snap.pipeline.map((s) => s.id), ["scan", "plan", "run", "integrate", "land"]);
+
+    assert.equal(snap.runtime.heartbeatFresh, true);
+    assert.equal(snap.runtime.heartbeatAgeMs, 5_000);
+    assert.equal(snap.runtime.pumpMode, "sprint");
+    assert.equal(snap.runtime.phase, "running");
+    assert.equal(snap.runtime.freeMb, 4200);
+    assert.equal(snap.runtime.minFreeMb, 3000);
+    assert.equal(snap.runtime.supervisor.alive, true);
+    assert.equal(snap.runtime.runner.alive, true);
+    assert.ok(snap.runtime.logs.supervisor.includes("last line visible"));
+    assert.ok(snap.runtime.logs.loop.includes("loop finished tick"));
+    assert.ok(snap.runtime.logs.loop.every((line) => line.length <= 401));
+
+    assert.equal(snap.guide.endpoint, "/api/tide/sprint");
+    assert.equal(snap.guide.readOnly, true);
+    assert.ok(snap.guide.forAgents.length >= 3);
+    assert.match(snap.guide.cli.show, /sprint-20261228-010000/);
+    assert.equal(snap.guide.cli.cwd, "/tmp/repo");
+  } finally {
+    fs.rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test("readSprintSnapshot supports id/status/column/view filters without changing totals", () => {
+  const fx = makeFixture();
+  try {
+    const historic = readSprintSnapshot({ env: fx.env, dir: fx.sprintDir, id: "sprint-20261227-010000", now: NOW });
+    assert.equal(historic.ok, true);
+    assert.equal(historic.selectedId, "sprint-20261227-010000");
+    assert.equal(historic.selected.total, 1);
+    assert.equal(historic.selected.packets[0].status, "blocked");
+    assert.equal(historic.selected.packets[0].statusColumn, "attention");
+
+    const filtered = readSprintSnapshot({ env: fx.env, dir: fx.sprintDir, status: "running,queued", now: NOW });
+    assert.equal(filtered.selected.total, 5);
+    assert.equal(filtered.selected.packets.length, 2);
+    assert.deepEqual(filtered.selected.packets.map((p) => p.id).sort(), ["pkt-001", "pkt-002"]);
+    assert.equal(filtered.selected.filter.returned, 2);
+
+    const column = readSprintSnapshot({ env: fx.env, dir: fx.sprintDir, column: "attention", now: NOW });
+    assert.equal(column.selected.packets.length, 1);
+    assert.equal(column.selected.packets[0].id, "pkt-004");
+
+    const compact = readSprintSnapshot({ env: fx.env, dir: fx.sprintDir, view: "summary", now: NOW });
+    const p1 = compact.selected.packets.find((p) => p.id === "pkt-001");
+    assert.equal(p1.statusLabel, "运行中");
+    assert.equal("objective" in p1, false);
+    assert.equal("evidence" in p1, false);
+    assert.equal("scope" in p1, false);
+    assert.equal("acceptance" in p1, false);
+    assert.equal(compact.selected.totalPackets, 5);
+  } finally {
+    fs.rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test("readSprintSnapshot reports unknown ids and handles an empty store honestly", () => {
+  const fx = makeFixture();
+  try {
+    const missing = readSprintSnapshot({ env: fx.env, dir: fx.sprintDir, id: "sprint-nope", now: NOW });
+    assert.equal(missing.ok, false);
+    assert.equal(missing.error, "sprint_not_found");
+    assert.deepEqual(missing.available.sort(), ["sprint-20261227-010000", "sprint-20261228-010000"]);
+
+    const emptyDir = path.join(fx.root, "empty-sprint");
+    fs.mkdirSync(emptyDir, { recursive: true });
+    const empty = readSprintSnapshot({ env: { ...fx.env, FACET_SPRINT_DIR: emptyDir }, dir: emptyDir, now: NOW });
+    assert.equal(empty.ok, true);
+    assert.equal(empty.selected, null);
+    assert.deepEqual(empty.sprints, []);
+    assert.ok(empty.messages.some((m) => m.includes("no sprint records")));
+  } finally {
+    fs.rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test("registerSprintRoutes enforces auth and serves the snapshot over HTTP", async () => {
+  const fx = makeFixture();
+  const saved = {
+    FACET_SPRINT_DIR: process.env.FACET_SPRINT_DIR,
+    TIDE_DISPATCH_DIR: process.env.TIDE_DISPATCH_DIR,
+    TIDE_SPRINT_SUPERVISOR_LOG: process.env.TIDE_SPRINT_SUPERVISOR_LOG,
+  };
+  process.env.FACET_SPRINT_DIR = fx.sprintDir;
+  process.env.TIDE_DISPATCH_DIR = fx.dispatchDir;
+  process.env.TIDE_SPRINT_SUPERVISOR_LOG = fx.supervisorLog;
+
+  const app = express();
+  registerSprintRoutes(app, {
+    resolveUser: (req) => (req.headers.authorization === "Bearer test" ? { email: "owner@local" } : null),
+  });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const unauth = await fetch(`${base}/api/tide/sprint`);
+    assert.equal(unauth.status, 401);
+    assert.equal((await unauth.json()).error, "Authentication required");
+
+    const preflight = await fetch(`${base}/api/tide/sprint`, { method: "OPTIONS" });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get("access-control-allow-methods"), "GET, OPTIONS");
+
+    const ok = await fetch(`${base}/api/tide/sprint?view=summary&column=attention`, {
+      headers: { authorization: "Bearer test" },
+    });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.headers.get("cache-control"), "no-store");
+    const body = await ok.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.selectedId, "sprint-20261228-010000");
+    assert.equal(body.selected.packets.length, 1);
+    assert.equal(body.selected.packets[0].id, "pkt-004");
+    assert.equal(body.selected.total, 5);
+    assert.equal(body.runtime.freeMb, 4200);
+
+    const notFound = await fetch(`${base}/api/tide/sprint?id=sprint-nope`, {
+      headers: { authorization: "Bearer test" },
+    });
+    assert.equal(notFound.status, 404);
+    const nf = await notFound.json();
+    assert.equal(nf.ok, false);
+    assert.equal(nf.error, "sprint_not_found");
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    fs.rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test("dashboard catalog exposes the fast-sprint board entry", () => {
+  const entry = BUILTIN_DASHBOARDS.find((d) => d.id === "tide-sprint");
+  assert.ok(entry, "tide-sprint builtin dashboard must be registered");
+  assert.equal(entry.href, "/sprint");
+  assert.equal(entry.kind, "static");
+  const payload = buildDashboardCatalogPayload();
+  const projected = payload.dashboards.find((d) => d.id === "tide-sprint");
+  assert.ok(projected);
+  assert.equal(projected.source, "builtin");
+  assert.equal(projected.href, "/sprint");
+});

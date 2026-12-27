@@ -74,10 +74,25 @@ node facet/cli/facet.js sprint cleanup --id <sprintId>
 - **文件归属是拆包策略，不是内核锁**：v0 靠按蓝图轮转 + worktree 隔离降低冲突；真正冲突在 `integrate` 串行合并时显式暴露为 `merge_conflict`，不会静默覆盖。
 - **验收**：v0 只做集成后的命令验收（可选）+ whitespace check；每个故事自己的完整测试/可见面证据仍应按仓库现有测试补齐。
 - **落 main 默认显式开启**：`sprint integrate` 只动集成分支；`--auto-land` 或 `sprint land` 才推远端 main；落 main 用 `--no-verify` 绕过本地 pre-push（每包合并前已在集成分支做过 `git diff --check`/可选 verify；如需全量门禁请把命令传给 `--verify-command`）。
-- **dashboard**：目前通过 `facet sprint status/show/list` 的 JSON + `~/.facet/dispatch/sprint.heartbeat` 可见，未接 Tide 看板面板。
+- **dashboard**：独立看板 `/sprint`（也登记在 `#/dashboards` 的「Tide 快速冲刺看板」卡片），读同一份只读 API `/api/tide/sprint`；页面展示全部任务分组（运行中/排队中/已完成/需关注）、筛选搜索、任务详情抽屉、流水线说明、supervisor/runner/心跳/磁盘/日志尾部，以及给智能体的 curl/CLI 用法。`facet sprint status/show/list` 与 `~/.facet/dispatch/sprint.heartbeat` 继续保留。
+
+## 任务看板与只读 API（2026-12-28）
+
+- 页面：`http://127.0.0.1:3155/sprint`（从 `#/dashboards` 进入「Tide 快速冲刺看板」）；5 秒自动刷新，支持批次切换（`?id=<sprintId>`）、状态分组单列、搜索/类型/蓝图筛选、任务详情（objective/evidence/scope/acceptance/changedFiles/原始 JSON）。
+- API：`GET /api/tide/sprint`（只读；本地 loopback 直接读，hosted 需登录）。参数：
+  - `?id=<sprintId>` 指定批次；缺省取心跳里的当前 sprint，否则最新活跃 sprint；
+  - `?status=running,queued` 按 packet 状态过滤；`?column=running|queued|done|attention` 按看板分组过滤；
+  - `?view=summary` 返回精简 packet 字段（省略 objective/evidence/scope/acceptance）。
+- 响应核心字段：
+  - `selected`：当前批次摘要（`total` / `byStatus` / `progress{done,active,queued,attention,percent}` / `avgDurationMs` / `scanStats` / `packets[]`，packet 附带 `statusLabel`、`statusColumn`、`durationMs`）；
+  - `sprints[]`：所有批次摘要（按刷新时间倒序）；
+  - `pipeline[]`：扫描→规划→18 槽并发→集成验证→落地 main 与续批的固定步骤说明，智能体据此知道任务如何运行；
+  - `runtime`：`pumpMode`、`heartbeat`、`heartbeatAgeMs/fresh`、`phase`、`capacity`、`freeMb`、`minFreeMb`、`supervisor/runner` 存活、日志尾部；
+  - `guide`：接口参数、给智能体的读法与等价 CLI 命令。
+- 代码：`facet/sprint-routes.js`（`readSprintSnapshot` 可注入 `dir`/`env` 便于测试）、`facet/web/public/sprint.html`、路由注册在 `facet/index.js`、目录登记在 `facet/dashboard-catalog.js`。
 
 ## 验证
 
 ```bash
-node --test test/facet-sprint.test.mjs test/doubao-storage.test.mjs test/tide-sprint-supervisor.test.mjs
+node --test facet/sprint-routes.test.mjs facet/dashboard-routes.test.mjs test/facet-sprint.test.mjs test/doubao-storage.test.mjs test/tide-sprint-supervisor.test.mjs
 ```
