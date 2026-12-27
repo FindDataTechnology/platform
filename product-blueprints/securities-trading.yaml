@@ -51,7 +51,7 @@
 #   node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml
 #     → product-blueprints/securities-trading.yaml: OK — 4 story(ies), version 1
 schema: product-blueprint/v1
-version: 4
+version: 5
 updated: 2026-12-27
 
 vision: >-
@@ -266,6 +266,8 @@ user_stories:
     status: draft
     roles: [r-trader, r-quant-dev]
     domains: [securities-trading]
+    links:
+      changes: [securities-fill-receipt-evidence]
     acceptance:
       - id: acc-sec-fr-1
         given: 一次成功的市价单（us-sec-market-order 的上游）
@@ -314,6 +316,14 @@ user_stories:
 
 
 history:
+  - version: 5
+    date: 2026-12-27
+    note: >-
+      us-sec-fill-receipt 挂 securities-fill-receipt-evidence：2 条场景判据（acc-sec-fr-1 市价单回执
+      order_id/price/quantity/ts/fee 全机读字符串，REST 按订单 id 可读 + 看板 fills 行顶层暴露
+      order_id/fee；acc-sec-fr-2 三笔买卖回执与账户摘要持仓/最近成交逐笔一致、现金变化恰含手续费
+      8.82=98849.18，忽略手续费 98858 被 CASH_MISMATCH 抓住）；status 保持 draft（外部服务线上
+      带手续费成交回执仍未实测，不手改 verified）。
   - version: 4
     date: 2026-12-27
     note: >-

@@ -1,0 +1,89 @@
+// server/routes/securities-fill-receipts.js
+//
+// 证券成交回执与账户对账 REST 面（product-blueprints/securities-trading.yaml
+// us-sec-fill-receipt）。规则都在 lib/securities-fill-receipt.js 的纯逻辑里：
+//   POST /api/securities-trading/paper/orders                       —— 提交市价单 → 返回机读成交回执
+//   GET  /api/securities-trading/paper/orders/:orderId/receipt      —— 按订单 id 读成交回执
+//   GET  /api/securities-trading/paper/accounts/:accountId          —— 账户摘要（现金/持仓/最近成交）
+//   GET  /api/securities-trading/paper/accounts/:accountId/fills    —— 成交回执列表（最新在前）
+//   GET  /api/securities-trading/paper/accounts/:accountId/reconciliation —— 回执 ↔ 账户摘要对账
+//
+// 手续费由下单请求显式给出（不本地推算费率）；回执字段全部机读字符串。
+
+import {
+  SCHEMA,
+  defaultPaperFillLedger,
+} from "../../lib/securities-fill-receipt.js";
+
+const BUSINESS_REJECTIONS = new Set(["INSUFFICIENT_CASH", "INSUFFICIENT_POSITION"]);
+
+function sendError(res, err) {
+  if (err?.name === "FillReceiptError") {
+    const status = BUSINESS_REJECTIONS.has(err.code) ? 422 : 400;
+    return res.status(status).json({ ok: false, error: err.toJSON() });
+  }
+  return res.status(500).json({
+    ok: false,
+    error: { code: "INTERNAL", message: (err && err.message) || String(err) },
+  });
+}
+
+export function registerSecuritiesFillReceiptRoutes(ctx = {}) {
+  const { app } = ctx;
+  if (!app) throw new Error("registerSecuritiesFillReceiptRoutes requires app");
+  const ledger = ctx.securitiesFillLedger ?? defaultPaperFillLedger;
+
+  const accountOr404 = (req, res) => {
+    const accountId = req.params?.accountId;
+    if (accountId !== ledger.accountId) {
+      res.status(404).json({
+        ok: false,
+        error: { code: "ACCOUNT_NOT_FOUND", message: `账户不存在：${accountId}` },
+      });
+      return false;
+    }
+    return true;
+  };
+
+  app.post("/api/securities-trading/paper/orders", (req, res) => {
+    try {
+      const body = req.body ?? {};
+      const receipt = ledger.placeMarketOrder({
+        ...body,
+        ts: body.ts ?? new Date().toISOString(),
+      });
+      res.json({ ok: true, schema: SCHEMA, receipt });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  app.get("/api/securities-trading/paper/orders/:orderId/receipt", (req, res) => {
+    const receipt = ledger.receiptFor(req.params?.orderId);
+    if (!receipt) {
+      return res.status(404).json({
+        ok: false,
+        error: { code: "RECEIPT_NOT_FOUND", message: `成交回执不存在：${req.params?.orderId}` },
+      });
+    }
+    res.json({ ok: true, schema: SCHEMA, receipt });
+  });
+
+  app.get("/api/securities-trading/paper/accounts/:accountId", (req, res) => {
+    if (!accountOr404(req, res)) return;
+    res.json({ ok: true, schema: SCHEMA, ...ledger.summary() });
+  });
+
+  app.get("/api/securities-trading/paper/accounts/:accountId/fills", (req, res) => {
+    if (!accountOr404(req, res)) return;
+    res.json({ ok: true, schema: SCHEMA, fills: ledger.fills() });
+  });
+
+  app.get("/api/securities-trading/paper/accounts/:accountId/reconciliation", (req, res) => {
+    if (!accountOr404(req, res)) return;
+    const reconciliation = ledger.reconcile();
+    res.json({ ok: reconciliation.ok, schema: SCHEMA, reconciliation });
+  });
+}
+
+export default { registerSecuritiesFillReceiptRoutes };

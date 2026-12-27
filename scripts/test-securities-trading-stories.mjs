@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // lane-skip: parameterized probe — requires --story/--scenario（无参被单元分片收集不算失败）
-// securities-trading 故事场景判据（us-sec-account-summary / us-sec-deterministic-replay）。
+// securities-trading 故事场景判据（us-sec-account-summary / us-sec-deterministic-replay /
+// us-sec-fill-receipt）。
 //
 // 验收（product-blueprints/securities-trading.yaml）：
 //   acc-sec-1 登录路径：演示账户的真实回执（domains.json demo.sample）字段齐全，
@@ -13,9 +14,14 @@
 //             乱序写入/REST 两次调用同样一致（调用 lib/securities-replay + REST 路由真实现）。
 //   acc-sec-replay-2 重放引用的行情已被清理：明确报数据缺失并列出缺失区间，
 //             不产出缺数据的伪完整结果（错误与 409 响应都不带 fills）。
+//   acc-sec-fr-1 一次成功的市价单 → 成交回执含 order_id/price/quantity/ts/fee 全机读字段；
+//             REST 可按订单 id 读回执，看板 fills 行把 order_id/fee 暴露为顶层机读字段。
+//   acc-sec-fr-2 成交回执与账户摘要的持仓/最近成交逐笔对照：数量与价格逐笔一致，
+//             手续费计入现金变化（忽略手续费会算错现金，且对账会具名报错）。
 //
 // 用法：node scripts/test-securities-trading-stories.mjs --story us-sec-account-summary --scenario acc-sec-1
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-deterministic-replay --scenario acc-sec-replay-1
+//      node scripts/test-securities-trading-stories.mjs --story us-sec-fill-receipt --scenario acc-sec-fr-1
 //      node scripts/test-securities-trading-stories.mjs --all
 
 import fs from "node:fs";
@@ -23,7 +29,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PaperTradingBoardAdapter } from "../lib/board-adapters.js";
 import { MarketDataArchive, ReplayDataMissingError, replayStrategy } from "../lib/securities-replay.js";
+import { PaperFillLedger, reconcileFillReceipts } from "../lib/securities-fill-receipt.js";
 import { registerSecuritiesReplayRoutes } from "../server/routes/securities-replay.js";
+import { registerSecuritiesFillReceiptRoutes } from "../server/routes/securities-fill-receipts.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DOMAINS_FILE = path.join(ROOT, "web/public/domains.json");
@@ -323,11 +331,253 @@ function deterministicReplayAcc2() {
     + `600519(1d) ${interval.from} ~ ${interval.to}（缺 ${interval.missing_bars} 根）；REST 409 同形且无 fills`;
 }
 
+// ── us-sec-fill-receipt 场景 ────────────────────────────────────────────────
+function paperRouteHarness(ledger) {
+  const routes = { get: [], post: [] };
+  const app = {
+    get: (pattern, handler) => { routes.get.push({ pattern, handler }); },
+    post: (pattern, handler) => { routes.post.push({ pattern, handler }); },
+  };
+  registerSecuritiesFillReceiptRoutes({ app, securitiesFillLedger: ledger });
+  const match = (method, pathname) => {
+    for (const r of routes[method] ?? []) {
+      const names = [];
+      const source = r.pattern.split("/").map((seg) => {
+        if (seg.startsWith(":")) { names.push(seg.slice(1)); return "([^/]+)"; }
+        return seg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      }).join("/");
+      const m = new RegExp(`^${source}$`).exec(pathname);
+      if (m) {
+        return {
+          handler: r.handler,
+          params: Object.fromEntries(names.map((n, i) => [n, decodeURIComponent(m[i + 1])])),
+        };
+      }
+    }
+    return null;
+  };
+  return (method, pathname, body = {}) => {
+    const hit = match(method, pathname);
+    if (!hit) return { statusCode: 404, body: { ok: false, error: { code: "ROUTE_NOT_FOUND" } } };
+    let statusCode = 200;
+    let json;
+    const res = {
+      status(code) { statusCode = code; return this; },
+      json(payload) { json = payload; return this; },
+    };
+    hit.handler({ params: hit.params, query: {}, body }, res);
+    return { statusCode, body: json };
+  };
+}
+
+function boardFetchFrom(upstream) {
+  return async (url) => {
+    const pathname = new URL(url).pathname;
+    const value = upstream[pathname];
+    if (value === undefined) return { ok: false, status: 404, text: async () => "not found" };
+    return { ok: true, status: 200, json: async () => value };
+  };
+}
+
+async function fillReceiptAcc1() {
+  const ledger = new PaperFillLedger({ accountId: "pt-fr", startingCash: "100000" });
+  const receipt = ledger.placeMarketOrder({
+    order_id: "ord-fr-1",
+    symbol: "600519",
+    side: "BUY",
+    quantity: 100,
+    price: "12.5",
+    fee: "5",
+    ts: "2026-12-27T01:02:03Z",
+  });
+  assert(receipt.status === "FILLED", `订单状态必须为 FILLED：${JSON.stringify(receipt.status)}`);
+  const expected = {
+    order_id: "ord-fr-1",
+    price: "12.5",
+    quantity: "100",
+    ts: "2026-12-27T01:02:03Z",
+    fee: "5",
+  };
+  for (const [field, value] of Object.entries(expected)) {
+    assert(typeof receipt[field] === "string" && receipt[field] === value,
+      `成交回执 ${field} 必须为机读字符串 ${JSON.stringify(value)}，实际 ${JSON.stringify(receipt[field])}`);
+  }
+  assert(receipt.notional === "1250", `receipt.notional: ${receipt.notional}`);
+  assert(receipt.cash_delta === "-1255", `receipt.cash_delta: ${receipt.cash_delta}`);
+
+  const call = paperRouteHarness(ledger);
+  const read = call("get", "/api/securities-trading/paper/orders/ord-fr-1/receipt");
+  assert(read.statusCode === 200 && read.body?.ok === true, `REST 读回执失败：${read.statusCode}`);
+  assert(JSON.stringify(read.body.receipt) === JSON.stringify(receipt), "REST 回执与账本回执必须逐字段一致");
+  const placed = call("post", "/api/securities-trading/paper/orders", {
+    order_id: "ord-fr-2",
+    symbol: "600519",
+    side: "BUY",
+    quantity: 20,
+    price: "13",
+    fee: "1.5",
+    ts: "2026-12-27T01:03:00Z",
+  });
+  assert(placed.statusCode === 200, `REST 下单失败：${placed.statusCode} ${JSON.stringify(placed.body)}`);
+  for (const field of ["order_id", "price", "quantity", "ts", "fee"]) {
+    assert(typeof placed.body.receipt?.[field] === "string", `REST 回执缺机读字段 ${field}`);
+  }
+  assert(placed.body.receipt.order_id === "ord-fr-2" && placed.body.receipt.fee === "1.5",
+    "REST 下单回执字段漂移");
+
+  // 看板读面：上游 fills（服务 Decimal(8) 形状 + order_id/fee）→ fills 行顶层机读字段。
+  const upstream = {
+    "/api/v1/accounts": [{ id: "pt-fr", name: "演示账户", currency: "USD", cash_balance: "98745.00000000", equity: "100000.00000000", open_positions: 1 }],
+    "/api/v1/accounts/pt-fr": { id: "pt-fr", name: "演示账户", currency: "USD", cash_balance: "98745.00000000", equity: "100000.00000000", open_positions: 1 },
+    "/api/v1/accounts/pt-fr/positions": [{ symbol: "600519", quantity: "100.00000000", avg_price: "12.50000000" }],
+    "/api/v1/accounts/pt-fr/daily-pnl": { account_id: "pt-fr", daily_pnl: "0", gaps: [], as_of: receipt.ts },
+    "/api/v1/accounts/pt-fr/orders": [],
+    "/api/v1/accounts/pt-fr/fills": [{
+      id: receipt.id,
+      order_id: receipt.order_id,
+      symbol: receipt.symbol,
+      side: receipt.side,
+      quantity: Number(receipt.quantity).toFixed(8),
+      price: Number(receipt.price).toFixed(8),
+      ts: receipt.ts,
+      fee: Number(receipt.fee).toFixed(8),
+    }],
+    "/api/v1/strategy-runs": [],
+  };
+  const adapter = new PaperTradingBoardAdapter({
+    apiBase: "https://paper.test",
+    deps: {
+      liveToken: () => "fdt_probe_fr",
+      markInvalid: () => { throw new Error("must not mark invalid on 200"); },
+      fetch: boardFetchFrom(upstream),
+    },
+  });
+  const out = await adapter.fetchBlocks({ email: "trader@x.io" });
+  const fillsBlock = out.blocks.find((b) => b.id === "fills");
+  assert(Array.isArray(fillsBlock?.data) && fillsBlock.data.length === 1, "看板 fills 块必须读到一笔成交");
+  const row = fillsBlock.data[0];
+  assert(row.order_id === "ord-fr-1", `fills 行 order_id: ${JSON.stringify(row.order_id)}`);
+  assert(row.fee === "5", `fills 行 fee: ${JSON.stringify(row.fee)}`);
+  assert(row.price === "12.5" && row.quantity === "100", `fills 行 price/quantity: ${JSON.stringify(row)}`);
+  assert(row.ts === "2026-12-27T01:02:03Z", `fills 行 ts: ${JSON.stringify(row.ts)}`);
+
+  return `市价单回执{order_id ${receipt.order_id}, price ${receipt.price}, quantity ${receipt.quantity}, `
+    + `ts ${receipt.ts}, fee ${receipt.fee}} 全字符串机读字段；REST 按订单 id 可读且 POST 下单同形；`
+    + `看板 fills 行顶层暴露 order_id=${row.order_id}/fee=${row.fee}`;
+}
+
+async function fillReceiptAcc2() {
+  const ledger = new PaperFillLedger({ accountId: "pt-fr", startingCash: "100000" });
+  const receipts = [
+    ledger.placeMarketOrder({ order_id: "o-1", symbol: "007355", side: "BUY", quantity: 100, price: "10.5", fee: "5", ts: "2026-12-27T01:00:00Z" }),
+    ledger.placeMarketOrder({ order_id: "o-2", symbol: "007355", side: "BUY", quantity: 50, price: "10.8", fee: "2.7", ts: "2026-12-27T01:05:00Z" }),
+    ledger.placeMarketOrder({ order_id: "o-3", symbol: "007355", side: "SELL", quantity: 40, price: "11.2", fee: "1.12", ts: "2026-12-27T01:10:00Z" }),
+  ];
+  const summary = ledger.summary();
+  assert(summary.account.cash_balance === "98849.18", `账本现金：${summary.account.cash_balance}`);
+  assert(summary.positions.length === 1 && summary.positions[0].symbol === "007355", "持仓必须只剩 007355");
+  assert(summary.positions[0].quantity === "110", `持仓数量：${summary.positions[0].quantity}`);
+  assert(summary.positions[0].avg_price === "10.6", `持仓均价：${summary.positions[0].avg_price}`);
+  assert(summary.last_fill.order_id === "o-3", `last_fill 必须是最新一笔 o-3：${summary.last_fill.order_id}`);
+  assert(summary.last_fill.quantity === "40" && summary.last_fill.price === "11.2" && summary.last_fill.ts === "2026-12-27T01:10:00Z",
+    `last_fill 字段与回执不一致：${JSON.stringify(summary.last_fill)}`);
+
+  // 账本自对账：数量/均价逐笔重算 + 现金变化逐笔扣手续费。
+  const selfRec = ledger.reconcile({ recentFills: ledger.fills() });
+  assert(selfRec.ok === true, `账本对账失败：${JSON.stringify(selfRec.errors)}`);
+  assert(selfRec.cash.expected_without_fees === "98858", `忽略手续费现金应为 98858：${selfRec.cash.expected_without_fees}`);
+  assert(selfRec.cash.fees_total === "8.82", `手续费总额应为 8.82：${selfRec.cash.fees_total}`);
+  assert(selfRec.cash.expected === "98849.18" && selfRec.cash.actual === "98849.18",
+    `含手续费现金应为 98849.18：${JSON.stringify(selfRec.cash)}`);
+
+  // 看板真读同一账户摘要/持仓/成交，再与回执逐笔对账（账户摘要 ↔ 成交回执端到端）。
+  const upstream = {
+    "/api/v1/accounts": [{ id: "pt-fr", name: "演示账户", currency: "USD", cash_balance: "98849.18000000", equity: "99991.18000000", open_positions: 1 }],
+    "/api/v1/accounts/pt-fr": { id: "pt-fr", name: "演示账户", currency: "USD", cash_balance: "98849.18000000", equity: "99991.18000000", open_positions: 1 },
+    "/api/v1/accounts/pt-fr/positions": summary.positions.map((p) => ({
+      symbol: p.symbol, quantity: Number(p.quantity).toFixed(8), avg_price: Number(p.avg_price).toFixed(8),
+    })),
+    "/api/v1/accounts/pt-fr/daily-pnl": { account_id: "pt-fr", daily_pnl: "0", gaps: [], as_of: receipts[2].ts },
+    "/api/v1/accounts/pt-fr/orders": [],
+    "/api/v1/accounts/pt-fr/fills": [...receipts].reverse().map((r) => ({
+      id: r.id,
+      order_id: r.order_id,
+      symbol: r.symbol,
+      side: r.side,
+      quantity: Number(r.quantity).toFixed(8),
+      price: Number(r.price).toFixed(8),
+      ts: r.ts,
+      fee: Number(r.fee).toFixed(8),
+    })),
+    "/api/v1/strategy-runs": [],
+  };
+  const adapter = new PaperTradingBoardAdapter({
+    apiBase: "https://paper.test",
+    deps: {
+      liveToken: () => "fdt_probe_fr",
+      markInvalid: () => { throw new Error("must not mark invalid on 200"); },
+      fetch: boardFetchFrom(upstream),
+    },
+  });
+  const out = await adapter.fetchBlocks({ email: "trader@x.io" });
+  const byId = Object.fromEntries(out.blocks.map((b) => [b.id, b]));
+  const boardSummary = {
+    account: { cash_balance: byId.overview.data.cash_balance },
+    positions: byId.positions.data.map((p) => ({ symbol: p.symbol, quantity: p.quantity, avg_price: p.avg_price })),
+    last_fill: byId.fills.last_fill,
+  };
+  const boardFills = byId.fills.data;
+  assert(boardFills.length === 3, `看板应读到 3 笔成交回执，实际 ${boardFills.length}`);
+
+  // 逐笔对照：每笔回执都能在看板最近成交里按 order_id 对上数量与价格。
+  for (const receipt of receipts) {
+    const row = boardFills.find((r) => r.order_id === receipt.order_id);
+    assert(row, `账户摘要最近成交缺回执 ${receipt.order_id}`);
+    assert(row.quantity === receipt.quantity && row.price === receipt.price,
+      `订单 ${receipt.order_id} 数量/价格不一致：看板 ${row.quantity}@${row.price} vs 回执 ${receipt.quantity}@${receipt.price}`);
+    assert(row.fee === receipt.fee, `订单 ${receipt.order_id} 手续费不一致`);
+  }
+  const boardRec = reconcileFillReceipts({
+    receipts: boardFills,
+    summary: boardSummary,
+    recentFills: boardFills,
+    openingCash: "100000",
+  });
+  assert(boardRec.ok === true, `账户摘要与成交回执对账失败：${JSON.stringify(boardRec.errors)}`);
+  assert(boardRec.cash.fees_total === "8.82" && boardRec.cash.expected === "98849.18",
+    `账户摘要对账现金口径漂移：${JSON.stringify(boardRec.cash)}`);
+  assert(Math.abs(Number(boardRec.cash.expected_without_fees) - Number(boardRec.cash.expected) - 8.82) < 1e-9,
+    "现金变化必须恰好计入手续费 8.82");
+
+  // 反例：把手续费从现金变化里拿掉（98858）→ 对账必须具名报 CASH_MISMATCH，不能放绿。
+  const noFee = reconcileFillReceipts({
+    receipts: boardFills,
+    summary: { ...boardSummary, account: { cash_balance: boardRec.cash.expected_without_fees } },
+    openingCash: "100000",
+  });
+  assert(noFee.ok === false && noFee.errors.some((e) => e.code === "CASH_MISMATCH"),
+    "忽略手续费必须被现金对账抓出来（CASH_MISMATCH）");
+  // 反例：最近成交价格漂移 → LAST_FILL_MISMATCH。
+  const drifted = reconcileFillReceipts({
+    receipts: boardFills,
+    summary: { ...boardSummary, last_fill: { ...boardSummary.last_fill, price: "11.3" } },
+    openingCash: "100000",
+  });
+  assert(drifted.ok === false && drifted.errors.some((e) => e.code === "LAST_FILL_MISMATCH"),
+    "最近成交价格漂移必须被对账抓出来（LAST_FILL_MISMATCH）");
+
+  return `3 笔回执（BUY 100@10.5/手续费 5、BUY 50@10.8/手续费 2.7、SELL 40@11.2/手续费 1.12）`
+    + `与账户摘要逐笔一致：持仓 110 @ 10.6、最近成交 o-3 40@11.2；`
+    + `现金 100000 + 448 - 1550 - 8.82 = 98849.18（忽略手续费会错成 98858，被 CASH_MISMATCH 抓住）`;
+}
+
 const CHECKS = {
   "us-sec-account-summary.acc-sec-1": accountSummaryAcc1,
   "us-sec-account-summary.acc-sec-2": publicFaceAcc2,
   "us-sec-deterministic-replay.acc-sec-replay-1": deterministicReplayAcc1,
   "us-sec-deterministic-replay.acc-sec-replay-2": deterministicReplayAcc2,
+  "us-sec-fill-receipt.acc-sec-fr-1": fillReceiptAcc1,
+  "us-sec-fill-receipt.acc-sec-fr-2": fillReceiptAcc2,
 };
 
 if (all) {
