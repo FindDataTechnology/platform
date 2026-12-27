@@ -2909,6 +2909,7 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
     mainTurnAbort = { taskId: job.id, abort: (reason) => activeTurns.get(abortChildSession)?.(reason) };
     let out;
     let workbenchChanges = null;
+    let workbenchPreserved = null;
     try {
       if (job.targetType === "cluster") {
       out = await runClusterTurn(ctx, job, {
@@ -2993,6 +2994,22 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
         try { workbenchChanges = await ctx.runWorkbench.changes(workbench); }
         catch (e) { workbenchChanges = { ok: false, reason: redactDetail(e?.message || String(e)), files: [] }; }
       }
+      // Land the run's artifacts on its branch + attributed record BEFORE
+      // release removes the worktree (us-cw-artifacts-persist A1/A2). After
+      // changes() so the per-turn change list still measures the working tree.
+      if (workbench && typeof ctx.runWorkbench?.preserve === "function") {
+        try {
+          workbenchPreserved = (await ctx.runWorkbench.preserve(workbench, {
+            agentId: job.preset ?? fleetTagOf(job)?.memberId ?? null,
+            taskId: job.id ?? null,
+            turnId: ledgerTurn?.turnId ?? null,
+          })) ?? null;
+          if (workbenchPreserved?.skipped) workbenchPreserved = null;
+        } catch (e) {
+          workbenchPreserved = { ok: false, reason: redactDetail(e?.message || String(e)) };
+          console.warn(`[workbench] preserve failed for ${workbench.workbenchRef}: ${e?.message || e}`);
+        }
+      }
       // Restore the shared bridge to the deployment cwd and hand the bench back
       // (fleet-run-workbench §2.5). The restore is the SAME switch discipline
       // (idle wait + exclusive mutation) — the shared child must not be left in
@@ -3005,7 +3022,7 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
           if (!r?.ok) console.warn(`[workbench] cwd restore to deployment dir failed: ${r?.error}`);
         }
         Promise.resolve()
-          .then(() => ctx.runWorkbench.release(workbench))
+          .then(() => ctx.runWorkbench.release(workbench, workbenchPreserved ? { preserved: workbenchPreserved } : undefined))
           .catch((e) => console.warn(`[workbench] release failed for ${workbench.workbenchRef}: ${e?.message || e}`));
       }
     }
@@ -3050,6 +3067,7 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
               ...(laneId ? { laneId } : {}),
               ...(workbench ? { workbench: { cwd: workbench.cwd, backend: workbench.backend, ref: workbench.workbenchRef } } : {}),
               ...(workbenchChanges ? { workbenchChanges } : {}),
+              ...(workbenchPreserved ? { workbenchPreserved } : {}),
               ...(promotion ? { workbenchPromotion: promotion } : {}),
             },
           }
