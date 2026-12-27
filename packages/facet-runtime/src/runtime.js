@@ -47,6 +47,7 @@ export {
   listTaskLedger,
   listTaskLedgerByChange,
   listTaskOffers,
+  listOfferedTasksForAgent,
   listWaveClaims,
   listWaveClusters,
   listWaves,
@@ -215,6 +216,7 @@ export {
 
 export {
   dispatchOffered,
+  dispatchTask,
   registerTideCard,
 } from "../../../server/tide-dispatch.js";
 
