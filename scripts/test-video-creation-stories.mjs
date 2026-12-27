@@ -7,12 +7,18 @@
 //     该条明确标注「产物不可取回」（retrievable=false / status=unavailable /
 //     unavailable_reason=file_missing / download_path=null），下载 410 ASSET_UNAVAILABLE
 //     明确报产物不可取回，不给出 404 空响应冒充可下载；同批仍在盘条目仍可取回。
+//   us-jc-job-submit-poll.acc-jc-6 POST /api/v1/pipeline/generate 提交任务并轮询：
+//     轮询返回进行中（running）→ 完成（completed）的状态转移，完成后可取回 asset。
+//   us-jc-job-submit-poll.acc-jc-7 同一任务未完成期间按间隔反复轮询（+能力探测+未完成
+//     取产物）不追加计费流水、不改额度、不改任务快照（查询不烧额度）。
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { VideoCreationAssetCatalog } from "../lib/video-creation-asset-ledger.js";
+import { VideoGenerationJobQueue } from "../lib/video-creation-job-queue.js";
 import { registerVideoCreationAssetRoutes } from "../server/routes/video-creation-assets.js";
+import { registerVideoCreationPipelineRoutes } from "../server/routes/video-creation-pipeline.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
@@ -240,7 +246,166 @@ function assetListAcc2() {
   }
 }
 
+// ── us-jc-job-submit-poll：生成任务提交、轮询、取回 ───────────────────────────
+function jobQueueHarness(queue) {
+  const routes = { get: [], post: [] };
+  const app = {
+    get: (pattern, handler) => { routes.get.push({ pattern, handler }); },
+    post: (pattern, handler) => { routes.post.push({ pattern, handler }); },
+  };
+  registerVideoCreationPipelineRoutes({ app, videoGenerationJobs: queue });
+  const match = (method, pathname) => {
+    for (const r of routes[method] ?? []) {
+      const names = [];
+      const source = r.pattern.split("/").map((seg) => {
+        if (seg.startsWith(":")) { names.push(seg.slice(1)); return "([^/]+)"; }
+        return seg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      }).join("/");
+      const m = new RegExp(`^${source}$`).exec(pathname);
+      if (m) {
+        return {
+          handler: r.handler,
+          params: Object.fromEntries(names.map((n, i) => [n, decodeURIComponent(m[i + 1])])),
+        };
+      }
+    }
+    return null;
+  };
+  return (method, pathname, body = {}) => {
+    const url = new URL(pathname, "http://127.0.0.1");
+    const hit = match(method, url.pathname);
+    if (!hit) return { statusCode: 404, body: { ok: false, error: { code: "ROUTE_NOT_FOUND" } } };
+    let statusCode = 200;
+    let json;
+    const res = {
+      status(code) { statusCode = code; return this; },
+      json(payload) { json = payload; return this; },
+    };
+    hit.handler({ params: hit.params, query: Object.fromEntries(url.searchParams.entries()), body }, res);
+    return { statusCode, body: json };
+  };
+}
+
+function jobSubmitPollAcc6() {
+  const queue = new VideoGenerationJobQueue({
+    startingQuota: 5,
+    lanes: { generate: { available: true, cost: 1 } },
+  });
+  const call = jobQueueHarness(queue);
+  const submitted = call("post", "/api/v1/pipeline/generate", {
+    prompt: "第 0 镜：赛博夜航，霓虹夜色城市上空",
+    lane: "generate",
+    width: 1024,
+    height: 1024,
+    job_id: "job-jc-6",
+    ts: "2026-12-28T01:00:00Z",
+  });
+  assert(submitted.statusCode === 200 && submitted.body.ok === true, `提交失败：${JSON.stringify(submitted.body)}`);
+  const created = submitted.body.job;
+  assert(created.status === "running" && created.status_label === "进行中" && created.asset === null,
+    `提交后应为进行中且无产物：${JSON.stringify(created)}`);
+  assert(submitted.body.quota.remaining === 4, `提交必须只扣一次额度：${JSON.stringify(submitted.body.quota)}`);
+
+  const poll1 = call("get", "/api/v1/pipeline/generate/jobs/job-jc-6");
+  assert(poll1.statusCode === 200 && poll1.body.job.status === "running",
+    `首轮轮询应为进行中：${JSON.stringify(poll1.body)}`);
+  const earlyAsset = call("get", "/api/v1/pipeline/generate/jobs/job-jc-6/asset");
+  assert(earlyAsset.statusCode === 409 && earlyAsset.body.error.code === "JOB_NOT_COMPLETED",
+    `未完成取产物应 409 JOB_NOT_COMPLETED：${JSON.stringify(earlyAsset.body)}`);
+
+  // asset_id / file_path 取 solves[0] 实测形态（仓内真实产物 shot0.png）。
+  const asset = {
+    asset_id: "fda63304",
+    file_path: "/domain-demo/video-creation/shot0.png",
+    mime: "image/png",
+    width: 1024,
+    height: 1024,
+  };
+  const completed = call("post", "/api/v1/pipeline/generate/jobs/job-jc-6/complete", {
+    asset,
+    ts: "2026-12-28T01:00:30Z",
+  });
+  assert(completed.statusCode === 200 && completed.body.job.status === "completed",
+    `完成回调失败：${JSON.stringify(completed.body)}`);
+
+  const poll2 = call("get", "/api/v1/pipeline/generate/jobs/job-jc-6");
+  assert(poll2.statusCode === 200 && poll2.body.job.status === "completed"
+    && poll2.body.job.status_label === "已完成" && poll2.body.job.progress === 100,
+  `完成后轮询应返回已完成：${JSON.stringify(poll2.body)}`);
+  const fetched = call("get", "/api/v1/pipeline/generate/jobs/job-jc-6/asset");
+  assert(fetched.statusCode === 200 && fetched.body.asset.asset_id === asset.asset_id
+    && fetched.body.asset.file_path === asset.file_path,
+  `完成后应取回同一 asset：${JSON.stringify(fetched.body)}`);
+  assert(existsSync(path.join(ROOT, "web/public", asset.file_path.replace(/^\//, ""))),
+    `取回的 asset file_path 应指向仓内真实产物：${asset.file_path}`);
+  const transitions = `${poll1.body.job.status}->${poll2.body.job.status}`;
+  assert(transitions === "running->completed", `轮询状态转移应为 running->completed：${transitions}`);
+
+  const unknown = call("get", "/api/v1/pipeline/generate/jobs/ghost-job");
+  assert(unknown.statusCode === 404 && unknown.body.error.code === "JOB_NOT_FOUND",
+    `未知任务号应 404 JOB_NOT_FOUND：${JSON.stringify(unknown.body)}`);
+  return "POST /api/v1/pipeline/generate 返回进行中（running）→ 完成回调后轮询变已完成（completed）；"
+    + `完成后 GET /jobs/:id/asset 取回 asset_id=${asset.asset_id} file_path=${asset.file_path}（仓内真实文件在盘）；未知任务 404 JOB_NOT_FOUND`;
+}
+
+function jobSubmitPollAcc7() {
+  const queue = new VideoGenerationJobQueue({
+    startingQuota: 3,
+    lanes: { generate: { available: true, cost: 1 } },
+  });
+  const call = jobQueueHarness(queue);
+  const submitted = call("post", "/api/v1/pipeline/generate", {
+    prompt: "第 0 镜：赛博夜航",
+    lane: "generate",
+    job_id: "job-jc-7",
+    ts: "2026-12-28T02:00:00Z",
+  });
+  assert(submitted.statusCode === 200, `提交失败：${JSON.stringify(submitted.body)}`);
+  const billingAfterSubmit = JSON.stringify(queue.billing());
+  const quotaAfterSubmit = JSON.stringify(queue.quota());
+  assert(queue.billing().length === 1 && queue.billing()[0].units === 1,
+    `提交必须恰好写一条计费流水：${billingAfterSubmit}`);
+  assert(queue.quota().remaining === 2 && queue.quota().spent === 1, `提交后额度应只扣 1：${quotaAfterSubmit}`);
+  const submittedJob = JSON.stringify(queue.job("job-jc-7"));
+
+  // 同一任务未完成期间按间隔反复轮询：状态、账单、额度、快照都不得变化。
+  for (let i = 1; i <= 5; i += 1) {
+    const poll = call("get", "/api/v1/pipeline/generate/jobs/job-jc-7");
+    assert(poll.statusCode === 200 && poll.body.job.status === "running", `第 ${i} 次轮询应仍为进行中`);
+    assert(JSON.stringify(poll.body.quota) === quotaAfterSubmit,
+      `第 ${i} 次轮询不得改变额度：${JSON.stringify(poll.body.quota)}`);
+    assert(JSON.stringify(queue.billing()) === billingAfterSubmit, `第 ${i} 次轮询不得追加计费流水`);
+    assert(JSON.stringify(queue.job("job-jc-7")) === submittedJob, `第 ${i} 次轮询不得改动任务快照/时间戳`);
+  }
+  const caps = call("get", "/api/v1/pipeline/generate/capabilities");
+  assert(caps.statusCode === 200 && caps.body.lanes[0].available === true, "只读能力探测应可用");
+  assert(JSON.stringify(queue.billing()) === billingAfterSubmit && JSON.stringify(queue.quota()) === quotaAfterSubmit,
+    "能力探测只读，不得计费");
+  const early = call("get", "/api/v1/pipeline/generate/jobs/job-jc-7/asset");
+  assert(early.statusCode === 409 && early.body.error.code === "JOB_NOT_COMPLETED", "未完成取产物应 409");
+  assert(JSON.stringify(queue.billing()) === billingAfterSubmit, "未完成取产物失败也不得计费");
+
+  const completed = call("post", "/api/v1/pipeline/generate/jobs/job-jc-7/complete", {
+    asset: { asset_id: "a6eabf44", file_path: "/domain-demo/video-creation/shot1.png", kind: "image" },
+    ts: "2026-12-28T02:01:00Z",
+  });
+  assert(completed.statusCode === 200 && completed.body.job.status === "completed", "完成回调失败");
+  for (let i = 1; i <= 3; i += 1) {
+    assert(call("get", "/api/v1/pipeline/generate/jobs/job-jc-7/asset").statusCode === 200, "完成后取产物应 200");
+  }
+  const billing = call("get", "/api/v1/pipeline/generate/billing?job_id=job-jc-7");
+  assert(billing.statusCode === 200 && billing.body.entries.length === 1,
+    `轮询/取回后账单仍应只有 1 条：${JSON.stringify(billing.body.entries)}`);
+  assert(JSON.stringify(queue.billing()) === billingAfterSubmit && JSON.stringify(queue.quota()) === quotaAfterSubmit,
+    "轮询与取回全程不得新增流水或扣减额度");
+  return "同一任务未完成期间轮询 5 次 + 能力探测 + 未完成取产物：GENERATE 流水始终 1 条、"
+    + "额度 spent=1/remaining=2、任务快照（含 updated_at）不变；完成后再轮询/取回仍只有 1 条流水";
+}
+
 const CHECKS = {
+  // ── us-jc-job-submit-poll：生成任务可提交、轮询、取回（真实队列 + REST 面）──
+  "us-jc-job-submit-poll.acc-jc-6": jobSubmitPollAcc6,
+  "us-jc-job-submit-poll.acc-jc-7": jobSubmitPollAcc7,
   // ── us-jc-script-to-shots：剧本→分镜→提示词（工作台路径）──
   "us-jc-script-to-shots.acc-jc-1": () => {
     const e = VC();

@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：412 条写 + 434 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：415 条写 + 444 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -2236,6 +2236,27 @@
       "path": "/api/fleets/{id}/assign"
     },
     {
+      "name": "fleets-id-audit",
+      "title": "GET /api/fleets/{id}/audit",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/audit"
+    },
+    {
+      "name": "fleets-id-audit-log",
+      "title": "GET /api/fleets/{id}/audit-log",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/audit-log"
+    },
+    {
+      "name": "fleets-id-audit-trail",
+      "title": "GET /api/fleets/{id}/audit-trail",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/audit-trail"
+    },
+    {
       "name": "fleets-id-build-snapshot",
       "title": "GET /api/fleets/{id}/build-snapshot",
       "kind": "read",
@@ -2556,6 +2577,20 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/fleets/{id}/members/{memberId}/role/versions"
+    },
+    {
+      "name": "fleets-id-members-mid-audit",
+      "title": "GET /api/fleets/{id}/members/{mid}/audit",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/members/{mid}/audit"
+    },
+    {
+      "name": "fleets-id-members-mid-audit-trail",
+      "title": "GET /api/fleets/{id}/members/{mid}/audit-trail",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/members/{mid}/audit-trail"
     },
     {
       "name": "fleets-id-members-mid-pause",
@@ -5547,6 +5582,62 @@
       "path": "/api/users/me/model"
     },
     {
+      "name": "v1-pipeline-generate",
+      "title": "POST /api/v1/pipeline/generate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/pipeline/generate"
+    },
+    {
+      "name": "v1-pipeline-generate-billing",
+      "title": "GET /api/v1/pipeline/generate/billing",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/pipeline/generate/billing"
+    },
+    {
+      "name": "v1-pipeline-generate-capabilities",
+      "title": "GET /api/v1/pipeline/generate/capabilities",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/pipeline/generate/capabilities"
+    },
+    {
+      "name": "v1-pipeline-generate-jobs",
+      "title": "GET /api/v1/pipeline/generate/jobs",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/pipeline/generate/jobs"
+    },
+    {
+      "name": "v1-pipeline-generate-jobs-job-id",
+      "title": "GET /api/v1/pipeline/generate/jobs/{jobId}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/pipeline/generate/jobs/{jobId}"
+    },
+    {
+      "name": "v1-pipeline-generate-jobs-job-id-asset",
+      "title": "GET /api/v1/pipeline/generate/jobs/{jobId}/asset",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/v1/pipeline/generate/jobs/{jobId}/asset"
+    },
+    {
+      "name": "v1-pipeline-generate-jobs-job-id-5ee314",
+      "title": "POST /api/v1/pipeline/generate/jobs/{jobId}/complete",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/pipeline/generate/jobs/{jobId}/complete"
+    },
+    {
+      "name": "v1-pipeline-generate-jobs-job-id-fail",
+      "title": "POST /api/v1/pipeline/generate/jobs/{jobId}/fail",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/v1/pipeline/generate/jobs/{jobId}/fail"
+    },
+    {
       "name": "video-creation-assets-batches-get",
       "title": "GET /api/video-creation/assets/batches",
       "kind": "read",
@@ -6109,6 +6200,9 @@
         "fleet-bridge-stream",
         "fleets-get",
         "fleets-id-get",
+        "fleets-id-audit",
+        "fleets-id-audit-log",
+        "fleets-id-audit-trail",
         "fleets-id-build-snapshot",
         "fleets-id-build-snapshots",
         "fleets-id-cadence",
@@ -6127,6 +6221,8 @@
         "fleets-id-iterations",
         "fleets-id-members-member-id-role-0f4357",
         "fleets-id-members-member-id-role-01783f",
+        "fleets-id-members-mid-audit",
+        "fleets-id-members-mid-audit-trail",
         "fleets-id-members-mid-rbac-get",
         "fleets-id-members-mid-rbac-decisions",
         "fleets-id-members-mid-reports",
@@ -6361,6 +6457,11 @@
         "tuning-verdicts",
         "users-me-bindings",
         "users-me-export",
+        "v1-pipeline-generate-billing",
+        "v1-pipeline-generate-capabilities",
+        "v1-pipeline-generate-jobs",
+        "v1-pipeline-generate-jobs-job-id",
+        "v1-pipeline-generate-jobs-job-id-asset",
         "video-creation-assets-batches-get",
         "video-creation-assets-batches-batch-id",
         "video-creation-assets-download",
@@ -6707,6 +6808,9 @@
         "fleets-id-get",
         "fleets-id-patch",
         "fleets-id-assign",
+        "fleets-id-audit",
+        "fleets-id-audit-log",
+        "fleets-id-audit-trail",
         "fleets-id-build-snapshot",
         "fleets-id-build-snapshots",
         "fleets-id-cadence",
@@ -6753,6 +6857,8 @@
         "fleets-id-members-member-id-role-clone",
         "fleets-id-members-member-id-role-0f4357",
         "fleets-id-members-member-id-role-01783f",
+        "fleets-id-members-mid-audit",
+        "fleets-id-members-mid-audit-trail",
         "fleets-id-members-mid-pause",
         "fleets-id-members-mid-rbac-delete",
         "fleets-id-members-mid-rbac-get",
@@ -7180,6 +7286,14 @@
         "users-me-export",
         "users-me-mcp-name-enable",
         "users-me-model",
+        "v1-pipeline-generate",
+        "v1-pipeline-generate-billing",
+        "v1-pipeline-generate-capabilities",
+        "v1-pipeline-generate-jobs",
+        "v1-pipeline-generate-jobs-job-id",
+        "v1-pipeline-generate-jobs-job-id-asset",
+        "v1-pipeline-generate-jobs-job-id-5ee314",
+        "v1-pipeline-generate-jobs-job-id-fail",
         "video-creation-assets-batches-get",
         "video-creation-assets-batches-post",
         "video-creation-assets-batches-batch-id",
