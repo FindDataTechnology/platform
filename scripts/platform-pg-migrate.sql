@@ -1482,6 +1482,20 @@ CREATE TABLE IF NOT EXISTS clusters.capability_domain_teams (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS clusters.capability_domain_team_changes (
+  id TEXT PRIMARY KEY,
+  team_id TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  action TEXT NOT NULL,
+  operator TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  member_id TEXT,
+  role TEXT,
+  domain TEXT,
+  at TEXT NOT NULL,
+  before_json TEXT,
+  after_json TEXT
+);
 
 -- ── schema: blueprints ──────────────────────────────────────────────
 CREATE SCHEMA IF NOT EXISTS blueprints;
@@ -1750,6 +1764,7 @@ CREATE INDEX IF NOT EXISTS idx_team_cards_fleet ON fleets.team_cards(cell_id, fl
 CREATE INDEX IF NOT EXISTS idx_clusters_last_used ON clusters.dynamic_clusters(last_used_at);
 CREATE INDEX IF NOT EXISTS idx_clusters_status ON clusters.dynamic_clusters(status);
 CREATE INDEX IF NOT EXISTS idx_capability_domain_teams_owner ON clusters.capability_domain_teams(owner_email, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_capability_domain_team_changes_team_seq ON clusters.capability_domain_team_changes(team_id, seq);
 CREATE INDEX IF NOT EXISTS idx_flow_card_comments_task ON task_flows.flow_card_comments(task_id, at);
 CREATE INDEX IF NOT EXISTS idx_task_card_deps_blocked_by ON task_flows.task_card_deps(blocked_by);
 CREATE INDEX IF NOT EXISTS idx_task_flow_reassign_task ON task_flows.task_flow_reassignments(task_id, at);
