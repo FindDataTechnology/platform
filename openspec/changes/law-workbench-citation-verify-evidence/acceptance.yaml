@@ -1,0 +1,12 @@
+# 故事场景证据声明：us-lw-citation-verify 两场景（真实运行兄弟仓工作台实现与 authority_verify）。
+scenarios:
+  - story: us-lw-citation-verify
+    scenario: acc-lw-cite-1
+    kind: command-succeeds
+    target: node scripts/test-law-workbench-citation-verify.mjs --story us-lw-citation-verify --scenario acc-lw-cite-1
+    expect: "pass"
+  - story: us-lw-citation-verify
+    scenario: acc-lw-cite-2
+    kind: command-succeeds
+    target: node scripts/test-law-workbench-citation-verify.mjs --story us-lw-citation-verify --scenario acc-lw-cite-2
+    expect: "pass"
