@@ -19,8 +19,8 @@
 #
 # 校验：node scripts/check-product-blueprint.mjs --strict product-blueprints/ai-native-language.yaml
 schema: product-blueprint/v1
-version: 1
-updated: 2026-12-16
+version: 2
+updated: 2026-12-27
 
 vision: >-
   一门人与 AI 共用同一表面的规格语言：通用内核 + 垂类方言。歧义不是靠约定
@@ -112,6 +112,8 @@ user_stories:
     status: ready
     roles: [r-reviewer, r-ai-author]
     domains: []
+    links:
+      changes: [ai-native-language-story-evidence]
     acceptance:
       - id: A1
         given: 真实法条 + 对应的方言规格
@@ -143,6 +145,13 @@ user_stories:
         then: 报告泄漏并红
 
 history:
+  - version: 2
+    date: 2026-12-27
+    note: >-
+      us-ainl-human-ai-shared-surface 挂 ai-native-language-story-evidence：research/ai-native-language
+      的等价性评审（真实法条+方言规格→需裁定差异、空报告判红、裁定留痕）与构造级 diff（逐构造
+      接受/拒绝、合回同一 .ainl 文本）以 scripts/test-ai-native-language-stories.mjs 两条场景判据
+      可执行取证；status 保持 ready。
   - version: 1
     date: 2026-12-16
     note: 首版：调研五族（LLM 语言/agent 规格/协议/AI 读面文本/CNL）后立项；范围=通用内核+方言、纯研究先行、人机同面；判官=公开法条↔计算黄金样本（对齐 Catala 判据路线）。

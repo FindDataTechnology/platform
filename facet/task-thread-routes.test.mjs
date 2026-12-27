@@ -506,3 +506,96 @@ test("handoff refuses an empty thread (nothing to hand over) and expires stale p
     await h.close();
   }
 });
+
+test("A1: service desk reads complete history beyond the 200-row window (?all=1), and normal paging stays intact", async () => {
+  const h = freshHarness();
+  try {
+    for (let i = 1; i <= 230; i += 1) {
+      h.store.appendMessage({ taskId: "long", kind: i % 2 === 0 ? "human" : "ai", author: i % 2 === 0 ? "customer@x" : "ai", body: `turn-${i}`, now: 1_800_000_000_000 + i });
+    }
+    const paged = await (await get(h.base, "/api/tide/tasks/long/thread?limit=200", "agent@x")).json();
+    assert.equal(paged.messages.length, 200, "legacy page window unchanged");
+    assert.equal(paged.messages.at(-1).body, "turn-200");
+    const all = await (await get(h.base, "/api/tide/tasks/long/thread?all=1", "agent@x")).json();
+    assert.equal(all.ok, true);
+    assert.equal(all.truncated, false);
+    assert.equal(all.messages.length, 230);
+    assert.deepEqual([all.messages[0].body, all.messages.at(-1).body], ["turn-1", "turn-230"]);
+  } finally {
+    await h.close();
+  }
+});
+
+test("A2→A1: an agent replying in a waiting ticket takes it over instead of leaving it unassigned", async () => {
+  let turns = 0;
+  const h = freshHarness({
+    runTurn: async ({ text }) => {
+      turns += 1;
+      return { ok: true, state: "done", text: `agent:${text}`, meta: { sessionId: "s-1" } };
+    },
+  });
+  try {
+    await post(h.base, "/api/tide/tasks/t1/thread", { text: "订单 42 有问题", reply: true }, "customer@x");
+    await sleep(60);
+    assert.equal(turns, 1);
+    const wait = await (await post(h.base, "/api/tide/tasks/t1/thread/handoff", {}, "customer@x")).json();
+    assert.equal(wait.mode, "waiting");
+    assert.equal(wait.state.ownerKind, "unassigned");
+
+    // A human agent answers directly in the waiting thread (no explicit claim click).
+    const reply = await post(h.base, "/api/tide/tasks/t1/thread", { text: "我来帮你查订单 42" }, "agent@x");
+    assert.equal(reply.status, 202);
+    const rb = await reply.json();
+    assert.equal(rb.reply.state, "none");
+    assert.equal(rb.reply.reason, "handoff_assigned");
+    await sleep(60);
+    assert.equal(turns, 1, "AI never answers after the human took over");
+
+    const thread = await (await get(h.base, "/api/tide/tasks/t1/thread?all=1", "agent@x")).json();
+    assert.equal(thread.handoff.status, "assigned");
+    assert.equal(thread.handoff.agentRef, "agent@x");
+    assert.equal(thread.state.ownerKind, "human");
+    assert.equal(thread.state.ownerRef, "agent@x");
+    const codes = thread.messages.map((m) => m.meta?.code).filter(Boolean);
+    assert.deepEqual(codes, ["handoff_waiting", "handoff_claimed"]);
+    assert.deepEqual(thread.messages.slice(0, 2).map((m) => m.body), ["订单 42 有问题", "agent:订单 42 有问题"]);
+    assert.equal(thread.messages[2].meta.code, "handoff_waiting");
+    assert.equal(thread.messages[3].body, "我来帮你查订单 42");
+    assert.equal(thread.messages[3].kind, "human");
+    assert.equal(thread.messages[4].meta.code, "handoff_claimed");
+  } finally {
+    await h.close();
+  }
+});
+
+test("A1/A2: handoff requested while an AI turn is in flight suppresses the late AI answer", async () => {
+  let releaseTurn;
+  let markStarted;
+  const started = new Promise((resolve) => { markStarted = resolve; });
+  const h = freshHarness({
+    runTurn: async () => {
+      markStarted();
+      return await new Promise((resolve) => { releaseTurn = resolve; });
+    },
+  });
+  try {
+    await post(h.base, "/api/tide/tasks/t1/thread", { text: "为什么没发货", reply: true }, "customer@x");
+    await started;
+    const handoff = await post(h.base, "/api/tide/tasks/t1/thread/handoff", {}, "customer@x");
+    assert.equal(handoff.status, 202);
+    assert.equal((await handoff.json()).mode, "waiting");
+
+    releaseTurn({ ok: true, state: "done", text: "late AI answer", meta: { sessionId: "s-1" } });
+    await sleep(80);
+    const thread = await (await get(h.base, "/api/tide/tasks/t1/thread?all=1", "customer@x")).json();
+    assert.equal(thread.messages.some((m) => m.body === "late AI answer"), false, "AI answer must not land after handoff");
+    const tail = thread.messages.at(-1);
+    assert.equal(tail.kind, "system");
+    assert.equal(tail.meta.code, "turn_suppressed_handoff");
+    assert.equal(tail.meta.handoffStatus, "waiting");
+    assert.equal(thread.handoff.status, "waiting");
+    assert.equal(thread.turnRunning, false, "turn gate released");
+  } finally {
+    await h.close();
+  }
+});

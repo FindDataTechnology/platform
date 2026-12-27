@@ -1,0 +1,46 @@
+# 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: video-generation-story-evidence
+    files:
+      - product-blueprints/video-generation.yaml
+      - openspec/changes/video-generation-story-evidence/acceptance.yaml
+      - openspec/changes/video-generation-story-evidence/proposal.md
+      - openspec/changes/video-generation-story-evidence/specs/video-generation-evidence/spec.md
+      - openspec/changes/video-generation-story-evidence/tasks.yaml
+      - openspec/changes/video-generation-story-evidence/tasks.md
+      - lib/video-generation/
+      - scripts/video-render.mjs
+      - scripts/test-video-generation-stories.mjs
+      - scripts/test-video-generation.mjs
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs video-generation-story-evidence
+      - id: probe-a1
+        kind: command-succeeds
+        command: node scripts/test-video-generation-stories.mjs --story us-vg-declarative-cut --scenario A1
+      - id: probe-a2
+        kind: command-succeeds
+        command: node scripts/test-video-generation-stories.mjs --story us-vg-declarative-cut --scenario A2
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: video-generation-story-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs video-generation-story-evidence
+      - id: probes-green
+        kind: command-succeeds
+        command: node scripts/test-video-generation-stories.mjs --story us-vg-declarative-cut --scenario A1 && node scripts/test-video-generation-stories.mjs --story us-vg-declarative-cut --scenario A2
+      - id: renderer-unit-green
+        kind: command-succeeds
+        command: node --test scripts/test-video-generation.mjs
+    cls: codeable

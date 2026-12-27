@@ -136,3 +136,62 @@ test("CLI validation errors are JSON on stderr with exit codes", async () => {
   assert.equal(out.code, 0);
   assert.equal(out.result.stats.total, 0);
 });
+
+test("CLI A1/A2: preview draft without touching online; spec-invalid publish names fields and keeps online", async () => {
+  const store = makeMemoryArtifactStore();
+  const onlineV1 = JSON.stringify({ panels: [{ id: "p1", title: "收入" }] });
+  let out = await invoke(["register", "--id", "art-cli-a1", "--title", "收入看板", "--kind", "dashboard", "--content", onlineV1], { store });
+  assert.equal(out.code, 0);
+  assert.equal(out.result.artifact.renderer, "json");
+  out = await invoke(["review", "art-cli-a1", "--decision", "approve"], { store });
+  assert.equal(out.code, 0);
+  out = await invoke(["publish", "art-cli-a1", "--note", "上线 r1"], { store });
+  assert.equal(out.code, 0);
+  assert.equal(out.result.published.version, "r1");
+
+  const draftV2 = JSON.stringify({ panels: [{ id: "p1", title: "收入 v2" }] });
+  const draftV3 = JSON.stringify({ panels: [{ id: "p1", title: "收入 v3" }] });
+  out = await invoke(["register", "--id", "art-cli-a1", "--title", "收入看板", "--kind", "dashboard", "--content", draftV2], { store });
+  assert.equal(out.result.artifact.revision, 2);
+  out = await invoke(["register", "--id", "art-cli-a1", "--title", "收入看板", "--kind", "dashboard", "--content", draftV3], { store });
+  assert.equal(out.result.artifact.revision, 3);
+  assert.equal(out.result.artifact.hasUnpublishedChanges, true);
+  assert.equal(out.result.published.version, "r1");
+  assert.equal(out.result.published.content, onlineV1);
+
+  out = await invoke(["preview", "art-cli-a1"], { store });
+  assert.equal(out.code, 0);
+  assert.equal(out.result.draft.revision, 3);
+  assert.equal(out.result.draft.content, draftV3);
+  assert.equal(out.result.published.version, "r1");
+  assert.equal(out.result.published.content, onlineV1);
+
+  // Invalid structure: publish is rejected with the offending field; online stays r1.
+  const invalidV4 = JSON.stringify({ panels: [{ id: "p2" }] });
+  out = await invoke(["register", "--id", "art-cli-a1", "--title", "收入看板", "--kind", "dashboard", "--content", invalidV4], { store });
+  assert.equal(out.code, 0);
+  assert.equal(out.result.artifact.revision, 4);
+  assert.equal(out.result.artifact.publishGate.reason, "ARTIFACT_SPEC_INVALID");
+  out = await invoke(["review", "art-cli-a1", "--decision", "approve"], { store });
+  assert.equal(out.code, 0);
+  out = await invoke(["publish", "art-cli-a1"], { store });
+  assert.equal(out.code, 1);
+  assert.equal(out.error.error.code, "ARTIFACT_SPEC_INVALID");
+  assert.ok(out.error.error.details.fields.includes("content.panels[0].title"), JSON.stringify(out.error));
+  out = await invoke(["show", "art-cli-a1"], { store });
+  assert.equal(out.result.published.version, "r1");
+  assert.equal(out.result.published.content, onlineV1);
+  assert.equal(out.result.draft.revision, 4);
+
+  // Fix draft + approve + publish moves online forward.
+  const fixedV5 = JSON.stringify({ panels: [{ id: "p2", title: "订单" }] });
+  out = await invoke(["register", "--id", "art-cli-a1", "--title", "收入看板", "--kind", "dashboard", "--content", fixedV5], { store });
+  assert.equal(out.result.artifact.revision, 5);
+  out = await invoke(["review", "art-cli-a1", "--decision", "approve"], { store });
+  assert.equal(out.code, 0);
+  out = await invoke(["publish", "art-cli-a1"], { store });
+  assert.equal(out.code, 0);
+  assert.equal(out.result.published.version, "r5");
+  assert.equal(out.result.published.content, fixedV5);
+  assert.equal(out.result.hasUnpublishedChanges, false);
+});

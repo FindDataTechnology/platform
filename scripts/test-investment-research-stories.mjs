@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // lane-skip: parameterized probe — requires --story/--scenario or --all; node --test counts a test-less file as failure, so the shard must not collect it (invoked by change acceptance.yaml)
-// investment-research 首跑故事场景判据（openspec: investment-research-story-evidence）。
+// investment-research 故事场景判据（openspec: investment-research-story-evidence /
+// investment-research-series-lookup-evidence）。
 // 证据源：web/public/domains.json 与 facet 同源副本的 investment-research 条目 +
 // market-catalog.json 的 fd-daas-mcp 在册声明；判据是真实载荷的结构断言，不是散文。
 // 退出码：0=pass｜1=fail（具名）｜2=用法/读不出
@@ -14,13 +15,15 @@ const story = arg("story");
 const scenario = arg("scenario");
 const all = process.argv.includes("--all");
 if (!all && (!story || !scenario)) {
-  console.error("usage: node scripts/test-investment-research-stories.mjs --story us-inv-demo-first-run --scenario acc-inv-first-1 | --all");
+  console.error("usage: node scripts/test-investment-research-stories.mjs --story us-inv-demo-first-run --scenario acc-inv-first-1 | --story us-inv-series-lookup --scenario acc-inv-series-1 | --all");
   // unit shard 会按 test-*.mjs 命名收进套件并无参运行：那不是失败。
   process.exit(0);
 }
 
-const STORY = "us-inv-demo-first-run";
 const DEMO_PROMPT = "列出最近的投研数据系列，取其中三个说明指标、行数与最新日期。";
+const SERIES_COUNT = 310;
+const SERIES_AS_OF = "2026-11-30";
+const SERIES_SOURCE = "fd-daas-mcp · alerts_list_series";
 const FIELDS = ["indicator", "source", "rows", "latest"];
 const EXPECTED_SERIES = [
   { indicator: "000001_close", source: "astock", rows: 8476, latest: "2026-11-18" },
@@ -194,9 +197,183 @@ function checkFieldParity() {
   return `3 示例系列 × indicator/source/rows/latest = ${actual.checked} 项逐项一致；任一字段不一致即判未通（4 字段 + 缺系列负例自证）`;
 }
 
+// acc-inv-series-1 的判据本体：domains.json 的 investment-research 条目 +
+// market-catalog.json 的 fd-daas-mcp 在册声明，必须是「已登录 workspace（匿名不可达）+
+// fd-daas-mcp Bearer token + alerts_list_series 返回 310 个 observations 系列
+// （每个含 indicator、source、latest_date）+ 2026-11-30 双回执」的真实载荷形状。
+function inspectSeriesLookup(entry, catalog) {
+  const problems = [];
+  const need = (cond, msg) => { if (!cond) problems.push(msg); };
+  const dossier = entry?.dossier ?? {};
+  const demo = entry?.demo ?? {};
+  const ev = entry?.evidence ?? {};
+  const ex = dossier.example_exchange ?? {};
+  const wsEv = demo?.channel_evidence?.workspace ?? {};
+  const includedMcp = Array.isArray(dossier?.included?.mcp) ? dossier.included.mcp : [];
+  const mcp = (Array.isArray(catalog?.mcpServers) ? catalog.mcpServers : []).find((s) => s?.name === "fd-daas-mcp");
+
+  // 前置 1：已登录 workspace（匿名不可达必须如实记录）
+  need(ev.public_ok === false, `evidence.public_ok=${JSON.stringify(ev.public_ok)}（应 false：匿名不可达，需登录 workspace）`);
+  need(ev.click_ok === false, `evidence.click_ok=${JSON.stringify(ev.click_ok)}（应 false：匿名不可点通）`);
+  need(demo?.entry?.kind === "workspace", `demo.entry.kind=${JSON.stringify(demo?.entry?.kind)}（应 workspace 登录链接）`);
+  let loginUrl = null;
+  try { loginUrl = new URL(String(demo?.entry?.url ?? "")); } catch { loginUrl = null; }
+  need(Boolean(loginUrl), `demo.entry.url 不是合法 URL：${demo?.entry?.url}`);
+  if (loginUrl) {
+    need(loginUrl.origin === "https://platform.finddatatech.cloud", `demo.entry.url 主机=${loginUrl.origin}（应 platform.finddatatech.cloud）`);
+    need(loginUrl.pathname === "/login", `demo.entry.url 路径=${loginUrl.pathname}（应 /login）`);
+    need(loginUrl.searchParams.get("domain") === "investment-research", `demo.entry.url domain=${loginUrl.searchParams.get("domain")}（应 investment-research）`);
+    need(loginUrl.searchParams.get("prompt") === DEMO_PROMPT, `demo.entry.url 预填 prompt=${JSON.stringify(loginUrl.searchParams.get("prompt"))}（应现场请求）`);
+  }
+  need(Array.isArray(demo.channels) && demo.channels.includes("workspace"), "demo.channels 未声明 workspace 通道");
+
+  // 前置 2：agent 已接 fd-daas-mcp（Bearer token 的 configTemplate + 领域登记）
+  need(Boolean(mcp), "market-catalog 缺 fd-daas-mcp 条目（alerts_list_series 的工具面不在册）");
+  const mcpUrl = String(mcp?.configTemplate?.url ?? "");
+  need(/^https:\/\/mcp\.finddatatech\.cloud\/fd-daas-mcp\/mcp$/.test(mcpUrl), `fd-daas-mcp configTemplate.url=${JSON.stringify(mcpUrl)}（应 https://mcp.finddatatech.cloud/fd-daas-mcp/mcp）`);
+  const auth = String(mcp?.configTemplate?.headers?.Authorization ?? mcp?.configTemplate?.headers?.authorization ?? "");
+  need(/^Bearer\s+\S+$/.test(auth), `fd-daas-mcp configTemplate Authorization=${JSON.stringify(auth)}（应 Bearer <token>）`);
+  need(includedMcp.includes("fd-daas-mcp"), `dossier.included.mcp=${JSON.stringify(includedMcp)}（应含 fd-daas-mcp）`);
+  need(entry?.entry?.kind === "gateway_mcp", `entry.kind=${JSON.stringify(entry?.entry?.kind)}（应 gateway_mcp）`);
+  need(String(entry?.entry?.url ?? "") === mcpUrl && Boolean(mcpUrl), `entry.url=${JSON.stringify(entry?.entry?.url)} 与 fd-daas-mcp configTemplate.url=${JSON.stringify(mcpUrl)} 不一致`);
+
+  // 回执 1：channel_evidence.workspace verified_at=2026-11-30「alerts_list_series 返回 310 个系列」
+  need(wsEv.verified_at === SERIES_AS_OF, `channel_evidence.workspace.verified_at=${JSON.stringify(wsEv.verified_at)}（应 ${SERIES_AS_OF}）`);
+  const wsText = String(wsEv.evidence ?? "");
+  need(wsText.includes("alerts_list_series"), `channel_evidence.workspace.evidence 缺 alerts_list_series：${wsText}`);
+  need(new RegExp(`\\b${SERIES_COUNT}\\b`).test(wsText), `channel_evidence.workspace.evidence 缺 ${SERIES_COUNT} 个系列：${wsText}`);
+  need(wsText.includes(SERIES_AS_OF), `channel_evidence.workspace.evidence 缺日期 ${SERIES_AS_OF}：${wsText}`);
+
+  // 回执 2：example_exchange as_of=2026-11-30 + 同一现场请求 + 310 个 observations 系列
+  need(ex.as_of === SERIES_AS_OF, `dossier.example_exchange.as_of=${JSON.stringify(ex.as_of)}（应 ${SERIES_AS_OF}）`);
+  const exSource = String(ex.source ?? "");
+  need(exSource.includes("fd-daas-mcp") && exSource.includes("alerts_list_series") && exSource.includes(SERIES_AS_OF), `example_exchange.source=${JSON.stringify(exSource)}（应含 fd-daas-mcp / alerts_list_series / ${SERIES_AS_OF}）`);
+  const turns = Array.isArray(ex.turns) ? ex.turns : [];
+  need(turns.length === 2, `example_exchange.turns 条数=${turns.length}（应 2：user + agent）`);
+  const userTurn = turns.find((t) => t?.role === "user");
+  const agentTurn = turns.find((t) => t?.role === "agent");
+  need(userTurn?.zh === DEMO_PROMPT, `example_exchange user turn zh=${JSON.stringify(userTurn?.zh)}（应现场请求）`);
+  const agentZh = String(agentTurn?.zh ?? "");
+  const agentEn = String(agentTurn?.en ?? "");
+  need(new RegExp(`\\b${SERIES_COUNT}\\s*个 observations 系列`).test(agentZh), `example_exchange agent turn zh 缺「${SERIES_COUNT} 个 observations 系列」：${agentZh}`);
+  need(new RegExp(`\\b${SERIES_COUNT}\\s+observation series`).test(agentEn), `example_exchange agent turn en 缺「${SERIES_COUNT} observation series」：${agentEn}`);
+
+  // 字段口径：每个系列含 indicator、source、latest_date（solves[0] 实测回执在档）
+  const sol = Array.isArray(dossier.solves) ? dossier.solves[0] : null;
+  const solveZh = String(sol?.evidence?.zh ?? "");
+  const solveEn = String(sol?.evidence?.en ?? "");
+  for (const field of ["indicator", "source", "latest_date"]) {
+    need(solveZh.includes(field), `solves[0].evidence.zh 缺字段口径 ${field}：${solveZh}`);
+    need(solveEn.includes(field), `solves[0].evidence.en 缺字段口径 ${field}：${solveEn}`);
+  }
+  need(solveZh.includes(String(SERIES_COUNT)) && solveZh.includes("alerts_list_series") && solveZh.includes(SERIES_AS_OF), `solves[0].evidence.zh 缺 ${SERIES_COUNT}/alerts_list_series/${SERIES_AS_OF} 回执锚：${solveZh}`);
+  need(solveEn.includes(String(SERIES_COUNT)) && solveEn.includes("alerts_list_series") && solveEn.includes(SERIES_AS_OF), `solves[0].evidence.en 缺 ${SERIES_COUNT}/alerts_list_series/${SERIES_AS_OF} 回执锚：${solveEn}`);
+
+  return { ok: problems.length === 0, problems };
+}
+
+// acc-inv-series-1：登录 workspace 已就绪 + fd-daas-mcp 已接（Bearer token）→ 调 alerts_list_series
+// → 返回 310 个 observations 系列（每个含 indicator、source、latest_date），回执=workspace + example_exchange。
+function checkSeriesLookup() {
+  const e = domainPayload();
+  let catalog;
+  try { catalog = load("market-catalog.json"); } catch (err) { fail(`market-catalog.json 读不出：${err?.message ?? err}`); }
+
+  const actual = inspectSeriesLookup(e, catalog);
+  if (!actual.ok) fail(`系列清单回执不合格：${actual.problems.join("；")}`);
+
+  // 官网与壹座面两份副本必须同源（example_exchange 与 workspace 回执一致）
+  let mirror;
+  try { mirror = load("facet/web/public/domains.json"); } catch (err) { fail(`facet 副本读不出：${err?.message ?? err}`); }
+  const mirrorEntry = (mirror.domains ?? []).find((d) => d?.id === "investment-research");
+  if (!mirrorEntry) fail("facet 副本缺 investment-research 条目");
+  if (JSON.stringify(mirrorEntry.dossier?.example_exchange) !== JSON.stringify(e.dossier?.example_exchange)) fail("facet 副本 example_exchange 与 web 副本不一致");
+  if (JSON.stringify(mirrorEntry.demo?.channel_evidence) !== JSON.stringify(e.demo?.channel_evidence)) fail("facet 副本 channel_evidence 与 web 副本不一致");
+  if (JSON.stringify(mirrorEntry.dossier?.solves?.[0]) !== JSON.stringify(e.dossier?.solves?.[0])) fail("facet 副本 solves[0] 与 web 副本不一致");
+
+  // 负例自证：前置缺失 / 回执漂移 / 字段口径缺失，任一都必须判未通
+  const negatives = [
+    ["匿名可达前置被改写", (d) => { d.evidence.public_ok = true; }],
+    ["演示入口不是 workspace 登录链接", (d) => { d.demo.entry.kind = "product"; }],
+    ["fd-daas-mcp 缺 Bearer 模板", (d, c) => { c.mcpServers.find((s) => s.name === "fd-daas-mcp").configTemplate.headers.Authorization = ""; }],
+    ["workspace 回执系列数不是 310", (d) => { d.demo.channel_evidence.workspace.evidence = "workspace: fd-daas-mcp alerts_list_series 返回 309 个系列（2026-11-30）"; }],
+    ["example_exchange 系列数不是 310", (d) => { const t = d.dossier.example_exchange.turns.find((x) => x.role === "agent"); t.zh = t.zh.replace("310", "309"); t.en = t.en.replace("310", "309"); }],
+    ["example_exchange as_of 漂移", (d) => { d.dossier.example_exchange.as_of = "2026-12-01"; }],
+    ["字段口径缺 latest_date", (d) => { d.dossier.solves[0].evidence.zh = "fd-daas-mcp alerts_list_series 返回 310 个系列（2026-11-30 实测）"; }],
+  ];
+  for (const [label, mutate] of negatives) {
+    const mutatedEntry = structuredClone(e);
+    const mutatedCatalog = structuredClone(catalog);
+    mutate(mutatedEntry, mutatedCatalog);
+    if (inspectSeriesLookup(mutatedEntry, mutatedCatalog).ok) fail(`负例未变红：${label} 仍判通过`);
+  }
+
+  return `已登录 workspace 前置（public_ok/click_ok=false）+ fd-daas-mcp Bearer configTemplate + alerts_list_series ${SERIES_COUNT} 个 observations 系列（${SERIES_AS_OF}，indicator/source/latest_date 字段口径）；${negatives.length} 负例自证`;
+}
+
+// acc-inv-series-2 的判据本体：三个系列的行数与最新日期必须与 demo.expected 逐项一致，
+// 且与 example_exchange 的 agent 回执文本（zh/en）逐条对得上。
+function inspectSeriesRows(rows, exTurns) {
+  const cmp = compareDemoFields(EXPECTED_SERIES, rows);
+  const problems = [...cmp.mismatches];
+  const agentTurn = Array.isArray(exTurns) ? exTurns.find((t) => t?.role === "agent") : null;
+  const agentZh = String(agentTurn?.zh ?? "");
+  const agentEn = String(agentTurn?.en ?? "");
+  for (const exp of EXPECTED_SERIES) {
+    const zhNeedle = `${exp.indicator} ${exp.rows} 行（${exp.latest}）`;
+    const enNeedle = `${exp.indicator} ${exp.rows} rows (${exp.latest})`;
+    if (!agentZh.includes(zhNeedle)) problems.push(`example_exchange agent zh 缺「${zhNeedle}」`);
+    if (!agentEn.includes(enNeedle)) problems.push(`example_exchange agent en 缺「${enNeedle}」`);
+  }
+  return { ok: problems.length === 0, checked: cmp.checked, problems };
+}
+
+// acc-inv-series-2：取 000001_close / 000001_ma10 / 000300_close 三个系列核对行数与最新日期，
+// 字段与 demo.expected 一致（source=fd-daas-mcp · alerts_list_series，as_of=2026-11-30）。
+function checkSeriesFieldParity() {
+  const e = domainPayload();
+  const demo = e.demo ?? {};
+  const zh = parseExpected(demo, "zh");
+  const en = parseExpected(demo, "en");
+  assertSeriesShape(EXPECTED_SERIES, "acceptance");
+  assertSeriesShape(zh, "demo.expected.zh");
+  if (JSON.stringify(zh) !== JSON.stringify(EXPECTED_SERIES)) fail(`demo.expected.zh 字段与回执不一致：${JSON.stringify(zh)}`);
+  if (JSON.stringify(en) !== JSON.stringify(zh)) fail("demo.expected.en 与 demo.expected.zh 不一致（同一份真实结果）");
+  if (demo.expected?.source !== SERIES_SOURCE) fail(`demo.expected.source=${JSON.stringify(demo.expected?.source)}（应 ${SERIES_SOURCE}）`);
+  if (demo.expected?.as_of !== SERIES_AS_OF) fail(`demo.expected.as_of=${JSON.stringify(demo.expected?.as_of)}（应 ${SERIES_AS_OF}）`);
+
+  const exTurns = e.dossier?.example_exchange?.turns;
+  const actual = inspectSeriesRows(zh, exTurns);
+  if (!actual.ok) fail(`三系列行数与最新日期核对未通过：${actual.problems.join("；")}`);
+  if (actual.checked !== 12) fail(`核对字段数=${actual.checked}（应 3 系列 × 4 字段 = 12）`);
+
+  // 负例自证：任一行数/最新日期/来源/指标改一处、缺一个系列，必须判未通
+  const negatives = [
+    ["000001_close 行数改错", (rows) => { rows[0].rows = 8477; }],
+    ["000001_ma10 最新日期改错", (rows) => { rows[1].latest = "2026-11-07"; }],
+    ["000300_close 来源改错", (rows) => { rows[2].source = "akshare"; }],
+    ["000001_close 指标改错", (rows) => { rows[0].indicator = "000001_xxx"; }],
+    ["缺 000300_close 系列", (rows) => { rows.splice(2, 1); }],
+  ];
+  for (const [label, mutate] of negatives) {
+    const mutated = structuredClone(zh);
+    mutate(mutated);
+    if (inspectSeriesRows(mutated, exTurns).ok) fail(`负例未变红：${label} 仍判通过`);
+  }
+  // 回执交叉负例：example_exchange 里的行数改写也必须判未通
+  const mutatedTurns = structuredClone(exTurns);
+  const agentTurn = mutatedTurns.find((t) => t?.role === "agent");
+  agentTurn.zh = agentTurn.zh.replace("8476 行（2026-11-18）", "8477 行（2026-11-18）");
+  if (inspectSeriesRows(zh, mutatedTurns).ok) fail("负例未变红：example_exchange agent zh 行数改写后仍判通过");
+
+  return `000001_close 8476 行（2026-11-18）、000001_ma10 8459 行（2026-11-06）、000300_close 5304 行（2026-11-06）与 demo.expected 逐字段一致（${actual.checked} 项），并与 example_exchange 回执文本互证；${negatives.length} 负例 + 回执改写负例自证`;
+}
+
 const CHECKS = {
-  [`${STORY}.acc-inv-first-1`]: checkFirstRun,
-  [`${STORY}.acc-inv-first-2`]: checkFieldParity,
+  "us-inv-demo-first-run.acc-inv-first-1": checkFirstRun,
+  "us-inv-demo-first-run.acc-inv-first-2": checkFieldParity,
+  "us-inv-series-lookup.acc-inv-series-1": checkSeriesLookup,
+  "us-inv-series-lookup.acc-inv-series-2": checkSeriesFieldParity,
 };
 
 function runOne(key) {

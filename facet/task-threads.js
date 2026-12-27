@@ -200,6 +200,24 @@ export function createThreadStore({ file } = {}) {
       return { ok: true, messages: rows.map(rowToMessage) };
     },
 
+    /**
+     * Complete conversation history in one call (service desk handoff, A1).
+     * A page window silently truncated long agent/customer conversations; the
+     * service desk must receive every earlier message before a human takes
+     * over. `max` is a safety bound, and `truncated` says so honestly rather
+     * than silently dropping rows.
+     */
+    listAllMessages(taskId, { max = 10_000 } = {}) {
+      const id = String(taskId ?? "").trim();
+      if (!id) return { ok: false, code: "task_id_required" };
+      const cap = Math.max(Math.floor(Number(max) || 10_000), 1);
+      const rows = db
+        .prepare(`SELECT * FROM thread_messages WHERE task_id = ? ORDER BY id ASC LIMIT ?`)
+        .all(id, cap + 1);
+      const truncated = rows.length > cap;
+      return { ok: true, messages: rows.slice(0, cap).map(rowToMessage), truncated };
+    },
+
     readState: readStateImpl,
 
     /**

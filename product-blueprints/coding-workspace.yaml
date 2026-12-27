@@ -10,8 +10,8 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 1
-updated: 2026-12-14
+version: 2
+updated: 2026-12-27
 
 vision: >-
   每个要干活的智能体拿到一个自己的、可读写的文件工作区：读代码、改文件、
@@ -73,6 +73,8 @@ user_stories:
     status: ready
     roles: [r-owner]
     domains: []
+    links:
+      changes: [coding-workspace-story-evidence]
     acceptance:
       - id: A1
         given: 一个任务在工作区提交了若干文件
@@ -84,6 +86,12 @@ user_stories:
         then: 每一处改动可归到具体 agent/任务（提交作者或记录），不混为无名改动
 
 history:
+  - version: 2
+    date: 2026-12-27
+    note: >-
+      us-cw-artifacts-persist 挂 story-evidence change：真实 git 仓库探针覆盖产物落分支/记录后
+      无会话恢复续作（A1）与两个 agent 先后动手的逐文件归属审计（A2）。status 保持 ready，
+      verified 由 Tide 证据链判定。
   - version: 1
     date: 2026-12-14
     note: 首版：capability-domains coding-workspace 面首份蓝图（12 未注册面之一）。证据锚 capability-domains.json、worktree-per-change 模型、agent-runner 工作区归属。
