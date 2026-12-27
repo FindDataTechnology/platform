@@ -1,0 +1,85 @@
+{
+  "schema": "adm-probe-set/1",
+  "description": "Fixed ADM registry-smoke probes (64): each goal is replayed through the capability assembly on the current registry atoms and must still select every expected capability id. The set is frozen here (not sampled from live traffic) so a registry diff is compared against the same 64 probes on the previous registry snapshot.",
+  "probes": [
+    { "id": "adm-probe-001", "domain": "coding", "stratum": "tide-onboard/trigger", "goal": "刚装完 facet，接下来做什么", "expectedSelected": ["tide-guide:tide-onboard"] },
+    { "id": "adm-probe-002", "domain": "coding", "stratum": "tide-onboard/trigger", "goal": "不知道从哪开始用 tide", "expectedSelected": ["tide-guide:tide-onboard"] },
+    { "id": "adm-probe-003", "domain": "coding", "stratum": "tide-onboard/trigger", "goal": "提示命令找不到怎么办", "expectedSelected": ["tide-guide:tide-onboard"] },
+    { "id": "adm-probe-004", "domain": "coding", "stratum": "tide-onboard/trigger", "goal": "帮我运行自检看看环境", "expectedSelected": ["tide-guide:tide-onboard"] },
+
+    { "id": "adm-probe-005", "domain": "coding", "stratum": "tide-dispatch/trigger", "goal": "把这三张卡派活给实施岗", "expectedSelected": ["tide-guide:tide-dispatch"] },
+    { "id": "adm-probe-006", "domain": "coding", "stratum": "tide-dispatch/trigger", "goal": "这个变更可以开波次了吗", "expectedSelected": ["tide-guide:tide-dispatch"] },
+    { "id": "adm-probe-007", "domain": "coding", "stratum": "tide-dispatch/trigger", "goal": "先开个 backlog 攒着", "expectedSelected": ["tide-guide:tide-dispatch"] },
+    { "id": "adm-probe-008", "domain": "coding", "stratum": "tide-dispatch/trigger", "goal": "怎么 dispatch 一个任务", "expectedSelected": ["tide-guide:tide-dispatch"] },
+
+    { "id": "adm-probe-009", "domain": "coding", "stratum": "tide-status/trigger", "goal": "看看这波进度怎么样", "expectedSelected": ["tide-guide:tide-status"] },
+    { "id": "adm-probe-010", "domain": "coding", "stratum": "tide-status/trigger", "goal": "跑得怎样了", "expectedSelected": ["tide-guide:tide-status"] },
+    { "id": "adm-probe-011", "domain": "coding", "stratum": "tide-status/trigger", "goal": "这个变更 gate 过没过", "expectedSelected": ["tide-guide:tide-status"] },
+    { "id": "adm-probe-012", "domain": "coding", "stratum": "tide-status/trigger", "goal": "这波收了没", "expectedSelected": ["tide-guide:tide-status"] },
+
+    { "id": "adm-probe-013", "domain": "coding", "stratum": "tide-evidence/trigger", "goal": "CI 证据怎么进 tide", "expectedSelected": ["tide-guide:tide-evidence"] },
+    { "id": "adm-probe-014", "domain": "coding", "stratum": "tide-evidence/trigger", "goal": "帮我配证据映射", "expectedSelected": ["tide-guide:tide-evidence"] },
+    { "id": "adm-probe-015", "domain": "coding", "stratum": "tide-evidence/trigger", "goal": "verify-evidence-bundle 怎么用", "expectedSelected": ["tide-guide:tide-evidence"] },
+    { "id": "adm-probe-016", "domain": "coding", "stratum": "tide-evidence/trigger", "goal": "为什么 gate 拦证据", "expectedSelected": ["tide-guide:tide-evidence"] },
+
+    { "id": "adm-probe-017", "domain": "coding", "stratum": "tide-ask/trigger", "goal": "对这条结果继续追问", "expectedSelected": ["tide-guide:tide-ask"] },
+    { "id": "adm-probe-018", "domain": "coding", "stratum": "tide-ask/trigger", "goal": "续问一下上次的结论", "expectedSelected": ["tide-guide:tide-ask"] },
+    { "id": "adm-probe-019", "domain": "coding", "stratum": "tide-ask/trigger", "goal": "让它补做缺失的测试", "expectedSelected": ["tide-guide:tide-ask"] },
+    { "id": "adm-probe-020", "domain": "coding", "stratum": "tide-ask/trigger", "goal": "怎么让 agent 继续执行", "expectedSelected": ["tide-guide:tide-ask"] },
+
+    { "id": "adm-probe-021", "domain": "coding", "stratum": "tide-merge/trigger", "goal": "这个分支可以合并了吗", "expectedSelected": ["tide-guide:tide-merge"] },
+    { "id": "adm-probe-022", "domain": "coding", "stratum": "tide-merge/trigger", "goal": "做一下收尾工作", "expectedSelected": ["tide-guide:tide-merge"] },
+    { "id": "adm-probe-023", "domain": "coding", "stratum": "tide-merge/trigger", "goal": "gate 过了之后做什么", "expectedSelected": ["tide-guide:tide-merge"] },
+    { "id": "adm-probe-024", "domain": "coding", "stratum": "tide-merge/trigger", "goal": "怎么把 worker 分支合进来", "expectedSelected": ["tide-guide:tide-merge"] },
+
+    { "id": "adm-probe-025", "domain": "coding", "stratum": "tide-pack-change/trigger", "goal": "改审核岗的提示词", "expectedSelected": ["tide-guide:tide-pack-change"] },
+    { "id": "adm-probe-026", "domain": "coding", "stratum": "tide-pack-change/trigger", "goal": "想改编制增加一个岗位", "expectedSelected": ["tide-guide:tide-pack-change"] },
+    { "id": "adm-probe-027", "domain": "coding", "stratum": "tide-pack-change/trigger", "goal": "调整 persona 的语气", "expectedSelected": ["tide-guide:tide-pack-change"] },
+    { "id": "adm-probe-028", "domain": "coding", "stratum": "tide-pack-change/trigger", "goal": "给岗位加技能", "expectedSelected": ["tide-guide:tide-pack-change"] },
+
+    { "id": "adm-probe-029", "domain": "coding", "stratum": "tide-harness-usage/trigger", "goal": "用哪个 harness 比较合适", "expectedSelected": ["tide-guide:tide-harness-usage"] },
+    { "id": "adm-probe-030", "domain": "coding", "stratum": "tide-harness-usage/trigger", "goal": "模型怎么配", "expectedSelected": ["tide-guide:tide-harness-usage"] },
+    { "id": "adm-probe-031", "domain": "coding", "stratum": "tide-harness-usage/trigger", "goal": "上次中断了怎么续跑", "expectedSelected": ["tide-guide:tide-harness-usage"] },
+    { "id": "adm-probe-032", "domain": "coding", "stratum": "tide-harness-usage/trigger", "goal": "凭证怎么配", "expectedSelected": ["tide-guide:tide-harness-usage"] },
+
+    { "id": "adm-probe-033", "domain": "coding", "stratum": "tide-role/trigger", "goal": "找某个岗位聊一下需求", "expectedSelected": ["tide-guide:tide-role"] },
+    { "id": "adm-probe-034", "domain": "coding", "stratum": "tide-role/trigger", "goal": "和某岗位对话看看它的理解", "expectedSelected": ["tide-guide:tide-role"] },
+    { "id": "adm-probe-035", "domain": "coding", "stratum": "tide-role/trigger", "goal": "拿实施岗视角看这段代码", "expectedSelected": ["tide-guide:tide-role"] },
+    { "id": "adm-probe-036", "domain": "coding", "stratum": "tide-role/trigger", "goal": "列岗位都有哪些", "expectedSelected": ["tide-guide:tide-role"] },
+
+    { "id": "adm-probe-037", "domain": "coding", "stratum": "tide-explore/trigger", "goal": "调研一下竞品怎么做的", "expectedSelected": ["tide-guide:tide-explore"] },
+    { "id": "adm-probe-038", "domain": "coding", "stratum": "tide-explore/trigger", "goal": "帮我写一个蓝图", "expectedSelected": ["tide-guide:tide-explore"] },
+    { "id": "adm-probe-039", "domain": "coding", "stratum": "tide-explore/trigger", "goal": "帮我想清楚该建什么", "expectedSelected": ["tide-guide:tide-explore"] },
+    { "id": "adm-probe-040", "domain": "coding", "stratum": "tide-explore/trigger", "goal": "这个方向先探索一下", "expectedSelected": ["tide-guide:tide-explore"] },
+
+    { "id": "adm-probe-041", "domain": "coding", "stratum": "tide-goal/trigger", "goal": "来了一个新需求", "expectedSelected": ["tide-guide:tide-goal"] },
+    { "id": "adm-probe-042", "domain": "coding", "stratum": "tide-goal/trigger", "goal": "我有一个新想法", "expectedSelected": ["tide-guide:tide-goal"] },
+    { "id": "adm-probe-043", "domain": "coding", "stratum": "tide-goal/trigger", "goal": "这个点子要不要做深", "expectedSelected": ["tide-guide:tide-goal"] },
+    { "id": "adm-probe-044", "domain": "coding", "stratum": "tide-goal/trigger", "goal": "先做个 demo 验证一下", "expectedSelected": ["tide-guide:tide-goal"] },
+
+    { "id": "adm-probe-045", "domain": "coding", "stratum": "tide-flow/trigger", "goal": "我们走全流程试一次", "expectedSelected": ["tide-guide:tide-flow"] },
+    { "id": "adm-probe-046", "domain": "coding", "stratum": "tide-flow/trigger", "goal": "怎么开始这个需求", "expectedSelected": ["tide-guide:tide-flow"] },
+    { "id": "adm-probe-047", "domain": "coding", "stratum": "tide-flow/trigger", "goal": "帮我选开发流程模板", "expectedSelected": ["tide-guide:tide-flow"] },
+    { "id": "adm-probe-048", "domain": "coding", "stratum": "tide-flow/trigger", "goal": "从头走一个需求需要几步", "expectedSelected": ["tide-guide:tide-flow"] },
+
+    { "id": "adm-probe-049", "domain": "coding", "stratum": "rbac-onboarding/trigger", "goal": "新服务需要接入权限", "expectedSelected": ["tide-guide:rbac-onboarding"] },
+    { "id": "adm-probe-050", "domain": "coding", "stratum": "rbac-onboarding/trigger", "goal": "怎么接入 RBAC", "expectedSelected": ["tide-guide:rbac-onboarding"] },
+    { "id": "adm-probe-051", "domain": "coding", "stratum": "rbac-onboarding/trigger", "goal": "把旧接口切权限", "expectedSelected": ["tide-guide:rbac-onboarding"] },
+    { "id": "adm-probe-052", "domain": "coding", "stratum": "rbac-onboarding/trigger", "goal": "拉一份权限清单", "expectedSelected": ["tide-guide:rbac-onboarding"] },
+
+    { "id": "adm-probe-053", "domain": "coding", "stratum": "architecture-artifact/trigger", "goal": "帮我画架构图", "expectedSelected": ["architecture-artifacts:architecture-artifact"] },
+    { "id": "adm-probe-054", "domain": "coding", "stratum": "architecture-artifact/trigger", "goal": "写架构说明给团队看", "expectedSelected": ["architecture-artifacts:architecture-artifact"] },
+    { "id": "adm-probe-055", "domain": "coding", "stratum": "architecture-artifact/trigger", "goal": "整理 ADR 文档", "expectedSelected": ["architecture-artifacts:architecture-artifact"] },
+    { "id": "adm-probe-056", "domain": "coding", "stratum": "architecture-artifact/trigger", "goal": "登记架构成果", "expectedSelected": ["architecture-artifacts:architecture-artifact"] },
+
+    { "id": "adm-probe-057", "domain": "coding", "stratum": "diagram-as-code/trigger", "goal": "帮我画 C4 图", "expectedSelected": ["architecture-artifacts:diagram-as-code"] },
+    { "id": "adm-probe-058", "domain": "coding", "stratum": "diagram-as-code/trigger", "goal": "写 mermaid 时序图", "expectedSelected": ["architecture-artifacts:diagram-as-code"] },
+    { "id": "adm-probe-059", "domain": "coding", "stratum": "diagram-as-code/trigger", "goal": "用 diagram as code 方式维护", "expectedSelected": ["architecture-artifacts:diagram-as-code"] },
+    { "id": "adm-probe-060", "domain": "coding", "stratum": "diagram-as-code/trigger", "goal": "导出架构图 png", "expectedSelected": ["architecture-artifacts:diagram-as-code"] },
+
+    { "id": "adm-probe-061", "domain": "coding", "stratum": "artifact-review/trigger", "goal": "帮我评审产出物", "expectedSelected": ["architecture-artifacts:artifact-review"] },
+    { "id": "adm-probe-062", "domain": "coding", "stratum": "artifact-review/trigger", "goal": "这个能通过发布吗", "expectedSelected": ["architecture-artifacts:artifact-review"] },
+    { "id": "adm-probe-063", "domain": "coding", "stratum": "artifact-review/trigger", "goal": "归档成果到仓库", "expectedSelected": ["architecture-artifacts:artifact-review"] },
+    { "id": "adm-probe-064", "domain": "coding", "stratum": "artifact-review/trigger", "goal": "审一下架构图", "expectedSelected": ["architecture-artifacts:artifact-review"] }
+  ]
+}
