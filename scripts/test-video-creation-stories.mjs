@@ -11,6 +11,10 @@
 //     轮询返回进行中（running）→ 完成（completed）的状态转移，完成后可取回 asset。
 //   us-jc-job-submit-poll.acc-jc-7 同一任务未完成期间按间隔反复轮询（+能力探测+未完成
 //     取产物）不追加计费流水、不改额度、不改任务快照（查询不烧额度）。
+//   us-jc-quota-honest.acc-jc-10 未登录或额度不足（含车道不可用）时请求生成：明确拒绝并
+//     说明缺什么（missing=login/登录态、lane/车道、quota/额度），不创建任务。
+//   us-jc-quota-honest.acc-jc-11 任一拒绝形态（未登录/缺 prompt/车道不可用/额度不足/重复
+//     任务号/非法时间）对比账单：被拒绝的请求不产生计费记录、不改额度与任务列表。
 //   us-jc-prompt-reproduce.acc-jc-pr-1 从已有产物回读生成记录：返回当时提示词与关键参数
 //     （车道、尺寸），缺提示词不落账、未知产物具名报错。
 //   us-jc-prompt-reproduce.acc-jc-pr-2 回读出的提示词与参数原样重跑：产出新 asset 且新记录
@@ -278,13 +282,13 @@ function assetListAcc2() {
 }
 
 // ── us-jc-job-submit-poll：生成任务提交、轮询、取回 ───────────────────────────
-function jobQueueHarness(queue) {
+function jobQueueHarness(queue, ctxOverrides = {}) {
   const routes = { get: [], post: [] };
   const app = {
     get: (pattern, handler) => { routes.get.push({ pattern, handler }); },
     post: (pattern, handler) => { routes.post.push({ pattern, handler }); },
   };
-  registerVideoCreationPipelineRoutes({ app, videoGenerationJobs: queue });
+  registerVideoCreationPipelineRoutes({ app, videoGenerationJobs: queue, ...ctxOverrides });
   const match = (method, pathname) => {
     for (const r of routes[method] ?? []) {
       const names = [];
@@ -302,7 +306,7 @@ function jobQueueHarness(queue) {
     }
     return null;
   };
-  return (method, pathname, body = {}) => {
+  return (method, pathname, body = {}, { user } = {}) => {
     const url = new URL(pathname, "http://127.0.0.1");
     const hit = match(method, url.pathname);
     if (!hit) return { statusCode: 404, body: { ok: false, error: { code: "ROUTE_NOT_FOUND" } } };
@@ -312,7 +316,9 @@ function jobQueueHarness(queue) {
       status(code) { statusCode = code; return this; },
       json(payload) { json = payload; return this; },
     };
-    hit.handler({ params: hit.params, query: Object.fromEntries(url.searchParams.entries()), body }, res);
+    const req = { params: hit.params, query: Object.fromEntries(url.searchParams.entries()), body };
+    if (user !== undefined) req.user = user;
+    hit.handler(req, res);
     return { statusCode, body: json };
   };
 }
@@ -433,6 +439,132 @@ function jobSubmitPollAcc7() {
     + "额度 spent=1/remaining=2、任务快照（含 updated_at）不变；完成后再轮询/取回仍只有 1 条流水";
 }
 
+// ── us-jc-quota-honest：缺登录或缺额度时明确拒绝，不产出半成品 ─────────────────
+function quotaHonestAcc10() {
+  const queue = new VideoGenerationJobQueue({
+    startingQuota: 1,
+    lanes: {
+      generate: { available: true, cost: 1 },
+      "lane-down": { available: false, cost: 1 },
+    },
+  });
+  const call = jobQueueHarness(queue, { authEnabled: true });
+  const jobs = () => call("get", "/api/v1/pipeline/generate/jobs").body;
+  const billing = () => call("get", "/api/v1/pipeline/generate/billing").body;
+
+  // 未登录：401 LOGIN_REQUIRED 说明缺登录态；不建任务、不写流水、不扣额度。
+  const anon = call("post", "/api/v1/pipeline/generate", {
+    prompt: "第 0 镜：赛博夜航", lane: "generate", job_id: "jc-10-anon",
+  });
+  assert(anon.statusCode === 401 && anon.body.ok === false, `未登录应 401：${anon.statusCode} ${JSON.stringify(anon.body)}`);
+  assert(anon.body.error.code === "LOGIN_REQUIRED", `未登录错误码应 LOGIN_REQUIRED：${JSON.stringify(anon.body.error)}`);
+  assert(anon.body.error.missing === "login" && anon.body.error.missing_label === "登录态",
+    `未登录必须说明缺登录态（missing=login / missing_label=登录态）：${JSON.stringify(anon.body.error)}`);
+  assert(anon.body.error.message.includes("登录态"), `未登录 message 应说明缺登录态：${anon.body.error.message}`);
+  assert(jobs().jobs.length === 0 && billing().entries.length === 0,
+    `未登录拒绝不得建任务/写账单：${JSON.stringify({ jobs: jobs().jobs, billing: billing().entries })}`);
+  assert(billing().quota.remaining === 1, `未登录拒绝不得扣额度：${JSON.stringify(billing().quota)}`);
+
+  const creator = { user: { email: "creator@example.com" } };
+  // 已登录但车道不可用：422 LANE_UNAVAILABLE，说明缺车道。
+  const laneDown = call("post", "/api/v1/pipeline/generate", {
+    prompt: "第 0 镜：赛博夜航", lane: "lane-down", job_id: "jc-10-lane",
+  }, creator);
+  assert(laneDown.statusCode === 422 && laneDown.body.error.code === "LANE_UNAVAILABLE",
+    `车道不可用应 422 LANE_UNAVAILABLE：${JSON.stringify(laneDown.body)}`);
+  assert(laneDown.body.error.missing === "lane" && laneDown.body.error.missing_label === "车道"
+    && laneDown.body.error.message.includes("车道不可用") && laneDown.body.error.message.includes("lane-down"),
+    `车道不可用必须说明缺哪个车道：${JSON.stringify(laneDown.body.error)}`);
+  assert(jobs().jobs.length === 0 && billing().entries.length === 0, "车道不可用拒绝不得建任务/写账单");
+
+  // 已登录、车道可用：受理一单（额度 1 用完）。
+  const accepted = call("post", "/api/v1/pipeline/generate", {
+    prompt: "第 0 镜：赛博夜航", lane: "generate", job_id: "jc-10-ok", ts: "2026-12-28T03:00:00Z",
+  }, creator);
+  assert(accepted.statusCode === 200 && accepted.body.ok === true,
+    `已登录且车道可用应受理：${JSON.stringify(accepted.body)}`);
+  assert(billing().entries.length === 1 && billing().quota.remaining === 0, "受理单应恰好计费一次并扣完额度");
+
+  // 额度不足：422 INSUFFICIENT_QUOTA，说明缺额度（需要 1 / 剩余 0），不创建任务。
+  const noQuota = call("post", "/api/v1/pipeline/generate", {
+    prompt: "第 0 镜：赛博夜航", lane: "generate", job_id: "jc-10-over",
+  }, creator);
+  assert(noQuota.statusCode === 422 && noQuota.body.error.code === "INSUFFICIENT_QUOTA",
+    `额度不足应 422 INSUFFICIENT_QUOTA：${JSON.stringify(noQuota.body)}`);
+  assert(noQuota.body.error.missing === "quota" && noQuota.body.error.missing_label === "额度"
+    && noQuota.body.error.message.includes("额度不足") && noQuota.body.error.message.includes("需要 1")
+    && noQuota.body.error.message.includes("剩余 0"),
+    `额度不足必须说明缺额度与差额：${JSON.stringify(noQuota.body.error)}`);
+  assert(jobs().jobs.length === 1 && jobs().jobs[0].job_id === "jc-10-ok",
+    `额度不足拒绝不得创建任务：${JSON.stringify(jobs().jobs)}`);
+  assert(billing().entries.length === 1 && billing().quota.remaining === 0,
+    `额度不足拒绝不得再计费：${JSON.stringify(billing())}`);
+
+  return "未登录 401 LOGIN_REQUIRED（missing=login/登录态）、车道不可用 422 LANE_UNAVAILABLE（missing=lane/车道）、"
+    + "额度不足 422 INSUFFICIENT_QUOTA（missing=quota/额度，需要 1 剩余 0）：三种拒绝均明说缺什么，"
+    + "任务列表只有已受理的 jc-10-ok，账单只有 1 条 GENERATE";
+}
+
+function quotaHonestAcc11() {
+  const queue = new VideoGenerationJobQueue({
+    startingQuota: 1,
+    lanes: {
+      generate: { available: true, cost: 1 },
+      "lane-down": { available: false, cost: 1 },
+    },
+  });
+  const call = jobQueueHarness(queue, { authEnabled: true });
+  const ledger = () => JSON.stringify({
+    jobs: call("get", "/api/v1/pipeline/generate/jobs").body.jobs,
+    entries: call("get", "/api/v1/pipeline/generate/billing").body.entries,
+    quota: call("get", "/api/v1/pipeline/generate/billing").body.quota,
+  });
+  const creator = { user: { email: "creator@example.com" } };
+  const rejectedBeforeAnyAccept = [
+    [() => call("post", "/api/v1/pipeline/generate", { prompt: "p", job_id: "jc-11-anon" }), 401],
+    [() => call("post", "/api/v1/pipeline/generate", { prompt: "", job_id: "jc-11-noprompt" }, creator), 400],
+    [() => call("post", "/api/v1/pipeline/generate", { prompt: "p", lane: "lane-down", job_id: "jc-11-lane" }, creator), 422],
+    [() => call("post", "/api/v1/pipeline/generate", { prompt: "p", job_id: "jc-11-ts", ts: "bogus" }, creator), 400],
+  ];
+  const empty = ledger();
+  for (const [send, expectedStatus] of rejectedBeforeAnyAccept) {
+    const res = send();
+    assert(res.statusCode === expectedStatus,
+      `拒绝形态状态码漂移：期望 ${expectedStatus}，实际 ${res.statusCode} ${JSON.stringify(res.body)}`);
+    assert(ledger() === empty, `被拒绝的请求不得产生计费记录/任务/额度变化：${ledger()}`);
+  }
+  assert(JSON.parse(empty).entries.length === 0 && JSON.parse(empty).jobs.length === 0,
+    `全部拒绝时账单必须为空、任务必须为空：${empty}`);
+
+  const accepted = call("post", "/api/v1/pipeline/generate", {
+    prompt: "第 0 镜：赛博夜航", lane: "generate", job_id: "jc-11-ok", ts: "2026-12-28T04:00:00Z",
+  }, creator);
+  assert(accepted.statusCode === 200, `受理单失败：${JSON.stringify(accepted.body)}`);
+  const afterAccepted = ledger();
+  const afterAcceptedObj = JSON.parse(afterAccepted);
+  assert(afterAcceptedObj.entries.length === 1 && afterAcceptedObj.entries[0].job_id === "jc-11-ok"
+    && afterAcceptedObj.entries[0].type === "GENERATE" && afterAcceptedObj.entries[0].units === 1,
+  `受理单应只产生 1 条 GENERATE 流水：${JSON.stringify(afterAcceptedObj.entries)}`);
+
+  const rejectedAfterAccepted = [
+    [() => call("post", "/api/v1/pipeline/generate", { prompt: "p", job_id: "jc-11-over" }, creator), 422],
+    [() => call("post", "/api/v1/pipeline/generate", { prompt: "another", job_id: "jc-11-ok" }, creator), 409],
+  ];
+  for (const [send, expectedStatus] of rejectedAfterAccepted) {
+    const res = send();
+    assert(res.statusCode === expectedStatus,
+      `拒绝形态状态码漂移：期望 ${expectedStatus}，实际 ${res.statusCode} ${JSON.stringify(res.body)}`);
+    assert(ledger() === afterAccepted, `被拒绝的请求不得追加计费记录或改动账单/任务：${ledger()}`);
+  }
+  const finalLedger = JSON.parse(ledger());
+  assert(finalLedger.entries.length === 1 && finalLedger.entries.every((e) => e.job_id === "jc-11-ok"),
+    `最终账单只能有受理单那 1 条记录：${JSON.stringify(finalLedger.entries)}`);
+  assert(finalLedger.jobs.length === 1 && finalLedger.jobs[0].job_id === "jc-11-ok",
+    `最终任务只能有受理单那 1 条：${JSON.stringify(finalLedger.jobs)}`);
+  return "6 种拒绝形态（未登录/缺 prompt/车道不可用/非法时间/额度不足/重复任务号）对比账单逐字节不变——"
+    + "拒绝前 0 条流水，受理 1 单后始终只有 jc-11-ok 的 1 条 GENERATE（units=1），被拒绝请求均不产生计费记录";
+}
+
 function promptReproduceAcc1() {
   const seed = promptReproduceSeed();
   const ledger = new GenerationRecordLedger({
@@ -537,6 +669,9 @@ const CHECKS = {
   // ── us-jc-job-submit-poll：生成任务可提交、轮询、取回（真实队列 + REST 面）──
   "us-jc-job-submit-poll.acc-jc-6": jobSubmitPollAcc6,
   "us-jc-job-submit-poll.acc-jc-7": jobSubmitPollAcc7,
+  // ── us-jc-quota-honest：缺登录或缺额度时明确拒绝，不产出半成品 ──
+  "us-jc-quota-honest.acc-jc-10": quotaHonestAcc10,
+  "us-jc-quota-honest.acc-jc-11": quotaHonestAcc11,
   // ── us-jc-script-to-shots：剧本→分镜→提示词（工作台路径）──
   "us-jc-script-to-shots.acc-jc-1": () => {
     const e = VC();

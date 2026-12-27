@@ -13,7 +13,9 @@
 //
 // 查询不烧额度：poll / asset / capabilities / billing 只读，不追加流水、不改额度。
 // 错单不静默成功：不存在的任务号 404 + JOB_NOT_FOUND（「任务不存在」）；
-// 车道不可用/额度不足 422；未完成取产物/终态再改 409；参数错误 400。
+// 未登录 401 + LOGIN_REQUIRED（说明缺登录态 missing=login，不建任务、不写流水）；
+// 车道不可用/额度不足 422 + LANE_UNAVAILABLE/INSUFFICIENT_QUOTA（missing=lane/quota）；
+// 未完成取产物/终态再改 409；参数错误 400。
 
 import {
   SCHEMA,
@@ -28,6 +30,7 @@ function sendError(res, err) {
   if (err?.name === "VideoJobError") {
     let status = 400;
     if (err.code === "JOB_NOT_FOUND") status = 404;
+    else if (err.code === "LOGIN_REQUIRED") status = 401;
     else if (BUSINESS_REJECTIONS.has(err.code)) status = 422;
     else if (CONFLICTS.has(err.code)) status = 409;
     return res.status(status).json({ ok: false, error: err.toJSON() });
@@ -42,11 +45,19 @@ export function registerVideoCreationPipelineRoutes(ctx = {}) {
   const { app } = ctx;
   if (!app) throw new Error("registerVideoCreationPipelineRoutes requires app");
   const queue = ctx.videoGenerationJobs ?? defaultVideoGenerationJobQueue;
+  // 身份口径与其它路由家族一致：平台网关/测试写 req.user；auth 关闭时请求者即
+  // cell 主人（隐式已登录）；auth 开启却没有 req.user → null，生成入口据此拒绝
+  // LOGIN_REQUIRED 并明确说明缺登录态。身份只从会话解析，不读请求体。
+  const resolveUser = (req) =>
+    req?.user ??
+    (typeof ctx.resolveUser === "function" ? ctx.resolveUser(req) : null) ??
+    (ctx?.authEnabled ? null : { email: ctx?.cellUserEmail || "owner@local", groups: [] });
 
   app.post("/api/v1/pipeline/generate", (req, res) => {
     try {
       const body = req.body ?? {};
-      const job = queue.submit({ ...body, ts: body.ts ?? new Date().toISOString() });
+      const user = resolveUser(req);
+      const job = queue.submit({ ...body, ts: body.ts ?? new Date().toISOString() }, { user });
       res.json({ ok: true, schema: SCHEMA, job, quota: queue.quota() });
     } catch (err) {
       sendError(res, err);
