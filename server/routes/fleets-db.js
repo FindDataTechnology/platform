@@ -598,6 +598,33 @@ export function createFleetDatabase({ file } = {}) {
     END
   `);
 
+  // Team action audit trail (us-yz-audit-trail): append-only records for every
+  // change to the team's roster, roles, and cadence — with operator, time,
+  // and before/after values. One row per changed field (create/delete carry
+  // the member snapshot under field="member"). Written at the DB seam so every
+  // product path (routes, template provisioner, architect apply) is covered;
+  // actor/via ride meta from the authenticated caller. `seq` is monotonic per
+  // fleet, making the trail order stable even within the same millisecond.
+  db.exec(`CREATE TABLE IF NOT EXISTS fleet_audit_trail (
+    id TEXT PRIMARY KEY,
+    fleet_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    ts INTEGER NOT NULL,
+    actor TEXT,
+    via TEXT,
+    action TEXT NOT NULL,
+    category TEXT NOT NULL,
+    entity_type TEXT NOT NULL,
+    entity_id TEXT,
+    member_title TEXT,
+    field TEXT NOT NULL,
+    before_value TEXT,
+    after_value TEXT,
+    meta TEXT
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_fleet_audit_trail_fleet ON fleet_audit_trail(fleet_id, seq)`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_fleet_audit_trail_member ON fleet_audit_trail(fleet_id, entity_id, seq)`);
+
   // Turn result events (add-fleet-turn-events): append-only per-turn outcome
   // records — one row per finished member turn (cron / manual / delegation),
   // written at the runCronJobTurn seam. System records, never agent-authored:
@@ -1055,9 +1082,165 @@ export function createFleetDatabase({ file } = {}) {
     return rows.map(deserializeFleet);
   }
 
+  // ── team action audit trail helpers (us-yz-audit-trail) ──────────────────
+
+  function stableJson(value) {
+    if (value === null || typeof value !== "object") return JSON.stringify(value);
+    if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+    const keys = Object.keys(value).sort();
+    return `{${keys.map((k) => `${JSON.stringify(k)}:${stableJson(value[k])}`).join(",")}}`;
+  }
+
+  function decodeAuditValue(raw) {
+    if (raw == null) return null;
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return raw;
+    }
+  }
+
+  function serializeAuditRow(row) {
+    const meta = row.meta ? decodeAuditValue(row.meta) : null;
+    const ts = Number(row.ts);
+    return {
+      id: row.id,
+      seq: Number(row.seq),
+      fleetId: row.fleet_id,
+      ts,
+      at: ts,
+      timestamp: new Date(ts).toISOString(),
+      actor: row.actor ?? null,
+      operator: row.actor ?? null,
+      via: row.via ?? null,
+      action: row.action,
+      category: row.category,
+      entityType: row.entity_type,
+      entityId: row.entity_id ?? null,
+      memberId: row.entity_type === "member" ? (row.entity_id ?? null) : null,
+      memberTitle: row.member_title ?? null,
+      field: row.field,
+      changedFields: [row.field],
+      before: decodeAuditValue(row.before_value),
+      after: decodeAuditValue(row.after_value),
+      beforeValue: decodeAuditValue(row.before_value),
+      afterValue: decodeAuditValue(row.after_value),
+      operationId: meta?.operationId ?? null,
+      details: meta && typeof meta === "object"
+        ? Object.fromEntries(Object.entries(meta).filter(([k]) => k !== "operationId"))
+        : null,
+    };
+  }
+
+  function appendFleetAudit({
+    fleetId,
+    ts = Date.now(),
+    actor = null,
+    via = null,
+    action,
+    category = "member",
+    entityType = "member",
+    entityId = null,
+    memberTitle = null,
+    field,
+    before = null,
+    after = null,
+    meta = null,
+  } = {}) {
+    if (!fleetId || !action || !field) return null;
+    const write = db.transaction(() => {
+      const row = db
+        .prepare("SELECT COALESCE(MAX(seq), 0) + 1 AS next FROM fleet_audit_trail WHERE fleet_id = ?")
+        .get(fleetId);
+      const seq = Number(row?.next ?? 1) || 1;
+      const id = `aud_${ts}_${Math.random().toString(36).slice(2, 10)}`;
+      db.prepare(`
+        INSERT INTO fleet_audit_trail
+          (id, fleet_id, seq, ts, actor, via, action, category, entity_type, entity_id, member_title, field, before_value, after_value, meta)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        id,
+        fleetId,
+        seq,
+        ts,
+        actor ?? null,
+        via ?? null,
+        action,
+        category,
+        entityType,
+        entityId ?? null,
+        memberTitle ?? null,
+        field,
+        before == null ? null : JSON.stringify(before),
+        after == null ? null : JSON.stringify(after),
+        meta ? JSON.stringify(meta) : null,
+      );
+      return id;
+    });
+    return write();
+  }
+
+  function listFleetAuditTrail(fleetId, {
+    memberId = null,
+    field = null,
+    category = null,
+    action = null,
+    actor = null,
+    since = null,
+    until = null,
+    limit = 500,
+    order = "asc",
+  } = {}) {
+    const where = ["fleet_id = ?"];
+    const params = [fleetId];
+    if (memberId) { where.push("entity_type = 'member' AND entity_id = ?"); params.push(String(memberId)); }
+    if (field) { where.push("field = ?"); params.push(String(field)); }
+    if (category) { where.push("category = ?"); params.push(String(category)); }
+    if (action) { where.push("action = ?"); params.push(String(action)); }
+    if (actor) { where.push("actor = ?"); params.push(String(actor)); }
+    if (Number.isFinite(since)) { where.push("ts >= ?"); params.push(since); }
+    if (Number.isFinite(until)) { where.push("ts <= ?"); params.push(until); }
+    const n = Math.max(1, Math.min(Number(limit) || 500, 2000));
+    const dir = String(order).toLowerCase() === "desc" ? "DESC" : "ASC";
+    params.push(n);
+    return db
+      .prepare(`SELECT * FROM fleet_audit_trail WHERE ${where.join(" AND ")} ORDER BY seq ${dir} LIMIT ?`)
+      .all(...params)
+      .map(serializeAuditRow);
+  }
+
+  function getLatestFleetAudit(fleetId, { memberId = null } = {}) {
+    const where = ["fleet_id = ?"];
+    const params = [fleetId];
+    if (memberId) { where.push("entity_type = 'member' AND entity_id = ?"); params.push(String(memberId)); }
+    const row = db
+      .prepare(`SELECT * FROM fleet_audit_trail WHERE ${where.join(" AND ")} ORDER BY seq DESC LIMIT 1`)
+      .get(...params);
+    return row ? serializeAuditRow(row) : null;
+  }
+
+  function auditCategoryForField(field) {
+    if (field === "cadence") return "cadence";
+    if (["title", "parentId", "ref", "targetKind", "targetId", "rbac", "knowledge"].includes(field)) return "role";
+    if (field === "member") return "roster";
+    return "config";
+  }
+
+  function memberAuditMeta(meta, fallbackAction = null) {
+    const ts = Date.now();
+    return {
+      ts,
+      actor: meta?.actor != null ? String(meta.actor) : null,
+      via: meta?.via != null ? String(meta.via) : null,
+      operationId: meta?.operationId ?? `op_${ts}_${Math.random().toString(36).slice(2, 8)}`,
+      action: fallbackAction,
+      extra: meta && typeof meta === "object" ? (meta.meta ?? null) : null,
+    };
+  }
+
   // ── members ───────────────────────────────────────────────────────────────
 
-  function createMember(member) {
+  function createMember(member, meta = null) {
     const now = Date.now();
     db.prepare(`
       INSERT INTO fleet_members (id, fleet_id, title, parent_id, target_kind, target_id, kpi_slots, cadence, model, fallback_model, effort, context_budget, carrier, harness, input_policy, voice, concurrency, workbench, pack_id, ref, rbac, knowledge, sort_key, created_at, updated_at)
@@ -1098,7 +1281,26 @@ export function createFleetDatabase({ file } = {}) {
       now,
       now,
     );
-    return getMember(member.id);
+    const created = getMember(member.id);
+    if (created) {
+      const am = memberAuditMeta(meta, "member.create");
+      appendFleetAudit({
+        fleetId: created.fleetId,
+        ts: am.ts,
+        actor: am.actor,
+        via: am.via,
+        action: am.action ?? "member.create",
+        category: "roster",
+        entityType: "member",
+        entityId: created.id,
+        memberTitle: created.title,
+        field: "member",
+        before: null,
+        after: created,
+        meta: { operationId: am.operationId, ...(am.extra ?? {}) },
+      });
+    }
+    return created;
   }
 
   function getMember(id) {
@@ -1126,7 +1328,7 @@ export function createFleetDatabase({ file } = {}) {
       .map(deserializeMember);
   }
 
-  function updateMember(id, updates) {
+  function updateMember(id, updates, meta = null) {
     const JSON_COLUMNS = { kpiSlots: "kpi_slots", cadence: "cadence", inputPolicy: "input_policy", voice: "voice", rbac: "rbac", knowledge: "knowledge" };
     const PLAIN_COLUMNS = {
       title: "title",
@@ -1151,28 +1353,75 @@ export function createFleetDatabase({ file } = {}) {
       workbench: "workbench",
       boundTaskId: "bound_task_id",
     };
+    const before = getMember(id);
     const setParts = [];
     const values = [];
+    const appliedKeys = [];
     for (const [key, value] of Object.entries(updates)) {
       const jsonCol = JSON_COLUMNS[key];
       const plainCol = PLAIN_COLUMNS[key];
       if (jsonCol) {
         setParts.push(`${jsonCol} = ?`);
         values.push(value === null ? null : JSON.stringify(value));
+        appliedKeys.push(key);
       } else if (plainCol) {
         setParts.push(`${plainCol} = ?`);
         values.push(value);
+        appliedKeys.push(key);
       }
     }
     if (setParts.length === 0) return null;
     setParts.push("updated_at = ?");
     values.push(Date.now(), id);
     db.prepare(`UPDATE fleet_members SET ${setParts.join(", ")} WHERE id = ?`).run(...values);
-    return getMember(id);
+    const updated = getMember(id);
+    if (before && updated) {
+      const am = memberAuditMeta(meta);
+      for (const key of appliedKeys) {
+        const oldValue = before[key] ?? null;
+        const newValue = updated[key] ?? null;
+        if (stableJson(oldValue) === stableJson(newValue)) continue;
+        appendFleetAudit({
+          fleetId: updated.fleetId,
+          ts: am.ts,
+          actor: am.actor,
+          via: am.via,
+          action: am.action ?? "member.update",
+          category: auditCategoryForField(key),
+          entityType: "member",
+          entityId: updated.id,
+          memberTitle: updated.title,
+          field: key,
+          before: oldValue,
+          after: newValue,
+          meta: { operationId: am.operationId, ...(am.extra ?? {}) },
+        });
+      }
+    }
+    return updated;
   }
 
-  function deleteMember(id) {
+  function deleteMember(id, meta = null) {
+    const before = getMember(id);
     const result = db.prepare("DELETE FROM fleet_members WHERE id = ?").run(id);
+    if (result.changes > 0 && before) {
+      const am = memberAuditMeta(meta, "member.delete");
+      appendFleetAudit({
+        fleetId: before.fleetId,
+        ts: am.ts,
+        actor: am.actor,
+        via: am.via,
+        action: am.action ?? "member.delete",
+        category: "roster",
+        entityType: "member",
+        entityId: before.id,
+        memberTitle: before.title,
+        field: "member",
+        before,
+        after: null,
+        meta: { operationId: am.operationId, ...(am.extra ?? {}) },
+      });
+    }
     return result.changes > 0;
   }
 
@@ -3740,6 +3989,10 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     listAuditorMembers,
     updateMember,
     deleteMember,
+    appendFleetAudit,
+    listFleetAuditTrail,
+    listAuditTrail: listFleetAuditTrail,
+    getLatestFleetAudit,
     findPostByTarget,
     appendBuildSnapshot,
     getBuildSnapshot,

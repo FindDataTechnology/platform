@@ -1129,6 +1129,28 @@ CREATE INDEX IF NOT EXISTS idx_fleet_interaction_traces_session
   ON fleets.fleet_interaction_traces(fleet_id, session_id, started_at);
 CREATE INDEX IF NOT EXISTS idx_fleet_interaction_traces_time
   ON fleets.fleet_interaction_traces(fleet_id, started_at, created_at);
+CREATE TABLE IF NOT EXISTS fleets.fleet_audit_trail (
+  id TEXT PRIMARY KEY,
+  fleet_id TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  ts BIGINT NOT NULL,
+  actor TEXT,
+  via TEXT,
+  action TEXT NOT NULL,
+  category TEXT NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id TEXT,
+  member_title TEXT,
+  field TEXT NOT NULL,
+  before_value TEXT,
+  after_value TEXT,
+  meta TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_fleet_audit_trail_fleet
+  ON fleets.fleet_audit_trail(fleet_id, seq);
+CREATE INDEX IF NOT EXISTS idx_fleet_audit_trail_member
+  ON fleets.fleet_audit_trail(fleet_id, entity_id, seq);
+
 CREATE TABLE IF NOT EXISTS fleets.fleet_interaction_trace_exports (
   id TEXT PRIMARY KEY,
   fleet_id TEXT NOT NULL,
