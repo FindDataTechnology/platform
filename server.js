@@ -392,7 +392,7 @@ app.get("/api/health", (_req, res) => {
 // Mounted before the session gate for the same reason /api/health is: it is
 // a public read-only projection consumed by FACET's public ops endpoint, never
 // business data or an authenticated write surface.
-registerDomainOpsRoutes(ctx);
+registerDomainOpsRoutes(app, ctx);
 registerAuth(ctx);
 
 // Route registration. Order is semantic: app /api routes first, then the

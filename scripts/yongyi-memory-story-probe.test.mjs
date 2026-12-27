@@ -18,8 +18,13 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PROBE = path.join(ROOT, "scripts/test-yongyi-memory-stories.mjs");
 const run = (args) => spawnSync(process.execPath, [PROBE, ...args], { cwd: ROOT, encoding: "utf8", timeout: 60000 });
 
+const ARCHIVE_ROOT = path.join(ROOT, "openspec/changes/archive");
+// openspec/changes/ is excluded from the public snapshot, so these two cases
+// have no archive to assert against there; the private tree still runs them.
+const archiveSkip = fs.existsSync(ARCHIVE_ROOT) ? false : "openspec/changes/archive 不在公开快照中";
+
 function archivedDecl() {
-  const archive = path.join(ROOT, "openspec/changes/archive");
+  const archive = ARCHIVE_ROOT;
   const dir = fs.readdirSync(archive).find((n) => n.endsWith("-yongyi-memory-story-evidence-batch1"));
   assert.ok(dir, "缺归档的 yongyi-memory-story-evidence-batch1");
   return path.join(archive, dir, "acceptance.yaml");
@@ -47,13 +52,13 @@ function dropScenario(text, storyId, scenarioId) {
   return kept.map((b) => b.join("\n")).join("\n");
 }
 
-test("yongyi-memory 探针 --check-decl 默认路径：活跃目录没有时落到 archive/<date>-batch1 并判绿", () => {
+test("yongyi-memory 探针 --check-decl 默认路径：活跃目录没有时落到 archive/<date>-batch1 并判绿", { skip: archiveSkip }, () => {
   const r = run(["--check-decl"]);
   assert.equal(r.status, 0, `stderr: ${r.stderr}`);
   assert.match(r.stdout, /pass decl: \d+ declared = \d+ implemented/);
 });
 
-test("yongyi-memory 探针 --check-decl 负例：删掉一条声明 → rc=1 点名探针有实现但未声明", () => {
+test("yongyi-memory 探针 --check-decl 负例：删掉一条声明 → rc=1 点名探针有实现但未声明", { skip: archiveSkip }, () => {
   const src = fs.readFileSync(archivedDecl(), "utf8");
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ym-decl-"));
   try {
