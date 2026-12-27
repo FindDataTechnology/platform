@@ -418,8 +418,20 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
             };
           }
         } finally {
+          // Plain-directory benches have no branch: their outputs are "collected"
+          // only when the round promoted them (report / library save). Passing
+          // that through lets release delete a collected bench and retain an
+          // uncollected one with its path named (us-cw-isolated-workspace A2).
+          const promoted = out?.reported === true
+            || (Array.isArray(out?.toolBlocks) && out.toolBlocks.some((b) => /save_to_library|library/i.test(String(b?.name ?? ""))));
           try {
-            await ctx.runWorkbench?.release?.(workbench, preserved ? { preserved } : undefined);
+            const released = await ctx.runWorkbench?.release?.(workbench, {
+              ...(preserved ? { preserved } : {}),
+              ...(promoted ? { collected: true } : {}),
+            });
+            if (released?.retained) {
+              out = { ...out, detail: { ...(out?.detail ?? {}), workbenchRetained: released.retained } };
+            }
           } catch (e) {
             console.warn(`[worker-pool] workbench release failed for ${task.id}: ${e?.message || e}`);
           }

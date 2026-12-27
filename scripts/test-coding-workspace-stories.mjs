@@ -2,14 +2,22 @@
 // lane-skip: parameterized probe — requires --story/--scenario or --all; invoked by change acceptance.yaml
 // coding-workspace 故事场景判据（openspec: coding-workspace-story-evidence）。
 //
-// 仅覆盖故事 us-cw-artifacts-persist 的 2 条场景 A1 / A2；全部在真实 git 仓库、
-// 真实 worktree 工作台与真实磁盘上执行（不 mock git / fs / 会话）：
+// 覆盖两条 ready 故事的场景；全部在真实 git 仓库、真实 worktree 工作台与真实磁盘上
+// 执行（不 mock git / fs / 会话）：
+//
+// us-cw-artifacts-persist:
 //   A1  任务提交的文件在会话结束（工作台释放/删除）后，仍可从命名分支与
 //       <git-common-dir>/workspace-artifacts.jsonl 记录找回，并在新 worktree 继续
 //   A2  两个 agent 先后在同一工作区动手后，审计能把每一处文件改动归到具体
 //       agent/任务（trailers 或记录；仅作者时回退提交作者），无归属残留显式点名
 //
-// 用法：node scripts/test-coding-workspace-stories.mjs --story us-cw-artifacts-persist --scenario A1|A2 | --all
+// us-cw-isolated-workspace:
+//   A1  两个并行任务同时改同一仓的不同文件，各在自己的 worktree + 分支动手，
+//       任一方的改动不出现在对方工作区/分支，也不泄漏进共享基线工作树
+//   A2  任务结束/回收时工作区仍有未收集产物：worktree 先落分支；落分支失败或
+//       非 git 目录则保留目录并指明保留路径，不做无差别清空
+//
+// 用法：node scripts/test-coding-workspace-stories.mjs --story <story> --scenario A1|A2 | --all
 // 退出码：0=pass｜1=fail（具名）｜2=用法/未知场景
 
 import { execFile } from "node:child_process";
@@ -31,6 +39,7 @@ import { createRunWorkbenchHost } from "../server/run-workbench-host.js";
 
 const run = promisify(execFile);
 const STORY = "us-cw-artifacts-persist";
+const ISOLATED_STORY = "us-cw-isolated-workspace";
 const arg = (n) => {
   const i = process.argv.indexOf(`--${n}`);
   return i >= 0 ? process.argv[i + 1] : null;
@@ -39,7 +48,9 @@ const story = arg("story");
 const scenario = arg("scenario");
 const all = process.argv.includes("--all");
 if (!all && (!story || !scenario)) {
-  console.error("usage: node scripts/test-coding-workspace-stories.mjs --story us-cw-artifacts-persist --scenario A1|A2 | --all");
+  console.error(
+    `usage: node scripts/test-coding-workspace-stories.mjs --story ${STORY}|${ISOLATED_STORY} --scenario A1|A2 | --all`,
+  );
   // 单元分片会按 test-*.mjs 收集并无参运行：那不是失败。
   process.exit(0);
 }
@@ -323,9 +334,120 @@ async function checkA2() {
   }
 }
 
+// ── us-cw-isolated-workspace A1：并行任务各在自己的工作区/分支，互不可见 ─────
+
+async function checkIsolatedA1() {
+  const savedKeepDays = process.env.WORKBENCH_KEEP_DAYS;
+  delete process.env.WORKBENCH_KEEP_DAYS;
+  const repo = await tmp("cw-iso-a1-repo");
+  const dataRoot = await tmp("cw-iso-a1-data");
+  try {
+    const seed = await seedRepo(repo);
+    const host = createRunWorkbenchHost({ base: repo, dataRoot });
+    const [taskA, taskB] = await Promise.all([
+      host.acquire({ id: "task-a", sourceTag: { memberId: "agent-a" } }, { claimRef: "claim-a" }),
+      host.acquire({ id: "task-b", sourceTag: { memberId: "agent-b" } }, { claimRef: "claim-b" }),
+    ]);
+    assert(taskA.backend === "worktree" && taskB.backend === "worktree", `后端不是 worktree：${taskA.backend}/${taskB.backend}`);
+    assert(taskA.cwd !== taskB.cwd, "两个并行任务共用了同一工作区目录");
+    assert(taskA.workbenchRef !== taskB.workbenchRef, "两个并行任务共用了同一 workbenchRef");
+
+    await Promise.all([
+      fs.writeFile(path.join(taskA.cwd, "a.txt"), "a edit\n"),
+      fs.writeFile(path.join(taskB.cwd, "b.txt"), "b edit\n"),
+    ]);
+    const exists = (p) => fs.stat(p).then(() => true, () => false);
+    assert((await fs.readFile(path.join(taskA.cwd, "a.txt"), "utf8")) === "a edit\n", "A 的改动没写进 A 自己的工作区");
+    assert(!(await exists(path.join(taskA.cwd, "b.txt"))), "B 的改动出现在 A 的工作区");
+    assert((await fs.readFile(path.join(taskB.cwd, "b.txt"), "utf8")) === "b edit\n", "B 的改动没写进 B 自己的工作区");
+    assert(!(await exists(path.join(taskB.cwd, "a.txt"))), "A 的改动出现在 B 的工作区");
+    assert(!(await exists(path.join(repo, "a.txt"))) && !(await exists(path.join(repo, "b.txt"))), "改动泄漏进共享基线工作树");
+
+    const [relA, relB] = await Promise.all([host.release(taskA), host.release(taskB)]);
+    assert(relA.removed.includes(taskA.cwd) && relB.removed.includes(taskB.cwd), "release 未按预期删除各自 worktree");
+    const branchA = branchForWorkbench(taskA.workbenchRef);
+    const branchB = branchForWorkbench(taskB.workbenchRef);
+    assert(branchA !== branchB, "两个并行任务落到同一分支");
+    assert(await git(["rev-parse", `refs/heads/${branchA}`], repo) !== seed, "A 的分支未推进");
+    assert(await git(["rev-parse", `refs/heads/${branchB}`], repo) !== seed, "B 的分支未推进");
+    const filesOf = async (branch) =>
+      (await git(["diff", "--name-only", seed, branch], repo)).split(/\r?\n/).filter(Boolean).sort();
+    assert(JSON.stringify(await filesOf(branchA)) === JSON.stringify(["a.txt"]), `分支 A 应只含 a.txt：${await filesOf(branchA)}`);
+    assert(JSON.stringify(await filesOf(branchB)) === JSON.stringify(["b.txt"]), `分支 B 应只含 b.txt：${await filesOf(branchB)}`);
+    assert((await git(["show", `${branchA}:a.txt`], repo)) === "a edit", "分支 A 的 a.txt 内容不符");
+    assert((await git(["show", `${branchB}:b.txt`], repo)) === "b edit", "分支 B 的 b.txt 内容不符");
+    assert(!(await git(["ls-tree", "-r", "--name-only", branchA], repo)).includes("b.txt"), "B 的改动出现在 A 的分支");
+    assert(!(await git(["ls-tree", "-r", "--name-only", branchB], repo)).includes("a.txt"), "A 的改动出现在 B 的分支");
+
+    return `并行两任务各自 worktree + 分支（${branchA} / ${branchB}），互不可见对方改动且基线工作树未被污染`;
+  } finally {
+    if (savedKeepDays !== undefined) process.env.WORKBENCH_KEEP_DAYS = savedKeepDays;
+    await fs.rm(repo, { recursive: true, force: true });
+    await fs.rm(dataRoot, { recursive: true, force: true });
+  }
+}
+
+// ── us-cw-isolated-workspace A2：未收集产物先落分支或指明保留路径 ───────────
+
+async function checkIsolatedA2() {
+  const savedKeepDays = process.env.WORKBENCH_KEEP_DAYS;
+  delete process.env.WORKBENCH_KEEP_DAYS;
+  const repo = await tmp("cw-iso-a2-repo");
+  const dataRoot = await tmp("cw-iso-a2-data");
+  const orphanRepo = await tmp("cw-iso-a2-orphan-repo");
+  const orphanData = await tmp("cw-iso-a2-orphan-data");
+  const plainBase = await tmp("cw-iso-a2-plain");
+  const plainData = await tmp("cw-iso-a2-plain-data");
+  try {
+    // 1) worktree：任务结束时仍有未收集产物 → release 先落分支 + 记录，再删目录
+    await seedRepo(repo);
+    const host = createRunWorkbenchHost({ base: repo, dataRoot });
+    const wb = await host.acquire({ id: "task-a2", sourceTag: { memberId: "agent-a2" } }, { claimRef: "claim-a2" });
+    await fs.writeFile(path.join(wb.cwd, "out.txt"), "uncollected output\n");
+    const rel = await host.release(wb);
+    assert(rel.preserved?.ok === true && rel.preserved?.committed === true, `release 前未把未收集产物落到分支：${JSON.stringify(rel.preserved)}`);
+    const branch = branchForWorkbench("claim-a2");
+    assert(rel.preserved.branch === branch, `分支名不符：${rel.preserved.branch}`);
+    assert((await git(["show", `${branch}:out.txt`], repo)) === "uncollected output", "分支上没有恢复出产物内容");
+    const rec = (await readArtifactRecords({ repoDir: repo })).find((r) => r.branch === branch);
+    assert(rec && rec.agentId === "agent-a2" && rec.taskId === "task-a2", "产物的 agent/task 归属记录缺失");
+    assert(!(await fs.stat(wb.cwd).then(() => true, () => false)), "落分支后 worktree 目录应被删除");
+
+    // 2) 回收（sweep）孤儿 worktree：同样先落分支再删除，不无差别清空
+    await seedRepo(orphanRepo);
+    const ownerHost = createRunWorkbenchHost({ base: orphanRepo, dataRoot: orphanData });
+    const orphan = await ownerHost.acquire({ id: "task-orphan" }, { claimRef: "claim-orphan" });
+    await fs.writeFile(path.join(orphan.cwd, "orphan.txt"), "left by killed run\n");
+    const sweeper = createRunWorkbenchHost({ base: orphanRepo, dataRoot: orphanData });
+    const swept = await sweeper.sweep();
+    assert(swept.removed.includes(orphan.cwd), "孤儿 worktree 未被回收");
+    const landed = (swept.preserved ?? []).find((p) => p.ref === "claim-orphan");
+    assert(landed && landed.branch === branchForWorkbench("claim-orphan"), "sweep 未把孤儿产物落分支");
+    assert((await git(["show", `${branchForWorkbench("claim-orphan")}:orphan.txt`], orphanRepo)) === "left by killed run", "sweep 分支上未保留孤儿产物");
+
+    // 3) 非 git 目录工作区：没有分支可落 → 保留目录并指明保留路径
+    const plainHost = createRunWorkbenchHost({ base: plainBase, dataRoot: plainData });
+    const dir = await plainHost.acquire({ id: "dir-a2" }, { claimRef: "claim-dir-a2" });
+    assert(dir.backend === "directory", `非 git 基线应退化为普通目录，实得 ${dir.backend}`);
+    await fs.writeFile(path.join(dir.cwd, "report.md"), "keep me\n");
+    const dirRel = await plainHost.release(dir);
+    assert(dirRel.retained?.path === dir.cwd, `非 git 工作区未指明保留路径：${JSON.stringify(dirRel.retained)}`);
+    assert((await fs.readFile(path.join(dir.cwd, "report.md"), "utf8")) === "keep me\n", "未收集产物被清空");
+
+    return `未收集产物先落分支 ${branch}；sweep 孤儿同样落分支再回收；非 git 工作区保留在 ${dirRel.retained.path}`;
+  } finally {
+    if (savedKeepDays !== undefined) process.env.WORKBENCH_KEEP_DAYS = savedKeepDays;
+    for (const dir of [repo, dataRoot, orphanRepo, orphanData, plainBase, plainData]) {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  }
+}
+
 const CHECKS = {
   [`${STORY}.A1`]: checkA1,
   [`${STORY}.A2`]: checkA2,
+  [`${ISOLATED_STORY}.A1`]: checkIsolatedA1,
+  [`${ISOLATED_STORY}.A2`]: checkIsolatedA2,
 };
 
 function runOne(key) {
