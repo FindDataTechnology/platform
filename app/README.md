@@ -43,7 +43,7 @@ x86/x86_64 只属于 e2e 车道（`.github/workflows/app-e2e.yml` 的模拟器�
 镜像 `<image-registry>/yizuo/android-apk:<版本>`（`:apply` 是移动 tag）。下载主机
 拉下来跑一次即可落盘并前移清单：
 
-> 下载根已迁出 cheap 集群（2026-12-28）：Windows laptop（`100.64.0.10`）的
+> 下载根已迁出 cheap 集群（2026-12-28）：Windows laptop（内网主机）的
 > `D:/fd-installers/dl` 是唯一权威落点，集群内 `/srv/dl` 不再服务下载。运维机用
 > `DL_HOST=win DL_ROOT=D:/fd-installers/dl node scripts/release-sync.mjs ...` /
 > `mobile-release-sync.mjs ...`（脚本按 Windows 路径自动走 scp + PowerShell hardlink）。
