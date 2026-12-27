@@ -3534,6 +3534,9 @@ attachDelegationAggregator(ctx).rearm();
             memoryToken: token,
             libraryCollections: collections,
             libraryProject,
+            // 逐岗知库权限（team-builder us-tb-member-knowledge-role）：岗位行上
+            // 的 `{audience, permissions}` 声明随成员私有 patch 下发到 library 行。
+            memberKnowledge: member?.knowledge ?? null,
             ownerEmail: owner,
             userGroups: null,
             agentPreset: personaPreset,

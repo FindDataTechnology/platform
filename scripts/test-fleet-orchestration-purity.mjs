@@ -55,6 +55,9 @@ test("purity: fleet-template.js's import face stays gateway-safe (no task-engine
     // 2026-12-25: fleet-template 校验建队 RBAC 声明（team-builder us-tb-rbac-by-preference）
     // 复用 team-rbac 的纯函数层；它只依赖 rbac-decision/rbac-conditions（下方钉住）。
     "../lib/team-rbac.js",
+    // 2026-12-27: fleet-template 校验逐岗知库权限声明（team-builder us-tb-member-knowledge-role）
+    // 复用 team-knowledge 的纯函数层；它零 import（下方专门钉住）。
+    "../lib/team-knowledge.js",
   ]);
   for (const spec of imports) {
     assert.ok(
@@ -70,6 +73,12 @@ test("purity: team-rbac.js's import face stays pure (rbac-decision + rbac-condit
   assert.deepEqual(imports("../lib/team-rbac.js"), ["./rbac-conditions.js", "./rbac-decision.js"]);
   assert.deepEqual(imports("../lib/rbac-decision.js"), ["./rbac-conditions.js"]);
   assert.deepEqual(imports("../lib/rbac-conditions.js"), [], "rbac-conditions.js must stay zero-import");
+});
+
+test("purity: team-knowledge.js itself carries zero imports（上面那条白名单的前提）", () => {
+  const src = fs.readFileSync(new URL("../lib/team-knowledge.js", import.meta.url), "utf8");
+  const imports = [...src.matchAll(/^\s*import\s/gm)];
+  assert.equal(imports.length, 0, "lib/team-knowledge.js grew an import — the allowed-face entry above is no longer safe");
 });
 
 test("purity: agent-role.js itself carries zero imports（上面那条白名单的前提）", () => {

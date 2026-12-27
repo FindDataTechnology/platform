@@ -496,6 +496,14 @@ export function createFleetDatabase({ file } = {}) {
     // 建队期编译的每岗 RBAC（team-builder us-tb-rbac-by-preference）：JSON，
     // null = 模板未声明 RBAC；读面原样透传给 /rbac 路由与裁决入口。
     "ALTER TABLE fleet_members ADD COLUMN rbac TEXT",
+    // 建队期逐岗知库权限（team-builder us-tb-member-knowledge-role）：JSON
+    // `{audience, permissions}`；null = 未声明（旧行/旧模板行为不变）。运行期
+    // 由成员私有 library MCP 按它裁决 read / write / review。
+    "ALTER TABLE fleet_members ADD COLUMN knowledge TEXT",
+    // 团队级知库授权（us-tb-member-knowledge-role A2）：JSON 数组
+    // `[{audience, permissions}]`，来源模板 `fleet.knowledge.grants`，导出
+    // 模板与岗位级写面校验都靠它，保证「岗位不得超出团队授权」可回查。
+    "ALTER TABLE fleets ADD COLUMN knowledge_grants TEXT",
   ]) {
     try {
       db.exec(col);
@@ -917,8 +925,8 @@ export function createFleetDatabase({ file } = {}) {
   function createFleet(fleet) {
     const now = Date.now();
     db.prepare(`
-      INSERT INTO fleets (id, name, owner_email, state, decision_policy, source_template, default_model, effort, context_budget, orchestration, internal, workspace, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO fleets (id, name, owner_email, state, decision_policy, source_template, default_model, effort, context_budget, orchestration, internal, workspace, knowledge_grants, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       fleet.id,
       fleet.name,
@@ -932,6 +940,9 @@ export function createFleetDatabase({ file } = {}) {
       fleet.orchestration ? JSON.stringify(fleet.orchestration) : null,
       fleet.internal ? 1 : 0,
       fleet.workspace ? JSON.stringify(fleet.workspace) : null,
+      Array.isArray(fleet.knowledgeGrants) && fleet.knowledgeGrants.length
+        ? JSON.stringify(fleet.knowledgeGrants)
+        : null,
       now,
       now,
     );
@@ -966,6 +977,16 @@ export function createFleetDatabase({ file } = {}) {
     if (Object.hasOwn(updates, "workspace")) {
       setParts.push("workspace = ?");
       values.push(updates.workspace ? JSON.stringify(updates.workspace) : null);
+    }
+    // 团队级知库授权（us-tb-member-knowledge-role）：null 清空 = 不再授权
+    // 任何岗位知库声明（后续岗位声明一律按超出授权拒收）。
+    if (Object.hasOwn(updates, "knowledgeGrants")) {
+      setParts.push("knowledge_grants = ?");
+      values.push(
+        Array.isArray(updates.knowledgeGrants) && updates.knowledgeGrants.length
+          ? JSON.stringify(updates.knowledgeGrants)
+          : null,
+      );
     }
     // internal is a boolean flag — convert true/false to 1/0 for SQLite
     if (Object.hasOwn(updates, "internal")) {
@@ -1039,8 +1060,8 @@ export function createFleetDatabase({ file } = {}) {
   function createMember(member) {
     const now = Date.now();
     db.prepare(`
-      INSERT INTO fleet_members (id, fleet_id, title, parent_id, target_kind, target_id, kpi_slots, cadence, model, fallback_model, effort, context_budget, carrier, harness, input_policy, voice, concurrency, workbench, pack_id, ref, rbac, sort_key, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO fleet_members (id, fleet_id, title, parent_id, target_kind, target_id, kpi_slots, cadence, model, fallback_model, effort, context_budget, carrier, harness, input_policy, voice, concurrency, workbench, pack_id, ref, rbac, knowledge, sort_key, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       member.id,
       member.fleetId,
@@ -1072,6 +1093,7 @@ export function createFleetDatabase({ file } = {}) {
       // 单独建岗共用这条 INSERT，未带 ref 的建岗写 null。
       member.ref ?? null,
       member.rbac ? JSON.stringify(member.rbac) : null,
+      member.knowledge ? JSON.stringify(member.knowledge) : null,
       Number.isFinite(member.sortKey) ? member.sortKey : now,
       now,
       now,
@@ -1105,7 +1127,7 @@ export function createFleetDatabase({ file } = {}) {
   }
 
   function updateMember(id, updates) {
-    const JSON_COLUMNS = { kpiSlots: "kpi_slots", cadence: "cadence", inputPolicy: "input_policy", voice: "voice", rbac: "rbac" };
+    const JSON_COLUMNS = { kpiSlots: "kpi_slots", cadence: "cadence", inputPolicy: "input_policy", voice: "voice", rbac: "rbac", knowledge: "knowledge" };
     const PLAIN_COLUMNS = {
       title: "title",
       parentId: "parent_id",
@@ -3958,6 +3980,9 @@ function deserializeFleet(row) {
     inputPolicy: row.input_policy ? JSON.parse(row.input_policy) : null,
     orchestration: row.orchestration ? JSON.parse(row.orchestration) : null,
     workspace: parseWorkspaceColumn(row.workspace),
+    // 团队级知库授权（us-tb-member-knowledge-role）：模板 `fleet.knowledge.grants`
+    // 的落地副本；null = 未声明团队授权。
+    knowledgeGrants: row.knowledge_grants ? JSON.parse(row.knowledge_grants) : null,
     // Unpublished console = both null. A share request for a fleet without a
     // slug answers 404, so this pair IS the publication switch.
     consoleSlug: row.console_slug ?? null,
@@ -4279,6 +4304,8 @@ function deserializeMember(row) {
     voice: row.voice ? JSON.parse(row.voice) : null,
     // 建队期编译的每岗 RBAC；null = 模板未声明 RBAC（旧行保持 null）。
     rbac: row.rbac ? JSON.parse(row.rbac) : null,
+    // 建队期逐岗知库权限声明 `{audience, permissions}`；null = 未声明。
+    knowledge: row.knowledge ? JSON.parse(row.knowledge) : null,
     // 并行份数与工作台（fleet-run-concurrency）：未声明即 null —— 读面必须能区分
     // 「没写」与「写成了默认值」，所以这里不回填 1 / "off"。
     concurrency: row.concurrency ?? null,
