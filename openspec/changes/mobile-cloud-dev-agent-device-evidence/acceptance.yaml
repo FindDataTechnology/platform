@@ -1,0 +1,17 @@
+# mobile-cloud-dev us-mcd-agent-device-layer 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-mcd-agent-device-layer
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-mobile-cloud-dev-stories.mjs --story us-mcd-agent-device-layer --scenario A1
+    expect: "pass"
+  - story: us-mcd-agent-device-layer
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-mobile-cloud-dev-stories.mjs --story us-mcd-agent-device-layer --scenario A2
+    expect: "pass"
+  - story: us-mcd-agent-device-layer
+    scenario: A3
+    kind: command-succeeds
+    target: node scripts/test-mobile-cloud-dev-stories.mjs --story us-mcd-agent-device-layer --scenario A3
+    expect: "pass"

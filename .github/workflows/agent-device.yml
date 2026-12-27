@@ -1,0 +1,94 @@
+# Agent interactive device layer (story us-mcd-agent-device-layer).
+#
+# 把 agent-device（Callstack，MIT）装到真正的设备主机上：doctor 全绿 →
+# open → snapshot → press → screenshot → close → 立刻查 session 列表无残留；
+# 再跑一次「不存在的设备名必须报错点名、不得落到别的设备」的负向场景。
+# 驱动与回执格式：scripts/agent-device-device-layer.mjs /
+# lib/agent-device-device-layer.js（判据在 scripts/test-mobile-cloud-dev-stories.mjs）。
+#
+# 范围（如实声明，勿夸大）：两个 job 都是模拟器——公开仓 macOS runner 的
+# iOS Simulator（免费）与 ubuntu runner 的 KVM Android 模拟器。这不是真机
+# 验收。本 workflow 为手工 dispatch；落盘回执目前来自本机 macOS 实测
+# （openspec/changes/mobile-cloud-dev-agent-device-evidence/receipts/），
+# 本文件尚未在 CI 实跑，首次实跑后把 run 链接补进该 change 的 proposal。
+name: Agent Device Layer (simulators)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios-simulator:
+    name: agent-device on iOS Simulator (macos runner)
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install agent-device
+        run: npm install -g agent-device@0.22.17
+      - name: Roundtrip + missing-device on iOS Simulator
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          DEVICE="$(xcrun simctl list devices available | sed -n 's/^ *\(iPhone[^(]*\) (.*/\1/p' | head -1 | sed 's/ *$//')"
+          echo "iOS simulator device: $DEVICE"
+          test -n "$DEVICE"
+          node scripts/agent-device-device-layer.mjs roundtrip \
+            --platform ios --target com.apple.Preferences --device "$DEVICE" \
+            --screenshot artifacts/agent-device-ios.png \
+            --out artifacts/agent-device-ios-receipt.json \
+            --host-label "github-macos-runner" --timeout-ms 240000
+          node scripts/agent-device-device-layer.mjs missing-device \
+            --platform ios --target com.apple.Preferences --device "No Such Device 404" \
+            --out artifacts/agent-device-ios-missing-device.json \
+            --host-label "github-macos-runner" --timeout-ms 60000
+      - name: Upload agent-device evidence (iOS)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-device-ios-evidence
+          path: artifacts/
+          if-no-files-found: warn
+
+  android-emulator:
+    name: agent-device on Android emulator (ubuntu runner, KVM)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install agent-device
+        run: npm install -g agent-device@0.22.17
+      # 与 app-e2e.yml 的 android lane 同一条 KVM 放行配方：runner 用户默认不在
+      # kvm 组，不放行会静默退化成软件渲染（6 分钟开机 + ANR）。
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+      - name: Roundtrip + missing-device on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 3072 -cores 2
+          # 该 action 的脚本每行是独立 sh -c：变量不跨行、不要续行符。
+          script: |
+            mkdir -p artifacts
+            node scripts/agent-device-device-layer.mjs roundtrip --platform android --target com.android.settings --screenshot artifacts/agent-device-android.png --out artifacts/agent-device-android-receipt.json --host-label "github-ubuntu-runner" --timeout-ms 240000
+            node scripts/agent-device-device-layer.mjs missing-device --platform android --target com.android.settings --device "No Such Device 404" --out artifacts/agent-device-android-missing-device.json --host-label "github-ubuntu-runner" --timeout-ms 60000
+      - name: Upload agent-device evidence (Android)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-device-android-evidence
+          path: artifacts/
+          if-no-files-found: warn
