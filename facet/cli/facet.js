@@ -7704,6 +7704,16 @@ export function acpPackMcpServers(mcpServers, key) {
 // 进同一个 plan、同一张 `session/new.mcpServers`。没有令牌/关闸时义务行为空，
 // 与改动前字节等价。`obligations` 可显式传入（CDP 桥等不承载 mcpServers 的
 // 通道由调用方传空集合并记 skipped 原因）。
+// 平台义务 library 的原生 stdio 行支持 FACET_LIBRARY_ALLOW_TOOLS 进程内过滤
+// （与 facet-core 的 FACET_CORE_ALLOW_TOOLS 对称），所以它的 allowlist 直接
+// 交给 library-mcp，不再外面套一层 mcp-ability-gateway（每会话省 1 个 Node 进程）。
+function libraryDirectAllowlistRow(row, allowTools) {
+  const tools = [...new Set((Array.isArray(allowTools) ? allowTools : []).map((t) => String(t ?? "").trim()).filter(Boolean))];
+  if (tools.length === 0) return null;
+  const base = Array.isArray(row?.env) ? row.env.filter((e) => e && e.name !== "FACET_LIBRARY_ALLOW_TOOLS") : [];
+  return { ...row, env: [...base, { name: "FACET_LIBRARY_ALLOW_TOOLS", value: tools.join(",") }] };
+}
+
 export function packMcpPlan({
   harness,
   mcpServers,
@@ -7816,6 +7826,13 @@ export function packMcpPlan({
       continue;
     }
     if (grant.allowTools !== null && abilityPlan) {
+      if (name === "library") {
+        const direct = libraryDirectAllowlistRow(row, grant.allowTools);
+        if (direct) {
+          obStdioRows.push(direct);
+          continue;
+        }
+      }
       const wrapped = abilityGatewayRow({ name, target: row, allowTools: grant.allowTools, gateway: gatewayProbe });
       if (!wrapped) {
         gatewaySkipped.push({ name, reason: "ability-gateway-unavailable" });

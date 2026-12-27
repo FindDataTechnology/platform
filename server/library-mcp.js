@@ -702,17 +702,35 @@ function ensureDbReady() {
   return dbReadyPromise;
 }
 
+// Ability allowlist enforced in-process (same contract as facet-core's
+// FACET_CORE_ALLOW_TOOLS): empty/unset/"*" = full surface; comma list =
+// tools/list shows only those and tools/call rejects anything else BEFORE
+// touching the DB. This lets facet mount library directly with this env
+// instead of spawning a separate mcp-ability-gateway process per session.
+function parseLibraryAllowTools(raw) {
+  const text = String(raw ?? "").trim();
+  if (!text || text === "*") return null;
+  const names = [...new Set(text.split(",").map((s) => s.trim()).filter(Boolean))];
+  return names.length > 0 ? new Set(names) : null;
+}
+const allowedLibraryTools = parseLibraryAllowTools(process.env.FACET_LIBRARY_ALLOW_TOOLS);
+
 function buildServer() {
   const server = new Server(
     { name: "library", version: "1.0.0" },
     { capabilities: { tools: {} } },
   );
 
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({
+    tools: allowedLibraryTools ? TOOLS.filter((t) => allowedLibraryTools.has(t.name)) : TOOLS,
+  }));
 
   server.setRequestHandler(CallToolRequestSchema, async (req) => {
     const { name, arguments: args = {} } = req.params ?? {};
     try {
+      if (allowedLibraryTools && !allowedLibraryTools.has(name)) {
+        return errOut(`tool not allowed: ${name}`);
+      }
       await ensureDbReady();
       switch (name) {
         case "list_library":

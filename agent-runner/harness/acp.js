@@ -286,6 +286,17 @@ export function lookupTranscript(sessionId) {
   return index[sessionId] ?? null;
 }
 
+// "250,900" → [250, 900]; empty string → [] (retries disabled). Invalid input
+// returns undefined so the constructor keeps its default.
+export function parseRetryDelays(raw) {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+  const values = trimmed.split(",").map((part) => Number(part.trim()));
+  if (values.length === 0 || values.some((n) => !Number.isFinite(n) || n < 0)) return undefined;
+  return values;
+}
+
 export class AcpHarnessAdapter {
   #proc = null;
   #rl = null;
@@ -310,8 +321,14 @@ export class AcpHarnessAdapter {
   #degraded = false;
   // Durable session journal (flotilla lane only; null on the legacy path).
   #sessionJournal = null;
+  // How long to wait between transient `session/new` retries. Doubao 2.41.1
+  // intermittently answers session/new with -32603 "invalid argument" (native
+  // ShellError from its account dbStorage when several CLI services fight for
+  // the file) or "Unable to obtain the device ID: getDeviceInfo did not respond
+  // within 2000 ms" when 18 ACP processes boot at once. Both clear on their own.
+  #sessionNewRetryDelaysMs = [250, 900];
 
-  constructor({ key, spawnSpec, log = console, onExit = null, permissionPolicy = null, policyContext = null, sessionJournal = null, env = process.env }) {
+  constructor({ key, spawnSpec, log = console, onExit = null, permissionPolicy = null, policyContext = null, sessionJournal = null, env = process.env, sessionNewRetryDelaysMs = undefined }) {
     this.name = "acp";
     this.key = key;
     this.spawnSpec = spawnSpec; // { command, args, cwd, env, provider, model, acpMcpServers? }
@@ -320,6 +337,8 @@ export class AcpHarnessAdapter {
     this.#permissionPolicy = permissionPolicy;
     this.#policyCtx = policyContext;
     this.#sessionJournal = sessionJournal ?? flotillaJournalFor(env, spawnSpec, log);
+    const retryOverride = sessionNewRetryDelaysMs ?? parseRetryDelays(env?.FACET_ACP_SESSION_NEW_RETRY_MS);
+    if (Array.isArray(retryOverride)) this.#sessionNewRetryDelaysMs = retryOverride;
   }
 
   /**
@@ -644,6 +663,36 @@ export class AcpHarnessAdapter {
     });
   }
 
+  // session/new is the one handshake with a known flaky native underlay on
+  // doubao 2.41.1: under concurrent CLI-service startup its ShellError comes
+  // back as -32603 "invalid argument" (account storage contention) or
+  // "Unable to obtain the device ID: getDeviceInfo did not respond within
+  // 2000 ms" (burst of 18 fresh ACP processes). Both are transient; a short
+  // backoff on the SAME adapter lets the turn proceed instead of failing the
+  // whole Tide slot. -32602 / schema errors are never retried.
+  #isTransientSessionNewError(err) {
+    if (!err || err.acpMethod !== "session/new") return false;
+    if (err.code === -32602) return false;
+    const msg = String(err.message || "");
+    if (/invalid argument|getDeviceInfo|Unable to obtain the device ID/i.test(msg)) return true;
+    return err.code === -32603 && /internal error/i.test(msg);
+  }
+
+  async #requestSessionNew(params) {
+    const delays = this.#sessionNewRetryDelaysMs;
+    let attempt = 0;
+    for (;;) {
+      try {
+        return await this.#request("session/new", params);
+      } catch (err) {
+        if (!this.#isTransientSessionNewError(err) || attempt >= delays.length) throw err;
+        const wait = delays[attempt++];
+        this.log.warn?.(`[agent-runner:${this.key}] ACP session/new transient failure (${err.message}); retry ${attempt}/${delays.length} in ${wait}ms`);
+        await new Promise((resolve) => setTimeout(resolve, wait));
+      }
+    }
+  }
+
   #notify(method, params) {
     try {
       this.#proc?.stdin.write(JSON.stringify({ jsonrpc: "2.0", method, params }) + "\n");
@@ -812,7 +861,7 @@ export class AcpHarnessAdapter {
       mcpServers: Array.isArray(this.spawnSpec.acpMcpServers) ? this.spawnSpec.acpMcpServers : [],
       ...(createMeta ? { _meta: createMeta } : {}),
     };
-    const res = await this.#request("session/new", createParams);
+    const res = await this.#requestSessionNew(createParams);
     const syntheticFallback = `ctx-${String(sessionId).replace(/[^A-Za-z0-9._-]+/g, "-")}`;
     const acpSessionId = res?.sessionId ?? syntheticFallback;
     // Persist only the agent-issued UUID; never round-trip a synthetic id back

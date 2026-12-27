@@ -174,6 +174,59 @@ test("packMcpPlan(solo): role allowlist wraps external row in gateway; role-excl
   assert.ok(excludedPlan.abilities.excluded.includes("legal"));
 });
 
+test("packMcpPlan(solo): narrowed library obligation rides library-mcp's native env filter, not a gateway process", () => {
+  const gateway = { available: true, command: "/usr/bin/node", script: "/opt/facet/mcp-ability-gateway.mjs" };
+  const manifest = {
+    mcpServers: [
+      { registryName: "library", resolvedEndpoint: "https://mcp.example/library", allowTools: ["list_library", "search_library", "read_document"] },
+      { registryName: "fd-memory", resolvedEndpoint: "https://mcp.example/memory", allowTools: ["memory_query", "memory_write_page"] },
+    ],
+  };
+  const steward = {
+    id: "steward",
+    resources: {
+      mcpServers: ["library", "fd-memory"],
+      mcpTools: { library: ["search_library", "read_document"], "fd-memory": ["memory_query"] },
+    },
+  };
+  const libraryRow = {
+    type: "stdio",
+    name: "library",
+    command: "/opt/homebrew/bin/node",
+    args: ["/repo/server/library-mcp.js"],
+    env: [{ name: "PLATFORM_PG_URI", value: "postgres://platform@127.0.0.1:5432/platform" }],
+  };
+  const memoryRow = { type: "http", name: "fd-memory", url: "http://127.0.0.1:49375/mcp", headers: [{ name: "Authorization", value: "Bearer tok" }] };
+  const plan = packMcpPlan({
+    harness: "doubao",
+    mcpServers: manifest.mcpServers,
+    bridge: { available: false, command: null },
+    obligations: { httpRows: [memoryRow], stdioRows: [libraryRow], wired: ["library", "fd-memory"], skipped: [] },
+    abilityPlan: buildChatAbilityPlan({ mode: "solo", hasPack: true, manifest, agent: steward }),
+    gateway,
+    env: {},
+    envFile: "/tmp/facet-core-test-env.json",
+    cliPath: "/opt/facet/dist/facet.js",
+    nodePath: "/opt/homebrew/bin/node",
+  });
+  assert.equal(plan.mode, "stdio");
+  const library = plan.rows.find((r) => r.name === "library");
+  assert.equal(library.command, "/opt/homebrew/bin/node");
+  assert.deepEqual(library.args, ["/repo/server/library-mcp.js"], "library is NOT wrapped in the ability gateway");
+  const libEnv = Object.fromEntries(library.env.map((e) => [e.name, e.value]));
+  assert.equal(libEnv.FACET_LIBRARY_ALLOW_TOOLS, "search_library,read_document");
+  assert.equal(libEnv.PLATFORM_PG_URI, "postgres://platform@127.0.0.1:5432/platform");
+  const libAbility = plan.abilities.servers.find((s) => s.name === "library");
+  assert.deepEqual(libAbility.allowTools, ["search_library", "read_document"]);
+  assert.equal(libAbility.wrapped, false);
+
+  const memory = plan.rows.find((r) => r.name === "fd-memory");
+  assert.ok(memory.args.includes("/opt/facet/mcp-ability-gateway.mjs"), "HTTP obligation still goes through the gateway");
+  assert.deepEqual(memory.args.slice(1, 5), ["--allow", "memory_query", "--http-url", "http://127.0.0.1:49375/mcp"]);
+  assert.equal(plan.abilities.servers.find((s) => s.name === "fd-memory").wrapped, true);
+  assert.equal(plan.unresolved, 0);
+});
+
 test("facet-core allowlist parser + denial never reaches the CLI runner", async () => {
   assert.equal(parseCoreAllowTools(""), null);
   assert.equal(parseCoreAllowTools("*"), null);
