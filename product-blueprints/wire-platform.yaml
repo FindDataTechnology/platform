@@ -18,8 +18,8 @@
 # domain 条目（属 blueprint-discovery-beyond-registry 普查的「能力面」一族），故
 # uses.domains 留空、故事 domains 留空，待注册表裁决后回填。
 schema: product-blueprint/v1
-version: 2
-updated: 2026-12-14
+version: 3
+updated: 2026-12-27
 
 vision: >-
   一家企业开一个户就拿到一整个隔离的数据世界：一把长命 key 进，专属 cell 与共享
@@ -150,10 +150,13 @@ user_stories:
     as_a: 对接方（企业）
     i_want: 看到每块面板的数据是什么时候取的；刷新后仍是旧数据的面板带陈旧徽章
     so_that: 分享出去的截图不会把 kept 快照冒充成「刚刷新」
-    # 载重这条故事的 change（fd-wire 仓 mark-kept-panels-stale，2026-12-05 归档）
-    # 早于故事登记契约、proposal 无 stories: 行，双侧登记做不到——证据锚在场景
-    # 正文的提交号上，待 fd-wire 侧补登记后回填 links。
+    # 实现落在兄弟仓 fd-wire（2026-12-05 归档 change mark-kept-panels-stale /
+    # stamp-per-panel-snapshot-time，提交 85885e9 / a733246）；本仓 change 只做
+    # 故事场景证据载体与可复跑探针。
     status: ready
+    links:
+      changes:
+        - wire-platform-panel-caliber-evidence
     roles: [r-customer]
     domains: []
     acceptance:
@@ -167,6 +170,14 @@ user_stories:
         then: 时间戳随新数据更新，不残留上一轮的时刻（a733246）
 
 history:
+  - version: 3
+    date: 2026-12-27
+    note: >-
+      补齐 us-wp-panel-caliber-visible 故事证据载体：新增 change
+      wire-platform-panel-caliber-evidence，蓝图故事登记 links.changes 并由
+      acceptance.yaml 用 command-succeeds 绑定 scripts/test-wire-platform-panel-caliber.mjs
+      两条场景判据（真实运行兄弟仓 fd-wire 的 pytest TestPerPanelAsOf、后端场景探针与
+      vitest 逐面板陈旧标记，核对 panelStatus 接线与徽章落位）；不改故事正文与 ready 状态。
   - version: 2
     date: 2026-12-16
     note: >-
