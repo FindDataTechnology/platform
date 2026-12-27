@@ -183,7 +183,7 @@ test("facet adm dataset build CLI: reads real work book, writes package; gate fa
   for (const key of [
     "FACET_WORK_ACP_SPEC", "FACET_ACP_BIN", "FACET_WORK_SPACE", "FACET_HARNESS_CONFIG",
     "FACET_WORK_TICK_MS", "FACET_WORK_STORE_URL", "FACET_PACKS_DIR", "FACET_WORK_PROJECTS",
-    "FACET_ROOT", "FACET_ADM",
+    "FACET_ROOT", "FACET_ADM", "FACET_ADM_SIDECAR_URL", "FACET_ADM_SIDECAR_CMD", "FACET_ADM_TIMEOUT_MS",
   ]) delete env[key];
 
   const runCli = (args) =>

@@ -1,0 +1,12 @@
+# ability-decision-model us-adm-option-scorer-shadow 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-adm-option-scorer-shadow
+    scenario: ac-adm-shadow
+    kind: command-succeeds
+    target: node scripts/test-adm-option-scorer-shadow.mjs --story us-adm-option-scorer-shadow --scenario ac-adm-shadow
+    expect: "pass"
+  - story: us-adm-option-scorer-shadow
+    scenario: ac-adm-constraint
+    kind: command-succeeds
+    target: node scripts/test-adm-option-scorer-shadow.mjs --story us-adm-option-scorer-shadow --scenario ac-adm-constraint
+    expect: "pass"

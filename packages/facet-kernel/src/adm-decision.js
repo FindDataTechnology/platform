@@ -15,6 +15,10 @@ import { REGISTRY_VERSION_SCHEMA } from "./capability-assembly.js";
 
 export const ADM_DECISION_SCHEMA = "adm-decision/1";
 export const ADM_MODES = Object.freeze(["off", "shadow", "canary", "enforce"]);
+// What actually produced the recorded snapshot: the deterministic rule kernel
+// ("rule", the default/fallback) or a constraint-clean ADM proposal ("model",
+// enforce only). record.mode keeps the configured FACET_ADM mode.
+export const ADM_DECISION_MODES = Object.freeze(["rule", "model"]);
 export const ADM_FALLBACK_REASONS = Object.freeze([
   "scorer_unavailable",
   "timeout",
@@ -84,6 +88,7 @@ export function buildAdmDecisionRecord({
   admProposal = null,
   fallback = null,
   exploration = false,
+  decisionMode = "rule",
 } = {}) {
   if (typeof taskId !== "string" || !taskId.trim()) {
     throw decisionError("INVALID_TASK_ID", "adm decision record requires a non-empty taskId");
@@ -97,6 +102,7 @@ export function buildAdmDecisionRecord({
   const selectedIds = normalizeIdList(snapshot.selected);
   const goal = String(snapshot.goal ?? "");
   const normalizedMode = ADM_MODES.includes(mode) ? mode : "off";
+  const normalizedDecisionMode = ADM_DECISION_MODES.includes(decisionMode) ? decisionMode : "rule";
   return {
     schema: ADM_DECISION_SCHEMA,
     decisionId: admDecisionId({ taskId, snapshotDigest: snapshot.digest, registryDigest: registry.digest }),
@@ -122,6 +128,7 @@ export function buildAdmDecisionRecord({
       atomCount: Number.isInteger(registry.atomCount) ? registry.atomCount : 0,
     },
     decision: {
+      mode: normalizedDecisionMode,
       selectedIds,
       snapshotDigest: snapshot.digest,
       deferred: normalizeReasonRows(snapshot.deferred),
@@ -157,6 +164,9 @@ export function validateAdmDecisionRecord(record) {
     errors.push("record.decision must be an object");
   } else {
     if (!Array.isArray(record.decision.selectedIds)) errors.push("record.decision.selectedIds must be an array");
+    if (record.decision.mode !== undefined && !ADM_DECISION_MODES.includes(record.decision.mode)) {
+      errors.push(`record.decision.mode must be one of ${ADM_DECISION_MODES.join(" / ")}`);
+    }
     if (record.decision.snapshotDigest !== undefined
       && (typeof record.decision.snapshotDigest !== "string" || record.decision.snapshotDigest !== record.snapshot?.digest)) {
       errors.push("record.decision.snapshotDigest must equal record.snapshot.digest");

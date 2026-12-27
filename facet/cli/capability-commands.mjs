@@ -72,7 +72,7 @@ import {
   resolveRevisionsFile,
   summarizeRevision,
 } from "../../lib/capability-revisions.js";
-import { resolveAssembly, resolveProfileAssembly } from "../../lib/capability-assembly-service.js";
+import { resolveAssembly, resolveProfileAssembly, summarizeAdmOutcome } from "../../lib/capability-assembly-service.js";
 
 export const CAPABILITY_USAGE = [
   "usage: facet capability <catalog|resolve|profile|attribute|propose|revisions|approve|reject|apply|autoapply|tick|reconcile> [options]",
@@ -315,7 +315,7 @@ function cmdResolve({ flags, positional, deps }) {
   const maxTokens = positiveIntFlag(flags, "max-tokens");
   if (maxTokens !== undefined) budget.maxTokens = maxTokens;
   const maxOptional = positiveIntFlag(flags, "max-optional");
-  const { capabilitySet, registry } = resolveAssembly({
+  const { capabilitySet, registry, adm } = resolveAssembly({
     goal,
     role,
     catalog: atoms,
@@ -323,6 +323,7 @@ function cmdResolve({ flags, positional, deps }) {
     budget,
     required,
     ...(maxOptional !== undefined ? { maxOptional } : {}),
+    env: deps.env ?? process.env,
   });
   logOf(deps)(
     JSON.stringify({
@@ -332,6 +333,7 @@ function cmdResolve({ flags, positional, deps }) {
       skipped,
       capabilitySet,
       registry,
+      ...(adm ? { adm: summarizeAdmOutcome(adm) } : {}),
       ...(permissionDecisions ? { permissionDecisions } : {}),
     }),
   );
@@ -471,7 +473,7 @@ function cmdProfile({ flags, positional, deps }) {
       throw usageError(`--role '${onlyRole}' is not declared in profile '${profile.id}' (roles: ${profile.roles.map((r) => r.id).join(", ")})`);
     }
     const { grants, decisionsByRole, rbac } = profileGrantsFromFlags({ flags, profile, onlyRole });
-    const { registry, ...resolved } = resolveProfileAssembly({ profile, catalog: atoms, grants, onlyRole });
+    const { registry, ...resolved } = resolveProfileAssembly({ profile, catalog: atoms, grants, onlyRole, env: deps.env ?? process.env });
     if (rbac) {
       for (const roleEntry of resolved.roles) roleEntry.permissionDecisions = decisionsByRole[roleEntry.roleId] ?? [];
     }

@@ -361,7 +361,7 @@ export function scoreCapabilityAtom(goal, atom) {
   return score;
 }
 
-function atomCost(atom) {
+export function atomCost(atom) {
   return Number.isFinite(atom?.cost) && atom.cost > 0 ? Math.floor(atom.cost) : DEFAULT_ATOM_COST_TOKENS;
 }
 
@@ -419,7 +419,7 @@ export function capabilitySetDigest(set) {
   return sha256(canonicalJson(core));
 }
 
-function catalogDigestOf(atoms) {
+export function catalogDigestOf(atoms) {
   const lines = atoms
     .map((a) => `${a.id}@${atomCost(a)}`)
     .sort();
@@ -512,7 +512,7 @@ export function verifyCapabilitySetSnapshot(snapshot) {
 
 // ── Resolver ───────────────────────────────────────────────────────────────
 
-function normalizeCatalogAtoms(catalog) {
+export function normalizeCatalogAtoms(catalog) {
   if (!Array.isArray(catalog)) throw assemblyError("INVALID_CATALOG", "catalog must be an array of capability atoms");
   const atoms = [];
   const seen = new Set();
