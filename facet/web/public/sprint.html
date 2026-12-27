@@ -679,6 +679,7 @@
     const health = rt && rt.heartbeatFresh ? "泵在线" : "泵心跳不新鲜";
     const modePlugin = sel.modePlugin || {};
     const materials = Array.isArray(modePlugin.materials) ? modePlugin.materials : [];
+    const documents = Array.isArray(modePlugin.documents) ? modePlugin.documents : [];
     const storyGroups = Array.isArray(sel.storyGroups) ? sel.storyGroups : [];
     const modeLabel = sel.mode ? ((sel.modeName || modePlugin.name || sel.mode) + " · " + sel.mode) : null;
     meta.innerHTML = [
@@ -688,6 +689,7 @@
       '<span>repo <code>' + esc(shortPath(sel.repoRoot)) + '</code></span>',
       modeLabel ? '<span>开发模式 <code>' + esc(modeLabel) + '</code></span>' : "",
       materials.length ? '<span title="' + esc(materials.map((m) => m.title || m.id).join("、")) + '">辅助材料 <code>' + materials.length + ' 份</code></span>' : "",
+      documents.length ? '<span title="' + esc(documents.map((d) => (d.title || d.id) + (d.template ? ' · ' + d.template.id + '@' + d.template.version : '')).join("、")) + '">文档计划 <code>' + documents.length + ' 项</code></span>' : "",
       storyGroups.length ? '<span title="' + esc(storyGroups.map((g) => (g.key || "?") + " × " + (g.count || 0)).join("、")) + '">Story 分组 <code>' + storyGroups.length + ' 组</code></span>' : "",
       '<span>' + esc(health) + '</span>'
     ].join("");

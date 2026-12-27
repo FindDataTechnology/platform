@@ -38,6 +38,7 @@ function makeFixture() {
       version: "1.0.0",
       manifestPath: "modes/fast-sprint/mode.json",
       materials: [{ id: "delivery-contract", title: "敏捷交付契约", file: "modes/fast-sprint/materials/delivery-contract.md", chars: 634 }],
+      documents: [{ id: "change-summary", title: "变更摘要", stage: "land", required: true, template: { id: "doc-change-summary", version: "1.0.0", digest: "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7" } }],
     },
     storyGroups: [{ key: "yizuo", title: "yizuo", count: 2, storyIds: ["story-1", "story-2"], packetIds: ["pkt-002", "pkt-004"] }],
     createdAt: NOW - 600_000,
@@ -207,6 +208,8 @@ test("readSprintSnapshot selects the live sprint and projects summary, pipeline,
     assert.equal(snap.selected.mode, "fast-sprint");
     assert.equal(snap.selected.modeName, "快捷开发模式");
     assert.equal(snap.selected.modePlugin.materials[0].id, "delivery-contract");
+    assert.equal(snap.selected.modePlugin.documents[0].id, "change-summary");
+    assert.equal(snap.selected.modePlugin.documents[0].template.version, "1.0.0");
     assert.equal(snap.selected.storyGroups.length, 1);
     assert.equal(snap.selected.storyGroups[0].key, "yizuo");
     assert.equal(snap.selected.packets.length, 5);

@@ -85,11 +85,12 @@ node facet/cli/facet.js mode use fast-sprint --repo .   # 校验后写 ~/.facet/
   - `planning.capacity` / `planning.limit`：模式默认并发与单批上限；
   - `execution`：`harness` / `autoIntegrate` / `autoLand` / `landRemote` / `timeoutMs`，`sprint run/loop` 未显式传参时按模式默认值执行；
   - `prompt`：角色、约束、结果标记；`materials`：辅助材料（`file` 相对模式目录或 `text` 内联），规划时校验存在性与路径边界，读取后以 sha256 快照进 `sprint.modeSnapshot`，`buildPacketPrompt` 将材料全文注入每个 packet 的提示词，保证同一 sprint 可复现；
-  - 单材料 ≤ 20k 字符、总计 ≤ 40k 字符，缺文件/越出模式目录/非法 schema 均 fail-closed（`DEV_MODE_INVALID` / `DEV_MODE_NOT_FOUND`）。
-- `facet sprint plan/loop` 记录：`sprint.mode`、`sprint.modePlugin`（摘要）、`sprint.modeSnapshot`（含材料全文与 digest）、`sprint.storyGroups`（按模式的 `groupBy` 聚合 `key/count/storyIds/changeIds/packetIds`）；每个 packet 带 `group` 与 `materials` 摘要；
+  - `documents`（可选）：该模式要求的文档交付物声明，每项含 `id`、可选 `title`、`stage`、`required`、可选 `when` 条件键与固定 `template { id, version, digest }`；只接受精确版本与 `sha256:<64hex>` 摘要，不接受 `@latest` 简写、重复 id 或非法字段；声明随 `modeSnapshot` 固定并计入 mode digest，FACET 不扫描模板仓库、不重复实现模板解析/渲染（模板与实例机制由 object-template 对象引擎负责）；
+  - 单材料 ≤ 20k 字符、总计 ≤ 40k 字符，缺文件/越出模式目录/非法 schema/documents 未固定模板版本均 fail-closed（`DEV_MODE_INVALID` / `DEV_MODE_NOT_FOUND`）。
+- `facet sprint plan/loop` 记录：`sprint.mode`、`sprint.modePlugin`（摘要，含 `materials` 与 `documents`）、`sprint.modeSnapshot`（含材料全文、documents 声明与 digest）、`sprint.storyGroups`（按模式的 `groupBy` 聚合 `key/count/storyIds/changeIds/packetIds`）；每个 packet 带 `group` 与 `materials` 摘要；
 - supervisor 通过 `TIDE_DEV_MODE` / `TIDE_SPRINT_DEV_MODE` 或 `~/.facet/dispatch/dev-mode` 选择开发模式（默认 `fast-sprint`），拉起 `sprint loop --mode <id>` 并写进 `sprint.heartbeat.devMode`；
-- 只读 API / 看板：`selected.mode` / `selected.modeName` / `selected.modePlugin`（含材料摘要）/ `selected.storyGroups` / `packet.group`；`runtime.devMode`；`/sprint` 顶部元信息显示开发模式、辅助材料份数、Story 分组数，任务详情显示所属分组与注入材料，运行脉搏显示开发模式；
-- 验证：`node --test test/development-modes.test.mjs`（含 mode CLI、非法 manifest/材料校验、story→sprint 分组、材料注入提示词、模式执行默认值、`--mode none` 回退、未知模式报错）。
+- 只读 API / 看板：`selected.mode` / `selected.modeName` / `selected.modePlugin`（含材料与 documents 摘要）/ `selected.storyGroups` / `packet.group`；`runtime.devMode`；`/sprint` 顶部元信息显示开发模式、辅助材料份数、Story 分组数，任务详情显示所属分组与注入材料，运行脉搏显示开发模式；
+- 验证：`node --test test/development-modes.test.mjs`（含 mode CLI、非法 manifest/材料/documents 校验、documents 固定进 modeSnapshot 与 digest、story→sprint 分组、材料注入提示词、模式执行默认值、`--mode none` 回退、未知模式报错）。
 
 ## 模式流程接入（skills / docs / CLI / pump，2026-12-28）
 

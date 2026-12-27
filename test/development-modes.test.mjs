@@ -100,25 +100,45 @@ test("fast-sprint development mode validates, snapshots materials, and is listed
   assert.equal(entry.planning.limit, 200);
   assert.equal(entry.materials.length, 2);
   assert.deepEqual(entry.materials.map((m) => m.id), ["delivery-contract", "story-sprint-guide"]);
+  assert.equal(entry.documents.length, 2);
+  assert.deepEqual(entry.documents.map((d) => d.id), ["change-summary", "architecture-impact"]);
+  assert.equal(entry.documents[0].title, "变更摘要");
+  assert.equal(entry.documents[0].stage, "land");
+  assert.equal(entry.documents[0].required, true);
+  assert.equal(entry.documents[0].template.id, "doc-change-summary");
+  assert.equal(entry.documents[0].template.version, "1.0.0");
+  assert.match(entry.documents[0].template.digest, /^sha256:[0-9a-f]{64}$/);
+  assert.equal(entry.documents[1].required, false);
+  assert.equal(entry.documents[1].when, "architecture_changed");
+  assert.equal(entry.documents[1].template.id, "doc-architecture-spec");
+  assert.equal(entry.documents[1].template.version, "1.1.0");
 
   const snapshot = loadDevModeSnapshot("fast-sprint", { repoRoot: REPO_ROOT });
   assert.equal(snapshot.schema, "tide-development-mode-snapshot/1");
   assert.match(snapshot.materials[0].content, /敏捷交付契约/);
   assert.match(snapshot.materials[1].content, /Story → Sprint 执行指南/);
+  assert.equal(snapshot.documents.length, 2);
+  assert.equal(snapshot.documents[0].template.digest, entry.documents[0].template.digest);
   assert.match(snapshot.prompt.resultMarker, /SPRINT_RESULT/);
   const summary = summarizeDevMode(snapshot);
   assert.equal("content" in summary.materials[0], false, "public summary must not duplicate material bodies");
+  assert.equal(summary.documents.length, 2);
+  assert.equal(summary.documents[0].title, "变更摘要");
+  assert.equal(summary.documents[0].template.id, "doc-change-summary");
 
   const show = await runModeCli(["show", "--id", "fast-sprint", "--repo", REPO_ROOT]);
   assert.equal(show.code, 0, JSON.stringify(show));
   assert.equal(show.out.ok, true);
   assert.equal(show.out.summary.id, "fast-sprint");
+  assert.equal(show.out.summary.documents.length, 2);
   assert.match(show.out.mode.materials[0].content, /敏捷交付契约/);
+  assert.equal(show.out.mode.documents[1].template.id, "doc-architecture-spec");
 
   const validate = await runModeCli(["validate", "--repo", REPO_ROOT]);
   assert.equal(validate.code, 0, JSON.stringify(validate));
   assert.equal(validate.out.ok, true);
   assert.equal(validate.out.results[0].ok, true);
+  assert.equal(validate.out.results[0].documents.length, 2);
 });
 
 test("development mode validation rejects bad schema, missing material, and path traversal", () => {
@@ -150,6 +170,126 @@ test("development mode validation rejects bad schema, missing material, and path
   }
 });
 
+test("development mode documents require pinned object-template references and reject unpinned shorthand", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "facet-dev-mode-documents-"));
+  try {
+    const base = {
+      schema: DEV_MODE_SCHEMA,
+      id: "doc-mode",
+      name: "Doc Mode",
+      version: "1",
+      planning: { sources: ["blueprints"], capacity: 18, limit: 18 },
+      documents: [
+        {
+          id: "change-summary",
+          title: "变更摘要",
+          stage: "land",
+          required: true,
+          template: {
+            id: "doc-change-summary",
+            version: "1.0.0",
+            digest: "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7",
+          },
+        },
+        {
+          id: "architecture-impact",
+          stage: "land",
+          required: false,
+          when: "architecture_changed",
+          template: {
+            id: "doc-architecture-spec",
+            version: "1.1.0",
+            digest: "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003",
+          },
+        },
+      ],
+    };
+    const valid = validateDevModeManifest(base, { expectedId: "doc-mode", modeDir: tmp, repoRoot: tmp });
+    assert.equal(valid.ok, true, JSON.stringify(valid.errors));
+    assert.equal(valid.normalized.documents[0].title, "变更摘要");
+    assert.equal(valid.normalized.documents[1].title, "architecture-impact");
+    assert.equal(valid.normalized.documents[1].when, "architecture_changed");
+
+    const invalid = validateDevModeManifest({
+      ...base,
+      documents: [
+        { id: "unpinned", stage: "land", required: true, template: "doc-change-summary@latest" },
+        {
+          id: "bad-doc",
+          stage: "Bad Stage",
+          required: "yes",
+          when: "Has Space",
+          template: { id: "doc-change-summary", version: "latest", digest: "sha256:nope" },
+        },
+        {
+          id: "bad-doc",
+          stage: "land",
+          required: true,
+          template: { id: "doc-change-summary", version: "1.0.0", digest: "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7" },
+        },
+      ],
+    }, { expectedId: "doc-mode", modeDir: tmp, repoRoot: tmp });
+    assert.equal(invalid.ok, false);
+    assert.ok(invalid.errors.some((e) => /template must be an object/.test(e)));
+    assert.ok(invalid.errors.some((e) => /duplicates another document/.test(e)));
+    assert.ok(invalid.errors.some((e) => /stage must match/.test(e)));
+    assert.ok(invalid.errors.some((e) => /required must be a boolean/.test(e)));
+    assert.ok(invalid.errors.some((e) => /when must match/.test(e)));
+    assert.ok(invalid.errors.some((e) => /version must be an exact semver/.test(e)));
+    assert.ok(invalid.errors.some((e) => /digest must be sha256/.test(e)));
+
+    const notArray = validateDevModeManifest({ ...base, documents: "doc-change-summary@latest" }, { expectedId: "doc-mode", modeDir: tmp, repoRoot: tmp });
+    assert.equal(notArray.ok, false);
+    assert.ok(notArray.errors.includes("documents must be an array when provided"));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("modeSnapshot pins document declarations and changes digest when they change", () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "facet-dev-mode-doc-snapshot-"));
+  try {
+    const modeDir = path.join(repo, "modes", "doc-mode");
+    fs.mkdirSync(modeDir, { recursive: true });
+    const base = {
+      schema: DEV_MODE_SCHEMA,
+      id: "doc-mode",
+      name: "Doc Mode",
+      version: "1",
+      planning: { sources: ["blueprints"], capacity: 18, limit: 18 },
+    };
+    const write = (manifest) => fs.writeFileSync(path.join(modeDir, "mode.json"), JSON.stringify(manifest, null, 2));
+
+    write(base);
+    const withoutDocs = loadDevModeSnapshot("doc-mode", { repoRoot: repo });
+    assert.deepEqual(withoutDocs.documents, []);
+
+    const pinned = {
+      id: "change-summary",
+      title: "变更摘要",
+      stage: "land",
+      required: true,
+      template: {
+        id: "doc-change-summary",
+        version: "1.0.0",
+        digest: "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7",
+      },
+    };
+    write({ ...base, documents: [pinned] });
+    const withDocs = loadDevModeSnapshot("doc-mode", { repoRoot: repo });
+    assert.equal(withDocs.documents.length, 1);
+    assert.equal(withDocs.documents[0].template.version, "1.0.0");
+    assert.notEqual(withDocs.digest, withoutDocs.digest);
+
+    write({ ...base, documents: [{ ...pinned, template: { ...pinned.template, version: "1.0.1" } }] });
+    const upgraded = loadDevModeSnapshot("doc-mode", { repoRoot: repo });
+    assert.equal(upgraded.documents[0].template.version, "1.0.1");
+    assert.notEqual(upgraded.digest, withDocs.digest);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
 test("fast-sprint mode organizes stories into a sprint, injects materials, and keeps mode execution defaults", async () => {
   const repo = makeRepoWithMode();
   const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-dev-mode-store-"));
@@ -159,6 +299,9 @@ test("fast-sprint mode organizes stories into a sprint, injects materials, and k
     assert.equal(r.out.mode, "fast-sprint");
     assert.equal(r.out.modePlugin.name, "快捷开发模式");
     assert.equal(r.out.modePlugin.materials.length, 2);
+    assert.equal(r.out.modePlugin.documents.length, 2);
+    assert.equal(r.out.modePlugin.documents[0].template.id, "doc-change-summary");
+    assert.equal(r.out.modePlugin.documents[1].when, "architecture_changed");
     assert.equal(r.out.stats.total, 4);
     assert.equal(r.out.scan.changeGaps, 1, "fast-sprint sources include active changes without --include-changes");
     assert.equal(r.out.scan.storyGaps, 3);
@@ -169,6 +312,8 @@ test("fast-sprint mode organizes stories into a sprint, injects materials, and k
     assert.equal(r.code, 0, JSON.stringify(r));
     assert.equal(r.out.mode, "fast-sprint");
     assert.equal(r.out.modePlugin.materials[0].id, "delivery-contract");
+    assert.equal(r.out.modePlugin.documents.length, 2);
+    assert.equal(r.out.modePlugin.documents[1].template.id, "doc-architecture-spec");
     assert.equal(r.out.packets.length, 4);
     assert.equal(r.out.packets[0].materials.length, 2);
     assert.equal(r.out.packets[0].materials[0].title, "敏捷交付契约");

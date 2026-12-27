@@ -1388,7 +1388,7 @@ export const COMMANDS = [
       "facet sprint integrate --id <sprintId> --verify-command 'node --test test/foo.test.mjs'",
     ],
     details: [
-      "工作包来自 lib/goal-loop-scanner.js 的实时扫描（蓝图故事 + 活跃 openspec 缺口），不读历史 changes 台账。开发模式插件位于 modes/<id>/mode.json，声明 planning.sources/selection/groupBy/capacity/limit、execution 默认值、prompt 与 materials；材料全文以 sha256 快照进 sprint.modeSnapshot 并注入每个 packet 提示词，story 按 groupBy 分组写入 sprint.storyGroups。每个包一个独立 git worktree 与持久 ACP 会话；合并只发生在 sprint/<id>/integration 串行集成工作树中，不直接改主分支；--auto-land 或 sprint land 才推进远端 main。看板：http://127.0.0.1:3155/sprint（只读 API GET /api/tide/sprint）；对应技能：tide-guide 的 tide-sprint。",
+      "工作包来自 lib/goal-loop-scanner.js 的实时扫描（蓝图故事 + 活跃 openspec 缺口），不读历史 changes 台账。开发模式插件位于 modes/<id>/mode.json，声明 planning.sources/selection/groupBy/capacity/limit、execution 默认值、prompt、materials 与可选 documents；材料全文以 sha256 快照进 sprint.modeSnapshot 并注入每个 packet 提示词，documents 以固定 template {id, version, digest} 声明随 modeSnapshot 与 digest 固定（FACET 不扫描模板注册表），story 按 groupBy 分组写入 sprint.storyGroups。每个包一个独立 git worktree 与持久 ACP 会话；合并只发生在 sprint/<id>/integration 串行集成工作树中，不直接改主分支；--auto-land 或 sprint land 才推进远端 main。看板：http://127.0.0.1:3155/sprint（只读 API GET /api/tide/sprint）；对应技能：tide-guide 的 tide-sprint。",
     ],
   },
   {

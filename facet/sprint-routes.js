@@ -225,6 +225,21 @@ function summarizePackets(packets, now = Date.now()) {
   };
 }
 
+function documentsOf(source) {
+  return Array.isArray(source?.documents)
+    ? source.documents.map((d) => ({
+      id: d.id,
+      title: d.title ?? d.id,
+      stage: d.stage ?? null,
+      required: Boolean(d.required),
+      ...(d.when ? { when: d.when } : {}),
+      template: d.template && typeof d.template === "object"
+        ? { id: d.template.id ?? null, version: d.template.version ?? null, digest: d.template.digest ?? null }
+        : null,
+    }))
+    : [];
+}
+
 function modePluginOf(record) {
   const plugin = record?.modePlugin;
   if (plugin && typeof plugin === "object") {
@@ -233,6 +248,7 @@ function modePluginOf(record) {
       materials: Array.isArray(plugin.materials)
         ? plugin.materials.map((m) => ({ id: m.id, title: m.title, file: m.file ?? null, chars: m.chars ?? null, sha256: m.sha256 ?? null }))
         : [],
+      documents: documentsOf(plugin),
     };
   }
   const snapshot = record?.modeSnapshot;
@@ -249,6 +265,7 @@ function modePluginOf(record) {
     materials: Array.isArray(snapshot.materials)
       ? snapshot.materials.map((m) => ({ id: m.id, title: m.title, file: m.file ?? null, chars: m.chars ?? (m.content ? m.content.length : null), sha256: m.sha256 ?? null }))
       : [],
+    documents: documentsOf(snapshot),
   };
 }
 
@@ -382,7 +399,7 @@ function publicGuide({ selectedId, repoRoot, env }) {
     },
     forAgents: [
       "GET 只读；响应包含 selected（当前 sprint 摘要 + packets）、sprints（所有历史/当前 sprint 摘要）、pipeline（任务如何运行）、runtime（supervisor/runner/heartbeat/磁盘/日志尾部）。",
-      "selected.mode / modePlugin / storyGroups / modePlugin.materials 描述本批使用的开发模式、story 分组和注入的辅助材料。",
+      "selected.mode / modePlugin / storyGroups / modePlugin.materials / modePlugin.documents 描述本批使用的开发模式、story 分组、注入的辅助材料和文档交付物声明（固定 template id/version/digest）。",
       "切换开发模式：facet mode validate --repo . 校验，facet mode use <id> --repo . 写入 ~/.facet/dispatch/dev-mode，supervisor 下一拍用新模式规划；tide-guide 的 tide-sprint 技能是同一套流程的人/智能体说明。",
       "用 selected.packets[].status / statusColumn 判断哪些任务在跑、排队、完成或需要关注；lastError/summary/commitSha 给出结果。",
       "用 ?view=summary 拉轻量清单，用 ?id=<sprintId> 切换历史 sprint，用 ?status=... 或 ?column=... 过滤。",
