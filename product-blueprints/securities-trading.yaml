@@ -51,8 +51,8 @@
 #   node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml
 #     → product-blueprints/securities-trading.yaml: OK — 4 story(ies), version 1
 schema: product-blueprint/v1
-version: 3
-updated: 2026-12-15
+version: 4
+updated: 2026-12-27
 
 vision: >-
   在回测与真实券商之间留一个能安全折腾的模拟盘：注册即得隔离账户，
@@ -106,6 +106,8 @@ user_stories:
     status: ready
     roles: [r-trader]
     domains: [securities-trading]
+    links:
+      changes: [securities-trading-story-evidence]
     acceptance:
       - id: acc-sec-1
         given: 已登录模拟盘演示账户（demo.kind=web，pt-trial，web/public/domains.json:1592-1594）
@@ -312,6 +314,12 @@ user_stories:
 
 
 history:
+  - version: 4
+    date: 2026-12-27
+    note: >-
+      us-sec-account-summary 挂 securities-trading-story-evidence：2 条场景判据（domains.json demo.sample
+      pt-trial 真实回执字段齐全 + PaperTradingBoardAdapter 真读账户/持仓/成交端点并返回 last_fill +
+      公开面 access=public/public_ok/product 200 与登录路径同字段）；status 保持 ready，不手改 verified。
   - version: 3
     date: 2026-12-15
     note: >-
