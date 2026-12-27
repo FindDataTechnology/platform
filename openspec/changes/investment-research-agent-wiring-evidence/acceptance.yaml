@@ -1,0 +1,12 @@
+# investment-research agent 接线故事场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-inv-agent-wiring
+    scenario: acc-inv-wire-1
+    kind: command-succeeds
+    target: node scripts/test-investment-research-stories.mjs --story us-inv-agent-wiring --scenario acc-inv-wire-1
+    expect: "pass"
+  - story: us-inv-agent-wiring
+    scenario: acc-inv-wire-2
+    kind: command-succeeds
+    target: node scripts/test-investment-research-stories.mjs --story us-inv-agent-wiring --scenario acc-inv-wire-2
+    expect: "pass"

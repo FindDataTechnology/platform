@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 // lane-skip: parameterized probe — requires --story/--scenario or --all; node --test counts a test-less file as failure, so the shard must not collect it (invoked by change acceptance.yaml)
 // investment-research 故事场景判据（openspec: investment-research-story-evidence /
-// investment-research-series-lookup-evidence）。
+// investment-research-series-lookup-evidence / investment-research-agent-wiring-evidence）。
 // 证据源：web/public/domains.json 与 facet 同源副本的 investment-research 条目 +
-// market-catalog.json 的 fd-daas-mcp 在册声明；判据是真实载荷的结构断言，不是散文。
+// market-catalog.json 的 fd-daas-mcp 在册声明 + agent 直连 MCP 的带日期回执
+// （openspec/changes/investment-research-agent-wiring-evidence/receipts/）；判据是
+// 真实载荷的结构断言与真实接线函数（buildWorkMcpPlan），不是散文。
 // 退出码：0=pass｜1=fail（具名）｜2=用法/读不出
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildWorkMcpPlan, summarizeWorkMcpPlan } from "../facet/cli/work-mcp.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
@@ -15,7 +18,7 @@ const story = arg("story");
 const scenario = arg("scenario");
 const all = process.argv.includes("--all");
 if (!all && (!story || !scenario)) {
-  console.error("usage: node scripts/test-investment-research-stories.mjs --story us-inv-demo-first-run --scenario acc-inv-first-1 | --story us-inv-series-lookup --scenario acc-inv-series-1 | --all");
+  console.error("usage: node scripts/test-investment-research-stories.mjs --story <storyId> --scenario <scenarioId> | --all");
   // unit shard 会按 test-*.mjs 命名收进套件并无参运行：那不是失败。
   process.exit(0);
 }
@@ -24,6 +27,22 @@ const DEMO_PROMPT = "列出最近的投研数据系列，取其中三个说明�
 const SERIES_COUNT = 310;
 const SERIES_AS_OF = "2026-11-30";
 const SERIES_SOURCE = "fd-daas-mcp · alerts_list_series";
+const AGENT_STORY = "us-inv-agent-wiring";
+const DAAS_ENDPOINT = "https://mcp.finddatatech.cloud/fd-daas-mcp/mcp";
+const AGENT_RECEIPT_FILE = "openspec/changes/investment-research-agent-wiring-evidence/receipts/agent-direct-alerts-list-series-2026-12-27.json";
+const AGENT_RECEIPT_DATE = "2026-12-27";
+const AGENT_CAPABILITY_SET = {
+  schema: "capability-set/1",
+  selected: [
+    {
+      id: "pack:柏讯 · 投研三镜头:mcp.fd-daas-mcp",
+      kind: "mcp",
+      pack: "柏讯 · 投研三镜头",
+      ref: "fd-daas-mcp",
+      summary: "fd-daas-mcp",
+    },
+  ],
+};
 const FIELDS = ["indicator", "source", "rows", "latest"];
 const EXPECTED_SERIES = [
   { indicator: "000001_close", source: "astock", rows: 8476, latest: "2026-11-18" },
@@ -369,11 +388,257 @@ function checkSeriesFieldParity() {
   return `000001_close 8476 行（2026-11-18）、000001_ma10 8459 行（2026-11-06）、000300_close 5304 行（2026-11-06）与 demo.expected 逐字段一致（${actual.checked} 项），并与 example_exchange 回执文本互证；${negatives.length} 负例 + 回执改写负例自证`;
 }
 
+// ── us-inv-agent-wiring：把数据系列以 Bearer token 接进自己的 agent ──────────
+
+function daasCatalogEntry() {
+  let catalog;
+  try { catalog = load("market-catalog.json"); } catch (err) { fail(`market-catalog.json 读不出：${err?.message ?? err}`); }
+  const mcp = (catalog.mcpServers ?? []).find((s) => s?.name === "fd-daas-mcp");
+  if (!mcp) fail("market-catalog 缺 fd-daas-mcp 条目（agent 接线对象不在册）");
+  return mcp;
+}
+
+function loadAgentReceipt() {
+  let receipt;
+  try { receipt = load(AGENT_RECEIPT_FILE); } catch (err) { fail(`${AGENT_RECEIPT_FILE} 读不出：${err?.message ?? err}`); }
+  if (receipt?.schema !== "agent-mcp-receipt/1") fail(`receipt.schema=${JSON.stringify(receipt?.schema)}（应 agent-mcp-receipt/1）`);
+  if (receipt.story !== AGENT_STORY) fail(`receipt.story=${JSON.stringify(receipt.story)}（应 ${AGENT_STORY}）`);
+  if (receipt.receipt_date !== AGENT_RECEIPT_DATE) fail(`receipt.receipt_date=${JSON.stringify(receipt.receipt_date)}（应 ${AGENT_RECEIPT_DATE}，带日期回执）`);
+  if (!Number.isFinite(Date.parse(String(receipt.captured_at ?? "")))) fail(`receipt.captured_at 不是合法时间：${JSON.stringify(receipt.captured_at)}`);
+  return receipt;
+}
+
+// 与 us-inv-series-lookup 同口径：observations 系列逐条带 indicator / source / latest_date / row_count。
+// 2026-11-30 回执是 310 个 observations 系列；2026-12-27 实测已增长到 320，故判 ≥310（同口径而非冻结计数）。
+function assertObservationCaliber(series, where) {
+  if (!Array.isArray(series) || series.length === 0) fail(`${where} 不是非空系列数组`);
+  const observations = series.filter((s) => s?.table === "observations");
+  if (observations.length < 310) fail(`${where} observations 系列数=${observations.length}（应 ≥ 310，us-inv-series-lookup 同口径）`);
+  for (const [i, row] of observations.entries()) {
+    if (typeof row.indicator !== "string" || !row.indicator) fail(`${where} observations[${i}].indicator 缺失`);
+    if (typeof row.source !== "string" || !row.source) fail(`${where} observations[${i}].source 缺失`);
+    if (!Number.isInteger(row.row_count) || row.row_count <= 0) fail(`${where} observations[${i}].row_count 不是正整数`);
+    if (typeof row.latest_date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(row.latest_date)) fail(`${where} observations[${i}].latest_date=${JSON.stringify(row.latest_date)}（应 YYYY-MM-DD）`);
+  }
+  return observations;
+}
+
+// 与 us-inv-series-lookup 同口径：三示例系列（indicator/source/rows/latest）在回执里逐项一致。
+function compareDemoAgainstSeries(series, where) {
+  let matched = 0;
+  for (const exp of EXPECTED_SERIES) {
+    const row = series.find((s) => s?.indicator === exp.indicator && s?.source === exp.source);
+    if (!row) fail(`${where} 缺示例系列 ${exp.indicator}/${exp.source}（与 us-inv-series-lookup 不同口径）`);
+    if (row.row_count !== exp.rows) fail(`${where} ${exp.indicator}.row_count=${row.row_count}（应 ${exp.rows}）`);
+    if (row.latest_date !== exp.latest) fail(`${where} ${exp.indicator}.latest_date=${row.latest_date}（应 ${exp.latest}）`);
+    matched += 1;
+  }
+  return matched;
+}
+
+// acc-inv-wire-1 的判据本体：fd-daas-mcp 在册 + configTemplate Bearer 模板 +
+// agent 直连 MCP 的带日期回执字段齐全且与 demo.expected 同口径。返回 problems
+// 供负例自证（任一结构缺失都必须判未通）。
+function inspectAgentWiringPayload(receipt, mcp, demoExpected) {
+  const problems = [];
+  const need = (cond, msg) => { if (!cond) problems.push(msg); };
+  const tpl = mcp?.configTemplate ?? {};
+  need(tpl.url === DAAS_ENDPOINT, `fd-daas-mcp configTemplate.url=${JSON.stringify(tpl.url)}（应 ${DAAS_ENDPOINT}）`);
+  need(tpl.headers?.Authorization === "Bearer <your_token>", `fd-daas-mcp configTemplate.headers.Authorization=${JSON.stringify(tpl.headers?.Authorization)}（应 Bearer <your_token> 模板）`);
+  need(receipt?.endpoint === tpl.url, `receipt.endpoint=${receipt?.endpoint}（应 configTemplate.url）`);
+
+  const wiring = receipt?.wiring ?? {};
+  need(wiring.source === "market-catalog" && wiring.catalog_entry === "fd-daas-mcp", `receipt.wiring.source/catalog_entry=${wiring.source}/${wiring.catalog_entry}`);
+  need(wiring.config_template_url === tpl.url && wiring.auth_template === "Bearer <your_token>" && wiring.placeholder_replaced === true, "receipt.wiring 未记录 configTemplate url / Bearer token 模板替换");
+  need(wiring.transport === "http", `receipt.wiring.transport=${JSON.stringify(wiring.transport)}（应是直连 http 行）`);
+  const server = receipt?.server ?? {};
+  need(/fd-daas-mcp/.test(String(server.name ?? "")), `receipt.server.name=${JSON.stringify(server.name)}（不含 fd-daas-mcp）`);
+  need(Number.isInteger(server.initialized_notification_status) && server.initialized_notification_status >= 200 && server.initialized_notification_status < 300, `receipt.server.initialized_notification_status=${server.initialized_notification_status}`);
+  need(receipt?.tool?.name === "alerts_list_series", `receipt.tool.name=${JSON.stringify(receipt?.tool?.name)}（应 alerts_list_series）`);
+  need(receipt?.tool?.readOnlyHint === true, "receipt.tool.readOnlyHint 不是 true（alerts_list_series 应只读）");
+  const schemaProps = receipt?.tool?.inputSchema?.properties;
+  need(Boolean(schemaProps) && typeof schemaProps === "object" && Object.keys(schemaProps).length === 0, "receipt.tool.inputSchema 不是无参调用（alerts_list_series 应无必填参数）");
+
+  const calls = Array.isArray(receipt?.calls) ? receipt.calls : [];
+  need(calls.length >= 2, `receipt.calls 条数=${calls.length}（应至少 2 次连续调用）`);
+  for (const [i, call] of calls.slice(0, 2).entries()) {
+    need(call?.isError !== true, `receipt.calls[${i}].isError=true`);
+    try { assertObservationCaliber(call?.series, `receipt.calls[${i}]`); } catch (err) { problems.push(err.message); }
+    try { compareDemoAgainstSeries(Array.isArray(call?.series) ? call.series : [], `receipt.calls[${i}]`); } catch (err) { problems.push(err.message); }
+    need(call?.series_count === (Array.isArray(call?.series) ? call.series.length : -1), `receipt.calls[${i}].series_count=${call?.series_count} 与 series 长度不一致`);
+  }
+
+  // 与 us-inv-series-lookup 的 demo.expected 同一份口径（示例系列逐字段 == domains.json 的记录）
+  if (Array.isArray(calls[0]?.series)) {
+    const observations = calls[0].series
+      .filter((s) => s?.table === "observations" && typeof s?.indicator === "string")
+      .map((s) => ({ indicator: s.indicator, source: s.source, rows: s.row_count, latest: s.latest_date }));
+    const parity = compareDemoFields(demoExpected, observations);
+    need(parity.ok, `agent 直连回执与 demo.expected 不同口径：${parity.mismatches.join("；")}`);
+  }
+  return { ok: problems.length === 0, problems };
+}
+
+// acc-inv-wire-1：fd-daas-mcp 在册（configTemplate 提供 Bearer token 模板）→ agent 接线函数
+// 把选中的 fd-daas-mcp 能力解析成 ACP mcpServers 行（market-catalog configTemplate.url +
+// 注入 Bearer key、绝不拷贝占位符）→ agent 直连 MCP 调 alerts_list_series 的带日期回执
+// 字段齐全且与 us-inv-series-lookup 同口径。
+function checkAgentWiring() {
+  const mcp = daasCatalogEntry();
+  const e = domainPayload();
+  const demoExpected = parseExpected(e.demo ?? {}, "zh");
+  const receipt = loadAgentReceipt();
+  const actual = inspectAgentWiringPayload(receipt, mcp, demoExpected);
+  if (!actual.ok) fail(`agent 直连接线回执不合格：${actual.problems.join("；")}`);
+
+  // 真实接线：选中 fd-daas-mcp 能力 → ACP mcpServers 行（不碰本机 mcp.json/凭证，key 用探针值）
+  const probeKey = "wgk-probe-not-a-real-key";
+  const plan = buildWorkMcpPlan({
+    capabilitySet: AGENT_CAPABILITY_SET,
+    packsDir: null,
+    harness: "claude",
+    env: {},
+    cwd: ROOT,
+    key: probeKey,
+    operatorConfig: { exists: false, servers: {} },
+    catalogFile: path.join(ROOT, "market-catalog.json"),
+  });
+  if (plan.mode !== "http") fail(`agent 接线 plan.mode=${JSON.stringify(plan.mode)}（应 http，reason=${plan.reason}）`);
+  if (plan.declared !== 1 || plan.resolved?.length !== 1 || plan.skipped?.length !== 0) fail("agent 接线 declared/resolved/skipped 不一致");
+  const resolved = plan.resolved[0];
+  if (resolved.ref !== "fd-daas-mcp" || resolved.source !== "market-catalog" || resolved.transport !== "http") fail(`agent 接线 resolved=${JSON.stringify(resolved)}`);
+  if (plan.keyUsed !== true) fail("agent 接线 plan.keyUsed 不是 true（Bearer key 未注入）");
+  const row = plan.rows?.[0];
+  if (!row || row.type !== "http") fail("agent 接线未产出 http mcpServers 行");
+  if (row.url !== mcp.configTemplate.url) fail(`agent 接线 row.url=${row.url}（应取 configTemplate.url）`);
+  const auth = (row.headers ?? []).find((h) => String(h?.name ?? "").toLowerCase() === "authorization");
+  if (auth?.value !== `Bearer ${probeKey}`) fail(`agent 接线 Authorization=${JSON.stringify(auth?.value)}（应 Bearer <注入的 key>）`);
+  if (JSON.stringify(plan.rows).includes("<your_token>")) fail("agent 接线行把占位符 <your_token> 原样拷上了线");
+  const summary = summarizeWorkMcpPlan(plan);
+  if (!summary || JSON.stringify(summary).includes(probeKey)) fail("plan 摘要泄漏了 key（应只报 keyUsed）");
+
+  // doubao（stdio-only）走同一行映射：桥参数带同一 url 与 Authorization
+  const stdioPlan = buildWorkMcpPlan({
+    capabilitySet: AGENT_CAPABILITY_SET,
+    packsDir: null,
+    harness: "doubao",
+    env: {},
+    cwd: ROOT,
+    key: probeKey,
+    operatorConfig: { exists: false, servers: {} },
+    catalogFile: path.join(ROOT, "market-catalog.json"),
+  });
+  if (stdioPlan.mode !== "stdio") fail(`doubao 接线 plan.mode=${JSON.stringify(stdioPlan.mode)}（应 stdio 桥）`);
+  const stdioRow = stdioPlan.rows?.[0];
+  const args = Array.isArray(stdioRow?.args) ? stdioRow.args : [];
+  const urlIdx = args.indexOf("--url");
+  const headerIdx = args.indexOf("--header");
+  if (stdioRow?.type !== "stdio" || args[urlIdx + 1] !== mcp.configTemplate.url) fail("doubao stdio 桥未带 configTemplate.url");
+  if (args[headerIdx + 1] !== `Authorization: Bearer ${probeKey}`) fail(`doubao stdio 桥 Authorization 参数=${JSON.stringify(args[headerIdx + 1])}`);
+  if (JSON.stringify(args).includes("<your_token>")) fail("doubao stdio 桥把占位符 <your_token> 原样拷上了线");
+
+  // 负例自证：回执/配置任一结构漂移都必须判未通
+  const negatives = [
+    ["receipt.endpoint 漂移", (r) => { r.endpoint = "https://mcp.finddatatech.cloud/other/mcp"; }],
+    ["placeholder_replaced=false", (r) => { r.wiring.placeholder_replaced = false; }],
+    ["observations 缺 latest_date", (r) => { const s = r.calls[0].series.find((x) => x.table === "observations" && x.indicator); delete s.latest_date; }],
+    ["示例系列行数改错", (r) => { r.calls[0].series.find((x) => x.indicator === "000001_close").row_count = 1; }],
+    ["缺第二次调用", (r) => { r.calls = r.calls.slice(0, 1); }],
+    ["tool 不是 alerts_list_series", (r) => { r.tool.name = "alerts_subscribe"; }],
+  ];
+  for (const [label, mutate] of negatives) {
+    const mutated = structuredClone(receipt);
+    mutate(mutated);
+    if (inspectAgentWiringPayload(mutated, mcp, demoExpected).ok) fail(`负例未变红：${label} 仍判通过`);
+  }
+
+  const calls = receipt.calls;
+  const obs1 = calls[0].series.filter((s) => s?.table === "observations");
+  const matched = EXPECTED_SERIES.length;
+  return `agent 接线 fd-daas-mcp（market-catalog configTemplate.url + Bearer，claude http / doubao stdio 桥均无占位符）→ ${AGENT_RECEIPT_DATE} 直连 MCP 回执：${calls[0].series_count} 个系列（observations ${obs1.length} 个，indicator/source/latest_date/row_count 齐全），${matched} 个示例系列与 us-inv-series-lookup 同口径；${negatives.length} 负例自证`;
+}
+
+function seriesKey(s) {
+  return [s?.table ?? "", s?.source ?? "", s?.function_name ?? "", s?.indicator ?? ""].join("|");
+}
+
+// acc-inv-wire-2 的判据本体：同一系列连续两次调用，第二次的 latest_date 不得早于第一次
+// （单调不回退：允许相等或前进，不允许回退、丢失日期或整条系列消失）。
+function compareLatestDateMonotonic(prevSeries, nextSeries) {
+  const prev = Array.isArray(prevSeries) ? prevSeries : [];
+  const next = new Map((Array.isArray(nextSeries) ? nextSeries : []).map((s) => [seriesKey(s), s]));
+  const out = { ok: true, compared: 0, regressions: [], missing: [] };
+  for (const a of prev) {
+    const key = seriesKey(a);
+    const b = next.get(key);
+    if (!b) { out.missing.push(key); out.ok = false; continue; }
+    const da = a?.latest_date ?? null;
+    const db = b?.latest_date ?? null;
+    if (da === null && db === null) continue;
+    if (da !== null && db === null) { out.regressions.push(`${key}: ${da} → null`); out.ok = false; continue; }
+    if (da === null) continue; // 原先无日期、现在有日期 = 前进
+    out.compared += 1;
+    if (db < da) { out.regressions.push(`${key}: ${da} → ${db}`); out.ok = false; }
+  }
+  return out;
+}
+
+// acc-inv-wire-2：agent 直连 fd-daas-mcp 后对同一系列（alerts_list_series）连续两次调用，
+// 两次返回的 latest_date 逐系列单调不回退；负例自证回退/丢日期/缺系列都会判红。
+function checkRepeatedCallMonotonic() {
+  const receipt = loadAgentReceipt();
+  const calls = Array.isArray(receipt.calls) ? receipt.calls : [];
+  if (calls.length < 2) fail(`receipt.calls 条数=${calls.length}（应 2 次连续调用）`);
+  const [first, second] = calls;
+  if (first.id !== "call-1" || second.id !== "call-2") fail(`连续调用 id=${first.id}/${second.id}（应 call-1/call-2）`);
+  const t1 = Date.parse(String(first.at ?? ""));
+  const t2 = Date.parse(String(second.at ?? ""));
+  if (!Number.isFinite(t1) || !Number.isFinite(t2) || !(t2 > t1)) fail(`两次调用时间不递增：${first.at} → ${second.at}`);
+  if (first.isError === true || second.isError === true) fail("receipt.calls 有 isError=true 的调用");
+  if (!Array.isArray(first.series) || !Array.isArray(second.series)) fail("receipt.calls 缺 series 数组");
+  if (second.series.length < first.series.length) fail(`第二次系列数=${second.series.length} 少于第一次=${first.series.length}`);
+  assertObservationCaliber(first.series, "receipt.calls[0]");
+  assertObservationCaliber(second.series, "receipt.calls[1]");
+
+  const r = compareLatestDateMonotonic(first.series, second.series);
+  if (!r.ok) fail(`latest_date 回退：${[...r.regressions, ...r.missing.map((k) => `${k}: 第二次缺该系列`)].slice(0, 5).join("；")}`);
+  if (r.compared < 310) fail(`逐系列比对 latest_date 数=${r.compared}（应 ≥ 310 个 observations 系列）`);
+
+  // 示例三系列在两次调用里 latest_date 相同（不前进也不回退，系列没换口径）
+  for (const exp of EXPECTED_SERIES) {
+    const a = first.series.find((s) => s?.indicator === exp.indicator && s?.source === exp.source);
+    const b = second.series.find((s) => s?.indicator === exp.indicator && s?.source === exp.source);
+    if (!a || !b) fail(`两次调用缺示例系列 ${exp.indicator}/${exp.source}`);
+    if (a.latest_date !== exp.latest || b.latest_date !== exp.latest) fail(`${exp.indicator}.latest_date 两次=${a.latest_date}/${b.latest_date}（应 ${exp.latest}）`);
+  }
+
+  // 负例自证：把第二次某一系列 latest_date 改早 / 丢日期 / 删系列，判据必须红
+  const dated = second.series.find((s) => typeof s?.latest_date === "string" && s.latest_date > "2000-01-01");
+  if (!dated) fail("负例构造失败：第二次没有带日期的系列");
+  const earlier = new Date(`${dated.latest_date}T00:00:00Z`);
+  earlier.setUTCDate(earlier.getUTCDate() - 1);
+  const earlierStr = earlier.toISOString().slice(0, 10);
+  const regressed = structuredClone(second.series);
+  regressed.find((s) => seriesKey(s) === seriesKey(dated)).latest_date = earlierStr;
+  if (compareLatestDateMonotonic(first.series, regressed).ok) fail(`负例未变红：${seriesKey(dated)}.latest_date 改早成 ${earlierStr} 仍判通过`);
+
+  const lostDate = structuredClone(second.series);
+  delete lostDate.find((s) => seriesKey(s) === seriesKey(dated)).latest_date;
+  if (compareLatestDateMonotonic(first.series, lostDate).ok) fail("负例未变红：latest_date 丢失仍判通过");
+
+  const missingSeries = second.series.filter((s) => seriesKey(s) !== seriesKey(dated));
+  if (compareLatestDateMonotonic(first.series, missingSeries).ok) fail("负例未变红：第二次缺一个系列仍判通过");
+
+  return `两次连续调用（${first.at} → ${second.at}）series_count=${first.series.length}/${second.series.length}；${r.compared} 个带日期系列 latest_date 逐系列不回退（回退 0、丢失 0、缺系列 0）；日期回退/丢日期/缺系列负例均判红`;
+}
+
 const CHECKS = {
   "us-inv-demo-first-run.acc-inv-first-1": checkFirstRun,
   "us-inv-demo-first-run.acc-inv-first-2": checkFieldParity,
   "us-inv-series-lookup.acc-inv-series-1": checkSeriesLookup,
   "us-inv-series-lookup.acc-inv-series-2": checkSeriesFieldParity,
+  [`${AGENT_STORY}.acc-inv-wire-1`]: checkAgentWiring,
+  [`${AGENT_STORY}.acc-inv-wire-2`]: checkRepeatedCallMonotonic,
 };
 
 function runOne(key) {
