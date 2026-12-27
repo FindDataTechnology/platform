@@ -69,7 +69,11 @@ export function createCaptureIngestHandler({ store, humanMessageHook, maxChars =
     // the room is the bar, and it is the same bar the human POST uses.
     const actorMember = store.memberFor(room.id, "user", actorRef.email);
     const isOwner = String(room.ownerEmail ?? "").toLowerCase() === actorRef.email;
-    if (!isOwner && !actorMember) return { status: 403, body: { error: "not a member of this room" } };
+    // Only an ACTIVE seat (or the owner) may publish. A former member's row
+    // survives with state=left|removed; it must not keep the door open.
+    if (!isOwner && !(actorMember && actorMember.state === "active")) {
+      return { status: 403, body: { error: "not a member of this room" } };
+    }
 
     const captureId = String(body?.captureId ?? "").trim().slice(0, 80);
     // Optional AI minutes block: one message, same capture, explicit shape.

@@ -791,33 +791,107 @@ export function createZhiyuStore({ file, backend = null, schema = null, env = pr
     close() {
       db.close();
     },
-    commMetrics() {
-      const counters = Object.fromEntries(
-        db.prepare(`SELECT name, value FROM zy_comm_counters`).all().map((r) => [r.name, Number(r.value) || 0]),
-      );
-      const samples = counters.first_response_samples || 0;
-      const totalMs = counters.first_response_ms_total || 0;
-      const count = (sql) => Number(db.prepare(sql).get()?.n ?? 0);
+    // Metrics are deployment-wide by default (the store-level test calls this
+    // with no identity). When an email is supplied, every number is narrowed to
+    // that caller's OWN rooms (us-zhiyu-room-scope): a member of room B must
+    // not be able to count room A's conversations, members or embed seats
+    // through an aggregate read.
+    commMetrics(email = null) {
+      const scopeEmail = email == null ? "" : String(email).trim().toLowerCase();
+      if (!scopeEmail) {
+        const counters = Object.fromEntries(
+          db.prepare(`SELECT name, value FROM zy_comm_counters`).all().map((r) => [r.name, Number(r.value) || 0]),
+        );
+        const samples = counters.first_response_samples || 0;
+        const totalMs = counters.first_response_ms_total || 0;
+        const count = (sql) => Number(db.prepare(sql).get()?.n ?? 0);
+        return {
+          counters,
+          firstResponse: {
+            samples,
+            avgMs: samples > 0 ? Math.round((totalMs / samples) * 100) / 100 : null,
+            maxMs: counters.first_response_ms_max || 0,
+            totalMs,
+            pending: pendingHumans.size,
+          },
+          counts: {
+            rooms: count(`SELECT COUNT(*) AS n FROM zy_rooms`),
+            activeRooms: count(`SELECT COUNT(*) AS n FROM zy_rooms WHERE status = 'active'`),
+            members: count(`SELECT COUNT(*) AS n FROM zy_room_members`),
+            userMembers: count(`SELECT COUNT(*) AS n FROM zy_room_members WHERE kind = 'user'`),
+            guestMembers: count(`SELECT COUNT(*) AS n FROM zy_room_members WHERE kind = 'guest'`),
+            agentMembers: count(`SELECT COUNT(*) AS n FROM zy_room_members WHERE kind = 'agent'`),
+            identityLinks: count(`SELECT COUNT(*) AS n FROM zy_identity_links`),
+            topics: count(`SELECT COUNT(*) AS n FROM zy_rooms WHERE room_kind = 'topic'`),
+            topicPlugins: count(`SELECT COUNT(*) AS n FROM zy_topic_plugins`),
+            topicSubscriptions: count(`SELECT COUNT(*) AS n FROM zy_topic_subscriptions`),
+          },
+        };
+      }
+      const visibleSql = `SELECT r.id FROM zy_rooms r
+        WHERE r.owner_email = @email
+           OR EXISTS (SELECT 1 FROM zy_room_members m
+                       WHERE m.room_id = r.id AND m.kind = 'user' AND m.ref = @email AND m.state = 'active')
+           OR EXISTS (SELECT 1 FROM zy_room_members m
+                       WHERE m.room_id = r.id AND m.kind = 'facade' AND m.on_behalf_of = @email AND m.state = 'active')`;
+      const count = (sql) => Number(db.prepare(sql).get({ email: scopeEmail })?.n ?? 0);
+      const rows = db
+        .prepare(
+          `SELECT room_id, kind, from_agent, created_at FROM zy_room_messages
+            WHERE room_id IN (${visibleSql}) ORDER BY room_id, seq`,
+        )
+        .all({ email: scopeEmail });
+      let human = 0;
+      let agent = 0;
+      let samples = 0;
+      let totalMs = 0;
+      let maxMs = 0;
+      const pending = new Map();
+      for (const r of rows) {
+        const kind = String(r.kind ?? "");
+        if (kind === "human") {
+          human += 1;
+          if (!pending.has(r.room_id)) pending.set(r.room_id, Number(r.created_at) || 0);
+        } else if (kind === "agent" || Number(r.from_agent) === 1) {
+          agent += 1;
+          if (pending.has(r.room_id)) {
+            const ms = Math.max(0, (Number(r.created_at) || 0) - pending.get(r.room_id));
+            pending.delete(r.room_id);
+            samples += 1;
+            totalMs += ms;
+            maxMs = Math.max(maxMs, ms);
+          }
+        }
+      }
       return {
-        counters,
+        counters: {
+          messages_total: rows.length,
+          human_messages_total: human,
+          agent_messages_total: agent,
+          first_response_samples: samples,
+          first_response_ms_total: totalMs,
+          first_response_ms_max: maxMs,
+        },
         firstResponse: {
           samples,
           avgMs: samples > 0 ? Math.round((totalMs / samples) * 100) / 100 : null,
-          maxMs: counters.first_response_ms_max || 0,
+          maxMs,
           totalMs,
-          pending: pendingHumans.size,
+          pending: pending.size,
         },
         counts: {
-          rooms: count(`SELECT COUNT(*) AS n FROM zy_rooms`),
-          activeRooms: count(`SELECT COUNT(*) AS n FROM zy_rooms WHERE status = 'active'`),
-          members: count(`SELECT COUNT(*) AS n FROM zy_room_members`),
-          userMembers: count(`SELECT COUNT(*) AS n FROM zy_room_members WHERE kind = 'user'`),
-          guestMembers: count(`SELECT COUNT(*) AS n FROM zy_room_members WHERE kind = 'guest'`),
-          agentMembers: count(`SELECT COUNT(*) AS n FROM zy_room_members WHERE kind = 'agent'`),
-          identityLinks: count(`SELECT COUNT(*) AS n FROM zy_identity_links`),
-          topics: count(`SELECT COUNT(*) AS n FROM zy_rooms WHERE room_kind = 'topic'`),
-          topicPlugins: count(`SELECT COUNT(*) AS n FROM zy_topic_plugins`),
-          topicSubscriptions: count(`SELECT COUNT(*) AS n FROM zy_topic_subscriptions`),
+          rooms: count(`SELECT COUNT(*) AS n FROM zy_rooms r WHERE r.id IN (${visibleSql})`),
+          activeRooms: count(`SELECT COUNT(*) AS n FROM zy_rooms r WHERE r.status = 'active' AND r.id IN (${visibleSql})`),
+          members: count(`SELECT COUNT(*) AS n FROM zy_room_members WHERE room_id IN (${visibleSql})`),
+          userMembers: count(`SELECT COUNT(*) AS n FROM zy_room_members WHERE kind = 'user' AND room_id IN (${visibleSql})`),
+          guestMembers: count(`SELECT COUNT(*) AS n FROM zy_room_members WHERE kind = 'guest' AND room_id IN (${visibleSql})`),
+          agentMembers: count(`SELECT COUNT(*) AS n FROM zy_room_members WHERE kind = 'agent' AND room_id IN (${visibleSql})`),
+          identityLinks: count(
+            `SELECT COUNT(*) AS n FROM zy_identity_links WHERE owner_email = @email OR email = @email`,
+          ),
+          topics: count(`SELECT COUNT(*) AS n FROM zy_rooms r WHERE r.room_kind = 'topic' AND r.id IN (${visibleSql})`),
+          topicPlugins: count(`SELECT COUNT(*) AS n FROM zy_topic_plugins WHERE room_id IN (${visibleSql})`),
+          topicSubscriptions: count(`SELECT COUNT(*) AS n FROM zy_topic_subscriptions WHERE room_id IN (${visibleSql})`),
         },
       };
     },
@@ -853,14 +927,17 @@ export function createZhiyuStore({ file, backend = null, schema = null, env = pr
       return roomPublic(q.roomById.get(roomId));
     },
     roomListFor(email) {
+      // Scope is the ACTIVE seat, not merely a historical row: a member who
+      // left or was removed from room A must stop seeing A in their room/topic
+      // list (us-zhiyu-room-scope). Owners keep their own rooms.
       return db
         .prepare(
           `SELECT r.* FROM zy_rooms r
            WHERE r.owner_email = @email
               OR EXISTS (SELECT 1 FROM zy_room_members m
-                          WHERE m.room_id = r.id AND m.kind = 'user' AND m.ref = @email)
+                          WHERE m.room_id = r.id AND m.kind = 'user' AND m.ref = @email AND m.state = 'active')
               OR EXISTS (SELECT 1 FROM zy_room_members m
-                          WHERE m.room_id = r.id AND m.kind = 'facade' AND m.on_behalf_of = @email)
+                          WHERE m.room_id = r.id AND m.kind = 'facade' AND m.on_behalf_of = @email AND m.state = 'active')
            ORDER BY r.last_activity_at DESC`,
         )
         .all({ email })
