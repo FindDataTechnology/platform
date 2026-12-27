@@ -1,0 +1,12 @@
+# 故事场景证据声明：us-ec-payment-guidance 两场景（真实运行兄弟仓 fd-erp-vertical-api 店面实现 + 带日期下单回执）。
+scenarios:
+  - story: us-ec-payment-guidance
+    scenario: acc-ec-10
+    kind: command-succeeds
+    target: node scripts/test-ecommerce-stories.mjs --story us-ec-payment-guidance --scenario acc-ec-10
+    expect: "pass"
+  - story: us-ec-payment-guidance
+    scenario: acc-ec-11
+    kind: command-succeeds
+    target: node scripts/test-ecommerce-stories.mjs --story us-ec-payment-guidance --scenario acc-ec-11
+    expect: "pass"

@@ -30,6 +30,8 @@ const expectedZh = () => { const e = EC().demo?.expected ?? {}; return String(e.
 // 目录读面新鲜度与库存忠实度的实现在兄弟仓（fd_erp_vertical_api/storefront.py）。判据不读
 // 静态文本、不猜：直接跑它自己的 pytest 场景用例（TestClient 真走 HTTP 路由）。
 const ERP_API_TEST_NAMES = {
+  "acc-ec-10": "test_order_returns_payment_guidance_channel_and_amount",
+  "acc-ec-11": "test_payment_guidance_funds_destination_is_merchant_account_not_platform",
   "acc-ec-12": "test_catalog_stock_cleared_shows_out_of_stock",
   "acc-ec-13": "test_catalog_stock_ledger_unreadable_returns_error",
   "acc-ec-14": "test_catalog_freshness_fields_and_stale_annotation",
@@ -135,6 +137,26 @@ const CHECKS = {
   // ── us-ec-catalog-freshness：目录读数带生成时点与数据时点，过旧显式标注 ──
   "us-ec-catalog-freshness.acc-ec-14": () => runStorefrontScenario("acc-ec-14"),
   "us-ec-catalog-freshness.acc-ec-15": () => runStorefrontScenario("acc-ec-15"),
+  // ── us-ec-payment-guidance：下单回执带付款指引（通道+金额），资金不进店面 ──
+  "us-ec-payment-guidance.acc-ec-10": () => runStorefrontScenario("acc-ec-10"),
+  "us-ec-payment-guidance.acc-ec-11": () => {
+    const tested = runStorefrontScenario("acc-ec-11");
+    const receiptPath = "openspec/changes/ecommerce-payment-guidance/receipts/demo-order-payment-guidance-2026-12-28.json";
+    let r;
+    try { r = load(receiptPath); } catch { fail(`带日期的下单回执读不出：${receiptPath}`); }
+    if (r?.story !== "us-ec-payment-guidance") fail("回执 story 不符");
+    if (r?.receipt_date !== "2026-12-28" || !/^2026-12-2/.test(String(r?.captured_at ?? ""))) fail("回执缺日期");
+    const g = r?.response?.data?.payment_guidance ?? {};
+    const fc = r?.funds_check ?? {};
+    if (g.status !== "ready") fail("回执付款指引未 ready");
+    if (!g.channel || !g.amount || !g.payee) fail("回执付款指引缺通道/金额/收款人");
+    if (g.funds_destination !== "merchant_declared_account") fail("资金去向不是商户声明账户");
+    if (g.funds_flow !== "merchant_direct" || g.platform_handles_funds !== false) fail("资金流不是直达商户/平台声明经手资金");
+    if (fc.guidance_payee_matches_tenant_declared !== true) fail("回执收款人≠租户声明的商户账户");
+    if (fc.payment_received_written_by_order !== false || r?.payment_received_events !== 0) fail("下单即写到账事实（店面经手资金）");
+    if (r?.merchant_payment_without_token_status !== 401) fail("无商家令牌可登记到账（店面可截留资金）");
+    return `${tested}；回执 ${receiptPath}（receipt_date=${r.receipt_date}）payee=商户声明账户、platform_handles_funds=false`;
+  },
   // ── us-ec-catalog-truthful：目录读数忠实于库存，缺货即显示缺货 ──
   "us-ec-catalog-truthful.acc-ec-12": () => runStorefrontScenario("acc-ec-12"),
   "us-ec-catalog-truthful.acc-ec-13": () => runStorefrontScenario("acc-ec-13"),
