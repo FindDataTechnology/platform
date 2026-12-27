@@ -1,0 +1,12 @@
+# 故事场景证据声明：us-wp-tenant-isolation 两场景（真实运行兄弟仓 fd-wire cell-manager 与 fd-mcp-registry 隔离实现）。
+scenarios:
+  - story: us-wp-tenant-isolation
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-wire-platform-tenant-isolation.mjs --story us-wp-tenant-isolation --scenario A1
+    expect: "pass"
+  - story: us-wp-tenant-isolation
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-wire-platform-tenant-isolation.mjs --story us-wp-tenant-isolation --scenario A2
+    expect: "pass"
