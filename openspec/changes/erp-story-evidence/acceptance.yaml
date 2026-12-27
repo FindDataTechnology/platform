@@ -1,0 +1,12 @@
+# erp ready 故事场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-erp-ledger-balance
+    scenario: acc-erp-1
+    kind: command-succeeds
+    target: node scripts/test-erp-stories.mjs --story us-erp-ledger-balance --scenario acc-erp-1
+    expect: "pass"
+  - story: us-erp-ledger-balance
+    scenario: acc-erp-2
+    kind: command-succeeds
+    target: node scripts/test-erp-stories.mjs --story us-erp-ledger-balance --scenario acc-erp-2
+    expect: "pass"
