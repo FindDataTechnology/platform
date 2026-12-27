@@ -289,3 +289,27 @@ test("bench_batch_list 的错误是结构化信封（坏 domain / 缺凭据）",
   assert.equal(noToken.isError, true);
   assert.match(noToken.content[0].text, /BENCH_MCP_TOKEN/);
 });
+test("bench_batch_list 保留行内口径字段（模型版本 + 提示词指纹），缺失如实为 null", async () => {
+  const rows = [
+    {
+      ...THREE_DOMAIN_ROWS[0],
+      id: 21,
+      model_version: "claude-sonnet-4-5-20250929",
+      prompt_fingerprint: `sha256:${"9".repeat(64)}`,
+    },
+    { ...THREE_DOMAIN_ROWS[1], id: 22 },
+  ];
+  const { transport } = mcpTransport({ rows });
+  const out = await toolBatchList({}, { env: BASE_ENV, transport });
+  assert.equal(out.isError, undefined);
+  const parsed = JSON.parse(out.content[0].text);
+  assert.equal(parsed.batches.length, 2);
+  const withProvenance = parsed.batches.find((b) => b.id === 21);
+  const withoutProvenance = parsed.batches.find((b) => b.id === 22);
+  assert.equal(withProvenance.model_version, "claude-sonnet-4-5-20250929");
+  assert.equal(withProvenance.prompt_fingerprint, "9".repeat(64));
+  assert.equal(withoutProvenance.model_version, null);
+  assert.equal(withoutProvenance.prompt_fingerprint, null);
+  assert.ok(parsed.fields.includes("model_version"));
+  assert.ok(parsed.fields.includes("prompt_fingerprint"));
+});

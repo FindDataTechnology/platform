@@ -56,7 +56,9 @@ const TOOLS = [
       "List recent evaluation batches from the bench MCP pipeline_list, grouped " +
       "by the three domains (legal / gov / ontology). Returns batches newest first " +
       "(by created_at, then id), each with id, contract_type, rubric_name, score, " +
-      "max_score, n_passed, n_criteria and domain; rows without a domain field stay " +
+      "max_score, n_passed, n_criteria, domain, and provenance (model_version, " +
+      "prompt_fingerprint; null when the upstream batch did not record them); rows " +
+      "without a domain field stay " +
       "in `unassigned` (never guessed into a domain). Optional `domain` filters to " +
       "one of legal / gov / ontology; `groups` always carries all three domains with " +
       "identical field sets so coverage is visible at a glance. Read-only.",
@@ -282,14 +284,22 @@ const TOOLS = [
     name: "bench_batch_compare",
     description:
       "Compare two evaluation batches (verdict runs) in this domain: their rubric " +
-      "versions, score distribution, and per-unit score changes with direction. " +
-      "Pass two run ids from bench_verdict_list. When the rubric versions differ " +
-      "(ruler_digest / rubric key differ), the result is comparable=false with the " +
-      "warning 「跨版本，分数不可直接比」 and unit_changes=null — scores from two " +
-      "different rulers are not directly comparable. When the versions match, every " +
-      "unit is listed with its score delta and direction (up / down / same / " +
-      "added / removed) so a single total cannot hide structural differences. " +
-      "Read-only: two verdict reads, nothing written.",
+      "versions, provenance (model_version + prompt_fingerprint), score distribution, " +
+      "and per-unit score changes with direction. Pass two run ids from " +
+      "bench_verdict_list. When the rubric versions differ (ruler_digest / rubric key " +
+      "differ), the result is comparable=false with the warning 「跨版本，分数不可直接比」 " +
+      "and unit_changes=null — scores from two different rulers are not directly " +
+      "comparable. Provenance gate: when the two batches' model version or prompt " +
+      "fingerprint differ (or the provenance record is incomplete), the result leads " +
+      "with the warning 「口径已变」, sets requires_confirmation=true, and withholds " +
+      "every diff number (unit_changes / score_distribution.delta / bucket deltas are " +
+      "null) until the caller explicitly confirms by passing " +
+      "confirm_provenance_change=true — never silently show deltas across changed " +
+      "provenance. After confirmation the deltas are returned with the warning still " +
+      "present. When provenance matches, differences come from the evaluated subject. " +
+      "When versions match, every unit is listed with its score delta and direction " +
+      "(up / down / same / added / removed) so a single total cannot hide structural " +
+      "differences. Read-only: two verdict reads, nothing written.",
     inputSchema: {
       type: "object",
       required: ["left_run_id", "right_run_id"],
@@ -301,6 +311,13 @@ const TOOLS = [
         right_run_id: {
           type: "integer",
           description: "The second batch's verdict id (from bench_verdict_list).",
+        },
+        confirm_provenance_change: {
+          type: "boolean",
+          description:
+            "Explicit confirmation to show diff numbers when the two batches' " +
+            "provenance fingerprints differ (warning 「口径已变」). Default false: " +
+            "deltas are withheld and requires_confirmation=true until passed as true.",
         },
       },
     },
@@ -438,6 +455,7 @@ export async function toolBatchCompare(args = {}, opts = {}) {
     const out = await compareVerdictBatches(args.left_run_id, args.right_run_id, {
       env: opts.env,
       transport: opts.transport,
+      confirmProvenanceChange: args.confirm_provenance_change === true,
     });
     return okOut(out);
   } catch (err) {
