@@ -16,7 +16,11 @@ import {
   deleteKnowledgePage,
   getKnowledgeHealth,
   getKnowledgePage,
+  getKnowledgePublicHealth,
   linkKnowledgePages,
+  listPublicKnowledgePages,
+  publishKnowledgePagePublic,
+  unpublishKnowledgePagePublic,
   renameKnowledgePage,
   getKnowledgeGraph,
   listKnowledgeComputations,
@@ -179,6 +183,13 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
   const [computeLatest, setComputeLatest] = useState<Record<string, unknown> | null>(null);
   const [computing, setComputing] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  // Public read-only publication is a separate, explicit two-state action from
+  // the team-shared copy: `publicIds` is the set of pages currently projected
+  // on the anonymous surface, `publicationEnabled` comes from the public
+  // health probe (no public dir configured = disabled).
+  const [publicIds, setPublicIds] = useState<Set<string>>(new Set());
+  const [publicationEnabled, setPublicationEnabled] = useState(false);
+  const [confirmPublic, setConfirmPublic] = useState<"publish" | "unpublish" | null>(null);
   const [creating, setCreating] = useState({ type: "Note", title: "", space: "notes" });
   // Bulk authoring (openspec: knowledge-authoring-ops). Selection is a Set of
   // concept ids; the report keeps the failed ids selected for a retry pass.
@@ -195,10 +206,17 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
 
   const refresh = useCallback(async () => {
     try {
-      const [list, h] = await Promise.all([listKnowledgePages(), getKnowledgeHealth()]);
+      const [list, h, publicHealth, publicPages] = await Promise.all([
+        listKnowledgePages(),
+        getKnowledgeHealth(),
+        getKnowledgePublicHealth().catch(() => null),
+        listPublicKnowledgePages().catch(() => []),
+      ]);
       setPages(list);
       setHealth(h);
       setHealthError(null);
+      setPublicationEnabled(Boolean(publicHealth?.enabled));
+      setPublicIds(new Set(publicPages.map((p) => p.id)));
     } catch (err) {
       setHealthError((err as Error).message);
       showToast({ title: t("knowledgeWorkspace.loadFailed"), description: (err as Error).message, severity: "error" });
@@ -453,6 +471,34 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
       await refresh();
     } catch (err) {
       showToast({ title: t("knowledgeWorkspace.unshareFailed"), description: (err as Error).message, severity: "error" });
+    }
+  }, [selected, refresh, t]);
+
+  const publishPublic = useCallback(async () => {
+    if (!selected) return;
+    setBusy(true);
+    try {
+      await publishKnowledgePagePublic(selected.id);
+      showToast({ severity: "success", title: t("knowledgeWorkspace.publicPublishDone"), description: selected.id });
+      await refresh();
+    } catch (err) {
+      showToast({ title: t("knowledgeWorkspace.publicPublishFailed"), description: (err as Error).message, severity: "error" });
+    } finally {
+      setBusy(false);
+    }
+  }, [selected, refresh, t]);
+
+  const unpublishPublic = useCallback(async () => {
+    if (!selected) return;
+    setBusy(true);
+    try {
+      await unpublishKnowledgePagePublic(selected.id);
+      showToast({ severity: "success", title: t("knowledgeWorkspace.publicUnpublishDone"), description: selected.id });
+      await refresh();
+    } catch (err) {
+      showToast({ title: t("knowledgeWorkspace.publicUnpublishFailed"), description: (err as Error).message, severity: "error" });
+    } finally {
+      setBusy(false);
     }
   }, [selected, refresh, t]);
 
@@ -873,6 +919,14 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                 <span className={cn("rounded px-2 py-1 text-xs", TRUST_CLASS[selected.trust])} title={TRUST_TERM[selected.trust]}>
                   {trustLabels[selected.trust] ?? selected.trust}
                 </span>
+                {publicIds.has(selected.id) && (
+                  <span
+                    className="rounded bg-success/15 px-2 py-1 text-xs text-success"
+                    data-testid="knowledge-public-badge"
+                  >
+                    {t("knowledgeWorkspace.publicPublished")}
+                  </span>
+                )}
                 <span className="text-xs text-muted-foreground">
                   {selected.generatedBy ? t("knowledgeWorkspace.generatedBy", { by: selected.generatedBy }) : ""}
                   {selected.verifiedBy ? t("knowledgeWorkspace.verifiedBy", { by: selected.verifiedBy }) : ""}
@@ -892,6 +946,30 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                     <Button size="sm" variant="outline" onClick={publish} disabled={busy}>{t("knowledgeWorkspace.shareTeam")}</Button>
                   ) : isAdmin ? (
                     <Button size="sm" variant="ghost" onClick={unpublish} disabled={busy}>{t("knowledgeWorkspace.unshare")}</Button>
+                  ) : null}
+                  {selected.scope !== "team" ? (
+                    publicIds.has(selected.id) ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setConfirmPublic("unpublish")}
+                        disabled={busy}
+                        data-testid="knowledge-public-unpublish"
+                      >
+                        {t("knowledgeWorkspace.publicUnpublish")}
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setConfirmPublic("publish")}
+                        disabled={busy || !publicationEnabled}
+                        title={publicationEnabled ? undefined : t("knowledgeWorkspace.publicDisabled")}
+                        data-testid="knowledge-public-publish"
+                      >
+                        {t("knowledgeWorkspace.publicPublish")}
+                      </Button>
+                    )
                   ) : null}
                   {onConverse && (
                     <Button size="sm" variant="secondary" onClick={() => onConverse(selected.id)} disabled={busy}>{t("knowledgeWorkspace.startChat")}</Button>
@@ -1179,6 +1257,21 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
         onConfirm={() => {
           setConfirmDelete(false);
           void remove();
+        }}
+      />
+      <ConfirmDialog
+        open={confirmPublic !== null}
+        onOpenChange={(next) => { if (!next) setConfirmPublic(null); }}
+        title={confirmPublic === "publish" ? t("knowledgeWorkspace.publicConfirmTitle") : t("knowledgeWorkspace.publicWithdrawTitle")}
+        description={selected
+          ? t(confirmPublic === "publish" ? "knowledgeWorkspace.publicConfirmDesc" : "knowledgeWorkspace.publicWithdrawDesc", { id: selected.id })
+          : ""}
+        confirmLabel={confirmPublic === "publish" ? t("knowledgeWorkspace.publicPublish") : t("knowledgeWorkspace.publicUnpublish")}
+        cancelLabel={t("knowledgeWorkspace.cancel")}
+        variant={confirmPublic === "publish" ? "default" : "danger"}
+        onConfirm={() => {
+          if (confirmPublic === "publish") void publishPublic();
+          else if (confirmPublic === "unpublish") void unpublishPublic();
         }}
       />
       <ConfirmDialog

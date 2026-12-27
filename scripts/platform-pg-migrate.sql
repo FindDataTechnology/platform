@@ -374,7 +374,7 @@ CREATE TABLE IF NOT EXISTS main.knowledge_citations (
   id BIGSERIAL PRIMARY KEY,
   concept_id TEXT NOT NULL,
   at TEXT NOT NULL,
-  via TEXT NOT NULL CHECK (via IN ('search', 'cite')),
+  via TEXT NOT NULL CHECK (via IN ('search', 'cite', 'ignore')),
   ref TEXT
 );
 CREATE TABLE IF NOT EXISTS main.knowledge_digests (

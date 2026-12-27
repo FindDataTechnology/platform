@@ -243,6 +243,51 @@ export async function unpublishKnowledgePage(id: string): Promise<void> {
   }
 }
 
+// ── Public read-only publication (openspec: knowledge-publication) ──────────
+//
+// `publish` above writes the team-shared copy; `publish-public` writes an
+// explicit anonymous projection. The two states are independent: a page is
+// invisible to the public read face until this explicit action, and DELETE
+// withdraws the projection without touching the owner/team copies.
+
+export interface KnowledgePublicProjection {
+  id: string;
+  type: string;
+  title: string;
+  description?: string;
+  status?: string;
+  body?: string;
+  artifacts?: { sha256: string; name?: string; mime?: string; bytes?: number }[];
+}
+
+export interface KnowledgePublicHealth {
+  ok: boolean;
+  enabled: boolean;
+  published: number;
+}
+
+export async function getKnowledgePublicHealth(): Promise<KnowledgePublicHealth> {
+  return jsonOrThrow<KnowledgePublicHealth>(await http("/api/knowledge/public/health"));
+}
+
+export async function listPublicKnowledgePages(): Promise<KnowledgePublicProjection[]> {
+  const j = await jsonOrThrow<{ pages: KnowledgePublicProjection[] }>(await http("/api/knowledge/public/pages"));
+  return j.pages ?? [];
+}
+
+export async function publishKnowledgePagePublic(id: string): Promise<KnowledgePublicProjection> {
+  const j = await jsonOrThrow<{ page: KnowledgePublicProjection }>(
+    await http(`/api/knowledge/pages/${pagePath(id)}/publish-public`, { method: "POST" }),
+  );
+  return j.page;
+}
+
+export async function unpublishKnowledgePagePublic(id: string): Promise<void> {
+  await jsonOrThrow<{ ok: boolean }>(
+    await http(`/api/knowledge/pages/${pagePath(id)}/publish-public`, { method: "DELETE" }),
+  );
+}
+
 export async function getKnowledgeHealth(): Promise<KnowledgeHealth> {
   return jsonOrThrow<KnowledgeHealth>(await http("/api/knowledge/health"));
 }

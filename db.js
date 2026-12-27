@@ -2134,6 +2134,33 @@ const MIGRATIONS = [
       `DROP TABLE IF EXISTS thread_bridges`,
     ],
   },
+  {
+    // zhiku us-zk-review-publish: review `ignore` is a real ledger event
+    // (fd-knowledge ignoreReviewProposal writes via='ignore'; the queue's 7-day
+    // cooldown reads listKnowledgeCitations({ via: 'ignore' })). v148's CHECK
+    // only allowed search/cite, so rebuild the table to admit it. Guarded by
+    // the stored DDL so an already-migrated table is untouched.
+    version: 160,
+    apply: (db) => {
+      const row = db
+        .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'knowledge_citations'")
+        .get();
+      if (!row || String(row.sql || "").includes("'ignore'")) return;
+      db.exec(`CREATE TABLE knowledge_citations_v160 (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        concept_id TEXT NOT NULL,
+        at TEXT NOT NULL,
+        via TEXT NOT NULL CHECK (via IN ('search', 'cite', 'ignore')),
+        ref TEXT
+      )`);
+      db.exec(`INSERT INTO knowledge_citations_v160 (id, concept_id, at, via, ref)
+        SELECT id, concept_id, at, via, ref FROM knowledge_citations`);
+      db.exec(`DROP TABLE knowledge_citations`);
+      db.exec(`ALTER TABLE knowledge_citations_v160 RENAME TO knowledge_citations`);
+      db.exec(`CREATE INDEX IF NOT EXISTS idx_knowledge_citations_concept ON knowledge_citations(concept_id)`);
+      db.exec(`CREATE INDEX IF NOT EXISTS idx_knowledge_citations_at ON knowledge_citations(at)`);
+    },
+  },
 
 ];
 
@@ -7060,7 +7087,7 @@ export function recordKnowledgeCitations(citations) {
   const now = new Date().toISOString();
   for (const c of citations) {
     if (!c?.concept_id) continue;
-    const via = c.via === "cite" ? "cite" : "search";
+    const via = c.via === "cite" ? "cite" : c.via === "ignore" ? "ignore" : "search";
     stmt.run(String(c.concept_id), String(c.at || now), via, c.ref ? String(c.ref).slice(0, 500) : null);
     count++;
   }
