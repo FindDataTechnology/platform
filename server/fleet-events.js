@@ -17,6 +17,7 @@ import { buildTurnRequest } from "./turn-request.js";
 import { resolvePersona } from "../dsh-profile.js";
 import { isMissingReport } from "./report-contract.js";
 import { pricingFor, estimateTurnCost } from "./turn-pricing.js";
+import { recordInteractionTraceFromTurn } from "./team-interaction-trace.js";
 
 // Ordered: the FIRST matching row wins, so runtime-readiness outranks the
 // timeout it probably caused and tool/permission outranks a provider echo of
@@ -342,7 +343,7 @@ export function recordTurnEvent(db, job, outcome, { startedAt, endedAt, model = 
   // outcome is exactly the hollow-turn shape the guard below settles as
   // interrupted.
   const shaped = shapeTurnOutcome(outcome, { model, contextBudget, hasAttribution: Boolean(ledgerTurn), reportContract });
-  return db.appendTurnEvent({
+  const stored = db.appendTurnEvent({
     fleetId: post.fleetId,
     memberId: post.memberId,
     source: request.source,
@@ -363,6 +364,27 @@ export function recordTurnEvent(db, job, outcome, { startedAt, endedAt, model = 
     metering: meteringOf(request, job, outcome),
     pricing: pricingOf(shaped),
   });
+  // 团队交互轨迹自动留存（team-builder us-tb-interaction-trace-store A1）：
+  // 回合结束即落一条结构化记录（消息 / 工具调用 / 结果 / 判定 / 时间 / 来源）。
+  // 落轨迹失败不阻断回合结算，但要留下日志。
+  if (stored) {
+    try {
+      recordInteractionTraceFromTurn({
+        db,
+        job,
+        request,
+        post,
+        outcome,
+        shaped,
+        event: stored,
+        startedAt,
+        endedAt,
+      });
+    } catch (err) {
+      console.warn(`[fleet-events] interaction trace write failed: ${err?.message || err}`);
+    }
+  }
+  return stored;
 }
 
 // ── Turn pricing (add-turn-pricing) ──────────────────────────────────────────

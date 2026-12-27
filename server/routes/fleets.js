@@ -16,6 +16,16 @@ import { fetchLexUsageFor, fetchWireUsageFor } from "../../lib/board-adapters.js
 // 3b.2 / 3c.1): see lib/agent-authorization.js for the keys and defaults.
 import { auditorMayReadDeputyQueue } from "../../lib/agent-authorization.js";
 import { evaluateTeamMemberCall, revokeTeamPermission } from "../../lib/team-rbac.js";
+import {
+  INTERACTION_TRACE_RETENTION_ENV,
+  authorizeInteractionTraceExport,
+  interactionTraceRetentionCutoff,
+  maskInteractionTraceForExport,
+  parseInteractionTraceFilters,
+  resolveInteractionTraceRetentionDays,
+  serializeInteractionTraceJsonl,
+} from "../../lib/team-interaction-trace.js";
+import { createExplicitInteractionTrace } from "../team-interaction-trace.js";
 import { groupFailures, fallbackGap, diagnoseFailure } from "../../lib/failure-diagnosis.js";
 import { repairDraft } from "../../lib/fleet-ops-manager.js";
 import * as cron from "../../cron.js";
@@ -2982,6 +2992,176 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ snapshots: getFleetDatabase().listBuildSnapshots(owned.fleet.id) });
     } catch (err) {
       console.error("[fleets] build-snapshots read error:", err.message);
+      res.status(500).json(publicError(err));
+    }
+  });
+
+  // ── 团队交互轨迹（team-builder us-tb-interaction-trace-store）──────────────
+  // 结构化留存（消息 / 工具调用 / 结果 / 判定）按 session 或时间范围回放；
+  // 导出为 JSONL：保留期外排除、应脱敏字段脱敏、无权限者拒并记审计。
+  const traceRetention = () => {
+    const days = resolveInteractionTraceRetentionDays(process.env[INTERACTION_TRACE_RETENTION_ENV]);
+    const cutoffMs = interactionTraceRetentionCutoff({ now: Date.now(), retentionDays: days });
+    return { days, cutoffMs };
+  };
+
+  router.get("/:id/interaction-traces", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const parsed = parseInteractionTraceFilters(req.query ?? {});
+      if (!parsed.ok) return res.status(400).json({ error: parsed.errors.join("; "), errors: parsed.errors });
+      const { days, cutoffMs } = traceRetention();
+      const rows = getFleetDatabase().listInteractionTraces({
+        fleetId: owned.fleet.id,
+        sessionId: parsed.filters.session,
+        memberId: parsed.filters.member,
+        from: parsed.filters.from,
+        to: parsed.filters.to,
+        verdict: parsed.filters.verdict,
+        source: parsed.filters.source,
+        limit: parsed.filters.limit,
+        retentionCutoffMs: cutoffMs,
+      });
+      const records = rows.map(maskInteractionTraceForExport);
+      res.json({
+        ok: true,
+        records,
+        count: records.length,
+        filters: parsed.filters,
+        retention: { days, cutoff: new Date(cutoffMs).toISOString() },
+      });
+    } catch (err) {
+      console.error("[fleets] interaction traces read error:", err.message);
+      res.status(500).json(publicError(err));
+    }
+  });
+
+  router.post("/:id/interaction-traces", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const out = createExplicitInteractionTrace({
+        db: getFleetDatabase(),
+        fleet: owned.fleet,
+        body: req.body ?? {},
+      });
+      if (!out.ok) {
+        return res.status(out.status ?? 400).json({ error: out.errors.map((e) => e.error).join("; "), errors: out.errors });
+      }
+      res.status(201).json({ ok: true, record: maskInteractionTraceForExport(out.record) });
+    } catch (err) {
+      console.error("[fleets] interaction trace write error:", err.message);
+      res.status(500).json(publicError(err));
+    }
+  });
+
+  const handleInteractionTraceExport = (req, res) => {
+    try {
+      const db = getFleetDatabase();
+      const fleet = db.getFleet(req.params.id);
+      if (!fleet) return res.status(404).json({ error: "Fleet not found" });
+      const rawInput = req.method === "POST" ? req.body ?? {} : req.query ?? {};
+      const actorMemberId = String(
+        rawInput.actorMemberId ?? req.query?.actorMemberId ?? req.headers["x-fleet-member-id"] ?? "",
+      ).trim() || null;
+      const user = resolveUser(req);
+      const member = actorMemberId ? db.getMember(actorMemberId) : null;
+      const auth = authorizeInteractionTraceExport({ fleet, user, member });
+      if (!auth.allowed) {
+        const audit = db.appendInteractionTraceExportAudit({
+          fleetId: fleet.id,
+          actor: auth.actor,
+          actorKind: auth.actorKind,
+          memberId: auth.memberId ?? actorMemberId,
+          status: "denied",
+          reason: auth.reason,
+          filters: {
+            session: rawInput.session ?? rawInput.sessionId ?? null,
+            member: rawInput.member ?? rawInput.memberId ?? null,
+            from: rawInput.from ?? null,
+            to: rawInput.to ?? null,
+          },
+        });
+        return res.status(auth.status).json({
+          error: auth.status === 401 ? "Authentication required" : "INTERACTION_TRACE_EXPORT_DENIED",
+          code: "interaction_trace_export_denied",
+          reason: auth.reason,
+          auditId: audit.id,
+        });
+      }
+      if (rawInput.format !== undefined && rawInput.format !== "jsonl") {
+        return res.status(400).json({ error: "format must be jsonl" });
+      }
+      const parsed = parseInteractionTraceFilters(rawInput);
+      if (!parsed.ok) return res.status(400).json({ error: parsed.errors.join("; "), errors: parsed.errors });
+      const { days, cutoffMs } = traceRetention();
+      const rows = db.listInteractionTraces({
+        fleetId: fleet.id,
+        sessionId: parsed.filters.session,
+        memberId: parsed.filters.member,
+        from: parsed.filters.from,
+        to: parsed.filters.to,
+        verdict: parsed.filters.verdict,
+        source: parsed.filters.source,
+        limit: parsed.filters.limit,
+        retentionCutoffMs: cutoffMs,
+      });
+      const records = rows.map(maskInteractionTraceForExport);
+      const jsonl = serializeInteractionTraceJsonl(records);
+      const bytes = Buffer.byteLength(jsonl, "utf8");
+      const audit = db.appendInteractionTraceExportAudit({
+        fleetId: fleet.id,
+        actor: auth.actor,
+        actorKind: auth.actorKind,
+        memberId: auth.memberId,
+        status: "allowed",
+        reason: auth.reason,
+        filters: parsed.filters,
+        recordCount: records.length,
+        bytes,
+      });
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+      res.status(200);
+      res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="interaction-traces-${fleet.id}-${stamp}.jsonl"`,
+      );
+      res.setHeader("x-trace-export-id", audit.id);
+      res.setHeader("x-trace-count", String(records.length));
+      res.setHeader("x-trace-retention-days", String(days));
+      return res.send(jsonl);
+    } catch (err) {
+      console.error("[fleets] interaction trace export error:", err.message);
+      res.status(500).json(publicError(err));
+    }
+  };
+
+  router.get("/:id/interaction-traces/export", handleInteractionTraceExport);
+  router.post("/:id/interaction-traces/export", handleInteractionTraceExport);
+
+  router.get("/:id/interaction-traces/export-audit", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const audits = getFleetDatabase().listInteractionTraceExportAudits(owned.fleet.id, { limit: req.query?.limit });
+      res.json({ ok: true, audits });
+    } catch (err) {
+      console.error("[fleets] interaction trace export audit read error:", err.message);
+      res.status(500).json(publicError(err));
+    }
+  });
+
+  router.get("/:id/interaction-traces/:traceId", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const record = getFleetDatabase().getInteractionTrace(req.params.traceId, { fleetId: owned.fleet.id });
+      if (!record) return res.status(404).json({ error: "Interaction trace not found" });
+      res.json({ ok: true, record: maskInteractionTraceForExport(record) });
+    } catch (err) {
+      console.error("[fleets] interaction trace read error:", err.message);
       res.status(500).json(publicError(err));
     }
   });

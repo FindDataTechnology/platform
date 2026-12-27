@@ -1060,6 +1060,40 @@ CREATE TABLE IF NOT EXISTS fleets.fleet_rbac_decisions (
 );
 CREATE INDEX IF NOT EXISTS idx_fleet_rbac_decisions_member
   ON fleets.fleet_rbac_decisions(fleet_id, member_id, created_at);
+-- 团队交互轨迹（team-builder us-tb-interaction-trace-store）：结构化留存与导出审计。
+CREATE TABLE IF NOT EXISTS fleets.fleet_interaction_traces (
+  id TEXT PRIMARY KEY,
+  fleet_id TEXT NOT NULL,
+  session_id TEXT NOT NULL,
+  member_id TEXT,
+  role TEXT,
+  source TEXT,
+  verdict TEXT,
+  started_at BIGINT,
+  ended_at BIGINT,
+  created_at BIGINT NOT NULL,
+  turn_id TEXT UNIQUE,
+  record TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_fleet_interaction_traces_session
+  ON fleets.fleet_interaction_traces(fleet_id, session_id, started_at);
+CREATE INDEX IF NOT EXISTS idx_fleet_interaction_traces_time
+  ON fleets.fleet_interaction_traces(fleet_id, started_at, created_at);
+CREATE TABLE IF NOT EXISTS fleets.fleet_interaction_trace_exports (
+  id TEXT PRIMARY KEY,
+  fleet_id TEXT NOT NULL,
+  at BIGINT NOT NULL,
+  actor TEXT,
+  actor_kind TEXT,
+  member_id TEXT,
+  status TEXT NOT NULL,
+  reason TEXT,
+  filters TEXT,
+  record_count BIGINT,
+  bytes BIGINT
+);
+CREATE INDEX IF NOT EXISTS idx_fleet_interaction_trace_exports_fleet
+  ON fleets.fleet_interaction_trace_exports(fleet_id, at);
 CREATE TABLE IF NOT EXISTS fleets.fleet_row_audit (
   id BIGSERIAL PRIMARY KEY,
   ts BIGINT NOT NULL,
