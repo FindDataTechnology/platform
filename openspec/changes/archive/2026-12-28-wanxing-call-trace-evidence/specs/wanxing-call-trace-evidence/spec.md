@@ -1,5 +1,9 @@
 # Delta for wanxing-call-trace-evidence
 
+## Purpose
+
+锁定 `us-wx-call-trace` 故事的两条验收场景判据：经统一稳定入口的调用可按时间窗/调用方回查轨迹（记录含时间、调用方凭据、HTTP 状态与计量数，并与 usage 对账），以及被鉴权拒绝（401 AUTH_REQUIRED）的调用入轨迹标注拒绝原因、不静默丢弃也不计费，作为 `wanxing-call-trace-evidence` 的声明与执行证据口径。
+
 ## ADDED Requirements
 
 ### Requirement: 经统一门面的调用可按时间窗/调用方回查轨迹并与账单对账
