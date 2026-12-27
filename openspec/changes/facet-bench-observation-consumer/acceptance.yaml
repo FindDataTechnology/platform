@@ -1,0 +1,13 @@
+# P0 仅声明映射/契约级证据：两条故事的运行时验收在 P1 dogfood（知验台 bench-observation-runtime + FACET 薄客户端双跑）时替换为本仓可执行的实测探针。
+# 当前故事保持 draft，不因这两条声明标 ready/verified。
+scenarios:
+  - story: us-bench-obs-facet-consumer
+    scenario: acc-bench-obs-facet-1
+    kind: file-contains
+    target: docs/bench-observation-facet-map.yaml
+    expect: "dual_run_plan"
+  - story: us-bench-obs-facet-consumer
+    scenario: acc-bench-obs-facet-2
+    kind: file-contains
+    target: docs/bench-observation-facet-map.yaml
+    expect: "read_contract_checks"
