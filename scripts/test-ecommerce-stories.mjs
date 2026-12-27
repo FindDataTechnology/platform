@@ -26,10 +26,12 @@ const DOM = () => { try { return load("web/public/domains.json"); } catch { fail
 const EC = () => { const e = (DOM().domains ?? []).find((x) => x?.id === "ecommerce"); if (!e) fail("domains.json 缺 ecommerce 条目"); return e; };
 const expectedZh = () => { const e = EC().demo?.expected ?? {}; return String(e.zh ?? JSON.stringify(e)); };
 
-// ── 真跑兄弟仓 fd-erp-vertical-api 店面实现（us-ec-catalog-freshness）──────────
-// 目录读面新鲜度的实现在兄弟仓（fd_erp_vertical_api/storefront.py）。判据不读静态
-// 文本、不猜：直接跑它自己的 pytest 场景用例（TestClient 真走 HTTP 路由）。
+// ── 真跑兄弟仓 fd-erp-vertical-api 店面实现（us-ec-catalog-freshness / truthful）──
+// 目录读面新鲜度与库存忠实度的实现在兄弟仓（fd_erp_vertical_api/storefront.py）。判据不读
+// 静态文本、不猜：直接跑它自己的 pytest 场景用例（TestClient 真走 HTTP 路由）。
 const ERP_API_TEST_NAMES = {
+  "acc-ec-12": "test_catalog_stock_cleared_shows_out_of_stock",
+  "acc-ec-13": "test_catalog_stock_ledger_unreadable_returns_error",
   "acc-ec-14": "test_catalog_freshness_fields_and_stale_annotation",
   "acc-ec-15": "test_catalog_price_update_reflects_in_read_and_data_as_of",
 };
@@ -133,6 +135,9 @@ const CHECKS = {
   // ── us-ec-catalog-freshness：目录读数带生成时点与数据时点，过旧显式标注 ──
   "us-ec-catalog-freshness.acc-ec-14": () => runStorefrontScenario("acc-ec-14"),
   "us-ec-catalog-freshness.acc-ec-15": () => runStorefrontScenario("acc-ec-15"),
+  // ── us-ec-catalog-truthful：目录读数忠实于库存，缺货即显示缺货 ──
+  "us-ec-catalog-truthful.acc-ec-12": () => runStorefrontScenario("acc-ec-12"),
+  "us-ec-catalog-truthful.acc-ec-13": () => runStorefrontScenario("acc-ec-13"),
 };
 const check = CHECKS[`${story}.${scenario}`];
 if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }
