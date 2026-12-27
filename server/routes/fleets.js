@@ -183,6 +183,8 @@ import * as engine from "../../task-engine.js";
 import { exportFleetToTemplate, buildPromotionContent, normalizeFleetWorkspace, castWorkspaceUpdate } from "../fleet-template.js";
 import { createConfigChangeProposal, runIterationCast, retryIterationCast } from "../fleet-iteration.js";
 import { provisionFleetFromTemplate, upgradeFleetFromTemplate } from "../fleet-provisioner.js";
+import { captureTeamBuildSnapshot } from "../team-build-snapshot.js";
+import { validateTeamBuildSnapshot } from "../../lib/team-build-snapshot.js";
 import { fleetBindingHealth } from "../../lib/fleet-binding-health.js";
 import * as dbModule from "../../db.js";
 import { familyManagerCopilot } from "../family-manager.js";
@@ -925,6 +927,17 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
   // against the live catalog/clusters store.
   const targetResolver = ctx?.fleetTargetResolver ?? resolveTarget;
   const router = Router();
+
+  // 建队/改队即落构建快照（team-builder us-tb-build-snapshot-prefetch）：失败不
+  // 阻断业务动作，但记日志，不静默丢掉。
+  function recordBuildSnapshot(fleetId, trigger = "change") {
+    try {
+      return captureTeamBuildSnapshot({ db: getFleetDatabase(), fleetId, trigger });
+    } catch (err) {
+      console.warn(`[fleets] build snapshot failed: ${err?.message || err}`);
+      return null;
+    }
+  }
 
   // Supply-domain org read cache (unified-owner-inventory 2.2): the cell reporter
   // samples /overview on a timer. Cache successes for 30s; failures bypass the
@@ -1835,6 +1848,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         resolver: rosterResolver(),
       });
       if (!out.ok) return res.status(409).json(out);
+      recordBuildSnapshot(owned.fleet.id, "change");
       res.json(out);
     } catch (err) {
       console.error("[fleets] orchestration apply error:", err.message);
@@ -2933,6 +2947,43 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
     },
     reconcile: (fleetId) =>
       reconcileFleet({ fleetId, db, cronApi: cron, resolveTarget: targetResolver, rosterPresetId }),
+  });
+
+  // ── 团队构建快照（team-builder us-tb-build-snapshot-prefetch）──────────────
+  // 按团队 id 读取最近一份（或 ?revision=N 指定历史版本）构建快照；校验结果
+  // 随读返回，缺字段/外部未声明服务会点名。
+  router.get("/:id/build-snapshot", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const db = getFleetDatabase();
+      let revision = null;
+      if (req.query.revision !== undefined && req.query.revision !== "") {
+        revision = Number(req.query.revision);
+        if (!Number.isInteger(revision) || revision < 1) {
+          return res.status(400).json({ error: "revision must be a positive integer" });
+        }
+      }
+      const snapshot = db.getBuildSnapshot(owned.fleet.id, revision !== null ? { revision } : {});
+      if (!snapshot) {
+        return res.status(404).json({ error: "No build snapshot recorded for this fleet", code: "build_snapshot_missing" });
+      }
+      res.json({ snapshot, validation: validateTeamBuildSnapshot(snapshot) });
+    } catch (err) {
+      console.error("[fleets] build-snapshot read error:", err.message);
+      res.status(500).json(publicError(err));
+    }
+  });
+
+  router.get("/:id/build-snapshots", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      res.json({ snapshots: getFleetDatabase().listBuildSnapshots(owned.fleet.id) });
+    } catch (err) {
+      console.error("[fleets] build-snapshots read error:", err.message);
+      res.status(500).json(publicError(err));
+    }
   });
 
   router.post("/from-template", async (req, res) => {
@@ -4944,6 +4995,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         ownerEmail: user.email,
         workspace,
       });
+      recordBuildSnapshot(fleet.id, "create");
       res.status(201).json({ fleet });
     } catch (err) {
       console.error("[fleets] create error:", err.message);
@@ -5262,6 +5314,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const updated = getFleetDatabase().updateFleet(fleet.id, updates, auditMeta(req, `PATCH /api/fleets/${fleet.id}`));
       if (updates.state !== undefined) syncFleetPlugins(getFleetDatabase());
       const reconcile = await runReconcile(fleet.id);
+      recordBuildSnapshot(fleet.id, "change");
       res.json({ fleet: updated, reconcile });
     } catch (err) {
       console.error("[fleets] patch error:", err.message);
@@ -5422,6 +5475,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const revoked = revokeTeamPermission(member.rbac, { action, resource });
       if (!revoked.ok) return res.status(404).json({ error: revoked.error });
       const updated = db.updateMember(member.id, { rbac: revoked.rbac });
+      recordBuildSnapshot(owned.fleet.id, "change");
       return res.json({ ok: true, removed: revoked.removed, rbac: updated?.rbac ?? revoked.rbac });
     } catch (err) {
       console.error("[fleets] member rbac revoke error:", err.message);
@@ -5563,6 +5617,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const reconcile = await runReconcile(fleet.id);
       writeMemberFleetPost(fleet, member);
       const tasks = taskIndexFor(fleet.id);
+      recordBuildSnapshot(fleet.id, "change");
       res.status(201).json({ member: memberView(db, fleet, member, tasks, { resolver: targetResolver, model: modelCtx() }), reconcile });
     } catch (err) {
       console.error("[fleets] member create error:", err.message);
@@ -5720,6 +5775,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
 
       const updated = db.updateMember(member.id, updates);
       const reconcile = await runReconcile(fleet.id);
+      recordBuildSnapshot(fleet.id, "change");
       const tasks = taskIndexFor(fleet.id);
       res.json({ member: memberView(db, fleet, updated, tasks, { resolver: targetResolver, model: modelCtx() }), reconcile });
     } catch (err) {
@@ -5817,6 +5873,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
 
       const updated = db.updateMember(member.id, { targetKind, targetId });
       const reconcile = await runReconcile(fleet.id);
+      recordBuildSnapshot(fleet.id, "change");
       // 换防后重算坐标（give-acp-members-fleet-attribution 1.2）：旧 target 的
       // fleet_post 清空，新 target 的写入。旧成员若不再属于任何舰队则清空。
       {
@@ -5867,6 +5924,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       db.deleteMember(member.id);
       clearMemberFleetPost(member);
       const reconcile = await runReconcile(fleet.id);
+      recordBuildSnapshot(fleet.id, "change");
       res.json({ removed: member.id, reparented: children.map((c) => c.id), reconcile });
     } catch (err) {
       console.error("[fleets] member delete error:", err.message);
