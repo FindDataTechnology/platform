@@ -10,6 +10,7 @@ import {
   readActiveRelease,
   readReleaseMeta,
   resolveWebAsset,
+  runtimeTrackingRef,
   selectReleasesToPrune,
   syncWrapperScripts,
   updatePendingDebounce,
@@ -34,6 +35,11 @@ test("parseArgs supports flags, positional and numeric coercion", () => {
   });
   assert.throws(() => parseArgs(["sync", "--bogus"]), /unknown flag/);
   assert.throws(() => parseArgs(["sync", "--repo"]), /missing value/);
+});
+
+test("runtimeTrackingRef uses a runtime-private ref outside refs/remotes", () => {
+  assert.equal(runtimeTrackingRef("main"), "refs/facet-runtime/remotes/main");
+  assert.ok(!runtimeTrackingRef("main").startsWith("refs/remotes/"));
 });
 
 test("pending debounce waits for a quiet window then releases", () => {

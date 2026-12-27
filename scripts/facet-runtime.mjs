@@ -318,6 +318,34 @@ export function git(repo, args, { log = () => {}, allowFailure = false } = {}) {
   return (result.stdout || "").trim();
 }
 
+export function runtimeTrackingRef(branch) {
+  return `refs/facet-runtime/remotes/${branch}`;
+}
+
+export function fetchLatest({ repo, remote, branch, log = () => {}, attempts = 3, retryDelayMs = 1000 } = {}) {
+  const ref = runtimeTrackingRef(branch);
+  let lastError = null;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      // Fetch into a runtime-private ref: Tide fetches update
+      // refs/remotes/<remote>/<branch> concurrently, which makes a shared-ref
+      // fetch fail with "incorrect old value provided".
+      git(repo, ["fetch", "--no-tags", remote, `+refs/heads/${branch}:${ref}`], { log });
+      const sha = git(repo, ["rev-parse", "--verify", `${ref}^{commit}`], { log });
+      return { ref, sha };
+    } catch (err) {
+      lastError = err;
+      if (attempt < attempts) {
+        log(
+          `fetch ${remote}/${branch} failed (attempt ${attempt}/${attempts}): ${String(err.message).split("\n")[0]}; retrying`,
+        );
+        spawnSync("sleep", [String((retryDelayMs * attempt) / 1000)]);
+      }
+    }
+  }
+  throw lastError;
+}
+
 function removeWorktree(repo, dir, log) {
   if (!fs.existsSync(dir)) return;
   const insideReleases = path.resolve(dir).includes(`${path.sep}releases${path.sep}`);
@@ -720,8 +748,7 @@ export async function cmdSync({ runtimeDir, config, flags, log }) {
     const state = readState(runtimeDir);
     const now = Date.now();
     state.lastCheckAt = new Date(now).toISOString();
-    git(config.repo, ["fetch", config.remote, config.branch], { log });
-    const sha = git(config.repo, ["rev-parse", "--verify", `${config.remote}/${config.branch}^{commit}`], { log });
+    const { sha } = fetchLatest({ repo: config.repo, remote: config.remote, branch: config.branch, log });
     const active = readActiveRelease(runtimeDir);
 
     if (active?.sha === sha && isReadyRelease(active.path, sha)) {
@@ -793,7 +820,9 @@ export async function cmdSync({ runtimeDir, config, flags, log }) {
     const targetSha = (() => {
       if (!config.repo) return null;
       try {
-        return git(config.repo, ["rev-parse", "--verify", `${config.remote}/${config.branch}^{commit}`]);
+        return git(config.repo, ["rev-parse", "--verify", `${runtimeTrackingRef(config.branch)}^{commit}`], {
+          allowFailure: true,
+        }) || null;
       } catch {
         return null;
       }
