@@ -12,3 +12,7 @@
 - [x] 2.1 复跑 `node scripts/test-adm-decision-dataset.mjs --all`（2 条场景均 `pass`）
 - [x] 2.2 复跑 `node --test test/adm-decision-record.test.mjs test/adm-dataset.test.mjs` 与 `node --test packages/facet-kernel/src/adm-decision.test.js`
 - [x] 2.3 通过 `node scripts/check-story-acceptance-decl.mjs facet-adm-decision-dataset-evidence`、`node scripts/check-product-blueprint.mjs --strict product-blueprints/ability-decision-model.yaml`、`node scripts/check-product-blueprint.mjs changes --strict` 与 `openspec validate facet-adm-decision-dataset-evidence --strict`
+
+## Workflow follow-up
+
+- 已用 `openspec archive facet-adm-decision-dataset-evidence --yes` 归档到 `openspec/changes/archive/2026-12-28-facet-adm-decision-dataset-evidence/`，并把 `specs/ability-decision-model/spec.md` 合并进 `openspec/specs/ability-decision-model/spec.md`；故事保持 draft，由 Tide gate/verdict 按证据判定是否 verified。
