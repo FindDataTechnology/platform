@@ -1166,6 +1166,31 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
     return { user, fleet };
   };
 
+  // Team-operator gate (us-yz-audit-trail): a team's roster/role/cadence
+  // writes and its audit trail are also available to the cell administrator
+  // (steward), matching the console read rule (owner or admin). Ordinary
+  // non-owners still get 403.
+  const requireFleetOperator = (req, res) => {
+    const svc = serviceOwnerFor(req);
+    const user = svc ? { email: svc, groups: [] } : resolveUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Authentication required" });
+      return null;
+    }
+    const fleet = getFleetDatabase().getFleet(req.params.id);
+    if (!fleet) {
+      res.status(404).json({ error: "Fleet not found" });
+      return null;
+    }
+    const isOwner = fleet.ownerEmail === user.email;
+    const isAdmin = !svc && ctx?.isAdminUser?.(user) === true;
+    if (!isOwner && !isAdmin) {
+      res.status(403).json({ error: "Not your fleet" });
+      return null;
+    }
+    return { user, fleet, asAdmin: !isOwner };
+  };
+
   // Same owner rule as requireOwnedFleet, for routes that carry the fleet id in
   // the query/body instead of the path (delegation/knowledge/readiness).
   const requireOwnedFleetId = (req, res, fleetId) => {
@@ -2939,8 +2964,11 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
 
   // Instantiate a fleet from an installed pack's template section. Install
   // never auto-runs: the fleet is born all-paused with a 待启动 banner.
-  const templateDeps = (db) => ({
+  const templateDeps = (db, auditMetaValue = null) => ({
     db,
+    // Actor/via threaded into fleet_members writes so template-created and
+    // upgraded posts land in the team audit trail under the real operator.
+    ...(auditMetaValue ? { auditMeta: auditMetaValue } : {}),
     // Harness availability gate (carry-member-harness 3.1): provisioned/upgraded
     // posts only take a declared harness this host actually executes.
     getHarness,
@@ -3204,7 +3232,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         // 类型不符 → params-invalid 422 指名缺失槽，零实化痕迹。
         params: req.body?.params && typeof req.body.params === "object" && !Array.isArray(req.body.params) ? req.body.params : null,
         workspace: workspaceOverride,
-        deps: templateDeps(db),
+        deps: templateDeps(db, auditMeta(req, "POST /api/fleets/from-template")),
       });
       if (!out.ok) {
         // params-invalid 是 422 口径（参数不合 ≠ 请求畸形），其余与既往一致。
@@ -3289,7 +3317,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
   // cockpit's "new version" notice never writes. Owner-scoped.
   router.post("/:id/upgrade-template", async (req, res) => {
     try {
-      const owned = requireOwnedFleet(req, res);
+      const owned = requireFleetOperator(req, res);
       if (!owned) return;
       const { fleet } = owned;
       const packId = fleet.sourceTemplate?.packId;
@@ -3315,7 +3343,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         version: installed.version ?? null,
         manifest: installed.manifest,
         params: req.body?.params && typeof req.body.params === "object" && !Array.isArray(req.body.params) ? req.body.params : null,
-        deps: templateDeps(getFleetDatabase()),
+        deps: templateDeps(getFleetDatabase(), auditMeta(req, "POST /api/fleets/:id/upgrade-template")),
       });
       if (!out.ok) {
         if (out.code === "params-invalid") {
@@ -3350,7 +3378,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       db.updateFleet(owned.fleet.id, { state: "active" }, auditMeta(req, "POST /api/fleets/:id/start"));
       for (const m of db.listMembers(owned.fleet.id)) {
         if (m.cadence && m.cadence.enabled === false) {
-          db.updateMember(m.id, { cadence: { ...m.cadence, enabled: true } });
+          db.updateMember(m.id, { cadence: { ...m.cadence, enabled: true } }, auditMeta(req, "POST /api/fleets/:id/start"));
         }
       }
       const reconcile = await runReconcile(owned.fleet.id);
@@ -3697,14 +3725,14 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
   // 岗位 model 才是回合实际解析链的第一跳（fleetModelFor → resolveModelChain）。
   // 不这样做 policy.model 就是一只没接线的旋钮：存了、看得见、不影响任何行为。
   // 声明为空则清掉岗位 model，回到继承（舰队默认 → cell 默认）。
-  function applyDeputyModel(db, fleetId, policy) {
+  function applyDeputyModel(db, fleetId, policy, meta = null) {
     const deputyId = policy?.deputyMemberId;
     if (!deputyId) return null;
     const member = db.getMember(deputyId);
     if (!member || member.fleetId !== fleetId) return null;
     const next = typeof policy.model === "string" && policy.model ? policy.model : null;
     if ((member.model ?? null) === next) return member;
-    db.updateMember(deputyId, { model: next });
+    db.updateMember(deputyId, { model: next }, meta);
     return db.getMember(deputyId);
   }
 
@@ -5370,6 +5398,72 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.status(500).json(publicError(err));
     }
   });
+
+  // ── Team action audit trail (us-yz-audit-trail) ───────────────────────────
+  //
+  // Read face for roster/role/cadence changes: who changed what, when, and
+  // the before/after values. Records are appended at the fleets-db seam on
+  // every member mutation, so the latest entry always reconciles with the
+  // current member row (A2). Default order is chronological (seq ASC); pass
+  // ?order=desc for newest-first. `latest` and `latestMatchesCurrent` are
+  // computed against the live member rows so a mismatch is visible, never
+  // papered over.
+  const handleFleetAuditTrail = (req, res, { memberId = null } = {}) => {
+    try {
+      const owned = requireFleetOperator(req, res);
+      if (!owned) return;
+      const db = getFleetDatabase();
+      const q = req.query ?? {};
+      const numberOrNull = (v) => (v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
+      const filters = {
+        memberId: memberId ?? (typeof q.memberId === "string" && q.memberId ? q.memberId : null),
+        field: typeof q.field === "string" && q.field ? q.field : null,
+        category: typeof q.category === "string" && q.category ? q.category : null,
+        action: typeof q.action === "string" && q.action ? q.action : null,
+        actor: typeof q.actor === "string" && q.actor ? q.actor : null,
+        since: numberOrNull(q.since),
+        until: numberOrNull(q.until),
+        limit: q.limit,
+        order: q.order === "desc" ? "desc" : "asc",
+      };
+      const audits = db.listFleetAuditTrail(owned.fleet.id, filters);
+      const latest = db.getLatestFleetAudit(owned.fleet.id);
+      const members = db.listMembers(owned.fleet.id);
+      let latestMatchesCurrent = null;
+      if (latest && latest.entityType === "member") {
+        const current = members.find((m) => m.id === latest.entityId) ?? null;
+        if (latest.field === "member") {
+          latestMatchesCurrent = latest.action === "member.delete"
+            ? current === null
+            : Boolean(current) && JSON.stringify(current) === JSON.stringify(latest.after);
+        } else {
+          const currentValue = current ? (current[latest.field] ?? null) : null;
+          latestMatchesCurrent = JSON.stringify(currentValue) === JSON.stringify(latest.after);
+        }
+      }
+      res.json({
+        ok: true,
+        fleetId: owned.fleet.id,
+        order: filters.order,
+        count: audits.length,
+        audits,
+        trail: audits,
+        events: audits,
+        latest,
+        latestMatchesCurrent,
+        current: { fleet: owned.fleet, members },
+      });
+    } catch (err) {
+      console.error("[fleets] audit trail read error:", err.message);
+      res.status(500).json(publicError(err));
+    }
+  };
+
+  router.get("/:id/audit-trail", (req, res) => handleFleetAuditTrail(req, res));
+  router.get("/:id/audit", (req, res) => handleFleetAuditTrail(req, res));
+  router.get("/:id/audit-log", (req, res) => handleFleetAuditTrail(req, res));
+  router.get("/:id/members/:mid/audit-trail", (req, res) => handleFleetAuditTrail(req, res, { memberId: req.params.mid }));
+  router.get("/:id/members/:mid/audit", (req, res) => handleFleetAuditTrail(req, res, { memberId: req.params.mid }));
 
   router.get("/:id", (req, res) => {
     try {
