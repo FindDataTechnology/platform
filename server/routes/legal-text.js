@@ -1,19 +1,25 @@
 // server/routes/legal-text.js
 //
 // 法律文本按文书口径检索的 REST 面（product-blueprints/legal-text.yaml
-// us-lt-caliber-retrieval）+ 引证清单导出（product-blueprints/serious-text.yaml
-// us-st-citation-export）。规则全部在 lib/legal-text-caliber.js 与
+// us-lt-caliber-retrieval + us-lt-cited-conclusion）+ 引证清单导出
+// （product-blueprints/serious-text.yaml us-st-citation-export）。规则全部在
+// lib/legal-text-caliber.js / lib/legal-text-citations.js /
 // lib/legal-text-citation-export.js 的纯逻辑里，路由只做参数搬运与错误映射：
-//   GET  /api/legal-text/calibers          —— 口径词表（文书类型/层级/时效/预设）
-//   GET  /api/legal-text/search            —— ?q=&doc_type=&level=&validity=&preset=
-//   POST /api/legal-text/search            —— { query, doc_type, level, validity, preset }
-//   GET  /api/legal-text/citations/export  —— 按检索参数检索并导出引证清单（?format=markdown|text|csv|json）
-//   POST /api/legal-text/citations/export  —— 对结果集（{hits|results,total,query,caliber}）或检索参数导出引证清单
+//   GET  /api/legal-text/calibers                            —— 口径词表（文书类型/层级/时效/预设）
+//   GET  /api/legal-text/search                              —— ?q=&doc_type=&level=&validity=&preset=
+//   POST /api/legal-text/search                              —— { query, doc_type, level, validity, preset }
+//   GET  /api/legal-text/documents/:stableId                 —— 文档回链视图（段落锚点 + 来源可达状态）
+//   GET  /api/legal-text/documents/:stableId/paragraphs/:n   —— 单段落回链
+//   GET  /api/legal-text/citations/resolve                   —— ?stable_id=&paragraph= 展开引用
+//   POST /api/legal-text/citations/resolve                   —— 展开单条引用
+//   POST /api/legal-text/citations/expand                    —— 展开结论的全部引用（不丢不可达条目）
+//   GET  /api/legal-text/citations/export                    —— 按检索参数检索并导出引证清单（?format=markdown|text|csv|json）
+//   POST /api/legal-text/citations/export                    —— 对结果集（{hits|results,total,query,caliber}）或检索参数导出引证清单
 //
 // 语料来源：ctx.legalTextCorpus（注入，测试用）→ LEGAL_TEXT_CORPUS_FILE（部署覆盖）
 // → 内置样例语料。口径过滤严格：零命中返回空态，不放宽口径回填。
-// 出处可达性：ctx.citationSourceChecker（注入，测试/部署用）；缺省以 provenance
-// 三件套齐全为基线。不可达条目保留在清单内并标注「出处不可达」。
+// 出处可达性：ctx.citationSourceChecker / ctx.legalTextSourceChecker（注入，测试/部署用）；
+// 缺省以 provenance 三件套齐全 + source_path 可读为基线；不可达保留引用并标注「出处不可达」。
 
 import {
   SCHEMA,
@@ -23,6 +29,13 @@ import {
   loadDefaultCorpus,
   searchLegalText,
 } from "../../lib/legal-text-caliber.js";
+import {
+  SCHEMA as CITATION_SCHEMA,
+  UNREACHABLE_LABEL,
+  expandConclusionCitations,
+  getDocumentBacklinkView,
+  resolveCitation,
+} from "../../lib/legal-text-citations.js";
 import {
   CitationExportError,
   exportCitationList,
@@ -73,11 +86,36 @@ function sendError(res, err) {
   });
 }
 
+function decodeParam(value) {
+  if (value === undefined || value === null) return "";
+  try {
+    return decodeURIComponent(String(value));
+  } catch {
+    return String(value);
+  }
+}
+
+function citationInputOf(raw) {
+  if (raw && typeof raw === "object" && raw.citation && typeof raw.citation === "object") {
+    return raw.citation;
+  }
+  return raw && typeof raw === "object" ? raw : {};
+}
+
+function targetConclusionOf(raw) {
+  const body = raw && typeof raw === "object" ? raw : {};
+  if (body.hit && typeof body.hit === "object") return body.hit;
+  if (body.conclusion && typeof body.conclusion === "object") return body.conclusion;
+  if (body.result && typeof body.result === "object") return body.result;
+  return body;
+}
+
 export function registerLegalTextRoutes(ctx) {
   const { app } = ctx;
   const corpus = ctx.legalTextCorpus
     ?? loadCorpusFile(process.env.LEGAL_TEXT_CORPUS_FILE)
     ?? loadDefaultCorpus();
+  const checkSource = ctx.citationSourceChecker ?? ctx.legalTextSourceChecker ?? ctx.sourceChecker;
 
   app.get("/api/legal-text/calibers", (_req, res) => {
     res.json({
@@ -90,11 +128,87 @@ export function registerLegalTextRoutes(ctx) {
 
   const handleSearch = (raw, res) => {
     try {
-      const result = searchLegalText(corpus, pickParams(raw));
+      const result = searchLegalText(corpus, pickParams(raw), { checkSource });
       res.json({ ok: true, ...result });
     } catch (err) {
       sendError(res, err);
     }
+  };
+
+  const handleDocument = (req, res) => {
+    const stableId = decodeParam(req?.params?.stableId);
+    const view = getDocumentBacklinkView(corpus, stableId, { checkSource });
+    if (!view.found) {
+      return res.status(404).json({
+        ok: false,
+        schema: CITATION_SCHEMA,
+        error: {
+          code: "CITATION_SOURCE_UNREACHABLE",
+          message: view.label,
+          label: UNREACHABLE_LABEL,
+          reason: view.reason,
+        },
+        ...view,
+      });
+    }
+    return res.json({ ok: true, schema: CITATION_SCHEMA, ...view });
+  };
+
+  const handleParagraph = (req, res) => {
+    const stableId = decodeParam(req?.params?.stableId);
+    const paragraph = decodeParam(req?.params?.paragraph);
+    const view = getDocumentBacklinkView(corpus, stableId, { checkSource });
+    const paragraphInfo = view.paragraphs.find((p) => String(p.number) === String(paragraph));
+    if (!view.found || !paragraphInfo) {
+      const resolved = resolveCitation(corpus, { stable_id: stableId, paragraph }, { checkSource });
+      return res.status(404).json({
+        ok: false,
+        schema: CITATION_SCHEMA,
+        error: {
+          code: "CITATION_SOURCE_UNREACHABLE",
+          message: resolved.label,
+          label: UNREACHABLE_LABEL,
+          reason: resolved.reason,
+        },
+        ...resolved,
+        citation: resolved,
+      });
+    }
+    const resolved = resolveCitation(corpus, { stable_id: stableId, paragraph }, { checkSource });
+    return res.json({ ok: true, schema: CITATION_SCHEMA, ...resolved, citation: resolved });
+  };
+
+  const handleResolve = (raw, res) => {
+    const input = citationInputOf(raw);
+    const idText = typeof input.id === "string" ? input.id.split("#")[0] : null;
+    const anchorText = typeof input.anchor === "string" ? input.anchor.split("#")[0] : null;
+    const stableId = input.stable_id
+      ?? input.document_id
+      ?? input.documentId
+      ?? input.doc_id
+      ?? input.document?.id
+      ?? idText
+      ?? anchorText;
+    if (stableId === undefined || stableId === null || String(stableId).trim() === "") {
+      return res.status(400).json({
+        ok: false,
+        schema: CITATION_SCHEMA,
+        error: { code: "INVALID_CITATION", message: "缺少引用文档标识（stable_id/document_id）" },
+      });
+    }
+    const resolved = resolveCitation(corpus, input, { checkSource });
+    return res.json({ ok: true, schema: CITATION_SCHEMA, ...resolved, citation: resolved });
+  };
+
+  const handleExpand = (raw, res) => {
+    const target = targetConclusionOf(raw);
+    const expanded = expandConclusionCitations(corpus, target, { checkSource });
+    return res.json({
+      ok: true,
+      schema: CITATION_SCHEMA,
+      ...expanded,
+      conclusion: expanded,
+    });
   };
 
   // 导出入参三选一：{ results: 检索结果对象 } / 结果集本体 { hits|results, total, query, caliber }
@@ -119,13 +233,12 @@ export function registerLegalTextRoutes(ctx) {
         caliber: raw.caliber,
       };
     }
-    return searchLegalText(corpus, pickParams(raw));
+    return searchLegalText(corpus, pickParams(raw), { checkSource });
   };
 
   const handleExport = async (raw, res) => {
     try {
       const resultSet = resolveExportInput(raw);
-      const checkSource = ctx.citationSourceChecker ?? ctx.legalTextSourceChecker;
       const exported = await exportCitationList(resultSet, { checkSource });
       const format = raw.format ?? "markdown";
       const content = renderCitationList(exported, format);
@@ -137,6 +250,11 @@ export function registerLegalTextRoutes(ctx) {
 
   app.get("/api/legal-text/search", (req, res) => handleSearch(req.query ?? {}, res));
   app.post("/api/legal-text/search", (req, res) => handleSearch(req.body ?? {}, res));
+  app.get("/api/legal-text/documents/:stableId", handleDocument);
+  app.get("/api/legal-text/documents/:stableId/paragraphs/:paragraph", handleParagraph);
+  app.get("/api/legal-text/citations/resolve", (req, res) => handleResolve(req.query ?? {}, res));
+  app.post("/api/legal-text/citations/resolve", (req, res) => handleResolve(req.body ?? {}, res));
+  app.post("/api/legal-text/citations/expand", (req, res) => handleExpand(req.body ?? {}, res));
   app.get("/api/legal-text/citations/export", (req, res) => handleExport(req.query ?? {}, res));
   app.post("/api/legal-text/citations/export", (req, res) => handleExport(req.body ?? {}, res));
 }
