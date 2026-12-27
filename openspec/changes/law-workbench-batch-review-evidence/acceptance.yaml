@@ -1,0 +1,12 @@
+# 故事场景证据声明：us-lw-batch-review 两场景（真实运行兄弟仓 law-bench-internal 工作台实现）。
+scenarios:
+  - story: us-lw-batch-review
+    scenario: acc-lw-batch-1
+    kind: command-succeeds
+    target: node scripts/test-law-workbench-batch-review.mjs --story us-lw-batch-review --scenario acc-lw-batch-1
+    expect: "pass"
+  - story: us-lw-batch-review
+    scenario: acc-lw-batch-2
+    kind: command-succeeds
+    target: node scripts/test-law-workbench-batch-review.mjs --story us-lw-batch-review --scenario acc-lw-batch-2
+    expect: "pass"
