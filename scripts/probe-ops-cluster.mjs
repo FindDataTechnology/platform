@@ -5,7 +5,8 @@
 //   · us-disk-pressure-cycles.A1：全节点 DiskPressure=False 且根盘 < 80%
 //   · us-node-memory-budget.A1：各节点 请求/容量 比值 ≤100% 绿、>110% 红
 //   · us-node-memory-budget.A3：OOM 计数 = 0 绿；≥1 红并附最后一条
-//   · us-single-point-freedom.A2：仍有多少 deploy 单值钉死 hostname
+//   · us-single-point-freedom.A1：platform selector 匹配可调度节点 ≥2、pod 在另一 Ready 节点 Running、公网 /api/config 200
+//   · us-single-point-freedom.A2：platform deploy 的 nodeSelector 不含 hostname 单值钉死
 //   · us-edge-multi-live.A1：Caddy 上游 ≥2 不同节点
 //   · us-backup-restore-rehearsed.A2：docs/runbooks 有无 ≤90 天的演练记录
 //
@@ -16,6 +17,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { evaluatePlatformFreedom } from "../lib/platform-unpin.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2);
@@ -40,6 +42,19 @@ const parseMemMi = (v) => {
   if (/^\d+$/.test(s)) return Number(s) / 1024 / 1024; // bytes
   return 0;
 };
+
+function httpStatus(url) {
+  try {
+    const out = execFileSync("curl", ["-sS", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "20", url], {
+      encoding: "utf8",
+      timeout: 25_000,
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim();
+    return Number(out) || 0;
+  } catch {
+    return 0;
+  }
+}
 
 const CHECKS = {
   "us-disk-pressure-cycles.A1": () => {
@@ -92,16 +107,36 @@ const CHECKS = {
     const last = recent[recent.length - 1];
     return { code: 1, msg: `24h 内 ${recent.length} 次 OOM，最后：${last.involvedObject?.name} @${last.lastTimestamp}` };
   },
+  "us-single-point-freedom.A1": () => {
+    // 判活：platform selector 可调度节点 ≥2、pod 在匹配节点 Running、
+    // 原节点出局仍有另一 Ready 节点可接管、公网 /api/config = 200
+    const deployR = kubectl(["-n", "fd-prod", "get", "deploy", "platform", "-o", "json"]);
+    if (!deployR.ok) return { code: 2, msg: `kubectl 不可读：${deployR.err}` };
+    const nodesR = kubectl(["get", "nodes", "-o", "json"]);
+    if (!nodesR.ok) return { code: 2, msg: `kubectl 不可读：${nodesR.err}` };
+    const podsR = kubectl(["-n", "fd-prod", "get", "pods", "-l", "app.kubernetes.io/name=platform", "-o", "json"]);
+    if (!podsR.ok) return { code: 2, msg: `kubectl 不可读：${podsR.err}` };
+    const deploy = JSON.parse(deployR.out);
+    const selector = deploy.spec?.template?.spec?.nodeSelector ?? {};
+    const status = httpStatus(process.env.PLATFORM_CONFIG_URL || "https://platform.finddatatech.cloud/api/config");
+    const res = evaluatePlatformFreedom({
+      selector,
+      nodes: JSON.parse(nodesR.out),
+      pods: JSON.parse(podsR.out),
+      httpStatus: status,
+    });
+    if (!res.ok) return { code: 1, msg: res.problems.join("; ") };
+    const failover = res.failoverNodes.length ? res.failoverNodes.join(",") : res.outLabelledNodes.join(",");
+    return { code: 0, msg: `selector=${JSON.stringify(res.selector)} schedulable=${res.schedulableNodes.join(",")} pod=${res.podNodes.join(",")} failover=${failover} http=${status}` };
+  },
   "us-single-point-freedom.A2": () => {
-    // 单值钉死：deploy 的 nodeSelector 有 kubernetes.io/hostname 即钉
-    const r = kubectl(["-n", "fd-prod", "get", "deploy", "-o", "json"]);
+    // 判词（platform deploy）：nodeSelector 含 kubernetes.io/hostname 即单值钉死
+    const r = kubectl(["-n", "fd-prod", "get", "deploy", "platform", "-o", "json"]);
     if (!r.ok) return { code: 2, msg: `kubectl 不可读：${r.err}` };
-    const pinned = [];
-    for (const d of JSON.parse(r.out).items ?? []) {
-      if (d.spec?.template?.spec?.nodeSelector?.["kubernetes.io/hostname"]) pinned.push(d.metadata?.name);
-    }
-    if (pinned.length) return { code: 1, msg: `${pinned.length} 个 deploy 单值钉死：${pinned.slice(0, 5).join(",")}` };
-    return { code: 0, msg: "无 deploy 单值钉死" };
+    const selector = JSON.parse(r.out).spec?.template?.spec?.nodeSelector ?? {};
+    if (selector["kubernetes.io/hostname"]) return { code: 1, msg: `platform nodeSelector 仍单值钉死 hostname=${selector["kubernetes.io/hostname"]}` };
+    if (!Object.keys(selector).length) return { code: 1, msg: "platform nodeSelector 为空（未按标签选节点）" };
+    return { code: 0, msg: `platform nodeSelector=${JSON.stringify(selector)}（无 hostname 钉死）` };
   },
   "us-edge-multi-live.A1": () => {
     // 边缘上游 ≥2 节点：读 fd-infra-deploy/edge/Caddyfile 的 reverse_proxy IP 去重
