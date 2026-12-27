@@ -16,10 +16,22 @@ import {
   memberKnowledgeEnv,
   parseMemberKnowledgeEnv,
 } from "../lib/team-knowledge.js";
-import { parseFleetTemplate, exportFleetToTemplate } from "../server/fleet-template.js";
-import { provisionFleetFromTemplate } from "../server/fleet-provisioner.js";
-import { createFleetDatabase } from "../server/routes/fleets-db.js";
-import { applyMemberOverrides } from "../dsh-profile.js";
+
+// Env must be set BEFORE the modules that bind PLATFORM_DATA_DIR / DB_PATH are
+// evaluated (static imports are hoisted). Keep these dynamic and after the
+// assignments so the isolated dir is what paths.js/db.js actually bind to.
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "knowledge-role-mcp-"));
+process.env.PLATFORM_DATA_DIR = tmp;
+process.env.DB_PATH = path.join(tmp, "app.db");
+process.env.KNOWLEDGE_DIR = path.join(tmp, "knowledge");
+
+const { parseFleetTemplate, exportFleetToTemplate } = await import("../server/fleet-template.js");
+const { provisionFleetFromTemplate } = await import("../server/fleet-provisioner.js");
+const { createFleetDatabase } = await import("../server/routes/fleets-db.js");
+const { applyMemberOverrides } = await import("../dsh-profile.js");
+const db = await import("../db.js");
+const store = await import("../knowledge-store.js");
+await db.initDb();
 
 const TEAM_KNOWLEDGE = {
   grants: [
@@ -259,14 +271,6 @@ test("member patch: 岗位知库声明落到 library 行 env，未声明形状�
 
 // ── A1 真跑：起 library MCP 子进程，按岗位 env 裁决 read/write ────────────────
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "knowledge-role-mcp-"));
-process.env.PLATFORM_DATA_DIR = tmp;
-process.env.DB_PATH = path.join(tmp, "app.db");
-process.env.KNOWLEDGE_DIR = path.join(tmp, "knowledge");
-
-const db = await import("../db.js");
-const store = await import("../knowledge-store.js");
-await db.initDb();
 store.createConcept({ type: "Note", title: "Audience A page", body: "A-only knowledge", id: "pages/a", by: "agent:x/1" });
 store.updateConceptFrontmatter("pages/a", { audience: "A" });
 store.createConcept({ type: "Note", title: "Audience B page", body: "B knowledge", id: "pages/b", by: "agent:x/1" });

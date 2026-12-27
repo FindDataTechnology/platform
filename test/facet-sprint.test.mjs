@@ -386,6 +386,7 @@ test("facet sprint auto-integrates, auto-lands to gitee main, and reclaims packe
   const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-land-"));
   try {
     git(remote, ["init", "--bare", "-q"]);
+    git(remote, ["symbolic-ref", "HEAD", "refs/heads/main"]);
     git(repo, ["remote", "add", "gitee", remote]);
     git(repo, ["push", "-q", "gitee", "HEAD:refs/heads/main"]);
     await runCli(["plan", "--repo", repo, "--limit", "1", "--capacity", "1", "--id", "land-sprint", "--dir", store]);
@@ -420,6 +421,7 @@ test("facet sprint land fetches latest remote main even when a stale local gitee
   const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-land2-"));
   try {
     git(remote, ["init", "--bare", "-q"]);
+    git(remote, ["symbolic-ref", "HEAD", "refs/heads/main"]);
     git(repo, ["remote", "add", "gitee", remote]);
     git(repo, ["push", "-q", "gitee", "HEAD:refs/heads/main"]);
     // A stale local branch named like the remote tracking ref used to shadow

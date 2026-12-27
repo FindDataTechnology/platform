@@ -1601,6 +1601,35 @@ export const COMMANDS = [
     examples: ["facet spec contract --strict", "facet spec runtime list --limit 10"],
     details: ["PG-only 规范/运行时读面；默认共享 5432 facet 库。"],
   },
+  {
+    name: "adm",
+    summary: "ADM（Ability Decision Model）命令面：从决策记录构建带质检门的数据集，或查看生效模式",
+    usage: "  facet adm <dataset build|mode> [options]",
+    usageLines: ["  facet adm <dataset build|mode> [options]"],
+    flags: [
+      { flag: "--root <dir>", desc: "dataset build：work 根目录" },
+      { flag: "--space <name>", desc: "dataset build：工作空间" },
+      { flag: "--store <url>", desc: "dataset build：覆盖 work store 的 PG URL" },
+      { flag: "--since <iso|ms>", desc: "dataset build：起始时间" },
+      { flag: "--until <iso|ms>", desc: "dataset build：结束时间" },
+      { flag: "--domain <d>", desc: "dataset build：按领域过滤" },
+      { flag: "--out <dir>", desc: "dataset build：数据集输出目录" },
+      { flag: "--min-label-coverage <n>", desc: "dataset build：G1 最小标签覆盖率（默认 0.8）" },
+      { flag: "--max-ambiguity <n>", desc: "dataset build：G2 最大歧义率（默认 0.15）" },
+      { flag: "--max-rejected <n>", desc: "dataset build：G3 最大拒收率（默认 0.05）" },
+      { flag: "--json", desc: "结构化输出（默认也为单行 JSON）" },
+    ],
+    subcommands: [
+      { name: "dataset build", summary: "从 adm-decision/1 记录与结算事实构建 adm-dataset/1 数据集（G1–G4 质检门）" },
+      { name: "mode", summary: "查看生效的 FACET_ADM 模式（off|shadow|canary:<pct>|enforce）" },
+    ],
+    exitCodes: {"0":"成功","1":"执行失败（结构化错误 JSON 落 stderr）","2":"未知子命令 / 用法错误"},
+    examples: ["facet adm mode", "facet adm dataset build --root <dir> --out <dir> --json"],
+    details: [
+      "ADM 是 learning option-scorer 轨道的构建/只读用户面；G1–G4 质检门任一失败退出非零且不写数据集包。",
+      "环境变量 FACET_ADM=off|shadow|canary:<0-100>|enforce；默认 off。",
+    ],
+  },
 ];
 
 /** One catalog entry by command name (exact match). */
