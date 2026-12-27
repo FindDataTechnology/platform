@@ -290,7 +290,7 @@ test("facet sprint pauses before creating worktrees when free disk is below thre
     await runCli(["plan", "--repo", repo, "--limit", "1", "--capacity", "1", "--id", "disk-sprint", "--dir", store]);
     let ran = 0;
     const r = await runCli(["run", "--id", "disk-sprint", "--dir", store, "--capacity", "1", "--harness", "doubao-acp"], {
-      env: { ...process.env, FACET_SPRINT_MIN_FREE_MB: "999999999" },
+      env: { ...process.env, FACET_SPRINT_MIN_FREE_MB: "999999999", FACET_SPRINT_DISK_WAIT_MS: "0" },
       runChatTurn: async () => { ran += 1; return { ok: false, stderr: "should not run" }; },
     });
     assert.equal(r.code, 0, JSON.stringify(r));
@@ -300,6 +300,80 @@ test("facet sprint pauses before creating worktrees when free disk is below thre
     assert.equal(fs.existsSync(path.join(store, "disk-sprint", "workbenches", "pkt-001")), false);
     const rec = JSON.parse(fs.readFileSync(path.join(store, "disk-sprint.json"), "utf8"));
     assert.equal(rec.status, "paused_low_disk");
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
+test("facet sprint waits for disk capacity to recover and keeps dispatching", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-disk-recover-"));
+  try {
+    await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "2", "--id", "disk-recover", "--dir", store]);
+    const env = { ...process.env, FACET_SPRINT_MIN_FREE_MB: "0", FACET_SPRINT_DISK_WAIT_MS: "60000", FACET_SPRINT_DISK_POLL_MS: "100" };
+    let ran = 0;
+    let sleeps = 0;
+    let releaseFirst;
+    const firstGate = new Promise((resolve) => { releaseFirst = resolve; });
+    const r = await runCli(["run", "--id", "disk-recover", "--dir", store, "--capacity", "2", "--harness", "doubao-acp", "--timeout-ms", "5000"], {
+      env,
+      sleep: async () => {
+        sleeps += 1;
+        // Simulate cleanup freeing enough disk while the worker waits.
+        env.FACET_SPRINT_MIN_FREE_MB = "0";
+        releaseFirst();
+      },
+      runChatTurn: async ({ packet }) => {
+        ran += 1;
+        if (packet.id === "pkt-001") {
+          // While the first packet is running, disk pressure blocks the second
+          // worktree; the worker must wait instead of draining the loop.
+          env.FACET_SPRINT_MIN_FREE_MB = "999999999";
+          await firstGate;
+        }
+        fs.writeFileSync(path.join(packet.worktree, `${packet.id}.txt`), "ok\n");
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nrecovered", sessionId: "sid-disk-recover" } };
+      },
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.lowDisk, false, JSON.stringify(r.out));
+    assert.equal(ran, 2);
+    assert.ok(sleeps >= 1, "worker waited for disk recovery");
+    assert.equal(r.out.stats.byStatus.awaiting_integration, 2, JSON.stringify(r.out));
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
+test("facet sprint reclaims stale terminal worktrees before waiting for disk", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-disk-reclaim-"));
+  try {
+    await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "2", "--id", "disk-reclaim", "--dir", store]);
+    const recordPath = path.join(store, "disk-reclaim.json");
+    const rec = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+    const staleWt = path.join(store, "disk-reclaim", "workbenches", "pkt-001");
+    git(repo, ["worktree", "add", "--detach", staleWt, "HEAD"]);
+    fs.writeFileSync(path.join(staleWt, "stale.txt"), "stale\n");
+    rec.packets[0].status = "integrated";
+    rec.packets[0].worktree = staleWt;
+    rec.packets[0].branch = "sprint/disk-reclaim/pkt-001";
+    rec.packets[0].commitSha = git(repo, ["rev-parse", "HEAD"]);
+    fs.writeFileSync(recordPath, JSON.stringify(rec, null, 2) + "\n");
+    let ran = 0;
+    const r = await runCli(["run", "--id", "disk-reclaim", "--dir", store, "--capacity", "1", "--harness", "doubao-acp"], {
+      env: { ...process.env, FACET_SPRINT_MIN_FREE_MB: "999999999", FACET_SPRINT_DISK_WAIT_MS: "0" },
+      runChatTurn: async () => { ran += 1; return { ok: false, stderr: "should not run" }; },
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(ran, 0);
+    assert.equal(fs.existsSync(staleWt), false, "stale terminal worktree removed before dispatch");
+    const after = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+    assert.ok(after.packets[0].worktreeRemovedAt, "worktreeRemovedAt recorded");
+    assert.equal(git(repo, ["worktree", "list"]).includes(staleWt), false, "stale git worktree registration pruned");
+    assert.equal(after.status, "paused_low_disk");
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
     fs.rmSync(store, { recursive: true, force: true });

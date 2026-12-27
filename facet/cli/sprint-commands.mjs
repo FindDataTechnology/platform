@@ -318,7 +318,7 @@ function resetStaleRunningPackets(sprint, persist) {
 }
 
 function isTransientAcpError(text) {
-  return /MCP servers did not become ready in time|ACP Internal error|ECONNRESET|ECONNREFUSED|EPIPE|socket hang up|fetch failed|rate limit|too many requests|\b429\b|overloaded|temporarily unavailable|No space left on device/i.test(String(text ?? ""));
+  return /MCP servers did not become ready in time|ACP Internal error|ACP "invalid argument"|ECONNRESET|ECONNREFUSED|EPIPE|socket hang up|fetch failed|rate limit|too many requests|\b429\b|overloaded|temporarily unavailable|No space left on device/i.test(String(text ?? ""));
 }
 
 function readSessionFile(worktree) {
@@ -571,7 +571,7 @@ async function runRun({ flags, deps = {} }) {
     const queue = packets.slice();
     let worktreeChain = Promise.resolve();
     const ensurePacketWorktree = (packet) => {
-      worktreeChain = worktreeChain.then(() => {
+      const task = worktreeChain.then(() => {
         if (isInsideWorktree(packet.worktree)) return;
         const free = diskFreeMb(fs.existsSync(sprint.worktreeRoot) ? sprint.worktreeRoot : sprint.repoRoot);
         const need = minFreeMb(env);
@@ -583,7 +583,10 @@ async function runRun({ flags, deps = {} }) {
         const integrationHead = tryGit(sprint.repoRoot, ["rev-parse", "--verify", `refs/heads/${integrationBranch}`]);
         ensureWorktree({ repo: sprint.repoRoot, baseRef: integrationHead || sprint.baseSha, worktree: packet.worktree, label: packet.id });
       });
-      return worktreeChain;
+      // Keep the serialization chain alive after a rejected task (e.g. low
+      // disk); otherwise every later worktree creation inherits the rejection.
+      worktreeChain = task.catch(() => {});
+      return task;
     };
     const facetScript = deps.facetScript || null;
     const autoIntegrate = Boolean(flags["auto-integrate"]) && !flags["no-auto-integrate"];
@@ -616,6 +619,79 @@ async function runRun({ flags, deps = {} }) {
         child.on("close", (code) => finish(code === 0));
       }));
     };
+    const sleepFn = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+    const reclaimableStatuses = new Set(["integrated", "blocked", "no_changes", "merge_conflict", "verify_failed"]);
+    const activeWorktreeKeepSet = () => {
+      const keep = new Set([
+        path.resolve(path.join(sprint.worktreeRoot, "workbenches", "integration")),
+        path.resolve(path.join(sprint.worktreeRoot, "workbenches", "landing")),
+      ]);
+      for (const p of sprint.packets) {
+        if (!p.worktree) continue;
+        if (reclaimableStatuses.has(p.status)) continue;
+        if (p.status === "failed") {
+          // A failed session may still hold uncommitted work (e.g. ACP error
+          // mid-turn). Keep its worktree until it is clean or explicitly cleaned.
+          if (fs.existsSync(p.worktree) && dirtyEntries(p.worktree).length > 0) keep.add(path.resolve(p.worktree));
+          continue;
+        }
+        keep.add(path.resolve(p.worktree));
+      }
+      return keep;
+    };
+    // Self-healing disk guard: reclaim terminal/orphan worktrees and stale git
+    // worktree registrations before waiting for in-flight sessions to finish.
+    const reclaimDiskNow = () => {
+      for (const p of sprint.packets) {
+        if (!p.worktree || !fs.existsSync(p.worktree)) continue;
+        if (reclaimableStatuses.has(p.status)) {
+          p.worktreeCleanupPending = true;
+          scheduleWorktreeCleanup(p);
+        } else if (p.status === "failed") {
+          let dirty = 1;
+          try { dirty = dirtyEntries(p.worktree).length; } catch { /* keep */ }
+          if (dirty === 0) {
+            p.worktreeCleanupPending = true;
+            scheduleWorktreeCleanup(p);
+          }
+        }
+      }
+      cleanupChain = cleanupChain.then(() => {
+        const wbRoot = path.join(sprint.worktreeRoot, "workbenches");
+        if (fs.existsSync(wbRoot)) {
+          const keep = activeWorktreeKeepSet();
+          for (const name of fs.readdirSync(wbRoot)) {
+            const full = path.resolve(path.join(wbRoot, name));
+            if (keep.has(full)) continue;
+            try { fs.rmSync(full, { recursive: true, force: true }); } catch { /* ignore */ }
+          }
+        }
+        tryGit(sprint.repoRoot, ["worktree", "prune"], { timeout: 30000 });
+      });
+      return cleanupChain;
+    };
+    const diskWaitMaxMs = Math.max(0, Number(env.FACET_SPRINT_DISK_WAIT_MS ?? 3600000) || 0);
+    const diskPollMs = Math.max(100, Number(env.FACET_SPRINT_DISK_POLL_MS ?? 5000) || 5000);
+    const hasActiveRunners = () => sprint.packets.some((p) => p.status === "running");
+    let diskRecovery = null;
+    const recoverDiskCapacity = () => {
+      if (diskRecovery) return diskRecovery;
+      diskRecovery = (async () => {
+        const started = Date.now();
+        for (;;) {
+          await reclaimDiskNow();
+          const free = diskFreeMb(fs.existsSync(sprint.worktreeRoot) ? sprint.worktreeRoot : sprint.repoRoot);
+          if (free === null || free >= minFreeMb(env)) return { ok: true, freeMb: free };
+          // If nothing is running, no in-flight packet can free more space;
+          // fall back to paused_low_disk and let the supervisor retry later.
+          if (!hasActiveRunners()) return { ok: false, freeMb: free };
+          if (diskWaitMaxMs <= 0 || Date.now() - started >= diskWaitMaxMs) return { ok: false, freeMb: free };
+          const remaining = diskWaitMaxMs > 0 ? Math.max(1000, diskWaitMaxMs - (Date.now() - started)) : diskPollMs;
+          await sleepFn(Math.min(diskPollMs, remaining));
+        }
+      })().finally(() => { diskRecovery = null; });
+      return diskRecovery;
+    };
     const summarizeDone = (packet, extra = {}) => ({
       id: packet.id,
       status: packet.status,
@@ -639,6 +715,10 @@ async function runRun({ flags, deps = {} }) {
         persist();
       }
     }
+    // Always start a run from a clean disk baseline: reclaim terminal/orphan
+    // worktrees and prune stale git worktree metadata.
+    await reclaimDiskNow();
+    persist();
     const autoIntegratePacket = (packet) => {
       integrationChain = integrationChain.then(() => {
         try {
@@ -687,22 +767,30 @@ async function runRun({ flags, deps = {} }) {
         if (lowDisk) return;
         const packet = queue.shift();
         if (!packet) return;
-        try {
-          await ensurePacketWorktree(packet);
-        } catch (err) {
-          if (err?.code === "SPRINT_DISK_LOW") {
-            lowDisk = true;
-            queue.unshift(packet);
-            return;
+        let worktreeReady = true;
+        for (;;) {
+          try {
+            await ensurePacketWorktree(packet);
+            break;
+          } catch (err) {
+            if (err?.code === "SPRINT_DISK_LOW") {
+              const recovered = await recoverDiskCapacity();
+              if (recovered.ok) continue;
+              lowDisk = true;
+              queue.unshift(packet);
+              return;
+            }
+            worktreeReady = false;
+            packet.status = "failed";
+            packet.lastError = String(err?.message ?? err);
+            packet.finishedAt = Date.now();
+            refreshSprintStats(sprint);
+            persist();
+            results.push(summarizeDone(packet));
+            break;
           }
-          packet.status = "failed";
-          packet.lastError = String(err?.message ?? err);
-          packet.finishedAt = Date.now();
-          refreshSprintStats(sprint);
-          persist();
-          results.push(summarizeDone(packet));
-          continue;
         }
+        if (!worktreeReady) continue;
         const done = await runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, persist, facetScript });
         if (autoIntegrate && done.status === "awaiting_integration") {
           await autoIntegratePacket(done);
@@ -901,6 +989,7 @@ function integrateTargetPackets({ sprint, targets, persist, integrationWt, integ
   }
   const head = tryGit(integrationWt, ["rev-parse", "HEAD"]);
   sprint.integration = {
+    ...(sprint.integration ?? {}),
     branch: integrationBranch,
     worktree: integrationWt,
     verifyCommand,
@@ -1056,17 +1145,33 @@ function runCleanup({ flags }) {
   if (!sprint.worktreeRoot) sprint.worktreeRoot = path.join(dir ?? sprintStoreDir(process.env), sprint.sprintId);
   let removed = 0;
   for (const packet of sprint.packets) {
-    if (["integrated", "blocked", "no_changes"].includes(packet.status)) {
+    if (["integrated", "blocked", "no_changes", "merge_conflict", "verify_failed"].includes(packet.status)) {
       if (removePacketWorktree({ sprint, packet })) removed += 1;
+    } else if (packet.status === "failed" && packet.worktree && fs.existsSync(packet.worktree)) {
+      // Only reclaim failed worktrees with no uncommitted changes; a failed
+      // session may have left recoverable edits behind.
+      let dirty = 1;
+      try { dirty = dirtyEntries(packet.worktree).length; } catch { /* keep */ }
+      if (dirty === 0 && removePacketWorktree({ sprint, packet })) removed += 1;
     }
+  }
+  const keep = new Map();
+  for (const packet of sprint.packets) {
+    if (!packet.worktree) continue;
+    if (["integrated", "blocked", "no_changes", "merge_conflict", "verify_failed"].includes(packet.status)) continue;
+    if (packet.status === "failed" && fs.existsSync(packet.worktree)) {
+      let dirty = 1;
+      try { dirty = dirtyEntries(packet.worktree).length; } catch { /* keep */ }
+      if (dirty === 0) continue;
+    }
+    keep.set(path.resolve(packet.worktree), packet);
   }
   const wbRoot = path.join(sprint.worktreeRoot, "workbenches");
   if (fs.existsSync(wbRoot)) {
     for (const name of fs.readdirSync(wbRoot)) {
-      if (name === "integration") continue;
+      if (name === "integration" || name === "landing") continue;
       const full = path.join(wbRoot, name);
-      const packet = sprint.packets.find((p) => p.id === name && p.worktree === full);
-      if (packet) continue;
+      if (keep.has(path.resolve(full))) continue;
       try { fs.rmSync(full, { recursive: true, force: true }); removed += 1; } catch { /* ignore */ }
     }
   }
