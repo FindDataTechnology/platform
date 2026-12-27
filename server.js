@@ -55,6 +55,7 @@ import { registerChatHistoryRoutes } from "./server/routes/chat-history.js";
 import { registerChatMentionRoutes } from "./server/routes/chat-mentions.js";
 import { registerCustodyRoutes } from "./server/routes/custody.js";
 import { registerMarketingEventRoutes } from "./server/routes/marketing-events.js";
+import { registerMarketingCampaignReviewRoutes } from "./server/routes/marketing-campaign-review.js";
 import { registerDomainOpsRoutes } from "./server/routes/domain-ops.js";
 import { registerTraceRoutes } from "./server/routes/trace.js";
 import { registerUserBindingRoutes } from "./server/routes/user-bindings.js";
@@ -438,6 +439,8 @@ registerChatMentionRoutes(ctx);
 registerCustodyRoutes(ctx);
 // 营销转化埋点（close-marketing-funnel）：两个事件 + 一个内部读数面。
 registerMarketingEventRoutes(ctx);
+// 战役可回查（marketing us-mkt-campaign-review）：线索按战役归组 + 复盘读数。
+registerMarketingCampaignReviewRoutes(ctx);
 registerTraceRoutes(ctx);
 registerUserBindingRoutes(ctx);
 registerChannelRoutes(ctx);
