@@ -151,6 +151,12 @@ import {
   HARNESS_HEALTH_COOLDOWN_MS_DEFAULT,
 } from "./lib/harness-health.mjs";
 import { dynamicDeadlineMsFor } from "./lib/dynamic-deadline.mjs";
+import {
+  QUOTA_CONTINUE_PROMPT,
+  quotaContinueConfig,
+  quotaNoticeInText,
+  quotaNoticeOf,
+} from "./lib/quota-continue.mjs";
 import { rolePreferenceFor, ROLE_PACK_REF } from "./lib/role-preference.mjs";
 import { renderRoleInboxPrompt } from "../lib/agent-message-store.js";
 // agent（pack 岗位）级 harness 层（add-agent-harness-layer D1）：纯决策，IO 由本
@@ -7138,7 +7144,14 @@ function facetChatRunner() {
   // provider 限流，属环境级——走同会话重试路径（不再新开 session 窗额），
   // 重试耗尽落 interrupted→ready，而不是把卡打成 failed 终态（原症状：
   // 05:00–05:48 全部 429 落 failed，再靠下一拍重建任务行重来 → 空燃窗额）。
-  const envKillByText = isEnvironmentInfraError(detail);
+  const quotaInDetail = quotaNoticeInText(detail);
+          if (quotaInDetail) {
+            // 豆包额度用完也可能以非零退出出现：不落 failed 终态，交下一拍同会话续接。
+            const err = new Error(`facet chat quota exhausted: ${detail}`);
+            err.code = "ENV_INFRA_ERROR";
+            throw err;
+          }
+          const envKillByText = isEnvironmentInfraError(detail);
   const envReason = environmentFailureReason(detail);
   const envKillByStructure = (() => {
     // The turn died before doing anything: stdout carried no JSON result line
@@ -7194,8 +7207,86 @@ function facetChatRunner() {
         const r = turn.stdout;
         const line = r.split("\n").reverse().find((l) => l.trim().startsWith("{") && l.includes('"stopReason"'));
         if (!line) throw new Error(`facet chat produced no JSON result line:\n${r.slice(0, 400)}`);
-        const j = JSON.parse(line);
-        if (!j.ok) throw new Error(`facet chat not ok: ${JSON.stringify(j).slice(0, 200)}`);
+        let j = JSON.parse(line);
+        if (!j.ok) {
+          if (quotaNoticeInText(JSON.stringify(j))) {
+            const err = new Error(`facet chat quota exhausted: ${JSON.stringify(j).slice(0, 240)}`);
+            err.code = "ENV_INFRA_ERROR";
+            throw err;
+          }
+          throw new Error(`facet chat not ok: ${JSON.stringify(j).slice(0, 200)}`);
+        }
+        // ── 额度用完 → 同会话发「继续」（用户 2026-12-27 实测机制）──────────────
+        // 豆包 ACP 免费额度耗尽时会以普通 end_turn 返回「本月额度已用完…」文本；
+        // 在同一 ACP 会话里再发一句「继续」就能接着跑。这里在 runner 内自动续跑，
+        // 复用同一 session id 与上下文，不把卡打成 blocked/failed，也不白开新会话。
+        const quotaCfg = quotaContinueConfig(process.env);
+        let quotaContinues = 0;
+        let quotaNotice = quotaNoticeOf(j);
+        while (quotaNotice && quotaContinues < quotaCfg.max) {
+          const quotaSid = j.sessionId
+            || sessionByTask.get(task.taskId)
+            || readFacetSessionAnchor({ work });
+          if (!quotaSid) break;
+          quotaContinues += 1;
+          console.error(
+            `[tide-run-backlog] ${task.taskId}: 额度提示（${quotaNotice}）——同会话发「${QUOTA_CONTINUE_PROMPT}」继续 ${quotaContinues}/${quotaCfg.max}（${quotaSid.slice(0, 8)}…）`,
+          );
+          if (quotaCfg.delayMs > 0) await new Promise((r) => setTimeout(r, quotaCfg.delayMs));
+          const cont = facetChatArgs({
+            prompt: QUOTA_CONTINUE_PROMPT,
+            work,
+            harness: facetHarnessName(taskHarness.harness),
+            model: cardModel,
+            json: true,
+            packRef: packForTask(task),
+            agentId: agentForTask(task),
+            resume: quotaSid,
+          });
+          const ct = await runWatchedTurn({ command: cont.command, args: cont.args, cwd: repoRoot, env, timeoutMs: turnDeadlineMs });
+          if (ct.error) throw new Error(`facet chat quota-continue spawn failed: ${ct.error}`);
+          if (ct.code !== 0) {
+            const cdetail = `${ct.stderr || ct.stdout || ""}`.slice(0, 400);
+            if (quotaNoticeInText(cdetail)) {
+              quotaNotice = quotaNoticeInText(cdetail);
+              continue;
+            }
+            const cerr = new Error(`facet chat quota-continue exited ${ct.code ?? ct.signal}: ${cdetail}`);
+            cerr.code = "ENV_INFRA_ERROR";
+            throw cerr;
+          }
+          const cline = (ct.stdout || "").split("\n").reverse().find((l) => l.trim().startsWith("{") && l.includes('"stopReason"'));
+          if (!cline) throw new Error(`facet chat quota-continue produced no JSON result line:\n${(ct.stdout || "").slice(0, 400)}`);
+          const cj = JSON.parse(cline);
+          if (!cj.ok) {
+            if (quotaNoticeInText(JSON.stringify(cj))) {
+              quotaNotice = quotaNoticeInText(JSON.stringify(cj));
+              continue;
+            }
+            throw new Error(`facet chat quota-continue not ok: ${JSON.stringify(cj).slice(0, 200)}`);
+          }
+          j = cj.sessionId ? cj : { ...cj, sessionId: quotaSid };
+          quotaNotice = quotaNoticeOf(j);
+          if (j.sessionId) {
+            sessionByTask.set(task.taskId, j.sessionId);
+            sessionAttemptByTask.set(task.taskId, attempt ?? task?.attempt ?? null);
+            anchorFacetSession({
+              taskId: task.taskId,
+              attempt: task?.attempt ?? null,
+              sessionId: j.sessionId,
+              listEvents: listTaskEvents,
+              record: recordTaskEvent,
+              now: Date.now(),
+              log: (line) => console.log(line),
+            });
+          }
+        }
+        if (quotaNotice) {
+          // 续跑次数用尽仍额度不足：按环境级中断回 ready（保留同会话锚），不落 failed。
+          const err = new Error(`facet chat quota still exhausted after ${quotaContinues} continue(s): ${quotaNotice}`);
+          err.code = "ENV_INFRA_ERROR";
+          throw err;
+        }
         // Artifact probe (2026-12-12, b7's G11): the facet runner's reply has no
         // `artifacts` field, so tide-gate's `result?.artifacts ?? []` stayed empty
         // and ANY `artifact-exists` acceptance item failed structurally — no
