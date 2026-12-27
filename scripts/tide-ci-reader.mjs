@@ -46,7 +46,11 @@ import { configureWaveLedgerDb, getTask, listTaskEvents, recordTaskEvent } from 
 import { isPgBackend, pgSyncDb } from "../lib/tide-sync-db.js";
 
 const require = createRequire(import.meta.url);
-const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+// TIDE_CI_READER_REPO keeps the mutable landing checkout (openspec/changes
+// commits) separate from the immutable release the code runs from.
+const REPO = path.resolve(
+  process.env.TIDE_CI_READER_REPO || path.join(path.dirname(fileURLToPath(import.meta.url)), ".."),
+);
 const REPO_SLUG = "FindDataTechnology/platform";
 const STATE = path.join(os.homedir(), ".facet", "ci-reader-state.json");
 const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");

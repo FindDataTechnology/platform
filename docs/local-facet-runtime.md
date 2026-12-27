@@ -80,9 +80,9 @@ facet/cli/facet.js
 capability tick --space tide --packs-dir packs
 ```
 
-`WorkingDirectory` 统一为 `~/.facet/runtime`；数据/数据库/端口类环境变量保留在 plist 中，代码路径类变量不再写死在 plist 里，由 `facet-service.mjs` 按 active release 注入。`.sh` 入口由 wrapper 自动用 `/bin/bash` 执行，JS 入口用 node 执行。
+`WorkingDirectory` 统一为 `~/.facet/runtime`；数据/数据库/端口类环境变量保留在 plist 中，代码路径类变量不再写死在 plist 里，由 `facet-service.mjs` 按 active release 注入。`.sh` 入口由 wrapper 自动用 `/bin/bash` 执行，JS 入口用 node 执行。`bin/facet-service.mjs` 与 `bin/facet-runtime.mjs` 在每次 release 激活（以及失败回滚）时自动从 active release 的 `scripts/` 原子刷新，不需要手工复制。
 
-Tide 辅助 worker（`tide-ci-reader` / `tide-eval` / `tide-eval-replay` / `tide-retro` / `tide-ops-probe` / `tide-pump-heartbeat`）同样通过 wrapper 指向 active release；它们保留各自 launchd 触发频率，不放进 `restartLabels`，下一次定时触发自动使用新 release。`tide-dispatch` 暂未迁移：它的 launcher 会在运行期自行 `git reset --hard` 并承担落 main/archiving 等写操作，需要先拆分“代码根目录”和“落地仓库”才能安全迁到不可变 release。
+Tide 辅助 worker（`tide-ci-reader` / `tide-eval` / `tide-eval-replay` / `tide-retro` / `tide-ops-probe` / `tide-pump-heartbeat`）同样通过 wrapper 指向 active release；它们保留各自 launchd 触发频率，不放进 `restartLabels`，下一次定时触发自动使用新 release。其中会向仓库写文件的 worker 把“代码根目录”和“落地仓库”分开：`tide-ci-reader` 用 `TIDE_CI_READER_REPO` 指向可写的 `paas-tide-ci-reader-wt`（它会在 `openspec/changes/` 下立案并 git commit），`tide-ops-probe` 用 `--changes-dir` 指向 `paas-tide-pump-wt/openspec/changes`；代码来自不可变 release，写入仍落在原来的活仓库。`tide-dispatch` 暂未迁移：它的 launcher 会在运行期自行 `git reset --hard` 并承担落 main/archiving 等写操作，需要先拆分“代码根目录”和“落地仓库”才能安全迁到不可变 release。
 
 自动同步用独立 LaunchAgent，建议 `StartInterval=60`、`RunAtLoad=true`，执行：
 

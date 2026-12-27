@@ -11,6 +11,7 @@ import {
   readReleaseMeta,
   resolveWebAsset,
   selectReleasesToPrune,
+  syncWrapperScripts,
   updatePendingDebounce,
 } from "./facet-runtime.mjs";
 
@@ -144,6 +145,20 @@ test("atomicSymlink replaces an existing symlink in one rename", (t) => {
   atomicSymlink(b, link);
   assert.equal(fs.realpathSync(link), fs.realpathSync(b));
   assert.equal(fs.readdirSync(root).filter((n) => n.startsWith("current.next-")).length, 0);
+});
+
+test("syncWrapperScripts refreshes bin scripts from the active release", (t) => {
+  const runtimeDir = tempDir(t);
+  const releaseDir = path.join(runtimeDir, "releases", "abc123");
+  fs.mkdirSync(path.join(releaseDir, "scripts"), { recursive: true });
+  fs.writeFileSync(path.join(releaseDir, "scripts", "facet-service.mjs"), "new-service");
+  fs.writeFileSync(path.join(releaseDir, "scripts", "facet-runtime.mjs"), "new-runtime");
+  const copied = syncWrapperScripts({ runtimeDir, releaseDir });
+  assert.deepEqual(copied.sort(), ["facet-runtime.mjs", "facet-service.mjs"]);
+  assert.equal(fs.readFileSync(path.join(runtimeDir, "bin", "facet-service.mjs"), "utf8"), "new-service");
+  assert.equal(fs.readFileSync(path.join(runtimeDir, "bin", "facet-runtime.mjs"), "utf8"), "new-runtime");
+  assert.deepEqual(syncWrapperScripts({ runtimeDir, releaseDir }), []);
+  assert.equal(fs.readdirSync(path.join(runtimeDir, "bin")).filter((n) => n.includes(".next-")).length, 0);
 });
 
 test("readActiveRelease and resolveWebAsset read release metadata", (t) => {

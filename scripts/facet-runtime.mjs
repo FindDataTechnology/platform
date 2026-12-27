@@ -527,6 +527,30 @@ export async function waitForHealth(config, expectedSha, log, timeoutSec = confi
   return { ok: false, reason: lastFailure };
 }
 
+export function syncWrapperScripts({ runtimeDir, releaseDir, log = () => {} } = {}) {
+  const binDir = path.join(runtimeDir, "bin");
+  fs.mkdirSync(binDir, { recursive: true });
+  const copied = [];
+  for (const name of ["facet-service.mjs", "facet-runtime.mjs"]) {
+    const src = path.join(releaseDir, "scripts", name);
+    if (!fs.existsSync(src)) continue;
+    const target = path.join(binDir, name);
+    try {
+      const same = fs.existsSync(target) && fs.readFileSync(src).equals(fs.readFileSync(target));
+      if (same) continue;
+      const tmp = `${target}.next-${process.pid}`;
+      fs.copyFileSync(src, tmp);
+      fs.chmodSync(tmp, 0o755);
+      fs.renameSync(tmp, target);
+      copied.push(name);
+      log(`updated wrapper script ${name} from release ${shortSha(readReleaseMeta(releaseDir).sha || path.basename(releaseDir))}`);
+    } catch (err) {
+      log(`warning: failed to update wrapper script ${name}: ${err.message}`);
+    }
+  }
+  return copied;
+}
+
 export async function activateRelease({
   runtimeDir,
   config,
@@ -543,6 +567,7 @@ export async function activateRelease({
   const priorPreviousPath = state.previousPath || null;
   log(`activating release ${shortSha(sha)} (previous ${previous ? shortSha(previous.sha) : "none"})`);
   atomicSymlink(releaseDir, currentPath);
+  syncWrapperScripts({ runtimeDir, releaseDir, log });
 
   const nextState = {
     ...state,
@@ -586,6 +611,7 @@ export async function activateRelease({
   nextState.lastErrorAt = new Date().toISOString();
   if (previous?.path && fs.existsSync(previous.path)) {
     atomicSymlink(previous.path, currentPath);
+    syncWrapperScripts({ runtimeDir, releaseDir: previous.path, log });
     nextState.activeSha = previous.sha;
     nextState.activePath = previous.path;
     nextState.previousSha = priorPreviousSha;
