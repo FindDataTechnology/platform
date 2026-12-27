@@ -54,8 +54,8 @@
 #
 # 首版落库 version 1；对解析字段的实质修订按版本纪律抬 version + 追加 history。
 schema: product-blueprint/v1
-version: 4
-updated: 2026-12-16
+version: 5
+updated: 2026-12-27
 
 vision: >-
   投研团队一句话问到带来源标识与最新日期的真实数据行，按系列订阅告警，看板与取数同口径；
@@ -261,6 +261,8 @@ user_stories:
     status: ready
     roles: [r-inv-analyst]
     domains: [investment-research]
+    links:
+      changes: [investment-research-story-evidence]
     acceptance:
       - id: acc-inv-first-1
         given: 尚未登录（evidence.public_ok=false、click_ok=false，匿名不可达，web/public/domains.json:1367-1374，checked_at 2026-12-06）；演示入口为 workspace 登录链接（:1315-1319）
@@ -290,6 +292,12 @@ user_stories:
         then: 目标行为——被拒绝并明确提示「写入需要单独授权」；今天只有 faq 散文声明（:1254-1255），无带日期的拒绝回执（错误码 + 响应文本），拿到回执前本场景不可判过
 
 history:
+  - version: 5
+    date: 2026-12-27
+    note: >-
+      us-inv-demo-first-run 挂 story-evidence change：domains.json 首跑载荷结构断言 + 三示例系列四字段
+      逐项比对（负例自证）；登录链接（demo.entry.url / faces[workspace].url）预填 prompt 由 quickstart
+      对齐 demo.prompt。status 保持 ready，verified 由 Tide 证据链判定。
   - version: 4
     date: 2026-12-16
     note: >-

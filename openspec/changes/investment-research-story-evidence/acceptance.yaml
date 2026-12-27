@@ -1,0 +1,12 @@
+# investment-research 首跑故事场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-inv-demo-first-run
+    scenario: acc-inv-first-1
+    kind: command-succeeds
+    target: node scripts/test-investment-research-stories.mjs --story us-inv-demo-first-run --scenario acc-inv-first-1
+    expect: "pass"
+  - story: us-inv-demo-first-run
+    scenario: acc-inv-first-2
+    kind: command-succeeds
+    target: node scripts/test-investment-research-stories.mjs --story us-inv-demo-first-run --scenario acc-inv-first-2
+    expect: "pass"
