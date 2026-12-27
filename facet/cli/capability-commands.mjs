@@ -270,11 +270,15 @@ function cmdCatalog({ flags, positional, deps }) {
   const { atoms, skipped, packCount } = catalogFromPacksDir(packsDir);
   const packFilter = typeof flags.pack === "string" ? flags.pack.trim() : null;
   const rows = packFilter ? atoms.filter((a) => a.pack === packFilter) : atoms;
+  const declared = rows.filter((a) => a.origin === "declared").length;
+  const derived = rows.filter((a) => a.origin === "derived").length;
   const out = {
     ok: true,
     packsDir,
     packs: packCount,
     count: rows.length,
+    declared,
+    derived,
     atoms: rows.map((a) => ({
       id: a.id,
       pack: a.pack,
@@ -283,9 +287,14 @@ function cmdCatalog({ flags, positional, deps }) {
       summary: a.summary,
       cost: a.cost ?? null,
       origin: a.origin,
+      ...(a.costSource ? { costSource: a.costSource } : {}),
+      ...(a.provides?.length ? { provides: a.provides } : {}),
+      ...(a.triggers?.length ? { triggers: a.triggers } : {}),
       ...(a.roles?.length ? { roles: a.roles } : {}),
       ...(a.permissions?.length ? { permissions: a.permissions } : {}),
       ...(a.requires?.length ? { requires: a.requires } : {}),
+      ...(a.verifiers?.length ? { verifiers: a.verifiers } : {}),
+      ...(a.ledgerId ? { ledgerId: a.ledgerId } : {}),
     })),
     skipped,
   };
