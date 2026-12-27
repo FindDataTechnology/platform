@@ -474,6 +474,33 @@ CREATE TABLE IF NOT EXISTS main.marketing_events (
   created_at TEXT DEFAULT CURRENT_TIMESTAMP,
   order_ref TEXT
 );
+CREATE TABLE IF NOT EXISTS main.marketing_campaigns (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS main.marketing_leads (
+  id TEXT PRIMARY KEY,
+  name TEXT,
+  signal_ref TEXT,
+  source TEXT,
+  status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'following_up', 'closed')),
+  campaign_id TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  status_updated_at TEXT
+);
+CREATE TABLE IF NOT EXISTS main.marketing_lead_campaign_links (
+  link_id TEXT PRIMARY KEY,
+  lead_id TEXT NOT NULL,
+  campaign_id TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  assigned_at TEXT NOT NULL,
+  unassigned_at TEXT,
+  moved_from_campaign_id TEXT,
+  moved_to_campaign_id TEXT,
+  reason TEXT
+);
 CREATE TABLE IF NOT EXISTS main.notifications (
   id TEXT PRIMARY KEY,
   broadcast_id TEXT,
@@ -1690,6 +1717,10 @@ CREATE INDEX IF NOT EXISTS idx_knowledge_search_events_at ON main.knowledge_sear
 CREATE INDEX IF NOT EXISTS idx_local_fleet_deployments_pack ON main.local_fleet_deployments(pack_id);
 CREATE INDEX IF NOT EXISTS idx_marketing_events_at ON main.marketing_events(at_ms);
 CREATE INDEX IF NOT EXISTS idx_marketing_events_name ON main.marketing_events(name);
+CREATE INDEX IF NOT EXISTS idx_marketing_leads_campaign ON main.marketing_leads(campaign_id);
+CREATE INDEX IF NOT EXISTS idx_marketing_leads_status ON main.marketing_leads(status);
+CREATE INDEX IF NOT EXISTS idx_marketing_lead_links_lead ON main.marketing_lead_campaign_links(lead_id, seq);
+CREATE INDEX IF NOT EXISTS idx_marketing_lead_links_campaign ON main.marketing_lead_campaign_links(campaign_id, assigned_at);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_notif_broadcast_recipient ON main.notifications (broadcast_id, recipient_id) WHERE broadcast_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_notif_recipient ON main.notifications (recipient_kind, recipient_id, state);
 CREATE INDEX IF NOT EXISTS idx_outbound_audience ON main.outbound_ledger (audience, created_at);
