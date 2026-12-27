@@ -51,9 +51,10 @@
 1. **真微信客户端**。CI 里没有微信：`miniprogram-ci` 能构建/上传，不能运行。
    产物闸能证明「两页发出去了、有人能导航到它们」，但「在微信的抽屉里点进去，
    标题是不是房间名」只有真微信能答。
-2. **iOS 运行时**。`app-e2e.yml` 的 `ios-nightly` 是 macOS runner，10× 计费，
-   与 2026-10 那次私仓额度事故同源，所以维持手动。要把它纳入验收＝一次明确的
-   额度决策，不是顺手加一行。
+2. **iOS 运行时**。`app-e2e.yml` 的 `ios-nightly` 仍是 `workflow_dispatch` 手动档，
+   但已回到公开镜像的 arm64 `macos-latest`（2026-12-27 run 52151804822 全绿）。
+   arm64 池容量紧张时可能排队较久，必要时回退 `macos-26-intel`（workflow 注释有
+   说明）。
 3. **语音的听感与转写正确性**。机器能验「分片全成功、归并有序、音频零留存、
    文本只进草稿」；不能验「转出来的字对不对」。这一段没有独立参考稿，拿 ASR
    自己的输出当基准＝自己判自己的卷（同一模型的同一偏差会被判绿）。要做成机检
@@ -86,3 +87,22 @@ gh workflow run app-e2e.yml
 seq 12..31；`stream?after=61&wait=0` → 空增量、游标不动），但 Maestro 本身只在
 模拟器上跑得起来，所以这一条在第一次 dispatch 绿之前，只能算「已接好、未跑过」
 ——不要写成「已通过」。
+
+## 4. 视觉证据留存（成功路径也上传）
+
+`app-e2e.yml` 的 Android / iOS `capture` 流程使用 Maestro 的 `takeScreenshot` /
+`startRecording` / `stopRecording`，并把每次运行的原始材料写入 artifact（`if: always()`，
+保留 30 天）：Android 为 `android-e2e-evidence`，iOS 为 `ios-e2e-evidence`（路径
+`ios-art/evidence/` 与 `/tmp/app-capture/evidence/`）。
+
+- 稳态截图 checkpoint id：`01-capture-entry`、`02-recording`、
+  `03-paused-live-caption`、`04-resumed`、`05-ai-minutes`、
+  `06-topic-selected`、`07-topic-room`；位于 `capture/takeScreenshot/*.png`。
+- 过程录屏：`capture/startRecording/capture-walkthrough.mp4`（`startRecording`
+  标了 `optional: true`，视频引擎异常不会把功能门禁拖红）。
+- Maestro 自己的 `manifest.json` / `commands.json` / 日志也在同一 bundle 内；
+  `evidence/index.json` 由 `e2e/mobile-evidence-index.mjs` 生成，记录 run id、
+  commit、checkpoint、文件字节数与 sha256，供后续把 checkpoint 映射到蓝图故事
+  并对比两次 CI 之间交互证据的变化。
+- 证据性质是 **mixed**：App、server.js、真实 local-zhiyu 内核和 PG 是本地的，
+  ASR / AI 纪要上游是 `e2e/capture-upstream-mock.mjs` 的 stub，引用时必须注明。

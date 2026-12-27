@@ -64,6 +64,19 @@ appId: com.finddata.platform
     visible:
       id: 'capture-entry'
     timeout: 30000
+# Evidence checkpoints: every key interaction leaves a named still under the
+# Maestro artifact bundle (takeScreenshot/) so CI runs are reviewable raw
+# material for the verification/blueprint evidence layer. Names are stable
+# checkpoint ids — the CI evidence index and later blueprint mappings key on
+# them. startRecording/stopRecording adds the walkthrough video; optional so a
+# video-engine hiccup never turns a functionally green lane red.
+- takeScreenshot:
+    path: 01-capture-entry
+    label: Capture entry is visible on the Chat/Work surface
+- startRecording:
+    path: capture-walkthrough
+    label: Record the capture interaction from entry to topic room
+    optional: true
 - tapOn:
     id: 'capture-entry'
 # capture-entry starts the take directly (onEntryPress → startRecording); the
@@ -72,6 +85,9 @@ appId: com.finddata.platform
     visible:
       id: 'capture-timer'
     timeout: 30000
+- takeScreenshot:
+    path: 02-recording
+    label: Recording is active with the capture timer
 
 # ── pause cuts the first slice; its ASR text becomes a live caption ─────────
 - tapOn:
@@ -80,6 +96,9 @@ appId: com.finddata.platform
     visible:
       text: '.*付款周期改为三十天.*'
     timeout: 30000
+- takeScreenshot:
+    path: 03-paused-live-caption
+    label: Paused take shows the live transcript caption
 
 # ── resume, then stop: finish + AI minutes over the same capture ────────────
 - tapOn:
@@ -88,12 +107,18 @@ appId: com.finddata.platform
     visible:
       id: 'capture-timer'
     timeout: 10000
+- takeScreenshot:
+    path: 04-resumed
+    label: Recording resumed
 - tapOn:
     id: 'capture-stop'
 - extendedWaitUntil:
     visible:
       text: '.*合同付款周期评审.*'
     timeout: 45000
+- takeScreenshot:
+    path: 05-ai-minutes
+    label: AI minutes title is shown after stop
 - scrollUntilVisible:
     element:
       id: 'capture-open-picker'
@@ -121,6 +146,9 @@ appId: com.finddata.platform
     visible:
       text: '送入.*合同付款周期评审.*|Send to.*合同付款周期评审.*'
     timeout: 20000
+- takeScreenshot:
+    path: 06-topic-selected
+    label: New topic created and selected for delivery
 - tapOn:
     id: 'capture-send-topic'
 - scrollUntilVisible:
@@ -138,3 +166,7 @@ appId: com.finddata.platform
     visible:
       text: '.*合同付款周期评审.*'
     timeout: 30000
+- takeScreenshot:
+    path: 07-topic-room
+    label: Delivered topic opened in the Zhiyu room
+- stopRecording
