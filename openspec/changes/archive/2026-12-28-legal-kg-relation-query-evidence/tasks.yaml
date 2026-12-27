@@ -13,7 +13,7 @@ tasks:
       - openspec/changes/legal-kg-relation-query-evidence/proposal.md
       - openspec/changes/legal-kg-relation-query-evidence/tasks.yaml
       - openspec/changes/legal-kg-relation-query-evidence/specs/legal-kg-relation-query-evidence/spec.md
-      - openspec/changes/legal-kg-relation-query-evidence/evidence/fd-text-core-mcp-2026-12-27.json
+      - openspec/changes/legal-kg-relation-query-evidence/evidence/fd-text-core-mcp-2026-12-28.json
     acceptance:
       - id: links-and-decl
         kind: command-succeeds

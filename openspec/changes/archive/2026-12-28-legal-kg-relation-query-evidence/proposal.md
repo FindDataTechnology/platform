@@ -22,7 +22,7 @@ stories:
 
 ## What Changes
 
-1. `openspec/changes/legal-kg-relation-query-evidence/evidence/fd-text-core-mcp-2026-12-27.json`：2026-12-27 从 fd-prod 的 fd-text-core pod（镜像 sha-de5be63，服务 fd-text-core 4.2.11）经本机 streamable HTTP MCP（127.0.0.1:8000/mcp）只读实测抓取的 `tools/list`（26 工具）与 17 条 `tools/call` 原始回执（凭证不入回执）；另含注册垂域图缺失分支（NOT_FOUND + missing_graph）在部署镜像内进程经 fastmcp Client + 注入 fake backend（graph_exists=false，只读、零图写入）抓取的错误载荷契约探针。
+1. `openspec/changes/legal-kg-relation-query-evidence/evidence/fd-text-core-mcp-2026-12-28.json`：从 fd-prod 的 fd-text-core pod（镜像 sha-de5be63，服务 fd-text-core 4.2.11）经 streamable HTTP MCP（127.0.0.1:8000/mcp）只读实测抓取的 `tools/list`（26 工具）与 17 条 `tools/call` 原始回执（凭证不入回执）；另含注册垂域图缺失分支（NOT_FOUND + missing_graph）在部署镜像内进程经 fastmcp Client + 注入 fake backend（graph_exists=false，只读、零图写入）抓取的错误载荷契约探针。2026-12-27 的原抓取回执未随 pkt-022 合入入库（change 里只有声明没有文件），2026-12-28 收尾归档时从同镜像线上 pod 只读重抓并冻结为本回执（回执 `capture.note` 如实标注）。
 2. `scripts/test-legal-kg-relation-stories.mjs`：`us-ont-kg-relation-query` 的 3 条场景判据（关系方向与语义词表、provenance 三元组 + 时效标注契约、as_of 过滤未生效/已失效边、查无此实体空列表、limit<=0/非法 as_of 的 KG_INPUT_INVALID、tools/list 六件 KG 工具、图缺失 NOT_FOUND + missing_graph），每条内置负例自证，并与两份 domains.json 与 market-catalog.json 的声明面互证。
 3. `acceptance.yaml`：3 条 dotted 场景声明（`us-ont-kg-relation-query.acc-ont-relq-1/2/3`），target 指向真实探针命令。
 4. 蓝图 `product-blueprints/data-ontology.yaml` 的 ready 故事 `us-ont-kg-relation-query` 双侧登记（`links.changes` 挂本 change，版本 11→12；`status` 保持 ready，不手改 verified）。
@@ -35,6 +35,6 @@ stories:
 
 ## 证据边界
 
-- 不重实现 fd-text-core、不修改任何图数据：行为证据是 2026-12-27 从线上 fd-prod pod 只读实测抓取的原始回执（已有请求参数与响应原文，冻结入库供离线复跑断言）。
+- 不重实现 fd-text-core、不修改任何图数据：行为证据是从线上 fd-prod pod 只读实测抓取的原始回执（已有请求参数与响应原文，冻结入库供离线复跑断言；2026-12-27 原抓取回执未随 pkt-022 入库，本回执为 2026-12-28 从同镜像 pod 只读重抓，`capture.note` 已注明）。
 - 图缺失分支（`missing_graph`）在当前 fd-prod 的 legal_v2 / gov_v3 两张图都已建图，无法在不改数据的前提下经线上路径触发；该分支由部署镜像内进程（同镜像 `fd_text_core`）经 fastmcp Client 注入 `graph_exists=false` 的 fake backend 抓取真实错误载荷，探针元数据如实标注该抓取方式。
 - 本仓判据不联网、不接触生产凭据；缺字段、方向反了、语义不命中或空集冒充成功均具名报红（负例自证）。
