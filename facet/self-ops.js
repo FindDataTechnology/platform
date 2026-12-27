@@ -120,7 +120,7 @@ const STATS_SQL = `
     (SELECT count(*) FROM packs.packs WHERE visibility = 'public')::int AS public_packs,
     (SELECT count(*) FROM packs.pack_versions)::int AS versions,
     (SELECT count(*) FROM packs.pack_versions
-       WHERE published_at >= (extract(epoch FROM now()) * 1000 - 30 * 86400 * 1000))::int AS versions_30d,
+       WHERE published_at >= (extract(epoch FROM now()) * 1000 - 30::bigint * 86400 * 1000))::int AS versions_30d,
     (SELECT max(published_at)::bigint FROM packs.pack_versions) AS last_published_at,
     (SELECT count(*) FROM packs.subscriptions)::int AS subscriptions,
     (SELECT count(*) FROM packs.subscriptions WHERE unsubscribed_at IS NULL)::int AS subscriptions_active,
