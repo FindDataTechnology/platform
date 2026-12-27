@@ -1,5 +1,9 @@
 # Delta for wire-platform-panel-caliber
 
+## Purpose
+
+锁定 `us-wp-panel-caliber-visible`（看板每块面板自带取数时间，陈旧显式可见）故事的两条验收场景判据：刷新后被 kept 的面板保留原快照真实 `as_of` 并渲染陈旧徽章（无 `as_of` 快照显式说「取数时间未知」）（A1）；正常刷新拿到新数据的面板时间戳随新数据前进且不残留上一轮（A2），由真实运行兄弟仓 `fd-wire` 后端 pytest / 场景探针与前端 vitest 的判据支撑。
+
 ## ADDED Requirements
 
 ### Requirement: 刷新后被 kept 的面板显示陈旧徽章与真实取数时刻
