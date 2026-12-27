@@ -1,0 +1,34 @@
+# 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: investment-research-series-lookup-evidence
+    files:
+      - product-blueprints/investment-research.yaml
+      - scripts/test-investment-research-stories.mjs
+      - openspec/changes/investment-research-series-lookup-evidence/.openspec.yaml
+      - openspec/changes/investment-research-series-lookup-evidence/acceptance.yaml
+      - openspec/changes/investment-research-series-lookup-evidence/proposal.md
+      - openspec/changes/investment-research-series-lookup-evidence/tasks.yaml
+      - openspec/changes/investment-research-series-lookup-evidence/specs/investment-research-series-lookup-evidence/spec.md
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs investment-research-series-lookup-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: investment-research-series-lookup-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs investment-research-series-lookup-evidence
+      - id: probes-green
+        kind: command-succeeds
+        command: node scripts/test-investment-research-stories.mjs --story us-inv-series-lookup --scenario acc-inv-series-1 && node scripts/test-investment-research-stories.mjs --story us-inv-series-lookup --scenario acc-inv-series-2
+    cls: codeable

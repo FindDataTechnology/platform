@@ -54,7 +54,7 @@
 #
 # 首版落库 version 1；对解析字段的实质修订按版本纪律抬 version + 追加 history。
 schema: product-blueprint/v1
-version: 5
+version: 6
 updated: 2026-12-27
 
 vision: >-
@@ -113,6 +113,8 @@ user_stories:
     status: ready
     roles: [r-inv-analyst, r-agent-builder]
     domains: [investment-research]
+    links:
+      changes: [investment-research-series-lookup-evidence]
     acceptance:
       - id: acc-inv-series-1
         given: 已登录 workspace（登录入口 web/public/domains.json:1315-1319；evidence.public_ok=false 故匿名不可达 :1367-1374），agent 已接 fd-daas-mcp（market-catalog.json:121-130，configTemplate.url=.../fd-daas-mcp/mcp，Bearer token）
@@ -292,6 +294,12 @@ user_stories:
         then: 目标行为——被拒绝并明确提示「写入需要单独授权」；今天只有 faq 散文声明（:1254-1255），无带日期的拒绝回执（错误码 + 响应文本），拿到回执前本场景不可判过
 
 history:
+  - version: 6
+    date: 2026-12-27
+    note: >-
+      us-inv-series-lookup 挂 story-evidence change：domains.json 与 market-catalog.json 的
+      已登录 workspace 前置/fd-daas-mcp Bearer 配置/alerts_list_series 310 个系列双回执结构断言，
+      三示例系列行数与最新日期逐字段比对（负例自证）。status 保持 ready，verified 由 Tide 证据链判定。
   - version: 5
     date: 2026-12-27
     note: >-
