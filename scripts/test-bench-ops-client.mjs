@@ -787,3 +787,120 @@ test("the batch compare MCP tool answers with JSON and refuses bad ids before an
   assert.match(bad.content[0].text, /leftRunId must be a positive integer/);
   assert.equal(sent.length, 0, "invalid ids must not open a read");
 });
+
+// ── batch provenance (us-bench-batch-provenance) ──────────────────────────────
+//
+// acc-bench-pv-1 批次元信息含模型版本与提示词指纹；指纹相同 → 差异来自被测对象
+// acc-bench-pv-2 指纹不同 → 结果前置「口径已变」并要求显式确认，不静默出差异数
+
+function provenanceBatch(overrides = {}) {
+  return batchDetail({
+    model_version: "claude-sonnet-4-5-20250929",
+    prompt_fingerprint: "1".repeat(64),
+    ...overrides,
+  });
+}
+
+test("batch compare carries model_version + prompt_fingerprint and gates changed 口径 behind 「口径已变」", async () => {
+  const left = provenanceBatch({ id: 41 });
+  const right = provenanceBatch({
+    id: 42,
+    prompt_fingerprint: "2".repeat(64),
+    criteria_results: [
+      { criterion_id: "legal/clause-a::body-nonempty", title: "body-nonempty", verdict: "PASS" },
+      { criterion_id: "legal/clause-a::party-present", title: "party-present", verdict: "FAIL" },
+      { criterion_id: "legal/clause-b::body-nonempty", title: "body-nonempty", verdict: "FAIL" },
+      { criterion_id: "legal/clause-b::party-present", title: "party-present", verdict: "FAIL" },
+    ],
+  });
+  const { transport } = recorder((req) => {
+    if (req.url.endsWith("/verdicts/41")) return jsonResponse(200, { verdict: left });
+    if (req.url.endsWith("/verdicts/42")) return jsonResponse(200, { verdict: right });
+    throw new Error(`unexpected url ${req.url}`);
+  });
+
+  const unconfirmed = await compareVerdictBatches(41, 42, { env: ENV, transport });
+  assert.equal(unconfirmed.warning, "口径已变");
+  assert.equal(unconfirmed.requires_confirmation, true);
+  assert.equal(unconfirmed.provenance_confirmed, false);
+  assert.equal(unconfirmed.provenance.status, "changed");
+  assert.equal(unconfirmed.provenance.difference_source, "provenance");
+  assert.deepEqual(unconfirmed.provenance.changed_fields, ["prompt_fingerprint"]);
+  assert.equal(unconfirmed.batches.left.provenance.model_version, "claude-sonnet-4-5-20250929");
+  assert.equal(unconfirmed.batches.left.provenance.prompt_fingerprint, "1".repeat(64));
+  assert.equal(unconfirmed.batches.right.provenance.prompt_fingerprint, "2".repeat(64));
+  assert.equal(unconfirmed.unit_changes, null);
+  assert.equal(unconfirmed.score_distribution.delta, null);
+  assert.ok(unconfirmed.score_distribution.buckets.every((b) => b.delta === null));
+  assert.equal(unconfirmed.withheld.confirm_with, "confirm_provenance_change");
+
+  const confirmed = await compareVerdictBatches(41, 42, {
+    env: ENV,
+    transport,
+    confirmProvenanceChange: true,
+  });
+  assert.equal(confirmed.warning, "口径已变");
+  assert.equal(confirmed.requires_confirmation, false);
+  assert.equal(confirmed.provenance_confirmed, true);
+  assert.equal(confirmed.unit_changes.length, 2);
+  assert.ok(confirmed.score_distribution.delta);
+});
+
+test("batch compare with matching provenance attributes differences to the evaluated subject", async () => {
+  const left = provenanceBatch({ id: 41 });
+  const right = provenanceBatch({
+    id: 42,
+    criteria_results: [
+      { criterion_id: "legal/clause-a::body-nonempty", title: "body-nonempty", verdict: "PASS" },
+      { criterion_id: "legal/clause-a::party-present", title: "party-present", verdict: "FAIL" },
+      { criterion_id: "legal/clause-b::body-nonempty", title: "body-nonempty", verdict: "PASS" },
+      { criterion_id: "legal/clause-b::party-present", title: "party-present", verdict: "PASS" },
+    ],
+  });
+  const { transport } = recorder((req) => {
+    if (req.url.endsWith("/verdicts/41")) return jsonResponse(200, { verdict: left });
+    if (req.url.endsWith("/verdicts/42")) return jsonResponse(200, { verdict: right });
+    throw new Error(`unexpected url ${req.url}`);
+  });
+
+  const out = await compareVerdictBatches(41, 42, { env: ENV, transport });
+  assert.equal(out.warning, null);
+  assert.equal(out.comparable, true);
+  assert.equal(out.provenance.status, "same");
+  assert.equal(out.provenance.same, true);
+  assert.equal(out.provenance.difference_source, "subject");
+  assert.equal(out.requires_confirmation, false);
+  assert.equal(out.unit_changes.length, 2);
+});
+
+test("bench_batch_compare MCP tool requires confirm_provenance_change to release 口径已变 deltas", async () => {
+  const left = provenanceBatch({ id: 41 });
+  const right = provenanceBatch({ id: 42, prompt_fingerprint: "2".repeat(64) });
+  const { transport } = recorder((req) => {
+    if (req.url.endsWith("/verdicts/41")) return jsonResponse(200, { verdict: left });
+    if (req.url.endsWith("/verdicts/42")) return jsonResponse(200, { verdict: right });
+    throw new Error(`unexpected url ${req.url}`);
+  });
+
+  const gated = await toolBatchCompare(
+    { left_run_id: 41, right_run_id: 42 },
+    { env: ENV, transport },
+  );
+  assert.equal(gated.isError, undefined);
+  const gatedBody = JSON.parse(gated.content[0].text);
+  assert.equal(gatedBody.warning, "口径已变");
+  assert.equal(gatedBody.requires_confirmation, true);
+  assert.equal(gatedBody.unit_changes, null);
+  assert.equal(gatedBody.score_distribution.delta, null);
+
+  const confirmed = await toolBatchCompare(
+    { left_run_id: 41, right_run_id: 42, confirm_provenance_change: true },
+    { env: ENV, transport },
+  );
+  assert.equal(confirmed.isError, undefined);
+  const confirmedBody = JSON.parse(confirmed.content[0].text);
+  assert.equal(confirmedBody.warning, "口径已变");
+  assert.equal(confirmedBody.requires_confirmation, false);
+  assert.equal(confirmedBody.provenance_confirmed, true);
+  assert.equal(confirmedBody.unit_changes.length, 2);
+});
