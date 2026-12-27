@@ -147,6 +147,40 @@ test("facet spec CLI: contract, capability, memory writeback/context/health/eval
     assert.equal(evalRes.eval.checked, 2);
     assert.ok(evalRes.eval.recalledMemoryIds.includes(wb.entry.entryId));
 
+    // 5b. Bitemporal as-of CLI: corrected writeback supersedes the old entry;
+    // default recall returns current only, --as-of returns the old version marked 已失效.
+    const revisedFile = path.join(tmp, "candidate-revised.json");
+    fs.writeFileSync(
+      revisedFile,
+      JSON.stringify({
+        tenantId,
+        projectId,
+        scope,
+        kind: "decision",
+        subject: "cli-memory-address",
+        title: "CLI 冒烟结论（修订）",
+        body: "更正后的现行结论：周发布。",
+        confidence: 0.95,
+        evidenceRefs: ["test/harness-spec-cli.test.mjs"],
+        tags: ["multi-harness"],
+        source: { harness: "doubao-acp", role: "operator", taskId: `cli-smoke-${stamp}` },
+      }),
+    );
+    const wb2 = runSpec(["memory", "writeback", "--file", revisedFile]);
+    assert.notEqual(wb2.entry.entryId, wb.entry.entryId);
+    assert.deepEqual(wb2.entry.supersedes, [wb.entry.entryId]);
+    const currentCtx = runSpec([...ctxArgs, "--harness", "doubao-acp", "--format", "json"]);
+    assert.deepEqual(currentCtx.pack.citations.map((c) => c.entryId), [wb2.entry.entryId]);
+    const histCtx = runSpec([...ctxArgs, "--harness", "doubao-acp", "--as-of", String(wb.entry.createdAt), "--format", "json"]);
+    assert.deepEqual(histCtx.pack.citations.map((c) => c.entryId), [wb.entry.entryId]);
+    assert.equal(histCtx.pack.citations[0].stale, true);
+    assert.equal(histCtx.pack.citations[0].validity, "superseded");
+    assert.equal(histCtx.pack.citations[0].supersededBy, wb2.entry.entryId);
+    assert.match(histCtx.pack.sections[0].staleNote, /已失效/);
+    const histEntries = runSpec(["memory", "entries", "--tenant", tenantId, "--project", projectId, "--scope", scope, "--as-of", String(wb.entry.createdAt)]);
+    assert.deepEqual(histEntries.entries.map((e) => e.entryId), [wb.entry.entryId]);
+    assert.equal(histEntries.entries[0].stale, true);
+
     // 6. Structured interaction → persistence → ack; decision requires evidence.
     const interactionFile = path.join(tmp, "interaction.json");
     fs.writeFileSync(
