@@ -349,7 +349,9 @@ export async function main(argv = process.argv.slice(2)) {
     console.error(`tide pair-repair: 台账模块不可用（${e?.message ?? e}）——先 npm install（better-sqlite3）`);
     return 1;
   }
-  ledger.configureWaveLedgerDb(dbPath);
+  // Explicit CLI `--db <path>` must beat an inherited TIDE_DB / TIDE_PG_* pair
+  // (build smoke sets both to a throwaway sqlite file, same as tide.mjs).
+  ledger.configureWaveLedgerDb(dbPath, { explicit: has(argv, "db") });
 
   const changeId = statusOnly ? argv[0] : argv[0];
   const waveId = arg(argv, "wave", null);
