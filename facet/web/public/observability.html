@@ -260,6 +260,15 @@
     <div class="cards" id="batchCards"></div>
     <div id="batchTrend"></div>
   </section>
+  <section id="unified-observation">
+    <h2>统一观测 · bench_obs <span class="pill">来源 <b id="obs-source">—</b></span>
+      <span class="pill">窗口 <b id="obs-range">—</b></span>
+      <span class="pill">快照数 <b id="obs-count">—</b></span></h2>
+    <div class="sub">来源 <code>GET /api/tide/observation?days=7</code>（知验台 <code>/api/v1/obs/*</code> 同源读面：catalog 定义驱动、只读完整自然日、无分母显示 — 而非 0；上游不可用或契约不符时 fail-closed 显示 gap）</div>
+    <div class="cards" id="obsCards"></div>
+    <div id="obsTable"></div>
+    <div class="err" id="obserr"></div>
+  </section>
   <section>
     <h2>能力装配自迭代闭环（L4） <span class="pill">带快照卡 <b id="cap-snaps">—</b></span>
       <span class="pill">带快照执行 <b id="cap-execs">—</b></span>
@@ -577,6 +586,63 @@ async function refreshRetro() {
       (rows ? `<table><thead><tr><th>日桶</th><th>收尾总数</th><th>收尾 ok 率</th><th>一次通过率</th><th>返工率</th><th>代码级 gate 通过率</th><th>审核通过率</th></tr></thead><tbody>${rows}</tbody></table>` : `<div class="err">暂无日桶快照（${r.empty || "等待 tide-retro 首次采集"}）</div>`);
     $("retroerr").textContent = "";
   } catch (e) { $("retroerr").textContent = "读取 /api/tide/retro 失败：" + e; }
+}
+const OBS_METRICS = [
+  { id: "tide.done_cards", label: "完成卡", unit: "张", digits: 0 },
+  { id: "tide.sessions", label: "会话数", unit: "个", digits: 0 },
+  { id: "tide.sessions_per_done_card", label: "会话/完成卡", unit: "", digits: 1 },
+  { id: "retro.gate_total", label: "Gate 判定", unit: "次", digits: 0 },
+  { id: "retro.gate_pass", label: "Gate 通过", unit: "次", digits: 0 },
+  { id: "retro.gate_pass_code", label: "代码级 gate 通过", unit: "%", digits: 1 },
+  { id: "tide.stale_reap", label: "stale 回收会话", unit: "个", digits: 0 },
+  { id: "tide.eval.slot_hours_per_card_attributed", label: "单卡归因槽时", unit: "槽时", digits: 2 },
+  { id: "tide.eval.slot_hours_per_card_attributed_effective", label: "归因剔 stale 槽时", unit: "槽时", digits: 2 },
+];
+function obsFmt(v, digits) {
+  if (v == null) return "—";
+  const n = Number(v);
+  return Number.isFinite(n) ? (digits ? n.toFixed(digits) : String(Math.round(n))) : "—";
+}
+async function refreshObservation() {
+  try {
+    const r = await fetch("api/tide/observation?days=7", { cache: "no-store" }).then((x) => x.json());
+    const digest = Array.isArray(r.catalog_digests) && r.catalog_digests[0] ? r.catalog_digests[0].slice(0, 12) : "—";
+    $("obs-source").textContent = r.available ? "bench_obs · " + digest : "unavailable";
+    $("obs-range").textContent = r.range ? `${r.range.from}..${r.range.to}` : "—";
+    $("obs-count").textContent = r.available ? String(r.snapshot_count ?? 0) : "—";
+    if (!r.available || !r.ok) {
+      const gap = (r.gaps || [])[0];
+      const detail = gap ? `${gap.code}: ${gap.detail || ""}` : ((r.quality && r.quality.gaps && r.quality.gaps[0] && r.quality.gaps[0].detail) || "观察读面不可用");
+      $("obsCards").innerHTML = "";
+      $("obsTable").innerHTML = `<div class="empty">统一观测不可用（${esc(detail)}）</div>`;
+      $("obserr").textContent = "bench_obs 读面降级：" + detail;
+      return;
+    }
+    const days = r.days || [];
+    const latest = days[days.length - 1] || { values: {} };
+    $("obsCards").innerHTML = OBS_METRICS.map((m) => {
+      const v = latest.values ? latest.values[m.id] : null;
+      return card(m.label, obsFmt(v, m.digits), m.unit);
+    }).join("");
+    const head = OBS_METRICS.map((m) => `<th>${esc(m.label)}</th>`).join("");
+    const rows = days.map((d) => {
+      const cells = OBS_METRICS.map((m) => {
+        const q = d.quality ? d.quality[m.id] : null;
+        const v = d.values ? d.values[m.id] : null;
+        return `<td>${q === "no_denominator" ? "—" : obsFmt(v, m.digits)}</td>`;
+      }).join("");
+      return `<tr><td>${esc(d.bucket)}</td>${cells}</tr>`;
+    }).join("");
+    $("obsTable").innerHTML = days.length
+      ? `<table><thead><tr><th>日期</th>${head}</tr></thead><tbody>${rows}</tbody></table>`
+      : `<div class="empty">暂无完整自然日快照</div>`;
+    $("obserr").textContent = "";
+  } catch (e) {
+    $("obs-source").textContent = "unavailable";
+    $("obsCards").innerHTML = "";
+    $("obsTable").innerHTML = `<div class="empty">读取 /api/tide/observation 失败：${esc(String(e && e.message ? e.message : e))}</div>`;
+    $("obserr").textContent = "读取 /api/tide/observation 失败：" + (e && e.message ? e.message : e);
+  }
 }
 const BATCH_SERIES = [
   { key: "intra_change_concurrency", label: "批内并行度", unit: "×", digits: 2 },
@@ -1551,7 +1617,7 @@ async function refreshHarnessLayer() {
     errEl.textContent = "读取 /api/harness/overview 失败：" + (e && e.message ? e.message : e);
   }
 }
-async function refreshAll() { await Promise.all([refreshSlots(), refreshL1(), refreshRetro(), refreshEval(), refreshCapability(), refreshGoals(), refreshNarratives(), refreshCollabMetrics(), refreshBddCoverage(), refreshHarnessLayer()]); $("meta").textContent = "最近刷新 " + new Date().toLocaleTimeString() + " · 工位 5s / 运行时 15s / 收尾 30s / 评测 60s / 能力闭环 60s / Goal Loop 60s / 叙事 60s / 长期协作指标 60s / BDD 验收 60s / Harness 层 60s"; }
+async function refreshAll() { await Promise.all([refreshSlots(), refreshL1(), refreshRetro(), refreshEval(), refreshCapability(), refreshGoals(), refreshNarratives(), refreshCollabMetrics(), refreshBddCoverage(), refreshHarnessLayer(), refreshObservation()]); $("meta").textContent = "最近刷新 " + new Date().toLocaleTimeString() + " · 工位 5s / 运行时 15s / 收尾 30s / 评测 60s / 能力闭环 60s / Goal Loop 60s / 叙事 60s / 长期协作指标 60s / BDD 验收 60s / Harness 层 60s / 统一观测 60s"; }
 
 // ── 观测助手：只读对话，SSE 流式 ──
 let chatOpen = false;
@@ -1608,6 +1674,7 @@ setInterval(refreshSlots, 5000);
 setInterval(refreshL1, 15000);
 setInterval(refreshRetro, 30000);
 setInterval(refreshEval, 60000);
+setInterval(refreshObservation, 60000);
 setInterval(refreshCapability, 60000);
 setInterval(refreshGoals, 60000);
 setInterval(refreshCollabMetrics, 60000);

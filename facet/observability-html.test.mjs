@@ -193,3 +193,18 @@ test("observability.html has the Spec-Driven Harness layer panel wired to /api/h
   assert.match(HTML, /跨 harness/);
   assert.match(HTML, /记忆血缘与溯源审计/);
 });
+
+test("observability.html has the unified bench_obs observation panel wired to /api/tide/observation with fail-closed gaps", () => {
+  assert.match(HTML, /<section id="unified-observation">/);
+  assert.match(HTML, /<h2>统一观测 · bench_obs /);
+  for (const id of ["obs-source", "obs-range", "obs-count", "obsCards", "obsTable", "obserr"]) {
+    assert.ok(HTML.includes(`id="${id}"`), `missing #${id}`);
+  }
+  assert.match(HTML, /fetch\("api\/tide\/observation\?days=7", \{ cache: "no-store" \}\)/);
+  assert.match(HTML, /async function refreshObservation\(\)/);
+  assert.match(HTML, /refreshHarnessLayer\(\), refreshObservation\(\)/);
+  assert.match(HTML, /setInterval\(refreshObservation, 60000\)/);
+  assert.match(HTML, /读取 \/api\/tide\/observation 失败：/);
+  assert.match(HTML, /no_denominator/);
+  assert.match(HTML, /tide\.eval\.slot_hours_per_card_attributed_effective/);
+});
