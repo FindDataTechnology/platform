@@ -484,11 +484,13 @@ jobs:
     # separate pool; macos-26-intel carries the same Xcode 26.6 default as
     # macos-latest, so the simulator build recipe is unchanged. Revisit once
     # GitHub adds Mac capacity (staff estimate: Jan-Feb 2027).
-    # Intel is slower than arm64: measured 2026-12-26, prebuild+pods+Xcode took
-    # 46m (21:51→21:37 build succeeded), simulator boot/install 7m, leaving no
-    # room in the old 60m budget. 100m covers the ~65m lane with headroom.
+    # Intel is slower than arm64: measured 2026-12-26/27, prebuild+pods+Xcode
+    # took 46-82m (second run 00:46→02:08 build succeeded), simulator boot
+    # 7-10m after it. To make the lane finish: build only the host arch
+    # (ONLY_ACTIVE_ARCH=YES halves simulator slices), boot the simulator
+    # before Xcode so boot overlaps the build, and keep a 120m outer budget.
     runs-on: macos-26-intel
-    timeout-minutes: 100
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -530,6 +532,14 @@ jobs:
       - name: Build + run flows on the simulator
         run: |
           set -e
+          # Runner images roll Xcode/iOS runtimes forward; a hard-coded
+          # "iPhone 16" died with "Invalid device or device pair / No devices
+          # are booted" on macos-latest (2026-12-25). Pick any available
+          # iPhone simulator explicitly, and boot it BEFORE the build so the
+          # 7-10m boot overlaps with Xcode instead of running after it.
+          DEVICE_UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; devs=[d for g in json.load(sys.stdin)["devices"].values() for d in g]; ip=[d for d in devs if d.get("isAvailable", True) and d.get("name","").startswith("iPhone")]; print(sorted(ip, key=lambda d: d["name"])[0]["udid"])')
+          echo "simulator device: $DEVICE_UDID"
+          xcrun simctl boot "$DEVICE_UDID" || true
           # Build the app for the simulator (the app-build.yml recipe, proven
           # green): prebuild in app/, pod install, unsigned Release build.
           (cd app && npx expo prebuild --platform ios --no-install)
@@ -541,6 +551,7 @@ jobs:
             EXPO_PUBLIC_E2E_PAIRING_SERVER=http://127.0.0.1:9411 \
             xcodebuild -workspace "$SCHEME.xcworkspace" -scheme "$SCHEME" \
               -configuration Release -sdk iphonesimulator -derivedDataPath build \
+              ONLY_ACTIVE_ARCH=YES \
               CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
               build | tail -20)
           APP=$(find app/ios/build/Build/Products/Release-iphonesimulator -maxdepth 1 -name "*.app" | head -1)
@@ -557,13 +568,6 @@ jobs:
           # rn-secure.ts uses AsyncStorage for the device identity only when
           # EXPO_PUBLIC_E2E_INSECURE_KEYSTORE=1, which is inlined at bundle
           # time. Device/production builds keep SecureStore (Keychain/Keystore).
-          # Runner images roll Xcode/iOS runtimes forward; a hard-coded
-          # "iPhone 16" died with "Invalid device or device pair / No devices
-          # are booted" on macos-latest (2026-12-25). Pick any available
-          # iPhone simulator and target it explicitly instead of "booted".
-          DEVICE_UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; devs=[d for g in json.load(sys.stdin)["devices"].values() for d in g]; ip=[d for d in devs if d.get("isAvailable", True) and d.get("name","").startswith("iPhone")]; print(sorted(ip, key=lambda d: d["name"])[0]["udid"])')
-          echo "simulator device: $DEVICE_UDID"
-          xcrun simctl boot "$DEVICE_UDID" || true
           xcrun simctl bootstatus "$DEVICE_UDID" -b
           xcrun simctl install "$DEVICE_UDID" "$APP"
           echo "preflight launch:"
