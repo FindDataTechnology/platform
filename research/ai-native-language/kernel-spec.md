@@ -1,7 +1,8 @@
 # AI-native Language Kernel Specification (v1, research prototype)
 
 > 状态：研究原型规范（`research/ai-native-language/`，不上产、不部署）。
-> 对应故事：`us-ainl-compile-time-disambiguation`、`us-ainl-kernel-dialect-seam`。
+> 对应故事：`us-ainl-compile-time-disambiguation`、`us-ainl-kernel-dialect-seam`；
+> 人机同面（构造级 diff + 等价性裁定）见 `shared-surface.md`。
 
 ## 1. 目的与边界
 
@@ -111,3 +112,11 @@ node research/ai-native-language/diagnose.mjs --samples research/ai-native-langu
 ```
 
 校验未消歧/消歧样本并输出 `SAMPLES-OK`（失败退非零），以此证明检查器对真实法条会红、修正后会绿。
+
+## 6. 人机同面（构造级 diff 与裁定）
+
+人与 AI 读写同一份 `.ainl` 规格文本：AI 修订以构造级 diff（子句 + 字段构造
+`text/modality/bound/threshold/range/dialect`）呈现，人可逐构造 `accept` / `reject`，
+决定留痕并合回同一 `.ainl` 语法；真实法条与对应方言规格做等价性评审时，至少产生一条需裁定的
+差异并记录裁定（`equivalent` / `amend` / `escalate`），空报告判红。API、CLI 与样本见
+`shared-surface.md` 与 `samples/equivalence/`。
