@@ -26,6 +26,7 @@ function pickParams(raw = {}) {
     level: raw.level,
     validity: raw.validity ?? raw.status,
     preset: raw.preset ?? raw.caliber_preset,
+    caliber: raw.caliber,
   };
 }
 
