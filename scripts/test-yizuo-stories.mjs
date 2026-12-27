@@ -56,6 +56,24 @@ const runRoleScenario = (scenario, label) => {
   return `${label}（${scenario} 用例通过 ${m[1]} 条）`;
 };
 
+// us-yz-fleet-cadence-visible（团队值守节奏与最近回合一眼可查）：A1/A2 由
+// test/fleet-cadence-view.test.mjs 的真实路由 + 真实 sqlite + 真实 cron 物化跑出。
+const runFleetCadenceScenario = (scenario, label) => {
+  let out = "";
+  try {
+    out = execFileSync(
+      "node",
+      ["--test", `--test-name-pattern=^${scenario}:`, path.join(ROOT, "test/fleet-cadence-view.test.mjs")],
+      { cwd: ROOT, encoding: "utf8", timeout: 180_000, maxBuffer: 32 << 20, stdio: ["ignore", "pipe", "pipe"] },
+    );
+  } catch (e) {
+    fail(`${label} 未通过：${`${e?.stdout ?? ""}${e?.stderr ?? ""}`.trim().slice(-400)}`);
+  }
+  const m = /^# pass (\d+)/m.exec(out);
+  if (!m || Number(m[1]) < 1) fail(`${label} 没有执行到用例`);
+  return `${label}（${scenario} 用例通过 ${m[1]} 条）`;
+};
+
 const CHECKS = {
   "S-story-status-one-screen.A1": () => {
     const out = runBP(["list"]);
@@ -100,6 +118,10 @@ const CHECKS = {
   },
   "us-yz-member-roles.A1": () => runRoleScenario("A1", "查看者 403 且状态无变化"),
   "us-yz-member-roles.A2": () => runRoleScenario("A2", "操作者同动作成功、权限差异可复现"),
+  "us-yz-fleet-cadence-visible.A1": () =>
+    runFleetCadenceScenario("A1", "列表每队显示下次触发时间与最近回合结果（成功/失败/进行中）"),
+  "us-yz-fleet-cadence-visible.A2": () =>
+    runFleetCadenceScenario("A2", "连续失败标红并给出最近一次失败原因，不显示为正常"),
   "S-blueprint-coauthor-draft.A1": () => {
     // 蓝图共创只改目标字段：判「校验器的 draft 提案机制在」——蓝图版本历史必写
     const strict = execFileSync("node", [path.join(ROOT,"scripts/check-product-blueprint.mjs"), "--strict"], { cwd: ROOT, encoding:"utf8", timeout: 60_000, stdio: ["ignore","pipe","pipe"] });

@@ -22,6 +22,12 @@ import { MiniFleetFormation } from "@/components/FleetGraph";
 import { fetchCrossLineSpend, type CrossLineSpend } from "@/lib/fleet-owner-api";
 import { objectUrl } from "@/lib/object-links";
 import { ObjectSummary } from "@/components/fleet/ObjectSummary";
+import {
+  type FleetCadenceView,
+  cadenceFailReason,
+  cadenceOutcomeKey,
+  formatCadenceTrigger,
+} from "@/components/fleet/fleetCadence";
 
 interface RosterFleet {
   id: string;
@@ -29,6 +35,9 @@ interface RosterFleet {
   state: string;
   memberCount?: number;
   statusCounts?: Record<string, number>;
+  // Team duty cadence readout (us-yz-fleet-cadence-visible) — next trigger +
+  // last round outcome + failing mark; absent on pre-change servers.
+  cadence?: FleetCadenceView | null;
   openDecisions?: number;
   defaultModel?: string | null;
   spend?: { windows: Record<string, { runs: number; turns: number }> } | null;
@@ -46,6 +55,8 @@ interface OverviewFleet {
   cellFleetId?: string | null;
   sourcePackId?: string | null;
   counts: { onDuty: number; paused: number; missing: number; vacant: number; passive: number; failing: number; total: number };
+  // Same team duty cadence fold the roster list carries (cell rows only).
+  cadence?: FleetCadenceView | null;
   // Number everywhere (fix-fleets-overview-truncation): never the old
   // {count, top} object, so consumers cannot read the wrong shape as 0/NaN.
   openDecisions: number;
@@ -94,10 +105,11 @@ function OriginBadge({ origin, deployment }: { origin?: string; deployment?: str
   );
 }
 
-function isAbnormal(o?: OverviewFleet, b?: BoardFleet): boolean {
+function isAbnormal(o?: OverviewFleet, b?: BoardFleet, cadence?: FleetCadenceView | null): boolean {
   const counts = o?.counts;
   if (counts && ABNORMAL_KEYS.some((k) => (counts[k] ?? 0) > 0)) return true;
   if ((b?.failing ?? 0) > 0) return true;
+  if (cadence?.failing === true) return true;
   return false;
 }
 
@@ -255,7 +267,7 @@ export function TeamsOverviewBoard({
   onOpenManage: () => void;
   onOpenOwner: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [overview, setOverview] = useState<Source<OverviewFleet[]>>({ data: null, error: null });
   // surface-facet-org-in-owner-overview 3.1: the merged overview's per-source
   // health (cell ok / facet ok|unreachable|unconfigured), shown neutrally.
@@ -368,8 +380,8 @@ export function TeamsOverviewBoard({
           })),
       )
       .sort((x, y) => {
-        const ax = isAbnormal(x.o, x.b) ? 0 : 1;
-        const ay = isAbnormal(y.o, y.b) ? 0 : 1;
+        const ax = isAbnormal(x.o, x.b, x.f.cadence ?? x.o?.cadence) ? 0 : 1;
+        const ay = isAbnormal(y.o, y.b, y.f.cadence ?? y.o?.cadence) ? 0 : 1;
         if (ax !== ay) return ax - ay;
         const dx = (x.b?.openDecisions ?? x.f.openDecisions ?? 0);
         const dy = (y.b?.openDecisions ?? y.f.openDecisions ?? 0);
@@ -384,7 +396,7 @@ export function TeamsOverviewBoard({
   // fake "0 异常" from a dead source).
   const totals = useMemo(() => {
     const decisions = roster.reduce((n, f) => n + (f.openDecisions ?? 0), 0);
-    const abnormal = cards.filter((c) => isAbnormal(c.o, c.b)).length;
+    const abnormal = cards.filter((c) => isAbnormal(c.o, c.b, c.f.cadence ?? c.o?.cadence)).length;
     const running = roster.filter((f) => f.state === "active").length;
     const runs24h = roster.reduce((n, f) => n + (f.spend?.windows?.["24h"]?.runs ?? 0), 0);
     const overviewKnown = overview.data !== null;
@@ -508,13 +520,18 @@ export function TeamsOverviewBoard({
             />
           ) : null}
           {cards.map(({ f, o }) => {
-            const abnormal = isAbnormal(o, undefined);
+            const cadence = f.cadence ?? o?.cadence ?? null;
+            const abnormal = isAbnormal(o, undefined, cadence);
             const fm = o?.formation;
+            const nextTrigger = formatCadenceTrigger(cadence, i18n.language);
+            const outcomeKey = cadenceOutcomeKey(cadence);
+            const failReason = cadenceFailReason(cadence);
             return (
               <Button variant="bare"
                 key={f.id}
                 type="button"
                 data-testid={`teams-formation-${f.id}`}
+                data-failing={cadence?.failing === true ? "true" : undefined}
                 onClick={() => onSelect(f.id)}
                 className={`rounded-md border p-3 text-left transition-colors hover:bg-muted/50 ${
                   abnormal ? "border-destructive/50" : "border-border"
@@ -555,6 +572,34 @@ export function TeamsOverviewBoard({
                     </span>
                   ))}
                 </div>
+                {cadence ? (
+                  <div
+                    className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
+                    data-testid={`teams-formation-cadence-${f.id}`}
+                  >
+                    <span data-testid={`teams-formation-next-trigger-${f.id}`}>
+                      {nextTrigger
+                        ? t("fleets.cadenceView.nextTrigger", { time: nextTrigger })
+                        : t("fleets.cadenceView.noNextTrigger")}
+                    </span>
+                    <span
+                      data-testid={`teams-formation-last-round-${f.id}`}
+                      className={cadence.lastRound?.outcome === "failed" ? "text-destructive" : undefined}
+                    >
+                      {t("fleets.cadenceView.lastRound", { outcome: t(`fleets.cadenceView.outcome.${outcomeKey}`) })}
+                    </span>
+                  </div>
+                ) : null}
+                {cadence?.failing ? (
+                  <span
+                    className="mt-1 block truncate text-xs font-medium text-destructive"
+                    data-testid={`teams-formation-failing-${f.id}`}
+                  >
+                    {failReason
+                      ? t("fleets.cadenceView.failing", { count: cadence.failureStreak ?? 0, reason: failReason })
+                      : t("fleets.cadenceView.failingNoReason", { count: cadence.failureStreak ?? 0 })}
+                  </span>
+                ) : null}
               </Button>
             );
           })}
@@ -562,12 +607,17 @@ export function TeamsOverviewBoard({
       ) : (
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="teams-cards">
         {cards.map(({ f, o, b }) => {
-          const abnormal = isAbnormal(o, b);
+          const cadence = f.cadence ?? o?.cadence ?? null;
+          const abnormal = isAbnormal(o, b, cadence);
+          const nextTrigger = formatCadenceTrigger(cadence, i18n.language);
+          const outcomeKey = cadenceOutcomeKey(cadence);
+          const failReason = cadenceFailReason(cadence);
           return (
             <Button variant="bare"
               key={f.id}
               type="button"
               data-testid={`teams-card-${f.id}`}
+              data-failing={cadence?.failing === true ? "true" : undefined}
               onClick={() => onSelect(f.id)}
               className={`group flex h-full flex-col gap-2 rounded-lg border p-3.5 text-left transition-colors hover:bg-muted/40 ${
                 abnormal ? "border-destructive/40" : "border-border/70"
@@ -592,6 +642,34 @@ export function TeamsOverviewBoard({
                   <span>{t("agentTeams.overview.runs24h", { count: f.spend.windows["24h"].runs })}</span>
                 ) : null}
               </div>
+              {cadence ? (
+                <div
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
+                  data-testid={`teams-card-cadence-${f.id}`}
+                >
+                  <span data-testid={`teams-card-next-trigger-${f.id}`}>
+                    {nextTrigger
+                      ? t("fleets.cadenceView.nextTrigger", { time: nextTrigger })
+                      : t("fleets.cadenceView.noNextTrigger")}
+                  </span>
+                  <span
+                    data-testid={`teams-card-last-round-${f.id}`}
+                    className={cadence.lastRound?.outcome === "failed" ? "text-destructive" : undefined}
+                  >
+                    {t("fleets.cadenceView.lastRound", { outcome: t(`fleets.cadenceView.outcome.${outcomeKey}`) })}
+                  </span>
+                </div>
+              ) : null}
+              {cadence?.failing ? (
+                <span
+                  className="block truncate text-xs font-medium text-destructive"
+                  data-testid={`teams-card-failing-${f.id}`}
+                >
+                  {failReason
+                    ? t("fleets.cadenceView.failing", { count: cadence.failureStreak ?? 0, reason: failReason })
+                    : t("fleets.cadenceView.failingNoReason", { count: cadence.failureStreak ?? 0 })}
+                </span>
+              ) : null}
               <div className="mt-auto pt-1">
                 {o ? (
                   <div className="flex flex-wrap gap-1 text-xs" data-testid={`teams-card-states-${f.id}`}>

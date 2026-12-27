@@ -4711,6 +4711,21 @@
       "tzPlaceholder": "时区，如 Asia/Shanghai（留空=本机）",
       "promptPlaceholder": "回合提示词模板（如：巡视店铺并汇总今日数据）"
     },
+    "cadenceView": {
+      "nextTrigger": "下次触发：{{time}}",
+      "noNextTrigger": "下次触发：无排期",
+      "lastRound": "最近回合：{{outcome}}",
+      "failing": "连续失败 {{count}} 次：{{reason}}",
+      "failingNoReason": "连续失败 {{count}} 次",
+      "outcome": {
+        "success": "成功",
+        "failed": "失败",
+        "running": "进行中",
+        "interrupted": "中断",
+        "skipped": "本轮未执行",
+        "none": "尚未执行"
+      }
+    },
     "status": {
       "on_duty": "正常",
       "paused": "已暂停",
@@ -6398,6 +6413,7 @@
       "colState": "状态",
       "colModel": "默认模型",
       "colMembers": "岗位",
+      "colCadence": "值守节奏",
       "colDecisions": "待拍板",
       "colActions": "操作",
       "batchPause": "批量暂停",

@@ -4711,6 +4711,21 @@
       "tzPlaceholder": "Timezone, e.g. Asia/Shanghai (blank = local)",
       "promptPlaceholder": "Turn prompt template (e.g. patrol the shop and summarize today's numbers)"
     },
+    "cadenceView": {
+      "nextTrigger": "Next trigger: {{time}}",
+      "noNextTrigger": "Next trigger: none scheduled",
+      "lastRound": "Last round: {{outcome}}",
+      "failing": "{{count}} consecutive failures: {{reason}}",
+      "failingNoReason": "{{count}} consecutive failures",
+      "outcome": {
+        "success": "succeeded",
+        "failed": "failed",
+        "running": "running",
+        "interrupted": "interrupted",
+        "skipped": "skipped",
+        "none": "no rounds yet"
+      }
+    },
     "status": {
       "on_duty": "OK",
       "paused": "Paused",
@@ -6398,6 +6413,7 @@
       "colState": "State",
       "colModel": "Default model",
       "colMembers": "Posts",
+      "colCadence": "Cadence",
       "colDecisions": "Awaiting",
       "colActions": "Actions",
       "batchPause": "Pause selected",

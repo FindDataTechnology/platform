@@ -3017,6 +3017,39 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     return { streak, since: streak > 0 ? since : null, lastErrorKind };
   }
 
+  // Team-wide consecutive failed rounds (us-yz-fleet-cadence-visible): the
+  // same stream walk as failureStreak(memberId), scoped to the fleet, so
+  // several posts failing one after another still downgrade the TEAM row
+  // (the member-level streak alone would see only 1 failure per post).
+  function fleetFailureStreak(fleetId) {
+    const rows = db
+      .prepare(
+        "SELECT member_id, status, started_at, ended_at, error_kind, error FROM member_turn_events WHERE fleet_id = ? ORDER BY id DESC",
+      )
+      .all(fleetId);
+    let streak = 0;
+    let since = null;
+    let lastErrorKind = null;
+    let latest = null;
+    for (const r of rows) {
+      if (r.status === "skipped") continue;
+      if (r.status !== "failed") break;
+      if (streak === 0) {
+        lastErrorKind = r.error_kind ?? null;
+        latest = {
+          memberId: r.member_id ?? null,
+          errorKind: r.error_kind ?? null,
+          error: r.error ?? null,
+          startedAt: r.started_at ?? null,
+          endedAt: r.ended_at ?? null,
+        };
+      }
+      since = r.started_at ?? since;
+      streak += 1;
+    }
+    return { streak, since: streak > 0 ? since : null, lastErrorKind, latest };
+  }
+
   // Fleet-level budget pressure (fix-fleet-failure-visibility D6): one post
   // failing on `budget` can be that post's narrow model chain; SEVERAL posts
   // failing on it at once is the deployment being out of quota — the failure
@@ -4140,6 +4173,7 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     skippedCount,
     consecutiveFailures,
     failureStreak,
+    fleetFailureStreak,
     budgetPressure,
     insertRun,
     getRun,
