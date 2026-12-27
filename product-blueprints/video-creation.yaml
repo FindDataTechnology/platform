@@ -17,7 +17,7 @@
 # 不写 links（白名单只含本文件；接线归规划岗回合）。
 
 schema: product-blueprint/v1
-version: 5
+version: 6
 updated: 2026-12-28
 
 vision: >-
@@ -172,6 +172,10 @@ user_stories:
         when: 任务未完成
         then: 轮询本身不触发重复计费（outcomes 第三条：探测只读；对生成任务同理，查询不烧额度）
 
+    links:
+      changes:
+        - video-creation-job-submit-poll-evidence
+
   - id: us-jc-lane-preflight
     title: 出片前先探车道，不通不烧额度
     as_a: 内容创作者
@@ -270,6 +274,13 @@ user_stories:
         then: 产出新 asset 且生成记录参数与原始一致；参数已不可用（车道下线）时明确说明
 
 history:
+  - version: 6
+    date: '2026-12-28'
+    note: >-
+      us-jc-job-submit-poll 挂 video-creation-job-submit-poll-evidence：2 条场景判据（acc-jc-6
+      POST /api/v1/pipeline/generate 提交后轮询 running→completed、完成后按 asset_id+file_path 取回 asset；
+      acc-jc-7 未完成期间反复轮询/能力探测/未完成取产物不追加 GENERATE 流水、不改额度与任务快照）；
+      status 保持 draft（不手改 verified）。
   - version: 5
     date: '2026-12-28'
     note: >-
