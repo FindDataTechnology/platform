@@ -17,7 +17,7 @@
 # - status.kind=available / last_verified=2026-11-30；evidence public_ok=true 2026-12-06
 
 schema: product-blueprint/v1
-version: 5
+version: 6
 updated: 2026-12-27
 
 vision: >-
@@ -166,6 +166,8 @@ user_stories:
     status: draft
     roles: [r-finance, r-agent]
     domains: [erp]
+    links:
+      changes: [erp-balance-drilldown-evidence]
     acceptance:
       - id: acc-erp-10
         given: 1300 科目的余额读数自带「（2 笔）」（example_exchange 2026-11-30）
@@ -271,6 +273,15 @@ user_stories:
 
 
 history:
+  - version: 6
+    date: 2026-12-27
+    note: >-
+      us-erp-balance-drilldown 挂 erp-balance-drilldown-evidence：2 条场景判据（acc-erp-10
+      example_exchange 2026-11-30 的 1300「借 50 / 贷 50 / 余额 0（2 笔）」→ query_entries 只读
+      分页下钻返回逐笔分录、笔数 2 且逐笔借贷求和 = 余额；acc-erp-11 快照与分录重算不一致时以
+      分录重算为准、逐字段报差异不以快照冒充）；判据口径器 lib/erp-balance-drilldown.js 与如实
+      标注非线上回执的 acme 分录 fixture 可复跑；status 保持 draft（分录明细仍无线上实测回执，
+      不手改 verified）。
   - version: 5
     date: 2026-12-27
     note: >-

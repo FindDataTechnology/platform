@@ -1,22 +1,31 @@
 #!/usr/bin/env node
 // lane-skip: parameterized probe — requires --story/--scenario（无参被单元分片收集不算失败）
-// erp 故事场景判据（openspec: erp-story-evidence / erp-three-way-match-evidence）。
-// 覆盖 ready 故事 us-erp-ledger-balance（acc-erp-1 / acc-erp-2）与
-// us-erp-three-way-match（acc-erp-3 / acc-erp-4）。
+// erp 故事场景判据（openspec: erp-story-evidence / erp-three-way-match-evidence /
+// erp-balance-drilldown-evidence）。
+// 覆盖 us-erp-ledger-balance（acc-erp-1 / acc-erp-2）、
+// us-erp-three-way-match（acc-erp-3 / acc-erp-4）与
+// us-erp-balance-drilldown（acc-erp-10 / acc-erp-11）。
 //
 // 证据源（均为本仓在册的真实锚，不伪造内核重跑）：
 //   - web/public/domains.json erp 条目：2026-11-29 fd-erp-ledger-mcp query_balance
-//     实测回执（demo.sample.body / demo.expected.zh）、solves[0]/solves[2] 实测证据串、
-//     gateway_mcp face；
+//     实测回执（demo.sample.body / demo.expected.zh）、2026-11-30 example_exchange
+//     （1300 借 50 / 贷 50 / 余额 0（2 笔））、solves[0]/solves[2] 实测证据串、
+//     gateway_mcp face、dossier.how_it_works 第三条「余额由分录重算」；
 //   - market-catalog.json fd-erp-ledger-mcp：MCP 地址与复式账本内核契约（借贷必平由数据库
 //     约束强制；写路径只出 proposal，确认门唯一落账；只读对账滩头、对账对外部系统零写入）；
+//   - market-annotations.json fd-erp-ledger-mcp 工具契约：query_entries（分页读取已入账分录
+//     posted journal lines，带 rows_returned 戳）、query_balance（余额由 journal_entries
+//     确定性重算，不设独立余额字段）、query_object_balance（重算校验只验读、不是读路径）；
 //   - lib/wire-tool-risk.js：ERP 工具面风险快照（query_balance=read，submit_proposal=write，
-//     confirm_proposal=destructive，post_event/run_reconciliation 等工具面）；
+//     confirm_proposal=destructive，query_entries=read，post_event/run_reconciliation 等工具面）；
 //   - test/fixtures/erp/three-way-demo-tenants.json：三方对账演示租户（同源 fd-erp 2026-11-07
 //     跨境演示记录； unbalanced/balanced 两套）；
 //   - test/fixtures/erp/industry-account-mappings.json：跨境/餐饮/仓配三套行业科目映射
 //     （原样取自 fd-erp-vertical-templates@20edf96 account-mapping packs）；
-//   - lib/erp-three-way-match.js：故事判据用的三方对账查询与模板过账口径器（非账本内核替代）。
+//   - test/fixtures/erp/acme-balance-drilldown.json：按 acme 余额回执读数构造的分录明细
+//     （非 query_entries 线上实测回执）与 matching/stale 两份余额快照；
+//   - lib/erp-three-way-match.js：故事判据用的三方对账查询与模板过账口径器（非账本内核替代）；
+//   - lib/erp-balance-drilldown.js：故事判据用的科目余额下钻与分录重算口径器（非账本内核替代）。
 //
 // 能力缺失 / 字段漂移 / 契约不在时具名报红（exit 1），不做 TODO 桩。
 
@@ -30,6 +39,11 @@ import {
   postBusinessEvent,
   reconcileThreeWay,
 } from "../lib/erp-three-way-match.js";
+import {
+  drilldownAccountEntries,
+  recomputeBalance,
+  recomputeSnapshot,
+} from "../lib/erp-balance-drilldown.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => {
@@ -404,6 +418,163 @@ const CHECKS = {
     );
 
     return `过账纪律：erp-posting-discipline 在册；${templateIds.length} 套行业模板（${labels.join("/")}）× ${ACTIONS.length} 个动作 = ${entriesPosted} 笔分录自动生成且借贷平衡（88.88/88.88），科目映射随所选模板（下单贷方 ${[...creditAccounts].join("/")}）；未知模板/未知动作 fail-closed`;
+  },
+
+  // ── acc-erp-10：1300 余额读数自带「（2 笔）」→ 查询分录明细：逐笔 + 笔数 2 + 借贷求和 = 余额 ──
+  "us-erp-balance-drilldown.acc-erp-10": () => {
+    const e = erpEntry();
+    const ex = e.dossier?.example_exchange;
+    if (!ex) fail("erp dossier.example_exchange 缺失（2026-11-30 余额读数锚不在）");
+    if (ex.as_of !== "2026-11-30") fail(`example_exchange.as_of=${ex.as_of}（应 2026-11-30）`);
+    if (!/2026-11-30/.test(String(ex.source ?? ""))) {
+      fail(`example_exchange.source 未标 2026-11-30：${ex.source}`);
+    }
+    const turns = Array.isArray(ex.turns) ? ex.turns : [];
+    const agentTurn = turns.find((t) => t?.role === "agent" && String(t?.zh ?? "").includes("1300"));
+    if (!agentTurn) fail("example_exchange.turns 缺含 1300 余额读数的 agent 回执");
+    const zh = String(agentTurn.zh ?? "");
+    if (!/1300 借 50 \/ 贷 50 \/ 余额 0（2 笔）/.test(zh)) {
+      fail(`example_exchange 回执未自带 1300「借 50 / 贷 50 / 余额 0（2 笔）」：${zh}`);
+    }
+
+    const { payload } = demoBalances();
+    const receipt = balancesByAccount(payload).get("1300");
+    if (!receipt) fail("query_balance 回执缺科目 1300");
+    if (receipt.debit !== "50.00" || receipt.credit !== "50.00" || receipt.balance !== "0.00") {
+      fail(`query_balance 回执 1300 借/贷/余额=${receipt.debit}/${receipt.credit}/${receipt.balance}（应 50.00/50.00/0.00）`);
+    }
+    if (Number(receipt.entries) !== 2) fail(`query_balance 回执 1300.entries=${receipt.entries}（应 2）`);
+
+    // 工具面契约：query_entries 只读、分页读取已入账分录，带 rows_returned 戳
+    const annotations = load("market-annotations.json");
+    const tools = annotations?.entries?.["fd-erp-ledger-mcp"]?.annotation?.tools ?? {};
+    const qeBrief = String(tools.query_entries?.canonical?.brief ?? "");
+    if (!/query_entries: READ/.test(qeBrief)) fail(`query_entries 契约未声明 READ：${qeBrief}`);
+    if (!/paged posted journal lines/.test(qeBrief)) fail(`query_entries 契约未声明分页读取已入账分录：${qeBrief}`);
+    if (!/rows_returned stamp included/.test(qeBrief)) fail(`query_entries 契约未声明 rows_returned 戳：${qeBrief}`);
+    const risks = TOOL_RISK_BY_SERVER?.["fd-erp-ledger-mcp"] ?? {};
+    if (risks.query_entries !== "read") fail(`query_entries 风险面=${risks.query_entries}（应 read）`);
+    if (risks.query_balance !== "read") fail(`query_balance 风险面=${risks.query_balance}（应 read）`);
+
+    const ledger = load("test/fixtures/erp/acme-balance-drilldown.json");
+    if (ledger.tenant !== payload.tenant) {
+      fail(`分录 fixture tenant=${ledger.tenant} 与回执租户 ${payload.tenant} 不一致`);
+    }
+    if (!/不是 query_entries 线上实测回执/.test(String(ledger.source?.entries_note ?? ""))) {
+      fail("分录 fixture 未如实标注「不是 query_entries 线上实测回执」（不伪造实测）");
+    }
+
+    const result = drilldownAccountEntries(ledger, "1300");
+    if (result.rows.length !== Number(receipt.entries)) {
+      fail(`1300 分录明细笔数=${result.rows.length}（应等于余额读数 ${receipt.entries} 笔）`);
+    }
+    if (result.totals.entries !== Number(receipt.entries)) {
+      fail(`1300 分录笔数合计=${result.totals.entries}（应 ${receipt.entries}）`);
+    }
+    let sumDebit = 0n;
+    let sumCredit = 0n;
+    for (const row of result.rows) {
+      if (!row.date) fail(`分录 ${row.entryId} 缺日期`);
+      if (!row.memo) fail(`分录 ${row.entryId} 缺摘要`);
+      if (!row.amount || row.amount === "0.00") fail(`分录 ${row.entryId} 缺金额`);
+      const amount = micro(row.amount, `分录 ${row.entryId}.amount`);
+      if (row.direction === "debit") sumDebit += amount;
+      else if (row.direction === "credit") sumCredit += amount;
+      else fail(`分录 ${row.entryId} 借贷方向非法：${row.direction}`);
+    }
+    if (sumDebit !== micro(receipt.debit, "receipt.1300.debit")) {
+      fail(`逐笔借方求和 ${fmtAmount(sumDebit)} ≠ 余额读数借 ${receipt.debit}`);
+    }
+    if (sumCredit !== micro(receipt.credit, "receipt.1300.credit")) {
+      fail(`逐笔贷方求和 ${fmtAmount(sumCredit)} ≠ 余额读数贷 ${receipt.credit}`);
+    }
+    if (sumDebit - sumCredit !== micro(receipt.balance, "receipt.1300.balance")) {
+      fail(`逐笔借−贷=${fmtAmount(sumDebit - sumCredit)} ≠ 余额读数余额 ${receipt.balance}`);
+    }
+    if (result.totals.debit !== "50.00" || result.totals.credit !== "50.00" || result.totals.balance !== "0.00") {
+      fail(`1300 下钻合计 借/贷/余额=${result.totals.debit}/${result.totals.credit}/${result.totals.balance}（应 50.00/50.00/0.00）`);
+    }
+
+    return `1300 余额下钻：example_exchange 2026-11-30 读数「借 50 / 贷 50 / 余额 0（2 笔）」；query_entries=read（分页已入账分录 + rows_returned）；逐笔 ${result.rows.length} 笔（${result.rows.map((r) => `${r.date} ${r.memo}[${r.direction} ${r.amount}]`).join("；")}），借合计 ${fmtAmount(sumDebit)} / 贷合计 ${fmtAmount(sumCredit)} / 余额 ${fmtAmount(sumDebit - sumCredit)} = 余额读数`;
+  },
+
+  // ── acc-erp-11：快照与分录重算不一致 → 以分录重算为准并报差异，不以快照冒充 ──
+  "us-erp-balance-drilldown.acc-erp-11": () => {
+    const e = erpEntry();
+    const how = JSON.stringify(e.dossier?.how_it_works ?? []);
+    if (!/余额由分录重算/.test(how)) fail("erp dossier.how_it_works 未声明「余额由分录重算」");
+
+    const annotations = load("market-annotations.json");
+    const tools = annotations?.entries?.["fd-erp-ledger-mcp"]?.annotation?.tools ?? {};
+    const qbBrief = String(tools.query_balance?.canonical?.brief ?? "");
+    if (!/deterministically recomputed from journal_entries/.test(qbBrief)) {
+      fail(`query_balance 契约未声明「由 journal_entries 确定性重算」：${qbBrief}`);
+    }
+    if (!/no stored balance field/.test(qbBrief)) {
+      fail(`query_balance 契约未声明「不设独立余额字段」：${qbBrief}`);
+    }
+    const qobBrief = String(tools.query_object_balance?.canonical?.brief ?? "");
+    if (!/recompute verifies, it is not the read path/.test(qobBrief)) {
+      fail(`query_object_balance 契约未声明重算校验只验读、不是读路径：${qobBrief}`);
+    }
+
+    const ledger = load("test/fixtures/erp/acme-balance-drilldown.json");
+    const stale = ledger.snapshots?.stale;
+    if (!stale) fail("fixture 缺 stale 余额快照（快照与分录重算不一致场景）");
+    const staleRow = (stale.balances ?? []).find((r) => r?.account_code === "1300");
+    if (!staleRow) fail("stale 快照缺科目 1300 行");
+
+    const recompute = recomputeBalance(ledger, "1300", staleRow);
+    if (recompute.authoritative !== "entries") {
+      fail(`重算 authoritative=${recompute.authoritative}（应以 entries 分录重算为准）`);
+    }
+    if (recompute.consistent) fail("stale 快照与重算被判一致（fixture 失效，无法验证报差异）");
+    if (recompute.verdict !== "不一致") fail(`重算 verdict=${recompute.verdict}（应 不一致）`);
+    if (recompute.balance.debit !== "50.00") fail(`重算借=${recompute.balance.debit}（应 50.00）`);
+    if (recompute.balance.credit !== "50.00") fail(`重算贷=${recompute.balance.credit}（应 50.00）`);
+    if (recompute.balance.balance !== "0.00") fail(`重算余额=${recompute.balance.balance}（应 0.00，以分录重算为准）`);
+    if (recompute.balance.entries !== 2) fail(`重算笔数=${recompute.balance.entries}（应 2）`);
+    if (recompute.balance.balance === staleRow.balance) {
+      fail(`重算后返回的余额仍等于快照旧值 ${staleRow.balance}（以快照余额冒充重算结果）`);
+    }
+    if (recompute.snapshot.balance !== staleRow.balance) {
+      fail("重算结果未保留快照原值对照（snapshot.balance 被改写）");
+    }
+    const fields = new Set(recompute.differences.map((d) => d.field));
+    for (const field of ["credit", "balance", "entries"]) {
+      if (!fields.has(field)) {
+        fail(`重算差异未报字段 ${field}（已报：${[...fields].join(", ") || "无"}）`);
+      }
+    }
+    for (const diff of recompute.differences) {
+      if (diff.recomputed === undefined) fail(`差异项 ${diff.field} 缺 recomputed 值`);
+      if (diff.snapshot === undefined) fail(`差异项 ${diff.field} 缺 snapshot 对照值`);
+    }
+
+    const snapshotResult = recomputeSnapshot(ledger, stale);
+    if (snapshotResult.authoritative !== "entries") {
+      fail(`整张快照重算 authoritative=${snapshotResult.authoritative}（应 entries）`);
+    }
+    if (snapshotResult.consistent) fail("整张 stale 快照重算被判一致（fixture 失效）");
+    const authoritative1300 = (snapshotResult.balances ?? []).find((b) => b.account_code === "1300");
+    if (
+      !authoritative1300 ||
+      authoritative1300.debit !== "50.00" ||
+      authoritative1300.credit !== "50.00" ||
+      authoritative1300.balance !== "0.00" ||
+      authoritative1300.entries !== 2
+    ) {
+      fail(`整张快照重算的 1300 权威读数=${JSON.stringify(authoritative1300)}（应分录重算 50/50/0/2）`);
+    }
+
+    const matchingRow = (ledger.snapshots?.matching?.balances ?? []).find((r) => r?.account_code === "1300");
+    if (!matchingRow) fail("fixture 缺 matching 快照 1300 行");
+    const ok = recomputeBalance(ledger, "1300", matchingRow);
+    if (!ok.consistent || ok.differences.length !== 0) {
+      fail(`matching 快照应为一致，实际差异 ${ok.differences.length} 项`);
+    }
+
+    return `余额重算：stale 快照 1300（借 ${staleRow.debit} / 贷 ${staleRow.credit} / 余额 ${staleRow.balance} / ${staleRow.entries} 笔）与分录重算不一致 → 以分录重算为准 借 ${recompute.balance.debit} / 贷 ${recompute.balance.credit} / 余额 ${recompute.balance.balance}（${recompute.balance.entries} 笔），报差异 ${recompute.differences.map((d) => d.field).join("/")}；matching 快照一致；dossier.how_it_works「余额由分录重算」+ query_balance 契约在册`;
   },
 };
 

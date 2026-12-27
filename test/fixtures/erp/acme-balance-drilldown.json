@@ -1,0 +1,53 @@
+{
+  "schema": "erp-balance-drilldown-fixture/v1",
+  "source": {
+    "balance_receipt": {
+      "origin": "web/public/domains.json erp.demo.expected + dossier.example_exchange",
+      "as_of": "2026-11-30",
+      "note": "acme 租户 1300 借 50 / 贷 50 / 余额 0（2 笔），4000 同；2026-11-29 query_balance 实测回执 balances[1300].entries=2。"
+    },
+    "entries_note": "分录明细为按上述余额读数与跨境模板科目（X-0006 平台在途回款 → 1300）构造的演示 fixture（日期/摘要为演示口径），不是 query_entries 线上实测回执——分录明细接口尚无线上回执，故事保持 draft。"
+  },
+  "tenant": "acme",
+  "currency": "CNY",
+  "entries": [
+    {
+      "id": "ACME-JE-0001",
+      "date": "2026-11-29",
+      "memo": "确认平台在途回款：平台在途回款 / 平台销售收入",
+      "ref": "DEMO-PAY-0001",
+      "source": "fd-erp-ledger-mcp:demo",
+      "lines": [
+        { "accountCode": "1300", "direction": "debit", "amount": "50.00", "currency": "CNY" },
+        { "accountCode": "4000", "direction": "credit", "amount": "50.00", "currency": "CNY" }
+      ]
+    },
+    {
+      "id": "ACME-JE-0002",
+      "date": "2026-11-30",
+      "memo": "冲正：确认平台在途回款 / 平台销售收入",
+      "ref": "DEMO-REV-0001",
+      "source": "fd-erp-ledger-mcp:demo",
+      "reversalOf": "ACME-JE-0001",
+      "lines": [
+        { "accountCode": "4000", "direction": "debit", "amount": "50.00", "currency": "CNY" },
+        { "accountCode": "1300", "direction": "credit", "amount": "50.00", "currency": "CNY" }
+      ]
+    }
+  ],
+  "snapshots": {
+    "matching": {
+      "tenant": "acme",
+      "balances": [
+        { "account_code": "1300", "debit": "50.00", "credit": "50.00", "balance": "0.00", "entries": 2 },
+        { "account_code": "4000", "debit": "50.00", "credit": "50.00", "balance": "0.00", "entries": 2 }
+      ]
+    },
+    "stale": {
+      "tenant": "acme",
+      "balances": [
+        { "account_code": "1300", "debit": "50.00", "credit": "0.00", "balance": "50.00", "entries": 1 }
+      ]
+    }
+  }
+}
