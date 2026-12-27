@@ -1,6 +1,9 @@
 # ecommerce-catalog-freshness Specification
 
-## ADDED Requirements
+## Purpose
+ecommerce 蓝图故事 us-ec-catalog-freshness（目录读数带采集时点，过旧明确标注）描述的是店面目录 API 的行为：agent 比价脚本需要从目录响应判断读到的是不是实时库存/价格。店面本体不在本仓（产品在 erp.finddatatech.cloud/shop/，实现落在兄弟仓 fd-erp-vertical-api 的 fd_erp_vertical_api/storefront.py，本仓只登记领域与入口）。
+
+## Requirements
 
 ### Requirement: 目录响应带生成时点与数据时点，过旧读数显式标注
 
