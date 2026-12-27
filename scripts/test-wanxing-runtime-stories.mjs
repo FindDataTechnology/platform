@@ -74,6 +74,20 @@ function runCallTraceScenario(scenario) {
   }
 }
 
+function runVersionPinScenario(scenario) {
+  const root = resolveFdWanxingRoot();
+  try {
+    const out = execFileSync(
+      process.execPath,
+      [path.join(ROOT, "scripts/wanxing-version-pin-probe.mjs"), root, scenario],
+      { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+    ).trim();
+    return out.split("\n").pop();
+  } catch (e) {
+    fail(`version-pin ${scenario} 真跑失败（fd-wanxing=${root}）：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+  }
+}
+
 const CHECKS = {
   "us-wxr-serve-with-facade.A1": () => {
     const e = WX();
@@ -141,6 +155,16 @@ const CHECKS = {
     // 真跑 fd-wanxing Runtime Plane：401 AUTH_REQUIRED 拒绝调用在轨迹中存在、
     // outcome=rejected 带原因，不静默丢弃也不计费。
     return runCallTraceScenario("acc-wx-trace-2");
+  },
+  "us-wx-version-pin.acc-wx-vp-1": () => {
+    // 真跑 fd-wanxing Runtime Plane：锁定 v1 后提供者发布 v2，已锁调用仍走 v1
+    // 上游，且调用轨迹 version 字段仍为 v1；未锁调用走 v2。
+    return runVersionPinScenario("acc-wx-vp-1");
+  },
+  "us-wx-version-pin.acc-wx-vp-2": () => {
+    // 真跑 fd-wanxing Runtime Plane：仍有 active 锁定凭据时下线 v1 被拒
+    // 409 VERSION_IN_USE 并返回 pinned_by（不静默切断）；吊销后可下线。
+    return runVersionPinScenario("acc-wx-vp-2");
   },
 };
 const check = CHECKS[`${story}.${scenario}`];

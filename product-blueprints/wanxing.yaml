@@ -13,8 +13,8 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 27
-updated: 2026-12-27
+version: 28
+updated: 2026-12-28
 
 vision: >-
   AI 原生的云端基础设施：负责 AI 的线上运行，并把其他 AI 原生基础设施的线上运行
@@ -323,6 +323,9 @@ user_stories:
     status: ready
     roles: [r-consumer, r-provider]
     domains: [wanxing]
+    links:
+      changes:
+        - wanxing-version-pin-evidence
     acceptance:
       - id: acc-wx-vp-1
         given: 某服务有 v1 与 v2 两个版本
@@ -1360,6 +1363,16 @@ user_stories:
         - wanxing-ai-native-cloud-infra
 
 history:
+  - version: 28
+    date: 2026-12-28
+    note: >-
+      补 us-wx-version-pin 的 story-evidence 载体 wanxing-version-pin-evidence 并登记 links.changes：
+      两条验收场景由 scripts/wanxing-version-pin-probe.mjs 真跑兄弟仓 fd-wanxing Runtime Plane
+      （acc-wx-vp-1：锁定 v1 凭据后发布 v2，已锁调用仍走 v1 上游且轨迹 version=v1、
+      caller_kind=workload-key、key_id 可回查，未锁调用走 v2；acc-wx-vp-2：仍有 active
+      锁定凭据时 retire v1 被拒 409 VERSION_IN_USE 并返回 pinned_by 且锁定调用仍可用，
+      吊销凭据后 retire=200，v1 调用 410 VERSION_RETIRED 入拒绝轨迹）。
+      纯证据载体补登，故事正文、status=ready 与验收场景不变（verified 由 Tide 证据链判定，不手改）。
   - version: 27
     date: 2026-12-27
     note: >-
