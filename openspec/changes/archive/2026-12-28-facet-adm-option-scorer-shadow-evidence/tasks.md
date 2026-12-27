@@ -19,3 +19,7 @@
 - [x] 3.1 复跑 `node scripts/test-adm-option-scorer-shadow.mjs --all`（2 条场景均 `pass`）
 - [x] 3.2 复跑 `node --test test/adm-shadow.test.mjs test/adm-decision-record.test.mjs test/adm-dataset.test.mjs packages/facet-kernel/src/adm-proposal.test.js packages/facet-kernel/src/adm-decision.test.js`
 - [x] 3.3 通过 `node scripts/check-story-acceptance-decl.mjs facet-adm-option-scorer-shadow-evidence`、`node scripts/check-product-blueprint.mjs --strict product-blueprints/ability-decision-model.yaml`、`node scripts/check-product-blueprint.mjs changes --strict` 与 `openspec validate facet-adm-option-scorer-shadow-evidence --strict`
+
+## Workflow follow-up
+
+- 归档时由 `openspec archive facet-adm-option-scorer-shadow-evidence --yes` 将 change 移入 `openspec/changes/archive/2026-12-28-facet-adm-option-scorer-shadow-evidence/`，并把 `specs/ability-decision-model/spec.md` 的 2 条 requirement 合并进既有 `openspec/specs/ability-decision-model/spec.md`（原 Purpose 保留，+2 requirements）；`status: draft` 与蓝图 history 保持不变。
