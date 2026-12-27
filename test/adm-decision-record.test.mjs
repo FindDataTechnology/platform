@@ -127,7 +127,7 @@ test("facet work declare --goal: writes one verified adm-decision/1; replay dedu
   for (const key of [
     "FACET_WORK_ACP_SPEC", "FACET_ACP_BIN", "FACET_WORK_SPACE", "FACET_HARNESS_CONFIG",
     "FACET_WORK_TICK_MS", "FACET_WORK_STORE_URL", "FACET_PACKS_DIR", "FACET_WORK_PROJECTS",
-    "FACET_ROOT", ADM_ENV_KEY,
+    "FACET_ROOT", ADM_ENV_KEY, "FACET_ADM_SIDECAR_URL", "FACET_ADM_SIDECAR_CMD", "FACET_ADM_TIMEOUT_MS",
   ]) delete env[key];
   const run = (args, extraEnv = {}) =>
     spawnSync(process.execPath, [CLI, "work", ...args], {
@@ -185,7 +185,7 @@ test("FACET_ADM=shadow: records mode=shadow + scorer_unavailable fallback, snaps
   for (const key of [
     "FACET_WORK_ACP_SPEC", "FACET_ACP_BIN", "FACET_WORK_SPACE", "FACET_HARNESS_CONFIG",
     "FACET_WORK_TICK_MS", "FACET_WORK_STORE_URL", "FACET_PACKS_DIR", "FACET_WORK_PROJECTS",
-    "FACET_ROOT", ADM_ENV_KEY,
+    "FACET_ROOT", ADM_ENV_KEY, "FACET_ADM_SIDECAR_URL", "FACET_ADM_SIDECAR_CMD", "FACET_ADM_TIMEOUT_MS",
   ]) {
     delete env[key];
   }

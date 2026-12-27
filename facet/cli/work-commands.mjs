@@ -395,6 +395,7 @@ async function cmdDeclare({ flags, deps = {} }) {
           env: deps.env ?? process.env,
           now,
           domain: "coding",
+          adm: assembled.adm ?? null,
         });
         admDecision = summarizeAdmDecision(recorded);
       } catch (err) {
@@ -500,7 +501,7 @@ function assembleCapabilityFromFlags(flags, deps = {}) {
   const maxTokens = autoIntFlag(flags, "max-tokens");
   if (maxTokens !== undefined) budget.maxTokens = maxTokens;
   const maxOptional = autoIntFlag(flags, "max-optional");
-  const { capabilitySet, registry } = resolveAssembly({
+  const { capabilitySet, registry, adm } = resolveAssembly({
     goal,
     role: typeof flags.role === "string" && flags.role.trim() ? flags.role.trim() : null,
     catalog: atoms,
@@ -508,8 +509,9 @@ function assembleCapabilityFromFlags(flags, deps = {}) {
     budget,
     required,
     ...(maxOptional !== undefined ? { maxOptional } : {}),
+    env: deps.env ?? process.env,
   });
-  return { capabilitySet, registry, atoms, permissionDecisions, packsDir, packs: packCount };
+  return { capabilitySet, registry, adm, atoms, permissionDecisions, packsDir, packs: packCount };
 }
 
 // Flags that belong to `--goal` assembly only: a profile carries its own
@@ -547,11 +549,12 @@ function assembleProfileCapabilityFromFlags(flags, deps = {}) {
   }
   const normalizedFlags = { ...flags, "allow-permission": csvList(flags["allow-permission"]) };
   const { grants, decisionsByRole, rbac } = profileGrantsFromFlags({ flags: normalizedFlags, profile, onlyRole: roleId });
-  const resolved = resolveProfileAssembly({ profile, catalog: atoms, grants, onlyRole: roleId });
+  const resolved = resolveProfileAssembly({ profile, catalog: atoms, grants, onlyRole: roleId, env: deps.env ?? process.env });
   const entry = resolved.roles[0];
   return {
     capabilitySet: entry.snapshot,
     registry: resolved.registry,
+    adm: entry.adm ?? null,
     atoms,
     permissionDecisions: rbac ? decisionsByRole[roleId] ?? [] : null,
     profile: {

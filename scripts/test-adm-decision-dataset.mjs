@@ -79,6 +79,9 @@ const CLEAN_ENV_KEYS = [
   "FACET_WORK_PROJECTS",
   "FACET_ROOT",
   "FACET_ADM",
+  "FACET_ADM_SIDECAR_URL",
+  "FACET_ADM_SIDECAR_CMD",
+  "FACET_ADM_TIMEOUT_MS",
 ];
 
 const arg = (name) => {
