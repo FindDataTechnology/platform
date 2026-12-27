@@ -445,8 +445,17 @@ test("buildBoard: 真实仓 acceptance.yaml 声明进入 acceptance 汇总与故
   const o11 = ltc.stories.find((s) => s.id === "us-collab-metrics-regression");
   assert.ok(o11, "O11 story must exist");
   assert.equal(o11.scenarioCoverage.total, 2);
-  assert.equal(o11.scenarioCoverage.declared, 2);
-  assert.deepEqual(o11.scenarioCoverage.missing, []);
-  assert.ok(ltc.acceptance.declared >= 2);
+  // openspec/changes/ (where acceptance.yaml declarations live) is pruned from
+  // the public snapshot; declaration counts only apply to the private tree.
+  const hasChangeArchives = fs.existsSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "openspec", "changes"));
+  if (hasChangeArchives) {
+    assert.equal(o11.scenarioCoverage.declared, 2);
+    assert.deepEqual(o11.scenarioCoverage.missing, []);
+    assert.ok(ltc.acceptance.declared >= 2);
+  } else {
+    assert.equal(o11.scenarioCoverage.declared, 0);
+    assert.equal(o11.scenarioCoverage.missing.length, 2);
+    assert.equal(ltc.acceptance.declared, 0);
+  }
   assert.ok(ltc.acceptance.missing > 0, "uncovered collaboration stories are reported, not hidden");
 });

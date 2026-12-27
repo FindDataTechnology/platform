@@ -13,10 +13,17 @@ test("rbac-entry-identity-check.mjs 在真实 Facet 进程上 10/10 通过", () 
     timeout: 120000,
     env: {
       ...process.env,
-      // Hermetic test: force the ledger onto SQLite so the spawned Facet does
-      // not try the developer/CI host's PG defaults (fd@127.0.0.1/tide with no
-      // password → SASL error on a CI service that only has postgres/postgres).
-      // The standalone script still honours TIDE_PG_* when run manually.
+      // Hermetic test: the ledger runs on SQLite, while the RBAC policy store
+      // still needs a real PG (facet/index.js builds rbacPool from facetPgUrl()).
+      // CI exposes a postgres/postgres service via ZHIYU_TEST_PG_URL; a
+      // developer machine typically has fd@127.0.0.1/tide on trust auth.
+      // FACET_PG_URI wins over the inherited TIDE_PG_* values (which point at
+      // fd@127.0.0.1/tide with no password and cause SASL on CI).
+      FACET_PG_URI:
+        process.env.FACET_PG_URI ||
+        process.env.ZHIYU_TEST_PG_URL ||
+        "postgresql://fd@127.0.0.1:5432/tide",
+      FACET_ALLOW_PG_IN_TESTS: "1",
       TIDE_LEDGER_BACKEND: "sqlite",
       PLATFORM_ALLOW_SQLITE_TESTS: "1",
       TIDE_PG_HOST: process.env.TIDE_PG_HOST || "127.0.0.1",
