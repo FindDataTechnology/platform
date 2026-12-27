@@ -261,16 +261,26 @@ function quoteIdent(ident) {
 
 export async function readMarketingStats(client, now = Date.now) {
   const { rows: schemas } = await client.query(
-    `SELECT table_schema FROM information_schema.tables
+    `SELECT table_schema,
+            bool_or(column_name = 'name') AS has_name,
+            bool_or(column_name = 'at_ms') AS has_at_ms,
+            bool_or(column_name = 'order_ref') AS has_order_ref
+       FROM information_schema.columns
       WHERE table_name = 'marketing_events'
         AND (table_schema LIKE 'cell_%' OR table_schema = 'main')
+      GROUP BY table_schema
+     HAVING bool_or(column_name = 'name') AND bool_or(column_name = 'at_ms')
       ORDER BY table_schema`,
   );
   if (schemas.length === 0) {
     return { tables: 0, total: 0, last_7d: 0, page_views: 0, cta_clicks: 0, bookings: 0, bookings_with_order_ref: 0, last_at: null };
   }
+  // Early cell schemas predate the order_ref column. Select NULL there instead
+  // of failing the whole UNION with 42703 (which would turn the domain face
+  // into "solution-ops unavailable" while later tables have the column).
   const union = schemas
-    .map(({ table_schema: s }) => `SELECT name, at_ms, order_ref FROM ${quoteIdent(s)}.marketing_events`)
+    .map(({ table_schema: s, has_order_ref: hasOrderRef }) =>
+      `SELECT name, at_ms, ${hasOrderRef ? "order_ref" : "NULL::text AS order_ref"} FROM ${quoteIdent(s)}.marketing_events`)
     .join(" UNION ALL ");
   const cutoff = nowMs(now) - 7 * DAY_MS;
   const { rows } = await client.query(
