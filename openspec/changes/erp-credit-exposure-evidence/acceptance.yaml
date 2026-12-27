@@ -1,0 +1,12 @@
+# erp us-erp-credit-exposure 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-erp-credit-exposure
+    scenario: acc-erp-8
+    kind: command-succeeds
+    target: node scripts/test-erp-stories.mjs --story us-erp-credit-exposure --scenario acc-erp-8
+    expect: "pass"
+  - story: us-erp-credit-exposure
+    scenario: acc-erp-9
+    kind: command-succeeds
+    target: node scripts/test-erp-stories.mjs --story us-erp-credit-exposure --scenario acc-erp-9
+    expect: "pass"

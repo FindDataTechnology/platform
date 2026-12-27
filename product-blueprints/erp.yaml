@@ -17,8 +17,8 @@
 # - status.kind=available / last_verified=2026-11-30；evidence public_ok=true 2026-12-06
 
 schema: product-blueprint/v1
-version: 6
-updated: 2026-12-27
+version: 7
+updated: 2026-12-28
 
 vision: >-
   一张行业无关的复式账本内核：订单、收款、库存按同一口径入账，
@@ -148,6 +148,8 @@ user_stories:
     status: draft
     roles: [r-finance, r-operator]
     domains: [erp]
+    links:
+      changes: [erp-credit-exposure-evidence]
     acceptance:
       - id: acc-erp-8
         given: fd-erp-ledger-mcp 的演示租户 acme（dossier.example_exchange，2026-11-30 回执）
@@ -273,6 +275,16 @@ user_stories:
 
 
 history:
+  - version: 7
+    date: 2026-12-28
+    note: >-
+      us-erp-credit-exposure 挂 erp-credit-exposure-evidence：2 条场景判据（acc-erp-8
+      example_exchange 2026-11-30 额度 100,000 / AR 0 / 占用 7.50 / 可用 99,992.50 与 query_balance
+      回执 credit 块一致、可用 = 额度 − AR − 占用 自洽；acc-erp-9 本地真跑 fd-erp-ledger-mcp
+      真实 credit.py + 真实 PostgreSQL 临时库采集的超额度拒绝回执：AR 0 + 占用 7.50 + 新单
+      99,993.00 = 100,000.50 > 100,000 → CREDIT_EXCEEDED 明确拒绝并带明细、缺口 0.50，未新增占用行、
+      可用保持 99,992.50，不静默放行；回执如实标注 local-real-run 非生产线上调用）；判据口径器
+      lib/erp-credit-exposure.js 可复跑；status 保持 draft（不手改 verified）。
   - version: 6
     date: 2026-12-27
     note: >-

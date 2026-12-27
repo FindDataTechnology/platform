@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // lane-skip: parameterized probe — requires --story/--scenario（无参被单元分片收集不算失败）
 // erp 故事场景判据（openspec: erp-story-evidence / erp-three-way-match-evidence /
-// erp-balance-drilldown-evidence）。
+// erp-balance-drilldown-evidence / erp-credit-exposure-evidence）。
 // 覆盖 us-erp-ledger-balance（acc-erp-1 / acc-erp-2）、
-// us-erp-three-way-match（acc-erp-3 / acc-erp-4）与
-// us-erp-balance-drilldown（acc-erp-10 / acc-erp-11）。
+// us-erp-three-way-match（acc-erp-3 / acc-erp-4）、
+// us-erp-balance-drilldown（acc-erp-10 / acc-erp-11）与
+// us-erp-credit-exposure（acc-erp-8 / acc-erp-9）。
 //
 // 证据源（均为本仓在册的真实锚，不伪造内核重跑）：
 //   - web/public/domains.json erp 条目：2026-11-29 fd-erp-ledger-mcp query_balance
@@ -25,7 +26,15 @@
 //   - test/fixtures/erp/acme-balance-drilldown.json：按 acme 余额回执读数构造的分录明细
 //     （非 query_entries 线上实测回执）与 matching/stale 两份余额快照；
 //   - lib/erp-three-way-match.js：故事判据用的三方对账查询与模板过账口径器（非账本内核替代）；
-//   - lib/erp-balance-drilldown.js：故事判据用的科目余额下钻与分录重算口径器（非账本内核替代）。
+//   - lib/erp-balance-drilldown.js：故事判据用的科目余额下钻与分录重算口径器（非账本内核替代）；
+//   - lib/erp-credit-exposure.js：故事判据用的客户额度位自洽与赊销准入口径器（非账本内核替代）；
+//   - openspec/changes/erp-credit-exposure-evidence/receipts/acme-credit-exceeded-2026-12-28.json：
+//     本地真跑 fd-erp-ledger-mcp 真实 credit.py + 真实 PostgreSQL 临时库采集的超额度拒绝回执
+//     （如实标注 local-real-run，非生产线上调用回执）；
+//   - market-annotations.json fd-erp-ledger-mcp 信用工具契约：query_credit（READ，limit /
+//     AR balance recomputed from journal entries / reserved / available）、reserve_credit
+//     （WRITE，不足拒绝 CREDIT_EXCEEDED + breakdown，占用不写复式分录）、
+//     list_credit_reservations（READ 派生状态）、release_credit（WRITE 可追溯）。
 //
 // 能力缺失 / 字段漂移 / 契约不在时具名报红（exit 1），不做 TODO 桩。
 
@@ -44,6 +53,10 @@ import {
   recomputeBalance,
   recomputeSnapshot,
 } from "../lib/erp-balance-drilldown.js";
+import {
+  checkCreditOrder,
+  evaluateCreditPosition,
+} from "../lib/erp-credit-exposure.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => {
@@ -575,6 +588,201 @@ const CHECKS = {
     }
 
     return `余额重算：stale 快照 1300（借 ${staleRow.debit} / 贷 ${staleRow.credit} / 余额 ${staleRow.balance} / ${staleRow.entries} 笔）与分录重算不一致 → 以分录重算为准 借 ${recompute.balance.debit} / 贷 ${recompute.balance.credit} / 余额 ${recompute.balance.balance}（${recompute.balance.entries} 笔），报差异 ${recompute.differences.map((d) => d.field).join("/")}；matching 快照一致；dossier.how_it_works「余额由分录重算」+ query_balance 契约在册`;
+  },
+
+  // ── acc-erp-8：query_balance 读额度口径 → 额度 100,000 / AR 0 / 占用 7.50 / 可用 99,992.50 自洽 ──
+  "us-erp-credit-exposure.acc-erp-8": () => {
+    const e = erpEntry();
+    const ex = e.dossier?.example_exchange;
+    if (!ex) fail("erp dossier.example_exchange 缺失（2026-11-30 额度口径回执锚不在）");
+    if (ex.as_of !== "2026-11-30") fail(`example_exchange.as_of=${ex.as_of}（应 2026-11-30）`);
+    const exSource = String(ex.source ?? "");
+    if (!/2026-11-30/.test(exSource) || !/fd-erp-ledger-mcp/.test(exSource)) {
+      fail(`example_exchange.source 未标 fd-erp-ledger-mcp · 2026-11-30：${exSource}`);
+    }
+    const turns = Array.isArray(ex.turns) ? ex.turns : [];
+    const agentTurn = turns.find((t) => t?.role === "agent" && String(t?.zh ?? "").includes("额度"));
+    if (!agentTurn) fail("example_exchange.turns 缺含额度口径的 agent 回执");
+    const zh = String(agentTurn.zh ?? "");
+    for (const needle of ["额度 100,000", "AR 0", "占用 7.50", "可用 99,992.50"]) {
+      if (!zh.includes(needle)) fail(`example_exchange 回执缺「${needle}」：${zh}`);
+    }
+
+    const { payload } = demoBalances();
+    if (payload.tenant !== "acme") fail(`query_balance 回执 tenant=${payload.tenant}（应 acme）`);
+    const credit = payload.credit;
+    if (!credit) fail("query_balance 回执缺 credit 额度块（limit / ar_balance / reserved / available）");
+    const exposure = evaluateCreditPosition(credit, { customerId: "acme" });
+    if (!exposure.consistent) fail(`额度口径不自洽：${exposure.summary}`);
+    if (micro(exposure.limit, "limit") !== micro("100000", "100000")) fail(`额度=${exposure.limit}（应 100,000）`);
+    if (micro(exposure.ar_balance, "ar_balance") !== 0n) fail(`AR=${exposure.ar_balance}（应 0）`);
+    if (micro(exposure.reserved, "reserved") !== micro("7.50", "7.50")) fail(`占用=${exposure.reserved}（应 7.50）`);
+    if (micro(exposure.available, "available") !== micro("99992.50", "99992.50")) {
+      fail(`可用=${exposure.available}（应 99,992.50）`);
+    }
+    const byFormula = micro(exposure.limit, "limit") - micro(exposure.ar_balance, "AR") - micro(exposure.reserved, "占用");
+    if (byFormula !== micro(exposure.recomputed_available, "recomputed_available")) {
+      fail(`可用 ${exposure.recomputed_available} ≠ 额度 − AR − 占用 ${fmtAmount(byFormula)}`);
+    }
+    const drift = evaluateCreditPosition({ ...credit, available: "99992.49" });
+    if (drift.consistent || drift.verdict !== "不自洽" || drift.differences[0]?.field !== "available") {
+      fail("额度口径漂移（可用被改写 0.01）未被判不自洽");
+    }
+
+    const annotations = load("market-annotations.json");
+    const tools = annotations?.entries?.["fd-erp-ledger-mcp"]?.annotation?.tools ?? {};
+    const qcBrief = String(tools.query_credit?.canonical?.brief ?? "");
+    if (!/query_credit: READ/.test(qcBrief)) fail(`query_credit 契约未声明 READ：${qcBrief}`);
+    if (!/customer credit position: limit, AR balance recomputed from journal entries, reserved, available/.test(qcBrief)) {
+      fail(`query_credit 契约未声明额度四字段口径：${qcBrief}`);
+    }
+    const rcBrief = String(tools.reserve_credit?.canonical?.brief ?? "");
+    if (!/CREDIT_EXCEEDED/.test(rcBrief) || !/breakdown/.test(rcBrief)) {
+      fail(`reserve_credit 契约未声明不足拒绝（CREDIT_EXCEEDED + breakdown）：${rcBrief}`);
+    }
+    if (!/never journal lines/.test(rcBrief)) fail(`reserve_credit 契约未声明占用不写复式分录：${rcBrief}`);
+    const lcrBrief = String(tools.list_credit_reservations?.canonical?.brief ?? "");
+    if (!/derived state reserved\/expired\/released/.test(lcrBrief) || !/never releases or mutates/.test(lcrBrief)) {
+      fail(`list_credit_reservations 契约未声明只读派生状态：${lcrBrief}`);
+    }
+    const risks = TOOL_RISK_BY_SERVER?.["fd-erp-ledger-mcp"] ?? {};
+    for (const [name, expected] of [
+      ["query_balance", "read"],
+      ["query_credit", "read"],
+      ["reserve_credit", "write"],
+      ["release_credit", "write"],
+      ["list_credit_reservations", "read"],
+    ]) {
+      if (risks[name] !== expected) fail(`工具面 ${name} 风险=${risks[name]}（应 ${expected}）`);
+    }
+    const how = JSON.stringify(e.dossier?.how_it_works ?? []);
+    if (!/余额由分录重算/.test(how)) fail("erp dossier.how_it_works 未声明「余额由分录重算」");
+
+    return `acme 额度口径：额度 ${exposure.limit} / AR ${exposure.ar_balance} / 占用 ${exposure.reserved} / 可用 ${exposure.available}（= 额度 − AR − 占用，自洽）；example_exchange 2026-11-30 回执一致；query_credit=read（AR 由分录重算），reserve_credit=write（CREDIT_EXCEEDED + breakdown），list_credit_reservations=read；漂移负例判不自洽`;
+  },
+
+  // ── acc-erp-9：AR + 占用 + 新单 > 额度 → 明确报超额度并给出缺口额，不静默放行 ──
+  "us-erp-credit-exposure.acc-erp-9": () => {
+    const receiptPath = "openspec/changes/erp-credit-exposure-evidence/receipts/acme-credit-exceeded-2026-12-28.json";
+    let r;
+    try {
+      r = load(receiptPath);
+    } catch {
+      fail(`超额度拒绝回执读不出：${receiptPath}`);
+    }
+    if (r?.story !== "us-erp-credit-exposure" || r?.scenario !== "acc-erp-9") {
+      fail(`回执 story/scenario=${r?.story}/${r?.scenario}（应 us-erp-credit-exposure/acc-erp-9）`);
+    }
+    const receiptDate = /acme-credit-exceeded-(\d{4}-\d{2}-\d{2})\.json$/.exec(receiptPath)?.[1];
+    if (!receiptDate || r?.receipt_date !== receiptDate || !String(r?.captured_at ?? "").startsWith(receiptDate)) {
+      fail(`超额度拒绝回执日期不对：receipt_date=${r?.receipt_date} captured_at=${r?.captured_at}（文件名日期 ${receiptDate}）`);
+    }
+    const prov = r?.provenance ?? {};
+    if (prov.kind !== "local-real-run") fail(`回执 provenance.kind=${prov.kind}（应如实标注 local-real-run）`);
+    const provNote = String(prov.note ?? "");
+    if (!/fd-erp-ledger-mcp/.test(provNote) || !/不是生产线上调用回执/.test(provNote)) {
+      fail("回执 provenance 未如实标注：fd-erp-ledger-mcp 真实代码本地真跑、非生产回执");
+    }
+    if (!/^[0-9a-f]{40}$/.test(String(prov.ledger_commit ?? ""))) {
+      fail(`回执缺 fd-erp-ledger-mcp 源码 commit：${prov.ledger_commit}`);
+    }
+
+    const setup = r?.setup ?? {};
+    if (setup.tenant !== "acme" || setup.currency !== "CNY") {
+      fail(`回执租户/币种=${setup.tenant}/${setup.currency}（应 acme/CNY）`);
+    }
+    if (micro(setup.limit, "setup.limit") !== micro("100000", "100000")) {
+      fail(`回执额度=${setup.limit}（应 100,000）`);
+    }
+    if (micro(setup.ar_balance, "setup.ar_balance") !== 0n) {
+      fail(`回执 AR=${setup.ar_balance}（应 0）`);
+    }
+    if (micro(setup.reserved, "setup.reserved") !== micro("7.50", "7.50")) {
+      fail(`回执占用=${setup.reserved}（应 7.50）`);
+    }
+    if (micro(setup.available, "setup.available") !== micro("99992.50", "99992.50")) {
+      fail(`回执可用=${setup.available}（应 99,992.50）`);
+    }
+    const position = evaluateCreditPosition({
+      limit: setup.limit,
+      ar_balance: setup.ar_balance,
+      reserved: setup.reserved,
+      available: setup.available,
+    }, { customerId: setup.customer_id ?? "acme" });
+    if (!position.consistent) fail(`回执起点额度位不自洽：${position.summary}`);
+
+    const req = r?.request ?? {};
+    if (req.tool !== "reserve_credit") fail(`回执请求工具=${req.tool}（应 reserve_credit）`);
+    const newOrder = micro(req.amount, "request.amount");
+    const limitMicro = micro(position.limit, "limit");
+    const sumExposure = micro(position.ar_balance, "AR") + micro(position.reserved, "占用") + newOrder;
+    if (sumExposure <= limitMicro) {
+      fail(`回执新单未使 AR+占用+新单 超额度：${fmtAmount(sumExposure)} ≤ ${position.limit}`);
+    }
+    const expectedGap = sumExposure - limitMicro;
+
+    const err = r?.response?.error;
+    if (!err) fail("超额度回执缺拒绝 response.error（未明确报错）");
+    if (err.code !== "CREDIT_EXCEEDED") fail(`拒绝错误码=${err.code}（应 CREDIT_EXCEEDED）`);
+    const msg = String(err.message ?? "");
+    if (!/超额度|信用额度不足/.test(msg)) fail(`拒绝消息未报超额度/额度不足：${msg}`);
+    if (!/99993/.test(msg)) fail(`拒绝消息未带请求金额：${msg}`);
+    const d = err.detail ?? {};
+    for (const [key, expected] of [
+      ["limit", "100000"],
+      ["ar_balance", "0"],
+      ["reserved", "7.50"],
+      ["requested", "99993"],
+      ["available", "99992.50"],
+    ]) {
+      if (d[key] === undefined) fail(`拒绝明细 detail 缺 ${key}`);
+      if (micro(d[key], `error.detail.${key}`) !== micro(expected, expected)) {
+        fail(`拒绝明细 ${key}=${d[key]}（应 ${expected}）`);
+      }
+    }
+    const receiptGap = micro(d.requested, "detail.requested") - micro(d.available, "detail.available");
+    if (receiptGap !== expectedGap) {
+      fail(`回执缺口额=${fmtAmount(receiptGap)}（应 ${fmtAmount(expectedGap)}）`);
+    }
+
+    const decision = checkCreditOrder(position, req.amount, { customerId: setup.customer_id ?? "acme" });
+    if (decision.decision !== "reject" || decision.allowed !== false || decision.code !== "CREDIT_EXCEEDED") {
+      fail(`赊销准入判据未拒绝超额度新单：${JSON.stringify(decision)}`);
+    }
+    if (decision.gap !== fmtAmount(expectedGap)) fail(`判据缺口额=${decision.gap}（应 ${fmtAmount(expectedGap)}）`);
+    const expectedGapText = `缺口 ${fmtAmount(expectedGap)}`;
+    if (!/超额度/.test(decision.message) || !decision.message.includes(expectedGapText)) {
+      fail(`判据消息未报超额度并给出缺口额：${decision.message}`);
+    }
+    const boundary = checkCreditOrder(position, "99992.50");
+    if (!boundary.allowed || boundary.decision !== "allow" || boundary.remaining_after !== "0.00" || boundary.gap !== "0.00") {
+      fail(`额度边界 99,992.50 应放行且剩余 0：${JSON.stringify(boundary)}`);
+    }
+
+    const inv = r?.invariants ?? {};
+    if (inv.refused_reservation_row_written !== false) fail("被拒请求有写入占用行（静默放行/脏写）");
+    if (inv.reservation_rows_before !== inv.reservation_rows_after) {
+      fail(`拒绝前后占用行数 ${inv.reservation_rows_before} → ${inv.reservation_rows_after}（应不变）`);
+    }
+    for (const key of ["reserved", "available"]) {
+      if (micro(inv[`${key}_before`], `${key}_before`) !== micro(inv[`${key}_after`], `${key}_after`)) {
+        fail(`拒绝前后 ${key} 发生变化：${inv[`${key}_before`]} → ${inv[`${key}_after`]}`);
+      }
+    }
+    if (inv.journal_entries_before !== inv.journal_entries_after) {
+      fail("被拒请求改动了分录表（不得静默落账）");
+    }
+
+    const annotations = load("market-annotations.json");
+    const tools = annotations?.entries?.["fd-erp-ledger-mcp"]?.annotation?.tools ?? {};
+    const rcBrief = String(tools.reserve_credit?.canonical?.brief ?? "");
+    if (!/refuses with CREDIT_EXCEEDED and a breakdown when insufficient/.test(rcBrief)) {
+      fail(`reserve_credit 契约未声明不足拒绝带明细：${rcBrief}`);
+    }
+    const risks = TOOL_RISK_BY_SERVER?.["fd-erp-ledger-mcp"] ?? {};
+    if (risks.reserve_credit !== "write") fail(`reserve_credit 风险面=${risks.reserve_credit}（应 write）`);
+
+    return `超额度拒绝真跑回执（${receiptPath}，2026-12-28 本地真跑 fd-erp-ledger-mcp@${String(prov.ledger_commit).slice(0, 7)} + 真实 PostgreSQL 临时库）：额度 ${position.limit} / AR ${position.ar_balance} / 占用 ${position.reserved} / 可用 ${position.available}，新单 ${fmtAmount(newOrder)} → CREDIT_EXCEEDED「${msg}」，缺口 ${fmtAmount(expectedGap)}；拒绝未新增占用行（${inv.reservation_rows_before}→${inv.reservation_rows_after}）且可用保持 ${inv.available_after}；额度边界 99,992.50 放行剩余 0.00`;
   },
 };
 
