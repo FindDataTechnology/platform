@@ -90,6 +90,8 @@ const agg  = await sink.aggregate({byReporter: true, byScope: true});
 | `memory_quota_exceeded` | 用量 > 配额 90% | inbox |
 | `distillation_backlog` | 积压 > 1000 | inbox |
 
+告警与通知走同一条投递路径：触发后先写交流账本（`agent_messages`，`form=alert`，默认 `topic:ops.alerts`，见 `lib/notify-ledger-bridge.js`），再 fanout 到上表通道，因此可在交流中心 `/comm` 读到；账本写失败 degrade-open 不阻塞告警 fanout。
+
 告警发过就进入 1 小时静默窗；条件消失发 `resolved`。
 
 ## 7. 故障排查
