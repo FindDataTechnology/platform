@@ -1,0 +1,13 @@
+# Tasks: securities-limit-order-evidence
+
+## 1. 故事证据载体
+
+- [x] 1.1 [implement / tide-implementer] 新增 `lib/securities-limit-order.js`（`DeterministicQuoteFeed` 确定性行情源 + `PaperLimitOrderLedger` 限价单账本：挂单校验并冻结现金/持仓、未达价保持 `PENDING` 且资金占用、`applyQuote` 时间优先撮合出 `PARTIAL`/`FILLED`、`amendOrder` 改价/改量/改手续费并返回 `{previous, order}` 旧/新状态对照、`cancelOrder` 释放剩余冻结并写 `CANCEL` 流水、`orderFor`/`orders` 查状态、`journal` 流水、`summary` 账户摘要、`reconcile` 复用成交回执对账；错误具名 `ORDER_NOT_FOUND`/`ORDER_NOT_OPEN`/`INSUFFICIENT_CASH`/`INSUFFICIENT_POSITION`/`INVALID_AMEND`/`MISSING_FEE`/`DUPLICATE_ORDER_ID` 等，未知订单号不静默成功）与 `server/routes/securities-limit-orders.js`（`POST/GET /api/securities-trading/paper/limit-orders`、`GET .../:orderId`、`POST .../:orderId/amend|cancel`、`.../journal`、`.../summary`、`POST/GET .../paper/quotes`；`ORDER_NOT_FOUND`→404、余额/持仓不足→422、终态/重复/行情冲突/乱序→409、参数错→400）并在 `server.js` 注册、`lib/rbac-host-routes.js` / `rbac/services/facet-host.json` 重新生成收编；新增 `lib/securities-limit-order.test.mjs`（12 条）与 `server/routes/securities-limit-orders.test.js`（3 条含真实 loopback HTTP）；`scripts/test-securities-trading-stories.mjs` 新增 `us-sec-limit-order.acc-sec-limit-1` / `.acc-sec-limit-2` / `.acc-sec-limit-3` 三条场景判据；`acceptance.yaml` 声明 3 条 `command-succeeds` 场景；`product-blueprints/securities-trading.yaml` 为 `us-sec-limit-order` 登记 `links.changes: [securities-limit-order-evidence]` 并追加 history v6（status 保持 draft，不手改 verified）
+
+## 2. 验证
+
+- [x] 2.1 [verify / tide-verifier] 复跑 `node scripts/test-securities-trading-stories.mjs --story us-sec-limit-order --scenario acc-sec-limit-1` / `--scenario acc-sec-limit-2` / `--scenario acc-sec-limit-3`，三条均 `pass` 且退出 0；`node --test lib/securities-limit-order.test.mjs server/routes/securities-limit-orders.test.js` 15/15 pass；`node scripts/check-story-acceptance-decl.mjs securities-limit-order-evidence` → `3 scenario declaration(s) valid`；`openspec validate securities-limit-order-evidence --strict` → `Change 'securities-limit-order-evidence' is valid`；`node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml` → `OK — 11 story(ies), version 6`
+
+## Workflow follow-up
+
+- 归档前用 `node scripts/openspec-ensure-purpose.mjs --root . --change securities-limit-order-evidence` 给 delta spec 补齐 `## Purpose`（避免 main spec 落 `TBD` 占位）；用 `openspec archive securities-limit-order-evidence --yes` 归档到 `openspec/changes/archive/2026-12-28-securities-limit-order-evidence/`，并把 `specs/securities-limit-order-evidence/spec.md` 合并进 `openspec/specs/securities-limit-order-evidence/spec.md`；故事保持 `draft`，由 Tide gate/verdict 按证据判定是否 `verified`。
