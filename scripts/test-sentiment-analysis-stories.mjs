@@ -1,5 +1,7 @@
 #!/usr/bin/env node
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -18,6 +20,69 @@ const briefs = () => { const acc = []; const walk = (o) => { if (Array.isArray(o
 const briefHas = (re) => briefs().some((b) => re.test(b));
 const CAT = () => load("market-catalog.json");
 const sentDesc = () => ((CAT().mcpServers ?? []).find((x) => /fd-sentiment|情绪打分/.test((x.name ?? "") + (x.description ?? "")))?.description) ?? "";
+
+// 批量失败隔离的真跑探针：实现本体在兄弟仓 fd-sentiment（不触网、临时 SQLite），
+// 这里只定位兄弟仓与可跑 fastmcp 的 Python，再由 Python 探针驱动真实 score_batch /
+// retry_failed MCP 工具并断言两条验收场景。
+function sentimentRepo() {
+  const reposRoot = process.env.FD_REPOS_ROOT || path.join(os.homedir(), "finddata");
+  const candidates = [
+    process.env.FD_SENTIMENT_ROOT,
+    path.join(reposRoot, "fd-sentiment"),
+    path.join(ROOT, "..", "fd-sentiment"),
+    path.join(ROOT, "..", "..", "fd-sentiment"),
+  ].filter(Boolean);
+  for (const cand of candidates) {
+    if (existsSync(path.join(cand, "fd_sentiment", "batch.py"))) return path.resolve(cand);
+  }
+  fail(`未找到兄弟仓 fd-sentiment（可设 FD_SENTIMENT_ROOT；尝试过：${candidates.join(", ")}）`);
+}
+
+function sentimentPython(repo) {
+  const candidates = [
+    process.env.FD_SENTIMENT_PYTHON,
+    path.join(repo, ".venv", "bin", "python"),
+    "/opt/homebrew/bin/python3.12",
+    "/opt/homebrew/bin/python3",
+    "python3",
+    "/usr/bin/python3",
+  ].filter(Boolean);
+  const tried = [];
+  for (const py of [...new Set(candidates)]) {
+    if (py.includes(path.sep) && !existsSync(py)) continue;
+    const probe = spawnSync(py, ["-c", "import fastmcp"], {
+      cwd: repo,
+      encoding: "utf8",
+      timeout: 20_000,
+      env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
+    });
+    if (probe.status === 0) return py;
+    tried.push(`${py}: ${String(probe.stderr || probe.error?.message || "").trim().slice(0, 160)}`);
+  }
+  fail(`找不到能跑 fd-sentiment 的 Python（可设 FD_SENTIMENT_PYTHON；${tried.join(" | ") || "无候选"}）`);
+}
+
+function isolationProbe(scenario) {
+  const repo = sentimentRepo();
+  const python = sentimentPython(repo);
+  const probeScript = path.join(ROOT, "scripts", "sentiment-batch-isolation-probe.py");
+  const res = spawnSync(python, ["-B", probeScript, repo, scenario], {
+    cwd: ROOT,
+    encoding: "utf8",
+    timeout: 120_000,
+    maxBuffer: 16 * 1024 * 1024,
+    env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1", FD_SENTIMENT_PG_URI: "" },
+  });
+  if (res.error) fail(`无法运行批量隔离探针：${res.error.message}`);
+  const raw = `${res.stderr ?? ""}\n${res.stdout ?? ""}`.trim();
+  const lines = String(res.stdout ?? "").trim().split("\n").filter(Boolean);
+  let parsed = null;
+  try { parsed = JSON.parse(lines[lines.length - 1]); } catch { /* 由下方报错 */ }
+  if (!parsed) fail(`批量隔离探针无 JSON 输出（exit ${res.status}）：${raw.slice(-600)}`);
+  if (res.status !== 0 || parsed.ok !== true) fail(`批量隔离探针失败（${scenario}）：${parsed.error || raw.slice(-600)}`);
+  if (parsed.scenario !== scenario) fail(`探针 scenario 不符：${parsed.scenario}`);
+  return parsed.detail;
+}
 
 const CHECKS = {
   "us-ss-batch-score.acc-ss-batch-1": () => {
@@ -62,6 +127,14 @@ const CHECKS = {
     if (!/模型分/.test(t)) fail("团队模板未标注「模型分」口径");
     if (!/prompt_version|口径/.test(t)) fail("团队模板未记打分口径版本");
     return "团队模板「模型分」+口径版本条款在";
+  },
+  "us-ss-batch-failure-isolation.acc-ss-isolation-1": () => {
+    if (!briefHas(/one failure does not stop the run/)) fail("market-annotations score_batch 未声明单条失败不中断整批");
+    return isolationProbe("acc-ss-isolation-1");
+  },
+  "us-ss-batch-failure-isolation.acc-ss-isolation-2": () => {
+    if (!briefHas(/skipped_already_ok/)) fail("market-annotations retry_failed 未声明 skipped_already_ok");
+    return isolationProbe("acc-ss-isolation-2");
   },
 };
 const check = CHECKS[`${story}.${scenario}`];
