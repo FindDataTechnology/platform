@@ -17,8 +17,8 @@
 # - status.kind=available / last_verified=2026-11-30；evidence public_ok=true 2026-12-06
 
 schema: product-blueprint/v1
-version: 3
-updated: 2026-12-15
+version: 4
+updated: 2026-12-27
 
 vision: >-
   一张行业无关的复式账本内核：订单、收款、库存按同一口径入账，
@@ -74,6 +74,8 @@ user_stories:
     status: ready
     roles: [r-finance, r-agent]
     domains: [erp]
+    links:
+      changes: [erp-story-evidence]
     acceptance:
       - id: acc-erp-1
         given: fd-erp-ledger-mcp（faces 2026-11-30）与演示租户 acme
@@ -267,6 +269,12 @@ user_stories:
 
 
 history:
+  - version: 4
+    date: 2026-12-27
+    note: >-
+      us-erp-ledger-balance 挂 erp-story-evidence：2 条场景判据（domains.json erp 2026-11-29 query_balance
+      实测回执：acme 1300/4000 借/贷 50/50 余额 0、memo.invest_decision 借贷同值余额 0；复式借贷自洽 +
+      余额=借-贷 + 不平衡分录负例 + 内核数据库约束/确认门契约）；status 保持 ready。
   - version: 3
     date: 2026-12-15
     note: >-

@@ -1,0 +1,30 @@
+# 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: erp-story-evidence
+    files:
+      - product-blueprints/erp.yaml
+      - scripts/test-erp-stories.mjs
+      - openspec/changes/erp-story-evidence/acceptance.yaml
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs erp-story-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: erp-story-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs erp-story-evidence
+      - id: probes-green
+        kind: command-succeeds
+        command: node scripts/test-erp-stories.mjs --story us-erp-ledger-balance --scenario acc-erp-1 && node scripts/test-erp-stories.mjs --story us-erp-ledger-balance --scenario acc-erp-2
+    cls: codeable
