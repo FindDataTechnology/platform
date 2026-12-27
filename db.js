@@ -54,6 +54,9 @@ import {
   serializeForkedFrom,
   forkedFromSessionId,
 } from "./lib/chat-session-lineage.js";
+// 战役可回查（marketing us-mkt-campaign-review）：战役 / 线索 / 归属台账三张表
+// 的 DDL 单一来源在 lib/marketing-campaign-review.js（与 PG 基线同形）。
+import { MARKETING_CAMPAIGN_REVIEW_STATEMENTS } from "./lib/marketing-campaign-review.js";
 
 const MIGRATIONS = [
   {
@@ -2161,7 +2164,16 @@ const MIGRATIONS = [
       db.exec(`CREATE INDEX IF NOT EXISTS idx_knowledge_citations_at ON knowledge_citations(at)`);
     },
   },
-
+  {
+    // marketing us-mkt-campaign-review：战役可回查——线索按战役归组，复盘有读数。
+    //   marketing_campaigns           战役
+    //   marketing_leads               线索（状态闭集 new / following_up / closed）
+    //   marketing_lead_campaign_links 归属台账：只增不删，改归只给旧记录封口
+    //                                 （unassigned_at + moved_to_campaign_id），
+    //                                 原始关联记录不丢失。
+    version: 161,
+    statements: [...MARKETING_CAMPAIGN_REVIEW_STATEMENTS],
+  },
 ];
 
 function nowIso() {

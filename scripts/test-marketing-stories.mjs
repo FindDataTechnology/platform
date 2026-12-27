@@ -6,6 +6,11 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import Database from "better-sqlite3";
+import {
+  MarketingCampaignStore,
+  MARKETING_CAMPAIGN_REVIEW_STATEMENTS,
+} from "../lib/marketing-campaign-review.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
@@ -24,6 +29,18 @@ void existsSync; void read;
 const DOM = () => { try { return load("web/public/domains.json"); } catch { fail("domains.json 读不出"); } };
 const MKT = () => { const e = (DOM().domains ?? []).find((x) => x?.id === "marketing"); if (!e) fail("domains.json 缺 marketing"); return e; };
 const text = () => JSON.stringify(MKT());
+
+// 战役复盘判据的真实夹具：内存 SQLite 上真跑同一份建表语句 + 存储逻辑。
+const freshCampaignStore = () => {
+  const db = new Database(":memory:");
+  for (const stmt of MARKETING_CAMPAIGN_REVIEW_STATEMENTS) db.exec(stmt);
+  let tick = Date.parse("2026-12-28T00:00:00.000Z");
+  const now = () => {
+    tick += 1000;
+    return new Date(tick);
+  };
+  return new MarketingCampaignStore({ db, now });
+};
 
 const CHECKS = {
   "us-mkt-landing-page.acc-mkt-landing-1": () => {
@@ -65,6 +82,41 @@ const CHECKS = {
     // 判词：出口层失败要明说，不返回空清单冒充——锚在 domains.json 的诚实记录（如 public_ok/降级说明）
     if (!/public_ok|degraded|降级|不可用/.test(t)) fail("无出口层失败/降级的诚实记录");
     return "出口层降级的诚实记录在";
+  },
+  "us-mkt-campaign-review.acc-mkt-rev-1": () => {
+    const store = freshCampaignStore();
+    const camp = store.createCampaign({ id: "camp-review", name: "复盘战役" });
+    store.createLead({ id: "l-1", signal_ref: "sig-1", campaign_id: camp.id, status: "new" });
+    store.createLead({ id: "l-2", signal_ref: "sig-2", campaign_id: camp.id, status: "跟进中" });
+    store.createLead({ id: "l-3", signal_ref: "sig-3", campaign_id: camp.id, status: "closed" });
+    const r = store.campaignReview(camp.id);
+    if (r.lead_count !== 3) fail(`lead_count=${r.lead_count}（应 3）`);
+    const by = r.by_status ?? {};
+    if (by.new !== 1 || by.following_up !== 1 || by.closed !== 1) fail(`by_status=${JSON.stringify(by)}`);
+    const labels = r.leads.map((l) => l.status_label).sort().join("/");
+    if (labels !== ["新", "跟进中", "关闭"].sort().join("/")) fail(`status_labels=${labels}`);
+    return "打开战役：lead_count=3，新/跟进中/关闭各 1";
+  },
+  "us-mkt-campaign-review.acc-mkt-rev-2": () => {
+    const store = freshCampaignStore();
+    const a = store.createCampaign({ id: "camp-rev-a", name: "战役 A" });
+    const b = store.createCampaign({ id: "camp-rev-b", name: "战役 B" });
+    const created = store.createLead({ id: "l-move", signal_ref: "sig-9", campaign_id: a.id });
+    const original = created.assignment;
+    store.reassignLead("l-move", { campaign_id: b.id, reason: "改归" });
+    const ra = store.campaignReview(a.id);
+    const rb = store.campaignReview(b.id);
+    if (ra.lead_count !== 0 || rb.lead_count !== 1) fail(`改归后 A=${ra.lead_count} B=${rb.lead_count}`);
+    const oldLink = ra.attribution_history.find((x) => x.link_id === original.link_id);
+    if (!oldLink) fail("战役 A 的原始关联记录丢失");
+    if (oldLink.assigned_at !== original.assigned_at || oldLink.active) fail("原始关联记录被改写");
+    if (oldLink.moved_to_campaign_id !== b.id) fail(`原始记录缺改归去向：${oldLink.moved_to_campaign_id}`);
+    const hist = store.leadHistory("l-move");
+    if (hist.assignments.length !== 2) fail(`归属历史 ${hist.assignments.length} 条（应 2）`);
+    if (hist.assignments[0].campaign_id !== a.id || hist.assignments[0].active) fail("历史首条不是 A 的封口记录");
+    if (hist.assignments[1].campaign_id !== b.id || !hist.assignments[1].active) fail("历史末条不是 B 的当前归属");
+    if (hist.assignments[1].moved_from_campaign_id !== a.id) fail("新归属缺 moved_from_campaign_id");
+    return "改归 A→B：A lead_count 1→0、B 0→1；原始 link_id/assigned_at 保留，历史 2 条可查";
   },
 };
 const check = CHECKS[`${story}.${scenario}`];
