@@ -2,12 +2,15 @@
 //
 // 法律文本按文书口径检索的 REST 面（product-blueprints/legal-text.yaml
 // us-lt-caliber-retrieval + us-lt-cited-conclusion）+ 引证清单导出
-// （product-blueprints/serious-text.yaml us-st-citation-export）。规则全部在
-// lib/legal-text-caliber.js / lib/legal-text-citations.js /
-// lib/legal-text-citation-export.js 的纯逻辑里，路由只做参数搬运与错误映射：
+// （product-blueprints/serious-text.yaml us-st-citation-export）+ 类案检索
+// （us-st-similar-case）。规则全部在 lib/legal-text-caliber.js /
+// lib/legal-text-citations.js / lib/legal-text-citation-export.js /
+// lib/legal-text-similar-case.js 的纯逻辑里，路由只做参数搬运与错误映射：
 //   GET  /api/legal-text/calibers                            —— 口径词表（文书类型/层级/时效/预设）
 //   GET  /api/legal-text/search                              —— ?q=&doc_type=&level=&validity=&preset=&include_historical=
 //   POST /api/legal-text/search                              —— { query, doc_type, level, validity, preset, include_historical }
+//   GET  /api/legal-text/similar-cases                       —— ?q=|facts= 按事实描述检索相似裁判文书
+//   POST /api/legal-text/similar-cases                       —— { query|facts|fact_description }
 //   GET  /api/legal-text/documents/:stableId                 —— 文档回链视图（段落锚点 + 来源可达状态）
 //   GET  /api/legal-text/documents/:stableId/paragraphs/:n   —— 单段落回链
 //   GET  /api/legal-text/citations/resolve                   —— ?stable_id=&paragraph= 展开引用
@@ -47,6 +50,10 @@ import {
   renderRevisitList,
   revisitCitationList,
 } from "../../lib/legal-text-citation-validity.js";
+import {
+  SimilarCaseError,
+  searchSimilarCases,
+} from "../../lib/legal-text-similar-case.js";
 
 function pickParams(raw = {}) {
   return {
@@ -101,6 +108,13 @@ function sendError(res, err) {
       },
     });
   }
+  if (err instanceof SimilarCaseError) {
+    const status = err.code === "INVALID_QUERY" ? 400 : 500;
+    return res.status(status).json({
+      ok: false,
+      error: { code: err.code, message: err.message },
+    });
+  }
   return res.status(500).json({
     ok: false,
     error: { code: "INTERNAL", message: (err && err.message) || String(err) },
@@ -150,6 +164,20 @@ export function registerLegalTextRoutes(ctx) {
   const handleSearch = (raw, res) => {
     try {
       const result = searchLegalText(corpus, pickParams(raw), { checkSource });
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      sendError(res, err);
+    }
+  };
+
+  const handleSimilarCases = (raw, res) => {
+    try {
+      const params = raw && typeof raw === "object" ? raw : {};
+      const result = searchSimilarCases(corpus, {
+        query: params.query ?? params.q,
+        facts: params.facts,
+        fact_description: params.fact_description ?? params.factDescription,
+      }, { checkSource });
       res.json({ ok: true, ...result });
     } catch (err) {
       sendError(res, err);
@@ -305,6 +333,8 @@ export function registerLegalTextRoutes(ctx) {
 
   app.get("/api/legal-text/search", (req, res) => handleSearch(req.query ?? {}, res));
   app.post("/api/legal-text/search", (req, res) => handleSearch(req.body ?? {}, res));
+  app.get("/api/legal-text/similar-cases", (req, res) => handleSimilarCases(req.query ?? {}, res));
+  app.post("/api/legal-text/similar-cases", (req, res) => handleSimilarCases(req.body ?? {}, res));
   app.get("/api/legal-text/documents/:stableId", handleDocument);
   app.get("/api/legal-text/documents/:stableId/paragraphs/:paragraph", handleParagraph);
   app.get("/api/legal-text/citations/resolve", (req, res) => handleResolve(req.query ?? {}, res));
