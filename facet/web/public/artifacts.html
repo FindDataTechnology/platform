@@ -527,6 +527,9 @@
         const events = data.events || [];
         const rs = a.reviewState || { state: "pending", reviewCount: 0 };
         const canPublish = Boolean(a.canPublish);
+        const publishGate = a.publishGate || {};
+        const specInvalid = publishGate.reason === "ARTIFACT_SPEC_INVALID";
+        const specErrors = specInvalid ? (publishGate.errors || []) : [];
         const isArchived = a.status === "archived";
         const tags = (a.tags || []).map((t) => `<span class="refchip"><b>#</b>${esc(t)}</span>`).join("");
         const parts = [];
@@ -559,8 +562,14 @@
             <span>·</span>
             <span>评审状态 <b>${esc(REVIEW_STATE_LABELS[rs.state] || rs.state)}</b></span>
             <span>·</span>
-            <span>${canPublish ? "可以发布" : (a.status === "published" ? "已发布" : "需当前版本通过评审后发布")}</span>
+            <span>${canPublish ? "可以发布" : (a.status === "published" ? "已发布" : specInvalid ? "草稿结构不合规，发布会被拒" : "需当前版本通过评审后发布")}</span>
           </div>
+          ${specInvalid ? `<div class="err" style="margin-top:9px" id="specGateErrors">
+            <div><b>草稿结构不符合服务端 spec，发布会被拒：</b></div>
+            ${specErrors.length
+              ? specErrors.map((e) => `<div><code>${esc(e.field)}</code> ${esc(e.message)}</div>`).join("")
+              : `<div>${esc(publishGate.message || (publishGate.fields || []).join(", ") || "结构不合规")}</div>`}
+          </div>` : ""}
           <textarea class="review-note" id="reviewNote" placeholder="评审说明（可选）…" rows="2" ${isArchived ? "disabled" : ""}></textarea>
           <div class="review-actions">
             <button class="btn ok small" type="button" data-decision="approve" ${isArchived ? "disabled" : ""}>通过</button>
@@ -568,7 +577,7 @@
             <button class="btn danger small" type="button" data-decision="reject" ${isArchived ? "disabled" : ""}>驳回</button>
             <button class="btn small" type="button" data-decision="comment" ${isArchived ? "disabled" : ""}>评论</button>
             <span class="grow"></span>
-            <button class="btn primary small" type="button" id="publishBtn" ${canPublish && !isArchived ? "" : "disabled"}>发布当前版本</button>
+            <button class="btn primary small" type="button" id="publishBtn" ${(canPublish || specInvalid) && !isArchived ? "" : "disabled"}>发布当前版本</button>
             <button class="btn small" type="button" id="archiveBtn" ${isArchived ? "disabled" : ""}>归档</button>
           </div>
           ${reviews.length ? `<div class="reviews">${reviews.slice().reverse().map((r) => `<div class="review ${esc(r.decision)}">
@@ -611,7 +620,9 @@
           await selectArtifact(state.selectedId, false);
           return data;
         } catch (err) {
-          toast(err.message || "操作失败", true);
+          const fields = err.data && Array.isArray(err.data.fields) ? err.data.fields : [];
+          const message = err.message || "操作失败";
+          toast(fields.length && !fields.every((f) => message.includes(f)) ? `${message}（${fields.join(", ")}）` : message, true);
           return null;
         } finally {
           state.busy = false;
