@@ -350,6 +350,7 @@ ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用
 - shadow：viewer GET `/lti/login` 307 allow；viewer POST `/lti/launch` 转发上游 422（缺 id_token 校验）+ verdict=deny；operator POST 422 allow。
 - enforce：viewer GET 307；viewer POST 403 `RBAC_DENIED`；operator POST 放行到上游 422（缺 `id_token` 的表单校验；本机无 LTI IdP/JWKS，未做真实 launch 登录态闭环）；无 RBAC 凭证 401；撤销 `edu-lti-viewer-get-lti-login` 后 403、恢复后 307。
 - 边界：LTI 业务本身依赖平台签名 JWT，RBAC 只负责入口动作；真实 launch 成功链路需 LTI IdP 环境（BLOCKED(needs-environment) 仅指业务 token 签发，不阻塞 RBAC 入口 enforce）。
+- 复跑：`node scripts/rbac-edu-lti-acceptance.mjs`（真起上游 8142 + Facet 3176 + 代理 3211，自动落库 7 条核心策略并走 shadow → enforce，输出 `EDU_LTI_ENFORCE_ACCEPTANCE 11/11 passed`，含 operator 放行上游 422 / 无凭证 401 / 撤销即拒恢复即放行）；契约测试 `node --test test/rbac-edu-lti-enforce.test.mjs`。
 
 ### 6.13 wanxing（fd-wanxing）Express facade（2026-12-25）
 
