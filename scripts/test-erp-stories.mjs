@@ -1,16 +1,22 @@
 #!/usr/bin/env node
 // lane-skip: parameterized probe — requires --story/--scenario（无参被单元分片收集不算失败）
-// erp 故事场景判据（openspec: erp-story-evidence）。
-// 仅覆盖 ready 故事 us-erp-ledger-balance 的 2 条场景：acc-erp-1 / acc-erp-2。
+// erp 故事场景判据（openspec: erp-story-evidence / erp-three-way-match-evidence）。
+// 覆盖 ready 故事 us-erp-ledger-balance（acc-erp-1 / acc-erp-2）与
+// us-erp-three-way-match（acc-erp-3 / acc-erp-4）。
 //
 // 证据源（均为本仓在册的真实锚，不伪造内核重跑）：
 //   - web/public/domains.json erp 条目：2026-11-29 fd-erp-ledger-mcp query_balance
 //     实测回执（demo.sample.body / demo.expected.zh）、solves[0]/solves[2] 实测证据串、
 //     gateway_mcp face；
 //   - market-catalog.json fd-erp-ledger-mcp：MCP 地址与复式账本内核契约（借贷必平由数据库
-//     约束强制；写路径只出 proposal，确认门唯一落账）；
+//     约束强制；写路径只出 proposal，确认门唯一落账；只读对账滩头、对账对外部系统零写入）；
 //   - lib/wire-tool-risk.js：ERP 工具面风险快照（query_balance=read，submit_proposal=write，
-//     confirm_proposal=destructive，无绕过确认门的直接记账写工具）。
+//     confirm_proposal=destructive，post_event/run_reconciliation 等工具面）；
+//   - test/fixtures/erp/three-way-demo-tenants.json：三方对账演示租户（同源 fd-erp 2026-11-07
+//     跨境演示记录； unbalanced/balanced 两套）；
+//   - test/fixtures/erp/industry-account-mappings.json：跨境/餐饮/仓配三套行业科目映射
+//     （原样取自 fd-erp-vertical-templates@20edf96 account-mapping packs）；
+//   - lib/erp-three-way-match.js：故事判据用的三方对账查询与模板过账口径器（非账本内核替代）。
 //
 // 能力缺失 / 字段漂移 / 契约不在时具名报红（exit 1），不做 TODO 桩。
 
@@ -18,6 +24,12 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { TOOL_RISK_BY_SERVER } from "../lib/wire-tool-risk.js";
+import {
+  ACTIONS,
+  INDUSTRY_TEMPLATES,
+  postBusinessEvent,
+  reconcileThreeWay,
+} from "../lib/erp-three-way-match.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => {
@@ -99,6 +111,16 @@ function balancesByAccount(payload) {
 function requireAmount(row, key, what) {
   if (row?.[key] === undefined || row?.[key] === null || row?.[key] === "") fail(`${what}.${key} 为空`);
   return micro(row[key], `${what}.${key}`);
+}
+
+function expectErrorCode(fn, expectedCode, what) {
+  try {
+    fn();
+  } catch (err) {
+    if (err?.code === expectedCode) return;
+    fail(`${what}: 期望错误码 ${expectedCode}，实际 ${err?.code ?? err?.message ?? err}`);
+  }
+  fail(`${what}: 未拒绝（期望 ${expectedCode}）`);
 }
 
 const CHECKS = {
@@ -212,6 +234,176 @@ const CHECKS = {
     if (bypass.length) fail(`发现绕过 proposal 确认门的直接记账写工具：${bypass.join(", ")}`);
 
     return `借贷自洽：${rows.length} 个科目借合计 ${fmtAmount(totalDebit)} = 贷合计 ${fmtAmount(totalCredit)}，逐科目 余额=借−贷；负例不平衡分录(100/90)判不平衡=${!badBalanced}；约束契约「借贷必平由数据库约束强制 / 写路径只出 proposal，确认门唯一落账」在册`;
+  },
+
+  // ── acc-erp-3：订单·收款·库存三方同口径对账 —— 三方对照 + 差异清单；零差异明确报「对平」 ──
+  "us-erp-three-way-match.acc-erp-3": () => {
+    const e = erpEntry();
+    const quickstart = String(e.dossier?.quickstart ?? "");
+    if (!/解释订单、收款、库存三方如何对上/.test(quickstart)) {
+      fail(`erp dossier.quickstart 缺三方对账演示 prompt：${quickstart}`);
+    }
+    if (String(e.demo?.prompt ?? "") !== quickstart) {
+      fail(`erp demo.prompt 与 dossier.quickstart 不一致：${e.demo?.prompt}`);
+    }
+    const outcomes = JSON.stringify(e.dossier?.outcomes ?? []);
+    if (!/订单·收款·库存三方按同一口径对账/.test(outcomes)) fail("erp dossier.outcomes 缺「订单·收款·库存三方按同一口径对账」");
+    const how = JSON.stringify(e.dossier?.how_it_works ?? []);
+    if (!/对账滩头只读对齐三方/.test(how)) fail("erp dossier.how_it_works 缺「对账滩头只读对齐三方」");
+    const ev2 = String((e.solves ?? [])[2]?.evidence_zh ?? "");
+    if (!/三方只读对齐同一张余额表/.test(ev2) || !/fd-erp-ledger-mcp 实测/.test(ev2)) {
+      fail(`erp solves[2] 缺三方只读对齐实测锚：${ev2}`);
+    }
+
+    const cat = ledgerCatalogEntry();
+    const desc = String(cat.description ?? "");
+    if (!/只读对账滩头/.test(desc)) fail("market-catalog fd-erp-ledger-mcp 未声明「只读对账滩头」");
+    if (!/对账对外部系统零写入/.test(desc)) fail("market-catalog fd-erp-ledger-mcp 未声明「对账对外部系统零写入」");
+    const risks = TOOL_RISK_BY_SERVER?.["fd-erp-ledger-mcp"] ?? {};
+    if (!("run_reconciliation" in risks)) fail("lib/wire-tool-risk.js 缺 run_reconciliation 工具面");
+    if (risks.get_recon_report !== "read") fail(`get_recon_report 风险面=${risks.get_recon_report}（应 read）`);
+
+    const pack = load("test/fixtures/connector-bindings/crossborder-connector-pack.json");
+    const reconSkill = (pack.skills ?? []).find((s) => s?.name === "erp-crossborder-recon-discipline");
+    if (!reconSkill) fail("crossborder connector pack 缺 recon 纪律技能 erp-crossborder-recon-discipline");
+    const skillContent = String(reconSkill.content ?? "");
+    for (const needle of [
+      "三方流逐笔对齐",
+      "每条差异必须含双侧原始引用",
+      "missing_in_right",
+      "extra_in_right",
+      "amount_mismatch",
+      "status_mismatch",
+      "对账阶段对平台侧零写入",
+    ]) {
+      if (!skillContent.includes(needle)) fail(`recon 纪律技能缺锚：${needle}`);
+    }
+
+    const tenants = load("test/fixtures/erp/three-way-demo-tenants.json").tenants;
+    const unbalanced = reconcileThreeWay(tenants.unbalanced);
+    if (unbalanced.threeWay.orderAmount !== "490.00") fail(`演示租户订单金额=${unbalanced.threeWay.orderAmount}（应 490.00）`);
+    if (unbalanced.threeWay.receivedAmount !== "840.00") fail(`演示租户已收=${unbalanced.threeWay.receivedAmount}（应 840.00）`);
+    if (unbalanced.threeWay.inventoryChangeValue !== "430.00") {
+      fail(`演示租户库存变动价值=${unbalanced.threeWay.inventoryChangeValue}（应 430.00）`);
+    }
+    if (unbalanced.diffCount !== 5) fail(`演示租户差异数=${unbalanced.diffCount}（应 5）`);
+    if (unbalanced.verdict !== "有差异") fail(`演示租户结论=${unbalanced.verdict}（应 有差异）`);
+    const kinds = new Set(unbalanced.differences.map((d) => d.kind));
+    for (const kind of ["missing_in_right", "extra_in_right", "amount_mismatch"]) {
+      if (!kinds.has(kind)) fail(`演示租户差异清单缺 ${kind}`);
+    }
+    for (const diff of unbalanced.differences) {
+      if (!diff.refs || diff.refs.orderId === undefined) fail(`差异 ${diff.kind}（${diff.orderId ?? "?"}）缺原始单号引用`);
+      if (!diff.message) fail(`差异 ${diff.kind}（${diff.orderId ?? "?"}）缺说明`);
+    }
+
+    const balanced = reconcileThreeWay(tenants.balanced);
+    if (balanced.diffCount !== 0) fail(`平衡租户差异数=${balanced.diffCount}（应 0）`);
+    if (balanced.verdict !== "对平") fail(`平衡租户结论=${balanced.verdict}（应 对平）`);
+    if (!/对平/.test(String(balanced.summary ?? ""))) fail(`平衡租户 summary 未明确报「对平」：${balanced.summary}`);
+    for (const key of ["orderAmount", "receivedAmount", "inventoryChangeValue"]) {
+      if (balanced.threeWay[key] !== "350.00") fail(`平衡租户 ${key}=${balanced.threeWay[key]}（应 350.00）`);
+    }
+
+    return `三方对照：不平衡演示租户 订单 ${unbalanced.threeWay.orderAmount} / 已收 ${unbalanced.threeWay.receivedAmount} / 库存变动价值 ${unbalanced.threeWay.inventoryChangeValue}，差异 ${unbalanced.diffCount} 条（缺/多/金额不符，逐条带原始单号）；平衡租户 350.00/350.00/350.00 差异 0 → ${balanced.verdict}`;
+  },
+
+  // ── acc-erp-4：过账纪律 —— 下单/收款/出入库自动生成分录，科目映射来自所选行业模板 ──
+  "us-erp-three-way-match.acc-erp-4": () => {
+    const e = erpEntry();
+    const skills = e.dossier?.included?.skills ?? [];
+    for (const name of ["erp-posting-discipline", "erp-order-to-cash-discipline"]) {
+      if (!skills.includes(name)) fail(`erp dossier.included.skills 缺 ${name}`);
+    }
+    const boundaries = JSON.stringify(e.dossier?.boundaries ?? []);
+    if (!/行业模板只覆盖跨境\/餐饮\/仓配/.test(boundaries)) {
+      fail("erp dossier.boundaries 未声明「行业模板只覆盖跨境/餐饮/仓配」");
+    }
+    const how = JSON.stringify(e.dossier?.how_it_works ?? []);
+    if (!/缺过账规则就挂待补/.test(how)) fail("erp dossier.how_it_works 缺「缺过账规则就挂待补」");
+    if (!/规则确认后生成复式分录，借贷平衡由数据库约束/.test(how)) {
+      fail("erp dossier.how_it_works 缺「规则确认后生成复式分录，借贷平衡由数据库约束」");
+    }
+
+    const cat = ledgerCatalogEntry();
+    const desc = String(cat.description ?? "");
+    if (!/复式事件账/.test(desc)) fail("market-catalog fd-erp-ledger-mcp 未声明「复式事件账」");
+    if (!/写路径只出 proposal，确认门唯一落账/.test(desc)) {
+      fail("market-catalog fd-erp-ledger-mcp 未声明「写路径只出 proposal，确认门唯一落账」");
+    }
+    if (!/借贷必平由数据库约束强制/.test(desc)) {
+      fail("market-catalog fd-erp-ledger-mcp 未声明「借贷必平由数据库约束强制」");
+    }
+    const risks = TOOL_RISK_BY_SERVER?.["fd-erp-ledger-mcp"] ?? {};
+    for (const [name, expected] of [
+      ["post_event", "write"],
+      ["approve_posting_rule", "write"],
+      ["submit_posting_rule", "write"],
+      ["list_posting_rules", "read"],
+      ["list_posting_gaps", "read"],
+    ]) {
+      if (risks[name] !== expected) fail(`工具面 ${name} 风险=${risks[name]}（应 ${expected}）`);
+    }
+
+    const mappings = load("test/fixtures/erp/industry-account-mappings.json");
+    const templateIds = Object.keys(INDUSTRY_TEMPLATES);
+    if (templateIds.join("/") !== "crossborder/restaurant/warehousing") {
+      fail(`行业模板集合=${templateIds.join("/")}（应跨境/餐饮/仓配三套）`);
+    }
+    const labels = templateIds.map((id) => INDUSTRY_TEMPLATES[id].label);
+    if (labels.join("/") !== "跨境/餐饮/仓配") fail(`行业模板标签=${labels.join("/")}（应 跨境/餐饮/仓配）`);
+    for (const id of templateIds) {
+      const real = mappings.templates?.[id];
+      if (!real) fail(`industry-account-mappings.json 缺模板 ${id}`);
+      if (JSON.stringify(INDUSTRY_TEMPLATES[id].accounts) !== JSON.stringify(real.accounts)) {
+        fail(`模板 ${id} 科目映射与真实 mapping pack fixture 不一致`);
+      }
+    }
+
+    const creditAccounts = new Set();
+    let entriesPosted = 0;
+    for (const id of templateIds) {
+      const template = INDUSTRY_TEMPLATES[id];
+      for (const action of ACTIONS) {
+        const entry = postBusinessEvent(
+          { id: `probe-${id}`, template: id, currency: "CNY" },
+          { action, amount: "88.88", ref: `probe-${id}-${action}` },
+        );
+        if (entry.template !== id) fail(`${id}.${action} 分录模板=${entry.template}（应 ${id}）`);
+        if (!entry.balanced || entry.debitTotal !== "88.88" || entry.creditTotal !== "88.88") {
+          fail(`${id}.${action} 分录不平衡：借 ${entry.debitTotal} / 贷 ${entry.creditTotal}`);
+        }
+        if (entry.lines?.length !== 2) fail(`${id}.${action} 分录行数=${entry.lines?.length}（应 2）`);
+        const [debit, credit] = entry.lines;
+        if (debit?.direction !== "debit" || credit?.direction !== "credit") {
+          fail(`${id}.${action} 借贷方向错误：${debit?.direction}/${credit?.direction}`);
+        }
+        for (const line of entry.lines) {
+          const account = template.accounts.find((a) => a.code === line.accountCode);
+          if (!account) fail(`${id}.${action} 科目 ${line.accountCode} 不在所选模板科目表`);
+          if (line.mapsTo !== account.maps_to) {
+            fail(`${id}.${action} 科目 ${line.accountCode} mapsTo=${line.mapsTo}（应 ${account.maps_to}）`);
+          }
+        }
+        if (action === "order.placed") creditAccounts.add(credit.accountCode);
+        entriesPosted += 1;
+      }
+    }
+    if (creditAccounts.size !== 3) {
+      fail(`三套模板下单贷方科目未分属模板：${[...creditAccounts].join(", ")}`);
+    }
+    expectErrorCode(
+      () => postBusinessEvent({ id: "probe", template: "manufacturing" }, { action: "order.placed", amount: "1.00" }),
+      "UNKNOWN_TEMPLATE",
+      "未知行业模板",
+    );
+    expectErrorCode(
+      () => postBusinessEvent({ id: "probe", template: "crossborder" }, { action: "refund", amount: "1.00" }),
+      "UNKNOWN_ACTION",
+      "未知动作",
+    );
+
+    return `过账纪律：erp-posting-discipline 在册；${templateIds.length} 套行业模板（${labels.join("/")}）× ${ACTIONS.length} 个动作 = ${entriesPosted} 笔分录自动生成且借贷平衡（88.88/88.88），科目映射随所选模板（下单贷方 ${[...creditAccounts].join("/")}）；未知模板/未知动作 fail-closed`;
   },
 };
 
