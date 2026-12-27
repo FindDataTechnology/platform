@@ -1,7 +1,18 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync } from "node:fs";
+// video-creation 故事场景判据（product-blueprints/video-creation.yaml）：
+//   us-jc-asset-list.acc-jc-al-1 多次生成产生的若干 asset（asset_id/file_path 形态，
+//     solves[0]）按批次列出：每条带 asset_id、file_path 与生成时点，按 file_path 可重下载
+//     真实字节；新实例从落盘账本读回历史批次（出过的片不丢）。
+//   us-jc-asset-list.acc-jc-al-2 某 asset 的 file_path 已失效（存储侧清理）：列表回查
+//     该条明确标注「产物不可取回」（retrievable=false / status=unavailable /
+//     unavailable_reason=file_missing / download_path=null），下载 410 ASSET_UNAVAILABLE
+//     明确报产物不可取回，不给出 404 空响应冒充可下载；同批仍在盘条目仍可取回。
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { VideoCreationAssetCatalog } from "../lib/video-creation-asset-ledger.js";
+import { registerVideoCreationAssetRoutes } from "../server/routes/video-creation-assets.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
@@ -9,6 +20,7 @@ const story = arg("story");
 const scenario = arg("scenario");
 if (!story || !scenario) { console.error("usage: node scripts/test-video-creation-stories.mjs --story <id> --scenario <id>"); process.exit(0); }
 const fail = (msg) => { console.error(`fail ${story}.${scenario}: ${msg}`); process.exit(1); };
+const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
 const read = (p) => readFileSync(path.join(ROOT, p), "utf8");
 const load = (p) => JSON.parse(read(p));
 void existsSync; void read;
@@ -17,6 +29,216 @@ const DOM = () => { try { return load("web/public/domains.json"); } catch { fail
 const VC = () => { const e = (DOM().domains ?? []).find((x) => x?.id === "video-creation"); if (!e) fail("domains.json 缺 video-creation 条目"); return e; };
 const CAT = () => load("market-catalog.json");
 const vaas = () => (CAT().mcpServers ?? []).find((x) => x?.name === "vaas-wanxing");
+
+// ── us-jc-asset-list：产物按批次回查与重下载 ──────────────────────────────────
+function assetRouteHarness(catalog) {
+  const routes = { get: [], post: [] };
+  const app = {
+    get: (pattern, handler) => { routes.get.push({ pattern, handler }); },
+    post: (pattern, handler) => { routes.post.push({ pattern, handler }); },
+  };
+  registerVideoCreationAssetRoutes({ app, videoCreationAssetCatalog: catalog });
+  const match = (method, pathname) => {
+    for (const r of routes[method] ?? []) {
+      const names = [];
+      const source = r.pattern.split("/").map((seg) => {
+        if (seg.startsWith(":")) { names.push(seg.slice(1)); return "([^/]+)"; }
+        return seg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      }).join("/");
+      const m = new RegExp(`^${source}$`).exec(pathname);
+      if (m) {
+        return {
+          handler: r.handler,
+          params: Object.fromEntries(names.map((n, i) => [n, decodeURIComponent(m[i + 1])])),
+        };
+      }
+    }
+    return null;
+  };
+  return (method, pathname, body = {}) => {
+    const url = new URL(pathname, "http://127.0.0.1");
+    const hit = match(method, url.pathname);
+    if (!hit) {
+      return { statusCode: 404, body: { ok: false, error: { code: "ROUTE_NOT_FOUND" } }, headers: {}, buffer: null };
+    }
+    let statusCode = 200;
+    let json;
+    let buffer = null;
+    const headers = {};
+    const res = {
+      setHeader(key, value) { headers[String(key).toLowerCase()] = value; return this; },
+      status(code) { statusCode = code; return this; },
+      json(payload) { json = payload; return this; },
+      end(payload) {
+        if (payload !== undefined) buffer = Buffer.isBuffer(payload) ? payload : Buffer.from(String(payload));
+        return this;
+      },
+    };
+    hit.handler({ params: hit.params, query: Object.fromEntries(url.searchParams.entries()), body }, res);
+    return { statusCode, body: json, headers, buffer };
+  };
+}
+
+function assetListAcc1() {
+  const tmpDir = mkdtempSync(path.join(os.tmpdir(), "vc-asset-list-"));
+  try {
+    const storageRoot = path.join(ROOT, "web/public");
+    const catalogPath = path.join(tmpDir, "catalog.json");
+    const catalog = new VideoCreationAssetCatalog({ root: storageRoot, catalogPath });
+    const call = assetRouteHarness(catalog);
+
+    // 两次生成 = 两个批次；asset_id / file_path 取 solves[0] 实测形态，文件是仓内真实产物。
+    const b1 = call("post", "/api/video-creation/assets/batches", {
+      batch_id: "gen-20261201-a",
+      generated_at: "2026-12-01T08:00:00Z",
+      assets: [
+        { asset_id: "fda63304", file_path: "/domain-demo/video-creation/shot0.png", generated_at: "2026-12-01T08:00:12Z", kind: "image", width: 1024, height: 1024 },
+        { asset_id: "a6eabf44", file_path: "/domain-demo/video-creation/shot1.png", generated_at: "2026-12-01T08:00:15Z", kind: "image", width: 1024, height: 1024 },
+      ],
+    });
+    assert(b1.statusCode === 200 && b1.body.ok === true, `批次 gen-20261201-a 记录失败：${JSON.stringify(b1.body)}`);
+    const b2 = call("post", "/api/video-creation/assets/batches", {
+      batch_id: "gen-20261201-b",
+      generated_at: "2026-12-01T08:05:00Z",
+      assets: [
+        { asset_id: "c4c3c226-62c0-4232-8b8b-eb48716fcb6e", file_path: "/domain-demo/video-creation/clip-i2v.mp4", generated_at: "2026-12-01T08:05:30Z", kind: "video", duration_sec: 4.04, width: 960, height: 960 },
+      ],
+    });
+    assert(b2.statusCode === 200 && b2.body.ok === true, `批次 gen-20261201-b 记录失败：${JSON.stringify(b2.body)}`);
+
+    const batches = call("get", "/api/video-creation/assets/batches");
+    assert(batches.statusCode === 200 && batches.body.batches.length === 2, `批次列表应有 2 批：${JSON.stringify(batches.body)}`);
+    assert(batches.body.batches[0].batch_id === "gen-20261201-b" && batches.body.batches[1].batch_id === "gen-20261201-a",
+      `批次应按生成时点倒序：${batches.body.batches.map((b) => b.batch_id).join(",")}`);
+    assert(batches.body.batches[1].asset_count === 2 && batches.body.batches[0].asset_count === 1,
+      `批次产物计数漂移：${JSON.stringify(batches.body.batches)}`);
+
+    const detail = call("get", "/api/video-creation/assets/batches/gen-20261201-a");
+    assert(detail.statusCode === 200 && detail.body.batch.assets.length === 2, `批次回查失败：${JSON.stringify(detail.body)}`);
+    for (const item of detail.body.batch.assets) {
+      assert(typeof item.asset_id === "string" && item.asset_id.length > 0, `条目缺 asset_id：${JSON.stringify(item)}`);
+      assert(typeof item.file_path === "string" && item.file_path.startsWith("/domain-demo/video-creation/"),
+        `条目缺 file_path：${JSON.stringify(item)}`);
+      assert(typeof item.generated_at === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(item.generated_at),
+        `条目缺生成时点（ISO）：${JSON.stringify(item)}`);
+      assert(item.retrievable === true && item.status === "available" && item.status_label === "可取回",
+        `在盘产物应可取回：${JSON.stringify(item)}`);
+    }
+    const shot0 = detail.body.batch.assets.find((a) => a.asset_id === "fda63304");
+    assert(shot0 && shot0.file_path === "/domain-demo/video-creation/shot0.png" && shot0.generated_at === "2026-12-01T08:00:12.000Z",
+      `asset fda63304 字段漂移：${JSON.stringify(shot0)}`);
+
+    // 按 file_path 重下载：真实字节与存储侧原文件一致（PNG / MP4）。
+    const png = call("get", `/api/video-creation/assets/download?file_path=${encodeURIComponent("/domain-demo/video-creation/shot0.png")}`);
+    assert(png.statusCode === 200 && Buffer.isBuffer(png.buffer), `shot0.png 重下载失败：${png.statusCode}`);
+    const pngDisk = readFileSync(path.join(ROOT, "web/public/domain-demo/video-creation/shot0.png"));
+    assert(png.buffer.equals(pngDisk), "shot0.png 重下载字节与存储原文件不一致");
+    assert(png.headers["content-type"] === "image/png" && png.headers["x-asset-id"] === "fda63304",
+      `下载响应头漂移：${JSON.stringify(png.headers)}`);
+    assert(png.buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+      "shot0.png 重下载不是真实 PNG 字节");
+
+    const mp4 = call("get", `/api/video-creation/assets/download?file_path=${encodeURIComponent("/domain-demo/video-creation/clip-i2v.mp4")}`);
+    assert(mp4.statusCode === 200 && Buffer.isBuffer(mp4.buffer), `clip-i2v.mp4 重下载失败：${mp4.statusCode}`);
+    const mp4Disk = readFileSync(path.join(ROOT, "web/public/domain-demo/video-creation/clip-i2v.mp4"));
+    assert(mp4.buffer.equals(mp4Disk), "clip-i2v.mp4 重下载字节与存储原文件不一致");
+    assert(mp4.headers["content-type"] === "video/mp4" && mp4.headers["x-asset-id"] === "c4c3c226-62c0-4232-8b8b-eb48716fcb6e",
+      `mp4 下载响应头漂移：${JSON.stringify(mp4.headers)}`);
+    assert(mp4.buffer.length > 1000, `mp4 重下载字节数异常：${mp4.buffer.length}`);
+
+    // 新实例从落盘账本读回历史批次（出过的片不丢）。
+    const reopened = new VideoCreationAssetCatalog({ root: storageRoot, catalogPath });
+    const reopenedBatches = reopened.listBatches();
+    assert(reopenedBatches.length === 2 && reopenedBatches[0].batch_id === "gen-20261201-b",
+      `新实例未读回历史批次：${JSON.stringify(reopenedBatches)}`);
+    assert(reopened.listBatch("gen-20261201-a").assets[0].asset_id === "fda63304",
+      "新实例回查历史批次资产漂移");
+
+    return `2 批次 3 产物按生成时点倒序回查（每条带 asset_id/file_path/generated_at）；`
+      + ` 按 file_path 重下载 shot0.png（${png.buffer.length}B PNG）与 clip-i2v.mp4（${mp4.buffer.length}B MP4）字节与存储原文件一致；`
+      + ` 落盘账本新实例可读回历史批次`;
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+
+function assetListAcc2() {
+  const tmpRoot = mkdtempSync(path.join(os.tmpdir(), "vc-asset-cleaned-"));
+  try {
+    const root = path.join(tmpRoot, "storage");
+    const outDir = path.join(root, "domain-demo", "video-creation");
+    mkdirSync(outDir, { recursive: true });
+    const keepPath = "/domain-demo/video-creation/keep.png";
+    const gonePath = "/domain-demo/video-creation/cleaned.png";
+    const keepBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+    const goneBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 5, 6, 7, 8]);
+    writeFileSync(path.join(outDir, "keep.png"), keepBytes);
+    const goneTarget = path.join(outDir, "cleaned.png");
+    writeFileSync(goneTarget, goneBytes);
+
+    const catalog = new VideoCreationAssetCatalog({ root, catalogPath: path.join(tmpRoot, "catalog.json") });
+    const call = assetRouteHarness(catalog);
+    const recorded = call("post", "/api/video-creation/assets/batches", {
+      batch_id: "gen-cleaned",
+      generated_at: "2026-12-01T09:00:00Z",
+      assets: [
+        { asset_id: "asset-keep", file_path: keepPath, generated_at: "2026-12-01T09:00:01Z" },
+        { asset_id: "asset-gone", file_path: gonePath, generated_at: "2026-12-01T09:00:02Z" },
+      ],
+    });
+    assert(recorded.statusCode === 200, `记录批次失败：${JSON.stringify(recorded.body)}`);
+    const before = call("get", "/api/video-creation/assets/batches/gen-cleaned");
+    assert(before.body.batch.assets.every((a) => a.retrievable === true), "清理前两条都应可取回");
+
+    // 存储侧清理：cleaned.png 从盘上删除。
+    rmSync(goneTarget);
+
+    const listed = call("get", "/api/video-creation/assets/batches/gen-cleaned");
+    assert(listed.statusCode === 200 && listed.body.batch.assets.length === 2,
+      `列表回查必须仍列出两条（不得静默省略失效条目）：${JSON.stringify(listed.body)}`);
+    assert(listed.body.batch.available_count === 1 && listed.body.batch.unavailable_count === 1,
+      `批次可用/不可取回计数漂移：${JSON.stringify(listed.body.batch)}`);
+    const gone = listed.body.batch.assets.find((a) => a.asset_id === "asset-gone");
+    assert(gone && gone.file_path === gonePath && gone.generated_at === "2026-12-01T09:00:02.000Z",
+      `失效条目字段漂移：${JSON.stringify(gone)}`);
+    assert(gone.retrievable === false && gone.status === "unavailable" && gone.status_label === "产物不可取回",
+      `存储侧清理条目必须明确标注产物不可取回：${JSON.stringify(gone)}`);
+    assert(gone.unavailable_reason === "file_missing" && gone.download_path === null
+      && typeof gone.message === "string" && gone.message.includes("产物不可取回"),
+      `失效条目必须具名原因并撤下下载地址：${JSON.stringify(gone)}`);
+    const keep = listed.body.batch.assets.find((a) => a.asset_id === "asset-keep");
+    assert(keep && keep.retrievable === true && keep.status_label === "可取回",
+      `同批仍在盘条目应仍可取回：${JSON.stringify(keep)}`);
+
+    // 下载失效条目：410 + ASSET_UNAVAILABLE 明确报产物不可取回，不是 404 空响应冒充可下载。
+    const goneDownload = call("get", `/api/video-creation/assets/download?file_path=${encodeURIComponent(gonePath)}`);
+    assert(goneDownload.statusCode === 410 && goneDownload.statusCode !== 404,
+      `失效产物下载必须 410 而非 404：${goneDownload.statusCode}`);
+    assert(goneDownload.buffer === null, "失效产物不得返回可下载字节");
+    assert(goneDownload.body && goneDownload.body.ok === false && goneDownload.body.error.code === "ASSET_UNAVAILABLE",
+      `失效产物下载错误码漂移：${JSON.stringify(goneDownload.body)}`);
+    assert(goneDownload.body.error.message.includes("产物不可取回") && goneDownload.body.error.message.includes("cleaned.png"),
+      `失效产物下载必须明确报产物不可取回：${goneDownload.body.error.message}`);
+    assert(goneDownload.body.error.unavailable_reason === "file_missing", "失效原因应为 file_missing");
+
+    // 同批 keep.png 仍可按 file_path 重下载原字节。
+    const keepDownload = call("get", `/api/video-creation/assets/download?file_path=${encodeURIComponent(keepPath)}`);
+    assert(keepDownload.statusCode === 200 && Buffer.isBuffer(keepDownload.buffer) && keepDownload.buffer.equals(keepBytes),
+      `同批 keep.png 应仍可重下载原字节：${keepDownload.statusCode}`);
+
+    // 批次列表也反映不可取回计数。
+    const batches = call("get", "/api/video-creation/assets/batches");
+    assert(batches.statusCode === 200 && batches.body.batches[0].batch_id === "gen-cleaned"
+      && batches.body.batches[0].unavailable_count === 1 && batches.body.batches[0].available_count === 1,
+      `批次列表不可取回计数漂移：${JSON.stringify(batches.body.batches)}`);
+
+    return `存储侧清理 cleaned.png 后列表回查该条 retrievable=false / status_label=产物不可取回（unavailable_reason=file_missing，`
+      + ` download_path=null，仍带 asset_id/file_path/generated_at）；下载返回 410 ASSET_UNAVAILABLE 明确报产物不可取回（非 404 空响应）；`
+      + ` 同批 keep.png 仍可原字节重下载`;
+  } finally {
+    rmSync(tmpRoot, { recursive: true, force: true });
+  }
+}
 
 const CHECKS = {
   // ── us-jc-script-to-shots：剧本→分镜→提示词（工作台路径）──
@@ -85,6 +307,9 @@ const CHECKS = {
     if (!/route=i2v|pipeline\/video/.test(sample)) fail(`demo.expected 无出片路由声明：${sample.slice(0, 100)}`);
     return "出片路由声明在 demo.expected";
   },
+  // ── us-jc-asset-list：产物按批次回查与重下载 ──
+  "us-jc-asset-list.acc-jc-al-1": assetListAcc1,
+  "us-jc-asset-list.acc-jc-al-2": assetListAcc2,
 };
 const check = CHECKS[`${story}.${scenario}`];
 if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }

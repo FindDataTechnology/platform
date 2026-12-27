@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：411 条写 + 431 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：412 条写 + 434 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -5547,6 +5547,34 @@
       "path": "/api/users/me/model"
     },
     {
+      "name": "video-creation-assets-batches-get",
+      "title": "GET /api/video-creation/assets/batches",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/video-creation/assets/batches"
+    },
+    {
+      "name": "video-creation-assets-batches-post",
+      "title": "POST /api/video-creation/assets/batches",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/video-creation/assets/batches"
+    },
+    {
+      "name": "video-creation-assets-batches-batch-id",
+      "title": "GET /api/video-creation/assets/batches/{batchId}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/video-creation/assets/batches/{batchId}"
+    },
+    {
+      "name": "video-creation-assets-download",
+      "title": "GET /api/video-creation/assets/download",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/video-creation/assets/download"
+    },
+    {
       "name": "voice-captures-get",
       "title": "GET /api/voice/captures",
       "kind": "read",
@@ -6333,6 +6361,9 @@
         "tuning-verdicts",
         "users-me-bindings",
         "users-me-export",
+        "video-creation-assets-batches-get",
+        "video-creation-assets-batches-batch-id",
+        "video-creation-assets-download",
         "voice-captures-get",
         "voice-captures-id",
         "voice-captures-id-attributions",
@@ -7149,6 +7180,10 @@
         "users-me-export",
         "users-me-mcp-name-enable",
         "users-me-model",
+        "video-creation-assets-batches-get",
+        "video-creation-assets-batches-post",
+        "video-creation-assets-batches-batch-id",
+        "video-creation-assets-download",
         "voice-captures-get",
         "voice-captures-post",
         "voice-captures-id",
