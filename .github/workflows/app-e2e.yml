@@ -532,31 +532,17 @@ jobs:
       - name: Start PostgreSQL for capture lane
         run: |
           set -e
-          PGBIN=""
-          if command -v initdb >/dev/null 2>&1; then
-            PGBIN="$(dirname "$(command -v initdb)")"
-          fi
-          if [ -z "$PGBIN" ]; then
-            for v in postgresql@17 postgresql@16 postgresql@15 postgresql@14; do
-              prefix=$(brew --prefix "$v" 2>/dev/null || true)
-              if [ -n "$prefix" ] && [ -x "$prefix/bin/initdb" ]; then
-                PGBIN="$prefix/bin"
-                break
-              fi
-            done
-          fi
-          if [ -z "$PGBIN" ]; then
-            brew install postgresql@16
-            PGBIN="$(brew --prefix postgresql@16)/bin"
-          fi
+          # No Docker on macOS runners and brew has no Intel bottle for
+          # PostgreSQL on macOS 26 (brew install ran 16m+ without finishing),
+          # so use the prebuilt x86_64 PostgreSQL archive from the pinned
+          # PyPI wheel (13 MB; theseus-rs binaries) and run a throwaway cluster.
+          python3 -m pip install --target /tmp/pgpy --no-cache-dir --quiet postgresql-binaries==18.6.0
+          PGBIN=$(PYTHONPATH=/tmp/pgpy python3 -c 'from postgresql_binaries import bin; print(bin())')
           echo "pg bin: $PGBIN"
           rm -rf /tmp/pgdata
           "$PGBIN/initdb" -D /tmp/pgdata -U postgres --auth=trust > /tmp/pg-init.log 2>&1
-          "$PGBIN/pg_ctl" -D /tmp/pgdata -l /tmp/pg.log -o "-p 5432 -k /tmp" start
-          for i in $(seq 1 30); do
-            "$PGBIN/pg_isready" -h 127.0.0.1 -p 5432 -U postgres && break
-            sleep 1
-          done
+          "$PGBIN/pg_ctl" -D /tmp/pgdata -l /tmp/pg.log -o "-p 5432 -k /tmp" -w start
+          "$PGBIN/pg_isready" -h 127.0.0.1 -p 5432 -U postgres
           "$PGBIN/createdb" -h 127.0.0.1 -p 5432 -U postgres zhiyu_test
       - name: Build + run flows on the simulator
         run: |
