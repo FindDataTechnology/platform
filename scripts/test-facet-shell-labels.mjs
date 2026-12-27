@@ -64,6 +64,8 @@ const ZH_ENTRIES = {
   infra: "基础层",
   // 2026-12-25: 交流中心（#/comm，agent 交流单账本可见面；五语已就位，这里补断言）。
   comm: "交流中心",
+  // 2026-12-27: 能力目录（#/abilities，领域能力目录可见面；五语已就位，这里补断言）。
+  abilities: "能力目录",
 };
 const ZH_ACCOUNT = {
   menuLabel: "账号",
