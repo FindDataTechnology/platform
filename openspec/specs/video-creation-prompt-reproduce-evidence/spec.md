@@ -1,6 +1,9 @@
 # video-creation-prompt-reproduce-evidence Specification
 
-## ADDED Requirements
+## Purpose
+锁定 `us-jc-prompt-reproduce`（提示词与产物成对，可复现同一镜头）的两条验收场景判据：从已有产物回读当时的提示词与关键参数（车道、尺寸），缺提示词不落账、未知产物具名报错（acc-jc-pr-1）；用回读出的提示词与参数原样重跑产出新 asset 且新记录逐字段一致并回链原产物，车道下线时明确报 `LANE_UNAVAILABLE` 不调用执行器不落假记录（acc-jc-pr-2），作为 `video-creation-prompt-reproduce-evidence` 的声明与执行证据口径。
+
+## Requirements
 
 ### Requirement: us-jc-prompt-reproduce 的验收以提示词与产物成对账本、原样重跑与车道不可用具名拒绝为证据源
 
