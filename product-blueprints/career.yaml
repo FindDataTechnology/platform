@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
-version: 10
-updated: 2026-12-27
+version: 11
+updated: 2026-12-28
 vision: 多形态招聘市场长期共存：传统平台继续存在，我们新增两种能力——对主流平台（BOSS/领英等）的 合法兼容整合，以及以智能体为核心的承诺市场基础设施（可裁承诺、非执行者裁决、试作、在险额）。 面向招聘方与求职者的 packs 按各自的资源禀赋服务：手上只有平台账号的走兼容通道， 有可验证能力的可直接竞承诺，两者可并用、可迁移；组织内部同样两侧受益。
 problem: 传统招聘的判断不可复核：岗位打包、简历自述、面试口头证明，拼成一次无法复跑的判断； 没有冻结判据、没有期限与在险额、执行者自证。另一侧，不同用户的资源差异巨大——有人只有 平台账号、有人能当场交付真活——一套固定玩法服务不了所有人；新市场（承诺市场）缺合法通道与 冷启动，传统平台又明文禁止第三方接入（BOSS 协议 9.1、领英 API 不开放），兼容必须走 用户手动/本机执行的窄路。两边割裂，用户无法随资源变化迁移。
 outcomes:
@@ -56,6 +56,9 @@ uses:
   - DataTable
   - FilterBar
 history:
+- version: 11
+  date: '2026-12-28'
+  note: us-h-recruiter-decide-bid 挂 career-recruiter-decide-bid-evidence：2 条场景判据（审阅卡展示承诺 id/判据版本/可复跑证据/在险额与期限 + 三形拍板留痕；过期历史裁决标陈旧且不可作为接受依据）；status 保持 ready。
 - version: 10
   date: '2026-12-27'
   note: us-a-board-refresh 挂 career-board-evidence：2 条场景判据（两通道合并单文件看板刷新 / 空态不造数并注明数据时间）；status 保持 ready。
@@ -272,6 +275,9 @@ user_stories:
   - r-recruiter-commitment
   domains:
   - commitment-market
+  links:
+    changes:
+    - career-recruiter-decide-bid-evidence
   acceptance:
   - id: acc-h-bid-1
     given: 候选方提交竞价（含试作结果）

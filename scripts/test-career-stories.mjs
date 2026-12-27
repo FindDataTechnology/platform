@@ -72,6 +72,88 @@ const runRecruiterGuide = (args) =>
     }),
   );
 
+// ── us-h-recruiter-decide-bid：招聘方审议价书与试作并结构化拍板（真跑 bid-review CLI） ──
+const BID_CLI = path.join(ROOT, "scripts", "bid-review.mjs");
+const BID_NOW = "2026-12-28T06:00:00.000Z";
+const BID_COMMITMENT_ID = "cm-bid-20261228";
+const BID_COMMITMENT = Object.freeze({
+  id: BID_COMMITMENT_ID,
+  deliver: ["交付一份可复跑审计报告", "复跑命令 exit 0"],
+  refuse: ["不代签承诺", "不修改判据"],
+  criteria: [
+    {
+      criterion: "report-landed",
+      version: 1,
+      kind: "report-landed",
+      statement: "审计报告落盘且可读",
+      counterCase: "只有口头结论没有报告",
+    },
+    {
+      criterion: "tests-pass",
+      version: 1,
+      kind: "tests-pass",
+      statement: "复跑命令 exit 0",
+      counterCase: "命令缺失或复跑失败",
+    },
+  ],
+  deadline: "2027-01-31T00:00:00.000Z",
+  atRisk: 200,
+});
+function runBidCli(args) {
+  const res = spawnSync(process.execPath, [BID_CLI, ...args], { cwd: ROOT, encoding: "utf8", timeout: 60_000 });
+  let json = null;
+  try {
+    json = JSON.parse(res.stdout);
+  } catch {
+    /* 人读面 */
+  }
+  let error = null;
+  try {
+    error = JSON.parse(res.stderr)?.error ?? null;
+  } catch {
+    /* 非 JSON 错误 */
+  }
+  return { status: res.status, stdout: res.stdout, stderr: res.stderr, json, error };
+}
+// 候选方提交的试作结果（含交付物与可复跑命令/路径；竞价书按约定结构携带试作结果作为审阅输入）。
+function bidTrial(tag) {
+  return {
+    ok: true,
+    status: "delivered",
+    commitmentId: BID_COMMITMENT_ID,
+    criteriaVersion: "v1",
+    boundaryId: `tb-bid-${tag}`,
+    stopPoint: "做到可评审草稿与复跑命令为止，不做部署与对外发布",
+    deliverables: [
+      {
+        id: "d1",
+        title: "竞品调研摘要（1 页）",
+        evidence: [{ command: 'node -e "process.exit(0)"', path: "report/summary.md", exitCode: 0 }],
+      },
+      {
+        id: "d2",
+        title: "可复跑的数据清洗脚本",
+        evidence: [{ command: 'node -e "process.exit(0)"', path: "scripts/clean.mjs", exitCode: 0 }],
+      },
+    ],
+    producedAt: "2026-12-28T02:30:00.000Z",
+  };
+}
+function bidBase(overrides = {}) {
+  return {
+    id: "bid-wang-001",
+    commitmentId: BID_COMMITMENT_ID,
+    bidder: "candidate-wang",
+    criteriaVersion: "v1",
+    criterionVersions: { "report-landed": 1, "tests-pass": 1 },
+    amount: 28000,
+    currency: "CNY",
+    note: "两周内交付并接受第三方复跑",
+    submittedAt: "2026-12-27T10:00:00.000Z",
+    ...overrides,
+  };
+}
+
 const CHECKS = {
   "us-h-seeker-choose-path.acc-h-path-1": () => {
     const r = skill("jobseeker-router");
@@ -687,6 +769,219 @@ export async function wages() {
         fail("无适配器时薪资口径不得估算填充");
       }
       return "某源不可用标 unavailable 并给降级路径；未用估算填充；未配置适配器同样降级不造数";
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  // ── us-h-recruiter-decide-bid：招聘方审议价书与试作并结构化拍板（真跑 bid-review CLI） ──
+  "us-h-recruiter-decide-bid.acc-h-bid-1": () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "career-bid-review-1-"));
+    try {
+      const ledger = path.join(dir, "ledger.json");
+      const cm = runLedger(["register-commitment", "--ledger", ledger, "--data", JSON.stringify(BID_COMMITMENT), "--json"]);
+      if (cm.id !== BID_COMMITMENT_ID || cm.record?.atRisk !== 200) {
+        fail(`承诺登记未返回预期 id/在险额：${JSON.stringify(cm.record)}`);
+      }
+      const trial = bidTrial("bid-1");
+      const bidFile = path.join(dir, "bid.json");
+      writeFileSync(
+        bidFile,
+        JSON.stringify(
+          bidBase({
+            trial,
+            evidence: [
+              { criterion: "tests-pass", command: 'node -e "process.exit(0)"', path: "out/audit.log", exitCode: 0 },
+            ],
+          }),
+        ),
+      );
+
+      // 审阅卡：承诺 id + 判据版本 + 可复跑证据 + 在险额与期限 + 三形作答
+      const cardFile = path.join(dir, "card.json");
+      const cardRun = runBidCli(["card", "--bid", bidFile, "--ledger", ledger, "--now", BID_NOW, "--out", cardFile, "--json"]);
+      if (cardRun.status !== 0) fail(`card 应成功：${cardRun.stderr || cardRun.stdout}`);
+      const card = cardRun.json;
+      if (card?.schema !== "bid-review-card/v1" || !/^brc-[0-9a-f]{12}$/.test(card.id ?? "")) {
+        fail(`审阅卡 schema/id 不符：${JSON.stringify(card).slice(0, 200)}`);
+      }
+      if (card.commitmentId !== BID_COMMITMENT_ID) fail(`卡片缺承诺 id：${card.commitmentId}`);
+      if (card.criteriaVersion?.["report-landed"] !== 1 || card.criteriaVersion?.["tests-pass"] !== 1) {
+        fail(`卡片缺判据版本：${JSON.stringify(card.criteriaVersion)}`);
+      }
+      if (!/report-landed@v1/.test(card.criteriaVersionLabel ?? "")) fail(`判据版本展示不符：${card.criteriaVersionLabel}`);
+      if (card.atRisk !== 200 || card.deadline !== "2027-01-31T00:00:00.000Z") {
+        fail(`卡片缺在险额与期限：${card.atRisk} / ${card.deadline}`);
+      }
+      if (card.trial?.status !== "delivered" || card.trial?.deliverables?.length !== 2) {
+        fail(`卡片未展示试作结果：${JSON.stringify(card.trial)}`);
+      }
+      const evs = card.evidence ?? [];
+      if (evs.length < 3 || card.usableEvidenceCount < 3) fail(`可复跑证据不足：${evs.length} usable=${card.usableEvidenceCount}`);
+      if (!evs.every((e) => e.command || e.path)) fail(`证据缺可复跑命令/路径：${JSON.stringify(evs)}`);
+      if (!evs.some((e) => e.source === "trial") || !evs.some((e) => e.source === "bid")) {
+        fail("卡片证据应同时含竞价证据与试作证据");
+      }
+      if (JSON.stringify(card.answers) !== JSON.stringify(["accept", "reject", "need_more_info"])) {
+        fail(`三形作答集合不符：${JSON.stringify(card.answers)}`);
+      }
+      if (card.answerLabels?.accept !== "接受" || card.answerLabels?.reject !== "拒绝" || card.answerLabels?.need_more_info !== "需补充") {
+        fail(`三形标签不符：${JSON.stringify(card.answerLabels)}`);
+      }
+      if (card.canAccept !== true || card.blockers?.length !== 0 || card.staleCitations?.length !== 0) {
+        fail(`齐备竞价应可接受：${JSON.stringify(card.blockers)}`);
+      }
+      if (!existsSync(cardFile) || JSON.stringify(JSON.parse(readFileSync(cardFile, "utf8"))) !== JSON.stringify(card)) {
+        fail("--out 卡片与 --json 输出不一致");
+      }
+
+      // 结构化三形拍板留痕：接受 + 需补充 + 拒绝
+      const storeFile = path.join(dir, "decisions.json");
+      const acceptRun = runBidCli([
+        "decide", "--card", cardFile, "--decision", "accept", "--by", "hr-alice", "--note", "证据齐备，接受",
+        "--store", storeFile, "--now", BID_NOW, "--json",
+      ]);
+      if (acceptRun.status !== 0 || acceptRun.json?.added !== true) {
+        fail(`accept 应留痕：${acceptRun.stderr || acceptRun.stdout}`);
+      }
+      const rec = acceptRun.json.record ?? {};
+      if (!/^bd-[0-9a-f]{12}$/.test(rec.id ?? "")) fail(`拍板记录 id 非法：${rec.id}`);
+      if (rec.decision !== "accept" || rec.answerLabel !== "接受" || rec.by !== "hr-alice") fail("拍板记录缺三形/决定人");
+      if (rec.cardId !== card.id || rec.commitmentId !== BID_COMMITMENT_ID) fail("拍板记录缺卡片/承诺 id");
+      if (rec.criteriaVersion?.["report-landed"] !== 1 || rec.atRisk !== 200 || rec.deadline !== "2027-01-31T00:00:00.000Z") {
+        fail("拍板记录缺判据版本/在险额/期限");
+      }
+      if (!Array.isArray(rec.evidence) || rec.evidence.length < 3) fail("拍板记录缺证据快照");
+      const storeText = readFileSync(storeFile, "utf8");
+
+      // 同内容重复拍板 → 幂等（added=false，账不变）
+      const dupRun = runBidCli([
+        "decide", "--card", cardFile, "--decision", "accept", "--by", "hr-alice", "--note", "证据齐备，接受",
+        "--store", storeFile, "--now", "2026-12-29T00:00:00.000Z", "--json",
+      ]);
+      if (dupRun.status !== 0 || dupRun.json?.added !== false || dupRun.json?.id !== rec.id) {
+        fail(`重复拍板应幂等：${dupRun.stdout}`);
+      }
+      if (readFileSync(storeFile, "utf8") !== storeText) fail("重复拍板不应重写留痕账");
+
+      const needRun = runBidCli([
+        "decide", "--card", cardFile, "--decision", "need_more_info", "--by", "hr-alice", "--note", "补充第三方复跑记录",
+        "--store", storeFile, "--now", BID_NOW, "--json",
+      ]);
+      if (needRun.status !== 0 || needRun.json?.record?.decision !== "need_more_info") fail("need_more_info 应可作答落账");
+      const rejectRun = runBidCli([
+        "decide", "--card", cardFile, "--decision", "reject", "--by", "hr-bob", "--note", "竞价超预算",
+        "--store", storeFile, "--now", BID_NOW, "--json",
+      ]);
+      if (rejectRun.status !== 0 || rejectRun.json?.record?.decision !== "reject") fail("reject 应可作答落账");
+
+      // 口头「行吧」不算数：INVALID_DECISION 拒收，留痕账不变
+      const oralRun = runBidCli([
+        "decide", "--card", cardFile, "--decision", "行吧", "--by", "hr-alice", "--store", storeFile, "--now", BID_NOW, "--json",
+      ]);
+      if (oralRun.status !== 1 || oralRun.error?.code !== "INVALID_DECISION" || !/三形/.test(oralRun.error?.message ?? "")) {
+        fail(`口头拍板应 INVALID_DECISION：${oralRun.status} ${oralRun.stderr}`);
+      }
+      const readRun = runBidCli(["read", "--store", storeFile, "--commitment", BID_COMMITMENT_ID, "--json"]);
+      if (readRun.status !== 0) fail(`read 应成功：${readRun.stderr || readRun.stdout}`);
+      const counts = readRun.json?.counts ?? {};
+      if (counts.decisions !== 3 || counts.accept !== 1 || counts.reject !== 1 || counts.need_more_info !== 1) {
+        fail(`留痕三形计数不符：${JSON.stringify(counts)}`);
+      }
+      return "审阅卡展示 承诺 id(cm-bid-20261228)+判据版本(report-landed@v1/tests-pass@v1)+可复跑证据(命令/路径)+在险额 200+期限 2027-01-31；三形 accept/reject/need_more_info 作答留痕（幂等），口头「行吧」INVALID_DECISION 拒收";
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  "us-h-recruiter-decide-bid.acc-h-bid-2": () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "career-bid-review-2-"));
+    try {
+      const ledger = path.join(dir, "ledger.json");
+      runLedger(["register-commitment", "--ledger", ledger, "--data", JSON.stringify(BID_COMMITMENT), "--json"]);
+      // 历史裁决已过期（expiresAt 早于审阅时刻；未手工跑 stale-scan，审阅时必须标陈旧）
+      const old = runLedger([
+        "register-verdict",
+        "--ledger",
+        ledger,
+        "--data",
+        JSON.stringify({
+          commitmentId: BID_COMMITMENT_ID,
+          state: "pass",
+          verdictBy: "arbiter-li",
+          criterionVersions: { "report-landed": 1, "tests-pass": 1 },
+          evidence: [{ criterion: "tests-pass", ref: "cmd: node --test scripts/audit.test.mjs" }],
+          decidedAt: "2026-12-21T00:00:00.000Z",
+          expiresAt: "2026-12-25T00:00:00.000Z",
+        }),
+        "--json",
+      ]);
+      if (!/^v-[0-9a-f]{12}$/.test(old.id ?? "")) fail(`历史裁决 id 非法：${old.id}`);
+      const ledgerBefore = readFileSync(ledger, "utf8");
+      const trial = bidTrial("bid-2");
+      const bidFile = path.join(dir, "bid.json");
+      writeFileSync(
+        bidFile,
+        JSON.stringify(
+          bidBase({
+            trial,
+            evidence: [
+              { criterion: "report-landed", verdictId: old.id },
+              { criterion: "tests-pass", command: 'node -e "process.exit(0)"', path: "out/audit.log", exitCode: 0 },
+            ],
+            history: [{ verdictId: old.id }],
+          }),
+        ),
+      );
+
+      const cardRun = runBidCli(["card", "--bid", bidFile, "--ledger", ledger, "--now", BID_NOW, "--json"]);
+      if (cardRun.status !== 0) fail(`card 应成功：${cardRun.stderr || cardRun.stdout}`);
+      const card = cardRun.json;
+      const h = card.history?.[0] ?? {};
+      if (h.id !== old.id || h.kind !== "verdict") fail(`卡片缺历史履约引用：${JSON.stringify(card.history)}`);
+      if (h.stale !== true || h.standing !== "stale" || h.usableForAcceptance !== false || h.requiresReevidence !== true) {
+        fail(`过期裁决应标陈旧且不可作为接受依据：${JSON.stringify(h)}`);
+      }
+      if (!(h.staleReasons ?? []).some((r) => r.startsWith("expired("))) {
+        fail(`陈旧原因缺 expired(...)：${JSON.stringify(h.staleReasons)}`);
+      }
+      const staleEv = (card.evidence ?? []).find((e) => e.verdictId === old.id);
+      if (!staleEv || staleEv.stale !== true || staleEv.usableForAcceptance !== false || staleEv.requiresReevidence !== true) {
+        fail(`引用过期裁决的证据应标陈旧且不计入：${JSON.stringify(staleEv)}`);
+      }
+      if (!Array.isArray(card.staleCitations) || card.staleCitations.length < 2) {
+        fail(`staleCitations 缺陈旧引用清单：${JSON.stringify(card.staleCitations)}`);
+      }
+      if (card.canAccept !== false) fail("存在陈旧引用时 canAccept 应为 false");
+      const codes = (card.blockers ?? []).map((b) => b.code);
+      if (!codes.includes("STALE_HISTORY_CITED") || !codes.includes("STALE_EVIDENCE_CITED")) {
+        fail(`阻断项缺陈旧引用原因：${JSON.stringify(codes)}`);
+      }
+      // 审阅只读账本（不写回 stale 扫描）
+      if (readFileSync(ledger, "utf8") !== ledgerBefore) fail("审阅卡的陈旧扫描不应改写原登记账");
+
+      // 接受被拒：STALE_ACCEPTANCE_BLOCKED，且不落拍板账
+      const storeFile = path.join(dir, "decisions.json");
+      const blockedRun = runBidCli([
+        "decide", "--bid", bidFile, "--ledger", ledger, "--decision", "accept", "--by", "hr-alice",
+        "--store", storeFile, "--now", BID_NOW, "--json",
+      ]);
+      if (blockedRun.status !== 1 || blockedRun.error?.code !== "STALE_ACCEPTANCE_BLOCKED") {
+        fail(`过期裁决引用下 accept 应 STALE_ACCEPTANCE_BLOCKED：${blockedRun.status} ${blockedRun.stderr}`);
+      }
+      if (!(blockedRun.error?.staleCitations ?? []).length) fail("接受被拒错误缺 staleCitations");
+      if (existsSync(storeFile)) fail("接受被拒不得写拍板留痕账");
+
+      // 需补充可作答并留痕（陈旧引用随记录保留）
+      const needRun = runBidCli([
+        "decide", "--bid", bidFile, "--ledger", ledger, "--decision", "need_more_info", "--by", "hr-alice",
+        "--note", "请重新举证", "--store", storeFile, "--now", BID_NOW, "--json",
+      ]);
+      if (needRun.status !== 0 || needRun.json?.record?.decision !== "need_more_info") {
+        fail(`需补充应可落账：${needRun.stderr || needRun.stdout}`);
+      }
+      if (!Array.isArray(needRun.json.record.staleCitations) || needRun.json.record.staleCitations.length < 2) {
+        fail("拍板记录未保留陈旧引用清单");
+      }
+      return "过期历史裁决在审阅卡标 stale（staleReasons=expired(...)、requiresReevidence、usableForAcceptance=false），证据条目不计入可复跑证据；accept 被拒 STALE_ACCEPTANCE_BLOCKED 且不落账；need_more_info 可作答并保留陈旧引用";
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
