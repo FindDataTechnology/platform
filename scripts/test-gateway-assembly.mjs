@@ -238,6 +238,20 @@ test("gateway assembly smoke: the full route surface assembles in test mode with
     "the input-request machine door must be registered before the catch-all",
   );
 
+  // 5d. Public FACET solution-ops read faces (anonymous aggregate metrics).
+  // In the cell topology the gateway catch-all would 401 FACET before the
+  // cell's anonymous domain-ops route sees the request, so these five paths
+  // must be mounted at the gateway before the catch-all.
+  for (const opsPath of [
+    "/api/solution/yizuo-platform/ops",
+    "/api/solution/serious-social/ops",
+    "/api/solution/marketing/ops",
+    "/api/solution/wanxing/ops",
+    "/api/solution/investment-research/ops",
+  ]) {
+    assert.ok(findRoute(routes, "GET", opsPath), `GET ${opsPath} must be registered before the catch-all`);
+  }
+
   // 6. Shape invariants: the pre-login SPA shell is served by a static mount
   // plus a negative-lookahead SPA fallback, and the cell-proxy catch-all is
   // the LAST layer — every face above sits before it, or a cell could never

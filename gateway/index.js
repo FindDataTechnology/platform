@@ -58,6 +58,7 @@ import { createLayoutStore } from "./layout.js";
 import { GATEWAY_SECRET_HEADER } from "../server/auth.js";
 import { cellCredential, legacyMasterMatches, verifyCellCredential } from "./cell-credential.js";
 import { registerErpProxyRoutes } from "../server/routes/erp-proxy.js";
+import { DOMAIN_OPS_PATHS } from "../server/routes/domain-ops.js";
 import { isBusinessRole } from "../server/roles.js";
 // wanxing mount 摘挂（unify-wanxing-a2a-face 4.x）：卡片/目录/管理路由的唯一出面
 // 是萬星 facade（wanxing.finddatatech.cloud，fd-wanxing 仓）；platform 域不再挂载。
@@ -2093,6 +2094,40 @@ app.get("/api/knowledge/public/pages/:id(*)", (req, res) => {
   res.setHeader("Cache-Control", PUBLIC_KNOWLEDGE_CACHE);
   res.json({ page });
 });
+
+// ── Public FACET solution-ops read faces (anonymous aggregate metrics) ──────
+// FACET's `/api/solutions/:id/ops` reads these five platform-hosted domain
+// reports without a user session. The cell route is already anonymous,
+// read-only and aggregate-only, but in the cell topology the gateway's
+// catch-all below sits in front of every `/api/*` request and would 401 it
+// before a cell sees the request. Route the exact five documented paths to the
+// machine owner's cell with machine headers, exactly like the trial-exec and
+// bot-relay doors above. A single owner cell is enough: the reports read the
+// shared platform PostgreSQL aggregates, not per-cell state.
+const SOLUTION_OPS_OWNER_EMAIL =
+  process.env.SOLUTION_OPS_OWNER_EMAIL || process.env.BOTS_RELAY_OWNER_EMAIL || "";
+
+async function proxySolutionOps(req, res) {
+  if (!SOLUTION_OPS_OWNER_EMAIL) {
+    return res.status(503).json({ error: "solution-ops unavailable" });
+  }
+  try {
+    // groups stay empty: this only re-targets an existing machine owner (relay rule).
+    const cell = await registry.ensure({ email: SOLUTION_OPS_OWNER_EMAIL, groups: [] });
+    proxyHttp(req, res, {
+      host: "127.0.0.1",
+      port: cell.port,
+      headers: machineHeaders(req, credentialForEmail(SOLUTION_OPS_OWNER_EMAIL)),
+    });
+  } catch (err) {
+    console.error(`[gateway] solution-ops cell start failed for ${SOLUTION_OPS_OWNER_EMAIL}: ${err.message}`);
+    res.status(503).json({ error: "solution-ops unavailable" });
+  }
+}
+
+for (const opsPath of DOMAIN_OPS_PATHS) {
+  app.get(opsPath, proxySolutionOps);
+}
 
 app.use(async (req, res) => {
   const user = resolveUser(req);
