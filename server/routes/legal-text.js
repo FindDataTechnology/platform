@@ -15,6 +15,7 @@
 //   POST /api/legal-text/citations/expand                    —— 展开结论的全部引用（不丢不可达条目）
 //   GET  /api/legal-text/citations/export                    —— 按检索参数检索并导出引证清单（?format=markdown|text|csv|json）
 //   POST /api/legal-text/citations/export                    —— 对结果集（{hits|results,total,query,caliber}）或检索参数导出引证清单
+//   POST /api/legal-text/citations/revisit                   —— 对导出清单逐条回访原文页并核对摘要（us-st-citation-validity）
 //
 // 语料来源：ctx.legalTextCorpus（注入，测试用）→ LEGAL_TEXT_CORPUS_FILE（部署覆盖）
 // → 内置样例语料。口径过滤严格：零命中返回空态，不放宽口径回填。
@@ -41,6 +42,11 @@ import {
   exportCitationList,
   renderCitationList,
 } from "../../lib/legal-text-citation-export.js";
+import {
+  CitationValidityError,
+  renderRevisitList,
+  revisitCitationList,
+} from "../../lib/legal-text-citation-validity.js";
 
 function pickParams(raw = {}) {
   return {
@@ -68,6 +74,20 @@ function sendError(res, err) {
   }
   if (err instanceof CitationExportError) {
     const status = ["INVALID_RESULT_SET", "INCOMPLETE_RESULT_SET", "UNSUPPORTED_FORMAT"].includes(err.code)
+      ? 400
+      : 500;
+    return res.status(status).json({
+      ok: false,
+      error: {
+        code: err.code,
+        message: err.message,
+        ...(Array.isArray(err.allowed) ? { allowed: err.allowed } : {}),
+        ...(err.declared_total !== undefined ? { declared_total: err.declared_total, actual: err.actual } : {}),
+      },
+    });
+  }
+  if (err instanceof CitationValidityError) {
+    const status = ["INVALID_CITATION_LIST", "INCOMPLETE_CITATION_LIST", "UNSUPPORTED_FORMAT"].includes(err.code)
       ? 400
       : 500;
     return res.status(status).json({
@@ -248,6 +268,40 @@ export function registerLegalTextRoutes(ctx) {
     }
   };
 
+  const citationRevisitor = ctx.citationRevisitor
+    ?? ctx.legalTextCitationRevisitor
+    ?? ctx.citationValidityChecker;
+
+  const resolveRevisitInput = async (raw) => {
+    if (Array.isArray(raw)) return raw;
+    if (!raw || typeof raw !== "object") {
+      throw new CitationValidityError("INVALID_CITATION_LIST", "回访入参必须是导出清单或检索参数对象");
+    }
+    for (const key of ["citation_list", "citationList", "exported", "list"]) {
+      if (raw[key] && typeof raw[key] === "object") return raw[key];
+    }
+    if ("items" in raw) {
+      if (!Array.isArray(raw.items)) {
+        throw new CitationValidityError("INVALID_CITATION_LIST", "items 必须是数组");
+      }
+      return raw;
+    }
+    const resultSet = resolveExportInput(raw);
+    return exportCitationList(resultSet, { checkSource });
+  };
+
+  const handleRevisit = async (raw, res) => {
+    try {
+      const list = await resolveRevisitInput(raw);
+      const revisited = await revisitCitationList(list, { revisit: citationRevisitor, corpus });
+      const format = raw?.format ?? "markdown";
+      const content = renderRevisitList(revisited, format);
+      res.json({ ok: true, ...revisited, format: String(format).trim().toLowerCase() || "markdown", content });
+    } catch (err) {
+      sendError(res, err);
+    }
+  };
+
   app.get("/api/legal-text/search", (req, res) => handleSearch(req.query ?? {}, res));
   app.post("/api/legal-text/search", (req, res) => handleSearch(req.body ?? {}, res));
   app.get("/api/legal-text/documents/:stableId", handleDocument);
@@ -257,6 +311,7 @@ export function registerLegalTextRoutes(ctx) {
   app.post("/api/legal-text/citations/expand", (req, res) => handleExpand(req.body ?? {}, res));
   app.get("/api/legal-text/citations/export", (req, res) => handleExport(req.query ?? {}, res));
   app.post("/api/legal-text/citations/export", (req, res) => handleExport(req.body ?? {}, res));
+  app.post("/api/legal-text/citations/revisit", (req, res) => handleRevisit(req.body ?? {}, res));
 }
 
 export default { registerLegalTextRoutes };

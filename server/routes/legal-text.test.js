@@ -503,3 +503,102 @@ test("us-lt-cited-conclusion A2：来源缺失或不可读仍返回结论与引�
   assert.equal(ghost.body.error.code, "CITATION_SOURCE_UNREACHABLE");
   assert.ok(ghost.body.label.includes("出处不可达"));
 });
+test("us-st-citation-validity：POST /api/legal-text/citations/revisit 逐条回访导出清单，原文一致且带链接", async () => {
+  const { callAsync } = harness();
+  const exported = await callAsync("post", "/api/legal-text/citations/export", {
+    body: { query: "合同", preset: "effective-only", format: "json" },
+  });
+  assert.equal(exported.statusCode, 200);
+  assert.equal(exported.body.ok, true);
+  assert.ok(exported.body.items.every((item) => item.url), "导出清单条目应带原文链接");
+
+  const revisited = await callAsync("post", "/api/legal-text/citations/revisit", {
+    body: { citation_list: exported.body, format: "markdown" },
+  });
+  assert.equal(revisited.statusCode, 200);
+  assert.equal(revisited.body.ok, true);
+  assert.equal(revisited.body.total, exported.body.total);
+  assert.equal(revisited.body.items.length, exported.body.total, "回访不得丢条");
+  assert.equal(revisited.body.counts.verified, exported.body.total);
+  assert.equal(revisited.body.counts.unreachable, 0);
+  assert.ok(revisited.body.content.includes("回访状态：回访一致"));
+  assert.ok(revisited.body.content.includes("原文链接："));
+  for (const item of revisited.body.items) {
+    assert.equal(item.revisit_status, "verified");
+    assert.equal(item.revisit.excerpt_matches, true);
+    assert.ok(item.url);
+    assert.ok(item.provenance.source && item.provenance.stable_id && item.provenance.as_of);
+  }
+
+  const fromQuery = await callAsync("post", "/api/legal-text/citations/revisit", {
+    body: { query: "合同", preset: "effective-only" },
+  });
+  assert.equal(fromQuery.statusCode, 200);
+  assert.equal(fromQuery.body.ok, true);
+  assert.equal(fromQuery.body.counts.verified, fromQuery.body.total);
+});
+
+test("us-st-citation-validity：回访路由标注「已撤下」并保留采集时点，不可回访条目不丢", async () => {
+  const { callAsync } = harness({
+    citationRevisitor: (item) => {
+      if (item.stable_id === "statute:old:1") return { status: "withdrawn", reason: "源站已撤下该条文" };
+      if (item.stable_id === "statute:ghost:2") return { reachable: false, reason: "源站 503" };
+      return { text: "现行条文正文" };
+    },
+  });
+  const list = {
+    query: "合同",
+    total: 3,
+    items: [
+      {
+        stable_id: "statute:old:1",
+        title: "旧条文",
+        provenance: { source: "src.site", stable_id: "statute:old:1", as_of: "2026-11-30" },
+        excerpt: "旧条文正文",
+      },
+      {
+        stable_id: "statute:ghost:2",
+        title: "不可达条文",
+        provenance: { source: "src.site", stable_id: "statute:ghost:2", as_of: "2026-11-30" },
+        excerpt: "不可达条文正文",
+      },
+      {
+        stable_id: "statute:ok:3",
+        title: "现行条文",
+        provenance: { source: "src.site", stable_id: "statute:ok:3", as_of: "2026-11-30" },
+        excerpt: "现行条文正文",
+      },
+    ],
+  };
+  const res = await callAsync("post", "/api/legal-text/citations/revisit", {
+    body: { citation_list: list, format: "markdown" },
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.ok, true);
+  assert.equal(res.body.total, 3);
+  assert.equal(res.body.counts.withdrawn, 1);
+  assert.equal(res.body.counts.unreachable, 1);
+  assert.equal(res.body.counts.verified, 1);
+
+  const old = res.body.items.find((item) => item.stable_id === "statute:old:1");
+  assert.equal(old.revisit_status, "withdrawn");
+  assert.ok(old.revisit.label.includes("已撤下"));
+  assert.equal(old.collected_at, "2026-11-30");
+  assert.equal(old.provenance.as_of, "2026-11-30");
+  const ghost = res.body.items.find((item) => item.stable_id === "statute:ghost:2");
+  assert.equal(ghost.revisit_status, "unreachable");
+  assert.ok(ghost.revisit.label.includes("不可回访"));
+  assert.ok(res.body.content.includes("已撤下"));
+  assert.ok(res.body.content.includes("2026-11-30"));
+  assert.ok(res.body.content.includes("不可回访"));
+
+  const bad = await callAsync("post", "/api/legal-text/citations/revisit", { body: { items: "nope" } });
+  assert.equal(bad.statusCode, 400);
+  assert.equal(bad.body.error.code, "INVALID_CITATION_LIST");
+
+  const incomplete = await callAsync("post", "/api/legal-text/citations/revisit", {
+    body: { citation_list: { total: 2, items: [list.items[0]] } },
+  });
+  assert.equal(incomplete.statusCode, 400);
+  assert.equal(incomplete.body.error.code, "INCOMPLETE_CITATION_LIST");
+});
