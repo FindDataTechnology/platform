@@ -50,6 +50,7 @@ node facet/cli/facet.js sprint cleanup --id <sprintId>
 - **基于最新集成分支建树 + 冲突自动重试（2026-12-27）**：新包工作树优先以当前集成分支 head 为 base（减少 18 路从同一旧基线分叉后的冲突）；`auto-integrate` 合入出现 `merge_conflict` 时默认重新排到队首、从最新集成分支另建 `<branch>-c<n>`/工作树重跑 1 次（`FACET_SPRINT_CONFLICT_RETRIES`，旧分支/错误记入 `conflictHistory`，旧工作树异步回收）；`loop` 启动时也会重试已有 `merge_conflict` 包；重试仍冲突才保留 `merge_conflict`；
 - 上一轮卡死恢复：`facet sprint recover --id <sprintId>` 把结算失败但 worktree 里有改动的包补提交为待集成分支，不重开会话；
 - 默认只跑 `queued` / `interrupted`；`--only pkt-001,pkt-002` 或 `--force` 可重跑 `blocked` / `failed` / `no_changes`；
+- **批次去重与自动续批（2026-12-28）**：`sprint plan` 默认跳过同一 sprint 库中已被其他记录覆盖的候选（`queued/running/awaiting_integration/integrated/no_changes/blocked/failed/merge_conflict/verify_failed/needs_attention`），`interrupted` 不跳过（下一批用新工作树重跑同一缺口，避免被去重永久卡住）；`--include-planned` 可显式绕过。`sprint loop` 新建记录时若没有新鲜缺口会返回 `reason: "no gaps"` 且不留下空记录；supervisor 不再把 `interrupted` 当作未完成来永久复用旧 sprint，计划新 sprint 前会先 fetch 并 reset 到远端 main、并带 `--include-changes` 纳入 active change 缺口；
 - 同一工作包复用 worktree 和 `sessionId`；额度提示会通过 `scripts/lib/quota-continue.mjs` 在同会话自动发「继续」；
 - 状态：`queued` → `running` → `awaiting_integration`（有提交） / `blocked` / `no_changes` / `interrupted`（额度或超时）/ `failed`；sprint 状态含 `paused_low_disk`、`paused_systemic_acp`；
 - `facet sprint integrate` 默认只合并 `awaiting_integration` 的包到 `sprint/<sprintId>/integration` 分支，不改主分支；验收命令通过 `--verify-command` 传入（省略时只做 `git diff --check`）；`--auto-land` / `sprint land` 才推进远端 main。

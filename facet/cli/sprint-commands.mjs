@@ -27,7 +27,12 @@ import {
   refreshSprintStats,
 } from "../../lib/facet-sprint.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "force", "no-blueprints", "no-changes", "auto-integrate", "no-auto-integrate", "auto-land", "no-push"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "include-planned", "force", "no-blueprints", "no-changes", "auto-integrate", "no-auto-integrate", "auto-land", "no-push"]);
+// Candidate ids already covered by a prior/active sprint in these states are
+// not planned again automatically. `interrupted` is intentionally absent: a
+// quota/timeout-interrupted packet is retried by a fresh packet in the next
+// batch (same gap, fresh worktree) so it never gets stranded behind dedupe.
+const PLANNED_SKIP_STATUSES = new Set(["queued", "running", "awaiting_integration", "integrated", "no_changes", "blocked", "failed", "merge_conflict", "verify_failed", "needs_attention"]);
 const NOISE_PATHS = new Set([".facet-chat-session.json", ".facet-acp-sessions.json"]);
 
 const USAGE = [
@@ -148,17 +153,25 @@ function runPlan({ flags }) {
   }
   const capacity = intFlag(flags.capacity, "capacity", { min: 1, max: 18, fallback: 18 });
   const limit = intFlag(flags.limit, "limit", { min: 1, max: 200, fallback: capacity });
+  const sprintId = String(flags.id ?? "").trim() || `sprint-${Date.now()}`;
+  const dir = flags.dir ? path.resolve(flags.dir) : sprintStoreDir();
+  const excludeIds = flags["include-planned"]
+    ? []
+    : [...new Set(listSprintRecords(storeOpts(flags))
+      .filter((r) => r.sprintId !== sprintId)
+      .flatMap((r) => (r.packets ?? []))
+      .filter((p) => p?.candidateId && PLANNED_SKIP_STATUSES.has(String(p.status ?? "")))
+      .map((p) => String(p.candidateId)))];
   const scan = scanRepoGaps({
     repoRoot: repo,
     blueprint: flags.blueprint ?? null,
     domain: flags.domain ?? null,
     scanBlueprints: !flags["no-blueprints"],
     scanChanges: Boolean(flags["include-changes"]) && !flags["no-changes"],
+    excludeIds,
     limit: 200,
   });
   const blueprintIndex = loadBlueprintIndex(repo);
-  const sprintId = String(flags.id ?? "").trim() || `sprint-${Date.now()}`;
-  const dir = flags.dir ? path.resolve(flags.dir) : sprintStoreDir();
   const worktreeRoot = path.join(dir, sprintId);
   const sprint = buildSprintPlan({
     repoRoot: repo,
@@ -1281,6 +1294,21 @@ async function runLoop({ flags, deps = {} }) {
   if (!existing) {
     plan = runPlan({ flags: { ...flags, id, limit: flags.limit ?? "200", capacity: flags.capacity ?? "18" } });
     if (flags["dry-run"]) return { ok: true, mode: "loop", sprintId: id, planned: plan };
+    if (Number(plan?.stats?.total ?? 0) === 0) {
+      // Nothing fresh to plan: do not leave an empty sprint record behind for
+      // the supervisor to keep rotating through every cooldown.
+      try { fs.rmSync(path.join(dir ?? sprintStoreDir(env), `${id}.json`), { force: true }); } catch { /* ignore */ }
+      return {
+        ok: true,
+        mode: "loop",
+        sprintId: id,
+        planned: plan?.stats ?? null,
+        ran: 0,
+        skipped: true,
+        reason: "no gaps",
+        stats: { total: 0, byStatus: {} },
+      };
+    }
   }
   const autoIntegrate = !flags["no-auto-integrate"];
   const autoLand = Boolean(flags["auto-land"]) && !flags["no-auto-land"] && autoIntegrate;

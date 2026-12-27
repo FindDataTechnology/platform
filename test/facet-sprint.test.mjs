@@ -527,3 +527,45 @@ test("facet sprint circuit-breaks systemic ACP invalid argument errors without b
     fs.rmSync(store, { recursive: true, force: true });
   }
 });
+
+
+test("facet sprint plan dedupes across records, replans interrupted, and skips empty loops", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-dedupe-"));
+  try {
+    let r = await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "2", "--id", "first", "--dir", store]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.stats.total, 2);
+    const firstIds = r.out.packets.map((p) => p.candidateId);
+    const firstRecordPath = path.join(store, "first.json");
+    const firstRecord = JSON.parse(fs.readFileSync(firstRecordPath, "utf8"));
+    firstRecord.packets[0].status = "interrupted";
+    fs.writeFileSync(firstRecordPath, JSON.stringify(firstRecord, null, 2) + "\n");
+
+    r = await runCli(["plan", "--repo", repo, "--limit", "1", "--capacity", "1", "--id", "second", "--dir", store]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.stats.total, 1, "interrupted candidate is replanned, queued candidate is skipped");
+    assert.equal(r.out.packets[0].candidateId, firstIds[0]);
+
+    r = await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "2", "--id", "third", "--dir", store]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.stats.total, 1, "only the last uncovered story remains");
+
+    r = await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "2", "--id", "fourth", "--dir", store]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.stats.total, 0, "all gaps already covered by prior records");
+
+    r = await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "2", "--id", "forced", "--dir", store, "--include-planned"]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.stats.total, 2, "--include-planned bypasses dedupe");
+
+    r = await runCli(["loop", "--repo", repo, "--limit", "2", "--capacity", "2", "--id", "empty-loop", "--dir", store, "--harness", "doubao-acp"]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.skipped, true);
+    assert.equal(r.out.reason, "no gaps");
+    assert.equal(fs.existsSync(path.join(store, "empty-loop.json")), false, "empty loop record is not persisted");
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});

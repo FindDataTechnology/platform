@@ -74,6 +74,7 @@ setTimeout(() => {
     assert.ok(firstArgs.includes("loop"));
     assert.ok(firstArgs.includes("--auto-integrate"));
     assert.ok(firstArgs.includes("--auto-land"));
+    assert.ok(firstArgs.includes("--include-changes"));
     assert.ok(firstArgs.includes("--capacity"));
     assert.equal(firstArgs[firstArgs.indexOf("--capacity") + 1], "18");
 
@@ -87,6 +88,68 @@ setTimeout(() => {
     }, 6000);
     await new Promise((resolve) => setTimeout(resolve, 1300));
     assert.equal(fs.readFileSync(argsLog, "utf8").trim().split("\n").length, 1, "no new sprint spawned in tide mode");
+  } finally {
+    if (child && child.pid) {
+      try { child.kill("SIGTERM"); } catch { /* ignore */ }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    const runnerState = (() => { try { return JSON.parse(fs.readFileSync(path.join(dispatch, "sprint-runner.json"), "utf8")); } catch { return null; } })();
+    if (runnerState?.pid && pidAlive(runnerState.pid)) { try { process.kill(runnerState.pid, "SIGTERM"); } catch { /* ignore */ } }
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("tide-sprint-supervisor rotates past an interrupted-only sprint into a fresh batch", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tide-sprint-sup-rotate-"));
+  const dispatch = path.join(root, "dispatch");
+  const store = path.join(root, "store");
+  const repo = path.join(root, "repo");
+  const fakeCli = path.join(root, "fake-facet.mjs");
+  fs.mkdirSync(dispatch, { recursive: true });
+  fs.mkdirSync(store, { recursive: true });
+  fs.mkdirSync(repo, { recursive: true });
+  fs.writeFileSync(path.join(store, "old-interrupted.json"), JSON.stringify({
+    schema: "facet-sprint/1",
+    sprintId: "old-interrupted",
+    status: "partially_integrated",
+    packets: [{ id: "pkt-001", status: "interrupted", candidateId: "story:alpha:one" }],
+    stats: { total: 1, byStatus: { interrupted: 1 } },
+  }), "utf8");
+  fs.writeFileSync(fakeCli, `import fs from "node:fs";
+import path from "node:path";
+const args = process.argv.slice(2);
+const get = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
+const id = get("--id");
+const dir = get("--dir") || process.env.FACET_SPRINT_DIR;
+fs.mkdirSync(dir, { recursive: true });
+fs.writeFileSync(path.join(dir, id + ".json"), JSON.stringify({ schema: "facet-sprint/1", sprintId: id, status: "running", packets: [{ id: "pkt-001", status: "queued" }] }));
+fs.appendFileSync(process.env.FAKE_ARGS_LOG, JSON.stringify(args) + "\\n");
+console.log(JSON.stringify({ ok: true, mode: "loop", sprintId: id, ran: 0, planned: { total: 1, byStatus: { queued: 1 } }, stats: { total: 1, byStatus: { queued: 1 } } }));
+`, "utf8");
+  const argsLog = path.join(root, "args.log");
+  let child = null;
+  try {
+    child = spawn(process.execPath, [SUPERVISOR], {
+      env: {
+        ...process.env,
+        TIDE_DRIVE_REPO: repo,
+        TIDE_DISPATCH_DIR: dispatch,
+        FACET_SPRINT_DIR: store,
+        TIDE_FACET_CLI: fakeCli,
+        TIDE_SPRINT_SUPERVISOR_INTERVAL: "1",
+        FACET_SPRINT_MIN_FREE_MB: "0",
+        FAKE_ARGS_LOG: argsLog,
+      },
+      stdio: ["ignore", "ignore", "ignore"],
+    });
+    await waitFor(() => {
+      try { return fs.readFileSync(argsLog, "utf8").trim().split("\n").length >= 1; } catch { return false; }
+    });
+    const firstArgs = JSON.parse(fs.readFileSync(argsLog, "utf8").trim().split("\n")[0]);
+    const id = firstArgs[firstArgs.indexOf("--id") + 1];
+    assert.notEqual(id, "old-interrupted", "interrupted-only sprint must not pin the pump");
+    assert.match(id, /^sprint-\d{8}-\d{6}/);
+    assert.ok(firstArgs.includes("--include-changes"));
   } finally {
     if (child && child.pid) {
       try { child.kill("SIGTERM"); } catch { /* ignore */ }

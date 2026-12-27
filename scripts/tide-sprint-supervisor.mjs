@@ -38,7 +38,11 @@ const limit = Math.max(1, Math.min(200, Number(env.TIDE_SPRINT_LIMIT || 200)));
 const landRemote = String(env.TIDE_SPRINT_LAND_REMOTE || "gitee");
 const minFreeMb = Math.max(0, Number(env.FACET_SPRINT_MIN_FREE_MB ?? 3000));
 const verifyCommand = env.TIDE_SPRINT_VERIFY_COMMAND || "";
-const UNFINISHED = new Set(["queued", "running", "interrupted", "awaiting_integration"]);
+// `interrupted` is resumable but must not pin the pump to a drained sprint:
+// if a batch ends with only quota/timeout-interrupted packets, rotate to a
+// fresh live scan (those gaps are replanned because plan dedupe ignores
+// `interrupted`) so all 18 slots can stay busy.
+const UNFINISHED = new Set(["queued", "running", "awaiting_integration"]);
 
 const state = {
   runnerPid: null,
@@ -150,6 +154,22 @@ function liveRunnerState() {
   };
 }
 
+function syncRepoMain() {
+  if (!fs.existsSync(path.join(repo, ".git"))) return;
+  if (String(env.TIDE_SPRINT_SYNC_BEFORE_PLAN ?? "1") === "0") return;
+  const refspec = `+refs/heads/main:refs/remotes/${landRemote}/main`;
+  const fetched = spawnSync("git", ["-C", repo, "fetch", landRemote, refspec], { encoding: "utf8", timeout: 60000 });
+  if (fetched.status !== 0) {
+    log(`sync ${landRemote}/main failed (continuing on current tree): ${String(fetched.stderr || fetched.stdout || "").trim().slice(-200)}`);
+    return;
+  }
+  const sha = spawnSync("git", ["-C", repo, "rev-parse", "--verify", `refs/remotes/${landRemote}/main`], { encoding: "utf8", timeout: 10000 }).stdout?.trim();
+  if (!sha) return;
+  const reset = spawnSync("git", ["-C", repo, "reset", "--hard", sha], { encoding: "utf8", timeout: 60000 });
+  if (reset.status === 0) log(`synced repo to ${landRemote}/main ${sha.slice(0, 10)} before planning new sprint`);
+  else log(`sync reset ${sha.slice(0, 10)} failed (continuing): ${String(reset.stderr || reset.stdout || "").trim().slice(-200)}`);
+}
+
 function spawnRunner({ sprintId, reuse }) {
   fs.mkdirSync(dispatchDir, { recursive: true });
   try {
@@ -170,6 +190,7 @@ function spawnRunner({ sprintId, reuse }) {
     "--auto-integrate",
     "--auto-land",
     "--land-remote", landRemote,
+    "--include-changes",
   ];
   if (verifyCommand) args.push("--verify-command", verifyCommand);
   if (env.FACET_SPRINT_DIR) args.push("--dir", storeDir);
@@ -305,6 +326,8 @@ function tick() {
     spawnRunner({ sprintId: unfinished.sprintId, reuse: true });
     return;
   }
+  // New batch: plan from the latest remote main, not a stale pump checkout.
+  syncRepoMain();
   spawnRunner({ sprintId: makeSprintId(), reuse: false });
 }
 
