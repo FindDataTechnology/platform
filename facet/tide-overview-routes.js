@@ -31,7 +31,7 @@ import { listManagedMappings } from "../lib/verify-evidence-mapping.js";
 import { reportRetro } from "../scripts/tide-retro.mjs";
 import { readEvalV2Report } from "../packages/facet-runtime/src/index.js";
 import { createBenchObsClientFromEnv } from "../lib/bench-obs-client.js";
-import { readSwitchState } from "../lib/bench-obs-read-switch.js";
+import { readSwitchState, readMetricGroup, mergeEvalV2MetricGroup } from "../lib/bench-obs-read-switch.js";
 import {
   buildCustomerView,
   validateCustomerView,
@@ -943,8 +943,14 @@ export function registerTideOverviewRoutes(app, {
   // ── Tide 评测 v2（tide-eval/v2：同刻对齐 + gate 拆 CI + 节拍分解 + 单卡成本）──
   // GET /api/tide/eval?days=7 → 读 tide_eval_v2_snapshots（cloud.finddata.tide-eval 小时写）。
   // 口径唯一实现 lib/tide-eval-v2.js；这里只读最近 days 个桶，不重算、不写库。
+  //
+  // 2026-12-28 切读面（facet-bench-observation-client 1.8/1.9）：开关 tide_eval_v2
+  // 默认走 bench_obs → 9 个 canonical 指标经 readMetricGroup 读统一观测面（只读完整
+  // 自然日，与 /api/tide/observation 同窗口）；其余字段仍取 legacy 快照行做过渡骨架
+  // （legacy 停写后冻结）。bench_obs 不可用 → fail-closed 返回 ok:false /
+  // available:false / gaps，不回退旧公式。回滚：BENCH_OBS_READ_GROUPS=legacy。
   app.options("/api/tide/eval", (_req, res) => { corsRead(res); res.sendStatus(204); });
-  app.get("/api/tide/eval", (req, res) => {
+  app.get("/api/tide/eval", async (req, res) => {
     if (!authFail(req, res)) return;
     res.setHeader("Cache-Control", "no-store");
     const days = Math.max(1, Math.min(31, Number.parseInt(String(req.query?.days ?? "7"), 10) || 7));
@@ -953,8 +959,69 @@ export function registerTideOverviewRoutes(app, {
       opened = openTideReadDb(file);
       const raw = opened.db;
       const dbx = { all: (sql, params = []) => raw.prepare(sql).all(...params) };
-      const report = readEvalV2Report(dbx, { days });
-      res.json({ ...report, backend: opened.backend });
+      const state = readSwitchState("tide_eval_v2", process.env);
+      if (state.backend !== "bench_obs") {
+        const report = readEvalV2Report(dbx, { days });
+        res.json({ ...report, backend: opened.backend, switch: state });
+        return;
+      }
+      const range = observationRange(days, Date.now());
+      const group = await readMetricGroup({
+        group: "tide_eval_v2",
+        client: obsClient,
+        params: { from: range.from, to: range.to, tenant: process.env.BENCH_OBS_TENANT || "finddata" },
+        env: process.env,
+      });
+      if (!group.available) {
+        res.status(200).json({
+          ok: false,
+          available: false,
+          schema: "tide-eval/v2",
+          backend: "bench_obs",
+          switch: group.state,
+          range,
+          days: [],
+          gaps: group.quality?.gaps ?? [{ code: "bench_obs_unavailable", detail: "unified observation read unavailable" }],
+          generatedAt: Date.now(),
+        });
+        return;
+      }
+      const legacy = readEvalV2Report(dbx, { days });
+      const merged = mergeEvalV2MetricGroup({
+        days: legacy.ok ? legacy.days : [],
+        snapshots: group.snapshots,
+        from: range.from,
+        to: range.to,
+      });
+      if (!merged.days.length) {
+        res.json({
+          ok: false,
+          available: true,
+          empty: { reason: "no_eval_snapshot", hint: "bench_obs 在该窗口无 tide_eval_v2 快照；回滚 BENCH_OBS_READ_GROUPS=legacy" },
+          schema: "tide-eval/v2",
+          backend: "bench_obs",
+          switch: group.state,
+          range,
+          days: [],
+          gaps: merged.gaps,
+        });
+        return;
+      }
+      const latest = merged.days[merged.days.length - 1];
+      res.json({
+        ok: true,
+        available: true,
+        schema: "tide-eval/v2",
+        backend: "bench_obs",
+        switch: group.state,
+        range,
+        generatedAt: Date.now(),
+        slots: latest.slot_target ?? null,
+        latest,
+        days: merged.days,
+        gaps: merged.gaps,
+        field_sources: { canonical: "bench_obs", other: "legacy_snapshot" },
+      });
     } catch (err) {
       res.json({ ok: false, error: "eval_unreadable", detail: String(err?.message ?? err).slice(0, 200), days: [] });
     } finally {
