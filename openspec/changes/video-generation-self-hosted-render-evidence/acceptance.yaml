@@ -1,0 +1,12 @@
+# 故事场景证据声明：us-vg-self-hosted-render A1/A2（自有算力渲染 + 预算未完成/续跑）。
+scenarios:
+  - story: us-vg-self-hosted-render
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-video-generation-stories.mjs --story us-vg-self-hosted-render --scenario A1
+    expect: "pass"
+  - story: us-vg-self-hosted-render
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-video-generation-stories.mjs --story us-vg-self-hosted-render --scenario A2
+    expect: "pass"
