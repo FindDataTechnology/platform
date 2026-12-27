@@ -1,0 +1,34 @@
+# 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: erp-three-way-match-evidence
+    files:
+      - lib/erp-three-way-match.js
+      - test/erp-three-way-match.test.mjs
+      - test/fixtures/erp/three-way-demo-tenants.json
+      - test/fixtures/erp/industry-account-mappings.json
+      - scripts/test-erp-stories.mjs
+      - openspec/changes/erp-three-way-match-evidence/acceptance.yaml
+      - product-blueprints/erp.yaml
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs erp-three-way-match-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: erp-three-way-match-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs erp-three-way-match-evidence
+      - id: probes-green
+        kind: command-succeeds
+        command: node scripts/test-erp-stories.mjs --story us-erp-three-way-match --scenario acc-erp-3 && node scripts/test-erp-stories.mjs --story us-erp-three-way-match --scenario acc-erp-4 && node --test test/erp-three-way-match.test.mjs
+    cls: codeable

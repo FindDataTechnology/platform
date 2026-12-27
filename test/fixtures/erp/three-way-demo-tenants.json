@@ -1,0 +1,53 @@
+{
+  "schema": "erp-three-way-tenant-fixture/v1",
+  "source": {
+    "repo": "fd-erp",
+    "commit": "8828a68cf43f96d5bf0840be44ba359fe9650cb7",
+    "path": "collateral/scripts/demo_adapters.py",
+    "as_of": "2026-11-07",
+    "note": "unbalanced 租户沿用跨境演示的记录号与金额（DEMO-O-2001..2004 / DEMO-P-2001,P-2002,P-2999 / DEMO-I-2001..2003 同源）；库存流水价值按订单成交价口径记为 value（演示口径）。balanced 为同结构零差异对照租户。"
+  },
+  "tenants": {
+    "unbalanced": {
+      "id": "demo-shop",
+      "template": "crossborder",
+      "currency": "USD",
+      "orders": [
+        { "id": "DEMO-O-2001", "amount": "100.00", "status": "posted" },
+        { "id": "DEMO-O-2002", "amount": "250.00", "status": "posted" },
+        { "id": "DEMO-O-2003", "amount": "80.00", "status": "posted" },
+        { "id": "DEMO-O-2004", "amount": "60.00", "status": "shipped" }
+      ],
+      "payments": [
+        { "id": "DEMO-P-2001", "orderId": "DEMO-O-2001", "amount": "100.00", "status": "posted" },
+        { "id": "DEMO-P-2002", "orderId": "DEMO-O-2002", "amount": "240.00", "status": "posted" },
+        { "id": "DEMO-P-2999", "orderId": "DEMO-X-999", "amount": "500.00", "status": "posted" }
+      ],
+      "inventoryMovements": [
+        { "id": "DEMO-I-2001", "orderId": "DEMO-O-2001", "direction": "outbound", "value": "100.00", "status": "posted" },
+        { "id": "DEMO-I-2002", "orderId": "DEMO-O-2002", "direction": "outbound", "value": "250.00", "status": "posted" },
+        { "id": "DEMO-I-2003", "orderId": "DEMO-O-2003", "direction": "outbound", "value": "80.00", "status": "posted" }
+      ]
+    },
+    "balanced": {
+      "id": "demo-balanced",
+      "template": "crossborder",
+      "currency": "USD",
+      "orders": [
+        { "id": "DEMO-B-O-3001", "amount": "100.00", "status": "posted" },
+        { "id": "DEMO-B-O-3002", "amount": "200.00", "status": "posted" },
+        { "id": "DEMO-B-O-3003", "amount": "50.00", "status": "posted" }
+      ],
+      "payments": [
+        { "id": "DEMO-B-P-4001", "orderId": "DEMO-B-O-3001", "amount": "100.00", "status": "posted" },
+        { "id": "DEMO-B-P-4002", "orderId": "DEMO-B-O-3002", "amount": "200.00", "status": "posted" },
+        { "id": "DEMO-B-P-4003", "orderId": "DEMO-B-O-3003", "amount": "50.00", "status": "posted" }
+      ],
+      "inventoryMovements": [
+        { "id": "DEMO-B-I-5001", "orderId": "DEMO-B-O-3001", "direction": "outbound", "value": "100.00", "status": "posted" },
+        { "id": "DEMO-B-I-5002", "orderId": "DEMO-B-O-3002", "direction": "outbound", "value": "200.00", "status": "posted" },
+        { "id": "DEMO-B-I-5003", "orderId": "DEMO-B-O-3003", "direction": "outbound", "value": "50.00", "status": "posted" }
+      ]
+    }
+  }
+}

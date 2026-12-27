@@ -1,0 +1,18 @@
+# data-ontology 法律图谱只读关系查询 3 条场景证据声明（story-evidence-binding 格式）。
+# 判据对象是 change 内冻结的 2026-12-27 线上只读 MCP 回执 + 本仓 domains.json / market-catalog.json 声明面——不联网、不引入新服务。
+scenarios:
+  - story: us-ont-kg-relation-query
+    scenario: acc-ont-relq-1
+    kind: command-succeeds
+    target: node scripts/test-legal-kg-relation-stories.mjs --story us-ont-kg-relation-query --scenario acc-ont-relq-1
+    expect: "pass"
+  - story: us-ont-kg-relation-query
+    scenario: acc-ont-relq-2
+    kind: command-succeeds
+    target: node scripts/test-legal-kg-relation-stories.mjs --story us-ont-kg-relation-query --scenario acc-ont-relq-2
+    expect: "pass"
+  - story: us-ont-kg-relation-query
+    scenario: acc-ont-relq-3
+    kind: command-succeeds
+    target: node scripts/test-legal-kg-relation-stories.mjs --story us-ont-kg-relation-query --scenario acc-ont-relq-3
+    expect: "pass"

@@ -24,6 +24,7 @@ import { createEventSourceTransport } from "@/lib/zhiyu-room-transport";
 import { DecisionCard } from "@/components/zhiyu/DecisionCard";
 import { TopicPanel } from "@/components/zhiyu/TopicPanel";
 import { isNonChatRow, nonChatLabelKey, nonChatLabelParams, nonChatVisible } from "@/lib/zhiyu-events";
+import { sourceChannelLabel, sourceChannelOf } from "@/lib/zhiyu-source";
 import { fetchVoiceCatalog, speechPlayer, VoiceError, type VoiceCatalog } from "@/lib/voice";
 import { RoomComposer, RoomMessageBody, AttachmentRowCard } from "@/components/zhiyu/RoomComposer";
 import { RoomRoster, type MemberRow } from "@/components/zhiyu/RoomRoster";
@@ -1152,6 +1153,15 @@ export function ZhiyuRoomPage() {
                 >
                   <div className={`mb-0.5 text-[10px] ${row.kind === "agent" ? "text-muted-foreground" : "text-chat-user-bubble-foreground/60"}`}>
                     {label(row)}
+                    {row.kind === "human" && sourceChannelOf(row.meta) ? (
+                      <span
+                        className="ml-1.5 rounded px-1 py-px text-[9px] font-medium bg-chat-user-bubble-foreground/10 text-chat-user-bubble-foreground/80"
+                        data-testid={`zy-source-${row.seq}`}
+                        title={sourceChannelOf(row.meta)}
+                      >
+                        {sourceChannelLabel(row.meta, t)}
+                      </span>
+                    ) : null}
                     {row.pinned ? (
                       <span
                         className={`ml-1.5 rounded px-1 py-px text-[9px] font-medium ${

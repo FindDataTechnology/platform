@@ -17,7 +17,7 @@
 # - status.kind=available / last_verified=2026-11-30；evidence public_ok=true 2026-12-06
 
 schema: product-blueprint/v1
-version: 4
+version: 5
 updated: 2026-12-27
 
 vision: >-
@@ -96,6 +96,8 @@ user_stories:
     status: ready
     roles: [r-finance, r-operator]
     domains: [erp]
+    links:
+      changes: [erp-three-way-match-evidence]
     acceptance:
       - id: acc-erp-3
         given: 一个租户有订单、收款与库存流水（demo prompt「解释订单、收款、库存三方如何对上」）
@@ -269,6 +271,13 @@ user_stories:
 
 
 history:
+  - version: 5
+    date: 2026-12-27
+    note: >-
+      us-erp-three-way-match 挂 erp-three-way-match-evidence：2 条场景判据（acc-erp-3 三方对照
+      订单金额/已收/库存变动价值 + 差异清单 + 零差异报「对平」；acc-erp-4 过账纪律
+      erp-posting-discipline + 跨境/餐饮/仓配三套行业模板 × 四动作自动生成平衡分录、科目映射随模板）；
+      判据口径器 lib/erp-three-way-match.js 与演示租户/行业映射 fixture 可复跑；status 保持 ready。
   - version: 4
     date: 2026-12-27
     note: >-

@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
 import { isNonChatRow, nonChatLabelKey, nonChatLabelParams, nonChatVisible } from "@/lib/zhiyu-events";
+import { sourceChannelLabel, sourceChannelOf } from "@/lib/zhiyu-source";
 import { RoomComposer, RoomMessageBody } from "@/components/zhiyu/RoomComposer";
 import { ZhiyuRoomClient, PollDriver } from "@platform/core";
 import { createEventSourceTransport } from "@/lib/zhiyu-room-transport";
@@ -355,7 +356,20 @@ export function ZhiyuEmbedPage() {
           return (
             <div key={row.seq} className={`mb-3 flex ${mine ? "flex-row-reverse" : ""}`} data-testid={`zy-msg-${row.seq}`}>
               <MessageBubble role={mine ? "user" : "assistant"} className="max-w-[85%] px-3.5 py-2">
-                <div className={`mb-0.5 text-xs ${mine ? "text-primary-foreground/70" : "text-muted-foreground"}`}>{senderLabel}</div>
+                <div className={`mb-0.5 text-xs ${mine ? "text-primary-foreground/70" : "text-muted-foreground"}`}>
+                  {senderLabel}
+                  {row.kind === "human" && sourceChannelOf(row.meta) ? (
+                    <span
+                      className={`ml-1.5 rounded px-1 py-px text-[10px] ${
+                        mine ? "bg-primary-foreground/15" : "bg-muted"
+                      }`}
+                      data-testid={`zy-msg-source-${row.seq}`}
+                      title={sourceChannelOf(row.meta)}
+                    >
+                      {sourceChannelLabel(row.meta, t)}
+                    </span>
+                  ) : null}
+                </div>
                 <RoomMessageBody text={row.content} />
               </MessageBubble>
             </div>

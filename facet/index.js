@@ -49,6 +49,7 @@ import { createFleetDatabase } from "./fleets-db.js";
 import { registerFleetRoutes } from "./fleets-routes.js";
 import { registerMobileDispatchRoutes } from "./mobile-dispatch-routes.js";
 import { registerMobileWorkRoutes } from "./mobile-work-routes.js";
+import { registerTideNodeDispatchRoutes } from "./tide-node-dispatch.js";
 import { registerSolutionRoutes } from "./solution-routes.js";
 import { sendDomainsCatalog } from "../packages/facet-runtime/src/index.js";
 import { registerSessionRoutes } from "./session-routes.js";
@@ -689,6 +690,12 @@ registerMobileDispatchRoutes(app, { resolveUser, fleetDb, runClient, registry, a
 // shared facet work book (same store the `facet work up --node` machines pull
 // from). Pack-agnostic: a project is a project, whatever pack consumes it.
 registerMobileWorkRoutes(app, { resolveUser });
+
+// Facet cross-node tide card dispatch (us-mm-facet-dispatch): choose a node
+// from the shared work registry and put a tide card on it. The node-side
+// worker claims as that node id and commits in its own worktree; an offline
+// node or missing harness keeps the card offered with a named reason.
+registerTideNodeDispatchRoutes(app, { resolveUser });
 
 // Solution projection API (read-only domain details + install state + evidence placeholder).
 registerSolutionRoutes(app, {

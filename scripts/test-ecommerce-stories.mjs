@@ -2,8 +2,9 @@
 // lane-skip: parameterized probe — requires --story/--scenario（无参被单元分片收集不算失败）
 // ecommerce 故事场景判据（openspec: ecommerce-story-evidence）。
 // 每个场景必须写成真实锚（文件/命令/结构断言）；TODO 桩一律红。
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -24,6 +25,74 @@ void existsSync; void read;
 const DOM = () => { try { return load("web/public/domains.json"); } catch { fail("domains.json 读不出"); } };
 const EC = () => { const e = (DOM().domains ?? []).find((x) => x?.id === "ecommerce"); if (!e) fail("domains.json 缺 ecommerce 条目"); return e; };
 const expectedZh = () => { const e = EC().demo?.expected ?? {}; return String(e.zh ?? JSON.stringify(e)); };
+
+// ── 真跑兄弟仓 fd-erp-vertical-api 店面实现（us-ec-catalog-freshness）──────────
+// 目录读面新鲜度的实现在兄弟仓（fd_erp_vertical_api/storefront.py）。判据不读静态
+// 文本、不猜：直接跑它自己的 pytest 场景用例（TestClient 真走 HTTP 路由）。
+const ERP_API_TEST_NAMES = {
+  "acc-ec-14": "test_catalog_freshness_fields_and_stale_annotation",
+  "acc-ec-15": "test_catalog_price_update_reflects_in_read_and_data_as_of",
+};
+
+function erpVerticalApiRoot() {
+  const roots = [
+    process.env.FD_ERP_VERTICAL_API_ROOT,
+    path.join(os.homedir(), "finddata", "fd-erp-vertical-api"),
+    path.join(ROOT, "..", "fd-erp-vertical-api"),
+    path.join(ROOT, "..", "..", "fd-erp-vertical-api"),
+  ].filter(Boolean);
+  for (const root of roots) {
+    if (existsSync(path.join(root, "fd_erp_vertical_api", "storefront.py"))
+      && existsSync(path.join(root, "tests", "test_storefront_public.py"))) {
+      return path.resolve(root);
+    }
+  }
+  fail(`未找到兄弟仓 fd-erp-vertical-api（可设 FD_ERP_VERTICAL_API_ROOT；尝试过：${roots.join(", ")}）`);
+}
+
+function erpVerticalApiPython(repo) {
+  const candidates = [
+    process.env.FD_ERP_VERTICAL_API_PYTHON,
+    path.join(repo, ".venv", "bin", "python"),
+    path.join(repo, ".venv", "bin", "python3"),
+    "python3",
+  ].filter(Boolean);
+  const tried = [];
+  for (const py of candidates) {
+    if (py.includes(path.sep) && !existsSync(py)) continue;
+    const probe = spawnSync(py, ["-c", "import fastapi, pytest; print('ok')"], {
+      cwd: repo, encoding: "utf8", timeout: 30_000,
+    });
+    if (probe.status === 0) return py;
+    tried.push(`${py}: ${String(probe.stderr ?? probe.stdout ?? probe.error?.message ?? "").trim().slice(0, 120)}`);
+  }
+  fail(`找不到能跑 fd-erp-vertical-api 店面测试的 Python（可设 FD_ERP_VERTICAL_API_PYTHON；${tried.join(" | ") || "无候选"}）`);
+}
+
+function runStorefrontScenario(scenario) {
+  const testName = ERP_API_TEST_NAMES[scenario];
+  if (!testName) fail(`未知场景 ${scenario}`);
+  const repo = erpVerticalApiRoot();
+  const python = erpVerticalApiPython(repo);
+  const nodeId = `tests/test_storefront_public.py::${testName}`;
+  const res = spawnSync(
+    python,
+    ["-m", "pytest", nodeId, "-q", "-p", "no:cacheprovider"],
+    {
+      cwd: repo,
+      encoding: "utf8",
+      timeout: 120_000,
+      maxBuffer: 8 * 1024 * 1024,
+      env: { ...process.env, PYTHONPATH: repo, PYTHONDONTWRITEBYTECODE: "1" },
+    },
+  );
+  const out = `${res.stdout ?? ""}
+${res.stderr ?? ""}`;
+  if (res.error) fail(`无法运行 fd-erp-vertical-api pytest：${res.error.message}`);
+  if (res.status !== 0) fail(`fd-erp-vertical-api 店面场景测试 ${testName} 未通过（exit ${res.status}）：${out.trim().slice(-600)}`);
+  if (!/1 passed/.test(out)) fail(`fd-erp-vertical-api 店面场景测试 ${testName} 期望 1 passed，实际：${out.trim().slice(-400)}`);
+  return `真跑 fd-erp-vertical-api ${testName} → 1 passed`;
+}
 
 const CHECKS = {
   "us-ec-anonymous-catalog.acc-ec-1": () => {
@@ -61,6 +130,9 @@ const CHECKS = {
     if (!/401/.test(ev)) fail("solves[1] 无 401 点名（一跳失败的实例锚不在）");
     return "401 一跳失败实例在 solves[1]（错误路径的可判对象）";
   },
+  // ── us-ec-catalog-freshness：目录读数带生成时点与数据时点，过旧显式标注 ──
+  "us-ec-catalog-freshness.acc-ec-14": () => runStorefrontScenario("acc-ec-14"),
+  "us-ec-catalog-freshness.acc-ec-15": () => runStorefrontScenario("acc-ec-15"),
 };
 const check = CHECKS[`${story}.${scenario}`];
 if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }

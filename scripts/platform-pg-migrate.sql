@@ -1353,6 +1353,16 @@ CREATE TABLE IF NOT EXISTS clusters.dynamic_clusters (
   status TEXT NOT NULL DEFAULT 'ready',
   owner_email TEXT
 );
+CREATE TABLE IF NOT EXISTS clusters.capability_domain_teams (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  members TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL DEFAULT 'stopped',
+  duty TEXT,
+  owner_email TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 
 -- ── schema: blueprints ──────────────────────────────────────────────
 CREATE SCHEMA IF NOT EXISTS blueprints;
@@ -1618,6 +1628,7 @@ CREATE INDEX IF NOT EXISTS idx_team_approvals_status ON fleets.team_call_approva
 CREATE INDEX IF NOT EXISTS idx_team_cards_fleet ON fleets.team_cards(cell_id, fleet_id);
 CREATE INDEX IF NOT EXISTS idx_clusters_last_used ON clusters.dynamic_clusters(last_used_at);
 CREATE INDEX IF NOT EXISTS idx_clusters_status ON clusters.dynamic_clusters(status);
+CREATE INDEX IF NOT EXISTS idx_capability_domain_teams_owner ON clusters.capability_domain_teams(owner_email, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_flow_card_comments_task ON task_flows.flow_card_comments(task_id, at);
 CREATE INDEX IF NOT EXISTS idx_task_card_deps_blocked_by ON task_flows.task_card_deps(blocked_by);
 CREATE INDEX IF NOT EXISTS idx_task_flow_reassign_task ON task_flows.task_flow_reassignments(task_id, at);

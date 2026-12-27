@@ -412,3 +412,112 @@ test("artifact routes: spec validation names fields for form and record-view dra
   assert.equal(res.statusCode, 201);
   assert.equal(res.body.artifact.kindLabel, "单记录页");
 });
+
+test("artifact routes A1: dashboard panels expose fetch time and kept panels go stale after refresh", async () => {
+  const { app } = setup();
+  const t1 = "2026-12-05T08:00:00.000Z";
+  const t2 = "2026-12-05T09:00:00.000Z";
+  const content = (revenueAt, ordersAt, kept) =>
+    JSON.stringify({
+      panels: [
+        { id: "revenue", title: "收入", type: "number", fetchedAt: revenueAt, value: 100 },
+        { id: "orders", title: "订单", type: "number", fetchedAt: ordersAt, value: 42, ...(kept ? { kept: true } : {}) },
+      ],
+    });
+
+  let res = await app.call("POST", "/api/artifacts", {
+    body: { id: "art-panel-a1", title: "经营看板", kind: "dashboard", content: content(t1, t1, false) },
+  });
+  assert.equal(res.statusCode, 201);
+  assert.equal(res.body.artifact.panelFreshness.total, 2);
+  assert.equal(res.body.artifact.panelFreshness.stale, 0);
+  assert.equal(res.body.artifact.panelFreshness.panels.find((p) => p.id === "revenue").fetchedAtIso, t1);
+  assert.equal(res.body.artifact.panelFreshness.panels.find((p) => p.id === "orders").fetchedAtLabel, t1);
+
+  await app.call("POST", "/api/artifacts/:artifactId/reviews", {
+    params: { artifactId: "art-panel-a1" },
+    body: { decision: "approve" },
+  });
+  res = await app.call("POST", "/api/artifacts/:artifactId/publish", {
+    params: { artifactId: "art-panel-a1" },
+    body: { note: "首发" },
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.published.panelFreshness.stale, 0);
+
+  // Refresh the draft: revenue moves to t2, orders stays on its old t1 snapshot.
+  res = await app.call("POST", "/api/artifacts", {
+    body: { id: "art-panel-a1", content: content(t2, t1, true) },
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.artifact.revision, 2);
+  assert.equal(res.body.artifact.hasUnpublishedChanges, true);
+  const refreshed = res.body.artifact.panelFreshness;
+  assert.equal(refreshed.total, 2);
+  assert.equal(refreshed.fresh, 1);
+  assert.equal(refreshed.stale, 1);
+  const revenue = refreshed.panels.find((p) => p.id === "revenue");
+  const orders = refreshed.panels.find((p) => p.id === "orders");
+  assert.equal(revenue.state, "fresh");
+  assert.equal(revenue.fetchedAtIso, t2);
+  assert.equal(revenue.fetchedAtLabel, t2);
+  assert.equal(orders.state, "stale");
+  assert.equal(orders.stale, true);
+  assert.equal(orders.fetchedAtIso, t1, "stale panel reports its real old fetch time");
+  assert.ok(orders.badges.includes("陈旧"));
+
+  res = await app.call("GET", "/api/artifacts/:artifactId", { params: { artifactId: "art-panel-a1" } });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.artifact.panelFreshness.stale, 1);
+  assert.equal(res.body.draft.panelFreshness.panels.find((p) => p.id === "orders").state, "stale");
+  assert.equal(res.body.published.panelFreshness.panels.find((p) => p.id === "orders").fetchedAtIso, t1);
+
+  res = await app.call("GET", "/api/artifacts", { query: {} });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.artifacts[0].panelFreshness.stale, 1);
+  assert.equal(res.body.artifacts[0].panelFreshness.panels.find((p) => p.id === "revenue").fetchedAtIso, t2);
+});
+
+test("artifact routes A2: panel snapshot without fetch time is exposed as 时间未知", async () => {
+  const { app } = setup();
+  let res = await app.call("POST", "/api/artifacts", {
+    body: {
+      id: "art-panel-a2",
+      title: "口径看板",
+      kind: "dashboard",
+      content: JSON.stringify({
+        panels: [
+          { id: "known", title: "收入", fetchedAt: "2026-12-05T08:00:00Z" },
+          { id: "unknown", title: "订单" },
+        ],
+      }),
+    },
+  });
+  assert.equal(res.statusCode, 201);
+  const view = res.body.artifact.panelFreshness;
+  assert.equal(view.total, 2);
+  assert.equal(view.unknown, 1);
+  const unknown = view.panels.find((p) => p.id === "unknown");
+  assert.equal(unknown.state, "unknown");
+  assert.equal(unknown.timeUnknown, true);
+  assert.equal(unknown.fresh, false);
+  assert.equal(unknown.fetchedAtIso, null);
+  assert.equal(unknown.fetchedAtLabel, "时间未知");
+  assert.equal(unknown.timeLabel, "时间未知");
+  assert.ok(unknown.badges.includes("时间未知"));
+
+  res = await app.call("GET", "/api/artifacts/:artifactId", { params: { artifactId: "art-panel-a2" } });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.artifact.panelFreshness.panels.find((p) => p.id === "unknown").timeLabel, "时间未知");
+  res = await app.call("GET", "/api/artifacts", { query: {} });
+  assert.equal(res.body.artifacts[0].panelFreshness.unknown, 1);
+});
+
+test("artifacts page renders panel fetch times, stale badges and 时间未知", () => {
+  const html = fs.readFileSync(new URL("./web/public/artifacts.html", import.meta.url), "utf8");
+  assert.match(html, /panelFreshness/);
+  assert.match(html, /previewPanels/);
+  assert.match(html, /时间未知/);
+  assert.match(html, /陈旧/);
+  assert.match(html, /取数时间/);
+});

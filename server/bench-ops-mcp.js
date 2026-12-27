@@ -36,6 +36,7 @@ import {
   VERDICT_GATES,
   VERDICT_OUTCOMES,
   claimWorkOrder,
+  compareVerdictBatches,
   completeWorkOrder,
   getVerdict,
   listRulers,
@@ -251,6 +252,33 @@ const TOOLS = [
       "ruler key produces a score nobody can reproduce.",
     inputSchema: { type: "object", properties: {} },
   },
+  {
+    name: "bench_batch_compare",
+    description:
+      "Compare two evaluation batches (verdict runs) in this domain: their rubric " +
+      "versions, score distribution, and per-unit score changes with direction. " +
+      "Pass two run ids from bench_verdict_list. When the rubric versions differ " +
+      "(ruler_digest / rubric key differ), the result is comparable=false with the " +
+      "warning 「跨版本，分数不可直接比」 and unit_changes=null — scores from two " +
+      "different rulers are not directly comparable. When the versions match, every " +
+      "unit is listed with its score delta and direction (up / down / same / " +
+      "added / removed) so a single total cannot hide structural differences. " +
+      "Read-only: two verdict reads, nothing written.",
+    inputSchema: {
+      type: "object",
+      required: ["left_run_id", "right_run_id"],
+      properties: {
+        left_run_id: {
+          type: "integer",
+          description: "The first batch's verdict id (from bench_verdict_list).",
+        },
+        right_run_id: {
+          type: "integer",
+          description: "The second batch's verdict id (from bench_verdict_list).",
+        },
+      },
+    },
+  },
 ];
 
 function errOut(text) {
@@ -379,6 +407,18 @@ export async function toolRulerList(_args = {}, opts = {}) {
   }
 }
 
+export async function toolBatchCompare(args = {}, opts = {}) {
+  try {
+    const out = await compareVerdictBatches(args.left_run_id, args.right_run_id, {
+      env: opts.env,
+      transport: opts.transport,
+    });
+    return okOut(out);
+  } catch (err) {
+    return fail(err);
+  }
+}
+
 const HANDLERS = {
   bench_work_order_list: toolList,
   bench_work_order_claim: toolClaim,
@@ -387,6 +427,7 @@ const HANDLERS = {
   bench_verdict_list: toolVerdictList,
   bench_verdict_get: toolVerdictGet,
   bench_ruler_list: toolRulerList,
+  bench_batch_compare: toolBatchCompare,
 };
 
 export const server = new Server(

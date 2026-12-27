@@ -410,6 +410,17 @@ export function createZhiyuStore({ file, backend = null, schema = null, env = pr
   db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_zy_room_messages_client_msg
     ON zy_room_messages (room_id, sender_member_id, client_msg_id)
     WHERE client_msg_id IS NOT NULL`);
+  // Cross-channel source identity (us-zhiyu-message-dedup): the same source
+  // message can arrive through two lanes at once (IM bridge + website embed
+  // window) under different sender seats, so the per-sender clientMsgId index
+  // cannot see it. `source_message_id` is room-scoped: one source message, one
+  // row in the conversation stream, whichever lane delivered it.
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_room_messages') WHERE name = 'source_message_id'`).get()) {
+    db.exec(`ALTER TABLE zy_room_messages ADD COLUMN source_message_id TEXT`);
+  }
+  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_zy_room_messages_source_msg
+    ON zy_room_messages (room_id, source_message_id)
+    WHERE source_message_id IS NOT NULL`);
 
   // Pinned conclusions (zhiyu-topics): an owner turns one message into a
   // durable "结论/重要信息" on a long-lived topic. Columns stay on the message
@@ -2001,8 +2012,9 @@ export function createZhiyuStore({ file, backend = null, schema = null, env = pr
     // seq allocation is max+1 inside the same write statement's transaction —
     // the sync PG bridge runs transactions single-writer, so two appends can
     // never interleave a seq.
-    messageAppend({ roomId, kind, senderMemberId = null, fromAgent = 0, visibility = "shared", content = "", meta = null, provenance = null, replyToSeq = null, createdAt = null, clientMsgId = null }) {
+    messageAppend({ roomId, kind, senderMemberId = null, fromAgent = 0, visibility = "shared", content = "", meta = null, provenance = null, replyToSeq = null, createdAt = null, clientMsgId = null, sourceMessageId = null }) {
       const ts = toEpochMs(createdAt, now());
+      const sourceId = sourceMessageId != null ? String(sourceMessageId).trim().slice(0, 200) || null : null;
       const appendTx = db.transaction(() => {
         // A client retry reuses clientMsgId: return the first row instead of
         // appending a second one (and re-dispatching / re-billing its turn).
@@ -2015,11 +2027,20 @@ export function createZhiyuStore({ file, backend = null, schema = null, env = pr
             .get(roomId, senderMemberId, clientMsgId);
           if (existing) return { seq: existing.seq, duplicate: true };
         }
+        // Same source message through another ingress lane: the room keeps the
+        // first row (its meta.source.channel is the lane that truly carried it)
+        // instead of appending a second copy.
+        if (sourceId != null) {
+          const existing = db
+            .prepare(`SELECT seq FROM zy_room_messages WHERE room_id = ? AND source_message_id = ?`)
+            .get(roomId, sourceId);
+          if (existing) return { seq: existing.seq, duplicate: true };
+        }
         const seq = q.maxSeq.get(roomId).m + 1;
         db.prepare(
           `INSERT INTO zy_room_messages
-            (room_id, seq, kind, sender_member_id, from_agent, visibility, content, meta, provenance, reply_to_seq, created_at, client_msg_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            (room_id, seq, kind, sender_member_id, from_agent, visibility, content, meta, provenance, reply_to_seq, created_at, client_msg_id, source_message_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         ).run(
           roomId,
           seq,
@@ -2033,6 +2054,7 @@ export function createZhiyuStore({ file, backend = null, schema = null, env = pr
           replyToSeq,
           ts,
           clientMsgId,
+          sourceId,
         );
         return { seq, duplicate: false };
       });
@@ -2107,6 +2129,17 @@ export function createZhiyuStore({ file, backend = null, schema = null, env = pr
     messageAt(roomId, seq) {
       const m = db.prepare(`SELECT * FROM zy_room_messages WHERE room_id = ? AND seq = ?`).get(roomId, seq);
       return m && this._messagePublic(m);
+    },
+    // Cross-channel dedup lookup (us-zhiyu-message-dedup): ingest lanes call
+    // this BEFORE creating a seat or dispatching a turn, so an echo arriving
+    // through the other lane is acknowledged against the existing row.
+    messageBySourceMessageId(roomId, sourceMessageId) {
+      const sourceId = String(sourceMessageId ?? "").trim();
+      if (!sourceId) return null;
+      const m = db
+        .prepare(`SELECT * FROM zy_room_messages WHERE room_id = ? AND source_message_id = ?`)
+        .get(roomId, sourceId);
+      return m ? this._messagePublic(m) : null;
     },
     // Merge a patch into the row's `meta` (zhiyu-room-attachments: the
     // attachment reference lands on the row it rides, so every reader finds it

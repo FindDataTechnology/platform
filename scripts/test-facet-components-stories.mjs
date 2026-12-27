@@ -43,6 +43,24 @@ const lintFixture = (files) => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 };
+/** fd-zhengxin 是首个非 paas 试点，验收命令在它自己的仓里跑；按 --repo / 环境变量 / finddata 约定定位。 */
+const fdZhengxinRoot = () => {
+  const repoArg = arg("repo");
+  const explicit = repoArg ? repoArg.replace(/^fd-zhengxin=/, "") : null;
+  const candidates = [
+    process.env.FD_ZHENGXIN_ROOT,
+    explicit,
+    path.resolve(ROOT, "..", "fd-zhengxin"),
+    path.join(os.homedir(), "finddata", "fd-zhengxin"),
+    path.join(os.homedir(), "code", "fd-zhengxin"),
+  ].filter(Boolean);
+  const found = candidates.find((dir) => fs.existsSync(path.join(dir, "web", "package.json")));
+  ok(found, "缺口：找不到 fd-zhengxin 工作区（设 FD_ZHENGXIN_ROOT=/path 或放 ~/finddata/fd-zhengxin）");
+  return found;
+};
+const fdRead = (dir, rel) => fs.readFileSync(path.join(dir, rel), "utf8");
+const fdRun = (dir, args) => run("npm", args, { cwd: dir, timeout: 300000 });
+const lastLines = (text) => String(text ?? "").trim().split("\n").slice(-2).join(" / ");
 
 const CHECKS = {
   // ── us-fc-shared-tokens ───────────────────────────────────────────────────
@@ -249,6 +267,73 @@ const CHECKS = {
     const shots = fs.readdirSync(path.join(ROOT, "packages/facet-components/test/visual/baseline")).filter((f) => /\.(png|jpg)$/.test(f));
     ok(shots.length >= 12, `截图基线只有 ${shots.length} 张（应 12 类组件）`);
     return `12 类组件截图基线 ${shots.length} 张 + 视觉回归 spec + test:visual 脚本就绪`;
+  },
+
+  // ── us-fc-pilot-zhengxin ──────────────────────────────────────────────────
+  // acc-fc-zx-1: npm 依赖锁定 + token 桥顺序 + 真实 build exit 0。
+  "us-fc-pilot-zhengxin.acc-fc-zx-1": () => {
+    const dir = fdZhengxinRoot();
+    const pkg = JSON.parse(fdRead(dir, "web/package.json"));
+    const lock = JSON.parse(fdRead(dir, "web/package-lock.json"));
+    const names = ["@finddatatechnology/facet-components", "@finddatatechnology/facet-tokens"];
+    for (const name of names) {
+      ok(pkg.dependencies?.[name], `web/package.json 未依赖 ${name}`);
+      const locked = lock.packages?.[`node_modules/${name}`];
+      ok(locked?.version, `web/package-lock.json 未锁定 ${name}`);
+      ok(String(locked.resolved ?? "").includes("registry.npmjs.org/"), `${name} 不是从 npm registry 锁定（resolved=${locked.resolved ?? "?"}）`);
+      ok(fs.existsSync(path.join(dir, "web/node_modules", name, "package.json")), `web/node_modules 缺 ${name}——先运行 npm --prefix web install`);
+    }
+    const mainTsx = fdRead(dir, "web/src/main.tsx");
+    ok(mainTsx.includes("@finddatatechnology/facet-components/styles.css"), "web/src/main.tsx 未引入 facet-components/styles.css");
+    const lines = fdRead(dir, "web/src/index.css").split("\n");
+    const tokensAt = lines.findIndex((l) => l.includes("@finddatatechnology/facet-tokens/tokens.css"));
+    const themeAt = lines.findIndex((l) => /^\s*@theme\s*\{/.test(l));
+    ok(tokensAt >= 0, "web/src/index.css 未导入 facet-tokens/tokens.css");
+    ok(themeAt >= 0, "web/src/index.css 没有 @theme 块");
+    ok(tokensAt < themeAt, `web/src/index.css 的 facet-tokens import（L${tokensAt + 1}）不在 @theme（L${themeAt + 1}）之前`);
+    const build = fdRun(dir, ["--prefix", "web", "run", "build"]);
+    ok(build.code === 0, `npm --prefix web run build 退出 ${build.code}：${lastLines(build.stderr) || lastLines(build.stdout)}`);
+    return `facet-components@${pkg.dependencies[names[0]]} / facet-tokens@${pkg.dependencies[names[1]]} 锁定于 npm；tokens.css L${tokensAt + 1} 在 @theme L${themeAt + 1} 前；build exit 0`;
+  },
+  // acc-fc-zx-2: 哨兵路由 + 测试 exit 0，三类状态原语均断言，哨兵不进主导航。
+  "us-fc-pilot-zhengxin.acc-fc-zx-2": () => {
+    const dir = fdZhengxinRoot();
+    const app = fdRead(dir, "web/src/App.tsx");
+    const sentinelPath = "/sentinel/facet-components";
+    ok(app.includes(`path="${sentinelPath}"`), `web/src/App.tsx 未注册 ${sentinelPath} 路由`);
+    const nav = app.match(/<nav[\s\S]*?<\/nav>/);
+    ok(nav, "web/src/App.tsx 没有 <nav> 主导航");
+    ok(!nav[0].includes(sentinelPath), "哨兵路由被放进了主导航");
+    const testRel = "web/src/pages/sentinel-facet-components.test.tsx";
+    ok(fs.existsSync(path.join(dir, testRel)), `哨兵测试不在：${testRel}`);
+    const testSrc = fdRead(dir, testRel);
+    for (const marker of ['data-fc="loading-state"', 'data-fc="empty-state"', 'data-fc="error-state"']) {
+      ok(testSrc.includes(marker), `哨兵测试未断言 ${marker}`);
+    }
+    const t = fdRun(dir, ["--prefix", "web", "test", "--", "src/pages/sentinel-facet-components.test.tsx"]);
+    ok(t.code === 0, `npm --prefix web test -- ${testRel} 退出 ${t.code}：${lastLines(t.stderr) || lastLines(t.stdout)}`);
+    ok(/Test Files\s+1 passed/.test(t.stdout) && /Tests\s+\d+ passed/.test(t.stdout), `哨兵测试没有 1 个文件全过的输出：${lastLines(t.stdout)}`);
+    return `哨兵路由 ${sentinelPath} 不在主导航；哨兵测试 exit 0（LoadingState/EmptyState/ErrorState 均断言并渲染）`;
+  },
+  // acc-fc-zx-3: Workbench 三态迁新库、旧 Button/Input/FileInput 保留，build + 全量测试 exit 0。
+  "us-fc-pilot-zhengxin.acc-fc-zx-3": () => {
+    const dir = fdZhengxinRoot();
+    const wb = fdRead(dir, "web/src/pages/Workbench.tsx");
+    ok(wb.includes('from "@finddatatechnology/facet-components/ui-states"'), "Workbench.tsx 未从 facet-components/ui-states 导入");
+    for (const name of ["LoadingState", "ErrorState", "EmptyState"]) {
+      ok(wb.includes(`<${name}`), `Workbench.tsx 未渲染 ${name}`);
+    }
+    ok(/status === "loading"[\s\S]{0,240}<LoadingState/.test(wb), "Workbench loading 态未由 LoadingState 渲染");
+    ok(/result\?\.status === "unavailable" \|\| result\?\.status === "error"[\s\S]{0,240}<ErrorState/.test(wb), "Workbench error 态未由 ErrorState 渲染");
+    ok(/claims\.length === 0[\s\S]{0,240}<EmptyState/.test(wb), "Workbench noClaims 态未由 EmptyState 渲染");
+    ok(/<button[\s>]/.test(wb) && /<input[\s/>]/.test(wb), "旧 Button/Input 原语未保留");
+    ok(/type="file"/.test(wb), "旧 FileInput（input type=file）未保留");
+    const build = fdRun(dir, ["--prefix", "web", "run", "build"]);
+    ok(build.code === 0, `npm --prefix web run build 退出 ${build.code}：${lastLines(build.stderr) || lastLines(build.stdout)}`);
+    const tests = fdRun(dir, ["--prefix", "web", "test"]);
+    ok(tests.code === 0, `npm --prefix web test 退出 ${tests.code}：${lastLines(tests.stderr) || lastLines(tests.stdout)}`);
+    ok(/Test Files\s+\d+ passed/.test(tests.stdout) && /Tests\s+\d+ passed/.test(tests.stdout), `web 全量测试没有 passed 汇总：${lastLines(tests.stdout)}`);
+    return "Workbench loading/error/noClaims 由 LoadingState/ErrorState/EmptyState 渲染，旧 Button/Input/FileInput 保留；build + 全量测试 exit 0";
   },
 };
 

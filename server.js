@@ -98,6 +98,7 @@ import { registerBotRoutes, WEBHOOK_PREFIX } from "./server/routes/bots.js";
 import { registerBotRelayRoutes, RELAY_PREFIX } from "./server/routes/bot-relay.js";
 import { registerBotEventRoutes, EVENTS_PREFIX } from "./server/routes/bot-events.js";
 import { createClusterRoutes, startAutoTerminationJob } from "./server/routes/clusters.js";
+import { createCapabilityDomainTeamRoutes } from "./server/routes/capability-domain-teams.js";
 import { createFleetRoutes, resolveFleetTarget } from "./server/routes/fleets.js";
 import { createObjectRoutes } from "./server/routes/objects.js";
 import { createRoleGuidanceRoutes } from "./server/routes/role-guidance.js";
@@ -557,6 +558,9 @@ registerConnectorBindingRoutes(ctx);
 // Dynamic cluster management (agent-cluster-platform): REST API for creating,
 // managing, and operating dynamic agent clusters assembled from pack agents.
 createClusterRoutes(app, ctx);
+// Capability-domain teams (yizuo-cluster · us-yzc-compose-team): compose
+// capability domains into a role-bound team and start it into on-duty.
+createCapabilityDomainTeamRoutes(app, ctx);
 // Agent fleets (agent-fleet-core): fleet/post CRUD + materialization
 // reconcile over the task engine. Same auth semantics as clusters.
 createFleetRoutes(app, ctx);
