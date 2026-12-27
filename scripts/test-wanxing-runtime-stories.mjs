@@ -26,6 +26,54 @@ const WX = () => { const e = (DOM().domains ?? []).find((x) => x?.id === "wanxin
 const CAT = () => load("market-catalog.json");
 const vaas = () => (CAT().mcpServers ?? []).find((x) => x?.name === "vaas-wanxing");
 
+// fd-wanxing（Runtime Plane 实现所在兄弟仓）定位：支持 FD_WANXING_ROOT 覆盖，
+// 并扫描主仓与 `git worktree list` 列出的检出；只有实现与依赖都齐的检出才可选。
+// 找不到时探针必须具名报红，绝不 skip。
+function resolveFdWanxingRoot() {
+  const bases = [
+    process.env.FD_WANXING_ROOT,
+    path.resolve(ROOT, "..", "fd-wanxing"),
+    path.resolve(ROOT, "..", "..", "finddata", "fd-wanxing"),
+    path.join(process.env.HOME || "", "finddata", "fd-wanxing"),
+  ].filter(Boolean);
+  const candidates = [];
+  for (const base of bases) {
+    candidates.push(base);
+    try {
+      const out = execFileSync("git", ["-C", base, "worktree", "list", "--porcelain"], { encoding: "utf8", timeout: 10_000, stdio: ["ignore", "pipe", "ignore"] });
+      for (const line of out.split("\n")) if (line.startsWith("worktree ")) candidates.push(line.slice("worktree ".length).trim());
+    } catch { /* 不是 git 仓或不存在 */ }
+  }
+  const seen = new Set();
+  const tried = [];
+  for (const cand of candidates) {
+    const dir = path.resolve(cand);
+    if (seen.has(dir)) continue;
+    seen.add(dir);
+    const hasCode = existsSync(path.join(dir, "services/fleet-observer/observer.js"))
+      && existsSync(path.join(dir, "services/fleet-observer/workload-plane.js"));
+    const hasDeps = existsSync(path.join(dir, "node_modules/express/package.json"))
+      && existsSync(path.join(dir, "node_modules/better-sqlite3/package.json"));
+    if (hasCode && hasDeps) return dir;
+    tried.push(`${dir}（${hasCode ? "缺依赖" : "无实现"}）`);
+  }
+  fail(`找不到可运行的 fd-wanxing Runtime Plane 实现（可用 FD_WANXING_ROOT 指定）：${tried.join("; ") || "无候选路径"}`);
+}
+
+function runCallTraceScenario(scenario) {
+  const root = resolveFdWanxingRoot();
+  try {
+    const out = execFileSync(
+      process.execPath,
+      [path.join(ROOT, "scripts/wanxing-call-trace-probe.mjs"), root, scenario],
+      { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+    ).trim();
+    return out.split("\n").pop();
+  } catch (e) {
+    fail(`call-trace ${scenario} 真跑失败（fd-wanxing=${root}）：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+  }
+}
+
 const CHECKS = {
   "us-wxr-serve-with-facade.A1": () => {
     const e = WX();
@@ -83,6 +131,16 @@ const CHECKS = {
       fail(`connector A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
     }
     return "真跑：上游不可达返回 502 connector_unreachable 且落日志（A2）";
+  },
+  "us-wx-call-trace.acc-wx-trace-1": () => {
+    // 真跑 fd-wanxing Runtime Plane：经稳定入口的调用 → 时间窗/调用方回查
+    // /api/fleet/v1/workloads/:id/invocations → 记录字段齐全且与 usage/cost 对账。
+    return runCallTraceScenario("acc-wx-trace-1");
+  },
+  "us-wx-call-trace.acc-wx-trace-2": () => {
+    // 真跑 fd-wanxing Runtime Plane：401 AUTH_REQUIRED 拒绝调用在轨迹中存在、
+    // outcome=rejected 带原因，不静默丢弃也不计费。
+    return runCallTraceScenario("acc-wx-trace-2");
   },
 };
 const check = CHECKS[`${story}.${scenario}`];
