@@ -18,7 +18,7 @@
 # domain 条目（属 blueprint-discovery-beyond-registry 普查的「能力面」一族），故
 # uses.domains 留空、故事 domains 留空，待注册表裁决后回填。
 schema: product-blueprint/v1
-version: 3
+version: 4
 updated: 2026-12-27
 
 vision: >-
@@ -74,7 +74,12 @@ user_stories:
     as_a: 柏讯运营
     i_want: 同一企业重跑开户流程时不重复建容器、不换掉已有授权与 key
     so_that: 开户脚本可以放心重试，客户不会因为一次重跑被换 key 断线
+    # 实现落在兄弟仓 fd-wire（cell-manager 幂等 provision/grant/runner + 控制台首登
+    # 开户断点续作）；本仓 change 只做故事场景证据载体与可复跑探针。
     status: ready
+    links:
+      changes:
+        - wire-platform-safe-onboarding-evidence
     roles: [r-operator]
     domains: []
     acceptance:
@@ -170,6 +175,15 @@ user_stories:
         then: 时间戳随新数据更新，不残留上一轮的时刻（a733246）
 
 history:
+  - version: 4
+    date: 2026-12-27
+    note: >-
+      补齐 us-wp-safe-self-serve-onboarding 故事证据载体：新增 change
+      wire-platform-safe-onboarding-evidence，蓝图故事登记 links.changes 并由
+      acceptance.yaml 用 command-succeeds 绑定 scripts/test-wire-platform-onboarding.mjs
+      两条场景判据（真实运行兄弟仓 fd-wire cell-manager 幂等/非法 id pytest 5 例、
+      wire-api 控制台首登开户 pytest 4 例与开户场景探针，核对文档 §2 与接线）；
+      不改故事正文与 ready 状态。
   - version: 3
     date: 2026-12-27
     note: >-
