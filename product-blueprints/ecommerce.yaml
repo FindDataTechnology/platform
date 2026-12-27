@@ -14,7 +14,7 @@
 # - status.kind=available / last_verified=2026-11-30；evidence public_ok=true 2026-12-06
 
 schema: product-blueprint/v1
-version: 6
+version: 7
 updated: 2026-12-27
 
 vision: >-
@@ -198,6 +198,9 @@ user_stories:
         given: 目录接口读取失败（账本不可达）
         when: agent 请求目录
         then: 返回明确的错误态，不返回缓存的旧库存冒充实时读数（boundaries：边界以实际返回为准）
+    links:
+      changes:
+        - ecommerce-catalog-truthful
 
   # ── 结算与目录治理（2026-12-15 第二轮）──────────────────────────────
 
@@ -260,6 +263,14 @@ user_stories:
 
 
 history:
+  - version: 7
+    date: '2026-12-27'
+    note: >-
+      补全 us-ec-catalog-truthful 场景证据与实现：兄弟仓 fd-erp-vertical-api storefront 目录读面
+      增加与库存账本同源的 in_stock/availability 字段，库存清零即显示 stock=0/out_of_stock 且
+      价格字段不变，账本不可读/损坏时返回 503 UPSTREAM_UNAVAILABLE（no-store、旧 ETag 条件请求
+      同样报错）；新增 change ecommerce-catalog-truthful 与两条真跑 pytest 场景判据；
+      故事 status 仍为 draft（不手改 verified）。
   - version: 6
     date: '2026-12-27'
     note: >-
