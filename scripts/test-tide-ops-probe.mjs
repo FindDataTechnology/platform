@@ -97,7 +97,11 @@ test("state machine: open once per key, continues without duplicate, recovers af
 test("targets file shape: critical nodes + 16 public endpoints", () => {
   const t = JSON.parse(readFileSync(path.join(ROOT, "lib", "ops-probe-targets.json"), "utf8"));
   assert.ok(Array.isArray(t.criticalNodes) && t.criticalNodes.length >= 1);
-  assert.ok(t.criticalNodes.some((n) => `${n.host ?? n.name}:${n.port}` === "cheap-6:6443"));
+  // ops-incident-20261227-2305: host was the k8s node name "cheap-6", which has no
+  // mesh DNS record (ENOTFOUND → 564 false "unreachable" rounds). Targets must use
+  // the resolvable mesh FQDN while keeping the node name for card slugs.
+  assert.ok(t.criticalNodes.some((n) => n.name === "cheap-6" && n.host === "cheap6.mesh.finddata.cn" && n.port === 6443));
+  assert.ok(t.criticalNodes.some((n) => n.name === "cheap-6-etcd" && n.host === "cheap6.mesh.finddata.cn" && n.port === 2379));
   assert.ok(Array.isArray(t.publicEndpoints) && t.publicEndpoints.length === 16);
   assert.ok(t.publicEndpoints.every((d) => typeof d === "string" && d.includes(".")));
 });
@@ -137,6 +141,10 @@ test("CLI: incident materialises an operate card skeleton with probe evidence", 
     assert.match(tasks, /kind:\s*operate/);
     assert.match(tasks, /role:\s*tide-operator/);
     assert.match(tasks, /notes\/op-/);
+    // file-contains resolves its target against the WORKSPACE root, not the
+    // change directory — a bare `notes/op-*.md` reads as missing (unknown)
+    // forever. The card must name the workspace-root-relative repo path.
+    assert.match(tasks, new RegExp(`target:\\s*openspec/changes/${dirs[0]}/notes/op-\\d{8}-\\d{4}\\.md`));
     const probeNote = readFileSync(path.join(cdir, "notes", notes.find((n) => n.startsWith("probe-"))), "utf8");
     assert.match(probeNote, /cheap-6:6443 不可达/);
     assert.match(probeNote, /判据命令/);

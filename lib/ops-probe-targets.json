@@ -1,7 +1,7 @@
 {
   "criticalNodes": [
-    { "name": "cheap-6", "host": "cheap-6", "port": 6443 },
-    { "name": "cheap-6-etcd", "host": "cheap-6", "port": 2379 }
+    { "name": "cheap-6", "host": "cheap6.mesh.finddata.cn", "port": 6443 },
+    { "name": "cheap-6-etcd", "host": "cheap6.mesh.finddata.cn", "port": 2379 }
   ],
   "publicEndpoints": [
     "platform.finddatatech.cloud",
