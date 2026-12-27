@@ -51,6 +51,7 @@ const boardSection = (html, channel) => {
 };
 
 const LEDGER_CLI = path.join(ROOT, "scripts/commitment-ledger.mjs");
+const ATTEST_CLI = path.join(ROOT, "scripts/employer-attest.mjs");
 const runLedger = (args) =>
   JSON.parse(
     execFileSync(process.execPath, [LEDGER_CLI, ...args], {
@@ -489,6 +490,142 @@ const CHECKS = {
         fail("人读读面未区分 stale 与 current");
       }
       return "升版/到期裁决标 stale 并带 staleReasons，读面区分 standing；重复扫描 changed=0 且文件不变";
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  // ── us-a-employer-attestation：雇主事实三源核验（真实命令输出锚） ──
+  "us-a-employer-attestation.acc-a-attest-1": () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "employer-attest-probe-"));
+    try {
+      const adapters = path.join(dir, "adapters.mjs");
+      writeFileSync(
+        adapters,
+        `export async function business() {
+  return { records: [{ name: "深圳市腾讯计算机系统有限公司", creditCode: "91440300708461136T", legalRepresentative: "马化腾", registrationStatus: "存续" }] };
+}
+export async function judgments() {
+  return { count: 3, items: [
+    { caseNo: "（2025）粤0305民初1号", title: "劳动争议", cause: "劳动争议", year: 2025, court: "深圳市南山区人民法院" },
+    { caseNo: "（2025）粤0305民初2号", title: "劳动争议", cause: "劳动争议", year: 2025, court: "深圳市南山区人民法院" },
+    { caseNo: "（2024）粤0305民初3号", title: "劳动合同纠纷", cause: "劳动合同纠纷", year: 2024, court: "深圳市南山区人民法院" }
+  ] };
+}
+export async function wages() {
+  return { province: "北京市", year: 2024, urban_unit: 224608, urban_on_post: null };
+}
+`,
+      );
+      const now = "2026-12-27T12:00:00.000Z";
+      const report = JSON.parse(
+        execFileSync(
+          process.execPath,
+          [ATTEST_CLI, "attest", "--subject", "91440300708461136T", "--province", "北京市", "--year", "2024", "--adapters", adapters, "--now", now, "--json"],
+          { cwd: ROOT, encoding: "utf8", timeout: 30_000, stdio: ["ignore", "pipe", "pipe"] },
+        ),
+      );
+      if (report.ok !== true || report.degraded !== false) fail("合法主体标识核验应产出 ok 且未降级报告");
+      for (const key of ["business", "judgments", "wages"]) {
+        const s = report.sources?.[key];
+        if (!s || s.status !== "ok") fail(`源 ${key} 应返回 ok：${JSON.stringify(s)}`);
+        if (!s.source || s.queriedAt !== now) fail(`源 ${key} 缺来源或查询时间：${JSON.stringify(s)}`);
+      }
+      if (report.sources.business.records?.[0]?.name !== "深圳市腾讯计算机系统有限公司") fail("工商结果未返回主体名称");
+      const groups = report.sources.judgments.laborDisputes ?? [];
+      const grouped = groups.map((g) => [g.cause, g.year, g.count].join("|")).join(",");
+      if (grouped !== "劳动争议|2025|2,劳动合同纠纷|2024|1") fail(`劳动争议未按案由+年份列出：${grouped}`);
+      const w = report.sources.wages.calibers ?? {};
+      if (w.urban_unit?.value !== 224608 || w.urban_unit?.status !== "ok") fail(`urban_unit 口径缺失：${JSON.stringify(w.urban_unit)}`);
+      if (w.urban_on_post?.value !== null || w.urban_on_post?.status !== "not_found") fail(`urban_on_post 应以 null/not_found 标注未查到：${JSON.stringify(w.urban_on_post)}`);
+      for (const merged of ["value", "average", "salary"]) {
+        if (Object.hasOwn(report.sources.wages, merged)) fail(`薪资两口径被合并出 ${merged} 字段`);
+      }
+
+      // 零命中：明确「未查到」/「检索成功、无命中」，不写「无争议」、不估算
+      const emptyAdapters = path.join(dir, "empty-adapters.mjs");
+      writeFileSync(
+        emptyAdapters,
+        `export async function business() { return []; }
+export async function judgments() { return { count: 0, items: [] }; }
+export async function wages() { return { province: "北京市", year: 2024, urban_unit: null, urban_on_post: null }; }
+`,
+      );
+      const empty = JSON.parse(
+        execFileSync(
+          process.execPath,
+          [ATTEST_CLI, "attest", "--subject", "91440300708461136T", "--province", "北京市", "--year", "2024", "--adapters", emptyAdapters, "--now", now, "--json"],
+          { cwd: ROOT, encoding: "utf8", timeout: 30_000, stdio: ["ignore", "pipe", "pipe"] },
+        ),
+      );
+      if (empty.sources.business.status !== "empty" || empty.sources.business.label !== "未查到") fail("工商零命中应标 未查到");
+      if (empty.sources.judgments.label !== "检索成功、无命中" || empty.sources.judgments.zeroHit !== true) {
+        fail(`裁判文书零命中应写「检索成功、无命中」：${JSON.stringify(empty.sources.judgments)}`);
+      }
+      if (JSON.stringify(empty).includes("无争议")) fail("零命中输出不得写「无争议」");
+      for (const key of ["urban_unit", "urban_on_post"]) {
+        if (empty.sources.wages.calibers[key].value !== null) fail(`零命中薪资口径 ${key} 必须以 null 标注未查到`);
+      }
+      return "三源各自返回且带来源+查询时间；劳动争议按案由+年份；薪资两口径分列；零命中明确标注不估算";
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  "us-a-employer-attestation.acc-a-attest-2": () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "employer-attest-unavailable-probe-"));
+    try {
+      const now = "2026-12-27T12:00:00.000Z";
+      const adapters = path.join(dir, "unavailable-adapters.mjs");
+      writeFileSync(
+        adapters,
+        `export async function business() {
+  return { records: [{ name: "深圳市腾讯计算机系统有限公司", creditCode: "91440300708461136T", registrationStatus: "存续" }] };
+}
+export async function judgments() {
+  throw new Error("wenshu gateway timeout");
+}
+export async function wages() {
+  return { unavailable: true, reason: "gateway_502" };
+}
+`,
+      );
+      const report = JSON.parse(
+        execFileSync(
+          process.execPath,
+          [ATTEST_CLI, "attest", "--subject", "91440300708461136T", "--province", "北京市", "--year", "2024", "--adapters", adapters, "--now", now, "--json"],
+          { cwd: ROOT, encoding: "utf8", timeout: 30_000, stdio: ["ignore", "pipe", "pipe"] },
+        ),
+      );
+      if (report.degraded !== true) fail("有源不可用时报告应标 degraded=true");
+      const j = report.sources.judgments;
+      if (j.status !== "unavailable" || !/timeout/.test(j.reason ?? "")) fail(`裁判文书源应标 unavailable 且带原因：${JSON.stringify(j)}`);
+      if (!Array.isArray(j.fallback) || j.fallback.length === 0) fail("裁判文书源不可用缺降级路径 fallback");
+      const w = report.sources.wages;
+      if (w.status !== "unavailable" || w.reason !== "gateway_502") fail(`工资源应标 unavailable：${JSON.stringify(w)}`);
+      if (!Array.isArray(w.fallback) || w.fallback.length === 0) fail("工资源不可用缺降级路径 fallback");
+      for (const key of ["urban_unit", "urban_on_post"]) {
+        if (w.calibers[key].value !== null) fail(`源不可用时薪资口径 ${key} 被估算填充：${JSON.stringify(w.calibers[key])}`);
+      }
+      if (report.sources.business.status !== "ok") fail("未受影响的工商源应照常返回结果");
+
+      // 无适配器默认：三源 unavailable + 降级路径，不造数
+      const bare = JSON.parse(
+        execFileSync(
+          process.execPath,
+          [ATTEST_CLI, "attest", "--subject", "91440300708461136T", "--province", "北京市", "--year", "2024", "--now", now, "--json"],
+          { cwd: ROOT, encoding: "utf8", timeout: 30_000, stdio: ["ignore", "pipe", "pipe"] },
+        ),
+      );
+      if (bare.degraded !== true || bare.unavailable.length !== 3) fail("未配置适配器时三源应全部标 unavailable");
+      for (const key of ["business", "judgments", "wages"]) {
+        const s = bare.sources[key];
+        if (s.status !== "unavailable" || !Array.isArray(s.fallback) || s.fallback.length === 0) {
+          fail(`无适配器源 ${key} 应 unavailable 且带降级路径：${JSON.stringify(s)}`);
+        }
+      }
+      if (bare.sources.wages.calibers.urban_unit.value !== null || bare.sources.wages.calibers.urban_on_post.value !== null) {
+        fail("无适配器时薪资口径不得估算填充");
+      }
+      return "某源不可用标 unavailable 并给降级路径；未用估算填充；未配置适配器同样降级不造数";
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
