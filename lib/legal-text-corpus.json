@@ -1,0 +1,98 @@
+{
+  "schema": "legal-text-corpus/v1",
+  "name": "bundled-sample",
+  "note": "内置样例句法文本语料（跨法条/判例/政务文本，覆盖现行有效与已废止/已失效状态），用于离线检索与口径过滤演示/测试；生产语料可通过 LEGAL_TEXT_CORPUS_FILE 指向同 schema 文件覆盖，不在此文件内混入未标注来源的语料。",
+  "as_of": "2026-12-27",
+  "documents": [
+    {
+      "stable_id": "statute:civil-code:577",
+      "title": "中华人民共和国民法典 第五百七十七条",
+      "doc_type": "statute",
+      "level": "national",
+      "validity": "effective",
+      "text": "当事人一方不履行合同义务或者履行合同义务不符合约定的，应当承担继续履行、采取补救措施或者赔偿损失等违约责任。",
+      "source": "bundled-sample.statutes",
+      "as_of": "2026-12-27"
+    },
+    {
+      "stable_id": "statute:contract-law:107",
+      "title": "中华人民共和国合同法 第一百零七条",
+      "doc_type": "statute",
+      "level": "national",
+      "validity": "repealed",
+      "text": "当事人一方不履行合同义务或者履行合同义务不符合约定的，应当承担继续履行、采取补救措施或者赔偿损失等违约责任。合同法已废止，相关内容由民法典合同编承继。",
+      "source": "bundled-sample.statutes",
+      "as_of": "2026-12-27"
+    },
+    {
+      "stable_id": "statute:admin-penalty-law:32",
+      "title": "中华人民共和国行政处罚法 第三十二条",
+      "doc_type": "statute",
+      "level": "national",
+      "validity": "effective",
+      "text": "当事人有下列情形之一，应当从轻或者减轻行政处罚：（一）主动消除或者减轻违法行为危害后果的；（二）受他人胁迫或者诱骗实施违法行为的；（三）主动供述行政机关尚未掌握的违法行为的；（四）配合行政机关查处违法行为有立功表现的；（五）法律、法规、规章规定其他应当从轻或者减轻行政处罚的。",
+      "source": "bundled-sample.statutes",
+      "as_of": "2026-12-27"
+    },
+    {
+      "stable_id": "case:sample:contract-breach",
+      "title": "买卖合同纠纷案民事判决书（语料样例）",
+      "doc_type": "case",
+      "level": "national",
+      "validity": "effective",
+      "text": "本院认为，出卖人交付的货物不符合合同约定构成违约，买受人有权请求继续履行合同并赔偿损失。判决如下：出卖人继续履行合同并赔偿买受人损失。（语料样例）",
+      "source": "bundled-sample.cases",
+      "as_of": "2026-12-27"
+    },
+    {
+      "stable_id": "case:sample:penalty-review",
+      "title": "行政处罚罚款幅度争议案行政判决书（语料样例）",
+      "doc_type": "case",
+      "level": "provincial",
+      "validity": "effective",
+      "text": "本院认为，行政机关作出罚款行政处罚时应当说明裁量幅度与依据；处罚明显不当的，判决撤销该行政处罚决定。（语料样例）",
+      "source": "bundled-sample.cases",
+      "as_of": "2026-12-27"
+    },
+    {
+      "stable_id": "case:sample:old-contract",
+      "title": "合同效力旧案民事判决书（语料样例）",
+      "doc_type": "case",
+      "level": "municipal",
+      "validity": "expired",
+      "text": "本院认为，案涉合同因违反当时有效的强制性规定而无效，违约方不承担继续履行责任。该裁判口径已被后续规则取代，不再参照。（语料样例）",
+      "source": "bundled-sample.cases",
+      "as_of": "2026-12-27"
+    },
+    {
+      "stable_id": "govdoc:sample:contract-performance",
+      "title": "国务院关于规范合同履约行为的指导意见（语料样例）",
+      "doc_type": "govdoc",
+      "level": "national",
+      "validity": "effective",
+      "text": "各级政府应当推动合同依法履行，严肃查处合同欺诈与恶意违约行为，营造诚实守信的市场环境。（语料样例）",
+      "source": "bundled-sample.govdocs",
+      "as_of": "2026-12-27"
+    },
+    {
+      "stable_id": "govdoc:sample:penalty-discretion",
+      "title": "某省人民政府关于行政处罚裁量基准的通知（语料样例）",
+      "doc_type": "govdoc",
+      "level": "provincial",
+      "validity": "effective",
+      "text": "本省各级行政机关对罚款行政处罚的裁量幅度，按照本通知附件规定的基准执行；行政处罚决定应当载明裁量理由。（语料样例）",
+      "source": "bundled-sample.govdocs",
+      "as_of": "2026-12-27"
+    },
+    {
+      "stable_id": "govdoc:sample:contract-admin-old",
+      "title": "某市人民政府关于加强合同管理工作的通知（语料样例）",
+      "doc_type": "govdoc",
+      "level": "municipal",
+      "validity": "repealed",
+      "text": "本市各区县应当加强合同备案管理，按季度报送合同履行情况。本通知已废止，不再执行。（语料样例）",
+      "source": "bundled-sample.govdocs",
+      "as_of": "2026-12-27"
+    }
+  ]
+}
