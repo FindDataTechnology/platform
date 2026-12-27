@@ -304,6 +304,55 @@ test("artifact routes: A1 draft edits stay off the online version and draft rema
   assert.equal(res.body.published.version, "r3");
 });
 
+test("artifact routes: legacy published artifact without snapshot keeps its online version through draft edits", async () => {
+  const { app, store } = setup();
+  const onlineV1 = "<!doctype html><html><body>线上旧版 v1</body></html>";
+  let res = await app.call("POST", "/api/artifacts", {
+    body: { id: "art-legacy-a1", title: "旧产物", kind: "dashboard", content: onlineV1 },
+  });
+  assert.equal(res.statusCode, 201);
+  await app.call("POST", "/api/artifacts/:artifactId/reviews", {
+    params: { artifactId: "art-legacy-a1" },
+    body: { decision: "approve" },
+  });
+  res = await app.call("POST", "/api/artifacts/:artifactId/publish", {
+    params: { artifactId: "art-legacy-a1" },
+    body: {},
+  });
+  assert.equal(res.body.published.version, "r1");
+
+  // A row published before the draft/published split only has status=published.
+  store._dropPublishedSnapshot({ tenantId: "t1", artifactId: "art-legacy-a1" });
+  res = await app.call("GET", "/api/artifacts/:artifactId/published", { params: { artifactId: "art-legacy-a1" } });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.published.version, "r1");
+  assert.match(res.body.published.content, /线上旧版 v1/);
+
+  // List backfill also reports the live version.
+  store._dropPublishedSnapshot({ tenantId: "t1", artifactId: "art-legacy-a1" });
+  res = await app.call("GET", "/api/artifacts", { query: {} });
+  assert.equal(res.body.artifacts[0].publishedVersion, "r1");
+  assert.equal(res.body.artifacts[0].hasUnpublishedChanges, false);
+
+  // Even when the first access after upgrade is a draft edit, the legacy live
+  // snapshot is materialized first and the draft does not erase it.
+  store._dropPublishedSnapshot({ tenantId: "t1", artifactId: "art-legacy-a1" });
+  res = await app.call("POST", "/api/artifacts", {
+    body: { id: "art-legacy-a1", content: "<!doctype html><html><body>草稿 v2</body></html>" },
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.artifact.revision, 2);
+  assert.equal(res.body.artifact.status, "draft");
+  assert.equal(res.body.artifact.hasUnpublishedChanges, true);
+  assert.equal(res.body.published.version, "r1");
+  assert.match(res.body.published.content, /线上旧版 v1/);
+
+  res = await app.call("GET", "/api/artifacts/:artifactId/published", { params: { artifactId: "art-legacy-a1" } });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.published.version, "r1");
+  assert.match(res.body.published.content, /线上旧版 v1/);
+});
+
 test("artifact routes: A2 spec-invalid draft is rejected at publish with field errors, online stays old", async () => {
   const { app } = setup();
   const validContent = JSON.stringify({ panels: [{ id: "p1", title: "收入" }] });

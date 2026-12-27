@@ -20,7 +20,7 @@
 - `status`：`draft / in_review / approved / changes_requested / published / archived`。
 - 渲染器注册表：`markdown / diagram / html / image / evidence / json / pdf / code / link`，按显式 `renderer` 或 `kind + contentType + content/path/url` 自动推断。
 - 版本规则：内容指纹（semantic checksum）变化 → `revision + 1`、`version` 默认 `rN`、状态回 `draft`、`publishedAt` 清空；旧 revision 的评审不参与当前状态计算；新产出物不能直接以 `approved/published/archived` 登记。
-- 发布门禁：`canPublishArtifact` 要求未归档且当前 revision 的最新非 comment 决定为 `approve`。
+- 发布门禁：`canPublishArtifact` 先校验服务端 spec（`artifact-spec/1`，不合规返回 `ARTIFACT_SPEC_INVALID` + `fields/errors`），再要求未归档且当前 revision 的最新非 comment 决定为 `approve`；草稿保存不做 spec 校验（草稿随便改）。
 - 新鲜度：有 `path` 时探测文件（存在、mtime、可选内容比对）给出 `ok / modified / missing`；无 path 有 url 为 `external`，否则 `unchecked`。
 
 ## 存储（`lib/artifact-ledger-store.js`）
@@ -30,9 +30,11 @@
   - `work_artifacts`（复合主键 `tenant_id + artifact_id`，内容 / 路径 / URL / sources / evidence / tags / metadata / checksum / created_by / updated_by / published_at）
   - `work_artifact_reviews`（`seq BIGSERIAL` 保证同毫秒顺序，复合主键 `tenant_id + review_id`，按 revision 绑定）
   - `work_artifact_events`（`seq BIGSERIAL` 追加审计）
+  - `work_artifact_published`（线上快照，与 `work_artifacts` 的工作草稿行分离；改草稿只动工作行，显式发布成功才更新快照）
 - 写操作在事务内带 `FOR UPDATE`；所有查询带 `tenant_id`，无跨租户路径。
+- 草稿与线上分离：`saveArtifact` 改草稿递增 revision 但不动 `work_artifact_published`；旧版已发布行（切分前只有 `status='published'`）在首次读/改草稿前会先回填线上快照，避免草稿覆盖旧线上。
 - `addReview`：拒绝非当前 revision/version；`reject/request_change` 置 `changes_requested` 并清 `published_at`；`approve` 置 `approved`（已发布态不降级）。
-- `publishArtifact`：走 `canPublishArtifact`，未通过报 `ARTIFACT_APPROVAL_REQUIRED`；归档报 `ARTIFACT_ARCHIVED`。
+- `publishArtifact`：走 `canPublishArtifact`，未通过报 `ARTIFACT_SPEC_INVALID`（带不合规字段）或 `ARTIFACT_APPROVAL_REQUIRED`；归档报 `ARTIFACT_ARCHIVED`；只有成功才更新线上快照。
 
 ## HTTP（`facet/artifact-routes.js`，`artifact-api/1`）
 
@@ -42,9 +44,11 @@
 |---|---|---|
 | GET | `/api/artifacts` | 列表 + `stats` + 摘要（过滤 `kind/status/audience/renderer/tag/q/limit`） |
 | GET | `/api/artifacts/:artifactId` | 详情（含 content）+ renderer 信息 + reviews + events + freshness |
-| POST | `/api/artifacts` | 登记 / 更新；新 201，变更 200（revision 自动 +1） |
+| GET | `/api/artifacts/:artifactId/draft` | 草稿预览（最新工作副本，`previewable: true`） |
+| GET | `/api/artifacts/:artifactId/published` | 线上版本（最近一次显式发布快照） |
+| POST | `/api/artifacts` | 登记 / 改草稿；新 201，变更 200（revision 自动 +1，不动线上） |
 | POST | `/api/artifacts/:artifactId/reviews` | 评审当前 revision（`decision`, `note`, 可选 `revision/version` 校验） |
-| POST | `/api/artifacts/:artifactId/publish` | 发布当前 revision（需已通过评审） |
+| POST | `/api/artifacts/:artifactId/publish` | 发布当前 revision（需结构合规且已通过评审） |
 | POST | `/api/artifacts/:artifactId/archive` | 归档（归档后不可发布） |
 
 ## CLI（`facet artifact ...`）
@@ -55,6 +59,7 @@ facet artifact register --file architecture.html --title "Tide 产品架构" --k
 facet artifact register --file artifact.json          # 描述文件（JSON）批量/可复现登记
 facet artifact list [--kind architecture] [--status published] [--audience human] [--q 架构]
 facet artifact show <artifactId>
+facet artifact preview <artifactId>               # 预览最新草稿，线上版本保持旧版
 facet artifact review <artifactId> --decision approve --note "通过"
 facet artifact publish <artifactId> --note "发布"
 facet artifact archive <artifactId> --note "被新版替代"
