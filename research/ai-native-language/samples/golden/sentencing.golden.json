@@ -1,0 +1,76 @@
+{
+  "schema": "ai-native-legal-golden/1",
+  "suite": "sentencing",
+  "title": "贪污、受贿罪数额量刑档黄金样本集（法释〔2016〕9号 第一条至第三条）",
+  "source": {
+    "title": "最高人民法院、最高人民检察院关于办理贪污贿赂刑事案件适用法律若干问题的解释（法释〔2016〕9号）第一条、第二条、第三条",
+    "publisher": "最高人民法院",
+    "url": "https://www.court.gov.cn/zixun/xiangqing/19612.html",
+    "note": "仅覆盖按数额归入的一般档位（数额较大 / 数额巨大 / 数额特别巨大）；其他较重/严重/特别严重情节不在本样本集范围。"
+  },
+  "samples": [
+    {
+      "id": "sentencing.below.29999.99",
+      "kind": "boundary",
+      "amount": 29999.99,
+      "note": "不满三万元：一般情形不认定为「数额较大」（无档位；第一条第二款「其他较重情节」另论）",
+      "expected": { "tier": null, "article": null }
+    },
+    {
+      "id": "sentencing.boundary.30000",
+      "kind": "boundary",
+      "amount": 30000,
+      "note": "「三万元以上」含本数：数额较大（第一条）",
+      "expected": { "tier": "数额较大", "article": "第一条" }
+    },
+    {
+      "id": "sentencing.interior.amount_large",
+      "kind": "interior",
+      "amount": 100000,
+      "note": "数额较大档内部锚点（三万元以上不满二十万元）",
+      "expected": { "tier": "数额较大", "article": "第一条" }
+    },
+    {
+      "id": "sentencing.boundary.200000-",
+      "kind": "boundary",
+      "amount": 199999.99,
+      "note": "不满二十万元：仍属数额较大（第一条）",
+      "expected": { "tier": "数额较大", "article": "第一条" }
+    },
+    {
+      "id": "sentencing.boundary.200000",
+      "kind": "boundary",
+      "amount": 200000,
+      "note": "「二十万元以上」含本数：数额巨大（第二条）",
+      "expected": { "tier": "数额巨大", "article": "第二条" }
+    },
+    {
+      "id": "sentencing.interior.amount_huge",
+      "kind": "interior",
+      "amount": 1000000,
+      "note": "数额巨大档内部锚点（二十万元以上不满三百万元）",
+      "expected": { "tier": "数额巨大", "article": "第二条" }
+    },
+    {
+      "id": "sentencing.boundary.3000000-",
+      "kind": "boundary",
+      "amount": 2999999.99,
+      "note": "不满三百万元：仍属数额巨大（第二条）",
+      "expected": { "tier": "数额巨大", "article": "第二条" }
+    },
+    {
+      "id": "sentencing.boundary.3000000",
+      "kind": "boundary",
+      "amount": 3000000,
+      "note": "「三百万元以上」含本数：数额特别巨大（第三条）",
+      "expected": { "tier": "数额特别巨大", "article": "第三条" }
+    },
+    {
+      "id": "sentencing.interior.amount_especially_huge",
+      "kind": "interior",
+      "amount": 5000000,
+      "note": "数额特别巨大档内部锚点（三百万元以上，无上界）",
+      "expected": { "tier": "数额特别巨大", "article": "第三条" }
+    }
+  ]
+}
