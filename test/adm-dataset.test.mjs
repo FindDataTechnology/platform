@@ -180,7 +180,11 @@ test("facet adm dataset build CLI: reads real work book, writes package; gate fa
   fs.writeFileSync(path.join(packDir, "manifest.json"), JSON.stringify(MANIFEST));
   fs.writeFileSync(path.join(packDir, "skills", "alpha", "SKILL.md"), "# alpha\n");
   const env = { ...process.env, FACET_WORK_STORE_BACKEND: "sqlite" };
-  for (const key of ["FACET_WORK_ACP_SPEC", "FACET_ACP_BIN", "FACET_WORK_SPACE", "FACET_HARNESS_CONFIG", "FACET_WORK_TICK_MS"]) delete env[key];
+  for (const key of [
+    "FACET_WORK_ACP_SPEC", "FACET_ACP_BIN", "FACET_WORK_SPACE", "FACET_HARNESS_CONFIG",
+    "FACET_WORK_TICK_MS", "FACET_WORK_STORE_URL", "FACET_PACKS_DIR", "FACET_WORK_PROJECTS",
+    "FACET_ROOT", "FACET_ADM",
+  ]) delete env[key];
 
   const runCli = (args) =>
     spawnSync(process.execPath, [CLI, ...args], { cwd: root, env, encoding: "utf8", timeout: 60_000 });

@@ -118,10 +118,12 @@ export function buildAdmDecisionRecord({
     registry: {
       schema: typeof registry.schema === "string" ? registry.schema : REGISTRY_VERSION_SCHEMA,
       digest: registry.digest,
+      registryDigest: registry.digest,
       atomCount: Number.isInteger(registry.atomCount) ? registry.atomCount : 0,
     },
     decision: {
       selectedIds,
+      snapshotDigest: snapshot.digest,
       deferred: normalizeReasonRows(snapshot.deferred),
       excluded: normalizeReasonRows(snapshot.excluded),
       exploration: Boolean(exploration),
@@ -148,11 +150,17 @@ export function validateAdmDecisionRecord(record) {
   if (!Array.isArray(record.snapshot?.selectedIds)) errors.push("record.snapshot.selectedIds must be an array");
   if (!isPlainObject(record.registry) || typeof record.registry.digest !== "string" || !record.registry.digest.startsWith("sha256:")) {
     errors.push("record.registry.digest must be a sha256: string");
+  } else if (record.registry.registryDigest !== undefined && record.registry.registryDigest !== record.registry.digest) {
+    errors.push("record.registry.registryDigest must equal record.registry.digest");
   }
   if (!isPlainObject(record.decision)) {
     errors.push("record.decision must be an object");
   } else {
     if (!Array.isArray(record.decision.selectedIds)) errors.push("record.decision.selectedIds must be an array");
+    if (record.decision.snapshotDigest !== undefined
+      && (typeof record.decision.snapshotDigest !== "string" || record.decision.snapshotDigest !== record.snapshot?.digest)) {
+      errors.push("record.decision.snapshotDigest must equal record.snapshot.digest");
+    }
     if (!Array.isArray(record.decision.deferred)) errors.push("record.decision.deferred must be an array");
     if (!Array.isArray(record.decision.excluded)) errors.push("record.decision.excluded must be an array");
     if (record.decision.exploration !== undefined && typeof record.decision.exploration !== "boolean") {

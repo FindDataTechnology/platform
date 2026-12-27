@@ -1,0 +1,12 @@
+# ability-decision-model us-adm-decision-dataset 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-adm-decision-dataset
+    scenario: ac-adm-decision-record
+    kind: command-succeeds
+    target: node scripts/test-adm-decision-dataset.mjs --story us-adm-decision-dataset --scenario ac-adm-decision-record
+    expect: "pass"
+  - story: us-adm-decision-dataset
+    scenario: ac-adm-dataset-manifest
+    kind: command-succeeds
+    target: node scripts/test-adm-decision-dataset.mjs --story us-adm-decision-dataset --scenario ac-adm-dataset-manifest
+    expect: "pass"
