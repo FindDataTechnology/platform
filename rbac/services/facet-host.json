@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：415 条写 + 444 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：418 条写 + 445 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -834,6 +834,34 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/capability-domain-teams/{id}"
+    },
+    {
+      "name": "capability-domain-teams-id-changes",
+      "title": "GET /api/capability-domain-teams/{id}/changes",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/capability-domain-teams/{id}/changes"
+    },
+    {
+      "name": "capability-domain-teams-id-members",
+      "title": "POST /api/capability-domain-teams/{id}/members",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/capability-domain-teams/{id}/members"
+    },
+    {
+      "name": "capability-domain-teams-id-membe-bc9994",
+      "title": "DELETE /api/capability-domain-teams/{id}/members/{memberId}",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/api/capability-domain-teams/{id}/members/{memberId}"
+    },
+    {
+      "name": "capability-domain-teams-id-membe-a119f8",
+      "title": "PATCH /api/capability-domain-teams/{id}/members/{memberId}",
+      "kind": "update",
+      "method": "PATCH",
+      "path": "/api/capability-domain-teams/{id}/members/{memberId}"
     },
     {
       "name": "capability-domain-teams-id-start",
@@ -6102,6 +6130,7 @@
         "browser-evidence",
         "capability-domain-teams-get",
         "capability-domain-teams-id",
+        "capability-domain-teams-id-changes",
         "capability-domain-teams-domains",
         "capability-loop",
         "catalog",
@@ -6608,6 +6637,10 @@
         "capability-domain-teams-get",
         "capability-domain-teams-post",
         "capability-domain-teams-id",
+        "capability-domain-teams-id-changes",
+        "capability-domain-teams-id-members",
+        "capability-domain-teams-id-membe-bc9994",
+        "capability-domain-teams-id-membe-a119f8",
         "capability-domain-teams-id-start",
         "capability-domain-teams-domains",
         "capability-loop",
