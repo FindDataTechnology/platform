@@ -26,7 +26,7 @@ import { fileURLToPath } from "node:url";
 import { signIdentity } from "../lib/rbac-identity.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const FD = process.env.FD_REPOS_ROOT || (fs.existsSync("/Users/chengsishi/finddata") ? "/Users/chengsishi/finddata" : path.resolve(ROOT, ".."));
+const FD = process.env.FD_REPOS_ROOT || (fs.existsSync("/Users/chengsishi/finddata") ? "/Users/chengsishi/finddata" : path.resolve(ROOT, "..")); // absolute-ok: local developer fallback to sibling repos; CI uses FD_REPOS_ROOT or ROOT/..
 const STACK = process.env.EDU_LTI_STACK_DIR || "/tmp/rbac-edu-lti-acceptance";
 const LOG_DIR = path.join(STACK, "logs");
 const SECRET = process.env.RBAC_IDENTITY_SECRET || "local-rbac-identity-secret-0123456789";
