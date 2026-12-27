@@ -1,0 +1,12 @@
+# zhiku-knowledge us-zk-review-publish 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-zk-review-publish
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-zhiku-knowledge-stories.mjs --story us-zk-review-publish --scenario A1
+    expect: "pass"
+  - story: us-zk-review-publish
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-zhiku-knowledge-stories.mjs --story us-zk-review-publish --scenario A2
+    expect: "pass"
