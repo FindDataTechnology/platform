@@ -1848,7 +1848,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         resolver: rosterResolver(),
       });
       if (!out.ok) return res.status(409).json(out);
-      recordBuildSnapshot(owned.fleet.id, "change");
+      // applyFleetDraft 内部已落一份构建快照；此处不再重复追加。
       res.json(out);
     } catch (err) {
       console.error("[fleets] orchestration apply error:", err.message);
@@ -3162,6 +3162,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         }
       }
       const reconcile = await runReconcile(owned.fleet.id);
+      recordBuildSnapshot(owned.fleet.id, "change");
       res.json({ fleet: db.getFleet(owned.fleet.id), reconcile });
     } catch (err) {
       console.error("[fleets] start error:", err.message);
@@ -4374,6 +4375,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           resolveTarget: targetResolver,
           rosterPresetId,
         });
+        recordBuildSnapshot(owned.fleet.id, "change");
         return res.status(201).json({
           fleet: db.getFleet(owned.fleet.id),
           member: db.getMember(created.id),
@@ -4414,6 +4416,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         resolveTarget: targetResolver,
         rosterPresetId,
       });
+      recordBuildSnapshot(owned.fleet.id, "change");
       res.json({
         fleet: db.getFleet(owned.fleet.id),
         member: db.getMember(member.id),
@@ -5950,6 +5953,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       }
       const updated = db.updateMember(member.id, { cadence: { ...member.cadence, enabled: false } });
       const reconcile = await runReconcile(fleet.id);
+      recordBuildSnapshot(fleet.id, "change");
       res.json({ member: { id: updated.id, cadence: updated.cadence }, reconcile });
     } catch (err) {
       console.error("[fleets] member pause error:", err.message);
@@ -5975,6 +5979,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       }
       const updated = db.updateMember(member.id, { cadence: { ...member.cadence, enabled: true } });
       const reconcile = await runReconcile(fleet.id);
+      recordBuildSnapshot(fleet.id, "change");
       res.json({ member: { id: updated.id, cadence: updated.cadence }, reconcile });
     } catch (err) {
       console.error("[fleets] member resume error:", err.message);

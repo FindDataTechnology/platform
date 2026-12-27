@@ -71,6 +71,7 @@ function snapshotManifest() {
           ref: "lead",
           title: "Lead",
           target: { kind: "pack-preset", packId: "pack_snapshot_route", presetId: "tpl-lead" },
+          cadence: { cron: "0 9 * * *", tz: "Asia/Shanghai", promptTemplate: "daily check" },
           memory: { guidance: "记得团队目标" },
           rbac: [{ action: "call", resource: "tool:memory_query" }],
         },
@@ -151,6 +152,15 @@ test("routes: build-snapshot readable by team id after from-template; change app
 
     const list2 = await call("GET", `/api/fleets/${fleetId}/build-snapshots`);
     assert.equal(list2.body.snapshots.length, 2);
+
+    const paused = await call("POST", `/api/fleets/${fleetId}/members/${latest.body.snapshot.members[0].id}/pause`);
+    assert.equal(paused.status, 200);
+    const afterPause = await call("GET", `/api/fleets/${fleetId}/build-snapshot`);
+    assert.equal(afterPause.status, 200);
+    assert.equal(afterPause.body.snapshot.revision, 3);
+    assert.equal(afterPause.body.snapshot.trigger, "change");
+    assert.equal(afterPause.body.snapshot.members[0].cadence.enabled, false);
+    assert.equal(afterPause.body.validation.ok, true);
   } finally {
     server.close();
   }

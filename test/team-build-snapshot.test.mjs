@@ -274,6 +274,28 @@ test("A2: validation names missing fields and undeclared external services; inte
     declared.services.push({ id: "erp", kind: "connector", origin: "external", declared: true });
     assert.equal(validateTeamBuildSnapshot(declared).ok, true);
 
+    // Missing buildChain -> named, never silently skipped.
+    const noChain = clone();
+    delete noChain.buildChain;
+    const r6 = validateTeamBuildSnapshot(noChain);
+    assert.equal(r6.ok, false);
+    assert.equal(r6.errors.some((e) => e.field === "buildChain"), true, JSON.stringify(r6.errors));
+
+    // External service referenced in buildChain.external without declaration -> named.
+    const chainExternal = clone();
+    chainExternal.buildChain.external.push({ id: "crm-saas", kind: "connector", origin: "external" });
+    const r7 = validateTeamBuildSnapshot(chainExternal);
+    assert.equal(r7.ok, false);
+    const chainSvcErr = r7.errors.find((e) => e.code === "snapshot_external_service_undeclared");
+    assert.ok(chainSvcErr, JSON.stringify(r7.errors));
+    assert.equal(chainSvcErr.service, "crm-saas");
+    assert.match(chainSvcErr.error, /crm-saas/);
+
+    // Internal-only component list in buildChain passes (negative control).
+    const chainInternal = clone();
+    chainInternal.buildChain.components.push({ id: "local-store", kind: "internal" });
+    assert.equal(validateTeamBuildSnapshot(chainInternal).ok, true);
+
     // Pristine snapshot (internal components only, no external services) passes.
     assert.equal(validateTeamBuildSnapshot(clone()).ok, true);
 
