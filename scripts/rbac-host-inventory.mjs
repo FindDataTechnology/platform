@@ -121,10 +121,14 @@ export function scanHost({ dirs = ["facet", "server"], root = ROOT } = {}) {
   return [...seen.values()].sort((a, b) => a.path.localeCompare(b.path) || a.method.localeCompare(b.method));
 }
 
-function serviceOf(route) {
+export function serviceOf(route) {
   const segs = route.path.split("/").filter(Boolean);
   if (segs[0] === "api") return segs[1] ? `/api/${segs[1]}` : "/api";
   return "(非 /api 相对路由)";
+}
+
+function isMappedWrite(route) {
+  return Boolean(matchBusinessRoute(route.method, route.path.replace(/\{[^}]+\}/g, "x")));
 }
 
 export function groupRoutes(routes) {
@@ -135,8 +139,7 @@ export function groupRoutes(routes) {
     const g = groups.get(key);
     if (WRITE_METHODS.has(r.method)) {
       g.writes += 1;
-      const concrete = r.path.replace(/\{[^}]+\}/g, "x");
-      if (matchBusinessRoute(r.method, concrete)) g.mappedWrites += 1;
+      if (isMappedWrite(r)) g.mappedWrites += 1;
       else {
         g.unmappedWrites += 1;
         if (g.sample.length < 3) g.sample.push(`${r.method} ${r.path}`);
@@ -144,6 +147,21 @@ export function groupRoutes(routes) {
     } else g.reads += 1;
   }
   return [...groups.values()].sort((a, b) => (b.unmappedWrites - a.unmappedWrites) || (b.writes - a.writes) || (b.reads - a.reads));
+}
+
+/** 汇总扫描结果（与 groupRoutes 同口径）：total = reads + writes，writes = mappedWrites + unmappedWrites。 */
+export function summarizeRoutes(routes) {
+  return routes.reduce(
+    (acc, r) => {
+      if (WRITE_METHODS.has(r.method)) {
+        acc.writes += 1;
+        if (isMappedWrite(r)) acc.mappedWrites += 1;
+        else acc.unmappedWrites += 1;
+      } else acc.reads += 1;
+      return acc;
+    },
+    { total: routes.length, reads: 0, writes: 0, mappedWrites: 0, unmappedWrites: 0 },
+  );
 }
 
 function main() {
@@ -154,17 +172,7 @@ function main() {
   let routes = scanHost();
   if (filter) routes = routes.filter((r) => serviceOf(r) === filter || r.path.startsWith(`${filter}/`) || r.path === filter);
   const groups = groupRoutes(routes);
-  const totals = routes.reduce(
-    (acc, r) => {
-      if (WRITE_METHODS.has(r.method)) {
-        acc.writes += 1;
-        if (matchBusinessRoute(r.method, r.path.replace(/\{[^}]+\}/g, "x"))) acc.mappedWrites += 1;
-        else acc.unmappedWrites += 1;
-      } else acc.reads += 1;
-      return acc;
-    },
-    { total: routes.length, reads: 0, writes: 0, mappedWrites: 0, unmappedWrites: 0 },
-  );
+  const totals = summarizeRoutes(routes);
   if (json) {
     console.log(JSON.stringify({ totals, groups, routes }, null, 2));
     return;
