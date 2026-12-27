@@ -146,14 +146,20 @@ export function mcpRowsForHarness({ harness, rows, stdioRows, bridge, declared }
     // reach us, so `declared - rows` is the only truthful "N skipped" count —
     // same accounting as the stdio/none branches (review 2.1 §3: it used to be
     // hard-coded 0 and hid the skips).
+    //
+    // ACP v1 stdio rows (claude-agent-acp 0.115.x) MUST omit `type`: its
+    // sdkMcpServers() treats only `{type:"http"|"sse"}`, `{type:"acp"}`, and
+    // no-`type` rows as servers; a `{type:"stdio"}` native row is silently
+    // ignored. Normalize every native row to the wire shape for this harness.
     const skipped = Math.max(0, declaredCount - list.length);
-    return { mode: "http", rows: [...list.slice(), ...native], unresolved: skipped };
+    return { mode: "http", rows: [...list.slice(), ...native.map((row) => stdioWireRow(row, "http"))], unresolved: skipped };
   }
 
   if (transport === "stdio") {
+    const nativeWire = native.map((row) => stdioWireRow(row, "stdio"));
     // 只有原生 stdio 行、没有 http 行 → 不需要桥；直接发。
     if (list.length === 0) {
-      return { mode: "stdio", rows: native.slice(), unresolved: Math.max(0, declaredCount) };
+      return { mode: "stdio", rows: nativeWire, unresolved: Math.max(0, declaredCount) };
     }
     const resolved = bridgeCommand(bridge);
     if (!resolved.ok) return { mode: "unavailable", rows: [], unresolved: 0, reason: resolved.reason };
@@ -168,7 +174,7 @@ export function mcpRowsForHarness({ harness, rows, stdioRows, bridge, declared }
     // exists to kill. `declared` may exceed `rows` (upstream skips), and `rows`
     // may exceed what we could bridge, so the honest denominator is the larger.
     const expected = Math.max(declaredCount, list.length);
-    const all = [...bridged, ...native];
+    const all = [...bridged, ...nativeWire];
     // If nothing survived, the session still opens with an honest "none".
     if (all.length === 0) return noneResult(expected);
     const skipped = expected > bridged.length ? expected - bridged.length : 0;
@@ -178,6 +184,28 @@ export function mcpRowsForHarness({ harness, rows, stdioRows, bridge, declared }
   // Unknown harness: neither shape can be assumed, and passing the http rows
   // through would be guessing that it accepts them.
   return { mode: "unavailable", rows: [], unresolved: 0, reason: "unknown-harness" };
+}
+
+// Internal stdio rows carry `type:"stdio"` as a transport tag. On the wire,
+// doubao accepts (and its helper expects) that explicit tag, while ACP v1
+// HTTP harnesses (claude/acp/codex) model stdio as the branch WITH NO `type`.
+// Strip or add the tag at this single harness boundary; never mutate the caller.
+function stdioWireRow(row, transport) {
+  const args = Array.isArray(row?.args) ? row.args.map(String) : [];
+  const env = Array.isArray(row?.env)
+    ? row.env
+        .filter((e) => e && trimmedName(e.name) && typeof e.value === "string")
+        .map((e) => ({ name: trimmedName(e.name), value: e.value }))
+    : [];
+  const out = {
+    name: trimmedName(row?.name),
+    command: typeof row?.command === "string" ? row.command.trim() : "",
+    args,
+    env,
+  };
+  if (transport === "stdio") out.type = "stdio";
+  if (row?._meta && typeof row._meta === "object") out._meta = row._meta;
+  return out;
 }
 
 function trimmedName(name) {

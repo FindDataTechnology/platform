@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.5.0"
+  version: "1.5.1"
 ---
 
 # 不打开看板用 Facet Core（facet-core）
@@ -95,9 +95,9 @@ facet skills sync                                # CLI 升级后刷新已落地�
 ```
 
 - 支持本地 MCP 配置写入的 target：`claude-code`、`cursor`、`gemini-cli`、`qwen`、`codex`。
-- 写进 harness 的 `facet-core` 条目只有 `command=<绝对 node>`、`args=[<facet CLI>, "core", "mcp"]`、`env: {FACET_CORE_ENV_FILE: "<0600 快照路径>"}`（Claude 还带 `type:"stdio"`）；**不含任何 PG 连接串/密码/令牌**。`facet core install` 输出 `{schema:"facet-core-install/1", ok, target, file, scope, entryName:"facet-core", transport:"stdio", envFile, envKeys[], mcpEnvKeys:["FACET_CORE_ENV_FILE"]}`，`envKeys` 只是快照里的变量名。
+- 写进 harness 的 `facet-core` 条目只有 `command=<绝对 node>`、`args=[<facet CLI>, "core", "mcp"]`、`env: {FACET_CORE_ENV_FILE: "<0600 快照路径>"}`；**不含任何 PG 连接串/密码/令牌**。`facet core install` 写 Claude 本地 MCP 配置时条目带 `type:"stdio"`；ACP `session/new` 里的 stdio 行按 ACP v1 规范不带 `type`（带 `type:"stdio"` 会被 claude-agent-acp 静默忽略，`facet chat` 已在输出边界自动归一）。`facet core install` 输出 `{schema:"facet-core-install/1", ok, target, file, scope, entryName:"facet-core", transport:"stdio", envFile, envKeys[], mcpEnvKeys:["FACET_CORE_ENV_FILE"]}`，`envKeys` 只是快照里的变量名。
 - Claude Code 项目级条目落在 `<project>/.mcp.json`；用户级落 `~/.claude.json`。写完后需要新开/重启该 harness 会话才会加载 MCP。
-- **ACP 所有已知 harness**（claude / acp / codex / doubao）由 `facet chat` / `facet work` 在 `session/new.mcpServers` 自动注入 `facet-core` stdio 行（单一来源，不需要先跑 `facet core install`；同名 session/new 行覆盖 harness 配置里的旧同名条目，避免重复）。如果当前会话里没看到 `facet_core_*` 工具（例如不在 facet 会话中、CDP 桥不承载 mcpServers、或 MCP 启动失败），直接用 Bash 档 `facet core call ...`；pack 技能与岗位 prompt 也按 CLI 降级工作。个别排障可用 `FACET_CORE_MCP=0` 关闭自动 Core 行。
+- **ACP 所有已知 harness**（claude / acp / codex / doubao）由 `facet chat` / `facet work` 在 `session/new.mcpServers` 自动注入 `facet-core` stdio 行（单一来源，不需要先跑 `facet core install`；同名 session/new 行覆盖 harness 配置里的旧同名条目，避免重复）。Claude Code 2.1.33x 默认把 MCP 工具收进 deferred 工具搜索（`ToolSearch` / `DeferredToolPlaceholder`，省首轮上下文但工具已 connected）：先用 `ToolSearch` 搜索 `facet_core_status` 或 `facet-core` 选中，再直接调用对应 `mcp__facet-core__facet_core_*` 工具。如果当前会话里确实没有 facet-core（例如不在 facet 会话中、CDP 桥不承载 mcpServers、或 MCP 启动失败），直接用 Bash 档 `facet core call ...`；pack 技能与岗位 prompt 也按 CLI 降级工作。个别排障可用 `FACET_CORE_MCP=0` 关闭自动 Core 行。
 - `facet core mcp` 启动的是本地 stdio MCP 服务（不连看板、不依赖 broker、不需要 wgk 调用键）；启动时若设置 `FACET_CORE_ENV_FILE`，先加载该 0600 快照（仅 allowlist 变量，不覆盖已有显式 env）。看板只是同一核心的投影。
 - **技能副本同步**：升级 CLI 后，已装到 `~/.claude/skills`、`~/.codex/skills`、`~/.agents/skills` 等目录的 `facet-core` / `facet-connect` / `tide-onboard` 不会自动变；跑 `facet skills sync`（可加 `--target <harness>` / `--json`）从当前 CLI 自带指南重写并更新 applied 台账。
 
@@ -119,7 +119,7 @@ facet skills sync                                # CLI 升级后刷新已落地�
 ## Handle states
 
 - **If `facet core status` 返回 `ok:false` 或报未知子命令**：当前 CLI/接线不可用，退回对应原始命令族（`facet work` / `facet msg` / `facet goal` / `facet narrative`）并提示升级或重跑 `facet connect`；不要要求用户打开看板。
-- **If 没有 `facet_core_*` MCP 工具**：走 Bash 档 `facet core call <tool> --args '<json>'`，返回值仍按同一信封解析。
+- **If 没有 `facet_core_*` MCP 工具**：Claude Code 先试 `ToolSearch` 搜索 `facet-core` 选中 deferred 工具；确认当前会话没有挂载后再走 Bash 档 `facet core call <tool> --args '<json>'`，返回值仍按同一信封解析。
 - **If 写入工具返回 `CONFIRMATION_REQUIRED`**：这是防误写门——先向用户说明目标 id/动作，确认后再带 `confirm:true` 重试；不要绕过确认直接调用原始 CLI。
 - **If 写入工具返回 `IDEMPOTENCY_KEY_CONFLICT`**：该 `idempotencyKey` 已被不同参数使用；换一个新 key（或去掉 key），不要复用旧 key 重放不同动作。
 - **If 写入工具返回 `ok:false`**：按 `error.code` / `error.message` / `error.details.receipt` 排障，并调用对应只读工具（`msg_list` / `attention_list` / `goal_status` / `work_show`）核对共享状态，不把失败报成成功。

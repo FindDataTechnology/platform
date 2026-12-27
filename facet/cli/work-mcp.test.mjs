@@ -152,12 +152,12 @@ test("operator mcp.json: real url/headers + native absolute stdio command, manif
   assert.deepEqual(alphaRow.headers, [{ name: "Authorization", value: "Bearer wgk-op-key" }]);
   const betaRow = claude.rows.find((r) => r.name === "beta");
   assert.deepEqual(betaRow, {
-    type: "stdio",
     name: "beta",
     command: "/bin/echo",
     args: ["hello"],
     env: [{ name: "BETA_MODE", value: "1" }],
   });
+  assert.equal("type" in betaRow, false, "claude ACP v1 stdio row omits type");
   const reasons = Object.fromEntries(claude.skipped.map((s) => [s.name, s.reason]));
   assert.deepEqual(reasons, { gamma: "invalid-url", delta: "no-endpoint", missing: "no-endpoint" });
 

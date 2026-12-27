@@ -313,17 +313,20 @@ const libraryRow = {
   env: [{ name: "PLATFORM_DATA_DIR", value: "/home/u/.facet/data" }], // absolute-ok: fixture literal, never resolved
 };
 
-test("obligations: http harness sends pack rows + native stdio rows in one array, deep-equal", () => {
+const libraryWireRowV1 = (({ type: _type, ...rest }) => rest)(libraryRow);
+
+test("obligations: http harness sends pack rows + native stdio rows in ACP v1 shape (no type) in one array", () => {
   const out = mcpRowsForHarness({ harness: "claude", rows: [legalRow], stdioRows: [libraryRow], declared: 1 });
   assert.equal(out.mode, "http");
-  assert.deepEqual(out.rows, [legalRow, libraryRow]);
+  assert.deepEqual(out.rows, [legalRow, libraryWireRowV1]);
+  assert.equal("type" in out.rows[1], false, "claude-agent-acp only accepts stdio rows WITHOUT type");
   assert.equal(out.unresolved, 0);
 });
 
 test("obligations: codex (http row + native stdio row) gets both, no bridge needed", () => {
   const out = mcpRowsForHarness({ harness: "codex", rows: [legalRow], stdioRows: [libraryRow], declared: 1, bridge: { available: false } });
   assert.equal(out.mode, "http");
-  assert.deepEqual(out.rows, [legalRow, libraryRow]);
+  assert.deepEqual(out.rows, [legalRow, libraryWireRowV1]);
 });
 
 test("obligations: doubao bridges the http row and appends the native stdio row untouched", () => {

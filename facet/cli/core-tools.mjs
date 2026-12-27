@@ -297,7 +297,7 @@ function sha256(text) {
   return createHash("sha256").update(String(text)).digest("hex");
 }
 
-function coreReceiptPaths(env, home) {
+function coreReceiptPaths(home) {
   const dir = path.join(home || os.homedir(), ".facet", "core");
   return { dir, auditPath: path.join(dir, "audit.jsonl"), receiptsPath: path.join(dir, "receipts.json") };
 }
@@ -381,9 +381,8 @@ function writeTool({ name, title, description, inputSchema, action, targetId, bu
           },
         };
       }
-      const env = ctx.env ?? process.env;
       const home = ctx.home ?? os.homedir();
-      const paths = coreReceiptPaths(env, home);
+      const paths = coreReceiptPaths(home);
       const mutationArgs = { ...clean };
       delete mutationArgs.confirm;
       delete mutationArgs.dryRun;

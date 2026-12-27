@@ -328,7 +328,11 @@ test("work-session: platform obligation MCP rows ride alongside the pack rows wh
     assert.deepEqual(legal.headers, [], "pack row stays keyless when no mcpKey was supplied");
     const library = params.mcpServers.find((r) => r.name === "library");
     assert.ok(library, "obligation library stdio row reached session/new");
-    assert.equal(library.type, "stdio");
+    assert.equal("type" in library, false, "ACP v1 native stdio row omits type");
+    const core = params.mcpServers.find((r) => r.name === "facet-core");
+    assert.ok(core, "auto facet-core row reached session/new for acp harness");
+    assert.equal("type" in core, false, "ACP v1 core stdio row omits type");
+    assert.deepEqual(core.env.map((e) => e.name), ["FACET_CORE_ENV_FILE"]);
     assert.equal(library.command, process.execPath);
     assert.ok(library.args[0].endsWith(path.join("server", "library-mcp.js")), "library row points at the repo's library-mcp.js");
     assert.equal(JSON.stringify(params._meta).includes("role-token-123"), false, "role token never leaks into the prompt");

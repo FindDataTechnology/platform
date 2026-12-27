@@ -222,7 +222,8 @@ rl.on("line", (line) => {
       headers: [{ name: "Authorization", value: "Bearer wgk-testkey" }],
     });
     assert.equal(params.mcpServers[1].name, "facet-core");
-    assert.equal(params.mcpServers[1].type, "stdio");
+    assert.equal("type" in params.mcpServers[1], false, "ACP v1 stdio row omits type (claude/acp adapter shape)");
+    assert.equal(params.mcpServers[1].command, process.execPath);
     assert.deepEqual(params.mcpServers[1].env.map((e) => e.name), ["FACET_CORE_ENV_FILE"]);
     assert.match(params._meta?.systemPrompt?.append ?? "", /上下文测试岗/, "persona rode _meta.systemPrompt.append");
   } finally {
@@ -255,6 +256,7 @@ test("chat --harness acp --pack: role-token session carries fd-memory + library 
     const params = JSON.parse(fs.readFileSync(capture, "utf8"));
     assert.equal(params.mcpServers.length, 4, JSON.stringify(params.mcpServers));
     assert.equal(params.mcpServers[3].name, "facet-core");
+    assert.equal("type" in params.mcpServers[3], false, "ACP v1 stdio row omits type");
     assert.deepEqual(params.mcpServers[3].env.map((e) => e.name), ["FACET_CORE_ENV_FILE"]);
     assert.deepEqual(params.mcpServers[0], {
       type: "http", name: "legal", url: "https://mcp.example/legal",
@@ -264,7 +266,7 @@ test("chat --harness acp --pack: role-token session carries fd-memory + library 
       type: "http", name: "fd-memory", url: "http://127.0.0.1:49375/mcp",
       headers: [{ name: "Authorization", value: "Bearer tok-tide-role" }],
     });
-    assert.equal(params.mcpServers[2].type, "stdio");
+    assert.equal("type" in params.mcpServers[2], false, "ACP v1 native stdio row omits type");
     assert.equal(params.mcpServers[2].name, "library");
     assert.equal(params.mcpServers[2].command, process.execPath);
     assert.deepEqual(params.mcpServers[2].args, [libraryScript]);
@@ -298,7 +300,7 @@ test("packMcpPlan: a pack-declared name that collides with an obligation row yie
   assert.equal(plan.mode, "http");
   assert.deepEqual(plan.rows.map((r) => r.name), ["blueprint-author", "fd-memory", "library", "facet-core"]);
   const autoCore = plan.rows.find((r) => r.name === "facet-core");
-  assert.equal(autoCore.type, "stdio");
+  assert.equal("type" in autoCore, false, "codex ACP v1 stdio row omits type");
   assert.deepEqual(autoCore.env.map((e) => e.name), ["FACET_CORE_ENV_FILE"], "auto core row carries only the env-file pointer");
   const mem = plan.rows.filter((r) => r.name === "fd-memory");
   assert.equal(mem.length, 1, "harness keys MCP servers by name — duplicate fd-memory rows lose tools");
@@ -315,8 +317,8 @@ test("packMcpPlan: every known ACP harness (doubao/claude/codex/acp) gets one lo
     skipped: [],
   };
   const env = { FACET_WORK_SPACE: "tide", FACET_WORK_STORE_URL: "postgres://core@127.0.0.1:5432/facet" };
-  const expectedRow = (cliPath = "/opt/facet/dist/facet.js", nodePath = "/opt/homebrew/bin/node") => ({
-    type: "stdio",
+  const expectedRow = (cliPath = "/opt/facet/dist/facet.js", nodePath = "/opt/homebrew/bin/node", includeType = true) => ({
+    ...(includeType ? { type: "stdio" } : {}),
     name: "facet-core",
     command: nodePath,
     args: [cliPath, "core", "mcp"],
@@ -352,7 +354,8 @@ test("packMcpPlan: every known ACP harness (doubao/claude/codex/acp) gets one lo
     });
     assert.equal(plan.mode, "http", harness);
     assert.deepEqual(plan.rows.map((r) => r.name), ["facet-core"], harness);
-    assert.deepEqual(plan.rows[0], expectedRow(), harness);
+    assert.deepEqual(plan.rows[0], expectedRow("/opt/facet/dist/facet.js", "/opt/homebrew/bin/node", false), harness);
+    assert.equal("type" in plan.rows[0], false, `${harness}: ACP v1 stdio row omits type`);
     assert.deepEqual(plan.core, { wired: ["facet-core"], skipped: [] }, harness);
     assert.equal(plan.declared, 0, "the built-in core row is not counted as a pack declaration");
   }
@@ -481,8 +484,10 @@ test("chat --harness acp --pack: FACET_MCP_OBLIGATIONS=0 drops only platform row
     const params = JSON.parse(fs.readFileSync(capture, "utf8"));
     assert.deepEqual(params.mcpServers.map((r) => r.name), ["legal", "facet-core"],
       "obligations gate is independent from the local Core row");
-    assert.equal(params.mcpServers.find((r) => r.name === "facet-core").type, "stdio");
-    assert.deepEqual(params.mcpServers.find((r) => r.name === "facet-core").env.map((e) => e.name), ["FACET_CORE_ENV_FILE"]);
+    const core = params.mcpServers.find((r) => r.name === "facet-core");
+    assert.equal("type" in core, false, "ACP v1 stdio row omits type");
+    assert.equal(core.command, process.execPath);
+    assert.deepEqual(core.env.map((e) => e.name), ["FACET_CORE_ENV_FILE"]);
     assert.doesNotMatch(params._meta?.systemPrompt?.append ?? "", /平台固有 MCP/);
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
@@ -522,7 +527,8 @@ test("chat --harness acp: ~/.yongyi local credentials mount fd-memory + library 
     assert.equal(memory.headers[0].value, "Bearer tok-local");
     const library = params.mcpServers.find((row) => row.name === "library");
     assert.ok(library, JSON.stringify(params.mcpServers));
-    assert.equal(library.type, "stdio");
+    assert.equal(library.type, undefined, "ACP v1 stdio row omits type");
+    assert.equal("type" in library, false);
     assert.match(r.stdout, /平台默认连接（首次使用通知）/);
     assert.match(r.stdout, /facet connect --platform off/);
     const state = JSON.parse(fs.readFileSync(path.join(home, ".facet", "platform-connections.json"), "utf8"));
