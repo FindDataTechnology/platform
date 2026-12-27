@@ -70,6 +70,7 @@ function sendError(res, err) {
     MEMORY_CONFLICT_ALREADY_RESOLVED: 409,
     MEMORY_CONFLICT_TARGET_STALE: 409,
     MEMORY_LINEAGE_ENTRY_NOT_FOUND: 404,
+    MEMORY_AS_OF_INVALID: 400,
     INTERACTION_NOT_FOUND: 404,
     PERSPECTIVE_NOT_FOUND: 404,
     RUNTIME_ASSEMBLY_NOT_FOUND: 404,
@@ -1043,6 +1044,7 @@ export function registerHarnessRoutes(
   app.get("/api/harness/memory/entries", wrap(async (req, res) => {
     const { tenantId } = resolveTenant(req, { query: req.query });
     const { projectId, scope } = resolveScopeQuery(req.query);
+    const asOf = req.query?.asOf ?? req.query?.as_of ?? null;
     const result = await withStores(async ({ store }) => {
       const entries = await store.listMemoryEntries({
         tenantId,
@@ -1050,6 +1052,7 @@ export function registerHarnessRoutes(
         scope: req.query?.allScopes ? null : scope,
         kind: req.query?.kind ? String(req.query.kind) : null,
         status: req.query?.status === "all" ? null : (req.query?.status ? String(req.query.status) : "active"),
+        asOf: asOf === null || asOf === "" ? null : String(asOf),
         limit: parseLimit(req.query?.limit, 200, 500),
       });
       return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, entries };
@@ -1085,6 +1088,7 @@ export function registerHarnessRoutes(
     const tokenBudget = Number(req.query?.tokenBudget ?? req.query?.token_budget ?? 1800) || 1800;
     const includeNarratives = ["1", "true", "yes"].includes(String(req.query?.includeNarratives ?? "").toLowerCase());
     const markdown = ["markdown", "md", "text"].includes(String(req.query?.format ?? "").toLowerCase()) || String(req.headers.accept ?? "").includes("text/markdown");
+    const asOf = req.query?.asOf ?? req.query?.as_of ?? null;
     const result = await withStores(async ({ store, narrativeStore }) => {
       let narratives = [];
       if (includeNarratives && narrativeStore) {
@@ -1093,7 +1097,7 @@ export function registerHarnessRoutes(
           narratives = list.map((n) => ({ narrativeId: n.narrativeId, title: n.title, kind: n.kind, status: n.status, phase: n.phase, summary: n.summary }));
         } catch { narratives = []; }
       }
-      const pack = await store.memoryContextPack({ tenantId, projectId, scope, harness, role, tokenBudget, narratives });
+      const pack = await store.memoryContextPack({ tenantId, projectId, scope, harness, role, tokenBudget, narratives, asOf: asOf === null || asOf === "" ? null : String(asOf) });
       return { ok: true, schema: HARNESS_LAYER_API_SCHEMA, tenantId, pack };
     }, { narrative: includeNarratives });
     if (markdown) {

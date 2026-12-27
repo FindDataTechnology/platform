@@ -13,7 +13,7 @@
 //   facet spec memory candidates [--status pending|accepted|rejected]
 //   facet spec memory accept --id <candidateId>
 //   facet spec memory reject --id <candidateId> [--reason <text>]
-//   facet spec memory entries [--project <id>] [--scope <scope>] [--status active|superseded|expired|all]
+//   facet spec memory entries [--project <id>] [--scope <scope>] [--status active|superseded|expired|all] [--as-of <iso>]
 //   facet spec memory feedback --entry <entryId> --outcome used|success|contradicted [--evidence <ref>]
 //   facet spec memory review --entry <entryId> --decision keep|pin|unpin|expire [--note <text>]
 //   facet spec memory reviews [--entry <entryId>] [--decision <d>] [--limit N]
@@ -30,7 +30,7 @@
 //   facet spec memory lineages [--tenant <id>] [--project <p>] [--scope <s>] [--limit N]
 //   facet spec memory lineage-diff --before <file> --after <file>
 //   facet spec memory health
-//   facet spec memory context [--tenant <t>] [--project <p>] [--scope <s>] [--harness <h>]
+//   facet spec memory context [--tenant <t>] [--project <p>] [--scope <s>] [--harness <h>] [--as-of <iso>]
 //                             [--role <r>] [--token-budget N] [--format json|md]
 //   facet spec memory eval [--harnesses doubao-acp,doubao-cdp]
 //   facet spec perspective [--scope all_tasks|task|change] [--target <id>] [--format json|md]
@@ -93,7 +93,7 @@ export const SPEC_USAGE = [
   "  memory usage [--tenant <id>] [--entry <entryId>]",
   "  memory accept --id <candidateId>",
   "  memory reject --id <candidateId> [--reason <text>]",
-  "  memory entries [--project <id>] [--scope <scope>] [--status active|superseded|expired|all]",
+  "  memory entries [--project <id>] [--scope <scope>] [--status active|superseded|expired|all] [--as-of <iso>]",
   "  memory feedback --entry <entryId> --outcome used|success|contradicted [--evidence <ref>]",
   "  memory review --entry <entryId> --decision keep|pin|unpin|expire [--note <text>] [--actor <who>] [--tenant <id>]",
   "  memory reviews [--tenant <id>] [--entry <entryId>] [--decision keep|pin|unpin|expire] [--batch <batchId>] [--limit N]",
@@ -112,7 +112,7 @@ export const SPEC_USAGE = [
   "  memory maintenance [--tenant <id>] [--project <id>] [--scope <scope>] [--apply] [--stale-days N] [--max-age-days N] [--max-contradictions N] [--min-confidence X]",
   "  memory maintenance-runs [--tenant <id>] [--project <id>] [--scope <scope>] [--limit N]",
   "  memory health [--tenant <id>]",
-  "  memory context [--tenant <id>] [--project <id>] [--scope <scope>] [--harness <name>] [--role <role>] [--token-budget N] [--format json|md]",
+  "  memory context [--tenant <id>] [--project <id>] [--scope <scope>] [--harness <name>] [--role <role>] [--token-budget N] [--as-of <iso>] [--format json|md]",
   "  memory eval [--harnesses doubao-acp,doubao-cdp]",
   "  perspective [--scope all_tasks|task|change] [--target <id>] [--format json|md] [--limit N]",
   "  interaction list [--change <id>] [--narrative <id>] [--status open]",
@@ -439,6 +439,7 @@ async function cmdMemory(flags, positional) {
         scope: flags["all-scopes"] ? null : (flags.scope ?? null),
         kind: flags.kind ?? null,
         status: flags.status === "all" ? null : (flags.status ?? "active"),
+        asOf: flags["as-of"] ?? flags.asOf ?? null,
         limit: Number(flags.limit ?? 200),
       });
       out({ ok: true, schema: "harness-layer-cli/1", entries });
@@ -738,6 +739,7 @@ async function cmdMemory(flags, positional) {
           role: flags.role ?? null,
           tokenBudget: Number(flags["token-budget"] ?? flags.tokenBudget ?? 1800) || 1800,
           narratives,
+          asOf: flags["as-of"] ?? flags.asOf ?? null,
         });
         return { ok: true, schema: "harness-layer-cli/1", pack };
       });

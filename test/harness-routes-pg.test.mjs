@@ -205,3 +205,71 @@ test("HTTP /api/harness/*: auth, tenant guard, overview, memory contract, capabi
     await store.close();
   }
 });
+test("HTTP /api/harness/memory bitemporal as-of: history is marked 已失效, default recall returns current only", { skip }, async () => {
+  const stamp = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
+  const tenantId = `hrb${stamp}`;
+  const projectId = "finddata";
+  const scope = "task:bitemporal-api";
+  const store = createHarnessLayerStore({ env: process.env, now: () => T0 });
+  let server = null;
+  try {
+    const base = {
+      tenantId, projectId, scope, kind: "decision", subject: "release-window",
+      evidenceRefs: ["test/harness-routes-pg.test.mjs"], source: { harness: "doubao-acp", role: "architect" },
+    };
+    const first = await store.writeMemoryCandidate({ ...base, title: "发布窗口周三", body: "初版结论：周三发布。" }, { nowMs: T0 });
+    const second = await store.writeMemoryCandidate({ ...base, title: "发布窗口周四", body: "更正：周四发布。" }, { nowMs: T0 + 5000 });
+    assert.equal(first.receipt.status, "accepted");
+    assert.equal(second.receipt.status, "accepted");
+
+    const app = await startApp({ tenantId });
+    server = app.server;
+    const headers = { "content-type": "application/json", "x-test-user": "harness-test@local", "x-test-tenant": tenantId };
+    const qs = `projectId=${projectId}&scope=${encodeURIComponent(scope)}`;
+
+    // No as-of: only the current (post-supersede) version, no stale history.
+    const current = await (await fetch(`${app.base}/api/harness/memory/context-pack?${qs}&harness=doubao-acp`, { headers })).json();
+    assert.equal(current.pack.asOf, null);
+    assert.deepEqual(current.pack.citations.map((c) => c.entryId), [second.entry.entryId]);
+    assert.equal(current.pack.citations[0].stale, false);
+
+    // as-of between T1 and T2: old version returned and annotated 已失效.
+    const hist = await (await fetch(`${app.base}/api/harness/memory/context-pack?${qs}&asOf=${T0 + 1000}`, { headers })).json();
+    assert.equal(hist.pack.asOf, T0 + 1000);
+    assert.deepEqual(hist.pack.citations.map((c) => c.entryId), [first.entry.entryId]);
+    assert.equal(hist.pack.citations[0].validity, "superseded");
+    assert.equal(hist.pack.citations[0].stale, true);
+    assert.equal(hist.pack.citations[0].supersededBy, second.entry.entryId);
+    assert.match(hist.pack.sections[0].staleNote, /已失效/);
+    const md = await (await fetch(`${app.base}/api/harness/memory/context-pack?${qs}&asOf=${T0 + 1000}&format=markdown`, { headers })).text();
+    assert.match(md, /已失效/);
+    assert.match(md, /发布窗口周三/);
+    assert.doesNotMatch(md, /发布窗口周四/);
+
+    // Entries endpoint mirrors the same bitemporal semantics.
+    const histEntries = await (await fetch(`${app.base}/api/harness/memory/entries?${qs}&asOf=${T0 + 1000}`, { headers })).json();
+    assert.deepEqual(histEntries.entries.map((e) => e.entryId), [first.entry.entryId]);
+    assert.equal(histEntries.entries[0].stale, true);
+    assert.equal(histEntries.entries[0].supersededBy, second.entry.entryId);
+    const currentEntries = await (await fetch(`${app.base}/api/harness/memory/entries?${qs}`, { headers })).json();
+    assert.deepEqual(currentEntries.entries.map((e) => e.entryId), [second.entry.entryId]);
+
+    const atNow = await (await fetch(`${app.base}/api/harness/memory/context-pack?${qs}&asOf=${T0 + 9000}`, { headers })).json();
+    assert.deepEqual(atNow.pack.citations.map((c) => c.entryId), [second.entry.entryId]);
+
+    const bad = await fetch(`${app.base}/api/harness/memory/context-pack?${qs}&asOf=not-a-time`, { headers });
+    assert.equal(bad.status, 400);
+    assert.equal((await bad.json()).error, "MEMORY_AS_OF_INVALID");
+  } finally {
+    if (server) await new Promise((resolve) => server.close(resolve));
+    try {
+      const { Pool } = await import("pg");
+      const pool = new Pool({ connectionString: pgUrl });
+      for (const table of ["harness_memory_candidates", "harness_memory_receipts", "harness_memory_entries"]) {
+        await pool.query(`DELETE FROM ${table} WHERE tenant_id = $1`, [tenantId]);
+      }
+      await pool.end();
+    } catch { /* best-effort */ }
+    await store.close();
+  }
+});

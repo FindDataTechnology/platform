@@ -94,10 +94,38 @@ test("PG harness layer: capability ledger, supersede+receipt writeback, hygiene/
     assert.deepEqual(w2.entry.supersedes, [w1.entry.entryId]);
     const oldEntry = await store.getMemoryEntry(w1.entry.entryId);
     assert.equal(oldEntry.status, "superseded");
+    // Bitemporal: superseding at T0+2000 closes the old fact's valid window and
+    // records when it stopped being true, distinct from when it was recorded.
+    assert.equal(oldEntry.recordedAt, T0);
+    assert.equal(oldEntry.validFrom, T0);
+    assert.equal(oldEntry.validTo, T0 + 2000);
+    assert.equal(oldEntry.supersededAt, T0 + 2000);
+    assert.equal(w2.entry.recordedAt, T0 + 2000);
+    assert.equal(w2.entry.validFrom, T0 + 2000);
     const active = await store.listMemoryEntries({ tenantId, projectId, scope: "task:o12", status: "active", limit: 100 });
     assert.equal(active.length, 1);
     assert.equal(active[0].entryId, w2.entry.entryId);
     assert.equal(active[0].source.harness, "doubao-cdp");
+
+    // A1/A2 on real PG rows: as-of T0+1000 returns the old version marked
+    // 已失效 (superseded by w2); no as-of or as-of after T2 returns only the new one.
+    const historyPack = await store.memoryContextPack({ tenantId, projectId, scope: "task:o12", harness: "doubao-acp", role: "architect", asOf: T0 + 1000 });
+    assert.equal(historyPack.asOf, T0 + 1000);
+    assert.deepEqual(historyPack.citations.map((c) => c.entryId), [w1.entry.entryId]);
+    assert.equal(historyPack.citations[0].validity, "superseded");
+    assert.equal(historyPack.citations[0].stale, true);
+    assert.equal(historyPack.citations[0].supersededBy, w2.entry.entryId);
+    assert.equal(historyPack.citations[0].supersededAt, T0 + 2000);
+    assert.equal(historyPack.citations[0].validTo, T0 + 2000);
+    assert.match(historyPack.sections[0].staleNote, /已失效/);
+    const futurePack = await store.memoryContextPack({ tenantId, projectId, scope: "task:o12", harness: "doubao-acp", role: "architect", asOf: T0 + 5000 });
+    assert.deepEqual(futurePack.citations.map((c) => c.entryId), [w2.entry.entryId]);
+    const asOfEntries = await store.listMemoryEntries({ tenantId, projectId, scope: "task:o12", asOf: T0 + 1000, limit: 100 });
+    assert.deepEqual(asOfEntries.map((e) => e.entryId), [w1.entry.entryId]);
+    assert.equal(asOfEntries[0].stale, true);
+    assert.equal(asOfEntries[0].supersededBy, w2.entry.entryId);
+    const currentAsOfEntries = await store.listMemoryEntries({ tenantId, projectId, scope: "task:o12", asOf: T0 + 5000, limit: 100 });
+    assert.deepEqual(currentAsOfEntries.map((e) => e.entryId), [w2.entry.entryId]);
 
     // 4. Reject path never creates an entry and still yields a receipt.
     const rej = await store.writeMemoryCandidate({
