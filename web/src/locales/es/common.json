@@ -4713,6 +4713,21 @@
       "tzPlaceholder": "Zona horaria, p. ej. Asia/Shanghai (vacío = local)",
       "promptPlaceholder": "Plantilla del turno (p. ej. patrulla y resumen del día)"
     },
+    "cadenceView": {
+      "nextTrigger": "Próximo disparo: {{time}}",
+      "noNextTrigger": "Próximo disparo: sin programación",
+      "lastRound": "Último turno: {{outcome}}",
+      "failing": "{{count}} fallos consecutivos: {{reason}}",
+      "failingNoReason": "{{count}} fallos consecutivos",
+      "outcome": {
+        "success": "correcto",
+        "failed": "fallido",
+        "running": "en curso",
+        "interrupted": "interrumpido",
+        "skipped": "omitido",
+        "none": "sin turnos"
+      }
+    },
     "status": {
       "on_duty": "Normal",
       "paused": "En pausa",
@@ -6400,6 +6415,7 @@
       "colState": "Estado",
       "colModel": "Modelo por defecto",
       "colMembers": "Puestos",
+      "colCadence": "Ritmo",
       "colDecisions": "Esperando",
       "colActions": "Acciones",
       "batchPause": "Pausar seleccionados",

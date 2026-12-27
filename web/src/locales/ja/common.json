@@ -4713,6 +4713,21 @@
       "tzPlaceholder": "タイムゾーン（例 Asia/Shanghai、空欄=ローカル）",
       "promptPlaceholder": "ターンのプロンプトテンプレート（例：巡回して今日の数字を集計）"
     },
+    "cadenceView": {
+      "nextTrigger": "次回実行：{{time}}",
+      "noNextTrigger": "次回実行：予定なし",
+      "lastRound": "直近のターン：{{outcome}}",
+      "failing": "{{count}} 回連続失敗：{{reason}}",
+      "failingNoReason": "{{count}} 回連続失敗",
+      "outcome": {
+        "success": "成功",
+        "failed": "失敗",
+        "running": "実行中",
+        "interrupted": "中断",
+        "skipped": "今回未実行",
+        "none": "未実行"
+      }
+    },
     "status": {
       "on_duty": "正常",
       "paused": "停止中",
@@ -6400,6 +6415,7 @@
       "colState": "状態",
       "colModel": "既定モデル",
       "colMembers": "ポスト",
+      "colCadence": "実行ペース",
       "colDecisions": "判定待ち",
       "colActions": "操作",
       "batchPause": "一時停止",
