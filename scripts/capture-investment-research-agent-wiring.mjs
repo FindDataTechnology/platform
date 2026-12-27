@@ -23,10 +23,17 @@ import { fileURLToPath } from "node:url";
 import { buildWorkMcpPlan, resolveMcpInvocationKey } from "../facet/cli/work-mcp.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const RECEIPT_PATH = path.join(
-  ROOT,
-  "openspec/changes/investment-research-agent-wiring-evidence/receipts/agent-direct-alerts-list-series-2026-12-27.json",
-);
+const RECEIPT_REL = "receipts/agent-direct-alerts-list-series-2026-12-27.json";
+const ACTIVE_RECEIPT_PATH = path.join(ROOT, "openspec/changes/investment-research-agent-wiring-evidence", RECEIPT_REL);
+const RECEIPT_PATH = (() => {
+  if (fs.existsSync(ACTIVE_RECEIPT_PATH)) return ACTIVE_RECEIPT_PATH;
+  try {
+    const dir = fs.readdirSync(path.join(ROOT, "openspec/changes/archive"))
+      .find((n) => n.endsWith("-investment-research-agent-wiring-evidence"));
+    if (dir) return path.join(ROOT, "openspec/changes/archive", dir, RECEIPT_REL);
+  } catch { /* archive dir not present yet */ }
+  return ACTIVE_RECEIPT_PATH;
+})();
 
 const CAPABILITY_SET = {
   schema: "capability-set/1",

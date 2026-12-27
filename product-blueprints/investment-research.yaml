@@ -27,7 +27,7 @@
 # 已核回执（带日期真实调用回执）：
 #   - workspace 演示链路：demo.expected（domains.json:1330-1335，source=fd-daas-mcp · alerts_list_series，
 #     as_of=2026-11-30）+ channel_evidence.workspace（:1355-1360，verified_at=2026-11-30，310 个系列）。
-#   - agent 直连 MCP（2026-12-27）：openspec/changes/investment-research-agent-wiring-evidence/receipts/
+#   - agent 直连 MCP（2026-12-27）：openspec/changes/archive/2026-12-28-investment-research-agent-wiring-evidence/receipts/
 #     agent-direct-alerts-list-series-2026-12-27.json（两次连续 alerts_list_series：386 个系列，
 #     observations 320 个，latest_date 逐系列不回退）。
 #   只有以这些回执可判的场景标 ready；其余全部 draft。
