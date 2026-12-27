@@ -220,3 +220,22 @@ test("handoff with an expired heartbeat falls back to waiting, and claiming assi
   const msgs = store.listMessages("t1").messages;
   assert.equal(msgs.at(-1).meta.code, "handoff_claimed");
 });
+
+test("complete history: listAllMessages returns every message past the 500-row page cap", () => {
+  const { store } = freshStore();
+  for (let i = 1; i <= 520; i += 1) {
+    store.appendMessage({ taskId: "long", kind: i % 2 === 0 ? "human" : "ai", body: `m${i}`, now: 1_800_000_000_000 + i });
+  }
+  // The cursor page is capped at 500 — a long conversation would lose its tail.
+  assert.equal(store.listMessages("long", { after: 0, limit: 999 }).messages.length, 500);
+  const all = store.listAllMessages("long");
+  assert.equal(all.ok, true);
+  assert.equal(all.truncated, false);
+  assert.equal(all.messages.length, 520);
+  assert.deepEqual([all.messages[0].body, all.messages.at(-1).body], ["m1", "m520"]);
+  // Safety bound is honest rather than silently dropping rows.
+  const bounded = store.listAllMessages("long", { max: 10 });
+  assert.equal(bounded.messages.length, 10);
+  assert.equal(bounded.truncated, true);
+  assert.equal(bounded.messages[0].body, "m1");
+});

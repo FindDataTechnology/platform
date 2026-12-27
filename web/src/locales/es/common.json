@@ -2560,7 +2560,7 @@
       "threadClose": "Cerrar conversación",
       "threadSend": "Enviar",
       "threadHandoff": "Hablar con un humano",
-      "threadHandoffWaiting": "No hay agentes en línea: se registró el ticket asíncrono #{{id}}. Un agente verá toda la conversación al conectarse.",
+      "threadHandoffWaiting": "No hay agentes en línea: se registró el ticket asíncrono {{id}}. Un agente verá toda la conversación al conectarse.",
       "threadHandoffAssigned": "Transferido al agente {{agent}} con todo el historial de la conversación.",
       "inboxHandoffWaiting": "Esperando agente",
       "inboxHandoffAssigned": "Atendido por humano",

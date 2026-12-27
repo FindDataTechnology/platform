@@ -13,7 +13,8 @@
 // service-desk conversation — all agent/customer messages stay in one place, so
 // an online human agent opens the same thread and reads the complete history.
 // With no agent online the customer gets a truthful waiting/async-ticket notice
-// instead of a fake human owner (owner stays AI; ticket visible in the inbox).
+// instead of a fake human owner (owner is left unassigned, never human; ticket
+// visible in the inbox).
 //
 // POSTURE follows the sibling tide faces exactly (tide-task-routes.js): reads
 // mount in both postures (anonymous → 401); writes answer 403
@@ -116,7 +117,8 @@ export function registerTaskThreadRoutes(app, {
     if (!taskId) return fail(res, 400, "taskId_required", "需要 taskId");
     const after = Number(req.query?.after ?? 0) || 0;
     const limit = Number(req.query?.limit ?? 200) || 200;
-    const page = store.listMessages(taskId, { after, limit });
+    const wantAll = req.query?.all === "1" || req.query?.all === "true";
+    const page = wantAll ? store.listAllMessages(taskId) : store.listMessages(taskId, { after, limit });
     if (!page.ok) return fail(res, 400, page.code, page.code);
     res.json({
       ok: true,
@@ -124,6 +126,7 @@ export function registerTaskThreadRoutes(app, {
       state: store.readState(taskId),
       handoff: store.getHandoff(taskId),
       messages: page.messages,
+      ...(wantAll ? { truncated: page.truncated === true } : {}),
       turnRunning: gate.isRunning(taskId),
       sampledAt: Date.now(),
     });
@@ -153,15 +156,20 @@ export function registerTaskThreadRoutes(app, {
       clientMsgId: req.body?.clientMsgId ?? null,
     });
     if (!appended.ok) return fail(res, 400, appended.code, appended.code);
-    // A live handoff keeps its owner: a waiting ticket must stay AI-owned (no
-    // fake human take-over) and an assigned thread belongs to the human agent.
+    // A live handoff keeps its owner: a waiting ticket must not be flipped to a
+    // fake human owner by a customer follow-up, and an assigned thread belongs
+    // to the human agent. Speaking in an ai-owned thread is the implicit
+    // take-over (zhiyu room semantics); likewise an agent (any writer other
+    // than the customer who requested the waiting ticket) speaking in it takes
+    // the ticket over instead of leaving it unassigned while a human replies.
     const activeHandoff = (h) => (h && (h.status === "waiting" || h.status === "assigned") ? h : null);
     const beforeHandoff = activeHandoff(store.getHandoff(taskId));
-    // Speaking is the implicit take-over (zhiyu room semantics): a human who
-    // talks in an ai-owned thread now owns it until they release.
     if (!beforeHandoff) {
       const state = store.readState(taskId);
-      if (state.ownerKind !== "human") store.setOwner(taskId, { ownerKind: "human", ownerRef: who });
+      if (state.ownerKind !== "human") store.setOwner(taskId, { ownerKind: "human", ownerRef: who, now: now() });
+    } else if (beforeHandoff.status === "waiting" && beforeHandoff.requestedBy && who !== beforeHandoff.requestedBy) {
+      store.setOwner(taskId, { ownerKind: "human", ownerRef: who, now: now() });
+      store.resolveHandoff(taskId, { agentRef: who, now: now() });
     }
 
     if (!wantReply) {
@@ -196,6 +204,29 @@ export function registerTaskThreadRoutes(app, {
         const task = typeof getTask === "function" ? await getTask(taskId) : null;
         const events = typeof listEvents === "function" ? await listEvents(taskId) : [];
         const r = await run({ task, events, text, runHostedTurn });
+        const settledHandoff = activeHandoff(store.getHandoff(taskId));
+        if (settledHandoff) {
+          // The customer asked for a human while this AI turn was still
+          // running: do not append the AI answer after the handoff notice.
+          // The human continues from the thread history; the AI must not talk
+          // over the handoff / make a waiting ticket look AI-answered.
+          store.appendMessage({
+            taskId,
+            kind: "system",
+            author: "tide",
+            body:
+              settledHandoff.status === "waiting"
+                ? "已转人工等待客服，本次 AI 回合结果不再插入对话。"
+                : "已转人工，本次 AI 回合结果不再插入对话。",
+            meta: {
+              code: "turn_suppressed_handoff",
+              handoffStatus: settledHandoff.status,
+              turnOk: r.ok === true,
+              ...(r.ok ? {} : { turnCode: r.code ?? null }),
+            },
+          });
+          return;
+        }
         if (r.ok && String(r.text ?? "").trim()) {
           store.appendMessage({ taskId, kind: "ai", author: r.meta?.harness ?? "ai", body: r.text, meta: r.meta ?? null });
         } else if (r.ok) {
