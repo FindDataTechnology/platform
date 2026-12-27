@@ -1,0 +1,65 @@
+{
+  "schema": "agent-device-device-layer-receipt/1",
+  "story": "us-mcd-agent-device-layer",
+  "scenario": "A2",
+  "captured_at": "2026-12-27T23:08:26.159Z",
+  "host": {
+    "label": "macos-local(chengs-mac)",
+    "platform": "darwin",
+    "arch": "arm64",
+    "release": "25.5.0",
+    "transport": "local",
+    "daemon_host": null,
+    "tunnel": null,
+    "proxy_base_url": null
+  },
+  "agent_device": {
+    "bin": "agent-device",
+    "version": "0.22.17",
+    "session": "ad-mcd-a2-web-20261228"
+  },
+  "request": {
+    "platform": "web",
+    "target": "https://example.com",
+    "device": "No Such Device 12345",
+    "session": "ad-mcd-a2-web-20261228"
+  },
+  "open": {
+    "argv": [
+      "agent-device",
+      "open",
+      "https://example.com",
+      "--platform",
+      "web",
+      "--device",
+      "No Such Device 12345",
+      "--session",
+      "ad-mcd-a2-web-20261228",
+      "--json"
+    ],
+    "exit_code": 1,
+    "duration_ms": 256,
+    "ok": false,
+    "error": {
+      "code": "DEVICE_NOT_FOUND",
+      "message": "No device named No Such Device 12345",
+      "details": {
+        "dispatched": "no"
+      }
+    },
+    "names_device": true,
+    "dispatched": "no",
+    "raw_excerpt": null
+  },
+  "cleanup": {
+    "checked_immediately_after_close": true,
+    "wait_ms": 0,
+    "session": "ad-mcd-a2-web-20261228",
+    "sessions_after": [],
+    "session_listed_after": false,
+    "disconnect": null,
+    "connection_connected_after": false,
+    "residual_lease": false
+  },
+  "ok": true
+}

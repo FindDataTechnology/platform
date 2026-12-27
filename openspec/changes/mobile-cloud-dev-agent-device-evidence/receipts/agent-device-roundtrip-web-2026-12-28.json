@@ -1,0 +1,178 @@
+{
+  "schema": "agent-device-device-layer-receipt/1",
+  "story": "us-mcd-agent-device-layer",
+  "scenario": "A1",
+  "captured_at": "2026-12-27T23:08:14.084Z",
+  "host": {
+    "label": "macos-local(chengs-mac)",
+    "platform": "darwin",
+    "arch": "arm64",
+    "release": "25.5.0",
+    "transport": "local",
+    "daemon_host": null,
+    "tunnel": null,
+    "proxy_base_url": null
+  },
+  "agent_device": {
+    "bin": "agent-device",
+    "version": "0.22.17",
+    "session": "ad-mcd-a1-web-20261228b"
+  },
+  "request": {
+    "platform": "web",
+    "target": "https://example.com",
+    "device": null,
+    "press": "role=link",
+    "session": "ad-mcd-a1-web-20261228b"
+  },
+  "ok": true,
+  "doctor": {
+    "exit_code": 0,
+    "status": "pass",
+    "summary": "No blockers found.",
+    "checks": [
+      {
+        "id": "agent-device",
+        "status": "pass",
+        "summary": "agent-device 0.22.17 using /Users/chengsishi/.agent-device"
+      },
+      {
+        "id": "device",
+        "status": "pass",
+        "summary": "1 web device available; 1 booted."
+      },
+      {
+        "id": "web-agent-browser-processes",
+        "status": "pass",
+        "summary": "No live agent-device-owned Chrome processes detected."
+      },
+      {
+        "id": "session",
+        "status": "info",
+        "summary": "No active session. Doctor will use device inventory only."
+      }
+    ]
+  },
+  "steps": [
+    {
+      "step": "open",
+      "argv": [
+        "agent-device",
+        "open",
+        "https://example.com",
+        "--platform",
+        "web",
+        "--session",
+        "ad-mcd-a1-web-20261228b",
+        "--json"
+      ],
+      "exit_code": 0,
+      "ok": true,
+      "duration_ms": 6104,
+      "summary": {
+        "device": "Agent Browser Chrome",
+        "platform": "web",
+        "initial_snapshot_nodes": 1
+      }
+    },
+    {
+      "step": "snapshot",
+      "argv": [
+        "agent-device",
+        "snapshot",
+        "-i",
+        "--platform",
+        "web",
+        "--session",
+        "ad-mcd-a1-web-20261228b",
+        "--json"
+      ],
+      "exit_code": 0,
+      "ok": true,
+      "duration_ms": 725,
+      "summary": {
+        "nodes": 1,
+        "truncated": false
+      }
+    },
+    {
+      "step": "press",
+      "argv": [
+        "agent-device",
+        "press",
+        "role=link",
+        "--settle",
+        "--platform",
+        "web",
+        "--session",
+        "ad-mcd-a1-web-20261228b",
+        "--json"
+      ],
+      "exit_code": 0,
+      "ok": true,
+      "duration_ms": 2029,
+      "summary": {
+        "target": "role=link",
+        "message": "Tapped role=link (640, 693)",
+        "settled": true
+      }
+    },
+    {
+      "step": "screenshot",
+      "argv": [
+        "agent-device",
+        "screenshot",
+        "/Users/chengsishi/.facet/sprint/sprint-20261228-050725/workbenches/pkt-059/openspec/changes/mobile-cloud-dev-agent-device-evidence/receipts/agent-device-roundtrip-web-2026-12-28.png",
+        "--platform",
+        "web",
+        "--session",
+        "ad-mcd-a1-web-20261228b",
+        "--json"
+      ],
+      "exit_code": 0,
+      "ok": true,
+      "duration_ms": 612,
+      "summary": {
+        "path": "/Users/chengsishi/.facet/sprint/sprint-20261228-050725/workbenches/pkt-059/openspec/changes/mobile-cloud-dev-agent-device-evidence/receipts/agent-device-roundtrip-web-2026-12-28.png",
+        "width": 1280,
+        "height": 577
+      }
+    },
+    {
+      "step": "close",
+      "argv": [
+        "agent-device",
+        "close",
+        "--platform",
+        "web",
+        "--session",
+        "ad-mcd-a1-web-20261228b",
+        "--json"
+      ],
+      "exit_code": 0,
+      "ok": true,
+      "duration_ms": 955,
+      "summary": {
+        "message": "Closed: ad-mcd-a1-web-20261228b"
+      }
+    }
+  ],
+  "screenshot": {
+    "file": "openspec/changes/mobile-cloud-dev-agent-device-evidence/receipts/agent-device-roundtrip-web-2026-12-28.png",
+    "bytes": 65709,
+    "sha256": "2d0e2f83a5e947e9602a4910424cefb855ddedf4b83816feebb2f3dd1994f0bc",
+    "png": true,
+    "width": 1280,
+    "height": 577
+  },
+  "cleanup": {
+    "checked_immediately_after_close": true,
+    "wait_ms": 0,
+    "session": "ad-mcd-a1-web-20261228b",
+    "sessions_after": [],
+    "session_listed_after": false,
+    "disconnect": null,
+    "connection_connected_after": false,
+    "residual_lease": false
+  }
+}
