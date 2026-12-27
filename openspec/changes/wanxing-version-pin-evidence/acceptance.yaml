@@ -1,0 +1,14 @@
+# wanxing us-wx-version-pin 故事场景证据声明（story-evidence-binding 格式）。
+# 两条场景都以 scripts/wanxing-version-pin-probe.mjs 真跑 fd-wanxing
+# Runtime Plane（真实 observer 应用 + SQLite 账本 + 两个回环上游 HTTP），不做静态锚。
+scenarios:
+  - story: us-wx-version-pin
+    scenario: acc-wx-vp-1
+    kind: command-succeeds
+    target: node scripts/test-wanxing-runtime-stories.mjs --story us-wx-version-pin --scenario acc-wx-vp-1
+    expect: "pass"
+  - story: us-wx-version-pin
+    scenario: acc-wx-vp-2
+    kind: command-succeeds
+    target: node scripts/test-wanxing-runtime-stories.mjs --story us-wx-version-pin --scenario acc-wx-vp-2
+    expect: "pass"
