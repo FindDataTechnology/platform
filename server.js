@@ -824,8 +824,10 @@ registerSecuritiesLimitOrderRoutes(ctx);
 // 批次列表逐条带 asset_id/file_path/生成时点与可用性标注；存储侧清理标「产物不可取回」，
 // 下载返回 410 ASSET_UNAVAILABLE；可取回条目按 file_path 原字节重下载。
 registerVideoCreationAssetRoutes(ctx);
-// 剧创生成任务提交/轮询/取回（product-blueprints/video-creation.yaml us-jc-job-submit-poll）：
-// POST /api/v1/pipeline/generate 受理时计费一次；轮询/取产物只读不烧额度；完成后按 asset 取回。
+// 剧创生成任务提交/轮询/取回（product-blueprints/video-creation.yaml us-jc-job-submit-poll /
+// us-jc-quota-honest）：POST /api/v1/pipeline/generate 未登录 401 LOGIN_REQUIRED、车道不可用/
+// 额度不足 422（missing=login/lane/quota，不建任务不写流水）；受理时计费一次；
+// 轮询/取产物只读不烧额度；完成后按 asset 取回。
 registerVideoCreationPipelineRoutes(ctx);
 // The relay must register BEFORE the bots routes: POST /api/bots/relay/send
 // would otherwise match POST /api/bots/:id/send with id = "relay", and the
