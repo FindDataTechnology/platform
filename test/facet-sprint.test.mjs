@@ -1,0 +1,184 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { sprintMain } from "../facet/cli/sprint-commands.mjs";
+import { selectSprintCandidates, runSessionWithQuotaContinue, parseSprintResult } from "../lib/facet-sprint.js";
+
+const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../facet/cli/facet.js");
+
+function runCli(argv, deps = {}) {
+  const out = [];
+  const errs = [];
+  return sprintMain(argv, {
+    ...deps,
+    log: (line) => out.push(line),
+    logError: (line) => errs.push(line),
+  }).then((code) => ({
+    code,
+    out: out.length ? JSON.parse(out[out.length - 1]) : null,
+    err: errs.length ? JSON.parse(errs[errs.length - 1]) : null,
+  }));
+}
+
+function git(cwd, args) {
+  const r = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8" });
+  if (r.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${r.stderr}`);
+  return r.stdout.trim();
+}
+
+function makeRepo() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-repo-"));
+  git(dir, ["init", "-q"]);
+  git(dir, ["config", "user.email", "test@example.com"]);
+  git(dir, ["config", "user.name", "Test"]);
+  fs.mkdirSync(path.join(dir, "product-blueprints"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "README.md"), "hello\n");
+  fs.writeFileSync(path.join(dir, "product-blueprints", "alpha.yaml"), `schema: product-blueprint/v1
+version: 1
+title: Alpha
+user_stories:
+  - id: us-alpha-one
+    title: Alpha one story
+    as_a: tester
+    i_want: alpha works
+    so_that: we know
+    status: ready
+    acceptance:
+      - id: A1
+        given: a repo
+        when: alpha runs
+        then: it passes
+  - id: us-alpha-two
+    title: Alpha two story
+    as_a: tester
+    i_want: alpha two works
+    so_that: we know
+    status: ready
+    acceptance:
+      - id: A1
+        given: a repo
+        when: alpha two runs
+        then: it passes
+`);
+  fs.writeFileSync(path.join(dir, "product-blueprints", "beta.yaml"), `schema: product-blueprint/v1
+version: 1
+title: Beta
+user_stories:
+  - id: us-beta-one
+    title: Beta one story
+    as_a: tester
+    i_want: beta works
+    so_that: we know
+    status: ready
+    acceptance:
+      - id: A1
+        given: a repo
+        when: beta runs
+        then: it passes
+`);
+  git(dir, ["add", "."]);
+  git(dir, ["commit", "-qm", "init"]);
+  return dir;
+}
+
+test("selectSprintCandidates round-robins across blueprints", () => {
+  const c = (id, bp) => ({ id, metadata: { blueprint: bp } });
+  const picked = selectSprintCandidates([c("a1", "a"), c("a2", "a"), c("b1", "b"), c("c1", "c")], 3);
+  assert.deepEqual(picked.map((x) => x.id), ["a1", "b1", "c1"]);
+});
+
+test("parseSprintResult extracts DONE/BLOCKED marker", () => {
+  assert.equal(parseSprintResult("did it\nSPRINT_RESULT: DONE").marker, "DONE");
+  assert.equal(parseSprintResult("cannot\nSPRINT_RESULT: BLOCKED reason").marker, "BLOCKED");
+  assert.equal(parseSprintResult("no marker").marker, null);
+});
+
+test("runSessionWithQuotaContinue resumes same session with 继续", async () => {
+  const prompts = [];
+  let calls = 0;
+  const out = await runSessionWithQuotaContinue({
+    prompt: "do the work",
+    config: { max: 2, delayMs: 0 },
+    sleep: async () => {},
+    turn: async (text, { resume }) => {
+      prompts.push({ text, resume });
+      calls += 1;
+      if (calls === 1) return { ok: true, result: { ok: true, text: "本月额度已用完，请下个月再试", sessionId: "sid-1" } };
+      return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE done", sessionId: "sid-1" } };
+    },
+  });
+  assert.equal(out.quotaContinues, 1);
+  assert.equal(out.quotaExhausted, false);
+  assert.deepEqual(prompts, [
+    { text: "do the work", resume: null },
+    { text: "继续", resume: "sid-1" },
+  ]);
+});
+
+test("facet sprint plan -> run (2 parallel mock sessions) -> integrate end-to-end", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-store-"));
+  try {
+    let r = await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "2", "--id", "cli-sprint", "--dir", store]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.ok, true);
+    assert.equal(r.out.stats.total, 2);
+    assert.equal(r.out.packets.length, 2);
+    assert.notEqual(r.out.packets[0].blueprint, r.out.packets[1].blueprint, "spread packets across blueprints");
+
+    r = await runCli(["show", "--id", "cli-sprint", "--dir", store]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    const alpha = r.out.packets.find((p) => p.blueprint === "alpha");
+    assert.ok(alpha, JSON.stringify(r.out.packets));
+    assert.match(alpha.objective, /作为 tester/);
+    assert.equal(alpha.acceptance.length, 1);
+
+    const sessionsSeen = new Set();
+    r = await runCli(["run", "--id", "cli-sprint", "--dir", store, "--capacity", "2", "--harness", "doubao-acp", "--timeout-ms", "5000"], {
+      runChatTurn: async ({ packet, prompt, resume }) => {
+        assert.match(prompt, /SPRINT_RESULT/);
+        if (resume) sessionsSeen.add(resume);
+        fs.writeFileSync(path.join(packet.worktree, `${packet.id}.txt`), `work for ${packet.id}\n`);
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nimplemented " + packet.id, sessionId: "sid-" + packet.id } };
+      },
+      sleep: async () => {},
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.ran, 2, JSON.stringify(r));
+    assert.equal(r.out.stats.byStatus.awaiting_integration, 2, JSON.stringify(r.out));
+
+    r = await runCli(["status", "--id", "cli-sprint", "--dir", store]);
+    assert.equal(r.out.stats.byStatus.awaiting_integration, 2);
+    for (const p of r.out.packets) {
+      assert.ok(p.sessionId?.startsWith("sid-pkt-"));
+      assert.ok(p.commitSha);
+      assert.ok(p.changedFiles >= 1);
+      git(repo, ["show-ref", "--verify", "refs/heads/" + p.branch]);
+    }
+
+    r = await runCli(["integrate", "--id", "cli-sprint", "--dir", store, "--verify-command", "node -e \"process.exit(0)\""]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.integrated, 2, JSON.stringify(r));
+    assert.equal(r.out.stats.byStatus.integrated, 2, JSON.stringify(r.out));
+    const branch = r.out.branch;
+    const files = git(repo, ["ls-tree", "-r", "--name-only", branch]).split(/\r?\n/);
+    assert.ok(files.includes("pkt-001.txt"));
+    assert.ok(files.includes("pkt-002.txt"));
+
+    r = await runCli(["list", "--dir", store]);
+    assert.equal(r.out.count, 1);
+
+    // CLI dispatch through the top-level facet entry too
+    const top = spawnSync(process.execPath, [CLI, "sprint", "status", "--id", "cli-sprint", "--dir", store], { encoding: "utf8" });
+    assert.equal(top.status, 0, top.stderr);
+    const parsed = JSON.parse(top.stdout.trim().split(/\r?\n/).pop());
+    assert.equal(parsed.stats.byStatus.integrated, 2);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});

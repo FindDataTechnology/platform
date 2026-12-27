@@ -1248,6 +1248,49 @@ export const COMMANDS = [
     ],
   },
   {
+    name: "sprint",
+    summary: "Fast Sprint 快速迭代模式（facet-sprint/1）：从实时蓝图/OpenSpec 缺口拆工作包，每包独立 worktree + 持久 ACP 会话并发执行，串行集成",
+    usage: "  facet sprint <plan|list|show|run|status|integrate> [options]",
+    usageLines: [
+      "  facet sprint <plan|list|show|run|status|integrate> [options]",
+      "                          # 实时盘点→拆包→多会话并发→验收合并；输出单行 JSON",
+    ],
+    flags: [
+      { flag: "--repo <dir>", desc: "目标仓库（plan 扫描蓝图/读取基线）" },
+      { flag: "--limit <n>", desc: "plan 生成的工作包数量（1..200，默认=capacity）" },
+      { flag: "--capacity <n>", desc: "run 并发会话数（1..18，默认 18）" },
+      { flag: "--blueprint <name>", desc: "plan 只扫描指定蓝图" },
+      { flag: "--domain <name>", desc: "plan 只扫描指定领域" },
+      { flag: "--include-changes", desc: "plan 同时纳入活跃 openspec 目录缺口" },
+      { flag: "--id <sprintId>", desc: "指定/读取 sprint id" },
+      { flag: "--dir <dir>", desc: "sprint 记录与 worktree 根目录（默认 ~/.facet/sprint）" },
+      { flag: "--only <ids>", desc: "run/integrate 只处理指定包（逗号分隔）" },
+      { flag: "--harness <name>", desc: "run 使用的 ACP harness（默认 doubao-acp）" },
+      { flag: "--timeout-ms <n>", desc: "单会话/验收超时（毫秒）" },
+      { flag: "--verify-command <cmd>", desc: "integrate 合并后执行的验收命令；失败回滚该包合并" },
+      { flag: "--dry-run", desc: "plan/run 只输出计划，不落盘/不发会话" },
+      { flag: "--json", desc: "结构化输出（默认也为单行 JSON）" },
+    ],
+    subcommands: [
+      { name: "plan", summary: "实时扫描蓝图/OpenSpec 缺口，生成 facet-sprint/1 工作包与 sprint 记录" },
+      { name: "list", summary: "列出本地 sprint 记录" },
+      { name: "show", summary: "查看 sprint 全部工作包" },
+      { name: "run", summary: "为工作包创建独立 worktree，并发启动持久 ACP 会话（额度提示自动同会话续跑）" },
+      { name: "status", summary: "查看工作包状态、会话、分支、提交与阻塞" },
+      { name: "integrate", summary: "串行合并已完成分支到 sprint/<id>/integration，并运行验收命令" },
+    ],
+    exitCodes: {"0":"成功","1":"执行失败（结构化错误 JSON 落 stderr）","2":"未知子命令 / 参数缺失"},
+    examples: [
+      "facet sprint plan --repo . --limit 18 --capacity 18",
+      "facet sprint run --id <sprintId> --harness doubao-acp --capacity 18",
+      "facet sprint status --id <sprintId>",
+      "facet sprint integrate --id <sprintId> --verify-command 'node --test test/foo.test.mjs'",
+    ],
+    details: [
+      "工作包来自 lib/goal-loop-scanner.js 的实时扫描（蓝图故事 + 活跃 openspec 缺口），不读历史 changes 台账。每个包一个独立 git worktree 与持久 ACP 会话；合并只发生在 sprint/<id>/integration 串行集成工作树中，不直接改主分支。",
+    ],
+  },
+  {
     name: "artifact",
     summary: "产出物账本（work-artifact/1）：登记/评审/发布/归档人可读成果（架构图、规范、报告、证据包、交互页），版本绑定评审，发布需当前版本通过",
     usage: "  facet artifact <register|list|show|review|publish|archive|stats> [options]",
@@ -9510,6 +9553,13 @@ if (isMain) {
       const { planMain } = await import("./plan-commands.mjs");
       const code = await planMain(rawArgs.slice(1));
       process.exit(code);
+    }
+    // `facet sprint <plan|list|show|run|status|integrate>` — Fast Sprint
+    // （facet-sprint/1）：实时缺口 → 独立工作包 → 每包一个 worktree + ACP 会话。
+    if (rawArgs[0] === "sprint") {
+      const { sprintMain } = await import("./sprint-commands.mjs");
+      const code = await sprintMain(rawArgs.slice(1));
+      await exitAfterFlush(code);
     }
     // `facet artifact <register|list|show|review|publish|archive|stats>` —
     // 人侧产出物账本（work-artifact/1）。早期拦截，不进 parseArgs。

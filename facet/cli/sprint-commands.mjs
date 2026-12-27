@@ -1,0 +1,579 @@
+// facet sprint CLI: plan / list / show / run / status / integrate (facet-sprint/1)
+//
+// Fast iteration mode: live gap scanner -> independent packets -> one worktree
+// + one persistent doubao-acp session per packet -> serial integration branch.
+
+import fs from "node:fs";
+import path from "node:path";
+import { spawn, spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { scanRepoGaps } from "../../lib/goal-loop-scanner.js";
+import { facetHarnessName } from "../../lib/harness-alias.js";
+import * as runWorktree from "../../lib/run-worktree.js";
+import { quotaContinueConfig } from "../../scripts/lib/quota-continue.mjs";
+import {
+  buildSprintPlan,
+  buildPacketPrompt,
+  parseSprintResult,
+  runSessionWithQuotaContinue,
+  loadBlueprintIndex,
+  saveSprintRecord,
+  readSprintRecord,
+  readSprintFile,
+  listSprintRecords,
+  sprintStoreDir,
+  sprintIntegrationBranch,
+  summarizeSprintPackets,
+  refreshSprintStats,
+} from "../../lib/facet-sprint.js";
+
+const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "force", "no-blueprints", "no-changes"]);
+const NOISE_PATHS = new Set([".facet-chat-session.json", ".facet-acp-sessions.json"]);
+
+const USAGE = [
+  "facet sprint plan --repo . [--limit 18] [--capacity 18] [--blueprint name] [--domain d] [--include-changes] [--id id] [--dir dir] [--out sprint.json]",
+  "facet sprint list [--dir dir]",
+  "facet sprint show --id sprintId [--dir dir]",
+  "facet sprint run --id sprintId [--capacity 1..18] [--harness doubao-acp] [--only pkt-001,pkt-002] [--timeout-ms 1800000] [--dir dir]",
+  "facet sprint status --id sprintId [--dir dir]",
+  "facet sprint integrate --id sprintId [--verify-command '...'] [--only pkt-001,pkt-002] [--dir dir]",
+];
+
+function parseSprintArgs(argv) {
+  const flags = {};
+  const positional = [];
+  for (let i = 0; i < argv.length; i += 1) {
+    const token = argv[i];
+    if (typeof token !== "string") continue;
+    if (token === "--") { positional.push(...argv.slice(i + 1)); break; }
+    if (token.startsWith("--")) {
+      const eq = token.indexOf("=");
+      const name = eq >= 0 ? token.slice(2, eq) : token.slice(2);
+      if (BOOLEAN_FLAGS.has(name)) {
+        flags[name] = eq >= 0 ? token.slice(eq + 1) !== "false" : true;
+        continue;
+      }
+      let value;
+      if (eq >= 0) value = token.slice(eq + 1);
+      else if (i + 1 < argv.length) { value = argv[i + 1]; i += 1; }
+      else throw Object.assign(new Error("missing value for --" + name), { code: "USAGE" });
+      flags[name] = value;
+    } else positional.push(token);
+  }
+  return { flags, positional };
+}
+
+function intFlag(raw, name, { min, max, fallback }) {
+  if (raw === undefined) return fallback;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < min || n > max) {
+    throw Object.assign(new Error(`--${name} must be integer in ${min}..${max}`), { code: "USAGE" });
+  }
+  return n;
+}
+
+function formatError(err) {
+  const base = { ok: false, error: { code: err?.code ?? "SPRINT_ERROR", message: err?.message ?? String(err) } };
+  if (err?.details) base.error.details = err.details;
+  return base;
+}
+
+function outputJson(value, log) { log(JSON.stringify(value)); }
+
+function tryGit(cwd, args, { timeout = 15000 } = {}) {
+  try {
+    const out = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", timeout });
+    if (out.status !== 0) return null;
+    return String(out.stdout ?? "").trim() || null;
+  } catch { return null; }
+}
+
+function tryGitWithError(cwd, args, { timeout = 60000 } = {}) {
+  const out = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", timeout, maxBuffer: 8 * 1024 * 1024 });
+  return {
+    ok: out.status === 0,
+    stdout: String(out.stdout ?? "").trim(),
+    stderr: String(out.stderr ?? "").trim(),
+    status: out.status,
+  };
+}
+
+function gitIsAncestor(cwd, ancestor, descendant) {
+  const out = spawnSync("git", ["-C", cwd, "merge-base", "--is-ancestor", ancestor, descendant], { encoding: "utf8", timeout: 15000 });
+  return out.status === 0;
+}
+
+function loadRecordOrThrow(flags) {
+  let record = null;
+  if (flags.file) record = readSprintFile(flags.file);
+  else {
+    const id = String(flags.id ?? "").trim();
+    if (!id) throw Object.assign(new Error("missing --id sprintId (or --file sprint.json)"), { code: "USAGE" });
+    record = readSprintRecord(id, { dir: flags.dir ?? null });
+    if (!record) throw Object.assign(new Error("sprint not found: " + id), { code: "SPRINT_NOT_FOUND" });
+  }
+  if (flags.dir) record.worktreeRoot = record.worktreeRoot || path.join(path.resolve(flags.dir), record.sprintId);
+  return record;
+}
+
+function storeOpts(flags) { return { dir: flags.dir ? path.resolve(flags.dir) : null }; }
+
+function packetRows(packets = []) {
+  return packets.map((p) => ({
+    id: p.id,
+    title: p.title,
+    status: p.status,
+    blueprint: p.blueprint,
+    attempts: p.attempts ?? 0,
+    sessionId: p.sessionId ?? null,
+    branch: p.branch ?? null,
+    commitSha: p.commitSha ?? null,
+    changedFiles: Array.isArray(p.changedFiles) ? p.changedFiles.length : 0,
+    resultMarker: p.resultMarker ?? null,
+    lastError: p.lastError ?? null,
+  }));
+}
+
+function runPlan({ flags }) {
+  const repo = path.resolve(flags.repo ?? process.cwd());
+  const baseSha = flags.base ?? tryGit(repo, ["rev-parse", "HEAD"]);
+  if (!baseSha) {
+    throw Object.assign(new Error("cannot resolve base commit in " + repo + "; pass --base"), { code: "SPRINT_PLAN_ARGS_INVALID" });
+  }
+  const capacity = intFlag(flags.capacity, "capacity", { min: 1, max: 18, fallback: 18 });
+  const limit = intFlag(flags.limit, "limit", { min: 1, max: 200, fallback: capacity });
+  const scan = scanRepoGaps({
+    repoRoot: repo,
+    blueprint: flags.blueprint ?? null,
+    domain: flags.domain ?? null,
+    scanBlueprints: !flags["no-blueprints"],
+    scanChanges: Boolean(flags["include-changes"]) && !flags["no-changes"],
+    limit: 200,
+  });
+  const blueprintIndex = loadBlueprintIndex(repo);
+  const sprintId = String(flags.id ?? "").trim() || `sprint-${Date.now()}`;
+  const dir = flags.dir ? path.resolve(flags.dir) : sprintStoreDir();
+  const worktreeRoot = path.join(dir, sprintId);
+  const sprint = buildSprintPlan({
+    repoRoot: repo,
+    candidates: scan.candidates,
+    blueprintIndex,
+    limit,
+    capacity,
+    sprintId,
+    baseSha,
+    scanStats: scan.stats,
+    filters: scan.filters,
+    worktreeRoot,
+  });
+  let recordPath = null;
+  if (!flags["dry-run"]) {
+    recordPath = saveSprintRecord(sprint, storeOpts(flags));
+    if (flags.out) fs.writeFileSync(path.resolve(flags.out), JSON.stringify(sprint, null, 2) + "\n", "utf8");
+  }
+  return {
+    ok: true,
+    sprintId,
+    dryRun: Boolean(flags["dry-run"]),
+    saved: Boolean(recordPath),
+    ...(recordPath ? { path: recordPath } : {}),
+    repoRoot: repo,
+    baseSha,
+    stats: sprint.stats,
+    scan: scan.stats,
+    packets: sprint.packets.map((p) => ({ id: p.id, title: p.title, candidateId: p.candidateId, blueprint: p.blueprint, status: p.status })),
+  };
+}
+
+function runList({ flags }) {
+  const records = listSprintRecords(storeOpts(flags));
+  return {
+    ok: true,
+    count: records.length,
+    sprints: records.map((r) => ({
+      sprintId: r.sprintId,
+      status: r.status,
+      createdAt: r.createdAt,
+      updatedAt: r.updatedAt,
+      baseSha: r.baseSha,
+      stats: summarizeSprintPackets(r.packets),
+    })),
+  };
+}
+
+function runShow({ flags }) {
+  const record = loadRecordOrThrow(flags);
+  return {
+    ok: true,
+    sprintId: record.sprintId,
+    status: record.status,
+    repoRoot: record.repoRoot,
+    baseSha: record.baseSha,
+    capacity: record.capacity,
+    stats: summarizeSprintPackets(record.packets),
+    scanStats: record.scanStats,
+    worktreeRoot: record.worktreeRoot,
+    integration: record.integration ?? null,
+    packets: record.packets,
+  };
+}
+
+function readSessionFile(worktree) {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(path.join(worktree, ".facet-chat-session.json"), "utf8"));
+    return typeof parsed?.sessionId === "string" && parsed.sessionId.trim() ? parsed.sessionId.trim() : null;
+  } catch { return null; }
+}
+
+function spawnFacetTurn({ facetScript, args, cwd, timeoutMs, env = process.env }) {
+  return new Promise((resolve) => {
+    let stdout = "";
+    let stderr = "";
+    let timedOut = false;
+    const child = spawn(process.execPath, [facetScript, ...args], { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try { child.kill("SIGTERM"); } catch { /* ignore */ }
+      setTimeout(() => { try { child.kill("SIGKILL"); } catch { /* ignore */ } }, 5000).unref?.();
+    }, timeoutMs);
+    timer.unref?.();
+    child.stdout.on("data", (d) => { stdout += d.toString(); if (stdout.length > 32 * 1024 * 1024) stdout = stdout.slice(-16 * 1024 * 1024); });
+    child.stderr.on("data", (d) => { stderr += d.toString(); if (stderr.length > 32 * 1024 * 1024) stderr = stderr.slice(-16 * 1024 * 1024); });
+    child.on("error", (err) => {
+      clearTimeout(timer);
+      resolve({ ok: false, result: null, stdout, stderr: stderr + "\n" + (err?.message ?? err), timedOut: false, exitCode: null });
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      let result = null;
+      const lines = stdout.trim().split(/\r?\n/).filter(Boolean);
+      for (let i = lines.length - 1; i >= 0; i -= 1) {
+        try {
+          const parsed = JSON.parse(lines[i]);
+          if (parsed && typeof parsed === "object") { result = parsed; break; }
+        } catch { /* not JSON line */ }
+      }
+      const ok = code === 0 && Boolean(result) && result.ok !== false;
+      resolve({ ok, result, stdout, stderr, timedOut, exitCode: code });
+    });
+  });
+}
+
+async function defaultTurn({ sprint, packet, harness, timeoutMs, prompt, resume, facetScript = null }) {
+  const script = facetScript || path.join(path.dirname(fileURLToPath(import.meta.url)), "facet.js");
+  const args = ["chat", "--harness", harness, "--json", "--work", packet.worktree];
+  if (resume) args.push("--resume", resume);
+  args.push("--prompt", prompt);
+  const out = await spawnFacetTurn({ facetScript: script, args, cwd: sprint.repoRoot, timeoutMs });
+  if (!out.result && out.ok) {
+    const sid = readSessionFile(packet.worktree);
+    if (sid) out.result = { ok: true, sessionId: sid, text: out.stdout.slice(-1200) };
+  }
+  if (!out.result && out.ok) out.result = { ok: false, text: out.stdout.slice(-600) };
+  return out;
+}
+
+function dirtyEntries(worktree) {
+  const raw = tryGit(worktree, ["status", "--porcelain"]);
+  if (!raw) return [];
+  return raw.split(/\r?\n/).filter(Boolean).map((line) => line.slice(3).trim()).filter((f) => f && !NOISE_PATHS.has(f));
+}
+
+function commitPacketWorktree({ sprint, packet }) {
+  const wt = packet.worktree;
+  const baseSha = sprint.baseSha;
+  const dirty = dirtyEntries(wt);
+  if (dirty.length) {
+    const add = tryGitWithError(wt, ["add", "-A", "--", ".", ":(exclude).facet-chat-session.json", ":(exclude).facet-acp-sessions.json", ":(exclude)knowledge"]);
+    if (!add.ok) return { ok: false, error: add.stderr || "git add failed" };
+    const staged = tryGit(wt, ["diff", "--cached", "--name-only"]);
+    if (staged) {
+      const msg = `sprint(${sprint.sprintId}): ${packet.id} ${String(packet.title ?? "").slice(0, 80)}`;
+      const commit = tryGitWithError(wt, ["-c", "user.name=Tide Sprint", "-c", "user.email=tide-sprint@local", "commit", "-m", msg]);
+      if (!commit.ok) return { ok: false, error: commit.stderr || "git commit failed" };
+    }
+  }
+  const head = tryGit(wt, ["rev-parse", "HEAD"]);
+  if (!head || head === baseSha) {
+    return { ok: true, changed: false, commitSha: null, changedFiles: [] };
+  }
+  const branchCheckout = tryGitWithError(wt, ["checkout", "-q", "-B", packet.branch]);
+  if (!branchCheckout.ok) return { ok: false, error: branchCheckout.stderr || "git checkout -B failed" };
+  const changedFiles = (tryGit(wt, ["diff", "--name-only", `${baseSha}..HEAD`]) || "").split(/\r?\n/).filter(Boolean);
+  return { ok: true, changed: changedFiles.length > 0, commitSha: head, changedFiles };
+}
+
+async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, persist, facetScript }) {
+  packet.status = "running";
+  packet.attempts = (packet.attempts ?? 0) + 1;
+  packet.startedAt = Date.now();
+  packet.finishedAt = null;
+  packet.lastError = null;
+  packet.resultMarker = null;
+  refreshSprintStats(sprint);
+  persist();
+
+  try {
+    const root = sprint.worktreeRoot || path.join(sprintStoreDir(deps.env ?? process.env), sprint.sprintId);
+    packet.worktree = packet.worktree || path.join(root, "workbenches", packet.id);
+    if (!fs.existsSync(packet.worktree)) {
+      await runWorktree.create({ base: sprint.repoRoot, run: packet.id, dataRoot: root, backend: "worktree", baseRef: sprint.baseSha });
+    }
+    const prompt = buildPacketPrompt(packet, { sprint });
+    const turn = deps.runChatTurn
+      ? async (text, { resume }) => deps.runChatTurn({ sprint, packet, harness, timeoutMs, prompt: text, resume })
+      : async (text, { resume }) => defaultTurn({ sprint, packet, harness, timeoutMs, prompt: text, resume, facetScript });
+    const session = await runSessionWithQuotaContinue({
+      turn,
+      prompt,
+      sessionId: packet.sessionId,
+      config,
+      sleep: deps.sleep,
+      log: deps.log ?? (() => {}),
+    });
+    packet.sessionId = session.sessionId || packet.sessionId || readSessionFile(packet.worktree);
+    if (session.quotaExhausted) {
+      packet.status = "interrupted";
+      packet.lastError = `quota still exhausted after ${session.quotaContinues} continue(s): ${session.quotaNotice ?? "quota notice"}`;
+      packet.finishedAt = Date.now();
+      refreshSprintStats(sprint);
+      persist();
+      return packet;
+    }
+    if (session.timedOut) {
+      packet.status = "interrupted";
+      packet.lastError = `session timed out after ${timeoutMs}ms`;
+      packet.finishedAt = Date.now();
+      refreshSprintStats(sprint);
+      persist();
+      return packet;
+    }
+    if (!session.ok || !session.result) {
+      packet.status = "failed";
+      packet.lastError = String(session.stderr || session.stdout || "facet chat failed").slice(-800);
+      packet.finishedAt = Date.now();
+      refreshSprintStats(sprint);
+      persist();
+      return packet;
+    }
+    const parsed = parseSprintResult(session.result.text ?? session.result.output ?? "");
+    packet.resultMarker = parsed.marker;
+    packet.summary = parsed.summary;
+    const commit = commitPacketWorktree({ sprint, packet });
+    if (!commit.ok) {
+      packet.status = "failed";
+      packet.lastError = "commit failed: " + commit.error;
+    } else if (commit.changed) {
+      packet.commitSha = commit.commitSha;
+      packet.changedFiles = commit.changedFiles;
+      packet.status = parsed.marker === "BLOCKED" ? "blocked" : "awaiting_integration";
+    } else if (parsed.marker === "BLOCKED") {
+      packet.status = "blocked";
+    } else {
+      packet.status = "no_changes";
+      packet.lastError = packet.lastError || "session finished without changing files";
+    }
+  } catch (err) {
+    packet.status = "failed";
+    packet.lastError = String(err?.message ?? err);
+  }
+  packet.finishedAt = Date.now();
+  refreshSprintStats(sprint);
+  persist();
+  return packet;
+}
+
+async function runRun({ flags, deps = {} }) {
+  const sprint = loadRecordOrThrow(flags);
+  const dir = flags.dir ? path.resolve(flags.dir) : null;
+  const persist = () => saveSprintRecord(sprint, { dir: dir ?? (sprint._recordDir ?? null) });
+  if (!sprint.worktreeRoot) sprint.worktreeRoot = path.join(dir ?? sprintStoreDir(deps.env ?? process.env), sprint.sprintId);
+  const capacity = intFlag(flags.capacity, "capacity", { min: 1, max: 18, fallback: sprint.capacity ?? 18 });
+  const harnessRequested = String(flags.harness ?? "doubao-acp").trim();
+  const harness = facetHarnessName(harnessRequested);
+  const timeoutMs = intFlag(flags["timeout-ms"], "timeout-ms", { min: 1000, max: 7200000, fallback: 1800000 });
+  const config = quotaContinueConfig(deps.env ?? process.env);
+  const only = flags.only ? new Set(String(flags.only).split(",").map((s) => s.trim()).filter(Boolean)) : null;
+  const retryStatuses = new Set(["queued", "interrupted", "blocked", "needs_attention", "no_changes", "failed"]);
+  const defaultStatuses = new Set(["queued", "interrupted"]);
+  const packets = sprint.packets.filter((p) => {
+    if (only && !only.has(p.id)) return false;
+    if (p.status === "integrated" || p.status === "awaiting_integration" || p.status === "merge_conflict" || p.status === "verify_failed") return false;
+    if (flags.force || only) return retryStatuses.has(p.status);
+    return defaultStatuses.has(p.status);
+  });
+  if (flags["dry-run"]) {
+    return {
+      ok: true,
+      dryRun: true,
+      sprintId: sprint.sprintId,
+      harnessRequested,
+      harness,
+      capacity,
+      wouldRun: packets.map((p) => ({ id: p.id, title: p.title, status: p.status, worktree: p.worktree || path.join(sprint.worktreeRoot, "workbenches", p.id) })),
+    };
+  }
+  if (!packets.length) {
+    return { ok: true, sprintId: sprint.sprintId, ran: 0, skipped: true, reason: "no runnable packets", stats: summarizeSprintPackets(sprint.packets) };
+  }
+  sprint.status = "running";
+  refreshSprintStats(sprint);
+  persist();
+  const queue = packets.slice();
+  const results = [];
+  const facetScript = deps.facetScript || null;
+  const worker = async () => {
+    for (;;) {
+      const packet = queue.shift();
+      if (!packet) return;
+      const done = await runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, persist, facetScript });
+      results.push({ id: done.id, status: done.status, sessionId: done.sessionId, branch: done.branch, commitSha: done.commitSha, changedFiles: done.changedFiles?.length ?? 0, error: done.lastError ?? null });
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(capacity, queue.length) }, () => worker()));
+  refreshSprintStats(sprint);
+  const by = sprint.stats.byStatus;
+  sprint.status = (by.queued || by.running || by.interrupted || by.failed || by.blocked || by.no_changes || by.awaiting_integration) ? "awaiting_integration" : "planned";
+  persist();
+  return {
+    ok: true,
+    sprintId: sprint.sprintId,
+    capacity,
+    harnessRequested,
+    harness,
+    ran: results.length,
+    stats: sprint.stats,
+    results,
+  };
+}
+
+function runStatus({ flags }) {
+  const record = loadRecordOrThrow(flags);
+  return {
+    ok: true,
+    sprintId: record.sprintId,
+    status: record.status,
+    stats: summarizeSprintPackets(record.packets),
+    integration: record.integration ?? null,
+    packets: packetRows(record.packets),
+  };
+}
+
+async function runIntegrate({ flags }) {
+  const sprint = loadRecordOrThrow(flags);
+  const dir = flags.dir ? path.resolve(flags.dir) : null;
+  const persist = () => saveSprintRecord(sprint, { dir: dir ?? null });
+  if (!sprint.worktreeRoot) sprint.worktreeRoot = path.join(dir ?? sprintStoreDir(process.env), sprint.sprintId);
+  const integrationBranch = flags.branch ? String(flags.branch) : sprintIntegrationBranch(sprint.sprintId);
+  const integrationWt = path.join(sprint.worktreeRoot, "workbenches", "integration");
+  const existingBranchSha = tryGit(sprint.repoRoot, ["rev-parse", "--verify", `refs/heads/${integrationBranch}`]);
+  if (!fs.existsSync(integrationWt)) {
+    await runWorktree.create({ base: sprint.repoRoot, run: "integration", dataRoot: sprint.worktreeRoot, backend: "worktree", baseRef: existingBranchSha || sprint.baseSha });
+  }
+  if (!tryGit(integrationWt, ["rev-parse", "--abbrev-ref", "HEAD"]) || tryGit(integrationWt, ["rev-parse", "--abbrev-ref", "HEAD"]) === "HEAD") {
+    const co = tryGitWithError(integrationWt, ["checkout", "-q", "-B", integrationBranch]);
+    if (!co.ok) throw Object.assign(new Error("cannot checkout integration branch: " + co.stderr), { code: "SPRINT_INTEGRATE_FAILED" });
+  }
+  const only = flags.only ? new Set(String(flags.only).split(",").map((s) => s.trim()).filter(Boolean)) : null;
+  const verifyCommand = flags["verify-command"] ?? sprint.integration?.verifyCommand ?? null;
+  const timeoutMs = intFlag(flags["timeout-ms"], "timeout-ms", { min: 1000, max: 3600000, fallback: 600000 });
+  const targets = sprint.packets.filter((p) => {
+    if (only && !only.has(p.id)) return false;
+    return ["awaiting_integration", "merge_conflict", "verify_failed"].includes(p.status) && p.branch && p.commitSha;
+  });
+  const results = [];
+  for (const packet of targets) {
+    const preMerge = tryGit(integrationWt, ["rev-parse", "HEAD"]);
+    const already = gitIsAncestor(integrationWt, packet.branch, "HEAD");
+    if (already) {
+      packet.status = "integrated";
+      packet.lastError = null;
+      results.push({ id: packet.id, status: packet.status, note: "already merged" });
+      persist();
+      continue;
+    }
+    const merge = tryGitWithError(integrationWt, ["merge", "--no-ff", "--no-edit", packet.branch]);
+    if (!merge.ok) {
+      tryGit(integrationWt, ["merge", "--abort"]);
+      packet.status = "merge_conflict";
+      packet.lastError = String(merge.stderr || merge.stdout || "merge failed").slice(-800);
+      results.push({ id: packet.id, status: packet.status, error: packet.lastError });
+      persist();
+      continue;
+    }
+    let failure = null;
+    const whitespace = tryGitWithError(integrationWt, ["diff", "--check", `${preMerge}..HEAD`]);
+    if (!whitespace.ok) failure = "git diff --check failed: " + String(whitespace.stderr || whitespace.stdout).slice(-500);
+    if (!failure && verifyCommand) {
+      const v = spawnSync("/bin/sh", ["-c", verifyCommand], { cwd: integrationWt, encoding: "utf8", timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 });
+      if (v.status !== 0) {
+        failure = `verify command failed (exit ${v.status}): ` + String((v.stderr || "") + "\n" + (v.stdout || "")).trim().slice(-800);
+      }
+    }
+    if (failure) {
+      if (preMerge) tryGit(integrationWt, ["reset", "--hard", preMerge]);
+      packet.status = "verify_failed";
+      packet.lastError = failure;
+      results.push({ id: packet.id, status: packet.status, error: failure });
+      persist();
+      continue;
+    }
+    packet.status = "integrated";
+    packet.lastError = null;
+    packet.integratedAt = Date.now();
+    results.push({ id: packet.id, status: packet.status, head: tryGit(integrationWt, ["rev-parse", "HEAD"]) });
+    persist();
+  }
+  const head = tryGit(integrationWt, ["rev-parse", "HEAD"]);
+  sprint.integration = {
+    branch: integrationBranch,
+    worktree: integrationWt,
+    verifyCommand,
+    head,
+    updatedAt: Date.now(),
+    results: [...(sprint.integration?.results ?? []), ...results],
+  };
+  refreshSprintStats(sprint);
+  const open = sprint.packets.filter((p) => ["queued", "running", "interrupted", "failed", "blocked", "no_changes", "awaiting_integration"].includes(p.status));
+  sprint.status = open.length ? "partially_integrated" : "integrated";
+  persist();
+  return {
+    ok: true,
+    sprintId: sprint.sprintId,
+    branch: integrationBranch,
+    worktree: integrationWt,
+    head,
+    integrated: results.filter((r) => r.status === "integrated").length,
+    results,
+    stats: summarizeSprintPackets(sprint.packets),
+  };
+}
+
+export async function sprintMain(argv = [], deps = {}) {
+  const log = deps.log ?? ((line) => console.log(line));
+  const logError = deps.logError ?? ((line) => console.error(line));
+  try {
+    const { flags, positional } = parseSprintArgs(argv);
+    const cmd = String(positional[0] ?? (flags.help ? "help" : "")).trim();
+    if (!cmd || cmd === "help" || flags.help) {
+      outputJson({ ok: true, usage: USAGE }, log);
+      return 0;
+    }
+    if (positional.length > 1) throw Object.assign(new Error("unexpected positional arguments for sprint " + cmd), { code: "USAGE" });
+    let result;
+    if (cmd === "plan") result = runPlan({ flags });
+    else if (cmd === "list") result = runList({ flags });
+    else if (cmd === "show") result = runShow({ flags });
+    else if (cmd === "status") result = runStatus({ flags });
+    else if (cmd === "run") result = await runRun({ flags, deps });
+    else if (cmd === "integrate") result = await runIntegrate({ flags });
+    else throw Object.assign(new Error("unknown sprint subcommand: " + cmd), { code: "USAGE" });
+    outputJson(result, log);
+    return result.ok === false ? 1 : 0;
+  } catch (err) {
+    logError(JSON.stringify(formatError(err)));
+    return err?.code === "USAGE" ? 2 : 1;
+  }
+}
+
+export default { sprintMain };
