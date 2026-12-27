@@ -1,0 +1,13 @@
+# ai-native-language 故事场景证据声明（story-evidence-binding 格式）。
+# 判据对象是 research/ai-native-language 的构造级 diff 与等价性评审原型。
+scenarios:
+  - story: us-ainl-human-ai-shared-surface
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-ai-native-language-stories.mjs --story us-ainl-human-ai-shared-surface --scenario A1
+    expect: "pass"
+  - story: us-ainl-human-ai-shared-surface
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-ai-native-language-stories.mjs --story us-ainl-human-ai-shared-surface --scenario A2
+    expect: "pass"

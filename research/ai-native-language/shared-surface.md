@@ -115,3 +115,6 @@ node research/ai-native-language/equivalence.mjs \
   `EQUIV_MODALITY_UNGROUNDED`，且「以上/以下」与 `bound_inclusive` 一致不误报。
 - 测试：`diff.test.mjs`（构造级 diff + 逐构造接受/拒绝 + 同面 round-trip）、
   `equivalence.test.mjs`（真实法条差异 + 裁定留痕 + 空报告判红）。
+- 场景证据探针：`scripts/test-ai-native-language-stories.mjs`（`change: ai-native-language-story-evidence`，
+  `--story us-ainl-human-ai-shared-surface --scenario A1|A2`：真实法条等价性评审 + 逐条裁定留痕 +
+  空报告判红；构造级 diff + 逐构造接受/拒绝 + 同一 `.ainl` 回读；均含 CLI 落盘回读）。
