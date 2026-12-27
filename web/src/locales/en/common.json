@@ -2560,7 +2560,7 @@
       "threadClose": "Close conversation",
       "threadSend": "Send",
       "threadHandoff": "Talk to a human",
-      "threadHandoffWaiting": "No agent online — async ticket #{{id}} registered. An agent will see the full conversation when online.",
+      "threadHandoffWaiting": "No agent online — async ticket {{id}} registered. An agent will see the full conversation when online.",
       "threadHandoffAssigned": "Handed off to human agent {{agent}} with the full conversation history.",
       "inboxHandoffWaiting": "Waiting for human",
       "inboxHandoffAssigned": "Human handling",

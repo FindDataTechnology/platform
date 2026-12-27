@@ -83,7 +83,7 @@ export function TaskThreadPanel({ taskId, onClose }: { taskId: string; onClose?:
   const load = useCallback(async () => {
     setErr(null);
     try {
-      const r = await fetch(`/api/tide/tasks/${encodeURIComponent(taskId)}/thread`, { cache: "no-store" });
+      const r = await fetch(`/api/tide/tasks/${encodeURIComponent(taskId)}/thread?all=1`, { cache: "no-store" });
       const body = (await r.json().catch(() => null)) as ThreadResponse | null;
       if (!body) {
         setErr(`HTTP ${r.status}`);
@@ -118,13 +118,15 @@ export function TaskThreadPanel({ taskId, onClose }: { taskId: string; onClose?:
     void load();
   }, [load]);
 
-  // Poll while a turn is in flight or a human handoff is waiting for an agent —
+  // Poll while a turn is in flight or a human handoff is active (waiting for
+  // an agent, or assigned and the customer is waiting for the agent's reply) —
   // an idle thread costs nothing.
+  const handoffLive = handoff?.status === "waiting" || handoff?.status === "assigned";
   useEffect(() => {
-    if (!turnRunning && handoff?.status !== "waiting") return;
+    if (!turnRunning && !handoffLive) return;
     const timer = setInterval(() => void load(), POLL_MS);
     return () => clearInterval(timer);
-  }, [turnRunning, handoff?.status, load]);
+  }, [turnRunning, handoffLive, load]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: "nearest" });
@@ -247,7 +249,7 @@ export function TaskThreadPanel({ taskId, onClose }: { taskId: string; onClose?:
 
       {handoff?.status === "waiting" ? (
         <p className="text-[11px] text-amber-600" data-testid="facet-task-thread-handoff-status">
-          {t("facetFleets.humanBoard.threadHandoffWaiting", { id: handoff.id })}
+          {t("facetFleets.humanBoard.threadHandoffWaiting", { id: handoff.ticketId ?? handoff.id })}
         </p>
       ) : handoff?.status === "assigned" ? (
         <p className="text-[11px] text-emerald-600" data-testid="facet-task-thread-handoff-status">
