@@ -67,6 +67,8 @@ import { registerDelegationRoutes } from "./server/routes/delegation.js";
 import { registerFleetArchitectRoutes } from "./server/fleet-architect.js";
 import { registerStewardRoutes } from "./server/routes/steward.js";
 import { registerHostedWorkspaceRoutes } from "./server/routes/hosted-workspace.js";
+import { registerWorkspaceInviteRoutes } from "./server/routes/workspace-invites.js";
+import { createWorkspaceInviteStore } from "./server/workspace-invite-store.js";
 import { attachDelegationAggregator } from "./server/delegation-aggregator.js";
 import { attachWorkerPool } from "./server/worker-slots.js";
 import { createRunWorkbenchHost } from "./server/run-workbench-host.js";
@@ -510,6 +512,16 @@ registerStewardRoutes(ctx);
 // return 501 when their env is unset, so an unconfigured deployment is
 // byte-identical to before this change.
 registerHostedWorkspaceRoutes(ctx);
+// 内部试用 workspace 邀请门（product-blueprints/yizuo.yaml us-yz-invite-gated-entry）：
+// 未获邀请 → 403 WORKSPACE_INVITE_REQUIRED + 邀请流程指针；未登录 → 401；
+// 已登录但无该 workspace 权限 → 403 且不返回 workspace 任何字段（不渲染半截工作台）。
+// workspace / 邀请 / 邀请申请 与 mp-bindings.json 同约定落在部署 data 目录。
+{
+  ctx.workspaceInviteStore = createWorkspaceInviteStore({
+    file: path.join(storeDir("data"), "workspace-invites.json"),
+  });
+  registerWorkspaceInviteRoutes(ctx);
+}
 // Team directory, cell side (add-agent-team-directory): the owner's publish /
 // patch / withdraw face plus `GET /api/teams/cards`, the payload the platform
 // gateway samples. Truth stays here in `team_cards`; the gateway holds no copy.
