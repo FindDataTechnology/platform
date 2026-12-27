@@ -113,6 +113,43 @@ export function createFleetDatabase({ file } = {}) {
   )`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_fleet_build_snapshots_fleet ON fleet_build_snapshots(fleet_id, revision)`);
 
+  // 团队交互轨迹（team-builder us-tb-interaction-trace-store）：关键对话与
+  // 智能体交互（消息 / 工具调用 / 结果 / 判定）的结构化留存。记录本体以
+  // JSON 存在 record 列（schema 固定），常用查询维度落列建索引；turn_id 唯一
+  // 约束保证同一回合重复结算不重复落行（多轮=同 session 多条）。
+  db.exec(`CREATE TABLE IF NOT EXISTS fleet_interaction_traces (
+    id TEXT PRIMARY KEY,
+    fleet_id TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    member_id TEXT,
+    role TEXT,
+    source TEXT,
+    verdict TEXT,
+    started_at INTEGER,
+    ended_at INTEGER,
+    created_at INTEGER NOT NULL,
+    turn_id TEXT UNIQUE,
+    record TEXT NOT NULL
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_fleet_interaction_traces_session ON fleet_interaction_traces(fleet_id, session_id, started_at)`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_fleet_interaction_traces_time ON fleet_interaction_traces(fleet_id, started_at, created_at)`);
+
+  // 交互轨迹导出审计：allowed / denied 都落一行（谁、什么过滤条件、结果）。
+  db.exec(`CREATE TABLE IF NOT EXISTS fleet_interaction_trace_exports (
+    id TEXT PRIMARY KEY,
+    fleet_id TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    actor TEXT,
+    actor_kind TEXT,
+    member_id TEXT,
+    status TEXT NOT NULL,
+    reason TEXT,
+    filters TEXT,
+    record_count INTEGER,
+    bytes INTEGER
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_fleet_interaction_trace_exports_fleet ON fleet_interaction_trace_exports(fleet_id, at)`);
+
   // Report lane (agent-fleet-report-lane): append-only status reports. One row
   // per report_status call (source=self) or per finished a2a turn (source=
   // derived — the execution summary). latest/timeline are query-time
@@ -1176,6 +1213,213 @@ export function createFleetDatabase({ file } = {}) {
       .prepare("SELECT * FROM fleet_build_snapshots WHERE fleet_id = ? ORDER BY revision ASC")
       .all(fleetId)
       .map(deserializeBuildSnapshot);
+  }
+
+  // ── 团队交互轨迹（team-builder us-tb-interaction-trace-store）──────────────
+
+  function deserializeInteractionTrace(row) {
+    let parsed = {};
+    try {
+      parsed = JSON.parse(row.record || "{}");
+    } catch {
+      parsed = {};
+    }
+    const timestamps = parsed.timestamps ?? {};
+    return {
+      ...parsed,
+      id: row.id,
+      fleetId: row.fleet_id,
+      session: parsed.session ?? row.session_id,
+      sessionId: parsed.sessionId ?? parsed.session ?? row.session_id,
+      member: parsed.member ?? row.member_id ?? null,
+      memberId: parsed.memberId ?? parsed.member ?? row.member_id ?? null,
+      role: parsed.role ?? row.role ?? null,
+      source: parsed.source ?? row.source ?? null,
+      verdict: parsed.verdict ?? row.verdict ?? null,
+      timestamps: {
+        startedAt: timestamps.startedAt ?? (row.started_at != null ? new Date(row.started_at).toISOString() : null),
+        endedAt: timestamps.endedAt ?? (row.ended_at != null ? new Date(row.ended_at).toISOString() : null),
+        createdAt: timestamps.createdAt ?? new Date(row.created_at).toISOString(),
+        startedAtMs: timestamps.startedAtMs ?? row.started_at ?? null,
+        endedAtMs: timestamps.endedAtMs ?? row.ended_at ?? null,
+        createdAtMs: timestamps.createdAtMs ?? row.created_at ?? null,
+      },
+    };
+  }
+
+  function appendInteractionTrace({ fleetId, record, turnId = null }) {
+    const now = Date.now();
+    const ts = record?.timestamps ?? {};
+    const startedAt = Number.isFinite(ts.startedAtMs) ? ts.startedAtMs : (Date.parse(ts.startedAt) || now);
+    const endedAt = Number.isFinite(ts.endedAtMs) ? ts.endedAtMs : (Date.parse(ts.endedAt) || startedAt);
+    const createdAt = Number.isFinite(ts.createdAtMs) ? ts.createdAtMs : (Date.parse(ts.createdAt) || now);
+    const resolvedTurnId = turnId ?? record?.turnId ?? null;
+    if (resolvedTurnId && typeof resolvedTurnId === "string") {
+      const existing = db.prepare("SELECT * FROM fleet_interaction_traces WHERE turn_id = ?").get(resolvedTurnId);
+      if (existing) return deserializeInteractionTrace(existing);
+    }
+    const id = typeof record?.id === "string" && record.id ? record.id : `itr_${now}_${Math.random().toString(36).slice(2, 8)}`;
+    const full = {
+      ...record,
+      id,
+      fleetId,
+      session: record?.session ?? record?.sessionId ?? null,
+      sessionId: record?.sessionId ?? record?.session ?? null,
+      member: record?.member ?? record?.memberId ?? null,
+      memberId: record?.memberId ?? record?.member ?? null,
+      turnId: resolvedTurnId,
+    };
+    db.prepare(
+      `INSERT INTO fleet_interaction_traces
+        (id, fleet_id, session_id, member_id, role, source, verdict, started_at, ended_at, created_at, turn_id, record)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      id,
+      fleetId,
+      full.session ?? "",
+      full.member ?? null,
+      full.role ?? null,
+      full.source ?? null,
+      full.verdict ?? null,
+      startedAt,
+      endedAt,
+      createdAt,
+      resolvedTurnId,
+      JSON.stringify(full),
+    );
+    return deserializeInteractionTrace(db.prepare("SELECT * FROM fleet_interaction_traces WHERE id = ?").get(id));
+  }
+
+  function getInteractionTrace(id, { fleetId = null } = {}) {
+    const row = fleetId
+      ? db.prepare("SELECT * FROM fleet_interaction_traces WHERE id = ? AND fleet_id = ?").get(id, fleetId)
+      : db.prepare("SELECT * FROM fleet_interaction_traces WHERE id = ?").get(id);
+    return row ? deserializeInteractionTrace(row) : null;
+  }
+
+  function listInteractionTraces({
+    fleetId,
+    sessionId = null,
+    memberId = null,
+    from = null,
+    to = null,
+    verdict = null,
+    source = null,
+    limit = 1000,
+    offset = 0,
+    retentionCutoffMs = null,
+  } = {}) {
+    const where = ["fleet_id = ?"];
+    const params = [fleetId];
+    if (sessionId) {
+      where.push("session_id = ?");
+      params.push(sessionId);
+    }
+    if (memberId) {
+      where.push("member_id = ?");
+      params.push(memberId);
+    }
+    if (from !== null && from !== undefined) {
+      where.push("started_at >= ?");
+      params.push(from);
+    }
+    if (to !== null && to !== undefined) {
+      where.push("started_at <= ?");
+      params.push(to);
+    }
+    if (verdict) {
+      where.push("verdict = ?");
+      params.push(verdict);
+    }
+    if (source) {
+      where.push("source = ?");
+      params.push(source);
+    }
+    if (retentionCutoffMs !== null && retentionCutoffMs !== undefined) {
+      where.push("COALESCE(ended_at, started_at, created_at) >= ?");
+      params.push(retentionCutoffMs);
+    }
+    const n = Math.max(1, Math.min(Number.isInteger(limit) ? limit : Number(limit) || 1000, 10000));
+    const off = Math.max(0, Number.isInteger(offset) ? offset : Number(offset) || 0);
+    return db
+      .prepare(
+        `SELECT * FROM fleet_interaction_traces
+         WHERE ${where.join(" AND ")}
+         ORDER BY started_at ASC, created_at ASC, id ASC
+         LIMIT ? OFFSET ?`,
+      )
+      .all(...params, n, off)
+      .map(deserializeInteractionTrace);
+  }
+
+  function appendInteractionTraceExportAudit({
+    id = null,
+    fleetId,
+    at = Date.now(),
+    actor = null,
+    actorKind = null,
+    memberId = null,
+    status = "denied",
+    reason = null,
+    filters = null,
+    recordCount = null,
+    bytes = null,
+  } = {}) {
+    const auditId = id ?? `itrexp_${at}_${Math.random().toString(36).slice(2, 8)}`;
+    db.prepare(
+      `INSERT INTO fleet_interaction_trace_exports
+        (id, fleet_id, at, actor, actor_kind, member_id, status, reason, filters, record_count, bytes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      auditId,
+      fleetId,
+      at,
+      actor,
+      actorKind,
+      memberId,
+      status,
+      reason,
+      filters ? JSON.stringify(filters) : null,
+      recordCount,
+      bytes,
+    );
+    return {
+      id: auditId,
+      fleetId,
+      at,
+      atIso: new Date(at).toISOString(),
+      actor,
+      actorKind,
+      memberId,
+      status,
+      reason,
+      filters: filters ?? null,
+      recordCount,
+      bytes,
+    };
+  }
+
+  function listInteractionTraceExportAudits(fleetId, { limit = 50 } = {}) {
+    const n = Math.max(1, Math.min(Number(limit) || 50, 500));
+    return db
+      .prepare(
+        "SELECT * FROM fleet_interaction_trace_exports WHERE fleet_id = ? ORDER BY at DESC, id DESC LIMIT ?",
+      )
+      .all(fleetId, n)
+      .map((row) => ({
+        id: row.id,
+        fleetId: row.fleet_id,
+        at: row.at,
+        atIso: new Date(row.at).toISOString(),
+        actor: row.actor ?? null,
+        actorKind: row.actor_kind ?? null,
+        memberId: row.member_id ?? null,
+        status: row.status,
+        reason: row.reason ?? null,
+        filters: row.filters ? JSON.parse(row.filters) : null,
+        recordCount: row.record_count ?? null,
+        bytes: row.bytes ?? null,
+      }));
   }
 
   // ── team RBAC decisions (team-builder us-tb-rbac-by-preference) ───────────
@@ -3478,6 +3722,11 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     appendBuildSnapshot,
     getBuildSnapshot,
     listBuildSnapshots,
+    appendInteractionTrace,
+    getInteractionTrace,
+    listInteractionTraces,
+    appendInteractionTraceExportAudit,
+    listInteractionTraceExportAudits,
     appendRbacDecision,
     listRbacDecisions,
     appendReport,
