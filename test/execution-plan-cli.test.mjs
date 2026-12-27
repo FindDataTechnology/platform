@@ -62,8 +62,7 @@ test("facet plan validate / dry-run / propose / list / show / apply / status wor
   const storeDir = path.join(tmp, "plans");
   const repo = path.join(tmp, "repo");
   fs.mkdirSync(repo, { recursive: true });
-  process.env.PLATFORM_DATA_DIR = tmp;
-  const goalFile = writeJson(path.join(tmp, "goal.json"), {
+    const goalFile = writeJson(path.join(tmp, "goal.json"), {
     goalId: "cli-goal",
     title: "CLI goal",
     objective: "Exercise facet plan CLI",
@@ -145,8 +144,7 @@ test("facet plan run proposes, saves and applies in one command", async () => {
   const storeDir = path.join(tmp, "plans");
   const repo = path.join(tmp, "repo");
   fs.mkdirSync(repo, { recursive: true });
-  process.env.PLATFORM_DATA_DIR = tmp;
-  const goalFile = writeJson(path.join(tmp, "goal.json"), {
+    const goalFile = writeJson(path.join(tmp, "goal.json"), {
     goalId: "cli-goal",
     title: "CLI goal",
     objective: "Exercise facet plan CLI",
@@ -213,8 +211,7 @@ test("facet plan run forwards --wave/--fleet/--capacity to apply and exports the
   const storeDir = path.join(tmp, "plans");
   const repo = path.join(tmp, "repo");
   fs.mkdirSync(repo, { recursive: true });
-  process.env.PLATFORM_DATA_DIR = tmp;
-  const goalFile = writeJson(path.join(tmp, "goal.json"), {
+    const goalFile = writeJson(path.join(tmp, "goal.json"), {
     goalId: "cli-goal",
     title: "CLI goal",
     objective: "Exercise facet plan CLI",
@@ -262,8 +259,7 @@ test("facet plan run rejects invalid --capacity before calling the planner", asy
   const storeDir = path.join(tmp, "plans");
   const repo = path.join(tmp, "repo");
   fs.mkdirSync(repo, { recursive: true });
-  process.env.PLATFORM_DATA_DIR = tmp;
-  const goalFile = writeJson(path.join(tmp, "goal.json"), {
+    const goalFile = writeJson(path.join(tmp, "goal.json"), {
     goalId: "cli-goal",
     title: "CLI goal",
     objective: "Exercise facet plan CLI",
@@ -302,8 +298,7 @@ test("facet plan run stops before apply when the planner fails", async () => {
   const storeDir = path.join(tmp, "plans");
   const repo = path.join(tmp, "repo");
   fs.mkdirSync(repo, { recursive: true });
-  process.env.PLATFORM_DATA_DIR = tmp;
-  const goalFile = writeJson(path.join(tmp, "goal.json"), {
+    const goalFile = writeJson(path.join(tmp, "goal.json"), {
     goalId: "cli-goal",
     title: "CLI goal",
     objective: "Exercise facet plan CLI",
@@ -406,16 +401,22 @@ test("facet plan run --dry-run returns the planner prompt without applying", asy
 
 test("facet plan run is dispatched through the top-level facet CLI", () => {
   const facetScript = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../facet/cli/facet.js");
-  const help = spawnSync(process.execPath, [facetScript, "plan", "help"], { encoding: "utf8", timeout: 30000 });
-  assert.equal(help.status, 0, help.stderr);
-  const usage = JSON.parse(help.stdout.trim());
-  assert.ok(usage.usage.some((line) => line.startsWith("facet plan run ")), help.stdout);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "facet-exec-plan-cli-top-"));
+  const env = { ...process.env, PLATFORM_DATA_DIR: tmp };
+  try {
+    const help = spawnSync(process.execPath, [facetScript, "plan", "help"], { encoding: "utf8", timeout: 30000, env });
+    assert.equal(help.status, 0, help.stderr);
+    const usage = JSON.parse(help.stdout.trim());
+    assert.ok(usage.usage.some((line) => line.startsWith("facet plan run ")), help.stdout);
 
-  const run = spawnSync(process.execPath, [facetScript, "plan", "run"], { encoding: "utf8", timeout: 30000 });
-  assert.equal(run.status, 2, run.stderr);
-  const err = JSON.parse(run.stderr.trim());
-  assert.equal(err.error.code, "USAGE");
-  assert.doesNotMatch(err.error.message, /unknown plan subcommand/);
+    const run = spawnSync(process.execPath, [facetScript, "plan", "run"], { encoding: "utf8", timeout: 30000, env });
+    assert.equal(run.status, 2, run.stderr);
+    const err = JSON.parse(run.stderr.trim());
+    assert.equal(err.error.code, "USAGE");
+    assert.doesNotMatch(err.error.message, /unknown plan subcommand/);
+  } finally {
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* best-effort */ }
+  }
 });
 
 test("facet plan usage errors return exit code 2", async () => {
