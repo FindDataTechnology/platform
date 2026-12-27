@@ -52,9 +52,19 @@ const boardSection = (html, channel) => {
 
 const LEDGER_CLI = path.join(ROOT, "scripts/commitment-ledger.mjs");
 const ATTEST_CLI = path.join(ROOT, "scripts/employer-attest.mjs");
+const RECRUITER_PATH_CLI = path.join(ROOT, "scripts/recruiter-path.mjs");
 const runLedger = (args) =>
   JSON.parse(
     execFileSync(process.execPath, [LEDGER_CLI, ...args], {
+      cwd: ROOT,
+      encoding: "utf8",
+      timeout: 30_000,
+      stdio: ["ignore", "pipe", "pipe"],
+    }),
+  );
+const runRecruiterGuide = (args) =>
+  JSON.parse(
+    execFileSync(process.execPath, [RECRUITER_PATH_CLI, "guide", ...args, "--json"], {
       cwd: ROOT,
       encoding: "utf8",
       timeout: 30_000,
@@ -152,6 +162,57 @@ const CHECKS = {
     const f = skill("boss-chat-followup");
     if (!/实时|缓存|AUTH|登录/.test(f)) fail("followup 未声明真实态/登录");
     return "真实态/登录语义在";
+  },
+  // ── us-h-recruiter-choose-path：招聘方按资源选择招聘方式（真实命令输出锚） ──
+  "us-h-recruiter-choose-path.acc-h-rpath-1": () => {
+    const r = runRecruiterGuide([
+      "--intent",
+      "collect-resumes",
+      "--what",
+      "平台工程师",
+      "--habit",
+      "传统平台发 JD 收简历",
+    ]);
+    if (r.recommended !== "traditional") fail(`只想发 JD 收简历应给传统路径，实际 ${r.recommended}`);
+    const steps = (r.primaryPath?.steps ?? []).map((s) => s.label);
+    if (steps.join("→") !== "发 JD→筛人→约面") {
+      fail(`传统路径步骤应为 发 JD→筛人→约面，实际 ${steps.join("→")}`);
+    }
+    const boundary = r.primaryPath?.boundary ?? {};
+    if (boundary.isAts !== false || !/不做 ATS/.test(boundary.statement ?? "")) {
+      fail(`未说明本产品不做 ATS：${JSON.stringify(boundary)}`);
+    }
+    for (const item of ["岗位列表轰炸", "简历自动筛人", "面试流程管理"]) {
+      if (!(boundary.statement ?? "").includes(item)) fail(`ATS 边界未点名「${item}」`);
+    }
+    const upgrade = r.upgradeOption ?? {};
+    if (upgrade.pathId !== "commitment" || !/若想按判据裁决录用，可立承诺/.test(upgrade.title ?? "")) {
+      fail(`缺「若想按判据裁决录用，可立承诺」升级选项：${JSON.stringify(upgrade)}`);
+    }
+    if (r.context?.whatToHire !== "平台工程师" || !/传统平台/.test(r.context?.habit ?? "")) {
+      fail(`未回显招什么/习惯方式：${JSON.stringify(r.context)}`);
+    }
+    return "传统路径 发 JD→筛人→约面；明示本产品不做 ATS；顺带给出可立承诺升级选项";
+  },
+  "us-h-recruiter-choose-path.acc-h-rpath-2": () => {
+    const r = runRecruiterGuide(["--intent", "verifiable-hiring", "--what", "后端工程师"]);
+    if (r.recommended !== "commitment") fail(`要求可核录用依据应走承诺路径，实际 ${r.recommended}`);
+    const costs = r.costs ?? [];
+    const costText = costs.map((c) => `${c.label} ${c.detail}`).join("\n");
+    for (const [what, pattern] of [
+      ["判据", /判据/],
+      ["counterCase", /counterCase/],
+      ["期限", /期限/],
+      ["在险额", /在险额/],
+      ["第三方可复跑", /第三方[^\n]*复跑|复跑[^\n]*第三方/],
+    ]) {
+      if (!pattern.test(costText)) fail(`承诺路径代价未明示「${what}」：${costText}`);
+    }
+    if (costs.length < 3 || costs.some((c) => c.required !== true)) {
+      fail(`承诺路径代价应逐条必填（≥3 条）：${JSON.stringify(costs)}`);
+    }
+    if (r.guarantees?.thirdPartyRerun !== true) fail("未声明录用结论可被第三方复跑");
+    return "承诺路径明示代价：判据与 counterCase、期限与在险额、录用结论可被第三方复跑";
   },
   // ── us-a-board-refresh：两通道合并单文件看板（真实命令输出锚） ──
   "us-a-board-refresh.acc-a-board-1": () => {
