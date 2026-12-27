@@ -17,3 +17,4 @@
 ## Workflow follow-up
 
 - 归档时合并 `specs/ops-single-point-freedom-evidence/spec.md` 到 `openspec/specs/ops-single-point-freedom-evidence/spec.md`，并确认 Goal Loop 扫描不再出现 `us-single-point-freedom` 缺口。
+- [x] 3.1 2026-12-28 收尾归档：主 spec 已合并到 `openspec/specs/ops-single-point-freedom-evidence/spec.md`，change 移入 `openspec/changes/archive/2026-12-28-ops-single-point-freedom-evidence/`；复跑验收 A1/A2 均 pass、蓝图 strict 与验收声明校验通过。
