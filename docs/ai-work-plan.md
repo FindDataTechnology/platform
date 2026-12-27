@@ -151,6 +151,12 @@ facet plan validate --file plan.json
 # 3) 物化到 Tide 台账（显式 --db 用于独立/临时 sqlite；缺省沿用 Tide 配置）
 facet plan apply --id smoke-plan-plan --repo . --base <baseSha> --branch <branch> --db /tmp/tide.db --fleet plan-smoke --capacity 1
 
+# 3b) 一步到位：propose（强制保存，可 --out 导出）→ 对生成的 planId 执行 apply
+facet plan run --file goal.json --repo . --harness doubao --out plan.json --base <baseSha> --branch <branch> --db /tmp/tide.db --capacity 1
+
+# 只看 run 会发给 AI 的 prompt（--dry-run 不保存计划、不触发 apply）
+facet plan run --file goal.json --repo . --dry-run
+
 # 4) 读取计划相对 Tide 台账的进度
 facet plan status --id smoke-plan-plan --db /tmp/tide.db
 ```
@@ -160,6 +166,7 @@ facet plan status --id smoke-plan-plan --db /tmp/tide.db
 | `propose` | 读 goal JSON，收集 repoFacts（git HEAD/branch/最近 3 条 commit + goal files/constraints），调用 `facet chat --harness <name> --json`（超时默认 240s），校验、保存、可选 `--out` 导出；`--dry-run` 只输出 prompt；`--no-save` 不落库 |
 | `list / show / validate` | 纯本地，不触碰 Tide 数据库 |
 | `apply` | 解析 repo/base=`git HEAD`/branch=当前分支（或 `plan/<id>`）→ 物化 → 更新 record.applied；已 applied 且无 `--force` 返回 `PLAN_ALREADY_APPLIED`（exit 1） |
+| `run` | = propose（强制保存，`--no-save` 以 USAGE exit 2 拒绝；`--dry-run` 只输出 prompt 不触发 apply；可用 `--out` 导出计划 JSON）+ apply（同 `apply` 的 `--repo/--base/--branch/--wave/--fleet/--db/--capacity/--force` 参数与错误码）；apply 侧 `--capacity` 非法时在调用规划器前即以 USAGE exit 2 拒绝（不落计划、不建台账）；输出 `{ ok, planId, applied, summary, saved, ledgerBackend, updatedAt, … }`；propose 失败（exit 1）原样返回错误且不物化 |
 | `status` | 读取 applied wave 的 `task_ledger`，映射观察值后输出 `state`（`nextAction`、ready/running/blocked、merge）；台账读取失败写入 `ledgerNote` 不崩溃 |
 
 HTTP（与 goal routes 同鉴权）：
@@ -181,13 +188,15 @@ node --test \
 
 **2026-12-27 实测记录**：
 
-- 上述 5 个测试文件 **21 pass / 0 fail**（含 `validateExecutionPlan` 自身归一化结果的 round-trip 回归：null `target/expect` 不再导致二次校验失败）。
+- 上述 5 个测试文件 **31 pass / 0 fail**（含 `validateExecutionPlan` 自身归一化结果的 round-trip 回归：null `target/expect` 不再导致二次校验失败；以及 `facet plan run` 的 6 条用例）。
 - 真实 AI：`facet plan propose --harness doubao ...` 生成并保存 `smoke-plan-plan`（`single_session`，1 张 implement 卡 + auto merge，estimatedSessions=2；roles 为 implementer/steward）。
 - 真实 CLI：`plan show` 退出 0；`plan apply --db <temp sqlite>` 生成 `bl-smoke-plan-plan--c1` 与 `bl-smoke-plan-plan--merge`；`plan status` 返回 `nextAction="run"`、ready=`c1`、merge `queued`。
+- `facet plan run`：`test/execution-plan-cli.test.mjs` 覆盖一步 propose+apply（record 标记 `applied`、`--out` 落盘、返回 `planId/applied/summary`）、`--wave/--fleet/--capacity` 透传到 apply 且导出计划与台账一致、非法 `--capacity` 在规划前以 USAGE exit 2 拒绝（不调用 planner/不落计划/不建库）、planner 失败/非法计划不建 wave 且 exit 1、`--no-save` 返回 USAGE exit 2、`facet/cli/facet.js` 顶层 `facet plan run` 分派可用。
 
 ## 8. 已知边界
 
 - `apply --force` 目前会被 taskId 预检查 `TASK_DUPLICATE` 拦住：同一 planId 重复物化尚未设计新 wave/taskId 语义，因此 `--force` 暂不等价于可以重建。
+- `run` 与 `apply` 共享该边界：同一 planId 再次 `run` 会因已 applied 返回 `PLAN_ALREADY_APPLIED`（exit 1，`--force` 仍受 `TASK_DUPLICATE` 限制）。
 - `propose` 默认只尝试 1 次；可显式 `--attempts 2..5` 让规划器带错误重试。
 - `dsh` harness 当前走平台网关 `/v1/messages` 不兼容（`TURN_FAILED`），planner runner 默认使用 `doubao`。
 - 计划是 AI 生成的调度建议，真正的 Tide 卡仍需经现有调度/验证/RBAC 门禁，不会跳过任何已验证的 gate。

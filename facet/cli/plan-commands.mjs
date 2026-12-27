@@ -1,4 +1,4 @@
-// facet plan CLI: propose / list / show / validate / apply / status
+// facet plan CLI: propose / list / show / validate / apply / status / run
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -32,6 +32,7 @@ const USAGE = [
   "facet plan validate --file plan.json",
   "facet plan apply --id planId --repo . --base sha --branch b --wave id --fleet id --db sqlite --capacity 1..18",
   "facet plan status --id planId --db sqlite",
+  "facet plan run --file goal.json --repo . --harness doubao --out plan.json",
 ];
 
 function parsePlanArgs(argv) {
@@ -336,6 +337,47 @@ async function runApply({ flags, deps }) {
   };
 }
 
+async function runRun({ flags, deps }) {
+  // run = propose（强制落库）+ apply：不落库就无法物化，直接按用法错误拒绝。
+  if (flags["no-save"]) {
+    throw Object.assign(new Error("facet plan run requires a saved plan; --no-save is not supported"), { code: "USAGE" });
+  }
+  // apply 侧的 --capacity 先校验：用法错误不该先花一次 AI 规划并把计划落库。
+  if (flags.capacity !== undefined) {
+    intFlag(flags.capacity, "capacity", { min: 1, max: 18, fallback: 1 });
+  }
+  const proposed = await runPropose({ flags, deps });
+  if (proposed.ok === false) return proposed;
+  if (flags["dry-run"]) return proposed;
+  const planId = proposed.planId;
+  if (!planId) {
+    throw Object.assign(new Error("facet plan run: propose completed without a planId"), {
+      code: "PLAN_PROPOSE_FAILED",
+    });
+  }
+  const applyResult = await runApply({ flags: { ...flags, id: planId }, deps });
+  if (applyResult.ok === false) {
+    return {
+      ok: false,
+      planId,
+      summary: proposed.summary,
+      error: applyResult.error,
+    };
+  }
+  return {
+    ok: true,
+    planId,
+    applied: applyResult.applied,
+    summary: proposed.summary,
+    saved: proposed.saved,
+    ...(proposed.planPath ? { planPath: proposed.planPath } : {}),
+    ...(proposed.out ? { out: proposed.out } : {}),
+    updatedAt: applyResult.updatedAt,
+    ledgerBackend: applyResult.ledgerBackend,
+    ...(applyResult.tideChange ? { tideChange: applyResult.tideChange } : {}),
+  };
+}
+
 async function runStatus({ flags, deps }) {
   const id = String(flags.id ?? "").trim();
   if (!id) throw Object.assign(new Error("missing --id planId"), { code: "USAGE" });
@@ -420,6 +462,7 @@ export async function planMain(argv = [], deps = {}) {
     if (cmd === "propose") result = await runPropose({ flags, deps });
     else if (cmd === "show") result = await runShow({ flags, deps });
     else if (cmd === "apply") result = await runApply({ flags, deps });
+    else if (cmd === "run") result = await runRun({ flags, deps });
     else if (cmd === "status") result = await runStatus({ flags, deps });
     else throw Object.assign(new Error("unknown plan subcommand: " + cmd), { code: "USAGE" });
     outputJson(result, log);
