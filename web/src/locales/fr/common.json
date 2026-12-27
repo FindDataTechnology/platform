@@ -4464,6 +4464,7 @@
       "suites": "Suites Lex",
       "billing": "Facturation",
       "positions": "Positions",
+      "fills": "Exécutions récentes",
       "orders": "Ordres ouverts",
       "runs": "Exécutions de stratégie"
     },
@@ -4493,7 +4494,9 @@
       "usage_calls": "Appels de recherche",
       "quota_state": "État du quota",
       "account": "Compte",
-      "cash": "Espèces",
+      "currency": "Devise",
+      "cash_balance": "Espèces",
+      "open_positions": "Positions ouvertes",
       "equity": "Capitaux",
       "daily_pnl": "P&L du jour",
       "live_runs": "Exécutions actives"
