@@ -1,0 +1,12 @@
+# investment-research us-inv-series-lookup 故事场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-inv-series-lookup
+    scenario: acc-inv-series-1
+    kind: command-succeeds
+    target: node scripts/test-investment-research-stories.mjs --story us-inv-series-lookup --scenario acc-inv-series-1
+    expect: "pass"
+  - story: us-inv-series-lookup
+    scenario: acc-inv-series-2
+    kind: command-succeeds
+    target: node scripts/test-investment-research-stories.mjs --story us-inv-series-lookup --scenario acc-inv-series-2
+    expect: "pass"
