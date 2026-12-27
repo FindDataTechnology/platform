@@ -204,6 +204,10 @@ interface FleetDetail {
   // (from, to, kind) — the canvas weighs edges by it.
   edgeTraffic?: { from: string; to: string; kind: string; turns: number; ok: number; failed: number }[];
   template?: { packId: string; instantiatedVersion: string | null; latestVersion: string; updateAvailable: boolean } | null;
+  // us-yz-workspace-lifecycle: archived workspaces carry an explicit notice.
+  archived?: boolean;
+  code?: string;
+  notice?: string;
 }
 
 // The published team card as the directory drew it (add-agent-team-directory).
@@ -311,7 +315,9 @@ function rememberFleet(id: string | null): void {
 }
 
 async function fetchFleets(): Promise<{ fleets?: FleetRow[] }> {
-  const r = await fetch("/api/fleets");
+  // us-yz-workspace-lifecycle: default list hides archived; the rail asks for
+  // the archived group explicitly so it can sit collapsed (and be restored).
+  const r = await fetch("/api/fleets?includeArchived=1");
   if (!r.ok) throw new Error(`list ${r.status}`);
   return r.json();
 }
@@ -853,6 +859,23 @@ export function FleetsPage() {
     await refresh();
   };
 
+  // us-yz-workspace-lifecycle A2: restore an archived workspace back to paused
+  // (or active via the optional body). The server keeps all team/roster/run
+  // history; a successful call re-reads the list and cockpit.
+  const restoreFleet = async (id: string) => {
+    setError(null);
+    const r = await fetch(`/api/fleets/${encodeURIComponent(id)}/restore`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    if (!r.ok) {
+      setError(fleetRunDomainError(await r.json().catch(() => ({})), `restore ${r.status}`));
+      return;
+    }
+    await refresh();
+  };
+
   // Management-face writes (agent-teams-management): per-row error contract —
   // an inline edit that fails reports in its row, never as a global error.
   const modelRoster = useChatStore((st) => st.models);
@@ -1309,6 +1332,24 @@ export function FleetsPage() {
                     ) : null}
                   </div>
                 </header>
+
+                {/* us-yz-workspace-lifecycle A1/A2: an archived workspace is
+                    readable (never a 404) with an explicit notice and a restore
+                    door back to the live list. */}
+                {detail.fleet.state === "archived" ? (
+                  <div
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/60 p-3"
+                    data-testid="fleet-archived-notice"
+                    role="status"
+                  >
+                    <span className="text-sm" data-testid="fleet-archived-notice-text">
+                      {t("fleets.archivedNotice", { name: detail.fleet.name, defaultValue: detail.notice ?? "该 workspace 已归档（archived）" })}
+                    </span>
+                    <Button size="sm" variant="outline" data-testid="fleet-restore" onClick={() => void restoreFleet(selected.id)}>
+                      {t("fleets.ops.restore")}
+                    </Button>
+                  </div>
+                ) : null}
 
                 {/* Template birth banner: an all-paused fleet from a template awaits
                     the owner's explicit start (install never auto-runs, D3). */}

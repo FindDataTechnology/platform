@@ -104,6 +104,14 @@ export function createRunBridgeClient({
     let result;
     if (r.httpStatus === 404) {
       result = { ok: false, reason: "no_fleet" };
+    } else if (r.httpStatus === 410 && r.body?.code === "workspace_archived") {
+      result = {
+        ok: false,
+        reason: "archived",
+        code: "workspace_archived",
+        message: r.body?.error ?? "该 workspace 已归档",
+        fleet: r.body?.fleet ?? null,
+      };
     } else if (!r.ok) {
       result = { ok: false, reason: "unreachable" };
     } else {
@@ -168,6 +176,38 @@ export function createRunBridgeClient({
     // Archived is terminal in the run domain; a repeat archive is already done.
     if (r.httpStatus === 409 && /archived/i.test(String(r.body?.error ?? ""))) return { status: "ok", state, idempotent: true };
     return { status: "error", httpStatus: r.httpStatus, error: r.body?.error ?? r.error ?? "state change failed" };
+  }
+
+  // us-yz-workspace-lifecycle: restore an archived linked workspace. Resolve
+  // the archived row explicitly (the default resolver only sees live fleets),
+  // then call the run domain's dedicated restore door — PATCH stays terminal.
+  async function restore({ ownerEmail, packId, state = "paused", idempotencyKey = null } = {}) {
+    if (!configured) return { status: "unconfigured" };
+    if (!ownerEmail || !packId) return { status: "no_run_domain_fleet" };
+    const r0 = await req(
+      `/api/fleet-bridge/run?owner=${enc(ownerEmail)}&packId=${enc(packId)}&includeArchived=1`,
+    );
+    if (r0.httpStatus === 401) return { status: "unreachable", code: "unauthorized" };
+    if (r0.httpStatus === 404) return { status: "no_run_domain_fleet" };
+    if (!r0.ok || !r0.body?.linked || !r0.body?.fleetId) {
+      return { status: "unreachable", code: `http_${r0.httpStatus}` };
+    }
+    const fleetId = r0.body.fleetId;
+    if (r0.body.state && r0.body.state !== "archived") {
+      return { status: "ok", state: r0.body.state, alreadyLive: true };
+    }
+    const r = await req(`/api/fleets/${enc(fleetId)}/restore`, {
+      method: "POST",
+      owner: ownerEmail,
+      body: { state },
+      idempotencyKey,
+    });
+    if (r.httpStatus === 401) return { status: "unreachable", code: "unauthorized" };
+    if (r.ok) return { status: "ok", state: r.body?.fleet?.state ?? state, fleetId };
+    if (r.httpStatus === 409 && r.body?.code === "workspace_not_archived") {
+      return { status: "ok", state: r.body?.fleet?.state ?? null, alreadyLive: true, fleetId };
+    }
+    return { status: "error", httpStatus: r.httpStatus, error: r.body?.error ?? r.error ?? "restore failed" };
   }
 
   function streamUrl({ ownerEmail, packId } = {}) {
@@ -304,6 +344,7 @@ export function createRunBridgeClient({
     resolveFleetId,
     answerDecision,
     setState,
+    restore,
     streamUrl,
     openStream,
     ownerInbox,

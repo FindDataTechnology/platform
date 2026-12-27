@@ -990,6 +990,10 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
   const SERVICE_WRITE_MATCHERS = [
     (req) => req.method === "POST" && /^\/[^/]+\/decisions\/[^/]+\/(approve|reject|reopen|amend)$/.test(req.path),
     (req) => req.method === "POST" && /^\/[^/]+\/start$/.test(req.path),
+    // Workspace restore (us-yz-workspace-lifecycle): archived → paused/active
+    // over the same controlled service channel the facet already uses for
+    // archive/delete. Owner match is still enforced by requireFleetOperator.
+    (req) => req.method === "POST" && /^\/[^/]+\/restore$/.test(req.path),
     (req) =>
       req.method === "PATCH" &&
       /^\/[^/]+$/.test(req.path) &&
@@ -1255,6 +1259,20 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
     }
     return { user, fleet, asAdmin: !isOwner };
   };
+
+  // us-yz-workspace-lifecycle: an archived workspace answers with an explicit
+  // "已归档" notice on every member-facing read (never a bare 404) and points at
+  // the restore door. Adding fields (rather than replacing the payload) keeps
+  // archived history readable for inspection while the notice is unmistakable.
+  const archivedNoticeFields = (fleet) =>
+    fleet?.state === "archived"
+      ? {
+          archived: true,
+          code: "workspace_archived",
+          notice: `该 workspace 已归档（archived）：${fleet.name ?? fleet.id}`,
+          restore: { method: "POST", path: `/api/fleets/${fleet.id}/restore` },
+        }
+      : {};
 
   // Same owner rule as requireOwnedFleet, for routes that carry the fleet id in
   // the query/body instead of the path (delegation/knowledge/readiness).
@@ -1529,6 +1547,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({
         reports: page,
         nextBefore: rows.length > limit ? page[page.length - 1].at : null,
+        ...archivedNoticeFields(owned.fleet),
       });
     } catch (err) {
       console.error("[fleets] reports timeline error:", err.message);
@@ -1590,6 +1609,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           diagnosis: diagnoseFailure(t, { budgets: budgetRowsFor(ctx), member }),
         })),
         nextBefore: rows.length > limit ? page[page.length - 1].id : null,
+        ...archivedNoticeFields(owned.fleet),
       });
     } catch (err) {
       console.error("[fleets] turn timeline error:", err.message);
@@ -1622,6 +1642,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           ...turnTimelineEntry(t),
           diagnosis: diagnoseFailure(t, { budgets, member: membersById[t.memberId] ?? null }),
         })),
+        ...archivedNoticeFields(owned.fleet),
       });
     } catch (err) {
       console.error("[fleets] fleet turns error:", err.message);
@@ -1730,7 +1751,11 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const memberTitles = new Map(db.listMembers(owned.fleet.id).map((m) => [m.id, m.title]));
       // One grouped query for the whole page — never one per run.
       const costs = db.runCosts(owned.fleet.id, { sinceMs: Number.isFinite(since) ? since : 0 });
-      res.json({ total, runs: runs.map((r) => runListEntry(r, memberTitles, costs.get(r.runId) ?? null)) });
+      res.json({
+        total,
+        runs: runs.map((r) => runListEntry(r, memberTitles, costs.get(r.runId) ?? null)),
+        ...archivedNoticeFields(owned.fleet),
+      });
     } catch (err) {
       console.error("[fleets] runs list error:", err.message);
       res.status(500).json(publicError(err));
@@ -1772,6 +1797,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({
         run: runListEntry(run, memberTitles, db.runCost(run.runId)),
         turns: db.listRunTurns(run.runId).map((e) => ({ ...runTurnEntry(e), ...artifactRefsFor(e) })),
+        ...archivedNoticeFields(owned.fleet),
       });
     } catch (err) {
       console.error("[fleets] run detail error:", err.message);
@@ -2861,6 +2887,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         members,
         statusCounts,
         decisions,
+        ...archivedNoticeFields(owned.fleet),
         // Badge caliber (align-owner-decision-badge-caliber): the count is the
         // owner-only one, never the full `decisions` length (deputy rows stay
         // visible in the cockpit's list, but they are not the owner's badge).
@@ -2977,6 +3004,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           headline: null,
           blocks: [],
           sampledAt: Date.now(),
+          ...archivedNoticeFields(fleet),
         });
       }
 
@@ -2995,6 +3023,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       view.fleet.published = Boolean(fleet.consoleSlug);
       view.fleet.slug = fleet.consoleSlug ?? null;
       if (override) view.surfaceState = "overridden"; // 「已覆盖」；默认面不新增键
+      Object.assign(view, archivedNoticeFields(fleet));
       res.json(view);
     } catch (err) {
       console.error("[fleets] console error:", err.message);
@@ -3021,8 +3050,33 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
     if (!packId || !ownerEmail) return res.status(400).json({ error: "packId and owner are required", code: "run_readout_params" });
     try {
       const db = getFleetDatabase();
-      const fleet = db.findFleetByTemplate(packId, ownerEmail);
+      // us-yz-workspace-lifecycle: an archived linked workspace must answer an
+      // explicit "已归档" view (not the 404 "no fleet" that reads as never
+      // deployed). A live template row still wins when both exist.
+      const fleet =
+        db.findFleetByTemplate(packId, ownerEmail) ??
+        db.findFleetByTemplate(packId, ownerEmail, { includeArchived: true });
       if (!fleet) return res.status(404).json({ error: "no fleet for this owner+pack", code: "run_readout_no_fleet" });
+      // Archived linked workspace: answer the explicit archived notice right
+      // away — the readout must never degrade into a 404 ("never deployed") or
+      // require live pack metadata just to say 已归档.
+      if (fleet.state === "archived") {
+        return res.json({
+          v: 1,
+          fleet: {
+            id: fleet.id,
+            name: fleet.name,
+            state: fleet.state,
+            published: Boolean(fleet.consoleSlug),
+            slug: fleet.consoleSlug ?? null,
+          },
+          surface: "platform",
+          headline: null,
+          blocks: [],
+          sampledAt: Date.now(),
+          ...archivedNoticeFields(fleet),
+        });
+      }
       const templatePackId = fleet.sourceTemplate?.packId ?? null;
       const installed = templatePackId ? dbModule.getInstalledPack(templatePackId) : null;
       const override = templatePackId ? surfaceCandidateStore().activeConsoleSection(templatePackId) : null;
@@ -3036,6 +3090,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           headline: null,
           blocks: [],
           sampledAt: Date.now(),
+          ...archivedNoticeFields(fleet),
         });
       }
       const view = buildConsoleViewModel({
@@ -3051,6 +3106,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       view.fleet.published = Boolean(fleet.consoleSlug);
       view.fleet.slug = fleet.consoleSlug ?? null;
       if (override) view.surfaceState = "overridden";
+      Object.assign(view, archivedNoticeFields(fleet));
       res.json(view);
     } catch (err) {
       console.error("[fleets] run-readout error:", err.message);
@@ -3115,13 +3171,15 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       if (!packId) return res.status(400).json({ error: "packId is required" });
       const db = getFleetDatabase();
       const fleet = typeof db.findFleetByTemplate === "function"
-        ? db.findFleetByTemplate(packId, user.email)
+        ? db.findFleetByTemplate(packId, user.email) ??
+          db.findFleetByTemplate(packId, user.email, { includeArchived: true })
         : null;
       if (!fleet) return res.json(null);
       return res.json({
         fleetId: fleet.id,
         state: fleet.state,
         consoleSlug: fleet.consoleSlug ?? null,
+        ...archivedNoticeFields(fleet),
       });
     } catch (err) {
       console.error("[fleets] console-handle error:", err.message);
@@ -5296,8 +5354,22 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       // close-out-trial-fleets 4.1：残留读面 `?trialResidue=1` 只列仍在跑的试跑舰队
       //（state=active 且名字以「·试跑」结尾）；干净时回空数组，不报错。
       const trialResidue = req.query?.trialResidue === "1";
+      // us-yz-workspace-lifecycle A1: archived workspaces leave the default
+      // list. `?includeArchived=1` / `?state=archived` opt back in for the
+      // archived group and for the restore flow.
+      const stateQuery =
+        typeof req.query?.state === "string" && FLEET_STATES.includes(req.query.state)
+          ? req.query.state
+          : null;
+      const includeArchived =
+        req.query?.includeArchived === "1" ||
+        req.query?.includeArchived === "true" ||
+        stateQuery === "archived";
       const fleets = db
         .listFleets({ ownerEmail: user.email })
+        .filter((fleet) =>
+          stateQuery ? fleet.state === stateQuery : includeArchived || fleet.state !== "archived",
+        )
         .filter(
           (fleet) =>
             !trialResidue ||
@@ -5794,6 +5866,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         fleet: owned.fleet,
         members: views,
         statusCounts,
+        ...archivedNoticeFields(owned.fleet),
         // 同一口径 (openspec: owner-inbox)：舰队详情页的拍板按钮与抽屉标题
         // 都读这个数，必须与入口徽标一致；deputy 的数在 deputyOpenCount。
         openDecisions: db.countOwnerOpenDecisions(owned.fleet.id),
@@ -5817,6 +5890,52 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] detail error:", err.message);
+      res.status(500).json(publicError(err));
+    }
+  });
+
+  // us-yz-workspace-lifecycle A2: restore an archived workspace. This is the
+  // one door out of `archived` (PATCH stays terminal for existing callers and
+  // the batch guard). Nothing is recreated — archive kept every row; flipping
+  // state back and reconciling brings the team, roster and run history back in
+  // place. Default target is `paused` (safe: no cadence resumes behind the
+  // owner's back); body { state: "active" } restores directly to active.
+  router.post("/:id/restore", async (req, res) => {
+    try {
+      const owned = requireFleetOperator(req, res);
+      if (!owned) return;
+      const { fleet } = owned;
+      if (fleet.state !== "archived") {
+        return res.status(409).json({
+          error: "Workspace is not archived",
+          code: "workspace_not_archived",
+          fleet: { id: fleet.id, name: fleet.name, state: fleet.state },
+        });
+      }
+      const requested = req.body?.state;
+      if (requested !== undefined && !["active", "paused"].includes(requested)) {
+        return res.status(400).json({ error: "state must be active or paused" });
+      }
+      const targetState = requested ?? "paused";
+      const db = getFleetDatabase();
+      const updated = db.updateFleet(
+        fleet.id,
+        { state: targetState },
+        auditMeta(req, `POST /api/fleets/${fleet.id}/restore`),
+      );
+      syncFleetPlugins(db);
+      const reconcile = await runReconcile(fleet.id);
+      recordBuildSnapshot(fleet.id, "change");
+      res.json({
+        ok: true,
+        restored: true,
+        previousState: "archived",
+        fleet: updated,
+        memberCount: db.listMembers(fleet.id).length,
+        reconcile,
+      });
+    } catch (err) {
+      console.error("[fleets] restore error:", err.message);
       res.status(500).json(publicError(err));
     }
   });

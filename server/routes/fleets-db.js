@@ -1083,15 +1083,21 @@ export function createFleetDatabase({ file } = {}) {
 
   // Template-anchor dedup (D5): a fleet instantiated from this pack by this
   // owner. Archived fleets do not block a fresh instantiation.
-  function findFleetByTemplate(packId, ownerEmail) {
+  // us-yz-workspace-lifecycle: callers that need to address the archived row
+  // itself (restore, explicit "已归档" reads) pass `{ includeArchived: true }` —
+  // a live fleet still wins when both exist.
+  function findFleetByTemplate(packId, ownerEmail, { includeArchived = false } = {}) {
     const rows = db
       .prepare("SELECT * FROM fleets WHERE owner_email = ? AND source_template IS NOT NULL")
       .all(ownerEmail);
+    let archived = null;
     for (const row of rows) {
       const t = JSON.parse(row.source_template || "null");
-      if (t?.packId === packId && row.state !== "archived") return deserializeFleet(row);
+      if (t?.packId !== packId) continue;
+      if (row.state !== "archived") return deserializeFleet(row);
+      if (includeArchived && !archived) archived = deserializeFleet(row);
     }
-    return null;
+    return archived;
   }
 
   function listFleets({ ownerEmail = null } = {}) {

@@ -346,7 +346,20 @@ const RUN_ABSENT_REASON = {
   unconfigured: "run_domain_unconfigured",
   no_fleet: "no_run_domain_fleet",
   unreachable: "run_domain_unreachable",
+  archived: "workspace_archived",
 };
+
+// us-yz-workspace-lifecycle: an archived workspace answers with an explicit
+// "已归档" notice (never a bare 404) and names the restore door.
+const archivedNoticeFields = (fleet) =>
+  fleet?.state === "archived"
+    ? {
+        archived: true,
+        code: "workspace_archived",
+        notice: `该 workspace 已归档（archived）：${fleet.name ?? fleet.id}`,
+        restore: { method: "POST", path: `/api/fleets/${fleet.id}/restore` },
+      }
+    : {};
 
 const normTitle = (s) => String(s ?? "").trim().toLowerCase();
 
@@ -475,7 +488,20 @@ export async function overlayRunBlocks({ view, fleet, runClient }) {  // Share s
     for (const b of res.view.blocks) {
       if (RUN_OWNED_BLOCKS.has(b.block) && !view.blocks.some((x) => x.block === b.block)) view.blocks.push({ ...b, authority: "run-domain" });
     }
-    view.runDomain = { linked: true, state: runById.get("team")?.data?.fleet?.state ?? null };
+    view.runDomain = {
+      linked: true,
+      state: runById.get("team")?.data?.fleet?.state ?? res.view.fleet?.state ?? null,
+      ...(res.view.fleet?.state === "archived"
+        ? {
+            archived: true,
+            code: "workspace_archived",
+            notice: res.view.notice ?? `该 workspace 已归档（archived）：${fleet.name ?? fleet.id}`,
+          }
+        : {}),
+    };
+    if (res.view.fleet?.state === "archived") {
+      Object.assign(view, archivedNoticeFields({ ...fleet, state: "archived" }));
+    }
     return view;
   }
   // Honest absence: mark every run-owned block absent with the reason class.
@@ -662,7 +688,19 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     const user = resolveUser(req);
     if (!user) return res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
     const trialResidue = req.query?.trialResidue === "1";
-    const fleets = (isAdmin(user) && req.query.all === "1" ? db.listFleets() : db.listFleets({ ownerEmail: user.email })).filter(f => !trialResidue || (f.state === "active" && String(f.name||"").endsWith("·试跑")));
+    // us-yz-workspace-lifecycle A1: archived workspaces leave the default list;
+    // ?includeArchived=1 / ?state=archived opt back in for the archived group.
+    const stateQuery =
+      typeof req.query?.state === "string" && FLEET_STATES.includes(req.query.state)
+        ? req.query.state
+        : null;
+    const includeArchived =
+      req.query?.includeArchived === "1" ||
+      req.query?.includeArchived === "true" ||
+      stateQuery === "archived";
+    const fleets = (isAdmin(user) && req.query.all === "1" ? db.listFleets() : db.listFleets({ ownerEmail: user.email }))
+      .filter((f) => (stateQuery ? f.state === stateQuery : includeArchived || f.state !== "archived"))
+      .filter(f => !trialResidue || (f.state === "active" && String(f.name||"").endsWith("·试跑")));
     res.json({ fleets, executor: null });
   });
 
@@ -683,14 +721,15 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     const surface = req.query?.surface === "share" ? "share" : "platform";
     const view = buildFleetConsoleView({ db, fleet, surface, registry });
     try {
-      res.json(await overlayRunBlocks({ view, fleet, runClient }));
+      const overlaid = await overlayRunBlocks({ view, fleet, runClient });
+      res.json({ ...overlaid, ...archivedNoticeFields(fleet) });
     } catch (err) {
       // overlay degradation: the org view is still useful without run facts.
       // A client-method mismatch / network failure must reach the browser as a
       // structured absence, not as an unhandled rejection (which on Node 25
       // would kill the whole facet process — see unify-facet-run-domain-clients).
       console.error("[fleets] run overlay failed:", err?.message ?? err);
-      res.json({ ...view, runDomain: { linked: false, reason: "overlay_unavailable" } });
+      res.json({ ...view, ...archivedNoticeFields(fleet), runDomain: { linked: false, reason: "overlay_unavailable" } });
     }
   });
 
@@ -734,6 +773,7 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
       ...fleetDetail({ db, fleet, registry }),
       deployment: await probeDeployment(fleet),
       authority: { members: authorityOf("members"), edges: authorityOf("edges"), cadence: authorityOf("cadence"), state: authorityOf("state"), decisions: authorityOf("decisions"), name: authorityOf("name") },
+      ...archivedNoticeFields(fleet),
     });
   });
 
@@ -993,6 +1033,52 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
       fleet,
     );
     res.status(201).json({ ...fleetDetail({ db, fleet, registry }), deployment });
+  });
+
+  // us-yz-workspace-lifecycle A2: restore an archived workspace. Local fleets
+  // flip back directly; linked fleets ask the run domain through its dedicated
+  // restore door first (fail-closed: no local success if the run domain
+  // refused), then mirror the state locally. Default target is `paused`.
+  router.post("/:id/restore", async (req, res) => {
+    const owned = ownFleet(req, res);
+    if (!owned) return;
+    const { fleet } = owned;
+    if (fleet.state !== "archived") {
+      return res.status(409).json({
+        error: "Workspace is not archived",
+        code: "workspace_not_archived",
+        fleet: { id: fleet.id, name: fleet.name, state: fleet.state },
+      });
+    }
+    const requested = req.body?.state;
+    if (requested !== undefined && !["active", "paused"].includes(requested)) {
+      return res.status(400).json({ error: "state must be active or paused" });
+    }
+    const targetState = requested ?? "paused";
+    if (fleet.sourcePackId && typeof runClient?.restore === "function") {
+      const r = await runClient.restore({
+        ownerEmail: fleet.ownerEmail,
+        packId: fleet.sourcePackId,
+        state: targetState,
+        idempotencyKey: req.headers["x-facet-idempotency-key"] || null,
+      });
+      if (r?.status === "error" || (r?.status && r.status !== "ok" && r.status !== "unconfigured")) {
+        return res.status(502).json({
+          error: "run domain restore failed",
+          code: "run_domain_restore_failed",
+          detail: r?.error ?? r?.status ?? "unknown",
+        });
+      }
+    }
+    const next = db.updateFleet(fleet.id, { state: targetState });
+    res.json({
+      ok: true,
+      restored: true,
+      previousState: "archived",
+      fleet: next,
+      ...fleetDetail({ db, fleet: next, registry }),
+      memberCount: db.listMembers(fleet.id).length,
+    });
   });
 
   // ── write face ────────────────────────────────────────────────────────────
