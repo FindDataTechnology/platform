@@ -2559,6 +2559,11 @@
       "threadOpen": "会話",
       "threadClose": "会話を閉じる",
       "threadSend": "送信",
+      "threadHandoff": "担当者に転送",
+      "threadHandoffWaiting": "オンラインの担当者がいません。非同期チケット #{{id}} を登録しました。担当者がオンラインになると会話全体を確認できます。",
+      "threadHandoffAssigned": "担当者 {{agent}} に転送しました。会話履歴はすべて引き継がれます。",
+      "inboxHandoffWaiting": "担当者待ち",
+      "inboxHandoffAssigned": "担当者対応中",
       "inboxTitle": "タスク会話",
       "inboxEmpty": "まだタスク会話はありません。"
     },
