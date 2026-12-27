@@ -1,0 +1,17 @@
+# 故事场景证据声明：us-rbac-entry-identity-live.A1 / A2 / A3
+scenarios:
+  - story: us-rbac-entry-identity-live
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/rbac-entry-identity-routes.test.mjs test/rbac-entry-identity-check.test.mjs
+    expect: "pass"
+  - story: us-rbac-entry-identity-live
+    scenario: A2
+    kind: command-succeeds
+    target: node --test test/rbac-entry-identity-routes.test.mjs
+    expect: "pass"
+  - story: us-rbac-entry-identity-live
+    scenario: A3
+    kind: command-succeeds
+    target: node --test test/rbac-policy-seed.test.mjs test/rbac-entry-identity-live.test.mjs
+    expect: "pass"

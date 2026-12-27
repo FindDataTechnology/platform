@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 41
+version: 42
 updated: 2026-12-28
 
 vision: >-
@@ -834,6 +834,9 @@ user_stories:
     status: ready
     roles: [r-owner, r-builder, r-operator]
     domains: [yizuo-platform, facet]
+    links:
+      changes:
+        - agent-rbac-entry-identity-live-evidence
     acceptance:
       - id: A1
         given: 生产 platform-secrets 已配置 RBAC_IDENTITY_SECRET 与 RBAC_IDENTITY_REQUIRE=1、facet-secrets 已配置 RBAC_ENTRY_ISSUER_TOKEN（值不落文档）；生产 facet:facet-c4522e1 / platform:sha-c4522e1
@@ -995,3 +998,6 @@ history:
   - version: 41
     date: 2026-12-28
     note: "补齐 us-rbac-edu-lti-enforce 故事证据载体（Goal Loop 自迭代）：新增 change agent-rbac-edu-lti-enforce，蓝图故事登记 links.changes（status 保持 ready），acceptance.yaml 用 command-succeeds 绑定 node --test test/rbac-edu-lti-enforce.test.mjs && node scripts/rbac-onboarding.mjs check --service edu-lti；真实上游 fd-industry-data edu_assembly.lti.app（8142）+ 独立 Facet（3176）+ rbac-proxy（3211）复跑 scripts/rbac-edu-lti-acceptance.mjs 输出 EDU_LTI_ENFORCE_ACCEPTANCE 11/11 passed（7 条核心策略落库、shadow→enforce、viewer GET 307、viewer POST 403 不触达上游、operator POST 放行上游 422 缺 id_token、无凭证 401、撤销即拒恢复即放行；真实 IdP 登录闭环仍因缺 JWKS 标 BLOCKED(needs-environment)）；归档后 Goal Loop 不再重复生成该故事缺口。"
+  - version: 42
+    date: 2026-12-28
+    note: "补齐 us-rbac-entry-identity-live 故事证据载体（Goal Loop 自迭代）：新增 change agent-rbac-entry-identity-live-evidence，蓝图故事登记 links.changes（status 保持 ready），acceptance.yaml 用 command-succeeds 绑定 A1 node --test test/rbac-entry-identity-routes.test.mjs test/rbac-entry-identity-check.test.mjs（7/7，含真实 Facet 严格模式进程 13/13）、A2 node --test test/rbac-entry-identity-routes.test.mjs（6/6）、A3 node --test test/rbac-policy-seed.test.mjs test/rbac-entry-identity-live.test.mjs（2/2）；真实进程检查补 default-deny authorize 200、写路由 /api/mypacks 403 RBAC_DENIED 与 rbac_decisions 三类审计 row（identity:rbac allow / api:prod-rbac-probe/read read default-deny / /api/mypacks create default-deny），新增角色模板契约测试锁住 acp-chat viewer 读 harnesses-list allow/写 rule-publish 无 allow、coder 写 file-write allow/写 rule-publish 无 allow 与 facet-host viewer 读 acp-chat-files allow、operator 写 zhiyu-im-bridge 路由 allow/viewer 同写无 allow；生产实证仍在 docs/rbac-service-onboarding.md §6.27–§6.28（本轮未重跑生产、密钥不落文档）；归档后 Goal Loop 不再重复生成该故事缺口。"
