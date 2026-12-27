@@ -1,6 +1,9 @@
 # yizuo-cluster-compose-team-evidence Specification
 
-## ADDED Requirements
+## Purpose
+锁定 `us-yzc-compose-team` 故事的两条验收场景判据：真实能力域目录按角色组队（每成员绑定角色+能力域、角色唯一）后经纯函数与 HTTP 路由启动进入值守 `on_duty`（A1）；成员引用不可用能力域时启动显式报 `member_config_missing` 并点名成员 id/角色/能力域、团队保持 `stopped` 不冒充完整（A2），作为 `yizuo-cluster-compose-team-evidence` 的声明与执行证据口径。
+
+## Requirements
 
 ### Requirement: us-yzc-compose-team 的验收以真实能力域目录、组队/启动实现与 HTTP 路由为证据源
 
