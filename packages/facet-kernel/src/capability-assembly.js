@@ -433,15 +433,10 @@ function sortedStrings(raw) {
 }
 
 /**
- * Full-field capability registry version (registry-version/1).
- * catalogDigest only hashes `id@cost` so snapshot selection stays stable when a
- * trigger or summary is edited; this digest is the opposite contract — it
- * changes whenever ANY declared field of ANY atom changes (summary, triggers,
- * provides, requires, roles, permissions, verifiers, origin, cost), so a
- * decision dataset or trained adapter can be bound to the exact ability
- * registry it was built from. Pure: no IO, deterministic ordering.
+ * Canonical registry-atom projection used by registryDigestOf and the ADM
+ * registry diff: same fields, same sorted arrays, sorted by id. Pure.
  */
-export function registryDigestOf(atoms) {
+export function normalizeRegistryAtoms(atoms) {
   const list = (Array.isArray(atoms) ? atoms : []).map((raw) => {
     const a = raw && typeof raw === "object" ? raw : {};
     return {
@@ -462,6 +457,20 @@ export function registryDigestOf(atoms) {
     };
   });
   list.sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+  return list;
+}
+
+/**
+ * Full-field capability registry version (registry-version/1).
+ * catalogDigest only hashes `id@cost` so snapshot selection stays stable when a
+ * trigger or summary is edited; this digest is the opposite contract — it
+ * changes whenever ANY declared field of ANY atom changes (summary, triggers,
+ * provides, requires, roles, permissions, verifiers, origin, cost), so a
+ * decision dataset or trained adapter can be bound to the exact ability
+ * registry it was built from. Pure: no IO, deterministic ordering.
+ */
+export function registryDigestOf(atoms) {
+  const list = normalizeRegistryAtoms(atoms);
   return {
     schema: REGISTRY_VERSION_SCHEMA,
     digest: sha256(canonicalJson({ schema: REGISTRY_VERSION_SCHEMA, atoms: list })),
