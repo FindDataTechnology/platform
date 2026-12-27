@@ -885,7 +885,7 @@ function recordChat(bot, botId, chatKey, senderName) {
 // Run one agent turn for an inbound message and deliver the reply. Turns within
 // a chat are serialized (queued on the session id); different chats run in
 // parallel. Every failure path still tries to tell the user something.
-export async function handleMessage(botId, { chatKey, senderName, text }) {
+export async function handleMessage(botId, { chatKey, senderName, text, platformMessageId = null }) {
   const entry = state.bots.get(botId);
   if (!entry || !entry.bot.enabled) return;
   const { bot } = entry;
@@ -938,7 +938,15 @@ export async function handleMessage(botId, { chatKey, senderName, text }) {
     let bridged = false;
     try {
       state.ctx?.zhiyuImBridge?.noteInboundChat(bot.id, chatKey);
-      bridged = Boolean(await state.ctx?.zhiyuImBridge?.handleInbound({ bot, chatKey, senderName, text }));
+      bridged = Boolean(
+        await state.ctx?.zhiyuImBridge?.handleInbound({
+          bot,
+          chatKey,
+          senderName,
+          text,
+          sourceMessageId: platformMessageId || null,
+        }),
+      );
     } catch (err) {
       console.warn(`[bots] zhiyu-im-bridge erred for "${bot.name}": ${err.message}; legacy path continues`);
       bridged = false;

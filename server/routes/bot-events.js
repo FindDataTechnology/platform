@@ -145,6 +145,11 @@ export function registerBotEventRoutes(ctx) {
           senderName: envelope.senderName ?? envelope.senderId ?? null,
           text: String(envelope.text ?? ""),
           imUserId: envelope.senderId ?? null,
+          // Real channel + cross-channel source identity (us-zhiyu-message-dedup):
+          // the platform message id lets the gateway collapse an echo of the same
+          // source message arriving through another lane (e.g. website embed).
+          platform: String(envelope.platform ?? bot.type ?? ""),
+          sourceMessageId: messageId || null,
         });
       } catch (err) {
         // A retryable bridge failure (gateway/cell not reachable yet — cold

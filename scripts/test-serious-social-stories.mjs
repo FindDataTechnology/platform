@@ -77,6 +77,28 @@ const CHECKS = {
     if (!/kind=facade.*principal|Required for kind=facade/i.test(s)) fail("facade 未强制要求主体");
     return "分身入场强制带授权主体（onBehalfOf required for facade）";
   },
+  "us-zhiyu-message-dedup.acc-zhiyu-dedup-1": () => {
+    // 真跑场景（us-zhiyu-message-dedup / acc-zhiyu-dedup-1）：同一空间同时接
+    // IM 桥与嵌入窗，同一条源消息经两路到达 → 会话流只出现一次，且行上标注
+    // 其真实来源渠道（meta.source.channel = im:<platform> | embed | link）。
+    const store = read("gateway/zhiyu/store.js");
+    if (!/source_message_id/.test(store)) fail("zy_room_messages 无 source_message_id 跨渠道去重键");
+    if (!/messageBySourceMessageId/.test(store)) fail("无按源消息认领原行的查询（跨渠道重复无法折叠）");
+    const bridge = read("gateway/zhiyu/im-bridge.js");
+    if (!/sourceMessageIdFromBody/.test(bridge)) fail("IM 桥入站未接源消息标识");
+    if (!/imSourceChannel/.test(bridge) || !/sourceMeta/.test(bridge)) fail("IM 桥消息未标注真实来源渠道");
+    const widget = read("gateway/zhiyu/index.js");
+    if (!/sourceMessageIdFromBody/.test(widget)) fail("嵌入窗入站未接源消息标识");
+    if (!/source: sourceMeta\(/.test(widget)) fail("嵌入窗消息未标注真实来源渠道");
+    try {
+      execFileSync(process.execPath, ["--test", path.join(ROOT, "scripts/test-zhiyu-message-dedup.mjs")], {
+        cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"],
+      });
+    } catch (e) {
+      fail(`真跑场景测试失败: ${String(e.stdout || e.stderr || e.message).slice(-800)}`);
+    }
+    return "真跑：IM 桥 + 嵌入窗同源消息 → 会话流一行 + meta.source.channel 真实渠道";
+  },
 };
 const check = CHECKS[`${story}.${scenario}`];
 if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }

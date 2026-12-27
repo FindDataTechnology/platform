@@ -34,6 +34,7 @@ import { promoteRoomConclusionToDecision, RoomDecisionError } from "../../room-t
 import { newWidgetToken, newSiteSecret, verifyWidgetToken, hostAllowed, signGuestPass, verifyGuestPass, verifyIdentify, guestRefFor } from "./guest-auth.js";
 import { mintDeeplink, redeemDeeplink, verifyDeeplink, isDeeplinkPurpose, DEEPLINK_PURPOSES } from "./deeplink.js";
 import { registerZhiyuImBridge, seatRefFor } from "./im-bridge.js";
+import { sourceMessageIdFromBody, sourceMeta } from "./message-source.js";
 import { registerZhiyuCommAdapter } from "./comm-adapter.js";
 import { registerZhiyuTopics } from "./topics.js";
 import { registerZhiyuCaptureIngest } from "./capture-ingest.js";
@@ -2494,11 +2495,33 @@ export function registerZhiyuRoutes(app, {
     const ctxCheck = validateContext(req.body?.context);
     if (!ctxCheck.ok) return res.status(400).json({ error: ctxCheck.error });
     if (content.length > 16_000) return res.status(400).json({ error: "content too long" });
-    const { row: appended } = store.messageAppend({ roomId: room.id, kind: "human", senderMemberId: seat.member.id, content });
-    void Promise.resolve(humanMessageHook({ room, member: seat.member, message: appended })).catch((err) =>
-      console.error(`[zhiyu] widget round router failed for ${room.id}:`, err),
-    );
-    res.json({ message: appended });
+    // Cross-channel dedup (us-zhiyu-message-dedup): the same source message can
+    // also arrive through the IM bridge lane. One room row only; the surviving
+    // row keeps the channel that truly carried it (`meta.source.channel`).
+    const sourceMessageId = sourceMessageIdFromBody(req.body);
+    if (sourceMessageId) {
+      const existing = store.messageBySourceMessageId(room.id, sourceMessageId);
+      if (existing) return res.json({ message: existing, duplicate: true });
+    }
+    // The embed lane's own channel label: an embed-window token says "embed",
+    // a join-link token says "link" — the visitor-facing window must not be
+    // mislabeled as IM, nor an IM echo as embed.
+    const channel = ctx.row?.kind === "link" ? "link" : "embed";
+    const { row: appended, duplicate } = store.messageAppend({
+      roomId: room.id,
+      kind: "human",
+      senderMemberId: seat.member.id,
+      content,
+      clientMsgId: normalizeClientMsgId(req.body?.clientMsgId),
+      sourceMessageId,
+      meta: { source: sourceMeta(channel, sourceMessageId) },
+    });
+    if (!duplicate) {
+      void Promise.resolve(humanMessageHook({ room, member: seat.member, message: appended })).catch((err) =>
+        console.error(`[zhiyu] widget round router failed for ${room.id}:`, err),
+      );
+    }
+    res.json({ message: appended, ...(duplicate ? { duplicate: true } : {}) });
   });
 
   app.get("/api/zhiyu/widget/:token/events", async (req, res) => {
