@@ -38,6 +38,24 @@ const runBP = (args) => {
   } catch (e) { return `${e?.stdout ?? ""}${e?.stderr ?? ""}`; }
 };
 
+// us-yz-member-roles（workspace 成员按角色分权）：A1/A2 由
+// test/workspace-member-roles.test.mjs 的真实路由 + 真实 sqlite 存储跑出。
+const runRoleScenario = (scenario, label) => {
+  let out = "";
+  try {
+    out = execFileSync(
+      "node",
+      ["--test", `--test-name-pattern=^${scenario}:`, path.join(ROOT, "test/workspace-member-roles.test.mjs")],
+      { cwd: ROOT, encoding: "utf8", timeout: 180_000, maxBuffer: 32 << 20, stdio: ["ignore", "pipe", "pipe"] },
+    );
+  } catch (e) {
+    fail(`${label} 未通过：${`${e?.stdout ?? ""}${e?.stderr ?? ""}`.trim().slice(-400)}`);
+  }
+  const m = /^# pass (\d+)/m.exec(out);
+  if (!m || Number(m[1]) < 1) fail(`${label} 没有执行到用例`);
+  return `${label}（${scenario} 用例通过 ${m[1]} 条）`;
+};
+
 const CHECKS = {
   "S-story-status-one-screen.A1": () => {
     const out = runBP(["list"]);
@@ -80,6 +98,8 @@ const CHECKS = {
     if (!existsSync(path.join(ROOT, decl))) fail("本 change 无 acceptance.yaml（负例无从构造）");
     return "校验器存在且本 change 声明合法（负例见 career/tide 域同款）";
   },
+  "us-yz-member-roles.A1": () => runRoleScenario("A1", "查看者 403 且状态无变化"),
+  "us-yz-member-roles.A2": () => runRoleScenario("A2", "操作者同动作成功、权限差异可复现"),
   "S-blueprint-coauthor-draft.A1": () => {
     // 蓝图共创只改目标字段：判「校验器的 draft 提案机制在」——蓝图版本历史必写
     const strict = execFileSync("node", [path.join(ROOT,"scripts/check-product-blueprint.mjs"), "--strict"], { cwd: ROOT, encoding:"utf8", timeout: 60_000, stdio: ["ignore","pipe","pipe"] });

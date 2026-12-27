@@ -20,6 +20,8 @@ import { parseRulingEvidence } from "../../lib/ruling-evidence.js";
 
 export const FLEET_STATES = ["active", "paused", "archived"];
 export const MEMBER_TARGET_KINDS = ["persona", "cluster", "a2a", "tool", "auditor"];
+// Workspace 成员角色（yizuo us-yz-member-roles）：只有这两档可分配；owner 是隐式角色不入表。
+export const WORKSPACE_MEMBER_ROLES = ["viewer", "operator"];
 
 // 哪些岗位承载类型跑的是「一个对话 persona」。凡是按 persona 分流的判断
 // （归因、解析、模型声明、编导边上下文注入）都该问这个函数，而不是各自写
@@ -625,6 +627,23 @@ export function createFleetDatabase({ file } = {}) {
   db.exec(`CREATE INDEX IF NOT EXISTS idx_fleet_audit_trail_fleet ON fleet_audit_trail(fleet_id, seq)`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_fleet_audit_trail_member ON fleet_audit_trail(fleet_id, entity_id, seq)`);
 
+  // Workspace member roles (yizuo us-yz-member-roles): human collaborators on
+  // a team workspace get one of two roles — viewer (read-only: may look, never
+  // trigger a run or edit the roster) or operator (may do what the owner does
+  // for run/composition actions). The owner is implicit and never stored here;
+  // role lookup happens per request so a reassignment/removal takes effect on
+  // the next call. Email is normalized to lowercase.
+  db.exec(`CREATE TABLE IF NOT EXISTS fleet_member_roles (
+    id TEXT PRIMARY KEY,
+    fleet_id TEXT NOT NULL,
+    email TEXT NOT NULL,
+    role TEXT NOT NULL,
+    assigned_by TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`);
+  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_fleet_member_roles_email ON fleet_member_roles(fleet_id, email)`);
+
   // Turn result events (add-fleet-turn-events): append-only per-turn outcome
   // records — one row per finished member turn (cron / manual / delegation),
   // written at the runCronJobTurn seam. System records, never agent-authored:
@@ -1217,6 +1236,77 @@ export function createFleetDatabase({ file } = {}) {
       .prepare(`SELECT * FROM fleet_audit_trail WHERE ${where.join(" AND ")} ORDER BY seq DESC LIMIT 1`)
       .get(...params);
     return row ? serializeAuditRow(row) : null;
+  }
+
+  // ── workspace member roles (us-yz-member-roles) ───────────────────────────
+  function normalizeMemberEmail(email) {
+    return String(email ?? "").trim().toLowerCase();
+  }
+
+  function serializeMemberRoleRow(row) {
+    return {
+      fleetId: row.fleet_id,
+      email: row.email,
+      role: row.role,
+      assignedBy: row.assigned_by ?? null,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  function listFleetMemberRoles(fleetId) {
+    return db
+      .prepare("SELECT * FROM fleet_member_roles WHERE fleet_id = ? ORDER BY created_at, email")
+      .all(fleetId)
+      .map(serializeMemberRoleRow);
+  }
+
+  function getFleetMemberRole(fleetId, email) {
+    const normalized = normalizeMemberEmail(email);
+    if (!fleetId || !normalized) return null;
+    const row = db
+      .prepare("SELECT * FROM fleet_member_roles WHERE fleet_id = ? AND email = ?")
+      .get(fleetId, normalized);
+    return row ? serializeMemberRoleRow(row) : null;
+  }
+
+  function setFleetMemberRole({ fleetId, email, role, assignedBy = null } = {}) {
+    const normalized = normalizeMemberEmail(email);
+    if (!fleetId || !normalized) return { ok: false, error: "fleetId and email are required" };
+    if (!WORKSPACE_MEMBER_ROLES.includes(role)) {
+      return { ok: false, error: `role must be one of ${WORKSPACE_MEMBER_ROLES.join(", ")}` };
+    }
+    const now = Date.now();
+    const existing = db
+      .prepare("SELECT id FROM fleet_member_roles WHERE fleet_id = ? AND email = ?")
+      .get(fleetId, normalized);
+    if (existing) {
+      db.prepare("UPDATE fleet_member_roles SET role = ?, assigned_by = ?, updated_at = ? WHERE id = ?")
+        .run(role, assignedBy ?? null, now, existing.id);
+    } else {
+      db.prepare(`
+        INSERT INTO fleet_member_roles (id, fleet_id, email, role, assigned_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        `fmr_${now}_${Math.random().toString(36).slice(2, 10)}`,
+        fleetId,
+        normalized,
+        role,
+        assignedBy ?? null,
+        now,
+        now,
+      );
+    }
+    return { ok: true, memberRole: getFleetMemberRole(fleetId, normalized) };
+  }
+
+  function removeFleetMemberRole(fleetId, email) {
+    const normalized = normalizeMemberEmail(email);
+    if (!fleetId || !normalized) return { ok: false, removed: 0 };
+    const info = db
+      .prepare("DELETE FROM fleet_member_roles WHERE fleet_id = ? AND email = ?")
+      .run(fleetId, normalized);
+    return { ok: true, removed: info.changes ?? 0 };
   }
 
   function auditCategoryForField(field) {
@@ -3993,6 +4083,10 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     listFleetAuditTrail,
     listAuditTrail: listFleetAuditTrail,
     getLatestFleetAudit,
+    listFleetMemberRoles,
+    getFleetMemberRole,
+    setFleetMemberRole,
+    removeFleetMemberRole,
     findPostByTarget,
     appendBuildSnapshot,
     getBuildSnapshot,
