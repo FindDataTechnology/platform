@@ -112,6 +112,19 @@
     .fresh-modified { background: #fff5e4; color: #9a5a08; border-color: #f3ddb9; }
     .fresh-missing { background: #fdeeec; color: #b42318; border-color: #f6cbc6; }
     .fresh-ok { background: #eaf8f1; color: #0e7657; border-color: #c5eedc; }
+    .panel-stale { background: #fff5e4; color: #9a5a08; border-color: #f3ddb9; }
+    .panel-unknown { background: #f4f6f9; color: #526077; border-color: #e3e8f0; }
+    .panel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; padding: 12px; }
+    .panel-card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: #fff; min-width: 0; }
+    .panel-card.stale { border-color: #f3ddb9; background: #fffbf3; }
+    .panel-card.unknown { border-color: #d9e0ec; background: #fbfcfe; }
+    .panel-card .p-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .panel-card .p-title { font-weight: 700; font-size: 13.5px; word-break: break-word; }
+    .panel-card .p-meta { color: var(--muted); font-size: 11.5px; margin-top: 2px; overflow-wrap: anywhere; }
+    .panel-card .p-time { margin-top: 8px; font-size: 12px; color: #3c4a63; overflow-wrap: anywhere; }
+    .panel-card .p-time.unknown { color: var(--warn); font-weight: 700; }
+    .panel-card .p-reason { margin-top: 4px; color: #8a95a8; font-size: 11.5px; }
+    .preview-box + .preview-box { margin-top: 10px; }
     .empty { padding: 44px 22px; text-align: center; color: var(--muted); }
     .empty b { display: block; color: var(--text); font-size: 15px; margin-bottom: 6px; }
     .empty code { background: #f3f5f9; border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; font-size: 12px; }
@@ -278,6 +291,9 @@
       const REVIEW_STATE_LABELS = { pending: "待评审", approved: "已通过", rejected: "已驳回", changes_requested: "需修改" };
       const AUDIENCE_LABELS = { human: "人", agent: "智能体", both: "人 + 智能体" };
       const RENDERER_LABELS = { markdown: "文档", diagram: "图示", html: "可交互页面", image: "图片 / SVG", evidence: "证据包", json: "JSON", pdf: "PDF", code: "代码", link: "外部链接" };
+      const PANEL_TIME_UNKNOWN_LABEL = "时间未知";
+      const PANEL_STALE_LABEL = "陈旧";
+      const PANEL_STATE_LABELS = { fresh: "新鲜", stale: "陈旧", unknown: "时间未知" };
 
       function esc(s) {
         return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -304,6 +320,53 @@
         if (!f || !f.state || f.state === "unchecked" || f.state === "external") return "";
         const label = f.state === "modified" ? "文件已变更" : f.state === "missing" ? "文件缺失" : "文件一致";
         return badge(`fresh-${esc(f.state)}`, label);
+      }
+      function panelBadges(p) {
+        if (!p) return "";
+        const out = [];
+        if (p.timeUnknown || p.timeKnown === false) out.push(badge("panel-unknown", PANEL_TIME_UNKNOWN_LABEL));
+        if (p.stale) out.push(badge("panel-stale", p.staleLabel || PANEL_STALE_LABEL));
+        return out.join(" ");
+      }
+      function panelSummaryBadges(pf) {
+        if (!pf || !pf.total) return "";
+        const out = [];
+        if (pf.stale > 0) out.push(badge("panel-stale", `陈旧面板 ${pf.stale}`));
+        if (pf.unknown > 0) out.push(badge("panel-unknown", `时间未知 ${pf.unknown}`));
+        return out.join(" ");
+      }
+      function rawPanelsById(a) {
+        try {
+          const obj = JSON.parse(a.content || "");
+          const list = Array.isArray(obj && obj.panels) ? obj.panels
+            : Array.isArray(obj && obj.spec && obj.spec.panels) ? obj.spec.panels : [];
+          const map = {};
+          for (const p of list) if (p && p.id) map[String(p.id)] = p;
+          return map;
+        } catch (_) {
+          return {};
+        }
+      }
+      function previewPanels(a) {
+        const pf = a.panelFreshness;
+        if (!pf || !Array.isArray(pf.panels) || pf.panels.length === 0) return "";
+        const rawById = rawPanelsById(a);
+        const cards = pf.panels.map((p) => {
+          const cls = p.stale ? " stale" : (p.timeUnknown ? " unknown" : "");
+          const timeKnown = p.timeKnown !== false && p.fetchedAtIso;
+          const timeLabel = timeKnown ? p.fetchedAtLabel : PANEL_TIME_UNKNOWN_LABEL;
+          const raw = rawById[String(p.id)] || {};
+          const valueText = raw.value !== undefined && raw.value !== null && typeof raw.value !== "object" ? String(raw.value) : "";
+          return `<div class="panel-card${cls}">
+            <div class="p-head"><span class="p-title">${esc(p.title || p.id)}</span>${panelBadges(p)}</div>
+            <div class="p-meta">${esc(p.type || "panel")} · ${esc(p.id)}</div>
+            ${valueText ? `<div class="p-meta">数据：${esc(valueText)}</div>` : ""}
+            <div class="p-time${timeKnown ? "" : " unknown"}">取数时间：${esc(timeLabel)}</div>
+            ${p.reason ? `<div class="p-reason">${esc(p.reason)}</div>` : ""}
+          </div>`;
+        }).join("");
+        const summary = `共 ${pf.total} 块${pf.stale ? ` · 陈旧 ${pf.stale}` : ""}${pf.unknown ? ` · 时间未知 ${pf.unknown}` : ""}`;
+        return `<div class="preview-box"><div class="preview-bar"><span>看板面板 · 每块面板带取数时间</span><span>${esc(summary)}</span></div><div class="panel-grid">${cards}</div></div>`;
       }
       function brief(text, max) {
         const s = String(text || "").replace(/\s+/g, " ").trim();
@@ -388,7 +451,7 @@
           const active = a.id === state.selectedId ? " active" : "";
           const rs = reviewStateOf(a);
           return `<button class="item${active}" type="button" data-id="${esc(a.id)}">
-            <div class="row">${kindBadge(a.kind)} ${statusBadge(a.status)} ${freshnessBadge(a.freshness)}
+            <div class="row">${kindBadge(a.kind)} ${statusBadge(a.status)} ${freshnessBadge(a.freshness)} ${panelSummaryBadges(a.panelFreshness)}
               ${a.reviewState && a.reviewState.state === "approved" && a.status !== "published" ? badge("status-approved", "评审已通过") : ""}
               ${rs === "changes_requested" ? badge("status-changes_requested", "需修改") : ""}
               ${a.hasPublished && a.status !== "published" ? badge("status-published", `线上 ${a.publishedVersion || "?"}`) : ""}
@@ -509,7 +572,8 @@
         if (renderer === "json" || renderer === "evidence") {
           let text = content || "";
           try { text = JSON.stringify(JSON.parse(text), null, 2); } catch (_) {}
-          return `<div class="preview-box"><div class="preview-bar"><span>${renderer === "evidence" ? "证据包 JSON" : "结构化数据"}</span></div><pre class="preview-json">${esc(text || "（内容为空）")}</pre></div>`;
+          const panels = previewPanels(a);
+          return `${panels}<div class="preview-box"><div class="preview-bar"><span>${renderer === "evidence" ? "证据包 JSON" : "结构化数据"}</span></div><pre class="preview-json">${esc(text || "（内容为空）")}</pre></div>`;
         }
         if (renderer === "pdf") {
           return `<div class="preview-box"><div class="preview-note">PDF 产出物：${a.url ? `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.url)}</a>` : `<code>${esc(a.path || "未内联")}</code>`}</div></div>`;
@@ -532,6 +596,7 @@
         const parts = [];
         parts.push(`<div class="detail-head">
           <div class="row">${kindBadge(a.kind)} ${statusBadge(a.status)} ${freshnessBadge(a.freshness)}
+            ${panelSummaryBadges(a.panelFreshness)}
             ${badge("status-in_review", `评审：${REVIEW_STATE_LABELS[rs.state] || rs.state}`)}
             ${badge("kind-document", `${a.version} · r${a.revision}`)}
             ${badge("kind-document", AUDIENCE_LABELS[a.audience] || a.audience)}
