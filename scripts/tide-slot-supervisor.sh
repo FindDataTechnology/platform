@@ -34,7 +34,7 @@ while true; do
     last_mode=$mode
   fi
   if [ "$mode" != "tide" ]; then
-    sleep "$interval"
+    sleep "$interval" & wait $! 2>/dev/null || true
     continue
   fi
   # Do not refill legacy Tide slots while a Fast Sprint loop is still alive:
@@ -42,7 +42,7 @@ while true; do
   # 18 + 18 concurrent sessions.
   sp=$(cat "$D/sprint-runner.pid" 2>/dev/null || true)
   if [ -n "$sp" ] && kill -0 "$sp" 2>/dev/null; then
-    sleep "$interval"
+    sleep "$interval" & wait $! 2>/dev/null || true
     continue
   fi
   want=${TIDE_SLOT_TARGET:-18}
@@ -64,5 +64,5 @@ while true; do
     done
     echo "$(date '+%F %T') refilled +$i -> want=$want" >> "$LOG"
   fi
-  sleep "$interval"
+  sleep "$interval" & wait $! 2>/dev/null || true
 done
