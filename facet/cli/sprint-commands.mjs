@@ -1,4 +1,4 @@
-// facet sprint CLI: plan / list / show / run / status / integrate (facet-sprint/1)
+// facet sprint CLI: plan / list / show / run / loop / status / recover / integrate (facet-sprint/1)
 //
 // Fast iteration mode: live gap scanner -> independent packets -> one worktree
 // + one persistent doubao-acp session per packet -> serial integration branch.
@@ -26,14 +26,15 @@ import {
   refreshSprintStats,
 } from "../../lib/facet-sprint.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "force", "no-blueprints", "no-changes"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "force", "no-blueprints", "no-changes", "auto-integrate", "no-auto-integrate"]);
 const NOISE_PATHS = new Set([".facet-chat-session.json", ".facet-acp-sessions.json"]);
 
 const USAGE = [
   "facet sprint plan --repo . [--limit 18] [--capacity 18] [--blueprint name] [--domain d] [--include-changes] [--id id] [--dir dir] [--out sprint.json]",
   "facet sprint list [--dir dir]",
   "facet sprint show --id sprintId [--dir dir]",
-  "facet sprint run --id sprintId [--capacity 1..18] [--harness doubao-acp] [--only pkt-001,pkt-002] [--timeout-ms 1800000] [--dir dir]",
+  "facet sprint run --id sprintId [--capacity 1..18] [--harness doubao-acp] [--only pkt-001,pkt-002] [--auto-integrate] [--verify-command '...'] [--timeout-ms 1800000] [--dir dir]",
+  "facet sprint loop [--repo .] [--limit 200] [--capacity 18] [--harness doubao-acp] [--id id] [--no-auto-integrate] [--verify-command '...'] [--dir dir]",
   "facet sprint status --id sprintId [--dir dir]",
   "facet sprint recover --id sprintId [--dir dir]",
   "facet sprint integrate --id sprintId [--verify-command '...'] [--only pkt-001,pkt-002] [--dir dir]",
@@ -445,41 +446,88 @@ async function runRun({ flags, deps = {} }) {
   if (!packets.length) {
     return { ok: true, sprintId: sprint.sprintId, ran: 0, skipped: true, reason: "no runnable packets", stats: summarizeSprintPackets(sprint.packets) };
   }
-  // Create worktrees one at a time before the fleet starts: this repo has 26k
-  // tracked files, and concurrent `git worktree add` calls compete on the same
-  // git metadata lock (the old 10s helper timed out all 18 at once).
-  for (const packet of packets) {
-    packet.worktree = packet.worktree || path.join(sprint.worktreeRoot, "workbenches", packet.id);
-    try {
+  // Worktrees are created lazily, one at a time, right before a slot launches:
+  // this repo has 26k tracked files, and concurrent `git worktree add` calls
+  // compete on the same git metadata lock. Creating all 200 queued worktrees
+  // up front would also waste minutes and disk on packets that may never run.
+  for (const packet of packets) packet.worktree = packet.worktree || path.join(sprint.worktreeRoot, "workbenches", packet.id);
+  const queue = packets.slice();
+  let worktreeChain = Promise.resolve();
+  const ensurePacketWorktree = (packet) => {
+    worktreeChain = worktreeChain.then(() => {
       ensureWorktree({ repo: sprint.repoRoot, baseRef: sprint.baseSha, worktree: packet.worktree, label: packet.id });
-    } catch (err) {
-      packet.status = "failed";
-      packet.lastError = String(err?.message ?? err);
-      packet.finishedAt = Date.now();
-    }
-  }
-  refreshSprintStats(sprint);
-  const readyPackets = packets.filter((p) => p.status !== "failed");
-  if (!readyPackets.length) {
-    sprint.status = "failed";
-    persist();
-    return { ok: true, sprintId: sprint.sprintId, ran: 0, failed: packets.length, stats: sprint.stats, error: "all worktrees failed to create" };
-  }
-  sprint.status = "running";
-  refreshSprintStats(sprint);
-  persist();
-  const queue = readyPackets.slice();
+    });
+    return worktreeChain;
+  };
   const results = [];
   const facetScript = deps.facetScript || null;
+  const autoIntegrate = Boolean(flags["auto-integrate"]) && !flags["no-auto-integrate"];
+  const integrationBranch = flags.branch ? String(flags.branch) : sprintIntegrationBranch(sprint.sprintId);
+  const verifyCommand = flags["verify-command"] ?? sprint.integration?.verifyCommand ?? null;
+  const integrationTimeoutMs = intFlag(flags["integration-timeout-ms"], "integration-timeout-ms", { min: 1000, max: 3600000, fallback: 900000 });
+  let integrationWt = null;
+  let integrationChain = Promise.resolve();
+  const summarizeDone = (packet, extra = {}) => ({
+    id: packet.id,
+    status: packet.status,
+    sessionId: packet.sessionId,
+    branch: packet.branch,
+    commitSha: packet.commitSha,
+    changedFiles: packet.changedFiles?.length ?? 0,
+    error: packet.lastError ?? null,
+    ...extra,
+  });
+  const autoIntegratePacket = (packet) => {
+    integrationChain = integrationChain.then(() => {
+      try {
+        if (!integrationWt) integrationWt = prepareIntegrationWorktree({ sprint, integrationBranch });
+        integrateTargetPackets({
+          sprint,
+          targets: [packet],
+          persist,
+          integrationWt,
+          integrationBranch,
+          verifyCommand,
+          timeoutMs: integrationTimeoutMs,
+        });
+      } catch (err) {
+        packet.status = "verify_failed";
+        packet.lastError = "auto-integrate failed: " + String(err?.message ?? err).slice(-800);
+      }
+      refreshSprintStats(sprint);
+      persist();
+    });
+    return integrationChain;
+  };
   const worker = async () => {
     for (;;) {
       const packet = queue.shift();
       if (!packet) return;
+      try {
+        await ensurePacketWorktree(packet);
+      } catch (err) {
+        packet.status = "failed";
+        packet.lastError = String(err?.message ?? err);
+        packet.finishedAt = Date.now();
+        refreshSprintStats(sprint);
+        persist();
+        results.push(summarizeDone(packet));
+        continue;
+      }
       const done = await runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, persist, facetScript });
-      results.push({ id: done.id, status: done.status, sessionId: done.sessionId, branch: done.branch, commitSha: done.commitSha, changedFiles: done.changedFiles?.length ?? 0, error: done.lastError ?? null });
+      if (autoIntegrate && done.status === "awaiting_integration") {
+        await autoIntegratePacket(done);
+        results.push(summarizeDone(done, { integration: done.status }));
+        continue;
+      }
+      results.push(summarizeDone(done));
     }
   };
+  sprint.status = "running";
+  refreshSprintStats(sprint);
+  persist();
   await Promise.all(Array.from({ length: Math.min(capacity, queue.length) }, () => worker()));
+  if (autoIntegrate && integrationChain) await integrationChain;
   refreshSprintStats(sprint);
   const by = sprint.stats.byStatus;
   sprint.status = (by.queued || by.running || by.interrupted || by.failed || by.blocked || by.no_changes || by.awaiting_integration) ? "awaiting_integration" : "planned";
@@ -544,28 +592,21 @@ function runRecover({ flags }) {
   return { ok: true, sprintId: sprint.sprintId, recovered, stats: sprint.stats };
 }
 
-async function runIntegrate({ flags }) {
-  const sprint = loadRecordOrThrow(flags);
-  const dir = flags.dir ? path.resolve(flags.dir) : null;
-  const persist = () => saveSprintRecord(sprint, { dir: dir ?? null });
-  if (!sprint.worktreeRoot) sprint.worktreeRoot = path.join(dir ?? sprintStoreDir(process.env), sprint.sprintId);
-  const integrationBranch = flags.branch ? String(flags.branch) : sprintIntegrationBranch(sprint.sprintId);
+function prepareIntegrationWorktree({ sprint, integrationBranch }) {
   const integrationWt = path.join(sprint.worktreeRoot, "workbenches", "integration");
   const existingBranchSha = tryGit(sprint.repoRoot, ["rev-parse", "--verify", `refs/heads/${integrationBranch}`]);
   if (!isInsideWorktree(integrationWt)) {
     ensureWorktree({ repo: sprint.repoRoot, baseRef: existingBranchSha || sprint.baseSha, worktree: integrationWt, label: "integration" });
   }
-  if (!tryGit(integrationWt, ["rev-parse", "--abbrev-ref", "HEAD"]) || tryGit(integrationWt, ["rev-parse", "--abbrev-ref", "HEAD"]) === "HEAD") {
+  const current = tryGit(integrationWt, ["rev-parse", "--abbrev-ref", "HEAD"]);
+  if (!current || current === "HEAD") {
     const co = tryGitWithError(integrationWt, ["checkout", "-q", "-B", integrationBranch]);
     if (!co.ok) throw Object.assign(new Error("cannot checkout integration branch: " + co.stderr), { code: "SPRINT_INTEGRATE_FAILED" });
   }
-  const only = flags.only ? new Set(String(flags.only).split(",").map((s) => s.trim()).filter(Boolean)) : null;
-  const verifyCommand = flags["verify-command"] ?? sprint.integration?.verifyCommand ?? null;
-  const timeoutMs = intFlag(flags["timeout-ms"], "timeout-ms", { min: 1000, max: 3600000, fallback: 600000 });
-  const targets = sprint.packets.filter((p) => {
-    if (only && !only.has(p.id)) return false;
-    return ["awaiting_integration", "merge_conflict", "verify_failed"].includes(p.status) && p.branch && p.commitSha;
-  });
+  return integrationWt;
+}
+
+function integrateTargetPackets({ sprint, targets, persist, integrationWt, integrationBranch, verifyCommand, timeoutMs }) {
   const results = [];
   for (const packet of targets) {
     const preMerge = tryGit(integrationWt, ["rev-parse", "HEAD"]);
@@ -618,6 +659,25 @@ async function runIntegrate({ flags }) {
     updatedAt: Date.now(),
     results: [...(sprint.integration?.results ?? []), ...results],
   };
+  return results;
+}
+
+async function runIntegrate({ flags }) {
+  const sprint = loadRecordOrThrow(flags);
+  const dir = flags.dir ? path.resolve(flags.dir) : null;
+  const persist = () => saveSprintRecord(sprint, { dir: dir ?? null });
+  if (!sprint.worktreeRoot) sprint.worktreeRoot = path.join(dir ?? sprintStoreDir(process.env), sprint.sprintId);
+  const integrationBranch = flags.branch ? String(flags.branch) : sprintIntegrationBranch(sprint.sprintId);
+  const integrationWt = prepareIntegrationWorktree({ sprint, integrationBranch });
+  const only = flags.only ? new Set(String(flags.only).split(",").map((s) => s.trim()).filter(Boolean)) : null;
+  const verifyCommand = flags["verify-command"] ?? sprint.integration?.verifyCommand ?? null;
+  const timeoutMs = intFlag(flags["timeout-ms"], "timeout-ms", { min: 1000, max: 3600000, fallback: 600000 });
+  const targets = sprint.packets.filter((p) => {
+    if (only && !only.has(p.id)) return false;
+    return ["awaiting_integration", "merge_conflict", "verify_failed"].includes(p.status) && p.branch && p.commitSha;
+  });
+  const results = integrateTargetPackets({ sprint, targets, persist, integrationWt, integrationBranch, verifyCommand, timeoutMs });
+  const head = tryGit(integrationWt, ["rev-parse", "HEAD"]);
   refreshSprintStats(sprint);
   const open = sprint.packets.filter((p) => ["queued", "running", "interrupted", "failed", "blocked", "no_changes", "awaiting_integration"].includes(p.status));
   sprint.status = open.length ? "partially_integrated" : "integrated";
@@ -632,6 +692,22 @@ async function runIntegrate({ flags }) {
     results,
     stats: summarizeSprintPackets(sprint.packets),
   };
+}
+
+async function runLoop({ flags, deps = {} }) {
+  const dir = flags.dir ? path.resolve(flags.dir) : null;
+  const id = String(flags.id ?? "").trim() || `sprint-${Date.now()}`;
+  const existing = readSprintRecord(id, { dir, env: deps.env ?? process.env });
+  let plan = null;
+  if (!existing) {
+    plan = runPlan({ flags: { ...flags, id, limit: flags.limit ?? "200", capacity: flags.capacity ?? "18" } });
+    if (flags["dry-run"]) return { ok: true, mode: "loop", sprintId: id, planned: plan };
+  }
+  const result = await runRun({
+    flags: { ...flags, id, "auto-integrate": !flags["no-auto-integrate"] },
+    deps,
+  });
+  return { ...result, mode: "loop", sprintId: id, planned: plan?.stats ?? null, reusedPlan: Boolean(existing) };
 }
 
 export async function sprintMain(argv = [], deps = {}) {
@@ -651,6 +727,7 @@ export async function sprintMain(argv = [], deps = {}) {
     else if (cmd === "show") result = runShow({ flags });
     else if (cmd === "status") result = runStatus({ flags });
     else if (cmd === "run") result = await runRun({ flags, deps });
+    else if (cmd === "loop") result = await runLoop({ flags, deps });
     else if (cmd === "recover") result = runRecover({ flags });
     else if (cmd === "integrate") result = await runIntegrate({ flags });
     else throw Object.assign(new Error("unknown sprint subcommand: " + cmd), { code: "USAGE" });

@@ -182,3 +182,40 @@ test("facet sprint plan -> run (2 parallel mock sessions) -> integrate end-to-en
     fs.rmSync(store, { recursive: true, force: true });
   }
 });
+
+test("facet sprint loop refills slots from a larger queue and auto-integrates each packet", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-loop-store-"));
+  try {
+    const started = [];
+    const finishedAt = {};
+    let active = 0;
+    let maxActive = 0;
+    const r = await runCli(["loop", "--repo", repo, "--limit", "3", "--capacity", "2", "--id", "loop-sprint", "--dir", store, "--harness", "doubao-acp", "--timeout-ms", "5000"], {
+      runChatTurn: async ({ packet }) => {
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        started.push({ id: packet.id, at: Date.now() });
+        await new Promise((resolve) => setTimeout(resolve, packet.id === "pkt-001" ? 500 : 10));
+        active -= 1;
+        finishedAt[packet.id] = Date.now();
+        fs.writeFileSync(path.join(packet.worktree, `${packet.id}.txt`), `work for ${packet.id}\n`);
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nimplemented " + packet.id } };
+      },
+      sleep: async () => {},
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.mode, "loop");
+    assert.equal(r.out.ran, 3, JSON.stringify(r));
+    assert.equal(r.out.stats.byStatus.integrated, 3, JSON.stringify(r.out));
+    assert.equal(maxActive, 2, "capacity is respected");
+    assert.equal(started.length, 3);
+    assert.ok(started[2].at < finishedAt["pkt-001"], "third packet starts on the freed slot before the slow first packet ends");
+    const head = git(repo, ["rev-parse", "sprint/loop-sprint/integration"]);
+    const files = git(repo, ["ls-tree", "-r", "--name-only", head]).split(/\r?\n/);
+    for (const f of ["pkt-001.txt", "pkt-002.txt", "pkt-003.txt"]) assert.ok(files.includes(f), f);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
