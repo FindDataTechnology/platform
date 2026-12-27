@@ -18,8 +18,8 @@
 # domain 条目（属 blueprint-discovery-beyond-registry 普查的「能力面」一族），故
 # uses.domains 留空、故事 domains 留空，待注册表裁决后回填。
 schema: product-blueprint/v1
-version: 4
-updated: 2026-12-27
+version: 5
+updated: 2026-12-28
 
 vision: >-
   一家企业开一个户就拿到一整个隔离的数据世界：一把长命 key 进，专属 cell 与共享
@@ -118,6 +118,9 @@ user_stories:
     i_want: 我的 key 只看到共享业务面 + 自己那一个 cell，列不到也调不通别家的 cell
     so_that: 多企业同平台不担心串户
     status: ready
+    links:
+      changes:
+        - wire-platform-tenant-isolation-evidence
     roles: [r-customer, r-agent]
     domains: []
     acceptance:
@@ -175,6 +178,15 @@ user_stories:
         then: 时间戳随新数据更新，不残留上一轮的时刻（a733246）
 
 history:
+  - version: 5
+    date: 2026-12-28
+    note: >-
+      补齐 us-wp-tenant-isolation 故事证据载体：新增 change
+      wire-platform-tenant-isolation-evidence，蓝图故事登记 links.changes 并由
+      acceptance.yaml 用 command-succeeds 绑定 scripts/test-wire-platform-tenant-isolation.mjs
+      两条场景判据（真实运行兄弟仓 fd-wire cell-manager 隔离/授权束 pytest 与真实
+      provision/grant payload，真实跑 fd-mcp-registry 的 scope 解析、GET /api/servers
+      目录过滤与 auth_server /validate patch-key 鉴权）；不改故事正文与 ready 状态。
   - version: 4
     date: 2026-12-27
     note: >-
