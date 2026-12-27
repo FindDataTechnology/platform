@@ -13798,6 +13798,33 @@
        }
       }
      },
+     "export_score_batch": {
+      "canonical": {
+       "brief": "export_score_batch exports one batch as a structured file (csv/jsonl/json); each row carries text, score, source and batch_id, row count matches the batch completion count, and every row has a non-empty source. Missing batch returns found=false (not_found) and no empty file; no model call."
+      },
+      "human": {
+       "en": {
+        "name": "Export a score batch",
+        "summary": "Exports one completed batch as a structured CSV, JSONL or JSON file where every row carries text, score, source and batch_id; a missing batch returns found=false instead of an empty file."
+       },
+       "es": {
+        "name": "Exportar un lote de puntuaciones",
+        "summary": "Exporta un lote completado como archivo estructurado CSV, JSONL o JSON con text, score, source y batch_id por fila; un lote inexistente devuelve found=false en lugar de un archivo vacío."
+       },
+       "fr": {
+        "name": "Exporter un lot de scores",
+        "summary": "Exporte un lot terminé en fichier structuré CSV, JSONL ou JSON où chaque ligne porte text, score, source et batch_id ; un lot absent renvoie found=false au lieu d'un fichier vide."
+       },
+       "ja": {
+        "name": "スコアバッチをエクスポート",
+        "summary": "完了したバッチを CSV/JSONL/JSON の構造化ファイルとしてエクスポートし、各行に text・score・source・batch_id を含めます。存在しないバッチは空ファイルではなく found=false を返します。"
+       },
+       "zh": {
+        "name": "导出批次评分",
+        "summary": "把一个批次的评分导出为结构化文件（csv/jsonl/json），每条含 text、score、source、batch_id，条数与批次完成计数一致；批次不存在返回 found=false 与 not_found，不产出空文件。"
+       }
+      }
+     },
      "get_score": {
       "canonical": {
        "brief": "Reads the stored score for a doc_id (optional prompt_version filter) with no model call; carries evidence_spans and as_of. Absent returns found false; revoked returns found true, status revoked, revoked=true and revoked_at, never the old score as current (old score only in original_score/history)."
@@ -13854,7 +13881,7 @@
      },
      "list_scores": {
       "canonical": {
-       "brief": "Lists stored score records with doc_id, prompt_version, since and until filters; returns count and items, each carrying as_of and evidence_spans. Revoked records are hidden by default; include_revoked=true returns them with revoked=true, revoked_at and revocation_reason. Read-only, no model call."
+       "brief": "Lists stored score records with doc_id, prompt_version, batch_id, since/until filters; count and items each carry text, score, source, batch_id, as_of and evidence_spans. Revoked hidden unless include_revoked=true (revoked=true, revoked_at, revocation_reason). Read-only, no model call."
       },
       "human": {
        "en": {
