@@ -21,6 +21,7 @@ import { test } from "node:test";
 const {
   OPS_REFUSALS,
   claimWorkOrder,
+  compareVerdictBatches,
   completeWorkOrder,
   listWorkOrders,
   recordRun,
@@ -28,7 +29,7 @@ const {
 } = await import("../lib/bench-ops-client.js");
 const { REFUSALS, BenchProposalError } = await import("../lib/bench-proposal-client.js");
 const {
-  toolClaim, toolList, toolRunReport, toolVerdictList, toolVerdictGet, toolRulerList,
+  toolBatchCompare, toolClaim, toolList, toolRunReport, toolVerdictList, toolVerdictGet, toolRulerList,
 } = await import("../server/bench-ops-mcp.js");
 const { listVerdicts, getVerdict, listRulers } =
   await import("../lib/bench-ops-client.js");
@@ -676,4 +677,113 @@ test("the example row forwards the fleet credential (and never the proposal one)
     "BENCH_CONSUMER_TOKEN is the proposal face's credential and must not be forwarded here",
   );
   assert.ok(!/lbk_[A-Za-z0-9_-]{6,}/.test(JSON.stringify(row)), "no credential in the example");
+});
+
+// ── batch comparison (us-bench-batch-compare) ───────────────────────────────
+//
+// Two verdict reads composed into one comparison. The acceptance scenarios:
+//   acc-1 同领域两批 → rubric 版本 + 得分分布对照；版本不同 → 「跨版本，分数不可直接比」
+//   acc-2 版本相同 → 逐单元分数差与方向，不被单一总分掩盖
+
+function batchDetail(overrides = {}) {
+  return {
+    ...VERDICT_ROW,
+    rubric_name: "data-checks:qa-pair",
+    criteria_results: [
+      { criterion_id: "legal/clause-a::body-nonempty", title: "body-nonempty", verdict: "PASS" },
+      { criterion_id: "legal/clause-a::party-present", title: "party-present", verdict: "PASS" },
+      { criterion_id: "legal/clause-b::body-nonempty", title: "body-nonempty", verdict: "PASS" },
+      { criterion_id: "legal/clause-b::party-present", title: "party-present", verdict: "FAIL" },
+    ],
+    ...overrides,
+  };
+}
+
+test("batch compare reads both verdicts and warns cross-version without unit deltas", async () => {
+  const left = batchDetail({ id: 41 });
+  const right = batchDetail({
+    id: 42,
+    ruler_digest: "b".repeat(64),
+    criteria_results: [
+      { criterion_id: "legal/clause-a::body-nonempty", title: "body-nonempty", verdict: "PASS" },
+      { criterion_id: "legal/clause-a::party-present", title: "party-present", verdict: "FAIL" },
+      { criterion_id: "legal/clause-b::body-nonempty", title: "body-nonempty", verdict: "FAIL" },
+      { criterion_id: "legal/clause-b::party-present", title: "party-present", verdict: "FAIL" },
+    ],
+  });
+  const { sent, transport } = recorder((req) => {
+    if (req.url.endsWith("/verdicts/41")) return jsonResponse(200, { verdict: left });
+    if (req.url.endsWith("/verdicts/42")) return jsonResponse(200, { verdict: right });
+    throw new Error(`unexpected url ${req.url}`);
+  });
+
+  const out = await compareVerdictBatches(41, 42, { env: ENV, transport });
+
+  assert.deepEqual(
+    sent.map((r) => r.url),
+    [
+      "http://bench.test/api/v1/distribution/legal/verdicts/41",
+      "http://bench.test/api/v1/distribution/legal/verdicts/42",
+    ],
+  );
+  assert.equal(out.comparable, false);
+  assert.equal(out.warning, "跨版本，分数不可直接比");
+  assert.equal(out.rubric_versions.same, false);
+  assert.equal(out.rubric_versions.left.digest, "a".repeat(64));
+  assert.equal(out.rubric_versions.right.digest, "b".repeat(64));
+  assert.equal(out.domain.same, true, "both reads belong to the configured domain");
+  assert.equal(out.score_distribution.left.n_units, 2);
+  assert.equal(out.score_distribution.right.n_units, 2);
+  assert.equal(out.score_distribution.buckets.length, 6);
+  assert.equal(out.unit_changes, null);
+});
+
+test("batch compare lists per-unit deltas and directions for same-version runs", async () => {
+  const left = batchDetail({ id: 41 });
+  const right = batchDetail({
+    id: 42,
+    criteria_results: [
+      { criterion_id: "legal/clause-a::body-nonempty", title: "body-nonempty", verdict: "PASS" },
+      { criterion_id: "legal/clause-a::party-present", title: "party-present", verdict: "FAIL" },
+      { criterion_id: "legal/clause-b::body-nonempty", title: "body-nonempty", verdict: "PASS" },
+      { criterion_id: "legal/clause-b::party-present", title: "party-present", verdict: "PASS" },
+    ],
+  });
+  const { transport } = recorder((req) => {
+    if (req.url.endsWith("/verdicts/41")) return jsonResponse(200, { verdict: left });
+    if (req.url.endsWith("/verdicts/42")) return jsonResponse(200, { verdict: right });
+    throw new Error(`unexpected url ${req.url}`);
+  });
+
+  const out = await compareVerdictBatches(41, 42, { env: ENV, transport });
+
+  assert.equal(out.comparable, true);
+  assert.equal(out.warning, null);
+  const byUnit = new Map(out.unit_changes.map((c) => [c.unit, c]));
+  assert.equal(byUnit.get("legal/clause-a").direction, "down");
+  assert.equal(byUnit.get("legal/clause-a").delta_ratio, -0.5);
+  assert.equal(byUnit.get("legal/clause-b").direction, "up");
+  assert.equal(byUnit.get("legal/clause-b").delta_ratio, 0.5);
+  assert.deepEqual(out.unit_change_summary, { up: 1, down: 1, same: 0, added: 0, removed: 0, total: 2 });
+});
+
+test("the batch compare MCP tool answers with JSON and refuses bad ids before any read", async () => {
+  const detail = batchDetail({ id: 41 });
+  const out = await toolBatchCompare(
+    { left_run_id: 41, right_run_id: 41 },
+    { env: ENV, transport: recorder(jsonResponse(200, { verdict: detail })).transport },
+  );
+  assert.equal(out.isError, undefined);
+  const parsed = JSON.parse(out.content[0].text);
+  assert.equal(parsed.comparable, true);
+  assert.equal(parsed.unit_changes.length, 2);
+
+  const { sent, transport } = recorder(jsonResponse(200, { verdict: detail }));
+  const bad = await toolBatchCompare(
+    { left_run_id: "nope", right_run_id: 41 },
+    { env: ENV, transport },
+  );
+  assert.equal(bad.isError, true);
+  assert.match(bad.content[0].text, /leftRunId must be a positive integer/);
+  assert.equal(sent.length, 0, "invalid ids must not open a read");
 });
