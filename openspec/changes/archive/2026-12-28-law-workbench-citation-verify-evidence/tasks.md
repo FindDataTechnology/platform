@@ -13,4 +13,4 @@
 
 ## Workflow follow-up
 
-- 归档时合并 `specs/law-workbench-citation-verify/spec.md` 到 `openspec/specs/law-workbench-citation-verify/spec.md`，并确认 Goal Loop 扫描不再出现 `us-lw-citation-verify` 缺口。
+- 已归档到 `openspec/changes/archive/2026-12-28-law-workbench-citation-verify-evidence/` 并合并 `specs/law-workbench-citation-verify/spec.md` 到 `openspec/specs/law-workbench-citation-verify/spec.md`（`openspec validate law-workbench-citation-verify --type spec --strict` 通过）；Goal Loop `runGapScan` 的 `storyGaps` 不再出现 `us-lw-citation-verify`（law-workbench 剩余未挂 change 的 5 条故事为 matter-workspace / tracked-revision / industry-packs / skills-builder / solution-observability）。

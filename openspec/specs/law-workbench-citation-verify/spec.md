@@ -1,6 +1,9 @@
-# Delta for law-workbench-citation-verify
+# law-workbench-citation-verify Specification
 
-## ADDED Requirements
+## Purpose
+锁定 `us-lw-citation-verify`（审查结论逐条附引证核验与风险提示）三条可执行证据判据：工作台 `POST /api/workspace/citations/verify` 与 `fd-legal-search-mcp` 的 `authority_verify` 逐条给出闭集 verdict 与可核对 provenance、库中无源判 unverified 不猜测（acc-lw-cite-1）；审查运行摘要与 Markdown/Word/交付包导出含「风险提示（引证核验）」计数与 fail/warn 条目（acc-lw-cite-2）；两条场景判据由 `scripts/test-law-workbench-citation-verify.mjs` 真实加载兄弟仓 `law-bench-internal` 与 `fd-legal-search-mcp` 实现执行，兄弟仓或依赖缺失时具名报红。
+
+## Requirements
 
 ### Requirement: 引证逐条给出闭集 verdict 与可核对 provenance，库中无源判 unverified 不猜测
 工作台 `POST /api/workspace/citations/verify`（兄弟仓 `law-bench-internal` 的 `src/web/routes/workspace.py` → `src/workspace/authority.py`）SHALL 从文本抽取《法规》第X条 / 裁判文书案号，逐条返回 `verdict ∈ {ok, warn, fail, unverified}`、`as_of` 与顶层 `source`；库中无对应源 MUST 判 `unverified`、`found=false` 并说明未命中，MUST NOT 猜测状态或编造 `law_id`。`fd-legal-search-mcp` 的 `authority_verify` SHALL 同时抽取指导案例N号，命中条目 MUST 带 `provenance`（`source` / `stable_id` / `as_of`），已废止 / 不再参照判 `fail`、条号在正文定位不到判 `warn`、无对应源判 `unverified` 且不带 provenance。
