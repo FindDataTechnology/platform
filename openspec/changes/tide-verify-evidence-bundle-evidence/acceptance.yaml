@@ -1,0 +1,19 @@
+# us-tide-verify-evidence-bundle 故事场景证据声明（story-evidence-binding 格式）。
+# A1/A2/A3 均以真实命令/真实 HTTP/真实 PNG 头真跑 scripts/test-tide-stories.mjs，
+# 不改为静态文案断言。
+scenarios:
+  - story: us-tide-verify-evidence-bundle
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-verify-evidence-bundle --scenario A1
+    expect: "pass"
+  - story: us-tide-verify-evidence-bundle
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-verify-evidence-bundle --scenario A2
+    expect: "pass"
+  - story: us-tide-verify-evidence-bundle
+    scenario: A3
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-verify-evidence-bundle --scenario A3
+    expect: "pass"
