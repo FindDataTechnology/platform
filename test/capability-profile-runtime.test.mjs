@@ -36,7 +36,7 @@ function cleanEnv() {
   ]) {
     delete env[key];
   }
-  return env;
+  return { ...env, FACET_WORK_STORE_BACKEND: "sqlite" };
 }
 
 function lastJson(text) {

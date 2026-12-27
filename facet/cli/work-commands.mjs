@@ -211,6 +211,7 @@ function parseProjectMap(raw) {
 
 async function buildContext({ flags, deps = {} } = {}) {
   const env = deps.env ?? process.env;
+  const explicitRoot = Boolean(strFlag(flags, "root") || (typeof env.FACET_ROOT === "string" && env.FACET_ROOT.trim()));
   const root = resolveWorkRoot({ root: strFlag(flags, "root"), env, home: deps.home });
   const space = resolveWorkSpace({ space: strFlag(flags, "space"), env });
   // Fleet mode: --node turns this process into a named work node (holder = node
@@ -233,9 +234,14 @@ async function buildContext({ flags, deps = {} } = {}) {
   const holder = strFlag(flags, "holder") ?? node ?? `work-cli:${process.pid}`;
   const storeUrl = strFlag(flags, "store")
     ?? (typeof env.FACET_WORK_STORE_URL === "string" && env.FACET_WORK_STORE_URL ? env.FACET_WORK_STORE_URL : null);
-  const backend = typeof env.FACET_WORK_STORE_BACKEND === "string" && env.FACET_WORK_STORE_BACKEND
-    ? env.FACET_WORK_STORE_BACKEND
-    : storeUrl ? "postgres" : "auto";
+  // Postgres only for the canonical work book: without a URL `auto` fails
+  // closed with PG_URL_REQUIRED. Only an explicitly rooted isolated book (tests
+  // / temp roots) may opt into a local backend via FACET_WORK_STORE_BACKEND.
+  const backend = storeUrl
+    ? "postgres"
+    : explicitRoot && typeof env.FACET_WORK_STORE_BACKEND === "string" && env.FACET_WORK_STORE_BACKEND
+      ? env.FACET_WORK_STORE_BACKEND
+      : "auto";
   const store = createWorkStore({ dir: path.join(root, "work"), backend, url: storeUrl });
   // `--cwd` is a CLI convenience (relative allowed); resolve once at the
   // boundary so the ACP session (which requires an absolute cwd) sees an

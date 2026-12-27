@@ -133,13 +133,16 @@ function cmdMode({ deps }) {
 
 function cmdDatasetBuild({ flags, deps = {} }) {
   const env = deps.env ?? process.env;
+  const explicitRoot = Boolean(strFlag(flags, "root") || (typeof env.FACET_ROOT === "string" && env.FACET_ROOT.trim()));
   const root = resolveWorkRoot({ root: strFlag(flags, "root"), env, home: deps.home });
   const space = resolveWorkSpace({ space: strFlag(flags, "space"), env });
   const storeUrl = strFlag(flags, "store")
     ?? (typeof env.FACET_WORK_STORE_URL === "string" && env.FACET_WORK_STORE_URL ? env.FACET_WORK_STORE_URL : null);
-  const backend = typeof env.FACET_WORK_STORE_BACKEND === "string" && env.FACET_WORK_STORE_BACKEND
-    ? env.FACET_WORK_STORE_BACKEND
-    : storeUrl ? "postgres" : "auto";
+  const backend = storeUrl
+    ? "postgres"
+    : explicitRoot && typeof env.FACET_WORK_STORE_BACKEND === "string" && env.FACET_WORK_STORE_BACKEND
+      ? env.FACET_WORK_STORE_BACKEND
+      : "auto";
   const store = createWorkStore({ dir: path.join(root, "work"), backend, url: storeUrl });
   try {
     const since = flags.since !== undefined ? parseInstant(flags.since, "--since") : null;

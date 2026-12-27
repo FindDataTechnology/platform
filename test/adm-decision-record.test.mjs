@@ -123,7 +123,7 @@ test("facet work declare --goal: writes one verified adm-decision/1; replay dedu
   const packsDir = makePacksDir();
   const cardFile = path.join(root, "card.json");
   fs.writeFileSync(cardFile, JSON.stringify(card("adm-cli-1")));
-  const env = { ...process.env };
+  const env = { ...process.env, FACET_WORK_STORE_BACKEND: "sqlite" };
   for (const key of ["FACET_WORK_ACP_SPEC", "FACET_ACP_BIN", "FACET_WORK_SPACE", "FACET_HARNESS_CONFIG", "FACET_WORK_TICK_MS", ADM_ENV_KEY]) {
     delete env[key];
   }
@@ -149,7 +149,7 @@ test("facet work declare --goal: writes one verified adm-decision/1; replay dedu
   assert.equal(out.admDecision.fallback, null);
   assert.equal(out.capabilitySet.registryDigest, registryDigestOf(catalogFromPacksDir(packsDir).atoms).digest);
 
-  const store = createWorkStore({ dir: path.join(root, "work"), backend: "auto" });
+  const store = createWorkStore({ dir: path.join(root, "work"), backend: "sqlite" });
   const decisions = store.listRecords("decision", { taskId: "adm-cli-1" });
   assert.equal(decisions.length, 1);
   assert.deepEqual(validateAdmDecisionRecord(decisions[0]), { ok: true, errors: [] });
@@ -169,7 +169,7 @@ test("facet work declare --goal: writes one verified adm-decision/1; replay dedu
   assert.equal(replay.status, 0, replay.stderr);
   const replayOut = JSON.parse(replay.stdout.trim().split("\n").pop());
   assert.equal(replayOut.admDecision.deduped, true);
-  const reopened = createWorkStore({ dir: path.join(root, "work"), backend: "auto" });
+  const reopened = createWorkStore({ dir: path.join(root, "work"), backend: "sqlite" });
   assert.equal(reopened.listRecords("decision", { taskId: "adm-cli-1" }).length, 1);
   reopened.close();
 });
@@ -179,7 +179,7 @@ test("FACET_ADM=shadow: records mode=shadow + scorer_unavailable fallback, snaps
   const packsDir = makePacksDir();
   const cardFile = path.join(root, "card.json");
   fs.writeFileSync(cardFile, JSON.stringify(card("adm-cli-shadow")));
-  const env = { ...process.env };
+  const env = { ...process.env, FACET_WORK_STORE_BACKEND: "sqlite" };
   for (const key of ["FACET_WORK_ACP_SPEC", "FACET_ACP_BIN", "FACET_WORK_SPACE", "FACET_HARNESS_CONFIG", "FACET_WORK_TICK_MS", ADM_ENV_KEY]) {
     delete env[key];
   }
@@ -216,7 +216,7 @@ test("FACET_ADM=shadow: records mode=shadow + scorer_unavailable fallback, snaps
   assert.equal(shadowOut.capabilitySet.digest, offOut.capabilitySet.digest);
   assert.equal(shadowOut.task.card.capabilitySet.digest, offOut.task.card.capabilitySet.digest);
 
-  const store = createWorkStore({ dir: path.join(root2, "work"), backend: "auto" });
+  const store = createWorkStore({ dir: path.join(root2, "work"), backend: "sqlite" });
   const [rec] = store.listRecords("decision", { taskId: "adm-cli-shadow" });
   store.close();
   assert.equal(rec.mode, "shadow");

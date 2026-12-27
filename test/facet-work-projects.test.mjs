@@ -154,6 +154,7 @@ test("cli: a project-carded task opens the harness session in the project's work
     });
     const env = { ...process.env, FACET_WORK_ACP_SPEC: spec, FACET_ROOT: root, HOME: root, FACET_HOME: root };
     for (const k of ["FACET_WORK_STORE_URL", "FACET_WORK_PG_URL", "FACET_WORK_SPACE", "FACET_WORK_PROJECTS", "FACET_WORK_CAPABILITIES", "FACET_WORK_NODE"]) delete env[k];
+    env.FACET_WORK_STORE_BACKEND = "sqlite";
 
     const dueIso = new Date(Date.now() + 3_600_000).toISOString();
     const cardFile = path.join(root, "card.json");

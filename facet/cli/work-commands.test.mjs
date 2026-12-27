@@ -53,7 +53,7 @@ function cleanEnv(extra = {}) {
     "FACET_WORK_TOOL_EXECUTOR",
     "FACET_WORK_TOOL_TIMEOUT_MS",
   ]) delete env[key];
-  return { ...env, ...extra };
+  return { ...env, FACET_WORK_STORE_BACKEND: "sqlite", ...extra };
 }
 
 function runCli(args, { env = {}, cwd = REPO_ROOT } = {}) {
@@ -111,14 +111,15 @@ function fakeSession({ text = "ok", stopReason = "end_turn", delayMs = 0, calls 
 function makeDeps(extra = {}) {
   const logs = [];
   const errors = [];
+  const { env: extraEnv = {}, ...rest } = extra;
   return {
     logs,
     errors,
     deps: {
-      env: {},
+      env: { FACET_WORK_STORE_BACKEND: "sqlite", ...extraEnv },
       log: (line) => logs.push(String(line)),
       logError: (line) => errors.push(String(line)),
-      ...extra,
+      ...rest,
     },
   };
 }
@@ -362,7 +363,7 @@ test("concurrent tick on same root/space: one wins, one BUSY; same window never 
     assert.equal(rcDecl, 0);
 
     const slowDeps = (logs, errors) => ({
-      env: {},
+      env: { FACET_WORK_STORE_BACKEND: "sqlite" },
       harnessAvailability: { available: true },
       openSession: async () => fakeSession({ text: "conc ok", delayMs: 150 }),
       log: (line) => logs.push(String(line)),
@@ -390,7 +391,7 @@ test("concurrent tick on same root/space: one wins, one BUSY; same window never 
     assert.equal(winners[0].settled[0].state, "committed");
 
     // Exactly one run/ledger/evidence record for that task window.
-    const store = createWorkStore({ dir: path.join(root, "work") });
+    const store = createWorkStore({ dir: path.join(root, "work"), backend: "sqlite" });
     try {
       assert.equal(store.listRecords("run", { taskId: "conc" }).length, 1);
       assert.equal(store.listRecords("ledger", { taskId: "conc" }).length, 1);
@@ -407,7 +408,7 @@ test("concurrent tick on same root/space: one wins, one BUSY; same window never 
     assert.equal(replayPayload.ok, true);
     assert.equal(replayPayload.triggers.length, 0);
 
-    const store2 = createWorkStore({ dir: path.join(root, "work") });
+    const store2 = createWorkStore({ dir: path.join(root, "work"), backend: "sqlite" });
     try {
       assert.equal(store2.listRecords("run", { taskId: "conc" }).length, 1, "same window must not produce a second run");
     } finally {
@@ -419,6 +420,27 @@ test("concurrent tick on same root/space: one wins, one BUSY; same window never 
 });
 
 // ── real ACP stdio child end-to-end through the CLI ─────────────────────────
+
+test("canonical work root without a Postgres URL fails closed and creates no local sqlite/jsonl book", () => {
+  const root = tempRoot();
+  try {
+    const home = path.join(root, "home");
+    fs.mkdirSync(home, { recursive: true });
+    // No FACET_WORK_STORE_URL and no core-env snapshot; cleanEnv's test-only
+    // sqlite override must NOT apply to the canonical root.
+    const env = cleanEnv({ HOME: home, FACET_HOME: home, PATH: process.env.PATH || "/usr/bin:/bin" });
+    delete env.FACET_ROOT;
+    const res = runCli(["work", "list", "--json"], { env, cwd: root });
+    assert.equal(res.code, 1, `expected fail-closed, got stdout=${res.stdout} stderr=${res.stderr}`);
+    const err = lastJson(res.stderr);
+    assert.equal(err.ok, false);
+    assert.equal(err.error.code, "PG_URL_REQUIRED");
+    assert.equal(fs.existsSync(path.join(home, ".facet", "work", "work.sqlite")), false, "no sqlite book was created");
+    assert.equal(fs.existsSync(path.join(home, ".facet", "work", "work.events.jsonl")), false, "no jsonl book was created");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test("facet work CLI e2e: FACET_WORK_ACP_SPEC fake ACP agent commits and ledger records output", () => {
   const root = tempRoot();
@@ -638,7 +660,7 @@ test("facet work CLI e2e: allowed_harnesses out-of-list harness fails honestly; 
     assert.equal(deniedLedger.ledger[0].outcome, "fail");
     assert.doesNotMatch(String(deniedLedger.ledger[0].output ?? ""), /fake acp ok/);
 
-    const store = createWorkStore({ dir: path.join(root, "work") });
+    const store = createWorkStore({ dir: path.join(root, "work"), backend: "sqlite" });
     try {
       const ev = store.listRecords("evidence", { taskId: "allowed-deny" });
       assert.equal(ev.length, 1);
@@ -772,7 +794,7 @@ test("facet work unknown harness with mismatched spec: predicate_failed, never c
     assert.notEqual(ran.state, "committed");
     assert.equal(ran.task.lastRunState, "predicate_failed");
 
-    const store = createWorkStore({ dir: path.join(root, "work") });
+    const store = createWorkStore({ dir: path.join(root, "work"), backend: "sqlite" });
     try {
       const evidence = store.listRecords("evidence", { taskId: "wrong-harness" });
       assert.equal(evidence.length, 1);
@@ -920,7 +942,7 @@ test("facet work --node: two nodes tick the same root — per-node tick leases, 
     assert.equal(rcDecl, 0, decl.errors.join("\n"));
 
     const slowDeps = (logs, errors) => ({
-      env: {},
+      env: { FACET_WORK_STORE_BACKEND: "sqlite" },
       harnessAvailability: { available: true },
       openSession: async () => fakeSession({ text: "fleet ok", delayMs: 100 }),
       log: (line) => logs.push(String(line)),
@@ -942,7 +964,7 @@ test("facet work --node: two nodes tick the same root — per-node tick leases, 
     assert.equal(settled[0].state, "committed");
     assert.equal(payloads.flatMap((p) => p.triggers).length, 1);
 
-    const store = createWorkStore({ dir: path.join(root, "work") });
+    const store = createWorkStore({ dir: path.join(root, "work"), backend: "sqlite" });
     try {
       assert.equal(store.listRecords("run", { taskId: "fleet-one" }).length, 1);
       assert.equal(store.listRecords("ledger", { taskId: "fleet-one" }).length, 1);
@@ -1055,7 +1077,7 @@ test("facet work: duty card runs on the built-in steward-duty executor and commi
     const calls = { ctxs: [] };
     const base = {
       harnessAvailability: { available: true, source: "test" },
-      env: { STEWARD_DUTY_REPORT_DIR: reports },
+      env: { STEWARD_DUTY_REPORT_DIR: reports, FACET_WORK_STORE_BACKEND: "sqlite" },
       dutyOpenSession: async (ctx) => {
         calls.ctxs.push(ctx);
         return {
@@ -1113,7 +1135,7 @@ test("facet work: issue verdict commits (execution succeeded) and is never rewri
     const issue = dutyVerdict("issue");
     const base = {
       harnessAvailability: { available: true, source: "test" },
-      env: { STEWARD_DUTY_REPORT_DIR: reports },
+      env: { STEWARD_DUTY_REPORT_DIR: reports, FACET_WORK_STORE_BACKEND: "sqlite" },
       dutyOpenSession: async () => ({
         chat: { ok: true, exitCode: 0, elapsedMs: 5, harness: "fake" },
         session: { async turn() { return { text: JSON.stringify(issue), stopReason: "end_turn" }; } },
@@ -1150,7 +1172,7 @@ test("facet work: a duty card with no eligible role fails before opening a sessi
     const calls = { ctxs: [] };
     const base = {
       harnessAvailability: { available: true, source: "test" },
-      env: { STEWARD_DUTY_REPORT_DIR: reports },
+      env: { STEWARD_DUTY_REPORT_DIR: reports, FACET_WORK_STORE_BACKEND: "sqlite" },
       dutyOpenSession: async (ctx) => { calls.ctxs.push(ctx); throw new Error("must not be opened"); },
     };
     const rootFlag = ["--root", root];

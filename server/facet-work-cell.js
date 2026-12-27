@@ -321,7 +321,13 @@ export class FacetWorkCell {
   }
 
   async init() {
-    this.store = createWorkStore({ dir: path.join(this.root, "work") });
+    const env = process.env;
+    const storeUrl = typeof env.FACET_WORK_STORE_URL === "string" && env.FACET_WORK_STORE_URL.trim() ? env.FACET_WORK_STORE_URL.trim() : null;
+    const canonicalRoot = path.resolve(path.join(os.homedir(), ".facet"));
+    const explicitRoot = Boolean(typeof env.FACET_ROOT === "string" && env.FACET_ROOT.trim()) || path.resolve(this.root) !== canonicalRoot;
+    const localBackend = typeof env.FACET_WORK_STORE_BACKEND === "string" && env.FACET_WORK_STORE_BACKEND.trim() ? env.FACET_WORK_STORE_BACKEND.trim() : null;
+    const backend = storeUrl ? "postgres" : explicitRoot && localBackend ? localBackend : "auto";
+    this.store = createWorkStore({ dir: path.join(this.root, "work"), backend, url: storeUrl });
     this.engine = createWorkEngine({
       store: this.store,
       space: this.space,

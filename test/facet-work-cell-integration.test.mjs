@@ -7,6 +7,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+// 集成测试使用临时根目录 + 显式本地测试后端；生产默认工作簿只允许 Postgres。
+process.env.FACET_WORK_STORE_BACKEND = "sqlite";
 // Static imports are HOISTED: loading cron.js binds TASK_STORAGE_DIR before the
 // CRON_STORAGE_PATH assignment below can run (test-store-override-ordering
 // caught exactly this). Import after the per-test env is in place.

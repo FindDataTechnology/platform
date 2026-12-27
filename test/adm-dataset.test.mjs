@@ -179,7 +179,7 @@ test("facet adm dataset build CLI: reads real work book, writes package; gate fa
   fs.mkdirSync(path.join(packDir, "skills", "alpha"), { recursive: true });
   fs.writeFileSync(path.join(packDir, "manifest.json"), JSON.stringify(MANIFEST));
   fs.writeFileSync(path.join(packDir, "skills", "alpha", "SKILL.md"), "# alpha\n");
-  const env = { ...process.env };
+  const env = { ...process.env, FACET_WORK_STORE_BACKEND: "sqlite" };
   for (const key of ["FACET_WORK_ACP_SPEC", "FACET_ACP_BIN", "FACET_WORK_SPACE", "FACET_HARNESS_CONFIG", "FACET_WORK_TICK_MS"]) delete env[key];
 
   const runCli = (args) =>
@@ -202,7 +202,7 @@ test("facet adm dataset build CLI: reads real work book, writes package; gate fa
     assert.equal(res.status, 0, res.stderr);
     declared.push(lastJson(res.stdout).task.id);
   }
-  const store = createWorkStore({ dir: path.join(root, "work"), backend: "auto" });
+  const store = createWorkStore({ dir: path.join(root, "work"), backend: "sqlite" });
   for (const [i, taskId] of declared.entries()) {
     store.append("evidence", { taskId, at: T0 + 10_000 + i, verdict: { outcome: i === 1 ? "fail" : "pass" } });
   }

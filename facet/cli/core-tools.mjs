@@ -612,7 +612,7 @@ export const CORE_TOOLS = [
   cliTool({
     name: "facet_core_work_list",
     title: "List work cards",
-    description: "List work tasks / scheduled cards in a Facet work space (shared PG ledger if configured, otherwise local SQLite).",
+    description: "List work tasks / scheduled cards in a Facet work space (shared PostgreSQL ledger via FACET_WORK_STORE_URL; fails closed when unconfigured).",
     inputSchema: obj(WORK_COMMON_PROPS),
     argv(args) {
       const argv = ["work", "list", "--json"];

@@ -61,6 +61,7 @@ function runCapability(args, { cwd = REPO_ROOT, env = {} } = {}) {
   for (const k of ["FACET_PACKS_DIR", "FACET_WORK_STORE_URL", "FACET_WORK_STORE_BACKEND", "FACET_WORK_SPACE"]) {
     if (!(k in env)) delete merged[k];
   }
+  if (!("FACET_WORK_STORE_BACKEND" in env)) merged.FACET_WORK_STORE_BACKEND = "sqlite";
   const res = spawnSync(process.execPath, [CLI, "capability", ...args], { cwd, env: merged, encoding: "utf8", timeout: 60_000 });
   let json = null;
   try {
@@ -109,7 +110,7 @@ test("attribute + propose: real work book → per-capability attribution → rev
   const snapshot = resolveCapabilitySet({ goal: "来了一个新需求", catalog: atoms });
   assert.deepEqual(snapshot.selected.map((s) => s.id), ["demo-pack:alpha"]);
 
-  const store = createWorkStore({ dir: path.join(root, "work"), backend: "auto" });
+  const store = createWorkStore({ dir: path.join(root, "work"), backend: "sqlite" });
   const engine = createWorkEngine({ store, holder: "A", space: "default", executors: [scriptedExecutor()] });
   // 3 cards settle fail (tokens 400 each), 2 cards settle unknown (llm-judged, tokens 100 each)
   for (let i = 0; i < 3; i += 1) engine.declare(card(`fail-${i}`, "fail please", { capabilitySet: snapshot }), { now: T0 });

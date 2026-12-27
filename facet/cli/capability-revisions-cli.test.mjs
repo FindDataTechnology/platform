@@ -53,6 +53,7 @@ function runCapability(args, env = {}) {
   ]) {
     if (!(k in env)) delete merged[k];
   }
+  if (!("FACET_WORK_STORE_BACKEND" in env)) merged.FACET_WORK_STORE_BACKEND = "sqlite";
   const res = spawnSync(process.execPath, [CLI, "capability", ...args], { cwd: REPO_ROOT, env: merged, encoding: "utf8", timeout: 60_000 });
   let json = null;
   try {
@@ -79,7 +80,7 @@ function card(id, prompt, extra = {}) {
 async function seed({ root, packs }) {
   const atoms = capabilityAtomsFromManifest(MANIFEST);
   const snapshot = resolveCapabilitySet({ goal: "来了一个新需求", catalog: atoms });
-  const store = createWorkStore({ dir: path.join(root, "work"), backend: "auto" });
+  const store = createWorkStore({ dir: path.join(root, "work"), backend: "sqlite" });
   const executor = {
     name: "scripted",
     kind: "tool",

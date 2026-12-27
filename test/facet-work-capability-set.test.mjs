@@ -41,7 +41,7 @@ const CLEAN_ENV_KEYS = [
 function cleanEnv() {
   const env = { ...process.env };
   for (const key of CLEAN_ENV_KEYS) delete env[key];
-  return env;
+  return { ...env, FACET_WORK_STORE_BACKEND: "sqlite" };
 }
 
 const MANIFEST = {

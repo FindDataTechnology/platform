@@ -125,51 +125,30 @@ test("unknown backend and record kind are structured rejections", () => {
   s.close();
 });
 
-// ── Book identity (facet-work-route 2.2 / substrate-kernel 任务归用户根) ─────
+// ── Book identity: Postgres only ─────────────────────────────────────────────
 //
-// `auto` used to pick by runtime alone. One user root then held two books the
-// moment two harnesses disagreed about node:sqlite, and each saw zero tasks —
-// the schedule vanished when you changed harness. These pin "follow the book".
+// The work book must be the shared Postgres ledger. `auto` fails closed with
+// PG_URL_REQUIRED when no URL is configured; it never silently starts or
+// follows a local SQLite/JSONL book. Explicit local backends stay opt-in for
+// isolated tests and backend-contract coverage.
 
-test("auto follows the book already in the root, not the runtime", () => {
-  const dir = tmpDir("facet-book-");
-  // A jsonl book already exists (a harness without node:sqlite made it).
+test("auto requires Postgres and never creates a local sqlite/jsonl book", () => {
+  const dir = tmpDir("facet-book-pg-only-");
+  assert.equal(chooseBackend({ url: "postgres://u@127.0.0.1:5432/facet_work" }), "postgres");
+  assert.equal(chooseBackend({ envUrl: "postgres://u@127.0.0.1:5432/facet_work" }), "postgres");
+  assert.throws(() => chooseBackend({}), (err) => err.code === "PG_URL_REQUIRED");
+  assert.throws(() => createWorkStore({ dir }), (err) => err.code === "PG_URL_REQUIRED");
+  assert.equal(fs.existsSync(path.join(dir, WORK_BOOK_FILES.sqlite)), false, "no sqlite book is created");
+  assert.equal(fs.existsSync(path.join(dir, WORK_BOOK_FILES.jsonl)), false, "no jsonl book is created");
+});
+
+test("an existing local book is never followed implicitly anymore", () => {
+  const dir = tmpDir("facet-book-local-legacy-");
   fs.writeFileSync(path.join(dir, WORK_BOOK_FILES.jsonl), "");
-  const s = createWorkStore({ dir });
-  assert.equal(s.backend, "jsonl", "auto must follow the jsonl book already in this root");
-  s.putTask(task("kept"));
+  assert.throws(() => createWorkStore({ dir }), (err) => err.code === "PG_URL_REQUIRED");
+  const s = createWorkStore({ dir, backend: "jsonl" });
+  assert.equal(s.backend, "jsonl");
   s.close();
-
-  const reopened = createWorkStore({ dir });
-  assert.equal(reopened.backend, "jsonl");
-  assert.equal(reopened.getTask("kept").id, "kept", "the next harness reads the same book — the task is not lost");
-  assert.equal(fs.existsSync(path.join(dir, WORK_BOOK_FILES.sqlite)), false, "no second, empty sqlite book was started beside it");
-  reopened.close();
-});
-
-test("auto refuses to start a second book when the root holds sqlite this runtime cannot read", () => {
-  const dir = tmpDir("facet-book-refuse-");
-  fs.writeFileSync(path.join(dir, WORK_BOOK_FILES.sqlite), "");
-  assert.throws(
-    () => chooseBackend({ root: dir, hasSqlite: false }),
-    (err) => err.code === "BACKEND_UNAVAILABLE" && err.details.backend === "sqlite" && err.details.legal.length > 0,
-  );
-  assert.equal(chooseBackend({ root: dir, hasSqlite: true }), "sqlite");
-  assert.equal(chooseBackend({ root: dir }), "sqlite", "this runtime ships node:sqlite, so the existing book opens");
-});
-
-test("a fresh root records which book it created, so the next opener follows it", () => {
-  const dir = tmpDir("facet-book-fresh-");
-  const first = createWorkStore({ dir });
-  const chosen = first.backend;
-  assert.ok(["sqlite", "jsonl"].includes(chosen));
-  first.putTask(task("first"));
-  first.close();
-  assert.equal(fs.existsSync(path.join(dir, WORK_BOOK_FILES[chosen])), true, "the chosen book exists on disk");
-  const second = createWorkStore({ dir });
-  assert.equal(second.backend, chosen, "the next opener follows the recorded book");
-  assert.equal(second.getTask("first").id, "first");
-  second.close();
 });
 
 test("opening a jsonl book creates the on-disk marker even before the first write", () => {

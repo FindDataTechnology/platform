@@ -177,12 +177,10 @@ function defaultOpenWork(env = process.env) {
   const root = typeof env.FACET_ROOT === "string" && env.FACET_ROOT.trim() ? env.FACET_ROOT.trim() : path.join(os.homedir(), ".facet");
   const storeUrl =
     typeof env.FACET_WORK_STORE_URL === "string" && env.FACET_WORK_STORE_URL.trim() ? env.FACET_WORK_STORE_URL.trim() : null;
-  const backend =
-    typeof env.FACET_WORK_STORE_BACKEND === "string" && env.FACET_WORK_STORE_BACKEND.trim()
-      ? env.FACET_WORK_STORE_BACKEND.trim()
-      : storeUrl
-        ? "postgres"
-        : "auto";
+  const explicitRoot = typeof env.FACET_ROOT === "string" && Boolean(env.FACET_ROOT.trim());
+  const localBackend =
+    typeof env.FACET_WORK_STORE_BACKEND === "string" && env.FACET_WORK_STORE_BACKEND.trim() ? env.FACET_WORK_STORE_BACKEND.trim() : null;
+  const backend = storeUrl ? "postgres" : explicitRoot && localBackend ? localBackend : "auto";
   const space = typeof env.FACET_WORK_SPACE === "string" && env.FACET_WORK_SPACE.trim() ? env.FACET_WORK_SPACE.trim() : "default";
   const store = createWorkStore({ dir: path.join(root, "work"), backend, url: storeUrl });
   const engine = createWorkEngine({ store, space });

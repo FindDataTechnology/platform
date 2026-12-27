@@ -170,7 +170,10 @@ function summarizeNode(node) {
 export function readWorkNodes({ env = process.env, now = Date.now() } = {}) {
   const root = str(env?.FACET_ROOT) ?? path.join(os.homedir(), ".facet");
   const storeUrl = str(env?.FACET_WORK_STORE_URL);
-  const backend = str(env?.FACET_WORK_STORE_BACKEND) ?? (storeUrl ? "postgres" : "auto");
+  const explicitRoot = Boolean(str(env?.FACET_ROOT));
+  const backend = str(env?.FACET_WORK_STORE_BACKEND)
+    ? (storeUrl ? "postgres" : explicitRoot ? str(env.FACET_WORK_STORE_BACKEND) : "auto")
+    : storeUrl ? "postgres" : "auto";
   const space = str(env?.FACET_WORK_SPACE) ?? "default";
   const store = createWorkStore({ dir: path.join(root, "work"), backend, url: storeUrl });
   try {

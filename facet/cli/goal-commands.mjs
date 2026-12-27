@@ -294,7 +294,8 @@ async function createGoalDriveRuntime({ flags, deps = {}, goal, repoRoot }) {
   // Resolve once up front so the work engine reads/declares in the same space.
   const config = resolveGoalWorkConfig({ goal, repoRoot, flags: driveFlags, env: process.env });
   const workUrl = flags["work-url"] ?? flags.store ?? process.env.FACET_WORK_STORE_URL ?? null;
-  const backend = flags["work-backend"] ?? (workUrl ? "postgres" : (process.env.FACET_WORK_STORE_BACKEND || "auto"));
+  const explicitRoot = Boolean(flags["work-root"] || flags["work-dir"] || (typeof process.env.FACET_ROOT === "string" && process.env.FACET_ROOT.trim()));
+  const backend = flags["work-backend"] ?? (workUrl ? "postgres" : explicitRoot && process.env.FACET_WORK_STORE_BACKEND ? process.env.FACET_WORK_STORE_BACKEND : "auto");
   const root = flags["work-root"] ?? process.env.FACET_ROOT ?? path.join(os.homedir(), ".facet");
   const workDir = flags["work-dir"] ?? path.join(root, "work");
   const workStore = createWorkStore({ dir: workDir, backend, url: workUrl });

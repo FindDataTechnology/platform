@@ -4,21 +4,23 @@
 // lease, run/evidence/settlement records, the local ledger and (fleet mode)
 // the node registry. Four backends:
 //
-//   sqlite    node:sqlite (Node >= 22.5, still experimental) — transactions and
-//             cross-process CAS. The default when available.
 //   postgres  shared ledger for multi-node fleets (`--store` or
-//             FACET_WORK_STORE_URL). Same tables as sqlite, prefixed work_*;
-//             lease timing is decided by the DATABASE clock (now()), never by
-//             the calling node's clock. Sync API over a worker thread + raw v3
-//             protocol (pg-wire.js) — still zero third-party imports.
-//   jsonl     append-only event log + in-memory replay — zero experimental APIs.
+//             FACET_WORK_STORE_URL). Required for `auto` (the default): when no
+//             URL is supplied the factory fails closed with PG_URL_REQUIRED
+//             instead of silently starting a local SQLite/JSONL book. Same
+//             tables prefixed work_*; lease timing is decided by the DATABASE
+//             clock (now()), never by the calling node's clock. Sync API over a
+//             worker thread + raw v3 protocol (pg-wire.js) — still zero
+//             third-party imports.
+//   sqlite    node:sqlite (Node >= 22.5, still experimental) — explicit only
+//             (isolated tests / legacy book inspection). Never chosen by auto.
+//   jsonl     append-only event log + in-memory replay — explicit only.
 //             Single-writer by contract; a second process must not open the same
 //             file (documented in WORK_STORE_BACKENDS.singleWriter).
 //   memory    process-local, used by the side-effect-free capability probe and
 //             by tests that do not need durability.
 //
-// The kernel never imports a third-party package. `node:sqlite` is a builtin;
-// environments without it fall back to JSONL (D4).
+// The kernel never imports a third-party package. `node:sqlite` is a builtin.
 //
 // CAS shape (D5): `acquireLease` is one atomic step. sqlite uses BEGIN
 // IMMEDIATE so two processes racing the same key produce exactly one winner and
@@ -54,17 +56,6 @@ function assertLeaseKind(kind) {
 }
 function assertRecordKind(kind) {
   if (!RECORD_KINDS.has(kind)) throw workStoreError("INVALID_RECORD_KIND", `unknown record kind '${kind}' (known: ${[...RECORD_KINDS].join(", ")})`);
-}
-
-function sqliteAvailable() {
-  try {
-    // Resolve only; the caller imports lazily so environments without it still
-    // load this module (import must stay side-effect-free and portable).
-    require.resolve("node:sqlite");
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 // ── Shared row shapes ───────────────────────────────────────────────────────
@@ -684,79 +675,50 @@ function openPostgres(url) {
 export const WORK_BOOK_FILES = Object.freeze({ sqlite: "work.sqlite", jsonl: "work.events.jsonl" });
 
 /**
- * Pick the backend for `auto` by looking at the book ALREADY in this root
- * first, and only then at the runtime.
+ * Pick the backend for `auto`: Postgres only.
  *
- * Picking by runtime alone splits one user root into two books the moment two
- * processes disagree about `node:sqlite`: one writes `work.events.jsonl`, the
- * other `work.sqlite`, and each lists zero tasks. That breaks
- * substrate-kernel's "任务与排期状态归用户根并跨 harness 存活": the same root
- * would show a different schedule per harness. Follow the book; refuse rather
- * than silently start a second, empty one.
- *
- * `hasSqlite` is injectable so the refusal path is testable on a runtime that
- * does ship `node:sqlite`.
+ * The work book is a shared Postgres ledger; when no URL is supplied `auto`
+ * fails closed with PG_URL_REQUIRED instead of silently starting a local
+ * SQLite/JSONL book (which used to split one user root into empty per-harness
+ * books). Explicit `sqlite` / `jsonl` / `memory` remain available for isolated
+ * tests and backend-contract tests, never as an implicit fallback.
  */
-export function chooseBackend({ root = null, backend = "auto", hasSqlite = sqliteAvailable() } = {}) {
+export function chooseBackend({ backend = "auto", url = null, envUrl = null } = {}) {
   if (backend !== "auto") return backend;
-  const sqliteBook = root ? path.join(root, WORK_BOOK_FILES.sqlite) : null;
-  const jsonlBook = root ? path.join(root, WORK_BOOK_FILES.jsonl) : null;
-  const hasSqliteBook = sqliteBook ? fs.existsSync(sqliteBook) : false;
-  const hasJsonlBook = jsonlBook ? fs.existsSync(jsonlBook) : false;
-  if (hasSqliteBook) {
-    if (!hasSqlite) {
-      throw workStoreError(
-        "BACKEND_UNAVAILABLE",
-        `this user root holds a sqlite work store (${WORK_BOOK_FILES.sqlite}) but node:sqlite is unavailable on this runtime (Node >= 22.5); refusing to start a second, empty ${WORK_BOOK_FILES.jsonl} beside it`,
-        { backend: "sqlite", root, legal: ["run this harness on a runtime with node:sqlite", "point this harness at a different root"] },
-      );
-    }
-    return "sqlite";
-  }
-  if (hasJsonlBook) return "jsonl";
-  return hasSqlite ? "sqlite" : "jsonl";
+  const hasUrl = (value) => typeof value === "string" && value.trim().length > 0;
+  if (hasUrl(url) || hasUrl(envUrl)) return "postgres";
+  throw workStoreError(
+    "PG_URL_REQUIRED",
+    "work store requires PostgreSQL: pass url/--store <postgres-url> or set FACET_WORK_STORE_URL (local SQLite/JSONL fallback is disabled)",
+    { legal: ["set FACET_WORK_STORE_URL or pass --store <postgres-url>", "for isolated tests pass backend:'memory' or backend:'sqlite' explicitly"] },
+  );
 }
 
 // ── Factory ─────────────────────────────────────────────────────────────────
 
 /**
  * Open a work store.
- *   createWorkStore({ dir })                  → auto: follow the book in this root, else sqlite if available
- *   createWorkStore({ backend: "jsonl", dir }) → explicit
+ *   createWorkStore({ dir })                  → auto: Postgres from FACET_WORK_STORE_URL; throws PG_URL_REQUIRED when absent
+ *   createWorkStore({ url })                   → shared postgres ledger
+ *   createWorkStore({ backend: "sqlite", dir })→ explicit local backend (isolated tests / legacy inspection)
+ *   createWorkStore({ backend: "jsonl", dir }) → explicit local backend (isolated tests only)
  *   createWorkStore({ backend: "memory" })     → ephemeral (probe/tests)
- *   createWorkStore({ file })                  → explicit path (backend inferred from the extension)
- *   createWorkStore({ url })                   → shared postgres ledger (or backend:"postgres" +
- *                                                FACET_WORK_STORE_URL)
  */
 export function createWorkStore({ dir = null, file = null, backend = "auto", url = null } = {}) {
-  const envUrl = typeof process !== "undefined" && process.env ? (process.env.FACET_WORK_STORE_URL ?? null) : null;
-  const pgUrl = url ?? (backend === "postgres" ? envUrl : null);
-  if (backend === "postgres" || (backend === "auto" && url)) return openPostgres(pgUrl);
-  if (!dir && !file && backend !== "memory") {
-    dir = path.join(os.homedir(), ".facet", "work");
-  }
-  const root = dir ?? (file ? path.dirname(file) : null);
-  // An explicit path IS the book identity: never put a sqlite database in a
-  // `.jsonl` path (or the reverse) merely because this runtime has sqlite.
-  const chosen = file && backend === "auto"
-    ? (/\.jsonl$/i.test(file) ? "jsonl" : "sqlite")
-    : backend === "auto"
-      ? chooseBackend({ root })
-      : backend;
+  const rawEnvUrl = typeof process !== "undefined" && process.env ? process.env.FACET_WORK_STORE_URL : null;
+  const envUrl = typeof rawEnvUrl === "string" && rawEnvUrl.trim() ? rawEnvUrl.trim() : null;
+  const explicitUrl = typeof url === "string" && url.trim() ? url.trim() : null;
+  const chosen = chooseBackend({ backend, url: explicitUrl, envUrl });
   if (!WORK_STORE_BACKENDS[chosen]) {
     throw workStoreError("INVALID_BACKEND", `unknown work store backend '${chosen}' (known: ${Object.keys(WORK_STORE_BACKENDS).join(", ")})`);
   }
+  if (chosen === "postgres") return openPostgres(explicitUrl ?? envUrl);
   if (chosen === "memory") return openMemory();
-  const filePath = file ?? path.join(root, WORK_BOOK_FILES[chosen]);
-  if (chosen === "sqlite") {
-    try {
-      return openSqlite(filePath);
-    } catch (err) {
-      // A missing/unsupported node:sqlite falls back to JSONL (D4). A real
-      // corrupt-file error keeps its code and is not silently downgraded.
-      if (backend === "sqlite") throw err;
-      return openJsonl(path.join(root, WORK_BOOK_FILES.jsonl));
-    }
+  if (!dir && !file) {
+    dir = path.join(os.homedir(), ".facet", "work");
   }
+  const root = dir ?? (file ? path.dirname(file) : null);
+  const filePath = file ?? path.join(root, WORK_BOOK_FILES[chosen]);
+  if (chosen === "sqlite") return openSqlite(filePath);
   return openJsonl(filePath);
 }

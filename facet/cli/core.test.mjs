@@ -201,11 +201,11 @@ test("facet core CLI fallback: status, tools, call, and error exit codes", () =>
     assert.equal(JSON.parse(tools.stdout).count, CORE_TOOLS.length);
 
     const call = spawnSync(process.execPath, [FACET_CLI, "core", "call", "facet_core_work_list", "--args", "{}"], { encoding: "utf8", env, cwd: home });
-    assert.equal(call.status, 0, call.stderr);
+    assert.equal(call.status, 1);
     const work = JSON.parse(call.stdout);
-    assert.equal(work.ok, true);
+    assert.equal(work.ok, false);
     assert.equal(work.tool, "facet_core_work_list");
-    assert.equal(work.data.ok, true);
+    assert.equal(work.error.code, "PG_URL_REQUIRED", "work tools fail closed without Postgres instead of falling back to local SQLite");
 
     const unknown = spawnSync(process.execPath, [FACET_CLI, "core", "call", "facet_core_nope"], { encoding: "utf8", env, cwd: home });
     assert.equal(unknown.status, 1);
