@@ -1,6 +1,9 @@
 # securities-trading-evidence Specification
 
-## ADDED Requirements
+## Purpose
+锁定 `us-sec-account-summary`（登录即看到账户摘要、持仓与最近成交）故事的可执行证据口径：以 `web/public/domains.json` 的 2026-11-30 真实回执（`demo.sample`）、`PaperTradingBoardAdapter` 对账户/持仓/成交端点的真读与字段归一、`DomainSolutionView` 公开面渲染以及声明与蓝图双侧登记为判据对象，由 Tide gate/verdict 按证据判定故事状态。
+
+## Requirements
 
 ### Requirement: 账户摘要故事的验收以真实回执、看板适配器真读与公开面同字段为证据源
 
