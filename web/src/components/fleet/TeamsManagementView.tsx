@@ -19,6 +19,12 @@ import { STATE_STYLES } from "@/components/fleet/stateStyles";
 import { objectUrl, decisionSummaryText } from "@/lib/object-links";
 import { Select } from "@/components/ui/select";
 import { Table } from "@/components/ui/table";
+import {
+  type FleetCadenceView,
+  cadenceFailReason,
+  cadenceOutcomeKey,
+  formatCadenceTrigger,
+} from "@/components/fleet/fleetCadence";
 
 export interface ManageFleet {
   id: string;
@@ -29,6 +35,9 @@ export interface ManageFleet {
   openDecisions?: number;
   topDecisionId?: string | null;
   statusCounts?: Record<string, number>;
+  // Team duty cadence readout (us-yz-fleet-cadence-visible): next trigger +
+  // latest round outcome + consecutive-failure mark.
+  cadence?: FleetCadenceView | null;
 }
 
 interface BatchResult {
@@ -51,7 +60,7 @@ export function TeamsManagementView({
   onOpenCockpit: (fleetId: string) => void;
   onCreate: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
@@ -121,8 +130,21 @@ export function TeamsManagementView({
     else setRowErrors((prev) => ({ ...prev, [fleet.id]: "" }));
   };
 
-  const renderRow = (f: ManageFleet) => (
-    <tr key={f.id} className="border-b border-border/60 last:border-b-0" data-testid={`teams-row-${f.id}`}>
+  const renderRow = (f: ManageFleet) => {
+    const cadence = f.cadence ?? null;
+    const failing = cadence?.failing === true;
+    const nextTrigger = formatCadenceTrigger(cadence, i18n.language);
+    const outcomeKey = cadenceOutcomeKey(cadence);
+    const failReason = cadenceFailReason(cadence);
+    return (
+    <tr
+      key={f.id}
+      className={`border-b last:border-b-0 ${
+        failing ? "border-destructive/50 bg-destructive/5" : "border-border/60"
+      }`}
+      data-testid={`teams-row-${f.id}`}
+      data-failing={failing ? "true" : undefined}
+    >
       <td className="px-3 py-2">
         <Checkbox unstyled
           checked={selected.has(f.id)}
@@ -198,6 +220,36 @@ export function TeamsManagementView({
         </Select>
       </td>
       <td className="px-3 py-2 text-muted-foreground">{f.memberCount ?? 0}</td>
+      <td className="px-3 py-2" data-testid={`teams-row-cadence-${f.id}`}>
+        {cadence ? (
+          <div className="flex flex-col gap-0.5 text-xs">
+            <span className="whitespace-nowrap text-muted-foreground" data-testid={`teams-row-next-trigger-${f.id}`}>
+              {nextTrigger
+                ? t("fleets.cadenceView.nextTrigger", { time: nextTrigger })
+                : t("fleets.cadenceView.noNextTrigger")}
+            </span>
+            <span
+              className={cadence.lastRound?.outcome === "failed" ? "text-destructive" : "text-muted-foreground"}
+              data-testid={`teams-row-last-round-${f.id}`}
+            >
+              {t("fleets.cadenceView.lastRound", { outcome: t(`fleets.cadenceView.outcome.${outcomeKey}`) })}
+            </span>
+            {failing ? (
+              <span
+                className="truncate font-medium text-destructive"
+                title={failReason ?? undefined}
+                data-testid={`teams-row-failing-${f.id}`}
+              >
+                {failReason
+                  ? t("fleets.cadenceView.failing", { count: cadence.failureStreak ?? 0, reason: failReason })
+                  : t("fleets.cadenceView.failingNoReason", { count: cadence.failureStreak ?? 0 })}
+              </span>
+            ) : null}
+          </div>
+        ) : (
+          <span className="text-xs text-muted-foreground">—</span>
+        )}
+      </td>
       <td className="px-3 py-2 text-muted-foreground" data-testid={`teams-row-decisions-${f.id}`}>
         {f.openDecisions && f.topDecisionId ? (
           <a
@@ -223,7 +275,8 @@ export function TeamsManagementView({
         </Button>
       </td>
     </tr>
-  );
+    );
+  };
 
   if (fleets.length === 0) {
     return (
@@ -312,6 +365,7 @@ export function TeamsManagementView({
               <th className="px-3 py-2">{t("agentTeams.manage.colState")}</th>
               <th className="px-3 py-2">{t("agentTeams.manage.colModel")}</th>
               <th className="px-3 py-2">{t("agentTeams.manage.colMembers")}</th>
+              <th className="px-3 py-2">{t("agentTeams.manage.colCadence")}</th>
               <th className="px-3 py-2">{t("agentTeams.manage.colDecisions")}</th>
               <th className="px-3 py-2">{t("agentTeams.manage.colActions")}</th>
             </tr>
@@ -320,7 +374,7 @@ export function TeamsManagementView({
           {archivedFleets.length > 0 ? (
             <tbody data-testid="teams-archived-group">
               <tr className="border-b border-border/60">
-                <td colSpan={7} className="px-3 py-2">
+                <td colSpan={8} className="px-3 py-2">
                   <Button variant="bare"
                     type="button"
                     onClick={() => setArchivedOpen((v) => !v)}

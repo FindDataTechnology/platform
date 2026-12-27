@@ -4713,6 +4713,21 @@
       "tzPlaceholder": "Fuseau horaire, ex. Asia/Shanghai (vide = local)",
       "promptPlaceholder": "Modèle d'invite du tour (ex. patrouille et résumé du jour)"
     },
+    "cadenceView": {
+      "nextTrigger": "Prochain déclenchement : {{time}}",
+      "noNextTrigger": "Prochain déclenchement : aucun",
+      "lastRound": "Dernier tour : {{outcome}}",
+      "failing": "{{count}} échecs consécutifs : {{reason}}",
+      "failingNoReason": "{{count}} échecs consécutifs",
+      "outcome": {
+        "success": "réussi",
+        "failed": "échec",
+        "running": "en cours",
+        "interrupted": "interrompu",
+        "skipped": "ignoré",
+        "none": "aucun tour"
+      }
+    },
     "status": {
       "on_duty": "Normal",
       "paused": "En pause",
@@ -6400,6 +6415,7 @@
       "colState": "État",
       "colModel": "Modèle par défaut",
       "colMembers": "Postes",
+      "colCadence": "Cadence",
       "colDecisions": "En attente",
       "colActions": "Actions",
       "batchPause": "Mettre en pause",

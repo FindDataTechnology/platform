@@ -26,6 +26,12 @@ import { useListCache } from "@/hooks/useListCache";
 import { TeamsOverviewBoard } from "@/components/fleet/TeamsOverviewBoard";
 import { TeamsManagementView } from "@/components/fleet/TeamsManagementView";
 import { STATE_STYLES } from "@/components/fleet/stateStyles";
+import {
+  type FleetCadenceView,
+  cadenceFailReason,
+  cadenceOutcomeKey,
+  formatCadenceTrigger,
+} from "@/components/fleet/fleetCadence";
 import { objectUrl, parseFocus } from "@/lib/object-links";
 import { ObjectSummary } from "@/components/fleet/ObjectSummary";
 import { PublishTeamCardDialog } from "@/components/fleet/PublishTeamCardDialog";
@@ -159,6 +165,9 @@ interface FleetRow {
   state: "active" | "paused" | "archived";
   memberCount?: number;
   statusCounts?: Record<string, number>;
+  // Team duty cadence readout (us-yz-fleet-cadence-visible): next trigger +
+  // latest round outcome + consecutive-failure mark, folded server-side.
+  cadence?: FleetCadenceView | null;
   openDecisions?: number;
   // Row-level quick-edit fields (agent-teams-first-class 3.1, only-additive).
   defaultModel?: string | null;
@@ -323,7 +332,7 @@ async function fetchFleets(): Promise<{ fleets?: FleetRow[] }> {
 }
 
 export function FleetsPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   // Cached list read (openspec: polish-web-surfaces, web-list-surfaces): the
   // list paints from cache on re-entry and revalidates in the background, so a
   // revisit never flashes「还没有集群」. The selection is remembered across
@@ -983,27 +992,68 @@ export function FleetsPage() {
   // never hidden by the default fold.
   const archivedShown = archivedOpen || selected?.state === "archived";
 
-  const fleetCard = (f: FleetRow) => (
-    <Button variant="bare"
-      key={f.id}
-      type="button"
-      data-testid={`fleet-card-${f.id}`}
-      onClick={() => openFleet(f.id)}
-      className={`mb-2 w-full rounded-md border p-3 text-left ${
-        f.id === selectedId ? "border-primary bg-primary/5" : "border-border hover:bg-muted"
-      }`}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <span className="min-w-0 flex-1 truncate text-sm font-medium">{f.name}</span>
-        <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-xs ${STATE_STYLES[f.state] ?? ""}`}>
-          {t(`fleets.state.${f.state}`)}
+  const fleetCard = (f: FleetRow) => {
+    const cadence = f.cadence ?? null;
+    const failing = cadence?.failing === true;
+    const nextTrigger = formatCadenceTrigger(cadence, i18n.language);
+    const outcomeKey = cadenceOutcomeKey(cadence);
+    const failReason = cadenceFailReason(cadence);
+    return (
+      <Button
+        variant="bare"
+        key={f.id}
+        type="button"
+        data-testid={`fleet-card-${f.id}`}
+        data-failing={failing ? "true" : undefined}
+        onClick={() => openFleet(f.id)}
+        className={`mb-2 w-full rounded-md border p-3 text-left ${
+          failing
+            ? "border-destructive bg-destructive/5 hover:bg-destructive/10"
+            : f.id === selectedId
+              ? "border-primary bg-primary/5"
+              : "border-border hover:bg-muted"
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="min-w-0 flex-1 truncate text-sm font-medium">{f.name}</span>
+          <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-xs ${STATE_STYLES[f.state] ?? ""}`}>
+            {t(`fleets.state.${f.state}`)}
+          </span>
+        </div>
+        <span className="text-xs text-muted-foreground">
+          {t("fleets.membersCount", { count: f.memberCount ?? 0 })}
         </span>
-      </div>
-      <span className="text-xs text-muted-foreground">
-        {t("fleets.membersCount", { count: f.memberCount ?? 0 })}
-      </span>
-    </Button>
-  );
+        {cadence ? (
+          <span
+            className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground"
+            data-testid={`fleet-card-cadence-${f.id}`}
+          >
+            <span data-testid={`fleet-card-next-trigger-${f.id}`}>
+              {nextTrigger
+                ? t("fleets.cadenceView.nextTrigger", { time: nextTrigger })
+                : t("fleets.cadenceView.noNextTrigger")}
+            </span>
+            <span
+              data-testid={`fleet-card-last-round-${f.id}`}
+              className={cadence.lastRound?.outcome === "failed" ? "text-destructive" : undefined}
+            >
+              {t("fleets.cadenceView.lastRound", { outcome: t(`fleets.cadenceView.outcome.${outcomeKey}`) })}
+            </span>
+          </span>
+        ) : null}
+        {failing ? (
+          <span
+            className="mt-1 block truncate text-xs font-medium text-destructive"
+            data-testid={`fleet-card-failing-${f.id}`}
+          >
+            {failReason
+              ? t("fleets.cadenceView.failing", { count: cadence?.failureStreak ?? 0, reason: failReason })
+              : t("fleets.cadenceView.failingNoReason", { count: cadence?.failureStreak ?? 0 })}
+          </span>
+        ) : null}
+      </Button>
+    );
+  };
 
   // Hub context for the copilot dock (add-teams-hub-formation-board 3.1): the
   // dock (iframe, separate document) mirrors what the owner is looking at —

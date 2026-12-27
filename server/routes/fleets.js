@@ -28,6 +28,7 @@ import {
 } from "../../lib/team-interaction-trace.js";
 import { createExplicitInteractionTrace } from "../team-interaction-trace.js";
 import { groupFailures, fallbackGap, diagnoseFailure } from "../../lib/failure-diagnosis.js";
+import { buildFleetCadenceView } from "../../lib/fleet-cadence-view.js";
 import { repairDraft } from "../../lib/fleet-ops-manager.js";
 import * as cron from "../../cron.js";
 import * as catalog from "../../catalog.js";
@@ -669,6 +670,7 @@ function memberView(db, fleet, member, tasks, { now = Date.now(), resolver = res
           status: lastTurn.status,
           errorKind: lastTurn.errorKind,
           error: lastTurn.error,
+          startedAt: lastTurn.startedAt,
           endedAt: lastTurn.endedAt,
           sessionId: lastTurn.sessionId,
           // Timeout/degrade attribution (fix-fleet-turn-attribution): the
@@ -2272,6 +2274,15 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
             // the pack this fleet was cast from. Missing packId → never merged.
             sourcePackId: fleet.sourceTemplate?.packId ?? fleet.sourcePackId ?? null,
             counts: { ...counts, total: members.length },
+            // Team duty cadence (us-yz-fleet-cadence-visible): same fold as the
+            // roster list — the overview board reads next trigger + last round
+            // outcome off this row instead of a per-team round-trip.
+            cadence: buildFleetCadenceView({
+              fleet,
+              members,
+              tasks,
+              fleetStreak: db.fleetFailureStreak?.(fleet.id) ?? null,
+            }),
             // Binding health (D8 ③): a template pack whose MCP reference bound to
             // nothing still installs and still reads green everywhere else —
             // surface the dead reference here so the fleet face can say WHICH one
@@ -2445,6 +2456,14 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           state: fleet.state,
           sourceTemplate: fleet.sourceTemplate ?? null,
           counts: { ...counts, total: members.length },
+          // Team duty cadence (us-yz-fleet-cadence-visible): same fold as the
+          // roster list, so the owner board shows next trigger + last round.
+          cadence: buildFleetCadenceView({
+            fleet,
+            members,
+            tasks,
+            fleetStreak: db.fleetFailureStreak?.(fleet.id) ?? null,
+          }),
           // 告警入口的两个聚合 — 坞面行直达对应面 (decisions / failing)。
           openDecisions,
           topDecisionId,
@@ -5379,8 +5398,10 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           const members = db.listMembers(fleet.id);
           const tasks = taskIndexFor(fleet.id, jobs);
           const counts = {};
+          const memberViews = [];
           for (const m of members) {
             const view = memberView(db, fleet, m, tasks, { resolver: resolveMember, model });
+            memberViews.push(view);
             counts[view.status] = (counts[view.status] ?? 0) + 1;
           }
           return {
@@ -5389,6 +5410,16 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
             state: fleet.state,
             memberCount: members.length,
             statusCounts: counts,
+            // Team duty cadence at a glance (us-yz-fleet-cadence-visible): next
+            // trigger time + newest round outcome (success/failed/running) +
+            // consecutive-failure mark with its latest reason. Folded from the
+            // member views this list already computed — no extra roster read.
+            cadence: buildFleetCadenceView({
+              fleet,
+              members: memberViews,
+              tasks,
+              fleetStreak: db.fleetFailureStreak?.(fleet.id) ?? null,
+            }),
             // Row-level quick-edit fields (agent-teams-management D4): the
             // three inline-editable fields ride the list so the management
             // view never needs a per-row detail round-trip. Absent = null.
