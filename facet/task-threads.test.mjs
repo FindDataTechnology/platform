@@ -201,6 +201,8 @@ test("A1: handoff with an online agent → assigned, owner is the agent, complet
   assert.equal(rel.changed, true);
   assert.equal(rel.handoff.status, "returned");
   assert.equal(store.getHandoff("t1").status, "returned");
+  assert.equal(store.readState("t1").ownerKind, "ai", "returning hands the thread back to the AI");
+  assert.equal(store.readState("t1").ownerRef, null);
 });
 
 test("handoff with an expired heartbeat falls back to waiting, and claiming assigns the ticket", () => {
@@ -216,6 +218,8 @@ test("handoff with an expired heartbeat falls back to waiting, and claiming assi
   assert.equal(claimed.changed, true);
   assert.equal(claimed.handoff.status, "assigned");
   assert.equal(claimed.handoff.agentRef, "agent@x");
+  assert.equal(store.readState("t1").ownerKind, "human", "claiming the ticket assigns the thread to that agent");
+  assert.equal(store.readState("t1").ownerRef, "agent@x");
   assert.equal(store.resolveHandoff("t1", { agentRef: "agent@x" }).changed, false);
   const msgs = store.listMessages("t1").messages;
   assert.equal(msgs.at(-1).meta.code, "handoff_claimed");
