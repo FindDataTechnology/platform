@@ -266,6 +266,38 @@ export function importAnchorMs(record, now = Date.now()) {
   return Number.isFinite(lastRunMs) && lastRunMs < now ? lastRunMs : now;
 }
 
+/**
+ * Default work-book URL for platform/cell deployments: reuse the platform PG
+ * connection (same PostgreSQL instance, logical isolation through the
+ * dedicated `facet_work` schema) when no explicit FACET_WORK_STORE_URL is set.
+ * A URL that already carries `?schema=` is kept as-is.
+ */
+export function derivedWorkStoreUrl(env = process.env) {
+  const keys = [
+    "PLATFORM_PG_URI",
+    "PLATFORM_PG_URL",
+    "PG_URL",
+    "DAAS_DATABASE_URL",
+    "PG_DATABASE_URL",
+    "FD_OPEN_DATA_MCP_DATABASE_URL",
+    "FACET_PG_URI",
+    "FACET_PG_URL",
+  ];
+  for (const key of keys) {
+    const raw = typeof env?.[key] === "string" ? env[key].trim() : "";
+    if (!raw) continue;
+    try {
+      const url = new URL(raw);
+      if (!/^postgres(ql)?:$/i.test(url.protocol)) continue;
+      if (!url.searchParams.get("schema")) url.searchParams.set("schema", "facet_work");
+      return url.toString();
+    } catch {
+      // ignore malformed candidate and try the next env name
+    }
+  }
+  return null;
+}
+
 export class FacetWorkCell {
   constructor({
     root = process.env.FACET_ROOT || path.join(os.homedir(), ".facet"),
@@ -322,7 +354,12 @@ export class FacetWorkCell {
 
   async init() {
     const env = process.env;
-    const storeUrl = typeof env.FACET_WORK_STORE_URL === "string" && env.FACET_WORK_STORE_URL.trim() ? env.FACET_WORK_STORE_URL.trim() : null;
+    const explicitStoreUrl = typeof env.FACET_WORK_STORE_URL === "string" && env.FACET_WORK_STORE_URL.trim() ? env.FACET_WORK_STORE_URL.trim() : null;
+    // Platform deployments and the container smoke test only inject the
+    // platform PG URL (PLATFORM_PG_URI). The work book is its own schema on the
+    // same instance (role + database + schema isolation) — never fall back to
+    // SQLite just because FACET_WORK_STORE_URL was not spelled out separately.
+    const storeUrl = explicitStoreUrl || derivedWorkStoreUrl(env);
     const canonicalRoot = path.resolve(path.join(os.homedir(), ".facet"));
     const explicitRoot = Boolean(typeof env.FACET_ROOT === "string" && env.FACET_ROOT.trim()) || path.resolve(this.root) !== canonicalRoot;
     const localBackend = typeof env.FACET_WORK_STORE_BACKEND === "string" && env.FACET_WORK_STORE_BACKEND.trim() ? env.FACET_WORK_STORE_BACKEND.trim() : null;

@@ -9,6 +9,27 @@
 
 -- ── schema: main ──────────────────────────────────────────────
 CREATE SCHEMA IF NOT EXISTS main;
+CREATE TABLE IF NOT EXISTS main.input_requests (
+  id TEXT PRIMARY KEY,
+  owner_email TEXT NOT NULL,
+  session_id TEXT,
+  fleet_id TEXT,
+  member_id TEXT,
+  turn_id TEXT,
+  card TEXT NOT NULL,
+  policy TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'pending',
+  answer TEXT,
+  answered_by TEXT,
+  answered_at BIGINT,
+  expires_at BIGINT NOT NULL,
+  escalated_decision_id TEXT,
+  created_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_input_requests_pending ON main.input_requests(state, expires_at);
+CREATE INDEX IF NOT EXISTS idx_input_requests_session ON main.input_requests(session_id, state);
+CREATE INDEX IF NOT EXISTS idx_input_requests_owner ON main.input_requests(owner_email, state);
+CREATE INDEX IF NOT EXISTS idx_input_requests_turn ON main.input_requests(session_id, turn_id);
 CREATE TABLE IF NOT EXISTS main.action_audit (
   id BIGSERIAL PRIMARY KEY,
   proposal_id TEXT NULL,
@@ -886,6 +907,32 @@ CREATE TABLE IF NOT EXISTS trace.trace_events (
 
 -- ── schema: fleets ──────────────────────────────────────────────
 CREATE SCHEMA IF NOT EXISTS fleets;
+CREATE TABLE IF NOT EXISTS fleets.turn_claims (
+  turn_ref TEXT PRIMARY KEY,
+  driver TEXT NOT NULL,
+  source TEXT NOT NULL,
+  run_id TEXT NOT NULL,
+  turn_id TEXT NOT NULL,
+  fleet_id TEXT,
+  member_id TEXT,
+  session_id TEXT,
+  carrier TEXT,
+  carrier_instance TEXT,
+  started_at BIGINT NOT NULL,
+  heartbeat_at BIGINT,
+  lease_expires_at BIGINT,
+  closed_at BIGINT,
+  close_reason TEXT,
+  cancelled_by TEXT,
+  runtime_fingerprint TEXT,
+  runtime_fingerprint_parts TEXT,
+  bench_run_id TEXT,
+  artifact_refs TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_turn_claims_open ON fleets.turn_claims(closed_at, lease_expires_at);
+CREATE INDEX IF NOT EXISTS idx_turn_claims_run ON fleets.turn_claims(run_id, started_at);
+CREATE INDEX IF NOT EXISTS idx_turn_claims_source ON fleets.turn_claims(source, started_at);
+CREATE INDEX IF NOT EXISTS idx_turn_claims_member ON fleets.turn_claims(member_id, started_at);
 CREATE TABLE IF NOT EXISTS fleets.cell_settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
