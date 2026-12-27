@@ -1,6 +1,9 @@
 # investment-research-evidence Specification
 
-## ADDED Requirements
+## Purpose
+us-inv-demo-first-run（登录演示工作区，三步跑通首个取数请求）已是 ready，但没有挂任何 change，也没有可执行的场景证据生产者——蓝图无法把它判成 verified。
+
+## Requirements
 
 ### Requirement: 首跑演示故事的验收以 domains.json 入口/步骤/预期字段与回执为证据源
 
