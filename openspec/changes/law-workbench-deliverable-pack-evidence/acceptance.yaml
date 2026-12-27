@@ -1,0 +1,12 @@
+# 故事场景证据声明：us-lw-deliverable-pack 两场景（真实运行兄弟仓 law-bench-internal 工作台实现）。
+scenarios:
+  - story: us-lw-deliverable-pack
+    scenario: acc-lw-pack-1
+    kind: command-succeeds
+    target: node scripts/test-law-workbench-deliverable-pack.mjs --story us-lw-deliverable-pack --scenario acc-lw-pack-1
+    expect: "pass"
+  - story: us-lw-deliverable-pack
+    scenario: acc-lw-pack-2
+    kind: command-succeeds
+    target: node scripts/test-law-workbench-deliverable-pack.mjs --story us-lw-deliverable-pack --scenario acc-lw-pack-2
+    expect: "pass"
