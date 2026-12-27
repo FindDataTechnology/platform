@@ -1,5 +1,9 @@
 # video-creation-asset-list-evidence Specification
 
+## Purpose
+
+锁定 video-creation 蓝图 `us-jc-asset-list`（产物可按批次回查与重下载）的场景判据与双侧登记：产物批次账本按批次回查每条带 `asset_id`/`file_path`/`generated_at` 并可按 `file_path` 重下载真实字节；存储侧清理后列表明确标注「产物不可取回」且下载返回 410 `ASSET_UNAVAILABLE` 而非 404 空响应。
+
 ## ADDED Requirements
 
 ### Requirement: us-jc-asset-list 的验收以产物批次账本、按批次可用性标注与按 file_path 重下载为证据源
