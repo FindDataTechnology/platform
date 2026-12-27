@@ -2564,6 +2564,12 @@
       "threadHandoffAssigned": "Transféré à l'agent {{agent}} avec tout l'historique de la conversation.",
       "inboxHandoffWaiting": "En attente d'un humain",
       "inboxHandoffAssigned": "Pris en charge",
+      "threadTicketAssignPlaceholder": "Responsable (identifiant agent)",
+      "threadTicketAssign": "Assigner le ticket",
+      "threadTicketClosePlaceholder": "Conclusion de clôture (obligatoire)",
+      "threadTicketClose": "Clôturer le ticket",
+      "threadTicketClosed": "Ticket {{id}} clôturé : {{conclusion}} (opérateur : {{operator}})",
+      "inboxHandoffClosed": "Clôturé",
       "inboxTitle": "Conversations de tâches",
       "inboxEmpty": "Aucune conversation de tâche — ouvrez une carte."
     },

@@ -2564,6 +2564,12 @@
       "threadHandoffAssigned": "Handed off to human agent {{agent}} with the full conversation history.",
       "inboxHandoffWaiting": "Waiting for human",
       "inboxHandoffAssigned": "Human handling",
+      "threadTicketAssignPlaceholder": "Assignee (agent id)",
+      "threadTicketAssign": "Assign ticket",
+      "threadTicketClosePlaceholder": "Closing conclusion (required)",
+      "threadTicketClose": "Close ticket",
+      "threadTicketClosed": "Ticket {{id}} closed: {{conclusion}} (operator: {{operator}})",
+      "inboxHandoffClosed": "Closed",
       "inboxTitle": "Task conversations",
       "inboxEmpty": "No task conversations yet — open a card and say something."
     },

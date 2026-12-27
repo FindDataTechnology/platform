@@ -2564,6 +2564,12 @@
       "threadHandoffAssigned": "Transferido al agente {{agent}} con todo el historial de la conversación.",
       "inboxHandoffWaiting": "Esperando agente",
       "inboxHandoffAssigned": "Atendido por humano",
+      "threadTicketAssignPlaceholder": "Responsable (id del agente)",
+      "threadTicketAssign": "Asignar ticket",
+      "threadTicketClosePlaceholder": "Conclusión de cierre (obligatoria)",
+      "threadTicketClose": "Cerrar ticket",
+      "threadTicketClosed": "Ticket {{id}} cerrado: {{conclusion}} (operador: {{operator}})",
+      "inboxHandoffClosed": "Cerrado",
       "inboxTitle": "Conversaciones de tareas",
       "inboxEmpty": "Aún no hay conversaciones de tareas."
     },

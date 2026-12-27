@@ -23,11 +23,15 @@ import { openFacetDatabase } from "../lib/facet-pg-store.js";
 export const THREAD_KINDS = Object.freeze(["human", "ai", "system"]);
 export const OWNER_KINDS = Object.freeze(["human", "ai", "unassigned"]);
 export const MAX_MESSAGE_CHARS = 16_000;
-// Service-desk handoff vocabulary (blueprint service-desk, us-sd-seamless-handoff):
-//   waiting  — no human agent online; kept as an async ticket, owner stays AI
-//   assigned — a human agent took the thread; full history stays in the thread
+// Service-desk handoff / ticket vocabulary (blueprint service-desk,
+// us-sd-seamless-handoff + us-sd-ticket-ownership):
+//   waiting  — no human agent online; kept as an async ticket, owner stays unassigned
+//   assigned — a human agent owns the ticket; full history stays in the thread
 //   returned — the human released the thread back to the AI
-export const HANDOFF_STATUSES = Object.freeze(["waiting", "assigned", "returned"]);
+//   closed   — the ticket was closed WITH a conclusion and an operator record;
+//              never silently flipped to closed
+export const HANDOFF_STATUSES = Object.freeze(["waiting", "assigned", "returned", "closed"]);
+export const MAX_CONCLUSION_CHARS = 4000;
 // How long an agent heartbeat keeps "有客服在线" true. Heartbeats are cheap and
 // the service desk pings well inside this window; a dead tab must not look online.
 export const AGENT_ONLINE_WINDOW_MS = 2 * 60_000;
@@ -75,9 +79,24 @@ export function createThreadStore({ file } = {}) {
     requested_by TEXT,
     agent_ref TEXT,
     note TEXT,
+    assigned_by TEXT,
+    conclusion TEXT,
+    closed_by TEXT,
+    closed_at INTEGER,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   )`);
+  // Existing databases predate ticket ownership: add the assignment/closure
+  // audit columns idempotently (SQLite + PG bridge both answer PRAGMA).
+  const handoffCols = new Set(db.prepare(`PRAGMA table_info(thread_handoffs)`).all().map((c) => c.name));
+  for (const [col, ddl] of [
+    ["assigned_by", "ALTER TABLE thread_handoffs ADD COLUMN assigned_by TEXT"],
+    ["conclusion", "ALTER TABLE thread_handoffs ADD COLUMN conclusion TEXT"],
+    ["closed_by", "ALTER TABLE thread_handoffs ADD COLUMN closed_by TEXT"],
+    ["closed_at", "ALTER TABLE thread_handoffs ADD COLUMN closed_at INTEGER"],
+  ]) {
+    if (!handoffCols.has(col)) db.exec(ddl);
+  }
   db.exec(`CREATE INDEX IF NOT EXISTS idx_thread_handoffs_task ON thread_handoffs(task_id, id)`);
 
   const insertMessage = db.prepare(
@@ -106,8 +125,8 @@ export function createThreadStore({ file } = {}) {
       WHERE last_seen_at >= ? ORDER BY last_seen_at DESC, ref ASC`,
   );
   const insertHandoff = db.prepare(
-    `INSERT INTO thread_handoffs (task_id, status, requested_by, agent_ref, note, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO thread_handoffs (task_id, status, requested_by, agent_ref, note, assigned_by, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   const getHandoffById = db.prepare(`SELECT * FROM thread_handoffs WHERE id = ?`);
   const getLatestHandoffStmt = db.prepare(
@@ -115,6 +134,12 @@ export function createThreadStore({ file } = {}) {
   );
   const updateHandoffStmt = db.prepare(
     `UPDATE thread_handoffs SET status = ?, agent_ref = ?, updated_at = ? WHERE id = ?`,
+  );
+  const assignHandoffStmt = db.prepare(
+    `UPDATE thread_handoffs SET status = 'assigned', agent_ref = ?, assigned_by = ?, updated_at = ? WHERE id = ?`,
+  );
+  const closeHandoffStmt = db.prepare(
+    `UPDATE thread_handoffs SET status = 'closed', conclusion = ?, closed_by = ?, closed_at = ?, updated_at = ? WHERE id = ?`,
   );
   const countMessagesStmt = db.prepare(`SELECT COUNT(*) AS c FROM thread_messages WHERE task_id = ?`);
 
@@ -139,7 +164,12 @@ export function createThreadStore({ file } = {}) {
           status: r.status,
           requestedBy: r.requested_by ?? null,
           agentRef: r.agent_ref ?? null,
+          assignee: r.agent_ref ?? null,
+          assignedBy: r.assigned_by ?? null,
           note: r.note ?? null,
+          conclusion: r.conclusion ?? null,
+          closedBy: r.closed_by ?? null,
+          closedAt: r.closed_at ?? null,
           ticketId: `sd_${r.id}`,
           createdAt: r.created_at,
           updatedAt: r.updated_at,
@@ -226,7 +256,7 @@ export function createThreadStore({ file } = {}) {
      * last activity desc. This is Slack's channel list / a helpdesk inbox:
      * a reader answers "which conversations changed" without opening each.
      */
-    listThreads({ limit = 200 } = {}) {
+    listThreads({ limit = 200, assignee = null, openOnly = false, status = null } = {}) {
       const cap = Math.min(Math.max(Math.floor(Number(limit) || 200), 1), 500);
       const rows = db
         .prepare(
@@ -245,9 +275,11 @@ export function createThreadStore({ file } = {}) {
         )
         .all(cap);
       const lastStmt = db.prepare(`SELECT * FROM thread_messages WHERE id = ?`);
-      return {
-        ok: true,
-        threads: rows.map((r) => ({
+      const assigneeFilter = assignee == null ? null : String(assignee).trim() || null;
+      const statusFilter = status === "open" || status === "closed" ? status : null;
+      let threads = rows.map((r) => {
+        const ticket = latestHandoffOf(r.taskId);
+        return {
           taskId: r.taskId,
           messages: r.messages,
           unread: r.unread ?? 0,
@@ -256,10 +288,18 @@ export function createThreadStore({ file } = {}) {
           lastAt: r.lastAt,
           last: rowToMessage(lastStmt.get(r.lastId)),
           // The service desk sees whether a conversation is waiting for a human
-          // (async ticket) or already assigned — never hidden in a side table.
-          handoff: latestHandoffOf(r.taskId),
-        })),
-      };
+          // (async ticket), assigned to a person, or closed with an audit trail
+          // — never hidden in a side table.
+          handoff: ticket,
+          ticket,
+        };
+      });
+      // Owner's inbox (us-sd-ticket-ownership A1): filter to tickets assigned
+      // to one person; openOnly / status=open hides tickets that were closed.
+      if (assigneeFilter) threads = threads.filter((t) => t.ticket?.agentRef === assigneeFilter);
+      if (statusFilter === "closed") threads = threads.filter((t) => t.ticket?.status === "closed");
+      else if (statusFilter === "open" || openOnly) threads = threads.filter((t) => t.ticket?.status !== "closed");
+      return { ok: true, threads };
     },
 
     /** Flip ownership. ownerKind must be in the closed set; ref optional. */
@@ -291,6 +331,11 @@ export function createThreadStore({ file } = {}) {
 
     /** Latest handoff record for a thread (null when never requested). */
     getHandoff(taskId) {
+      return latestHandoffOf(taskId);
+    },
+
+    /** Ticket view of the latest handoff (same record; ownership/closure fields). */
+    getTicket(taskId) {
       return latestHandoffOf(taskId);
     },
 
@@ -330,7 +375,7 @@ export function createThreadStore({ file } = {}) {
       const online = onlineAgents({ withinMs: onlineWindowMs, now: at });
       if (online.length) {
         const agentRef = online[0].ref;
-        const info = insertHandoff.run(id, "assigned", who, agentRef, memo, at, at);
+        const info = insertHandoff.run(id, "assigned", who, agentRef, memo, null, at, at);
         const handoff = rowToHandoff(getHandoffById.get(info.lastInsertRowid));
         upsertState.run(id, "human", agentRef, state.lastReadCursor, at);
         appendMessageImpl({
@@ -343,7 +388,7 @@ export function createThreadStore({ file } = {}) {
         });
         return { ok: true, mode: "assigned", status: "assigned", handoff, agentRef, state: readStateImpl(id), historyCount };
       }
-      const info = insertHandoff.run(id, "waiting", who, null, memo, at, at);
+      const info = insertHandoff.run(id, "waiting", who, null, memo, null, at, at);
       const handoff = rowToHandoff(getHandoffById.get(info.lastInsertRowid));
       // Nobody has taken over: mark the thread unassigned instead of leaving
       // a stale human owner from the conversation that led here.
@@ -379,6 +424,86 @@ export function createThreadStore({ file } = {}) {
         now: at,
       });
       return { ok: true, handoff, changed: true };
+    },
+
+    /**
+     * Convert a conversation to a ticket assigned to a specific person, or
+     * reassign the active ticket (us-sd-ticket-ownership A1). The ticket keeps
+     * its id when already waiting/assigned; a closed/returned ticket is
+     * followed by a fresh ticket row. The thread owner becomes the assignee so
+     * the ticket has ONE responsible person from then until closure.
+     */
+    assignTicket(taskId, { assignee = null, agentRef = null, assignedBy = null, note = null, now = Date.now() } = {}) {
+      const id = String(taskId ?? "").trim();
+      if (!id) return { ok: false, code: "task_id_required" };
+      const who = String(assignee ?? agentRef ?? "").trim();
+      if (!who) return { ok: false, code: "assignee_required" };
+      const historyCount = Number(countMessagesStmt.get(id)?.c ?? 0);
+      if (historyCount === 0) return { ok: false, code: "thread_empty" };
+      const at = Number.isFinite(Number(now)) ? Number(now) : Date.now();
+      const operator = String(assignedBy ?? "").trim() || who;
+      const state = readStateImpl(id);
+      const latest = latestHandoffOf(id);
+      if (latest && latest.status === "assigned" && latest.agentRef === who) {
+        if (state.ownerKind !== "human" || state.ownerRef !== who) {
+          upsertState.run(id, "human", who, state.lastReadCursor, at);
+        }
+        return { ok: true, duplicate: true, created: false, ticket: latest, state: readStateImpl(id) };
+      }
+      let ticket;
+      let created = false;
+      if (latest && (latest.status === "waiting" || latest.status === "assigned")) {
+        assignHandoffStmt.run(who, operator, at, latest.id);
+        ticket = rowToHandoff(getHandoffById.get(latest.id));
+      } else {
+        const memo = note == null ? null : String(note).slice(0, 1000);
+        const info = insertHandoff.run(id, "assigned", operator, who, memo, operator, at, at);
+        ticket = rowToHandoff(getHandoffById.get(info.lastInsertRowid));
+        created = true;
+      }
+      upsertState.run(id, "human", who, state.lastReadCursor, at);
+      appendMessageImpl({
+        taskId: id,
+        kind: "system",
+        author: "service-desk",
+        body: `工单 ${ticket.ticketId} 已指派给 ${who}（操作者：${operator}）。`,
+        meta: { code: "ticket_assigned", ticketId: ticket.ticketId, assignee: who, assignedBy: operator, created, historyCount },
+        now: at,
+      });
+      return { ok: true, changed: true, created, ticket, state: readStateImpl(id) };
+    },
+
+    /**
+     * Close a ticket WITH a conclusion and an operator record
+     * (us-sd-ticket-ownership A2). Silent closure is impossible: an empty
+     * conclusion or operator is refused, and the closure is written both on
+     * the ticket row and as a system message in the conversation so anyone
+     * viewing the ticket sees who closed it and why.
+     */
+    closeTicket(taskId, { conclusion = "", operator = "", now = Date.now() } = {}) {
+      const id = String(taskId ?? "").trim();
+      if (!id) return { ok: false, code: "task_id_required" };
+      const text = String(conclusion ?? "").trim();
+      if (!text) return { ok: false, code: "conclusion_required" };
+      if (text.length > MAX_CONCLUSION_CHARS) return { ok: false, code: "conclusion_too_long" };
+      const op = String(operator ?? "").trim();
+      if (!op) return { ok: false, code: "operator_required" };
+      const at = Number.isFinite(Number(now)) ? Number(now) : Date.now();
+      const latest = latestHandoffOf(id);
+      if (!latest) return { ok: false, code: "ticket_not_found" };
+      if (latest.status === "closed") return { ok: true, duplicate: true, changed: false, ticket: latest };
+      if (latest.status !== "waiting" && latest.status !== "assigned") return { ok: false, code: "ticket_not_open" };
+      closeHandoffStmt.run(text, op, at, at, latest.id);
+      const ticket = rowToHandoff(getHandoffById.get(latest.id));
+      appendMessageImpl({
+        taskId: id,
+        kind: "system",
+        author: op,
+        body: `工单 ${ticket.ticketId} 已结单：${text}（操作者：${op}）`,
+        meta: { code: "ticket_closed", ticketId: ticket.ticketId, conclusion: text, operator: op, closedBy: op },
+        now: at,
+      });
+      return { ok: true, changed: true, ticket };
     },
 
     /** Release back to AI: an active handoff closes so the AI may answer again. */
