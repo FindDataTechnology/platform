@@ -3,7 +3,7 @@
 // ecommerce 故事场景判据（openspec: ecommerce-story-evidence）。
 // 每个场景必须写成真实锚（文件/命令/结构断言）；TODO 桩一律红。
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -141,7 +141,16 @@ const CHECKS = {
   "us-ec-payment-guidance.acc-ec-10": () => runStorefrontScenario("acc-ec-10"),
   "us-ec-payment-guidance.acc-ec-11": () => {
     const tested = runStorefrontScenario("acc-ec-11");
-    const receiptPath = "openspec/changes/ecommerce-payment-guidance/receipts/demo-order-payment-guidance-2026-12-28.json";
+    const receiptRel = "receipts/demo-order-payment-guidance-2026-12-28.json";
+    const activeReceipt = `openspec/changes/ecommerce-payment-guidance/${receiptRel}`;
+    const archivedReceipts = (() => {
+      try {
+        return readdirSync(path.join(ROOT, "openspec", "changes", "archive"))
+          .filter((n) => n.endsWith("-ecommerce-payment-guidance"))
+          .map((n) => `openspec/changes/archive/${n}/${receiptRel}`);
+      } catch { return []; }
+    })();
+    const receiptPath = [activeReceipt, ...archivedReceipts].find((p) => existsSync(path.join(ROOT, p))) ?? activeReceipt;
     let r;
     try { r = load(receiptPath); } catch { fail(`带日期的下单回执读不出：${receiptPath}`); }
     if (r?.story !== "us-ec-payment-guidance") fail("回执 story 不符");

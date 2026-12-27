@@ -15,16 +15,23 @@
 // Usage: node scripts/capture-ecommerce-payment-guidance.mjs
 // Exit: 0=captured | 2=sibling repo/python unavailable
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const RECEIPT_PATH = path.join(
-  ROOT,
-  "openspec/changes/ecommerce-payment-guidance/receipts/demo-order-payment-guidance-2026-12-28.json",
-);
+const RECEIPT_REL = "receipts/demo-order-payment-guidance-2026-12-28.json";
+const ACTIVE_RECEIPT_PATH = path.join(ROOT, "openspec/changes/ecommerce-payment-guidance", RECEIPT_REL);
+const RECEIPT_PATH = (() => {
+  if (existsSync(ACTIVE_RECEIPT_PATH)) return ACTIVE_RECEIPT_PATH;
+  try {
+    const dir = readdirSync(path.join(ROOT, "openspec/changes/archive"))
+      .find((n) => n.endsWith("-ecommerce-payment-guidance"));
+    if (dir) return path.join(ROOT, "openspec/changes/archive", dir, RECEIPT_REL);
+  } catch { /* archive dir not present yet */ }
+  return ACTIVE_RECEIPT_PATH;
+})();
 
 function fail(code, msg) {
   console.error(`capture-ecommerce-payment-guidance: ${code}: ${msg}`);

@@ -1,17 +1,21 @@
 # ecommerce-payment-guidance Specification
 
-## ADDED Requirements
+## Purpose
+为 `us-ec-payment-guidance` 故事提供契约：演示下单/查单回执直接返回
+`payment_guidance`（通道与金额），任一付款指引产物明示资金只进商户声明账户、
+平台不经手资金，并以真跑兄弟仓店面 pytest 与带日期下单回执作为场景证据。
+
+## Requirements
 
 ### Requirement: 演示下单回执直接返回付款指引（通道与金额），店面自身不经手资金
 
 `POST /shop/{tenant}/orders` 与 `GET /shop/{tenant}/orders/{order_ref}` 的订单回执
-SHALL 带 `payment_guidance`：当租户已声明 `settlement`/`payee` 时给出
-`status="ready"`、`order_ref`、`amount`（等于订单 `amount_total`）、`currency`、
-`channel`（`aggregate`/`static_qr`/`manual`，取自租户声明而非写死）、`settlement`、
-`payee`、`qr_url`、`instructions` 与资金去向字段；租户未声明时订单仍受理但
-`payment_guidance.status="not_wired"` 且 `channel`/`payee` 为 `null`（不造默认收款
-账户）。下单 MUST NOT 写入 `payment_received` 事实，订单 `payment_state` 保持
-`awaiting_payment`；到账登记仍需商家令牌，店面自身不经手资金。
+SHALL 带 `payment_guidance`：租户已声明 `settlement`/`payee` 时给出 `status="ready"`、
+`order_ref`、`amount`（等于订单 `amount_total`）、`currency`、`channel`
+（`aggregate`/`static_qr`/`manual`，取自租户声明而非写死）、`settlement`、`payee`、
+`qr_url`、`instructions` 与资金去向字段；未声明时仍受理但 `status="not_wired"`、
+`channel`/`payee` 为 `null`（不造默认账户）。下单 MUST NOT 写入 `payment_received`
+事实，`payment_state` 保持 `awaiting_payment`；到账登记仍需商家令牌，店面自身不经手资金。
 
 #### Scenario: 完成一次演示下单返回付款指引（通道与金额）（acc-ec-10）
 
