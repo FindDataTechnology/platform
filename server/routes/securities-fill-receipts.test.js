@@ -1,0 +1,197 @@
+// server/routes/securities-fill-receipts —— 成交回执 REST 面
+// （product-blueprints/securities-trading.yaml us-sec-fill-receipt）。
+import test from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import { PaperFillLedger } from "../../lib/securities-fill-receipt.js";
+import { registerSecuritiesFillReceiptRoutes } from "./securities-fill-receipts.js";
+
+function compilePattern(pattern) {
+  const names = [];
+  const source = pattern.split("/").map((seg) => {
+    if (seg.startsWith(":")) {
+      names.push(seg.slice(1));
+      return "([^/]+)";
+    }
+    return seg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }).join("/");
+  return { regex: new RegExp(`^${source}$`), names };
+}
+
+function harness(ledger = new PaperFillLedger({ accountId: "pt-fr", startingCash: "100000" })) {
+  const routes = { get: [], post: [] };
+  const app = {
+    get: (pattern, handler) => { routes.get.push({ ...compilePattern(pattern), handler }); },
+    post: (pattern, handler) => { routes.post.push({ ...compilePattern(pattern), handler }); },
+  };
+  registerSecuritiesFillReceiptRoutes({ app, securitiesFillLedger: ledger });
+  const match = (method, pathname) => {
+    for (const r of routes[method] ?? []) {
+      const m = r.regex.exec(pathname);
+      if (!m) continue;
+      const params = Object.fromEntries(r.names.map((name, i) => [name, decodeURIComponent(m[i + 1])]));
+      return { handler: r.handler, params };
+    }
+    return null;
+  };
+  const call = (method, pathname, body = {}) => {
+    const hit = match(method, pathname);
+    if (!hit) return { statusCode: 404, body: { ok: false, error: { code: "ROUTE_NOT_FOUND" } } };
+    let statusCode = 200;
+    let json;
+    const res = {
+      status(code) { statusCode = code; return this; },
+      json(payload) { json = payload; return this; },
+    };
+    hit.handler({ params: hit.params, query: {}, body }, res);
+    return { statusCode, body: json };
+  };
+  return { routes, ledger, call, match };
+}
+
+const ORDER = {
+  symbol: "600519",
+  side: "BUY",
+  quantity: 100,
+  price: "10.5",
+  fee: "5",
+  ts: "2026-12-27T01:02:03Z",
+};
+
+test("POST /paper/orders 返回机读回执；按订单 id 读回执与账户摘要逐笔一致", () => {
+  const { call } = harness();
+  const placed = call("post", "/api/securities-trading/paper/orders", { ...ORDER, order_id: "ord-http-1" });
+  assert.equal(placed.statusCode, 200);
+  assert.equal(placed.body.ok, true);
+  const receipt = placed.body.receipt;
+  assert.equal(receipt.order_id, "ord-http-1");
+  assert.equal(receipt.price, "10.5");
+  assert.equal(receipt.quantity, "100");
+  assert.equal(receipt.ts, "2026-12-27T01:02:03Z");
+  assert.equal(receipt.fee, "5");
+  assert.equal(receipt.notional, "1050");
+  assert.equal(receipt.cash_delta, "-1055");
+
+  const read = call("get", "/api/securities-trading/paper/orders/ord-http-1/receipt");
+  assert.equal(read.statusCode, 200);
+  assert.deepEqual(read.body.receipt, receipt);
+
+  const fills = call("get", "/api/securities-trading/paper/accounts/pt-fr/fills");
+  assert.equal(fills.body.ok, true);
+  assert.deepEqual(fills.body.fills, [receipt]);
+
+  const account = call("get", "/api/securities-trading/paper/accounts/pt-fr");
+  assert.equal(account.body.ok, true);
+  assert.equal(account.body.account.cash_balance, "98945");
+  assert.deepEqual(account.body.positions, [{ symbol: "600519", quantity: "100", avg_price: "10.5" }]);
+  assert.equal(account.body.last_fill.order_id, "ord-http-1");
+
+  const reconciliation = call("get", "/api/securities-trading/paper/accounts/pt-fr/reconciliation");
+  assert.equal(reconciliation.statusCode, 200);
+  assert.equal(reconciliation.body.ok, true, JSON.stringify(reconciliation.body.reconciliation.errors));
+  assert.equal(reconciliation.body.reconciliation.cash.fees_total, "5");
+  assert.equal(reconciliation.body.reconciliation.cash.expected, "98945");
+
+  const missing = call("get", "/api/securities-trading/paper/orders/nope/receipt");
+  assert.equal(missing.statusCode, 404);
+  assert.equal(missing.body.error.code, "RECEIPT_NOT_FOUND");
+});
+
+test("参数/业务错误不静默成功：缺手续费 400，余额不足 422，未知账户 404", () => {
+  const { call, ledger } = harness();
+  const missingFee = call("post", "/api/securities-trading/paper/orders", { ...ORDER, fee: undefined });
+  assert.equal(missingFee.statusCode, 400);
+  assert.equal(missingFee.body.ok, false);
+  assert.equal(missingFee.body.error.code, "MISSING_FEE");
+  assert.equal(ledger.fills().length, 0);
+
+  const tooBig = call("post", "/api/securities-trading/paper/orders", { ...ORDER, quantity: 100000 });
+  assert.equal(tooBig.statusCode, 422);
+  assert.equal(tooBig.body.error.code, "INSUFFICIENT_CASH");
+  assert.equal(ledger.fills().length, 0);
+
+  const badAccount = call("get", "/api/securities-trading/paper/accounts/other");
+  assert.equal(badAccount.statusCode, 404);
+  assert.equal(badAccount.body.error.code, "ACCOUNT_NOT_FOUND");
+  const badFills = call("get", "/api/securities-trading/paper/accounts/other/fills");
+  assert.equal(badFills.statusCode, 404);
+});
+
+test("真实 loopback HTTP：下单 → 回执 → 摘要 → 对账（手续费计入现金变化）", async () => {
+  const ledger = new PaperFillLedger({ accountId: "pt-http", startingCash: "100000" });
+  const { routes, match } = harness(ledger);
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, "http://127.0.0.1");
+    const hit = match(req.method.toLowerCase(), url.pathname);
+    const send = {
+      status(code) { res.statusCode = code; return this; },
+      json(payload) {
+        res.setHeader("content-type", "application/json; charset=utf-8");
+        res.end(JSON.stringify(payload));
+        return this;
+      },
+    };
+    let raw = "";
+    req.on("data", (chunk) => { raw += chunk; });
+    req.on("end", () => {
+      if (!hit) {
+        res.statusCode = 404;
+        res.end();
+        return;
+      }
+      const body = raw ? JSON.parse(raw) : {};
+      hit.handler({ params: hit.params, query: Object.fromEntries(url.searchParams.entries()), body }, send);
+    });
+  });
+  assert.equal(routes.post.length, 1);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const { port } = server.address();
+    const base = `http://127.0.0.1:${port}/api/securities-trading/paper`;
+    const post = async (path, body) => {
+      const res = await fetch(`${base}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      return { status: res.status, body: await res.json() };
+    };
+    const get = async (path) => {
+      const res = await fetch(`${base}${path}`);
+      return { status: res.status, body: await res.json() };
+    };
+
+    const first = await post("/orders", {
+      order_id: "http-o-1", symbol: "007355", side: "BUY", quantity: 100, price: "10.5", fee: "5", ts: "2026-12-27T01:00:00Z",
+    });
+    assert.equal(first.status, 200);
+    const second = await post("/orders", {
+      order_id: "http-o-2", symbol: "007355", side: "SELL", quantity: 40, price: "11.2", fee: "1.12", ts: "2026-12-27T01:10:00Z",
+    });
+    assert.equal(second.status, 200);
+    assert.equal(second.body.receipt.fee, "1.12");
+    assert.equal(second.body.receipt.cash_delta, "446.88");
+
+    const receipt = await get("/orders/http-o-1/receipt");
+    assert.equal(receipt.status, 200);
+    assert.equal(receipt.body.receipt.order_id, "http-o-1");
+    assert.equal(receipt.body.receipt.quantity, "100");
+    assert.equal(receipt.body.receipt.price, "10.5");
+    assert.equal(receipt.body.receipt.ts, "2026-12-27T01:00:00Z");
+
+    const account = await get("/accounts/pt-http");
+    assert.equal(account.status, 200);
+    assert.equal(account.body.account.cash_balance, "99391.88");
+    assert.deepEqual(account.body.positions, [{ symbol: "007355", quantity: "60", avg_price: "10.5" }]);
+    assert.equal(account.body.last_fill.order_id, "http-o-2");
+
+    const rec = await get("/accounts/pt-http/reconciliation");
+    assert.equal(rec.status, 200);
+    assert.equal(rec.body.ok, true, JSON.stringify(rec.body.reconciliation.errors));
+    assert.equal(rec.body.reconciliation.cash.expected_without_fees, "99398");
+    assert.equal(rec.body.reconciliation.cash.fees_total, "6.12");
+    assert.equal(rec.body.reconciliation.cash.expected, "99391.88");
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

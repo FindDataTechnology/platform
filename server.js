@@ -85,6 +85,7 @@ import { registerFacetMarketRoutes } from "./server/routes/facet-market.js";
 import { registerLineCredentialRoutes } from "./server/routes/line-credentials.js";
 import { registerPaperTradingRoutes } from "./server/routes/paper-trading.js";
 import { registerSecuritiesReplayRoutes } from "./server/routes/securities-replay.js";
+import { registerSecuritiesFillReceiptRoutes } from "./server/routes/securities-fill-receipts.js";
 import { registerCiyuanAccountRoutes } from "./server/routes/ciyuan-account.js";
 import { registerVoiceRoutes } from "./server/routes/voice.js";
 import { registerZhiyuRoutes } from "./gateway/zhiyu/index.js";
@@ -798,6 +799,9 @@ registerPaperTradingRoutes(ctx);
 // 证券策略确定性重放（product-blueprints/securities-trading.yaml
 // us-sec-deterministic-replay）：同一输入两次重放逐笔全等；行情缺失 409 列出缺失区间。
 registerSecuritiesReplayRoutes(ctx);
+// 证券成交回执与对账（product-blueprints/securities-trading.yaml us-sec-fill-receipt）：
+// 市价单即成交逐笔机读回执（order_id/price/quantity/ts/fee），与账户摘要逐笔对账。
+registerSecuritiesFillReceiptRoutes(ctx);
 // The relay must register BEFORE the bots routes: POST /api/bots/relay/send
 // would otherwise match POST /api/bots/:id/send with id = "relay", and the
 // admin-gated handler there would answer a machine caller.

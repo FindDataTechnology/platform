@@ -54,7 +54,7 @@ test("five blocks read the user's own token and never leak it", async () => {
       "/api/v1/accounts/acc-1/daily-pnl": REAL_PNL("12.5"),
       "/api/v1/accounts/acc-1/fills": [
         { id: "f0", symbol: "600000", side: "SELL", quantity: "50.00000000", price: "9.00000000", ts: "2026-11-25T01:00:00Z" },
-        { id: "f1", symbol: "600000", side: "BUY", quantity: "100.00000000", price: "10.50000000", ts: "2026-11-26T01:00:00Z" },
+        { id: "f1", symbol: "600000", side: "BUY", quantity: "100.00000000", price: "10.50000000", ts: "2026-11-26T01:00:00Z", order_id: "o1", fee: "5.00000000" },
       ],
       "/api/v1/accounts/acc-1/orders": [{ id: "o1", symbol: "600000", side: "BUY", quantity: "100.00000000", order_type: "LIMIT", status: "OPEN", limit_price: "9.00000000" }],
       "/api/v1/strategy-runs": [{ id: "r1", strategy_id: "strat-1", status: "RUNNING", created_at: "2026-11-26T00:00:00Z", params: { last_bar_date: "2026-11-25" } }],
@@ -88,6 +88,14 @@ test("five blocks read the user's own token and never leak it", async () => {
   assert.equal(fills.data[0].quantity, "100");
   assert.equal(fills.data[0].price, "10.5");
   assert.equal(fills.data[0].ts, "2026-11-26T01:00:00Z");
+  // Machine-readable receipt fields are top-level on every fill row (not only
+  // display text); missing upstream fields stay null instead of being invented.
+  assert.equal(fills.data[0].order_id, "o1");
+  assert.equal(fills.data[0].fee, "5");
+  assert.equal(fills.data[0].notional, "1050");
+  assert.equal(fills.data[0].cash_delta, "-1055");
+  assert.equal(fills.data[1].order_id, null, "missing order_id is null, never fabricated");
+  assert.equal(fills.data[1].fee, null, "missing fee is null, never fabricated");
   assert.deepEqual(fills.last_fill, {
     symbol: "600000", side: "BUY", quantity: "100", price: "10.5", ts: "2026-11-26T01:00:00Z",
   });
