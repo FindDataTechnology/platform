@@ -1,10 +1,31 @@
-// server/routes/legal-text —— 法律文本按文书口径检索的 REST 面
-// （product-blueprints/legal-text.yaml us-lt-caliber-retrieval）。
+// server/routes/legal-text —— 法律文本检索 / 引文回链 / 引证导出 REST 面
+// （product-blueprints/legal-text.yaml us-lt-caliber-retrieval、us-lt-cited-conclusion；
+// product-blueprints/serious-text.yaml us-st-citation-export）。
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 
 const { registerLegalTextRoutes } = await import("./legal-text.js");
+
+function matchRoute(routes, method, pathname) {
+  const table = routes[method] ?? {};
+  if (table[pathname]) return { handler: table[pathname], params: {} };
+  const parts = pathname.split("/");
+  for (const [pattern, handler] of Object.entries(table)) {
+    if (!pattern.includes(":")) continue;
+    const patternParts = pattern.split("/");
+    if (patternParts.length !== parts.length) continue;
+    const params = {};
+    let ok = true;
+    for (let i = 0; i < patternParts.length; i += 1) {
+      const part = patternParts[i];
+      if (part.startsWith(":")) params[part.slice(1)] = decodeURIComponent(parts[i]);
+      else if (part !== parts[i]) { ok = false; break; }
+    }
+    if (ok) return { handler, params };
+  }
+  return null;
+}
 
 function harness(ctx = {}) {
   const routes = { get: {}, post: {} };
@@ -13,28 +34,33 @@ function harness(ctx = {}) {
     post: (p, h) => { routes.post[p] = h; },
   };
   registerLegalTextRoutes({ app, ...ctx });
-  const call = (method, path, { query = {}, body = {} } = {}) => {
+  const callPath = (method, pathname, { query = {}, body = {}, params = {} } = {}) => {
     let statusCode = 200;
     let json;
     const res = {
       status(code) { statusCode = code; return this; },
       json(payload) { json = payload; return this; },
     };
-    routes[method][path]({ query, body }, res);
+    const matched = matchRoute(routes, method, pathname);
+    if (!matched) throw new Error(`未注册路由：${method.toUpperCase()} ${pathname}`);
+    matched.handler({ query, body, params: { ...matched.params, ...params } }, res);
     return { statusCode, body: json };
   };
+  const call = (method, pathname, opts = {}) => callPath(method, pathname, opts);
   // 异步路由（引证导出）用：等待 handler 返回的 Promise 落定后再读响应。
-  const callAsync = async (method, path, { query = {}, body = {} } = {}) => {
+  const callAsync = async (method, pathname, { query = {}, body = {}, params = {} } = {}) => {
     let statusCode = 200;
     let json;
     const res = {
       status(code) { statusCode = code; return this; },
       json(payload) { json = payload; return this; },
     };
-    await routes[method][path]({ query, body }, res);
+    const matched = matchRoute(routes, method, pathname);
+    if (!matched) throw new Error(`未注册路由：${method.toUpperCase()} ${pathname}`);
+    await matched.handler({ query, body, params: { ...matched.params, ...params } }, res);
     return { statusCode, body: json };
   };
-  return { routes, call, callAsync };
+  return { routes, call, callAsync, callPath };
 }
 
 test("真实 loopback HTTP：GET 按仅现行有效检索，逐条回口径维度（真盘语料 + 真网络）", async () => {
@@ -315,4 +341,165 @@ test("真实 loopback HTTP：POST 引证清单导出经过真实网络与路由"
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test("us-lt-cited-conclusion A1：真实 loopback HTTP 检索后沿引用回链读到原文段落", async () => {
+  const { routes } = harness();
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, "http://127.0.0.1");
+    const send = {
+      status(code) { res.statusCode = code; return this; },
+      json(payload) { res.setHeader("content-type", "application/json; charset=utf-8"); res.end(JSON.stringify(payload)); return this; },
+    };
+    if (req.method === "POST") {
+      let raw = "";
+      req.on("data", (chunk) => { raw += chunk; });
+      req.on("end", () => {
+        const matched = matchRoute(routes, "post", url.pathname);
+        if (!matched) { res.statusCode = 404; res.end(); return; }
+        matched.handler({ body: JSON.parse(raw || "{}"), params: matched.params }, send);
+      });
+      return;
+    }
+    const matched = req.method === "GET" ? matchRoute(routes, "get", url.pathname) : null;
+    if (!matched) { res.statusCode = 404; res.end(); return; }
+    matched.handler({ query: Object.fromEntries(url.searchParams.entries()), params: matched.params }, send);
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const { port } = server.address();
+    const origin = `http://127.0.0.1:${port}`;
+    const search = await fetch(`${origin}/api/legal-text/search?q=${encodeURIComponent("合同")}&preset=effective-only`);
+    assert.equal(search.status, 200);
+    const result = await search.json();
+    assert.ok(result.hits.length >= 3);
+    assert.ok(result.hits.every((hit) => hit.conclusions === undefined && hit.conclusion?.citations?.length >= 1));
+
+    const hit = result.hits[0];
+    const citation = hit.citations[0];
+    assert.ok(citation.stable_id && citation.paragraph >= 1 && citation.quote);
+    assert.match(citation.anchor, new RegExp(`#p${citation.paragraph}$`));
+
+    const paragraphRes = await fetch(`${origin}${citation.url}`);
+    assert.equal(paragraphRes.status, 200);
+    const paragraphBody = await paragraphRes.json();
+    assert.equal(paragraphBody.ok, true);
+    assert.equal(paragraphBody.reachable, true);
+    assert.equal(paragraphBody.stable_id, citation.stable_id);
+    assert.equal(paragraphBody.paragraph, citation.paragraph);
+    assert.equal(paragraphBody.quote, citation.quote);
+
+    const docRes = await fetch(`${origin}${citation.backlink.split("#")[0]}`);
+    assert.equal(docRes.status, 200);
+    const docBody = await docRes.json();
+    assert.equal(docBody.found, true);
+    assert.equal(docBody.reachable, true);
+    assert.equal(docBody.document.stable_id, citation.stable_id);
+    const target = docBody.paragraphs.find((p) => p.number === citation.paragraph);
+    assert.ok(target, "文档回链视图应含被引用段落");
+    assert.equal(target.anchor, `p${citation.paragraph}`);
+    assert.equal(target.text, citation.quote);
+
+    const resolveRes = await fetch(`${origin}${citation.resolve_url}`);
+    assert.equal(resolveRes.status, 200);
+    const resolved = await resolveRes.json();
+    assert.equal(resolved.ok, true);
+    assert.equal(resolved.reachable, true);
+    assert.equal(resolved.quote, citation.quote);
+    assert.equal(resolved.anchor, citation.anchor);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("us-lt-cited-conclusion A2：来源缺失或不可读仍返回结论与引用，显式标注「出处不可达」", () => {
+  const missingSourceCorpus = {
+    name: "broken-sources",
+    as_of: "2026-12-27",
+    documents: [
+      {
+        stable_id: "statute:missing-source:1",
+        title: "来源缺失法条",
+        text: "合同违约应当承担赔偿责任。",
+        doc_type: "statute",
+        level: "national",
+        validity: "effective",
+        as_of: "2026-12-27",
+      },
+      {
+        stable_id: "statute:unreadable-source:1",
+        title: "来源不可读法条",
+        text: "合同解除应当通知相对方。",
+        doc_type: "statute",
+        level: "national",
+        validity: "effective",
+        source: "file-source",
+        source_path: "/tmp/legal-text-does-not-exist-404.txt",
+        as_of: "2026-12-27",
+      },
+    ],
+  };
+  const { call } = harness({ legalTextCorpus: missingSourceCorpus });
+  const search = call("get", "/api/legal-text/search", { query: { q: "合同" } });
+  assert.equal(search.statusCode, 200);
+  assert.equal(search.body.total, 2, "来源缺失/不可读不得丢掉结论");
+  for (const hit of search.body.hits) {
+    assert.ok(hit.citations.length >= 1, "不得静默去掉引用冒充无出处结论");
+    assert.equal(hit.citations[0].reachable, false);
+    assert.equal(hit.source_status.status, "unreachable");
+    assert.ok(hit.source_status.label.includes("出处不可达"));
+    assert.ok(hit.label.includes("出处不可达"));
+    assert.ok(hit.warnings.includes("出处不可达"));
+    assert.ok(hit.citation.warnings.includes("出处不可达"));
+    assert.ok(hit.conclusion.citations.length >= 1);
+  }
+
+  const first = search.body.hits[0];
+  const expand = call("post", "/api/legal-text/citations/expand", { body: { hit: first } });
+  assert.equal(expand.statusCode, 200);
+  assert.doesNotThrow(() => JSON.stringify(expand.body), "展开响应必须可 JSON 序列化");
+  assert.equal(expand.body.citations.length, first.citations.length);
+  assert.equal(expand.body.reachable, false);
+  assert.ok(expand.body.label.includes("出处不可达"));
+  assert.ok(expand.body.citations.every((c) => c.reachable === false && c.label.includes("出处不可达")));
+  assert.equal(expand.body.conclusion.reachable, false);
+  assert.ok(expand.body.conclusion.citations.length >= 1);
+
+  const expandFromConclusion = call("post", "/api/legal-text/citations/expand", { body: { conclusion: first } });
+  assert.equal(expandFromConclusion.statusCode, 200);
+  assert.doesNotThrow(() => JSON.stringify(expandFromConclusion.body));
+  assert.equal(expandFromConclusion.body.citations.length, first.citations.length);
+  assert.ok(expandFromConclusion.body.label.includes("出处不可达"));
+
+  const resolve = call("get", "/api/legal-text/citations/resolve", {
+    query: { stable_id: first.stable_id, paragraph: String(first.citation.paragraph) },
+  });
+  assert.equal(resolve.statusCode, 200);
+  assert.equal(resolve.body.ok, true);
+  assert.equal(resolve.body.reachable, false);
+  assert.ok(resolve.body.label.includes("出处不可达"));
+  assert.equal(resolve.body.quote, first.citation.quote);
+
+  const postResolve = call("post", "/api/legal-text/citations/resolve", { body: { citation: first.citation } });
+  assert.equal(postResolve.statusCode, 200);
+  assert.equal(postResolve.body.reachable, false);
+  assert.ok(postResolve.body.label.includes("出处不可达"));
+
+  const paragraphPath = `/api/legal-text/documents/${encodeURIComponent(first.stable_id)}/paragraphs/${first.citation.paragraph}`;
+  const paragraph = call("get", paragraphPath);
+  assert.equal(paragraph.statusCode, 200);
+  assert.equal(paragraph.body.reachable, false);
+  assert.ok(paragraph.body.label.includes("出处不可达"));
+  assert.equal(paragraph.body.citation.reachable, false);
+
+  const docPath = `/api/legal-text/documents/${encodeURIComponent(first.stable_id)}`;
+  const doc = call("get", docPath);
+  assert.equal(doc.statusCode, 200);
+  assert.equal(doc.body.reachable, false);
+  assert.ok(doc.body.label.includes("出处不可达"));
+
+  const ghost = call("get", "/api/legal-text/documents/statute%3Aghost%3A1");
+  assert.equal(ghost.statusCode, 404);
+  assert.equal(ghost.body.error.code, "CITATION_SOURCE_UNREACHABLE");
+  assert.ok(ghost.body.label.includes("出处不可达"));
 });
