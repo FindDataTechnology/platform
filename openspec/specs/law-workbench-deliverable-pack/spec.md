@@ -1,14 +1,25 @@
-# Delta for law-workbench-deliverable-pack
+# law-workbench-deliverable-pack Specification
 
-## ADDED Requirements
+## Purpose
+为 `us-lw-deliverable-pack`（交付包与结构化导出）故事提供契约：`law-bench-internal` 的 `workspace_export` 经 `fmt=zip` 返回含 `manifest.json` 的交付包（manifest 每项 size+sha256 与 summary 计数可校验完整性），单独导出 md/docx/csv 并覆盖无运行 404、未知 fmt 400 分支，以兄弟仓真实实现执行的场景判据为证据。
 
-### Requirement: fmt=zip 返回交付包且 manifest 可校验完整性
-`GET /workspace/{id}/export?fmt=zip`（`law-bench-internal` 的 `src/web/routes/workspace.py::workspace_export` → `src/workspace/deliverable.py::build_delivery_zip`）SHALL 返回状态 200、`application/zip` 的交付包；事项已有审查运行与可抽取材料时，zip 内 MUST 含 `审查报告.md`、`审查报告.docx`、`引证清单.csv`、`修订稿.docx`、`批量审查.csv`、`manifest.json`。`manifest.json` 的 `files[]` MUST 逐一覆盖除 `manifest.json` 自身外的全部 zip 文件，每项带 `name` / `size` / `sha256` 且与实际文件字节的 size 和 sha256 一致；`manifest.summary` 的 `materials` / `materials_extracted` / `runs` / `citations_total` / `ok` / `warn` / `fail` / `unverified` MUST 与事项实际落盘数据一致。
+## Requirements
+
+### Requirement: fmt=zip 返回交付包
+`GET /workspace/{id}/export?fmt=zip`（`law-bench-internal` 的 `src/web/routes/workspace.py::workspace_export` → `src/workspace/deliverable.py::build_delivery_zip`）SHALL 返回状态 200、`application/zip` 的交付包；事项已有审查运行与可抽取材料时，zip 内 MUST 含 `审查报告.md`、`审查报告.docx`、`引证清单.csv`、`修订稿.docx`、`批量审查.csv`、`manifest.json`。
 
 #### Scenario: 已有审查运行请求 fmt=zip
 - **GIVEN** 事项下有 3 份材料（2 份已抽取文本 + 1 份 unavailable）并已存在一次 3×2=6 条目的 review_table 运行（4 格 ok + 2 格 unavailable，引证去重 2 条：ok 1 / fail 1）
 - **WHEN** 经真实路由 `workspace_export(fmt="zip")` 请求导出
-- **THEN** 返回 200 `application/zip` 且含 6 个交付文件；manifest 每项 `size`+`sha256` 与 zip 实际字节逐项一致且覆盖全部非 manifest 文件；`manifest.summary` 为 materials=3、materials_extracted=2、runs=1、citations_total=2、ok=1、fail=1，与实际落盘一致
+- **THEN** 返回 200 `application/zip` 且含 6 个交付文件
+
+### Requirement: manifest.json 可校验交付包完整性且 summary 计数与实际一致
+`manifest.json` 的 `files[]` MUST 逐一覆盖除 `manifest.json` 自身外的全部 zip 文件，每项带 `name` / `size` / `sha256` 且与实际文件字节的 size 和 sha256 一致；`manifest.summary` 的 `materials` / `materials_extracted` / `runs` / `citations_total` / `ok` / `warn` / `fail` / `unverified` MUST 与事项实际落盘数据一致。
+
+#### Scenario: manifest 逐项校验 zip 字节与 summary 计数
+- **GIVEN** 同一次已有审查运行事项的 `fmt=zip` 交付包
+- **WHEN** 读取 zip 内的 `manifest.json` 并与 zip 成员逐项比对
+- **THEN** manifest 每项 `size`+`sha256` 与 zip 实际字节逐项一致且覆盖全部非 manifest 文件；`manifest.summary` 为 materials=3、materials_extracted=2、runs=1、citations_total=2、ok=1、fail=1，与实际落盘一致
 
 ### Requirement: 单独导出 CSV 的 BOM 与表头口径及错误分支
 `GET /workspace/{id}/export?fmt=csv` SHALL 返回状态 200、`text/csv; charset=utf-8` 且正文以 UTF-8 BOM（`EF BB BF`）开头的 CSV，表头前 3 列 MUST 为 `材料,问题,结论`，数据行数 MUST 等于最近一次审查运行的单元格条目数；`fmt=md` 与 `fmt=docx` SHALL 分别返回 200 的 Markdown 报告（含「## 摘要」段落）与 Word 文档（PK 魔数、docx MIME）。无审查运行的事项请求 `fmt=csv` MUST 返回 404 并说明缺审查运行；未知 `fmt` MUST 返回 400 并在 detail 中列出可选格式 `md|docx|zip|csv|docx-rev`。
