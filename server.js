@@ -55,6 +55,7 @@ import { registerChatHistoryRoutes } from "./server/routes/chat-history.js";
 import { registerChatMentionRoutes } from "./server/routes/chat-mentions.js";
 import { registerCustodyRoutes } from "./server/routes/custody.js";
 import { registerMarketingEventRoutes } from "./server/routes/marketing-events.js";
+import { registerDomainOpsRoutes } from "./server/routes/domain-ops.js";
 import { registerTraceRoutes } from "./server/routes/trace.js";
 import { registerUserBindingRoutes } from "./server/routes/user-bindings.js";
 import { registerChannelRoutes } from "./server/routes/channels.js";
@@ -385,6 +386,11 @@ ctx.logtoAuth?.register(app);
 app.get("/api/health", (_req, res) => {
   res.status(200).json({ ok: true, ...healthIdentity(ctx.logtoAuth) });
 });
+// FACET domain solution-ops read model (anonymous, sanitized aggregates only).
+// Mounted before the session gate for the same reason /api/health is: it is
+// a public read-only projection consumed by FACET's public ops endpoint, never
+// business data or an authenticated write surface.
+registerDomainOpsRoutes(ctx);
 registerAuth(ctx);
 
 // Route registration. Order is semantic: app /api routes first, then the
