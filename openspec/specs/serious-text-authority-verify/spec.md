@@ -1,6 +1,13 @@
-# Delta for serious-text-authority-verify
+# serious-text-authority-verify Specification
 
-## ADDED Requirements
+## Purpose
+锁定 `us-st-authority-verify` 故事的契约与场景证据口径：MCP 工具 `authority_verify`
+从文本抽取《法规》第X条 / 指导案例N号 / 普通案号并逐条回表核验现行状态
+（ok/warn/fail/unverified + provenance + summary）；本仓以可复跑探针真实加载兄弟仓
+`fd-legal-search-mcp` 的 `tools_authority.py` 调用注册后的 `authority_verify`，
+两条验收场景以离线假 `law_db.laws` / `law_db.guide_cases` 数据源判红判绿。
+
+## Requirements
 
 ### Requirement: authority_verify 逐条核验现行状态并给出可核对出处
 MCP 工具 `authority_verify`（兄弟仓 `fd-legal-search-mcp` 的 `fd_legal_search_mcp/tools_authority.py`）SHALL 从文本抽取《法规》第X条 / 指导案例N号 / 普通案号，逐条回表 `law_db.laws` 与 `law_db.guide_cases` 并返回 `verdict ∈ {ok, warn, fail, unverified}`；命中的条目 MUST 带 `provenance`（`source` / `stable_id` / `as_of`），已废止或不再参照的源 MUST 判 `fail`，现行有效但条号在正文定位不到的 MUST 判 `warn`。
