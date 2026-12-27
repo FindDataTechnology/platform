@@ -14,4 +14,4 @@
 
 ## Workflow follow-up
 
-- 归档时合并 `specs/video-generation-evidence/spec.md` 到 `openspec/specs/video-generation-evidence/spec.md`，并确认 Goal Loop 扫描不再出现 `us-vg-declarative-cut` 缺口；verified 由 Tide 证据链按 gate 结果判定。
+- 已用 `openspec archive video-generation-story-evidence --yes` 归档到 `openspec/changes/archive/2026-12-28-video-generation-story-evidence/`，并把 `specs/video-generation-evidence/spec.md` 合并进 `openspec/specs/video-generation-evidence/spec.md`；故事保持 ready，由 Tide gate/verdict 按证据判定是否 verified。
