@@ -426,17 +426,46 @@ export function isReadyRelease(releaseDir, sha) {
 // Cache key covers facet/web + packages/core + locale checker + shared web
 // dependency install identity; cache entries are copied (never symlinked) into
 // the immutable release so pruning the cache can never break an active release.
+function listPublicFiles(publicDir, base = publicDir, out = []) {
+  let entries = [];
+  try {
+    entries = fs.readdirSync(publicDir, { withFileTypes: true });
+  } catch {
+    return out;
+  }
+  for (const entry of entries) {
+    const full = path.join(publicDir, entry.name);
+    if (entry.isDirectory()) listPublicFiles(full, base, out);
+    else if (entry.isFile()) out.push(path.relative(base, full));
+  }
+  return out;
+}
+
 export function webBuildCacheKey({ repo, sha, config, gitFn = git, stat = fs.statSync } = {}) {
   const parts = [];
-  for (const rel of ["facet/web", "packages/core", "scripts/check-locales.js"]) {
-    let oid = "missing";
-    try {
-      oid = String(gitFn(repo, ["rev-parse", `${sha}:${rel}`], { allowFailure: true }) || "").trim() || "missing";
-    } catch {
-      // keep missing marker
-    }
-    parts.push(`${rel}=${oid}`);
+  // Frontend sources excluding public/: public files are copied verbatim by
+  // Vite, so they are overlaid from the new release on every cache hit and de-
+  // overlayed before storing the cache. That way a public/*.html tweak never
+  // forces a 10+ minute rebuild.
+  let webSources = "missing";
+  try {
+    const listed = String(
+      gitFn(
+        repo,
+        ["ls-tree", "-r", "--full-tree", sha, "--", "facet/web", "packages/core", "scripts/check-locales.js"],
+        { allowFailure: true },
+      ) || "",
+    );
+    const relevant = listed
+      .split("\n")
+      .filter((line) => line && !line.includes("\tfacet/web/public/"))
+      .sort()
+      .join("\n");
+    if (relevant) webSources = crypto.createHash("sha256").update(relevant).digest("hex").slice(0, 24);
+  } catch {
+    // keep missing marker
   }
+  parts.push(`sources=${webSources}`);
   let depMtime = "none";
   try {
     depMtime = String(stat(path.join(config.sharedWebNodeModules || "", ".package-lock.json")).mtimeMs);
@@ -514,6 +543,11 @@ export function buildRelease({ runtimeDir, repo, sha, config, log }) {
     if (fs.existsSync(path.join(cacheDir, "index.html"))) {
       fs.rmSync(distDir, { recursive: true, force: true });
       fs.cpSync(cacheDir, distDir, { recursive: true });
+      // Overlay the release's own public/ verbatim (cache stores dist without public/).
+      const publicDir = path.join(releaseDir, "facet", "web", "public");
+      for (const entry of fs.existsSync(publicDir) ? fs.readdirSync(publicDir) : []) {
+        fs.cpSync(path.join(publicDir, entry), path.join(distDir, entry), { recursive: true, force: true });
+      }
       log(`reusing cached web dist for ${shortSha(sha)} (${cacheKey.slice(0, 12)})`);
     } else {
       const buildLog = path.join(runtimeDir, "logs", `build-${shortSha(sha)}.log`);
@@ -553,6 +587,9 @@ export function buildRelease({ runtimeDir, repo, sha, config, log }) {
       const tmp = path.join(cacheRoot, `.tmp-${cacheKey}-${process.pid}`);
       fs.rmSync(tmp, { recursive: true, force: true });
       fs.cpSync(distDir, tmp, { recursive: true });
+      for (const rel of listPublicFiles(path.join(releaseDir, "facet", "web", "public"))) {
+        fs.rmSync(path.join(tmp, rel), { recursive: true, force: true });
+      }
       fs.rmSync(cacheDir, { recursive: true, force: true });
       fs.renameSync(tmp, cacheDir);
       pruneWebBuildCache(cacheRoot, 3, cacheKey);

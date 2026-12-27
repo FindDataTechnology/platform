@@ -218,19 +218,26 @@ test("releaseProcessesUsing reports live pids referencing a release dir", () => 
   assert.deepEqual(releaseProcessesUsing("/tmp/releases/abc", { pgrep: () => ({ status: 1, stdout: "" }) }), []);
 });
 
-test("webBuildCacheKey changes with web tree or shared deps lock", () => {
-  let webOid = "web-a";
-  const fakeGit = (repo, args) => (String(args[1] || "").endsWith("facet/web") ? webOid : "stable");
+test("webBuildCacheKey ignores public/ but tracks frontend sources and deps lock", () => {
+  let srcOid = "src-a";
+  let pubOid = "pub-a";
+  const fakeGit = (repo, args) => {
+    assert.equal(args[0], "ls-tree");
+    return [`100644 blob ${srcOid}\tfacet/web/src/app.tsx`, `100644 blob ${pubOid}\tfacet/web/public/sprint.html`].join("\n");
+  };
   const stat = () => ({ mtimeMs: 111 });
   const config = { sharedWebNodeModules: "/deps/web" };
   const a = webBuildCacheKey({ repo: "/repo", sha: "s1", config, gitFn: fakeGit, stat });
   const b = webBuildCacheKey({ repo: "/repo", sha: "s1", config, gitFn: fakeGit, stat });
   assert.equal(a, b);
-  webOid = "web-b";
-  const c = webBuildCacheKey({ repo: "/repo", sha: "s1", config, gitFn: fakeGit, stat });
-  assert.notEqual(a, c);
-  const d = webBuildCacheKey({ repo: "/repo", sha: "s1", config, gitFn: fakeGit, stat: () => ({ mtimeMs: 222 }) });
-  assert.notEqual(c, d);
+  pubOid = "pub-b";
+  const pubChanged = webBuildCacheKey({ repo: "/repo", sha: "s1", config, gitFn: fakeGit, stat });
+  assert.equal(a, pubChanged);
+  srcOid = "src-b";
+  const srcChanged = webBuildCacheKey({ repo: "/repo", sha: "s1", config, gitFn: fakeGit, stat });
+  assert.notEqual(a, srcChanged);
+  const depsChanged = webBuildCacheKey({ repo: "/repo", sha: "s1", config, gitFn: fakeGit, stat: () => ({ mtimeMs: 222 }) });
+  assert.notEqual(srcChanged, depsChanged);
 });
 
 test("pruneWebBuildCache keeps newest entries plus the pinned key", (t) => {
