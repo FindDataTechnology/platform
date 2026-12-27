@@ -1,0 +1,36 @@
+# 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: investment-research-agent-wiring-evidence
+    files:
+      - product-blueprints/investment-research.yaml
+      - scripts/capture-investment-research-agent-wiring.mjs
+      - scripts/test-investment-research-stories.mjs
+      - openspec/changes/investment-research-agent-wiring-evidence/.openspec.yaml
+      - openspec/changes/investment-research-agent-wiring-evidence/acceptance.yaml
+      - openspec/changes/investment-research-agent-wiring-evidence/proposal.md
+      - openspec/changes/investment-research-agent-wiring-evidence/tasks.yaml
+      - openspec/changes/investment-research-agent-wiring-evidence/specs/investment-research-agent-wiring-evidence/spec.md
+      - openspec/changes/investment-research-agent-wiring-evidence/receipts/agent-direct-alerts-list-series-2026-12-27.json
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs investment-research-agent-wiring-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: investment-research-agent-wiring-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs investment-research-agent-wiring-evidence
+      - id: probes-green
+        kind: command-succeeds
+        command: node scripts/test-investment-research-stories.mjs --all
+    cls: codeable
