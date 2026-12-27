@@ -113,7 +113,9 @@ test("convergence indicator: synced and awaiting-pickup states render", async ({
   await page.goto("/machines");
   await page.getByTestId("machine-row-dev-alpha").click();
   await expect(page.getByTestId("machine-convergence")).toHaveAttribute("data-state", "synced");
-  await page.getByRole("button", { name: "Close" }).click();
+  // The drawer has both the header X and a footer Close button; target the
+  // stable header control instead of the ambiguous role name.
+  await page.getByTestId("machine-detail-close").click();
   await expect(page.getByTestId("machine-detail-overlay")).toHaveCount(0);
 
   // Desired v3, machine consumed v2, presence silent → awaiting pickup.

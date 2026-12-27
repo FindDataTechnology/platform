@@ -18,7 +18,7 @@ test("cold catalog failure auto-retries once, then shows the error state with re
 }) => {
   await pinLocaleEn(page);
   let attempts = 0;
-  await page.route("**/api/catalog", (route) => {
+  await page.route("**/api/catalog*", (route) => {
     attempts += 1;
     void route.abort();
   });
@@ -34,7 +34,7 @@ test("cold catalog failure auto-retries once, then shows the error state with re
   await expect(page.getByTestId("app-card-facet")).toBeVisible();
 
   // Restore the endpoint and take the offered exit: the full grid paints.
-  await page.unroute("**/api/catalog");
+  await page.unroute("**/api/catalog*");
   await page.getByTestId("app-center-load-error").getByRole("button").click();
   await expect(page.getByTestId("app-card-wanxing-token")).toBeVisible({ timeout: 15000 });
   await expect(page.getByTestId("app-center-load-error")).toHaveCount(0);
@@ -47,7 +47,7 @@ test("warm cache + broken revalidation stays silent on the cached grid", async (
 
   // Break the endpoint AFTER a successful first paint, then re-enter the
   // surface (SPA navigation keeps the in-memory cache warm).
-  await page.route("**/api/catalog", (route) => void route.abort());
+  await page.route("**/api/catalog*", (route) => void route.abort());
   await page.getByTestId("nav-chat").click();
   await page.getByTestId("nav-apps").click();
 

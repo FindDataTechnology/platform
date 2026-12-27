@@ -1016,7 +1016,11 @@ test("switching views lands at the top of the new view", async ({ page }) => {
   });
   expect(scrolled, "the docs page must be tall enough to scroll at this viewport").toBeGreaterThan(200);
 
-  await page.getByTestId("facet-tabs").getByText("智能体市场").click();
+  // The market left the primary tab row in overhaul-facet-shell-ia-and-space
+  // (cloud-facing pages now live in the cloud menu). Setting the hash is the
+  // same path go()/the menu uses and exercises the hashchange-driven view swap
+  // without depending on the cloud-provider fixture being wired in this harness.
+  await page.evaluate(() => { window.location.hash = "#/packs"; });
   await expect(page.getByTestId("pack-market-section")).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => document.querySelector("main")?.scrollTop ?? -1))

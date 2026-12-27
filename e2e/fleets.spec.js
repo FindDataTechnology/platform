@@ -267,7 +267,7 @@ test.describe("fleet composer", () => {
       created.members.push(m);
       return route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ member: m, reconcile: {} }) });
     });
-    await page.route("**/api/catalog", (route) =>
+    await page.route("**/api/catalog*", (route) =>
       route.fulfill({
         contentType: "application/json",
         body: JSON.stringify({

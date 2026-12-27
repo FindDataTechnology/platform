@@ -232,7 +232,7 @@ test("nango-connect products render a Connect action through the broker", async 
   // A nango product joins the catalog (the retired Agents-page Apps tab's
   // entry kind): the card's primary action mints a connect session via the
   // platform broker — never a raw outbound link.
-  await page.route("**/api/catalog", async (route) => {
+  await page.route("**/api/catalog*", async (route) => {
     const res = await route.fetch();
     const body = await res.json();
     body.apps = [
@@ -262,7 +262,7 @@ test("nango-connect products render a Connect action through the broker", async 
 
 test("nango-connect failure stays on the card, named", async ({ page }) => {
   await pinLocaleEn(page);
-  await page.route("**/api/catalog", async (route) => {
+  await page.route("**/api/catalog*", async (route) => {
     const res = await route.fetch();
     const body = await res.json();
     body.apps = [

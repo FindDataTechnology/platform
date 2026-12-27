@@ -7,7 +7,6 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { planMain } from "../facet/cli/plan-commands.mjs";
 import { readExecutionPlanRecord } from "../lib/execution-plan-store.js";
-import { getWaveLedger } from "../lib/wave-ledger.js";
 
 async function runCli(argv, deps = {}) {
   const out = [];
@@ -242,6 +241,11 @@ test("facet plan run forwards --wave/--fleet/--capacity to apply and exports the
     assert.equal(r.out.summary.planId, "run-flags-plan");
     assert.equal(r.out.out, outFile);
     assert.ok(r.out.planPath && fs.existsSync(r.out.planPath));
+    // Dynamic import after PLATFORM_DATA_DIR is bound: a static import of
+    // wave-ledger evaluates paths.js at module load, before the throwaway dir
+    // exists (test-store-override-ordering). runCli's apply already configured
+    // the ledger db via --db, so this reads the same file.
+    const { getWaveLedger } = await import("../lib/wave-ledger.js");
     const wave = getWaveLedger("plan-wave-flags");
     assert.equal(wave.capacity, 2);
     assert.equal(wave.fleetId, "plan-fleet-flags");

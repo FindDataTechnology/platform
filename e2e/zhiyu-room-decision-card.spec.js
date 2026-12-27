@@ -151,6 +151,8 @@ test("无 schema 的老决策退化为 approve（不白屏）", async ({ page })
     }, provenance: null, createdAt: Date.now(),
   }];
   await mountRoom(page, { rows });
-  await expect(page.getByTestId("zy-approve-5")).toHaveText("批准");
-  await expect(page.getByTestId("zy-reject-5")).toHaveText("拒绝");
+  // mountRoom goes through gotoChat(), which pins the en locale; a schema-less
+  // card falls back to zhiyuDecision.approve/reject ("Approve"/"Reject").
+  await expect(page.getByTestId("zy-approve-5")).toHaveText("Approve");
+  await expect(page.getByTestId("zy-reject-5")).toHaveText("Reject");
 });
