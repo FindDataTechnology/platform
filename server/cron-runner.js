@@ -3021,8 +3021,17 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
           const r = await switchCwdForJob(ctx, restore, timeoutMs).catch((e) => ({ ok: false, error: redactDetail(e?.message || String(e)), code: errorCodeOf(e) }));
           if (!r?.ok) console.warn(`[workbench] cwd restore to deployment dir failed: ${r?.error}`);
         }
+        // Plain-directory benches have no branch: their outputs count as
+        // collected only when the round promoted them (report / library save),
+        // otherwise release retains the directory and names its path
+        // (us-cw-isolated-workspace A2).
+        const promoted = out?.reported === true
+          || (Array.isArray(out?.toolBlocks) && out.toolBlocks.some((b) => /save_to_library|library/i.test(String(b?.name ?? ""))));
         Promise.resolve()
-          .then(() => ctx.runWorkbench.release(workbench, workbenchPreserved ? { preserved: workbenchPreserved } : undefined))
+          .then(() => ctx.runWorkbench.release(workbench, {
+            ...(workbenchPreserved ? { preserved: workbenchPreserved } : {}),
+            ...(promoted ? { collected: true } : {}),
+          }))
           .catch((e) => console.warn(`[workbench] release failed for ${workbench.workbenchRef}: ${e?.message || e}`));
       }
     }
