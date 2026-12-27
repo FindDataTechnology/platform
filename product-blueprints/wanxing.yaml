@@ -13,7 +13,7 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 24
+version: 25
 updated: 2026-12-27
 
 vision: >-
@@ -1287,7 +1287,108 @@ user_stories:
       changes:
         - wanxing-ai-native-cloud-infra
 
+  - id: us-wx-tenant-runtime-overview
+    title: 租户运行总览
+    as_a: 平台运营 / 租户管理员
+    i_want: 在一个接口里看清单个租户的配额、预算、工作负载健康、活跃租约与时间窗调用质量
+    so_that: 快速判断租户运行是否健康、是否接近预算或配额上限
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-tov-1
+        given: 存在租户配额、预算、工作负载/健康、租约与调用记录
+        when: 调用 GET /api/fleet/v1/tenants/:tenant/overview?window_hours=
+        then: tenant 须匹配 ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$，window_hours 默认 24 且须为 1..720 整数，非法统一 400 INVALID_QUERY，未登录 401，workloads 能力关闭 501 CAPABILITY_NOT_AVAILABLE；响应含 contract=wanxing-runtime.v1、generated_at、tenant、known、window_hours、window{since,until}、quota（effectiveQuota 与 source=configured|default）、budget（tenantBudgetView 含 configured/period/limit_usd/spent_usd/remaining_usd/calls_in_period/alert/by_workload）、workloads{total,online,paused,retired}（含 retired）、health{healthy,unhealthy,unreachable,unknown,no_data}（仅非 retired）、leases.active（先回收过期租约再计数）、calls{total,accepted,ok,failed,pending,rejected,availability}（闭区间时间窗，accepted=total-rejected，availability=round4(ok/(ok+failed))，无已完成调用为 null）
+      - id: acc-wx-tov-2
+        given: 未知租户或控制台 OpsView 租户运行总览面板
+        when: 读取未知租户总览、调用控制台代理或渲染 OpsView
+        then: 未知租户 200 且 known=false、零计数、默认配额、budget.configured=false、calls.availability=null；控制台 GET /api/wanxing/v1/console/tenants/:tenant/overview 与 GET /api/fleet/v1/tenants/:tenant/overview 同参代理；OpsView 提供 tenant-overview-panel/form/tenant/window/load/error/summary/workloads/calls/leases/quota/budget 与「租户运行总览」；契约 tenant_overview 声明两个端点、window_hours 默认/范围、字段与 health_statuses
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-tenant-audit-csv-export
+    title: 租户配置审计导出 CSV
+    as_a: 平台运营 / 审计负责人
+    i_want: 按租户、动作与时间窗把租户配额和预算配置审计导出为 CSV
+    so_that: 离线留档并追溯谁在何时修改了租户配额或预算
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-tace-1
+        given: 存在租户配额与预算配置审计事件
+        when: 调用 GET /api/fleet/v1/tenant-audit/export?tenant=&action=&since=&until=&limit=
+        then: 复用租户审计列表过滤语义与时间校验（since/until 接受 epoch 毫秒或 ISO-8601 且 since<=until，非法 400 INVALID_QUERY）；limit 默认 1000、上限 5000，非法或 <=0 回落 1000，total 为截断前总数、shown 为导出行数；固定 6 列 id,at,tenant,action,actor,reason，at 为 ISO-8601；输出 UTF-8 BOM + RFC 4180 引号 + 公式注入防护；响应头带 content-type text/csv; charset=utf-8、content-disposition attachment; filename="wanxing-tenant-audit-<ms>.csv" 与 X-Wanxing-Tenant-Audit-Total/Shown/Limit
+      - id: acc-wx-tace-2
+        given: 控制台租户审计面板或控制台导出代理
+        when: 调用 GET /api/wanxing/v1/console/tenant-audit/export 或在 OpsView 点击「导出审计 CSV」
+        then: 控制台代理保留文件名、三个计数响应头与 BOM 字节；非法过滤返回 400 INVALID_QUERY JSON，未登录 401，能力关闭 501；OpsView 提供 tenant-audit-export 按钮与 tenant-audit-export-error 错误提示；契约 tenant_audit_export 声明两个端点、limit_default=1000/limit_max=5000 与 6 列
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-settlement-csv-export
+    title: 结算明细导出 CSV
+    as_a: 平台运营 / 财务对账负责人
+    i_want: 把某个结算单包含的调用明细导出为带快照成本与争议状态的 CSV
+    so_that: 逐笔核对结算金额、失败调用与争议项并离线留存
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-setx-1
+        given: 指定工作负载存在已完成结算单（含调用明细与可能的争议）
+        when: 调用 GET /api/fleet/v1/workloads/:id/settlements/:settlementId/export?limit=
+        then: 未知工作负载 404 WORKLOAD_NOT_FOUND，未知结算单 404 SETTLEMENT_NOT_FOUND，未登录 401，能力关闭 501；limit 默认 1000、上限 5000，非法或 <=0 回落 1000；固定 19 列 settlement_id,invocation_id,workload_id,tenant,started_at,ended_at,outcome,http_status,error_code,caller,caller_kind,key_id,version,holder,method,path,duration_ms,cost_usd,dispute_status，时间 ISO-8601 或空，cost_usd 取结算快照值 round6，dispute_status 取实时争议状态；UTF-8 BOM + RFC 4180 + 公式防护；响应头带 content-type text/csv; charset=utf-8、content-disposition attachment; filename="wanxing-settlement-<settlementId>-<ms>.csv" 与 X-Wanxing-Settlement-Items-Total/Shown/Limit
+      - id: acc-wx-setx-2
+        given: 控制台结算单详情或控制台导出代理
+        when: 调用 GET /api/wanxing/v1/console/workloads/:id/settlements/:settlementId/export 或在 OpsView 点击「导出明细 CSV」
+        then: 控制台代理保留文件名、三个计数响应头与 BOM 字节；非法/未知仍返回对应 JSON 错误；OpsView 提供 workload-settlement-export-<workloadId>-<settlementId> 按钮与 workload-settlement-export-error-<workloadId> 错误提示；契约 settlement_export 声明两个端点、limit_default=1000/limit_max=5000 与 19 列
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
 history:
+  - version: 25
+    date: 2026-12-27
+    note: >-
+      Runtime Plane v22（租户运行总览 + 租户配置审计 CSV 导出 + 结算明细 CSV 导出）上线并生产实测，新增 3 条故事并直接 ready：
+      us-wx-tenant-runtime-overview、us-wx-tenant-audit-csv-export、us-wx-settlement-csv-export（当前 62 条故事全部 ready）。
+      租户运行总览 GET /api/fleet/v1/tenants/:tenant/overview?window_hours= 与 console 代理
+      GET /api/wanxing/v1/console/tenants/:tenant/overview：tenant 正则校验、window_hours 默认 24/范围 1..720，非法 400 INVALID_QUERY，
+      未登录 401，能力关闭 501；返回 quota（含 source）、budget（configured/period/limit_usd/spent_usd/remaining_usd/calls_in_period/alert/by_workload）、
+      workloads{total,online,paused,retired}、health{healthy,unhealthy,unreachable,unknown,no_data}（非 retired）、leases.active（先 sweep）、
+      calls{total,accepted,ok,failed,pending,rejected,availability}（闭区间窗口，availability=round4(ok/(ok+failed)) 或 null）；未知租户 200 known=false。
+      租户配置审计导出 GET /api/fleet/v1/tenant-audit/export 与 console 代理：复用过滤/时间校验，limit 默认 1000/上限 5000，固定 6 列
+      id,at,tenant,action,actor,reason，UTF-8 BOM + RFC 4180 + 公式注入防护，响应头 X-Wanxing-Tenant-Audit-Total/Shown/Limit 与
+      filename="wanxing-tenant-audit-<ms>.csv"。结算明细导出 GET /api/fleet/v1/workloads/:id/settlements/:settlementId/export 与 console 代理：
+      未知 404 WORKLOAD_NOT_FOUND/SETTLEMENT_NOT_FOUND，limit 默认 1000/上限 5000，固定 19 列（settlement_id,invocation_id,workload_id,tenant,
+      started_at,ended_at,outcome,http_status,error_code,caller,caller_kind,key_id,version,holder,method,path,duration_ms,cost_usd,dispute_status），
+      cost_usd 取结算快照、dispute_status 取实时争议状态，BOM/RFC4180/公式防护，响应头 X-Wanxing-Settlement-Items-Total/Shown/Limit 与
+      filename="wanxing-settlement-<settlementId>-<ms>.csv"；控制台代理均保留文件名、计数头与 BOM 字节；OpsView 新增租户运行总览面板
+      （tenant-overview-*）、租户审计「导出审计 CSV」按钮（tenant-audit-export/error）与结算明细「导出明细 CSV」按钮
+      （workload-settlement-export-<workloadId>-<settlementId>/error）。契约 contracts/wanxing-runtime.v1.json、RUNTIME_CONTRACT 与
+      docs/runtime-plane.md §2.21、§6 同步（v22 无新表/列，沿用 v15 基线 schema）。验证：新增 scripts/test-runtime-v22.mjs 3/3；
+      scripts/test-wanxing-console.mjs 34/34；wanxing-web test 191/191 + npm run build 通过（index-Ct7e60Z5.js / ConsoleView-02kulfHm.js）；
+      根 npm test 664 tests（661 pass / 3 skipped / 0 fail）；PostgreSQL 由 v15 旧 schema 基线启动 smoke 通过
+      （/tmp/wx-v22-pg-smoke-result.json ok=true：contract、租户总览 24h/1h 聚合与未知/非法、审计 CSV 6 列/BOM/公式防护/过滤/limit、
+      结算明细 CSV 19 列/BOM/快照成本/争议/404）。证据：fd-wanxing@271f70a 推 origin/main；images run 52028879275 绿
+      （三镜像 sha-271f70a；源/目标镜像 raw manifest sha256 一致：fleet-observer
+      sha256:7ec046890bba5d9790dbf5fd619b9ba7db01bcf161b9ff0fd5e39babab2987af / wanxing-facade
+      sha256:0c5dec230a1d3e4c36c85fb2153469a0ea0f0e93fedadf1af39a899a96f82ce3 / wanxing-web
+      sha256:d308a54f670cb6d8f24569598d34fd47385f237c65efd5ea8f33c495f6f5bdd3）；部署仓 github@77989d04、gitee@2c91f5b1 推 main；
+      ArgoCD all-services-prod Synced rev 2c91f5b1（随后并入仅改 facet 的并发提交 8d2d1544，wanxing 三镜像保持 sha-271f70a）；
+      fd-prod fleet-observer/wanxing-facade/wanxing-web 均 rollout 为 sha-271f70a（1/1、1/1、2/2）；公开站 index-Ct7e60Z5.js /
+      ConsoleView-02kulfHm.js 19 个用户可见 marker 齐全；生产 live 实测 /tmp/wx-v22-live-result-271f70a.json ok=true
+      （基线 online 2 / managed-infra 5 / webhooks 0；租户总览 4 workload online2/paused1/retired1、health healthy2/no_data1、
+      quota 12/300 configured、budget monthly $5 spent $0.006 calls 3、lease active 1、calls 24h total4 ok2 failed1 rejected1 accepted3
+      availability 0.6667、1h 窗口长度 1h、未知租户 known=false、5 类非法窗口与非法租户 400 INVALID_QUERY、未登录 401；租户审计导出
+      3 行 6 列 BOM 公式 actor 防护、quota_reset 过滤 1、tenant_b limit 9999 收敛 5000、limit 2 展示 2、非法 limit 回落 1000、
+      时间窗 3/未来 0、非法时间 400、未登录 401；结算明细导出 settlement 3 笔金额 0.006、19 列 BOM、3 行 cost_usd=0.002、
+      disputed 1 行其余 none、failed 行 http_500、limit 2 展示 2、limit 9999 收敛 5000、未知 workload/settlement 404、未登录 401；
+      清理后 online 2 / managed-infra 5 / webhooks 0 基线一致，临时 pod/svc wx-v22-hook 与 port-forward 已清理）
   - version: 24
     date: 2026-12-27
     note: >-
