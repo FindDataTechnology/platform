@@ -1,0 +1,12 @@
+# 故事场景证据声明：us-st-authority-verify 两场景（真实运行兄弟仓 authority_verify 实现）。
+scenarios:
+  - story: us-st-authority-verify
+    scenario: acc-st-auth-1
+    kind: command-succeeds
+    target: node scripts/test-serious-text-authority-verify.mjs --story us-st-authority-verify --scenario acc-st-auth-1
+    expect: "pass"
+  - story: us-st-authority-verify
+    scenario: acc-st-auth-2
+    kind: command-succeeds
+    target: node scripts/test-serious-text-authority-verify.mjs --story us-st-authority-verify --scenario acc-st-auth-2
+    expect: "pass"

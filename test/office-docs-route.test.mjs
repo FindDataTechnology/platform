@@ -113,6 +113,44 @@ test("kind 非法被拒 400", async () => {
   } finally { s.cleanup(); }
 });
 
+test("A2 断链保存：400 指出断链位置，且不产出损坏文档", async () => {
+  const s = setup();
+  try {
+    const model = {
+      kind: "sheet",
+      styles: { header: { bold: true } },
+      sheets: [{
+        name: "S",
+        cells: { A1: { v: 1, style: "header" }, B1: { f: "A1*2" } },
+        charts: [{ type: "bar", range: "S!A1:B1" }],
+      }],
+    };
+    const created = await s.call("post", "/api/office/docs", { kind: "sheet", title: "A", model });
+    assert.equal(created.status, 201);
+    const id = created.body.document.id;
+
+    const brokenStyle = structuredClone(model);
+    brokenStyle.sheets[0].cells.A1.style = "ghost";
+    const r1 = await s.call("post", `/api/office/docs/${id}/replace`, { model: brokenStyle });
+    assert.equal(r1.status, 400);
+    assert.equal(r1.body.location, "sheets[0].cells.A1.style");
+    assert.match(String(r1.body.error), /ghost/);
+
+    const r2 = await s.call("post", `/api/office/docs/${id}/apply`, {
+      operations: [{ op: "set_cell", cell: "B1", formula: "Ghost!A1+1" }],
+    });
+    assert.equal(r2.status, 400);
+    assert.equal(r2.body.location, "sheets[0].cells.B1.f");
+    assert.match(String(r2.body.error), /Ghost/);
+
+    const got = await s.call("get", `/api/office/docs/${id}`);
+    assert.equal(got.body.document.rev, 1, "校验失败不落库");
+    assert.equal(got.body.document.model.sheets[0].cells.A1.style, "header");
+    assert.equal(got.body.document.model.sheets[0].cells.B1.f, "A1*2");
+    assert.equal(got.body.document.model.sheets[0].charts[0].range, "S!A1:B1", "图表仍在");
+  } finally { s.cleanup(); }
+});
+
 test("导出：依赖未安装时明确 501，不假装成功", async () => {
   const s = setup();
   try {

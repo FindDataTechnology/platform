@@ -2559,6 +2559,11 @@
       "threadOpen": "会話",
       "threadClose": "会話を閉じる",
       "threadSend": "送信",
+      "threadHandoff": "担当者に転送",
+      "threadHandoffWaiting": "オンラインの担当者がいません。非同期チケット #{{id}} を登録しました。担当者がオンラインになると会話全体を確認できます。",
+      "threadHandoffAssigned": "担当者 {{agent}} に転送しました。会話履歴はすべて引き継がれます。",
+      "inboxHandoffWaiting": "担当者待ち",
+      "inboxHandoffAssigned": "担当者対応中",
       "inboxTitle": "タスク会話",
       "inboxEmpty": "まだタスク会話はありません。"
     },
@@ -4464,6 +4469,7 @@
       "suites": "Lex スイート",
       "billing": "請求",
       "positions": "ポジション",
+      "fills": "最近の約定",
       "orders": "未約定注文",
       "runs": "戦略実行"
     },
@@ -4493,7 +4499,9 @@
       "usage_calls": "検索呼び出し",
       "quota_state": "クォータ状態",
       "account": "口座",
-      "cash": "現金",
+      "currency": "通貨",
+      "cash_balance": "現金",
+      "open_positions": "保有銘柄数",
       "equity": "純資産",
       "daily_pnl": "当日損益",
       "live_runs": "稼働中の実行"

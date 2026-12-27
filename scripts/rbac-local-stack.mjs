@@ -395,10 +395,14 @@ async function startFacet() {
     HOST: "127.0.0.1",
     PORT: String(FACET_PORT),
     FACET_DATA_ROOT: p(STACK, "facet"),
+    // Facet 本地必需 PG URL（2026-12-26 起 fail-closed）；策略面仍落共享 tide 库。
+    PLATFORM_PG_URI: "postgresql://fd@127.0.0.1:5432/facet",
+    FACET_PG_URI: "postgresql://fd@127.0.0.1:5432/tide",
     TIDE_PG_HOST: "127.0.0.1",
     TIDE_PG_PORT: "5432",
     TIDE_PG_USER: "fd",
     TIDE_PG_DATABASE: "tide",
+    BENCH_KERNEL_DISCOVER: "0",
     RBAC_IDENTITY_SECRET: SECRET,
   });
   const up = await waitUp(`${FACET_URL}/api/rbac/policies`, 60000);

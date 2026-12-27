@@ -5,6 +5,15 @@
 //   POST /api/tide/tasks/:id/thread/claim  {ref?}     — human take-over
 //   POST /api/tide/tasks/:id/thread/release           — hand back to ai
 //   POST /api/tide/tasks/:id/thread/read   {cursor}   — advance read cursor
+//   POST /api/tide/tasks/:id/thread/handoff {requestedBy?, note?} — seamless handoff
+//   POST /api/tide/service-desk/presence   {ref?}     — agent online heartbeat
+//   GET  /api/tide/service-desk/agents                — who is online now
+//
+// Handoff (blueprint service-desk, us-sd-seamless-handoff): the thread IS the
+// service-desk conversation — all agent/customer messages stay in one place, so
+// an online human agent opens the same thread and reads the complete history.
+// With no agent online the customer gets a truthful waiting/async-ticket notice
+// instead of a fake human owner (owner stays AI; ticket visible in the inbox).
 //
 // POSTURE follows the sibling tide faces exactly (tide-task-routes.js): reads
 // mount in both postures (anonymous → 401); writes answer 403
@@ -19,12 +28,15 @@
 // turn_in_flight) — two prompts against one ACP session corrupt its transcript.
 
 import path from "node:path";
-import { createThreadStore, MAX_MESSAGE_CHARS } from "./task-threads.js";
+import { AGENT_ONLINE_WINDOW_MS, createThreadStore, MAX_MESSAGE_CHARS } from "./task-threads.js";
 
 export const THREAD_ROUTE = "/api/tide/tasks/:id/thread";
 export const THREAD_CLAIM_ROUTE = "/api/tide/tasks/:id/thread/claim";
 export const THREAD_RELEASE_ROUTE = "/api/tide/tasks/:id/thread/release";
 export const THREAD_READ_ROUTE = "/api/tide/tasks/:id/thread/read";
+export const THREAD_HANDOFF_ROUTE = "/api/tide/tasks/:id/thread/handoff";
+export const SERVICE_DESK_PRESENCE_ROUTE = "/api/tide/service-desk/presence";
+export const SERVICE_DESK_AGENTS_ROUTE = "/api/tide/service-desk/agents";
 /** The inbox: every thread with messages, last row + unread count. */
 export const THREADS_INBOX_ROUTE = "/api/tide/threads";
 
@@ -44,6 +56,9 @@ export function registerTaskThreadRoutes(app, {
   turnGate = null,
   getTask = null,
   listEvents = null,
+  // Clock + presence window seams (tests inject deterministic time).
+  now = () => Date.now(),
+  agentOnlineWindowMs = AGENT_ONLINE_WINDOW_MS,
   log = console,
 } = {}) {
   if (typeof resolveUser !== "function") throw new TypeError("registerTaskThreadRoutes requires resolveUser(req)");
@@ -107,6 +122,7 @@ export function registerTaskThreadRoutes(app, {
       ok: true,
       taskId,
       state: store.readState(taskId),
+      handoff: store.getHandoff(taskId),
       messages: page.messages,
       turnRunning: gate.isRunning(taskId),
       sampledAt: Date.now(),
@@ -137,13 +153,31 @@ export function registerTaskThreadRoutes(app, {
       clientMsgId: req.body?.clientMsgId ?? null,
     });
     if (!appended.ok) return fail(res, 400, appended.code, appended.code);
+    // A live handoff keeps its owner: a waiting ticket must stay AI-owned (no
+    // fake human take-over) and an assigned thread belongs to the human agent.
+    const activeHandoff = (h) => (h && (h.status === "waiting" || h.status === "assigned") ? h : null);
+    const beforeHandoff = activeHandoff(store.getHandoff(taskId));
     // Speaking is the implicit take-over (zhiyu room semantics): a human who
     // talks in an ai-owned thread now owns it until they release.
-    const state = store.readState(taskId);
-    if (state.ownerKind !== "human") store.setOwner(taskId, { ownerKind: "human", ownerRef: who });
+    if (!beforeHandoff) {
+      const state = store.readState(taskId);
+      if (state.ownerKind !== "human") store.setOwner(taskId, { ownerKind: "human", ownerRef: who });
+    }
 
     if (!wantReply) {
       res.status(202).json({ ok: true, message: appended.message, duplicate: appended.duplicate, reply: { state: "none" } });
+      return;
+    }
+    const liveHandoff = activeHandoff(store.getHandoff(taskId));
+    if (liveHandoff) {
+      // Human handoff is active (assigned or waiting on an async ticket): the
+      // AI stays silent so it never talks over the human / fakes a takeover.
+      res.status(202).json({
+        ok: true,
+        message: appended.message,
+        duplicate: appended.duplicate,
+        reply: { state: "none", reason: liveHandoff.status === "waiting" ? "handoff_waiting" : "handoff_assigned" },
+      });
       return;
     }
     if (appended.duplicate) {
@@ -207,7 +241,9 @@ export function registerTaskThreadRoutes(app, {
     if (!taskId) return fail(res, 400, "taskId_required", "需要 taskId");
     const r = store.setOwner(taskId, { ownerKind: "human", ownerRef: req.body?.ref ?? resolveUser(req)?.email ?? "local" });
     if (!r.ok) return fail(res, 400, r.code, r.code);
-    res.json({ ok: true, state: r.state });
+    // Claiming a waiting async ticket assigns it to this human.
+    const resolved = store.resolveHandoff(taskId, { agentRef: r.state.ownerRef, now: now() });
+    res.json({ ok: true, state: r.state, handoff: resolved.handoff });
   });
 
   app.post(THREAD_RELEASE_ROUTE, (req, res) => {
@@ -218,7 +254,45 @@ export function registerTaskThreadRoutes(app, {
     if (!taskId) return fail(res, 400, "taskId_required", "需要 taskId");
     const r = store.setOwner(taskId, { ownerKind: "ai" });
     if (!r.ok) return fail(res, 400, r.code, r.code);
-    res.json({ ok: true, state: r.state });
+    // Releasing closes an active handoff so the AI may answer again.
+    const returned = store.returnHandoff(taskId, { now: now() });
+    res.json({ ok: true, state: r.state, handoff: returned.handoff });
+  });
+
+  // ── service desk: seamless human handoff ──────────────────────────────────
+  app.post(THREAD_HANDOFF_ROUTE, (req, res) => {
+    corsRead(res);
+    const user0 = auth(req, res);
+    if (!user0) return;
+    if (!mayWrite(user0)) return writeWall(res);
+    const taskId = String(req.params?.id ?? "").trim();
+    if (!taskId) return fail(res, 400, "taskId_required", "需要 taskId");
+    const requestedBy = req.body?.requestedBy != null ? String(req.body.requestedBy) : (user0.email ?? "local");
+    const note = req.body?.note != null ? String(req.body.note).slice(0, 1000) : null;
+    const r = store.requestHandoff(taskId, { requestedBy, note, now: now(), onlineWindowMs: agentOnlineWindowMs });
+    if (!r.ok) return fail(res, r.code === "thread_empty" ? 409 : 400, r.code, r.code);
+    res.status(r.mode === "waiting" ? 202 : 200).json({ ok: true, ...r });
+  });
+
+  app.post(SERVICE_DESK_PRESENCE_ROUTE, (req, res) => {
+    corsRead(res);
+    const user0 = auth(req, res);
+    if (!user0) return;
+    if (!mayWrite(user0)) return writeWall(res);
+    const ref = String(req.body?.ref ?? user0.email ?? "local").trim();
+    if (!ref) return fail(res, 400, "agent_ref_required", "需要客服标识");
+    const at = now();
+    const hb = store.heartbeatAgent(ref, { now: at });
+    if (!hb.ok) return fail(res, 400, hb.code, hb.code);
+    const online = store.listOnlineAgents({ now: at, withinMs: agentOnlineWindowMs });
+    res.json({ ok: true, agent: hb.agent, agents: online.agents, withinMs: online.withinMs });
+  });
+
+  app.get(SERVICE_DESK_AGENTS_ROUTE, (req, res) => {
+    corsRead(res);
+    if (!auth(req, res)) return;
+    const online = store.listOnlineAgents({ now: now(), withinMs: agentOnlineWindowMs });
+    res.json({ ok: true, agents: online.agents, withinMs: online.withinMs, sampledAt: Date.now() });
   });
 
   app.post(THREAD_READ_ROUTE, (req, res) => {
@@ -237,7 +311,16 @@ export function registerTaskThreadRoutes(app, {
   return {
     mounted: true,
     store,
-    routes: [THREAD_ROUTE, THREADS_INBOX_ROUTE, THREAD_CLAIM_ROUTE, THREAD_RELEASE_ROUTE, THREAD_READ_ROUTE],
+    routes: [
+      THREAD_ROUTE,
+      THREADS_INBOX_ROUTE,
+      THREAD_CLAIM_ROUTE,
+      THREAD_RELEASE_ROUTE,
+      THREAD_READ_ROUTE,
+      THREAD_HANDOFF_ROUTE,
+      SERVICE_DESK_PRESENCE_ROUTE,
+      SERVICE_DESK_AGENTS_ROUTE,
+    ],
   };
 }
 

@@ -2559,6 +2559,11 @@
       "threadOpen": "Conversación",
       "threadClose": "Cerrar conversación",
       "threadSend": "Enviar",
+      "threadHandoff": "Hablar con un humano",
+      "threadHandoffWaiting": "No hay agentes en línea: se registró el ticket asíncrono #{{id}}. Un agente verá toda la conversación al conectarse.",
+      "threadHandoffAssigned": "Transferido al agente {{agent}} con todo el historial de la conversación.",
+      "inboxHandoffWaiting": "Esperando agente",
+      "inboxHandoffAssigned": "Atendido por humano",
       "inboxTitle": "Conversaciones de tareas",
       "inboxEmpty": "Aún no hay conversaciones de tareas."
     },
@@ -4464,6 +4469,7 @@
       "suites": "Suites de Lex",
       "billing": "Facturación",
       "positions": "Posiciones",
+      "fills": "Ejecuciones recientes",
       "orders": "Órdenes abiertas",
       "runs": "Ejecuciones de estrategia"
     },
@@ -4493,7 +4499,9 @@
       "usage_calls": "Llamadas de búsqueda",
       "quota_state": "Estado de cuota",
       "account": "Cuenta",
-      "cash": "Efectivo",
+      "currency": "Divisa",
+      "cash_balance": "Efectivo",
+      "open_positions": "Posiciones abiertas",
       "equity": "Patrimonio",
       "daily_pnl": "P&L diario",
       "live_runs": "Ejecuciones activas"

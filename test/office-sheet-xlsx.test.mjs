@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { workbookToModel, modelToWorkbook } from "../lib/office-sheet-xlsx.js";
+import { applyOperations, validateModel } from "../lib/office-doc-model.js";
 
 const colNum = (c) => {
   let n = 0;
@@ -26,23 +27,24 @@ function makeSheet(opts = {}) {
     },
     eachRow(_o, cb) {
       // 真 exceljs 会把 getCell 写进去的内容也遍历出来
-      const all = Object.assign({}, data);
+      const all = new Map();
+      for (const [addr, v] of Object.entries(data)) all.set(addr, { value: v });
       for (const [addr, cell] of Object.entries(sheet.__cells || {})) {
-        if (cell && cell.value !== null && cell.value !== undefined) all[addr] = cell.value;
+        if (cell && ((cell.value !== null && cell.value !== undefined) || cell.style !== undefined)) all.set(addr, cell);
       }
       const rows = new Map();
-      for (const [ref, v] of Object.entries(all)) {
+      for (const [ref, cell] of all) {
         const m = /^([A-Z]+)(\d+)$/.exec(ref);
         if (!m) continue;
         const row = Number(m[2]);
         if (!rows.has(row)) rows.set(row, []);
-        rows.get(row).push([colNum(m[1]), v]);
+        rows.get(row).push([colNum(m[1]), cell]);
       }
       for (const [row, cells] of rows) {
         cb(
           {
             eachCell(_opts, fn) {
-              for (const [c, v] of cells) fn({ value: v }, c);
+              for (const [c, cell] of cells) fn(cell, c);
             },
           },
           row,
@@ -75,6 +77,7 @@ function makeSheet(opts = {}) {
     },
     model: { merges },
   };
+  if (Array.isArray(opts.charts)) sheet.charts = opts.charts.map((c) => JSON.parse(JSON.stringify(c)));
   return sheet;
 }
 
@@ -158,4 +161,74 @@ test("模型 → 工作簿：坏合并范围被跳过，好的照常、单元格
   const stat = modelToWorkbook(model, wb);
   assert.equal(stat.cells, 1);
   assert.deepEqual(wb._sheets[0].__merges, ["A1:B1"]);
+});
+
+test("A1 原地修改：样式/公式/图表保留，引用校验通过", () => {
+  const model = {
+    kind: "sheet",
+    styles: { header: { font: { bold: true }, fill: { fgColor: "FFEEEEEE" } } },
+    sheets: [{
+      name: "销售",
+      cells: { A1: { v: 10, style: "header" }, B1: { f: "A1*2" }, C1: { f: "销售!A1+B1" } },
+      charts: [{ id: "chart1", type: "bar", title: "销量", range: "销售!A1:B1", anchor: "D2", style: "header" }],
+    }],
+  };
+  validateModel(model);
+
+  const wb = makeWorkbook();
+  const stat = modelToWorkbook(model, wb);
+  assert.equal(stat.charts, 1, "图表被写入工作簿");
+  const ws = wb._sheets[0];
+  assert.deepEqual(ws.getCell("A1").style, { font: { bold: true }, fill: { fgColor: "FFEEEEEE" } });
+
+  // 读回模型：命名样式、公式、图表引用都还在
+  const back = workbookToModel({ worksheets: wb._sheets });
+  validateModel(back);
+  const cellA1 = back.sheets[0].cells.A1;
+  assert.equal(cellA1.v, 10);
+  assert.equal(typeof cellA1.style, "string");
+  assert.deepEqual(back.styles[cellA1.style], { font: { bold: true }, fill: { fgColor: "FFEEEEEE" } });
+  assert.deepEqual(back.sheets[0].cells.B1, { f: "A1*2" });
+  assert.equal(back.sheets[0].charts.length, 1);
+  assert.equal(back.sheets[0].charts[0].range, "销售!A1:B1");
+  assert.equal(back.sheets[0].charts[0].anchor, "D2");
+  assert.equal(typeof back.sheets[0].charts[0].style, "string");
+
+  // 原地改单元格值：原样式保留，图表与公式不变，校验仍通过
+  const edited = applyOperations(back, [{ op: "set_cell", cell: "A1", value: 20 }]).model;
+  validateModel(edited);
+  assert.equal(edited.sheets[0].cells.A1.v, 20);
+  assert.equal(edited.sheets[0].cells.A1.style, cellA1.style, "改值不丢样式");
+  assert.deepEqual(edited.sheets[0].cells.B1, { f: "A1*2" });
+  assert.equal(edited.sheets[0].charts[0].range, "销售!A1:B1");
+
+  // 再落回工作簿并读回：改后的值与图表/公式/样式仍在
+  const wb2 = makeWorkbook();
+  modelToWorkbook(edited, wb2);
+  const back2 = workbookToModel({ worksheets: wb2._sheets });
+  validateModel(back2);
+  assert.equal(back2.sheets[0].cells.A1.v, 20);
+  assert.equal(typeof back2.sheets[0].cells.A1.style, "string");
+  assert.deepEqual(back2.sheets[0].cells.B1, { f: "A1*2" });
+  assert.equal(back2.sheets[0].charts[0].range, "销售!A1:B1");
+});
+
+test("A2 断链：样式/图表引用缺失时模型映射拒绝，不静默丢样式", () => {
+  const brokenStyle = {
+    kind: "sheet",
+    sheets: [{ name: "S", cells: { A1: { v: 1, style: "missing" } } }],
+  };
+  assert.throws(() => validateModel(brokenStyle), (e) => e.code === "BAD_MODEL" && e.location === "sheets[0].cells.A1.style");
+  assert.throws(() => modelToWorkbook(brokenStyle, makeWorkbook()), (e) => e.code === "BAD_MODEL" && /不存在的样式/.test(e.message));
+
+  const brokenChart = {
+    kind: "sheet",
+    sheets: [{
+      name: "S",
+      cells: { A1: { v: 1 } },
+      charts: [{ type: "bar", range: "不存在!A1:B2" }],
+    }],
+  };
+  assert.throws(() => validateModel(brokenChart), (e) =>
+    e.code === "BAD_MODEL" && e.location === "sheets[0].charts[0].range" && /不存在的工作表/.test(e.message));
 });

@@ -1,7 +1,7 @@
 // Paper-trading board server side (add-paper-trading-board).
 // Run: node --test scripts/test-paper-trading-board.mjs
 //
-//   1.x 四块都从用户自己的 fdt_ 令牌直读，渲染真实形状
+//   1.x 五块都从用户自己的 fdt_ 令牌直读，渲染真实形状
 //   2.x 无凭据 → 未连接卡 + 连接入口；发出零个上游请求
 //   3.x 401 → 清凭据 + 未连接；不透传明文
 //   4.x 单块失败只降级该块
@@ -20,7 +20,7 @@ const REAL_PNL = (v) => ({
   gaps: [], unattributed_fills: 0,
 });
 
-const ACCOUNT = { id: "acc-1", name: "主力", starting_balance: "100000", cash_balance: "90000" };
+const ACCOUNT = { id: "acc-1", name: "主力", currency: "USD", starting_balance: "100000", cash_balance: "90000" };
 
 function fakeFetch(byPath, { calls = [] } = {}) {
   return async (url) => {
@@ -44,7 +44,7 @@ function adapter(deps) {
   return new PaperTradingBoardAdapter({ apiBase: "https://paper.test", deps });
 }
 
-test("four blocks read the user's own token and never leak it", async () => {
+test("five blocks read the user's own token and never leak it", async () => {
   const calls = [];
   const a = adapter({
     liveToken: () => "fdt_SECRET",
@@ -52,27 +52,83 @@ test("four blocks read the user's own token and never leak it", async () => {
     fetch: fakeFetch({
       "/api/v1/accounts/acc-1/positions": [{ symbol: "600000", quantity: "100.00000000", avg_price: "10.00000000", unrealized_pnl: "33.00000000" }],
       "/api/v1/accounts/acc-1/daily-pnl": REAL_PNL("12.5"),
+      "/api/v1/accounts/acc-1/fills": [
+        { id: "f0", symbol: "600000", side: "SELL", quantity: "50.00000000", price: "9.00000000", ts: "2026-11-25T01:00:00Z" },
+        { id: "f1", symbol: "600000", side: "BUY", quantity: "100.00000000", price: "10.50000000", ts: "2026-11-26T01:00:00Z" },
+      ],
       "/api/v1/accounts/acc-1/orders": [{ id: "o1", symbol: "600000", side: "BUY", quantity: "100.00000000", order_type: "LIMIT", status: "OPEN", limit_price: "9.00000000" }],
       "/api/v1/strategy-runs": [{ id: "r1", strategy_id: "strat-1", status: "RUNNING", created_at: "2026-11-26T00:00:00Z", params: { last_bar_date: "2026-11-25" } }],
-      "/api/v1/accounts/acc-1": { ...ACCOUNT },
+      "/api/v1/accounts/acc-1": { ...ACCOUNT, equity: "100000.00000000" },
       "/api/v1/accounts": [ACCOUNT],
     }, { calls }),
   });
   const out = await a.fetchBlocks({ email: "u@x.io" });
   assert.equal(out.connected, true);
-  assert.deepEqual(out.blocks.map((b) => b.id), ["overview", "positions", "orders", "runs"]);
+  assert.deepEqual(out.blocks.map((b) => b.id), ["overview", "positions", "fills", "orders", "runs"]);
   assert.equal(out.blocks[0].data.live_runs, 1);
   // The field name is load-bearing: reading `total` against the live shape
   // left the overview reporting "部分缺失：当日盈亏" on a 200.
   assert.equal(out.blocks[0].data.daily_pnl, "12.5");
-  assert.match(out.blocks[0].data.cash, /^90000$/, "metrics trim Decimal(8) zeros too");
+  assert.match(out.blocks[0].data.cash_balance, /^90000$/, "metrics trim Decimal(8) zeros too");
+  assert.equal(out.blocks[0].data.currency, "USD");
+  assert.equal(out.blocks[0].data.open_positions, 1, "falls back to the positions count when summary omits it");
   assert.equal(out.blocks[0].error, undefined, "a fully covered account must not report missing parts");
+  // Positions keep the receipt's machine fields beside the display strings.
   assert.equal(out.blocks[1].data[0].title, "600000");
+  assert.equal(out.blocks[1].data[0].symbol, "600000");
+  assert.equal(out.blocks[1].data[0].quantity, "100");
+  assert.equal(out.blocks[1].data[0].avg_price, "10");
+  // Recent fills: newest first, receipt field names, and last_fill is the
+  // same single object the demo receipt speaks.
+  const fills = out.blocks[2];
+  assert.equal(fills.data.length, 2);
+  assert.equal(fills.data[0].id, "f1", "newest fill sorts first");
+  assert.equal(fills.data[0].symbol, "600000");
+  assert.equal(fills.data[0].side, "BUY");
+  assert.equal(fills.data[0].quantity, "100");
+  assert.equal(fills.data[0].price, "10.5");
+  assert.equal(fills.data[0].ts, "2026-11-26T01:00:00Z");
+  assert.deepEqual(fills.last_fill, {
+    symbol: "600000", side: "BUY", quantity: "100", price: "10.5", ts: "2026-11-26T01:00:00Z",
+  });
+  assert.equal(fills.error, undefined);
+  assert.ok(calls.includes("/api/v1/accounts/acc-1/fills"), "the fills endpoint is really read");
   // The service speaks Decimal(8): a board shows "100", not "100.00000000".
-  assert.match(out.blocks[2].data[0].title, /BUY 100 600000/);
-  assert.match(out.blocks[2].data[0].badges[0], /限价 9$/);
+  assert.match(out.blocks[3].data[0].title, /BUY 100 600000/);
+  assert.match(out.blocks[3].data[0].badges[0], /限价 9$/);
   // the token must never surface in any block
   assert.ok(!JSON.stringify(out).includes("fdt_SECRET"), "token leaked into blocks");
+});
+
+test("fills accepts the {items} wrapper and a failed fills read only degrades that block", async () => {
+  const base = {
+    "/api/v1/accounts/acc-1/positions": [],
+    "/api/v1/accounts/acc-1/daily-pnl": REAL_PNL("0"),
+    "/api/v1/accounts/acc-1/orders": [],
+    "/api/v1/strategy-runs": [],
+    "/api/v1/accounts/acc-1": { ...ACCOUNT },
+    "/api/v1/accounts": [ACCOUNT],
+  };
+  const wrapped = await adapter({
+    liveToken: () => "fdt_1", markInvalid: () => {},
+    fetch: fakeFetch({ ...base, "/api/v1/accounts/acc-1/fills": { items: [
+      { id: "f1", symbol: "600000", side: "BUY", quantity: "10", price: "9.5", filled_at: "2026-11-26T01:00:00Z" },
+    ] } }),
+  }).fetchBlocks({ email: "u@x.io" });
+  const wf = wrapped.blocks.find((b) => b.id === "fills");
+  assert.equal(wf.error, undefined);
+  assert.equal(wf.data[0].ts, "2026-11-26T01:00:00Z", "filled_at is normalized to ts");
+  assert.equal(wf.last_fill.price, "9.5");
+
+  const degraded = await adapter({
+    liveToken: () => "fdt_1", markInvalid: () => {},
+    fetch: fakeFetch({ ...base, "/api/v1/accounts/acc-1/fills": 500 }),
+  }).fetchBlocks({ email: "u@x.io" });
+  const df = degraded.blocks.find((b) => b.id === "fills");
+  assert.match(df.error, /^成交读取失败：paper-trading .*\/fills → HTTP 500/);
+  assert.equal(df.last_fill, null);
+  assert.deepEqual(df.data, []);
+  assert.equal(degraded.blocks.find((b) => b.id === "overview").error, undefined, "fills failure does not taint overview");
 });
 
 test("no token => unconnected card and ZERO upstream calls", async () => {

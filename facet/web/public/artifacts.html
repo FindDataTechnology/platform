@@ -99,7 +99,7 @@
     .kind-spec { background: #eef8ff; color: #0e6194; border-color: #cfe9fa; }
     .kind-diagram { background: #f0f9f3; color: #176b43; border-color: #cfeeda; }
     .kind-document, .kind-report { background: #f4f6f9; color: #42526d; border-color: #e2e8f0; }
-    .kind-dashboard, .kind-interactive { background: #f5f0ff; color: #5e38b3; border-color: #e4d8ff; }
+    .kind-dashboard, .kind-interactive, .kind-form, .kind-record-view { background: #f5f0ff; color: #5e38b3; border-color: #e4d8ff; }
     .kind-evidence { background: #eaf9f2; color: #0e7657; border-color: #c5eedc; }
     .kind-code, .kind-release_note { background: #fff5ea; color: #9a5a08; border-color: #f5ddc2; }
     .kind-other, .kind-asset { background: #f4f6f9; color: #526077; border-color: #e3e8f0; }
@@ -268,6 +268,7 @@
       const state = { items: [], stats: null, selectedId: null, detail: null, busy: false, tenant: null };
       const KIND_LABELS = {
         architecture: "架构", spec: "规范", diagram: "图表", document: "文档", report: "报告", dashboard: "看板",
+        form: "录入表单", "record-view": "单记录页",
         evidence: "证据包", interactive: "交互页面", code: "代码", release_note: "发布说明", asset: "素材", other: "其他",
       };
       const STATUS_LABELS = {
@@ -390,6 +391,8 @@
             <div class="row">${kindBadge(a.kind)} ${statusBadge(a.status)} ${freshnessBadge(a.freshness)}
               ${a.reviewState && a.reviewState.state === "approved" && a.status !== "published" ? badge("status-approved", "评审已通过") : ""}
               ${rs === "changes_requested" ? badge("status-changes_requested", "需修改") : ""}
+              ${a.hasPublished && a.status !== "published" ? badge("status-published", `线上 ${a.publishedVersion || "?"}`) : ""}
+              ${a.hasUnpublishedChanges ? badge("status-draft", "草稿未发布") : ""}
             </div>
             <div class="title">${esc(a.title)}</div>
             <div class="summary">${esc(a.summary || "（未填写摘要）")}</div>
@@ -540,13 +543,16 @@
           <div class="kv"><div class="k">Renderer</div><div class="v">${esc(RENDERER_LABELS[a.renderer] || a.renderer)}</div></div>
           <div class="kv"><div class="k">Owner</div><div class="v">${esc(a.owner || "—")}</div></div>
           <div class="kv"><div class="k">Updated</div><div class="v">${esc(fmtTime(a.updatedAt))}</div></div>
-          <div class="kv"><div class="k">Published</div><div class="v">${esc(fmtTime(a.publishedAt))}</div></div>
+          <div class="kv"><div class="k">线上版本</div><div class="v">${data.published ? esc(`${data.published.version} · ${fmtTime(data.published.publishedAt)}`) : "未发布"}</div></div>
         </div>`);
         if (a.sources?.length) parts.push(renderRefs("来源 Sources", a.sources));
         if (a.evidence?.length) parts.push(renderRefs("证据 Evidence", a.evidence));
         if (tags) parts.push(`<div class="section-title">标签<span class="line"></span></div><div class="chips">${tags}</div>`);
         if (a.freshness && a.freshness.reason) parts.push(`<div class="preview-note">新鲜度：${esc(a.freshness.reason)}</div>`);
-        parts.push(`<div class="section-title">成果预览<span class="line"></span></div><div class="preview-wrap">${previewHtml(a)}</div>`);
+        if (data.hasUnpublishedChanges) {
+          parts.push(`<div class="preview-note">草稿有未发布修改：下方预览的是最新草稿，线上版本仍为 ${esc((data.published && data.published.version) || "—")}，显式发布后才更新。</div>`);
+        }
+        parts.push(`<div class="section-title">${data.hasUnpublishedChanges ? "草稿预览" : "成果预览"}<span class="line"></span></div><div class="preview-wrap">${previewHtml(a)}</div>`);
         parts.push(`<div class="section-title">评审与发布<span class="line"></span></div><div class="review-box">
           <div class="review-state-bar">
             <span>当前版本 <b>${esc(a.version)} / r${a.revision}</b></span>

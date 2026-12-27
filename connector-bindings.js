@@ -50,6 +50,10 @@ function mcpConfigPath() {
  * The deployment's connector origin, from the operator baseline row in
  * mcp.json — same single source the credential routes use. null when the
  * deployment has no connector row (self-hosted without a connector).
+ *
+ * Read from disk on every call (never cached): re-pointing the connector row
+ * to another upstream instance takes effect on the next call without a
+ * restart or any change to callers.
  */
 export function connectorOrigin() {
   try {

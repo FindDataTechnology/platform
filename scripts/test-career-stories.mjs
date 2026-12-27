@@ -3,7 +3,8 @@
 // career 故事场景判据（openspec: career-story-evidence）。
 // 每个场景必须写成真实锚（文件/命令/结构断言）；TODO 桩一律红。
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -21,13 +22,32 @@ const _grep = (pattern, files) => {
 };
 void existsSync; void read;
 
-// career 域探针：锚 jobseeker-presets 仓的技能文档——判「技能是否声明了该行为
-// 纪律」，不是「agent 实际照做」（后者需真机 BOSS 会话，归 browser-steps）。
+// career 域探针：锚 jobseeker-presets 仓的技能文档（判「技能是否声明了该行为
+// 纪律」）与仓内 career-board 命令的真实输出（看板刷新：两通道合并/空态）。
 const SKILLS = process.env.JOBSEEKER_DIR || path.join(ROOT, "..", "jobseeker-presets", "skills");
 const skill = (name) => {
   const p = path.join(SKILLS, name, "SKILL.md");
   if (!existsSync(p)) fail(`技能不在：${name}/SKILL.md`);
   return readFileSync(p, "utf8");
+};
+
+const runBoardRefresh = (dataDir, out, now) =>
+  JSON.parse(
+    execFileSync(
+      process.execPath,
+      [path.join(ROOT, "scripts/career-board.mjs"), "refresh", "--data-dir", dataDir, "--out", out, "--json", "--now", now],
+      { cwd: ROOT, encoding: "utf8", timeout: 30_000, stdio: ["ignore", "pipe", "pipe"] },
+    ),
+  );
+const boardKpis = (html) => {
+  const map = {};
+  for (const m of html.matchAll(/data-kpi="([^"]+)"[^>]*>([^<]*)</g)) map[m[1]] = m[2];
+  return map;
+};
+const boardSection = (html, channel) => {
+  const m = html.match(new RegExp(`<section[^>]*data-channel="${channel}"[\\s\\S]*?</section>`));
+  if (!m) fail(`看板缺少独立的 ${channel} 通道区块`);
+  return m[0];
 };
 
 const CHECKS = {
@@ -120,6 +140,119 @@ const CHECKS = {
     const f = skill("boss-chat-followup");
     if (!/实时|缓存|AUTH|登录/.test(f)) fail("followup 未声明真实态/登录");
     return "真实态/登录语义在";
+  },
+  // ── us-a-board-refresh：两通道合并单文件看板（真实命令输出锚） ──
+  "us-a-board-refresh.acc-a-board-1": () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "career-board-probe-"));
+    try {
+      const dataDir = path.join(dir, "data");
+      mkdirSync(dataDir, { recursive: true });
+      writeFileSync(
+        path.join(dataDir, "search.json"),
+        JSON.stringify({
+          fetched_at: "2026-12-20T08:00:00.000Z",
+          jobs: [
+            { jobName: "平台工程师", brandName: "甲公司", jobSalary: "20-30K", cityName: "深圳" },
+            { jobName: "后端工程师", brandName: "乙公司", jobSalary: "未标", cityName: "深圳" },
+          ],
+        }),
+      );
+      writeFileSync(
+        path.join(dataDir, "chats.json"),
+        JSON.stringify([
+          { name: "招聘者A", company: "甲公司", job: "平台工程师", lastFrom: "them", lastAt: "2026-12-21T09:00:00.000Z" },
+          { name: "招聘者B", company: "乙公司", job: "后端工程师", lastFrom: "me", lastAt: "2026-12-18T09:00:00.000Z" },
+        ]),
+      );
+      writeFileSync(
+        path.join(dataDir, "applied.json"),
+        JSON.stringify({ applied: [{ company: "甲公司", job: "平台工程师", status: "已投", date: "2026-12-19" }] }),
+      );
+      writeFileSync(
+        path.join(dataDir, "commitments.json"),
+        JSON.stringify({
+          commitments: [
+            { id: "cm-1", deliver: "交付A", verdict: "pass", state: "active", deadline: "2026-12-31" },
+            { id: "cm-2", deliver: "交付B", verdict: "fail", state: "active", deadline: "2026-12-31" },
+            { id: "cm-3", deliver: "交付C", verdict: "undecided", stale: true, deadline: "2026-12-31" },
+            { id: "cm-4", deliver: "交付D", state: "active", deadline: "2026-12-31" },
+          ],
+        }),
+      );
+      const out = path.join(dir, "board.html");
+      const now = "2026-12-27T12:00:00.000Z";
+      const report = runBoardRefresh(dataDir, out, now);
+      if (!report.ok || report.empty !== false) fail("刷新结果应为有数据（ok 且 empty=false）");
+      const t = report.channels?.traditional?.counts ?? {};
+      const c = report.channels?.commitment?.counts ?? {};
+      if (t.search !== 2 || t.chats !== 2 || t.applied !== 1) fail(`传统通道计数与输入不符：${JSON.stringify(t)}`);
+      if (c.commitments !== 4 || c.pass !== 1 || c.fail !== 1 || c.undecided !== 1 || c.pending !== 1 || c.stale !== 1) {
+        fail(`承诺通道计数与输入不符：${JSON.stringify(c)}`);
+      }
+      if (report.totals?.all !== 9) fail(`合计计数应为 9：${JSON.stringify(report.totals)}`);
+      if (!existsSync(out)) fail("未生成单文件 HTML");
+      const html = readFileSync(out, "utf8");
+      if (!/^<!doctype html>/i.test(html) || !/<style>/.test(html)) fail("HTML 非自包含单文件（缺 doctype/style）");
+      if (/<(?:link|script|img)[^>]+(?:src|href)\s*=\s*["']https?:/i.test(html) || /https?:\/\//.test(html)) {
+        fail("HTML 引用了外部资源，不是单文件看板");
+      }
+      // 数字与命令 JSON 输出逐项一致
+      const kpis = boardKpis(html);
+      const expected = {
+        "traditional.search": t.search,
+        "traditional.chats": t.chats,
+        "traditional.applied": t.applied,
+        "commitment.commitments": c.commitments,
+        "commitment.pass": c.pass,
+        "commitment.fail": c.fail,
+        "commitment.undecided": c.undecided,
+        "commitment.pending": c.pending,
+        "commitment.stale": c.stale,
+        "total.all": report.totals.all,
+      };
+      for (const [k, v] of Object.entries(expected)) {
+        if (kpis[k] !== String(v)) fail(`KPI ${k} 页面上是 ${kpis[k] ?? "(缺失)"}，JSON 输出是 ${v}`);
+      }
+      // 两通道分开区块并各自标注来源，记录不跨通道
+      const trad = boardSection(html, "traditional");
+      const comm = boardSection(html, "commitment");
+      for (const src of ["boss search --json", "boss chat --json", "boss applied --json"]) {
+        if (!trad.includes(src)) fail(`传统通道区块未标注来源 ${src}`);
+      }
+      if (!comm.includes("承诺登记账") || !comm.includes("commitments.json")) fail("承诺通道区块未标注承诺来源");
+      if (trad.includes("交付A") || comm.includes("平台工程师")) fail("两通道数据混排，未按通道分开");
+      return "单文件 HTML；KPI 与 --json 逐项一致；两通道分区并标来源";
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  "us-a-board-refresh.acc-a-board-2": () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "career-board-empty-probe-"));
+    try {
+      const dataDir = path.join(dir, "empty-data");
+      mkdirSync(dataDir, { recursive: true });
+      const out = path.join(dir, "empty.html");
+      const now = "2026-12-27T12:34:56.000Z";
+      const report = runBoardRefresh(dataDir, out, now);
+      if (report.empty !== true) fail("无数据目录刷新应识别为空态");
+      if (report.generatedAt !== now) fail(`刷新时间应为 ${now}，实际 ${report.generatedAt}`);
+      if (report.dataTime !== now || report.dataTimeSource !== "refresh") fail("空态必须以刷新时间注明数据时间");
+      const allCounts = [
+        ...Object.values(report.channels?.traditional?.counts ?? {}),
+        ...Object.values(report.channels?.commitment?.counts ?? {}),
+        report.totals?.all,
+      ];
+      if (!allCounts.length || allCounts.some((n) => n !== 0)) fail(`空态计数必须全为 0：${JSON.stringify(allCounts)}`);
+      const html = readFileSync(out, "utf8");
+      if (!html.includes('data-empty-state="true"')) fail("空态页面缺少空态标记");
+      if (!/暂无本地数据/.test(html)) fail("空态页面缺少空态说明");
+      if (!html.includes(now)) fail("空态页面未注明数据时间");
+      const kpis = boardKpis(html);
+      if (!Object.keys(kpis).length || Object.values(kpis).some((v) => v !== "0")) fail("空态页面 KPI 出现非 0 数字（造数）");
+      return "空态看板全 0 不造数，标注数据时间（刷新时间）";
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   },
 };
 const check = CHECKS[`${story}.${scenario}`];

@@ -61,6 +61,18 @@ test("非法操作：propose 直接失败，不产生提案（不给人看假预
   } finally { s.cleanup(); }
 });
 
+test("断链提案：引用不存在的工作表/样式时 propose 失败且不留提案", () => {
+  const s = setup();
+  try {
+    assert.throws(() => s.props.propose({
+      docId: s.docId,
+      ops: [{ op: "set_cell", cell: "B1", formula: "Ghost!A1+1" }],
+    }), (e) => e.code === "BAD_MODEL" && /Ghost/.test(e.message));
+    assert.equal(s.props.list(s.docId).length, 0);
+    assert.deepEqual(s.docs.read(s.docId).model.sheets[0].cells, {}, "原模型不动");
+  } finally { s.cleanup(); }
+});
+
 test("文档不存在：propose 报 NO_DOC", () => {
   const s = setup();
   try {

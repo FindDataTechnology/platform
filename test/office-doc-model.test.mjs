@@ -96,6 +96,103 @@ test("validateModel 拦下形状不对的模型", () => {
   assert.equal(validateModel(emptyModel("deck")).kind, "deck");
 });
 
+test("set_cell / set_range_formula 保留原有样式；可显式覆盖", () => {
+  const m = {
+    kind: "sheet",
+    styles: { h: { bold: true }, n: { italic: true } },
+    sheets: [{ name: "S", cells: { A1: { v: 1, style: "h" }, B1: { f: "A1", style: "h" } } }],
+  };
+  const r1 = applyOperations(m, [{ op: "set_cell", cell: "A1", value: 2 }]);
+  assert.deepEqual(r1.model.sheets[0].cells.A1, { v: 2, style: "h" });
+  const r2 = applyOperations(m, [{ op: "set_cell", cell: "A1", value: 2, style: "n" }]);
+  assert.deepEqual(r2.model.sheets[0].cells.A1, { v: 2, style: "n" });
+  const r3 = applyOperations(m, [{ op: "set_range_formula", range: "A1:B1", formula: "9" }]);
+  assert.deepEqual(r3.model.sheets[0].cells.A1, { f: "9", style: "h" });
+  assert.deepEqual(r3.model.sheets[0].cells.B1, { f: "9", style: "h" });
+});
+
+test("deck: set_slide_text 原地改文本，样式与图表元素保留", () => {
+  const m = {
+    kind: "deck",
+    styles: { title: { fontSize: 20 } },
+    slides: [{
+      elements: [
+        { type: "text", text: "旧", style: "title" },
+        { type: "chart", chartType: "bar", range: "Sheet1!A1:B2", series: [{ values: [1, 2] }], style: "title" },
+      ],
+    }],
+  };
+  const r = applyOperations(m, [{ op: "set_slide_text", slide: 0, element: 0, text: "新" }]);
+  validateModel(r.model);
+  assert.equal(r.model.slides[0].elements[0].text, "新");
+  assert.equal(r.model.slides[0].elements[0].style, "title");
+  assert.equal(r.model.slides[0].elements[1].type, "chart");
+  assert.equal(r.model.slides[0].elements[1].range, "Sheet1!A1:B2");
+  assert.equal(m.slides[0].elements[0].text, "旧", "不可变");
+  assert.throws(() => applyOperations(m, [{ op: "set_slide_text", slide: 0, element: 1, text: "x" }]),
+    (e) => e.code === "BAD_OPERATION");
+});
+
+test("A1/A2 结构校验：公式/图表/样式引用正确则过，断链指出位置", () => {
+  const okSheet = {
+    kind: "sheet",
+    styles: { header: { bold: true } },
+    sheets: [
+      {
+        name: "数据",
+        cells: { A1: { v: 1, style: "header" }, B1: { f: "A1*2" }, C1: { f: "SUM(数据!A1:B1)" } },
+        charts: [{ type: "bar", range: "数据!A1:B1", anchor: "D2", style: "header" }],
+      },
+      { name: "汇总", cells: { A1: { f: "数据!B1+1" } } },
+    ],
+  };
+  assert.equal(validateModel(okSheet), okSheet);
+
+  const badStyle = structuredClone(okSheet);
+  badStyle.sheets[0].cells.A1.style = "missing";
+  assert.throws(() => validateModel(badStyle), (e) =>
+    e.code === "BAD_MODEL" && e.location === "sheets[0].cells.A1.style" && /missing/.test(e.message));
+
+  const badFormula = structuredClone(okSheet);
+  badFormula.sheets[1].cells.A1.f = "Ghost!A1+1";
+  assert.throws(() => validateModel(badFormula), (e) =>
+    e.code === "BAD_MODEL" && e.location === "sheets[1].cells.A1.f" && /Ghost/.test(e.message));
+
+  const badChart = structuredClone(okSheet);
+  badChart.sheets[0].charts[0].range = "Ghost!A1:B2";
+  assert.throws(() => validateModel(badChart), (e) =>
+    e.code === "BAD_MODEL" && e.location === "sheets[0].charts[0].range" && /Ghost/.test(e.message));
+
+  const badCellRef = structuredClone(okSheet);
+  badCellRef.sheets[0].cells.B1.f = "A0*2";
+  assert.throws(() => validateModel(badCellRef), (e) =>
+    e.code === "BAD_MODEL" && e.location === "sheets[0].cells.B1.f" && /A0/.test(e.message));
+
+  assert.ok(validateModel({ kind: "doc", blocks: [{ text: "标题", style: "heading-1" }, { text: "正文" }] }));
+  assert.throws(() => validateModel({ kind: "doc", blocks: [{ text: "x", style: "missing" }] }), (e) =>
+    e.code === "BAD_MODEL" && e.location === "blocks[0].style");
+
+  const okDeck = {
+    kind: "deck",
+    styles: { title: { fontSize: 20 } },
+    slides: [{
+      elements: [
+        { type: "text", text: "x", style: "title" },
+        { type: "chart", chartType: "bar", range: "Sheet1!A1:B2", series: [{ name: "s", values: [1] }], style: "title" },
+      ],
+    }],
+  };
+  assert.equal(validateModel(okDeck), okDeck);
+  const badDeck = structuredClone(okDeck);
+  badDeck.slides[0].elements[0].style = "missing";
+  assert.throws(() => validateModel(badDeck), (e) =>
+    e.code === "BAD_MODEL" && e.location === "slides[0].elements[0].style" && /missing/.test(e.message));
+  const badDeckChart = structuredClone(okDeck);
+  badDeckChart.slides[0].elements[1].range = "Sheet1!A0:B2";
+  assert.throws(() => validateModel(badDeckChart), (e) =>
+    e.code === "BAD_MODEL" && e.location === "slides[0].elements[1].range");
+});
+
 // ── 1.3 文档仓库（真 fs，用 tmp 目录）──────────────────────────────────────
 import { mkdtempSync, rmSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -127,6 +224,35 @@ test("仓库：非法 id / 非法模型被拒，且不落盘", () => {
       (e) => e.code === "BAD_ID");
     assert.throws(() => docs.save({ kind: "doc", model: { kind: "doc" } }), (e) => e.code === "BAD_MODEL");
     assert.deepEqual(readdirSync(dir), [], "失败不能留下文件（含 tmp）");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("仓库：断链模型被拒且不落盘，已有文档保持不变", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "office-"));
+  try {
+    const docs = createOfficeDocs({ dir });
+    const model = {
+      kind: "sheet",
+      styles: { header: { bold: true } },
+      sheets: [{
+        name: "S",
+        cells: { A1: { v: 1, style: "header" }, B1: { f: "A1*2" } },
+        charts: [{ type: "bar", range: "S!A1:B1" }],
+      }],
+    };
+    const saved = docs.save({ kind: "sheet", title: "表", model });
+    const before = docs.read(saved.id);
+
+    const broken = structuredClone(before.model);
+    broken.sheets[0].cells.A1.style = "missing";
+    broken.sheets[0].charts[0].range = "Ghost!A1:B1";
+    assert.throws(() => docs.save({ id: saved.id, kind: "sheet", model: broken }), (e) =>
+      e.code === "BAD_MODEL" && e.location === "sheets[0].cells.A1.style" && e.errors.length >= 2);
+
+    const after = docs.read(saved.id);
+    assert.equal(after.rev, before.rev, "校验失败不改 rev");
+    assert.deepEqual(after.model, before.model, "原文档一个字节都不动");
+    assert.deepEqual(readdirSync(dir), [`${saved.id}.json`], "不能留下 tmp 文件");
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

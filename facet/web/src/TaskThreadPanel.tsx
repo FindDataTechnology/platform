@@ -41,15 +41,29 @@ interface ThreadState {
   updatedAt: number | null;
 }
 
+interface ThreadHandoff {
+  id: number;
+  taskId: string;
+  status: "waiting" | "assigned" | "returned";
+  ticketId: string;
+  requestedBy: string | null;
+  agentRef: string | null;
+  note: string | null;
+}
+
 interface ThreadResponse {
   ok: boolean;
   taskId?: string;
   state?: ThreadState;
+  handoff?: ThreadHandoff | null;
   messages?: ThreadMessage[];
   turnRunning?: boolean;
   code?: string;
   error?: { reason?: string };
 }
+
+const activeHandoff = (h: ThreadHandoff | null | undefined) =>
+  h && (h.status === "waiting" || h.status === "assigned") ? h : null;
 
 const POLL_MS = 3000;
 
@@ -57,6 +71,7 @@ export function TaskThreadPanel({ taskId, onClose }: { taskId: string; onClose?:
   const { t } = useTranslation();
   const [messages, setMessages] = useState<ThreadMessage[] | null>(null);
   const [state, setState] = useState<ThreadState | null>(null);
+  const [handoff, setHandoff] = useState<ThreadHandoff | null>(null);
   const [turnRunning, setTurnRunning] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [hosted, setHosted] = useState(false);
@@ -80,6 +95,7 @@ export function TaskThreadPanel({ taskId, onClose }: { taskId: string; onClose?:
       }
       setMessages(body.messages ?? []);
       setState(body.state ?? null);
+      setHandoff(body.handoff ?? null);
       setTurnRunning(body.turnRunning === true);
       const last = (body.messages ?? []).at(-1);
       if (last && last.id > cursorRef.current) {
@@ -102,12 +118,13 @@ export function TaskThreadPanel({ taskId, onClose }: { taskId: string; onClose?:
     void load();
   }, [load]);
 
-  // Poll only while a turn is in flight — an idle thread costs nothing.
+  // Poll while a turn is in flight or a human handoff is waiting for an agent —
+  // an idle thread costs nothing.
   useEffect(() => {
-    if (!turnRunning) return;
+    if (!turnRunning && handoff?.status !== "waiting") return;
     const timer = setInterval(() => void load(), POLL_MS);
     return () => clearInterval(timer);
-  }, [turnRunning, load]);
+  }, [turnRunning, handoff?.status, load]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: "nearest" });
@@ -144,6 +161,28 @@ export function TaskThreadPanel({ taskId, onClose }: { taskId: string; onClose?:
       setSending(false);
     }
   }, [draft, sending, taskId, load]);
+
+  const requestHandoff = useCallback(async () => {
+    try {
+      const r = await fetch(`/api/tide/tasks/${encodeURIComponent(taskId)}/thread/handoff`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      });
+      const body = (await r.json().catch(() => null)) as (ThreadResponse & { mode?: string }) | null;
+      if (r.status === 403 || body?.code === "write_face_hosted") {
+        setHosted(true);
+        return;
+      }
+      if (!body?.ok) {
+        setErr(body?.error?.reason ?? body?.code ?? `HTTP ${r.status}`);
+        return;
+      }
+      await load();
+    } catch {
+      setErr("network");
+    }
+  }, [taskId, load]);
 
   const setOwner = useCallback(
     async (kind: "claim" | "release") => {
@@ -184,6 +223,11 @@ export function TaskThreadPanel({ taskId, onClose }: { taskId: string; onClose?:
           </span>
         ) : null}
         <span className="ml-auto flex gap-1">
+          {!activeHandoff(handoff) ? (
+            <Button size="xs" variant="outline" disabled={hosted} onClick={() => void requestHandoff()} data-testid="facet-task-thread-handoff">
+              {t("facetFleets.humanBoard.threadHandoff")}
+            </Button>
+          ) : null}
           {state?.ownerKind !== "human" ? (
             <Button size="xs" variant="outline" disabled={hosted} onClick={() => void setOwner("claim")} data-testid="facet-task-thread-claim">
               {t("facetFleets.humanBoard.threadClaim")}
@@ -200,6 +244,16 @@ export function TaskThreadPanel({ taskId, onClose }: { taskId: string; onClose?:
           ) : null}
         </span>
       </div>
+
+      {handoff?.status === "waiting" ? (
+        <p className="text-[11px] text-amber-600" data-testid="facet-task-thread-handoff-status">
+          {t("facetFleets.humanBoard.threadHandoffWaiting", { id: handoff.id })}
+        </p>
+      ) : handoff?.status === "assigned" ? (
+        <p className="text-[11px] text-emerald-600" data-testid="facet-task-thread-handoff-status">
+          {t("facetFleets.humanBoard.threadHandoffAssigned", { agent: handoff.agentRef ?? "human" })}
+        </p>
+      ) : null}
 
       {err ? (
         <p className="text-[11px] text-destructive" data-testid="facet-task-thread-error">

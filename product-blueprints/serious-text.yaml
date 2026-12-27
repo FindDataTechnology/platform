@@ -59,8 +59,8 @@
 # 本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-12 b7 试点），b7 第 2 轮按实现事实与
 # 愿景分界（ready vs draft）修订；采用权仍在人。
 schema: product-blueprint/v1
-version: 7
-updated: 2026-12-25
+version: 8
+updated: 2026-12-27
 
 vision: >-
   律师与研究人员用一句自然语言，拿到按文书口径（法条/决定书/公文）检索的结果，每条带可引用的
@@ -451,7 +451,7 @@ user_stories:
         when: 尝试复用
         then: 明确拒绝且拒绝事件可查（谁在何时用了吊销凭据）
 
-  # ── 引证核验（2026-12-25 特殊处置补录：fd-legal-search-mcp 第 11 个工具，不建 change）──
+  # ── 引证核验（2026-12-25 特殊处置补录：fd-legal-search-mcp 第 11 个工具；2026-12-27 补场景证据载体 serious-text-authority-verify-evidence）──
 
   - id: us-st-authority-verify
     title: 一段文本里的法条与指导案例逐条核验现行状态
@@ -461,6 +461,10 @@ user_stories:
     status: ready
     roles: [r-lawyer, r-agent]
     domains: [serious-text]
+    links:
+      # 指针：实现落在兄弟仓 fd-legal-search-mcp（tools_authority.py）；本 change 只做场景证据载体。
+      changes:
+        - serious-text-authority-verify-evidence
     acceptance:
       - id: acc-st-auth-1
         given: 文本含现行有效法条（《中华人民共和国民法典》第五百七十七条）与已废止/不再参照源（《旧条例》第一条、指导案例5号）
@@ -472,6 +476,10 @@ user_stories:
         then: 判 unverified 并附说明，不猜测状态；响应 summary 给出 total/ok/warn/fail/unverified 计数
 
 history:
+  - version: 8
+    date: 2026-12-27
+    note: >-
+      补齐 us-st-authority-verify 故事证据载体：新增 change serious-text-authority-verify-evidence，蓝图故事登记 links.changes 并由 acceptance.yaml 用 command-succeeds 绑定 scripts/test-serious-text-authority-verify.mjs 两条场景判据（真实加载兄弟仓 fd-legal-search-mcp 的 tools_authority.py，离线假 law_db/guide_cases 源调用注册后的 authority_verify，逐条断言 ok/warn/fail/unverified、provenance 三件套与 summary 计数）；不改故事正文与 ready 状态。
   - version: 7
     date: 2026-12-25
     note: >-

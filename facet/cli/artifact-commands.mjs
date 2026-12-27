@@ -22,6 +22,7 @@ const USAGE = [
   "facet artifact register --file artifact.json",
   "facet artifact list [--kind architecture] [--status published] [--audience human] [--q 架构]",
   "facet artifact show <artifactId>",
+  "facet artifact preview <artifactId>",
   "facet artifact review <artifactId> --decision approve --note \"通过\"",
   "facet artifact publish <artifactId>",
   "facet artifact archive <artifactId>",
@@ -212,6 +213,17 @@ function buildArtifactFromArgs({ flags, multi, positional }, { tenant, actor }) 
   for (const [flag, key] of Object.entries(map)) {
     if (flags[flag] !== undefined) raw[key] = flags[flag];
   }
+  if (flags.spec !== undefined) {
+    if (typeof flags.spec === "string") {
+      try {
+        raw.spec = JSON.parse(flags.spec);
+      } catch {
+        raw.spec = flags.spec;
+      }
+    } else {
+      raw.spec = flags.spec;
+    }
+  }
   if (flags.content === "@-") {
     raw.content = fs.readFileSync(0, "utf8");
   }
@@ -243,8 +255,17 @@ async function detailOf(store, tenantId, artifactId) {
       return { exists: false };
     }
   }, new Date().toISOString());
+  const published =
+    typeof store.getPublishedArtifact === "function"
+      ? await store.getPublishedArtifact({ tenantId, artifactId })
+      : null;
+  const draftSummary = summarizeArtifact(annotated, reviews, { includeContent: true, published });
   return {
-    artifact: summarizeArtifact(annotated, reviews, { includeContent: true }),
+    artifact: draftSummary,
+    draft: draftSummary,
+    published: published ? summarizeArtifact(published, [], { includeContent: true }) : null,
+    hasPublished: Boolean(published),
+    hasUnpublishedChanges: Boolean(draftSummary.hasUnpublishedChanges),
     reviews,
     events,
   };
@@ -270,12 +291,20 @@ export async function artifactMain(argv = [], deps = {}) {
       const existing = raw.id ? await store.getArtifact({ tenantId, artifactId: raw.id }) : null;
       const artifact = await store.saveArtifact({ tenantId, raw, actor, now: deps.now ? deps.now() : Date.now() });
       const reviews = await store.listReviews({ tenantId, artifactId: artifact.id });
+      const published =
+        typeof store.getPublishedArtifact === "function"
+          ? await store.getPublishedArtifact({ tenantId, artifactId: artifact.id })
+          : null;
+      const summary = summarizeArtifact(artifact, reviews, { includeContent: true, published });
       result = {
         ok: true,
         schema: ARTIFACT_API_SCHEMA,
         tenantId,
         created: !existing,
-        artifact: summarizeArtifact(artifact, reviews, { includeContent: true }),
+        artifact: summary,
+        draft: summary,
+        published: summary.published,
+        hasUnpublishedChanges: summary.hasUnpublishedChanges,
       };
     } else if (cmd === "list") {
       const artifacts = await store.listArtifacts({
@@ -297,6 +326,17 @@ export async function artifactMain(argv = [], deps = {}) {
       } else {
         for (const artifact of artifacts) reviewsById.set(artifact.id, await store.listReviews({ tenantId, artifactId: artifact.id }));
       }
+      const publishedById = new Map();
+      if (typeof store.listPublishedForArtifacts === "function") {
+        for (const snapshot of await store.listPublishedForArtifacts({ tenantId, artifactIds: artifacts.map((a) => a.id) })) {
+          publishedById.set(snapshot.id, snapshot);
+        }
+      } else if (typeof store.getPublishedArtifact === "function") {
+        for (const artifact of artifacts) {
+          const snapshot = await store.getPublishedArtifact({ tenantId, artifactId: artifact.id });
+          if (snapshot) publishedById.set(artifact.id, snapshot);
+        }
+      }
       const summaries = artifacts.map((artifact) => {
         const annotated = annotateArtifactFreshness(artifact, (p) => {
           try {
@@ -306,7 +346,9 @@ export async function artifactMain(argv = [], deps = {}) {
             return { exists: false };
           }
         }, new Date().toISOString());
-        return summarizeArtifact(annotated, reviewsById.get(artifact.id) ?? []);
+        return summarizeArtifact(annotated, reviewsById.get(artifact.id) ?? [], {
+          published: publishedById.get(artifact.id) ?? null,
+        });
       });
       result = {
         ok: true,
@@ -316,7 +358,7 @@ export async function artifactMain(argv = [], deps = {}) {
         stats: buildArtifactStats(summaries),
         artifacts: summaries,
       };
-    } else if (cmd === "show" || cmd === "publish" || cmd === "archive") {
+    } else if (cmd === "show" || cmd === "preview" || cmd === "publish" || cmd === "archive") {
       const artifactId = String(flags.id ?? positional[1] ?? "").trim();
       if (!artifactId) throw Object.assign(new Error(`${cmd} 需要 artifactId（位置参数或 --id）`), { code: "USAGE" });
       if (cmd === "publish") await store.publishArtifact({ tenantId, artifactId, actor, note: flags.note ?? "", now: deps.now ? deps.now() : Date.now() });

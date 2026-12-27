@@ -99,6 +99,20 @@ export function createFleetDatabase({ file } = {}) {
   )`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_fleet_rbac_decisions_member ON fleet_rbac_decisions(fleet_id, member_id, created_at)`);
 
+  // Team build snapshots (team-builder us-tb-build-snapshot-prefetch): 每次建队/
+  // 改队追加一行结构化构建快照（成员、能力域、记忆/通知/知库/RBAC/bench 声明、
+  // 引用版本与时间）。append-only；按团队 id + revision 回查「当初怎么建的」。
+  db.exec(`CREATE TABLE IF NOT EXISTS fleet_build_snapshots (
+    id TEXT PRIMARY KEY,
+    fleet_id TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    trigger TEXT NOT NULL,
+    snapshot TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    UNIQUE(fleet_id, revision)
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_fleet_build_snapshots_fleet ON fleet_build_snapshots(fleet_id, revision)`);
+
   // Report lane (agent-fleet-report-lane): append-only status reports. One row
   // per report_status call (source=self) or per finished a2a turn (source=
   // derived — the execution summary). latest/timeline are query-time
@@ -1101,6 +1115,67 @@ export function createFleetDatabase({ file } = {}) {
   function deleteMember(id) {
     const result = db.prepare("DELETE FROM fleet_members WHERE id = ?").run(id);
     return result.changes > 0;
+  }
+
+  // ── 团队构建快照（team-builder us-tb-build-snapshot-prefetch）──────────────
+
+  function deserializeBuildSnapshot(row) {
+    let parsed = {};
+    try {
+      parsed = JSON.parse(row.snapshot || "{}");
+    } catch {
+      parsed = {};
+    }
+    return {
+      ...parsed,
+      schema: parsed.schema ?? "team-build-snapshot/v1",
+      id: row.id,
+      teamId: row.fleet_id,
+      revision: row.revision,
+      trigger: row.trigger,
+      createdAt: row.created_at,
+      capturedAt: parsed.capturedAt ?? new Date(row.created_at).toISOString(),
+    };
+  }
+
+  function appendBuildSnapshot({ fleetId, trigger = "change", snapshot = {}, createdAt = Date.now() }) {
+    const latest = db
+      .prepare("SELECT COALESCE(MAX(revision), 0) AS maxRevision FROM fleet_build_snapshots WHERE fleet_id = ?")
+      .get(fleetId);
+    const revision = Number(latest?.maxRevision ?? 0) + 1;
+    const id = `bld_${createdAt}_${Math.random().toString(36).slice(2, 8)}`;
+    const capturedAt = snapshot.capturedAt ?? new Date(createdAt).toISOString();
+    const full = {
+      ...snapshot,
+      schema: snapshot.schema ?? "team-build-snapshot/v1",
+      id,
+      teamId: fleetId,
+      revision,
+      trigger,
+      capturedAt,
+      capturedAtMs: Number.isFinite(snapshot.capturedAtMs) ? snapshot.capturedAtMs : createdAt,
+    };
+    db.prepare(
+      `INSERT INTO fleet_build_snapshots (id, fleet_id, revision, trigger, snapshot, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    ).run(id, fleetId, revision, trigger, JSON.stringify(full), createdAt);
+    return full;
+  }
+
+  function getBuildSnapshot(fleetId, { revision = null } = {}) {
+    const row = revision !== null && revision !== undefined
+      ? db.prepare("SELECT * FROM fleet_build_snapshots WHERE fleet_id = ? AND revision = ?").get(fleetId, revision)
+      : db
+          .prepare("SELECT * FROM fleet_build_snapshots WHERE fleet_id = ? ORDER BY revision DESC LIMIT 1")
+          .get(fleetId);
+    return row ? deserializeBuildSnapshot(row) : null;
+  }
+
+  function listBuildSnapshots(fleetId) {
+    return db
+      .prepare("SELECT * FROM fleet_build_snapshots WHERE fleet_id = ? ORDER BY revision ASC")
+      .all(fleetId)
+      .map(deserializeBuildSnapshot);
   }
 
   // ── team RBAC decisions (team-builder us-tb-rbac-by-preference) ───────────
@@ -3400,6 +3475,9 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     updateMember,
     deleteMember,
     findPostByTarget,
+    appendBuildSnapshot,
+    getBuildSnapshot,
+    listBuildSnapshots,
     appendRbacDecision,
     listRbacDecisions,
     appendReport,
