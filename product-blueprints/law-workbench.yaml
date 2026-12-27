@@ -18,7 +18,7 @@
 # 检索与引证核验复用 fd-legal-search-mcp，不另立检索协议或语料源。
 # 2026-12-26 v2：明确不做 Word/WPS 原生加载项，文档处理统一走文件级通用方案（DOCX OOXML 修订稿+批注，PDF/文本解析）。
 schema: product-blueprint/v1
-version: 5
+version: 6
 updated: 2026-12-27
 
 vision: >-
@@ -96,6 +96,12 @@ user_stories:
     so_that: 提交前能一眼看到哪些引证失效、条号可疑或本库无源
     status: ready
     roles: [r-lawyer, r-agent]
+    links:
+      # 指针：实现落在兄弟仓 law-bench-internal（src/workspace/authority.py + run.py + deliverable.py，
+      # POST /api/workspace/citations/verify）与 fd-legal-search-mcp（tools_authority.py authority_verify）；
+      # 本 change 只做场景证据载体。
+      changes:
+        - law-workbench-citation-verify-evidence
     acceptance:
       - id: acc-lw-cite-1
         given: 一段含《中华人民共和国行政处罚法》第X条或指导案例N号的文本
@@ -230,6 +236,16 @@ user_stories:
         then: 该项显式标 unknown / blocked / warn 并说明原因，不折算为通过；scripts/verify_legal_solution.py 可复跑同一份检查并输出证据 JSON
 
 history:
+  - version: 6
+    date: 2026-12-27
+    note: >-
+      补齐 us-lw-citation-verify 故事证据载体：新增 change law-workbench-citation-verify-evidence，
+      蓝图故事登记 links.changes 并由 acceptance.yaml 用 command-succeeds 绑定
+      scripts/test-law-workbench-citation-verify.mjs 两条场景判据（真实加载兄弟仓 law-bench-internal
+      的工作台 citations/verify 路由处理器与 execute_run/summarize/render_markdown/build_report_docx/
+      build_delivery_zip，以及 fd-legal-search-mcp authority_verify，离线假数据源逐条断言
+      ok/warn/fail/unverified、provenance 三件套、unverified 不猜测与「风险提示（引证核验）」计数及
+      fail/warn 条目）；不改故事正文与 ready 状态。
   - version: 5
     date: 2026-12-27
     note: >-
