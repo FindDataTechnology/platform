@@ -100,18 +100,96 @@ test("catalog lists declared + derived atoms and supports --pack filtering", asy
   const doc = lastJson(out.log);
   assert.equal(doc.ok, true);
   assert.equal(doc.packs, 1);
+  assert.equal(doc.count, 4);
+  assert.equal(doc.declared, 2);
+  assert.equal(doc.derived, 2, "one undeclared skill + one undeclared mcpServer derive");
+  assert.equal(doc.skipped.length, 0);
   const byId = new Map(doc.atoms.map((a) => [a.id, a]));
   assert.equal(byId.get("demo-pack:alpha").origin, "declared");
   assert.equal(byId.get("demo-pack:alpha").cost, 300);
+  assert.deepEqual(byId.get("demo-pack:alpha").triggers, ["新需求"]);
+  assert.deepEqual(byId.get("demo-pack:alpha").provides, ["目标对齐"]);
+  assert.deepEqual(byId.get("demo-pack:alpha").roles, ["planner"]);
   assert.equal(byId.get("demo-pack:beta").origin, "derived", "undeclared skill derives");
   assert.equal(byId.get("demo-pack:beta").cost, 200, "derived skill gets SKILL.md byte estimate (600/3)");
+  assert.equal(byId.get("demo-pack:beta").costSource, "estimated-bytes");
   assert.equal(byId.get("demo-pack:gate").origin, "declared");
   assert.equal(byId.get("demo-pack:mcp.fd-memory").kind, "mcp");
+  assert.equal(byId.get("demo-pack:mcp.fd-memory").origin, "derived");
 
   const filtered = capture();
   const code2 = await capabilityMain(["catalog", "--packs-dir", packsDir, "--pack", "nope"], filtered.deps);
   assert.equal(code2, 0);
-  assert.equal(lastJson(filtered.out.log).count, 0);
+  const filteredDoc = lastJson(filtered.out.log);
+  assert.equal(filteredDoc.count, 0);
+  assert.equal(filteredDoc.declared, 0);
+  assert.equal(filteredDoc.derived, 0);
+});
+
+test("catalog derives undeclared skills with clamped SKILL.md byte cost and never skips them", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "facet-capability-derived-"));
+  writePack(
+    root,
+    "legacy-pack",
+    {
+      skills: [{ name: "tiny" }, { name: "huge" }, { name: "no-body" }],
+      mcpServers: [{ registryName: "fd-memory" }],
+    },
+    { tiny: "x".repeat(30), huge: "y".repeat(90_000) },
+  );
+  const { deps, out } = capture();
+  const code = await capabilityMain(["catalog", "--packs-dir", root, "--json"], deps);
+  assert.equal(code, 0);
+  const doc = lastJson(out.log);
+  assert.equal(doc.packs, 1);
+  assert.equal(doc.declared, 0);
+  assert.equal(doc.derived, 4);
+  assert.equal(doc.count, 4);
+  assert.deepEqual(doc.skipped, [], "legacy packs are never skipped for lacking capabilities[]");
+  const byId = new Map(doc.atoms.map((a) => [a.id, a]));
+  assert.equal(byId.get("legacy-pack:tiny").origin, "derived");
+  assert.equal(byId.get("legacy-pack:tiny").cost, 120, "cost is clamped at the 120 floor");
+  assert.equal(byId.get("legacy-pack:huge").cost, 20_000, "cost is clamped at the 20000 ceiling");
+  assert.equal(byId.get("legacy-pack:no-body").origin, "derived", "missing SKILL.md still derives");
+  assert.equal(byId.get("legacy-pack:no-body").cost, null, "missing SKILL.md leaves cost unestimated");
+  assert.equal(byId.get("legacy-pack:mcp.fd-memory").kind, "mcp");
+  assert.equal(byId.get("legacy-pack:mcp.fd-memory").origin, "derived");
+});
+
+test("real repo packs: catalog summary matches manifests and every declared ref resolves", async () => {
+  const { deps, out } = capture();
+  const code = await capabilityMain(["catalog", "--packs-dir", REPO_PACKS, "--json"], deps);
+  assert.equal(code, 0);
+  const doc = lastJson(out.log);
+  assert.equal(doc.ok, true);
+  assert.equal(doc.skipped.length, 0, "all repo packs parse");
+  const packDirs = fs.readdirSync(REPO_PACKS, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && fs.existsSync(path.join(REPO_PACKS, d.name, "manifest.json")));
+  assert.equal(doc.packs, packDirs.length);
+  assert.equal(doc.count, doc.atoms.length);
+  assert.equal(doc.count, doc.declared + doc.derived);
+  const manifests = new Map(packDirs.map((d) => [
+    d.name,
+    JSON.parse(fs.readFileSync(path.join(REPO_PACKS, d.name, "manifest.json"), "utf8")),
+  ]));
+  for (const atom of doc.atoms) {
+    assert.ok(atom.origin === "declared" || atom.origin === "derived", `unexpected origin for ${atom.id}`);
+    if (atom.origin !== "declared") continue;
+    const manifest = manifests.get(atom.pack);
+    assert.ok(manifest, `manifest for ${atom.pack} exists`);
+    if (atom.kind === "skill") {
+      const names = (manifest.skills ?? []).map((s) => (typeof s === "string" ? s : s?.name));
+      assert.ok(names.includes(atom.ref), `declared skill ref '${atom.ref}' exists in ${atom.pack} manifest`);
+    }
+    if (atom.kind === "mcp") {
+      const names = (manifest.mcpServers ?? []).map((s) => (typeof s === "string" ? s : s?.registryName));
+      assert.ok(names.includes(atom.ref), `declared mcp ref '${atom.ref}' exists in ${atom.pack} manifest`);
+    }
+  }
+  const tideGuide = manifests.get("tide-guide");
+  const tideDeclared = doc.atoms.filter((a) => a.pack === "tide-guide" && a.origin === "declared");
+  assert.equal(tideDeclared.length, (tideGuide.capabilities ?? []).length);
+  assert.ok(tideDeclared.length >= 12, "tide-guide declares at least the original 12 capabilities");
 });
 
 test("resolve: role pulls required atoms; permissions are fail-closed until granted", async () => {
