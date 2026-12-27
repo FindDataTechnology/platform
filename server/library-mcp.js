@@ -153,6 +153,28 @@ const TOOLS = [
     },
   },
   {
+    name: "create_knowledge_page",
+    description:
+      "Write a turn artifact (daily report, anomaly list, contract draft) into the " +
+      "knowledge library as a DRAFT page with provenance. Requires sourceRef; " +
+      "calling again with the same sourceRef updates the existing page and returns " +
+      "its id instead of creating a duplicate. status is always draft, and the page " +
+      "stays out of search results until a human reviews it.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "Page title." },
+        body: { type: "string", description: "Full Markdown body." },
+        sourceRef: { type: "string", description: "Required provenance identifier for this artifact (e.g. fleet-run:turn-123/daily-report)." },
+        status: { type: "string", enum: ["draft"], description: "Always draft; agent-written pages need human review before they become searchable." },
+        type: { type: "string", description: "House type: Tutorial, Howto, Reference, Explanation, Decision, Note, MOC, Source." },
+        description: { type: "string", description: "One-line summary." },
+        space: { type: "string", description: "Directory for a new page, e.g. reports." },
+      },
+      required: ["title", "sourceRef"],
+    },
+  },
+  {
     name: "verify_page",
     description:
       "Record a human review of a knowledge concept. Only callable with a human " +
@@ -411,6 +433,123 @@ function toolWritePage(args = {}) {
   };
   const written = knowledge.writeConcept({ id: existing.id, frontmatter, body });
   return textOut(`Wrote ${written.id} (status=${written.status}, trust=${written.trust}).`);
+}
+
+function conceptSourceRef(concept) {
+  const fm = concept?.frontmatter ?? {};
+  for (const key of ["source_ref", "sourceRef"]) {
+    const value = fm[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return "";
+}
+
+// us-zk-agent-draft-write: a fleet member's turn artifact lands in the
+// knowledge library as a provenance-stamped draft. Idempotent on sourceRef so
+// a re-run updates the same page instead of piling up duplicates, and gated by
+// human review (promoted_from keeps searchConcepts from returning it until a
+// human verifies the page — the same gate the memory-promotion queue uses).
+function toolCreateKnowledgePage(args = {}) {
+  const rawSourceRef = args.sourceRef ?? args.source_ref;
+  const sourceRef = typeof rawSourceRef === "string" ? rawSourceRef.trim() : "";
+  if (!sourceRef) {
+    return errOut("source_ref is required: create_knowledge_page needs a sourceRef to record where this page came from");
+  }
+  if (args.verified !== undefined) {
+    return errOut("create_knowledge_page cannot record verification; a human must review the page");
+  }
+  const requestedStatus =
+    args.status === undefined || args.status === null || args.status === "" ? "draft" : String(args.status).trim();
+  if (requestedStatus !== "draft") {
+    return errOut("status must be draft: create_knowledge_page only writes review-pending drafts");
+  }
+  const title = typeof args.title === "string" ? args.title.trim() : "";
+  if (!title) return errOut("title is required");
+  const body = typeof args.body === "string" ? args.body : "";
+  const type = typeof args.type === "string" && args.type.trim() ? args.type.trim() : null;
+  const description = typeof args.description === "string" ? args.description : undefined;
+
+  const existing = knowledge
+    .listConcepts({ includeBody: false })
+    .find((c) => conceptSourceRef(c) === sourceRef && conceptInBoundary(c));
+  const at = new Date().toISOString();
+  if (existing) {
+    const gate = memberKnowledgeGate("write", existing);
+    if (!gate.allowed) {
+      return errOut(
+        gate.reason === "audience_out_of_scope" || gate.reason === "unknown_knowledge_audience" || gate.reason === "no_member_knowledge_declaration"
+          ? `concept ${JSON.stringify(existing.id)} does not exist`
+          : memberKnowledgeDeniedMessage("write", gate),
+      );
+    }
+    const prevSources = Array.isArray(existing.frontmatter?.sources)
+      ? existing.frontmatter.sources.filter((s) => typeof s === "string" && s.trim())
+      : [];
+    const frontmatter = {
+      ...existing.frontmatter,
+      ...(type ? { type } : {}),
+      title,
+      ...(description !== undefined ? { description } : {}),
+      status: "draft",
+      source_ref: sourceRef,
+      sources: prevSources.includes(sourceRef) ? prevSources : [...prevSources, sourceRef],
+      ...(existing.frontmatter?.promoted_from ? {} : { promoted_from: sourceRef }),
+      ...(PROJECT_ID ? { project: existing.frontmatter?.project || PROJECT_ID } : {}),
+      ...(MEMBER_KNOWLEDGE?.audience ? { audience: MEMBER_KNOWLEDGE.audience } : {}),
+      generated: { by: AGENT_ACTOR, at },
+    };
+    const written = knowledge.writeConcept({ id: existing.id, frontmatter, body });
+    try {
+      knowledge.declareCitations([written.id], { ref: sourceRef });
+    } catch {
+      // Citation bookkeeping is best-effort; the draft page itself is already saved.
+    }
+    return textOut(
+      `Wrote ${written.id} [id: ${written.id}] (status=${written.status}, trust=${written.trust}, source_ref=${sourceRef}, duplicate=true).`,
+    );
+  }
+
+  // 岗位知库声明（us-tb-member-knowledge-role A1）：新页将落在本岗声明
+  // audience 上，先判 write 权限；既存页在上一分支按该页 audience 裁决。
+  if (MEMBER_KNOWLEDGE) {
+    const gate = evaluateMemberKnowledgeAccess(MEMBER_KNOWLEDGE, {
+      audience: MEMBER_KNOWLEDGE.audience,
+      action: "write",
+    });
+    if (!gate.allowed) return errOut(memberKnowledgeDeniedMessage("write", gate));
+  }
+
+  // A bound member has no space to write into when the profile declared none;
+  // creating a page would leave it unowned (= shared) and visible to every
+  // team, so refuse instead of leaking (D3).
+  if (BOUND && !PROJECT_ID) return errOut("no knowledge space is bound to this member; cannot create a page");
+
+  const created = knowledge.createConcept({
+    type: type || "Note",
+    title,
+    description,
+    body,
+    by: AGENT_ACTOR,
+    space: typeof args.space === "string" && args.space.trim() ? args.space.trim() : undefined,
+  });
+  const frontmatter = {
+    ...created.frontmatter,
+    status: "draft",
+    source_ref: sourceRef,
+    sources: [sourceRef],
+    promoted_from: sourceRef,
+    ...(PROJECT_ID ? { project: PROJECT_ID } : {}),
+    ...(MEMBER_KNOWLEDGE?.audience ? { audience: MEMBER_KNOWLEDGE.audience } : {}),
+  };
+  const written = knowledge.writeConcept({ id: created.id, frontmatter, body });
+  try {
+    knowledge.declareCitations([written.id], { ref: sourceRef });
+  } catch {
+    // Citation bookkeeping is best-effort; the draft page itself is already saved.
+  }
+  return textOut(
+    `Wrote ${written.id} [id: ${written.id}] (status=${written.status}, trust=${written.trust}, source_ref=${sourceRef}, duplicate=false).`,
+  );
 }
 
 function toolVerifyPage({ id } = {}) {
@@ -745,6 +884,8 @@ function buildServer() {
           return toolReadPage(args);
         case "write_page":
           return toolWritePage(args);
+        case "create_knowledge_page":
+          return toolCreateKnowledgePage(args);
         case "verify_page":
           return toolVerifyPage(args);
         case "link_pages":
