@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
-test("rbac-entry-identity-check.mjs 在真实 Facet 进程上 10/10 通过", () => {
+test("rbac-entry-identity-check.mjs 在真实 Facet 进程上 13/13 通过", () => {
   const r = spawnSync(process.execPath, ["scripts/rbac-entry-identity-check.mjs"], {
     cwd: ROOT,
     encoding: "utf8",
@@ -33,8 +33,11 @@ test("rbac-entry-identity-check.mjs 在真实 Facet 进程上 10/10 通过", () 
     },
   });
   assert.equal(r.status, 0, `script exit=${r.status}\nstdout:\n${r.stdout}\nstderr:\n${r.stderr}`);
-  assert.match(r.stdout, /ENTRY_IDENTITY_CHECK ok=10 fail=0 total=10/);
+  assert.match(r.stdout, /ENTRY_IDENTITY_CHECK ok=13 fail=0 total=13/);
   assert.match(r.stdout, /严格模式拒绝裸 x-facet-agent-id/);
+  assert.match(r.stdout, /合法短票 authorize 未授权资源返回 200 default-deny/);
+  assert.match(r.stdout, /合法短票写路由 default-deny 返回 403 RBAC_DENIED/);
   assert.match(r.stdout, /合法短票命中 allow 策略/);
   assert.match(r.stdout, /签票动作在 rbac_decisions 留审计记录/);
+  assert.match(r.stdout, /default-deny 裁决与签票审计落 rbac_decisions 三类 row/);
 });
