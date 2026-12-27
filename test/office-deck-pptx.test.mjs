@@ -26,11 +26,50 @@ test("模型 → 页描述：文本框 / 图片 / 形状", () => {
 test("导出：不认识的元素类型进 skipped，不静默丢", () => {
   const m = deck([
     { type: "text", text: "ok" },
-    { type: "chart", series: [] },
+    { type: "animation", frames: [] },
   ]);
   const { spec, skipped } = exportDeck(m);
   assert.equal(spec.slides[0].elements.length, 1, "只导出认得的");
-  assert.deepEqual(skipped, [{ slide: 1, type: "chart" }]);
+  assert.deepEqual(skipped, [{ slide: 1, type: "animation" }]);
+});
+
+test("导出：图表元素保留（不再被跳过），样式引用原样带出", () => {
+  const m = {
+    kind: "deck",
+    styles: { title: { fontSize: 24, bold: true } },
+    slides: [{
+      elements: [
+        { type: "text", text: "标题", style: "title" },
+        { type: "chart", chartType: "bar", title: "销量", range: "Sheet1!A1:B4", series: [{ name: "Q1", values: [1, 2] }], x: 1, y: 1, w: 5, h: 3, style: "title" },
+      ],
+    }],
+  };
+  const { spec, skipped } = exportDeck(m);
+  assert.deepEqual(skipped, [], "图表是支持的元素，不应被跳过");
+  const els = spec.slides[0].elements;
+  assert.equal(els[0].style, "title");
+  assert.equal(els[1].kind, "chart");
+  assert.equal(els[1].chartType, "bar");
+  assert.equal(els[1].range, "Sheet1!A1:B4");
+  assert.deepEqual(els[1].series, [{ name: "Q1", values: [1, 2] }]);
+  assert.equal(els[1].style, "title");
+});
+
+test("导入：图表元素进模型且不被降级，引用/样式保留", () => {
+  const pages = [{
+    elements: [{
+      type: "chart", chartType: "line", title: "趋势", range: "Sheet1!A1:B3",
+      series: [{ name: "销量", values: [3, 5] }], style: "s1", x: 1, y: 2, w: 5, h: 3,
+    }],
+  }];
+  const { model, degraded } = importDeck(pages);
+  const el = model.slides[0].elements[0];
+  assert.equal(el.type, "chart");
+  assert.equal(el.chartType, "line");
+  assert.equal(el.range, "Sheet1!A1:B3");
+  assert.equal(el.style, "s1");
+  assert.deepEqual(el.series, [{ name: "销量", values: [3, 5] }]);
+  assert.deepEqual(degraded, [], "图表不是降级项");
 });
 
 test("导出：缺省坐标/尺寸有兜底，不会产出 NaN", () => {
@@ -40,7 +79,7 @@ test("导出：缺省坐标/尺寸有兜底，不会产出 NaN", () => {
   assert.equal(spec.slides[0].elements[0].text, "x");
 });
 
-test("导入：基本元素进模型，动画/图表/母版/切换进降级清单", () => {
+test("导入：基本元素进模型，动画/图表降级说明/母版/切换进降级清单", () => {
   const pages = [
     { elements: [
       { type: "text", text: "标题", x: 1, y: 1, animation: true },
