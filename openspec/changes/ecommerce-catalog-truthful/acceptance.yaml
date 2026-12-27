@@ -1,0 +1,12 @@
+# 故事场景证据声明：us-ec-catalog-truthful 两场景（真实运行兄弟仓 fd-erp-vertical-api 店面实现）。
+scenarios:
+  - story: us-ec-catalog-truthful
+    scenario: acc-ec-12
+    kind: command-succeeds
+    target: node scripts/test-ecommerce-stories.mjs --story us-ec-catalog-truthful --scenario acc-ec-12
+    expect: "pass"
+  - story: us-ec-catalog-truthful
+    scenario: acc-ec-13
+    kind: command-succeeds
+    target: node scripts/test-ecommerce-stories.mjs --story us-ec-catalog-truthful --scenario acc-ec-13
+    expect: "pass"
