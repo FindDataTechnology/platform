@@ -86,11 +86,12 @@ export function assembleCapabilitiesForMobileWork({ goal, role = null, profile =
       if (hit.profile.roles.length === 1) roleId = hit.profile.roles[0].id;
       else throw assemblyError("PROFILE_ROLE_REQUIRED", `profile '${hit.profile.id}' declares ${hit.profile.roles.length} roles — pass role`, { profile: hit.profile.id, roles: hit.profile.roles.map((r) => r.id) });
     }
-    const resolved = resolveProfileAssembly({ profile: hit.profile, catalog: atoms, grants: {}, onlyRole: roleId });
+    const resolved = resolveProfileAssembly({ profile: hit.profile, catalog: atoms, grants: {}, onlyRole: roleId, env });
     const entry = resolved.roles[0];
     return {
       capabilitySet: entry.snapshot,
       registry: resolved.registry,
+      adm: entry.adm ?? null,
       catalogAtoms: atoms,
       packsDir: dir,
       packs: packCount,
@@ -98,14 +99,15 @@ export function assembleCapabilitiesForMobileWork({ goal, role = null, profile =
       profile: { id: hit.profile.id, role: roleId, requestedPermissions: entry.requestedPermissions },
     };
   }
-  const { capabilitySet, registry } = resolveAssembly({
+  const { capabilitySet, registry, adm } = resolveAssembly({
     goal: cleanGoal,
     role: role ? String(role).trim() : null,
     catalog: atoms,
     permissions: [],
     budget: {},
+    env,
   });
-  return { capabilitySet, registry, catalogAtoms: atoms, packsDir: dir, packs: packCount, skipped };
+  return { capabilitySet, registry, adm, catalogAtoms: atoms, packsDir: dir, packs: packCount, skipped };
 }
 
 /** Compact view of a capability snapshot for task lists/details (never the full deferred list). */
@@ -393,6 +395,7 @@ export function registerMobileWorkRoutes(app, { resolveUser, openWork = null, en
             env: effEnv,
             now,
             domain: "coding",
+            adm: assembled.adm ?? null,
           });
           admDecision = summarizeAdmDecision(recorded);
         } catch (err) {

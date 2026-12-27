@@ -4,7 +4,7 @@
 # 默认关闭。注册状态：domain 名 ability-decision-model 为本蓝图私有 key；
 # 不在 web/public/domains.json 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 2
+version: 3
 updated: 2026-12-28
 
 vision: >-
@@ -88,6 +88,8 @@ user_stories:
     roles: [r-owner, r-operator]
     domains:
       - facet
+    links:
+      changes: [facet-adm-option-scorer-shadow-evidence]
     acceptance:
       - id: ac-adm-shadow
         given: FACET_ADM=shadow 且 ADM sidecar 返回合法 proposal
@@ -145,6 +147,14 @@ user_stories:
         then: 被强停为 over_budget 并发告警；结束后 actual vs estimate 写回对账，偏差 >20% 产出 estimate 修订草稿
 
 history:
+  - version: 3
+    date: 2026-12-28
+    note: >-
+      us-adm-option-scorer-shadow 挂 facet-adm-option-scorer-shadow-evidence：2 条场景判据
+      （ac-adm-shadow shadow 合法 proposal 生效快照与 FACET_ADM=off 逐字节相同 + decision.mode=rule
+      且 admProposal 非空 + 超时/非法/违反约束记 fallback.reason 不阻断 declare；
+      ac-adm-constraint enforce 违反 required/依赖闭包/权限/预算/可选上限任一拒绝回退规则快照
+      并记 fallback.reason=constraint_violation）；status 保持 draft，不手改 verified。
   - version: 2
     date: 2026-12-28
     note: >-
