@@ -1354,9 +1354,9 @@ export const COMMANDS = [
   {
     name: "artifact",
     summary: "产出物账本（work-artifact/1）：登记/评审/发布/归档人可读成果（架构图、规范、报告、证据包、交互页），版本绑定评审，发布需当前版本通过",
-    usage: "  facet artifact <register|list|show|review|publish|archive|stats> [options]",
+    usage: "  facet artifact <register|list|show|preview|review|publish|archive|stats> [options]",
     usageLines: [
-      "  facet artifact <register|list|show|review|publish|archive|stats> [options]",
+      "  facet artifact <register|list|show|preview|review|publish|archive|stats> [options]",
       "                          # 人侧产出物账本；输出单行 JSON",
     ],
     flags: [
@@ -1364,7 +1364,7 @@ export const COMMANDS = [
       { flag: "--id <artifactId>", desc: "show/review/publish/archive 的产出物 id；register 可指定 id" },
       { flag: "--title <text>", desc: "register: 标题" },
       { flag: "--summary <text>", desc: "register: 摘要" },
-      { flag: "--kind <kind>", desc: "register/list: architecture/spec/diagram/document/report/dashboard/evidence/interactive/code/release_note/asset/other" },
+      { flag: "--kind <kind>", desc: "register/list: architecture/spec/diagram/document/report/dashboard/form/record-view/evidence/interactive/code/release_note/asset/other" },
       { flag: "--audience <human|agent|both>", desc: "register: 读者，默认 human" },
       { flag: "--renderer <id>", desc: "register: markdown/diagram/html/image/evidence/json/pdf/code/link" },
       { flag: "--source <ref>", desc: "register: 来源引用，可重复（goal:tide-plan / change:xxx / card:xxx）" },
@@ -1383,8 +1383,9 @@ export const COMMANDS = [
       { name: "register", summary: "登记或更新一份产出物；内容变化自动递增 revision 并使旧评审失效" },
       { name: "list", summary: "列出产出物、状态与统计" },
       { name: "show", summary: "查看产出物详情、评审、事件与新鲜度" },
+      { name: "preview", summary: "预览当前草稿（不改动线上版本）" },
       { name: "review", summary: "对当前版本给出评审结论（approve/reject/request_change/comment）" },
-      { name: "publish", summary: "发布当前版本（必须已通过评审）" },
+      { name: "publish", summary: "发布当前版本（必须结构合规且已通过评审）" },
       { name: "archive", summary: "归档产出物" },
       { name: "stats", summary: "按类型/状态/读者汇总" },
     ],

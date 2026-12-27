@@ -35,11 +35,26 @@ export function makeMemoryArtifactStore() {
     return ev;
   }
 
+  function snapshotLegacyPublished(tenantId, artifact, { now = Date.now(), actor = null } = {}) {
+    if (!artifact || artifact.status !== "published") return null;
+    const k = key(tenantId, artifact.id);
+    const existing = published.get(k);
+    if (existing) return existing;
+    const publishedAt = Number(artifact.publishedAt ?? artifact.updatedAt ?? now) || now;
+    const snapshot = buildPublishedSnapshot(
+      { ...artifact, publishedAt },
+      { now: publishedAt, actor: actor || artifact.updatedBy || artifact.owner || null },
+    );
+    published.set(k, clone(snapshot));
+    return snapshot;
+  }
+
   return {
     async saveArtifact({ tenantId, raw = {}, actor = null, now = Date.now() } = {}) {
       const tenant = tenantOk(tenantId);
       const requestedId = String(raw.id ?? raw.artifactId ?? raw.artifact_id ?? "").trim();
       const existing = requestedId ? artifacts.get(key(tenant, requestedId)) ?? null : null;
+      if (existing) snapshotLegacyPublished(tenant, existing, { now, actor });
       const artifact = normalizeArtifact(raw, { now, existing, actor });
       const isNew = !existing;
       const changed = Boolean(existing && (existing.revision !== artifact.revision || existing.checksum !== artifact.checksum));
@@ -70,14 +85,19 @@ export function makeMemoryArtifactStore() {
     },
     async getPublishedArtifact({ tenantId, artifactId } = {}) {
       const tenant = tenantOk(tenantId);
-      return clone(published.get(key(tenant, String(artifactId ?? "").trim())) ?? null);
+      const k = key(tenant, String(artifactId ?? "").trim());
+      const snapshot = published.get(k) ?? snapshotLegacyPublished(tenant, artifacts.get(k) ?? null);
+      return clone(snapshot ?? null);
     },
     async listPublishedForArtifacts({ tenantId, artifactIds = [] } = {}) {
       const tenant = tenantOk(tenantId);
-      return (artifactIds || [])
-        .map((id) => published.get(key(tenant, String(id).trim())))
-        .filter(Boolean)
-        .map((v) => clone(v));
+      const out = [];
+      for (const rawId of artifactIds || []) {
+        const k = key(tenant, String(rawId).trim());
+        const snapshot = published.get(k) ?? snapshotLegacyPublished(tenant, artifacts.get(k) ?? null);
+        if (snapshot) out.push(clone(snapshot));
+      }
+      return out;
     },
     async listArtifacts({ tenantId, kinds = null, kind = null, status = null, audience = null, renderer = null, tag = null, q = null, limit = 50 } = {}) {
       const tenant = tenantOk(tenantId);
@@ -125,6 +145,7 @@ export function makeMemoryArtifactStore() {
       const tenant = tenantOk(tenantId);
       const artifact = artifacts.get(key(tenant, String(artifactId ?? "").trim()));
       if (!artifact) throw new ArtifactLedgerError("ARTIFACT_NOT_FOUND", `产出物不存在：${artifactId}`, { artifactId });
+      snapshotLegacyPublished(tenant, artifact, { now, actor: raw.actor ?? actor });
       const review = normalizeArtifactReview({ ...raw, actor: raw.actor ?? actor }, { artifact, now, actor });
       reviews.push({ tenantId, ...review });
       let nextStatus = artifact.status;
@@ -166,11 +187,7 @@ export function makeMemoryArtifactStore() {
         });
       }
       if (artifact.status === "published") {
-        if (!published.has(key(tenant, artifact.id))) {
-          const publishedAt = Number(artifact.publishedAt ?? now) || now;
-          const snapshot = buildPublishedSnapshot({ ...artifact, publishedAt }, { now: publishedAt, actor: actor || artifact.updatedBy });
-          published.set(key(tenant, artifact.id), clone(snapshot));
-        }
+        snapshotLegacyPublished(tenant, artifact, { now, actor });
         return clone(artifact);
       }
       const operator = String(actor ?? "").trim() || artifact.updatedBy || artifact.owner || "unknown";
@@ -198,6 +215,7 @@ export function makeMemoryArtifactStore() {
       const artifact = artifacts.get(key(tenant, String(artifactId ?? "").trim()));
       if (!artifact) throw new ArtifactLedgerError("ARTIFACT_NOT_FOUND", `产出物不存在：${artifactId}`, { artifactId });
       if (artifact.status === "archived") return clone(artifact);
+      snapshotLegacyPublished(tenant, artifact, { now, actor });
       const operator = String(actor ?? "").trim() || artifact.updatedBy || artifact.owner || "unknown";
       const updated = { ...artifact, status: "archived", updatedBy: operator, updatedAt: now };
       artifacts.set(key(tenant, artifact.id), clone(updated));
@@ -205,6 +223,10 @@ export function makeMemoryArtifactStore() {
       return clone(updated);
     },
     async close() {},
+    _dropPublishedSnapshot({ tenantId, artifactId } = {}) {
+      const tenant = tenantOk(tenantId);
+      published.delete(key(tenant, String(artifactId ?? "").trim()));
+    },
     _annotate: annotateArtifactFreshness,
   };
 }

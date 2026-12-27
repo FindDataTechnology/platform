@@ -102,12 +102,15 @@ function outputJson(value, log) {
 }
 
 function formatError(err) {
+  const details = err?.details && typeof err.details === "object" ? err.details : null;
   return {
     ok: false,
     error: {
       code: err?.code ?? "ARTIFACT_ERROR",
       message: err?.message ?? String(err),
-      ...(err?.details ? { details: err.details } : {}),
+      ...(details ? { details } : {}),
+      ...(Array.isArray(details?.fields) ? { fields: details.fields } : {}),
+      ...(Array.isArray(details?.errors) ? { errors: details.errors } : {}),
     },
   };
 }
