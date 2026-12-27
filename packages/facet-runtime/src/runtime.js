@@ -13,6 +13,7 @@
 // 波次台账（wave_ledger / wave_clusters / wave_claims / wave_escalations + task ledger） — lib/wave-ledger.js
 export {
   MERGE_CARD_SUFFIX,
+  NODE_LEASE_MS,
   TASK_ACTIVE_STATES,
   TASK_LEDGER_KINDS,
   TASK_LEDGER_STATES,
@@ -32,6 +33,7 @@ export {
   createWave,
   deleteTask,
   gateBlockTransitionOf,
+  getActiveTaskClaim,
   getTask,
   getWaveDb,
   getWaveLedger,
@@ -52,8 +54,10 @@ export {
   listWaveClusters,
   listWaves,
   offerTask,
+  planNodeLeaseReclaim,
   reapStaleBudgetSessions,
   reapStaleTasks,
+  reclaimNodeLeases,
   recordAskEvent,
   recordReview,
   recordTaskEvent,
