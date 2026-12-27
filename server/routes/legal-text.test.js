@@ -602,3 +602,166 @@ test("us-st-citation-validity：回访路由标注「已撤下」并保留采集
   assert.equal(incomplete.statusCode, 400);
   assert.equal(incomplete.body.error.code, "INCOMPLETE_CITATION_LIST");
 });
+
+function timeValidityCorpus() {
+  return {
+    name: "time-validity-sample",
+    as_of: "2026-12-28",
+    documents: [
+      {
+        stable_id: "statute:demo:1:v1999",
+        title: "样例法 第一条",
+        doc_type: "statute",
+        level: "national",
+        validity: "repealed",
+        version_group: "statute:demo:1",
+        version_label: "1999版",
+        effective_from: "1999-10-01",
+        effective_to: "2021-01-01",
+        text: "合同订立应当遵循平等自愿原则。",
+        source: "route.fixture",
+        as_of: "2026-12-28",
+      },
+      {
+        stable_id: "statute:demo:1:v2021",
+        title: "样例法 第一条",
+        doc_type: "statute",
+        level: "national",
+        validity: "effective",
+        version_group: "statute:demo:1",
+        version_label: "2021版",
+        effective_from: "2021-01-01",
+        effective_to: null,
+        text: "合同订立应当遵循公平诚信原则。",
+        source: "route.fixture",
+        as_of: "2026-12-28",
+      },
+      {
+        stable_id: "statute:unknown:1",
+        title: "未标注效力的法条",
+        doc_type: "statute",
+        level: "national",
+        // 未标注 validity
+        text: "合同争议效力状态未知。",
+        source: "route.fixture",
+        as_of: "2026-12-28",
+      },
+    ],
+  };
+}
+
+test("us-st-time-validity：GET/POST /api/legal-text/search 按仅现行有效只回现行版本并支持 include_historical", () => {
+  const { call } = harness({ legalTextCorpus: timeValidityCorpus() });
+
+  const current = call("get", "/api/legal-text/search", { query: { q: "合同", preset: "effective-only" } });
+  assert.equal(current.statusCode, 200);
+  assert.equal(current.body.include_historical, false);
+  assert.equal(current.body.total, 1);
+  const hit = current.body.hits[0];
+  assert.equal(hit.stable_id, "statute:demo:1:v2021");
+  assert.equal(hit.validity_status, "effective");
+  assert.equal(hit.validity_label, "现行有效");
+  assert.equal(hit.caliber.validity, "effective");
+  assert.equal(hit.caliber.validity_label, "现行有效");
+  assert.equal(hit.is_current, true);
+  assert.equal(hit.is_historical, false);
+  assert.equal(hit.effective_from, "2021-01-01");
+  assert.equal(hit.effective_to, null);
+  assert.equal(hit.effective_interval.label, "2021-01-01 起");
+
+  const history = call("get", "/api/legal-text/search", {
+    query: { q: "合同", preset: "effective-only", include_historical: "true" },
+  });
+  assert.equal(history.statusCode, 200);
+  assert.equal(history.body.include_historical, true);
+  assert.equal(history.body.total, 2);
+  const oldHit = history.body.hits.find((h) => h.stable_id === "statute:demo:1:v1999");
+  assert.ok(oldHit, "include_historical 应取回历史版本");
+  assert.equal(oldHit.is_historical, true);
+  assert.equal(oldHit.version_status, "historical");
+  assert.equal(oldHit.effective_from, "1999-10-01");
+  assert.equal(oldHit.effective_to, "2021-01-01");
+  assert.equal(oldHit.effective_interval.label, "1999-10-01 至 2021-01-01");
+
+  const post = call("post", "/api/legal-text/search", {
+    body: { query: "合同", preset: "effective-only", include_historical: true },
+  });
+  assert.equal(post.statusCode, 200);
+  assert.equal(post.body.include_historical, true);
+  assert.equal(post.body.total, 2);
+  assert.ok(post.body.hits.some((h) => h.stable_id === "statute:demo:1:v1999" && h.is_historical));
+
+  const bad = call("post", "/api/legal-text/search", {
+    body: { query: "合同", include_historical: "maybe" },
+  });
+  assert.equal(bad.statusCode, 400);
+  assert.equal(bad.body.error.code, "INVALID_FILTER");
+  assert.equal(bad.body.error.field, "include_historical");
+});
+
+test("us-st-time-validity：未标注效力状态的条目返回「效力未知」，不默认当作现行有效", () => {
+  const { call } = harness({ legalTextCorpus: timeValidityCorpus() });
+  const all = call("get", "/api/legal-text/search", { query: { q: "合同" } });
+  assert.equal(all.statusCode, 200);
+  assert.equal(all.body.total, 2);
+  assert.ok(!all.body.hits.some((h) => h.stable_id === "statute:demo:1:v1999"), "默认不混入历史版本");
+  const unknownHit = all.body.hits.find((h) => h.stable_id === "statute:unknown:1");
+  assert.ok(unknownHit, "未标注效力的条目不得被丢弃");
+  assert.equal(unknownHit.validity_status, "unknown");
+  assert.equal(unknownHit.validity_label, "效力未知");
+  assert.equal(unknownHit.caliber.validity, "unknown");
+  assert.equal(unknownHit.caliber.validity_label, "效力未知");
+  assert.equal(unknownHit.validity_known, false);
+  assert.equal(unknownHit.is_current, false);
+
+  const current = call("get", "/api/legal-text/search", { query: { q: "合同", preset: "effective-only" } });
+  assert.ok(!current.body.hits.some((h) => h.stable_id === "statute:unknown:1"));
+
+  const vocab = call("get", "/api/legal-text/calibers");
+  assert.equal(vocab.statusCode, 200);
+  assert.ok(vocab.body.validities.some((x) => x.code === "unknown" && x.label === "效力未知"));
+});
+
+test("真实 loopback HTTP：include_historical 与效力未知经真实网络与路由返回", async () => {
+  const { routes } = harness({ legalTextCorpus: timeValidityCorpus() });
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, "http://127.0.0.1");
+    const send = {
+      status(code) { res.statusCode = code; return this; },
+      json(payload) { res.setHeader("content-type", "application/json; charset=utf-8"); res.end(JSON.stringify(payload)); return this; },
+    };
+    const table = req.method === "GET" ? routes.get : routes.post;
+    const pathname = url.pathname;
+    if (table[pathname]) {
+      table[pathname]({ query: Object.fromEntries(url.searchParams.entries()), params: {} }, send);
+      return;
+    }
+    res.statusCode = 404;
+    res.end();
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const { port } = server.address();
+    const origin = `http://127.0.0.1:${port}`;
+    const historyRes = await fetch(
+      `${origin}/api/legal-text/search?q=${encodeURIComponent("合同")}&preset=effective-only&include_historical=true`,
+    );
+    assert.equal(historyRes.status, 200);
+    const history = await historyRes.json();
+    assert.equal(history.include_historical, true);
+    assert.equal(history.total, 2);
+    const old = history.hits.find((h) => h.stable_id === "statute:demo:1:v1999");
+    assert.equal(old.effective_interval.label, "1999-10-01 至 2021-01-01");
+    assert.equal(old.is_historical, true);
+
+    const unknownRes = await fetch(`${origin}/api/legal-text/search?q=${encodeURIComponent("合同")}`);
+    assert.equal(unknownRes.status, 200);
+    const unknownBody = await unknownRes.json();
+    const unknownHit = unknownBody.hits.find((h) => h.stable_id === "statute:unknown:1");
+    assert.equal(unknownHit.validity_status, "unknown");
+    assert.equal(unknownHit.validity_label, "效力未知");
+    assert.equal(unknownHit.is_current, false);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

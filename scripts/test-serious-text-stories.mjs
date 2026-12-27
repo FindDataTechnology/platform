@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadDefaultCorpus, searchLegalText } from "../lib/legal-text-caliber.js";
+import { loadDefaultCorpus, searchLegalText, validateCorpus } from "../lib/legal-text-caliber.js";
 import { exportCitationList, renderCitationList } from "../lib/legal-text-citation-export.js";
 import { renderRevisitList, revisitCitationList } from "../lib/legal-text-citation-validity.js";
 
@@ -260,6 +260,125 @@ const CHECKS = {
     const md = renderRevisitList(revisited);
     if (!md.includes("已撤下") || !md.includes("2026-12-01")) fail("回访清单渲染产物未标注「已撤下」或未保留撤下前采集时点");
     return `源站已撤下条文 ${withdrawnId} 在回访清单内标注「已撤下」，保留撤下前采集时点 2026-12-01，清单 ${revisited.items.length}/${exported.total} 条不丢`;
+  },
+  // ── us-st-time-validity：按时间效力筛选——只取现行有效的条文 ──
+  "us-st-time-validity.acc-st-validity-1": () => {
+    const corpus = validateCorpus({
+      name: "time-validity-sample",
+      as_of: "2026-12-28",
+      documents: [
+        {
+          stable_id: "statute:demo:1:v1999",
+          title: "样例法 第一条",
+          doc_type: "statute",
+          level: "national",
+          validity: "repealed",
+          version_group: "statute:demo:1",
+          version_label: "1999版",
+          effective_from: "1999-10-01",
+          effective_to: "2021-01-01",
+          text: "合同订立应当遵循平等自愿原则。",
+          source: "time-validity.fixture",
+          as_of: "2026-12-28",
+        },
+        {
+          stable_id: "statute:demo:1:v2021",
+          title: "样例法 第一条",
+          doc_type: "statute",
+          level: "national",
+          validity: "effective",
+          version_group: "statute:demo:1",
+          version_label: "2021版",
+          effective_from: "2021-01-01",
+          effective_to: null,
+          text: "合同订立应当遵循公平诚信原则。",
+          source: "time-validity.fixture",
+          as_of: "2026-12-28",
+        },
+      ],
+    });
+    const currentOnly = searchLegalText(corpus, { query: "合同", preset: "effective-only" });
+    if (currentOnly.total !== 1) fail(`仅现行有效应只返回现行版本 1 条，实得 ${currentOnly.total}`);
+    if (currentOnly.hits[0].stable_id !== "statute:demo:1:v2021") fail(`返回的不是现行版本：${currentOnly.hits[0].stable_id}`);
+    const hit = currentOnly.hits[0];
+    if (hit.validity_status !== "effective" || hit.validity_label !== "现行有效") {
+      fail(`结果缺显式效力状态字段：status=${hit.validity_status} label=${hit.validity_label}`);
+    }
+    if (hit.caliber?.validity !== "effective" || hit.caliber?.validity_label !== "现行有效") {
+      fail(`caliber 效力字段不符：${JSON.stringify(hit.caliber)}`);
+    }
+    if (!hit.is_current || hit.is_historical) fail("现行版本未标为 current");
+
+    const withHistory = searchLegalText(corpus, {
+      query: "合同",
+      preset: "effective-only",
+      include_historical: true,
+    });
+    if (withHistory.total !== 2) fail(`include_historical 应取回 2 个版本，实得 ${withHistory.total}`);
+    const oldHit = withHistory.hits.find((x) => x.stable_id === "statute:demo:1:v1999");
+    if (!oldHit) fail("include_historical 未取回历史版本 statute:demo:1:v1999");
+    if (oldHit.is_historical !== true || oldHit.version_status !== "historical") fail("历史版本未标注历史状态");
+    if (oldHit.effective_from !== "1999-10-01" || oldHit.effective_to !== "2021-01-01") {
+      fail(`历史版本生效区间字段不符：${oldHit.effective_from} ~ ${oldHit.effective_to}`);
+    }
+    if (!String(oldHit.effective_interval?.label ?? "").includes("1999-10-01") || !String(oldHit.effective_interval?.label ?? "").includes("2021-01-01")) {
+      fail(`历史版本生效区间未显式标注：${JSON.stringify(oldHit.effective_interval)}`);
+    }
+    const currentInHistory = withHistory.hits.find((x) => x.stable_id === "statute:demo:1:v2021");
+    if (!currentInHistory?.is_current || currentInHistory.version_status !== "current") fail("include_historical 结果里的现行版本状态不符");
+    if (currentInHistory.effective_from !== "2021-01-01" || currentInHistory.effective_to !== null) {
+      fail(`现行版本生效区间字段不符：${currentInHistory.effective_from} ~ ${currentInHistory.effective_to}`);
+    }
+    return `多版本语料仅现行有效检索只回现行版本 ${hit.stable_id}（带 validity_status=effective）；include_historical 取回 ${withHistory.total} 个版本并标注历史版本生效区间 ${oldHit.effective_interval.label}`;
+  },
+  "us-st-time-validity.acc-st-validity-2": () => {
+    const corpus = validateCorpus({
+      name: "unknown-validity-sample",
+      as_of: "2026-12-28",
+      documents: [
+        {
+          stable_id: "statute:unknown:1",
+          title: "未标注效力的法条",
+          doc_type: "statute",
+          level: "national",
+          // 故意不写 validity：语料未标注该条效力状态
+          text: "合同条款存在争议的，按法律规定处理。",
+          source: "time-validity.fixture",
+          as_of: "2026-12-28",
+        },
+        {
+          stable_id: "statute:known:2",
+          title: "现行有效法条",
+          doc_type: "statute",
+          level: "national",
+          validity: "effective",
+          text: "合同当事人应当按照约定履行义务。",
+          source: "time-validity.fixture",
+          as_of: "2026-12-28",
+        },
+      ],
+    });
+    const all = searchLegalText(corpus, { query: "合同" });
+    const unknownHit = all.hits.find((x) => x.stable_id === "statute:unknown:1");
+    if (!unknownHit) fail("未标注效力的条目检索时被静默丢弃");
+    if (unknownHit.validity_status !== "unknown" || unknownHit.validity_label !== "效力未知") {
+      fail(`未标注效力的条目未标为效力未知：${unknownHit.validity_status}/${unknownHit.validity_label}`);
+    }
+    if (unknownHit.caliber?.validity !== "unknown" || unknownHit.caliber?.validity_label !== "效力未知") {
+      fail(`caliber 未把未标注条目标为效力未知：${JSON.stringify(unknownHit.caliber)}`);
+    }
+    if (unknownHit.validity_known !== false || unknownHit.is_current !== false) {
+      fail("未标注效力的条目被默认当作现行有效");
+    }
+    const currentOnly = searchLegalText(corpus, { query: "合同", preset: "effective-only" });
+    if (currentOnly.hits.some((x) => x.stable_id === "statute:unknown:1")) {
+      fail("仅现行有效检索混入了效力未知条目");
+    }
+    if (currentOnly.total !== 1 || currentOnly.hits[0].stable_id !== "statute:known:2") {
+      fail(`仅现行有效应只命中现行有效条目 1 条，实得 ${currentOnly.total}`);
+    }
+    if (!(currentOnly.excluded_by_caliber >= 1)) fail("未记录被仅现行有效口径排除的效力未知条目");
+    return `未标注效力的条目标为「效力未知」（validity=unknown, is_current=false），不被仅现行有效检索${currentOnly.total > 0 ? "混入" : ""}`;
   },
 };
 const check = CHECKS[`${story}.${scenario}`];
