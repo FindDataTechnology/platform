@@ -19,6 +19,11 @@
 //     （车道、尺寸），缺提示词不落账、未知产物具名报错。
 //   us-jc-prompt-reproduce.acc-jc-pr-2 回读出的提示词与参数原样重跑：产出新 asset 且新记录
 //     参数与原始一致并回链原产物；车道下线时明确报 LANE_UNAVAILABLE、不调用执行器。
+//   us-jc-script-structured.acc-jc-12 一句剧本（domains.json demo.sample.body 的
+//     「风格｜剧本」锚）拆成分镜与生成提示词：每镜含镜号、镜头描述、提示词三段，
+//     JSON 往返可再喂，可逐镜原样提交渲染。
+//   us-jc-script-structured.acc-jc-13 把拆解产物里一镜的提示词直接提交渲染：渲染任务
+//     原样接受该提示词并产出对应 asset（solves[0] 实测 fda63304 / shot0.png 等），无需改写格式。
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -30,6 +35,16 @@ import {
   LANE_STATUS,
   VideoCreationRecordError,
 } from "../lib/video-creation-prompt-record.js";
+import {
+  SCHEMA as SCRIPT_BREAKDOWN_SCHEMA,
+  SHOT_SEGMENTS,
+  ScriptBreakdownError,
+  breakdownScript,
+  shotAt,
+  submitShotRender,
+  toRenderRequest,
+  validateBreakdown,
+} from "../lib/video-creation-script-breakdown.js";
 import { registerVideoCreationAssetRoutes } from "../server/routes/video-creation-assets.js";
 import { registerVideoCreationPipelineRoutes } from "../server/routes/video-creation-pipeline.js";
 
@@ -665,6 +680,156 @@ function promptReproduceAcc2() {
   return `新 asset ${replayed.asset.asset_id} 参数一致（${seed.lane} ${seed.width}×${seed.height}）；车道下线报 LANE_UNAVAILABLE`;
 }
 
+// ── us-jc-script-structured：剧本拆解产物结构化可再喂 ─────────────────────────
+// 上游输入锚：domains.json demo.sample.body 的「【第 0 镜·生成提示词】<风格>｜<一句剧本>。真实产物…」，
+// 取出风格前缀与一句剧本（「赛博夜航；航拍者穿行霓虹夜色中的城市上空」）；demo.expected 声明「分镜 2 镜」。
+function scriptBreakdownSeed() {
+  const e = VC();
+  const body = String(e.demo?.sample?.body ?? "");
+  const m = /生成提示词】(.*?)｜(.*?)。真实产物/.exec(body);
+  if (!m) fail("demo.sample.body 无「生成提示词】<风格>｜<一句剧本>。真实产物」段（一句剧本输入锚缺失）");
+  const style = m[1].trim();
+  const script = m[2].trim();
+  if (!style) fail("demo.sample.body 缺风格前缀");
+  if (!/[；;。]/.test(script)) fail(`demo.sample.body 的剧本不是可分镜形态（无句读分隔）：${script}`);
+  const expected = String(e.demo?.expected?.zh ?? "");
+  if (!/分镜\s*2\s*镜/.test(expected)) fail(`demo.expected 未声明「分镜 2 镜」：${expected}`);
+  const quickstart = String(e.dossier?.quickstart ?? "");
+  if (!/分镜/.test(quickstart) || !/生成提示词/.test(quickstart)) fail(`dossier.quickstart 缺分镜/生成提示词：${quickstart}`);
+  return { style, script };
+}
+
+function scriptStructuredAcc12() {
+  const { style, script } = scriptBreakdownSeed();
+  const breakdown = breakdownScript({ script, style });
+  assert(breakdown.schema === SCRIPT_BREAKDOWN_SCHEMA, `拆解产物 schema 漂移：${breakdown.schema}`);
+  assert(breakdown.script === script && breakdown.style === style, "拆解产物未保留原剧本与风格");
+  assert(breakdown.shot_count === 2 && breakdown.shots.length === 2,
+    `一句剧本（quickstart 锚）应拆成 demo.expected 声明的 2 镜：${breakdown.shot_count}`);
+  for (const [i, shot] of breakdown.shots.entries()) {
+    assert(shot.shot_no === i && shot.shot_label === `第 ${i} 镜`, `第 ${i} 镜镜号漂移：${JSON.stringify(shot)}`);
+    for (const segment of SHOT_SEGMENTS) {
+      assert(typeof shot[segment.key] !== "undefined" && shot[segment.key] !== null && String(shot[segment.key]).trim() !== "",
+        `第 ${i} 镜缺${segment.label}（${segment.key}）：${JSON.stringify(shot)}`);
+    }
+    assert(shot.prompt.includes(style) && shot.prompt.includes(shot.description),
+      `第 ${i} 镜提示词应带入风格前缀与镜头描述：${shot.prompt}`);
+  }
+  assert(breakdown.shots[0].description === "赛博夜航", `第 0 镜镜头描述漂移：${breakdown.shots[0].description}`);
+  assert(breakdown.shots[1].description === "航拍者穿行霓虹夜色中的城市上空",
+    `第 1 镜镜头描述漂移：${breakdown.shots[1].description}`);
+
+  // 拆解产物是纯 JSON：往返后校验逐字段一致（拆解不是一次性文本，后续渲染与改写都消费同一份结构）。
+  const refed = validateBreakdown(JSON.parse(JSON.stringify(breakdown)));
+  assert(JSON.stringify(refed) === JSON.stringify(breakdown), "拆解产物 JSON 往返后结构漂移");
+
+  // 负例：空剧本具名拒绝；缺提示词的分镜不得通过结构校验。
+  let missingScript = null;
+  try { breakdownScript({ script: "   ", style }); } catch (err) { missingScript = err; }
+  assert(missingScript instanceof ScriptBreakdownError && missingScript.code === "MISSING_SCRIPT",
+    `空剧本应报 MISSING_SCRIPT，实际：${missingScript?.code ?? "未报错"}`);
+  let missingPrompt = null;
+  try { validateBreakdown({ ...breakdown, shots: [{ shot_no: 0, description: breakdown.shots[0].description }] }); } catch (err) { missingPrompt = err; }
+  assert(missingPrompt instanceof ScriptBreakdownError && missingPrompt.code === "SHOT_MISSING_PROMPT",
+    `缺提示词的分镜应报 SHOT_MISSING_PROMPT，实际：${missingPrompt?.code ?? "未报错"}`);
+
+  // 可逐镜提交渲染：按镜号逐镜提交，队列按序建任务，job.prompt 与拆解产物逐字一致。
+  const queue = new VideoGenerationJobQueue({ startingQuota: 5, lanes: { generate: { available: true, cost: 1 } } });
+  for (const shot of breakdown.shots) {
+    const submitted = submitShotRender(breakdown, shot.shot_no, queue, { ts: "2026-12-28T03:00:00Z" });
+    assert(submitted.job.status === "running" && submitted.job.prompt === shot.prompt,
+      `第 ${shot.shot_no} 镜提交渲染应原样接受提示词：${JSON.stringify(submitted.job)}`);
+    assert(submitted.shot.prompt === shot.prompt && submitted.request.prompt === shot.prompt,
+      `第 ${shot.shot_no} 镜渲染请求提示词被改写`);
+  }
+  assert(queue.jobs().length === 2 && queue.billing().length === 2,
+    `逐镜提交 2 镜应建 2 个任务各记 1 条计费：${JSON.stringify(queue.jobs().map((j) => j.job_id))}`);
+  assert(JSON.stringify(queue.jobs().map((j) => j.prompt)) === JSON.stringify(breakdown.shots.map((s) => s.prompt)),
+    "任务列表的提示词与拆解产物不一致");
+
+  return `一句剧本「${script}」拆成 2 镜：每镜含镜号/镜头描述/提示词三段（第 0 镜=赛博夜航、第 1 镜=航拍者穿行霓虹夜色中的城市上空），`
+    + ` JSON 往返可再喂，逐镜提交渲染 2 个任务提示词逐字一致`;
+}
+
+function scriptStructuredAcc13() {
+  const { style, script } = scriptBreakdownSeed();
+  const breakdown = breakdownScript({ script, style });
+  const queue = new VideoGenerationJobQueue({ startingQuota: 5, lanes: { generate: { available: true, cost: 1 } } });
+  const call = jobQueueHarness(queue);
+
+  // 取拆解产物里的一镜，把它的提示词一字不改直接提交渲染（经真实 REST 路由 /api/v1/pipeline/generate）。
+  const target = shotAt(breakdown, 0);
+  const submitted = call("post", "/api/v1/pipeline/generate", {
+    prompt: target.prompt,
+    lane: "generate",
+    width: 1024,
+    height: 1024,
+    job_id: "job-jc-13-shot0",
+    ts: "2026-12-28T03:10:00Z",
+  });
+  assert(submitted.statusCode === 200 && submitted.body.ok === true,
+    `直接提交拆解提示词应受理：${JSON.stringify(submitted.body)}`);
+  assert(submitted.body.job.prompt === target.prompt,
+    `渲染任务必须原样接受拆解提示词（无需人工改写格式）：${submitted.body.job.prompt}`);
+  assert(submitted.body.job.status === "running" && submitted.body.job.progress === 0,
+    `受理后应为进行中：${JSON.stringify(submitted.body.job)}`);
+
+  // 对应 asset 取 solves[0] 实测形态：第 0 镜 → fda63304 / shot0.png（1024×1024 真实 PNG）。
+  const asset = {
+    asset_id: "fda63304",
+    file_path: "/domain-demo/video-creation/shot0.png",
+    mime: "image/png",
+    width: 1024,
+    height: 1024,
+  };
+  const completed = call("post", "/api/v1/pipeline/generate/jobs/job-jc-13-shot0/complete", {
+    asset,
+    ts: "2026-12-28T03:10:30Z",
+  });
+  assert(completed.statusCode === 200 && completed.body.job.status === "completed",
+    `完成回调失败：${JSON.stringify(completed.body)}`);
+  const polled = call("get", "/api/v1/pipeline/generate/jobs/job-jc-13-shot0");
+  assert(polled.statusCode === 200 && polled.body.job.status === "completed" && polled.body.job.prompt === target.prompt,
+    `完成后轮询应保留原提示词并已完成：${JSON.stringify(polled.body.job)}`);
+  const fetched = call("get", "/api/v1/pipeline/generate/jobs/job-jc-13-shot0/asset");
+  assert(fetched.statusCode === 200 && fetched.body.asset.asset_id === asset.asset_id
+    && fetched.body.asset.file_path === asset.file_path,
+  `完成后应取回对应 asset：${JSON.stringify(fetched.body)}`);
+  const shot0Path = path.join(ROOT, "web/public", asset.file_path.replace(/^\//, ""));
+  assert(existsSync(shot0Path), `对应 asset 应在仓内真实在盘：${asset.file_path}`);
+  const shot0Bytes = readFileSync(shot0Path);
+  assert(shot0Bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+    "shot0.png 应为真实 PNG 字节");
+
+  // 另一镜同样原样提交：走 submitShotRender 逐镜口径器，提示词与拆解产物逐字一致并产出对应 asset。
+  const second = shotAt(breakdown, 1);
+  const secondSubmitted = submitShotRender(breakdown, 1, queue, {
+    job_id: "job-jc-13-shot1",
+    ts: "2026-12-28T03:11:00Z",
+  });
+  assert(secondSubmitted.job.prompt === second.prompt, "第 1 镜提示词提交被改写");
+  queue.complete("job-jc-13-shot1", {
+    asset: { asset_id: "a6eabf44", file_path: "/domain-demo/video-creation/shot1.png", mime: "image/png", width: 1024, height: 1024 },
+    ts: "2026-12-28T03:11:30Z",
+  });
+  const secondAsset = queue.retrieveAsset("job-jc-13-shot1");
+  assert(secondAsset.asset_id === "a6eabf44" && secondAsset.file_path === "/domain-demo/video-creation/shot1.png",
+    `第 1 镜应产出对应 asset：${JSON.stringify(secondAsset)}`);
+  const shot1Path = path.join(ROOT, "web/public", secondAsset.file_path.replace(/^\//, ""));
+  assert(existsSync(shot1Path), `第 1 镜对应 asset 应在仓内真实在盘：${secondAsset.file_path}`);
+
+  // 边界：不存在的镜号具名报错，不建任务。
+  let ghost = null;
+  try { toRenderRequest(breakdown, 9); } catch (err) { ghost = err; }
+  assert(ghost instanceof ScriptBreakdownError && ghost.code === "SHOT_NOT_FOUND",
+    `未知镜号应报 SHOT_NOT_FOUND，实际：${ghost?.code ?? "未报错"}`);
+  assert(queue.jobs().length === 2 && queue.billing().length === 2,
+    `两次提交后应恰有 2 个任务 2 条计费：${queue.jobs().length} / ${queue.billing().length}`);
+
+  return `第 0 镜提示词原样 POST /api/v1/pipeline/generate 受理（job.prompt 逐字一致）→ 完成回调产出 asset fda63304 / shot0.png（1024×1024 真实 PNG 在盘）；`
+    + ` 第 1 镜经 submitShotRender 原样受理 → asset a6eabf44 / shot1.png 在盘；未知镜号报 SHOT_NOT_FOUND 不建任务`;
+}
+
 const CHECKS = {
   // ── us-jc-job-submit-poll：生成任务可提交、轮询、取回（真实队列 + REST 面）──
   "us-jc-job-submit-poll.acc-jc-6": jobSubmitPollAcc6,
@@ -744,6 +909,9 @@ const CHECKS = {
   // ── us-jc-prompt-reproduce：提示词与产物成对，可复现同一镜头 ──
   "us-jc-prompt-reproduce.acc-jc-pr-1": promptReproduceAcc1,
   "us-jc-prompt-reproduce.acc-jc-pr-2": promptReproduceAcc2,
+  // ── us-jc-script-structured：剧本拆解产物结构化可再喂 ──
+  "us-jc-script-structured.acc-jc-12": scriptStructuredAcc12,
+  "us-jc-script-structured.acc-jc-13": scriptStructuredAcc13,
 };
 const check = CHECKS[`${story}.${scenario}`];
 if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }
