@@ -133,7 +133,7 @@ ${reasonLines}
     acceptance:
       - id: operator-evidence
         kind: file-contains
-        target: notes/op-${ts.compact}.md
+        target: openspec/changes/${id}/notes/op-${ts.compact}.md
         expect: "恢复"
     cls: codeable
 `);
