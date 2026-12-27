@@ -56,6 +56,34 @@ const CHECKS = {
     if (!/pricing|计费|不计费/.test(sv)) fail("solves 无 pricing/计费语义（不计费调用需显式声明）");
     return "pricing 语义在 solves（不计费调用的对照面）";
   },
+  "us-wxr-connectors.A1": () => {
+    // 真实 HTTP 连接器 + 真实 mediation/内部路由：改 mcp.json 上游端点后，
+    // 同一调用方契约的下一调仍成功且落到新实例（不是静态锚）。
+    try {
+      execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A1 ", "scripts/test-connector-retarget.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+    } catch (e) {
+      fail(`connector A1 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：mcp.json 连接器上游端点改指第二实例后，同一契约调用仍成功（A1）";
+  },
+  "us-wxr-connectors.A2": () => {
+    // 真实不可达上游：返回明确 connector_unreachable（502）+ 记录日志，
+    // 非静默空结果；并校验网络/5xx 分类与空 result 不冒充成功。
+    try {
+      execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A2", "scripts/test-connector-retarget.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+    } catch (e) {
+      fail(`connector A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：上游不可达返回 502 connector_unreachable 且落日志（A2）";
+  },
 };
 const check = CHECKS[`${story}.${scenario}`];
 if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }
