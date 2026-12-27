@@ -1,0 +1,36 @@
+# 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: career-recruiter-decide-bid-evidence
+    files:
+      - lib/bid-review.js
+      - lib/bid-review.test.mjs
+      - scripts/bid-review.mjs
+      - scripts/test-career-stories.mjs
+      - product-blueprints/career.yaml
+      - openspec/changes/career-recruiter-decide-bid-evidence/acceptance.yaml
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs career-recruiter-decide-bid-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: career-recruiter-decide-bid-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs career-recruiter-decide-bid-evidence
+      - id: probes-green
+        kind: command-succeeds
+        command: node scripts/test-career-stories.mjs --story us-h-recruiter-decide-bid --scenario acc-h-bid-1 && node scripts/test-career-stories.mjs --story us-h-recruiter-decide-bid --scenario acc-h-bid-2
+      - id: unit-green
+        kind: command-succeeds
+        command: node --test lib/bid-review.test.mjs
+    cls: codeable
