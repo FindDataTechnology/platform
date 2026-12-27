@@ -26,7 +26,8 @@
 node scripts/facet-runtime.mjs init \
   --repo /Users/chengsishi/finddata/paas-tide \
   --shared-node-modules /Users/chengsishi/finddata/paas-tide/node_modules \
-  --shared-web-node-modules /Users/chengsishi/finddata/paas-tide/facet/web/node_modules
+  --shared-web-node-modules /Users/chengsishi/.facet/runtime/deps/web/node_modules \
+  --shared-host-web-node-modules /Users/chengsishi/finddata/paas-tide/web/node_modules
 ```
 
 `~/.facet/runtime/config.json` 主要字段：
@@ -42,7 +43,8 @@ node scripts/facet-runtime.mjs init \
   "healthTimeoutSec": 60,
   "healthPollMs": 1000,
   "sharedNodeModules": "/Users/chengsishi/finddata/paas-tide/node_modules",
-  "sharedWebNodeModules": "/Users/chengsishi/finddata/paas-tide/facet/web/node_modules",
+  "sharedWebNodeModules": "/Users/chengsishi/.facet/runtime/deps/web/node_modules",
+  "sharedHostWebNodeModules": "/Users/chengsishi/finddata/paas-tide/web/node_modules",
   "restartLabels": [
     "cloud.finddata.facet-broker",
     "cloud.finddata.facet-capability-tick",

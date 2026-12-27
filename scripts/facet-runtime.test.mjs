@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import {
   atomicSymlink,
+  materializeWebNodeModules,
   parseArgs,
   readActiveRelease,
   readReleaseMeta,
@@ -124,4 +125,20 @@ test("readActiveRelease and resolveWebAsset read release metadata", (t) => {
   assert.equal(active.sha, "abc123");
   assert.equal(active.path, fs.realpathSync(releaseDir));
   assert.equal(active.meta.webAsset, "assets/index-abc.js");
+});
+test("materializeWebNodeModules links shared deps but points @platform/core into the release", (t) => {
+  const root = tempDir(t);
+  const shared = path.join(root, "deps", "web", "node_modules");
+  fs.mkdirSync(path.join(shared, "@platform"), { recursive: true });
+  fs.mkdirSync(path.join(shared, "react"), { recursive: true });
+  fs.symlinkSync("../../../packages/core", path.join(shared, "@platform", "core"), "dir");
+  const release = path.join(root, "release");
+  fs.mkdirSync(path.join(release, "facet", "packages", "core"), { recursive: true });
+  const target = materializeWebNodeModules(release, shared);
+  assert.equal(target, path.join(release, "facet", "web", "node_modules"));
+  assert.equal(
+    fs.realpathSync(path.join(target, "@platform", "core")),
+    fs.realpathSync(path.join(release, "facet", "packages", "core")),
+  );
+  assert.equal(fs.realpathSync(path.join(target, "react")), fs.realpathSync(path.join(shared, "react")));
 });

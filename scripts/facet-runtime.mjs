@@ -36,6 +36,7 @@ export const DEFAULT_CONFIG = {
   healthPollMs: 1000,
   sharedNodeModules: null,
   sharedWebNodeModules: null,
+  sharedHostWebNodeModules: null,
   restartLabels: [
     "cloud.finddata.facet-broker",
     "cloud.finddata.facet-capability-tick",
@@ -59,6 +60,7 @@ const FLAG_KEYS = new Map([
   ["--health-poll-ms", "healthPollMs"],
   ["--shared-node-modules", "sharedNodeModules"],
   ["--shared-web-node-modules", "sharedWebNodeModules"],
+  ["--shared-host-web-node-modules", "sharedHostWebNodeModules"],
   ["--release", "release"],
 ]);
 
@@ -133,6 +135,8 @@ export function loadConfig({ runtimeDir, flags = {} } = {}) {
     config.sharedNodeModules || (config.repo ? path.join(config.repo, "node_modules") : null);
   config.sharedWebNodeModules =
     config.sharedWebNodeModules || (config.repo ? path.join(config.repo, "facet", "web", "node_modules") : null);
+  config.sharedHostWebNodeModules =
+    config.sharedHostWebNodeModules || (config.repo ? path.join(config.repo, "web", "node_modules") : null);
   return config;
 }
 
@@ -315,6 +319,47 @@ function ensureSymlink(linkPath, target, label) {
   fs.symlinkSync(target, linkPath, "dir");
 }
 
+// facet/web/node_modules contains relative workspace links (e.g.
+// @platform/core -> ../../../packages/core) that must resolve inside the
+// *release* checkout, not inside a shared dependency directory. Materialize a
+// tiny per-release node_modules directory whose entries link to shared deps,
+// except @platform/core which points at this release's facet/packages/core.
+export function materializeWebNodeModules(releaseDir, sharedWebNodeModules) {
+  const target = path.join(releaseDir, "facet", "web", "node_modules");
+  if (!sharedWebNodeModules || !fs.existsSync(sharedWebNodeModules)) {
+    throw new Error(`shared web node_modules not found: ${sharedWebNodeModules || "(not configured)"}`);
+  }
+  try {
+    fs.rmSync(target, { recursive: true, force: true });
+  } catch {
+    // absent
+  }
+  fs.mkdirSync(target, { recursive: true });
+  for (const entry of fs.readdirSync(sharedWebNodeModules, { withFileTypes: true })) {
+    const src = path.join(sharedWebNodeModules, entry.name);
+    const dest = path.join(target, entry.name);
+    if (entry.name === "@platform") {
+      fs.mkdirSync(dest, { recursive: true });
+      let scoped = [];
+      try {
+        scoped = fs.readdirSync(src, { withFileTypes: true });
+      } catch {
+        scoped = [];
+      }
+      for (const sub of scoped) {
+        if (sub.name === "core") {
+          fs.symlinkSync("../../../packages/core", path.join(dest, "core"), "dir");
+        } else {
+          fs.symlinkSync(path.join(src, sub.name), path.join(dest, sub.name), "dir");
+        }
+      }
+      continue;
+    }
+    fs.symlinkSync(src, dest, entry.isDirectory() ? "dir" : "file");
+  }
+  return target;
+}
+
 export function isReadyRelease(releaseDir, sha) {
   const meta = readReleaseMeta(releaseDir);
   return (
@@ -343,10 +388,11 @@ export function buildRelease({ runtimeDir, repo, sha, config, log }) {
       "shared root node_modules",
     );
     ensureSymlink(
-      path.join(releaseDir, "facet", "web", "node_modules"),
-      config.sharedWebNodeModules,
-      "shared web node_modules",
+      path.join(releaseDir, "web", "node_modules"),
+      config.sharedHostWebNodeModules,
+      "shared host web node_modules",
     );
+    materializeWebNodeModules(releaseDir, config.sharedWebNodeModules);
 
     const buildLog = path.join(runtimeDir, "logs", `build-${shortSha(sha)}.log`);
     fs.mkdirSync(path.dirname(buildLog), { recursive: true });
@@ -388,6 +434,7 @@ export function buildRelease({ runtimeDir, repo, sha, config, log }) {
       sourceRepo: repo,
       sharedNodeModules: config.sharedNodeModules,
       sharedWebNodeModules: config.sharedWebNodeModules,
+      sharedHostWebNodeModules: config.sharedHostWebNodeModules,
     };
     atomicWriteJson(path.join(releaseDir, RELEASE_META_FILE), meta);
     log(`release ${shortSha(sha)} built (webAsset=${webAsset})`);
@@ -768,6 +815,7 @@ export function cmdInit({ runtimeDir, config }) {
     "healthPollMs",
     "sharedNodeModules",
     "sharedWebNodeModules",
+    "sharedHostWebNodeModules",
   ]) {
     if (config[key] !== undefined && config[key] !== null) next[key] = config[key];
   }
@@ -792,7 +840,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
         "  sync [--force] [--no-restart]",
         "  activate <sha> [--no-restart]",
         "  gc",
-        "  init [--repo <checkout>] [--shared-node-modules <dir>] [--shared-web-node-modules <dir>]",
+        "  init [--repo <checkout>] [--shared-node-modules <dir>] [--shared-web-node-modules <dir>] [--shared-host-web-node-modules <dir>]",
       ].join("\n"),
     );
     return 0;
