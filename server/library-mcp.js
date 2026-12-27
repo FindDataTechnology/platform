@@ -30,6 +30,7 @@ import {
   resolveBoundary,
 } from "./library-boundary.js";
 import { storeDir } from "../paths.js";
+import { evaluateMemberKnowledgeAccess, parseMemberKnowledgeEnv } from "../lib/team-knowledge.js";
 import {
   OriginalNotRetainedError,
   resolveWorkspaceDir,
@@ -242,6 +243,12 @@ const GROUPS = process.env.LIBRARY_GROUPS === undefined
   ? undefined
   : String(process.env.LIBRARY_GROUPS).split(",").map((s) => s.trim()).filter(Boolean);
 
+// 逐岗知库权限（team-builder us-tb-member-knowledge-role A1）：成员私有 patch
+// 写入 LIBRARY_AUDIENCE / LIBRARY_KNOWLEDGE_PERMISSIONS。两者都缺席 = 岗位未
+// 声明（旧行为不变）；出现但残缺 = fail-closed（全拒）。声明存在时，read /
+// write / review 都必须在「本岗 audience + 本岗 permissions」之内。
+const MEMBER_KNOWLEDGE = parseMemberKnowledgeEnv(process.env);
+
 function currentBoundary() {
   const sharedCollections = db.listCollections({ projectId: null }).map((c) => c.id);
   const collectionsInProject = PROJECT_ID ? db.listCollections({ projectId: PROJECT_ID }).map((c) => c.id) : [];
@@ -279,6 +286,25 @@ function conceptAudienceAllows(hit) {
   return Boolean(concept) && knowledge.audienceAllows(knowledge.audienceOf(concept.frontmatter), GROUPS);
 }
 
+// 岗位知库声明裁决（us-tb-member-knowledge-role）：无声明返回 allowed（旧行为），
+// 有声明时按 concept 的 audience 与动作裁决（fail-closed）。
+function memberKnowledgeGate(action, concept) {
+  if (!MEMBER_KNOWLEDGE) return { allowed: true, reason: "undeclared" };
+  const fm = concept?.frontmatter ?? (concept?.id ? knowledge.getConcept(concept.id)?.frontmatter : undefined) ?? {};
+  return evaluateMemberKnowledgeAccess(MEMBER_KNOWLEDGE, {
+    audience: knowledge.audienceOf(fm),
+    action,
+  });
+}
+
+function memberKnowledgeDeniedMessage(action, gate) {
+  const declared = MEMBER_KNOWLEDGE?.permissions?.length ? MEMBER_KNOWLEDGE.permissions.join("/") : "none";
+  if (gate.reason === "audience_out_of_scope" || gate.reason === "unknown_knowledge_audience" || gate.reason === "no_member_knowledge_declaration") {
+    return `knowledge ${action} denied: concept audience is outside this member's declared audience '${MEMBER_KNOWLEDGE?.audience ?? ""}'`;
+  }
+  return `knowledge ${action} denied: this member's audience '${MEMBER_KNOWLEDGE?.audience ?? ""}' has no '${action}' permission (declared: ${declared})`;
+}
+
 const AGENT_ACTOR = (process.env.LIBRARY_AGENT_ACTOR || "agent:library-mcp/1.0").trim();
 const HUMAN_ACTOR = (process.env.LIBRARY_HUMAN_ACTOR || "").trim();
 
@@ -293,6 +319,11 @@ function toolReadPage({ id } = {}) {
   if (!conceptId) return errOut("id is required");
   const concept = knowledge.getConcept(conceptId);
   if (!concept || !conceptInBoundary(concept)) {
+    return errOut(`concept ${JSON.stringify(conceptId)} does not exist`);
+  }
+  // 岗位知库声明（us-tb-member-knowledge-role A1）：audience 不可见或没有
+  // read 权限时按「不存在」拒绝（不泄露别的 audience 里有这篇）。
+  if (!memberKnowledgeGate("read", concept).allowed) {
     return errOut(`concept ${JSON.stringify(conceptId)} does not exist`);
   }
   const backlinks = (concept.backlinks || []).map((b) => `${b.title || b.fromId} (${b.fromId})`);
@@ -320,6 +351,25 @@ function toolWritePage(args = {}) {
   if (id && existing && !conceptInBoundary(existing)) {
     return errOut(`concept ${JSON.stringify(id)} does not exist`);
   }
+  // 岗位知库声明（us-tb-member-knowledge-role A1）：写既有页要先过该页 audience
+  // 的 write 裁决；audience 不匹配按不存在拒绝，权限不足点名缺哪个动作。
+  if (existing) {
+    const gate = memberKnowledgeGate("write", existing);
+    if (!gate.allowed) {
+      return errOut(
+        gate.reason === "audience_out_of_scope" || gate.reason === "unknown_knowledge_audience" || gate.reason === "no_member_knowledge_declaration"
+          ? `concept ${JSON.stringify(id)} does not exist`
+          : memberKnowledgeDeniedMessage("write", gate),
+      );
+    }
+  } else if (MEMBER_KNOWLEDGE) {
+    // 新页将落在本岗声明的 audience 上：先判岗位是否拥有该 audience 的 write。
+    const gate = evaluateMemberKnowledgeAccess(MEMBER_KNOWLEDGE, {
+      audience: MEMBER_KNOWLEDGE.audience,
+      action: "write",
+    });
+    if (!gate.allowed) return errOut(memberKnowledgeDeniedMessage("write", gate));
+  }
   const at = new Date().toISOString();
   const body = typeof args.body === "string" ? args.body : existing?.body ?? "";
   if (!existing) {
@@ -337,9 +387,16 @@ function toolWritePage(args = {}) {
       space: args.space,
     });
     // createConcept's `space` only shapes the id; the boundary reads
-    // frontmatter.project, so stamp it here or the new page would be shared.
-    const written = PROJECT_ID && created.frontmatter?.project !== PROJECT_ID
-      ? knowledge.updateConceptFrontmatter(created.id, { project: PROJECT_ID })
+    // frontmatter.project, and the member's declared audience must ride the
+    // page too or the member would not even read its own new page.
+    const stamp = {
+      ...(PROJECT_ID && created.frontmatter?.project !== PROJECT_ID ? { project: PROJECT_ID } : {}),
+      ...(MEMBER_KNOWLEDGE?.audience && created.frontmatter?.audience !== MEMBER_KNOWLEDGE.audience
+        ? { audience: MEMBER_KNOWLEDGE.audience }
+        : {}),
+    };
+    const written = Object.keys(stamp).length
+      ? knowledge.updateConceptFrontmatter(created.id, stamp)
       : created;
     return textOut(`Wrote ${written.id} (status=${written.status}, trust=${written.trust}).`);
   }
@@ -365,6 +422,14 @@ function toolVerifyPage({ id } = {}) {
   if (!existing || !conceptInBoundary(existing)) {
     return errOut(`concept ${JSON.stringify(conceptId)} does not exist`);
   }
+  const reviewGate = memberKnowledgeGate("review", existing);
+  if (!reviewGate.allowed) {
+    return errOut(
+      reviewGate.reason === "audience_out_of_scope" || reviewGate.reason === "unknown_knowledge_audience" || reviewGate.reason === "no_member_knowledge_declaration"
+        ? `concept ${JSON.stringify(conceptId)} does not exist`
+        : memberKnowledgeDeniedMessage("review", reviewGate),
+    );
+  }
   const verified = knowledge.verifyConcept(conceptId, HUMAN_ACTOR);
   return textOut(`Verified ${verified.id} as ${HUMAN_ACTOR} (trust=${verified.trust}).`);
 }
@@ -376,6 +441,14 @@ function toolLinkPages({ from, to, remove } = {}) {
   const source = knowledge.getConcept(fromId);
   if (!source || !conceptInBoundary(source)) {
     return errOut(`concept ${JSON.stringify(fromId)} does not exist`);
+  }
+  const linkGate = memberKnowledgeGate("write", source);
+  if (!linkGate.allowed) {
+    return errOut(
+      linkGate.reason === "audience_out_of_scope" || linkGate.reason === "unknown_knowledge_audience" || linkGate.reason === "no_member_knowledge_declaration"
+        ? `concept ${JSON.stringify(fromId)} does not exist`
+        : memberKnowledgeDeniedMessage("write", linkGate),
+    );
   }
   knowledge.addLink(fromId, toId, { remove: Boolean(remove) });
   return textOut(
@@ -396,10 +469,11 @@ function toolSearchFeed({ query, feedId, limit } = {}) {
     if (result.rejected && result.rejected.length) {
       return errOut(`Query exceeds feed slice: ${result.rejected.join(", ")}`);
     }
+    const visibleResults = result.results.filter((h) => memberKnowledgeGate("read", { id: h.id }).allowed);
     const lines = [
       `Feed: ${result.feed?.id} (slice: ${result.feed?.sliceHash})`,
-      `Hits (${result.results.length}):`,
-      ...result.results.map((h) => conceptLine(h)),
+      `Hits (${visibleResults.length}):`,
+      ...visibleResults.map((h) => conceptLine(h)),
     ];
     return textOut(lines.join("\n"));
   } catch (err) {
@@ -421,6 +495,9 @@ function toolReadFeedPage({ id, feedId } = {}) {
     const result = knowledge.getConceptWithFeed(conceptId, { feedId: fid });
     if (!result?.concept) return errOut(`concept ${JSON.stringify(conceptId)} does not exist`);
     const concept = result.concept;
+    if (!memberKnowledgeGate("read", concept).allowed) {
+      return errOut(`concept ${JSON.stringify(conceptId)} does not exist`);
+    }
     const backlinks = (concept.backlinks || []).map((b) => `${b.title || b.fromId} (${b.fromId})`);
     const lines = [
       `Feed: ${result.feed?.id} (slice: ${result.feed?.sliceHash})${result.replaced ? " [replaced deprecated]" : ""}`,
@@ -521,7 +598,13 @@ async function toolSearchLibrary({ query, collection, doc, limit } = {}) {
   // Both the project boundary and the audience ACL must pass.
   const conceptHits = scoped
     ? []
-    : lexical.filter((h) => h.kind === "concept" && conceptInBoundary(h) && conceptAudienceAllows(h));
+    : lexical.filter(
+        (h) =>
+          h.kind === "concept" &&
+          conceptInBoundary(h) &&
+          conceptAudienceAllows(h) &&
+          memberKnowledgeGate("read", { id: h.id }).allowed,
+      );
   db.recordKnowledgeSearch({ query: String(query ?? ""), conceptHits: conceptHits.length });
   const docLexical = lexical.filter((h) => h.kind !== "concept");
   // Semantic rung: opt-in, and it can only ever ADD candidates or be absent —

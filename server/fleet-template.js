@@ -18,6 +18,11 @@ import { unknownPromptPlaceholders } from "./prompt-placeholders.js";
 import { validateOrgans } from "../lib/agent-role.js";
 import { validateBench } from "../lib/pack-bench.js";
 import { normalizePermissionLayer, TEAM_RBAC_PENDING } from "../lib/team-rbac.js";
+import {
+  normalizeTeamKnowledgeGrants,
+  normalizeMemberKnowledge,
+  checkMemberKnowledgeAgainstGrants,
+} from "../lib/team-knowledge.js";
 
 // Minimal cron check (the engine's own parser, applied standalone): this
 // module is also imported by the GATEWAY process (pack pre-validation), so it
@@ -198,6 +203,10 @@ const MEMBER_KNOWN_FIELDS = new Set([
   // 项清单，建队实化时与用户偏好/团队授权/pack allowTools 取交集；未知项
   // fail-closed 并指明「待 agent-rbac 裁决」。
   "rbac",
+  // 逐岗知库权限（team-builder us-tb-member-knowledge-role）：岗位可见的知库
+  // audience + read/write/review 权限声明；建队实化落 fleet_members.knowledge，
+  // 运行期由成员私有 library MCP 强制执行。越出团队授权 fail-closed。
+  "knowledge",
   ...MEMBER_RUNTIME_FIELDS,
 ]);
 
@@ -481,8 +490,18 @@ export function parseFleetTemplate(manifest) {
     return { ok: false, error: `fleet.members is capped at ${TEMPLATE_MEMBER_LIMIT}` };
   }
 
+  // 团队级知库授权（us-tb-member-knowledge-role A2）：`fleet.knowledge.grants`
+  // 声明本团队授权的 audience 与动作；岗位声明超出它就被拒收并逐条点名。
+  let teamKnowledgeGrants = null;
+  if (section.knowledge !== undefined && section.knowledge !== null) {
+    const checked = normalizeTeamKnowledgeGrants(section.knowledge, "fleet.knowledge");
+    if (!checked.ok) return { ok: false, error: checked.error, code: "fleet_knowledge_invalid" };
+    teamKnowledgeGrants = checked.grants;
+  }
+
   const seenRefs = new Set();
   const pending = [];
+  const memberKnowledgeByRef = new Map();
   for (const m of members) {
     if (!m || typeof m !== "object") return { ok: false, error: "each member must be an object" };
     const ref = m.ref;
@@ -518,6 +537,24 @@ export function parseFleetTemplate(manifest) {
     if (m.rbac !== undefined) {
       const checked = normalizePermissionLayer(m.rbac, `member '${ref}' rbac`);
       if (!checked.ok) return { ok: false, error: checked.error, code: "team_rbac_unknown_permission" };
+    }
+    // 逐岗知库权限（us-tb-member-knowledge-role）：先过形状闸，再对团队授权
+    // 做子集判定；超出的 audience / permission 逐条点名（不静默截断）。
+    if (m.knowledge !== undefined) {
+      const checked = normalizeMemberKnowledge(m.knowledge, `member '${ref}' knowledge`);
+      if (!checked.ok) return { ok: false, error: checked.error, code: "fleet_member_knowledge_invalid" };
+      if (checked.knowledge) {
+        const exceeds = checkMemberKnowledgeAgainstGrants(checked.knowledge, teamKnowledgeGrants, { memberRef: ref });
+        if (!exceeds.ok) {
+          return {
+            ok: false,
+            error: exceeds.error,
+            code: "team_knowledge_exceeds_team_grant",
+            exceeding: exceeds.exceeding,
+          };
+        }
+        memberKnowledgeByRef.set(ref, checked.knowledge);
+      }
     }
     // 交叉闸（fleet-run-concurrency 2.2）：判**生效值**，不判声明值。岗位可以不写
     // workbench，只要模板舰队层写了 `constraints.workbench: "auto"`，`concurrency>1`
@@ -850,6 +887,8 @@ export function parseFleetTemplate(manifest) {
         memory: m.memory ?? null,
         // 逐岗 RBAC 声明：只在模板真的声明时出现在输出里（旧模板形状不变）。
         ...(m.rbac !== undefined ? { rbac: m.rbac } : {}),
+        // 逐岗知库权限：只在模板真的声明时出现在输出里（旧模板形状不变）。
+        ...(memberKnowledgeByRef.has(m.ref) ? { knowledge: memberKnowledgeByRef.get(m.ref) } : {}),
         // Execution harness (carry-member-harness-in-templates): conditional so
         // absent = byte-identical to pre-change parse output.
         ...(m.harness ? { harness: m.harness } : {}),
@@ -864,6 +903,7 @@ export function parseFleetTemplate(manifest) {
       ...(section.orchestration !== undefined ? { orchestration: section.orchestration } : {}),
       ...(workspace ? { workspace } : {}),
       ...(teamRbac ? { rbac: teamRbac } : {}),
+      ...(teamKnowledgeGrants ? { knowledge: { grants: teamKnowledgeGrants } } : {}),
     },
   };
 }
@@ -901,6 +941,9 @@ export function exportFleetToTemplate(fleet, members, { plugins = [] } = {}) {
         // harness (carry-member-harness-in-templates): conditional so absent =
         // byte-identical to pre-change export.
         ...(m.harness ? { harness: m.harness } : {}),
+        // 逐岗知库权限（us-tb-member-knowledge-role）：conditional so absent =
+        // byte-identical to pre-change export; present → round-trips verbatim.
+        ...(m.knowledge ? { knowledge: m.knowledge } : {}),
       })),
       requires: [],
       // Declaration travels with the template (4.1). Absent ⇒ byte-identical to
@@ -911,6 +954,11 @@ export function exportFleetToTemplate(fleet, members, { plugins = [] } = {}) {
       ...(fleet.orchestration ? { orchestration: fleet.orchestration } : {}),
       // Fleet-level shared disk round-trips (land-fleet-workspace-on-run-domain).
       ...(fleet.workspace ? { workspace: fleet.workspace } : {}),
+      // 团队级知库授权（us-tb-member-knowledge-role）：随舰队行 round-trip，
+      // 保证导出的模板能重新通过「岗位声明不得超出团队授权」的校验。
+      ...(Array.isArray(fleet.knowledgeGrants) && fleet.knowledgeGrants.length
+        ? { knowledge: { grants: fleet.knowledgeGrants } }
+        : {}),
     },
   };
 }
