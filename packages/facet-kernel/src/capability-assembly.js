@@ -426,6 +426,49 @@ function catalogDigestOf(atoms) {
   return sha256(lines.join("\n"));
 }
 
+export const REGISTRY_VERSION_SCHEMA = "registry-version/1";
+
+function sortedStrings(raw) {
+  return [...new Set((Array.isArray(raw) ? raw : []).map(String))].sort();
+}
+
+/**
+ * Full-field capability registry version (registry-version/1).
+ * catalogDigest only hashes `id@cost` so snapshot selection stays stable when a
+ * trigger or summary is edited; this digest is the opposite contract — it
+ * changes whenever ANY declared field of ANY atom changes (summary, triggers,
+ * provides, requires, roles, permissions, verifiers, origin, cost), so a
+ * decision dataset or trained adapter can be bound to the exact ability
+ * registry it was built from. Pure: no IO, deterministic ordering.
+ */
+export function registryDigestOf(atoms) {
+  const list = (Array.isArray(atoms) ? atoms : []).map((raw) => {
+    const a = raw && typeof raw === "object" ? raw : {};
+    return {
+      id: String(a.id ?? ""),
+      pack: a.pack ?? null,
+      localId: a.localId ?? null,
+      kind: a.kind ?? null,
+      ref: a.ref ?? null,
+      summary: a.summary ?? null,
+      provides: sortedStrings(a.provides),
+      triggers: sortedStrings(a.triggers),
+      requires: sortedStrings(a.requires),
+      roles: sortedStrings(a.roles),
+      permissions: sortedStrings(a.permissions),
+      verifiers: sortedStrings(a.verifiers),
+      cost: atomCost(a),
+      origin: a.origin ?? null,
+    };
+  });
+  list.sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+  return {
+    schema: REGISTRY_VERSION_SCHEMA,
+    digest: sha256(canonicalJson({ schema: REGISTRY_VERSION_SCHEMA, atoms: list })),
+    atomCount: list.length,
+  };
+}
+
 /**
  * Verify a capability-set snapshot carried on a work card / stored in a record:
  * shape + digest integrity. Never trusts the stored digest blindly.

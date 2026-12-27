@@ -30,8 +30,13 @@ import express from "express";
 import { catalogFromPacksDir } from "../lib/capability-catalog.js";
 import { applyActiveCalibrationsToCard } from "../lib/capability-calibration.js";
 import { defaultProfilesDir, loadCapabilityProfilesDir } from "../lib/capability-profiles.js";
-import { resolveCapabilitySet } from "../packages/facet-kernel/src/capability-assembly.js";
-import { resolveCapabilityProfile } from "../packages/facet-kernel/src/capability-profile.js";
+import {
+  resolveAssembly,
+  resolveProfileAssembly,
+  recordRuleDecisionForTask,
+  summarizeAdmDecision,
+  archiveCatalogSnapshot,
+} from "../lib/capability-assembly-service.js";
 import { createWorkEngine } from "../packages/facet-kernel/src/work.js";
 import { createWorkStore } from "../packages/facet-kernel/src/work-store.js";
 
@@ -81,24 +86,26 @@ export function assembleCapabilitiesForMobileWork({ goal, role = null, profile =
       if (hit.profile.roles.length === 1) roleId = hit.profile.roles[0].id;
       else throw assemblyError("PROFILE_ROLE_REQUIRED", `profile '${hit.profile.id}' declares ${hit.profile.roles.length} roles — pass role`, { profile: hit.profile.id, roles: hit.profile.roles.map((r) => r.id) });
     }
-    const resolved = resolveCapabilityProfile({ profile: hit.profile, catalog: atoms, grants: {}, onlyRole: roleId });
+    const resolved = resolveProfileAssembly({ profile: hit.profile, catalog: atoms, grants: {}, onlyRole: roleId });
     const entry = resolved.roles[0];
     return {
       capabilitySet: entry.snapshot,
+      registry: resolved.registry,
+      catalogAtoms: atoms,
       packsDir: dir,
       packs: packCount,
       skipped,
       profile: { id: hit.profile.id, role: roleId, requestedPermissions: entry.requestedPermissions },
     };
   }
-  const snapshot = resolveCapabilitySet({
+  const { capabilitySet, registry } = resolveAssembly({
     goal: cleanGoal,
     role: role ? String(role).trim() : null,
     catalog: atoms,
     permissions: [],
     budget: {},
   });
-  return { capabilitySet: snapshot, packsDir: dir, packs: packCount, skipped };
+  return { capabilitySet, registry, catalogAtoms: atoms, packsDir: dir, packs: packCount, skipped };
 }
 
 /** Compact view of a capability snapshot for task lists/details (never the full deferred list). */
@@ -305,7 +312,7 @@ export function registerMobileWorkRoutes(app, { resolveUser, openWork = null, en
       }
     }
     try {
-      const body = await withWork(({ engine, space, root = null, revisionsFile = null, packsDir = null, profilesDir = null, env: workEnv = null }) => {
+      const body = await withWork(({ engine, store, space, root = null, revisionsFile = null, packsDir = null, profilesDir = null, env: workEnv = null }) => {
         const now = Date.now();
         const nodes = engine.nodes({ now });
         const hosting = nodes.filter((n) => Array.isArray(n.projects) && n.projects.includes(project));
@@ -377,6 +384,22 @@ export function registerMobileWorkRoutes(app, { resolveUser, openWork = null, en
           env: effEnv,
         });
         const task = engine.declare(calibrated.card, { now });
+        let admDecision = null;
+        try {
+          archiveCatalogSnapshot({ store, atoms: assembled.catalogAtoms, now });
+          const recorded = recordRuleDecisionForTask({
+            store,
+            taskId: task.id,
+            snapshot: assembled.capabilitySet,
+            registry: assembled.registry,
+            env: effEnv,
+            now,
+            domain: "coding",
+          });
+          admDecision = summarizeAdmDecision(recorded);
+        } catch (err) {
+          admDecision = { error: String(err?.message ?? err) };
+        }
         return {
           ok: true,
           v: 1,
@@ -385,7 +408,11 @@ export function registerMobileWorkRoutes(app, { resolveUser, openWork = null, en
           node: chosen.nodeId,
           harness,
           task: viewTask(task),
-          capabilitySet: summarizeCapabilitySet(assembled.capabilitySet),
+          capabilitySet: {
+            ...summarizeCapabilitySet(assembled.capabilitySet),
+            ...(assembled.registry ? { registryDigest: assembled.registry.digest } : {}),
+          },
+          ...(admDecision ? { admDecision } : {}),
           ...(assembled.profile ? { profile: assembled.profile } : {}),
           ...(calibrated.applied.length ? { verificationCalibrations: calibrated.applied } : {}),
           space: space ?? engine.space,

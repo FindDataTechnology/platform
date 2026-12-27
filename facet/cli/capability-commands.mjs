@@ -72,8 +72,7 @@ import {
   resolveRevisionsFile,
   summarizeRevision,
 } from "../../lib/capability-revisions.js";
-import { resolveCapabilitySet } from "../../packages/facet-kernel/src/capability-assembly.js";
-import { resolveCapabilityProfile } from "../../packages/facet-kernel/src/capability-profile.js";
+import { resolveAssembly, resolveProfileAssembly } from "../../lib/capability-assembly-service.js";
 
 export const CAPABILITY_USAGE = [
   "usage: facet capability <catalog|resolve|profile|attribute|propose|revisions|approve|reject|apply|autoapply|tick|reconcile> [options]",
@@ -316,7 +315,7 @@ function cmdResolve({ flags, positional, deps }) {
   const maxTokens = positiveIntFlag(flags, "max-tokens");
   if (maxTokens !== undefined) budget.maxTokens = maxTokens;
   const maxOptional = positiveIntFlag(flags, "max-optional");
-  const capabilitySet = resolveCapabilitySet({
+  const { capabilitySet, registry } = resolveAssembly({
     goal,
     role,
     catalog: atoms,
@@ -332,6 +331,7 @@ function cmdResolve({ flags, positional, deps }) {
       packs: packCount,
       skipped,
       capabilitySet,
+      registry,
       ...(permissionDecisions ? { permissionDecisions } : {}),
     }),
   );
@@ -471,11 +471,11 @@ function cmdProfile({ flags, positional, deps }) {
       throw usageError(`--role '${onlyRole}' is not declared in profile '${profile.id}' (roles: ${profile.roles.map((r) => r.id).join(", ")})`);
     }
     const { grants, decisionsByRole, rbac } = profileGrantsFromFlags({ flags, profile, onlyRole });
-    const resolved = resolveCapabilityProfile({ profile, catalog: atoms, grants, onlyRole });
+    const { registry, ...resolved } = resolveProfileAssembly({ profile, catalog: atoms, grants, onlyRole });
     if (rbac) {
       for (const roleEntry of resolved.roles) roleEntry.permissionDecisions = decisionsByRole[roleEntry.roleId] ?? [];
     }
-    logOf(deps)(JSON.stringify({ ok: true, profilePath: file, packsDir, packs: packCount, skipped, resolved }));
+    logOf(deps)(JSON.stringify({ ok: true, profilePath: file, packsDir, packs: packCount, skipped, registry, resolved }));
     return 0;
   }
   throw usageError(`unknown profile action '${action}' (expected list|resolve)`);

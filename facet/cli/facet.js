@@ -9577,6 +9577,14 @@ if (isMain) {
       const code = await capabilityMain(rawArgs.slice(1));
       await exitAfterFlush(code);
     }
+    // `facet adm <dataset build|mode>` — ADM (Ability Decision Model) 命令面：
+    // 从 work 台账的 adm-decision/1 记录构建带质检门的 adm-dataset/1 数据集，
+    // 并查看 FACET_ADM 模式。早期拦截，不进 parseArgs。
+    if (rawArgs[0] === "adm") {
+      const { admMain } = await import("./adm-commands.mjs");
+      const code = await admMain(rawArgs.slice(1));
+      await exitAfterFlush(code);
+    }
     // `facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume>`
     // — FACET 目标驱动自迭代控制面（goal-loop/1）。早期拦截，不进 parseArgs。
     if (rawArgs[0] === "goal") {

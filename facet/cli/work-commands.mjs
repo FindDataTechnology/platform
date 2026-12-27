@@ -22,8 +22,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { catalogFromPacksDir } from "../../lib/capability-catalog.js";
 import { applyActiveCalibrationsToCard } from "../../lib/capability-calibration.js";
-import { resolveCapabilitySet } from "../../packages/facet-kernel/src/capability-assembly.js";
-import { resolveCapabilityProfile } from "../../packages/facet-kernel/src/capability-profile.js";
+import {
+  resolveAssembly,
+  resolveProfileAssembly,
+  recordRuleDecisionForTask,
+  summarizeAdmDecision,
+  archiveCatalogSnapshot,
+} from "../../lib/capability-assembly-service.js";
 import { createWorkEngine, createSessionHarnessExecutor, createToolExecutor, workError } from "../../packages/facet-kernel/src/work.js";
 import { createWorkStore } from "../../packages/facet-kernel/src/work-store.js";
 import { createStewardDutyExecutor, STEWARD_DUTY_CAPABILITY } from "./work-duty-executor.mjs";
@@ -366,6 +371,30 @@ async function cmdDeclare({ flags, deps = {} }) {
     });
     card = calibrated.card;
     const task = ctx.engine.declare(card, { now });
+    // ADM decision record: every rule-assembled card leaves one adm-decision/1
+    // row (idempotent by taskId+snapshot+registry). Recording is best-effort:
+    // a failed write is surfaced as admDecision.error and never rolls back the
+    // declared task.
+    let admDecision = null;
+    if (assembled?.capabilitySet && assembled?.registry) {
+      try {
+        if (Array.isArray(assembled.atoms)) {
+          archiveCatalogSnapshot({ store: ctx.store, atoms: assembled.atoms, now });
+        }
+        const recorded = recordRuleDecisionForTask({
+          store: ctx.store,
+          taskId: task.id,
+          snapshot: assembled.capabilitySet,
+          registry: assembled.registry,
+          env: deps.env ?? process.env,
+          now,
+          domain: "coding",
+        });
+        admDecision = summarizeAdmDecision(recorded);
+      } catch (err) {
+        admDecision = { error: String(err?.message ?? err) };
+      }
+    }
     emit(deps, {
       ok: true,
       root: ctx.root,
@@ -379,11 +408,13 @@ async function cmdDeclare({ flags, deps = {} }) {
               goal: assembled.capabilitySet.goal,
               packsDir: assembled.packsDir,
               packs: assembled.packs,
+              ...(assembled.registry ? { registryDigest: assembled.registry.digest } : {}),
             },
             ...(assembled.profile ? { profile: assembled.profile } : {}),
             ...(assembled.permissionDecisions ? { permissionDecisions: assembled.permissionDecisions } : {}),
           }
         : {}),
+      ...(admDecision ? { admDecision } : {}),
       ...(calibrated.applied.length ? { verificationCalibrations: calibrated.applied } : {}),
     });
     return 0;
@@ -463,7 +494,7 @@ function assembleCapabilityFromFlags(flags, deps = {}) {
   const maxTokens = autoIntFlag(flags, "max-tokens");
   if (maxTokens !== undefined) budget.maxTokens = maxTokens;
   const maxOptional = autoIntFlag(flags, "max-optional");
-  const capabilitySet = resolveCapabilitySet({
+  const { capabilitySet, registry } = resolveAssembly({
     goal,
     role: typeof flags.role === "string" && flags.role.trim() ? flags.role.trim() : null,
     catalog: atoms,
@@ -472,7 +503,7 @@ function assembleCapabilityFromFlags(flags, deps = {}) {
     required,
     ...(maxOptional !== undefined ? { maxOptional } : {}),
   });
-  return { capabilitySet, permissionDecisions, packsDir, packs: packCount };
+  return { capabilitySet, registry, atoms, permissionDecisions, packsDir, packs: packCount };
 }
 
 // Flags that belong to `--goal` assembly only: a profile carries its own
@@ -510,10 +541,12 @@ function assembleProfileCapabilityFromFlags(flags, deps = {}) {
   }
   const normalizedFlags = { ...flags, "allow-permission": csvList(flags["allow-permission"]) };
   const { grants, decisionsByRole, rbac } = profileGrantsFromFlags({ flags: normalizedFlags, profile, onlyRole: roleId });
-  const resolved = resolveCapabilityProfile({ profile, catalog: atoms, grants, onlyRole: roleId });
+  const resolved = resolveProfileAssembly({ profile, catalog: atoms, grants, onlyRole: roleId });
   const entry = resolved.roles[0];
   return {
     capabilitySet: entry.snapshot,
+    registry: resolved.registry,
+    atoms,
     permissionDecisions: rbac ? decisionsByRole[roleId] ?? [] : null,
     profile: {
       file,
