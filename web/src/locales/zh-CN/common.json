@@ -5900,6 +5900,12 @@
         "clearTag": "清除标签",
         "clearFilters": "清除筛选"
       }
+    },
+    "source": {
+      "im": "IM",
+      "imPlatform": "IM · {{platform}}",
+      "embed": "嵌入窗",
+      "link": "链接"
     }
   },
   "plugins": {

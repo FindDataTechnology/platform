@@ -12,6 +12,7 @@ import express from "express";
 import { GATEWAY_SECRET_HEADER } from "../../server/auth.js";
 import { verifyCellCredential, legacyMasterMatches } from "../cell-credential.js";
 import { createLaneConfig } from "./lane-config.js";
+import { imSourceChannel, sourceMessageIdFromBody, sourceMeta } from "./message-source.js";
 
 // IM lane data layer (externalize-im-platform-adapters): copy, whitelists and
 // timeouts live in im-lanes.json so changing them costs no image and no restart.
@@ -128,7 +129,23 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, se
     const senderName = String(req.body?.senderName ?? "群友").slice(0, 120) || "群友";
     const platform = String(req.body?.platform ?? "").slice(0, 20);
     const imUserId = String(req.body?.imUserId ?? req.body?.senderName ?? chatKey).slice(0, 200) || senderName;
+    const sourceMessageId = sourceMessageIdFromBody(req.body);
     if (!take(`ingest:${room.id}:${chatKey}`, 30, 60_000)) return res.status(429).json({ error: "rate limited" });
+    // The same source message already landed in this room through another
+    // lane (website embed, another IM platform…): acknowledge the existing
+    // row, never mint a second seat or dispatch a second round.
+    if (sourceMessageId) {
+      const existing = store.messageBySourceMessageId?.(room.id, sourceMessageId);
+      if (existing) {
+        const sender = existing.senderMemberId ? store.memberById(existing.senderMemberId) : null;
+        return res.json({
+          seq: existing.seq,
+          duplicate: true,
+          source: existing.meta?.source ?? null,
+          member: { ref: sender?.ref ?? seatRefFor(chatKey, imUserId), display: sender?.display || senderName },
+        });
+      }
+    }
     const seat = seatForImSender({
       roomId: room.id,
       ownerEmail: room.ownerEmail,
@@ -139,17 +156,28 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, se
     });
     const member = seat.member;
     if (member.state !== "active") store.memberSetState(member.id, "active");
-    const { row } = store.messageAppend({
+    const { row, duplicate } = store.messageAppend({
       roomId: room.id,
       kind: "human",
       senderMemberId: member.id,
       content,
-      meta: { im: { platform, chatKey, senderName, imUserId } },
+      sourceMessageId,
+      meta: {
+        im: { platform, chatKey, senderName, imUserId },
+        source: sourceMeta(imSourceChannel(platform), sourceMessageId),
+      },
     });
-    void Promise.resolve(humanMessageHook({ room, member: store.memberById(member.id), message: row })).catch((err) =>
-      console.error(`[zhiyu:im-bridge] router failed for ${room.id}:`, err),
-    );
-    res.json({ seq: row.seq, member: { ref: seat.ref, display: senderName } });
+    if (!duplicate) {
+      void Promise.resolve(humanMessageHook({ room, member: store.memberById(member.id), message: row })).catch((err) =>
+        console.error(`[zhiyu:im-bridge] router failed for ${room.id}:`, err),
+      );
+    }
+    res.json({
+      seq: row.seq,
+      member: { ref: seat.ref, display: senderName },
+      source: row.meta?.source ?? null,
+      ...(duplicate ? { duplicate: true } : {}),
+    });
   });
 
   // Outbound read face: bot-scoped replay of the room's answer stream. Rows
@@ -326,12 +354,29 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, se
     const senderName = String(req.body?.senderName ?? "群友").slice(0, 120) || "群友";
     const platform = String(req.body?.platform ?? "").slice(0, 20);
     const imUserId = String(req.body?.imUserId ?? req.body?.senderName ?? chatKey).slice(0, 200) || senderName;
+    const sourceMessageId = sourceMessageIdFromBody(req.body);
     if (!take(`ingest:${account.id}:${chatKey}`, 30, 60_000)) return res.status(429).json({ error: "rate limited" });
     // One room per (account, IM chat): a group is one conversation, so the
     // chatKey is the room's identity — unlike a web visitor, whose identity is
     // a pass. Reuse a live room for this chat, else open one.
     const room = reuseOrOpen(account, `im:${chatKey}`);
     if (!room) return res.status(409).json({ error: "room unavailable" });
+    // Cross-channel dedup (us-zhiyu-message-dedup): if the same source message
+    // already landed in this room via another lane (e.g. the website embed
+    // window), acknowledge the existing row without re-seating or re-routing.
+    if (sourceMessageId) {
+      const existing = store.messageBySourceMessageId?.(room.id, sourceMessageId);
+      if (existing) {
+        const sender = existing.senderMemberId ? store.memberById(existing.senderMemberId) : null;
+        return res.json({
+          seq: existing.seq,
+          roomId: room.id,
+          duplicate: true,
+          source: existing.meta?.source ?? null,
+          member: { ref: sender?.ref ?? seatRefFor(chatKey, imUserId), display: sender?.display || senderName },
+        });
+      }
+    }
     // Seat the team's serving members BEFORE the human message lands, so the
     // turn router sees them as present. Awaited deliberately: a message that
     // arrives before its seats would be routed to nobody and answered by
@@ -347,17 +392,30 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, se
     });
     const member = seat.member;
     if (member.state !== "active") store.memberSetState(member.id, "active");
-    const { row } = store.messageAppend({
+    const { row, duplicate } = store.messageAppend({
       roomId: room.id,
       kind: "human",
       senderMemberId: member.id,
       content,
-      meta: { im: { platform, chatKey, senderName, imUserId }, accountId: account.id },
+      sourceMessageId,
+      meta: {
+        im: { platform, chatKey, senderName, imUserId },
+        accountId: account.id,
+        source: sourceMeta(imSourceChannel(platform), sourceMessageId),
+      },
     });
-    void Promise.resolve(humanMessageHook({ room, member: store.memberById(member.id), message: row })).catch((err) =>
-      console.error(`[zhiyu:im-bridge] router failed for ${room.id}:`, err),
-    );
-    res.json({ seq: row.seq, roomId: room.id, member: { ref: seat.ref, display: senderName } });
+    if (!duplicate) {
+      void Promise.resolve(humanMessageHook({ room, member: store.memberById(member.id), message: row })).catch((err) =>
+        console.error(`[zhiyu:im-bridge] router failed for ${room.id}:`, err),
+      );
+    }
+    res.json({
+      seq: row.seq,
+      roomId: room.id,
+      member: { ref: seat.ref, display: senderName },
+      source: row.meta?.source ?? null,
+      ...(duplicate ? { duplicate: true } : {}),
+    });
   });
 
   // Open-or-reuse for an account: a live room this account opened that already

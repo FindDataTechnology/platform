@@ -5900,6 +5900,12 @@
         "clearTag": "タグを解除",
         "clearFilters": "フィルターをクリア"
       }
+    },
+    "source": {
+      "im": "IM",
+      "imPlatform": "IM · {{platform}}",
+      "embed": "埋め込み",
+      "link": "リンク"
     }
   },
   "plugins": {

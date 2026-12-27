@@ -5900,6 +5900,12 @@
         "clearTag": "Quitar etiqueta",
         "clearFilters": "Limpiar filtros"
       }
+    },
+    "source": {
+      "im": "IM",
+      "imPlatform": "IM · {{platform}}",
+      "embed": "Integrado",
+      "link": "Enlace"
     }
   },
   "plugins": {

@@ -326,7 +326,7 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
 
   // Inbound: attempt the bridge ingest. Returns true when the gateway
   // accepted the message; any failure returns false (legacy path takes it).
-  async function handleInbound({ bot, chatKey, senderName, text, imUserId = null }) {
+  async function handleInbound({ bot, chatKey, senderName, text, imUserId = null, platform = null, sourceMessageId = null }) {
     // A bot names EITHER a room or a team account (add-zhiyu-team-account);
     // neither → this bot was never bound and the legacy session path is right.
     const bound = bot.zhiAccountId
@@ -350,10 +350,24 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
     }
     try {
       const lane = bound.kind === "account" ? "team-accounts" : "rooms";
+      const bridgeBody = {
+        content: text,
+        chatKey,
+        senderName,
+        imUserId: imUserId ?? senderName,
+        // Real source channel (us-zhiyu-message-dedup): the gateway labels the
+        // room row `meta.source.channel = im:<platform>`, so it must know which
+        // IM platform this bot is. Optional explicit platform wins over bot.type.
+        platform: String(platform ?? bot.type ?? ""),
+      };
+      // The platform's own message id is the cross-channel source identity: if
+      // the same source message also arrives through the website embed lane,
+      // the room keeps one row (the gateway dedupes on it).
+      if (sourceMessageId) bridgeBody.sourceMessageId = String(sourceMessageId);
       const r = await doFetch(`${gatewayBase()}/api/zhiyu/im-bridge/${lane}/${encodeURIComponent(bound.id)}/messages`, {
         method: "POST",
         headers: machineHeaders(actorFor(bot)),
-        body: JSON.stringify({ content: text, chatKey, senderName, imUserId: imUserId ?? senderName }),
+        body: JSON.stringify(bridgeBody),
       });
       if (!r.ok) {
         const body = await r.text().catch(() => "");
