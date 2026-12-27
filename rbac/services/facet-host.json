@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：391 条写 + 404 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：395 条写 + 414 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -813,6 +813,41 @@
       "kind": "create",
       "method": "POST",
       "path": "/api/browser/run"
+    },
+    {
+      "name": "capability-domain-teams-get",
+      "title": "GET /api/capability-domain-teams",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/capability-domain-teams"
+    },
+    {
+      "name": "capability-domain-teams-post",
+      "title": "POST /api/capability-domain-teams",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/capability-domain-teams"
+    },
+    {
+      "name": "capability-domain-teams-id",
+      "title": "GET /api/capability-domain-teams/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/capability-domain-teams/{id}"
+    },
+    {
+      "name": "capability-domain-teams-id-start",
+      "title": "POST /api/capability-domain-teams/{id}/start",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/capability-domain-teams/{id}/start"
+    },
+    {
+      "name": "capability-domain-teams-domains",
+      "title": "GET /api/capability-domain-teams/domains",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/capability-domain-teams/domains"
     },
     {
       "name": "capability-loop",
@@ -2059,6 +2094,20 @@
       "kind": "create",
       "method": "POST",
       "path": "/api/facet/mobile/work/{taskId}/cancel"
+    },
+    {
+      "name": "facet-tide-dispatch-cards",
+      "title": "POST /api/facet/tide-dispatch/cards",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/facet/tide-dispatch/cards"
+    },
+    {
+      "name": "facet-tide-dispatch-nodes",
+      "title": "GET /api/facet/tide-dispatch/nodes",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/facet/tide-dispatch/nodes"
     },
     {
       "name": "files",
@@ -3580,6 +3629,20 @@
       "path": "/api/legal-text/calibers"
     },
     {
+      "name": "legal-text-citations-export-get",
+      "title": "GET /api/legal-text/citations/export",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/legal-text/citations/export"
+    },
+    {
+      "name": "legal-text-citations-export-post",
+      "title": "POST /api/legal-text/citations/export",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/legal-text/citations/export"
+    },
+    {
       "name": "legal-text-search-get",
       "title": "GET /api/legal-text/search",
       "kind": "read",
@@ -4714,6 +4777,41 @@
       "path": "/api/skills-catalog/{name}/content"
     },
     {
+      "name": "solution-investment-research-ops",
+      "title": "GET /api/solution/investment-research/ops",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/solution/investment-research/ops"
+    },
+    {
+      "name": "solution-marketing-ops",
+      "title": "GET /api/solution/marketing/ops",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/solution/marketing/ops"
+    },
+    {
+      "name": "solution-serious-social-ops",
+      "title": "GET /api/solution/serious-social/ops",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/solution/serious-social/ops"
+    },
+    {
+      "name": "solution-wanxing-ops",
+      "title": "GET /api/solution/wanxing/ops",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/solution/wanxing/ops"
+    },
+    {
+      "name": "solution-yizuo-platform-ops",
+      "title": "GET /api/solution/yizuo-platform/ops",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/solution/yizuo-platform/ops"
+    },
+    {
       "name": "solutions-id",
       "title": "GET /api/solutions/{id}",
       "kind": "read",
@@ -5652,6 +5750,9 @@
         "bots-chats",
         "bots-generic-types",
         "browser-evidence",
+        "capability-domain-teams-get",
+        "capability-domain-teams-id",
+        "capability-domain-teams-domains",
         "capability-loop",
         "catalog",
         "channels-get",
@@ -5738,6 +5839,7 @@
         "facet-mobile-stream",
         "facet-mobile-work-get",
         "facet-mobile-work-task-id",
+        "facet-tide-dispatch-nodes",
         "files",
         "fleet-architect-fleets",
         "fleet-architect-fleets-id",
@@ -5852,6 +5954,7 @@
         "layout-config-get",
         "layout-preferences-get",
         "legal-text-calibers",
+        "legal-text-citations-export-get",
         "legal-text-search-get",
         "library-semantic-rung-get",
         "lines-line-connection-get",
@@ -5929,6 +6032,11 @@
         "skill-evolution-candidates-id",
         "skills-catalog",
         "skills-catalog-name-content",
+        "solution-investment-research-ops",
+        "solution-marketing-ops",
+        "solution-serious-social-ops",
+        "solution-wanxing-ops",
+        "solution-yizuo-platform-ops",
         "solutions-id",
         "solutions-id-abilities",
         "solutions-id-evidence",
@@ -6117,6 +6225,11 @@
         "browser-live-view",
         "browser-release",
         "browser-run",
+        "capability-domain-teams-get",
+        "capability-domain-teams-post",
+        "capability-domain-teams-id",
+        "capability-domain-teams-id-start",
+        "capability-domain-teams-domains",
         "capability-loop",
         "catalog",
         "catalog-refresh",
@@ -6295,6 +6408,8 @@
         "facet-mobile-work-post",
         "facet-mobile-work-task-id",
         "facet-mobile-work-task-id-cancel",
+        "facet-tide-dispatch-cards",
+        "facet-tide-dispatch-nodes",
         "files",
         "fleet-architect-apply",
         "fleet-architect-draft",
@@ -6512,6 +6627,8 @@
         "layout-preferences-get",
         "layout-preferences-put",
         "legal-text-calibers",
+        "legal-text-citations-export-get",
+        "legal-text-citations-export-post",
         "legal-text-search-get",
         "legal-text-search-post",
         "library-semantic-rung-get",
@@ -6674,6 +6791,11 @@
         "skill-evolution-propose",
         "skills-catalog",
         "skills-catalog-name-content",
+        "solution-investment-research-ops",
+        "solution-marketing-ops",
+        "solution-serious-social-ops",
+        "solution-wanxing-ops",
+        "solution-yizuo-platform-ops",
         "solutions-id",
         "solutions-id-abilities",
         "solutions-id-evidence",

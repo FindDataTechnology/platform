@@ -31,7 +31,8 @@ const fail = (m) => {
 const assert = (cond, msg) => {
   if (!cond) fail(msg);
 };
-const stripAnsi = (s) => String(s ?? "").replace(/\x1b\[[0-9;]*m/g, "");
+const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
+const stripAnsi = (s) => String(s ?? "").replace(ANSI_ESCAPE, "");
 const tail = (s, n = 700) => stripAnsi(s).trim().slice(-n);
 
 if (story !== STORY || !["A1", "A2"].includes(scenario)) {

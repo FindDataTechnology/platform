@@ -4,7 +4,6 @@ import {
   annotateArtifactFreshness,
   buildPublishedSnapshot,
   canPublishArtifact,
-  deriveArtifactReviewState,
   normalizeArtifact,
   normalizeArtifactEvent,
   normalizeArtifactReview,
