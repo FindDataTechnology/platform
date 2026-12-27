@@ -39,14 +39,26 @@ test("a sweep fired while acquire is mid-create does NOT reap the new bench", as
   assert.equal((await fs.readFile(path.join(wb.cwd, "out.txt"), "utf8")), "x");
 });
 
-test("a bench released with keepDays=0 is gone after release; a sweep confirms", async () => {
+test("a clean bench released with keepDays=0 is gone after release; a sweep confirms", async () => {
   const base = await tmp("wbhost-base");
   const dataRoot = await tmp("wbhost-data");
   const host = createRunWorkbenchHost({ base, dataRoot });
   const wb = await host.acquire({ id: "run-rel-1" }, null);
-  await fs.writeFile(path.join(wb.cwd, "f.txt"), "y");
-  await host.release(wb);
+  const rel = await host.release(wb);
+  assert.equal(rel.retained, undefined, "an empty bench has nothing to retain");
   await assert.rejects(() => fs.stat(wb.cwd), "released (keepDays=0) removes the dir now");
+});
+
+test("a directory bench with uncollected artifacts is retained with its path, not wiped", async () => {
+  const base = await tmp("wbhost-base");
+  const dataRoot = await tmp("wbhost-data");
+  const host = createRunWorkbenchHost({ base, dataRoot });
+  const wb = await host.acquire({ id: "run-rel-2" }, null);
+  await fs.writeFile(path.join(wb.cwd, "f.txt"), "y");
+  const rel = await host.release(wb);
+  assert.equal(rel.retained?.path, wb.cwd, "the retention path is named");
+  assert.match(rel.retained?.reason ?? "", /uncollected artifacts/);
+  assert.equal(await fs.readFile(path.join(wb.cwd, "f.txt"), "utf8"), "y", "the artifact was not wiped");
 });
 
 test("acquire of an invalid ref fails without leaking a live mark", async () => {
