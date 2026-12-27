@@ -1,0 +1,14 @@
+# wanxing-runtime connectors 故事场景证据声明（story-evidence-binding 格式）。
+# A1/A2 均以真实双实例/不可达端口真跑脚本 test-connector-retarget.mjs，
+# 不改为静态文案断言。
+scenarios:
+  - story: us-wxr-connectors
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-connectors --scenario A1
+    expect: "pass"
+  - story: us-wxr-connectors
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-connectors --scenario A2
+    expect: "pass"
