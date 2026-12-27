@@ -1,0 +1,83 @@
+{
+  "entity": {
+    "id": "person:sample-researcher-001",
+    "name": "示例人物",
+    "kind": "person"
+  },
+  "counts": {
+    "events": 6,
+    "sources": 4
+  },
+  "events": [
+    {
+      "id": "ev-2024-11-03",
+      "time": "2024-11-03",
+      "title": "出席年度政策研讨会",
+      "summary": "在年度政策研讨会上作主旨发言。",
+      "source": {
+        "id": "src-gov-notice",
+        "label": "政务公告栏",
+        "url": "https://example.gov.cn/notices/2024-11-03"
+      },
+      "reading": "2024年11月3日出席年度政策研讨会"
+    },
+    {
+      "id": "ev-2020-06-15",
+      "time": "2020-06-15",
+      "title": "任某研究机构副主任",
+      "summary": "获任某研究机构副主任。",
+      "source": {
+        "id": "src-wire-a",
+        "label": "甲通讯社",
+        "url": "https://example.com/wire-a/2020-06-15"
+      },
+      "reading": "2020年6月15日任某研究机构副主任"
+    },
+    {
+      "id": "ev-2023-03-01",
+      "time": "2023-03-01",
+      "title": "某议案表决日期",
+      "summary": "甲通讯社报道该议案于3月1日表决通过。",
+      "conflict_key": "bill-vote-2023",
+      "source": {
+        "id": "src-wire-a",
+        "label": "甲通讯社",
+        "url": "https://example.com/wire-a/2023-03-01"
+      },
+      "reading": "2023年3月1日表决通过"
+    },
+    {
+      "id": "ev-2021-09-20",
+      "time": "2021-09-20",
+      "title": "发布专题研究报告",
+      "summary": "发布一份专题研究报告。",
+      "source": "src-archive",
+      "reading": "2021年9月20日发布专题研究报告"
+    },
+    {
+      "id": "ev-2023-03-05",
+      "time": "2023-03-05",
+      "title": "某议案表决日期",
+      "summary": "乙通讯社报道该议案于3月5日表决通过。",
+      "conflict_key": "bill-vote-2023",
+      "source": {
+        "id": "src-wire-b",
+        "label": "乙通讯社",
+        "url": "https://example.com/wire-b/2023-03-05"
+      },
+      "reading": "2023年3月5日表决通过"
+    },
+    {
+      "id": "ev-2022-01-10",
+      "time": "2022-01-10",
+      "title": "参加地方立法听证",
+      "summary": "参加地方立法听证会。",
+      "source": {
+        "id": "src-gov-notice",
+        "label": "政务公告栏",
+        "url": "https://example.gov.cn/notices/2022-01-10"
+      },
+      "reading": "2022年1月10日参加地方立法听证"
+    }
+  ]
+}
