@@ -18,8 +18,8 @@
 # 检索与引证核验复用 fd-legal-search-mcp，不另立检索协议或语料源。
 # 2026-12-26 v2：明确不做 Word/WPS 原生加载项，文档处理统一走文件级通用方案（DOCX OOXML 修订稿+批注，PDF/文本解析）。
 schema: product-blueprint/v1
-version: 7
-updated: 2026-12-27
+version: 8
+updated: 2026-12-28
 
 vision: >-
   法律从业者在同一个工作台里按事项收材料、跑审查表、逐条核验引证、导出可交付的
@@ -136,6 +136,11 @@ user_stories:
     so_that: 一次交付材料齐全、可校验完整性与摘要计数
     status: ready
     roles: [r-lawyer, r-agent]
+    links:
+      # 指针：实现落在兄弟仓 law-bench-internal（src/workspace/deliverable.py + run.py + revisions.py，
+      # GET /workspace/{id}/export?fmt=zip|csv|md|docx）；本 change 只做场景证据载体。
+      changes:
+        - law-workbench-deliverable-pack-evidence
     acceptance:
       - id: acc-lw-pack-1
         given: 事项已有审查运行
@@ -242,6 +247,17 @@ user_stories:
         then: 该项显式标 unknown / blocked / warn 并说明原因，不折算为通过；scripts/verify_legal_solution.py 可复跑同一份检查并输出证据 JSON
 
 history:
+  - version: 8
+    date: 2026-12-28
+    note: >-
+      补齐 us-lw-deliverable-pack 故事证据载体：新增 change law-workbench-deliverable-pack-evidence，
+      蓝图故事登记 links.changes 并由 acceptance.yaml 用 command-succeeds 绑定
+      scripts/test-law-workbench-deliverable-pack.mjs 两条场景判据（真实加载兄弟仓 law-bench-internal
+      的 run.py/store.py/deliverable.py/revisions.py 与 workspace.py 路由，以内存假 DB 驱动
+      api_run / workspace_export，断言 fmt=zip 返回 200 含 6 个交付文件、manifest 每项 size+sha256
+      与 zip 实际字节逐项一致且 summary 计数与实际落盘一致，以及 fmt=csv 200 BOM 表头含
+      「材料,问题,结论」、无运行 404、未知 fmt 400 列出 md|docx|zip|csv|docx-rev、md/docx 单独导出 200）；
+      不改故事正文与 ready 状态。
   - version: 7
     date: 2026-12-27
     note: >-
