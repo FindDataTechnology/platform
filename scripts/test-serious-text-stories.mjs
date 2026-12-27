@@ -5,6 +5,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadDefaultCorpus, searchLegalText } from "../lib/legal-text-caliber.js";
+import { exportCitationList, renderCitationList } from "../lib/legal-text-citation-export.js";
 
 const load = (p) => JSON.parse(readFileSync(path.join(ROOT, p), "utf8"));
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -109,7 +111,59 @@ const CHECKS = {
     if (!/未命中|如实返回|no.?hit/.test(d)) fail(`${lex?.name} 未声明「未命中如实返回」`);
     return `${lex.name} 声明未命中如实返回`;
   },
+  // ── us-st-citation-export：检索结果整批导出为可引用的引证清单 ──
+  "us-st-citation-export.acc-st-export-1": async () => {
+    const result = searchLegalText(loadDefaultCorpus(), { query: "合同", preset: "effective-only" });
+    if (!result.hits || result.hits.length < 2) fail("前置：一次检索应返回多条带出处的命中");
+    const exported = await exportCitationList(result);
+    if (exported.total !== result.total || exported.items.length !== result.hits.length) {
+      fail(`清单条数 ${exported.items.length} 与命中数 ${result.total} 不一致（静默丢条）`);
+    }
+    if (exported.complete !== true) fail("导出清单 complete 不为 true，未覆盖全部命中");
+    for (const [i, item] of exported.items.entries()) {
+      const p = item.provenance ?? {};
+      if (!p.source || !p.stable_id || !p.as_of) fail(`${item.stable_id ?? i + 1} 缺出处三件套（source/stable_id/as_of）`);
+      if (!item.excerpt) fail(`${item.stable_id} 缺原文摘录`);
+      if (item.stable_id !== result.hits[i].stable_id) fail("条目顺序或 stable_id 与命中不一致");
+      const cal = item.search_caliber ?? {};
+      if (cal.query !== "合同" || cal.validity !== "effective") fail(`${item.stable_id} 检索口径不符：${JSON.stringify(cal)}`);
+      if (!/查询「合同」/.test(String(cal.description ?? ""))) fail(`${item.stable_id} 检索口径描述缺查询词`);
+    }
+    const md = renderCitationList(exported, "markdown");
+    for (const hit of result.hits) {
+      if (!md.includes(hit.stable_id) || !md.includes(hit.excerpt)) fail(`Markdown 引证清单缺条目 ${hit.stable_id} 的出处或原文摘录`);
+    }
+    for (const label of ["出处：", "原文摘录：", "检索口径："]) {
+      if (!md.includes(label)) fail(`Markdown 引证清单缺「${label}」`);
+    }
+    return `检索 ${result.total} 条命中整批导出 ${exported.items.length} 条引证清单，逐条含出处+原文摘录+检索口径，无丢条`;
+  },
+  "us-st-citation-export.acc-st-export-2": async () => {
+    const result = searchLegalText(loadDefaultCorpus(), { query: "合同", preset: "effective-only" });
+    if (result.hits.length < 2) fail("前置：至少需要两条命中");
+    const brokenId = result.hits[1].stable_id;
+    const exported = await exportCitationList(result, {
+      checkSource: (hit) => (hit.stable_id === brokenId ? { reachable: false, reason: "源站不可达" } : true),
+    });
+    if (exported.items.length !== result.hits.length) fail(`不可达条目被剔除：导出 ${exported.items.length} / 命中 ${result.hits.length}`);
+    if (exported.unreachable_count !== 1) fail(`unreachable_count 应为 1，实为 ${exported.unreachable_count}`);
+    const broken = exported.items.find((item) => item.stable_id === brokenId);
+    if (!broken) fail(`不可达条目 ${brokenId} 不在清单内`);
+    if (broken.source_status?.reachable !== false) fail(`不可达条目 ${brokenId} 未标为不可达`);
+    if (!String(broken.source_status?.label ?? "").includes("出处不可达")) {
+      fail(`不可达条目未明示「出处不可达」：${broken.source_status?.label}`);
+    }
+    if (!broken.excerpt || !broken.provenance?.source) fail("不可达条目应保留出处与原文摘录");
+    const md = renderCitationList(exported, "markdown");
+    if (!md.includes("出处不可达") || !md.includes(brokenId)) fail("导出产物未在清单内明示「出处不可达」");
+    return `出处不可达条目 ${brokenId} 保留在清单内（${exported.items.length}/${result.hits.length}）并明示「出处不可达」`;
+  },
 };
 const check = CHECKS[`${story}.${scenario}`];
 if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }
-console.log(`pass ${story}.${scenario}: ${check()}`);
+try {
+  const detail = await check();
+  console.log(`pass ${story}.${scenario}: ${detail}`);
+} catch (err) {
+  fail(err?.message ?? String(err));
+}
