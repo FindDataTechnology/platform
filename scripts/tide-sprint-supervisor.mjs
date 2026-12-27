@@ -1,0 +1,302 @@
+#!/usr/bin/env node
+// Tide pump — Fast Sprint supervisor (single mode).
+//
+// The legacy pump reads Tide PG `changes` / `task_ledger`; Fast Sprint scans the
+// live blueprint gap scanner directly and runs independent doubao-acp sessions
+// per packet. This supervisor lets the same launchd-managed pump plane run the
+// Fast Sprint mode without a second daemon:
+//
+//   mode = TIDE_PUMP_MODE env, else <dispatch>/pump-mode file, else "sprint"
+//   - mode=sprint: keep one `facet sprint loop` alive; resume unfinished
+//     sprints (same worktree + session), or plan a new one when the last
+//     sprint has no queued/interrupted/awaiting packets left.
+//   - mode=tide: stay idle; the legacy launcher/slot-supervisor take over.
+//
+// Single instance is enforced by <dispatch>/sprint-supervisor.pid. The child
+// runner is detached from supervisor lifetime: a supervisor restart re-attaches
+// via <dispatch>/sprint-runner.json instead of spawning a duplicate 18-slot loop.
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawn } from "node:child_process";
+
+const env = process.env;
+const repo = path.resolve(env.TIDE_DRIVE_REPO || path.join(os.homedir(), "finddata", "paas-tide-pump-wt"));
+const dispatchDir = path.resolve(env.TIDE_DISPATCH_DIR || path.join(os.homedir(), ".facet", "dispatch"));
+const storeDir = env.FACET_SPRINT_DIR ? path.resolve(env.FACET_SPRINT_DIR) : path.join(os.homedir(), ".facet", "sprint");
+const supervisorPidFile = path.join(dispatchDir, "sprint-supervisor.pid");
+const runnerPidFile = path.join(dispatchDir, "sprint-runner.pid");
+const runnerStateFile = path.join(dispatchDir, "sprint-runner.json");
+const heartbeatFile = path.join(dispatchDir, "sprint.heartbeat");
+const loopLogFile = env.TIDE_SPRINT_LOOP_LOG || "/tmp/tide-sprint-loop.log";
+const facetCli = env.TIDE_FACET_CLI || path.join(repo, "facet", "cli", "facet.js");
+const intervalMs = Math.max(5, Number(env.TIDE_SPRINT_SUPERVISOR_INTERVAL || 15)) * 1000;
+const capacity = Math.max(1, Math.min(18, Number(env.TIDE_SPRINT_CAPACITY || env.TIDE_SLOT_TARGET || 18)));
+const limit = Math.max(1, Math.min(200, Number(env.TIDE_SPRINT_LIMIT || 200)));
+const landRemote = String(env.TIDE_SPRINT_LAND_REMOTE || "gitee");
+const minFreeMb = Math.max(0, Number(env.FACET_SPRINT_MIN_FREE_MB ?? 3000));
+const verifyCommand = env.TIDE_SPRINT_VERIFY_COMMAND || "";
+const UNFINISHED = new Set(["queued", "running", "interrupted", "awaiting_integration"]);
+
+const state = {
+  runnerPid: null,
+  runnerSprintId: null,
+  cooldownUntil: 0,
+  lastMode: null,
+  lastTickAt: null,
+};
+
+function log(line) {
+  console.log(`${new Date().toISOString()} [sprint-supervisor] ${line}`);
+}
+
+function pidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); return true; } catch (e) { return e?.code === "EPERM"; }
+}
+
+function readText(file) {
+  try { return fs.readFileSync(file, "utf8").trim(); } catch { return ""; }
+}
+
+function readMode() {
+  if (env.TIDE_PUMP_MODE && String(env.TIDE_PUMP_MODE).trim()) return String(env.TIDE_PUMP_MODE).trim().toLowerCase();
+  const fileMode = readText(path.join(dispatchDir, "pump-mode")).toLowerCase();
+  return fileMode || "sprint";
+}
+
+function readJson(file) {
+  try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; }
+}
+
+function writeJsonAtomic(file, value) {
+  try {
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(value, null, 2) + "\n", "utf8");
+    fs.renameSync(tmp, file);
+  } catch { /* heartbeat is best-effort */ }
+}
+
+function diskFreeMb(dir) {
+  try {
+    const s = fs.statfsSync(dir);
+    return Math.floor((Number(s.bavail) * Number(s.bsize)) / (1024 * 1024));
+  } catch { return null; }
+}
+
+function readRecords() {
+  let names = [];
+  try { names = fs.readdirSync(storeDir).filter((f) => f.endsWith(".json")); } catch { return []; }
+  const out = [];
+  for (const name of names) {
+    const file = path.join(storeDir, name);
+    const rec = readJson(file);
+    if (!rec || rec.schema !== "facet-sprint/1") continue;
+    let mtimeMs = 0;
+    try { mtimeMs = fs.statSync(file).mtimeMs; } catch { /* ignore */ }
+    out.push({ ...rec, _file: file, _mtimeMs: mtimeMs });
+  }
+  out.sort((a, b) => (b._mtimeMs || 0) - (a._mtimeMs || 0));
+  return out;
+}
+
+function isUnfinished(rec) {
+  return (rec?.packets ?? []).some((p) => UNFINISHED.has(p.status));
+}
+
+function summarize(rec) {
+  const by = {};
+  for (const p of rec?.packets ?? []) by[p.status] = (by[p.status] || 0) + 1;
+  return { sprintId: rec?.sprintId ?? null, status: rec?.status ?? null, total: (rec?.packets ?? []).length, byStatus: by };
+}
+
+function makeSprintId() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  const base = `sprint-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+  let id = base;
+  for (let i = 2; i < 100 && fs.existsSync(path.join(storeDir, `${id}.json`)); i += 1) id = `${base}-${i}`;
+  return id;
+}
+
+function heartbeat(extra = {}) {
+  writeJsonAtomic(heartbeatFile, {
+    at: Date.now(),
+    supervisorPid: process.pid,
+    mode: readMode(),
+    repo,
+    storeDir,
+    capacity,
+    limit,
+    freeMb: diskFreeMb(fs.existsSync(repo) ? repo : dispatchDir),
+    minFreeMb,
+    cooldownUntil: state.cooldownUntil || null,
+    ...extra,
+  });
+}
+
+function liveRunnerState() {
+  const byFile = readJson(runnerStateFile);
+  const pidFromFile = Number(readText(runnerPidFile) || 0);
+  const pid = byFile?.pid && pidAlive(Number(byFile.pid)) ? Number(byFile.pid) : (pidAlive(pidFromFile) ? pidFromFile : null);
+  if (!pid) return null;
+  return {
+    pid,
+    sprintId: byFile?.pid === pid ? byFile.sprintId : state.runnerSprintId,
+    startedAt: byFile?.pid === pid ? byFile.startedAt : null,
+    logFile: byFile?.pid === pid ? byFile.logFile : loopLogFile,
+  };
+}
+
+function spawnRunner({ sprintId, reuse }) {
+  fs.mkdirSync(dispatchDir, { recursive: true });
+  const args = [
+    facetCli,
+    "sprint",
+    "loop",
+    "--repo", repo,
+    "--id", sprintId,
+    "--limit", String(limit),
+    "--capacity", String(capacity),
+    "--harness", "doubao-acp",
+    "--auto-integrate",
+    "--auto-land",
+    "--land-remote", landRemote,
+  ];
+  if (verifyCommand) args.push("--verify-command", verifyCommand);
+  if (env.FACET_SPRINT_DIR) args.push("--dir", storeDir);
+
+  fs.mkdirSync(path.dirname(loopLogFile), { recursive: true });
+  const logStream = fs.createWriteStream(loopLogFile, { flags: "a" });
+  logStream.write(`\n=== ${new Date().toISOString()} start sprint loop id=${sprintId} reuse=${reuse} capacity=${capacity} limit=${limit} repo=${repo} ===\n`);
+  const child = spawn(process.execPath, args, {
+    cwd: repo,
+    env: { ...process.env, TIDE_DRIVE_REPO: repo },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const startedAt = Date.now();
+  let tail = "";
+  const onData = (chunk) => {
+    logStream.write(chunk);
+    tail = (tail + chunk.toString("utf8")).slice(-2 * 1024 * 1024);
+  };
+  child.stdout.on("data", onData);
+  child.stderr.on("data", onData);
+  state.runnerPid = child.pid;
+  state.runnerSprintId = sprintId;
+  try { fs.writeFileSync(runnerPidFile, String(child.pid) + "\n", "utf8"); } catch { /* ignore */ }
+  writeJsonAtomic(runnerStateFile, { pid: child.pid, sprintId, reuse, startedAt, logFile: loopLogFile, supervisorPid: process.pid });
+  log(`spawned sprint loop id=${sprintId} reuse=${reuse} pid=${child.pid} capacity=${capacity} limit=${limit}`);
+  heartbeat({ phase: "running", runnerPid: child.pid, sprintId, startedAt, reuse });
+
+  let settled = false;
+  const settle = (code, signal, err) => {
+    if (settled) return;
+    settled = true;
+    try { logStream.end(); } catch { /* ignore */ }
+    const elapsedMs = Date.now() - startedAt;
+    let parsed = null;
+    const lines = tail.split(/\r?\n/).filter((l) => l.trim().startsWith("{"));
+    for (let i = lines.length - 1; i >= 0; i -= 1) {
+      try { parsed = JSON.parse(lines[i]); break; } catch { /* keep looking */ }
+    }
+    const stats = parsed?.stats ? { total: parsed.stats.total, byStatus: parsed.stats.byStatus } : null;
+    const rec = readJson(path.join(storeDir, `${sprintId}.json`));
+    let cooldownMs = 5000;
+    let reason = "completed";
+    if (err) { cooldownMs = 60000; reason = "spawn_error"; }
+    else if (code !== 0) { cooldownMs = 60000; reason = `exit_${code ?? signal ?? "unknown"}`; }
+    else if (parsed?.lowDisk || rec?.status === "paused_low_disk") { cooldownMs = 180000; reason = "paused_low_disk"; }
+    else if (parsed?.skipped && parsed?.reason === "no runnable packets") {
+      const hasWork = (rec?.packets ?? []).some((p) => ["queued", "running", "interrupted", "awaiting_integration"].includes(p.status));
+      cooldownMs = hasWork ? 30000 : 600000;
+      reason = hasWork ? "skipped_retry" : "no_remaining_work";
+    } else if (parsed?.planned && Number(parsed.planned.total) === 0) {
+      cooldownMs = 600000;
+      reason = "no_gaps";
+    } else if (elapsedMs < 10000) {
+      cooldownMs = 30000;
+      reason = "quick_exit";
+    }
+    state.cooldownUntil = Date.now() + cooldownMs;
+    state.runnerPid = null;
+    state.runnerSprintId = null;
+    try { fs.rmSync(runnerPidFile, { force: true }); } catch { /* ignore */ }
+    writeJsonAtomic(runnerStateFile, { pid: null, sprintId, finishedAt: Date.now(), exitCode: code, signal: signal ?? null, elapsedMs, reason, stats });
+    log(`sprint loop exited id=${sprintId} code=${code ?? signal} elapsed=${Math.round(elapsedMs / 1000)}s reason=${reason} cooldown=${Math.round(cooldownMs / 1000)}s stats=${JSON.stringify(stats)}`);
+    heartbeat({ phase: "cooldown", lastSprintId: sprintId, lastExitReason: reason, lastExitCode: code, lastStats: stats, elapsedMs, cooldownUntil: state.cooldownUntil });
+  };
+  child.on("error", (error) => settle(null, null, error));
+  child.on("close", (code, signal) => settle(code, signal, null));
+}
+
+function tick() {
+  state.lastTickAt = Date.now();
+  const mode = readMode();
+  if (mode !== state.lastMode) {
+    log(`mode=${mode}`);
+    state.lastMode = mode;
+  }
+  const live = liveRunnerState();
+  if (live) {
+    state.runnerPid = live.pid;
+    state.runnerSprintId = live.sprintId || state.runnerSprintId;
+    const rec = live.sprintId ? readJson(path.join(storeDir, `${live.sprintId}.json`)) : null;
+    heartbeat({ phase: "running", runnerPid: live.pid, sprintId: live.sprintId || null, startedAt: live.startedAt || null, record: summarize(rec) });
+    return;
+  }
+  if (mode !== "sprint") {
+    heartbeat({ phase: "idle_mode", reason: `pump mode is ${mode}`, lastSprintId: state.runnerSprintId });
+    return;
+  }
+  if (Date.now() < state.cooldownUntil) {
+    heartbeat({ phase: "cooldown", cooldownUntil: state.cooldownUntil, remainingSec: Math.max(0, Math.ceil((state.cooldownUntil - Date.now()) / 1000)) });
+    return;
+  }
+  const free = diskFreeMb(fs.existsSync(repo) ? repo : dispatchDir);
+  if (free !== null && free < minFreeMb) {
+    state.cooldownUntil = Date.now() + 60000;
+    heartbeat({ phase: "paused_low_disk", freeMb: free, needMb: minFreeMb, cooldownUntil: state.cooldownUntil });
+    log(`paused: free disk ${free}MB < ${minFreeMb}MB`);
+    return;
+  }
+  if (!fs.existsSync(facetCli)) {
+    state.cooldownUntil = Date.now() + 60000;
+    heartbeat({ phase: "facet_cli_missing", facetCli });
+    log(`facet CLI missing at ${facetCli}`);
+    return;
+  }
+  const records = readRecords();
+  const unfinished = records.find(isUnfinished);
+  if (unfinished) {
+    spawnRunner({ sprintId: unfinished.sprintId, reuse: true });
+    return;
+  }
+  spawnRunner({ sprintId: makeSprintId(), reuse: false });
+}
+
+// single instance
+fs.mkdirSync(dispatchDir, { recursive: true });
+const existingPid = Number(readText(supervisorPidFile) || 0);
+if (pidAlive(existingPid) && existingPid !== process.pid) {
+  log(`already running pid=${existingPid}, exiting`);
+  process.exit(0);
+}
+fs.writeFileSync(supervisorPidFile, String(process.pid) + "\n", "utf8");
+const cleanupPid = () => {
+  try {
+    if (Number(readText(supervisorPidFile) || 0) === process.pid) fs.rmSync(supervisorPidFile, { force: true });
+  } catch { /* ignore */ }
+};
+process.on("exit", cleanupPid);
+process.on("SIGINT", () => { cleanupPid(); process.exit(0); });
+process.on("SIGTERM", () => { cleanupPid(); process.exit(0); });
+process.on("uncaughtException", (err) => { log(`uncaught: ${err?.stack || err}`); });
+process.on("unhandledRejection", (err) => { log(`unhandled: ${err?.stack || err}`); });
+
+log(`up pid=${process.pid} repo=${repo} store=${storeDir} mode=${readMode()} capacity=${capacity} limit=${limit} facetCli=${facetCli}`);
+heartbeat({ phase: "starting" });
+
+tick();
+setInterval(tick, intervalMs);

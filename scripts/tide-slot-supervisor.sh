@@ -8,6 +8,11 @@ D=${TIDE_DISPATCH_DIR:-$HOME/.facet/dispatch}
 PIDFILE="$D/slot-supervisor.pid"
 LOG=${TIDE_SLOT_SUPERVISOR_LOG:-/tmp/tide-slot-supervisor.log}
 mkdir -p "$D"
+pump_mode() {
+  if [ -n "${TIDE_PUMP_MODE:-}" ]; then printf '%s' "$TIDE_PUMP_MODE" | tr -d '[:space:]'; return; fi
+  if [ -f "$D/pump-mode" ]; then tr -d '[:space:]' < "$D/pump-mode" 2>/dev/null; return; fi
+  printf 'sprint'
+}
 if [ -f "$PIDFILE" ]; then
   old=$(cat "$PIDFILE" 2>/dev/null || true)
   if [ -n "$old" ] && kill -0 "$old" 2>/dev/null && ps -p "$old" -o command= 2>/dev/null | grep -q 'tide-slot-supervisor\.sh'; then
@@ -19,8 +24,26 @@ trap 'rm -f "$PIDFILE"' EXIT
 trap 'rm -f "$PIDFILE"; exit 0' INT TERM
 want=${TIDE_SLOT_TARGET:-18}
 interval=${TIDE_SLOT_SUPERVISOR_INTERVAL:-10}
-echo "$(date '+%F %T') supervisor up pid=$$ repo=$REPO want=$want interval=${interval}s" >> "$LOG"
+echo "$(date '+%F %T') supervisor up pid=$$ repo=$REPO want=$want interval=${interval}s mode=$(pump_mode)" >> "$LOG"
+last_mode=""
 while true; do
+  mode=$(pump_mode)
+  if [ "$mode" != "$last_mode" ]; then
+    echo "$(date '+%F %T') pump mode=$mode (legacy slot refill $( [ "$mode" = "tide" ] && echo active || echo paused ))" >> "$LOG"
+    last_mode=$mode
+  fi
+  if [ "$mode" != "tide" ]; then
+    sleep "$interval"
+    continue
+  fi
+  # Do not refill legacy Tide slots while a Fast Sprint loop is still alive:
+  # switching to tide waits for the sprint runner to drain instead of opening
+  # 18 + 18 concurrent sessions.
+  sp=$(cat "$D/sprint-runner.pid" 2>/dev/null || true)
+  if [ -n "$sp" ] && kill -0 "$sp" 2>/dev/null; then
+    sleep "$interval"
+    continue
+  fi
   want=${TIDE_SLOT_TARGET:-18}
   have=$(pgrep -f '[n]ode .*/scripts/tide-slot-worker\.mjs$' | wc -l | tr -d ' ')
   if [ "$have" -lt "$want" ]; then

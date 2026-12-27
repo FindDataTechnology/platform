@@ -21,8 +21,8 @@ node facet/cli/facet.js sprint plan --repo . --limit 18 --capacity 18
 # 2a. 单批次：18 路并发，每包独立 worktree + 持久 doubao ACP 会话
 node facet/cli/facet.js sprint run --id <sprintId> --harness doubao-acp --capacity 18
 
-# 2b. 全速模式：实时扫 200 个缺口包，18 槽空一个立刻补一个，完成即自动串行合入集成分支
-node facet/cli/facet.js sprint loop --repo . --limit 200 --capacity 18 --harness doubao-acp
+# 2b. 全速模式：实时扫 200 个缺口包，18 槽空一个立刻补一个，完成即自动串行合入集成分支，并可自动落 main
+node facet/cli/facet.js sprint loop --repo . --limit 200 --capacity 18 --harness doubao-acp --auto-land --land-remote gitee
 
 # 3. 看每个包的状态 / 会话 / 分支 / 改动
 node facet/cli/facet.js sprint status --id <sprintId>
@@ -30,28 +30,48 @@ node facet/cli/facet.js sprint show --id <sprintId>
 
 # 4. 串行合并到 sprint/<id>/integration，并跑验收命令（失败回滚该包合并）
 node facet/cli/facet.js sprint integrate --id <sprintId> --verify-command 'node --test test/<file>.test.mjs'
+
+# 5. 把集成分支自动落 main（fetch 远端 main → 必要时合并 → push gitee main）
+node facet/cli/facet.js sprint land --id <sprintId> --remote gitee
+
+# 6. 回收已集成/blocked/no_changes 的包 worktree（分支保留）
+node facet/cli/facet.js sprint cleanup --id <sprintId>
 ```
 
 调试/重跑：
 
 - `facet sprint run/loop` 的 worktree 在槽位启动前**串行、按需**创建（本仓 2.6 万文件，18 个并发 `git worktree add` 会抢锁/超时；200 个排队的包也不预先建树）；
 - `sprint loop` = 实时扫描排最多 200 个包 + 18 槽队列持续补位 + `--auto-integrate` 默认开启；单包完成立即进集成分支做 `git diff --check` / 可选 `--verify-command`，失败自动回滚该包合并；
+- **磁盘保护（2026-12-27 特别处理）**：每个包只是一个 worktree（~240MB）。集成/blocked/no_changes 后自动回收该包 worktree（保留分支和 commit，`worktreeRemovedAt` 记账）；每次建新 worktree 前检查可用磁盘，低于 `FACET_SPRINT_MIN_FREE_MB`（默认 3000MB）进入 `paused_low_disk`，保留 `queued` 不误标失败；`facet sprint cleanup --id <id>` 可手工兜底回收；
+- **瞬态失败重试（2026-12-27）**：18 路同时冷启动偶发 `MCP servers did not become ready in time` 等 ACP 瞬态错误，不再直接 `failed`，默认退避重试 3 次（`FACET_SPRINT_TRANSIENT_RETRIES` / `FACET_SPRINT_RETRY_DELAY_MS`），有 session 时同会话发「继续」；
+- **崩溃恢复（2026-12-27）**：`facet sprint run/loop` 自带单实例锁 `workbenches/../runner.lock`；上一 runner 崩溃/被杀后遗留的 `running` 包在下次启动时转为 `interrupted`，保留 worktree 和 sessionId，用「继续」续跑；超时也落 `interrupted` 而不是 `failed`；
+- **自动落 main（2026-12-27）**：`--auto-integrate --auto-land` 下每包合入集成分支后自动 `fetch gitee main` → 必要时合并远端 main → `push gitee HEAD:refs/heads/main`（`--land-remote` 可换远端）；push 失败/冲突记录在 `integration.lastLandError` 不丢集成分支；也可用 `facet sprint land --id <id>` 单独重试；
 - 上一轮卡死恢复：`facet sprint recover --id <sprintId>` 把结算失败但 worktree 里有改动的包补提交为待集成分支，不重开会话；
 - 默认只跑 `queued` / `interrupted`；`--only pkt-001,pkt-002` 或 `--force` 可重跑 `blocked` / `failed` / `no_changes`；
 - 同一工作包复用 worktree 和 `sessionId`；额度提示会通过 `scripts/lib/quota-continue.mjs` 在同会话自动发「继续」；
-- 状态：`queued` → `running` → `awaiting_integration`（有提交） / `blocked` / `no_changes` / `interrupted`（额度或超时）/ `failed`；
-- `facet sprint integrate` 默认只合并 `awaiting_integration` 的包到 `sprint/<sprintId>/integration` 分支，不改主分支；验收命令通过 `--verify-command` 传入（省略时只做 `git diff --check`）。
+- 状态：`queued` → `running` → `awaiting_integration`（有提交） / `blocked` / `no_changes` / `interrupted`（额度或超时）/ `failed`；sprint 状态含 `paused_low_disk`；
+- `facet sprint integrate` 默认只合并 `awaiting_integration` 的包到 `sprint/<sprintId>/integration` 分支，不改主分支；验收命令通过 `--verify-command` 传入（省略时只做 `git diff --check`）；`--auto-land` / `sprint land` 才推进远端 main。
 
-## 与旧 Tide pump 的关系
+## 与 Tide pump 的关系（模式切换，2026-12-27）
 
-旧 `tide-launch.sh` + 18 个 `tide-slot-worker.mjs` 是**派发制**：launcher 约每 15s 一拍执行 `tide.mjs drive`（单拍最多 420s），产出 `~/.facet/dispatch/pull-plan.json`；18 个 worker 每 5s 轮询该文件，有 entry 才 claim。当前历史 `changes` 已清空，`pull-plan` 为 0 条，所以 18 个 worker 存活但 0 派发。`facet sprint` 不读 `changes`，走实时蓝图扫描；目前通过独立命令/后台进程运行，尚未并进 `tide-launch.sh` 的维护段。
+泵仍然只有一条 launchd 入口（`cloud.finddata.tide-dispatch.plist` → `scripts/tide-launch.sh`），内部新增模式选择：
+
+- 模式来源：环境变量 `TIDE_PUMP_MODE`，否则 `~/.facet/dispatch/pump-mode` 文件内容，否则默认 `sprint`；
+- `sprint` 模式：launcher 只跑公共维护段（mirror / GC / 巡检等），跳过旧 `tide.mjs drive` / proposer / mergerqueue / archive push；常驻 `scripts/tide-sprint-supervisor.mjs` 负责：
+  - 保持**恰好一个** `facet sprint loop`（单实例 lock + 继承式重连）；
+  - 有未完成 sprint（`queued` / `running` / `interrupted` / `awaiting_integration`）时复用同一个 sprint id 续跑（同 worktree + 同 session），否则新建 sprint；
+  - 低磁盘、空缺口、瞬态快速退出时退避冷却，避免空转；
+  - 写心跳 `~/.facet/dispatch/sprint.heartbeat`、runner 状态 `~/.facet/dispatch/sprint-runner.json`、循环日志 `/tmp/tide-sprint-loop.log`；
+- `tide` 模式：sprint supervisor 闲置，旧 `tide-launch.sh` 派发段 + `tide-slot-supervisor.sh` 恢复；若还有 sprint runner 存活，旧 slot supervisor 会等它收尾再补 18 个 legacy worker，避免 18+18 同时开；
+- 旧 `tide-launch.sh` + 18 个 `tide-slot-worker.mjs` 是**派发制**：读历史 `changes`/`task_ledger`，历史 changes 清空后 0 派发；`facet sprint` 不读 `changes`，走实时蓝图扫描；
+- 泵专属树每 50 拍同步 `gitee/main`，因此落进 main 的 sprint 修复会自动被泵吃到；切换模式只需改 `~/.facet/dispatch/pump-mode`（无需重启 launchd）。
 
 ## 当前 v0 边界
 
 - **文件归属是拆包策略，不是内核锁**：v0 靠按蓝图轮转 + worktree 隔离降低冲突；真正冲突在 `integrate` 串行合并时显式暴露为 `merge_conflict`，不会静默覆盖。
 - **验收**：v0 只做集成后的命令验收（可选）+ whitespace check；每个故事自己的完整测试/可见面证据仍应按仓库现有测试补齐。
-- **不直接合并主分支**：集成结果是 `sprint/<id>/integration` 分支 + 集成 worktree；主分支由 merge/land 流程合入。
-- **dashboard**：目前通过 `facet sprint status/show/list` 的 JSON 可见，未接 Tide 看板面板。
+- **落 main 默认显式开启**：`sprint integrate` 只动集成分支；`--auto-land` 或 `sprint land` 才推远端 main；落 main 用 `--no-verify` 绕过本地 pre-push（每包合并前已在集成分支做过 `git diff --check`/可选 verify；如需全量门禁请把命令传给 `--verify-command`）。
+- **dashboard**：目前通过 `facet sprint status/show/list` 的 JSON + `~/.facet/dispatch/sprint.heartbeat` 可见，未接 Tide 看板面板。
 
 ## 验证
 

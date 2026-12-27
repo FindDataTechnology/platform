@@ -1,4 +1,4 @@
-// facet sprint CLI: plan / list / show / run / loop / status / recover / integrate (facet-sprint/1)
+// facet sprint CLI: plan / list / show / run / loop / status / recover / cleanup / integrate / land (facet-sprint/1)
 //
 // Fast iteration mode: live gap scanner -> independent packets -> one worktree
 // + one persistent doubao-acp session per packet -> serial integration branch.
@@ -26,18 +26,20 @@ import {
   refreshSprintStats,
 } from "../../lib/facet-sprint.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "force", "no-blueprints", "no-changes", "auto-integrate", "no-auto-integrate"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "force", "no-blueprints", "no-changes", "auto-integrate", "no-auto-integrate", "auto-land", "no-push"]);
 const NOISE_PATHS = new Set([".facet-chat-session.json", ".facet-acp-sessions.json"]);
 
 const USAGE = [
   "facet sprint plan --repo . [--limit 18] [--capacity 18] [--blueprint name] [--domain d] [--include-changes] [--id id] [--dir dir] [--out sprint.json]",
   "facet sprint list [--dir dir]",
   "facet sprint show --id sprintId [--dir dir]",
-  "facet sprint run --id sprintId [--capacity 1..18] [--harness doubao-acp] [--only pkt-001,pkt-002] [--auto-integrate] [--verify-command '...'] [--timeout-ms 1800000] [--dir dir]",
-  "facet sprint loop [--repo .] [--limit 200] [--capacity 18] [--harness doubao-acp] [--id id] [--no-auto-integrate] [--verify-command '...'] [--dir dir]",
+  "facet sprint run --id sprintId [--capacity 1..18] [--harness doubao-acp] [--only pkt-001,pkt-002] [--auto-integrate] [--auto-land] [--land-remote gitee] [--verify-command '...'] [--timeout-ms 1800000] [--dir dir]",
+  "facet sprint loop [--repo .] [--limit 200] [--capacity 18] [--harness doubao-acp] [--id id] [--no-auto-integrate] [--no-auto-land] [--land-remote gitee] [--verify-command '...'] [--dir dir]",
   "facet sprint status --id sprintId [--dir dir]",
   "facet sprint recover --id sprintId [--dir dir]",
+  "facet sprint cleanup --id sprintId [--dir dir]",
   "facet sprint integrate --id sprintId [--verify-command '...'] [--only pkt-001,pkt-002] [--dir dir]",
+  "facet sprint land --id sprintId [--remote gitee] [--verify-command '...'] [--dir dir]",
 ];
 
 function parseSprintArgs(argv) {
@@ -243,6 +245,82 @@ function ensureWorktree({ repo, baseRef, worktree, label = "packet" }) {
   return { created: true, worktree };
 }
 
+function diskFreeMb(dir) {
+  try {
+    const s = fs.statfsSync(dir);
+    return Math.floor((Number(s.bavail) * Number(s.bsize)) / (1024 * 1024));
+  } catch { return null; }
+}
+
+function minFreeMb(env = process.env) {
+  const n = Number(env.FACET_SPRINT_MIN_FREE_MB ?? 3000);
+  return Number.isFinite(n) && n >= 0 ? n : 3000;
+}
+
+function pidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); return true; } catch (e) { return e?.code === "EPERM"; }
+}
+
+function acquireRunnerLock(sprint) {
+  fs.mkdirSync(sprint.worktreeRoot, { recursive: true });
+  const lockPath = path.join(sprint.worktreeRoot, "runner.lock");
+  try {
+    const raw = JSON.parse(fs.readFileSync(lockPath, "utf8"));
+    if (pidAlive(Number(raw?.pid)) && Number(raw.pid) !== process.pid) {
+      throw Object.assign(new Error(`sprint ${sprint.sprintId} already has a live runner pid=${raw.pid}`), { code: "SPRINT_RUNNER_ACTIVE" });
+    }
+  } catch (e) {
+    if (e?.code === "SPRINT_RUNNER_ACTIVE") throw e;
+  }
+  fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, at: Date.now() }) + "\n", "utf8");
+  return () => {
+    try {
+      const raw = JSON.parse(fs.readFileSync(lockPath, "utf8"));
+      if (Number(raw?.pid) === process.pid) fs.rmSync(lockPath, { force: true });
+    } catch { /* ignore */ }
+  };
+}
+
+function removePacketWorktree({ sprint, packet }) {
+  const wt = packet?.worktree;
+  if (!wt || !sprint.worktreeRoot) return false;
+  const root = path.resolve(sprint.worktreeRoot);
+  if (!path.resolve(wt).startsWith(path.join(root, "workbenches") + path.sep)) return false;
+  if (!fs.existsSync(wt)) {
+    packet.worktreeRemovedAt = packet.worktreeRemovedAt || Date.now();
+    return false;
+  }
+  const r = spawnSync("git", ["-C", sprint.repoRoot, "worktree", "remove", "--force", wt], { encoding: "utf8", timeout: 120000, maxBuffer: 8 * 1024 * 1024 });
+  if (r.status !== 0) {
+    try { fs.rmSync(wt, { recursive: true, force: true }); } catch { return false; }
+    tryGit(sprint.repoRoot, ["worktree", "prune"], { timeout: 30000 });
+  }
+  packet.worktreeRemovedAt = Date.now();
+  return true;
+}
+
+function resetStaleRunningPackets(sprint, persist) {
+  let reset = 0;
+  for (const packet of sprint.packets) {
+    if (packet.status !== "running") continue;
+    packet.status = "interrupted";
+    packet.lastError = "previous runner exited mid-session; will resume in the same session";
+    packet.finishedAt = Date.now();
+    if (!packet.sessionId && packet.worktree) packet.sessionId = readSessionFile(packet.worktree);
+    reset += 1;
+  }
+  if (reset) {
+    refreshSprintStats(sprint);
+    persist();
+  }
+  return reset;
+}
+
+function isTransientAcpError(text) {
+  return /MCP servers did not become ready in time|ACP Internal error|ECONNRESET|ECONNREFUSED|EPIPE|socket hang up|fetch failed|rate limit|too many requests|\b429\b|overloaded|temporarily unavailable|No space left on device/i.test(String(text ?? ""));
+}
+
 function readSessionFile(worktree) {
   try {
     const parsed = JSON.parse(fs.readFileSync(path.join(worktree, ".facet-chat-session.json"), "utf8"));
@@ -334,6 +412,9 @@ function commitPacketWorktree({ sprint, packet }) {
 }
 
 async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, persist, facetScript }) {
+  const env = deps.env ?? process.env;
+  const resumingInterrupted = packet.status === "interrupted";
+  const sleepFn = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   packet.status = "running";
   packet.attempts = (packet.attempts ?? 0) + 1;
   packet.startedAt = Date.now();
@@ -344,24 +425,41 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
   persist();
 
   try {
-    const root = sprint.worktreeRoot || path.join(sprintStoreDir(deps.env ?? process.env), sprint.sprintId);
+    const root = sprint.worktreeRoot || path.join(sprintStoreDir(env), sprint.sprintId);
     packet.worktree = packet.worktree || path.join(root, "workbenches", packet.id);
     if (!isInsideWorktree(packet.worktree)) {
       ensureWorktree({ repo: sprint.repoRoot, baseRef: sprint.baseSha, worktree: packet.worktree, label: packet.id });
     }
-    const prompt = buildPacketPrompt(packet, { sprint });
+    const fullPrompt = buildPacketPrompt(packet, { sprint });
+    const priorSession = packet.sessionId || readSessionFile(packet.worktree);
+    const firstPrompt = resumingInterrupted && priorSession ? "继续" : fullPrompt;
     const turn = deps.runChatTurn
       ? async (text, { resume }) => deps.runChatTurn({ sprint, packet, harness, timeoutMs, prompt: text, resume })
       : async (text, { resume }) => defaultTurn({ sprint, packet, harness, timeoutMs, prompt: text, resume, facetScript });
-    const session = await runSessionWithQuotaContinue({
-      turn,
-      prompt,
-      sessionId: packet.sessionId,
-      config,
-      sleep: deps.sleep,
-      log: deps.log ?? (() => {}),
-    });
-    packet.sessionId = session.sessionId || packet.sessionId || readSessionFile(packet.worktree);
+    const maxTransient = Math.max(0, Number(env.FACET_SPRINT_TRANSIENT_RETRIES ?? 3) || 0);
+    const retryBaseMs = Math.max(0, Number(env.FACET_SPRINT_RETRY_DELAY_MS ?? 15000) || 0);
+    let session = null;
+    for (let attempt = 0; ; attempt += 1) {
+      const sidForTurn = packet.sessionId || readSessionFile(packet.worktree);
+      const prompt = attempt === 0 ? firstPrompt : (sidForTurn ? "继续" : fullPrompt);
+      session = await runSessionWithQuotaContinue({
+        turn,
+        prompt,
+        sessionId: sidForTurn || null,
+        config,
+        sleep: sleepFn,
+        log: deps.log ?? (() => {}),
+      });
+      packet.sessionId = session.sessionId || packet.sessionId || readSessionFile(packet.worktree);
+      if (session.ok && session.result) break;
+      if (session.quotaExhausted || session.timedOut) break;
+      const errText = [session.stderr, session.stdout, session.result?.text].filter(Boolean).join("\n");
+      if (!isTransientAcpError(errText) || attempt >= maxTransient) break;
+      packet.lastError = `transient ACP failure; retry ${attempt + 1}/${maxTransient}: ${errText.trim().slice(-280)}`;
+      refreshSprintStats(sprint);
+      persist();
+      if (retryBaseMs > 0) await sleepFn(retryBaseMs * (attempt + 1));
+    }
     if (session.quotaExhausted) {
       packet.status = "interrupted";
       packet.lastError = `quota still exhausted after ${session.quotaContinues} continue(s): ${session.quotaNotice ?? "quota notice"}`;
@@ -408,31 +506,33 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
     packet.lastError = String(err?.message ?? err);
   }
   packet.finishedAt = Date.now();
+  if (packet.status === "blocked" || packet.status === "no_changes") removePacketWorktree({ sprint, packet });
   refreshSprintStats(sprint);
   persist();
   return packet;
 }
 
 async function runRun({ flags, deps = {} }) {
+  const env = deps.env ?? process.env;
   const sprint = loadRecordOrThrow(flags);
   const dir = flags.dir ? path.resolve(flags.dir) : null;
   const persist = () => saveSprintRecord(sprint, { dir: dir ?? (sprint._recordDir ?? null) });
-  if (!sprint.worktreeRoot) sprint.worktreeRoot = path.join(dir ?? sprintStoreDir(deps.env ?? process.env), sprint.sprintId);
+  if (!sprint.worktreeRoot) sprint.worktreeRoot = path.join(dir ?? sprintStoreDir(env), sprint.sprintId);
   const capacity = intFlag(flags.capacity, "capacity", { min: 1, max: 18, fallback: sprint.capacity ?? 18 });
   const harnessRequested = String(flags.harness ?? "doubao-acp").trim();
   const harness = facetHarnessName(harnessRequested);
   const timeoutMs = intFlag(flags["timeout-ms"], "timeout-ms", { min: 1000, max: 7200000, fallback: 1800000 });
-  const config = quotaContinueConfig(deps.env ?? process.env);
+  const config = quotaContinueConfig(env);
   const only = flags.only ? new Set(String(flags.only).split(",").map((s) => s.trim()).filter(Boolean)) : null;
   const retryStatuses = new Set(["queued", "interrupted", "blocked", "needs_attention", "no_changes", "failed"]);
   const defaultStatuses = new Set(["queued", "interrupted"]);
-  const packets = sprint.packets.filter((p) => {
-    if (only && !only.has(p.id)) return false;
-    if (p.status === "integrated" || p.status === "awaiting_integration" || p.status === "merge_conflict" || p.status === "verify_failed") return false;
-    if (flags.force || only) return retryStatuses.has(p.status);
-    return defaultStatuses.has(p.status);
-  });
   if (flags["dry-run"]) {
+    const wouldRun = sprint.packets.filter((p) => {
+      if (only && !only.has(p.id)) return false;
+      if (p.status === "integrated" || p.status === "awaiting_integration" || p.status === "merge_conflict" || p.status === "verify_failed") return false;
+      if (flags.force || only) return retryStatuses.has(p.status);
+      return defaultStatuses.has(p.status);
+    });
     return {
       ok: true,
       dryRun: true,
@@ -440,108 +540,196 @@ async function runRun({ flags, deps = {} }) {
       harnessRequested,
       harness,
       capacity,
-      wouldRun: packets.map((p) => ({ id: p.id, title: p.title, status: p.status, worktree: p.worktree || path.join(sprint.worktreeRoot, "workbenches", p.id) })),
+      wouldRun: wouldRun.map((p) => ({ id: p.id, title: p.title, status: p.status, worktree: p.worktree || path.join(sprint.worktreeRoot, "workbenches", p.id) })),
     };
   }
-  if (!packets.length) {
-    return { ok: true, sprintId: sprint.sprintId, ran: 0, skipped: true, reason: "no runnable packets", stats: summarizeSprintPackets(sprint.packets) };
-  }
-  // Worktrees are created lazily, one at a time, right before a slot launches:
-  // this repo has 26k tracked files, and concurrent `git worktree add` calls
-  // compete on the same git metadata lock. Creating all 200 queued worktrees
-  // up front would also waste minutes and disk on packets that may never run.
-  for (const packet of packets) packet.worktree = packet.worktree || path.join(sprint.worktreeRoot, "workbenches", packet.id);
-  const queue = packets.slice();
-  let worktreeChain = Promise.resolve();
-  const ensurePacketWorktree = (packet) => {
-    worktreeChain = worktreeChain.then(() => {
-      ensureWorktree({ repo: sprint.repoRoot, baseRef: sprint.baseSha, worktree: packet.worktree, label: packet.id });
+
+  const releaseLock = acquireRunnerLock(sprint);
+  let results = [];
+  let lowDisk = false;
+  let resetStale = 0;
+  try {
+    // A live lock guarantees no other runner owns this sprint; any `running`
+    // packet left in the record is from a crashed/killed runner. Requeue it as
+    // interrupted so it resumes in the same worktree + same ACP session.
+    resetStale = resetStaleRunningPackets(sprint, persist);
+    const packets = sprint.packets.filter((p) => {
+      if (only && !only.has(p.id)) return false;
+      if (p.status === "integrated" || p.status === "awaiting_integration" || p.status === "merge_conflict" || p.status === "verify_failed") return false;
+      if (flags.force || only) return retryStatuses.has(p.status);
+      return defaultStatuses.has(p.status);
     });
-    return worktreeChain;
-  };
-  const results = [];
-  const facetScript = deps.facetScript || null;
-  const autoIntegrate = Boolean(flags["auto-integrate"]) && !flags["no-auto-integrate"];
-  const integrationBranch = flags.branch ? String(flags.branch) : sprintIntegrationBranch(sprint.sprintId);
-  const verifyCommand = flags["verify-command"] ?? sprint.integration?.verifyCommand ?? null;
-  const integrationTimeoutMs = intFlag(flags["integration-timeout-ms"], "integration-timeout-ms", { min: 1000, max: 3600000, fallback: 900000 });
-  let integrationWt = null;
-  let integrationChain = Promise.resolve();
-  const summarizeDone = (packet, extra = {}) => ({
-    id: packet.id,
-    status: packet.status,
-    sessionId: packet.sessionId,
-    branch: packet.branch,
-    commitSha: packet.commitSha,
-    changedFiles: packet.changedFiles?.length ?? 0,
-    error: packet.lastError ?? null,
-    ...extra,
-  });
-  const autoIntegratePacket = (packet) => {
-    integrationChain = integrationChain.then(() => {
-      try {
-        if (!integrationWt) integrationWt = prepareIntegrationWorktree({ sprint, integrationBranch });
-        integrateTargetPackets({
-          sprint,
-          targets: [packet],
-          persist,
-          integrationWt,
-          integrationBranch,
-          verifyCommand,
-          timeoutMs: integrationTimeoutMs,
-        });
-      } catch (err) {
-        packet.status = "verify_failed";
-        packet.lastError = "auto-integrate failed: " + String(err?.message ?? err).slice(-800);
-      }
-      refreshSprintStats(sprint);
-      persist();
+    if (!packets.length) {
+      return { ok: true, sprintId: sprint.sprintId, ran: 0, skipped: true, reason: "no runnable packets", resetStale, stats: summarizeSprintPackets(sprint.packets) };
+    }
+    // Worktrees are created lazily, one at a time, right before a slot launches:
+    // this repo has 26k tracked files, and concurrent `git worktree add` calls
+    // compete on the same git metadata lock. Creating all 200 queued worktrees
+    // up front would also waste minutes and disk on packets that may never run.
+    for (const packet of packets) packet.worktree = packet.worktree || path.join(sprint.worktreeRoot, "workbenches", packet.id);
+    const queue = packets.slice();
+    let worktreeChain = Promise.resolve();
+    const ensurePacketWorktree = (packet) => {
+      worktreeChain = worktreeChain.then(() => {
+        if (isInsideWorktree(packet.worktree)) return;
+        const free = diskFreeMb(fs.existsSync(sprint.worktreeRoot) ? sprint.worktreeRoot : sprint.repoRoot);
+        const need = minFreeMb(env);
+        if (free !== null && free < need) {
+          throw Object.assign(new Error(`free disk ${free}MB < ${need}MB before creating worktree for ${packet.id}`), { code: "SPRINT_DISK_LOW", freeMb: free, needMb: need });
+        }
+        ensureWorktree({ repo: sprint.repoRoot, baseRef: sprint.baseSha, worktree: packet.worktree, label: packet.id });
+      });
+      return worktreeChain;
+    };
+    const facetScript = deps.facetScript || null;
+    const autoIntegrate = Boolean(flags["auto-integrate"]) && !flags["no-auto-integrate"];
+    const autoLand = Boolean(flags["auto-land"]) && !flags["no-auto-land"];
+    const landRemote = String(flags["land-remote"] ?? "gitee");
+    const integrationBranch = flags.branch ? String(flags.branch) : sprintIntegrationBranch(sprint.sprintId);
+    const verifyCommand = flags["verify-command"] ?? sprint.integration?.verifyCommand ?? null;
+    const integrationTimeoutMs = intFlag(flags["integration-timeout-ms"], "integration-timeout-ms", { min: 1000, max: 3600000, fallback: 900000 });
+    let integrationWt = null;
+    let integrationChain = Promise.resolve();
+    let cleanupChain = Promise.resolve();
+    const scheduleWorktreeCleanup = (packet) => {
+      if (!packet?.worktreeCleanupPending) return;
+      packet.worktreeCleanupPending = false;
+      const wt = packet.worktree;
+      if (!wt || !sprint.worktreeRoot) return;
+      const root = path.resolve(sprint.worktreeRoot);
+      if (!path.resolve(wt).startsWith(path.join(root, "workbenches") + path.sep)) return;
+      cleanupChain = cleanupChain.then(() => new Promise((resolve) => {
+        if (!fs.existsSync(wt)) { packet.worktreeRemovedAt = packet.worktreeRemovedAt || Date.now(); resolve(); return; }
+        const child = spawn("git", ["-C", sprint.repoRoot, "worktree", "remove", "--force", wt], { stdio: "ignore" });
+        const finish = (ok) => {
+          if (!ok) {
+            try { fs.rmSync(wt, { recursive: true, force: true }); } catch { /* ignore */ }
+            tryGit(sprint.repoRoot, ["worktree", "prune"], { timeout: 30000 });
+          }
+          packet.worktreeRemovedAt = Date.now();
+          resolve();
+        };
+        child.on("error", () => finish(false));
+        child.on("close", (code) => finish(code === 0));
+      }));
+    };
+    const summarizeDone = (packet, extra = {}) => ({
+      id: packet.id,
+      status: packet.status,
+      sessionId: packet.sessionId,
+      branch: packet.branch,
+      commitSha: packet.commitSha,
+      changedFiles: packet.changedFiles?.length ?? 0,
+      error: packet.lastError ?? null,
+      ...extra,
     });
-    return integrationChain;
-  };
-  const worker = async () => {
-    for (;;) {
-      const packet = queue.shift();
-      if (!packet) return;
-      try {
-        await ensurePacketWorktree(packet);
-      } catch (err) {
-        packet.status = "failed";
-        packet.lastError = String(err?.message ?? err);
-        packet.finishedAt = Date.now();
+    const autoIntegratePacket = (packet) => {
+      integrationChain = integrationChain.then(() => {
+        try {
+          if (!integrationWt) integrationWt = prepareIntegrationWorktree({ sprint, integrationBranch });
+          integrateTargetPackets({
+            sprint,
+            targets: [packet],
+            persist,
+            integrationWt,
+            integrationBranch,
+            verifyCommand,
+            timeoutMs: integrationTimeoutMs,
+          });
+          scheduleWorktreeCleanup(packet);
+          if (autoLand && packet.status === "integrated") {
+            try {
+              landIntegration({ sprint, persist, remote: landRemote, push: true, verifyCommand: null, timeoutMs: integrationTimeoutMs });
+            } catch (err) {
+              sprint.integration = {
+                ...(sprint.integration ?? {}),
+                lastLandError: String(err?.message ?? err).slice(-700),
+                lastLandAttemptAt: Date.now(),
+              };
+              persist();
+            }
+          }
+        } catch (err) {
+          packet.status = "verify_failed";
+          packet.lastError = "auto-integrate failed: " + String(err?.message ?? err).slice(-800);
+        }
         refreshSprintStats(sprint);
         persist();
-        results.push(summarizeDone(packet));
-        continue;
+      });
+      return integrationChain;
+    };
+    const worker = async () => {
+      for (;;) {
+        if (lowDisk) return;
+        const packet = queue.shift();
+        if (!packet) return;
+        try {
+          await ensurePacketWorktree(packet);
+        } catch (err) {
+          if (err?.code === "SPRINT_DISK_LOW") {
+            lowDisk = true;
+            queue.unshift(packet);
+            return;
+          }
+          packet.status = "failed";
+          packet.lastError = String(err?.message ?? err);
+          packet.finishedAt = Date.now();
+          refreshSprintStats(sprint);
+          persist();
+          results.push(summarizeDone(packet));
+          continue;
+        }
+        const done = await runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, persist, facetScript });
+        if (autoIntegrate && done.status === "awaiting_integration") {
+          await autoIntegratePacket(done);
+          results.push(summarizeDone(done, { integration: done.status }));
+          continue;
+        }
+        results.push(summarizeDone(done));
       }
-      const done = await runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, persist, facetScript });
-      if (autoIntegrate && done.status === "awaiting_integration") {
-        await autoIntegratePacket(done);
-        results.push(summarizeDone(done, { integration: done.status }));
-        continue;
+    };
+    sprint.status = "running";
+    refreshSprintStats(sprint);
+    persist();
+    await Promise.all(Array.from({ length: Math.min(capacity, queue.length) }, () => worker()));
+    if (autoIntegrate && integrationChain) await integrationChain;
+    if (autoIntegrate) await cleanupChain;
+    if (autoLand && autoIntegrate && !lowDisk) {
+      try {
+        landIntegration({ sprint, persist, remote: landRemote, push: true, verifyCommand: null, timeoutMs: integrationTimeoutMs });
+      } catch (err) {
+        sprint.integration = {
+          ...(sprint.integration ?? {}),
+          lastLandError: String(err?.message ?? err).slice(-700),
+          lastLandAttemptAt: Date.now(),
+        };
+        persist();
       }
-      results.push(summarizeDone(done));
     }
-  };
-  sprint.status = "running";
-  refreshSprintStats(sprint);
-  persist();
-  await Promise.all(Array.from({ length: Math.min(capacity, queue.length) }, () => worker()));
-  if (autoIntegrate && integrationChain) await integrationChain;
-  refreshSprintStats(sprint);
-  const by = sprint.stats.byStatus;
-  sprint.status = (by.queued || by.running || by.interrupted || by.failed || by.blocked || by.no_changes || by.awaiting_integration) ? "awaiting_integration" : "planned";
-  persist();
-  return {
-    ok: true,
-    sprintId: sprint.sprintId,
-    capacity,
-    harnessRequested,
-    harness,
-    ran: results.length,
-    stats: sprint.stats,
-    results,
-  };
+    refreshSprintStats(sprint);
+    const by = sprint.stats.byStatus;
+    if (lowDisk) sprint.status = "paused_low_disk";
+    else if (by.awaiting_integration) sprint.status = "awaiting_integration";
+    else if (by.queued || by.running || by.interrupted || by.failed || by.blocked || by.no_changes) sprint.status = "partially_integrated";
+    else sprint.status = "integrated";
+    persist();
+    return {
+      ok: true,
+      sprintId: sprint.sprintId,
+      capacity,
+      harnessRequested,
+      harness,
+      ran: results.length,
+      resetStale,
+      lowDisk,
+      freeDiskMb: diskFreeMb(sprint.repoRoot),
+      stats: sprint.stats,
+      integration: sprint.integration ?? null,
+      results,
+    };
+  } finally {
+    releaseLock();
+  }
 }
 
 function runStatus({ flags }) {
@@ -614,6 +802,8 @@ function integrateTargetPackets({ sprint, targets, persist, integrationWt, integ
     if (already) {
       packet.status = "integrated";
       packet.lastError = null;
+      packet.integratedAt = packet.integratedAt || Date.now();
+      packet.worktreeCleanupPending = true;
       results.push({ id: packet.id, status: packet.status, note: "already merged" });
       persist();
       continue;
@@ -647,6 +837,7 @@ function integrateTargetPackets({ sprint, targets, persist, integrationWt, integ
     packet.status = "integrated";
     packet.lastError = null;
     packet.integratedAt = Date.now();
+    packet.worktreeCleanupPending = true;
     results.push({ id: packet.id, status: packet.status, head: tryGit(integrationWt, ["rev-parse", "HEAD"]) });
     persist();
   }
@@ -660,6 +851,61 @@ function integrateTargetPackets({ sprint, targets, persist, integrationWt, integ
     results: [...(sprint.integration?.results ?? []), ...results],
   };
   return results;
+}
+
+function landIntegration({ sprint, persist, remote = "gitee", push = true, verifyCommand = null, timeoutMs = 600000 }) {
+  if (!sprint.worktreeRoot) throw Object.assign(new Error("sprint has no worktreeRoot"), { code: "SPRINT_LAND_FAILED" });
+  const integrationBranch = sprint.integration?.branch || sprintIntegrationBranch(sprint.sprintId);
+  const integrationWt = prepareIntegrationWorktree({ sprint, integrationBranch });
+  if (verifyCommand) {
+    const v = spawnSync("/bin/sh", ["-c", verifyCommand], { cwd: integrationWt, encoding: "utf8", timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 });
+    if (v.status !== 0) {
+      throw Object.assign(new Error(`land verify failed (exit ${v.status}): ` + String((v.stderr || "") + "\n" + (v.stdout || "")).trim().slice(-600)), { code: "SPRINT_LAND_VERIFY_FAILED" });
+    }
+  }
+  if (!push) {
+    const head = tryGit(integrationWt, ["rev-parse", "HEAD"]);
+    sprint.integration = { ...(sprint.integration ?? {}), branch: integrationBranch, worktree: integrationWt, head, updatedAt: Date.now() };
+    persist();
+    return { ok: true, pushed: false, head };
+  }
+  const fetchRes = tryGitWithError(sprint.repoRoot, ["fetch", remote, "main"], { timeout: 60000 });
+  if (!fetchRes.ok) {
+    throw Object.assign(new Error(`land fetch ${remote} main failed: ${String(fetchRes.stderr || fetchRes.stdout).slice(-500)}`), { code: "SPRINT_LAND_FETCH_FAILED" });
+  }
+  const remoteMainSha = tryGit(sprint.repoRoot, ["rev-parse", `${remote}/main`]);
+  if (remoteMainSha && !gitIsAncestor(integrationWt, remoteMainSha, "HEAD")) {
+    const merge = tryGitWithError(integrationWt, ["merge", "--no-ff", "--no-edit", remoteMainSha], { timeout: 180000 });
+    if (!merge.ok) {
+      tryGit(integrationWt, ["merge", "--abort"]);
+      throw Object.assign(new Error(`land merge ${remote}/main conflict: ${String(merge.stderr || merge.stdout).trim().slice(-500)}`), { code: "SPRINT_LAND_CONFLICT" });
+    }
+  }
+  const pushRes = tryGitWithError(integrationWt, ["push", "--no-verify", remote, "HEAD:refs/heads/main"], { timeout: 120000 });
+  if (!pushRes.ok) {
+    throw Object.assign(new Error(`land push failed: ${String(pushRes.stderr || pushRes.stdout).slice(-500)}`), { code: "SPRINT_LAND_PUSH_FAILED" });
+  }
+  const head = tryGit(integrationWt, ["rev-parse", "HEAD"]);
+  const landedAt = Date.now();
+  sprint.integration = {
+    ...(sprint.integration ?? {}),
+    branch: integrationBranch,
+    worktree: integrationWt,
+    head,
+    landedSha: head,
+    landedAt,
+    landedRemote: remote,
+    updatedAt: landedAt,
+    lastLandError: null,
+  };
+  for (const p of sprint.packets) {
+    if (p.status === "integrated") {
+      p.landedAt = p.landedAt ?? landedAt;
+      p.landedSha = head;
+    }
+  }
+  persist();
+  return { ok: true, pushed: true, remote, head };
 }
 
 async function runIntegrate({ flags }) {
@@ -677,6 +923,13 @@ async function runIntegrate({ flags }) {
     return ["awaiting_integration", "merge_conflict", "verify_failed"].includes(p.status) && p.branch && p.commitSha;
   });
   const results = integrateTargetPackets({ sprint, targets, persist, integrationWt, integrationBranch, verifyCommand, timeoutMs });
+  for (const packet of targets) {
+    if (packet.worktreeCleanupPending) {
+      packet.worktreeCleanupPending = false;
+      removePacketWorktree({ sprint, packet });
+    }
+  }
+  persist();
   const head = tryGit(integrationWt, ["rev-parse", "HEAD"]);
   refreshSprintStats(sprint);
   const open = sprint.packets.filter((p) => ["queued", "running", "interrupted", "failed", "blocked", "no_changes", "awaiting_integration"].includes(p.status));
@@ -694,20 +947,107 @@ async function runIntegrate({ flags }) {
   };
 }
 
+function runCleanup({ flags }) {
+  const sprint = loadRecordOrThrow(flags);
+  const dir = flags.dir ? path.resolve(flags.dir) : null;
+  const persist = () => saveSprintRecord(sprint, { dir: dir ?? (sprint._recordDir ?? null) });
+  if (!sprint.worktreeRoot) sprint.worktreeRoot = path.join(dir ?? sprintStoreDir(process.env), sprint.sprintId);
+  let removed = 0;
+  for (const packet of sprint.packets) {
+    if (["integrated", "blocked", "no_changes"].includes(packet.status)) {
+      if (removePacketWorktree({ sprint, packet })) removed += 1;
+    }
+  }
+  const wbRoot = path.join(sprint.worktreeRoot, "workbenches");
+  if (fs.existsSync(wbRoot)) {
+    for (const name of fs.readdirSync(wbRoot)) {
+      if (name === "integration") continue;
+      const full = path.join(wbRoot, name);
+      const packet = sprint.packets.find((p) => p.id === name && p.worktree === full);
+      if (packet) continue;
+      try { fs.rmSync(full, { recursive: true, force: true }); removed += 1; } catch { /* ignore */ }
+    }
+  }
+  tryGit(sprint.repoRoot, ["worktree", "prune"], { timeout: 30000 });
+  persist();
+  return { ok: true, sprintId: sprint.sprintId, removed, freeDiskMb: diskFreeMb(sprint.repoRoot) };
+}
+
+async function runLand({ flags }) {
+  const sprint = loadRecordOrThrow(flags);
+  const dir = flags.dir ? path.resolve(flags.dir) : null;
+  const persist = () => saveSprintRecord(sprint, { dir: dir ?? (sprint._recordDir ?? null) });
+  if (!sprint.worktreeRoot) sprint.worktreeRoot = path.join(dir ?? sprintStoreDir(process.env), sprint.sprintId);
+  const remote = String(flags.remote ?? flags["land-remote"] ?? "gitee");
+  const push = !flags["no-push"];
+  const timeoutMs = intFlag(flags["timeout-ms"], "timeout-ms", { min: 1000, max: 3600000, fallback: 600000 });
+  try {
+    const res = landIntegration({ sprint, persist, remote, push, verifyCommand: flags["verify-command"] ?? sprint.integration?.verifyCommand ?? null, timeoutMs });
+    return { ...res, sprintId: sprint.sprintId };
+  } catch (err) {
+    sprint.integration = { ...(sprint.integration ?? {}), lastLandError: String(err?.message ?? err).slice(-700), lastLandAttemptAt: Date.now() };
+    persist();
+    throw err;
+  }
+}
+
 async function runLoop({ flags, deps = {} }) {
+  const env = deps.env ?? process.env;
   const dir = flags.dir ? path.resolve(flags.dir) : null;
   const id = String(flags.id ?? "").trim() || `sprint-${Date.now()}`;
-  const existing = readSprintRecord(id, { dir, env: deps.env ?? process.env });
+  const existing = readSprintRecord(id, { dir, env });
   let plan = null;
   if (!existing) {
     plan = runPlan({ flags: { ...flags, id, limit: flags.limit ?? "200", capacity: flags.capacity ?? "18" } });
     if (flags["dry-run"]) return { ok: true, mode: "loop", sprintId: id, planned: plan };
   }
-  const result = await runRun({
-    flags: { ...flags, id, "auto-integrate": !flags["no-auto-integrate"] },
-    deps,
-  });
-  return { ...result, mode: "loop", sprintId: id, planned: plan?.stats ?? null, reusedPlan: Boolean(existing) };
+  const autoIntegrate = !flags["no-auto-integrate"];
+  const autoLand = Boolean(flags["auto-land"]) && !flags["no-auto-land"] && autoIntegrate;
+  const effectiveFlags = { ...flags, id, "auto-integrate": autoIntegrate };
+  const result = await runRun({ flags: effectiveFlags, deps });
+  // If a previous runner died after committing packets but before integrating
+  // them (or after integrating but before landing), finish that work now.
+  let postIntegrate = null;
+  let postLand = null;
+  const latest = readSprintRecord(id, { dir, env });
+  const awaiting = (latest?.packets ?? []).filter((p) => ["awaiting_integration", "merge_conflict", "verify_failed"].includes(p.status) && p.branch && p.commitSha);
+  if (autoIntegrate && awaiting.length) {
+    const integrateOut = await runIntegrate({ flags: { ...flags, id, "auto-integrate": autoIntegrate } });
+    postIntegrate = { integrated: integrateOut.integrated, results: integrateOut.results };
+    if (autoLand) {
+      const afterIntegrate = readSprintRecord(id, { dir, env });
+      const anyIntegrated = (afterIntegrate?.packets ?? []).some((p) => p.status === "integrated" && !p.landedAt);
+      if (anyIntegrated) {
+        try {
+          const landOut = await runLand({ flags: { ...flags, id, remote: flags["land-remote"] ?? flags.remote ?? "gitee" } });
+          postLand = { head: landOut.head, remote: landOut.remote, pushed: landOut.pushed };
+        } catch (err) {
+          postLand = { error: String(err?.message ?? err) };
+        }
+      }
+    }
+  } else if (autoLand && result && !result.skipped) {
+    const afterRun = readSprintRecord(id, { dir, env });
+    if (afterRun?.packets?.some((p) => p.status === "integrated" && !p.landedAt)) {
+      try {
+        const landOut = await runLand({ flags: { ...flags, id, remote: flags["land-remote"] ?? flags.remote ?? "gitee" } });
+        postLand = { head: landOut.head, remote: landOut.remote, pushed: landOut.pushed };
+      } catch (err) {
+        postLand = { error: String(err?.message ?? err) };
+      }
+    }
+  }
+  const finalRecord = readSprintRecord(id, { dir, env });
+  return {
+    ...result,
+    mode: "loop",
+    sprintId: id,
+    planned: plan?.stats ?? null,
+    reusedPlan: Boolean(existing),
+    stats: finalRecord?.stats ?? result.stats,
+    postIntegrate,
+    postLand,
+  };
 }
 
 export async function sprintMain(argv = [], deps = {}) {
@@ -729,7 +1069,9 @@ export async function sprintMain(argv = [], deps = {}) {
     else if (cmd === "run") result = await runRun({ flags, deps });
     else if (cmd === "loop") result = await runLoop({ flags, deps });
     else if (cmd === "recover") result = runRecover({ flags });
+    else if (cmd === "cleanup") result = runCleanup({ flags });
     else if (cmd === "integrate") result = await runIntegrate({ flags });
+    else if (cmd === "land") result = await runLand({ flags });
     else throw Object.assign(new Error("unknown sprint subcommand: " + cmd), { code: "USAGE" });
     outputJson(result, log);
     return result.ok === false ? 1 : 0;

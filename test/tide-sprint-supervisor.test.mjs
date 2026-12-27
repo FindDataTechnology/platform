@@ -1,0 +1,99 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const SUPERVISOR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../scripts/tide-sprint-supervisor.mjs");
+
+function pidAlive(pid) {
+  try { process.kill(pid, 0); return true; } catch { return false; }
+}
+
+function waitFor(fn, timeoutMs = 5000) {
+  return new Promise((resolve, reject) => {
+    const started = Date.now();
+    const timer = setInterval(() => {
+      let value = null;
+      try { value = fn(); } catch { /* keep waiting */ }
+      if (value) { clearInterval(timer); resolve(value); return; }
+      if (Date.now() - started > timeoutMs) { clearInterval(timer); reject(new Error("timed out waiting")); }
+    }, 50);
+  });
+}
+
+test("tide-sprint-supervisor runs one loop, writes heartbeat, and idles in tide mode", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tide-sprint-sup-"));
+  const dispatch = path.join(root, "dispatch");
+  const store = path.join(root, "store");
+  const repo = path.join(root, "repo");
+  const fakeCli = path.join(root, "fake-facet.mjs");
+  fs.mkdirSync(dispatch, { recursive: true });
+  fs.mkdirSync(store, { recursive: true });
+  fs.mkdirSync(repo, { recursive: true });
+  fs.writeFileSync(fakeCli, `import fs from "node:fs";
+import path from "node:path";
+const args = process.argv.slice(2);
+const get = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
+const id = get("--id");
+const dir = get("--dir") || process.env.FACET_SPRINT_DIR;
+fs.mkdirSync(dir, { recursive: true });
+fs.writeFileSync(path.join(dir, id + ".json"), JSON.stringify({ schema: "facet-sprint/1", sprintId: id, status: "integrated", packets: [] }));
+fs.appendFileSync(process.env.FAKE_ARGS_LOG, JSON.stringify(args) + "\\n");
+setTimeout(() => {
+  console.log(JSON.stringify({ ok: true, mode: "loop", sprintId: id, ran: 0, skipped: true, reason: "no runnable packets", stats: { total: 0, byStatus: {} } }));
+  process.exit(0);
+}, 120);
+`, "utf8");
+  const argsLog = path.join(root, "args.log");
+  let child = null;
+  try {
+    child = spawn(process.execPath, [SUPERVISOR], {
+      env: {
+        ...process.env,
+        TIDE_DRIVE_REPO: repo,
+        TIDE_DISPATCH_DIR: dispatch,
+        FACET_SPRINT_DIR: store,
+        TIDE_FACET_CLI: fakeCli,
+        TIDE_SPRINT_SUPERVISOR_INTERVAL: "1",
+        FACET_SPRINT_MIN_FREE_MB: "0",
+        FAKE_ARGS_LOG: argsLog,
+      },
+      stdio: ["ignore", "ignore", "ignore"],
+    });
+    const hb = await waitFor(() => {
+      try { return JSON.parse(fs.readFileSync(path.join(dispatch, "sprint.heartbeat"), "utf8")); } catch { return null; }
+    });
+    assert.equal(hb.mode, "sprint");
+    await waitFor(() => {
+      try { return fs.readFileSync(argsLog, "utf8").trim().split("\n").length >= 1; } catch { return false; }
+    });
+    const firstArgs = JSON.parse(fs.readFileSync(argsLog, "utf8").trim().split("\n")[0]);
+    assert.ok(firstArgs.includes("loop"));
+    assert.ok(firstArgs.includes("--auto-integrate"));
+    assert.ok(firstArgs.includes("--auto-land"));
+    assert.ok(firstArgs.includes("--capacity"));
+    assert.equal(firstArgs[firstArgs.indexOf("--capacity") + 1], "18");
+
+    // Switch to tide mode: supervisor must stop spawning new sprints.
+    fs.writeFileSync(path.join(dispatch, "pump-mode"), "tide\n", "utf8");
+    await waitFor(() => {
+      try {
+        const cur = JSON.parse(fs.readFileSync(path.join(dispatch, "sprint.heartbeat"), "utf8"));
+        return cur.mode === "tide" && cur.phase === "idle_mode";
+      } catch { return false; }
+    }, 6000);
+    await new Promise((resolve) => setTimeout(resolve, 1300));
+    assert.equal(fs.readFileSync(argsLog, "utf8").trim().split("\n").length, 1, "no new sprint spawned in tide mode");
+  } finally {
+    if (child && child.pid) {
+      try { child.kill("SIGTERM"); } catch { /* ignore */ }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    const runnerState = (() => { try { return JSON.parse(fs.readFileSync(path.join(dispatch, "sprint-runner.json"), "utf8")); } catch { return null; } })();
+    if (runnerState?.pid && pidAlive(runnerState.pid)) { try { process.kill(runnerState.pid, "SIGTERM"); } catch { /* ignore */ } }
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

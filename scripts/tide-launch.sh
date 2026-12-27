@@ -22,6 +22,11 @@ if [ ! -d "$PUMP_WT/.git" ] && [ ! -f "$PUMP_WT/.git" ]; then
 fi
 REPO=$PUMP_WT
 D=/Users/chengsishi/.facet/dispatch  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
+pump_mode() {
+  if [ -n "${TIDE_PUMP_MODE:-}" ]; then printf '%s' "$TIDE_PUMP_MODE" | tr -d '[:space:]'; return; fi
+  if [ -f "$D/pump-mode" ]; then tr -d '[:space:]' < "$D/pump-mode" 2>/dev/null; return; fi
+  printf 'sprint'
+}
 # 12-14 02:50 user：槽位提到 14，多用 claude——doubao 额度即将耗尽。
 # 12-14 03:15 小时闸 60→120：实测 lane 每个回合内会开子代理会话（占 live 口径
 # 10/14），真实吞吐被双重计数卡住——机制修复走 tide（live 口径只算顶层会话），
@@ -125,6 +130,19 @@ if [ "${TIDE_SLOT_SUPERVISOR:-1}" != "0" ]; then
   fi
   ( exec bash "$REPO/scripts/tide-slot-supervisor.sh" ) >> /tmp/tide-slot-supervisor.log 2>&1 &
 fi
+# Fast Sprint supervisor (2026-12-27): a long-lived mode-aware supervisor that
+# keeps one `facet sprint loop` alive in mode=sprint and idles in mode=tide.
+# Same single-instance/restart discipline as the slot supervisor above.
+if [ "${TIDE_SPRINT_SUPERVISOR:-1}" != "0" ]; then
+  if [ -f "$D/sprint-supervisor.pid" ]; then
+    old_ssup=$(cat "$D/sprint-supervisor.pid" 2>/dev/null || true)
+    if [ -n "$old_ssup" ] && kill -0 "$old_ssup" 2>/dev/null && ps -p "$old_ssup" -o command= 2>/dev/null | grep -q 'tide-sprint-supervisor\.mjs'; then
+      kill "$old_ssup" 2>/dev/null || true
+      sleep 1
+    fi
+  fi
+  ( exec node "$REPO/scripts/tide-sprint-supervisor.mjs" ) >> /tmp/tide-sprint-supervisor.log 2>&1 &
+fi
 TICK=0
 # 低频维护段（12-15 07:5x b7）：旧布局失败在「串行 tick 被单个 drive 子进程拖死」
 # ——一个 drive 跑 10.6min，后面 mirror sync/land-sweep/archive 全被堵，快照断了
@@ -163,13 +181,14 @@ maint_run() { # $1=名字 $2=命令——带时间戳与重入锁，绝不并发
 }
 while true; do
   cd "$REPO" || exit 1
+  MODE=$(pump_mode)
   export TIDE_LAUNCH_TICK=$TICK
   # 启动后端自证（2026-12-19）：泵走 SQLite 还是 PG 必须能从日志读出来，不能靠猜。
   # 第一拍打印一次。macOS 的 `ps eww` 读不到别的进程环境，所以只能由进程自己说。
   if [ "$TICK" = "0" ]; then
     _bk=sqlite
     [ -n "${TIDE_PG_HOST:-}" ] && [ -n "${TIDE_PG_DATABASE:-}" ] && _bk=postgres
-    echo "tide launcher: backend=$_bk TIDE_PG_HOST=${TIDE_PG_HOST:-<unset>} TIDE_PG_PORT=${TIDE_PG_PORT:-<unset>} TIDE_PG_DATABASE=${TIDE_PG_DATABASE:-<unset>} TIDE_PG_USER=${TIDE_PG_USER:-<unset>}" >> /tmp/tide-drive.log
+    echo "tide launcher: backend=$_bk mode=$(pump_mode) TIDE_PG_HOST=${TIDE_PG_HOST:-<unset>} TIDE_PG_PORT=${TIDE_PG_PORT:-<unset>} TIDE_PG_DATABASE=${TIDE_PG_DATABASE:-<unset>} TIDE_PG_USER=${TIDE_PG_USER:-<unset>}" >> /tmp/tide-drive.log
   fi
   # 心跳（tide-pump-heartbeat-and-versioned-launcher 1.1）：拍首也写一次。
   hb_beat
@@ -191,7 +210,9 @@ while true; do
   # 维护段本体（节流值：镜像 20min / land-sweep 5min / 归档 12min / 看板 20min / 证据 60min）
   maint_run mirror  "bash /Users/chengsishi/finddata/scripts/paas_ci_mirror_sync.sh" 1200  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
   maint_run landscape "bash \"$D/land-sweep.sh\"" 300
-  maint_run archive "node scripts/tide-archive-sweep.mjs --apply; timeout 60 git push gitee HEAD:integrate/tide -q 2>/dev/null; timeout 60 git push gitee HEAD:main -q 2>/dev/null" 720
+  if [ "$MODE" = "tide" ]; then
+    maint_run archive "node scripts/tide-archive-sweep.mjs --apply; timeout 60 git push gitee HEAD:integrate/tide -q 2>/dev/null; timeout 60 git push gitee HEAD:main -q 2>/dev/null" 720
+  fi
   # 看板快照同步（tide-board-sync.sh：把本地 SQLite 整库 scp 到 PG 节点）已停用：
   # 台账权威源切到共享 PG（TIDE_PG_*），生产 facet 直连 PG，不再整文件回灌 SQLite。
   # 开关 TIDE_BOARD_SYNC_ENABLED=1 可临时恢复（旧 SQLite 回灌路径，慎开）。
@@ -251,38 +272,42 @@ while true; do
       else echo "tide launcher: ⚠ 泵专属树同步 gitee/main 失败——继续跑当前码" >> /tmp/tide-drive.log; fi
     fi
   fi
-  # 流水线主泵：每拍补满空槽（free 由 maxLive/target/budget 共同裁决，drive 自己算）
-  # 12-15 16:30（用户点问「为什么在排队，槽位没满」）：每轮名额 10 < 候选 20+，
-  # 目标链被判 ranked-beyond-top-10 排不上——名额不该是瓶颈（槽位 24、常空 15+）。
-  # 提到 20；空转 rework 候选由「领卡即退」自耗，不占真槽。
-  timeout "$DRIVE_CAP" node scripts/tide.mjs drive --limit 20 >> /tmp/tide-drive.log 2>&1
-  hb_beat
-  # ignition（~5min 一拍）：零台账行的 plan 文件点火
-  if [ "$((TICK % 20))" = "0" ]; then
-    timeout "$DRIVE_CAP" node scripts/tide.mjs drive --first-dispatch --limit 3 >> /tmp/tide-drive.log 2>&1
+  if [ "$MODE" = "tide" ]; then
+    # 流水线主泵：每拍补满空槽（free 由 maxLive/target/budget 共同裁决，drive 自己算）
+    # 12-15 16:30（用户点问「为什么在排队，槽位没满」）：每轮名额 10 < 候选 20+，
+    # 目标链被判 ranked-beyond-top-10 排不上——名额不该是瓶颈（槽位 24、常空 15+）。
+    # 提到 20；空转 rework 候选由「领卡即退」自耗，不占真槽。
+    timeout "$DRIVE_CAP" node scripts/tide.mjs drive --limit 20 >> /tmp/tide-drive.log 2>&1
     hb_beat
-  fi
-  # steward（~2min 一拍）：可合 change 的收编
-  if [ "$((TICK % 8))" = "0" ]; then
-    timeout "$DRIVE_CAP" node scripts/tide.mjs drive --steward --limit 2 >> /tmp/tide-drive.log 2>&1
-    hb_beat
-  fi
-  # rework（12-15 06:15 起 ~1min 一拍）：BLOCK 判词回流实施岗
-  if [ "$((TICK % 4))" = "0" ]; then
-    # 12-14 12:40：61 张 acceptance 卡排队而 rework 每拍只发 2（40/h 上限），
-    # 槽位空转 9-16 个。提到 6（120/h）与池并行度对齐；admit 的并发/窗闸仍兜底。
-    # 12-15 05:05 用户点问后复测：46 张 blocked review/verify 积压、rework 轮
-    # free=12 却只发 6——瓶颈是 limit 不是槽位（同 12:40 形态在更高量级重演）。
-    # 提到 10；admit 闸不变。
-    # 12-15 06:15 用户再点：「修打回的优先级应该更高才对」。现状主轮发新活
-    # 每 15s、rework 修旧活每 3min——修旧节奏反比发新慢 12 倍，与
-    # MODE_RANK(rework=0 最前) 的语义相反。拍频 %12→%4（~1min 一拍）。
-    # 机制层（主轮混排 rework candidates）走 tide change 另立。
-    # 12-16 19:20 用户点问「返修为什么这么慢」：实测每轮 5 launch / 220 skip /
-    # free=11~20——名额 limit 10 绑死了发射数（ sliceRound 的 cap=min(limit,free)），
-    # 44 张 blocked 里 18 张 tree_unchanged 因此永锁（树不变因为返修从未发生）。
-    # 放开到 24 与槽位对齐；rework 份额改 0.7（返修优先于新派）。
-    timeout "$DRIVE_CAP" env TIDE_REWORK_SLICE_SHARE=0.7 node scripts/tide.mjs drive --rework --limit 24 >> /tmp/tide-drive.log 2>&1
+    # ignition（~5min 一拍）：零台账行的 plan 文件点火
+    if [ "$((TICK % 20))" = "0" ]; then
+      timeout "$DRIVE_CAP" node scripts/tide.mjs drive --first-dispatch --limit 3 >> /tmp/tide-drive.log 2>&1
+      hb_beat
+    fi
+    # steward（~2min 一拍）：可合 change 的收编
+    if [ "$((TICK % 8))" = "0" ]; then
+      timeout "$DRIVE_CAP" node scripts/tide.mjs drive --steward --limit 2 >> /tmp/tide-drive.log 2>&1
+      hb_beat
+    fi
+    # rework（12-15 06:15 起 ~1min 一拍）：BLOCK 判词回流实施岗
+    if [ "$((TICK % 4))" = "0" ]; then
+      # 12-14 12:40：61 张 acceptance 卡排队而 rework 每拍只发 2（40/h 上限），
+      # 槽位空转 9-16 个。提到 6（120/h）与池并行度对齐；admit 的并发/窗闸仍兜底。
+      # 12-15 05:05 用户点问后复测：46 张 blocked review/verify 积压、rework 轮
+      # free=12 却只发 6——瓶颈是 limit 不是槽位（同 12:40 形态在更高量级重演）。
+      # 提到 10；admit 闸不变。
+      # 12-15 06:15 用户再点：「修打回的优先级应该更高才对」。现状主轮发新活
+      # 每 15s、rework 修旧活每 3min——修旧节奏反比发新慢 12 倍，与
+      # MODE_RANK(rework=0 最前) 的语义相反。拍频 %12→%4（~1min 一拍）。
+      # 机制层（主轮混排 rework candidates）走 tide change 另立。
+      # 12-16 19:20 用户点问「返修为什么这么慢」：实测每轮 5 launch / 220 skip /
+      # free=11~20——名额 limit 10 绑死了发射数（ sliceRound 的 cap=min(limit,free)），
+      # 44 张 blocked 里 18 张 tree_unchanged 因此永锁（树不变因为返修从未发生）。
+      # 放开到 24 与槽位对齐；rework 份额改 0.7（返修优先于新派）。
+      timeout "$DRIVE_CAP" env TIDE_REWORK_SLICE_SHARE=0.7 node scripts/tide.mjs drive --rework --limit 24 >> /tmp/tide-drive.log 2>&1
+      hb_beat
+    fi
+  else
     hb_beat
   fi
   # CI 快照泵/归档泵/land-sweep 已移入上方维护段（12-15 解耦）。
@@ -303,7 +328,7 @@ while true; do
   #      「重启后还是不动」就是它）；② 无 timeout ⇒ 回合跑完前不可能让出。
   # 现在改成与 maint_run 同形的纪律：**时间戳节流 + 重入锁 + 后台 + timeout**，
   # 与主泵完全解耦——提案岗再慢也不影响 drive 节拍。
-  if [ "${TIDE_PROPOSER_ENABLED:-0}" = "1" ]; then
+  if [ "$MODE" = "tide" ] && [ "${TIDE_PROPOSER_ENABLED:-0}" = "1" ]; then
     maint_run proposer "PROP_WT=\"\$HOME/finddata/paas-tide-drive-tide-proposer-sweep-wt\"; \
       if [ ! -d \"\$PROP_WT\" ]; then git -C \"$REPO\" worktree add \"\$PROP_WT\" --detach gitee/main -q 2>/dev/null || true; fi; \
       if [ -d \"\$PROP_WT\" ]; then \
@@ -314,11 +339,11 @@ while true; do
   # 调度岗巡检（~1h 一拍）：判断层巡检是岗位的活，脚本只按点唤醒
   # 同上（2026-12-19 第三层根因）：也曾是同步 + TICK%240==0（TICK=0 必真）⇒
   # 重启后第一拍就阻塞。改后台 + timeout；throttle 3600s。
-  if [ "$(sqlite3 ~/.facet/tide.db "SELECT COUNT(*) FROM task_ledger WHERE task_id='bl-tide-dispatcher-inspection--1.1'" 2>/dev/null)" = "1" ]; then
+  if [ "$MODE" = "tide" ] && [ "$(sqlite3 ~/.facet/tide.db "SELECT COUNT(*) FROM task_ledger WHERE task_id='bl-tide-dispatcher-inspection--1.1'" 2>/dev/null)" = "1" ]; then
     maint_run dispatchinspect "timeout \"\${TIDE_DISPATCH_INSPECT_CAP:-1800}\" node scripts/tide-run-backlog.mjs --changes tide-dispatcher-inspection --role dispatcher --harness claude --fleet inspect-\$(date +%m%d%H) --repo \"$REPO\" --cwd \"$REPO\" --allow-in-flight --force-redo bl-tide-dispatcher-inspection--1.1" 3600
   fi
   # 运维岗常设巡检（tide-operator-patrol）：3600s 节流唤醒一轮角色卡，主动管理线上事务（不等来卡）
-  maint_run operatorpatrol "timeout \"\${TIDE_OPERATOR_PATROL_CAP:-1200}\" node scripts/tide-run-backlog.mjs --changes tide-operator-patrol --role operator --harness claude --fleet patrol-\$(date +%m%d%H) --repo \"$REPO\" --cwd \"$REPO\" --allow-in-flight --force-redo bl-tide-operator-patrol--1.1" 3600
+  [ "$MODE" = "tide" ] && maint_run operatorpatrol "timeout \"\${TIDE_OPERATOR_PATROL_CAP:-1200}\" node scripts/tide-run-backlog.mjs --changes tide-operator-patrol --role operator --harness claude --fleet patrol-\$(date +%m%d%H) --repo \"$REPO\" --cwd \"$REPO\" --allow-in-flight --force-redo bl-tide-operator-patrol--1.1" 3600
   # 合并队列调度轮（2026-12-24 tide-merge-queue-wiring 1.1）：tide-merge-queue.mjs 的引擎
   # 此前**没有任何调用点**——实测 PG task_events 里 merge_queue.% 0 条，merge_backlog_hours
   # 617.5h / landing_wait_p90 2596min 只是越涨越高。这一拍把它接进真实调度面：自动发现
@@ -329,7 +354,10 @@ while true; do
   # 也可 TIDE_PREVIEW_JUDGE=cmd + TIDE_PREVIEW_JUDGE_CMD；没判官时 CLI 具名拒绝、不假绿。
   # 落 main 的 worktree 归队列自己所有（TIDE_MERGE_QUEUE_MAIN_WT，缺省 $HOME/finddata/.mq-land-main），
   # 绝不落共享主树。--max 3 + timeout 兜底：一轮处理多张候选提升吞吐，仍短于 maint_run 30min 重入锁。
-  maint_run mergequeue "cd \"\$REPO\" && TIDE_PREVIEW_JUDGE=\"\${TIDE_PREVIEW_JUDGE:-acceptance}\" TIDE_MERGE_QUEUE_MAIN_WT=\"\${TIDE_MERGE_QUEUE_MAIN_WT:-\$HOME/finddata/.mq-land-main}\" timeout \"\${TIDE_MERGE_QUEUE_CAP:-1500}\" node scripts/tide.mjs merge-queue --run --max \"\${TIDE_MERGE_QUEUE_MAX:-3}\" --push \"\${TIDE_MERGE_QUEUE_PUSH_REMOTE:-gitee}\" >> /tmp/tide-merge-queue.log 2>&1" 600
+  if [ "$MODE" = "tide" ]; then
+    maint_run mergequeue "cd \"\$REPO\" && TIDE_PREVIEW_JUDGE=\"\${TIDE_PREVIEW_JUDGE:-acceptance}\" TIDE_MERGE_QUEUE_MAIN_WT=\"\${TIDE_MERGE_QUEUE_MAIN_WT:-\$HOME/finddata/.mq-land-main}\" timeout \"\${TIDE_MERGE_QUEUE_CAP:-1500}\" node scripts/tide.mjs merge-queue --run --max \"\${TIDE_MERGE_QUEUE_MAX:-3}\" --push \"\${TIDE_MERGE_QUEUE_PUSH_REMOTE:-gitee}\" >> /tmp/tide-merge-queue.log 2>&1" 600
+  fi
+
   TICK=$((TICK + 1))
   sleep 15
 done

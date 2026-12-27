@@ -196,7 +196,7 @@ test("facet sprint loop refills slots from a larger queue and auto-integrates ea
         active += 1;
         maxActive = Math.max(maxActive, active);
         started.push({ id: packet.id, at: Date.now() });
-        await new Promise((resolve) => setTimeout(resolve, packet.id === "pkt-001" ? 500 : 10));
+        await new Promise((resolve) => setTimeout(resolve, packet.id === "pkt-001" ? 1500 : 10));
         active -= 1;
         finishedAt[packet.id] = Date.now();
         fs.writeFileSync(path.join(packet.worktree, `${packet.id}.txt`), `work for ${packet.id}\n`);
@@ -216,6 +216,125 @@ test("facet sprint loop refills slots from a larger queue and auto-integrates ea
     for (const f of ["pkt-001.txt", "pkt-002.txt", "pkt-003.txt"]) assert.ok(files.includes(f), f);
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
+
+test("facet sprint retries transient ACP/MCP failures in the same session", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-retry-"));
+  try {
+    await runCli(["plan", "--repo", repo, "--limit", "1", "--capacity", "1", "--id", "retry-sprint", "--dir", store]);
+    let calls = 0;
+    const prompts = [];
+    const r = await runCli(["run", "--id", "retry-sprint", "--dir", store, "--capacity", "1", "--harness", "doubao-acp", "--timeout-ms", "5000"], {
+      env: { ...process.env, FACET_SPRINT_TRANSIENT_RETRIES: "2", FACET_SPRINT_RETRY_DELAY_MS: "0" },
+      sleep: async () => {},
+      runChatTurn: async ({ packet, prompt, resume }) => {
+        calls += 1;
+        prompts.push({ prompt, resume });
+        if (calls === 1) return { ok: false, result: { ok: false, sessionId: "sid-retry", text: "" }, stderr: "facet: ACP Internal error: MCP servers did not become ready in time." };
+        fs.writeFileSync(path.join(packet.worktree, "retry.txt"), "ok\n");
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nretried", sessionId: "sid-retry" } };
+      },
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(calls, 2, JSON.stringify(prompts));
+    assert.equal(prompts[0].prompt.includes("SPRINT_RESULT"), true);
+    assert.equal(prompts[1].prompt, "继续");
+    assert.equal(prompts[1].resume, "sid-retry");
+    assert.equal(r.out.stats.byStatus.awaiting_integration, 1, JSON.stringify(r.out));
+    assert.equal(r.out.results[0].sessionId, "sid-retry");
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
+test("facet sprint recovers stale running packets by resuming the same session with 继续", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-stale-"));
+  try {
+    await runCli(["plan", "--repo", repo, "--limit", "1", "--capacity", "1", "--id", "stale-sprint", "--dir", store]);
+    const recordPath = path.join(store, "stale-sprint.json");
+    const rec = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+    rec.packets[0].status = "running";
+    rec.packets[0].sessionId = "sid-stale-session";
+    rec.packets[0].worktree = path.join(store, "stale-sprint", "workbenches", "pkt-001");
+    fs.writeFileSync(recordPath, JSON.stringify(rec, null, 2) + "\n");
+    let sawContinue = null;
+    const r = await runCli(["run", "--id", "stale-sprint", "--dir", store, "--capacity", "1", "--harness", "doubao-acp", "--timeout-ms", "5000"], {
+      env: { ...process.env, FACET_SPRINT_RETRY_DELAY_MS: "0" },
+      sleep: async () => {},
+      runChatTurn: async ({ packet, prompt, resume }) => {
+        sawContinue = { prompt, resume };
+        fs.writeFileSync(path.join(packet.worktree, "resumed.txt"), "ok\n");
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nresumed", sessionId: "sid-stale-session" } };
+      },
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.resetStale, 1, JSON.stringify(r.out));
+    assert.deepEqual(sawContinue, { prompt: "继续", resume: "sid-stale-session" });
+    assert.equal(r.out.stats.byStatus.awaiting_integration, 1, JSON.stringify(r.out));
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
+test("facet sprint pauses before creating worktrees when free disk is below threshold", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-disk-"));
+  try {
+    await runCli(["plan", "--repo", repo, "--limit", "1", "--capacity", "1", "--id", "disk-sprint", "--dir", store]);
+    let ran = 0;
+    const r = await runCli(["run", "--id", "disk-sprint", "--dir", store, "--capacity", "1", "--harness", "doubao-acp"], {
+      env: { ...process.env, FACET_SPRINT_MIN_FREE_MB: "999999999" },
+      runChatTurn: async () => { ran += 1; return { ok: false, stderr: "should not run" }; },
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.lowDisk, true, JSON.stringify(r.out));
+    assert.equal(ran, 0);
+    assert.equal(r.out.stats.byStatus.queued, 1, JSON.stringify(r.out));
+    assert.equal(fs.existsSync(path.join(store, "disk-sprint", "workbenches", "pkt-001")), false);
+    const rec = JSON.parse(fs.readFileSync(path.join(store, "disk-sprint.json"), "utf8"));
+    assert.equal(rec.status, "paused_low_disk");
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
+test("facet sprint auto-integrates, auto-lands to gitee main, and reclaims packet worktrees", async () => {
+  const repo = makeRepo();
+  const remote = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-remote-"));
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-land-"));
+  try {
+    git(remote, ["init", "--bare", "-q"]);
+    git(repo, ["remote", "add", "gitee", remote]);
+    git(repo, ["push", "-q", "gitee", "HEAD:refs/heads/main"]);
+    await runCli(["plan", "--repo", repo, "--limit", "1", "--capacity", "1", "--id", "land-sprint", "--dir", store]);
+    const r = await runCli(["run", "--id", "land-sprint", "--dir", store, "--capacity", "1", "--harness", "doubao-acp", "--auto-integrate", "--auto-land", "--land-remote", "gitee", "--timeout-ms", "5000"], {
+      sleep: async () => {},
+      runChatTurn: async ({ packet }) => {
+        fs.writeFileSync(path.join(packet.worktree, "landed.txt"), "landed\n");
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nlanded", sessionId: "sid-land" } };
+      },
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.stats.byStatus.integrated, 1, JSON.stringify(r.out));
+    assert.ok(r.out.integration?.landedSha, JSON.stringify(r.out.integration));
+    const remoteFiles = git(remote, ["ls-tree", "-r", "--name-only", "main"]).split(/\r?\n/);
+    assert.ok(remoteFiles.includes("landed.txt"), remoteFiles.join(","));
+    const rec = JSON.parse(fs.readFileSync(path.join(store, "land-sprint.json"), "utf8"));
+    const packet = rec.packets[0];
+    assert.equal(fs.existsSync(packet.worktree), false, "integrated packet worktree is reclaimed");
+    assert.ok(packet.worktreeRemovedAt, "worktreeRemovedAt recorded");
+    assert.ok(git(repo, ["show-ref", "--verify", "--hash", "refs/heads/" + packet.branch]));
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(remote, { recursive: true, force: true });
     fs.rmSync(store, { recursive: true, force: true });
   }
 });
