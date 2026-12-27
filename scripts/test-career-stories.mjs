@@ -2,7 +2,7 @@
 // lane-skip: parameterized probe — requires --story/--scenario（无参被单元分片收集不算失败）
 // career 故事场景判据（openspec: career-story-evidence）。
 // 每个场景必须写成真实锚（文件/命令/结构断言）；TODO 桩一律红。
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -49,6 +49,17 @@ const boardSection = (html, channel) => {
   if (!m) fail(`看板缺少独立的 ${channel} 通道区块`);
   return m[0];
 };
+
+const LEDGER_CLI = path.join(ROOT, "scripts/commitment-ledger.mjs");
+const runLedger = (args) =>
+  JSON.parse(
+    execFileSync(process.execPath, [LEDGER_CLI, ...args], {
+      cwd: ROOT,
+      encoding: "utf8",
+      timeout: 30_000,
+      stdio: ["ignore", "pipe", "pipe"],
+    }),
+  );
 
 const CHECKS = {
   "us-h-seeker-choose-path.acc-h-path-1": () => {
@@ -250,6 +261,234 @@ const CHECKS = {
       const kpis = boardKpis(html);
       if (!Object.keys(kpis).length || Object.values(kpis).some((v) => v !== "0")) fail("空态页面 KPI 出现非 0 数字（造数）");
       return "空态看板全 0 不造数，标注数据时间（刷新时间）";
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  // ── us-a-commitment-ledger：承诺/判据/裁决登记账（幂等 + 陈旧扫描，真实命令输出锚） ──
+  "us-a-commitment-ledger.acc-a-ledger-1": () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "commitment-ledger-probe-"));
+    try {
+      const ledger = path.join(dir, "ledger.json");
+      const commitmentInput = {
+        deliver: ["一份周报草稿"],
+        refuse: ["不写生产", "不对外发布"],
+        criteria: [{ criterion: "weekly-report", version: 1, kind: "report-landed" }],
+        deadline: "2027-06-30T00:00:00Z",
+        atRisk: 50,
+        executorKind: "human-with-agents",
+      };
+      const first = runLedger([
+        "register-commitment",
+        "--ledger",
+        ledger,
+        "--data",
+        JSON.stringify(commitmentInput),
+        "--json",
+      ]);
+      if (!/^cm-[0-9a-f]{12}$/.test(first.id ?? "")) fail(`承诺登记未返回合法记录 id：${first.id}`);
+      if (first.added !== true) fail("首次登记承诺应 added=true");
+      const before = readFileSync(ledger, "utf8");
+      const again = runLedger([
+        "register-commitment",
+        "--ledger",
+        ledger,
+        "--data",
+        JSON.stringify(commitmentInput),
+        "--json",
+      ]);
+      if (again.id !== first.id) fail(`同内容重复登记应返回原记录 id：${first.id} → ${again.id}`);
+      if (again.added !== false || again.duplicate !== true) fail("同内容重复登记应 added=false/duplicate=true");
+      if (JSON.stringify(again.record) !== JSON.stringify(first.record)) {
+        fail("重复登记返回的记录应与原记录逐字段一致（不改写既有结论）");
+      }
+      if (readFileSync(ledger, "utf8") !== before) fail("重复登记不应重写账本文件");
+
+      const verdictInput = {
+        commitmentId: first.id,
+        state: "pass",
+        verdictBy: "judge-alice",
+        evidence: [{ rerun: "node scripts/commitment-ledger.mjs read" }],
+        decidedAt: "2026-12-27T00:00:00.000Z",
+      };
+      const v1 = runLedger([
+        "register-verdict",
+        "--ledger",
+        ledger,
+        "--data",
+        JSON.stringify(verdictInput),
+        "--json",
+      ]);
+      if (!/^v-[0-9a-f]{12}$/.test(v1.id ?? "")) fail(`裁决登记未返回合法记录 id：${v1.id}`);
+      if (v1.added !== true || v1.record?.state !== "pass") fail("首次登记裁决应写入 pass 结论");
+      const vAgain = runLedger([
+        "register-verdict",
+        "--ledger",
+        ledger,
+        "--data",
+        JSON.stringify(verdictInput),
+        "--json",
+      ]);
+      if (vAgain.id !== v1.id || vAgain.added !== false) fail("同内容重复登记裁决应返回原记录");
+      if (vAgain.record?.state !== "pass" || vAgain.record?.decidedAt !== "2026-12-27T00:00:00.000Z") {
+        fail("重复登记不得改写既有裁决结论与时间");
+      }
+      // 同 id 不同内容必须拒绝覆盖（exit 1）
+      const conflict = spawnSync(
+        process.execPath,
+        [
+          LEDGER_CLI,
+          "register-verdict",
+          "--ledger",
+          ledger,
+          "--data",
+          JSON.stringify({ ...verdictInput, id: v1.id, state: "fail" }),
+          "--json",
+        ],
+        { cwd: ROOT, encoding: "utf8", timeout: 30_000 },
+      );
+      if (conflict.status !== 1) fail(`同 id 不同内容应以 exit 1 拒绝，实际 ${conflict.status}`);
+      const afterConflict = runLedger(["read", "--ledger", ledger, "--json"]);
+      const kept = afterConflict.verdicts?.find((v) => v.id === v1.id);
+      if (kept?.state !== "pass") fail("冲突登记不得改写既有结论");
+      return "承诺/裁决登记返回内容寻址 id；同内容重复登记 added=false 返回原记录且文件不变；冲突拒绝覆盖";
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  "us-a-commitment-ledger.acc-a-ledger-2": () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "commitment-ledger-stale-probe-"));
+    try {
+      const ledger = path.join(dir, "ledger.json");
+      const cm = runLedger([
+        "register-commitment",
+        "--ledger",
+        ledger,
+        "--data",
+        JSON.stringify({
+          deliver: ["一份周报草稿"],
+          refuse: ["不写生产"],
+          criteria: [{ criterion: "weekly-report", version: 1, kind: "report-landed" }],
+          deadline: "2027-06-30T00:00:00Z",
+          atRisk: 50,
+        }),
+        "--json",
+      ]);
+      const cm2 = runLedger([
+        "register-commitment",
+        "--ledger",
+        ledger,
+        "--data",
+        JSON.stringify({
+          deliver: ["另一份交付"],
+          refuse: ["不发布"],
+          criteria: [{ criterion: "other-criteria", version: 1, kind: "check" }],
+          deadline: "2027-06-30T00:00:00Z",
+          atRisk: 10,
+        }),
+        "--json",
+      ]);
+      const baseVerdict = {
+        commitmentId: cm.id,
+        state: "pass",
+        verdictBy: "judge-bob",
+        evidence: [{ rerun: "node scripts/commitment-ledger.mjs read" }],
+        decidedAt: "2026-12-27T00:00:00.000Z",
+        expiresAt: "2027-06-30T00:00:00Z",
+      };
+      const vOld = runLedger([
+        "register-verdict",
+        "--ledger",
+        ledger,
+        "--data",
+        JSON.stringify(baseVerdict),
+        "--json",
+      ]);
+      // 到期时间不同的裁决独立入账（承载「裁决到期」触发）
+      const vEarly = runLedger([
+        "register-verdict",
+        "--ledger",
+        ledger,
+        "--data",
+        JSON.stringify({ ...baseVerdict, expiresAt: "2027-01-01T00:00:00Z" }),
+        "--json",
+      ]);
+      if (vEarly.id === vOld.id || vEarly.record?.expiresAt !== "2027-01-01T00:00:00.000Z") {
+        fail("到期时间不同的裁决应独立入账");
+      }
+      // 判据升版：weekly-report 升到 v2（旧 v1 保留）
+      const bumped = runLedger([
+        "register-criterion",
+        "--ledger",
+        ledger,
+        "--data",
+        JSON.stringify({ commitmentId: cm.id, criterion: "weekly-report", version: 2, kind: "report-landed" }),
+        "--json",
+      ]);
+      if (bumped.added !== true || bumped.record?.version !== 2) fail("判据升版应登记新版本（v2）");
+      // 另一份承诺的裁决不受影响，保持 current
+      const vCurrent = runLedger([
+        "register-verdict",
+        "--ledger",
+        ledger,
+        "--data",
+        JSON.stringify({ ...baseVerdict, commitmentId: cm2.id }),
+        "--json",
+      ]);
+
+      const scan1 = runLedger([
+        "stale-scan",
+        "--ledger",
+        ledger,
+        "--now",
+        "2027-02-01T00:00:00.000Z",
+        "--json",
+      ]);
+      if (scan1.changed !== 2) fail(`陈旧扫描应标记 2 条受影响裁决（升版 1 + 到期 1）：changed=${scan1.changed}`);
+      const after1 = readFileSync(ledger, "utf8");
+
+      const read = runLedger(["read", "--ledger", ledger, "--json"]);
+      const byId = Object.fromEntries((read.verdicts ?? []).map((v) => [v.id, v]));
+      const expectations = [
+        [vOld.id, "criterion_bumped(weekly-report:1->2)"],
+        [vEarly.id, "expired(2027-01-01T00:00:00.000Z)"],
+      ];
+      for (const [id, reasonPart] of expectations) {
+        const v = byId[id];
+        if (!v || v.stale !== true || v.standing !== "stale") {
+          fail(`受影响裁决 ${id} 应标 stale 且读面 standing=stale：${JSON.stringify(v)}`);
+        }
+        if (!(v.staleReasons ?? []).some((r) => r.includes(reasonPart))) {
+          fail(`裁决 ${id} 缺陈旧原因 ${reasonPart}：${JSON.stringify(v.staleReasons)}`);
+        }
+      }
+      if (byId[vCurrent.id]?.stale !== false || byId[vCurrent.id]?.standing !== "current") {
+        fail(`未受影响的裁决应保持 current：${JSON.stringify(byId[vCurrent.id])}`);
+      }
+      if (read.counts?.staleVerdicts !== 2 || read.counts?.currentVerdicts !== 1) {
+        fail(`读面计数应区分 stale/current：${JSON.stringify(read.counts)}`);
+      }
+      const scan2 = runLedger([
+        "stale-scan",
+        "--ledger",
+        ledger,
+        "--now",
+        "2027-02-01T00:00:00.000Z",
+        "--json",
+      ]);
+      if (scan2.changed !== 0 || scan2.newlyStale.length !== 0) {
+        fail(`重复陈旧扫描应幂等：changed=${scan2.changed} newlyStale=${JSON.stringify(scan2.newlyStale)}`);
+      }
+      if (readFileSync(ledger, "utf8") !== after1) fail("幂等扫描不应改写账本文件");
+      const text = execFileSync(process.execPath, [LEDGER_CLI, "read", "--ledger", ledger], {
+        cwd: ROOT,
+        encoding: "utf8",
+        timeout: 30_000,
+      });
+      if (!text.includes("[stale]") || !text.includes("[current]")) {
+        fail("人读读面未区分 stale 与 current");
+      }
+      return "升版/到期裁决标 stale 并带 staleReasons，读面区分 standing；重复扫描 changed=0 且文件不变";
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
