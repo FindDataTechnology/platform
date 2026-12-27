@@ -1,0 +1,12 @@
+# career us-a-board-refresh 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-a-board-refresh
+    scenario: acc-a-board-1
+    kind: command-succeeds
+    target: node scripts/test-career-stories.mjs --story us-a-board-refresh --scenario acc-a-board-1
+    expect: "pass"
+  - story: us-a-board-refresh
+    scenario: acc-a-board-2
+    kind: command-succeeds
+    target: node scripts/test-career-stories.mjs --story us-a-board-refresh --scenario acc-a-board-2
+    expect: "pass"
