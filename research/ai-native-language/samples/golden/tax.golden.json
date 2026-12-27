@@ -1,0 +1,154 @@
+{
+  "schema": "ai-native-legal-golden/1",
+  "suite": "tax",
+  "title": "个人所得税税率表一（综合所得适用）黄金样本集",
+  "source": {
+    "title": "个人所得税税率表一（综合所得适用）",
+    "publisher": "国家税务总局",
+    "url": "https://fgk.chinatax.gov.cn/zcfgk/c100012/c5221099/5221099/files/%E4%B8%AA%E4%BA%BA%E6%89%80%E5%BE%97%E7%A8%8E%E7%A8%8E%E7%8E%87%E8%A1%A8%EF%BC%88%E7%BB%BC%E5%90%88%E6%89%80%E5%BE%97%E9%80%82%E7%94%A8%EF%BC%89.pdf",
+    "formula": "应纳税额 = 全年应纳税所得额 × 适用税率 − 速算扣除数（四舍五入到分）",
+    "note": "7 档超额累进税率；每档边界取「档上限（含本数）」与「档上限 + 0.01 元（下一档首个分值）」成对取样，另取各档内部锚点与 0 元样本。"
+  },
+  "samples": [
+    {
+      "id": "tax.zero",
+      "kind": "interior",
+      "amount": 0,
+      "note": "应纳税所得额为 0：第 1 档，税额 0",
+      "expected": { "level": 1, "ratePercent": 3, "quickDeduction": 0, "tax": 0 }
+    },
+    {
+      "id": "tax.L1.interior",
+      "kind": "interior",
+      "amount": 20000,
+      "note": "第 1 档内部锚点（不超过 36000 元）",
+      "expected": { "level": 1, "ratePercent": 3, "quickDeduction": 0, "tax": 600 }
+    },
+    {
+      "id": "tax.boundary.36000",
+      "kind": "boundary",
+      "amount": 36000,
+      "note": "第 1 档上限：不超过 36000 元的（含本数）",
+      "expected": { "level": 1, "ratePercent": 3, "quickDeduction": 0, "tax": 1080 }
+    },
+    {
+      "id": "tax.boundary.36000+0.01",
+      "kind": "boundary",
+      "amount": 36000.01,
+      "note": "超过 36000 元的首个分值：落第 2 档（10%，速算扣除数 2520）",
+      "expected": { "level": 2, "ratePercent": 10, "quickDeduction": 2520, "tax": 1080 }
+    },
+    {
+      "id": "tax.L2.interior",
+      "kind": "interior",
+      "amount": 100000,
+      "note": "第 2 档内部锚点（超过 36000 元至 144000 元）",
+      "expected": { "level": 2, "ratePercent": 10, "quickDeduction": 2520, "tax": 7480 }
+    },
+    {
+      "id": "tax.boundary.144000",
+      "kind": "boundary",
+      "amount": 144000,
+      "note": "第 2 档上限：超过 36000 元至 144000 元的（含本数）",
+      "expected": { "level": 2, "ratePercent": 10, "quickDeduction": 2520, "tax": 11880 }
+    },
+    {
+      "id": "tax.boundary.144000+0.01",
+      "kind": "boundary",
+      "amount": 144000.01,
+      "note": "超过 144000 元的首个分值：落第 3 档（20%，速算扣除数 16920）",
+      "expected": { "level": 3, "ratePercent": 20, "quickDeduction": 16920, "tax": 11880 }
+    },
+    {
+      "id": "tax.L3.interior",
+      "kind": "interior",
+      "amount": 200000,
+      "note": "第 3 档内部锚点（超过 144000 元至 300000 元）",
+      "expected": { "level": 3, "ratePercent": 20, "quickDeduction": 16920, "tax": 23080 }
+    },
+    {
+      "id": "tax.boundary.300000",
+      "kind": "boundary",
+      "amount": 300000,
+      "note": "第 3 档上限：超过 144000 元至 300000 元的（含本数）",
+      "expected": { "level": 3, "ratePercent": 20, "quickDeduction": 16920, "tax": 43080 }
+    },
+    {
+      "id": "tax.boundary.300000+0.01",
+      "kind": "boundary",
+      "amount": 300000.01,
+      "note": "超过 300000 元的首个分值：落第 4 档（25%，速算扣除数 31920）",
+      "expected": { "level": 4, "ratePercent": 25, "quickDeduction": 31920, "tax": 43080 }
+    },
+    {
+      "id": "tax.L4.interior",
+      "kind": "interior",
+      "amount": 350000,
+      "note": "第 4 档内部锚点（超过 300000 元至 420000 元）",
+      "expected": { "level": 4, "ratePercent": 25, "quickDeduction": 31920, "tax": 55580 }
+    },
+    {
+      "id": "tax.boundary.420000",
+      "kind": "boundary",
+      "amount": 420000,
+      "note": "第 4 档上限：超过 300000 元至 420000 元的（含本数）",
+      "expected": { "level": 4, "ratePercent": 25, "quickDeduction": 31920, "tax": 73080 }
+    },
+    {
+      "id": "tax.boundary.420000+0.01",
+      "kind": "boundary",
+      "amount": 420000.01,
+      "note": "超过 420000 元的首个分值：落第 5 档（30%，速算扣除数 52920）",
+      "expected": { "level": 5, "ratePercent": 30, "quickDeduction": 52920, "tax": 73080 }
+    },
+    {
+      "id": "tax.L5.interior",
+      "kind": "interior",
+      "amount": 500000,
+      "note": "第 5 档内部锚点（超过 420000 元至 660000 元）",
+      "expected": { "level": 5, "ratePercent": 30, "quickDeduction": 52920, "tax": 97080 }
+    },
+    {
+      "id": "tax.boundary.660000",
+      "kind": "boundary",
+      "amount": 660000,
+      "note": "第 5 档上限：超过 420000 元至 660000 元的（含本数）",
+      "expected": { "level": 5, "ratePercent": 30, "quickDeduction": 52920, "tax": 145080 }
+    },
+    {
+      "id": "tax.boundary.660000+0.01",
+      "kind": "boundary",
+      "amount": 660000.01,
+      "note": "超过 660000 元的首个分值：落第 6 档（35%，速算扣除数 85920）",
+      "expected": { "level": 6, "ratePercent": 35, "quickDeduction": 85920, "tax": 145080 }
+    },
+    {
+      "id": "tax.L6.interior",
+      "kind": "interior",
+      "amount": 800000,
+      "note": "第 6 档内部锚点（超过 660000 元至 960000 元）",
+      "expected": { "level": 6, "ratePercent": 35, "quickDeduction": 85920, "tax": 194080 }
+    },
+    {
+      "id": "tax.boundary.960000",
+      "kind": "boundary",
+      "amount": 960000,
+      "note": "第 6 档上限：超过 660000 元至 960000 元的（含本数）",
+      "expected": { "level": 6, "ratePercent": 35, "quickDeduction": 85920, "tax": 250080 }
+    },
+    {
+      "id": "tax.boundary.960000+0.01",
+      "kind": "boundary",
+      "amount": 960000.01,
+      "note": "超过 960000 元的首个分值：落第 7 档（45%，速算扣除数 181920）",
+      "expected": { "level": 7, "ratePercent": 45, "quickDeduction": 181920, "tax": 250080 }
+    },
+    {
+      "id": "tax.L7.interior",
+      "kind": "interior",
+      "amount": 1200000,
+      "note": "第 7 档内部锚点（超过 960000 元，无上界）",
+      "expected": { "level": 7, "ratePercent": 45, "quickDeduction": 181920, "tax": 358080 }
+    }
+  ]
+}
