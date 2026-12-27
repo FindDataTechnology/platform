@@ -15,8 +15,8 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 3
-updated: 2026-12-25
+version: 4
+updated: 2026-12-27
 
 vision: >-
   AI 原生云端基础设施的运行面：上线即驻留、门面可调、用量按次计，
@@ -110,6 +110,11 @@ user_stories:
     status: ready
     roles: [r-operator]
     domains: []
+    links:
+      # 指针：连接器实现/真跑判据已存在（lib/connector-mediation.js、connector-bindings.js、
+      # scripts/test-connector-retarget.mjs）；本 change 只做场景证据载体，不改 ready 状态。
+      changes:
+        - wanxing-runtime-connectors-evidence
     acceptance:
       - id: A1
         given: 一个连接外部工具的连接器
@@ -121,6 +126,15 @@ user_stories:
         then: 返回明确的连接器错误并记录，不静默降级为空结果
 
 history:
+  - version: 4
+    date: 2026-12-27
+    note: >-
+      补齐 us-wxr-connectors 故事证据载体：新增 change wanxing-runtime-connectors-evidence，
+       blueprint 故事登记 links.changes 并由 acceptance.yaml 用 command-succeeds 绑定
+      scripts/test-wanxing-runtime-stories.mjs 的 A1/A2 场景判据（真跑
+      scripts/test-connector-retarget.mjs：真实 internal route + 真实 mediation 读 mcp.json
+      指向第二实例实现重指向；无监听端口验证显式 connector_unreachable + 落日志且不降级为空结果）；
+      不改故事正文与 ready 状态。
   - version: 3
     date: 2026-12-25
     note: 定位对齐萬星 v4「AI 原生云端基础设施」：vision 改为运行面口径，新增 O5 多负载共用同一运行面契约；故事未改。
