@@ -41,7 +41,7 @@ facet sprint status --id <sprintId>
 - **If 无新缺口**：`loop` 返回 `reason: "no gaps"`，不留空记录；supervisor 冷却后重扫。
 - **If 低磁盘**：`paused_low_disk` 保留 `queued`，等待回收/在跑会话收尾；不要手动删历史 sprint 记录。
 - **If 系统级 ACP 故障**：`paused_systemic_acp`，supervisor 冷却后复用同 sprint；`interrupted` 包会按会话/新批次续跑。
-- **If 合并冲突**：自动从最新集成分支重试一次，仍冲突标 `merge_conflict` 进入需关注。
+- **If 合并冲突**：自动从最新集成分支重试一次，仍冲突标 `merge_conflict` 进入需关注；后续批次按候选有界自动重入，或用 `facet sprint run --id <sprintId> --force --only <pkt>` 手工重跑。
 - **If 自动落 main 失败**：集成分支保留，看 `integration.lastLandError`，用 `facet sprint land --id <sprintId>` 重试。
 
 ## Output

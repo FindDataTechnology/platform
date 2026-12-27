@@ -33,14 +33,20 @@ const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "in
 // not planned again automatically. `interrupted` is intentionally absent: a
 // quota/timeout-interrupted packet is retried by a fresh packet in the next
 // batch (same gap, fresh worktree) so it never gets stranded behind dedupe.
-const PLANNED_SKIP_STATUSES = new Set(["queued", "running", "awaiting_integration", "integrated", "no_changes", "blocked", "failed", "merge_conflict", "verify_failed", "needs_attention"]);
+// `merge_conflict` / `verify_failed` are also retried automatically in a fresh
+// sprint (starting from the latest integration head), but bounded by
+// FACET_SPRINT_ATTENTION_REPLAN_RETRIES (default 2) so a permanently broken
+// candidate still stops and waits for a human.
+const PLANNED_SKIP_STATUSES = new Set(["queued", "running", "awaiting_integration", "integrated", "no_changes", "blocked", "failed", "needs_attention"]);
+const PLANNED_REPLAN_FAILURE_STATUSES = new Set(["merge_conflict", "verify_failed"]);
+const INTEGRATION_ATTENTION_STATUSES = new Set(["merge_conflict", "verify_failed"]);
 const NOISE_PATHS = new Set([".facet-chat-session.json", ".facet-acp-sessions.json"]);
 
 const USAGE = [
   "facet sprint plan --repo . [--mode fast-sprint|none] [--limit 18] [--capacity 18] [--blueprint name] [--domain d] [--include-changes] [--id id] [--dir dir] [--out sprint.json]",
   "facet sprint list [--dir dir]",
   "facet sprint show --id sprintId [--dir dir]",
-  "facet sprint run --id sprintId [--capacity 1..18] [--harness doubao-acp] [--only pkt-001,pkt-002] [--auto-integrate] [--auto-land] [--land-remote gitee] [--verify-command '...'] [--timeout-ms 1800000] [--dir dir]",
+  "facet sprint run --id sprintId [--capacity 1..18] [--harness doubao-acp] [--only pkt-001,pkt-002] [--force] [--auto-integrate] [--auto-land] [--land-remote gitee] [--verify-command '...'] [--timeout-ms 1800000] [--dir dir]",
   "facet sprint loop [--repo .] [--mode fast-sprint|none] [--limit 200] [--capacity 18] [--harness doubao-acp] [--id id] [--no-auto-integrate] [--no-auto-land] [--land-remote gitee] [--verify-command '...'] [--dir dir]",
   "facet sprint status --id sprintId [--dir dir]",
   "facet sprint recover --id sprintId [--dir dir]",
@@ -154,6 +160,27 @@ function modeSummaryOfRecord(record) {
   return null;
 }
 
+function plannedExcludeIds(records, sprintId, env = process.env) {
+  const excluded = new Set();
+  const failureCounts = new Map();
+  for (const record of records) {
+    if (!record || record.sprintId === sprintId) continue;
+    for (const packet of record.packets ?? []) {
+      const candidateId = String(packet?.candidateId ?? "").trim();
+      if (!candidateId) continue;
+      const status = String(packet?.status ?? "");
+      if (PLANNED_SKIP_STATUSES.has(status)) excluded.add(candidateId);
+      else if (PLANNED_REPLAN_FAILURE_STATUSES.has(status)) failureCounts.set(candidateId, (failureCounts.get(candidateId) ?? 0) + 1);
+    }
+  }
+  const maxRetries = Math.max(0, Number(env.FACET_SPRINT_ATTENTION_REPLAN_RETRIES ?? 2) || 0);
+  for (const [candidateId, count] of failureCounts) {
+    if (excluded.has(candidateId)) continue;
+    if (count >= maxRetries) excluded.add(candidateId);
+  }
+  return [...excluded];
+}
+
 function resolveModeForPlan(flags, repo) {
   const explicit = flags.mode === undefined ? "" : String(flags.mode).trim();
   if (explicit === "none") return null;
@@ -180,11 +207,7 @@ function runPlan({ flags }) {
   const dir = flags.dir ? path.resolve(flags.dir) : sprintStoreDir();
   const excludeIds = flags["include-planned"]
     ? []
-    : [...new Set(listSprintRecords(storeOpts(flags))
-      .filter((r) => r.sprintId !== sprintId)
-      .flatMap((r) => (r.packets ?? []))
-      .filter((p) => p?.candidateId && PLANNED_SKIP_STATUSES.has(String(p.status ?? "")))
-      .map((p) => String(p.candidateId)))];
+    : plannedExcludeIds(listSprintRecords(storeOpts(flags)), sprintId, process.env);
   const modeSources = new Set(Array.isArray(planning.sources) ? planning.sources : []);
   const scanBlueprints = !flags["no-blueprints"] && (!modeSources.size || modeSources.has("blueprints"));
   const scanChanges = !flags["no-changes"] && (Boolean(flags["include-changes"]) || modeSources.has("changes"));
@@ -618,16 +641,21 @@ async function runRun({ flags, deps = {} }) {
   const only = flags.only ? new Set(String(flags.only).split(",").map((s) => s.trim()).filter(Boolean)) : null;
   const retryStatuses = new Set(["queued", "interrupted", "blocked", "needs_attention", "no_changes", "failed"]);
   const defaultStatuses = new Set(["queued", "interrupted"]);
+  // `--only` / `--force` also re-run integration-failed packets (`merge_conflict`,
+  // `verify_failed`) in a fresh branch/worktree from the latest integration head;
+  // default loop runs still never re-run them implicitly.
+  const shouldRunPacket = (p) => {
+    if (only && !only.has(p.id)) return false;
+    if (p.status === "integrated" || p.status === "awaiting_integration") return false;
+    if (INTEGRATION_ATTENTION_STATUSES.has(p.status)) return Boolean(only || flags.force);
+    if (flags.force || only) return retryStatuses.has(p.status);
+    return defaultStatuses.has(p.status);
+  };
   const autoIntegrate = flags["no-auto-integrate"] ? false : (flags["auto-integrate"] !== undefined ? Boolean(flags["auto-integrate"]) : Boolean(modeExec.autoIntegrate));
   const autoLand = flags["no-auto-land"] ? false : (flags["auto-land"] !== undefined ? Boolean(flags["auto-land"]) : Boolean(modeExec.autoLand));
   const landRemote = String(flags["land-remote"] ?? modeExec.landRemote ?? "gitee");
   if (flags["dry-run"]) {
-    const wouldRun = sprint.packets.filter((p) => {
-      if (only && !only.has(p.id)) return false;
-      if (p.status === "integrated" || p.status === "awaiting_integration" || p.status === "merge_conflict" || p.status === "verify_failed") return false;
-      if (flags.force || only) return retryStatuses.has(p.status);
-      return defaultStatuses.has(p.status);
-    });
+    const wouldRun = sprint.packets.filter(shouldRunPacket);
     return {
       ok: true,
       dryRun: true,
@@ -658,12 +686,7 @@ async function runRun({ flags, deps = {} }) {
     } catch (err) {
       storagePrune = { ok: false, error: String(err?.message ?? err) };
     }
-    const packets = sprint.packets.filter((p) => {
-      if (only && !only.has(p.id)) return false;
-      if (p.status === "integrated" || p.status === "awaiting_integration" || p.status === "merge_conflict" || p.status === "verify_failed") return false;
-      if (flags.force || only) return retryStatuses.has(p.status);
-      return defaultStatuses.has(p.status);
-    });
+    const packets = sprint.packets.filter(shouldRunPacket);
     if (!packets.length) {
       return { ok: true, sprintId: sprint.sprintId, ran: 0, skipped: true, reason: "no runnable packets", resetStale, storagePrune, stats: summarizeSprintPackets(sprint.packets) };
     }
@@ -720,6 +743,12 @@ async function runRun({ flags, deps = {} }) {
         child.on("close", (code) => finish(code === 0));
       }));
     };
+    let manualRequeued = 0;
+    for (const packet of packets) {
+      if (!INTEGRATION_ATTENTION_STATUSES.has(packet.status)) continue;
+      if (requeueIntegrationFailedPacket({ sprint, packet, scheduleCleanup: scheduleWorktreeCleanup })) manualRequeued += 1;
+    }
+    if (manualRequeued > 0) persist();
     const sleepFn = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     const reclaimableStatuses = new Set(["integrated", "blocked", "no_changes", "merge_conflict", "verify_failed"]);
     const activeWorktreeKeepSet = () => {
@@ -803,7 +832,7 @@ async function runRun({ flags, deps = {} }) {
       error: packet.lastError ?? null,
       ...extra,
     });
-    if (autoIntegrate) {
+    if (autoIntegrate && !only && !flags.force) {
       const retryConflicts = [];
       for (const p of sprint.packets) {
         if (p.status !== "merge_conflict") continue;
@@ -1071,6 +1100,48 @@ function requeueMergeConflictPacket({ sprint, packet, env, persist, scheduleClea
   }
   refreshSprintStats(sprint);
   persist();
+  return true;
+}
+
+function requeueIntegrationFailedPacket({ sprint, packet, scheduleCleanup = null }) {
+  if (!INTEGRATION_ATTENTION_STATUSES.has(packet.status)) return false;
+  const oldWorktree = packet.worktree;
+  const baseBranch = packet.branch || packet.baseBranch || `sprint/${sprint.sprintId}/${packet.id}`;
+  const next = Number(packet.manualRetries ?? 0) + 1;
+  packet.retryHistory = [
+    ...(packet.retryHistory ?? []),
+    {
+      branch: packet.branch ?? null,
+      commitSha: packet.commitSha ?? null,
+      status: packet.status,
+      error: packet.lastError ?? null,
+      at: Date.now(),
+    },
+  ];
+  packet.baseBranch = baseBranch;
+  packet.manualRetries = next;
+  packet.branch = `${baseBranch}-r${next}`;
+  packet.worktree = path.join(sprint.worktreeRoot, "workbenches", `${packet.id}-r${next}`);
+  packet.worktreeCleanupPending = false;
+  packet.worktreeRemovedAt = null;
+  packet.conflictRetries = 0;
+  packet.commitSha = null;
+  packet.changedFiles = null;
+  packet.sessionId = null;
+  packet.resultMarker = null;
+  packet.summary = null;
+  packet.lastError = null;
+  packet.finishedAt = null;
+  packet.integratedAt = null;
+  packet.landedAt = null;
+  packet.landedSha = null;
+  packet.status = "queued";
+  packet.manualRetriedAt = Date.now();
+  if (oldWorktree) {
+    if (scheduleCleanup) scheduleCleanup({ worktree: oldWorktree, worktreeCleanupPending: true });
+    else removePacketWorktree({ sprint, packet: { worktree: oldWorktree } });
+  }
+  refreshSprintStats(sprint);
   return true;
 }
 

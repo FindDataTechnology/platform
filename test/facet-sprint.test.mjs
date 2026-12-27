@@ -569,3 +569,81 @@ test("facet sprint plan dedupes across records, replans interrupted, and skips e
     fs.rmSync(store, { recursive: true, force: true });
   }
 });
+
+test("facet sprint --only --force requeues a merge-conflicted packet in a fresh worktree", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-manual-retry-"));
+  try {
+    await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "2", "--id", "manual-retry", "--dir", store]);
+    const env = { ...process.env, FACET_SPRINT_CONFLICT_RETRIES: "0", FACET_DOUBAO_STORAGE_PRUNE: "0" };
+    const first = await runCli(["run", "--id", "manual-retry", "--dir", store, "--capacity", "2", "--harness", "doubao-acp", "--auto-integrate", "--no-auto-land", "--timeout-ms", "5000"], {
+      env,
+      sleep: async () => {},
+      runChatTurn: async ({ packet }) => {
+        await new Promise((resolve) => setTimeout(resolve, packet.id === "pkt-001" ? 10 : 60));
+        fs.writeFileSync(path.join(packet.worktree, "shared.txt"), `${packet.id}\n`);
+        return { ok: true, result: { ok: true, text: `SPRINT_RESULT: DONE\n${packet.id}`, sessionId: `sid-${packet.id}` } };
+      },
+    });
+    assert.equal(first.code, 0, JSON.stringify(first));
+    const firstRec = JSON.parse(fs.readFileSync(path.join(store, "manual-retry.json"), "utf8"));
+    const conflicted = firstRec.packets.find((p) => p.status === "merge_conflict");
+    assert.ok(conflicted, JSON.stringify(firstRec.packets.map((p) => [p.id, p.status, p.lastError])));
+
+    const seenWorktrees = [];
+    const second = await runCli(["run", "--id", "manual-retry", "--dir", store, "--capacity", "1", "--harness", "doubao-acp", "--only", conflicted.id, "--force", "--auto-integrate", "--no-auto-land", "--timeout-ms", "5000"], {
+      env: { ...process.env, FACET_DOUBAO_STORAGE_PRUNE: "0" },
+      sleep: async () => {},
+      runChatTurn: async ({ packet }) => {
+        seenWorktrees.push(packet.worktree);
+        fs.writeFileSync(path.join(packet.worktree, "shared.txt"), `manual-${packet.id}\n`);
+        return { ok: true, result: { ok: true, text: `SPRINT_RESULT: DONE\n${packet.id}`, sessionId: `sid-manual-${packet.id}` } };
+      },
+    });
+    assert.equal(second.code, 0, JSON.stringify(second));
+    assert.deepEqual(seenWorktrees, [path.join(firstRec.worktreeRoot, "workbenches", `${conflicted.id}-r1`)]);
+    const secondRec = JSON.parse(fs.readFileSync(path.join(store, "manual-retry.json"), "utf8"));
+    const retried = secondRec.packets.find((p) => p.id === conflicted.id);
+    assert.equal(retried.status, "integrated", JSON.stringify(retried));
+    assert.equal(retried.manualRetries, 1);
+    assert.equal(retried.retryHistory?.length, 1);
+    assert.equal(retried.retryHistory[0].status, "merge_conflict");
+    assert.equal(retried.branch, `${conflicted.branch}-r1`);
+    assert.equal(secondRec.stats.byStatus.integrated, 2);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
+test("facet sprint plan replans integration-failed candidates a bounded number of times", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-replan-"));
+  try {
+    let r = await runCli(["plan", "--repo", repo, "--limit", "3", "--capacity", "3", "--id", "replan-a", "--dir", store]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    const ids = r.out.packets.map((p) => p.candidateId);
+    const aPath = path.join(store, "replan-a.json");
+    const aRec = JSON.parse(fs.readFileSync(aPath, "utf8"));
+    aRec.packets[0].status = "verify_failed";
+    aRec.packets[1].status = "integrated";
+    aRec.packets[2].status = "integrated";
+    fs.writeFileSync(aPath, JSON.stringify(aRec, null, 2) + "\n");
+
+    r = await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "2", "--id", "replan-b", "--dir", store]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.stats.total, 1, "verify_failed candidate is replanned once");
+    assert.equal(r.out.packets[0].candidateId, ids[0]);
+    const bPath = path.join(store, "replan-b.json");
+    const bRec = JSON.parse(fs.readFileSync(bPath, "utf8"));
+    bRec.packets[0].status = "merge_conflict";
+    fs.writeFileSync(bPath, JSON.stringify(bRec, null, 2) + "\n");
+
+    r = await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "2", "--id", "replan-c", "--dir", store]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.stats.total, 0, "candidate is excluded after the bounded failure replans");
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
