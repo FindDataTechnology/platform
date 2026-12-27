@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*), Bash(npx:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.17.0"
+  version: "1.18.0"
 ---
 
 # 装完先自检（tide-onboard）
@@ -44,6 +44,7 @@ facet core call facet_core_tide_status --args '{}'
 - `facet core` 报未知子命令（旧 CLI）或 `ok:false`：如实说明 Core 未接通，不阻塞 tide 主流程——继续用本口令的 `tide` / `facet tide` 命令，并给用户 `facet connect --target <harness>` 或 `facet core install --target claude-code|cursor|gemini-cli|qwen|codex` 补写本地 `facet-core` MCP。
 - `steward_overview.data.escalations.live.ok === false` 表示消息库 PG 未接通（不是 0 条升级）；`tide_status` 的 JSON 很大，只摘要波次/活跃任务/队列健康度。
 - 所有已知 ACP harness（claude / acp / codex / doubao）由 `facet chat` / `facet work` 在 `session/new` 自动挂载 `facet-core` MCP；若当前会话没有 `facet_core_*` 工具（例如不在 facet 会话中、CDP 桥不承载、或排障设置 `FACET_CORE_MCP=0`），直接用 Bash 档 `facet core call ...`；**不要因为没有 MCP 就让用户去打开 Facet 看板**。升级 CLI 后旧技能副本用 `facet skills sync` 刷新。
+- 快速迭代/开发模式自检：`facet mode validate --repo .`（内置 fast-sprint）、`facet mode list --repo .` 看 active；泵与批次看 `/sprint` 看板或 `facet sprint status --id <id>`，详见 `tide-sprint`。
 
 ## 3. 按档给下一步
 | 档位 | 判据 | 能做什么 |

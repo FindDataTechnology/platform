@@ -383,6 +383,7 @@ function publicGuide({ selectedId, repoRoot, env }) {
     forAgents: [
       "GET 只读；响应包含 selected（当前 sprint 摘要 + packets）、sprints（所有历史/当前 sprint 摘要）、pipeline（任务如何运行）、runtime（supervisor/runner/heartbeat/磁盘/日志尾部）。",
       "selected.mode / modePlugin / storyGroups / modePlugin.materials 描述本批使用的开发模式、story 分组和注入的辅助材料。",
+      "切换开发模式：facet mode validate --repo . 校验，facet mode use <id> --repo . 写入 ~/.facet/dispatch/dev-mode，supervisor 下一拍用新模式规划；tide-guide 的 tide-sprint 技能是同一套流程的人/智能体说明。",
       "用 selected.packets[].status / statusColumn 判断哪些任务在跑、排队、完成或需要关注；lastError/summary/commitSha 给出结果。",
       "用 ?view=summary 拉轻量清单，用 ?id=<sprintId> 切换历史 sprint，用 ?status=... 或 ?column=... 过滤。",
       "pipeline 是固定流程说明；runtime.heartbeat.phase / freeMb / minFreeMb / cooldownUntil 解释泵当前节奏。",
@@ -394,6 +395,8 @@ function publicGuide({ selectedId, repoRoot, env }) {
         ? `node facet/cli/facet.js sprint show --id ${selectedId}`
         : "node facet/cli/facet.js sprint show --id <sprintId>",
       modes: "node facet/cli/facet.js mode list --repo .",
+      modeUse: "node facet/cli/facet.js mode use <id|none> --repo .",
+      modeValidate: "node facet/cli/facet.js mode validate --repo .",
       goalScan: "node facet/cli/facet.js goal scan --repo . --include-changes",
       list: "node facet/cli/facet.js sprint list",
     },

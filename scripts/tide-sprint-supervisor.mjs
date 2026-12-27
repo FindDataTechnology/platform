@@ -12,6 +12,12 @@
 //     sprint has no queued/interrupted/awaiting packets left.
 //   - mode=tide: stay idle; the legacy launcher/slot-supervisor take over.
 //
+// Development mode plugin (`facet mode use <id>`):
+//   devMode = TIDE_DEV_MODE / TIDE_SPRINT_DEV_MODE env, else <dispatch>/dev-mode
+//   file, else "fast-sprint". The supervisor launches `sprint loop --mode <id>`
+//   and mirrors it in heartbeat.devMode / sprint-runner.json so the /sprint board
+//   and agents can see which planning/materials contract the current batch uses.
+//
 // Single instance is enforced by <dispatch>/sprint-supervisor.pid. The child
 // runner is detached from supervisor lifetime: a supervisor restart re-attaches
 // via <dispatch>/sprint-runner.json instead of spawning a duplicate 18-slot loop.

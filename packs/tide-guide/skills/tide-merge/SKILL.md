@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*), Bash(git:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.17.0"
+  version: "1.18.0"
 ---
 
 # gate pass 之后：收尾合并（tide-merge）
@@ -14,6 +14,8 @@ metadata:
 gate pass 只在台账里，分支还在 worker 的 worktree——不合等于没交付。
 
 流程模板核对：`tide flow resolve <changeId>` 必须落在含 `merge` 节点的流程（`tide-standard` / `tide-fast-fix` / `tide-env-gated`）；`tide-quick`（`tide-hotfix`）没有 merge 节点，不能走 steward 合并。已 landed 的 change 用 `tide closeout --apply` 确定性收口（默认 dry-run，反复幂等）。
+
+> 快速迭代（fast-sprint）的包不走本技能的 change admit/steward 合并：由 sprint 串行集成/自动落地（`facet sprint integrate|land`）完成，见 `tide-sprint`。
 
 ## 0. admit 定生死
 ```bash

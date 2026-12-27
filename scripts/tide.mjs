@@ -349,6 +349,8 @@ export function usageText() {
     "",
     "读命令都支持 --json（结构化输出，供 AI/CI 消费）。",
     "facet 入口用 FACET_BIN 覆盖（默认 facet）；--facet-harness/--model 透传给 facet chat。",
+    "快捷迭代（开发模式插件 / fast-sprint，走 facet 入口）：facet mode list|show|validate|use <id> --repo .；",
+    "facet sprint plan|loop|status（看板 /sprint；对应技能 tide-sprint，见 tide-guide）。",
   ].join("\n");
 }
 

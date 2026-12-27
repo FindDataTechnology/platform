@@ -1,0 +1,124 @@
+# Tide fast-sprint internals（agent 用）
+
+本文是 `tide-sprint` 的 agent 侧完整手册：命令/flag 全表、开发模式插件 schema、状态机、运行态文件、只读 API 与故障排查。
+
+## 1. 定位与边界
+
+- `tide-sprint` 属于**开发模式插件**（schema `tide-development-mode/1`），共用一套 sprint 内核（worktree / 持久 ACP 会话 / 18 槽 / 额度续跑 / 串行集成 / 自动落地 / 看板）。
+- `tide-dispatch` 是「OpenSpec change → backlog 波次」；`tide-sprint` 是「实时缺口扫描 → sprint 工作包」。两者不是同一套队列：fast-sprint 不读历史 `changes` / `task_ledger`，只读 `lib/goal-loop-scanner.js` 的实时扫描。
+- deep 车道的目标契约、蓝图、厚 change 仍走 `tide-goal` / `tide-flow`；fast-sprint 是执行开发模式的加速面，不替代产品方向治理。
+
+## 2. 命令与 flag
+
+> 已装 `facet` CLI 含本改动时可直接用 `facet ...`；在源码树（如 `paas-tide` worktree）内用 `node facet/cli/facet.js ...` 等价调用。`facet mode use` 写的 active 文件与 supervisor 读的是同一路径（`~/.facet/dispatch/dev-mode`，`TIDE_DISPATCH_DIR` 可改）。
+
+```bash
+# 开发模式插件
+facet mode list --repo . [--dir <modesDir>] [--file <activeFile>]
+facet mode show --id <modeId> --repo . [--dir <modesDir>] [--file <activeFile>]
+facet mode validate [--id <modeId>] --repo . [--dir <modesDir>] [--file <activeFile>]
+facet mode use <modeId|none> --repo . [--dir <modesDir>] [--file <activeFile>]
+
+# Sprint 生命周期
+facet sprint plan --repo . [--mode <modeId|none>] [--limit <1..200>] [--capacity <1..18>]
+  [--blueprint <name>] [--domain <name>] [--include-changes] [--include-planned]
+  [--id <sprintId>] [--dir <sprintDir>] [--out <file>] [--dry-run]
+facet sprint list  [--dir <sprintDir>]
+facet sprint show  --id <sprintId> [--dir <sprintDir>]
+facet sprint run   --id <sprintId> [--mode <modeId|none>] [--capacity <1..18>]
+  [--harness <doubao-acp|...>] [--only pkt-001,pkt-002] [--force]
+  [--auto-integrate|--no-auto-integrate] [--auto-land|--no-auto-land] [--land-remote <remote>]
+  [--verify-command <cmd>] [--timeout-ms <ms>] [--dir <sprintDir>] [--dry-run]
+facet sprint loop  [--repo .] [--mode <modeId|none>] [--limit <1..200>] [--capacity <1..18>]
+  [--harness <doubao-acp|...>] [--id <sprintId>] [--include-changes] [--include-planned]
+  [--no-auto-integrate] [--no-auto-land] [--land-remote <remote>] [--verify-command <cmd>]
+  [--timeout-ms <ms>] [--dir <sprintDir>]
+facet sprint status --id <sprintId> [--dir <sprintDir>]
+facet sprint recover --id <sprintId> [--dir <sprintDir>]
+facet sprint cleanup --id <sprintId> [--dir <sprintDir>]
+facet sprint integrate --id <sprintId> [--verify-command <cmd>] [--only ...] [--dir <sprintDir>]
+facet sprint land --id <sprintId> [--remote gitee] [--verify-command <cmd>] [--dir <sprintDir>]
+```
+
+- `facet mode use <id>` 先 `loadDevModeSnapshot` 校验，再原子写入 active 模式文件（默认 `~/.facet/dispatch/dev-mode`；`TIDE_DISPATCH_DIR` 可改目录，`--file` 可覆盖）。`none` 写入关闭模式注入。
+- active 模式来源优先级：`TIDE_DEV_MODE` / `TIDE_SPRINT_DEV_MODE` 环境变量 > `~/.facet/dispatch/dev-mode` > 默认 `fast-sprint`。
+- `plan/loop` 在仓库存在 `modes/fast-sprint/mode.json` 时默认 `fast-sprint`；`--mode <id>` 指定其它模式；`--mode none` 关闭模式注入回退旧行为。
+- `run/loop` 未显式传的 `harness/autoIntegrate/autoLand/landRemote/timeoutMs` 继承模式 `execution` 默认值；显式 flag 覆盖模式默认值。
+- `--auto-integrate` / `--auto-land` 与各自的 `--no-*` 成对；`loop` 默认自动集成，`--auto-land` 需显式（或模式默认）。
+
+## 3. 开发模式插件（`modes/<id>/mode.json`）
+
+目录布局：
+
+```
+modes/<id>/
+├── mode.json
+└── materials/...            # 辅助材料（正文 file 相对模式目录或内联 text）
+```
+
+manifest 关键字段（完整校验在 `lib/development-modes.js`）：
+
+- `schema`: 必须为 `tide-development-mode/1`；`id` 与目录名一致；`name` / `version` 必填。
+- `planning.sources`: `["blueprints", "changes"]` 选择实时扫描来源。
+- `planning.selection`: `round-robin`（按 `groupBy` 轮转避免同蓝图挤占）或 `priority`。
+- `planning.groupBy`: `blueprint` / `change` / `story` / `source`（决定 story/change 如何组织进 sprint；写入 `sprint.storyGroups` 与 `packet.group`）。
+- `planning.capacity` / `planning.limit`: 模式默认并发与单批上限（capacity 1..18，limit 1..200）。
+- `execution`: `harness`、`autoIntegrate`、`autoLand`、`landRemote`、`timeoutMs`。
+- `prompt`: 角色、约束、结果标记（如 `SPRINT_RESULT`）。
+- `materials`: `[{id,title,file?|text?}]`；单份 ≤20k 字符、总计 ≤40k；`file` 必须在模式目录内，禁止路径穿越；缺失文件/非法 schema 均 fail-closed（`DEV_MODE_INVALID` / `DEV_MODE_NOT_FOUND`）。
+
+`facet mode validate --repo .` 干跑校验所有模式（或 `--id` 单个）；`facet mode show` 返回 `summary`（不含材料全文）与 `mode`（含材料全文）；`facet mode list` 同时返回 `active` / `activeFile`。
+
+快照与注入：
+
+- 规划时把模式 manifest 摘要、材料全文与 sha256 写入 `sprint.modeSnapshot`，可复现同一批次的规划契约。
+- `buildPacketPrompt` 把材料全文、约束、结果标记注入每个 packet 提示词；`packet.materials` 只存摘要（id/title/chars/sha256）。
+- `sprint.storyGroups` 聚合 `key/count/storyIds/changeIds/packetIds`；`packet.group` 标出所属分组。
+
+## 4. Story → Sprint 规划
+
+- `sprint plan` 调用 `scanRepoGaps` 实时扫描：fast-sprint 的 `sources=["blueprints","changes"]` 会同时纳入蓝图非 verified ready 故事和活跃 `openspec/changes/*/tasks.md` 缺口，不需要额外 `--include-changes`。
+- 默认按 `groupBy=blueprint` 轮转选取（`round-robin`），避免 18 个会话都落在同一蓝图；fast-sprint 默认 `capacity=18`、`limit=200`。
+- 默认跳过同一 sprint 库中已被其它记录覆盖的候选；`interrupted` 不跳过，下一批可用新 worktree 重跑同一缺口；`--include-planned` 绕过去重。
+- 每个 packet 记录 `objective/evidence/scope/acceptance/changedFiles/group/materials` 等；sprint 记录在 `~/.facet/sprint/<sprintId>.json`（`--dir` 可改）。
+- 工作包状态机：`queued` → `running` → `awaiting_integration`（有提交）/ `no_changes` / `blocked` / `failed` / `interrupted`；集成后 `integrated` / `merge_conflict` / `verify_failed` / `needs_attention`。sprint 级状态含 `paused_low_disk`、`paused_systemic_acp`。
+- 磁盘保护：建新 worktree 前检查可用磁盘（`FACET_SPRINT_MIN_FREE_MB` 默认 3000MB），不足时先回收终态/失败干净/孤儿 worktree（保留分支/commit 与 `worktreeRemovedAt` 记账），有在跑会话时等待其完成再回收；仍不足进入 `paused_low_disk` 保留 `queued`。
+- 系统级 ACP 熔断：窗口内系统级错误（如 `ACP "invalid argument"`、MCP readiness 超时）达到阈值即停止派发、修剪 Doubao CLI 本地存储、置 `paused_systemic_acp`；supervisor 冷却后复用同 sprint 续跑。瞬态错误退避重试，有 session 时同会话发「继续」。
+- 自动集成/落地：完成包进入 `sprint/<id>/integration` 串行集成（`git diff --check` + 可选 `--verify-command`，失败回滚该包）；冲突默认从最新集成分支重试一次；`--auto-land` / `sprint land` 以显式 refspec fetch 远端 main，在独立 landing worktree 合并并 push（main 并发推进最多重试 4 次），失败写 `integration.lastLandError` 且保留集成分支。
+
+## 5. 运行态与看板
+
+- 常驻泵：`scripts/tide-launch.sh` → `scripts/tide-sprint-supervisor.mjs`（`pump-mode=sprint` 时保持单实例 `facet sprint loop`）；supervisor 读取 active devMode 并传 `--mode <devMode>`，写 `sprint.heartbeat`（`devMode`/`capacity`/`limit`/`freeMb`/`minFreeMb`/`phase`）、`sprint-runner.json`。
+- 看板：`http://127.0.0.1:3155/sprint`（`#/dashboards` → Tide 快速冲刺看板），5 秒刷新；顶部展示开发模式/辅助材料份数/Story 分组数；详情抽屉展示分组与注入材料；运行脉搏展示 `devMode`。
+- 只读 API：`GET /api/tide/sprint`（loopback 直接读，hosted 需登录）。参数：`?id=<sprintId>`、`?status=running,queued`、`?column=running|queued|done|attention`、`?view=summary`。响应：`selected`（含 `mode/modePlugin/modeSnapshot?/storyGroups/packets[]`）、`sprints[]`、`pipeline[]`、`runtime`（`pumpMode/devMode/heartbeat/phase/capacity/freeMb/minFreeMb/supervisor/runner/logTail`）、`guide`（含 `cli.modes/modeUse/modeValidate`）。
+- 心跳文件：`~/.facet/dispatch/sprint.heartbeat`（`TIDE_DISPATCH_DIR` 可改）；日志 `/tmp/tide-sprint-supervisor.log`、`/tmp/tide-sprint-loop.log`（可用 env 覆盖）。
+
+## 6. 常见错误与处理
+
+| 现象 | 错误码/状态 | 处理 |
+| --- | --- | --- |
+| 模式 id 不存在 | `DEV_MODE_NOT_FOUND` | `facet mode list --repo .` 查可用 id；确认仓库有 `modes/<id>/mode.json` |
+| manifest/材料越界/缺失/超长 | `DEV_MODE_INVALID` | 修 `modes/<id>/mode.json` / `materials/`；`facet mode validate --repo .` 绿后再 `facet mode use <id>` |
+| 模式切换后当前批次没变 | 当前 sprint 的 `modeSnapshot` 固定 | 当前批次继续用旧快照；下一批自动用新 devMode，不手改 sprint JSON |
+| 无任务可派 | `reason: "no gaps"` | 确认蓝图/活跃 change 缺口；supervisor 冷却后再扫 |
+| 磁盘不足 | `paused_low_disk` | `facet sprint cleanup --id <id>` 回收终态 worktree，等待在跑会话收尾；不要删 sprint 记录 |
+| 系统级 ACP 失败 | `paused_systemic_acp` | supervisor 自动修剪本地存储并冷却重试；检查 `/tmp/tide-sprint-loop.log` 与 Doubao CLI storage |
+| 合并冲突 | `merge_conflict` | 自动重试一次后仍冲突进入需关注；人工检查集成分支/改包或 `--force` 重跑 |
+| 落 main 失败 | `integration.lastLandError` | 集成分支保留；`facet sprint land --id <sprintId>` 重试 |
+| 包中断/超时 | `interrupted` | runner 重启时复用 worktree/session 续跑；下一批也会重新规划同一缺口 |
+
+## 7. 验证命令
+
+```bash
+node --test test/development-modes.test.mjs test/facet-sprint.test.mjs test/tide-sprint-supervisor.test.mjs
+node --test facet/sprint-routes.test.mjs
+node --test packs/tide-guide/test-skills.test.mjs scripts/tide.test.mjs
+node facet/cli/facet.js mode validate --repo .
+```
+
+## 8. 与其它技能的关系
+
+- `tide-flow`：三车道（deep/demo/fix）与内置流程模板；需要快速迭代时转 `tide-sprint`。
+- `tide-dispatch`：单个/批量 OpenSpec change 的 backlog 波次；不是 fast-sprint。
+- `tide-status` / `tide-merge`：backlog 台账与 change gate/admit 合并；fast-sprint 的进度与合并看 `/sprint` 与 `facet sprint status/integrate/land`。
+- `tide-goal` / `tide-explore`：目标契约与蓝图；fast-sprint 消费蓝图故事与活跃 change 缺口作为输入。

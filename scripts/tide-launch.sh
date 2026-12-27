@@ -27,6 +27,12 @@ pump_mode() {
   if [ -f "$D/pump-mode" ]; then tr -d '[:space:]' < "$D/pump-mode" 2>/dev/null; return; fi
   printf 'sprint'
 }
+dev_mode() {
+  if [ -n "${TIDE_DEV_MODE:-}" ]; then printf '%s' "$TIDE_DEV_MODE" | tr -d '[:space:]'; return; fi
+  if [ -n "${TIDE_SPRINT_DEV_MODE:-}" ]; then printf '%s' "$TIDE_SPRINT_DEV_MODE" | tr -d '[:space:]'; return; fi
+  if [ -f "$D/dev-mode" ]; then tr -d '[:space:]' < "$D/dev-mode" 2>/dev/null; return; fi
+  printf 'fast-sprint'
+}
 # 12-14 02:50 user：槽位提到 14，多用 claude——doubao 额度即将耗尽。
 # 12-14 03:15 小时闸 60→120：实测 lane 每个回合内会开子代理会话（占 live 口径
 # 10/14），真实吞吐被双重计数卡住——机制修复走 tide（live 口径只算顶层会话），
@@ -188,7 +194,7 @@ while true; do
   if [ "$TICK" = "0" ]; then
     _bk=sqlite
     [ -n "${TIDE_PG_HOST:-}" ] && [ -n "${TIDE_PG_DATABASE:-}" ] && _bk=postgres
-    echo "tide launcher: backend=$_bk mode=$(pump_mode) TIDE_PG_HOST=${TIDE_PG_HOST:-<unset>} TIDE_PG_PORT=${TIDE_PG_PORT:-<unset>} TIDE_PG_DATABASE=${TIDE_PG_DATABASE:-<unset>} TIDE_PG_USER=${TIDE_PG_USER:-<unset>}" >> /tmp/tide-drive.log
+    echo "tide launcher: backend=$_bk mode=$(pump_mode) dev-mode=$(dev_mode) TIDE_PG_HOST=${TIDE_PG_HOST:-<unset>} TIDE_PG_PORT=${TIDE_PG_PORT:-<unset>} TIDE_PG_DATABASE=${TIDE_PG_DATABASE:-<unset>} TIDE_PG_USER=${TIDE_PG_USER:-<unset>}" >> /tmp/tide-drive.log
   fi
   # 心跳（tide-pump-heartbeat-and-versioned-launcher 1.1）：拍首也写一次。
   hb_beat

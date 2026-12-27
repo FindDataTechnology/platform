@@ -997,6 +997,8 @@
       cli.show ? "# 查看当前批次全部包\n" + cli.show : "",
       cli.list ? "# 所有批次\n" + cli.list : "",
       cli.modes ? "# 查看开发模式插件\n" + cli.modes : "",
+      cli.modeUse ? "# 切换泵当前开发模式（下一次规划生效）\n" + cli.modeUse : "",
+      cli.modeValidate ? "# 校验开发模式与辅助材料\n" + cli.modeValidate : "",
       cli.goalScan ? "# 扫描产品/change 缺口\n" + cli.goalScan : "",
     ].filter(Boolean);
     card.innerHTML = '<h3>给智能体 / CLI 的同一份数据</h3>' +

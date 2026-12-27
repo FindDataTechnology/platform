@@ -13,14 +13,14 @@
 ## 命令
 
 ```bash
-# 1. 实时盘点 + 生成 sprint（~/.facet/sprint/<id>.json）
-node facet/cli/facet.js sprint plan --repo . --limit 18 --capacity 18
+# 1. 实时盘点 + 生成 sprint（~/.facet/sprint/<id>.json；有 modes/fast-sprint 时默认加载）
+node facet/cli/facet.js sprint plan --repo . --mode fast-sprint --limit 18 --capacity 18
 
 # 2a. 单批次：18 路并发，每包独立 worktree + 持久 doubao ACP 会话
 node facet/cli/facet.js sprint run --id <sprintId> --harness doubao-acp --capacity 18
 
 # 2b. 全速模式：实时扫 200 个缺口包，18 槽空一个立刻补一个，完成即自动串行合入集成分支，并可自动落 main
-node facet/cli/facet.js sprint loop --repo . --limit 200 --capacity 18 --harness doubao-acp --auto-land --land-remote gitee
+node facet/cli/facet.js sprint loop --repo . --mode fast-sprint --limit 200 --capacity 18 --harness doubao-acp --auto-land --land-remote gitee
 
 # 3. 看每个包的状态 / 会话 / 分支 / 改动
 node facet/cli/facet.js sprint status --id <sprintId>
@@ -35,10 +35,11 @@ node facet/cli/facet.js sprint land --id <sprintId> --remote gitee
 # 6. 回收已集成/blocked/no_changes 的包 worktree（分支保留）
 node facet/cli/facet.js sprint cleanup --id <sprintId>
 
-# 7. 开发模式插件：列表 / 查看 / 校验
+# 7. 开发模式插件：列表 / 查看 / 校验 / 切换 active
 node facet/cli/facet.js mode list --repo .
 node facet/cli/facet.js mode show --id fast-sprint --repo .
 node facet/cli/facet.js mode validate --repo .
+node facet/cli/facet.js mode use fast-sprint --repo .   # 校验后写 ~/.facet/dispatch/dev-mode；none 关闭
 ```
 
 调试/重跑：
@@ -89,6 +90,15 @@ node facet/cli/facet.js mode validate --repo .
 - supervisor 通过 `TIDE_DEV_MODE` / `TIDE_SPRINT_DEV_MODE` 或 `~/.facet/dispatch/dev-mode` 选择开发模式（默认 `fast-sprint`），拉起 `sprint loop --mode <id>` 并写进 `sprint.heartbeat.devMode`；
 - 只读 API / 看板：`selected.mode` / `selected.modeName` / `selected.modePlugin`（含材料摘要）/ `selected.storyGroups` / `packet.group`；`runtime.devMode`；`/sprint` 顶部元信息显示开发模式、辅助材料份数、Story 分组数，任务详情显示所属分组与注入材料，运行脉搏显示开发模式；
 - 验证：`node --test test/development-modes.test.mjs`（含 mode CLI、非法 manifest/材料校验、story→sprint 分组、材料注入提示词、模式执行默认值、`--mode none` 回退、未知模式报错）。
+
+## 模式流程接入（skills / docs / CLI / pump，2026-12-28）
+
+开发模式插件不只是代码内核：对应流程、技能与泵读面同步接线。
+
+- **Tide skill**：`packs/tide-guide/skills/tide-sprint/SKILL.md`（人读面）+ `references/sprint-internals.md`（agent 全表）；`tide-flow` / `tide-dispatch` / `tide-status` / `tide-merge` / `tide-goal` / `tide-onboard` 均写明何时转 `tide-sprint`、以及 fast-sprint 与 backlog 波次 / change admit 的边界；`tide-guide` manifest 升 `1.18.0`（14 skills + capability + i18n）。装完同步：`node scripts/check-tide-skill-sync.mjs --fix`。
+- **流程文档**：`docs/development-lanes.md` §十一「开发模式插件：快捷开发模式」与 `docs/development-flows.md`「开发模式插件（与流程模板的分工）」说明三车道、flow_template 与开发模式插件的分工与边界。
+- **CLI 切换与帮助**：`facet mode use <id|none> --repo .` 校验后原子写 active 模式文件（默认 `~/.facet/dispatch/dev-mode`，支持 `TIDE_DISPATCH_DIR` / `--file`），`facet mode list/show` 返回 `active`；`facet help mode` / `facet help sprint` 补全 `--mode`、`--auto-land`、`--land-remote`、`cleanup`、`land` 等参数与示例。
+- **泵与看板读面**：`tide-launch.sh` 启动日志打印 `dev-mode=...`；`tide-sprint-supervisor.mjs` 读取 `TIDE_DEV_MODE` / `TIDE_SPRINT_DEV_MODE` > `~/.facet/dispatch/dev-mode` > 默认 `fast-sprint`，传 `sprint loop --mode <id>` 并写 `heartbeat.devMode` / `sprint-runner.json`；`/sprint` 看板的「CLI 等价命令」含 `mode list` / `mode use` / `mode validate`，只读 API `guide.cli` 同步给出 `modeUse` / `modeValidate`。
 
 ## 当前 v0 边界
 

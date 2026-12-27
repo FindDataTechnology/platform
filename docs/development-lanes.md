@@ -1,6 +1,6 @@
 # 目标驱动的三车道开发范式（Tide Development Lanes）
 
-> 状态：v1.1（2026-12-21，新增 §十 特殊处置）。本文是 `tide-goal` / `tide-flow` / `tide-explore` 技能、
+> 状态：v1.2（2026-12-28，新增 §十一 开发模式插件 fast-sprint）。本文是 `tide-goal` / `tide-flow` / `tide-explore` / `tide-sprint` 技能、
 > `openspec/config.yaml` 项目规则与 proposer 岗位编制的共同依据。
 > 旧流程不是被推翻，而是被收窄到它真正擅长的场景：**深做（deep）**。
 
@@ -205,6 +205,18 @@ tag 挂在用户身上、与用户绑定，不是「一个功能一个 tag」。
 补法（fix 车道）：团队包随镜像出厂 + 启动经 `installPack` 同一条链安装 + 一条闸（清单合法 / 岗位覆盖 / 种子与包不许两份各写）。
 
 教训一句话：**AC 全绿不等于能用；判据必须有一条钉在用户可见面上。**
+
+## 十一、开发模式插件：快捷开发模式（fast-sprint，2026-12-28）
+
+三车道（`deep` / `demo` / `fix`）回答目标怎么走，内置流程模板回答一个 change 的节点拓扑；**开发模式插件**回答「一批实时缺口如何组织成 sprint、给执行会话配什么材料与默认执行参数」。第一个内置模式 `modes/fast-sprint/`（快捷开发模式）用于持续高吞吐迭代：
+
+- **规划**：`facet sprint plan/loop` 用 `lib/goal-loop-scanner.js` 实时扫描蓝图故事与活跃 change 缺口（不读历史 changes 台账），按 `modes/<id>/mode.json` 的 `planning.sources/selection/groupBy/capacity/limit` 选择；fast-sprint 按 `blueprint` 轮转分组，默认 18 并发、单批最多 200 包，`sprint.storyGroups` 与 `packet.group` 记录 story 分组。
+- **材料**：模式 `prompt` 与 `materials`（单份 ≤20k 字符、总计 ≤40k，路径不得越出模式目录）以 sha256 快照进 `sprint.modeSnapshot` 并注入每个 packet 提示词，同一 sprint 可复现；未知模式/材料缺失/路径越界 fail-closed（`DEV_MODE_INVALID` / `DEV_MODE_NOT_FOUND`）。
+- **执行**：共享 sprint 内核（18 槽、每包独立 worktree + 持久 ACP 会话、额度同会话续跑、串行集成、自动落 main、`/sprint` 看板与只读 API），模式只声明差异，不分叉内核。
+- **切换与查看**：`facet mode list|show|validate|use <id> --repo .`；`facet mode use` 校验后写 `~/.facet/dispatch/dev-mode`（`TIDE_DEV_MODE`/`TIDE_SPRINT_DEV_MODE` 环境变量优先），泵 `scripts/tide-sprint-supervisor.mjs` 下一批使用；看板 `http://127.0.0.1:3155/sprint`，只读 API `GET /api/tide/sprint`。
+- **技能与文档**：`packs/tide-guide/skills/tide-sprint`（`tide-sprint` 技能 + `references/sprint-internals.md`，随 `tide-flow` / `tide-dispatch` / `tide-status` / `tide-merge` / `tide-goal` / `tide-onboard` 的转接说明）；完整操作见 `docs/tide/fast-sprint.md` 与 `docs/development-flows.md`「开发模式插件」。
+- **边界**：fast-sprint 不替代 deep 的目标契约/厚 change，也不走 backlog 波次；fix 车道（定向修 + 测试 + 提交）与 deep change 的 `flow_template` 选择保持原规则。
+
 ## 内置开发流程模板
 
 三车道决定目标怎么走；已立 change 的执行拓扑由版本化流程模板决定（完整 `tide-full` / 简易 `tide-simple` / 环境依赖 `tide-env-gated` / 快修 `tide-hotfix` / 确定性收口 `tide-closeout`），选择规则见 `docs/development-flows.md`。查看命令：`tide flow list`、`tide flow show <id|alias>`、`tide flow resolve <changeId>`。

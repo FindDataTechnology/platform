@@ -1,8 +1,8 @@
 {
   "id": "tide-guide",
   "name": "潮汐使用指南",
-  "version": "1.17.0",
-  "description": "在任何 AI harness 里驱动 tide（潮汐）backlog 波次：装完先自检（onboard：入口三级探测 + 档位判定）→ 目标对齐与分道（tide-goal：目标契约 + 世界级基准 + deep/demo/fix 三选一）→ 派发（dispatch，含并行 lane 与跨仓成对派发）→ 看收敛与 gate 判定（status/ask）→ 合并准入 admit → gate pass 后收尾合并（merge）；改 tide 编制本身也有说明书（pack-change）；CI 原始材料到 verify 证据的受管映射与看板读面（tide-evidence）；配置与使用具体 AI harness（tide-harness-usage）；与特定岗位对话（tide-role：role list/open/chat，--change 注入计划与 gate 上下文）；调研与蓝图管理（tide-explore：探索态，对话式共创蓝图与目标契约，落盘前必须确认，check-product-blueprint 机检闸闭环）；全流程管控（tide-flow：先分道，deep 走目标契约→蓝图→战役→厚 change→propose→dispatch→验收合并→归档→自迭代下一轮，demo/fix 轻流程，中断可续）。装完即得可调用的十三段技能，不必打开 dashboard。",
+  "version": "1.18.0",
+  "description": "在任何 AI harness 里驱动 tide（潮汐）：装完先自检（onboard）→ 目标对齐与分道（tide-goal）→ 全流程管控（tide-flow：三车道 + 内置 flow_template）→ 派发（tide-dispatch）→ 看收敛与 gate（tide-status/tide-ask）→ 合并准入与收尾（tide-merge）→ 快速迭代开发模式插件（tide-sprint：实时缺口 story 分组进 sprint、注入辅助材料、18 槽并发自动集成落地、/sprint 看板）；改编制（pack-change）、CI 证据映射（tide-evidence）、harness 配置（tide-harness-usage）、岗位对话（tide-role）、调研与蓝图（tide-explore）、RBAC 接入（rbac-onboarding）。装完即得可调用的十四段技能，不必打开 dashboard。",
   "tags": [
     "潮汐",
     "tide",
@@ -59,6 +59,10 @@
     {
       "name": "tide-flow",
       "description": "三车道流程编排 + 内置开发流程模板：先分道（tide-goal：deep / demo / fix）；deep 走目标契约→蓝图→战役→厚 change→选内置 flow_template（完整 tide-full 默认 / 简易 tide-simple / 环境 tide-env-gated，tide flow list|show|summary|resolve）→派发→验收合并→归档→自迭代下一轮；demo/fix 各走轻流程不套重流程。当用户说从头走一个需求、帮我走全流程、选开发流程模板时使用。"
+    },
+    {
+      "name": "tide-sprint",
+      "description": "快捷开发模式（fast-sprint）与开发模式插件：用实时缺口扫描把蓝图故事 / 活跃 change 组织成 sprint，按模式注入辅助材料，18 槽并发 worktree + 持久 ACP 会话自动集成落地，并在 /sprint 看板与只读 API 查看进度。当用户说快速迭代、快捷开发模式、开发模式插件、跑/看 sprint、看泵在跑什么、切换开发模式时使用。"
     },
     {
       "name": "rbac-onboarding",
@@ -302,6 +306,28 @@
       ]
     },
     {
+      "id": "tide-sprint",
+      "kind": "skill",
+      "ref": "tide-sprint",
+      "summary": "快捷开发模式（fast-sprint）与开发模式插件：实时缺口扫描、story 分组、辅助材料注入、18 槽并发与自动落地",
+      "provides": [
+        "快捷开发模式",
+        "开发模式插件",
+        "fast-sprint",
+        "sprint",
+        "快速迭代",
+        "story 分组"
+      ],
+      "triggers": [
+        "快速迭代",
+        "快捷开发模式",
+        "开发模式插件",
+        "跑 sprint",
+        "看 sprint 看板",
+        "切换开发模式"
+      ]
+    },
+    {
       "id": "rbac-onboarding",
       "kind": "skill",
       "ref": "rbac-onboarding",
@@ -327,7 +353,7 @@
   "i18n": {
     "en": {
       "name": "Tide user guide",
-      "description": "Drive tide backlog waves from any AI harness: self-check first (onboard: three-level entry probe + capability tier) → goal alignment and lanes (tide-goal: goal charter + world-class benchmark + deep/demo/fix) → dispatch (incl. parallel lanes and cross-repo pairs) → watch convergence and gate verdicts (status/ask) → merge admission (admit) → merge after gate pass; changing the tide establishment itself has its own guide (pack-change); CI raw materials → managed verify evidence mappings and board read faces (tide-evidence); configure and use specific AI harnesses (tide-harness-usage); talk to a specific role (tide-role: role list/open/chat, --change injects plan + gate context); research and blueprint management (tide-explore: exploration stance, dialogical blueprint + goal charter co-creation, confirm before write, audit closure); full-flow orchestration (tide-flow: route first; deep lane runs goal charter → blueprint → program → thick change → propose → dispatch → admit/merge → archive → self-evolving next round; demo/fix use light lanes; resumable). Thirteen skills install and are callable immediately — no dashboard needed.",
+      "description": "Drive tide from any AI harness: self-check first (onboard) → goal alignment and lanes (tide-goal) → full-flow orchestration (tide-flow: three lanes + built-in flow_template) → dispatch a backlog wave (tide-dispatch) → watch progress and gate verdicts (tide-status/tide-ask) → admission and merge wrap-up (tide-merge) → fast iteration development mode plugins (tide-sprint: live-gap stories grouped into sprints, injected auxiliary materials, 18-slot concurrent execution with auto integrate/land, /sprint board); change the tide establishment (pack-change), CI evidence mappings (tide-evidence), harness configuration (tide-harness-usage), role chat (tide-role), research and blueprints (tide-explore), RBAC onboarding (rbac-onboarding). Fourteen skills install and are callable immediately — no dashboard needed.",
       "skills": {
         "tide-onboard": {
           "description": "First self-check after installing tide: decide which tier the current harness is in (command/Bash, MCP tools, chat-only) and give the actionable next command. Use when the tide command is not found, after switching harnesses, or when unsure where to start."
@@ -367,6 +393,9 @@
         },
         "rbac-onboarding": {
           "description": "Onboard or maintain unified RBAC for any business system (ERP, research, coding, …): read the service manifest and onboarding docs, run rbac-onboarding check, add manifest/business gate or attach the authz proxy, then switch shadow→enforce with evidence. Use when asked to add permissions / gate a business API / define rules for an internal system / connect an external system to RBAC."
+        },
+        "tide-sprint": {
+          "description": "Fast-sprint quick development mode and development-mode plugins: scan live blueprint/active-change gaps, organize stories into sprints by mode groupBy, inject auxiliary materials, run 18 concurrent worktree + persistent ACP sessions with auto integrate/land, and inspect progress via the /sprint board and read-only API. Use when asked for fast iteration, quick development mode, development-mode plugin, running/viewing a sprint, what the pump is doing, or switching development modes."
         }
       }
     }

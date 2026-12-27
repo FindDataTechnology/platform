@@ -67,6 +67,24 @@ tide direction residue history [--change <id>] --json
 - **依赖环境证据**：把 tasks 都标 `cls: env-gated`（自动命中），或显式写 `flow_template: tide-env-gated`。
 - **极小快速修复且已立 change**：`flow_template: tide-hotfix` / `tier: quick`；不要用于调度、合并、判据、公开接口改动。
 - **收口**：`tide closeout`（默认 dry-run）→ `tide closeout --apply`；只处理已 landed 且在 main 祖先链上的 change。
+- **快速迭代 / 多 story 批量实现**：不等同于 change 的 flow_template——用开发模式插件 fast-sprint（`facet mode use fast-sprint --repo .` + `facet sprint plan/loop`，看 `/sprint` 看板），读 `tide-sprint` 技能；流程模板仍负责每个 change 的节点拓扑，两者按下表分工。
+
+## 开发模式插件（与流程模板的分工，2026-12-28）
+
+| 维度 | 内置流程模板 `flow_template` | 开发模式插件 `modes/<id>/mode.json` |
+| --- | --- | --- |
+| 回答 | 一个 change 用哪套执行拓扑（节点 / 角色 / 门禁） | 一批实时缺口如何规划成 sprint、如何分组、注入哪些材料、默认执行参数 |
+| 输入 | 已立 change 的事实 + tasks | 实时蓝图故事 + 活跃 change 缺口（不读历史 changes 台账） |
+| 选择 | `flowSelectionFromChangeRow()` 确定性选择 | 仓库默认 fast-sprint / `--mode <id|none>` / `facet mode use <id>` 写 `~/.facet/dispatch/dev-mode` |
+| 产出 | 节点卡（implement/review/verify/merge/closeout） | `facet-sprint/1` 工作包（独立 worktree + 持久 ACP 会话）、`storyGroups`、`modeSnapshot` |
+| 落地 | `tide admit` + steward 合并/归档 | 串行集成 `sprint/<id>/integration` + `--auto-land` / `sprint land` 推远端 main |
+| 可见面 | `tide flow list/show/resolve/summary`、`/api/tide/runtime` | `facet mode list/show/validate/use`、`facet sprint status`、`/sprint` 看板、`GET /api/tide/sprint` |
+| 技能 | `tide-flow` + `tide-dispatch` / `tide-merge` | `tide-sprint`（`references/sprint-internals.md`） |
+
+- **内置模式**：`modes/fast-sprint/`（快捷开发模式），`sources=["blueprints","changes"]`、`selection=round-robin`、`groupBy=blueprint`、`capacity=18`、`limit=200`、`harness=doubao-acp`、自动集成 + 自动落 `gitee`、timeout 30min；辅助材料 `delivery-contract.md`、`story-sprint-guide.md` 注入每个 packet 提示词。
+- **切换模式**：`facet mode validate --repo .` → `facet mode use fast-sprint --repo .`（写 `~/.facet/dispatch/dev-mode`；`none` 关闭模式注入）→ 泵下一批生效；`facet sprint plan/loop --mode <id|none>` 可单次覆盖。环境变量 `TIDE_DEV_MODE` / `TIDE_SPRINT_DEV_MODE` 优先。
+- **新增模式**：在 `modes/<id>/mode.json` 声明 `schema: tide-development-mode/1`、规划策略、执行默认值、prompt、materials；单材料 ≤20k 字符 / 总计 ≤40k，路径不得越出模式目录；`facet mode validate --repo .` 必须绿。
+- **边界**：开发模式插件共用 Sprint 内核（队列、18 槽、worktree、ACP 会话、额度续跑、集成落地、看板与只读 API），不按模式分叉内核；已开始 sprint 的 `modeSnapshot` 固定不手改；fast-sprint 不走 `tide admit`/steward 合并，也不替代 deep 的目标契约/战役。详见 `docs/tide/fast-sprint.md` 与 `docs/development-lanes.md` §十一。
 
 ## 示例：proposal.md frontmatter 显式选简易流程
 

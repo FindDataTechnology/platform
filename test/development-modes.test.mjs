@@ -232,3 +232,42 @@ test("fast-sprint mode organizes stories into a sprint, injects materials, and k
     fs.rmSync(store, { recursive: true, force: true });
   }
 });
+
+test("facet mode use validates and writes the active dev mode; list/show expose it", async () => {
+  const repo = makeRepoWithMode();
+  const activeDir = fs.mkdtempSync(path.join(os.tmpdir(), "facet-dev-mode-active-"));
+  const activeFile = path.join(activeDir, "dev-mode");
+  try {
+    let r = await runModeCli(["list", "--repo", repo, "--file", activeFile]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.active, null);
+    assert.equal(r.out.activeFile, activeFile);
+
+    r = await runModeCli(["use", "fast-sprint", "--repo", repo, "--file", activeFile]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.active, "fast-sprint");
+    assert.equal(r.out.mode.id, "fast-sprint");
+    assert.equal(fs.readFileSync(activeFile, "utf8").trim(), "fast-sprint");
+
+    r = await runModeCli(["list", "--repo", repo, "--file", activeFile]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.active, "fast-sprint");
+
+    r = await runModeCli(["show", "--id", "fast-sprint", "--repo", repo, "--file", activeFile]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.active, "fast-sprint");
+
+    r = await runModeCli(["use", "no-such-mode", "--repo", repo, "--file", activeFile]);
+    assert.equal(r.code, 1);
+    assert.equal(r.err.error.code, "DEV_MODE_NOT_FOUND");
+    assert.equal(fs.readFileSync(activeFile, "utf8").trim(), "fast-sprint", "invalid use must not overwrite active mode");
+
+    r = await runModeCli(["use", "none", "--repo", repo, "--file", activeFile]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.active, "none");
+    assert.equal(fs.readFileSync(activeFile, "utf8").trim(), "none");
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(activeDir, { recursive: true, force: true });
+  }
+});

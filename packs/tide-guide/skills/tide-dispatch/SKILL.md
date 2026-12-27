@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.17.0"
+  version: "1.18.0"
 ---
 
 # 派发一个 backlog 波次（tide-dispatch）
@@ -26,6 +26,8 @@ tide dispatch --changes <change-id>[,<id2>] --repo <仓> --cwd <隔离worktree> 
 4. 零 worker / 无角色包有退路：`--dry-run` 验计划、`--harness dsh` 兜底、`--pack` 指定角色包。
 
 > 流程模板：默认 `tide-standard`（完整流程）；`review_verify: combined` → 简易流程（review-verify 合成 judge 卡）；tasks 全 env-gated → 环境流程；`tide-quick` 无 merge 节点，不用于调度/合并/判据面。确定性收口（已 landed）不开 LLM 会话，由 `tide closeout --apply` 处理。详见 `docs/development-flows.md`。
+
+> 若目标是「多 story 高并发快速迭代」而不是单个 change 波次：不要走 backlog 派发，改用开发模式插件 / fast-sprint（`tide-sprint`；`facet sprint plan|loop|status`、`/sprint` 看板）。
 
 ## 计划分卡
 有 `tasks.yaml` 按任务分卡（`bl-<change>--<任务id>`，kind/role/acceptance/needs 全取计划；needs 未满足不 offer，悬空 id fail-loud）；无则整 change 单卡（legacy）。

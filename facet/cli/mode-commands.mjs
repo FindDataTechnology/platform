@@ -1,13 +1,16 @@
-// facet mode CLI: list / show / validate development-mode plugins (tide-development-mode/1).
+// facet mode CLI: list / show / validate / use development-mode plugins (tide-development-mode/1).
 
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { listDevModes, loadDevModeSnapshot, summarizeDevMode } from "../../lib/development-modes.js";
 
 const BOOLEAN_FLAGS = new Set(["json", "help"]);
 const USAGE = [
-  "facet mode list [--repo .] [--dir modes dir]",
+  "facet mode list [--repo .] [--dir modes dir] [--file active-mode-file]",
   "facet mode show [--id fast-sprint] [--repo .] [--dir modes dir]",
   "facet mode validate [--id fast-sprint] [--repo .] [--dir modes dir]",
+  "facet mode use <id|none> [--repo .] [--dir modes dir] [--file active-mode-file]",
 ];
 
 function parseModeArgs(argv) {
@@ -38,6 +41,33 @@ function errorOf(err) {
   return { code: err?.code ?? "DEV_MODE_ERROR", message: err?.message ?? String(err), ...(err?.details ? { details: err.details } : {}) };
 }
 
+function defaultActiveFile() {
+  const dispatchDir = process.env.TIDE_DISPATCH_DIR
+    ? path.resolve(process.env.TIDE_DISPATCH_DIR)
+    : path.join(os.homedir(), ".facet", "dispatch");
+  return path.join(dispatchDir, "dev-mode");
+}
+
+function activeFileOf(flags) {
+  return flags.file ? path.resolve(String(flags.file)) : defaultActiveFile();
+}
+
+function readActiveMode(file) {
+  try {
+    const value = fs.readFileSync(file, "utf8").trim();
+    return value || null;
+  } catch {
+    return null;
+  }
+}
+
+function writeActiveMode(file, id) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, `${id}\n`, "utf8");
+  fs.renameSync(tmp, file);
+}
+
 export async function modeMain(argv = [], deps = {}) {
   const log = deps.log ?? ((line) => console.log(line));
   const logError = deps.logError ?? ((line) => console.error(line));
@@ -48,21 +78,22 @@ export async function modeMain(argv = [], deps = {}) {
       log(JSON.stringify({ ok: true, usage: USAGE }));
       return 0;
     }
-    if (positional.length > 1) throw Object.assign(new Error("unexpected positional arguments for mode " + cmd), { code: "USAGE" });
+    if (positional.length > (cmd === "use" ? 2 : 1)) throw Object.assign(new Error("unexpected positional arguments for mode " + cmd), { code: "USAGE" });
     const repoRoot = path.resolve(flags.repo ?? process.cwd());
     const dir = flags.dir ? path.resolve(flags.dir) : null;
+    const activeFile = activeFileOf(flags);
 
     if (cmd === "list") {
       const listed = listDevModes({ repoRoot, dir });
       const validCount = listed.modes.filter((m) => m.ok).length;
-      log(JSON.stringify({ ok: true, dir: listed.dir, count: listed.modes.length, validCount, modes: listed.modes }));
+      log(JSON.stringify({ ok: true, dir: listed.dir, count: listed.modes.length, validCount, active: readActiveMode(activeFile), activeFile, modes: listed.modes }));
       return 0;
     }
 
     if (cmd === "show") {
       const id = String(flags.id ?? "fast-sprint").trim();
       const snapshot = loadDevModeSnapshot(id, { repoRoot, dir });
-      log(JSON.stringify({ ok: true, summary: summarizeDevMode(snapshot), mode: snapshot }));
+      log(JSON.stringify({ ok: true, active: readActiveMode(activeFile), activeFile, summary: summarizeDevMode(snapshot), mode: snapshot }));
       return 0;
     }
 
@@ -81,8 +112,19 @@ export async function modeMain(argv = [], deps = {}) {
         for (const mode of listed.modes) results.push(mode);
       }
       const ok = results.length > 0 && results.every((r) => r.ok);
-      log(JSON.stringify({ ok, checked: results.length, results }));
+      log(JSON.stringify({ ok, checked: results.length, active: readActiveMode(activeFile), activeFile, results }));
       return ok ? 0 : 1;
+    }
+
+    if (cmd === "use") {
+      const id = String(positional[1] ?? flags.id ?? "").trim();
+      if (!id) throw Object.assign(new Error("usage: facet mode use <id|none> [--repo .] [--file active-mode-file]"), { code: "USAGE" });
+      let summary = null;
+      const snapshot = id === "none" ? null : loadDevModeSnapshot(id, { repoRoot, dir });
+      if (snapshot) summary = summarizeDevMode(snapshot);
+      writeActiveMode(activeFile, id);
+      log(JSON.stringify({ ok: true, active: id, file: activeFile, mode: summary }));
+      return 0;
     }
 
     throw Object.assign(new Error("unknown mode subcommand: " + cmd), { code: "USAGE" });
