@@ -84,6 +84,28 @@ function isolationProbe(scenario) {
   return parsed.detail;
 }
 
+function progressProbe(scenario) {
+  const repo = sentimentRepo();
+  const python = sentimentPython(repo);
+  const probeScript = path.join(ROOT, "scripts", "sentiment-batch-progress-probe.py");
+  const res = spawnSync(python, ["-B", probeScript, repo, scenario], {
+    cwd: ROOT,
+    encoding: "utf8",
+    timeout: 120_000,
+    maxBuffer: 16 * 1024 * 1024,
+    env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1", FD_SENTIMENT_PG_URI: "" },
+  });
+  if (res.error) fail(`无法运行批量进度探针：${res.error.message}`);
+  const raw = `${res.stderr ?? ""}\n${res.stdout ?? ""}`.trim();
+  const lines = String(res.stdout ?? "").trim().split("\n").filter(Boolean);
+  let parsed = null;
+  try { parsed = JSON.parse(lines[lines.length - 1]); } catch { /* 由下方报错 */ }
+  if (!parsed) fail(`批量进度探针无 JSON 输出（exit ${res.status}）：${raw.slice(-600)}`);
+  if (res.status !== 0 || parsed.ok !== true) fail(`批量进度探针失败（${scenario}）：${parsed.error || raw.slice(-600)}`);
+  if (parsed.scenario !== scenario) fail(`探针 scenario 不符：${parsed.scenario}`);
+  return parsed.detail;
+}
+
 const CHECKS = {
   "us-ss-batch-score.acc-ss-batch-1": () => {
     const d = sentDesc();
@@ -135,6 +157,14 @@ const CHECKS = {
   "us-ss-batch-failure-isolation.acc-ss-isolation-2": () => {
     if (!briefHas(/skipped_already_ok/)) fail("market-annotations retry_failed 未声明 skipped_already_ok");
     return isolationProbe("acc-ss-isolation-2");
+  },
+  "us-ss-batch-progress.acc-ss-prog-1": () => {
+    if (!briefHas(/counts of pending\/ok\/failed/)) fail("market-annotations get_task_status 未声明 pending/ok/failed 计数");
+    return progressProbe("acc-ss-prog-1");
+  },
+  "us-ss-batch-progress.acc-ss-prog-2": () => {
+    if (!briefHas(/progress is recomputed from item states/)) fail("market-annotations get_task_status 未声明进度由条目状态重算");
+    return progressProbe("acc-ss-prog-2");
   },
 };
 const check = CHECKS[`${story}.${scenario}`];
