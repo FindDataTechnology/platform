@@ -1,0 +1,13 @@
+# ai-native-language 故事场景证据声明（story-evidence-binding 格式）。
+# 判据对象是 research/ai-native-language 的法律方言解析/求值与公开黄金样本评测原型。
+scenarios:
+  - story: us-ainl-legal-golden-samples
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-ai-native-language-golden-stories.mjs --story us-ainl-legal-golden-samples --scenario A1
+    expect: "pass"
+  - story: us-ainl-legal-golden-samples
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-ai-native-language-golden-stories.mjs --story us-ainl-legal-golden-samples --scenario A2
+    expect: "pass"
