@@ -1,6 +1,9 @@
-# Delta for law-workbench-batch-review
+# law-workbench-batch-review Specification
 
-## ADDED Requirements
+## Purpose
+锁定 `us-lw-batch-review` 故事的两条验收场景判据：`batch_review` 逐材料生成审查条目并受 120 格上限约束（超限截断并在 plan 说明），以及 `fmt=csv` 导出 BOM CSV 且数据行数与运行条目一致不丢行，作为 `law-workbench-batch-review-evidence` 的声明与执行证据口径。
+
+## Requirements
 
 ### Requirement: batch_review 逐材料生成审查条目并受 120 格上限约束
 `law-bench-internal` 的 `batch_review` 运行（`src/workspace/run.py` 经 `POST /workspace/{id}/runs` / `POST /api/workspace/matters/{id}/runs` 路由触发）SHALL 为事项下每份材料生成一行审查条目并在 `result.batch` 标记 `true`；当 `材料数 × 问题数` 超过 `MAX_BATCH_CELLS=120` 时 MUST 截断到不超过 120 格，并在 `result.truncated=true` 与 plan 的「截断」步骤里说明上限与截断后材料数。
