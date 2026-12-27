@@ -3,19 +3,42 @@
 //   node scripts/check-operator-patrol.mjs --checklist-only   # checklist only
 //   node scripts/check-operator-patrol.mjs                    # checklist + launcher wiring
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const CHECKLIST = path.join(ROOT, "openspec", "changes", "tide-operator-patrol", "notes", "patrol-checklist.md");
+const CHANGE = "tide-operator-patrol";
+const CHANGES = path.join(ROOT, "openspec", "changes");
+const ACTIVE_CHECKLIST = path.join(CHANGES, CHANGE, "notes", "patrol-checklist.md");
 const LAUNCHER = path.join(ROOT, "scripts", "tide-launch.sh");
+
+// The change was archived (2026-12-26) while this checker still pinned only the
+// active path, so the acceptance command turned red the moment it moved.
+// Resolve active first, then the newest archive/<date>-<change>/ copy. If
+// neither exists the "missing checklist must be red" negative case still holds.
+function resolveChecklist() {
+  if (existsSync(ACTIVE_CHECKLIST)) return ACTIVE_CHECKLIST;
+  const archive = path.join(CHANGES, "archive");
+  if (!existsSync(archive)) return null;
+  const dirs = readdirSync(archive, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && (d.name === CHANGE || d.name.endsWith(`-${CHANGE}`)))
+    .map((d) => d.name)
+    .sort()
+    .reverse();
+  for (const d of dirs) {
+    const candidate = path.join(archive, d, "notes", "patrol-checklist.md");
+    if (existsSync(candidate)) return candidate;
+  }
+  return null;
+}
 
 const problems = [];
 const need = (src, re, label) => { if (!re.test(src)) problems.push(`missing: ${label}`); };
 
-if (!existsSync(CHECKLIST)) {
-  console.error(`check-operator-patrol: 缺少巡检清单 ${path.relative(ROOT, CHECKLIST)}（未写 checklist 必须红）`);
+const CHECKLIST = resolveChecklist();
+if (!CHECKLIST) {
+  console.error(`check-operator-patrol: 缺少巡检清单 ${path.relative(ROOT, ACTIVE_CHECKLIST)}（active 与 archive 均无；未写 checklist 必须红）`);
   process.exit(1);
 }
 const text = readFileSync(CHECKLIST, "utf8");
