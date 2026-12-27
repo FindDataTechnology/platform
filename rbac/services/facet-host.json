@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：403 条写 + 423 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：407 条写 + 426 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -2110,6 +2110,13 @@
       "path": "/api/facet/tide-dispatch/nodes"
     },
     {
+      "name": "facet-tide-dispatch-reclaim",
+      "title": "POST /api/facet/tide-dispatch/reclaim",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/facet/tide-dispatch/reclaim"
+    },
+    {
       "name": "files",
       "title": "GET /api/files",
       "kind": "read",
@@ -3671,6 +3678,13 @@
       "path": "/api/legal-text/calibers"
     },
     {
+      "name": "legal-text-citations-expand",
+      "title": "POST /api/legal-text/citations/expand",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/legal-text/citations/expand"
+    },
+    {
       "name": "legal-text-citations-export-get",
       "title": "GET /api/legal-text/citations/export",
       "kind": "read",
@@ -3683,6 +3697,41 @@
       "kind": "create",
       "method": "POST",
       "path": "/api/legal-text/citations/export"
+    },
+    {
+      "name": "legal-text-citations-resolve-get",
+      "title": "GET /api/legal-text/citations/resolve",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/legal-text/citations/resolve"
+    },
+    {
+      "name": "legal-text-citations-resolve-post",
+      "title": "POST /api/legal-text/citations/resolve",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/legal-text/citations/resolve"
+    },
+    {
+      "name": "legal-text-citations-revisit",
+      "title": "POST /api/legal-text/citations/revisit",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/legal-text/citations/revisit"
+    },
+    {
+      "name": "legal-text-documents-stable-id",
+      "title": "GET /api/legal-text/documents/{stableId}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/legal-text/documents/{stableId}"
+    },
+    {
+      "name": "legal-text-documents-stable-id-p-5967cf",
+      "title": "GET /api/legal-text/documents/{stableId}/paragraphs/{paragraph}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/legal-text/documents/{stableId}/paragraphs/{paragraph}"
     },
     {
       "name": "legal-text-search-get",
@@ -6078,6 +6127,9 @@
         "layout-preferences-get",
         "legal-text-calibers",
         "legal-text-citations-export-get",
+        "legal-text-citations-resolve-get",
+        "legal-text-documents-stable-id",
+        "legal-text-documents-stable-id-p-5967cf",
         "legal-text-search-get",
         "library-semantic-rung-get",
         "lines-line-connection-get",
@@ -6538,6 +6590,7 @@
         "facet-mobile-work-task-id-cancel",
         "facet-tide-dispatch-cards",
         "facet-tide-dispatch-nodes",
+        "facet-tide-dispatch-reclaim",
         "files",
         "fleet-architect-apply",
         "fleet-architect-draft",
@@ -6761,8 +6814,14 @@
         "layout-preferences-get",
         "layout-preferences-put",
         "legal-text-calibers",
+        "legal-text-citations-expand",
         "legal-text-citations-export-get",
         "legal-text-citations-export-post",
+        "legal-text-citations-resolve-get",
+        "legal-text-citations-resolve-post",
+        "legal-text-citations-revisit",
+        "legal-text-documents-stable-id",
+        "legal-text-documents-stable-id-p-5967cf",
         "legal-text-search-get",
         "legal-text-search-post",
         "library-semantic-rung-get",

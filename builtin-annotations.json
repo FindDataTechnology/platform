@@ -193,6 +193,30 @@
         "summary": "开工前先看有哪些工单在等你，以及它们的期限与状态。"
        }
       }
+     },
+     "bench_batch_list": {
+      "human": {
+       "en": {
+        "name": "List recent evaluation batches",
+        "summary": "Recent bench pipeline batches grouped by domain, newest first; filter by legal / gov / ontology."
+       },
+       "zh": {
+        "name": "列出最近的评测批次",
+        "summary": "按领域（法律/政务/本体）查看最近的评测批次，最新在前；可按领域筛选。"
+       }
+      }
+     },
+     "bench_batch_compare": {
+      "human": {
+       "en": {
+        "name": "Compare two evaluation batches",
+        "summary": "Compare scores and per-unit changes between two verdict batches; warns when the ruler or provenance differs."
+       },
+       "zh": {
+        "name": "对比两批评测结果",
+        "summary": "对比两批评测的分数与逐单元变化；评分标尺或口径不同时会给出警告。"
+       }
+      }
      }
     }
    }

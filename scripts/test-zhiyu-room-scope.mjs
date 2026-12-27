@@ -120,7 +120,7 @@ test("acc-zhiyu-scope-1: B 的成员查询看不到 A 的任何会话/成员/嵌
     h.zhiyu.store.memberAdd({ roomId: aRoom, kind: "agent", ref: "pack:agent:a", display: "A 专属分身" });
     const secret = "A 的机密对话内容 only-for-A";
     assert.equal((await alice.post(`/api/zhiyu/rooms/${aRoom}/messages`, { content: secret })).status, 200);
-    const guestA = await seedGuestSeat(alice, aRoom);
+    await seedGuestSeat(alice, aRoom);
     const aDetail = await alice.get(`/api/zhiyu/rooms/${aRoom}`);
     assert.equal(aDetail.status, 200);
     const guestSeat = aDetail.body.members.find((m) => m.kind === "guest");

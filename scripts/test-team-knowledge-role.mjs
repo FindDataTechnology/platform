@@ -12,7 +12,6 @@ import path from "node:path";
 import {
   normalizeMemberKnowledge,
   normalizeTeamKnowledgeGrants,
-  checkMemberKnowledgeAgainstGrants,
   evaluateMemberKnowledgeAccess,
   memberKnowledgeEnv,
   parseMemberKnowledgeEnv,

@@ -72,17 +72,6 @@ function card(id, extra = {}) {
   };
 }
 
-function okExecutor() {
-  return {
-    name: "ok",
-    kind: "tool",
-    capabilities: [],
-    async execute() {
-      return { success: true, output: "done", facts: {}, usage: { provider: "p", model: "m", tokensIn: 1, tokensOut: 1, costUsd: 0.01 } };
-    },
-  };
-}
-
 test("declare carries a valid capabilitySet snapshot on the task", () => {
   const engine = createWorkEngine({ store: createWorkStore({ backend: "memory" }), holder: "A" });
   const set = snapshotFor("来了一个新需求");
