@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { loadDefaultCorpus, searchLegalText, validateCorpus } from "../lib/legal-text-caliber.js";
 import { exportCitationList, renderCitationList } from "../lib/legal-text-citation-export.js";
 import { renderRevisitList, revisitCitationList } from "../lib/legal-text-citation-validity.js";
+import { NO_CASE_DOCUMENTS, NO_SIMILAR_CASES, searchSimilarCases } from "../lib/legal-text-similar-case.js";
 
 const load = (p) => JSON.parse(readFileSync(path.join(ROOT, p), "utf8"));
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -379,6 +380,79 @@ const CHECKS = {
     }
     if (!(currentOnly.excluded_by_caliber >= 1)) fail("未记录被仅现行有效口径排除的效力未知条目");
     return `未标注效力的条目标为「效力未知」（validity=unknown, is_current=false），不被仅现行有效检索${currentOnly.total > 0 ? "混入" : ""}`;
+  },
+  // ── us-st-similar-case：按事实要点找相似判决 ──
+  "us-st-similar-case.acc-st-similar-1": () => {
+    const corpus = loadDefaultCorpus();
+    const facts = "出卖人交付的货物不符合合同约定，买受人请求继续履行合同并赔偿损失";
+    const result = searchSimilarCases(corpus, { query: facts });
+    if (!result.hits?.length) fail("以事实描述做类案检索应返回相似文书列表，实得空");
+    if (result.total !== result.hits.length) fail(`total(${result.total}) 与 hits 条数(${result.hits.length}) 不一致`);
+    for (const hit of result.hits) {
+      if (hit.caliber?.doc_type !== "case") fail(`${hit.stable_id} 不是裁判文书（doc_type=${hit.caliber?.doc_type}）`);
+      if (!hit.similarity?.basis) fail(`${hit.stable_id} 缺相似度依据 similarity.basis`);
+      if (!Array.isArray(hit.matched_segments) || !hit.matched_segments.length) {
+        fail(`${hit.stable_id} 未返回命中的事实段 matched_segments`);
+      }
+      const doc = corpus.documents.find((d) => d.stable_id === hit.stable_id);
+      if (!doc) fail(`${hit.stable_id} 不在语料中，出处无法回链`);
+      for (const segment of hit.matched_segments) {
+        if (!segment.text || !Number.isInteger(segment.paragraph) || segment.paragraph < 1) {
+          fail(`${hit.stable_id} 命中事实段缺原文或段落号`);
+        }
+        if (!doc.text.includes(segment.text)) fail(`${hit.stable_id} 命中事实段不是原文子串（编造依据）`);
+        if (segment.anchor !== `${hit.stable_id}#p${segment.paragraph}`) fail(`${hit.stable_id} 命中事实段锚点不一致`);
+        if (!segment.matched_terms?.length) fail(`${hit.stable_id} 命中事实段未说明命中的要点词`);
+      }
+      const p = hit.provenance ?? {};
+      if (!p.source || !p.stable_id || !p.as_of) fail(`${hit.stable_id} 缺出处三件套（source/stable_id/as_of）`);
+      if (hit.score < result.threshold) fail(`${hit.stable_id} 相似度 ${hit.score} 低于阈值 ${result.threshold} 仍被返回`);
+    }
+    const ids = result.hits.map((h) => h.stable_id);
+    if (!ids.includes("case:sample:contract-breach")) fail(`事实描述应命中买卖合同违约案，实得 ${ids.join(",")}`);
+    if (ids.includes("case:sample:penalty-review") || ids.includes("case:sample:old-contract")) {
+      fail(`不相似的裁判文书混入结果凑数：${ids.join(",")}`);
+    }
+    const serialized = JSON.stringify(result);
+    for (const excluded of ["case:sample:penalty-review", "case:sample:old-contract", "statute:civil-code:577"]) {
+      if (serialized.includes(excluded)) fail(`不相似/非裁判文书 ${excluded} 出现在响应中`);
+    }
+    // 另一条事实描述只命中行政处罚案，且法条/政务文本不混入
+    const penaltyFacts = "行政机关作出罚款行政处罚时应当说明裁量幅度与依据，处罚明显不当应判决撤销";
+    const penalty = searchSimilarCases(corpus, { query: penaltyFacts });
+    const penaltyIds = penalty.hits.map((h) => h.stable_id);
+    if (!penaltyIds.includes("case:sample:penalty-review")) fail(`行政处罚事实描述应命中行政处罚争议案，实得 ${penaltyIds.join(",")}`);
+    if (penaltyIds.some((id) => !id.startsWith("case:"))) fail(`法条/政务文本混入类案结果：${penaltyIds.join(",")}`);
+    return `事实描述命中 ${ids.join(",")}（score=${result.hits[0].score}，命中事实段 ${result.hits[0].matched_segments.length} 处，带出处三件套）；不相似文书与法条/政务文本均未混入`;
+  },
+  "us-st-similar-case.acc-st-similar-2": () => {
+    const corpus = loadDefaultCorpus();
+    const result = searchSimilarCases(corpus, { query: "交通事故人身损害赔偿" });
+    if (result.total !== 0 || result.hits?.length !== 0) fail(`无相似文书时应返回空，实得 ${result.total} 条`);
+    const empty = result.empty_state ?? {};
+    if (empty.code !== NO_SIMILAR_CASES) fail(`空态 code 应为 ${NO_SIMILAR_CASES}，实为 ${empty.code}`);
+    if (!empty.message || !/未找到达到相似度标准/.test(empty.message)) fail(`空态未说明依据：${empty.message}`);
+    if (!/未放宽标准硬凑/.test(empty.message)) fail(`空态未声明不放宽标准：${empty.message}`);
+    if (!(empty.threshold > 0) || !(empty.best_score < empty.threshold)) {
+      fail(`空态未给出阈值与最高分依据（threshold=${empty.threshold}, best=${empty.best_score}）`);
+    }
+    if (!empty.basis || !/未放宽标准/.test(empty.basis)) fail("空态缺未放宽标准的依据说明");
+    const serialized = JSON.stringify(result);
+    for (const doc of corpus.documents.filter((d) => d.doc_type === "case")) {
+      if (serialized.includes(doc.stable_id) || serialized.includes(doc.title)) {
+        fail(`空态响应泄露了被排除文书：${doc.stable_id}`);
+      }
+    }
+    // 单个泛词不硬凑
+    const generic = searchSimilarCases(corpus, { query: "合同" });
+    if (generic.total !== 0) fail(`单个泛词不应硬凑出类案，实得 ${generic.total} 条`);
+    if (generic.empty_state?.code !== NO_SIMILAR_CASES) fail("单个泛词零命中未返回 NO_SIMILAR_CASES 空态");
+    // 语料没有裁判文书时不拿法条/政务文本凑数
+    const noCases = { ...corpus, documents: corpus.documents.filter((d) => d.doc_type !== "case") };
+    const emptyCorpus = searchSimilarCases(noCases, { query: "出卖人交付货物不符合合同约定" });
+    if (emptyCorpus.total !== 0 || emptyCorpus.hits.length !== 0) fail("无裁判文书语料不应返回任何类案");
+    if (emptyCorpus.empty_state?.code !== NO_CASE_DOCUMENTS) fail(`无裁判文书空态 code 应为 ${NO_CASE_DOCUMENTS}`);
+    return `无相似事实描述返回 total=0 + ${NO_SIMILAR_CASES} 空态「${empty.message}」；被排除的 3 篇文书标识不出现在响应中，未放宽标准硬凑`;
   },
 };
 const check = CHECKS[`${story}.${scenario}`];

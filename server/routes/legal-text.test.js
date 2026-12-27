@@ -765,3 +765,108 @@ test("真实 loopback HTTP：include_historical 与效力未知经真实网络�
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test("us-st-similar-case：POST /api/legal-text/similar-cases 按事实描述返回相似判决，带命中事实段与出处", () => {
+  const { call } = harness();
+  const facts = "出卖人交付的货物不符合合同约定，买受人请求继续履行合同并赔偿损失";
+  const res = call("post", "/api/legal-text/similar-cases", { body: { facts } });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.ok, true);
+  assert.equal(res.body.schema, "legal-text-similar-case/1");
+  assert.equal(res.body.total, 1);
+  assert.equal(res.body.hits.length, 1);
+  assert.equal(res.body.empty_state, null);
+  const hit = res.body.hits[0];
+  assert.equal(hit.stable_id, "case:sample:contract-breach");
+  assert.ok(hit.score >= res.body.threshold);
+  assert.ok(hit.similarity.basis.includes("相似度"));
+  assert.ok(hit.matched_segments.length >= 1);
+  for (const segment of hit.matched_segments) {
+    assert.ok(segment.text);
+    assert.ok(segment.paragraph >= 1);
+    assert.equal(segment.anchor, `${hit.stable_id}#p${segment.paragraph}`);
+    assert.ok(segment.matched_terms.length >= 1);
+  }
+  assert.ok(hit.provenance.source && hit.provenance.stable_id && hit.provenance.as_of);
+  assert.equal(hit.reachable, true);
+  assert.ok(!JSON.stringify(res.body).includes("case:sample:penalty-review"), "不相似的判决不得混入");
+
+  // GET ?q= 同样可用
+  const viaGet = call("get", "/api/legal-text/similar-cases", { query: { q: facts } });
+  assert.equal(viaGet.statusCode, 200);
+  assert.deepEqual(viaGet.body.hits.map((h) => h.stable_id), ["case:sample:contract-breach"]);
+});
+
+test("us-st-similar-case：无相似文书返回空态与依据（不放宽标准），空白事实描述 400", () => {
+  const { call } = harness();
+  const empty = call("post", "/api/legal-text/similar-cases", {
+    body: { fact_description: "交通事故人身损害赔偿" },
+  });
+  assert.equal(empty.statusCode, 200);
+  assert.equal(empty.body.ok, true);
+  assert.equal(empty.body.total, 0);
+  assert.deepEqual(empty.body.hits, []);
+  assert.equal(empty.body.empty_state.code, "NO_SIMILAR_CASES");
+  assert.ok(empty.body.empty_state.threshold > 0);
+  assert.match(empty.body.empty_state.message, /未放宽标准硬凑/);
+  assert.match(empty.body.empty_state.basis, /未放宽标准/);
+  const serialized = JSON.stringify(empty.body);
+  assert.ok(!serialized.includes("case:sample:contract-breach"));
+  assert.ok(!serialized.includes("case:sample:penalty-review"));
+  assert.ok(!serialized.includes("case:sample:old-contract"));
+
+  const viaGet = call("get", "/api/legal-text/similar-cases", {
+    query: { q: "交通事故人身损害赔偿" },
+  });
+  assert.equal(viaGet.statusCode, 200);
+  assert.equal(viaGet.body.empty_state.code, "NO_SIMILAR_CASES");
+
+  for (const body of [{}, { query: "  " }, { facts: "，。！" }]) {
+    const bad = call("post", "/api/legal-text/similar-cases", { body });
+    assert.equal(bad.statusCode, 400);
+    assert.equal(bad.body.ok, false);
+    assert.equal(bad.body.error.code, "INVALID_QUERY");
+  }
+});
+
+test("真实 loopback HTTP：similar-cases 经真实网络返回命中事实段与空态", async () => {
+  const { routes } = harness();
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, "http://127.0.0.1");
+    const send = {
+      status(code) { res.statusCode = code; return this; },
+      json(payload) { res.setHeader("content-type", "application/json; charset=utf-8"); res.end(JSON.stringify(payload)); return this; },
+    };
+    const handler = req.method === "GET" ? routes.get["/api/legal-text/similar-cases"] : null;
+    if (handler) {
+      handler({ query: Object.fromEntries(url.searchParams.entries()) }, send);
+      return;
+    }
+    res.statusCode = 404;
+    res.end();
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const { port } = server.address();
+    const origin = `http://127.0.0.1:${port}`;
+    const hitRes = await fetch(
+      `${origin}/api/legal-text/similar-cases?q=${encodeURIComponent("出卖人交付的货物不符合合同约定，买受人请求继续履行合同并赔偿损失")}`,
+    );
+    assert.equal(hitRes.status, 200);
+    const hitBody = await hitRes.json();
+    assert.equal(hitBody.total, 1);
+    assert.equal(hitBody.hits[0].stable_id, "case:sample:contract-breach");
+    assert.ok(hitBody.hits[0].matched_segments.length >= 1);
+    assert.ok(hitBody.hits[0].provenance.source);
+
+    const emptyRes = await fetch(
+      `${origin}/api/legal-text/similar-cases?q=${encodeURIComponent("交通事故人身损害赔偿")}`,
+    );
+    assert.equal(emptyRes.status, 200);
+    const emptyBody = await emptyRes.json();
+    assert.equal(emptyBody.total, 0);
+    assert.equal(emptyBody.empty_state.code, "NO_SIMILAR_CASES");
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
