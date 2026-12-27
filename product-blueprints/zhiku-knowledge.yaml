@@ -12,8 +12,8 @@
 # 注册状态：与 yongyi-memory 不同，知库尚未在 capability-domains.json 注册
 # 能力面（12 域无 knowledge 条目）；注册留人裁决。
 schema: product-blueprint/v1
-version: 4
-updated: 2026-12-19
+version: 5
+updated: 2026-12-28
 
 vision: >-
   团队沉淀的知识（ADR、规范、决策记录）不散在仓库角落：可检索、可按岗可见、
@@ -81,7 +81,7 @@ user_stories:
     roles: [r-operator]
     domains: []
     links:
-      changes: []
+      changes: [zhiku-review-publish-evidence]
     acceptance:
       - id: A1
         given: 一页待审知识页
@@ -205,6 +205,15 @@ user_stories:
         then: 拒绝并点名缺 source_ref（负例自证：缺来源的产物不许进知库）
 
 history:
+  - version: 5
+    date: 2026-12-28
+    note: >-
+      us-zk-review-publish 挂 zhiku-review-publish-evidence：2 条场景判据（A1 待审页 accept 后
+      human-reviewed 进检索/可用 feed、ignore 凭 via='ignore' 台账进冷却且不在检索出现——修了宿主
+      db.js citation 端口把 ignore 压成 search 及 v148 CHECK 无 ignore（v160 重建表）的缺陷；
+      A2 内部页公网读面三态：未 publish-public 404、POST publish-public 后匿名可读且不泄漏
+      sources/audience、DELETE 后立即 404 且内部页保留；面板补对外公开/撤销对外显式确认入口）；
+      status 保持 draft（独立 fd-knowledge 包 node:sqlite 端口同缺陷需上游修，不手改 verified）。
   - version: 4
     date: '2026-12-21'
     note: >-
