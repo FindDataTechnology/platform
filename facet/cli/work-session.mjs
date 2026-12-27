@@ -195,7 +195,7 @@ export async function buildPackSessionContext({
   const bridgeBin = typeof env?.FACET_ACP_BIN === "string" ? env.FACET_ACP_BIN : "";
   const cdpBridge = /acp-cdp-bridge/i.test(path.basename(bridgeBin || ""));
   if (env === process.env && !cdpBridge) {
-    try { await writeCoreEnvFile({ env }); } catch { /* best-effort; core row degrades to env-less local core */ }
+    try { await writeCoreEnvFile({ env, preserveMissing: true }); } catch { /* best-effort; core row degrades to env-less local core */ }
   }
   const mcpPlan = facet.packMcpPlan({
     harness,

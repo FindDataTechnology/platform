@@ -12,7 +12,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { CORE_TOOLS, CORE_TOOL_NAMES, executeCoreTool, listCoreTools } from "./core-tools.mjs";
 import { runCoreMcpTool } from "./core-mcp.mjs";
-import { installCoreMcp, snapshotCoreEnv, coreAcpStdioRow, writeCoreEnvFile, readCoreEnvFile } from "./core-install.mjs";
+import { installCoreMcp, snapshotCoreEnv, coreAcpStdioRow, loadCliCoreEnvDefaults, writeCoreEnvFile, readCoreEnvFile } from "./core-install.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FACET_CLI = path.join(HERE, "facet.js");
@@ -394,6 +394,80 @@ test("Core env snapshot is written 0600 and read back through an allowlist", asy
       FACET_WORK_STORE_URL: "postgres://u:p@127.0.0.1:5432/facet_work",
       PLATFORM_PG_URI: "postgres://u:p@127.0.0.1:5432/facet",
     });
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("writeCoreEnvFile preserveMissing keeps snapshot keys a partial session env omits", async () => {
+  const home = tmp();
+  try {
+    const envFile = path.join(home, ".facet", "core-env.json");
+    await writeCoreEnvFile({
+      home,
+      file: envFile,
+      env: {
+        FACET_WORK_STORE_URL: "postgres://u:p@127.0.0.1:5432/facet_work",
+        FACET_WORK_SPACE: "tide",
+      },
+    });
+    const first = await writeCoreEnvFile({
+      home,
+      file: envFile,
+      env: { PLATFORM_DATA_DIR: "/tmp/facet-data" },
+      preserveMissing: true,
+    });
+    assert.equal(first.written, true);
+    assert.deepEqual(await readCoreEnvFile(envFile), {
+      FACET_WORK_STORE_URL: "postgres://u:p@127.0.0.1:5432/facet_work",
+      FACET_WORK_SPACE: "tide",
+      PLATFORM_DATA_DIR: "/tmp/facet-data",
+    });
+    const again = await writeCoreEnvFile({
+      home,
+      file: envFile,
+      env: { PLATFORM_DATA_DIR: "/tmp/facet-data" },
+      preserveMissing: true,
+    });
+    assert.equal(again.written, false, "unchanged partial refresh is a no-op");
+    await writeCoreEnvFile({ home, file: envFile, env: { PLATFORM_DATA_DIR: "/tmp/facet-data" } });
+    assert.deepEqual(await readCoreEnvFile(envFile), { PLATFORM_DATA_DIR: "/tmp/facet-data" }, "explicit install still replaces the snapshot");
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("loadCliCoreEnvDefaults fills canonical-root env from core-env without overriding or touching explicit roots", async () => {
+  const home = tmp();
+  try {
+    const envFile = path.join(home, ".facet", "core-env.json");
+    await writeCoreEnvFile({
+      home,
+      file: envFile,
+      env: {
+        FACET_WORK_STORE_URL: "postgres://u:p@127.0.0.1:5432/facet_work",
+        FACET_WORK_SPACE: "tide",
+        PLATFORM_DATA_DIR: "/tmp/facet-data",
+      },
+    });
+    const env = { FACET_WORK_SPACE: "explicit-space" };
+    const r = await loadCliCoreEnvDefaults({ env, argv: ["adm", "dataset", "build"], home });
+    assert.equal(r.loaded, true);
+    assert.equal(env.FACET_WORK_STORE_URL, "postgres://u:p@127.0.0.1:5432/facet_work");
+    assert.equal(env.PLATFORM_DATA_DIR, "/tmp/facet-data");
+    assert.equal(env.FACET_WORK_SPACE, "explicit-space", "explicit env values win over the snapshot");
+
+    const rooted = {};
+    assert.equal((await loadCliCoreEnvDefaults({ env: rooted, argv: ["work", "list", "--root", "/tmp/other"], home })).reason, "explicit-root");
+    assert.deepEqual(rooted, {}, "explicit --root never inherits the canonical core-env PG URL");
+
+    const envRooted = { FACET_ROOT: "/tmp/other" };
+    assert.equal((await loadCliCoreEnvDefaults({ env: envRooted, argv: ["work", "list"], home })).reason, "explicit-root");
+    assert.equal(envRooted.FACET_WORK_STORE_URL, undefined, "FACET_ROOT isolates from canonical core-env");
+
+    const coreEnv = {};
+    assert.equal((await loadCliCoreEnvDefaults({ env: coreEnv, argv: ["core", "install"], home })).reason, "core-subcommand");
+    assert.deepEqual(coreEnv, {}, "facet core keeps explicit snapshot/install semantics");
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }

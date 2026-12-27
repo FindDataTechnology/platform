@@ -88,13 +88,30 @@ export function coreEnvFilePath({ home = os.homedir() } = {}) {
   return path.join(home || os.homedir(), ".facet", "core-env.json");
 }
 
+function readExistingCoreEnvSnapshotSync(target) {
+  try {
+    const doc = JSON.parse(fsSync.readFileSync(target, "utf8"));
+    const raw = doc && typeof doc === "object" && doc.env && typeof doc.env === "object" ? doc.env : doc;
+    return snapshotCoreEnv(raw);
+  } catch {
+    return {};
+  }
+}
+
 /**
  * Write (atomically, 0600) the allowlisted Core env snapshot. Returns the file
  * path and the key NAMES only — values never leave the file.
+ *
+ * `preserveMissing` is for automatic refresh at session entry: a process whose
+ * own env carries only a subset of keys (e.g. a fleet-spawned `facet chat`)
+ * must not erase the rest of the snapshot. Explicit `facet core install` keeps
+ * replace semantics (opt out by leaving it false).
  */
-export async function writeCoreEnvFile({ env = process.env, home = os.homedir(), file = null } = {}) {
+export async function writeCoreEnvFile({ env = process.env, home = os.homedir(), file = null, preserveMissing = false } = {}) {
   const target = file || coreEnvFilePath({ env, home });
-  const snapshot = snapshotCoreEnv(env);
+  const snapshot = preserveMissing
+    ? { ...readExistingCoreEnvSnapshotSync(target), ...snapshotCoreEnv(env) }
+    : snapshotCoreEnv(env);
   const text = JSON.stringify({ schema: CORE_ENV_FILE_SCHEMA, env: snapshot }, null, 2) + "\n";
   let existing = null;
   try { existing = await fs.readFile(target, "utf8"); } catch (err) { if (err?.code !== "ENOENT") throw err; }
@@ -143,10 +160,36 @@ export async function loadCoreEnvFileIntoEnv(env = process.env, file = env?.FACE
   return { keys: Object.keys(loaded), file: target, changed };
 }
 
+/**
+ * CLI bootstrap: default `process.env` from the 0600 core-env snapshot for the
+ * canonical root. Shells and fleet-spawned `facet chat` processes often carry
+ * only a subset of env vars; without this, work-book commands silently fall
+ * back to an empty ~/.facet/work/work.sqlite even though a shared PG work book
+ * is configured. Explicit env values still win; `--root`/FACET_ROOT isolate a
+ * different book (tests, temp roots), and `facet core` commands keep their own
+ * load/install semantics.
+ */
+export async function loadCliCoreEnvDefaults({ env = process.env, argv = [], home = os.homedir() } = {}) {
+  const args = Array.isArray(argv) ? argv : [];
+  if (args[0] === "core") return { loaded: false, keys: [], file: null, changed: false, reason: "core-subcommand" };
+  const explicitRoot = Boolean(String(env?.FACET_ROOT ?? "").trim())
+    || args.some((arg) => arg === "--root" || String(arg).startsWith("--root="));
+  if (explicitRoot) return { loaded: false, keys: [], file: null, changed: false, reason: "explicit-root" };
+  const file = String(env?.FACET_CORE_ENV_FILE ?? "").trim() || coreEnvFilePath({ home });
+  try {
+    const res = await loadCoreEnvFileIntoEnv(env, file);
+    return { ...res, loaded: res.changed, reason: "ok" };
+  } catch (err) {
+    return { loaded: false, keys: [], file, changed: false, reason: err?.code === "ENOENT" ? "missing" : "unreadable" };
+  }
+}
+
 /** Sync variant for entry points that build an ACP row before an async await point. */
-export function writeCoreEnvFileSync({ env = process.env, home = os.homedir(), file = null } = {}) {
+export function writeCoreEnvFileSync({ env = process.env, home = os.homedir(), file = null, preserveMissing = false } = {}) {
   const target = file || coreEnvFilePath({ env, home });
-  const snapshot = snapshotCoreEnv(env);
+  const snapshot = preserveMissing
+    ? { ...readExistingCoreEnvSnapshotSync(target), ...snapshotCoreEnv(env) }
+    : snapshotCoreEnv(env);
   const text = JSON.stringify({ schema: CORE_ENV_FILE_SCHEMA, env: snapshot }, null, 2) + "\n";
   let existing = null;
   try { existing = fsSync.readFileSync(target, "utf8"); } catch (err) { if (err?.code !== "ENOENT") throw err; }

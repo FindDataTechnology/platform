@@ -52,7 +52,7 @@ import { mcpRowsForHarness, harnessMcpTransport } from "./acp-mcp-rows.mjs";
 import { probeMcpBridge } from "./mcp-bridge-probe.mjs";
 export { probeMcpBridge };
 import { resolveLibraryMcpScript, obligationSummary } from "./acp-obligations.mjs";
-import { coreAcpStdioRow, coreEnvFilePath, writeCoreEnvFile } from "./core-install.mjs";
+import { coreAcpStdioRow, coreEnvFilePath, loadCliCoreEnvDefaults, writeCoreEnvFile } from "./core-install.mjs";
 import {
   acknowledgePlatformConnections,
   loadPlatformConnections,
@@ -7991,7 +7991,7 @@ async function chatRun(opts) {
   const cdpBridgeAgent = /acp-cdp-bridge/i.test(path.basename(nonEmpty(process.env[CHAT_ACP_BIN_ENV]) ?? ""));
   if (acp && !cdpBridgeAgent) {
     try {
-      await writeCoreEnvFile({ env: process.env });
+      await writeCoreEnvFile({ env: process.env, preserveMissing: true });
     } catch (err) {
       say.log(`  · Facet Core 环境快照写入失败（不影响会话启动）：${String(err?.message ?? err).slice(0, 160)}`);
     }
@@ -9518,6 +9518,12 @@ if (isMain) {
     // bin too; this is the "as part of facet" entry, so users need neither a
     // hardcoded wrapper nor a separate install.
     const rawArgs = process.argv.slice(2);
+    // Default to the 0600 core-env snapshot as env defaults for the canonical
+    // root. Shells / fleet-spawned chat processes often carry only a subset of
+    // env vars; without this, work-book commands silently fall back to the
+    // empty ~/.facet/work/work.sqlite. Explicit env/--root/--store still win;
+    // `facet core` keeps its own load/install semantics.
+    await loadCliCoreEnvDefaults({ env: process.env, argv: rawArgs });
     // `facet core <status|tools|call|mcp|install>` — harness-agnostic Facet Core
     // surface (CLI fallback + local stdio MCP bridge). Intercepted before
     // parseArgs so tool args are never eaten by the legacy flag parser.
