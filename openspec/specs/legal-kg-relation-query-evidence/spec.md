@@ -1,10 +1,13 @@
 # legal-kg-relation-query-evidence Specification
 
-## ADDED Requirements
+## Purpose
+TBD - created by archiving change legal-kg-relation-query-evidence. Update Purpose after archive.
 
-### Requirement: 法律图谱只读关系查询故事的验收以 2026-12-27 线上只读 MCP 回执与本仓声明面为证据源
+## Requirements
 
-data-ontology 蓝图的 `us-ont-kg-relation-query` SHALL 以 change 内冻结的 fd-text-core 线上只读 MCP 回执（`evidence/fd-text-core-mcp-2026-12-27.json`：tools/list 26 工具与 17 条 tools/call 原始响应，含 missing_graph 分支的部署镜像内契约探针）以及 `web/public/domains.json`、`facet/web/public/domains.json`、`market-catalog.json` 的既有声明面为验收对象；判据 MUST 是可离线复跑的机器断言，每条 MUST 含负例自证，不得伪造或重打外部服务。
+### Requirement: 法律图谱只读关系查询故事的验收以线上只读 MCP 回执与本仓声明面为证据源
+
+data-ontology 蓝图的 `us-ont-kg-relation-query` SHALL 以 change 内冻结的 fd-text-core 线上只读 MCP 回执（`evidence/fd-text-core-mcp-2026-12-28.json`：tools/list 26 工具与 17 条 tools/call 原始响应，含 missing_graph 分支的部署镜像内契约探针）以及 `web/public/domains.json`、`facet/web/public/domains.json`、`market-catalog.json` 的既有声明面为验收对象；判据 MUST 是可离线复跑的机器断言，每条 MUST 含负例自证，不得伪造或重打外部服务。
 
 #### Scenario: kg_related 返回出边+入边，kg_citing 只返回引用语义边，kg_overruled_by 覆盖推翻语义与失效窗口，每条带 provenance 三元组与时效标注
 
