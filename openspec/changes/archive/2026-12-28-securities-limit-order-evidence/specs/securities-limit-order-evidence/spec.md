@@ -1,5 +1,9 @@
 # securities-limit-order-evidence Specification
 
+## Purpose
+
+锁定 `us-sec-limit-order` 故事的场景判据与双侧登记：确定性行情驱动限价单 `PENDING`/`PARTIAL`/`FILLED`/`CANCELLED` 四态与未达价资金占用（acc-sec-limit-1）；改单返回旧/新状态对照、撤单释放冻结并留 `CANCEL` 流水（acc-sec-limit-2）；未知订单号撤单/改单具名 `ORDER_NOT_FOUND` 不静默成功（acc-sec-limit-3）。
+
 ## ADDED Requirements
 
 ### Requirement: us-sec-limit-order 的验收以限价单账本、确定性行情撮合与错单具名拒绝为证据源
