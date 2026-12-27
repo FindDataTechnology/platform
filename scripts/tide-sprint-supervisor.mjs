@@ -71,6 +71,12 @@ function readMode() {
   return fileMode || "sprint";
 }
 
+function readDevMode() {
+  const fromEnv = env.TIDE_DEV_MODE || env.TIDE_SPRINT_DEV_MODE;
+  if (fromEnv && String(fromEnv).trim()) return String(fromEnv).trim();
+  return readText(path.join(dispatchDir, "dev-mode")) || "fast-sprint";
+}
+
 function readJson(file) {
   try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; }
 }
@@ -113,7 +119,7 @@ function isUnfinished(rec) {
 function summarize(rec) {
   const by = {};
   for (const p of rec?.packets ?? []) by[p.status] = (by[p.status] || 0) + 1;
-  return { sprintId: rec?.sprintId ?? null, status: rec?.status ?? null, total: (rec?.packets ?? []).length, byStatus: by };
+  return { sprintId: rec?.sprintId ?? null, status: rec?.status ?? null, mode: rec?.mode ?? null, total: (rec?.packets ?? []).length, byStatus: by };
 }
 
 function makeSprintId() {
@@ -130,6 +136,7 @@ function heartbeat(extra = {}) {
     at: Date.now(),
     supervisorPid: process.pid,
     mode: readMode(),
+    devMode: readDevMode(),
     repo,
     storeDir,
     capacity,
@@ -178,12 +185,14 @@ function spawnRunner({ sprintId, reuse }) {
   } catch (err) {
     log(`doubao storage prune failed: ${err?.message ?? err}`);
   }
+  const devMode = readDevMode();
   const args = [
     facetCli,
     "sprint",
     "loop",
     "--repo", repo,
     "--id", sprintId,
+    "--mode", devMode,
     "--limit", String(limit),
     "--capacity", String(capacity),
     "--harness", "doubao-acp",
@@ -197,7 +206,7 @@ function spawnRunner({ sprintId, reuse }) {
 
   fs.mkdirSync(path.dirname(loopLogFile), { recursive: true });
   const logStream = fs.createWriteStream(loopLogFile, { flags: "a" });
-  logStream.write(`\n=== ${new Date().toISOString()} start sprint loop id=${sprintId} reuse=${reuse} capacity=${capacity} limit=${limit} repo=${repo} ===\n`);
+  logStream.write(`\n=== ${new Date().toISOString()} start sprint loop id=${sprintId} mode=${devMode} reuse=${reuse} capacity=${capacity} limit=${limit} repo=${repo} ===\n`);
   const child = spawn(process.execPath, args, {
     cwd: repo,
     env: { ...process.env, TIDE_DRIVE_REPO: repo },
@@ -214,8 +223,8 @@ function spawnRunner({ sprintId, reuse }) {
   state.runnerPid = child.pid;
   state.runnerSprintId = sprintId;
   try { fs.writeFileSync(runnerPidFile, String(child.pid) + "\n", "utf8"); } catch { /* ignore */ }
-  writeJsonAtomic(runnerStateFile, { pid: child.pid, sprintId, reuse, startedAt, logFile: loopLogFile, supervisorPid: process.pid });
-  log(`spawned sprint loop id=${sprintId} reuse=${reuse} pid=${child.pid} capacity=${capacity} limit=${limit}`);
+  writeJsonAtomic(runnerStateFile, { pid: child.pid, sprintId, devMode, reuse, startedAt, logFile: loopLogFile, supervisorPid: process.pid });
+  log(`spawned sprint loop id=${sprintId} mode=${devMode} reuse=${reuse} pid=${child.pid} capacity=${capacity} limit=${limit}`);
   heartbeat({ phase: "running", runnerPid: child.pid, sprintId, startedAt, reuse });
 
   let settled = false;
@@ -350,7 +359,7 @@ process.on("SIGTERM", () => { cleanupPid(); process.exit(0); });
 process.on("uncaughtException", (err) => { log(`uncaught: ${err?.stack || err}`); });
 process.on("unhandledRejection", (err) => { log(`unhandled: ${err?.stack || err}`); });
 
-log(`up pid=${process.pid} repo=${repo} store=${storeDir} mode=${readMode()} capacity=${capacity} limit=${limit} facetCli=${facetCli}`);
+log(`up pid=${process.pid} repo=${repo} store=${storeDir} mode=${readMode()} devMode=${readDevMode()} capacity=${capacity} limit=${limit} facetCli=${facetCli}`);
 heartbeat({ phase: "starting" });
 
 tick();

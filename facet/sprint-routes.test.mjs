@@ -31,6 +31,15 @@ function makeFixture() {
     status: "running",
     repoRoot: "/tmp/repo",
     baseSha: "abcdef1234567890",
+    mode: "fast-sprint",
+    modePlugin: {
+      id: "fast-sprint",
+      name: "快捷开发模式",
+      version: "1.0.0",
+      manifestPath: "modes/fast-sprint/mode.json",
+      materials: [{ id: "delivery-contract", title: "敏捷交付契约", file: "modes/fast-sprint/materials/delivery-contract.md", chars: 634 }],
+    },
+    storyGroups: [{ key: "yizuo", title: "yizuo", count: 2, storyIds: ["story-1", "story-2"], packetIds: ["pkt-002", "pkt-004"] }],
     createdAt: NOW - 600_000,
     updatedAt: NOW - 1_000,
     capacity: 18,
@@ -62,6 +71,7 @@ function makeFixture() {
         title: "排队中的故事",
         source: "blueprint_story",
         blueprint: "yizuo",
+        group: "yizuo",
         storyId: "story-1",
         candidateId: "story:yizuo/story-1",
         objective: "实现故事 1",
@@ -138,6 +148,7 @@ function makeFixture() {
     at: NOW - 5_000,
     supervisorPid: process.pid,
     mode: "sprint",
+    devMode: "fast-sprint",
     repo: "/tmp/repo",
     capacity: 18,
     limit: 200,
@@ -193,12 +204,19 @@ test("readSprintSnapshot selects the live sprint and projects summary, pipeline,
     );
     assert.equal(snap.selected.progress.percent, 20);
     assert.equal(snap.selected.avgDurationMs, 120_000);
+    assert.equal(snap.selected.mode, "fast-sprint");
+    assert.equal(snap.selected.modeName, "快捷开发模式");
+    assert.equal(snap.selected.modePlugin.materials[0].id, "delivery-contract");
+    assert.equal(snap.selected.storyGroups.length, 1);
+    assert.equal(snap.selected.storyGroups[0].key, "yizuo");
     assert.equal(snap.selected.packets.length, 5);
     const running = snap.selected.packets.find((p) => p.id === "pkt-001");
     assert.equal(running.statusColumn, "running");
     assert.equal(running.statusLabel, "运行中");
     assert.equal(running.durationMs, 60_000);
     assert.equal(running.objective, "完成 change A");
+    const queued = snap.selected.packets.find((p) => p.id === "pkt-002");
+    assert.equal(queued.group, "yizuo");
 
     assert.equal(snap.pipeline.length, 5);
     assert.deepEqual(snap.pipeline.map((s) => s.id), ["scan", "plan", "run", "integrate", "land"]);
@@ -206,6 +224,7 @@ test("readSprintSnapshot selects the live sprint and projects summary, pipeline,
     assert.equal(snap.runtime.heartbeatFresh, true);
     assert.equal(snap.runtime.heartbeatAgeMs, 5_000);
     assert.equal(snap.runtime.pumpMode, "sprint");
+    assert.equal(snap.runtime.devMode, "fast-sprint");
     assert.equal(snap.runtime.phase, "running");
     assert.equal(snap.runtime.freeMb, 4200);
     assert.equal(snap.runtime.minFreeMb, 3000);
@@ -252,6 +271,7 @@ test("readSprintSnapshot supports id/status/column/view filters without changing
     assert.equal("evidence" in p1, false);
     assert.equal("scope" in p1, false);
     assert.equal("acceptance" in p1, false);
+    assert.equal(compact.selected.packets.find((p) => p.id === "pkt-002").group, "yizuo");
     assert.equal(compact.selected.totalPackets, 5);
   } finally {
     fs.rmSync(fx.root, { recursive: true, force: true });

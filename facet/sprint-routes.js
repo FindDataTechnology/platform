@@ -225,12 +225,44 @@ function summarizePackets(packets, now = Date.now()) {
   };
 }
 
+function modePluginOf(record) {
+  const plugin = record?.modePlugin;
+  if (plugin && typeof plugin === "object") {
+    return {
+      ...plugin,
+      materials: Array.isArray(plugin.materials)
+        ? plugin.materials.map((m) => ({ id: m.id, title: m.title, file: m.file ?? null, chars: m.chars ?? null, sha256: m.sha256 ?? null }))
+        : [],
+    };
+  }
+  const snapshot = record?.modeSnapshot;
+  if (!snapshot || typeof snapshot !== "object") return null;
+  return {
+    id: snapshot.id ?? null,
+    name: snapshot.name ?? null,
+    description: snapshot.description ?? "",
+    version: snapshot.version ?? null,
+    manifestPath: snapshot.manifestPath ?? null,
+    digest: snapshot.digest ?? null,
+    planning: snapshot.planning ?? null,
+    execution: snapshot.execution ?? null,
+    materials: Array.isArray(snapshot.materials)
+      ? snapshot.materials.map((m) => ({ id: m.id, title: m.title, file: m.file ?? null, chars: m.chars ?? (m.content ? m.content.length : null), sha256: m.sha256 ?? null }))
+      : [],
+  };
+}
+
 function summarizeRecord(record, { file = null, mtimeMs = null, now = Date.now() } = {}) {
   const packets = Array.isArray(record?.packets) ? record.packets.map((p) => normalizePacket(p, now)) : [];
   const derived = summarizePackets(packets, now);
+  const modePlugin = modePluginOf(record);
   return {
     sprintId: record.sprintId,
     status: record.status || "unknown",
+    mode: record.mode ?? modePlugin?.id ?? null,
+    modeName: modePlugin?.name ?? null,
+    modePlugin,
+    storyGroups: Array.isArray(record.storyGroups) ? record.storyGroups : [],
     createdAt: toEpochMs(record.createdAt),
     updatedAt: toEpochMs(record.updatedAt) ?? mtimeMs ?? toEpochMs(record.createdAt),
     baseSha: record.baseSha ?? null,
@@ -292,6 +324,7 @@ function publicRuntime(env, now, selectedRecord) {
   const heartbeat = readJsonSafe(path.join(dispatchDir, "sprint.heartbeat"));
   const runnerState = readJsonSafe(path.join(dispatchDir, "sprint-runner.json"));
   const pumpMode = (readTextSafe(path.join(dispatchDir, "pump-mode")) || "").trim() || null;
+  const devMode = heartbeat?.devMode || runnerState?.devMode || (readTextSafe(path.join(dispatchDir, "dev-mode")) || "").trim() || null;
   const supervisorPid = heartbeat?.supervisorPid ?? null;
   const runnerPid = runnerState?.pid ?? heartbeat?.runnerPid ?? null;
   const hbAt = toEpochMs(heartbeat?.at);
@@ -308,6 +341,7 @@ function publicRuntime(env, now, selectedRecord) {
     storeDir: sprintStoreDir(env),
     dispatchDir,
     pumpMode,
+    devMode,
     heartbeat,
     heartbeatAgeMs,
     heartbeatFresh: heartbeatAgeMs !== null ? heartbeatAgeMs <= 120_000 : false,
@@ -348,6 +382,7 @@ function publicGuide({ selectedId, repoRoot, env }) {
     },
     forAgents: [
       "GET 只读；响应包含 selected（当前 sprint 摘要 + packets）、sprints（所有历史/当前 sprint 摘要）、pipeline（任务如何运行）、runtime（supervisor/runner/heartbeat/磁盘/日志尾部）。",
+      "selected.mode / modePlugin / storyGroups / modePlugin.materials 描述本批使用的开发模式、story 分组和注入的辅助材料。",
       "用 selected.packets[].status / statusColumn 判断哪些任务在跑、排队、完成或需要关注；lastError/summary/commitSha 给出结果。",
       "用 ?view=summary 拉轻量清单，用 ?id=<sprintId> 切换历史 sprint，用 ?status=... 或 ?column=... 过滤。",
       "pipeline 是固定流程说明；runtime.heartbeat.phase / freeMb / minFreeMb / cooldownUntil 解释泵当前节奏。",
@@ -358,6 +393,7 @@ function publicGuide({ selectedId, repoRoot, env }) {
       show: selectedId
         ? `node facet/cli/facet.js sprint show --id ${selectedId}`
         : "node facet/cli/facet.js sprint show --id <sprintId>",
+      modes: "node facet/cli/facet.js mode list --repo .",
       goalScan: "node facet/cli/facet.js goal scan --repo . --include-changes",
       list: "node facet/cli/facet.js sprint list",
     },
@@ -373,6 +409,7 @@ function compactPacket(packet) {
     statusColumn: packet.statusColumn,
     source: packet.source ?? null,
     blueprint: packet.blueprint ?? null,
+    group: packet.group ?? null,
     storyId: packet.storyId ?? null,
     changeId: packet.changeId ?? null,
     candidateId: packet.candidateId ?? null,

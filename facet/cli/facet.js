@@ -56,7 +56,6 @@ import {
   abilityGatewayRow,
   buildChatAbilityPlan,
   formatAbilityMount,
-  parseAbilityId,
   resolveChatMode,
 } from "./mcp-abilities.mjs";
 import { resolveLibraryMcpScript, obligationSummary } from "./acp-obligations.mjs";
@@ -1304,6 +1303,35 @@ export const COMMANDS = [
     ],
     details: [
       "纯核心在 lib/human-brief.js（human-brief/1 校验 + 状态机 + 检索），本地存储在 ~/.facet/human-briefs（FACET_HUMAN_BRIEFS_DIR），HTTP 面：GET/POST /api/human-briefs 与 POST /api/human-briefs/:briefId/actions。",
+    ],
+  },
+  {
+    name: "mode",
+    summary: "开发模式插件（tide-development-mode/1）：模式声明 sprint 规划来源、story 分组与辅助材料，内核共享执行/集成/看板",
+    usage: "  facet mode <list|show|validate> [options]",
+    usageLines: [
+      "  facet mode <list|show|validate> [options]",
+      "                          # 列出/查看/校验开发模式插件；输出单行 JSON",
+    ],
+    flags: [
+      { flag: "--repo <dir>", desc: "仓库根目录（默认当前目录；从 <repo>/modes/<id>/mode.json 读取）" },
+      { flag: "--dir <dir>", desc: "覆盖 modes 插件目录（默认 <repo>/modes；也可用 FACET_DEV_MODES_DIR）" },
+      { flag: "--id <id>", desc: "show/validate 指定模式 id（默认 fast-sprint）" },
+      { flag: "--json", desc: "结构化输出（默认也为单行 JSON）" },
+    ],
+    subcommands: [
+      { name: "list", summary: "列出可用开发模式插件及校验状态" },
+      { name: "show", summary: "查看一个模式的规划策略、执行默认值、提示词与辅助材料" },
+      { name: "validate", summary: "校验 manifest、材料路径与内容；不合法返回非零" },
+    ],
+    exitCodes: {"0":"成功","1":"执行或校验失败","2":"未知子命令 / 参数缺失"},
+    examples: [
+      "facet mode list --repo .",
+      "facet mode show --id fast-sprint --repo .",
+      "facet mode validate --repo .",
+    ],
+    details: [
+      "开发模式插件目录：modes/<id>/mode.json + 辅助材料文件；schema=tide-development-mode/1。facet sprint plan/loop 默认加载 fast-sprint 模式（仓库无 modes/ 时回退旧行为），--mode <id> 指定其他模式，--mode none 显式关闭。",
     ],
   },
   {
@@ -9936,6 +9964,12 @@ if (isMain) {
     if (rawArgs[0] === "surface") {
       const { surfaceMain } = await import("./surface-commands.mjs");
       const code = await surfaceMain(rawArgs.slice(1));
+      await exitAfterFlush(code);
+    }
+    // `facet mode <list|show|validate>` — 开发模式插件（tide-development-mode/1）。
+    if (rawArgs[0] === "mode") {
+      const { modeMain } = await import("./mode-commands.mjs");
+      const code = await modeMain(rawArgs.slice(1));
       await exitAfterFlush(code);
     }
     // `facet sprint <plan|list|show|run|loop|status|recover|integrate>` — Fast Sprint

@@ -67,11 +67,14 @@ setTimeout(() => {
       try { return JSON.parse(fs.readFileSync(path.join(dispatch, "sprint.heartbeat"), "utf8")); } catch { return null; }
     });
     assert.equal(hb.mode, "sprint");
+    assert.equal(hb.devMode, "fast-sprint");
     await waitFor(() => {
       try { return fs.readFileSync(argsLog, "utf8").trim().split("\n").length >= 1; } catch { return false; }
     });
     const firstArgs = JSON.parse(fs.readFileSync(argsLog, "utf8").trim().split("\n")[0]);
     assert.ok(firstArgs.includes("loop"));
+    assert.ok(firstArgs.includes("--mode"));
+    assert.equal(firstArgs[firstArgs.indexOf("--mode") + 1], "fast-sprint");
     assert.ok(firstArgs.includes("--auto-integrate"));
     assert.ok(firstArgs.includes("--auto-land"));
     assert.ok(firstArgs.includes("--include-changes"));

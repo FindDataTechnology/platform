@@ -1,0 +1,43 @@
+{
+  "schema": "tide-development-mode/1",
+  "id": "fast-sprint",
+  "name": "快捷开发模式",
+  "version": "1.0.0",
+  "description": "从实时蓝图故事与活跃 change 缺口组织 sprint，18 槽并发执行、自动集成并落地 main；给人看板和智能体只读接口共用同一份数据。",
+  "planning": {
+    "sources": ["blueprints", "changes"],
+    "selection": "round-robin",
+    "groupBy": "blueprint",
+    "capacity": 18,
+    "limit": 200
+  },
+  "execution": {
+    "harness": "doubao-acp",
+    "autoIntegrate": true,
+    "autoLand": true,
+    "landRemote": "gitee",
+    "timeoutMs": 1800000
+  },
+  "prompt": {
+    "role": "你是 Tide 快捷开发模式（Fast Sprint）的工作包执行会话，负责工作包 {packetId}。",
+    "constraints": [
+      "只在当前工作树内工作；不要 git push，不要切分支，不要合并或改写主分支历史。",
+      "不要通过修改 product-blueprints/*.yaml、历史归档或台账来把未完成的工作标成完成。",
+      "优先做最小必要修改，并在结束前运行与改动直接相关的测试或验证命令。",
+      "如果缺少外部环境、凭据或真实依赖而无法完成，明确说明阻塞，不要伪造通过结果。"
+    ],
+    "resultMarker": "结束时在文本末尾单独写一行 `SPRINT_RESULT: DONE` 或 `SPRINT_RESULT: BLOCKED`，并附上改动摘要与执行过的验证命令。"
+  },
+  "materials": [
+    {
+      "id": "delivery-contract",
+      "title": "敏捷交付契约",
+      "file": "materials/delivery-contract.md"
+    },
+    {
+      "id": "story-sprint-guide",
+      "title": "Story → Sprint 执行指南",
+      "file": "materials/story-sprint-guide.md"
+    }
+  ]
+}

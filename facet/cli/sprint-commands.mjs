@@ -9,6 +9,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { scanRepoGaps } from "../../lib/goal-loop-scanner.js";
 import { facetHarnessName } from "../../lib/harness-alias.js";
+import { DEFAULT_DEV_MODE_ID, loadDevModeSnapshot, summarizeDevMode } from "../../lib/development-modes.js";
 import { pruneDoubaoAcpLocalStorage } from "./doubao-storage.mjs";
 import { quotaContinueConfig } from "../../scripts/lib/quota-continue.mjs";
 import {
@@ -27,7 +28,7 @@ import {
   refreshSprintStats,
 } from "../../lib/facet-sprint.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "include-planned", "force", "no-blueprints", "no-changes", "auto-integrate", "no-auto-integrate", "auto-land", "no-push"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "include-planned", "force", "no-blueprints", "no-changes", "auto-integrate", "no-auto-integrate", "auto-land", "no-auto-land", "no-push"]);
 // Candidate ids already covered by a prior/active sprint in these states are
 // not planned again automatically. `interrupted` is intentionally absent: a
 // quota/timeout-interrupted packet is retried by a fresh packet in the next
@@ -36,11 +37,11 @@ const PLANNED_SKIP_STATUSES = new Set(["queued", "running", "awaiting_integratio
 const NOISE_PATHS = new Set([".facet-chat-session.json", ".facet-acp-sessions.json"]);
 
 const USAGE = [
-  "facet sprint plan --repo . [--limit 18] [--capacity 18] [--blueprint name] [--domain d] [--include-changes] [--id id] [--dir dir] [--out sprint.json]",
+  "facet sprint plan --repo . [--mode fast-sprint|none] [--limit 18] [--capacity 18] [--blueprint name] [--domain d] [--include-changes] [--id id] [--dir dir] [--out sprint.json]",
   "facet sprint list [--dir dir]",
   "facet sprint show --id sprintId [--dir dir]",
   "facet sprint run --id sprintId [--capacity 1..18] [--harness doubao-acp] [--only pkt-001,pkt-002] [--auto-integrate] [--auto-land] [--land-remote gitee] [--verify-command '...'] [--timeout-ms 1800000] [--dir dir]",
-  "facet sprint loop [--repo .] [--limit 200] [--capacity 18] [--harness doubao-acp] [--id id] [--no-auto-integrate] [--no-auto-land] [--land-remote gitee] [--verify-command '...'] [--dir dir]",
+  "facet sprint loop [--repo .] [--mode fast-sprint|none] [--limit 200] [--capacity 18] [--harness doubao-acp] [--id id] [--no-auto-integrate] [--no-auto-land] [--land-remote gitee] [--verify-command '...'] [--dir dir]",
   "facet sprint status --id sprintId [--dir dir]",
   "facet sprint recover --id sprintId [--dir dir]",
   "facet sprint cleanup --id sprintId [--dir dir]",
@@ -133,6 +134,7 @@ function packetRows(packets = []) {
     title: p.title,
     status: p.status,
     blueprint: p.blueprint,
+    group: p.group ?? null,
     attempts: p.attempts ?? 0,
     sessionId: p.sessionId ?? (p.worktree ? readSessionFile(p.worktree) : null),
     worktree: p.worktree ?? null,
@@ -145,14 +147,35 @@ function packetRows(packets = []) {
   }));
 }
 
+function modeSummaryOfRecord(record) {
+  if (!record) return null;
+  if (record.modePlugin) return record.modePlugin;
+  if (record.modeSnapshot) return summarizeDevMode(record.modeSnapshot);
+  return null;
+}
+
+function resolveModeForPlan(flags, repo) {
+  const explicit = flags.mode === undefined ? "" : String(flags.mode).trim();
+  if (explicit === "none") return null;
+  const id = explicit || DEFAULT_DEV_MODE_ID;
+  try {
+    return loadDevModeSnapshot(id, { repoRoot: repo });
+  } catch (err) {
+    if (!explicit && err?.code === "DEV_MODE_NOT_FOUND") return null;
+    throw err;
+  }
+}
+
 function runPlan({ flags }) {
   const repo = path.resolve(flags.repo ?? process.cwd());
   const baseSha = flags.base ?? tryGit(repo, ["rev-parse", "HEAD"]);
   if (!baseSha) {
     throw Object.assign(new Error("cannot resolve base commit in " + repo + "; pass --base"), { code: "SPRINT_PLAN_ARGS_INVALID" });
   }
-  const capacity = intFlag(flags.capacity, "capacity", { min: 1, max: 18, fallback: 18 });
-  const limit = intFlag(flags.limit, "limit", { min: 1, max: 200, fallback: capacity });
+  const modeSnapshot = resolveModeForPlan(flags, repo);
+  const planning = modeSnapshot?.planning ?? {};
+  const capacity = intFlag(flags.capacity, "capacity", { min: 1, max: 18, fallback: planning.capacity ?? 18 });
+  const limit = intFlag(flags.limit, "limit", { min: 1, max: 200, fallback: planning.limit ?? capacity });
   const sprintId = String(flags.id ?? "").trim() || `sprint-${Date.now()}`;
   const dir = flags.dir ? path.resolve(flags.dir) : sprintStoreDir();
   const excludeIds = flags["include-planned"]
@@ -162,12 +185,15 @@ function runPlan({ flags }) {
       .flatMap((r) => (r.packets ?? []))
       .filter((p) => p?.candidateId && PLANNED_SKIP_STATUSES.has(String(p.status ?? "")))
       .map((p) => String(p.candidateId)))];
+  const modeSources = new Set(Array.isArray(planning.sources) ? planning.sources : []);
+  const scanBlueprints = !flags["no-blueprints"] && (!modeSources.size || modeSources.has("blueprints"));
+  const scanChanges = !flags["no-changes"] && (Boolean(flags["include-changes"]) || modeSources.has("changes"));
   const scan = scanRepoGaps({
     repoRoot: repo,
     blueprint: flags.blueprint ?? null,
     domain: flags.domain ?? null,
-    scanBlueprints: !flags["no-blueprints"],
-    scanChanges: Boolean(flags["include-changes"]) && !flags["no-changes"],
+    scanBlueprints,
+    scanChanges,
     excludeIds,
     limit: 200,
   });
@@ -184,12 +210,17 @@ function runPlan({ flags }) {
     scanStats: scan.stats,
     filters: scan.filters,
     worktreeRoot,
+    modeSnapshot,
   });
   let recordPath = null;
   if (!flags["dry-run"]) {
     recordPath = saveSprintRecord(sprint, storeOpts(flags));
     if (flags.out) fs.writeFileSync(path.resolve(flags.out), JSON.stringify(sprint, null, 2) + "\n", "utf8");
   }
+  const modePlugin = modeSnapshot ? {
+    ...summarizeDevMode(modeSnapshot),
+    materials: summarizeDevMode(modeSnapshot)?.materials ?? [],
+  } : null;
   return {
     ok: true,
     sprintId,
@@ -198,9 +229,12 @@ function runPlan({ flags }) {
     ...(recordPath ? { path: recordPath } : {}),
     repoRoot: repo,
     baseSha,
+    mode: modeSnapshot?.id ?? null,
+    modePlugin,
+    storyGroups: sprint.storyGroups ?? [],
     stats: sprint.stats,
     scan: scan.stats,
-    packets: sprint.packets.map((p) => ({ id: p.id, title: p.title, candidateId: p.candidateId, blueprint: p.blueprint, status: p.status })),
+    packets: sprint.packets.map((p) => ({ id: p.id, title: p.title, candidateId: p.candidateId, blueprint: p.blueprint, group: p.group ?? null, status: p.status })),
   };
 }
 
@@ -212,6 +246,9 @@ function runList({ flags }) {
     sprints: records.map((r) => ({
       sprintId: r.sprintId,
       status: r.status,
+      mode: r.mode ?? null,
+      modeName: r.modePlugin?.name ?? r.modeSnapshot?.name ?? null,
+      storyGroupCount: Array.isArray(r.storyGroups) ? r.storyGroups.length : 0,
       createdAt: r.createdAt,
       updatedAt: r.updatedAt,
       baseSha: r.baseSha,
@@ -229,6 +266,9 @@ function runShow({ flags }) {
     repoRoot: record.repoRoot,
     baseSha: record.baseSha,
     capacity: record.capacity,
+    mode: record.mode ?? null,
+    modePlugin: modeSummaryOfRecord(record),
+    storyGroups: record.storyGroups ?? [],
     stats: summarizeSprintPackets(record.packets),
     scanStats: record.scanStats,
     worktreeRoot: record.worktreeRoot,
@@ -568,15 +608,19 @@ async function runRun({ flags, deps = {} }) {
   const dir = flags.dir ? path.resolve(flags.dir) : null;
   const persist = () => saveSprintRecord(sprint, { dir: dir ?? (sprint._recordDir ?? null) });
   if (!sprint.worktreeRoot) sprint.worktreeRoot = path.join(dir ?? sprintStoreDir(env), sprint.sprintId);
+  const modeExec = sprint.modeSnapshot?.execution ?? sprint.modePlugin?.execution ?? {};
   const capacity = intFlag(flags.capacity, "capacity", { min: 1, max: 18, fallback: sprint.capacity ?? 18 });
-  const harnessRequested = String(flags.harness ?? "doubao-acp").trim();
+  const harnessRequested = String(flags.harness ?? modeExec.harness ?? "doubao-acp").trim();
   const harness = facetHarnessName(harnessRequested);
-  const timeoutMs = intFlag(flags["timeout-ms"], "timeout-ms", { min: 1000, max: 7200000, fallback: 1800000 });
+  const timeoutMs = intFlag(flags["timeout-ms"], "timeout-ms", { min: 1000, max: 7200000, fallback: modeExec.timeoutMs ?? 1800000 });
   const config = quotaContinueConfig(env);
   const integrationBranch = flags.branch ? String(flags.branch) : sprintIntegrationBranch(sprint.sprintId);
   const only = flags.only ? new Set(String(flags.only).split(",").map((s) => s.trim()).filter(Boolean)) : null;
   const retryStatuses = new Set(["queued", "interrupted", "blocked", "needs_attention", "no_changes", "failed"]);
   const defaultStatuses = new Set(["queued", "interrupted"]);
+  const autoIntegrate = flags["no-auto-integrate"] ? false : (flags["auto-integrate"] !== undefined ? Boolean(flags["auto-integrate"]) : Boolean(modeExec.autoIntegrate));
+  const autoLand = flags["no-auto-land"] ? false : (flags["auto-land"] !== undefined ? Boolean(flags["auto-land"]) : Boolean(modeExec.autoLand));
+  const landRemote = String(flags["land-remote"] ?? modeExec.landRemote ?? "gitee");
   if (flags["dry-run"]) {
     const wouldRun = sprint.packets.filter((p) => {
       if (only && !only.has(p.id)) return false;
@@ -588,9 +632,12 @@ async function runRun({ flags, deps = {} }) {
       ok: true,
       dryRun: true,
       sprintId: sprint.sprintId,
+      mode: sprint.mode ?? null,
       harnessRequested,
       harness,
       capacity,
+      autoIntegrate,
+      autoLand,
       wouldRun: wouldRun.map((p) => ({ id: p.id, title: p.title, status: p.status, worktree: p.worktree || path.join(sprint.worktreeRoot, "workbenches", p.id) })),
     };
   }
@@ -646,9 +693,6 @@ async function runRun({ flags, deps = {} }) {
       return task;
     };
     const facetScript = deps.facetScript || null;
-    const autoIntegrate = Boolean(flags["auto-integrate"]) && !flags["no-auto-integrate"];
-    const autoLand = Boolean(flags["auto-land"]) && !flags["no-auto-land"];
-    const landRemote = String(flags["land-remote"] ?? "gitee");
     const verifyCommand = flags["verify-command"] ?? sprint.integration?.verifyCommand ?? null;
     const integrationTimeoutMs = intFlag(flags["integration-timeout-ms"], "integration-timeout-ms", { min: 1000, max: 3600000, fallback: 900000 });
     let integrationWt = null;
@@ -913,6 +957,7 @@ async function runRun({ flags, deps = {} }) {
     return {
       ok: true,
       sprintId: sprint.sprintId,
+      mode: sprint.mode ?? null,
       capacity,
       harnessRequested,
       harness,
@@ -937,6 +982,8 @@ function runStatus({ flags }) {
     ok: true,
     sprintId: record.sprintId,
     status: record.status,
+    mode: record.mode ?? null,
+    modePlugin: modeSummaryOfRecord(record),
     stats: summarizeSprintPackets(record.packets),
     integration: record.integration ?? null,
     packets: packetRows(record.packets),
@@ -1311,8 +1358,11 @@ async function runLoop({ flags, deps = {} }) {
     }
   }
   const autoIntegrate = !flags["no-auto-integrate"];
-  const autoLand = Boolean(flags["auto-land"]) && !flags["no-auto-land"] && autoIntegrate;
-  const effectiveFlags = { ...flags, id, "auto-integrate": autoIntegrate };
+  const recordForMode = existing ?? readSprintRecord(id, { dir, env });
+  const modeExec = recordForMode?.modeSnapshot?.execution ?? recordForMode?.modePlugin?.execution ?? {};
+  const autoLand = autoIntegrate && !flags["no-auto-land"] && (flags["auto-land"] !== undefined ? Boolean(flags["auto-land"]) : Boolean(modeExec.autoLand));
+  const landRemote = String(flags["land-remote"] ?? flags.remote ?? modeExec.landRemote ?? "gitee");
+  const effectiveFlags = { ...flags, id, "auto-integrate": autoIntegrate, ...(autoLand ? { "auto-land": true, "land-remote": landRemote } : {}), ...(modeExec.harness && flags.harness === undefined ? { harness: modeExec.harness } : {}), ...(modeExec.timeoutMs != null && flags["timeout-ms"] === undefined ? { "timeout-ms": String(modeExec.timeoutMs) } : {}) };
   const result = await runRun({ flags: effectiveFlags, deps });
   // If a previous runner died after committing packets but before integrating
   // them (or after integrating but before landing), finish that work now.
@@ -1328,7 +1378,7 @@ async function runLoop({ flags, deps = {} }) {
       const anyIntegrated = (afterIntegrate?.packets ?? []).some((p) => p.status === "integrated" && !p.landedAt);
       if (anyIntegrated) {
         try {
-          const landOut = await runLand({ flags: { ...flags, id, remote: flags["land-remote"] ?? flags.remote ?? "gitee" } });
+          const landOut = await runLand({ flags: { ...flags, id, remote: landRemote } });
           postLand = { head: landOut.head, remote: landOut.remote, pushed: landOut.pushed };
         } catch (err) {
           postLand = { error: String(err?.message ?? err) };
@@ -1339,7 +1389,7 @@ async function runLoop({ flags, deps = {} }) {
     const afterRun = readSprintRecord(id, { dir, env });
     if (afterRun?.packets?.some((p) => p.status === "integrated" && !p.landedAt)) {
       try {
-        const landOut = await runLand({ flags: { ...flags, id, remote: flags["land-remote"] ?? flags.remote ?? "gitee" } });
+        const landOut = await runLand({ flags: { ...flags, id, remote: landRemote } });
         postLand = { head: landOut.head, remote: landOut.remote, pushed: landOut.pushed };
       } catch (err) {
         postLand = { error: String(err?.message ?? err) };
@@ -1350,6 +1400,7 @@ async function runLoop({ flags, deps = {} }) {
   return {
     ...result,
     mode: "loop",
+    devMode: finalRecord?.mode ?? null,
     sprintId: id,
     planned: plan?.stats ?? null,
     reusedPlan: Boolean(existing),

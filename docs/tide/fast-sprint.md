@@ -6,11 +6,9 @@
 
 `sprint plan` 调用 `lib/goal-loop-scanner.js` 的实时扫描（`facet goal scan` 同一来源）：
 
-- 默认扫 `product-blueprints/*.yaml` 中非 verified、无活跃载体的 ready 故事；
-- `--include-changes` 额外纳入 `openspec/changes/<id>/` 未勾选任务缺口；
-- 不读取 Tide PG 的历史 `changes` / `task_ledger`。
-
-默认按蓝图轮转取前 N 个（避免 18 个会话都挤在同一个蓝图上）；默认 `--limit` = `--capacity` = 18。
+- 扫描哪些来源由开发模式插件声明；内置 `modes/fast-sprint` 同时扫描 `product-blueprints/*.yaml` 的非 verified ready 故事与 `openspec/changes/<id>/` 未勾选任务缺口（无需再传 `--include-changes`），不读取 Tide PG 的历史 `changes` / `task_ledger`；
+- 默认按 `planning.groupBy`（fast-sprint 为 `blueprint`）轮转取前 N 个（避免 18 个会话都挤在同一个蓝图上）；fast-sprint 默认 `capacity=18`、`limit=200`，旧的无模式回退仍为 `limit=capacity=18`；
+- 仓库存在 `modes/fast-sprint/mode.json` 时，`sprint plan/loop` 默认加载 fast-sprint 模式；`--mode <id>` 指定其它模式，`--mode none` 关闭模式注入回退旧行为。
 
 ## 命令
 
@@ -36,6 +34,11 @@ node facet/cli/facet.js sprint land --id <sprintId> --remote gitee
 
 # 6. 回收已集成/blocked/no_changes 的包 worktree（分支保留）
 node facet/cli/facet.js sprint cleanup --id <sprintId>
+
+# 7. 开发模式插件：列表 / 查看 / 校验
+node facet/cli/facet.js mode list --repo .
+node facet/cli/facet.js mode show --id fast-sprint --repo .
+node facet/cli/facet.js mode validate --repo .
 ```
 
 调试/重跑：
@@ -69,6 +72,24 @@ node facet/cli/facet.js sprint cleanup --id <sprintId>
 - 旧 `tide-launch.sh` + 18 个 `tide-slot-worker.mjs` 是**派发制**：读历史 `changes`/`task_ledger`，历史 changes 清空后 0 派发；`facet sprint` 不读 `changes`，走实时蓝图扫描；
 - 泵专属树每 50 拍同步 `gitee/main`，因此落进 main 的 sprint 修复会自动被泵吃到；切换模式只需改 `~/.facet/dispatch/pump-mode`（无需重启 launchd）。
 
+## 开发模式插件（tide-development-mode/1，2026-12-28）
+
+把「开发模式」做成仓库内的小插件，共用一套 sprint 内核（slots / worktree / ACP 会话 / 额度续跑 / 自动集成落地 / 看板与 API），模式只声明差异：
+
+- 插件目录：`modes/<id>/mode.json` + 辅助材料文件；内置第一个模式 `modes/fast-sprint/`（快捷开发模式）；
+- manifest 字段：
+  - `planning.sources`：`blueprints` / `changes`；
+  - `planning.selection`：`round-robin` 按 `groupBy` 轮转，或 `priority`；
+  - `planning.groupBy`：`blueprint` / `change` / `story` / `source`（决定 story 如何分组进 sprint，并写入 `sprint.storyGroups` 与 `packet.group`）；
+  - `planning.capacity` / `planning.limit`：模式默认并发与单批上限；
+  - `execution`：`harness` / `autoIntegrate` / `autoLand` / `landRemote` / `timeoutMs`，`sprint run/loop` 未显式传参时按模式默认值执行；
+  - `prompt`：角色、约束、结果标记；`materials`：辅助材料（`file` 相对模式目录或 `text` 内联），规划时校验存在性与路径边界，读取后以 sha256 快照进 `sprint.modeSnapshot`，`buildPacketPrompt` 将材料全文注入每个 packet 的提示词，保证同一 sprint 可复现；
+  - 单材料 ≤ 20k 字符、总计 ≤ 40k 字符，缺文件/越出模式目录/非法 schema 均 fail-closed（`DEV_MODE_INVALID` / `DEV_MODE_NOT_FOUND`）。
+- `facet sprint plan/loop` 记录：`sprint.mode`、`sprint.modePlugin`（摘要）、`sprint.modeSnapshot`（含材料全文与 digest）、`sprint.storyGroups`（按模式的 `groupBy` 聚合 `key/count/storyIds/changeIds/packetIds`）；每个 packet 带 `group` 与 `materials` 摘要；
+- supervisor 通过 `TIDE_DEV_MODE` / `TIDE_SPRINT_DEV_MODE` 或 `~/.facet/dispatch/dev-mode` 选择开发模式（默认 `fast-sprint`），拉起 `sprint loop --mode <id>` 并写进 `sprint.heartbeat.devMode`；
+- 只读 API / 看板：`selected.mode` / `selected.modeName` / `selected.modePlugin`（含材料摘要）/ `selected.storyGroups` / `packet.group`；`runtime.devMode`；`/sprint` 顶部元信息显示开发模式、辅助材料份数、Story 分组数，任务详情显示所属分组与注入材料，运行脉搏显示开发模式；
+- 验证：`node --test test/development-modes.test.mjs`（含 mode CLI、非法 manifest/材料校验、story→sprint 分组、材料注入提示词、模式执行默认值、`--mode none` 回退、未知模式报错）。
+
 ## 当前 v0 边界
 
 - **文件归属是拆包策略，不是内核锁**：v0 靠按蓝图轮转 + worktree 隔离降低冲突；真正冲突在 `integrate` 串行合并时显式暴露为 `merge_conflict`，不会静默覆盖。
@@ -84,15 +105,15 @@ node facet/cli/facet.js sprint cleanup --id <sprintId>
   - `?status=running,queued` 按 packet 状态过滤；`?column=running|queued|done|attention` 按看板分组过滤；
   - `?view=summary` 返回精简 packet 字段（省略 objective/evidence/scope/acceptance）。
 - 响应核心字段：
-  - `selected`：当前批次摘要（`total` / `byStatus` / `progress{done,active,queued,attention,percent}` / `avgDurationMs` / `scanStats` / `packets[]`，packet 附带 `statusLabel`、`statusColumn`、`durationMs`）；
+  - `selected`：当前批次摘要（`total` / `byStatus` / `progress{done,active,queued,attention,percent}` / `avgDurationMs` / `scanStats` / `mode` / `modePlugin` / `storyGroups` / `packets[]`，packet 附带 `statusLabel`、`statusColumn`、`durationMs`、`group`）；
   - `sprints[]`：所有批次摘要（按刷新时间倒序）；
   - `pipeline[]`：扫描→规划→18 槽并发→集成验证→落地 main 与续批的固定步骤说明，智能体据此知道任务如何运行；
-  - `runtime`：`pumpMode`、`heartbeat`、`heartbeatAgeMs/fresh`、`phase`、`capacity`、`freeMb`、`minFreeMb`、`supervisor/runner` 存活、日志尾部；
+  - `runtime`：`pumpMode`、`devMode`、`heartbeat`、`heartbeatAgeMs/fresh`、`phase`、`capacity`、`freeMb`、`minFreeMb`、`supervisor/runner` 存活、日志尾部；
   - `guide`：接口参数、给智能体的读法与等价 CLI 命令。
 - 代码：`facet/sprint-routes.js`（`readSprintSnapshot` 可注入 `dir`/`env` 便于测试）、`facet/web/public/sprint.html`、路由注册在 `facet/index.js`、目录登记在 `facet/dashboard-catalog.js`。
 
 ## 验证
 
 ```bash
-node --test facet/sprint-routes.test.mjs facet/dashboard-routes.test.mjs test/facet-sprint.test.mjs test/doubao-storage.test.mjs test/tide-sprint-supervisor.test.mjs
+node --test facet/sprint-routes.test.mjs facet/dashboard-routes.test.mjs test/development-modes.test.mjs test/facet-sprint.test.mjs test/doubao-storage.test.mjs test/tide-sprint-supervisor.test.mjs
 ```
