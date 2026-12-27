@@ -390,10 +390,12 @@ function sha256(text) {
 }
 
 /**
- * Stable digest of a capability set: schema + goal + role + budget cap + the
- * selected atoms (id / kind / ref / cost, in selection order). Two assemblies
- * with the same shortlist and the same goal hash the same; a changed shortlist,
- * budget or goal does not.
+ * Stable digest of a capability set: schema + goal + role + budget cap +
+ * catalog digest + every field of the selected atoms (in selection order).
+ * Hashing the full selected entry (including why/score/summary/pack) means
+ * tampering ANY field of a selected entry — not only its cost or identity — is
+ * caught by verifyCapabilitySetSnapshot. Two assemblies with the same inputs
+ * hash the same; a changed shortlist, catalog, budget or goal does not.
  */
 export function capabilitySetDigest(set) {
   const core = {
@@ -401,11 +403,16 @@ export function capabilitySetDigest(set) {
     goal: String(set?.goal ?? ""),
     role: set?.role ?? null,
     budget: { maxTokens: set?.budget?.maxTokens ?? null },
+    catalogDigest: set?.catalogDigest ?? null,
     selected: (Array.isArray(set?.selected) ? set.selected : []).map((s) => ({
       id: s?.id ?? null,
+      pack: s?.pack ?? null,
       kind: s?.kind ?? null,
       ref: s?.ref ?? null,
+      summary: s?.summary ?? null,
       cost: s?.cost ?? null,
+      why: s?.why ?? null,
+      score: s?.score ?? null,
       ...(typeof s?.ledgerId === "string" && s.ledgerId ? { ledgerId: s.ledgerId } : {}),
     })),
   };
@@ -453,7 +460,9 @@ export function verifyCapabilitySetSnapshot(snapshot) {
   }
   if (errors.length === 0) {
     const expected = capabilitySetDigest(snapshot);
-    if (expected !== snapshot.digest) errors.push("capabilitySet.digest does not match its contents");
+    if (expected !== snapshot.digest) {
+      errors.push("capabilitySet.digest does not match its contents (digest mismatch)");
+    }
   }
   return { ok: errors.length === 0, errors };
 }

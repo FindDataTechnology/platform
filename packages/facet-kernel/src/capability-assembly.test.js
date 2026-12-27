@@ -256,10 +256,36 @@ test("digest: deterministic for identical inputs, changes with goal / shortlist 
   const tampered = { ...a, selected: [...a.selected, { id: "demo-pack:mem", pack: "demo-pack", kind: "mcp", ref: "fd-memory", summary: "", cost: 500, why: "match", score: 99 }] };
   const check = verifyCapabilitySetSnapshot(tampered);
   assert.equal(check.ok, false);
-  assert.ok(check.errors.includes("capabilitySet.digest does not match its contents"));
+  assert.ok(check.errors.some((e) => e.includes("capabilitySet.digest does not match its contents") && e.includes("digest mismatch")));
 
   const wrongSchema = verifyCapabilitySetSnapshot({ ...a, schema: "capability-set/2" });
   assert.equal(wrongSchema.ok, false);
+});
+
+test("digest: tampering any field of a selected entry or the catalog digest is reported as a digest mismatch", () => {
+  const set = resolveCapabilitySet({ goal: "派任务", catalog: atoms() });
+  assert.equal(set.selected.length, 1);
+  const tampers = [
+    ["id", (s) => { s.selected[0].id = "demo-pack:other"; }],
+    ["pack", (s) => { s.selected[0].pack = "other-pack"; }],
+    ["kind", (s) => { s.selected[0].kind = "mcp"; }],
+    ["ref", (s) => { s.selected[0].ref = "other-ref"; }],
+    ["summary", (s) => { s.selected[0].summary = "篡改摘要"; }],
+    ["cost", (s) => { s.selected[0].cost += 1; }],
+    ["why", (s) => { s.selected[0].why = "role"; }],
+    ["score", (s) => { s.selected[0].score = 99; }],
+    ["catalogDigest", (s) => { s.catalogDigest = `sha256:${"0".repeat(64)}`; }],
+  ];
+  for (const [field, mutate] of tampers) {
+    const tampered = JSON.parse(JSON.stringify(set));
+    mutate(tampered);
+    const check = verifyCapabilitySetSnapshot(tampered);
+    assert.equal(check.ok, false, `tampering ${field} must fail verification`);
+    assert.ok(
+      check.errors.some((e) => /digest does not match/.test(e) && /digest mismatch/.test(e)),
+      `${field}: expected digest mismatch, got ${check.errors.join("; ")}`,
+    );
+  }
 });
 
 test("resolveCapabilitySet: explicit optional atoms are non-required preferences (why=optional)", () => {
