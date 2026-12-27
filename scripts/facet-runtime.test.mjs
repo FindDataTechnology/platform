@@ -12,8 +12,10 @@ import {
   releaseProcessesUsing,
   resolveWebAsset,
   runtimeTrackingRef,
+  pruneWebBuildCache,
   selectReleasesToPrune,
   syncWrapperScripts,
+  webBuildCacheKey,
   updatePendingDebounce,
 } from "./facet-runtime.mjs";
 
@@ -214,4 +216,32 @@ test("releaseProcessesUsing reports live pids referencing a release dir", () => 
   assert.deepEqual(releaseProcessesUsing("/tmp/releases/abc", { pgrep: fakePgrep }), ["111", "222"]);
   assert.deepEqual(calls[0], ["pgrep", "-f", "/tmp/releases/abc"]);
   assert.deepEqual(releaseProcessesUsing("/tmp/releases/abc", { pgrep: () => ({ status: 1, stdout: "" }) }), []);
+});
+
+test("webBuildCacheKey changes with web tree or shared deps lock", () => {
+  let webOid = "web-a";
+  const fakeGit = (repo, args) => (String(args[1] || "").endsWith("facet/web") ? webOid : "stable");
+  const stat = () => ({ mtimeMs: 111 });
+  const config = { sharedWebNodeModules: "/deps/web" };
+  const a = webBuildCacheKey({ repo: "/repo", sha: "s1", config, gitFn: fakeGit, stat });
+  const b = webBuildCacheKey({ repo: "/repo", sha: "s1", config, gitFn: fakeGit, stat });
+  assert.equal(a, b);
+  webOid = "web-b";
+  const c = webBuildCacheKey({ repo: "/repo", sha: "s1", config, gitFn: fakeGit, stat });
+  assert.notEqual(a, c);
+  const d = webBuildCacheKey({ repo: "/repo", sha: "s1", config, gitFn: fakeGit, stat: () => ({ mtimeMs: 222 }) });
+  assert.notEqual(c, d);
+});
+
+test("pruneWebBuildCache keeps newest entries plus the pinned key", (t) => {
+  const root = tempDir(t);
+  for (const [name, mtime] of [["old", 1], ["mid", 2], ["new", 3], ["pinned", 0.5]]) {
+    const dir = path.join(root, name);
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, "index.html"), name);
+    fs.utimesSync(dir, mtime, mtime);
+  }
+  const removed = pruneWebBuildCache(root, 2, "pinned");
+  assert.deepEqual(removed, ["old"]);
+  assert.deepEqual(fs.readdirSync(root).sort(), ["mid", "new", "pinned"]);
 });

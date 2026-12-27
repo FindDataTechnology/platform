@@ -96,7 +96,7 @@ Tide 主泵（`cloud.finddata.tide-dispatch`）与辅助 worker（`tide-ci-reade
 sync
 ```
 
-`sync` 内部有 45 秒 debounce（连续提交会合并到下一批）、180 秒最长等待（远端持续高频提交时仍会收敛并构建当前最新提交）与单写者锁；构建失败时 300 秒内不重复重试同一失败提交，可用 `--force` 立即重试。`git fetch` 写入 runtime 私有 ref `refs/facet-runtime/remotes/<branch>` 并在失败时重试，避免与 Tide 等并发 fetch 更新共享 `refs/remotes/origin/main` 时触发 `incorrect old value provided`。日志在 `~/.facet/runtime/logs/sync.log`。
+`sync` 内部有 45 秒 debounce（连续提交会合并到下一批）、180 秒最长等待（远端持续高频提交时仍会收敛并构建当前最新提交）与单写者锁；构建失败时 300 秒内不重复重试同一失败提交，可用 `--force` 立即重试。web 前端构建按 `facet/web` / `packages/core` / `scripts/check-locales.js` 树与共享依赖 lock 元数据生成缓存 key（`runtimeDir/web-build-cache/`，保留最近 3 份并复制进 release）：只有前端源码变化的提交才真正跑 `npm run build`，纯后端/脚本/文档提交直接复用缓存 dist，避免 18 并发下每次构建 10+ 分钟导致 runtime 跟不上 main。`git fetch` 写入 runtime 私有 ref `refs/facet-runtime/remotes/<branch>` 并在失败时重试，避免与 Tide 等并发 fetch 更新共享 `refs/remotes/origin/main` 时触发 `incorrect old value provided`。日志在 `~/.facet/runtime/logs/sync.log`。
 
 ## 功能预览隔离
 
