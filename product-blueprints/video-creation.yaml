@@ -17,7 +17,7 @@
 # 不写 links（白名单只含本文件；接线归规划岗回合）。
 
 schema: product-blueprint/v1
-version: 6
+version: 7
 updated: 2026-12-28
 
 vision: >-
@@ -263,6 +263,9 @@ user_stories:
     status: draft
     roles: [r-creator, r-operator]
     domains: [video-creation]
+    links:
+      changes:
+        - video-creation-prompt-reproduce-evidence
     acceptance:
       - id: acc-jc-pr-1
         given: 一条已有产物（us-jc-asset-verifiable 的上游）
@@ -274,6 +277,16 @@ user_stories:
         then: 产出新 asset 且生成记录参数与原始一致；参数已不可用（车道下线）时明确说明
 
 history:
+  - version: 7
+    date: '2026-12-28'
+    note: >-
+      us-jc-prompt-reproduce 挂 video-creation-prompt-reproduce-evidence：2 条场景判据
+      （acc-jc-pr-1 上游成片 asset c4c3c226… / clip-i2v.mp4 960×960 与 sample 提示词落账后
+      readGenerationRecord 原样回读提示词+车道 vaas-i2v+960×960，缺提示词报 MISSING_PROMPT
+      不落账、未知产物报 GENERATION_RECORD_NOT_FOUND；acc-jc-pr-2 原样重跑产出新 asset
+      且记录提示词/参数逐字段一致并回链 source_asset_id，车道下线报 LANE_UNAVAILABLE
+      含车道/下线/原因且不调用执行器、不落假记录）；status 保持 draft（外部剧创生成服务
+      真跑未接，不手改 verified）。
   - version: 6
     date: '2026-12-28'
     note: >-

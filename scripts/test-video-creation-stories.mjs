@@ -11,12 +11,21 @@
 //     轮询返回进行中（running）→ 完成（completed）的状态转移，完成后可取回 asset。
 //   us-jc-job-submit-poll.acc-jc-7 同一任务未完成期间按间隔反复轮询（+能力探测+未完成
 //     取产物）不追加计费流水、不改额度、不改任务快照（查询不烧额度）。
+//   us-jc-prompt-reproduce.acc-jc-pr-1 从已有产物回读生成记录：返回当时提示词与关键参数
+//     （车道、尺寸），缺提示词不落账、未知产物具名报错。
+//   us-jc-prompt-reproduce.acc-jc-pr-2 回读出的提示词与参数原样重跑：产出新 asset 且新记录
+//     参数与原始一致并回链原产物；车道下线时明确报 LANE_UNAVAILABLE、不调用执行器。
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { VideoCreationAssetCatalog } from "../lib/video-creation-asset-ledger.js";
 import { VideoGenerationJobQueue } from "../lib/video-creation-job-queue.js";
+import {
+  GenerationRecordLedger,
+  LANE_STATUS,
+  VideoCreationRecordError,
+} from "../lib/video-creation-prompt-record.js";
 import { registerVideoCreationAssetRoutes } from "../server/routes/video-creation-assets.js";
 import { registerVideoCreationPipelineRoutes } from "../server/routes/video-creation-pipeline.js";
 
@@ -35,6 +44,28 @@ const DOM = () => { try { return load("web/public/domains.json"); } catch { fail
 const VC = () => { const e = (DOM().domains ?? []).find((x) => x?.id === "video-creation"); if (!e) fail("domains.json 缺 video-creation 条目"); return e; };
 const CAT = () => load("market-catalog.json");
 const vaas = () => (CAT().mcpServers ?? []).find((x) => x?.name === "vaas-wanxing");
+
+// us-jc-prompt-reproduce 的上游产物锚：domains.json demo.media（us-jc-asset-verifiable）
+// + demo.sample.body 的生成提示词段；车道取 VAAS 图生视频（route=i2v）。
+function promptReproduceSeed() {
+  const e = VC();
+  const media = e.demo?.media ?? {};
+  const assetId = String(media.asset_id ?? "").trim();
+  const filePath = String(media.src ?? "").trim();
+  const width = Number(media.width);
+  const height = Number(media.height);
+  if (!assetId) fail("demo.media 无 asset_id（上游 us-jc-asset-verifiable 产物锚缺失）");
+  if (!/^\/domain-demo\//.test(filePath)) fail(`demo.media.src=${filePath}（应有可取回的 file_path）`);
+  if (!(width > 0) || !(height > 0)) fail("demo.media 缺真实尺寸 width/height");
+  const body = String(e.demo?.sample?.body ?? "");
+  const m = /生成提示词】(.*?)。真实产物/.exec(body);
+  const prompt = m ? m[1].trim() : "";
+  if (!prompt) fail("demo.sample.body 无「生成提示词】…。真实产物」提示词段（回读提示词的可判对象不在）");
+  const caption = String(media.caption_zh ?? "");
+  if (!/VAAS/.test(caption) || !/图生视频/.test(caption)) fail("media.caption_zh 未声明 VAAS 图生视频车道");
+  if (!/route=i2v/.test(JSON.stringify(e.demo?.expected ?? {}))) fail("demo.expected 未声明 route=i2v");
+  return { assetId, filePath, width, height, prompt, lane: "vaas-i2v" };
+}
 
 // ── us-jc-asset-list：产物按批次回查与重下载 ──────────────────────────────────
 function assetRouteHarness(catalog) {
@@ -402,6 +433,106 @@ function jobSubmitPollAcc7() {
     + "额度 spent=1/remaining=2、任务快照（含 updated_at）不变；完成后再轮询/取回仍只有 1 条流水";
 }
 
+function promptReproduceAcc1() {
+  const seed = promptReproduceSeed();
+  const ledger = new GenerationRecordLedger({
+    lanes: [{ lane: seed.lane, status: LANE_STATUS.ONLINE }],
+    clock: () => "2026-12-28T00:00:00.000Z",
+  });
+  const written = ledger.recordGeneration({
+    asset_id: seed.assetId,
+    file_path: seed.filePath,
+    prompt: seed.prompt,
+    params: { lane: seed.lane, width: seed.width, height: seed.height },
+    recorded_at: "2026-12-01",
+  });
+  assert(written.asset_id === seed.assetId && written.file_path === seed.filePath, "生成记录与产物不成对");
+  const read = ledger.readGenerationRecord(seed.assetId);
+  assert(read.prompt === seed.prompt, `回读提示词不一致：${read.prompt}`);
+  assert(read.params?.lane === seed.lane, `回读车道不一致：${read.params?.lane}`);
+  assert(read.params?.width === seed.width && read.params?.height === seed.height,
+    `回读尺寸不一致：${read.params?.width}×${read.params?.height}`);
+  assert(read.file_path === seed.filePath, "回读 file_path 与产物不一致");
+
+  // 负例：缺提示词不落记录；回读未知产物明确报错，不返回空记录冒充。
+  let missingPrompt = null;
+  try {
+    ledger.recordGeneration({
+      asset_id: "asset-without-prompt",
+      file_path: "/domain-demo/video-creation/x.png",
+      params: { lane: seed.lane, width: 1024, height: 1024 },
+    });
+  } catch (err) {
+    missingPrompt = err;
+  }
+  assert(missingPrompt instanceof VideoCreationRecordError && missingPrompt.code === "MISSING_PROMPT",
+    `缺提示词的产物应报 MISSING_PROMPT，实际：${missingPrompt?.code ?? "未报错"}`);
+  let ghost = null;
+  try {
+    ledger.readGenerationRecord("ghost-asset");
+  } catch (err) {
+    ghost = err;
+  }
+  assert(ghost instanceof VideoCreationRecordError && ghost.code === "GENERATION_RECORD_NOT_FOUND",
+    `未知产物应报 GENERATION_RECORD_NOT_FOUND，实际：${ghost?.code ?? "未报错"}`);
+  assert(ledger.listGenerationRecords().length === 1, "缺字段的请求不应落记录");
+  return `回读 ${seed.assetId.slice(0, 8)}… → 提示词（${seed.prompt.length} 字）+ 车道 ${seed.lane} + ${seed.width}×${seed.height}`;
+}
+
+function promptReproduceAcc2() {
+  const seed = promptReproduceSeed();
+  const calls = [];
+  const ledger = new GenerationRecordLedger({
+    lanes: [{ lane: seed.lane, status: LANE_STATUS.ONLINE }],
+    producer: (input) => {
+      calls.push(input);
+      return {
+        asset_id: "replay-c4c3c226-new-asset",
+        file_path: "/domain-demo/video-creation/clip-i2v-replay.mp4",
+      };
+    },
+    clock: () => "2026-12-28T00:00:00.000Z",
+  });
+  ledger.recordGeneration({
+    asset_id: seed.assetId,
+    file_path: seed.filePath,
+    prompt: seed.prompt,
+    params: { lane: seed.lane, width: seed.width, height: seed.height },
+    recorded_at: "2026-12-01",
+  });
+  const read = ledger.readGenerationRecord(seed.assetId);
+  const replayed = ledger.reproduceGeneration(seed.assetId, { recorded_at: "2026-12-28" });
+  assert(calls.length === 1, `原样重跑应调用一次生成执行器，实际 ${calls.length}`);
+  assert(calls[0].prompt === read.prompt, "执行器收到的提示词与回读不一致");
+  assert(JSON.stringify(calls[0].params) === JSON.stringify(read.params), "执行器收到的参数与回读不一致");
+  assert(replayed.asset?.asset_id && replayed.asset.asset_id !== seed.assetId, "重跑必须产出新 asset");
+  assert(replayed.record.asset_id === replayed.asset.asset_id, "新产物未与生成记录成对落账");
+  assert(replayed.record.prompt === read.prompt, "新记录提示词与原始不一致");
+  assert(JSON.stringify(replayed.record.params) === JSON.stringify(read.params), "新记录参数与原始不一致");
+  assert(replayed.record.source_asset_id === seed.assetId, "新记录未回链原产物");
+  assert(replayed.params_identical === true, "params_identical 应为 true");
+  const reRead = ledger.readGenerationRecord(replayed.asset.asset_id);
+  assert(JSON.stringify(reRead.params) === JSON.stringify(read.params), "新产物回读参数与原始不一致");
+  assert(ledger.listGenerationRecords().length === 2, "账本应有且仅有 2 条成对记录");
+
+  // 车道下线：明确说明，不调用执行器、不产新 asset、不落记录。
+  ledger.setLaneStatus(seed.lane, LANE_STATUS.OFFLINE, { reason: "VAAS 图生视频车道下线（维护）" });
+  let offline = null;
+  try {
+    ledger.reproduceGeneration(seed.assetId);
+  } catch (err) {
+    offline = err;
+  }
+  assert(offline instanceof VideoCreationRecordError && offline.code === "LANE_UNAVAILABLE",
+    `车道下线应报 LANE_UNAVAILABLE，实际：${offline?.code ?? "未报错"}`);
+  assert(offline.message.includes(seed.lane) && offline.message.includes("下线") && offline.message.includes("维护"),
+    `车道下线说明缺车道/下线/原因：${offline.message}`);
+  assert(offline.lane === seed.lane && offline.lane_status === "offline", "LANE_UNAVAILABLE 未带车道状态");
+  assert(calls.length === 1, "车道下线时不应再调用生成执行器");
+  assert(ledger.listGenerationRecords().length === 2, "车道下线时不应新增生成记录");
+  return `新 asset ${replayed.asset.asset_id} 参数一致（${seed.lane} ${seed.width}×${seed.height}）；车道下线报 LANE_UNAVAILABLE`;
+}
+
 const CHECKS = {
   // ── us-jc-job-submit-poll：生成任务可提交、轮询、取回（真实队列 + REST 面）──
   "us-jc-job-submit-poll.acc-jc-6": jobSubmitPollAcc6,
@@ -475,6 +606,9 @@ const CHECKS = {
   // ── us-jc-asset-list：产物按批次回查与重下载 ──
   "us-jc-asset-list.acc-jc-al-1": assetListAcc1,
   "us-jc-asset-list.acc-jc-al-2": assetListAcc2,
+  // ── us-jc-prompt-reproduce：提示词与产物成对，可复现同一镜头 ──
+  "us-jc-prompt-reproduce.acc-jc-pr-1": promptReproduceAcc1,
+  "us-jc-prompt-reproduce.acc-jc-pr-2": promptReproduceAcc2,
 };
 const check = CHECKS[`${story}.${scenario}`];
 if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }

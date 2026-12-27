@@ -1,0 +1,43 @@
+# video-creation us-jc-prompt-reproduce 判审计划
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: video-creation-prompt-reproduce-evidence
+    files:
+      - lib/video-creation-prompt-record.js
+      - lib/video-creation-prompt-record.test.mjs
+      - scripts/test-video-creation-stories.mjs
+      - openspec/changes/video-creation-prompt-reproduce-evidence/acceptance.yaml
+      - product-blueprints/video-creation.yaml
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs video-creation-prompt-reproduce-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: video-creation-prompt-reproduce-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs video-creation-prompt-reproduce-evidence
+      - id: probes-green
+        kind: command-succeeds
+        command: node scripts/test-video-creation-stories.mjs --story us-jc-prompt-reproduce --scenario acc-jc-pr-1 && node scripts/test-video-creation-stories.mjs --story us-jc-prompt-reproduce --scenario acc-jc-pr-2 && node --test lib/video-creation-prompt-record.test.mjs
+    cls: codeable
+  - id: "2.2"
+    kind: verify
+    role: tide-verifier
+    change: video-creation-prompt-reproduce-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: blueprint-strict
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs --strict product-blueprints/video-creation.yaml
+    cls: codeable
