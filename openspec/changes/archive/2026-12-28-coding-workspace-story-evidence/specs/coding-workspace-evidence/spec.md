@@ -1,5 +1,9 @@
 # coding-workspace-evidence Specification
 
+## Purpose
+
+coding-workspace 蓝图里的 us-cw-artifacts-persist（产物留得住，归属可判）已是 ready，但没有挂任何 change，也没有可执行的场景证据生产者——蓝图无法把它判成 verified。
+
 ## ADDED Requirements
 
 ### Requirement: 工作区产物在会话结束后可由分支与记录找回并继续，且每处改动可归属到具体 agent/任务
