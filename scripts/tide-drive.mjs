@@ -65,6 +65,7 @@ export const DOUBAO_LEGACY_PRIMARY = "doubao";
 import { roleQualityOf, roleQualityRound, prevAlarmKeysOf } from "../lib/role-quality.mjs";
 import { capabilityLoopRound, prevCapabilityLoopKeysOf, readCapabilityLoop } from "../lib/capability-loop.js";
 import { runCapabilityLoopTick } from "../lib/capability-loop-tick.js";
+import { runAdmRegistryPatrol } from "../lib/adm-registry-smoke.js";
 import { runGapScan, shouldEmitSuggestion, buildSuggestionEventInsert, evidenceGapsFromBoards } from "./lib/blueprint-gap-scan.mjs";
 import { openFindings, MAX_FINDINGS } from "./lib/findings-loop.mjs";
 import { loadTaskPlanFile, planCardSpecs, combinedPlanInfoOf, validateTaskPlan } from "../server/tide-task-plan.js";
@@ -2908,6 +2909,21 @@ export async function main() {
     }
   } catch (e) {
     console.warn(`tide drive: capability-loop tick failed (best-effort): ${e.message}`);
+  }
+  // ── ADM registry patrol (us-adm-incremental-retrain) ────────────────────────
+  // Reads <root>/adm/registry-patrol.json: absent or disabled → no-op (cheap,
+  // no store read, no files written). Enabled + due → registry diff + fixed
+  // 50–100 probe replay; a drop above threshold derives an ADM retrain work
+  // card. Never touches the active adapter pointer. Best-effort: warn only.
+  try {
+    const ap = runAdmRegistryPatrol({ dryRun, env: process.env, now: Date.now() });
+    if (ap.action === "retrain_derived" || ap.action === "checked") {
+      const human = `tide drive: adm registry 冒烟 → ${ap.action} changed=${ap.result?.changed} drop=${ap.result?.smoke?.drop ?? "n/a"} retrain=${ap.result?.retrainCard?.cardId ?? "-"}`;
+      if (asJson) console.error(dryRun ? `${human} [dry-run]` : human);
+      else console.log(dryRun ? `${human} [dry-run]` : human);
+    }
+  } catch (e) {
+    console.warn(`tide drive: adm registry patrol failed (best-effort): ${e.message}`);
   }
   // Change inventory: every change with live cards, newest waves only matter
   // because task_id is the ledger's primary key.
