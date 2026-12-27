@@ -23,10 +23,15 @@
 - **崩溃恢复 + 单实例锁**：
   - `run` / `loop` 启动时在 `<sprintRoot>/runner.lock` 做单实例锁；持锁后把记录里遗留的 `running` 包转为 `interrupted`，保留 worktree 与 sessionId，本轮用「继续」续跑。
   - 超时同样落 `interrupted`（而不是 `failed`）；`interrupted` 包在下次 run/loop 默认恢复（`defaultStatuses` 已含 `interrupted`）。
-- **自动落 main**：
-  - 新增 `landIntegration` / `facet sprint land --id <id> [--remote gitee] [--verify-command ...] [--no-push]`：准备集成分支 worktree → 可选验收 → `git fetch <remote> main` → 若远端 main 领先则 `merge --no-ff --no-edit <remote>/main`（冲突时 abort 并记录 `integration.lastLandError`）→ `git push --no-verify <remote> HEAD:refs/heads/main`；记录 `landedSha` / `landedAt` / 每包 `landedAt`。
+- **自动落 main（显式远端 ref + 独立 landing 工作树）**：
+  - 新增 `landIntegration` / `facet sprint land --id <id> [--remote gitee] [--verify-command ...] [--no-push]`：每次 land 先以显式 refspec `+refs/heads/main:refs/remotes/<remote>/main` fetch 远端 main，在独立工作树 `workbenches/landing` 基于最新远端 main checkout，把集成分支 `merge --no-ff` 进去（可选验收）再 `git push --no-verify <remote> HEAD:refs/heads/main`；main 被并发推进时自动重新 fetch + 重新 merge + push，最多 4 次。成功记录 `integration.landedSha` / `landedAt` / `landedRemote` 与各 integrated 包的 `landedAt` / `landedSha`；失败只记 `integration.lastLandError`，不丢集成分支、不影响后续包。
+  - 根因修复：共享 git 仓存在陈旧的本地分支 `refs/heads/gitee/main`（遮蔽 `refs/remotes/gitee/main`），旧实现用裸名 `gitee/main` 且 `git fetch gitee main` 不按显式 refspec 更新，导致跳过合并远端 main、push 被拒（non-fast-forward），并让 `tide-launch.sh` 的泵树同步回落旧提交；`sprint-commands.mjs` 与 `tide-launch.sh` 所有解析统一改为 `refs/remotes/<remote>/main`，fetch 一律带显式 refspec。
   - `run` / `loop` 支持 `--auto-integrate --auto-land --land-remote gitee`：每包合入集成分支后立即尝试落 main（失败只记 `lastLandError`，不丢集成分支、不影响后续包）；循环结束再兜底 land 一次。
   - `sprint loop` 复用已有记录时会补集成/补 land 上一轮已提交但未集成的 `awaiting_integration` 包（后处理 `postIntegrate` / `postLand`）。
+- **降低冲突率 + 冲突自动重试**：
+  - `ensurePacketWorktree` 新建包工作树时优先以当前集成分支 head 为 base（`refs/heads/<integrationBranch>`，不存在才退回 `sprint.baseSha`），让后续包基于已经合入的代码开工，而不是全部从同一个旧基线分叉。
+  - `auto-integrate` 下合入集成分支出现 `merge_conflict` 时，默认自动重排重试 1 次（`FACET_SPRINT_CONFLICT_RETRIES`）：记录原 branch/commit/error 到 `conflictHistory` 与 `conflictRetries`，从最新集成分支创建新分支 `<branch>-c<n>` 与新工作树 `workbenches/<id>-c<n>`（清空旧 session/commit，旧工作树异步回收），重试仍冲突才保留 `merge_conflict`；`loop` 启动时也会把已有 `merge_conflict` 包排到队首重试。
+  - 运行结束状态汇总把 `merge_conflict` / `verify_failed` 也视为未完全集成（`partially_integrated`），避免误报 `integrated`。
 
 ### 2. 接入 Tide 泵（单入口 + 模式切换）
 
@@ -44,14 +49,14 @@
 
 ### 3. 文档与测试
 
-- `docs/tide/fast-sprint.md` 更新命令、磁盘保护、瞬态重试、崩溃恢复、自动落 main、泵模式切换与当前边界。
-- `test/facet-sprint.test.mjs` 新增 4 个测试：瞬态 ACP/MCP 失败同会话重试、stale `running` 转 `interrupted` 并用「继续」、低磁盘闸暂停建树、`auto-integrate + auto-land` 推远端 main 并回收 worktree（另把 loop 补位测试的慢包时长从 500ms 调到 1500ms 降低抖动）。
+- `docs/tide/fast-sprint.md` 更新命令、磁盘保护、瞬态重试、崩溃恢复、自动落 main（显式 ref + 独立 landing 工作树 + 并发重试）、基于最新集成分支建树、冲突自动重试、泵模式切换与当前边界。
+- `test/facet-sprint.test.mjs` 共 11 个测试（新增 6 个：瞬态 ACP/MCP 失败同会话重试、stale `running` 转 `interrupted` 并用「继续」、低磁盘闸暂停建树、`auto-integrate + auto-land` 推远端 main 并回收 worktree、本地存在陈旧 `gitee/main` 分支时 `sprint land` 仍拉最新远端 main 合并、`merge_conflict` 自动从最新集成分支重试一次并成功）。
 - 新增 `test/tide-sprint-supervisor.test.mjs`：验证 supervisor 拉起 18 槽 loop（含 `--auto-integrate --auto-land`）、写心跳、切 `tide` 模式后不再新建 sprint。
 
 ## 验证
 
 ```bash
-node --test test/facet-sprint.test.mjs          # 9/9 pass
+node --test test/facet-sprint.test.mjs          # 11/11 pass
 node --test test/tide-sprint-supervisor.test.mjs # 1/1 pass
 node scripts/tide-slot-supervisor.test.mjs      # pass（既有测试）
 node scripts/check-no-workspace-absolute.mjs    # 0 new findings
@@ -63,4 +68,16 @@ bash -n scripts/tide-launch.sh && bash -n scripts/tide-slot-supervisor.sh  # OK
 
 ## 部署与实证
 
-（执行后补：gitee/main 提交、pump 树同步、launchd 重启、sprint.heartbeat / runner 进程 / 新 sprint 记录 / 磁盘水位 / 首个包落 main 结果。）
+- **已推送 gitee/main 提交（特殊处置 fix 车道）**：
+  - `2d51be5fe8` feat(facet-sprint): make fast sprint resumable and pump-managed（磁盘闸、worktree 回收、瞬态重试、单实例锁、stale running 恢复、`--auto-integrate --auto-land`、`tide-sprint-supervisor`、`tide-launch.sh` 模式切换、slot supervisor 暂停）
+  - `175036c3e3` fix(facet-sprint): land against latest remote main from a dedicated worktree（显式 refspec + 独立 landing 工作树 + 并发 land 重试）
+  - `ffaaf640eb` fix(tide-pump): resolve remote main ref explicitly when syncing pump tree（`tide-launch.sh` 6 处裸 `gitee/main` 改 `refs/remotes/gitee/main`）
+  - `890b096885` feat(facet-sprint): branch packets from latest integration and auto-retry merge conflicts（基于最新集成分支建树、`merge_conflict` 自动重试 1 次、状态汇总修复）
+- **泵运行态（2026-12-27 23:58 CST 观测）**：
+  - launchd 单入口 `scripts/tide-launch.sh` pid 82224 存活；`~/.facet/dispatch/pump-mode` = `sprint`；`tide-sprint-supervisor.mjs` pid 82235 存活；泵树 `paas-tide-pump-wt` 已同步到 `890b096885`（含全部上述修复）。
+  - 真实 sprint `sprint-20261227-222603`：旧 loop pid 82267（旧内存代码）在 14:26Z 拉起，因磁盘水位曾接近阈值触发 `paused_low_disk`，在跑完最后一个 running 包后于 15:46Z 退出（统计 42 integrated / 12 merge_conflict / 1 interrupted / 2 no_changes / 2 blocked / 141 queued）；supervisor 冷却 180s 后于 15:49:06Z 以 `reuse=true` 拉起新 loop pid 875，加载新代码复用同一记录、同一批包工作树与 session。
+  - 新 loop 启动后自动把 12 个 `merge_conflict` 包排到队首重试一次：11 个重试成功转为 integrated，1 个（pkt-031，冲突在共享文件 `rbac/services/facet-host.json`）重试 1 次后仍冲突保留 `merge_conflict`；15:58:51Z 记录统计 49 integrated / 17 running / 129 queued / 1 merge_conflict / 2 blocked（pkt-025 缺在线 Windows 微信开发者工具、pkt-059 缺真实 LMS 挂载回执，均为真实外部阻塞并已记录原因）/ 2 no_changes。
+  - 新 loop 的原生自动落 main 已生效：15:58:26Z 首次落入 `0e2d28f1e2201748976ba4d287b8ca2802b8333b`（`integration.landedSha` 与 `git ls-remote gitee refs/heads/main` 一致，`lastLandError=null`），此后远端 main 持续随完成包前进（15:58:50Z 起观测到 `f868c374bb`）。
+  - 临时 land bridge（pid 35661）在旧 loop 阶段负责同步共享仓 `refs/heads/gitee/main` 并兜底 land；新 loop 原生 land 生效后已通过 stop 文件 + SIGTERM 停止，避免与原生 landing 工作树竞争（曾因并发操作同一 `workbenches/landing` 目录留下一条瞬时 `lastLandError`，桥退出后已恢复并清空）。
+  - 磁盘：清除 12 个 merge_conflict 旧工作树后释放到 9502MB；新 loop 18 槽运行时 15:56 CST 可用 5901MB、15:58 CST 可用 5776MB（阈值 3000MB），integrated 包 worktree 继续自动回收；心跳 `~/.facet/dispatch/sprint.heartbeat` 持续更新（`phase=running`，`runnerPid=875`）。
+- **遗留观察项（非阻塞）**：pkt-031 需后续以独立工作包/手工解决 `rbac/services/facet-host.json` 冲突；`blocked` 包（pkt-025、pkt-059）需外部依赖就绪后用 `--only` / `--force` 重跑。
