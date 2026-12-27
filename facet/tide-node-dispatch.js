@@ -29,11 +29,13 @@ import express, { Router } from "express";
 import {
   assignTask,
   dispatchTask,
+  getActiveTaskClaim,
   getTask,
   listOfferedTasksForAgent,
   listTaskEvents,
   offerTask,
   readTideTaskCard,
+  reclaimNodeLeases,
   recordTaskEvent,
   registerTideCard,
 } from "../packages/facet-runtime/src/index.js";
@@ -42,6 +44,7 @@ import { createWorkStore } from "../packages/facet-kernel/src/work-store.js";
 
 export const TIDE_DISPATCH_NODES_ROUTE = "/api/facet/tide-dispatch/nodes";
 export const TIDE_DISPATCH_CARDS_ROUTE = "/api/facet/tide-dispatch/cards";
+export const TIDE_DISPATCH_RECLAIM_ROUTE = "/api/facet/tide-dispatch/reclaim";
 
 const str = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
 const uniq = (arr) => [...new Set(arr)];
@@ -176,6 +179,31 @@ export function readWorkNodes({ env = process.env, now = Date.now() } = {}) {
   } finally {
     try { store.close(); } catch { /* best-effort */ }
   }
+}
+
+/**
+ * Node-lease reclaimer (us-mm-lease-reclaim): scan the shared tide ledger for
+ * running/leased cards whose holder node's heartbeat lapsed past its lease and
+ * take them back to `offered` with a `node_lease_expired` event.
+ *
+ * The node registry read (heartbeatAt + staleAfterMs → derived online/stale)
+ * is the same shared work store `facet work nodes` uses; `listNodes`/`nodes`
+ * are the test seams. Online nodes' cards and long-running cards that keep
+ * heartbeating / emitting task_events are never touched.
+ */
+export function reclaimExpiredNodeLeases({
+  now = Date.now(),
+  leaseMs = null,
+  nodes = null,
+  listNodes = null,
+  env = process.env,
+} = {}) {
+  const nodeList = typeof listNodes === "function"
+    ? listNodes({ now })
+    : Array.isArray(nodes)
+      ? nodes
+      : readWorkNodes({ env, now });
+  return reclaimNodeLeases({ now, leaseMs, nodes: nodeList });
 }
 
 /**
@@ -442,6 +470,8 @@ export async function runTideNodeTick({
   gateProbes,
   turnDeadlineMs,
   heartbeatMs,
+  reclaim = null,
+  listNodes = null,
   dispatchTaskFn = dispatchTask,
 } = {}) {
   const id = str(nodeId);
@@ -449,6 +479,22 @@ export async function runTideNodeTick({
   const max = Number.isFinite(Number(limit)) && Number(limit) > 0 ? Math.floor(Number(limit)) : 4;
   const nodeHarness = str(harness);
   const nodeCaps = Array.isArray(capabilities) ? capabilities.map((c) => str(c)).filter(Boolean) : [];
+
+  // Reclaim dead nodes' cards before claiming this node's offers: a crashed
+  // machine must not leave a wave silently stuck. Opt-in (`reclaim: true` uses
+  // the shared work node registry; a function is a test seam) so a bare tick
+  // never opens a second registry by accident.
+  let reclaimed = null;
+  if (reclaim) {
+    try {
+      reclaimed = typeof reclaim === "function"
+        ? await reclaim({ now, listNodes, env })
+        : reclaimExpiredNodeLeases({ now, listNodes, env });
+    } catch (err) {
+      reclaimed = { ok: false, error: String(err?.message ?? err).slice(0, 300) };
+    }
+  }
+
   const offers = listOfferedTasksForAgent(id);
   const results = [];
   const skipped = [];
@@ -491,6 +537,29 @@ export async function runTideNodeTick({
       async runTask(taskArg, ctx = {}) {
         const out = await runner.runTask(taskArg, ctx);
         try {
+          // Lease fence (us-mm-lease-reclaim): if the node lost this card's
+          // active claim while the turn was running (e.g. reclaimed as
+          // `node_lease_expired` or taken by another node), the late work must
+          // NOT be committed or recorded as a second delivery.
+          const attempt = ctx?.attempt ?? null;
+          const held = getActiveTaskClaim(task.taskId);
+          const stillHolder = held
+            && held.agent === id
+            && (attempt === null || Number(held.attempt) === Number(attempt));
+          if (!stillHolder) {
+            recordTaskEvent(task.taskId, "task.node_delivery_skipped", {
+              detail: {
+                nodeId: id,
+                attempt,
+                reason: held ? "not_holder" : "no_active_claim",
+                holder: held?.agent ?? null,
+                holderAttempt: held?.attempt ?? null,
+              },
+              now: Date.now(),
+            });
+            commit = { committed: false, reason: "lease_lost", files: [] };
+            return out;
+          }
           const next = commitLaneDelivery({
             cwd: ctx?.cwd ?? worktree,
             task: taskArg,
@@ -555,7 +624,15 @@ export async function runTideNodeTick({
       commit,
     });
   }
-  return { ok: true, nodeId: id, at: new Date(now).toISOString(), claimed: results.length, results, skipped };
+  return {
+    ok: true,
+    nodeId: id,
+    at: new Date(now).toISOString(),
+    claimed: results.length,
+    results,
+    skipped,
+    ...(reclaimed ? { reclaimed } : {}),
+  };
 }
 
 /**
@@ -606,6 +683,9 @@ export function createTideNodeWorker({
  *
  *   GET  /api/facet/tide-dispatch/nodes  — shared node registry summary
  *   POST /api/facet/tide-dispatch/cards  — {node, card?|taskId?, waveId?} dispatch
+ *   POST /api/facet/tide-dispatch/reclaim — scan the ledger, reclaim cards whose
+ *        holder node heartbeat lapsed past its lease (→ offered +
+ *        `node_lease_expired`); optional `{leaseMs}` override.
  *
  * Same identity door as every other facet mount: anonymous → 401. The dispatch
  * only writes the shared ledger; it never starts a local fallback lane.
@@ -614,6 +694,7 @@ export function registerTideNodeDispatchRoutes(app, {
   resolveUser,
   listNodes = null,
   dispatchToNode = dispatchTideCardToNode,
+  reclaimLeases = reclaimExpiredNodeLeases,
   now = () => Date.now(),
   env = process.env,
 } = {}) {
@@ -671,6 +752,26 @@ export function registerTideNodeDispatchRoutes(app, {
       });
   });
 
+  router.post("/reclaim", express.json(), (req, res) => {
+    const user = resolveUser(req);
+    if (!user) return res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const leaseOverride = Number(body.leaseMs);
+    const leaseMs = Number.isFinite(leaseOverride) && leaseOverride > 0 ? leaseOverride : null;
+    const ts = now();
+    try {
+      const result = reclaimLeases({
+        now: ts,
+        leaseMs,
+        listNodes: ({ now: t } = {}) => nodesNow(t ?? ts),
+        env,
+      });
+      res.json({ ok: true, v: 1, ...result });
+    } catch (err) {
+      res.status(503).json({ ok: false, code: "NODE_LEASE_RECLAIM_FAILED", error: String(err?.message ?? err).slice(0, 300) });
+    }
+  });
+
   app.use("/api/facet/tide-dispatch", router);
-  return { mounted: true, routes: [TIDE_DISPATCH_NODES_ROUTE, TIDE_DISPATCH_CARDS_ROUTE] };
+  return { mounted: true, routes: [TIDE_DISPATCH_NODES_ROUTE, TIDE_DISPATCH_CARDS_ROUTE, TIDE_DISPATCH_RECLAIM_ROUTE] };
 }
