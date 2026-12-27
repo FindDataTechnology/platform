@@ -130,6 +130,30 @@ function revokeProbe(scenario) {
   return parsed.detail;
 }
 
+// 整批导出的真跑探针：实现本体在兄弟仓 fd-sentiment（不触网、临时 SQLite），
+// 通过真实 MCP 工具面跑 score_batch / list_scores / get_task_status / export_score_batch。
+function exportProbe(scenario) {
+  const repo = sentimentRepo();
+  const python = sentimentPython(repo);
+  const probeScript = path.join(ROOT, "scripts", "sentiment-export-probe.py");
+  const res = spawnSync(python, ["-B", probeScript, repo, scenario], {
+    cwd: ROOT,
+    encoding: "utf8",
+    timeout: 120_000,
+    maxBuffer: 16 * 1024 * 1024,
+    env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1", FD_SENTIMENT_PG_URI: "" },
+  });
+  if (res.error) fail(`无法运行整批导出探针：${res.error.message}`);
+  const raw = `${res.stderr ?? ""}\n${res.stdout ?? ""}`.trim();
+  const lines = String(res.stdout ?? "").trim().split("\n").filter(Boolean);
+  let parsed = null;
+  try { parsed = JSON.parse(lines[lines.length - 1]); } catch { /* 由下方报错 */ }
+  if (!parsed) fail(`整批导出探针无 JSON 输出（exit ${res.status}）：${raw.slice(-600)}`);
+  if (res.status !== 0 || parsed.ok !== true) fail(`整批导出探针失败（${scenario}）：${parsed.error || raw.slice(-600)}`);
+  if (parsed.scenario !== scenario) fail(`探针 scenario 不符：${parsed.scenario}`);
+  return parsed.detail;
+}
+
 const CHECKS = {
   "us-ss-batch-score.acc-ss-batch-1": () => {
     const d = sentDesc();
@@ -199,6 +223,16 @@ const CHECKS = {
     if (!briefHas(/revoked_at/)) fail("market-annotations 未声明 get_score 明示撤销态与撤回时间 revoked_at");
     if (!briefHas(/never the old score as current/)) fail("market-annotations 未声明撤回后不把旧分当现行分返回");
     return revokeProbe("acc-ss-revoke-2");
+  },
+  "us-ss-export.acc-ss-exp-1": () => {
+    if (!briefHas(/export_score_batch/)) fail("market-annotations 无 export_score_batch 注解（整批导出无可判对象）");
+    if (!briefHas(/text, score, source and batch_id/)) fail("market-annotations 未声明导出逐条含 text/score/source/batch_id");
+    return exportProbe("acc-ss-exp-1");
+  },
+  "us-ss-export.acc-ss-exp-2": () => {
+    if (!briefHas(/found=false/)) fail("market-annotations 未声明批次不存在返回 found=false");
+    if (!briefHas(/empty file/)) fail("market-annotations 未声明不产出空文件冒充成功");
+    return exportProbe("acc-ss-exp-2");
   },
 };
 const check = CHECKS[`${story}.${scenario}`];
