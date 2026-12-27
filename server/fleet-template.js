@@ -207,6 +207,10 @@ const MEMBER_KNOWN_FIELDS = new Set([
   // audience + read/write/review 权限声明；建队实化落 fleet_members.knowledge，
   // 运行期由成员私有 library MCP 强制执行。越出团队授权 fail-closed。
   "knowledge",
+  // 成员依赖的来源 pack（us-yz-workspace-export）：模板实例化的岗位没有自己的
+  // packId 列值，导出时挂上来源包的 id；它既是角色预设的出处，也是导入时
+  // 必须先在目标环境安装好、否则拒收并逐项点名的依赖。
+  "packId",
   ...MEMBER_RUNTIME_FIELDS,
 ]);
 
@@ -526,6 +530,17 @@ export function parseFleetTemplate(manifest) {
       if (m[k] === undefined) continue;
       const err = validateRuntimeField(k, m[k], ref);
       if (err) return { ok: false, error: err, code: `fleet_member_${k}_invalid` };
+    }
+    // 成员依赖的来源 pack（us-yz-workspace-export）：与岗位写面的 packId 同界
+    // —— 非空字符串且 ≤64 字符。null/缺省 = 不声明。
+    if (m.packId !== undefined && m.packId !== null) {
+      if (typeof m.packId !== "string" || !m.packId.trim() || m.packId.length > 64) {
+        return {
+          ok: false,
+          error: `member '${ref}' packId must be a non-empty string of at most 64 characters (or null)`,
+          code: "fleet_member_packId_invalid",
+        };
+      }
     }
     // 逐岗记忆章程（3.1 / 3.3）：形状 + 600 字上限，超限拒收不截断。
     if (m.memory !== undefined) {
@@ -892,6 +907,9 @@ export function parseFleetTemplate(manifest) {
         // Execution harness (carry-member-harness-in-templates): conditional so
         // absent = byte-identical to pre-change parse output.
         ...(m.harness ? { harness: m.harness } : {}),
+        // 成员依赖的来源 pack（us-yz-workspace-export）：只在声明时出现，旧模板
+        // 输出形状不变。
+        ...(typeof m.packId === "string" && m.packId.trim() ? { packId: m.packId.trim() } : {}),
       })),
       requires: (requires ?? []).map((r) => ({ kind: r.kind ?? "a2a", name: String(r.name).trim(), optional: r.optional === true })),
       // 团队级感官（enrich-fleet-template-member-config 7.1）：一支团队盯哪些具名
@@ -913,7 +931,7 @@ export function parseFleetTemplate(manifest) {
 // The live orchestration section survives verbatim (spec: 导出保留现役编导
 // 段) — its edges already speak member ids, and the export's refs ARE those
 // ids, so the section re-parses as a template unchanged.
-export function exportFleetToTemplate(fleet, members, { plugins = [] } = {}) {
+export function exportFleetToTemplate(fleet, members, { plugins = [], sourcePack = null } = {}) {
   // Team plugin declaration (add-fleet-plugin-declaration 4.1): the exported
   // template carries the same `plugins[]` the source pack declared, so a pack is
   // self-describing wherever it travels. Shape only — whether the receiving
@@ -926,25 +944,63 @@ export function exportFleetToTemplate(fleet, members, { plugins = [] } = {}) {
         : targetKind === "tool" || targetKind === "bot" || targetKind === "auditor"
           ? targetKind
           : "existing-persona";
+  // 成员依赖的来源 pack（us-yz-workspace-export）：模板实例化出来的岗位在
+  // 实库行上没有自己的 packId，但它们的角色预设出自来源包。用已安装包的模板
+  // 段找出哪些 target 是包内预设（pack-preset / auditor），把这些岗位的
+  // packId 挂到导出的成员上；否则产出的团队搬到别的 workspace 时无从判断
+  // 依赖缺不缺。
+  const sourcePackId =
+    typeof sourcePack?.packId === "string" && sourcePack.packId.trim() ? sourcePack.packId.trim() : null;
+  const packBackedTargetIds = new Set();
+  for (const tm of Array.isArray(sourcePack?.manifest?.fleet?.members) ? sourcePack.manifest.fleet.members : []) {
+    if (tm?.target?.kind === "pack-preset" && typeof tm.target.presetId === "string") {
+      packBackedTargetIds.add(tm.target.presetId);
+    }
+    if (tm?.target?.kind === "auditor" && typeof tm.target.id === "string") {
+      packBackedTargetIds.add(tm.target.id);
+    }
+  }
+  const memberPackId = (m) => {
+    if (typeof m.packId === "string" && m.packId.trim()) return m.packId.trim();
+    if (sourcePackId && packBackedTargetIds.has(m.targetId)) return sourcePackId;
+    return null;
+  };
   return {
     fleet: {
       name: fleet.name,
-      members: members.map((m) => ({
-        ref: m.id,
-        title: m.title,
-        parentRef: members.find((x) => x.id === m.parentId)?.id ?? null,
-        target: { kind: memberFor(m.targetKind), id: m.targetId },
-        kpiSlots: m.kpiSlots ?? [],
-        ...(m.cadence
-          ? { cadence: { cron: m.cadence.cron, tz: m.cadence.tz ?? null, promptTemplate: m.cadence.promptTemplate } }
-          : {}),
-        // harness (carry-member-harness-in-templates): conditional so absent =
-        // byte-identical to pre-change export.
-        ...(m.harness ? { harness: m.harness } : {}),
-        // 逐岗知库权限（us-tb-member-knowledge-role）：conditional so absent =
-        // byte-identical to pre-change export; present → round-trips verbatim.
-        ...(m.knowledge ? { knowledge: m.knowledge } : {}),
-      })),
+      members: members.map((m) => {
+        const packId = memberPackId(m);
+        return {
+          ref: m.id,
+          title: m.title,
+          parentRef: members.find((x) => x.id === m.parentId)?.id ?? null,
+          target: { kind: memberFor(m.targetKind), id: m.targetId },
+          kpiSlots: m.kpiSlots ?? [],
+          ...(m.cadence
+            ? { cadence: { cron: m.cadence.cron, tz: m.cadence.tz ?? null, promptTemplate: m.cadence.promptTemplate } }
+            : {}),
+          // harness (carry-member-harness-in-templates): conditional so absent =
+          // byte-identical to pre-change export.
+          ...(m.harness ? { harness: m.harness } : {}),
+          // 成员依赖的来源 pack（us-yz-workspace-export）: conditional so absent =
+          // byte-identical to pre-change export; present → import checks install.
+          ...(packId ? { packId } : {}),
+          // 整体编制导出（us-yz-workspace-export）：岗位调优与协作约束随团队走，
+          // 导入后才能成立同构团队（模型/备选模型/effort/上下文预算/载体/输入
+          // 策略/并行份数/工作台）。条件写入：未设过的岗位旧导出形状不变。
+          ...(m.model ? { model: m.model } : {}),
+          ...(m.fallbackModel ? { fallbackModel: m.fallbackModel } : {}),
+          ...(m.effort ? { effort: m.effort } : {}),
+          ...(Number.isFinite(m.contextBudget) ? { contextBudget: m.contextBudget } : {}),
+          ...(m.carrier ? { carrier: m.carrier } : {}),
+          ...(m.inputPolicy ? { inputPolicy: m.inputPolicy } : {}),
+          ...(Number.isFinite(m.concurrency) ? { concurrency: m.concurrency } : {}),
+          ...(m.workbench ? { workbench: m.workbench } : {}),
+          // 逐岗知库权限（us-tb-member-knowledge-role）：conditional so absent =
+          // byte-identical to pre-change export; present → round-trips verbatim.
+          ...(m.knowledge ? { knowledge: m.knowledge } : {}),
+        };
+      }),
       requires: [],
       // Declaration travels with the template (4.1). Absent ⇒ byte-identical to
       // the pre-change export.
@@ -961,6 +1017,73 @@ export function exportFleetToTemplate(fleet, members, { plugins = [] } = {}) {
         : {}),
     },
   };
+}
+
+// ── 团队导出产物的导入依赖预检（us-yz-workspace-export A2）─────────────────
+//
+// 逐项核对成员声明的外部依赖在目标环境是否齐备：
+//   · pack —— member.packId（来源包的预设角色）或 target.kind=pack-preset
+//     的 target.packId：目标机必须已安装该 pack，否则整单拒收；
+//   · model / fallbackModel —— 目标机已知模型名册（modelRoster 数组）里必须
+//     有该模型；modelRoster 为 null 表示名册不可知（旧 runner 无心跳字段），
+//     与 agent-serving 的 modelChoiceError 同一口径放宽，不误杀；空数组 =
+//     已知为空的名册，所有声明模型都会被点名。
+//
+// 返回 { ok, missing }，missing 逐项带 kind + 依赖标识 + 引用它的成员 ref，
+// 多个缺失一次列全（不挤牙膏），调用方据此拒收整个导入且不落任何一行。
+export function checkFleetTemplateDependencies(template, { getInstalledPack = null, modelRoster = null } = {}) {
+  const packRefs = new Map();
+  const modelRefs = new Map();
+  const addRef = (map, key, ref) => {
+    if (!map.has(key)) map.set(key, new Set());
+    map.get(key).add(ref);
+  };
+  for (const m of Array.isArray(template?.members) ? template.members : []) {
+    const ref = typeof m?.ref === "string" ? m.ref : "?";
+    const packId =
+      m?.target?.kind === "pack-preset"
+        ? m.target.packId
+        : typeof m?.packId === "string" && m.packId.trim()
+          ? m.packId.trim()
+          : null;
+    if (packId) addRef(packRefs, String(packId), ref);
+    for (const key of ["model", "fallbackModel"]) {
+      const model = m?.[key];
+      if (typeof model === "string" && model.trim()) addRef(modelRefs, model.trim(), ref);
+    }
+  }
+  const missing = [];
+  if (typeof getInstalledPack === "function") {
+    for (const [packId, refs] of packRefs) {
+      let installed = null;
+      try {
+        installed = getInstalledPack(packId);
+      } catch {
+        installed = null;
+      }
+      if (!installed) {
+        missing.push({
+          kind: "pack",
+          packId,
+          refs: [...refs],
+          error: `pack '${packId}' is not installed in the target workspace`,
+        });
+      }
+    }
+  }
+  if (Array.isArray(modelRoster)) {
+    for (const [model, refs] of modelRefs) {
+      if (!modelRoster.includes(model)) {
+        missing.push({
+          kind: "model",
+          model,
+          refs: [...refs],
+          error: `model '${model}' is not available in the target workspace (available: ${modelRoster.join(", ") || "none"})`,
+        });
+      }
+    }
+  }
+  return { ok: missing.length === 0, missing };
 }
 
 // Promotion draft (fix-fleet-promotion-forks-running-state): the Studio draft

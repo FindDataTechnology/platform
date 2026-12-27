@@ -193,7 +193,7 @@ import { memoryRefClientFor, memoryRefSlug } from "../memory-refs.js";
 import * as engine from "../../task-engine.js";
 import { exportFleetToTemplate, buildPromotionContent, normalizeFleetWorkspace, castWorkspaceUpdate } from "../fleet-template.js";
 import { createConfigChangeProposal, runIterationCast, retryIterationCast } from "../fleet-iteration.js";
-import { provisionFleetFromTemplate, upgradeFleetFromTemplate } from "../fleet-provisioner.js";
+import { provisionFleetFromTemplate, upgradeFleetFromTemplate, importFleetFromTemplate } from "../fleet-provisioner.js";
 import { captureTeamBuildSnapshot } from "../team-build-snapshot.js";
 import { validateTeamBuildSnapshot } from "../../lib/team-build-snapshot.js";
 import { fleetBindingHealth } from "../../lib/fleet-binding-health.js";
@@ -3399,11 +3399,73 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const db = getFleetDatabase();
       const members = db.listMembers(owned.fleet.id);
       const declared = declaredPluginsForFleet({ fleet: owned.fleet, getInstalledPack: dbModule.getInstalledPack });
-      const manifest = exportFleetToTemplate(owned.fleet, members, { plugins: declared.plugins });
+      // 整体编制导出（us-yz-workspace-export A1）：来源 pack 的模板段用来
+      // 判出哪些岗位的角色预设出自该包，导出的成员随之带上 packId 依赖
+      // （目标环境没装这个包时，导入预检才能逐项点名）。
+      const sourcePackId = owned.fleet.sourceTemplate?.packId ?? null;
+      const sourcePack = sourcePackId
+        ? { packId: sourcePackId, manifest: dbModule.getInstalledPack(sourcePackId)?.manifest ?? null }
+        : null;
+      const manifest = exportFleetToTemplate(owned.fleet, members, { plugins: declared.plugins, sourcePack });
       res.setHeader("content-disposition", `attachment; filename="fleet-${owned.fleet.id}.json"`);
       res.json(manifest);
     } catch (err) {
       console.error("[fleets] export error:", err.message);
+      res.status(500).json(publicError(err));
+    }
+  });
+
+  // Import (us-yz-workspace-export A2): take an exported team artifact and
+  // reproduce the team in the caller's workspace. Same template parser as
+  // instantiation; missing member dependencies (source pack not installed,
+  // declared model absent from the target roster) refuse the WHOLE import and
+  // itemize every gap at once. Landed paused at birth like any instantiation.
+  router.post("/import", async (req, res) => {
+    try {
+      const user = resolveUser(req);
+      if (!user) return res.status(401).json({ error: "Authentication required" });
+      const body = req.body ?? {};
+      let workspaceOverride;
+      if (body.workspace !== undefined) {
+        workspaceOverride = normalizeFleetWorkspace(body.workspace);
+        if (workspaceOverride === undefined) {
+          return res.status(400).json({ error: "workspace must be {root: string, members?: string[]} or null" });
+        }
+      }
+      const db = getFleetDatabase();
+      const out = await importFleetFromTemplate({
+        manifest: body.manifest ?? body.template ?? body,
+        ownerEmail: user.email,
+        name: typeof body.name === "string" ? body.name : null,
+        workspace: workspaceOverride,
+        deps: {
+          ...templateDeps(db, auditMeta(req, "POST /api/fleets/import")),
+          getInstalledPack: (packId) => dbModule.getInstalledPack(packId),
+          modelRoster: modelRoster(),
+        },
+      });
+      if (!out.ok) {
+        if (out.code === "dependencies-missing") {
+          return res.status(422).json({
+            error: out.error,
+            code: out.code,
+            missing: out.missing,
+            missingPacks: out.missing.filter((m) => m.kind === "pack").map((m) => m.packId),
+            missingModels: out.missing.filter((m) => m.kind === "model").map((m) => m.model),
+          });
+        }
+        return res.status(400).json({
+          error: out.error,
+          ...(out.code ? { code: out.code } : {}),
+          ...(out.errors ? { errors: out.errors } : {}),
+          ...(out.exceeding ? { exceeding: out.exceeding } : {}),
+        });
+      }
+      syncFleetPlugins(db);
+      for (const m of db.listMembers(out.fleet.id)) writeMemberFleetPost(out.fleet, m);
+      res.status(201).json(out);
+    } catch (err) {
+      console.error("[fleets] import error:", err.message);
       res.status(500).json(publicError(err));
     }
   });
