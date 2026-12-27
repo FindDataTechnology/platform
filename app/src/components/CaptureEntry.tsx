@@ -27,7 +27,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import {
   RecordingPresets,
@@ -157,6 +157,11 @@ export function CaptureEntry({
   meetingRoomId?: string;
 }) {
   const { t, i18n } = useTranslation();
+  // The capture sheet is a full-screen RN Modal. On iOS, SafeAreaView inside
+  // a Modal measures the modal window (zero insets), so the header landed
+  // under the status bar (iOS checkpoint 03/05/06, caught in run 52173952739).
+  // Read the provider's insets from the root surface and pad the sheet here.
+  const insets = useSafeAreaInsets();
   const audioRecorder = useAudioRecorder(RecordingPresets.LOW_QUALITY);
   const adapter = useMemo(() => {
     // E2E seam only: a headless emulator has no microphone input. Production
@@ -712,7 +717,7 @@ export function CaptureEntry({
       ) : null}
 
       <Modal visible={modalOpen} animationType="slide" presentationStyle="fullScreen" onRequestClose={closeSheet}>
-        <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
+        <View style={[styles.safe, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
           <View style={styles.topBar}>
             <Text style={styles.topTitle} numberOfLines={1}>
               {headerTitle}
@@ -1113,7 +1118,7 @@ export function CaptureEntry({
               </ScrollView>
             </KeyboardAvoidingView>
           ) : null}
-        </SafeAreaView>
+        </View>
       </Modal>
     </View>
   );
