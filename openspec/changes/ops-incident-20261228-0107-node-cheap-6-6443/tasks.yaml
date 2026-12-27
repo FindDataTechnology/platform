@@ -1,0 +1,12 @@
+tasks:
+  - id: "1.1"
+    kind: operate
+    role: tide-operator
+    change: ops-incident-20261228-0107-node-cheap-6-6443
+    files: []
+    acceptance:
+      - id: operator-evidence
+        kind: file-contains
+        target: notes/op-20261228-0107.md
+        expect: "恢复"
+    cls: codeable
