@@ -10,8 +10,8 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 1
-updated: 2026-12-14
+version: 2
+updated: 2026-12-27
 
 vision: >-
   视频是代码的产物：分镜用结构化声明写，动效与字幕由声明驱动，渲染在自有算力上
@@ -53,6 +53,8 @@ user_stories:
     status: ready
     roles: [r-producer]
     domains: []
+    links:
+      changes: [video-generation-story-evidence]
     acceptance:
       - id: A1
         given: 一份含分镜/字幕/动效声明的工程
@@ -82,6 +84,12 @@ user_stories:
         then: 明确报「渲染未完成」并保留可续跑状态，不交付截断成片冒充完成
 
 history:
+  - version: 2
+    date: 2026-12-27
+    note: >-
+      us-vg-declarative-cut 挂 story-evidence change（links.changes 双侧登记）：A1/A2 两条场景
+      绑定到真实 CLI 探针 scripts/test-video-generation-stories.mjs（改一条字幕重渲染仅该帧变化、
+      缺失字体/素材定位声明行且不产出半渲染成片）。status 保持 ready，verified 由 Tide 证据链判定。
   - version: 1
     date: 2026-12-14
     note: 首版：capability-domains video-generation 面首份蓝图（12 未注册面之一）。证据锚 capability-domains.json 与 hyperframes 渲染能力。
