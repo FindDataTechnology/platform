@@ -1,0 +1,12 @@
+# 故事场景证据声明：us-single-point-freedom 两场景（platform 清单无 hostname 钉死 + 可调度/活体 200）。
+scenarios:
+  - story: us-single-point-freedom
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-ops-stories.mjs --story us-single-point-freedom --scenario A1
+    expect: "pass"
+  - story: us-single-point-freedom
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-ops-stories.mjs --story us-single-point-freedom --scenario A2
+    expect: "pass"

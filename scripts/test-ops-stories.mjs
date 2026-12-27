@@ -6,6 +6,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { evaluatePlatformManifest } from "../lib/platform-unpin.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
@@ -23,7 +24,7 @@ void existsSync; void read;
 
 // ops 域的判词多数是「当前应判红」的诚实缺口探针——本文件把每条判据写成
 // 可执行断言，**红是预期**。全红的故事不得 verified，这正是判据的价值。
-const DEPLOY = path.join(ROOT, "..", "fd-infra-deploy");
+const DEPLOY = process.env.FD_INFRA_DEPLOY_DIR ? path.resolve(process.env.FD_INFRA_DEPLOY_DIR) : path.join(ROOT, "..", "fd-infra-deploy");
 const readDeploy = (rel) => { const f = path.join(DEPLOY, rel); if (!existsSync(f)) fail(`部署仓文件不在：${rel}`); return readFileSync(f, "utf8"); };
 const deployFiles = (sub, re) => { const d = path.join(DEPLOY, sub); if (!existsSync(d)) return []; return readdirSync(d).filter((f) => re.test(f)).map((f) => path.join(d, f)); };
 
@@ -50,17 +51,23 @@ const CHECKS = {
     return "5 个内置通道（websocket/sse/inbox/email/webhook），无 mattermost 专用路径";
   },
   "us-single-point-freedom.A1": () => {
-    // 判词：platform pod 能在另一 Ready 节点 Running — 查 nodeSelector 钉死数
-    const files = deployFiles("all-services/prod", /\.yaml$/);
-    const pinned = files.filter((f) => /nodeSelector:[\s\S]{0,80}kubernetes\.io\/hostname/.test(readFileSync(f, "utf8")));
-    if (pinned.length > 5) fail(`${pinned.length} 个服务仍单值钉死（判词：应不固定单节点）`);
-    return `钉死服务 ${pinned.length} 个（≤5 阈）`;
+    // 判词：platform 部署清单标签选择器 + ≥2 个打标签节点；活体探针验证
+    // selector 匹配可调度节点、pod 在另一 Ready 节点 Running、公网 /api/config 200
+    const manifest = readDeploy("all-services/prod/platform.yaml");
+    const m = evaluatePlatformManifest(manifest);
+    if (!m.ok) fail(m.problems.join("; "));
+    const probe = spawnSync("node", ["scripts/probe-ops-cluster.mjs", "--story", "us-single-point-freedom", "--scenario", "A1"], { cwd: ROOT, encoding: "utf8", timeout: 90_000 });
+    if (probe.status !== 0) fail(`活体探针未通过 exit=${probe.status}: ${String(probe.stderr || probe.stdout).trim().slice(-300)}`);
+    const unit = spawnSync("node", ["--test", "scripts/test-platform-unpin.mjs"], { cwd: ROOT, encoding: "utf8", timeout: 60_000 });
+    if (unit.status !== 0) fail(`platform-unpin 夹具测试 exit=${unit.status}: ${String(unit.stderr || unit.stdout).trim().slice(-200)}`);
+    return `platform nodeSelector=${JSON.stringify(m.selector)}；活体：可调度节点 ≥2、pod 在另一 Ready 节点 Running、公网 /api/config 200`;
   },
   "us-single-point-freedom.A2": () => {
-    const files = deployFiles("all-services/prod", /\.yaml$/);
-    const pinned = files.filter((f) => /nodeSelector:[\s\S]{0,80}kubernetes\.io\/hostname/.test(readFileSync(f, "utf8")));
-    if (pinned.length > 0) fail(`仍有 ${pinned.length} 个文件含单一 hostname 固定值（unpin 未完成）`);
-    return "无单一 hostname 钉死";
+    // 判词（部署仓 platform 清单）：nodeSelector 不含 kubernetes.io/hostname 单一固定值
+    const manifest = readDeploy("all-services/prod/platform.yaml");
+    const m = evaluatePlatformManifest(manifest);
+    if (!m.ok) fail(m.problems.join("; "));
+    return `platform.yaml nodeSelector=${JSON.stringify(m.selector)}（无单一 hostname 钉死）`;
   },
   "us-edge-multi-live.A1": () => {
     // 判词：上游 ≥2 不同节点——查 Caddyfile 上游数

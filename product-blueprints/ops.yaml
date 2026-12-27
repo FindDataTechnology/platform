@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 17
+version: 18
 updated: 2026-12-27
 vision: 平台的关键服务不因单点、盘满或通道故障静默消失：任何告警最终触达人，任何关键服务 能调度到第二个节点，入口有多个活跃上游，备份恢复被真演练过而不是只写在 runbook 里。
 problem: 2026-12-12 的事故链——节点 DiskPressure（30G 盘 84%）→ platform 因 nodeSelector 单节点钉死被 taint 驱逐、永久 Pending → edge Caddy 上游仍指向旧 IP → 公网 502 → 通知通道 502 落 dead_letter，告警与故障同命运——暴露出运维承诺没有任何 承载处：`product-blueprints/`
@@ -67,6 +67,10 @@ user_stories:
     given: 部署仓 platform 清单
     when: 检查 nodeSelector
     then: 不含单一 `kubernetes.io/hostname` 固定值；当前仍是单值钉死（unpin 1.2 未完成），本故事判红
+  links:
+    changes:
+    - platform-single-node-unpin
+    - ops-single-point-freedom-evidence
 - id: us-edge-multi-live
   title: 公网入口多上游多活
   as_a: 值班/发布岗
@@ -413,3 +417,6 @@ history:
 - version: 17
   date: '2026-12-27'
   note: us-control-plane-not-single-point 置 retired（用户裁决：无富余机器、不做 3 节点控制面/etcd quorum、平台业务状态在 PostgreSQL 不拿 etcd 当数据库），out_of_scope 同步声明；旧 change ops-controlplane-not-single-point 未执行的 1.3/1.4/2.1 撤项。
+- version: 18
+  date: '2026-12-27'
+  note: us-single-point-freedom 挂 platform-single-node-unpin（2026-12-26 已改 platform nodeSelector=fd-role:platform-host、两节点可调度、公网 200）与 ops-single-point-freedom-evidence（补齐 A1/A2 可执行判据：platform 清单无 hostname 钉死 + 活体可调度节点 ≥2/pod Running/公网 200；不改故事正文与 ready 状态）。
