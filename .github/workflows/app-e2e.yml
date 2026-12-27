@@ -529,6 +529,35 @@ jobs:
         run: |
           curl -fsSL "https://get.maestro.mobile.dev" | bash
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Start PostgreSQL for capture lane
+        run: |
+          set -e
+          PGBIN=""
+          if command -v initdb >/dev/null 2>&1; then
+            PGBIN="$(dirname "$(command -v initdb)")"
+          fi
+          if [ -z "$PGBIN" ]; then
+            for v in postgresql@17 postgresql@16 postgresql@15 postgresql@14; do
+              prefix=$(brew --prefix "$v" 2>/dev/null || true)
+              if [ -n "$prefix" ] && [ -x "$prefix/bin/initdb" ]; then
+                PGBIN="$prefix/bin"
+                break
+              fi
+            done
+          fi
+          if [ -z "$PGBIN" ]; then
+            brew install postgresql@16
+            PGBIN="$(brew --prefix postgresql@16)/bin"
+          fi
+          echo "pg bin: $PGBIN"
+          rm -rf /tmp/pgdata
+          "$PGBIN/initdb" -D /tmp/pgdata -U postgres --auth=trust > /tmp/pg-init.log 2>&1
+          "$PGBIN/pg_ctl" -D /tmp/pgdata -l /tmp/pg.log -o "-p 5432 -k /tmp" start
+          for i in $(seq 1 30); do
+            "$PGBIN/pg_isready" -h 127.0.0.1 -p 5432 -U postgres && break
+            sleep 1
+          done
+          "$PGBIN/createdb" -h 127.0.0.1 -p 5432 -U postgres zhiyu_test
       - name: Build + run flows on the simulator
         run: |
           set -e
@@ -549,6 +578,7 @@ jobs:
             SCHEME=$(basename "$WS" .xcworkspace) && \
             EXPO_PUBLIC_E2E_INSECURE_KEYSTORE=1 \
             EXPO_PUBLIC_E2E_PAIRING_SERVER=http://127.0.0.1:9411 \
+            EXPO_PUBLIC_E2E_CAPTURE=maestro-capture.m4a \
             xcodebuild -workspace "$SCHEME.xcworkspace" -scheme "$SCHEME" \
               -configuration Release -sdk iphonesimulator -derivedDataPath build \
               ONLY_ACTIVE_ARCH=YES \
@@ -582,6 +612,7 @@ jobs:
             DSH_HOME=/tmp/app-mock/dsh MCP_CONFIG_PATH=/tmp/app-mock/data/mcp.json \
             LLM_API_KEY="" AUTH_MODE=forward_auth MP_TOKEN_SECRET=app-mock-secret \
             node server.js > /tmp/app-mock/server.log 2>&1 &
+          echo $! > /tmp/app-mock/pid
           for i in $(seq 1 60); do
             if curl -sf -m 2 -H "x-forwarded-email: mobile@corp.com" -H "x-forwarded-groups: users" \
                  -H "accept: application/json" http://127.0.0.1:9411/api/mp/bindcode -o /tmp/app-mock/code.json; then
@@ -606,6 +637,8 @@ jobs:
               > "$GITHUB_WORKSPACE/ios-art/simulator.log" 2>&1 || true
             cp -R "$HOME/.maestro/tests"/. "$GITHUB_WORKSPACE/ios-art/maestro-tests/" 2>/dev/null || true
             cp -R /tmp/app-mock "$GITHUB_WORKSPACE/ios-art/app-mock" 2>/dev/null || true
+            cp -R /tmp/app-capture "$GITHUB_WORKSPACE/ios-art/app-capture" 2>/dev/null || true
+            cp /tmp/pg.log "$GITHUB_WORKSPACE/ios-art/pg.log" 2>/dev/null || true
             cp ios/build/Build/Products/Release-iphonesimulator/*.app/Info.plist "$GITHUB_WORKSPACE/ios-art/Info.plist" 2>/dev/null || true
           }
           run_flow() {
@@ -617,6 +650,51 @@ jobs:
           run_flow -e OUTPUT_INSTANCE=http://127.0.0.1:9411 -e PAIRING_CODE="$CODE" .maestro/pairing.yaml
           run_flow .maestro/tabs.yaml
           run_flow .maestro/language-switch.yaml
+          # ── Long recording → live captions → pause/resume → AI minutes →
+          # topic delivery (openspec: add-voice-capture-lane); same flow as
+          # Android's capture lane, on the iOS simulator. Swap the 9411 mock
+          # for the real server.js local-zhiyu capture instance (same port so
+          # the build-time EXPO_PUBLIC_E2E_PAIRING_SERVER still applies), wipe
+          # AsyncStorage by reinstalling the app, and drive the mock ASR/minutes
+          # upstream (e2e/capture-upstream-mock.mjs) over the throwaway PG
+          # schema capture_e2e.
+          cd ..
+          kill "$(cat /tmp/app-mock/pid)" || true
+          for i in $(seq 1 20); do
+            kill -0 "$(cat /tmp/app-mock/pid)" 2>/dev/null || break
+            sleep 1
+          done
+          xcrun simctl uninstall "$DEVICE_UDID" com.finddata.platform || true
+          xcrun simctl install "$DEVICE_UDID" "$APP"
+          mkdir -p /tmp/app-capture/data /tmp/app-capture/zhiyu
+          CAPTURE_UPSTREAM_PORT=3291 node e2e/capture-upstream-mock.mjs > /tmp/app-capture/upstream.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -sf -m 2 http://127.0.0.1:3291/healthz -o /dev/null && break
+            sleep 1
+          done
+          node --input-type=module -e 'import pg from "pg"; const c = new pg.Client({ connectionString: "postgresql://postgres:postgres@127.0.0.1:5432/zhiyu_test" }); await c.connect(); await c.query("DROP SCHEMA IF EXISTS capture_e2e CASCADE"); await c.end();'
+          ZHIYU_LOCAL_ROUTES=1 ZHIYU_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/zhiyu_test \
+            ZHIYU_PG_SCHEMA=capture_e2e ZHIYU_DATA_ROOT=/tmp/app-capture/zhiyu PORT=9411 HOST=0.0.0.0 \
+            PLATFORM_ALLOW_SQLITE_TESTS=1 PLATFORM_DATA_DIR=/tmp/app-capture/data DSH_HOME=/tmp/app-capture/dsh \
+            MCP_CONFIG_PATH=/tmp/app-capture/data/mcp.json LLM_API_KEY="" VOICE_API_KEY=x \
+            VOICE_API_BASE=http://127.0.0.1:3291 VOICE_MINUTES_BASE_URL=http://127.0.0.1:3291/v1 \
+            VOICE_MINUTES_MODEL=mock-minutes-model VOICE_MINUTES_API_KEY=x \
+            AUTH_MODE=forward_auth MP_TOKEN_SECRET=app-mock-secret \
+            node server.js > /tmp/app-capture/server.log 2>&1 &
+          for i in $(seq 1 90); do
+            curl -sf -m 2 -H "x-forwarded-email: mobile@corp.com" -H "x-forwarded-groups: users" \
+              -H "accept: application/json" http://127.0.0.1:9411/api/mp/bindcode -o /tmp/app-capture/code.json && break
+            sleep 1
+          done
+          cat /tmp/app-capture/code.json
+          grep -q '\[zhiyu-local\] in-process zhiyu kernel enabled' /tmp/app-capture/server.log || {
+            echo "capture mock zhiyu kernel did not mount"
+            tail -100 /tmp/app-capture/server.log
+            fail_art
+            exit 1
+          }
+          CAP_CODE=$(python3 -c 'import json;print(json.load(open("/tmp/app-capture/code.json"))["code"])')
+          (cd app && run_flow -e OUTPUT_INSTANCE=http://127.0.0.1:9411 -e PAIRING_CODE="$CAP_CODE" .maestro/capture.yaml)
       - name: Upload iOS failure artifacts
         if: failure()
         uses: actions/upload-artifact@v4

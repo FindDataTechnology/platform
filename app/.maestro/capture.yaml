@@ -32,14 +32,26 @@ appId: com.finddata.platform
     visible:
       text: '连接你的壹座|Connect to your Yizuo'
     timeout: 90000
-- tapOn:
-    id: 'server-input'
-- inputText: ${OUTPUT_INSTANCE}
-- hideKeyboard
+# iOS E2E builds prefill the instance origin (EXPO_PUBLIC_E2E_PAIRING_SERVER)
+# because Maestro's iOS inputText dropped a long URL tail (pairing.yaml):
+# on iOS this lane uses the prefilled origin; only Android types it.
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          id: 'server-input'
+      - inputText: ${OUTPUT_INSTANCE}
+      - tapOn:
+          text: '.*二维码同时携带服务器地址与绑定码.*|.*The QR carries both the server address and the code.*'
+      - waitForAnimationToEnd
 - tapOn:
     id: 'code-input'
 - inputText: ${PAIRING_CODE}
-- hideKeyboard
+- tapOn:
+    text: '.*二维码同时携带服务器地址与绑定码.*|.*The QR carries both the server address and the code.*'
+- waitForAnimationToEnd
 - tapOn:
     id: 'bind-button'
 - extendedWaitUntil:
