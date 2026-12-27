@@ -1,0 +1,12 @@
+# erp us-erp-balance-drilldown 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-erp-balance-drilldown
+    scenario: acc-erp-10
+    kind: command-succeeds
+    target: node scripts/test-erp-stories.mjs --story us-erp-balance-drilldown --scenario acc-erp-10
+    expect: "pass"
+  - story: us-erp-balance-drilldown
+    scenario: acc-erp-11
+    kind: command-succeeds
+    target: node scripts/test-erp-stories.mjs --story us-erp-balance-drilldown --scenario acc-erp-11
+    expect: "pass"
