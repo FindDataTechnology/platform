@@ -44,11 +44,16 @@ interface ThreadState {
 interface ThreadHandoff {
   id: number;
   taskId: string;
-  status: "waiting" | "assigned" | "returned";
+  status: "waiting" | "assigned" | "returned" | "closed";
   ticketId: string;
   requestedBy: string | null;
   agentRef: string | null;
+  assignee?: string | null;
+  assignedBy?: string | null;
   note: string | null;
+  conclusion?: string | null;
+  closedBy?: string | null;
+  closedAt?: number | null;
 }
 
 interface ThreadResponse {
@@ -76,6 +81,8 @@ export function TaskThreadPanel({ taskId, onClose }: { taskId: string; onClose?:
   const [err, setErr] = useState<string | null>(null);
   const [hosted, setHosted] = useState(false);
   const [draft, setDraft] = useState("");
+  const [assigneeDraft, setAssigneeDraft] = useState("");
+  const [conclusionDraft, setConclusionDraft] = useState("");
   const [sending, setSending] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const cursorRef = useRef(0);
@@ -186,6 +193,56 @@ export function TaskThreadPanel({ taskId, onClose }: { taskId: string; onClose?:
     }
   }, [taskId, load]);
 
+  const assignTicket = useCallback(async () => {
+    const assignee = assigneeDraft.trim();
+    if (!assignee) return;
+    try {
+      const r = await fetch(`/api/tide/tasks/${encodeURIComponent(taskId)}/thread/ticket/assign`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ assignee }),
+      });
+      const body = (await r.json().catch(() => null)) as (ThreadResponse & { ticket?: ThreadHandoff }) | null;
+      if (r.status === 403 || body?.code === "write_face_hosted") {
+        setHosted(true);
+        return;
+      }
+      if (!body?.ok) {
+        setErr(body?.error?.reason ?? body?.code ?? `HTTP ${r.status}`);
+        return;
+      }
+      setAssigneeDraft("");
+      await load();
+    } catch {
+      setErr("network");
+    }
+  }, [assigneeDraft, taskId, load]);
+
+  const closeTicket = useCallback(async () => {
+    const conclusion = conclusionDraft.trim();
+    if (!conclusion) return;
+    try {
+      const r = await fetch(`/api/tide/tasks/${encodeURIComponent(taskId)}/thread/ticket/close`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ conclusion }),
+      });
+      const body = (await r.json().catch(() => null)) as (ThreadResponse & { ticket?: ThreadHandoff }) | null;
+      if (r.status === 403 || body?.code === "write_face_hosted") {
+        setHosted(true);
+        return;
+      }
+      if (!body?.ok) {
+        setErr(body?.error?.reason ?? body?.code ?? `HTTP ${r.status}`);
+        return;
+      }
+      setConclusionDraft("");
+      await load();
+    } catch {
+      setErr("network");
+    }
+  }, [conclusionDraft, taskId, load]);
+
   const setOwner = useCallback(
     async (kind: "claim" | "release") => {
       try {
@@ -255,6 +312,55 @@ export function TaskThreadPanel({ taskId, onClose }: { taskId: string; onClose?:
         <p className="text-[11px] text-emerald-600" data-testid="facet-task-thread-handoff-status">
           {t("facetFleets.humanBoard.threadHandoffAssigned", { agent: handoff.agentRef ?? "human" })}
         </p>
+      ) : handoff?.status === "closed" ? (
+        <p className="text-[11px] text-slate-600" data-testid="facet-task-thread-ticket-closed">
+          {t("facetFleets.humanBoard.threadTicketClosed", {
+            id: handoff.ticketId ?? handoff.id,
+            conclusion: handoff.conclusion ?? "",
+            operator: handoff.closedBy ?? "—",
+          })}
+        </p>
+      ) : null}
+
+      {!hosted && handoff?.status !== "closed" ? (
+        <div className="flex flex-wrap items-center gap-1" data-testid="facet-task-thread-ticket-controls">
+          <input
+            className="rounded border border-border/60 bg-background px-1.5 py-0.5 text-[11px]"
+            value={assigneeDraft}
+            placeholder={t("facetFleets.humanBoard.threadTicketAssignPlaceholder")}
+            onChange={(e) => setAssigneeDraft(e.target.value)}
+            data-testid="facet-task-thread-assign-input"
+          />
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={!assigneeDraft.trim()}
+            onClick={() => void assignTicket()}
+            data-testid="facet-task-thread-assign-btn"
+          >
+            {t("facetFleets.humanBoard.threadTicketAssign")}
+          </Button>
+          {activeHandoff(handoff) ? (
+            <>
+              <input
+                className="rounded border border-border/60 bg-background px-1.5 py-0.5 text-[11px]"
+                value={conclusionDraft}
+                placeholder={t("facetFleets.humanBoard.threadTicketClosePlaceholder")}
+                onChange={(e) => setConclusionDraft(e.target.value)}
+                data-testid="facet-task-thread-close-input"
+              />
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={!conclusionDraft.trim()}
+                onClick={() => void closeTicket()}
+                data-testid="facet-task-thread-close-btn"
+              >
+                {t("facetFleets.humanBoard.threadTicketClose")}
+              </Button>
+            </>
+          ) : null}
+        </div>
       ) : null}
 
       {err ? (

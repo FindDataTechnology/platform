@@ -2564,6 +2564,12 @@
       "threadHandoffAssigned": "已转接人工客服 {{agent}}，历史对话已完整移交。",
       "inboxHandoffWaiting": "待人工",
       "inboxHandoffAssigned": "人工处理中",
+      "threadTicketAssignPlaceholder": "负责人（客服标识）",
+      "threadTicketAssign": "指派工单",
+      "threadTicketClosePlaceholder": "结单结论（必填）",
+      "threadTicketClose": "结单",
+      "threadTicketClosed": "工单 {{id}} 已结单：{{conclusion}}（操作者：{{operator}}）",
+      "inboxHandoffClosed": "已结单",
       "inboxTitle": "任务对话",
       "inboxEmpty": "还没有任务对话——打开一张卡说点什么。"
     },

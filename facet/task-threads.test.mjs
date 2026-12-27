@@ -239,3 +239,148 @@ test("complete history: listAllMessages returns every message past the 500-row p
   assert.equal(bounded.truncated, true);
   assert.equal(bounded.messages[0].body, "m1");
 });
+
+// ── Service desk ticket ownership (us-sd-ticket-ownership A1/A2) ─────────────
+
+test("A1: conversation → ticket assigned to a person, visible in owner's inbox until closed", () => {
+  const { store } = freshStore();
+  const t0 = 1_800_000_000_000;
+  assert.equal(store.assignTicket("empty", { assignee: "agent@x" }).code, "thread_empty");
+  store.appendMessage({ taskId: "t1", kind: "human", author: "c@x", body: "订单没收到", now: t0 });
+  assert.equal(store.assignTicket("t1", { assignee: "  " }).code, "assignee_required");
+
+  const assigned = store.assignTicket("t1", { assignee: "agent@x", assignedBy: "lead@x", note: "转工单", now: t0 + 10 });
+  assert.equal(assigned.ok, true);
+  assert.equal(assigned.created, true);
+  assert.equal(assigned.ticket.status, "assigned");
+  assert.equal(assigned.ticket.agentRef, "agent@x");
+  assert.equal(assigned.ticket.assignee, "agent@x");
+  assert.equal(assigned.ticket.assignedBy, "lead@x");
+  assert.ok(assigned.ticket.ticketId.startsWith("sd_"));
+  assert.equal(assigned.state.ownerKind, "human");
+  assert.equal(assigned.state.ownerRef, "agent@x");
+
+  const msgs = store.listMessages("t1").messages;
+  assert.equal(msgs.at(-1).kind, "system");
+  assert.equal(msgs.at(-1).meta.code, "ticket_assigned");
+  assert.equal(msgs.at(-1).meta.ticketId, assigned.ticket.ticketId);
+  assert.equal(msgs.at(-1).meta.assignee, "agent@x");
+  assert.equal(msgs.at(-1).meta.assignedBy, "lead@x");
+
+  // Owner's open inbox shows the ticket; another person's inbox does not.
+  const mine = store.listThreads({ assignee: "agent@x", openOnly: true });
+  assert.deepEqual(mine.threads.map((t) => t.taskId), ["t1"]);
+  assert.equal(mine.threads[0].ticket.status, "assigned");
+  assert.equal(mine.threads[0].ticket.assignee, "agent@x");
+  assert.deepEqual(store.listThreads({ assignee: "other@x", openOnly: true }).threads, []);
+
+  // Reassigning an active ticket keeps the ticket id and moves ownership.
+  const reassigned = store.assignTicket("t1", { assignee: "agent2@x", assignedBy: "lead@x", now: t0 + 20 });
+  assert.equal(reassigned.created, false);
+  assert.equal(reassigned.ticket.ticketId, assigned.ticket.ticketId);
+  assert.equal(reassigned.ticket.agentRef, "agent2@x");
+  assert.equal(store.readState("t1").ownerRef, "agent2@x");
+  assert.deepEqual(store.listThreads({ assignee: "agent@x", openOnly: true }).threads, []);
+  assert.equal(store.listThreads({ assignee: "agent2@x", openOnly: true }).threads.length, 1);
+
+  // A waiting async ticket assigned to a person keeps the same ticket id.
+  store.appendMessage({ taskId: "t2", kind: "human", author: "c@x", body: "在吗", now: t0 });
+  const wait = store.requestHandoff("t2", { requestedBy: "c@x", now: t0 + 5 });
+  assert.equal(wait.mode, "waiting");
+  const claimedByAssign = store.assignTicket("t2", { assignee: "agent@x", assignedBy: "lead@x", now: t0 + 15 });
+  assert.equal(claimedByAssign.created, false);
+  assert.equal(claimedByAssign.ticket.ticketId, wait.ticketId);
+  assert.equal(claimedByAssign.ticket.status, "assigned");
+  assert.equal(claimedByAssign.ticket.agentRef, "agent@x");
+  assert.equal(store.readState("t2").ownerKind, "human");
+  assert.equal(store.readState("t2").ownerRef, "agent@x");
+});
+
+test("A2: closing a ticket requires a conclusion + operator record, never silently closed", () => {
+  const { store } = freshStore();
+  const t0 = 1_800_000_000_000;
+  store.appendMessage({ taskId: "t1", kind: "human", author: "c@x", body: "退款还没到", now: t0 });
+  assert.equal(store.closeTicket("t1", { conclusion: "x", operator: "agent@x" }).code, "ticket_not_found");
+
+  const assigned = store.assignTicket("t1", { assignee: "agent@x", assignedBy: "lead@x", now: t0 + 10 });
+  const beforeCount = store.listMessages("t1").messages.length;
+  // Silent closure is refused: no conclusion, no operator → ticket stays open.
+  assert.equal(store.closeTicket("t1", { conclusion: "  ", operator: "agent@x", now: t0 + 20 }).code, "conclusion_required");
+  assert.equal(store.closeTicket("t1", { conclusion: "已退款", operator: "  ", now: t0 + 20 }).code, "operator_required");
+  assert.equal(store.getTicket("t1").status, "assigned");
+  assert.equal(store.listMessages("t1").messages.length, beforeCount, "refused closes append nothing");
+
+  const closed = store.closeTicket("t1", { conclusion: "已联系仓库并退款 42 元", operator: "agent@x", now: t0 + 30 });
+  assert.equal(closed.ok, true);
+  assert.equal(closed.changed, true);
+  assert.equal(closed.ticket.status, "closed");
+  assert.equal(closed.ticket.conclusion, "已联系仓库并退款 42 元");
+  assert.equal(closed.ticket.closedBy, "agent@x");
+  assert.equal(closed.ticket.closedAt, t0 + 30);
+  assert.equal(closed.ticket.ticketId, assigned.ticket.ticketId);
+
+  const msgs = store.listMessages("t1").messages;
+  const last = msgs.at(-1);
+  assert.equal(last.kind, "system");
+  assert.equal(last.meta.code, "ticket_closed");
+  assert.equal(last.meta.ticketId, assigned.ticket.ticketId);
+  assert.equal(last.meta.conclusion, "已联系仓库并退款 42 元");
+  assert.equal(last.meta.operator, "agent@x");
+  assert.match(last.body, /已联系仓库并退款 42 元/);
+  assert.match(last.body, /agent@x/);
+
+  // Viewing the ticket shows the closure record.
+  const viewed = store.getTicket("t1");
+  assert.equal(viewed.status, "closed");
+  assert.equal(viewed.conclusion, "已联系仓库并退款 42 元");
+  assert.equal(viewed.closedBy, "agent@x");
+
+  // Repeated close is idempotent: the original conclusion/operator win, no extra message.
+  const again = store.closeTicket("t1", { conclusion: "另一条", operator: "other@x", now: t0 + 40 });
+  assert.equal(again.duplicate, true);
+  assert.equal(again.ticket.conclusion, "已联系仓库并退款 42 元");
+  assert.equal(again.ticket.closedBy, "agent@x");
+  assert.equal(store.listMessages("t1").messages.length, msgs.length);
+
+  // Open inbox hides closed tickets; unfiltered inbox and closed view keep the audit trail.
+  assert.deepEqual(store.listThreads({ assignee: "agent@x", openOnly: true }).threads, []);
+  const all = store.listThreads({ assignee: "agent@x" });
+  assert.equal(all.threads.length, 1);
+  assert.equal(all.threads[0].ticket.status, "closed");
+  assert.equal(all.threads[0].ticket.conclusion, "已联系仓库并退款 42 元");
+  assert.equal(all.threads[0].ticket.closedBy, "agent@x");
+  assert.deepEqual(store.listThreads({ status: "closed" }).threads.map((t) => t.taskId), ["t1"]);
+});
+
+test("schema migration: existing thread_handoffs gains ticket audit columns without losing rows", async () => {
+  const Database = (await import("better-sqlite3")).default;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "thread-migrate-"));
+  const file = path.join(dir, "threads.db");
+  const raw = new Database(file);
+  raw.exec(`CREATE TABLE thread_handoffs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'waiting',
+    requested_by TEXT,
+    agent_ref TEXT,
+    note TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`);
+  raw.prepare(
+    `INSERT INTO thread_handoffs (task_id, status, requested_by, agent_ref, note, created_at, updated_at)
+     VALUES ('t1', 'waiting', 'c@x', NULL, NULL, 1, 1)`,
+  ).run();
+  raw.close();
+  const store = createThreadStore({ file });
+  const ticket = store.getTicket("t1");
+  assert.equal(ticket.status, "waiting");
+  assert.equal(ticket.conclusion, null);
+  assert.equal(ticket.closedBy, null);
+  const closed = store.closeTicket("t1", { conclusion: "done", operator: "a@x", now: 10 });
+  assert.equal(closed.ok, true);
+  assert.equal(closed.ticket.status, "closed");
+  assert.equal(closed.ticket.conclusion, "done");
+  assert.equal(closed.ticket.closedBy, "a@x");
+  store.close();
+});

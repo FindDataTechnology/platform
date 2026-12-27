@@ -6,6 +6,8 @@
 //   POST /api/tide/tasks/:id/thread/release           — hand back to ai
 //   POST /api/tide/tasks/:id/thread/read   {cursor}   — advance read cursor
 //   POST /api/tide/tasks/:id/thread/handoff {requestedBy?, note?} — seamless handoff
+//   POST /api/tide/tasks/:id/thread/ticket/assign {assignee, assignedBy?} — ticket ownership
+//   POST /api/tide/tasks/:id/thread/ticket/close  {conclusion, operator?} — close with audit
 //   POST /api/tide/service-desk/presence   {ref?}     — agent online heartbeat
 //   GET  /api/tide/service-desk/agents                — who is online now
 //
@@ -36,6 +38,8 @@ export const THREAD_CLAIM_ROUTE = "/api/tide/tasks/:id/thread/claim";
 export const THREAD_RELEASE_ROUTE = "/api/tide/tasks/:id/thread/release";
 export const THREAD_READ_ROUTE = "/api/tide/tasks/:id/thread/read";
 export const THREAD_HANDOFF_ROUTE = "/api/tide/tasks/:id/thread/handoff";
+export const THREAD_TICKET_ASSIGN_ROUTE = "/api/tide/tasks/:id/thread/ticket/assign";
+export const THREAD_TICKET_CLOSE_ROUTE = "/api/tide/tasks/:id/thread/ticket/close";
 export const SERVICE_DESK_PRESENCE_ROUTE = "/api/tide/service-desk/presence";
 export const SERVICE_DESK_AGENTS_ROUTE = "/api/tide/service-desk/agents";
 /** The inbox: every thread with messages, last row + unread count. */
@@ -105,7 +109,10 @@ export function registerTaskThreadRoutes(app, {
     corsRead(res);
     if (!auth(req, res)) return;
     const limit = Number(req.query?.limit ?? 200) || 200;
-    const inbox = store.listThreads({ limit });
+    const assignee = req.query?.assignee != null ? String(req.query.assignee) : null;
+    const openOnly = req.query?.open === "1" || req.query?.open === "true";
+    const status = req.query?.status != null ? String(req.query.status) : null;
+    const inbox = store.listThreads({ limit, assignee, openOnly, status });
     res.json({ ...inbox, sampledAt: Date.now() });
   });
 
@@ -120,11 +127,13 @@ export function registerTaskThreadRoutes(app, {
     const wantAll = req.query?.all === "1" || req.query?.all === "true";
     const page = wantAll ? store.listAllMessages(taskId) : store.listMessages(taskId, { after, limit });
     if (!page.ok) return fail(res, 400, page.code, page.code);
+    const ticket = store.getTicket ? store.getTicket(taskId) : store.getHandoff(taskId);
     res.json({
       ok: true,
       taskId,
       state: store.readState(taskId),
-      handoff: store.getHandoff(taskId),
+      handoff: ticket,
+      ticket,
       messages: page.messages,
       ...(wantAll ? { truncated: page.truncated === true } : {}),
       turnRunning: gate.isRunning(taskId),
@@ -305,6 +314,38 @@ export function registerTaskThreadRoutes(app, {
     res.status(r.mode === "waiting" ? 202 : 200).json({ ok: true, ...r });
   });
 
+  // ── service desk: ticket ownership (us-sd-ticket-ownership) ────────────────
+  app.post(THREAD_TICKET_ASSIGN_ROUTE, (req, res) => {
+    corsRead(res);
+    const user0 = auth(req, res);
+    if (!user0) return;
+    if (!mayWrite(user0)) return writeWall(res);
+    const taskId = String(req.params?.id ?? "").trim();
+    if (!taskId) return fail(res, 400, "taskId_required", "需要 taskId");
+    const assignee = req.body?.assignee ?? req.body?.agentRef ?? req.body?.ref;
+    if (assignee == null || !String(assignee).trim()) return fail(res, 400, "assignee_required", "需要指定工单负责人");
+    const assignedBy = String(req.body?.assignedBy ?? user0.email ?? "local").trim();
+    const note = req.body?.note != null ? String(req.body.note).slice(0, 1000) : null;
+    const r = store.assignTicket(taskId, { assignee, assignedBy, note, now: now() });
+    if (!r.ok) return fail(res, r.code === "thread_empty" ? 409 : 400, r.code, r.code);
+    res.json({ ok: true, ...r });
+  });
+
+  app.post(THREAD_TICKET_CLOSE_ROUTE, (req, res) => {
+    corsRead(res);
+    const user0 = auth(req, res);
+    if (!user0) return;
+    if (!mayWrite(user0)) return writeWall(res);
+    const taskId = String(req.params?.id ?? "").trim();
+    if (!taskId) return fail(res, 400, "taskId_required", "需要 taskId");
+    const conclusion = req.body?.conclusion == null ? "" : String(req.body.conclusion);
+    if (!conclusion.trim()) return fail(res, 400, "conclusion_required", "结单必须填写结论");
+    const operator = String(req.body?.operator ?? user0.email ?? "local").trim();
+    const r = store.closeTicket(taskId, { conclusion, operator, now: now() });
+    if (!r.ok) return fail(res, r.code === "ticket_not_found" ? 404 : 400, r.code, r.code);
+    res.json({ ok: true, ...r });
+  });
+
   app.post(SERVICE_DESK_PRESENCE_ROUTE, (req, res) => {
     corsRead(res);
     const user0 = auth(req, res);
@@ -349,6 +390,8 @@ export function registerTaskThreadRoutes(app, {
       THREAD_RELEASE_ROUTE,
       THREAD_READ_ROUTE,
       THREAD_HANDOFF_ROUTE,
+      THREAD_TICKET_ASSIGN_ROUTE,
+      THREAD_TICKET_CLOSE_ROUTE,
       SERVICE_DESK_PRESENCE_ROUTE,
       SERVICE_DESK_AGENTS_ROUTE,
     ],
