@@ -31,6 +31,7 @@ export const DEFAULT_CONFIG = {
   branch: "main",
   keepReleases: 2,
   debounceSec: 45,
+  maxDebounceSec: 180,
   retryDelaySec: 300,
   healthTimeoutSec: 60,
   healthPollMs: 1000,
@@ -56,6 +57,7 @@ const FLAG_KEYS = new Map([
   ["--branch", "branch"],
   ["--keep", "keepReleases"],
   ["--debounce-sec", "debounceSec"],
+  ["--max-debounce-sec", "maxDebounceSec"],
   ["--retry-delay-sec", "retryDelaySec"],
   ["--health-timeout-sec", "healthTimeoutSec"],
   ["--health-poll-ms", "healthPollMs"],
@@ -95,7 +97,7 @@ export function parseArgs(argv = []) {
       const value = rest[i + 1];
       if (value === undefined) throw new Error(`missing value for ${arg}`);
       const key = FLAG_KEYS.get(arg);
-      flags[key] = ["keepReleases", "debounceSec", "retryDelaySec", "healthTimeoutSec", "healthPollMs"].includes(key)
+      flags[key] = ["keepReleases", "debounceSec", "maxDebounceSec", "retryDelaySec", "healthTimeoutSec", "healthPollMs"].includes(key)
         ? Number(value)
         : value;
       i += 1;
@@ -228,24 +230,42 @@ export function atomicSymlink(target, linkPath) {
   fs.renameSync(tmp, linkPath);
 }
 
-export function updatePendingDebounce({ state, targetSha, now = Date.now(), debounceSec = 0, force = false }) {
+export function updatePendingDebounce({
+  state,
+  targetSha,
+  now = Date.now(),
+  debounceSec = 0,
+  maxDebounceSec = 180,
+  force = false,
+}) {
+  const clear = { ...state, pendingSha: null, pendingSince: null, pendingFirstAt: null };
   if (force || !debounceSec || debounceSec <= 0) {
-    return { wait: false, nextState: { ...state, pendingSha: null, pendingSince: null } };
+    return { wait: false, nextState: clear };
   }
   if (state.activeSha === targetSha) {
-    return { wait: false, nextState: { ...state, pendingSha: null, pendingSince: null } };
+    return { wait: false, nextState: clear };
   }
+  const nowIso = new Date(now).toISOString();
+  const firstAt = Date.parse(state.pendingFirstAt || state.pendingSince || "");
+  const maxWaitMs = maxDebounceSec > 0 ? maxDebounceSec * 1000 : Number.POSITIVE_INFINITY;
+  const maxWaitReached = Number.isFinite(firstAt) && now - firstAt >= maxWaitMs;
+  let nextState = state;
   if (state.pendingSha !== targetSha) {
-    return {
-      wait: true,
-      nextState: { ...state, pendingSha: targetSha, pendingSince: new Date(now).toISOString() },
+    nextState = {
+      ...state,
+      pendingSha: targetSha,
+      pendingSince: nowIso,
+      pendingFirstAt: Number.isFinite(firstAt) ? state.pendingFirstAt || state.pendingSince : nowIso,
     };
   }
-  const since = Date.parse(state.pendingSince || "");
-  if (!Number.isFinite(since) || now - since >= debounceSec * 1000) {
-    return { wait: false, nextState: { ...state, pendingSha: null, pendingSince: null } };
+  if (maxWaitReached) {
+    return { wait: false, nextState: { ...clear } };
   }
-  return { wait: true, nextState: state };
+  const since = Date.parse(nextState.pendingSince || "");
+  if (!Number.isFinite(since) || now - since >= debounceSec * 1000) {
+    return { wait: false, nextState: { ...clear } };
+  }
+  return { wait: true, nextState };
 }
 
 export function selectReleasesToPrune(releases, { activeSha, previousSha, keepReleases = 2 } = {}) {
@@ -533,6 +553,7 @@ export async function activateRelease({
     activatedAt: new Date().toISOString(),
     pendingSha: null,
     pendingSince: null,
+    pendingFirstAt: null,
     failedSha: null,
     failedAt: null,
     lastError: null,
@@ -680,6 +701,7 @@ export async function cmdSync({ runtimeDir, config, flags, log }) {
     if (active?.sha === sha && isReadyRelease(active.path, sha)) {
       state.pendingSha = null;
       state.pendingSince = null;
+      state.pendingFirstAt = null;
       state.activeSha = sha;
       state.activePath = active.path;
       writeState(runtimeDir, state);
@@ -704,6 +726,7 @@ export async function cmdSync({ runtimeDir, config, flags, log }) {
       targetSha: sha,
       now,
       debounceSec: config.debounceSec,
+      maxDebounceSec: config.maxDebounceSec ?? 180,
       force: flags.force,
     });
     Object.assign(state, debounce.nextState);
@@ -756,6 +779,7 @@ export async function cmdSync({ runtimeDir, config, flags, log }) {
     state.activePath = active?.path || null;
     state.pendingSha = null;
     state.pendingSince = null;
+    state.pendingFirstAt = null;
     writeState(runtimeDir, state);
     return { code: 1, error: err.message };
   } finally {
@@ -811,6 +835,7 @@ export function cmdInit({ runtimeDir, config }) {
     "branch",
     "keepReleases",
     "debounceSec",
+    "maxDebounceSec",
     "retryDelaySec",
     "healthTimeoutSec",
     "healthPollMs",

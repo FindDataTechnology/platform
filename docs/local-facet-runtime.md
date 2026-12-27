@@ -39,6 +39,7 @@ node scripts/facet-runtime.mjs init \
   "branch": "main",
   "keepReleases": 2,
   "debounceSec": 45,
+  "maxDebounceSec": 180,
   "retryDelaySec": 300,
   "healthTimeoutSec": 60,
   "healthPollMs": 1000,
@@ -89,7 +90,7 @@ capability tick --space tide --packs-dir packs
 sync
 ```
 
-`sync` 内部有 45 秒 debounce（连续提交会合并到下一批）与单写者锁；构建失败时 300 秒内不重复重试同一失败提交，可用 `--force` 立即重试。日志在 `~/.facet/runtime/logs/sync.log`。
+`sync` 内部有 45 秒 debounce（连续提交会合并到下一批）、180 秒最长等待（远端持续高频提交时仍会收敛并构建当前最新提交）与单写者锁；构建失败时 300 秒内不重复重试同一失败提交，可用 `--force` 立即重试。日志在 `~/.facet/runtime/logs/sync.log`。
 
 ## 功能预览隔离
 

@@ -63,6 +63,46 @@ test("pending debounce waits for a quiet window then releases", () => {
   assert.equal(forced.wait, false);
 });
 
+test("pending debounce has a maximum wait while new commits keep arriving", () => {
+  const t0 = Date.parse("2026-12-28T05:00:00.000Z");
+  const first = updatePendingDebounce({
+    state: {},
+    targetSha: "sha-a",
+    now: t0,
+    debounceSec: 45,
+    maxDebounceSec: 180,
+  });
+  assert.equal(first.wait, true);
+  const second = updatePendingDebounce({
+    state: first.nextState,
+    targetSha: "sha-b",
+    now: t0 + 20_000,
+    debounceSec: 45,
+    maxDebounceSec: 180,
+  });
+  assert.equal(second.wait, true);
+  assert.equal(second.nextState.pendingSha, "sha-b");
+  assert.equal(second.nextState.pendingFirstAt, "2026-12-28T05:00:00.000Z");
+  const third = updatePendingDebounce({
+    state: second.nextState,
+    targetSha: "sha-c",
+    now: t0 + 100_000,
+    debounceSec: 45,
+    maxDebounceSec: 180,
+  });
+  assert.equal(third.wait, true);
+  const due = updatePendingDebounce({
+    state: third.nextState,
+    targetSha: "sha-d",
+    now: t0 + 180_000,
+    debounceSec: 45,
+    maxDebounceSec: 180,
+  });
+  assert.equal(due.wait, false);
+  assert.equal(due.nextState.pendingSha, null);
+  assert.equal(due.nextState.pendingFirstAt, null);
+});
+
 test("prune keeps active/previous plus newest releases up to keepReleases", () => {
   const releases = [
     { sha: "old1", mtimeMs: 1 },
