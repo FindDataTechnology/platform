@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadDefaultCorpus, searchLegalText } from "../lib/legal-text-caliber.js";
 import { exportCitationList, renderCitationList } from "../lib/legal-text-citation-export.js";
+import { renderRevisitList, revisitCitationList } from "../lib/legal-text-citation-validity.js";
 
 const load = (p) => JSON.parse(readFileSync(path.join(ROOT, p), "utf8"));
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -157,6 +158,108 @@ const CHECKS = {
     const md = renderCitationList(exported, "markdown");
     if (!md.includes("出处不可达") || !md.includes(brokenId)) fail("导出产物未在清单内明示「出处不可达」");
     return `出处不可达条目 ${brokenId} 保留在清单内（${exported.items.length}/${result.hits.length}）并明示「出处不可达」`;
+  },
+  // ── us-st-citation-validity：引证清单每条可单独验真到源 ──
+  "us-st-citation-validity.acc-st-cv-1": async () => {
+    const corpus = loadDefaultCorpus();
+    const result = searchLegalText(corpus, { query: "合同", preset: "effective-only" });
+    if (!result.hits?.length) fail("前置：检索应返回若干条命中");
+    const exported = await exportCitationList(result);
+    for (const item of exported.items) {
+      if (!item.stable_id || !item.provenance?.source || !item.provenance?.as_of) {
+        fail(`导出条目 ${item.stable_id ?? item.index} 缺 stable_id 或出处`);
+      }
+      if (!item.url) fail(`导出条目 ${item.stable_id} 缺原文链接 url`);
+    }
+
+    // acc-st-cv-1：逐条回访，每条到达原文页且正文与清单摘要一致
+    const revisited = await revisitCitationList(exported, { corpus });
+    if (revisited.total !== exported.total || revisited.items.length !== exported.items.length) {
+      fail("逐条回访后清单条数变化（静默丢条）");
+    }
+    if (revisited.counts.verified !== exported.total) {
+      fail(`应逐条回访一致，实得 verified=${revisited.counts.verified}/${exported.total}`);
+    }
+    for (const [i, item] of revisited.items.entries()) {
+      const src = exported.items[i];
+      if (item.revisit_status !== "verified" || item.revisit?.excerpt_matches !== true) {
+        fail(`${item.stable_id} 回访未确认正文与摘要一致：${item.revisit_label}`);
+      }
+      if (item.url !== src.url) fail(`${item.stable_id} 回访链接与原清单不一致`);
+      const doc = corpus.documents.find((d) => d.stable_id === item.stable_id);
+      if (!doc || !doc.text.includes(item.excerpt)) fail(`${item.stable_id} 回访原文正文不含清单摘要`);
+    }
+
+    // 不可回访的条目明确标注且不丢条
+    const missingId = exported.items[0].stable_id;
+    const partial = {
+      ...corpus,
+      documents: corpus.documents.filter((d) => d.stable_id !== missingId),
+    };
+    const withMissing = await revisitCitationList(exported, { corpus: partial });
+    if (withMissing.items.length !== exported.total) fail(`不可回访条目被剔除：${withMissing.items.length}/${exported.total}`);
+    const broken = withMissing.items.find((item) => item.stable_id === missingId);
+    if (!broken || broken.revisit_status !== "unreachable") fail(`不可回访条目 ${missingId} 未标为不可回访`);
+    if (!String(broken.revisit_label ?? "").includes("不可回访")) {
+      fail(`不可回访条目未明示「不可回访」：${broken.revisit_label}`);
+    }
+    if (!broken.excerpt || !broken.provenance?.source) fail("不可回访条目应保留出处与原文摘录");
+
+    // stable_id/authority/publish_date/content 形态同样可逐条回访验真
+    const rawShape = await revisitCitationList({
+      query: "合同",
+      total: 1,
+      items: [{
+        stable_id: "statute:civil-code:577",
+        authority: "bundled-sample.statutes",
+        publish_date: corpus.documents[0].as_of,
+        content: corpus.documents[0].text,
+      }],
+    }, { corpus });
+    if (rawShape.counts.verified !== 1) fail("stable_id/authority/publish_date 形态条目未能回访验真");
+    const md = renderRevisitList(revisited);
+    if (!md.includes("原文链接：") || !md.includes("回访状态：回访一致")) fail("回访清单渲染缺原文链接或回访状态");
+    return `导出 ${exported.total} 条引证清单逐条回访均到达原文页且正文与摘要一致（${revisited.counts.verified}/${revisited.total}）；不可回访条目 ${missingId} 明示「不可回访」并保留`;
+  },
+  "us-st-citation-validity.acc-st-cv-2": async () => {
+    const base = loadDefaultCorpus();
+    const withdrawnId = "statute:civil-code:577";
+    // 撤下前采集的清单（采集时点 2026-12-01）
+    const initialCorpus = {
+      ...base,
+      documents: base.documents.map((d) => (d.stable_id === withdrawnId ? { ...d, as_of: "2026-12-01" } : d)),
+    };
+    const exported = await exportCitationList(
+      searchLegalText(initialCorpus, { query: "合同", preset: "effective-only" }),
+    );
+    // 回访时源站已撤下该条文（撤下时点 2026-12-20）
+    const withdrawnCorpus = {
+      ...initialCorpus,
+      documents: initialCorpus.documents.map((d) => (
+        d.stable_id === withdrawnId
+          ? {
+            ...d,
+            withdrawn: true,
+            withdrawn_at: "2026-12-20",
+            source_status: { reachable: false, status: "withdrawn", reason: "源站已撤下该条文" },
+          }
+          : d
+      )),
+    };
+    const revisited = await revisitCitationList(exported, { corpus: withdrawnCorpus });
+    if (revisited.items.length !== exported.total) fail(`已撤下条文被静默丢弃：${revisited.items.length}/${exported.total}`);
+    if (revisited.counts.withdrawn !== 1) fail(`withdrawn 计数应为 1，实为 ${revisited.counts.withdrawn}`);
+    if (revisited.counts.unreachable !== 0) fail("已撤下不应混同为普通不可回访");
+    const item = revisited.items.find((x) => x.stable_id === withdrawnId);
+    if (!item) fail(`已撤下条文 ${withdrawnId} 不在回访清单内`);
+    if (item.revisit_status !== "withdrawn") fail(`已撤下条文状态应为 withdrawn，实为 ${item.revisit_status}`);
+    if (!String(item.revisit?.label ?? "").includes("已撤下")) fail(`已撤下条文未标注「已撤下」：${item.revisit?.label}`);
+    if (item.collected_at !== "2026-12-01") fail(`未保留撤下前采集时点：collected_at=${item.collected_at}`);
+    if (item.provenance?.as_of !== "2026-12-01") fail(`provenance.as_of 被改写：${item.provenance?.as_of}`);
+    if (!item.excerpt) fail("已撤下条文应保留清单摘要");
+    const md = renderRevisitList(revisited);
+    if (!md.includes("已撤下") || !md.includes("2026-12-01")) fail("回访清单渲染产物未标注「已撤下」或未保留撤下前采集时点");
+    return `源站已撤下条文 ${withdrawnId} 在回访清单内标注「已撤下」，保留撤下前采集时点 2026-12-01，清单 ${revisited.items.length}/${exported.total} 条不丢`;
   },
 };
 const check = CHECKS[`${story}.${scenario}`];
