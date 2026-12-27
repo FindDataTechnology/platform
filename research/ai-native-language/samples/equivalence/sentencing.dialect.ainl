@@ -1,0 +1,8 @@
+# 对应的法律方言规格：量刑档位解释原文片段，经方言扩展点 legal.sentencing_tier 注册。
+clause sentencing.range
+  dialect legal.sentencing_tier
+  text "判处三年以上十年以下有期徒刑"
+  modality obligation
+  bound bound_inclusive
+  threshold 3
+end
