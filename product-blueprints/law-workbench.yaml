@@ -18,8 +18,8 @@
 # 检索与引证核验复用 fd-legal-search-mcp，不另立检索协议或语料源。
 # 2026-12-26 v2：明确不做 Word/WPS 原生加载项，文档处理统一走文件级通用方案（DOCX OOXML 修订稿+批注，PDF/文本解析）。
 schema: product-blueprint/v1
-version: 4
-updated: 2026-12-26
+version: 5
+updated: 2026-12-27
 
 vision: >-
   法律从业者在同一个工作台里按事项收材料、跑审查表、逐条核验引证、导出可交付的
@@ -147,6 +147,10 @@ user_stories:
     so_that: 批量纠纷/合同审查不用逐份重复操作
     status: ready
     roles: [r-inhouse, r-lawyer]
+    links:
+      # 指针：实现落在兄弟仓 law-bench-internal（src/workspace/run.py 等）；本 change 只做场景证据载体。
+      changes:
+        - law-workbench-batch-review-evidence
     acceptance:
       - id: acc-lw-batch-1
         given: 事项下有 N 份材料
@@ -226,6 +230,10 @@ user_stories:
         then: 该项显式标 unknown / blocked / warn 并说明原因，不折算为通过；scripts/verify_legal_solution.py 可复跑同一份检查并输出证据 JSON
 
 history:
+  - version: 5
+    date: 2026-12-27
+    note: >-
+      补齐 us-lw-batch-review 故事证据载体：新增 change law-workbench-batch-review-evidence，蓝图故事登记 links.changes 并由 acceptance.yaml 用 command-succeeds 绑定 scripts/test-law-workbench-batch-review.mjs 两条场景判据（真实加载兄弟仓 law-bench-internal 的 run.py/store.py/workspace.py 路由，以内存假 DB 驱动 api_run 与 workspace_export，断言 batch=true、30×5 超 120 格截断为 24 行/120 格并在 plan 说明，以及 fmt=csv 返回 BOM CSV 且 12 条数据行与 4×3 运行条目逐一对齐不丢行）；不改故事正文与 ready 状态。
   - version: 4
     date: 2026-12-26
     note: >-
