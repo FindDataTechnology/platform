@@ -73,6 +73,8 @@ user_stories:
     status: ready
     roles: [r-agent]
     domains: []
+    links:
+      changes: [video-generation-self-hosted-render-evidence]
     acceptance:
       - id: A1
         given: 一份声明工程与一段渲染时长预算
@@ -93,3 +95,10 @@ history:
   - version: 1
     date: 2026-12-14
     note: 首版：capability-domains video-generation 面首份蓝图（12 未注册面之一）。证据锚 capability-domains.json 与 hyperframes 渲染能力。
+  - version: 2
+    date: 2026-12-27
+    note: >-
+      us-vg-self-hosted-render 挂 video-generation-self-hosted-render-evidence：
+      渲染时长预算 --budget-seconds 与算力预算 --max-frames、未完成报「渲染未完成」并保留
+      <out>.render-state 可续跑状态（同 --out 续跑产出与连续渲染字节一致）、无外部生成服务调用
+      静态+运行期判据；status 保持 ready，不手改 verified。

@@ -1,22 +1,31 @@
 #!/usr/bin/env node
 // lane-skip: parameterized probe — requires --story/--scenario (bare run exits 0); invoked by change acceptance.yaml
-// us-vg-declarative-cut (video-generation) scenario probes.
+// video-generation scenario probes (us-vg-declarative-cut + us-vg-self-hosted-render).
 //
 // Exercises the real CLI (`scripts/video-render.mjs`) on throwaway declaration
 // projects and inspects the produced AVI bytes + manifest:
-//   A1: edit one caption text -> re-render -> only that caption's frame changes,
-//       every other frame stays byte-identical and all scene motion is unchanged.
-//   A2: declaration references missing font/asset -> named declaration lines in
-//       stderr, non-zero exit, and no partial/half-rendered output produced.
+//   us-vg-declarative-cut A1: edit one caption text -> re-render -> only that
+//       caption's frame changes, every other frame stays byte-identical and all
+//       scene motion is unchanged.
+//   us-vg-declarative-cut A2: declaration references missing font/asset -> named
+//       declaration lines in stderr, non-zero exit, and no partial/half-rendered
+//       output produced.
+//   us-vg-self-hosted-render A1: render a declared project with a duration
+//       budget -> retrievable cut whose duration/dimensions match the
+//       declaration, with zero external generation-service calls (verified by a
+//       preload network/child-process guard + static import-graph scan).
+//   us-vg-self-hosted-render A2: compute-budget exhaustion and timeout mid-render
+//       -> explicit 「渲染未完成」, resumable state kept, no truncated cut
+//       published; resuming with the same --out yields the full cut.
 //
-// usage: node scripts/test-video-generation-stories.mjs --story us-vg-declarative-cut --scenario A1|A2
+// usage: node scripts/test-video-generation-stories.mjs --story <us-vg-declarative-cut|us-vg-self-hosted-render> --scenario A1|A2
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CLI = path.join(ROOT, "scripts", "video-render.mjs");
@@ -111,12 +120,12 @@ function runCli(cwd, args) {
   return spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: "utf8", timeout: 60_000 });
 }
 
-function readAvi(filePath) {
+function readAvi(filePath, { allowPartial = false } = {}) {
   const buf = fs.readFileSync(filePath);
   if (buf.toString("ascii", 0, 4) !== "RIFF" || buf.toString("ascii", 8, 12) !== "AVI ") {
     fail(`${path.basename(filePath)} is not an AVI RIFF file`);
   }
-  if (buf.readUInt32LE(4) !== buf.length - 8) fail("AVI RIFF size does not match file size");
+  if (!allowPartial && buf.readUInt32LE(4) !== buf.length - 8) fail("AVI RIFF size does not match file size");
   const avihAt = buf.indexOf("avih");
   if (avihAt < 8) fail("AVI missing avih header");
   const avih = avihAt + 8;
@@ -140,7 +149,7 @@ function readAvi(filePath) {
   const frames = [];
   let cursor = moviStart;
   const end = moviStart + moviSize;
-  while (cursor + 8 <= end) {
+  while (cursor + 8 <= end && cursor + 8 <= buf.length) {
     const id = buf.toString("ascii", cursor, cursor + 4);
     const size = buf.readUInt32LE(cursor + 4);
     if (id !== "00db") fail(`unexpected AVI frame chunk ${id}`);
@@ -161,8 +170,94 @@ function readAvi(filePath) {
     frames.push(rgb);
     cursor += 8 + size + (size % 2);
   }
-  if (frames.length !== declaredFrames) fail(`AVI frames ${frames.length} != declared ${declaredFrames}`);
+  if (!allowPartial && frames.length !== declaredFrames) fail(`AVI frames ${frames.length} != declared ${declaredFrames}`);
   return { width, height, declaredFrames, frames };
+}
+
+const NET_GUARD_SOURCE = `import fs from "node:fs";
+import http from "node:http";
+import https from "node:https";
+import net from "node:net";
+import tls from "node:tls";
+import dns from "node:dns";
+import cp from "node:child_process";
+
+const marker = process.env.VG_NET_GUARD_MARKER;
+if (marker) fs.writeFileSync(marker, "armed\\n");
+const deny = (name) => () => {
+  throw new Error("external service call blocked by self-hosted render guard: " + name);
+};
+globalThis.fetch = deny("fetch");
+globalThis.XMLHttpRequest = deny("XMLHttpRequest");
+http.request = deny("http.request");
+http.get = deny("http.get");
+https.request = deny("https.request");
+https.get = deny("https.get");
+net.connect = deny("net.connect");
+net.createConnection = deny("net.createConnection");
+tls.connect = deny("tls.connect");
+dns.lookup = deny("dns.lookup");
+dns.resolve = deny("dns.resolve");
+cp.exec = deny("child_process.exec");
+cp.execFile = deny("child_process.execFile");
+cp.spawn = deny("child_process.spawn");
+cp.spawnSync = deny("child_process.spawnSync");
+`;
+
+function writeGuard(dir) {
+  const guardPath = path.join(dir, "net-guard.mjs");
+  fs.writeFileSync(guardPath, NET_GUARD_SOURCE);
+  return guardPath;
+}
+
+function runCliGuarded(cwd, args, guardPath, markerPath) {
+  return spawnSync(process.execPath, ["--import", pathToFileURL(guardPath).href, CLI, ...args], {
+    cwd,
+    encoding: "utf8",
+    timeout: 60_000,
+    env: { ...process.env, VG_NET_GUARD_MARKER: markerPath },
+  });
+}
+
+// Static proof of self-hosting: the renderer and CLI import only local modules
+// plus an allow-list of pure local builtins; no HTTP/DNS/child-process calls.
+function assertNoExternalServiceCalls() {
+  const allowedBuiltins = new Set([
+    "node:crypto",
+    "node:fs",
+    "node:path",
+    "node:zlib",
+    "node:perf_hooks",
+  ]);
+  const visited = new Set();
+  const visit = (filePath) => {
+    const abs = path.resolve(filePath);
+    if (visited.has(abs)) return;
+    visited.add(abs);
+    const text = fs.readFileSync(abs, "utf8");
+    const importRe = /\bfrom\s+["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)|\bimport\s+["']([^"']+)["']/g;
+    let match = importRe.exec(text);
+    while (match !== null) {
+      const spec = match[1] ?? match[2] ?? match[3];
+      if (spec.startsWith("node:")) {
+        if (!allowedBuiltins.has(spec)) fail(`unexpected builtin import ${spec} in ${path.relative(ROOT, abs)}`);
+      } else if (spec.startsWith(".")) {
+        visit(path.resolve(path.dirname(abs), spec));
+      } else {
+        fail(`unexpected external import ${spec} in ${path.relative(ROOT, abs)}`);
+      }
+      match = importRe.exec(text);
+    }
+    if (/\brequire\s*\(/.test(text)) fail(`unexpected require() in ${path.relative(ROOT, abs)}`);
+    if (/\b(fetch|XMLHttpRequest|WebSocket)\s*\(/.test(text)) {
+      fail(`unexpected network call in ${path.relative(ROOT, abs)}`);
+    }
+  };
+  visit(CLI);
+  for (const name of fs.readdirSync(path.join(ROOT, "lib", "video-generation"))) {
+    if (name.endsWith(".js")) visit(path.join(ROOT, "lib", "video-generation", name));
+  }
+  return [...visited].map((p) => path.relative(ROOT, p)).sort();
 }
 
 const SCENARIOS = {
@@ -285,6 +380,154 @@ const SCENARIOS = {
       fail("existing output video was modified by failed re-render");
     }
     ok(`missing font (line ${fontLine}) and asset (line ${assetLine}) named in stderr; no fresh output, existing cut untouched`);
+  },
+
+  "us-vg-self-hosted-render.A1": () => {
+    const dir = makeTmp("vg-selfhosted-a1-");
+    writeProject(dir, baseProject());
+    const guardPath = writeGuard(dir);
+    const markerPath = path.join(dir, "guard-armed.txt");
+
+    // Self-hosted proof 1 (static): imports stay inside lib/video-generation + pure local builtins.
+    const scanned = assertNoExternalServiceCalls();
+
+    // Self-hosted proof 2 (runtime): render succeeds with every outbound call primitive wired to throw.
+    const run = runCliGuarded(
+      dir,
+      ["project.json", "--out", "out-a", "--budget-seconds", "30"],
+      guardPath,
+      markerPath,
+    );
+    if (run.status !== 0) fail(`budgeted render failed (exit ${run.status}): ${run.stderr}`);
+    if (!fs.existsSync(markerPath)) fail("network guard preload did not arm before render");
+
+    const summary = JSON.parse(run.stdout.trim());
+    if (summary.status !== "completed") fail(`unexpected summary status ${summary.status}`);
+    const manifest = JSON.parse(fs.readFileSync(path.join(dir, "out-a", "manifest.json"), "utf8"));
+    const declared = baseProject();
+
+    if (manifest.canvas.width !== declared.canvas.width || manifest.canvas.height !== declared.canvas.height) {
+      fail(`manifest canvas ${manifest.canvas.width}x${manifest.canvas.height} != declared ${declared.canvas.width}x${declared.canvas.height}`);
+    }
+    if (manifest.canvas.fps !== declared.canvas.fps) fail("manifest fps != declared fps");
+    const declaredDuration = declared.scenes.reduce((sum, scene) => sum + scene.duration, 0);
+    if (Math.abs(manifest.timeline.duration - declaredDuration) > 1e-9) {
+      fail(`manifest duration ${manifest.timeline.duration} != declared ${declaredDuration}`);
+    }
+    if (manifest.scenes.length !== declared.scenes.length) fail("manifest scene count != declared");
+    for (let i = 0; i < declared.scenes.length; i += 1) {
+      const scene = manifest.scenes[i];
+      const decl = declared.scenes[i];
+      if (scene.id !== decl.id || scene.duration !== decl.duration) fail(`scene ${i} id/duration differs from declaration`);
+      if (scene.frameCount !== Math.round(decl.duration * declared.canvas.fps)) fail(`scene ${decl.id} frameCount mismatch`);
+    }
+
+    // Cut is retrievable: real AVI bytes match the manifest output hash/size + declared geometry.
+    const videoPath = path.join(dir, "out-a", "output.avi");
+    const videoBytes = fs.readFileSync(videoPath);
+    if (videoBytes.length !== manifest.output.bytes) fail("output.avi size != manifest.output.bytes");
+    if (sha256(videoBytes) !== manifest.output.sha256) fail("output.avi sha256 != manifest.output.sha256");
+    const avi = readAvi(videoPath);
+    if (avi.width !== declared.canvas.width || avi.height !== declared.canvas.height) {
+      fail(`AVI geometry ${avi.width}x${avi.height} != declared ${declared.canvas.width}x${declared.canvas.height}`);
+    }
+    if (avi.declaredFrames !== manifest.timeline.totalFrames || avi.frames.length !== manifest.timeline.totalFrames) {
+      fail(`AVI frames ${avi.frames.length}/${avi.declaredFrames} != timeline ${manifest.timeline.totalFrames}`);
+    }
+    for (let i = 0; i < avi.frames.length; i += 1) {
+      if (sha256(avi.frames[i]) !== manifest.frames[i].digest) fail(`frame ${i} digest != AVI bytes`);
+    }
+    if (manifest.render?.mode !== "self-hosted" || (manifest.render?.externalServices ?? []).length !== 0) {
+      fail("manifest does not declare self-hosted render with zero external services");
+    }
+    if (fs.existsSync(path.join(dir, "out-a.render-state"))) fail("render state left behind after completion");
+    const outEntries = fs.readdirSync(path.join(dir, "out-a")).sort().join(",");
+    if (outEntries !== "manifest.json,output.avi") fail(`unexpected output entries: ${outEntries}`);
+    ok(
+      `budgeted self-hosted render produced ${manifest.timeline.duration}s ${avi.width}x${avi.height} cut with ${avi.frames.length} frames; ` +
+        `0 external calls (guard armed, ${scanned.length} local modules scanned)`,
+    );
+  },
+
+  "us-vg-self-hosted-render.A2": () => {
+    const dir = makeTmp("vg-selfhosted-a2-");
+    writeProject(dir, baseProject());
+    const baseline = runCli(dir, ["project.json", "--out", "baseline", "--budget-seconds", "30"]);
+    if (baseline.status !== 0) fail(`baseline render failed (exit ${baseline.status}): ${baseline.stderr}`);
+    const baselineManifest = JSON.parse(fs.readFileSync(path.join(dir, "baseline", "manifest.json"), "utf8"));
+    const stateDir = path.join(dir, "cut.render-state");
+
+    // Attempt 1: compute budget exhausted after 4 of 9 frames.
+    const computeRun = runCli(dir, ["project.json", "--out", "cut", "--budget-seconds", "30", "--max-frames", "4"]);
+    if (computeRun.status !== 4) fail(`expected exit 4 on compute exhaustion, got ${computeRun.status}: ${computeRun.stderr}`);
+    if (!/渲染未完成/.test(computeRun.stderr)) fail(`stderr missing 「渲染未完成」: ${computeRun.stderr}`);
+    if (!/算力不足/.test(computeRun.stderr)) fail(`stderr missing 算力不足: ${computeRun.stderr}`);
+    const computeSummary = JSON.parse(computeRun.stdout.trim());
+    if (computeSummary.status !== "incomplete" || computeSummary.reason !== "compute") {
+      fail(`unexpected compute summary: ${computeRun.stdout}`);
+    }
+    if (computeSummary.completedFrames !== 4 || computeSummary.totalFrames !== 9 || computeSummary.resumable !== true) {
+      fail(`unexpected compute progress: ${computeRun.stdout}`);
+    }
+    if (fs.existsSync(path.join(dir, "cut"))) fail("truncated cut delivered on compute exhaustion");
+    if (!fs.existsSync(path.join(stateDir, "state.json"))) fail("resumable state missing after compute exhaustion");
+    const state1 = JSON.parse(fs.readFileSync(path.join(stateDir, "state.json"), "utf8"));
+    if (state1.status !== "incomplete" || state1.reason !== "compute" || state1.resumable !== true) {
+      fail("state.json does not mark incomplete/resumable compute stop");
+    }
+    if (state1.partial.completedFrames !== 4 || state1.timeline.totalFrames !== 9) fail("state completedFrames mismatch");
+    const journal1 = fs.readFileSync(path.join(stateDir, "frames.ndjson"), "utf8").split("\n").filter(Boolean);
+    if (journal1.length !== 4 || JSON.parse(journal1[3]).index !== 3) fail("journal does not hold exactly frames 0..3");
+    const partial = readAvi(path.join(stateDir, "output.part.avi"), { allowPartial: true });
+    if (partial.declaredFrames !== 9 || partial.frames.length !== 4) {
+      fail(`partial AVI frames ${partial.frames.length}/${partial.declaredFrames} expected 4/9`);
+    }
+
+    // Attempt 2: timeout mid-render with a microscopic duration budget.
+    const timeoutRun = runCli(dir, ["project.json", "--out", "cut", "--budget-seconds", "0.000001"]);
+    if (timeoutRun.status !== 4) fail(`expected exit 4 on timeout, got ${timeoutRun.status}: ${timeoutRun.stderr}`);
+    if (!/渲染未完成/.test(timeoutRun.stderr)) fail(`stderr missing 「渲染未完成」: ${timeoutRun.stderr}`);
+    if (!/超时/.test(timeoutRun.stderr)) fail(`stderr missing 超时: ${timeoutRun.stderr}`);
+    const timeoutSummary = JSON.parse(timeoutRun.stdout.trim());
+    if (timeoutSummary.status !== "incomplete" || timeoutSummary.reason !== "timeout") {
+      fail(`unexpected timeout summary: ${timeoutRun.stdout}`);
+    }
+    if (timeoutSummary.completedFrames < 4 || timeoutSummary.completedFrames >= 9) {
+      fail(`timeout attempt progress out of range: ${timeoutRun.stdout}`);
+    }
+    if (fs.existsSync(path.join(dir, "cut"))) fail("truncated cut delivered on timeout");
+    const state2 = JSON.parse(fs.readFileSync(path.join(stateDir, "state.json"), "utf8"));
+    if (state2.status !== "incomplete" || state2.reason !== "timeout" || state2.resumable !== true) {
+      fail("state.json does not mark incomplete/resumable timeout stop");
+    }
+    if (state2.partial.completedFrames !== timeoutSummary.completedFrames) fail("state completedFrames != timeout progress");
+    const journal2 = fs.readFileSync(path.join(stateDir, "frames.ndjson"), "utf8").split("\n").filter(Boolean);
+    if (journal2.length !== state2.partial.completedFrames) fail("journal length != state completedFrames");
+
+    // Attempt 3: resume with the same --out finishes from the journaled frame.
+    const resumeRun = runCli(dir, ["project.json", "--out", "cut", "--budget-seconds", "30"]);
+    if (resumeRun.status !== 0) fail(`resume failed (exit ${resumeRun.status}): ${resumeRun.stderr}`);
+    const resumeSummary = JSON.parse(resumeRun.stdout.trim());
+    if (resumeSummary.status !== "completed") fail(`resume did not complete: ${resumeRun.stdout}`);
+    if (resumeSummary.resumedFrames !== state2.partial.completedFrames) {
+      fail(`resume did not continue from checkpoint ${state2.partial.completedFrames} (got ${resumeSummary.resumedFrames})`);
+    }
+    if (fs.existsSync(stateDir)) fail("resumable state dir not cleaned after completion");
+    const manifest = JSON.parse(fs.readFileSync(path.join(dir, "cut", "manifest.json"), "utf8"));
+    const avi = readAvi(path.join(dir, "cut", "output.avi"));
+    if (avi.width !== 160 || avi.height !== 90 || avi.frames.length !== 9) {
+      fail(`resumed AVI geometry ${avi.width}x${avi.height}@${avi.frames.length}f`);
+    }
+    if (manifest.output.sha256 !== baselineManifest.output.sha256) {
+      fail("resumed output.avi is not byte-identical to an uninterrupted render");
+    }
+    if (JSON.stringify(manifest.frames) !== JSON.stringify(baselineManifest.frames)) {
+      fail("resumed manifest frames differ from an uninterrupted render");
+    }
+    ok(
+      `compute stop at 4/9 + timeout at ${state2.partial.completedFrames}/9 both reported 「渲染未完成」 with resumable state; ` +
+        `resume from ${resumeSummary.resumedFrames} produced byte-identical full cut`,
+    );
   },
 };
 

@@ -17,6 +17,8 @@ import { deflateSync } from "node:zlib";
 import {
   DeclarationError,
   MissingResourceError,
+  RENDER_STATE_SUFFIX,
+  RenderIncompleteError,
   decodeImage,
   lineForPointer,
   normalizeFontDeclaration,
@@ -146,11 +148,11 @@ function writeProjectDir(project, options = {}) {
 // Independent AVI reader: parses the RIFF chunks the writer produced and
 // reconstructs top-down RGB frames so tests verify the actual bytes on disk,
 // not just the manifest.
-function readAviFrames(filePath) {
+function readAviFrames(filePath, { allowPartial = false } = {}) {
   const buf = fs.readFileSync(filePath);
   assert.equal(buf.toString("ascii", 0, 4), "RIFF", "RIFF magic");
   assert.equal(buf.toString("ascii", 8, 12), "AVI ", "AVI form type");
-  assert.equal(buf.readUInt32LE(4), buf.length - 8, "RIFF size matches file size");
+  if (!allowPartial) assert.equal(buf.readUInt32LE(4), buf.length - 8, "RIFF size matches file size");
   const avihAt = buf.indexOf("avih");
   assert.ok(avihAt >= 8, "AVI has avih chunk");
   const avihData = avihAt + 8;
@@ -177,7 +179,7 @@ function readAviFrames(filePath) {
   const frames = [];
   let cursor = moviStart;
   const moviEnd = moviStart + moviSize;
-  while (cursor + 8 <= moviEnd) {
+  while (cursor + 8 <= moviEnd && cursor + 8 <= buf.length) {
     const id = buf.toString("ascii", cursor, cursor + 4);
     const size = buf.readUInt32LE(cursor + 4);
     assert.equal(id, "00db", "frame chunk id");
@@ -198,6 +200,7 @@ function readAviFrames(filePath) {
     frames.push(rgb);
     cursor += 8 + size + (size % 2);
   }
+  if (!allowPartial) assert.equal(frames.length, declaredFrames, "AVI frame count matches declared");
   return { width, height, declaredFrames, frames };
 }
 
@@ -523,4 +526,237 @@ test("CLI renders a project and reports missing resources with declaration lines
   assert.match(failed.stderr, /missing resource\(s\) in project\.json/);
   assert.ok(failed.stderr.includes(`project.json:${logoLine}`), failed.stderr);
   assert.equal(fs.existsSync(path.join(dir, "should-not-exist")), false);
+});
+
+// ── us-vg-self-hosted-render ────────────────────────────────────────────────
+
+test("self-hosted A1: render within budget returns a retrievable cut matching the declaration", () => {
+  const { dir, projectPath } = writeProjectDir(baseProject());
+  const outDir = path.join(dir, "self-hosted");
+  const result = renderProject({ projectPath, outDir, budgetSeconds: 30 });
+  const { manifest } = result;
+  const declared = baseProject();
+
+  assert.equal(manifest.render.mode, "self-hosted");
+  assert.deepEqual(manifest.render.externalServices, []);
+  assert.equal(result.resumedFrames, 0);
+
+  // Duration / dimensions match the declaration.
+  assert.equal(manifest.canvas.width, declared.canvas.width);
+  assert.equal(manifest.canvas.height, declared.canvas.height);
+  assert.equal(manifest.canvas.fps, declared.canvas.fps);
+  const declaredDuration = declared.scenes.reduce((sum, scene) => sum + scene.duration, 0);
+  assert.equal(manifest.timeline.duration, declaredDuration);
+  assert.equal(manifest.timeline.totalFrames, 9);
+  assert.deepEqual(
+    manifest.scenes.map((scene) => scene.duration),
+    declared.scenes.map((scene) => scene.duration),
+  );
+
+  // The cut is retrievable: readable bytes match the manifest size and hash.
+  const videoBytes = fs.readFileSync(result.videoPath);
+  assert.equal(videoBytes.length, manifest.output.bytes);
+  assert.equal(sha256(videoBytes), manifest.output.sha256);
+  const avi = readAviFrames(result.videoPath);
+  assert.equal(avi.width, declared.canvas.width);
+  assert.equal(avi.height, declared.canvas.height);
+  assert.equal(avi.declaredFrames, 9);
+  assert.equal(avi.frames.length, 9);
+  for (let i = 0; i < avi.frames.length; i += 1) {
+    assert.equal(sha256(avi.frames[i]), manifest.frames[i].digest);
+  }
+  assert.equal(fs.existsSync(`${outDir}${RENDER_STATE_SUFFIX}`), false, "state dir removed after completion");
+  assert.deepEqual(fs.readdirSync(outDir).sort(), ["manifest.json", "output.avi"]);
+});
+
+test("self-hosted A2: compute budget exhaustion reports 渲染未完成, keeps resumable state, and resumes identically", () => {
+  const { dir, projectPath } = writeProjectDir(baseProject());
+  const baseline = renderProject({ projectPath, outDir: path.join(dir, "baseline"), budgetSeconds: 30 });
+  const outDir = path.join(dir, "cut");
+  const stateDir = `${outDir}${RENDER_STATE_SUFFIX}`;
+
+  let caught = null;
+  try {
+    renderProject({ projectPath, outDir, budgetSeconds: 30, maxFrames: 4 });
+  } catch (error) {
+    caught = error;
+  }
+  assert.ok(caught instanceof RenderIncompleteError, `expected RenderIncompleteError, got ${caught}`);
+  assert.equal(caught.code, "RENDER_INCOMPLETE");
+  assert.equal(caught.reason, "compute");
+  assert.equal(caught.resumable, true);
+  assert.equal(caught.completedFrames, 4);
+  assert.equal(caught.totalFrames, 9);
+  assert.equal(caught.stateDir, stateDir);
+  assert.match(caught.message, /渲染未完成/);
+  assert.match(caught.message, /算力不足/);
+  assert.match(caught.message, /4\/9/);
+
+  assert.equal(fs.existsSync(outDir), false, "no truncated cut published on incomplete render");
+  const state = JSON.parse(fs.readFileSync(path.join(stateDir, "state.json"), "utf8"));
+  assert.equal(state.schema, "video-generation/render-state/v1");
+  assert.equal(state.status, "incomplete");
+  assert.equal(state.reason, "compute");
+  assert.equal(state.resumable, true);
+  assert.equal(state.partial.completedFrames, 4);
+  assert.equal(state.timeline.totalFrames, 9);
+  const journal = fs
+    .readFileSync(path.join(stateDir, "frames.ndjson"), "utf8")
+    .split("\n")
+    .filter(Boolean);
+  assert.equal(journal.length, 4);
+  assert.equal(JSON.parse(journal[3]).index, 3);
+  const partial = readAviFrames(path.join(stateDir, "output.part.avi"), { allowPartial: true });
+  assert.equal(partial.declaredFrames, 9, "partial header still declares the full timeline");
+  assert.equal(partial.frames.length, 4, "partial holds only rendered frames");
+
+  // Resume with a fresh generous budget: starts from frame 4, output identical to baseline.
+  const resumed = renderProject({ projectPath, outDir, budgetSeconds: 30 });
+  assert.equal(resumed.resumedFrames, 4);
+  assert.equal(sha256(fs.readFileSync(resumed.videoPath)), baseline.manifest.output.sha256);
+  assert.deepEqual(resumed.manifest.frames, baseline.manifest.frames);
+  assert.equal(fs.existsSync(stateDir), false, "state dir cleaned up after resumed completion");
+  const avi = readAviFrames(resumed.videoPath);
+  assert.equal(avi.frames.length, 9);
+});
+
+test("self-hosted A2: timeout reports 渲染未完成, preserves state, resumes byte-identically", () => {
+  const { dir, projectPath } = writeProjectDir(baseProject());
+  const baseline = renderProject({ projectPath, outDir: path.join(dir, "baseline"), budgetSeconds: 30 });
+  const outDir = path.join(dir, "timed-out");
+  const stateDir = `${outDir}${RENDER_STATE_SUFFIX}`;
+
+  assert.throws(
+    () => renderProject({ projectPath, outDir, budgetSeconds: 1e-6 }),
+    (error) =>
+      error instanceof RenderIncompleteError &&
+      error.reason === "timeout" &&
+      error.resumable === true &&
+      error.completedFrames < 9 &&
+      /渲染未完成/.test(error.message) &&
+      /超时/.test(error.message) &&
+      error.stateDir === stateDir,
+  );
+  assert.equal(fs.existsSync(outDir), false, "no output dir on timeout");
+  const state = JSON.parse(fs.readFileSync(path.join(stateDir, "state.json"), "utf8"));
+  assert.equal(state.status, "incomplete");
+  assert.equal(state.reason, "timeout");
+  assert.ok(state.partial.completedFrames < 9);
+  const journalLines = fs
+    .readFileSync(path.join(stateDir, "frames.ndjson"), "utf8")
+    .split("\n")
+    .filter(Boolean).length;
+  assert.equal(journalLines, state.partial.completedFrames);
+  assert.equal(
+    readAviFrames(path.join(stateDir, "output.part.avi"), { allowPartial: true }).frames.length,
+    state.partial.completedFrames,
+  );
+
+  const resumed = renderProject({ projectPath, outDir, budgetSeconds: 30 });
+  assert.equal(resumed.resumedFrames, state.partial.completedFrames);
+  assert.equal(sha256(fs.readFileSync(resumed.videoPath)), baseline.manifest.output.sha256);
+  assert.equal(fs.existsSync(stateDir), false);
+});
+
+test("self-hosted A2: an incomplete re-render leaves an existing valid cut untouched", () => {
+  const { dir, projectPath } = writeProjectDir(baseProject());
+  const outDir = path.join(dir, "published");
+  const good = renderProject({ projectPath, outDir, budgetSeconds: 30 });
+  const before = {
+    manifest: sha256(fs.readFileSync(good.manifestPath)),
+    video: sha256(fs.readFileSync(good.videoPath)),
+  };
+
+  assert.throws(
+    () => renderProject({ projectPath, outDir, budgetSeconds: 30, maxFrames: 2 }),
+    (error) => error instanceof RenderIncompleteError && error.completedFrames === 2,
+  );
+  assert.equal(sha256(fs.readFileSync(good.manifestPath)), before.manifest, "existing manifest untouched");
+  assert.equal(sha256(fs.readFileSync(good.videoPath)), before.video, "existing video untouched");
+  assert.equal(fs.existsSync(`${outDir}${RENDER_STATE_SUFFIX}`), true, "resumable state kept");
+
+  // Editing the declaration invalidates the stale state: resume starts fresh and renders the edit.
+  const source = fs.readFileSync(projectPath, "utf8");
+  const edited = source.replace('"text": "HELLO"', '"text": "WORLD"');
+  assert.notEqual(edited, source);
+  fs.writeFileSync(projectPath, edited);
+  const rerendered = renderProject({ projectPath, outDir, budgetSeconds: 30 });
+  assert.equal(rerendered.resumedFrames, 0, "stale state discarded after declaration change");
+  assert.notEqual(sha256(fs.readFileSync(rerendered.videoPath)), before.video);
+  assert.equal(fs.existsSync(`${outDir}${RENDER_STATE_SUFFIX}`), false);
+});
+
+test("self-hosted A2: torn partial video bytes are truncated to the journal on resume", () => {
+  const { dir, projectPath } = writeProjectDir(baseProject());
+  const baseline = renderProject({ projectPath, outDir: path.join(dir, "baseline"), budgetSeconds: 30 });
+  const outDir = path.join(dir, "torn");
+  const stateDir = `${outDir}${RENDER_STATE_SUFFIX}`;
+  assert.throws(
+    () => renderProject({ projectPath, outDir, maxFrames: 2 }),
+    (error) => error instanceof RenderIncompleteError && error.completedFrames === 2,
+  );
+  fs.appendFileSync(path.join(stateDir, "output.part.avi"), Buffer.alloc(97, 0xaa));
+  const resumed = renderProject({ projectPath, outDir, budgetSeconds: 30 });
+  assert.equal(resumed.resumedFrames, 2);
+  assert.equal(sha256(fs.readFileSync(resumed.videoPath)), baseline.manifest.output.sha256);
+});
+
+test("self-hosted: invalid budget arguments are rejected", () => {
+  const { projectPath } = writeProjectDir(baseProject());
+  for (const invalid of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, "5"]) {
+    assert.throws(
+      () => renderProject({ projectPath, outDir: "x", budgetSeconds: invalid }),
+      (error) => error.code === "BUDGET_INVALID",
+      `budgetSeconds=${String(invalid)}`,
+    );
+  }
+  for (const invalid of [-1, 1.5, Number.NaN, "2"]) {
+    assert.throws(
+      () => renderProject({ projectPath, outDir: "x", maxFrames: invalid }),
+      (error) => error.code === "BUDGET_INVALID",
+      `maxFrames=${String(invalid)}`,
+    );
+  }
+});
+
+test("self-hosted CLI: incomplete exits 4 with structured status and resumes with the same --out", () => {
+  const { dir } = writeProjectDir(baseProject());
+  const baseline = spawnSync(process.execPath, [CLI, "project.json", "--out", "baseline", "--budget-seconds", "30"], {
+    cwd: dir,
+    encoding: "utf8",
+    timeout: 30_000,
+  });
+  assert.equal(baseline.status, 0, baseline.stderr);
+  const baselineManifest = JSON.parse(fs.readFileSync(path.join(dir, "baseline", "manifest.json"), "utf8"));
+
+  const incomplete = spawnSync(
+    process.execPath,
+    [CLI, "project.json", "--out", "cli-resume", "--budget-seconds", "30", "--max-frames", "3"],
+    { cwd: dir, encoding: "utf8", timeout: 30_000 },
+  );
+  assert.equal(incomplete.status, 4, incomplete.stderr);
+  const summary = JSON.parse(incomplete.stdout.trim());
+  assert.equal(summary.status, "incomplete");
+  assert.equal(summary.reason, "compute");
+  assert.equal(summary.completedFrames, 3);
+  assert.equal(summary.totalFrames, 9);
+  assert.equal(summary.resumable, true);
+  assert.match(incomplete.stderr, /渲染未完成/);
+  assert.match(incomplete.stderr, /算力不足/);
+  assert.equal(fs.existsSync(path.join(dir, "cli-resume")), false);
+  assert.equal(fs.existsSync(path.join(dir, "cli-resume.render-state")), true);
+
+  const resumed = spawnSync(
+    process.execPath,
+    [CLI, "project.json", "--out", "cli-resume", "--budget-seconds", "30"],
+    { cwd: dir, encoding: "utf8", timeout: 30_000 },
+  );
+  assert.equal(resumed.status, 0, resumed.stderr);
+  const completeSummary = JSON.parse(resumed.stdout.trim());
+  assert.equal(completeSummary.status, "completed");
+  assert.equal(completeSummary.resumedFrames, 3);
+  const manifest = JSON.parse(fs.readFileSync(path.join(dir, "cli-resume", "manifest.json"), "utf8"));
+  assert.equal(manifest.output.sha256, baselineManifest.output.sha256);
+  assert.deepEqual(manifest.frames, baselineManifest.frames);
+  assert.equal(fs.existsSync(path.join(dir, "cli-resume.render-state")), false);
 });
