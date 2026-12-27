@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createSourceAlertRouter, detectSourceAnomaly } from "../lib/source-alert-router.js";
+import { expandDossierTimeline } from "../lib/entity-dossier-timeline.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
@@ -29,6 +30,12 @@ const DOM = () => {
   catch { fail(`domains.json 读不出（${p ?? "web/public/domains.json"}）`); }
 };
 const GOV = () => { const e = (DOM().domains ?? []).find((x) => x?.id === "gov-politics"); if (!e) fail("domains.json 缺 gov-politics"); return e; };
+// 实体档案样例（us-gov-entity-dossier 上游形状）；GOV_STORIES_DOSSIER_FILE 可指向变异副本证判据会红。
+const DOSSIER = () => {
+  const p = process.env.GOV_STORIES_DOSSIER_FILE;
+  try { return p ? JSON.parse(readFileSync(p, "utf8")) : load("test/fixtures/gov/entity-dossier.json"); }
+  catch { fail(`实体档案读不出（${p ?? "test/fixtures/gov/entity-dossier.json"}）`); }
+};
 // sample.body 是 1000 字截断的 JSON：只解析闭合的整行对象，截断的末行不计入。
 const rows = () => {
   const body = String(GOV().demo?.sample?.body ?? "");
@@ -207,6 +214,49 @@ const CHECKS = {
     if (!/停更时长/.test(String(resCall.payload?.summary ?? ""))) fail("解除通知摘要未写明停更时长");
     if (router.state().length !== 0) fail("解除后活跃异常未清空");
     return `恢复检查发出解除通知，同通道 ${JSON.stringify(initialChannels)}，停更时长 ${resolved.downtime_seconds}s`;
+  },
+  "us-gov-dossier-timeline.acc-gov-tl-1": () => {
+    // 判词：从实体档案展开完整时间线——事件按时间升序、每条带来源、条数与档案计数一致。
+    const raw = DOSSIER();
+    const rawEvents = Array.isArray(raw?.events) ? raw.events : [];
+    if (rawEvents.length < 2) fail(`实体档案样例事件不足（${rawEvents.length}）`);
+    if (!(raw?.counts?.events > 0)) fail("实体档案样例缺 counts.events 计数");
+    const out = expandDossierTimeline(raw);
+    if (out.count !== out.declared_count) fail(`展开条数 ${out.count} ≠ 档案计数 ${out.declared_count}`);
+    if (!out.count_matches) fail(`count_matches=false（count=${out.count}, declared=${out.declared_count}）`);
+    if (out.declared_count !== raw.counts.events) fail(`declared_count=${out.declared_count} 与档案计数 ${raw.counts.events} 不一致`);
+    if (out.events.length !== rawEvents.length) fail(`展开 ${out.events.length} 条 ≠ 档案记录 ${rawEvents.length} 条（有记录被丢弃）`);
+    for (let i = 0; i < out.events.length; i += 1) {
+      const ev = out.events[i];
+      if (typeof ev.time_ms !== "number") fail(`事件 ${ev.id} 时间不可解析：${JSON.stringify(ev.time)}`);
+      if (i > 0 && out.events[i - 1].time_ms > ev.time_ms) fail(`事件未按时间排序：${out.events[i - 1].id} → ${ev.id}`);
+      if (!ev.source?.id || !ev.source?.label) fail(`事件 ${ev.id} 缺来源`);
+    }
+    // 样例故意乱序，确认展开确实做了排序
+    const rawSorted = rawEvents.map((e) => e.time).every((t, i, a) => i === 0 || a[i - 1] <= t);
+    if (rawSorted) fail("档案样例本身有序，无法证明展开排序生效");
+    return `${out.count} 条事件按时间升序、每条带来源，条数==档案计数 ${out.declared_count}`;
+  },
+  "us-gov-dossier-timeline.acc-gov-tl-2": () => {
+    // 判词：来源冲突两记录并排标注（两来源各自读数），两条都留在时间线里不被静默丢弃。
+    const out = expandDossierTimeline(DOSSIER());
+    if (out.conflicts.length !== 1) fail(`期望 1 组来源冲突，实为 ${out.conflicts.length}`);
+    const conflict = out.conflicts[0];
+    if (conflict.status !== "conflict") fail(`冲突组 status=${conflict.status}`);
+    if (conflict.readings.length < 2) fail(`冲突组只保留 ${conflict.readings.length} 条读数`);
+    const sourceIds = new Set(conflict.readings.map((r) => r.source?.id).filter(Boolean));
+    if (sourceIds.size < 2) fail(`冲突组来源不足两侧：${[...sourceIds].join(",") || "无"}`);
+    const readings = new Set(conflict.readings.map((r) => r.reading));
+    if (readings.size < 2) fail("冲突组两侧读数相同，不构成来源冲突");
+    for (const r of conflict.readings) {
+      if (!r.reading) fail(`冲突记录 ${r.event_id} 缺读数`);
+      if (!r.source?.id) fail(`冲突记录 ${r.event_id} 缺来源`);
+      const ev = out.events.find((e) => e.id === r.event_id);
+      if (!ev) fail(`冲突记录 ${r.event_id} 被静默丢弃`);
+      if (ev.conflict?.id !== conflict.id || ev.conflict?.status !== "conflict") fail(`事件 ${r.event_id} 未标注冲突组 ${conflict.id}`);
+    }
+    const sideBySide = conflict.readings.map((r) => `${r.source.id}=${r.reading}`).join(" | ");
+    return `冲突组 ${conflict.id} 并排保留两侧读数（${sideBySide}），两记录均在时间线 ${out.count} 条中`;
   },
 };
 const check = CHECKS[`${story}.${scenario}`];
