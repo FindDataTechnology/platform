@@ -13,7 +13,8 @@
 // so it runs at most one `git rev-parse` per process, and a failure reads as
 // `directory` (a deployment without git is supported, not an error).
 
-import { create as createWorkbench, release as releaseWorkbench, sweep as sweepWorkbenches, usageOf, detectBackend, diffSince, sanitizeRef } from "../lib/run-worktree.js";
+import { create as createWorkbench, release as releaseWorkbench, sweep as sweepWorkbenches, usageOf, detectBackend, diffSince, sanitizeRef, preserve as preserveWorkbench } from "../lib/run-worktree.js";
+import { branchForWorkbench } from "../lib/workspace-artifacts.js";
 import { randomUUID } from "node:crypto";
 
 // A run reference that does NOT fall back to the bare task id. Without a claim
@@ -30,6 +31,11 @@ function fallbackRef(taskId) {
 // it. 0 deletes on release (no post-run inspection window); the sweeper still
 // converges a killed run's orphan within one interval. Operators raise this
 // once the §4 inspection surface is live.
+//
+// Persistence is independent of the inspection window: before release removes a
+// worktree bench, its commits/changes are landed on `workbench/<ref>` with the
+// agent/task identity, so the artifacts are recoverable from the branch/record
+// after the directory is gone (us-cw-artifacts-persist A1/A2).
 function keepDaysFromEnv() {
   const n = Number(process.env.WORKBENCH_KEEP_DAYS || 0);
   return Number.isFinite(n) && n > 0 ? n : 0;
@@ -44,6 +50,39 @@ export function createRunWorkbenchHost({ base, dataRoot }) {
   // reaps it — exactly the convergence the spec wants. Anything in the set is
   // skipped by sweep() no matter its age.
   const live = new Set();
+  // Who acquired each bench: attribution for the branch/record written on
+  // preserve/release. Kept in-process like `live` — a killed process cannot be
+  // attributed after the fact anyway, and the record says so honestly.
+  const owners = new Map();
+  function ownerOfTask(task) {
+    const src = task?.sourceTag ?? {};
+    const origin = task?.origin?.fleet ?? {};
+    return {
+      taskId: task?.id ?? null,
+      agentId: src.memberId ?? origin.memberId ?? task?.preset ?? task?.agent ?? null,
+    };
+  }
+  async function preserveFor(wb, opts = {}) {
+    if (!wb?.workbenchRef) return { ok: false, reason: "no workbench" };
+    const owner = owners.get(wb.workbenchRef) ?? {};
+    try {
+      return await preserveWorkbench({
+        workbenchRef: wb.workbenchRef,
+        backend: wb.backend,
+        dataRoot,
+        branch: opts.branch || branchForWorkbench(wb.workbenchRef),
+        agentId: opts.agentId ?? owner.agentId ?? null,
+        taskId: opts.taskId ?? owner.taskId ?? null,
+        turnId: opts.turnId ?? null,
+        message: opts.message ?? null,
+        baseRef: opts.baseRef ?? wb.startSha ?? null,
+        recordFile: opts.recordFile ?? null,
+        exclude: opts.exclude,
+      });
+    } catch (err) {
+      return { ok: false, reason: err?.message || String(err) };
+    }
+  }
 
   return {
     base,
@@ -75,6 +114,7 @@ export function createRunWorkbenchHost({ base, dataRoot }) {
       try {
         const wb = await createWorkbench({ base, run: ref, dataRoot, backend });
         live.add(wb.workbenchRef); // belt-and-braces: same key, in case create normalized differently
+        owners.set(wb.workbenchRef, ownerOfTask(task));
         return wb;
       } catch (err) {
         if (key) live.delete(key);
@@ -82,10 +122,34 @@ export function createRunWorkbenchHost({ base, dataRoot }) {
       }
     },
 
+    /**
+     * Land a worktree bench's artifacts on its branch + record (idempotent).
+     * Callers may do this explicitly before measuring/releasing; release()
+     * does it automatically as the backstop when the session never did.
+     */
+    async preserve(wb, opts = {}) {
+      if (wb?.backend !== "worktree") {
+        return { ok: false, backend: wb?.backend ?? null, reason: "工作台不是 git worktree，没有分支可落" };
+      }
+      return preserveFor(wb, opts);
+    },
+
     /** Non-blocking by contract (spec: slot return wins). Errors are swallowed. */
-    async release(wb) {
+    async release(wb, opts = {}) {
       if (wb?.workbenchRef) live.delete(wb.workbenchRef);
-      return releaseWorkbench({ workbenchRef: wb.workbenchRef, backend: wb.backend, dataRoot, keepDays: keepDays() });
+      let preserved = opts.preserved ?? null;
+      if (!preserved && wb?.backend === "worktree" && opts.preserve !== false) {
+        preserved = await preserveFor(wb, opts);
+      }
+      const result = await releaseWorkbench({
+        workbenchRef: wb.workbenchRef,
+        backend: wb.backend,
+        dataRoot,
+        keepDays: keepDays(),
+      });
+      if (wb?.workbenchRef) owners.delete(wb.workbenchRef);
+      if (preserved && (preserved.ok === false || !preserved.skipped)) return { ...result, preserved };
+      return result;
     },
 
     async usage(wb) {

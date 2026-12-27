@@ -371,6 +371,7 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
       // finally so a failed cleanup can never hold the slot (spec §5.10), and a
       // quota breach turns the round into a named failure (§5.5).
       if (workbench) {
+        let preserved = null;
         try {
           let changes = null;
           try {
@@ -384,10 +385,28 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
           } catch (e) {
             console.warn(`[worker-pool] workbench usage failed for ${task.id}: ${e?.message || e}`);
           }
+          // Land the run's artifacts on its branch + attributed record BEFORE
+          // release removes the worktree (us-cw-artifacts-persist A1/A2). Done
+          // after changes() so the per-turn change list still measures the
+          // working tree, not an empty post-commit diff.
+          if (typeof ctx.runWorkbench?.preserve === "function") {
+            try {
+              preserved = (await ctx.runWorkbench.preserve(workbench, {
+                agentId: worker.persona ?? null,
+                taskId: task.id,
+                turnId: ledgerTurn?.turnId ?? null,
+              })) ?? null;
+              if (preserved?.skipped) preserved = null;
+            } catch (e) {
+              preserved = { ok: false, reason: e?.message || String(e) };
+              console.warn(`[worker-pool] workbench preserve failed for ${task.id}: ${e?.message || e}`);
+            }
+          }
           const wbDetail = {
             workbench: { cwd: workbench.cwd, backend: workbench.backend, workbenchRef: workbench.workbenchRef },
             ...(changes ? { workbenchChanges: changes } : {}),
             ...(usage ? { workbenchQuota: usage } : {}),
+            ...(preserved ? { workbenchPreserved: preserved } : {}),
           };
           out = { ...out, detail: { ...(out?.detail ?? {}), ...wbDetail } };
           if (usage?.over) {
@@ -400,7 +419,7 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
           }
         } finally {
           try {
-            await ctx.runWorkbench?.release?.(workbench);
+            await ctx.runWorkbench?.release?.(workbench, preserved ? { preserved } : undefined);
           } catch (e) {
             console.warn(`[worker-pool] workbench release failed for ${task.id}: ${e?.message || e}`);
           }

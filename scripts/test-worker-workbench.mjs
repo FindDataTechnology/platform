@@ -19,6 +19,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import os from "node:os";
 import fs from "node:fs";
+import { execFileSync } from "node:child_process";
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "worker-wb-"));
 process.env.CRON_STORAGE_PATH = tmpRoot;
@@ -27,6 +28,8 @@ process.env.TASK_WORKER_MAX = "2";
 
 const engine = await import("../task-engine.js");
 const { attachWorkerPool } = await import("../server/worker-slots.js");
+const { createRunWorkbenchHost } = await import("../server/run-workbench-host.js");
+const { readArtifactRecords, branchForWorkbench } = await import("../lib/workspace-artifacts.js");
 
 test.after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
 
@@ -314,4 +317,69 @@ test("2.1 a restart that does not switch cwd settles interrupted, never promptin
   assert.equal(recorded[0]?.out?.interrupted, true);
   assert.match(recorded[0]?.out?.error ?? "", /工作台 cwd/);
   assert.equal(host.calls.release, 1, "the acquired bench is released, not leaked");
+});
+
+// ── us-cw-artifacts-persist: real host + real git worktree through the pool ──
+test("artifacts: a worker round in a git repo lands on a branch + attributed record before release removes the bench", async () => {
+  await bootEngine();
+  const repo = path.join(tmpRoot, "git-repo");
+  fs.mkdirSync(repo, { recursive: true });
+  const git = (args, env = {}) =>
+    execFileSync("git", args, {
+      cwd: repo,
+      encoding: "utf8",
+      env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", ...env },
+    }).trim();
+  git(["init", "-q", "-b", "main"]);
+  fs.writeFileSync(path.join(repo, "README.md"), "seed\n");
+  git(["add", "README.md"]);
+  git(["commit", "-q", "-m", "seed"], {
+    GIT_AUTHOR_NAME: "Seed", GIT_AUTHOR_EMAIL: "seed@example.invalid",
+    GIT_COMMITTER_NAME: "Seed", GIT_COMMITTER_EMAIL: "seed@example.invalid",
+  });
+  const dataRoot = path.join(tmpRoot, "run-workbench");
+  const host = createRunWorkbenchHost({ base: repo, dataRoot });
+  const recorded = [];
+  const ctx = makeCtx(recorded);
+  ctx.workerSpawnParams = { ...ctx.workerSpawnParams, cwd: repo };
+  ctx.runWorkbench = host;
+  attachWorkerPool(ctx, { spawnBridge: (p) => new CwdBridge(p) });
+
+  const waitFor = async (fn, ms = 4000) => {
+    const deadline = Date.now() + ms;
+    while (Date.now() < deadline) {
+      if (await fn()) return true;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    return false;
+  };
+  const t = engine.createManualTask({ prompt: "A", persona: "code", initiator: "s1", workbench: "auto" });
+  await waitFor(() => {
+    const w = CwdBridge.byPersona.get("code");
+    return w && w.getCwd() !== repo;
+  });
+  const b = CwdBridge.byPersona.get("code");
+  const benchDir = b.getCwd();
+  assert.notEqual(benchDir, repo, "the round ran in its own worktree bench");
+  fs.writeFileSync(path.join(benchDir, "artifact.txt"), "persisted output\n");
+  b.release();
+  await waitFor(() => recorded.some((r) => r.out?.detail?.workbenchPreserved));
+
+  assert.equal(engine.getTask(t.id).state, "done", "an over-limit-free preserved round still settles ok");
+  assert.equal(fs.existsSync(benchDir), false, "release removed the worktree directory");
+  const landed = recorded.find((r) => r.out?.detail?.workbenchPreserved);
+  assert.ok(landed, "turn detail carries the preserved branch/commit record");
+  const preserved = landed.out.detail.workbenchPreserved;
+  assert.equal(preserved.ok, true);
+  assert.equal(preserved.branch, branchForWorkbench(preserved.record.workbenchRef));
+  assert.equal(git(["rev-parse", `refs/heads/${preserved.branch}`]), preserved.commitSha, "branch survives the worktree");
+  const log = git(["log", "-1", "--format=%an%n%B", preserved.branch]);
+  assert.match(log, /agent:code/);
+  assert.match(log, new RegExp(`Task-Id: ${t.id}`));
+  const records = await readArtifactRecords({ repoDir: repo });
+  const rec = records.find((r) => r.commitSha === preserved.commitSha);
+  assert.ok(rec, "artifact record persisted under the repo's common git dir");
+  assert.deepEqual(rec.files.map((f) => f.path), ["artifact.txt"]);
+  assert.equal(rec.agentId, "code");
+  assert.equal(rec.taskId, t.id);
 });
