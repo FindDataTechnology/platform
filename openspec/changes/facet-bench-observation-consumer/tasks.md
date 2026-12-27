@@ -11,7 +11,7 @@
 
 ## 2. 后续 change（不在本 change 实现）
 
-- [ ] 2.1 P1 消费侧：待知验台 `bench-observation-runtime` 上线后，新增 `lib/bench-obs-client.js`（薄只读客户端 + 响应契约校验）与 Tide 双跑开关；30 天回填对拍通过后逐指标组切读面，停写 legacy `tide_eval_v2_snapshots`/`tide_retro_snapshots`（先只读归档）
+- [x] 2.1 P1 消费侧：已落 `openspec/changes/facet-bench-observation-client/`（`lib/bench-obs-client.js` 薄只读客户端 + 响应契约校验、`lib/bench-obs-read-switch.js` 默认 legacy/按组启用、`scripts/bench-obs-dual-run.mjs` 双跑、两份报告：12-18..12-27 90/90 通过，12-16..12-27 96/108 与 12-16/17 legacy 陈旧差异具名落盘）；默认切读面与停写 legacy 快照留待策略确认后另行切换，本 change 未启停
 - [ ] 2.2 P2 扩展：collab 35 指标（先修 catalog v4–v7/无 launchd/断流/维度校验）、solution-ops 5 域转快照、platform host.*/facet.* 指标、成本/token 与空表补采集；逐域过统一验收门
 - [ ] 2.3 P3 清理：FACET 旧采集/旧读面停用，看板与日报统一消费知验台读面/MCP；确认无租户/无 owner 旧脚本下线
 
