@@ -14,7 +14,7 @@
 #   · 不 sleep、不轮询：它由 launchd 定时唤醒，这本身就是订阅式值守。
 
 set -u
-REPO=/Users/chengsishi/finddata/paas-tide  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
+REPO="${FACET_RELEASE_DIR:-$HOME/finddata/paas-tide}"  # release-aware: runtime wrapper injects FACET_RELEASE_DIR
 PROBE="$REPO/scripts/probe-pump-heartbeat.mjs"
 STATE_DIR="$HOME/.facet/dispatch"
 LAST="$STATE_DIR/pump-heartbeat.last-state"

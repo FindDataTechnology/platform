@@ -72,6 +72,10 @@ export function buildServiceEnv({ baseEnv = process.env, runtimeDir, releaseDir,
   return env;
 }
 
+export function resolveInterpreter(entryPath) {
+  return entryPath.endsWith(".sh") ? "/bin/bash" : process.execPath;
+}
+
 export function resolveEntryPath(releaseDir, entry) {
   if (!entry || path.isAbsolute(entry) || entry.split(/[\\/]/).includes("..")) {
     throw new Error(`facet-service: entry must be a relative path inside the release: ${entry || "(missing)"}`);
@@ -98,7 +102,7 @@ export function main(argv = process.argv.slice(2), { env = process.env } = {}) {
   const entryPath = resolveEntryPath(releaseDir, entry);
   const meta = readReleaseMeta(releaseDir);
   const childEnv = buildServiceEnv({ baseEnv: env, runtimeDir, releaseDir, meta });
-  const child = spawn(process.execPath, [entryPath, ...args], {
+  const child = spawn(resolveInterpreter(entryPath), [entryPath, ...args], {
     cwd: releaseDir,
     env: childEnv,
     stdio: "inherit",

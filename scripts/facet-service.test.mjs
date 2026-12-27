@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { buildServiceEnv, readReleaseMeta, resolveEntryPath, resolveWebAsset } from "./facet-service.mjs";
+import { buildServiceEnv, readReleaseMeta, resolveEntryPath, resolveInterpreter, resolveWebAsset } from "./facet-service.mjs";
 
 function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "facet-service-test-"));
@@ -49,4 +49,8 @@ test("resolveEntryPath only accepts entries inside the active release", (t) => {
   assert.throws(() => resolveEntryPath(releaseDir, "../outside.js"), /relative path inside the release/);
   assert.throws(() => resolveEntryPath(releaseDir, "/etc/passwd"), /relative path inside the release/);
   assert.throws(() => resolveEntryPath(releaseDir, "facet/missing.js"), /not found/);
+});
+test("resolveInterpreter runs node for js entries and bash for shell entries", () => {
+  assert.equal(resolveInterpreter("/tmp/release/scripts/tide-ci-reader.mjs"), process.execPath);
+  assert.equal(resolveInterpreter("/tmp/release/scripts/pump-heartbeat-reader.sh"), "/bin/bash");
 });
