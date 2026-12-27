@@ -673,14 +673,7 @@ jobs:
             sleep 1
           done
           node --input-type=module -e 'import pg from "pg"; const c = new pg.Client({ connectionString: "postgresql://postgres:postgres@127.0.0.1:5432/zhiyu_test" }); await c.connect(); await c.query("DROP SCHEMA IF EXISTS capture_e2e CASCADE"); await c.end();'
-          ZHIYU_LOCAL_ROUTES=1 ZHIYU_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/zhiyu_test \
-            ZHIYU_PG_SCHEMA=capture_e2e ZHIYU_DATA_ROOT=/tmp/app-capture/zhiyu PORT=9411 HOST=0.0.0.0 \
-            PLATFORM_ALLOW_SQLITE_TESTS=1 PLATFORM_DATA_DIR=/tmp/app-capture/data DSH_HOME=/tmp/app-capture/dsh \
-            MCP_CONFIG_PATH=/tmp/app-capture/data/mcp.json LLM_API_KEY="" VOICE_API_KEY=x \
-            VOICE_API_BASE=http://127.0.0.1:3291 VOICE_MINUTES_BASE_URL=http://127.0.0.1:3291/v1 \
-            VOICE_MINUTES_MODEL=mock-minutes-model VOICE_MINUTES_API_KEY=x \
-            AUTH_MODE=forward_auth MP_TOKEN_SECRET=app-mock-secret \
-            node server.js > /tmp/app-capture/server.log 2>&1 &
+          (ZHIYU_LOCAL_ROUTES=1 ZHIYU_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/zhiyu_test ZHIYU_PG_SCHEMA=capture_e2e ZHIYU_DATA_ROOT=/tmp/app-capture/zhiyu PORT=9411 HOST=0.0.0.0 PLATFORM_ALLOW_SQLITE_TESTS=1 PLATFORM_DATA_DIR=/tmp/app-capture/data DSH_HOME=/tmp/app-capture/dsh MCP_CONFIG_PATH=/tmp/app-capture/data/mcp.json LLM_API_KEY="" VOICE_API_KEY=x VOICE_API_BASE=http://127.0.0.1:3291 VOICE_MINUTES_BASE_URL=http://127.0.0.1:3291/v1 VOICE_MINUTES_MODEL=mock-minutes-model VOICE_MINUTES_API_KEY=x AUTH_MODE=forward_auth MP_TOKEN_SECRET=app-mock-secret nohup node server.js > /tmp/app-capture/server.log 2>&1 &)
           for i in $(seq 1 90); do
             curl -sf -m 2 -H "x-forwarded-email: mobile@corp.com" -H "x-forwarded-groups: users" \
               -H "accept: application/json" http://127.0.0.1:9411/api/mp/bindcode -o /tmp/app-capture/code.json && break
