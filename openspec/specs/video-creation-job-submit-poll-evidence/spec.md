@@ -1,6 +1,9 @@
 # video-creation-job-submit-poll-evidence Specification
 
-## ADDED Requirements
+## Purpose
+us-jc-job-submit-poll（提交生成任务后能轮询进度，完成时取回产物；长任务不用守在页面，脚本化批量也能跑）是 draft、没有挂任何 change，也没有活跃/已归档的载体 change——蓝图无法把它判成 verified。
+
+## Requirements
 
 ### Requirement: us-jc-job-submit-poll 的验收以生成任务账本、REST 面与真实轮询判据为证据源
 
