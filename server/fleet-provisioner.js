@@ -24,7 +24,7 @@
 //              keep their ids and only take fields the new template declares;
 //              user-added/removed posts are preserved, targets are never
 //              reassigned, orchestration is never overwritten
-import { parseFleetTemplate, resolveFleetTemplateParams, MEMBER_RUNTIME_FIELDS } from "./fleet-template.js";
+import { parseFleetTemplate, resolveFleetTemplateParams, MEMBER_RUNTIME_FIELDS, checkFleetTemplateDependencies } from "./fleet-template.js";
 import { compileTemplateRbac } from "../lib/team-rbac.js";
 import { validateOrchestration } from "./fleet-orchestration.js";
 // The pack's `process` axis becomes the pack memory root's policy (add-pack-
@@ -104,7 +104,7 @@ function parseTemplateInput(manifest, params) {
 // Per-post resolution + unique-post degradation, shared by fresh provisioning
 // and the upgrade's newly-added members. Takes the member list it is resolving
 // so the upgrade never re-resolves (or self-conflicts) an already-matched post.
-function resolveMemberTargets(members, deps) {
+function resolveMemberTargets(members, deps, { preserveTargetsOnConflict = false } = {}) {
   const missing = [];
   const conflicts = [];
   const resolved = [];
@@ -158,10 +158,18 @@ function resolveMemberTargets(members, deps) {
         }
       }
       if (conflict) {
-        // Empty-string sentinel: the persona/cluster EXISTS so resolution
-        // would succeed — vacancy must be structural. Every other write path
-        // (建岗/swap) rejects empty targetIds, so only this path can mint one.
-        targetId = "";
+        // Whole-team import (us-yz-workspace-export A2) reproduces the source
+        // formation: the exported role reference is part of the artifact, so
+        // an occupied target is REPORTED in `conflicts` but the reference is
+        // kept (成立同构团队) rather than blanked to the vacant sentinel.
+        if (preserveTargetsOnConflict) {
+          claimed.add(key);
+        } else {
+          // Empty-string sentinel: the persona/cluster EXISTS so resolution
+          // would succeed — vacancy must be structural. Every other write path
+          // (建岗/swap) rejects empty targetIds, so only this path can mint one.
+          targetId = "";
+        }
       } else {
         claimed.add(key);
       }
@@ -212,40 +220,28 @@ function landHarness(member, getHarness) {
   return { value: null, degraded: { ref: member.ref, harness: declared, reason: "host not execute-capable" } };
 }
 
-export async function provisionFleetFromTemplate({
-  packId,
-  version,
+// Shared materialization for "land a parsed template as a brand-new fleet":
+// used by pack instantiation (provisionFleetFromTemplate, after dedup) and by
+// whole-team import (importFleetFromTemplate, us-yz-workspace-export). Every
+// member is born paused, targets degrade per-post (never the fleet), the
+// orchestration section is rewritten ref→id and validated through the same
+// write face, and a build snapshot is captured.
+async function materializeFleetFromTemplate({
+  template,
   manifest,
+  sourceTemplateBase,
   ownerEmail,
   deps,
-  now = Date.now(),
-  // 参数槽（agent-fleet-templates delta）：调用者提供 {name: value}；缺省槽
-  // 走默认值、必填槽缺失按 params-invalid 如实 422（分类留在 error 字段，
-  // 层路由转成口径）。无参数槽的模板 behavior 与落地前逐字节一致。
-  params = null,
-  // 跨域铸队覆盖（land-fleet-workspace-on-run-domain 3.1）：供给域 from-pack 的
-  // 请求体带来的舰队工作区，优先于模板声明；undefined = 未携带 → 回落模板。
-  workspace = undefined,
+  now,
+  workspace,
+  rbacByRef,
+  packIdForMemory = null,
+  version = null,
+  trigger = "provision",
+  preserveTargetsOnConflict = false,
 }) {
-  const input = parseTemplateInput(manifest, params);
-  if (!input.ok) return input;
-  const template = input.template;
-  // 建队期 RBAC 编译（team-builder us-tb-rbac-by-preference）：四层取交集后
-  // 随岗位持久化；模板声明了任一 RBAC 段才写，旧模板行为字节不变。
-  let rbacByRef = null;
-  if (template.rbac || template.members.some((m) => m.rbac !== undefined)) {
-    const compiled = compileTemplateRbac({ templateRbac: template.rbac ?? null, members: template.members, manifest });
-    if (!compiled.ok) return { ok: false, error: compiled.error, code: "team_rbac_unknown_permission" };
-    rbacByRef = compiled.byMemberRef;
-  }
-
-  // Dedup anchor (D5): same pack + same owner + still live → the existing
-  // fleet is the answer; re-installing a pack must not mint a twin. A newer
-  // installed version is NOT migrated here — upgrade is an explicit owner act.
-  const existing = deps.db.findFleetByTemplate(packId, ownerEmail);
-  if (existing) return { ok: true, fleet: existing, deduped: true };
-
-  const { resolved, missing, conflicts } = resolveMemberTargets(template.members, deps);
+  const packId = packIdForMemory;
+  const { resolved, missing, conflicts } = resolveMemberTargets(template.members, deps, { preserveTargetsOnConflict });
   const getHarness = typeof deps.getHarness === "function" ? deps.getHarness : null;
   const harnessByRef = new Map(resolved.map((r) => [r.member.ref, landHarness(r.member, getHarness)]));
   const harnessDegraded = resolved
@@ -259,7 +255,7 @@ export async function provisionFleetFromTemplate({
     // All-paused at birth INCLUDING the fleet layer: the cockpit shows the
     // 待启动 banner and the owner's start flips both layers (D3).
     state: "paused",
-    sourceTemplate: { packId, version: version ?? null },
+    sourceTemplate: sourceTemplateBase,
     // Fleet-level shared disk (land-fleet-workspace-on-run-domain 2.1): the
     // template's declaration lands with the fleet, not only in the facet.
     // 3.1: a cross-domain cast carries the workspace in the request body, which
@@ -301,6 +297,9 @@ export async function provisionFleetFromTemplate({
       // 「未声明即 null」纪律——装配期交叉闸已经判过生效值，这里只搬声明值。
       concurrency: Number.isInteger(r.member.concurrency) ? r.member.concurrency : null,
       workbench: r.member.workbench ?? null,
+      // 成员依赖的来源 pack（us-yz-workspace-export）：模板声明了就落库，
+      // 未声明 = null；导入替换内建成员依赖预检就认这一列。
+      packId: r.member.packId ?? null,
       // harness（carry-member-harness 3.1）：声明与宿主执行面相配则原样落地，
       // 不配则置空并点名（harnessDegraded），不静默落默认。
       harness: harnessByRef.get(r.member.ref).value,
@@ -308,7 +307,7 @@ export async function provisionFleetFromTemplate({
       ...(rbacByRef ? { rbac: rbacByRef[r.member.ref] ?? null } : {}),
       // 逐岗知库权限（us-tb-member-knowledge-role）：模板声明即落库，未声明 = null。
       knowledge: r.member.knowledge ?? null,
-    });
+    }, deps.auditMeta ?? null);
   }
 
   // Casting anchor (upgrade-fleet-template): ref → memberId rides the existing
@@ -316,7 +315,7 @@ export async function provisionFleetFromTemplate({
   // posts by this table before falling back to title/target.
   const anchored = typeof deps.db.updateFleet === "function"
     ? deps.db.updateFleet(fleet.id, {
-        sourceTemplate: { packId, version: version ?? null, memberRefs: Object.fromEntries(idByRef) },
+        sourceTemplate: { ...sourceTemplateBase, memberRefs: Object.fromEntries(idByRef) },
       })
     : null;
   let landedFleet = anchored ?? fleet;
@@ -363,14 +362,17 @@ export async function provisionFleetFromTemplate({
   // injection seam so a test can observe the call without a memory service;
   // when it is absent the real landing runs, and any failure is reported in
   // `memoryPolicy` rather than failing the provision.
-  const syncMemoryPolicy = typeof deps.syncMemoryPolicy === "function"
-    ? deps.syncMemoryPolicy
-    : (args) => landPackMemoryPolicy(args);
-  const memoryPolicy = await syncMemoryPolicy({ packId, manifest, liveFleets: 1 }).catch((err) => ({
-    ok: false,
-    action: "failed",
-    reason: String(err?.message ?? err),
-  }));
+  let memoryPolicy = null;
+  if (packId) {
+    const syncMemoryPolicy = typeof deps.syncMemoryPolicy === "function"
+      ? deps.syncMemoryPolicy
+      : (args) => landPackMemoryPolicy(args);
+    memoryPolicy = await syncMemoryPolicy({ packId, manifest, liveFleets: 1 }).catch((err) => ({
+      ok: false,
+      action: "failed",
+      reason: String(err?.message ?? err),
+    }));
+  }
 
   // Build snapshot (team-builder us-tb-build-snapshot-prefetch): 建队实化完成
   // 即落一份结构化快照（成员/能力域/记忆·通知·知库·RBAC·bench 声明/引用版本/
@@ -380,9 +382,9 @@ export async function provisionFleetFromTemplate({
     buildSnapshot = captureTeamBuildSnapshot({
       db: deps.db,
       fleetId: fleet.id,
-      trigger: "provision",
+      trigger,
       manifest,
-      packId,
+      packId: packId ?? null,
       packVersion: version ?? null,
       now,
     });
@@ -405,6 +407,131 @@ export async function provisionFleetFromTemplate({
     buildSnapshot: buildSnapshot?.snapshot ?? null,
     buildSnapshotValidation: buildSnapshot?.validation ?? null,
   };
+}
+
+export async function provisionFleetFromTemplate({
+  packId,
+  version,
+  manifest,
+  ownerEmail,
+  deps,
+  now = Date.now(),
+  // 参数槽（agent-fleet-templates delta）：调用者提供 {name: value}；缺省槽
+  // 走默认值、必填槽缺失按 params-invalid 如实 422（分类留在 error 字段，
+  // 层路由转成口径）。无参数槽的模板 behavior 与落地前逐字节一致。
+  params = null,
+  // 跨域铸队覆盖（land-fleet-workspace-on-run-domain 3.1）：供给域 from-pack 的
+  // 请求体带来的舰队工作区，优先于模板声明；undefined = 未携带 → 回落模板。
+  workspace = undefined,
+}) {
+  const input = parseTemplateInput(manifest, params);
+  if (!input.ok) return input;
+  const template = input.template;
+  // 建队期 RBAC 编译（team-builder us-tb-rbac-by-preference）：四层取交集后
+  // 随岗位持久化；模板声明了任一 RBAC 段才写，旧模板行为字节不变。
+  let rbacByRef = null;
+  if (template.rbac || template.members.some((m) => m.rbac !== undefined)) {
+    const compiled = compileTemplateRbac({ templateRbac: template.rbac ?? null, members: template.members, manifest });
+    if (!compiled.ok) return { ok: false, error: compiled.error, code: "team_rbac_unknown_permission" };
+    rbacByRef = compiled.byMemberRef;
+  }
+
+  // Dedup anchor (D5): same pack + same owner + still live → the existing
+  // fleet is the answer; re-installing a pack must not mint a twin. A newer
+  // installed version is NOT migrated here — upgrade is an explicit owner act.
+  const existing = deps.db.findFleetByTemplate(packId, ownerEmail);
+  if (existing) return { ok: true, fleet: existing, deduped: true };
+
+  return materializeFleetFromTemplate({
+    template,
+    manifest,
+    sourceTemplateBase: { packId, version: version ?? null },
+    ownerEmail,
+    deps,
+    now,
+    workspace,
+    rbacByRef,
+    packIdForMemory: packId,
+    version,
+    trigger: "provision",
+  });
+}
+
+// Whole-team import (us-yz-workspace-export A2): take the artifact exported by
+// GET /api/fleets/:id/export, run it through the SAME template parser, check
+// every member dependency (source pack installed? model in the target roster?)
+// against the receiving workspace, and land an isomorphic team (same member
+// roster/roles/cadence/runtime tuning, refs and orchestration rewired to the
+// new member ids, all paused at birth).
+//
+// Refusal is ALL-OR-NOTHING and itemized: if any declared pack is not installed
+// or any declared model is absent from a KNOWN roster, nothing is written and
+// `missing` lists every gap at once (kind + packId/model + member refs).
+export async function importFleetFromTemplate({
+  manifest,
+  ownerEmail,
+  deps,
+  name = null,
+  workspace = undefined,
+  now = Date.now(),
+}) {
+  // Accept the exported artifact as-is ({ fleet: {...} }) or a bare fleet
+  // section; anything else fails through the parser with its own error code.
+  const doc =
+    manifest && typeof manifest === "object" && !Array.isArray(manifest) &&
+    manifest.fleet && typeof manifest.fleet === "object" && !Array.isArray(manifest.fleet)
+      ? manifest
+      : { fleet: manifest };
+  const parsed = parseFleetTemplate(doc);
+  if (!parsed.ok) {
+    return {
+      ok: false,
+      error: `invalid fleet template: ${parsed.error}`,
+      ...(parsed.code ? { code: parsed.code } : {}),
+      ...(parsed.exceeding ? { exceeding: parsed.exceeding } : {}),
+    };
+  }
+  const template = parsed.template;
+  if (typeof name === "string" && name.trim()) template.name = name.trim().slice(0, 120);
+
+  const dependencyCheck = checkFleetTemplateDependencies(template, {
+    getInstalledPack: deps.getInstalledPack ?? null,
+    modelRoster: deps.modelRoster ?? null,
+  });
+  if (!dependencyCheck.ok) {
+    return {
+      ok: false,
+      code: "dependencies-missing",
+      error: `import refused — target workspace is missing member dependencies: ${dependencyCheck.missing
+        .map((m) => m.error)
+        .join("; ")}`,
+      missing: dependencyCheck.missing,
+    };
+  }
+
+  let rbacByRef = null;
+  if (template.rbac || template.members.some((m) => m.rbac !== undefined)) {
+    const compiled = compileTemplateRbac({ templateRbac: template.rbac ?? null, members: template.members, manifest: doc });
+    if (!compiled.ok) return { ok: false, error: compiled.error, code: "team_rbac_unknown_permission" };
+    rbacByRef = compiled.byMemberRef;
+  }
+
+  const materialized = await materializeFleetFromTemplate({
+    template,
+    manifest: doc,
+    sourceTemplateBase: { packId: null, version: null, imported: true },
+    ownerEmail,
+    deps,
+    now,
+    workspace,
+    rbacByRef,
+    packIdForMemory: null,
+    version: null,
+    trigger: "import",
+    // A2 同构团队：导出产物里的角色引用原样保留（占用冲突仍在 conflicts 里如实报告）。
+    preserveTargetsOnConflict: true,
+  });
+  return { ...materialized, imported: true };
 }
 
 // Explicit, owner-initiated template upgrade (upgrade-fleet-template).
@@ -501,6 +628,8 @@ export async function upgradeFleetFromTemplate({
     // 逐岗知库权限（us-tb-member-knowledge-role）：模板声明了新值时覆盖；
     // 未声明（parser 输出无该键）保留既有声明，不改写。
     if (m.knowledge !== undefined) updates.knowledge = m.knowledge;
+    // 成员依赖的来源 pack（us-yz-workspace-export）：模板声明了新来源才覆盖。
+    if (m.packId) updates.packId = m.packId;
     // Matched posts take the harness only when this host executes it.
     const dh = landHarness(m, getHarness);
     if (dh.value) updates.harness = dh.value;
@@ -534,6 +663,7 @@ export async function upgradeFleetFromTemplate({
       inputPolicy: r.member.inputPolicy ?? null,
       concurrency: Number.isInteger(r.member.concurrency) ? r.member.concurrency : null,
       workbench: r.member.workbench ?? null,
+      packId: r.member.packId ?? null,
       harness: d.value,
       knowledge: r.member.knowledge ?? null,
     });
