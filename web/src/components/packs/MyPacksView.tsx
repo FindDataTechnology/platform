@@ -11,7 +11,6 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "./Badge";
 import { VendorEarningsPanel } from "./VendorEarningsPanel";
 import { updatablesFrom, runBulkUpdate, type BulkResult } from "@/lib/pack-bulk-update";
-import { useAppConfig } from "@/hooks/useAppConfig";
 
 // The manifest `dashboard` / `dashboards[]` sections (openspec: pack-native-
 // dashboards). Typed locally on purpose: the section is a pack-declaration,
@@ -84,10 +83,13 @@ function toolkitsOf(pack: InstalledPack): { id: string; title: string; descripti
   return out;
 }
 
-/** Host-relative sandbox URL for one board: legacy keeps the original bare
- *  route; multi boards use the canonical id-prefixed route. */
-function dashboardHref(facetBase: string, packId: string, d: DashboardLink): string {
-  const root = `${facetBase}/api/pack-dashboard/${encodeURIComponent(packId)}/`;
+/** Same-origin cell URL for one board: the 壹座 cell serves the dashboards of
+ *  the packs it installed (server/routes/packs.js mounts the facet host
+ *  handler), so this never depends on the shared facet host's own pack store
+ *  or on a server-only facet address. Legacy keeps the bare route; multi
+ *  boards use the canonical id-prefixed route. */
+function dashboardHref(packId: string, d: DashboardLink): string {
+  const root = `/api/pack-dashboard/${encodeURIComponent(packId)}/`;
   return d.legacy ? root : `${root}${encodeURIComponent(d.id)}/`;
 }
 
@@ -112,11 +114,6 @@ interface UninstallPreview {
 
 export function MyPacksView() {
   const { t } = useTranslation();
-  const config = useAppConfig();
-  // The facet deployment's base (the same runtime config the tide board reads).
-  // A pack dashboard is hosted BY FACET, so its URL is this base + the hosting
-  // route — no hardcoded host, and no link at all when the base is unset.
-  const facetBase = String(config?.tideBoardUrl ?? "").trim().replace(/\/+$/, "");
   const [packs, setPacks] = useState<InstalledPack[]>([]);
   const [latest, setLatest] = useState<Record<string, number>>({});
   // 市场列表读不到时 `latest` 是空的。空 != 「都已是最新」——必须能区分，
@@ -376,16 +373,15 @@ export function MyPacksView() {
                 </span>
               )}
               <div className="ml-auto flex flex-wrap gap-2">
-                {facetBase && dashboards.map((board, boardIndex) => (
-                  // Second channel, facet-hosted URL opened by the host (same
-                  // asset the sandbox route serves; the 壹座 catalog
-                  // external-service entry is the third channel and is tracked
-                  // in the change's tasks, not hardcoded here). First link
-                  // keeps the historical testid; extra boards get their id.
+                {dashboards.map((board, boardIndex) => (
+                  // Hosted by the SAME cell that installed the pack: the route
+                  // is mounted in server/routes/packs.js and gated like every
+                  // other cell route. First link keeps the historical testid;
+                  // extra boards get their id.
                   <a
                     key={board.id}
                     className="inline-flex items-center rounded-md border border-border px-3 py-1.5 text-sm text-foreground hover:border-primary"
-                    href={dashboardHref(facetBase, pack.packId, board)}
+                    href={dashboardHref(pack.packId, board)}
                     target="_blank"
                     rel="noreferrer"
                     data-testid={boardIndex === 0

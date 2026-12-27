@@ -26,6 +26,7 @@ import {
 } from "../pack-projection.js";
 import { defaultBakedRoots, readBakedVersions } from "../../lib/pack-plugins.js";
 import { installBudgetVerdict } from "../../lib/cell-mcp-budget.js";
+import { registerPackDashboardRoutes } from "../../facet/pack-dashboard-routes.js";
 import { deriveDeeds, DEED_MODE } from "../../lib/pack-deeds.js";
 import { packUsageWindow, packInstallCheckSummary, recordPackInstallCheck, recordPackInstallCheckAttempt } from "../usage-telemetry.js";
 import { declaredMcpServers } from "../dsh-mcp-delivery.js";
@@ -41,6 +42,18 @@ import { publicErrorFor } from "../../lib/error-redaction.js";
 // strings + i18n block intact), so a client round-trip stays valid.
 export function registerPackRoutes(ctx) {
   const { app, db, broadcast } = ctx;
+
+  // ── Pack-native dashboards on the cell (壹座 host) ─────────────────────────
+  // A pack installed into a 壹座 cell materializes its manifest `dashboards[]`
+  // files under this cell's data dir (pack-store.js). The cell must be able to
+  // serve them from the SAME origin as 壹座: hosted deployments run a shared
+  // facet service whose installed_packs is unrelated to any user's cell, so a
+  // link to facetBase/api/pack-dashboard/<packId>/... 404s even after install.
+  // Reuse the facet host handler (same path rules, MIME allowlist and
+  // `CSP: sandbox allow-scripts` posture); auth is the cell gate in front.
+  registerPackDashboardRoutes(app, {
+    getInstalledPack: (packId) => db?.getInstalledPack?.(packId) ?? null,
+  });
 
   // ── 装包闸：MCP server 上限（mcp-injection-budget-residual 2.2）──────────────
   //
