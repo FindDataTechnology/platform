@@ -13800,28 +13800,28 @@
      },
      "get_score": {
       "canonical": {
-       "brief": "Reads the stored score for a doc_id with an optional prompt_version filter and no model call; the record carries evidence_spans and as_of. Returns found false when absent."
+       "brief": "Reads the stored score for a doc_id (optional prompt_version filter) with no model call; carries evidence_spans and as_of. Absent returns found false; revoked returns found true, status revoked, revoked=true and revoked_at, never the old score as current (old score only in original_score/history)."
       },
       "human": {
        "en": {
         "name": "Fetch a stored score",
-        "summary": "Fetches the latest stored score for a document id, optionally filtered by prompt version; no record returns found false."
+        "summary": "Fetches the latest stored score for a document id, optionally filtered by prompt version; no record returns found false; a revoked record shows revoked status and time, not the old score."
        },
        "es": {
         "name": "Obtener puntuación guardada",
-        "summary": "Obtiene la puntuación guardada más reciente de un documento, filtrable por versión del prompt; sin registro devuelve found en false."
+        "summary": "Obtiene la puntuación guardada más reciente de un documento, filtrable por versión; sin registro devuelve found en false; una revocada muestra estado y hora de revocación, no el score antiguo."
        },
        "fr": {
         "name": "Récupérer un score enregistré",
-        "summary": "Récupère le score enregistré le plus récent d'un document, filtrable par version du prompt ; sans enregistrement, found vaut false."
+        "summary": "Récupère le dernier score enregistré d'un document, filtrable par version ; sans enregistrement, found vaut false ; un score révoqué montre son état et son heure de révocation, pas l'ancien score."
        },
        "ja": {
         "name": "保存済みスコアを取得",
-        "summary": "文書 ID の保存済み最新スコアを取得し、プロンプト版で絞り込めます。記録がなければ found が false で返ります。"
+        "summary": "文書 ID の保存済み最新スコアを取得し、プロンプト版で絞り込めます。記録がなければ found が false で返り、取り消し済みなら状態と取り消し時刻を返して旧スコアを現行として返しません。"
        },
        "zh": {
         "name": "取已存分数",
-        "summary": "按文档标识取已落库的最近一条分数，可按版本过滤；无记录返回未找到标记。"
+        "summary": "按文档标识取已落库的最近一条分数，可按版本过滤；无记录返回未找到标记；已撤回记录明示撤销态与撤回时间，不把旧分当现行分返回。"
        }
       }
      },
@@ -13854,28 +13854,28 @@
      },
      "list_scores": {
       "canonical": {
-       "brief": "Lists stored score records with doc_id, prompt_version, since and until filters; returns count and items, each carrying as_of and evidence_spans. Read-only, no model call."
+       "brief": "Lists stored score records with doc_id, prompt_version, since and until filters; returns count and items, each carrying as_of and evidence_spans. Revoked records are hidden by default; include_revoked=true returns them with revoked=true, revoked_at and revocation_reason. Read-only, no model call."
       },
       "human": {
        "en": {
         "name": "List score records",
-        "summary": "Lists stored scores filtered by document, version or date range; versions coexist without overwriting, and no model is called."
+        "summary": "Lists stored scores filtered by document, version or date range; versions coexist without overwriting; revoked records are hidden unless include_revoked=true, and no model is called."
        },
        "es": {
         "name": "Listar puntuaciones",
-        "summary": "Lista las puntuaciones guardadas filtrando por documento, versión o rango de fechas; las versiones coexisten sin sobrescribirse y no se llama al modelo."
+        "summary": "Lista las puntuaciones guardadas filtrando por documento, versión o fechas; las versiones coexisten sin sobrescribirse; las revocadas se ocultan salvo include_revoked=true y no se llama al modelo."
        },
        "fr": {
         "name": "Lister les scores",
-        "summary": "Liste les scores enregistrés filtrés par document, version ou plage de dates ; les versions coexistent sans écrasement et le modèle n'est pas appelé."
+        "summary": "Liste les scores enregistrés filtrés par document, version ou dates ; les versions coexistent sans écrasement ; les scores révoqués sont masqués sauf include_revoked=true, sans appel au modèle."
        },
        "ja": {
         "name": "スコア記録を一覧",
-        "summary": "文書・版・期間で絞って保存済みスコアを一覧します。版ごとに併存して上書きされず、モデルは呼びません。"
+        "summary": "文書・版・期間で絞って保存済みスコアを一覧します。版ごとに併存して上書きされず、取り消し済みは既定で除外され include_revoked=true で回査でき、モデルは呼びません。"
        },
        "zh": {
         "name": "列出分数记录",
-        "summary": "按文档、版本或时间区间列出已存分数，不同版本并存不覆盖，只读不调模型。"
+        "summary": "按文档、版本或时间区间列出已存分数，不同版本并存不覆盖；已撤回记录默认不返回，include_revoked=true 可回查，只读不调模型。"
        }
       }
      },
@@ -13903,6 +13903,33 @@
        "zh": {
         "name": "重跑失败条目",
         "summary": "只重跑任务中失败或待处理的条目，已成功的跳过，需重传这些条目的原文。"
+       }
+      }
+     },
+     "revoke_score": {
+      "canonical": {
+       "brief": "Revokes a stored score by doc_id or score_id with a required reason; original_score and revocation reason are kept as two histories without modifying the score row. Idempotent; hidden from list_scores unless include_revoked=true; get_score shows status revoked and revoked_at. No model call."
+      },
+      "human": {
+       "en": {
+        "name": "Revoke a score",
+        "summary": "Revokes a stored score by doc id or score id with a reason, keeping original score and reason as two histories; hidden from default lists, and retrieval shows revoked status and time."
+       },
+       "es": {
+        "name": "Revocar una puntuación",
+        "summary": "Revoca una puntuación guardada por doc_id o score_id con motivo, conservando score original y motivo como dos historias; se oculta de las listas por defecto y la consulta muestra estado y hora."
+       },
+       "fr": {
+        "name": "Révoquer un score",
+        "summary": "Révoque un score enregistré par doc_id ou score_id avec un motif, en conservant score d'origine et motif comme deux historiques ; masqué des listes par défaut, la consultation montre état et heure."
+       },
+       "ja": {
+        "name": "スコアを取り消す",
+        "summary": "doc_id または score_id と理由で保存済みスコアを取り消します。元スコアと理由を二つの履歴として保持し、既定の一覧から除外、回査時は取り消し状態と時刻を明示します。"
+       },
+       "zh": {
+        "name": "撤回评分记录",
+        "summary": "复核者按 doc_id 或 score_id 附理由撤回一条评分：保留原始分与撤回理由两条历史，默认列表不再返回，回查明示撤销态与撤回时间，不调模型。"
        }
       }
      },

@@ -106,6 +106,30 @@ function progressProbe(scenario) {
   return parsed.detail;
 }
 
+// 在线撤回的真跑探针：实现本体在兄弟仓 fd-sentiment（不触网、临时 SQLite），
+// 通过真实 MCP 工具面跑 score_document / revoke_score / list_scores / get_score。
+function revokeProbe(scenario) {
+  const repo = sentimentRepo();
+  const python = sentimentPython(repo);
+  const probeScript = path.join(ROOT, "scripts", "sentiment-revoke-probe.py");
+  const res = spawnSync(python, ["-B", probeScript, repo, scenario], {
+    cwd: ROOT,
+    encoding: "utf8",
+    timeout: 120_000,
+    maxBuffer: 16 * 1024 * 1024,
+    env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1", FD_SENTIMENT_PG_URI: "" },
+  });
+  if (res.error) fail(`无法运行在线撤回探针：${res.error.message}`);
+  const raw = `${res.stderr ?? ""}\n${res.stdout ?? ""}`.trim();
+  const lines = String(res.stdout ?? "").trim().split("\n").filter(Boolean);
+  let parsed = null;
+  try { parsed = JSON.parse(lines[lines.length - 1]); } catch { /* 由下方报错 */ }
+  if (!parsed) fail(`在线撤回探针无 JSON 输出（exit ${res.status}）：${raw.slice(-600)}`);
+  if (res.status !== 0 || parsed.ok !== true) fail(`在线撤回探针失败（${scenario}）：${parsed.error || raw.slice(-600)}`);
+  if (parsed.scenario !== scenario) fail(`探针 scenario 不符：${parsed.scenario}`);
+  return parsed.detail;
+}
+
 const CHECKS = {
   "us-ss-batch-score.acc-ss-batch-1": () => {
     const d = sentDesc();
@@ -165,6 +189,16 @@ const CHECKS = {
   "us-ss-batch-progress.acc-ss-prog-2": () => {
     if (!briefHas(/progress is recomputed from item states/)) fail("market-annotations get_task_status 未声明进度由条目状态重算");
     return progressProbe("acc-ss-prog-2");
+  },
+  "us-ss-economy-online-revoke.acc-ss-revoke-1": () => {
+    if (!briefHas(/include_revoked/)) fail("market-annotations 未声明 list_scores 默认隐藏已撤回记录与 include_revoked=true 回查");
+    if (!briefHas(/original_score/)) fail("market-annotations 未声明撤回保留原始分历史 original_score");
+    return revokeProbe("acc-ss-revoke-1");
+  },
+  "us-ss-economy-online-revoke.acc-ss-revoke-2": () => {
+    if (!briefHas(/revoked_at/)) fail("market-annotations 未声明 get_score 明示撤销态与撤回时间 revoked_at");
+    if (!briefHas(/never the old score as current/)) fail("market-annotations 未声明撤回后不把旧分当现行分返回");
+    return revokeProbe("acc-ss-revoke-2");
   },
 };
 const check = CHECKS[`${story}.${scenario}`];
