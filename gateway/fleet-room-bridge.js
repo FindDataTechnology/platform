@@ -217,7 +217,10 @@ export function registerFleetRoomBridge(app, {
     if (!room) return { ok: false, status: 404 };
     if (room.ownerEmail === email) return { ok: true, room };
     const members = store.membersOf(roomId) ?? [];
-    const me = members.find((m) => m.kind === "user" && m.ref === email && m.presence !== "removed");
+    // Authorization follows the seat STATE, not the presence label: a member
+    // who left or was removed (state=left|removed) has no read face here even
+    // though their presence column still says active (us-zhiyu-room-scope).
+    const me = members.find((m) => m.kind === "user" && m.ref === email && m.state === "active");
     // An active user member may subscribe their OWN fleet into the room (the
     // spec: 订阅一支订阅者自己拥有的团队); only the owner lists/unlists all.
     return me ? { ok: true, room, member: me } : { ok: false, status: 404 };

@@ -586,7 +586,10 @@ export function registerZhiyuRoutes(app, {
     // Generate minutes data first (capture-meeting-outcomes-into-memory)
     let minutesData = null;
     try {
-      const members = store.membersOf(room.id).filter((m) => m.state !== "removed");
+      // Minutes carry the shared conversation tail: only an ACTIVE seat may
+      // receive them. A member who already left (or was removed) must not be
+      // sent room A's content again after leaving (us-zhiyu-room-scope).
+      const members = store.membersOf(room.id).filter((m) => m.state === "active");
       const shared = store
         .messagesAfter(room.id, 0, { viewerMemberId: null, limit: 10_000 })
         .filter((m) => m.visibility === "shared" && (m.kind === "human" || m.kind === "agent"));
@@ -778,7 +781,7 @@ export function registerZhiyuRoutes(app, {
   app.get("/api/zhiyu/metrics", (req, res) => {
     const user = resolveUser(req);
     if (!user) return rejectUnauthenticated(req, res);
-    const metrics = typeof store.commMetrics === "function" ? store.commMetrics() : {};
+    const metrics = typeof store.commMetrics === "function" ? store.commMetrics(user.email) : {};
     res.json({ ok: true, module: "zhiyu", ...metrics, at: new Date().toISOString() });
   });
 

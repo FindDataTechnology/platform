@@ -99,6 +99,31 @@ const CHECKS = {
     }
     return "真跑：IM 桥 + 嵌入窗同源消息 → 会话流一行 + meta.source.channel 真实渠道";
   },
+  "us-zhiyu-room-scope.acc-zhiyu-scope-1": () => {
+    // 真跑场景（us-zhiyu-room-scope / acc-zhiyu-scope-1）：两个独立空间 A 与 B，
+    // B 的成员查询看不到 A 的任何会话/成员/嵌入席位；退出/被移除的旧成员同样
+    // 立刻失去列表、订阅、机器面与纪要（作用域只认 ACTIVE 席位）。
+    const store = read("gateway/zhiyu/store.js");
+    if (!/roomListFor\(email\)[\s\S]{0,1200}?m\.state = 'active'/.test(store)) fail("roomListFor 未按 ACTIVE 席位收口（退场房间仍会出现在列表）");
+    if (!/commMetrics\(email = null\)/.test(store)) fail("commMetrics 未按调用者收口聚合计数");
+    const index = read("gateway/zhiyu/index.js");
+    if (!/store\.commMetrics\(user\.email\)/.test(index)) fail("/api/zhiyu/metrics 未带调用者身份");
+    if (!/m\.kind === "user" && m\.ref === email && m\.state === "active"/.test(index)) fail("authorize 未按 ACTIVE 席位收口");
+    const fleet = read("gateway/fleet-room-bridge.js");
+    if (!/m\.state === "active"/.test(fleet) || /presence !== "removed"/.test(fleet)) fail("fleet-room-bridge 仍按 presence 放行旧成员");
+    const ingest = read("gateway/zhiyu/capture-ingest.js");
+    if (!/actorMember\.state === "active"/.test(ingest)) fail("capture-ingest 未拒绝已退场成员的投递");
+    const meeting = read("gateway/zhiyu/meeting-agent-routes.js");
+    if (!/actorInRoom\(meeting, actor\)/.test(meeting)) fail("meeting-agent-routes 未把机器面 actor 绑定到会议室成员");
+    try {
+      execFileSync(process.execPath, ["--test", path.join(ROOT, "scripts/test-zhiyu-room-scope.mjs")], {
+        cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"],
+      });
+    } catch (e) {
+      fail(`真跑场景测试失败: ${String(e.stdout || e.stderr || e.message).slice(-800)}`);
+    }
+    return "真跑：A/B 独立空间 → B 成员查不到 A 的会话/成员/嵌入席位；退场成员即刻收口";
+  },
 };
 const check = CHECKS[`${story}.${scenario}`];
 if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }
