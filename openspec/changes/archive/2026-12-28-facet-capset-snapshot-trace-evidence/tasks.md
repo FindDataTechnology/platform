@@ -9,10 +9,10 @@
 
 ## 2. 验证
 
-- [x] 2.1 复跑 `node scripts/test-facet-capset-snapshot-trace.mjs --all`（3 条场景均 `pass`）
+- [x] 2.1 复跑 `node scripts/test-facet-capset-snapshot-trace.mjs --all`（3 条场景均 `pass`；work book 改 PG-only 后探针对隔离临时根显式设 `FACET_WORK_STORE_BACKEND=sqlite`）
 - [x] 2.2 复跑 `node --test test/facet-work-capability-set.test.mjs`
 - [x] 2.3 通过 `node scripts/check-story-acceptance-decl.mjs facet-capset-snapshot-trace-evidence`、`node scripts/check-product-blueprint.mjs --strict product-blueprints/facet-capability-assembly.yaml`、`node scripts/check-product-blueprint.mjs changes --strict` 与 `openspec validate facet-capset-snapshot-trace-evidence --strict`
 
 ## Workflow follow-up
 
-- 归档时合并 `specs/capability-assembly/spec.md` 到 `openspec/specs/capability-assembly/spec.md`，并确认 Goal Loop 扫描不再出现 `us-capset-snapshot-trace` 缺口。
+- 已归档到 `openspec/changes/archive/2026-12-28-facet-capset-snapshot-trace-evidence/`，`specs/capability-assembly/spec.md` 的两条 Requirement 已合并进 `openspec/specs/capability-assembly/spec.md`；Goal Loop 扫描不再出现 `change:facet-capset-snapshot-trace-evidence` 与 `story:facet-capability-assembly:us-capset-snapshot-trace` 缺口，故事保持 `ready`，由 Tide gate/verdict 按证据判定是否 `verified`。
