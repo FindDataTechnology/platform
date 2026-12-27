@@ -76,8 +76,8 @@
 # 20 行 / 6 文件；差额为 product-blueprints/bench.yaml:1——外部新增文件，非本域来源）；本文件命中 10 行未变。
 # 进入通道见 product-blueprints/README.md。
 schema: product-blueprint/v1
-version: 11
-updated: 2026-12-26
+version: 12
+updated: 2026-12-27
 
 vision: >-
   知识图谱团队与数据工程用一套机读本体声明说清「有哪些域、哪些实体、每个实体的主键与显示列」，
@@ -462,6 +462,8 @@ user_stories:
     i_want: 从图谱里的一个实体出发，只读查询它的直接关系（related）、谁引用了它（citing）、被谁推翻或取代（overruled_by），并可按 as_of 过滤失效边
     so_that: 复核法条/指导案例的适用与失效上下文时不必手写图查询
     status: ready
+    links:
+      changes: [legal-kg-relation-query-evidence]
     roles: [r-kg-team]
     domains: [data-ontology]
     acceptance:
@@ -481,6 +483,13 @@ user_stories:
 
 history:
 
+  - version: 12
+    date: 2026-12-27
+    note: >-
+      us-ont-kg-relation-query 挂 story-evidence change `legal-kg-relation-query-evidence`：
+      2026-12-27 线上 fd-text-core pod（镜像 sha-de5be63，服务 4.2.11）只读 MCP 实测回执
+      （tools/list 26 工具、kg_relation 三件 + as_of/limit/图缺失错误契约）冻结为场景证据，
+      探针 `scripts/test-legal-kg-relation-stories.mjs` 复跑 3 条验收并含负例自证；status 保持 ready，verified 由 Tide 证据链判定。
   - version: 11
     date: 2026-12-26
     note: >-
