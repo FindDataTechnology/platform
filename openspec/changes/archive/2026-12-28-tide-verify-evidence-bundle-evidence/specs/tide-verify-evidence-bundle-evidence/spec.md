@@ -1,5 +1,9 @@
 # Delta for tide-verify-evidence-bundle-evidence
 
+## Purpose
+
+锁定 `us-tide-verify-evidence-bundle` 故事的三条可执行证据判据与双侧登记：verify 卡 gate 追加 `verify-evidence-bundle` 且缺包/篡改/失配即 block（A1）；看板客户证据面只暴露客户安全投影与 4 张 390×844 截图（A2）；首份样板包 integrity 通过且单元/路由测试全绿（A3）。
+
 ## ADDED Requirements
 
 ### Requirement: verify / combined 卡的 gate 必须追加 verify-evidence-bundle 检查
