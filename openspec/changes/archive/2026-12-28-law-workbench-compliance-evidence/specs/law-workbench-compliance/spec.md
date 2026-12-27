@@ -1,5 +1,9 @@
 # Delta for law-workbench-compliance
 
+## Purpose
+
+锁定 `us-lw-compliance-selfcheck` 故事的两条可执行证据判据：`law-bench-internal` 的 `/compliance` 页面与 `GET /api/workspace/compliance` 按 6 个合规模块列出带法条依据的自查清单且 `labor` 6 项逐项渲染（acc-lw-comp-1）；一键建 `cause=合规自查·劳动用工` 事项并预置含模块全部自查项的自查技能（acc-lw-comp-2）。
+
 ## ADDED Requirements
 
 ### Requirement: 合规自查按 6 个模块展示清单且 labor 含 6 项带法条依据的自查项
