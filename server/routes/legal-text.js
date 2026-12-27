@@ -6,8 +6,8 @@
 // lib/legal-text-caliber.js / lib/legal-text-citations.js /
 // lib/legal-text-citation-export.js 的纯逻辑里，路由只做参数搬运与错误映射：
 //   GET  /api/legal-text/calibers                            —— 口径词表（文书类型/层级/时效/预设）
-//   GET  /api/legal-text/search                              —— ?q=&doc_type=&level=&validity=&preset=
-//   POST /api/legal-text/search                              —— { query, doc_type, level, validity, preset }
+//   GET  /api/legal-text/search                              —— ?q=&doc_type=&level=&validity=&preset=&include_historical=
+//   POST /api/legal-text/search                              —— { query, doc_type, level, validity, preset, include_historical }
 //   GET  /api/legal-text/documents/:stableId                 —— 文档回链视图（段落锚点 + 来源可达状态）
 //   GET  /api/legal-text/documents/:stableId/paragraphs/:n   —— 单段落回链
 //   GET  /api/legal-text/citations/resolve                   —— ?stable_id=&paragraph= 展开引用
@@ -55,6 +55,7 @@ function pickParams(raw = {}) {
     level: raw.level,
     validity: raw.validity ?? raw.status,
     preset: raw.preset ?? raw.caliber_preset,
+    include_historical: raw.include_historical ?? raw.includeHistorical ?? raw.include_history ?? raw.includeHistory,
     caliber: raw.caliber,
   };
 }
