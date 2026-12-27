@@ -1,0 +1,12 @@
+# 故事场景证据声明：us-wp-safe-self-serve-onboarding 两场景（真实运行兄弟仓 fd-wire 开户实现）。
+scenarios:
+  - story: us-wp-safe-self-serve-onboarding
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-wire-platform-onboarding.mjs --story us-wp-safe-self-serve-onboarding --scenario A1
+    expect: "pass"
+  - story: us-wp-safe-self-serve-onboarding
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-wire-platform-onboarding.mjs --story us-wp-safe-self-serve-onboarding --scenario A2
+    expect: "pass"
