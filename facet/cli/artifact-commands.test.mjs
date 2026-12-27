@@ -178,6 +178,8 @@ test("CLI A1/A2: preview draft without touching online; spec-invalid publish nam
   assert.equal(out.code, 1);
   assert.equal(out.error.error.code, "ARTIFACT_SPEC_INVALID");
   assert.ok(out.error.error.details.fields.includes("content.panels[0].title"), JSON.stringify(out.error));
+  assert.ok(out.error.error.fields.includes("content.panels[0].title"), JSON.stringify(out.error));
+  assert.ok(out.error.error.errors.some((e) => e.field === "content.panels[0].title"), JSON.stringify(out.error));
   out = await invoke(["show", "art-cli-a1"], { store });
   assert.equal(out.result.published.version, "r1");
   assert.equal(out.result.published.content, onlineV1);
