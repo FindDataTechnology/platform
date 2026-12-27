@@ -43,19 +43,24 @@ x86/x86_64 只属于 e2e 车道（`.github/workflows/app-e2e.yml` 的模拟器�
 镜像 `<image-registry>/yizuo/android-apk:<版本>`（`:apply` 是移动 tag）。下载主机
 拉下来跑一次即可落盘并前移清单：
 
+> 下载根已迁出 cheap 集群（2026-12-28）：Windows laptop（`100.64.0.10`）的
+> `D:/fd-installers/dl` 是唯一权威落点，集群内 `/srv/dl` 不再服务下载。运维机用
+> `DL_HOST=win DL_ROOT=D:/fd-installers/dl node scripts/release-sync.mjs ...` /
+> `mobile-release-sync.mjs ...`（脚本按 Windows 路径自动走 scp + PowerShell hardlink）。
+
 ```bash
-docker run --rm -v /srv/dl:/srv/dl \
-  <image-registry>/yizuo/android-apk:<版本> \
-  node /bundle/apply.mjs --root /srv/dl
+# 自动档镜像轨（未来如恢复）落到下载主机时，--root 必须指向 Windows 落点，
+# 而不是 cheap3 的 /srv/dl。
+node /bundle/apply.mjs --root D:/fd-installers/dl
 ```
 
-它拷包 → 逐个 URL 验 200 → 原子替换 `/srv/dl/app/app-releases.json`（**App 内「检查更新」
+它拷包 → 逐个 URL 验 200 → 原子替换 `D:/fd-installers/dl/app/app-releases.json`（**App 内「检查更新」
 唯一读取的文件**，每项带 `artifacts:[{abi,filename,size,sha256,url}]`）。校验不过就保持
 上一版本，不会把死链写进清单。把同一条命令挂成主机 timer 就是无人值守的发布；重复执行
 是幂等的。
 
-手工兜底仍在（自动档没跑时由运维机补）：`DL_HOST=cheap3 node scripts/mobile-release-sync.mjs v<版本>`
-——它取 Release 资产、算 sha256、rsync 落盘并合并写同一张清单。
+手工兜底仍在（自动档没跑时由运维机补）：`DL_HOST=win DL_ROOT=D:/fd-installers/dl node scripts/mobile-release-sync.mjs v<版本>`
+——它取 Release 资产、算 sha256、scp 落盘并合并写同一张清单（Windows 路径自动启用 scp/PowerShell 传输）。
 
 版本号只有一个源：`app/app.json` 的 `expo.version`。tag（`app-v<版本>`）与它不一致时，
 发布档会在开工前直接失败；改版本后跑 `npm run version:sync`，`test/version-sync.test.mjs`
@@ -88,7 +93,7 @@ OTA 配置在 `app/app.json`：`updates.url` =
 
 ```bash
 node scripts/ota-publish.mjs --platform android --out dist/ota
-DL_HOST=cheap3 node scripts/ota-publish.mjs --platform android --rsync
+DL_HOST=win DL_ROOT=D:/fd-installers/dl node scripts/ota-publish.mjs --platform android --rsync
 ```
 
 端点与目录布局、验证/回退、Caddy 转发见 [`docs/mobile-ota.md`](../docs/mobile-ota.md)。

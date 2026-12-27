@@ -24,7 +24,9 @@
 // The manifest is written ONLY after every url it publishes answers 200 — a
 // dead link there is indistinguishable from "no update" (fail-closed).
 //
-// Env: DL_HOST (ssh host), DL_ROOT (/srv/dl), DL_BASE (public https base),
+// Env: DL_HOST (ssh host), DL_ROOT (default D:/fd-installers/dl on the Windows
+//      laptop; POSIX roots still work for legacy hosts),
+//      DL_BASE (public https base),
 //      GH_REPO (default FindDataTechnology/platform).
 // Run from an operator machine holding gh + ssh — never CI.
 
@@ -35,6 +37,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { isEntrypoint } from "./lib/entrypoint.mjs";
+import { isWindowsDlRoot, winUpload, winReadFile } from "./lib/dl-win.mjs";
 import {
   APP_DIR_NAME,
   MANIFEST_NAME,
@@ -118,7 +121,7 @@ async function main() {
 
   const repo = process.env.GH_REPO || "FindDataTechnology/platform";
   const dlHost = process.env.DL_HOST;
-  const dlRoot = process.env.DL_ROOT || "/srv/dl";
+  const dlRoot = process.env.DL_ROOT || "D:/fd-installers/dl";
   const dlBase = process.env.DL_BASE || "https://platform.finddatatech.cloud/dl";
 
   const release = JSON.parse(run("gh", ["api", `repos/${repo}/releases/tags/${releaseTag}`]));
@@ -162,14 +165,26 @@ async function main() {
   }
   if (!dlHost) throw new Error("DL_HOST is not set — set it or pass --skip-rsync");
 
-  const dest = `${dlHost}:${dlRoot}/${APP_DIR_NAME}/${version}/`;
-  run("rsync", ["-c", "--progress", ...picked.map((p) => path.join(cacheDir, p.asset.name)), dest]);
-  console.log(`[3/4] rsynced ${picked.length} APK(s) → ${dest}`);
+  const win = isWindowsDlRoot(dlRoot);
+  const versionDir = `${dlRoot}/${APP_DIR_NAME}/${version}`;
+  const dest = `${dlHost}:${versionDir}/`;
+  const apkFiles = picked.map((p) => path.join(cacheDir, p.asset.name));
+  if (win) {
+    winUpload(dlHost, apkFiles, versionDir);
+    console.log(`[3/4] uploaded ${picked.length} APK(s) → ${dest}`);
+  } else {
+    run("rsync", ["-c", "--progress", ...apkFiles, dest]);
+    console.log(`[3/4] rsynced ${picked.length} APK(s) → ${dest}`);
+  }
 
   // Read the live manifest back so a re-run merges instead of overwriting.
   let existing = { schema: 1, releases: [] };
   try {
-    existing = JSON.parse(run("ssh", [dlHost, `cat ${dlRoot}/${APP_DIR_NAME}/${MANIFEST_NAME} 2>/dev/null || echo '{"schema":1,"releases":[]}'`]));
+    const manifestPath = `${dlRoot}/${APP_DIR_NAME}/${MANIFEST_NAME}`;
+    const raw = win
+      ? winReadFile(dlHost, manifestPath)
+      : run("ssh", [dlHost, `cat ${manifestPath} 2>/dev/null || echo '{"schema":1,"releases":[]}'`]);
+    if (String(raw).trim()) existing = JSON.parse(raw);
   } catch {
     /* first publish */
   }
@@ -198,7 +213,11 @@ async function main() {
 
   const manifestFile = path.join(cacheDir, MANIFEST_NAME);
   writeFileSync(manifestFile, `${JSON.stringify(next, null, 2)}\n`);
-  run("rsync", ["-c", manifestFile, `${dlHost}:${dlRoot}/${APP_DIR_NAME}/`]);
+  if (win) {
+    winUpload(dlHost, [manifestFile], `${dlRoot}/${APP_DIR_NAME}`);
+  } else {
+    run("rsync", ["-c", manifestFile, `${dlHost}:${dlRoot}/${APP_DIR_NAME}/`]);
+  }
   console.log(`[4/4] manifest now lists ${next.releases.map((r) => r.version).join(", ")}`);
   console.log(`      all ${entry.artifacts.length} url(s) this entry publishes answer 200`);
 }

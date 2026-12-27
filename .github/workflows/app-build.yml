@@ -307,9 +307,10 @@ jobs:
   # 后跑同一个脚本。脚本先拷包、再逐个 URL 验 200、最后原子替换 app-releases.json；
   # 校验不过就保持上一版本（fail-closed，单测钉住）。
   #
-  # 主机侧一次装好 timer 后即无人值守：
-  #   docker pull $REGISTRY/$IMAGE:apply && docker run --rm -v /srv/dl:/srv/dl \
-  #     $REGISTRY/$IMAGE:apply node /bundle/apply.mjs --root /srv/dl
+  # 主机侧一次装好 timer 后即无人值守（下载根已迁到 Windows laptop）：
+  #   docker pull $REGISTRY/$IMAGE:apply && docker run --rm \
+  #     -v D:/fd-installers/dl:D:/fd-installers/dl \
+  #     $REGISTRY/$IMAGE:apply node /bundle/apply.mjs --root D:/fd-installers/dl
   # `:apply` 是移动 tag（每次发布覆盖），只从镜像仓主域拉——次域 relay 是 tag 级去重，
   # 同名 tag 重推不回灌，别从 ccr 拉它。
   #
@@ -328,7 +329,7 @@ jobs:
     env:
       REGISTRY: ${{ vars.IMAGE_REGISTRY }}
       IMAGE: yizuo/android-apk
-      # The public base manifest urls point at (Caddy → /srv/dl).
+      # The public base manifest urls point at (Caddy → Windows D:/fd-installers/dl).
       DL_BASE: https://platform.finddatatech.cloud/dl
     steps:
       - uses: actions/checkout@v4
@@ -464,7 +465,7 @@ jobs:
             echo "On the download host (run once; then put it on a timer):"
             echo ""
             echo '```'
-            echo "docker run --rm -v /srv/dl:/srv/dl $REGISTRY/$IMAGE:$APP_VERSION node /bundle/apply.mjs --root /srv/dl"
+            echo "docker run --rm -v D:/fd-installers/dl:D:/fd-installers/dl $REGISTRY/$IMAGE:$APP_VERSION node /bundle/apply.mjs --root D:/fd-installers/dl"
             echo '```'
             echo ""
             echo "Copies the APKs, proves every url answers 200, then atomically replaces app-releases.json; a dead url leaves the previous release in place."

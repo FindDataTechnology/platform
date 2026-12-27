@@ -20,7 +20,8 @@
 //                --prune keeps the newest 2 version dirs (never lane/)
 //
 // Env: FD_WEB_DIR (default ~/finddata/fd-official-web), DL_HOST, DL_ROOT
-// (default /srv/dl), GH_REPO (default FindDataTechnology/platform).
+// (default D:/fd-installers/dl on the Windows laptop; a POSIX root like /srv/dl
+// still works for legacy hosts), GH_REPO (default FindDataTechnology/platform).
 // Run from a dev machine holding gh + gitee + ssh credentials — never CI.
 
 import { execFileSync, spawnSync } from "node:child_process";
@@ -30,6 +31,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { generateLatestYml } from "../electron/updater-core.js";
+import { isWindowsDlRoot, winUpload, winHardlink, winListDir, winRemoveDirs, winVersionListing } from "./lib/dl-win.mjs";
 
 // ── Snapshot rules (mirror of fd-official-web src/lib/desktop-releases.ts ──
 // the cross-repo contract; both sides change together, see
@@ -307,10 +309,13 @@ function defaultStat(file) {
 // installers in under the exact names the ymls declare.
 async function publishLaneFromDl({ version, dlHost, dlRoot, dlBase, dryRun }) {
   const dir = `${dlRoot}/platform/${version}`;
-  const listing = run("ssh", [
-    dlHost,
-    `cd ${dir} && for f in *; do [ -f "$f" ] || continue; printf '%s\\t%s\\t' "$f" "$(stat -c %s "$f")"; openssl dgst -sha512 -binary "$f" | base64 -w0; printf '\\n'; done`,
-  ]);
+  const win = isWindowsDlRoot(dlRoot);
+  const listing = win
+    ? winVersionListing(dlHost, dir)
+    : run("ssh", [
+        dlHost,
+        `cd ${dir} && for f in *; do [ -f "$f" ] || continue; printf '%s\\t%s\\t' "$f" "$(stat -c %s "$f")"; openssl dgst -sha512 -binary "$f" | base64 -w0; printf '\\n'; done`,
+      ]);
   const entries = parseDlListing(listing);
   const texts = laneYmlTexts({ version, entries });
   const laneNames = Object.keys(texts);
@@ -328,14 +333,33 @@ async function publishLaneFromDl({ version, dlHost, dlRoot, dlBase, dryRun }) {
   const channelFile = path.join(cacheDir, "channel.json");
   writeFileSync(channelFile, JSON.stringify(channel, null, 2) + "\n");
 
-  const laneDest = `${dlHost}:${dlRoot}/platform/${LANE_DIR}/`;
-  run("rsync", ["-c", ...laneNames.map((n) => path.join(cacheDir, n)), channelFile, laneDest]);
+  const laneDir = `${dlRoot}/platform/${LANE_DIR}`;
+  const laneFiles = [...laneNames.map((n) => path.join(cacheDir, n)), channelFile];
+  const laneDest = `${dlHost}:${laneDir}/`;
+  if (win) {
+    winUpload(dlHost, laneFiles, laneDir);
+  } else {
+    run("rsync", ["-c", ...laneFiles, laneDest]);
+  }
   const links = laneNames.flatMap((n) =>
     parseYmlFileUrls(texts[n]).map((url) => ({ laneName: url, assetName: url })),
   );
-  const linkCmds = laneLinkCommands({ dlRoot, version, links });
-  run("ssh", [dlHost, linkCmds.join(" && ")]);
-  console.log(`[lane] ${laneNames.length} metadata file(s) + channel.json → ${laneDest}; ${linkCmds.length} installer link(s)`);
+  if (win) {
+    const pairs = [];
+    const seen = new Set();
+    for (const l of links) {
+      const key = `${l.assetName}\0${l.laneName}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      pairs.push({ src: `${dlRoot}/platform/${version}/${l.assetName}`, dst: `${laneDir}/${l.laneName}` });
+    }
+    winHardlink(dlHost, pairs);
+    console.log(`[lane] ${laneFiles.length} metadata file(s) → ${laneDest}; ${pairs.length} installer link(s)`);
+  } else {
+    const linkCmds = laneLinkCommands({ dlRoot, version, links });
+    run("ssh", [dlHost, linkCmds.join(" && ")]);
+    console.log(`[lane] ${laneNames.length} metadata file(s) + channel.json → ${laneDest}; ${linkCmds.length} installer link(s)`);
+  }
 
   for (const n of laneNames) {
     const url = `${dlBase}/platform/${LANE_DIR}/${n}`;
@@ -365,7 +389,7 @@ async function main() {
   const repo = process.env.GH_REPO || "FindDataTechnology/platform";
   const webDir = process.env.FD_WEB_DIR || path.join(homedir(), "finddata", "fd-official-web");
   const dlHost = process.env.DL_HOST;
-  const dlRoot = process.env.DL_ROOT || "/srv/dl";
+  const dlRoot = process.env.DL_ROOT || "D:/fd-installers/dl";
   // The dl subdomain has no DNS (dl-host-findings: NAT fleet can't own it);
   // production serves /dl/* from the public platform host.
   const dlBase = process.env.DL_BASE || "https://platform.finddatatech.cloud/dl";
@@ -482,19 +506,43 @@ async function main() {
   ];
   for (const name of wanted) ensureCached(name);
 
-  const dest = `${dlHost}:${dlRoot}/platform/${entry.version}/`;
-  run("rsync", ["-c", "--progress", ...wanted.map((n) => path.join(cacheDir, n)), dest]);
-  console.log(`[4/4] rsynced ${wanted.length} artifacts → ${dest}`);
+  const win = isWindowsDlRoot(dlRoot);
+  const versionDir = `${dlRoot}/platform/${entry.version}`;
+  const dest = `${dlHost}:${versionDir}/`;
+  const wantedFiles = wanted.map((n) => path.join(cacheDir, n));
+  if (win) {
+    winUpload(dlHost, wantedFiles, versionDir);
+    console.log(`[4/4] uploaded ${wanted.length} artifacts → ${dest}`);
+  } else {
+    run("rsync", ["-c", "--progress", ...wantedFiles, dest]);
+    console.log(`[4/4] rsynced ${wanted.length} artifacts → ${dest}`);
+  }
 
   // Lane: metadata + channel.json land in /platform/lane/, installers are
   // hard-linked in under the name the yml declares (spaces and all).
   const channelFile = path.join(cacheDir, "channel.json");
   writeFileSync(channelFile, JSON.stringify(buildChannelJson(entry, tag), null, 2) + "\n");
-  const laneDest = `${dlHost}:${dlRoot}/platform/${LANE_DIR}/`;
-  run("rsync", ["-c", ...laneNames.map((n) => path.join(cacheDir, n)), channelFile, laneDest]);
-  const linkCmds = laneLinkCommands({ dlRoot, version: entry.version, links });
-  run("ssh", [dlHost, linkCmds.join(" && ")]);
-  console.log(`[lane] ${laneNames.length} metadata file(s) + channel.json → ${laneDest}; ${linkCmds.length} installer link(s)`);
+  const laneDir = `${dlRoot}/platform/${LANE_DIR}`;
+  const laneFiles = [...laneNames.map((n) => path.join(cacheDir, n)), channelFile];
+  const laneDest = `${dlHost}:${laneDir}/`;
+  if (win) {
+    winUpload(dlHost, laneFiles, laneDir);
+    const pairs = [];
+    const seen = new Set();
+    for (const l of links) {
+      const key = `${l.assetName}\0${l.laneName}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      pairs.push({ src: `${versionDir}/${l.assetName}`, dst: `${laneDir}/${l.laneName}` });
+    }
+    winHardlink(dlHost, pairs);
+    console.log(`[lane] ${laneFiles.length} metadata file(s) → ${laneDest}; ${pairs.length} installer link(s)`);
+  } else {
+    run("rsync", ["-c", ...laneFiles, laneDest]);
+    const linkCmds = laneLinkCommands({ dlRoot, version: entry.version, links });
+    run("ssh", [dlHost, linkCmds.join(" && ")]);
+    console.log(`[lane] ${laneNames.length} metadata file(s) + channel.json → ${laneDest}; ${linkCmds.length} installer link(s)`);
+  }
 
   // The lane is the whole point of this change: read it back the way a client
   // does, from the public host.
@@ -504,13 +552,17 @@ async function main() {
   console.log(`[lane] verified publicly readable: ${laneUrl}`);
 
   if (flags.has("--prune")) {
-    const dirs = run("ssh", [dlHost, `ls -1 ${dlRoot}/platform/`]).trim().split("\n").filter(Boolean);
+    const platformDir = `${dlRoot}/platform`;
+    const dirs = win
+      ? winListDir(dlHost, platformDir, { dirsOnly: true })
+      : run("ssh", [dlHost, `ls -1 ${platformDir}/`]).trim().split("\n").filter(Boolean);
     const victims = dirs
       .filter((d) => /^\d+\.\d+\.\d+/.test(d)) // never touch lane/ or anything else non-versioned
       .sort((a, b) => compareSemver(b, a))
       .slice(2); // keep the newest 2 versions (spec: retention floor)
     if (victims.length) {
-      run("ssh", [dlHost, `rm -rf ${victims.map((v) => `${dlRoot}/platform/${v}`).join(" ")}`]);
+      if (win) winRemoveDirs(dlHost, victims.map((v) => `${platformDir}/${v}`));
+      else run("ssh", [dlHost, `rm -rf ${victims.map((v) => `${platformDir}/${v}`).join(" ")}`]);
       console.log(`      pruned old versions: ${victims.join(", ")}`);
     }
   }
