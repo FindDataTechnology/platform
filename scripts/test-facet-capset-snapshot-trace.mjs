@@ -81,7 +81,9 @@ function tmp(prefix) {
 function cleanEnv() {
   const env = { ...process.env };
   for (const key of CLEAN_ENV_KEYS) delete env[key];
-  return env;
+  // Work book is Postgres-only by default: an explicitly rooted isolated temp
+  // book must opt into a local backend for the cross-process CLI scenarios.
+  return { ...env, FACET_WORK_STORE_BACKEND: "sqlite" };
 }
 
 function lastJson(text) {
