@@ -109,6 +109,25 @@ test("GET /api/legal-text/search：非法口径取值返回 400 INVALID_FILTER",
   assert.ok(Array.isArray(r.body.error.allowed));
 });
 
+test("POST /api/legal-text/search：嵌套 caliber 对象与顶层口径字段均可过滤", () => {
+  const { call } = harness();
+  const nested = call("post", "/api/legal-text/search", {
+    body: { query: "合同", caliber: { validity: "现行有效", doc_type: "判例" } },
+  });
+  assert.equal(nested.statusCode, 200);
+  assert.equal(nested.body.total, 1);
+  assert.equal(nested.body.hits[0].stable_id, "case:sample:contract-breach");
+  assert.equal(nested.body.hits[0].caliber.doc_type_label, "判例");
+  assert.equal(nested.body.hits[0].caliber.validity_label, "现行有效");
+
+  const bad = call("post", "/api/legal-text/search", {
+    body: { query: "合同", caliber: { level: "galaxy" } },
+  });
+  assert.equal(bad.statusCode, 400);
+  assert.equal(bad.body.error.code, "INVALID_FILTER");
+  assert.equal(bad.body.error.field, "level");
+});
+
 test("GET /api/legal-text/calibers：返回三口径词表与预设", () => {
   const { call } = harness();
   const r = call("get", "/api/legal-text/calibers");
