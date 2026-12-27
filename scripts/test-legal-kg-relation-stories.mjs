@@ -3,21 +3,43 @@
 // data-ontology 蓝图 us-ont-kg-relation-query 的 3 条场景判据（openspec: legal-kg-relation-query-evidence）。
 //
 // 证据源两层：
-//   1. openspec/changes/legal-kg-relation-query-evidence/evidence/fd-text-core-mcp-2026-12-27.json
-//      —— 2026-12-27 从 fd-prod 的 fd-text-core pod（镜像 sha-de5be63，服务版本 4.2.11）经本机
-//      streamable HTTP MCP（127.0.0.1:8000/mcp）只读实测抓取的 tools/list 与 17 条 tools/call
-//      原始回执（含 missing_graph 分支的部署镜像内进程 fake-backend 契约探针）。凭证不入回执。
+//   1. openspec/changes/[archive/<date>-]legal-kg-relation-query-evidence/evidence/fd-text-core-mcp-2026-12-28.json
+//      —— 从 fd-prod 的 fd-text-core pod（镜像 sha-de5be63，服务版本 4.2.11）经
+//      streamable HTTP MCP（127.0.0.1:8000/mcp）只读实测抓取的 tools/list 与 17 条
+//      tools/call 原始回执（2026-12-27 原抓取回执未随 pkt-022 入库，2026-12-28 收尾归档时
+//      从同镜像线上 pod 只读重抓冻结；含 missing_graph 分支的部署镜像内进程 fake-backend
+//      契约探针）。凭证不入回执。
 //   2. 本仓声明面：web/public/domains.json 与 facet/web/public/domains.json 的 data-ontology 条目、
 //      market-catalog.json 的 fd-text-core 在册声明。
 //
 // 退出码：0=pass｜1=fail（具名）｜2=未知 story/scenario
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const STORY = "us-ont-kg-relation-query";
-const RECEIPT_REL = "openspec/changes/legal-kg-relation-query-evidence/evidence/fd-text-core-mcp-2026-12-27.json";
+const CHANGE_ID = "legal-kg-relation-query-evidence";
+const RECEIPT_REL = "evidence/fd-text-core-mcp-2026-12-28.json";
+
+// 归档后 change 目录移入 openspec/changes/archive/<YYYY-MM-DD>-<id>/；先找活跃路径，
+// 再退到 archive 下同 id 的最新一份，保证归档前后判据都能离线复跑。
+const resolveReceiptAbs = () => {
+  const candidates = [path.join(ROOT, "openspec/changes", CHANGE_ID, RECEIPT_REL)];
+  try {
+    const archDir = path.join(ROOT, "openspec/changes/archive");
+    const hits = readdirSync(archDir)
+      .filter((n) => n.endsWith(`-${CHANGE_ID}`))
+      .sort()
+      .reverse()
+      .map((n) => path.join(archDir, n, RECEIPT_REL))
+      .filter((p) => existsSync(p));
+    candidates.push(...hits);
+  } catch {
+    // archive 目录不存在时只查活跃路径
+  }
+  return candidates.find((p) => existsSync(p)) ?? candidates[0];
+};
 
 const EXPECTED_KG_TOOLS = [
   "kg_citing",
@@ -172,7 +194,13 @@ const isSixKgToolsSurface = (tools) => {
 // ── 回执访问器 ───────────────────────────────────────────────────────────────
 
 const loadReceipt = () => {
-  const receipt = readJson(RECEIPT_REL);
+  const abs = resolveReceiptAbs();
+  let receipt;
+  try {
+    receipt = JSON.parse(readFileSync(abs, "utf8"));
+  } catch (e) {
+    throw new ProbeError(`读不出 ${path.relative(ROOT, abs)}（${e?.message ?? e}）— 判不出`);
+  }
   must(receipt?.schema === "legal-kg-relation-query-receipt/v1", `回执 schema 异常：${receipt?.schema}`);
   return receipt;
 };
