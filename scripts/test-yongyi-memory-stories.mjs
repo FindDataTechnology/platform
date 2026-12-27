@@ -20,7 +20,8 @@
 //   声明侧 validateAcceptanceDecl：scenario→A9 → ACCEPTANCE_SCENARIO_UNKNOWN；story→us-ym-ghost → ACCEPTANCE_STORY_UNKNOWN
 // 负例对照（文本↔真面，2026-12-23 本机实测）：YM_BLUEPRINT=<把 handoff-closure.A1 的 claimed 改成 accepted 的副本>
 //   → rc=1 `蓝图点名 [accepted,...]，memory_overview 实报 [cancelled,claimed,...]`；A2 同理点名 accepted 即红。
-// 复跑：见 openspec/changes/yongyi-memory-story-evidence-batch1/tasks.md 1.1 验证行。
+// 复跑：见 openspec/changes/archive/2026-12-24-yongyi-memory-story-evidence-batch1/tasks.md 1.1 验证行
+//   （batch1 已归档：--check-decl 不带 --decl 时，活跃目录找不到会到 archive/*-yongyi-memory-story-evidence-batch1/ 找）。
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -907,8 +908,27 @@ function declSymmetry(declared, implemented) {
   };
 }
 
+/**
+ * --check-decl 默认声明文件：先找活跃 change；归档后（2026-12-24 batch1 进了 archive/）
+ * 原来的活跃路径失效，退到 archive/<YYYY-MM-DD>-<id>/acceptance.yaml 找最近一份。
+ * 不带 --decl 的 --check-decl 曾因此 rc=2 unknown：声明↔探针对称检查静默跑不起来。
+ */
+function defaultDeclPath() {
+  const active = path.join(ROOT, "openspec/changes/yongyi-memory-story-evidence-batch1/acceptance.yaml");
+  if (existsSync(active)) return active;
+  let names = [];
+  try { names = readdirSync(path.join(ROOT, "openspec/changes/archive")); } catch { return active; }
+  const hit = names
+    .filter((n) => n.endsWith("-yongyi-memory-story-evidence-batch1"))
+    .map((n) => path.join(ROOT, "openspec/changes/archive", n, "acceptance.yaml"))
+    .filter((p) => existsSync(p))
+    .sort()
+    .pop();
+  return hit ?? active;
+}
+
 if (wantDeclCheck) {
-  const declPath = arg("decl") || path.join(ROOT, "openspec/changes/yongyi-memory-story-evidence-batch1/acceptance.yaml");
+  const declPath = arg("decl") || defaultDeclPath();
   if (!existsSync(declPath)) { console.error(`unknown decl: 声明文件不可读 ${declPath}`); process.exit(2); }
   const declaredItems = declaredScenarios(readFileSync(declPath, "utf8"));
   const declared = declaredItems.map((x) => `${x.story}.${x.scenario}`);
