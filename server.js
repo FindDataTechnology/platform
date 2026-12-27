@@ -86,6 +86,7 @@ import { registerLineCredentialRoutes } from "./server/routes/line-credentials.j
 import { registerPaperTradingRoutes } from "./server/routes/paper-trading.js";
 import { registerSecuritiesReplayRoutes } from "./server/routes/securities-replay.js";
 import { registerSecuritiesFillReceiptRoutes } from "./server/routes/securities-fill-receipts.js";
+import { registerSecuritiesLimitOrderRoutes } from "./server/routes/securities-limit-orders.js";
 import { registerCiyuanAccountRoutes } from "./server/routes/ciyuan-account.js";
 import { registerVoiceRoutes } from "./server/routes/voice.js";
 import { registerZhiyuRoutes } from "./gateway/zhiyu/index.js";
@@ -802,6 +803,9 @@ registerSecuritiesReplayRoutes(ctx);
 // 证券成交回执与对账（product-blueprints/securities-trading.yaml us-sec-fill-receipt）：
 // 市价单即成交逐笔机读回执（order_id/price/quantity/ts/fee），与账户摘要逐笔对账。
 registerSecuritiesFillReceiptRoutes(ctx);
+// 证券限价单挂单/改单/撤单（product-blueprints/securities-trading.yaml us-sec-limit-order）：
+// 未达价资金保持占用，改单返回旧/新状态对照，撤单释放冻结并记账，未知订单号 404 明确报错。
+registerSecuritiesLimitOrderRoutes(ctx);
 // The relay must register BEFORE the bots routes: POST /api/bots/relay/send
 // would otherwise match POST /api/bots/:id/send with id = "relay", and the
 // admin-gated handler there would answer a machine caller.

@@ -51,8 +51,8 @@
 #   node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml
 #     → product-blueprints/securities-trading.yaml: OK — 4 story(ies), version 1
 schema: product-blueprint/v1
-version: 5
-updated: 2026-12-27
+version: 6
+updated: 2026-12-28
 
 vision: >-
   在回测与真实券商之间留一个能安全折腾的模拟盘：注册即得隔离账户，
@@ -187,6 +187,8 @@ user_stories:
     status: draft
     roles: [r-trader, r-quant-dev]
     domains: [securities-trading]
+    links:
+      changes: [securities-limit-order-evidence]
     acceptance:
       - id: acc-sec-limit-1
         given: 模拟账户与确定性行情（52 工具之一，domains.json securities-trading outcomes）
@@ -316,6 +318,14 @@ user_stories:
 
 
 history:
+  - version: 6
+    date: 2026-12-28
+    note: >-
+      us-sec-limit-order 挂 securities-limit-order-evidence：3 条场景判据（acc-sec-limit-1 确定性行情
+      驱动限价单 PENDING/PARTIAL/FILLED/CANCELLED 四态、未达价不成交且冻结资金占用、撤单释放、
+      重放逐字段一致；acc-sec-limit-2 改价改量返回旧/新状态对照、撤单释放 1193 并留 CANCEL 流水；
+      acc-sec-limit-3 未知订单号撤单/改单 404 ORDER_NOT_FOUND「订单不存在」不静默成功）；status 保持
+      draft（外部模拟盘服务限价单实测未接，不手改 verified）。
   - version: 5
     date: 2026-12-27
     note: >-

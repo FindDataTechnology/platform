@@ -1,0 +1,17 @@
+# securities-trading us-sec-limit-order 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-sec-limit-order
+    scenario: acc-sec-limit-1
+    kind: command-succeeds
+    target: node scripts/test-securities-trading-stories.mjs --story us-sec-limit-order --scenario acc-sec-limit-1
+    expect: "pass"
+  - story: us-sec-limit-order
+    scenario: acc-sec-limit-2
+    kind: command-succeeds
+    target: node scripts/test-securities-trading-stories.mjs --story us-sec-limit-order --scenario acc-sec-limit-2
+    expect: "pass"
+  - story: us-sec-limit-order
+    scenario: acc-sec-limit-3
+    kind: command-succeeds
+    target: node scripts/test-securities-trading-stories.mjs --story us-sec-limit-order --scenario acc-sec-limit-3
+    expect: "pass"
