@@ -9,7 +9,6 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { scanRepoGaps } from "../../lib/goal-loop-scanner.js";
 import { facetHarnessName } from "../../lib/harness-alias.js";
-import * as runWorktree from "../../lib/run-worktree.js";
 import { quotaContinueConfig } from "../../scripts/lib/quota-continue.mjs";
 import {
   buildSprintPlan,
@@ -218,6 +217,28 @@ function runShow({ flags }) {
   };
 }
 
+function isInsideWorktree(dir) {
+  return Boolean(dir) && fs.existsSync(dir) && tryGit(dir, ["rev-parse", "--is-inside-work-tree"]) === "true";
+}
+
+function ensureWorktree({ repo, baseRef, worktree, label = "packet" }) {
+  if (isInsideWorktree(worktree)) return { created: false, worktree };
+  if (fs.existsSync(worktree)) {
+    tryGit(repo, ["worktree", "remove", "--force", worktree], { timeout: 30000 });
+    fs.rmSync(worktree, { recursive: true, force: true });
+  }
+  fs.mkdirSync(path.dirname(worktree), { recursive: true });
+  const out = spawnSync("git", ["-C", repo, "worktree", "add", "--detach", worktree, baseRef], {
+    encoding: "utf8",
+    timeout: 180000,
+    maxBuffer: 8 * 1024 * 1024,
+  });
+  if (out.status !== 0) {
+    throw Object.assign(new Error(`worktree add failed for ${label}: ` + String((out.stderr || out.stdout || "")).trim().slice(-500)), { code: "SPRINT_WORKTREE_FAILED" });
+  }
+  return { created: true, worktree };
+}
+
 function readSessionFile(worktree) {
   try {
     const parsed = JSON.parse(fs.readFileSync(path.join(worktree, ".facet-chat-session.json"), "utf8"));
@@ -316,8 +337,8 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
   try {
     const root = sprint.worktreeRoot || path.join(sprintStoreDir(deps.env ?? process.env), sprint.sprintId);
     packet.worktree = packet.worktree || path.join(root, "workbenches", packet.id);
-    if (!fs.existsSync(packet.worktree)) {
-      await runWorktree.create({ base: sprint.repoRoot, run: packet.id, dataRoot: root, backend: "worktree", baseRef: sprint.baseSha });
+    if (!isInsideWorktree(packet.worktree)) {
+      ensureWorktree({ repo: sprint.repoRoot, baseRef: sprint.baseSha, worktree: packet.worktree, label: packet.id });
     }
     const prompt = buildPacketPrompt(packet, { sprint });
     const turn = deps.runChatTurn
@@ -416,10 +437,30 @@ async function runRun({ flags, deps = {} }) {
   if (!packets.length) {
     return { ok: true, sprintId: sprint.sprintId, ran: 0, skipped: true, reason: "no runnable packets", stats: summarizeSprintPackets(sprint.packets) };
   }
+  // Create worktrees one at a time before the fleet starts: this repo has 26k
+  // tracked files, and concurrent `git worktree add` calls compete on the same
+  // git metadata lock (the old 10s helper timed out all 18 at once).
+  for (const packet of packets) {
+    packet.worktree = packet.worktree || path.join(sprint.worktreeRoot, "workbenches", packet.id);
+    try {
+      ensureWorktree({ repo: sprint.repoRoot, baseRef: sprint.baseSha, worktree: packet.worktree, label: packet.id });
+    } catch (err) {
+      packet.status = "failed";
+      packet.lastError = String(err?.message ?? err);
+      packet.finishedAt = Date.now();
+    }
+  }
+  refreshSprintStats(sprint);
+  const readyPackets = packets.filter((p) => p.status !== "failed");
+  if (!readyPackets.length) {
+    sprint.status = "failed";
+    persist();
+    return { ok: true, sprintId: sprint.sprintId, ran: 0, failed: packets.length, stats: sprint.stats, error: "all worktrees failed to create" };
+  }
   sprint.status = "running";
   refreshSprintStats(sprint);
   persist();
-  const queue = packets.slice();
+  const queue = readyPackets.slice();
   const results = [];
   const facetScript = deps.facetScript || null;
   const worker = async () => {
@@ -467,8 +508,8 @@ async function runIntegrate({ flags }) {
   const integrationBranch = flags.branch ? String(flags.branch) : sprintIntegrationBranch(sprint.sprintId);
   const integrationWt = path.join(sprint.worktreeRoot, "workbenches", "integration");
   const existingBranchSha = tryGit(sprint.repoRoot, ["rev-parse", "--verify", `refs/heads/${integrationBranch}`]);
-  if (!fs.existsSync(integrationWt)) {
-    await runWorktree.create({ base: sprint.repoRoot, run: "integration", dataRoot: sprint.worktreeRoot, backend: "worktree", baseRef: existingBranchSha || sprint.baseSha });
+  if (!isInsideWorktree(integrationWt)) {
+    ensureWorktree({ repo: sprint.repoRoot, baseRef: existingBranchSha || sprint.baseSha, worktree: integrationWt, label: "integration" });
   }
   if (!tryGit(integrationWt, ["rev-parse", "--abbrev-ref", "HEAD"]) || tryGit(integrationWt, ["rev-parse", "--abbrev-ref", "HEAD"]) === "HEAD") {
     const co = tryGitWithError(integrationWt, ["checkout", "-q", "-B", integrationBranch]);
