@@ -1,0 +1,39 @@
+# 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: securities-fill-receipt-evidence
+    files:
+      - lib/securities-fill-receipt.js
+      - lib/securities-fill-receipt.test.mjs
+      - lib/board-adapters.js
+      - server/routes/securities-fill-receipts.js
+      - server/routes/securities-fill-receipts.test.js
+      - server.js
+      - lib/rbac-host-routes.js
+      - rbac/services/facet-host.json
+      - scripts/test-securities-trading-stories.mjs
+      - scripts/test-paper-trading-board.mjs
+      - openspec/changes/securities-fill-receipt-evidence/acceptance.yaml
+      - product-blueprints/securities-trading.yaml
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs securities-fill-receipt-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: securities-fill-receipt-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs securities-fill-receipt-evidence
+      - id: probes-green
+        kind: command-succeeds
+        command: node scripts/test-securities-trading-stories.mjs --story us-sec-fill-receipt --scenario acc-sec-fr-1 && node scripts/test-securities-trading-stories.mjs --story us-sec-fill-receipt --scenario acc-sec-fr-2 && node --test lib/securities-fill-receipt.test.mjs server/routes/securities-fill-receipts.test.js
+    cls: codeable
