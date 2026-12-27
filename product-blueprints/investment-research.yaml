@@ -24,10 +24,13 @@
 #   configTemplate.url=https://mcp.finddatatech.cloud/fd-daas-mcp/mcp、Authorization: Bearer <token>（:126-129）
 # - market-annotations.json:2145  fd-daas-mcp 注解头（umbrella data-supply MCP）
 #
-# 已核回执（本蓝图唯一的带日期真实调用回执）：
-#   demo.expected（domains.json:1330-1335，source=fd-daas-mcp · alerts_list_series，as_of=2026-11-30）
-#   + channel_evidence.workspace（:1355-1360，verified_at=2026-11-30，310 个系列）。
-#   只有以这条回执可判的场景标 ready；其余全部 draft。
+# 已核回执（带日期真实调用回执）：
+#   - workspace 演示链路：demo.expected（domains.json:1330-1335，source=fd-daas-mcp · alerts_list_series，
+#     as_of=2026-11-30）+ channel_evidence.workspace（:1355-1360，verified_at=2026-11-30，310 个系列）。
+#   - agent 直连 MCP（2026-12-27）：openspec/changes/investment-research-agent-wiring-evidence/receipts/
+#     agent-direct-alerts-list-series-2026-12-27.json（两次连续 alerts_list_series：386 个系列，
+#     observations 320 个，latest_date 逐系列不回退）。
+#   只有以这些回执可判的场景标 ready；其余全部 draft。
 #
 # 负向对照（诚实性依据；2026-12-14 复核）：
 #   `ls domain-demo-readings.snapshot.json` = No such file or directory，且
@@ -54,7 +57,7 @@
 #
 # 首版落库 version 1；对解析字段的实质修订按版本纪律抬 version + 追加 history。
 schema: product-blueprint/v1
-version: 6
+version: 7
 updated: 2026-12-27
 
 vision: >-
@@ -166,9 +169,11 @@ user_stories:
     as_a: 接 agent 的分析师
     i_want: 把 fd-daas-mcp 以 Bearer token 配进 agent（configTemplate.url=.../fd-daas-mcp/mcp），让 agent 自主查系列与告警状态
     so_that: 数据系列成为 agent 的一等工具面，不依赖控制台 UI 与人工搬运
-    status: draft
+    status: ready
     roles: [r-agent-builder]
     domains: [investment-research]
+    links:
+      changes: [investment-research-agent-wiring-evidence]
     acceptance:
       - id: acc-inv-wire-1
         given: fd-daas-mcp 在册且 configTemplate 提供 Bearer token 模板（market-catalog.json:121-130）
@@ -294,6 +299,14 @@ user_stories:
         then: 目标行为——被拒绝并明确提示「写入需要单独授权」；今天只有 faq 散文声明（:1254-1255），无带日期的拒绝回执（错误码 + 响应文本），拿到回执前本场景不可判过
 
 history:
+  - version: 7
+    date: 2026-12-27
+    note: >-
+      us-inv-agent-wiring 挂 story-evidence change：2026-12-27 经真实接线 buildWorkMcpPlan（market-catalog
+      configTemplate.url + Bearer key）直连 fd-daas-mcp，连续两次调 alerts_list_series 的带日期回执入档
+      （receipts/agent-direct-alerts-list-series-2026-12-27.json：386 个系列、observations 320 个、
+      三示例系列与 demo.expected 同口径、latest_date 逐系列不回退）；蓝图故事登记 links.changes，
+      有带日期回执后 status draft→ready，verified 由 Tide 证据链判定。
   - version: 6
     date: 2026-12-27
     note: >-
