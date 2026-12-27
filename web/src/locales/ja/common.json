@@ -2564,6 +2564,12 @@
       "threadHandoffAssigned": "担当者 {{agent}} に転送しました。会話履歴はすべて引き継がれます。",
       "inboxHandoffWaiting": "担当者待ち",
       "inboxHandoffAssigned": "担当者対応中",
+      "threadTicketAssignPlaceholder": "担当者（エージェント ID）",
+      "threadTicketAssign": "チケットを割り当て",
+      "threadTicketClosePlaceholder": "クローズ結論（必須）",
+      "threadTicketClose": "チケットをクローズ",
+      "threadTicketClosed": "チケット {{id}} をクローズしました：{{conclusion}}（操作者：{{operator}}）",
+      "inboxHandoffClosed": "クローズ済み",
       "inboxTitle": "タスク会話",
       "inboxEmpty": "まだタスク会話はありません。"
     },

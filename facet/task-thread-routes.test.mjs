@@ -111,6 +111,8 @@ test("hosted posture: a non-admin writer is 403 write_face_hosted and lands zero
       ["/api/tide/tasks/t1/thread/release", {}],
       ["/api/tide/tasks/t1/thread/read", { cursor: 1 }],
       ["/api/tide/tasks/t1/thread/handoff", {}],
+      ["/api/tide/tasks/t1/thread/ticket/assign", { assignee: "agent@x" }],
+      ["/api/tide/tasks/t1/thread/ticket/close", { conclusion: "done" }],
       ["/api/tide/service-desk/presence", { ref: "agent@x" }],
     ]) {
       const r = await post(h.base, p, body);
@@ -595,6 +597,112 @@ test("A1/A2: handoff requested while an AI turn is in flight suppresses the late
     assert.equal(tail.meta.handoffStatus, "waiting");
     assert.equal(thread.handoff.status, "waiting");
     assert.equal(thread.turnRunning, false, "turn gate released");
+  } finally {
+    await h.close();
+  }
+});
+
+// ── Service desk ticket ownership (blueprint service-desk, us-sd-ticket-ownership) ──
+
+test("A1: conversation → ticket assigned to a person — owner+status, visible in owner inbox until closed", async () => {
+  const h = freshHarness();
+  try {
+    // Empty conversation cannot become a ticket.
+    const empty = await post(h.base, "/api/tide/tasks/empty/thread/ticket/assign", { assignee: "agent@x" }, "lead@x");
+    assert.equal(empty.status, 409);
+    assert.equal((await empty.json()).code, "thread_empty");
+
+    await post(h.base, "/api/tide/tasks/t1/thread", { text: "订单 42 没发货", reply: false }, "customer@x");
+    const missing = await post(h.base, "/api/tide/tasks/t1/thread/ticket/assign", {}, "lead@x");
+    assert.equal(missing.status, 400);
+    assert.equal((await missing.json()).code, "assignee_required");
+
+    const assign = await post(h.base, "/api/tide/tasks/t1/thread/ticket/assign", { assignee: "agent@x", note: "转工单" }, "lead@x");
+    assert.equal(assign.status, 200);
+    const ab = await assign.json();
+    assert.equal(ab.ok, true);
+    assert.equal(ab.ticket.status, "assigned");
+    assert.equal(ab.ticket.assignee, "agent@x");
+    assert.equal(ab.ticket.agentRef, "agent@x");
+    assert.equal(ab.ticket.assignedBy, "lead@x");
+    assert.ok(String(ab.ticket.ticketId).startsWith("sd_"));
+    assert.equal(ab.state.ownerKind, "human");
+    assert.equal(ab.state.ownerRef, "agent@x");
+
+    // Viewing the thread shows the ticket owner/status and the assignment record.
+    const thread = await (await get(h.base, "/api/tide/tasks/t1/thread?all=1", "agent@x")).json();
+    assert.equal(thread.ticket.status, "assigned");
+    assert.equal(thread.ticket.agentRef, "agent@x");
+    assert.equal(thread.handoff.ticketId, ab.ticket.ticketId);
+    const last = thread.messages.at(-1);
+    assert.equal(last.kind, "system");
+    assert.equal(last.meta.code, "ticket_assigned");
+    assert.equal(last.meta.ticketId, ab.ticket.ticketId);
+    assert.equal(last.meta.assignee, "agent@x");
+
+    // Owner's inbox (`assignee` + open=1) shows it; another agent's does not.
+    const mine = await (await get(h.base, "/api/tide/threads?assignee=agent@x&open=1", "agent@x")).json();
+    assert.deepEqual(mine.threads.map((t) => t.taskId), ["t1"]);
+    assert.equal(mine.threads[0].ticket.status, "assigned");
+    assert.equal(mine.threads[0].ticket.agentRef, "agent@x");
+    const other = await (await get(h.base, "/api/tide/threads?assignee=other@x&open=1", "other@x")).json();
+    assert.deepEqual(other.threads, []);
+  } finally {
+    await h.close();
+  }
+});
+
+test("A2: closing a ticket records conclusion + operator; closed ticket leaves open inbox but keeps audit trail", async () => {
+  const h = freshHarness();
+  try {
+    await post(h.base, "/api/tide/tasks/t1/thread", { text: "退款还没到", reply: false }, "customer@x");
+    const assign = await (await post(h.base, "/api/tide/tasks/t1/thread/ticket/assign", { assignee: "agent@x" }, "lead@x")).json();
+    assert.equal(assign.ticket.status, "assigned");
+
+    // Silent closure is refused and leaves the ticket open with no closure message.
+    const silent = await post(h.base, "/api/tide/tasks/t1/thread/ticket/close", { conclusion: "  " }, "agent@x");
+    assert.equal(silent.status, 400);
+    assert.equal((await silent.json()).code, "conclusion_required");
+    const still = await (await get(h.base, "/api/tide/tasks/t1/thread", "agent@x")).json();
+    assert.equal(still.ticket.status, "assigned");
+    assert.equal(still.messages.some((m) => m.meta?.code === "ticket_closed"), false);
+
+    const noTicket = await post(h.base, "/api/tide/tasks/nope/thread/ticket/close", { conclusion: "已处理" }, "agent@x");
+    assert.equal(noTicket.status, 404);
+    assert.equal((await noTicket.json()).code, "ticket_not_found");
+
+    // Close with conclusion; the authenticated writer is the recorded operator.
+    const close = await post(h.base, "/api/tide/tasks/t1/thread/ticket/close", { conclusion: "已核实并补发" }, "agent@x");
+    assert.equal(close.status, 200);
+    const cb = await close.json();
+    assert.equal(cb.ticket.status, "closed");
+    assert.equal(cb.ticket.ticketId, assign.ticket.ticketId);
+    assert.equal(cb.ticket.conclusion, "已核实并补发");
+    assert.equal(cb.ticket.closedBy, "agent@x");
+    assert.ok(cb.ticket.closedAt > 0);
+
+    // View: closure conclusion + operator record are on both the ticket and the conversation.
+    const view = await (await get(h.base, "/api/tide/tasks/t1/thread?all=1", "agent@x")).json();
+    assert.equal(view.ticket.status, "closed");
+    assert.equal(view.ticket.conclusion, "已核实并补发");
+    assert.equal(view.ticket.closedBy, "agent@x");
+    const closedMsg = view.messages.find((m) => m.meta?.code === "ticket_closed");
+    assert.ok(closedMsg, "closure is recorded in the conversation, not silent");
+    assert.equal(closedMsg.kind, "system");
+    assert.equal(closedMsg.meta.ticketId, assign.ticket.ticketId);
+    assert.equal(closedMsg.meta.conclusion, "已核实并补发");
+    assert.equal(closedMsg.meta.operator, "agent@x");
+    assert.match(closedMsg.body, /已核实并补发/);
+    assert.match(closedMsg.body, /agent@x/);
+
+    // Closed ticket disappears from the owner's open inbox; full inbox keeps the closure record.
+    const openInbox = await (await get(h.base, "/api/tide/threads?assignee=agent@x&open=1", "agent@x")).json();
+    assert.deepEqual(openInbox.threads, []);
+    const allInbox = await (await get(h.base, "/api/tide/threads?assignee=agent@x", "agent@x")).json();
+    assert.equal(allInbox.threads.length, 1);
+    assert.equal(allInbox.threads[0].ticket.status, "closed");
+    assert.equal(allInbox.threads[0].ticket.conclusion, "已核实并补发");
+    assert.equal(allInbox.threads[0].ticket.closedBy, "agent@x");
   } finally {
     await h.close();
   }

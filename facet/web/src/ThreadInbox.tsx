@@ -15,9 +15,12 @@ const INBOX_POLL_MS = 30_000;
 
 interface InboxHandoff {
   id: number;
-  status: "waiting" | "assigned" | "returned";
+  status: "waiting" | "assigned" | "returned" | "closed";
   ticketId: string;
   agentRef: string | null;
+  assignee?: string | null;
+  conclusion?: string | null;
+  closedBy?: string | null;
 }
 
 interface InboxRow {
@@ -92,6 +95,11 @@ export function ThreadInbox() {
           >
             <span className="font-mono">{row.taskId}</span>
             <span className="text-muted-foreground">{row.ownerKind}</span>
+            {row.handoff?.agentRef ? (
+              <span className="text-[10px] text-muted-foreground" data-testid={`facet-thread-inbox-assignee-${row.taskId}`}>
+                {row.handoff.agentRef}
+              </span>
+            ) : null}
             {row.handoff?.status === "waiting" ? (
               <span className="rounded bg-amber-100 px-1.5 text-[10px] font-medium text-amber-800" data-testid={`facet-thread-inbox-handoff-${row.taskId}`}>
                 {t("facetFleets.humanBoard.inboxHandoffWaiting")}
@@ -99,6 +107,10 @@ export function ThreadInbox() {
             ) : row.handoff?.status === "assigned" ? (
               <span className="rounded bg-emerald-100 px-1.5 text-[10px] font-medium text-emerald-800" data-testid={`facet-thread-inbox-handoff-${row.taskId}`}>
                 {t("facetFleets.humanBoard.inboxHandoffAssigned")}
+              </span>
+            ) : row.handoff?.status === "closed" ? (
+              <span className="rounded bg-slate-100 px-1.5 text-[10px] font-medium text-slate-700" data-testid={`facet-thread-inbox-handoff-${row.taskId}`}>
+                {t("facetFleets.humanBoard.inboxHandoffClosed")}
               </span>
             ) : null}
             {row.unread > 0 ? (
