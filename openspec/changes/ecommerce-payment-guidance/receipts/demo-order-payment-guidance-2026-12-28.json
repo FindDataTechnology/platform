@@ -1,0 +1,103 @@
+{
+  "schema": "storefront-order-payment-guidance-receipt/1",
+  "story": "us-ec-payment-guidance",
+  "receipt_date": "2026-12-28",
+  "captured_at": "2026-12-28T00:18:23+08:00",
+  "environment": "local: fd-erp-vertical-api FastAPI app via TestClient (real HTTP routes, temp data_dir, seeded demo SKU-001; no production network / no real money movement)",
+  "request": {
+    "method": "POST",
+    "path": "/shop/api_e2e/orders",
+    "body": {
+      "lines": [
+        {
+          "productId": "SKU-001",
+          "qty": 2
+        }
+      ],
+      "shipTo": {
+        "name": "李四",
+        "phone": "13900000000",
+        "address": "示例省示例市"
+      }
+    }
+  },
+  "response_status": 200,
+  "response_headers": {
+    "location": "/shop/api_e2e/orders/SO-A2082975C2",
+    "cache-control": "no-store"
+  },
+  "response": {
+    "ok": true,
+    "data": {
+      "order_ref": "SO-A2082975C2",
+      "status": "pending",
+      "amount_total": "198",
+      "subtotal": "198",
+      "discount": "0",
+      "shipping_fee": "0",
+      "currency": "CNY",
+      "settlement_mode": "prepaid",
+      "payment_state": "awaiting_payment",
+      "stock_status": "unverified",
+      "lines": [
+        {
+          "tenant": "api_e2e",
+          "channel": "retail-online",
+          "product": "SKU-001",
+          "day": "2026-12-28",
+          "qty": "2",
+          "sellable": true,
+          "unit_price": "99",
+          "line_total": "198",
+          "currency": "CNY",
+          "rule_chain": [
+            {
+              "layer": "retail",
+              "rule_id": "894496a6e44a444f89a8c644d4b0ad49",
+              "rate_source": "retail/price-list/receipt/v1",
+              "valid_from": "2026-01-01",
+              "valid_to": "2099-12-31",
+              "effect": "零售价 99.00"
+            }
+          ],
+          "unsourced_skipped": [],
+          "caliber_note": "零售价只取自 retail 层；不回落到客户价/活动价/券，也不把商品主档 base_price 当零售价",
+          "unit": ""
+        }
+      ],
+      "payment_guidance": {
+        "order_ref": "SO-A2082975C2",
+        "amount": "198",
+        "currency": "CNY",
+        "platform_handles_funds": false,
+        "settlement": "offline_transfer",
+        "payee": "示例银行 6222-0000-1111",
+        "channel": "manual",
+        "qr_url": null,
+        "funds_flow": "merchant_direct",
+        "funds_destination": "merchant_declared_account",
+        "note": "钱进商家自有账户；平台不经手资金",
+        "instructions": "请向上述收款账户转账，转账备注填写订单号；付款后凭订单号在店面查询到账状态。",
+        "status": "ready"
+      }
+    },
+    "rows_returned": 0
+  },
+  "lookup_status": 200,
+  "payment_received_events": 0,
+  "payment_state_after_order": "awaiting_payment",
+  "merchant_payment_without_token_status": 401,
+  "funds_check": {
+    "tenant_declared_settlement": "offline_transfer",
+    "tenant_declared_payee": "示例银行 6222-0000-1111",
+    "guidance_payee": "示例银行 6222-0000-1111",
+    "guidance_channel": "manual",
+    "guidance_amount": "198",
+    "guidance_currency": "CNY",
+    "guidance_payee_matches_tenant_declared": true,
+    "platform_handles_funds": false,
+    "funds_flow": "merchant_direct",
+    "funds_destination": "merchant_declared_account",
+    "payment_received_written_by_order": false
+  }
+}
