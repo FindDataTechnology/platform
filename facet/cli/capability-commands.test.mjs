@@ -15,6 +15,8 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { capabilityMain } from "./capability-commands.mjs";
+import { catalogFromPacksDir, estimateSkillCostTokens } from "../../lib/capability-catalog.js";
+import { verifyCapabilitySetSnapshot } from "../../packages/facet-kernel/src/capability-assembly.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "../..");
@@ -312,4 +314,160 @@ test("facet.js early interception serves `facet capability` end-to-end", () => {
   assert.equal(doc.ok, true);
   assert.equal(doc.capabilitySet.schema, "capability-set/1");
   assert.ok(doc.capabilitySet.selected.some((s) => s.id === "tide-guide:tide-goal"));
+});
+// ── us-capset-resolve acceptance scenarios (facet-capability-assembly) ──────
+
+const RESOLVE_GOAL = "来了一个新需求，想对齐目标判断该走 deep 还是 demo，然后走全流程";
+
+test("us-capset-resolve ac-capset-resolve-mixed: repo packs + proposer yields the minimal sufficient snapshot", async () => {
+  const { deps, out } = capture();
+  const code = await capabilityMain(
+    ["resolve", "--packs-dir", REPO_PACKS, "--goal", RESOLVE_GOAL, "--role", "proposer", "--json"],
+    deps,
+  );
+  assert.equal(code, 0);
+  const doc = lastJson(out.log);
+  assert.equal(doc.ok, true);
+  assert.equal(doc.skipped.length, 0, "all repo packs parse");
+  const set = doc.capabilitySet;
+  assert.equal(set.schema, "capability-set/1");
+  const flowCost = estimateSkillCostTokens(path.join(REPO_PACKS, "tide-guide"), "tide-flow");
+  assert.ok(Number.isInteger(flowCost) && flowCost > 0, "tide-flow cost estimate is derived from SKILL.md");
+  assert.deepEqual(
+    set.selected.map((s) => ({ id: s.id, why: s.why, cost: s.cost, score: s.score })),
+    [
+      { id: "tide-guide:tide-explore", why: "role", cost: 1926, score: 0 },
+      { id: "tide-guide:tide-goal", why: "role", cost: 1588, score: 0 },
+      { id: "tide-guide:tide-flow", why: "match", cost: flowCost, score: 3 },
+    ],
+  );
+  assert.equal(set.budget.maxTokens, 8000);
+  assert.equal(
+    set.budget.usedTokens,
+    set.selected.reduce((sum, s) => sum + s.cost, 0),
+    "usedTokens is the sum of the selected costs",
+  );
+  assert.ok(set.budget.usedTokens <= set.budget.maxTokens);
+  const { atoms } = catalogFromPacksDir(REPO_PACKS);
+  assert.equal(
+    set.selected.length + set.deferred.length + set.excluded.length,
+    atoms.length,
+    "every catalog atom is accounted for in the snapshot",
+  );
+  assert.ok(set.deferred.length > 0);
+  assert.ok(set.deferred.every((d) => d.reason === "no_match"), "only unmatched atoms are deferred here");
+  const excluded = set.excluded.find((e) => e.id === "tide-guide:rbac-onboarding");
+  assert.ok(excluded, "permission-gated atom is never silently dropped");
+  assert.equal(excluded.reason, "permission");
+  assert.deepEqual(excluded.missing, ["rbac.onboarding"]);
+  assert.deepEqual(verifyCapabilitySetSnapshot(set), { ok: true, errors: [] });
+});
+
+test("us-capset-resolve ac-capset-resolve-digest: repeated resolve keeps the digest; any selected tamper is a digest mismatch", async () => {
+  const args = ["resolve", "--packs-dir", REPO_PACKS, "--goal", RESOLVE_GOAL, "--role", "proposer", "--json"];
+  const first = capture();
+  assert.equal(await capabilityMain(args, first.deps), 0);
+  const second = capture();
+  assert.equal(await capabilityMain(args, second.deps), 0);
+  const a = lastJson(first.out.log).capabilitySet;
+  const b = lastJson(second.out.log).capabilitySet;
+  assert.equal(a.digest, b.digest);
+  assert.match(a.digest, /^sha256:[0-9a-f]{64}$/);
+  assert.deepEqual(a, b, "same inputs reproduce the same snapshot");
+  assert.equal(verifyCapabilitySetSnapshot(a).ok, true);
+
+  const tampers = [
+    ["id", (s) => { s.selected[0].id = "tide-guide:other"; }],
+    ["pack", (s) => { s.selected[0].pack = "other-pack"; }],
+    ["kind", (s) => { s.selected[0].kind = "mcp"; }],
+    ["ref", (s) => { s.selected[0].ref = "other-ref"; }],
+    ["summary", (s) => { s.selected[0].summary = "篡改摘要"; }],
+    ["cost", (s) => { s.selected[0].cost += 1; }],
+    ["why", (s) => { s.selected[0].why = "match"; }],
+    ["score", (s) => { s.selected[0].score = 99; }],
+    ["catalogDigest", (s) => { s.catalogDigest = `sha256:${"0".repeat(64)}`; }],
+  ];
+  for (const [field, mutate] of tampers) {
+    const tampered = JSON.parse(JSON.stringify(a));
+    mutate(tampered);
+    const check = verifyCapabilitySetSnapshot(tampered);
+    assert.equal(check.ok, false, `tampering selected.${field} must fail verification`);
+    assert.ok(
+      check.errors.some((e) => /digest does not match/.test(e) && /digest mismatch/.test(e)),
+      `${field}: expected digest mismatch, got ${check.errors.join("; ")}`,
+    );
+  }
+});
+
+test("us-capset-resolve ac-capset-resolve-permission: ungranted permission excludes; --allow-permission admits it", async () => {
+  const goal = "接入权限";
+  const denied = capture();
+  assert.equal(
+    await capabilityMain(["resolve", "--packs-dir", REPO_PACKS, "--goal", goal, "--role", "proposer", "--json"], denied.deps),
+    0,
+  );
+  const deniedSet = lastJson(denied.out.log).capabilitySet;
+  assert.equal(deniedSet.selected.some((s) => s.id === "tide-guide:rbac-onboarding"), false);
+  const excluded = deniedSet.excluded.find((e) => e.id === "tide-guide:rbac-onboarding");
+  assert.ok(excluded, "atom declaring permissions is excluded, not dropped");
+  assert.equal(excluded.reason, "permission");
+  assert.deepEqual(excluded.missing, ["rbac.onboarding"]);
+
+  const granted = capture();
+  assert.equal(
+    await capabilityMain(
+      ["resolve", "--packs-dir", REPO_PACKS, "--goal", goal, "--role", "proposer", "--allow-permission", "rbac.onboarding", "--json"],
+      granted.deps,
+    ),
+    0,
+  );
+  const grantedSet = lastJson(granted.out.log).capabilitySet;
+  assert.equal(grantedSet.excluded.some((e) => e.id === "tide-guide:rbac-onboarding"), false);
+  const picked = grantedSet.selected.find((s) => s.id === "tide-guide:rbac-onboarding");
+  assert.ok(picked, "granted atom becomes a candidate and is selected when the goal matches");
+  assert.equal(picked.why, "match");
+  assert.equal(verifyCapabilitySetSnapshot(grantedSet).ok, true);
+});
+
+test("us-capset-resolve ac-capset-resolve-budget: required cost over --max-tokens exits non-zero with CAPABILITY_BUDGET_EXCEEDED", async () => {
+  const requireArgs = [
+    "--packs-dir", REPO_PACKS, "--goal", RESOLVE_GOAL, "--role", "proposer",
+    "--require", "tide-guide:tide-explore",
+    "--require", "tide-guide:tide-goal",
+    "--require", "tide-guide:tide-flow",
+    "--max-tokens", "1000",
+    "--json",
+  ];
+  const expectedUsed =
+    1926 + 1588 + estimateSkillCostTokens(path.join(REPO_PACKS, "tide-guide"), "tide-flow");
+
+  const { deps, out } = capture();
+  const code = await capabilityMain(["resolve", ...requireArgs], deps);
+  assert.equal(code, 1, "required capabilities that exceed the budget fail with a non-zero exit");
+  assert.equal(out.log.length, 0, "no truncated snapshot is emitted");
+  const payload = lastJson(out.error);
+  assert.equal(payload.ok, false);
+  assert.equal(payload.error.code, "CAPABILITY_BUDGET_EXCEEDED");
+  assert.equal(payload.error.details.usedTokens, expectedUsed);
+  assert.equal(payload.error.details.maxTokens, 1000);
+  assert.ok(payload.error.details.usedTokens > payload.error.details.maxTokens);
+  assert.deepEqual(payload.error.details.required, [
+    "tide-guide:tide-explore",
+    "tide-guide:tide-flow",
+    "tide-guide:tide-goal",
+  ]);
+
+  // Real process path through facet.js keeps the non-zero exit + structured error.
+  const res = spawnSync(process.execPath, [CLI, "capability", "resolve", ...requireArgs], {
+    cwd: REPO_ROOT,
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+  assert.equal(res.status, 1, `stderr: ${res.stderr}`);
+  const lines = res.stderr.split("\n").map((l) => l.trim()).filter((l) => l.startsWith("{"));
+  assert.ok(lines.length >= 1, `expected a structured error on stderr, got: ${res.stderr}`);
+  const err = JSON.parse(lines[lines.length - 1]);
+  assert.equal(err.error.code, "CAPABILITY_BUDGET_EXCEEDED");
+  assert.equal(err.error.details.usedTokens, expectedUsed);
+  assert.equal(err.error.details.maxTokens, 1000);
 });
