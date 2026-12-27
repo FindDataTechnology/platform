@@ -31,7 +31,8 @@ node facet/cli/facet.js sprint integrate --id <sprintId> --verify-command 'node 
 
 调试/重跑：
 
-- `facet sprint run --id <id> --only pkt-001,pkt-002` 只跑指定工作包；
+- `facet sprint run` 会先串行创建全部 worktree，再并发跑会话（本仓 2.6 万文件，18 个并发 `git worktree add` 会抢锁/超时）；
+- 默认只跑 `queued` / `interrupted`；`--only pkt-001,pkt-002` 或 `--force` 可重跑 `blocked` / `failed` / `no_changes`；
 - 同一工作包复用 worktree 和 `sessionId`；额度提示会通过 `scripts/lib/quota-continue.mjs` 在同会话自动发「继续」；
 - 状态：`queued` → `running` → `awaiting_integration`（有提交） / `blocked` / `no_changes` / `interrupted`（额度或超时）/ `failed`；
 - `facet sprint integrate` 默认只合并 `awaiting_integration` 的包到 `sprint/<sprintId>/integration` 分支，不改主分支；验收命令通过 `--verify-command` 传入（省略时只做 `git diff --check`）。
