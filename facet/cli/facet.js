@@ -49,8 +49,16 @@ import { t, tmsg, tmsgT, setLocale, getLocale } from "./i18n.mjs";
 // Harness → wire-shape mapping for pack MCP rows. Pure, zero IO: it only sees
 // the rows `acpPackMcpServers` already assembled (add-doubao-mcp-parity D1).
 import { mcpRowsForHarness, harnessMcpTransport } from "./acp-mcp-rows.mjs";
-import { probeMcpBridge } from "./mcp-bridge-probe.mjs";
-export { probeMcpBridge };
+import { probeMcpBridge, probeAbilityGateway } from "./mcp-bridge-probe.mjs";
+export { probeMcpBridge, probeAbilityGateway };
+import {
+  ABILITY_PLAN_SCHEMA,
+  abilityGatewayRow,
+  buildChatAbilityPlan,
+  formatAbilityMount,
+  parseAbilityId,
+  resolveChatMode,
+} from "./mcp-abilities.mjs";
 import { resolveLibraryMcpScript, obligationSummary } from "./acp-obligations.mjs";
 import { coreAcpStdioRow, coreEnvFilePath, loadCliCoreEnvDefaults, writeCoreEnvFile } from "./core-install.mjs";
 import {
@@ -79,7 +87,7 @@ import * as skillRouter from "../../skill-materialize.js";
 // (roleSkillReport), and the role's MCP narrowing through the SAME
 // effectiveMcpTools the deploy gate uses — two surfaces, one definition.
 import { roleSkillReport } from "../../lib/agent-serving.js";
-import { effectiveMcpTools } from "../../lib/pack-manifest.js";
+import { effectiveMcpSurface, effectiveMcpTools } from "../../lib/pack-manifest.js";
 import { budgetSkillPrompt, formatSkillPromptLine } from "../../scripts/lib/skill-prompt-budget.mjs";
 // 插件清单（openspec: facet-plugin-host，ADR-0007）：CLI 与宿主共用同一份逻辑，
 // 免得「命令行看到的」和「服务装上的」是两套判定。
@@ -484,24 +492,26 @@ export const COMMANDS = [
   {
     name: "chat",
     summary: "在本机起一轮会话（内建 dsh 或外部 ACP agent），可带 pack 的 persona+技能",
-    usage: "  facet chat [--prompt \"...\" ] [--harness dsh|acp|<catalog-id>] [--pack <packRef> [--agent <id>]]\n                          [--base-url <url> --api-key <key> --model <name>]\n                          # 在本机跑一轮会话（状态在 ~/.facet/chat）；默认内建 dsh，\n                          # 用 provider 解析出的凭证直连，不触达平台\n                          # --harness 可指名任何已装 ACP 入口的 catalog harness（codex/qwen/gemini/doubao/…）\n                          # --pack：把包的 persona+技能装进会话工作区再跑（不开控制台/IDE）",
+    usage: "  facet chat [--prompt \"...\" ] [--harness dsh|acp|<catalog-id>] [--pack <packRef> [--agent <id>]]\n                          [--mode auto|solo|coordinator] [--base-url <url> --api-key <key> --model <name>]\n                          # 在本机跑一轮会话（状态在 ~/.facet/chat）；默认内建 dsh，\n                          # 用 provider 解析出的凭证直连，不触达平台\n                          # --harness 可指名任何已装 ACP 入口的 catalog harness（codex/qwen/gemini/doubao/…）\n                          # --pack：把包的 persona+技能装进会话工作区再跑（不开控制台/IDE）\n                          # --mode：MCP tool=ability 的挂载策略。auto(默认)=有包 solo/无包 coordinator；\n                          #         solo=单窗口拿当前岗位能力；coordinator=只挂 4 个控制面工具并派发岗位",
     usageLines: [
       "  facet chat [--prompt \"...\" ] [--harness dsh|acp|<catalog-id>] [--pack <packRef> [--agent <id>]]",
-      "                          [--base-url <url> --api-key <key> --model <name>]",
+      "                          [--mode auto|solo|coordinator] [--base-url <url> --api-key <key> --model <name>]",
       "                          # 在本机跑一轮会话（状态在 ~/.facet/chat）；默认内建 dsh，",
       "                          # 用 provider 解析出的凭证直连，不触达平台",
       "                          # --pack：把包的 persona+技能装进会话工作区再跑（不开控制台/IDE）",
+      "                          # --mode：MCP tool=ability 挂载策略；auto 有包=solo/无包=coordinator",
     ],
     flags: [
       { flag: "--prompt \"…\"", desc: "单轮输入；缺省在 TTY 上进 REPL" },
       { flag: "--harness dsh|acp|<catalog-id>", desc: "dsh 内建（默认）/ 外部 ACP stdio agent（catalog 里装了的都能指名：codex、qwen、gemini、doubao…）" },
       { flag: "--pack <packRef>", desc: "把包的 persona+技能装进会话工作区再跑" },
       { flag: "--agent <id>", desc: "多岗包里选哪个岗" },
+      { flag: "--mode auto|solo|coordinator", desc: "执行模式/ability 挂载策略：auto 有包→solo、无包→coordinator；solo 单窗口直接执行（岗位+义务+Core 能力）；coordinator 只挂 4 个控制面 Core 工具，任务用 facet_core_role_dispatch 派发" },
       { flag: "--work <dir>", desc: "会话在哪个目录跑（缺省 ~/.facet/chat/workspace）" },
       { flag: "--resume <sid|last>", desc: "续接同 cwd 的 ACP 会话" },
       { flag: "--base-url / --api-key / --model", desc: "显式覆盖 provider" },
       { flag: "--provider <type>", desc: "自定义端点的协议：openai-compatible|anthropic-compatible（dsh 线）" },
-      { flag: "--json", desc: "输出一行结构化回合结果" },
+      { flag: "--json", desc: "输出一行结构化回合结果（含 mode/abilities）" },
     ],
     subcommands: [
     ],
@@ -512,7 +522,8 @@ export const COMMANDS = [
     ],
     details: [
       "会话状态落 ~/.facet/chat（dsh 家目录与工作区，与 provider.json 同级），不触达平台。",
-      "--json 输出 {ok, text, stopReason, harness, model, sessionId, pack, elapsedMs}，分发器读这一行。",
+      "--json 输出 {ok, text, stopReason, harness, model, sessionId, pack, mode, abilities, elapsedMs}，分发器读这一行。",
+      "MCP tool 视为 ability：solo 按角色收窄 MCP allowlist（网关拦截 tools/list 与 tools/call），coordinator 只挂 facet_core_status/packs_list/pack_show/role_dispatch 四个控制工具；岗位包 MCP 与平台义务 MCP 不进入协调者窗口。",
     ],
   },
   {
@@ -1834,6 +1845,11 @@ function parseArgs(argv) {
       const v = rest.shift();
       if (v === undefined || v === "" || v.startsWith("--")) throw new Error(tmsg("--harness 需要一个值（默认 dsh）"));
       out.harness = v;
+    }
+    else if (a === "--mode") {
+      const v = rest.shift();
+      if (v === undefined || v === "" || v.startsWith("--")) throw new Error(tmsg("--mode 需要一个值：auto|solo|coordinator"));
+      out.mode = v;
     }
     else if (a === "--resume") {
       // Reattach a prior ACP chat session (same cwd + sessionId → session/resume);
@@ -7194,7 +7210,7 @@ export function packSkillBudget({ pack, agent, persona, skills, root }) {
 }
 
 /** The exact system prompt the turn will carry: persona, skills, MCP truth. */
-export function buildPackSystemPrompt({ pack, agent, persona, skills, mcpTools, mcpServers, root, mcpMode = null, mcpUnresolved = 0, mcpReason = null, obligations = null, skillBudget = null }) {
+export function buildPackSystemPrompt({ pack, agent, persona, skills, mcpTools, mcpServers, root, mcpMode = null, mcpUnresolved = 0, mcpReason = null, obligations = null, skillBudget = null, abilities = null }) {
   const parts = [packPromptIntro({ pack, agent, persona, skills, root })];
 
   if (skills.length > 0) {
@@ -7235,22 +7251,62 @@ export function buildPackSystemPrompt({ pack, agent, persona, skills, mcpTools, 
   }
   // 平台义务 MCP（add-acp-obligation-mcp）：知库 + 永忆是固有挂载，不随岗位
   // 包声明走。只陈述真的进了 session/new rows 的名字（wired）——agent 的 persona
-  // 里没有提过这些工具，没有这段它不会去查永忆/知库。
+  // 里没有提过这些工具，没有这段它不会去查永忆/知库。abilities.allowTools 有
+  // 岗位收窄时按实际允许工具陈述，不把全部工具写成可用。
   const obWired = Array.isArray(obligations?.wired) ? obligations.wired : [];
   if (obWired.length > 0) {
+    const obAllow = obligations?.allowTools ?? {};
     const lines = [];
     if (obWired.includes("fd-memory")) {
-      lines.push("- fd-memory（永忆·岗位记忆）：memory_query / memory_read_page / memory_write_page / memory_handoff_begin / memory_handoff_accept / memory_overview / memory_recent / memory_by_domain / memory_handoff_list / memory_handoff_cancel——身份是本会话注入的岗位令牌。");
+      const narrowed = Array.isArray(obAllow["fd-memory"]) ? obAllow["fd-memory"].join(" / ") : null;
+      lines.push(`- fd-memory（永忆·岗位记忆）：${narrowed || "memory_query / memory_read_page / memory_write_page / memory_handoff_begin / memory_handoff_accept / memory_overview / memory_recent / memory_by_domain / memory_handoff_list / memory_handoff_cancel"}——身份是本会话注入的岗位令牌。`);
     }
     if (obWired.includes("library")) {
-      lines.push("- library（知库·平台文档库）：list_library / search_library / read_document / fetch_document_file / read_page / write_page / verify_page / link_pages / search_feed / read_feed_page。");
+      const narrowed = Array.isArray(obAllow["library"]) ? obAllow["library"].join(" / ") : null;
+      lines.push(`- library（知库·平台文档库）：${narrowed || "list_library / search_library / read_document / fetch_document_file / read_page / write_page / verify_page / link_pages / search_feed / read_feed_page"}。`);
     }
     parts.push(
       `\n\n## 平台固有 MCP（义务挂载，不经岗位包声明）\n${lines.join("\n")}\n` +
       `${obligationSummary(obligations)}；若你的会话实际没有某个工具，不要假装调用，也不要伪造结果。`,
     );
   }
+  if (abilities && typeof abilities === "object") {
+    const exact = [];
+    for (const srv of abilities.servers ?? []) {
+      if (Array.isArray(srv.allowTools)) {
+        exact.push(`- ${srv.name}（${srv.allowTools.join(" / ")}）`);
+      } else if (srv.name !== "facet-core") {
+        exact.push(`- ${srv.name}（全部工具）`);
+      }
+    }
+    parts.push(
+      `\n\n## 会话执行模式与 MCP ability\n模式：${abilities.mode}（请求 ${abilities.requestedMode ?? abilities.mode}）· ${formatAbilityMount(abilities)}` +
+      (exact.length ? `\n${exact.join("\n")}` : "") +
+      `\n未挂载的 MCP/工具不要假装可用；需要其他岗位能力时用 facet_core_role_dispatch 派发，或在 CLI 用 --mode solo / --agent 显式选择。`,
+    );
+  }
   return parts.join("");
+}
+
+/**
+ * Coordinator-mode system prompt: this window is a dispatcher, not a role.
+ * Keeps the main context small (only 4 control Core tools) and tells the model
+ * to delegate concrete work to a solo role session instead of role-playing it.
+ */
+export function coordinatorSystemPrompt({ pack = null, packRef = null } = {}) {
+  const roles = pack ? packAgents(pack) : [];
+  const roleLines = roles.length > 0
+    ? roles.map((a) => `- ${a.id}${a.name ? `（${a.name}）` : ""}`).join("\n")
+    : "（当前未指定岗位包，可通过 --pack <packRef> 指定，或直接询问用户要调用哪个包/岗位）";
+  const packLine = packRef ? `\n当前默认 pack：${packRef}` : "";
+  return [
+    "# Facet 协调者（coordinator mode）",
+    "本会话只挂载控制面 MCP ability：facet-core 的 4 个控制工具（facet_core_status、facet_core_packs_list、facet_core_pack_show、facet_core_role_dispatch）。没有挂载岗位包技能、fd-memory、library 或任何岗位 MCP 工具。",
+    "不要在当前窗口扮演其他岗位，也不要假装拥有未挂载的工具。需要执行具体岗位任务时，调用 facet_core_role_dispatch，传入 role 与 task；它会启动该岗位的 solo 会话（只挂该岗位的 ability）并把结果返回。",
+    packLine,
+    `可选岗位：\n${roleLines}`,
+    "如果任务很简单且只需要当前控制面工具，可以直接回答；否则优先派发给最合适的岗位。",
+  ].join("\n");
 }
 
 // A2A endpoint precedence: --endpoint > role-specific env > generic env >
@@ -7334,7 +7390,11 @@ export async function preparePackTurn({ packRef, pack: preResolved = null, agent
   const report = roleSkillReport(pack.manifest ?? {}, agent);
   const skills = [];
   for (const skill of report.resolved) skills.push(await loadPackSkill(pack, skill));
-  const mcpServers = Array.isArray(pack.manifest?.mcpServers) ? pack.manifest.mcpServers : [];
+  // Role-scoped MCP surface: only the servers this role keeps (resources.mcpServers
+  // / toolkits) reach the prompt/materialized mcp.json — not the whole pack list.
+  const declaredMcpServers = Array.isArray(pack.manifest?.mcpServers) ? pack.manifest.mcpServers : [];
+  const keptNames = new Set(effectiveMcpSurface(pack.manifest ?? {}, agent).map((s) => s.registryName));
+  const mcpServers = declaredMcpServers.filter((s) => keptNames.has(String(s?.registryName ?? "").trim()));
   const mcpTools = effectiveMcpTools(pack.manifest ?? {}, agent);
   // The root is deterministic, so the prompt can name exact skill files
   // before those files are written.
@@ -7349,13 +7409,14 @@ export async function preparePackTurn({ packRef, pack: preResolved = null, agent
     mcpUnresolved: mcpPlan?.unresolved ?? 0,
     mcpReason: mcpPlan?.reason ?? null,
     obligations: mcpPlan?.obligations ?? null,
+    abilities: mcpPlan?.abilities ?? null,
     skillBudget,
   });
   const materialized = await materializePackTurn({ work, pack, agent, persona, skills, mcpServers, mcpTools, report, systemPrompt });
   return { pack, agent, selection, persona, report, skills, mcpServers, mcpTools, root, systemPrompt, materialized, skillBudget };
 }
 
-function printPackBanner(capability, { command, identity = true, log = console.log, mcpMode = null, mcpUnresolved = 0, mcpReason = null }) {
+function printPackBanner(capability, { command, identity = true, log = console.log, mcpMode = null, mcpUnresolved = 0, mcpReason = null, hideMcp = false }) {
   const { pack, agent, selection, persona, report, skills, mcpServers, mcpTools, root } = capability;
   const source = pack.source.kind === "local" ? `local:${pack.source.path}` : `registry:${pack.source.base}`;
   if (identity) {
@@ -7373,23 +7434,25 @@ function printPackBanner(capability, { command, identity = true, log = console.l
   }
   for (const skill of unavailable) log(`        · ${skill.name} — 正文不可得（${skill.bodySource}），未物化`);
   if (report.unresolved.length > 0) log(`        · 未解析：${report.unresolved.map((u) => `${u.name}（${u.reason}）`).join("、")}`);
-  if (mcpServers.length > 0) {
-    const rows = mcpServers.map((s) => {
-      const tools = mcpTools?.[s.registryName];
-      return `${s.registryName}${Array.isArray(tools) && tools.length ? `（${tools.length} 个工具）` : ""}`;
-    });
-    const where = mcpMode === "http"
-      ? "——已接入本次 ACP 会话（http；session/new mcpServers）"
-      : mcpMode === "stdio"
-        ? "——已接入本次 ACP 会话（stdio 桥：http-mcp-stdio-bridge）"
-        : mcpMode === "none"
-          ? `——未接入：声明了 ${mcpServers.length} 个，无可解析端点（已跳过 ${mcpUnresolved || mcpServers.length} 个，不猜 URL）`
-          : mcpMode === "unavailable"
-            ? `——未接入：${mcpReason || "no-bridge-command"}（改用 --harness claude 或安装桥）`
-            : "——声明已物化到 mcp.json，本次本地会话未接入（内建 dsh profile 无 MCP 行）";
-    log(`  MCP   ${rows.join("、")}${where}`);
-  } else {
-    log("  MCP   该包未声明 mcpServers");
+  if (!hideMcp) {
+    if (mcpServers.length > 0) {
+      const rows = mcpServers.map((s) => {
+        const tools = mcpTools?.[s.registryName];
+        return `${s.registryName}${Array.isArray(tools) && tools.length ? `（${tools.length} 个工具）` : ""}`;
+      });
+      const where = mcpMode === "http"
+        ? "——已接入本次 ACP 会话（http；session/new mcpServers）"
+        : mcpMode === "stdio"
+          ? "——已接入本次 ACP 会话（stdio 桥：http-mcp-stdio-bridge）"
+          : mcpMode === "none"
+            ? `——未接入：声明了 ${mcpServers.length} 个，无可解析端点（已跳过 ${mcpUnresolved || mcpServers.length} 个，不猜 URL）`
+            : mcpMode === "unavailable"
+              ? `——未接入：${mcpReason || "no-bridge-command"}（改用 --harness claude 或安装桥）`
+              : "——声明已物化到 mcp.json，本次本地会话未接入（内建 dsh profile 无 MCP 行）";
+      log(`  MCP   ${rows.join("、")}${where}`);
+    } else {
+      log("  MCP   该包未声明 mcpServers");
+    }
   }
   log(`  注入   persona + ${withBody.length} 个技能正文 → SYSTEM_PROMPT（全文 ${root}/system-prompt.md）`);
   const budget = capability.skillBudget;
@@ -7652,69 +7715,218 @@ export function packMcpPlan({
   cliPath = fileURLToPath(import.meta.url),
   nodePath = process.execPath,
   envFile = null,
+  abilityPlan = null,
+  gateway = undefined,
 }) {
   const refs = Array.isArray(mcpServers) ? mcpServers : [];
-  const rows = acpPackMcpServers(refs, key);
-  const ob = obligations ?? resolvePlatformObligations({ harness, env, cwd });
-  // 本地 Facet Core MCP：所有已知 ACP harness（claude/acp/codex/doubao）都在
-  // session/new 里自动拿到同一条原生 stdio 行——这是 ACP 会话的单一来源；
-  // `facet connect` / `facet core install` 写出的本地配置服务于非 ACP 入口。
-  // Harness 配置/行里只放 FACET_CORE_ENV_FILE（0600 快照路径），不内嵌 PG
-  // 连接串/密码；行里保留绝对 node/CLI 路径（豆包 helper 会清空子进程 env）。
-  // CDP 桥不承载 mcpServers → 不装（否则行被静默丢弃）；FACET_CORE_MCP=0 可显式关闭。
+  const rawRows = acpPackMcpServers(refs, key);
+  const obResolved = obligations ?? resolvePlatformObligations({ harness, env, cwd });
+  const ob = {
+    wired: [...(obResolved?.wired ?? [])],
+    skipped: [...(obResolved?.skipped ?? [])],
+    httpRows: [...(obResolved?.httpRows ?? [])],
+    stdioRows: [...(obResolved?.stdioRows ?? [])],
+    ...(obResolved?.platform ? { platform: obResolved.platform } : {}),
+  };
+  const grants = abilityPlan?.grants ?? null;
+  const grantServers = grants?.servers ?? null;
+  const coreGrant = grants?.core ?? null;
+  const gatewayProbe = gateway ?? probeAbilityGateway(env);
+  const gatewaySkipped = [];
+  const abilityExcluded = [];
+  const wrappedNames = new Set();
+
+  const grantFor = (name) => {
+    if (!grantServers) return { granted: true, allowTools: null, source: "legacy" };
+    const hit = grantServers[name];
+    if (!hit) return { granted: false, allowTools: null, source: null };
+    return {
+      granted: true,
+      allowTools: Array.isArray(hit.allowTools) ? [...hit.allowTools] : null,
+      source: hit.source ?? "plan",
+    };
+  };
+
+  // Which names does the platform obligation face already own? Pack rows with
+  // the same name yield to the obligation/core row (same rule as before).
+  const coreName = "facet-core";
+  const obNames = new Set(
+    [...ob.httpRows, ...ob.stdioRows, { name: coreName }]
+      .map((r) => String(r?.name ?? "").trim())
+      .filter(Boolean),
+  );
+  const dedupedPackRows = rawRows.filter((r) => !obNames.has(String(r?.name ?? "").trim()));
+
+  const packHttpRows = [];
+  const nativeStdioRows = []; // wrapped rows + obligation stdio + core
+  // 1) Pack-declared MCP rows (after the obligation-name dedupe).
+  for (const row of dedupedPackRows) {
+    const name = String(row?.name ?? "").trim();
+    const grant = grantFor(name);
+    if (!grant.granted) {
+      abilityExcluded.push(name);
+      continue;
+    }
+    if (grant.allowTools !== null && abilityPlan) {
+      const wrapped = abilityGatewayRow({ name, target: row, allowTools: grant.allowTools, gateway: gatewayProbe });
+      if (!wrapped) {
+        gatewaySkipped.push({ name, reason: "ability-gateway-unavailable" });
+        continue;
+      }
+      nativeStdioRows.push(wrapped);
+      wrappedNames.add(name);
+    } else {
+      packHttpRows.push(row);
+    }
+  }
+
+  // 2) Platform obligations: HTTP rows + native stdio rows get the same ability
+  //    filter/allowlist as pack rows. Rebuild wired truthfully.
+  const obHttpRows = [];
+  for (const row of ob.httpRows) {
+    const name = String(row?.name ?? "").trim();
+    const grant = grantFor(name);
+    if (!grant.granted) {
+      ob.wired = ob.wired.filter((w) => w !== name);
+      ob.skipped.push({ name, reason: "not-in-role-ability-surface" });
+      abilityExcluded.push(name);
+      continue;
+    }
+    if (grant.allowTools !== null && abilityPlan) {
+      const wrapped = abilityGatewayRow({ name, target: row, allowTools: grant.allowTools, gateway: gatewayProbe });
+      if (!wrapped) {
+        gatewaySkipped.push({ name, reason: "ability-gateway-unavailable" });
+        ob.wired = ob.wired.filter((w) => w !== name);
+        continue;
+      }
+      nativeStdioRows.push(wrapped);
+      wrappedNames.add(name);
+    } else {
+      obHttpRows.push(row);
+    }
+  }
+  const obStdioRows = [];
+  for (const row of ob.stdioRows) {
+    const name = String(row?.name ?? "").trim();
+    const grant = grantFor(name);
+    if (!grant.granted) {
+      ob.wired = ob.wired.filter((w) => w !== name);
+      ob.skipped.push({ name, reason: "not-in-role-ability-surface" });
+      abilityExcluded.push(name);
+      continue;
+    }
+    if (grant.allowTools !== null && abilityPlan) {
+      const wrapped = abilityGatewayRow({ name, target: row, allowTools: grant.allowTools, gateway: gatewayProbe });
+      if (!wrapped) {
+        gatewaySkipped.push({ name, reason: "ability-gateway-unavailable" });
+        ob.wired = ob.wired.filter((w) => w !== name);
+        continue;
+      }
+      nativeStdioRows.push(wrapped);
+      wrappedNames.add(name);
+    } else {
+      obStdioRows.push(row);
+    }
+  }
+
+  // 3) Local Facet Core MCP row (same single source as before; ability plan
+  //    can narrow it via FACET_CORE_ALLOW_TOOLS env, enforced in core-mcp).
   const core = { wired: [], skipped: [] };
   const coreRows = [];
   const transport = harnessMcpTransport(harness);
   if (transport === "http" || transport === "stdio") {
     const cdpBridge = (ob.skipped ?? []).some((s) => s?.reason === "cdp-bridge-no-mcp");
     if (cdpBridge) {
-      core.skipped.push({ name: "facet-core", reason: "cdp-bridge-no-mcp" });
+      core.skipped.push({ name: coreName, reason: "cdp-bridge-no-mcp" });
     } else if (String(env?.FACET_CORE_MCP ?? "").trim() === "0") {
-      core.skipped.push({ name: "facet-core", reason: "disabled-by-env" });
+      core.skipped.push({ name: coreName, reason: "disabled-by-env" });
+    } else if (abilityPlan && coreGrant === null) {
+      core.skipped.push({ name: coreName, reason: "not-in-mode" });
     } else {
+      const coreAllowTools = coreGrant && Array.isArray(coreGrant.allowTools) ? coreGrant.allowTools : null;
+      const extraEnv = {};
+      if (abilityPlan?.control?.pack) extraEnv.FACET_CORE_CONTROL_PACK = String(abilityPlan.control.pack);
+      if (abilityPlan?.control?.harness) extraEnv.FACET_CORE_CONTROL_HARNESS = String(abilityPlan.control.harness);
       const row = coreAcpStdioRow({
         cliPath,
         env,
         nodePath,
         envFile: envFile || coreEnvFilePath({ env }),
+        allowTools: coreAllowTools,
+        extraEnv,
       });
       if (row) {
         coreRows.push(row);
         core.wired.push(row.name);
       } else {
-        core.skipped.push({ name: "facet-core", reason: "cli-entry-not-absolute" });
+        core.skipped.push({ name: coreName, reason: "cli-entry-not-absolute" });
       }
     }
   }
-  const nativeStdioRows = [...(ob.stdioRows ?? []), ...coreRows];
-  // ACP 行以 name 标识服务器：岗位包若也声明了同名条目（tide-coding-roles 就声明
-  // 了 fd-memory），两条同名行会让 harness 只认其一/直接丢工具——包行让位给
-  // 平台义务行/内置 facet-core 行（义务行带岗位令牌、URL 由平台钉住），并把它从
-  // declared 分母里扣掉（否则 unresolved 会谎报一个「未解析」缺口）。
-  const obNames = new Set(
-    [...(ob.httpRows ?? []), ...nativeStdioRows]
-      .map((r) => String(r?.name ?? "").trim())
-      .filter(Boolean),
-  );
-  const dedupedPack = rows.filter((r) => !obNames.has(String(r?.name ?? "").trim()));
-  const suppressed = rows.length - dedupedPack.length;
+  nativeStdioRows.push(...obStdioRows, ...coreRows);
+
+  const allHttpRows = [...packHttpRows, ...obHttpRows];
+  // Unresolved = pack refs the upstream assembler could not build rows for +
+  // gateway wraps that failed; ability-filtered servers are intentional, not
+  // "unresolved", and are reported in abilities.excluded instead.
+  const upstreamSkipped = Math.max(0, refs.length - rawRows.length);
   const plan = mcpRowsForHarness({
     harness,
-    rows: [...dedupedPack, ...(ob.httpRows ?? [])],
+    rows: allHttpRows,
     stdioRows: nativeStdioRows,
     bridge: bridge ?? probeMcpBridge(),
-    // 义务 http 行也进 rows，所以 declared 要把它们算进来（被义务行顶掉的同名包行
-    // 不计），unresolved 才仍等于「包声明里没上线的个数」。
-    declared: refs.length + (ob.httpRows?.length ?? 0) - suppressed,
+    declared: allHttpRows.length + upstreamSkipped + gatewaySkipped.length,
   });
+
+  let abilities = null;
+  if (abilityPlan) {
+    const seen = new Set();
+    const servers = [];
+    const pushServer = (name, grant) => {
+      if (!name || seen.has(name)) return;
+      seen.add(name);
+      servers.push({
+        name,
+        allowTools: grant && Array.isArray(grant.allowTools) ? [...grant.allowTools] : null,
+        source: grant?.source ?? (name === coreName ? coreGrant?.source ?? "core" : "plan"),
+        wrapped: wrappedNames.has(name),
+      });
+    };
+    if (core.wired.length > 0) {
+      pushServer(coreName, coreGrant ?? { allowTools: null, source: "core" });
+    }
+    for (const row of [...packHttpRows, ...obHttpRows, ...obStdioRows]) {
+      const name = String(row?.name ?? "").trim();
+      pushServer(name, grantServers?.[name] ?? null);
+    }
+    for (const name of wrappedNames) {
+      if (seen.has(name)) continue;
+      pushServer(name, grantServers?.[name] ?? null);
+    }
+    const excluded = [...new Set([...(abilityPlan.excluded ?? []), ...abilityExcluded])];
+    abilities = {
+      schema: ABILITY_PLAN_SCHEMA,
+      mode: abilityPlan.mode,
+      requestedMode: abilityPlan.requestedMode ?? abilityPlan.mode,
+      servers,
+      excluded,
+      ...(gatewaySkipped.length ? { skipped: gatewaySkipped } : {}),
+    };
+  }
+
   return {
     ...plan,
     declared: refs.length,
-    obligations: { wired: ob.wired ?? [], skipped: ob.skipped ?? [] },
+    obligations: {
+      wired: ob.wired,
+      skipped: ob.skipped,
+      ...(abilityPlan ? { allowTools: Object.fromEntries(Object.entries(grantServers ?? {}).filter(([name]) => ob.wired.includes(name)).map(([name, g]) => [name, g?.allowTools ?? null])) } : {}),
+    },
     core,
+    abilities,
     // 平台默认连接（永忆+知库）的同意/凭据摘要（不含令牌）；显式传入
     // obligations 的调用方（CDP 桥/测试）为 null。
-    platform: ob.platform ?? null,
+    platform: obResolved?.platform ?? null,
   };
 }
 
@@ -8013,6 +8225,13 @@ async function chatRun(opts) {
   const packForTurn = opts.pack
     ? (opts.preResolvedPack ?? await resolvePack(opts.pack, { base: opts.base }))
     : null;
+  // Execution mode (ability mount policy): auto = pack session → solo, bare chat
+  // → coordinator. It selects WHICH MCP tools/skills this window receives.
+  const modeChoice = resolveChatMode({ mode: opts.mode ?? "auto", hasPack: Boolean(packForTurn) });
+  const effectiveMode = modeChoice.effective;
+  if (effectiveMode === "coordinator" && !acp) {
+    throw new Error(tmsg("--mode coordinator 需要 ACP harness（例如 --harness doubao）；内建 dsh 会话不承载 MCP rows"));
+  }
   const storedKey = opts.pack && acp ? (await loadCredentials())?.key ?? null : null;
   // CDP 桥（scripts/acp-cdp-bridge.mjs）的 session/new 只记 cwd，session/prompt
   // 直转 `doubao sessions create …`——它不承载 ACP mcpServers，行会被静默丢弃。
@@ -8025,19 +8244,51 @@ async function chatRun(opts) {
       say.log(`  · Facet Core 环境快照写入失败（不影响会话启动）：${String(err?.message ?? err).slice(0, 160)}`);
     }
   }
+  // Ability plan = which MCP tools this session may see. Built once; the MCP
+  // plan below enforces it (core allowlist env / gateway for external rows).
+  let abilityPlan = null;
+  if (acp) {
+    const soloAgent = packForTurn && effectiveMode === "solo"
+      ? selectPackAgent(packForTurn, opts.agent, { flag: "--agent" }).agent
+      : null;
+    abilityPlan = buildChatAbilityPlan({
+      mode: modeChoice.requested,
+      hasPack: Boolean(packForTurn),
+      manifest: packForTurn?.manifest ?? null,
+      agent: soloAgent,
+    });
+    if (effectiveMode === "coordinator") {
+      const controlPack = packForTurn
+        ? (packForTurn.source?.kind === "local" ? packForTurn.source.path : opts.pack)
+        : opts.pack ?? null;
+      abilityPlan.control = { pack: controlPack, harness: acpHarness };
+    }
+  }
   const mcpPlan = acp
     ? packMcpPlan({
       harness: acpHarness,
-      mcpServers: packForTurn?.manifest?.mcpServers ?? [],
+      // coordinator mounts no pack MCP; solo passes the declared list and lets
+      // the ability plan filter it to the role-scoped surface.
+      mcpServers: effectiveMode === "coordinator" ? [] : (packForTurn?.manifest?.mcpServers ?? []),
       key: storedKey,
-      ...(cdpBridgeAgent
-        ? { obligations: { httpRows: [], stdioRows: [], wired: [], skipped: [{ name: "obligations", reason: "cdp-bridge-no-mcp" }] } }
+      abilityPlan,
+      ...((cdpBridgeAgent || effectiveMode === "coordinator")
+        ? {
+          obligations: {
+            httpRows: [],
+            stdioRows: [],
+            wired: [],
+            skipped: [{ name: "obligations", reason: cdpBridgeAgent ? "cdp-bridge-no-mcp" : "mode-coordinator" }],
+          },
+        }
         : {}),
     })
     : null;
-  const capability = packForTurn
+  const capability = packForTurn && effectiveMode === "solo"
     ? await preparePackTurn({ packRef: opts.pack, pack: packForTurn, agentId: opts.agent, work, base: opts.base, flag: "--agent", mcpPlan })
     : null;
+  const sessionSystemPrompt = capability?.systemPrompt
+    ?? (effectiveMode === "coordinator" ? coordinatorSystemPrompt({ pack: packForTurn, packRef: opts.pack ?? null }) : null);
 
   say.log(`${opts.label ?? "facet chat"} · 本地会话（内核会话运行层 createSession + turn；harness=${harness}${acp ? " 外部 ACP agent" : " 内建"}）`);
   say.log(`  ${hitsLine}`);
@@ -8063,7 +8314,19 @@ async function chatRun(opts) {
       mcpMode: mcpPlan?.mode ?? null,
       mcpUnresolved: mcpPlan?.unresolved ?? 0,
       mcpReason: mcpPlan?.reason ?? null,
+      hideMcp: Boolean(mcpPlan?.abilities),
     });
+  }
+  if (acp && mcpPlan?.abilities) {
+    say.log(`  模式  ${formatAbilityMount(mcpPlan.abilities)}`);
+    const narrowed = (mcpPlan.abilities.servers ?? []).filter((srv) => Array.isArray(srv.allowTools));
+    if (narrowed.length > 0) {
+      say.log(`  abilities  ${narrowed.map((srv) => `${srv.name}: ${srv.allowTools.join("、")}`).join(" · ")}`);
+    }
+    const skippedAbilities = mcpPlan.abilities.skipped ?? [];
+    if (skippedAbilities.length > 0) {
+      say.log(`  abilities·跳过  ${skippedAbilities.map((s) => `${s.name}（${s.reason}）`).join("、")}`);
+    }
   }
 
   // 平台义务 MCP 的真话账本（add-acp-obligation-mcp）：有内容才打一行；
@@ -8135,7 +8398,7 @@ async function chatRun(opts) {
     const acpModel = resolveHarnessModel({ name: acpHarness, explicit: opts.model ?? null, config: loadHarnessConfig() }).model;
     let opened;
     try {
-      opened = await openAcpSession({ work, credential: acpCredential, model: acpModel, systemPrompt: capability?.systemPrompt ?? null, mcpServers: packMcpRows, sessionId: wantSession, harness: acpHarness });
+      opened = await openAcpSession({ work, credential: acpCredential, model: acpModel, systemPrompt: sessionSystemPrompt, mcpServers: packMcpRows, sessionId: wantSession, harness: acpHarness });
     } catch (err) {
       const hint = acpMcpStartFailureHint(err, { harness: acpHarness, rows: packMcpRows });
       if (hint) throw Object.assign(new Error(hint), { code: "ACP_MCP_START_FAILED", cause: err });
@@ -8167,7 +8430,7 @@ async function chatRun(opts) {
       const started = Date.now();
       let result;
       try {
-        result = await session.turn(acp ? promptForHarness(String(opts.prompt), capability?.systemPrompt, acpHarness) : String(opts.prompt));
+        result = await session.turn(acp ? promptForHarness(String(opts.prompt), sessionSystemPrompt, acpHarness) : String(opts.prompt));
       } catch (err) {
         // ACP handshake (session/new) is lazy — it happens inside the first
         // turn, so the doubao MCP-helper failure lands HERE, not in
@@ -8196,6 +8459,8 @@ async function chatRun(opts) {
           model: info.provider.model || null,
           sessionId: acpSessionId ?? null,
           pack: capability ? { id: capability.pack.id, agent: capability.agent.id } : null,
+          mode: mcpPlan?.abilities?.mode ?? effectiveMode,
+          abilities: mcpPlan?.abilities ?? null,
           elapsedMs: elapsed,
           ...(opts.jsonExtra ?? {}),
         };
@@ -8223,7 +8488,7 @@ async function chatRun(opts) {
         if (line === "/exit" || line === "/quit") break;
         let result;
         try {
-          result = await session.turn(acp ? promptForHarness(line, capability?.systemPrompt, acpHarness) : line);
+          result = await session.turn(acp ? promptForHarness(line, sessionSystemPrompt, acpHarness) : line);
         } catch (err) {
           const acpHint = acp ? acpMcpStartFailureHint(err, { harness: acpHarness, rows: packMcpRows }) : null;
           throw acpHint ? Object.assign(new Error(acpHint), { code: "ACP_MCP_START_FAILED", cause: err }) : err;

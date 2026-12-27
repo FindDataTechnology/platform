@@ -9,6 +9,7 @@
   "files": [
     "dist/",
     "http-mcp-stdio-bridge.mjs",
+    "mcp-ability-gateway.mjs",
     "README.md",
     "dsh-profile"
   ],

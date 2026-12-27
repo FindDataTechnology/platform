@@ -11,20 +11,52 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 import { executeCoreTool, listCoreTools } from "./core-tools.mjs";
 
 export const CORE_MCP_SERVER_NAME = "facet-core";
+export const CORE_ALLOW_TOOLS_ENV = "FACET_CORE_ALLOW_TOOLS";
+
+/** Parse a comma/whitespace separated tool allowlist. Empty or `*` = null (all). */
+export function parseCoreAllowTools(raw) {
+  if (Array.isArray(raw)) {
+    const list = [...new Set(raw.map((v) => String(v ?? "").trim()).filter(Boolean))];
+    return list.length === 0 || list.includes("*") ? null : list;
+  }
+  const text = String(raw ?? "").trim();
+  if (!text || text === "*") return null;
+  const list = [...new Set(text.split(/[\s,]+/).map((v) => v.trim()).filter(Boolean))];
+  return list.length === 0 || list.includes("*") ? null : list;
+}
 
 /**
  * Execute one MCP tool call through the shared registry. Exported separately
  * from the transport so unit tests can exercise the exact MCP payload shape.
  */
-export async function runCoreMcpTool({ name, args = {}, ctx = {} } = {}) {
-  const result = await executeCoreTool(name, args ?? {}, ctx);
+export async function runCoreMcpTool({ name, args = {}, ctx = {}, allowTools = null } = {}) {
+  const allow = Array.isArray(allowTools) ? new Set(allowTools) : null;
+  if (allow && !allow.has(String(name ?? ""))) {
+    const denied = {
+      schema: "facet-core-tool-result/1",
+      ok: false,
+      tool: String(name ?? ""),
+      error: {
+        code: "TOOL_NOT_ALLOWED",
+        message: `tool '${name}' is not in this session's ability allowlist`,
+        details: { allowed: [...allow] },
+      },
+    };
+    return {
+      content: [{ type: "text", text: JSON.stringify(denied) }],
+      isError: true,
+    };
+  }
+  const result = await executeCoreTool(name, args ?? {}, allow ? { ...ctx, allowTools: [...allow] } : ctx);
   return {
     content: [{ type: "text", text: JSON.stringify(result) }],
     isError: result.ok !== true,
   };
 }
 
-export function createCoreServer({ ctx = {}, version = null } = {}) {
+export function createCoreServer({ ctx = {}, version = null, allowTools = null } = {}) {
+  const allow = parseCoreAllowTools(allowTools ?? ctx.allowTools ?? (ctx.env ?? process.env)[CORE_ALLOW_TOOLS_ENV]);
+  const allowSet = allow ? new Set(allow) : null;
   const server = new Server(
     { name: CORE_MCP_SERVER_NAME, version: String(version || "0.0.0") },
     {
@@ -36,10 +68,12 @@ export function createCoreServer({ ctx = {}, version = null } = {}) {
       ].join(" "),
     },
   );
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: listCoreTools() }));
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({
+    tools: allowSet ? listCoreTools().filter((tool) => allowSet.has(tool.name)) : listCoreTools(),
+  }));
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: rawArgs } = request.params || {};
-    return runCoreMcpTool({ name, args: rawArgs ?? {}, ctx });
+    return runCoreMcpTool({ name, args: rawArgs ?? {}, ctx, allowTools: allowSet ? [...allowSet] : null });
   });
   return server;
 }
@@ -51,7 +85,8 @@ export function createCoreServer({ ctx = {}, version = null } = {}) {
 export async function startCoreMcpServer(ctx = {}) {
   // A stdio child must never let library logs write onto stdout (MCP frame channel).
   console.log = (...args) => console.error(...args);
-  const server = createCoreServer({ ctx, version: ctx.version ?? null });
+  const allowTools = parseCoreAllowTools((ctx.env ?? process.env)[CORE_ALLOW_TOOLS_ENV]);
+  const server = createCoreServer({ ctx, version: ctx.version ?? null, allowTools });
   const transport = new StdioServerTransport();
   await server.connect(transport);
   return { server, transport };

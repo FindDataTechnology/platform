@@ -1,18 +1,18 @@
 ---
 name: facet-core
-description: 不打开 Facet 看板也能用核心：在任意 harness 里通过 facet core CLI 或 facet-core MCP 查状态、主理人值守/升级、work 卡与暂停/恢复/取消、msg 收发/确认/结案、goal 查看与暂停/恢复/事件/推进、narrative、attention 查看与批准/驳回/指派、记忆检索、packs、tide status。当用户问 Facet 核心功能、主理人值守台、任务卡、消息、目标、叙事、审批或看板之外的读写时使用。
+description: 不打开 Facet 看板也能用核心：在任意 harness 里通过 facet core CLI 或 facet-core MCP 查状态、主理人值守/升级、work 卡与暂停/恢复/取消、msg 收发/确认/结案、goal 查看与暂停/恢复/事件/推进、narrative、attention 查看与批准/驳回/指派、记忆检索、packs、tide status、按岗位派发（role_dispatch）。当用户问 Facet 核心功能、主理人值守台、任务卡、消息、目标、叙事、审批或看板之外的读写时使用。
 allowed-tools: Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.5.1"
+  version: "1.6.0"
 ---
 
 # 不打开看板用 Facet Core（facet-core）
 
 用户经常**不打开 Facet 看板**，而是在 Claude Code / Doubao / Codex 等 harness 里直接干活。Facet Core 把这些能力做成两套等价入口，读写的都是同一个核心（同一本账、同一个 PG/SQLite、同一套消息与目标）：
 
-- **MCP 工具档**：harness 已接 `facet-core` 本地 stdio MCP，工具名 `facet_core_*`。**所有已知 ACP harness**（claude / acp / codex / doubao）由 `facet chat` / `facet work` 在 `session/new.mcpServers` 自动注入同一条 `facet-core` stdio 行（ACP 会话的单一来源）；`facet connect` / `facet core install` 写出的本地 MCP 配置服务于非 ACP 入口；
+- **MCP 工具档**：harness 已接 `facet-core` 本地 stdio MCP，工具名 `facet_core_*`。**所有已知 ACP harness**（claude / acp / codex / doubao）由 `facet chat` / `facet work` 在 `session/new.mcpServers` 自动注入同一条 `facet-core` stdio 行（ACP 会话的单一来源）；`facet connect` / `facet core install` 写出的本地 MCP 配置服务于非 ACP 入口。`facet chat --mode` 把 MCP tool 当作 ability 按执行模式挂载：`auto`（有岗位包→solo，无包→coordinator）、`solo`（岗位能力+义务+完整 Core）、`coordinator`（只挂 `facet_core_status` / `packs_list` / `pack_show` / `role_dispatch` 4 个控制工具，其余任务通过 `role_dispatch` 派给岗位）；外部 MCP 的 allowlist 由 `mcp-ability-gateway.mjs` 拦截 `tools/list` 与 `tools/call`，`facet-core` 自身按 `FACET_CORE_ALLOW_TOOLS` 收窄。
 - **Bash CLI 档**：任意能跑命令的 harness 都能用 `facet core call <tool> --args '<json>'`（未挂到 MCP 工具时走这条，返回同一信封）。
 
 两档返回同一个信封：`{schema:"facet-core-tool-result/1", ok, tool, data|error}`。
@@ -32,13 +32,14 @@ facet doctor          # 只读：node / harness / provider / 两把键 / tide �
 
 **看板不是前置条件**：不要先让用户打开 web 控制台；能通过 Core 读写的就在这里完成。
 
-## 工具清单（22 个）
+## 工具清单（23 个）
 
 | 场景 | 工具 | 读/写 |
 |---|---|---|
 | 自检 | `facet_core_status` | 读 |
 | 主理人值守台 | `facet_core_steward_overview`（`recentLimit` 1-50） | 读 |
 | 已装 pack | `facet_core_packs_list`、`facet_core_pack_show` | 读 |
+| 岗位派发 | `facet_core_role_dispatch`（`role` + `task`；`pack` 缺省读 `FACET_CORE_CONTROL_PACK`，启动该岗位 solo 会话并返回结果） | 外部执行 |
 | work 调度卡 | `facet_core_work_list`、`facet_core_work_show`、`facet_core_work_ledger`、`facet_core_work_update`（`action: pause/resume/cancel`） | 读/写 |
 | Agent 消息 | `facet_core_msg_inbox`、`facet_core_msg_list`、`facet_core_msg_send`、`facet_core_msg_ack`、`facet_core_msg_resolve` | 读/写 |
 | Goal Loop | `facet_core_goal_list`、`facet_core_goal_show`、`facet_core_goal_status`、`facet_core_goal_update`（`action: pause/resume/event/tick`；`event` 带 `eventType`） | 读/写 |

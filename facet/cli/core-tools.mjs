@@ -49,6 +49,10 @@ function checkObject(args) {
   return args;
 }
 
+function trimmedString(value) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
 function rejectUnknown(args, allowed) {
   const unknown = Object.keys(args).filter((k) => !allowed.includes(k));
   if (unknown.length) throw argError(`unknown argument(s): ${unknown.join(", ")}`, { unknown });
@@ -195,6 +199,7 @@ export function runFacetCli(argv, ctx = {}) {
   const cliPath = ctx.cliPath;
   if (!cliPath) return Promise.resolve({ ok: false, error: { code: "CORE_CLI_MISSING", message: "facet CLI entry path is not configured" } });
   const env = { ...process.env, ...(ctx.env ?? {}) };
+  for (const key of Array.isArray(ctx.unsetEnv) ? ctx.unsetEnv : []) delete env[key];
   const timeoutMs = Number(ctx.timeoutMs ?? env[CORE_TIMEOUT_ENV] ?? DEFAULT_CORE_TIMEOUT_MS);
   const effectiveTimeout = Number.isFinite(timeoutMs) && timeoutMs > 0 ? Math.floor(timeoutMs) : DEFAULT_CORE_TIMEOUT_MS;
   return new Promise((resolve) => {
@@ -548,6 +553,61 @@ export const CORE_TOOLS = [
       return ["packs", idArg(args, "packId"), "--json"];
     },
   }),
+
+  {
+    name: "facet_core_role_dispatch",
+    title: "Dispatch a role session",
+    description: "Dispatch one task to a concrete role in a Facet pack by starting a solo role session (chat --mode solo) on the requested harness. Used by coordinator mode instead of loading every role's abilities into the current window.",
+    inputSchema: obj({
+      pack: S("Pack ref (local manifest.json path, directory, or registry id). Defaults to FACET_CORE_CONTROL_PACK."),
+      role: S("Role id inside the pack (agents[].id)."),
+      task: S("Task text for the role session."),
+      harness: S("Harness for the role session; defaults to FACET_CORE_CONTROL_HARNESS or doubao."),
+      work: S("Working directory for the role session (defaults to a fresh ~/.facet/control/runs/<role>-... dir)."),
+      timeoutMs: I("Optional timeout for the dispatched role turn (1000-1800000 ms).", { minimum: 1000, maximum: 1800000 }),
+    }, ["role", "task"]),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    async run(args, ctx = {}) {
+      const clean = checkObject(args);
+      rejectUnknown(clean, ["pack", "role", "task", "harness", "work", "timeoutMs"]);
+      const env = ctx.env ?? process.env;
+      const role = idArg(clean, "role");
+      const task = strArg(clean, "task", { required: true, max: 16000 });
+      const pack = strArg(clean, "pack", { max: 1000 }) || trimmedString(env.FACET_CORE_CONTROL_PACK);
+      if (!pack) throw argError("pack is required (or set FACET_CORE_CONTROL_PACK)");
+      const harness = (strArg(clean, "harness", { max: 80 }) || trimmedString(env.FACET_CORE_CONTROL_HARNESS) || trimmedString(env.FACET_HARNESS) || "doubao").toLowerCase();
+      if (!/^[a-z0-9._-]+$/.test(harness)) throw argError("harness is invalid");
+      const work = strArg(clean, "work", { max: 1000 })
+        || path.join(ctx.home ?? os.homedir(), ".facet", "control", "runs", `${role.replace(/[^a-zA-Z0-9_-]+/g, "-")}-${Date.now().toString(36)}-${randomUUID().slice(0, 8)}`);
+      const timeoutMs = intArg(clean, "timeoutMs", { min: 1000, max: 1800000 });
+      const argv = [
+        "chat", "--pack", pack, "--agent", role, "--harness", harness,
+        "--mode", "solo", "--prompt", task, "--work", work, "--json",
+      ];
+      const res = await runFacetCli(argv, {
+        ...ctx,
+        ...(timeoutMs ? { timeoutMs } : {}),
+        unsetEnv: ["FACET_CORE_ALLOW_TOOLS", "FACET_CORE_CONTROL_PACK", "FACET_CORE_CONTROL_HARNESS"],
+      });
+      if (!res.ok) return { ok: false, error: res.error };
+      const turn = res.data;
+      if (turn && typeof turn === "object" && turn.ok === false) {
+        return { ok: false, error: turn.error ?? { code: "DISPATCH_FAILED", message: "role session failed" } };
+      }
+      return {
+        ok: true,
+        data: {
+          schema: "facet-core-role-dispatch/1",
+          pack,
+          role,
+          harness,
+          mode: "solo",
+          work,
+          result: turn,
+        },
+      };
+    },
+  },
 
   cliTool({
     name: "facet_core_work_list",
@@ -984,7 +1044,8 @@ export function coreStatus(_args = {}, ctx = {}) {
       platformPgConfigured: Boolean(env.PLATFORM_PG_URI || env.PLATFORM_PG_URL),
       tidePgConfigured: Boolean(env.TIDE_PG_URI || env.TIDE_PG_HOST || env.TIDE_PG_DATABASE),
     },
-    tools: CORE_TOOL_NAMES,
+    tools: Array.isArray(ctx.allowTools) ? [...ctx.allowTools] : CORE_TOOL_NAMES,
+    ...(Array.isArray(ctx.allowTools) ? { abilityFiltered: true } : {}),
     transports: {
       cli: "facet core call <tool> --args '<json>'",
       mcp: "facet core mcp (stdio)",

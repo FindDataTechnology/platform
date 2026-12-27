@@ -31,3 +31,19 @@ export function probeMcpBridge(env = process.env) {
   }
   return { available: false, command: null };
 }
+
+/** Absolute path to the ability gateway script (same lookup discipline as the bridge). */
+export function probeAbilityGateway(env = process.env) {
+  const command = process.execPath;
+  if (!command || !path.isAbsolute(command)) return { available: false, command: null };
+  const explicit = trimmed(env?.FACET_MCP_ABILITY_GATEWAY_SCRIPT);
+  if (explicit) {
+    const abs = path.resolve(explicit);
+    return fs.existsSync(abs) ? { available: true, command, script: abs } : { available: false, command: null };
+  }
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  for (const candidate of [path.join(here, "mcp-ability-gateway.mjs"), path.resolve(here, "..", "mcp-ability-gateway.mjs")]) {
+    if (fs.existsSync(candidate)) return { available: true, command, script: candidate };
+  }
+  return { available: false, command: null };
+}

@@ -216,19 +216,36 @@ export function writeCoreEnvFileSync({ env = process.env, home = os.homedir(), f
  * the caller. No secret value is embedded in the row. Returns null when the
  * caller has no absolute CLI entry / env-file path (never guesses).
  */
-export function coreAcpStdioRow({ cliPath, env = process.env, nodePath = process.execPath, envFile = null, home = os.homedir() } = {}) {
+export function coreAcpStdioRow({
+  cliPath,
+  env = process.env,
+  nodePath = process.execPath,
+  envFile = null,
+  home = os.homedir(),
+  allowTools = null,
+  extraEnv = null,
+} = {}) {
   const cli = typeof cliPath === "string" ? cliPath.trim() : "";
   const node = typeof nodePath === "string" ? nodePath.trim() : "";
   if (!cli || !path.isAbsolute(cli)) return null;
   if (!node || !path.isAbsolute(node)) return null;
   const file = typeof envFile === "string" && envFile.trim() ? envFile.trim() : coreEnvFilePath({ env, home });
   if (!file || !path.isAbsolute(file)) return null;
+  const envRows = new Map([["FACET_CORE_ENV_FILE", file]]);
+  if (Array.isArray(allowTools) && allowTools.length > 0) {
+    envRows.set("FACET_CORE_ALLOW_TOOLS", allowTools.join(","));
+  }
+  if (extraEnv && typeof extraEnv === "object" && !Array.isArray(extraEnv)) {
+    for (const [key, value] of Object.entries(extraEnv)) {
+      if (typeof value === "string" && value.trim()) envRows.set(key, value.trim());
+    }
+  }
   return {
     type: "stdio",
     name: CORE_MCP_NAME,
     command: node,
     args: [cli, "core", "mcp"],
-    env: [{ name: "FACET_CORE_ENV_FILE", value: file }],
+    env: [...envRows.entries()].map(([name, value]) => ({ name, value })),
   };
 }
 
