@@ -665,7 +665,22 @@ export async function activateRelease({
   throw new Error(failure);
 }
 
-export function pruneReleases({ runtimeDir, config, log, state = readState(runtimeDir) }) {
+/** Return pids whose argv still references this release dir (e.g. a detached
+ * sprint runner or launcher re-execing). We cannot delete a release that a
+ * long-lived process was started from: Node may lazily import chunks later. */
+export function releaseProcessesUsing(releaseDir, { pgrep = spawnSync } = {}) {
+  const res = pgrep("pgrep", ["-f", releaseDir], { encoding: "utf8", timeout: 5000 });
+  if (res?.status !== 0) return [];
+  return String(res.stdout || "").trim().split(/\s+/).filter(Boolean);
+}
+
+export function pruneReleases({
+  runtimeDir,
+  config,
+  log,
+  state = readState(runtimeDir),
+  releaseInUse = releaseProcessesUsing,
+}) {
   const releases = listReleases(runtimeDir);
   const activeSha = state.activeSha || readActiveRelease(runtimeDir)?.sha || null;
   const previousSha = state.previousSha || null;
@@ -674,11 +689,18 @@ export function pruneReleases({ runtimeDir, config, log, state = readState(runti
     previousSha,
     keepReleases: config.keepReleases,
   });
+  const removed = [];
   for (const release of removable) {
+    const pids = releaseInUse(release.dir);
+    if (pids.length) {
+      log(`keeping old release ${shortSha(release.sha)}: still referenced by pid(s) ${pids.join(",")}`);
+      continue;
+    }
     log(`pruning old release ${shortSha(release.sha)}`);
     removeWorktree(config.repo, release.dir, log);
+    removed.push(release.sha);
   }
-  return removable.map((release) => release.sha);
+  return removed;
 }
 
 export function cmdStatus({ runtimeDir, config, flags }) {

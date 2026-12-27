@@ -4,6 +4,7 @@
 # 本脚本为常驻单实例：每 10s 精确统计 slot-worker 数量并补足到 TIDE_SLOT_TARGET。
 set -u
 REPO=${TIDE_DRIVE_REPO:-/Users/chengsishi/finddata/paas-tide}  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
+CODE_ROOT=${TIDE_CODE_ROOT:-$REPO}
 D=${TIDE_DISPATCH_DIR:-$HOME/.facet/dispatch}
 PIDFILE="$D/slot-supervisor.pid"
 LOG=${TIDE_SLOT_SUPERVISOR_LOG:-/tmp/tide-slot-supervisor.log}
@@ -24,7 +25,7 @@ trap 'rm -f "$PIDFILE"' EXIT
 trap 'rm -f "$PIDFILE"; exit 0' INT TERM
 want=${TIDE_SLOT_TARGET:-18}
 interval=${TIDE_SLOT_SUPERVISOR_INTERVAL:-10}
-echo "$(date '+%F %T') supervisor up pid=$$ repo=$REPO want=$want interval=${interval}s mode=$(pump_mode)" >> "$LOG"
+echo "$(date '+%F %T') supervisor up pid=$$ repo=$REPO code=$CODE_ROOT want=$want interval=${interval}s mode=$(pump_mode)" >> "$LOG"
 last_mode=""
 while true; do
   mode=$(pump_mode)
@@ -55,10 +56,10 @@ while true; do
         [ -n "$id" ] && used_ids="$used_ids $id"
       done
       # shellcheck disable=SC2086
-      next_id=$(node "$REPO/scripts/tide-slot-seat.mjs" "$$" "$want" $used_ids)
+      next_id=$(node "$CODE_ROOT/scripts/tide-slot-seat.mjs" "$$" "$want" $used_ids)
       [ -n "$next_id" ] || break
       i=$((i + 1))
-      TIDE_SLOT_ID="$next_id" nohup node "$REPO/scripts/tide-slot-worker.mjs" >> /tmp/pull-slots.log 2>&1 &
+      TIDE_SLOT_ID="$next_id" nohup node "$CODE_ROOT/scripts/tide-slot-worker.mjs" >> /tmp/pull-slots.log 2>&1 &
       have=$((have + 1))
     done
     echo "$(date '+%F %T') refilled +$i -> want=$want" >> "$LOG"

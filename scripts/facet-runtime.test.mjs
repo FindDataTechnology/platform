@@ -9,6 +9,7 @@ import {
   parseArgs,
   readActiveRelease,
   readReleaseMeta,
+  releaseProcessesUsing,
   resolveWebAsset,
   runtimeTrackingRef,
   selectReleasesToPrune,
@@ -202,4 +203,15 @@ test("materializeWebNodeModules links shared deps but points @platform/core into
     fs.realpathSync(path.join(release, "facet", "packages", "core")),
   );
   assert.equal(fs.realpathSync(path.join(target, "react")), fs.realpathSync(path.join(shared, "react")));
+});
+
+test("releaseProcessesUsing reports live pids referencing a release dir", () => {
+  const calls = [];
+  const fakePgrep = (cmd, args) => {
+    calls.push([cmd, ...args]);
+    return { status: 0, stdout: "111\n222\n" };
+  };
+  assert.deepEqual(releaseProcessesUsing("/tmp/releases/abc", { pgrep: fakePgrep }), ["111", "222"]);
+  assert.deepEqual(calls[0], ["pgrep", "-f", "/tmp/releases/abc"]);
+  assert.deepEqual(releaseProcessesUsing("/tmp/releases/abc", { pgrep: () => ({ status: 1, stdout: "" }) }), []);
 });

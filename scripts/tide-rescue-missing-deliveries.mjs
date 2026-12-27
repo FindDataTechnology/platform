@@ -29,7 +29,7 @@ const argv = process.argv.slice(2);
 const apply = argv.includes("--apply");
 const asJson = argv.includes("--json");
 const limitArg = (() => { const i = argv.indexOf("--limit"); return i >= 0 ? Number(argv[i + 1]) : 0; })();
-const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const REPO = process.env.TIDE_DRIVE_REPO || path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
 
 const CODE_PREFIXES = ["scripts/", "lib/", "server/", "facet/", "e2e/", "test/", "web/", "packages/", "agent-runner/", "mcp/", "tools/"];

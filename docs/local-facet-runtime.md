@@ -82,7 +82,11 @@ capability tick --space tide --packs-dir packs
 
 `WorkingDirectory` 统一为 `~/.facet/runtime`；数据/数据库/端口类环境变量保留在 plist 中，代码路径类变量不再写死在 plist 里，由 `facet-service.mjs` 按 active release 注入。`.sh` 入口由 wrapper 自动用 `/bin/bash` 执行，JS 入口用 node 执行。`bin/facet-service.mjs` 与 `bin/facet-runtime.mjs` 在每次 release 激活（以及失败回滚）时自动从 active release 的 `scripts/` 原子刷新，不需要手工复制。
 
-Tide 辅助 worker（`tide-ci-reader` / `tide-eval` / `tide-eval-replay` / `tide-retro` / `tide-ops-probe` / `tide-pump-heartbeat`）同样通过 wrapper 指向 active release；它们保留各自 launchd 触发频率，不放进 `restartLabels`，下一次定时触发自动使用新 release。其中会向仓库写文件的 worker 把“代码根目录”和“落地仓库”分开：`tide-ci-reader` 用 `TIDE_CI_READER_REPO` 指向可写的 `paas-tide-ci-reader-wt`（它会在 `openspec/changes/` 下立案并 git commit），并用 `PLATFORM_DATA_DIR` 指到 `paas-tide-ci-reader-wt/data`（否则 `paths.js` 会把可写状态钉到 release 根目录），`tide-ops-probe` 用 `--changes-dir` 指向 `paas-tide-pump-wt/openspec/changes`；代码来自不可变 release，写入仍落在原来的活仓库。`tide-dispatch` 暂未迁移：它的 launcher 会在运行期自行 `git reset --hard` 并承担落 main/archiving 等写操作，需要先拆分“代码根目录”和“落地仓库”才能安全迁到不可变 release。
+Tide 主泵（`cloud.finddata.tide-dispatch`）与辅助 worker（`tide-ci-reader` / `tide-eval` / `tide-eval-replay` / `tide-retro` / `tide-ops-probe` / `tide-pump-heartbeat`）同样通过 wrapper 指向 active release；辅助 worker 保留各自 launchd 触发频率，不放进 `restartLabels`，下一次定时触发自动使用新 release。
+
+`tide-dispatch` 把“代码根目录”和“落地仓库”分开：`tide-launch.sh` 从 `FACET_RELEASE_DIR`（fallback 脚本自身所在树）设 `TIDE_CODE_ROOT`，所有 launcher/子脚本（slot supervisor、sprint supervisor、`tide.mjs`/`tide-run-backlog.mjs`、维护探针）都从 `$TIDE_CODE_ROOT/scripts` 启动，而 `PUMP_WT`（`~/.facet/dispatch/launcher.sh` 约定的 `paas-tide-pump-wt`）继续作为可重置落仓承载 worktree、归档提交与 push；`tide-drive.mjs` / `tide-slot-worker.mjs` 也读取 `TIDE_CODE_ROOT` 作为 lane 代码根。launcher 每拍开始检查 `~/.facet/runtime/current`，发现 release 变化后在该拍边界 `exec` 到新 release 的 `scripts/tide-launch.sh`；sprint supervisor 重启时会按 `sprint-runner.json` reattach 已有 runner，不会重复起 18 槽。`facet-runtime.mjs` 的 prune 会用 `pgrep -f <releaseDir>` 检查仍被长驻进程（例如 detached sprint runner）引用的旧 release，命中则暂缓删除，避免新 release 滚动后把旧 runner 的代码目录删掉。
+
+会向仓库写文件的辅助 worker 也把“代码根目录”和“落地仓库”分开：`tide-ci-reader` 用 `TIDE_CI_READER_REPO` 指向可写的 `paas-tide-ci-reader-wt`（它会在 `openspec/changes/` 下立案并 git commit），并用 `PLATFORM_DATA_DIR` 指到 `paas-tide-ci-reader-wt/data`（否则 `paths.js` 会把可写状态钉到 release 根目录），`tide-ops-probe` 用 `--changes-dir` 指向 `paas-tide-pump-wt/openspec/changes`；代码来自不可变 release，写入仍落在原来的活仓库。`tide-pump-heartbeat` 的 `pump-heartbeat-reader.sh` 在 `FACET_RELEASE_DIR` 下运行探针。
 
 自动同步用独立 LaunchAgent，建议 `StartInterval=60`、`RunAtLoad=true`，执行：
 

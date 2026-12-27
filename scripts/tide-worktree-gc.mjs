@@ -36,7 +36,7 @@ const zombieMinAgeMs = (() => {
 })();
 
 const ZOMBIE_ROOT = process.env.TIDE_ZOMBIE_ROOT || "/tmp";
-const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const REPO = process.env.TIDE_DRIVE_REPO || path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 
 function sh(cmd, args, opts = {}) {
   try {

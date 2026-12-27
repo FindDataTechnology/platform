@@ -21,6 +21,13 @@ if [ ! -d "$PUMP_WT/.git" ] && [ ! -f "$PUMP_WT/.git" ]; then
   pump_wt_ensure || { echo "tide launcher: 专属树重建失败——退回共享主树（旧行为）" >> /tmp/tide-drive.log; PUMP_WT=$SHARED_REPO; }
 fi
 REPO=$PUMP_WT
+# 2026-12-28 本地 runtime release 接入：代码根与落仓分离。
+# 经 facet-service.mjs wrapper 启动时，FACET_RELEASE_DIR 是不可变 active release：
+# 泵的代码/脚本从 release 读，PUMP_WT 只做可重置落仓（worktree/归档提交/push）。
+# 直接跑（无 wrapper）时退回脚本自身所在的树，行为与旧版一致。
+CODE_ROOT="${FACET_RELEASE_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
+export TIDE_CODE_ROOT="$CODE_ROOT"
+export TIDE_FACET_CLI="$CODE_ROOT/facet/cli/facet.js"
 D=/Users/chengsishi/.facet/dispatch  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
 pump_mode() {
   if [ -n "${TIDE_PUMP_MODE:-}" ]; then printf '%s' "$TIDE_PUMP_MODE" | tr -d '[:space:]'; return; fi
@@ -120,7 +127,7 @@ slot_up() {
   # the launcher thought 18 slots were alive while 0 real workers existed.
   local have=$(pgrep -f '[n]ode .*/scripts/tide-slot-worker\.mjs$' | wc -l | tr -d " ")
   while [ "$have" -lt "$want" ]; do
-    TIDE_SLOT_ID="slot-$((have + 1))" nohup node "$REPO/scripts/tide-slot-worker.mjs" >> /tmp/pull-slots.log 2>&1 &
+    TIDE_SLOT_ID="slot-$((have + 1))" nohup node "$CODE_ROOT/scripts/tide-slot-worker.mjs" >> /tmp/pull-slots.log 2>&1 &
     have=$((have + 1))
   done
 }
@@ -134,7 +141,7 @@ if [ "${TIDE_SLOT_SUPERVISOR:-1}" != "0" ]; then
       sleep 1
     fi
   fi
-  ( exec bash "$REPO/scripts/tide-slot-supervisor.sh" ) >> /tmp/tide-slot-supervisor.log 2>&1 &
+  ( exec bash "$CODE_ROOT/scripts/tide-slot-supervisor.sh" ) >> /tmp/tide-slot-supervisor.log 2>&1 &
 fi
 # Fast Sprint supervisor (2026-12-27): a long-lived mode-aware supervisor that
 # keeps one `facet sprint loop` alive in mode=sprint and idles in mode=tide.
@@ -147,7 +154,7 @@ if [ "${TIDE_SPRINT_SUPERVISOR:-1}" != "0" ]; then
       sleep 1
     fi
   fi
-  ( exec node "$REPO/scripts/tide-sprint-supervisor.mjs" ) >> /tmp/tide-sprint-supervisor.log 2>&1 &
+  ( exec node "$CODE_ROOT/scripts/tide-sprint-supervisor.mjs" ) >> /tmp/tide-sprint-supervisor.log 2>&1 &
 fi
 TICK=0
 # 低频维护段（12-15 07:5x b7）：旧布局失败在「串行 tick 被单个 drive 子进程拖死」
@@ -187,6 +194,26 @@ maint_run() { # $1=名字 $2=命令——带时间戳与重入锁，绝不并发
 }
 while true; do
   cd "$REPO" || exit 1
+  # 2026-12-28 runtime release 自刷新：activation 切换 current 后，本拍边界 re-exec
+  # 到新 release 的 launcher（不打断正在收尾的子进程；旧 release 由 runtime 的
+  # prune 守卫按进程 argv 识别保留，见 facet-runtime.mjs）。
+  if [ -n "${FACET_RELEASE_DIR:-}" ]; then
+    _cur=$(readlink "$HOME/.facet/runtime/current" 2>/dev/null || true)
+    if [ -n "$_cur" ] && [ -d "$_cur" ]; then
+      _cur=$(cd "$_cur" 2>/dev/null && pwd -P || echo "$_cur")
+      if [ "$_cur" != "$FACET_RELEASE_DIR" ] && [ -f "$_cur/scripts/tide-launch.sh" ]; then
+        echo "tide launcher: active release changed $(basename "$FACET_RELEASE_DIR") -> $(basename "$_cur") — re-exec at tick $TICK" >> /tmp/tide-drive.log
+        export FACET_RELEASE_DIR="$_cur"
+        export FACET_WEB_DIST="$_cur/facet/web/dist"
+        export FACET_PACKS_DIR="$_cur/packs"
+        export FACET_PROFILES_DIR="$_cur/capability-profiles"
+        export FACET_BUILD_SHA="$(basename "$_cur")"
+        export TIDE_CODE_ROOT="$_cur"
+        export TIDE_FACET_CLI="$_cur/facet/cli/facet.js"
+        exec /bin/bash "$_cur/scripts/tide-launch.sh"
+      fi
+    fi
+  fi
   MODE=$(pump_mode)
   export TIDE_LAUNCH_TICK=$TICK
   # 启动后端自证（2026-12-19）：泵走 SQLite 还是 PG 必须能从日志读出来，不能靠猜。
@@ -217,14 +244,14 @@ while true; do
   maint_run mirror  "bash /Users/chengsishi/finddata/scripts/paas_ci_mirror_sync.sh" 1200  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
   maint_run landscape "bash \"$D/land-sweep.sh\"" 300
   if [ "$MODE" = "tide" ]; then
-    maint_run archive "node scripts/tide-archive-sweep.mjs --apply; timeout 60 git push gitee HEAD:integrate/tide -q 2>/dev/null; timeout 60 git push gitee HEAD:main -q 2>/dev/null" 720
+    maint_run archive "TIDE_ARCHIVE_REPO=\"$REPO\" node \"$CODE_ROOT/scripts/tide-archive-sweep.mjs\" --apply; timeout 60 git push gitee HEAD:integrate/tide -q 2>/dev/null; timeout 60 git push gitee HEAD:main -q 2>/dev/null" 720
   fi
   # 看板快照同步（tide-board-sync.sh：把本地 SQLite 整库 scp 到 PG 节点）已停用：
   # 台账权威源切到共享 PG（TIDE_PG_*），生产 facet 直连 PG，不再整文件回灌 SQLite。
   # 开关 TIDE_BOARD_SYNC_ENABLED=1 可临时恢复（旧 SQLite 回灌路径，慎开）。
   [ "${TIDE_BOARD_SYNC_ENABLED:-0}" = "1" ] && maint_run boardsync "bash \"$D/tide-board-sync.sh\"" 1200
   # ci-wait 全景（~30min 一拍）：27 等快照 vs 41 真缺口分开报，真缺口落 log 有读者
-  maint_run ciwait "node scripts/probe-ci-wait-panorama.mjs" 1800
+  maint_run ciwait "node \"$CODE_ROOT/scripts/probe-ci-wait-panorama.mjs\"" 1800
   # steel port-forward 自愈（~5min 一拍）：regate 的浏览器证据必须来自集群 steel
   # （本地 fallback 的证据不算）。pf 断了就重起；19223 已在 CLUSTER_STEEL_URLS 里。
   maint_run steelpf "pgrep -f 'port-forward svc/steel' >/dev/null || (nohup kubectl --context cheap -n fd-prod port-forward svc/steel 19223:9223 >/tmp/steel-pf.log 2>&1 &)" 300
@@ -244,10 +271,10 @@ while true; do
   # tide-worktree-ownership 1.4（2026-12-26）：drive 工作树不再由旧 GC 按名字/分支批删；
   # 只回收登记表里 retire_requested 且所有权/合入/台账/进程/静默期/归档全过的 managed 树。
   # 旧 GC 保留其余纯函数与下面 zombie-only 坏树清理。
-  maint_run worktreegc "cd \"\$REPO\" && node scripts/tide-worktree-maintenance.mjs --apply >> /tmp/tide-worktree-maintenance.log 2>&1" 3600
+  maint_run worktreegc "cd \"\$REPO\" && node \"$CODE_ROOT/scripts/tide-worktree-maintenance.mjs\" --apply >> /tmp/tide-worktree-maintenance.log 2>&1" 3600
   # quarantine 坏树回收（2026-12-22 巡检实测 25 个 /tmp/zombie-wt-* 堆到 3.5G，从未有 janitor）。
   # 只删命名匹配、≥30 分钟、且没有任何活进程 cwd 在里面的目录；每 10 分钟一次。
-  maint_run zombiegc "cd \"\$REPO\" && node scripts/tide-worktree-gc.mjs --zombie-only --apply >> /tmp/tide-zombie-gc.log 2>&1" 600
+  maint_run zombiegc "cd \"\$REPO\" && node \"$CODE_ROOT/scripts/tide-worktree-gc.mjs\" --zombie-only --apply >> /tmp/tide-zombie-gc.log 2>&1" 600
   # 交付完整性闸（2026-12-16 普查）：done 卡白名单代码文件必须最终在 main——
   # collector 漏搬/交付没提交曾积累到 34 个 change；每日一次具名列出待救项。
   # 交付完整性闸（2026-12-16 用户「经常发生就该机制化」）：探测 → 多来源抢救
@@ -257,11 +284,11 @@ while true; do
   # 的 wip 测试/整文件倒灌进 main（778bc6a5e 回滚一波、03:17 又重灌 10 个测试，
   # edd65ba35 撤掉并根修工具）。新语义（只点名/依赖缺失整条拒）未经人审前，
   # 自动通道只探测：待救项具名进日志，收编由 collector/人按 lane 增量做。
-  maint_run deliveredrescue "cd /Users/chengsishi/finddata/paas-tide && node scripts/tide-rescue-missing-deliveries.mjs >> /tmp/tide-delivered-rescue.log 2>&1" 21600  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
+  maint_run deliveredrescue "cd \"$REPO\" && node \"$CODE_ROOT/scripts/tide-rescue-missing-deliveries.mjs\" >> /tmp/tide-delivered-rescue.log 2>&1" 21600
   # 公网面探针（2026-12-16 机制化）：paper 5xx 39 小时、cms 容器未启动、
   # ops-console ImagePullBackOff 16h 都没被发现——缺「公网域名 5xx」与
   # 「pod 重启次数」这两个面的读者。每小时一次。
-  maint_run publicfaces "cd /Users/chengsishi/finddata/paas-tide && node scripts/probe-public-faces.mjs >> /tmp/tide-public-faces.log 2>&1" 3600  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
+  maint_run publicfaces "FD_CADDYFILE=/Users/chengsishi/finddata/fd-infra-deploy/edge/Caddyfile node \"$CODE_ROOT/scripts/probe-public-faces.mjs\" >> /tmp/tide-public-faces.log 2>&1" 3600  # // absolute-ok: machine-local launchd daemon; this sibling Caddyfile path is the deployment fact
   # 主树代码就是执行面本身：main 有修复而主树没跟上时，整个泵跑旧码
   # （12-13 两例：模型修复/自己 drive 修复都曾「在 main 不在跑」）。
   # 每 50 拍（~12min）ff-only 一次；有本地脏改动或分叉就安静跳过。
@@ -274,8 +301,13 @@ while true; do
       if timeout 60 git fetch gitee "+refs/heads/main:refs/remotes/gitee/main" -q 2>/dev/null && git merge --ff-only refs/remotes/gitee/main -q >/dev/null 2>&1; then :;
       else echo "tide launcher: ⚠ 主树 ff-only 失败（branch=$(git -C "$REPO" branch --show-current 2>/dev/null)）——泵在跑非 main 码" >> /tmp/tide-drive.log; fi
     else
-      if timeout 60 git -C "$REPO" fetch gitee "+refs/heads/main:refs/remotes/gitee/main" -q 2>/dev/null && timeout 60 git -C "$REPO" reset --hard refs/remotes/gitee/main -q >/dev/null 2>&1; then :;
-      else echo "tide launcher: ⚠ 泵专属树同步 refs/remotes/gitee/main 失败——继续跑当前码" >> /tmp/tide-drive.log; fi
+      _landing_synced=0
+      for _try in 1 2 3; do
+        if timeout 60 git -C "$REPO" fetch gitee "+refs/heads/main:refs/remotes/gitee/main" -q 2>/dev/null && timeout 60 git -C "$REPO" reset --hard refs/remotes/gitee/main -q >/dev/null 2>&1; then _landing_synced=1; break; fi
+        sleep 2
+      done
+      if [ "$_landing_synced" = 1 ]; then :;
+      else echo "tide launcher: ⚠ 落仓 $REPO 同步 refs/remotes/gitee/main 失败（重试 3 次）——继续跑当前码" >> /tmp/tide-drive.log; fi
     fi
   fi
   if [ "$MODE" = "tide" ]; then
@@ -283,16 +315,16 @@ while true; do
     # 12-15 16:30（用户点问「为什么在排队，槽位没满」）：每轮名额 10 < 候选 20+，
     # 目标链被判 ranked-beyond-top-10 排不上——名额不该是瓶颈（槽位 24、常空 15+）。
     # 提到 20；空转 rework 候选由「领卡即退」自耗，不占真槽。
-    timeout "$DRIVE_CAP" node scripts/tide.mjs drive --limit 20 >> /tmp/tide-drive.log 2>&1
+    timeout "$DRIVE_CAP" node "$CODE_ROOT/scripts/tide.mjs" drive --limit 20 >> /tmp/tide-drive.log 2>&1
     hb_beat
     # ignition（~5min 一拍）：零台账行的 plan 文件点火
     if [ "$((TICK % 20))" = "0" ]; then
-      timeout "$DRIVE_CAP" node scripts/tide.mjs drive --first-dispatch --limit 3 >> /tmp/tide-drive.log 2>&1
+      timeout "$DRIVE_CAP" node "$CODE_ROOT/scripts/tide.mjs" drive --first-dispatch --limit 3 >> /tmp/tide-drive.log 2>&1
       hb_beat
     fi
     # steward（~2min 一拍）：可合 change 的收编
     if [ "$((TICK % 8))" = "0" ]; then
-      timeout "$DRIVE_CAP" node scripts/tide.mjs drive --steward --limit 2 >> /tmp/tide-drive.log 2>&1
+      timeout "$DRIVE_CAP" node "$CODE_ROOT/scripts/tide.mjs" drive --steward --limit 2 >> /tmp/tide-drive.log 2>&1
       hb_beat
     fi
     # rework（12-15 06:15 起 ~1min 一拍）：BLOCK 判词回流实施岗
@@ -310,7 +342,7 @@ while true; do
       # free=11~20——名额 limit 10 绑死了发射数（ sliceRound 的 cap=min(limit,free)），
       # 44 张 blocked 里 18 张 tree_unchanged 因此永锁（树不变因为返修从未发生）。
       # 放开到 24 与槽位对齐；rework 份额改 0.7（返修优先于新派）。
-      timeout "$DRIVE_CAP" env TIDE_REWORK_SLICE_SHARE=0.7 node scripts/tide.mjs drive --rework --limit 24 >> /tmp/tide-drive.log 2>&1
+      timeout "$DRIVE_CAP" env TIDE_REWORK_SLICE_SHARE=0.7 node "$CODE_ROOT/scripts/tide.mjs" drive --rework --limit 24 >> /tmp/tide-drive.log 2>&1
       hb_beat
     fi
   else
@@ -339,17 +371,17 @@ while true; do
       if [ ! -d \"\$PROP_WT\" ]; then git -C \"$REPO\" worktree add \"\$PROP_WT\" --detach refs/remotes/gitee/main -q 2>/dev/null || true; fi; \
       if [ -d \"\$PROP_WT\" ]; then \
         timeout 60 git -C \"\$PROP_WT\" fetch gitee "+refs/heads/main:refs/remotes/gitee/main" -q 2>/dev/null && timeout 60 git -C \"\$PROP_WT\" reset --hard refs/remotes/gitee/main -q 2>/dev/null; \
-        TIDE_PROPOSER_BATCH=3 timeout \"\${TIDE_PROPOSER_CAP:-3600}\" node scripts/tide-run-backlog.mjs --changes tide-proposer-sweep --role proposer --harness claude --fleet blueprint-sweep-\$(date +%m%d%H) --repo \"\$PROP_WT\" --cwd \"\$PROP_WT\" --allow-in-flight --force-redo bl-tide-proposer-sweep; \
+        TIDE_PROPOSER_BATCH=3 timeout \"\${TIDE_PROPOSER_CAP:-3600}\" node \"$CODE_ROOT/scripts/tide-run-backlog.mjs\" --changes tide-proposer-sweep --role proposer --harness claude --fleet blueprint-sweep-\$(date +%m%d%H) --repo \"\$PROP_WT\" --cwd \"\$PROP_WT\" --allow-in-flight --force-redo bl-tide-proposer-sweep; \
       else echo 'tide launcher: ⚠ proposer worktree add failed — proposer round skipped (不跑主树)'; fi" 7200
   fi
   # 调度岗巡检（~1h 一拍）：判断层巡检是岗位的活，脚本只按点唤醒
   # 同上（2026-12-19 第三层根因）：也曾是同步 + TICK%240==0（TICK=0 必真）⇒
   # 重启后第一拍就阻塞。改后台 + timeout；throttle 3600s。
   if [ "$MODE" = "tide" ] && [ "$(sqlite3 ~/.facet/tide.db "SELECT COUNT(*) FROM task_ledger WHERE task_id='bl-tide-dispatcher-inspection--1.1'" 2>/dev/null)" = "1" ]; then
-    maint_run dispatchinspect "timeout \"\${TIDE_DISPATCH_INSPECT_CAP:-1800}\" node scripts/tide-run-backlog.mjs --changes tide-dispatcher-inspection --role dispatcher --harness claude --fleet inspect-\$(date +%m%d%H) --repo \"$REPO\" --cwd \"$REPO\" --allow-in-flight --force-redo bl-tide-dispatcher-inspection--1.1" 3600
+    maint_run dispatchinspect "timeout \"\${TIDE_DISPATCH_INSPECT_CAP:-1800}\" node \"$CODE_ROOT/scripts/tide-run-backlog.mjs\" --changes tide-dispatcher-inspection --role dispatcher --harness claude --fleet inspect-\$(date +%m%d%H) --repo \"$REPO\" --cwd \"$REPO\" --allow-in-flight --force-redo bl-tide-dispatcher-inspection--1.1" 3600
   fi
   # 运维岗常设巡检（tide-operator-patrol）：3600s 节流唤醒一轮角色卡，主动管理线上事务（不等来卡）
-  [ "$MODE" = "tide" ] && maint_run operatorpatrol "timeout \"\${TIDE_OPERATOR_PATROL_CAP:-1200}\" node scripts/tide-run-backlog.mjs --changes tide-operator-patrol --role operator --harness claude --fleet patrol-\$(date +%m%d%H) --repo \"$REPO\" --cwd \"$REPO\" --allow-in-flight --force-redo bl-tide-operator-patrol--1.1" 3600
+  [ "$MODE" = "tide" ] && maint_run operatorpatrol "timeout \"\${TIDE_OPERATOR_PATROL_CAP:-1200}\" node \"$CODE_ROOT/scripts/tide-run-backlog.mjs\" --changes tide-operator-patrol --role operator --harness claude --fleet patrol-\$(date +%m%d%H) --repo \"$REPO\" --cwd \"$REPO\" --allow-in-flight --force-redo bl-tide-operator-patrol--1.1" 3600
   # 合并队列调度轮（2026-12-24 tide-merge-queue-wiring 1.1）：tide-merge-queue.mjs 的引擎
   # 此前**没有任何调用点**——实测 PG task_events 里 merge_queue.% 0 条，merge_backlog_hours
   # 617.5h / landing_wait_p90 2596min 只是越涨越高。这一拍把它接进真实调度面：自动发现
@@ -361,7 +393,7 @@ while true; do
   # 落 main 的 worktree 归队列自己所有（TIDE_MERGE_QUEUE_MAIN_WT，缺省 $HOME/finddata/.mq-land-main），
   # 绝不落共享主树。--max 3 + timeout 兜底：一轮处理多张候选提升吞吐，仍短于 maint_run 30min 重入锁。
   if [ "$MODE" = "tide" ]; then
-    maint_run mergequeue "cd \"\$REPO\" && TIDE_PREVIEW_JUDGE=\"\${TIDE_PREVIEW_JUDGE:-acceptance}\" TIDE_MERGE_QUEUE_MAIN_WT=\"\${TIDE_MERGE_QUEUE_MAIN_WT:-\$HOME/finddata/.mq-land-main}\" timeout \"\${TIDE_MERGE_QUEUE_CAP:-1500}\" node scripts/tide.mjs merge-queue --run --max \"\${TIDE_MERGE_QUEUE_MAX:-3}\" --push \"\${TIDE_MERGE_QUEUE_PUSH_REMOTE:-gitee}\" >> /tmp/tide-merge-queue.log 2>&1" 600
+    maint_run mergequeue "cd \"\$REPO\" && TIDE_PREVIEW_JUDGE=\"\${TIDE_PREVIEW_JUDGE:-acceptance}\" TIDE_MERGE_QUEUE_MAIN_WT=\"\${TIDE_MERGE_QUEUE_MAIN_WT:-\$HOME/finddata/.mq-land-main}\" timeout \"\${TIDE_MERGE_QUEUE_CAP:-1500}\" node \"$CODE_ROOT/scripts/tide.mjs\" merge-queue --run --max \"\${TIDE_MERGE_QUEUE_MAX:-3}\" --push \"\${TIDE_MERGE_QUEUE_PUSH_REMOTE:-gitee}\" >> /tmp/tide-merge-queue.log 2>&1" 600
   fi
 
   TICK=$((TICK + 1))

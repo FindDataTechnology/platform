@@ -111,6 +111,8 @@ export async function harnessForSpawn({
 }
 
 const REPO = process.env.TIDE_DRIVE_REPO || process.cwd();
+// 代码根（release）与落仓（REPO）分离：外层 wrapper 注入 TIDE_CODE_ROOT，缺省退回旧行为。
+const CODE_ROOT = process.env.TIDE_CODE_ROOT || REPO;
 const PLAN = process.env.TIDE_PULL_PLAN || path.join(os.homedir(), ".facet", "dispatch", "pull-plan.json");
 const CLAIMS = path.join(path.dirname(PLAN), "pull-claims");
 const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
@@ -512,7 +514,7 @@ async function runLane(entry, chosenHarness = null) {
     }
   }
   if (!syncOk) return 1; // fail-closed：不在未同步/旧代码树上起 lane
-  const args = [path.join(REPO, "scripts", "tide-run-backlog.mjs"), "--changes", entry.changeId];
+  const args = [path.join(CODE_ROOT, "scripts", "tide-run-backlog.mjs"), "--changes", entry.changeId];
   // rework 用普通 lane 重跑（force-redo 列表带上）；steward 是唯一需要 --role 的轮。
   if (entry.mode === "steward") args.push("--role", "steward");
   // 观测归因：把这条 lane 的 plan 模式（steward/first_dispatch/rework/pool）带进去，
