@@ -269,7 +269,7 @@ export function FleetsView({
   const loadList = useCallback(async () => {
     setListError(null);
     try {
-      const r = await fetch("/api/fleets");
+      const r = await fetch("/api/fleets?includeArchived=1");
       if (r.status === 401) {
         setListError("forbidden");
         return;
@@ -586,6 +586,28 @@ export function FleetsView({
     }
   };
 
+  // us-yz-workspace-lifecycle A2: restore an archived workspace (and its run
+  // domain counterpart for linked teams); server preserves team/roster/runs.
+  const restoreFleet = async (id: string) => {
+    setBusy(true);
+    try {
+      const r = await fetch(`/api/fleets/${encodeURIComponent(id)}/restore`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setDetailError(body.error ?? `restore ${r.status}`);
+        return;
+      }
+      await loadList();
+      await loadDetail(id);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   // A post's declaration edits (cadence/kpiSlots/harness/title). organization
   // only — same routes the fleet PATCH uses, one member row at a time.
   const patchMember = async (fleetId: string, memberId: string, updates: Record<string, unknown>): Promise<boolean> => {
@@ -882,24 +904,53 @@ export function FleetsView({
             }
           />
         ) : (
-          <ul className="space-y-1" data-testid="facet-fleets-list">
-            {fleets.map((f) => (
-              <li key={f.id}>
-                <button
-                  type="button"
-                  onClick={() => setSelected(f.id)}
-                  aria-current={selected === f.id ? "true" : undefined}
-                  data-testid={`facet-fleet-row-${f.id}`}
-                  className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-2 text-left text-sm transition-colors ${
-                    selected === f.id ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60"
-                  }`}
-                >
-                  <span className="min-w-0 truncate">{f.name}</span>
-                  <span className="shrink-0 text-[11px] text-muted-foreground">{t(`facetFleets.origin.${f.origin}`)}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <>
+            {fleets.some((f) => f.state !== "archived") ? (
+              <ul className="space-y-1" data-testid="facet-fleets-list">
+                {fleets.filter((f) => f.state !== "archived").map((f) => (
+                  <li key={f.id}>
+                    <button
+                      type="button"
+                      onClick={() => setSelected(f.id)}
+                      aria-current={selected === f.id ? "true" : undefined}
+                      data-testid={`facet-fleet-row-${f.id}`}
+                      className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-2 text-left text-sm transition-colors ${
+                        selected === f.id ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60"
+                      }`}
+                    >
+                      <span className="min-w-0 truncate">{f.name}</span>
+                      <span className="shrink-0 text-[11px] text-muted-foreground">{t(`facetFleets.origin.${f.origin}`)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {fleets.some((f) => f.state === "archived") ? (
+              <details className="mt-2 border-t border-border pt-2" data-testid="facet-fleets-archived-group">
+                <summary className="cursor-pointer px-1 py-1 text-xs font-medium text-muted-foreground">
+                  {t("fleets.archivedGroup", { count: fleets.filter((f) => f.state === "archived").length, defaultValue: `已归档（${fleets.filter((f) => f.state === "archived").length}）` })}
+                </summary>
+                <ul className="mt-1 space-y-1">
+                  {fleets.filter((f) => f.state === "archived").map((f) => (
+                    <li key={f.id}>
+                      <button
+                        type="button"
+                        onClick={() => setSelected(f.id)}
+                        aria-current={selected === f.id ? "true" : undefined}
+                        data-testid={`facet-fleet-row-${f.id}`}
+                        className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-2 text-left text-sm transition-colors ${
+                          selected === f.id ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60"
+                        }`}
+                      >
+                        <span className="min-w-0 truncate">{f.name}</span>
+                        <span className="shrink-0 text-[11px] text-muted-foreground">{t("fleets.state.archived", { defaultValue: "已归档" })}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ) : null}
+          </>
         )}
       </Card>
 
@@ -989,6 +1040,17 @@ export function FleetsView({
                       >
                         {t("fleets.ops.archive")}
                       </Button>
+                      {detail.fleet.state === "archived" ? (
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => void restoreFleet(detail.fleet.id)}
+                          data-testid="facet-fleet-restore"
+                        >
+                          {t("fleets.ops.restore", { defaultValue: "恢复" })}
+                        </Button>
+                      ) : null}
                 </div>
               }
             >
@@ -997,6 +1059,15 @@ export function FleetsView({
               <p className="text-xs text-muted-foreground" data-testid="facet-fleet-executor">
                 {t("fleetPlane.executor.none")}
               </p>
+              {detail.fleet.state === "archived" ? (
+                <p
+                  className="mt-2 rounded-md border border-border bg-muted/60 p-2 text-xs"
+                  data-testid="facet-fleet-archived-notice"
+                  role="status"
+                >
+                  {t("fleets.archivedNotice", { name: detail.fleet.name, defaultValue: `Workspace「${detail.fleet.name}」已归档（archived），团队、编制与历史运行记录均已保留，可随时恢复。` })}
+                </p>
+              ) : null}
               {/* Write controls (start/pause, decision answers) are gated on a
                   live link to a run domain; say why instead of a silent disable. */}
               {!runLinked ? (
