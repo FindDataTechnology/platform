@@ -1,11 +1,13 @@
 // ── Work artifact HTTP faces (artifact-api/1) ───────────────────────────────
 //
-// GET  /api/artifacts                      list + stats (tenant scoped)
-// GET  /api/artifacts/:artifactId          detail + renderer info + reviews + events + freshness
-// POST /api/artifacts                      register / update an artifact (content edit bumps revision)
-// POST /api/artifacts/:artifactId/reviews  approve / reject / request_change / comment (current revision only)
-// POST /api/artifacts/:artifactId/publish  publish (requires approval on current revision)
-// POST /api/artifacts/:artifactId/archive  archive
+// GET  /api/artifacts                          list + stats (tenant scoped)
+// GET  /api/artifacts/:artifactId              detail + draft/published split + reviews + events
+// GET  /api/artifacts/:artifactId/draft        draft preview (always latest working copy)
+// GET  /api/artifacts/:artifactId/published    online/live version (last explicit publish)
+// POST /api/artifacts                          register / update draft (content edit bumps revision, live untouched)
+// POST /api/artifacts/:artifactId/reviews      approve / reject / request_change / comment (current revision only)
+// POST /api/artifacts/:artifactId/publish      publish (server spec + approval on current revision; live updated only on success)
+// POST /api/artifacts/:artifactId/archive      archive
 //
 // Auth posture: anonymous 401; missing PG 503; cross-tenant 403; validation 400;
 // missing 404; stale revision / missing approval / archived 409.
@@ -33,7 +35,7 @@ const CORS_HEADERS = {
 
 function errorStatus(err) {
   const code = err?.code ?? "";
-  if (code === "ARTIFACT_NOT_FOUND") return 404;
+  if (code === "ARTIFACT_NOT_FOUND" || code === "ARTIFACT_NOT_PUBLISHED") return 404;
   if (code === "ARTIFACT_CROSS_TENANT" || code === "ARTIFACT_FORBIDDEN") return 403;
   if (code === "ARTIFACT_PG_REQUIRED") return 503;
   if (code === "ARTIFACT_REVISION_STALE" || code === "ARTIFACT_APPROVAL_REQUIRED" || code === "ARTIFACT_ARCHIVED") return 409;
@@ -42,11 +44,15 @@ function errorStatus(err) {
 }
 
 function sendError(res, err) {
+  const fields = Array.isArray(err?.details?.fields) ? err.details.fields : null;
+  const errors = Array.isArray(err?.details?.errors) ? err.details.errors : null;
   res.status(errorStatus(err)).json({
     ok: false,
     schema: ARTIFACT_API_SCHEMA,
     error: err?.code ?? "ARTIFACT_FAILED",
     message: err?.message ?? String(err),
+    ...(fields ? { fields } : {}),
+    ...(errors ? { errors } : {}),
     ...(err?.details ? { details: err.details } : {}),
   });
 }
@@ -97,6 +103,8 @@ export function registerArtifactRoutes(
   for (const route of [
     "/api/artifacts",
     "/api/artifacts/:artifactId",
+    "/api/artifacts/:artifactId/draft",
+    "/api/artifacts/:artifactId/published",
     "/api/artifacts/:artifactId/reviews",
     "/api/artifacts/:artifactId/publish",
     "/api/artifacts/:artifactId/archive",
@@ -171,12 +179,40 @@ export function registerArtifactRoutes(
     return byId;
   }
 
+  async function publishedFor(store, tenantId, artifacts) {
+    const ids = artifacts.map((a) => a.id);
+    if (ids.length === 0) return new Map();
+    if (typeof store.listPublishedForArtifacts === "function") {
+      const all = await store.listPublishedForArtifacts({ tenantId, artifactIds: ids });
+      return new Map((all || []).map((p) => [p.id, p]));
+    }
+    if (typeof store.getPublishedArtifact === "function") {
+      const byId = new Map();
+      for (const id of ids) {
+        const snapshot = await store.getPublishedArtifact({ tenantId, artifactId: id });
+        if (snapshot) byId.set(id, snapshot);
+      }
+      return byId;
+    }
+    return new Map();
+  }
+
   async function detailOf(store, tenantId, artifact) {
     const reviews = await store.listReviews({ tenantId, artifactId: artifact.id });
     const events = typeof store.listEvents === "function" ? await store.listEvents({ tenantId, artifactId: artifact.id, limit: 100 }) : [];
     const annotated = annotateArtifactFreshness(artifact, probeArtifactPath, new Date(now()).toISOString());
+    const published =
+      typeof store.getPublishedArtifact === "function"
+        ? await store.getPublishedArtifact({ tenantId, artifactId: artifact.id })
+        : null;
+    const draftSummary = summarizeArtifact(annotated, reviews, { includeContent: true, published });
+    const publishedSummary = published ? summarizeArtifact(published, [], { includeContent: true }) : null;
     return {
-      artifact: summarizeArtifact(annotated, reviews, { includeContent: true }),
+      artifact: draftSummary,
+      draft: draftSummary,
+      published: publishedSummary,
+      hasPublished: Boolean(published),
+      hasUnpublishedChanges: Boolean(draftSummary.hasUnpublishedChanges),
       reviews,
       events,
       reviewState: deriveArtifactReviewState(artifact, reviews),
@@ -200,9 +236,12 @@ export function registerArtifactRoutes(
           limit: parseLimit(req.query?.limit, 50, 200),
         });
         const reviewsById = await reviewsFor(store, tenantId, artifacts);
+        const publishedById = await publishedFor(store, tenantId, artifacts);
         const summaries = artifacts.map((artifact) => {
           const annotated = annotateArtifactFreshness(artifact, probeArtifactPath, new Date(now()).toISOString());
-          return summarizeArtifact(annotated, reviewsById.get(artifact.id) ?? []);
+          return summarizeArtifact(annotated, reviewsById.get(artifact.id) ?? [], {
+            published: publishedById.get(artifact.id) ?? null,
+          });
         });
         return {
           tenantId,
@@ -246,9 +285,82 @@ export function registerArtifactRoutes(
         tenantId,
         artifactId,
         artifact: detail.artifact,
+        draft: detail.draft,
+        published: detail.published,
+        hasPublished: detail.hasPublished,
+        hasUnpublishedChanges: detail.hasUnpublishedChanges,
         reviews: detail.reviews,
         events: detail.events,
         renderer: ARTIFACT_RENDERERS[detail.artifact.renderer] ?? null,
+      });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  app.get("/api/artifacts/:artifactId/draft", async (req, res) => {
+    const principal = requireUser(req, res);
+    if (!principal) return;
+    try {
+      const { tenantId } = resolveTenant(principal, { query: req.query ?? {} });
+      const artifactId = String(req.params?.artifactId ?? "").trim();
+      if (!artifactId) {
+        res.status(400).json({ ok: false, schema: ARTIFACT_API_SCHEMA, error: "ARTIFACT_ID_REQUIRED", message: "artifactId required" });
+        return;
+      }
+      const detail = await withStore(async (store) => {
+        const artifact = await store.getArtifact({ tenantId, artifactId });
+        if (!artifact) throw new ArtifactLedgerError("ARTIFACT_NOT_FOUND", `产出物不存在：${artifactId}`, { artifactId });
+        return detailOf(store, tenantId, artifact);
+      });
+      res.json({
+        ok: true,
+        schema: ARTIFACT_API_SCHEMA,
+        ledgerSchema: ARTIFACT_LEDGER_SCHEMA,
+        tenantId,
+        artifactId,
+        draft: detail.draft,
+        artifact: detail.draft,
+        publishedVersion: detail.draft.publishedVersion ?? null,
+        hasUnpublishedChanges: detail.hasUnpublishedChanges,
+        previewable: true,
+        renderer: ARTIFACT_RENDERERS[detail.draft.renderer] ?? null,
+      });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  app.get("/api/artifacts/:artifactId/published", async (req, res) => {
+    const principal = requireUser(req, res);
+    if (!principal) return;
+    try {
+      const { tenantId } = resolveTenant(principal, { query: req.query ?? {} });
+      const artifactId = String(req.params?.artifactId ?? "").trim();
+      if (!artifactId) {
+        res.status(400).json({ ok: false, schema: ARTIFACT_API_SCHEMA, error: "ARTIFACT_ID_REQUIRED", message: "artifactId required" });
+        return;
+      }
+      const published = await withStore(async (store) => {
+        if (typeof store.getPublishedArtifact === "function") {
+          return store.getPublishedArtifact({ tenantId, artifactId });
+        }
+        const artifact = await store.getArtifact({ tenantId, artifactId });
+        return artifact && artifact.status === "published" ? artifact : null;
+      });
+      if (!published) {
+        throw new ArtifactLedgerError("ARTIFACT_NOT_PUBLISHED", `产物尚未发布：${artifactId}`, { artifactId });
+      }
+      const summary = summarizeArtifact(published, [], { includeContent: true });
+      res.json({
+        ok: true,
+        schema: ARTIFACT_API_SCHEMA,
+        ledgerSchema: ARTIFACT_LEDGER_SCHEMA,
+        tenantId,
+        artifactId,
+        published: summary,
+        artifact: summary,
+        renderer: ARTIFACT_RENDERERS[summary.renderer] ?? null,
       });
     } catch (err) {
       sendError(res, err);
@@ -267,7 +379,12 @@ export function registerArtifactRoutes(
         const existing = requestedId ? await store.getArtifact({ tenantId, artifactId: requestedId }) : null;
         const artifact = await store.saveArtifact({ tenantId, raw, actor, now: now() });
         const reviews = await store.listReviews({ tenantId, artifactId: artifact.id });
-        return { artifact, reviews, created: !existing };
+        const published =
+          typeof store.getPublishedArtifact === "function"
+            ? await store.getPublishedArtifact({ tenantId, artifactId: artifact.id })
+            : null;
+        const summary = summarizeArtifact(artifact, reviews, { includeContent: true, published });
+        return { artifact, summary, published: summary.published, reviews, created: !existing };
       });
       res.status(result.created ? 201 : 200).json({
         ok: true,
@@ -275,7 +392,10 @@ export function registerArtifactRoutes(
         ledgerSchema: ARTIFACT_LEDGER_SCHEMA,
         tenantId,
         created: result.created,
-        artifact: summarizeArtifact(result.artifact, result.reviews, { includeContent: true }),
+        artifact: result.summary,
+        draft: result.summary,
+        published: result.published,
+        hasUnpublishedChanges: result.summary.hasUnpublishedChanges,
       });
     } catch (err) {
       sendError(res, err);
@@ -316,6 +436,9 @@ export function registerArtifactRoutes(
         tenantId,
         artifactId,
         artifact: detail.artifact,
+        draft: detail.draft,
+        published: detail.published,
+        hasUnpublishedChanges: detail.hasUnpublishedChanges,
         review: detail.review,
         reviewState: detail.reviewState,
         reviews: detail.reviews,
@@ -348,6 +471,10 @@ export function registerArtifactRoutes(
         tenantId,
         artifactId,
         artifact: detail.artifact,
+        draft: detail.draft,
+        published: detail.published,
+        hasPublished: detail.hasPublished,
+        hasUnpublishedChanges: detail.hasUnpublishedChanges,
         reviews: detail.reviews,
       });
     } catch (err) {
@@ -378,6 +505,9 @@ export function registerArtifactRoutes(
         tenantId,
         artifactId,
         artifact: detail.artifact,
+        draft: detail.draft,
+        published: detail.published,
+        hasUnpublishedChanges: detail.hasUnpublishedChanges,
         reviews: detail.reviews,
       });
     } catch (err) {
