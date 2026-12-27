@@ -1,0 +1,127 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {
+  atomicSymlink,
+  parseArgs,
+  readActiveRelease,
+  readReleaseMeta,
+  resolveWebAsset,
+  selectReleasesToPrune,
+  updatePendingDebounce,
+} from "./facet-runtime.mjs";
+
+function tempDir(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "facet-runtime-test-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+test("parseArgs supports flags, positional and numeric coercion", () => {
+  assert.deepEqual(parseArgs(["sync", "--force", "--debounce-sec", "30", "--repo", "/tmp/x"]), {
+    command: "sync",
+    flags: { force: true, debounceSec: 30, repo: "/tmp/x" },
+    positional: [],
+  });
+  assert.deepEqual(parseArgs(["activate", "abc123", "--no-restart"]), {
+    command: "activate",
+    flags: { noRestart: true },
+    positional: ["abc123"],
+  });
+  assert.throws(() => parseArgs(["sync", "--bogus"]), /unknown flag/);
+  assert.throws(() => parseArgs(["sync", "--repo"]), /missing value/);
+});
+
+test("pending debounce waits for a quiet window then releases", () => {
+  const t0 = Date.parse("2026-12-28T05:00:00.000Z");
+  const first = updatePendingDebounce({ state: {}, targetSha: "newsha", now: t0, debounceSec: 45 });
+  assert.equal(first.wait, true);
+  assert.equal(first.nextState.pendingSha, "newsha");
+  assert.equal(first.nextState.pendingSince, "2026-12-28T05:00:00.000Z");
+
+  const before = updatePendingDebounce({
+    state: first.nextState,
+    targetSha: "newsha",
+    now: t0 + 30_000,
+    debounceSec: 45,
+  });
+  assert.equal(before.wait, true);
+
+  const after = updatePendingDebounce({
+    state: first.nextState,
+    targetSha: "newsha",
+    now: t0 + 46_000,
+    debounceSec: 45,
+  });
+  assert.equal(after.wait, false);
+  assert.equal(after.nextState.pendingSha, null);
+
+  const forced = updatePendingDebounce({ state: {}, targetSha: "newsha", now: t0, debounceSec: 45, force: true });
+  assert.equal(forced.wait, false);
+});
+
+test("prune keeps active/previous plus newest releases up to keepReleases", () => {
+  const releases = [
+    { sha: "old1", mtimeMs: 1 },
+    { sha: "old2", mtimeMs: 2 },
+    { sha: "active", mtimeMs: 3 },
+    { sha: "newest", mtimeMs: 4 },
+    { sha: "previous", mtimeMs: 5 },
+  ];
+  const pruned = selectReleasesToPrune(releases, {
+    activeSha: "active",
+    previousSha: "previous",
+    keepReleases: 2,
+  });
+  assert.deepEqual(
+    pruned.map((r) => r.sha).sort(),
+    ["newest", "old1", "old2"],
+  );
+
+  const pruned3 = selectReleasesToPrune(releases, {
+    activeSha: "active",
+    previousSha: null,
+    keepReleases: 2,
+  });
+  assert.deepEqual(
+    pruned3.map((r) => r.sha).sort(),
+    ["newest", "old1", "old2"],
+  );
+});
+
+test("atomicSymlink replaces an existing symlink in one rename", (t) => {
+  const root = tempDir(t);
+  const a = path.join(root, "a");
+  const b = path.join(root, "b");
+  fs.mkdirSync(a);
+  fs.mkdirSync(b);
+  const link = path.join(root, "current");
+  atomicSymlink(a, link);
+  assert.equal(fs.realpathSync(link), fs.realpathSync(a));
+  atomicSymlink(b, link);
+  assert.equal(fs.realpathSync(link), fs.realpathSync(b));
+  assert.equal(fs.readdirSync(root).filter((n) => n.startsWith("current.next-")).length, 0);
+});
+
+test("readActiveRelease and resolveWebAsset read release metadata", (t) => {
+  const runtimeDir = tempDir(t);
+  const releaseDir = path.join(runtimeDir, "releases", "abc123");
+  fs.mkdirSync(path.join(releaseDir, "facet", "web", "dist", "assets"), { recursive: true });
+  fs.writeFileSync(
+    path.join(releaseDir, "facet", "web", "dist", "index.html"),
+    '<script type="module" src="/assets/index-abc.js"></script>',
+  );
+  fs.writeFileSync(
+    path.join(releaseDir, ".facet-release.json"),
+    JSON.stringify({ sha: "abc123", builtAt: "2026-12-28T05:00:00.000Z", webAsset: "assets/index-abc.js" }),
+  );
+  atomicSymlink(releaseDir, path.join(runtimeDir, "current"));
+  assert.equal(readReleaseMeta(releaseDir).sha, "abc123");
+  assert.equal(resolveWebAsset(releaseDir), "assets/index-abc.js");
+  const active = readActiveRelease(runtimeDir);
+  assert.equal(active.sha, "abc123");
+  assert.equal(active.path, fs.realpathSync(releaseDir));
+  assert.equal(active.meta.webAsset, "assets/index-abc.js");
+});

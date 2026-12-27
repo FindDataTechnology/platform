@@ -1,0 +1,104 @@
+# 本地 FACET 运行时发布机制
+
+本地 canonical FACET（3155 broker、capability-tick、steward、goal-continue 等）不能直接跑在可变的开发 worktree 上。临时在某个功能 worktree 上验收后忘了切回，就会让本机长期停在旧分支；直接对正在被服务读取的目录 `git checkout` + `npm run build` 也可能让服务读到半成品。
+
+## 运行结构
+
+```
+~/.facet/runtime/
+  config.json              同步配置（repo / remote / 重启服务 / 健康检查）
+  state.json               当前版本、上一版本、最近错误、debounce 状态
+  current -> releases/<sha> 原子切换的激活符号链接
+  releases/<sha>/          每个 main 提交一份干净、不可变的运行版本
+  bin/facet-service.mjs    所有 launchd 服务共用的稳定启动器
+  bin/facet-runtime.mjs    同步/激活/回滚/清理管理器
+  logs/sync.log            同步与激活日志
+  sync.lock                单写者锁
+```
+
+- `facet-service.mjs <release 内相对入口> [args...]` 每次启动时解析 `current`，注入 `FACET_RELEASE_DIR`、`FACET_BUILD_SHA`、`FACET_BUILD_AT`、`FACET_WEB_ASSET`、`FACET_WEB_DIST`、`FACET_PACKS_DIR`、`FACET_PROFILES_DIR`，再执行目标入口。**launchd 只指向这个稳定脚本，不再指向任何开发 worktree。**
+- `facet-runtime.mjs sync` 是唯一会变更 `releases/` 与 `current` 的写者：`fetch origin main → 等 debounce → 建 release worktree → 构建 web dist → 语法检查 → 原子切 current → 重启 launchd 服务 → 轮询 /api/health 校验 buildSha → 失败自动回滚到上一版本`。只保留最近 `keepReleases` 个版本。
+- `/api/health` 在由发布启动器拉起时会带上 `buildSha`、`builtAt`、`webAsset`；普通源码直接启动时仍是原来的 `{ok:true, service:"facet"}`。
+
+## 初始化与配置
+
+```bash
+node scripts/facet-runtime.mjs init \
+  --repo /Users/chengsishi/finddata/paas-tide \
+  --shared-node-modules /Users/chengsishi/finddata/paas-tide/node_modules \
+  --shared-web-node-modules /Users/chengsishi/finddata/paas-tide/facet/web/node_modules
+```
+
+`~/.facet/runtime/config.json` 主要字段：
+
+```json
+{
+  "repo": "/Users/chengsishi/finddata/paas-tide",
+  "remote": "origin",
+  "branch": "main",
+  "keepReleases": 2,
+  "debounceSec": 45,
+  "retryDelaySec": 300,
+  "healthTimeoutSec": 60,
+  "healthPollMs": 1000,
+  "sharedNodeModules": "/Users/chengsishi/finddata/paas-tide/node_modules",
+  "sharedWebNodeModules": "/Users/chengsishi/finddata/paas-tide/facet/web/node_modules",
+  "restartLabels": [
+    "cloud.finddata.facet-broker",
+    "cloud.finddata.facet-capability-tick",
+    "cloud.finddata.facet-work-steward",
+    "cloud.finddata.facet-goal-continue"
+  ],
+  "healthChecks": [
+    { "name": "facet-api-health", "url": "http://127.0.0.1:3155/api/health", "expectBuildSha": true }
+  ]
+}
+```
+
+> 现阶段为了不复制 2.3G 的 root `node_modules`，release 通过符号链接复用共享依赖目录；`/api/health` 与 release metadata 会记录实际构建 SHA 和资产名，确保服务进程身份可验证。
+
+## launchd 约定
+
+canonical 服务（broker / tick / steward / goal-continue）的 `ProgramArguments` 统一形如：
+
+```text
+/opt/homebrew/bin/node
+/Users/chengsishi/.facet/runtime/bin/facet-service.mjs
+facet/index.js
+```
+
+或
+
+```text
+/opt/homebrew/bin/node
+/Users/chengsishi/.facet/runtime/bin/facet-service.mjs
+facet/cli/facet.js
+capability tick --space tide --packs-dir packs
+```
+
+`WorkingDirectory` 统一为 `~/.facet/runtime`；数据/数据库/端口类环境变量保留在 plist 中，代码路径类变量不再写死在 plist 里，由 `facet-service.mjs` 按 active release 注入。
+
+自动同步用独立 LaunchAgent，建议 `StartInterval=60`、`RunAtLoad=true`，执行：
+
+```text
+/opt/homebrew/bin/node
+/Users/chengsishi/.facet/runtime/bin/facet-runtime.mjs
+sync
+```
+
+`sync` 内部有 45 秒 debounce（连续提交会合并到下一批）与单写者锁；构建失败时 300 秒内不重复重试同一失败提交，可用 `--force` 立即重试。日志在 `~/.facet/runtime/logs/sync.log`。
+
+## 功能预览隔离
+
+功能预览必须使用独立 worktree、独立端口（例如 `PORT=3156`）和独立的临时 `FACET_WEB_DIST`/数据配置，**不得修改 canonical 的 plist，也不得把 3155 的 `current` 指向功能分支**。canonical 3155 永远只跟随 `current -> releases/<sha>`。
+
+## 常用命令
+
+```bash
+node ~/.facet/runtime/bin/facet-runtime.mjs status
+node ~/.facet/runtime/bin/facet-runtime.mjs status --json
+node ~/.facet/runtime/bin/facet-runtime.mjs sync
+node ~/.facet/runtime/bin/facet-runtime.mjs sync --force
+node ~/.facet/runtime/bin/facet-runtime.mjs activate <sha>
+node ~/.facet/runtime/bin/facet-runtime.mjs gc
+```
