@@ -1,5 +1,9 @@
 # zhiku-review-publish-evidence Specification
 
+## Purpose
+
+锁定 `us-zk-review-publish` 故事的两条验收场景判据：待审知识页在审核队列中 accept 后进入可用集合、ignore 以 `via='ignore'` 引用台账进入冷却且不出现在检索（A1）；内部页在公网读面上的发布两态——未 `publish-public` 不可见、发布后匿名可读且不泄漏内部字段、DELETE 撤销后立即不可见且内部页保留（A2），作为 `zhiku-review-publish-evidence` 的声明与执行证据口径。
+
 ## ADDED Requirements
 
 ### Requirement: us-zk-review-publish 的验收以审核队列 accept/ignore、公网读面两态与宿主存储端口为证据源
