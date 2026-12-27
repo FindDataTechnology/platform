@@ -2,6 +2,7 @@
 import {
   ArtifactLedgerError,
   annotateArtifactFreshness,
+  buildPublishedSnapshot,
   canPublishArtifact,
   deriveArtifactReviewState,
   normalizeArtifact,
@@ -15,6 +16,7 @@ function clone(value) {
 
 export function makeMemoryArtifactStore() {
   const artifacts = new Map();
+  const published = new Map();
   const reviews = [];
   const events = [];
 
@@ -66,6 +68,17 @@ export function makeMemoryArtifactStore() {
     async getArtifact({ tenantId, artifactId } = {}) {
       const tenant = tenantOk(tenantId);
       return clone(artifacts.get(key(tenant, String(artifactId ?? "").trim())) ?? null);
+    },
+    async getPublishedArtifact({ tenantId, artifactId } = {}) {
+      const tenant = tenantOk(tenantId);
+      return clone(published.get(key(tenant, String(artifactId ?? "").trim())) ?? null);
+    },
+    async listPublishedForArtifacts({ tenantId, artifactIds = [] } = {}) {
+      const tenant = tenantOk(tenantId);
+      return (artifactIds || [])
+        .map((id) => published.get(key(tenant, String(id).trim())))
+        .filter(Boolean)
+        .map((v) => clone(v));
     },
     async listArtifacts({ tenantId, kinds = null, kind = null, status = null, audience = null, renderer = null, tag = null, q = null, limit = 50 } = {}) {
       const tenant = tenantOk(tenantId);
@@ -149,15 +162,37 @@ export function makeMemoryArtifactStore() {
           artifactId: artifact.id,
           revision: artifact.revision,
           version: artifact.version,
-          reviewState: deriveArtifactReviewState(artifact, currentReviews).state,
+          ...(gate.reviewState ? { reviewState: gate.reviewState } : {}),
+          ...(gate.fields ? { fields: gate.fields, errors: gate.errors } : {}),
         });
       }
-      if (artifact.status === "published") return clone(artifact);
+      if (artifact.status === "published") {
+        if (!published.has(key(tenant, artifact.id))) {
+          const publishedAt = Number(artifact.publishedAt ?? now) || now;
+          const snapshot = buildPublishedSnapshot({ ...artifact, publishedAt }, { now: publishedAt, actor: actor || artifact.updatedBy });
+          published.set(key(tenant, artifact.id), clone(snapshot));
+        }
+        return clone(artifact);
+      }
       const operator = String(actor ?? "").trim() || artifact.updatedBy || artifact.owner || "unknown";
-      const updated = { ...artifact, status: "published", publishedAt: now, updatedBy: operator, updatedAt: now };
-      artifacts.set(key(tenant, artifact.id), clone(updated));
-      addEvent({ tenantId: tenant, artifactId: artifact.id, type: "published", revision: artifact.revision, version: artifact.version, actor: operator, details: { note: String(note).slice(0, 500) }, now });
-      return clone(updated);
+      const previousPublished = published.get(key(tenant, artifact.id)) ?? null;
+      const snapshot = buildPublishedSnapshot(artifact, { now, actor: operator });
+      published.set(key(tenant, artifact.id), clone(snapshot));
+      artifacts.set(key(tenant, artifact.id), clone(snapshot));
+      addEvent({
+        tenantId: tenant,
+        artifactId: artifact.id,
+        type: "published",
+        revision: artifact.revision,
+        version: artifact.version,
+        actor: operator,
+        details: {
+          note: String(note).slice(0, 500),
+          ...(previousPublished ? { previousPublishedRevision: previousPublished.revision, previousPublishedVersion: previousPublished.version } : {}),
+        },
+        now,
+      });
+      return clone(snapshot);
     },
     async archiveArtifact({ tenantId, artifactId, actor = null, note = "", now = Date.now() } = {}) {
       const tenant = tenantOk(tenantId);

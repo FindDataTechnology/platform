@@ -220,3 +220,195 @@ test("artifact routes: validates input and returns 400 on invalid payloads", asy
   res = await app.call("POST", "/api/artifacts/:artifactId/reviews", { params: { artifactId: "nope" }, body: { decision: "approve" } });
   assert.equal(res.statusCode, 404);
 });
+
+test("artifact routes: A1 draft edits stay off the online version and draft remains previewable", async () => {
+  const { app } = setup();
+  let res = await app.call("POST", "/api/artifacts", {
+    body: {
+      id: "art-a1-board",
+      title: "收入看板",
+      kind: "dashboard",
+      content: "<!doctype html><html><body><h1>线上 v1</h1></body></html>",
+    },
+  });
+  assert.equal(res.statusCode, 201);
+  res = await app.call("POST", "/api/artifacts/:artifactId/reviews", {
+    params: { artifactId: "art-a1-board" },
+    body: { decision: "approve", note: "初版通过" },
+  });
+  assert.equal(res.statusCode, 200);
+  res = await app.call("POST", "/api/artifacts/:artifactId/publish", {
+    params: { artifactId: "art-a1-board" },
+    body: { note: "上线 v1" },
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.published.version, "r1");
+  assert.equal(res.body.hasUnpublishedChanges, false);
+
+  // Edit the draft twice without publishing: online stays at r1.
+  res = await app.call("POST", "/api/artifacts", {
+    body: { id: "art-a1-board", content: "<!doctype html><html><body><h1>草稿 v2</h1></body></html>" },
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.artifact.revision, 2);
+  assert.equal(res.body.artifact.status, "draft");
+  assert.equal(res.body.artifact.hasUnpublishedChanges, true);
+  assert.equal(res.body.artifact.publishedVersion, "r1");
+  assert.match(res.body.artifact.published.content, /线上 v1/);
+  assert.match(res.body.draft.content, /草稿 v2/);
+  assert.match(res.body.published.content, /线上 v1/);
+
+  res = await app.call("POST", "/api/artifacts", {
+    body: { id: "art-a1-board", content: "<!doctype html><html><body><h1>草稿 v3</h1></body></html>" },
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.artifact.revision, 3);
+
+  // Detail and dedicated preview endpoints show the latest draft while the
+  // online/published endpoint still serves r1.
+  res = await app.call("GET", "/api/artifacts/:artifactId", { params: { artifactId: "art-a1-board" } });
+  assert.equal(res.statusCode, 200);
+  assert.match(res.body.artifact.content, /草稿 v3/);
+  assert.match(res.body.draft.content, /草稿 v3/);
+  assert.match(res.body.published.content, /线上 v1/);
+  assert.equal(res.body.published.version, "r1");
+  assert.equal(res.body.hasUnpublishedChanges, true);
+
+  res = await app.call("GET", "/api/artifacts/:artifactId/draft", { params: { artifactId: "art-a1-board" } });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.previewable, true);
+  assert.match(res.body.draft.content, /草稿 v3/);
+  assert.equal(res.body.draft.revision, 3);
+
+  res = await app.call("GET", "/api/artifacts/:artifactId/published", { params: { artifactId: "art-a1-board" } });
+  assert.equal(res.statusCode, 200);
+  assert.match(res.body.published.content, /线上 v1/);
+  assert.equal(res.body.published.version, "r1");
+
+  res = await app.call("GET", "/api/artifacts", { query: {} });
+  assert.equal(res.body.artifacts[0].publishedVersion, "r1");
+  assert.equal(res.body.artifacts[0].hasUnpublishedChanges, true);
+
+  // Explicit publish promotes r3 after approval.
+  await app.call("POST", "/api/artifacts/:artifactId/reviews", {
+    params: { artifactId: "art-a1-board" },
+    body: { decision: "approve" },
+  });
+  res = await app.call("POST", "/api/artifacts/:artifactId/publish", { params: { artifactId: "art-a1-board" }, body: {} });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.artifact.version, "r3");
+  assert.equal(res.body.hasUnpublishedChanges, false);
+  assert.match(res.body.published.content, /草稿 v3/);
+  res = await app.call("GET", "/api/artifacts/:artifactId/published", { params: { artifactId: "art-a1-board" } });
+  assert.match(res.body.published.content, /草稿 v3/);
+  assert.equal(res.body.published.version, "r3");
+});
+
+test("artifact routes: A2 spec-invalid draft is rejected at publish with field errors, online stays old", async () => {
+  const { app } = setup();
+  const validContent = JSON.stringify({ panels: [{ id: "p1", title: "收入" }] });
+  const invalidContent = JSON.stringify({ panels: [{ id: "p2" }] });
+  let res = await app.call("POST", "/api/artifacts", {
+    body: { id: "art-a2-board", title: "经营看板", kind: "dashboard", content: validContent },
+  });
+  assert.equal(res.statusCode, 201);
+  assert.equal(res.body.artifact.renderer, "json");
+  await app.call("POST", "/api/artifacts/:artifactId/reviews", {
+    params: { artifactId: "art-a2-board" },
+    body: { decision: "approve" },
+  });
+  res = await app.call("POST", "/api/artifacts/:artifactId/publish", {
+    params: { artifactId: "art-a2-board" },
+    body: { note: "上线 v1" },
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.published.version, "r1");
+
+  // Draft with non-compliant structure saves freely, but publish rejects it
+  // and names the offending field. Online stays at r1.
+  res = await app.call("POST", "/api/artifacts", {
+    body: { id: "art-a2-board", content: invalidContent },
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.artifact.revision, 2);
+  assert.equal(res.body.artifact.status, "draft");
+  assert.equal(res.body.artifact.canPublish, false);
+  assert.equal(res.body.artifact.publishGate.reason, "ARTIFACT_SPEC_INVALID");
+
+  res = await app.call("POST", "/api/artifacts/:artifactId/publish", {
+    params: { artifactId: "art-a2-board" },
+    body: {},
+  });
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.body.error, "ARTIFACT_SPEC_INVALID");
+  assert.ok(res.body.fields.includes("content.panels[0].title"), JSON.stringify(res.body));
+  assert.ok(res.body.errors.some((e) => e.field === "content.panels[0].title"), JSON.stringify(res.body));
+  res = await app.call("GET", "/api/artifacts/:artifactId/published", { params: { artifactId: "art-a2-board" } });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.published.version, "r1");
+  assert.match(res.body.published.content, /"title":"收入"/);
+
+  // Even after approval, publish still fails on spec and online stays old.
+  await app.call("POST", "/api/artifacts/:artifactId/reviews", {
+    params: { artifactId: "art-a2-board" },
+    body: { decision: "approve" },
+  });
+  res = await app.call("POST", "/api/artifacts/:artifactId/publish", {
+    params: { artifactId: "art-a2-board" },
+    body: {},
+  });
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.body.error, "ARTIFACT_SPEC_INVALID");
+  res = await app.call("GET", "/api/artifacts/:artifactId", { params: { artifactId: "art-a2-board" } });
+  assert.equal(res.body.published.version, "r1");
+  assert.match(res.body.published.content, /"title":"收入"/);
+  assert.equal(res.body.hasUnpublishedChanges, true);
+
+  // Fix the draft spec and publish succeeds.
+  res = await app.call("POST", "/api/artifacts", {
+    body: {
+      id: "art-a2-board",
+      content: JSON.stringify({ panels: [{ id: "p2", title: "订单" }] }),
+    },
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.artifact.publishGate.reason, "ARTIFACT_APPROVAL_REQUIRED");
+  await app.call("POST", "/api/artifacts/:artifactId/reviews", {
+    params: { artifactId: "art-a2-board" },
+    body: { decision: "approve" },
+  });
+  res = await app.call("POST", "/api/artifacts/:artifactId/publish", {
+    params: { artifactId: "art-a2-board" },
+    body: {},
+  });
+  assert.equal(res.statusCode, 200);
+  assert.match(res.body.published.content, /"title":"订单"/);
+  assert.equal(res.body.hasUnpublishedChanges, false);
+});
+
+test("artifact routes: spec validation names fields for form and record-view drafts", async () => {
+  const { app } = setup();
+  let res = await app.call("POST", "/api/artifacts", {
+    body: { id: "art-form", title: "录入表单", kind: "form", content: JSON.stringify({ fields: [{ name: "amount", type: "number" }] }) },
+  });
+  assert.equal(res.statusCode, 201);
+  res = await app.call("POST", "/api/artifacts", {
+    body: { id: "art-form", spec: { fields: [{ name: "amount" }] } },
+  });
+  assert.equal(res.statusCode, 200);
+  res = await app.call("POST", "/api/artifacts/:artifactId/publish", { params: { artifactId: "art-form" }, body: {} });
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.body.error, "ARTIFACT_SPEC_INVALID");
+  assert.ok(res.body.fields.includes("spec.fields[0].type"));
+
+  res = await app.call("POST", "/api/artifacts", {
+    body: {
+      id: "art-rec",
+      title: "订单详情",
+      kind: "record-view",
+      content: JSON.stringify({ fields: [{ name: "orderId", type: "string" }] }),
+    },
+  });
+  assert.equal(res.statusCode, 201);
+  assert.equal(res.body.artifact.kindLabel, "单记录页");
+});
