@@ -41,7 +41,11 @@ function resolveFleetFromQuery(req, res) {
     res.status(400).json({ error: "owner and packId are required", code: "fleet_bridge_params" });
     return null;
   }
-  const fleet = getFleetDatabase().findFleetByTemplate(packId, owner);
+  // us-yz-workspace-lifecycle: restore needs to address an archived row (the
+  // default lookup stays live-only so an archived team never blocks a fresh
+  // instantiation). Opt-in per request.
+  const includeArchived = req.query?.includeArchived === "1" || req.query?.includeArchived === "true";
+  const fleet = getFleetDatabase().findFleetByTemplate(packId, owner, { includeArchived });
   if (!fleet) {
     res.status(404).json({ error: "no run-domain fleet for this (owner, packId)", code: "no_run_domain_fleet" });
     return null;
@@ -162,7 +166,20 @@ export function createFleetBridgeRoutes(app, ctx) {
   app.get("/api/fleet-bridge/run", (req, res) => {
     const fleet = resolveFleetFromQuery(req, res);
     if (!fleet) return;
-    res.json({ linked: true, fleetId: fleet.id, run: null });
+    res.json({
+      linked: true,
+      fleetId: fleet.id,
+      run: null,
+      state: fleet.state,
+      ...(fleet.state === "archived"
+        ? {
+            archived: true,
+            code: "workspace_archived",
+            notice: `该 workspace 已归档（archived）：${fleet.name ?? fleet.id}`,
+            restore: { method: "POST", path: `/api/fleets/${fleet.id}/restore` },
+          }
+        : {}),
+    });
   });
 
   // Owner-only inbox read (facet-mobile-dispatch 3.1/3.3): READ-ONLY, service
