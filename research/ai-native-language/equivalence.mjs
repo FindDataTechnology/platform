@@ -530,13 +530,24 @@ export function writeAdjudicationRecord(file, report) {
 function parseCliArgs(argv) {
   const flags = {};
   const repeated = new Set(["dialect"]);
+  const booleanFlags = new Set(["json"]);
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i];
     if (typeof token !== "string") continue;
     if (!token.startsWith("--")) continue;
     const eq = token.indexOf("=");
     const name = eq >= 0 ? token.slice(2, eq) : token.slice(2);
-    const value = eq >= 0 ? token.slice(eq + 1) : (i + 1 < argv.length ? argv[(i += 1)] : "");
+    if (booleanFlags.has(name)) {
+      flags[name] = eq >= 0 ? !["", "0", "false"].includes(token.slice(eq + 1)) : true;
+      continue;
+    }
+    let value = "";
+    if (eq >= 0) {
+      value = token.slice(eq + 1);
+    } else if (i + 1 < argv.length) {
+      i += 1;
+      value = argv[i];
+    }
     if (repeated.has(name)) flags[name] = [...(Array.isArray(flags[name]) ? flags[name] : []), value];
     else flags[name] = value;
   }

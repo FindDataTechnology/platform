@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -160,4 +161,36 @@ test("equivalence-review: 量刑档真实法条（中文数字）产生需裁定
   assert.ok(codes.includes("EQUIV_MODALITY_UNGROUNDED"), codes.join(","));
   assert.ok(!codes.includes("EQUIV_BOUND_MISMATCH"), "以上/以下 口径与 bound_inclusive 一致，不应误报");
   assert.equal(report.verdict, "needs_adjudication");
+});
+
+test("equivalence-cli: 末尾 --json 布尔标志输出评审报告 JSON；空报告退出码非零", () => {
+  const cli = path.join(HERE, "equivalence.mjs");
+  const out = spawnSync(process.execPath, [
+    cli,
+    "--statute", path.join(SAMPLES, "tax.statute.txt"),
+    "--spec", path.join(SAMPLES, "tax.dialect.ainl"),
+    "--dialect", "legal.tax_bracket",
+    "--json",
+  ], { encoding: "utf8", timeout: 30_000 });
+  assert.equal(out.status, 0, out.stderr || out.stdout);
+  const report = JSON.parse(out.stdout);
+  assert.equal(report.schema, "ai-native-equivalence-report/1");
+  assert.ok(report.differences.length >= 1);
+  assert.equal(report.verdict, "needs_adjudication");
+
+  // 0 差异空报告判红：CLI 退出码非零
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ainl-eq-empty-"));
+  try {
+    const statute = path.join(dir, "empty.statute.txt");
+    const spec = path.join(dir, "aligned.ainl");
+    fs.writeFileSync(statute, "应当对超过100元至200元的部分征税", "utf8");
+    fs.writeFileSync(spec, `clause demo.aligned\n  text "应当对超过100元至200元的部分征税"\n  modality obligation\n  bound bound_exclusive\n  range 100 200\nend\n`, "utf8");
+    const red = spawnSync(process.execPath, [cli, "--statute", statute, "--spec", spec, "--json"], { encoding: "utf8", timeout: 30_000 });
+    assert.notEqual(red.status, 0, "空报告应判红（退出码非零）");
+    const redReport = JSON.parse(red.stdout);
+    assert.equal(redReport.verdict, "red");
+    assert.equal(redReport.code, "EQUIVALENCE_REPORT_EMPTY");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
