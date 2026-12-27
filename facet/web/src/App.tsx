@@ -26,7 +26,8 @@ import { InfraView } from "./InfraView";
 // 交流中心（add-facet-comm-center 1.2）：账本人面复用 platform 同一页（@ 指进 web/src），
 // facet 不复制页面；只把 refs 链接从平台路径 /tide?... 改写成 hash 路由 #/tide?...。
 import { CommCenterPage } from "@/pages/CommCenterPage";
-import { DashboardHubView } from "./DashboardHubView";
+import { PackWorkbenchView } from "./PackWorkbenchView";
+import { WORKBENCH_HEADER_STORAGE_KEY } from "./pack-workbench-model";
 import { HumanBoardView } from "./HumanBoardView";
 import type { FleetView as HumanFleetView } from "./HumanBoardView";
 // `boards` is the pack-board hub; the other four are the human board's faces.
@@ -636,6 +637,14 @@ const FACET_PLATFORM_ORIGIN = "https://platform.finddatatech.cloud";
  *  (the same express app mounts /api/session, facet/session-routes.js). */
 const FACET_CONVERSATION_GATEWAY = import.meta.env.VITE_FACET_CONVERSATION_GATEWAY ?? null;
 
+function readHeaderCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(WORKBENCH_HEADER_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 export function App() {
   const { t, i18n } = useTranslation();
   // undefined = probe has not answered yet (see WhoamiUser). Never `null`: that
@@ -670,6 +679,13 @@ export function App() {
   // 舰队页的人看板三视图（`#/fleets?view=…`）：与 view 一起从 hash 派生，刷新
   // 后停在同一屏；tab 点击只写 hash，由 hashchange 这一处统一改 state。
   const [fleetView, setFleetView] = useState<FleetView>(() => hashFleetView(window.location.hash));
+  // Workbench interaction state lives in the shell because folding the header
+  // and Focus canvas change the shell's own chrome: the header collapses to a
+  // slim one-line strip (persisted locally), and Focus canvas hides it
+  // entirely while the workbench owns the full viewport.
+  const [headerCollapsed, setHeaderCollapsed] = useState<boolean>(() => readHeaderCollapsed());
+  const [workbenchImmersive, setWorkbenchImmersive] = useState(false);
+  const [workbenchChatContext, setWorkbenchChatContext] = useState<string | null>(null);
   // The pack detail's chat target while the in-page window is open; `null` =
   // closed. The string is the wizard's handoff path (`/chat?preset=…`) and is
   // used ONLY for the secondary 壹座 link, never as a redirect
@@ -757,6 +773,7 @@ export function App() {
       // A hash navigation is a new page in disguise: the conversation window
       // belongs to the pack it was opened from, so navigating closes it.
       setChatTarget(null);
+      setWorkbenchChatContext(null);
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -790,6 +807,8 @@ export function App() {
     // scoped to the pack it was opened from, and a stale panel over another
     // view would be a conversation about something else entirely.
     setChatTarget(null);
+    setWorkbenchChatContext(null);
+    setWorkbenchImmersive(false);
   }, [view]);
 
   // The tab, the back/forward history entry and a bookmark must name the view
@@ -894,12 +913,86 @@ export function App() {
     go(id);
   }, [go]);
 
+  const onWorkbenchImmersive = useCallback((on: boolean) => setWorkbenchImmersive(on), []);
+  const onAskFacetFromWorkbench = useCallback((context: string) => {
+    setChatTarget(null);
+    setWorkbenchChatContext(context);
+  }, []);
+  const toggleHeaderCollapsed = useCallback(() => {
+    setHeaderCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(WORKBENCH_HEADER_STORAGE_KEY, next ? "1" : "0");
+      } catch {
+        /* storage unavailable: keep the in-memory state */
+      }
+      return next;
+    });
+  }, []);
+
+  const workbenchImmersiveActive = view === "dashboards" && workbenchImmersive;
+  const currentViewLabel =
+    view === "packs" && packsView === "mine"
+      ? t("facetShell.entries.mypacks")
+      : view === "packDetail"
+        ? t("facetShell.entries.packs")
+        : view === "domainDetail"
+          ? t("facetShell.entries.domains")
+          : view === "legalTerms"
+            ? t("legal.terms.title")
+            : view === "legalPrivacy"
+              ? t("legal.privacy.title")
+              : view === "chat"
+                ? t("nav.chat")
+                : t(`facetShell.entries.${view}`);
+
   return (
     <div className="flex flex-col h-full min-h-screen bg-background text-foreground">
       <CopilotHost />
       <Whoami onUser={(u, enabled) => { setUser(u); setLoginEnabled(enabled); }} />
-      <header className="border-b border-border px-3 py-2.5 md:px-6 md:py-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 md:gap-3">
+      {!workbenchImmersiveActive && (headerCollapsed ? (
+        <header
+          data-testid="facet-header"
+          data-collapsed="1"
+          className="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-1.5 md:px-6"
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              data-testid="facet-brand"
+              onClick={() => go("intro")}
+              className="flex shrink-0 items-center gap-2 rounded-md text-left"
+              title={t("facetShell.entries.intro")}
+            >
+              <SiteMark chars="谦" size="sm" />
+              <span className="text-sm font-semibold">谦面 Facet</span>
+            </button>
+            <span className="text-xs text-muted-foreground" aria-hidden>/</span>
+            <span className="truncate text-xs text-muted-foreground" data-testid="facet-header-current">
+              {currentViewLabel}
+            </span>
+          </div>
+          <button
+            type="button"
+            data-testid="facet-header-toggle"
+            aria-label={t("facetWorkbench.expandHeader")}
+            aria-expanded={false}
+            title={t("facetWorkbench.expandHeader")}
+            onClick={toggleHeaderCollapsed}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border text-muted-foreground hover:text-foreground"
+          >
+            <svg aria-hidden viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <path d="m4 6 4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        </header>
+      ) : (
+        <header
+          data-testid="facet-header"
+          data-collapsed="0"
+          className="border-b border-border px-3 py-2.5 md:px-6 md:py-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2"
+        >
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 md:gap-3">
           <button
             type="button"
             data-testid="facet-brand"
@@ -984,9 +1077,23 @@ export function App() {
               {t("auth.login")}
             </Button>
           ) : null}
+          <button
+            type="button"
+            data-testid="facet-header-toggle"
+            aria-label={t("facetWorkbench.collapseHeader")}
+            aria-expanded={true}
+            title={t("facetWorkbench.collapseHeader")}
+            onClick={toggleHeaderCollapsed}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border text-muted-foreground hover:text-foreground"
+          >
+            <svg aria-hidden viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <path d="m4 10 4-4 4 4" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
         </div>
       </header>
-      {authError && (
+      ))}
+      {!workbenchImmersiveActive && authError && (
         <div
           className="border-b border-border bg-warning/10 px-6 py-2 flex flex-wrap items-center gap-3"
           data-testid="facet-auth-error"
@@ -1004,7 +1111,14 @@ export function App() {
           </Button>
         </div>
       )}
-      <main ref={scrollerRef} className={view === "chat" ? "min-h-0 flex-1 overflow-hidden p-0" : "flex-1 overflow-auto p-6"}>
+      <main
+        ref={scrollerRef}
+        className={
+          view === "chat" || view === "dashboards"
+            ? "min-h-0 flex-1 overflow-hidden p-0"
+            : "flex-1 overflow-auto p-6"
+        }
+      >
         {/* key={view} resets the boundary when tabs switch: a contained
             failure never leaks into the next view (spec: facet-platform,
             tabs still work after a contained failure). */}
@@ -1202,9 +1316,10 @@ export function App() {
             </Container>
           )}
           {view === "dashboards" && (
-            <Container className="space-y-4">
-              <DashboardHubView />
-            </Container>
+            <PackWorkbenchView
+              onImmersiveChange={onWorkbenchImmersive}
+              onAskFacet={onAskFacetFromWorkbench}
+            />
           )}
           {view === "rbac" && <RbacView />}
           {view === "infra" && <InfraView />}
@@ -1220,8 +1335,9 @@ export function App() {
           )}
         </ErrorBoundary>
         {/* Spec: the intro landing carries the full marketing footer (ladder,
-            brand, mission); the tool views carry the filing-only footer. */}
-        {view === "intro" ? <PageFooter /> : <FilingFooter />}
+            brand, mission); the tool views carry the filing-only footer. The
+            workbench owns the full viewport and shows its provenance inside. */}
+        {view === "intro" ? <PageFooter /> : view === "dashboards" ? null : <FilingFooter />}
       </main>
       {/* In-page conversation (facet-market-conversation-surface 2.2): the
           pack detail's chat step opens this panel, and its turn runs on
@@ -1233,6 +1349,18 @@ export function App() {
         onClose={() => setChatTarget(null)}
         title={t("facetShell.conversation.packTitle")}
         platformUrl={`${FACET_PLATFORM_ORIGIN}${chatTarget ?? "/chat"}`}
+        gateway={FACET_CONVERSATION_GATEWAY}
+        loginEnabled={loginEnabled}
+      />
+      {/* Workbench "Ask FACET": the same in-page conversation surface, scoped
+          to the pack view the viewer is looking at (context line only; no
+          pre-filled prompt or canned answer). */}
+      <ConversationWindow
+        open={workbenchChatContext !== null}
+        onClose={() => setWorkbenchChatContext(null)}
+        title={t("facetWorkbench.askFacet")}
+        context={workbenchChatContext ?? undefined}
+        platformUrl={`${FACET_PLATFORM_ORIGIN}/chat`}
         gateway={FACET_CONVERSATION_GATEWAY}
         loginEnabled={loginEnabled}
       />

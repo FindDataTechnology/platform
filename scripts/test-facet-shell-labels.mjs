@@ -56,8 +56,10 @@ const ZH_ENTRIES = {
   // Mes graphiques）。同前几格：这里补的是断言，不是文案。
   mypacks: "我的图表",
   // 2026-12-24: Facet 级看板目录与 Tide 人工看板入口（#/dashboards、#/tide）。
+  // 2026-12-27: #/dashboards 升级为 Pack 工作台（Pack 看板 + 平台看板统一入口），
+  // 五语同步由「看板」改为「工作台」。
   tide: "Tide 看板",
-  dashboards: "看板",
+  dashboards: "工作台",
   // 2026-12-24: agent-rbac 可见面入口（origin/main 已加五语文案，这里补断言）。
   rbac: "权限与决策",
   // 2026-12-24: 本地 Facet 六层基础层观测台（#/infra）入口。
