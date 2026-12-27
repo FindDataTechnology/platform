@@ -44,11 +44,37 @@ import {
   listWorkOrders,
   recordRun,
 } from "../lib/bench-ops-client.js";
+import { listPipelineBatches } from "../lib/bench-pipeline-client.js";
 
 // The stdio channel IS the protocol: stdout carries JSON-RPC and nothing else.
 console.log = (...args) => console.error(...args);
 
 const TOOLS = [
+  {
+    name: "bench_batch_list",
+    description:
+      "List recent evaluation batches from the bench MCP pipeline_list, grouped " +
+      "by the three domains (legal / gov / ontology). Returns batches newest first " +
+      "(by created_at, then id), each with id, contract_type, rubric_name, score, " +
+      "max_score, n_passed, n_criteria and domain; rows without a domain field stay " +
+      "in `unassigned` (never guessed into a domain). Optional `domain` filters to " +
+      "one of legal / gov / ontology; `groups` always carries all three domains with " +
+      "identical field sets so coverage is visible at a glance. Read-only.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        domain: {
+          type: "string",
+          enum: ["legal", "gov", "ontology"],
+          description: "Narrow the flat batch list to one of the three domains.",
+        },
+        limit: {
+          type: "integer",
+          description: "Max batches requested from pipeline_list (default 20).",
+        },
+      },
+    },
+  },
   {
     name: "bench_work_order_list",
     description:
@@ -420,6 +446,7 @@ export async function toolBatchCompare(args = {}, opts = {}) {
 }
 
 const HANDLERS = {
+  bench_batch_list: toolBatchList,
   bench_work_order_list: toolList,
   bench_work_order_claim: toolClaim,
   bench_work_order_complete: toolComplete,
@@ -459,4 +486,20 @@ const launchedDirectly = (() => {
 
 if (launchedDirectly) {
   await server.connect(new StdioServerTransport());
+}
+
+/** MCP handler for `bench_batch_list` — three-domain grouped eval batches. */
+export async function toolBatchList(args = {}, opts = {}) {
+  try {
+    const out = await listPipelineBatches(
+      {
+        limit: args.limit,
+        domain: args.domain,
+      },
+      { env: opts.env, transport: opts.transport, timeoutMs: opts.timeoutMs },
+    );
+    return okOut(out);
+  } catch (err) {
+    return fail(err);
+  }
 }
