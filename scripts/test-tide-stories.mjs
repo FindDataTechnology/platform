@@ -4,7 +4,7 @@
 // 每个场景必须写成真实锚（文件/命令/结构断言）；TODO 桩一律红。
 import { execFileSync, spawnSync } from "node:child_process";
 import os from "node:os";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PgSyncDatabase } from "../lib/pg-sync.js";
@@ -70,6 +70,12 @@ const asJson = (out) => {
   });
   if (start < 0) return null;
   try { return JSON.parse(lines.slice(start).join("\n")); } catch { return null; }
+};
+// PNG IHDR 尺寸（真实读文件头，不信文件名/元数据）：用于判客户截图是否 390×844。
+const pngSizeOf = (buf) => {
+  if (!Buffer.isBuffer(buf) || buf.length < 24) return null;
+  if (buf.readUInt32BE(0) !== 0x89504e47 || buf.readUInt32BE(4) !== 0x0d0a1a0a) return null;
+  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
 };
 
 const CHECKS = {
@@ -495,7 +501,167 @@ const CHECKS = {
     if (![...verdicts].every((v) => typeof v === "string" && v.length > 0)) fail("board 存在空 verdict（伪造/缺失）");
     return `${storyLines.length} 行 status/changes，board 写出 ${doc.boards.length} 个产品板`;
   },
+
+  // ── 2026-12-27：verify-evidence-bundle（story us-tide-verify-evidence-bundle）──
+  "us-tide-verify-evidence-bundle.A1": async () => {
+    // 真实 tide-regate CLI 在临时 SQLite 台账上 dry-run：verify 卡与 --review-verify 卡
+    // 都必须追加 verify-evidence-bundle；缺包 → verdict=block 且 missing 含该项；
+    // 四个必选检查 id 不动；implement 卡不得被追加。
+    const { configureWaveLedgerDb, createWave, createTask, closeWaveDb } = await import("../lib/wave-ledger.js");
+    const tmp = mkdtempSync(path.join(os.tmpdir(), "tide-story-a1-"));
+    const dbFile = path.join(tmp, "tide.db");
+    const ws = path.join(tmp, "wt");
+    mkdirSync(ws, { recursive: true });
+    const REQUIRED = ["file-whitelist", "ci", "acceptance", "openspec"];
+    const regate = (taskId) => {
+      const r = spawnSync(process.execPath, [path.join(ROOT, "scripts/tide-regate.mjs"), taskId, "--db", dbFile, "--dry-run", "--json"], {
+        cwd: ROOT, encoding: "utf8", timeout: 120_000, maxBuffer: 32 << 20,
+        env: {
+          ...process.env,
+          TIDE_DB: dbFile,
+          TIDE_LEDGER_BACKEND: "sqlite",
+          FACET_BROWSER_BASE_URL: process.env.FACET_BROWSER_BASE_URL || "http://127.0.0.1:9",
+        },
+      });
+      const d = asJson(r.stdout);
+      if (!d?.gate) fail(`${taskId}: tide-regate --dry-run --json 读不出 gate（exit=${r.status}）: ${String(r.stderr ?? "").slice(0, 200)}`);
+      return d;
+    };
+    try {
+      configureWaveLedgerDb(dbFile, { explicit: true });
+      const wave = createWave({ customId: `wave-a1-${process.pid}` });
+      const base = {
+        waveId: wave.waveId, changeId: "change-a1", repo: ws,
+        baseSha: "0000000000000000000000000000000000000000", branch: "drive/change-a1",
+        fileWhitelist: ["lib/x.js"],
+        acceptance: [{ id: "probe", kind: "command-succeeds", target: "true" }],
+        card: { schema: "run-card/1", source: { tide: { runCwd: ws } } },
+      };
+      createTask({ ...base, taskId: "bl-change-a1--verify", kind: "verify" });
+      createTask({ ...base, taskId: "bl-change-a1--review-verify", kind: "review" });
+      createTask({ ...base, taskId: "bl-change-a1--1.1", kind: "implement" });
+      closeWaveDb();
+
+      for (const taskId of ["bl-change-a1--verify", "bl-change-a1--review-verify"]) {
+        const d = regate(taskId);
+        const checks = d.gate.checks ?? [];
+        const bundleChecks = checks.filter((c) => c.id === "verify-evidence-bundle");
+        if (bundleChecks.length !== 1) fail(`${taskId}: verify-evidence-bundle check 应恰好 1 项，实得 ${bundleChecks.length}`);
+        if (bundleChecks[0].status !== "fail") fail(`${taskId}: 缺包应 fail，实得 ${bundleChecks[0].status}`);
+        if (d.gate.verdict !== "block") fail(`${taskId}: 缺包应 verdict=block，实得 ${d.gate.verdict}`);
+        if (!(d.gate.missing ?? []).includes("verify-evidence-bundle")) fail(`${taskId}: missing 缺 verify-evidence-bundle: ${JSON.stringify(d.gate.missing)}`);
+        for (const id of REQUIRED) if (!checks.some((c) => c.id === id)) fail(`${taskId}: 必选检查 ${id} 丢失`);
+      }
+      const impl = regate("bl-change-a1--1.1");
+      if ((impl.gate.checks ?? []).some((c) => c.id === "verify-evidence-bundle")) fail("implement 卡不应追加 verify-evidence-bundle");
+      return "真实 tide-regate CLI：verify / --review-verify 卡追加 verify-evidence-bundle 且缺包 block+missing；四必选 id 不变；implement 卡不追加";
+    } finally {
+      try { closeWaveDb(); } catch { /* already closed */ }
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  },
+  "us-tide-verify-evidence-bundle.A2": async () => {
+    // 真实 HTTP 面（express + registerTideOverviewRoutes）：evidence root 放一份样板包 +
+    // 一份 customerView.visible=false 的包。列表只返回客户可见包（hidden 计入 skipped
+    // 且不泄露路径），计数只统计客户可见 artifact；点开后的客户视图仅 ui-flow 与 4 张
+    // /api/tide/evidence 截图（HTTP 200 + PNG 390×844）；深链/刷新结构锚在 App/HumanBoardView。
+    const express = (await import("express")).default;
+    const { registerTideOverviewRoutes } = await import("../facet/tide-overview-routes.js");
+    const sampleDir = path.join(ROOT, "docs/verify-evidence-bundles/zhiyu-mobile-recording-minutes-20261226");
+    const tmp = mkdtempSync(path.join(os.tmpdir(), "tide-story-a2-"));
+    cpSync(sampleDir, path.join(tmp, "visible"), { recursive: true });
+    cpSync(sampleDir, path.join(tmp, "hidden"), { recursive: true });
+    const hiddenFile = path.join(tmp, "hidden", "bundle.json");
+    const hidden = JSON.parse(readFileSync(hiddenFile, "utf8"));
+    hidden.bundleId = "hidden-internal-bundle";
+    hidden.customerView.visible = false;
+    writeFileSync(hiddenFile, JSON.stringify(hidden, null, 2));
+    const prevEvidenceDir = process.env.FACET_EVIDENCE_DIR;
+    process.env.FACET_EVIDENCE_DIR = tmp;
+    const app = express();
+    app.use(express.json());
+    registerTideOverviewRoutes(app, { resolveUser: () => ({ email: "probe@local", via: "local" }) });
+    const srv = app.listen(0);
+    const base = `http://127.0.0.1:${srv.address().port}`;
+    try {
+      const listRes = await fetch(`${base}/api/tide/evidence-bundles`);
+      if (listRes.status !== 200) fail(`evidence-bundles HTTP ${listRes.status}`);
+      const list = await listRes.json();
+      if (list.count !== 1) fail(`列表应只返回 1 个客户可见包，实得 ${list.count}`);
+      if (list.skipped !== 1) fail(`未脱敏/不展示的包应计入 skipped=1，实得 ${list.skipped}`);
+      const listText = JSON.stringify(list);
+      if (listText.includes("hidden-internal-bundle") || listText.includes("hidden/bundle.json")) fail("列表泄露了 skipped 包的路径/标识");
+      const card = list.bundles[0];
+      if (card.bundleId !== "zhiyu-mobile-recording-minutes-20261226") fail(`bundleId=${card.bundleId}`);
+      if (card.scenarioCount !== 1 || card.artifactCount !== 4) fail(`客户计数应为 1 场景/4 客户 artifact，实得 ${card.scenarioCount}/${card.artifactCount}`);
+      if ("changeId" in card || "commit" in card) fail("列表卡片泄露 changeId/commit");
+
+      const detailRes = await fetch(`${base}/api/tide/evidence-bundle?path=${encodeURIComponent(card.path)}`);
+      if (detailRes.status !== 200) fail(`evidence-bundle HTTP ${detailRes.status}`);
+      const detail = await detailRes.json();
+      const cv = detail.customerView;
+      if (!cv || cv.scenarios?.length !== 1 || cv.scenarios[0].id !== "ui-flow") fail(`customerView 场景应仅 ui-flow，实得 ${JSON.stringify((cv?.scenarios ?? []).map((s) => s.id))}`);
+      if (typeof cv.scenarios[0].expected !== "string" || typeof cv.scenarios[0].actual !== "string") fail("customerView 场景缺预期/实测文本");
+      if (cv.scenarios[0].artifacts?.length !== 4) fail(`customerView 应有 4 张客户截图，实得 ${cv.scenarios[0].artifacts?.length}`);
+      if (!cv.scenarios[0].artifacts.every((a) => a.kind === "screenshot" && String(a.url).startsWith("/api/tide/evidence?path="))) fail("artifact 必须为经 /api/tide/evidence 的截图");
+      for (const a of cv.scenarios[0].artifacts) {
+        const r = await fetch(`${base}${a.url}`);
+        if (r.status !== 200) fail(`${a.id}: /api/tide/evidence HTTP ${r.status}`);
+        if (!/^image\/png/.test(r.headers.get("content-type") ?? "")) fail(`${a.id}: content-type=${r.headers.get("content-type")}`);
+        const png = pngSizeOf(Buffer.from(await r.arrayBuffer()));
+        if (!png || png.width !== 390 || png.height !== 844) fail(`${a.id}: 截图尺寸应 390×844，实得 ${JSON.stringify(png)}`);
+      }
+      const appSrc = read("facet/web/src/App.tsx");
+      if (!/v === "evidence"/.test(appSrc) || !appSrc.includes("#/tide")) fail("App.tsx 深链未解析 #/tide?view=evidence");
+      const boardSrc = read("facet/web/src/HumanBoardView.tsx");
+      for (const anchor of ['view === "evidence"', 'data-testid="facet-evidence-customer-view"', "evidenceExpected", "evidenceActual", "<img src={a.url}"]) {
+        if (!boardSrc.includes(anchor)) fail(`HumanBoardView 缺证据视图锚：${anchor}`);
+      }
+      return "列表仅客户可见包（hidden 计入 skipped 不泄露）+ 客户标题/预期实测/4 张 390×844 截图经 /api/tide/evidence 200 + 客户计数 4 + 深链/刷新结构锚";
+    } finally {
+      srv.close();
+      if (prevEvidenceDir === undefined) delete process.env.FACET_EVIDENCE_DIR;
+      else process.env.FACET_EVIDENCE_DIR = prevEvidenceDir;
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  },
+  "us-tide-verify-evidence-bundle.A3": async () => {
+    // 首份样板包：CLI validate OK/verdict=pass；customerView 仅 ui-flow 与 4 张 customer
+    // 截图（真实 PNG 头 390×844）；单元 + 路由测试全绿（TAP 判 # fail 0）。
+    const sampleRel = "docs/verify-evidence-bundles/zhiyu-mobile-recording-minutes-20261226";
+    const bundleAbs = path.join(ROOT, sampleRel, "bundle.json");
+    const cli = spawnSync(process.execPath, [path.join(ROOT, "scripts/verify-evidence-bundle.mjs"), "validate", bundleAbs], { cwd: ROOT, encoding: "utf8", timeout: 60_000 });
+    if (cli.status !== 0) fail(`validate exit=${cli.status}: ${String(cli.stderr || cli.stdout).slice(0, 200)}`);
+    if (!/^OK verify-evidence-bundle\/1 zhiyu-mobile-recording-minutes-20261226 verdict=pass\b/m.test(String(cli.stdout))) fail(`validate 输出异常：${String(cli.stdout).slice(0, 160)}`);
+    const { buildCustomerView, validateVerifyEvidenceBundle } = await import("../lib/verify-evidence-bundle.js");
+    const bundle = JSON.parse(readFileSync(bundleAbs, "utf8"));
+    const structural = validateVerifyEvidenceBundle(bundle);
+    if (!structural.ok) fail(`结构校验失败：${structural.errors.slice(0, 3).join("; ")}`);
+    if (bundle.verdict !== "pass") fail(`verdict=${bundle.verdict}`);
+    const uiFlow = (bundle.scenarios ?? []).find((s) => s.id === "ui-flow");
+    if (!uiFlow) fail("manifest 缺 ui-flow 场景");
+    const customerShots = (uiFlow.artifacts ?? []).filter((a) => a.visibility === "customer");
+    if (customerShots.length !== 4 || !customerShots.every((a) => a.kind === "screenshot")) fail(`ui-flow 应带 4 张 customer 截图，实得 ${customerShots.length}`);
+    const cv = buildCustomerView(bundle, { artifactUrl: (p) => `/api/tide/evidence?path=${encodeURIComponent(p)}` });
+    if (cv.scenarios.length !== 1 || cv.scenarios[0].id !== "ui-flow") fail(`customerView 仅应含 ui-flow 场景，实得 ${cv.scenarios.map((s) => s.id).join(",")}`);
+    const arts = cv.scenarios[0].artifacts ?? [];
+    if (arts.length !== 4) fail(`customerView 应有 4 张客户截图，实得 ${arts.length}`);
+    if (!arts.every((a) => a.kind === "screenshot")) fail("customerView artifact 应全为截图");
+    for (const a of arts) {
+      const rel = new URL(a.url, "http://local").searchParams.get("path");
+      const png = pngSizeOf(readFileSync(path.join(ROOT, sampleRel, rel)));
+      if (!png || png.width !== 390 || png.height !== 844) fail(`${a.id}: 截图尺寸应 390×844，实得 ${JSON.stringify(png)}`);
+    }
+    const tests = spawnSync(process.execPath, ["--test", "--test-reporter=tap", "lib/verify-evidence-bundle.test.mjs", "facet/verify-evidence-bundle-route.test.mjs"], { cwd: ROOT, encoding: "utf8", timeout: 180_000, maxBuffer: 32 << 20 });
+    const tout = String(tests.stdout ?? "");
+    if (tests.status !== 0) fail(`node --test exit=${tests.status}: ${String(tests.stderr || tout).slice(-300)}`);
+    if (!/# fail 0\b/.test(tout)) fail(`node --test 输出缺 # fail 0: ${tout.slice(-200)}`);
+    const passM = tout.match(/# pass (\d+)/);
+    if (!passM || Number(passM[1]) < 24) fail(`node --test pass 数异常：${passM?.[1] ?? "缺"}`);
+    return `validate verdict=pass；customerView 仅 ui-flow + 4 张 390×844 customer 截图；单元+路由 ${passM[1]} tests 全绿`;
+  },
 };
 const check = CHECKS[`${story}.${scenario}`];
 if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }
-console.log(`pass ${story}.${scenario}: ${check()}`);
+const detail = await check();
+console.log(`pass ${story}.${scenario}: ${detail}`);

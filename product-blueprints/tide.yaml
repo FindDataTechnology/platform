@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
-version: 58
-updated: 2026-12-26
+version: 59
+updated: 2026-12-27
 vision: tide 是「人给意图、机器给证据」的开发舰队：目标写成产品蓝图与用户故事，故事拆成 change 与卡，卡在隔离树里并行实施，完成由确定性 gate 判，合并只在 implement/review/verify 三行证据齐备时放行；任何时刻的进度与证据都能从台账读出。
 problem: 直到今天，tide 的机制全部长在代码与台账里，没有故事级的承诺载体：派发、实施、验证、 合并准入、预算各自有命令，却没有任何一处回答「tide 向使用者承诺了什么、哪条已验证、 缺口在哪」。后果是所有自修只有机制面登记，蓝图看板永远不覆盖 tide 自身；机制退化 （例如 gate 长期 0 次 pass、unknown 被折算成 pass）也没有故事级判据能红。
 outcomes:
@@ -1291,7 +1291,8 @@ user_stories:
   - r-operator
   domains: []
   links:
-    changes: []
+    changes:
+    - tide-verify-evidence-bundle-evidence
   acceptance:
   - id: A1
     given: 任意一张 verify 卡（kind=verify 或 taskId 以 --review-verify 结尾）
@@ -1306,6 +1307,9 @@ user_stories:
     when: 运行 node scripts/verify-evidence-bundle.mjs validate <bundle> 与 node --test lib/verify-evidence-bundle.test.mjs facet/verify-evidence-bundle-route.test.mjs
     then: integrity 校验通过且 verdict=pass，customerView 仅含 ui-flow 场景与 4 张 customer 截图；单元与路由测试全绿；独立 Facet 实例实测看板四张 390×844 截图 naturalWidth>0 且无页面异常
 history:
+- version: 59
+  date: '2026-12-27'
+  note: "补齐 us-tide-verify-evidence-bundle 故事证据载体：新增 change tide-verify-evidence-bundle-evidence，blueprint 故事登记 links.changes 并由 acceptance.yaml 用 command-succeeds 绑定 scripts/test-tide-stories.mjs 的 A1/A2/A3 场景判据（真跑 tide-regate CLI dry-run 追加 verify-evidence-bundle + 缺包 block；真实 express 路由客户证据面只返回客户可见包且 4 张 390×844 截图经 /api/tide/evidence 200；样板包 validate verdict=pass + 单元/路由 24 测试全绿）；不改故事正文与 ready 状态。"
 - version: 58
   date: '2026-12-26'
   note: "新增 us-tide-verify-evidence-bundle（验证证据包的可校验/脱敏客户投影 + 验证岗 gate 接入 + 看板客户证据 tab + GET /api/tide/evidence-bundles）：verify-evidence-bundle gate check、五语言看板入口与真实浏览器实测。"
