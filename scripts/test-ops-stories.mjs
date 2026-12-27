@@ -36,7 +36,9 @@ const CHECKS = {
     if (!/recordNotifyInLedger/.test(notify)) fail("handleNotify 未在 fanout 前写交流账本");
     if (!existsSync(path.join(ROOT, "web/src/pages/CommCenterPage.tsx"))) fail("交流中心页面不在（web/src/pages/CommCenterPage.tsx）");
     if (!/path="\/comm"/.test(read("web/src/App.tsx"))) fail("web 路由缺 /comm 交流中心入口");
-    return "告警先写交流账本（topic:ops.alerts），交流中心 /comm 在";
+    const r = spawnSync("node", ["--test", "lib/alert-reaches-human.test.mjs"], { cwd: ROOT, encoding: "utf8", timeout: 60_000 });
+    if (r.status !== 0) fail(`alert-reaches-human exit=${r.status}: ${String(r.stderr || r.stdout).slice(-200)}`);
+    return "告警先写交流账本（topic:ops.alerts），随后 fanout 到 inbox/email/webhook，交流中心 /comm 可读且无 mattermost";
   },
   "us-alert-reaches-human.A2": () => {
     // 判词：内置通道只有原生/通用五个，无 mattermost 专用路径
