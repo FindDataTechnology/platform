@@ -1,5 +1,13 @@
 # investment-research-series-lookup-evidence Specification
 
+## Purpose
+
+为 investment-research 蓝图的 `us-inv-series-lookup` 故事提供可执行验收契约：以
+`domains.json` 的 `investment-research` 条目（登录前置、fd-daas-mcp Bearer 配置、
+2026-11-30 双回执、`demo.expected`）与 `market-catalog.json` 的 `fd-daas-mcp` 在册声明为
+真实载荷证据源，用机器可读断言（含负例自证与回执文本互证）核对 `alerts_list_series`
+返回的 310 个 observations 系列与三个示例系列的行数/最新日期，不伪造新的取数执行结果。
+
 ## ADDED Requirements
 
 ### Requirement: 系列清单故事的验收以 domains.json 与 market-catalog.json 的真实载荷为证据源
