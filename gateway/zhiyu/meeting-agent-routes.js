@@ -32,15 +32,29 @@ export function registerMeetingAgentRoutes(app, { store, voiceForward, secret, h
     return email ? { email } : null;
   };
 
+  // The machine door proves a CELL, not a membership: the named actor must
+  // still belong to the meeting's room (owner or an ACTIVE user seat), exactly
+  // like capture-ingest. Without this a cell could read another room's meeting
+  // by naming its id with any actor header (us-zhiyu-room-scope).
+  const actorInRoom = (meeting, actor) => {
+    const room = store.roomGet(meeting.roomId);
+    if (!room) return false;
+    if (String(room.ownerEmail ?? "").toLowerCase() === actor.email) return true;
+    const seat = store.memberFor(room.id, "user", actor.email);
+    return Boolean(seat && seat.state === "active");
+  };
+
   // —— resolve: which LiveKit room is this meeting? (add-ai-native-meeting 3.1)
   // The worker asks THIS, not an env var: a meeting and its media room are one
   // object, so the room name comes from the meeting row. It carries the LiveKit
   // token the worker connects with — minted here, server-side, so the worker
   // still holds no API secret beyond the machine credential it already has.
   app.get("/api/zhiyu/meetings/:id/media", async (req, res) => {
-    if (!actorFor(req)) return res.status(401).json({ error: "machine credential required" });
+    const actor = actorFor(req);
+    if (!actor) return res.status(401).json({ error: "machine credential required" });
     const meeting = store.meetingGet(req.params.id);
     if (!meeting) return res.status(404).json({ error: "meeting not found" });
+    if (!actorInRoom(meeting, actor)) return res.status(403).json({ error: "not a member of this room" });
     if (meeting.status !== "open") return res.status(409).json({ error: "meeting ended", code: "meeting_not_open" });
     if (!meeting.livekitRoom) return res.status(409).json({ error: "no media room for this meeting", code: "no_media_room" });
     return res.json({ meetingId: meeting.id, livekitRoom: meeting.livekitRoom });
@@ -52,9 +66,11 @@ export function registerMeetingAgentRoutes(app, { store, voiceForward, secret, h
   // rather than a push: the worker needs no inbound reachability and no login,
   // and a missed poll is recovered by the next one (`after` is idempotent).
   app.get("/api/zhiyu/meetings/:id/to-say", async (req, res) => {
-    if (!actorFor(req)) return res.status(401).json({ error: "machine credential required" });
+    const actor = actorFor(req);
+    if (!actor) return res.status(401).json({ error: "machine credential required" });
     const meeting = store.meetingGet(req.params.id);
     if (!meeting) return res.status(404).json({ error: "meeting not found" });
+    if (!actorInRoom(meeting, actor)) return res.status(403).json({ error: "not a member of this room" });
     const after = Number(req.query.after ?? 0) || 0;
     const rows = store.messagesAfter(meeting.roomId, after, { limit: 200 })
       .filter((m) => m.kind === "agent" && typeof m.content === "string" && m.content.trim());
@@ -66,9 +82,11 @@ export function registerMeetingAgentRoutes(app, { store, voiceForward, secret, h
 
   // —— hear: audio segment → transcribed room message ——————————————————————
   app.post("/api/zhiyu/meetings/:id/utterance", upload.single("audio"), async (req, res) => {
-    if (!actorFor(req)) return res.status(401).json({ error: "machine credential required" });
+    const actor = actorFor(req);
+    if (!actor) return res.status(401).json({ error: "machine credential required" });
     const meeting = store.meetingGet(req.params.id);
     if (!meeting) return res.status(404).json({ error: "meeting not found" });
+    if (!actorInRoom(meeting, actor)) return res.status(403).json({ error: "not a member of this room" });
     if (meeting.status !== "open") return res.status(409).json({ error: "meeting ended", code: "meeting_not_open" });
     if (!req.file?.buffer?.length) return res.status(400).json({ error: "field `audio` is required" });
 
@@ -102,9 +120,11 @@ export function registerMeetingAgentRoutes(app, { store, voiceForward, secret, h
 
   // —— speak: text → TTS audio (WAV), voice from the catalog's three layers ——
   app.post("/api/zhiyu/meetings/:id/speak", express.json({ limit: "16kb" }), async (req, res) => {
-    if (!actorFor(req)) return res.status(401).json({ error: "machine credential required" });
+    const actor = actorFor(req);
+    if (!actor) return res.status(401).json({ error: "machine credential required" });
     const meeting = store.meetingGet(req.params.id);
     if (!meeting) return res.status(404).json({ error: "meeting not found" });
+    if (!actorInRoom(meeting, actor)) return res.status(403).json({ error: "not a member of this room" });
     const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
     if (!text) return res.status(400).json({ error: "field `text` is required" });
 
@@ -146,6 +166,7 @@ export function registerMeetingAgentRoutes(app, { store, voiceForward, secret, h
     if (!recording) return res.status(409).json({ error: "recording is not enabled", code: "recording_disabled" });
     const meeting = store.meetingGet(req.params.id);
     if (!meeting) return res.status(404).json({ error: "meeting not found" });
+    if (!actorInRoom(meeting, actor)) return res.status(403).json({ error: "not a member of this room" });
     if (!req.file?.buffer?.length) return res.status(400).json({ error: "field `audio` is required" });
 
     const seatRef = String(req.body?.seatRef ?? "").trim().toLowerCase();
