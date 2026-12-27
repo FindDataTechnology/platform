@@ -138,7 +138,8 @@ if [ "${TIDE_SLOT_SUPERVISOR:-1}" != "0" ]; then
     old_sup=$(cat "$D/slot-supervisor.pid" 2>/dev/null || true)
     if [ -n "$old_sup" ] && kill -0 "$old_sup" 2>/dev/null && ps -p "$old_sup" -o command= 2>/dev/null | grep -q 'tide-slot-supervisor\.sh'; then
       kill "$old_sup" 2>/dev/null || true
-      sleep 1
+      for _i in 1 2 3 4 5; do kill -0 "$old_sup" 2>/dev/null || break; sleep 0.2; done
+      wait "$old_sup" 2>/dev/null || true
     fi
   fi
   ( exec bash "$CODE_ROOT/scripts/tide-slot-supervisor.sh" ) >> /tmp/tide-slot-supervisor.log 2>&1 &
@@ -151,7 +152,8 @@ if [ "${TIDE_SPRINT_SUPERVISOR:-1}" != "0" ]; then
     old_ssup=$(cat "$D/sprint-supervisor.pid" 2>/dev/null || true)
     if [ -n "$old_ssup" ] && kill -0 "$old_ssup" 2>/dev/null && ps -p "$old_ssup" -o command= 2>/dev/null | grep -q 'tide-sprint-supervisor\.mjs'; then
       kill "$old_ssup" 2>/dev/null || true
-      sleep 1
+      for _i in 1 2 3 4 5; do kill -0 "$old_ssup" 2>/dev/null || break; sleep 0.2; done
+      wait "$old_ssup" 2>/dev/null || true
     fi
   fi
   ( exec node "$CODE_ROOT/scripts/tide-sprint-supervisor.mjs" ) >> /tmp/tide-sprint-supervisor.log 2>&1 &

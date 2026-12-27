@@ -16,7 +16,7 @@ pump_mode() {
 }
 if [ -f "$PIDFILE" ]; then
   old=$(cat "$PIDFILE" 2>/dev/null || true)
-  if [ -n "$old" ] && kill -0 "$old" 2>/dev/null && ps -p "$old" -o command= 2>/dev/null | grep -q 'tide-slot-supervisor\.sh'; then
+  if [ -n "$old" ] && kill -0 "$old" 2>/dev/null && ! ps -p "$old" -o stat= 2>/dev/null | grep -q '^ *Z' && ps -p "$old" -o command= 2>/dev/null | grep -q 'tide-slot-supervisor\.sh'; then
     exit 0
   fi
 fi
