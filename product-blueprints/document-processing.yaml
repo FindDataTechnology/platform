@@ -9,8 +9,8 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 1
-updated: 2026-12-14
+version: 2
+updated: 2026-12-27
 
 vision: >-
   智能体交付的是可编辑的真文档：文字、表格、幻灯片生成后还能原地改，而不是
@@ -69,6 +69,8 @@ user_stories:
     status: ready
     roles: [r-reviewer]
     domains: []
+    links:
+      changes: [document-processing-edit-in-place-evidence]
     acceptance:
       - id: A1
         given: 一份含图表与公式的 xlsx/pptx
@@ -80,6 +82,14 @@ user_stories:
         then: 校验失败并指出断链位置，不产出损坏文档
 
 history:
+  - version: 2
+    date: 2026-12-27
+    note: >-
+      补齐 us-dp-edit-in-place 故事证据载体：新增 change document-processing-edit-in-place-evidence，
+      蓝图故事登记 links.changes 并由 acceptance.yaml 用 command-succeeds 绑定
+      scripts/test-document-processing-stories.mjs 的 A1/A2 两条场景判据（真实调用模型操作、
+      xlsx/pptx 映射、文档仓库落盘与 REST 路由：原地修改后结构校验通过、样式/公式/图表引用仍在；
+      断链保存被拒并指出精确位置且不产出损坏文档）；不改故事正文与 ready 状态。
   - version: 1
     date: 2026-12-14
     note: 首版：capability-domains document-processing 面首份蓝图（12 未注册面之一）。证据锚 capability-domains.json 与 officecli 能力。
