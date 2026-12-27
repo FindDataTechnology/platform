@@ -10,19 +10,33 @@
 import { createOfficeDocs } from "../office-docs.js";
 import { createOfficeProposals } from "../../lib/office-doc-proposals.js";
 import { applyOperations } from "../../lib/office-doc-model.js";
-import { exportDeck } from "../../lib/office-deck-pptx.js";
-import { modelToDocxSpec } from "../../lib/office-doc-docx.js";
 import { modelToWorkbook } from "../../lib/office-sheet-xlsx.js";
+import { generateDocumentFile, exportModelFile } from "../../lib/office-doc-generate.js";
 
 const KINDS = new Set(["sheet", "doc", "deck"]);
 
-/** 错误回传：校验失败时带上断链位置与完整错误清单，前端/调用方不用猜。 */
+/** 错误回传：校验失败时带上断链位置、完整错误清单与拒绝/降级明细，调用方不用猜。 */
 function errorPayload(e, fallback) {
   const body = { error: (e && e.message) || fallback };
   if (e && e.code) body.code = e.code;
   if (e && e.location) body.location = e.location;
   if (e && Array.isArray(e.errors)) body.errors = e.errors;
+  if (e && Array.isArray(e.details)) body.details = e.details;
+  if (e && Array.isArray(e.degradations)) body.degradations = e.degradations;
   return body;
+}
+
+/** Content-Disposition：ASCII 兜底文件名 + RFC 5987 UTF-8 文件名。 */
+function contentDisposition(fileName, ext) {
+  const ascii = `document.${ext}`;
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(fileName)}`;
+}
+
+/** 降级报告放响应头（URI 编码，避免非 ASCII 头值被 Node 拒绝）。 */
+function setDegradationHeaders(res, degradations) {
+  const list = Array.isArray(degradations) ? degradations : [];
+  res.setHeader("X-Office-Degradations", encodeURIComponent(JSON.stringify(list)));
+  if (list.length) res.setHeader("X-Office-Degraded", "1");
 }
 
 export function registerOfficeDocRoutes(ctx) {
@@ -46,6 +60,32 @@ export function registerOfficeDocRoutes(ctx) {
       res.status(201).json({ document: { id: doc.id, kind: doc.kind, title: doc.title, rev: doc.rev } });
     } catch (e) {
       res.status(400).json(errorPayload(e, "创建失败"));
+    }
+  });
+
+  // 一次生成可编辑 docx/xlsx/pptx：结构化内容（标题/段落/表格/图表描述）→ 真实文件字节。
+  // 降级在 X-Office-Degradations 头里逐条回报；不支持的內容元素 422 拒绝（不产出半份文档）。
+  app.post("/api/office/docs/generate", (req, res) => {
+    try {
+      const r = generateDocumentFile({
+        format: req.body?.format,
+        content: req.body?.content,
+        title: req.body?.title,
+        fileName: req.body?.fileName,
+      });
+      let docId = null;
+      if (req.body?.persist) {
+        const saved = docs.save({ kind: r.kind, title: String(req.body?.title || req.body?.content?.title || "未命名"), model: r.model });
+        docId = saved.id;
+      }
+      res.setHeader("Content-Type", r.mimeType);
+      res.setHeader("Content-Disposition", contentDisposition(r.fileName, r.ext));
+      setDegradationHeaders(res, r.degradations);
+      if (docId) res.setHeader("X-Office-Doc-Id", docId);
+      return res.send(r.buffer);
+    } catch (e) {
+      const status = e && e.code === "UNSUPPORTED_ELEMENT" ? 422 : 400;
+      return res.status(status).json(errorPayload(e, "生成失败"));
     }
   });
 
@@ -114,34 +154,44 @@ export function registerOfficeDocRoutes(ctx) {
     }
   });
 
-  // 导出：模型 → 文件。exceljs/docx/pptxgenjs 未安装时**明确 501**，不假装成功。
+  // 导出：模型 → 真实文件。docx/xlsx/pptx 都用内置零依赖写出器；
+  // exceljs 装着时 sheet 走它，没装则退内置写出器（降级项显式回报，不假装什么都没发生）。
   app.post("/api/office/docs/:id/export", async (req, res) => {
     const doc = docs.read(req.params.id);
     if (!doc) return res.status(404).json({ error: "文档不存在" });
     try {
       if (doc.kind === "sheet") {
-        const ExcelJS = await import("exceljs");
-        const wb = new ExcelJS.default.Workbook();
-        modelToWorkbook(doc.model, wb); // 写入 wb；统计不在此处使用
-        const buf = await wb.xlsx.writeBuffer();
-        res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-        res.setHeader("Content-Disposition", `attachment; filename="${doc.id}.xlsx"`);
-        return res.send(Buffer.from(buf));
+        let ExcelJS = null;
+        try {
+          ExcelJS = await import("exceljs");
+        } catch (e) {
+          const msg = String((e && e.message) || e);
+          if (!/Cannot find (module|package)/i.test(msg)) throw e;
+        }
+        if (ExcelJS) {
+          const wb = new ExcelJS.default.Workbook();
+          modelToWorkbook(doc.model, wb);
+          const buf = await wb.xlsx.writeBuffer();
+          res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+          res.setHeader("Content-Disposition", contentDisposition(`${doc.id}.xlsx`, "xlsx"));
+          res.setHeader("X-Office-Export-Mode", "exceljs");
+          return res.send(Buffer.from(buf));
+        }
+        const r = exportModelFile(doc.model);
+        res.setHeader("Content-Type", r.mimeType);
+        res.setHeader("Content-Disposition", contentDisposition(`${doc.id}.${r.ext}`, r.ext));
+        res.setHeader("X-Office-Export-Mode", "builtin");
+        setDegradationHeaders(res, r.degradations);
+        return res.send(r.buffer);
       }
-      if (doc.kind === "doc") {
-        // 产出的是 docx 库需要的 sections 描述；实际打包由 docx 库完成
-        return res.json({ spec: modelToDocxSpec(doc.model), note: "交给 docx 库打包" });
-      }
-      const { spec, skipped } = exportDeck(doc.model);
-      return res.json({ spec, skipped, note: "交给 pptxgenjs 打包" });
+      const r = exportModelFile(doc.model);
+      res.setHeader("Content-Type", r.mimeType);
+      res.setHeader("Content-Disposition", contentDisposition(`${doc.id}.${r.ext}`, r.ext));
+      setDegradationHeaders(res, r.degradations);
+      return res.send(r.buffer);
     } catch (e) {
-      const msg = String((e && e.message) || e);
-      // 库没装是"没接上"，不是"文档坏了"——用 501 说清楚
-      if (/Cannot find (module|package)/i.test(msg)) {
-        return res.status(501).json({ error: `导出依赖未安装：${msg}`, code: "EXPORT_DEPS_MISSING" });
-      }
       if (e && e.code === "BAD_MODEL") return res.status(400).json(errorPayload(e, "导出失败"));
-      res.status(500).json({ error: msg });
+      res.status(500).json({ error: String((e && e.message) || e) });
     }
   });
 

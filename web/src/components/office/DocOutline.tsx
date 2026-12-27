@@ -7,11 +7,25 @@ import { useTranslation } from "react-i18next";
 // 是"人看 AI 的改动"这条路最快能跑通的形态；编辑器后接，且都从同一份模型派生
 // （模型是唯一真源，见 design D1）。
 
+export interface DocChartSeries {
+  name?: string;
+  values?: unknown[];
+}
+
 export interface DocBlock {
-  text: string;
+  type?: string;
+  text?: string;
   style?: string | null;
   bold?: boolean;
   italic?: boolean;
+  /** type=table 时的真实单元格（行×列）。 */
+  rows?: unknown[][];
+  header?: boolean;
+  chartType?: string;
+  title?: string;
+  description?: string;
+  categories?: unknown[];
+  series?: DocChartSeries[];
 }
 
 export interface DocModel {
@@ -48,6 +62,42 @@ export function DocOutline({ model, emptyHint }: { model: DocModel | null; empty
         const isList = b.style === "list-item";
         // key 用下标：模型是顺序型数据，没有稳定 id；改动后整体重渲染是对的。
         const key = i;
+        if (b.type === "table") {
+          const rows = Array.isArray(b.rows) ? b.rows : [];
+          return (
+            <table key={key} className="my-2 w-full border-collapse text-sm" data-testid="office-doc-table">
+              <tbody>
+                {rows.map((row, ri) => (
+                  <tr key={ri}>
+                    {(Array.isArray(row) ? row : [row]).map((cell, ci) => (
+                      ri === 0 && b.header !== false ? (
+                        <th key={ci} className="border border-border px-2 py-1 text-left font-semibold">
+                          {String(cell ?? "")}
+                        </th>
+                      ) : (
+                        <td key={ci} className="border border-border px-2 py-1">
+                          {String(cell ?? "")}
+                        </td>
+                      )
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          );
+        }
+        if (b.type === "chart") {
+          const seriesText = (b.series || [])
+            .map((s) => `${s.name || "系列"}: ${(s.values || []).map((v) => String(v)).join(", ")}`)
+            .join("；");
+          return (
+            <div key={key} className="my-2 rounded border border-border/60 px-3 py-2 text-sm" data-testid="office-doc-chart">
+              <div className="font-medium">[图表] {b.title || b.chartType || "图表"}</div>
+              {b.description && <div className="text-muted-foreground">{b.description}</div>}
+              {seriesText && <div className="text-muted-foreground">{seriesText}</div>}
+            </div>
+          );
+        }
         if (isList) {
           return (
             <div key={key} className="flex gap-2 pl-4 text-sm">

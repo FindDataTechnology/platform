@@ -117,3 +117,20 @@ test("往返：模型 → 页描述 → 导入，文字与位置保留", () => {
   assert.equal(back.slides[0].elements[0].x, 2);
   assert.deepEqual(degraded, []);
 });
+
+test("表格元素：模型 → 页描述保留真实 rows，导出不跳过，导入读回", () => {
+  const m = deck([
+    { type: "table", rows: [["品名", "数量"], ["矿泉水", 12]], header: true, x: 0.5, y: 1.5, w: 9, h: 2 },
+    { type: "animation", frames: [] },
+  ]);
+  const { spec, skipped } = exportDeck(m);
+  assert.deepEqual(skipped, [{ slide: 1, type: "animation" }], "table 是支持的元素");
+  const tableEl = spec.slides[0].elements[0];
+  assert.equal(tableEl.kind, "table");
+  assert.deepEqual(tableEl.rows, [["品名", "数量"], ["矿泉水", 12]]);
+  assert.equal(tableEl.header, true);
+
+  const { model: back } = importDeck([{ elements: [{ type: "table", rows: tableEl.rows, x: 0.5, y: 1.5, w: 9, h: 2 }] }]);
+  assert.equal(back.slides[0].elements[0].type, "table");
+  assert.deepEqual(back.slides[0].elements[0].rows, [["品名", "数量"], ["矿泉水", 12]]);
+});
