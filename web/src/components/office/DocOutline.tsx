@@ -68,13 +68,16 @@ export function DocOutline({ model, emptyHint }: { model: DocModel | null; empty
             <table key={key} className="my-2 w-full border-collapse text-sm" data-testid="office-doc-table">
               <tbody>
                 {rows.map((row, ri) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: 顺序型模型没有稳定行 id，整体重渲染即可
                   <tr key={ri}>
                     {(Array.isArray(row) ? row : [row]).map((cell, ci) => (
                       ri === 0 && b.header !== false ? (
+                        // biome-ignore lint/suspicious/noArrayIndexKey: 单元格只有位置语义，随模型整体重渲染
                         <th key={ci} className="border border-border px-2 py-1 text-left font-semibold">
                           {String(cell ?? "")}
                         </th>
                       ) : (
+                        // biome-ignore lint/suspicious/noArrayIndexKey: 单元格只有位置语义，随模型整体重渲染
                         <td key={ci} className="border border-border px-2 py-1">
                           {String(cell ?? "")}
                         </td>

@@ -579,8 +579,8 @@ const ALLOWED = [
   },
   {
     label: "private repo name",
-    paths: ["scripts/test-mobile-cloud-dev-stories.mjs", "scripts/test-ops-stories.mjs"],
-    why: "mobile-cloud-dev and ops story probes resolve the deploy repo's chain-probes.json by literal sibling path; parameterized out-of-shard probes (CI shards lane-skip them). Scrubbing breaks the probe.",
+    paths: ["scripts/test-mobile-cloud-dev-stories.mjs", "scripts/test-ops-stories.mjs", "scripts/probe-ops-cluster.mjs"],
+    why: "mobile-cloud-dev and ops story probes resolve the deploy repo's chain-probes.json/Caddyfile by literal sibling paths; probe-ops-cluster is spawned by test-ops-stories.mjs and reads the same sibling edge/Caddyfile, so it must ship. Parameterized out-of-shard probes (CI shards lane-skip them); scrubbing breaks the probe.",
   },
   {
     label: "private repo name",

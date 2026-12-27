@@ -215,7 +215,14 @@ function parseArgs(argv) {
       flags[name] = true;
       continue;
     }
-    flags[name] = eq >= 0 ? token.slice(eq + 1) : (i + 1 < argv.length ? argv[(i += 1)] : "");
+    if (eq >= 0) {
+      flags[name] = token.slice(eq + 1);
+    } else if (i + 1 < argv.length) {
+      i += 1;
+      flags[name] = argv[i];
+    } else {
+      flags[name] = "";
+    }
   }
   return flags;
 }
