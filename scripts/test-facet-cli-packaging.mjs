@@ -11,7 +11,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import fs from "node:fs";
@@ -98,7 +98,15 @@ test("tarball ships every asset the bundle reads beside itself", () => {
   // host bundle, no platform SPA, and the unpacked dist stays under 4 MiB.
   if (process.env.FACET_BUILD_BOARD !== "1") {
     assert.ok(!existsSync(path.join(root, "dist", "board")), "default tarball must not ship dist/board");
-    const distKb = Number(execFileSync("du", ["-sk", path.join(root, "dist")], { encoding: "utf8" }).split(/\s+/)[0]);
+    // Count actual file bytes, not `du -sk`: block allocation differs across
+    // filesystems (Linux ext4 rounds each small guide file up to 4 KiB, while
+    // APFS/CI cache can report lower), which made the same 3899 KiB dist read
+    // as 4144 KiB on GitHub's ubuntu runner.
+    const distBytes = (dir) => fs.readdirSync(dir, { withFileTypes: true }).reduce((sum, ent) => {
+      const p = path.join(dir, ent.name);
+      return sum + (ent.isDirectory() ? distBytes(p) : statSync(p).size);
+    }, 0);
+    const distKb = Math.ceil(distBytes(path.join(root, "dist")) / 1024);
     assert.ok(distKb <= 4096, `unpacked dist is ${distKb} KiB (> 4096 KiB): board assets leaked back in`);
   }
 });

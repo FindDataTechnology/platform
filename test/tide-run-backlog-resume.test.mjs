@@ -273,7 +273,12 @@ test("接线：runner 走 decideTaskResume（不是旧的一刀切三元表达�
   // （sessionId: j.sessionId）。两处都必须**连函数名一起**锚住：只断言参数形状的话，
   // 把调用点改名（anchorFacetSession → 任何别名）仍会绿（本卡实测漏过一次）。
   const anchorSites = (src.match(/anchorFacetSession\(\{/g) ?? []).length;
-  assert.equal(anchorSites, 3, `定义 1 处 + 两个调用点各 1 处（实际 ${anchorSites} 处）——少一处就是某条锚没落账`);
+  assert.equal(anchorSites, 4, `定义 1 处 + 三个调用点各 1 处（轮内轮询 / quota-continue / JSON 结果行；实际 ${anchorSites} 处）——少一处就是某条锚没落账`);
+  assert.match(
+    src,
+    /quotaSid[\s\S]{0,900}?anchorFacetSession\(\{\s*\n\s*taskId: task\.taskId,\s*\n\s*attempt:[^\n]*\n\s*sessionId: j\.sessionId,/,
+    "quota-continue 续跑拿到 sid 也要落账（不能等结算才写）",
+  );
   assert.match(
     src,
     /anchorFacetSession\(\{\s*\n\s*taskId: task\.taskId,\s*\n\s*attempt:[^\n]*\n\s*sessionId: sid,/,
