@@ -523,6 +523,7 @@ async function runRun({ flags, deps = {} }) {
   const harness = facetHarnessName(harnessRequested);
   const timeoutMs = intFlag(flags["timeout-ms"], "timeout-ms", { min: 1000, max: 7200000, fallback: 1800000 });
   const config = quotaContinueConfig(env);
+  const integrationBranch = flags.branch ? String(flags.branch) : sprintIntegrationBranch(sprint.sprintId);
   const only = flags.only ? new Set(String(flags.only).split(",").map((s) => s.trim()).filter(Boolean)) : null;
   const retryStatuses = new Set(["queued", "interrupted", "blocked", "needs_attention", "no_changes", "failed"]);
   const defaultStatuses = new Set(["queued", "interrupted"]);
@@ -577,7 +578,10 @@ async function runRun({ flags, deps = {} }) {
         if (free !== null && free < need) {
           throw Object.assign(new Error(`free disk ${free}MB < ${need}MB before creating worktree for ${packet.id}`), { code: "SPRINT_DISK_LOW", freeMb: free, needMb: need });
         }
-        ensureWorktree({ repo: sprint.repoRoot, baseRef: sprint.baseSha, worktree: packet.worktree, label: packet.id });
+        // Start from the latest integrated head when one exists: new packets
+        // see earlier packets' changes and are far less likely to conflict.
+        const integrationHead = tryGit(sprint.repoRoot, ["rev-parse", "--verify", `refs/heads/${integrationBranch}`]);
+        ensureWorktree({ repo: sprint.repoRoot, baseRef: integrationHead || sprint.baseSha, worktree: packet.worktree, label: packet.id });
       });
       return worktreeChain;
     };
@@ -585,7 +589,6 @@ async function runRun({ flags, deps = {} }) {
     const autoIntegrate = Boolean(flags["auto-integrate"]) && !flags["no-auto-integrate"];
     const autoLand = Boolean(flags["auto-land"]) && !flags["no-auto-land"];
     const landRemote = String(flags["land-remote"] ?? "gitee");
-    const integrationBranch = flags.branch ? String(flags.branch) : sprintIntegrationBranch(sprint.sprintId);
     const verifyCommand = flags["verify-command"] ?? sprint.integration?.verifyCommand ?? null;
     const integrationTimeoutMs = intFlag(flags["integration-timeout-ms"], "integration-timeout-ms", { min: 1000, max: 3600000, fallback: 900000 });
     let integrationWt = null;
@@ -623,6 +626,19 @@ async function runRun({ flags, deps = {} }) {
       error: packet.lastError ?? null,
       ...extra,
     });
+    if (autoIntegrate) {
+      const retryConflicts = [];
+      for (const p of sprint.packets) {
+        if (p.status !== "merge_conflict") continue;
+        if (requeueMergeConflictPacket({ sprint, packet: p, env, persist, scheduleCleanup: scheduleWorktreeCleanup })) {
+          retryConflicts.push(p);
+        }
+      }
+      if (retryConflicts.length) {
+        queue.unshift(...retryConflicts);
+        persist();
+      }
+    }
     const autoIntegratePacket = (packet) => {
       integrationChain = integrationChain.then(() => {
         try {
@@ -636,6 +652,14 @@ async function runRun({ flags, deps = {} }) {
             verifyCommand,
             timeoutMs: integrationTimeoutMs,
           });
+          if (autoIntegrate && packet.status === "merge_conflict") {
+            if (requeueMergeConflictPacket({ sprint, packet, env, persist, scheduleCleanup: scheduleWorktreeCleanup })) {
+              queue.unshift(packet);
+              refreshSprintStats(sprint);
+              persist();
+              return;
+            }
+          }
           scheduleWorktreeCleanup(packet);
           if (autoLand && packet.status === "integrated") {
             try {
@@ -710,7 +734,7 @@ async function runRun({ flags, deps = {} }) {
     const by = sprint.stats.byStatus;
     if (lowDisk) sprint.status = "paused_low_disk";
     else if (by.awaiting_integration) sprint.status = "awaiting_integration";
-    else if (by.queued || by.running || by.interrupted || by.failed || by.blocked || by.no_changes) sprint.status = "partially_integrated";
+    else if (by.queued || by.running || by.interrupted || by.failed || by.blocked || by.no_changes || by.merge_conflict || by.verify_failed) sprint.status = "partially_integrated";
     else sprint.status = "integrated";
     persist();
     return {
@@ -792,6 +816,40 @@ function prepareIntegrationWorktree({ sprint, integrationBranch }) {
     if (!co.ok) throw Object.assign(new Error("cannot checkout integration branch: " + co.stderr), { code: "SPRINT_INTEGRATE_FAILED" });
   }
   return integrationWt;
+}
+
+function requeueMergeConflictPacket({ sprint, packet, env, persist, scheduleCleanup = null }) {
+  const maxRetries = Math.max(0, Number(env.FACET_SPRINT_CONFLICT_RETRIES ?? 1) || 0);
+  const used = Number(packet.conflictRetries ?? 0);
+  if (used >= maxRetries || !packet.branch) return false;
+  const oldWorktree = packet.worktree;
+  const baseBranch = packet.baseBranch || packet.branch;
+  const next = used + 1;
+  packet.conflictHistory = [
+    ...(packet.conflictHistory ?? []),
+    { branch: packet.branch, commitSha: packet.commitSha ?? null, error: packet.lastError ?? null, at: Date.now() },
+  ];
+  packet.baseBranch = baseBranch;
+  packet.conflictRetries = next;
+  packet.branch = `${baseBranch}-c${next}`;
+  packet.worktree = path.join(sprint.worktreeRoot, "workbenches", `${packet.id}-c${next}`);
+  packet.worktreeCleanupPending = false;
+  packet.worktreeRemovedAt = null;
+  packet.commitSha = null;
+  packet.changedFiles = null;
+  packet.sessionId = null;
+  packet.resultMarker = null;
+  packet.summary = null;
+  packet.lastError = null;
+  packet.finishedAt = null;
+  packet.status = "queued";
+  if (oldWorktree) {
+    if (scheduleCleanup) scheduleCleanup({ worktree: oldWorktree, worktreeCleanupPending: true });
+    else removePacketWorktree({ sprint, packet: { worktree: oldWorktree } });
+  }
+  refreshSprintStats(sprint);
+  persist();
+  return true;
 }
 
 function integrateTargetPackets({ sprint, targets, persist, integrationWt, integrationBranch, verifyCommand, timeoutMs }) {

@@ -386,3 +386,32 @@ test("facet sprint land fetches latest remote main even when a stale local gitee
     fs.rmSync(store, { recursive: true, force: true });
   }
 });
+
+test("facet sprint retries a merge conflict once from the latest integration head", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-conflict-"));
+  try {
+    await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "2", "--id", "conflict-retry", "--dir", store]);
+    const r = await runCli(["run", "--id", "conflict-retry", "--dir", store, "--capacity", "2", "--harness", "doubao-acp", "--auto-integrate", "--timeout-ms", "5000"], {
+      sleep: async () => {},
+      runChatTurn: async ({ packet }) => {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        const file = path.join(packet.worktree, "shared.txt");
+        if (!packet.conflictRetries) fs.writeFileSync(file, `${packet.id}\n`);
+        else fs.appendFileSync(file, `${packet.id}-retry\n`);
+        return { ok: true, result: { ok: true, text: `SPRINT_RESULT: DONE\n${packet.id}`, sessionId: `sid-${packet.id}-${packet.conflictRetries ?? 0}` } };
+      },
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.stats.byStatus.integrated, 2, JSON.stringify(r.out));
+    assert.equal(r.out.stats.byStatus.merge_conflict ?? 0, 0);
+    const rec = JSON.parse(fs.readFileSync(path.join(store, "conflict-retry.json"), "utf8"));
+    assert.ok(rec.packets.some((p) => p.conflictRetries === 1), JSON.stringify(rec.packets.map((p) => [p.id, p.status, p.conflictRetries])));
+    assert.ok(rec.packets.every((p) => p.conflictRetries !== 1 || (p.conflictHistory?.length ?? 0) === 1));
+    const merged = git(repo, ["show", "sprint/conflict-retry/integration:shared.txt"]);
+    assert.match(merged, /-retry/);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
