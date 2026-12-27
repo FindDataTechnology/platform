@@ -1,5 +1,9 @@
 # Delta for wanxing-runtime-connectors-evidence
 
+## Purpose
+
+锁定 `us-wxr-connectors` 故事的两条验收场景判据：连接器上游端点由 `mcp.json` 实时读取、改指第二实例后同一调用契约仍成功且旧实例不再收到调用（A1）；上游不可达显式返回 502 `connector_unreachable` 并落失败日志、不静默降级为空结果（A2），作为 `wanxing-runtime-connectors-evidence` 的声明与执行证据口径。
+
 ## ADDED Requirements
 
 ### Requirement: 连接器上游端点由配置决定，换实例不改调用方契约
