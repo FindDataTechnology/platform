@@ -29,7 +29,14 @@ import path from "node:path";
 // mini program ever seeing credentials (Logto offers no password grant; see
 // design D3). Ephemeral by design: in-memory only, a gateway restart simply
 // asks the user to fetch a fresh code.
-const BIND_CODE_TTL_MS = 5 * 60 * 1000;
+const DEFAULT_BIND_CODE_TTL_MS = 5 * 60 * 1000;
+// Slow CI simulators can take >20m from minting a code to redeeming it; keep
+// the production 5m default but let a deployment/E2E lane widen it (bounded).
+const ENV_BIND_CODE_TTL_MS = Number(process.env.MP_BIND_CODE_TTL_MS);
+const BIND_CODE_TTL_MS =
+  Number.isFinite(ENV_BIND_CODE_TTL_MS) && ENV_BIND_CODE_TTL_MS >= 60_000 && ENV_BIND_CODE_TTL_MS <= 3_600_000
+    ? ENV_BIND_CODE_TTL_MS
+    : DEFAULT_BIND_CODE_TTL_MS;
 
 // App-device keys live under this prefix in the same bindings map, so openid
 // and device identifiers can never collide.

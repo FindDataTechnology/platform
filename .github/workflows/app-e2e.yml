@@ -478,19 +478,18 @@ jobs:
     # workflow) must stay explicitly excluded here.
     if: github.event_name == 'workflow_dispatch'
     needs: gates
-    # macOS arm64 capacity crunch: since 2026-11 GitHub-hosted macos-latest
-    # (macOS 26 arm64) and macos-15 jobs sit in the shared queue and get
-    # cancelled after ~15m without a runner (community #211885). Intel is a
-    # separate pool; macos-26-intel carries the same Xcode 26.6 default as
-    # macos-latest, so the simulator build recipe is unchanged. Revisit once
-    # GitHub adds Mac capacity (staff estimate: Jan-Feb 2027).
-    # Intel is slower than arm64: measured 2026-12-26/27, prebuild+pods+Xcode
-    # took 46-82m (second run 00:46→02:08 build succeeded), simulator boot
-    # 7-10m after it. To make the lane finish: build only the host arch
-    # (ONLY_ACTIVE_ARCH=YES halves simulator slices), boot the simulator
-    # before Xcode so boot overlaps the build, and keep a 120m outer budget.
-    runs-on: macos-26-intel
-    timeout-minutes: 120
+    # macOS arm64 capacity crunch: from 2026-11 to 2026-12-26 macos-latest
+    # jobs sat in the shared queue and were cancelled after ~15m without a
+    # runner, so this lane moved to macos-26-intel. A dispatch probe at
+    # 2026-12-27 18:19 UTC acquired macos-latest within 34s, so back to arm64:
+    # Intel measured 64-82m prebuild+pods+Xcode, 6-10m boot, ~7m Maestro
+    # driver startup and 10-30s per action (run 52135683254 consumed 112m
+    # before pairing even failed). The bind-code TTL, prebuilt PostgreSQL and
+    # 600s driver timeout below are kept — they are needed on any slow runner.
+    # If arm64 queue cancellations return, switch back to macos-26-intel with
+    # timeout-minutes: 240.
+    runs-on: macos-latest
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -596,6 +595,7 @@ jobs:
           PORT=9411 HOST=0.0.0.0 PLATFORM_ALLOW_SQLITE_TESTS=1 PLATFORM_DATA_DIR=/tmp/app-mock/data \
             DSH_HOME=/tmp/app-mock/dsh MCP_CONFIG_PATH=/tmp/app-mock/data/mcp.json \
             LLM_API_KEY="" AUTH_MODE=forward_auth MP_TOKEN_SECRET=app-mock-secret \
+            MP_BIND_CODE_TTL_MS=3600000 \
             node server.js > /tmp/app-mock/server.log 2>&1 &
           echo $! > /tmp/app-mock/pid
           for i in $(seq 1 60); do
@@ -645,8 +645,8 @@ jobs:
           # schema capture_e2e.
           cd ..
           kill "$(cat /tmp/app-mock/pid)" || true
-          for i in $(seq 1 20); do
-            kill -0 "$(cat /tmp/app-mock/pid)" 2>/dev/null || break
+          for i in $(seq 1 30); do
+            curl -sf -m 1 http://127.0.0.1:9411/api/ready -o /dev/null || break
             sleep 1
           done
           xcrun simctl uninstall "$DEVICE_UDID" com.finddata.platform || true
@@ -658,7 +658,7 @@ jobs:
             sleep 1
           done
           node --input-type=module -e 'import pg from "pg"; const c = new pg.Client({ connectionString: "postgresql://postgres:postgres@127.0.0.1:5432/zhiyu_test" }); await c.connect(); await c.query("DROP SCHEMA IF EXISTS capture_e2e CASCADE"); await c.end();'
-          (ZHIYU_LOCAL_ROUTES=1 ZHIYU_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/zhiyu_test ZHIYU_PG_SCHEMA=capture_e2e ZHIYU_DATA_ROOT=/tmp/app-capture/zhiyu PORT=9411 HOST=0.0.0.0 PLATFORM_ALLOW_SQLITE_TESTS=1 PLATFORM_DATA_DIR=/tmp/app-capture/data DSH_HOME=/tmp/app-capture/dsh MCP_CONFIG_PATH=/tmp/app-capture/data/mcp.json LLM_API_KEY="" VOICE_API_KEY=x VOICE_API_BASE=http://127.0.0.1:3291 VOICE_MINUTES_BASE_URL=http://127.0.0.1:3291/v1 VOICE_MINUTES_MODEL=mock-minutes-model VOICE_MINUTES_API_KEY=x AUTH_MODE=forward_auth MP_TOKEN_SECRET=app-mock-secret nohup node server.js > /tmp/app-capture/server.log 2>&1 &)
+          (ZHIYU_LOCAL_ROUTES=1 ZHIYU_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/zhiyu_test ZHIYU_PG_SCHEMA=capture_e2e ZHIYU_DATA_ROOT=/tmp/app-capture/zhiyu PORT=9411 HOST=0.0.0.0 PLATFORM_ALLOW_SQLITE_TESTS=1 PLATFORM_DATA_DIR=/tmp/app-capture/data DSH_HOME=/tmp/app-capture/dsh MCP_CONFIG_PATH=/tmp/app-capture/data/mcp.json LLM_API_KEY="" VOICE_API_KEY=x VOICE_API_BASE=http://127.0.0.1:3291 VOICE_MINUTES_BASE_URL=http://127.0.0.1:3291/v1 VOICE_MINUTES_MODEL=mock-minutes-model VOICE_MINUTES_API_KEY=x AUTH_MODE=forward_auth MP_TOKEN_SECRET=app-mock-secret MP_BIND_CODE_TTL_MS=3600000 nohup node server.js > /tmp/app-capture/server.log 2>&1 &)
           for i in $(seq 1 90); do
             curl -sf -m 2 -H "x-forwarded-email: mobile@corp.com" -H "x-forwarded-groups: users" \
               -H "accept: application/json" http://127.0.0.1:9411/api/mp/bindcode -o /tmp/app-capture/code.json && break
