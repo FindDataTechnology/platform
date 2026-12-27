@@ -550,11 +550,11 @@ jobs:
           # Runner images roll Xcode/iOS runtimes forward; a hard-coded
           # "iPhone 16" died with "Invalid device or device pair / No devices
           # are booted" on macos-latest (2026-12-25). Pick any available
-          # iPhone simulator explicitly, and boot it BEFORE the build so the
-          # 7-10m boot overlaps with Xcode instead of running after it.
+          # iPhone simulator explicitly. Boot AFTER the build: pre-booting the
+          # simulator before a 64m Xcode build left the next `simctl launch`
+          # hung for 40m on run 52120135904.
           DEVICE_UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; devs=[d for g in json.load(sys.stdin)["devices"].values() for d in g]; ip=[d for d in devs if d.get("isAvailable", True) and d.get("name","").startswith("iPhone")]; print(sorted(ip, key=lambda d: d["name"])[0]["udid"])')
           echo "simulator device: $DEVICE_UDID"
-          xcrun simctl boot "$DEVICE_UDID" || true
           # Build the app for the simulator (the app-build.yml recipe, proven
           # green): prebuild in app/, pod install, unsigned Release build.
           (cd app && npx expo prebuild --platform ios --no-install)
@@ -584,12 +584,11 @@ jobs:
           # rn-secure.ts uses AsyncStorage for the device identity only when
           # EXPO_PUBLIC_E2E_INSECURE_KEYSTORE=1, which is inlined at bundle
           # time. Device/production builds keep SecureStore (Keychain/Keystore).
+          xcrun simctl boot "$DEVICE_UDID" || true
           xcrun simctl bootstatus "$DEVICE_UDID" -b
           xcrun simctl install "$DEVICE_UDID" "$APP"
-          echo "preflight launch:"
-          xcrun simctl launch "$DEVICE_UDID" com.finddata.platform || true
-          sleep 2
-          xcrun simctl terminate "$DEVICE_UDID" com.finddata.platform || true
+          # No separate preflight launch: Maestro's launchApp is the first
+          # launch and pre-launching here can block simctl indefinitely.
           # Mock instance + fresh bind code (5-minute TTL). The Release build
           # bundles its JS — no Metro needed; the simulator reaches the host
           # through plain localhost.
