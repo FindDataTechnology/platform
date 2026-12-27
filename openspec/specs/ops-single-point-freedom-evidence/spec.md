@@ -1,6 +1,10 @@
-# Delta for ops-single-point-freedom-evidence
+# ops-single-point-freedom-evidence Specification
 
-## ADDED Requirements
+## Purpose
+
+锁定 ops 蓝图 `us-single-point-freedom`（关键服务无单点）的故事证据口径：platform 部署清单以标签选择器 `fd-role: platform-host` 选节点而非 `kubernetes.io/hostname` 单值钉死；A1 组合清单判据、夹具测试与只读活体探针（selector 匹配可调度 Ready 节点 ≥2、platform pod 在匹配节点 Running、原节点出局后仍有接管节点、公网 `/api/config` 200），A2 读取部署仓 `all-services/prod/platform.yaml` 判红 hostname 单值钉死与空 selector；部署仓缺失或 kubectl 不可读时判不出报红，不得放绿。
+
+## Requirements
 
 ### Requirement: platform 清单不得以 hostname nodeSelector 单值钉死
 `us-single-point-freedom.A2` 的判据 SHALL 读取部署仓 `all-services/prod/platform.yaml`，解析未注释的 `nodeSelector`；出现 `kubernetes.io/hostname` 即判红并点名该值，空 `nodeSelector` 亦判红；部署仓或清单缺失时 MUST 报红（`部署仓文件不在`），MUST NOT 因文件集合为空而放绿。
