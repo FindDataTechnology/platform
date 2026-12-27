@@ -1250,9 +1250,9 @@ export const COMMANDS = [
   {
     name: "sprint",
     summary: "Fast Sprint 快速迭代模式（facet-sprint/1）：从实时蓝图/OpenSpec 缺口拆工作包，每包独立 worktree + 持久 ACP 会话并发执行，串行集成",
-    usage: "  facet sprint <plan|list|show|run|status|integrate> [options]",
+    usage: "  facet sprint <plan|list|show|run|status|recover|integrate> [options]",
     usageLines: [
-      "  facet sprint <plan|list|show|run|status|integrate> [options]",
+      "  facet sprint <plan|list|show|run|status|recover|integrate> [options]",
       "                          # 实时盘点→拆包→多会话并发→验收合并；输出单行 JSON",
     ],
     flags: [
@@ -1277,6 +1277,7 @@ export const COMMANDS = [
       { name: "show", summary: "查看 sprint 全部工作包" },
       { name: "run", summary: "为工作包创建独立 worktree，并发启动持久 ACP 会话（额度提示自动同会话续跑）" },
       { name: "status", summary: "查看工作包状态、会话、分支、提交与阻塞" },
+      { name: "recover", summary: "把已跑完但结算失败的 worktree 改动补提交为待集成分支（不重开会话）" },
       { name: "integrate", summary: "串行合并已完成分支到 sprint/<id>/integration，并运行验收命令" },
     ],
     exitCodes: {"0":"成功","1":"执行失败（结构化错误 JSON 落 stderr）","2":"未知子命令 / 参数缺失"},
@@ -9554,7 +9555,7 @@ if (isMain) {
       const code = await planMain(rawArgs.slice(1));
       process.exit(code);
     }
-    // `facet sprint <plan|list|show|run|status|integrate>` — Fast Sprint
+    // `facet sprint <plan|list|show|run|status|recover|integrate>` — Fast Sprint
     // （facet-sprint/1）：实时缺口 → 独立工作包 → 每包一个 worktree + ACP 会话。
     if (rawArgs[0] === "sprint") {
       const { sprintMain } = await import("./sprint-commands.mjs");

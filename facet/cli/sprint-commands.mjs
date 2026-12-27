@@ -35,6 +35,7 @@ const USAGE = [
   "facet sprint show --id sprintId [--dir dir]",
   "facet sprint run --id sprintId [--capacity 1..18] [--harness doubao-acp] [--only pkt-001,pkt-002] [--timeout-ms 1800000] [--dir dir]",
   "facet sprint status --id sprintId [--dir dir]",
+  "facet sprint recover --id sprintId [--dir dir]",
   "facet sprint integrate --id sprintId [--verify-command '...'] [--only pkt-001,pkt-002] [--dir dir]",
 ];
 
@@ -307,7 +308,12 @@ function commitPacketWorktree({ sprint, packet }) {
   const baseSha = sprint.baseSha;
   const dirty = dirtyEntries(wt);
   if (dirty.length) {
-    const add = tryGitWithError(wt, ["add", "-A", "--", ".", ":(exclude).facet-chat-session.json", ":(exclude).facet-acp-sessions.json", ":(exclude)knowledge"]);
+    // Restore tracked runtime noise before staging. NEVER pass an ignored path as
+    // an explicit git pathspec (e.g. `:(exclude).facet-chat-session.json`):
+    // `git add` rejects it with "paths are ignored by .gitignore" and the whole
+    // packet commit fails even though the agent's work is intact.
+    tryGit(wt, ["checkout", "--", ".facet-acp-sessions.json"]);
+    const add = tryGitWithError(wt, ["add", "-A"]);
     if (!add.ok) return { ok: false, error: add.stderr || "git add failed" };
     const staged = tryGit(wt, ["diff", "--cached", "--name-only"]);
     if (staged) {
@@ -502,6 +508,42 @@ function runStatus({ flags }) {
   };
 }
 
+function runRecover({ flags }) {
+  const sprint = loadRecordOrThrow(flags);
+  const dir = flags.dir ? path.resolve(flags.dir) : null;
+  const persist = () => saveSprintRecord(sprint, { dir: dir ?? null });
+  if (!sprint.worktreeRoot) sprint.worktreeRoot = path.join(dir ?? sprintStoreDir(process.env), sprint.sprintId);
+  const recovered = [];
+  for (const packet of sprint.packets) {
+    if (packet.status === "running") continue;
+    if (!["failed", "no_changes", "interrupted", "blocked"].includes(packet.status)) continue;
+    if (!packet.worktree || !isInsideWorktree(packet.worktree)) continue;
+    const commit = commitPacketWorktree({ sprint, packet });
+    if (!commit.ok) {
+      packet.status = "failed";
+      packet.lastError = "recover commit failed: " + commit.error;
+      continue;
+    }
+    if (!commit.changed) {
+      if (packet.resultMarker === "BLOCKED") {
+        packet.status = "blocked";
+        if (String(packet.lastError ?? "").startsWith("commit failed")) packet.lastError = null;
+      }
+      continue;
+    }
+    packet.commitSha = commit.commitSha;
+    packet.changedFiles = commit.changedFiles;
+    packet.status = packet.resultMarker === "BLOCKED" ? "blocked" : "awaiting_integration";
+    packet.lastError = null;
+    recovered.push({ id: packet.id, status: packet.status, commitSha: packet.commitSha, changedFiles: packet.changedFiles.length });
+  }
+  refreshSprintStats(sprint);
+  const open = sprint.packets.filter((p) => ["queued", "running", "interrupted", "failed", "blocked", "no_changes", "awaiting_integration"].includes(p.status));
+  sprint.status = open.some((p) => p.status === "awaiting_integration") ? "awaiting_integration" : (open.length ? "planned" : "integrated");
+  persist();
+  return { ok: true, sprintId: sprint.sprintId, recovered, stats: sprint.stats };
+}
+
 async function runIntegrate({ flags }) {
   const sprint = loadRecordOrThrow(flags);
   const dir = flags.dir ? path.resolve(flags.dir) : null;
@@ -609,6 +651,7 @@ export async function sprintMain(argv = [], deps = {}) {
     else if (cmd === "show") result = runShow({ flags });
     else if (cmd === "status") result = runStatus({ flags });
     else if (cmd === "run") result = await runRun({ flags, deps });
+    else if (cmd === "recover") result = runRecover({ flags });
     else if (cmd === "integrate") result = await runIntegrate({ flags });
     else throw Object.assign(new Error("unknown sprint subcommand: " + cmd), { code: "USAGE" });
     outputJson(result, log);
