@@ -84,7 +84,7 @@ test("tool roster includes the four knowledge tools", async () => {
   const mcp = await McpChild.start();
   const tools = await mcp.call("tools/list", {});
   const names = tools.result.tools.map((t) => t.name);
-  for (const n of ["read_page", "write_page", "verify_page", "link_pages"]) assert.ok(names.includes(n), n);
+  for (const n of ["read_page", "write_page", "create_knowledge_page", "verify_page", "link_pages"]) assert.ok(names.includes(n), n);
   mcp.stop();
 });
 
