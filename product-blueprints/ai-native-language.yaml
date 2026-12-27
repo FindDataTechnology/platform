@@ -19,8 +19,8 @@
 #
 # 校验：node scripts/check-product-blueprint.mjs --strict product-blueprints/ai-native-language.yaml
 schema: product-blueprint/v1
-version: 2
-updated: 2026-12-27
+version: 3
+updated: 2026-12-28
 
 vision: >-
   一门人与 AI 共用同一表面的规格语言：通用内核 + 垂类方言。歧义不是靠约定
@@ -94,6 +94,8 @@ user_stories:
     status: ready
     roles: [r-human-author, r-ai-author]
     domains: []
+    links:
+      changes: [ai-native-language-golden-samples-evidence]
     acceptance:
       - id: A1
         given: 个税累进税率表方言表达 + 各档边界值样本
@@ -145,6 +147,13 @@ user_stories:
         then: 报告泄漏并红
 
 history:
+  - version: 3
+    date: 2026-12-28
+    note: >-
+      us-ainl-legal-golden-samples 挂 ai-native-language-golden-samples-evidence：research/ai-native-language
+      的法律方言层（legal-dialect.mjs）与公开黄金样本集（samples/golden/ 个税 20 条 / 量刑档 9 条）以
+      scripts/test-ai-native-language-golden-stories.mjs 两条场景判据可执行取证（含 ±0.5pp 改错与
+      解释变更负例）；status 保持 ready。
   - version: 2
     date: 2026-12-27
     note: >-
