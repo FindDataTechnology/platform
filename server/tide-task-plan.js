@@ -899,6 +899,15 @@ export function planCardSpecs({ plan, changeId = null, taskIdPrefix = "bl" } = {
   });
   const info = combinedPlanInfoOf(plan);
   if (!info.combined) return plan.tasks.map((t) => specOf(t));
+  // execution-plan/1 的计划卡集合是完整契约：计划只声明 implement 卡（例如
+  // plan-run-command-plan 的 c1）时，Tide 不应再凭 OpenSpec 流程自动合成
+  // review-verify 卡——合成卡会带 judge-openspec-strict 验收与 evidence bundle
+  // 闸，而执行计划没有 specs delta，必然把整条计划卡在 review 阶段
+  // （实测 08:30 合成卡 acceptance fail: judge-openspec-strict）。计划若显式
+  // 声明 review/verify 卡，仍照常保留（info.synthesized=false）。
+  if (plan?.meta?.source === "execution-plan/1" && info.synthesized) {
+    return plan.tasks.map((t) => specOf(t));
+  }
 
   const implement = plan.tasks.filter((t) => t.kind === "implement");
   const judges = plan.tasks.filter((t) => t.kind === "review" || t.kind === "verify");
