@@ -8,7 +8,6 @@ import { fileURLToPath } from "node:url";
 import {
   LegalSpecError,
   classifySentencingTier,
-  evaluateTax,
   formatLegalSpec,
   parseLegalSpec,
   toCents,
