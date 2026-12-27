@@ -1,0 +1,60 @@
+{
+  "schema": "erp-industry-account-mappings-fixture/v1",
+  "source": {
+    "repo": "fd-erp-vertical-templates",
+    "commit": "20edf96d1e044ff1197ccb6c458cc2a415b4ead8",
+    "paths": [
+      "templates/crossborder/account-mapping/pack.json",
+      "templates/restaurant-chain/account-mapping/pack.json",
+      "templates/supply-chain/account-mapping/pack.json"
+    ],
+    "note": "跨境/餐饮/仓配三套行业科目映射原样摘自 fd-erp-vertical-templates account-mapping pack（呈现层口径，maps_to 指向内核通用科目）；仓内故事判据用它对账与过账，不改外部模板。"
+  },
+  "templates": {
+    "crossborder": {
+      "label": "跨境",
+      "vertical": "crossborder",
+      "version": "1.1.2",
+      "accounts": [
+        { "code": "X-0001", "name_zh": "平台销售收入", "name_en": "Platform sales revenue", "maps_to": "4000", "kind": "revenue" },
+        { "code": "X-0002", "name_zh": "销货成本", "name_en": "Cost of goods sold", "maps_to": "5000", "kind": "expense" },
+        { "code": "X-0003", "name_zh": "平台佣金与收款手续费", "name_en": "Platform commission and payment fees", "maps_to": "5100", "kind": "expense" },
+        { "code": "X-0004", "name_zh": "跨境物流费用", "name_en": "Cross-border logistics costs", "maps_to": "5200", "kind": "expense" },
+        { "code": "X-0005", "name_zh": "应收平台款", "name_en": "Platform receivables", "maps_to": "1100", "kind": "asset" },
+        { "code": "X-0006", "name_zh": "平台在途回款", "name_en": "Platform settlements in transit", "maps_to": "1300", "kind": "asset" },
+        { "code": "X-0007", "name_zh": "商品库存", "name_en": "Merchandise inventory", "maps_to": "1200", "kind": "asset" },
+        { "code": "X-0008", "name_zh": "供应商应付", "name_en": "Supplier payables", "maps_to": "2000", "kind": "liability" }
+      ]
+    },
+    "restaurant": {
+      "label": "餐饮",
+      "vertical": "restaurant-chain",
+      "version": "1.0.0",
+      "accounts": [
+        { "code": "R-0001", "name_zh": "门店营业收入", "name_en": "Store dining revenue", "maps_to": "4000", "kind": "revenue" },
+        { "code": "R-0002", "name_zh": "门店营业成本", "name_en": "Store cost of sales", "maps_to": "5000", "kind": "expense" },
+        { "code": "R-0003", "name_zh": "平台佣金", "name_en": "Platform commissions", "maps_to": "5100", "kind": "expense" },
+        { "code": "R-0004", "name_zh": "其他经营费用", "name_en": "Other operating expenses", "maps_to": "5200", "kind": "expense" },
+        { "code": "R-0005", "name_zh": "渠道在途结算款", "name_en": "Channel settlements in transit", "maps_to": "1300", "kind": "asset" },
+        { "code": "R-0006", "name_zh": "应收账款", "name_en": "Accounts receivable", "maps_to": "1100", "kind": "asset" },
+        { "code": "R-0007", "name_zh": "应付账款", "name_en": "Accounts payable", "maps_to": "2000", "kind": "liability" },
+        { "code": "K-1401", "name_zh": "生产成本（在制品）", "name_en": "Work in progress", "maps_to": "1200", "kind": "asset" }
+      ]
+    },
+    "warehousing": {
+      "label": "仓配",
+      "vertical": "supply-chain",
+      "version": "1.0.0",
+      "accounts": [
+        { "code": "SC-0001", "name_zh": "商品销售收入", "name_en": "Merchandise sales revenue", "maps_to": "4000", "kind": "revenue" },
+        { "code": "SC-0002", "name_zh": "商品销售成本", "name_en": "Cost of merchandise sold", "maps_to": "5000", "kind": "expense" },
+        { "code": "SC-0003", "name_zh": "仓储与配送费用", "name_en": "Warehousing and distribution costs", "maps_to": "5200", "kind": "expense" },
+        { "code": "SC-0004", "name_zh": "应收客户款", "name_en": "Customer receivables", "maps_to": "1100", "kind": "asset" },
+        { "code": "SC-0005", "name_zh": "库存商品", "name_en": "Merchandise inventory", "maps_to": "1200", "kind": "asset" },
+        { "code": "SC-0006", "name_zh": "在途结算款", "name_en": "Settlements in transit", "maps_to": "1300", "kind": "asset" },
+        { "code": "SC-0007", "name_zh": "应付供应商款", "name_en": "Supplier payables", "maps_to": "2000", "kind": "liability" },
+        { "code": "SC-0008", "name_zh": "预收客户款", "name_en": "Customer advances", "maps_to": "2100", "kind": "liability" }
+      ]
+    }
+  }
+}
