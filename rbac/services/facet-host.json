@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：395 条写 + 414 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：402 条写 + 419 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -2432,6 +2432,48 @@
       "path": "/api/fleets/{id}/guidance/{patchId}/reject"
     },
     {
+      "name": "fleets-id-interaction-traces-get",
+      "title": "GET /api/fleets/{id}/interaction-traces",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/interaction-traces"
+    },
+    {
+      "name": "fleets-id-interaction-traces-post",
+      "title": "POST /api/fleets/{id}/interaction-traces",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/interaction-traces"
+    },
+    {
+      "name": "fleets-id-interaction-traces-trace-id",
+      "title": "GET /api/fleets/{id}/interaction-traces/{traceId}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/interaction-traces/{traceId}"
+    },
+    {
+      "name": "fleets-id-interaction-traces-export-get",
+      "title": "GET /api/fleets/{id}/interaction-traces/export",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/interaction-traces/export"
+    },
+    {
+      "name": "fleets-id-interaction-traces-exp-d35da7",
+      "title": "POST /api/fleets/{id}/interaction-traces/export",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/interaction-traces/export"
+    },
+    {
+      "name": "fleets-id-interaction-traces-exp-e3d2f3",
+      "title": "GET /api/fleets/{id}/interaction-traces/export-audit",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/interaction-traces/export-audit"
+    },
+    {
       "name": "fleets-id-iterations",
       "title": "GET /api/fleets/{id}/iterations",
       "kind": "read",
@@ -4182,6 +4224,13 @@
       "path": "/api/office/docs/{id}/replace"
     },
     {
+      "name": "office-docs-generate",
+      "title": "POST /api/office/docs/generate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/office/docs/generate"
+    },
+    {
       "name": "office-proposals",
       "title": "GET /api/office/proposals",
       "kind": "read",
@@ -4691,6 +4740,41 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/roles/audit"
+    },
+    {
+      "name": "securities-trading-archive",
+      "title": "GET /api/securities-trading/archive",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/securities-trading/archive"
+    },
+    {
+      "name": "securities-trading-market-data",
+      "title": "POST /api/securities-trading/market-data",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/securities-trading/market-data"
+    },
+    {
+      "name": "securities-trading-market-data-cleanup",
+      "title": "POST /api/securities-trading/market-data/cleanup",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/securities-trading/market-data/cleanup"
+    },
+    {
+      "name": "securities-trading-replay",
+      "title": "POST /api/securities-trading/replay",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/securities-trading/replay"
+    },
+    {
+      "name": "securities-trading-replay-coverage",
+      "title": "POST /api/securities-trading/replay/coverage",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/securities-trading/replay/coverage"
     },
     {
       "name": "session",
@@ -5861,6 +5945,10 @@
         "fleets-id-decisions",
         "fleets-id-export",
         "fleets-id-guidance",
+        "fleets-id-interaction-traces-get",
+        "fleets-id-interaction-traces-trace-id",
+        "fleets-id-interaction-traces-export-get",
+        "fleets-id-interaction-traces-exp-e3d2f3",
         "fleets-id-iterations",
         "fleets-id-members-member-id-role-0f4357",
         "fleets-id-members-member-id-role-01783f",
@@ -6028,6 +6116,7 @@
         "roles",
         "roles-assignments",
         "roles-audit",
+        "securities-trading-archive",
         "skill-evolution-candidates",
         "skill-evolution-candidates-id",
         "skills-catalog",
@@ -6456,6 +6545,12 @@
         "fleets-id-guidance",
         "fleets-id-guidance-patch-id-merge",
         "fleets-id-guidance-patch-id-reject",
+        "fleets-id-interaction-traces-get",
+        "fleets-id-interaction-traces-post",
+        "fleets-id-interaction-traces-trace-id",
+        "fleets-id-interaction-traces-export-get",
+        "fleets-id-interaction-traces-exp-d35da7",
+        "fleets-id-interaction-traces-exp-e3d2f3",
         "fleets-id-iterations",
         "fleets-id-iterations-it-id-retry",
         "fleets-id-iterations-propose",
@@ -6706,6 +6801,7 @@
         "office-docs-id-export",
         "office-docs-id-propose",
         "office-docs-id-replace",
+        "office-docs-generate",
         "office-proposals",
         "office-proposals-id",
         "office-proposals-id-decide",
@@ -6779,6 +6875,11 @@
         "roles-assignments",
         "roles-assignments-user-id",
         "roles-audit",
+        "securities-trading-archive",
+        "securities-trading-market-data",
+        "securities-trading-market-data-cleanup",
+        "securities-trading-replay",
+        "securities-trading-replay-coverage",
         "session",
         "session-id",
         "session-id-fork",
