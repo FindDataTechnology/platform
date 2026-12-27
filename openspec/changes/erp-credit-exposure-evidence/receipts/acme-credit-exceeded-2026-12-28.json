@@ -1,0 +1,95 @@
+{
+  "schema": "erp-credit-exceeded-receipt/v1",
+  "story": "us-erp-credit-exposure",
+  "scenario": "acc-erp-9",
+  "receipt_date": "2026-12-28",
+  "captured_at": "2026-12-28T07:50:50+08:00",
+  "provenance": {
+    "kind": "local-real-run",
+    "note": "本地真跑回执：调用 fd-erp-ledger-mcp 真实 credit.py 的 reserve_credit / credit_position（与 MCP 工具实现同一代码路径），连真实 PostgreSQL 临时测试库；不是生产线上调用回执，不伪造线上证据。",
+    "call_path": "fd_erp_ledger_mcp.credit.reserve_credit",
+    "ledger_repo": "fd-erp-ledger-mcp",
+    "ledger_commit": "34e8e40a82b5544a33cd0ad86e677995a94c6766",
+    "ledger_status": "?? uv.lock",
+    "database": "临时 PostgreSQL 库（采集后已 DROP）"
+  },
+  "setup": {
+    "tenant": "acme",
+    "customer_id": "acme-demo",
+    "currency": "CNY",
+    "limit": "100000",
+    "ar_balance": "0",
+    "reserved": "7.50",
+    "available": "99992.50",
+    "matches_example_exchange_as_of": "2026-11-30",
+    "initial_reservation": {
+      "stable_id": "DEMO-EXISTING-7.50",
+      "amount": "7.50",
+      "source_ref": "example_exchange-2026-11-30",
+      "expires_at": "2027-01-26T23:50:50.479452+00:00",
+      "reservation_id": 1,
+      "status": "reserved"
+    }
+  },
+  "request": {
+    "tool": "reserve_credit",
+    "customer_id": "acme-demo",
+    "stable_id": "DEMO-OVER-LIMIT-ORDER",
+    "amount": "99993.00",
+    "currency": "CNY",
+    "source_ref": "order:DEMO-OVER-LIMIT",
+    "expires_at": "2027-01-26T23:50:50.479452+00:00",
+    "exposure_formula": "AR + 占用 + 新单 = 0 + 7.50 + 99993.00 = 100000.50 > 100000"
+  },
+  "response": {
+    "ok": false,
+    "returned": null,
+    "error": {
+      "code": "CREDIT_EXCEEDED",
+      "message": "信用额度不足：可用 99992.500000 < 请求 99993.000000",
+      "hint": "信用额度不足；detail 含额度明细（上限/应收余额/已占用/本次请求/可用）。",
+      "retryable": false,
+      "detail": {
+        "customer_id": "acme-demo",
+        "limit": "100000.000000",
+        "ar_balance": "0.000000",
+        "reserved": "7.500000",
+        "requested": "99993.000000",
+        "available": "99992.500000"
+      }
+    }
+  },
+  "gap": {
+    "computed_from": "requested - available",
+    "gap": "0.50"
+  },
+  "invariants": {
+    "reservation_rows_before": 1,
+    "reservation_rows_after": 1,
+    "refused_reservation_row_written": false,
+    "reserved_before": "7.500000",
+    "reserved_after": "7.500000",
+    "available_before": "99992.500000",
+    "available_after": "99992.500000",
+    "journal_entries_before": 0,
+    "journal_entries_after": 0
+  },
+  "position_before": {
+    "customer_id": "acme-demo",
+    "limit": "100000.000000",
+    "ar_balance": "0.000000",
+    "reserved": "7.500000",
+    "available": "99992.500000",
+    "currency": "CNY",
+    "ar_account": "1300"
+  },
+  "position_after": {
+    "customer_id": "acme-demo",
+    "limit": "100000.000000",
+    "ar_balance": "0.000000",
+    "reserved": "7.500000",
+    "available": "99992.500000",
+    "currency": "CNY",
+    "ar_account": "1300"
+  }
+}
