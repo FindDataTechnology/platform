@@ -13,7 +13,7 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 25
+version: 26
 updated: 2026-12-27
 
 vision: >-
@@ -383,6 +383,9 @@ user_stories:
         given: 一个已定价 workload 配置了每日（或每月）预算 $L
         when: 本周期已用金额 + 本次单价将超过 $L
         then: 返回 429 WORKLOAD_BUDGET_EXCEEDED 与 Retry-After，不建立租约、不计量不结算；已接受调用仍按实际计量；跨 UTC 周期重置或清除预算后恢复可调
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
 
   - id: us-wx-tenant-budget-alerts
     title: 租户级花费预算与预算告警：跨 workload 管住总花费，越过阈值提前告警
@@ -1351,6 +1354,13 @@ user_stories:
         - wanxing-ai-native-cloud-infra
 
 history:
+  - version: 26
+    date: 2026-12-27
+    note: >-
+      补 us-wx-admission-budget 的 links.changes：挂回载体 change wanxing-ai-native-cloud-infra
+      （Runtime Plane v7 由该 change tasks 4.13–4.14 实现并生产实证：fd-wanxing aa6196d + a91feab，
+      403 CALLER_NOT_ALLOWED / 429 WORKLOAD_BUDGET_EXCEEDED 与 Retry-After、不建租约不计量）。
+      纯关系补登，故事正文、status=ready 与验收场景不变；补后实时缺口扫描不再把该故事判为无载体缺口。
   - version: 25
     date: 2026-12-27
     note: >-
