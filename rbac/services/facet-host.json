@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：388 条写 + 398 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：391 条写 + 404 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -2180,6 +2180,20 @@
       "path": "/api/fleets/{id}/assign"
     },
     {
+      "name": "fleets-id-build-snapshot",
+      "title": "GET /api/fleets/{id}/build-snapshot",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/build-snapshot"
+    },
+    {
+      "name": "fleets-id-build-snapshots",
+      "title": "GET /api/fleets/{id}/build-snapshots",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/build-snapshots"
+    },
+    {
       "name": "fleets-id-cadence",
       "title": "GET /api/fleets/{id}/cadence",
       "kind": "read",
@@ -3398,6 +3412,34 @@
       "path": "/api/health"
     },
     {
+      "name": "human-briefs-get",
+      "title": "GET /api/human-briefs",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/human-briefs"
+    },
+    {
+      "name": "human-briefs-post",
+      "title": "POST /api/human-briefs",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/human-briefs"
+    },
+    {
+      "name": "human-briefs-brief-id",
+      "title": "GET /api/human-briefs/{briefId}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/human-briefs/{briefId}"
+    },
+    {
+      "name": "human-briefs-brief-id-actions",
+      "title": "POST /api/human-briefs/{briefId}/actions",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/human-briefs/{briefId}/actions"
+    },
+    {
       "name": "inbox",
       "title": "GET /api/inbox",
       "kind": "read",
@@ -3529,6 +3571,27 @@
       "kind": "update",
       "method": "PUT",
       "path": "/api/layout/preferences"
+    },
+    {
+      "name": "legal-text-calibers",
+      "title": "GET /api/legal-text/calibers",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/legal-text/calibers"
+    },
+    {
+      "name": "legal-text-search-get",
+      "title": "GET /api/legal-text/search",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/legal-text/search"
+    },
+    {
+      "name": "legal-text-search-post",
+      "title": "POST /api/legal-text/search",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/legal-text/search"
     },
     {
       "name": "library-semantic-rung-get",
@@ -5685,6 +5748,8 @@
         "fleet-bridge-stream",
         "fleets-get",
         "fleets-id-get",
+        "fleets-id-build-snapshot",
+        "fleets-id-build-snapshots",
         "fleets-id-cadence",
         "fleets-id-capabilities",
         "fleets-id-cockpit",
@@ -5771,6 +5836,8 @@
         "harness-runtime-leases",
         "harness-runtime-turns",
         "health",
+        "human-briefs-get",
+        "human-briefs-brief-id",
         "inbox",
         "inbox-lanes",
         "infra-knowledge-health",
@@ -5784,6 +5851,8 @@
         "input-requests-id-wait",
         "layout-config-get",
         "layout-preferences-get",
+        "legal-text-calibers",
+        "legal-text-search-get",
         "library-semantic-rung-get",
         "lines-line-connection-get",
         "lines-line-mint-callback",
@@ -6243,6 +6312,8 @@
         "fleets-id-get",
         "fleets-id-patch",
         "fleets-id-assign",
+        "fleets-id-build-snapshot",
+        "fleets-id-build-snapshots",
         "fleets-id-cadence",
         "fleets-id-capabilities",
         "fleets-id-cockpit",
@@ -6417,6 +6488,10 @@
         "harness-runtime-leases",
         "harness-runtime-turns",
         "health",
+        "human-briefs-get",
+        "human-briefs-post",
+        "human-briefs-brief-id",
+        "human-briefs-brief-id-actions",
         "inbox",
         "inbox-lanes",
         "infra-knowledge-health",
@@ -6436,6 +6511,9 @@
         "layout-preferences-delete",
         "layout-preferences-get",
         "layout-preferences-put",
+        "legal-text-calibers",
+        "legal-text-search-get",
+        "legal-text-search-post",
         "library-semantic-rung-get",
         "library-semantic-rung-put",
         "lines-line-connection-delete",

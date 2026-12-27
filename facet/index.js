@@ -85,6 +85,7 @@ import { registerDashboardRoutes } from "./dashboard-routes.js";
 import { registerCapabilityRoutes } from "./capability-routes.js";
 import { registerGoalRoutes } from "./goal-routes.js";
 import { registerExecutionPlanRoutes } from "./execution-plan-routes.js";
+import { registerHumanBriefRoutes } from "./human-brief-routes.js";
 import { registerArtifactRoutes } from "./artifact-routes.js";
 import { registerWorkNarrativeRoutes } from "./narrative-routes.js";
 import { createCollabContextAccessStore } from "../lib/collab-context-access.js";
@@ -401,6 +402,7 @@ registerDashboardRoutes(app, { resolveUser });
 registerCapabilityRoutes(app, { resolveUser });
 registerGoalRoutes(app, { resolveUser });
 registerExecutionPlanRoutes(app, { resolveUser });
+registerHumanBriefRoutes(app, { resolveUser });
 registerArtifactRoutes(app, { resolveUser, env: process.env });
 registerWorkNarrativeRoutes(app, {
   resolveUser,

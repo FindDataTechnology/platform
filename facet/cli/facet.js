@@ -1248,6 +1248,54 @@ export const COMMANDS = [
     ],
   },
   {
+    name: "surface",
+    summary: "人的信息面（human-brief/1）：AI→人的统一投递信封、入口校验、处理回写与检索；场景无关的人机协作机制",
+    usage: "  facet surface <validate|submit|list|show|act|search|ask|budget> [options]",
+    usageLines: [
+      "  facet surface <validate|submit|list|show|act|search|ask|budget> [options]",
+      "                          # 投递/校验/查看/处理/检索 AI 给人安排的信息；输出单行 JSON",
+    ],
+    flags: [
+      { flag: "--file <path>", desc: "validate/submit: human-brief/1 JSON 文件" },
+      { flag: "--id <briefId>", desc: "show/act 的条目 id" },
+      { flag: "--action <name>", desc: "act: seen|read|decide|do|reply|snooze|dismiss|delegate|ask_back" },
+      { flag: "--option <id>", desc: "act decide: 所选选项 id" },
+      { flag: "--text <text>", desc: "act reply/ask_back: 回复文本" },
+      { flag: "--until <iso>", desc: "act snooze: 推迟到何时（ISO 时间）" },
+      { flag: "--reason <r>", desc: "act dismiss: irrelevant|too_deep|duplicate|later" },
+      { flag: "--to <who>", desc: "act delegate: 转给谁" },
+      { flag: "--note <text>", desc: "act do/dismiss: 备注" },
+      { flag: "--state <s>", desc: "list/search: 按状态过滤" },
+      { flag: "--kind <k>", desc: "list/search: 按 kind 过滤" },
+      { flag: "--owner <o>", desc: "list/search: 按收件人过滤" },
+      { flag: "--needs-human", desc: "list: 只看需要人动手的条目" },
+      { flag: "--open", desc: "list/search: 只看未关闭条目" },
+      { flag: "--q <kw>", desc: "list/search: 关键词" },
+      { flag: "--actor <who>", desc: "submit/act: 操作者标识（默认当前系统用户）" },
+    ],
+    subcommands: [
+      { name: "validate", summary: "校验一份 human-brief/1 信封（不合格列错误码）" },
+      { name: "submit", summary: "投递一条信息面条目（入口校验 + 去重 + 落库）" },
+      { name: "list", summary: "列出条目 + 计数 + 注意力预算 + 过滤" },
+      { name: "show", summary: "查看单条详情与处理历史" },
+      { name: "act", summary: "处理回写（seen/read/decide/do/reply/snooze/dismiss/delegate/ask_back）" },
+      { name: "search", summary: "关键词检索信息面条目" },
+      { name: "ask", summary: "问「我现在要处理什么」：按优先级/截止排序的待处理清单与预算" },
+      { name: "budget", summary: "查看打开条目的注意力预算读数" },
+    ],
+    exitCodes: { "0": "成功", "1": "执行失败（结构化错误 JSON 落 stderr）", "2": "未知子命令 / 参数缺失" },
+    examples: [
+      "facet surface validate --file brief.json",
+      "facet surface submit --file brief.json",
+      "facet surface list --open --needs-human",
+      "facet surface act --id brief-001 --action decide --option merge",
+      "facet surface ask",
+    ],
+    details: [
+      "纯核心在 lib/human-brief.js（human-brief/1 校验 + 状态机 + 检索），本地存储在 ~/.facet/human-briefs（FACET_HUMAN_BRIEFS_DIR），HTTP 面：GET/POST /api/human-briefs 与 POST /api/human-briefs/:briefId/actions。",
+    ],
+  },
+  {
     name: "sprint",
     summary: "Fast Sprint 快速迭代模式（facet-sprint/1）：从实时蓝图/OpenSpec 缺口拆工作包，每包独立 worktree + 持久 ACP 会话并发执行，串行集成",
     usage: "  facet sprint <plan|list|show|run|loop|status|recover|integrate> [options]",
@@ -9555,6 +9603,13 @@ if (isMain) {
       const { planMain } = await import("./plan-commands.mjs");
       const code = await planMain(rawArgs.slice(1));
       process.exit(code);
+    }
+    // `facet surface <validate|submit|list|show|act|search|ask|budget>` — 人的信息面
+    // （human-brief/1）：AI→人的统一投递信封、校验、处理回写与检索。早期拦截。
+    if (rawArgs[0] === "surface") {
+      const { surfaceMain } = await import("./surface-commands.mjs");
+      const code = await surfaceMain(rawArgs.slice(1));
+      await exitAfterFlush(code);
     }
     // `facet sprint <plan|list|show|run|loop|status|recover|integrate>` — Fast Sprint
     // （facet-sprint/1）：实时缺口 → 独立工作包 → 每包一个 worktree + ACP 会话。
