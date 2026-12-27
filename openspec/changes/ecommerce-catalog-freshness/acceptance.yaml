@@ -1,0 +1,12 @@
+# 故事场景证据声明：us-ec-catalog-freshness 两场景（真实运行兄弟仓 fd-erp-vertical-api 店面实现）。
+scenarios:
+  - story: us-ec-catalog-freshness
+    scenario: acc-ec-14
+    kind: command-succeeds
+    target: node scripts/test-ecommerce-stories.mjs --story us-ec-catalog-freshness --scenario acc-ec-14
+    expect: "pass"
+  - story: us-ec-catalog-freshness
+    scenario: acc-ec-15
+    kind: command-succeeds
+    target: node scripts/test-ecommerce-stories.mjs --story us-ec-catalog-freshness --scenario acc-ec-15
+    expect: "pass"
