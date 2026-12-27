@@ -1150,6 +1150,18 @@ CREATE INDEX IF NOT EXISTS idx_fleet_audit_trail_fleet
   ON fleets.fleet_audit_trail(fleet_id, seq);
 CREATE INDEX IF NOT EXISTS idx_fleet_audit_trail_member
   ON fleets.fleet_audit_trail(fleet_id, entity_id, seq);
+-- Workspace 成员角色（yizuo us-yz-member-roles）：owner 分配的 viewer/operator。
+CREATE TABLE IF NOT EXISTS fleets.fleet_member_roles (
+  id TEXT PRIMARY KEY,
+  fleet_id TEXT NOT NULL,
+  email TEXT NOT NULL,
+  role TEXT NOT NULL,
+  assigned_by TEXT,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_fleet_member_roles_email
+  ON fleets.fleet_member_roles(fleet_id, email);
 
 CREATE TABLE IF NOT EXISTS fleets.fleet_interaction_trace_exports (
   id TEXT PRIMARY KEY,
