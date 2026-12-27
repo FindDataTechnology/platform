@@ -32,6 +32,7 @@ import { validateOrchestration } from "./fleet-orchestration.js";
 // reachable, so this call is degrade-open by construction and its outcome is
 // reported rather than thrown.
 import { landPackMemoryPolicy } from "./pack-memory-policy-landing.js";
+import { captureTeamBuildSnapshot } from "./team-build-snapshot.js";
 
 // Template target kind → the live member (targetKind, targetId) pair. One
 // mapping shared by resolution and the upgrade's legacy target fallback.
@@ -352,6 +353,24 @@ export async function provisionFleetFromTemplate({
     reason: String(err?.message ?? err),
   }));
 
+  // Build snapshot (team-builder us-tb-build-snapshot-prefetch): 建队实化完成
+  // 即落一份结构化快照（成员/能力域/记忆·通知·知库·RBAC·bench 声明/引用版本/
+  // 时间），后续迭代按团队 id 回查「当初怎么建的」。只读本机库与 manifest。
+  let buildSnapshot = null;
+  try {
+    buildSnapshot = captureTeamBuildSnapshot({
+      db: deps.db,
+      fleetId: fleet.id,
+      trigger: "provision",
+      manifest,
+      packId,
+      packVersion: version ?? null,
+      now,
+    });
+  } catch (err) {
+    console.warn(`[fleet-provisioner] build snapshot failed: ${err?.message || err}`);
+  }
+
   return {
     ok: true,
     fleet: landedFleet,
@@ -364,6 +383,8 @@ export async function provisionFleetFromTemplate({
     // dependency. Absent key would leave callers unable to tell "no declaration"
     // from "we did not try".
     memoryPolicy,
+    buildSnapshot: buildSnapshot?.snapshot ?? null,
+    buildSnapshotValidation: buildSnapshot?.validation ?? null,
   };
 }
 
@@ -511,6 +532,22 @@ export async function upgradeFleetFromTemplate({
   });
   await deps.reconcile(existingFleet.id);
 
+  // 改队（模板升级）同样落一份新 revision 的构建快照。
+  let buildSnapshot = null;
+  try {
+    buildSnapshot = captureTeamBuildSnapshot({
+      db: deps.db,
+      fleetId: existingFleet.id,
+      trigger: "upgrade",
+      manifest,
+      packId: existingFleet.sourceTemplate?.packId ?? null,
+      packVersion: version ?? null,
+      now,
+    });
+  } catch (err) {
+    console.warn(`[fleet-provisioner] build snapshot failed: ${err?.message || err}`);
+  }
+
   return {
     ok: true,
     fleet: typeof deps.db.getFleet === "function" ? (deps.db.getFleet(existingFleet.id) ?? existingFleet) : existingFleet,
@@ -521,5 +558,7 @@ export async function upgradeFleetFromTemplate({
     missing,
     conflicts,
     degraded: [...harnessDegrades.values()],
+    buildSnapshot: buildSnapshot?.snapshot ?? null,
+    buildSnapshotValidation: buildSnapshot?.validation ?? null,
   };
 }

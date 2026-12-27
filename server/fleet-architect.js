@@ -27,6 +27,18 @@ import { validateOrchestration } from "./fleet-orchestration.js";
 import { assertPromptPlaceholders } from "./prompt-placeholders.js";
 import * as cron from "../cron.js";
 import { publicError, redactDetail } from "../lib/error-redaction.js";
+import { captureTeamBuildSnapshot } from "./team-build-snapshot.js";
+
+// 建队/改队落构建快照（team-builder us-tb-build-snapshot-prefetch）；快照失败
+// 不阻断 apply，但记日志。
+function recordArchitectBuildSnapshot(db, fleetId, trigger) {
+  try {
+    return captureTeamBuildSnapshot({ db, fleetId, trigger });
+  } catch (err) {
+    console.warn(`[fleet-architect] build snapshot failed: ${err?.message || err}`);
+    return null;
+  }
+}
 
 // ── tuning knobs (read per call, pack-policy convention) ────────────────────
 
@@ -499,6 +511,7 @@ export async function applyFleetDraft(db, draft, { ownerEmail, resolver = resolv
           { actor: ownerEmail ?? null, via: "fleet-architect:applyFleetDraft:create" });
       }
       const reconcile = await reconcileFleet({ fleetId, db, cronApi, resolveTarget: resolver, rosterPresetId: roster });
+      recordArchitectBuildSnapshot(db, fleetId, "create");
       return { ok: true, mode: "create", fleet: db.getFleet(fleetId), members: db.listMembers(fleetId), reconcile, started: false };
     }
 
@@ -565,6 +578,7 @@ export async function applyFleetDraft(db, draft, { ownerEmail, resolver = resolv
         { actor: ownerEmail ?? null, via: "fleet-architect:applyFleetDraft:edit" });
     }
     const reconcile = await reconcileFleet({ fleetId, db, cronApi, resolveTarget: resolver, rosterPresetId: roster });
+    recordArchitectBuildSnapshot(db, fleetId, "change");
     return { ok: true, mode: "edit", fleet: db.getFleet(fleetId), members: db.listMembers(fleetId), reconcile, applied };
   } catch (e) {
     return { ok: false, stage: "apply", errors: [{ error: redactDetail(e?.message || String(e)) }] };
