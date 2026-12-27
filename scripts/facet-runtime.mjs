@@ -42,6 +42,7 @@ export const DEFAULT_CONFIG = {
     "cloud.finddata.facet-capability-tick",
     "cloud.finddata.facet-work-steward",
     "cloud.finddata.facet-goal-continue",
+    "cloud.finddata.facet-metrics",
   ],
   healthChecks: [
     { name: "facet-api-health", url: "http://127.0.0.1:3155/api/health", expectBuildSha: true },

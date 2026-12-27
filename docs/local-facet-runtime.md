@@ -49,7 +49,8 @@ node scripts/facet-runtime.mjs init \
     "cloud.finddata.facet-broker",
     "cloud.finddata.facet-capability-tick",
     "cloud.finddata.facet-work-steward",
-    "cloud.finddata.facet-goal-continue"
+    "cloud.finddata.facet-goal-continue",
+    "cloud.finddata.facet-metrics"
   ],
   "healthChecks": [
     { "name": "facet-api-health", "url": "http://127.0.0.1:3155/api/health", "expectBuildSha": true }
@@ -61,7 +62,7 @@ node scripts/facet-runtime.mjs init \
 
 ## launchd 约定
 
-canonical 服务（broker / tick / steward / goal-continue）的 `ProgramArguments` 统一形如：
+canonical 服务（broker / tick / steward / goal-continue / metrics）的 `ProgramArguments` 统一形如：
 
 ```text
 /opt/homebrew/bin/node
