@@ -152,8 +152,32 @@ const CHECKS = {
         if (resolveRes.body.quote !== citation.quote) fail(`${hit.stable_id} 引用解析接口原文不符`);
         checkedCitations += 1;
       }
+
+      const expanded = call("post", "/api/legal-text/citations/expand", { body: { hit } });
+      if (expanded.statusCode !== 200 || !expanded.body?.ok) fail(`${hit.stable_id} 展开引用失败：HTTP ${expanded.statusCode}`);
+      if (expanded.body.reachable !== true) fail(`${hit.stable_id} 展开结论引用不可达：${expanded.body.label}`);
+      if (!String(expanded.body.label ?? "").includes("出处可达")) fail(`${hit.stable_id} 展开结果未标「出处可达」`);
+      if (expanded.body.citations?.length !== hit.citations.length) fail(`${hit.stable_id} 展开后引用条数不一致`);
+      if (expanded.body.conclusion?.citations?.length !== hit.citations.length) fail(`${hit.stable_id} 展开结论未携带引用`);
+      for (const expandedCitation of expanded.body.citations) {
+        if (expandedCitation.reachable !== true) fail(`${hit.stable_id} 展开后引用不可达：${expandedCitation.reason}`);
+        if (!String(expandedCitation.label ?? "").includes("出处可达")) fail(`${hit.stable_id} 展开后引用未标「出处可达」`);
+        const real = realParagraphs.find((p) => p.number === expandedCitation.paragraph);
+        if (!real || expandedCitation.quote !== real.text) fail(`${hit.stable_id} 展开后引用未回到真实文档段落`);
+      }
     }
-    return `检索 ${r.body.hits.length} 条结论，展开 ${checkedCitations} 条引用均回链到真实文档段落且可达`;
+
+    const firstHit = r.body.hits[0];
+    const fabricated = resolveCitation(corpus, {
+      stable_id: firstHit.stable_id,
+      paragraph: 9999,
+      quote: firstHit.citations[0].quote,
+    });
+    if (fabricated.reachable !== false || !String(fabricated.label ?? "").includes("出处不可达")) {
+      fail("越界段落的伪造引用未被判为「出处不可达」");
+    }
+
+    return `检索 ${r.body.hits.length} 条结论，展开 ${checkedCitations} 条引用均回链到真实文档段落且可达，伪造越界段落判不可达`;
   },
   "us-lt-cited-conclusion.A2": () => {
     const brokenCorpus = {
