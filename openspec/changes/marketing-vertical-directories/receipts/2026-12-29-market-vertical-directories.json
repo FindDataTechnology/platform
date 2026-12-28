@@ -1,0 +1,827 @@
+{
+  "schema": "market.vertical-directories-receipt/v1",
+  "captured_at": "2026-12-28T20:47:37.046Z",
+  "tool_names": [
+    "data_stats",
+    "flower_price_series",
+    "flower_universe",
+    "get_entity",
+    "hotel_series",
+    "hotel_universe",
+    "list_concepts",
+    "list_entities",
+    "read",
+    "read_series",
+    "resolve_entity",
+    "restaurant_series",
+    "restaurant_universe",
+    "semantic_search_entities"
+  ],
+  "tools": {
+    "restaurant_universe": {
+      "name": "restaurant_universe",
+      "description": "List the registered restaurant universe with per-lane availability.\n\nRead-only. Returns the 35 monitored listed restaurant companies with\nregion / segment / ticker / lanes and, for every lane, whether the\nstore holds data or the lane is currently unavailable and why. An\nunavailable lane carries the explicit reason (EDINET key missing, TWSE\nsnapshot-only 月营收 without a profit/event face, headline numbers only in\nHKEX PDFs, SEC periods below the observation gate) — never a zero-valued\nsubstitute.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional filter — HK, US, CN, TW or JP."
+          },
+          "segment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional filter — limited-service, full-service,\nprepared-food or cafe-teahouse."
+          }
+        },
+        "type": "object"
+      }
+    },
+    "flower_universe": {
+      "name": "flower_universe",
+      "description": "List the registered flower universe with per-lane availability.\n\nRead-only. Returns three groups registered under one universe tag: the\n7 monitored listed companies (``pure-flower`` / ``adjacency`` tiers), the\n23 Kunming Dounan commodity items, and the 8 countries that appear in\nthe AIPH planted-area chapter. Every lane carries either a real row\ncount or an explicit unavailable reason — never a zero-valued\nsubstitute for \"not obtained\".",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "tier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional company-tier filter — ``pure-flower`` or ``adjacency``."
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional company-region filter — US, CN, JP."
+          }
+        },
+        "type": "object"
+      }
+    },
+    "hotel_universe": {
+      "name": "hotel_universe",
+      "description": "List the 33-company hotel universe with per-company lane coverage.\n\nRead-only. Each company carries its region, segment, ticker and the\nlanes that actually feed it; a company whose market has no lane (EU) or\nwhose carrier is limited (TW snapshot-only, JP no lane) carries an\nexplicit ``unavailable`` entry with the reason — never an empty list.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional filter (CN / HK / US / TW / JP / EU)."
+          },
+          "segment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional filter (luxury-upscale / midscale / economy-budget /\nserviced-apartment / OTA-platform)."
+          }
+        },
+        "type": "object"
+      }
+    },
+    "restaurant_series": {
+      "name": "restaurant_series",
+      "description": "Read one macro / cost-chain series by concept code (read-only).\n\nCovers the curated restaurant series (NBS catering revenue, Census\nfood services, FAO food price index, hog/pork prices, DCE meal and\ncorn, IMF palm oil / sugar, USDA beef and cattle inventory, RPI,\nEurostat catering HICP) plus the US CPI comparison pair\n``price.cpi.us.food_away_from_home`` / ``price.cpi.us.food_at_home``.\nEvery point carries ``source_used`` and ``as_of``. An unknown or\nempty series returns an explicit ``unavailable`` block; it is never an\nempty list pretending to be a coverage gap.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Concept code, e.g. ``retail.cn.catering.monthly`` or\n``price.cpi.us.food_away_from_home``."
+          },
+          "source_used": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional source pin (e.g. ``fred-cpi``) — useful when\ntwo sources coexist for one series."
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional entity id when the series is registered for\nmore than one entity (defaults to the stored rows' entity)."
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      }
+    },
+    "flower_price_series": {
+      "name": "flower_price_series",
+      "description": "Read one Dounan commodity item's daily market prices (read-only).\n\nCalibers are three separate published values (``avg`` / ``high`` /\n``low``); the average is *not* derived from high/low. The unit comes\nfrom the item entity (元/枝 or 元/把) because one concept covers both —\naveraging across items is therefore forbidden, and this tool never does\nit.\n\nMissing days are missing: the payload reports ``missing_dates`` inside\nthe item's observed span and never interpolates or zero-fills.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "entity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Commodity entity id (preferred when known)."
+          },
+          "item": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Item name — a slug (``dounan-red-rose-single``), the raw\nupstream name (``红玫瑰（单头）``) or the Chinese display name."
+          },
+          "calibers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional subset of ``avg`` / ``high`` / ``low``\n(default: all three)."
+          },
+          "limit": {
+            "default": 400,
+            "type": "integer",
+            "description": "Max rows per caliber (default 400, cap 5000)."
+          }
+        },
+        "type": "object"
+      }
+    },
+    "hotel_series": {
+      "name": "hotel_series",
+      "description": "Read one hotel series by concept code (read-only).\n\nCovers the star-rated quarterly survey (``hotel.cn.star_rated.*``),\ndomestic tourism demand (``hotel.cn.tourism.*``) and EU accommodation\n(``hotel.eu.*``). Every point carries ``source_used``; the payload\ncarries ``as_of``, the caliber caveats and the period count. A concept\nwith no rows returns an explicit ``unavailable`` block, never an empty\nlist pretending to be a coverage gap.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Concept code, e.g. ``hotel.cn.star_rated.occupancy.all.quarterly``."
+          },
+          "source_used": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional source pin (``mct-star-hotel`` /\n``mct-tourism-demand`` / ``eurostat-api``)."
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional entity id (star-rated series exist per province,\ncity and the country row simultaneously — pass it to disambiguate;\nwithout it the country row is not silently assumed)."
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "limit": {
+            "default": 60,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      }
+    },
+    "list_entities": {
+      "name": "list_entities",
+      "description": "List entities of one type (read-only, payload-capped by default).",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "entity_type": {
+            "type": "string",
+            "description": "country / city / company / stock / etf / bond / index / future / crypto"
+          },
+          "limit": {
+            "default": 50,
+            "type": "integer",
+            "description": "rows to return; defaults to a small page, raise it only when you\nreally need many rows at once"
+          },
+          "offset": {
+            "default": 0,
+            "type": "integer",
+            "description": "rows to skip — combine with `limit` to page through the whole type"
+          },
+          "include_metadata": {
+            "default": false,
+            "type": "boolean",
+            "description": "include each row's metadata JSON. Omitted by default:\nit is the bulk of the payload and is rarely needed to pick an entity."
+          }
+        },
+        "required": [
+          "entity_type"
+        ],
+        "type": "object"
+      }
+    },
+    "read": {
+      "name": "read",
+      "description": "Read a concept for an entity over dates (read-through cache + ranked dispatch).\n\nLocal concepts: concept_id is the numeric id; entity_type/entity_id/dates\nare required; ``source`` pins the read (and any dispatch) to one source;\n``all_sources`` returns every held row per date, best-ranked first, without\ndispatching — for cross-source comparison.\n\nRegistry-only indicators (catalog rows with id=None): pass the\nsemantic_code (or native_code) as ``concept_id`` — the read is routed\ntransparently through the indicator's source-database read channel and\nreturns the same row shape; ``entity`` carries the region/country/city\nname when the channel needs one (world_bank requires it). Provenance\ntravels in ``source_used``.\n\n``scope`` (optional): restrict this call to a named retrieval scope — an\nindicator outside the scope returns an explicit out-of-scope response;\nthe reserved name ``unscoped`` forces the full corpus.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "concept_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "entity_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "dates": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "all_sources": {
+            "default": false,
+            "type": "boolean"
+          },
+          "entity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "concept_id"
+        ],
+        "type": "object"
+      }
+    },
+    "read_series": {
+      "name": "read_series",
+      "description": "Read a series for one concept x entity over [start, end].\n\nLocal concepts (numeric ``concept_id``): serves the stored cache only,\nhighest-ranked source per point, ordered by date. It NEVER dispatches\nupstream — an empty window is a coverage fact reported as such, not a\nfailure. Use ``read`` for a point read (cache + live dispatch) or\n``fetch`` to force a refresh of one point.\n\nRegistry-only indicators (semantic_code / native_code as ``concept_id``):\nthe window is routed transparently through the indicator's source\ndatabase read channel (same response shape; ``entity`` carries the\nregion/country/city when the channel needs one). Provenance travels in\neach point's ``source_used``.\n\n``scope`` (optional): restrict this call to a named retrieval scope —\nout-of-scope indicators return an explicit out-of-scope response; the\nreserved name ``unscoped`` forces the full corpus.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "concept_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "concept (local numeric id, or registry semantic_code)"
+          },
+          "entity_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "entity type (country, stock, fund, ...) — local reads"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "entity id — local reads"
+          },
+          "start": {
+            "default": "",
+            "type": "string",
+            "description": "window start, inclusive ('YYYY-MM-DD'; a bare 'YYYY' works)"
+          },
+          "end": {
+            "default": "",
+            "type": "string",
+            "description": "window end, inclusive"
+          },
+          "entity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "region / country / city name for registry-only reads"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "optional named retrieval scope"
+          },
+          "fill_gaps": {
+            "default": false,
+            "type": "boolean",
+            "description": "fetch the missing intervals of this window (price concepts\nonly, additive — never overwrites a stored value)"
+          },
+          "as_of_vintage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "read the series **as known at** this instant (ISO date or\ndatetime). Replays ``observation_revisions`` only — never fetches and\nnever fills gaps. Points whose history cannot be reconstructed\n(batch-rewritten spans, spans predating revision tracking, points not\nyet written at that instant) are omitted from ``points`` and reported\nin ``vintage`` / ``vintage_details`` instead of being served as\ntoday's value."
+          }
+        },
+        "required": [
+          "concept_id"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "universes": {
+    "restaurant": {
+      "tool": "restaurant_universe",
+      "args": {},
+      "ok": true,
+      "result": {
+        "count": 0,
+        "filters": {
+          "region": null,
+          "segment": null
+        },
+        "regions": {},
+        "segments": {},
+        "entities": [],
+        "as_of": "2026-12-28",
+        "notes": [
+          "宇宙口径真源：fd-industry-data/docs/restaurant-universe.yaml（35 家）",
+          "status=data 表示该车道有真实行；partial 表示有行但存在已声明缺口；no_data 表示车道已登记但零行（原因在 detail）；unavailable 表示上游阻塞（原因在 reason）",
+          "港股头条数字边界：仅在公告 PDF 原文，未结构化",
+          "日股：该数据当前不可得：EDINET key 未到位",
+          "台股：台股仅月营收快照（当期、无历史），利润表与披露事件不可得"
+        ]
+      }
+    },
+    "flower": {
+      "tool": "flower_universe",
+      "args": {},
+      "ok": true,
+      "result": {
+        "counts": {
+          "companies": 0,
+          "commodities": 0,
+          "countries": 0
+        },
+        "companies": [],
+        "commodities": [],
+        "countries": [],
+        "regions": {},
+        "unavailable": [
+          {
+            "status": "unavailable",
+            "reason": "该数据当前不可得：KIFA（云南国际花卉拍卖交易中心）全站 HTTP 468，雷池 WAF JS 挑战未过，价格指数/品种报价/行情分析三端点均不可直取",
+            "detail": "KIFA 全站从未取到，属 never_held 而非断流"
+          },
+          {
+            "status": "unavailable",
+            "reason": "该数据当前不可得：花卉三档 HS6（060311/060319/060120）尚未进商品贸易单元调度参数，库内零条。解锁动作：为 each 码配一次带 cmd_code 的 invocation"
+          },
+          {
+            "status": "unavailable",
+            "reason": "该市场无上市花卉标的：港股检索 flower 全年命中 0，欧洲多为合作社/私有企业"
+          }
+        ],
+        "as_of": "2026-12-28",
+        "notes": [
+          "宇宙口径真源：fd-industry-data/docs/flower-universe.yaml（7 家上市 + 23 个斗南品名 + 8 个 AIPH 国别）",
+          "纯花卉/邻接分层看主营构成证据，不看公司名称（FLO 是烘焙、AFCG 是大麻贷款 REIT、GSIW 是港资资管，均已排除）",
+          "A股无纯花卉主业标的：唯一带苗木/花卉分部的是 002200（苗木 0.15% + 租摆 0.08% = 0.23%），只进邻接层",
+          "斗南价格：斗南上游仅保留约 2 个月滚动窗，历史自接入日起累积；缺日不补、缺价留空，不得以邻期插值或补 0 冒充",
+          "AIPH 面积：AIPH 每个数据行自带参考年（实测 2005–2024 混装），这是截面不是时序：不跨年份求增速，也不把不同品类的参考年当成同一年；AIPH 只做面积不做贸易：贸易章为 Eurostat 二次发布，与既有贸易车道重复计数"
+        ]
+      }
+    },
+    "hotel": {
+      "tool": "hotel_universe",
+      "args": {},
+      "ok": true,
+      "result": {
+        "source_used": "hotel-universe",
+        "count": 0,
+        "companies": [],
+        "as_of": "2026-12-28",
+        "notes": [
+          "宇宙注册表口径：33 家（A股 6 / 港股 5 / 美股 10 / 台股 4 / 日股 2 / 欧股 2 + 平台侧 4）",
+          "XBRL 分部与地区维度不可得：companyfacts 只返回无维度事实"
+        ],
+        "unavailable": [
+          {
+            "status": "unavailable",
+            "reason": "宇宙为空",
+            "detail": "region=None segment=None 命中 0 家"
+          }
+        ]
+      }
+    }
+  },
+  "series_probes": [
+    {
+      "label": "restaurant_nbs_catering",
+      "tool": "restaurant_series",
+      "args": {
+        "code": "retail.cn.catering.monthly"
+      },
+      "ok": true,
+      "result": {
+        "code": "retail.cn.catering.monthly",
+        "count": 0,
+        "points": [],
+        "unavailable": [
+          {
+            "status": "unavailable",
+            "reason": "该序列未注册或不可得",
+            "detail": "概念 'retail.cn.catering.monthly' 不存在；本工具只读已注册概念"
+          }
+        ],
+        "as_of": "2026-12-28"
+      }
+    },
+    {
+      "label": "restaurant_cpi_food_away_from_home",
+      "tool": "restaurant_series",
+      "args": {
+        "code": "price.cpi.us.food_away_from_home"
+      },
+      "ok": true,
+      "result": {
+        "code": "price.cpi.us.food_away_from_home",
+        "count": 0,
+        "points": [],
+        "unavailable": [
+          {
+            "status": "unavailable",
+            "reason": "该序列未注册或不可得",
+            "detail": "概念 'price.cpi.us.food_away_from_home' 不存在；本工具只读已注册概念"
+          }
+        ],
+        "as_of": "2026-12-28"
+      }
+    },
+    {
+      "label": "restaurant_unknown",
+      "tool": "restaurant_series",
+      "args": {
+        "code": "vertical.does.not.exist"
+      },
+      "expect": "unavailable",
+      "ok": true,
+      "result": {
+        "code": "vertical.does.not.exist",
+        "count": 0,
+        "points": [],
+        "unavailable": [
+          {
+            "status": "unavailable",
+            "reason": "该序列未注册或不可得",
+            "detail": "概念 'vertical.does.not.exist' 不存在；本工具只读已注册概念"
+          }
+        ],
+        "as_of": "2026-12-28"
+      }
+    },
+    {
+      "label": "hotel_star_rated_occupancy",
+      "tool": "hotel_series",
+      "args": {
+        "code": "hotel.cn.star_rated.occupancy.all.quarterly",
+        "limit": 5
+      },
+      "ok": true,
+      "result": {
+        "code": "hotel.cn.star_rated.occupancy.all.quarterly",
+        "unavailable": [
+          {
+            "status": "unavailable",
+            "reason": "该概念不存在",
+            "detail": "concepts.code='hotel.cn.star_rated.occupancy.all.quarterly' 未在册"
+          }
+        ]
+      }
+    },
+    {
+      "label": "hotel_unknown",
+      "tool": "hotel_series",
+      "args": {
+        "code": "vertical.does.not.exist"
+      },
+      "expect": "unavailable",
+      "ok": true,
+      "result": {
+        "code": "vertical.does.not.exist",
+        "unavailable": [
+          {
+            "status": "unavailable",
+            "reason": "该概念不存在",
+            "detail": "concepts.code='vertical.does.not.exist' 未在册"
+          }
+        ]
+      }
+    },
+    {
+      "label": "flower_dounan_red_rose",
+      "tool": "flower_price_series",
+      "args": {
+        "item": "dounan-red-rose-single",
+        "limit": 5
+      },
+      "ok": true,
+      "result": {
+        "error": "unknown_item",
+        "detail": "未在花卉宇宙的斗南品名中找到 'dounan-red-rose-single'",
+        "hint": "先调 flower_universe 取商品清单（23 个品名）"
+      }
+    },
+    {
+      "label": "flower_unknown",
+      "tool": "flower_price_series",
+      "args": {
+        "item": "vertical-does-not-exist"
+      },
+      "expect": "unavailable",
+      "ok": true,
+      "result": {
+        "error": "unknown_item",
+        "detail": "未在花卉宇宙的斗南品名中找到 'vertical-does-not-exist'",
+        "hint": "先调 flower_universe 取商品清单（23 个品名）"
+      }
+    }
+  ],
+  "list_entities": {
+    "tool": "list_entities",
+    "args": {
+      "entity_type": "stock",
+      "limit": 100
+    },
+    "ok": true,
+    "result": {
+      "entity_type": "stock",
+      "count": 10,
+      "total_count": 10,
+      "offset": 0,
+      "rows": [
+        {
+          "id": 7,
+          "entity_type": "stock",
+          "code": "600000",
+          "name_en": null,
+          "name_zh": "600000",
+          "anchors": []
+        },
+        {
+          "id": 8,
+          "entity_type": "stock",
+          "code": "600036",
+          "name_en": null,
+          "name_zh": "600036",
+          "anchors": []
+        },
+        {
+          "id": 9,
+          "entity_type": "stock",
+          "code": "600585",
+          "name_en": null,
+          "name_zh": "600585",
+          "anchors": []
+        },
+        {
+          "id": 10,
+          "entity_type": "stock",
+          "code": "600900",
+          "name_en": null,
+          "name_zh": "600900",
+          "anchors": []
+        },
+        {
+          "id": 11,
+          "entity_type": "stock",
+          "code": "601318",
+          "name_en": null,
+          "name_zh": "601318",
+          "anchors": []
+        },
+        {
+          "id": 15,
+          "entity_type": "stock",
+          "code": "AAPL",
+          "name_en": null,
+          "name_zh": "AAPL",
+          "anchors": []
+        },
+        {
+          "id": 18,
+          "entity_type": "stock",
+          "code": "AMZN",
+          "name_en": null,
+          "name_zh": "AMZN",
+          "anchors": []
+        },
+        {
+          "id": 19,
+          "entity_type": "stock",
+          "code": "GOOGL",
+          "name_en": null,
+          "name_zh": "GOOGL",
+          "anchors": []
+        },
+        {
+          "id": 16,
+          "entity_type": "stock",
+          "code": "MSFT",
+          "name_en": null,
+          "name_zh": "MSFT",
+          "anchors": []
+        },
+        {
+          "id": 17,
+          "entity_type": "stock",
+          "code": "NVDA",
+          "name_en": null,
+          "name_zh": "NVDA",
+          "anchors": []
+        }
+      ]
+    }
+  }
+}
