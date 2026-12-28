@@ -11,6 +11,7 @@ import { expandDossierTimeline } from "../lib/entity-dossier-timeline.js";
 import { askWhatWouldOverturn, readEntityDossier } from "../lib/entity-dossier.js";
 import { askPolicyScope, readPolicyScope } from "../lib/policy-scope-citation.js";
 import { diffSourceStream } from "../lib/gov-stream-diff.js";
+import { readSourceWatermark } from "../lib/gov-watermark-api.js";
 import { readRegimeTimeseries, readSharedToolFaceSession } from "../lib/regime-timeseries.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -79,6 +80,13 @@ const STREAM_DIFF_DOC = () => {
   const p = process.env.GOV_STORIES_STREAM_DIFF_FILE;
   try { return p ? JSON.parse(readFileSync(p, "utf8")) : load("test/fixtures/gov/stream-diff.json"); }
   catch { fail(`信息流差分样例读不出（${p ?? "test/fixtures/gov/stream-diff.json"}）`); }
+};
+// 水位机读样例（stream_health 快照契约形状，合成样例非 fd-info 实时回执）；
+// GOV_STORIES_WATERMARK_FILE 可指向变异副本证判据会红，真实回执缺失时蓝图仍保持 draft。
+const WATERMARK_DOC = () => {
+  const p = process.env.GOV_STORIES_WATERMARK_FILE;
+  try { return p ? JSON.parse(readFileSync(p, "utf8")) : load("test/fixtures/gov/watermark-api.json"); }
+  catch { fail(`水位机读样例读不出（${p ?? "test/fixtures/gov/watermark-api.json"}）`); }
 };
 // sample.body 是 1000 字截断的 JSON：只解析闭合的整行对象，截断的末行不计入。
 const rows = () => {
@@ -872,6 +880,153 @@ const CHECKS = {
       `${fromWm.watermark_published}/${fromWm.watermark_item_id}；` +
       `${out.counts.scanned} 条陈旧/区间外/他源条目全部排除不计入（stale ${out.counts.excluded_stale}），不凑数；` +
       "水位变而列表空负例 fail-closed（合成契约样例，非 fd-info 实时回执）";
+  },
+// ── us-gov-watermark-api：水位可机读——按来源取当前水位与更新时间 ──
+  "us-gov-watermark-api.acc-gov-wm-1": () => {
+    // 判词（契约形状，合成样例，非 fd-info 实时回执）：某来源有连续水位记录 →
+    // 按来源机读请求水位 → 返回当前水位值、对应条目 id 与更新时间，全部机读；
+    // 残缺/非法时间/零水位/来源不匹配一律 fail-closed，不拿部分对象冒充。
+    const doc = WATERMARK_DOC();
+    if (doc?._fixture?.kind !== "synthetic-contract-shape" || doc?._fixture?.not_a_receipt !== true) {
+      fail("水位机读样例必须显式标注合成契约形状（非实时回执）");
+    }
+    const catalog = load("market-catalog.json");
+    const fdInfo = (catalog?.mcpServers ?? []).find((s) => s?.name === "fd-info");
+    if (!fdInfo) fail("market-catalog 缺 fd-info 条目");
+    if (!String(fdInfo.description ?? "").includes("stream_health")) fail("fd-info 合同描述缺 stream_health");
+    const annotations = load("market-annotations.json");
+    const streamHealthAnn = annotations?.entries?.["fd-info"]?.annotation?.tools?.stream_health;
+    if (!streamHealthAnn) fail("market-annotations 缺 fd-info.stream_health 工具注解");
+    const brief = String(streamHealthAnn?.canonical?.brief ?? "");
+    if (!/watermark/i.test(brief) || !/last success/i.test(brief)) {
+      fail("fd-info stream_health 注解未写明 watermark 与最近成功时间");
+    }
+
+    const source = doc.expected_source;
+    const snapshot = doc.stream_health;
+    if (!source || !Array.isArray(snapshot?.sources)) fail("样例缺 expected_source 或 stream_health.sources");
+    const out = readSourceWatermark({ source, stream_health: snapshot });
+    if (!out.ok) fail(`水位机读请求未过：${JSON.stringify(out.gaps)}`);
+    if (out.state !== "watermark" || out.has_watermark !== true) {
+      fail(`有水位来源应返回 state=watermark/has_watermark=true：state=${out.state}`);
+    }
+    const expectedRow = snapshot.sources.find((row) => row?.source === source);
+    if (!expectedRow) fail(`样例快照缺来源 ${source}`);
+    for (const [field, expected] of [
+      ["watermark_published", "2026-12-04T00:00:00Z"],
+      ["watermark_item_id", "fe660be18facca16f3f5a3c688b4043ad74cba8f"],
+      ["updated_at", "2026-12-06T12:16:45Z"],
+      ["last_success_at", "2026-12-06T12:16:45Z"],
+    ]) {
+      if (out[field] !== expected) fail(`${field} 期望 ${expected}，实为 ${JSON.stringify(out[field])}`);
+    }
+    if (expectedRow.watermark_published !== out.watermark_published) fail("快照锚点与期望水位不一致（变异样例）");
+    if (out.watermark?.published_at !== "2026-12-04T00:00:00Z") fail("watermark.published_at 期望 2026-12-04T00:00:00Z");
+    if (out.watermark?.item_id !== "fe660be18facca16f3f5a3c688b4043ad74cba8f") {
+      fail("watermark.item_id 期望 fe660be18facca16f3f5a3c688b4043ad74cba8f");
+    }
+    if (out.watermark?.updated_at !== "2026-12-06T12:16:45Z") fail("watermark.updated_at 期望 2026-12-06T12:16:45Z");
+    if (!Number.isFinite(out.watermark?.published_ms) || !Number.isFinite(out.watermark?.updated_ms)) {
+      fail("watermark 时间未给出可比较的毫秒字段");
+    }
+    if (out.watermark.updated_ms !== Date.parse("2026-12-06T12:16:45Z")) fail("watermark.updated_ms 不可机读对齐");
+    const roundTripped = JSON.parse(JSON.stringify(out));
+    if (roundTripped.watermark?.item_id !== "fe660be18facca16f3f5a3c688b4043ad74cba8f") fail("结果不可无损 JSON 机读");
+    if (roundTripped.watermark === 0 || typeof roundTripped.watermark !== "object") fail("机读 watermark 形状异常");
+
+    // 经 MCP 传输包装（content[].text）与单行载荷同样可取
+    const viaMcp = readSourceWatermark(
+      { content: [{ type: "text", text: JSON.stringify(snapshot) }] },
+      { source },
+    );
+    if (!viaMcp.ok || viaMcp.watermark_item_id !== "fe660be18facca16f3f5a3c688b4043ad74cba8f") {
+      fail(`MCP content 包装形状未按来源取到水位：${JSON.stringify(viaMcp.gaps)}`);
+    }
+    const viaRow = readSourceWatermark({ ...expectedRow });
+    if (!viaRow.ok || viaRow.watermark_published !== "2026-12-04T00:00:00Z") {
+      fail(`单行载荷未按来源取到水位：${JSON.stringify(viaRow.gaps)}`);
+    }
+
+    // 负例：水位时间残缺 / 零 / 缺条目 id → fail-closed，不返回部分对象
+    for (const [label, mutate, expectedReason] of [
+      ["非法水位时间", (row) => { row.watermark_published = "not-a-time"; }, "watermark_time_invalid"],
+      ["零水位", (row) => { row.watermark_published = 0; }, "watermark_time_invalid"],
+      ["缺条目 id", (row) => { row.watermark_item_id = null; }, "watermark_item_id_missing"],
+      ["缺更新时间", (row) => { row.last_success_at = null; }, "updated_at_missing"],
+    ]) {
+      const mutated = JSON.parse(JSON.stringify(snapshot));
+      mutate(mutated.sources.find((row) => row?.source === source));
+      const bad = readSourceWatermark({ source, stream_health: mutated });
+      if (bad.ok || bad.watermark !== null) fail(`${label} 仍返回了水位对象`);
+      if (!bad.gaps.some((g) => g.reason === expectedReason)) {
+        fail(`${label} 未返回 ${expectedReason}：${JSON.stringify(bad.gaps)}`);
+      }
+    }
+    const mismatch = readSourceWatermark({ source, stream_health: snapshot.sources.find((r) => r.source !== source) });
+    if (mismatch.ok || !mismatch.gaps.some((g) => g.reason === "source_mismatch")) {
+      fail("单行来源不匹配未 fail-closed");
+    }
+    return `${source} 水位机读：published=${out.watermark_published} item=${out.watermark_item_id} ` +
+      `updated=${out.updated_at}（毫秒可解析，JSON 无损）；MCP 包装/单行同答；` +
+      "残缺/零水位/缺条目/缺更新时间/来源不匹配负例均 fail-closed（合成契约样例，非 fd-info 实时回执）";
+  },
+  "us-gov-watermark-api.acc-gov-wm-2": () => {
+    // 判词：某来源从未成功抓取 → 请求水位 → 明确返回「无水位」状态（state=no_watermark,
+    // has_watermark=false, watermark=null），不返回 0 或空对象冒充；
+    // 未知来源与损坏载荷 fail-closed，不伪装成无水位。
+    const doc = WATERMARK_DOC();
+    if (doc?._fixture?.kind !== "synthetic-contract-shape" || doc?._fixture?.not_a_receipt !== true) {
+      fail("水位机读样例必须显式标注合成契约形状（非实时回执）");
+    }
+    const snapshot = doc.stream_health;
+    const never = doc.never_succeeded_source;
+    const missing = doc.missing_watermark_source;
+    if (!Array.isArray(snapshot?.sources)) fail("样例缺 stream_health.sources");
+    const neverRow = snapshot.sources.find((row) => row?.source === never);
+    if (!neverRow) fail(`样例快照缺从未成功来源 ${never}`);
+    if (neverRow.watermark_published !== null || neverRow.last_success_at !== null) {
+      fail("样例从未成功来源应无 watermark_published 与 last_success_at");
+    }
+
+    const out = readSourceWatermark({ source: never, stream_health: snapshot });
+    if (!out.ok) fail(`无水位请求本身应成功返回状态：${JSON.stringify(out.gaps)}`);
+    if (out.state !== "no_watermark") fail(`从未成功来源应 state=no_watermark，实为 ${out.state}`);
+    if (out.has_watermark !== false) fail("从未成功来源 has_watermark 应为 false");
+    if (out.reason !== "never_succeeded") fail(`无水位原因期望 never_succeeded，实为 ${out.reason}`);
+    if (out.watermark !== null) fail(`无水位时 watermark 必须为 null，实为 ${JSON.stringify(out.watermark)}`);
+    if (out.watermark === 0 || (typeof out.watermark === "object" && out.watermark !== null)) {
+      fail("无水位不得以 0 或空对象冒充");
+    }
+    for (const field of ["watermark_published", "watermark_item_id", "updated_at", "updated_ms", "last_success_at"]) {
+      if (out[field] !== null) fail(`无水位时 ${field} 必须为 null，实为 ${JSON.stringify(out[field])}`);
+    }
+    const serialized = JSON.stringify(out);
+    if (!/"state":"no_watermark"/.test(serialized) || !/"watermark":null/.test(serialized)) {
+      fail("无水位状态不可 JSON 机读");
+    }
+
+    // 已成功抓取但尚无水位（govcn）→ 同样明确 no_watermark，但保留最近成功时间
+    const missingRow = snapshot.sources.find((row) => row?.source === missing);
+    if (!missingRow) fail(`样例快照缺无水位来源 ${missing}`);
+    const noWm = readSourceWatermark({ source: missing, stream_health: snapshot });
+    if (!noWm.ok || noWm.state !== "no_watermark" || noWm.has_watermark !== false || noWm.watermark !== null) {
+      fail(`已成功但无水位来源未返回 no_watermark/null：state=${noWm.state} wm=${JSON.stringify(noWm.watermark)}`);
+    }
+    if (noWm.reason !== "watermark_missing") fail(`已成功但无水位原因期望 watermark_missing，实为 ${noWm.reason}`);
+    if (noWm.last_success_at !== "2026-12-05T21:17:06Z") fail("已成功但无水位应保留 last_success_at=2026-12-05T21:17:06Z");
+    if (missingRow.last_success_at !== "2026-12-05T21:17:06Z") fail("样例无水位行 last_success_at 与期望不一致（变异样例）");
+
+    // 负例：未知来源 / 载荷缺失 → fail-closed，不当作无水位
+    const unknown = readSourceWatermark({ source: "no-such-source", stream_health: snapshot });
+    if (unknown.ok || unknown.state !== "error") fail("未知来源仍判过");
+    if (!unknown.gaps.some((g) => g.reason === "source_not_found")) fail("未知来源未返回 source_not_found");
+    const noPayload = readSourceWatermark({ source: never });
+    if (noPayload.ok || !noPayload.gaps.some((g) => g.reason === "payload_missing")) {
+      fail("缺载荷未 fail-closed");
+    }
+    return `${never} 明确返回 state=no_watermark（reason=never_succeeded, watermark=null，非 0/空对象）；` +
+      `${missing} 返回 no_watermark（reason=watermark_missing，保留 last_success_at=${noWm.last_success_at}）；` +
+      "未知来源/缺载荷负例 fail-closed（合成契约样例，非 fd-info 实时回执）";
   },
 };
 const check = CHECKS[`${story}.${scenario}`];
