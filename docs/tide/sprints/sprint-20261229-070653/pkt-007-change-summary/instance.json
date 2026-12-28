@@ -1,0 +1,145 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-007-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 career-seeker-approve-trial-evidence 收尾归档：复核 tasks.md 17/17 全勾、两条场景判据（真跑 trial-approval CLI）与单测全绿后，执行 openspec archive 将 change 移入 openspec/changes/archive/2026-12-29-career-seeker-approve-trial-evidence，并把 spec delta 合并为 openspec/specs/career-seeker-approve-trial-evidence/spec.md。",
+    "changes": [
+      {
+        "area": "openspec/changes/career-seeker-approve-trial-evidence → openspec/changes/archive/2026-12-29-career-seeker-approve-trial-evidence",
+        "description": "执行 openspec archive career-seeker-approve-trial-evidence --yes 完成收尾归档：原活跃目录的 5 个文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/career-seeker-approve-trial-evidence/spec.md、tasks.md）原样移入归档日期前缀目录，活跃区不再残留本 change。"
+      },
+      {
+        "area": "openspec/specs/career-seeker-approve-trial-evidence/spec.md",
+        "description": "归档时由 openspec CLI 将 change 的 spec delta 合并为主 specs 规格（+1 added）：锁定 career 蓝图 us-h-seeker-approve-trial 以 trial-approval CLI 真实输出为证据源，以及「三件套齐备+双方确认+求职者拍板才开工」「追加范围未重立三件套一律拒绝、重立完整并再次拍板后新边界取代旧边界」「声明与蓝图双侧登记」场景口径。"
+      },
+      {
+        "area": "lib/trial-approval.js、scripts/trial-approval.mjs、lib/trial-approval.test.mjs、scripts/test-career-stories.mjs、product-blueprints/career.yaml（仅复核，未改）",
+        "description": "本包只做收尾/归档，不重复改实现：核对基线中已有 trial-approval 内核 + CLI + 11 条单测、两条 acc-h-trial-1/acc-h-trial-2 场景判据，以及 career 蓝图 v20 的 us-h-seeker-approve-trial links.changes 登记与 status=ready，均与 change 声明一致。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-h-seeker-approve-trial --scenario acc-h-trial-1",
+        "result": "pass us-h-seeker-approve-trial.acc-h-trial-1（三件套齐备+双方确认+求职者拍板→approved/startAllowed；缺项→refused 点名缺项、不开工、门禁拒绝），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-h-seeker-approve-trial --scenario acc-h-trial-2",
+        "result": "pass us-h-seeker-approve-trial.acc-h-trial-2（未重立三件套的追加一律拒绝；重立完整三件套并拍板→新边界 tb-* 取代旧边界 revision 2，旧边界不变），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/trial-approval.test.mjs",
+        "result": "11 tests / 11 pass / 0 fail（duration_ms ~2705）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs career-seeker-approve-trial-evidence",
+        "result": "归档前：career-seeker-approve-trial-evidence: 2 scenario declaration(s) valid，exit 0；归档后活跃目录不存在：career-seeker-approve-trial-evidence: no acceptance.yaml scenarios (ok)，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/career.yaml",
+        "result": "product-blueprints/career.yaml: OK — 23 story(ies), version 20；strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate career-seeker-approve-trial-evidence --strict",
+        "result": "归档前输出 Change 'career-seeker-approve-trial-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "/opt/homebrew/bin/openspec archive career-seeker-approve-trial-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs updated successfully（career-seeker-approve-trial-evidence: create, +1 added）；Change 'career-seeker-approve-trial-evidence' archived as '2026-12-29-career-seeker-approve-trial-evidence'.，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "/opt/homebrew/bin/openspec validate career-seeker-approve-trial-evidence --type spec --strict",
+        "result": "Specification 'career-seeker-approve-trial-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "3 pass / 1 fail：整仓检查仍红，但 offender 列表已不含本 change（career-seeker-approve-trial-evidence 已归档）；剩余 21 条 fully-ticked-open change 均在本包 scope 之外",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-070653/pkt-007-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "openspec archive hygiene 整仓门禁在基线中已红（21 条其他 change 全任务勾选但仍留在活跃区，属并行工作包 scope，本包未处理），本包归档后 offender 数由 22 降为 21。",
+      "本包只做收尾归档与证据复核，未改实现代码与蓝图状态：us-h-seeker-approve-trial 的 status 保持 ready，由 Tide gate/verdict 按场景证据结算，不手改 verified。",
+      "归档后 scripts/check-story-acceptance-decl.mjs 对已归档 change 不再读取 acceptance.yaml（输出 no acceptance.yaml scenarios (ok)）；场景声明仍留存于 openspec/changes/archive/2026-12-29-career-seeker-approve-trial-evidence/acceptance.yaml。",
+      "提案登记的诚实边界保持不变：不做真实登录/身份认证/电子签名、提案为本地 JSON 不联网不接招聘平台、追加范围与交付物自由文本不做语义匹配。"
+    ],
+    "followUps": [
+      "并行工作包继续收口其余 21 条 fully-ticked-but-open 的 change（归档或按规范在 archive-pending.json 加理由与到期日）。",
+      "Tide 串行集成后，由 gate/verdict 依据归档后的场景声明与判据把 us-h-seeker-approve-trial 结算为 verified。",
+      "若后续需要真实账号/电子签名或远端招聘平台接入，另立 deep change 实现。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-seeker-approve-trial-evidence/proposal.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-seeker-approve-trial-evidence/tasks.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-seeker-approve-trial-evidence/acceptance.yaml"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/career-seeker-approve-trial-evidence/spec.md"
+    },
+    {
+      "id": "trial-approval-lib",
+      "path": "../../../../../lib/trial-approval.js"
+    },
+    {
+      "id": "trial-approval-cli",
+      "path": "../../../../../scripts/trial-approval.mjs"
+    },
+    {
+      "id": "trial-approval-tests",
+      "path": "../../../../../lib/trial-approval.test.mjs"
+    },
+    {
+      "id": "career-blueprint",
+      "path": "../../../../../product-blueprints/career.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-007 完成 career-seeker-approve-trial-evidence 收尾归档：复核 17/17 任务与两条场景判据/11 条单测全绿，openspec archive 为 2026-12-29-career-seeker-approve-trial-evidence 并合并主 specs"
+    }
+  ]
+}
