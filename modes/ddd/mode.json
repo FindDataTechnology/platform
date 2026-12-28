@@ -21,7 +21,8 @@
         "practices": [
           "澄清业务问题与边界",
           "收集领域事实与约束"
-        ]
+        ],
+        "role": "domain-modeler"
       },
       {
         "id": "model",
@@ -35,7 +36,8 @@
         "practices": [
           "划定限界上下文与通用语言",
           "明确聚合根与不变量"
-        ]
+        ],
+        "role": "domain-modeler"
       },
       {
         "id": "implement",
@@ -49,7 +51,8 @@
         "practices": [
           "用测试锁定不变量与行为",
           "最小实现并保持模型清晰"
-        ]
+        ],
+        "role": "worker"
       },
       {
         "id": "verify",
@@ -63,7 +66,8 @@
         "practices": [
           "验证领域不变量与验收场景",
           "运行相关测试并记录证据"
-        ]
+        ],
+        "role": "worker"
       },
       {
         "id": "land",
@@ -77,7 +81,8 @@
         "practices": [
           "串行集成与验证",
           "保留领域模型与变更摘要"
-        ]
+        ],
+        "role": "integrator"
       }
     ],
     "gates": [

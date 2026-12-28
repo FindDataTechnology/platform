@@ -21,7 +21,8 @@
         "practices": [
           "先写最小失败测试",
           "确认失败原因正确"
-        ]
+        ],
+        "role": "test-author"
       },
       {
         "id": "green",
@@ -35,7 +36,8 @@
         "practices": [
           "最小实现让测试转绿",
           "不删除或跳过失败测试"
-        ]
+        ],
+        "role": "worker"
       },
       {
         "id": "refactor",
@@ -49,7 +51,8 @@
         "practices": [
           "测试保护下消除重复",
           "保持外部行为不变"
-        ]
+        ],
+        "role": "worker"
       },
       {
         "id": "verify",
@@ -63,7 +66,8 @@
         "practices": [
           "运行相关测试与验收探针",
           "保留真实可复核输出"
-        ]
+        ],
+        "role": "worker"
       },
       {
         "id": "land",
@@ -77,7 +81,8 @@
         "practices": [
           "串行集成后落地 main",
           "保留可追溯交付摘要"
-        ]
+        ],
+        "role": "integrator"
       }
     ],
     "gates": [

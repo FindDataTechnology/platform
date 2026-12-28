@@ -14,6 +14,7 @@ import {
 } from "../lib/development-modes.js";
 import { modeMain } from "../facet/cli/mode-commands.mjs";
 import { sprintMain } from "../facet/cli/sprint-commands.mjs";
+import { methodPromptLines } from "../lib/development-methods.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -150,6 +151,7 @@ test("fast-sprint development mode validates, snapshots materials, and is listed
   assert.equal(entry.method.id, "scrum");
   assert.equal(entry.method.name, "Scrum（敏捷交付）");
   assert.deepEqual(entry.method.stages.map((s) => s.id), ["plan", "implement", "verify", "land"]);
+  assert.deepEqual(entry.method.stages.map((s) => s.role), ["worker", "worker", "worker", "integrator"]);
   assert.equal(entry.method.gates.length, 3);
   assert.equal(entry.method.gates[0].stage, "verify");
   assert.equal(entry.method.gates[1].stage, "land");
@@ -312,7 +314,7 @@ test("development mode method validates stages/gates/roles, binds documents, and
       description: "行为契约驱动",
       stages: [
         { id: "discover", title: "Discovery", intent: "先澄清目标与约束", exitCriteria: ["问题边界清楚"] },
-        { id: "specify", title: "Specify", intent: "写可验证行为场景", method: "BDD 行为规格", practices: ["用 Given/When/Then 描述行为", "覆盖失败路径"] },
+        { id: "specify", title: "Specify", intent: "写可验证行为场景", method: "BDD 行为规格", practices: ["用 Given/When/Then 描述行为", "覆盖失败路径"], role: "planner" },
         { id: "land", title: "Deliver", intent: "实现并交付" },
       ],
       gates: [
@@ -344,6 +346,12 @@ test("development mode method validates stages/gates/roles, binds documents, and
     assert.equal(valid.normalized.method.stages[1].method, "BDD 行为规格");
     assert.deepEqual(valid.normalized.method.stages[1].practices, ["用 Given/When/Then 描述行为", "覆盖失败路径"]);
     assert.equal(valid.normalized.method.stages[0].method, undefined, "stage method is optional");
+    assert.equal(valid.normalized.method.stages[1].role, "planner");
+    assert.equal(valid.normalized.method.stages[0].role, undefined, "stage role is optional");
+    const stagePromptLines = methodPromptLines(valid.normalized.method, { stage: "specify" });
+    assert.equal(stagePromptLines.includes("当前阶段责任角色：planner · 规划者：定义场景与边界"), true, JSON.stringify(stagePromptLines));
+    const allPromptLines = methodPromptLines(valid.normalized.method);
+    assert.equal(allPromptLines.some((line) => line.includes("责任角色：planner · 规划者")), true, JSON.stringify(allPromptLines));
     assert.equal(valid.normalized.method.gates[0].type, "judge");
     assert.equal(valid.normalized.method.roles[0].id, "planner");
 
@@ -353,8 +361,8 @@ test("development mode method validates stages/gates/roles, binds documents, and
         id: "Bad Method",
         name: "",
         stages: [
-          { id: "land", title: "", intent: "", exitCriteria: "not-array", method: 42, practices: "not-array" },
-          { id: "land", title: "dup", intent: "ok" },
+          { id: "land", title: "", intent: "", exitCriteria: "not-array", method: 42, practices: "not-array", role: "missing-role" },
+          { id: "land", title: "dup", intent: "ok", role: 42 },
         ],
         gates: [
           { id: "bad gate", stage: "missing", title: "Bad", type: "magic", required: "yes" },
@@ -374,6 +382,8 @@ test("development mode method validates stages/gates/roles, binds documents, and
     assert.ok(bad.errors.some((e) => /intent must be/.test(e)));
     assert.ok(bad.errors.some((e) => /method\.stages\[0\]\.method must be a string/.test(e)));
     assert.ok(bad.errors.some((e) => /method\.stages\[0\]\.practices must be an array/.test(e)));
+    assert.ok(bad.errors.some((e) => /method\.stages\[0\]\.role references unknown role: missing-role/.test(e)));
+    assert.ok(bad.errors.some((e) => /method\.stages\[1\]\.role must match/.test(e)));
     assert.ok(bad.errors.some((e) => /type must be one of/.test(e)));
     assert.ok(bad.errors.some((e) => /unknown method stage/.test(e)));
     assert.ok(bad.errors.some((e) => /roles\[0\]\.id must match/.test(e)));
@@ -842,6 +852,7 @@ test("serial stage execution pauses at stage gates, preserves worktree, and resu
         exitCriteria: ["探索文档完成"],
         method: "Discovery 探索",
         practices: ["先收集证据"],
+        role: "worker",
       },
       {
         id: "land",
@@ -850,6 +861,7 @@ test("serial stage execution pauses at stage gates, preserves worktree, and resu
         exitCriteria: ["变更摘要完成"],
         method: "DevOps 集成交付",
         practices: ["保留可追溯摘要"],
+        role: "integrator",
       },
     ];
     manifest.documents = [
@@ -933,6 +945,7 @@ test("serial stage execution pauses at stage gates, preserves worktree, and resu
     assert.equal(prompts[0].stageIndex, 0);
     assert.match(prompts[0].prompt, /只执行阶段 discover/);
     assert.match(prompts[0].prompt, /探索文档/);
+    assert.match(prompts[0].prompt, /当前阶段责任角色：worker · 工作包执行会话/);
     assert.doesNotMatch(prompts[0].prompt, /总结文档/);
 
     let shown = await runSprintCli(["show", "--id", "serial-flow", "--dir", store]);

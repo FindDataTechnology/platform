@@ -21,7 +21,8 @@
         "practices": [
           "用 Given/When/Then 描述外部行为",
           "覆盖边界与失败路径"
-        ]
+        ],
+        "role": "worker"
       },
       {
         "id": "implement",
@@ -35,7 +36,8 @@
         "practices": [
           "先补失败测试再实现",
           "实现与场景逐条对应"
-        ]
+        ],
+        "role": "worker"
       },
       {
         "id": "verify",
@@ -49,7 +51,8 @@
         "practices": [
           "逐场景核对通过证据",
           "环境缺失时明确阻塞"
-        ]
+        ],
+        "role": "worker"
       },
       {
         "id": "land",
@@ -63,7 +66,8 @@
         "practices": [
           "串行集成与验证",
           "对象化文档完成并入库"
-        ]
+        ],
+        "role": "integrator"
       }
     ],
     "gates": [

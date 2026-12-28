@@ -858,7 +858,7 @@
     if (stageProg.length) {
       const done = stageProg.filter((x) => x.status === "done").length;
       const cur = stageProg.find((x) => x.status === "current" || x.status === "blocked");
-      progressBits.push("阶段 " + done + "/" + stageProg.length + (cur ? " · " + cur.id + (cur.method ? " [" + cur.method + "]" : "") + (cur.status === "blocked" ? "!" : "") : ""));
+      progressBits.push("阶段 " + done + "/" + stageProg.length + (cur ? " · " + cur.id + (cur.method ? " [" + cur.method + "]" : "") + (cur.role ? " · 角色 " + cur.role : "") + (cur.status === "blocked" ? "!" : "") : ""));
     }
     if (gateProg) {
       const okGates = (gateProg.passed || 0) + (gateProg.skipped || 0);
@@ -1107,7 +1107,8 @@
     if (p.group) extraRows.push(kv("Sprint 分组", esc(p.group), true));
     const modePlugin = state.payload?.selected?.modePlugin || {};
     const method = modePlugin.method || {};
-    if (method.id) extraRows.push(kv("开发方法", esc((method.name || method.id) + " (" + method.id + ")") + (Array.isArray(method.stages) && method.stages.length ? ' <span class="muted">· ' + esc(method.stages.map((s) => s.title || s.id).join(" → ")) + '</span>' : "")));
+    const methodRoleMap = Object.fromEntries((Array.isArray(method.roles) ? method.roles : []).map((r) => [r.id, r]));
+    if (method.id) extraRows.push(kv("开发方法", esc((method.name || method.id) + " (" + method.id + ")") + (Array.isArray(method.stages) && method.stages.length ? ' <span class="muted">· ' + esc(method.stages.map((s) => (s.title || s.id) + (s.role ? "[" + s.role + "]" : "")).join(" → ")) + '</span>' : "")));
     const selectedMode = state.payload?.selected?.mode || state.payload?.selected?.modePlugin?.id || null;
     const modeStatsForDetail = selectedMode && state.payload?.modeStats?.modes ? state.payload.modeStats.modes[selectedMode] : null;
     if (modeStatsForDetail) {
@@ -1123,6 +1124,7 @@
       extraRows.push(kv("模式历史", esc(historyBits.join(" · "))));
     }
     if (Array.isArray(method.gates) && method.gates.length) extraRows.push(kv("方法门禁", esc(method.gates.map((g) => (g.required ? "[必选] " : "[可选] ") + (g.title || g.id) + " (" + g.stage + "/" + g.type + (g.check ? "/" + g.check : "") + ")").join("；"))));
+    if (Array.isArray(method.roles) && method.roles.length) extraRows.push(kv("方法角色", esc(method.roles.map((r) => r.id + " · " + r.title + "：" + r.responsibility).join("；"))));
     if (p.memoryBinding) extraRows.push(kv("记忆绑定", esc(`scope=${p.memoryBinding.scope || "—"} · key_by=${p.memoryBinding.keyBy || "—"} · value=${p.memoryBinding.keyValue || "—"}`), true));
     const packetMaterials = Array.isArray(p.materials) ? p.materials : ((state.payload?.selected?.modePlugin?.materials) || []);
     if (packetMaterials.length) extraRows.push(kv("模式辅助材料", esc(packetMaterials.map((m) => m.title || m.id).join("、"))));
@@ -1151,10 +1153,11 @@
       const stageRows = stageProg.map((s, i) => {
         const mark = s.status === "done" ? "✓" : s.status === "blocked" ? "✗" : s.status === "current" ? "●" : "○";
         const stageMethod = s.method ? ' <span class="tag" title="阶段方法">' + esc(s.method) + '</span>' : "";
+        const stageRole = s.role ? ' <span class="tag" title="阶段责任角色">' + esc("角色 " + s.role + (methodRoleMap[s.role] ? " · " + methodRoleMap[s.role].title : "")) + '</span>' : "";
         const practices = Array.isArray(s.practices) && s.practices.length ? ' <span class="muted">— ' + esc(s.practices.join("；")) + '</span>' : "";
         const sr = (Array.isArray(p.stageResults) ? p.stageResults : [])[i];
         const srInfo = sr ? ' <span class="muted mono">' + esc([sr.status, sr.marker, sr.commitSha ? shortSha(sr.commitSha) : null].filter(Boolean).join(" · ")) + '</span>' : "";
-        return '<li>' + mark + ' ' + (i + 1) + '. ' + esc(s.id + " · " + (s.title || "")) + ' <span class="muted">(' + esc(s.status) + ')</span>' + stageMethod + practices + srInfo + '</li>';
+        return '<li>' + mark + ' ' + (i + 1) + '. ' + esc(s.id + " · " + (s.title || "")) + ' <span class="muted">(' + esc(s.status) + ')</span>' + stageMethod + stageRole + practices + srInfo + '</li>';
       }).join("");
       sections.push('<div class="d-section"><h3>阶段进度（' + stageProg.filter((s) => s.status === "done").length + '/' + stageProg.length + '）</h3><ul class="d-list">' + stageRows + '</ul></div>');
     }

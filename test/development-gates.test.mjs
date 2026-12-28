@@ -184,6 +184,10 @@ test("stage progress is derived from packet status and failed gate stage", () =>
     ["current", "pending", "pending", "pending"],
   );
   assert.deepEqual(
+    deriveStageProgress(method, { status: "queued" }).map((s) => s.role),
+    ["worker", "worker", "worker", "integrator"],
+  );
+  assert.deepEqual(
     deriveStageProgress(method, { status: "running" }).map((s) => s.status),
     ["done", "current", "pending", "pending"],
   );

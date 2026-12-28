@@ -21,7 +21,8 @@
         "practices": [
           "明确目标/非目标与需求编号",
           "写可检查的验收条件"
-        ]
+        ],
+        "role": "spec-owner"
       },
       {
         "id": "design",
@@ -35,7 +36,8 @@
         "practices": [
           "接口与数据契约先行",
           "验证方式前置"
-        ]
+        ],
+        "role": "spec-owner"
       },
       {
         "id": "implement",
@@ -49,7 +51,8 @@
         "practices": [
           "按规格先写失败测试",
           "实现与需求编号逐一对应"
-        ]
+        ],
+        "role": "worker"
       },
       {
         "id": "verify",
@@ -63,7 +66,8 @@
         "practices": [
           "逐条核对规格与测试证据",
           "环境缺失时明确阻塞"
-        ]
+        ],
+        "role": "worker"
       },
       {
         "id": "land",
@@ -77,7 +81,8 @@
         "practices": [
           "串行集成与验证",
           "保留规格与变更摘要"
-        ]
+        ],
+        "role": "integrator"
       }
     ],
     "gates": [

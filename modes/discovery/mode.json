@@ -21,7 +21,8 @@
         "practices": [
           "界定问题与决策目标",
           "列出待验证假设"
-        ]
+        ],
+        "role": "researcher"
       },
       {
         "id": "research",
@@ -35,7 +36,8 @@
         "practices": [
           "收集可核查证据",
           "标注来源与置信度"
-        ]
+        ],
+        "role": "researcher"
       },
       {
         "id": "synthesize",
@@ -49,7 +51,8 @@
         "practices": [
           "对照备选方案",
           "显式保留不确定性"
-        ]
+        ],
+        "role": "synthesizer"
       },
       {
         "id": "decide",
@@ -63,7 +66,8 @@
         "practices": [
           "给出推荐结论或继续探索条件",
           "记录开放问题"
-        ]
+        ],
+        "role": "synthesizer"
       }
     ],
     "gates": [

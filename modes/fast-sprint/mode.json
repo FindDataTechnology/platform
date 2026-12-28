@@ -21,7 +21,8 @@
         "practices": [
           "按故事分组排出可交付批次",
           "控制批次容量与在制"
-        ]
+        ],
+        "role": "worker"
       },
       {
         "id": "implement",
@@ -35,7 +36,8 @@
         "practices": [
           "先定位可验证的验收点",
           "最小改动并补相关测试"
-        ]
+        ],
+        "role": "worker"
       },
       {
         "id": "verify",
@@ -50,7 +52,8 @@
         "practices": [
           "运行相关测试与验收探针",
           "保留真实可复核输出"
-        ]
+        ],
+        "role": "worker"
       },
       {
         "id": "land",
@@ -65,7 +68,8 @@
         "practices": [
           "串行集成后落地 main",
           "保留可追溯交付摘要"
-        ]
+        ],
+        "role": "integrator"
       }
     ],
     "gates": [

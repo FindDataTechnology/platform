@@ -22,7 +22,8 @@
         "practices": [
           "先澄清问题与决策目标",
           "证据与假设分列并标注置信度"
-        ]
+        ],
+        "role": "worker"
       },
       {
         "id": "model",
@@ -36,7 +37,8 @@
         "practices": [
           "划定限界上下文与通用语言",
           "明确聚合根与不变量"
-        ]
+        ],
+        "role": "worker"
       },
       {
         "id": "specify",
@@ -50,7 +52,8 @@
         "practices": [
           "用 Given/When/Then 描述外部行为",
           "覆盖边界与失败路径"
-        ]
+        ],
+        "role": "worker"
       },
       {
         "id": "implement",
@@ -64,7 +67,8 @@
         "practices": [
           "先补失败测试再实现",
           "最小实现转绿后重构"
-        ]
+        ],
+        "role": "worker"
       },
       {
         "id": "verify",
@@ -78,7 +82,8 @@
         "practices": [
           "运行 lint/测试/验收命令",
           "保存真实输出与场景映射"
-        ]
+        ],
+        "role": "worker"
       },
       {
         "id": "land",
@@ -92,7 +97,8 @@
         "practices": [
           "串行集成与验证",
           "对象化文档完成并入库"
-        ]
+        ],
+        "role": "integrator"
       }
     ],
     "gates": [
