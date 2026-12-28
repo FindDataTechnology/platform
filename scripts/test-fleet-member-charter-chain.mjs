@@ -79,13 +79,25 @@ test("恰好 600 字 ⇒ 通过（边界在等号上）", () => {
   assert.equal(parseFleetTemplate({ fleet: c.fleet }).ok, true);
 });
 
-test("memory 块只认 guidance：四轴写进成员段 ⇒ 拒收并说明那是包级", () => {
+test("memory 块未知字段仍拒收（成员级只认 store/read/write/guidance）", () => {
   const c = mkContent();
-  c.fleet.members[0].memory = { guidance: "ok", store: { home: "member" } };
+  c.fleet.members[0].memory = { guidance: "ok", process: { distill: "off" } };
   const r = parseFleetTemplate({ fleet: c.fleet });
   assert.equal(r.ok, false);
   assert.equal(r.code, "fleet_member_memory_invalid");
-  assert.ok(r.error.includes("包级"));
+  assert.ok(r.error.includes("process"));
+  assert.ok(r.error.includes("member 'a'"));
+});
+
+test("memory 机制声明没有团队授权 ⇒ fail-closed 指名岗位与字段（不静默降级）", () => {
+  const c = mkContent();
+  c.fleet.members[0].memory = { guidance: "ok", store: { home: "member" }, read: { scope: "own" } };
+  const r = parseFleetTemplate({ fleet: c.fleet });
+  assert.equal(r.ok, false);
+  assert.equal(r.code, "team_memory_exceeds_team_grant");
+  assert.ok(r.error.includes("member 'a'"));
+  assert.ok(r.error.includes("memory.store.home"));
+  assert.ok(r.error.includes("不静默降级"));
 });
 
 test("章程确实进 persona（与 catalogEntryPersona 同源）", async () => {

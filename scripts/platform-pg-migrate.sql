@@ -1132,6 +1132,7 @@ CREATE TABLE IF NOT EXISTS fleets.fleet_members (
   harness TEXT,
   rbac TEXT,
   knowledge TEXT,
+  memory TEXT,
   source_removed BIGINT DEFAULT 0,
   origin TEXT DEFAULT 'source'
 );
@@ -1139,6 +1140,21 @@ CREATE TABLE IF NOT EXISTS fleets.fleet_members (
 ALTER TABLE fleets.fleet_members ADD COLUMN IF NOT EXISTS rbac TEXT;
 -- 建队期逐岗知库权限声明（team-builder us-tb-member-knowledge-role）。
 ALTER TABLE fleets.fleet_members ADD COLUMN IF NOT EXISTS knowledge TEXT;
+-- 建队期逐岗记忆机制 + 章程声明（team-builder us-tb-member-memory-choice）。
+ALTER TABLE fleets.fleet_members ADD COLUMN IF NOT EXISTS memory TEXT;
+CREATE TABLE IF NOT EXISTS fleets.fleet_memory_decisions (
+  id TEXT PRIMARY KEY,
+  fleet_id TEXT NOT NULL,
+  member_id TEXT NOT NULL,
+  action TEXT,
+  resource TEXT,
+  verdict TEXT,
+  reason TEXT,
+  record TEXT NOT NULL,
+  created_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_fleet_memory_decisions_member
+  ON fleets.fleet_memory_decisions(fleet_id, member_id, created_at);
 CREATE TABLE IF NOT EXISTS fleets.fleet_rbac_decisions (
   id TEXT PRIMARY KEY,
   fleet_id TEXT NOT NULL,
@@ -1296,6 +1312,7 @@ CREATE TABLE IF NOT EXISTS fleets.fleets (
   internal BIGINT NOT NULL DEFAULT 0,
   workspace TEXT,
   knowledge_grants TEXT,
+  memory_grants TEXT,
   knowledge_profile TEXT,
   source_pack_id TEXT,
   source_pack_version BIGINT
@@ -1691,6 +1708,7 @@ ALTER TABLE fleets.fleet_members ADD COLUMN IF NOT EXISTS bound_task_id TEXT;
 ALTER TABLE fleets.fleet_members ADD COLUMN IF NOT EXISTS harness TEXT;
 ALTER TABLE fleets.fleet_members ADD COLUMN IF NOT EXISTS rbac TEXT;
 ALTER TABLE fleets.fleet_members ADD COLUMN IF NOT EXISTS knowledge TEXT;
+ALTER TABLE fleets.fleet_members ADD COLUMN IF NOT EXISTS memory TEXT;
 ALTER TABLE fleets.fleet_members ADD COLUMN IF NOT EXISTS source_removed BIGINT;
 ALTER TABLE fleets.fleet_members ADD COLUMN IF NOT EXISTS origin TEXT;
 ALTER TABLE fleets.fleets ADD COLUMN IF NOT EXISTS id TEXT;
@@ -1712,6 +1730,7 @@ ALTER TABLE fleets.fleets ADD COLUMN IF NOT EXISTS console_published_at BIGINT;
 ALTER TABLE fleets.fleets ADD COLUMN IF NOT EXISTS internal BIGINT;
 ALTER TABLE fleets.fleets ADD COLUMN IF NOT EXISTS workspace TEXT;
 ALTER TABLE fleets.fleets ADD COLUMN IF NOT EXISTS knowledge_grants TEXT;
+ALTER TABLE fleets.fleets ADD COLUMN IF NOT EXISTS memory_grants TEXT;
 ALTER TABLE fleets.fleets ADD COLUMN IF NOT EXISTS knowledge_profile TEXT;
 ALTER TABLE fleets.fleets ADD COLUMN IF NOT EXISTS source_pack_id TEXT;
 ALTER TABLE fleets.fleets ADD COLUMN IF NOT EXISTS source_pack_version BIGINT;
