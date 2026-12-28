@@ -26,6 +26,19 @@ import { fileURLToPath } from "node:url";
 
 export const RELEASE_META_FILE = ".facet-release.json";
 
+// Cross-version contract for the local runtime files (release metadata,
+// state.json, leases). New managers understand every version listed here; an
+// unknown/newer version is reported as unhealthy and the manager refuses to
+// overwrite state instead of silently corrupting it.
+export const RUNTIME_CONTRACT = {
+  name: "facet-local-runtime",
+  version: 1,
+  stateVersion: 1,
+  releaseMetaVersion: 1,
+  leaseVersion: 1,
+  supportedStateVersions: [0, 1],
+};
+
 export const DEFAULT_CONFIG = {
   repo: null,
   remote: "origin",
@@ -36,6 +49,12 @@ export const DEFAULT_CONFIG = {
   retryDelaySec: 300,
   healthTimeoutSec: 60,
   healthPollMs: 1000,
+  // Self-protection: refuse to build when the runtime volume drops below this
+  // watermark. 4 GiB leaves room for the broker/PG logs and a release clone.
+  minFreeBytes: 4 * 1024 * 1024 * 1024,
+  leaseTtlMs: 45000,
+  leaseHeartbeatMs: 10000,
+  rollbackHistoryLimit: 10,
   sharedNodeModules: null,
   sharedWebNodeModules: null,
   sharedHostWebNodeModules: null,
@@ -62,6 +81,9 @@ const FLAG_KEYS = new Map([
   ["--retry-delay-sec", "retryDelaySec"],
   ["--health-timeout-sec", "healthTimeoutSec"],
   ["--health-poll-ms", "healthPollMs"],
+  ["--min-free-bytes", "minFreeBytes"],
+  ["--lease-ttl-ms", "leaseTtlMs"],
+  ["--lease-heartbeat-ms", "leaseHeartbeatMs"],
   ["--shared-node-modules", "sharedNodeModules"],
   ["--shared-web-node-modules", "sharedWebNodeModules"],
   ["--shared-host-web-node-modules", "sharedHostWebNodeModules"],
@@ -98,7 +120,17 @@ export function parseArgs(argv = []) {
       const value = rest[i + 1];
       if (value === undefined) throw new Error(`missing value for ${arg}`);
       const key = FLAG_KEYS.get(arg);
-      flags[key] = ["keepReleases", "debounceSec", "maxDebounceSec", "retryDelaySec", "healthTimeoutSec", "healthPollMs"].includes(key)
+      flags[key] = [
+        "keepReleases",
+        "debounceSec",
+        "maxDebounceSec",
+        "retryDelaySec",
+        "healthTimeoutSec",
+        "healthPollMs",
+        "minFreeBytes",
+        "leaseTtlMs",
+        "leaseHeartbeatMs",
+      ].includes(key)
         ? Number(value)
         : value;
       i += 1;
@@ -149,18 +181,197 @@ export function readState(runtimeDir) {
 }
 
 export function writeState(runtimeDir, state) {
-  atomicWriteJson(path.join(runtimeDir, "state.json"), state);
+  const next =
+    state && state.runtimeSchemaVersion == null
+      ? { ...state, runtimeSchemaVersion: RUNTIME_CONTRACT.stateVersion }
+      : state;
+  atomicWriteJson(path.join(runtimeDir, "state.json"), next);
 }
 
 export function createLogger(runtimeDir, fileName = "sync.log") {
   const logDir = path.join(runtimeDir, "logs");
   fs.mkdirSync(logDir, { recursive: true });
   const file = path.join(logDir, fileName);
-  return (message) => {
+  const eventsFile = path.join(logDir, "events.jsonl");
+  const log = (message) => {
     const line = `[${new Date().toISOString()}] ${message}`;
     console.log(line);
     fs.appendFileSync(file, `${line}\n`);
   };
+  log.event = (event, fields = {}) => {
+    const record = { ts: new Date().toISOString(), event, pid: process.pid, ...fields };
+    try {
+      fs.appendFileSync(eventsFile, `${JSON.stringify(record)}\n`);
+    } catch {
+      // event logging is observability only; never fail the sync over it
+    }
+    return record;
+  };
+  return log;
+}
+
+export function readRecentEvents(runtimeDir, limit = 50) {
+  try {
+    const text = fs.readFileSync(path.join(runtimeDir, "logs", "events.jsonl"), "utf8");
+    return text
+      .split("\n")
+      .filter(Boolean)
+      .slice(-Math.max(1, limit))
+      .map((line) => {
+        try {
+          return JSON.parse(line);
+        } catch {
+          return null;
+        }
+      })
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+function nearestExistingDir(dir) {
+  let cur = path.resolve(dir);
+  while (!fs.existsSync(cur)) {
+    const parent = path.dirname(cur);
+    if (parent === cur) return process.cwd();
+    cur = parent;
+  }
+  return cur;
+}
+
+export function humanBytes(bytes) {
+  const n = Number(bytes);
+  if (!Number.isFinite(n)) return "?";
+  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+  let i = 0;
+  let v = n;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i += 1;
+  }
+  return `${v.toFixed(v >= 10 || i === 0 ? 0 : 1)} ${units[i]}`;
+}
+
+export function diskStatus(dir, { statfs = fs.statfsSync, now = new Date() } = {}) {
+  const target = nearestExistingDir(dir);
+  try {
+    if (typeof statfs !== "function") throw new Error("statfs unavailable");
+    const s = statfs(target) || {};
+    const bsize = Number(s.bsize || 0);
+    const freeBytes = Number(s.bavail ?? s.bfree ?? 0) * bsize;
+    const totalBytes = Number(s.blocks ?? 0) * bsize;
+    return {
+      supported: true,
+      dir: target,
+      checkedAt: now instanceof Date ? now.toISOString() : new Date(now).toISOString(),
+      freeBytes,
+      totalBytes,
+      freeGb: Math.round((freeBytes / 1024 ** 3) * 100) / 100,
+      totalGb: Math.round((totalBytes / 1024 ** 3) * 100) / 100,
+    };
+  } catch (err) {
+    return {
+      supported: false,
+      dir: target,
+      checkedAt: now instanceof Date ? now.toISOString() : new Date(now).toISOString(),
+      freeBytes: null,
+      totalBytes: null,
+      freeGb: null,
+      totalGb: null,
+      error: err.message,
+    };
+  }
+}
+
+export function evaluateDiskGuard({ runtimeDir, config = {}, statfs = fs.statfsSync, now = new Date() } = {}) {
+  const disk = diskStatus(runtimeDir, { statfs, now });
+  const minFreeBytes = Number(config.minFreeBytes ?? DEFAULT_CONFIG.minFreeBytes);
+  const ok = !disk.supported || (disk.freeBytes != null && disk.freeBytes >= minFreeBytes);
+  return {
+    ...disk,
+    ok,
+    minFreeBytes,
+    minFreeGb: Math.round((minFreeBytes / 1024 ** 3) * 100) / 100,
+    reason: ok ? null : `disk free ${humanBytes(disk.freeBytes)} < ${humanBytes(minFreeBytes)} watermark`,
+  };
+}
+
+export function releaseContract(meta) {
+  const c = meta && typeof meta.contract === "object" && meta.contract ? meta.contract : {};
+  return {
+    name: typeof c.name === "string" ? c.name : RUNTIME_CONTRACT.name,
+    version: Number(c.version ?? 0) || 0,
+    stateVersion: Number(c.stateVersion ?? 0) || 0,
+    releaseMetaVersion: Number(c.releaseMetaVersion ?? 0) || 0,
+    leaseVersion: Number(c.leaseVersion ?? 0) || 0,
+  };
+}
+
+export function checkRuntimeCompatibility({ runtimeDir = null, state = runtimeDir ? readState(runtimeDir) : {}, releases = [] } = {}) {
+  const issues = [];
+  const stateVersion = Number(state.runtimeSchemaVersion ?? 0);
+  if (!RUNTIME_CONTRACT.supportedStateVersions.includes(stateVersion)) {
+    issues.push(`state.json schema v${stateVersion} is not supported by manager v${RUNTIME_CONTRACT.version}`);
+  }
+  for (const key of ["activeSha", "activePath", "pendingSha", "previousSha", "lastError", "failedSha"]) {
+    if (state[key] != null && typeof state[key] !== "string") issues.push(`state.${key} must be a string or null`);
+  }
+  if (state.rollbackHistory != null && !Array.isArray(state.rollbackHistory)) issues.push("state.rollbackHistory must be an array");
+  const checkedReleases = [];
+  for (const r of releases) {
+    if (!r || !r.meta) continue;
+    const c = releaseContract(r.meta);
+    checkedReleases.push({ sha: r.sha, contract: c });
+    if (c.version > RUNTIME_CONTRACT.version) {
+      issues.push(`release ${shortSha(r.sha)} requires runtime contract v${c.version} > manager v${RUNTIME_CONTRACT.version}`);
+    }
+    if (!RUNTIME_CONTRACT.supportedStateVersions.includes(c.stateVersion)) {
+      issues.push(`release ${shortSha(r.sha)} declares state schema v${c.stateVersion}, unsupported by manager v${RUNTIME_CONTRACT.version}`);
+    }
+  }
+  return {
+    ok: issues.length === 0,
+    manager: RUNTIME_CONTRACT,
+    stateVersion,
+    releases: checkedReleases,
+    issues,
+  };
+}
+
+export function readLeaseFiles(runtimeDir) {
+  const dir = path.join(runtimeDir, "leases");
+  let names = [];
+  try {
+    names = fs.readdirSync(dir).filter((name) => name.endsWith(".json"));
+  } catch {
+    return [];
+  }
+  const leases = [];
+  for (const name of names) {
+    const parsed = readJson(path.join(dir, name));
+    if (parsed && typeof parsed === "object") leases.push({ ...parsed, file: path.join(dir, name) });
+  }
+  return leases;
+}
+
+export function isPidAlive(pid) {
+  const n = Number(pid);
+  if (!Number.isInteger(n) || n <= 0) return false;
+  try {
+    process.kill(n, 0);
+    return true;
+  } catch (err) {
+    return err?.code === "EPERM";
+  }
+}
+
+export function liveLeases(runtimeDir, { now = Date.now(), pidAlive = isPidAlive } = {}) {
+  return readLeaseFiles(runtimeDir).filter((lease) => {
+    const expires = Date.parse(lease.expiresAt || 0);
+    if (!Number.isFinite(expires) || expires <= now) return false;
+    return pidAlive(lease.pid) || (lease.childPid && pidAlive(lease.childPid));
+  });
 }
 
 export function acquireLock(runtimeDir, { staleMs = 30 * 60 * 1000 } = {}) {
@@ -351,9 +562,118 @@ function removeWorktree(repo, dir, log) {
   if (!fs.existsSync(dir)) return;
   const insideReleases = path.resolve(dir).includes(`${path.sep}releases${path.sep}`);
   if (!insideReleases) throw new Error(`refusing to remove non-release directory: ${dir}`);
-  git(repo, ["worktree", "remove", "--force", dir], { log, allowFailure: true });
+  // Clonefile-materialized releases have no .git metadata; only ask git to
+  // unregister legacy worktree-backed releases.
+  if (fs.existsSync(path.join(dir, ".git"))) {
+    git(repo, ["worktree", "remove", "--force", dir], { log, allowFailure: true });
+  }
   if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
   git(repo, ["worktree", "prune"], { log, allowFailure: true });
+}
+
+const CLONEFILE_PY = [
+  "import ctypes,sys,os",
+  "libc=ctypes.CDLL('/usr/lib/libSystem.B.dylib', use_errno=True)",
+  "fn=libc.clonefile",
+  "fn.argtypes=[ctypes.c_char_p,ctypes.c_char_p,ctypes.c_int]",
+  "fn.restype=ctypes.c_int",
+  "r=fn(sys.argv[1].encode(), sys.argv[2].encode(), 0)",
+  "if r != 0:",
+  "    e=ctypes.get_errno()",
+  "    print(os.strerror(e), file=sys.stderr)",
+  "    sys.exit(1)",
+].join("\n");
+
+/** APFS directory clone (one clonefile(2) syscall): ~1s for a 27k-file repo
+ * tree vs ~5s+ for `git worktree add`, and much less metadata contention under
+ * 18-lane load. Falls back to a normal worktree everywhere else. */
+export function cloneTreeWithClonefile(src, dst, { platform = process.platform, spawnFn = spawnSync, timeoutMs = 60000 } = {}) {
+  if (platform !== "darwin") return { ok: false, method: "clonefile", error: "clonefile is macOS-only" };
+  if (!fs.existsSync(src)) return { ok: false, method: "clonefile", error: `source missing: ${src}` };
+  if (fs.existsSync(dst)) return { ok: false, method: "clonefile", error: `destination exists: ${dst}` };
+  const res = spawnFn("/usr/bin/python3", ["-c", CLONEFILE_PY, src, dst], { encoding: "utf8", timeout: timeoutMs });
+  if (res?.error || res?.status !== 0) {
+    return {
+      ok: false,
+      method: "clonefile",
+      error: String(res?.stderr || res?.error?.message || res?.stdout || `exit ${res?.status}`).trim().slice(0, 300),
+    };
+  }
+  return { ok: true, method: "clonefile" };
+}
+
+function ensureStagingWorktree({ repo, stagingDir, sha, log, gitFn = git }) {
+  const inside = () => {
+    if (!fs.existsSync(path.join(stagingDir, ".git"))) return false;
+    try {
+      return gitFn(stagingDir, ["rev-parse", "--is-inside-work-tree"], { allowFailure: true }) === "true";
+    } catch {
+      return false;
+    }
+  };
+  const update = () => {
+    gitFn(stagingDir, ["reset", "--hard", "--no-recurse-submodules", sha], { log });
+    gitFn(stagingDir, ["clean", "-ffdqx"], { log });
+  };
+  if (inside()) {
+    try {
+      update();
+      return;
+    } catch (err) {
+      log(`staging worktree update failed (${String(err.message).split("\n")[0]}); recreating`);
+      gitFn(repo, ["worktree", "remove", "--force", stagingDir], { log, allowFailure: true });
+      fs.rmSync(stagingDir, { recursive: true, force: true });
+      gitFn(repo, ["worktree", "prune"], { log, allowFailure: true });
+    }
+  } else if (fs.existsSync(stagingDir)) {
+    fs.rmSync(stagingDir, { recursive: true, force: true });
+  }
+  fs.mkdirSync(path.dirname(stagingDir), { recursive: true });
+  gitFn(repo, ["worktree", "add", "--detach", stagingDir, sha], { log });
+  gitFn(stagingDir, ["clean", "-ffdqx"], { log, allowFailure: true });
+}
+
+export function materializeReleaseTree({
+  runtimeDir,
+  repo,
+  sha,
+  releaseDir,
+  log = () => {},
+  platform = process.platform,
+  spawnFn = spawnSync,
+  gitFn = git,
+} = {}) {
+  const started = Date.now();
+  if (platform === "darwin") {
+    const stagingDir = path.join(runtimeDir, "staging");
+    try {
+      const stagingStarted = Date.now();
+      ensureStagingWorktree({ repo, stagingDir, sha, log, gitFn });
+      const stagingMs = Date.now() - stagingStarted;
+      const cloneStarted = Date.now();
+      const res = cloneTreeWithClonefile(stagingDir, releaseDir, { platform, spawnFn });
+      if (!res.ok) throw new Error(res.error || "clonefile failed");
+      // Never leave staging's .git pointer in a release: running git in the
+      // release would otherwise mutate the shared staging worktree.
+      fs.rmSync(path.join(releaseDir, ".git"), { recursive: true, force: true });
+      const cloneMs = Date.now() - cloneStarted;
+      const ms = Date.now() - started;
+      log(`materialized ${shortSha(sha)} via staging + APFS clonefile (staging=${stagingMs}ms clone=${cloneMs}ms total=${ms}ms)`);
+      return { method: "clonefile", stagingDir, ms, stagingMs, cloneMs };
+    } catch (err) {
+      log(`clonefile materialization unavailable (${err.message}); falling back to git worktree add`);
+      try {
+        if (fs.existsSync(releaseDir)) fs.rmSync(releaseDir, { recursive: true, force: true });
+      } catch {
+        // best effort before fallback
+      }
+    }
+  }
+  const start = Date.now();
+  gitFn(repo, ["worktree", "add", "--detach", releaseDir, sha], { log });
+  const ms = Date.now() - start;
+  log(`created release worktree ${shortSha(sha)} via git worktree add in ${ms}ms`);
+  return { method: "worktree", ms };
 }
 
 function ensureSymlink(linkPath, target, label) {
@@ -449,16 +769,31 @@ export function webBuildCacheKey({ repo, sha, config, gitFn = git, stat = fs.sta
   // forces a 10+ minute rebuild.
   let webSources = "missing";
   try {
+    // Real build inputs: facet/web (Vite config, tsconfig, package/lock, src),
+    // the shared web/src tree pulled in through the @ alias, every workspace
+    // package (core / chat-kit / facet-components / tokens ... are resolved to
+    // source by vite.config), and the locale check script run before vite.
+    // Public directories are excluded: they are overlaid on every cache hit.
     const listed = String(
       gitFn(
         repo,
-        ["ls-tree", "-r", "--full-tree", sha, "--", "facet/web", "packages/core", "scripts/check-locales.js"],
+        [
+          "ls-tree",
+          "-r",
+          "--full-tree",
+          sha,
+          "--",
+          "facet/web",
+          "web/src",
+          "packages",
+          "scripts/check-locales.js",
+        ],
         { allowFailure: true },
       ) || "",
     );
     const relevant = listed
       .split("\n")
-      .filter((line) => line && !line.includes("\tfacet/web/public/"))
+      .filter((line) => line && !line.includes("\tfacet/web/public/") && !line.includes("\tweb/public/"))
       .sort()
       .join("\n");
     if (relevant) webSources = crypto.createHash("sha256").update(relevant).digest("hex").slice(0, 24);
@@ -512,17 +847,38 @@ export function pruneWebBuildCache(cacheRoot, keep = 3, keepKey = null) {
 }
 
 export function buildRelease({ runtimeDir, repo, sha, config, log }) {
+  const startedAt = new Date().toISOString();
+  const started = Date.now();
   const releaseDir = path.join(runtimeDir, "releases", sha);
   if (isReadyRelease(releaseDir, sha)) {
+    const meta = readReleaseMeta(releaseDir);
     log(`release ${shortSha(sha)} already built`);
-    return { releaseDir, meta: readReleaseMeta(releaseDir) };
+    return {
+      releaseDir,
+      meta,
+      build: {
+        sha,
+        startedAt,
+        finishedAt: startedAt,
+        totalMs: 0,
+        materialize: meta.materialize || "existing",
+        materializeMs: 0,
+        webMs: 0,
+        cacheKey: null,
+        cacheHit: true,
+        reusedRelease: true,
+        webAsset: meta.webAsset || null,
+        builtAt: meta.builtAt || null,
+      },
+    };
   }
   fs.mkdirSync(path.join(runtimeDir, "releases"), { recursive: true });
   if (fs.existsSync(releaseDir)) removeWorktree(repo, releaseDir, log);
+  log.event?.("build_start", { sha: shortSha(sha) });
 
-  log(`creating release worktree for ${shortSha(sha)}`);
-  git(repo, ["worktree", "add", "--detach", releaseDir, sha], { log });
+  let materialize = null;
   try {
+    materialize = materializeReleaseTree({ runtimeDir, repo, sha, releaseDir, log });
     ensureSymlink(
       path.join(releaseDir, "node_modules"),
       config.sharedNodeModules,
@@ -539,8 +895,11 @@ export function buildRelease({ runtimeDir, repo, sha, config, log }) {
     const cacheKey = webBuildCacheKey({ repo, sha, config });
     const cacheDir = path.join(cacheRoot, cacheKey);
     const distDir = path.join(releaseDir, "facet", "web", "dist");
+    const webStarted = Date.now();
     let builtWeb = false;
+    let cacheHit = false;
     if (fs.existsSync(path.join(cacheDir, "index.html"))) {
+      cacheHit = true;
       fs.rmSync(distDir, { recursive: true, force: true });
       fs.cpSync(cacheDir, distDir, { recursive: true });
       // Overlay the release's own public/ verbatim (cache stores dist without public/).
@@ -552,7 +911,7 @@ export function buildRelease({ runtimeDir, repo, sha, config, log }) {
     } else {
       const buildLog = path.join(runtimeDir, "logs", `build-${shortSha(sha)}.log`);
       fs.mkdirSync(path.dirname(buildLog), { recursive: true });
-      log(`building web dist for ${shortSha(sha)}`);
+      log(`building web dist for ${shortSha(sha)} (cache miss ${cacheKey.slice(0, 12)})`);
       const build = spawnSync("npm", ["run", "build"], {
         cwd: path.join(releaseDir, "facet", "web"),
         env: {
@@ -572,6 +931,7 @@ export function buildRelease({ runtimeDir, repo, sha, config, log }) {
       }
       builtWeb = true;
     }
+    const webMs = Date.now() - webStarted;
 
     for (const rel of ["facet/index.js", "facet/cli/facet.js"]) {
       const check = spawnSync(process.execPath, ["--check", path.join(releaseDir, rel)], {
@@ -597,20 +957,53 @@ export function buildRelease({ runtimeDir, repo, sha, config, log }) {
 
     const webAsset = resolveWebAsset(releaseDir);
     if (!webAsset) throw new Error("web dist index.html has no index-*.js asset");
+    const builtAt = new Date().toISOString();
     const meta = {
       sha,
-      builtAt: new Date().toISOString(),
+      builtAt,
       webAsset,
       node: process.version,
       sourceRepo: repo,
+      materialize: materialize.method,
+      materializeMs: materialize.ms,
+      stagingMs: materialize.stagingMs ?? null,
+      cloneMs: materialize.cloneMs ?? null,
+      webBuildMs: webMs,
+      cacheKey,
+      cacheHit,
+      contract: {
+        name: RUNTIME_CONTRACT.name,
+        version: RUNTIME_CONTRACT.version,
+        stateVersion: RUNTIME_CONTRACT.stateVersion,
+        releaseMetaVersion: RUNTIME_CONTRACT.releaseMetaVersion,
+        leaseVersion: RUNTIME_CONTRACT.leaseVersion,
+      },
       sharedNodeModules: config.sharedNodeModules,
       sharedWebNodeModules: config.sharedWebNodeModules,
       sharedHostWebNodeModules: config.sharedHostWebNodeModules,
     };
     atomicWriteJson(path.join(releaseDir, RELEASE_META_FILE), meta);
-    log(`release ${shortSha(sha)} built (webAsset=${webAsset})`);
-    return { releaseDir, meta };
+    const build = {
+      sha,
+      startedAt,
+      finishedAt: builtAt,
+      totalMs: Date.now() - started,
+      materialize: materialize.method,
+      materializeMs: materialize.ms,
+      stagingMs: materialize.stagingMs ?? null,
+      cloneMs: materialize.cloneMs ?? null,
+      webMs,
+      cacheKey,
+      cacheHit,
+      webBuilt: builtWeb,
+      webAsset,
+      builtAt,
+    };
+    log.event?.("build_done", build);
+    log(`release ${shortSha(sha)} built in ${build.totalMs}ms (materialize=${build.materialize} ${build.materializeMs}ms, web=${webMs}ms ${cacheHit ? "cache-hit" : "cache-miss"}, webAsset=${webAsset})`);
+    return { releaseDir, meta, build };
   } catch (err) {
+    log.event?.("build_failed", { sha: shortSha(sha), error: err.message, materialize: materialize?.method || null });
     removeWorktree(repo, releaseDir, log);
     throw err;
   }
@@ -677,26 +1070,137 @@ export async function waitForHealth(config, expectedSha, log, timeoutSec = confi
   return { ok: false, reason: lastFailure };
 }
 
+function atomicCopyFile(src, target, mode = 0o755) {
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  const tmp = `${target}.next-${process.pid}-${Date.now()}`;
+  fs.copyFileSync(src, tmp);
+  fs.chmodSync(tmp, mode);
+  fs.renameSync(tmp, target);
+}
+
+function validateNodeScript(file, { help = false } = {}) {
+  const args = help ? [file, "--help"] : ["--check", file];
+  const res = spawnSync(process.execPath, args, { encoding: "utf8", timeout: 5000 });
+  if (res.error) return { ok: false, reason: res.error.message };
+  if (res.status !== 0) return { ok: false, reason: (res.stderr || res.stdout || `exit ${res.status}`).trim().slice(0, 300) };
+  return { ok: true };
+}
+
+/** Refresh the launchd-facing wrapper scripts from a release.
+ *
+ * - facet-service.mjs is syntax-checked before atomic replacement (a bad
+ *   wrapper would take every service down; activation health still guards it).
+ * - facet-runtime.mjs (the manager) is NEVER executed straight from a release:
+ *   it is staged as bin/manager.mjs only after `--help` smoke validation, the
+ *   previous manager is kept as bin/manager.previous.mjs, and the stable
+ *   bin/facet-runtime.mjs bootstrap falls back to it if a future manager dies.
+ */
 export function syncWrapperScripts({ runtimeDir, releaseDir, log = () => {} } = {}) {
   const binDir = path.join(runtimeDir, "bin");
   fs.mkdirSync(binDir, { recursive: true });
   const copied = [];
-  for (const name of ["facet-service.mjs", "facet-runtime.mjs"]) {
-    const src = path.join(releaseDir, "scripts", name);
-    if (!fs.existsSync(src)) continue;
-    const target = path.join(binDir, name);
+  const releaseMeta = readReleaseMeta(releaseDir);
+  const releaseSha = releaseMeta.sha || path.basename(releaseDir);
+
+  // 1) service launcher wrapper
+  const serviceSrc = path.join(releaseDir, "scripts", "facet-service.mjs");
+  if (fs.existsSync(serviceSrc)) {
+    const serviceTarget = path.join(binDir, "facet-service.mjs");
     try {
-      const same = fs.existsSync(target) && fs.readFileSync(src).equals(fs.readFileSync(target));
-      if (same) continue;
-      const tmp = `${target}.next-${process.pid}`;
-      fs.copyFileSync(src, tmp);
-      fs.chmodSync(tmp, 0o755);
-      fs.renameSync(tmp, target);
-      copied.push(name);
-      log(`updated wrapper script ${name} from release ${shortSha(readReleaseMeta(releaseDir).sha || path.basename(releaseDir))}`);
+      const same = fs.existsSync(serviceTarget) && fs.readFileSync(serviceSrc).equals(fs.readFileSync(serviceTarget));
+      if (!same) {
+        const candidate = path.join(binDir, `.facet-service.candidate-${process.pid}.mjs`);
+        fs.copyFileSync(serviceSrc, candidate);
+        fs.chmodSync(candidate, 0o755);
+        const check = validateNodeScript(candidate);
+        if (!check.ok) {
+          fs.rmSync(candidate, { force: true });
+          log(`warning: rejected facet-service.mjs from ${shortSha(releaseSha)}: ${check.reason}`);
+          log.event?.("wrapper_rejected", { script: "facet-service.mjs", sha: shortSha(releaseSha), reason: check.reason });
+        } else {
+          if (fs.existsSync(serviceTarget)) {
+            atomicCopyFile(serviceTarget, path.join(binDir, "facet-service.previous.mjs"));
+          }
+          fs.renameSync(candidate, serviceTarget);
+          copied.push("facet-service.mjs");
+          log(`updated wrapper script facet-service.mjs from release ${shortSha(releaseSha)}`);
+          log.event?.("wrapper_updated", { script: "facet-service.mjs", sha: shortSha(releaseSha) });
+        }
+      }
     } catch (err) {
-      log(`warning: failed to update wrapper script ${name}: ${err.message}`);
+      log(`warning: failed to update wrapper script facet-service.mjs: ${err.message}`);
     }
+  }
+
+  // 2) stable bootstrap -> bin/facet-runtime.mjs
+  const bootstrapSrc = path.join(releaseDir, "scripts", "facet-runtime-bootstrap.mjs");
+  const bootstrapTarget = path.join(binDir, "facet-runtime.mjs");
+  if (fs.existsSync(bootstrapSrc)) {
+    try {
+      const same = fs.existsSync(bootstrapTarget) && fs.readFileSync(bootstrapSrc).equals(fs.readFileSync(bootstrapTarget));
+      if (!same) {
+        const candidate = path.join(binDir, `.bootstrap.candidate-${process.pid}.mjs`);
+        fs.copyFileSync(bootstrapSrc, candidate);
+        fs.chmodSync(candidate, 0o755);
+        const check = validateNodeScript(candidate);
+        if (!check.ok) {
+          fs.rmSync(candidate, { force: true });
+          log(`warning: rejected runtime bootstrap from ${shortSha(releaseSha)}: ${check.reason}`);
+          log.event?.("wrapper_rejected", { script: "facet-runtime-bootstrap.mjs", sha: shortSha(releaseSha), reason: check.reason });
+        } else {
+          if (fs.existsSync(bootstrapTarget)) {
+            atomicCopyFile(bootstrapTarget, path.join(binDir, "facet-runtime-bootstrap.previous.mjs"));
+          }
+          fs.renameSync(candidate, bootstrapTarget);
+          copied.push("facet-runtime-bootstrap.mjs");
+          log(`updated stable runtime bootstrap from release ${shortSha(releaseSha)}`);
+        }
+      }
+    } catch (err) {
+      log(`warning: failed to update runtime bootstrap: ${err.message}`);
+    }
+  }
+
+  // 3) manager candidate -> bin/manager.mjs (validated, previous kept)
+  const managerSrc = path.join(releaseDir, "scripts", "facet-runtime.mjs");
+  const managerTarget = path.join(binDir, "manager.mjs");
+  const managerPrevious = path.join(binDir, "manager.previous.mjs");
+  const managerStateFile = path.join(binDir, ".manager-state.json");
+  if (fs.existsSync(managerSrc) && fs.existsSync(bootstrapSrc)) {
+    try {
+      const same = fs.existsSync(managerTarget) && fs.readFileSync(managerSrc).equals(fs.readFileSync(managerTarget));
+      if (!same) {
+        const candidate = path.join(binDir, `.manager.candidate-${process.pid}.mjs`);
+        fs.copyFileSync(managerSrc, candidate);
+        fs.chmodSync(candidate, 0o755);
+        const check = validateNodeScript(candidate, { help: true });
+        if (!check.ok) {
+          fs.rmSync(candidate, { force: true });
+          log(`warning: rejected runtime manager from ${shortSha(releaseSha)}: ${check.reason}`);
+          log.event?.("manager_rejected", { sha: shortSha(releaseSha), reason: check.reason });
+        } else {
+          const prior = readJson(managerStateFile) || {};
+          if (fs.existsSync(managerTarget)) {
+            atomicCopyFile(managerTarget, managerPrevious);
+          }
+          fs.renameSync(candidate, managerTarget);
+          atomicWriteJson(managerStateFile, {
+            current: { path: managerTarget, sha: releaseSha, updatedAt: new Date().toISOString() },
+            previous: fs.existsSync(managerPrevious)
+              ? { path: managerPrevious, sha: prior.current?.sha || null }
+              : null,
+            bootstrap: bootstrapTarget,
+          });
+          copied.push("facet-runtime.mjs");
+          log(`updated runtime manager candidate from release ${shortSha(releaseSha)} (previous kept at ${path.basename(managerPrevious)})`);
+          log.event?.("manager_updated", { sha: shortSha(releaseSha), previousSha: prior.current?.sha || null });
+        }
+      }
+    } catch (err) {
+      log(`warning: failed to update runtime manager: ${err.message}`);
+    }
+  } else if (fs.existsSync(managerSrc) && !fs.existsSync(bootstrapSrc)) {
+    log("warning: release has no facet-runtime-bootstrap.mjs; leaving runtime manager unchanged");
   }
   return copied;
 }
@@ -709,18 +1213,21 @@ export async function activateRelease({
   log,
   noRestart = false,
   state = readState(runtimeDir),
+  buildInfo = null,
 }) {
   const previous = readActiveRelease(runtimeDir);
   const currentPath = path.join(runtimeDir, "current");
   const meta = readReleaseMeta(releaseDir);
   const priorPreviousSha = state.previousSha || null;
   const priorPreviousPath = state.previousPath || null;
+  log.event?.("activate_start", { sha: shortSha(sha), previous: previous ? shortSha(previous.sha) : null });
   log(`activating release ${shortSha(sha)} (previous ${previous ? shortSha(previous.sha) : "none"})`);
   atomicSymlink(releaseDir, currentPath);
   syncWrapperScripts({ runtimeDir, releaseDir, log });
 
   const nextState = {
     ...state,
+    runtimeSchemaVersion: RUNTIME_CONTRACT.stateVersion,
     activeSha: sha,
     activePath: releaseDir,
     previousSha: previous?.sha || priorPreviousSha,
@@ -732,11 +1239,13 @@ export async function activateRelease({
     failedSha: null,
     failedAt: null,
     lastError: null,
+    lastSkip: null,
   };
   writeState(runtimeDir, nextState);
 
   if (noRestart) {
     log("activation complete (--no-restart: skipped launchd restart and health verification)");
+    log.event?.("activate_done", { sha: shortSha(sha), verified: false, noRestart: true });
     return { ok: true, state: nextState };
   }
 
@@ -750,15 +1259,31 @@ export async function activateRelease({
     nextState.lastSuccessAt = new Date().toISOString();
     nextState.lastVerifiedAt = nextState.lastSuccessAt;
     nextState.lastError = null;
-    nextState.lastBuild = { sha, builtAt: meta.builtAt || null, webAsset: meta.webAsset || null };
+    nextState.lastBuild = buildInfo || { sha, builtAt: meta.builtAt || null, webAsset: meta.webAsset || null };
+    nextState.cache = buildInfo
+      ? { cacheKey: buildInfo.cacheKey || null, cacheHit: Boolean(buildInfo.cacheHit), webMs: buildInfo.webMs ?? null, materialize: buildInfo.materialize || null, materializeMs: buildInfo.materializeMs ?? null, updatedAt: nextState.lastSuccessAt }
+      : state.cache || null;
     writeState(runtimeDir, nextState);
+    log.event?.("activate_done", { sha: shortSha(sha), verified: true });
     log(`activated ${shortSha(sha)} and health verified`);
     return { ok: true, state: nextState };
   }
 
+  log.event?.("health_failed", { sha: shortSha(sha), reason: failure });
   log(`activation of ${shortSha(sha)} failed: ${failure}`);
+  const failedAt = new Date().toISOString();
   nextState.lastError = failure;
-  nextState.lastErrorAt = new Date().toISOString();
+  nextState.lastErrorAt = failedAt;
+  const rollback = {
+    at: failedAt,
+    fromSha: sha,
+    fromShort: shortSha(sha),
+    toSha: previous?.sha || null,
+    toShort: previous?.sha ? shortSha(previous.sha) : null,
+    reason: failure,
+  };
+  const limit = Math.max(1, Number(config.rollbackHistoryLimit ?? 10));
+  nextState.rollbackHistory = [...(Array.isArray(state.rollbackHistory) ? state.rollbackHistory : []), rollback].slice(-limit);
   if (previous?.path && fs.existsSync(previous.path)) {
     atomicSymlink(previous.path, currentPath);
     syncWrapperScripts({ runtimeDir, releaseDir: previous.path, log });
@@ -766,12 +1291,16 @@ export async function activateRelease({
     nextState.activePath = previous.path;
     nextState.previousSha = priorPreviousSha;
     nextState.previousPath = priorPreviousPath;
-    nextState.rolledBackAt = new Date().toISOString();
+    nextState.rolledBackAt = failedAt;
     writeState(runtimeDir, nextState);
     log(`rolled back current -> ${shortSha(previous.sha)}`);
+    log.event?.("rollback", rollback);
     if (!noRestart) {
       const rollbackRestart = restartServices(config, log);
-      if (rollbackRestart.length) log(`rollback restart failures: ${rollbackRestart.join("; ")}`);
+      if (rollbackRestart.length) {
+        log(`rollback restart failures: ${rollbackRestart.join("; ")}`);
+        log.event?.("rollback_restart_failed", { failures: rollbackRestart });
+      }
     }
   } else {
     try {
@@ -781,8 +1310,10 @@ export async function activateRelease({
     }
     nextState.activeSha = null;
     nextState.activePath = null;
+    nextState.rolledBackAt = failedAt;
     writeState(runtimeDir, nextState);
     log("no previous release available to roll back to; removed current link");
+    log.event?.("rollback_no_previous", rollback);
   }
   throw new Error(failure);
 }
@@ -801,7 +1332,9 @@ export function pruneReleases({
   config,
   log,
   state = readState(runtimeDir),
-  releaseInUse = releaseProcessesUsing,
+  releaseInUse = null,
+  leases = null,
+  now = Date.now(),
 }) {
   const releases = listReleases(runtimeDir);
   const activeSha = state.activeSha || readActiveRelease(runtimeDir)?.sha || null;
@@ -811,40 +1344,138 @@ export function pruneReleases({
     previousSha,
     keepReleases: config.keepReleases,
   });
+  const live = leases || liveLeases(runtimeDir, { now });
   const removed = [];
   for (const release of removable) {
-    const pids = releaseInUse(release.dir);
-    if (pids.length) {
-      log(`keeping old release ${shortSha(release.sha)}: still referenced by pid(s) ${pids.join(",")}`);
+    const pids = releaseInUse ? releaseInUse(release.dir) : releaseProcessesUsing(release.dir);
+    const usingLeases = live.filter((lease) => lease.releaseDir && path.resolve(lease.releaseDir) === path.resolve(release.dir));
+    if (pids.length || usingLeases.length) {
+      const leaseIds = usingLeases.map((lease) => lease.id || path.basename(lease.file || ""));
+      log(
+        `keeping old release ${shortSha(release.sha)}: still in use` +
+          `${pids.length ? ` by pid(s) ${pids.join(",")}` : ""}` +
+          `${leaseIds.length ? ` by lease(s) ${leaseIds.join(",")}` : ""}`,
+      );
+      log.event?.("prune_kept", { sha: shortSha(release.sha), pids, leaseIds });
       continue;
     }
     log(`pruning old release ${shortSha(release.sha)}`);
     removeWorktree(config.repo, release.dir, log);
     removed.push(release.sha);
+    log.event?.("prune_removed", { sha: shortSha(release.sha) });
   }
   return removed;
 }
 
-export function cmdStatus({ runtimeDir, config, flags }) {
+export function runtimeStatus({
+  runtimeDir,
+  config = null,
+  now = Date.now(),
+  statfs = fs.statfsSync,
+  pidAlive = isPidAlive,
+  pgrep = spawnSync,
+  gitFn = git,
+} = {}) {
+  const cfg = config || loadConfig({ runtimeDir });
   const state = readState(runtimeDir);
   const active = readActiveRelease(runtimeDir);
-  const releases = listReleases(runtimeDir).map((r) => ({
-    sha: r.sha,
-    short: shortSha(r.sha),
-    dir: r.dir,
-    builtAt: r.meta?.builtAt || null,
-    webAsset: r.meta?.webAsset || null,
-  }));
-  const out = {
+  const releases = listReleases(runtimeDir);
+  const allLeases = readLeaseFiles(runtimeDir);
+  const leases = allLeases.filter((lease) => {
+    const expires = Date.parse(lease.expiresAt || 0);
+    if (!Number.isFinite(expires) || expires <= now) return false;
+    return pidAlive(lease.pid) || (lease.childPid && pidAlive(lease.childPid));
+  });
+  const disk = evaluateDiskGuard({ runtimeDir, config: cfg, statfs, now });
+  const ref = runtimeTrackingRef(cfg.branch);
+  const origin = {
+    ref,
+    targetSha: null,
+    behind: null,
+    behindKnown: false,
+    lastCheckAt: state.lastCheckAt || null,
+    upToDate: null,
+  };
+  try {
+    if (cfg.repo && fs.existsSync(cfg.repo)) {
+      const target = gitFn(cfg.repo, ["rev-parse", "--verify", `${ref}^{commit}`], { allowFailure: true });
+      if (target) {
+        origin.targetSha = target;
+        if (active?.sha) {
+          const count = gitFn(cfg.repo, ["rev-list", "--count", `${active.sha}..${target}`], { allowFailure: true });
+          const n = Number(count);
+          if (Number.isFinite(n)) {
+            origin.behind = n;
+            origin.behindKnown = true;
+            origin.upToDate = n === 0;
+          }
+        }
+      }
+    }
+  } catch (err) {
+    origin.error = err.message;
+  }
+  const compat = checkRuntimeCompatibility({ state, releases: releases.map((r) => ({ ...r, meta: r.meta || {} })) });
+  const activeSha = active?.sha || state.activeSha || null;
+  const previousSha = state.previousSha || null;
+  const annotated = releases
+    .sort((a, b) => (b.mtimeMs || 0) - (a.mtimeMs || 0))
+    .map((release) => {
+      let pids = [];
+      try {
+        pids = releaseProcessesUsing(release.dir, { pgrep });
+      } catch {
+        pids = [];
+      }
+      const usingLeases = leases.filter((lease) => lease.releaseDir && path.resolve(lease.releaseDir) === path.resolve(release.dir));
+      return {
+        sha: release.sha,
+        short: shortSha(release.sha),
+        dir: release.dir,
+        builtAt: release.meta?.builtAt || null,
+        webAsset: release.meta?.webAsset || null,
+        mtimeMs: release.mtimeMs || null,
+        active: release.sha === activeSha,
+        previous: release.sha === previousSha,
+        contract: releaseContract(release.meta || {}),
+        materialize: release.meta?.materialize || null,
+        inUse: {
+          pids,
+          leaseIds: usingLeases.map((lease) => lease.id || path.basename(lease.file || "")),
+          inUse: pids.length > 0 || usingLeases.length > 0,
+        },
+      };
+    });
+  const managerStateFile = path.join(runtimeDir, "bin", ".manager-state.json");
+  const manager = {
+    ...(readJson(managerStateFile) || {}),
+    bootstrapPath: path.join(runtimeDir, "bin", "facet-runtime.mjs"),
+    managerPath: path.join(runtimeDir, "bin", "manager.mjs"),
+    previousManagerPath: path.join(runtimeDir, "bin", "manager.previous.mjs"),
+    bootstrapExists: fs.existsSync(path.join(runtimeDir, "bin", "facet-runtime.mjs")),
+    managerExists: fs.existsSync(path.join(runtimeDir, "bin", "manager.mjs")),
+  };
+  const cleanLeases = leases.map(({ file, ...lease }) => lease);
+  return {
+    ok: true,
     runtimeDir,
+    generatedAt: new Date(now).toISOString(),
+    contract: RUNTIME_CONTRACT,
     config: {
-      repo: config.repo,
-      remote: config.remote,
-      branch: config.branch,
-      keepReleases: config.keepReleases,
-      debounceSec: config.debounceSec,
-      restartLabels: config.restartLabels,
-      healthChecks: (config.healthChecks || []).map((c) => c.url),
+      repo: cfg.repo,
+      remote: cfg.remote,
+      branch: cfg.branch,
+      keepReleases: cfg.keepReleases,
+      debounceSec: cfg.debounceSec,
+      maxDebounceSec: cfg.maxDebounceSec,
+      retryDelaySec: cfg.retryDelaySec,
+      healthTimeoutSec: cfg.healthTimeoutSec,
+      healthPollMs: cfg.healthPollMs,
+      minFreeBytes: cfg.minFreeBytes,
+      leaseTtlMs: cfg.leaseTtlMs,
+      leaseHeartbeatMs: cfg.leaseHeartbeatMs,
+      restartLabels: cfg.restartLabels,
+      healthChecks: (cfg.healthChecks || []).map((check) => check.url),
     },
     active: active
       ? {
@@ -853,20 +1484,46 @@ export function cmdStatus({ runtimeDir, config, flags }) {
           path: active.path,
           builtAt: active.meta?.builtAt || null,
           webAsset: active.meta?.webAsset || null,
+          materialize: active.meta?.materialize || null,
+          contract: releaseContract(active.meta || {}),
         }
       : null,
     previous: state.previousSha
       ? { sha: state.previousSha, short: shortSha(state.previousSha), path: state.previousPath || null }
       : null,
     pending: state.pendingSha
-      ? { sha: state.pendingSha, since: state.pendingSince || null }
+      ? {
+          sha: state.pendingSha,
+          short: shortSha(state.pendingSha),
+          since: state.pendingSince || null,
+          firstAt: state.pendingFirstAt || state.pendingSince || null,
+        }
       : null,
+    origin,
+    disk,
+    schema: compat,
+    leases: cleanLeases,
+    staleLeases: allLeases.length - leases.length,
+    releases: annotated,
     lastSuccessAt: state.lastSuccessAt || null,
     lastVerifiedAt: state.lastVerifiedAt || null,
+    lastCheckAt: state.lastCheckAt || null,
+    lastBuild: state.lastBuild || null,
+    lastBuildAttempt: state.lastBuildAttempt || null,
     lastError: state.lastError || null,
     lastErrorAt: state.lastErrorAt || null,
-    releases,
+    failedSha: state.failedSha || null,
+    rolledBackAt: state.rolledBackAt || null,
+    rollbackHistory: Array.isArray(state.rollbackHistory) ? state.rollbackHistory : [],
+    cache: state.cache || null,
+    lastSkip: state.lastSkip || null,
+    manager,
+    events: readRecentEvents(runtimeDir, 40),
   };
+}
+
+export function cmdStatus({ runtimeDir, config, flags }) {
+  const out = runtimeStatus({ runtimeDir, config });
   if (flags.json) {
     console.log(JSON.stringify(out, null, 2));
     return 0;
@@ -874,10 +1531,31 @@ export function cmdStatus({ runtimeDir, config, flags }) {
   console.log(`runtime: ${runtimeDir}`);
   console.log(`active:  ${out.active ? `${out.active.short} (${out.active.webAsset || "no web asset"})` : "(none)"}`);
   console.log(`previous:${out.previous ? ` ${out.previous.short}` : " (none)"}`);
-  console.log(`pending: ${out.pending ? `${shortSha(out.pending.sha)} since ${out.pending.since}` : "(none)"}`);
+  console.log(`pending: ${out.pending ? `${out.pending.short} since ${out.pending.since}` : "(none)"}`);
+  if (out.origin.behindKnown) console.log(`origin/${config.branch}: ${out.origin.behind} commit(s) behind ${shortSha(out.origin.targetSha)}`);
+  console.log(
+    `disk:    ${out.disk.supported ? `${humanBytes(out.disk.freeBytes)} free / ${humanBytes(out.disk.totalBytes)} total` : "unknown"}` +
+      ` (watermark ${out.disk.minFreeGb} GiB)${out.disk.ok ? "" : ` — ${out.disk.reason}`}`,
+  );
+  console.log(`schema:  ${out.schema.ok ? "ok" : `unhealthy: ${out.schema.issues.join("; ")}`}`);
+  console.log(`leases:  ${out.leases.length} live${out.staleLeases ? `, ${out.staleLeases} stale` : ""}`);
+  if (out.lastBuild) {
+    console.log(
+      `lastBuild: ${shortSha(out.lastBuild.sha)} in ${out.lastBuild.totalMs ?? "?"}ms` +
+        `${out.lastBuild.materialize ? ` (materialize=${out.lastBuild.materialize} ${out.lastBuild.materializeMs ?? "?"}ms, web=${out.lastBuild.webMs ?? "?"}ms, ${out.lastBuild.cacheHit ? "cache-hit" : "cache-miss"})` : ""}`,
+    );
+  }
   console.log(`lastSuccessAt: ${out.lastSuccessAt || "(never)"}`);
   if (out.lastError) console.log(`lastError: ${out.lastError} @ ${out.lastErrorAt || "?"}`);
   console.log(`releases: ${out.releases.map((r) => r.short).join(", ") || "(none)"}`);
+  const healthUrl = (out.config.healthChecks || [])[0];
+  if (healthUrl) {
+    try {
+      console.log(`dashboard: ${new URL("/runtime", healthUrl).toString()}`);
+    } catch {
+      // non-URL health check; omit dashboard hint
+    }
+  }
   return 0;
 }
 
@@ -890,19 +1568,57 @@ export async function cmdSync({ runtimeDir, config, flags, log }) {
   try {
     if (!config.repo) throw new Error("runtime config missing repo (run init or set --repo)");
     const state = readState(runtimeDir);
+    const preCompat = checkRuntimeCompatibility({ state, releases: [] });
+    if (!preCompat.ok) {
+      log(`sync refused: runtime schema incompatible (${preCompat.issues.join("; ")})`);
+      log.event?.("schema_incompatible", { issues: preCompat.issues });
+      return { code: 1, action: "incompatible", error: preCompat.issues.join("; ") };
+    }
     const now = Date.now();
     state.lastCheckAt = new Date(now).toISOString();
+
+    // Self-protection: never start a build on a nearly-full runtime volume.
+    let disk = evaluateDiskGuard({ runtimeDir, config, now: new Date(now) });
+    if (!disk.ok) {
+      let pruned = [];
+      try {
+        pruned = pruneReleases({ runtimeDir, config, log, state, now });
+      } catch (err) {
+        log(`disk guard prune failed: ${err.message}`);
+      }
+      const recheck = evaluateDiskGuard({ runtimeDir, config, now: new Date(now) });
+      if (!recheck.ok) {
+        state.lastSkip = {
+          reason: "disk_low",
+          at: new Date(now).toISOString(),
+          freeBytes: recheck.freeBytes,
+          minFreeBytes: recheck.minFreeBytes,
+          pruned,
+        };
+        writeState(runtimeDir, state);
+        log(`disk guard: ${recheck.reason}; skipping build`);
+        log.event?.("sync_skipped", { reason: "disk_low", freeBytes: recheck.freeBytes, minFreeBytes: recheck.minFreeBytes, pruned });
+        return { code: 0, action: "disk-low", disk: recheck };
+      }
+      disk = recheck;
+      log(`disk guard passed after pruning ${pruned.length} old release(s): ${humanBytes(disk.freeBytes)} free`);
+    }
+
     const { sha } = fetchLatest({ repo: config.repo, remote: config.remote, branch: config.branch, log });
+    log.event?.("fetch_ok", { sha: shortSha(sha) });
     const active = readActiveRelease(runtimeDir);
 
     if (active?.sha === sha && isReadyRelease(active.path, sha)) {
+      state.runtimeSchemaVersion = RUNTIME_CONTRACT.stateVersion;
       state.pendingSha = null;
       state.pendingSince = null;
       state.pendingFirstAt = null;
       state.activeSha = sha;
       state.activePath = active.path;
+      state.lastSkip = null;
       writeState(runtimeDir, state);
       log(`already on latest ${shortSha(sha)}; no-op`);
+      log.event?.("sync_noop", { sha: shortSha(sha) });
       return { code: 0, action: "noop", sha };
     }
 
@@ -915,6 +1631,7 @@ export async function cmdSync({ runtimeDir, config, flags, log }) {
     ) {
       log(`retry backoff for failed ${shortSha(sha)} (set --force to retry now)`);
       writeState(runtimeDir, state);
+      log.event?.("sync_backoff", { sha: shortSha(sha) });
       return { code: 0, action: "backoff", sha };
     }
 
@@ -930,18 +1647,29 @@ export async function cmdSync({ runtimeDir, config, flags, log }) {
     writeState(runtimeDir, state);
     if (debounce.wait) {
       log(`debouncing ${shortSha(sha)} until ${state.pendingSince} + ${config.debounceSec}s`);
+      log.event?.("sync_debounced", { sha: shortSha(sha), pendingSince: state.pendingSince });
       return { code: 0, action: "debounced", sha };
     }
 
     log(`building latest ${config.remote}/${config.branch} = ${shortSha(sha)}`);
-    const { releaseDir, meta } = buildRelease({
+    log.event?.("sync_build", { sha: shortSha(sha) });
+    const { releaseDir, meta, build } = buildRelease({
       runtimeDir,
       repo: config.repo,
       sha,
       config,
       log,
     });
+    const compat = checkRuntimeCompatibility({
+      state: readState(runtimeDir),
+      releases: [{ sha, meta }],
+    });
+    if (!compat.ok) {
+      throw new Error(`release ${shortSha(sha)} incompatible with runtime contract: ${compat.issues.join("; ")}`);
+    }
     const current = readState(runtimeDir);
+    current.lastBuildAttempt = build;
+    writeState(runtimeDir, current);
     await activateRelease({
       runtimeDir,
       config,
@@ -950,13 +1678,16 @@ export async function cmdSync({ runtimeDir, config, flags, log }) {
       log,
       noRestart: Boolean(flags.noRestart),
       state: current,
+      buildInfo: build,
     });
     const updated = readState(runtimeDir);
     pruneReleases({ runtimeDir, config, log, state: updated });
     log(`sync complete: active=${shortSha(sha)} webAsset=${meta.webAsset}`);
-    return { code: 0, action: "activated", sha, webAsset: meta.webAsset };
+    log.event?.("sync_complete", { sha: shortSha(sha), webAsset: meta.webAsset, totalMs: build.totalMs, cacheHit: build.cacheHit });
+    return { code: 0, action: "activated", sha, webAsset: meta.webAsset, build };
   } catch (err) {
     log(`sync failed: ${err.message}`);
+    log.event?.("sync_failed", { error: err.message });
     const state = readState(runtimeDir);
     const active = readActiveRelease(runtimeDir);
     // Record the failure against the attempted target (state.activeSha is back
@@ -1000,6 +1731,11 @@ export async function cmdActivate({ runtimeDir, config, flags, log, target }) {
       throw new Error(`ready release not found for ${target}`);
     }
     const state = readState(runtimeDir);
+    const compat = checkRuntimeCompatibility({
+      state,
+      releases: [{ sha: match.sha, meta: readReleaseMeta(match.dir) }],
+    });
+    if (!compat.ok) throw new Error(`release ${shortSha(match.sha)} incompatible with runtime contract: ${compat.issues.join("; ")}`);
     await activateRelease({
       runtimeDir,
       config,
@@ -1021,10 +1757,25 @@ export function cmdInit({ runtimeDir, config }) {
   fs.mkdirSync(path.join(runtimeDir, "releases"), { recursive: true });
   fs.mkdirSync(path.join(runtimeDir, "logs"), { recursive: true });
   const here = path.dirname(fileURLToPath(import.meta.url));
-  for (const name of ["facet-service.mjs", "facet-runtime.mjs"]) {
+  // Stable bootstrap is what launchd runs; the mutable manager is manager.mjs.
+  const installs = [
+    ["facet-service.mjs", "facet-service.mjs"],
+    ["facet-runtime-bootstrap.mjs", "facet-runtime.mjs"],
+    ["facet-runtime.mjs", "manager.mjs"],
+  ];
+  for (const [name, targetName] of installs) {
     const src = path.join(here, name);
-    if (fs.existsSync(src)) fs.copyFileSync(src, path.join(runtimeDir, "bin", name));
+    const target = path.join(runtimeDir, "bin", targetName);
+    if (fs.existsSync(src)) {
+      fs.copyFileSync(src, target);
+      fs.chmodSync(target, 0o755);
+    }
   }
+  atomicWriteJson(path.join(runtimeDir, "bin", ".manager-state.json"), {
+    current: { path: path.join(runtimeDir, "bin", "manager.mjs"), sha: null, updatedAt: new Date().toISOString() },
+    previous: null,
+    bootstrap: path.join(runtimeDir, "bin", "facet-runtime.mjs"),
+  });
   const configFile = path.join(runtimeDir, "config.json");
   const existing = readJson(configFile) || {};
   const next = { ...DEFAULT_CONFIG, ...existing };
@@ -1038,6 +1789,10 @@ export function cmdInit({ runtimeDir, config }) {
     "retryDelaySec",
     "healthTimeoutSec",
     "healthPollMs",
+    "minFreeBytes",
+    "leaseTtlMs",
+    "leaseHeartbeatMs",
+    "rollbackHistoryLimit",
     "sharedNodeModules",
     "sharedWebNodeModules",
     "sharedHostWebNodeModules",
@@ -1047,6 +1802,8 @@ export function cmdInit({ runtimeDir, config }) {
   atomicWriteJson(configFile, next);
   console.log(`initialized runtime at ${runtimeDir}`);
   console.log(`config: ${configFile}`);
+  console.log(`bootstrap: ${path.join(runtimeDir, "bin", "facet-runtime.mjs")}`);
+  console.log(`manager: ${path.join(runtimeDir, "bin", "manager.mjs")}`);
   console.log(`wrapper: ${path.join(runtimeDir, "bin", "facet-service.mjs")}`);
   return 0;
 }
@@ -1099,7 +1856,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     (code) => process.exit(code ?? 0),
     (err) => {
       console.error(`facet-runtime: ${err.message}`);
-      process.exit(1);
+      // 1 is a handled sync failure; 2 tells the stable bootstrap that the
+      // manager itself crashed and it should try manager.previous.mjs.
+      process.exit(2);
     },
   );
 }

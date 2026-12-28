@@ -3,14 +3,27 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { spawn, spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import {
+  RUNTIME_CONTRACT,
   atomicSymlink,
+  checkRuntimeCompatibility,
+  cmdInit,
+  cmdSync,
+  createLogger,
+  diskStatus,
+  evaluateDiskGuard,
   materializeWebNodeModules,
   parseArgs,
+  pruneReleases,
   readActiveRelease,
+  readLeaseFiles,
+  readRecentEvents,
   readReleaseMeta,
   releaseProcessesUsing,
   resolveWebAsset,
+  runtimeStatus,
   runtimeTrackingRef,
   pruneWebBuildCache,
   selectReleasesToPrune,
@@ -18,11 +31,102 @@ import {
   webBuildCacheKey,
   updatePendingDebounce,
 } from "./facet-runtime.mjs";
+import { runBootstrap } from "./facet-runtime-bootstrap.mjs";
 
 function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "facet-runtime-test-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;
+}
+
+function writeFile(root, rel, content) {
+  const file = path.join(root, rel);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, content);
+}
+
+function sh(cmd, args, opts = {}) {
+  const res = spawnSync(cmd, args, { encoding: "utf8", ...opts });
+  if (res.status !== 0) {
+    throw new Error(`${cmd} ${args.join(" ")} failed (${res.status}): ${(res.stderr || res.stdout || res.error?.message || "").trim()}`);
+  }
+  return String(res.stdout || "").trim();
+}
+
+function managerScript(label) {
+  return `#!/usr/bin/env node\nif (process.argv.includes("--help")) { console.log("usage: facet-runtime.mjs <status|sync> (${label})"); process.exit(0); }\nconsole.log("manager ${label}");\n`;
+}
+
+function seedWebCache(runtimeDir, repo, sha, config) {
+  const key = webBuildCacheKey({ repo, sha, config });
+  const dir = path.join(runtimeDir, "web-build-cache", key);
+  writeFile(dir, "index.html", '<script type="module" src="/assets/index-cached.js"></script>');
+  writeFile(dir, "assets/index-cached.js", "// cached web asset\n");
+  return key;
+}
+
+function initSyncFixture(t) {
+  const root = tempDir(t);
+  const remote = path.join(root, "remote.git");
+  const repo = path.join(root, "repo");
+  const runtimeDir = path.join(root, "runtime");
+  fs.mkdirSync(repo, { recursive: true });
+  fs.mkdirSync(runtimeDir, { recursive: true });
+  sh("git", ["init", "--bare", remote]);
+  sh("git", ["init", "-b", "main", repo]);
+  sh("git", ["-C", repo, "config", "user.email", "test@example.com"]);
+  sh("git", ["-C", repo, "config", "user.name", "Test"]);
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  for (const name of ["facet-runtime.mjs", "facet-service.mjs", "facet-runtime-bootstrap.mjs"]) {
+    writeFile(repo, `scripts/${name}`, fs.readFileSync(path.join(here, name), "utf8"));
+  }
+  writeFile(repo, "facet/index.js", "// fixture facet server\n");
+  writeFile(repo, "facet/cli/facet.js", "// fixture facet cli\n");
+  writeFile(repo, "facet/web/public/runtime.html", "<html>v1</html>");
+  writeFile(repo, "web/src/app.ts", "export const app = 1;\n");
+  writeFile(repo, "packages/core/src/index.ts", "export const core = 1;\n");
+  sh("git", ["-C", repo, "add", "-A"]);
+  sh("git", ["-C", repo, "commit", "-q", "-m", "init"]);
+  sh("git", ["-C", repo, "remote", "add", "origin", remote]);
+  sh("git", ["-C", repo, "push", "-q", "origin", "main"]);
+  const sharedNodeModules = path.join(root, "shared-root-node-modules");
+  const sharedHost = path.join(root, "shared-host-node-modules");
+  const sharedWeb = path.join(root, "shared-web-node-modules");
+  for (const dir of [sharedNodeModules, sharedHost, sharedWeb]) fs.mkdirSync(dir, { recursive: true });
+  const config = {
+    repo,
+    remote: "origin",
+    branch: "main",
+    keepReleases: 2,
+    debounceSec: 0,
+    maxDebounceSec: 0,
+    retryDelaySec: 0,
+    healthTimeoutSec: 1,
+    healthPollMs: 100,
+    healthChecks: [],
+    restartLabels: [],
+    minFreeBytes: 1024,
+    leaseTtlMs: 5000,
+    leaseHeartbeatMs: 1000,
+    sharedNodeModules,
+    sharedWebNodeModules: sharedWeb,
+    sharedHostWebNodeModules: sharedHost,
+  };
+  writeFile(runtimeDir, "config.json", JSON.stringify(config, null, 2));
+  const log = createLogger(runtimeDir, "sync.log");
+  const sha = sh("git", ["-C", repo, "rev-parse", "main"]);
+  const key = seedWebCache(runtimeDir, repo, sha, config);
+  return { root, remote, repo, runtimeDir, config, log, sha, key };
+}
+
+function commitFixture(fixture, mutate, message = "update") {
+  mutate(fixture.repo);
+  sh("git", ["-C", fixture.repo, "add", "-A"]);
+  sh("git", ["-C", fixture.repo, "commit", "-q", "-m", message]);
+  sh("git", ["-C", fixture.repo, "push", "-q", "origin", "main"]);
+  const sha = sh("git", ["-C", fixture.repo, "rev-parse", "main"]);
+  const key = seedWebCache(fixture.runtimeDir, fixture.repo, sha, fixture.config);
+  return { sha, key };
 }
 
 test("parseArgs supports flags, positional and numeric coercion", () => {
@@ -156,18 +260,39 @@ test("atomicSymlink replaces an existing symlink in one rename", (t) => {
   assert.equal(fs.readdirSync(root).filter((n) => n.startsWith("current.next-")).length, 0);
 });
 
-test("syncWrapperScripts refreshes bin scripts from the active release", (t) => {
+test("syncWrapperScripts installs stable bootstrap + validated manager and keeps previous", (t) => {
   const runtimeDir = tempDir(t);
-  const releaseDir = path.join(runtimeDir, "releases", "abc123");
-  fs.mkdirSync(path.join(releaseDir, "scripts"), { recursive: true });
-  fs.writeFileSync(path.join(releaseDir, "scripts", "facet-service.mjs"), "new-service");
-  fs.writeFileSync(path.join(releaseDir, "scripts", "facet-runtime.mjs"), "new-runtime");
-  const copied = syncWrapperScripts({ runtimeDir, releaseDir });
-  assert.deepEqual(copied.sort(), ["facet-runtime.mjs", "facet-service.mjs"]);
-  assert.equal(fs.readFileSync(path.join(runtimeDir, "bin", "facet-service.mjs"), "utf8"), "new-service");
-  assert.equal(fs.readFileSync(path.join(runtimeDir, "bin", "facet-runtime.mjs"), "utf8"), "new-runtime");
-  assert.deepEqual(syncWrapperScripts({ runtimeDir, releaseDir }), []);
-  assert.equal(fs.readdirSync(path.join(runtimeDir, "bin")).filter((n) => n.includes(".next-")).length, 0);
+  const makeRelease = (name, sha, version, { invalidManager = false } = {}) => {
+    const releaseDir = path.join(runtimeDir, "releases", name);
+    writeFile(releaseDir, "scripts/facet-service.mjs", `console.log("service ${version}");\n`);
+    writeFile(releaseDir, "scripts/facet-runtime.mjs", invalidManager ? "function (" : managerScript(version));
+    writeFile(releaseDir, "scripts/facet-runtime-bootstrap.mjs", 'console.log("stable bootstrap");\n');
+    writeFile(releaseDir, ".facet-release.json", JSON.stringify({ sha }));
+    return releaseDir;
+  };
+  const r1 = makeRelease("rel1", "sha-one", "v1");
+  const copied1 = syncWrapperScripts({ runtimeDir, releaseDir: r1 });
+  assert.deepEqual(copied1.sort(), ["facet-runtime-bootstrap.mjs", "facet-runtime.mjs", "facet-service.mjs"]);
+  assert.match(fs.readFileSync(path.join(runtimeDir, "bin", "facet-service.mjs"), "utf8"), /service v1/);
+  assert.match(fs.readFileSync(path.join(runtimeDir, "bin", "facet-runtime.mjs"), "utf8"), /stable bootstrap/);
+  assert.match(fs.readFileSync(path.join(runtimeDir, "bin", "manager.mjs"), "utf8"), /manager v1/);
+  assert.deepEqual(syncWrapperScripts({ runtimeDir, releaseDir: r1 }), []);
+  assert.equal(fs.readdirSync(path.join(runtimeDir, "bin")).filter((n) => n.includes(".candidate-")).length, 0);
+
+  const r2 = makeRelease("rel2", "sha-two", "v2");
+  const copied2 = syncWrapperScripts({ runtimeDir, releaseDir: r2 });
+  assert.deepEqual(copied2.sort(), ["facet-runtime.mjs", "facet-service.mjs"]);
+  assert.match(fs.readFileSync(path.join(runtimeDir, "bin", "manager.mjs"), "utf8"), /manager v2/);
+  assert.match(fs.readFileSync(path.join(runtimeDir, "bin", "manager.previous.mjs"), "utf8"), /manager v1/);
+  const managerState = JSON.parse(fs.readFileSync(path.join(runtimeDir, "bin", ".manager-state.json"), "utf8"));
+  assert.equal(managerState.current.sha, "sha-two");
+  assert.equal(managerState.previous.sha, "sha-one");
+
+  const r3 = makeRelease("rel3", "sha-three", "v3", { invalidManager: true });
+  const copied3 = syncWrapperScripts({ runtimeDir, releaseDir: r3 });
+  assert.deepEqual(copied3, ["facet-service.mjs"]);
+  assert.match(fs.readFileSync(path.join(runtimeDir, "bin", "manager.mjs"), "utf8"), /manager v2/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(runtimeDir, "bin", ".manager-state.json"), "utf8")).current.sha, "sha-two");
 });
 
 test("readActiveRelease and resolveWebAsset read release metadata", (t) => {
@@ -218,26 +343,42 @@ test("releaseProcessesUsing reports live pids referencing a release dir", () => 
   assert.deepEqual(releaseProcessesUsing("/tmp/releases/abc", { pgrep: () => ({ status: 1, stdout: "" }) }), []);
 });
 
-test("webBuildCacheKey ignores public/ but tracks frontend sources and deps lock", () => {
+test("webBuildCacheKey ignores public/ but tracks facet/web, shared web/src, packages and deps lock", () => {
   let srcOid = "src-a";
   let pubOid = "pub-a";
-  const fakeGit = (repo, args) => {
+  let sharedWebOid = "web-a";
+  let packageOid = "pkg-a";
+  const seenPaths = [];
+  const fakeGit = (_repo, args) => {
     assert.equal(args[0], "ls-tree");
-    return [`100644 blob ${srcOid}\tfacet/web/src/app.tsx`, `100644 blob ${pubOid}\tfacet/web/public/sprint.html`].join("\n");
+    seenPaths.push(...args.slice(args.indexOf("--") + 1));
+    return [
+      `100644 blob ${srcOid}\tfacet/web/src/app.tsx`,
+      `100644 blob ${pubOid}\tfacet/web/public/sprint.html`,
+      `100644 blob ${sharedWebOid}\tweb/src/pages/Home.tsx`,
+      `100644 blob ${packageOid}\tpackages/core/src/index.ts`,
+    ].join("\n");
   };
   const stat = () => ({ mtimeMs: 111 });
   const config = { sharedWebNodeModules: "/deps/web" };
   const a = webBuildCacheKey({ repo: "/repo", sha: "s1", config, gitFn: fakeGit, stat });
+  assert.ok(seenPaths.includes("web/src"));
+  assert.ok(seenPaths.includes("packages"));
   const b = webBuildCacheKey({ repo: "/repo", sha: "s1", config, gitFn: fakeGit, stat });
   assert.equal(a, b);
   pubOid = "pub-b";
-  const pubChanged = webBuildCacheKey({ repo: "/repo", sha: "s1", config, gitFn: fakeGit, stat });
-  assert.equal(a, pubChanged);
+  assert.equal(webBuildCacheKey({ repo: "/repo", sha: "s1", config, gitFn: fakeGit, stat }), a);
   srcOid = "src-b";
   const srcChanged = webBuildCacheKey({ repo: "/repo", sha: "s1", config, gitFn: fakeGit, stat });
   assert.notEqual(a, srcChanged);
+  sharedWebOid = "web-b";
+  const sharedWebChanged = webBuildCacheKey({ repo: "/repo", sha: "s1", config, gitFn: fakeGit, stat });
+  assert.notEqual(srcChanged, sharedWebChanged);
+  packageOid = "pkg-b";
+  const packageChanged = webBuildCacheKey({ repo: "/repo", sha: "s1", config, gitFn: fakeGit, stat });
+  assert.notEqual(sharedWebChanged, packageChanged);
   const depsChanged = webBuildCacheKey({ repo: "/repo", sha: "s1", config, gitFn: fakeGit, stat: () => ({ mtimeMs: 222 }) });
-  assert.notEqual(srcChanged, depsChanged);
+  assert.notEqual(packageChanged, depsChanged);
 });
 
 test("pruneWebBuildCache keeps newest entries plus the pinned key", (t) => {
@@ -251,4 +392,266 @@ test("pruneWebBuildCache keeps newest entries plus the pinned key", (t) => {
   const removed = pruneWebBuildCache(root, 2, "pinned");
   assert.deepEqual(removed, ["old"]);
   assert.deepEqual(fs.readdirSync(root).sort(), ["mid", "new", "pinned"]);
+});
+
+test("diskStatus and evaluateDiskGuard report free space against the watermark", (t) => {
+  const dir = tempDir(t);
+  const statfs = () => ({ bsize: 4096, bavail: 1000, blocks: 10000 });
+  const disk = diskStatus(dir, { statfs });
+  assert.equal(disk.supported, true);
+  assert.equal(disk.freeBytes, 1000 * 4096);
+  assert.equal(disk.totalBytes, 10000 * 4096);
+  const low = evaluateDiskGuard({ runtimeDir: dir, config: { minFreeBytes: 100 * 1024 * 1024 }, statfs });
+  assert.equal(low.ok, false);
+  assert.match(low.reason, /watermark/);
+  const enough = evaluateDiskGuard({ runtimeDir: dir, config: { minFreeBytes: 1024 * 1024 }, statfs });
+  assert.equal(enough.ok, true);
+  assert.equal(enough.reason, null);
+  const unsupported = evaluateDiskGuard({ runtimeDir: dir, config: { minFreeBytes: 1 }, statfs: () => { throw new Error("ENOSYS"); } });
+  assert.equal(unsupported.supported, false);
+  assert.equal(unsupported.ok, true);
+});
+
+test("checkRuntimeCompatibility accepts legacy state and rejects newer state/release contracts", () => {
+  const legacy = checkRuntimeCompatibility({ state: {}, releases: [] });
+  assert.equal(legacy.ok, true);
+  assert.equal(legacy.stateVersion, 0);
+  const badState = checkRuntimeCompatibility({ state: { runtimeSchemaVersion: 99 }, releases: [] });
+  assert.equal(badState.ok, false);
+  assert.match(badState.issues.join(" "), /state\.json schema v99/);
+  const badShape = checkRuntimeCompatibility({ state: { runtimeSchemaVersion: 1, rollbackHistory: "nope" }, releases: [] });
+  assert.equal(badShape.ok, false);
+  const newerRelease = checkRuntimeCompatibility({
+    state: { runtimeSchemaVersion: 1 },
+    releases: [{ sha: "abc", meta: { contract: { ...RUNTIME_CONTRACT, version: RUNTIME_CONTRACT.version + 1 } } }],
+  });
+  assert.equal(newerRelease.ok, false);
+  assert.match(newerRelease.issues.join(" "), /requires runtime contract/);
+  const okRelease = checkRuntimeCompatibility({
+    state: { runtimeSchemaVersion: 1 },
+    releases: [{ sha: "abc", meta: { contract: RUNTIME_CONTRACT } }],
+  });
+  assert.equal(okRelease.ok, true);
+});
+
+test("createLogger appends structured JSONL events readable by status/dashboard", (t) => {
+  const runtimeDir = tempDir(t);
+  const log = createLogger(runtimeDir, "sync.log");
+  log("plain line");
+  log.event("build_done", { sha: "abc", totalMs: 42, cacheHit: true });
+  const events = readRecentEvents(runtimeDir, 10);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].event, "build_done");
+  assert.equal(events[0].sha, "abc");
+  assert.equal(events[0].totalMs, 42);
+  assert.match(fs.readFileSync(path.join(runtimeDir, "logs", "sync.log"), "utf8"), /plain line/);
+});
+
+test("pruneReleases keeps a release pinned by a live lease even when pgrep sees no process", (t) => {
+  const runtimeDir = tempDir(t);
+  const repo = path.join(runtimeDir, "repo");
+  fs.mkdirSync(repo, { recursive: true });
+  const makeRelease = (sha, mtime) => {
+    const dir = path.join(runtimeDir, "releases", sha);
+    writeFile(dir, ".facet-release.json", JSON.stringify({ sha }));
+    const t = mtime / 1000;
+    fs.utimesSync(path.join(dir, ".facet-release.json"), t, t);
+    return dir;
+  };
+  makeRelease("old1", 1000);
+  makeRelease("old2", 2000);
+  makeRelease("active", 3000);
+  const logs = [];
+  const log = (m) => logs.push(m);
+  const removed = pruneReleases({
+    runtimeDir,
+    config: { repo, keepReleases: 1 },
+    log,
+    state: { activeSha: "active", previousSha: null },
+    releaseInUse: () => [],
+    leases: [{ id: "lease-old1", releaseDir: path.join(runtimeDir, "releases", "old1"), pid: 123, expiresAt: "2099-01-01T00:00:00.000Z" }],
+  });
+  assert.deepEqual(removed, ["old2"]);
+  assert.ok(fs.existsSync(path.join(runtimeDir, "releases", "old1")));
+  assert.ok(!fs.existsSync(path.join(runtimeDir, "releases", "old2")));
+  assert.ok(logs.some((line) => /still in use by lease\(s\) lease-old1/.test(line)));
+});
+
+test("runtimeStatus exposes active release, origin lag, disk, schema, leases and events", (t) => {
+  const runtimeDir = tempDir(t);
+  const rel = path.join(runtimeDir, "releases", "sha1");
+  writeFile(rel, ".facet-release.json", JSON.stringify({ sha: "sha1", builtAt: "2026-12-28T00:00:00.000Z", webAsset: "assets/index-a.js", materialize: "clonefile", contract: RUNTIME_CONTRACT }));
+  atomicSymlink(rel, path.join(runtimeDir, "current"));
+  writeFile(runtimeDir, "leases/live.json", JSON.stringify({ version: 1, id: "live", pid: 42, childPid: 43, service: "broker", releaseDir: rel, releaseSha: "sha1", startedAt: "2026-12-28T00:00:00.000Z", heartbeatAt: "2026-12-28T00:00:10.000Z", expiresAt: "2026-12-28T00:01:00.000Z" }));
+  writeFile(runtimeDir, "leases/stale.json", JSON.stringify({ version: 1, id: "stale", pid: 99, releaseDir: rel, expiresAt: "2020-01-01T00:00:00.000Z" }));
+  writeFile(runtimeDir, "state.json", JSON.stringify({ runtimeSchemaVersion: 1, activeSha: "sha1", activePath: rel, lastError: "boom", rollbackHistory: [{ at: "t", fromSha: "x", toSha: "y", reason: "bad" }], lastBuild: { sha: "sha1", totalMs: 12, materialize: "clonefile", materializeMs: 10, webMs: 2, cacheHit: true } }));
+  writeFile(runtimeDir, "bin/.manager-state.json", JSON.stringify({ current: { sha: "sha1", updatedAt: "t" }, previous: { sha: "old", updatedAt: "t" } }));
+  writeFile(runtimeDir, "logs/events.jsonl", `${JSON.stringify({ ts: "t", event: "sync_complete", sha: "sha1" })}\n`);
+  const repoDir = tempDir(t);
+  const config = { repo: repoDir, remote: "origin", branch: "main", keepReleases: 2, healthChecks: [], restartLabels: [] };
+  const status = runtimeStatus({
+    runtimeDir,
+    config,
+    now: Date.parse("2026-12-28T00:00:30.000Z"),
+    statfs: () => ({ bsize: 4096, bavail: 5000, blocks: 10000 }),
+    pidAlive: (pid) => pid === 42 || pid === 43,
+    pgrep: () => ({ status: 1, stdout: "" }),
+    gitFn: (_repo, args) => (args[0] === "rev-list" ? "3" : "sha-target"),
+  });
+  assert.equal(status.ok, true);
+  assert.equal(status.active.sha, "sha1");
+  assert.equal(status.active.materialize, "clonefile");
+  assert.equal(status.origin.targetSha, "sha-target");
+  assert.equal(status.origin.behind, 3);
+  assert.equal(status.disk.freeBytes, 5000 * 4096);
+  assert.equal(status.schema.ok, true);
+  assert.equal(status.leases.length, 1);
+  assert.equal(status.leases[0].service, "broker");
+  assert.equal(status.staleLeases, 1);
+  assert.equal(status.releases[0].inUse.leaseIds.includes("live"), true);
+  assert.equal(status.rollbackHistory.length, 1);
+  assert.equal(status.manager.current.sha, "sha1");
+  assert.equal(status.events[0].event, "sync_complete");
+});
+
+test("runtime bootstrap falls back to manager.previous when the current manager crashes", () => {
+  const calls = [];
+  const validateFn = (file) => ({ ok: file.endsWith("manager.mjs") || file.endsWith("manager.previous.mjs") });
+  const spawnFn = (_cmd, args) => {
+    calls.push(path.basename(args[0]));
+    return { status: args[0].endsWith("manager.previous.mjs") ? 0 : 2 };
+  };
+  const code = runBootstrap(["status"], { binDir: "/tmp/fake-bin", validateFn, spawnFn });
+  assert.equal(code, 0);
+  assert.deepEqual(calls, ["manager.mjs", "manager.previous.mjs"]);
+  const handled = [];
+  const code2 = runBootstrap(["sync"], {
+    binDir: "/tmp/fake-bin",
+    validateFn,
+    spawnFn: (_cmd, args) => {
+      handled.push(path.basename(args[0]));
+      return { status: 1 };
+    },
+  });
+  assert.equal(code2, 1);
+  assert.deepEqual(handled, ["manager.mjs"]);
+  const none = runBootstrap(["status"], { binDir: "/tmp/fake-bin", validateFn: () => ({ ok: false, reason: "missing" }), spawnFn });
+  assert.equal(none, 2);
+});
+
+test("facet-service writes a heartbeat lease and removes it on child exit", async (t) => {
+  const runtimeDir = tempDir(t);
+  const releaseDir = path.join(runtimeDir, "releases", "lease-rel");
+  writeFile(releaseDir, ".facet-release.json", JSON.stringify({ sha: "lease-sha" }));
+  writeFile(releaseDir, "hold.mjs", "setInterval(() => {}, 1000);\n");
+  atomicSymlink(releaseDir, path.join(runtimeDir, "current"));
+  writeFile(runtimeDir, "config.json", JSON.stringify({ leaseTtlMs: 5000, leaseHeartbeatMs: 1000 }));
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const wrapper = spawn(process.execPath, [path.join(here, "facet-service.mjs"), "hold.mjs"], {
+    env: { ...process.env, FACET_RUNTIME_DIR: runtimeDir, FACET_LEASE_TTL_MS: "5000", FACET_LEASE_HEARTBEAT_MS: "1000" },
+    stdio: "ignore",
+  });
+  t.after(() => {
+    try { wrapper.kill("SIGKILL"); } catch {}
+  });
+  const waitFor = async (predicate, timeoutMs = 4000) => {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (predicate()) return true;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return false;
+  };
+  assert.equal(await waitFor(() => readLeaseFiles(runtimeDir).length === 1), true, "lease file should appear");
+  const leases = readLeaseFiles(runtimeDir);
+  assert.equal(leases.length, 1);
+  assert.equal(fs.realpathSync(leases[0].releaseDir), fs.realpathSync(releaseDir));
+  assert.equal(leases[0].releaseSha, "lease-sha");
+  assert.equal(leases[0].service, "hold.mjs");
+  assert.ok(leases[0].childPid > 0);
+  const firstBeat = leases[0].heartbeatAt;
+  assert.equal(await waitFor(() => readLeaseFiles(runtimeDir)[0]?.heartbeatAt !== firstBeat, 2500), true, "heartbeat should advance");
+  wrapper.kill("SIGTERM");
+  assert.equal(await waitFor(() => readLeaseFiles(runtimeDir).length === 0), true, "lease should be removed on exit");
+});
+
+test("sync integration: cache hit reuse, public overlay, rollback, disk-low skip and events", async (t) => {
+  const fx = initSyncFixture(t);
+  const sync = (flags = { force: true, noRestart: true }) => cmdSync({ runtimeDir: fx.runtimeDir, config: fx.config, flags, log: fx.log });
+
+  const first = await sync();
+  assert.equal(first.code, 0);
+  assert.equal(first.action, "activated");
+  assert.equal(first.sha, fx.sha);
+  assert.equal(first.build.cacheHit, true);
+  assert.equal(first.build.webAsset, "assets/index-cached.js");
+  const active = readActiveRelease(fx.runtimeDir);
+  assert.equal(active.sha, fx.sha);
+  const firstRelease = path.join(fx.runtimeDir, "releases", fx.sha);
+  assert.equal(fs.existsSync(path.join(firstRelease, ".git")), false, "clonefile release carries no staging .git pointer");
+  assert.match(fs.readFileSync(path.join(firstRelease, "facet", "web", "dist", "runtime.html"), "utf8"), /v1/);
+
+  const noop = await sync();
+  assert.equal(noop.action, "noop");
+
+  const secondCommit = commitFixture(fx, (repo) => writeFile(repo, "facet/web/public/runtime.html", "<html>v2</html>"), "public overlay");
+  const second = await sync();
+  assert.equal(second.code, 0);
+  assert.equal(second.action, "activated");
+  assert.equal(second.sha, secondCommit.sha);
+  assert.equal(second.build.cacheHit, true, "public-only change should reuse cached web dist");
+  assert.match(fs.readFileSync(path.join(fx.runtimeDir, "releases", secondCommit.sha, "facet", "web", "dist", "runtime.html"), "utf8"), /v2/);
+  const stateAfterSecond = JSON.parse(fs.readFileSync(path.join(fx.runtimeDir, "state.json"), "utf8"));
+  assert.equal(stateAfterSecond.activeSha, secondCommit.sha);
+  assert.equal(stateAfterSecond.previousSha, fx.sha);
+
+  // Third commit: cache miss source change (seeded cache), activation fails health, rolls back.
+  const thirdCommit = commitFixture(fx, (repo) => writeFile(repo, "web/src/app.ts", "export const app = 3;\n"), "web source change");
+  fx.config.healthChecks = [{ name: "bad-health", url: "http://127.0.0.1:9/api/health", expectBuildSha: true }];
+  fx.config.healthTimeoutSec = 1;
+  fx.config.healthPollMs = 100;
+  const third = await cmdSync({ runtimeDir: fx.runtimeDir, config: fx.config, flags: { force: true, noRestart: false }, log: fx.log });
+  assert.equal(third.code, 1);
+  assert.match(third.error, /health check failed/);
+  const stateAfterRollback = JSON.parse(fs.readFileSync(path.join(fx.runtimeDir, "state.json"), "utf8"));
+  assert.equal(stateAfterRollback.activeSha, secondCommit.sha);
+  assert.equal(readActiveRelease(fx.runtimeDir).sha, secondCommit.sha);
+  assert.equal(stateAfterRollback.rollbackHistory.length, 1);
+  assert.equal(stateAfterRollback.rollbackHistory[0].fromSha, thirdCommit.sha);
+  assert.equal(stateAfterRollback.rollbackHistory[0].toSha, secondCommit.sha);
+  assert.match(stateAfterRollback.lastError, /health check failed/);
+
+  // Disk watermark self-protection: skip before fetching/building.
+  fx.config.healthChecks = [];
+  fx.config.minFreeBytes = Number.MAX_SAFE_INTEGER;
+  const lowDisk = await cmdSync({ runtimeDir: fx.runtimeDir, config: fx.config, flags: { force: true, noRestart: true }, log: fx.log });
+  assert.equal(lowDisk.code, 0);
+  assert.equal(lowDisk.action, "disk-low");
+  const stateAfterSkip = JSON.parse(fs.readFileSync(path.join(fx.runtimeDir, "state.json"), "utf8"));
+  assert.equal(stateAfterSkip.lastSkip.reason, "disk_low");
+  assert.equal(readActiveRelease(fx.runtimeDir).sha, secondCommit.sha);
+
+  const events = readRecentEvents(fx.runtimeDir, 200).map((e) => e.event);
+  for (const expected of ["sync_build", "build_done", "sync_complete", "sync_noop", "health_failed", "rollback", "sync_failed", "sync_skipped"]) {
+    assert.ok(events.includes(expected), `events.jsonl should contain ${expected}`);
+  }
+  const status = runtimeStatus({ runtimeDir: fx.runtimeDir, config: fx.config, statfs: () => ({ bsize: 4096, bavail: 1000000, blocks: 10000000 }), pidAlive: () => false, pgrep: () => ({ status: 1, stdout: "" }), gitFn: () => "" });
+  assert.equal(status.schema.ok, true);
+  assert.equal(status.rollbackHistory.length, 1);
+  assert.equal(status.releases.filter((r) => r.active).length, 1);
+});
+
+test("cmdInit installs stable bootstrap + manager and preserves config fields", (t) => {
+  const runtimeDir = tempDir(t);
+  const config = { repo: "/tmp/repo", minFreeBytes: 123456, leaseTtlMs: 9000, leaseHeartbeatMs: 3000 };
+  cmdInit({ runtimeDir, config });
+  const bin = path.join(runtimeDir, "bin");
+  assert.ok(fs.existsSync(path.join(bin, "facet-runtime.mjs")));
+  assert.ok(fs.existsSync(path.join(bin, "manager.mjs")));
+  assert.ok(fs.existsSync(path.join(bin, "facet-service.mjs")));
+  assert.match(fs.readFileSync(path.join(bin, "facet-runtime.mjs"), "utf8"), /Stable bootstrap/);
+  const saved = JSON.parse(fs.readFileSync(path.join(runtimeDir, "config.json"), "utf8"));
+  assert.equal(saved.minFreeBytes, 123456);
+  assert.equal(saved.leaseTtlMs, 9000);
+  assert.equal(saved.leaseHeartbeatMs, 3000);
 });

@@ -85,6 +85,7 @@ import { registerMypacksRoutes } from "./mypacks-routes.js";
 import { registerInfraRoutes } from "./infra-routes.js";
 import { registerCloudProviderRoutes } from "./cloud-provider.js";
 import { registerFacetSelfOpsRoute } from "./self-ops.js";
+import { registerRuntimeRoutes } from "./runtime-status.js";
 import { registerDashboardRoutes } from "./dashboard-routes.js";
 import { registerCapabilityRoutes } from "./capability-routes.js";
 import { registerGoalRoutes } from "./goal-routes.js";
@@ -336,6 +337,8 @@ const acpChatRbac = {
 };
 
 app.get("/api/health", (_req, res) => res.json(healthPayload()));
+// 本地 runtime 状态读面（仅有 FACET_RUNTIME_DIR 时存在）：人看 /runtime，智能体读 /api/runtime/status。
+registerRuntimeRoutes(app);
 // FACET 自身的领域 solution-ops 读面（匿名、只读、仅聚合计数），挂在 RBAC 闸之前。
 registerFacetSelfOpsRoute(app);
 // 云端 remote provider 声明 + 连接状态（public：匿名壳层也要能决定显隐云端入口）。
@@ -1216,6 +1219,15 @@ app.get(["/sprint", "/sprint/", "/sprint.html"], (_req, res) => {
   res.sendFile(distFile, (err) => {
     if (err && !res.headersSent) {
       res.sendFile(path.join(path.dirname(fileURLToPath(import.meta.url)), "web", "public", "sprint.html"));
+    }
+  });
+});
+// 本地 runtime 看板：独立静态页，与 /api/runtime/status 同源。
+app.get(["/runtime", "/runtime/", "/runtime.html"], (_req, res) => {
+  const distFile = path.join(WEB_DIST, "runtime.html");
+  res.sendFile(distFile, (err) => {
+    if (err && !res.headersSent) {
+      res.sendFile(path.join(path.dirname(fileURLToPath(import.meta.url)), "web", "public", "runtime.html"));
     }
   });
 });

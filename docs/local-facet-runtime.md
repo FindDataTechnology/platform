@@ -10,14 +10,21 @@
   state.json               当前版本、上一版本、最近错误、debounce 状态
   current -> releases/<sha> 原子切换的激活符号链接
   releases/<sha>/          每个 main 提交一份干净、不可变的运行版本
+  staging/                 持久 staging worktree（每次 reset 到目标提交后用 APFS clonefile 物化 release）
+  leases/<id>.json         长驻服务 wrapper 写的释放租约（heartbeat + TTL）
   bin/facet-service.mjs    所有 launchd 服务共用的稳定启动器
-  bin/facet-runtime.mjs    同步/激活/回滚/清理管理器
-  logs/sync.log            同步与激活日志
+  bin/facet-runtime.mjs    稳定 bootstrap（launchd 入口，尝试 manager.mjs，失败回退 manager.previous.mjs）
+  bin/manager.mjs          当前验证过的同步/激活/回滚/清理管理器（来自 release，先 --help 验证）
+  bin/manager.previous.mjs 上一个可用管理器备份
+  logs/sync.log            同步与激活文本日志
+  logs/events.jsonl        结构化 JSONL 事件（构建/激活/回滚/清理/磁盘跳过/manager 更新）
   sync.lock                单写者锁
 ```
 
 - `facet-service.mjs <release 内相对入口> [args...]` 每次启动时解析 `current`，注入 `FACET_RELEASE_DIR`、`FACET_BUILD_SHA`、`FACET_BUILD_AT`、`FACET_WEB_ASSET`、`FACET_WEB_DIST`、`FACET_PACKS_DIR`、`FACET_PROFILES_DIR`，再执行目标入口。**launchd 只指向这个稳定脚本，不再指向任何开发 worktree。**
-- `facet-runtime.mjs sync` 是唯一会变更 `releases/` 与 `current` 的写者：`fetch origin main → 等 debounce → 建 release worktree → 构建 web dist → 语法检查 → 原子切 current → 重启 launchd 服务 → 轮询 /api/health 校验 buildSha → 失败自动回滚到上一版本`。只保留最近 `keepReleases` 个版本。
+- `facet-runtime.mjs sync` 是唯一会变更 `releases/` 与 `current` 的写者：`检查磁盘水位 → fetch origin main → 等 debounce → 用 staging reset + APFS clonefile 物化不可变 release（~1s，失败自动回退 git worktree add）→ 构建/复用 web dist → 语法检查 → 兼容契约校验 → 原子切 current → 重启 launchd 服务 → 轮询 /api/health 校验 buildSha → 失败自动回滚到上一版本并写入 rollbackHistory`。只保留最近 `keepReleases` 个版本。
+- **自保护**：`minFreeBytes`（默认 4 GiB）水位以下 `sync` 会先尝试清理旧 release，仍不够就跳过构建并记录 `lastSkip`；`state.json` / release metadata / lease 使用 `RUNTIME_CONTRACT` 版本契约，未知的新版本会被标成 schema unhealthy 并拒绝覆盖。
+- **租约**：`facet-service.mjs` 为每个子进程写 `leases/<id>.json`（含 releaseDir / pid / heartbeatAt / expiresAt），每 10 秒续约、退出即删；子进程 re-exec 到新 release 时按 argv 跟随。`pruneReleases` 同时检查活租约与 `pgrep -f <releaseDir>`，任一命中就暂缓删除旧 release。
 - `/api/health` 在由发布启动器拉起时会带上 `buildSha`、`builtAt`、`webAsset`；普通源码直接启动时仍是原来的 `{ok:true, service:"facet"}`。
 
 ## 初始化与配置
@@ -43,6 +50,10 @@ node scripts/facet-runtime.mjs init \
   "retryDelaySec": 300,
   "healthTimeoutSec": 60,
   "healthPollMs": 1000,
+  "minFreeBytes": 4294967296,
+  "leaseTtlMs": 45000,
+  "leaseHeartbeatMs": 10000,
+  "rollbackHistoryLimit": 10,
   "sharedNodeModules": "/Users/chengsishi/finddata/paas-tide/node_modules",
   "sharedWebNodeModules": "/Users/chengsishi/.facet/runtime/deps/web/node_modules",
   "sharedHostWebNodeModules": "/Users/chengsishi/finddata/paas-tide/web/node_modules",
@@ -80,7 +91,7 @@ facet/cli/facet.js
 capability tick --space tide --packs-dir packs
 ```
 
-`WorkingDirectory` 统一为 `~/.facet/runtime`；数据/数据库/端口类环境变量保留在 plist 中，代码路径类变量不再写死在 plist 里，由 `facet-service.mjs` 按 active release 注入。`.sh` 入口由 wrapper 自动用 `/bin/bash` 执行，JS 入口用 node 执行。`bin/facet-service.mjs` 与 `bin/facet-runtime.mjs` 在每次 release 激活（以及失败回滚）时自动从 active release 的 `scripts/` 原子刷新，不需要手工复制。
+`WorkingDirectory` 统一为 `~/.facet/runtime`；数据/数据库/端口类环境变量保留在 plist 中，代码路径类变量不再写死在 plist 里，由 `facet-service.mjs` 按 active release 注入。`.sh` 入口由 wrapper 自动用 `/bin/bash` 执行，JS 入口用 node 执行。`bin/facet-service.mjs` 每次激活（含失败回滚）前先 `node --check` 再原子刷新；管理器不会直接被 release 覆盖：release 的 `scripts/facet-runtime.mjs` 先以 `--help` 冒烟验证，通过后才提升为 `bin/manager.mjs` 并把旧版留成 `bin/manager.previous.mjs`，launchd 入口 `bin/facet-runtime.mjs` 是稳定 bootstrap（当前 manager 退出 2 / 崩溃时自动回退 previous）。
 
 Tide 主泵（`cloud.finddata.tide-dispatch`）与辅助 worker（`tide-ci-reader` / `tide-eval` / `tide-eval-replay` / `tide-retro` / `tide-ops-probe` / `tide-pump-heartbeat`）同样通过 wrapper 指向 active release；辅助 worker 保留各自 launchd 触发频率，不放进 `restartLabels`，下一次定时触发自动使用新 release。
 
@@ -96,7 +107,13 @@ Tide 主泵（`cloud.finddata.tide-dispatch`）与辅助 worker（`tide-ci-reade
 sync
 ```
 
-`sync` 内部有 45 秒 debounce（连续提交会合并到下一批）、180 秒最长等待（远端持续高频提交时仍会收敛并构建当前最新提交）与单写者锁；构建失败时 300 秒内不重复重试同一失败提交，可用 `--force` 立即重试。web 前端构建按 `facet/web` / `packages/core` / `scripts/check-locales.js` 树与共享依赖 lock 元数据生成缓存 key（`runtimeDir/web-build-cache/`，保留最近 3 份并复制进 release）：只有前端源码变化的提交才真正跑 `npm run build`，纯后端/脚本/文档提交直接复用缓存 dist，避免 18 并发下每次构建 10+ 分钟导致 runtime 跟不上 main。`git fetch` 写入 runtime 私有 ref `refs/facet-runtime/remotes/<branch>` 并在失败时重试，避免与 Tide 等并发 fetch 更新共享 `refs/remotes/origin/main` 时触发 `incorrect old value provided`。日志在 `~/.facet/runtime/logs/sync.log`。
+`sync` 内部有 45 秒 debounce（连续提交会合并到下一批）、180 秒最长等待（远端持续高频提交时仍会收敛并构建当前最新提交）与单写者锁；构建失败时 300 秒内不重复重试同一失败提交，可用 `--force` 立即重试。web 前端构建按真实构建输入（`facet/web` 除 `public/`、`web/src`、`packages`、`scripts/check-locales.js`）与共享依赖 lock 元数据生成缓存 key（`runtimeDir/web-build-cache/`，保留最近 3 份并复制进 release，不需要手工 seed）：只有这些输入变化的提交才真正跑 `npm run build`，纯后端/脚本/文档/`public` 改动直接复用缓存 dist 并把新 release 的 `public/` 覆盖进去，避免 18 并发下每次构建 10+ 分钟导致 runtime 跟不上 main。`git fetch` 写入 runtime 私有 ref `refs/facet-runtime/remotes/<branch>` 并在失败时重试，避免与 Tide 等并发 fetch 更新共享 `refs/remotes/origin/main` 时触发 `incorrect old value provided`。
+
+状态面：
+
+- 人看：`http://127.0.0.1:3155/runtime`（独立静态页，展示 active/previous/pending、落后 main、磁盘水位、schema/契约、manager 备份、lastBuild/cache、leases、releases、回滚历史、最近事件，5 秒自动刷新）。
+- 智能体读：`GET http://127.0.0.1:3155/api/runtime/status`（与 dashboard 同源 JSON；仅当服务经 `facet-service.mjs` 启动、注入 `FACET_RUNTIME_DIR` 时挂载，普通源码/云端部署 404）。
+- 日志：`logs/sync.log`（文本）+ `logs/events.jsonl`（结构化事件，含 `sync_build` / `build_done` / `activate_done` / `rollback` / `sync_skipped` / `manager_updated` 等）。
 
 ## 功能预览隔离
 
