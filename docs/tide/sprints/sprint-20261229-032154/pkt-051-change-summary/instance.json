@@ -1,0 +1,167 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-051-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change wanxing-sla-readout-evidence 收尾归档：补齐此前缺失的 tasks.md 可核对勾选清单（此前只有 tasks.yaml，openspec list 显示 No tasks）并给 delta spec 补 ## Purpose（Requirement / Scenario 正文未改）；执行 openspec archive wanxing-sla-readout-evidence --yes --json 将活跃区 change 整体移入 openspec/changes/archive/2026-12-29-wanxing-sla-readout-evidence/，把 4 条 Requirement / 4 个 Scenario 合并进新建主规格 openspec/specs/wanxing-sla-readout-evidence/spec.md（added 4 / modified 0 / removed 0 / renamed 0）；归档前后复跑 us-wx-sla-readout.acc-wx-sla-1 / acc-wx-sla-2 真跑探针、声明校验与蓝图 strict 均通过，archive-hygiene offender 列表已移除本 change，故事 us-wx-sla-readout 保持 ready 与 links.changes 不变。",
+    "changes": [
+      {
+        "area": "openspec/changes/wanxing-sla-readout-evidence/tasks.md（新建）→ openspec/changes/archive/2026-12-29-wanxing-sla-readout-evidence/tasks.md",
+        "description": "补齐可核对勾选清单（此前只有 tasks.yaml、无 tasks.md，openspec list 显示 No tasks）：按 tasks.yaml 的 1.1 implement / 2.1 verify 展开为 1.1–1.4 证据载体与双侧登记（probe 脚本、test-wanxing-runtime-stories 判据扩展、acceptance.yaml 与 spec 增量、蓝图 links.changes + history v32）、2.1–2.5 验证记录（含命令与真实输出摘要）、3.1–3.2 收尾归档动作、4.1–4.3 诚实边界，全部 [x] 勾选，并保留 Workflow follow-up。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-29-wanxing-sla-readout-evidence/specs/wanxing-sla-readout-evidence/spec.md",
+        "description": "给 delta spec 补 `## Purpose` 段，说明锁定的 us-wx-sla-readout 两条验收场景证据口径与证据源（fd-wanxing Runtime Plane + wanxing-facade 真跑探针），避免 openspec archive 给新建主规格落占位 Purpose；原 4 条 Requirement 与 4 个 Scenario 正文一字未改。"
+      },
+      {
+        "area": "openspec/changes/wanxing-sla-readout-evidence/ → openspec/changes/archive/2026-12-29-wanxing-sla-readout-evidence/",
+        "description": "执行 openspec archive wanxing-sla-readout-evidence --yes --json 完成收尾归档（archivedAs=2026-12-29-wanxing-sla-readout-evidence，specsUpdated=true，totals added 4 / modified 0 / removed 0 / renamed 0）：.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、tasks.yaml、specs/wanxing-sla-readout-evidence/spec.md 共 6 个文件整体迁入归档目录，活跃区不再残留该 complete-but-open change，archive-hygiene offender 列表已移除本 change。"
+      },
+      {
+        "area": "openspec/specs/wanxing-sla-readout-evidence/spec.md（新建）",
+        "description": "openspec archive 识别 delta 为 create 模式，把归档 change 的规格增量合并为新建主规格：1 个 Purpose + 4 条 Requirement（目录页公开成功率/延迟/统计窗口；零调用服务显示「暂无数据」不编造 100%；探针缺兄弟仓或断言失败具名报红；声明与蓝图双侧登记）与 4 个 Scenario（含 acc-wx-sla-1 / acc-wx-sla-2 两条场景）；与归档 delta 比对仅 `# … Specification` / `## Requirements` 标题、Purpose 后空行与文末换行差异，Requirement / Scenario 正文逐字一致。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-051-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全对象实例：写入 summary、changes、verification、risks、followUps，refs 以相对路径指向归档 change 各文件、新建主规格、场景探针与测试脚本、检查脚本与 wanxing 蓝图；status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录；保留原 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate wanxing-sla-readout-evidence --strict",
+        "result": "归档前（补齐 tasks.md 与 Purpose 后）：Change 'wanxing-sla-readout-evidence' is valid，exit 0；openspec list 显示 ✓ Complete（此前为 No tasks）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive wanxing-sla-readout-evidence --yes --json",
+        "result": "exit 0：archivedAs=2026-12-29-wanxing-sla-readout-evidence，specsUpdated=true，totals={added:4, modified:0, removed:0, renamed:0}",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate wanxing-sla-readout-evidence --type spec --strict",
+        "result": "归档后输出 Specification 'wanxing-sla-readout-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json（筛选本 change）",
+        "result": "归档项 2026-12-29-wanxing-sla-readout-evidence valid=true、issues=[]、durationMs=9；整批 1691 项中 505 项失败属仓库历史归档，与本包无关",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wx-sla-readout --scenario acc-wx-sla-1",
+        "result": "归档前后各跑一次均 exit 0：pass us-wx-sla-readout.acc-wx-sla-1: ok acc-wx-sla-1 (fd-wanxing=/Users/chengsishi/finddata/fd-wanxing-wt-managed-health-20261229) 3 笔（2 ok + 1 failed，20/30/60ms）+ 1 拒绝(401)；24h 窗口 calls=3/ok=2/failed=1/availability=0.6667 P50=30/P95=60/max=60ms、target=0.99；1h 窗口只计窗口内 calls=2 且起点移动，3h 回到 calls=3，168h 可用，非法窗口 400 INVALID_QUERY；目录页渲染 SLA 读数与「暂无数据」分支存在",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wx-sla-readout --scenario acc-wx-sla-2",
+        "result": "归档前后各跑一次均 exit 0：pass us-wx-sla-readout.acc-wx-sla-2: ok acc-wx-sla-2 (fd-wanxing=/Users/chengsishi/finddata/fd-wanxing-wt-managed-health-20261229) 零调用服务 wx-sla-2 各窗口均 calls=0、availability=null、latency_ms={samples:0,p50_ms:null,p95_ms:null,max_ms:null}（不编造 100%/0ms）；401 被拒调用未触达上游且读数仍 null；目录页「暂无数据」渲染分支存在",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs wanxing-sla-readout-evidence",
+        "result": "归档前：wanxing-sla-readout-evidence: 2 scenario declaration(s) valid（exit 0）；归档后：wanxing-sla-readout-evidence: no acceptance.yaml scenarios (ok)（该脚本只读活跃 change 目录，属仓库既有行为，acceptance.yaml 原样保留在归档目录，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/wanxing.yaml",
+        "result": "归档前后均输出 product-blueprints/wanxing.yaml: OK — 62 story(ies), version 32；✔ strict 通过；exit 0（us-wx-sla-readout 仍 status: ready 且 links.changes 含 wanxing-sla-readout-evidence）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "4 tests / 3 pass / 1 fail（exit 非 0）：offender 列表中已不含 wanxing-sla-readout-evidence；剩余 18 个 offender（agent-rbac-host-routes-catalog-evidence、sentiment-analysis-*、yizuo-* 等）属其他并行工作包 scope，本包未处理",
+        "status": "failed"
+      },
+      {
+        "command": "diff -u openspec/specs/wanxing-sla-readout-evidence/spec.md openspec/changes/archive/2026-12-29-wanxing-sla-readout-evidence/specs/wanxing-sla-readout-evidence/spec.md",
+        "result": "仅 `# … Specification` vs `# Delta for …`、`## Requirements` vs `## ADDED Requirements`、Purpose 后空行与文末换行差异，4 条 Requirement / 4 个 Scenario 正文逐字一致（main spec 计数 req=4 scen=4）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-051-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "整仓 openspec archive-hygiene 门禁仍因其他 18 个并行包未归档的 complete-but-open change 报红；本 change 已从 offender 列表移除，需并行包收口后整仓才转绿。",
+      "check-story-acceptance-decl.mjs 只检查活跃 change 目录，归档后对本 change 输出 no acceptance.yaml scenarios (ok)，不再复验归档内的 acceptance.yaml；归档前已复核 2 scenario declaration(s) valid。",
+      "两条场景探针真跑兄弟仓 fd-wanxing 含 SLA 实现（`function slaFor(` 与 `workloads/:id/sla` 路由）且依赖已安装的检出（本次解析到 /Users/chengsishi/finddata/fd-wanxing-wt-managed-health-20261229）；换到无该检出或依赖未安装的环境会具名报红（非 skip），需先准备 fd-wanxing 检出或设 FD_WANXING_ROOT。",
+      "故事 us-wx-sla-readout 的 status 保持 ready，由 Tide gate/verdict 按 acceptance.yaml 与场景证据结算 verified；本包未修改蓝图正文、历史归档或台账。",
+      "本次为归档在 delta spec 增补了 ## Purpose 段（并在 change 内新建 tasks.md），归档后的归档案与主规格均保留该段；Requirement / Scenario 内容未改。"
+    ],
+    "followUps": [
+      "其他并行工作包收口各自 complete-but-open 的 change，使整仓 archive-hygiene 门禁转绿。",
+      "Tide 集成落地后复核 openspec/specs/wanxing-sla-readout-evidence/spec.md 与 openspec/changes/archive/2026-12-29-wanxing-sla-readout-evidence 留存一致，并在有 fd-wanxing 检出的工作树复跑 us-wx-sla-readout.acc-wx-sla-1 / acc-wx-sla-2 探针。",
+      "由 Tide gate/verdict 依据 acceptance.yaml 与场景证据结算 us-wx-sla-readout 的 verified 状态（不手改蓝图）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-wanxing-sla-readout-evidence/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-wanxing-sla-readout-evidence/specs/wanxing-sla-readout-evidence/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-wanxing-sla-readout-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-wanxing-sla-readout-evidence/tasks.md"
+    },
+    {
+      "id": "change-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-wanxing-sla-readout-evidence/tasks.yaml"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/wanxing-sla-readout-evidence/spec.md"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-wanxing-runtime-stories.mjs"
+    },
+    {
+      "id": "sla-readout-probe",
+      "path": "../../../../../scripts/wanxing-sla-readout-probe.mjs"
+    },
+    {
+      "id": "acceptance-decl-check",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    },
+    {
+      "id": "wanxing-blueprint",
+      "path": "../../../../../product-blueprints/wanxing.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-051 收尾归档 change wanxing-sla-readout-evidence：补齐 tasks.md 勾选清单与 delta spec 的 ## Purpose 后执行 openspec archive 移入 openspec/changes/archive/2026-12-29-wanxing-sla-readout-evidence 并同步生成主 spec openspec/specs/wanxing-sla-readout-evidence/spec.md（+4 Requirement）；补全变更摘要对象实例并记录归档前后复跑验证结果、遗留风险与后续事项"
+    }
+  ]
+}
