@@ -51,8 +51,8 @@
 #   node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml
 #     → product-blueprints/securities-trading.yaml: OK — 4 story(ies), version 1
 schema: product-blueprint/v1
-version: 6
-updated: 2026-12-28
+version: 7
+updated: 2026-12-29
 
 vision: >-
   在回测与真实券商之间留一个能安全折腾的模拟盘：注册即得隔离账户，
@@ -229,6 +229,8 @@ user_stories:
     status: draft
     roles: [r-quant-dev]
     domains: [securities-trading]
+    links:
+      changes: [securities-replay-evidence]
     acceptance:
       - id: acc-sec-replay-1
         given: 一组确定性行情输入
@@ -318,6 +320,15 @@ user_stories:
 
 
 history:
+  - version: 7
+    date: 2026-12-29
+    note: >-
+      us-sec-deterministic-replay 挂 securities-replay-evidence：2 条场景判据（acc-sec-replay-1 同一组确定性
+      行情两次重放 sma_cross(2,3,100) 的 3 笔成交逐笔全等：BUY 100@12 2026-01-04、SELL 100@8 2026-01-07、
+      BUY 100@12 2026-01-09，input_digest/result_digest 相同，乱序写入与 REST 两次调用一致；
+      acc-sec-replay-2 清理 3 根后重放被拒 REPLAY_DATA_MISSING 并列出缺失区间 600519(1d)
+      2026-01-01~2026-01-03 缺 3 根，REST 409 同形且无 fills，不产出伪完整结果）；status 保持 draft，
+      不手改 verified。
   - version: 6
     date: 2026-12-28
     note: >-
