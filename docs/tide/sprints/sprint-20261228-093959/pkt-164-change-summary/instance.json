@@ -1,0 +1,114 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-164-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 wanxing Express facade 补齐 enforce 可复验闭环：新增独立最小环境验收脚本（真起 fd-wanxing facade 8143 + Facet 3177 + rbac-proxy 3212，落库 viewer 45 / operator 81 / admin 86 共 212 条核心策略并走 shadow → enforce）与契约测试，复跑输出 WANXING_ENFORCE_ACCEPTANCE 11/11 passed；控制台写落库依赖 Logto 部署者身份，如实标注 BLOCKED(needs-environment)。",
+    "changes": [
+      {
+        "area": "scripts/rbac-wanxing-acceptance.mjs",
+        "description": "新增 wanxing enforce 验收脚本（us-rbac-wanxing-enforce A1）：隔离数据根起真实 fd-wanxing Express facade（8143，dummy SUB2API_BASE_URL/PACKS_INTERNAL_BASE_URL 与 WANXING_CONSOLE_TOKEN）、独立 Facet 裁决点（3177）与 rbac-proxy（3212）；自动落库 212 条核心策略并先 shadow 后 enforce，验证 viewer GET status 200、viewer POST collections 403 RBAC_DENIED、operator POST 越过 RBAC 到上游身份闸 403（缺 Logto 部署者身份）、缺控制台令牌放行到上游仍 401（RBAC/业务双层鉴权正交）、无凭证 401、撤销即拒/恢复即放行；缺真实上游/依赖时输出 BLOCKED(needs-environment) 不伪造通过。"
+      },
+      {
+        "area": "test/rbac-wanxing-enforce.test.mjs",
+        "description": "新增契约测试：锁定 rbac/services/wanxing.json 处于 enforce、identity.require=true、86 个动作与 7 个角色（viewer 45 / operator 81 / admin * 等）、onboarding plan 生成的 212 条核心策略模板（viewer 45 / operator 81 / admin 86）均通过 validatePolicy、保留 4 个业务角色模板，并锁定验收脚本的端口、检查项、上游身份闸边界与 BLOCKED 标注。"
+      },
+      {
+        "area": "docs/rbac-service-onboarding.md",
+        "description": "在 §6.13 wanxing 小节补充独立最小环境复跑命令与实测结论行（含 11/11 检查项、两层鉴权正交与 Logto 边界说明），不改动其它章节与历史台账。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-093959/pkt-164-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs，status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/rbac-wanxing-acceptance.mjs",
+        "result": "READY upstream http://127.0.0.1:8143 (services/wanxing-facade/index.js)；READY facet http://127.0.0.1:3177；READY rbac-proxy mode=shadow/enforce；PASS shadow viewer GET status 200 allow、shadow viewer POST 403 verdict=deny、shadow operator POST 403 verdict=allow、212 条核心策略落库（viewer 45 / operator 81 / admin 86）、enforce viewer GET 200 allow、viewer POST 403 RBAC_DENIED、operator POST 越过 RBAC 到上游身份闸 403（the ops token carries no identity）、仅带 RBAC 凭证缺控制台令牌上游 401、无凭证 401、撤销即拒 403、恢复即放行 200；输出 WANXING_ENFORCE_ACCEPTANCE 11/11 passed；控制台写落库闭环如实输出 BLOCKED(needs-environment)（待 Logto 环境）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-wanxing-enforce.test.mjs",
+        "result": "tests 3 / pass 3 / fail 0 / skipped 0 / cancelled 0（duration_ms 500.15）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs plan --service wanxing --json",
+        "result": "currentMode=enforce，actions=86，policyTemplates=457（核心角色：viewer 45 / operator 81 / admin 86 共 212；业务角色：console_member 67 / deployment_operator 66 / agent_builder 61 / plan_admin 51）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import fs from \"node:fs\"; import { resolveDocumentPlan, documentResultsFor } from \"./lib/development-gates.js\"; ...'（fast-sprint 对象文档门禁校验）",
+        "result": "change-summary: status=present，detail=「对象实例有效（doc-change-summary@1.0.0 · review）」；architecture-impact: status=not_applicable（条件 architecture_changed 未触发）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "控制台写落库闭环依赖真实 Logto 部署者身份（WANXING_LOGTO_ENDPOINT/APP_ID/ALLOWLIST），本机未配 Logto，仅验证到上游身份闸 403（the ops token carries no identity）与缺控制台令牌 401，未验证真实部署者写落库。",
+      "验收脚本依赖本机存在真实 fd-wanxing 仓库（默认 /Users/chengsishi/finddata/fd-wanxing，可用 FD_REPOS_ROOT 覆盖）以及 node_modules（express 等）；缺失时会输出 BLOCKED(needs-environment) 并 exit 2，不会伪造通过。",
+      "验收过程会把 viewer/operator/admin 212 条核心策略写入共享 tide 策略库（finally 恢复为 enforce 生效态），并与本机共享 PostgreSQL 5432 实例交互；不写上游生产库。",
+      "工作树内 node_modules 为指向共享依赖的软链（.gitignore 已忽略，不入库），仅用于运行验收脚本。"
+    ],
+    "followUps": [
+      "在配置好 Logto 部署者身份的环境补一条控制台写真实落库实证（替换当前 BLOCKED(needs-environment) 边界）。",
+      "Tide gate 对本包证据结算后按流程收尾（本包未改 product-blueprints/*.yaml 或历史台账来标记完成）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "wanxing-acceptance-script",
+      "path": "../../../../../scripts/rbac-wanxing-acceptance.mjs"
+    },
+    {
+      "id": "wanxing-enforce-test",
+      "path": "../../../../../test/rbac-wanxing-enforce.test.mjs"
+    },
+    {
+      "id": "wanxing-service-manifest",
+      "path": "../../../../../rbac/services/wanxing.json"
+    },
+    {
+      "id": "rbac-proxy",
+      "path": "../../../../../scripts/rbac-proxy.mjs"
+    },
+    {
+      "id": "rbac-onboarding",
+      "path": "../../../../../scripts/rbac-onboarding.mjs"
+    },
+    {
+      "id": "rbac-service-onboarding-doc",
+      "path": "../../../../../docs/rbac-service-onboarding.md"
+    },
+    {
+      "id": "agent-rbac-blueprint",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-164 基于当前 main 重新补齐 wanxing Express facade enforce 验收脚本与契约测试，真跑 11/11 通过并如实记录 Logto 边界"
+    }
+  ]
+}
