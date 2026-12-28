@@ -1,0 +1,111 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-018-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成事故卡 ops-incident-20261228-0036-node-cheap-6-6443 的收尾归档：修正验收判据 target 为工作区根相对路径、以 skip_specs 声明该卡无规格增量（openspec validate --strict 转绿），并执行 openspec archive 归档为 2026-12-28-ops-incident-20261228-0036-node-cheap-6-6443；复核 dry-run 探针已 recovered、11/11 探针测试通过。",
+    "changes": [
+      {
+        "area": "openspec/changes/ops-incident-20261228-0036-node-cheap-6-6443/tasks.yaml",
+        "description": "把 1.1 operator-evidence 的 file-contains target 从 notes/op-20261228-0036.md 修正为 openspec/changes/ops-incident-20261228-0036-node-cheap-6-6443/notes/op-20261228-0036.md：evaluateAcceptance 按工作区根解析 target，旧值实测判 unknown，新值与当前 scripts/tide-ops-probe.mjs:140 生成器及 0044/0018 既有卡一致，归档后经 archive 回退路径仍判 pass。"
+      },
+      {
+        "area": "openspec/changes/ops-incident-20261228-0036-node-cheap-6-6443/.openspec.yaml",
+        "description": "新增 change 元数据（schema: spec-driven、created: 2026-12-28、skip_specs: true）：该卡是纯运维处置记录，不含 spec delta；声明后 openspec validate --strict 由「Change must have at least one delta」变为 valid（exit 0），沿用 tide-blueprint-drives-itself-evidence 等归档先例。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-28-ops-incident-20261228-0036-node-cheap-6-6443/",
+        "description": "执行 openspec archive ops-incident-20261228-0036-node-cheap-6-6443 --yes --skip-specs --json：目录整体从 openspec/changes/ 迁入 openspec/changes/archive/2026-12-28-ops-incident-20261228-0036-node-cheap-6-6443（proposal.md、tasks.md、tasks.yaml、.openspec.yaml、notes/probe-20261228-0036.md、notes/op-20261228-0036.md 保留），specsUpdated=false，未改任何 openspec/specs 文件；ops-20261228-0036.md 的根因结论（探针主机名 cheap-6 不可解析误报、cheap-6 控制面/etcd 实测健康、无需恢复动作）随卡归档留存。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate ops-incident-20261228-0036-node-cheap-6-6443 --strict",
+        "result": "Change 'ops-incident-20261228-0036-node-cheap-6-6443' is valid；INFO skip_specs is set in .openspec.yaml: change declares no spec-level behavior changes, zero deltas accepted；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 调用 evaluateAcceptance([{id:'operator-evidence',kind:'file-contains',target:'openspec/changes/ops-incident-20261228-0036-node-cheap-6-6443/notes/op-20261228-0036.md',expect:'恢复'}], {facts:{workspace: process.cwd()}})",
+        "result": "归档前 outcome=pass；归档后经 archive 回退路径复跑仍 outcome=pass；对照旧 target notes/op-20261228-0036.md 实测 outcome=unknown（确认修正必要）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive ops-incident-20261228-0036-node-cheap-6-6443 --yes --skip-specs --json",
+        "result": "archivedAs=2026-12-28-ops-incident-20261228-0036-node-cheap-6-6443，specsUpdated=false，exit 0；openspec list 不再列出该卡，归档目录含 6 个文件且活跃目录已不存在",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-ops-probe.mjs --dry-run",
+        "result": "ok=true；state.phase=recovered、key=288601920ebb、consecutiveRounds=139；outcomes[0] action=none、severity=ok、reasons=[]、recoveredNote 指向 cheap-6 运维卡的 recovered-20261228-0550.md；故障不再复现",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-tide-ops-probe.mjs",
+        "result": "tests 11 / pass 11 / fail 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "tests 4 / pass 3 / fail 1：ops-incident-20261228-0036-node-cheap-6-6443 已从 complete-but-open 列表移除，但全仓仍有 15 条其他 complete-but-open change（14 张兄弟 ops-incident 卡 + marketing-signal-to-lead-campaign-evidence，均不在本包 scope）",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记问题",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "同一误报签名（key 288601920ebb）下仍有 14 张兄弟 ops-incident-*-node-cheap-6-6443 卡留在 openspec/changes，加上 marketing-signal-to-lead-campaign-evidence，仓库级 test-openspec-archive-hygiene.mjs 在归档本卡后仍为红；这些卡不在本工作包 scope，未触碰。",
+      "op note 的根因取证时间为 2026-12-28 05:30 CST（只读）；本次收尾仅复跑 dry-run 探针（已 recovered）与探针单测，未重复 kubectl/DNS/HTTPS 全量取证，也未做任何集群写操作。",
+      "实时探针的 ops-probe-state.json 位于 ~/.facet 且 changeDir 指向 paas-tide-pump-wt 下 0107 卡；本工作树的归档不回写该运行态与 PG 台账。"
+    ],
+    "followUps": [
+      "其余 14 张兄弟 ops-incident 卡由各自工作包按同样方式（.openspec.yaml skip_specs + 工作区根相对 acceptance target + openspec archive）统一收口。",
+      "若 Tide 集成侧需要 change 台账 phase=archived，由集成/落地流程在合并后回写，本包不直接改台账。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-op-note",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261228-0036-node-cheap-6-6443/notes/op-20261228-0036.md"
+    },
+    {
+      "id": "archived-probe-note",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261228-0036-node-cheap-6-6443/notes/probe-20261228-0036.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261228-0036-node-cheap-6-6443/tasks.yaml"
+    },
+    {
+      "id": "probe-entry",
+      "path": "../../../../../scripts/tide-ops-probe.mjs"
+    },
+    {
+      "id": "probe-targets",
+      "path": "../../../../../lib/ops-probe-targets.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-018 收尾归档：补全变更摘要（验收 target 修正、skip_specs 元数据、openspec archive 归档结果与复跑验证证据），状态置为 review"
+    }
+  ]
+}
