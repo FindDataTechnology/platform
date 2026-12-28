@@ -1,0 +1,14 @@
+# investment-research us-inv-alert-backtest 场景证据声明（story-evidence-binding 格式）。
+# 判据读取 2026-12-29 带日期回执（真实 loopback HTTP 路由生成）并复跑真实 lib/路由；
+# 故事 status 保持 draft，不据此标 verified。
+scenarios:
+  - story: us-inv-alert-backtest
+    scenario: acc-inv-bt-1
+    kind: command-succeeds
+    target: node scripts/test-investment-research-stories.mjs --story us-inv-alert-backtest --scenario acc-inv-bt-1
+    expect: "pass"
+  - story: us-inv-alert-backtest
+    scenario: acc-inv-bt-2
+    kind: command-succeeds
+    target: node scripts/test-investment-research-stories.mjs --story us-inv-alert-backtest --scenario acc-inv-bt-2
+    expect: "pass"

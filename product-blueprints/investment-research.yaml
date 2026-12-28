@@ -57,7 +57,7 @@
 #
 # 首版落库 version 1；对解析字段的实质修订按版本纪律抬 version + 追加 history。
 schema: product-blueprint/v1
-version: 9
+version: 10
 updated: 2026-12-29
 
 vision: >-
@@ -212,6 +212,8 @@ user_stories:
     status: draft
     roles: [r-inv-analyst]
     domains: [investment-research]
+    links:
+      changes: [investment-research-alert-backtest-evidence]
     acceptance:
       - id: acc-inv-bt-1
         given: 一条新告警规则与一段历史数据
@@ -303,6 +305,20 @@ user_stories:
         then: 目标行为——被拒绝并明确提示「写入需要单独授权」；今天只有 faq 散文声明（:1254-1255），无带日期的拒绝回执（错误码 + 响应文本），拿到回执前本场景不可判过
 
 history:
+  - version: 10
+    date: 2026-12-29
+    note: >-
+      us-inv-alert-backtest 挂 investment-research-alert-backtest-evidence：补齐故事证据载体
+      （前序 pkt-021 已落地的回放实现 lib/investment-alert-backtest.js + REST 路由
+      server/routes/investment-alert-backtest.js 不变）；新增真实 loopback HTTP 回执采集脚本
+      scripts/capture-investment-research-alert-backtest.mjs，2026-12-29 实跑完整回放（gt 13 触发
+      3 次：01-04/01-08/01-09）与删除 01-05~01-07 后的缺数据回放（明报缺失区间 + count_note/
+      trigger_count_label「基于不完整数据」），notifications_sent 恒 0 且 notify/deliver 回调 0 次、
+      回放库无 import 不引用通知模块，带日期回执入档
+      openspec/changes/investment-research-alert-backtest-evidence/receipts/alert-backtest-2026-12-29.json；
+      acc-inv-bt-1/acc-inv-bt-2 判据升级为回执结构断言 + 负例自证 + 真实 loopback HTTP 复跑
+      （scripts/test-investment-research-stories.mjs），acceptance.yaml 声明 2 条场景。
+      故事正文/验收/status 保持 draft，不手改 verified。
   - version: 9
     date: 2026-12-29
     note: >-
