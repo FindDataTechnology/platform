@@ -20,6 +20,13 @@ const briefs = () => { const acc = []; const walk = (o) => { if (Array.isArray(o
 const briefHas = (re) => briefs().some((b) => re.test(b));
 const CAT = () => load("market-catalog.json");
 const sentDesc = () => ((CAT().mcpServers ?? []).find((x) => /fd-sentiment|情绪打分/.test((x.name ?? "") + (x.description ?? "")))?.description) ?? "";
+// 声明面登记口径：domains.json 的 sentiment 能力条目（两份副本须一致）。
+const sentimentCapabilityTexts = () => ["web/public/domains.json", "facet/web/public/domains.json"].map((rel) => {
+  const dj = (() => { try { return load(rel); } catch { fail(`${rel} 读不出`); } })();
+  const cap = (dj.capabilities ?? []).find((c) => c?.id === "sentiment");
+  if (!cap) fail(`${rel} 缺 sentiment 能力条目`);
+  return { rel, text: `${cap.description ?? ""}\n${cap.description_en ?? ""}` };
+});
 
 // 批量失败隔离的真跑探针：实现本体在兄弟仓 fd-sentiment（不触网、临时 SQLite），
 // 这里只定位兄弟仓与可跑 fastmcp 的 Python，再由 Python 探针驱动真实 score_batch /
@@ -150,6 +157,31 @@ function exportProbe(scenario) {
   try { parsed = JSON.parse(lines[lines.length - 1]); } catch { /* 由下方报错 */ }
   if (!parsed) fail(`整批导出探针无 JSON 输出（exit ${res.status}）：${raw.slice(-600)}`);
   if (res.status !== 0 || parsed.ok !== true) fail(`整批导出探针失败（${scenario}）：${parsed.error || raw.slice(-600)}`);
+  if (parsed.scenario !== scenario) fail(`探针 scenario 不符：${parsed.scenario}`);
+  return parsed.detail;
+}
+
+// 按批次回查的真实探针：实现本体在兄弟仓 fd-sentiment（不触网、临时 SQLite），
+// 通过真实 MCP 工具面跑 score_batch / list_score_batches / get_score_batch /
+// list_scores，并经真实 ASGI 应用（Starlette TestClient）请求 /review 页面。
+function batchReviewProbe(scenario) {
+  const repo = sentimentRepo();
+  const python = sentimentPython(repo);
+  const probeScript = path.join(ROOT, "scripts", "sentiment-batch-review-probe.py");
+  const res = spawnSync(python, ["-B", probeScript, repo, scenario], {
+    cwd: ROOT,
+    encoding: "utf8",
+    timeout: 120_000,
+    maxBuffer: 16 * 1024 * 1024,
+    env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1", FD_SENTIMENT_PG_URI: "" },
+  });
+  if (res.error) fail(`无法运行按批次回查探针：${res.error.message}`);
+  const raw = `${res.stderr ?? ""}\n${res.stdout ?? ""}`.trim();
+  const lines = String(res.stdout ?? "").trim().split("\n").filter(Boolean);
+  let parsed = null;
+  try { parsed = JSON.parse(lines[lines.length - 1]); } catch { /* 由下方报错 */ }
+  if (!parsed) fail(`按批次回查探针无 JSON 输出（exit ${res.status}）：${raw.slice(-600)}`);
+  if (res.status !== 0 || parsed.ok !== true) fail(`按批次回查探针失败（${scenario}）：${parsed.error || raw.slice(-600)}`);
   if (parsed.scenario !== scenario) fail(`探针 scenario 不符：${parsed.scenario}`);
   return parsed.detail;
 }
@@ -315,6 +347,26 @@ const CHECKS = {
     if (!briefHas(/found=false/)) fail("market-annotations 未声明批次不存在返回 found=false");
     if (!briefHas(/empty file/)) fail("market-annotations 未声明不产出空文件冒充成功");
     return exportProbe("acc-ss-exp-2");
+  },
+  "us-ss-batch-review.acc-ss-review-1": () => {
+    if (!briefHas(/list_score_batches/)) fail("market-annotations 未登记 list_score_batches（按批次分组的口径不在）");
+    if (!briefHas(/get_score_batch/)) fail("market-annotations 未登记 get_score_batch（批次标识整批取回的口径不在）");
+    if (!briefHas(/batch_id/)) fail("market-annotations 未声明 batch_id 批次标识");
+    for (const { rel, text } of sentimentCapabilityTexts()) {
+      if (!/按批次|by batch|grouped by batch/i.test(text)) fail(`${rel} sentiment 能力未登记「按批次浏览」`);
+      if (!/\/review/.test(text)) fail(`${rel} sentiment 能力未登记 /review 回查页`);
+      if (!/batch_id/.test(text)) fail(`${rel} sentiment 能力未登记 batch_id 整批取回`);
+    }
+    return batchReviewProbe("acc-ss-review-1");
+  },
+  "us-ss-batch-review.acc-ss-review-2": () => {
+    if (!briefHas(/doc_id/)) fail("market-annotations list_scores 未声明 doc_id 过滤");
+    if (!briefHas(/prompt_version/)) fail("market-annotations list_scores 未声明 prompt_version 过滤");
+    if (!briefHas(/since\/until/)) fail("market-annotations list_scores 未声明 since/until 时间窗过滤");
+    if (!briefHas(/as_of/)) fail("market-annotations list_scores 未声明每条带 as_of");
+    if (!briefHas(/evidence_spans/)) fail("market-annotations list_scores 未声明每条带 evidence_spans");
+    if (!briefHas(/does not impersonate batch review/)) fail("market-annotations 未声明时间窗筛选不冒充按批次回查");
+    return batchReviewProbe("acc-ss-review-2");
   },
   "us-ss-language-coverage.acc-ss-lang-1": () => {
     if (!briefHas(/language_coverage/)) fail("market-annotations 未声明评分结果的语言覆盖标注 language_coverage");
