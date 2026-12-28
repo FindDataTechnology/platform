@@ -1,0 +1,128 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-095-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全 sentiment-analysis 故事 us-ss-correction-feedback（错分可提交纠错，进复核队列而不是直接改分）：新增纠错反馈真跑探针与 story-evidence change，在 market-annotations.json 登记 submit_correction / list_corrections / review_correction 工具注解并更新 get_score 注解（带回关联纠错与处理状态），在蓝图登记 links.changes 且保持 status=draft；两条验收场景（acc-ss-corr-1 提交纠错进复核队列且原评分不被改写、acc-ss-corr-2 查看历史评分能找到关联纠错记录与处理状态）在真实 fd-sentiment MCP 工具面 + 临时 SQLite 上均真跑通过。",
+    "changes": [
+      {
+        "area": "scripts/sentiment-correction-feedback-probe.py（新增）",
+        "description": "新增纠错反馈真跑探针：驱动兄弟仓 fd-sentiment 的真实 MCP 工具面（score_document / submit_correction / list_corrections / review_correction / get_score），使用临时 SQLite 与 FakeLLM，不写共享 PG、不触网；启动时清掉 PG 环境变量强制 SQLite 回退。acc-ss-corr-1 对一条真实落库评分提交纠错（条目 id + 理由 + 期望口径），核对进入 pending 复核队列、corrections 表行数、错误入参报 not_found/invalid_input 且不落队列，并直连 SQLite 逐列比对 scores 原始行、评分条数与模型调用次数均不变；acc-ss-corr-2 在同一评分上提交两条纠错并走 accepted/rejected/pending 状态流转，核对 get_score 带回关联纠错记录与处理状态、pending 队列只剩待处理项、原评分字段与原始行不变且无新增模型调用。"
+      },
+      {
+        "area": "scripts/test-sentiment-analysis-stories.mjs",
+        "description": "新增 sentToolBrief 读取 fd-sentiment 工具注解与 correctionProbe 调用封装（复用 sentimentRepo/sentimentPython 定位兄弟仓与运行环境），注册 us-ss-correction-feedback.acc-ss-corr-1 / acc-ss-corr-2 两条场景检查：先校验 market-annotations 已登记 submit_correction/list_corrections/review_correction 注解并声明 score_record_modified=false、resolution_note、get_score 带回 corrections/correction_count，再真跑对应探针场景。"
+      },
+      {
+        "area": "market-annotations.json（entries['fd-sentiment'].annotation.tools：submit_correction、list_corrections、review_correction；get_score 注解补全）",
+        "description": "按既有五语言（en/es/fr/ja/zh）规范新增三个纠错队列工具的 canonical brief 与 human 注解：submit_correction 声明按 score_id 或 doc_id 连同必填 reason 与 expected_caliber 提交进复核队列（queue=corrections、status=pending），返回 correction_id、original_score 快照与 score_record_modified=false，不改写原评分、不调模型；list_corrections 声明按 doc_id/score_id/status 过滤查看复核队列（含处理状态 resolution_note 与原评分快照），只读不改写；review_correction 声明 accepted/rejected 处置只更新纠错记录自身状态（score_record_modified=false），不改写评分记录。同时把 get_score 的 brief 与五语言摘要补上「带回关联纠错记录与处理状态（corrections / correction_count）」，与真实返回对齐。"
+      },
+      {
+        "area": "openspec/changes/sentiment-analysis-correction-feedback-evidence/（.openspec.yaml、acceptance.yaml、proposal.md、specs/sentiment-analysis-evidence/spec.md、tasks.md、tasks.yaml）",
+        "description": "新增 us-ss-correction-feedback 的 story-evidence 载体 change：declaration 2 条 command-succeeds 场景（acc-ss-corr-1 / acc-ss-corr-2）；规格增量写明两条场景的真跑判据与双侧登记要求；proposal 记录实现本体在兄弟仓 fd-sentiment 的落地情况、判据口径与本包非目标（不改 server.js / rbac-host-routes.js / facet-host.json 等上次落 main 冲突热点）。"
+      },
+      {
+        "area": "product-blueprints/sentiment-analysis.yaml",
+        "description": "为 us-ss-correction-feedback 登记 links.changes: [sentiment-analysis-correction-feedback-evidence]，version 11→12 并追加 history 说明；故事正文、acceptance 与 status: draft 保持不变。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-095-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（summary、changes、verification、risks、followUps、refs、changelog），并将 status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-correction-feedback --scenario acc-ss-corr-1",
+        "result": "pass us-ss-correction-feedback.acc-ss-corr-1: 条目 id=1 提交纠错 corr-4e56310a8f2b 进复核队列（status=pending）；原评分记录原始行逐列不变、评分条数不变、模型调用保持 1 次（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-correction-feedback --scenario acc-ss-corr-2",
+        "result": "pass us-ss-correction-feedback.acc-ss-corr-2: 查看历史评分 d1：原分未改写，带回 2 条关联纠错及处理状态（corr-7a313f5cee51=accepted、corr-fdab57d961f1=pending）；pending 队列仅剩待处理项；处理纠错不改写任何评分记录（模型调用保持 2 次）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs sentiment-analysis-correction-feedback-evidence && node scripts/check-product-blueprint.mjs --strict product-blueprints/sentiment-analysis.yaml && openspec validate sentiment-analysis-correction-feedback-evidence --strict",
+        "result": "2 scenario declaration(s) valid；product-blueprints/sentiment-analysis.yaml: OK — 16 story(ies), version 12（strict 通过）；Change 'sentiment-analysis-correction-feedback-evidence' is valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-market-annotations.mjs && node scripts/test-facade-annotations.mjs && node scripts/test-supply-annotations.mjs",
+        "result": "test-market-annotations: tests 10 / pass 10 / fail 0；facade 与 supply 注解测试退出码均为 0",
+        "status": "passed"
+      },
+      {
+        "command": "cd ~/finddata/fd-sentiment && PYTHONPATH=$HOME/finddata/fd-line-auth .venv/bin/python -m pytest tests/test_corrections.py -q",
+        "result": "7 passed in 2.85s（兄弟仓既有纠错实现单测；本包未改动兄弟仓）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs 回归邻近故事（us-ss-score-confidence.acc-ss-conf-1、us-ss-batch-review.acc-ss-review-1、us-ss-language-coverage.acc-ss-lang-1、us-ss-export.acc-ss-exp-1、us-ss-economy-online-revoke.acc-ss-revoke-1、us-ss-calibration-drift-alert.acc-ss-drift-1、us-ss-batch-failure-isolation.acc-ss-isolation-1、us-ss-audit.acc-ss-audit-1）",
+        "result": "全部 pass（退出码 0）；另单独复跑 us-ss-batch-progress.acc-ss-prog-1 / acc-ss-prog-2 通过（acc-ss-prog-1 曾出现一次运行中轮询时序抖动，单独复跑通过，与本次注解/探针改动无关）",
+        "status": "passed"
+      },
+      {
+        "command": "node --check scripts/test-sentiment-analysis-stories.mjs && python3 -B -m py_compile scripts/sentiment-correction-feedback-probe.py && git diff --check",
+        "result": "均无输出且退出码 0（JS/Python 语法与空白检查通过）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "两条验收探针依赖兄弟仓 ~/finddata/fd-sentiment 现有的纠错实现（fd_sentiment/corrections.py、server.py 的 submit_correction/list_corrections/review_correction 工具与 scores 表的关联查询）及兄弟仓 fd-line-auth；本包按约束只改当前工作树，不提交兄弟仓改动，若集成环境缺少该实现探针会具名报红。",
+      "acc-ss-corr-1/2 的 FakeLLM 固定返回 score=0.7 / band=strong_bullish / confidence=0.9 与固定原文引用，as_of 固定为 2026-12-28；判据走真实 MCP 入口与真实 SQLite 落盘，但模型输出为确定性夹具而非线上模型。",
+      "本包未改 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json（上次落 main 冲突热点），也未改 domains.json；如果评审期望 domains.json 的 sentiment 能力描述也带上纠错队列，可作为后续登记项。",
+      "故事状态仍为蓝图 draft，本次未修改 product-blueprints/sentiment-analysis.yaml 的 status；完成结算由 Tide 门禁在集成验证后进行。"
+    ],
+    "followUps": [
+      "Tide 集成落地后由门禁复核两条场景证据并结算 us-ss-correction-feedback 状态；实时缺口扫描应识别 sentiment-analysis-correction-feedback-evidence 已承载该故事。",
+      "若后续把纠错样本沉淀为口径改进输入，可在既有纠错队列（list_corrections 的 pending/accepted 项）上扩展金标集导出，不必改本包工具面。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "correction-probe-script",
+      "path": "../../../../../scripts/sentiment-correction-feedback-probe.py"
+    },
+    {
+      "id": "sentiment-story-tests",
+      "path": "../../../../../scripts/test-sentiment-analysis-stories.mjs"
+    },
+    {
+      "id": "market-annotations",
+      "path": "../../../../../market-annotations.json"
+    },
+    {
+      "id": "sentiment-blueprint",
+      "path": "../../../../../product-blueprints/sentiment-analysis.yaml"
+    },
+    {
+      "id": "correction-feedback-change",
+      "path": "../../../../../openspec/changes/sentiment-analysis-correction-feedback-evidence/proposal.md"
+    },
+    {
+      "id": "correction-feedback-acceptance",
+      "path": "../../../../../openspec/changes/sentiment-analysis-correction-feedback-evidence/acceptance.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-095 基于当前 main 重做：为 us-ss-correction-feedback 补齐 market-annotations 的 submit_correction/list_corrections/review_correction 注解并更新 get_score 注解，新增纠错反馈真跑探针并接入两条验收场景，新增 sentiment-analysis-correction-feedback-evidence change 并在蓝图登记 links.changes（status 保持 draft）；补全 blocks/refs/changelog 并置 status=review"
+    }
+  ]
+}

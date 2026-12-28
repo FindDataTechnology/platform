@@ -6,7 +6,7 @@
 # serious-social 重写为智语真实定位。归属线待裁决（原登记在 lex/萬星 之间）。
 
 schema: product-blueprint/v1
-version: 11
+version: 12
 updated: '2026-12-29'
 vision: 舆情与评论分析团队把一批文本交给本服务，按条拿到情感评分：每条带逐字证据跨度（evidence_spans）与 打分时间（as_of），打分口径（prompt_version + model）随记录冻结可版本化回查；分数永远标注为模型分，
   不冒充公众情绪或事实判断。
@@ -303,6 +303,9 @@ user_stories:
   - r-eval
   domains:
   - serious-social
+  links:
+    changes:
+    - sentiment-analysis-correction-feedback-evidence
   acceptance:
   - id: acc-ss-corr-1
     given: 某条评分被复核者判为错分（boundaries：评分是模型输出，不是事实判断）
@@ -389,6 +392,9 @@ roles:
   name: 评测与口径维护者
   wants: 用金标集评测打分质量并跨版本对比，校准失效时能被机器标出
 history:
+- version: 12
+  date: '2026-12-29'
+  note: us-ss-correction-feedback 挂 sentiment-analysis-correction-feedback-evidence（story-evidence 收口）：2 条场景判据（复核者提交错分纠错样本进复核队列 pending、原评分记录不被改写；查看历史评分可找到关联纠错记录与处理状态 pending/accepted/rejected）；同步登记 submit_correction/list_corrections/review_correction 工具注解并更新 get_score 注解带回关联纠错；status 保持 draft。
 - version: 11
   date: '2026-12-29'
   note: us-ss-batch-review 挂 sentiment-analysis-batch-review-evidence（story-evidence 收口）：2 条场景判据（历史评分按批次分组可翻页、可用一个 batch_id 整批取回且 /review 页可翻页整批查看；list_scores 按 doc_id/prompt_version/since–until 回查返回 count+items 且每条带 as_of 与 evidence_spans，时间窗筛选是独立维度不冒充按批次回查）；同步登记 list_score_batches/get_score_batch 工具注解与 domains.json sentiment 能力；status 保持 draft。
