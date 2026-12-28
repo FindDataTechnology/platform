@@ -1,0 +1,156 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-065-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 erp 故事 us-erp-invoicing-out-of-scope「开票/税务申报请求被明确指向域外」的验收收口：前序 sprint（sprint-20261229-000715 pkt-061）已落地的口径器 lib/erp-invoicing-out-of-scope.js、fixture、10 条单测与 scripts/test-erp-stories.mjs 的 acc-erp-inv-1 / acc-erp-inv-2 两条场景判据复核全部 pass；本包补齐 story-evidence change openspec/changes/erp-invoicing-out-of-scope-evidence/（proposal.md、acceptance.yaml、spec delta、tasks.yaml）并在 product-blueprints/erp.yaml 为该故事登记 links.changes（version 8→9，status 保持 draft 未手改），实时缺口扫描不再把该故事判为无载体（changes 已含该 change，no_linked 原因消失）。",
+    "changes": [
+      {
+        "area": "openspec/changes/erp-invoicing-out-of-scope-evidence/acceptance.yaml",
+        "description": "新增 2 条 command-succeeds 场景声明（story-evidence-binding 格式）：us-erp-invoicing-out-of-scope.acc-erp-inv-1 与 .acc-erp-inv-2，target 分别指向 node scripts/test-erp-stories.mjs --story us-erp-invoicing-out-of-scope --scenario acc-erp-inv-1 / acc-erp-inv-2，expect 为 pass。"
+      },
+      {
+        "area": "openspec/changes/erp-invoicing-out-of-scope-evidence/proposal.md",
+        "description": "新增 story-evidence 载体提案：frontmatter stories=[us-erp-invoicing-out-of-scope] 与 ## Stories 双侧登记；Why 说明前序实现已落地但无 links.changes/change/acceptance.yaml 导致 carrier gap；What Changes 列明只补验收收口不重复实现；判据口径逐条对齐 acc-erp-inv-1（任一账本环境 16 次域外请求全部 OUT_OF_SCOPE 拒绝、无开票单据/申报草稿、账本逐字节不变）与 acc-erp-inv-2（一致说明无冲突、冲突说明以工具面为准并由责任人修正）；非目标声明不改蓝图 status 与既有口径器/探针、不在本包归档。"
+      },
+      {
+        "area": "openspec/changes/erp-invoicing-out-of-scope-evidence/specs/erp-invoicing-out-of-scope-evidence/spec.md",
+        "description": "新增 delta spec（带实质 ## Purpose）：3 条 ADDED Requirement + 3 条 Scenario——开票/税务申报请求在任一账本环境被明确拒绝且不生成单据或草稿；外部说明对照实际工具面无冲突、冲突以工具面为准并由责任人修正；us-erp-invoicing-out-of-scope 场景声明与蓝图双侧登记。Requirement 正文控制在 500 字符内以满足 openspec validate --strict。"
+      },
+      {
+        "area": "openspec/changes/erp-invoicing-out-of-scope-evidence/.openspec.yaml；tasks.yaml",
+        "description": "新增 .openspec.yaml（schema: spec-driven，created: 2026-12-29）与 tasks.yaml（review_verify: combined；1.1 implement 列明本 change 文件与 product-blueprints/erp.yaml 白名单、判据 links-and-decl；2.1 verify 判据 decl-valid / probes-green / blueprint-strict）。未创建 tasks.md，与同型故事载体 erp-demo-tenant-replay-evidence 一致，避免新造 archive-hygiene 的 complete-but-open offender。"
+      },
+      {
+        "area": "product-blueprints/erp.yaml",
+        "description": "为 us-erp-invoicing-out-of-scope 故事登记 links.changes: [erp-invoicing-out-of-scope-evidence]；蓝图 version 8→9 并追加 history v9 说明；故事正文、acceptance 两条场景与 status: draft 均保持不变（不手改 verified）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-065-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例（blocks 的 summary/changes/verification/risks/followUps、refs、changelog），status 置为 review、version 置 1.0.0，保留 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-erp-stories.mjs --story us-erp-invoicing-out-of-scope --scenario acc-erp-inv-1",
+        "result": "退出码 0，输出 `pass us-erp-invoicing-out-of-scope.acc-erp-inv-1: 开票/税务申报域外拒绝：边界「开票/税务申报不自研、当前不提供」+ 实际工具面 37 个工具无开票/税务申报工具；2 个账本环境 × 8 条域外请求（覆盖 invoicing/tax_filing）= 16 次请求全部明确拒绝并说明不属 ERP 账本域，未生成开票单据或申报草稿、账本逐字节不变；5 条账本请求未被误拒；assertErpRequestInScope 抛 OUT_OF_SCOPE（仓内判据样本，非线上网关拒绝实测回执，story 保持 draft）`。",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-erp-stories.mjs --story us-erp-invoicing-out-of-scope --scenario acc-erp-inv-2",
+        "result": "退出码 0，输出 `pass us-erp-invoicing-out-of-scope.acc-erp-inv-2: 外部说明对照实际工具面：工具面 37 个工具无开票/税务申报能力；一致说明 ext-erp-ledger-overview-2026-12-28（4 条宣称，含否定式「开票/税务申报不自研、当前不提供」）与工具面无冲突；冲突说明 ext-erp-sales-brief-2026-12-28 检出 3 条冲突（OUT_OF_SCOPE_CLAIM/UNKNOWN_TOOL：开票/税务申报宣称 + 不存在的工具 run_payroll）→ 以工具面为准（authority=tool-surface），责任人 ERP 销售支持责任人（销售支持负责人）按工具面逐条修正；工具契约 canonical.brief 声明 No direct posting, funds execution or invoicing（仓内样本，story 保持 draft）`。",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/erp-invoicing-out-of-scope.test.mjs",
+        "result": "tests 10 / pass 10 / fail 0（退出码 0）。",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs erp-invoicing-out-of-scope-evidence",
+        "result": "`erp-invoicing-out-of-scope-evidence: 2 scenario declaration(s) valid`（退出码 0）。",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate erp-invoicing-out-of-scope-evidence --strict",
+        "result": "`Change 'erp-invoicing-out-of-scope-evidence' is valid`（退出码 0）；首轮曾因第一条 Requirement 正文 558 字符 >500 被警告（strict 下 exit 1），压缩正文并把细节移入 Scenario 后通过。",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/erp.yaml",
+        "result": "`product-blueprints/erp.yaml: OK — 11 story(ies), version 9` + `✔ strict 通过`（退出码 0）。",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change erp-invoicing-out-of-scope-evidence",
+        "result": "`ensure-purpose: erp-invoicing-out-of-scope-evidence 已在 delta spec 带 Purpose（或无需补齐）`（退出码 0）。",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product erp（核对 us-erp-invoicing-out-of-scope）",
+        "result": "故事 changes 已含 `erp-invoicing-out-of-scope-evidence`（changeId=erp-invoicing-out-of-scope-evidence，repo=null），此前为 []；verdict 仍为 draft（declaredStatus=draft），reasons 中 `no_linked` 已消失，剩余 not_approved / change_not_passed / evidence_missing（由 Tide gate/verdict 按场景证据结算，本包不手改）。",
+        "status": "passed"
+      },
+      {
+        "command": "for key in <全部 18 条 ERP 场景判据>; do node scripts/test-erp-stories.mjs --story <story> --scenario <scenario>; done",
+        "result": "18/18 条 ERP 场景判据全部 pass（exit 0）：us-erp-ledger-balance acc-erp-1/2、three-way-match acc-erp-3/4、balance-drilldown acc-erp-10/11、credit-exposure acc-erp-8/9、demo-tenant-replay acc-erp-rp-1/2、invoicing-out-of-scope acc-erp-inv-1/2、no-funds-negative acc-erp-nf-1/2、posting-gap-queue acc-erp-6/7、readonly-agent-access acc-erp-12/13。",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，退出码 0。",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "证据为仓内判据样本（test/fixtures/erp/invoicing-out-of-scope.json 已如实标注非线上网关拒绝实测回执），未调用线上 ERP 网关或 fd-erp-ledger-mcp 实测拒绝；故事 status 保持 draft，由 Tide gate/verdict 按 acceptance.yaml 与场景证据判定，本包不手改 verified。",
+      "新 change 留在 openspec/changes/erp-invoicing-out-of-scope-evidence（未归档），与同型 erp-demo-tenant-replay-evidence 一致；归档与主规格 openspec/specs/erp-invoicing-out-of-scope-evidence/spec.md 合并留给后续归档步骤。",
+      "未创建 tasks.md（仅 tasks.yaml），因此 openspec list 显示 No tasks；archive-hygiene 只扫描 tasks.md，不会新增 complete-but-open offender。",
+      "tide-blueprint 读面仍报 evidence_missing（acc-erp-inv-1 / acc-erp-inv-2）：证据要等本 change 进 gate 后由 acceptance.yaml 产出，属正常流程而非阻塞。"
+    ],
+    "followUps": [
+      "集成后由 Tide gate/verdict 运行 acceptance.yaml 的 2 条场景判据并按证据结算 us-erp-invoicing-out-of-scope（status 仍由 Tide 判定，不手改）。",
+      "后续归档 erp-invoicing-out-of-scope-evidence 时把 delta spec 合并进新主规格 openspec/specs/erp-invoicing-out-of-scope-evidence/spec.md（delta 已带实质 Purpose）。",
+      "如需线上实测拒绝回执，可在持有网关凭据的环境对 fd-erp-ledger-mcp 请求开票/税务申报工具并替换 fixture 标注；当前不伪造线上证据。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/erp-invoicing-out-of-scope-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/erp-invoicing-out-of-scope-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/erp-invoicing-out-of-scope-evidence/specs/erp-invoicing-out-of-scope-evidence/spec.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/erp-invoicing-out-of-scope-evidence/tasks.yaml"
+    },
+    {
+      "id": "erp-blueprint",
+      "path": "../../../../../product-blueprints/erp.yaml"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-erp-stories.mjs"
+    },
+    {
+      "id": "boundary-module",
+      "path": "../../../../../lib/erp-invoicing-out-of-scope.js"
+    },
+    {
+      "id": "boundary-unit-test",
+      "path": "../../../../../test/erp-invoicing-out-of-scope.test.mjs"
+    },
+    {
+      "id": "boundary-fixture",
+      "path": "../../../../../test/fixtures/erp/invoicing-out-of-scope.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-065 收口 us-erp-invoicing-out-of-scope：复核两条场景判据与 10 条单测通过，补齐 story-evidence change erp-invoicing-out-of-scope-evidence（proposal/acceptance/spec delta/tasks.yaml）并在 product-blueprints/erp.yaml 登记 links.changes（version 8→9，status 保持 draft）；补全变更摘要对象实例并记录验证结果、风险与后续事项"
+    }
+  ]
+}
