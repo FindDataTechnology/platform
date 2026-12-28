@@ -20,3 +20,12 @@ career 蓝图 `us-a-apply-executor` SHALL 以 `fd-recruitment-mcp`（`3686a6b8d6
 
 - **WHEN** 运行 `node scripts/check-story-acceptance-decl.mjs career-apply-executor-evidence`
 - **THEN** 2 条 dotted 场景声明 valid；`product-blueprints/career.yaml` 的 `us-a-apply-executor` 的 `links.changes` 含 `career-apply-executor-evidence`，且 status 仍为 draft
+
+### Requirement: us-a-apply-executor 的五条诚实边界由判据锁定且漂移即报红
+
+career 蓝图 `us-a-apply-executor` 的五条诚实边界（执行器 `execute_intent` 未接线 `verify_token` 的 D5 遗留 / 缺项回报为七键信封而非独立 `missing[]` / `intents.create` 与 claim 的 `payload_hash` 序列化口径不同 / 兄弟仓工作树与关键文件指纹 / 故事保持 `draft`）SHALL 由 `scripts/test-career-stories.mjs` 判据与带日期回执锁定；上游漂移或声称已闭合 MUST 具名报红，未做的跨仓实现 MUST 如实登记而不伪造。
+
+#### Scenario: 五条诚实边界可复核（verify_token 未接线 / 缺项七键信封 / payload_hash 两口径 / 兄弟仓指纹 / 故事 draft）
+
+- **WHEN** 运行 `node scripts/test-career-stories.mjs --story us-a-apply-executor --scenario acc-a-apply-1`（`acc-a-apply-2` 同样执行本组判据）
+- **THEN** 退出 0：①执行器 `execute_intent` 未接线 `verify_token`（D5 遗留）——回执 `acc_a_apply_2.expired_token.executor_runtime_calls_verify_token === false` 且与兄弟仓 `fd_recruitment_bridge/runtime.py` 源码实读一致（出现 `verify_token` 即报红提示重采集回执），两端 `confirmation.py` 均有 `def verify_token(`；②「拒绝并回报缺失项」= 七键结果信封 `error_code=confirmation_invalid` + `missing_field=confirmation_token`（`key_count=7`、`runner_calls=0`），无独立 `missing[]` / `missing_fields` 字段；③回执 `acc_a_apply_1.payload_hash_serialization` 五项均 `true`（`intents.create` 带空格 JSON、`claim`/确认令牌紧凑 JSON 且两值不同、确认用 create 值、令牌绑定 claim 值）；④兄弟仓当前 HEAD / 13 个关键文件 sha256 / 工作树干净状态与带日期回执一致，`fd-recruitment-mcp` 未跟踪条目仅 harness 生成 `.facet*`；⑤`product-blueprints/career.yaml` 的 `us-a-apply-executor.status === "draft"`、`links.changes` 含 `career-apply-executor-evidence`、两条验收正文与冻结文本逐字一致；回执 `honest_boundaries` 至少 4 条；改写任一字段 / 声称闭合 / 改验收正文 / 标 verified 的 8 条负例自证均被拒
