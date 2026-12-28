@@ -9,8 +9,9 @@
 // us-erp-balance-drilldown（acc-erp-10 / acc-erp-11）、
 // us-erp-credit-exposure（acc-erp-8 / acc-erp-9）、
 // us-erp-demo-tenant-replay（acc-erp-rp-1 / acc-erp-rp-2）、
-// us-erp-invoicing-out-of-scope（acc-erp-inv-1 / acc-erp-inv-2）与
-// us-erp-no-funds-negative（acc-erp-nf-1 / acc-erp-nf-2）。
+// us-erp-invoicing-out-of-scope（acc-erp-inv-1 / acc-erp-inv-2）、
+// us-erp-no-funds-negative（acc-erp-nf-1 / acc-erp-nf-2）与
+// us-erp-posting-gap-queue（acc-erp-6 / acc-erp-7）。
 //
 // 证据源（均为本仓在册的真实锚，不伪造内核重跑）：
 //   - web/public/domains.json erp 条目：2026-11-29 fd-erp-ledger-mcp query_balance
@@ -53,7 +54,19 @@
 //   - test/fixtures/erp/no-funds-negative.json：任一租户账本环境的资金归集/代收代付/分账执行
 //     请求样本与非资金账本请求负例（如实标注为仓内判据样本、非线上网关拒绝实测回执）；
 //   - lib/erp-no-funds-negative.js：故事判据用的资金归集/代收代付/分账执行拒绝、账本前后
-//     余额快照对照与工具面口径器（非账本内核/支付通道替代；未知形状 fail-closed）。
+//     余额快照对照与工具面口径器（非账本内核/支付通道替代；未知形状 fail-closed）；
+//   - web/public/domains.json erp dossier.how_it_works 第一/二条：「订单与外部事实进入事件流，
+//     缺过账规则就挂待补」「规则确认后生成复式分录，借贷平衡由数据库约束」；
+//   - market-annotations.json fd-erp-ledger-mcp 待补清单/过账工具契约：list_posting_gaps（待补
+//     过账清单：谁在等规则、等哪条规则）、list_posting_rules（draft / active / retired）、
+//     submit_posting_rule（草稿不参与过账，必须审批生效）、approve_posting_rule（升版不重写
+//     历史分录）、post_event（同一事件最多过账一次）、confirm_proposal（确认门唯一落账；
+//     DB 约束强制借贷平衡，不平衡整笔拒绝）；
+//   - test/fixtures/erp/posting-gap-queue.json：演示租户 acme 跨境模板账本的事件流样本
+//     （已匹配/缺规则/仅草稿规则/跨模板规则/未知动作）与候选规则、不平衡负例分录
+//     （如实标注为仓内判据样本、非线上 fd-erp-ledger-mcp 实测回执）；
+//   - lib/erp-posting-gap-queue.js：故事判据用的待补过账清单与唯一落账门口径器
+//     （非账本内核替代；缺规则挂待补不硬过账，借贷不平衡整笔拒绝）。
 //
 // 能力缺失 / 字段漂移 / 契约不在时具名报红（exit 1），不做 TODO 桩。
 
@@ -100,6 +113,13 @@ import {
   handleErpFundsRequest,
   snapshotStoreBalances,
 } from "../lib/erp-no-funds-negative.js";
+import {
+  appendJournalEntry,
+  confirmGapRule,
+  ingestEvent,
+  ingestEvents,
+  listPostingGaps,
+} from "../lib/erp-posting-gap-queue.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CREDIT_RECEIPT_REL = "receipts/acme-credit-exceeded-2026-12-28.json";
@@ -1367,6 +1387,294 @@ const CHECKS = {
     }
 
     return `拒绝无副作用：${ledgers.length} 个账本环境（${checkedAccounts} 个科目余额、${entriesTotal} 笔分录）回查 ${rejectedCount} 次被拒请求前后——逐次 balanceCheck.balancesUnchanged=true / entriesUnchanged=true / entriesAdded=0，拒绝前后科目余额快照（借/贷/余额/笔数）与分录逐字节一致、无新增分录（仓内判据样本，story 保持 draft）`;
+  },
+
+  // ── acc-erp-6：无匹配过账规则的事件进入账本事件流 → 出现在待补清单且不生成任何分录；待补条数=未匹配数，不静默丢弃也不硬过账 ──
+  "us-erp-posting-gap-queue.acc-erp-6": () => {
+    const e = erpEntry();
+    const howRaw = e.dossier?.how_it_works ?? [];
+    const how = howRaw.map((h) => String(h?.zh ?? ""));
+    if (!/缺过账规则就挂待补/.test(how[0] ?? "")) {
+      fail(`erp dossier.how_it_works 第一条缺「缺过账规则就挂待补」：${how[0] ?? "(空)"}`);
+    }
+    if (!/进入事件流/.test(how[0] ?? "")) fail(`erp dossier.how_it_works 第一条缺「进入事件流」：${how[0]}`);
+
+    const annotations = load("market-annotations.json");
+    const tools = annotations?.entries?.["fd-erp-ledger-mcp"]?.annotation?.tools ?? {};
+    const gapBrief = String(tools.list_posting_gaps?.canonical?.brief ?? "");
+    if (!/gap list: which subjects are waiting and which rule they wait for/.test(gapBrief)) {
+      fail(`list_posting_gaps 契约未声明待补清单语义：${gapBrief}`);
+    }
+    if (tools.list_posting_gaps?.human?.zh?.name !== "待补过账清单") {
+      fail(`list_posting_gaps 中文名=${tools.list_posting_gaps?.human?.zh?.name}（应 待补过账清单）`);
+    }
+    if (!/谁在等规则、等哪条规则/.test(String(tools.list_posting_gaps?.human?.zh?.summary ?? ""))) {
+      fail("list_posting_gaps 中文摘要缺「谁在等规则、等哪条规则」");
+    }
+    const rulesBrief = String(tools.list_posting_rules?.canonical?.brief ?? "");
+    if (!/draft \/ active \/ retired/.test(rulesBrief)) {
+      fail(`list_posting_rules 契约未声明规则状态：${rulesBrief}`);
+    }
+    const submitBrief = String(tools.submit_posting_rule?.canonical?.brief ?? "");
+    if (!/drafts do not post and must be approved to take effect/.test(submitBrief)) {
+      fail(`submit_posting_rule 契约未声明草稿不参与过账：${submitBrief}`);
+    }
+    const postBrief = String(tools.post_event?.canonical?.brief ?? "");
+    if (!/idempotent — an event is posted at most once/.test(postBrief)) {
+      fail(`post_event 契约未声明同一事件最多过账一次：${postBrief}`);
+    }
+    const risks = TOOL_RISK_BY_SERVER?.["fd-erp-ledger-mcp"] ?? {};
+    for (const [name, expected] of [
+      ["list_posting_gaps", "read"],
+      ["list_posting_rules", "read"],
+      ["submit_posting_rule", "write"],
+      ["approve_posting_rule", "write"],
+      ["post_event", "write"],
+    ]) {
+      if (risks[name] !== expected) fail(`工具面 ${name} 风险=${risks[name]}（应 ${expected}）`);
+    }
+
+    const fixture = load("test/fixtures/erp/posting-gap-queue.json");
+    const note = String(fixture.source?.fixture_note ?? "");
+    if (!/不是线上 fd-erp-ledger-mcp 实测回执/.test(note) || !/status 保持 draft/.test(note)) {
+      fail("posting-gap-queue fixture 未如实标注「不是线上实测回执、story 保持 draft」（不伪造线上证据）");
+    }
+    const events = fixture.events ?? [];
+    if (events.length === 0) fail("posting-gap-queue fixture 缺 events");
+    const expectedGapEvents = events.filter((ev) => ev.expect === "gap");
+    const expectedPostedEvents = events.filter((ev) => ev.expect === "posted");
+    if (expectedGapEvents.length === 0) fail("fixture 缺缺过账规则的未匹配事件");
+    if (expectedPostedEvents.length === 0) fail("fixture 缺已匹配规则的事件（无法对照不硬过账）");
+
+    const ledger = structuredClone(fixture.ledger);
+    const initialEntriesJson = JSON.stringify(ledger.entries);
+    const initialEntryCount = ledger.entries.length;
+    const summary = ingestEvents(ledger, events);
+    if (summary.total !== events.length) fail(`事件流接收条数=${summary.total}（应 ${events.length}）`);
+    if (summary.gapCount !== expectedGapEvents.length) {
+      fail(`挂待补条数=${summary.gapCount}（应等于未匹配事件数 ${expectedGapEvents.length}）`);
+    }
+    if (summary.postedCount !== expectedPostedEvents.length) {
+      fail(`已过账条数=${summary.postedCount}（应 ${expectedPostedEvents.length}）`);
+    }
+    if (summary.gapCount + summary.postedCount !== events.length) {
+      fail(`事件归宿合计 ${summary.gapCount}+${summary.postedCount} ≠ ${events.length}（疑似静默丢弃）`);
+    }
+    if (ledger.events.length !== events.length) {
+      fail(`事件流记录数=${ledger.events.length}（应 ${events.length}，不静默丢弃）`);
+    }
+    if (ledger.postingGaps.length !== expectedGapEvents.length) {
+      fail(`待补清单条数=${ledger.postingGaps.length}（应 ${expectedGapEvents.length}）`);
+    }
+    if (ledger.entries.length !== initialEntryCount + expectedPostedEvents.length) {
+      fail(`分录数=${ledger.entries.length}（应 既有 ${initialEntryCount} + 已匹配 ${expectedPostedEvents.length}，未匹配事件不得生成分录）`);
+    }
+    if (JSON.stringify(ledger.entries.slice(0, initialEntryCount)) !== initialEntriesJson) {
+      fail("事件进入事件流时改写了既有分录（append-only 被破坏）");
+    }
+    for (const ev of expectedPostedEvents) {
+      const entry = ledger.entries.find((en) => en.eventId === ev.id);
+      if (!entry) fail(`已匹配事件 ${ev.id} 未生成分录`);
+      if (entry.balanced !== true || entry.debitTotal !== entry.creditTotal || entry.debitTotal !== ev.amount) {
+        fail(`已匹配事件 ${ev.id} 分录不平衡：借 ${entry.debitTotal} / 贷 ${entry.creditTotal}（应 ${ev.amount}）`);
+      }
+    }
+
+    const list = listPostingGaps(ledger);
+    if (list.gapCount !== expectedGapEvents.length) {
+      fail(`待补清单 gapCount=${list.gapCount}（应 ${expectedGapEvents.length}）`);
+    }
+    for (const ev of expectedGapEvents) {
+      const gap = list.gaps.find((g) => g.eventId === ev.id);
+      if (!gap) fail(`未匹配事件 ${ev.id} 未出现在待补清单`);
+      if (gap.status !== "open" || gap.reason !== "NO_MATCHING_POSTING_RULE") {
+        fail(`待补条目 ${gap.id} 状态/原因=${gap.status}/${gap.reason}（应 open/NO_MATCHING_POSTING_RULE）`);
+      }
+      if (gap.hasJournalEntry || ledger.entries.some((en) => en.eventId === ev.id)) {
+        fail(`待补事件 ${ev.id} 仍生成了分录（不硬过账被破坏）`);
+      }
+      const record = ledger.events.find((r) => r.id === ev.id);
+      if (!record || record.status !== "pending_rule" || record.entryId !== null) {
+        fail(`待补事件 ${ev.id} 事件流状态=${record?.status}/${record?.entryId}（应 pending_rule/null）`);
+      }
+      if (!Array.isArray(gap.waitingFor)) fail(`待补条目 ${gap.id} waitingFor 非数组`);
+      if (ev.expect_candidate_rule_id) {
+        if (!gap.waitingFor.includes(ev.expect_candidate_rule_id)) {
+          fail(`待补条目 ${gap.id} waitingFor=${JSON.stringify(gap.waitingFor)}（应含候选规则 ${ev.expect_candidate_rule_id}）`);
+        }
+      } else if (gap.waitingFor.length !== 0) {
+        fail(`待补条目 ${gap.id} 不应有候选规则：${JSON.stringify(gap.waitingFor)}`);
+      }
+    }
+    // 草稿规则不参与过账（inventory.outbound 仅有 draft 候选）；跨模板 active 规则不匹配当前租户（inventory.inbound 仍挂待补）。
+    const outboundGap = list.gaps.find((g) => g.action === "inventory.outbound");
+    if (!outboundGap || outboundGap.waitingFor[0] !== "rule-crossborder-inventory-outbound-draft") {
+      fail("inventory.outbound 仅有 draft 规则时应挂待补并等待该候选规则");
+    }
+    const inboundGap = list.gaps.find((g) => g.action === "inventory.inbound");
+    if (!inboundGap) fail("inventory.inbound 无同模板 active 规则应挂待补（不得借用 restaurant 模板规则）");
+
+    // 仅含未匹配事件的事件流：分录逐字节不变、待补条数精确等于事件数。
+    const gapOnlyLedger = structuredClone(fixture.ledger);
+    const gapOnlyBefore = JSON.stringify(gapOnlyLedger.entries);
+    for (const ev of expectedGapEvents) {
+      const res = ingestEvent(gapOnlyLedger, ev);
+      if (res.status !== "pending_rule" || res.entry !== null) fail(`未匹配事件 ${ev.id} 应挂待补且不生成分录`);
+    }
+    if (JSON.stringify(gapOnlyLedger.entries) !== gapOnlyBefore) {
+      fail("仅未匹配事件进入事件流时账本分录发生变化");
+    }
+    if (listPostingGaps(gapOnlyLedger).gapCount !== expectedGapEvents.length) {
+      fail(`仅未匹配事件时待补条数=${listPostingGaps(gapOnlyLedger).gapCount}（应 ${expectedGapEvents.length}）`);
+    }
+
+    return `待补过账队列：${events.length} 条事件进入账本事件流 → 已匹配 active 规则 ${summary.postedCount} 条过账（借贷平衡、金额等于事件金额），缺过账规则 ${summary.gapCount} 条挂待补（与未匹配事件数一致）；待补清单 ${list.gapCount} 条（${list.gaps.map((g) => `${g.eventId}:${g.action}`).join(" / ")}），逐条 hasJournalEntry=false、事件流 pending_rule，未静默丢弃也未默认硬过账；草稿规则仅作候选（${outboundGap.eventId}）、跨模板规则不匹配（${inboundGap.eventId}）；仅未匹配事件时账本分录逐字节不变；dossier.how_it_works「缺过账规则就挂待补」+ list_posting_gaps 契约在册（仓内判据样本，story 保持 draft）`;
+  },
+
+  // ── acc-erp-7：待补清单事件 + 候选规则，操作者确认 → 按确认规则生成复式分录并离开待补清单；借贷相等由数据库约束强制 ──
+  "us-erp-posting-gap-queue.acc-erp-7": () => {
+    const e = erpEntry();
+    const how = (e.dossier?.how_it_works ?? []).map((h) => String(h?.zh ?? ""));
+    if (!/规则确认后生成复式分录，借贷平衡由数据库约束/.test(how[1] ?? "")) {
+      fail(`erp dossier.how_it_works 第二条缺「规则确认后生成复式分录，借贷平衡由数据库约束」：${how[1] ?? "(空)"}`);
+    }
+
+    const cat = ledgerCatalogEntry();
+    const desc = String(cat.description ?? "");
+    if (!/借贷必平由数据库约束强制/.test(desc)) {
+      fail("market-catalog fd-erp-ledger-mcp 未声明「借贷必平由数据库约束强制」");
+    }
+    if (!/写路径只出 proposal，确认门唯一落账/.test(desc)) {
+      fail("market-catalog fd-erp-ledger-mcp 未声明「写路径只出 proposal，确认门唯一落账」");
+    }
+    if (!/已落账分录 append-only/.test(desc)) {
+      fail("market-catalog fd-erp-ledger-mcp 未声明「已落账分录 append-only」");
+    }
+    const annotations = load("market-annotations.json");
+    const tools = annotations?.entries?.["fd-erp-ledger-mcp"]?.annotation?.tools ?? {};
+    const confirmBrief = String(tools.confirm_proposal?.canonical?.brief ?? "");
+    if (!/DB trigger enforces balance, append-only/.test(confirmBrief)) {
+      fail(`confirm_proposal 契约未声明 DB 约束强制借贷平衡：${confirmBrief}`);
+    }
+    if (!/an unbalanced entry is rejected wholesale/.test(confirmBrief)) {
+      fail(`confirm_proposal 契约未声明不平衡整笔拒绝：${confirmBrief}`);
+    }
+    if (!/No other path posts to the journal/.test(confirmBrief)) {
+      fail(`confirm_proposal 契约未声明唯一落账门：${confirmBrief}`);
+    }
+    const risks = TOOL_RISK_BY_SERVER?.["fd-erp-ledger-mcp"] ?? {};
+    if (risks.confirm_proposal !== "destructive") {
+      fail(`confirm_proposal 风险面=${risks.confirm_proposal}（应 destructive）`);
+    }
+    const approveBrief = String(tools.approve_posting_rule?.canonical?.brief ?? "");
+    if (!/version changes never rewrite past entries/.test(approveBrief)) {
+      fail(`approve_posting_rule 契约未声明升版不重写历史分录：${approveBrief}`);
+    }
+
+    const fixture = load("test/fixtures/erp/posting-gap-queue.json");
+    const ledger = structuredClone(fixture.ledger);
+    ingestEvents(ledger, fixture.events);
+    const plan = fixture.confirm_plan;
+    if (!plan?.gap_id || !plan?.event_id || !plan?.rule_id) fail("fixture 缺 confirm_plan（gap_id/event_id/rule_id）");
+    const gapBefore = listPostingGaps(ledger).gaps.find((g) => g.id === plan.gap_id);
+    if (!gapBefore) fail(`确认前待补清单缺 ${plan.gap_id}`);
+    if (!gapBefore.waitingFor.includes(plan.rule_id)) {
+      fail(`待补条目 ${plan.gap_id} 等待规则=${JSON.stringify(gapBefore.waitingFor)}（应含候选规则 ${plan.rule_id}）`);
+    }
+    if (gapBefore.hasJournalEntry || ledger.entries.some((en) => en.eventId === plan.event_id)) {
+      fail(`确认前事件 ${plan.event_id} 不应已有分录`);
+    }
+    const gapsBeforeCount = listPostingGaps(ledger).gapCount;
+    const entriesBeforeCount = ledger.entries.length;
+    const existingEntriesJson = JSON.stringify(ledger.entries);
+
+    const result = confirmGapRule(ledger, plan.gap_id, plan.rule_id);
+    if (result.schema !== "erp-posting-gap-confirm/v1") fail(`确认结果 schema=${result.schema}`);
+    if (result.gapId !== plan.gap_id || result.eventId !== plan.event_id || result.ruleId !== plan.rule_id) {
+      fail(`确认结果标识不一致：${result.gapId}/${result.eventId}/${result.ruleId}`);
+    }
+    if (result.gapRemoved !== true) fail("确认结果 gapRemoved 非 true");
+    if (result.ruleStatus !== "active") fail(`确认规则状态=${result.ruleStatus}（应 active）`);
+    if (result.remainingGapCount !== gapsBeforeCount - 1) {
+      fail(`剩余待补条数=${result.remainingGapCount}（应 ${gapsBeforeCount - 1}）`);
+    }
+    if (ledger.postingGaps.some((g) => g.id === plan.gap_id)) fail(`事件 ${plan.event_id} 仍在待补清单`);
+    if (ledger.entries.length !== entriesBeforeCount + 1) {
+      fail(`确认后分录数=${ledger.entries.length}（应 ${entriesBeforeCount + 1}）`);
+    }
+    if (JSON.stringify(ledger.entries.slice(0, entriesBeforeCount)) !== existingEntriesJson) {
+      fail("确认待补规则时改写了既有分录（append-only 被破坏）");
+    }
+
+    const entry = result.entry;
+    const expected = plan.expected ?? {};
+    if (entry.id !== `JE-${plan.event_id}`) fail(`确认生成分录 id=${entry.id}（应 JE-${plan.event_id}）`);
+    if (entry.eventId !== plan.event_id || entry.ruleId !== plan.rule_id) {
+      fail(`分录事件/规则引用=${entry.eventId}/${entry.ruleId}（应 ${plan.event_id}/${plan.rule_id}）`);
+    }
+    if (!Array.isArray(entry.lines) || entry.lines.length !== 2) {
+      fail(`复式分录行数=${entry.lines?.length}（应 2）`);
+    }
+    const [debitLine, creditLine] = entry.lines;
+    if (debitLine?.direction !== "debit" || debitLine?.accountCode !== expected.debit_account) {
+      fail(`借方行=${JSON.stringify(debitLine)}（应 ${expected.debit_account} debit）`);
+    }
+    if (creditLine?.direction !== "credit" || creditLine?.accountCode !== expected.credit_account) {
+      fail(`贷方行=${JSON.stringify(creditLine)}（应 ${expected.credit_account} credit）`);
+    }
+    if (debitLine.amount !== expected.amount || creditLine.amount !== expected.amount) {
+      fail(`分录金额=${debitLine.amount}/${creditLine.amount}（应 ${expected.amount}）`);
+    }
+    if (debitLine.currency !== expected.currency || creditLine.currency !== expected.currency) {
+      fail(`分录币种=${debitLine.currency}/${creditLine.currency}（应 ${expected.currency}）`);
+    }
+    if (entry.debitTotal !== entry.creditTotal || entry.balanced !== true) {
+      fail(`分录借贷不相等：借 ${entry.debitTotal} / 贷 ${entry.creditTotal}`);
+    }
+    if (entry.debitTotal !== expected.amount || entry.creditTotal !== expected.amount) {
+      fail(`分录借贷合计=${entry.debitTotal}/${entry.creditTotal}（应 ${expected.amount}）`);
+    }
+
+    const record = ledger.events.find((r) => r.id === plan.event_id);
+    if (!record || record.status !== "posted" || record.entryId !== entry.id || record.ruleId !== plan.rule_id) {
+      fail(`确认后事件流记录=${JSON.stringify(record)}（应 posted + entryId/ruleId）`);
+    }
+    const rule = ledger.postingRules.find((r) => r.id === plan.rule_id);
+    if (!rule || rule.status !== "active") fail(`确认后规则 ${plan.rule_id} 状态=${rule?.status}（应 active）`);
+    const gapsAfter = listPostingGaps(ledger);
+    if (gapsAfter.gapCount !== gapsBeforeCount - 1) {
+      fail(`确认后待补清单条数=${gapsAfter.gapCount}（应 ${gapsBeforeCount - 1}）`);
+    }
+    if (gapsAfter.gaps.some((g) => g.id === plan.gap_id)) fail("确认后事件未离开待补清单");
+    if (gapsAfter.gaps.some((g) => g.hasJournalEntry)) {
+      fail("确认后其余待补条目出现分录（不得波及其他待补事件）");
+    }
+
+    // 同一事件最多过账一次：重复确认被拒（GAP_NOT_FOUND）；重复投递同事件 id 被拒（DUPLICATE_EVENT_ID）。
+    const entriesAfterJson = JSON.stringify(ledger.entries);
+    expectErrorCode(() => confirmGapRule(ledger, plan.gap_id, plan.rule_id), "GAP_NOT_FOUND", "重复确认同一条待补");
+    expectErrorCode(
+      () => ingestEvent(ledger, fixture.events.find((ev) => ev.id === plan.event_id)),
+      "DUPLICATE_EVENT_ID",
+      "重复投递已过账事件",
+    );
+    if (JSON.stringify(ledger.entries) !== entriesAfterJson) fail("重复确认/重复投递改变了账本分录");
+    if (ledger.entries.filter((en) => en.eventId === plan.event_id).length !== 1) {
+      fail("同一事件出现多条分录（违反 post_event 同一事件最多过账一次）");
+    }
+
+    // 借贷相等由唯一落账门的数据库约束语义强制：不平衡分录整笔拒绝、账本与待补清单均不变。
+    const entriesBeforeUnbalanced = JSON.stringify(ledger.entries);
+    const gapsBeforeUnbalanced = JSON.stringify(ledger.postingGaps);
+    expectErrorCode(
+      () => appendJournalEntry(ledger, fixture.unbalanced_negative.entry),
+      "UNBALANCED_ENTRY",
+      "不平衡分录（借 100.00 / 贷 90.00）",
+    );
+    if (JSON.stringify(ledger.entries) !== entriesBeforeUnbalanced) fail("不平衡分录被拒后账本分录发生变化");
+    if (JSON.stringify(ledger.postingGaps) !== gapsBeforeUnbalanced) fail("不平衡分录被拒后待补清单发生变化");
+
+    return `待补规则确认：待补条目 ${plan.gap_id}（事件 ${plan.event_id} ${expected.amount}）确认候选规则 ${plan.rule_id} → 生成复式分录 ${entry.id}（借 ${debitLine.accountCode} ${entry.debitTotal} / 贷 ${creditLine.accountCode} ${entry.creditTotal}，借贷相等）；事件离开待补清单（待补 ${gapsBeforeCount} → ${gapsAfter.gapCount} 条），事件流转 posted、规则转 active、其余待补条目无分录；重复确认 GAP_NOT_FOUND、重复投递 DUPLICATE_EVENT_ID 均不重复过账；不平衡负例分录（借 100.00 / 贷 90.00）被唯一落账门以 UNBALANCED_ENTRY 整笔拒绝、账本与待补清单逐字节不变；dossier.how_it_works「规则确认后生成复式分录，借贷平衡由数据库约束」+ confirm_proposal 契约「DB trigger enforces balance / 不平衡整笔拒绝」在册（仓内判据样本，story 保持 draft）`;
   },
 };
 
