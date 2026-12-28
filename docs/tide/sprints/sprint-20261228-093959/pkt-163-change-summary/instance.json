@@ -1,0 +1,86 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-163-change-summary",
+  "title": "变更摘要",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补齐 us-ss-score-confidence 两条验收场景的可复现证据：新增真跑探针驱动兄弟仓 fd-sentiment 的真实 MCP 工具面，验证批量评分每条带 confidence 读数、list_scores 可按 confidence_below 严格过滤低置信子集（条数与全量过滤一致），并对低置信子集提交人工复核结论进入纠错队列且不改写原评分记录。",
+    "changes": [
+      {
+        "area": "scripts/sentiment-score-confidence-probe.py",
+        "description": "新增双场景真跑探针（不触网、临时 SQLite）：acc-ss-conf-1 用 score_batch 打 5 条不同置信度评分（含恰等于阈值 0.75 的边界条），断言每条含 text/score/source/batch_id 与 confidence 读数，list_scores 按 confidence_below=0.75 严格小于过滤出 3 条低置信子集，与全量客户端过滤条数与集合一致、分页合计一致、越界阈值报 invalid_input；acc-ss-conf-2 对低置信子集逐条调用 submit_correction 进入 corrections 队列（pending、可按 score_id 关联、可 review_correction 处置），并用直连 SQLite 的 scores 原始行逐列比对 + 条数 + 模型调用次数证明原评分未被改写。"
+      },
+      {
+        "area": "scripts/test-sentiment-analysis-stories.mjs",
+        "description": "新增 confidenceProbe() 包装与 CHECKS 两条映射（us-ss-score-confidence.acc-ss-conf-1 / acc-ss-conf-2），复用既有 sentimentRepo/sentimentPython 定位兄弟仓 fd-sentiment 与可跑 fastmcp 的 Python，按既有探针约定调用并校验 JSON 回执。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-093959/pkt-163-change-summary/instance.json",
+        "description": "补全必选 change-summary 对象实例的 blocks 与 refs，status 置为 review 并追加 changelog 记录。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-score-confidence --scenario acc-ss-conf-1",
+        "result": "pass us-ss-score-confidence.acc-ss-conf-1: 批量评分 5 条均带 confidence 读数（含 text/score/source/batch_id）；confidence_below=0.75 过滤出低置信子集 3 条（c-low-1, c-low-2, c-low-3），与全量客户端过滤条数一致；分页合计与集合一致，越界阈值报 invalid_input（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-score-confidence --scenario acc-ss-conf-2",
+        "result": "pass us-ss-score-confidence.acc-ss-conf-2: 低置信子集 3 条（c-low-1, c-low-2, c-low-3）逐条提交复核结论并进入纠错队列（queue=corrections、status=pending）；处置一条 accepted 只改纠错状态；scores 原始行逐列不变、条数不变、模型调用保持 5 次（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0（工作树改动无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "实现本体位于兄弟仓 fd-sentiment（confidence_below 过滤与 submit_correction/list_corrections/review_correction MCP 工具是已存在的本地实现），本包只补可复现验证据此；若目标环境的 fd-sentiment 不是该版本（缺少这些工具/字段），探针会如实报错。",
+      "探针用 FakeLLM 替身替代模型调用（只替换模型客户端，MCP 工具面、存储与临时 SQLite 均为真实路径），未连接线上网关或真实模型。",
+      "本包未修改 market-annotations.json 的 list_scores 注解文案，confidence_below 过滤目前由探针与工具 surface 描述体现。"
+    ],
+    "followUps": [
+      "如需让下游在注解里直接发现低置信过滤能力，可在 market-annotations.json 的 fd-sentiment.list_scores brief 中补充 confidence 与 confidence_below 声明。",
+      "us-ss-correction-feedback 的纠错队列工具注解（submit_correction/list_corrections/review_correction）仍属该故事范围，可在对应工作包补齐。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "confidence-probe",
+      "path": "../../../../../scripts/sentiment-score-confidence-probe.py",
+      "note": "us-ss-score-confidence 双场景真跑探针"
+    },
+    {
+      "id": "story-checks",
+      "path": "../../../../../scripts/test-sentiment-analysis-stories.mjs",
+      "note": "故事验收场景判据脚本（新增 acc-ss-conf-1/2 映射）"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/sentiment-analysis.yaml",
+      "note": "us-ss-score-confidence 故事与两条验收场景定义"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "补全 blocks 与 refs：新增置信度读数/低置信过滤真跑探针与两条 CHECKS 映射，两条验收场景实跑通过；status 改为 review"
+    }
+  ]
+}
