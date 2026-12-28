@@ -71,7 +71,7 @@ appId: com.finddata.platform
     visible:
       id: 'app-zy-list'
     timeout: 30000
-- tapOn: '真机走查房'
+- tapOn: '.*真机走查房.*'
 - extendedWaitUntil:
     visible:
       id: 'app-zy-stream'

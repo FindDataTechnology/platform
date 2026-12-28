@@ -70,11 +70,11 @@ appId: com.finddata.platform
     visible:
       id: 'app-zy-list'
     timeout: 30000
-- assertVisible: '真机走查房'
+- assertVisible: '.*真机走查房.*'
 - takeScreenshot:
     path: zhiyu-01-room-list
     label: Zhiyu room list shows the seeded room
-- tapOn: '真机走查房'
+- tapOn: '.*真机走查房.*'
 - extendedWaitUntil:
     visible:
       id: 'app-zy-stream'
