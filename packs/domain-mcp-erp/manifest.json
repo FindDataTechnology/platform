@@ -1,7 +1,7 @@
 {
   "id": "domain-mcp-erp",
   "name": "领域 MCP 声明 · ERP",
-  "description": "ERP 领域技能依赖的 MCP 声明：声明官方 ERP 账本内核的 32 个账本工具；fd-erp-vertical-api 暂无官方 pack 与目录登记，故意不声明，保留为可见缺口。 只作声明，不含技能正文与凭据；连接仍由本地 MCP 目录/registry/mcp.json 解析。",
+  "description": "ERP 领域技能依赖的 MCP 声明：官方 ERP 账本内核的 32 个账本工具；以及 fd-erp-vertical-api 发票只读面的 9 个工具（来源其真实 tool-surface.json，网关入口 /fd-erp-vertical-api/mcp）。只作声明，不含技能正文与凭据；连接仍由本地 MCP 目录/registry/mcp.json 解析。",
   "tags": [
     "领域解决方案",
     "MCP",
@@ -9,7 +9,7 @@
   ],
   "visibility": "public",
   "category": "tool",
-  "notes": "声明来源为远程市场官方领域包（ERP 账本内核能力包）与对象技能目录 objects/skills-catalog.json；由 FACET 启动时作为内置声明包刷新。",
+  "notes": "声明来源：远程市场官方领域包（ERP 账本内核能力包）、对象技能目录 objects/skills-catalog.json，以及 fd-erp-vertical-api 仓库 origin/main 的真实工具面 tool-surface.json（mcp-tool-surface/v1，2026-12-29 核对；端点 /fd-erp-vertical-api/mcp，只读发票面）。由 FACET 启动时作为内置声明包刷新。",
   "identity": {
     "mark": {
       "kind": "glyph",
@@ -53,6 +53,21 @@
         "submit_event",
         "submit_posting_rule",
         "submit_proposal"
+      ]
+    },
+    {
+      "registryName": "fd-erp-vertical-api",
+      "description": "ERP 行业垂直发票只读面：开票申请队列、回执与未开票、进项抵扣、账票核对、发票台账与汇总（真实 tool-surface.json 声明的 9 个只读工具；入口 /fd-erp-vertical-api/mcp）。",
+      "allowTools": [
+        "get_invoice",
+        "invoice_deduction",
+        "invoice_receipt_reconciliation",
+        "invoice_reconciliation",
+        "invoice_summary",
+        "list_invoice_requests",
+        "list_invoices",
+        "receipts_for",
+        "unissued_invoices"
       ]
     }
   ]

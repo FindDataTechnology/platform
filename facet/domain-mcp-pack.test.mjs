@@ -49,26 +49,28 @@ test("domain MCP declaration packs are valid and each stays within the 6-ref man
   }
 });
 
-test("bundled declarations cover skills-catalog MCP readiness except the documented fd-erp-vertical-api gap", () => {
+test("bundled declarations cover every skills-catalog MCP dependency", () => {
   const catalog = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "objects", "skills-catalog.json"), "utf8"));
   const res = buildSkillReadiness(catalog.skills, installedPacks());
   assert.equal(res.summary.skills, catalog.skills.length);
   assert.equal(res.summary.skills, 63);
-  assert.equal(res.summary.ready, 56);
+  assert.equal(res.summary.ready, 58);
   assert.equal(res.summary.partial, 0);
-  assert.equal(res.summary.missing, 2);
+  assert.equal(res.summary.missing, 0);
   assert.equal(res.summary.none, 5);
   assert.equal(res.summary.requiredServers, 13);
-  assert.equal(res.summary.installedServers, 12);
-  assert.deepEqual(res.summary.missingServerList, ["fd-erp-vertical-api"], "only the server with no official declaration may remain missing");
-  const unexpected = [...res.bySkill.entries()].filter(([, r]) => {
-    if (r.status === "partial") return true;
-    if (r.status === "missing") return r.missingServers.some((srv) => srv !== "fd-erp-vertical-api");
-    return false;
-  });
-  assert.deepEqual(unexpected, [], "no skill may be partial or miss another server without updating the declaration packs");
-  const missingIds = [...res.bySkill.entries()].filter(([, r]) => r.status === "missing").map(([id]) => id).sort();
-  assert.deepEqual(missingIds, ["erp-order-to-cash-discipline", "erp-posting-discipline"]);
+  assert.equal(res.summary.installedServers, 13);
+  assert.deepEqual(res.summary.missingServerList, []);
+  const troubled = [...res.bySkill.entries()].filter(([, r]) => r.status === "partial" || r.status === "missing");
+  assert.deepEqual(troubled, [], "no skill may be partial or miss a server without updating the declaration packs");
+  const erp = res.bySkill.get("erp-order-to-cash-discipline");
+  assert.equal(erp.status, "ready");
+  const vertical = erp.servers.find((s) => s.server === "fd-erp-vertical-api");
+  assert.equal(vertical.allowedToolCount, 9, "fd-erp-vertical-api must expose its real 9-tool read surface");
+  assert.equal(vertical.verification, "unmapped", "ERP skills do not declare tool-level requirements; server-level readiness stays explicit");
+  const verticalManifest = readPack("domain-mcp-erp").mcpServers.find((s) => s.registryName === "fd-erp-vertical-api");
+  assert.ok(verticalManifest.allowTools.includes("list_invoice_requests"), "use the real tool name from tool-surface.json");
+  assert.ok(!verticalManifest.allowTools.includes("se_list_invoice_requests"), "REST route prefix is not the MCP tool name");
 });
 
 test("refreshDomainSolutionMcpPacks installs the 5 builtin packs and is idempotent on reboot", () => {
