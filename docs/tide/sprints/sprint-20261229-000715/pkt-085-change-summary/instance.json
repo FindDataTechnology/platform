@@ -1,0 +1,131 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-085-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 us-lw-tracked-revision（导出 Word 修订稿：原文+修订+批注+引证核验表）补齐 story-evidence 载体：新增 change law-workbench-tracked-revision-evidence（acceptance.yaml 以 command-succeeds 绑定 acc-lw-docx-1 / acc-lw-docx-2 到真实加载兄弟仓 law-bench-internal 的 revisions.py / run.py / store.py / workspace.py 路由的可复跑探针 + 规格增量），并在 product-blueprints/law-workbench.yaml 为故事登记 links.changes（version 10→11 + history v11 追加在 history 末尾，status 保持 ready）；两条场景探针均 pass，声明 / 蓝图 / openspec / 对象校验通过。",
+    "changes": [
+      {
+        "area": "openspec/changes/law-workbench-tracked-revision-evidence/{proposal.md,acceptance.yaml,tasks.md,.openspec.yaml}",
+        "description": "新增 story-evidence change：proposal 以 lane: fix + stories: [us-lw-tracked-revision] 与 ## Stories 段完成 change 侧登记；acceptance.yaml 以 command-succeeds 把 acc-lw-docx-1 / acc-lw-docx-2 绑定到 scripts/test-law-workbench-tracked-revision.mjs 对应场景命令（expect: pass）；tasks.md 记录载体任务与真实验证结果。"
+      },
+      {
+        "area": "openspec/changes/law-workbench-tracked-revision-evidence/specs/law-workbench-tracked-revision/spec.md",
+        "description": "新增规格增量，锁住四项要求：fmt=docx-rev 200 Word 修订稿保留原文段落、审查结论写成 w:ins 修订（author=良律工作台，含「【修订·核心结论】」「【修订·法律依据】」）、原文首段挂 word/comments.xml 批注（含 commentRangeStart / commentReference 锚点）；附「引证核验」表（表头 引证/判定/状态/说明）与默认选第一份 extracted 材料（跳过 unavailable）/material_id 指定选材；无审查运行或无材料时 404 说明原因且不输出伪造修订稿；场景判据以兄弟仓真实实现执行为证据。规格已按 openspec --strict 要求拆分，每项要求正文 ≤500 字并各带场景块。"
+      },
+      {
+        "area": "scripts/test-law-workbench-tracked-revision.mjs、scripts/law-workbench-tracked-revision-probe.py",
+        "description": "新增可复跑探针：真实加载兄弟仓 law-bench-internal 的 src/workspace/revisions.py、store.py、run.py 与 packs/legal/web/workspace.py（经 src/web/routes/workspace.py 兼容别名），以内存假 DB 驱动真实路由 api_run（review_table 2 问题 3 材料，产出 ok 1 / warn 1 引证）与 workspace_export（fmt=docx-rev 默认导出 + material_id 指定第二份材料导出；无运行 / 无材料两个 404 分支）；只把 LLM 调用 _complete 与引证核验 authority.verify_citations 换成固定离线假件，被测实现不改动（不触网、不连库、不调真实 LLM）。断言响应 200 docx MIME + revisions.docx 附件名、PK 魔数、word/document.xml 与 word/comments.xml、原文行留在普通段落且不被改写为 w:ins、2 条 w:ins 修订 author=良律工作台且带 ISO w:date（含【修订·法律依据】与所选材料名）、首段 1 条批注 author=良律工作台/initials=律 且锚定所选材料首行、引证核验表表头与 ok/warn 两行；404 分支断言 raised 404、detail 说明原因、无 docx 字节。"
+      },
+      {
+        "area": "product-blueprints/law-workbench.yaml",
+        "description": "为 us-lw-tracked-revision 登记 links.changes: [law-workbench-tracked-revision-evidence]，version 10→11、updated 2026-12-29，在 history 列表末尾追加 history v11 说明本次只补证据载体（避开顶部插入的同一 hunk，与 pkt-070 的避冲突做法一致）；故事正文、acceptance 文本与 status: ready 均未改动（不手改 verified）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-085-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全对象实例（blocks 为 summary / changes / verification / risks / followUps，status=review，refs 指向真实相对路径，changelog 追加收口记录）。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-law-workbench-tracked-revision.mjs --story us-lw-tracked-revision --scenario acc-lw-docx-1",
+        "result": "pass us-lw-tracked-revision.acc-lw-docx-1: fmt=docx-rev 200 wordprocessingml.document revisions.docx：默认选「买卖合同.txt」（跳过 unavailable 扫描件）、material_id=… 选「补充协议.txt」；均保留原文 2/2 段，2 条 w:ins 修订 author=良律工作台（含【修订·法律依据】），首段挂 1 条 comments 批注 author=良律工作台/律，并附「引证核验」表（《中华人民共和国民法典》第五百七十七条 ok / 《中华人民共和国行政处罚法》第三十七条 warn）（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-law-workbench-tracked-revision.mjs --story us-lw-tracked-revision --scenario acc-lw-docx-2",
+        "result": "pass us-lw-tracked-revision.acc-lw-docx-2: 无审查运行 404「没有审查运行（review_table / batch_review），无法生成修订稿」且无 docx 输出；无材料（已有 review_table 运行）404「事项没有材料，无法生成修订稿」且无 docx 输出；均不输出伪造修订稿（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs law-workbench-tracked-revision-evidence",
+        "result": "law-workbench-tracked-revision-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/law-workbench.yaml",
+        "result": "product-blueprints/law-workbench.yaml: OK — 9 story(ies), version 11；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate law-workbench-tracked-revision-evidence --strict",
+        "result": "Change 'law-workbench-tracked-revision-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; const r = validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-000715/pkt-085-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } }); console.log(JSON.stringify(r))'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "探针依赖兄弟仓 law-bench-internal 检出（默认按 sibling 路径查找，可用 LAW_BENCH_INTERNAL_ROOT 覆盖）及其 .venv 中的 python-docx 1.2.0 / FastAPI 依赖；缺少兄弟仓或依赖时探针按设计报红（非零退出），不会放绿。",
+      "兄弟仓当前已把工作台路由迁到 packs/legal/web/workspace.py，src/web/routes/workspace.py 为兼容别名；本包探针经别名加载真实路由并在当前检出上实跑通过。若未来兼容别名被移除，探针需同步改指向 packs/legal/web/workspace.py。",
+      "当前 law-workbench.yaml 的 history 在并行包并集后存在两条 version 10 条目（skills-builder 与 solution-observability），本包追加 version 11 条目并抬 version 10→11；validateBlueprint strict 通过（9 stories, version 11）。",
+      "在隔离 worktree 运行 `node scripts/check-product-blueprint.mjs changes --strict` 存在其他 change/story 的基线既有报错（与本包无关）；本包仅以单文件蓝图 strict 校验 + acceptance 声明校验 + openspec strict 校验为准。",
+      "story-evidence change law-workbench-tracked-revision-evidence 停留在 openspec/changes/ 活跃区，spec delta 尚未归档合并进 openspec/specs/；归档由 Tide land 流程处理。",
+      "蓝图 us-lw-tracked-revision 的 status 仍为 ready，verified 由 Tide gate/verdict 消费 acceptance.yaml 场景证据后判定；本包未手改 status。",
+      "工作树初始存在无关的运行态修改 .facet-acp-sessions.json，本包未触碰。"
+    ],
+    "followUps": [
+      "Tide 串行集成并归档 law-workbench-tracked-revision-evidence 时，把 specs/law-workbench-tracked-revision/spec.md 合并到 openspec/specs/law-workbench-tracked-revision/spec.md，并确认 us-lw-tracked-revision 缺口闭合。",
+      "由 Tide gate/verdict 消费 acceptance.yaml 的 acc-lw-docx-1 / acc-lw-docx-2 场景证据判定 us-lw-tracked-revision 是否转为 verified；本包不改蓝图状态。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/law-workbench-tracked-revision-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/law-workbench-tracked-revision-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/law-workbench-tracked-revision-evidence/specs/law-workbench-tracked-revision/spec.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/law-workbench-tracked-revision-evidence/tasks.md"
+    },
+    {
+      "id": "blueprint-law-workbench",
+      "path": "../../../../../product-blueprints/law-workbench.yaml"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-law-workbench-tracked-revision.mjs"
+    },
+    {
+      "id": "tracked-revision-probe",
+      "path": "../../../../../scripts/law-workbench-tracked-revision-probe.py"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-085 收口 us-lw-tracked-revision：新增证据载体 change law-workbench-tracked-revision-evidence 与可复跑双场景探针并真跑通过，蓝图 version 10→11 + history v11（末尾追加）登记 links.changes（status 保持 ready），补全本变更摘要对象（status=review）"
+    }
+  ]
+}

@@ -18,7 +18,7 @@
 # 检索与引证核验复用 fd-legal-search-mcp，不另立检索协议或语料源。
 # 2026-12-26 v2：明确不做 Word/WPS 原生加载项，文档处理统一走文件级通用方案（DOCX OOXML 修订稿+批注，PDF/文本解析）。
 schema: product-blueprint/v1
-version: 10
+version: 11
 updated: 2026-12-29
 
 vision: >-
@@ -119,6 +119,12 @@ user_stories:
     so_that: 直接发给客户/对方在 Word 里接受或拒绝修订，不用手改
     status: ready
     roles: [r-lawyer]
+    links:
+      # 指针：实现落在兄弟仓 law-bench-internal（src/workspace/revisions.py 的 build_tracked_docx、
+      # packs/legal/web/workspace.py（src/web/routes/workspace.py 兼容别名）的 workspace_export
+      # fmt=docx-rev 分支）；本 change 只做场景证据载体。
+      changes:
+        - law-workbench-tracked-revision-evidence
     acceptance:
       - id: acc-lw-docx-1
         given: 事项已有审查运行且有材料
@@ -359,3 +365,16 @@ history:
       uvicorn 让验证脚本真实 HTTP 复跑证据 JSON；断言 legal-solution-metrics/v1 契约与看板五区块，
       以及 judge 未实探 unknown、统一模型网关 503 blocked、评测快照超 30 天 warn、CronJob/空工作台
       warn 显式说明原因且不折算为通过）；不改故事正文与 ready 状态。
+  - version: 11
+    date: 2026-12-29
+    note: >-
+      补齐 us-lw-tracked-revision 故事证据载体：新增 change
+      law-workbench-tracked-revision-evidence，蓝图故事登记 links.changes 并由
+      acceptance.yaml 用 command-succeeds 绑定 scripts/test-law-workbench-tracked-revision.mjs
+      两条场景判据（真实加载兄弟仓 law-bench-internal 的 src/workspace/revisions.py、store.py、
+      run.py 与 packs/legal/web/workspace.py（src/web/routes/workspace.py 兼容别名），以内存假 DB
+      驱动真实路由 api_run / workspace_export，断言 fmt=docx-rev 返回 200 docx 保留原文段落、
+      带 w:ins 修订（author=良律工作台，含「【修订·法律依据】」）、word/comments.xml 首段批注
+      与「引证核验」表（引证/判定/状态/说明 + ok/warn 行），默认选材跳过 unavailable 且
+      material_id 可指定材料，以及无审查运行 / 无材料 404 说明原因且不输出伪造修订稿）；
+      不改故事正文与 ready 状态。
