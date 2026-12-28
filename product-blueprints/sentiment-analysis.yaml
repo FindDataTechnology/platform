@@ -6,7 +6,7 @@
 # serious-social 重写为智语真实定位。归属线待裁决（原登记在 lex/萬星 之间）。
 
 schema: product-blueprint/v1
-version: 13
+version: 14
 updated: '2026-12-29'
 vision: 舆情与评论分析团队把一批文本交给本服务，按条拿到情感评分：每条带逐字证据跨度（evidence_spans）与 打分时间（as_of），打分口径（prompt_version + model）随记录冻结可版本化回查；分数永远标注为模型分，
   不冒充公众情绪或事实判断。
@@ -166,6 +166,9 @@ user_stories:
     given: 存在多次评测运行（compare_evaluations 按 prompt_version/model/set_version/samples/hit_rate/calibration_ok 并排对比，零样本运行列出而不是隐藏；market-annotations.json:13747-13749）
     when: 对比两次运行
     then: 目标行为——并排返回两次运行的版本、模型、样本量与命中率，并标出零样本运行；今天没有运行回执，本场景不可判过
+  links:
+    changes:
+    - sentiment-analysis-gold-eval-evidence
 - id: us-ss-economy-online-revoke
   title: 在线吊销一条评分记录：复核后结论可撤回
   as_a: 复核者
@@ -395,6 +398,9 @@ roles:
   name: 评测与口径维护者
   wants: 用金标集评测打分质量并跨版本对比，校准失效时能被机器标出
 history:
+- version: 14
+  date: '2026-12-29'
+  note: us-ss-gold-eval 挂 sentiment-analysis-gold-eval-evidence（story-evidence 收口）：2 条场景判据（用某个 set_version 跑金标评测 → 返回 run_id/prompt_version/set_version 与按置信度分桶的命中率与准确率，高置信桶不达标时显式标出校准失败且运行回执落库可回读；多次评测运行并排对比 prompt_version/model/set_version/samples/hit_rate/calibration_ok，零样本运行如实列出并标 no_samples 不冒充校准通过）；新增 scripts/sentiment-gold-eval-probe.py 真跑探针与场景映射；status 保持 draft。
 - version: 13
   date: '2026-12-29'
   note: us-ss-economy-online-revoke 挂 sentiment-analysis-online-revoke-evidence（story-evidence 收口）：2 条场景判据（复核者按 doc_id 附理由撤回已落库评分 → 进入撤回态并保留原始分与撤回理由两条历史、scores 原行不改写、list_scores 默认不返回撤回记录而 include_revoked=true 可回查；已撤回记录再次按 doc_id 取回明示撤销态与撤回时间、不回退成查无此记录也不把旧分当现行分返回）；status 保持 draft。

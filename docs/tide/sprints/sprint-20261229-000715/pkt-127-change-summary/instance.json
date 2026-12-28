@@ -1,0 +1,143 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-127-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全 sentiment-analysis 故事 us-ss-gold-eval（金标评测与置信度校准）的收口证据：基于当前 main 重新新增 scripts/sentiment-gold-eval-probe.py 真跑探针并在 scripts/test-sentiment-analysis-stories.mjs 注册 goldEvalProbe 与 acc-ss-eval-1 / acc-ss-eval-2 两条场景检查，新增 openspec change sentiment-analysis-gold-eval-evidence（acceptance.yaml 2 条场景声明 + 规格增量 + tasks）并在蓝图登记 links.changes（version 13→14，status 保持 draft）；两条场景在兄弟仓 fd-sentiment 的真实 MCP 工具面 run_evaluation / compare_evaluations + 临时 SQLite 上均真跑通过。",
+    "changes": [
+      {
+        "area": "scripts/sentiment-gold-eval-probe.py（新增）",
+        "description": "新增金标评测与置信度校准真跑探针：驱动兄弟仓 fd-sentiment 的真实 MCP 工具面（fastmcp Client + build_server()，临时 SQLite、不触网，FakeLLM 仅替换模型客户端）；金标集经真实 Store.upsert_gold 写入，评测走真实打分链路（evidence_spans 校验 / 幂等键 / 落库），并直连 SQLite 核对 eval_runs 原始行。acc-ss-eval-1 以 6 条金标（高置信桶全错、低置信桶全对）跑 run_evaluation(set_version, prompt_version=v7)，断言 run_id/prompt_version/set_version/model、samples_scored=6/hits=3/hit_rate=0.5、分桶 0.50-0.70=1.0 与 0.85-1.00=0.0、calibration.ok=false 且 note 显式标「校准失败」、eval_runs 落库行一致、compare_evaluations 只读回读；acc-ss-eval-2 跑 3 次运行（v7/fake-model-a/concurrency=1 命中率 0.5、v6/fake-model-b/concurrency=2 命中率 1.0、v5/fake-model-c 全失败零样本），断言 compare_evaluations 并排列出 prompt_version/model/set_version/samples/hit_rate/calibration_ok/concurrency/status，零样本运行被列出且 samples=0/hit_rate=null/calibration_ok=false/status=no_samples/note 含「无有效样本」，对比只读不调模型。"
+      },
+      {
+        "area": "scripts/test-sentiment-analysis-stories.mjs",
+        "description": "新增 goldEvalProbe(scenario) 调用封装（复用 sentimentRepo / sentimentPython 定位兄弟仓与运行环境）并注册 us-ss-gold-eval.acc-ss-eval-1 / acc-ss-eval-2 两条场景检查：先校验 market-annotations.json 中 run_evaluation 的 calibration failure flagged / per confidence bucket / run_id, prompt_version and set_version 口径、compare_evaluations 的 prompt_version, model, set_version, samples, hit_rate and calibration_ok 与 zero samples are listed rather than hidden 口径，以及 market-catalog.json 的 fd-sentiment 描述含「置信度校准」，再真跑对应探针场景。"
+      },
+      {
+        "area": "openspec/changes/sentiment-analysis-gold-eval-evidence/（.openspec.yaml、acceptance.yaml、proposal.md、specs/sentiment-analysis-evidence/spec.md、tasks.md、tasks.yaml）",
+        "description": "新增 us-ss-gold-eval 的 story-evidence 载体 change：acceptance.yaml 声明 2 条 command-succeeds 场景（acc-ss-eval-1 / acc-ss-eval-2，target 指向 node scripts/test-sentiment-analysis-stories.mjs 对应场景命令，expect=pass）；spec 增量写明金标评测分桶与校准失效显式标注、多次评测并排对比与零样本运行如实列出、声明与蓝图双侧登记三条要求及场景判据；proposal 记录实现本体在兄弟仓 fd-sentiment（fd_sentiment/evaluate.py 的 run_eval / compare_runs、eval_runs 落库、server.py 的 run_evaluation / compare_evaluations 工具）以及本仓补齐探针与载体。"
+      },
+      {
+        "area": "product-blueprints/sentiment-analysis.yaml",
+        "description": "为 us-ss-gold-eval 登记 links.changes: [sentiment-analysis-gold-eval-evidence]，version 13→14 并追加 history v14 说明；故事正文、acceptance 与 status: draft 保持不变，未手改 verified。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-127-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（summary、changes、verification、risks、followUps、refs、changelog），并将 status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-gold-eval --scenario acc-ss-eval-1",
+        "result": "pass us-ss-gold-eval.acc-ss-eval-1: set_version=gold-probe-eval 评测 run_id=eval-7cbd80b99103（prompt v7）：samples=6 hit_rate=0.5；分桶 0.50-0.70=1.0、0.85-1.00=0.0，calibration_ok=false 且 note 显式标「校准失败」；eval_runs 落库原始行核对一致，compare_evaluations 可回读（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-gold-eval --scenario acc-ss-eval-2",
+        "result": "pass us-ss-gold-eval.acc-ss-eval-2: 3 次评测运行并排（run1 v7/fake-model-a 4 样本 hit_rate=0.5 calibration_ok=true concurrency=1；run2 v6/fake-model-b 4 样本 hit_rate=1.0 calibration_ok=true concurrency=2；零样本 run3 v5/fake-model-c 如实列出 samples=0 hit_rate=null calibration_ok=false status=no_samples）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs sentiment-analysis-gold-eval-evidence",
+        "result": "sentiment-analysis-gold-eval-evidence: 2 scenario declaration(s) valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/sentiment-analysis.yaml",
+        "result": "product-blueprints/sentiment-analysis.yaml: OK — 16 story(ies), version 14；✔ strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate sentiment-analysis-gold-eval-evidence --strict",
+        "result": "Change 'sentiment-analysis-gold-eval-evidence' is valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/probe-blueprint-carrier-gap.mjs sentiment-analysis 6",
+        "result": "probe: sentiment-analysis unlinked stories now=5 (total=16); required < 6；probe: carrier gap shrank — pass（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/story-evidence-decl.test.js lib/story-acceptance-audit.test.js",
+        "result": "tests 13 / pass 13 / fail 0（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-market-annotations.mjs && node scripts/test-facade-annotations.mjs && node scripts/test-supply-annotations.mjs",
+        "result": "market-annotations tests 10/10 pass、facade 5/5 pass、supply 11/11 pass（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --check scripts/test-sentiment-analysis-stories.mjs && python3 -B -m py_compile scripts/sentiment-gold-eval-probe.py && git diff --check",
+        "result": "无输出，退出码 0（JS/Python 语法与空白检查通过）",
+        "status": "passed"
+      },
+      {
+        "command": "cd ~/finddata/fd-sentiment && .venv/bin/python -m pytest tests/test_gold_eval.py -q",
+        "result": "3 passed in 1.11s（兄弟仓既有金标评测实现单测，环境核验通过；本包未改动兄弟仓）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "两条验收场景依赖本机兄弟仓 ~/finddata/fd-sentiment 现有的金标评测实现（fd_sentiment/evaluate.py 的 run_eval / compare_runs、server.py 的 run_evaluation / compare_evaluations、eval_runs 落库）与兄弟仓 fd-line-auth；缺该检出或实现时测试脚本具名报红（不 skip），本包按约束不改兄弟仓。",
+      "探针用 FakeLLM 按 doc_id 返回确定性的分/档/置信度与固定逐字证据跨度、as_of 固定为 2026-12-28，落盘为临时 SQLite；判据走真实 MCP 入口、真实打分链路与真实 SQLite 落盘，但模型输出为确定性夹具而非线上模型。",
+      "本包只补 story-evidence 载体与蓝图 links.changes：蓝图故事 status 仍为 draft，tide-blueprint 读出场景 evidence 仍为空（covered=false），等待 Tide 集成落地后由 gate/verdict 结算；未伪造探针、未手改蓝图 status。",
+      "未改 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json 等热点文件（上一轮 land 冲突点），也未改 market-annotations.json / market-catalog.json / domains.json。"
+    ],
+    "followUps": [
+      "Tide 集成落地后由门禁复核两条场景证据并结算 us-ss-gold-eval 状态；实时缺口扫描应识别 sentiment-analysis-gold-eval-evidence 已承载该故事（carrier-gap unlinked 6→5）。",
+      "change 归档时把 specs/sentiment-analysis-evidence/spec.md 的增量合并进 openspec/specs/sentiment-analysis-evidence/spec.md。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "gold-eval-probe-script",
+      "path": "../../../../../scripts/sentiment-gold-eval-probe.py"
+    },
+    {
+      "id": "sentiment-story-tests",
+      "path": "../../../../../scripts/test-sentiment-analysis-stories.mjs"
+    },
+    {
+      "id": "market-annotations",
+      "path": "../../../../../market-annotations.json"
+    },
+    {
+      "id": "market-catalog",
+      "path": "../../../../../market-catalog.json"
+    },
+    {
+      "id": "sentiment-blueprint",
+      "path": "../../../../../product-blueprints/sentiment-analysis.yaml"
+    },
+    {
+      "id": "gold-eval-evidence-proposal",
+      "path": "../../../../../openspec/changes/sentiment-analysis-gold-eval-evidence/proposal.md"
+    },
+    {
+      "id": "gold-eval-evidence-acceptance",
+      "path": "../../../../../openspec/changes/sentiment-analysis-gold-eval-evidence/acceptance.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-127 收口：基于当前 main 重新补全 us-ss-gold-eval（金标评测与置信度校准）——新增 scripts/sentiment-gold-eval-probe.py 真跑探针并在 scripts/test-sentiment-analysis-stories.mjs 注册 goldEvalProbe 与 acc-ss-eval-1 / acc-ss-eval-2 两条场景检查；新增 openspec change sentiment-analysis-gold-eval-evidence（2 条场景声明 + 规格增量 + tasks）；在 product-blueprints/sentiment-analysis.yaml 登记 links.changes 并升 version 13→14（status 保持 draft）；补全 blocks/refs/changelog 并置 status=review"
+    }
+  ]
+}
