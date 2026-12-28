@@ -645,11 +645,16 @@ function spawnFacetTurn({ facetScript, args, cwd, timeoutMs, env = process.env }
   });
 }
 
-async function defaultTurn({ sprint, packet, harness, timeoutMs, prompt, resume, facetScript = null, env = process.env }) {
-  const script = facetScript || path.join(path.dirname(fileURLToPath(import.meta.url)), "facet.js");
-  const args = ["chat", "--harness", harness, "--json", "--work", packet.worktree];
+export function buildSprintChatArgs({ harness, worktree, prompt, resume = null }) {
+  const args = ["chat", "--harness", harness, "--mode", "solo", "--json", "--work", worktree];
   if (resume) args.push("--resume", resume);
   args.push("--prompt", prompt);
+  return args;
+}
+
+async function defaultTurn({ sprint, packet, harness, timeoutMs, prompt, resume, facetScript = null, env = process.env }) {
+  const script = facetScript || path.join(path.dirname(fileURLToPath(import.meta.url)), "facet.js");
+  const args = buildSprintChatArgs({ harness, worktree: packet.worktree, prompt, resume });
   const childEnv = { ...env };
   if (packet.memoryBinding) {
     childEnv.FACET_SPRINT_MEMORY_SCOPE = packet.memoryBinding.scope;

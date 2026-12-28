@@ -158,6 +158,7 @@ export function buildAskInvocation({ task = null, sessionId = null, text = "", h
     ...launch.prefix,
     "chat",
     "--harness", h,
+    "--mode", "solo",
     "--json",
     "--work", String(work),
     "--resume", String(sessionId),

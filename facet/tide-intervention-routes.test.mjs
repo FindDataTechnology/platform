@@ -184,6 +184,7 @@ test("buildAskInvocation: refuses without a session or a recorded worktree, buil
   assert.equal(inv.ok, true);
   assert.equal(inv.cwd, "/tmp/wt");
   assert.ok(inv.args.includes("--resume"));
+  assert.equal(inv.args[inv.args.indexOf("--mode") + 1], "solo", "a worker follow-up keeps the execution (solo) mode");
   assert.equal(inv.args[inv.args.indexOf("--resume") + 1], "sess-1");
   assert.equal(inv.args[inv.args.indexOf("--prompt") + 1], "看一下这个失败");
 });

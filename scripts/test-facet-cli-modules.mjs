@@ -354,7 +354,7 @@ test("tide's facet call is FACET_BIN-driven and carries harness/model", async ()
     process.env.FACET_BIN = "/usr/local/bin/facet";
     const a = tide.facetChatArgs({ prompt: "hi", work: "/w", harness: "acp", model: "m-1", json: true });
     assert.equal(a.command, "/usr/local/bin/facet", "an executable on PATH is run as-is");
-    assert.deepEqual(a.args, ["chat", "--harness", "acp", "--json", "--work", "/w", "--model", "m-1", "--prompt", "hi"]);
+    assert.deepEqual(a.args, ["chat", "--harness", "acp", "--mode", "solo", "--json", "--work", "/w", "--model", "m-1", "--prompt", "hi"]);
 
     // A packaged script path needs this node to run it.
     process.env.FACET_BIN = "/repo/facet/cli/facet.js";

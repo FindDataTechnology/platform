@@ -134,7 +134,7 @@ export function collectRepoFacts(repo, goal = null) {
 
 function facetChatRunner({ repo, harness, model, timeoutMs, facetScript }) {
   return (prompt) => {
-    const args = [facetScript, "chat", "--harness", harness, "--json", "--work", repo, "--prompt", prompt];
+    const args = [facetScript, "chat", "--harness", harness, "--mode", "solo", "--json", "--work", repo, "--prompt", prompt];
     if (model) args.splice(2, 0, "--model", model);
     const out = spawnSync(process.execPath, args, {
       encoding: "utf8",

@@ -372,7 +372,7 @@ test("3.3 every flag the board passes exists in the CLI's own chat catalog", asy
   // why scripts/tide.mjs must not be imported).
   const src = readFileSync(path.join(REPO, "facet", "cli", "facet.js"), "utf8");
   const chatBlock = src.slice(src.indexOf('name: "chat"'), src.indexOf('name: "run"'));
-  const used = ["--harness", "--json", "--pack", "--agent", "--model", "--work", "--prompt"];
+  const used = ["--harness", "--mode", "--json", "--pack", "--agent", "--model", "--work", "--prompt"];
   for (const flag of used) {
     assert.ok(chatBlock.includes(flag), `facet chat advertises ${flag}`);
   }

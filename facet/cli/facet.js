@@ -8083,8 +8083,8 @@ const ACP_HONORS_META_SYSTEM_PROMPT = new Set(["claude", "acp"]);
 // type:"http" rows (Claude Code >= 2.1.328; verified 2.1.337), doubao's ACP is
 // stdio-only (rejects type:"http", verified 2026-12-10) and is bridged through
 // supergateway → 本地 http-mcp-stdio-bridge script instead of being skipped (add-doubao-mcp-parity D1).
-function promptForHarness(prompt, systemPrompt, harness) {
-  if (!systemPrompt || ACP_HONORS_META_SYSTEM_PROMPT.has(harness)) return prompt;
+export function promptForHarness(prompt, systemPrompt, harness, { inject = true } = {}) {
+  if (!inject || !systemPrompt || ACP_HONORS_META_SYSTEM_PROMPT.has(harness)) return prompt;
   return `${systemPrompt}\n\n---\n\n${prompt}`;
 }
 
@@ -8527,8 +8527,13 @@ async function chatRun(opts) {
   let acpAgent = null;
   let acpSessionId = null; // the id usable for --resume (acp path only)
   let packMcpRows = []; // hoisted: the turn-time ACP_MCP_START_FAILED hint names these rows
+  const wantSession = acp ? resolveChatSessionId(work, opts.resume) : null;
+  // Harnesses that ignore `_meta.systemPrompt.append` receive the system prompt
+  // in the prompt TEXT once — on the first turn of a NEW session only. A resumed
+  // session already carries it in prior history; re-prepending on `--resume` /
+  // "继续" would duplicate the coordinator/persona block on every follow-up.
+  let systemPromptPending = Boolean(sessionSystemPrompt) && !wantSession;
   if (acp) {
-    const wantSession = resolveChatSessionId(work, opts.resume);
     // Pack MCP rows come from the ONE plan computed above: verbatim
     // `acpPackMcpServers` rows for http harnesses, http-mcp-stdio-bridge rows
     // for doubao, [] when nothing resolved upstream (D3: never guess).
@@ -8573,7 +8578,8 @@ async function chatRun(opts) {
       const started = Date.now();
       let result;
       try {
-        result = await session.turn(acp ? promptForHarness(String(opts.prompt), sessionSystemPrompt, acpHarness) : String(opts.prompt));
+        result = await session.turn(acp ? promptForHarness(String(opts.prompt), sessionSystemPrompt, acpHarness, { inject: systemPromptPending }) : String(opts.prompt));
+        systemPromptPending = false;
       } catch (err) {
         // ACP handshake (session/new) is lazy — it happens inside the first
         // turn, so the doubao MCP-helper failure lands HERE, not in
@@ -8631,7 +8637,8 @@ async function chatRun(opts) {
         if (line === "/exit" || line === "/quit") break;
         let result;
         try {
-          result = await session.turn(acp ? promptForHarness(line, sessionSystemPrompt, acpHarness) : line);
+          result = await session.turn(acp ? promptForHarness(line, sessionSystemPrompt, acpHarness, { inject: systemPromptPending }) : line);
+          systemPromptPending = false;
         } catch (err) {
           const acpHint = acp ? acpMcpStartFailureHint(err, { harness: acpHarness, rows: packMcpRows }) : null;
           throw acpHint ? Object.assign(new Error(acpHint), { code: "ACP_MCP_START_FAILED", cause: err }) : err;

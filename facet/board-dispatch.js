@@ -290,8 +290,9 @@ export function facetLaunchCommand({ bin = null, repoRoot = REPO_ROOT, exists = 
   return { command: "facet", prefix: [] };
 }
 
-export function facetChatArgs({ prompt, work = null, harness = "acp", model = null, json = true, packId = null, agentId = null } = {}) {
+export function facetChatArgs({ prompt, work = null, harness = "acp", model = null, json = true, packId = null, agentId = null, mode = "solo" } = {}) {
   const args = ["chat", "--harness", harness];
+  if (mode) args.push("--mode", String(mode));
   if (json) args.push("--json");
   if (packId) args.push("--pack", String(packId));
   if (agentId) args.push("--agent", String(agentId));

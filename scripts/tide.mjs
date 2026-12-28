@@ -379,9 +379,11 @@ export function facetChatArgs({
   bin = null,
   packRef = null,
   agentId = null,
+  mode = "solo",
 } = {}) {
   const launch = facetLaunch(bin ?? undefined);
   const args = [...launch.prefix, "chat", "--harness", harness];
+  if (mode) args.push("--mode", String(mode));
   if (json) args.push("--json");
   if (work) args.push("--work", work);
   if (resume) args.push("--resume", resume);
