@@ -121,7 +121,8 @@ test("shadow 档：deny 仍转发上游，带 x-rbac-mode=shadow 与 verdict=den
   assert.equal(out.status, 200);
   assert.equal(env.upstreamCalls.length, 1);
   assert.equal(env.upstreamCalls[0].headers["x-rbac-mode"], "shadow");
-  assert.equal(env.upstreamCalls[0].headers["x-rbac-verdict"], "default-deny");
+  // 对下游暴露的裁决头固定为 allow/deny 二值；裁决明细仍保留在 decision 里。
+  assert.equal(env.upstreamCalls[0].headers["x-rbac-verdict"], "deny");
 });
 
 test("fail-closed：裁决点不可达/返回非法 → 503 RBAC_UNAVAILABLE，不碰上游", async () => {
