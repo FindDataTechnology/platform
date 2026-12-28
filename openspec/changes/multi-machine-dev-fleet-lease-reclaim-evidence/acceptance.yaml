@@ -1,0 +1,12 @@
+# 故事场景证据声明：us-mm-lease-reclaim A1 / A2（真实运行节点租约回收实现：真实 sqlite wave 台账 + facet work 共享节点注册表 + 回收器扫描）。
+scenarios:
+  - story: us-mm-lease-reclaim
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-multi-machine-dev-fleet-stories.mjs --story us-mm-lease-reclaim --scenario A1
+    expect: "pass"
+  - story: us-mm-lease-reclaim
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-multi-machine-dev-fleet-stories.mjs --story us-mm-lease-reclaim --scenario A2
+    expect: "pass"

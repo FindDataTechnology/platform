@@ -1,6 +1,6 @@
 # 产品蓝图：multi-machine-dev-fleet（多机共同开发 · 执行面开放）
 schema: product-blueprint/v1
-version: 3
+version: 4
 updated: 2026-12-29
 
 vision: >-
@@ -162,7 +162,8 @@ user_stories:
     status: draft
     roles: [r-operator]
     links:
-      changes: []
+      changes:
+        - multi-machine-dev-fleet-lease-reclaim-evidence
     acceptance:
       - id: A1
         given: 某节点心跳超过 lease 且卡仍 running
@@ -198,6 +199,18 @@ user_stories:
         then: 任务详情到终态「已完成」，显示实际执行机器名与含令牌的模型输出，终态隐藏取消按钮，关闭后最近任务列表出现该单；页面无横向溢出、无脚本错误（真 Chrome 脚本 scripts/browser-check-mobile-work.mjs 两台机器各跑通一次）
 
 history:
+  - version: 4
+    date: 2026-12-29
+    note: >-
+      us-mm-lease-reclaim 挂 story-evidence change multi-machine-dev-fleet-lease-reclaim-evidence
+      （收口验收，sprint-20261229-000715/pkt-046）：基线 4bd46500a9 的 lib/wave-ledger.js
+      （NODE_LEASE_MS / planNodeLeaseReclaim / reclaimNodeLeases）与 facet/tide-node-dispatch.js
+      （reclaimExpiredNodeLeases / POST /api/facet/tide-dispatch/reclaim）及
+      lib/node-lease-reclaim.test.js 已覆盖 A1/A2，但故事无 links.changes 与载体 change，
+      实时缺口扫描仍判 no-carrier 缺口；本包扩展可复跑场景探针
+      scripts/test-multi-machine-dev-fleet-stories.mjs 承接 us-mm-lease-reclaim A1/A2
+      （真跑对应顶层用例，TAP 汇总核对通过条数与用例名），声明 acceptance.yaml 并登记
+      links.changes，status 保持 draft（不手改 verified），version 3 → 4。
   - version: 3
     date: 2026-12-29
     note: >-
