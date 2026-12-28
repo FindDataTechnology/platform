@@ -1,0 +1,12 @@
+# yizuo us-yz-workspace-lifecycle 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-yz-workspace-lifecycle
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-yizuo-stories.mjs --story us-yz-workspace-lifecycle --scenario A1
+    expect: "pass"
+  - story: us-yz-workspace-lifecycle
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-yizuo-stories.mjs --story us-yz-workspace-lifecycle --scenario A2
+    expect: "pass"

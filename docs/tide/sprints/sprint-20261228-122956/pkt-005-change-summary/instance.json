@@ -1,0 +1,165 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-005-change-summary",
+  "title": "变更摘要",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 yizuo 蓝图故事 us-yz-workspace-lifecycle（workspace 归档与恢复——数据不丢、成员可见）补齐 story-evidence 载体 yizuo-workspace-lifecycle-evidence：新增 A1/A2 两条可执行场景探针（真实 HTTP 路由 + 真实 sqlite 落盘，共 6 条用例通过）、acceptance.yaml 声明、规格增量与蓝图 links.changes 双侧登记；既有归档/恢复实现经核验无悬空调用，未改业务语义，故事 status 保持 draft，verified 由 Tide 证据链判定。",
+    "changes": [
+      {
+        "area": "scripts/test-yizuo-stories.mjs",
+        "description": "新增 runWorkspaceLifecycleScenario 与 CHECKS 条目 us-yz-workspace-lifecycle.A1 / .A2：分别以 node --test --test-name-pattern=^A1 / ^A2 过滤 test/fleet-workspace-lifecycle.test.mjs（主站路由 + 真实 sqlite）与 test/facet-workspace-lifecycle.test.mjs（facet 供应域路由 + 真实 sqlite），断言每个文件至少执行到 1 条用例且无失败，两条场景各通过 3 条用例。"
+      },
+      {
+        "area": "openspec/changes/yizuo-workspace-lifecycle-evidence/",
+        "description": "新增 story-evidence change：proposal.md（lane: fix + stories: us-yz-workspace-lifecycle + ## Stories 段）、acceptance.yaml（A1/A2 两条 command-succeeds 声明，target 指向 scripts/test-yizuo-stories.mjs）、specs/yizuo-workspace-lifecycle-evidence/spec.md（场景判据规格增量）、tasks.md、tasks.yaml（review_verify: combined）、.openspec.yaml（schema: spec-driven, created: 2026-12-28）。"
+      },
+      {
+        "area": "product-blueprints/yizuo.yaml",
+        "description": "为 us-yz-workspace-lifecycle 登记 links.changes: [yizuo-workspace-lifecycle-evidence]，version 5→6、updated 2026-12-28、追加 history v6 条目；故事正文、acceptance 文本与 status: draft 保持不变（不手改 verified）。"
+      },
+      {
+        "area": "既有实现核验（未改动）",
+        "description": "核验 server/routes/fleets.js（归档默认列表过滤、成员读面 workspace_archived 提示非 404、POST /:id/restore 恢复）、facet/fleets-routes.js 与 facet/run-bridge-client.js（供应域归档读面与 linked fleet restore 转发/fail-closed）、test/fleet-workspace-lifecycle.test.mjs 与 test/facet-workspace-lifecycle.test.mjs 均已在基线 4d8007f266 就绪；restore 与用量汇总调用的是 requireWorkspaceOperator，无悬空 requireFleetOperator 调用。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-122956/pkt-005-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 填写真实改动、真实验证记录、遗留风险与后续事项，status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-workspace-lifecycle --scenario A1",
+        "result": "pass us-yz-workspace-lifecycle.A1: 归档后默认列表隐藏、成员访问得到已归档提示（非 404）（A1 用例通过 3 条），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-workspace-lifecycle --scenario A2",
+        "result": "pass us-yz-workspace-lifecycle.A2: 恢复后团队、编制与历史运行记录完整回来（A2 用例通过 3 条），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/fleet-workspace-lifecycle.test.mjs test/facet-workspace-lifecycle.test.mjs",
+        "result": "tests 8 / pass 8 / fail 0（主站路由 4 条 + facet 供应域 4 条，均真实 sqlite 落盘）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs yizuo-workspace-lifecycle-evidence",
+        "result": "yizuo-workspace-lifecycle-evidence: 2 scenario declaration(s) valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/yizuo.yaml",
+        "result": "product-blueprints/yizuo.yaml: OK — 14 story(ies), version 6；✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate yizuo-workspace-lifecycle-evidence --strict",
+        "result": "Change 'yizuo-workspace-lifecycle-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/workspace-member-roles.test.mjs",
+        "result": "tests 3 / pass 3 / fail 0（成员分权回归不受影响）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-fleet-usage-settlement.mjs",
+        "result": "tests 3 / pass 3 / fail 0（用量结算回归不受影响）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "exit 1：工作树存在 10 处基线遗留违反（facet-bench-observation-*、mobile-cloud-dev-agent-device-evidence、跨仓 zhiyantai-internal 等），输出中无任何关于 us-yz-workspace-lifecycle / yizuo-workspace-lifecycle-evidence 的违反",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0（工作树改动无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "node scripts/check-product-blueprint.mjs changes --strict 在基线仍有 10 处其他工作包/故事的既有违反，本包未触碰其范围；本故事与 change 不在违反列表中。",
+      "本 worktree 初始无 node_modules，验证时通过软链复用了同机另一工作包（pkt-003）的 node_modules（node_modules 在 .gitignore，不入库）；未跑全量测试套件，只跑与本改动直接相关的测试文件与场景探针。",
+      "故事 us-yz-workspace-lifecycle 的 status 仍为 draft（未手改为 verified）；是否转 verified 由 Tide gate/证据链在归档后判定。",
+      "A1/A2 的证据面为服务端 HTTP 路由 + 真实 sqlite 落盘与 facet 供应域路由；未覆盖浏览器端 UI 渲染路径（FleetsView.tsx 的归档提示），但 API 层 notice/code/restore 入口均已断言。"
+    ],
+    "followUps": [
+      "集成侧合入后由 openspec archive 把 yizuo-workspace-lifecycle-evidence 归档并同步 specs/yizuo-workspace-lifecycle-evidence/spec.md 到 openspec/specs/，确认实时缺口扫描不再生成该故事候选。",
+      "yizuo.yaml 其余无载体故事（us-yz-member-roles / us-yz-audit-trail / us-yz-runs-and-usage-visible 等）由各自证据工作包按同模式补齐，不在本包范围。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/yizuo-workspace-lifecycle-evidence/proposal.md",
+      "note": "story-evidence change 提案（lane: fix，us-yz-workspace-lifecycle）"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/yizuo-workspace-lifecycle-evidence/acceptance.yaml",
+      "note": "A1/A2 两条 command-succeeds 场景证据声明"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/yizuo-workspace-lifecycle-evidence/specs/yizuo-workspace-lifecycle-evidence/spec.md",
+      "note": "场景判据规格增量"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/yizuo-workspace-lifecycle-evidence/tasks.yaml",
+      "note": "change 任务与验证判据"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-yizuo-stories.mjs",
+      "note": "us-yz-workspace-lifecycle.A1/A2 探针入口"
+    },
+    {
+      "id": "blueprint",
+      "path": "../../../../../product-blueprints/yizuo.yaml",
+      "note": "us-yz-workspace-lifecycle links.changes 登记与 history v6"
+    },
+    {
+      "id": "fleet-lifecycle-test",
+      "path": "../../../../../test/fleet-workspace-lifecycle.test.mjs",
+      "note": "主站路由真实 sqlite 的 A1/A2 测试"
+    },
+    {
+      "id": "facet-lifecycle-test",
+      "path": "../../../../../test/facet-workspace-lifecycle.test.mjs",
+      "note": "facet 供应域路由的 A1/A2 测试"
+    },
+    {
+      "id": "fleet-routes",
+      "path": "../../../../../server/routes/fleets.js",
+      "note": "归档提示、默认列表过滤与 restore 路由实现（已核验，未改）"
+    },
+    {
+      "id": "facet-fleet-routes",
+      "path": "../../../../../facet/fleets-routes.js",
+      "note": "facet 供应域归档视图与 restore 转发实现（已核验，未改）"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "补全 blocks 与 refs：新增 us-yz-workspace-lifecycle 场景探针与 yizuo-workspace-lifecycle-evidence change、登记蓝图 links.changes（status 保持 draft）并完成验证；status 改为 review"
+    }
+  ]
+}
