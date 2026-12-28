@@ -1,0 +1,161 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-073-change-summary",
+  "title": "变更摘要",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全 career 故事 us-h-org-choose-channels 的场景证据链：新增组织通道组合内核 lib/org-channels.js（city-caliber/v1 统一口径与同城同岗比较、按岗位性质分配通道、同口径两通道建议）与 scripts/org-channels.mjs CLI（plan/contract/fulfill/history）；新增 14 条单测与 2 条真跑 CLI 的场景探针（acc-h-org-1/acc-h-org-2 均 pass）；建立 story-evidence change 并登记蓝图 links.changes（version 16→17，status 保持 ready，不手改 verified）；在当前基线重新落盘，未触碰 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json 等易冲突宿主路由文件。",
+    "changes": [
+      {
+        "area": "lib/org-channels.js",
+        "description": "新增组织内部招聘通道组合与对外供给内核：normalizeCityCaliber/cityCaliberId/caliberForOccupation（city-caliber/v1：城市+岗位+CNY/month/gross+city-wide，口径 id 内容寻址 cc-*）；parseSalaryText/normalizeCompensation（平台薪资文本与承诺补偿统一折月薪，未知不估算）；compareOccupation（同城同岗同口径比较，跨城/异币种排除并标原因，缺数据 comparable=false 不造数）；recommendChannel/composeOrgPlan（按岗位性质确定性分配：可验证交付→承诺、通用→平台、preferredChannel 可覆盖，输出理由与逐岗位比较）；validateSupplyContractInput/registerSupplyContract（立契校验 deliver/refuse、每条判据带 counterCase、期限与在险额必填；复用 commitment-ledger 登记承诺并挂组织供给履历）；recordSupplyFulfillment/readSupplyHistory（复用 registerVerdict 登记裁决并把履约记录 sf-* 计入组织供给履历，内容寻址幂等，读面按 ledger 标 standing）。"
+      },
+      {
+        "area": "scripts/org-channels.mjs",
+        "description": "新增 CLI：plan（读取本地口径/平台/承诺 JSON 导出与招聘方案，输出通道组合与同口径比较，--out 与 --json 同源）、contract（组织能力对外立契）、fulfill（履约登记入账与履历）、history（按组织/能力读供给履历）；默认账本 ~/.career/commitment-ledger.json 与 ~/.career/org-supply-history.json，支持标志/环境变量覆写，原子写，幂等不重写。"
+      },
+      {
+        "area": "lib/org-channels.test.mjs",
+        "description": "新增 14 条单测（含 CLI 端到端）：薪资文本解析与折月、口径校验与内容寻址 id、同口径比较与跨城/异币种排除、通道分配与显式覆盖、立契校验与幂等登记、履约/读面/陈旧标记与 CLI 全链路。"
+      },
+      {
+        "area": "scripts/test-career-stories.mjs",
+        "description": "新增 us-h-org-choose-channels 两条真跑 CLI 场景判据：acc-h-org-1 在临时目录写入深圳统一口径与两通道观察/招聘方案，断言组合建议（平台/承诺）、同口径 id 一致可比、跨城排除、薪资归一与差值/对全市 p50 偏差、--out 与 --json 一致；acc-h-org-2 断言组织供给立契（缺 counterCase 拒绝不落账、重复幂等）→ 履约裁决入账并计入组织供给履历（org/capability/判据版本/证据/日期、幂等、读面 current）。"
+      },
+      {
+        "area": "openspec/changes/career-org-choose-channels-evidence/",
+        "description": "新增 story-evidence change：proposal.md（stories: us-h-org-choose-channels 与诚实边界登记）、acceptance.yaml（command-succeeds 绑定 acc-h-org-1/acc-h-org-2）、specs/career-org-choose-channels-evidence/spec.md（Purpose + 两条 Requirement/场景与双侧登记）、tasks.md 与 .openspec.yaml。"
+      },
+      {
+        "area": "product-blueprints/career.yaml",
+        "description": "为 us-h-org-choose-channels 登记 links.changes: [career-org-choose-channels-evidence]；蓝图 version 16→17、updated 2026-12-29、追加 history v17；故事正文、两条验收场景与 status: ready 保持不变（不手改 verified）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-073-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全 blocks（summary/changes/verification/risks/followUps）与 refs，status 置 review 并追加 changelog。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-h-org-choose-channels --scenario acc-h-org-1",
+        "result": "pass us-h-org-choose-channels.acc-h-org-1：通道组合建议（通用→平台/可验证交付→承诺）；两通道同城同岗同 CNY/month/gross 口径 id 一致可比；跨城记录排除；薪资归一+差值+对全市 p50 偏差一致（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-h-org-choose-channels --scenario acc-h-org-2",
+        "result": "pass us-h-org-choose-channels.acc-h-org-2：组织供给走承诺市场立契（deliver/refuse+criteria counterCase+deadline+atRisk，缺 counterCase 拒绝不落账，重复幂等）；履约裁决入登记账并计入组织供给履历（org/capability/承诺 id/判据版本/证据/日期，幂等，读面 current）（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/org-channels.test.mjs",
+        "result": "tests 14 / suites 0 / pass 14 / fail 0 / cancelled 0 / skipped 0（含 CLI 端到端）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs career-org-choose-channels-evidence",
+        "result": "career-org-choose-channels-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/career.yaml",
+        "result": "product-blueprints/career.yaml: OK — 23 story(ies), version 17；strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate career-org-choose-channels-evidence --strict",
+        "result": "Change 'career-org-choose-channels-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change career-org-choose-channels-evidence",
+        "result": "ensure-purpose: + openspec/changes/career-org-choose-channels-evidence/specs/career-org-choose-channels-evidence/spec.md（原状态 missing）→ exit 0；复核 openspec validate --strict 仍 valid",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"career\", limit: 200 })'",
+        "result": "stats={blueprintsScanned:1, activeChangesScanned:19, changeGaps:19, storyGaps:6, total:25}；结果中 us-h-org-choose-channels 的 story-gap 命中 0（不再被判为无载体 story gap）",
+        "status": "passed"
+      },
+      {
+        "command": "node --check lib/org-channels.js && node --check scripts/org-channels.mjs && node --check lib/org-channels.test.mjs && node --check scripts/test-career-stories.mjs && ./node_modules/.bin/biome check lib/org-channels.js scripts/org-channels.mjs lib/org-channels.test.mjs scripts/test-career-stories.mjs && git diff --check",
+        "result": "syntax ok；biome Checked 4 files in 205ms No fixes applied（exit 0）；git diff --check 无输出（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-073-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；checks=[no-placeholder-markers, refs-resolve]、warnings=[]、errors=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "蓝图场景写「全市统一口径」：本实现定义为 city-caliber/v1（城市+岗位+CNY/month/gross+city-wide，口径 id 内容寻址），只比较同城同岗同币种同周期同基期观察；不接外部薪酬数据库、不联网抓取，观察数据来自本地 JSON 导出（缺失=空，不造数）。",
+      "蓝图场景写「按岗位性质分配」：采用确定性规则（可验证交付/专家/有交付物或判据→承诺；通用/批量/常规→平台；未声明默认平台；preferredChannel 可覆盖），不调用模型做主观判断。",
+      "蓝图场景写「走承诺市场立契流程」：复用仓内 lib/commitment-ledger.js 登记（cm-* 内容寻址、判据版本化、幂等），并额外强制每条判据带 counterCase；不接远端 fd-commitment-registry 服务。",
+      "蓝图场景写「履约记录计入组织供给履历」：以本地 org-supply-history/v1 文件承载（supplies + fulfillments），裁决同时写入 commitment-ledger/v1；不做外部发布、不联网。",
+      "本包为内核 + CLI + 场景探针形态（与 career 其余故事载体一致），未新增 HTTP 路由；未改动 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json，避免上次未落地 main 的冲突面。",
+      "product-blueprints/career.yaml 仅登记 links.changes 与版本/history，status 保持 ready；最终 verified 由 Tide 证据链判定。"
+    ],
+    "followUps": [
+      "归档时把 openspec/changes/career-org-choose-channels-evidence/specs/career-org-choose-channels-evidence/spec.md 合并到 openspec/specs/career-org-choose-channels-evidence/spec.md，由 Tide gate/verdict 结算故事状态。",
+      "若后续需要可视化/HTTP 入口，可在独立工作包按现有看板/路由约定接入，不在本包范围内。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "org-channels-core",
+      "path": "../../../../../lib/org-channels.js"
+    },
+    {
+      "id": "org-channels-cli",
+      "path": "../../../../../scripts/org-channels.mjs"
+    },
+    {
+      "id": "org-channels-unit-test",
+      "path": "../../../../../lib/org-channels.test.mjs"
+    },
+    {
+      "id": "career-story-probe",
+      "path": "../../../../../scripts/test-career-stories.mjs"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/career.yaml"
+    },
+    {
+      "id": "evidence-acceptance",
+      "path": "../../../../../openspec/changes/career-org-choose-channels-evidence/acceptance.yaml"
+    },
+    {
+      "id": "evidence-proposal",
+      "path": "../../../../../openspec/changes/career-org-choose-channels-evidence/proposal.md"
+    },
+    {
+      "id": "evidence-spec",
+      "path": "../../../../../openspec/changes/career-org-choose-channels-evidence/specs/career-org-choose-channels-evidence/spec.md"
+    },
+    {
+      "id": "evidence-tasks",
+      "path": "../../../../../openspec/changes/career-org-choose-channels-evidence/tasks.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "pkt-073 补全故事 us-h-org-choose-channels（sprint-20261229-032154）：基于当前基线重新落盘 lib/org-channels.js / scripts/org-channels.mjs / lib/org-channels.test.mjs 与 acc-h-org-1/acc-h-org-2 场景探针，新增 story-evidence change 并登记蓝图 links.changes（version 17，status 保持 ready），补全 blocks/refs 并置 status=review"
+    }
+  ]
+}
