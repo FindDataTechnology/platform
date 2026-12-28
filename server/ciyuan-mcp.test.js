@@ -173,6 +173,17 @@ test("readCiyuanDoctor reads FACET doctor JSON/Markdown and fails loudly", async
     () => readCiyuanDoctor({ env: {}, fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ ok: true }) }) }),
     /格式异常/,
   );
+  await assert.rejects(
+    () =>
+      readCiyuanDoctor({
+        env: {},
+        timeoutMs: 15000,
+        fetchImpl: async () => {
+          throw Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
+        },
+      }),
+    /读取超时（15000ms/,
+  );
 });
 
 test("ciyuan MCP reports degraded admin credentials and unknown tools as errors", async () => {

@@ -87,7 +87,7 @@ export async function readCiyuanDoctor({
   format = "json",
   brokerUrl = "",
   fetchImpl = null,
-  timeoutMs = 5000,
+  timeoutMs = 15000,
 } = {}) {
   const base = String(brokerUrl || env.FACET_BROKER_URL || env.FACET_URL || DEFAULT_FACET_BROKER_URL)
     .trim()
@@ -98,10 +98,19 @@ export async function readCiyuanDoctor({
   const f = fetchImpl || globalThis.fetch;
   if (typeof f !== "function") throw new Error("当前运行环境不支持 fetch");
   const signal = typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(timeoutMs) : undefined;
-  const res = await f(url, {
-    headers: { accept: markdown ? "text/markdown" : "application/json" },
-    signal,
-  });
+  let res;
+  try {
+    res = await f(url, {
+      headers: { accept: markdown ? "text/markdown" : "application/json" },
+      signal,
+    });
+  } catch (err) {
+    const name = err?.name || "";
+    if (name === "TimeoutError" || name === "AbortError") {
+      throw new Error(`FACET doctor 读取超时（${timeoutMs}ms，${url}）`);
+    }
+    throw new Error(`FACET doctor 读取失败：${err?.message || err}（${url}）`);
+  }
   if (!res.ok) throw new Error(`FACET doctor 读取失败：HTTP ${res.status}（${url}）`);
   if (markdown) return await res.text();
   const payload = await res.json();
