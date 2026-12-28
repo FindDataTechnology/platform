@@ -487,6 +487,104 @@ function resumeCliDraft(dir, { tag, jd, name, extraArgs = [] }) {
   return { ...res, outDir, materialsFile, jdFile };
 }
 
+const ORG_CLI = path.join(ROOT, "scripts", "org-channels.mjs");
+const ORG_NOW = "2026-12-28T04:00:00.000Z";
+const ORG_CALIBER = Object.freeze({
+  schema: "city-caliber/v1",
+  city: "深圳",
+  asOf: "2026-12-28",
+  currency: "CNY",
+  period: "month",
+  basis: "gross",
+  occupations: {
+    后端工程师: { salary: { p50: 26000, p75: 32000 } },
+    交付架构师: { salary: { p50: 35000, p75: 42000 } },
+  },
+});
+const ORG_PLAN = Object.freeze({
+  org: "寻数科技",
+  city: "深圳",
+  asOf: "2026-12-28",
+  positions: [
+    { id: "pos-backend", title: "后端工程师", nature: "standard", headcount: 2 },
+    { id: "pos-architect", title: "交付架构师", nature: "verifiable-delivery", headcount: 1 },
+  ],
+});
+const ORG_SEARCH_ROWS = Object.freeze([
+  { jobName: "后端工程师", cityName: "深圳", jobSalary: "20-30K", brandName: "甲公司" },
+  { jobName: "后端工程师", cityName: "深圳", jobSalary: "24-30K", brandName: "乙公司" },
+  { jobName: "后端工程师", cityName: "上海", jobSalary: "40-50K", brandName: "丙公司" },
+  { jobName: "交付架构师", cityName: "深圳", jobSalary: "30-40K", brandName: "甲公司" },
+]);
+const ORG_COMMITMENT_ROWS = Object.freeze([
+  {
+    id: "cm-obs-1",
+    title: "后端工程师",
+    city: "深圳",
+    compensation: { min: 24000, max: 28000, currency: "CNY", period: "month" },
+    verdict: "pass",
+  },
+  {
+    id: "cm-obs-2",
+    title: "交付架构师",
+    city: "深圳",
+    compensation: { min: 34000, max: 38000, currency: "CNY", period: "month" },
+    verdict: "pass",
+  },
+  {
+    id: "cm-obs-3",
+    title: "交付架构师",
+    city: "上海",
+    compensation: { min: 50000, max: 60000, currency: "CNY", period: "month" },
+    verdict: "pass",
+  },
+]);
+const ORG_CONTRACT = Object.freeze({
+  orgId: "org-xunshu",
+  capability: "commitment-market-audit",
+  title: "承诺市场判据审计",
+  deliver: ["判据审计报告（含逐条反例与复跑命令）"],
+  refuse: ["不代签承诺", "不修改判据"],
+  criteria: [
+    {
+      criterion: "audit-report-landed",
+      kind: "report-landed",
+      statement: "报告落盘且含逐条 counterCase",
+      counterCase: "只有结论没有反例清单",
+    },
+    {
+      criterion: "rerun-passed",
+      kind: "tests-pass",
+      statement: "复跑命令 exit 0",
+      counterCase: "复跑失败或命令缺失",
+    },
+  ],
+  deadline: "2027-01-31T00:00:00Z",
+  atRisk: 200,
+});
+const ORG_FULFILL = Object.freeze({
+  state: "pass",
+  verdictBy: "judge-li",
+  evidence: [{ ref: "file:reports/audit.md", sha256: "a".repeat(64) }],
+  decidedAt: "2026-12-28T10:00:00.000Z",
+});
+function runOrgCli(args) {
+  const res = spawnSync(process.execPath, [ORG_CLI, ...args], { cwd: ROOT, encoding: "utf8", timeout: 60_000 });
+  let json = null;
+  try {
+    json = JSON.parse(res.stdout);
+  } catch {
+    /* 人读面 */
+  }
+  let error = null;
+  try {
+    error = JSON.parse(res.stderr)?.error ?? null;
+  } catch {
+    /* 非 JSON 错误 */
+  }
+  return { status: res.status, stdout: res.stdout, stderr: res.stderr, json, error };
+}
+
 const CHECKS = {
   "us-h-seeker-choose-path.acc-h-path-1": () => {
     const r = skill("jobseeker-router");
@@ -1595,6 +1693,191 @@ export async function wages() {
         fail("trace 出现无素材出处的编造内容");
       }
       return "JD 关键词 Node.js 命中已确认素材；Kubernetes/数据治理/Rust 对不上 → 列「待补充清单」交人；正文不含缺项关键词、trace 无编造内容（未确认素材不参与匹配）";
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  // ── us-h-org-choose-channels：组织内部招聘选通道组合（真跑 org-channels CLI） ──
+  "us-h-org-choose-channels.acc-h-org-1": () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "career-org-channels-1-"));
+    try {
+      const dataDir = path.join(dir, "data");
+      mkdirSync(dataDir, { recursive: true });
+      writeFileSync(path.join(dataDir, "city-caliber.json"), JSON.stringify(ORG_CALIBER));
+      writeFileSync(path.join(dataDir, "search.json"), JSON.stringify({ fetched_at: ORG_NOW, jobs: ORG_SEARCH_ROWS }));
+      writeFileSync(path.join(dataDir, "commitments.json"), JSON.stringify({ commitments: ORG_COMMITMENT_ROWS }));
+      const planFile = path.join(dir, "plan.json");
+      writeFileSync(planFile, JSON.stringify(ORG_PLAN));
+      const outFile = path.join(dir, "plan-report.json");
+      const run = runOrgCli(["plan", "--input", planFile, "--data-dir", dataDir, "--now", ORG_NOW, "--out", outFile, "--json"]);
+      if (run.status !== 0) fail(`plan 应成功：${run.stderr || run.stdout}`);
+      const report = run.json;
+      if (report?.schema !== "org-channels/v1" || report.ok !== true) fail(`plan 输出 schema/ok 不符：${JSON.stringify(report).slice(0, 200)}`);
+      if (JSON.stringify(report.combinations) !== JSON.stringify({ platform: ["pos-backend"], commitment: ["pos-architect"] })) {
+        fail(`通道组合建议不符：${JSON.stringify(report.combinations)}`);
+      }
+      const recById = Object.fromEntries((report.recommendations ?? []).map((r) => [r.positionId, r]));
+      if (recById["pos-backend"]?.channel !== "platform" || recById["pos-architect"]?.channel !== "commitment") {
+        fail(`按岗位性质的分配不符：${JSON.stringify(report.recommendations)}`);
+      }
+      if (!recById["pos-backend"]?.reasons?.length) fail("通道建议缺理由");
+      for (const id of ["pos-backend", "pos-architect"]) {
+        const cmp = report.comparisons?.[id];
+        if (!cmp) fail(`缺岗位 ${id} 的通道比较`);
+        if (cmp.comparable !== true || cmp.sameCaliber !== true) fail(`岗位 ${id} 两通道应同口径可比：${JSON.stringify(cmp).slice(0, 300)}`);
+        if (!/^cc-[0-9a-f]{12}$/.test(cmp.caliberId ?? "")) fail(`岗位 ${id} 口径 id 非法：${cmp.caliberId}`);
+        if (cmp.platform.caliberId !== cmp.caliberId || cmp.commitment.caliberId !== cmp.caliberId) fail(`岗位 ${id} 两通道口径 id 不一致`);
+        for (const ch of ["platform", "commitment"]) {
+          const c = cmp[ch].caliber;
+          if (c.city !== "深圳" || c.currency !== "CNY" || c.period !== "month" || c.basis !== "gross" || c.scope !== "city-wide") {
+            fail(`岗位 ${id} ${ch} 口径字段不符：${JSON.stringify(c)}`);
+          }
+        }
+      }
+      const backend = report.comparisons["pos-backend"];
+      if (backend.platform.count !== 2) fail(`后端平台深圳记录应 2 条（上海排除）：${backend.platform.count}`);
+      if (backend.platform.excluded?.[0]?.reason !== "city_mismatch") fail(`跨城记录未标 city_mismatch：${JSON.stringify(backend.platform.excluded)}`);
+      if (backend.platform.salary?.mid !== 26000 || backend.commitment.salary?.mid !== 26000) fail(`后端薪资中位归一不符：${JSON.stringify(backend.platform.salary)} / ${JSON.stringify(backend.commitment.salary)}`);
+      const architect = report.comparisons["pos-architect"];
+      if (architect.platform.count !== 1 || architect.commitment.count !== 1) fail(`架构师两通道计数不符（上海承诺应排除）：${architect.platform.count}/${architect.commitment.count}`);
+      if (architect.commitment.excluded?.[0]?.reason !== "city_mismatch") fail("跨城承诺记录未标 city_mismatch");
+      if (architect.platform.salary?.mid !== 35000 || architect.commitment.salary?.mid !== 36000) fail("架构师薪资中位归一不符");
+      if (architect.delta?.salaryMid !== 1000 || architect.delta?.salaryMidPct !== 2.86) fail(`两通道差值不符：${JSON.stringify(architect.delta)}`);
+      if (architect.platform.vsCityP50Pct !== 0 || architect.commitment.vsCityP50Pct !== 2.86) fail(`对全市 p50 偏差不符：${architect.platform.vsCityP50Pct}/${architect.commitment.vsCityP50Pct}`);
+      if (!existsSync(outFile)) fail("plan 未写出 --out 报告");
+      if (JSON.stringify(JSON.parse(readFileSync(outFile, "utf8"))) !== JSON.stringify(report)) fail("--out 文件与 --json 输出不一致");
+      return "通道组合建议（通用→平台/可验证交付→承诺）；两通道同城同岗同 CNY/month/gross 口径 id 一致可比；跨城记录排除；薪资归一+差值+对全市 p50 偏差一致";
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  "us-h-org-choose-channels.acc-h-org-2": () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "career-org-channels-2-"));
+    try {
+      const ledger = path.join(dir, "ledger.json");
+      const history = path.join(dir, "history.json");
+      const contractFile = path.join(dir, "contract.json");
+      writeFileSync(contractFile, JSON.stringify(ORG_CONTRACT));
+      const contractRun = runOrgCli([
+        "contract",
+        "--input",
+        contractFile,
+        "--ledger",
+        ledger,
+        "--history",
+        history,
+        "--now",
+        ORG_NOW,
+        "--json",
+      ]);
+      if (contractRun.status !== 0) fail(`contract 应成功：${contractRun.stderr || contractRun.stdout}`);
+      const commitmentId = contractRun.json?.commitmentId;
+      if (!/^cm-[0-9a-f]{12}$/.test(commitmentId ?? "")) fail(`立契未返回合法承诺 id：${commitmentId}`);
+      if (contractRun.json.added !== true || contractRun.json.supplyAdded !== true) fail("首次立契应写账本并挂组织供给");
+      const ledgerDoc = JSON.parse(readFileSync(ledger, "utf8"));
+      const cm = ledgerDoc.commitments?.find((c) => c.id === commitmentId);
+      if (!cm) fail("承诺未写入承诺登记账");
+      if (cm.sourceId !== "org-supply:org-xunshu:commitment-market-audit") fail(`承诺缺组织供给溯源 sourceId：${cm.sourceId}`);
+      if (cm.atRisk !== 200 || !cm.criteria?.every((c) => c.counterCase)) fail("承诺缺在险额或判据 counterCase");
+      if (!(cm.deliver?.length > 0) || !(cm.refuse?.length > 0)) fail("承诺缺正反两面 deliver/refuse");
+
+      // 重复立契幂等：同 id、不重复写
+      const ledgerText = readFileSync(ledger, "utf8");
+      const historyText = readFileSync(history, "utf8");
+      const contractAgain = runOrgCli([
+        "contract",
+        "--input",
+        contractFile,
+        "--ledger",
+        ledger,
+        "--history",
+        history,
+        "--now",
+        ORG_NOW,
+        "--json",
+      ]);
+      if (contractAgain.status !== 0 || contractAgain.json?.commitmentId !== commitmentId || contractAgain.json?.added !== false) {
+        fail(`重复立契应幂等返回原承诺：${contractAgain.stdout}`);
+      }
+      if (readFileSync(ledger, "utf8") !== ledgerText || readFileSync(history, "utf8") !== historyText) {
+        fail("重复立契不应重写账本/履历");
+      }
+
+      // 立契缺 counterCase：拒绝且不落账
+      const badFile = path.join(dir, "bad-contract.json");
+      writeFileSync(badFile, JSON.stringify({ ...ORG_CONTRACT, criteria: [{ criterion: "no-counter-case", kind: "check" }] }));
+      const badRun = runOrgCli([
+        "contract",
+        "--input",
+        badFile,
+        "--ledger",
+        path.join(dir, "bad-ledger.json"),
+        "--history",
+        path.join(dir, "bad-history.json"),
+        "--json",
+      ]);
+      if (badRun.status !== 1 || badRun.error?.code !== "COUNTERCASE_REQUIRED") {
+        fail(`缺 counterCase 应拒绝 COUNTERCASE_REQUIRED：${badRun.status} ${badRun.stderr}`);
+      }
+      if (existsSync(path.join(dir, "bad-ledger.json")) || existsSync(path.join(dir, "bad-history.json"))) {
+        fail("立契被拒不得写账本/履历");
+      }
+
+      // 履约登记 → 进承诺登记账裁决 + 组织供给履历
+      const fulfillFile = path.join(dir, "fulfill.json");
+      writeFileSync(fulfillFile, JSON.stringify({ ...ORG_FULFILL, commitmentId }));
+      const fulfillRun = runOrgCli([
+        "fulfill",
+        "--input",
+        fulfillFile,
+        "--ledger",
+        ledger,
+        "--history",
+        history,
+        "--now",
+        ORG_NOW,
+        "--json",
+      ]);
+      if (fulfillRun.status !== 0) fail(`fulfill 应成功：${fulfillRun.stderr || fulfillRun.stdout}`);
+      const f = fulfillRun.json?.fulfillment ?? {};
+      if (!/^sf-[0-9a-f]{12}$/.test(f.id ?? "")) fail(`履约记录 id 非法：${f.id}`);
+      if (f.orgId !== "org-xunshu" || f.capability !== "commitment-market-audit") fail(`履约记录缺组织/能力：${JSON.stringify(f)}`);
+      if (f.commitmentId !== commitmentId || f.state !== "pass") fail("履约记录缺承诺 id 或状态");
+      if (f.criterionVersions?.["audit-report-landed"] !== 1 || f.criterionVersions?.["rerun-passed"] !== 1) {
+        fail(`履约记录缺判据版本快照：${JSON.stringify(f.criterionVersions)}`);
+      }
+      if (f.date !== "2026-12-28" || f.verdictBy !== "judge-li" || !Array.isArray(f.evidence) || f.evidence.length !== 1) {
+        fail("履约记录缺日期/裁决者/证据");
+      }
+      const fulfillAgain = runOrgCli([
+        "fulfill",
+        "--input",
+        fulfillFile,
+        "--ledger",
+        ledger,
+        "--history",
+        history,
+        "--now",
+        ORG_NOW,
+        "--json",
+      ]);
+      if (fulfillAgain.status !== 0 || fulfillAgain.json?.added !== false || fulfillAgain.json?.fulfillmentAdded !== false) {
+        fail("重复履约应幂等返回原记录");
+      }
+
+      const historyRun = runOrgCli(["history", "--history", history, "--ledger", ledger, "--org", "org-xunshu", "--json"]);
+      if (historyRun.status !== 0) fail(`history 应成功：${historyRun.stderr || historyRun.stdout}`);
+      const counts = historyRun.json?.counts ?? {};
+      if (counts.supplies !== 1 || counts.fulfillments !== 1 || counts.pass !== 1 || counts.current !== 1 || counts.stale !== 0) {
+        fail(`组织供给履历计数不符：${JSON.stringify(counts)}`);
+      }
+      const rec = historyRun.json.fulfillments?.[0] ?? {};
+      if (rec.commitmentId !== commitmentId || rec.standing !== "current") fail("组织供给履历读面内容不符");
+      const ledgerAfter = JSON.parse(readFileSync(ledger, "utf8"));
+      if (!ledgerAfter.verdicts?.some((v) => v.id === fulfillRun.json.verdictId && v.state === "pass")) {
+        fail("履约裁决未写入承诺登记账");
+      }
+      return "组织供给走承诺市场立契（deliver/refuse+criteria counterCase+deadline+atRisk，缺 counterCase 拒绝不落账，重复幂等）；履约裁决入登记账并计入组织供给履历（org/capability/承诺 id/判据版本/证据/日期，幂等，读面 current）";
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
