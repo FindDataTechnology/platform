@@ -1,6 +1,6 @@
 {
   "schema": "domains-site/v1",
-  "generatedAt": "2026-12-28T22:21:28+00:00",
+  "generatedAt": "2026-12-28T22:32:58+00:00",
   "lines": [
     {
       "id": "lex",
@@ -2429,9 +2429,17 @@
         ],
         "included": {
           "packs": [
-            "识律政心监测团队"
+            "识律政心监测团队",
+            "柏讯 · 政策传导工作台"
           ],
-          "skills": [],
+          "skills": [
+            "zx-source-readiness-gate",
+            "zx-timeseries-anomaly-card",
+            "policy-detection",
+            "policy-mapping",
+            "policy-transmission",
+            "policy-watch"
+          ],
           "mcp": [
             "fd-info",
             "virtual/zhengxin"
@@ -2583,7 +2591,21 @@
           "识律政心监测团队",
           "柏讯 · 政策传导工作台"
         ],
-        "recipe": null
+        "recipe": null,
+        "packBindings": [
+          {
+            "packId": "1HbpcL4LaB-csKpUQgN2Ew",
+            "displayName": "识律政心监测团队",
+            "role": "政务监测与异常发现",
+            "requirement": "required"
+          },
+          {
+            "packId": "ceuUUWYFYH_HiYnJ6UYqSg",
+            "displayName": "柏讯 · 政策传导工作台",
+            "role": "政策传导工作台",
+            "requirement": "optional"
+          }
+        ]
       },
       "faces": [
         {
@@ -2628,6 +2650,43 @@
       ],
       "uses": [
         "gov-info"
+      ],
+      "abilities": [
+        {
+          "id": "source-readiness-monitoring",
+          "label": "政务源水位与异常监测",
+          "label_en": "Government stream health & anomaly monitoring",
+          "description": "先核来源就绪与水位，再以时序异常卡暴露停更、断流或异常放大，并给出可复核的来源证据。",
+          "description_en": "Check source readiness and volume first, then surface stalled, broken or abnormally amplified streams with a time-series anomaly card and re-checkable provenance.",
+          "packId": "1HbpcL4LaB-csKpUQgN2Ew",
+          "pack": "识律政心监测团队",
+          "audience": "professional",
+          "skills": [
+            "zx-source-readiness-gate",
+            "zx-timeseries-anomaly-card"
+          ],
+          "toolkits": []
+        },
+        {
+          "id": "policy-transmission-analysis",
+          "label": "政策识别与传导分析",
+          "label_en": "Policy detection & transmission analysis",
+          "description": "从政策信号识别、要点映射到区域/实体传导测算与持续跟踪，输出有来源的政策传导工作底稿。",
+          "description_en": "Detect policy signals, map key points, compute regional/entity transmission and keep watching, producing a sourced policy transmission working paper.",
+          "packId": "ceuUUWYFYH_HiYnJ6UYqSg",
+          "pack": "柏讯 · 政策传导工作台",
+          "audience": "professional",
+          "skills": [
+            "policy-detection",
+            "policy-mapping",
+            "policy-transmission",
+            "policy-watch"
+          ],
+          "toolkits": [
+            "policy-signals",
+            "policy-model"
+          ]
+        }
       ]
     },
     {
@@ -4721,8 +4780,7 @@
             "ERP 订单到收款团队"
           ],
           "skills": [
-            "erp-order-to-cash-discipline",
-            "erp-posting-discipline"
+            "erp-ledger-discipline"
           ],
           "mcp": [
             "fd-erp-ledger-mcp",
@@ -4898,7 +4956,21 @@
           "ERP 账本内核能力包",
           "ERP 订单到收款团队"
         ],
-        "recipe": null
+        "recipe": null,
+        "packBindings": [
+          {
+            "packId": "0tTprnlfj0d13u9QNgnKOA",
+            "displayName": "ERP 账本内核能力包",
+            "role": "复式账本内核",
+            "requirement": "required"
+          },
+          {
+            "packId": "0Q_iR3TG-PYWVxUVqAeD6g",
+            "displayName": "ERP 订单到收款团队",
+            "role": "订单到收款团队",
+            "requirement": "optional"
+          }
+        ]
       },
       "faces": [
         {
@@ -4943,6 +5015,26 @@
       ],
       "uses": [
         "erp"
+      ],
+      "abilities": [
+        {
+          "id": "erp-ledger-core",
+          "label": "复式账本内核与对账",
+          "label_en": "Double-entry ledger core & reconciliation",
+          "description": "按复式账本纪律查询科目余额、分录、事件与对账报告；写入走提案或事件留痕，不改账；覆盖账本读、写与裁决三类工具包。",
+          "description_en": "Follow double-entry discipline to query balances, entries, events and reconciliation reports; writes go through proposals or events with an audit trail and never mutate the ledger directly; covers read, write and decision toolkits.",
+          "packId": "0tTprnlfj0d13u9QNgnKOA",
+          "pack": "ERP 账本内核能力包",
+          "audience": "professional",
+          "skills": [
+            "erp-ledger-discipline"
+          ],
+          "toolkits": [
+            "ledger-read",
+            "ledger-write",
+            "ledger-decide"
+          ]
+        }
       ]
     },
     {
