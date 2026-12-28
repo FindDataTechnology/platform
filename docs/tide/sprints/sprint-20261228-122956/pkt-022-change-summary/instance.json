@@ -1,0 +1,107 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-022-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-rbac-shop-directory-enforce 验收闭环：为独立仓库 fd-shop-directory（非 ERP 同仓，独立进程 + 独立 JSONL 数据文件 + 原有 SHOP_DIRECTORY_WRITE_TOKEN 业务写令牌）补齐真跑验收脚本与契约测试，并在当前工作树上真起 fd-shop-directory 8103 + Facet 3182 + rbac-proxy 3194，落库团队授权 + viewer 2 / operator 4 / admin 4 共 10 条核心策略走 shadow → enforce，实测 SHOP_DIRECTORY_ENFORCE_ACCEPTANCE 14/14 passed（含业务写令牌与 RBAC 两层鉴权正交、撤销即拒/恢复即放行），onboarding check 输出 RBAC_ONBOARDING_CHECK OK services=22 actions=2177 errors=0 warnings=1（shop-directory scan 4/4）。",
+    "changes": [
+      {
+        "area": "scripts/rbac-shop-directory-acceptance.mjs",
+        "description": "新增 shop-directory 独立仓库 enforce 真跑验收脚本：真起真实 fd-shop-directory（FastAPI，默认 8103，隔离 JSONL 数据文件 + 原有 SHOP_DIRECTORY_WRITE_TOKEN / x-directory-write-token 业务写令牌）、独立 Facet 裁决点（3182，策略读写面落 tide 库隔离 schema shop_directory_acceptance）与 rbac-proxy（3194）；落库团队授权 shop-directory-acceptance + viewer(2)/operator(4)/admin(4) 共 10 条核心角色策略（岗位声明带团队前缀，满足岗位 ⊆ 团队保存期校验），先 shadow 再 enforce；shadow 验证 viewer GET /directory/shops 200 allow、无 RBAC 凭证 401、viewer 带有效业务写令牌 POST 仍转发上游 200 且落 shadow-blocked（x-rbac-verdict=deny, x-rbac-mode=shadow）、operator POST 200 allow 落 shadow-allowed；enforce 验证 viewer GET 200 allow（2 条影子登记）、viewer POST 403 RBAC_DENIED 且目录仍 2 条无 enforce-blocked、operator POST 200 created 落 enforce-allowed 且再读 3 条、无 RBAC 凭证 401、RBAC 放行但缺业务写令牌上游仍 403 WRITE_DENIED（两层鉴权正交）、撤销 shop-directory-viewer-get-directory-shops 即拒 403 与恢复同 ID 即放行 200；起子进程前 assertPortFree 预检 8103/3182/3194 避免误读残留监听者，结束清理隔离 schema 与子进程，缺真实上游/依赖时以 BLOCKED(needs-environment) 退出 2。"
+      },
+      {
+        "area": "test/rbac-shop-directory-enforce.test.mjs",
+        "description": "新增契约测试：锁定 shop-directory 清单 enforce/可信身份/audience=shop-directory/4 动作/5 角色（viewer 2、operator 4、admin *、merchant 3、directory_moderator 4）与目录读写角色隔离；锁定向导 plan 生成的 viewer/operator/admin 核心 10 条策略模板分布 {viewer:2,operator:4,admin:4} 且可直接 validatePolicy 落库、保留业务角色模板（merchant 3 / directory_moderator 4，共 17 条）；锁定验收脚本 8103/3182/3194 端口、14 项检查、shadow-blocked/shadow-allowed/enforce-blocked/enforce-allowed 证据串、SHOP_DIRECTORY_WRITE_TOKEN 与 x-directory-write-token 业务写令牌正交路径；A3 断言 onboarding check 全绿（errors=[]）、services>=20、actions>=1016、shop-directory scan 4/4 覆盖且 enforce 覆盖 >=5 包含 erp/agriculture/restaurant/hotel/shop-directory。"
+      },
+      {
+        "area": "docs/rbac-service-onboarding.md（6.4 shop-directory 节）",
+        "description": "在 fd-shop-directory 跨仓库试点记录末尾补充 2026-12-28 复跑说明：node scripts/rbac-shop-directory-acceptance.mjs（隔离 schema、10 条核心策略、14/14 输出与覆盖场景）、契约测试 node --test test/rbac-shop-directory-enforce.test.mjs（4/4）与 onboarding check 实测输出（services=22 actions=2177 errors=0 warnings=1，shop-directory scan 4/4）。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/rbac-shop-directory-acceptance.mjs",
+        "result": "READY upstream http://127.0.0.1:8103 (fd_shop_directory.app:create_app) / READY facet http://127.0.0.1:3182 / READY rbac-proxy http://127.0.0.1:3194 mode=shadow → enforce；SHOP_DIRECTORY_ENFORCE_ACCEPTANCE 14/14 passed（shadow viewer GET shops 200 allow tenants=0；无 RBAC 凭证 401 RBAC_IDENTITY_INVALID/RBAC_IDENTITY_REQUIRED；shadow viewer POST 200 转发 verdict=deny mode=shadow action=created tenants=shadow-blocked；shadow operator POST 200 allow 落 shadow-allowed；enforce active-core=10/10；enforce viewer GET 200 allow tenants=shadow-blocked,shadow-allowed；viewer POST 403 code=RBAC_DENIED 且目录仍 2 条；operator POST 200 allow action=created 且再读 3 条含 enforce-allowed；无凭证 401；RBAC 放行但缺业务写令牌上游仍 403 code=WRITE_DENIED；撤销 viewer 读策略 revoke=200 → 下一 GET 403；恢复同 ID → 下一 GET 200 allow tenants=3），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-shop-directory-enforce.test.mjs",
+        "result": "tests 4 / pass 4 / fail 0（shop-directory 清单 enforce 与角色隔离、策略模板 10 条核心 + 业务角色保留、验收脚本端口/检查项/业务写令牌正交、A3 onboarding check 全绿且 enforce>=5），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-shop-directory-enforce.test.mjs test/rbac-service-manifest.test.mjs test/rbac-manifest-gate.test.mjs test/rbac-onboarding.test.mjs",
+        "result": "tests 23 / pass 22 / fail 0 / skipped 1（跳过项为既有的「check：库内清单全绿，ERP 供应链 154/154 路由全覆盖」：sibling fd-erp-vertical-api not in checkout），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --repos-root /Users/chengsishi/finddata",
+        "result": "RBAC_ONBOARDING_CHECK OK services=22 actions=2177 errors=0 warnings=1；shop-directory [external/enforce] actions=4 roles=5 scan=4/4 routes；1 条 warning 为 zhiyantai-internal 扫描仓不在本机（不涉及 shop-directory），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check scripts/rbac-shop-directory-acceptance.mjs test/rbac-shop-directory-enforce.test.mjs",
+        "result": "Checked 2 files; No fixes applied（0 警告 0 错误），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-no-workspace-absolute.mjs && git diff --check",
+        "result": "check-no-workspace-absolute: OK — 0 new finding(s) (baseline 306), 34 documented exemption(s)；git diff --check 无空白错误/冲突标记，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "验收脚本依赖本机 /Users/chengsishi/finddata/fd-shop-directory 真实上游（借用带 fastapi+uvicorn 的 fd-juchuang venv Python）、本地 PG 的 tide/facet 库与工作树 node_modules（已软链主仓）；缺任一环境会输出 BLOCKED(needs-environment) 并以 2 退出，不伪造通过。本次已在这套环境真跑 14/14。",
+      "运行实证覆盖目录读（GET /directory/shops）与登记写（POST /directory/shops）；吊销 /directory/shops/{tenant}/revoke 仅按同一清单落策略，未单独写实证（onboarding scan 4/4 已确认路由覆盖）。",
+      "上次候选在旧集成分支落地 main 时曾于 lib/rbac-host-routes.js / rbac/services/facet-host.json / server.js 冲突；本次基于当前工作树重做且未改动这三个文件，shop-directory 清单与 pkt-023 的 facet-host 收编无交集，且文档只改 6.4 节（其他包未触及该节），已无该冲突面。",
+      "验收脚本新增端口预检（assertPortFree）：若 8103/3182/3194 被残留进程占用会显式报错，避免把旧监听者误当本次上游。"
+    ],
+    "followUps": [
+      "后续 shop-directory 清单或 rbac-proxy 策略语义变更后，复用 node scripts/rbac-shop-directory-acceptance.mjs 复跑 A1/A2 场景。",
+      "如需覆盖吊销动作写实证，可在验收脚本追加 operator POST /directory/shops/{tenant}/revoke 并回读 /directory/search 验证。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "shop-directory-manifest",
+      "path": "../../../../../rbac/services/shop-directory.json"
+    },
+    {
+      "id": "acceptance-script",
+      "path": "../../../../../scripts/rbac-shop-directory-acceptance.mjs"
+    },
+    {
+      "id": "contract-test",
+      "path": "../../../../../test/rbac-shop-directory-enforce.test.mjs"
+    },
+    {
+      "id": "onboarding-doc",
+      "path": "../../../../../docs/rbac-service-onboarding.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-022 收口：补全 blocks 与 refs（独立仓库 fd-shop-directory 真跑验收脚本、契约测试、onboarding 复跑说明与当前工作树实测 14/14 结果），status 置 review"
+    }
+  ]
+}
