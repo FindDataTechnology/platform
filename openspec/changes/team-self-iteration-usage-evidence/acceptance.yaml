@@ -1,0 +1,18 @@
+# 故事场景证据声明：us-tb-self-iteration-usage 三场景（真实 SQLite 团队库 + 真实使用台账表 +
+# 真实回环 HTTP 路由；周期到点用真实 attachUsageIterationSweep 或 HTTP run 触发）。
+scenarios:
+  - story: us-tb-self-iteration-usage
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-team-usage-iteration-stories.mjs --story us-tb-self-iteration-usage --scenario A1
+    expect: "pass"
+  - story: us-tb-self-iteration-usage
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-team-usage-iteration-stories.mjs --story us-tb-self-iteration-usage --scenario A2
+    expect: "pass"
+  - story: us-tb-self-iteration-usage
+    scenario: A3
+    kind: command-succeeds
+    target: node scripts/test-team-usage-iteration-stories.mjs --story us-tb-self-iteration-usage --scenario A3
+    expect: "pass"
