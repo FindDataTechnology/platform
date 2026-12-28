@@ -1,0 +1,59 @@
+{
+  "id": "domain-mcp-erp",
+  "name": "领域 MCP 声明 · ERP",
+  "description": "ERP 领域技能依赖的 MCP 声明：声明官方 ERP 账本内核的 32 个账本工具；fd-erp-vertical-api 暂无官方 pack 与目录登记，故意不声明，保留为可见缺口。 只作声明，不含技能正文与凭据；连接仍由本地 MCP 目录/registry/mcp.json 解析。",
+  "tags": [
+    "领域解决方案",
+    "MCP",
+    "能力声明"
+  ],
+  "visibility": "public",
+  "category": "tool",
+  "notes": "声明来源为远程市场官方领域包（ERP 账本内核能力包）与对象技能目录 objects/skills-catalog.json；由 FACET 启动时作为内置声明包刷新。",
+  "identity": {
+    "mark": {
+      "kind": "glyph",
+      "value": "域"
+    }
+  },
+  "mcpServers": [
+    {
+      "registryName": "fd-erp-ledger-mcp",
+      "description": "ERP 账本内核：事件、凭证、费用、对账、信用与规则审批（官方 ERP 账本内核声明的 32 个工具）。",
+      "allowTools": [
+        "approve_billing_rule",
+        "approve_posting_rule",
+        "bill_event",
+        "bill_period_snapshot",
+        "confirm_proposal",
+        "decide_event",
+        "get_fee_detail",
+        "get_recon_report",
+        "ingest_event",
+        "list_billing_rules",
+        "list_credit_reservations",
+        "list_fees",
+        "list_posting_gaps",
+        "list_posting_rules",
+        "list_proposals",
+        "post_event",
+        "project_event",
+        "query_balance",
+        "query_credit",
+        "query_entries",
+        "query_events",
+        "query_object_balance",
+        "reject_proposal",
+        "release_credit",
+        "reserve_credit",
+        "reverse_fee",
+        "run_reconciliation",
+        "simulate_billing",
+        "submit_billing_rule",
+        "submit_event",
+        "submit_posting_rule",
+        "submit_proposal"
+      ]
+    }
+  ]
+}

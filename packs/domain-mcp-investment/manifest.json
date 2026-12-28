@@ -1,0 +1,92 @@
+{
+  "id": "domain-mcp-investment",
+  "name": "领域 MCP 声明 · 投研与商业",
+  "description": "投研与商业分析领域技能依赖的 MCP 声明：报告检索、DaaS、发现数据商业检索与 OpenData 4 个服务器，按官方柏讯套件的 allowTools 收窄到技能必需工具。 只作声明，不含技能正文与凭据；连接仍由本地 MCP 目录/registry/mcp.json 解析。",
+  "tags": [
+    "领域解决方案",
+    "MCP",
+    "能力声明"
+  ],
+  "visibility": "public",
+  "category": "tool",
+  "notes": "声明来源为远程市场官方领域包（柏讯 · 投研三镜头、柏讯 · 个股投研套件、柏讯 · 宏观研究套件、柏讯 · 估值套件、生意体检 · 零售信号包）与对象技能目录 objects/skills-catalog.json；由 FACET 启动时作为内置声明包刷新。",
+  "identity": {
+    "mark": {
+      "kind": "glyph",
+      "value": "域"
+    }
+  },
+  "mcpServers": [
+    {
+      "registryName": "fd-cn-report",
+      "description": "A股/债券/宏观报告检索与财务报表抽取：17 个报告、指标、公司与部委统计工具。",
+      "allowTools": [
+        "extract_indicators",
+        "get_bse_company",
+        "get_company",
+        "get_filing",
+        "get_financial_statements",
+        "get_financials",
+        "get_indicator",
+        "get_ministry_stat",
+        "get_nbs_stat",
+        "get_section",
+        "get_sse_company",
+        "get_szse_company",
+        "list_filings",
+        "list_indicators",
+        "list_ministries",
+        "list_report_types",
+        "search_reports"
+      ]
+    },
+    {
+      "registryName": "fd-daas-mcp",
+      "description": "DaaS 指标与实体检索：实体/指标查询、搜索与运行 6 个只读工具。",
+      "allowTools": [
+        "daas_get_entity",
+        "daas_get_indicator",
+        "daas_list_indicators",
+        "daas_list_sources",
+        "daas_run_indicator",
+        "daas_search_entities"
+      ]
+    },
+    {
+      "registryName": "fd-find-data-business-mcp",
+      "description": "发现数据商业检索面：企业/区域/年鉴/图谱/法规等查询工具。",
+      "allowTools": [
+        "ai_search",
+        "city_read",
+        "city_search_variables",
+        "graph_search",
+        "gta_read",
+        "gta_search_variables",
+        "ia35_company_search",
+        "ia35_reg_counts_read",
+        "list_concepts",
+        "read",
+        "read_range",
+        "registry_coverage",
+        "wb_read",
+        "wb_search_indicators",
+        "yearbook_read",
+        "yearbook_search_indicators"
+      ]
+    },
+    {
+      "registryName": "fd-open-data-mcp",
+      "description": "OpenData 开放数据：实体解析、指标序列、覆盖报告与概念 8 个工具。",
+      "allowTools": [
+        "ai_search",
+        "coverage_report",
+        "data_stats",
+        "get_entity",
+        "list_concepts",
+        "read",
+        "read_series",
+        "resolve_entity"
+      ]
+    }
+  ]
+}

@@ -53,6 +53,7 @@ import { registerMobileWorkRoutes } from "./mobile-work-routes.js";
 import { registerTideNodeDispatchRoutes } from "./tide-node-dispatch.js";
 import { registerSolutionRoutes } from "./solution-routes.js";
 import { registerObjectRoutes } from "./object-routes.js";
+import { refreshDomainSolutionMcpPacks } from "./domain-mcp-pack.js";
 import { sendDomainsCatalog } from "../packages/facet-runtime/src/index.js";
 import { registerSessionRoutes } from "./session-routes.js";
 import { registerAcpChatRoutes } from "./acp-chat.js";
@@ -227,6 +228,9 @@ await benchKernel.start();
 // the store is unavailable, keeping the read faces' honest not-ready state).
 try {
   await db.initDb();
+  // 领域能力方案技能依赖的 MCP 声明（packs/domain-mcp-*）跟着镜像启动刷新；
+  // 共享 refresher 的 tombstone/provenance 规则保持不变，卸载后不会被重启装回。
+  refreshDomainSolutionMcpPacks({ db });
 } catch (err) {
   if (err?.code === "PLATFORM_PG_REQUIRED") throw err;
   console.warn(`[facet] db init failed; installed-pack faces stay not-ready: ${err?.message ?? err}`);

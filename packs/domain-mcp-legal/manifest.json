@@ -1,0 +1,66 @@
+{
+  "id": "domain-mcp-legal",
+  "name": "领域 MCP 声明 · 法律",
+  "description": "法律领域技能依赖的 MCP 声明：法律检索、发现数据商业检索、证信与智研台 4 个服务器；zhiyantai 沿官方法律工作台全工具面。 只作声明，不含技能正文与凭据；连接仍由本地 MCP 目录/registry/mcp.json 解析。",
+  "tags": [
+    "领域解决方案",
+    "MCP",
+    "能力声明"
+  ],
+  "visibility": "public",
+  "category": "tool",
+  "notes": "声明来源为远程市场官方领域包（识律 · 法律工作台）与对象技能目录 objects/skills-catalog.json；由 FACET 启动时作为内置声明包刷新。",
+  "identity": {
+    "mark": {
+      "kind": "glyph",
+      "value": "域"
+    }
+  },
+  "mcpServers": [
+    {
+      "registryName": "fd-find-data-business-mcp",
+      "description": "发现数据商业检索面：企业/区域/年鉴/图谱/法规等查询工具。",
+      "allowTools": [
+        "ai_search",
+        "law_read",
+        "law_search",
+        "legal_docs_read",
+        "legal_docs_search",
+        "list_concepts",
+        "read",
+        "read_range"
+      ]
+    },
+    {
+      "registryName": "fd-legal-search-mcp",
+      "description": "法律检索与文书：法规、案例、文书、法律文档 10 个检索/读取工具。",
+      "allowTools": [
+        "guide_cases_read",
+        "guide_cases_search",
+        "law_read",
+        "law_reference",
+        "law_search",
+        "law_semantic_search",
+        "legal_docs_read",
+        "legal_docs_search",
+        "wenshu_read",
+        "wenshu_search"
+      ]
+    },
+    {
+      "registryName": "fd-zhengxin",
+      "description": "证信分析：主体/文档分析与谱系读取（官方识律 · 法律工作台声明的 3 个工具）。",
+      "allowTools": [
+        "analyze_document",
+        "analyze_subject",
+        "read_spectrum"
+      ]
+    },
+    {
+      "registryName": "zhiyantai",
+      "description": "条款装配与三重评审工具面由技能按 tool_search 动态选择，静态无法枚举；沿用官方识律 · 法律工作台的全量声明。",
+      "fullSurface": true,
+      "fullSurfaceReason": "条款装配与三重评审工具面由技能按 tool_search 动态选择，静态无法枚举；沿用官方识律 · 法律工作台的全量声明"
+    }
+  ]
+}

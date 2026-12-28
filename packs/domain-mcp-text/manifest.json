@@ -1,0 +1,32 @@
+{
+  "id": "domain-mcp-text",
+  "name": "领域 MCP 声明 · 文本",
+  "description": "文本引擎技能依赖的 MCP 声明：论文与剧本检索/读取 5 个工具，按官方文本引擎套件的 allowTools。 只作声明，不含技能正文与凭据；连接仍由本地 MCP 目录/registry/mcp.json 解析。",
+  "tags": [
+    "领域解决方案",
+    "MCP",
+    "能力声明"
+  ],
+  "visibility": "public",
+  "category": "tool",
+  "notes": "声明来源为远程市场官方领域包（文本引擎 · 论文研究套件、文本引擎 · 剧本经典套件）与对象技能目录 objects/skills-catalog.json；由 FACET 启动时作为内置声明包刷新。",
+  "identity": {
+    "mark": {
+      "kind": "glyph",
+      "value": "域"
+    }
+  },
+  "mcpServers": [
+    {
+      "registryName": "fd-text-core",
+      "description": "文本引擎：论文与剧本的检索、读取与联邦检索 5 个工具。",
+      "allowTools": [
+        "papers_federated",
+        "papers_read",
+        "papers_search",
+        "screenplay_read",
+        "screenplay_search"
+      ]
+    }
+  ]
+}
