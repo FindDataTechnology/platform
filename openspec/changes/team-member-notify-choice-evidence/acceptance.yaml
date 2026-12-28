@@ -1,0 +1,13 @@
+# 故事场景证据声明：us-tb-member-notify-choice 两场景（真实模板实化 + 真实 inbox store 与
+# fetch webhook 投递；模板/蓝图/建队/HTTP 写面校验对照部署渠道可用性 fail-closed）。
+scenarios:
+  - story: us-tb-member-notify-choice
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-team-member-notify-stories.mjs --story us-tb-member-notify-choice --scenario A1
+    expect: "pass"
+  - story: us-tb-member-notify-choice
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-team-member-notify-stories.mjs --story us-tb-member-notify-choice --scenario A2
+    expect: "pass"

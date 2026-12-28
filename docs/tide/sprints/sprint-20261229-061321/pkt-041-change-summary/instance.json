@@ -1,0 +1,167 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-041-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成团队建造蓝图故事 us-tb-member-notify-choice（建队时为岗位选择消息通知机制）的验收收口：实现已在当前基线落地（pkt-074 的 lib/team-notify.js、server/member-notify.js、模板/建队/蓝图校验与 fleet_members.notification 落库、HTTP 写面闸），本次不重复大规模实现，而是补齐独立可复跑的场景探针 scripts/test-team-member-notify-stories.mjs（A1 甲=inbox 只落 inbox / 乙=webhook 只走 webhook 且两条通知同形 recipient_kind=user|agent；A2 部署未启用渠道在模板解析/蓝图校验/建队校验/HTTP PATCH·POST/运行期触发均如实报告不可用且不静默改道），建立 story-evidence change openspec/changes/team-member-notify-choice-evidence（proposal/acceptance.yaml/tasks.md/spec），并在 product-blueprints/team-builder.yaml 为故事登记 links.changes: [team-member-notify-choice-evidence]（version 7→8 + history v8，status 保持 ready 不手改 verified）。",
+    "changes": [
+      {
+        "area": "scripts/test-team-member-notify-stories.mjs（新增）",
+        "description": "独立场景探针（lane-skip：无参数时退出 0，支持 --story us-tb-member-notify-choice --scenario A1|A2 与 --all）。A1：真实 provisionFleetFromTemplate + 真实 SQLite fleets-db 实化甲（notification.channel=inbox，收件人 {kind:user,id:owner@example.com}）与乙（channel=webhook，收件人 {kind:agent,id:reviewer-agent}）两岗且声明原样落库；配置真实 createNotificationStore inbox 库与真实 fetchImpl webhook 记录后各触发一条产出通知——甲只落 inbox 1 条（source=member-notify、recipient_kind=user，webhook 0 次），乙只走 webhook 1 次（recipient_kind=agent / recipient_id=reviewer-agent，inbox 不追加、agent inbox 为空），两条通知键集一致且 recipient_kind ∈ user|agent，webhook 内嵌通知与投递回执通知同形。A2：部署仅启用 inbox（webhook/email/sse/ws 未启用）时，模板解析、蓝图校验（email）、建队校验对未启用渠道返回 fleet_member_notification_channel_unavailable 并点名 member 'yi' 与 notification.channel 'webhook'/'email'，错误含「不可用」「不静默丢通知，也不改走默认渠道」，被拒模板不建队；真实 express loopback HTTP PATCH /api/fleets/:id/members/:mid 与 POST /api/fleets/:id/members 同样 400、不改写既有 inbox 声明、不建新岗位行；运行期对声明 webhook 的岗位触发通知返回 ok=false/sent=false/reason=channel_unavailable 且不落默认 inbox。"
+      },
+      {
+        "area": "openspec/changes/team-member-notify-choice-evidence/（新增）",
+        "description": "story-evidence 载体 change：.openspec.yaml（spec-driven，created 2026-12-29）、proposal.md（frontmatter lane: fix + stories: [us-tb-member-notify-choice]，正文记录基线实现现状、收口目标、判据口径、Non-goals 与 Impact）、acceptance.yaml（两条 command-succeeds 声明覆盖 us-tb-member-notify-choice.A1 / .A2）、tasks.md（证据载体与验证项全部勾选）、specs/team-member-notify-choice-evidence/spec.md（两条 ADDED Requirement + 三个 Scenario，含双侧登记场景）。"
+      },
+      {
+        "area": "product-blueprints/team-builder.yaml",
+        "description": "仅为收口登记做最小修改：us-tb-member-notify-choice 增加 links.changes: [team-member-notify-choice-evidence]；蓝图 version 7→8、updated 2026-12-29，history 顶部追加 version 8 记录（说明通知声明/单渠投递/不可用如实报告与 A1/A2 证据）；故事正文、acceptance 文本与 status: ready 保持原样，未改为 verified，未改其他故事与历史条目。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-041-change-summary/instance.json",
+        "description": "在 Tide 初始化的 doc-change-summary@1.0.0 骨架上补全 blocks（summary/changes/verification/risks/followUps）与 refs（指向探针、change 各文件、蓝图与既有实现/测试），version 置为 1.0.0、status 置为 review，changelog 追加本次记录，保留 id/template/objectType/kind 不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-team-member-notify-stories.mjs --story us-tb-member-notify-choice --scenario A1",
+        "result": "exit 0：pass us-tb-member-notify-choice.A1: 两岗经模板实化（甲=inbox 收件人 user owner@example.com；乙=webhook 收件人 agent reviewer-agent）各触发一条产出通知：甲只出现在 inbox（1 条，webhook 0 次），乙只走 webhook（1 次，inbox 仍 1 条），两条通知键集一致且 recipient_kind 分别为 user/agent",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-team-member-notify-stories.mjs --story us-tb-member-notify-choice --scenario A2",
+        "result": "exit 0：pass us-tb-member-notify-choice.A2: 部署仅启用 inbox 时：乙岗声明 webhook 在模板解析、蓝图校验（email）、建队校验均如实报 fleet_member_notification_channel_unavailable（点名 member 'yi' 与 notification.channel，含「不可用」「不静默丢通知，也不改走默认渠道」），被拒模板不建队；HTTP PATCH/POST 同样 400 且不改写既有 inbox 声明、不建新行；运行期触发返回 channel_unavailable 且不落 inbox",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-team-member-notify-stories.mjs --all",
+        "result": "exit 0：pass us-tb-member-notify-choice.A1 与 pass us-tb-member-notify-choice.A2 两条均通过",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/team-member-notify-choice.test.mjs test/team-member-notify-routes.test.mjs",
+        "result": "exit 0：tests 6 / pass 6 / fail 0 / skipped 0（duration_ms 约 6117；覆盖 A1 pure、A1 真实 inbox+webhook 集成、A2 pure、A2 parse/validate/provision、A1 runtime hook、HTTP 写面+from-template 路由）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs team-member-notify-choice-evidence",
+        "result": "exit 0：team-member-notify-choice-evidence: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/team-builder.yaml",
+        "result": "exit 0：product-blueprints/team-builder.yaml: OK — 9 story(ies), version 8；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict",
+        "result": "exit 0：全部产品蓝图 OK（含 team-builder.yaml OK — 9 story(ies), version 8 与新增 change 双侧登记/acceptance 声明门禁），✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate team-member-notify-choice-evidence --strict",
+        "result": "exit 0：Change 'team-member-notify-choice-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check scripts/test-team-member-notify-stories.mjs && node --check scripts/test-team-member-notify-stories.mjs",
+        "result": "exit 0：Checked 1 file in 287ms. No fixes applied.；node --check 通过",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; console.log(JSON.stringify(validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-061321/pkt-041-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })))'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本次未改运行时代码；A1/A2 所依赖的实现来自当前基线已落地的 pkt-074（lib/team-notify.js、server/member-notify.js、server/fleet-template.js、server/fleet-provisioner.js、server/blueprint-validate.js、server/routes/fleets.js 等），探针与既有 6 条单测共同佐证行为未变。",
+      "探针以真实本地 SQLite 通知库（createNotificationStore）与注入 fetchImpl 的 webhook 请求验证投递路径，不覆盖在线真实 SMTP 或企业 webhook 端点的网络端到端。",
+      "蓝图 version 7→8、links.changes 与 story-evidence change 目前只在当前工作包 worktree；需经串行集成落 main 后，Tide 实时缺口扫描才能看到双侧登记并闭合该故事证据链；未手改故事 status（保持 ready）。",
+      "工作树基线缺少 node_modules，已按同 sprint 兄弟工作树约定建立 gitignored 软链 node_modules -> /Users/chengsishi/finddata/paas/node_modules 执行测试（不入库、不进入 diff）。",
+      "工作树中 .facet-acp-sessions.json 为会话启动时环境自带的既有修改，不属于本工作包改动。",
+      "fd-memory 按 change=sprint-20261229-061321 与故事关键词检索均无既有结论（results=[]），已写入本次收口记忆页，未写凭据或机密。"
+    ],
+    "followUps": [
+      "串行集成落 main 后由 Tide gate/证据链对 team-member-notify-choice-evidence 结算 verdict，us-tb-member-notify-choice 按证据晋级（不要手改蓝图 status）。",
+      "后续归档该 change 时把 specs/team-member-notify-choice-evidence/spec.md 合并进 openspec/specs/team-member-notify-choice-evidence/spec.md。",
+      "如需覆盖线上真实部署渠道（SMTP / 企业 webhook），可在现有探针基础上追加受控环境注入的真实端点验收。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "notify-story-probe",
+      "path": "../../../../../scripts/test-team-member-notify-stories.mjs"
+    },
+    {
+      "id": "evidence-proposal",
+      "path": "../../../../../openspec/changes/team-member-notify-choice-evidence/proposal.md"
+    },
+    {
+      "id": "evidence-acceptance",
+      "path": "../../../../../openspec/changes/team-member-notify-choice-evidence/acceptance.yaml"
+    },
+    {
+      "id": "evidence-tasks",
+      "path": "../../../../../openspec/changes/team-member-notify-choice-evidence/tasks.md"
+    },
+    {
+      "id": "evidence-spec",
+      "path": "../../../../../openspec/changes/team-member-notify-choice-evidence/specs/team-member-notify-choice-evidence/spec.md"
+    },
+    {
+      "id": "evidence-openspec-yaml",
+      "path": "../../../../../openspec/changes/team-member-notify-choice-evidence/.openspec.yaml"
+    },
+    {
+      "id": "team-builder-blueprint",
+      "path": "../../../../../product-blueprints/team-builder.yaml"
+    },
+    {
+      "id": "team-notify-lib",
+      "path": "../../../../../lib/team-notify.js"
+    },
+    {
+      "id": "member-notify-runtime",
+      "path": "../../../../../server/member-notify.js"
+    },
+    {
+      "id": "notification-channels",
+      "path": "../../../../../lib/notification-channels/index.js"
+    },
+    {
+      "id": "notify-choice-test",
+      "path": "../../../../../test/team-member-notify-choice.test.mjs"
+    },
+    {
+      "id": "notify-routes-test",
+      "path": "../../../../../test/team-member-notify-routes.test.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-041 完成 us-tb-member-notify-choice 验收收口：新增独立场景探针（A1/A2 真实路径）+ story-evidence change team-member-notify-choice-evidence + 蓝图 links.changes 登记（version 8），复跑探针、6 条既有单测、acceptance 声明、蓝图 strict 与 openspec validate 全通过"
+    }
+  ]
+}

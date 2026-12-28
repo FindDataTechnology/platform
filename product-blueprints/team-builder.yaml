@@ -30,7 +30,7 @@
 # 注册状态：domain 名 team-builder 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 7
+version: 8
 updated: 2026-12-29
 
 vision: >-
@@ -178,6 +178,9 @@ user_stories:
     status: ready
     roles: [r-owner, r-agent]
     domains: [yizuo-platform]
+    links:
+      changes:
+        - team-member-notify-choice-evidence
     acceptance:
       - id: A1
         given: 两个岗位分别声明不同通知渠道——甲=inbox，乙=webhook
@@ -296,6 +299,9 @@ user_stories:
         then: 产出约定的 JSONL（每行一条、带记录 id 可回溯到原会话）；无权限者导出被拒并记审计；保留期外与应脱敏字段按规则处理
 
 history:
+  - version: 8
+    date: '2026-12-29'
+    note: us-tb-member-notify-choice 挂 story-evidence change team-member-notify-choice-evidence：逐岗通知声明（channel=websocket/sse/inbox/email/webhook、tier=all/outputs/exceptions/silent、routes 逐事件 {kind:user|agent,id}）经模板解析/建队实化落 fleet_members.notification，运行期按声明单渠投递（甲=inbox 只落 inbox、乙=webhook 只走 webhook，通知统一形状 recipient_kind=user|agent）；声明部署未启用渠道时模板保存/蓝图校验/建队校验/岗位写面/运行期触发如实报告 fleet_member_notification_channel_unavailable（不静默丢通知也不改走默认渠道）。证据：node scripts/test-team-member-notify-stories.mjs A1/A2 均 pass，node --test test/team-member-notify-choice.test.mjs test/team-member-notify-routes.test.mjs 6/6 通过。status 保持 ready，verified 由 Tide 证据链判定。
   - version: 7
     date: '2026-12-29'
     note: us-tb-self-iteration-usage 挂 story-evidence change team-self-iteration-usage-evidence：按周期读团队真实使用台账（回合成败 / 工具调用 / 采纳与驳回 / 成本）产出带证据（轮次 / 指标 / 证据引用）的优化建议单进 owner 拍板队列，未批准前配置 diff 为空；批准落地后下一周期复验报告「改善 / 未见改善 / 证据不足」三态（证据不足时 claimImproved=false 不宣称改善）；数据不足或台账缺失如实报「证据不足，不提案」不凑建议单。证据：node scripts/test-team-usage-iteration-stories.mjs A1/A2/A3 均 pass，node --test test/team-usage-iteration.test.mjs test/team-usage-iteration-routes.test.mjs test/owner-inbox-consequence.test.mjs 22/22 通过。status 保持 ready，verified 由 Tide 证据链判定。
