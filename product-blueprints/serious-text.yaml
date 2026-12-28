@@ -59,7 +59,7 @@
 # 本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-12 b7 试点），b7 第 2 轮按实现事实与
 # 愿景分界（ready vs draft）修订；采用权仍在人。
 schema: product-blueprint/v1
-version: 10
+version: 11
 updated: 2026-12-29
 
 vision: >-
@@ -332,6 +332,12 @@ user_stories:
     status: draft
     roles: [r-researcher, r-lawyer]
     domains: [serious-text]
+    links:
+      # 指针：实现与测试于 2026-12-29 pkt-067 落地（lib/legal-text-cite-graph.js /
+      # server/routes/legal-text.js / scripts/test-serious-text-stories.mjs）；
+      # 本 change 只做场景证据载体（acceptance.yaml + 可复跑探针）。
+      changes:
+        - serious-text-cite-graph-evidence
     acceptance:
       - id: acc-st-graph-1
         given: 一条引用了其他条文的法条
@@ -485,6 +491,10 @@ user_stories:
         then: 判 unverified 并附说明，不猜测状态；响应 summary 给出 total/ok/warn/fail/unverified 计数
 
 history:
+  - version: 11
+    date: 2026-12-29
+    note: >-
+      补齐 us-st-cite-graph 故事证据载体：新增 change serious-text-cite-graph-evidence，蓝图故事登记 links.changes 并由 acceptance.yaml 用 command-succeeds 绑定 scripts/test-serious-text-stories.mjs 两条场景判据（真实调用 lib/legal-text-caliber.js + lib/legal-text-cite-graph.js：正向返回被引条文且每条带出处三件套、反向列出引用方条文；被引条文不在语料时保留引用并标「目标不在语料」、complete=false，不回退成「无引用」冒充完整图）；不改故事正文与 draft 状态。
   - version: 10
     date: 2026-12-29
     note: >-
