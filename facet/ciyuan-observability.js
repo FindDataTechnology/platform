@@ -70,7 +70,7 @@ function pickOps(raw) {
   };
 }
 
-async function probeHealth(baseUrl, { fetchImpl = null, timeoutMs = 2500 } = {}) {
+async function probeHealth(baseUrl, { fetchImpl = null, timeoutMs = 5000 } = {}) {
   const doFetch = fetchImpl ?? fetch;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -140,7 +140,9 @@ export async function readCiyuanSnapshot({
   }
   out.adminConfigured = true;
 
-  const timeoutSignal = typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4500) : undefined;
+  // 词元本地/单机部署的读写面在后台定时任务唤醒时偶有秒级抖动；给只读探针
+  // 留足 5s/8s 预算，避免把短暂排队误报成不可达/缺口。
+  const timeoutSignal = typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(8000) : undefined;
   const [stats, ops, groups, accounts] = await Promise.allSettled([
     typeof gw.readDashboardStats === "function" ? gw.readDashboardStats({ signal: timeoutSignal }) : Promise.reject(new Error("readDashboardStats unavailable")),
     typeof gw.readOpsOverview === "function" ? gw.readOpsOverview({ signal: timeoutSignal }) : Promise.reject(new Error("readOpsOverview unavailable")),
