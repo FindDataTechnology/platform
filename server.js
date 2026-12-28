@@ -99,6 +99,7 @@ import { registerSecuritiesOrderHistoryRoutes } from "./server/routes/securities
 import { registerSecuritiesQuantRoutes } from "./server/routes/securities-quant.js";
 import { registerInvestmentAlertBacktestRoutes } from "./server/routes/investment-alert-backtest.js";
 import { registerInvestmentAlertDeliveryLogRoutes } from "./server/routes/investment-alert-delivery-log.js";
+import { registerInvestmentAlertSubscribeRoutes } from "./server/routes/investment-alert-subscribe.js";
 import { registerInvestmentCaliberDiffRoutes } from "./server/routes/investment-caliber-diff.js";
 import { registerInvestmentDashboardCaliberRoutes } from "./server/routes/investment-dashboard-caliber.js";
 import { registerInvestmentSeriesRegistryRoutes } from "./server/routes/investment-series-registry.js";
@@ -850,6 +851,10 @@ registerInvestmentAlertBacktestRoutes(ctx);
 // 投研订阅告警投递回执日志（product-blueprints/investment-research.yaml
 // us-inv-alert-delivery-log）：触发记录、渠道回执状态、失败原因与补投记录。
 registerInvestmentAlertDeliveryLogRoutes(ctx);
+// 投研数据系列告警订阅（product-blueprints/investment-research.yaml
+// us-inv-alert-subscribe）：建订阅返回 subscription_id；系列异常评估命中时账本先行推送，带系列标识；
+// GET status 读回每个订阅系列的当前告警状态。
+registerInvestmentAlertSubscribeRoutes(ctx);
 // 投研同一指标两口径并排对比（product-blueprints/investment-research.yaml
 // us-inv-caliber-diff）：登记对账/快报口径读数，按指标并排返回两口径数值、差值与各自出处/时点；
 // 某口径缺数据时明示「该口径缺报」，不以零值参与对比。

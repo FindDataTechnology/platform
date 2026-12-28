@@ -20,6 +20,13 @@ import { configureChannelRuntime } from "../lib/notification-channels/index.js";
 import { registerInvestmentAlertBacktestRoutes } from "../server/routes/investment-alert-backtest.js";
 import { registerInvestmentAlertDeliveryLogRoutes } from "../server/routes/investment-alert-delivery-log.js";
 import {
+  ALERT_EVENT as ALERT_SUBSCRIBE_EVENT,
+  SCHEMA as ALERT_SUBSCRIBE_SCHEMA,
+  createAlertSubscriptionService,
+} from "../lib/investment-alert-subscribe.js";
+import { registerInvestmentAlertSubscribeRoutes } from "../server/routes/investment-alert-subscribe.js";
+
+import {
   SCHEMA as DASHBOARD_CALIBER_SCHEMA,
   createDashboardCaliberService,
 } from "../lib/investment-dashboard-caliber.js";
@@ -63,6 +70,19 @@ const AGENT_RECEIPT_FILE = (() => {
   return active;
 })();
 const AGENT_RECEIPT_DATE = "2026-12-27";
+const ALERT_SUB_STORY = "us-inv-alert-subscribe";
+const ALERT_SUB_RECEIPT_REL = "receipts/alert-subscribe-2026-12-29.json";
+const ALERT_SUB_RECEIPT_FILE = (() => {
+  const active = `openspec/changes/investment-research-alert-subscribe/${ALERT_SUB_RECEIPT_REL}`;
+  if (existsSync(path.join(ROOT, active))) return active;
+  try {
+    const dir = readdirSync(path.join(ROOT, "openspec", "changes", "archive"))
+      .find((n) => n.endsWith("-investment-research-alert-subscribe"));
+    if (dir) return `openspec/changes/archive/${dir}/${ALERT_SUB_RECEIPT_REL}`;
+  } catch { /* archive dir not present yet */ }
+  return active;
+})();
+const ALERT_SUB_RECEIPT_DATE = "2026-12-29";
 const DASHBOARD_STORY = "us-inv-dashboard-caliber";
 const DASHBOARD_RECEIPT_REL = "receipts/dashboard-caliber-2026-12-29.json";
 const DASHBOARD_RECEIPT_FILE = (() => {
@@ -2202,6 +2222,377 @@ function readonlyGuardAcc2() {
   })();
 }
 
+// ── us-inv-alert-subscribe（openspec: investment-research-alert-subscribe）──
+// acc-inv-alert-1：给定 fd-daas-mcp 已接入且 alerts_list_series 可列出目标系列，
+// 对指定系列建订阅返回订阅标识；系列异常时经平台统一通知路径推送且推送带系列标识，
+// 回执为带日期的结构化订阅回执（subscription_id + trigger 记录 + 账本/站内信）。
+// acc-inv-alert-2：已有订阅时读回每个订阅系列的当前告警状态（normal→alerting），
+// 回执为带日期的状态读取回执。
+const ALERT_SUB_SERIES_KEY = (indicator, source) => (source ? `${source}:${indicator}` : indicator);
+
+function loadAlertSubscribeReceipt() {
+  let receipt;
+  try {
+    receipt = load(ALERT_SUB_RECEIPT_FILE);
+  } catch (e) {
+    fail(`告警订阅回执读不出：${e?.message ?? e}`);
+  }
+  if (!receipt || typeof receipt !== "object") fail("告警订阅回执不是对象");
+  return receipt;
+}
+
+// acc-inv-alert-1 判据本体：订阅回执必须带日期、有订阅 id、有触发记录、推送带系列标识且
+// 真实送达（账本先行 + 站内信落库）。返回 problems 数组（空=通过）。
+function judgeAlertSubscribeReceipt(receipt) {
+  const problems = [];
+  if (receipt?.schema !== "investment-alert-subscribe-receipt/1") {
+    problems.push(`schema=${JSON.stringify(receipt?.schema)}（应 investment-alert-subscribe-receipt/1）`);
+  }
+  if (receipt?.story !== ALERT_SUB_STORY) problems.push(`story=${JSON.stringify(receipt?.story)}（应 ${ALERT_SUB_STORY}）`);
+  if (receipt?.receipt_date !== ALERT_SUB_RECEIPT_DATE) {
+    problems.push(`receipt_date=${JSON.stringify(receipt?.receipt_date)}（应 ${ALERT_SUB_RECEIPT_DATE}：带日期回执）`);
+  }
+  if (!Number.isFinite(Date.parse(String(receipt?.captured_at ?? "")))) problems.push("captured_at 不是有效时间");
+
+  const listed = receipt?.source?.alerts_list_series ?? {};
+  const target = listed?.target ?? {};
+  if (!Number.isInteger(listed?.series_count) || listed.series_count <= 0) {
+    problems.push(`source.alerts_list_series.series_count=${JSON.stringify(listed?.series_count)}（应是正整数，真实列表）`);
+  }
+  if (typeof target?.indicator !== "string" || !target.indicator) problems.push("source.alerts_list_series.target.indicator 缺失");
+  if (typeof target?.source !== "string" || !target.source) problems.push("source.alerts_list_series.target.source 缺失");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(target?.latest_date ?? ""))) {
+    problems.push(`source.alerts_list_series.target.latest_date=${JSON.stringify(target?.latest_date)}（应 YYYY-MM-DD）`);
+  }
+
+  const subReq = receipt?.subscribe?.request ?? {};
+  const subRes = receipt?.subscribe ?? {};
+  const subBody = subRes?.body ?? {};
+  const subId = subBody?.subscription_id;
+  const reqSeries = subReq?.series ?? {};
+  if (subRes?.status !== 200) problems.push(`订阅 HTTP 状态=${JSON.stringify(subRes?.status)}（应 200）`);
+  if (subBody?.ok !== true) problems.push(`订阅响应 ok=${JSON.stringify(subBody?.ok)}（应 true）`);
+  if (subBody?.schema !== ALERT_SUBSCRIBE_SCHEMA) problems.push(`订阅 schema=${JSON.stringify(subBody?.schema)}（应 ${ALERT_SUBSCRIBE_SCHEMA}）`);
+  if (typeof subId !== "string" || !/^sub_\S+$/.test(subId)) problems.push(`订阅标识缺失/非法：${JSON.stringify(subId)}`);
+  if (subBody?.subscription?.id !== subId) problems.push("subscription.id 与 subscription_id 不一致");
+  if (reqSeries?.indicator !== target?.indicator || reqSeries?.source !== target?.source) {
+    problems.push(`订阅系列 ${JSON.stringify(reqSeries)} 与 alerts_list_series 目标 ${JSON.stringify({ indicator: target?.indicator, source: target?.source })} 不一致`);
+  }
+
+  const ev = receipt?.evaluate ?? {};
+  const evBody = ev?.body ?? {};
+  if (ev?.status !== 200) problems.push(`评估 HTTP 状态=${JSON.stringify(ev?.status)}（应 200）`);
+  if (evBody?.ok !== true) problems.push(`评估响应 ok=${JSON.stringify(evBody?.ok)}（应 true）`);
+  const result = (Array.isArray(evBody?.results) ? evBody.results : []).find(
+    (r) => r?.subscription_id === subId && r?.triggered === true,
+  );
+  if (!result) {
+    problems.push("evaluate 结果缺本次订阅的触发记录（subscription_id + triggered=true）");
+  }
+  const trigger = receipt?.trigger ?? result?.trigger ?? {};
+  const triggerId = trigger?.id;
+  if (typeof triggerId !== "string" || !/^trg_\S+$/.test(triggerId)) problems.push(`触发记录 id 缺失/非法：${JSON.stringify(triggerId)}`);
+  if (trigger?.subscription_id !== subId) problems.push("触发记录 subscription_id 与订阅标识不一致");
+  if (trigger?.series?.indicator !== target?.indicator || trigger?.series?.source !== target?.source) {
+    problems.push(`触发记录 series=${JSON.stringify(trigger?.series)}（应带目标系列标识）`);
+  }
+  if (trigger?.indicator !== target?.indicator || trigger?.source !== target?.source) {
+    problems.push("触发记录缺顶层 indicator/source 系列标识");
+  }
+  if (!Number.isFinite(Date.parse(String(trigger?.triggered_at ?? "")))) problems.push("触发记录 triggered_at 不是有效时间");
+  if (trigger?.observed?.latest_date !== target?.latest_date) {
+    problems.push(`触发记录 observed.latest_date=${JSON.stringify(trigger?.observed?.latest_date)}（应与列表 latest_date 一致）`);
+  }
+  if (!(Number.isFinite(trigger?.detail?.age_days) && Number.isFinite(trigger?.detail?.max_age_days) &&
+        trigger.detail.age_days > trigger.detail.max_age_days)) {
+    problems.push(`触发记录未体现阈值命中：${JSON.stringify(trigger?.detail)}`);
+  }
+  const seriesKey = ALERT_SUB_SERIES_KEY(target?.indicator, target?.source);
+  if (!String(trigger?.summary ?? "").includes(seriesKey)) problems.push(`触发记录 summary 未带系列标识：${JSON.stringify(trigger?.summary)}`);
+
+  const notif = receipt?.trigger_notification ?? {};
+  const message = notif?.message ?? {};
+  const payload = message?.payload ?? {};
+  if (message?.event !== ALERT_SUBSCRIBE_EVENT) problems.push(`推送 event=${JSON.stringify(message?.event)}（应 ${ALERT_SUBSCRIBE_EVENT}）`);
+  if (payload?.subscription_id !== subId) problems.push("推送 payload.subscription_id 与订阅标识不一致");
+  if (payload?.trigger_id !== triggerId) problems.push("推送 payload.trigger_id 与触发记录 id 不一致");
+  if (payload?.series?.indicator !== target?.indicator || payload?.series?.source !== target?.source) {
+    problems.push(`推送 payload.series=${JSON.stringify(payload?.series)} 未带目标系列标识`);
+  }
+  if (payload?.series_key !== seriesKey) problems.push(`推送 payload.series_key=${JSON.stringify(payload?.series_key)}（应 ${seriesKey}）`);
+  if (payload?.indicator !== target?.indicator || payload?.source !== target?.source) {
+    problems.push("推送 payload 缺顶层 indicator/source 系列标识");
+  }
+  if (!String(payload?.title ?? "").includes(seriesKey)) problems.push(`推送标题未带系列标识：${JSON.stringify(payload?.title)}`);
+  if (!String(payload?.summary ?? "").includes(seriesKey) || !String(payload?.summary ?? "").includes(String(subId))) {
+    problems.push(`推送摘要未同时带系列标识与订阅标识：${JSON.stringify(payload?.summary)}`);
+  }
+  if (notif?.ledger?.ok !== true) problems.push(`账本记录失败：${JSON.stringify(notif?.ledger)}`);
+  const envelopes = Array.isArray(notif?.ledger_envelopes) ? notif.ledger_envelopes : [];
+  if (envelopes.length < 1) problems.push("缺账本 envelope（推送须账本先行）");
+  else {
+    const env = envelopes[0];
+    if (!String(env?.title ?? "").includes(ALERT_SUBSCRIBE_EVENT) || !String(env?.title ?? "").includes(seriesKey)) {
+      problems.push(`账本 envelope 标题未带事件/系列标识：${JSON.stringify(env?.title)}`);
+    }
+    if (!String(env?.body ?? "").includes(seriesKey) || !String(env?.body ?? "").includes(String(subId))) {
+      problems.push("账本 envelope 正文未带系列标识/订阅标识");
+    }
+    if (env?.id && notif?.ledger?.message_id && env.id !== notif.ledger.message_id) {
+      problems.push("账本 envelope id 与账本回执 message_id 不一致");
+    }
+  }
+  const delivery = notif?.delivery ?? {};
+  if (delivery?.overall_success !== true) problems.push(`推送投递未成功：${JSON.stringify(delivery)}`);
+  const inboxDelivery = (Array.isArray(delivery?.results) ? delivery.results : []).find((row) => row?.channel_id === "inbox");
+  if (!inboxDelivery) problems.push("投递结果缺 inbox 渠道");
+  else if (inboxDelivery.success !== true || inboxDelivery.persisted !== true) {
+    problems.push(`inbox 投递未落库：${JSON.stringify(inboxDelivery)}`);
+  }
+  const inboxRows = Array.isArray(notif?.inbox_rows) ? notif.inbox_rows : [];
+  if (inboxRows.length < 1) problems.push("站内信未落库（inbox_rows 为空）");
+  else if (!inboxRows.some((row) =>
+    String(row?.title ?? "").includes(seriesKey) &&
+    String(row?.body ?? "").includes(seriesKey) &&
+    String(row?.body ?? "").includes(String(subId)))) {
+    problems.push("站内信行未带系列标识与订阅标识");
+  }
+  return problems;
+}
+
+// acc-inv-alert-2 判据本体：状态读取回执能读回每个订阅系列的当前告警状态；
+// 触发前 normal、触发后 alerting，且带订阅 id / 触发时点 / 触发次数。
+function judgeAlertStatusReadReceipt(receipt) {
+  const problems = [];
+  const subId = receipt?.subscribe?.body?.subscription_id;
+  const trigger = receipt?.trigger ?? {};
+  const target = receipt?.source?.alerts_list_series?.target ?? {};
+  const seriesKey = ALERT_SUB_SERIES_KEY(target?.indicator, target?.source);
+
+  const read = receipt?.status_read ?? {};
+  const body = read?.body ?? {};
+  if (read?.status !== 200) problems.push(`状态读取 HTTP 状态=${JSON.stringify(read?.status)}（应 200）`);
+  if (body?.ok !== true) problems.push(`状态读取 ok=${JSON.stringify(body?.ok)}（应 true）`);
+  if (body?.schema !== ALERT_SUBSCRIBE_SCHEMA) problems.push(`状态读取 schema=${JSON.stringify(body?.schema)}（应 ${ALERT_SUBSCRIBE_SCHEMA}）`);
+  if (!Number.isFinite(Date.parse(String(body?.as_of ?? "")))) problems.push("状态读取 as_of 不是有效时间");
+  if (!Number.isInteger(body?.subscribed_series_count) || body.subscribed_series_count < 1) {
+    problems.push(`subscribed_series_count=${JSON.stringify(body?.subscribed_series_count)}（应 >=1）`);
+  }
+  if (!Array.isArray(body?.series)) problems.push("状态读取 series 不是数组");
+  const entry = (Array.isArray(body?.series) ? body.series : []).find((s) => s?.series_key === seriesKey);
+  if (!entry) {
+    problems.push(`状态读取缺订阅系列 ${seriesKey}`);
+  } else {
+    if (entry.indicator !== target?.indicator || entry.source !== target?.source) {
+      problems.push(`状态读取系列字段不一致：${JSON.stringify({ indicator: entry.indicator, source: entry.source })}`);
+    }
+    if (entry.alert_status !== "alerting") problems.push(`订阅系列当前告警状态=${JSON.stringify(entry.alert_status)}（触发后应 alerting）`);
+    if (!Array.isArray(entry.subscription_ids) || !entry.subscription_ids.includes(subId)) {
+      problems.push(`订阅系列 subscription_ids=${JSON.stringify(entry.subscription_ids)} 未含 ${subId}`);
+    }
+    if (!Number.isInteger(entry.trigger_count) || entry.trigger_count < 1) {
+      problems.push(`订阅系列 trigger_count=${JSON.stringify(entry.trigger_count)}（应 >=1）`);
+    }
+    if (!Number.isFinite(Date.parse(String(entry.last_triggered_at ?? "")))) {
+      problems.push(`订阅系列 last_triggered_at 非法：${JSON.stringify(entry.last_triggered_at)}`);
+    }
+    const subs = Array.isArray(entry.subscriptions) ? entry.subscriptions : [];
+    const subEntry = subs.find((s) => s?.subscription_id === subId || s?.id === subId);
+    if (!subEntry) problems.push(`状态读取缺订阅 ${subId} 明细`);
+    else {
+      if (subEntry.status !== "alerting") problems.push(`订阅明细 status=${JSON.stringify(subEntry.status)}（应 alerting）`);
+      if (!Number.isInteger(subEntry.trigger_count) || subEntry.trigger_count < 1) problems.push("订阅明细 trigger_count 应 >=1");
+      if (!Number.isFinite(Date.parse(String(subEntry.last_triggered_at ?? "")))) problems.push("订阅明细 last_triggered_at 非法");
+      if (subEntry.last_trigger_id !== trigger?.id) {
+        problems.push(`订阅明细 last_trigger_id=${JSON.stringify(subEntry.last_trigger_id)}（应 ${JSON.stringify(trigger?.id)}）`);
+      }
+    }
+  }
+
+  // 触发前的状态读取应显示 normal（证明状态随异常变化，而非写死）。
+  const before = receipt?.status_read_before_trigger ?? {};
+  if (before?.status !== 200 || before?.body?.ok !== true) problems.push("触发前状态读取缺失/失败");
+  const beforeEntry = (Array.isArray(before?.body?.series) ? before.body.series : []).find((s) => s?.series_key === seriesKey);
+  if (!beforeEntry) problems.push(`触发前状态读取缺订阅系列 ${seriesKey}`);
+  else {
+    if (beforeEntry.alert_status !== "normal") {
+      problems.push(`触发前告警状态=${JSON.stringify(beforeEntry.alert_status)}（应 normal）`);
+    }
+    if (!Array.isArray(beforeEntry.subscription_ids) || !beforeEntry.subscription_ids.includes(subId)) {
+      problems.push("触发前状态读取缺本次订阅标识");
+    }
+  }
+  return problems;
+}
+
+function alertSubscribeRouteHarness(service) {
+  const routes = new Map();
+  const app = {
+    get: (p, h) => routes.set(`GET ${p}`, h),
+    post: (p, h) => routes.set(`POST ${p}`, h),
+  };
+  registerInvestmentAlertSubscribeRoutes({ app, alertSubscriptionService: service });
+  return async (method, routePath, { query = {}, body = {} } = {}) => {
+    const handler = routes.get(`${method.toUpperCase()} ${routePath}`);
+    if (!handler) throw new Error(`route 未注册：${method} ${routePath}`);
+    let statusCode = 200;
+    let json;
+    const res = { status(code) { statusCode = code; return this; }, json(payload) { json = payload; return this; } };
+    await handler({ query, body }, res);
+    return { statusCode, body: json };
+  };
+}
+
+function alertSubscribeAcc1() {
+  const receipt = loadAlertSubscribeReceipt();
+  const problems = judgeAlertSubscribeReceipt(receipt);
+  if (problems.length) fail(problems.join("；"));
+  const target = receipt.source.alerts_list_series.target;
+  const series = { indicator: target.indicator, source: target.source };
+
+  // 负例自证：去日期 / 去订阅 id / 去触发记录 / 推送丢系列标识 / 投递失败 / 站内信空，同一判据都必须判红。
+  const noDate = structuredClone(receipt);
+  delete noDate.receipt_date;
+  if (!judgeAlertSubscribeReceipt(noDate).length) fail("负例未变红：回执去日期仍判通过");
+  const noSubId = structuredClone(receipt);
+  noSubId.subscribe.body.subscription_id = null;
+  if (!judgeAlertSubscribeReceipt(noSubId).length) fail("负例未变红：订阅标识置空仍判通过");
+  const noTrigger = structuredClone(receipt);
+  noTrigger.trigger = {};
+  noTrigger.evaluate.body.results = [];
+  if (!judgeAlertSubscribeReceipt(noTrigger).length) fail("负例未变红：删触发记录仍判通过");
+  const lostSeries = structuredClone(receipt);
+  lostSeries.trigger_notification.message.payload.series = {};
+  lostSeries.trigger_notification.message.payload.series_key = "";
+  lostSeries.trigger_notification.message.payload.title = "数据异常";
+  lostSeries.trigger_notification.inbox_rows = [];
+  if (!judgeAlertSubscribeReceipt(lostSeries).length) fail("负例未变红：推送丢系列标识仍判通过");
+  const failedDelivery = structuredClone(receipt);
+  failedDelivery.trigger_notification.delivery.overall_success = false;
+  if (!judgeAlertSubscribeReceipt(failedDelivery).length) fail("负例未变红：投递失败仍判通过");
+
+  // 真实现路径复跑：真实 lib + 真实 REST 路由（内存接缝只替外部投递回执，顺序/载荷/状态均为真代码）。
+  const seq = [];
+  const delivered = [];
+  const service = createAlertSubscriptionService({
+    now: () => Date.parse("2026-12-29T02:00:00.000Z"),
+    newId: (() => { let n = 0; return (prefix) => `${prefix}_${++n}`; })(),
+    recordAlert: async () => {
+      seq.push("ledger");
+      return { ok: true, messageId: "msg_live", created: true, occurrences: 1 };
+    },
+    deliver: async (message, channels) => {
+      seq.push("deliver");
+      delivered.push({ message, channels: [...channels] });
+      return {
+        overallSuccess: true,
+        results: channels.map((channelId) => ({ success: true, channelId, persisted: true })),
+      };
+    },
+  });
+  const call = alertSubscribeRouteHarness(service);
+  return (async () => {
+    const created = await call("post", "/api/investment-research/alert-subscriptions", {
+      body: { series, rule: { type: "stale", max_age_days: 7 }, channels: ["inbox"] },
+    });
+    if (created.statusCode !== 200 || !/^sub_\S+$/.test(String(created.body?.subscription_id ?? ""))) {
+      fail(`真实现建订阅失败：${JSON.stringify(created.body)}`);
+    }
+    const subId = created.body.subscription_id;
+    const evaluated = await call("post", "/api/investment-research/alert-subscriptions/evaluate", {
+      body: { series, latest_date: target.latest_date, as_of: ALERT_SUB_RECEIPT_DATE },
+    });
+    if (evaluated.statusCode !== 200 || evaluated.body?.triggered !== 1) {
+      fail(`真实现异常评估未触发：${JSON.stringify(evaluated.body)}`);
+    }
+    const result = evaluated.body.results[0];
+    if (result.subscription_id !== subId) fail("真实现触发记录未带订阅标识");
+    if (result.notification?.message?.payload?.series?.indicator !== series.indicator ||
+        result.notification?.message?.payload?.series?.source !== series.source) {
+      fail("真实现推送未带系列标识");
+    }
+    if (JSON.stringify(seq) !== JSON.stringify(["ledger", "deliver"])) {
+      fail(`真实现推送顺序应为账本先行再投递，实际 ${JSON.stringify(seq)}`);
+    }
+    if (delivered.length !== 1 || !delivered[0].channels.includes("inbox")) fail("真实现未投递 inbox");
+    return `回执 ${receipt.receipt_date}：fd-daas-mcp alerts_list_series 列出 ${receipt.source.alerts_list_series.series_count} 个系列（目标 ${series.source}:${series.indicator} latest_date=${target.latest_date}）；回执订阅 ${receipt.subscribe.body.subscription_id} 返回标识，异常触发 ${receipt.trigger.id} 经账本先行推送并落站内信（带 series_key/indicator/source + subscription_id）；真实现路由复跑建订阅 ${subId} 同链路 ledger→deliver；负例（日期/订阅 id/触发记录/系列标识/投递）均判红`;
+  })();
+}
+
+function alertSubscribeAcc2() {
+  const receipt = loadAlertSubscribeReceipt();
+  const problems = judgeAlertStatusReadReceipt(receipt);
+  if (problems.length) fail(problems.join("；"));
+  const target = receipt.source.alerts_list_series.target;
+  const series = { indicator: target.indicator, source: target.source };
+  const subId = receipt.subscribe.body.subscription_id;
+  const triggerId = receipt.trigger.id;
+
+  // 负例自证：抹掉订阅系列 / 状态改 normal / 去订阅 id / 去触发时点 / HTTP 改 500，同一判据都必须判红。
+  const dropSeries = structuredClone(receipt);
+  dropSeries.status_read.body.series = [];
+  if (!judgeAlertStatusReadReceipt(dropSeries).length) fail("负例未变红：抹掉订阅系列仍判通过");
+  const wrongStatus = structuredClone(receipt);
+  wrongStatus.status_read.body.series[0].alert_status = "normal";
+  if (!judgeAlertStatusReadReceipt(wrongStatus).length) fail("负例未变红：告警状态改 normal 仍判通过");
+  const dropId = structuredClone(receipt);
+  dropId.status_read.body.series[0].subscription_ids = [];
+  if (!judgeAlertStatusReadReceipt(dropId).length) fail("负例未变红：去订阅标识仍判通过");
+  const dropTs = structuredClone(receipt);
+  dropTs.status_read.body.series[0].last_triggered_at = null;
+  if (!judgeAlertStatusReadReceipt(dropTs).length) fail("负例未变红：去触发时点仍判通过");
+  const badHttp = structuredClone(receipt);
+  badHttp.status_read.status = 500;
+  if (!judgeAlertStatusReadReceipt(badHttp).length) fail("负例未变红：状态读取 HTTP 500 仍判通过");
+
+  // 真实现路径复跑：两个订阅系列（目标触发 alerting，另一系列正常 normal），
+  // 触发后读回各自当前状态，再喂正常点验证状态回到 normal 且历史触发计数保留。
+  const service = createAlertSubscriptionService({
+    now: () => Date.parse("2026-12-29T02:00:00.000Z"),
+    newId: (() => { let n = 0; return (prefix) => `${prefix}_${++n}`; })(),
+    recordAlert: async (message) => ({ ok: true, messageId: `msg-${message.id}`, created: true, occurrences: 1 }),
+    deliver: async (message, channels) => ({
+      overallSuccess: true,
+      results: channels.map((channelId) => ({ success: true, channelId, persisted: true })),
+    }),
+  });
+  const call = alertSubscribeRouteHarness(service);
+  return (async () => {
+    const a = await call("post", "/api/investment-research/alert-subscriptions", {
+      body: { series, rule: { type: "stale", max_age_days: 7 } },
+    });
+    const otherSeries = { indicator: "000300_close", source: "astock" };
+    const b = await call("post", "/api/investment-research/alert-subscriptions", {
+      body: { series: otherSeries, rule: { operator: "gt", threshold: 999999 } },
+    });
+    if (a.statusCode !== 200 || b.statusCode !== 200) fail("真实现状态复跑建订阅失败");
+    const before = await call("get", "/api/investment-research/alert-subscriptions/status");
+    if (before.body?.subscribed_series_count !== 2) fail(`真实现状态读取缺订阅系列：${JSON.stringify(before.body)}`);
+    if (before.body.series.every((s) => s.alert_status === "normal") !== true) fail("真实现触发前状态应全 normal");
+    await call("post", "/api/investment-research/alert-subscriptions/evaluate", {
+      body: { series, latest_date: target.latest_date, as_of: ALERT_SUB_RECEIPT_DATE },
+    });
+    const after = await call("get", "/api/investment-research/alert-subscriptions/status");
+    const entry = after.body?.series?.find((s) => s.series_key === ALERT_SUB_SERIES_KEY(series.indicator, series.source));
+    const other = after.body?.series?.find((s) => s.series_key === ALERT_SUB_SERIES_KEY(otherSeries.indicator, otherSeries.source));
+    if (!entry || entry.alert_status !== "alerting" || !entry.subscription_ids.includes(a.body.subscription_id)) {
+      fail(`真实现触发后状态未读回 alerting：${JSON.stringify(entry)}`);
+    }
+    if (!other || other.alert_status !== "normal") fail(`真实现另一订阅系列状态应 normal：${JSON.stringify(other)}`);
+    // 喂一条新鲜数据：当前告警状态回到 normal，历史触发计数仍在。
+    await call("post", "/api/investment-research/alert-subscriptions/evaluate", {
+      body: { series, latest_date: "2026-12-27", as_of: ALERT_SUB_RECEIPT_DATE },
+    });
+    const cleared = await call("get", "/api/investment-research/alert-subscriptions/status");
+    const clearedEntry = cleared.body?.series?.find((s) => s.series_key === ALERT_SUB_SERIES_KEY(series.indicator, series.source));
+    if (!clearedEntry || clearedEntry.alert_status !== "normal" || clearedEntry.trigger_count < 1) {
+      fail(`真实现新鲜数据后状态应 normal 且保留触发计数：${JSON.stringify(clearedEntry)}`);
+    }
+    return `回执 ${receipt.receipt_date}：触发前订阅系列 ${series.source}:${series.indicator} 状态 normal；触发 ${triggerId} 后 GET status 读回 alerting、subscription_ids 含 ${subId}、trigger_count>=1、last_triggered_at/last_trigger_id 齐；真实现双系列复跑读回 alerting/normal 并随新鲜数据回到 normal（历史计数保留）；负例（缺系列/状态改错/缺订阅 id/缺时点/HTTP500）均判红`;
+  })();
+}
+
+
 const CHECKS = {
   "us-inv-demo-first-run.acc-inv-first-1": checkFirstRun,
   "us-inv-demo-first-run.acc-inv-first-2": checkFieldParity,
@@ -2217,6 +2608,8 @@ const CHECKS = {
   [`${DASHBOARD_STORY}.acc-inv-dash-2`]: dashboardCaliberAcc2,
   [`${READONLY_GUARD_STORY}.acc-inv-ro-1`]: readonlyGuardAcc1,
   [`${READONLY_GUARD_STORY}.acc-inv-ro-2`]: readonlyGuardAcc2,
+  [`${ALERT_SUB_STORY}.acc-inv-alert-1`]: alertSubscribeAcc1,
+  [`${ALERT_SUB_STORY}.acc-inv-alert-2`]: alertSubscribeAcc2,
 };
 
 async function runOne(key) {

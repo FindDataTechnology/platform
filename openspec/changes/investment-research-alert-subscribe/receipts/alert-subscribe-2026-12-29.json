@@ -1,0 +1,455 @@
+{
+  "schema": "investment-alert-subscribe-receipt/1",
+  "story": "us-inv-alert-subscribe",
+  "receipt_date": "2026-12-29",
+  "captured_at": "2026-12-28T21:13:38.335Z",
+  "source": {
+    "endpoint": "https://mcp.finddatatech.cloud/fd-daas-mcp/mcp",
+    "wiring": {
+      "path": "facet/cli/work-mcp.mjs buildWorkMcpPlan (capability-set/1 → ACP mcpServers row)",
+      "source": "market-catalog",
+      "catalog_entry": "fd-daas-mcp",
+      "config_template_url": "https://mcp.finddatatech.cloud/fd-daas-mcp/mcp",
+      "auth_template": "Bearer <your_token>",
+      "placeholder_replaced": true,
+      "credential": "operator MCP invocation key (value redacted)",
+      "transport": "http"
+    },
+    "server": {
+      "name": "fd-mcp-gateway:fd-daas-mcp",
+      "version": "0.1.0",
+      "protocolVersion": "2025-03-26"
+    },
+    "alerts_list_series": {
+      "called_at": "2026-12-28T21:13:21.184Z",
+      "series_count": 386,
+      "observations_count": 320,
+      "target": {
+        "table": "observations",
+        "source": "astock",
+        "function_name": "stock_zh_a_hist",
+        "indicator": "000001_close",
+        "row_count": 8476,
+        "latest_date": "2026-11-18"
+      },
+      "alerts_tools_exposed": [
+        "alerts_list_series",
+        "alerts_get_series_latest",
+        "alerts_list_alert_rules",
+        "alerts_list_channels",
+        "alerts_list_events"
+      ],
+      "alerts_subscribe_tool_exposed": false
+    }
+  },
+  "subscribe": {
+    "at": "2026-12-28T21:13:38.346Z",
+    "method": "POST",
+    "endpoint": "POST /api/investment-research/alert-subscriptions",
+    "status": 200,
+    "body": {
+      "ok": true,
+      "schema": "investment-alert-subscribe/1",
+      "subscription_id": "sub_a4386d4983b3439f",
+      "subscription": {
+        "id": "sub_a4386d4983b3439f",
+        "subscription_id": "sub_a4386d4983b3439f",
+        "series": {
+          "indicator": "000001_close",
+          "source": "astock"
+        },
+        "series_key": "astock:000001_close",
+        "indicator": "000001_close",
+        "source": "astock",
+        "rule": {
+          "type": "stale",
+          "max_age_days": 7
+        },
+        "channels": [
+          "inbox"
+        ],
+        "recipient": "research-analyst@example.com",
+        "created_at": "2026-12-28T21:13:38.382Z",
+        "active": true,
+        "status": "normal",
+        "trigger_count": 0,
+        "last_triggered_at": null,
+        "last_trigger_id": null,
+        "last_observation": null
+      }
+    },
+    "request": {
+      "series": {
+        "indicator": "000001_close",
+        "source": "astock"
+      },
+      "rule": {
+        "type": "stale",
+        "max_age_days": 7
+      },
+      "channels": [
+        "inbox"
+      ],
+      "recipient": "research-analyst@example.com"
+    }
+  },
+  "status_read_before_trigger": {
+    "at": "2026-12-28T21:13:38.384Z",
+    "method": "GET",
+    "endpoint": "GET /api/investment-research/alert-subscriptions/status",
+    "status": 200,
+    "body": {
+      "ok": true,
+      "schema": "investment-alert-subscribe/1",
+      "as_of": "2026-12-28T21:13:38.385Z",
+      "subscribed_series_count": 1,
+      "subscription_count": 1,
+      "series": [
+        {
+          "indicator": "000001_close",
+          "source": "astock",
+          "series_key": "astock:000001_close",
+          "alert_status": "normal",
+          "subscription_count": 1,
+          "subscription_ids": [
+            "sub_a4386d4983b3439f"
+          ],
+          "trigger_count": 0,
+          "last_triggered_at": null,
+          "subscriptions": [
+            {
+              "subscription_id": "sub_a4386d4983b3439f",
+              "id": "sub_a4386d4983b3439f",
+              "rule": {
+                "type": "stale",
+                "max_age_days": 7
+              },
+              "channels": [
+                "inbox"
+              ],
+              "status": "normal",
+              "trigger_count": 0,
+              "last_triggered_at": null,
+              "last_trigger_id": null,
+              "last_observation": null
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "evaluate": {
+    "at": "2026-12-28T21:13:38.385Z",
+    "method": "POST",
+    "endpoint": "POST /api/investment-research/alert-subscriptions/evaluate",
+    "status": 200,
+    "body": {
+      "ok": true,
+      "schema": "investment-alert-subscribe/1",
+      "evaluated_at": "2026-12-28T21:13:38.386Z",
+      "series": {
+        "indicator": "000001_close",
+        "source": "astock"
+      },
+      "series_key": "astock:000001_close",
+      "evaluated": 1,
+      "triggered": 1,
+      "suppressed": 0,
+      "results": [
+        {
+          "subscription_id": "sub_a4386d4983b3439f",
+          "series": {
+            "indicator": "000001_close",
+            "source": "astock"
+          },
+          "series_key": "astock:000001_close",
+          "triggered": true,
+          "status": "alerting",
+          "trigger": {
+            "id": "trg_56b04807e01d455b",
+            "subscription_id": "sub_a4386d4983b3439f",
+            "series": {
+              "indicator": "000001_close",
+              "source": "astock"
+            },
+            "series_key": "astock:000001_close",
+            "indicator": "000001_close",
+            "source": "astock",
+            "triggered_at": "2026-12-28T21:13:38.386Z",
+            "rule": {
+              "type": "stale",
+              "max_age_days": 7
+            },
+            "observed": {
+              "date": "2026-11-18",
+              "latest_date": "2026-11-18",
+              "value": null
+            },
+            "detail": {
+              "type": "stale",
+              "latest_date": "2026-11-18",
+              "max_age_days": 7,
+              "age_days": 41,
+              "as_of_date": "2026-12-29",
+              "summary": "最新日期 2026-11-18 距今 41 天，超过 7 天上限"
+            },
+            "summary": "astock:000001_close 数据异常：最新日期 2026-11-18 距今 41 天，超过 7 天上限（订阅 sub_a4386d4983b3439f）",
+            "notification": {
+              "ledger": {
+                "ok": true,
+                "message_id": "amsg_my7ry7gy_1",
+                "created": true,
+                "occurrences": 1
+              },
+              "delivery": {
+                "overall_success": true,
+                "results": [
+                  {
+                    "channel_id": "inbox",
+                    "success": true,
+                    "persisted": true,
+                    "message_id": "series-alert-trg_56b04807e01d455b",
+                    "delivered_at": "2026-12-28T21:13:38.412Z"
+                  }
+                ]
+              }
+            }
+          },
+          "notification": {
+            "message": {
+              "id": "series-alert-trg_56b04807e01d455b",
+              "event": "investment.series.anomaly",
+              "priority": "high",
+              "dedupKey": "investment-series-alert:sub_a4386d4983b3439f:trg_56b04807e01d455b",
+              "payload": {
+                "subscription_id": "sub_a4386d4983b3439f",
+                "trigger_id": "trg_56b04807e01d455b",
+                "series": {
+                  "indicator": "000001_close",
+                  "source": "astock"
+                },
+                "series_key": "astock:000001_close",
+                "indicator": "000001_close",
+                "source": "astock",
+                "title": "[series astock:000001_close] 数据异常",
+                "summary": "astock:000001_close 数据异常：最新日期 2026-11-18 距今 41 天，超过 7 天上限（订阅 sub_a4386d4983b3439f）",
+                "rule": {
+                  "type": "stale",
+                  "max_age_days": 7
+                },
+                "observed": {
+                  "date": "2026-11-18",
+                  "latest_date": "2026-11-18",
+                  "value": null
+                },
+                "triggered_at": "2026-12-28T21:13:38.386Z",
+                "recipient": "research-analyst@example.com"
+              }
+            },
+            "ledger": {
+              "ok": true,
+              "message_id": "amsg_my7ry7gy_1",
+              "created": true,
+              "occurrences": 1
+            },
+            "delivery": {
+              "overall_success": true,
+              "results": [
+                {
+                  "channel_id": "inbox",
+                  "success": true,
+                  "persisted": true,
+                  "message_id": "series-alert-trg_56b04807e01d455b",
+                  "delivered_at": "2026-12-28T21:13:38.412Z"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "request": {
+      "series": {
+        "indicator": "000001_close",
+        "source": "astock"
+      },
+      "latest_date": "2026-11-18",
+      "as_of": "2026-12-29"
+    }
+  },
+  "trigger": {
+    "id": "trg_56b04807e01d455b",
+    "subscription_id": "sub_a4386d4983b3439f",
+    "series": {
+      "indicator": "000001_close",
+      "source": "astock"
+    },
+    "series_key": "astock:000001_close",
+    "indicator": "000001_close",
+    "source": "astock",
+    "triggered_at": "2026-12-28T21:13:38.386Z",
+    "rule": {
+      "type": "stale",
+      "max_age_days": 7
+    },
+    "observed": {
+      "date": "2026-11-18",
+      "latest_date": "2026-11-18",
+      "value": null
+    },
+    "detail": {
+      "type": "stale",
+      "latest_date": "2026-11-18",
+      "max_age_days": 7,
+      "age_days": 41,
+      "as_of_date": "2026-12-29",
+      "summary": "最新日期 2026-11-18 距今 41 天，超过 7 天上限"
+    },
+    "summary": "astock:000001_close 数据异常：最新日期 2026-11-18 距今 41 天，超过 7 天上限（订阅 sub_a4386d4983b3439f）",
+    "notification": {
+      "ledger": {
+        "ok": true,
+        "message_id": "amsg_my7ry7gy_1",
+        "created": true,
+        "occurrences": 1
+      },
+      "delivery": {
+        "overall_success": true,
+        "results": [
+          {
+            "channel_id": "inbox",
+            "success": true,
+            "persisted": true,
+            "message_id": "series-alert-trg_56b04807e01d455b",
+            "delivered_at": "2026-12-28T21:13:38.412Z"
+          }
+        ]
+      }
+    }
+  },
+  "trigger_notification": {
+    "message": {
+      "id": "series-alert-trg_56b04807e01d455b",
+      "event": "investment.series.anomaly",
+      "priority": "high",
+      "dedupKey": "investment-series-alert:sub_a4386d4983b3439f:trg_56b04807e01d455b",
+      "payload": {
+        "subscription_id": "sub_a4386d4983b3439f",
+        "trigger_id": "trg_56b04807e01d455b",
+        "series": {
+          "indicator": "000001_close",
+          "source": "astock"
+        },
+        "series_key": "astock:000001_close",
+        "indicator": "000001_close",
+        "source": "astock",
+        "title": "[series astock:000001_close] 数据异常",
+        "summary": "astock:000001_close 数据异常：最新日期 2026-11-18 距今 41 天，超过 7 天上限（订阅 sub_a4386d4983b3439f）",
+        "rule": {
+          "type": "stale",
+          "max_age_days": 7
+        },
+        "observed": {
+          "date": "2026-11-18",
+          "latest_date": "2026-11-18",
+          "value": null
+        },
+        "triggered_at": "2026-12-28T21:13:38.386Z",
+        "recipient": "research-analyst@example.com"
+      }
+    },
+    "ledger": {
+      "ok": true,
+      "message_id": "amsg_my7ry7gy_1",
+      "created": true,
+      "occurrences": 1
+    },
+    "delivery": {
+      "overall_success": true,
+      "results": [
+        {
+          "channel_id": "inbox",
+          "success": true,
+          "persisted": true,
+          "message_id": "series-alert-trg_56b04807e01d455b",
+          "delivered_at": "2026-12-28T21:13:38.412Z"
+        }
+      ]
+    },
+    "ledger_envelopes": [
+      {
+        "id": "amsg_my7ry7gy_1",
+        "form": "alert",
+        "priority": "high",
+        "title": "[investment.series.anomaly] astock:000001_close 数据异常：最新日期 2026-11-18 距今 41 天，超过 7 天上限（订阅 sub_a4386d4983b3439f）",
+        "body": "{\"event\":\"investment.series.anomaly\",\"priority\":\"high\",\"payload\":{\"subscription_id\":\"sub_a4386d4983b3439f\",\"trigger_id\":\"trg_56b04807e01d455b\",\"series\":{\"indicator\":\"000001_close\",\"source\":\"astock\"},\"series_key\":\"astock:000001_close\",\"indicator\":\"000001_close\",\"source\":\"astock\",\"title\":\"[series astock:000001_close] 数据异常\",\"summary\":\"astock:000001_close 数据异常：最新日期 2026-11-18 距今 41 天，超过 7 天上限（订阅 sub_a4386d4983b3439f）\",\"rule\":{\"type\":\"stale\",\"max_age_days\":7},\"observed\":{\"date\":\"2026-11-18\",\"latest_date\":\"2026-11-18\",\"value\":null},\"triggered_at\":\"2026-12-28T21:13:38.386Z\",\"recipient\":\"research-analyst@example.com\"}}",
+        "refs": [
+          "delivery:series-alert-trg_56b04807e01d455b"
+        ],
+        "dedupeKey": "investment-series-alert:sub_a4386d4983b3439f:trg_56b04807e01d455b",
+        "to": {
+          "kind": "topic",
+          "id": "ops.alerts"
+        }
+      }
+    ],
+    "inbox_rows": [
+      {
+        "id": "bc_ryfk5oxtmy7ry7gz",
+        "title": "[series astock:000001_close] 数据异常",
+        "body": "astock:000001_close 数据异常：最新日期 2026-11-18 距今 41 天，超过 7 天上限（订阅 sub_a4386d4983b3439f）",
+        "state": "unread"
+      }
+    ]
+  },
+  "status_read": {
+    "at": "2026-12-28T21:13:38.412Z",
+    "method": "GET",
+    "endpoint": "GET /api/investment-research/alert-subscriptions/status",
+    "status": 200,
+    "body": {
+      "ok": true,
+      "schema": "investment-alert-subscribe/1",
+      "as_of": "2026-12-28T21:13:38.413Z",
+      "subscribed_series_count": 1,
+      "subscription_count": 1,
+      "series": [
+        {
+          "indicator": "000001_close",
+          "source": "astock",
+          "series_key": "astock:000001_close",
+          "alert_status": "alerting",
+          "subscription_count": 1,
+          "subscription_ids": [
+            "sub_a4386d4983b3439f"
+          ],
+          "trigger_count": 1,
+          "last_triggered_at": "2026-12-28T21:13:38.386Z",
+          "subscriptions": [
+            {
+              "subscription_id": "sub_a4386d4983b3439f",
+              "id": "sub_a4386d4983b3439f",
+              "rule": {
+                "type": "stale",
+                "max_age_days": 7
+              },
+              "channels": [
+                "inbox"
+              ],
+              "status": "alerting",
+              "trigger_count": 1,
+              "last_triggered_at": "2026-12-28T21:13:38.386Z",
+              "last_trigger_id": "trg_56b04807e01d455b",
+              "last_observation": {
+                "date": "2026-11-18",
+                "latest_date": "2026-11-18",
+                "value": null,
+                "observed_at": "2026-12-28T21:13:38.386Z"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
