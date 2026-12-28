@@ -21,10 +21,10 @@
 
 ## 3. 诚实边界 / 未做（不改故事状态）
 
-- [ ] 3.1 蓝图故事 Given 写「三件套已确认」：本实现只消费已确认的三件套边界记录（三件套字段 + `consent.confirmedBy` 双方 + `consent.confirmedAt`），不实现人侧拍板流程（`us-h-seeker-approve-trial`），不伪造人侧签字
-- [ ] 3.2 蓝图故事写「提交对方」：本实现记为本地履约记录 `submittedTo` + `submittedAt`，不接远端承诺登记账服务、不发外网
-- [ ] 3.3 蓝图故事写「陈旧可追溯」：以判据版本变化 `criterion_bumped` 或记录到期 `expired` 标 `stale` 并追加 `staleReasons`，到期需提交方显式给 `expiresAt`
-- [ ] 3.4 故事 `status` 保持 `ready`，不手改为 verified；是否升 verified / 归档留给 Tide gate/verdict 与流程门
+- [x] 3.1 蓝图故事 Given 写「三件套已确认」：本实现只消费已确认的三件套边界记录（三件套字段 + `consent.confirmedBy` 双方 + `consent.confirmedAt`），不实现人侧拍板流程（`us-h-seeker-approve-trial`），不伪造人侧签字（边界登记已核对：`confirmTrialBoundary` 要求 `consent.confirmedBy` 去重后 ≥2 方且 `consent.confirmedAt` 合法，缺项回 `missing` 不开工；单测「三件套齐备 / 缺任一」覆盖）
+- [x] 3.2 蓝图故事写「提交对方」：本实现记为本地履约记录 `submittedTo` + `submittedAt`，不接远端承诺登记账服务、不发外网（边界登记已核对：`recordTrialSubmission` 写 `submittedTo` / `submittedAt`，CLI `submit` 只读写本地 `--store` 账本文件、无网络调用；单测与 acc-a-trial-2 覆盖）
+- [x] 3.3 蓝图故事写「陈旧可追溯」：以判据版本变化 `criterion_bumped` 或记录到期 `expired` 标 `stale` 并追加 `staleReasons`，到期需提交方显式给 `expiresAt`（边界登记已核对：`scanStaleFulfillments` 两类原因均覆盖；`lib/trial-produce.test.mjs` 新增 CLI 端到端用例覆盖 `submit --expires-at` → 到期 `stale-scan` 追加 `expired(2027-01-10T00:00:00.000Z)` → 读面 `standing=stale` → 重复扫描幂等）
+- [x] 3.4 故事 `status` 保持 `ready`，不手改为 verified；是否升 verified / 归档留给 Tide gate/verdict 与流程门（已核对 `product-blueprints/career.yaml` 的 `us-a-trial-produce.status: ready`，本包未改蓝图）
 
 ## Workflow follow-up
 
