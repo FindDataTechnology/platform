@@ -1819,6 +1819,11 @@ export function registerZhiyuRoutes(app, {
 
   // ── Idle auto-close sweep ─────────────────────────────────────────────────
 
+  // Open meetings older than this are abandoned capture sessions; close them
+  // on the same sweep so permanent rooms (idle_minutes=0) cannot hold an open
+  // meeting forever. 336h = 14d (matches the ops meeting-freshness threshold).
+  // ZHIYU_MEETING_MAX_OPEN_HOURS=0 disables the sweep.
+  const meetingMaxOpenHours = clampInt(env.ZHIYU_MEETING_MAX_OPEN_HOURS, 336, 0, 24 * 365);
   const sweep = () => {
     try {
       for (const room of store.roomsIdleExpired(Date.now())) {
@@ -1826,6 +1831,13 @@ export function registerZhiyuRoutes(app, {
         emit(room.id, "system", "", { event: "room_ended", reason: "idle" });
         void endedHook(store.roomGet(room.id), "idle");
         console.log(`[zhiyu] room ${room.id} auto-closed (idle)`);
+      }
+      if (meetingMaxOpenHours > 0) {
+        const stale = store.meetingEndStale(Date.now() - meetingMaxOpenHours * 3600_000);
+        for (const meeting of stale) {
+          emit(meeting.roomId, "system", "", { event: "meeting_ended", meetingId: meeting.id, reason: "stale" });
+          console.log(`[zhiyu] meeting ${meeting.id} auto-closed (stale)`);
+        }
       }
     } catch (err) {
       console.error("[zhiyu] idle sweep failed:", err.message);

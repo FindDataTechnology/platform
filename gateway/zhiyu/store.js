@@ -947,12 +947,23 @@ export function createZhiyuStore({ file, backend = null, schema = null, env = pr
       db.prepare(`UPDATE zy_rooms SET last_activity_at = ? WHERE id = ?`).run(ts, roomId);
     },
     roomSetStatus(roomId, status) {
-      db.prepare(`UPDATE zy_rooms SET status = ?, ended_at = CASE WHEN ? = 'ended' THEN ? ELSE ended_at END WHERE id = ?`).run(
-        status,
-        status,
-        now(),
-        roomId,
-      );
+      const at = now();
+      const tx = db.transaction(() => {
+        db.prepare(`UPDATE zy_rooms SET status = ?, ended_at = CASE WHEN ? = 'ended' THEN ? ELSE ended_at END WHERE id = ?`).run(
+          status,
+          status,
+          at,
+          roomId,
+        );
+        // A meeting is bounded by its room: once the room is ended, its open
+        // meetings are ended too. Otherwise every idle/owner-closed room leaves
+        // orphan open meetings behind (2026-12-29 production: 22 of 23 open
+        // meetings belonged to already-ended rooms).
+        if (status === "ended") {
+          db.prepare(`UPDATE zy_meetings SET status = 'ended', ended_at = ? WHERE room_id = ? AND status = 'open'`).run(at, roomId);
+        }
+      });
+      tx();
       return roomPublic(q.roomById.get(roomId));
     },
     roomPatch(roomId, { title, replyCap, idleMinutes, billingMode, sessionScope, contextWindow }) {
@@ -1555,6 +1566,23 @@ export function createZhiyuStore({ file, backend = null, schema = null, env = pr
         meetingId,
       );
       return meetingPublic(q.meetingById.get(meetingId));
+    },
+    /**
+     * End open meetings older than `cutoffTs` (epoch ms). Meetings are live
+     * capture sessions; a room that never idles (idle_minutes=0) otherwise
+     * keeps a months-old meeting "open" forever. Returns the closed
+     * `{ id, roomId }` rows so callers can emit `meeting_ended` events.
+     */
+    meetingEndStale(cutoffTs) {
+      const rows = db.prepare(`SELECT id, room_id FROM zy_meetings WHERE status = 'open' AND created_at < ?`).all(cutoffTs);
+      if (!rows.length) return [];
+      const at = now();
+      const tx = db.transaction(() => {
+        const end = db.prepare(`UPDATE zy_meetings SET status = 'ended', ended_at = ? WHERE id = ? AND status = 'open'`);
+        for (const row of rows) end.run(at, row.id);
+      });
+      tx();
+      return rows.map((row) => ({ id: row.id, roomId: row.room_id }));
     },
     /**
      * Record one written segment (add-ai-native-meeting 4.2).

@@ -96,6 +96,35 @@ test("1.3 ending stops new joins and keeps what was already there", () => {
   assert.equal(s.meetingParticipants(meeting.id).some((p) => p.memberRef === "b@x"), false);
 });
 
+test("1.3 ending a room also ends its open meetings; stale sweep closes abandoned opens", () => {
+  const s = createZhiyuStore({ file: tmpFile() });
+  const { room } = seed(s);
+  const openA = s.meetingCreate({ roomId: room.id, title: "待收口 A", ownerEmail: "a@x" });
+  const openB = s.meetingCreate({ roomId: room.id, title: "待收口 B", ownerEmail: "a@x" });
+  const alreadyEnded = s.meetingCreate({ roomId: room.id, title: "已结束", ownerEmail: "a@x" });
+  s.meetingEnd(alreadyEnded.id);
+  const endedBefore = s.meetingGet(alreadyEnded.id).endedAt;
+
+  s.roomSetStatus(room.id, "ended");
+  assert.equal(s.meetingGet(openA.id).status, "ended", "房间结束级联结束 open 会议 A");
+  assert.equal(s.meetingGet(openB.id).status, "ended", "房间结束级联结束 open 会议 B");
+  assert.ok(s.meetingGet(openA.id).endedAt > 0, "级联写入 ended_at");
+  assert.equal(s.meetingGet(alreadyEnded.id).endedAt, endedBefore, "已结束会议的时间不被重写");
+  assert.equal(s.roomsIdleExpired(Date.now()).some((r) => r.id === room.id), false);
+
+  // Stale sweep: cutoff in the past closes nothing; future cutoff closes an
+  // abandoned open meeting exactly once.
+  const s2 = createZhiyuStore({ file: tmpFile() });
+  const { room: room2 } = seed(s2);
+  const stale = s2.meetingCreate({ roomId: room2.id, title: "陈年会议", ownerEmail: "a@x" });
+  assert.deepEqual(s2.meetingEndStale(Date.now() - 60_000), [], "未超期的会议不动");
+  const closed = s2.meetingEndStale(Date.now() + 60_000);
+  assert.deepEqual(closed, [{ id: stale.id, roomId: room2.id }]);
+  assert.equal(s2.meetingGet(stale.id).status, "ended");
+  assert.ok(s2.meetingGet(stale.id).endedAt > 0);
+  assert.deepEqual(s2.meetingEndStale(Date.now() + 60_000), [], "已结束会议不再重复返回");
+});
+
 // ── routes over HTTP ────────────────────────────────────────────────────────
 async function boot() {
   const dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), "zym-http-"));
