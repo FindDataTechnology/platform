@@ -1,0 +1,14 @@
+# 故事场景证据声明：us-st-large-result-paging 两场景（真实调用大结果集分页实现）。
+# 判据直接调用真实实现（lib/legal-text-caliber.js 的 searchLegalText），
+# 不读静态文案、不伪造回执。
+scenarios:
+  - story: us-st-large-result-paging
+    scenario: acc-st-pg-1
+    kind: command-succeeds
+    target: node scripts/test-serious-text-stories.mjs --story us-st-large-result-paging --scenario acc-st-pg-1
+    expect: "pass"
+  - story: us-st-large-result-paging
+    scenario: acc-st-pg-2
+    kind: command-succeeds
+    target: node scripts/test-serious-text-stories.mjs --story us-st-large-result-paging --scenario acc-st-pg-2
+    expect: "pass"
