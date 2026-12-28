@@ -1,0 +1,46 @@
+# 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: marketing-vertical-directories
+    files:
+      - lib/market-vertical-directories.js
+      - server/routes/market-vertical-directories.js
+      - server.js
+      - scripts/probe-market-vertical-directories.mjs
+      - scripts/test-marketing-stories.mjs
+      - test/market-vertical-directories.test.mjs
+      - product-blueprints/marketing.yaml
+      - openspec/changes/marketing-vertical-directories/.openspec.yaml
+      - openspec/changes/marketing-vertical-directories/acceptance.yaml
+      - openspec/changes/marketing-vertical-directories/proposal.md
+      - openspec/changes/marketing-vertical-directories/tasks.yaml
+      - openspec/changes/marketing-vertical-directories/specs/marketing-vertical-directories/spec.md
+      - openspec/changes/marketing-vertical-directories/receipts/2026-12-29-market-vertical-directories.json
+    acceptance:
+      - id: unit-and-loopback
+        kind: command-succeeds
+        command: node --test test/market-vertical-directories.test.mjs
+      - id: story-scenarios
+        kind: command-succeeds
+        command: node scripts/test-marketing-stories.mjs --story us-mkt-vertical-directories --scenario acc-mkt-vertical-1 && node scripts/test-marketing-stories.mjs --story us-mkt-vertical-directories --scenario acc-mkt-vertical-2
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs marketing-vertical-directories
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: marketing-vertical-directories
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs marketing-vertical-directories
+      - id: probes-green
+        kind: command-succeeds
+        command: node scripts/test-marketing-stories.mjs --story us-mkt-vertical-directories --scenario acc-mkt-vertical-1 && node scripts/test-marketing-stories.mjs --story us-mkt-vertical-directories --scenario acc-mkt-vertical-2
+    cls: codeable

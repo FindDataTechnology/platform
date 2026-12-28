@@ -36,6 +36,13 @@ import {
   classifySourceFailure,
   extractSignalRows,
 } from "../lib/marketing-signals.js";
+import {
+  VERTICALS,
+  analyzeVerticalReceipt,
+  crossCheckDirectoryWithListEntities,
+  normalizeVerticalDirectory,
+  requestVerticalSeries,
+} from "../lib/market-vertical-directories.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
@@ -84,6 +91,21 @@ const COVERAGE_RECEIPT_PATH = (() => {
   return active;
 })();
 const COVERAGE_RECEIPT = () => { try { return load(COVERAGE_RECEIPT_PATH); } catch { fail(`缺带日期回执 ${COVERAGE_RECEIPT_PATH}`); } };
+const VERTICAL_RECEIPT_PATH = (() => {
+  const rel = "receipts/2026-12-29-market-vertical-directories.json";
+  const active = `openspec/changes/marketing-vertical-directories/${rel}`;
+  if (existsSync(path.join(ROOT, active))) return active;
+  try {
+    const dir = readdirSync(path.join(ROOT, "openspec", "changes", "archive"))
+      .find((n) => n.endsWith("-marketing-vertical-directories"));
+    if (dir) {
+      const archived = `openspec/changes/archive/${dir}/${rel}`;
+      if (existsSync(path.join(ROOT, archived))) return archived;
+    }
+  } catch { /* archive dir not present yet */ }
+  return active;
+})();
+const VERTICAL_RECEIPT = () => { try { return load(VERTICAL_RECEIPT_PATH); } catch { fail(`缺带日期回执 ${VERTICAL_RECEIPT_PATH}`); } };
 const OVERSEAS_RECEIPT_PATH = (() => {
   const rel = "receipts/2026-12-29-marketing-signals.json";
   const active = `openspec/changes/marketing-overseas-signals/${rel}`;
@@ -783,6 +805,251 @@ const CHECKS = {
     if (synthetic.entity_directory[0].rows_count !== 2) fail("合成夹具：对外行数不是实际 2 行");
     if (!/实际返回 2 行（total_count=10，与 total_count 对不上，以实际返回为准）/.test(synthetic.answer)) fail("合成夹具：文字未按实际行数并标差异");
     return `带日期回执 ${receipt.captured_at} · 按概念分项覆盖 ${by.length} 条（data_stats({concept_id}) 实测 {concepts,stores} → rows/latest_date/last_fetch；concept 12 rows=${c12.rows} latest=${c12.latest_date}；无行概念 ${noRow.length} 个留空不估算，合计 ${sumRows} 行）· data_stats({}) total_concepts=${summary.total_concepts} 与 list_concepts 实际返回一致、per_entity_type 与已核验逐条实测差异已标 · 实体名录 ${dir.map((s) => `${s.entity_type}:${s.rows_count}/${s.total_count}`).join(" ")} 与 list_entities 实际行数一致 · 合成夹具 total_count=10/实际 2 行时标出差异并以 2 为准`;
+  },
+  "us-mkt-vertical-directories.acc-mkt-vertical-1": async () => {
+    // 判词：三个垂类名录工具在册（restaurant_universe / flower_universe / hotel_universe），
+    // market-catalog.json 写「四个垂类」是漂移（按三个算，记文件头）；带日期回执存在；
+    // 名录返回带 code + 中英文名称的上市公司行（entity_type=stock，与 list_entities 同口径），
+    // 同一 code 可继续取垂类序列；实测公共面名录为空如实记录、不编造公司行。
+    const annotations = load("market-annotations.json");
+    const tools = annotations?.entries?.["market-public"]?.annotation?.tools ?? {};
+    const expectedPairs = [
+      ["restaurant", "restaurant_universe", "restaurant_series"],
+      ["flower", "flower_universe", "flower_price_series"],
+      ["hotel", "hotel_universe", "hotel_series"],
+    ];
+    for (const [, universeTool, seriesTool] of expectedPairs) {
+      const ann = tools[universeTool];
+      if (!ann) fail(`market-annotations 缺 ${universeTool}`);
+      if (!/上市公司名录/.test(JSON.stringify(ann))) fail(`${universeTool} 注解未写明「上市公司名录」`);
+      if (!tools[seriesTool]) fail(`market-annotations 缺配套序列工具 ${seriesTool}`);
+    }
+    const catalogText = read("market-catalog.json");
+    if (!/四个垂类/.test(catalogText)) fail("market-catalog.json 未保留「四个垂类」原句（漂移应被记录而非悄悄改掉）");
+
+    const receipt = VERTICAL_RECEIPT();
+    if (receipt.schema !== "market.vertical-directories-receipt/v1") fail(`回执 schema=${receipt.schema}`);
+    const localDate = new Date(Date.parse(receipt.captured_at) + 8 * 3600 * 1000).toISOString().slice(0, 10);
+    if (localDate !== "2026-12-29") fail(`回执 captured_at 不是 2026-12-29 当天（本地）：${receipt.captured_at}`);
+    for (const [, universeTool, seriesTool] of expectedPairs) {
+      for (const tool of [universeTool, seriesTool]) {
+        if (!receipt.tool_names?.includes(tool)) fail(`回执缺工具 ${tool}`);
+        if (!receipt.tools?.[tool]?.input_schema) fail(`回执缺 ${tool} 的 inputSchema`);
+      }
+    }
+    const analysis = analyzeVerticalReceipt(receipt);
+    if (!analysis.tools.registered) fail("三个垂类 universe + series 未全部登记");
+    if (VERTICALS.length !== 3) fail(`垂类数=${VERTICALS.length}（应 3，不补造第四垂类）`);
+    if (JSON.stringify(Object.keys(analysis.verticals)) !== JSON.stringify(["restaurant", "flower", "hotel"])) {
+      fail(`垂类键=${JSON.stringify(Object.keys(analysis.verticals))}`);
+    }
+    const drift = analysis.discrepancies.find((d) => d.id === "catalog_vertical_count_drift");
+    if (!drift) fail("未标出 market-catalog「四个垂类」漂移");
+    if (drift.severity !== "annotation-drift") fail(`漂移 severity=${drift.severity}`);
+    if (!/三个/.test(drift.resolution) && !/三个/.test(drift.actual)) fail("漂移结论未写明按三个垂类计");
+    // 实测公共面名录为空：回执必须如实记录，不得出现编造公司行
+    for (const v of VERTICALS) {
+      const vt = analysis.verticals[v];
+      if (vt.status !== "empty" || vt.count !== 0) fail(`${v} 实测名录应如实 empty/0，实得 ${vt.status}/${vt.count}`);
+      if ((vt.companies ?? []).length !== 0) fail(`${v} 空名录却出现公司行（编造）`);
+    }
+    const emptyGap = analysis.discrepancies.find((d) => d.id === "public_face_vertical_universe_empty");
+    if (!emptyGap) fail("未标出公共面垂类名录为空（gap）");
+    if (!/以实际返回为准/.test(emptyGap.resolution)) fail("空名录差异未声明以实际返回为准");
+
+    // 目标行为（schema 归一化 + 实体口径）：三垂类返回 code + name_zh + name_en + entity_type=stock
+    const rawByVertical = {
+      restaurant: {
+        count: 1,
+        entities: [
+          { entity_id: 101, entity_type: "stock", code: "06862.HK", ticker: "06862.HK", name_zh: "海底捞", name_en: "Haidilao International Holding Ltd.", region: "HK", segment: "full-service" },
+        ],
+        as_of: "2026-12-29",
+      },
+      flower: {
+        counts: { companies: 1, commodities: 1, countries: 0 },
+        companies: [
+          { entity_id: 201, entity_type: "stock", code: "FLWS", ticker: "FLWS", name_zh: "1-800-FLOWERS", name_en: "1-800-FLOWERS.COM, Inc.", region: "US", tier: "adjacency" },
+        ],
+        commodities: [{ entity_type: "commodity", code: "dounan-red-rose-single", name_zh: "红玫瑰（单头）" }],
+        countries: [],
+        unavailable: [],
+        as_of: "2026-12-29",
+      },
+      hotel: {
+        count: 1,
+        companies: [
+          { entity_type: "stock", code: "MAR", name_zh: "万豪国际", name_en: "Marriott International, Inc.", region: "US", segment: "luxury-upscale" },
+        ],
+        as_of: "2026-12-29",
+      },
+    };
+    const listEntitiesRows = [
+      { id: 101, entity_type: "stock", code: "06862.HK", name_zh: "海底捞", name_en: "Haidilao International Holding Ltd.", anchors: [] },
+      { id: 201, entity_type: "stock", code: "FLWS", name_zh: "1-800-FLOWERS", name_en: "1-800-FLOWERS.COM, Inc.", anchors: [] },
+      { id: 401, entity_type: "stock", code: "MAR", name_zh: "万豪国际", name_en: "Marriott International, Inc.", anchors: [] },
+    ];
+    const expectedCodes = { restaurant: "06862.HK", flower: "FLWS", hotel: "MAR" };
+    for (const v of VERTICALS) {
+      const dir = normalizeVerticalDirectory(v, rawByVertical[v]);
+      if (dir.status !== "ok" || dir.count !== 1) fail(`${v} 归一化名录 status=${dir.status} count=${dir.count}`);
+      const c = dir.companies[0];
+      if (c.code !== expectedCodes[v] || !c.name_zh || !c.name_en) fail(`${v} 公司行缺 code/中英文名：${JSON.stringify(c)}`);
+      if (c.entity_type !== "stock") fail(`${v} 实体类型=${c.entity_type}（应与 list_entities 同为 stock）`);
+      for (const k of ["id", "entity_type", "code", "name_zh", "name_en", "anchors"]) {
+        if (!(k in c)) fail(`${v} 公司行缺 list_entities 同形字段 ${k}`);
+      }
+      if (v === "flower" && dir.companies.some((x) => x.code === "dounan-red-rose-single")) fail("花卉商品混入上市公司行");
+      const cross = crossCheckDirectoryWithListEntities(dir, listEntitiesRows);
+      if (!cross.ok || cross.matched_codes[0] !== expectedCodes[v]) fail(`${v} 与 list_entities 口径核对失败：${JSON.stringify(cross)}`);
+    }
+
+    // 同一 code 可继续取该垂类序列（目标行为，用实测 schema 的 stub client 验证）
+    const calls = [];
+    const stub = {
+      async callTool(name, args = {}) {
+        calls.push({ name, args });
+        if (name === "restaurant_universe") return rawByVertical.restaurant;
+        if (name === "restaurant_series") {
+          return {
+            code: args.code,
+            count: 2,
+            points: [
+              { date: "2026-10-01", value: 100, unit: "亿元", source_used: "nbs" },
+              { date: "2026-11-01", value: 101, unit: "亿元", source_used: "nbs" },
+            ],
+            unavailable: [],
+            as_of: "2026-11-01",
+          };
+        }
+        throw new Error(`unexpected tool ${name}`);
+      },
+    };
+    const dir = normalizeVerticalDirectory("restaurant", rawByVertical.restaurant);
+    const code = dir.companies[0].code;
+    const series = await requestVerticalSeries({
+      client: stub,
+      vertical: "restaurant",
+      entity: code,
+      series: "retail.cn.catering.monthly",
+    });
+    if (series.status !== "ok" || series.points?.length !== 2 || series.company?.code !== code) {
+      fail(`名录 code ${code} 未能继续取数：status=${series.status} points=${series.points?.length}`);
+    }
+    return `带日期回执 ${receipt.captured_at} · 三垂类 6 工具在册（工具面=${VERTICALS.join("/")}）· catalog「四个垂类」漂移已记按 3 计 · 实测公共面名录为空已如实标 gap（不编造）· 归一化公司行均带 code/中英文名/entity_type=stock 且与 list_entities 同口径 · code ${code} 可继续取 2 点序列`;
+  },
+  "us-mkt-vertical-directories.acc-mkt-vertical-2": async () => {
+    // 判词：三垂类各有配套序列工具（restaurant_series / hotel_series / flower_price_series），带日期回执在；
+    // 名录内公司返回其垂类序列；名录外实体被明确拒绝并提示改用通用 read / read_series，
+    // 不返回空序列冒充「该实体无数据」；实测序列实为概念/品名级（非公司票号）漂移如实记录。
+    const receipt = VERTICAL_RECEIPT();
+    const localDate = new Date(Date.parse(receipt.captured_at) + 8 * 3600 * 1000).toISOString().slice(0, 10);
+    if (localDate !== "2026-12-29") fail(`回执 captured_at 不是 2026-12-29 当天（本地）：${receipt.captured_at}`);
+    const analysis = analyzeVerticalReceipt(receipt);
+    for (const tool of ["restaurant_series", "hotel_series", "flower_price_series"]) {
+      if (!receipt.tool_names?.includes(tool)) fail(`回执缺序列工具 ${tool}`);
+      if (!receipt.tools?.[tool]?.input_schema) fail(`回执缺 ${tool} 的 inputSchema`);
+    }
+    const probes = receipt.series_probes ?? [];
+    for (const tool of ["restaurant_series", "hotel_series", "flower_price_series"]) {
+      if (!probes.some((p) => p.tool === tool)) fail(`回执缺 ${tool} 序列探针`);
+    }
+    if (!analysis.discrepancies.some((d) => d.id === "vertical_series_not_company_scoped")) {
+      fail("未标出垂类序列实测是概念/品名级（非公司票号）的漂移");
+    }
+    if (!analysis.discrepancies.some((d) => d.id === "vertical_series_live_unavailable")) {
+      fail("未如实记录实测垂类序列不可用");
+    }
+    const schema = analysis.tools.schema_keys;
+    if (!schema.restaurant_series?.includes("code") || !schema.hotel_series?.includes("code")) {
+      fail("实测 schema 缺概念码 code 参数");
+    }
+    if (!schema.flower_price_series?.includes("item")) fail("flower_price_series 实测 schema 缺 item 参数");
+
+    const restaurantUniverse = {
+      count: 1,
+      entities: [
+        { entity_id: 101, entity_type: "stock", code: "06862.HK", ticker: "06862.HK", name_zh: "海底捞", name_en: "Haidilao International Holding Ltd.", region: "HK" },
+      ],
+      as_of: "2026-12-29",
+    };
+    const restaurantSeriesPayload = {
+      code: "retail.cn.catering.monthly",
+      count: 2,
+      points: [
+        { date: "2026-10-01", value: 100, unit: "亿元", source_used: "nbs" },
+        { date: "2026-11-01", value: 101, unit: "亿元", source_used: "nbs" },
+      ],
+      unavailable: [],
+      as_of: "2026-11-01",
+    };
+    const makeClient = () => {
+      const calls = [];
+      return {
+        calls,
+        async callTool(name, args = {}) {
+          calls.push({ name, args });
+          if (name === "restaurant_universe") return restaurantUniverse;
+          if (name === "restaurant_series") return restaurantSeriesPayload;
+          if (name === "hotel_universe") return { count: 0, companies: [], unavailable: [{ status: "unavailable", reason: "宇宙为空" }], as_of: "2026-12-29" };
+          throw new Error(`unexpected tool ${name}`);
+        },
+      };
+    };
+
+    // 名录内公司 → 返回其垂类序列
+    const insideClient = makeClient();
+    const inside = await requestVerticalSeries({
+      client: insideClient,
+      vertical: "restaurant",
+      entity: "06862.HK",
+      series: "retail.cn.catering.monthly",
+    });
+    if (inside.status !== "ok" || inside.in_directory !== true) fail(`名录内公司应返回序列，实得 status=${inside.status}`);
+    if (inside.company?.code !== "06862.HK" || !inside.company?.name_zh || !inside.company?.name_en) {
+      fail("名录内公司行缺 code/中英文名");
+    }
+    if (inside.points?.length !== 2) fail(`序列点数=${inside.points?.length}（应 2）`);
+    const seriesCall = insideClient.calls.find((c) => c.name === "restaurant_series");
+    if (!seriesCall || seriesCall.args?.code !== "retail.cn.catering.monthly") fail("配套序列工具调用参数不对");
+    if (!/餐饮垂类序列/.test(String(inside.answer ?? ""))) fail("成功回答未说明垂类序列与公司");
+
+    // 名录外实体 → 明确拒绝 + 提示通用 read / read_series，不返回空序列
+    const outsideClient = makeClient();
+    const outside = await requestVerticalSeries({
+      client: outsideClient,
+      vertical: "restaurant",
+      entity: "600519",
+      series: "retail.cn.catering.monthly",
+    });
+    if (outside.status !== "rejected" || outside.error !== "entity_not_in_vertical_directory") {
+      fail(`名录外实体应明确 rejected/entity_not_in_vertical_directory，实得 ${outside.status}/${outside.error}`);
+    }
+    if (outside.in_directory !== false || outside.series !== null) fail("拒绝结果不应带序列对象");
+    if ((outside.points ?? []).length !== 0) fail("拒绝结果不应返回点");
+    if (!Array.isArray(outside.use_instead) || !outside.use_instead.includes("read") || !outside.use_instead.includes("read_series")) {
+      fail(`use_instead=${JSON.stringify(outside.use_instead)}（应含 read / read_series）`);
+    }
+    if (!/read \/ read_series/.test(String(outside.hint ?? ""))) fail(`拒绝提示未写通用 read / read_series：${outside.hint}`);
+    if (!/不返回空序列冒充/.test(String(outside.hint ?? ""))) fail("拒绝提示未说明不冒充无数据");
+    if (!/已拒绝/.test(String(outside.answer ?? ""))) fail("拒绝回答未明说已拒绝");
+    if (outsideClient.calls.some((c) => c.name === "restaurant_series")) fail("名录外实体仍调用了垂类序列工具");
+    if (outside.status === inside.status) fail("名录内/名录外状态未区分");
+
+    // 实测空名录场景：明确是名录为空不可判定，既不假装有数据也不误拒
+    const emptyClient = makeClient();
+    const empty = await requestVerticalSeries({
+      client: emptyClient,
+      vertical: "hotel",
+      entity: "MAR",
+      series: "hotel.cn.star_rated.occupancy.all.quarterly",
+    });
+    if (empty.status !== "unavailable" || empty.error !== "vertical_directory_empty") {
+      fail(`空名录应 unavailable/vertical_directory_empty，实得 ${empty.status}/${empty.error}`);
+    }
+    if (empty.in_directory !== null) fail("空名录时 in_directory 应为 null（不可判定）");
+    if (emptyClient.calls.some((c) => c.name === "hotel_series")) fail("空名录仍调用酒店序列工具");
+    return `带日期回执 ${receipt.captured_at} · 三序列工具在册（restaurant_series/hotel_series/flower_price_series，实为概念/品名级漂移已记）· 名录内 06862.HK → ${inside.points.length} 点序列；名录外 600519 → rejected 且 use_instead=[read,read_series]（未调序列工具、无空序列）；空名录 → unavailable 不误判`;
   },
 };
 const check = CHECKS[`${story}.${scenario}`];
