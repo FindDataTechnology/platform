@@ -274,6 +274,7 @@ ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用
   - 无 RBAC 凭证 POST → 401 `RBAC_IDENTITY_REQUIRED`；
   - 撤销 `juchuang-viewer-get-api-v1-screenplay-projects` → 下一 GET 403；重新 POST 同 ID → 下一 GET 200 allow。
 - 当前 enforce 覆盖：`erp`、`agriculture`、`restaurant`、`hotel`、`shop-directory`、`knowledge`、`juchuang` 共 7/20。
+- 复跑（独立最小环境，2026-12-28）：`node scripts/rbac-juchuang-acceptance.mjs`（真起 fd-juchuang 8105（临时 SQLite + `FD_JUCHUANG_AUTH_DEV_TOKENS=token1=user_a`）+ Facet 3182 + 代理 3196，在 tide 库隔离 schema `juchuang_acceptance` 落团队授权 `juchuang-acceptance` + viewer 39 / operator 73 / admin 77 共 189 条核心策略并走 shadow → enforce，输出 `JUCHUANG_ENFORCE_ACCEPTANCE 13/13 passed`，含 shadow viewer/operator POST 落 `shadow-blocked-jc`/`shadow-allowed-jc`、enforce viewer GET 2 条影子项目、viewer POST 403 且仍 2 条、operator POST 201 且 3 条、无 RBAC 凭证 401 `RBAC_IDENTITY_REQUIRED`、撤销即拒恢复即放行、RBAC 放行但缺业务 Bearer 上游仍 401（两层鉴权正交））；契约测试 `node --test test/rbac-juchuang-enforce.test.mjs`。
 
 ### 6.7 独立仓 enforce 试点：政心 fd-zhengxin（2026-12-25）
 
