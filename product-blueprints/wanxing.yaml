@@ -13,7 +13,7 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 32
+version: 33
 updated: 2026-12-29
 
 vision: >-
@@ -216,6 +216,9 @@ user_stories:
     status: ready
     roles: [r-provider, r-operator]
     domains: [wanxing]
+    links:
+      changes:
+        - wanxing-metering-console-evidence
     acceptance:
       - id: acc-wx-3
         given: 控制台需登录（boundaries），dossier.outcomes 第三条承诺「按角色展示用量与结算」
@@ -1375,6 +1378,18 @@ user_stories:
         - wanxing-ai-native-cloud-infra
 
 history:
+  - version: 33
+    date: 2026-12-29
+    note: >-
+      补 us-wx-metering-console 的 story-evidence 载体 wanxing-metering-console-evidence 并登记
+      links.changes：两条验收场景由 scripts/wanxing-metering-console-probe.mjs 真跑兄弟仓
+      fd-wanxing（acc-wx-3：真实 facade 控制台 console/selfservice + SQLite 账本 + 真实 observer，
+      未登录/无效凭据 8 个读面全部 401，提供者只见自己部署的调用记录与结算汇总且读他人 403，
+      另一提供者只见自己，ops 见全量但 my/earnings 403，控制台 board 见 calls_total/unit_price_usd/
+      cost.usd 且控制台生成结算 created_by=提供者并对账一致；acc-wx-4：驻留服务经入口调用产生
+      含 started_at/caller/unit_price_usd/cost.usd 的计量行并与 usage/cost 对齐，只读目录浏览
+      不产生或新增计量）。纯证据载体补登，故事正文、status=ready 与验收场景不变
+      （verified 由 Tide 证据链判定，不手改）。
   - version: 32
     date: 2026-12-29
     note: >-
