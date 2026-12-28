@@ -112,7 +112,7 @@ test("zhengxin 验收脚本锁定 A1/A2 端口、检查项与业务鉴权正交"
 });
 
 test("A3：onboarding check 全绿且 enforce 覆盖 >= 8（含 zhengxin）", () => {
-  const fdRoot = process.env.FD_REPOS_ROOT || (fs.existsSync("/Users/chengsishi/finddata") ? "/Users/chengsishi/finddata" : path.resolve(ROOT, ".."));
+  const fdRoot = process.env.FD_REPOS_ROOT || path.resolve(ROOT, "..");
   const hasZhengxinRepo = fs.existsSync(path.join(fdRoot, "fd-zhengxin"));
   const r = spawnSync(process.execPath, ["scripts/rbac-onboarding.mjs", "check", "--json", "--repos-root", fdRoot], {
     cwd: ROOT,

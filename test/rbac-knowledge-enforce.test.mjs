@@ -135,7 +135,7 @@ test("全量清单 onboarding check：≥20 服务、enforce 覆盖 ≥6（含 k
   assert.ok(enforced.includes("knowledge"), "enforce 覆盖必须包含 knowledge");
 
   // 有真实 fd-knowledge 源码仓时（本地/全工作树）要求 51/51 扫描 0 warning；公开快照无源码仓时仍要求清单 0 error。
-  const reposRoot = [process.env.RBAC_REPOS_ROOT, process.env.FD_REPOS_ROOT, "/Users/chengsishi/finddata", path.resolve(ROOT, "..")]
+  const reposRoot = [process.env.RBAC_REPOS_ROOT, process.env.FD_REPOS_ROOT, path.resolve(ROOT, "..")]
     .filter(Boolean)
     .find((d) => fs.existsSync(path.join(d, "fd-knowledge/src/cli.js")));
   const args = ["scripts/rbac-onboarding.mjs", "check", "--service", "knowledge", "--json"];

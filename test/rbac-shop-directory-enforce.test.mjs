@@ -129,7 +129,7 @@ test("shop-directory 验收脚本锁定 A1/A2 端口、检查项与业务写令�
 });
 
 test("A3：onboarding check 全绿且 enforce 覆盖 >= 5（含 shop-directory）", () => {
-  const fdRoot = process.env.FD_REPOS_ROOT || (fs.existsSync("/Users/chengsishi/finddata") ? "/Users/chengsishi/finddata" : path.resolve(ROOT, ".."));
+  const fdRoot = process.env.FD_REPOS_ROOT || path.resolve(ROOT, "..");
   const hasShopDirectoryRepo = fs.existsSync(path.join(fdRoot, "fd-shop-directory"));
   const r = spawnSync(process.execPath, ["scripts/rbac-onboarding.mjs", "check", "--json", "--repos-root", fdRoot], {
     cwd: ROOT,
