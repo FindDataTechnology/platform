@@ -51,7 +51,7 @@
 #   node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml
 #     → product-blueprints/securities-trading.yaml: OK — 4 story(ies), version 1
 schema: product-blueprint/v1
-version: 9
+version: 10
 updated: 2026-12-29
 
 vision: >-
@@ -312,6 +312,8 @@ user_stories:
     status: draft
     roles: [r-trader, r-quant-dev]
     domains: [securities-trading]
+    links:
+      changes: [securities-order-history-evidence]
     acceptance:
       - id: acc-sec-oh-1
         given: 一笔限价单经历 提交→挂单→撤单（us-sec-limit-order 的上游）
@@ -324,6 +326,18 @@ user_stories:
 
 
 history:
+  - version: 10
+    date: 2026-12-29
+    note: >-
+      us-sec-order-history 挂 securities-order-history-evidence：2 条场景判据（acc-sec-oh-1 限价单
+      oh-story-1 买 9.5×100 fee 5 冻结 955 提交→挂单 PENDING 待成交（挂单期间回查 terminal=false）
+      →撤单 CANCELLED 已撤释放 955，回查生命周期 [PLACE 提交 @2026-12-28T01:01:00Z → CANCEL 撤单
+      @2026-12-28T02:00:00Z] 状态序列 PENDING→CANCELLED 时间戳严格递增、终态已撤销；范围回查同形，
+      未知订单 404 ORDER_NOT_FOUND；acc-sec-oh-2 跨三日 7 笔订单 page_size=2 分 4 页取回 [oh-d3-b,
+      oh-span | oh-d3-a, oh-d2-b | oh-d2-a, oh-d1-b | oh-d1-a]，每页 total=7/total_pages=4/has_more
+      正确、跨页订单 id 无重复且并集=7 笔，day3 单日回查 total=3 命中跨日订单 oh-span
+      （matched_events=1，完整 PLACE→CANCEL 两步生命周期））；status 保持 draft（仓内账本读侧 + REST 面
+      证据，不手改 verified）。
   - version: 9
     date: 2026-12-29
     note: >-
