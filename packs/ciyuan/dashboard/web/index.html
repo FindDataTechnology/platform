@@ -91,7 +91,7 @@
     <h1>萬星词元 · 管理看板</h1>
     <p class="sub">词元是独立服务：FACET 只按契约只读纳管健康、账号池、分组与用量摘要，不复制计费真源，不在本页修改任何配置。写操作请前往词元工作台。</p>
     <div class="badges">
-      <span class="badge soft">v0.5 双通道状态 + Pack 0.5.0</span>
+      <span class="badge soft">v0.6 本地部署自检 + Pack 0.6.0</span>
       <span id="statusBadge" class="badge soft">加载中…</span>
       <span id="checkedBadge" class="badge soft">等待快照</span>
       <a id="workbenchLink" class="badge" href="#" target="_blank" rel="noopener" style="display:none">打开词元工作台</a>
@@ -124,9 +124,13 @@
       <li><strong>边界：</strong>词元保持独立进程与数据；FACET 只从 <span class="mono">/api/infra/ciyuan/summary</span> 读同一份只读快照。</li>
       <li><strong>写操作：</strong>账号、余额、API Key、分组、语音凭证都在词元工作台完成；本看板不提供写入口。</li>
       <li><strong>缺口诚实：</strong>读不到的数据显示「—」，不补 0、不编造；具体原因列在「来源与缺口」。</li>
-      <li><strong>MCP 只读桥接：</strong>本 pack 声明 <span class="mono">ciyuan-admin</span>（4 个只读工具：dashboard / ops / groups / accounts），支持 operator stdio 与 <span class="mono">fd-mcp-gateway</span> 双通道；下方卡片分别显示声明绑定与两条通道的只读检测状态（mcp.json / 网关目录），未挂载时不会假装可用。</li>
+      <li><strong>MCP 只读桥接：</strong>本 pack 声明 <span class="mono">ciyuan-admin</span>（5 个只读工具：dashboard / ops / groups / accounts / runtime status），支持 operator stdio 与 <span class="mono">fd-mcp-gateway</span> 双通道；下方卡片分别显示声明绑定与两条通道的只读检测状态（mcp.json / 网关目录），未挂载时不会假装可用。</li>
+      <li><strong>本地部署自检：</strong>下方向导读取 <span class="mono">details.localRecipe</span> 的只读元信息（状态目录、.env 权限、二进制、launchd 运行态）；不读取 .env 内容，部署/重启仍由 <span class="mono">sub2api/deploy/facet-local.sh</span> 执行。</li>
     </ul>
   </div>
+
+  <h2>本地部署 recipe</h2>
+  <div class="card" id="localRecipeCard"><div class="empty">加载中…</div></div>
 
   <h2>MCP 桥接</h2>
   <div class="card" id="mcpCard"><div class="empty">加载中…</div></div>
@@ -224,7 +228,7 @@
       if (!ch.anyLive) {
         html += '<p><span class="pill warn">未生效</span> 两条通道都未挂载/注册：当前会话不会出现 ciyuan_* 工具，请按下方路径修复，不要假装可用。</p>';
       }
-      html += "<p>两条通道共用同一只读桥接（4 个工具），写操作仍回词元工作台；operator 状态来自 <span class=\"mono\">mcp.json</span>，gateway 状态来自 <span class=\"mono\">/api/servers</span> 只读探测。</p>";
+      html += "<p>两条通道共用同一只读桥接（5 个工具），写操作仍回词元工作台；operator 状态来自 <span class=\"mono\">mcp.json</span>，gateway 状态来自 <span class=\"mono\">/api/servers</span> 只读探测。</p>";
     } else {
       html += "<p><span class=\"pill soft\">通道未采集</span> 快照未携带 mcpChannels；不能据此声称通道已可用。</p>";
     }
@@ -232,6 +236,46 @@
       html += "<p>修复路径：把 <span class=\"mono\">deploy/facet-local.sh mcp-json</span> 输出加入 operator mcp.json（stdio），或在 FACET 仓执行 <span class=\"mono\">node scripts/ciyuan-gateway-register.mjs</span>（网关）；用 <span class=\"mono\">--status</span> 只读核对注册态。</p>";
     }
     box.innerHTML = html;
+  }
+  function renderLocalRecipe(layer) {
+    const r = layer.details && layer.details.localRecipe;
+    const box = $("localRecipeCard");
+    if (!r) { box.innerHTML = emptyText("快照未携带 localRecipe（FACET 版本较旧或尚未采集）。"); return; }
+    if (!r.detected) {
+      box.innerHTML = emptyText("未检测到本机 facet-local recipe（" + (r.stateDir || "~/.facet/ciyuan-local") + "）；远程或容器部署无需本地 recipe。");
+      return;
+    }
+    const stateMap = { present: ["ok", "present"], warning: ["warn", "warning"], partial: ["warn", "partial"] };
+    const stMap = { ok: ["ok", "就绪"], warn: ["warn", "需处理"], soft: ["soft", "未安装"] };
+    function pill(tone, label) { return '<span class="pill ' + tone + '">' + esc(label) + "</span>"; }
+    const st = stateMap[r.state] || ["soft", r.state || "未知"];
+    const env = r.envFile || {};
+    const bin = r.binary || {};
+    const svc = r.service || {};
+    const envTone = env.exists ? (env.safe ? "ok" : "warn") : "soft";
+    const envLabel = env.exists ? (".env " + env.mode + (env.safe ? " 安全" : " · 需 600")) : ".env 缺失";
+    const binTone = bin.exists ? "ok" : "warn";
+    const binLabel = bin.exists ? "二进制就绪" : "二进制缺失";
+    const svcTone = svc.loaded ? "ok" : svc.plistExists ? "warn" : "soft";
+    const svcLabel = svc.loaded ? ("launchd " + (svc.runtimeState || "loaded")) : svc.plistExists ? "plist 未加载" : "未安装 launchd";
+    const binDetail = bin.exists
+      ? ((bin.size != null ? (bin.size / 1048576).toFixed(1) + " MB" : "—") + " · " + fmtWhen(bin.mtime))
+      : (bin.path || "bin/sub2api");
+    const svcDetail = [svc.label || "cloud.finddata.ciyuan-local", svc.pid ? ("pid " + svc.pid) : null, svc.plistPath].filter(Boolean).join(" · ");
+    const db = r.database || {};
+    const redis = r.redis || {};
+    box.innerHTML =
+      "<p>" + pill(st[0], st[1]) + " <strong>facet-local recipe</strong> <span class=\"mono\">" + esc(r.stateDir || "—") + "</span>" +
+      (r.stateDirMode ? " <span class=\"mono\">dir " + esc(r.stateDirMode) + "</span>" : "") + "</p>" +
+      '<div class="channels">' +
+        '<div class="channel"><div class="ch-head">' + pill(stMap[st[0]][0], "状态") + '<strong>部署状态</strong></div><div class="ch-detail">' + esc(r.state) + " · 检查于 " + esc(fmtWhen(r.checkedAt)) + "</div></div>" +
+        '<div class="channel"><div class="ch-head">' + pill(envTone, envLabel) + '<strong>.env 权限</strong></div><div class="ch-detail">' + esc(env.path || "—") + "</div></div>" +
+        '<div class="channel"><div class="ch-head">' + pill(binTone, binLabel) + '<strong>二进制</strong></div><div class="ch-detail">' + esc(binDetail) + "</div></div>" +
+        '<div class="channel"><div class="ch-head">' + pill(svcTone, svcLabel) + '<strong>launchd</strong></div><div class="ch-detail">' + esc(svcDetail || "—") + "</div></div>" +
+      "</div>" +
+      "<p>本地地址 <span class=\"mono\">" + esc(r.baseUrl || "—") + "</span> · Redis <span class=\"mono\">" + esc((redis.host || "127.0.0.1") + ":" + (redis.port == null ? "—" : redis.port)) +
+      "</span> · PG <span class=\"mono\">" + esc((db.host || "127.0.0.1") + ":" + (db.port == null ? "—" : db.port) + "/" + (db.name || "—")) + " (" + esc(db.user || "—") + ")</span>" +
+      "；仅读元信息，不读取 .env 内容，部署/重启走 <span class=\"mono\">deploy/facet-local.sh</span>。</p>";
   }
   function renderSourcesGaps(layer) {
     const sources = Array.isArray(layer.sources) ? layer.sources : [];
@@ -257,6 +301,7 @@
     if (wb) { wbEl.href = wb.href; wbEl.textContent = wb.label || "打开词元工作台"; wbEl.style.display = ""; } else { wbEl.style.display = "none"; }
     $("errorBox").style.display = "none";
     renderMcp(layer);
+    renderLocalRecipe(layer);
     renderKpis(layer);
     renderAccounts(layer);
     renderGroups(layer);
@@ -279,7 +324,7 @@
       $("statusBadge").className = "badge bad";
       $("statusBadge").textContent = "状态：读不到";
       $("footerState").textContent = "加载失败";
-      ["mcpCard", "kpis", "accountsCard", "groupsGrid"].forEach((id) => { $(id).innerHTML = emptyText("暂无快照数据。"); });
+      ["mcpCard", "localRecipeCard", "kpis", "accountsCard", "groupsGrid"].forEach((id) => { $(id).innerHTML = emptyText("暂无快照数据。"); });
       $("sourcesCard").innerHTML = emptyText("暂无来源信息。");
       $("gapsCard").innerHTML = emptyText("暂无缺口信息。");
     }

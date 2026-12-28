@@ -4,8 +4,8 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { TOOLS, createCiyuanMcpServer } from "./ciyuan-mcp.js";
 
-async function connect(fakeAdmin) {
-  const server = createCiyuanMcpServer({ admin: fakeAdmin });
+async function connect(fakeAdmin, opts = {}) {
+  const server = createCiyuanMcpServer({ admin: fakeAdmin, ...opts });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "ciyuan-mcp-test", version: "1.0.0" });
   await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
@@ -38,14 +38,20 @@ function fakeAdmin(overrides = {}) {
   };
 }
 
-test("ciyuan MCP exposes four read-only tools", async () => {
+test("ciyuan MCP exposes five read-only tools", async () => {
   const admin = fakeAdmin();
   const { client, close } = await connect(admin);
   try {
     const { tools } = await client.listTools();
     assert.deepEqual(
       tools.map((t) => t.name).sort(),
-      ["ciyuan_get_dashboard", "ciyuan_get_ops_overview", "ciyuan_list_accounts", "ciyuan_list_groups"],
+      [
+        "ciyuan_get_dashboard",
+        "ciyuan_get_ops_overview",
+        "ciyuan_get_runtime_status",
+        "ciyuan_list_accounts",
+        "ciyuan_list_groups",
+      ],
     );
     for (const tool of tools) {
       assert.equal(tool.annotations?.readOnlyHint, true);
@@ -58,7 +64,15 @@ test("ciyuan MCP exposes four read-only tools", async () => {
 
 test("ciyuan MCP calls read projections and clamps account pagination", async () => {
   const admin = fakeAdmin();
-  const { client, close } = await connect(admin);
+  const { client, close } = await connect(admin, {
+    runtimeStatusFn: async () => ({
+      checkedAt: "2026-12-29T06:00:00.000Z",
+      baseUrl: "http://127.0.0.1:32080",
+      health: { ok: true, status: 200, error: null },
+      localRecipe: { detected: true, state: "present", secretsRead: false, readonly: true },
+      readonly: true,
+    }),
+  });
   try {
     const dash = await client.callTool({ name: "ciyuan_get_dashboard", arguments: {} });
     assert.equal(dash.isError, undefined);
@@ -80,6 +94,35 @@ test("ciyuan MCP calls read projections and clamps account pagination", async ()
       pageSize: 100,
       lite: false,
     });
+
+    const runtime = await client.callTool({ name: "ciyuan_get_runtime_status", arguments: {} });
+    assert.equal(runtime.isError, undefined);
+    const runtimeData = JSON.parse(runtime.content[0].text);
+    assert.equal(runtimeData.readonly, true);
+    assert.equal(runtimeData.health.ok, true);
+    assert.equal(runtimeData.localRecipe.state, "present");
+  } finally {
+    await close();
+  }
+});
+
+test("ciyuan_get_runtime_status still works when admin credentials are degraded", async () => {
+  const degraded = fakeAdmin({ degraded: () => true });
+  const { client, close } = await connect(degraded, {
+    runtimeStatusFn: async () => ({
+      checkedAt: "2026-12-29T06:00:00.000Z",
+      baseUrl: "http://127.0.0.1:32080",
+      health: { ok: true, status: 200, error: null },
+      localRecipe: { detected: false, state: "absent", secretsRead: false, readonly: true },
+      readonly: true,
+    }),
+  });
+  try {
+    const res = await client.callTool({ name: "ciyuan_get_runtime_status", arguments: {} });
+    assert.equal(res.isError, undefined);
+    const data = JSON.parse(res.content[0].text);
+    assert.equal(data.health.ok, true);
+    assert.equal(data.localRecipe.secretsRead, false);
   } finally {
     await close();
   }

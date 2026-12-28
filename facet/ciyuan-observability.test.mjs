@@ -5,8 +5,10 @@ import os from "node:os";
 import path from "node:path";
 import {
   buildCiyuanLayer,
+  inspectLocalRecipe,
   inspectOperatorMcpConfig,
   readCiyuanMcpChannels,
+  readCiyuanRuntimeStatus,
   readCiyuanSnapshot,
 } from "./ciyuan-observability.js";
 import { buildInfraMarkdown, buildInfraOverview, registerInfraRoutes } from "./infra-routes.js";
@@ -385,4 +387,118 @@ test("ciyuan summary route carries no-credentials CORS for sandboxed pack dashbo
   assert.equal(getRes.headers["access-control-allow-origin"], "*");
   assert.equal(getRes.body.ok, true);
   assert.equal(getRes.body.layer.id, "ciyuan");
+});
+
+test("inspectLocalRecipe reports metadata without reading .env contents", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ciyuan-recipe-"));
+  try {
+    const home = path.join(root, "home");
+    const stateDir = path.join(home, ".facet", "ciyuan-local");
+    fs.mkdirSync(path.join(stateDir, "bin"), { recursive: true });
+    const envPath = path.join(stateDir, ".env");
+    fs.writeFileSync(envPath, "SUB2API_ADMIN_KEY=super-secret-value\n", { mode: 0o600 });
+    fs.chmodSync(envPath, 0o600);
+    fs.writeFileSync(path.join(stateDir, "bin", "sub2api"), "#!/bin/sh\n", { mode: 0o755 });
+    const plistDir = path.join(home, "Library", "LaunchAgents");
+    fs.mkdirSync(plistDir, { recursive: true });
+    fs.writeFileSync(path.join(plistDir, "cloud.finddata.ciyuan-local.plist"), "<plist/>");
+
+    const recipe = await inspectLocalRecipe({
+      env: { HOME: home },
+      launchctlFn: async () => ({ loaded: true, runtimeState: "running", pid: 4321 }),
+      now: NOW,
+    });
+    assert.equal(recipe.detected, true);
+    assert.equal(recipe.state, "present");
+    assert.equal(recipe.envFile.mode, "600");
+    assert.equal(recipe.envFile.safe, true);
+    assert.equal(recipe.binary.exists, true);
+    assert.equal(recipe.service.plistExists, true);
+    assert.equal(recipe.service.loaded, true);
+    assert.equal(recipe.service.pid, 4321);
+    assert.equal(recipe.secretsRead, false);
+    assert.ok(!JSON.stringify(recipe).includes("super-secret-value"));
+
+    const layer = await buildCiyuanLayer({
+      baseUrl: "http://127.0.0.1:32080",
+      snapshotFn: async () => snapshot(),
+      localRecipe: recipe,
+      now: NOW,
+    });
+    assert.equal(layer.details.localRecipe.state, "present");
+    assert.ok(layer.sources.some((s) => s.id === "local_recipe" && s.state === "ok"));
+    assert.match(layer.agent.scopes.find((s) => s.label === "本地部署")?.value ?? "", /launchd running/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("local recipe gaps surface permissive .env, missing binary and stopped launchd service", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ciyuan-recipe-warn-"));
+  try {
+    const home = path.join(root, "home");
+    const stateDir = path.join(home, ".facet", "ciyuan-local");
+    fs.mkdirSync(stateDir, { recursive: true });
+    const envPath = path.join(stateDir, ".env");
+    fs.writeFileSync(envPath, "SUB2API_ADMIN_KEY=secret\n");
+    fs.chmodSync(envPath, 0o644);
+    const plistDir = path.join(home, "Library", "LaunchAgents");
+    fs.mkdirSync(plistDir, { recursive: true });
+    fs.writeFileSync(path.join(plistDir, "cloud.finddata.ciyuan-local.plist"), "<plist/>");
+
+    const recipe = await inspectLocalRecipe({
+      env: { HOME: home },
+      launchctlFn: async () => ({ loaded: false, runtimeState: null, pid: null, error: null }),
+      now: NOW,
+    });
+    assert.equal(recipe.detected, true);
+    assert.equal(recipe.state, "warning");
+    assert.equal(recipe.envFile.safe, false);
+    assert.equal(recipe.envFile.mode, "644");
+
+    const layer = await buildCiyuanLayer({
+      baseUrl: "http://127.0.0.1:32080",
+      snapshotFn: async () => snapshot(),
+      localRecipeFn: async () => recipe,
+      now: NOW,
+    });
+    assert.equal(layer.details.localRecipe.state, "warning");
+    assert.ok(layer.sources.some((s) => s.id === "local_recipe" && s.state === "unavailable"));
+    assert.ok(layer.gaps.some((g) => g.code === "ciyuan_local_env_permissive"));
+    assert.ok(layer.gaps.some((g) => g.code === "ciyuan_local_binary_missing"));
+    assert.ok(layer.gaps.some((g) => g.code === "ciyuan_local_service_not_loaded"));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("absent local recipe is skipped without false gaps; runtime status works read-only", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ciyuan-recipe-empty-"));
+  try {
+    const recipe = await inspectLocalRecipe({ env: { HOME: root }, now: NOW });
+    assert.equal(recipe.detected, false);
+    assert.equal(recipe.state, "absent");
+
+    const layer = await buildCiyuanLayer({
+      baseUrl: "http://127.0.0.1:32080",
+      snapshotFn: async () => snapshot(),
+      localRecipeFn: async () => recipe,
+      now: NOW,
+    });
+    assert.ok(layer.sources.some((s) => s.id === "local_recipe" && s.state === "skipped"));
+    assert.ok(!layer.gaps.some((g) => g.code.startsWith("ciyuan_local_")));
+
+    const status = await readCiyuanRuntimeStatus({
+      env: { FACET_CIYUAN_URL: "http://ciyuan.test/" },
+      fetchImpl: async () => ({ ok: true, status: 200 }),
+      localRecipe: recipe,
+      now: NOW,
+    });
+    assert.equal(status.readonly, true);
+    assert.equal(status.baseUrl, "http://ciyuan.test");
+    assert.equal(status.health.ok, true);
+    assert.equal(status.localRecipe.detected, false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

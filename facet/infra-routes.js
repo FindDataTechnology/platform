@@ -30,7 +30,7 @@ import { mcpToolsForPrincipal, projectViews } from "../lib/rbac-projection.js";
 import { BUILTIN_DASHBOARDS } from "./dashboard-catalog.js";
 import { buildCapabilityRegistry, normalizeInstalledPacks } from "./capability-registry.js";
 import { buildCloudRemoteProvider, cloudProviderConfig, probeCloudHealth } from "./cloud-provider.js";
-import { buildCiyuanLayer } from "./ciyuan-observability.js";
+import { buildCiyuanLayer, inspectLocalRecipe } from "./ciyuan-observability.js";
 
 export { normalizeInstalledPacks };
 
@@ -1134,6 +1134,7 @@ export async function buildInfraOverview(deps = {}) {
     memoryBase = "",
     ciyuanBase = "",
     ciyuanSnapshotFn = null,
+    localRecipeFn = null,
     platformBase = "",
     tokenSecret = "",
     acpAgentId = "acp-chat",
@@ -1266,6 +1267,7 @@ export async function buildInfraOverview(deps = {}) {
       workbenchUrl: ciyuanWorkbenchUrl,
       workspaceUrl: workspace,
       snapshotFn: ciyuanSnapshotFn,
+      localRecipeFn,
       env,
       now,
     }).catch((err) => ({
@@ -1280,7 +1282,7 @@ export async function buildInfraOverview(deps = {}) {
       human: { links: [], notes: [] },
       sources: [{ id: "ciyuan_health", label: "词元 HTTP 面", state: "unavailable", detail: errorText(err) }],
       gaps: [{ code: "ciyuan_build_failed", message: errorText(err) }],
-      details: { baseUrl: cBase || null, workbenchUrl: ciyuanWorkbenchUrl || null, health: null, stats: null, ops: null, groups: [], accounts: { items: [], total: 0 }, mcpBinding: null, mcpChannels: null, checkedAt: null, readonly: true },
+      details: { baseUrl: cBase || null, workbenchUrl: ciyuanWorkbenchUrl || null, health: null, stats: null, ops: null, groups: [], accounts: { items: [], total: 0 }, mcpBinding: null, mcpChannels: null, localRecipe: null, checkedAt: null, readonly: true },
     })),
   ]);
 
@@ -1577,6 +1579,7 @@ export function registerInfraRoutes(app, deps = {}) {
         memoryBase,
         ciyuanBase,
         ciyuanSnapshotFn,
+        localRecipeFn: inspectLocalRecipe,
         platformBase,
         platformWorkspace,
         env,
@@ -1612,6 +1615,7 @@ export function registerInfraRoutes(app, deps = {}) {
         memoryBase,
         ciyuanBase,
         ciyuanSnapshotFn,
+        localRecipeFn: inspectLocalRecipe,
         platformBase,
         platformWorkspace,
         env,
@@ -1652,6 +1656,7 @@ export function registerInfraRoutes(app, deps = {}) {
         workbenchUrl: trimBase(env.FACET_CIYUAN_WORKBENCH_URL),
         workspaceUrl: workspace,
         snapshotFn: ciyuanSnapshotFn,
+        localRecipeFn: inspectLocalRecipe,
         env,
         now,
       });
