@@ -71,7 +71,7 @@
 # 首版落库 version 1；落库后对解析字段的实质修订仍按版本纪律抬 version + 追加 history
 #（contentFingerprint 见 lib/blueprint-rules.js:481）。
 schema: product-blueprint/v1
-version: 8
+version: 9
 updated: 2026-12-29
 
 vision: >-
@@ -203,6 +203,8 @@ user_stories:
     i_want: 在法/政/本体三域中分别配置 rubric、prompt、temperature，并能跑一次自愈流水线
     so_that: 评测标准按域隔离，改一域不误伤另一域
     status: draft
+    links:
+      changes: [bench-rubric-config-evidence]
     roles: [r-steward]
     domains: [bench]
     acceptance:
@@ -314,6 +316,17 @@ user_stories:
         then: 隔离条目单独成节并注明原因，不混入通过率分母
 
 history:
+  - version: 9
+    date: 2026-12-29
+    note: >-
+      us-bench-rubric-config 挂 bench-rubric-config-evidence：2 条场景判据
+      （某域经 prompt_create 创建 prompt 并绑定本域后跑 self_heal_pipeline_run，
+      入参取该域 rubric / temperature / contract_type 并返回 run_id / score /
+      n_passed / n_criteria，冲突覆盖发请求前拒绝；legal 与 ontology 配不同
+      rubric_name 时各域 pipeline_list 仅返回 rubric_name 等于本域配置的批次、
+      ontology 不混入 legal 批次，显式错 rubric 列 mismatched、同 rubric 标
+      isolation_ok=false）；蓝图登记 links.changes，故事 status 保持 draft
+      （verified 由 Tide gate/verdict 按场景证据判定）。
   - version: 8
     date: 2026-12-29
     note: >-
