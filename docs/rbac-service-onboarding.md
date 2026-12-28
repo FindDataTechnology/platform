@@ -359,6 +359,7 @@ ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用
 - shadow：viewer GET `/api/wanxing/v1/status` 200 allow；viewer POST `/api/wanxing/v1/console/collections` 转发上游 403 + verdict=deny；operator POST 上游 403 + verdict=allow。
 - enforce：viewer GET 200；viewer POST 403 `RBAC_DENIED`；operator POST 已越过 RBAC 到达上游控制台身份闸（403 `the ops token carries no identity`——本机未配 Logto，无法验证控制台写落库）；无 RBAC 凭证 401；撤销 `wanxing-viewer-get-api-wanxing-v1-status` 后 403、恢复后 200。
 - 边界：控制台写接口的真实写落库需 Logto 部署者身份；待补一条带真实 Logto 身份或 dev-identity 的写落库实证。
+- 复跑（独立最小环境，2026-12-28）：`node scripts/rbac-wanxing-acceptance.mjs`（真起 fd-wanxing facade 8143 + Facet 3177 + 代理 3212，自动落库 viewer 45 / operator 81 / admin 86 共 212 条核心策略并走 shadow → enforce，输出 `WANXING_ENFORCE_ACCEPTANCE 11/11 passed`，含 shadow viewer POST 转发上游 403 verdict=deny / enforce viewer POST 403 RBAC_DENIED / operator POST 越过 RBAC 到上游身份闸 403（the ops token carries no identity）/ 仅带 RBAC 凭证缺控制台令牌放行到上游仍 401（两层鉴权正交）/ 无凭证 401 / 撤销即拒恢复即放行；控制台写落库闭环输出 `BLOCKED(needs-environment)` 待 Logto 环境）；契约测试 `node --test test/rbac-wanxing-enforce.test.mjs`。
 
 ### 6.14 paper-trading（fd-paper-trading）账户接口（2026-12-25）
 
