@@ -1,0 +1,145 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-099-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补齐 team-builder 故事 us-tb-self-iteration-usage：按 ISO 周读取团队真实使用台账（回合成败、工具调用、采纳/驳回、RBAC 拒绝、成本）产出带轮次/指标/证据引用的优化建议单并进入拍板队列；批准前团队配置零变化，批准后仅由拍板回调落地，下一周期复验「改善 / 未见改善 / 证据不足」三态；使用数据不足或台账缺失时如实报「证据不足，不提案」。",
+    "changes": [
+      {
+        "area": "lib/team-usage-iteration.js",
+        "description": "新增纯函数层：aggregateUsageLedger 聚合台账（回合成败/工具调用/决策采纳驳回/RBAC 拒绝/成本及证据引用），buildUsageEvidence 生成含轮次/指标/evidenceRefs 的证据块，planUsageIteration 规划带证据的优化建议单（persona/memory/permission，证据不足直接返回「证据不足，不提案」），verifyUsageIteration 输出现实三态复验（证据不足永不宣称改善），configDiffForMembers 证明批准前配置 diff 为空。"
+      },
+      {
+        "area": "server/team-usage-iteration.js",
+        "description": "新增运行层：readUsageLedger 读 member_turn_events / fleet_interaction_traces / decision_items / fleet_rbac_decisions 真实台账（缺表即 ledgerMissing 诚实降级），runUsageIterationCycle 先复验上期已落地建议再跑本期周期（产出建议单写入拍板队列或记录证据不足报告，配置 diff 恒为空），applyUsageIterationProposal 仅在拍板批准回调里通过 updateMember 落地 memory/rbac 改动并校验授权，rejectUsageIterationProposal 终态标记，attachUsageIterationSweep 提供每活跃团队每 ISO 周一次的周期扫描。"
+      },
+      {
+        "area": "server/routes/fleets.js",
+        "description": "接入 GET /:id/usage-iterations 与 POST /:id/usage-iterations/run 读取周期记录与触发周期；拍板批准白名单加入 usage-iteration，并在 decisions/:itemId/:op 的批准/驳回回调调用 applyUsageIterationProposal / rejectUsageIterationProposal，响应附带 usageIteration 结果。"
+      },
+      {
+        "area": "server/routes/fleets-db.js",
+        "description": "新增 fleet_usage_iterations 表与索引，提供 appendUsageIteration / getUsageIteration / listUsageIterations / updateUsageIteration 及反序列化，记录周期状态、证据、提案、基线、复验与落地时间。"
+      },
+      {
+        "area": "server.js",
+        "description": "平台启动时挂载 attachUsageIterationSweep（按活跃团队每 ISO 周跑一次自迭代周期），degrade-open，环境变量 USAGE_ITERATION_SWEEP=off 可关。"
+      },
+      {
+        "area": "server/owner-inbox.js 与 web/src/locales/*/common.json",
+        "description": "把 usage-iteration 纳入已知拍板类型：consequenceFor 给出批准后落地成员配置并下周期复验的说明，五语言 locale 增加 usage-iteration 标签，拍板项正常提供批准/驳回/改批动作。"
+      },
+      {
+        "area": "scripts/platform-pg-migrate.sql",
+        "description": "为共享 PG fleets schema 增加 fleets.fleet_usage_iterations 表与 (fleet_id, created_at) 索引，保证生产库与本地 sqlite 表结构一致。"
+      },
+      {
+        "area": "test/team-usage-iteration.test.mjs、test/team-usage-iteration-routes.test.mjs、test/owner-inbox-consequence.test.mjs",
+        "description": "新增单元/数据库/回环 HTTP 路由/收件箱对照测试：覆盖 A1（带证据建议单进队且批准前配置零变化、批准才落地）、A2（下周期复验改善与证据不足不宣称改善）、A3（数据不足/缺台账报证据不足不提案）、权限建议与驳回终态、每周节流扫描、以及 owner-inbox 类型识别。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/team-usage-iteration.test.mjs test/team-usage-iteration-routes.test.mjs test/owner-inbox-consequence.test.mjs",
+        "result": "tests 22 / suites 5 / pass 22 / fail 0，exit 0（含真实 SQLite 团队库、真实 Express 回环 HTTP 的 run→投递拍板队列→approve 落地→复验 全链路）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/inbox-lanes-single-source.test.mjs test/owner-inbox-stale.test.mjs test/fleets-room-decision-route.test.mjs",
+        "result": "tests 14 / pass 14 / fail 0，exit 0（相邻收件箱/拍板路由回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/team-build-snapshot-routes.test.mjs",
+        "result": "tests 1 / pass 1 / fail 0，exit 0（同团队路由相邻回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-locales.js",
+        "result": "all 7 locale bundles OK（web 各语言 6721 keys 对齐），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check lib/team-usage-iteration.js server/team-usage-iteration.js server/routes/fleets.js server/routes/fleets-db.js server/owner-inbox.js server.js test/team-usage-iteration.test.mjs test/team-usage-iteration-routes.test.mjs test/owner-inbox-consequence.test.mjs",
+        "result": "Checked 9 files in 114ms. No fixes applied. exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --check server.js && node --check server/routes/fleets.js && node --check server/routes/fleets-db.js",
+        "result": "server.js / fleets.js / fleets-db.js syntax ok，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本次基于当前 main 重新接线（未触碰 lib/rbac-host-routes.js、rbac/services/facet-host.json 等上次冲突文件），历史旧分支上的 pkt-135 改动未直接合并；若同故事后续并行改动 server.js / fleets.js 仍需串行集成时复核冲突。",
+      "单元与路由验证在本地 SQLite 测试夹具和回环 HTTP 完成；生产 PG 路径依赖 scripts/platform-pg-migrate.sql 新表已应用及平台 store 兼容层（未在本机对真实 PG 集群实跑）。",
+      "当前建议单覆盖 memory（失败复盘）、permission（重复 RBAC 拒绝）与 persona 指引（驳回/成本/工具信号）；skill 作为合法 kind 已声明但团队岗位当前没有独立 skill 声明字段，未单独产出 skill 型建议单。",
+      "周扫在平台启动时立即执行一次并按 6 小时间隔巡检；可通过 USAGE_ITERATION_SWEEP=off 关闭。旧库/迁移前若台账表缺失，按设计诚实报告证据不足而非虚构数据。"
+    ],
+    "followUps": [
+      "在共享 PG 环境执行 scripts/platform-pg-migrate.sql（或既有迁移流程）后，抽一个真实团队跑一次 usage-iterations/run 核对生产读写面。",
+      "跑一次公开 CI 的分片单测/全门链复核与并行工作包集成结果。",
+      "若后续团队岗位模型增加 skill 声明字段，再在 planUsageIteration 中补充 skill 型建议单。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "blueprint-team-builder",
+      "path": "../../../../../product-blueprints/team-builder.yaml"
+    },
+    {
+      "id": "usage-iteration-lib",
+      "path": "../../../../../lib/team-usage-iteration.js"
+    },
+    {
+      "id": "usage-iteration-server",
+      "path": "../../../../../server/team-usage-iteration.js"
+    },
+    {
+      "id": "fleet-routes",
+      "path": "../../../../../server/routes/fleets.js"
+    },
+    {
+      "id": "fleet-db",
+      "path": "../../../../../server/routes/fleets-db.js"
+    },
+    {
+      "id": "usage-iteration-test",
+      "path": "../../../../../test/team-usage-iteration.test.mjs"
+    },
+    {
+      "id": "usage-iteration-route-test",
+      "path": "../../../../../test/team-usage-iteration-routes.test.mjs"
+    },
+    {
+      "id": "pg-migrate",
+      "path": "../../../../../scripts/platform-pg-migrate.sql"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-099 基于当前 main 补齐 us-tb-self-iteration-usage：使用情况自迭代纯函数/运行层、周期扫描与路由、拍板批准落地回调、owner-inbox 说明与五语言标签、PG 迁移表及 22 条单测/路由 E2E 全绿"
+    }
+  ]
+}

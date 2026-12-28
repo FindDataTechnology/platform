@@ -176,6 +176,30 @@ export function createFleetDatabase({ file, allowSqliteFile = false } = {}) {
   )`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_fleet_interaction_trace_exports_fleet ON fleet_interaction_trace_exports(fleet_id, at)`);
 
+  // 团队使用情况自迭代（team-builder us-tb-self-iteration-usage）：每个迭代
+  // 周期读真实使用台账后留下的记录——提案（带轮次/指标/证据引用）、证据不足
+  // 的诚实报告、拍板后的落地状态与下一周期的复验结论。配置改动只在拍板
+  // 批准后经成员更新路径发生，这里只存过程与结论。
+  db.exec(`CREATE TABLE IF NOT EXISTS fleet_usage_iterations (
+    id TEXT PRIMARY KEY,
+    fleet_id TEXT NOT NULL,
+    cycle_key TEXT,
+    state TEXT NOT NULL,
+    decision_id TEXT,
+    member_id TEXT,
+    kind TEXT,
+    summary TEXT,
+    evidence TEXT NOT NULL,
+    proposal TEXT,
+    baseline TEXT,
+    verification TEXT,
+    applied_at INTEGER,
+    verified_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_fleet_usage_iterations_fleet ON fleet_usage_iterations(fleet_id, created_at)`);
+
   // Report lane (agent-fleet-report-lane): append-only status reports. One row
   // per report_status call (source=self) or per finished a2a turn (source=
   // derived — the execution summary). latest/timeline are query-time
@@ -1825,6 +1849,97 @@ export function createFleetDatabase({ file, allowSqliteFile = false } = {}) {
         recordCount: row.record_count ?? null,
         bytes: row.bytes ?? null,
       }));
+  }
+
+  // ── usage-driven self-iteration (team-builder us-tb-self-iteration-usage) ─
+  //
+  // Each cycle appends one row: a decision-queue proposal with evidence, or an
+  // honest insufficient-evidence report. Approval applies the member config
+  // change through updateMember; the next cycle records the re-verification.
+
+  function appendUsageIteration({
+    id = `uit_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    fleetId,
+    cycleKey = null,
+    state,
+    decisionId = null,
+    memberId = null,
+    kind = null,
+    summary = null,
+    evidence = {},
+    proposal = null,
+    baseline = null,
+    verification = null,
+    appliedAt = null,
+    verifiedAt = null,
+    createdAt = Date.now(),
+    updatedAt = Date.now(),
+  }) {
+    db.prepare(`
+      INSERT INTO fleet_usage_iterations
+        (id, fleet_id, cycle_key, state, decision_id, member_id, kind, summary,
+         evidence, proposal, baseline, verification, applied_at, verified_at, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id,
+      fleetId,
+      cycleKey,
+      state,
+      decisionId,
+      memberId,
+      kind,
+      summary,
+      JSON.stringify(evidence ?? {}),
+      proposal == null ? null : JSON.stringify(proposal),
+      baseline == null ? null : JSON.stringify(baseline),
+      verification == null ? null : JSON.stringify(verification),
+      appliedAt,
+      verifiedAt,
+      createdAt,
+      updatedAt,
+    );
+    return getUsageIteration(id);
+  }
+
+  function getUsageIteration(id) {
+    const row = db.prepare("SELECT * FROM fleet_usage_iterations WHERE id = ?").get(id);
+    return row ? deserializeUsageIteration(row) : null;
+  }
+
+  function listUsageIterations(fleetId, { limit = 20 } = {}) {
+    const n = Math.max(1, Math.min(Number(limit) || 20, 200));
+    return db
+      .prepare(
+        "SELECT * FROM fleet_usage_iterations WHERE fleet_id = ? ORDER BY created_at DESC, id DESC LIMIT ?",
+      )
+      .all(fleetId, n)
+      .map(deserializeUsageIteration);
+  }
+
+  function updateUsageIteration(id, patch = {}) {
+    const COLUMNS = {
+      state: "state",
+      decisionId: "decision_id",
+      summary: "summary",
+      verification: "verification",
+      appliedAt: "applied_at",
+      verifiedAt: "verified_at",
+    };
+    const JSON_COLS = new Set(["verification"]);
+    const setParts = [];
+    const values = [];
+    for (const [key, value] of Object.entries(patch)) {
+      const col = COLUMNS[key];
+      if (!col) continue;
+      setParts.push(`${col} = ?`);
+      if (JSON_COLS.has(key)) values.push(value === null || value === undefined ? null : JSON.stringify(value));
+      else values.push(value ?? null);
+    }
+    if (setParts.length === 0) return getUsageIteration(id);
+    setParts.push("updated_at = ?");
+    values.push(Date.now(), id);
+    db.prepare(`UPDATE fleet_usage_iterations SET ${setParts.join(", ")} WHERE id = ?`).run(...values);
+    return getUsageIteration(id);
   }
 
   // ── team RBAC decisions (team-builder us-tb-rbac-by-preference) ───────────
@@ -4236,6 +4351,10 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     listInteractionTraces,
     appendInteractionTraceExportAudit,
     listInteractionTraceExportAudits,
+    appendUsageIteration,
+    getUsageIteration,
+    listUsageIterations,
+    updateUsageIteration,
     appendRbacDecision,
     listRbacDecisions,
     appendMemoryDecision,
@@ -5040,6 +5159,39 @@ function deserializeIteration(row) {
     notes: row.notes ?? null,
     publishedVersion: row.published_version ?? null,
     createdBy: row.created_by,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+// Usage-driven self-iteration rows (team-builder us-tb-self-iteration-usage).
+function parseUsageJson(raw, fallback = null) {
+  if (raw === null || raw === undefined) return fallback;
+  if (typeof raw === "object") return raw;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed === null || parsed === undefined ? fallback : parsed;
+  } catch {
+    return fallback;
+  }
+}
+
+function deserializeUsageIteration(row) {
+  return {
+    id: row.id,
+    fleetId: row.fleet_id,
+    cycleKey: row.cycle_key ?? null,
+    state: row.state,
+    decisionId: row.decision_id ?? null,
+    memberId: row.member_id ?? null,
+    kind: row.kind ?? null,
+    summary: row.summary ?? null,
+    evidence: parseUsageJson(row.evidence, {}),
+    proposal: parseUsageJson(row.proposal, null),
+    baseline: parseUsageJson(row.baseline, null),
+    verification: parseUsageJson(row.verification, null),
+    appliedAt: row.applied_at ?? null,
+    verifiedAt: row.verified_at ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

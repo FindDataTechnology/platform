@@ -7156,7 +7156,8 @@
       "skill-candidate": "スキル候補",
       "persona-candidate": "ペルソナ改訂",
       "guidance-patch": "指導パッチ",
-      "team-approval": "チーム呼び出し"
+      "team-approval": "チーム呼び出し",
+      "usage-iteration": "利用状況の自己改善"
     },
     "eval": {
       "passed": "評価済み・合格",

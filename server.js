@@ -3981,6 +3981,21 @@ try {
 } catch (e) {
   console.warn(`[steward-sweep] attach failed (degrade open): ${e?.message || e}`);
 }
+// Team usage-driven self-iteration sweep (team-builder us-tb-self-iteration-usage):
+// per active fleet per ISO week, read the real usage ledger (turn outcomes,
+// tool calls, adopted/rejected decisions, cost) and land an evidence-backed
+// optimization proposal in the owner decision queue; next week's cycle
+// re-verifies applied proposals (改善 / 未见改善 / 证据不足). Human approval
+// still gates every config change; nothing here mutates config. Degrade open;
+// off-switch USAGE_ITERATION_SWEEP=off (default on).
+try {
+  if (String(process.env.USAGE_ITERATION_SWEEP || "").toLowerCase() !== "off") {
+    const { attachUsageIterationSweep } = await import("./server/team-usage-iteration.js");
+    attachUsageIterationSweep({ fleetsDb: getFleetDatabase() });
+  }
+} catch (e) {
+  console.warn(`[usage-iteration] attach failed (degrade open): ${e?.message || e}`);
+}
 // Model-surface budget gate (add-model-surface-budget-gate 4.1)：引擎挂 ctx
 // （walk 注记 probe + 结算缝消费都读它），reset 定时器管 UTC 日/月界翻页与
 // 01:00 UTC 日报。MODEL_BUDGET_ENABLED 未开=引擎照挂（probe 恒 allowed、
