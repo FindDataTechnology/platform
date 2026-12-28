@@ -1,0 +1,169 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-006-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change yizuo-workspace-lifecycle-evidence 收尾归档：用 openspec archive 将活跃区 change 移入 openspec/changes/archive/2026-12-28-yizuo-workspace-lifecycle-evidence/，并把增量规格合并进 openspec/specs/yizuo-workspace-lifecycle-evidence/spec.md（Purpose 为实质段落、Requirements 含 1 条 Requirement 与 3 条 Scenario）；归档后 A1/A2 场景探针（各 3 条用例）、8 条 workspace 生命周期测试、蓝图 strict 与 openspec strict 校验均复跑通过，故事 us-yz-workspace-lifecycle 仍通过 links.changes 识别该归档载体 change，status 保持 draft。",
+    "changes": [
+      {
+        "area": "openspec/changes/yizuo-workspace-lifecycle-evidence/ → openspec/changes/archive/2026-12-28-yizuo-workspace-lifecycle-evidence/",
+        "description": "先跑 scripts/openspec-ensure-purpose.mjs 确认 delta spec 已带实质 Purpose，再执行 openspec archive yizuo-workspace-lifecycle-evidence --yes：6 个文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/yizuo-workspace-lifecycle-evidence/spec.md、tasks.md、tasks.yaml）原样移入归档目录，活跃区不再残留 complete-but-open 的 change。"
+      },
+      {
+        "area": "openspec/specs/yizuo-workspace-lifecycle-evidence/spec.md",
+        "description": "由 openspec archive 生成的新主规格：Purpose 沿用 delta 的实质段落（非归档占位文案），Requirements 段包含 1 条 Requirement「us-yz-workspace-lifecycle 的验收以真实路由与真实 sqlite 落盘为证据源」及 3 条 Scenario（A1 归档后默认列表隐藏且成员访问得到已归档提示、A2 恢复后团队/编制与历史运行记录完整回来、声明与蓝图双侧登记），openspec validate yizuo-workspace-lifecycle-evidence --strict 判为 valid。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-125320/pkt-006-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs（指向归档 change、合并主规格、yizuo 蓝图、场景探针、生命周期测试与路由实现），status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change yizuo-workspace-lifecycle-evidence",
+        "result": "ensure-purpose: yizuo-workspace-lifecycle-evidence 已在 delta spec 带 Purpose（或无需补齐）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive yizuo-workspace-lifecycle-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs updated successfully（openspec/specs/yizuo-workspace-lifecycle-evidence/spec.md +1 added）；Change 'yizuo-workspace-lifecycle-evidence' archived as '2026-12-28-yizuo-workspace-lifecycle-evidence'；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate yizuo-workspace-lifecycle-evidence --strict",
+        "result": "Specification 'yizuo-workspace-lifecycle-evidence' is valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-workspace-lifecycle --scenario A1",
+        "result": "pass us-yz-workspace-lifecycle.A1: 归档后默认列表隐藏、成员访问得到已归档提示（非 404）（A1 用例通过 3 条）；exit 0（归档后复跑）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-workspace-lifecycle --scenario A2",
+        "result": "pass us-yz-workspace-lifecycle.A2: 恢复后团队、编制与历史运行记录完整回来（A2 用例通过 3 条）；exit 0（归档后复跑）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/fleet-workspace-lifecycle.test.mjs test/facet-workspace-lifecycle.test.mjs",
+        "result": "tests 8 / pass 8 / fail 0 / skipped 0（真实 express 路由 + 真实 sqlite 落盘）；exit 0（归档后复跑）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/yizuo.yaml",
+        "result": "product-blueprints/yizuo.yaml: OK — 14 story(ies), version 6；✔ strict 通过；exit 0（归档后复跑）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list",
+        "result": "us-yz-workspace-lifecycle 行仍为 draft，changes(1): yizuo-workspace-lifecycle-evidence:未判（归档后载体 change 仍被识别，status 未手改 verified）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs yizuo-workspace-lifecycle-evidence",
+        "result": "归档前：2 scenario declaration(s) valid；归档后该脚本只扫活跃区，输出 no acceptance.yaml scenarios (ok)；两次 exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "输出中无 yizuo-workspace-lifecycle-evidence / us-yz-workspace-lifecycle 相关条目；其余 ERROR 均为并行 change（facet-bench-observation-readface）与跨仓（zhiyantai-internal）问题，与本包无关",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "yizuo-workspace-lifecycle-evidence 已从 complete-but-open offender 列表移除；该仓库级测试仍因并行工作包的 6 个活跃 change（agent-rbac-erp-enforce-evidence、agent-rbac-host-routes-catalog-evidence、agent-rbac-wanxing-enforce、agent-rbac-wire-enforce、ops-incident-20261228-0052-node-cheap-6-6443、sentiment-analysis-score-confidence-evidence）未归档而失败（tests 4 / pass 3 / fail 1），超出本包 scope，未改动它们",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "仓库级 archive-hygiene 测试在当前 worktree 仍非全绿：本 change 已归档移除，剩余 offender 是并行工作包负责的 6 个活跃 change，需由各自收尾包归档后才会整体转绿。",
+      "归档后 scripts/check-story-acceptance-decl.mjs 只扫活跃区 change 目录，输出「no acceptance.yaml scenarios (ok)」；归档 acceptance.yaml 的声明有效性由归档前 2 条 valid 输出、check-product-blueprint.mjs changes --strict 无相关报错与 story readout 识别结果佐证。",
+      "故事 us-yz-workspace-lifecycle 的最终 verdict 仍需 Tide gate/story verdict 按本 change 证据结算（readout 显示未判）；本包保持 story status 为 draft，未手改 verified。",
+      "本 worktree 初始无 node_modules（express / better-sqlite3 无法解析导致测试报 ERR_MODULE_NOT_FOUND）；验证时在 worktree 内建 gitignore 的 node_modules 符号链接指向共享 /Users/chengsishi/finddata/paas/node_modules（与同 sprint pkt-001 做法一致），不属于提交内容。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 yizuo-workspace-lifecycle-evidence 证据结算通过后，us-yz-workspace-lifecycle 可按证据晋级（不要手改蓝图 status）。",
+      "并行收尾包完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认仓库级 complete-but-open offender 清零。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-yizuo-workspace-lifecycle-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-yizuo-workspace-lifecycle-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-yizuo-workspace-lifecycle-evidence/specs/yizuo-workspace-lifecycle-evidence/spec.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-yizuo-workspace-lifecycle-evidence/tasks.md"
+    },
+    {
+      "id": "archived-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-yizuo-workspace-lifecycle-evidence/tasks.yaml"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/yizuo-workspace-lifecycle-evidence/spec.md"
+    },
+    {
+      "id": "yizuo-blueprint",
+      "path": "../../../../../product-blueprints/yizuo.yaml"
+    },
+    {
+      "id": "scenario-probes",
+      "path": "../../../../../scripts/test-yizuo-stories.mjs"
+    },
+    {
+      "id": "fleet-lifecycle-tests",
+      "path": "../../../../../test/fleet-workspace-lifecycle.test.mjs"
+    },
+    {
+      "id": "facet-lifecycle-tests",
+      "path": "../../../../../test/facet-workspace-lifecycle.test.mjs"
+    },
+    {
+      "id": "fleet-routes",
+      "path": "../../../../../server/routes/fleets.js"
+    },
+    {
+      "id": "facet-fleets-routes",
+      "path": "../../../../../facet/fleets-routes.js"
+    },
+    {
+      "id": "facet-run-bridge-client",
+      "path": "../../../../../facet/run-bridge-client.js"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-006 完成 yizuo-workspace-lifecycle-evidence 收尾归档：change 移入 openspec/changes/archive/2026-12-28-yizuo-workspace-lifecycle-evidence/，增量规格合并进 openspec/specs/yizuo-workspace-lifecycle-evidence/spec.md，复跑场景探针/生命周期测试/openspec 与蓝图校验并记录真实验证输出与遗留风险"
+    }
+  ]
+}
