@@ -713,9 +713,16 @@ export async function buildRbacLayer({ rbacStore, acpAgentId = "acp-chat", defau
 
 function mcpSourceRows(report) {
   const rows = [];
-  const sources = report && typeof report === "object" ? report.sources : null;
+  // 生产路径的 mcpCatalogSource.report() 是扁平形状
+  // { installed, snapshot, gateway|registry, shadowed, plugin }；单测与
+  // buildInfraOverview 的注入面曾用 { sources: {...}, plugin }。两种都读，
+  // 否则生产环境的「来源与缺口」只剩 plugin 一行，其他源静默丢失。
+  const flat = report && typeof report === "object" ? report : {};
+  const sources =
+    flat.sources && typeof flat.sources === "object" && !Array.isArray(flat.sources) ? flat.sources : flat;
+  const plugin = flat.plugin ?? flat.sources?.plugin;
   for (const [id, s] of Object.entries(sources || {})) {
-    if (!s || typeof s !== "object") continue;
+    if (id === "plugin" || id === "shadowed" || !s || typeof s !== "object") continue;
     const state = s.state ?? "unknown";
     const extras = [];
     if (typeof s.count === "number") extras.push(`${s.count} 条`);
@@ -729,7 +736,6 @@ function mcpSourceRows(report) {
       detail: extras.join(" · ") || null,
     });
   }
-  const plugin = report?.plugin;
   if (plugin && typeof plugin === "object") {
     rows.push({
       id: "plugin",

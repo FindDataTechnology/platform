@@ -82,6 +82,52 @@ test("buildMcpLayer hides restricted servers and reports pack bindings + source 
   assert.ok(layer.summary.some((s) => s.key === "allowTools" && s.value === 3));
 });
 
+test("buildMcpLayer accepts the flat mcp-local report shape used by index.js", () => {
+  const layer = buildMcpLayer({
+    viewer,
+    entries: [
+      {
+        name: "ciyuan-admin",
+        description: "FACET 词元只读管理桥接",
+        groups: [],
+      },
+    ],
+    packs: normalizeInstalledPacks([
+      {
+        packId: "ciyuan",
+        name: "萬星词元",
+        manifest: {
+          mcpServers: [
+            { registryName: "ciyuan-admin", allowTools: ["ciyuan_get_dashboard", "ciyuan_list_groups"] },
+          ],
+        },
+      },
+    ]),
+    report: {
+      plugin: { id: "mcp-local", state: "active", surface: "mcp-local-catalog", reason: null },
+      installed: { id: "installed", state: "present", count: 1, packs: ["萬星词元"] },
+      snapshot: { id: "snapshot", state: "present", count: 37, asOf: "2026-12-16T19:09:20.901Z" },
+      gateway: { id: "gateway", state: "unavailable", count: 0, reason: "gateway /api/servers is empty" },
+      shadowed: [],
+    },
+  });
+
+  assert.deepEqual(
+    layer.sources.map((s) => [s.id, s.state]),
+    [
+      ["installed", "present"],
+      ["snapshot", "present"],
+      ["gateway", "unavailable"],
+      ["plugin", "active"],
+    ],
+  );
+  assert.ok(layer.gaps.some((g) => g.code === "mcp_source_gateway_unavailable" && /gateway \/api\/servers is empty/.test(g.message)));
+  assert.equal(layer.details.servers[0].name, "ciyuan-admin");
+  assert.equal(layer.details.servers[0].boundPacks[0].packId, "ciyuan");
+  assert.equal(layer.status, "degraded");
+  assert.equal(layer.summary.find((s) => s.key === "bindings")?.value, 1);
+});
+
 test("buildSkillsLayer merges catalog, pack and platform skills with provenance", () => {
   const layer = buildSkillsLayer({
     viewer,
