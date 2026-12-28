@@ -18,6 +18,7 @@
 import { randomUUID } from "node:crypto";
 import {
   ACTIONS,
+  PRINCIPAL_KINDS,
   decisionRecord,
   evaluate,
   validatePolicy,
@@ -239,15 +240,35 @@ export function createRbacStore({ query, defaultEffect = "allow" } = {}) {
     );
   }
 
-  async function listDecisions({ principalId = null, limit = 100 } = {}) {
+  async function listDecisions({ principalId = null, principalKind = null, since = null, until = null, limit = 100 } = {}) {
     await ensureSchema();
     const capped = Math.min(Math.max(Number(limit) || 100, 1), 500);
-    const r = principalId
-      ? await query(
-          `SELECT * FROM rbac_decisions WHERE principal_id = $1 ORDER BY at DESC LIMIT $2`,
-          [principalId, capped],
-        )
-      : await query("SELECT * FROM rbac_decisions ORDER BY at DESC LIMIT $1", [capped]);
+    // 过滤条件按需拼（全部走参数化，值不进 SQL 文本）。
+    //  · principalId 单独给：按 id 匹配，不限 kind（email 过滤同时命中 user 行）
+    //  · principalKind 单独给：`agent:legal-1` 这类带前缀写法按 kind 消歧
+    //  · since / until：按时间窗检索（ISO 时间串，含端点）
+    const where = [];
+    const params = [];
+    if (principalId) {
+      params.push(String(principalId));
+      where.push(`principal_id = $${params.length}`);
+    }
+    if (principalKind) {
+      params.push(String(principalKind));
+      where.push(`principal_kind = $${params.length}`);
+    }
+    if (since) {
+      params.push(since);
+      where.push(`at >= $${params.length}`);
+    }
+    if (until) {
+      params.push(until);
+      where.push(`at <= $${params.length}`);
+    }
+    params.push(capped);
+    // 同一毫秒里落两条时 at 会打平：id 兜底，保证「按时间序读」稳定可复现。
+    const sql = `SELECT * FROM rbac_decisions${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY at DESC, id DESC LIMIT $${params.length}`;
+    const r = await query(sql, params);
     return (r.rows ?? []).map((row) => ({
       at: row.at instanceof Date ? row.at.toISOString() : row.at,
       principalKind: row.principal_kind,
@@ -262,6 +283,7 @@ export function createRbacStore({ query, defaultEffect = "allow" } = {}) {
       mode: row.mode,
       reason: row.reason,
       channel: row.channel,
+      requestId: row.request_id ?? null,
     }));
   }
 
@@ -437,6 +459,37 @@ function principalFromQuery(req, resolveUser) {
     return { kind: "agent", id: raw, teamId: req.query?.teamId || null, roleId: req.query?.roleId || null };
   }
   return principalFromRequest(req, resolveUser);
+}
+
+/**
+ * 决策检索里的主体过滤写法（us-rbac-live-revocation-audit A2「按主体过滤」）：
+ *   · `agent:legal-1` / `user:owner@local` 带已知 kind 前缀 → 同时按 kind 消歧；
+ *   · 裸 id（email / agent id）→ 只按 principal_id 匹配，不限 kind
+ *     （界面过滤框收的是 email，不能把 user 行漏掉）。
+ * 空值 → 不过滤（决策面读全部，受 limit 约束）。
+ */
+function decisionPrincipalFilter(raw) {
+  const s = typeof raw === "string" ? raw.trim() : "";
+  if (!s) return { principalId: null, principalKind: null };
+  const i = s.indexOf(":");
+  if (i > 0) {
+    const kind = s.slice(0, i);
+    if (PRINCIPAL_KINDS.includes(kind)) {
+      const id = s.slice(i + 1);
+      return { principalKind: kind, principalId: id || null };
+    }
+  }
+  return { principalKind: null, principalId: s };
+}
+
+/** 决策检索的时间窗（since/until）：接受任何 Date 可解析的时间串，统一成 ISO；非法 → 400。 */
+function parseTimeBound(raw) {
+  if (raw === undefined || raw === null || raw === "") return { value: null, error: null };
+  const t = new Date(String(raw));
+  if (Number.isNaN(t.getTime())) {
+    return { value: null, error: `time filter is not a valid timestamp: ${String(raw).slice(0, 60)}` };
+  }
+  return { value: t.toISOString(), error: null };
 }
 
 /**
@@ -694,8 +747,16 @@ export function registerRbacRoutes(app, { resolveUser, store, actorOf = null, ge
   app.get("/api/rbac/decisions", async (req, res) => {
     if (!requireUser(req, res)) return;
     try {
+      const filter = decisionPrincipalFilter(req.query?.principal);
+      const since = parseTimeBound(req.query?.since);
+      const until = parseTimeBound(req.query?.until);
+      const bad = since.error || until.error;
+      if (bad) return res.status(400).json({ ok: false, error: bad });
       const decisions = await store.listDecisions({
-        principalId: req.query?.principal || null,
+        principalId: filter.principalId,
+        principalKind: filter.principalKind,
+        since: since.value,
+        until: until.value,
         limit: req.query?.limit,
       });
       res.json({ ok: true, decisions, count: decisions.length });

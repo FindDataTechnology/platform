@@ -1,0 +1,109 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-057-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全故事 us-rbac-live-revocation-audit：决策记录面 GET /api/rbac/decisions 支持按主体（agent:/user: 前缀消歧或裸 id）与时间窗（since/until）参数化检索、按 at DESC,id DESC 稳定排序并回传 requestId，非法时间 400、无记录返回空数组；撤销即时生效链路（每次请求现查 livePolicies + DELETE 软撤销）经真 PostgreSQL 临时 schema + 真 Express loopback 探针验证 A1/A2 全绿。",
+    "changes": [
+      {
+        "area": "facet/rbac-routes.js",
+        "description": "createRbacStore.listDecisions 增加 principalKind/since/until 参数化过滤（值不进 SQL 文本）、ORDER BY at DESC, id DESC 稳定排序以消除同毫秒并列，并回传 requestId；新增 decisionPrincipalFilter（agent:/user: 等已知 kind 前缀按 kind+id 消歧，裸 email/agent id 只按 principal_id 匹配，非法冒号前缀按裸 id 原样匹配）与 parseTimeBound（时间串统一 ISO，非法 400）；GET /api/rbac/decisions 接线上述过滤、时间窗与 400 拒收，无记录保持空数组不伪造条目。未改 server.js、lib/rbac-host-routes.js、rbac/services/facet-host.json，避免与最新 main 再发生上次 land 的同文件冲突。"
+      },
+      {
+        "area": "test/rbac-runtime.test.mjs",
+        "description": "新增 4 条自包含单测：主体过滤前缀/裸 id/时间窗透传、非法时间 400 且不落查询与空态空数组、store.listDecisions 参数化 SQL/limit 上限 500/稳定排序/requestId 回传、A1 授权放行→撤销→同一主体下一请求 403 RBAC_DENIED→决策记录出现 allow/default-deny 两条相反判定（按时间倒序）。"
+      },
+      {
+        "area": "scripts/test-rbac-live-revocation-audit.mjs",
+        "description": "新增故事场景真跑探针：真 PostgreSQL 独立临时 schema（跑完 DROP）+ 真 Express + loopback HTTP，注册线上同一套 createRbacStore/registerRbacRoutes/rbacMiddleware；A1 用同一张签名凭证验证撤销后下一请求即 403 且决策出现 allow→default-deny 两条相反判定，A2 验证按主体过滤字段齐全、agent:/user: 前缀、别的主体隔离、since/until 时间窗、非法时间 400 与无记录空态；支持 --story us-rbac-live-revocation-audit --scenario A1|A2 与 --all。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-057-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps，refs 指向实现的源码/单测/探针与蓝图故事，status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录，保留原 id、template、objectType、kind 不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/rbac-runtime.test.mjs",
+        "result": "tests 12 / pass 12 / fail 0（含新增 4 条 decisions 过滤/A1 单测），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-decision.test.mjs",
+        "result": "tests 11 / pass 11 / fail 0，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-rbac-live-revocation-audit.mjs --all",
+        "result": "真 PostgreSQL 临时 schema + 真 Express loopback：PASS us-rbac-live-revocation-audit A1 — allow(prior) → 撤销 → deny(next)；PASS us-rbac-live-revocation-audit A2 — S=2 条(allow+deny) · 前缀/时间窗/空态/别的主体隔离均符合；末行 RBAC_LIVE_REVOCATION_AUDIT pass (2/2)，exit 0（验证时按仓内惯例临时软链 /Users/chengsishi/finddata/paas/node_modules，已被 .gitignore 忽略、不纳入交付）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-entry-identity-routes.test.mjs test/rbac-entry-identity-check.test.mjs test/rbac-api-projection-routes.test.mjs test/rbac-business-api.test.mjs test/rbac-authorize-identity.test.mjs",
+        "result": "tests 19 / pass 19 / fail 0（相邻 RBAC 路由/身份测试无回归），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "决策记录在 rbacMiddleware 中仍是旁路异步写入（recordDecision 不 await，保证审计失败不影响业务），刚被拒/放行后立刻读 /api/rbac/decisions 可能需要短轮询才能看到最新一条；真 PG 探针用 waitDecisions 轮询规避。",
+      "GET /api/rbac/decisions 仍受 limit 默认 100 / 上限 500 约束；分页或更大时间窗导出不在本包范围。",
+      "裸 email/agent id 过滤只按 principal_id 匹配、不区分 principal_kind（同名 id 跨 kind 时会同现）；需消歧时用 agent:<id> / user:<email> 前缀写法。",
+      "since/until 为含端点的闭区间且按服务端 ISO 时间比较；前端 RbacView 目前只有主体过滤框，尚未增加时间窗输入控件。",
+      "真 PG 探针依赖环境提供 FACET_PG_URI 或 TIDE_PG_HOST/USER/DATABASE；缺配置时按设计具名报错（退出码 1），不会静默跳过或伪造通过。",
+      "本次未改 server.js、lib/rbac-host-routes.js、rbac/services/facet-host.json，避免上次 land 在自动合并 latest main 时的冲突；/api/rbac/* 属控制面，不进入宿主写路由自动收编表。"
+    ],
+    "followUps": [
+      "如需在界面按时间检索，可在 facet/web/src/RbacView.tsx 决策记录区补 since/until 输入并透传查询参数。",
+      "如后续需要决策记录分页，可在 listDecisions 增加 beforeId/offset 游标（保留 now 的 at DESC, id DESC 稳定序）。",
+      "Tide gate/verdict 对 us-rbac-live-revocation-audit 的 A1/A2 场景证据结算通过后再晋级蓝图故事状态（本包未改 product-blueprints/agent-rbac.yaml，status 保持 ready）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "rbac-routes",
+      "path": "../../../../../facet/rbac-routes.js"
+    },
+    {
+      "id": "rbac-runtime-test",
+      "path": "../../../../../test/rbac-runtime.test.mjs"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-rbac-live-revocation-audit.mjs"
+    },
+    {
+      "id": "rbac-decision-core",
+      "path": "../../../../../lib/rbac-decision.js"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-057 基于当前 main 基线重新补全 us-rbac-live-revocation-audit：决策记录面支持主体前缀消歧与 since/until 时间窗过滤、稳定排序与 requestId 回传；新增 4 条单测与真 PostgreSQL/Express 场景探针，A1/A2 真跑通过；仅改 facet/rbac-routes.js、test/rbac-runtime.test.mjs 与新增探针脚本，避开上次 land 冲突的 server.js/rbac-host-routes/facet-host.json。"
+    }
+  ]
+}
