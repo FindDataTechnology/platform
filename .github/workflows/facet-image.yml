@@ -180,6 +180,7 @@ jobs:
             -e AUTH_MODE=none -e PORT=3200 -e HOST=0.0.0.0 -e NODE_ENV=production \
             -e FACET_DATA_ROOT=/tmp/facet-data -e PLATFORM_DATA_DIR=/tmp/facet-data \
             -e FACET_PG_URI=postgresql://postgres:postgres@host.docker.internal:5432/facet \
+            -e TIDE_PG_URI=postgresql://postgres:postgres@host.docker.internal:5432/facet \
             "${{ env.REGISTRY }}/${{ env.NAMESPACE }}/${{ env.IMAGE_NAME }}:$TAG" >/dev/null
           ok=0
           for i in $(seq 1 40); do
