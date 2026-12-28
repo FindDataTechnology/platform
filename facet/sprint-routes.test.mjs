@@ -608,3 +608,143 @@ test("registerSprintRoutes exposes local approve capability and POST approval wr
     fs.rmSync(fx.root, { recursive: true, force: true });
   }
 });
+
+test("registerSprintRoutes exposes local ownership capability and POST ownership writes audited owner changes", async () => {
+  const fx = makeFixture();
+  const saved = {
+    FACET_SPRINT_DIR: process.env.FACET_SPRINT_DIR,
+    TIDE_DISPATCH_DIR: process.env.TIDE_DISPATCH_DIR,
+    TIDE_SPRINT_SUPERVISOR_LOG: process.env.TIDE_SPRINT_SUPERVISOR_LOG,
+  };
+  process.env.FACET_SPRINT_DIR = fx.sprintDir;
+  process.env.TIDE_DISPATCH_DIR = fx.dispatchDir;
+  process.env.TIDE_SPRINT_SUPERVISOR_LOG = fx.supervisorLog;
+  const sprintId = "sprint-20261228-010000";
+  const packetId = "pkt-002";
+  const recordPath = path.join(fx.sprintDir, `${sprintId}.json`);
+
+  const app = express();
+  app.use(express.json());
+  registerSprintRoutes(app, {
+    resolveUser: (req) => (req.headers.authorization === "Bearer test" ? { email: "owner@local" } : null),
+    writeEnabled: true,
+  });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const authHeaders = { authorization: "Bearer test", "content-type": "application/json" };
+  const postOwn = (body, headers = authHeaders) => fetch(`${base}/api/tide/sprint/ownership`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+  });
+  try {
+    const read = await fetch(`${base}/api/tide/sprint?id=${sprintId}`, { headers: { authorization: "Bearer test" } });
+    const readBody = await read.json();
+    assert.equal(readBody.capabilities.ownership, true);
+    assert.equal(readBody.guide.ownership.enabled, true);
+    assert.equal(readBody.guide.ownership.endpoint, "/api/tide/sprint/ownership");
+    assert.deepEqual(readBody.guide.ownership.actions, ["claim", "assign", "takeover", "release"]);
+
+    const unauth = await postOwn({ sprintId, packetId, action: "claim" }, { "content-type": "application/json" });
+    assert.equal(unauth.status, 401);
+
+    const crossOrigin = await postOwn({ sprintId, packetId, action: "claim" }, { ...authHeaders, origin: "http://evil.example" });
+    assert.equal(crossOrigin.status, 403);
+    assert.equal((await crossOrigin.json()).error, "cross_origin_forbidden");
+
+    const invalid = await postOwn({ sprintId, packetId });
+    assert.equal(invalid.status, 400);
+    assert.equal((await invalid.json()).error, "invalid_request");
+
+    const missingSprint = await postOwn({ sprintId: "sprint-nope", packetId, action: "claim" });
+    assert.equal(missingSprint.status, 404);
+    assert.equal((await missingSprint.json()).error, "sprint_not_found");
+
+    const claim = await postOwn({ sprintId, packetId, action: "claim" });
+    assert.equal(claim.status, 200, JSON.stringify(await claim.clone().json()));
+    const claimBody = await claim.json();
+    assert.equal(claimBody.ok, true);
+    assert.equal(claimBody.changed, true);
+    assert.equal(claimBody.owner, "owner@local");
+    assert.equal(claimBody.entry.action, "claim");
+    assert.equal(claimBody.entry.to, "owner@local");
+
+    const conflict = await postOwn({ sprintId, packetId, action: "claim", by: "bob" });
+    assert.equal(conflict.status, 409);
+    assert.equal((await conflict.json()).code, "OWNERSHIP_CONFLICT");
+
+    const assignMissingTo = await postOwn({ sprintId, packetId, action: "assign", by: "owner@local" });
+    assert.equal(assignMissingTo.status, 400);
+    assert.equal((await assignMissingTo.json()).code, "USAGE");
+
+    const assign = await postOwn({ sprintId, packetId, action: "assign", to: "bob", by: "owner@local", note: "bob 负责这个包" });
+    assert.equal(assign.status, 200);
+    const assignBody = await assign.json();
+    assert.equal(assignBody.previousOwner, "owner@local");
+    assert.equal(assignBody.owner, "bob");
+
+    const takeoverNoNote = await postOwn({ sprintId, packetId, action: "takeover", by: "carol" });
+    assert.equal(takeoverNoNote.status, 400);
+    assert.equal((await takeoverNoNote.json()).code, "TAKEOVER_NOTE_REQUIRED");
+
+    const takeover = await postOwn({ sprintId, packetId, action: "takeover", by: "carol", note: "bob 离线，急需复核" });
+    assert.equal(takeover.status, 200);
+    const takeoverBody = await takeover.json();
+    assert.equal(takeoverBody.previousOwner, "bob");
+    assert.equal(takeoverBody.owner, "carol");
+
+    const afterTakeover = await fetch(`${base}/api/tide/sprint?id=${sprintId}`, { headers: { authorization: "Bearer test" } });
+    const afterPkt = (await afterTakeover.json()).selected.packets.find((p) => p.id === packetId);
+    assert.equal(afterPkt.ownership.assignee, "carol");
+    assert.equal(afterPkt.ownership.assignedBy, "carol");
+    assert.equal(afterPkt.ownershipLog.length, 3);
+    assert.deepEqual(afterPkt.ownershipLog.map((e) => e.action), ["claim", "assign", "takeover"]);
+
+    const release = await postOwn({ sprintId, packetId, action: "release", by: "carol" });
+    assert.equal(release.status, 200);
+    const releaseBody = await release.json();
+    assert.equal(releaseBody.owner, null);
+    assert.equal(releaseBody.ownership, null);
+    assert.equal(releaseBody.ownershipLog.length, 4);
+
+    const savedRecord = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+    const savedPkt = savedRecord.packets.find((p) => p.id === packetId);
+    assert.equal(savedPkt.ownership, null);
+    assert.equal(savedPkt.ownershipLog.at(-1).action, "release");
+
+    const frozen = await postOwn({ sprintId, packetId: "pkt-003", action: "claim" });
+    assert.equal(frozen.status, 409);
+    assert.equal((await frozen.json()).code, "PACKET_CLOSED");
+
+    const hostedApp = express();
+    hostedApp.use(express.json());
+    registerSprintRoutes(hostedApp, { resolveUser: () => ({ email: "viewer@example.com" }) });
+    const hostedServer = await new Promise((resolve) => {
+      const s = hostedApp.listen(0, "127.0.0.1", () => resolve(s));
+    });
+    const hostedBase = `http://127.0.0.1:${hostedServer.address().port}`;
+    try {
+      const hostedGet = await fetch(`${hostedBase}/api/tide/sprint?id=${sprintId}`);
+      const hostedBody = await hostedGet.json();
+      assert.equal(hostedBody.capabilities.ownership, false);
+      assert.equal(hostedBody.guide.ownership.enabled, false);
+      const hostedPost = await fetch(`${hostedBase}/api/tide/sprint/ownership`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sprintId, packetId, action: "claim" }),
+      });
+      assert.equal(hostedPost.status, 404);
+    } finally {
+      await new Promise((resolve) => hostedServer.close(resolve));
+    }
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    fs.rmSync(fx.root, { recursive: true, force: true });
+  }
+});

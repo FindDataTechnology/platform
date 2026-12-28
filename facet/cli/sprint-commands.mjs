@@ -23,6 +23,7 @@ import {
   deriveStageResponsibility,
 } from "../../lib/development-gates.js";
 import { maybeNotifyA2A } from "../../lib/development-bindings.js";
+import { decideSprintOwnership } from "../../lib/sprint-ownership.js";
 import { scaffoldObjectDocuments, autofillObjectDocuments } from "../../lib/development-doc-objects.js";
 import { buildJudgeContext, judgeConfigOf, runJudgeGate, runJudgeGateAsync } from "../../lib/development-judge.js";
 import { pruneDoubaoAcpLocalStorage } from "./doubao-storage.mjs";
@@ -74,6 +75,7 @@ const USAGE = [
   "facet sprint cleanup --id sprintId [--dir dir]",
   "facet sprint cleanup --all-sprints [--dir dir]",
   "facet sprint approve --id sprintId --packet pkt-001 --gate <gateId> [--by who] [--note text] [--revoke] [--dir dir]",
+  "facet sprint owner --id sprintId --packet pkt-001 --action <claim|assign|takeover|release> [--to who] [--by who] [--note text] [--dir dir]",
   "facet sprint reopen --id sprintId --packet pkt-001 --stage <stageId> [--by who] [--note text] [--force] [--dir dir]",
   "facet sprint judge --id sprintId --packet pkt-001 --gate <gateId> [--command '...' | --harness doubao] [--rubric text] [--timeout-ms 600000] [--dir dir]",
   "facet sprint integrate --id sprintId [--verify-command '...'] [--only pkt-001,pkt-002] [--dir dir]",
@@ -2264,6 +2266,25 @@ function runApprove({ flags }) {
   };
 }
 
+function runOwner({ flags }) {
+  const sprint = loadRecordOrThrow(flags);
+  const decision = decideSprintOwnership(sprint, {
+    packetId: flags.packet,
+    action: flags.action,
+    to: flags.to ?? "",
+    by: flags.by ?? "operator",
+    note: flags.note ?? "",
+  });
+  if (decision.changed) {
+    if (flags.file) {
+      fs.writeFileSync(path.resolve(flags.file), JSON.stringify(sprint, null, 2) + "\n", "utf8");
+    } else {
+      saveSprintRecord(sprint, { dir: flags.dir ? path.resolve(flags.dir) : null });
+    }
+  }
+  return decision;
+}
+
 function runReopen({ flags }) {
   const sprint = loadRecordOrThrow(flags);
   const dir = flags.dir ? path.resolve(flags.dir) : null;
@@ -2672,6 +2693,7 @@ export async function sprintMain(argv = [], deps = {}) {
     else if (cmd === "recover") result = runRecover({ flags });
     else if (cmd === "cleanup") result = runCleanup({ flags });
     else if (cmd === "approve") result = runApprove({ flags });
+    else if (cmd === "owner") result = runOwner({ flags });
     else if (cmd === "reopen") result = runReopen({ flags });
     else if (cmd === "judge") result = runJudge({ flags, deps });
     else if (cmd === "integrate") result = await runIntegrate({ flags });

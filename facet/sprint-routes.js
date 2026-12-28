@@ -18,6 +18,7 @@ import { sprintStoreDir, resolveSprintName, readSprintRecord, saveSprintRecord, 
 import { summarizeMethod } from "../lib/development-methods.js";
 import { initialGateResults, deriveStageProgress, deriveStageResponsibility, summarizeGateResults, summarizeDocumentResults } from "../lib/development-gates.js";
 import { aggregateModeStats } from "../lib/development-mode-stats.js";
+import { decideSprintOwnership } from "../lib/sprint-ownership.js";
 
 const SPRINT_SCHEMA = "facet-sprint/1";
 
@@ -428,6 +429,19 @@ function publicGuide({ selectedId, repoRoot, env, writeEnabled = false }) {
       endpoint: "/api/tide/sprint/approve",
       body: { sprintId: "sprintId", packetId: "pkt-001", gateId: "gateId", approved: true, by: "who（可选）", note: "备注（可选）" },
     },
+    ownership: {
+      enabled: Boolean(writeEnabled),
+      method: "POST",
+      endpoint: "/api/tide/sprint/ownership",
+      actions: ["claim", "assign", "takeover", "release"],
+      body: { sprintId: "sprintId", packetId: "pkt-001", action: "claim|assign|takeover|release", to: "who（assign 必填；takeover 省略默认本人）", by: "who（可选）", note: "备注（takeover 必填理由）" },
+      rules: {
+        claim: "认领无主包（默认认领给 --by 本人）；已被他人认领返回 409 OWNERSHIP_CONFLICT",
+        assign: "当前负责人转交给 --to（必须有当前 owner；同人返回 409 OWNERSHIP_UNCHANGED）",
+        takeover: "接管已有 owner 的包（--to 或 --by 本人，必须填写 --note 理由；原 owner 保留在审计 from）",
+        release: "释放当前 owner 回无主状态",
+      },
+    },
     dashboardUrl: "/sprint",
     dashboardHubUrl: "/#/dashboards",
     query: {
@@ -442,6 +456,7 @@ function publicGuide({ selectedId, repoRoot, env, writeEnabled = false }) {
       "selected.mode / modeName / modePlugin / storyGroups / modePlugin.materials / modePlugin.documents / modePlugin.method 描述本批使用的开发模式、story 分组、注入的辅助材料、文档交付物声明（固定 template id/version/digest）与方法层（阶段/门禁/角色/文档阶段绑定/记忆与 A2A 绑定）；继承自定义模式时 modePlugin 还带 extends/lineage 继承链。",
       "每个 packet 带 stageProgress（阶段完成/当前/阻塞）、gateResults + gateProgress（门禁通过/失败/待定）、documentResults + documentProgress（文档已产出/缺失/无效/待校验；format=object 的文档校验 object-template 实例结构与模板摘要）、gateApprovals/gateApprovalLog（人工/judge 裁决记录）、gateJudgeRuns（judge 评审记录）以及 memoryBinding（解析后的记忆 scope/key）。method.stageExecution=serial 时 packet 逐阶段执行：stageIndex 指向当前阶段、stageResults 记录每阶段提交与门禁结果；中间门禁通过后继续下一阶段，末阶段通过才进入 awaiting_integration。manual/judge 门禁用 `facet sprint approve --id <sprintId> --packet <pktId> --gate <gateId> [--by who] [--note text] [--revoke]` 批准/撤销，中间阶段批准后回到 queued 继续下一阶段，末阶段批准后回到 awaiting_integration；未集成串行包可用 `facet sprint reopen --id <sprintId> --packet <pktId> --stage <stageId> [--by who] [--note text] [--force]` 显式回退到指定阶段，旧结果进 packet.stageHistory（接口返回并投影），worktree 重置到该阶段前提交，默认要求干净，integrated/landed 冻结。",
       "本地模式（capabilities.approve=true）可在 /sprint 看板详情直接批准/撤销 manual/judge 门禁，或 POST /api/tide/sprint/approve（body: {sprintId, packetId, gateId, approved, by?, note?}）；托管/登录模式不注册该写路由，仅提供只读投影。",
+      "每个 packet 可带 ownership（assignee/assignedBy/assignedAt/action/note）与 ownershipLog（append-only 审计：at/action/from/to/by/note）；人工责任用 `facet sprint owner --id <sprintId> --packet <pktId> --action <claim|assign|takeover|release> [--to who] [--by who] [--note text]` 操作，本地看板详情直接认领/转交/接管/释放，或 POST /api/tide/sprint/ownership（body: {sprintId, packetId, action, to?, by?, note?}）；integrated/landed/no_changes 冻结，托管/登录模式不注册该写路由。",
       "选择开发模式：facet mode recommend --goal \"...\" --repo . 给出排序建议（默认附带历史完成率/重试率/耗时/门禁失败证据，--no-history 关闭）；facet mode stats 查看按模式汇总的历史效果；facet mode validate --repo . 校验；facet mode use <id> --repo . 写入 ~/.facet/dispatch/dev-mode，supervisor 下一拍用新模式规划；tide-guide 的 tide-sprint 技能是同一套流程的人/智能体说明。",
       "用 selected.packets[].status / statusColumn 判断哪些任务在跑、排队、完成或需要关注；lastError/summary/commitSha 给出结果。",
       "用 ?view=summary 拉轻量清单，用 ?id=<sprintId> 切换历史 sprint，用 ?status=... 或 ?column=... 过滤。",
@@ -461,6 +476,7 @@ function publicGuide({ selectedId, repoRoot, env, writeEnabled = false }) {
       sprintApprove: selectedId
         ? `node facet/cli/facet.js sprint approve --id ${selectedId} --packet <pktId> --gate <gateId> [--by who] [--note text] [--revoke]`
         : "node facet/cli/facet.js sprint approve --id <sprintId> --packet <pktId> --gate <gateId> [--by who] [--note text] [--revoke]",
+      owner: "node facet/cli/facet.js sprint owner --id " + (selectedId || "<sprintId>") + " --packet <pktId> --action <claim|assign|takeover|release> [--to who] [--by who] [--note text]",
       goalScan: "node facet/cli/facet.js goal scan --repo . --include-changes",
       list: "node facet/cli/facet.js sprint list",
     },
@@ -493,6 +509,8 @@ function compactPacket(packet) {
     ...(packet.name ? { name: packet.name } : {}),
     stageProgress: packet.stageProgress ?? [],
     ...(packet.responsibility !== undefined ? { responsibility: packet.responsibility } : {}),
+    ...(packet.ownership !== undefined ? { ownership: packet.ownership } : {}),
+    ...(Array.isArray(packet.ownershipLog) ? { ownershipLog: packet.ownershipLog.slice(-20) } : {}),
     ...(packet.stageIndex != null ? { stageIndex: packet.stageIndex } : {}),
     ...(Array.isArray(packet.stageResults) ? { stageResults: packet.stageResults } : {}),
     ...(Array.isArray(packet.stageHistory) ? { stageHistory: packet.stageHistory.slice(-10) } : {}),
@@ -543,7 +561,7 @@ export function readSprintSnapshot({
       service: "facet-tide-sprint",
       generatedAt: now,
       readOnly: true,
-      capabilities: { approve: Boolean(writeEnabled) },
+      capabilities: { approve: Boolean(writeEnabled), ownership: Boolean(writeEnabled) },
       selectedId: null,
       selected: null,
       sprints: [],
@@ -588,7 +606,7 @@ export function readSprintSnapshot({
     service: "facet-tide-sprint",
     generatedAt: now,
     readOnly: true,
-    capabilities: { approve: Boolean(writeEnabled) },
+    capabilities: { approve: Boolean(writeEnabled), ownership: Boolean(writeEnabled) },
     selectedId,
     selected,
     sprints,
@@ -633,6 +651,16 @@ const APPROVE_ERROR_STATUS = Object.freeze({
   GATE_NOT_FOUND: 404,
   GATE_NOT_APPROVABLE: 409,
   PACKET_ALREADY_INTEGRATED: 409,
+});
+
+const OWNERSHIP_ERROR_STATUS = Object.freeze({
+  USAGE: 400,
+  TAKEOVER_NOTE_REQUIRED: 400,
+  PACKET_NOT_FOUND: 404,
+  PACKET_CLOSED: 409,
+  OWNERSHIP_CONFLICT: 409,
+  OWNERSHIP_NOT_CLAIMED: 409,
+  OWNERSHIP_UNCHANGED: 409,
 });
 
 export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } = {}) {
@@ -737,6 +765,55 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
           ok: false,
           error: err?.code ? String(err.code).toLowerCase() : "sprint_approve_failed",
           code: err?.code ?? "SPRINT_APPROVE_FAILED",
+          detail: String(err?.message ?? err).slice(0, 300),
+        });
+      }
+    });
+    app.post("/api/tide/sprint/ownership", (req, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      if (isCrossOriginRequest(req)) {
+        res.status(403).json({ ok: false, error: "cross_origin_forbidden", detail: "ownership is only available same-origin" });
+        return;
+      }
+      const user = resolveUser(req);
+      if (!user) {
+        res.status(401).json({ ok: false, error: "Authentication required", loginUrl: "/auth/login" });
+        return;
+      }
+      const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+      const sprintId = String(body.sprintId ?? body.id ?? "").trim();
+      const packetId = String(body.packetId ?? body.packet ?? "").trim();
+      const action = String(body.action ?? "").trim();
+      if (!sprintId || !packetId || !action) {
+        res.status(400).json({
+          ok: false,
+          error: "invalid_request",
+          code: "USAGE",
+          detail: "sprintId, packetId and action are required",
+        });
+        return;
+      }
+      const record = readSprintRecord(sprintId);
+      if (!record) {
+        res.status(404).json({ ok: false, error: "sprint_not_found", code: "SPRINT_NOT_FOUND", detail: "sprint not found: " + sprintId });
+        return;
+      }
+      try {
+        const decision = decideSprintOwnership(record, {
+          packetId,
+          action,
+          to: typeof body.to === "string" ? body.to : "",
+          by: typeof body.by === "string" && body.by.trim() ? body.by : (user.email || "operator"),
+          note: typeof body.note === "string" ? body.note : "",
+        });
+        if (decision.changed) saveSprintRecord(record);
+        res.json(decision);
+      } catch (err) {
+        const status = OWNERSHIP_ERROR_STATUS[err?.code] ?? 500;
+        res.status(status).json({
+          ok: false,
+          error: err?.code ? String(err.code).toLowerCase() : "sprint_ownership_failed",
+          code: err?.code ?? "SPRINT_OWNERSHIP_FAILED",
           detail: String(err?.message ?? err).slice(0, 300),
         });
       }

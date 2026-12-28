@@ -226,6 +226,7 @@
   .tag.k-story { background: #cffafe; color: #0e7490; }
   .tag.k-other { background: #f1f5f9; color: #475569; }
   .tag.bp { background: #fef3c7; color: #92400e; }
+  .tag.owner { background: #e0f2fe; color: #075985; }
   .tc-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; font-size: 11px; color: var(--subtle); }
   .tc-meta .err-dot { color: #dc2626; }
   .tc-line { margin-top: 5px; font-size: 11.5px; color: #64748b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -851,6 +852,7 @@
     const idLine = p.changeId || p.storyId || p.candidateId || "";
     const tags = ['<span class="tag k-' + kind + '">' + esc(kindLabel(kind)) + '</span>'];
     if (p.blueprint) tags.push('<span class="tag bp" title="' + esc(p.blueprint) + '">' + esc(p.blueprint) + '</span>');
+    if (p.ownership && p.ownership.assignee) tags.push('<span class="tag owner" title="人工负责人">'+ "👤 " + esc(p.ownership.assignee) + "</span>");
     const stageProg = Array.isArray(p.stageProgress) ? p.stageProgress : [];
     const gateProg = p.gateProgress || null;
     const docProg = p.documentProgress || null;
@@ -1156,6 +1158,44 @@
 
     const sections = [];
     sections.push('<div class="d-section"><h3>基础信息</h3><div class="d-kv">' + extraRows.join("") + '</div></div>');
+    const canOwnership = Boolean(state.payload?.capabilities?.ownership);
+    const ownershipFrozen = ["integrated", "landed", "no_changes"].includes(p.status);
+    const ownershipOwner = p.ownership && p.ownership.assignee ? String(p.ownership.assignee) : "";
+    const ownershipLog = Array.isArray(p.ownershipLog) ? p.ownershipLog : [];
+    if (canOwnership || ownershipOwner || ownershipLog.length) {
+      const sprintIdForOwner = state.payload?.selected?.sprintId || "<sprintId>";
+      let ownerControls = "";
+      if (canOwnership && !ownershipFrozen) {
+        const controls = [];
+        if (!ownershipOwner) {
+          controls.push('<button type="button" data-own-action="claim" style="font-size:11.5px;padding:3px 8px;border:1px solid #2f7d4f;border-radius:4px;background:#fff;color:#1d6b3d">认领</button>');
+        } else {
+          controls.push('<input type="text" data-own-to maxlength="120" placeholder="转交给（用户名）" style="font-size:11.5px;padding:3px 6px;border:1px solid #d0d7de;border-radius:4px;min-width:130px" />');
+          controls.push('<button type="button" data-own-action="assign" style="font-size:11.5px;padding:3px 8px;border:1px solid #2563eb;border-radius:4px;background:#fff;color:#1d4ed8">转交</button>');
+          controls.push('<button type="button" data-own-action="takeover" style="font-size:11.5px;padding:3px 8px;border:1px solid #d0a24a;border-radius:4px;background:#fff;color:#8a5a00">接管</button>');
+          controls.push('<button type="button" data-own-action="release" style="font-size:11.5px;padding:3px 8px;border:1px solid #cbd5e1;border-radius:4px;background:#fff;color:#475569">释放</button>');
+        }
+        ownerControls = '<div class="own-controls" data-ownership data-packet="' + esc(p.id) + '" style="margin-top:6px;display:flex;align-items:center;flex-wrap:wrap;gap:5px">' + controls.join("") +
+          '<input type="text" data-own-note maxlength="500" placeholder="备注（接管必填理由）" style="font-size:11.5px;padding:3px 6px;border:1px solid #d0d7de;border-radius:4px;min-width:170px;flex:1" /></div>';
+      } else if (!canOwnership) {
+        ownerControls = '<div class="mono" style="font-size:11px;margin-top:4px">人工责任 CLI：node facet/cli/facet.js sprint owner --id ' + esc(sprintIdForOwner) + ' --packet ' + esc(p.id) + ' --action &lt;claim|assign|takeover|release&gt; --by &lt;who&gt; [--to who] [--note "..."]</div>';
+      } else {
+        ownerControls = '<div class="muted" style="font-size:11px;margin-top:4px">包已结束（' + esc(p.status) + '），人工责任已冻结</div>';
+      }
+      const ownerSummary = ownershipOwner
+        ? "负责人 <strong>" + esc(ownershipOwner) + "</strong>" + (p.ownership.assignedBy ? " · by " + esc(p.ownership.assignedBy) : "") + (p.ownership.note ? " · " + esc(String(p.ownership.note).slice(0, 120)) : "")
+        : "尚未指派人工负责人";
+      const ownerLogHtml = ownershipLog.length
+        ? '<ul class="d-list" style="margin-top:6px">' + ownershipLog.slice().reverse().map((e) => {
+          const at = e && e.at ? fmtFullTime(Date.parse(e.at)) : "—";
+          const from = e && e.from ? e.from : "无主";
+          const to = e && e.to ? e.to : "无主";
+          return '<li>' + esc(String(e && e.action || "—") + " · " + from + " → " + to + " · by " + String(e && e.by || "—") + " · " + at + (e && e.note ? " — " + e.note : "")) + '</li>';
+        }).join("") + '</ul>'
+        : "";
+      sections.push('<div class="d-section"><h3>人工责任</h3><div>' + ownerSummary + '</div>' + ownerControls + ownerLogHtml + '</div>');
+    }
+
     const stageProg = Array.isArray(p.stageProgress) ? p.stageProgress : [];
     if (stageProg.length) {
       const stageRows = stageProg.map((s, i) => {
@@ -1279,6 +1319,44 @@
       if (card) { e.preventDefault(); openDrawer(card.dataset.packetId); }
     });
     $("drawerBody").addEventListener("click", async (e) => {
+      const ownBtn = e.target.closest("[data-own-action]");
+      if (ownBtn) {
+        const wrap = ownBtn.closest("[data-ownership]");
+        const packetId = wrap && wrap.dataset.packet;
+        const sprintId = state.payload?.selected?.sprintId;
+        if (!packetId || !sprintId) return;
+        const action = ownBtn.dataset.ownAction;
+        const toEl = wrap.querySelector("[data-own-to]");
+        const noteEl = wrap.querySelector("[data-own-note]");
+        const to = toEl ? toEl.value.trim() : "";
+        const note = noteEl ? noteEl.value.trim() : "";
+        if (action === "assign" && !to) { window.alert("请填写转交对象"); return; }
+        if (action === "takeover" && !note) { window.alert("接管必须填写理由"); return; }
+        if (action === "takeover" && !window.confirm("确认接管该工作包？原负责人会保留在审计记录中。")) return;
+        if (action === "release" && !window.confirm("确认释放该工作包的人工负责人？")) return;
+        const originalText = ownBtn.textContent;
+        ownBtn.disabled = true;
+        ownBtn.textContent = "提交中…";
+        try {
+          const res = await fetch("/api/tide/sprint/ownership", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sprintId, packetId, action, to, note }),
+          });
+          let body = null;
+          try { body = await res.json(); } catch { body = null; }
+          if (!res.ok || !body || !body.ok) {
+            throw new Error((body && (body.detail || body.error)) || ("HTTP " + res.status));
+          }
+          await load();
+        } catch (err) {
+          window.alert("人工责任操作失败：" + (err instanceof Error ? err.message : String(err)));
+          ownBtn.disabled = false;
+          ownBtn.textContent = originalText;
+        }
+        return;
+      }
       const btn = e.target.closest("[data-approve-gate]");
       if (!btn) return;
       const wrap = btn.closest("[data-gate]");
