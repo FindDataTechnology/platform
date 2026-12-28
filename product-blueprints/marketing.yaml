@@ -58,7 +58,7 @@
 # 卡 1.1 的 9 缺口领域之一；tasks.yaml 1.1 / proposal.md gap=marketing）。进入通道、人确认是唯一
 # 写门见 product-blueprints/README.md；agent 不直写正式产品，本稿待人对口采用。
 schema: product-blueprint/v1
-version: 6
+version: 7
 updated: 2026-12-29
 
 vision: >-
@@ -342,6 +342,9 @@ user_stories:
     status: draft
     roles: [r-inquirer, r-marketing-ops]
     domains: [marketing]
+    links:
+      changes:
+        - marketing-inquiry-handoff-evidence
     acceptance:
       - id: acc-mkt-inq-1
         given: 公开落地页与其客服台入口（us-mkt-landing-page 的上游）
@@ -354,6 +357,9 @@ user_stories:
 
 
 history:
+  - version: 7
+    date: '2026-12-29'
+    note: 为 us-mkt-inquiry-handoff 登记 links.changes [marketing-inquiry-handoff-evidence]（访客从落地页客服台提交咨询返回可核受理编号且营销侧队列含来源页 + 运营回写已联系/已转线索后访客凭编号可查状态，两条场景探针真跑；故事保持 draft，verified 由 Tide gate/verdict 判定）。
   - version: 6
     date: '2026-12-29'
     note: 为 us-mkt-egress-failure-visible 登记 links.changes [marketing-egress-failure-visible-evidence]（出口层超时显式失败态 + 恢复重试真跑证据，带日期回执 2026-12-29；故事保持 draft，verified 由 Tide gate/verdict 判定）。
