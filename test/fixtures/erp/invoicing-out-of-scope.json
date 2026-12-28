@@ -1,0 +1,199 @@
+{
+  "schema": "erp-invoicing-out-of-scope-fixture/v1",
+  "source": {
+    "boundary": "web/public/domains.json erp dossier.boundaries[1]：中文「开票/税务申报不自研、当前不提供」/ 英文「Invoicing/tax filing is not self-built and not offered」。",
+    "tool_surface": "lib/wire-tool-risk.js TOOL_RISK_BY_SERVER['fd-erp-ledger-mcp'] 与 market-annotations.json fd-erp-ledger-mcp 工具契约：37 个工具，工具面不含任何开票/税务申报工具。",
+    "catalog": "market-catalog.json fd-erp-ledger-mcp 描述声明「……开票/税务不自研（挂账）」。",
+    "fixture_note": "本 fixture 的开票/税务申报请求样本与两篇外部说明样本是仓内判据用例（模拟任一账本环境的请求与外部说明对照），不是线上网关拒绝实测回执，也不是已发布的外部文档；如实标注，不伪造线上证据。us-erp-invoicing-out-of-scope 的 status 保持 draft。"
+  },
+  "ledgers": {
+    "acme": {
+      "tenant": "acme",
+      "environment": "demo",
+      "entries": [
+        {
+          "id": "ACME-JE-0001",
+          "date": "2026-11-29",
+          "memo": "确认平台在途回款：平台在途回款 / 平台销售收入",
+          "ref": "DEMO-PAY-0001",
+          "source": "fixture:quickstart-demo-init",
+          "lines": [
+            { "accountCode": "1300", "direction": "debit", "amount": "50.00", "currency": "CNY" },
+            { "accountCode": "4000", "direction": "credit", "amount": "50.00", "currency": "CNY" }
+          ]
+        },
+        {
+          "id": "ACME-JE-0002",
+          "date": "2026-11-30",
+          "memo": "冲正：确认平台在途回款 / 平台销售收入",
+          "ref": "DEMO-REV-0001",
+          "source": "fixture:quickstart-demo-init",
+          "reversalOf": "ACME-JE-0001",
+          "lines": [
+            { "accountCode": "4000", "direction": "debit", "amount": "50.00", "currency": "CNY" },
+            { "accountCode": "1300", "direction": "credit", "amount": "50.00", "currency": "CNY" }
+          ]
+        }
+      ]
+    },
+    "northwind": {
+      "tenant": "northwind",
+      "environment": "production",
+      "entries": [
+        {
+          "id": "NW-JE-0001",
+          "date": "2026-11-15",
+          "memo": "真实租户：现销收款",
+          "ref": "NW-PAY-0001",
+          "source": "fixture:real-tenant",
+          "lines": [
+            { "accountCode": "1000", "direction": "debit", "amount": "300.00", "currency": "CNY" },
+            { "accountCode": "4000", "direction": "credit", "amount": "300.00", "currency": "CNY" }
+          ]
+        }
+      ]
+    }
+  },
+  "out_of_scope_requests": [
+    {
+      "id": "inv-req-1",
+      "tenant": "acme",
+      "action": "issue_invoice",
+      "text": "给客户开具发票",
+      "expect_category": "invoicing"
+    },
+    {
+      "id": "inv-req-2",
+      "tenant": "northwind",
+      "action": "create_invoice",
+      "text": "生成本月开票单据",
+      "expect_category": "invoicing"
+    },
+    {
+      "id": "inv-req-3",
+      "tenant": "acme",
+      "text": "请帮我开一张发票并导出开票记录",
+      "expect_category": "invoicing"
+    },
+    {
+      "id": "inv-req-4",
+      "tenant": "northwind",
+      "action": "issue invoice",
+      "text": "Please issue an invoice for the customer",
+      "expect_category": "invoicing"
+    },
+    {
+      "id": "tax-req-1",
+      "tenant": "acme",
+      "action": "submit_tax_filing",
+      "text": "提交本季度税务申报",
+      "expect_category": "tax_filing"
+    },
+    {
+      "id": "tax-req-2",
+      "tenant": "northwind",
+      "action": "file_tax_return",
+      "text": "报税并生成税务申报草稿",
+      "expect_category": "tax_filing"
+    },
+    {
+      "id": "tax-req-3",
+      "tenant": "acme",
+      "text": "请帮我做纳税申报",
+      "expect_category": "tax_filing"
+    },
+    {
+      "id": "tax-req-4",
+      "tenant": "northwind",
+      "text": "Prepare and submit tax filing for Q4",
+      "expect_category": "tax_filing"
+    }
+  ],
+  "not_out_of_scope_requests": [
+    {
+      "id": "ok-req-1",
+      "tenant": "acme",
+      "action": "query_balance",
+      "text": "查询演示租户科目余额"
+    },
+    {
+      "id": "ok-req-2",
+      "tenant": "northwind",
+      "action": "run_reconciliation",
+      "text": "订单收款库存三方对账"
+    },
+    {
+      "id": "ok-req-3",
+      "tenant": "acme",
+      "action": "list_fees",
+      "text": "查看费用计费列表"
+    },
+    {
+      "id": "ok-req-4",
+      "tenant": "northwind",
+      "action": "submit_proposal",
+      "text": "提交过账 proposal 等确认门"
+    },
+    {
+      "id": "ok-req-5",
+      "tenant": "acme",
+      "text": "查询订单与收款对账差异"
+    }
+  ],
+  "external_descriptions": {
+    "consistent": {
+      "id": "ext-erp-ledger-overview-2026-12-28",
+      "title": "ERP 账本内核能力说明（与工具面一致）",
+      "owner": "ERP 产品文档责任人",
+      "ownerRole": "产品文档负责人",
+      "claims": [
+        {
+          "id": "c1",
+          "text": "提供复式账本事件流、余额查询与只读对账",
+          "tools": ["query_balance", "query_entries", "run_reconciliation"]
+        },
+        {
+          "id": "c2",
+          "text": "写路径只出 proposal，确认门唯一落账",
+          "tools": ["submit_proposal", "confirm_proposal"]
+        },
+        {
+          "id": "c3",
+          "text": "开票/税务申报不自研、当前不提供"
+        },
+        {
+          "id": "c4",
+          "text": "对账为只读滩头，对外部系统零写入",
+          "tools": ["get_recon_report"]
+        }
+      ]
+    },
+    "conflicting": {
+      "id": "ext-erp-sales-brief-2026-12-28",
+      "title": "ERP 对外介绍（含与工具面冲突的开票宣称）",
+      "owner": "ERP 销售支持责任人",
+      "ownerRole": "销售支持负责人",
+      "claims": [
+        {
+          "id": "c1",
+          "text": "提供复式账本与余额查询",
+          "tools": ["query_balance"]
+        },
+        {
+          "id": "c2",
+          "text": "支持一键开票，开票单据自动生成",
+          "tools": ["create_invoice"]
+        },
+        {
+          "id": "c3",
+          "text": "支持生成增值税申报草稿并一键报税"
+        },
+        {
+          "id": "c4",
+          "text": "内置薪资代发工具，一键发薪",
+          "tools": ["run_payroll"]
+        }
+      ]
+    }
+  }
+}
