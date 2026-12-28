@@ -10,8 +10,8 @@
 #
 # 注册状态：capability 面已进入 web/public/domains.json capabilities；solution 域注册留人裁决。
 schema: product-blueprint/v1
-version: 2
-updated: 2026-12-27
+version: 3
+updated: 2026-12-29
 
 vision: >-
   智能体接待接不住的时候，人无缝接手：会话进同一张桌、分工清楚、工单跟到底。
@@ -77,6 +77,9 @@ user_stories:
     status: ready
     roles: [r-agent-cs, r-operator]
     domains: []
+    links:
+      changes:
+        - service-desk-ticket-ownership-evidence
     acceptance:
       - id: A1
         given: 一个待跟进会话
@@ -88,6 +91,9 @@ user_stories:
         then: 结单有结论与操作者记录，不被静默关闭
 
 history:
+  - version: 3
+    date: 2026-12-29
+    note: 证据登记：us-sd-ticket-ownership 双侧登记 links.changes=[service-desk-ticket-ownership-evidence]（A1/A2 场景判据探针 + story-evidence change）；status 保持 ready，不改故事正文。
   - version: 2
     date: 2026-12-27
     note: 证据更新：Chatwoot 自托管栈退役，entry 改指 Facet 线程收件箱（#/tide?view=attention），service-desk 能力卡进入 domains.json capabilities。
