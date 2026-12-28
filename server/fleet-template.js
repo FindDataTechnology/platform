@@ -23,6 +23,12 @@ import {
   normalizeMemberKnowledge,
   checkMemberKnowledgeAgainstGrants,
 } from "../lib/team-knowledge.js";
+import {
+  MEMBER_MEMORY_CHARTER_MAX_CHARS,
+  normalizeTeamMemoryGrants,
+  normalizeMemberMemory,
+  checkMemberMemoryAgainstGrants,
+} from "../lib/team-memory.js";
 
 // Minimal cron check (the engine's own parser, applied standalone): this
 // module is also imported by the GATEWAY process (pack pre-validation), so it
@@ -217,7 +223,7 @@ const MEMBER_KNOWN_FIELDS = new Set([
 // 章程字数上限。与 `lib/pack-memory.js` 的「≤600 字散文」同源（agent 级
 // `memory.guidance` 的历史约定）。超限**拒收而不是截断**：截断会让作者以为
 // 写进去了，而读面显示的是一段被砍掉的话。
-export const MEMBER_CHARTER_MAX_CHARS = 600;
+export const MEMBER_CHARTER_MAX_CHARS = MEMBER_MEMORY_CHARTER_MAX_CHARS;
 
 // contextBudget range — mirrors server/fleet-model.js CONTEXT_BUDGET_FLOOR /
 // CONTEXT_BUDGET_CEILING (imported there, but this module must stay
@@ -244,25 +250,9 @@ const isPlainObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 // deployment-time fact (effortUnion from the live dshModels roster), so the
 // parser must not pretend to know them. The live write face
 // (validateConfigDims) owns the vocabulary gate. Returns an error string|null.
-// 逐岗章程的形状与上限（3.1 / 3.3）。只认 `memory.guidance` 的**字符串**形态：
-// 团队模板成员不是 agent 文档，四轴（store/read/write/process）是包级声明，
-// 成员的记忆块只有「这个岗记什么」这一件事。
-function validateMemberMemory(value, ref) {
-  if (value === null) return null;
-  if (!isPlainObject(value)) return `member '${ref}' memory must be a plain object or null`;
-  const extra = Object.keys(value).filter((k) => k !== "guidance");
-  if (extra.length) {
-    return `member '${ref}' memory may only carry 'guidance' (got ${extra.join(", ")}) — 四轴不是成员级声明，是包级`;
-  }
-  if (!Object.hasOwn(value, "guidance")) return null;
-  const g = value.guidance;
-  if (g === null) return null;
-  if (typeof g !== "string" || !g.trim()) return `member '${ref}' memory.guidance must be a non-empty string or null`;
-  if (g.length > MEMBER_CHARTER_MAX_CHARS) {
-    return `member '${ref}' memory.guidance is ${g.length} chars; at most ${MEMBER_CHARTER_MAX_CHARS} (拒收而不是截断——截断会让你以为写进去了)`;
-  }
-  return null;
-}
+// 逐岗记忆机制 + 章程（us-tb-member-memory-choice）：store/read/write 由
+// lib/team-memory.js 的统一形状闸与团队授权闸处理（未知 store/scope/写权限
+// 或越出团队授权 fail-closed）；guidance 仍沿用 ≤600 字、超限拒收不截断。
 
 function validateRuntimeField(key, value, ref) {
   const where = `member '${ref}' ${key}`;
@@ -503,9 +493,20 @@ export function parseFleetTemplate(manifest) {
     teamKnowledgeGrants = checked.grants;
   }
 
+  // 团队级记忆授权（us-tb-member-memory-choice A2）：`fleet.memory.grants`
+  // 声明本团队授权的记忆仓库、读范围与写权限；岗位声明超出它就被拒收并
+  // 指名岗位与字段，不静默降级成默认记忆机制。
+  let teamMemoryGrants = null;
+  if (section.memory !== undefined && section.memory !== null) {
+    const checked = normalizeTeamMemoryGrants(section.memory, "fleet.memory");
+    if (!checked.ok) return { ok: false, error: checked.error, code: "fleet_memory_invalid" };
+    teamMemoryGrants = checked.grants;
+  }
+
   const seenRefs = new Set();
   const pending = [];
   const memberKnowledgeByRef = new Map();
+  const memberMemoryByRef = new Map();
   for (const m of members) {
     if (!m || typeof m !== "object") return { ok: false, error: "each member must be an object" };
     const ref = m.ref;
@@ -542,10 +543,24 @@ export function parseFleetTemplate(manifest) {
         };
       }
     }
-    // 逐岗记忆章程（3.1 / 3.3）：形状 + 600 字上限，超限拒收不截断。
+    // 逐岗记忆机制 + 章程（us-tb-member-memory-choice）：先过形状闸（未知
+    // store/scope/authority、未知字段、章程超限全部拒收），再对团队授权做
+    // 子集判定；越出团队授权时指名岗位与字段（不静默降级成默认机制）。
     if (m.memory !== undefined) {
-      const err = validateMemberMemory(m.memory, ref);
-      if (err) return { ok: false, error: err, code: "fleet_member_memory_invalid" };
+      const checked = normalizeMemberMemory(m.memory, `member '${ref}' memory`);
+      if (!checked.ok) return { ok: false, error: checked.error, code: "fleet_member_memory_invalid" };
+      if (checked.memory) {
+        const exceeds = checkMemberMemoryAgainstGrants(checked.memory, teamMemoryGrants, { memberRef: ref });
+        if (!exceeds.ok) {
+          return {
+            ok: false,
+            error: exceeds.error,
+            code: "team_memory_exceeds_team_grant",
+            exceeding: exceeds.exceeding,
+          };
+        }
+        memberMemoryByRef.set(ref, checked.memory);
+      }
     }
     // 逐岗 RBAC 声明（team-builder us-tb-rbac-by-preference）：未知权限项
     // fail-closed，报错指明「待 agent-rbac 裁决」。
@@ -897,9 +912,9 @@ export function parseFleetTemplate(manifest) {
         // 并行份数与工作台（fleet-run-concurrency）：未声明即 null，不填默认。
         concurrency: m.concurrency ?? null,
         workbench: m.workbench ?? null,
-        // 逐岗章程：原样带过（未声明 = null，不填默认）。装台器把它写进该岗
-        // agent 文档的 memory.guidance，读面与 persona 从那里取同一份。
-        memory: m.memory ?? null,
+        // 逐岗记忆机制 + 章程：规范化后带过（未声明 = null，不填默认）。
+        // 装台器把整份声明落 fleet_members.memory；guidance 同时进 agent 文档。
+        memory: memberMemoryByRef.has(m.ref) ? memberMemoryByRef.get(m.ref) : null,
         // 逐岗 RBAC 声明：只在模板真的声明时出现在输出里（旧模板形状不变）。
         ...(m.rbac !== undefined ? { rbac: m.rbac } : {}),
         // 逐岗知库权限：只在模板真的声明时出现在输出里（旧模板形状不变）。
@@ -922,6 +937,7 @@ export function parseFleetTemplate(manifest) {
       ...(workspace ? { workspace } : {}),
       ...(teamRbac ? { rbac: teamRbac } : {}),
       ...(teamKnowledgeGrants ? { knowledge: { grants: teamKnowledgeGrants } } : {}),
+      ...(teamMemoryGrants ? { memory: { grants: teamMemoryGrants } } : {}),
     },
   };
 }
@@ -999,6 +1015,8 @@ export function exportFleetToTemplate(fleet, members, { plugins = [], sourcePack
           // 逐岗知库权限（us-tb-member-knowledge-role）：conditional so absent =
           // byte-identical to pre-change export; present → round-trips verbatim.
           ...(m.knowledge ? { knowledge: m.knowledge } : {}),
+          // 逐岗记忆机制 + 章程（us-tb-member-memory-choice）：present → round-trips.
+          ...(m.memory ? { memory: m.memory } : {}),
         };
       }),
       requires: [],
@@ -1015,6 +1033,9 @@ export function exportFleetToTemplate(fleet, members, { plugins = [], sourcePack
       ...(Array.isArray(fleet.knowledgeGrants) && fleet.knowledgeGrants.length
         ? { knowledge: { grants: fleet.knowledgeGrants } }
         : {}),
+      // 团队级记忆授权（us-tb-member-memory-choice）：随舰队行 round-trip，
+      // 保证导出的模板能重新通过「岗位记忆机制不得超出团队授权」的校验。
+      ...(fleet.memoryGrants ? { memory: { grants: fleet.memoryGrants } } : {}),
     },
   };
 }

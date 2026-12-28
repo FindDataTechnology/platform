@@ -1,0 +1,156 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-055-change-summary",
+  "title": "变更摘要",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "基于当前基线补全 team-builder 故事 us-tb-member-memory-choice 的逐岗记忆机制（专属区/pack 共享/全库 + 读/写轴 + 记忆章程）：模板与建队校验 fail-closed 指名岗位与字段，实化后写入舰队/岗位行与记忆访问决策表，运行期按岗位 read.scope 精确召回并拒绝兄弟专属区且落决策记录，同时补 HTTP 读写/决策读面与真实 DB 集成测试。",
+    "changes": [
+      {
+        "area": "lib/team-memory.js",
+        "description": "新增零 import 的纯函数层：团队记忆授权（stores/scopes/writeAuthorities）与岗位声明（store.home / read.scope / read.budget / write.authority / guidance）形状闸，未知值 fail-closed；有效值对团队授权做子集判定并指名岗位与字段；分类命名空间（d/<fleetId>/<memberId>、shared、u/<ownerEmail>，兄弟专属区归 other_member_own），提供页面召回过滤、读写访问裁决与决策记录生成。"
+      },
+      {
+        "area": "server/member-memory.js",
+        "description": "新增岗位记忆运行期：memberMemoryView 输出声明与生效机制/命名空间；evaluateAndRecordMemberMemoryAccess 执行访问裁决并把放行/拒绝都写入 fleet_memory_decisions；runMemberMemoryTurn 在单轮中按岗位机制过滤召回页面并处理访问请求（拒绝读兄弟专属区留决策记录）。"
+      },
+      {
+        "area": "server/fleet-template.js",
+        "description": "parseFleetTemplate 接入 fleet.memory.grants 与逐岗 memory 校验：未知 store/read.scope/write.authority 或越出团队授权时返回 fleet_member_memory_invalid / team_memory_exceeds_team_grant 并指名岗位与字段；合法声明规范化进 parse 输出，exportFleetToTemplate 条件 round-trip 团队授权与逐岗 memory，未声明时导出形状不变；MEMBER_CHARTER_MAX_CHARS 复用 team-memory 的 600 字上限。"
+      },
+      {
+        "area": "server/fleet-provisioner.js",
+        "description": "建队实化把 template.memory.grants 落到 fleet.memoryGrants、把逐岗 memory 落到 member.memory；模板升级仅在声明存在时覆盖声明（旧模板 null 不静默清空既有机制），新增成员同样携带 memory。"
+      },
+      {
+        "area": "server/routes/fleets-db.js + scripts/platform-pg-migrate.sql",
+        "description": "舰队表加 memory_grants、岗位表加 memory 列（SQLite ALTER 与 PG 迁移双侧），新增 fleet_memory_decisions 表及索引；createFleet/updateFleet/createMember/updateMember 与 deserializeFleet/deserializeMember 读写新字段；新增 appendMemoryDecision/listMemoryDecisions 并挂到 createFleetDatabase 返回值。"
+      },
+      {
+        "area": "server/routes/fleets.js",
+        "description": "memberView 带出 memory 原文与 memoryMechanism 生效值，memoryCharterFor 优先取岗位声明 guidance（旧行回落 agent 文档同源）；新增 GET /:id/members/:mid/memory、POST /:id/members/:mid/memory/access（被拒 403 且留决策记录）、GET /:id/members/:mid/memory/decisions；建岗与 PATCH 写面复用同一形状闸 + 团队授权闸，null 可清空声明。"
+      },
+      {
+        "area": "server.js",
+        "description": "fleetKnowledgeProfile 按成员声明的 read.scope/budget 覆盖团队/包/部署默认（非法声明 fail-closed 关闭记忆段）；fleetMemoryDigest 对声明了机制的岗位按 own/shared/own+shared/person 精确读取对应分区（不与兄弟专属区混合、单段失败不降级成更宽范围），未声明机制的旧行保持既有读面。未改动 rbac 宿主路由文件。"
+      },
+      {
+        "area": "lib/team-build-snapshot.js",
+        "description": "构建快照的岗位 memory 声明增加 live member.memory 回落，保证从路由建/改岗写入的逐岗机制也能在快照中回查。"
+      },
+      {
+        "area": "test/team-member-memory-choice.test.mjs + scripts/test-team-member-memory-routes.mjs",
+        "description": "新增测试覆盖 A1（甲乙两岗不同机制实化建队、各触发一轮召回受限、乙读共享成功/读甲专属区被拒不落内容且落决策记录、导出可重解析）与 A2（未知 store/scope/authority、超团队授权、无授权在建队解析与 PATCH 写面均被拒并指名岗位与字段）；同步更新 charter-chain 与 orchestration-purity 测试的白名单和旧规则断言。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/team-member-memory-choice.test.mjs",
+        "result": "tests 4 / pass 4 / fail 0：A1 pure 召回与访问裁决、A2 pure 未知值与超授权、A1 integration 实化两岗并各触发一轮（甲 own 仅 jia-own；乙 shared 仅 shared，读甲专属区 sibling_own_memory_forbidden 并落 fleet_memory_decisions）、A2 parse/provision 被拒模板不建队（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-team-member-memory-routes.mjs",
+        "result": "tests 2 / pass 2 / fail 0：GET memory 读面生效值正确；乙读 d/<fleet>/shared 200，读 d/<fleet>/jia 403 且 decisions 可回查 verdict=deny；PATCH 未知 store 400 fleet_member_memory_invalid、超授权 scope 400 team_memory_exceeds_team_grant 并指名 甲岗/memory.read.scope 'person'（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-fleet-member-charter-chain.mjs scripts/test-fleet-orchestration-purity.mjs",
+        "result": "tests 18 / pass 18 / fail 0：未知 memory 字段拒收、无团队授权的机制声明 fail-closed、team-memory.js 零 import 白名单通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-team-knowledge-role.mjs scripts/test-fleet-templates.mjs",
+        "result": "tests 40 / pass 40 / fail 0：既有知库/模板回归通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-fleet-member-memory-charter.mjs test/fleet-template-portability.test.mjs",
+        "result": "tests 11 / pass 11 / fail 0：既有记忆章程同源与模板导出/导入同构回归通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "for f in server.js server/fleet-template.js server/fleet-provisioner.js server/routes/fleets-db.js server/routes/fleets.js server/member-memory.js lib/team-memory.js lib/team-build-snapshot.js; do node --check \"$f\"; done && git diff --check",
+        "result": "全部模块语法检查通过；git diff --check 无输出 exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "/Users/chengsishi/finddata/paas/node_modules/.bin/biome check lib/team-memory.js server/member-memory.js server/fleet-template.js server/fleet-provisioner.js server/routes/fleets-db.js server/routes/fleets.js server.js lib/team-build-snapshot.js test/team-member-memory-choice.test.mjs scripts/test-team-member-memory-routes.mjs scripts/test-fleet-member-charter-chain.mjs scripts/test-fleet-orchestration-purity.mjs",
+        "result": "Checked 12 files in 141ms. No fixes applied.（exit 0）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本环境未连接真实 fd-memory 服务：A1 运行期证据以可注入页面的 runMemberMemoryTurn + 真实 SQLite fleets-db 决策记录，以及 HTTP 路由裁决/决策回查覆盖；server.js 的 digest 读取 wiring 通过语法检查但未对在线 fd-memory 做端到端调用。",
+      "read.scope=person（全库）走 personTokenFor 后请求 /digest（不带 project），依赖 fd-memory 对该请求的既有语义；本包验收场景未覆盖全库直连，仅覆盖 own/shared。",
+      "上次自动落地 main 在 server.js、lib/rbac-host-routes.js、rbac/services/facet-host.json 冲突；本次未改 rbac 两个文件，server.js 仅做局部导入与两处记忆 seam 的最小插入，仍需串行集成时关注同段变更。",
+      "scripts/test-fleet-db-exports.mjs 在当前分支预存在 WORKSPACE_MEMBER_ROLES 导出面漂移失败（本包未新增模块级导出，createFleetDatabase 方法不改变模块 export 面），不属于本包引入。"
+    ],
+    "followUps": [
+      "在具备真实 fd-memory 的环境补一条端到端冒烟：两岗建队后触发真实 turn，核对注入的 digest 仅含各自声明分区，并检查 person 全库 token 路径。",
+      "后续 UI/模板编辑器如需展示逐岗机制，可复用 memberView.memoryMechanism 与 memory/access 决策读面字段。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "team-memory-pure",
+      "path": "../../../../../lib/team-memory.js"
+    },
+    {
+      "id": "member-memory-runtime",
+      "path": "../../../../../server/member-memory.js"
+    },
+    {
+      "id": "fleet-template",
+      "path": "../../../../../server/fleet-template.js"
+    },
+    {
+      "id": "fleet-provisioner",
+      "path": "../../../../../server/fleet-provisioner.js"
+    },
+    {
+      "id": "fleets-db",
+      "path": "../../../../../server/routes/fleets-db.js"
+    },
+    {
+      "id": "fleets-routes",
+      "path": "../../../../../server/routes/fleets.js"
+    },
+    {
+      "id": "server-memory-seam",
+      "path": "../../../../../server.js"
+    },
+    {
+      "id": "story-unit-test",
+      "path": "../../../../../test/team-member-memory-choice.test.mjs"
+    },
+    {
+      "id": "story-route-test",
+      "path": "../../../../../scripts/test-team-member-memory-routes.mjs"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/team-builder.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "pkt-055 收口（sprint-20261229-000715）：基于当前 main 重建 us-tb-member-memory-choice 实现与测试（逐岗记忆机制纯函数/建队校验与落库/运行期召回与决策记录/HTTP 读面与写面），补全 blocks 与 refs 并置 status=review"
+    }
+  ]
+}

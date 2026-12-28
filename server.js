@@ -39,11 +39,12 @@ import { createMpAuth } from "./gateway/mp-auth.js";
 import { createAppAuth } from "./gateway/app-auth.js";
 import { createMpBindings } from "./gateway/mp-bindings.js";
 import { PLATFORM_DATA_DIR, storeDir } from "./paths.js";
-import { cellMemoryConfig, memberTokenFor } from "@finddatatechnology/yongyi-client";
+import { cellMemoryConfig, memberTokenFor, personTokenFor } from "@finddatatechnology/yongyi-client";
 import { describeFleetMemoryCoordinate, memberMountFrom } from "./lib/fleet-memory-coordinate.js";
 import { configureWaveLedgerDb, linkClaimSession } from "./lib/wave-ledger.js";
 import { createClaimSessionObserver, flotillaIdentityBootNotice, createFlotilla, openFlotillaStore, createLeaseEventListener } from "./agent-runner/flotilla/index.mjs";
 import { resolveReadPolicy, applyReadPolicy } from "./lib/pack-memory.js";
+import { resolveMemberMemoryMechanism } from "./lib/team-memory.js";
 import { registerDocumentRoutes } from "./server/routes/documents.js";
 import { registerKnowledgeRoutes, isKnowledgeInprocEnabled, knowledgeMountLogLine } from "./server/routes/knowledge.js";
 import { registerOfficeDocRoutes } from "./server/routes/office-docs.js";
@@ -2949,9 +2950,82 @@ ctx.fleetTurnLedger = createFleetTurnLedger({
     const block = typeof json?.digest === "string" ? json.digest : (json?.block ?? "");
     return typeof block === "string" && block.trim() ? block : null;
   };
+  // 逐岗记忆机制（us-tb-member-memory-choice A1）：声明了 store/read/write 的
+  // 岗位按自己的 read.scope 精确读对应分区（own/shared/own+shared/person），
+  // 不走旧读面「任何非 own+shared 都跳过自有分区」的模糊路径；任一段失败
+  // 只丢那一段，绝不降级成更宽的范围。
+  const readScopedProjectDigest = async (tok, project, query, budget) => {
+    const cfg = cellMemoryConfig(process.env);
+    if (!cfg) return null;
+    const u = new URL(`${cfg.url}/digest`);
+    if (project !== undefined) u.searchParams.set("project", project);
+    if (query) u.searchParams.set("q", query);
+    u.searchParams.set("k", "5");
+    u.searchParams.set("budget", String(budget));
+    const res = await fetch(u, { headers: { authorization: `Bearer ${tok}` }, signal: AbortSignal.timeout(8000) });
+    if (!res.ok) return null;
+    const json = await res.json().catch(() => null);
+    const block = typeof json?.digest === "string" ? json.digest : (json?.block ?? "");
+    return typeof block === "string" && block.trim() ? block : null;
+  };
+  const readDeclaredMemberDigest = async (fleetId, memberId, ownerEmail, scope, query, budget = 800) => {
+    const cfg = cellMemoryConfig(process.env);
+    const owner = ctx.runtimeOwnerEmail ?? ownerEmail ?? null;
+    if (!cfg || !owner) return null;
+    if (scope === "person") {
+      const tok = await personTokenFor(cfg, owner);
+      const block = await readScopedProjectDigest(tok, undefined, query, budget);
+      return block ? `【全库记忆】\n${block}` : null;
+    }
+    const tok = await memberTokenFor(cfg, { packId: fleetId, memberId, ownerEmail: owner });
+    const projects = scope === "own"
+      ? [{ source: "own", project: memberId }]
+      : scope === "shared"
+        ? [{ source: "shared", project: "shared" }]
+        : [
+            { source: "own", project: memberId },
+            { source: "shared", project: "shared" },
+          ];
+    const labels = { own: "本岗位记忆", shared: "团队记忆" };
+    const segments = [];
+    for (const probe of projects) {
+      try {
+        const block = await readScopedProjectDigest(tok, probe.project, query, budget);
+        if (block) segments.push(`【${labels[probe.source]}】\n${block}`);
+      } catch { /* 单段缺席不阻塞整节 */ }
+    }
+    return segments.length ? segments.join("\n\n") : null;
+  };
   ctx.fleetMemoryDigest = async (fleetId, memberTitle, memberId = null, scope = "own+shared") => {
     const m = await memoryFor();
     if (!m) return null;
+    // 成员级记忆机制优先于上层 profile 的 scope（岗位自己声明的读写轴）。
+    let memberOwnerEmail = null;
+    if (memberId) {
+      try {
+        const memberRow = getFleetDatabase().getMember(memberId);
+        const mech = resolveMemberMemoryMechanism(memberRow?.memory ?? null);
+        if (!mech.legacy) {
+          if (mech.invalid) return null;
+          if (mech.readScope === "off") return null;
+          try {
+            memberOwnerEmail = getFleetDatabase().getFleet(fleetId)?.ownerEmail ?? null;
+          } catch { /* owner fallback below */ }
+          try {
+            return await readDeclaredMemberDigest(
+              fleetId,
+              memberId,
+              memberOwnerEmail,
+              mech.readScope,
+              memberTitle ?? "",
+              Math.max(64, Math.min(800, mech.budget ?? 800)),
+            );
+          } catch {
+            return null;
+          }
+        }
+      } catch { /* 读不到成员行时回落既有读面 */ }
+    }
     if (scope === "off") return null;
     const out = await m.readDigest(fleetId, memberId ?? memberTitle ?? "", memberTitle ?? "", {
       budget: 1200,
@@ -3427,7 +3501,39 @@ attachDelegationAggregator(ctx).rearm();
       // fleet's installed source template, not the fleet id itself.
       const packId = fdb.getFleet?.(fleetId)?.sourceTemplate?.packId ?? null;
       const packManifest = packId ? (db.getInstalledPack(packId)?.manifest ?? null) : null;
-      const read = resolveReadPolicy({ fleetOverride: overrideRaw, packManifest, cellDefault: cellRaw });
+      let read = resolveReadPolicy({ fleetOverride: overrideRaw, packManifest, cellDefault: cellRaw });
+      // 逐岗记忆机制（us-tb-member-memory-choice）：岗位声明的读轴覆盖团队/
+      // 包/部署默认；非法声明 fail-closed 关闭记忆段（不静默降级）。
+      if (_memberId) {
+        const memberRow = fdb.getMember?.(_memberId) ?? null;
+        const mech = resolveMemberMemoryMechanism(memberRow?.memory ?? null);
+        if (!mech.legacy) {
+          if (mech.invalid) {
+            read = {
+              ...read,
+              scope: "off",
+              inherited_from: { ...read.inherited_from, scope: "member" },
+              enforced: { ...read.enforced, scope: "off" },
+            };
+          } else {
+            read = {
+              ...read,
+              scope: mech.readScope,
+              ...(mech.budget != null ? { budget: mech.budget } : {}),
+              inherited_from: {
+                ...read.inherited_from,
+                scope: "member",
+                ...(mech.budget != null ? { budget: "member" } : {}),
+              },
+              enforced: {
+                ...read.enforced,
+                scope: mech.readScope,
+                ...(mech.budget != null ? { budget: mech.budget } : {}),
+              },
+            };
+          }
+        }
+      }
       return applyReadPolicy(merged.profile, read);
     } catch {
       return null;
