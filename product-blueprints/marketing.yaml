@@ -58,8 +58,8 @@
 # 卡 1.1 的 9 缺口领域之一；tasks.yaml 1.1 / proposal.md gap=marketing）。进入通道、人确认是唯一
 # 写门见 product-blueprints/README.md；agent 不直写正式产品，本稿待人对口采用。
 schema: product-blueprint/v1
-version: 5
-updated: 2026-12-15
+version: 6
+updated: 2026-12-29
 
 vision: >-
   营销运营在一处看到境外采购信号、可查的实体目录与可承接咨询的公开落地页；
@@ -303,6 +303,9 @@ user_stories:
     status: draft
     roles: [r-marketing-ops, r-agent]
     domains: [marketing]
+    links:
+      changes:
+        - marketing-egress-failure-visible-evidence
     acceptance:
       - id: acc-mkt-eg-1
         given: 出口层超时
@@ -351,6 +354,9 @@ user_stories:
 
 
 history:
+  - version: 6
+    date: '2026-12-29'
+    note: 为 us-mkt-egress-failure-visible 登记 links.changes [marketing-egress-failure-visible-evidence]（出口层超时显式失败态 + 恢复重试真跑证据，带日期回执 2026-12-29；故事保持 draft，verified 由 Tide gate/verdict 判定）。
   - version: 5
     date: '2026-12-29'
     note: 为 us-mkt-data-coverage-browse 登记 links.changes [marketing-data-coverage-browse]（公开数据覆盖浏览：先已核验概念清单再按概念分项覆盖计数，带日期回执 2026-12-29；故事保持 draft，verified 由 Tide gate/verdict 判定）。

@@ -1,0 +1,121 @@
+{
+  "schema": "marketing.signals/v1",
+  "status": "partial",
+  "ok": true,
+  "query_succeeded": true,
+  "available": true,
+  "degraded": true,
+  "captured_at": "2026-12-28T17:46:36.250Z",
+  "query": {
+    "tool": "signals_recent",
+    "args": {
+      "limit_per_source": 3
+    },
+    "requested_at": "2026-12-28T17:46:36.250Z"
+  },
+  "count": 4,
+  "signals": [
+    {
+      "source": "worldbank-procnotices",
+      "entity": "Kenya·Kenya Digital Economy Acceleration Proje",
+      "event": "采购公告：Framework Agreement for Provision of Broadband Internet Capa",
+      "date": "2026-12-16",
+      "line": "wire",
+      "capability": "世行采购：柏讯·开放数据 / 行业数据",
+      "signal": "采购公告：Framework Agreement for Provision o|2026-12-16|worldbank-procnotices",
+      "detail": {
+        "project_id": "P170941",
+        "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+      }
+    },
+    {
+      "source": "nfra-penalty",
+      "entity": "兴业银行股份有限公司",
+      "event": "行政处罚：数据安全管理不到位、信息科技外包管理不到位等",
+      "date": "2026-11-06",
+      "line": "wire",
+      "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+      "signal": "行政处罚：数据安全管理不到位、信息科技外包管理不到位等|2026-11-06|nfra-penalty",
+      "detail": {
+        "amount": 695,
+        "office": "金融监管总局"
+      }
+    },
+    {
+      "source": "nfra-penalty",
+      "entity": "中国光大银行股份有限公司",
+      "event": "行政处罚：相关授信审批不审慎、授信授权管理不到位等",
+      "date": "2026-11-06",
+      "line": "wire",
+      "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+      "signal": "行政处罚：相关授信审批不审慎、授信授权管理不到位等|2026-11-06|nfra-penalty",
+      "detail": {
+        "amount": 180,
+        "office": "金融监管总局"
+      }
+    },
+    {
+      "source": "nfra-penalty",
+      "entity": "民生人寿保险股份有限公司",
+      "event": "行政处罚：财务数据不准确、保险资金运用不规范等",
+      "date": "2026-11-06",
+      "line": "wire",
+      "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+      "signal": "行政处罚：财务数据不准确、保险资金运用不规范等|2026-11-06|nfra-penalty",
+      "detail": {
+        "amount": 184,
+        "office": "金融监管总局"
+      }
+    }
+  ],
+  "source_failures": [
+    {
+      "source": "ted-notices",
+      "reason": "URLError: <urlopen error [Errno 111] Connection refused>",
+      "failed_hop": "egress",
+      "code": "EGRESS_ERROR",
+      "retryable": true
+    }
+  ],
+  "failed_hop": "egress",
+  "failure": {
+    "hop": "egress",
+    "hop_label": "出口层（fd-proxy-service）",
+    "code": "EGRESS_ERROR",
+    "message": "source ted-notices failed: URLError: <urlopen error [Errno 111] Connection refused>",
+    "retryable": true,
+    "retry_after_sec": 30,
+    "retry_after_at": "2026-12-28T17:47:06.250Z"
+  },
+  "retry": {
+    "retryable": true,
+    "retry_after_sec": 30,
+    "retry_after_at": "2026-12-28T17:47:06.250Z",
+    "hint": "建议 30 秒后重试；出口层恢复后重跑同一查询"
+  },
+  "hops": [
+    {
+      "name": "marketing-signals-mcp",
+      "label": "Marketing-signals MCP",
+      "ok": true,
+      "detail": "initialize / tools/list ok"
+    },
+    {
+      "name": "egress",
+      "label": "Egress layer (fd-proxy-service)",
+      "ok": false,
+      "detail": "ted-notices: URLError: <urlopen error [Errno 111] Connection refused>"
+    },
+    {
+      "name": "overseas-source",
+      "label": "Overseas data source",
+      "ok": false,
+      "detail": "ted-notices"
+    }
+  ],
+  "leads": [],
+  "leads_complete": false,
+  "partial_results": false,
+  "note": "只陈述可查公开事实；无对外触达能力。",
+  "answer": "境外信号（部分来源失败）（4 条）· 2026-12-28T17:46:36.250Z\n- 2026-12-16 · worldbank-procnotices · Kenya·Kenya Digital Economy Acceleration Proje · 采购公告：Framework Agreement for Provision of Broadband Internet Capa\n- 2026-11-06 · nfra-penalty · 兴业银行股份有限公司 · 行政处罚：数据安全管理不到位、信息科技外包管理不到位等\n- 2026-11-06 · nfra-penalty · 中国光大银行股份有限公司 · 行政处罚：相关授信审批不审慎、授信授权管理不到位等\n- 2026-11-06 · nfra-penalty · 民生人寿保险股份有限公司 · 行政处罚：财务数据不准确、保险资金运用不规范等\n部分来源失败：出口层（fd-proxy-service）（EGRESS_ERROR）— source ted-notices failed: URLError: <urlopen error [Errno 111] Connection refused>\n重试时机：建议 30 秒后重试（最早 2026-12-28T17:47:06.250Z）。"
+}

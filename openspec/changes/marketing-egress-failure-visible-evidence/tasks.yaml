@@ -1,0 +1,44 @@
+# 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: marketing-egress-failure-visible-evidence
+    files:
+      - lib/marketing-signals.js
+      - server/routes/marketing-signals.js
+      - server/routes/market-concept-read.js
+      - scripts/probe-marketing-signals.mjs
+      - scripts/test-marketing-egress-failure-visible.mjs
+      - test/marketing-signals.test.mjs
+      - openspec/changes/marketing-egress-failure-visible-evidence/acceptance.yaml
+      - openspec/changes/marketing-egress-failure-visible-evidence/proposal.md
+      - openspec/changes/marketing-egress-failure-visible-evidence/tasks.md
+      - openspec/changes/marketing-egress-failure-visible-evidence/tasks.yaml
+      - openspec/changes/marketing-egress-failure-visible-evidence/specs/marketing-egress-failure-visible-evidence/spec.md
+      - openspec/changes/marketing-egress-failure-visible-evidence/receipts/2026-12-29-marketing-signals-live-partial.json
+      - openspec/changes/marketing-egress-failure-visible-evidence/receipts/2026-12-29-marketing-signals-live-empty.json
+      - openspec/changes/marketing-egress-failure-visible-evidence/receipts/2026-12-29-marketing-signals-live-ok.json
+      - openspec/specs/marketing-egress-failure-visible-evidence/spec.md
+      - product-blueprints/marketing.yaml
+      - docs/tide/sprints/sprint-20261229-000715/pkt-064-change-summary/instance.json
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs marketing-egress-failure-visible-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: marketing-egress-failure-visible-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs marketing-egress-failure-visible-evidence
+      - id: probes-green
+        kind: command-succeeds
+        command: node scripts/test-marketing-egress-failure-visible.mjs --story us-mkt-egress-failure-visible --scenario acc-mkt-eg-1 && node scripts/test-marketing-egress-failure-visible.mjs --story us-mkt-egress-failure-visible --scenario acc-mkt-eg-2 && node --test test/marketing-signals.test.mjs
+    cls: codeable
