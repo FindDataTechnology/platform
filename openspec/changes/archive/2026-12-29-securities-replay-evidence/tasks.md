@@ -18,5 +18,5 @@
 
 ## Workflow follow-up
 
-- 故事保持 draft，由 Tide gate/verdict 按本 change 的 acceptance.yaml 与实测证据判定是否 verified；归档时把 `specs/securities-replay-evidence/spec.md` 合并进 `openspec/specs/securities-replay-evidence/spec.md`（已同步落盘）。
+- 已用 `openspec archive securities-replay-evidence --yes --json` 归档到 `openspec/changes/archive/2026-12-29-securities-replay-evidence/`，并把 `specs/securities-replay-evidence/spec.md` 合并口径落到 `openspec/specs/securities-replay-evidence/spec.md`（2026-12-29 pkt-024 已提前同步、内容一致，archive 判定 already in sync：specsUpdated=false，totals added 0 / modified 0 / removed 0 / renamed 0）；Goal Loop 扫描不再产出 `us-sec-deterministic-replay` 故事缺口或该 change 候选；故事 status 保持 draft，由 Tide gate/verdict 按本 change 的 acceptance.yaml 与实测证据判定是否 verified。
 - 后续改动 `lib/securities-replay.js`（`MarketDataArchive` / `replayStrategy` / `ReplayDataMissingError`）或 `server/routes/securities-replay.js` 后，重跑两条场景判据与 13 条单测确认口径未漂移。
