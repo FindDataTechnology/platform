@@ -72,7 +72,10 @@ export function DomainsView() {
         <p className="max-w-3xl text-sm text-muted-foreground">{t("facetDomains.subtitle")}</p>
       </header>
 
-      <div className="flex justify-end">
+      <div className="flex flex-wrap justify-end gap-4">
+        <a href="#/objects" data-testid="domain-objects-link" className="text-xs text-primary no-underline hover:underline">
+          {t("facetShell.entries.objects")} →
+        </a>
         <a href="#/abilities" data-testid="domain-abilities-link" className="text-xs text-primary no-underline hover:underline">
           {t("domainsPage.abilityCatalog.browse")} →
         </a>

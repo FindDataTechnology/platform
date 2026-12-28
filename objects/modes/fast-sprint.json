@@ -1,0 +1,20 @@
+{
+  "schema": "tide-development-mode-documents/1",
+  "modeId": "fast-sprint",
+  "description": "编码开发模式：land 阶段产出变更摘要；若改动涉及架构，则追加架构规格更新。",
+  "documents": [
+    {
+      "id": "change-summary",
+      "template": "doc-change-summary@latest",
+      "stage": "land",
+      "required": true
+    },
+    {
+      "id": "architecture-impact",
+      "template": "doc-architecture-spec@latest",
+      "stage": "land",
+      "required": false,
+      "when": "architecture_changed"
+    }
+  ]
+}

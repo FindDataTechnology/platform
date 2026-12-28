@@ -1,0 +1,20 @@
+{
+  "schema": "object-template/1",
+  "objectType": "document",
+  "id": "doc-module-spec",
+  "version": "1.0.0",
+  "kind": "module-spec",
+  "title": "可插拔模块规格",
+  "description": "用于 Tide 开发模式、harness adapter、MCP/技能插件等平台内可插拔模块：扩展点、配置、生命周期、隔离、兼容与回滚。",
+  "envelope": "spec-envelope/1",
+  "blocksSchema": "blocks.schema.json",
+  "prompt": "prompt.md",
+  "checks": ["no-placeholder-markers", "refs-resolve"],
+  "views": [
+    {
+      "id": "review",
+      "title": "模块规格评审页",
+      "renderer": "html-sections@1"
+    }
+  ]
+}

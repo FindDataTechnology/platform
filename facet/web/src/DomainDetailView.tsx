@@ -6,6 +6,7 @@ import { DomainSolutionView } from "@/components/domain/DomainSolutionView";
 import type { SolutionOpsPayload } from "@/components/domain/SolutionOpsSection";
 import { domainById, domainTrialPrompt, type DomainPayload } from "@/lib/domainsRender";
 import { buildTrialHandoff } from "@/lib/trialHandoff";
+import { DomainObjectLinks } from "./ObjectDocsView";
 
 const PLATFORM_ORIGIN = "https://platform.finddatatech.cloud";
 
@@ -96,6 +97,7 @@ export function DomainDetailView({ id }: { id: string }) {
   return (
     <>
       <DomainSolutionView d={d} onBack={() => { window.location.hash = "#/domains"; }} related={related} capabilities={data.capabilities ?? []} trialHref={trialHref} ops={ops} installedDashboards={installedDashboards} />
+      <DomainObjectLinks domainId={d.id} />
       {showInstall && (
         <section className="border-t border-border pt-5 mt-8" data-testid="domain-install-state">
           <h2 className="mb-3 text-[1.02rem] font-semibold">{zh ? "套装安装状态" : "Bundle install status"}</h2>

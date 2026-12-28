@@ -20,6 +20,7 @@ import { DocsView } from "./DocsView";
 import { DomainsView } from "./DomainsView";
 import { DomainDetailView } from "./DomainDetailView";
 import { AbilityCatalogView } from "@/components/domain/AbilityCatalogView";
+import { ObjectDocDetailView, ObjectDocsView } from "./ObjectDocsView";
 import { FleetsView } from "./FleetsView";
 import { RbacView } from "./RbacView";
 import { InfraView } from "./InfraView";
@@ -64,7 +65,7 @@ import { CopilotHost } from "./CopilotHost";
 // the view level — anonymous viewers get login guidance per pane, so the
 // provider pane (browser-local) stays viewable and #/settings never bounces
 // to the intro landing.
-type View = "intro" | "chat" | "infra" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "abilities" | "mine" | "curate" | "studio" | "fleets" | "tide" | "dashboards" | "settings" | "rbac" | "comm" | "legalTerms" | "legalPrivacy";
+type View = "intro" | "chat" | "infra" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "objects" | "objectDetail" | "abilities" | "mine" | "curate" | "studio" | "fleets" | "tide" | "dashboards" | "settings" | "rbac" | "comm" | "legalTerms" | "legalPrivacy";
 
 /** Identity probe result, in THREE states, and the difference matters:
  *    undefined — the probe has not answered yet (paint nothing identity-gated)
@@ -91,6 +92,9 @@ const VIEW_HASH: Record<View, string> = {
   domains: "#/domains",
   // 领域详情是 `<id>` 地址，同 packDetail：go("domainDetail") 不该被调用。
   domainDetail: "#/domains",
+  objects: "#/objects",
+  // 对象详情是 `<id>` 地址，同 domainDetail：go("objectDetail") 不该被调用。
+  objectDetail: "#/objects",
   abilities: "#/abilities",
   mine: "#/mine",
   curate: "#/curate",
@@ -136,6 +140,15 @@ function hashDomainId(hash: string): string | null {
     }
   }
   return null;
+}
+
+/** 方案对象详情的 id：`#/objects/<id>` → `<id>`；不是详情地址则 null。 */
+function hashObjectId(hash: string): string | null {
+  const path = hash.split("?")[0];
+  const prefix = "#/objects/";
+  if (!path.startsWith(prefix)) return null;
+  const id = path.slice(prefix.length);
+  return id ? decodeURIComponent(id) : null;
 }
 
 function hashSpecies(hash: string): string {
@@ -187,6 +200,8 @@ function viewFromHash(hash: string, user: WhoamiUser): View {
   if (path === "#/catalog") return "catalog";
   if ((path.startsWith("#/domains/") || path.startsWith("#/solutions/")) && path.length > ("#/domains/").length) return "domainDetail";
   if (path === "#/domains") return "domains";
+  if (path.startsWith("#/objects/") && path.length > "#/objects/".length) return "objectDetail";
+  if (path === "#/objects") return "objects";
   if (path === "#/abilities") return "abilities";
   if (path === "#/docs") return "docs";
   // 设置面匿名可达（facet-settings-surface D5）：身份门在页内按 pane 给登录引导，
@@ -303,7 +318,7 @@ interface CloudProviderInfo {
 
 type CloudStatusKey = "connected" | "configured" | "unreachable" | "disabled" | "unknown" | "loading";
 
-const CLOUD_VIEW_IDS = new Set<View>(["intro", "packs", "catalog", "domains", "docs"]);
+const CLOUD_VIEW_IDS = new Set<View>(["intro", "packs", "catalog", "domains", "objects", "docs"]);
 const CLOUD_STATUS_DOT: Record<CloudStatusKey, string> = {
   connected: "bg-emerald-500",
   configured: "bg-amber-500",
@@ -674,6 +689,7 @@ export function App() {
   // 详情页的 pack id 来自 hash 路径（`#/packs/<id>`），与视图一起更新。
   const [packDetailId, setPackDetailId] = useState<string | null>(() => hashPackId(window.location.hash));
   const [domainDetailId, setDomainDetailId] = useState<string | null>(() => hashDomainId(window.location.hash));
+  const [objectDetailId, setObjectDetailId] = useState<string | null>(() => hashObjectId(window.location.hash));
   // 设置面当前子页（`#/settings/<pane>`）；跟着 hashchange 走，深链与页内切换同一条路。
   const [settingsPane, setSettingsPane] = useState<SettingsPane>(() => hashSettingsPane(window.location.hash));
   // 舰队页的人看板三视图（`#/fleets?view=…`）：与 view 一起从 hash 派生，刷新
@@ -767,6 +783,7 @@ export function App() {
       setCatalogSpecies(hashSpecies(window.location.hash));
       setPackDetailId(hashPackId(window.location.hash));
       setDomainDetailId(hashDomainId(window.location.hash));
+      setObjectDetailId(hashObjectId(window.location.hash));
       setSettingsPane(hashSettingsPane(window.location.hash));
       setFleetView(hashFleetView(window.location.hash));
       setPacksView(packsViewOf(hash));
@@ -844,6 +861,7 @@ export function App() {
       // 落回「领域方案」的入口名，随后由 DomainDetailView 用领域标题覆盖。
       // chat 同理用既有 nav.chat（五语皆有），不新增 locale key。
       : view === "domainDetail" ? t("facetShell.entries.domains")
+      : view === "objectDetail" ? t("facetShell.entries.objects")
       : view === "legalTerms" ? t("legal.terms.title")
       : view === "legalPrivacy" ? t("legal.privacy.title")
       : view === "chat" ? t("nav.chat") : t(`facetShell.${ns}.${view}`);
@@ -938,6 +956,8 @@ export function App() {
         ? t("facetShell.entries.packs")
         : view === "domainDetail"
           ? t("facetShell.entries.domains")
+          : view === "objectDetail"
+            ? t("facetShell.entries.objects")
           : view === "legalTerms"
             ? t("legal.terms.title")
             : view === "legalPrivacy"
@@ -1285,6 +1305,8 @@ export function App() {
               <DomainDetailView id={domainDetailId ?? ""} />
             </Container>
           )}
+          {view === "objects" && <ObjectDocsView />}
+          {view === "objectDetail" && <ObjectDocDetailView id={objectDetailId ?? ""} />}
           {view === "mine" && (
             <Container>
               <MineView />

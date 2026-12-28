@@ -242,17 +242,17 @@ test("remote provider declares read-only views through the same registry (no han
   assert.equal(provider.status, "connected");
   assert.equal(provider.readOnly, true);
   assert.equal(provider.endpoint, "https://cloud.example");
-  assert.equal(provider.counts.views, 5);
+  assert.equal(provider.counts.views, 6);
   assert.equal(provider.counts.dashboards, 0);
 
   const views = registry.capabilities.views;
-  assert.deepEqual(views.map((v) => v.view), ["intro", "packs", "catalog", "domains", "docs"]);
+  assert.deepEqual(views.map((v) => v.view), ["intro", "packs", "catalog", "domains", "objects", "docs"]);
   assert.ok(views.every((v) => v.source === "remote" && v.owner === "remote:facet-cloud" && v.readOnly === true));
   assert.equal(views.find((v) => v.view === "packs").href, "#/packs");
   assert.equal(views.find((v) => v.view === "packs").providerStatus, "connected");
   assert.equal(registry.summary.remoteProviders, 1);
-  assert.equal(registry.summary.remoteViews, 5);
-  assert.equal(registry.summary.views, 5);
+  assert.equal(registry.summary.remoteViews, 6);
+  assert.equal(registry.summary.views, 6);
 });
 
 test("disabled cloud provider declares zero views and is not presented as connected", () => {

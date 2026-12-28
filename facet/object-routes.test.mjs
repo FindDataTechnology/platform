@@ -1,0 +1,155 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {
+  DEFAULT_OBJECTS_DIR,
+  buildObjectDocument,
+  buildObjectLibrary,
+  registerObjectRoutes,
+  resolveObjectsRoot,
+} from "./object-routes.js";
+
+function register(options = {}) {
+  const routes = new Map();
+  const app = {
+    use(prefix, router) {
+      for (const layer of router.stack) {
+        if (!layer.route) continue;
+        const routePath = layer.route.path === "/" ? prefix : `${prefix}${layer.route.path}`;
+        for (const method of Object.keys(layer.route.methods)) {
+          routes.set(`${method.toUpperCase()} ${routePath}`, layer.route.stack.map((s) => s.handle));
+        }
+      }
+    },
+  };
+  registerObjectRoutes(app, options);
+  return async function call(method, url, { params = {} } = {}) {
+    const handlers = routes.get(`${method} ${url}`);
+    assert.ok(handlers, `route not registered: ${url}`);
+    const res = {
+      statusCode: 200,
+      headers: {},
+      body: null,
+      setHeader(k, v) { this.headers[k.toLowerCase()] = v; },
+      status(code) { this.statusCode = code; return this; },
+      json(obj) { this.body = obj; return this; },
+      send(text) { this.body = text; return this; },
+    };
+    for (const handler of handlers) await handler({ method, params, headers: {} }, res);
+    return res;
+  };
+}
+
+test("resolveObjectsRoot honours explicit store, runtime overlay, then builtin seed", () => {
+  const explicit = resolveObjectsRoot({ env: { FACET_OBJECTS_ROOT: "/tmp/custom-objects" } });
+  assert.equal(explicit.source, "configured");
+  assert.equal(explicit.dir, "/tmp/custom-objects");
+
+  const emptyRuntime = fs.mkdtempSync(path.join(os.tmpdir(), "facet-objects-runtime-"));
+  const viaRuntimeMissing = resolveObjectsRoot({ env: {}, dataRoot: emptyRuntime });
+  assert.equal(viaRuntimeMissing.source, "builtin");
+  assert.equal(viaRuntimeMissing.dir, DEFAULT_OBJECTS_DIR);
+
+  const runtime = fs.mkdtempSync(path.join(os.tmpdir(), "facet-objects-runtime-"));
+  fs.mkdirSync(path.join(runtime, "objects", "registry"), { recursive: true });
+  fs.writeFileSync(path.join(runtime, "objects", "registry", "index.json"), "{}");
+  const overlay = resolveObjectsRoot({ env: {}, dataRoot: runtime });
+  assert.equal(overlay.source, "runtime");
+  assert.equal(overlay.dir, path.join(runtime, "objects"));
+});
+
+test("buildObjectLibrary summarises pinned templates, mode plans and linked domain instances", () => {
+  const lib = buildObjectLibrary({ dir: DEFAULT_OBJECTS_DIR, source: "builtin", env: {}, webDist: null });
+  assert.equal(lib.ok, true);
+  assert.equal(lib.schema, "facet-object-documents/1");
+  assert.equal(lib.counts.templates, 5);
+  assert.equal(lib.counts.instances, 25);
+  assert.equal(lib.counts.invalidInstances, 0);
+  assert.equal(lib.counts.domainCapabilityDocuments, 20);
+  assert.equal(lib.counts.pilotCapabilityDocuments, 1);
+  assert.equal(lib.counts.domainCapabilityAtoms, 96);
+  assert.equal(lib.counts.capabilityAtoms, 103);
+  assert.equal(lib.modes.length, 3);
+  assert.equal(lib.templates.filter((t) => t.latest).length, 4);
+
+  const domain = lib.instances.find((i) => i.id === "investment-research-solution");
+  assert.ok(domain, "domain solution instance present");
+  assert.equal(domain.domain, "investment-research");
+  assert.equal(domain.pack, "wire-investment-research");
+  assert.equal(domain.ref, "investment-research-solution@1.0.0");
+  assert.equal(domain.template.id, "doc-capability-solution");
+  assert.equal(domain.template.version, "1.0.0");
+  assert.match(domain.template.digest, /^sha256:[0-9a-f]{64}$/);
+  assert.equal(domain.integrity.ok, true);
+  assert.ok(domain.stats.capabilities > 0);
+  assert.equal(lib.counts.domainCapabilityDocuments, lib.instances.filter((i) => i.kind === "capability-solution" && i.domain).length);
+});
+
+test("buildObjectDocument returns blocks, template detail and history for a known object", () => {
+  const payload = buildObjectDocument("investment-research-solution", {
+    dir: DEFAULT_OBJECTS_DIR,
+    source: "builtin",
+    env: {},
+    webDist: null,
+  });
+  assert.ok(payload);
+  assert.equal(payload.ok, true);
+  assert.equal(payload.schema, "facet-object-document/1");
+  assert.equal(payload.document.id, "investment-research-solution");
+  assert.equal(payload.document.domain, "investment-research");
+  assert.ok(Array.isArray(payload.document.blocks.capabilities));
+  assert.ok(payload.document.blocks.capabilities.length > 0);
+  assert.equal(payload.document.templateDetail.id, "doc-capability-solution");
+  assert.equal(payload.document.templateDetail.version, "1.0.0");
+  assert.ok(Array.isArray(payload.document.changelog));
+  assert.equal(payload.document.integrity.ok, true);
+  const v11 = buildObjectDocument("facet-capability-assembly@1.0.1", { dir: DEFAULT_OBJECTS_DIR, source: "builtin" });
+  assert.ok(v11, "version-qualified ref resolves the upgraded instance");
+  assert.equal(v11.document.slug, "facet-capability-assembly-v11");
+  const refs = buildObjectLibrary({ dir: DEFAULT_OBJECTS_DIR, source: "builtin" }).instances.map((i) => i.ref);
+  assert.equal(new Set(refs).size, refs.length, "instance refs are unique even when ids repeat across versions");
+  assert.equal(buildObjectDocument("does-not-exist", { dir: DEFAULT_OBJECTS_DIR, source: "builtin" }), null);
+});
+
+test("routes are anonymous GET, no-store, and read the store live on every request", async () => {
+  const copy = fs.mkdtempSync(path.join(os.tmpdir(), "facet-objects-live-"));
+  fs.cpSync(DEFAULT_OBJECTS_DIR, copy, { recursive: true });
+  const call = register({ env: { FACET_OBJECTS_ROOT: copy }, webDist: null });
+
+  const list = await call("GET", "/api/object-documents");
+  assert.equal(list.statusCode, 200);
+  assert.equal(list.headers["access-control-allow-origin"], "*");
+  assert.equal(list.headers["cache-control"], "no-store");
+  assert.equal(list.body.ok, true);
+  assert.equal(list.body.store.source, "configured");
+  assert.equal(list.body.counts.instances, 25);
+
+  const detail = await call("GET", "/api/object-documents/:id", { params: { id: "investment-research-solution" } });
+  assert.equal(detail.statusCode, 200);
+  assert.equal(detail.body.document.blocks.summary.length > 0, true);
+
+  // Mutate the on-disk object; the very next request must reflect it without restart.
+  const file = path.join(copy, "instances", "investment-research-solution", "instance.json");
+  const inst = JSON.parse(fs.readFileSync(file, "utf8"));
+  inst.blocks.summary = "实时读取验证：修改后的摘要";
+  inst.version = "1.0.1";
+  inst.changelog.push({ version: "1.0.1", change: "测试实时更新", date: "2026-12-28" });
+  fs.writeFileSync(file, JSON.stringify(inst, null, 2));
+
+  const updated = await call("GET", "/api/object-documents/:id", { params: { id: "investment-research-solution" } });
+  assert.equal(updated.statusCode, 200);
+  assert.equal(updated.body.document.blocks.summary, "实时读取验证：修改后的摘要");
+  assert.equal(updated.body.document.version, "1.0.1");
+  assert.equal(updated.body.document.changelog.at(-1).change, "测试实时更新");
+
+  const missing = await call("GET", "/api/object-documents/:id", { params: { id: "missing-object" } });
+  assert.equal(missing.statusCode, 404);
+  assert.equal(missing.body.error, "object_document_not_found");
+
+  const broken = register({ env: { FACET_OBJECTS_ROOT: path.join(copy, "no-such-dir") }, webDist: null });
+  const unavailable = await broken("GET", "/api/object-documents");
+  assert.equal(unavailable.statusCode, 503);
+  assert.equal(unavailable.body.ok, false);
+});

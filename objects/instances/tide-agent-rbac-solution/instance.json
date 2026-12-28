@@ -1,0 +1,257 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "tide-agent-rbac-solution",
+  "title": "Tide Agent RBAC 统一权限能力解决方案",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "planning-packs",
+  "domain": "software-development",
+  "pack": "tide-agent-rbac",
+  "objectType": "document",
+  "kind": "capability-solution",
+  "template": {
+    "id": "doc-capability-solution",
+    "version": "1.0.0",
+    "digest": "sha256:5b0d558406a442c0d57f4d7215748b7bbd723b62ba2fac8b4e999d486b1a8459"
+  },
+  "mode": {
+    "id": "solution-design",
+    "stage": "review"
+  },
+  "blocks": {
+    "summary": "Tide Agent RBAC 以单一裁决点对主体×动作×资源×条件给出 allow/deny，团队授权被岗位继承且只能收窄，权限决策同 schema 留痕；五类执行面已接入（Facet HTTP 写闸、业务 API/清单闸、MCP 适配器、ACP 目录闸、CRUD 生成），但 facet-host 656 动作仍 shadow、ACP 无 permission 请求时需如实降级。",
+    "capabilities": [
+      {
+        "id": "unified-decision",
+        "summary": "统一裁决点：主体×动作×资源×条件→allow/deny；deny 优先、未知 action fail-closed、策略不缓存（撤销即时生效）",
+        "status": "declared",
+        "roles": [
+          "team-owner",
+          "agent-role",
+          "pack-author",
+          "team-builder",
+          "operator"
+        ]
+      },
+      {
+        "id": "team-role-narrowing",
+        "summary": "团队授权被岗位缺省继承，岗位只能收窄不能放宽；改一处声明，工具面与目录面同时变",
+        "status": "declared",
+        "roles": [
+          "team-owner",
+          "pack-author"
+        ]
+      },
+      {
+        "id": "toolface-projection",
+        "summary": "双视图投影与工具面交集：策略投影与 MCP tools/list 一致，工具面声明与执行面同源",
+        "status": "declared",
+        "roles": [
+          "team-owner",
+          "agent-role",
+          "pack-author",
+          "team-builder"
+        ]
+      },
+      {
+        "id": "execution-surface-gates",
+        "summary": "五类执行面接入：Facet HTTP 写闸、业务 API/清单闸、MCP/Runner 执行面、ACP 目录/文件闸、CRUD 生成器每动作走 decide()",
+        "status": "declared",
+        "roles": [
+          "team-builder",
+          "operator"
+        ]
+      },
+      {
+        "id": "decision-audit-query",
+        "summary": "同 schema 决策记录落 PG（rbac_decisions / fleet_rbac_decisions），可按主体与时间检索（含 revoke 前后相反判定），降级面如实呈现 RBAC_SURFACE_UNENFORCED",
+        "status": "declared",
+        "roles": [
+          "team-owner",
+          "operator"
+        ]
+      }
+    ],
+    "profiles": [
+      {
+        "role": "team-owner",
+        "required": [
+          "tide-agent-rbac:team-role-narrowing",
+          "tide-agent-rbac:unified-decision",
+          "tide-agent-rbac:decision-audit-query"
+        ],
+        "optional": [
+          "tide-agent-rbac:toolface-projection"
+        ],
+        "budget": {
+          "maxTokens": 6000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "rbac.policy.write"
+        ]
+      },
+      {
+        "role": "agent-role",
+        "required": [
+          "tide-agent-rbac:unified-decision",
+          "tide-agent-rbac:toolface-projection"
+        ],
+        "optional": [],
+        "budget": {
+          "maxTokens": 4000,
+          "maxOptional": 0
+        },
+        "permissions": [
+          "agent.tool.call"
+        ]
+      },
+      {
+        "role": "pack-author",
+        "required": [
+          "tide-agent-rbac:team-role-narrowing",
+          "tide-agent-rbac:toolface-projection"
+        ],
+        "optional": [
+          "tide-agent-rbac:unified-decision"
+        ],
+        "budget": {
+          "maxTokens": 5000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "pack.permission.declare"
+        ]
+      },
+      {
+        "role": "team-builder",
+        "required": [
+          "tide-agent-rbac:unified-decision",
+          "tide-agent-rbac:execution-surface-gates"
+        ],
+        "optional": [
+          "tide-agent-rbac:toolface-projection"
+        ],
+        "budget": {
+          "maxTokens": 5500,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "crud.generate"
+        ]
+      },
+      {
+        "role": "operator",
+        "required": [
+          "tide-agent-rbac:decision-audit-query",
+          "tide-agent-rbac:execution-surface-gates"
+        ],
+        "optional": [
+          "tide-agent-rbac:unified-decision"
+        ],
+        "budget": {
+          "maxTokens": 5500,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "rbac.decisions.read"
+        ]
+      }
+    ],
+    "evidence": [
+      {
+        "claim": "Agent RBAC 蓝图 v40（2026-12-27）：39 条 user_story、5 outcomes、5 roles、7 out_of_scope；蓝图校验 OK — 39 story(ies), version 40",
+        "source": "packs/tide-agent-rbac/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "规则层：5 类主体、5 个动作（read/create/update/delete/call）、12 个叶子条件运算符，资源模式仅 */尾部 prefix* /精确值；deny 优先、未知 action fail-closed、策略不缓存",
+        "source": "packs/tide-agent-rbac/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "本机复跑核心 RBAC 单测 30/30 通过；全量 RBAC 28 文件 124 tests / 122 pass / 2 fail（rbac-host-wire 生成物快照过期）",
+        "source": "packs/tide-agent-rbac/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "19 个外部服务 + acp-chat 清单已 enforce；facet-host 宿主 656 动作（345 写 + 311 读）清单仍 shadow；ACP 二进制不发 permission 请求时报警 RBAC_SURFACE_UNENFORCED",
+        "source": "packs/tide-agent-rbac/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "本机复跑 node check-pack.mjs packs/tide-agent-rbac 与 node check-workspace.mjs 均通过（2026-12-28）",
+        "source": "packs/tide-agent-rbac/index.yaml",
+        "status": "verified"
+      }
+    ],
+    "gaps": [
+      "全量 RBAC 单测 122/124，2 项失败来自 rbac-host-routes.js / facet-host.json 快照过期，发布前需干净分支重生成并复跑 124/124（R-01）",
+      "facet-host 宿主 656 动作清单仍 shadow；shadow 不得当作已生效（R-02）",
+      "19 个外部服务 + acp-chat enforce 是文档/特殊处置口径，本包只复跑单测与蓝图校验，需发布前跑 onboarding 检查刷新数字（R-06）",
+      "策略保存面 validatePolicy 尚未校验资源模式，与 team-rbac.validatePermissionItem 口径不一致，同一非法策略可能从不同入口得到不同结果（R-05）",
+      "不做跨组织联邦授权/B2B 委托、不做策略缓存/订阅推送、不做审批 obligation 执行器、不自研 IdP；裸 roleId principal 可能跨团队匹配，需统一 teamId:roleId（R-08）"
+    ],
+    "next_steps": [
+      "在干净分支重新生成 host 路由与 facet-host 清单，复跑全量 RBAC 单测到 124/124",
+      "逐项评估 facet-host shadow → enforce，并补 ACP permission 面降级验收",
+      "统一 rolePrincipalId(teamId, roleId) 带团队前缀，审策略时查裸 id",
+      "统一策略保存面资源模式校验（validatePolicy 与 team-rbac 口径），并用 06 decision-samples 做 CI 契约测试"
+    ],
+    "decisions": [
+      {
+        "decision": "新授权层只叠加不放宽既有四层闸（装包组门 / registry scope / public-facing deny / pack allowTools）",
+        "consequence": "保留历史边界，统一裁决点作为唯一新增层"
+      },
+      {
+        "decision": "策略不缓存，撤销对下一请求即时生效；仅 rbac_settings 允许 5s 短缓存与熔断",
+        "consequence": "性能优化不能用缓存单条策略结果，需要灰度观测裁决延迟"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "id": "pack-index-yaml",
+      "path": "../../../packs/tide-agent-rbac/index.yaml"
+    },
+    {
+      "id": "pack-01-project-canvas-md",
+      "path": "../../../packs/tide-agent-rbac/01-project-canvas.md"
+    },
+    {
+      "id": "pack-02-delivery-map-yaml",
+      "path": "../../../packs/tide-agent-rbac/02-delivery-map.yaml"
+    },
+    {
+      "id": "pack-03-scenario-journey-md",
+      "path": "../../../packs/tide-agent-rbac/03-scenario-journey.md"
+    },
+    {
+      "id": "pack-04-capability-map-mmd",
+      "path": "../../../packs/tide-agent-rbac/04-capability-map.mmd"
+    },
+    {
+      "id": "pack-05-glossary-and-rules-yaml",
+      "path": "../../../packs/tide-agent-rbac/05-glossary-and-rules.yaml"
+    },
+    {
+      "id": "pack-07-acceptance-rubric-yaml",
+      "path": "../../../packs/tide-agent-rbac/07-acceptance-rubric.yaml"
+    },
+    {
+      "id": "pack-08-roadmap-and-risks-md",
+      "path": "../../../packs/tide-agent-rbac/08-roadmap-and-risks.md"
+    },
+    {
+      "id": "pack-architecture-04-capability-map-c4",
+      "path": "../../../packs/tide-agent-rbac/architecture/04-capability-map.c4"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "从 packs/tide-agent-rbac 真源生成领域能力解决方案：5 个能力原子 + 5 个岗位档案 + 5 条证据"
+    }
+  ]
+}

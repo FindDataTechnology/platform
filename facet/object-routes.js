@@ -1,0 +1,478 @@
+// Object documents read face (object template / object instance mechanism).
+//
+// The FACET page is a live projection of the object store, not a rendered
+// one-off report: templates are immutable packages addressed by id@version with
+// a tree digest, instances pin {id, version, digest} and carry blocks + change
+// log, and mode document plans pin the templates they expect. Reading on every
+// request means a published template version or upgraded instance is visible
+// immediately, with its version history and integrity report.
+//
+// Store resolution order (first existing registry wins):
+//   1. FACET_OBJECTS_ROOT (configured runtime store)
+//   2. <DATA_ROOT>/objects (writable runtime overlay, seeded when present)
+//   3. bundled <repo>/objects (shipped read-only seed)
+//
+// Anonymous GET only: no writes, no generation, no model turn. Public read CORS
+// mirrors the domains/abilities read model.
+
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { Router } from "express";
+import {
+  ObjectError,
+  listTemplates,
+  planMode,
+  resolveTemplate,
+  validateInstanceData,
+} from "../lib/object-templates/store.js";
+import { readDomainsCatalogText } from "../lib/domains-catalog.js";
+
+export const OBJECT_DOCUMENTS_SCHEMA = "facet-object-documents/1";
+export const OBJECT_DOCUMENT_SCHEMA = "facet-object-document/1";
+export const DEFAULT_OBJECTS_DIR = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "objects",
+);
+
+/** Resolve the active object store root. Keeps the reason visible rather than
+ *  silently falling back when an explicitly configured store is missing. */
+export function resolveObjectsRoot({
+  env = process.env,
+  dataRoot = null,
+  fallbackDir = DEFAULT_OBJECTS_DIR,
+} = {}) {
+  const explicit = String(env?.FACET_OBJECTS_ROOT ?? "").trim();
+  if (explicit) return { dir: path.resolve(explicit), source: "configured" };
+  const runtimeDir = dataRoot ? path.join(dataRoot, "objects") : null;
+  if (runtimeDir && fs.existsSync(path.join(runtimeDir, "registry", "index.json"))) {
+    return { dir: runtimeDir, source: "runtime" };
+  }
+  return { dir: fallbackDir, source: "builtin" };
+}
+
+function readJsonFile(file) {
+  return JSON.parse(fs.readFileSync(file, "utf8"));
+}
+
+function compactErrors(errors = []) {
+  return errors.map((e) => ({
+    code: e.code || "ERROR",
+    message: e.message || String(e),
+    ...(e.path ? { path: e.path } : {}),
+  }));
+}
+
+function countByStatus(items = [], key = "status") {
+  const out = {};
+  for (const item of items) {
+    const status = typeof item?.[key] === "string" ? item[key] : "unknown";
+    out[status] = (out[status] || 0) + 1;
+  }
+  return out;
+}
+
+function summarizeBlocks(blocks = {}) {
+  if (!blocks || typeof blocks !== "object") return {};
+  const capabilities = Array.isArray(blocks.capabilities) ? blocks.capabilities : [];
+  const profiles = Array.isArray(blocks.profiles) ? blocks.profiles : [];
+  const evidence = Array.isArray(blocks.evidence) ? blocks.evidence : [];
+  const gaps = Array.isArray(blocks.gaps) ? blocks.gaps : [];
+  const nextSteps = Array.isArray(blocks.next_steps) ? blocks.next_steps : [];
+  const decisions = Array.isArray(blocks.decisions) ? blocks.decisions : [];
+  return {
+    capabilities: capabilities.length,
+    capabilityStatuses: countByStatus(capabilities),
+    profiles: profiles.length,
+    evidence: evidence.length,
+    evidenceStatuses: countByStatus(evidence),
+    gaps: gaps.length,
+    nextSteps: nextSteps.length,
+    decisions: decisions.length,
+  };
+}
+
+function domainLabelMap({ webDist = null, env = process.env } = {}) {
+  const fallbackFile = webDist ? path.join(webDist, "domains.json") : null;
+  const catalog = readDomainsCatalogText({ env, fallbackFile });
+  const map = new Map();
+  for (const d of catalog?.data?.domains ?? []) {
+    if (!d?.id) continue;
+    map.set(d.id, {
+      id: d.id,
+      label: d.label || d.id,
+      labelEn: d.label_en || d.label || d.id,
+      line: d.line || null,
+      lineLabel: d.lineLabel || null,
+    });
+  }
+  return map;
+}
+
+function summarizeTemplateEntry(dir, entry) {
+  const base = {
+    id: entry.id,
+    version: entry.version,
+    digest: entry.digest,
+    objectType: entry.objectType,
+    kind: entry.kind,
+    title: entry.title,
+    status: entry.status || "active",
+    latest: entry.latest === true,
+    fileCount: entry.fileCount ?? null,
+    replacedBy: entry.replacedBy || null,
+  };
+  try {
+    const t = resolveTemplate(dir, `${entry.id}@${entry.version}`);
+    return {
+      ...base,
+      description: t.manifest.description ?? "",
+      checks: t.manifest.checks ?? [],
+      views: (t.manifest.views ?? []).map((v) => ({ id: v.id, title: v.title ?? v.id, renderer: v.renderer })),
+      integrity: { ok: true, errors: [], warnings: [] },
+    };
+  } catch (err) {
+    return {
+      ...base,
+      integrity: {
+        ok: false,
+        errors: [{ code: err instanceof ObjectError ? err.code : "TEMPLATE_UNAVAILABLE", message: String(err?.message || err) }],
+        warnings: [],
+      },
+    };
+  }
+}
+
+function loadInstanceRecord(root, name) {
+  const dir = path.join(root, "instances", name);
+  const file = path.join(dir, "instance.json");
+  let data;
+  try {
+    data = readJsonFile(file);
+  } catch (err) {
+    return {
+      id: name,
+      title: name,
+      error: `instance.json unreadable: ${err?.message || err}`,
+      integrity: { ok: false, errors: [{ code: "INSTANCE_FILE_UNREADABLE", message: String(err?.message || err) }], warnings: [] },
+    };
+  }
+  let report = null;
+  try {
+    report = validateInstanceData(root, data, dir, { checkRefs: false });
+  } catch (err) {
+    report = {
+      ok: false,
+      errors: [{ code: err instanceof ObjectError ? err.code : "INSTANCE_VALIDATION_FAILED", message: String(err?.message || err) }],
+      warnings: [],
+      checks: [],
+    };
+  }
+  const templateState = report?.template
+    ? {
+        status: report.template.entry?.status || "active",
+        latest: report.template.entry?.status !== "deprecated",
+        replacedBy: report.template.replacedBy || null,
+      }
+    : null;
+  return {
+    id: data.id || name,
+    ref: data.version ? `${data.id || name}@${data.version}` : (data.id || name),
+    slug: name,
+    title: data.title || data.id || name,
+    version: data.version || null,
+    status: data.status || "unknown",
+    owner: data.owner || null,
+    objectType: data.objectType || null,
+    kind: data.kind || null,
+    domain: typeof data.domain === "string" ? data.domain : null,
+    pack: typeof data.pack === "string" ? data.pack : null,
+    template: data.template || null,
+    templateState,
+    mode: data.mode || null,
+    summary: typeof data.blocks?.summary === "string" ? data.blocks.summary : "",
+    stats: summarizeBlocks(data.blocks),
+    integrity: {
+      ok: report?.ok === true || report?.ok === undefined ? true : false,
+      errors: compactErrors(report?.errors),
+      warnings: compactErrors(report?.warnings),
+      checks: report?.checks || [],
+    },
+    changelogCount: Array.isArray(data.changelog) ? data.changelog.length : 0,
+    raw: data,
+  };
+}
+
+function listInstanceNames(root) {
+  const dir = path.join(root, "instances");
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name)
+    .filter((name) => fs.existsSync(path.join(dir, name, "instance.json")))
+    .sort();
+}
+
+function listModePlans(root) {
+  const dir = path.join(root, "modes");
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir)
+    .filter((name) => name.endsWith(".json"))
+    .sort()
+    .map((name) => {
+      const file = path.join(dir, name);
+      try {
+        const text = readJsonFile(file);
+        const plan = planMode(root, file);
+        return {
+          id: plan.modeId,
+          file: path.relative(root, file),
+          description: text.description || "",
+          documents: plan.documents,
+          integrity: { ok: true, errors: [] },
+        };
+      } catch (err) {
+        return {
+          id: name.replace(/\.json$/, ""),
+          file: path.relative(root, file),
+          description: "",
+          documents: [],
+          integrity: { ok: false, errors: [{ code: err instanceof ObjectError ? err.code : "MODE_PLAN_INVALID", message: String(err?.message || err) }] },
+        };
+      }
+    });
+}
+
+/** Build the list read model from an object store root. */
+export function buildObjectLibrary({
+  dir = DEFAULT_OBJECTS_DIR,
+  source = "builtin",
+  env = process.env,
+  webDist = null,
+} = {}) {
+  const registryFile = path.join(dir, "registry", "index.json");
+  if (!fs.existsSync(registryFile)) {
+    const err = new Error("objects store unavailable");
+    err.code = "OBJECTS_STORE_UNAVAILABLE";
+    err.detail = `missing registry at ${path.relative(path.dirname(dir), registryFile)}`;
+    throw err;
+  }
+  let templatesRaw;
+  try {
+    templatesRaw = listTemplates(dir);
+  } catch (err) {
+    const wrapped = new Error(err?.message || String(err));
+    wrapped.code = err instanceof ObjectError ? err.code : "OBJECTS_REGISTRY_INVALID";
+    throw wrapped;
+  }
+  const templates = templatesRaw.map((entry) => summarizeTemplateEntry(dir, entry));
+  const domains = domainLabelMap({ webDist, env });
+  const instances = listInstanceNames(dir).map((name) => {
+    const rec = loadInstanceRecord(dir, name);
+    const domainInfo = rec.domain ? domains.get(rec.domain) || null : null;
+    const { raw, ...summary } = rec;
+    return {
+      ...summary,
+      domainLabel: domainInfo?.label || rec.domain || null,
+      domainLabelEn: domainInfo?.labelEn || rec.domain || null,
+      line: domainInfo?.line || null,
+      lineLabel: domainInfo?.lineLabel || null,
+    };
+  });
+  // Keep capability solutions first and deterministic, followed by other kinds.
+  instances.sort((a, b) => {
+    const ak = a.kind === "capability-solution" ? 0 : 1;
+    const bk = b.kind === "capability-solution" ? 0 : 1;
+    if (ak !== bk) return ak - bk;
+    if (ak === 0 && Boolean(a.domain) !== Boolean(b.domain)) return a.domain ? -1 : 1;
+    if ((a.domain || "") !== (b.domain || "")) return String(a.domain || "").localeCompare(String(b.domain || ""));
+    return String(a.title || a.id).localeCompare(String(b.title || b.id));
+  });
+  const byKind = {};
+  for (const inst of instances) byKind[inst.kind || "unknown"] = (byKind[inst.kind || "unknown"] || 0) + 1;
+  const capabilityInstances = instances.filter((i) => i.kind === "capability-solution");
+  const domainInstances = capabilityInstances.filter((i) => Boolean(i.domain));
+  const rollup = (list) => {
+    const statuses = {};
+    let atoms = 0;
+    let profiles = 0;
+    let evidence = 0;
+    let gaps = 0;
+    for (const inst of list) {
+      const st = inst.stats?.capabilityStatuses || {};
+      for (const [k, v] of Object.entries(st)) statuses[k] = (statuses[k] || 0) + v;
+      atoms += inst.stats?.capabilities || 0;
+      profiles += inst.stats?.profiles || 0;
+      evidence += inst.stats?.evidence || 0;
+      gaps += inst.stats?.gaps || 0;
+    }
+    return { atoms, statuses, profiles, evidence, gaps };
+  };
+  const capabilityRollup = rollup(capabilityInstances);
+  const domainRollup = rollup(domainInstances);
+  return {
+    ok: true,
+    schema: OBJECT_DOCUMENTS_SCHEMA,
+    generatedAt: new Date().toISOString(),
+    store: { source },
+    counts: {
+      templates: templates.length,
+      activeTemplates: templates.filter((t) => t.status !== "deprecated").length,
+      instances: instances.length,
+      invalidInstances: instances.filter((i) => !i.integrity?.ok).length,
+      byKind,
+      capabilityDocuments: capabilityInstances.length,
+      domainCapabilityDocuments: domainInstances.length,
+      pilotCapabilityDocuments: capabilityInstances.length - domainInstances.length,
+      capabilityAtoms: capabilityRollup.atoms,
+      capabilityAtomStatuses: capabilityRollup.statuses,
+      domainCapabilityAtoms: domainRollup.atoms,
+      domainCapabilityAtomStatuses: domainRollup.statuses,
+      profiles: capabilityRollup.profiles,
+      domainProfiles: domainRollup.profiles,
+      evidence: capabilityRollup.evidence,
+      domainEvidence: domainRollup.evidence,
+      gaps: capabilityRollup.gaps,
+      domainGaps: domainRollup.gaps,
+    },
+    templates,
+    modes: listModePlans(dir),
+    instances,
+  };
+}
+
+/** Build the detail read model for one instance. */
+export function buildObjectDocument(id, {
+  dir = DEFAULT_OBJECTS_DIR,
+  source = "builtin",
+  env = process.env,
+  webDist = null,
+} = {}) {
+  if (!id || typeof id !== "string") return null;
+  const safe = path.basename(id);
+  if (safe !== id || safe.startsWith(".")) return null;
+  const dirs = listInstanceNames(dir);
+  let name = null;
+  const at = id.lastIndexOf("@");
+  const atVersion = at > 0 ? id.slice(at + 1) : null;
+  const atId = at > 0 ? id.slice(0, at) : null;
+  for (const candidate of dirs) {
+    if (candidate === id) { name = candidate; break; }
+    try {
+      const data = readJsonFile(path.join(dir, "instances", candidate, "instance.json"));
+      if (atId && atVersion) {
+        if (data?.id === atId && data?.version === atVersion) { name = candidate; break; }
+      } else if (data?.id === id) {
+        name = candidate;
+        break;
+      }
+    } catch { /* handled as invalid instance in list; keep looking */ }
+  }
+  if (!name) return null;
+  const rec = loadInstanceRecord(dir, name);
+  const data = rec.raw || {};
+  let templateDetail = null;
+  if (data.template?.id && data.template?.version) {
+    try {
+      const t = resolveTemplate(dir, `${data.template.id}@${data.template.version}`);
+      templateDetail = {
+        id: t.id,
+        version: t.version,
+        digest: t.digest,
+        kind: t.manifest.kind,
+        title: t.manifest.title,
+        description: t.manifest.description || "",
+        status: t.entry?.status || "active",
+        latest: !t.deprecated,
+        replacedBy: t.replacedBy || null,
+        checks: t.manifest.checks || [],
+        views: (t.manifest.views || []).map((v) => ({ id: v.id, title: v.title ?? v.id, renderer: v.renderer })),
+        blocksSchema: t.blocksSchema,
+        prompt: fs.existsSync(path.join(t.dir, t.manifest.prompt))
+          ? fs.readFileSync(path.join(t.dir, t.manifest.prompt), "utf8")
+          : null,
+      };
+    } catch (err) {
+      templateDetail = {
+        error: { code: err instanceof ObjectError ? err.code : "TEMPLATE_UNAVAILABLE", message: String(err?.message || err) },
+      };
+    }
+  }
+  const domains = domainLabelMap({ webDist, env });
+  const domainInfo = rec.domain ? domains.get(rec.domain) || null : null;
+  const { raw: _raw, ...summary } = rec;
+  return {
+    ok: true,
+    schema: OBJECT_DOCUMENT_SCHEMA,
+    generatedAt: new Date().toISOString(),
+    store: { source },
+    document: {
+      ...summary,
+      domainLabel: domainInfo?.label || rec.domain || null,
+      domainLabelEn: domainInfo?.labelEn || rec.domain || null,
+      line: domainInfo?.line || null,
+      lineLabel: domainInfo?.lineLabel || null,
+      blocks: data.blocks || {},
+      refs: Array.isArray(data.refs) ? data.refs : [],
+      changelog: Array.isArray(data.changelog) ? data.changelog : [],
+      migrations: Array.isArray(data.migrations) ? data.migrations : [],
+      templateDetail,
+    },
+  };
+}
+
+export function registerObjectRoutes(app, {
+  dataRoot = null,
+  webDist = null,
+  env = process.env,
+  fallbackDir = DEFAULT_OBJECTS_DIR,
+} = {}) {
+  const router = Router();
+  const cors = (res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+  };
+  const storeForRequest = () => resolveObjectsRoot({ env, dataRoot, fallbackDir });
+
+  router.get("/", (_req, res) => {
+    cors(res);
+    const { dir, source } = storeForRequest();
+    try {
+      res.json(buildObjectLibrary({ dir, source, env, webDist }));
+    } catch (err) {
+      res.status(503).json({
+        ok: false,
+        schema: OBJECT_DOCUMENTS_SCHEMA,
+        error: err?.code || "OBJECTS_STORE_UNAVAILABLE",
+        detail: String(err?.message || err).slice(0, 300),
+      });
+    }
+  });
+
+  router.get("/:id", (req, res) => {
+    cors(res);
+    const { dir, source } = storeForRequest();
+    try {
+      const payload = buildObjectDocument(req.params.id, { dir, source, env, webDist });
+      if (!payload) {
+        res.status(404).json({ ok: false, schema: OBJECT_DOCUMENT_SCHEMA, error: "object_document_not_found" });
+        return;
+      }
+      res.json(payload);
+    } catch (err) {
+      res.status(503).json({
+        ok: false,
+        schema: OBJECT_DOCUMENT_SCHEMA,
+        error: err?.code || "OBJECTS_STORE_UNAVAILABLE",
+        detail: String(err?.message || err).slice(0, 300),
+      });
+    }
+  });
+
+  app.use("/api/object-documents", router);
+  return { router };
+}
+
+export default { registerObjectRoutes, buildObjectLibrary, buildObjectDocument, resolveObjectsRoot };

@@ -1,0 +1,58 @@
+{
+  "schema": "object-registry/1",
+  "templates": {
+    "doc-architecture-spec": {
+      "1.0.0": {
+        "digest": "sha256:659684bf028208116eba9d560ada4a2c22cc74ad640f74818a0e32c49fbcbf7a",
+        "objectType": "document",
+        "kind": "architecture-spec",
+        "title": "架构规格（有限边界机制）",
+        "status": "deprecated",
+        "fileCount": 3,
+        "replacedBy": {
+          "id": "doc-architecture-spec",
+          "version": "1.1.0",
+          "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+        }
+      },
+      "1.1.0": {
+        "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003",
+        "objectType": "document",
+        "kind": "architecture-spec",
+        "title": "架构规格（有限边界机制）",
+        "status": "active",
+        "fileCount": 4
+      }
+    },
+    "doc-capability-solution": {
+      "1.0.0": {
+        "digest": "sha256:5b0d558406a442c0d57f4d7215748b7bbd723b62ba2fac8b4e999d486b1a8459",
+        "objectType": "document",
+        "kind": "capability-solution",
+        "title": "领域能力解决方案",
+        "status": "active",
+        "fileCount": 3
+      }
+    },
+    "doc-change-summary": {
+      "1.0.0": {
+        "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7",
+        "objectType": "document",
+        "kind": "change-summary",
+        "title": "变更摘要",
+        "status": "active",
+        "fileCount": 3
+      }
+    },
+    "doc-module-spec": {
+      "1.0.0": {
+        "digest": "sha256:7a5b401afc3f32ef4f9c4a7bf8951847c45f881604c69457eda0c02565748cc8",
+        "objectType": "document",
+        "kind": "module-spec",
+        "title": "可插拔模块规格",
+        "status": "active",
+        "fileCount": 3
+      }
+    }
+  }
+}

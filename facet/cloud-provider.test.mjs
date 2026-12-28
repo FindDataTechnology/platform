@@ -29,7 +29,7 @@ test("buildCloudRemoteProvider distinguishes configured / connected / unreachabl
   assert.equal(configured.kind, "remote");
   assert.equal(configured.status, "configured");
   assert.equal(configured.checkedAt, null);
-  assert.equal(configured.views.length, 5);
+  assert.equal(configured.views.length, 6);
   assert.ok(configured.views.every((v) => v.readOnly === true));
 
   const connected = buildCloudRemoteProvider({
@@ -47,7 +47,7 @@ test("buildCloudRemoteProvider distinguishes configured / connected / unreachabl
   assert.equal(unreachable.status, "unreachable");
   assert.equal(unreachable.error, "timeout");
   // 不可达仍保留声明（页面入口不丢），由状态明示而非假装断开
-  assert.equal(unreachable.views.length, 5);
+  assert.equal(unreachable.views.length, 6);
 
   const disabled = buildCloudRemoteProvider({ env: { FACET_CLOUD_DISABLED: "true" } });
   assert.equal(disabled.status, "disabled");
@@ -142,7 +142,7 @@ test("/api/cloud-provider exposes provider declarations and skips probing when d
   assert.equal(enabled.body.ok, true);
   assert.equal(enabled.body.provider.kind, "remote");
   assert.equal(enabled.body.provider.status, "unreachable");
-  assert.equal(enabled.body.provider.views.length, 5);
+  assert.equal(enabled.body.provider.views.length, 6);
 
   const disabledApp = makeApp();
   let disabledProbes = 0;

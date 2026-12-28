@@ -52,6 +52,7 @@ import { registerMobileDispatchRoutes } from "./mobile-dispatch-routes.js";
 import { registerMobileWorkRoutes } from "./mobile-work-routes.js";
 import { registerTideNodeDispatchRoutes } from "./tide-node-dispatch.js";
 import { registerSolutionRoutes } from "./solution-routes.js";
+import { registerObjectRoutes } from "./object-routes.js";
 import { sendDomainsCatalog } from "../packages/facet-runtime/src/index.js";
 import { registerSessionRoutes } from "./session-routes.js";
 import { registerAcpChatRoutes } from "./acp-chat.js";
@@ -710,6 +711,12 @@ registerSolutionRoutes(app, {
   dataRoot: DATA_ROOT,
   webDist: WEB_DIST,
 });
+
+// Versioned object documents live read face (`/api/object-documents`):
+// templates + instances + mode document plans are read per request so a new
+// template version or upgraded instance is visible without a rebuild. The
+// store is FACET_OBJECTS_ROOT > <DATA_ROOT>/objects > bundled ./objects.
+registerObjectRoutes(app, { dataRoot: DATA_ROOT, webDist: WEB_DIST });
 
 // Hosted session endpoints (facet-hosted-runtime 1.x): start / streamed turn /
 // stop, executed by the SAME kernel session runtime local `facet chat` uses.

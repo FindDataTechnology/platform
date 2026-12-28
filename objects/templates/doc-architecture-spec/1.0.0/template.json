@@ -1,0 +1,20 @@
+{
+  "schema": "object-template/1",
+  "objectType": "document",
+  "id": "doc-architecture-spec",
+  "version": "1.0.0",
+  "kind": "architecture-spec",
+  "title": "架构规格（有限边界机制）",
+  "description": "用于有明确边界的平台机制或子系统：不变量、组件、契约边界、决策与验证；不用于整个平台或客户解决方案。",
+  "envelope": "spec-envelope/1",
+  "blocksSchema": "blocks.schema.json",
+  "prompt": "prompt.md",
+  "checks": ["no-placeholder-markers", "refs-resolve"],
+  "views": [
+    {
+      "id": "review",
+      "title": "架构评审页",
+      "renderer": "html-sections@1"
+    }
+  ]
+}

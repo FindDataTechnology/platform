@@ -1,0 +1,13 @@
+{
+  "schema": "tide-development-mode-documents/1",
+  "modeId": "solution-design",
+  "description": "领域方案设计模式：review 阶段产出能力解决方案，记录能力原子、岗位档案、证据与缺口。",
+  "documents": [
+    {
+      "id": "capability-solution",
+      "template": "doc-capability-solution@latest",
+      "stage": "review",
+      "required": true
+    }
+  ]
+}

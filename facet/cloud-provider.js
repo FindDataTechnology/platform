@@ -43,6 +43,13 @@ export const CLOUD_VIEW_DEFS = Object.freeze([
     href: "#/domains",
   }),
   Object.freeze({
+    id: "objects",
+    view: "objects",
+    title: "方案对象",
+    description: "查看可版本化、可迭代的方案对象与模板版本",
+    href: "#/objects",
+  }),
+  Object.freeze({
     id: "docs",
     view: "docs",
     title: "使用指南",
