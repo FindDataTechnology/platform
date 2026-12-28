@@ -52,7 +52,25 @@ appId: com.finddata.platform
       - waitForAnimationToEnd
 - tapOn:
     id: 'code-input'
-- inputText: ${PAIRING_CODE}
+# iOS Maestro inputText intermittently dropped all but the first digit
+# (run 52398651281 typed "7" for 770264). Type one digit per command on iOS
+# so the controlled TextInput settles between keystrokes; Android keeps the
+# single-call path that has been stable on the emulator.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - inputText: ${PAIRING_CODE}
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - inputText: "${PAIRING_CODE.slice(0, 1)}"
+      - inputText: "${PAIRING_CODE.slice(1, 2)}"
+      - inputText: "${PAIRING_CODE.slice(2, 3)}"
+      - inputText: "${PAIRING_CODE.slice(3, 4)}"
+      - inputText: "${PAIRING_CODE.slice(4, 5)}"
+      - inputText: "${PAIRING_CODE.slice(5, 6)}"
 - tapOn:
     text: '.*二维码同时携带服务器地址与绑定码.*|.*The QR carries both the server address and the code.*'
 # iOS keyboard hide animation shifts the button; tapping mid-animation can miss

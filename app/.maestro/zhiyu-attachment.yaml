@@ -53,7 +53,23 @@ appId: com.finddata.platform
       - hideKeyboard
 - tapOn:
     id: 'code-input'
-- inputText: ${PAIRING_CODE}
+# iOS Maestro inputText intermittently drops digits (run 52398651281):
+# type one digit per command so the controlled TextInput settles between keys.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - inputText: ${PAIRING_CODE}
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - inputText: "${PAIRING_CODE.slice(0, 1)}"
+      - inputText: "${PAIRING_CODE.slice(1, 2)}"
+      - inputText: "${PAIRING_CODE.slice(2, 3)}"
+      - inputText: "${PAIRING_CODE.slice(3, 4)}"
+      - inputText: "${PAIRING_CODE.slice(4, 5)}"
+      - inputText: "${PAIRING_CODE.slice(5, 6)}"
 - runFlow:
     when:
       platform: Android

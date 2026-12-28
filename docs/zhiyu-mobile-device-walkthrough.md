@@ -180,6 +180,12 @@ Maestro YAML 只负责在正确的交互时刻拍照：
   commit、catalog 版本、每个 checkpoint 的 `capability` / `title` /
   `description` / `story`、文件字节数与 sha256、以及 `recordings` 对账结果，
   供映射到蓝图故事并对比两次 CI 之间交互证据的变化。
+- 配对码输入的 iOS 稳定性：Maestro iOS `inputText` 会偶发只键入第一个数字
+  （run `52398651281` 的 pairing flow 把 `770264` 只输成了 `7`，截图与
+  `code-input` 都停在 1 位）。5 条含配对码的 flow（pairing / capture / charts /
+  zhiyu / zhiyu-attachment）在 iOS 上改为每个命令输入 1 位
+  （`PAIRING_CODE.slice(i, i+1)`），让受控 `TextInput` 在两次按键之间完成状态
+  提交；Android 保持单次 `inputText` 不变。
 - 证据性质是 **mixed**：App、server.js、真实 local-zhiyu 内核和 PG 是本地的，
   ASR / AI 纪要上游是 `e2e/capture-upstream-mock.mjs` 的 stub；图表 / 房间 /
   附件 / dead-LLM 使用 `e2e/chaos-llm.js`、`e2e/zhiyu-gateway-mock.mjs` 与既有
