@@ -1,0 +1,110 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-021-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-rbac-shilun-enforce 基于当前 main（4d8007f266）重新完成：补齐 fd-shilun 写作项目接口的真跑验收脚本（scripts/rbac-shilun-acceptance.mjs）与契约测试（test/rbac-shilun-enforce.test.mjs），并在 onboarding 文档 6.8 节补复跑说明；真起真实 fd-shilun 8117（临时 SQLite + dev token）与 rbac-proxy 3199（Facet 3183，隔离 schema shilun_acceptance），落库 39 条角色策略（viewer 7 / operator 16 / admin 16）并走 shadow → enforce，实测 SHILUN_ENFORCE_ACCEPTANCE 13/13 passed；全程不改业务代码，也未触碰上次落地 main 冲突的 lib/rbac-host-routes.js、rbac/services/facet-host.json、server.js。",
+    "changes": [
+      {
+        "area": "scripts/rbac-shilun-acceptance.mjs",
+        "description": "新增 fd-shilun 写作项目接口 enforce 真跑验收脚本（us-rbac-shilun-enforce A1/A2）：真起真实 fd-shilun（uvicorn fd_shilun_api.main:app，默认 8117，临时 SQLite + FD_SHILUN_AUTH_DEV_TOKENS=token1=user_a）、独立 Facet 裁决点（3183，策略面落 tide 库隔离 schema shilun_acceptance，结束自动 drop）与 rbac-proxy（3199，读 rbac/services/shilun.json）；落团队授权 shilun-acceptance + viewer 7 / operator 16 / admin 16 共 39 条核心策略（岗位声明带团队前缀）；先 shadow 验证 viewer GET /api/v1/gov/doctypes 200 allow、viewer POST /api/v1/writing/projects 转发 201 + x-rbac-verdict=deny / x-rbac-mode=shadow 且落库 shadow-blocked-sl、operator POST 201 落 shadow-allowed-sl（共 2 条）；再切 enforce 验证 viewer GET 200 allow、viewer POST 403 RBAC_DENIED 且仍 2 条无 enforce-blocked-sl、operator POST 201 落 enforce-allowed-sl 且读回 3 条、无 RBAC 凭证 401（reasonCode=RBAC_IDENTITY_REQUIRED）、撤销 shilun-viewer-get-api-v1-gov-doctypes 即拒 403 与恢复同 ID 即放行 200、RBAC 放行但缺业务 Bearer 上游仍 401（两层鉴权正交）；缺真实上游/依赖时输出 BLOCKED(needs-environment) 并 exit 2，不伪造通过。"
+      },
+      {
+        "area": "test/rbac-shilun-enforce.test.mjs",
+        "description": "新增契约测试：锁定 rbac/services/shilun.json 处于 enforce、rollout.stage=enforce、identity.require=true/audience=shilun、guard.unmatched=deny、16 动作与 viewer 7 / operator 16 / admin * 角色隔离（GET /api/v1/gov/doctypes 与 writing projects 读写）；锁定向导 plan 生成的 viewer 7 / operator 16 / admin 16 共 39 条核心策略模板均通过 validatePolicy 并保留 writer 10 / document_officer 10 / proofreader 8 业务角色模板；锁定验收脚本 8117/3183/3199 端口、13 项检查与 shadow-blocked-sl/shadow-allowed-sl/enforce-blocked-sl/enforce-allowed-sl、FD_SHILUN_DB/FD_SHILUN_AUTH_DEV_TOKENS、业务 Bearer 与撤销恢复等证据串；A3 验证 onboarding check errors=0、actions>=1016、enforce 覆盖 >=9 含 shilun 且 shilun 扫描 16/16 无遗漏。"
+      },
+      {
+        "area": "docs/rbac-service-onboarding.md（§6.8 fd-shilun 节）",
+        "description": "在 fd-shilun enforce 试点记录末尾补充 2026-12-28 独立最小环境复跑说明：node scripts/rbac-shilun-acceptance.mjs（隔离 schema、39 条核心策略、13/13 输出与覆盖场景）与契约测试 node --test test/rbac-shilun-enforce.test.mjs（4/4），不改动其他章节与历史台账。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-122956/pkt-021-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs，status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/rbac-shilun-acceptance.mjs",
+        "result": "READY upstream http://127.0.0.1:8117 (fd_shilun_api.main:app) / READY facet http://127.0.0.1:3183 / READY rbac-proxy http://127.0.0.1:3199 mode=shadow → enforce；SHILUN_ENFORCE_ACCEPTANCE 13/13 passed（shadow viewer GET gov/doctypes 200 allow doctypes=8；shadow viewer POST 201 落 shadow-blocked-sl verdict=deny mode=shadow；shadow operator POST 201 count=2；enforce active-core=39/39 template=39；enforce viewer GET 200 allow；enforce viewer POST 403 RBAC_DENIED 且仍 2 条；operator POST 201 落 enforce-allowed-sl 读回 3 条；无 RBAC 凭证 401（code=RBAC_IDENTITY_INVALID, reasonCode=RBAC_IDENTITY_REQUIRED）；撤销即拒 403；恢复后 200；缺业务 Bearer 上游 401 verdict=allow），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-shilun-enforce.test.mjs test/rbac-service-manifest.test.mjs test/rbac-manifest-gate.test.mjs test/rbac-business-roles.test.mjs test/rbac-onboarding.test.mjs",
+        "result": "tests 26 / pass 25 / fail 0 / skipped 1（skip 为 sibling fd-erp-vertical-api 不在公开快照的既有环境用例；新增 shilun 契约 4/4 全绿），duration_ms 1591.31，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --json --repos-root /Users/chengsishi/finddata",
+        "result": "ok=true services=22 actions=2177 errors=[] warnings=1（唯一 warning 为 zhiyantai.json 扫描仓库不存在 /Users/chengsishi/finddata/zhiyantai-internal，与 shilun 无关）；shilun row ok=true mode=enforce actions=16 roles=6 scan 16/16 covered uncoveredWrites=[] staleActions=[]；全量 22 份清单 enforce 22 个且含 shilun（>= 蓝图基线 20 服务 / 1016 动作 / 9 个 enforce），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check scripts/rbac-shilun-acceptance.mjs test/rbac-shilun-enforce.test.mjs",
+        "result": "Checked 2 files in 97ms. No fixes applied.（0 警告 0 错误），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无空白错误/冲突标记，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "验收脚本依赖本机真实 fd-shilun 仓库与 server/.venv/bin/uvicorn（默认 /Users/chengsishi/finddata/fd-shilun，可用 FD_REPOS_ROOT 覆盖）、本机 PostgreSQL 5432 的 tide/facet 库以及工作树 node_modules（本工作树为指向共享依赖的 gitignore 软链，不入库）；缺任一依赖会输出 BLOCKED(needs-environment) 并 exit 2，不伪造通过。本次已在本机真跑 13/13 通过。",
+      "验收过程在共享 tide 库内创建临时隔离 schema shilun_acceptance 落 39 条策略并在 finally 自动 drop，默认端口 8117/3183/3199，临时目录 /tmp/rbac-shilun-acceptance；不写 fd-shilun 生产库，也不改业务代码；本次运行后确认三端口无残留监听、schema 已清理。",
+      "A3 蓝图口径 services=20 actions=1016 warnings=0 是 2026-12-25 时点的快照；当前工作树已有 22 份服务清单 / 2177 个动作，且本机缺 zhiyantai-internal 扫描仓产生 1 条无关 warning。契约测试以结构性下界 + shilun 单服务严格零告警/扫描覆盖 16/16 表达原意，未改写蓝图历史状态。",
+      "上次候选在旧 sprint 集成分支落地 main 时曾于 lib/rbac-host-routes.js / rbac/services/facet-host.json / server.js 冲突；本次基于当前 main（4d8007f266）重做，当前工作树仅新增验收脚本/契约测试并补 docs/rbac-service-onboarding.md 与交付文档，未改动上述三个冲突文件与历史台账。"
+    ],
+    "followUps": [
+      "后续 shilun 清单、角色策略或 rbac-proxy 裁决语义变更后，复用 node scripts/rbac-shilun-acceptance.mjs 复跑 A1/A2 场景并跑 node --test test/rbac-shilun-enforce.test.mjs。",
+      "story us-rbac-shilun-enforce 的完成状态由 Tide 在集成验证结算，本包未修改 product-blueprints/*.yaml、历史归档或台账。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "shilun-manifest",
+      "path": "../../../../../rbac/services/shilun.json"
+    },
+    {
+      "id": "acceptance-script",
+      "path": "../../../../../scripts/rbac-shilun-acceptance.mjs"
+    },
+    {
+      "id": "contract-test",
+      "path": "../../../../../test/rbac-shilun-enforce.test.mjs"
+    },
+    {
+      "id": "rbac-proxy",
+      "path": "../../../../../scripts/rbac-proxy.mjs"
+    },
+    {
+      "id": "onboarding-doc",
+      "path": "../../../../../docs/rbac-service-onboarding.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-021 基于当前 main 4d8007f266 重做：补齐 fd-shilun 写作项目接口 enforce 真跑验收脚本、契约测试与 onboarding 6.8 复跑说明，真跑 SHILUN_ENFORCE_ACCEPTANCE 13/13 passed，补全 blocks/refs 并将 status 置 review"
+    }
+  ]
+}
