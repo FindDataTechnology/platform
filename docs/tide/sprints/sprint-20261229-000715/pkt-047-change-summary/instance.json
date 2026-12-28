@@ -1,0 +1,156 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-047-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 us-sec-market-order 补齐一句话市价单实现与故事证据载体：扩展既有市价单账本与 POST /api/securities-trading/paper/orders，支持「买入 100 股 600519」解析、行情源取价成交、即时返回 FILLED 回执/fill/成交后持仓与账户摘要，并在无行情时返回 409 no_quote 且保持账本不变与只读路径可用；新增 change securities-market-order-evidence（2 条 acceptance 场景声明 + spec 增量同步），蓝图登记 links.changes 并升到 version 8；故事 status 保持 draft，未改上次落地 main 冲突的 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json。",
+    "changes": [
+      {
+        "area": "lib/securities-fill-receipt.js",
+        "description": "新增 parseMarketOrderSentence(sentence)：解析 demo 句型「买入 100 股 600519」/卖出变体（兼容全角数字与无空格），非法句型具名抛 INVALID_ORDER_SENTENCE；PaperFillLedger 支持可选 quoteProvider，placeMarketOrder({ sentence, ... }) 缺 price 时向行情源取价（fee 仍显式给出、不默认 0），行情源缺失或无报价抛 FillReceiptError code=no_quote 且账本/现金/持仓/成交完全不变；一句话与结构化字段冲突抛 ORDER_CONFLICT，显式 price 的既有回执路径保持兼容。"
+      },
+      {
+        "area": "server/routes/securities-fill-receipts.js",
+        "description": "既有 POST /api/securities-trading/paper/orders 接受 { sentence } 下单，响应在 receipt 外返回 fill（同回执）、position（成交后该标的 symbol/quantity/avg_price）与 summary（账户/持仓/最近成交）；no_quote 映射 HTTP 409；只读账户/成交/回执/对账端点不依赖行情仍返回 200。复用既有已注册路由与 RBAC 收编，未修改 server.js、lib/rbac-host-routes.js、rbac/services/facet-host.json。"
+      },
+      {
+        "area": "lib/securities-fill-receipt.test.mjs 与 server/routes/securities-fill-receipts.test.js",
+        "description": "增补 4 条库单测（句型解析与非法句型、一句话行情成交与持仓加权均价更新、结构化冲突/缺 fee 不默认 0、no_quote 状态不变与显式价格路径兼容）与 2 条路由测试（一句话下单响应 fill/position/summary 与 no_quote 409 只读保留；真实 loopback HTTP 真跑一句话市价单与无行情 409）。"
+      },
+      {
+        "area": "scripts/test-securities-trading-stories.mjs",
+        "description": "新增 us-sec-market-order.acc-sec-3 场景判据：校验 fd-paper-trading 在册与 demo 句型后，经 REST 连续两笔一句话「买入 100 股 600519」断言 FILLED 回执（price/quantity/ts/fee/notional/cash_delta 机读字符串）、fill 与 position 即时返回、持仓 100@12.5→200@13、现金 98745→97390 以及账户/成交/按订单 id 回执/对账一致。新增 us-sec-market-order.acc-sec-4：断言断开行情源后 POST 返回 409 no_quote 且无 receipt/fill、账本逐字段不变，只读账户/持仓/成交/回执/对账全部 200，默认无行情源账本同拒。"
+      },
+      {
+        "area": "openspec/changes/securities-market-order-evidence/ 与 openspec/specs/securities-market-order-evidence/spec.md",
+        "description": "新增故事证据载体 change：proposal 声明 stories=[us-sec-market-order]；acceptance.yaml 以 command-succeeds 把 acc-sec-3 / acc-sec-4 绑定到 scripts/test-securities-trading-stories.mjs 对应场景命令；spec 增量并同步主 spec，锁住一句话市价单成交与 no_quote 边界口径及双侧登记。"
+      },
+      {
+        "area": "product-blueprints/securities-trading.yaml",
+        "description": "在 us-sec-market-order 登记 links.changes: [securities-market-order-evidence]；蓝图 version 7→8、updated 置 2026-12-29 并追加 history v8；不改故事正文、验收文本与 draft 状态（不手改 verified）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-047-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog）并把 status 置为 review，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-market-order --scenario acc-sec-3",
+        "result": "pass us-sec-market-order.acc-sec-3: 一句话「买入 100 股 600519」→ FILLED @12.5 fee 5（fill/position 即时返回：100 @ 12.5）；再买 100 股 @13.5 → 持仓 200 @ 13、现金 97390；账户/成交/回执/对账一致（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-market-order --scenario acc-sec-4",
+        "result": "pass us-sec-market-order.acc-sec-4: 无实时行情下单返回 409 no_quote（无 receipt/fill、账本不变），只读账户/持仓/成交/回执/对账端点仍全部 200；无行情源默认账本同拒（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/securities-fill-receipt.test.mjs server/routes/securities-fill-receipts.test.js",
+        "result": "tests 20 / pass 20 / fail 0 / cancelled 0 / skipped 0（含 4 条新增库测试与 2 条新增路由测试，其中 1 条真实 loopback HTTP 真跑一句话下单与 no_quote 409）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --all",
+        "result": "11/11 条 securities-trading 场景判据全部 pass（既有账户摘要/确定性重放/成交回执/限价单场景未回归，新增 acc-sec-3 / acc-sec-4 pass；exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs securities-market-order-evidence",
+        "result": "securities-market-order-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml",
+        "result": "product-blueprints/securities-trading.yaml: OK — 11 story(ies), version 8；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate securities-market-order-evidence --type change --strict && openspec validate securities-market-order-evidence --type spec --strict",
+        "result": "Change 'securities-market-order-evidence' is valid；Specification 'securities-market-order-evidence' is valid（均 exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; ...filter candidates containing us-sec-market-order'",
+        "result": "blueprintsScanned=1 / activeChangesScanned=25 / storyGaps=6；候选里 us-sec-market-order hit=0（不再判缺口），仅新增 securities-market-order-evidence 作为活跃待归档 change 出现",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白或冲突标记问题",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "线上 paper.finddatatech.cloud 的带日期下单回执与真实 no_quote 回执仍未在本环境取得；本包证据来自仓内 PaperFillLedger 账本 + REST 路由真跑，成交价/手续费由测试注入的模拟 quoteProvider 给出，故事 status 保持 draft，verified 由 Tide gate/verdict 按证据判定。",
+      "未取得外部实时行情源；no_quote 路径由未注入 quoteProvider 的默认账本与返回 null 的行情源覆盖，不冒充线上行情。",
+      "本次复用既有已注册的 POST /api/securities-trading/paper/orders 路由与 RBAC 收编，未修改 server.js、lib/rbac-host-routes.js、rbac/services/facet-host.json（规避上次自动落地 main 的冲突面）；未新增独立前端下单输入框，一句话句通过 REST 请求体 { sentence } 接受。",
+      "本地工作树创建了 node_modules 软链指向 /Users/chengsishi/finddata/paas/node_modules（与同 sprint 其他 workbench 相同，已被 .gitignore 忽略），探针与单测依赖该软链；工作树里 .facet-acp-sessions.json 为 Tide 会话状态改动，未纳入本包提交。"
+    ],
+    "followUps": [
+      "由 Tide 集成门禁/故事裁决按 securities-market-order-evidence 的 acceptance.yaml 与实测证据结算 us-sec-market-order（status 保持 draft，不手改 verified）。",
+      "归档 securities-market-order-evidence 时确认 specs/securities-market-order-evidence/spec.md 已合并进 openspec/specs/securities-market-order-evidence/spec.md（已同步落盘）。",
+      "后续改动 lib/securities-fill-receipt.js 或 server/routes/securities-fill-receipts.js 后重跑两条场景探针与 20 条单测，确认一句话句型、加权均价与 no_quote 口径未漂移。",
+      "若需要线上真实带日期回执，接入 paper.finddatatech.cloud 沙箱/线上调用补齐（不在本包伪造线上实测）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "fill-receipt-lib",
+      "path": "../../../../../lib/securities-fill-receipt.js"
+    },
+    {
+      "id": "fill-receipt-routes",
+      "path": "../../../../../server/routes/securities-fill-receipts.js"
+    },
+    {
+      "id": "fill-receipt-tests",
+      "path": "../../../../../lib/securities-fill-receipt.test.mjs"
+    },
+    {
+      "id": "fill-receipt-route-tests",
+      "path": "../../../../../server/routes/securities-fill-receipts.test.js"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-securities-trading-stories.mjs"
+    },
+    {
+      "id": "evidence-acceptance",
+      "path": "../../../../../openspec/changes/securities-market-order-evidence/acceptance.yaml"
+    },
+    {
+      "id": "evidence-proposal",
+      "path": "../../../../../openspec/changes/securities-market-order-evidence/proposal.md"
+    },
+    {
+      "id": "evidence-spec",
+      "path": "../../../../../openspec/specs/securities-market-order-evidence/spec.md"
+    },
+    {
+      "id": "securities-blueprint",
+      "path": "../../../../../product-blueprints/securities-trading.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-047 补全故事 us-sec-market-order：扩展 fill-receipt 库/路由支持一句话市价单与 no_quote 边界，新增 change securities-market-order-evidence（acceptance.yaml 两条场景声明 + spec 增量并同步），蓝图登记 links.changes 并升 version 8 / history v8（status 保持 draft）；真跑两条场景探针 pass、20 条单测 pass、11 条 securities 场景全 pass，instance 状态置为 review"
+    }
+  ]
+}

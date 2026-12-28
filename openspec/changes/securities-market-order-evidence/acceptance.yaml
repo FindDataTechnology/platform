@@ -1,0 +1,12 @@
+# securities-trading us-sec-market-order 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-sec-market-order
+    scenario: acc-sec-3
+    kind: command-succeeds
+    target: node scripts/test-securities-trading-stories.mjs --story us-sec-market-order --scenario acc-sec-3
+    expect: "pass"
+  - story: us-sec-market-order
+    scenario: acc-sec-4
+    kind: command-succeeds
+    target: node scripts/test-securities-trading-stories.mjs --story us-sec-market-order --scenario acc-sec-4
+    expect: "pass"

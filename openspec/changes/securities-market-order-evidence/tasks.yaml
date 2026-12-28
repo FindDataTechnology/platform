@@ -1,0 +1,40 @@
+# 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: securities-market-order-evidence
+    files:
+      - lib/securities-fill-receipt.js
+      - lib/securities-fill-receipt.test.mjs
+      - server/routes/securities-fill-receipts.js
+      - server/routes/securities-fill-receipts.test.js
+      - scripts/test-securities-trading-stories.mjs
+      - openspec/changes/securities-market-order-evidence/acceptance.yaml
+      - openspec/changes/securities-market-order-evidence/proposal.md
+      - openspec/changes/securities-market-order-evidence/tasks.md
+      - openspec/changes/securities-market-order-evidence/tasks.yaml
+      - openspec/changes/securities-market-order-evidence/specs/securities-market-order-evidence/spec.md
+      - openspec/specs/securities-market-order-evidence/spec.md
+      - product-blueprints/securities-trading.yaml
+      - docs/tide/sprints/sprint-20261229-000715/pkt-047-change-summary/instance.json
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs securities-market-order-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: securities-market-order-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs securities-market-order-evidence
+      - id: probes-green
+        kind: command-succeeds
+        command: node scripts/test-securities-trading-stories.mjs --story us-sec-market-order --scenario acc-sec-3 && node scripts/test-securities-trading-stories.mjs --story us-sec-market-order --scenario acc-sec-4 && node --test lib/securities-fill-receipt.test.mjs server/routes/securities-fill-receipts.test.js
+    cls: codeable
