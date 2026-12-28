@@ -1,0 +1,132 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-001-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "ops-incident-20261228-1837-node-cheap-6-6443 收口：cheap-6 控制面 k3s 于 18:32–18:38 CST 发生真实短时重启中断（6443/2379 两轮不可达、7 个公网域 503/无响应），探针 18:41:33 连续 2 轮健康自动转 recovered；本包按实时卡落盘证据并补写 notes/op-20261228-1837.md，全程只读核查、未改集群。",
+    "changes": [
+      {
+        "area": "openspec/changes/ops-incident-20261228-1837-node-cheap-6-6443/notes/op-20261228-1837.md",
+        "description": "新增处置记录：汇总探针报告与状态机轮次（open→continue→recovered）、集群事件时间线（18:32:29 k3s 重应用 addon manifest、18:33:49 cloud-controller-manager 失 leader、18:37:58 k3s/kubelet 新进程启动、18:38:20–40 节点条件恢复与控制器重新选主）、根因判定（cheap-6 控制面真实短时中断，非 0052 式 DNS 目标误报）、只读处置动作与恢复确认，并明确宿主级触发源未定位（无 cheap-6 SSH 凭据）。"
+      },
+      {
+        "area": "openspec/changes/ops-incident-20261228-1837-node-cheap-6-6443/（proposal.md、tasks.yaml、tasks.md、notes/probe-20261228-1837.md、notes/recovered-20261228-1841.md）",
+        "description": "基线工作树 92157218db 无该 change 目录（卡原只存在于实时探针落盘目录 paas-tide-pump-wt）；按实时卡原样落盘 proposal、tasks.yaml、probe 证据与探针自动生成的 recovered 留痕，勾选 tasks.md 1.1；tasks.yaml 的 file-contains 验收目标为工作区根相对路径 openspec/changes/ops-incident-20261228-1837-node-cheap-6-6443/notes/op-20261228-1837.md，expect=恢复。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-183819/pkt-001-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs，status 由 draft 置为 review，changelog 追加本次收口记录，保留原 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/tide-ops-probe.mjs --dry-run",
+        "result": "ok=true、dryRun=true、state.phase=recovered、state.key=105c58b493c3；outcomes[0]: action=none、key=null、reasons=[]、severity=ok、recoveredNote 指向 notes/recovered-20261228-1841.md，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-tide-ops-probe.mjs",
+        "result": "tests 11 / pass 11 / fail 0 / skipped 0，duration_ms 1065.77，exit 0（含 state machine open→recovered after 2 clean rounds、targets file shape 等）",
+        "status": "passed"
+      },
+      {
+        "command": "kubectl --context cheap get nodes -o wide --request-timeout=15s && kubectl --context cheap get --raw=/readyz && kubectl --context cheap get --raw=/healthz/etcd",
+        "result": "8/8 节点 Ready（cheap-6 control-plane,etcd 100.64.0.13 v1.36.3+k3s1）；/readyz=ok；/healthz/etcd=ok；cheap-6 条件 EtcdIsVoter=True MemoryPressure=False DiskPressure=False PIDPressure=False Ready=True",
+        "status": "passed"
+      },
+      {
+        "command": "for d in platform facet mcp auth auth-admin paas-admin agent craw lex wire lawbench memory router token; do curl -s -o /dev/null -w '%{http_code}' --max-time 8 https://$d.finddatatech.cloud; done",
+        "result": "14/14 有 HTTP 响应且无 5xx/0：platform 200、facet 200、mcp 302、auth 302、auth-admin 302、paas-admin 302、agent 301、craw 200、lex 200、wire 200、lawbench 401、memory 200、router 200、token 200",
+        "status": "passed"
+      },
+      {
+        "command": "tailscale status | grep cheap6; dig +short cheap6.mesh.finddata.cn; nc -z -G 3 cheap6.mesh.finddata.cn 6443/2379; nc -z -G 3 100.64.0.13 6443/2379",
+        "result": "cheap6 active; cheap6.mesh.finddata.cn → 100.64.0.13；四个 TCP 端口直连均 succeeded（cheap6.mesh.finddata.cn:6443/2379、100.64.0.13:6443/2379）",
+        "status": "passed"
+      },
+      {
+        "command": "验收探针：openspec/changes/ops-incident-20261228-1837-node-cheap-6-6443/notes/op-20261228-1837.md 存在且包含「恢复」；tasks.md 1.1 已勾选",
+        "result": "op 记录存在且含「恢复确认」章节与「结论：恢复」；tasks.md「- [x] 1.1」；probe 状态机于 18:41:33 CST 自动写 notes/recovered-20261228-1841.md 并置 phase=recovered",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无空白错误/冲突标记，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "宿主级触发源未定位：本机没有 cheap-6 SSH 凭据（root@100.64.0.13 公钥拒绝、~/.ssh/config 无 cheap-6 条目），无法读 host journalctl -u k3s / dmesg；仅能从集群事件与 kubelet metrics 确认 k3s/kubelet 进程在 18:32:29–18:38:20 CST 间重启（process_start_time_seconds 18:37:58、kubelet system container start 18:38:20；pods cgroup startTime 仍为 2026-12-20T12:52:15Z，宿主未整机重启的旁证）。",
+      "cheap-6 为单控制面节点（control-plane,etcd）：中断窗口约 18:32–18:38 CST（约 5–6 分钟）内 kube-apiserver(6443)/etcd(2379) 不可达，7 个公网域返回 503/0，依赖 apiserver 的 cert-manager、cert-manager-cainjector、argocd-application-controller、law-rag embed-api 等控制器重启；探针与业务已自愈，控制面 HA 治理不在本包范围。",
+      "实时探针卡目录 paas-tide-pump-wt 与本工作树隔离：本次仅在工作树内按实时卡原样落盘留痕，未改实时泵目录；同 key 的历史 0052 等卡属早期 DNS 目标配置误报，本包未触碰。",
+      "本会话未挂载 fd-memory 的 memory_query / memory_write_page 工具，未能执行同 change 的 fd-memory 检索与写回；未伪造写入。"
+    ],
+    "followUps": [
+      "待取得 cheap-6 宿主只读日志权限后，排查 journalctl -u k3s --since \"2026-12-28 18:30\" 与 dmesg，确认 k3s 进程两度重启的触发源。",
+      "评估单控制面节点 cheap-6 的冗余/自动切换与更短探针窗口告警，降低 5–6 分钟控制面不可用对公网入口与控制器的影响。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "incident-proposal",
+      "path": "../../../../../openspec/changes/ops-incident-20261228-1837-node-cheap-6-6443/proposal.md"
+    },
+    {
+      "id": "incident-tasks",
+      "path": "../../../../../openspec/changes/ops-incident-20261228-1837-node-cheap-6-6443/tasks.md"
+    },
+    {
+      "id": "incident-tasks-yaml",
+      "path": "../../../../../openspec/changes/ops-incident-20261228-1837-node-cheap-6-6443/tasks.yaml"
+    },
+    {
+      "id": "probe-evidence",
+      "path": "../../../../../openspec/changes/ops-incident-20261228-1837-node-cheap-6-6443/notes/probe-20261228-1837.md"
+    },
+    {
+      "id": "recovered-evidence",
+      "path": "../../../../../openspec/changes/ops-incident-20261228-1837-node-cheap-6-6443/notes/recovered-20261228-1841.md"
+    },
+    {
+      "id": "op-record",
+      "path": "../../../../../openspec/changes/ops-incident-20261228-1837-node-cheap-6-6443/notes/op-20261228-1837.md"
+    },
+    {
+      "id": "probe-script",
+      "path": "../../../../../scripts/tide-ops-probe.mjs"
+    },
+    {
+      "id": "probe-classifier",
+      "path": "../../../../../lib/ops-probe.js"
+    },
+    {
+      "id": "probe-targets",
+      "path": "../../../../../lib/ops-probe-targets.json"
+    },
+    {
+      "id": "probe-test",
+      "path": "../../../../../scripts/test-tide-ops-probe.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-001 收口：ops-incident-20261228-1837-node-cheap-6-6443 按实时探针卡落盘 proposal/tasks.yaml/tasks.md/probe/recovered 留痕并补写 notes/op-20261228-1837.md；只读核查确认 cheap-6 控制面 18:32–18:38 CST 真实短时重启中断、18:41:33 探针自动 recovered；复跑 probe --dry-run（action=none/severity=ok）、探针单测 11/11、节点/etcd/14 端点健康核查；补全 blocks/refs 并将 status 置 review"
+    }
+  ]
+}
