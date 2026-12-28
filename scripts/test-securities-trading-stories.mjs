@@ -2,7 +2,7 @@
 // lane-skip: parameterized probe — requires --story/--scenario（无参被单元分片收集不算失败）
 // securities-trading 故事场景判据（us-sec-account-summary / us-sec-deterministic-replay /
 // us-sec-fill-receipt / us-sec-market-order / us-sec-limit-order / us-sec-quant-evidence /
-// us-sec-order-history）。
+// us-sec-order-history / us-sec-portfolio-breakdown）。
 //
 // 验收（product-blueprints/securities-trading.yaml）：
 //   acc-sec-1 登录路径：演示账户的真实回执（domains.json demo.sample）字段齐全，
@@ -38,6 +38,10 @@
 //             终态为已撤销（CANCELLED 已撤），原始记录来自限价单账本流水 journal。
 //   acc-sec-oh-2 时间范围跨多日回查：按订单聚合分页取回，总量 total 可见，跨页订单 id 不重复；
 //             跨日订单仍返回完整生命周期（含范围外的提交事件）。
+//   acc-sec-bd-1 模拟账户有跨标的、跨策略成交 → 请求持仓拆解 → 返回按标的/策略两轴分组的
+//             持仓市值与盈亏，两轴各组之和 = 账户总额（对账自洽，reconcile 复算并拒绝篡改）。
+//   acc-sec-bd-2 拆解中的任一格 → 展开其计算证据 → 展示该格的成交明细（逐笔成本/已实现）
+//             与取价口径（marks/provider/最近成交价），并给出分步算式可复核。
 //
 // 用法：node scripts/test-securities-trading-stories.mjs --story us-sec-account-summary --scenario acc-sec-1
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-deterministic-replay --scenario acc-sec-replay-1
@@ -46,6 +50,7 @@
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-limit-order --scenario acc-sec-limit-1
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-quant-evidence --scenario acc-sec-5
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-order-history --scenario acc-sec-oh-1
+//      node scripts/test-securities-trading-stories.mjs --story us-sec-portfolio-breakdown --scenario acc-sec-bd-1
 //      node scripts/test-securities-trading-stories.mjs --all
 
 import fs from "node:fs";
@@ -53,7 +58,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PaperTradingBoardAdapter } from "../lib/board-adapters.js";
 import { MarketDataArchive, ReplayDataMissingError, replayStrategy } from "../lib/securities-replay.js";
-import { PaperFillLedger, reconcileFillReceipts } from "../lib/securities-fill-receipt.js";
+import { PaperFillLedger, reconcileFillReceipts, reconcilePortfolioBreakdown } from "../lib/securities-fill-receipt.js";
 import { LimitOrderError, PaperLimitOrderLedger } from "../lib/securities-limit-order.js";
 import { registerSecuritiesReplayRoutes } from "../server/routes/securities-replay.js";
 import { registerSecuritiesFillReceiptRoutes } from "../server/routes/securities-fill-receipts.js";
@@ -1386,6 +1391,196 @@ function orderHistoryAcc2() {
     + ` 跨页订单 id 无重复且并集=7 笔；day3 单日回查 total=3 命中跨日 oh-span（matched_events=1，完整 PLACE→CANCEL 两步生命周期）`;
 }
 
+// ── us-sec-portfolio-breakdown：持仓按标的与策略双维度拆解 ─────────────────
+
+const BREAKDOWN_MARKS = {
+  "600519": { price: "15", source: "researcher_mark", as_of: "2026-12-28T08:00:00Z" },
+  "007355": { price: "7.5", source: "researcher_mark", as_of: "2026-12-28T08:00:00Z" },
+};
+const BREAKDOWN_FILLS = [
+  { order_id: "bd-1", symbol: "600519", side: "BUY", quantity: "100", price: "10", fee: "5", strategy: "trend", ts: "2026-12-20T01:00:00Z" },
+  { order_id: "bd-2", symbol: "600519", side: "BUY", quantity: "50", price: "12", fee: "3", strategy: "mean-revert", ts: "2026-12-21T01:00:00Z" },
+  { order_id: "bd-3", symbol: "007355", side: "BUY", quantity: "200", price: "5", fee: "2", strategy: "trend", ts: "2026-12-22T01:00:00Z" },
+  { order_id: "bd-4", symbol: "600519", side: "SELL", quantity: "40", price: "13", fee: "2.08", strategy: "trend", ts: "2026-12-23T01:00:00Z" },
+  { order_id: "bd-5", symbol: "007355", side: "BUY", quantity: "100", price: "6", fee: "1.5", strategy: "value", ts: "2026-12-24T01:00:00Z" },
+];
+
+// 种子：跨标的（600519/007355）、跨策略（trend/mean-revert/value）的成交全部经 REST 下单
+function seedBreakdownRoutes() {
+  const ledger = new PaperFillLedger({
+    accountId: "pt-bd",
+    startingCash: "100000",
+    markPriceProvider: ({ symbol }) => BREAKDOWN_MARKS[symbol] ?? null,
+  });
+  const call = paperRouteHarness(ledger);
+  for (const fill of BREAKDOWN_FILLS) {
+    const res = call("post", "/api/securities-trading/paper/orders", fill);
+    assert(res.statusCode === 200 && res.body?.ok === true,
+      `种子成交 ${fill.order_id} 失败：${res.statusCode} ${JSON.stringify(res.body)}`);
+    assert(res.body.receipt.strategy === fill.strategy,
+      `回执必须带 strategy=${fill.strategy}：${JSON.stringify(res.body.receipt.strategy)}`);
+  }
+  return { ledger, call };
+}
+
+const cents = (v) => Math.round(Number(v) * 100);
+const sumCents = (rows, field) => rows.reduce((acc, row) => acc + cents(row[field]), 0);
+
+async function portfolioBreakdownAcc1() {
+  const { call } = seedBreakdownRoutes();
+
+  // When：请求持仓拆解
+  const res = call("get", "/api/securities-trading/paper/accounts/pt-bd/breakdown");
+  assert(res.statusCode === 200 && res.body?.ok === true,
+    `持仓拆解失败：${res.statusCode} ${JSON.stringify(res.body)}`);
+  const b = res.body;
+  assert(b.schema === "securities-portfolio-breakdown/1", `schema 漂移：${b.schema}`);
+  assert(b.account_id === "pt-bd", `account_id 漂移：${b.account_id}`);
+
+  // Then 1：按两轴分组的持仓市值与盈亏（逐组数值可核）
+  assert(JSON.stringify(b.by_symbol.map((g) => [g.symbol, g.quantity, g.market_value, g.unrealized_pnl, g.realized_pnl, g.fees_total, g.pnl, g.cell_count])) === JSON.stringify([
+    ["007355", "300", "2250", "650", "0", "3.5", "646.5", 2],
+    ["600519", "110", "1650", "450", "120", "10.08", "559.92", 2],
+  ]), `按标的轴分组漂移：${JSON.stringify(b.by_symbol)}`);
+  assert(JSON.stringify(b.by_strategy.map((g) => [g.strategy, g.quantity, g.market_value, g.unrealized_pnl, g.realized_pnl, g.fees_total, g.pnl, g.cell_count])) === JSON.stringify([
+    ["mean-revert", "50", "750", "150", "0", "3", "147", 1],
+    ["trend", "260", "2400", "800", "120", "9.08", "910.92", 2],
+    ["value", "100", "750", "150", "0", "1.5", "148.5", 1],
+  ]), `按策略轴分组漂移：${JSON.stringify(b.by_strategy)}`);
+  assert(b.cells.length === 4, `(symbol × strategy) 格数应为 4：${b.cells.length}`);
+  assert(JSON.stringify(b.cells.map((c) => [c.cell_id, c.quantity, c.cost_basis, c.mark_price, c.market_value, c.unrealized_pnl, c.realized_pnl, c.fees_total, c.pnl])) === JSON.stringify([
+    ["007355::trend", "200", "1000", "7.5", "1500", "500", "0", "2", "498"],
+    ["007355::value", "100", "600", "7.5", "750", "150", "0", "1.5", "148.5"],
+    ["600519::mean-revert", "50", "600", "15", "750", "150", "0", "3", "147"],
+    ["600519::trend", "60", "600", "15", "900", "300", "120", "7.08", "412.92"],
+  ]), `单元格数值漂移：${JSON.stringify(b.cells)}`);
+
+  // Then 2：各组之和 = 账户总额（独立复算，不只看 reconciliation 布尔）
+  const account = b.account;
+  assert(account.cash_balance === "97306.42" && account.market_value === "3900" && account.equity === "101206.42",
+    `账户三项漂移：${JSON.stringify({ cash: account.cash_balance, mv: account.market_value, equity: account.equity })}`);
+  assert(account.starting_equity === "100000" && account.total_pnl === "1206.42",
+    `期初权益/总盈亏漂移：${JSON.stringify({ starting: account.starting_equity, pnl: account.total_pnl })}`);
+  assert(account.unrealized_pnl === "1100" && account.realized_pnl === "120" && account.fees_total === "13.58",
+    `盈亏拆分漂移：${JSON.stringify({ unrealized: account.unrealized_pnl, realized: account.realized_pnl, fees: account.fees_total })}`);
+  for (const [label, rows] of [["by_symbol", b.by_symbol], ["by_strategy", b.by_strategy], ["cells", b.cells]]) {
+    for (const [field, accountField] of [["market_value", "market_value"], ["pnl", "total_pnl"], ["unrealized_pnl", "unrealized_pnl"], ["realized_pnl", "realized_pnl"], ["fees_total", "fees_total"], ["cost_basis", "cost_basis"]]) {
+      assert(sumCents(rows, field) === cents(account[accountField]),
+        `${label} 之和(${field})=${sumCents(rows, field)} ≠ 账户 ${accountField}=${account[accountField]}`);
+    }
+  }
+  assert(cents(account.cash_balance) + cents(account.market_value) === cents(account.equity),
+    "现金 + 持仓市值 ≠ 账户权益");
+  assert(cents(account.equity) - cents(account.starting_equity) === cents(account.total_pnl),
+    "权益 − 期初权益 ≠ 总盈亏");
+  assert(cents(account.unrealized_pnl) + cents(account.realized_pnl) - cents(account.fees_total) === cents(account.total_pnl),
+    "未实现 + 已实现 − 手续费 ≠ 总盈亏");
+  assert(b.reconciliation?.ok === true && b.reconciliation.errors.length === 0,
+    `对账必须自洽：${JSON.stringify(b.reconciliation?.errors)}`);
+
+  // 与只读账户摘要同源：成本口径权益 = summary.account.equity，持仓数量一致
+  const summary = call("get", "/api/securities-trading/paper/accounts/pt-bd");
+  assert(summary.statusCode === 200 && summary.body.account.equity === account.cost_equity,
+    `摘要 equity=${summary.body?.account?.equity} ≠ 拆解 cost_equity=${account.cost_equity}`);
+  assert(JSON.stringify(summary.body.positions.map((p) => [p.symbol, p.quantity])) === JSON.stringify([["007355", "300"], ["600519", "110"]]),
+    `摘要持仓与按标的轴不一致：${JSON.stringify(summary.body.positions)}`);
+
+  // 负例：篡改按策略组市值 → 对账具名报错（对账自洽不是空口号）
+  const tampered = structuredClone(b);
+  tampered.by_strategy[0].market_value = "9999";
+  const rec = reconcilePortfolioBreakdown(tampered);
+  assert(rec.ok === false && rec.errors.some((e) => e.code === "STRATEGY_GROUP_MISMATCH"),
+    `篡改策略组后对账必须报 STRATEGY_GROUP_MISMATCH：${JSON.stringify(rec.errors)}`);
+
+  return `跨 2 标的 × 3 策略共 5 笔成交 → 4 个 (symbol×strategy) 格；按标的 007355/600519 与按策略`
+    + ` mean-revert/trend/value 两轴分组市值合计 2250+1650=2400+750+750=3900=account.market_value，`
+    + ` 盈亏合计 646.5+559.92=910.92+147+148.5=1206.42=account.total_pnl；`
+    + ` 现金 97306.42 + 市值 3900 = 权益 101206.42，权益−期初 100000=1206.42，reconciliation.ok=true；`
+    + ` 篡改策略组市值被 reconcilePortfolioBreakdown 具名拒绝（STRATEGY_GROUP_MISMATCH）`;
+}
+
+async function portfolioBreakdownAcc2() {
+  const { call } = seedBreakdownRoutes();
+  const breakdown = call("get", "/api/securities-trading/paper/accounts/pt-bd/breakdown").body;
+  assert(breakdown?.ok === true && breakdown.cells.length === 4, "拆解种子失败");
+  const target = breakdown.cells.find((c) => c.cell_id === "600519::trend");
+  assert(target, "拆解缺少 600519::trend 格");
+  assert(target.evidence_path === "/api/securities-trading/paper/accounts/pt-bd/breakdown/cells/600519%3A%3Atrend",
+    `格证据路径漂移：${target.evidence_path}`);
+
+  // When：展开该格的计算证据
+  const res = call("get", target.evidence_path);
+  assert(res.statusCode === 200 && res.body?.ok === true,
+    `格证据失败：${res.statusCode} ${JSON.stringify(res.body)}`);
+  const ev = res.body;
+  assert(ev.kind === "cell_evidence" && ev.schema === "securities-portfolio-breakdown/1",
+    `证据 kind/schema 漂移：${ev.kind}/${ev.schema}`);
+  assert(JSON.stringify(ev.cell) === JSON.stringify(target), "证据里的 cell 必须与拆解中的格逐字段一致");
+
+  // Then 1：该格的成交明细（只含 600519 × trend；卖出带 cost_removed/realized_pnl）
+  assert(JSON.stringify(ev.fills) === JSON.stringify([
+    {
+      order_id: "bd-1", ts: "2026-12-20T01:00:00Z", side: "BUY", strategy: "trend",
+      quantity: "100", price: "10", fee: "5", notional: "1000", cash_delta: "-1005",
+      cost_removed: null, realized_pnl: null,
+    },
+    {
+      order_id: "bd-4", ts: "2026-12-23T01:00:00Z", side: "SELL", strategy: "trend",
+      quantity: "40", price: "13", fee: "2.08", notional: "520", cash_delta: "517.92",
+      cost_removed: "400", realized_pnl: "120",
+    },
+  ]), `成交明细漂移：${JSON.stringify(ev.fills)}`);
+
+  // Then 2：取价口径（价/来源/时点/引用）
+  assert(JSON.stringify(ev.valuation) === JSON.stringify({
+    symbol: "600519", price: "15", source: "researcher_mark", as_of: "2026-12-28T08:00:00Z", reference: null,
+  }), `取价口径漂移：${JSON.stringify(ev.valuation)}`);
+
+  // Then 3：分步算式可复核（成交汇总 → 成本/已实现 → 取价 → 未实现 → 合计盈亏）
+  assert(JSON.stringify(ev.calculation?.steps?.map((s) => s.id)) === JSON.stringify(["fills", "cost_basis", "valuation", "unrealized_pnl", "pnl"]),
+    `算式步骤漂移：${JSON.stringify(ev.calculation?.steps?.map((s) => s.id))}`);
+  const steps = Object.fromEntries(ev.calculation.steps.map((s) => [s.id, s]));
+  for (const step of ev.calculation.steps) {
+    assert(typeof step.formula === "string" && step.formula.length > 0, `步骤 ${step.id} 缺 formula`);
+  }
+  assert(JSON.stringify(steps.fills.result) === JSON.stringify({ buy_notional: "1000", sell_notional: "520", buy_fees: "5", sell_fees: "2.08", fees_total: "7.08" }),
+    `成交汇总结果漂移：${JSON.stringify(steps.fills.result)}`);
+  assert(JSON.stringify(steps.cost_basis.result) === JSON.stringify({ quantity: "60", cost_basis: "600", avg_cost: "10", realized_pnl: "120" }),
+    `成本/已实现结果漂移：${JSON.stringify(steps.cost_basis.result)}`);
+  assert(steps.cost_basis.inputs.cost_removed_total === "400", `卖出成本扣除漂移：${steps.cost_basis.inputs.cost_removed_total}`);
+  assert(JSON.stringify(steps.valuation.inputs) === JSON.stringify({ mark_price: "15", source: "researcher_mark", as_of: "2026-12-28T08:00:00Z", reference: null }),
+    `取价算式输入漂移：${JSON.stringify(steps.valuation.inputs)}`);
+  assert(steps.valuation.result.market_value === "900" && steps.unrealized_pnl.result.unrealized_pnl === "300"
+    && steps.pnl.result.pnl === "412.92", "市值/未实现/合计盈亏算式结果漂移");
+
+  // 无 provider 的账户：取价口径如实回退最近成交价（source/as_of/reference 都可追）
+  const fbLedger = new PaperFillLedger({ accountId: "pt-bd-fb", startingCash: "100000" });
+  const fbCall = paperRouteHarness(fbLedger);
+  fbCall("post", "/api/securities-trading/paper/orders", BREAKDOWN_FILLS[0]);
+  fbCall("post", "/api/securities-trading/paper/orders", BREAKDOWN_FILLS[3]);
+  const fb = fbCall("get", "/api/securities-trading/paper/accounts/pt-bd-fb/breakdown").body;
+  assert(fb?.ok === true, `无 provider 拆解失败：${JSON.stringify(fb)}`);
+  assert(JSON.stringify(fb.valuations) === JSON.stringify([{
+    symbol: "600519", price: "13", source: "last_fill_price", as_of: "2026-12-23T01:00:00Z", reference: "order:bd-4",
+  }]), `最近成交价取价口径漂移：${JSON.stringify(fb.valuations)}`);
+  const fbEv = fbCall("get", fb.cells[0].evidence_path).body;
+  assert(fbEv.valuation.source === "last_fill_price" && fbEv.valuation.reference === "order:bd-4"
+    && fbEv.calculation.steps.find((s) => s.id === "valuation").inputs.source === "last_fill_price",
+    "回退取价口径必须同时出现在 valuation 与算式 valuation 步骤");
+
+  // 负例：未知格 404 CELL_NOT_FOUND；未知账户 404 ACCOUNT_NOT_FOUND
+  const missingCell = call("get", "/api/securities-trading/paper/accounts/pt-bd/breakdown/cells/600519%3A%3Anope");
+  assert(missingCell.statusCode === 404 && missingCell.body?.error?.code === "CELL_NOT_FOUND",
+    `未知格应 404 CELL_NOT_FOUND：${missingCell.statusCode} ${JSON.stringify(missingCell.body)}`);
+  const missingAccount = call("get", "/api/securities-trading/paper/accounts/other/breakdown");
+  assert(missingAccount.statusCode === 404 && missingAccount.body?.error?.code === "ACCOUNT_NOT_FOUND",
+    `未知账户应 404 ACCOUNT_NOT_FOUND：${missingAccount.statusCode}`);
+
+  return `格 600519::trend 证据：2 笔成交（bd-1 BUY 100@10 fee5；bd-4 SELL 40@13 fee2.08 → 成本扣除 400、已实现 120），`
+    + ` 取价口径 researcher_mark 15 @ 2026-12-28T08:00:00Z；五步算式给出市值 900、未实现 300、pnl 412.92；`
+    + ` 无 provider 账户回退 last_fill_price 13 @ 2026-12-23T01:00:00Z（order:bd-4）；未知格/未知账户 404 具名`;
+}
+
 const CHECKS = {
   "us-sec-account-summary.acc-sec-1": accountSummaryAcc1,
   "us-sec-account-summary.acc-sec-2": publicFaceAcc2,
@@ -1402,6 +1597,8 @@ const CHECKS = {
   "us-sec-quant-evidence.acc-sec-6": quantToolsAcc6,
   "us-sec-order-history.acc-sec-oh-1": orderHistoryAcc1,
   "us-sec-order-history.acc-sec-oh-2": orderHistoryAcc2,
+  "us-sec-portfolio-breakdown.acc-sec-bd-1": portfolioBreakdownAcc1,
+  "us-sec-portfolio-breakdown.acc-sec-bd-2": portfolioBreakdownAcc2,
 };
 
 if (all) {
