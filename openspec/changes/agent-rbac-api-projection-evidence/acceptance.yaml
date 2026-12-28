@@ -1,0 +1,27 @@
+# 故事场景证据声明：us-rbac-api-projection.A1/A2/A3/A4
+# 判据对象是同一份角色策略的双视图投影（projectHuman / projectAgent / mcpToolsForPrincipal）
+# 与真实 Facet 路由（registerRbacRoutes 的 /api/rbac/views、/api/rbac/mcp-tools、
+# /api/rbac/policies、/api/rbac/authorize）。命令自包含（不依赖外部数据库/服务），
+# 更强的真 PostgreSQL 临时 schema + 真 Express loopback 探针见
+# scripts/test-rbac-api-projection.mjs（需 FACET_PG_URI）。
+scenarios:
+  - story: us-rbac-api-projection
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/rbac-projection.test.mjs test/rbac-api-projection-routes.test.mjs
+    expect: "pass"
+  - story: us-rbac-api-projection
+    scenario: A2
+    kind: command-succeeds
+    target: node --test test/rbac-projection.test.mjs test/rbac-api-projection-routes.test.mjs
+    expect: "pass"
+  - story: us-rbac-api-projection
+    scenario: A3
+    kind: command-succeeds
+    target: node --test test/rbac-projection.test.mjs test/rbac-api-projection-routes.test.mjs
+    expect: "pass"
+  - story: us-rbac-api-projection
+    scenario: A4
+    kind: command-succeeds
+    target: node --test test/rbac-projection.test.mjs test/rbac-api-projection-routes.test.mjs
+    expect: "pass"

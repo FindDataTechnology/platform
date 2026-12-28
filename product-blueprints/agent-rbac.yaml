@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 49
+version: 50
 updated: 2026-12-28
 
 vision: >-
@@ -253,6 +253,9 @@ user_stories:
     status: ready
     roles: [r-owner]
     domains: [yizuo-platform]
+    links:
+      changes:
+        - agent-rbac-api-projection-evidence
     acceptance:
       - id: A1
         given: 一个主体 S 与它在资源 R 上的动作集合 A
@@ -1043,3 +1046,6 @@ history:
   - version: 49
     date: 2026-12-28
     note: "补齐 us-rbac-shilun-enforce 故事证据载体（Goal Loop 自迭代）：上一批 pkt-021（5e89ab5f15）已落地验收脚本/契约测试但未建载体 change 与 links.changes，实时扫描仍判缺口；本包新增 change agent-rbac-shilun-enforce-evidence，蓝图故事登记 links.changes（status 保持 ready），acceptance.yaml 用 command-succeeds 绑定 A1/A2 node --test test/rbac-shilun-enforce.test.mjs 与 A3 同命令 + rbac-onboarding check --service shilun；基于 b02caff424 复跑 scripts/rbac-shilun-acceptance.mjs 输出 SHILUN_ENFORCE_ACCEPTANCE 13/13 passed（真起 fd-shilun 8117（临时 SQLite + FD_SHILUN_AUTH_DEV_TOKENS=token1=user_a）+ Facet 3183 + rbac-proxy 3199，shadow 下 viewer GET gov/doctypes 200 allow、viewer POST writing/projects 201 落 shadow-blocked-sl 且 verdict=deny mode=shadow、operator POST 201 落 shadow-allowed-sl 共 2 条，enforce 39 条核心策略落库 viewer 7/operator 16/admin 16、viewer GET 200 allow、viewer POST 403 RBAC_DENIED 且仍 2 条无 enforce-blocked-sl、operator POST 201 落 enforce-allowed-sl 后 3 条、无 RBAC 凭证 401 RBAC_IDENTITY_INVALID/reasonCode RBAC_IDENTITY_REQUIRED、撤销即拒 403 恢复即放行 200、RBAC 放行但缺业务 Bearer 上游仍 401 missing bearer token，结束隔离 schema 已 drop）；契约测试 4/4、onboarding check shilun actions=16 roles=6 scan=16/16 errors=0 warnings=0（全量 services=22 actions=2179 errors=0 warnings=2 为无关 warn，enforce 22/22 含 shilun）；docs/rbac-service-onboarding.md 6.8 同步故事证据载体；归档后 Goal Loop 不再重复生成该故事缺口。"
+  - version: 50
+    date: 2026-12-28
+    note: "补齐 us-rbac-api-projection 故事证据载体（收口验收，sprint-20261228-131411/pkt-007）：基线 6f31d2aa0c 已有双视图投影实现（lib/rbac-resource-catalog.js、lib/rbac-projection.js、facet/rbac-routes.js 的 /api/rbac/views、/api/rbac/mcp-tools、/api/rbac/catalog 与 facet/web/src/RbacView.tsx 的 #/rbac 条件录入/标记）及前序 pkt 落地的判据（test/rbac-projection.test.mjs、test/rbac-api-projection-routes.test.mjs、scripts/test-rbac-api-projection.mjs），但故事无 links.changes 与承载 change，实时缺口扫描仍判缺口；本包新增 change agent-rbac-api-projection-evidence（acceptance.yaml 用 command-succeeds 将 A1–A4 绑定到自包含判据 node --test test/rbac-projection.test.mjs test/rbac-api-projection-routes.test.mjs，spec 增量同步 openspec/specs/agent-rbac-api-projection/spec.md），蓝图故事登记 links.changes（status 保持 ready，不手改 verified）；复跑自包含测试 11/11 pass，真 PostgreSQL 临时 schema（跑完 DROP）+ 真 Express loopback HTTP 探针 scripts/test-rbac-api-projection.mjs --all 输出 PASS A1/A2/A3/A4 与末行 RBAC_API_PROJECTION pass（条件 allow 原样带出、无条件 deny 优先隐藏、非法条件 400 不落库、MCP 工具带 x-rbac-conditional/x-rbac-conditions、换 server 能力形状不变）；归档后 Goal Loop 不再重复生成该故事缺口。"
