@@ -204,6 +204,62 @@ test("注入语料（ctx.legalTextCorpus）优先于内置样例语料", () => {
   assert.equal(r.body.hits[0].caliber.doc_type_label, "判例");
 });
 
+test("us-st-not-legal-advice：GET/POST /api/legal-text/search 信封带可机读边界声明", () => {
+  const { call } = harness();
+  const responses = [
+    call("get", "/api/legal-text/search", { query: { q: "合同", preset: "effective-only" } }),
+    call("post", "/api/legal-text/search", { body: { query: "第一百零七条", validity: "effective" } }),
+    call("get", "/api/legal-text/search", { query: { q: "不存在的检索词xyz" } }),
+  ];
+  for (const r of responses) {
+    assert.equal(r.statusCode, 200);
+    assert.equal(r.body.ok, true);
+    assert.match(r.body.disclaimer, /不是法律意见/);
+    assert.match(r.body.disclaimer, /人工复核/);
+    assert.equal(r.body.boundary?.not_legal_advice, true);
+    assert.equal(r.body.boundary?.requires_human_review, true);
+    assert.equal(r.body.boundary?.disclaimer, r.body.disclaimer);
+  }
+});
+
+test("us-st-not-legal-advice：类案检索路由信封同样带可机读边界声明（命中与空态）", () => {
+  const { call } = harness();
+  const facts = "出卖人交付的货物不符合合同约定，买受人请求继续履行合同并赔偿损失";
+  for (const r of [
+    call("post", "/api/legal-text/similar-cases", { body: { facts } }),
+    call("get", "/api/legal-text/similar-cases", { query: { q: "交通事故人身损害赔偿" } }),
+  ]) {
+    assert.equal(r.statusCode, 200);
+    assert.equal(r.body.ok, true);
+    assert.match(r.body.disclaimer, /不是法律意见/);
+    assert.equal(r.body.boundary?.not_legal_advice, true);
+    assert.equal(r.body.boundary?.requires_human_review, true);
+    assert.equal(r.body.boundary?.disclaimer, r.body.disclaimer);
+  }
+});
+
+test("us-st-not-legal-advice：导出路由声明随产物同行，csv 每行不丢", async () => {
+  const { callAsync } = harness();
+  const csv = await callAsync("get", "/api/legal-text/citations/export", {
+    query: { q: "合同", preset: "effective-only", format: "csv" },
+  });
+  assert.equal(csv.statusCode, 200);
+  assert.equal(csv.body.ok, true);
+  assert.match(csv.body.disclaimer, /不是法律意见/);
+  assert.equal(csv.body.boundary?.not_legal_advice, true);
+  assert.equal(csv.body.boundary?.requires_human_review, true);
+  const lines = csv.body.content.split("\r\n");
+  assert.ok(lines[0].includes("边界声明"));
+  assert.ok(lines.slice(1).every((line) => line.includes(csv.body.disclaimer)), "CSV 行内应带声明");
+
+  const md = await callAsync("post", "/api/legal-text/citations/export", {
+    body: { query: "合同", preset: "effective-only", format: "markdown" },
+  });
+  assert.equal(md.statusCode, 200);
+  assert.ok(md.body.content.includes(md.body.disclaimer));
+  assert.equal(md.body.boundary?.not_legal_advice, true);
+});
+
 test("POST /api/legal-text/citations/export：对结果集整批导出引证清单，条数与命中数一致", async () => {
   const { call, callAsync } = harness();
   const searchRes = call("get", "/api/legal-text/search", { query: { q: "合同", preset: "effective-only" } });

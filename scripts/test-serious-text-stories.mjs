@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadDefaultCorpus, searchLegalText, validateCorpus } from "../lib/legal-text-caliber.js";
-import { exportCitationList, renderCitationList } from "../lib/legal-text-citation-export.js";
+import { DISCLAIMER, exportCitationList, renderCitationList } from "../lib/legal-text-citation-export.js";
 import { renderRevisitList, revisitCitationList } from "../lib/legal-text-citation-validity.js";
 import { NO_CASE_DOCUMENTS, NO_SIMILAR_CASES, searchSimilarCases } from "../lib/legal-text-similar-case.js";
 import {
@@ -186,6 +186,57 @@ const CHECKS = {
     const md = renderCitationList(exported, "markdown");
     if (!md.includes("出处不可达") || !md.includes(brokenId)) fail("导出产物未在清单内明示「出处不可达」");
     return `出处不可达条目 ${brokenId} 保留在清单内（${exported.items.length}/${result.hits.length}）并明示「出处不可达」`;
+  },
+  // ── us-st-not-legal-advice：结果自带「不是法律意见」边界声明 ──
+  "us-st-not-legal-advice.acc-st-nla-1": () => {
+    const corpus = loadDefaultCorpus();
+    const envelopes = [
+      searchLegalText(corpus, { query: "合同", preset: "effective-only" }),
+      searchLegalText(corpus, { query: "第一百零七条", preset: "effective-only" }),
+      searchLegalText(corpus, { query: "不存在的检索词xyz" }),
+      searchSimilarCases(corpus, { query: "出卖人交付的货物不符合合同约定，买受人请求继续履行合同并赔偿损失" }),
+    ];
+    for (const res of envelopes) {
+      if (res.disclaimer !== DISCLAIMER) fail(`结果信封 disclaimer 不符：${res.disclaimer}`);
+      if (!/不是法律意见/.test(res.disclaimer) || !/人工复核/.test(res.disclaimer)) {
+        fail(`disclaimer 未写明非法律意见/引用前需人工复核：${res.disclaimer}`);
+      }
+      const b = res.boundary;
+      if (!b || b.not_legal_advice !== true || b.requires_human_review !== true) {
+        fail(`结果信封缺可机读边界声明字段（boundary.not_legal_advice/requires_human_review）：${JSON.stringify(b)}`);
+      }
+      if (b.disclaimer !== DISCLAIMER) fail(`boundary.disclaimer 与顶层声明不一致：${b.disclaimer}`);
+      const parsed = JSON.parse(JSON.stringify(res));
+      if (parsed.boundary?.not_legal_advice !== true || parsed.boundary?.requires_human_review !== true) {
+        fail("结果信封序列化后边界字段丢失");
+      }
+    }
+    return "检索/类案检索结果信封带可机读边界声明（disclaimer + boundary.not_legal_advice/requires_human_review）";
+  },
+  "us-st-not-legal-advice.acc-st-nla-2": async () => {
+    const result = searchLegalText(loadDefaultCorpus(), { query: "合同", preset: "effective-only" });
+    if (!result.hits?.length) fail("前置：检索应返回若干条命中");
+    const exported = await exportCitationList(result);
+    if (exported.disclaimer !== DISCLAIMER) fail(`导出信封 disclaimer 不符：${exported.disclaimer}`);
+    const b = exported.boundary;
+    if (!b || b.not_legal_advice !== true || b.requires_human_review !== true) {
+      fail(`导出信封缺可机读边界声明字段：${JSON.stringify(b)}`);
+    }
+    for (const format of ["markdown", "text", "csv", "json"]) {
+      const content = renderCitationList(exported, format);
+      if (!content.includes(DISCLAIMER)) fail(`${format} 导出产物丢失边界声明`);
+    }
+    const csv = renderCitationList(exported, "csv");
+    const rows = csv.split("\r\n");
+    if (!rows[0].includes("边界声明")) fail("CSV 表头缺「边界声明」列");
+    for (const row of rows.slice(1)) {
+      if (!row.includes(DISCLAIMER)) fail(`CSV 条目行丢失边界声明：${row.slice(0, 80)}`);
+    }
+    const json = JSON.parse(renderCitationList(exported, "json"));
+    if (json.boundary?.not_legal_advice !== true || json.boundary?.requires_human_review !== true) {
+      fail("JSON 导出产物丢失 boundary 字段");
+    }
+    return `导出引证清单 ${exported.total} 条：信封、markdown/text/csv/json 与 CSV 每行均带边界声明`;
   },
   // ── us-st-large-result-paging：大结果集分页可翻，总量可见 ──
   "us-st-large-result-paging.acc-st-pg-1": () => {
