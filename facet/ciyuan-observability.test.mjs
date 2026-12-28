@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import {
   buildCiyuanDoctor,
+  buildCiyuanDoctorMarkdown,
   buildCiyuanLayer,
   inspectLocalRecipe,
   inspectOperatorMcpConfig,
@@ -509,6 +510,7 @@ test("buildCiyuanDoctor reports a clean pass for a fully wired ciyuan layer", as
     baseUrl: "http://127.0.0.1:32080",
     packs: [{ packId: "ciyuan", mcpBindings: [{ server: "ciyuan-admin", allowTools: ["ciyuan_get_dashboard"] }] }],
     snapshotFn: async () => snapshot(),
+    env: { SUB2API_BASE_URL: "http://localhost:32080/" },
     mcpChannelsFn: async () => ({
       checkedAt: "2026-12-29T06:00:00.000Z",
       anyLive: true,
@@ -519,6 +521,7 @@ test("buildCiyuanDoctor reports a clean pass for a fully wired ciyuan layer", as
       detected: true,
       state: "present",
       stateDir: "/tmp/ciyuan-local",
+      baseUrl: "http://127.0.0.1:32080",
       envFile: { path: "/tmp/ciyuan-local/.env", exists: true, mode: "600", safe: true },
       binary: { path: "/tmp/ciyuan-local/bin/sub2api", exists: true },
       service: { label: "cloud.finddata.ciyuan-local", plistExists: true, loaded: true, runtimeState: "running", pid: 4321, checked: true },
@@ -527,15 +530,17 @@ test("buildCiyuanDoctor reports a clean pass for a fully wired ciyuan layer", as
   });
   const doctor = layer.details.doctor;
   assert.equal(doctor.status, "ok");
-  assert.equal(doctor.summary.total, 6);
+  assert.equal(doctor.summary.total, 7);
   assert.equal(doctor.summary.fail, 0);
   assert.equal(doctor.summary.warn, 0);
-  assert.equal(doctor.summary.pass, 6);
+  assert.equal(doctor.summary.pass, 7);
+  assert.deepEqual(doctor.actions, []);
   assert.deepEqual(
     doctor.checks.map((c) => [c.id, c.status]),
     [
       ["health", "pass"],
       ["admin_read", "pass"],
+      ["endpoint_consistency", "pass"],
       ["mcp_binding", "pass"],
       ["mcp_channel", "pass"],
       ["local_recipe", "pass"],
@@ -579,4 +584,102 @@ test("buildCiyuanDoctor surfaces warnings and failures with fix hints", async ()
   assert.equal(recipeCheck.status, "fail");
   assert.match(recipeCheck.fix || "", /chmod 600 \/tmp\/ciyuan-local\/\.env/);
   assert.equal(typeof buildCiyuanDoctor(broken).summary.fail, "number");
+});
+
+test("endpoint consistency warns on split FACET/MCP/recipe instances and renders remediation markdown", async () => {
+  const layer = await buildCiyuanLayer({
+    baseUrl: "http://127.0.0.1:32080",
+    packs: [{ packId: "ciyuan", mcpBindings: [{ server: "ciyuan-admin", allowTools: ["ciyuan_get_dashboard"] }] }],
+    snapshotFn: async () => snapshot(),
+    env: { SUB2API_BASE_URL: "http://127.0.0.1:32090" },
+    mcpChannelsFn: async () => ({
+      checkedAt: "2026-12-29T06:00:00.000Z",
+      anyLive: true,
+      operator: { id: "operator", state: "mounted", mounted: true, detail: "mcp.json" },
+      gateway: { id: "gateway", state: "registered", registered: true, enabled: true, detail: "gateway" },
+    }),
+    localRecipe: {
+      detected: true,
+      state: "present",
+      stateDir: "/tmp/ciyuan-local",
+      baseUrl: "http://127.0.0.1:32081",
+      envFile: { path: "/tmp/ciyuan-local/.env", exists: true, mode: "600", safe: true },
+      binary: { path: "/tmp/ciyuan-local/bin/sub2api", exists: true },
+      service: { label: "cloud.finddata.ciyuan-local", plistExists: true, loaded: true, runtimeState: "running", pid: 4321, checked: true },
+    },
+    now: NOW,
+  });
+  const doctor = layer.details.doctor;
+  assert.equal(doctor.status, "warn");
+  const check = doctor.checks.find((c) => c.id === "endpoint_consistency");
+  assert.equal(check.status, "warn");
+  assert.match(check.detail, /MCP SUB2API_BASE_URL=http:\/\/127\.0\.0\.1:32090/);
+  assert.match(check.detail, /本地 recipe=http:\/\/127\.0\.0\.1:32081/);
+  assert.deepEqual(doctor.actions.map((a) => a.id), ["endpoint_consistency"]);
+  assert.match(doctor.actions[0].fix, /FACET_CIYUAN_URL/);
+  assert.deepEqual(layer.details.endpoints, {
+    facetBaseUrl: "http://127.0.0.1:32080",
+    workbenchUrl: "http://127.0.0.1:32080",
+    mcpBaseUrl: "http://127.0.0.1:32090",
+    localRecipeBaseUrl: "http://127.0.0.1:32081",
+  });
+  const md = buildCiyuanDoctorMarkdown(layer);
+  assert.match(md, /# 萬星词元 · 统一只读自检/);
+  assert.match(md, /\| 端点一致性 \| ! warn \|/);
+  assert.match(md, /## 修复计划/);
+  assert.match(md, /1\. \*\*端点一致性\*\*/);
+});
+
+test("ciyuan doctor route serves JSON and Markdown with no-credentials CORS", async () => {
+  const routes = new Map();
+  const app = {
+    get(path, handler) { routes.set(`GET ${path}`, handler); },
+    options(path, handler) { routes.set(`OPTIONS ${path}`, handler); },
+  };
+  registerInfraRoutes(app, {
+    resolveUser: () => ({ email: "owner@local", groups: [] }),
+    installedPacksFn: () => ({ packs: [], store: { ready: true } }),
+    ciyuanBase: "http://127.0.0.1:32080",
+    ciyuanSnapshotFn: async () => snapshot(),
+    platformBase: "",
+    tokenSecret: "",
+    env: {},
+    now: NOW,
+  });
+  const makeRes = () => {
+    const headers = {};
+    const out = { headers, statusCode: 200, body: null, typeValue: null };
+    out.setHeader = (k, v) => { headers[k.toLowerCase()] = v; };
+    out.status = (code) => { out.statusCode = code; return out; };
+    out.json = (body) => { out.body = body; return out; };
+    out.type = (v) => { out.typeValue = v; return out; };
+    out.send = (body) => { out.body = body; return out; };
+    out.sendStatus = (code) => { out.statusCode = code; return out; };
+    return out;
+  };
+  const optRes = makeRes();
+  await routes.get("OPTIONS /api/infra/ciyuan/doctor")({}, optRes);
+  assert.equal(optRes.statusCode, 204);
+  assert.equal(optRes.headers["access-control-allow-origin"], "*");
+
+  const jsonRes = makeRes();
+  await routes.get("GET /api/infra/ciyuan/doctor")({ headers: {}, query: {} }, jsonRes);
+  assert.equal(jsonRes.statusCode, 200);
+  assert.equal(jsonRes.body.ok, true);
+  assert.equal(jsonRes.body.readonly, true);
+  assert.equal(jsonRes.body.doctor.checks.length, 7);
+  assert.ok(jsonRes.body.doctor.checks.some((c) => c.id === "endpoint_consistency"));
+  assert.equal(jsonRes.body.endpoints.facetBaseUrl, "http://127.0.0.1:32080");
+  assert.equal(jsonRes.headers["access-control-allow-origin"], "*");
+
+  const mdRes = makeRes();
+  await routes.get("GET /api/infra/ciyuan/doctor")({ headers: {}, query: { format: "markdown" } }, mdRes);
+  assert.equal(mdRes.statusCode, 200);
+  assert.match(mdRes.typeValue, /text\/markdown/);
+  assert.match(String(mdRes.body), /# 萬星词元 · 统一只读自检/);
+
+  const mdRouteRes = makeRes();
+  await routes.get("GET /api/infra/ciyuan/doctor.md")({ headers: {}, query: {} }, mdRouteRes);
+  assert.equal(mdRouteRes.statusCode, 200);
+  assert.match(String(mdRouteRes.body), /\| 检查项 \| 状态 \| 详情 \| 修复 \|/);
 });

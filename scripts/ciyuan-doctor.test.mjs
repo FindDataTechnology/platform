@@ -6,7 +6,7 @@ import path from "node:path";
 import { collectDoctorReport, formatReport, parseArgs, runCli, ROOT_DIR } from "./ciyuan-doctor.mjs";
 
 const NOW = "2026-12-29T06:30:00.000Z";
-const CHECK_IDS = ["health", "admin_read", "mcp_binding", "mcp_channel", "local_recipe", "gaps"];
+const CHECK_IDS = ["health", "admin_read", "endpoint_consistency", "mcp_binding", "mcp_channel", "local_recipe", "gaps"];
 
 function layerWith({ doctorChecks, tools } = {}) {
   const checks =
@@ -49,7 +49,7 @@ test("parseArgs reads env defaults and CLI overrides", () => {
 test("collectDoctorReport merges FACET doctor with pack manifest self-check", async () => {
   const report = await collectDoctorReport({ facetUrl: "http://facet.test", fetchImpl: mockFetch({ ok: true, layer: layerWith(), generatedAt: NOW }) });
   assert.equal(report.doctor.status, "ok");
-  assert.equal(report.doctor.summary.total, 7);
+  assert.equal(report.doctor.summary.total, 8);
   assert.equal(report.doctor.summary.fail, 0);
   const pack = report.doctor.checks.find((c) => c.id === "pack_manifest");
   assert.equal(pack.status, "pass");

@@ -30,7 +30,7 @@ import { mcpToolsForPrincipal, projectViews } from "../lib/rbac-projection.js";
 import { BUILTIN_DASHBOARDS } from "./dashboard-catalog.js";
 import { buildCapabilityRegistry, normalizeInstalledPacks } from "./capability-registry.js";
 import { buildCloudRemoteProvider, cloudProviderConfig, probeCloudHealth } from "./cloud-provider.js";
-import { buildCiyuanLayer, inspectLocalRecipe } from "./ciyuan-observability.js";
+import { buildCiyuanDoctorMarkdown, buildCiyuanLayer, inspectLocalRecipe } from "./ciyuan-observability.js";
 
 export { normalizeInstalledPacks };
 
@@ -1282,7 +1282,7 @@ export async function buildInfraOverview(deps = {}) {
       human: { links: [], notes: [] },
       sources: [{ id: "ciyuan_health", label: "词元 HTTP 面", state: "unavailable", detail: errorText(err) }],
       gaps: [{ code: "ciyuan_build_failed", message: errorText(err) }],
-      details: { baseUrl: cBase || null, workbenchUrl: ciyuanWorkbenchUrl || null, health: null, stats: null, ops: null, groups: [], accounts: { items: [], total: 0 }, mcpBinding: null, mcpChannels: null, localRecipe: null, doctor: null, checkedAt: null, readonly: true },
+      details: { baseUrl: cBase || null, workbenchUrl: ciyuanWorkbenchUrl || null, endpoints: null, health: null, stats: null, ops: null, groups: [], accounts: { items: [], total: 0 }, mcpBinding: null, mcpChannels: null, localRecipe: null, doctor: null, checkedAt: null, readonly: true },
     })),
   ]);
 
@@ -1631,6 +1631,28 @@ export function registerInfraRoutes(app, deps = {}) {
   });
 
   // 词元只读快照：与 #/infra 第七层共用同一个 buildCiyuanLayer，不另造口径。
+  const buildCiyuanLayerForRoute = async (user) => {
+    let packs = [];
+    try {
+      const raw = typeof installedPacksFn === "function"
+        ? await installedPacksFn()
+        : (typeof dbImpl.listInstalledPacks === "function" ? dbImpl.listInstalledPacks() : []);
+      packs = normalizeInstalledPacks(Array.isArray(raw) ? raw : raw?.packs ?? []);
+    } catch { /* 绑定读不到不阻断只读快照 */ }
+    const workspace = trimBase(platformWorkspace || env.FACET_PLATFORM_WORKSPACE || DEFAULT_PLATFORM_WORKSPACE);
+    return buildCiyuanLayer({
+      viewer: user,
+      packs,
+      baseUrl: trimBase(ciyuanBase || env.FACET_CIYUAN_URL),
+      workbenchUrl: trimBase(env.FACET_CIYUAN_WORKBENCH_URL),
+      workspaceUrl: workspace,
+      snapshotFn: ciyuanSnapshotFn,
+      localRecipeFn: inspectLocalRecipe,
+      env,
+      now,
+    });
+  };
+
   app.options("/api/infra/ciyuan/summary", (_req, res) => {
     for (const [k, v] of Object.entries(CIYUAN_SUMMARY_CORS)) res.setHeader(k, v);
     res.sendStatus(204);
@@ -1641,31 +1663,46 @@ export function registerInfraRoutes(app, deps = {}) {
     const user = requireUser(req, res);
     if (!user) return;
     try {
-      let packs = [];
-      try {
-        const raw = typeof installedPacksFn === "function"
-          ? await installedPacksFn()
-          : (typeof dbImpl.listInstalledPacks === "function" ? dbImpl.listInstalledPacks() : []);
-        packs = normalizeInstalledPacks(Array.isArray(raw) ? raw : raw?.packs ?? []);
-      } catch { /* 绑定读不到不阻断只读快照 */ }
-      const workspace = trimBase(platformWorkspace || env.FACET_PLATFORM_WORKSPACE || DEFAULT_PLATFORM_WORKSPACE);
-      const layer = await buildCiyuanLayer({
-        viewer: user,
-        packs,
-        baseUrl: trimBase(ciyuanBase || env.FACET_CIYUAN_URL),
-        workbenchUrl: trimBase(env.FACET_CIYUAN_WORKBENCH_URL),
-        workspaceUrl: workspace,
-        snapshotFn: ciyuanSnapshotFn,
-        localRecipeFn: inspectLocalRecipe,
-        env,
-        now,
-      });
+      const layer = await buildCiyuanLayerForRoute(user);
       res.setHeader("Cache-Control", "no-store");
       res.json({ ok: true, generatedAt: now().toISOString(), layer });
     } catch (err) {
       res.status(500).json({ ok: false, error: errorText(err), code: "ciyuan_summary_failed" });
     }
   });
+
+  // 词元统一自检专用读面（v0.8）：与 summary.details.doctor 同源；支持 JSON / Markdown。
+  const sendCiyuanDoctor = async (req, res, { forceMarkdown = false } = {}) => {
+    for (const [k, v] of Object.entries(CIYUAN_SUMMARY_CORS)) res.setHeader(k, v);
+    const user = requireUser(req, res);
+    if (!user) return;
+    try {
+      const layer = await buildCiyuanLayerForRoute(user);
+      res.setHeader("Cache-Control", "no-store");
+      if (forceMarkdown || String(req.query?.format ?? "").toLowerCase() === "markdown") {
+        res.type("text/markdown; charset=utf-8").send(buildCiyuanDoctorMarkdown(layer));
+        return;
+      }
+      res.json({
+        ok: true,
+        generatedAt: now().toISOString(),
+        layerStatus: layer.status,
+        doctor: layer.details?.doctor ?? null,
+        endpoints: layer.details?.endpoints ?? null,
+        gaps: Array.isArray(layer.gaps) ? layer.gaps : [],
+        readonly: true,
+      });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: errorText(err), code: "ciyuan_doctor_failed" });
+    }
+  };
+
+  app.options("/api/infra/ciyuan/doctor", (_req, res) => {
+    for (const [k, v] of Object.entries(CIYUAN_SUMMARY_CORS)) res.setHeader(k, v);
+    res.sendStatus(204);
+  });
+  app.get("/api/infra/ciyuan/doctor", (req, res) => sendCiyuanDoctor(req, res));
+  app.get("/api/infra/ciyuan/doctor.md", (req, res) => sendCiyuanDoctor(req, res, { forceMarkdown: true }));
 
   // 知库只读代理：与 Agent MCP 共用同一检索核心的 REST 面，只放行读动作。
   const knowledgeUpstream = () => trimBase(knowledgeBase || process.env.FACET_KNOWLEDGE_URL || platformBase || process.env.PLATFORM_INTERNAL_URL);

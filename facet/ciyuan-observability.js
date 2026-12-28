@@ -631,7 +631,28 @@ function baseAgent({ bindings, channels = null, recipe = null }) {
   };
 }
 
-// ── 统一只读自检（v0.7）：把来源/缺口收敛成可执行 check 列表 ─────────────────
+// ── 统一只读自检（v0.7+）：把来源/缺口收敛成可执行 check 列表 ───────────────
+
+function normalizeEndpoint(value) {
+  const raw = trimBase(value);
+  if (!raw) return "";
+  try {
+    const u = new URL(raw);
+    const host = u.hostname.toLowerCase();
+    const canonicalHost = host === "localhost" || host === "::1" || host === "[::1]" ? "127.0.0.1" : host;
+    const port = u.port ? `:${u.port}` : "";
+    const path = u.pathname.replace(/\/+$/, "");
+    return `${u.protocol.toLowerCase()}//${canonicalHost}${port}${path}`;
+  } catch {
+    return raw.toLowerCase();
+  }
+}
+
+function sameEndpoint(a, b) {
+  const na = normalizeEndpoint(a);
+  const nb = normalizeEndpoint(b);
+  return Boolean(na && nb && na === nb);
+}
 
 export function buildCiyuanDoctor(layer = {}) {
   const d = layer?.details || {};
@@ -670,6 +691,37 @@ export function buildCiyuanDoctor(layer = {}) {
     );
   }
 
+  const recipe = d.localRecipe;
+  const endpoints = d.endpoints || {};
+  if (unconfigured) {
+    add("endpoint_consistency", "端点一致性", "skip", "未配置 FACET_CIYUAN_URL", "配置 FACET_CIYUAN_URL 后重跑自检");
+  } else {
+    const facetBase = d.baseUrl || endpoints.facetBaseUrl || "";
+    const mcpBase = endpoints.mcpBaseUrl || "";
+    const recipeBase = recipe?.detected && recipe?.baseUrl ? recipe.baseUrl : "";
+    const mismatches = [];
+    if (recipeBase && recipe?.state === "present" && !sameEndpoint(recipeBase, facetBase)) {
+      mismatches.push(`本地 recipe=${recipeBase}`);
+    }
+    if (mcpBase && !sameEndpoint(mcpBase, facetBase)) {
+      mismatches.push(`MCP SUB2API_BASE_URL=${mcpBase}`);
+    }
+    if (mismatches.length) {
+      add(
+        "endpoint_consistency",
+        "端点一致性",
+        "warn",
+        `FACET_CIYUAN_URL=${facetBase}；${mismatches.join("；")}`,
+        "让 FACET_CIYUAN_URL 与 SUB2API_BASE_URL / 本地 recipe baseUrl 指向同一词元实例，或确认跨实例配置后重跑自检",
+      );
+    } else {
+      const parts = [`FACET_CIYUAN_URL=${facetBase}`];
+      if (mcpBase) parts.push(`MCP=${mcpBase}`);
+      if (recipeBase) parts.push(`recipe=${recipeBase}`);
+      add("endpoint_consistency", "端点一致性", "pass", parts.join(" · "));
+    }
+  }
+
   const binding = d.mcpBinding || { bound: false, servers: [], tools: [] };
   if (binding.bound) {
     add(
@@ -702,7 +754,6 @@ export function buildCiyuanDoctor(layer = {}) {
     );
   }
 
-  const recipe = d.localRecipe;
   if (!recipe) {
     add("local_recipe", "本地部署 recipe", "skip", "未采集 localRecipe", "升级 FACET 到包含 v0.6+ 的运行版本");
   } else if (!recipe.detected) {
@@ -739,7 +790,53 @@ export function buildCiyuanDoctor(layer = {}) {
   const count = (status) => checks.filter((c) => c.status === status).length;
   const summary = { total: checks.length, pass: count("pass"), warn: count("warn"), fail: count("fail"), skip: count("skip") };
   const status = summary.fail > 0 ? "fail" : summary.warn > 0 ? "warn" : "ok";
-  return { status, checkedAt: d.checkedAt ?? null, summary, checks };
+  const actions = checks
+    .filter((c) => (c.status === "warn" || c.status === "fail") && c.fix)
+    .map((c) => ({ id: c.id, label: c.label, fix: c.fix }));
+  return { status, checkedAt: d.checkedAt ?? null, summary, actions, checks };
+}
+
+const DOCTOR_MARK = { pass: "✓", warn: "!", fail: "✗", skip: "-" };
+
+function mdCell(value) {
+  return String(value ?? "—").replace(/\|/g, "\\|").replace(/\r?\n/g, " ").trim() || "—";
+}
+
+export function buildCiyuanDoctorMarkdown(layer = {}) {
+  const doc = layer?.details?.doctor;
+  if (!doc || !Array.isArray(doc.checks)) return "# 萬星词元 · 统一只读自检\n\n快照未携带 details.doctor。\n";
+  const s = doc.summary || {};
+  const lines = [
+    "# 萬星词元 · 统一只读自检",
+    "",
+    `- 整体：**${doc.status}**（${s.pass ?? 0} pass · ${s.warn ?? 0} warn · ${s.fail ?? 0} fail · ${s.skip ?? 0} skip）`,
+    `- 词元层：${layer.status || "unknown"}`,
+    `- 检查时间：${doc.checkedAt || "—"}`,
+  ];
+  const ep = layer?.details?.endpoints;
+  if (ep) {
+    lines.push(
+      `- 端点：FACET_CIYUAN_URL=${ep.facetBaseUrl || "—"} · MCP SUB2API_BASE_URL=${ep.mcpBaseUrl || "—"} · local recipe=${ep.localRecipeBaseUrl || "—"}`,
+    );
+  }
+  lines.push("", "| 检查项 | 状态 | 详情 | 修复 |", "| --- | --- | --- | --- |");
+  for (const c of doc.checks) {
+    lines.push(`| ${mdCell(c.label || c.id)} | ${DOCTOR_MARK[c.status] || c.status} ${mdCell(c.status)} | ${mdCell(c.detail)} | ${mdCell(c.fix || "—")} |`);
+  }
+  const actions = Array.isArray(doc.actions) ? doc.actions : [];
+  if (actions.length) {
+    lines.push("", "## 修复计划", "");
+    for (let i = 0; i < actions.length; i += 1) {
+      const a = actions[i];
+      lines.push(`${i + 1}. **${a.label || a.id}**：${a.fix}`);
+    }
+  }
+  const gaps = Array.isArray(layer?.gaps) ? layer.gaps : [];
+  if (gaps.length) {
+    lines.push("", "## 缺口", "");
+    for (const g of gaps) lines.push(`- \`${g.code || "gap"}\` — ${g.message || ""}`);
+  }
+  return `${lines.join("\n")}\n`;
 }
 
 export async function buildCiyuanLayer({
@@ -841,6 +938,12 @@ export async function buildCiyuanLayer({
       details: {
         baseUrl: null,
         workbenchUrl: wb || null,
+        endpoints: {
+          facetBaseUrl: null,
+          workbenchUrl: wb || null,
+          mcpBaseUrl: trimBase(env?.SUB2API_BASE_URL) || null,
+          localRecipeBaseUrl: recipe?.baseUrl || null,
+        },
         health: null,
         stats: null,
         ops: null,
@@ -959,6 +1062,12 @@ export async function buildCiyuanLayer({
     details: {
       baseUrl: base,
       workbenchUrl: wb || null,
+      endpoints: {
+        facetBaseUrl: base,
+        workbenchUrl: wb || null,
+        mcpBaseUrl: trimBase(env?.SUB2API_BASE_URL) || null,
+        localRecipeBaseUrl: recipe?.baseUrl || null,
+      },
       health: { ok: healthOk, status: snap.health?.status ?? 0, error: snap.health?.error ?? null },
       stats,
       ops,

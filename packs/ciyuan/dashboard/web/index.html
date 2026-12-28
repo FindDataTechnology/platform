@@ -84,6 +84,10 @@
   .doctor-label { font-weight: 600; font-size: 12.5px; }
   .doctor-detail { color: var(--dim); font-size: 12px; margin-top: 1px; word-break: break-word; }
   .doctor-fix { display: block; color: var(--amber); font-size: 11.5px; margin-top: 2px; }
+  .doctor-actions { border: 1px solid color-mix(in srgb, var(--amber) 35%, var(--line)); background: color-mix(in srgb, var(--amber) 6%, var(--panel)); border-radius: 8px; padding: 8px 10px; margin: 8px 0; font-size: 12px; color: var(--dim); }
+  .doctor-actions strong { color: var(--amber); }
+  .doctor-actions ol { margin: 4px 0 0 18px; padding: 0; }
+  .doctor-actions li { margin: 2px 0; }
   .empty { color: var(--dim); font-size: 12.5px; padding: 6px 0; }
   .link { color: var(--accent); text-decoration: none; } .link:hover { text-decoration: underline; }
   footer { border-top: 1px solid var(--line); padding-top: 11px; color: var(--dim); font-size: 11.5px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; }
@@ -98,7 +102,7 @@
     <h1>萬星词元 · 管理看板</h1>
     <p class="sub">词元是独立服务：FACET 只按契约只读纳管健康、账号池、分组与用量摘要，不复制计费真源，不在本页修改任何配置。写操作请前往词元工作台。</p>
     <div class="badges">
-      <span class="badge soft">v0.7 统一自检 doctor + Pack 0.7.0</span>
+      <span class="badge soft">v0.8 自检直连面 + 端点一致性 + Pack 0.8.0</span>
       <span id="statusBadge" class="badge soft">加载中…</span>
       <span id="doctorBadge" class="badge soft">自检加载中…</span>
       <span id="checkedBadge" class="badge soft">等待快照</span>
@@ -134,7 +138,7 @@
       <li><strong>缺口诚实：</strong>读不到的数据显示「—」，不补 0、不编造；具体原因列在「来源与缺口」。</li>
       <li><strong>MCP 只读桥接：</strong>本 pack 声明 <span class="mono">ciyuan-admin</span>（5 个只读工具：dashboard / ops / groups / accounts / runtime status），支持 operator stdio 与 <span class="mono">fd-mcp-gateway</span> 双通道；下方卡片分别显示声明绑定与两条通道的只读检测状态（mcp.json / 网关目录），未挂载时不会假装可用。</li>
       <li><strong>本地部署自检：</strong>下方向导读取 <span class="mono">details.localRecipe</span> 的只读元信息（状态目录、.env 权限、二进制、launchd 运行态）；不读取 .env 内容，部署/重启仍由 <span class="mono">sub2api/deploy/facet-local.sh</span> 执行。</li>
-      <li><strong>统一自检 doctor：</strong>顶部「统一自检」卡片把健康探针、管理只读面、MCP 绑定与双通道、本地 recipe、缺口收敛为 pass/warn/fail/skip 检查项与修复提示；同一结果可通过 <span class="mono">node scripts/ciyuan-doctor.mjs</span> 只读复核（退出码 0/1/2），不执行任何写操作。</li>
+      <li><strong>统一自检 doctor：</strong>顶部「统一自检」卡片把健康探针、管理只读面、端点一致性、MCP 绑定与双通道、本地 recipe、缺口收敛为 7 项 pass/warn/fail/skip 检查、修复提示与修复计划；同一结果可通过 <span class="mono">node scripts/ciyuan-doctor.mjs</span> 或专用只读面 <span class="mono">GET /api/infra/ciyuan/doctor</span>（<span class="mono">?format=markdown</span> / <span class="mono">/doctor.md</span>）读取，不执行任何写操作。</li>
     </ul>
   </div>
 
@@ -274,12 +278,24 @@
       return '<div class="doctor-row"><span class="pill doctor-pill ' + pill[st] + '">' + icon[st] + " " + text[st] + "</span>" +
         '<div class="doctor-body"><div class="doctor-label">' + esc(c.label || c.id || "检查项") + '</div><div class="doctor-detail">' + esc(c.detail || "—") + fix + "</div></div></div>";
     }).join("");
+    const actions = Array.isArray(doc.actions) ? doc.actions : [];
+    const actionHtml = actions.length
+      ? '<div class="doctor-actions"><strong>修复计划（' + actions.length + '）</strong><ol>' +
+        actions.map((a) => "<li><strong>" + esc(a.label || a.id || "修复项") + "</strong>：" + esc(a.fix || "") + "</li>").join("") +
+        "</ol></div>"
+      : '<p><span class="pill ok">✓ 无需修复</span> 当前没有 warn / fail 修复项。</p>';
+    const ep = layer.details && layer.details.endpoints;
+    const epHtml = ep
+      ? '<p>端点：FACET <span class="mono">' + esc(ep.facetBaseUrl || "—") + '</span> · MCP <span class="mono">' +
+        esc(ep.mcpBaseUrl || "—") + '</span> · recipe <span class="mono">' + esc(ep.localRecipeBaseUrl || "—") + "</span></p>"
+      : "";
     box.innerHTML =
       '<p><span class="pill ' + tone + '">' + esc(labelMap[doc.status] || doc.status || "未知") + "</span> " +
       "<strong>只读自检</strong> · 检查于 " + esc(fmtWhen(doc.checkedAt)) + " · " +
       '<span class="mono">' + esc([(s.pass || 0) + " pass", (s.warn || 0) + " warn", (s.fail || 0) + " fail", (s.skip || 0) + " skip"].join(" · ")) + "</span></p>" +
       (rows || emptyText("没有检查项。")) +
-      '<p>CLI 复核：<span class="mono">node scripts/ciyuan-doctor.mjs</span>（退出码 0=通过/提示，1=失败，2=读取错误；本页与 CLI 同源读取 <span class="mono">details.doctor</span>）。</p>';
+      actionHtml + epHtml +
+      '<p>专用自检面：<span class="mono">GET /api/infra/ciyuan/doctor</span>（JSON；<span class="mono">?format=markdown</span> 或 <span class="mono">/doctor.md</span> 返回 Markdown） · CLI 复核：<span class="mono">node scripts/ciyuan-doctor.mjs</span>（退出码 0=通过/提示，1=失败，2=读取错误；本页与 CLI 同源读取 <span class="mono">details.doctor</span>）。</p>';
   }
   function renderLocalRecipe(layer) {
     const r = layer.details && layer.details.localRecipe;
