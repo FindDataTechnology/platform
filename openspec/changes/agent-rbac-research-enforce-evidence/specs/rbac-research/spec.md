@@ -22,6 +22,6 @@ us-rbac-research-enforce 的实现与本地实证已经落地在基线 66aa4e32f
 
 #### Scenario: 空库自动建表种子、9 端点读写与角色隔离 9/9 通过
 
-- **GIVEN** 仓库内 `scripts/rbac-research-upstream.mjs`、`scripts/rbac-local-stack.mjs`、`rbac/services/research.json` 与 `test/rbac-research-upstream.test.mjs`；本机存在 `FD_REPOS_ROOT=/Users/chengsishi/finddata` 各上游仓、PostgreSQL 5432 与可用 node_modules（缺任一则本地整套栈无法启动）
-- **WHEN** 运行 `node --test test/rbac-research-upstream.test.mjs && FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up`
+- **GIVEN** 仓库内 `scripts/rbac-research-upstream.mjs`、`scripts/rbac-local-stack.mjs`、`rbac/services/research.json` 与 `test/rbac-research-upstream.test.mjs`；本机存在 `FD_REPOS_ROOT=${FD_REPOS_ROOT:-$HOME/finddata}` 各上游仓、PostgreSQL 5432 与可用 node_modules（缺任一则本地整套栈无法启动）
+- **WHEN** 运行 `node --test test/rbac-research-upstream.test.mjs && FD_REPOS_ROOT=${FD_REPOS_ROOT:-$HOME/finddata} node scripts/rbac-local-stack.mjs up`
 - **THEN** 契约测试 3/3 通过：子进程真起上游、临时空库自动建表种子、health + series 列表/详情 + query + alerts 创建/列表/删除 + dashboards 创建/读取/更新共 9 端点读写可用，且锁定本地栈接线与 `verifyResearchRoles()` 9 项检查；整套栈输出 `LOCAL_STACK_VERIFY 20/20 passed`（research 行：viewer 读 `200 verdict=allow mode=enforce`、viewer 写 `403`、无凭证 `401`）与 `RESEARCH_ROLE_SEPARATION 9/9 passed`（viewer 只读 200 / 建告警 403；alert_operator 订阅 201 / 取消 200 / 建看板 403；dashboard_editor 建看板 201 / 改看板 200 / 建告警 403；analyst 取数查询 200 allowed）

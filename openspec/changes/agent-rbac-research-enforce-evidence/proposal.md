@@ -31,7 +31,7 @@ stories:
 ## 判据口径
 
 - `node --test test/rbac-research-upstream.test.mjs` → `tests 3 / pass 3 / fail 0`（真实上游子进程 + 临时空库自动建表种子，9 端点读写 + 清单 enforce/角色矩阵 + 本地栈 9 项探针接线）。
-- `FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up` → `LOCAL_STACK_VERIFY 20/20 passed`（research：viewer 读 200 allow、viewer 写 403、无凭证 401）；`RESEARCH_ROLE_SEPARATION 9/9 passed`（viewer 只读 / alert_operator 订阅+取消告警 201/200 且建看板 403 / dashboard_editor 建+改看板 201/200 且建告警 403 / analyst 取数查询 200 allowed）。
+- `FD_REPOS_ROOT=${FD_REPOS_ROOT:-$HOME/finddata} node scripts/rbac-local-stack.mjs up` → `LOCAL_STACK_VERIFY 20/20 passed`（research：viewer 读 200 allow、viewer 写 403、无凭证 401）；`RESEARCH_ROLE_SEPARATION 9/9 passed`（viewer 只读 / alert_operator 订阅+取消告警 201/200 且建看板 403 / dashboard_editor 建+改看板 201/200 且建告警 403 / analyst 取数查询 200 allowed）。
 - `node scripts/rbac-onboarding.mjs check --service research` → `RBAC_ONBOARDING_CHECK OK services=1 actions=9 errors=0 warnings=0`（`research [external/enforce] actions=9 roles=5`）。
 - 原 A1 的 `18/18` 为早期本地栈快照（当时仅纳入 18 个 enforce 服务）；当前本地栈已纳入 ERP / 农餐酒 / 电商 / 目录 / 知识 / 剧创 / 政心 / 诸思 / 实论 / 文件 / 开放数据 / edu-lti / 万星 / 模拟盘 / lex / wire / research / 知验台 共 20 个 enforce 服务，本次只同步实测口径，不改故事正文语义与 `status: ready`。
 

@@ -12,7 +12,7 @@
 ## 2. 验证
 
 - [x] 2.1 `node --test test/rbac-research-upstream.test.mjs` → `tests 3 / pass 3 / fail 0`
-- [x] 2.2 `FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up` → `LOCAL_STACK_VERIFY 20/20 passed`；`RESEARCH_ROLE_SEPARATION 9/9 passed`（research viewer 读 200 allow、viewer 建告警 403、alert_operator 订阅 201/取消 200/建看板 403、dashboard_editor 建看板 201/改看板 200/建告警 403、analyst 取数 200）
+- [x] 2.2 `FD_REPOS_ROOT=${FD_REPOS_ROOT:-$HOME/finddata} node scripts/rbac-local-stack.mjs up` → `LOCAL_STACK_VERIFY 20/20 passed`；`RESEARCH_ROLE_SEPARATION 9/9 passed`（research viewer 读 200 allow、viewer 建告警 403、alert_operator 订阅 201/取消 200/建看板 403、dashboard_editor 建看板 201/改看板 200/建告警 403、analyst 取数 200）
 - [x] 2.3 `node scripts/rbac-onboarding.mjs check --service research` → `RBAC_ONBOARDING_CHECK OK services=1 actions=9 errors=0 warnings=0`
 - [x] 2.4 `node scripts/check-story-acceptance-decl.mjs agent-rbac-research-enforce-evidence` → 1 scenario declaration valid
 - [x] 2.5 `node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml`、`openspec validate agent-rbac-research-enforce-evidence --strict` 与 `git diff --check` 全部通过
