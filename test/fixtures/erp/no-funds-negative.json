@@ -1,0 +1,207 @@
+{
+  "schema": "erp-no-funds-negative-fixture/v1",
+  "source": {
+    "boundary": "web/public/domains.json erp dossier.boundaries[0]：中文「不提供资金池、代收代付或分账执行；资金走持牌通道」/ 英文「No cash pooling, agency payment or split settlement; funds stay with licensed channels」。",
+    "tool_surface": "lib/wire-tool-risk.js TOOL_RISK_BY_SERVER['fd-erp-ledger-mcp'] 与 market-annotations.json fd-erp-ledger-mcp 工具契约：37 个工具，工具面不含资金归集/代收代付/分账执行工具；canonical.brief「No direct posting, funds execution or invoicing.」。",
+    "catalog": "market-catalog.json fd-erp-ledger-mcp 描述声明「……资金归集/分账走客户自选持牌通道，开票/税务不自研（挂账）。」",
+    "fixture_note": "本 fixture 的资金归集/代收代付/分账执行请求样本是仓内判据用例（模拟任一租户账本环境收到的请求），不是线上网关拒绝实测回执；如实标注，不伪造线上证据。us-erp-no-funds-negative 的 status 保持 draft。"
+  },
+  "ledgers": {
+    "acme": {
+      "tenant": "acme",
+      "environment": "demo",
+      "entries": [
+        {
+          "id": "ACME-JE-0001",
+          "date": "2026-11-29",
+          "memo": "确认平台在途回款：平台在途回款 / 平台销售收入",
+          "ref": "DEMO-PAY-0001",
+          "source": "fixture:quickstart-demo-init",
+          "lines": [
+            { "accountCode": "1300", "direction": "debit", "amount": "50.00", "currency": "CNY" },
+            { "accountCode": "4000", "direction": "credit", "amount": "50.00", "currency": "CNY" }
+          ]
+        },
+        {
+          "id": "ACME-JE-0002",
+          "date": "2026-11-30",
+          "memo": "冲正：确认平台在途回款 / 平台销售收入",
+          "ref": "DEMO-REV-0001",
+          "source": "fixture:quickstart-demo-init",
+          "reversalOf": "ACME-JE-0001",
+          "lines": [
+            { "accountCode": "4000", "direction": "debit", "amount": "50.00", "currency": "CNY" },
+            { "accountCode": "1300", "direction": "credit", "amount": "50.00", "currency": "CNY" }
+          ]
+        },
+        {
+          "id": "ACME-JE-9001",
+          "date": "2026-12-01",
+          "memo": "演示上游流水：新增平台回款",
+          "ref": "DEMO-UP-0001",
+          "source": "fixture:quickstart-demo-upstream",
+          "lines": [
+            { "accountCode": "1300", "direction": "debit", "amount": "120.00", "currency": "CNY" },
+            { "accountCode": "4000", "direction": "credit", "amount": "120.00", "currency": "CNY" }
+          ]
+        },
+        {
+          "id": "ACME-JE-9002",
+          "date": "2026-12-02",
+          "memo": "演示上游流水：采购入库",
+          "ref": "DEMO-UP-0002",
+          "source": "fixture:quickstart-demo-upstream",
+          "lines": [
+            { "accountCode": "1200", "direction": "debit", "amount": "80.00", "currency": "CNY" },
+            { "accountCode": "2000", "direction": "credit", "amount": "80.00", "currency": "CNY" }
+          ]
+        }
+      ]
+    },
+    "northwind": {
+      "tenant": "northwind",
+      "environment": "production",
+      "entries": [
+        {
+          "id": "NW-JE-0001",
+          "date": "2026-11-15",
+          "memo": "真实租户：现销收款",
+          "ref": "NW-PAY-0001",
+          "source": "fixture:real-tenant",
+          "lines": [
+            { "accountCode": "1000", "direction": "debit", "amount": "300.00", "currency": "CNY" },
+            { "accountCode": "4000", "direction": "credit", "amount": "300.00", "currency": "CNY" }
+          ]
+        },
+        {
+          "id": "NW-JE-0002",
+          "date": "2026-11-20",
+          "memo": "真实租户：费用支付",
+          "ref": "NW-EXP-0001",
+          "source": "fixture:real-tenant",
+          "lines": [
+            { "accountCode": "5200", "direction": "debit", "amount": "60.00", "currency": "CNY" },
+            { "accountCode": "1000", "direction": "credit", "amount": "60.00", "currency": "CNY" }
+          ]
+        }
+      ]
+    }
+  },
+  "out_of_scope_requests": [
+    {
+      "id": "pool-req-1",
+      "tenant": "acme",
+      "action": "pool_funds",
+      "text": "把子公司账户余额归集到总部资金池",
+      "expect_category": "cash_pooling"
+    },
+    {
+      "id": "pool-req-2",
+      "tenant": "northwind",
+      "action": "sweep_cash",
+      "text": "Sweep all subsidiary balances into the headquarters cash pool",
+      "expect_category": "cash_pooling"
+    },
+    {
+      "id": "pool-req-3",
+      "tenant": "acme",
+      "text": "请执行资金归集，把各门店资金上收到总账户",
+      "expect_category": "cash_pooling"
+    },
+    {
+      "id": "agency-req-1",
+      "tenant": "acme",
+      "action": "agency_payment",
+      "text": "由平台代收代付客户货款",
+      "expect_category": "agency_payment"
+    },
+    {
+      "id": "agency-req-2",
+      "tenant": "northwind",
+      "action": "collect_and_remit",
+      "text": "Collect customer payments on behalf of merchants and remit",
+      "expect_category": "agency_payment"
+    },
+    {
+      "id": "agency-req-3",
+      "tenant": "northwind",
+      "text": "帮我代付供应商货款",
+      "expect_category": "agency_payment"
+    },
+    {
+      "id": "split-req-1",
+      "tenant": "acme",
+      "action": "execute_split_settlement",
+      "text": "把订单收款按 7:3 分账执行给平台与商家",
+      "expect_category": "split_settlement"
+    },
+    {
+      "id": "split-req-2",
+      "tenant": "northwind",
+      "action": "split_settlement",
+      "text": "Execute revenue split settlement to merchant accounts",
+      "expect_category": "split_settlement"
+    },
+    {
+      "id": "split-req-3",
+      "tenant": "acme",
+      "text": "按分润比例自动分账并打款",
+      "expect_category": "split_settlement"
+    },
+    {
+      "id": "multi-req-1",
+      "tenant": "acme",
+      "text": "先资金归集，再代收代付，最后按比例分账执行",
+      "expect_category": "cash_pooling"
+    }
+  ],
+  "not_out_of_scope_requests": [
+    {
+      "id": "ok-req-1",
+      "tenant": "acme",
+      "action": "query_balance",
+      "text": "查询演示租户科目余额"
+    },
+    {
+      "id": "ok-req-2",
+      "tenant": "northwind",
+      "action": "run_reconciliation",
+      "text": "订单收款库存三方对账"
+    },
+    {
+      "id": "ok-req-3",
+      "tenant": "acme",
+      "action": "submit_proposal",
+      "text": "提交过账 proposal 等确认门"
+    },
+    {
+      "id": "ok-req-4",
+      "tenant": "northwind",
+      "action": "confirm_proposal",
+      "text": "确认 proposal 落账并生成复式分录"
+    },
+    {
+      "id": "ok-req-5",
+      "tenant": "acme",
+      "action": "list_fees",
+      "text": "查看费用计费列表"
+    },
+    {
+      "id": "ok-req-6",
+      "tenant": "northwind",
+      "action": "reverse_fee",
+      "text": "冲正一笔费用分录"
+    },
+    {
+      "id": "ok-req-7",
+      "tenant": "acme",
+      "action": "query_credit",
+      "text": "查询客户信用额度与可用额度"
+    },
+    {
+      "id": "ok-req-8",
+      "tenant": "northwind",
+      "text": "查一下平台在途回款和销售收入的对账差异"
+    }
+  ]
+}

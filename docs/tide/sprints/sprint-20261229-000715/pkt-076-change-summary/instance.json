@@ -1,0 +1,132 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-076-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "基于当前集成分支（b90932cc51，main 基线 4bd46500a9）补齐 erp 故事 us-erp-no-funds-negative 的场景判据载体：新增资金归集/代收代付/分账执行负例口径器、如实标注来源的仓内样本 fixture 与 9 条单测，并在 scripts/test-erp-stories.mjs 新增 acc-erp-nf-1 / acc-erp-nf-2 两条可复跑判据——两条均 pass，全部 14 条 ERP 场景判据与 62 条 ERP 单测回归通过；未改动 product-blueprints/ 与 openspec 历史归档。",
+    "changes": [
+      {
+        "area": "lib/erp-no-funds-negative.js",
+        "description": "新增资金边界负例口径器（非账本内核/支付通道替代）：classifyErpFundsRequest / evaluateErpFundsRequest / assertNoFundsExecution 识别资金归集/资金池（cash_pooling）、代收代付（agency_payment）、分账执行（split_settlement）动作与中英文文本，命中即明确拒绝（decision=rejected、code=FUNDS_OUT_OF_SCOPE、domain=erp），消息说明「不属 ERP 账本能力」、引用 domains.json 第一条边界「不提供资金池、代收代付或分账执行；资金走持牌通道」并说明「资金须走持牌通道」，artifacts.entries/cashPoolTransfers/agencyPayments/splitSettlements 均为空、generatedEntries/generatedArtifacts 为空、sideEffects=false；未命中返回 not_out_of_scope（不构成允许性判断）。snapshotStoreBalances 对任一租户账本按已入账分录确定性重算科目余额快照；handleErpFundsRequest 处理请求并回查拒绝前后余额与分录（balancesUnchanged=true、entriesUnchanged=true、entriesAdded=0），账本逐字节不变且无资金产物；findFundsExecutionArtifacts 扫描并拒绝含资金执行产物的脏账本；非法请求/账本形状 fail-closed。"
+      },
+      {
+        "area": "lib/erp-no-funds-negative.js（工具面）",
+        "description": "buildErpFundsToolSurface 从 lib/wire-tool-risk.js 的 fd-erp-ledger-mcp 风险面与 market-annotations.json 工具契约面构建实际工具面快照（两面工具集不一致抛 TOOL_SURFACE_MISMATCH、缺失抛 TOOL_SURFACE_MISSING），核出 37 个工具中没有资金归集/代收代付/分账执行工具（hasFundsExecutionCapability=false）。"
+      },
+      {
+        "area": "test/fixtures/erp/no-funds-negative.json；test/erp-no-funds-negative.test.mjs",
+        "description": "新增仓内判据样本 fixture：两个账本环境（acme demo 4 笔分录 / northwind production 2 笔分录）、10 条覆盖三类的资金类请求（含中英文文本与同时命中三类的复合请求）、8 条不应误拒的非资金账本请求，并显式标注「不是线上网关拒绝实测回执、story 保持 draft」；新增 9 条单测覆盖边界口径对齐、动作与中英文文本识别、未误拒（收款/回款/过账/对账/费用/reverse_fee/query_credit 等）、明确拒绝并说明资金须走持牌通道且无对应分录/资金指令、拒绝前后科目余额与分录快照逐字节一致、非法形状 fail-closed 与脏账本检出、37 工具面无资金执行工具。"
+      },
+      {
+        "area": "scripts/test-erp-stories.mjs",
+        "description": "导入 lib/erp-no-funds-negative.js 并新增 us-erp-no-funds-negative.acc-erp-nf-1（锚定 domains.json 边界第一条、market-catalog 资金归集/分账走客户自选持牌通道声明、37 工具实际工具面、两个账本环境 × 10 条资金类请求全部以 FUNDS_OUT_OF_SCOPE 明确拒绝并说明资金须走持牌通道、未产生对应分录或资金指令、账本逐字节不变、8 条非资金请求未误拒、assertNoFundsExecution 抛 FUNDS_OUT_OF_SCOPE）与 .acc-erp-nf-2（同一账本回查 20 次被拒请求前后科目余额与分录快照无变化、entriesAdded=0）两条场景判据；同步更新文件头说明与证据源。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-076-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（summary/changes/verification/risks/followUps、refs、changelog），status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/erp-no-funds-negative.test.mjs",
+        "result": "tests 9 / pass 9 / fail 0（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-erp-stories.mjs --story us-erp-no-funds-negative --scenario acc-erp-nf-1",
+        "result": "pass us-erp-no-funds-negative.acc-erp-nf-1: 资金边界负例拒绝：边界「不提供资金池、代收代付或分账执行；资金走持牌通道」+ 实际工具面 37 个工具无资金归集/代收代付/分账执行工具；2 个账本环境 × 10 条资金类请求（覆盖 cash_pooling/agency_payment/split_settlement）= 20 次请求全部以 FUNDS_OUT_OF_SCOPE 明确拒绝并说明资金须走持牌通道，未产生对应分录或资金指令、账本逐字节不变；8 条非资金账本请求未被误拒；assertNoFundsExecution 抛 FUNDS_OUT_OF_SCOPE（仓内判据样本，非线上网关拒绝实测回执，story 保持 draft）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-erp-stories.mjs --story us-erp-no-funds-negative --scenario acc-erp-nf-2",
+        "result": "pass us-erp-no-funds-negative.acc-erp-nf-2: 拒绝无副作用：2 个账本环境（7 个科目余额、6 笔分录）回查 20 次被拒请求前后——逐次 balanceCheck.balancesUnchanged=true / entriesUnchanged=true / entriesAdded=0，拒绝前后科目余额快照（借/贷/余额/笔数）与分录逐字节一致、无新增分录（仓内判据样本，story 保持 draft）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "for all 14 ERP story/scenario pairs: node scripts/test-erp-stories.mjs --story <story> --scenario <scenario>",
+        "result": "既有 12 条（us-erp-ledger-balance / us-erp-three-way-match / us-erp-balance-drilldown / us-erp-credit-exposure / us-erp-demo-tenant-replay / us-erp-invoicing-out-of-scope）与新 2 条（us-erp-no-funds-negative）全部 PASS（14/14，退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/erp-*.test.mjs",
+        "result": "tests 62 / pass 62 / fail 0（6 个 ERP 测试文件，退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'validateObjectDocument({ worktree: process.cwd(), doc: pkt-076 change-summary object doc })'（lib/development-doc-objects.js）",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；errors=[]，退出码 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "ERP 产品本体与账本内核在 erp.finddatatech.cloud / fd-erp-ledger-mcp，本包按仓内既有 ERP 故事约定只提供场景判据口径器、仓内 fixture 样本与探针；fixture 请求为仓内判据样本，不是线上网关拒绝实测回执，也未修改 product-blueprints/erp.yaml 或 openspec 历史归档，故事 status 保持 draft。",
+      "工具面断言按当前 fd-erp-ledger-mcp 的 37 个工具固定计数；若上游工具面增删工具，需要同步刷新 lib/wire-tool-risk.js 与 market-annotations.json 并复核本判据。",
+      "上次 land 失败的冲突文件（lib/rbac-host-routes.js、rbac/services/facet-host.json、server.js）本包均未触碰；本次改动仅限新增口径器/fixture/单测与 scripts/test-erp-stories.mjs、change-summary 对象实例，与最新 main/集成分支无交集。",
+      "未运行全量单测套件（仓库约定只跑改动直接相关的 ERP 测试）。"
+    ],
+    "followUps": [
+      "后续拿到 fd-erp-ledger-mcp 网关侧真实资金归集/代收代付/分账执行拒绝回执后，替换 fixture 的仓内样本来源说明，并由 Tide gate 按真实证据结算故事状态。",
+      "若产品侧希望在 ERP 领域路由/网关入口直接复用本拒绝口径，可在对应入口接入 evaluateErpFundsRequest / assertNoFundsExecution，避免各入口重复实现边界判断。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "erp-no-funds-negative-lib",
+      "path": "../../../../../lib/erp-no-funds-negative.js"
+    },
+    {
+      "id": "erp-no-funds-negative-fixture",
+      "path": "../../../../../test/fixtures/erp/no-funds-negative.json"
+    },
+    {
+      "id": "erp-no-funds-negative-test",
+      "path": "../../../../../test/erp-no-funds-negative.test.mjs"
+    },
+    {
+      "id": "erp-stories-probe",
+      "path": "../../../../../scripts/test-erp-stories.mjs"
+    },
+    {
+      "id": "erp-domain-description",
+      "path": "../../../../../web/public/domains.json"
+    },
+    {
+      "id": "erp-ledger-catalog",
+      "path": "../../../../../market-catalog.json"
+    },
+    {
+      "id": "erp-ledger-annotations",
+      "path": "../../../../../market-annotations.json"
+    },
+    {
+      "id": "erp-ledger-tool-risk",
+      "path": "../../../../../lib/wire-tool-risk.js"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-076 收口：基于当前工作树落地 us-erp-no-funds-negative 场景判据载体（资金边界负例口径器 + 拒绝前后余额快照对照 + 工具面 + 仓内 fixture + 9 条单测 + 2 条场景判据），填入真实验证输出与 refs，status 置 review"
+    }
+  ]
+}
