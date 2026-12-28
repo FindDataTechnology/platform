@@ -1,0 +1,184 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-016-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change securities-reject-reasons-evidence（us-sec-reject-reasons 拒单原因码 story-evidence）的收尾归档：归档前复跑 acc-sec-rj-1 / acc-sec-rj-2 两条场景探针均 pass、直接相关单测/路由测试 47/47 pass、蓝图 strict（11 story(ies), version 11）与 2 条场景声明 valid；执行 openspec archive 将 change 6 个文件整体移入 openspec/changes/archive/2026-12-29-securities-reject-reasons-evidence/，主规格 openspec/specs/securities-reject-reasons-evidence/spec.md 已与 delta 同步（Totals + 0, ~ 0, - 0, → 0，无文件改动），归档条目在 openspec validate --archived --strict 中 valid=true、issues=[]；故事 us-sec-reject-reasons 保持 status=draft（links.changes 指向本 change，scenarioCoverage declared=2 / missing=[]），证据由 Tide gate/verdict 按 acceptance.yaml 结算。",
+    "changes": [
+      {
+        "area": "openspec/changes/securities-reject-reasons-evidence/ → openspec/changes/archive/2026-12-29-securities-reject-reasons-evidence/",
+        "description": "执行 `openspec archive securities-reject-reasons-evidence --yes`：Task status ✓ Complete（tasks.md 14/14 已勾）；6 个文件（.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、tasks.yaml、specs/securities-reject-reasons-evidence/spec.md）整体移入归档目录（工作树中旧路径删除、归档目录新增，等价 git mv 重命名），活跃区 `openspec list` 不再列出该 change。归档 acceptance.yaml 原样保留 2 条 command-succeeds 场景（acc-sec-rj-1 / acc-sec-rj-2），供 tide-blueprint 继续统计 scenarioCoverage（declared=2、missing=[]）。"
+      },
+      {
+        "area": "openspec/specs/securities-reject-reasons-evidence/spec.md",
+        "description": "归档时 delta spec 与主规格逐条一致（pkt-057 已同步落盘），openspec archive 输出 `Specs to update: securities-reject-reasons-evidence: update`、`Totals: + 0, ~ 0, - 0, → 0` 与 `Specs already in sync; no files changed.`，主规格未被改写；归档后 `openspec validate securities-reject-reasons-evidence --strict --type spec` 输出 `Specification 'securities-reject-reasons-evidence' is valid`（exit 0），3 条 Requirement 与对应 Scenario 原样保留。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-070653/pkt-016-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例：blocks 的 summary/changes/verification/risks/followUps 与 refs（11 条真实相对路径）全部填充；version 由 0.1.0 置为 1.0.0、status 由 draft 置为 review，changelog 追加本次记录，保留 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-reject-reasons --scenario acc-sec-rj-1",
+        "result": "归档前与归档后各复跑一次均 exit 0：`pass us-sec-reject-reasons.acc-sec-rj-1: cash_balance=500 低于 100 股 @10+fee5 所需 1005 → 422 INSUFFICIENT_CASH（message 含余额不足、 field=cash_balance、无 receipt/fill）；账户摘要/持仓/成交逐字段不变且不入账；同一账户 10 股 @10+fee5 正常成交（现金 395）；一句话市价买单同拒`",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-reject-reasons --scenario acc-sec-rj-2",
+        "result": "归档前与归档后各复跑一次均 exit 0：`pass us-sec-reject-reasons.acc-sec-rj-2: 标的 999999 市价单/一句话/限价单均 422 SYMBOL_NOT_TRADABLE（field=symbol 点名 999999、 无 receipt/fill、账户与流水逐字段不变），区别于 INSUFFICIENT_CASH 与 INVALID_QUANTITY（均 422 但码不同）；可交易标的 600519 正常成交（现金 98995）`",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/securities-fill-receipt.test.mjs server/routes/securities-fill-receipts.test.js lib/securities-limit-order.test.mjs server/routes/securities-limit-orders.test.js",
+        "result": "tests 47 / pass 47 / fail 0 / cancelled 0 / skipped 0 / duration_ms 1887.490792（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --all",
+        "result": "19 条 securities-trading 场景判据全部 `pass`（含 us-sec-reject-reasons.acc-sec-rj-1 / acc-sec-rj-2），exit 0（既有场景无回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs securities-reject-reasons-evidence",
+        "result": "归档前：`securities-reject-reasons-evidence: 2 scenario declaration(s) valid`（exit 0）；归档后：`securities-reject-reasons-evidence: no acceptance.yaml scenarios (ok)`（该脚本只扫活跃区，exit 0；归档 acceptance.yaml 随目录原样保留）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate securities-reject-reasons-evidence --strict --type change 与 --type spec（归档前）",
+        "result": "`Change 'securities-reject-reasons-evidence' is valid` 与 `Specification 'securities-reject-reasons-evidence' is valid`（均 exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive securities-reject-reasons-evidence --yes",
+        "result": "`Task status: ✓ Complete`；`Specs to update: securities-reject-reasons-evidence: update`；`Totals: + 0, ~ 0, - 0, → 0`；`Specs already in sync; no files changed.`；`Change 'securities-reject-reasons-evidence' archived as '2026-12-29-securities-reject-reasons-evidence'.`（exit 0；非阻断 warning：proposal.md Why 段 >1000 字符）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate securities-reject-reasons-evidence --strict --type spec（归档后主规格）",
+        "result": "`Specification 'securities-reject-reasons-evidence' is valid`（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json（筛选 2026-12-29-securities-reject-reasons-evidence）",
+        "result": "条目 `{\"id\":\"2026-12-29-securities-reject-reasons-evidence\",\"type\":\"change\",\"valid\":true,\"issues\":[],\"durationMs\":22}`（本次扫描 1741 条归档条目；本条目 valid=true、issues=[]）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec list（核对活跃区）",
+        "result": "输出中不再列出 securities-reject-reasons-evidence（grep 计数为 0），活跃区无该 change 残留",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml",
+        "result": "归档前后各跑一次均 exit 0：`product-blueprints/securities-trading.yaml: OK — 11 story(ies), version 11` + `✔ strict 通过`；us-sec-reject-reasons 的 status 仍为 draft，links.changes 仍含 securities-reject-reasons-evidence",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change securities-reject-reasons-evidence",
+        "result": "`ensure-purpose: securities-reject-reasons-evidence 已在 delta spec 带 Purpose（或无需补齐）`（exit 0，归档前）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product securities-trading",
+        "result": "归档后故事 us-sec-reject-reasons 仍识别 changes[0].changeId=securities-reject-reasons-evidence、scenarioCoverage {total:2, declared:2, missing:[]}、declaredStatus=draft、verdict=draft、missingEvidence=[acc-sec-rj-1, acc-sec-rj-2]、reasons=[not_approved, evidence_missing]（exit 0；证据待 Tide gate/verdict 产出，属正常流程）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "tests 4 / pass 3 / fail 1：本 change 已不在 complete-but-open offender 列表；唯一失败用例列出 21 个并行活跃 change（agent-rbac-host-routes-catalog-evidence 10/10、career-apply-executor-evidence 19/19、securities-order-history-evidence 13/13 等）全勾未归档，超出本包 scope 未改动",
+        "status": "failed"
+      },
+      {
+        "command": "node -e \"import('./lib/development-doc-objects.js').then(m => console.log(JSON.stringify(m.validateObjectDocument({ worktree: process.cwd(), doc: { path: 'docs/tide/sprints/sprint-20261229-070653/pkt-016-change-summary', template: { id: 'doc-change-summary', version: '1.0.0', digest: 'sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7' } } }))))\"",
+        "result": "status=present，detail=`对象实例有效（doc-change-summary@1.0.0 · review）`，errors=[]（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事 us-sec-reject-reasons 保持 status=draft，tide-blueprint 仍显示 verdict=draft、missingEvidence=[acc-sec-rj-1, acc-sec-rj-2]、reasons=[not_approved, evidence_missing]，证据由 Tide gate/verdict 按 acceptance.yaml 与探针输出结算；本包未改 product-blueprints/securities-trading.yaml 的 status。",
+      "验收证据来自仓内模拟盘账本（lib/securities-fill-receipt.js / lib/securities-limit-order.js）与 REST 路由面真跑探针（scripts/test-securities-trading-stories.mjs），未连 paper.finddatatech.cloud 线上模拟盘服务、无带日期线上真实拒单回执；归档的 proposal.md、tasks.md 保持创建时叙述，未回改历史文本。",
+      "本工作树初始无 node_modules（探针/测试会 ERR_MODULE_NOT_FOUND），已按同批 worktree 惯例把 node_modules 软链到 /Users/chengsishi/finddata/paas/node_modules（.gitignore 已忽略，不入库）后完成真实复跑。",
+      "仓库级检查仍有与本 change 无关的既有欠账：scripts/test-openspec-archive-hygiene.mjs 失败于 21 个并行活跃 change 全勾未归档（本 change 已不在 offender 列表），超出本包 scope 未改动。",
+      "openspec archive 非阻断 warning：proposal.md Why 段超过 1000 字符；delta 与主规格已同步，归档未改写主规格文件（Specs already in sync; no files changed.）。",
+      "工作树既有修改 .facet-acp-sessions.json（运行态会话文件）非本包产生，未纳入本包改动。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 securities-reject-reasons-evidence 按 acceptance.yaml 两条场景证据结算通过后，us-sec-reject-reasons 可按证据晋级（不要手改蓝图 status）。",
+      "后续若取得 paper.finddatatech.cloud 线上带日期的真实拒单回执，再评估是否由 Tide 结算把 us-sec-reject-reasons 升为 verified。",
+      "并行收尾包完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认仓库级 complete-but-open offender 清零。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-securities-reject-reasons-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-securities-reject-reasons-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks-md",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-securities-reject-reasons-evidence/tasks.md"
+    },
+    {
+      "id": "archived-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-securities-reject-reasons-evidence/tasks.yaml"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-securities-reject-reasons-evidence/specs/securities-reject-reasons-evidence/spec.md"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/securities-reject-reasons-evidence/spec.md"
+    },
+    {
+      "id": "securities-trading-blueprint",
+      "path": "../../../../../product-blueprints/securities-trading.yaml"
+    },
+    {
+      "id": "securities-story-probe",
+      "path": "../../../../../scripts/test-securities-trading-stories.mjs"
+    },
+    {
+      "id": "fill-receipt-ledger",
+      "path": "../../../../../lib/securities-fill-receipt.js"
+    },
+    {
+      "id": "limit-order-ledger",
+      "path": "../../../../../lib/securities-limit-order.js"
+    },
+    {
+      "id": "acceptance-decl-script",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-016 完成 securities-reject-reasons-evidence 收尾归档：openspec archive 归档至 openspec/changes/archive/2026-12-29-securities-reject-reasons-evidence/（6 个文件整体移入，主规格已与 delta 同步无需改动），复跑 acc-sec-rj-1/acc-sec-rj-2 探针、47 条单测/路由测试、19 条 securities 场景与蓝图 strict 通过，补全变更摘要对象实例并记录真实输出与遗留风险"
+    }
+  ]
+}
