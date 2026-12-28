@@ -1,0 +1,175 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-008-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change education-learner-mastery-evidence 收尾归档：核对 tasks.md 23/23 全勾与 acceptance.yaml 2 条场景声明后，补齐 delta spec 的实质 Purpose 与归档回执路径，执行 openspec archive education-learner-mastery-evidence --yes 将 change 移入 openspec/changes/archive/2026-12-29-education-learner-mastery-evidence/ 并把 1 条 Requirement（4 条 Scenario）合并进新主规格 openspec/specs/education-learner-mastery-evidence/spec.md；同步把 scripts/test-education-learner-mastery-stories.mjs 的回执/产物/proposal 路径改为归档感知（活跃区或 archive 两处都能复跑），归档前后 acc-edu-lm-1 / acc-edu-lm-2 两条场景判据与 --all 均 PASS，蓝图 education.yaml strict 通过（17 story, version 6，故事 status 保持 draft）。",
+    "changes": [
+      {
+        "area": "openspec/changes/education-learner-mastery-evidence/ → openspec/changes/archive/2026-12-29-education-learner-mastery-evidence/",
+        "description": "执行 openspec archive education-learner-mastery-evidence --yes：Task status ✓ Complete，10 个在册文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/education-learner-mastery-evidence/spec.md、tasks.md 与 receipts/learner-mastery-2026-12-28.json、receipts/artifacts/{export.json,evidence.jsonl,synthetic.json,pytest.txt}）移入归档目录，活跃区不再残留该 change，complete-but-open offender 列表移除本 change。"
+      },
+      {
+        "area": "openspec/specs/education-learner-mastery-evidence/spec.md",
+        "description": "openspec archive 合并 delta spec 新建主规格：保留实质 Purpose，Requirements 含 1 条 added Requirement（以带日期真实回执为证据源、判据独立可复算、故事保持 draft）及 4 条 Scenario（acc-edu-lm-1 / acc-edu-lm-2 / 蓝图双侧登记不标 verified / 四条诚实边界可复核）；openspec validate education-learner-mastery-evidence --strict 输出 Specification 'education-learner-mastery-evidence' is valid。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-29-education-learner-mastery-evidence/specs/education-learner-mastery-evidence/spec.md（delta spec，归档前修改）",
+        "description": "归档前补齐 `## Purpose` 实质段落（避免 openspec archive 为新 capability 写占位文案，openspec-ensure-purpose 确认已有 Purpose），并把证据对象路径从活跃路径改为归档路径 openspec/changes/archive/2026-12-29-education-learner-mastery-evidence/receipts/learner-mastery-2026-12-28.json，使归档后主规格与归档 delta 均指向存在的文件。"
+      },
+      {
+        "area": "scripts/test-education-learner-mastery-stories.mjs",
+        "description": "归档感知路径解析：新增 CHANGE_DIR（先看 openspec/changes/<id>/proposal.md，否则扫描 openspec/changes/archive/*-education-learner-mastery-evidence），RECEIPT_REL、artifactPath 与 repoAnchors 的 proposal.md 读取统一改走 CHANGE_DIR，头部注释登记归档后路径；判据语义（回执/产物指纹/重放/诚实边界/负例）未改。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-070653/pkt-008-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全 Tide 初始化的对象实例（blocks 的 summary/changes/verification/risks/followUps 与 refs），version 由 0.1.0 置为 1.0.0、status 由 draft 置为 review，changelog 追加本次记录，保留 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-education-learner-mastery-stories.mjs --all（归档前）",
+        "result": "两条场景均 PASS：acc-edu-lm-1（7 工具+learn_due 无 set_mastery；legacy 38/14/60 + current 208/46/256；本地真实 MCP + /learn 端到端 mastery 0.666667；公网 /learn 2026-12-28 同轮 0.6；闭表错因/越界 breached+audit 1/2/动作闭集 pp/v1；诚实边界 4 条锁定+负例自证）与 acc-edu-lm-2（4 条 JSONL digest 复算一致、重放 0.625/无衰减 0.666667/同签名 f14cbdef74f2…、合成读数 0.4683 vs 0.4045 / 0.4694 vs 0.4055、learn_delete 清空 4 行、负例自证）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate education-learner-mastery-evidence --strict（归档前）",
+        "result": "Change 'education-learner-mastery-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/education.yaml（归档前）",
+        "result": "product-blueprints/education.yaml: OK — 17 story(ies), version 6；strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change education-learner-mastery-evidence",
+        "result": "ensure-purpose: education-learner-mastery-evidence 已在 delta spec 带 Purpose（或无需补齐）（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive education-learner-mastery-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: education-learner-mastery-evidence: create；Applying changes to openspec/specs/education-learner-mastery-evidence/spec.md: + 1 added；Totals: + 1, ~ 0, - 0, → 0；Specs updated successfully.；Change 'education-learner-mastery-evidence' archived as '2026-12-29-education-learner-mastery-evidence'.（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-education-learner-mastery-stories.mjs --all（归档后）",
+        "result": "两条场景仍 PASS（exit 0）；单跑 --story us-edu-learner-mastery-state --scenario acc-edu-lm-1 与 acc-edu-lm-2 各自 exit 0；脚本经 CHANGE_DIR 解析到 openspec/changes/archive/2026-12-29-education-learner-mastery-evidence 下的回执与 artifacts",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate education-learner-mastery-evidence --strict（归档后主规格）",
+        "result": "Specification 'education-learner-mastery-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json（筛选 2026-12-29-education-learner-mastery-evidence）",
+        "result": "条目 {\"id\":\"2026-12-29-education-learner-mastery-evidence\",\"type\":\"change\",\"valid\":true,\"issues\":[],\"durationMs\":5}；全量命令整体 exit 1 系 1741 条历史归档 change 的既有欠账，与本包无关",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs education-learner-mastery-evidence",
+        "result": "归档前：education-learner-mastery-evidence: 2 scenario declaration(s) valid（exit 0）；归档后：education-learner-mastery-evidence: no acceptance.yaml scenarios (ok)（脚本只扫活跃区，exit 0；归档 acceptance.yaml 随目录保留）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/education.yaml（归档后）",
+        "result": "product-blueprints/education.yaml: OK — 17 story(ies), version 6；strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test --test-reporter=tap scripts/test-openspec-archive-hygiene.mjs",
+        "result": "本 change 已不在 complete-but-open offender 列表（22 项降为 21 项，剩余均为并行活跃 change）；整体 tests 4 / pass 3 / fail 1，失败原因为其余 21 个尚未归档的并行活跃 change，超出本包 scope",
+        "status": "failed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "exit 1，16 处违反均为基线既有欠账（facet-bench-observation-* / add-bench-observation / mobile-cloud-dev-agent-device-evidence / zhiyantai-internal 仓不可读等），输出中 0 处涉及 education-learner-mastery-evidence，未在本包范围修改",
+        "status": "failed"
+      },
+      {
+        "command": "node --check scripts/test-education-learner-mastery-stories.mjs",
+        "result": "语法检查通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "validateInstance(objects, docs/tide/sprints/sprint-20261229-070653/pkt-008-change-summary)（lib/object-templates/store.js）",
+        "result": "ok=true，errors=[]，warnings=[]，checks=[no-placeholder-markers, refs-resolve]；refs 全部解析存在，blocks 含 summary/changes/verification/risks/followUps，无占位符标记",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事 us-edu-learner-mastery-state 的 status 保持 draft（任务 4.4 约束，蓝图 education.yaml 未改）；归档不等于标 verified，是否晋级由 Tide gate/verdict 与人类门按场景证据决定。",
+      "四条诚实边界仍是未做项：学生身份为匿名 HttpOnly cookie（Logto 登录/RBAC/教师名册未实现）、越界审计仅进程内 Session.audit 无导出/落盘工具、蓝图 v5 Given 快照（7 工具/38 点/14 错因/60 锚）与当前（8 工具/208 点/46 错因/256 锚）漂移只登记不改、未改 fd-industry-data 实现；如需闭合应在跨仓单独立项并重采回执。",
+      "scripts/test-education-learner-mastery-stories.mjs 复算的是 2026-12-28 在册回执与 artifacts，不重跑跨仓/公网探针；路径解析兼容活跃区与归档区，但归档目录若改名（非 <date>-education-learner-mastery-evidence）会回退到不存在的活跃路径并具名报红。",
+      "仓库级检查仍有与本 change 无关的既有欠账：scripts/test-openspec-archive-hygiene.mjs 失败于剩余 21 个并行活跃 change 全勾未归档；check-product-blueprint.mjs changes --strict 失败于 16 处既有/并行违反（0 处涉及本 change），均超出本包 scope 未改动。",
+      "归档 tasks.md 的 Workflow follow-up 原文保留「是否归档与改状态留给流程/人类门」的叙述，归档已由本包完成且故事保持 draft 的口径未变，未改写归档原文。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 education-learner-mastery-evidence 证据结算通过后，us-edu-learner-mastery-state 是否晋级 verified 由流程/人类门决定（不要手改蓝图 status）。",
+      "如需闭合 4.1/4.2（账号身份与名册、审计持久化），在 fd-industry-data 单独立项实现并重采回执后再更新判据与 limitations。",
+      "并行收尾包完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs 与 node scripts/check-product-blueprint.mjs changes --strict，确认 complete-but-open offender 与跨仓 change 引用清零。",
+      "后续若修改 product-blueprints/education.yaml 追加 history，保持 us-edu-learner-mastery-state.links.changes 指向已归档的 education-learner-mastery-evidence（归档目录同样计入关系搜索空间）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-education-learner-mastery-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-education-learner-mastery-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-education-learner-mastery-evidence/tasks.md"
+    },
+    {
+      "id": "archived-receipt",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-education-learner-mastery-evidence/receipts/learner-mastery-2026-12-28.json"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-education-learner-mastery-evidence/specs/education-learner-mastery-evidence/spec.md"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/education-learner-mastery-evidence/spec.md"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-education-learner-mastery-stories.mjs"
+    },
+    {
+      "id": "education-blueprint",
+      "path": "../../../../../product-blueprints/education.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-008 收尾归档 education-learner-mastery-evidence：核对 tasks.md 23/23 全勾后给 delta spec 补实质 Purpose 并把回执路径更新为归档路径，openspec archive 归档为 2026-12-29-education-learner-mastery-evidence 并新建主规格 openspec/specs/education-learner-mastery-evidence/spec.md（+1 added Requirement / 4 Scenario）；scripts/test-education-learner-mastery-stories.mjs 改为归档感知路径解析，归档前后两条场景判据与 --all 均 PASS；补全 blocks/refs 并置 status=review、version=1.0.0"
+    }
+  ]
+}
