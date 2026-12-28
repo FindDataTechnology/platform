@@ -1,0 +1,17 @@
+# 故事场景证据声明：us-zk-agent-draft-write 三条场景（复用既有可复跑探针）。
+scenarios:
+  - story: us-zk-agent-draft-write
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-zhiku-knowledge-stories.mjs --story us-zk-agent-draft-write --scenario A1
+    expect: "pass"
+  - story: us-zk-agent-draft-write
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-zhiku-knowledge-stories.mjs --story us-zk-agent-draft-write --scenario A2
+    expect: "pass"
+  - story: us-zk-agent-draft-write
+    scenario: A3
+    kind: command-succeeds
+    target: node scripts/test-zhiku-knowledge-stories.mjs --story us-zk-agent-draft-write --scenario A3
+    expect: "pass"
