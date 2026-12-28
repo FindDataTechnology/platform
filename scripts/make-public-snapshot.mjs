@@ -356,6 +356,7 @@ const EXCLUDE_PREFIXES = [
   "k8s/",
   "argocd/",
   "openspec/changes/", // change archives carry live-ops notes (IPs, builds)
+  "docs/tide/sprints/", // internal fast-sprint change summaries (cluster node names, ops notes) — same class as openspec/changes/
   "openspec/specs/ops-console/", // internal operator console capability
   "openspec/specs/error-surface/", // tailnet IP in scenario example
   "openspec/specs/live-service-testing/", // probing our live deployment
