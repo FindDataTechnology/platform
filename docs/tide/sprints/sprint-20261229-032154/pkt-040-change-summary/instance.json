@@ -1,0 +1,164 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-040-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change sentiment-analysis-online-revoke-evidence 收尾归档：归档前为 delta spec 补齐实质 `## Purpose` 段并用 openspec archive 把活跃区 change 整体移入 openspec/changes/archive/2026-12-29-sentiment-analysis-online-revoke-evidence/（6 个文件），同时把 3 条新增 Requirement/Scenario 合并进既有主规格 openspec/specs/sentiment-analysis-evidence/spec.md（+3 added，既有 2 条 Requirement 与 Purpose 原样保留）；归档前后两条场景探针（acc-ss-revoke-1 / acc-ss-revoke-2）均 pass、蓝图 strict 与主规格 strict 校验通过，活跃区不再残留该 complete-but-open change，蓝图故事 us-ss-economy-online-revoke 的 status 保持 draft 未手改。",
+    "changes": [
+      {
+        "area": "openspec/changes/sentiment-analysis-online-revoke-evidence/specs/sentiment-analysis-evidence/spec.md → openspec/changes/archive/2026-12-29-sentiment-analysis-online-revoke-evidence/specs/sentiment-analysis-evidence/spec.md",
+        "description": "归档前 `node scripts/openspec-ensure-purpose.mjs --root . --change sentiment-analysis-online-revoke-evidence` 检出 delta spec 缺 `## Purpose`（原状态 missing），把脚本从 proposal Why 段抓取的文字改写为实质能力 Purpose 段：概述 us-ss-economy-online-revoke 的场景证据契约（真跑 scripts/sentiment-revoke-probe.py 的 fd-sentiment 真实 MCP 工具面；撤回保留原始分与撤回理由两条历史且不改写原评分行；list_scores 默认隐藏并在 include_revoked=true 时回查；已撤回记录按 doc_id 取回明示撤销态与撤回时间且不把旧分当现行分；acceptance.yaml 场景声明与蓝图 links.changes 双侧登记；故事 status 保持 draft）。改写后 `openspec validate sentiment-analysis-online-revoke-evidence --strict` 仍 valid；归档将该 delta spec 原样带入归档目录，保留 `## ADDED Requirements` 的 delta 存档形态。"
+      },
+      {
+        "area": "openspec/changes/sentiment-analysis-online-revoke-evidence → openspec/changes/archive/2026-12-29-sentiment-analysis-online-revoke-evidence",
+        "description": "执行 `openspec archive sentiment-analysis-online-revoke-evidence --yes` 完成收尾归档：Task status ✓ Complete，6 个文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/sentiment-analysis-evidence/spec.md、tasks.md、tasks.yaml）完整移入 archive/2026-12-29-sentiment-analysis-online-revoke-evidence/，活跃区不再残留该 change（openspec list 不再列出）。"
+      },
+      {
+        "area": "openspec/specs/sentiment-analysis-evidence/spec.md（既有主规格合并）",
+        "description": "openspec archive 按 delta 对既有主规格做 update 合并（Specs to update: sentiment-analysis-evidence: update；Totals: + 3 added, ~ 0, - 0, → 0，diff 为尾部 +23 行）：新增 3 条 Requirement（在线撤回评分保留原始分与撤回理由两条历史且原评分记录不被改写 / 已撤回记录按 doc_id 取回明示撤销态且不把旧分当现行分 / 场景声明与蓝图双侧登记）及各自 Scenario；既有 2 条 Requirement 与 Purpose 原样保留（CLI 提示 delta Purpose ignored：主规格已有 Purpose）。`openspec spec validate sentiment-analysis-evidence --strict` 输出 `Specification 'sentiment-analysis-evidence' is valid`，`openspec validate --specs --strict` 输出 `✓ spec/sentiment-analysis-evidence`。"
+      },
+      {
+        "area": "product-blueprints/sentiment-analysis.yaml（仅核对，未改）",
+        "description": "核对 us-ss-economy-online-revoke 的 links.changes 已含 sentiment-analysis-online-revoke-evidence、acceptance 两条（acc-ss-revoke-1 / acc-ss-revoke-2）、status 保持 draft；history version 13 已记录本次 story-evidence 收口说明。当前蓝图 version 14（由同批并行 change sentiment-analysis-gold-eval-evidence 推进），strict 校验通过。本包未改蓝图、未手改故事状态。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-040-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary / changes / verification / risks / followUps）、refs（指向归档 change 各文件、合并后主规格、蓝图、探针与测试脚本）并把 status 从 draft 置为 review、changelog 追加本次记录，保留 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-economy-online-revoke --scenario acc-ss-revoke-1",
+        "result": "归档前与归档后各运行一次，均 exit 0 并输出 `pass us-ss-economy-online-revoke.acc-ss-revoke-1`（归档前 revoked_at=2026-12-28T20:09:20+00:00 / revocation_id=rev-08f9b1ce99c0；归档后 revoked_at=2026-12-28T20:10:35+00:00 / revocation_id=rev-54d4eb23bf8b）：以 doc_id+理由撤回 rev-doc-1 进入 revoked 态，original_score 与 history['score','revocation'] 两条历史保留，scores 原行逐列未改写且 score_revocations 仅追加 1 条，list_scores 默认 0 条、include_revoked=true 回查 1 条（带撤回理由/时间/证据），重复撤回幂等、全程未调用模型",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-economy-online-revoke --scenario acc-ss-revoke-2",
+        "result": "归档前与归档后各运行一次，均 exit 0 并输出 `pass us-ss-economy-online-revoke.acc-ss-revoke-2`（归档后 revoked_at=2026-12-28T20:10:37+00:00）：已撤回的 rev-doc-2 按 doc_id 取回 found=true、status=revoked、revoked=true、revocation_reason 保留；顶层无 score/band/confidence（current_score=null），旧分仅在 original_score/history；未撤回的 active-doc-2 仍返回现行分，不存在记录仍 found=false；回查不调模型",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate sentiment-analysis-online-revoke-evidence --strict",
+        "result": "归档前（补 Purpose 前后各一次）运行：`Change 'sentiment-analysis-online-revoke-evidence' is valid`，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change sentiment-analysis-online-revoke-evidence",
+        "result": "首次运行：`ensure-purpose: + openspec/changes/sentiment-analysis-online-revoke-evidence/specs/sentiment-analysis-evidence/spec.md（原状态 missing）`，exit 0；改写为实质 Purpose 后复跑：`ensure-purpose: sentiment-analysis-online-revoke-evidence 已在 delta spec 带 Purpose（或无需补齐）`，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs sentiment-analysis-online-revoke-evidence",
+        "result": "归档前运行：`sentiment-analysis-online-revoke-evidence: 2 scenario declaration(s) valid`，exit 0；归档后该脚本只读活跃目录，输出 `sentiment-analysis-online-revoke-evidence: no acceptance.yaml scenarios (ok)`，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/sentiment-analysis.yaml",
+        "result": "归档前后各运行一次：`product-blueprints/sentiment-analysis.yaml: OK — 16 story(ies), version 14` + `✔ strict 通过`，exit 0（version 14 由同批 gold-eval 包推进；本故事登记见 history version 13）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive sentiment-analysis-online-revoke-evidence --yes",
+        "result": "exit 0：`Task status: ✓ Complete`；`Specs to update: sentiment-analysis-evidence: update`；`+ 3 added`；`Totals: + 3, ~ 0, - 0, → 0`；`Change 'sentiment-analysis-online-revoke-evidence' archived as '2026-12-29-sentiment-analysis-online-revoke-evidence'.`；非阻断告警：proposal Why 段超 1000 字符、delta Purpose ignored（主规格已有 Purpose）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec spec validate sentiment-analysis-evidence --strict",
+        "result": "归档后运行：`Specification 'sentiment-analysis-evidence' is valid`，exit 0（CLI 提示 openspec spec 命令已弃用，推荐 openspec validate --specs）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --specs --strict",
+        "result": "整仓因其他既有 spec 的 delta 头 / Requirement 头错误返回 exit 1（Totals: 408 passed, 338 failed），输出中本 spec 为 `✓ spec/sentiment-analysis-evidence`",
+        "status": "failed"
+      },
+      {
+        "command": "node scripts/test-market-annotations.mjs",
+        "result": "`tests 10 / pass 10 / fail 0`，exit 0（revoke_score / list_scores include_revoked / get_score 撤销态注解口径复核）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "整仓门禁仍红（exit 1）：失败断言 actual 为同批其他 34 个 complete-but-open change（如 agent-rbac-host-routes-catalog-evidence (10/10)、sentiment-analysis-gold-eval-evidence (11/11) 等并行工作包），已不含 `sentiment-analysis-online-revoke-evidence`，说明本 change 已移出 offender 列表",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; console.log(JSON.stringify(validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-040-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })))'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "scripts/test-openspec-archive-hygiene.mjs 整仓仍红，因为同批仍有 34 个完整勾选但未归档的 change（属于其他并行工作包，如 agent-rbac-host-routes-catalog-evidence、sentiment-analysis-gold-eval-evidence 等），本包按 scope 只收尾 sentiment-analysis-online-revoke-evidence。",
+      "归档后 archived delta spec 仍保留 `## ADDED Requirements` 的 delta 存档形态（openspec archive 标准行为）；合并后的主规格 openspec/specs/sentiment-analysis-evidence/spec.md 已为 `## Requirements` 且追加 3 条新 Requirement，既有条目与 Purpose 未变。",
+      "归档后 `node scripts/check-story-acceptance-decl.mjs sentiment-analysis-online-revoke-evidence` 只读活跃目录，会输出 `no acceptance.yaml scenarios (ok)`；归档 change 的场景覆盖核对应走 blueprint strict 校验（本次已复核通过）。",
+      "整仓 `openspec validate --specs --strict` 因其他既有 spec 的 delta 头 / Requirement 头错误返回 1（408 passed / 338 failed），与本包新增合并无关（本 spec 单项 valid 且列表行为 ✓ spec/sentiment-analysis-evidence）。",
+      "本包只做收尾归档与证据复核，未改 scripts/sentiment-revoke-probe.py、scripts/test-sentiment-analysis-stories.mjs、market-annotations.json 等运行时资产，未改蓝图 us-ss-economy-online-revoke 的 draft 状态，也未执行 git push 或分支操作。"
+    ],
+    "followUps": [
+      "并行工作包继续收尾各自 complete-but-open change（同批仍有 34 个，如 agent-rbac-host-routes-catalog-evidence、sentiment-analysis-gold-eval-evidence 等），全部归档后 scripts/test-openspec-archive-hygiene.mjs 整仓可转绿。",
+      "故事 us-ss-economy-online-revoke 保持 draft，待 Tide gate/verdict 按归档场景证据结算 verified（本包不手改故事状态）。",
+      "如需对归档 change 复跑 acceptance 声明校验，可让 check-story-acceptance-decl.mjs 兼容 archive/<date>-<id>/ 路径，或改用 blueprint strict 校验的 changes 归档行检查。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-online-revoke-evidence/proposal.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-online-revoke-evidence/tasks.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-online-revoke-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-online-revoke-evidence/specs/sentiment-analysis-evidence/spec.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/sentiment-analysis-evidence/spec.md"
+    },
+    {
+      "id": "sentiment-blueprint",
+      "path": "../../../../../product-blueprints/sentiment-analysis.yaml"
+    },
+    {
+      "id": "probe-script",
+      "path": "../../../../../scripts/test-sentiment-analysis-stories.mjs"
+    },
+    {
+      "id": "revoke-probe",
+      "path": "../../../../../scripts/sentiment-revoke-probe.py"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-040 收尾归档 sentiment-analysis-online-revoke-evidence：补实质 Purpose 段后 openspec archive 为 2026-12-29-sentiment-analysis-online-revoke-evidence，既有主规格 sentiment-analysis-evidence 合并 +3 Requirement/Scenario，复跑 acc-ss-revoke-1/acc-ss-revoke-2 探针、声明校验、蓝图 strict 与主规格 strict 校验通过"
+    }
+  ]
+}
