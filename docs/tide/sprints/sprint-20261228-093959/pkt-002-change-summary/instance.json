@@ -1,0 +1,146 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-002-change-summary",
+  "title": "变更摘要",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "facet-bench-observation-trace 完成 FACET/Tide 薄消费者侧快照可追溯与 append-only 校验并收口归档：9 项单测通过、30 天读面 1455/1455 快照可追溯，上游写侧两场景以只读探针 + 上游 pytest 13 passed 实证通过，change 已归档并合入 openspec/specs。",
+    "changes": [
+      {
+        "area": "openspec/changes/archive/2026-12-28-facet-bench-observation-trace/",
+        "description": "用 openspec archive facet-bench-observation-trace --yes 把活跃 change 移入归档并合入 openspec/specs/facet-bench-observation-trace/spec.md；补齐 proposal.md `## Stories` 段、新增 acceptance.yaml 声明 acc-bench-obs-fact-1/2 两条 command-succeeds 探针；tasks.md 2.1–2.3 以只读实证勾选并解除阻塞记录；design.md D6/D7/Verification 更新为写侧只读实证与诚实边界。"
+      },
+      {
+        "area": "scripts/test-bench-obs-stories.mjs",
+        "description": "新增 us-bench-obs-unified-fact-snapshot 故事场景只读探针（lane-skip）：经薄客户端读 kernel /api/v1/obs/snapshots 30 天窗口 1455/1455 可追溯；以 bench_obs 库只读事务核验 obs_fact_events 73868 行 0 重复且 (tenant_id,event_id) 唯一约束在、snapshot 0815814f7e299b979ec3db33 rev=[1,2,3] 值 57→25→26 旧 revision 仍可查、no_denominator 289 行全 value IS NULL 且缺具名 code=0；依赖不可达 fail-closed 退出 2。"
+      },
+      {
+        "area": "product-blueprints/bench-observation.yaml",
+        "description": "仅在 us-bench-obs-unified-fact-snapshot.links.changes 追加 facet-bench-observation-trace 做双侧登记（故事 status 保持 draft，未标完成），并同步把蓝图 version 1→2、history 补一条登记说明。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-28-facet-bench-observation-trace/tasks.md",
+        "description": "勾选 2.1/2.2（事实幂等 0 重复、append-only revision 旧版本保留、源表/knowledge_units 只读审计、no_denominator 空值具名 gap code 的只读实证）与 2.3 阻塞解除记录，并补 Validation 证据行。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-093959/pkt-002-change-summary/instance.json",
+        "description": "补全工作包必选变更摘要对象实例（doc-change-summary@1.0.0）：写入 summary/changes/verification/risks/followUps 与真实 refs，version 升到 0.2.0，status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test scripts/bench-obs-trace.test.mjs",
+        "result": "tests 9 · pass 9 · fail 0（duration 373.75ms），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-bench-obs-stories.mjs --story us-bench-obs-unified-fact-snapshot --scenario acc-bench-obs-fact-1",
+        "result": "pass us-bench-obs-unified-fact-snapshot.acc-bench-obs-fact-1: 读面 2026-11-28..2026-12-27 1455/1455 可追溯（revision>1=48）· facts=73868 重复组=0 唯一约束=在 · 重算追加 retention: 0815814f7e299b979ec3db33 tide.done_cards_aligned/2026-12-19 rev=[1,2,3] 57→25，旧 rev=1 仍可查",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-bench-obs-stories.mjs --story us-bench-obs-unified-fact-snapshot --scenario acc-bench-obs-fact-2",
+        "result": "pass us-bench-obs-unified-fact-snapshot.acc-bench-obs-fact-2: bench_obs 库 no_denominator=289 全 value=null（非 null=0）且缺码=0 · 读面 2026-11-28..2026-12-27 no_denominator=173 全 null + 具名 codes=[no_eligible_gate,zero_attributed_cards,zero_attributed_minutes,zero_claims,zero_done_cards,zero_gate_total,zero_harness_minutes,zero_sessions]",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/bench-obs-trace-probe.mjs --days 30",
+        "result": "exit 0 · 2026-11-28..2026-12-27 snapshots 1455 · traceable 1455 · untraceable 0（ok=1148 no_denominator=173 unavailable=89 partial=45；revisions 1×1407 2×9 3×39 max=3）",
+        "status": "passed"
+      },
+      {
+        "command": "上游 zhiyantai-internal 检出（law-bench-internal，只读）: .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_bench_obs_contracts.py tests/test_bench_obs_runtime.py",
+        "result": "13 passed, 10 warnings in 100.44s (0:01:40)，exit 0（未修改上游仓）",
+        "status": "passed"
+      },
+      {
+        "command": "npx biome check lib/bench-obs-snapshot-trace.js scripts/bench-obs-trace-probe.mjs scripts/bench-obs-trace.test.mjs scripts/test-bench-obs-stories.mjs",
+        "result": "Checked 4 files in 416ms. No fixes applied. exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate facet-bench-observation-trace --strict（归档前 change / 归档后 spec）",
+        "result": "Change 'facet-bench-observation-trace' is valid · Specification 'facet-bench-observation-trace' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs facet-bench-observation-trace（归档前）",
+        "result": "facet-bench-observation-trace: 2 scenario declaration(s) valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive facet-bench-observation-trace --yes",
+        "result": "Task status: ✓ Complete；Specs updated: facet-bench-observation-trace create (+4 added)；archived as '2026-12-28-facet-bench-observation-trace'，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict（筛查本 change 报错）",
+        "result": "本 change 0 条错误（## Stories / acceptance.yaml / 双侧 links.changes 齐全，STRICT_WARN_VERSION_NOT_BUMPED 已通过 version 1→2 + history 消除）；整体仍非 0，只剩并行在途 change 报错与既有跨仓 add-bench-observation 的 RELATION_CHANGE_UNKNOWN",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白错误",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "上游写侧验收证据来自本机只读环境（kernel 读面 127.0.0.1:8110 + bench_obs 库 DSN）；story 探针无依赖时 fail-closed 退出 2，因此在 CI/无库环境不能执行，仅能跑 trace 单测。",
+      "上游 tests/test_bench_obs_runtime.py 仍未显式断言「迟到重算 → revision n+1 且 revision n 仍可查」，本次以真实库多 revision 共存与值变化 + 上游 store 源码佐证；未修改上游仓、未新增上游测试。",
+      "scripts/check-product-blueprint.mjs changes --strict 整体仍非 0：并行在途 change（facet-bench-observation-client/readface 等）缺声明，以及蓝图既有跨仓链 add-bench-observation 在本机检索不到 zhiyantai-internal@origin/main（RELATION_CHANGE_UNKNOWN），均非本包 scope。",
+      "scripts/test-openspec-archive-hygiene.mjs 仍因其他全勾未归档 change（marketing-signal-to-lead-campaign-evidence 12/12 与多张历史 ops-incident 1/1）而失败；本 change 已不在 offender 列表。",
+      "本工作树未安装 node_modules；验证时以临时符号链接复用 paas-tide/node_modules（已移除），pg 为 package.json 已声明依赖。"
+    ],
+    "followUps": [
+      "在 zhiyantai-internal 上游补显式 pytest：同一 snapshot_id 迟到重算后 revision n+1 追加且 revision n 仍可查询、采集前后源表与 knowledge_units 行数不变。",
+      "修复跨仓关系报错 add-bench-observation 的 RELATION_CHANGE_UNKNOWN（提供 zhiyantai-internal@origin/main 检索面或更正蓝图 links.changes）。",
+      "并行在途 change facet-bench-observation-client / facet-bench-observation-readface 自行补齐 Stories/acceptance/links 并收口；marketing-signal-to-lead-campaign-evidence 与历史 ops-incident 卡完成归档。"
+    ]
+  },
+  "refs": [
+    {
+      "path": "../../../../../openspec/changes/archive/2026-12-28-facet-bench-observation-trace/acceptance.yaml",
+      "note": "acc-bench-obs-fact-1/2 两场景证据声明"
+    },
+    {
+      "path": "../../../../../openspec/changes/archive/2026-12-28-facet-bench-observation-trace/tasks.md",
+      "note": "任务清单（8/8 勾选，2.1–2.3 只读实证与阻塞解除）"
+    },
+    {
+      "path": "../../../../../openspec/changes/archive/2026-12-28-facet-bench-observation-trace/design.md",
+      "note": "设计与 D7 只读实证（含诚实边界）"
+    },
+    {
+      "path": "../../../../../openspec/specs/facet-bench-observation-trace/spec.md",
+      "note": "归档后合入的能力规格"
+    },
+    {
+      "path": "../../../../../scripts/test-bench-obs-stories.mjs",
+      "note": "故事场景只读验收探针"
+    },
+    {
+      "path": "../../../../../product-blueprints/bench-observation.yaml",
+      "note": "仅 links.changes 双侧登记（version 1→2，故事 status 保持 draft）"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "pkt-002 收口归档：补 ## Stories/acceptance.yaml、以只读实证勾选 2.1–2.3、openspec archive 归档并合入 specs、登记蓝图 links.changes（version 1→2），补全变更摘要并置为 review"
+    }
+  ]
+}
