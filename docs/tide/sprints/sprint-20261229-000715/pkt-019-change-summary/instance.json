@@ -1,0 +1,150 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-019-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "基于当前 main（4bd46500a9）重新落地 erp 故事 us-erp-demo-tenant-replay 的场景证据载体：新增 change erp-demo-tenant-replay-evidence、蓝图登记 links.changes 并升到 version 8，新增演示租户重置重放口径器与如实标注来源的 fixture；acc-erp-rp-1（重置并重放初始化后余额回到 2026-11-29 回执初始值、两次重放逐项一致）与 acc-erp-rp-2（非演示租户被拒 NON_DEMO_TENANT、真实租户账本无变化）两条验收场景均 pass，12/12 单测通过。",
+    "changes": [
+      {
+        "area": "lib/erp-demo-tenant-replay.js",
+        "description": "新增故事判据口径器（非账本内核替代）：resetAndReplayDemoTenant(store, tenant, { initScript, demoTenants }) 只允许演示租户（缺省 acme，slug 形状 + 白名单 fail-closed），先校验 store/租户白名单/初始化脚本（形状、借贷平衡、重复分录 id、混合币种、正金额）后原子提交——清空演示租户现有流水并按规范化排序重放初始化脚本，返回 query_balance 形状的逐科目余额读数与确定性 digest；非演示租户抛 NON_DEMO_TENANT 且不改动 store 内任何账本。另提供 computeBalances(entries) 与 isDemoTenant(tenant, demoTenants)。"
+      },
+      {
+        "area": "test/fixtures/erp/demo-tenant-replay.json；test/erp-demo-tenant-replay.test.mjs",
+        "description": "新增演示租户 fixture：acme 初始化脚本 quickstart-demo-init/v1（2 笔分录重放出 2026-11-29 query_balance 回执的 1300/4000 借 50.00 / 贷 50.00 / 余额 0.00，各 2 笔）、预置 4 笔上游流水（余额已偏离初始值）、真实租户 northwind 账本与预期初始余额；显式标注「不是线上重置接口/初始化脚本的实测回执」。新增 12 条单测覆盖 acc-erp-rp-1 / acc-erp-rp-2、输入序无关确定性、脚本不被修改、fail-closed 校验与空账本重放。"
+      },
+      {
+        "area": "scripts/test-erp-stories.mjs",
+        "description": "扩展 ERP 故事场景判据：导入 lib/erp-demo-tenant-replay.js，新增 us-erp-demo-tenant-replay.acc-erp-rp-1 与 .acc-erp-rp-2 两条判据，锚定 domains.json 2026-11-29 query_balance 实测回执、dossier.quickstart 演示租户 prompt 与 query_balance 契约；既有 8 条 ERP 场景判据回归不受影响。"
+      },
+      {
+        "area": "openspec/changes/erp-demo-tenant-replay-evidence/（.openspec.yaml、proposal.md、acceptance.yaml、tasks.yaml、specs/erp-demo-tenant-replay-evidence/spec.md）",
+        "description": "新增故事证据载体 change：frontmatter 声明 stories=[us-erp-demo-tenant-replay]；acceptance.yaml 以 command-succeeds 将 acc-erp-rp-1 / acc-erp-rp-2 绑定到 scripts/test-erp-stories.mjs 判据命令；spec delta 锁住两条场景判据与声明/蓝图双侧登记口径。"
+      },
+      {
+        "area": "product-blueprints/erp.yaml",
+        "description": "在 us-erp-demo-tenant-replay 故事上登记 links.changes: [erp-demo-tenant-replay-evidence]；蓝图 version 7→8、updated 置 2026-12-29 并追加 history v8；不改故事正文、acceptance 文本，status 保持 draft（不手改 verified）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-019-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog）并把 status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-erp-stories.mjs --story us-erp-demo-tenant-replay --scenario acc-erp-rp-1",
+        "result": "pass us-erp-demo-tenant-replay.acc-erp-rp-1: 演示租户 acme 重置重放：预置 4 笔上游流水余额已偏离初始值 → 丢弃后从空账本重放 quickstart-demo-init/v1（2 笔分录），余额回到初始值 1300/4000 借 50.00 / 贷 50.00 / 余额 0.00（各 2 笔，与 2026-11-29 实测回执逐项一致）；间隔期再增流水后二次重放余额/分录/摘要逐项一致（digest=5497262f3de2…）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-erp-stories.mjs --story us-erp-demo-tenant-replay --scenario acc-erp-rp-2",
+        "result": "pass us-erp-demo-tenant-replay.acc-erp-rp-2: 非演示租户 northwind（及未知租户 ghost_tenant）发起重置均被拒（NON_DEMO_TENANT，重置只作用于演示租户 acme）；真实租户账本 2 笔分录、余额 1000 借 300.00/贷 60.00/余 240.00；4000 借 0.00/贷 300.00/余 -300.00；5200 借 60.00/贷 0.00/余 60.00 逐字节无变化（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/erp-demo-tenant-replay.test.mjs",
+        "result": "tests 12 / pass 12 / fail 0（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs erp-demo-tenant-replay-evidence",
+        "result": "erp-demo-tenant-replay-evidence: 2 scenario declaration(s) valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/erp.yaml",
+        "result": "product-blueprints/erp.yaml: OK — 11 story(ies), version 8；✔ strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate erp-demo-tenant-replay-evidence --strict",
+        "result": "Change 'erp-demo-tenant-replay-evidence' is valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "for sc in acc-erp-1 acc-erp-2 acc-erp-3 acc-erp-4 acc-erp-10 acc-erp-11 acc-erp-8 acc-erp-9; do node scripts/test-erp-stories.mjs --story <story> --scenario $sc; done",
+        "result": "既有 8 条 ERP 场景判据（us-erp-ledger-balance / us-erp-three-way-match / us-erp-balance-drilldown / us-erp-credit-exposure）全部 ok（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'validateObjectDocument({ worktree, doc: pkt-019 change-summary object doc })'（lib/development-doc-objects.js）",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；checks=[no-placeholder-markers, refs-resolve]；errors=[]，退出码 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "退出码 1：10 处违反均为当前 main 基线既有的其它并行 change/联邦仓问题（us-bench-obs-* / us-mcd-agent-device-layer / zhiyantai-internal 未检出），与本变更（erp / erp-demo-tenant-replay-evidence）无关，未修改以免扩大范围",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "ERP 账本内核本体在 erp.finddatatech.cloud / fd-erp-ledger-mcp，本包只提供故事判据口径器与仓内 fixture；fixture 的初始化脚本与上游流水按 2026-11-29 acme query_balance 回执构造，不是线上重置接口实测回执，故事 status 保持 draft，未把故事标成 verified。",
+      "上次 land 失败的冲突文件（lib/rbac-host-routes.js、rbac/services/facet-host.json、server.js）本包均未触碰；本次补丁基于当前 main 4bd46500a9 重新应用，改动仅限口径器、fixture、单测、故事判据脚本、openspec change 与蓝图，与该批文件无交集。",
+      "node scripts/check-product-blueprint.mjs changes --strict 的 10 处报错为当前 main 既有的其它并行 change/联邦仓问题，本包未修以免扩大范围。"
+    ],
+    "followUps": [
+      "归档 change 时将 specs/erp-demo-tenant-replay-evidence/spec.md 合并到 openspec/specs/erp-demo-tenant-replay-evidence/spec.md，并确认 Goal Loop 扫描不再出现 us-erp-demo-tenant-replay 缺口。",
+      "后续拿到 fd-erp-ledger-mcp 线上重置接口/初始化脚本实测回执后，用真实回执替换 fixture 的「按回执构造」来源说明，并让 Tide gate/verdict 按证据判定故事状态。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "erp-demo-tenant-replay-lib",
+      "path": "../../../../../lib/erp-demo-tenant-replay.js"
+    },
+    {
+      "id": "erp-demo-tenant-replay-fixture",
+      "path": "../../../../../test/fixtures/erp/demo-tenant-replay.json"
+    },
+    {
+      "id": "erp-demo-tenant-replay-test",
+      "path": "../../../../../test/erp-demo-tenant-replay.test.mjs"
+    },
+    {
+      "id": "erp-stories-probe",
+      "path": "../../../../../scripts/test-erp-stories.mjs"
+    },
+    {
+      "id": "erp-demo-tenant-replay-proposal",
+      "path": "../../../../../openspec/changes/erp-demo-tenant-replay-evidence/proposal.md"
+    },
+    {
+      "id": "erp-demo-tenant-replay-acceptance",
+      "path": "../../../../../openspec/changes/erp-demo-tenant-replay-evidence/acceptance.yaml"
+    },
+    {
+      "id": "erp-demo-tenant-replay-spec",
+      "path": "../../../../../openspec/changes/erp-demo-tenant-replay-evidence/specs/erp-demo-tenant-replay-evidence/spec.md"
+    },
+    {
+      "id": "erp-blueprint",
+      "path": "../../../../../product-blueprints/erp.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-019 收口：基于当前 main 重新落地 us-erp-demo-tenant-replay 故事证据载体（change erp-demo-tenant-replay-evidence、蓝图 v8、两条场景判据），填入真实验证输出与 refs，status 置 review"
+    }
+  ]
+}
