@@ -23,7 +23,7 @@ import {
 } from "../../lib/development-gates.js";
 import { maybeNotifyA2A } from "../../lib/development-bindings.js";
 import { scaffoldObjectDocuments } from "../../lib/development-doc-objects.js";
-import { buildJudgeContext, runJudgeGate } from "../../lib/development-judge.js";
+import { buildJudgeContext, judgeConfigOf, runJudgeGate, runJudgeGateAsync } from "../../lib/development-judge.js";
 import { pruneDoubaoAcpLocalStorage } from "./doubao-storage.mjs";
 import { quotaContinueConfig } from "../../scripts/lib/quota-continue.mjs";
 import { resolvePacketConditions } from "../../lib/development-conditions.js";
@@ -848,6 +848,89 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
       verifyCommand,
       executeCommand: deps.executeGateCommand ?? null,
     });
+    const evaluateGatesWithAutoJudge = async (options) => {
+      let evalResult = evaluatePacketGates(options);
+      if (String(env.FACET_SPRINT_AUTO_JUDGE ?? "1") === "0") return evalResult;
+      const methodGates = Array.isArray(modeMethod?.gates) ? modeMethod.gates : [];
+      const stageFilter = typeof options?.stage === "string" && options.stage.trim() ? options.stage.trim() : null;
+      const blockingJudgeIds = new Set(
+        (evalResult.blocking ?? []).filter((g) => g && g.type === "judge" && g.id).map((g) => g.id),
+      );
+      const candidates = methodGates.filter(
+        (gate) => blockingJudgeIds.has(gate.id) && (!stageFilter || gate.stage === stageFilter) && judgeConfigOf(gate).auto,
+      );
+      if (!candidates.length) return evalResult;
+      let ran = false;
+      for (const gate of candidates) {
+        const config = judgeConfigOf(gate);
+        if (!config.command && !config.harness) continue;
+        packet.documentResults = evalResult.documentResults;
+        packet.gateResults = mergeGateResults(packet.gateResults, evalResult.gateResults);
+        const context = buildJudgeContext({
+          sprint,
+          packet: { ...packet, documentResults: evalResult.documentResults, gateResults: packet.gateResults },
+          gate,
+          worktree: packet.worktree,
+        });
+        const result = await runJudgeGateAsync({
+          gate,
+          context,
+          env,
+          ...(deps.executeJudgeCommand ? { executeCommand: deps.executeJudgeCommand } : {}),
+          ...(deps.executeJudgeHarness ? { executeHarness: deps.executeJudgeHarness } : {}),
+        });
+        const at = new Date().toISOString();
+        const runRecord = {
+          gateId: gate.id,
+          at,
+          auto: true,
+          ok: Boolean(result.ok),
+          approved: result.ok ? result.approved === true : null,
+          runner: result.runner ?? null,
+          ...(result.ok
+            ? { verdict: result.verdict }
+            : { code: result.code, message: result.message, rawTail: result.rawTail ?? null }),
+        };
+        packet.gateJudgeRuns = [...(Array.isArray(packet.gateJudgeRuns) ? packet.gateJudgeRuns : []), runRecord].slice(-50);
+        if (result.ok) {
+          const verdict = result.verdict;
+          const by = `judge:auto:${result.runner?.kind === "harness" ? result.runner.harness : "command"}`;
+          const note = [
+            verdict.summary,
+            verdict.score !== undefined ? `score=${verdict.score}` : null,
+            verdict.findings.length ? `findings=${verdict.findings.length}` : null,
+          ].filter(Boolean).join("；").slice(0, 500);
+          decideSprintGate(sprint, {
+            packetId: packet.id,
+            gateId: gate.id,
+            approved: verdict.approved === true,
+            by,
+            note,
+            now: Date.parse(at),
+          });
+          const judgeMeta = {
+            runner: result.runner,
+            approved: verdict.approved === true,
+            summary: verdict.summary,
+            ...(verdict.score !== undefined ? { score: verdict.score } : {}),
+            findings: verdict.findings,
+            at,
+          };
+          if (Array.isArray(packet.gateResults)) {
+            packet.gateResults = packet.gateResults.map((g) => (g.id === gate.id ? { ...g, judge: judgeMeta } : g));
+          }
+        } else {
+          packet.lastError = `auto judge failed for gate ${gate.id}: ${result.code ?? "JUDGE_FAILED"}: ${String(result.message ?? "").slice(-300)}`;
+        }
+        ran = true;
+        persist();
+      }
+      if (!ran) return evalResult;
+      evalResult = evaluatePacketGates(options);
+      packet.documentResults = evalResult.documentResults;
+      packet.gateResults = mergeGateResults(packet.gateResults, evalResult.gateResults);
+      return evalResult;
+    };
 
     if (serialStages) {
       // Stage-breakpoint serial execution: one ACP turn per stage, commit and
@@ -857,8 +940,8 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
       let idx = initialStageIndex;
       packet.stageIndex = idx;
       packet.stageResults = Array.isArray(packet.stageResults) ? packet.stageResults.slice() : [];
-      const finalizeSerialPacket = () => {
-        const finalEval = evaluatePacketGates(gateCtx());
+      const finalizeSerialPacket = async () => {
+        const finalEval = await evaluateGatesWithAutoJudge(gateCtx());
         packet.documentResults = finalEval.documentResults;
         packet.gateResults = mergeGateResults(packet.gateResults, finalEval.gateResults);
         if (!finalEval.ok) {
@@ -883,14 +966,15 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
         }
       };
       if (idx >= serialStages.length) {
-        finalizeSerialPacket();
+        await finalizeSerialPacket();
         await notifyPacketEvent();
       } else {
         while (idx < serialStages.length) {
           const stage = serialStages[idx];
           const priorStage = packet.stageResults[idx];
           if (priorStage && priorStage.marker === "DONE" && priorStage.status !== "running") {
-            const preEval = evaluatePacketGates({ ...gateCtx(), packet: { ...packet, resultMarker: priorStage.marker }, stage: stage.id });
+            packet.resultMarker = priorStage.marker;
+            const preEval = await evaluateGatesWithAutoJudge({ ...gateCtx(), stage: stage.id });
             packet.documentResults = preEval.documentResults;
             packet.gateResults = mergeGateResults(packet.gateResults, preEval.gateResults);
             if (preEval.ok) {
@@ -942,7 +1026,7 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
             packet.changedFiles = commit.changedFiles;
           }
           packet.conditions = resolvePacketConditions(packet);
-          const stageEval = evaluatePacketGates({ ...gateCtx(), stage: stage.id });
+          const stageEval = await evaluateGatesWithAutoJudge({ ...gateCtx(), stage: stage.id });
           packet.documentResults = stageEval.documentResults;
           packet.gateResults = mergeGateResults(packet.gateResults, stageEval.gateResults);
           const stageEntry = {
@@ -986,7 +1070,7 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
           refreshSprintStats(sprint);
           persist();
           if (idx >= serialStages.length) {
-            finalizeSerialPacket();
+            await finalizeSerialPacket();
             break;
           }
         }
@@ -1018,7 +1102,7 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
         packet.changedFiles = commit.changedFiles;
       }
       packet.conditions = resolvePacketConditions(packet);
-      const gateEval = evaluatePacketGates(gateCtx());
+      const gateEval = await evaluateGatesWithAutoJudge(gateCtx());
       packet.documentResults = gateEval.documentResults;
       packet.gateResults = gateEval.gateResults;
       if (!commit.ok) {

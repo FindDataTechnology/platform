@@ -11,6 +11,7 @@ import {
   normalizeJudgeVerdict,
   parseJudgeVerdict,
   runJudgeGate,
+  runJudgeGateAsync,
 } from "../lib/development-judge.js";
 import { loadDevModeSnapshot, validateDevModeManifest } from "../lib/development-modes.js";
 import { saveSprintRecord } from "../lib/facet-sprint.js";
@@ -389,4 +390,71 @@ test("sprint judge rejects, fails closed on invalid verdict, and requires config
     fs.rmSync(wt, { recursive: true, force: true });
     fs.rmSync(scriptDir, { recursive: true, force: true });
   }
+});
+
+test("runJudgeGateAsync parses strict verdicts and judge.auto is validated", async () => {
+  const gate = {
+    id: "method-review",
+    stage: "specify",
+    title: "方法链评审",
+    type: "judge",
+    required: true,
+    judge: { command: "judge-cmd", auto: true },
+  };
+  const tmp = tmpDir("facet-judge-auto-");
+  try {
+    const manifest = {
+      schema: "tide-development-mode/1",
+      id: "judge-mode",
+      name: "Judge Mode",
+      version: "1",
+      planning: { sources: ["blueprints"], capacity: 1, limit: 1 },
+      method: baseMethod(gate),
+    };
+    const valid = validateDevModeManifest(manifest, { expectedId: "judge-mode", modeDir: tmp, repoRoot: tmp });
+    assert.equal(valid.ok, true, JSON.stringify(valid.errors));
+    assert.equal(valid.normalized.method.gates[0].judge.auto, true);
+    const invalid = structuredClone(manifest);
+    invalid.id = "judge-mode";
+    invalid.method.gates[0].judge.auto = "yes";
+    const bad = validateDevModeManifest(invalid, { expectedId: "judge-mode", modeDir: tmp, repoRoot: tmp });
+    assert.equal(bad.ok, false);
+    assert.equal(bad.errors.some((e) => e.includes("judge.auto must be a boolean")), true, JSON.stringify(bad.errors));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+
+  const calls = [];
+  const context = buildJudgeContext({
+    sprint: { sprintId: "s1", name: "S1", status: "running", mode: "hybrid" },
+    packet: { id: "pkt-001", title: "Auto judge", worktree: "/tmp/worktree", status: "running" },
+    gate,
+    worktree: "/tmp/worktree",
+  });
+  const result = await runJudgeGateAsync({
+    gate,
+    context,
+    executeCommand: async (args) => {
+      calls.push(args);
+      return {
+        status: 0,
+        stdout: JSON.stringify({ approved: true, summary: "异步评审通过", score: 95, findings: [] }),
+        stderr: "",
+      };
+    },
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].command, "judge-cmd");
+  assert.equal(result.ok, true);
+  assert.equal(result.approved, true);
+  assert.equal(result.verdict.summary, "异步评审通过");
+  assert.equal(judgeConfigOf(gate).auto, true);
+
+  const failed = await runJudgeGateAsync({
+    gate,
+    context,
+    executeCommand: async () => ({ status: 2, stdout: "", stderr: "boom" }),
+  });
+  assert.equal(failed.ok, false);
+  assert.equal(failed.code, "JUDGE_COMMAND_FAILED");
 });

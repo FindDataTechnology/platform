@@ -129,11 +129,12 @@
         "title": "方法链评审",
         "type": "judge",
         "required": true,
-        "description": "确认 Discovery 结论、领域模型与 BDD 场景一致后再进入 TDD 实现；可用 sprint judge 自动评审（默认 doubao harness），也可在看板或 sprint approve 人工批准。",
+        "description": "确认 Discovery 结论、领域模型与 BDD 场景一致后再进入 TDD 实现；运行时自动调用 doubao harness 评审（judge.auto），也可用 sprint judge 手动重评或看板/ sprint approve 人工批准。",
         "judge": {
           "harness": "doubao",
           "rubric": "检查探索简报、领域模型与行为规格是否一致：目标与约束无矛盾；限界上下文、统一语言与不变量可验证；每个验收场景有 Given/When/Then 且覆盖边界/失败路径。缺少真实证据或文档内容不完整时不要通过。",
-          "timeoutMs": 600000
+          "timeoutMs": 600000,
+          "auto": true
         }
       },
       {

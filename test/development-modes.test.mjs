@@ -1015,3 +1015,175 @@ test("serial stage execution pauses at stage gates, preserves worktree, and resu
     fs.rmSync(store, { recursive: true, force: true });
   }
 });
+
+test("auto judge runs during sprint execution and advances or blocks the serial stage", async () => {
+  const repo = makeRepoWithMode();
+  const storeApprove = fs.mkdtempSync(path.join(os.tmpdir(), "facet-dev-mode-autojudge-"));
+  const storeReject = fs.mkdtempSync(path.join(os.tmpdir(), "facet-dev-mode-autojudge-reject-"));
+  try {
+    const modePath = path.join(repo, "modes", "fast-sprint", "mode.json");
+    const manifest = JSON.parse(fs.readFileSync(modePath, "utf8"));
+    const template = manifest.documents[0].template;
+    manifest.method.stageExecution = "serial";
+    manifest.method.stages = [
+      {
+        id: "discover",
+        title: "探索阶段",
+        intent: "先写出探索结论与证据。",
+        exitCriteria: ["探索文档完成"],
+        method: "Discovery 探索",
+        practices: ["先收集证据"],
+      },
+      {
+        id: "land",
+        title: "收尾阶段",
+        intent: "补齐变更摘要并完成交付。",
+        exitCriteria: ["变更摘要完成"],
+        method: "DevOps 集成交付",
+        practices: ["保留可追溯摘要"],
+      },
+    ];
+    manifest.documents = [
+      {
+        id: "discover-doc",
+        title: "探索文档",
+        stage: "discover",
+        required: true,
+        path: "docs/tide/sprints/{sprintId}/{packetId}-discover",
+        format: "object",
+        template,
+      },
+      {
+        id: "summary-doc",
+        title: "总结文档",
+        stage: "land",
+        required: true,
+        path: "docs/tide/sprints/{sprintId}/{packetId}-summary",
+        format: "object",
+        template,
+      },
+    ];
+    manifest.method.gates = [
+      {
+        id: "discover-docs",
+        stage: "discover",
+        title: "探索文档完成",
+        type: "auto",
+        required: true,
+        check: "documents-stage",
+      },
+      {
+        id: "discover-review",
+        stage: "discover",
+        title: "探索评审",
+        type: "judge",
+        required: true,
+        description: "自动评审门禁",
+        judge: { command: "auto-judge", auto: true },
+      },
+      {
+        id: "land-docs",
+        stage: "land",
+        title: "总结文档完成",
+        type: "auto",
+        required: true,
+        check: "documents-stage",
+      },
+      {
+        id: "integration",
+        stage: "land",
+        title: "集成验证",
+        type: "auto",
+        required: true,
+        check: "integration-verify",
+      },
+    ];
+    fs.writeFileSync(modePath, JSON.stringify(manifest, null, 2) + "\n");
+    git(repo, ["add", "."]);
+    git(repo, ["commit", "-qm", "add auto judge serial mode"]);
+
+    let verdictApproved = true;
+    const judgeCalls = [];
+    const executeJudgeCommand = async (args) => {
+      judgeCalls.push(args);
+      return {
+        status: 0,
+        stderr: "",
+        stdout: JSON.stringify({
+          approved: verdictApproved,
+          summary: verdictApproved ? "方法链一致" : "缺少证据",
+          findings: verdictApproved ? [] : [{ severity: "high", message: "探索文档缺少约束" }],
+        }),
+      };
+    };
+
+    let r = await runSprintCli(["plan", "--repo", repo, "--limit", "1", "--id", "serial-auto-ok", "--dir", storeApprove]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    const prompts = [];
+    r = await runSprintCli([
+      "run", "--id", "serial-auto-ok", "--dir", storeApprove, "--capacity", "1", "--timeout-ms", "5000",
+      "--no-auto-integrate", "--no-auto-land",
+    ], {
+      runChatTurn: async ({ packet, prompt }) => {
+        prompts.push({ stageIndex: packet.stageIndex, prompt });
+        const doc = (packet.documents ?? []).find((d) => d.stage === (packet.stageIndex === 0 ? "discover" : "land"));
+        completeChangeSummaryObject(packet.worktree, doc, packet.id);
+        fs.writeFileSync(path.join(packet.worktree, `stage-${packet.stageIndex}.txt`), `stage ${packet.stageIndex}\n`);
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nstage done", sessionId: "sid-auto" } };
+      },
+      executeJudgeCommand,
+      sleep: async () => {},
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.stats.byStatus.awaiting_integration, 1, JSON.stringify(r.out));
+    assert.equal(prompts.length, 2, "auto-approved gate should advance to the next stage in one run");
+    assert.equal(judgeCalls.length, 1);
+    let shown = await runSprintCli(["show", "--id", "serial-auto-ok", "--dir", storeApprove]);
+    let pkt = shown.out.packets[0];
+    assert.equal(pkt.status, "awaiting_integration");
+    assert.equal(pkt.stageResults.every((s) => s.status === "passed"), true, JSON.stringify(pkt.stageResults));
+    assert.equal(pkt.gateApprovals["discover-review"].by, "judge:auto:command");
+    assert.equal(pkt.gateJudgeRuns.length, 1);
+    assert.equal(pkt.gateJudgeRuns[0].auto, true);
+    assert.equal(pkt.gateJudgeRuns[0].approved, true);
+    assert.equal(pkt.gateResults.find((g) => g.id === "discover-review").status, "passed");
+
+    verdictApproved = false;
+    r = await runSprintCli(["plan", "--repo", repo, "--limit", "1", "--id", "serial-auto-reject", "--dir", storeReject]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    const rejectPrompts = [];
+    r = await runSprintCli([
+      "run", "--id", "serial-auto-reject", "--dir", storeReject, "--capacity", "1", "--timeout-ms", "5000",
+      "--no-auto-integrate", "--no-auto-land",
+    ], {
+      runChatTurn: async ({ packet, prompt }) => {
+        rejectPrompts.push(prompt);
+        const doc = (packet.documents ?? []).find((d) => d.stage === "discover");
+        completeChangeSummaryObject(packet.worktree, doc, packet.id);
+        fs.writeFileSync(path.join(packet.worktree, "stage-0.txt"), "stage 0\n");
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nstage done", sessionId: "sid-auto-reject" } };
+      },
+      executeJudgeCommand,
+      sleep: async () => {},
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.stats.byStatus.verify_failed, 1, JSON.stringify(r.out));
+    assert.equal(rejectPrompts.length, 1, "rejected judge gate must stop before the next stage");
+    shown = await runSprintCli(["show", "--id", "serial-auto-reject", "--dir", storeReject]);
+    pkt = shown.out.packets[0];
+    assert.equal(pkt.status, "verify_failed");
+    assert.equal(pkt.stageIndex, 0);
+    assert.equal(pkt.gateApprovals["discover-review"].approved, false);
+    assert.equal(pkt.gateResults.find((g) => g.id === "discover-review").status, "pending");
+    assert.equal(pkt.gateResults.find((g) => g.id === "discover-review").blocking, true);
+    const rejectedRun = pkt.gateJudgeRuns.find((run) => run.gateId === "discover-review" && run.auto);
+    assert.equal(rejectedRun.ok, true);
+    assert.equal(rejectedRun.approved, false);
+    assert.equal(rejectedRun.verdict.findings[0].message, "探索文档缺少约束");
+    assert.match(pkt.lastError, /method gate failed at stage discover/);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(storeApprove, { recursive: true, force: true });
+    fs.rmSync(storeReject, { recursive: true, force: true });
+  }
+});
