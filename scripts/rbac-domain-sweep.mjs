@@ -4,10 +4,14 @@
 // 用法：
 //   node scripts/rbac-domain-sweep.mjs --repos-root <repos-root>
 //   node scripts/rbac-domain-sweep.mjs --service lex --repos-root <repos-root>
+//   node scripts/rbac-domain-sweep.mjs --repos-root <repos-root> --allow-missing-repos
+//   （默认 repos-root 取 RBAC_REPOS_ROOT 或仓库上级目录；--sources-file / --services-dir 可覆盖路径；
+//     --allow-missing-repos：本机未检出的仓只告警跳过，保留其现有清单，不阻断其余仓合并）
 //
 // 规则：
 //   · 扫描 rbac/onboarding-sources.json 里声明的仓/目录/路由文件；
 //   · 已存在的动作（METHOD + path 相同）保留原 name/title/kind，不覆盖人工语义；
+//   · 只补路由：既有动作不删除，已切 enforce 的 mode/rollout/identity/guard/upstream 原样保留，复跑幂等；
 //   · 新路由补动作（默认 viewer=读、operator=非删除写、admin=*），写面默认 deny；
 //   · 所有清单写完后立刻用 validateServiceManifest 校验，任何一条不合法即非零退出。
 
@@ -20,18 +24,26 @@ import { validateServiceManifest, normalizeManifestPath } from "../lib/rbac-serv
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
-const SOURCES_FILE = path.join(ROOT, "rbac", "onboarding-sources.json");
-const SERVICES_DIR = path.join(ROOT, "rbac", "services");
 
 const WRITE_GLOBS = new Set([".py", ".js", ".mjs"]);
 
 function parseArgs(argv) {
-  const out = { reposRoot: path.resolve(ROOT, ".."), service: null, dryRun: false };
+  const out = {
+    reposRoot: process.env.RBAC_REPOS_ROOT || path.resolve(ROOT, ".."),
+    service: null,
+    dryRun: false,
+    allowMissingRepos: false,
+    sourcesFile: path.join(ROOT, "rbac", "onboarding-sources.json"),
+    servicesDir: path.join(ROOT, "rbac", "services"),
+  };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === "--repos-root") out.reposRoot = argv[++i];
     else if (a === "--service") out.service = argv[++i];
     else if (a === "--dry-run") out.dryRun = true;
+    else if (a === "--allow-missing-repos") out.allowMissingRepos = true;
+    else if (a === "--sources-file") out.sourcesFile = path.resolve(argv[++i]);
+    else if (a === "--services-dir") out.servicesDir = path.resolve(argv[++i]);
   }
   return out;
 }
@@ -107,18 +119,30 @@ function isViewerRole(roleId) {
   return /viewer|reader|read-only|readonly|auditor|observer/i.test(roleId);
 }
 
+function routeKey(a) {
+  // `{id}` 与 `:id` 是同一路径参数契约；合并时按同一路由识别，避免复跑把既有动作当成新路由
+  // 追加后触发「只差参数名」校验错误。
+  const p = normalizeManifestPath(a.path).replace(/\{([^}]+)\}/g, ":$1");
+  return `${String(a.method ?? "").toUpperCase()} ${p}`;
+}
+
 function mergeManifest(spec, existing, scannedRoutes) {
+  const existingActions = Array.isArray(existing?.actions) ? existing.actions : [];
   const existingByRoute = new Map();
-  for (const a of existing?.actions ?? []) {
-    existingByRoute.set(`${String(a.method).toUpperCase()} ${normalizeManifestPath(a.path)}`, a);
-  }
   const usedNames = new Set();
+  for (const a of existingActions) {
+    const key = routeKey(a);
+    if (!existingByRoute.has(key)) existingByRoute.set(key, a);
+    if (typeof a.name === "string") usedNames.add(a.name);
+  }
   const actions = [];
+  const scannedKeys = new Set();
   for (const route of scannedRoutes) {
-    const key = `${route.method} ${normalizeManifestPath(route.path)}`;
+    const key = routeKey(route);
+    if (scannedKeys.has(key)) continue;
+    scannedKeys.add(key);
     const prev = existingByRoute.get(key);
     if (prev) {
-      usedNames.add(prev.name);
       actions.push(prev);
       continue;
     }
@@ -130,18 +154,28 @@ function mergeManifest(spec, existing, scannedRoutes) {
       path: normalizeManifestPath(route.path),
     });
   }
+  // 「只补路由」：源码里这次没扫到的既有动作也不丢弃，保留人工语义（check 会以 stale 警告提示漂移）。
+  for (const a of existingActions) {
+    if (!scannedKeys.has(routeKey(a))) actions.push(a);
+  }
   const actionByName = new Map(actions.map((a) => [a.name, a]));
+  const generated = actions.filter((a) => !existingByRoute.has(routeKey(a)));
   const existingRoles = existing?.roles ?? [];
   const roles = [];
   if (existingRoles.length > 0) {
-    const generated = actions.filter((a) => !existingByRoute.has(`${a.method} ${a.path}`));
     for (const role of existingRoles) {
       if (role.actions.includes("*")) {
         roles.push({ ...role, actions: ["*"] });
         continue;
       }
-      const kept = role.actions.filter((n) => actionByName.has(n));
-      const seen = new Set(kept);
+      const kept = [];
+      const seen = new Set();
+      for (const n of role.actions) {
+        if (actionByName.has(n) && !seen.has(n)) {
+          kept.push(n);
+          seen.add(n);
+        }
+      }
       for (const a of generated) {
         const allow = isViewerRole(role.id) ? a.kind === "read" : a.kind !== "delete";
         if (allow && !seen.has(a.name)) {
@@ -169,6 +203,17 @@ function mergeManifest(spec, existing, scannedRoutes) {
   if (spec.prefix) scan.prefix = spec.prefix;
   if (spec.prefixMode) scan.prefixMode = spec.prefixMode;
   if (Array.isArray(spec.exclude) && spec.exclude.length > 0) scan.exclude = spec.exclude;
+  if (Array.isArray(existing?.scan?.ignoreWrites) && existing.scan.ignoreWrites.length > 0) {
+    scan.ignoreWrites = existing.scan.ignoreWrites;
+  }
+
+  // 复跑不能把已切 enforce 的清单降级回 shadow，也不能丢人工设置的 rollout/identity/guard/upstream。
+  const mode = existing?.mode ?? "shadow";
+  const rollout = existing?.rollout ?? { stage: mode, since: "2026-12-25", target: "enforce" };
+  const identity = existing?.identity ?? { require: false, audience: spec.service };
+  const kind = existing?.kind ?? "external";
+  const guard = existing?.guard ?? { unmatched: "deny" };
+  const upstream = existing?.upstream ?? { baseUrlEnv: spec.baseUrlEnv, repo: spec.repo };
 
   return {
     schema: "rbac-service/v1",
@@ -176,13 +221,13 @@ function mergeManifest(spec, existing, scannedRoutes) {
     title: spec.title,
     description: spec.description,
     domain: spec.domain,
-    kind: "external",
+    kind,
     owner: spec.owner,
-    mode: "shadow",
-    rollout: existing?.rollout ?? { stage: "shadow", since: "2026-12-25", target: "enforce" },
-    identity: { require: false, audience: existing?.identity?.audience ?? spec.service },
-    upstream: { baseUrlEnv: spec.baseUrlEnv, repo: spec.repo },
-    guard: { unmatched: "deny" },
+    mode,
+    rollout,
+    identity,
+    upstream,
+    guard,
     scan,
     actions,
     roles,
@@ -191,12 +236,17 @@ function mergeManifest(spec, existing, scannedRoutes) {
 
 function main() {
   const args = parseArgs(process.argv.slice(2));
-  const config = JSON.parse(fs.readFileSync(SOURCES_FILE, "utf8"));
+  const config = JSON.parse(fs.readFileSync(args.sourcesFile, "utf8"));
   const specs = config.services.filter((s) => !args.service || s.service === args.service);
   let failed = 0;
   for (const spec of specs) {
     const repoRoot = path.resolve(args.reposRoot, spec.repo);
+    const manifestPath = path.join(args.servicesDir, `${spec.service}.json`);
     if (!fs.existsSync(repoRoot)) {
+      if (args.allowMissingRepos && fs.existsSync(manifestPath)) {
+        console.warn(`[${spec.service}] 跳过：仓不存在 ${repoRoot}（保留现有清单）`);
+        continue;
+      }
       console.error(`[${spec.service}] 跳过：仓不存在 ${repoRoot}`);
       failed += 1;
       continue;
@@ -221,7 +271,6 @@ function main() {
       failed += 1;
       continue;
     }
-    const manifestPath = path.join(SERVICES_DIR, `${spec.service}.json`);
     const existing = fs.existsSync(manifestPath) ? JSON.parse(fs.readFileSync(manifestPath, "utf8")) : null;
     const manifest = mergeManifest(withFiles, existing, routes);
     const check = validateServiceManifest(manifest);
@@ -231,7 +280,7 @@ function main() {
       continue;
     }
     if (!args.dryRun) {
-      fs.mkdirSync(SERVICES_DIR, { recursive: true });
+      fs.mkdirSync(args.servicesDir, { recursive: true });
       fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
     }
     console.log(
