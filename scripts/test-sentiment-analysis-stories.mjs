@@ -286,6 +286,30 @@ function correctionProbe(scenario) {
   return parsed.detail;
 }
 
+// 金标评测与置信度校准的真跑探针：实现本体在兄弟仓 fd-sentiment（不触网、临时 SQLite），
+// 通过真实 MCP 工具面跑 run_evaluation / compare_evaluations。
+function goldEvalProbe(scenario) {
+  const repo = sentimentRepo();
+  const python = sentimentPython(repo);
+  const probeScript = path.join(ROOT, "scripts", "sentiment-gold-eval-probe.py");
+  const res = spawnSync(python, ["-B", probeScript, repo, scenario], {
+    cwd: ROOT,
+    encoding: "utf8",
+    timeout: 120_000,
+    maxBuffer: 16 * 1024 * 1024,
+    env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1", FD_SENTIMENT_PG_URI: "" },
+  });
+  if (res.error) fail(`无法运行金标评测探针：${res.error.message}`);
+  const raw = `${res.stderr ?? ""}\n${res.stdout ?? ""}`.trim();
+  const lines = String(res.stdout ?? "").trim().split("\n").filter(Boolean);
+  let parsed = null;
+  try { parsed = JSON.parse(lines[lines.length - 1]); } catch { /* 由下方报错 */ }
+  if (!parsed) fail(`金标评测探针无 JSON 输出（exit ${res.status}）：${raw.slice(-600)}`);
+  if (res.status !== 0 || parsed.ok !== true) fail(`金标评测探针失败（${scenario}）：${parsed.error || raw.slice(-600)}`);
+  if (parsed.scenario !== scenario) fail(`探针 scenario 不符：${parsed.scenario}`);
+  return parsed.detail;
+}
+
 const CHECKS = {
   "us-ss-batch-score.acc-ss-batch-1": () => {
     const d = sentDesc();
@@ -422,6 +446,18 @@ const CHECKS = {
     if (!sentToolBrief("review_correction")) fail("market-annotations 未登记 review_correction 注解");
     if (!/corrections \/ correction_count/.test(sentToolBrief("get_score"))) fail("market-annotations get_score 未声明带回关联纠错与处理状态");
     return correctionProbe("acc-ss-corr-2");
+  },
+  "us-ss-gold-eval.acc-ss-eval-1": () => {
+    if (!briefHas(/calibration failure flagged/)) fail("market-annotations run_evaluation 未声明校准失效显式标出");
+    if (!briefHas(/per confidence bucket/)) fail("market-annotations run_evaluation 未声明按置信度分桶");
+    if (!briefHas(/run_id, prompt_version and set_version/)) fail("market-annotations run_evaluation 未声明 run_id/prompt_version/set_version 落库");
+    if (!/置信度校准|confidence calibration/.test(sentDesc())) fail("market-catalog fd-sentiment 描述未声明含置信度校准");
+    return goldEvalProbe("acc-ss-eval-1");
+  },
+  "us-ss-gold-eval.acc-ss-eval-2": () => {
+    if (!briefHas(/zero samples are listed rather than hidden/)) fail("market-annotations compare_evaluations 未声明零样本运行列出而不是隐藏");
+    if (!briefHas(/prompt_version, model, set_version, samples, hit_rate and calibration_ok/)) fail("market-annotations compare_evaluations 未声明并列字段");
+    return goldEvalProbe("acc-ss-eval-2");
   },
 };
 const check = CHECKS[`${story}.${scenario}`];

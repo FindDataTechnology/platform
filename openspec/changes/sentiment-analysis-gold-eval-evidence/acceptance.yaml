@@ -1,0 +1,15 @@
+# sentiment-analysis us-ss-gold-eval 场景证据声明（story-evidence-binding 格式）。
+# 两条场景均由 Python 探针驱动兄弟仓 fd-sentiment 的真实 MCP 工具面
+# （run_evaluation / compare_evaluations，临时 SQLite、不触网、FakeLLM 仅替换模型客户端），
+# 并直连 SQLite 核对 eval_runs 落库原始行。
+scenarios:
+  - story: us-ss-gold-eval
+    scenario: acc-ss-eval-1
+    kind: command-succeeds
+    target: node scripts/test-sentiment-analysis-stories.mjs --story us-ss-gold-eval --scenario acc-ss-eval-1
+    expect: "pass"
+  - story: us-ss-gold-eval
+    scenario: acc-ss-eval-2
+    kind: command-succeeds
+    target: node scripts/test-sentiment-analysis-stories.mjs --story us-ss-gold-eval --scenario acc-ss-eval-2
+    expect: "pass"
