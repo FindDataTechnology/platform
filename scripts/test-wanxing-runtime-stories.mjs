@@ -4,7 +4,7 @@
 // 每个场景必须写成真实锚（文件/命令/结构断言）；TODO 桩一律红。
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -244,7 +244,22 @@ function runSlaReadoutScenario(scenario) {
 // 可见 → 统一门面鉴权调用 → 同数据根重启仍驻留），再核对本 change 带日期的
 // 部署-驻留回执（receipts/deploy-serve-2026-12-29.json）。
 const DEPLOY_SERVE_CHANGE = "wanxing-deploy-serve-evidence";
-const DEPLOY_SERVE_RECEIPT = `openspec/changes/${DEPLOY_SERVE_CHANGE}/receipts/deploy-serve-2026-12-29.json`;
+const DEPLOY_SERVE_RECEIPT_REL = "receipts/deploy-serve-2026-12-29.json";
+// 归档前回执在活跃 change 目录；收尾归档后随 change 移入
+// openspec/changes/archive/<date>-wanxing-deploy-serve-evidence/，两处都认。
+const DEPLOY_SERVE_RECEIPT = (() => {
+  const active = `openspec/changes/${DEPLOY_SERVE_CHANGE}/${DEPLOY_SERVE_RECEIPT_REL}`;
+  if (existsSync(path.join(ROOT, active))) return active;
+  try {
+    const dir = readdirSync(path.join(ROOT, "openspec", "changes", "archive"))
+      .find((n) => n.endsWith(`-${DEPLOY_SERVE_CHANGE}`));
+    if (dir) {
+      const archived = `openspec/changes/archive/${dir}/${DEPLOY_SERVE_RECEIPT_REL}`;
+      if (existsSync(path.join(ROOT, archived))) return archived;
+    }
+  } catch { /* archive dir not present yet */ }
+  return active;
+})();
 const DEPLOY_SERVE_RECEIPT_DATE = "2026-12-29";
 
 function runDeployServeScenario() {
