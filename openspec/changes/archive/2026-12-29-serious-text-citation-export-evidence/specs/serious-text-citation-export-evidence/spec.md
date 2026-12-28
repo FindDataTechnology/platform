@@ -1,5 +1,9 @@
 # serious-text-citation-export-evidence Specification
 
+## Purpose
+
+锁定 serious-text 蓝图 `us-st-citation-export`（检索结果可整批导出为可引用的引证清单）的证据口径：以本仓引证导出实现 `lib/legal-text-citation-export.js` 与检索口径实现 `lib/legal-text-caliber.js` 为证据源，判定「多条带出处的检索结果整批导出为引证清单（不丢条）」与「出处不可达的条目保留在清单内并明示『出处不可达』」两条验收场景，并登记 `acceptance.yaml` 场景声明与蓝图 `links.changes` 双侧关联。
+
 ## ADDED Requirements
 
 ### Requirement: 一次检索命中的多条结果可整批导出为引证清单，逐条含出处、原文摘录与检索口径
