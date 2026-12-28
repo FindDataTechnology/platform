@@ -1,0 +1,181 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-034-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change securities-replay-evidence 收尾归档：用 openspec archive 把活跃区 change 原样移入 openspec/changes/archive/2026-12-29-securities-replay-evidence/（主规格 openspec/specs/securities-replay-evidence/spec.md 已由 2026-12-29 pkt-024 提前同步且 requirement 内容一致，archive 判定 already in sync，specsUpdated=false、totals 0/0/0）；归档前后复跑两条场景判据均 pass、13 条重放单测 13/13 pass，Goal Loop 扫描不再产出 us-sec-deterministic-replay 故事缺口或该 change 候选，故事 status 保持 draft 由 Tide gate/verdict 按证据判定。",
+    "changes": [
+      {
+        "area": "openspec/changes/securities-replay-evidence/ → openspec/changes/archive/2026-12-29-securities-replay-evidence/",
+        "description": "运行 openspec archive securities-replay-evidence --yes --json（exit 0）：6 个文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/securities-replay-evidence/spec.md、tasks.md、tasks.yaml）原样移入归档目录，archivedAs=2026-12-29-securities-replay-evidence，specsUpdated=false，totals added 0 / modified 0 / removed 0 / renamed 0；活跃区不再保留本 change（check-story-acceptance-decl.mjs 归档前输出 2 scenario declaration(s) valid，归档后按预期输出 no acceptance.yaml scenarios (ok)）。"
+      },
+      {
+        "area": "openspec/specs/securities-replay-evidence/spec.md",
+        "description": "主规格在 2026-12-29 pkt-024 已同步落盘（Purpose 实质段落 + 1 条 Requirement + 3 条 Scenario），与 delta spec 的 requirement 块内容一致，因此 archive 采用 early-sync no-op、未改写主规格；归档后 openspec validate securities-replay-evidence --type spec --strict 判定 Specification valid，openspec validate --archived --strict --json 中 2026-12-29-securities-replay-evidence 条目 valid=true、issues=[]。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-29-securities-replay-evidence/tasks.md",
+        "description": "把 Workflow follow-up 从计划『归档时把 specs/... 合并进主规格』改写为已完成记录：归档去向 openspec/changes/archive/2026-12-29-securities-replay-evidence/、主规格已同步（archive 判定 already in sync）、Goal Loop 扫描不再产出 us-sec-deterministic-replay 缺口、故事保持 draft 由 Tide gate/verdict 判定。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-034-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例：写入 blocks（summary/changes/verification/risks/followUps）与 refs（归档后真实相对路径、合并主规格、重放实现与测试、场景探针、蓝图、缺口扫描器），changelog 追加本次收尾归档记录，status 置为 review，保留 id/template/objectType/kind 不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec archive securities-replay-evidence --yes --json",
+        "result": "archivedAs=2026-12-29-securities-replay-evidence；specsUpdated=false；totals added 0 / modified 0 / removed 0 / renamed 0（主规格已提前同步且内容一致）；退出码 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate securities-replay-evidence --type spec --strict",
+        "result": "Specification 'securities-replay-evidence' is valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json（过滤 id=2026-12-29-securities-replay-evidence）",
+        "result": "{\"id\":\"2026-12-29-securities-replay-evidence\",\"type\":\"change\",\"valid\":true,\"issues\":[],\"durationMs\":1}；命令因全仓其他既有失败项整体退出码 1（totals items 1667 / passed 1162 / failed 505），本 change 条目 valid=true 与本包无关",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-deterministic-replay --scenario acc-sec-replay-1",
+        "result": "pass us-sec-deterministic-replay.acc-sec-replay-1: 两次重放 3 笔成交逐笔全等（时间/价格/数量）：BUY 100@12 2026-01-04T00:00:00.000Z / SELL 100@8 2026-01-07T00:00:00.000Z / BUY 100@12 2026-01-09T00:00:00.000Z；input_digest/result_digest 相同，乱序写入与 REST 两次调用均一致（退出码 0；归档前基线复跑与归档后复跑均 pass）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-deterministic-replay --scenario acc-sec-replay-2",
+        "result": "pass us-sec-deterministic-replay.acc-sec-replay-2: 清理 3 根后重放被拒（REPLAY_DATA_MISSING），缺失区间 600519(1d) 2026-01-01T00:00:00.000Z ~ 2026-01-03T00:00:00.000Z（缺 3 根）；REST 409 同形且无 fills（退出码 0；归档前基线复跑与归档后复跑均 pass）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/securities-replay.test.mjs server/routes/securities-replay.test.js",
+        "result": "tests 13 / suites 0 / pass 13 / fail 0 / cancelled 0 / skipped 0（退出码 0；含 9 条重放库测试与 4 条路由测试，覆盖真实 loopback HTTP 写入行情→两次重放→清档后 409）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs securities-replay-evidence",
+        "result": "归档前（基线）：securities-replay-evidence: 2 scenario declaration(s) valid（退出码 0）；归档后：securities-replay-evidence: no acceptance.yaml scenarios (ok)（退出码 0，脚本只扫描活跃区，acceptance.yaml 原样保留在归档目录）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml",
+        "result": "product-blueprints/securities-trading.yaml: OK — 11 story(ies), version 8；✔ strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product securities-trading（提取 us-sec-deterministic-replay）",
+        "result": "changes=[{changeId: securities-replay-evidence, gateVerdict: null, reviewVerdict: null}]（归档 change 仍被识别），scenarioCoverage {total:2, declared:2, missing:[]}，verdict=draft、declaredStatus=draft（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({repoRoot: process.cwd(), blueprint: \"securities-trading\", scanChanges: true, limit: 200})'",
+        "result": "stats {blueprintsScanned:1, activeChangesScanned:49, changeGaps:49, storyGaps:6, total:55, skippedExisting:0, returned:55}；按 securities-replay-evidence / us-sec-deterministic-replay 过滤 hits=0（hits=[]）— 归档后不再产出该 change 候选或故事缺口（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "退出码 1：12 处违反均为仓库级基线既有问题（add-bench-observation 跨仓链接、mobile-cloud-dev-agent-device-evidence 等），输出中 securities-replay-evidence / us-sec-deterministic-replay 出现 0 次",
+        "status": "failed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "退出码 1：剩余 39 个 complete-but-open offender 均为其他并行工作包的活跃 change（agent-rbac-* / marketing-* / sentiment-analysis-* 等），输出中 securities-replay-evidence 出现 0 次 — 本 change 已从 offender 列表移除（基线存量红，与本包无关）",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-034-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；errors=[]（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白或冲突标记错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "归档让 change 退出 openspec/changes 活跃区：check-story-acceptance-decl.mjs 只扫描活跃区，归档后再按 changeId 调用输出 no acceptance.yaml scenarios (ok)；acceptance.yaml 与 delta spec 原样保留在 archive 目录，场景证据以 scripts/test-securities-trading-stories.mjs 复跑结果与主规格 openspec/specs/securities-replay-evidence/spec.md 为准。",
+      "旧 sprint 的 docs/tide/sprints/sprint-20261229-000715/pkt-024-change-summary/instance.json 有 2 条 refs（evidence-acceptance、evidence-proposal）仍指向归档前的 openspec/changes/securities-replay-evidence/... 路径；为不覆盖其他工作包产物，本包未改旧摘要，如需旧 refs 继续可达需后续单独更新。",
+      "node --test scripts/test-openspec-archive-hygiene.mjs 与 node scripts/check-product-blueprint.mjs changes --strict 在本工作树仍为既有基线红（39 个其他未归档已完成 change、12 处其他 change/跨仓链接 ERROR），本包已让本 change 从两类输出中消失，但未触碰其他包以免扩大范围。",
+      "故事 us-sec-deterministic-replay 的 status 仍为 draft（未手改 verified），是否 verified 仍由 Tide gate/verdict 按落地证据判定（当前 gateVerdict=null、scenarioCoverage 2/2）。",
+      "场景探针依赖根 node_modules：本工作树原本缺少 node_modules 时脚本因找不到 better-sqlite3 报 ERR_MODULE_NOT_FOUND；本包按同 sprint 约定临时创建了被 .gitignore 忽略的 node_modules 软链指向主仓共享依赖（/Users/chengsishi/finddata/paas/node_modules）后探针与单测 13/13 真跑通过；若 Tide 在另一份无 node_modules 的环境复跑 verify 命令，需先提供依赖软链或安装依赖。"
+    ],
+    "followUps": [
+      "如需旧 sprint pkt-024 change-summary 的 refs 继续可达，可单独把其 evidence-acceptance / evidence-proposal 两条路径更新为 openspec/changes/archive/2026-12-29-securities-replay-evidence/ 下对应文件。",
+      "其余 39 个已完成但未归档的 change 属其他工作包/批次，留给对应归档工作包或 tide-archive-sweep 处理，避免在本包扩大范围。",
+      "后续若调整 lib/securities-replay.js（MarketDataArchive / replayStrategy / ReplayDataMissingError）、server/routes/securities-replay.js 或 scripts/test-securities-trading-stories.mjs 的场景判据，需重跑两条场景判据与 13 条单测并同步维护 openspec/specs/securities-replay-evidence/spec.md 与蓝图 updated/version。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-securities-replay-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-securities-replay-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-securities-replay-evidence/tasks.md"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-securities-replay-evidence/specs/securities-replay-evidence/spec.md"
+    },
+    {
+      "id": "securities-replay-spec",
+      "path": "../../../../../openspec/specs/securities-replay-evidence/spec.md"
+    },
+    {
+      "id": "securities-replay-lib",
+      "path": "../../../../../lib/securities-replay.js"
+    },
+    {
+      "id": "securities-replay-routes",
+      "path": "../../../../../server/routes/securities-replay.js"
+    },
+    {
+      "id": "securities-replay-tests",
+      "path": "../../../../../lib/securities-replay.test.mjs"
+    },
+    {
+      "id": "securities-replay-route-tests",
+      "path": "../../../../../server/routes/securities-replay.test.js"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-securities-trading-stories.mjs"
+    },
+    {
+      "id": "securities-trading-blueprint",
+      "path": "../../../../../product-blueprints/securities-trading.yaml"
+    },
+    {
+      "id": "goal-loop-scanner",
+      "path": "../../../../../lib/goal-loop-scanner.js"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-034 收尾归档：openspec archive 把 securities-replay-evidence 移入 openspec/changes/archive/2026-12-29-securities-replay-evidence/（specsUpdated=false，主规格此前已同步且内容一致），更新归档 tasks.md 的 Workflow follow-up；复跑两条场景判据 pass、13 条重放单测 13/13 pass、蓝图 strict 与归档后 Goal Loop 扫描 hits=0，填入真实输出与归档后 refs，status 置 review"
+    }
+  ]
+}
