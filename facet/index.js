@@ -72,8 +72,7 @@ import { registerAgentMessageRoutes } from "../packages/facet-runtime/src/index.
 // /api/tide/dispatch-policy — the card routing rule table, same posture.
 import { registerDispatchPolicyRoutes } from "./dispatch-policy-routes.js";
 import { createRbacStore, registerRbacRoutes, rbacMiddleware } from "./rbac-routes.js";
-import { evaluate as rbacEvaluate } from "../packages/facet-runtime/src/index.js";
-import { decisionRecord as rbacDecisionRecord } from "../packages/facet-runtime/src/index.js";
+import { createAcpChatRbac } from "../lib/rbac-acp-gate.js";
 import pg from "pg";
 import { facetPgUrl } from "../packages/facet-runtime/src/index.js";
 // Human-board intervention write face (openspec: add-human-tide-board 2.1).
@@ -323,21 +322,18 @@ app.use(rbacMiddleware({
   channel: "facet-api",
   onError: (e) => console.error("[rbac] policy read degraded:", e.message),
 }));
-// ACP 会话的目录读改闸：fs 请求走同一颗裁决点（默认拒绝），并留决策记录。
-const acpChatRbac = {
+// ACP 会话的目录读改闸：fs 请求走同一颗裁决点 evaluateDirAccess（默认拒绝、
+// 读≠写），决策记录落库并保留降级声明的 reason/policyId（us-rbac-local-directory）。
+const acpChatRbac = createAcpChatRbac({
+  store: rbacStore,
+  channel: "acp-chat",
   principal: () => ({
     kind: "agent",
     id: process.env.FACET_ACP_AGENT_ID || "acp-chat",
     teamId: process.env.FACET_ACP_TEAM_ID || null,
     roleId: process.env.FACET_ACP_ROLE_ID || null,
   }),
-  authorize: async ({ principal, action, resource, defaultEffect = "deny", context = null, channel = "acp-chat" }) => {
-    const policies = await rbacStore.livePolicies().catch(() => []);
-    const result = rbacEvaluate({ principal, action, resource, policies, defaultEffect, context });
-    rbacStore.recordDecision(rbacDecisionRecord(result, { channel })).catch(() => {});
-    return { decision: result.decision === true, verdict: result.verdict, reason: result.reason, policyId: result.policyId ?? null };
-  },
-};
+});
 
 app.get("/api/health", (_req, res) => res.json(healthPayload()));
 // 本地 runtime 状态读面（仅有 FACET_RUNTIME_DIR 时存在）：人看 /runtime，智能体读 /api/runtime/status。

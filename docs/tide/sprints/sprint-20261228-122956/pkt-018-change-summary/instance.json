@@ -1,0 +1,142 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-018-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "mode": {
+    "id": "fast-sprint",
+    "stage": "land"
+  },
+  "blocks": {
+    "summary": "岗位声明本地目录读改权限已在 facet 宿主运行时接线闭环：ACP 会话 fs 读写统一走 evaluateDirAccess（默认拒绝、读≠写），/b 由 rw 降 ro 后拒绝理由与 policyId 指向降级声明、翻回恢复放行，符号链接无法绕过越界写入；无权限请求面的 ACP 二进制读面如实呈现「工具/目录限制未生效」。",
+    "changes": [
+      {
+        "area": "lib/rbac-directory.js",
+        "description": "evaluateDirAccess 同时接受 path 与 resource（fs:/ 前缀规范化）并透传 context；显式命中 deny 策略时保留原始理由，不再被「声明缺动作」改写；降级后拒绝的 reason/policyId 指向覆盖该路径但已缺少该动作的声明。"
+      },
+      {
+        "area": "lib/rbac-acp-gate.js（新增）",
+        "description": "抽出生产同款 createAcpChatRbac 适配器：每次实时读 livePolicies、经 evaluateDirAccess 裁决（fs 默认拒绝），决策记录通过 recordDecision 落库并在 authorize 返回前 await 完成，保证 allow/deny 与降级理由可立即查。"
+      },
+      {
+        "area": "facet/index.js",
+        "description": "facet 宿主的 acpChatRbac 从裸 rbacEvaluate 改接 createAcpChatRbac（channel=acp-chat，fs 请求带 acp-fs），并移除不再使用的 facet-runtime evaluate/decisionRecord 导入。"
+      },
+      {
+        "area": "facet/acp-chat.js",
+        "description": "resolveWorkspacePath 对尚不存在的目标也解析最近已存在祖先的真实路径，堵住 b/to-a -> a 符号链接下新建文件绕过只读目录声明的越界写。"
+      },
+      {
+        "area": "test/rbac-local-directory.test.mjs；scripts/test-rbac-local-directory.mjs（新增）",
+        "description": "新增真子进程 ACP + 真文件 IO 单测（A1/A2/A3、符号链接逃逸、落库时序、显式 deny 与 context 透传），以及真 PostgreSQL 临时 schema + Express loopback + 真 ACP 的故事验收探针（--story us-rbac-local-directory --scenario A1|A2|A3）。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/rbac-local-directory.test.mjs test/rbac-directory.test.mjs",
+        "result": "tests 11 / pass 11 / fail 0（A1 读/写/拒与决策记录、A2 降级 reason 指向 role-b 且翻回恢复、A3 无权限请求面读面未生效并报警、符号链接逃逸拒写、慢审计等待落库、显式 deny/context）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-rbac-local-directory.mjs --all",
+        "result": "us-rbac-local-directory A1 PASS / A2 PASS / A3 PASS；RBAC_LOCAL_DIRECTORY_ACCEPTANCE 3/3 passed（真 PG 临时 schema + Express loopback + 真 ACP 子进程 + 真文件落盘与决策记录读回）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-local-directory.test.mjs",
+        "result": "实现前基线失败（ERR_MODULE_NOT_FOUND lib/rbac-acp-gate.js，确认缺口）；实现后 7 条新增用例全绿",
+        "status": "passed"
+      },
+      {
+        "command": "node --test facet/acp-chat.test.mjs",
+        "result": "tests 13 / pass 13 / fail 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test $(ls test/rbac-*.test.mjs | grep -v rbac-host-wire)",
+        "result": "tests 135 / pass 134 / fail 0 / skipped 1",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-*.test.mjs",
+        "result": "tests 139 / pass 136 / fail 2 / skipped 1；2 条失败均为基线 4d8007f266 已存在的 test/rbac-host-wire.test.mjs（rbac-host-wire-gen --check 报 STALE lib/rbac-host-routes.js 与 rbac/services/facet-host.json），已用 git archive HEAD 干净副本复现，与本包改动无关",
+        "status": "failed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check lib/rbac-directory.js lib/rbac-acp-gate.js facet/index.js facet/acp-chat.js test/rbac-local-directory.test.mjs scripts/test-rbac-local-directory.mjs",
+        "result": "Checked 6 files in 101ms. No fixes applied.",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-syntax.mjs",
+        "result": "✓ 1197 个运行时文件语法合法",
+        "status": "passed"
+      },
+      {
+        "command": "validateObjectDocument({ worktree, doc: pkt-018-change-summary })（lib/development-doc-objects.js）",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；checks=[no-placeholder-markers, refs-resolve]；errors=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "test/rbac-host-wire.test.mjs 的两条失败在基线 4d8007f266 上已存在（宿主写路由自动收编表与 facet-host 清单落后于当前路由：/api/rbac/dir-check、/api/tide/sprint/approve、/api/agent/monitoring/subagent-usage 等未入表），属宿主写路由自动收编另一工作包范围；本包未改 lib/rbac-host-routes.js / rbac/services/facet-host.json / server.js，避免扩大范围与冲突面。",
+      "facet/index.js 的 acpChatRbac 主体仍由 FACET_ACP_AGENT_ID / FACET_ACP_TEAM_ID / FACET_ACP_ROLE_ID 环境变量确定，按会话级多主体切换不在本包范围。",
+      "A3 的读面取证覆盖 session.snapshot().rbac 与 GET /api/rbac/surface 聚合报警；对不发 session/request_permission 的 ACP 二进制只能如实标示工具/目录限制未生效，不能凭空强制工具调用面。"
+    ],
+    "followUps": [
+      "宿主写路由自动收编（lib/rbac-host-routes.js / rbac/services/facet-host.json）需由对应工作包 regenerate，以消除基线 rbac-host-wire.test.mjs 失败。",
+      "若后续 ACP 会话接多岗位/多主体，可将 acpChatRbac 的 principal 解析从 env 映射升级为会话级主体解析，复用同一 createAcpChatRbac 适配器。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "rbac-directory",
+      "path": "../../../../../lib/rbac-directory.js"
+    },
+    {
+      "id": "rbac-acp-gate",
+      "path": "../../../../../lib/rbac-acp-gate.js"
+    },
+    {
+      "id": "facet-index",
+      "path": "../../../../../facet/index.js"
+    },
+    {
+      "id": "acp-chat",
+      "path": "../../../../../facet/acp-chat.js"
+    },
+    {
+      "id": "rbac-local-directory-test",
+      "path": "../../../../../test/rbac-local-directory.test.mjs"
+    },
+    {
+      "id": "rbac-local-directory-probe",
+      "path": "../../../../../scripts/test-rbac-local-directory.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "补全 blocks（摘要/改动/验证记录/风险/后续）、refs 并置为 review：完成 us-rbac-local-directory 运行时接线与验收证据"
+    }
+  ]
+}
