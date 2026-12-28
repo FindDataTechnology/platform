@@ -161,6 +161,32 @@ function runVersionPinScenario(scenario) {
   }
 }
 
+function runPlaygroundScenario(scenario) {
+  const root = resolveFdWanxingRoot();
+  // 选到的检出必须确含购买前试调实现（Runtime Plane v6+），避免命中旧分支检出后
+  // 把「缺试调能力」误报成行为失败。
+  const planeFile = path.join(root, "services/fleet-observer/workload-plane.js");
+  const consoleFile = path.join(root, "services/wanxing-facade/console.js");
+  let planeSrc = "";
+  let consoleSrc = "";
+  try { planeSrc = readFileSync(planeFile, "utf8"); } catch { /* 下面具名报红 */ }
+  try { consoleSrc = readFileSync(consoleFile, "utf8"); } catch { /* 下面具名报红 */ }
+  if (!/PLAYGROUND_NOT_OPEN/.test(planeSrc) || !/playgroundFor\s*\(/.test(planeSrc)
+    || !/\/catalog\/workloads\/:id\/playground/.test(consoleSrc)) {
+    fail(`fd-wanxing 检出不含购买前试调实现（需 Runtime Plane v6+）：${root}`);
+  }
+  try {
+    const out = execFileSync(
+      process.execPath,
+      [path.join(ROOT, "scripts/wanxing-playground-before-buy-probe.mjs"), root, scenario],
+      { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+    ).trim();
+    return out.split("\n").pop();
+  } catch (e) {
+    fail(`playground ${scenario} 真跑失败（fd-wanxing=${root}）：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+  }
+}
+
 // ── us-wx-deploy-serve：部署一次即驻留，凭据即门面（acc-wx-5）──────────────
 // 先真跑 fd-wanxing Runtime Plane（声明 → 等待探针 healthy → 上架审核 → 目录
 // 可见 → 统一门面鉴权调用 → 同数据根重启仍驻留），再核对本 change 带日期的
@@ -329,6 +355,16 @@ const CHECKS = {
     // 真跑 fd-wanxing Runtime Plane：仍有 active 锁定凭据时下线 v1 被拒
     // 409 VERSION_IN_USE 并返回 pinned_by（不静默切断）；吊销后可下线。
     return runVersionPinScenario("acc-wx-vp-2");
+  },
+  "us-wx-playground-before-buy.acc-wx-play-1": () => {
+    // 真跑 fd-wanxing Runtime Plane + wanxing-facade 公开目录面：在架服务从
+    // 目录匿名试调 200 返回上游真实响应体；billing 明示不扣额度、不写用量/租约/结算。
+    return runPlaygroundScenario("acc-wx-play-1");
+  },
+  "us-wx-playground-before-buy.acc-wx-play-2": () => {
+    // 真跑未过审 / 未开启试调 / 运行时凭据缺失三类拒绝：409 明确报缺什么，
+    // 不触达上游、不返回伪造的成功响应体。
+    return runPlaygroundScenario("acc-wx-play-2");
   },
   "us-wx-deploy-serve.acc-wx-5": () => {
     // 真跑 fd-wanxing Runtime Plane：声明即 online → 等待探针 healthy →
