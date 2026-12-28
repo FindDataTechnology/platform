@@ -1165,7 +1165,9 @@
         const practices = Array.isArray(s.practices) && s.practices.length ? ' <span class="muted">— ' + esc(s.practices.join("；")) + '</span>' : "";
         const sr = (Array.isArray(p.stageResults) ? p.stageResults : [])[i];
         const srInfo = sr ? ' <span class="muted mono">' + esc([sr.status, sr.marker, sr.commitSha ? shortSha(sr.commitSha) : null].filter(Boolean).join(" · ")) + '</span>' : "";
-        return '<li>' + mark + ' ' + (i + 1) + '. ' + esc(s.id + " · " + (s.title || "")) + ' <span class="muted">(' + esc(s.status) + ')</span>' + stageMethod + stageRole + practices + srInfo + '</li>';
+        const srSummary = sr && sr.summary ? ' <span class="muted">摘要：' + esc(String(sr.summary).slice(0, 160)) + '</span>' : "";
+        const srBlocking = sr && Array.isArray(sr.gateBlocking) && sr.gateBlocking.length ? ' <span class="tag">阻断门禁 ' + esc(sr.gateBlocking.join("、")) + '</span>' : "";
+        return '<li>' + mark + ' ' + (i + 1) + '. ' + esc(s.id + " · " + (s.title || "")) + ' <span class="muted">(' + esc(s.status) + ')</span>' + stageMethod + stageRole + practices + srInfo + srSummary + srBlocking + '</li>';
       }).join("");
       sections.push('<div class="d-section"><h3>阶段进度（' + stageProg.filter((s) => s.status === "done").length + '/' + stageProg.length + '）</h3><ul class="d-list">' + stageRows + '</ul></div>');
     }

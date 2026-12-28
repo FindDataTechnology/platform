@@ -16,6 +16,7 @@ import { modeMain } from "../facet/cli/mode-commands.mjs";
 import { sprintMain } from "../facet/cli/sprint-commands.mjs";
 import { readSprintSnapshot } from "../facet/sprint-routes.js";
 import { methodPromptLines } from "../lib/development-methods.js";
+import { buildPacketPrompt } from "../lib/facet-sprint.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -982,6 +983,10 @@ test("serial stage execution pauses at stage gates, preserves worktree, and resu
     assert.equal(apiPacket.responsibility.roleTitle, "工作包执行会话");
     const firstCommit = pkt.commitSha;
     assert.ok(firstCommit, "stage commit should be recorded");
+    assert.match(apiPacket.stageProgress[0].summary, /stage done/);
+    assert.equal(apiPacket.stageProgress[0].marker, "DONE");
+    assert.equal(apiPacket.stageProgress[0].commitSha, firstCommit);
+    assert.equal(apiPacket.stageProgress[0].gateBlocking.includes("discover-review"), true, JSON.stringify(apiPacket.stageProgress));
     assert.equal(fs.existsSync(path.join(pkt.worktree, "stage-0.txt")), true);
 
     // Intermediate staged packet keeps worktree across cleanup and is not integrated.
@@ -1026,6 +1031,10 @@ test("serial stage execution pauses at stage gates, preserves worktree, and resu
     assert.equal(prompts[1].stageIndex, 1);
     assert.match(prompts[1].prompt, /只执行阶段 land/);
     assert.match(prompts[1].prompt, /总结文档/);
+    assert.match(prompts[1].prompt, /已完成阶段交接/);
+    assert.match(prompts[1].prompt, /discover · 探索阶段/);
+    assert.match(prompts[1].prompt, new RegExp(firstCommit));
+    assert.match(prompts[1].prompt, /discover-doc/);
     shown = await runSprintCli(["show", "--id", "serial-flow", "--dir", store]);
     pkt = shown.out.packets[0];
     assert.equal(pkt.status, "awaiting_integration");
@@ -1220,4 +1229,59 @@ test("auto judge runs during sprint execution and advances or blocks the serial 
     fs.rmSync(storeApprove, { recursive: true, force: true });
     fs.rmSync(storeReject, { recursive: true, force: true });
   }
+});
+
+test("buildPacketPrompt injects serial stage handoff and blocked-stage retry context", () => {
+  const modeSnapshot = {
+    id: "hybrid-test",
+    name: "Hybrid Test",
+    stageExecution: "serial",
+    method: {
+      id: "hybrid-test",
+      name: "Hybrid Test",
+      stageExecution: "serial",
+      stages: [
+        { id: "discover", title: "探索阶段", intent: "先探索", role: "worker" },
+        { id: "land", title: "交付阶段", intent: "再交付", role: "integrator" },
+      ],
+      roles: [
+        { id: "worker", title: "执行者", responsibility: "实现与取证" },
+        { id: "integrator", title: "集成者", responsibility: "集成落地" },
+      ],
+      gates: [],
+    },
+    documents: [
+      { id: "discover-doc", title: "探索文档", stage: "discover", required: true, path: "docs/discover" },
+      { id: "summary-doc", title: "总结文档", stage: "land", required: true, path: "docs/summary" },
+    ],
+  };
+  const blockedPrompt = buildPacketPrompt({
+    id: "pkt-9",
+    title: "演示",
+    status: "verify_failed",
+    stageIndex: 0,
+    stageResults: [
+      { stage: "discover", status: "blocked", marker: "DONE", summary: "初步结论", detail: "等待人工评审", gateBlocking: ["discover-review"] },
+    ],
+  }, { modeSnapshot, stage: modeSnapshot.method.stages[0] });
+  assert.match(blockedPrompt, /本阶段上次尝试（status=blocked，marker=DONE）/);
+  assert.match(blockedPrompt, /上次摘要：初步结论/);
+  assert.match(blockedPrompt, /上次阻断门禁：discover-review/);
+  assert.match(blockedPrompt, /保留之前已通过阶段的成果/);
+
+  const handoffPrompt = buildPacketPrompt({
+    id: "pkt-9",
+    title: "演示",
+    status: "queued",
+    stageIndex: 1,
+    stageResults: [
+      { stage: "discover", status: "passed", marker: "DONE", summary: "探索结论已定", commitSha: "abc1234def", gateBlocking: [] },
+    ],
+    documentResults: [{ id: "discover-doc", status: "passed", path: "docs/discover" }],
+  }, { modeSnapshot, stage: modeSnapshot.method.stages[1] });
+  assert.match(handoffPrompt, /已完成阶段交接/);
+  assert.match(handoffPrompt, /discover · 探索阶段：status=passed，marker=DONE，commit=abc1234def/);
+  assert.match(handoffPrompt, /摘要：探索结论已定/);
+  assert.match(handoffPrompt, /discover-doc\(passed: docs\/discover\)/);
+  assert.match(handoffPrompt, /当前阶段责任角色：integrator · 集成者/);
 });
