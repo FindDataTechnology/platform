@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*), Bash(tide:*), Bash(node:*), Bash(git:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.32.0"
+  version: "1.33.0"
 ---
 # 快捷开发模式（tide-sprint）
 
@@ -22,7 +22,7 @@ metadata:
 facet mode list --repo .                     # 可用模式、校验状态与 active 模式
 facet mode show --id fast-sprint --repo .    # 规划策略/执行默认值/方法层(阶段/门禁/角色/绑定)/材料与文档摘要
 facet mode validate --repo .                 # schema/材料路径/内容/documents(含模板 pin)/method/bindings 校验
-facet mode recommend --goal "做领域建模和限界上下文" --repo .   # 给 AI/客户排序建议（默认附带历史完成率/重试率/耗时证据，--no-history 关闭，--sprint-dir 指定历史目录）
+facet mode recommend --goal "做领域建模和限界上下文" --repo .   # 给 AI/客户排序建议（默认附带历史完成率/重试率/耗时与 stages 阶段证据，reason 标注最低通过阶段/阻断率/均耗/高频阻断门禁；阶段证据只解释不改分，--no-history 关闭，--sprint-dir 指定历史目录）
 facet mode stats --sprint-dir <dir>           # 按模式汇总 sprint 历史效果（sprints/完成率/重试率/耗时/文档问题/门禁失败 + stages 阶段级通过率/阻断率/平均耗时/高频阻断门禁；旧无 mode 记录归入 fast-sprint）
 facet mode use fast-sprint --repo .          # 校验后写 active 模式，泵下一拍生效
 facet mode init acme-ability --from hybrid --name "Acme 能力建设" --repo .   # 基于现有模式脚手架自定义模式（extends 最小 manifest，继承后校验）

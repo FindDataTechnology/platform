@@ -216,6 +216,9 @@ test("recommendDevModes surfaces history and adjusts score only with enough evid
         avgDurationSec: 120,
         documentIssues: 0,
         topGateFailures: [{ id: "acceptance", count: 1 }],
+        stages: {
+          model: { id: "model", title: "建模", method: "DDD", role: "architect", attempts: 3, passed: 2, blocked: 1, failed: 0, resolved: 3, passRate: 0.6667, blockRate: 0.3333, failRate: 0, avgDurationSec: 42.6, topGateBlocking: [{ id: "model-docs", count: 1 }] },
+        },
       },
       beta: {
         sprints: 2,
@@ -241,7 +244,11 @@ test("recommendDevModes surfaces history and adjusts score only with enough evid
   assert.equal(picked.recommended.historyScore, 2);
   assert.equal(picked.recommended.score, 3);
   assert.equal(picked.recommended.history.completionRate, 0.9);
+  assert.equal(picked.recommended.history.stages.model.title, "建模");
+  assert.equal(picked.recommended.history.stages.model.passRate, 0.6667);
+  assert.deepEqual(picked.recommended.history.stages.model.topGateBlocking, [{ id: "model-docs", count: 1 }]);
   assert.match(picked.recommended.reason, /历史完成率 90%（9\/10 包）/);
+  assert.match(picked.recommended.reason, /阶段证据 1 阶段，最低 建模 通过 67%（2\/3），阻断 33%，均耗 43s，高频阻断 model-docs×1/);
   const beta = picked.candidates.find((c) => c.id === "beta");
   assert.equal(beta.keywordScore, 1);
   assert.equal(beta.historyScore, -1);
@@ -253,4 +260,40 @@ test("recommendDevModes surfaces history and adjusts score only with enough evid
     history: { modes: { alpha: { sprints: 1, packets: 2, completed: 2, attention: 0, finished: 2, completionRate: 1 } } },
   });
   assert.equal(lowSample.candidates.find((c) => c.id === "alpha").historyScore, 0, "needs 3 finished packets");
+});
+
+test("recommendDevModes exposes normalized stage evidence and ignores malformed stage rows", () => {
+  const modes = [{ id: "hybrid", name: "Hybrid", ok: true, method: { id: "hybrid", name: "Hybrid Method" } }];
+  const picked = recommendDevModes({
+    goal: "混合方法 端到端方法",
+    modes,
+    history: {
+      totalSprints: 1,
+      modes: {
+        hybrid: {
+          sprints: 1,
+          packets: 2,
+          completed: 1,
+          attention: 1,
+          active: 0,
+          finished: 2,
+          completionRate: 0.5,
+          stages: {
+            discover: { title: "探索", attempts: 1, passed: 1, blocked: 0, failed: 0, resolved: 1, passRate: 1, blockRate: 0, failRate: 0, avgDurationSec: 8, unknown: "drop" },
+            model: { title: "建模", attempts: 2, passed: 1, blocked: 1, failed: 0, resolved: 2, passRate: 0.5, blockRate: 0.5, failRate: 0, topGateBlocking: [{ id: "model-docs", count: 2 }, { count: 1 }] },
+            "": { attempts: 3, passed: 1, resolved: 1, passRate: 1 },
+            broken: null,
+          },
+        },
+      },
+    },
+  });
+  const history = picked.recommended.history;
+  assert.equal(history.stages.discover.title, "探索");
+  assert.equal(history.stages.discover.avgDurationSec, 8);
+  assert.equal(Object.hasOwn(history.stages.discover, "unknown"), false);
+  assert.deepEqual(history.stages.model.topGateBlocking, [{ id: "model-docs", count: 2 }]);
+  assert.equal(Object.hasOwn(history.stages, ""), false);
+  assert.equal(Object.hasOwn(history.stages, "broken"), false);
+  assert.match(picked.recommended.reason, /最低 建模 通过 50%（1\/2），阻断 50%/);
 });
