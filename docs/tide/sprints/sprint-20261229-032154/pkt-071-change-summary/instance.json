@@ -1,0 +1,169 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-071-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 serious-text 蓝图故事 us-st-cite-graph（条文之间的引证关系可追溯）完成验收收口：核验既有引证图实现与两条验收场景探针可复跑通过，新增 story-evidence change serious-text-cite-graph-evidence（acceptance.yaml + proposal + spec + tasks）并在 product-blueprints/serious-text.yaml 登记 us-st-cite-graph.links.changes（version 10→11，status 保持 draft）；两条场景探针、51 条相关单测与路由测试、场景声明校验、openspec strict 与蓝图 strict 均通过。",
+    "changes": [
+      {
+        "area": "openspec/changes/serious-text-cite-graph-evidence/acceptance.yaml",
+        "description": "新增 story-evidence-binding 场景声明：以 command-succeeds 绑定蓝图 us-st-cite-graph 的 acc-st-graph-1 / acc-st-graph-2 到可复跑探针 node scripts/test-serious-text-stories.mjs --story us-st-cite-graph --scenario <id>，expect 为 pass。"
+      },
+      {
+        "area": "openspec/changes/serious-text-cite-graph-evidence/{proposal.md,tasks.md,.openspec.yaml,specs/serious-text-cite-graph-evidence/spec.md}",
+        "description": "新增本 change 完整载体：proposal 记录前序 pkt-067（commit dba37de9a9）已落地 lib/legal-text-cite-graph.js / server/routes/legal-text.js / 测试与探针但缺载体 change 与场景声明，说明本 change 只做验收收口、判据口径与 Non-goals；delta spec 带 Purpose 与 3 条 ADDED Requirement（正向/反向引证带出处、缺失目标「目标不在语料」保留且 complete=false、探针可复跑与双侧登记）；tasks.md 记录已完成任务与真实验证输出。"
+      },
+      {
+        "area": "product-blueprints/serious-text.yaml",
+        "description": "为 us-st-cite-graph 追加 links.changes: [serious-text-cite-graph-evidence]（含指针注释）；蓝图 version 10→11 并在 history 顶部追加 v11 记录。故事正文、两条验收场景与 status: draft 均未改动，未手改 verified。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-071-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs（指向本 change 文件、serious-text 蓝图与引证图实现/测试/探针/校验脚本）；version 置为 1.0.0、status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-cite-graph --scenario acc-st-graph-1",
+        "result": "exit 0：pass us-st-cite-graph.acc-st-graph-1: 正向返回被引条文 statute:civil-code:577（出处 bundled-sample.statutes/2026-12-27）；反向列出引用方 case:sample:contract-breach,statute:admin-penalty-law:32",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-cite-graph --scenario acc-st-graph-2",
+        "result": "exit 0：pass us-st-cite-graph.acc-st-graph-2: 被引条文 statute:absent:999 标记「目标不在语料」，cites 保留 1 条、complete=false",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/legal-text-cite-graph.test.js server/routes/legal-text.test.js",
+        "result": "exit 0：tests 51 / pass 51 / fail 0 / cancelled 0 / skipped 0（含 us-st-cite-graph 真实 loopback HTTP + 真盘语料文件正反向与缺失目标端到端测试）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs serious-text-cite-graph-evidence",
+        "result": "exit 0：serious-text-cite-graph-evidence: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/serious-text.yaml",
+        "result": "exit 0：product-blueprints/serious-text.yaml: OK — 17 story(ies), version 11；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate serious-text-cite-graph-evidence --strict",
+        "result": "exit 0：Change 'serious-text-cite-graph-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change serious-text-cite-graph-evidence",
+        "result": "exit 0：ensure-purpose: serious-text-cite-graph-evidence 已在 delta spec 带 Purpose（或无需补齐）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/story-evidence-decl.test.js",
+        "result": "exit 0：tests 8 / pass 8 / fail 0（场景声明读取/校验机制回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "exit 1：仓库基线既有 11 处 ERROR 均属其他并行工作包/跨仓声明，无任何 ERROR/WARN 指向 serious-text-cite-graph-evidence 或 us-st-cite-graph（grep 无命中）",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无输出（无空白/冲突标记错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "蓝图 us-st-cite-graph 的 status 保持 draft；是否晋级 verified 由 Tide gate/verdict 消费 acceptance.yaml 场景证据后判定，本包未修改故事正文或状态字段。",
+      "前序实现（pkt-067，commit dba37de9a9）的正文引用抽取仅识别《法规名》第X条（含之一）形式，未覆盖「本法第X条」等省略法规名的指代；本包未改运行时行为，仅以既有探针与单测复核两条验收场景。",
+      "工作树中 .facet-acp-sessions.json 为会话启动时环境自带的既有修改，不属于本工作包改动，未纳入提交。",
+      "change serious-text-cite-graph-evidence 目前仍在 openspec/changes/ 活跃区，其 delta spec 合并进 openspec/specs/ 与归档动作留给后续收尾/归档流程。",
+      "仓库级 check-product-blueprint changes --strict 基线本就有 11 处其他 change/跨仓 ERROR（与本包无关），本次未触碰这些文件；本包的蓝图单文件 strict、声明校验与 openspec strict 均通过。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对 serious-text-cite-graph-evidence 的两条场景证据结算通过后，us-st-cite-graph 可由流程晋级 verified（不要手改蓝图 status）。",
+      "后续归档 serious-text-cite-graph-evidence 时按流程把 specs/serious-text-cite-graph-evidence/spec.md 合并进 openspec/specs/serious-text-cite-graph-evidence/spec.md。",
+      "若后续需要页面或 CLI 展示完整引证图，可复用既有 buildCitationGraph 全量边结构与 queryCitationGraph 正反向视图。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/serious-text-cite-graph-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/serious-text-cite-graph-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/serious-text-cite-graph-evidence/tasks.md"
+    },
+    {
+      "id": "change-openspec-yaml",
+      "path": "../../../../../openspec/changes/serious-text-cite-graph-evidence/.openspec.yaml"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/serious-text-cite-graph-evidence/specs/serious-text-cite-graph-evidence/spec.md"
+    },
+    {
+      "id": "blueprint-serious-text",
+      "path": "../../../../../product-blueprints/serious-text.yaml"
+    },
+    {
+      "id": "cite-graph-impl",
+      "path": "../../../../../lib/legal-text-cite-graph.js"
+    },
+    {
+      "id": "cite-graph-test",
+      "path": "../../../../../lib/legal-text-cite-graph.test.js"
+    },
+    {
+      "id": "legal-text-routes",
+      "path": "../../../../../server/routes/legal-text.js"
+    },
+    {
+      "id": "legal-text-routes-test",
+      "path": "../../../../../server/routes/legal-text.test.js"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-serious-text-stories.mjs"
+    },
+    {
+      "id": "acceptance-decl-check",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    },
+    {
+      "id": "blueprint-check",
+      "path": "../../../../../scripts/check-product-blueprint.mjs"
+    },
+    {
+      "id": "story-evidence-decl-lib",
+      "path": "../../../../../lib/story-evidence-decl.js"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-071 完成 us-st-cite-graph 验收收口：新增 story-evidence change serious-text-cite-graph-evidence（acceptance.yaml 2 条声明 + proposal/spec/tasks）、登记 serious-text.yaml links.changes（v10→v11），复跑两条场景探针与 51 条相关测试及声明/蓝图/openspec strict 校验"
+    }
+  ]
+}
