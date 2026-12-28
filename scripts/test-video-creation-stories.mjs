@@ -734,9 +734,17 @@ function scriptStructuredAcc12() {
     `缺提示词的分镜应报 SHOT_MISSING_PROMPT，实际：${missingPrompt?.code ?? "未报错"}`);
 
   // 可逐镜提交渲染：按镜号逐镜提交，队列按序建任务，job.prompt 与拆解产物逐字一致。
+  // 生成需要登录态（us-jc-quota-honest）：调用方经 user 传入会话身份；缺登录态队列具名拒绝。
+  const creator = { email: "creator@example.com" };
   const queue = new VideoGenerationJobQueue({ startingQuota: 5, lanes: { generate: { available: true, cost: 1 } } });
+  let anonError = null;
+  try { submitShotRender(breakdown, 0, queue, { ts: "2026-12-28T03:00:00Z" }); } catch (err) { anonError = err; }
+  assert(anonError?.code === "LOGIN_REQUIRED" && anonError.missing === "login",
+    `缺登录态应报 LOGIN_REQUIRED（missing=login），实际：${anonError?.code ?? "未报错"}`);
+  assert(queue.jobs().length === 0 && queue.billing().length === 0,
+    "缺登录态拒绝不得建任务/写流水");
   for (const shot of breakdown.shots) {
-    const submitted = submitShotRender(breakdown, shot.shot_no, queue, { ts: "2026-12-28T03:00:00Z" });
+    const submitted = submitShotRender(breakdown, shot.shot_no, queue, { user: creator, ts: "2026-12-28T03:00:00Z" });
     assert(submitted.job.status === "running" && submitted.job.prompt === shot.prompt,
       `第 ${shot.shot_no} 镜提交渲染应原样接受提示词：${JSON.stringify(submitted.job)}`);
     assert(submitted.shot.prompt === shot.prompt && submitted.request.prompt === shot.prompt,
@@ -756,6 +764,7 @@ function scriptStructuredAcc13() {
   const breakdown = breakdownScript({ script, style });
   const queue = new VideoGenerationJobQueue({ startingQuota: 5, lanes: { generate: { available: true, cost: 1 } } });
   const call = jobQueueHarness(queue);
+  const creator = { user: { email: "creator@example.com" } };
 
   // 取拆解产物里的一镜，把它的提示词一字不改直接提交渲染（经真实 REST 路由 /api/v1/pipeline/generate）。
   const target = shotAt(breakdown, 0);
@@ -766,7 +775,7 @@ function scriptStructuredAcc13() {
     height: 1024,
     job_id: "job-jc-13-shot0",
     ts: "2026-12-28T03:10:00Z",
-  });
+  }, creator);
   assert(submitted.statusCode === 200 && submitted.body.ok === true,
     `直接提交拆解提示词应受理：${JSON.stringify(submitted.body)}`);
   assert(submitted.body.job.prompt === target.prompt,
@@ -804,6 +813,7 @@ function scriptStructuredAcc13() {
   // 另一镜同样原样提交：走 submitShotRender 逐镜口径器，提示词与拆解产物逐字一致并产出对应 asset。
   const second = shotAt(breakdown, 1);
   const secondSubmitted = submitShotRender(breakdown, 1, queue, {
+    user: creator.user,
     job_id: "job-jc-13-shot1",
     ts: "2026-12-28T03:11:00Z",
   });

@@ -1,0 +1,147 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-051-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 us-jc-script-structured 补齐故事证据载体并修复真实漂移：先修正 submitShotRender 未透传 options.user 导致两条验收场景与 2 条单测在生成需登录态口径下报 LOGIN_REQUIRED 的问题，再新增 change video-creation-script-structured-evidence（acceptance.yaml 两条 command-succeeds 场景声明 + spec 增量同步），蓝图故事登记 links.changes 并升到 version 9；acc-jc-12 / acc-jc-13 真跑通过，故事 status 保持 draft，不手改 verified。",
+    "changes": [
+      {
+        "area": "lib/video-creation-script-breakdown.js",
+        "description": "修正 submitShotRender：把调用方传入的 options.user（会话身份，不写进拆解产物）作为第二参数透传给 VideoGenerationJobQueue.submit(payload, { user })；缺登录态仍由队列按 LOGIN_REQUIRED 具名拒绝且不建任务不计费，shot.prompt 仍逐字透传不改格式。适配 2026-12-28 后续 us-jc-quota-honest 落地的生成需登录态口径。"
+      },
+      {
+        "area": "lib/video-creation-script-breakdown.test.mjs",
+        "description": "提交渲染相关用例补传已登录 user（CREATOR），并新增「submitShotRender 透传登录态：缺 user 时按 LOGIN_REQUIRED 拒绝，不建任务不计费」用例；单测 9→11 条（原 2 条提交渲染用例在基线上因 LOGIN_REQUIRED 失败，现已恢复通过）。"
+      },
+      {
+        "area": "scripts/test-video-creation-stories.mjs",
+        "description": "更新 us-jc-script-structured 的 acc-jc-12 / acc-jc-13 场景探针：逐镜 submitShotRender 与 REST POST /api/v1/pipeline/generate 显式传已登录 user；acc-jc-12 增加缺登录态负例（LOGIN_REQUIRED / missing=login 且队列 0 任务 0 流水）。判据口径与蓝图验收文本一致。"
+      },
+      {
+        "area": "openspec/changes/video-creation-script-structured-evidence/（.openspec.yaml、proposal.md、acceptance.yaml、tasks.md、tasks.yaml、specs/video-creation-script-structured-evidence/spec.md）与 openspec/specs/video-creation-script-structured-evidence/spec.md",
+        "description": "新增故事证据载体 change：frontmatter 声明 stories=[us-jc-script-structured] 并带 Stories 段；acceptance.yaml 以 command-succeeds 把 acc-jc-12 / acc-jc-13 绑定到 `node scripts/test-video-creation-stories.mjs --story us-jc-script-structured --scenario <id>`；spec 增量与同步规格锁住三段分镜结构、JSON 往返可再喂、逐镜提示词原样受理并产出 asset 的判据口径及声明/蓝图双侧登记口径；tasks 记录实现与真跑验证。"
+      },
+      {
+        "area": "product-blueprints/video-creation.yaml",
+        "description": "在 us-jc-script-structured 故事上登记 links.changes: [video-creation-script-structured-evidence]；蓝图 version 8→9、updated 置 2026-12-29 并追加 history v9；不改故事正文、两条 Given/When/Then 与 status: draft（不手改 verified）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-051-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog）并把 status 置为 review，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-video-creation-stories.mjs --story us-jc-script-structured --scenario acc-jc-12",
+        "result": "pass us-jc-script-structured.acc-jc-12: 一句剧本「赛博夜航；航拍者穿行霓虹夜色中的城市上空」拆成 2 镜：每镜含镜号/镜头描述/提示词三段（第 0 镜=赛博夜航、第 1 镜=航拍者穿行霓虹夜色中的城市上空）， JSON 往返可再喂，逐镜提交渲染 2 个任务提示词逐字一致（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-video-creation-stories.mjs --story us-jc-script-structured --scenario acc-jc-13",
+        "result": "pass us-jc-script-structured.acc-jc-13: 第 0 镜提示词原样 POST /api/v1/pipeline/generate 受理（job.prompt 逐字一致）→ 完成回调产出 asset fda63304 / shot0.png（1024×1024 真实 PNG 在盘）； 第 1 镜经 submitShotRender 原样受理 → asset a6eabf44 / shot1.png 在盘；未知镜号报 SHOT_NOT_FOUND 不建任务（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/video-creation-script-breakdown.test.mjs lib/video-creation-job-queue.test.mjs",
+        "result": "tests 20 / pass 20 / fail 0 / skipped 0（script-breakdown 11 条含新增「submitShotRender 透传登录态：缺 user 时按 LOGIN_REQUIRED 拒绝，不建任务不计费」；job-queue 9 条回归通过）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs video-creation-script-structured-evidence",
+        "result": "video-creation-script-structured-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/video-creation.yaml",
+        "result": "product-blueprints/video-creation.yaml: OK — 10 story(ies), version 9；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate video-creation-script-structured-evidence --type change --strict && openspec validate video-creation-script-structured-evidence --type spec --strict",
+        "result": "Change 'video-creation-script-structured-evidence' is valid；Specification 'video-creation-script-structured-evidence' is valid（均 exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "/Users/chengsishi/finddata/paas/node_modules/.bin/biome check lib/video-creation-script-breakdown.js lib/video-creation-script-breakdown.test.mjs scripts/test-video-creation-stories.mjs",
+        "result": "Checked 3 files in 800ms. No fixes applied.（0 errors，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; const res = scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"video-creation\", limit: 200 }); ...'",
+        "result": "stats blueprintsScanned=1 / activeChangesScanned=25 / changeGaps=25 / storyGaps=0 / total=25；us-jc-script-structured 的 story hit 为 0（不再判缺口），仅本 change video-creation-script-structured-evidence 作为活跃待归档项出现",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白或冲突标记问题",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "submitShotRender 的 options.user 需由调用方从会话传入（不写入拆解产物）；既有调用方若未传 user 会收到队列的 LOGIN_REQUIRED（符合 us-jc-quota-honest 口径），需在调用侧补会话身份。",
+      "不接真实外部 LLM / fd-juchuang-api 线上生成；资产锚用 domains.json demo.expected 形态与仓内真实在盘 shot0.png / shot1.png，渲染队列为仓内 VideoGenerationJobQueue 账本口径器，未伪造线上实测。",
+      "鉴权判据用测试 harness 注入已登录 user 模拟会话，真实登录网关不在本仓验证范围。",
+      "故事 us-jc-script-structured 保持 draft（未手改 verified），是否升 verified / 归档留给 Tide 流程门；change 仍在活跃区待收尾归档。"
+    ],
+    "followUps": [
+      "由 Tide 集成门禁/故事裁决按 video-creation-script-structured-evidence 的 acceptance.yaml 与实测证据结算 us-jc-script-structured（status 保持 draft，不手改 verified）。",
+      "归档 video-creation-script-structured-evidence 时确认 specs/video-creation-script-structured-evidence/spec.md 已合并进 openspec/specs/video-creation-script-structured-evidence/spec.md（已同步落盘）。",
+      "后续改动 lib/video-creation-job-queue.js 的登录态/提示词口径或 lib/video-creation-script-breakdown.js 的 submitShotRender 后，重跑两条场景探针与 11 条单测确认判据未漂移。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "script-breakdown-lib",
+      "path": "../../../../../lib/video-creation-script-breakdown.js"
+    },
+    {
+      "id": "script-breakdown-tests",
+      "path": "../../../../../lib/video-creation-script-breakdown.test.mjs"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-video-creation-stories.mjs"
+    },
+    {
+      "id": "evidence-acceptance",
+      "path": "../../../../../openspec/changes/video-creation-script-structured-evidence/acceptance.yaml"
+    },
+    {
+      "id": "evidence-proposal",
+      "path": "../../../../../openspec/changes/video-creation-script-structured-evidence/proposal.md"
+    },
+    {
+      "id": "evidence-spec",
+      "path": "../../../../../openspec/changes/video-creation-script-structured-evidence/specs/video-creation-script-structured-evidence/spec.md"
+    },
+    {
+      "id": "synced-spec",
+      "path": "../../../../../openspec/specs/video-creation-script-structured-evidence/spec.md"
+    },
+    {
+      "id": "video-creation-blueprint",
+      "path": "../../../../../product-blueprints/video-creation.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-051 收口（sprint-20261229-000715）：核验 us-jc-script-structured 现有实现并修复 submitShotRender 登录态透传漂移，新增 story-evidence 载体 change video-creation-script-structured-evidence（acceptance.yaml、spec 增量与同步规格、tasks），蓝图故事登记 links.changes 并升 version 9（status 保持 draft）；补全 blocks/refs 并置 status=review"
+    }
+  ]
+}
