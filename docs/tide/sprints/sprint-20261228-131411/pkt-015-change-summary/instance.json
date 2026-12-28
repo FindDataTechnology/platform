@@ -1,0 +1,138 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-015-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 us-rbac-zhengxin-enforce 补齐故事证据载体：基线 6f31d2aa0c 已有的政心 enforce 实现（rbac/services/zhengxin.json enforce 20 动作 6 角色、48 条核心策略模板）与既有判据（scripts/rbac-zhengxin-acceptance.mjs 真实进程 13 项检查、test/rbac-zhengxin-enforce.test.mjs 4 条契约测试）复跑全部通过；新增 change agent-rbac-zhengxin-enforce-evidence（acceptance.yaml 绑定 A1/A2/A3 + spec 增量）并在蓝图故事登记 links.changes（status 保持 ready）。",
+    "changes": [
+      {
+        "area": "openspec/changes/agent-rbac-zhengxin-enforce-evidence/acceptance.yaml",
+        "description": "新增故事场景证据声明：以 command-succeeds 把 us-rbac-zhengxin-enforce 的 A1/A2 绑定到 node --test test/rbac-zhengxin-enforce.test.mjs，A3 绑定同命令 + node scripts/rbac-onboarding.mjs check --service zhengxin。"
+      },
+      {
+        "area": "openspec/changes/agent-rbac-zhengxin-enforce-evidence/proposal.md, tasks.md, .openspec.yaml, specs/rbac-zhengxin/spec.md",
+        "description": "新增故事证据 change：说明实时缺口扫描原因为故事无 links.changes 与承载 change；锁住 A1/A2/A3 口径（shadow 下 viewer 读 allow、viewer PUT 转发 200 且 verdict=deny mode=shadow 并真实变更偏好、operator PUT allow；enforce 下 viewer 读 200、viewer 未授权写 403 RBAC_DENIED 且偏好不变、operator 写 200 且偏好更新、无 RBAC 凭证 401、撤销即拒/恢复即放行、RBAC 放行但缺业务 Bearer 上游仍 401；onboarding check 全绿且 enforce 覆盖 ≥8 含 zhengxin），并记录本轮真实验证。"
+      },
+      {
+        "area": "openspec/specs/rbac-zhengxin/spec.md",
+        "description": "同步落盘 rbac-zhengxin 规格（Purpose + 3 条 Requirement 及 A1/A2/A3 Scenario），供归档合并与后续回归对照。"
+      },
+      {
+        "area": "product-blueprints/agent-rbac.yaml",
+        "description": "仅登记 us-rbac-zhengxin-enforce 的 links.changes: [agent-rbac-zhengxin-enforce-evidence]（status: ready 保持不变，不手改 verified），version 50 → 51 并追加 history v51 记录本次收口。"
+      },
+      {
+        "area": "docs/rbac-service-onboarding.md",
+        "description": "§6.7 政心 fd-zhengxin 复跑说明补充故事证据载体 openspec/changes/agent-rbac-zhengxin-enforce-evidence（links.changes + acceptance A1/A2/A3）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-131411/pkt-015-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs，status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/rbac-zhengxin-acceptance.mjs",
+        "result": "ZHENGXIN_ENFORCE_ACCEPTANCE 13/13 passed（真起 fd-zhengxin 8106 临时 personal.db + FDZX__AUTH_DEV_TOKENS=token1=user_a + Facet 3182 + rbac-proxy 3197：shadow viewer GET /api/v1/me 200 allow、viewer PUT /api/v1/judgment/prefs 200 转发 statistical=false verdict=deny mode=shadow、operator PUT 200 allow personal=false；enforce 48 条核心策略落库 48/48、viewer GET 200 allow、viewer PUT 403 RBAC_DENIED 且 means=true 不变、operator PUT 200 allow 且 personal=true、无 RBAC 凭证 401 RBAC_IDENTITY_REQUIRED、撤销即拒 403 恢复同 ID 即放行 200、RBAC 放行但缺业务 Bearer 上游仍 401 missing bearer token）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-zhengxin-enforce.test.mjs",
+        "result": "tests 4 / pass 4 / fail 0（清单 enforce/20 动作/6 角色与 48 条策略模板、验收脚本 8106·3182·3197 端口与 13 项检查、A3 onboarding check 全绿且 enforce ≥8 含 zhengxin）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --service zhengxin --repos-root /Users/chengsishi/finddata",
+        "result": "RBAC_ONBOARDING_CHECK OK services=1 actions=20 errors=0 warnings=0（zhengxin [external/enforce] actions=20 roles=6 scan=20/20 routes）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --json --repos-root /Users/chengsishi/finddata",
+        "result": "ok=true services=22 actions=2179 errors=0 warnings=2（两条 warn 为无关的 facet-host 内部扫描提示与 zhiyantai 扫描仓缺失），enforce 22/22 含 zhengxin；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-zhengxin-enforce-evidence",
+        "result": "agent-rbac-zhengxin-enforce-evidence: 3 scenario declaration(s) valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 51；strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-zhengxin-enforce-evidence --strict",
+        "result": "Change 'agent-rbac-zhengxin-enforce-evidence' is valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"agent-rbac\", limit: 200 })'",
+        "result": "agent-rbac 候选中 story:agent-rbac:us-rbac-zhengxin-enforce 已消失，仅剩正常的 change 收尾归档候选 change:agent-rbac-zhengxin-enforce-evidence；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白或冲突标记问题",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "生产实现（rbac/services/zhengxin.json、scripts/rbac-zhengxin-acceptance.mjs、test/rbac-zhengxin-enforce.test.mjs）在基线 6f31d2aa0c 已具备 A1–A3 能力，本次只补故事证据载体与验收声明，不改运行时行为。",
+      "真实进程验收依赖本机 fd-zhengxin 仓（/Users/chengsishi/finddata/fd-zhengxin，含 .venv/bin/uvicorn）、工作树 node_modules（本工作树软链主仓 /Users/chengsishi/finddata/paas/node_modules，gitignored 不入库）与本地 PostgreSQL 5432（tide/facet 库，隔离 schema zhengxin_acceptance 跑完已 drop）；CI 缺该环境时脚本输出 BLOCKED(needs-environment) 并 exit 2，不伪造通过。",
+      "蓝图 A3 文本中的 services=20 actions=1016 为 2026-12-25 快照口径；当前基线为 22 份清单 / 2179 动作（契约测试断言 >=20 / >=1016 / errors=[] / enforce>=8 含 zhengxin），全量 check 的 2 条 warn 为无关的既有项。"
+    ],
+    "followUps": [
+      "由 Tide 集成门禁与故事裁决按本 change 的 acceptance.yaml 与实测证据结算 us-rbac-zhengxin-enforce（status 保持 ready，不手改 verified）。",
+      "归档时把 specs/rbac-zhengxin/spec.md 合并进 openspec/specs/rbac-zhengxin/spec.md（已同步落盘）。",
+      "如需跨环境复跑，提供 FD_REPOS_ROOT 指向含 fd-zhengxin 的目录并保证 PostgreSQL 5432 可连。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "zhengxin-manifest",
+      "path": "../../../../../rbac/services/zhengxin.json"
+    },
+    {
+      "id": "zhengxin-acceptance-probe",
+      "path": "../../../../../scripts/rbac-zhengxin-acceptance.mjs"
+    },
+    {
+      "id": "zhengxin-contract-test",
+      "path": "../../../../../test/rbac-zhengxin-enforce.test.mjs"
+    },
+    {
+      "id": "evidence-acceptance",
+      "path": "../../../../../openspec/changes/agent-rbac-zhengxin-enforce-evidence/acceptance.yaml"
+    },
+    {
+      "id": "evidence-proposal",
+      "path": "../../../../../openspec/changes/agent-rbac-zhengxin-enforce-evidence/proposal.md"
+    },
+    {
+      "id": "zhengxin-spec",
+      "path": "../../../../../openspec/specs/rbac-zhengxin/spec.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-015 补全故事 us-rbac-zhengxin-enforce：新增 change agent-rbac-zhengxin-enforce-evidence（acceptance.yaml 绑定 A1/A2/A3 + spec 增量）、蓝图登记 links.changes（version 51 / history v51，status 保持 ready）；复跑真实进程验收 13/13、契约测试 4/4 与 onboarding check 全绿，缺口扫描不再命中该故事；instance 状态置为 review"
+    }
+  ]
+}
