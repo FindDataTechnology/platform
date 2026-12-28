@@ -59,8 +59,8 @@
 # 本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-12 b7 试点），b7 第 2 轮按实现事实与
 # 愿景分界（ready vs draft）修订；采用权仍在人。
 schema: product-blueprint/v1
-version: 8
-updated: 2026-12-27
+version: 9
+updated: 2026-12-29
 
 vision: >-
   律师与研究人员用一句自然语言，拿到按文书口径（法条/决定书/公文）检索的结果，每条带可引用的
@@ -269,6 +269,9 @@ user_stories:
     status: draft
     roles: [r-lawyer, r-agent]
     domains: [serious-text]
+    links:
+      changes:
+        - serious-text-citation-export-evidence
     acceptance:
       - id: acc-st-export-1
         given: 一次检索返回多条带出处的结果（domains.json serious-text outcomes[1]）
@@ -476,6 +479,10 @@ user_stories:
         then: 判 unverified 并附说明，不猜测状态；响应 summary 给出 total/ok/warn/fail/unverified 计数
 
 history:
+  - version: 9
+    date: 2026-12-29
+    note: >-
+      补齐 us-st-citation-export 故事证据载体：新增 change serious-text-citation-export-evidence，蓝图故事登记 links.changes 并由 acceptance.yaml 用 command-succeeds 绑定 scripts/test-serious-text-stories.mjs 两条场景判据（真实调用 lib/legal-text-caliber.js + lib/legal-text-citation-export.js：检索 3 条命中整批导出为引证清单，逐条含出处+原文摘录+检索口径、不丢条；出处不可达条目保留在清单内并明示「出处不可达」）；不改故事正文与 draft 状态。
   - version: 8
     date: 2026-12-27
     note: >-
