@@ -1,0 +1,161 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-090-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "基于当前 main 内容的工作树重新落地投研故事 us-inv-alert-subscribe（按系列订阅告警，异常先行到达）：新增按系列告警订阅服务 lib/investment-alert-subscribe.js（subscribe 返回 subscription_id；evaluate 规则命中时账本先行推送、推送 event/payload 与站内信带 series {indicator,source}/series_key + subscription_id；status 只读读回每个订阅系列的当前告警状态）、REST 路由 server/routes/investment-alert-subscribe.js 并在 server.js 最小注册；2026-12-29 经真实接线 buildWorkMcpPlan 活取 fd-daas-mcp alerts_list_series（386 系列 / observations 320 个，目标 astock:000001_close latest_date=2026-11-18）重新采集带日期回执（新订阅 sub_a4386d4983b3439f / 触发 trg_56b04807e01d455b，未复用上次未落地的旧回执），并把 acc-inv-alert-1 / acc-inv-alert-2 判据（回执结构断言 + 负例自证 + 真实 lib/路由复跑）接入 scripts/test-investment-research-stories.mjs。为避免上次落地失败的并行冲突，未改写 lib/rbac-host-routes.js、rbac/services/facet-host.json 与任何历史归档；蓝图仅登记 links.changes 并追加 history v11（version 10→11，故事正文/验收/status: draft 不变）。",
+    "changes": [
+      {
+        "area": "lib/investment-alert-subscribe.js；lib/investment-alert-subscribe.test.mjs",
+        "description": "新增按系列告警订阅服务 createAlertSubscriptionService（SCHEMA=investment-alert-subscribe/1，ALERT_EVENT=investment.series.anomaly）：subscribe 校验 series/rule/channels 并返回 subscription_id（sub_*）与订阅快照（缺省 stale >7 天规则，可给 operator+threshold 阈值规则）；evaluate 评估该系列活跃订阅，命中生成 trigger（trg_*，含 subscription_id/series/series_key/indicator/source/triggered_at/observed/detail/summary），先经 recordNotifyInLedger 写账本、再经 notification-channels deliver 投递，推送 payload 标题/摘要带系列标识与订阅标识，重复观测指纹抑制重复推送，非异常观测把状态清回 normal 且保留历史计数；status 按订阅系列聚合只读返回 alert_status（alerting/normal）/subscription_ids/trigger_count/last_triggered_at/逐订阅明细；list/get 读订阅。单测 5 条（含真实 SQLite 站内信落库带系列标识）。"
+      },
+      {
+        "area": "server/routes/investment-alert-subscribe.js；server/routes/investment-alert-subscribe.test.js；server.js",
+        "description": "新增投研告警订阅 REST 面：POST /api/investment-research/alert-subscriptions（建订阅返回 subscription_id）、GET /api/investment-research/alert-subscriptions（列表）、GET /api/investment-research/alert-subscriptions/status（按系列读回当前告警状态，只读）、POST /api/investment-research/alert-subscriptions/evaluate（评估并触发推送），非法入参 400 具名 error.code（INVALID_SERIES/INVALID_RULE/INVALID_CHANNELS/INVALID_OBSERVATION）。server.js 仅在 import 段与既有投研路由注册块各追加最小接线，不改 rbac 生成表。路由测试 2 条。"
+      },
+      {
+        "area": "scripts/capture-investment-research-alert-subscribe.mjs；openspec/changes/investment-research-alert-subscribe/receipts/alert-subscribe-2026-12-29.json",
+        "description": "新增可复跑带日期回执采集脚本：经真实接线 buildWorkMcpPlan（market-catalog fd-daas-mcp configTemplate.url + 操作者 Bearer key，key 不落盘）于 2026-12-29 活取 fd-daas-mcp tools/list（alerts_* 只有只读工具，alerts_subscribe_tool_exposed=false）与 alerts_list_series（386 系列 / observations 320 个，目标 astock:000001_close latest_date=2026-11-18）；起真实 loopback HTTP 路由（真实 registerInvestmentAlertSubscribeRoutes + 真实 createAlertSubscriptionService）+ 真实通知渠道运行时 + 真实 SQLite 站内信库，实跑建订阅（sub_a4386d4983b3439f）→ 触发前状态读 normal → 以真实 latest_date=2026-11-18 新鲜度异常评估触发（trg_56b04807e01d455b）→ 账本 envelope 先行（ok=true）+ inbox 站内信落库 1 行（标题/正文带 astock:000001_close 与订阅 id）→ 触发后状态读 alerting；回执不含操作者 key。"
+      },
+      {
+        "area": "scripts/test-investment-research-stories.mjs；openspec/changes/investment-research-alert-subscribe/*",
+        "description": "新增 us-inv-alert-subscribe.acc-inv-alert-1 / acc-inv-alert-2 两条场景判据：读带日期回执做结构断言（日期/schema/订阅 id/触发记录/推送带系列标识/账本先行/inbox 落库/触发前 normal→触发后 alerting/订阅明细 last_trigger_id）+ 5 类负例自证 + 用回执真实系列经真实 lib + 真实路由复跑（ledger→deliver 顺序、双系列 alerting/normal 与新鲜数据回 normal 保留计数），回执路径兼容 active 与 archive；新增 change 文档 .openspec.yaml / acceptance.yaml（2 条 command-succeeds 场景声明）/ proposal.md / specs/investment-research-alert-subscribe/spec.md / tasks.md / tasks.yaml。"
+      },
+      {
+        "area": "product-blueprints/investment-research.yaml",
+        "description": "为 us-inv-alert-subscribe 登记 links.changes: [investment-research-alert-subscribe]，version 10→11，updated 2026-12-29，追加 history v11 记录载体、2026-12-29 带日期回执与上游无 alerts_subscribe 工具边界；故事正文、acceptance 两条 Given/When/Then 与 status: draft 均保持不变，不手改 verified。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-090-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（summary/changes/verification/risks/followUps、refs、changelog），status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/capture-investment-research-alert-subscribe.mjs",
+        "result": "captured openspec/changes/investment-research-alert-subscribe/receipts/alert-subscribe-2026-12-29.json date=2026-12-29 subscription=sub_a4386d4983b3439f trigger=trg_56b04807e01d455b series=astock:000001_close latest_date=2026-11-18 inbox_rows=1 ledger_envelopes=1（退出码 0；keyLeak=false）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/investment-alert-subscribe.test.mjs server/routes/investment-alert-subscribe.test.js",
+        "result": "tests 7 / pass 7 / fail 0（订阅校验、阈值/新鲜度触发、账本先行→投递顺序、重复抑制、状态读回、真实 SQLite 站内信落库、REST 建订阅→触发→状态、400 具名错误）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --story us-inv-alert-subscribe --scenario acc-inv-alert-1",
+        "result": "pass us-inv-alert-subscribe.acc-inv-alert-1: 回执 2026-12-29：fd-daas-mcp alerts_list_series 列出 386 个系列（目标 astock:000001_close latest_date=2026-11-18）；订阅 sub_a4386d4983b3439f 返回标识，异常触发 trg_56b04807e01d455b 经账本先行推送并落站内信（带 series_key/indicator/source + subscription_id）；真实现路由复跑建订阅 sub_1 同链路 ledger→deliver；负例均判红（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --story us-inv-alert-subscribe --scenario acc-inv-alert-2",
+        "result": "pass us-inv-alert-subscribe.acc-inv-alert-2: 触发前订阅系列 astock:000001_close 状态 normal；触发 trg_56b04807e01d455b 后 GET status 读回 alerting、subscription_ids 含 sub_a4386d4983b3439f、trigger_count>=1、last_triggered_at/last_trigger_id 齐；真实现双系列复跑读回 alerting/normal 并随新鲜数据回到 normal（历史计数保留）；负例均判红（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --all",
+        "result": "16 条投研场景判据全 pass（2 first-run + 2 series-lookup + 2 agent-wiring + 2 alert-backtest + 2 alert-delivery-log + 2 dashboard-caliber + 2 readonly-write-guard + 2 alert-subscribe），退出码 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs investment-research-alert-subscribe",
+        "result": "investment-research-alert-subscribe: 2 scenario declaration(s) valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/investment-research.yaml",
+        "result": "product-blueprints/investment-research.yaml: OK — 10 story(ies), version 11；✔ strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate investment-research-alert-subscribe --strict",
+        "result": "Change 'investment-research-alert-subscribe' is valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --check server.js && node --check scripts/capture-investment-research-alert-subscribe.mjs && node --check lib/investment-alert-subscribe.js && node --check server/routes/investment-alert-subscribe.js && node --check scripts/test-investment-research-stories.mjs && git diff --check",
+        "result": "SYNTAX_OK；DIFF_CHECK_OK（退出码 0）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "上游 fd-daas-mcp 的 2026-12-29 tools/list 实测只有只读告警工具（alerts_list_series / alerts_get_series_latest / alerts_list_alert_rules / alerts_list_channels / alerts_list_events），没有暴露 alerts_subscribe；订阅/触发/状态读取载体落在本仓平台侧（lib + REST 路由），回执是这条真实载体经真实 loopback HTTP + 真实 SQLite 站内信 + 真实账本 bridge 的带日期真跑（账本存储用记录接缝替代 PG 实例），不是 fd-daas-mcp 服务端写回执；回执如实记 alerts_subscribe_tool_exposed=false。",
+      "未改写 lib/rbac-host-routes.js 与 rbac/services/facet-host.json：工作树基线这两份生成物已被前序并行包漂移（rbac-host-wire-gen.mjs --check 报 STALE），本包按近期投研包口径只做 server.js 最小注册；新增 /api/investment-research/alert-subscriptions* 动作名暂未收编，RBAC 口径下未命中规范动作时回退 raw path，后续需统一重跑生成器收编。",
+      "为避免上次落地失败的合并冲突，本次主动避开 server.js 相邻行的大改与 rbac 生成表；若并行包同时改 server.js import/注册块仍可能由集成器按批处理冲突。",
+      "故事 us-inv-alert-subscribe 的 status 保持 draft（按约束不手改 verified）；故事裁定由 Tide gate/verdict 按本 change 的 acceptance.yaml 场景证据结算。",
+      "openspec change 仍为活跃状态（未归档）：归档与主规格合入 openspec/specs 留给 Tide closeout；探针已兼容归档后的回执路径解析。",
+      "工作树中 .facet-acp-sessions.json 为会话启动时环境自带的既有修改，不属于本工作包改动。"
+    ],
+    "followUps": [
+      "Tide closeout 执行 openspec archive investment-research-alert-subscribe --yes：把 change 移入 openspec/changes/archive/2026-12-29-investment-research-alert-subscribe/ 并合入主规格；归档后复跑两条场景判据确认 archive 回执路径解析正常。",
+      "在干净主分支统一运行 node scripts/rbac-host-wire-gen.mjs 重新生成 lib/rbac-host-routes.js 与 rbac/services/facet-host.json，将本包新增的 alert-subscriptions 路由动作与既有漂移一并收编。",
+      "若上游 fd-daas-mcp 后续暴露 alerts_subscribe / 告警状态工具，可把捕获脚本的订阅/评估/状态段切到上游 MCP 调用并保留同一回执 schema。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "alert-subscribe-lib",
+      "path": "../../../../../lib/investment-alert-subscribe.js"
+    },
+    {
+      "id": "alert-subscribe-lib-test",
+      "path": "../../../../../lib/investment-alert-subscribe.test.mjs"
+    },
+    {
+      "id": "alert-subscribe-route",
+      "path": "../../../../../server/routes/investment-alert-subscribe.js"
+    },
+    {
+      "id": "alert-subscribe-route-test",
+      "path": "../../../../../server/routes/investment-alert-subscribe.test.js"
+    },
+    {
+      "id": "alert-subscribe-capture",
+      "path": "../../../../../scripts/capture-investment-research-alert-subscribe.mjs"
+    },
+    {
+      "id": "alert-subscribe-receipt",
+      "path": "../../../../../openspec/changes/investment-research-alert-subscribe/receipts/alert-subscribe-2026-12-29.json"
+    },
+    {
+      "id": "alert-subscribe-acceptance-decl",
+      "path": "../../../../../openspec/changes/investment-research-alert-subscribe/acceptance.yaml"
+    },
+    {
+      "id": "alert-subscribe-spec",
+      "path": "../../../../../openspec/changes/investment-research-alert-subscribe/specs/investment-research-alert-subscribe/spec.md"
+    },
+    {
+      "id": "alert-subscribe-proposal",
+      "path": "../../../../../openspec/changes/investment-research-alert-subscribe/proposal.md"
+    },
+    {
+      "id": "investment-stories-probe",
+      "path": "../../../../../scripts/test-investment-research-stories.mjs"
+    },
+    {
+      "id": "investment-research-blueprint",
+      "path": "../../../../../product-blueprints/investment-research.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-090 收口 us-inv-alert-subscribe：基于当前 main 内容重新落地按系列告警订阅载体（lib/investment-alert-subscribe.js + REST 路由 + server.js 最小注册）与单测/路由测试，2026-12-29 经真实接线活取 fd-daas-mcp alerts_list_series 重新采集带日期回执（sub_a4386d4983b3439f / trg_56b04807e01d455b），新增 acc-inv-alert-1/2 场景判据并入 scripts/test-investment-research-stories.mjs（--all 16 条全 pass），新增 carrier change 文档并在蓝图登记 links.changes（version 10→11，history v11，status 保持 draft）；未改 rbac 生成表避免并行冲突；填入真实输出与 refs，status 置 review"
+    }
+  ]
+}
