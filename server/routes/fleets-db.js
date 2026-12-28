@@ -109,6 +109,22 @@ export function createFleetDatabase({ file, allowSqliteFile = false } = {}) {
   )`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_fleet_rbac_decisions_member ON fleet_rbac_decisions(fleet_id, member_id, created_at)`);
 
+  // 岗位记忆访问决策记录（team-builder us-tb-member-memory-choice A1）：每次
+  // 岗位向记忆发起读写裁决追加一行；放行与拒绝（尤其是读兄弟专属区被拒）
+  // 都能按岗位查到，作为「声明即生效」的审计证据。
+  db.exec(`CREATE TABLE IF NOT EXISTS fleet_memory_decisions (
+    id TEXT PRIMARY KEY,
+    fleet_id TEXT NOT NULL,
+    member_id TEXT NOT NULL,
+    action TEXT,
+    resource TEXT,
+    verdict TEXT,
+    reason TEXT,
+    record TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_fleet_memory_decisions_member ON fleet_memory_decisions(fleet_id, member_id, created_at)`);
+
   // Team build snapshots (team-builder us-tb-build-snapshot-prefetch): 每次建队/
   // 改队追加一行结构化构建快照（成员、能力域、记忆/通知/知库/RBAC/bench 声明、
   // 引用版本与时间）。append-only；按团队 id + revision 回查「当初怎么建的」。
@@ -514,6 +530,12 @@ export function createFleetDatabase({ file, allowSqliteFile = false } = {}) {
     // `[{audience, permissions}]`，来源模板 `fleet.knowledge.grants`，导出
     // 模板与岗位级写面校验都靠它，保证「岗位不得超出团队授权」可回查。
     "ALTER TABLE fleets ADD COLUMN knowledge_grants TEXT",
+    // 建队期逐岗记忆机制 + 章程（team-builder us-tb-member-memory-choice）：
+    // JSON `{store, read, write, guidance}`；null = 未声明（旧行行为不变）。
+    "ALTER TABLE fleet_members ADD COLUMN memory TEXT",
+    // 团队级记忆授权（us-tb-member-memory-choice A2）：JSON
+    // `{stores, scopes, writeAuthorities}`，来源模板 `fleet.memory.grants`。
+    "ALTER TABLE fleets ADD COLUMN memory_grants TEXT",
   ]) {
     try {
       db.exec(col);
@@ -979,8 +1001,8 @@ export function createFleetDatabase({ file, allowSqliteFile = false } = {}) {
   function createFleet(fleet) {
     const now = Date.now();
     db.prepare(`
-      INSERT INTO fleets (id, name, owner_email, state, decision_policy, source_template, default_model, effort, context_budget, orchestration, internal, workspace, knowledge_grants, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO fleets (id, name, owner_email, state, decision_policy, source_template, default_model, effort, context_budget, orchestration, internal, workspace, knowledge_grants, memory_grants, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       fleet.id,
       fleet.name,
@@ -997,6 +1019,7 @@ export function createFleetDatabase({ file, allowSqliteFile = false } = {}) {
       Array.isArray(fleet.knowledgeGrants) && fleet.knowledgeGrants.length
         ? JSON.stringify(fleet.knowledgeGrants)
         : null,
+      fleet.memoryGrants ? JSON.stringify(fleet.memoryGrants) : null,
       now,
       now,
     );
@@ -1041,6 +1064,12 @@ export function createFleetDatabase({ file, allowSqliteFile = false } = {}) {
           ? JSON.stringify(updates.knowledgeGrants)
           : null,
       );
+    }
+    // 团队级记忆授权（us-tb-member-memory-choice）：null 清空 = 不再授权
+    // 任何岗位记忆机制声明。
+    if (Object.hasOwn(updates, "memoryGrants")) {
+      setParts.push("memory_grants = ?");
+      values.push(updates.memoryGrants ? JSON.stringify(updates.memoryGrants) : null);
     }
     // internal is a boolean flag — convert true/false to 1/0 for SQLite
     if (Object.hasOwn(updates, "internal")) {
@@ -1325,7 +1354,7 @@ export function createFleetDatabase({ file, allowSqliteFile = false } = {}) {
 
   function auditCategoryForField(field) {
     if (field === "cadence") return "cadence";
-    if (["title", "parentId", "ref", "targetKind", "targetId", "rbac", "knowledge"].includes(field)) return "role";
+    if (["title", "parentId", "ref", "targetKind", "targetId", "rbac", "knowledge", "memory"].includes(field)) return "role";
     if (field === "member") return "roster";
     return "config";
   }
@@ -1347,8 +1376,8 @@ export function createFleetDatabase({ file, allowSqliteFile = false } = {}) {
   function createMember(member, meta = null) {
     const now = Date.now();
     db.prepare(`
-      INSERT INTO fleet_members (id, fleet_id, title, parent_id, target_kind, target_id, kpi_slots, cadence, model, fallback_model, effort, context_budget, carrier, harness, input_policy, voice, concurrency, workbench, pack_id, ref, rbac, knowledge, sort_key, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO fleet_members (id, fleet_id, title, parent_id, target_kind, target_id, kpi_slots, cadence, model, fallback_model, effort, context_budget, carrier, harness, input_policy, voice, concurrency, workbench, pack_id, ref, rbac, knowledge, memory, sort_key, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       member.id,
       member.fleetId,
@@ -1381,6 +1410,7 @@ export function createFleetDatabase({ file, allowSqliteFile = false } = {}) {
       member.ref ?? null,
       member.rbac ? JSON.stringify(member.rbac) : null,
       member.knowledge ? JSON.stringify(member.knowledge) : null,
+      member.memory ? JSON.stringify(member.memory) : null,
       Number.isFinite(member.sortKey) ? member.sortKey : now,
       now,
       now,
@@ -1433,7 +1463,7 @@ export function createFleetDatabase({ file, allowSqliteFile = false } = {}) {
   }
 
   function updateMember(id, updates, meta = null) {
-    const JSON_COLUMNS = { kpiSlots: "kpi_slots", cadence: "cadence", inputPolicy: "input_policy", voice: "voice", rbac: "rbac", knowledge: "knowledge" };
+    const JSON_COLUMNS = { kpiSlots: "kpi_slots", cadence: "cadence", inputPolicy: "input_policy", voice: "voice", rbac: "rbac", knowledge: "knowledge", memory: "memory" };
     const PLAIN_COLUMNS = {
       title: "title",
       parentId: "parent_id",
@@ -1830,6 +1860,45 @@ export function createFleetDatabase({ file, allowSqliteFile = false } = {}) {
     return db
       .prepare(
         "SELECT * FROM fleet_rbac_decisions WHERE fleet_id = ? AND member_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?",
+      )
+      .all(fleetId, memberId, n)
+      .map((row) => ({
+        id: row.id,
+        ...JSON.parse(row.record || "{}"),
+        fleetId: row.fleet_id,
+        memberId: row.member_id,
+        createdAt: row.created_at,
+      }));
+  }
+
+  // ── 岗位记忆访问决策记录（team-builder us-tb-member-memory-choice A1）───────
+
+  function appendMemoryDecision({ fleetId, memberId, record }) {
+    const now = Date.now();
+    const id = `memd_${now}_${Math.random().toString(36).slice(2, 8)}`;
+    db.prepare(`
+      INSERT INTO fleet_memory_decisions
+        (id, fleet_id, member_id, action, resource, verdict, reason, record, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id,
+      fleetId,
+      memberId,
+      record.action ?? null,
+      record.resource ?? null,
+      record.verdict ?? null,
+      record.reason ?? null,
+      JSON.stringify(record),
+      now,
+    );
+    return { id, ...record, at: new Date(now).toISOString() };
+  }
+
+  function listMemoryDecisions(fleetId, memberId, { limit = 50 } = {}) {
+    const n = Math.max(1, Math.min(Number(limit) || 50, 200));
+    return db
+      .prepare(
+        "SELECT * FROM fleet_memory_decisions WHERE fleet_id = ? AND member_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?",
       )
       .all(fleetId, memberId, n)
       .map((row) => ({
@@ -4169,6 +4238,8 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     listInteractionTraceExportAudits,
     appendRbacDecision,
     listRbacDecisions,
+    appendMemoryDecision,
+    listMemoryDecisions,
     appendReport,
     getReport,
     latestReports,
@@ -4403,6 +4474,8 @@ function deserializeFleet(row) {
     // 团队级知库授权（us-tb-member-knowledge-role）：模板 `fleet.knowledge.grants`
     // 的落地副本；null = 未声明团队授权。
     knowledgeGrants: row.knowledge_grants ? JSON.parse(row.knowledge_grants) : null,
+    // 团队级记忆授权（us-tb-member-memory-choice A2）：随舰队行 round-trip。
+    memoryGrants: row.memory_grants ? JSON.parse(row.memory_grants) : null,
     // Unpublished console = both null. A share request for a fleet without a
     // slug answers 404, so this pair IS the publication switch.
     consoleSlug: row.console_slug ?? null,
@@ -4726,6 +4799,8 @@ function deserializeMember(row) {
     rbac: row.rbac ? JSON.parse(row.rbac) : null,
     // 建队期逐岗知库权限声明 `{audience, permissions}`；null = 未声明。
     knowledge: row.knowledge ? JSON.parse(row.knowledge) : null,
+    // 建队期逐岗记忆机制 + 章程（us-tb-member-memory-choice）：null = 未声明。
+    memory: row.memory ? JSON.parse(row.memory) : null,
     // 并行份数与工作台（fleet-run-concurrency）：未声明即 null —— 读面必须能区分
     // 「没写」与「写成了默认值」，所以这里不回填 1 / "off"。
     concurrency: row.concurrency ?? null,

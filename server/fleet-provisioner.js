@@ -264,6 +264,9 @@ async function materializeFleetFromTemplate({
     // 团队级知库授权（us-tb-member-knowledge-role A2）：随舰队行落库，供成员
     // 写面校验与模板导出 round-trip 使用；未声明 = null。
     knowledgeGrants: template.knowledge?.grants ?? null,
+    // 团队级记忆授权（us-tb-member-memory-choice A2）：随舰队行落库，供成员
+    // 写面校验与模板导出 round-trip 使用；未声明 = null。
+    memoryGrants: template.memory?.grants ?? null,
   });
 
   const idByRef = new Map();
@@ -307,6 +310,8 @@ async function materializeFleetFromTemplate({
       ...(rbacByRef ? { rbac: rbacByRef[r.member.ref] ?? null } : {}),
       // 逐岗知库权限（us-tb-member-knowledge-role）：模板声明即落库，未声明 = null。
       knowledge: r.member.knowledge ?? null,
+      // 逐岗记忆机制 + 章程（us-tb-member-memory-choice）：模板声明即落库。
+      memory: r.member.memory ?? null,
     }, deps.auditMeta ?? null);
   }
 
@@ -628,6 +633,9 @@ export async function upgradeFleetFromTemplate({
     // 逐岗知库权限（us-tb-member-knowledge-role）：模板声明了新值时覆盖；
     // 未声明（parser 输出无该键）保留既有声明，不改写。
     if (m.knowledge !== undefined) updates.knowledge = m.knowledge;
+    // 逐岗记忆机制 + 章程（us-tb-member-memory-choice）：模板声明了机制值时
+    // 覆盖；旧模板（parser 输出 null）保留既有声明，不静默清空。
+    if (m.memory) updates.memory = m.memory;
     // 成员依赖的来源 pack（us-yz-workspace-export）：模板声明了新来源才覆盖。
     if (m.packId) updates.packId = m.packId;
     // Matched posts take the harness only when this host executes it.
@@ -666,6 +674,7 @@ export async function upgradeFleetFromTemplate({
       packId: r.member.packId ?? null,
       harness: d.value,
       knowledge: r.member.knowledge ?? null,
+      memory: r.member.memory ?? null,
     });
     added.push(r.member.ref);
   }
@@ -684,6 +693,8 @@ export async function upgradeFleetFromTemplate({
     },
     // 新模板声明了团队知库授权才覆盖；未声明保留既有授权。
     ...(template.knowledge !== undefined ? { knowledgeGrants: template.knowledge.grants } : {}),
+    // 新模板声明了团队记忆授权才覆盖；未声明保留既有授权。
+    ...(template.memory !== undefined ? { memoryGrants: template.memory.grants } : {}),
   });
   await deps.reconcile(existingFleet.id);
 

@@ -17,6 +17,8 @@ import { fetchLexUsageFor, fetchWireUsageFor } from "../../lib/board-adapters.js
 import { auditorMayReadDeputyQueue } from "../../lib/agent-authorization.js";
 import { evaluateTeamMemberCall, revokeTeamPermission } from "../../lib/team-rbac.js";
 import { normalizeMemberKnowledge, checkMemberKnowledgeAgainstGrants } from "../../lib/team-knowledge.js";
+import { normalizeMemberMemory, checkMemberMemoryAgainstGrants } from "../../lib/team-memory.js";
+import { memberMemoryView, evaluateAndRecordMemberMemoryAccess } from "../member-memory.js";
 import {
   INTERACTION_TRACE_RETENTION_ENV,
   authorizeInteractionTraceExport,
@@ -279,6 +281,10 @@ export function memoryCharterForTest(member, view) {
 
 function memoryCharterFor(member, view) {
   if (!isPersonaBackedTargetKind(member.targetKind)) return null;
+  // 岗位级记忆机制声明（us-tb-member-memory-choice）里的章程是第一手声明；
+  // 旧行没有 member.memory 时仍回落读 agent 文档的 memory.guidance（同源）。
+  const declared = member?.memory && typeof member.memory === "object" ? member.memory.guidance : null;
+  if (typeof declared === "string" && declared.trim()) return declared.trim();
   const entries = view ? view.chatAgentEntries : catalog.getChatAgentEntries();
   const entry = entries.find((e) => e.id === member.targetId) || null;
   const g = entry && typeof entry.memory === "object" && entry.memory !== null ? entry.memory.guidance : null;
@@ -608,6 +614,10 @@ function memberView(db, fleet, member, tasks, { now = Date.now(), resolver = res
     // 逐岗知库权限（team-builder us-tb-member-knowledge-role）：岗位声明的
     // `{audience, permissions}` 原文，null = 未声明。
     knowledge: member.knowledge ?? null,
+    // 逐岗记忆机制 + 章程（team-builder us-tb-member-memory-choice）：岗位声明
+    // 的 `{store, read, write, guidance}` 原文，null = 未声明。
+    memory: member.memory ?? null,
+    memoryMechanism: memberMemoryView({ fleet, member }).effective,
     // 逐岗记忆章程（enrich-fleet-template-member-config 3.2）：**读的是真正生效的
     // 那一份**——与 `catalogEntryPersona` 注入 persona 的是同一个 `memory.guidance`。
     // 未声明时报 null（前端显示「未声明章程」），MUST NOT 用包根处理策略冒充：
@@ -6249,6 +6259,69 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
     }
   });
 
+  // 逐岗记忆机制（us-tb-member-memory-choice A1）：查看生效机制、执行一次
+  // 记忆访问裁决（拒绝也落决策记录）、回查该岗位的决策记录。
+  router.get("/:id/members/:mid/memory", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const db = getFleetDatabase();
+      const member = db.getMember(req.params.mid);
+      if (!member || member.fleetId !== owned.fleet.id) {
+        return res.status(404).json({ error: "Member not found" });
+      }
+      res.json({ ok: true, memberId: member.id, ...memberMemoryView({ fleet: owned.fleet, member }) });
+    } catch (err) {
+      console.error("[fleets] member memory view error:", err.message);
+      res.status(500).json(publicError(err));
+    }
+  });
+
+  router.post("/:id/members/:mid/memory/access", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const db = getFleetDatabase();
+      const member = db.getMember(req.params.mid);
+      if (!member || member.fleetId !== owned.fleet.id) {
+        return res.status(404).json({ error: "Member not found" });
+      }
+      const action = typeof req.body?.action === "string" ? req.body.action.trim() : "read";
+      const target = req.body?.targetNamespace ?? req.body?.namespace ?? null;
+      if (!target || typeof target !== "string") {
+        return res.status(400).json({ error: "targetNamespace is required" });
+      }
+      const result = evaluateAndRecordMemberMemoryAccess({
+        db,
+        fleet: owned.fleet,
+        member,
+        action,
+        targetNamespace: target,
+      });
+      res.status(result.allowed ? 200 : 403).json({ ok: result.allowed, ...result });
+    } catch (err) {
+      console.error("[fleets] member memory access error:", err.message);
+      res.status(500).json(publicError(err));
+    }
+  });
+
+  router.get("/:id/members/:mid/memory/decisions", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const db = getFleetDatabase();
+      const member = db.getMember(req.params.mid);
+      if (!member || member.fleetId !== owned.fleet.id) {
+        return res.status(404).json({ error: "Member not found" });
+      }
+      const decisions = db.listMemoryDecisions(owned.fleet.id, member.id, { limit: req.query?.limit });
+      res.json({ ok: true, decisions });
+    } catch (err) {
+      console.error("[fleets] member memory decisions error:", err.message);
+      res.status(500).json(publicError(err));
+    }
+  });
+
   router.post("/:id/members", async (req, res) => {
     try {
       const owned = requireWorkspaceOperator(req, res);
@@ -6366,6 +6439,30 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         knowledge = checked.knowledge;
       }
 
+      // 逐岗记忆机制 + 章程（us-tb-member-memory-choice A2）：形状闸（未知
+      // store/scope/authority 拒收）+ 不得超出团队授权（fleet.memoryGrants），
+      // 越出时指名字段 fail-closed，不静默降级成默认记忆机制。
+      let memory = null;
+      if (req.body?.memory !== undefined) {
+        const checked = normalizeMemberMemory(req.body.memory, "memory");
+        if (!checked.ok) {
+          return res.status(400).json({ error: checked.error, code: "fleet_member_memory_invalid" });
+        }
+        if (checked.memory) {
+          const exceeds = checkMemberMemoryAgainstGrants(checked.memory, fleet?.memoryGrants ?? null, {
+            memberRef: title.trim(),
+          });
+          if (!exceeds.ok) {
+            return res.status(400).json({
+              error: exceeds.error,
+              code: "team_memory_exceeds_team_grant",
+              exceeding: exceeds.exceeding,
+            });
+          }
+        }
+        memory = checked.memory;
+      }
+
       const member = db.createMember({
         id: memberId(),
         fleetId: fleet.id,
@@ -6384,8 +6481,10 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         concurrency: concDims.concurrency,
         workbench: concDims.workbench,
         knowledge,
+        memory,
       });
       if (knowledge !== null) invalidateMemberPatchCache?.();
+      if (memory !== null) invalidateMemberPatchCache?.();
       const reconcile = await runReconcile(fleet.id);
       writeMemberFleetPost(fleet, member);
       const tasks = taskIndexFor(fleet.id);
@@ -6567,8 +6666,31 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         updates.knowledge = checked.knowledge;
       }
 
+      // 逐岗记忆机制 + 章程（us-tb-member-memory-choice A2）：写面同一套闸；
+      // null 清空声明，越出团队授权逐字段点名，不静默降级。
+      if (req.body?.memory !== undefined) {
+        const checked = normalizeMemberMemory(req.body.memory, "memory");
+        if (!checked.ok) {
+          return res.status(400).json({ error: checked.error, code: "fleet_member_memory_invalid" });
+        }
+        if (checked.memory) {
+          const exceeds = checkMemberMemoryAgainstGrants(checked.memory, fleet?.memoryGrants ?? null, {
+            memberRef: member.ref ?? member.title ?? member.id,
+          });
+          if (!exceeds.ok) {
+            return res.status(400).json({
+              error: exceeds.error,
+              code: "team_memory_exceeds_team_grant",
+              exceeding: exceeds.exceeding,
+            });
+          }
+        }
+        updates.memory = checked.memory;
+      }
+
       const updated = db.updateMember(member.id, updates);
       if (Object.hasOwn(updates, "knowledge")) invalidateMemberPatchCache?.();
+      if (Object.hasOwn(updates, "memory")) invalidateMemberPatchCache?.();
       const reconcile = await runReconcile(fleet.id);
       recordBuildSnapshot(fleet.id, "change");
       const tasks = taskIndexFor(fleet.id);
