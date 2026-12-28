@@ -1,0 +1,52 @@
+# 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: investment-research-alert-backtest-evidence
+    files:
+      - scripts/capture-investment-research-alert-backtest.mjs
+      - scripts/test-investment-research-stories.mjs
+      - openspec/changes/investment-research-alert-backtest-evidence/.openspec.yaml
+      - openspec/changes/investment-research-alert-backtest-evidence/acceptance.yaml
+      - openspec/changes/investment-research-alert-backtest-evidence/proposal.md
+      - openspec/changes/investment-research-alert-backtest-evidence/tasks.md
+      - openspec/changes/investment-research-alert-backtest-evidence/tasks.yaml
+      - openspec/changes/investment-research-alert-backtest-evidence/specs/investment-research-alert-backtest-evidence/spec.md
+      - openspec/changes/investment-research-alert-backtest-evidence/receipts/alert-backtest-2026-12-29.json
+      - product-blueprints/investment-research.yaml
+      - docs/tide/sprints/sprint-20261229-032154/pkt-067-change-summary/instance.json
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs investment-research-alert-backtest-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: investment-research-alert-backtest-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs investment-research-alert-backtest-evidence
+      - id: probes-green
+        kind: command-succeeds
+        command: node scripts/test-investment-research-stories.mjs --story us-inv-alert-backtest --scenario acc-inv-bt-1 && node scripts/test-investment-research-stories.mjs --story us-inv-alert-backtest --scenario acc-inv-bt-2 && node --test lib/investment-alert-backtest.test.mjs server/routes/investment-alert-backtest.test.js
+    cls: codeable
+  - id: "2.2"
+    kind: verify
+    role: tide-verifier
+    change: investment-research-alert-backtest-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: blueprint-strict
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs --strict product-blueprints/investment-research.yaml
+      - id: openspec-strict
+        kind: command-succeeds
+        command: openspec validate investment-research-alert-backtest-evidence --strict
+    cls: codeable
