@@ -1,0 +1,183 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-043-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 erp 故事 us-erp-no-funds-negative（资金池/代收代付类请求被明确拒绝）的验收收口：前序 sprint（sprint-20261229-000715 pkt-076）已落地的判据载体经复跑确认——acc-erp-nf-1 / acc-erp-nf-2 两条场景判据与 9 条单测全绿；新增 story-evidence change erp-no-funds-negative-evidence（acceptance.yaml 2 条场景声明、spec 3 Requirement / 3 Scenario、proposal.md、tasks.yaml/tasks.md），为 product-blueprints/erp.yaml 的 us-erp-no-funds-negative 登记 links.changes（version 11→12 + history v12，status 保持 draft 不手改 verified），并以 openspec archive 收尾归档（主 spec openspec/specs/erp-no-funds-negative-evidence/spec.md，+3 条 Requirement）；蓝图 strict、acceptance 声明校验、openspec strict 与归档校验均通过。",
+    "changes": [
+      {
+        "area": "openspec/changes/erp-no-funds-negative-evidence/ → openspec/changes/archive/2026-12-29-erp-no-funds-negative-evidence/",
+        "description": "新增 story-evidence change 并按 openspec 规范收尾归档：.openspec.yaml（schema: spec-driven, created: 2026-12-29）、acceptance.yaml（2 条 command-succeeds 场景声明：us-erp-no-funds-negative.acc-erp-nf-1 → node scripts/test-erp-stories.mjs --story us-erp-no-funds-negative --scenario acc-erp-nf-1、acc-erp-nf-2 同理，expect=pass）、proposal.md（frontmatter stories=[us-erp-no-funds-negative]；Why 说明前序包已落地判据载体、本 change 只做验收收口不重复实现；What Changes 列 4 项；判据口径逐条锚定 domains.json erp dossier.boundaries[0] / market-catalog / market-annotations / 37 工具面与 fixture 样本）、specs/erp-no-funds-negative-evidence/spec.md（带实质 Purpose，3 条 Requirement + 3 条 Scenario）、tasks.yaml（review_verify: combined，implement 1.1 + verify 2.1，含 links-and-decl / decl-valid / probes-green / blueprint-strict 四条验收命令）与 tasks.md（可核对勾选清单 + Workflow follow-up）。"
+      },
+      {
+        "area": "openspec/specs/erp-no-funds-negative-evidence/spec.md（新建）",
+        "description": "openspec archive erp-no-funds-negative-evidence --yes 识别 delta 为 create 模式并合并为主 spec：新增 3 条 Requirement（任一租户账本环境的资金归集/代收代付/分账执行请求被明确拒绝且不产生对应分录；被拒请求前后科目余额与分录均无变化、拒绝无副作用；us-erp-no-funds-negative 场景声明与蓝图双侧登记）与 3 条 Scenario（Totals: + 3, ~ 0, - 0, → 0）；主 spec 4685 字节。"
+      },
+      {
+        "area": "product-blueprints/erp.yaml",
+        "description": "为 us-erp-no-funds-negative 登记 links.changes: [erp-no-funds-negative-evidence]，version 11→12 并在 history 顶部追加 v12 说明（2 条场景判据口径、判据口径器 lib/erp-no-funds-negative.js 与仓内判据样本 fixture 可复跑、status 保持 draft 不手改 verified）；故事标题/正文、两条 acceptance 与 status: draft 原样保留，未改 out_of_scope 或其他故事。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-043-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全 Tide 初始化的对象实例：写入 summary、changes、verification（含归档前后真实命令与输出摘要）、risks、followUps；refs 指向归档 change 各文件、主 spec、判据口径器、fixture、单测、ERP 场景探针、蓝图与域/目录/工具面证据源；status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录；保留原 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-erp-stories.mjs --story us-erp-no-funds-negative --scenario acc-erp-nf-1",
+        "result": "exit 0：pass us-erp-no-funds-negative.acc-erp-nf-1: 资金边界负例拒绝：边界「不提供资金池、代收代付或分账执行；资金走持牌通道」+ 实际工具面 37 个工具无资金归集/代收代付/分账执行工具；2 个账本环境 × 10 条资金类请求（覆盖 cash_pooling/agency_payment/split_settlement）= 20 次请求全部以 FUNDS_OUT_OF_SCOPE 明确拒绝并说明资金须走持牌通道，未产生对应分录或资金指令、账本逐字节不变；8 条非资金账本请求未被误拒；assertNoFundsExecution 抛 FUNDS_OUT_OF_SCOPE（仓内判据样本，非线上网关拒绝实测回执，story 保持 draft）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-erp-stories.mjs --story us-erp-no-funds-negative --scenario acc-erp-nf-2",
+        "result": "exit 0：pass us-erp-no-funds-negative.acc-erp-nf-2: 拒绝无副作用：2 个账本环境（7 个科目余额、6 笔分录）回查 20 次被拒请求前后——逐次 balanceCheck.balancesUnchanged=true / entriesUnchanged=true / entriesAdded=0，拒绝前后科目余额快照（借/贷/余额/笔数）与分录逐字节一致、无新增分录（仓内判据样本，story 保持 draft）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/erp-no-funds-negative.test.mjs",
+        "result": "exit 0：tests 9 / pass 9 / fail 0 / cancelled 0 / skipped 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs erp-no-funds-negative-evidence",
+        "result": "归档前 exit 0：erp-no-funds-negative-evidence: 2 scenario declaration(s) valid；归档后 exit 0：erp-no-funds-negative-evidence: no acceptance.yaml scenarios (ok)（该脚本只读活跃 change 目录，归档目录内 acceptance.yaml 原样保留）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate erp-no-funds-negative-evidence --strict",
+        "result": "归档前 exit 0：Change 'erp-no-funds-negative-evidence' is valid；归档后 exit 0：Specification 'erp-no-funds-negative-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive erp-no-funds-negative-evidence --yes",
+        "result": "exit 0：Task status: ✓ Complete；Specs to update: erp-no-funds-negative-evidence: create；Applying changes to openspec/specs/erp-no-funds-negative-evidence/spec.md: + 3 added；Totals: + 3, ~ 0, - 0, → 0；Change 'erp-no-funds-negative-evidence' archived as '2026-12-29-erp-no-funds-negative-evidence'（无 warning）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json",
+        "result": "归档条目 2026-12-29-erp-no-funds-negative-evidence：type=change、valid=true、issues=[]",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/erp.yaml",
+        "result": "exit 0：product-blueprints/erp.yaml: OK — 11 story(ies), version 12；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product erp",
+        "result": "us-erp-no-funds-negative 的 changes 含 erp-no-funds-negative-evidence，scenarioCoverage {total: 2, declared: 2, missing: []}；declaredStatus 仍为 draft、verdict 仍为 draft（未手改蓝图 story 状态）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "tests 4 / fail 1：offender 列表为其他 19 个并行包 complete-but-open change（agent-rbac-host-routes-catalog-evidence、career-*、sentiment-analysis-* 等），不含 erp-no-funds-negative-evidence（本 change 已归档，不在 offender 列表）；属其他并行工作包 scope，本包未处理",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-061321/pkt-043-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "整仓 openspec archive-hygiene 门禁仍因其他并行包未归档的 19 个 complete-but-open change 报红；本 change 已归档，不在 offender 列表，需并行包收口后整仓才转绿。",
+      "lib/erp-no-funds-negative.js 与 test/fixtures/erp/no-funds-negative.json 是前序 sprint（sprint-20261229-000715 pkt-076）落地的仓内判据载体；fixture 请求样本如实标注为仓内判据样本、非线上 fd-erp-ledger-mcp 网关拒绝实测回执，本包未重复实现也未改动这些文件。",
+      "工具面断言按当前 fd-erp-ledger-mcp 的 37 个工具固定计数；若上游工具面增删工具，需要同步刷新 lib/wire-tool-risk.js 与 market-annotations.json 并复核本判据。",
+      "故事 us-erp-no-funds-negative 的 status 保持 draft，verdict 仍为 draft（场景 evidence 待 Tide gate/verdict 按归档 acceptance.yaml 结算）；本包未修改蓝图正文与 acceptance，也未手改 status。",
+      "未运行全量单测套件（仓库约定只跑改动直接相关的 ERP 测试）。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 按归档的 erp-no-funds-negative-evidence/acceptance.yaml 与 us-erp-no-funds-negative.acc-erp-nf-1|2 场景证据结算故事 verdict；不手改蓝图 status。",
+      "若后续拿到 fd-erp-ledger-mcp 网关侧真实资金归集/代收代付/分账执行拒绝回执，替换 fixture 的仓内样本来源说明，并由 Tide gate 按真实证据结算故事状态。",
+      "其他并行工作包收口各自 complete-but-open 的 change，使整仓 archive-hygiene 门禁转绿。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-erp-no-funds-negative-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-erp-no-funds-negative-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks-md",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-erp-no-funds-negative-evidence/tasks.md"
+    },
+    {
+      "id": "change-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-erp-no-funds-negative-evidence/tasks.yaml"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-erp-no-funds-negative-evidence/specs/erp-no-funds-negative-evidence/spec.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/erp-no-funds-negative-evidence/spec.md"
+    },
+    {
+      "id": "erp-no-funds-negative-lib",
+      "path": "../../../../../lib/erp-no-funds-negative.js"
+    },
+    {
+      "id": "erp-no-funds-negative-fixture",
+      "path": "../../../../../test/fixtures/erp/no-funds-negative.json"
+    },
+    {
+      "id": "erp-no-funds-negative-test",
+      "path": "../../../../../test/erp-no-funds-negative.test.mjs"
+    },
+    {
+      "id": "erp-stories-probe",
+      "path": "../../../../../scripts/test-erp-stories.mjs"
+    },
+    {
+      "id": "erp-blueprint",
+      "path": "../../../../../product-blueprints/erp.yaml"
+    },
+    {
+      "id": "erp-domain-description",
+      "path": "../../../../../web/public/domains.json"
+    },
+    {
+      "id": "erp-ledger-catalog",
+      "path": "../../../../../market-catalog.json"
+    },
+    {
+      "id": "erp-ledger-annotations",
+      "path": "../../../../../market-annotations.json"
+    },
+    {
+      "id": "erp-ledger-tool-risk",
+      "path": "../../../../../lib/wire-tool-risk.js"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-043 收口：新增 erp-no-funds-negative-evidence（acceptance.yaml 2 条场景声明 + spec 3 Requirement/3 Scenario + proposal + tasks）并 openspec archive 归档、同步主 spec；product-blueprints/erp.yaml 为 us-erp-no-funds-negative 登记 links.changes（version 11→12 + history v12，status 保持 draft）；复跑 acc-erp-nf-1 / acc-erp-nf-2 场景判据与 9 条单测全绿，补全变更摘要对象实例并置 status=review"
+    }
+  ]
+}
