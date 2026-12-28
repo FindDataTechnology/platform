@@ -1,0 +1,116 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-016-change-summary",
+  "title": "变更摘要",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "ops-incident-20261228-0004-node-cheap-6-6443 收尾归档完成：任务 1.1 已勾选、operator-evidence（notes/op-20261228-0004.md 含「恢复」确认）核验通过，补齐 .openspec.yaml（skip_specs: true）过 openspec validate --strict，并用 openspec archive 归档为 openspec/changes/archive/2026-12-28-ops-incident-20261228-0004-node-cheap-6-6443。",
+    "changes": [
+      {
+        "area": "openspec/changes/archive/2026-12-28-ops-incident-20261228-0004-node-cheap-6-6443/",
+        "description": "用 openspec archive 把事故卡从活跃区移入归档区（日期前缀 2026-12-28-），原目录 openspec/changes/ops-incident-20261228-0004-node-cheap-6-6443 已移除。归档内容：proposal.md、tasks.md（1.1 已勾）、tasks.yaml（operator-evidence：notes/op-20261228-0004.md 含「恢复」）、notes/probe-20261228-0004.md 与 notes/op-20261228-0004.md（根因、时间线、只读核验、恢复确认、report_status）。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-28-ops-incident-20261228-0004-node-cheap-6-6443/tasks.yaml",
+        "description": "把 operator-evidence 的 file-contains target 从相对 change 目录的 notes/op-20261228-0004.md 修正为仓库根相对路径 openspec/changes/archive/2026-12-28-ops-incident-20261228-0004-node-cheap-6-6443/notes/op-20261228-0004.md：原 target 在验收探针以工作树为根读取时判 unknown，修正后 evaluateAcceptance 判 pass，口径与 2026-12-28 之后 probe 生成器写仓库根相对路径一致。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-28-ops-incident-20261228-0004-node-cheap-6-6443/.openspec.yaml",
+        "description": "新增 .openspec.yaml（schema: spec-driven、created: 2026-12-28、skip_specs: true）：该自动事故卡是运维处置记录型 change，没有 spec delta；声明 skip_specs 后 openspec validate --strict 通过并可正常归档，口径与 archive/2026-12-25-ops-* 等纯运维 change 一致。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-093959/pkt-016-change-summary/instance.json",
+        "description": "补全工作包必选变更摘要对象实例（doc-change-summary@1.0.0）：写入 summary/changes/verification/risks/followUps 与真实 refs，version 升到 0.2.0，status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate ops-incident-20261228-0004-node-cheap-6-6443 --strict（归档前，活跃目录）",
+        "result": "Change 'ops-incident-20261228-0004-node-cheap-6-6443' is valid（skip_specs is set in .openspec.yaml: zero deltas accepted），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive ops-incident-20261228-0004-node-cheap-6-6443 --yes（归档前备份 openspec/specs 到 /tmp）",
+        "result": "Task status: ✓ Complete；Change 'ops-incident-20261228-0004-node-cheap-6-6443' archived as '2026-12-28-ops-incident-20261228-0004-node-cheap-6-6443'.；exit 0；diff -rq 备份与 openspec/specs 无差异（specs unchanged）",
+        "status": "passed"
+      },
+      {
+        "command": "node 校验归档后的 notes/op-20261228-0004.md 是否含验收关键字「恢复」（对应 tasks.yaml operator-evidence）",
+        "result": "op note exists: true | contains 恢复: true | occurrences: 8",
+        "status": "passed"
+      },
+      {
+        "command": "node evaluateAcceptance（packages/facet-acceptance，workspace=工作树根，断言取归档 tasks.yaml 的 operator-evidence file-contains）",
+        "result": "修正 target 前 outcome=unknown（target: notes/op-20261228-0004.md，相对工作树根不存在）；修正为归档路径后 outcome=pass（machine[0].outcome=pass，failed/unknown 为空）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白错误；git status 显示活跃目录 5 个文件删除 + 归档目录未跟踪 + 对象实例 draft 已补全",
+        "status": "passed"
+      },
+      {
+        "command": "node 扫描 openspec/changes 全勾未归档 change 列表",
+        "result": "ours archived (absent from offenders): true；archive dir exists: true；工作树其余 15 个并行在途 change 仍为 offenders（非本包 scope）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本包只做收尾归档，未重跑集群活体核验（kubectl/tailscale/nc）；事故恢复结论沿用 notes/op-20261228-0004.md 在 2026-12-28 05:30 CST 的既有只读证据。",
+      "scripts/tide-ops-probe.mjs 的 writeCard 未写 .openspec.yaml（skip_specs），后续新生成的 ops-incident 卡片归档时仍会因缺 spec delta 过不了 openspec validate --strict，需要同样补 .openspec.yaml。",
+      "整个工作树的 scripts/test-openspec-archive-hygiene.mjs 仍因其余 15 个并行在途全勾未归档 change 而红；本 change 已不在 offender 列表。",
+      "工作树未安装 node_modules，依赖 js-yaml 等包的脚本未在本包复跑；本包改动仅限 .openspec.yaml、归档移动与对象文档。"
+    ],
+    "followUps": [
+      "在 scripts/tide-ops-probe.mjs 的 writeCard 中同时写入 .openspec.yaml（schema: spec-driven、created、skip_specs: true），让自动事故卡生成即满足 openspec validate --strict。",
+      "其余并行在途的 ops-incident 事故卡由各自工作包按同样方式完成收尾归档。",
+      "基线已包含 2026-12-28 05:36 的 probe 目标修正（criticalNodes host 改为 cheap6.mesh.finddata.cn、移除已下线的 api/serving 域名），后续继续观察 ~/.facet/ops-probe-state.json 是否回到 ok。"
+    ]
+  },
+  "refs": [
+    {
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261228-0004-node-cheap-6-6443/notes/op-20261228-0004.md",
+      "note": "事故处置记录（根因、时间线、恢复确认与 report_status）"
+    },
+    {
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261228-0004-node-cheap-6-6443/notes/probe-20261228-0004.md",
+      "note": "探针原始输出（故障 key 4d66e70378a7）"
+    },
+    {
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261228-0004-node-cheap-6-6443/tasks.md",
+      "note": "任务清单（1.1 已勾）"
+    },
+    {
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261228-0004-node-cheap-6-6443/tasks.yaml",
+      "note": "operator-evidence 验收声明"
+    },
+    {
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261228-0004-node-cheap-6-6443/.openspec.yaml",
+      "note": "新增 skip_specs: true 声明"
+    },
+    {
+      "path": "../../../../../lib/ops-probe-targets.json",
+      "note": "基线已修正的探针目标配置（cheap6.mesh.finddata.cn，已移除 api/serving）"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "pkt-016 收尾归档：补 .openspec.yaml（skip_specs: true）、openspec archive 归档 change、补全变更摘要与验证证据，状态置为 review"
+    }
+  ]
+}
