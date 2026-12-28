@@ -1,0 +1,168 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-004-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "收口 change investment-research-alert-subscribe（us-inv-alert-subscribe 按系列告警订阅的实现与回执已在前序 pkt-090 落地）：逐项核对 tasks 3.1-3.3 诚实边界后勾选（fd-daas-mcp 2026-12-29 tools/list 仅只读告警工具、无 alerts_subscribe 且回执记 alerts_subscribe_tool_exposed=false；账本用 ledgerStore 记录接缝、投递走真实通知渠道运行时 + 真实 SQLite 站内信；故事 status 保持 draft 且正文/验收未改），执行 openspec archive investment-research-alert-subscribe --yes 归档为 openspec/changes/archive/2026-12-29-investment-research-alert-subscribe/ 并首次由 delta 生成主 spec openspec/specs/investment-research-alert-subscribe/spec.md；归档前后复跑 acc-inv-alert-1 / acc-inv-alert-2 场景判据、7 条单测与 --all 18 条投研场景全 pass，openspec validate 与蓝图 strict 校验通过。",
+    "changes": [
+      {
+        "area": "openspec/changes/investment-research-alert-subscribe/ → openspec/changes/archive/2026-12-29-investment-research-alert-subscribe/（含 tasks.md 3.1-3.3 勾选）",
+        "description": "执行 openspec archive investment-research-alert-subscribe --yes 完成 change 收口归档（Task status: ✓ Complete）：完整保留 proposal.md / tasks.yaml / acceptance.yaml / specs/ 与 receipts/alert-subscribe-2026-12-29.json；tasks.md 第 3 节诚实边界的 3.1 / 3.2 / 3.3 在逐项核对当前仓库事实后勾选并补记核对口径（上游无 alerts_subscribe 写工具、ledgerStore 记录接缝 + 真实通知运行时/真实 SQLite、故事 status 保持 draft 且正文与验收未改）。"
+      },
+      {
+        "area": "openspec/specs/investment-research-alert-subscribe/spec.md",
+        "description": "归档时由 change 的 delta spec 首次同步生成主 spec（1 条 Requirement + 3 个 Scenario）：锁定 us-inv-alert-subscribe 两条验收场景的判据（建订阅返回 subscription_id → 异常触发账本先行推送带系列标识 → 按订阅读回 alerting/normal 状态）及声明与蓝图双侧登记；openspec validate investment-research-alert-subscribe --type spec --strict 通过，--archived 检查中本 change 行为 ✓。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-004-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（summary / changes / verification / risks / followUps、refs、changelog），status 置为 review。"
+      },
+      {
+        "area": "lib/investment-alert-subscribe.js；server/routes/investment-alert-subscribe.js；scripts/capture-investment-research-alert-subscribe.mjs；receipts/alert-subscribe-2026-12-29.json；product-blueprints/investment-research.yaml（仅核对，未改）",
+        "description": "核对 3.1-3.3 与基线事实一致：回执 source.alerts_list_series.alerts_subscribe_tool_exposed=false 且 alerts_tools_exposed 仅含 5 个只读告警工具、回执不含 Bearer 凭据；lib 默认经 recordNotifyInLedger({ store: opts.ledgerStore, getStore: opts.ledgerGetStore, ... }) 走账本记录接缝，capture 脚本注入记录型 ledgerStore 并用 configureChannelRuntime + node:sqlite DatabaseSync + createNotificationStore 落真实站内信；蓝图 us-inv-alert-subscribe 的 status 仍为 draft，故事正文与两条验收场景相对登记前逐字一致（仅新增 links.changes），未手改 verified；本包未改这些实现、回执与蓝图。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test lib/investment-alert-subscribe.test.mjs server/routes/investment-alert-subscribe.test.js",
+        "result": "tests 7 / pass 7 / fail 0（subscribe 校验、阈值/新鲜度触发、账本先行→投递顺序、重复抑制、状态读回、真实 SQLite 站内信落库「real notification path: alert persists to SQLite inbox with series identifier」、REST 建订阅→触发→状态读回与 400 具名错误），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --story us-inv-alert-subscribe --scenario acc-inv-alert-1",
+        "result": "pass us-inv-alert-subscribe.acc-inv-alert-1（归档前后各跑一次均 exit 0）：回执 2026-12-29，订阅 sub_a4386d4983b3439f 返回标识，异常触发 trg_56b04807e01d455b 账本先行推送并落站内信（带 series_key/indicator/source + subscription_id）；真实现路由复跑建订阅 sub_1 同链路 ledger→deliver；5 类负例均判红",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --story us-inv-alert-subscribe --scenario acc-inv-alert-2",
+        "result": "pass us-inv-alert-subscribe.acc-inv-alert-2（归档前后各跑一次均 exit 0）：触发前订阅系列 astock:000001_close 状态 normal，触发 trg_56b04807e01d455b 后 GET status 读回 alerting、subscription_ids 含 sub_a4386d4983b3439f、trigger_count>=1、last_triggered_at/last_trigger_id 齐；真实现双系列复跑读回 alerting/normal 并随新鲜数据回到 normal（历史计数保留）；5 类负例均判红",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --all",
+        "result": "归档前后各跑一次均 18 行 pass、0 行 fail（含 us-inv-alert-subscribe 两条），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive investment-research-alert-subscribe --yes",
+        "result": "Task status: ✓ Complete；Specs updated: investment-research-alert-subscribe: create（+1 added）；Change 'investment-research-alert-subscribe' archived as '2026-12-29-investment-research-alert-subscribe'，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate investment-research-alert-subscribe --strict（归档前）；openspec validate investment-research-alert-subscribe --type spec --strict（归档后）",
+        "result": "Change 'investment-research-alert-subscribe' is valid；Specification 'investment-research-alert-subscribe' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict 2>&1 | grep \"2026-12-29-investment-research-alert-subscribe\"",
+        "result": "✓ change/2026-12-29-investment-research-alert-subscribe（本条通过；整仓 --archived 报 1203 passed / 505 failed 均为他处既有归档项，与本次归档无关）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs investment-research-alert-subscribe",
+        "result": "归档前：investment-research-alert-subscribe: 2 scenario declaration(s) valid（exit 0）；归档后：investment-research-alert-subscribe: no acceptance.yaml scenarios (ok)（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/investment-research.yaml",
+        "result": "product-blueprints/investment-research.yaml: OK — 10 story(ies), version 12；✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e '…读取归档回执/lib/capture/蓝图核对 3.1-3.3 事实…'",
+        "result": "{\"alerts_subscribe_tool_exposed_false_and_no_key\":true,\"ledger_store_seam\":true,\"real_sqlite_and_channel_runtime\":true,\"story_status_draft\":true}；另核对故事正文与两条验收场景相对 pkt-090 登记前逐字一致（仅新增 links.changes），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-openspec-archive-hygiene.mjs",
+        "result": "整仓仍红（3 pass / 1 fail）：offender 列表已不含 investment-research-alert-subscribe，剩余 32 个「已全勾但仍在活跃区」的 change 均属其他工作包",
+        "status": "failed"
+      },
+      {
+        "command": "node scripts/design-lint.mjs --changed",
+        "result": "design-lint: no new violations.，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0（无空白/冲突标记问题）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "上游 fd-daas-mcp 的 2026-12-29 tools/list 实测只有只读告警工具（alerts_list_series / alerts_get_series_latest / alerts_list_alert_rules / alerts_list_channels / alerts_list_events），没有暴露 alerts_subscribe；订阅/触发/状态读取载体落在本仓平台侧（lib/investment-alert-subscribe.js + REST 路由），回执如实记 alerts_subscribe_tool_exposed=false，不是 fd-daas-mcp 服务端写回执，也不伪造上游订阅写回执。",
+      "账本存储使用记录接缝（capture 脚本注入的 ledgerStore 记录 envelope）替代共享 PG 实例；站内信落库为采集时创建的真实 SQLite（node:sqlite DatabaseSync）临时库，不连接生产通知库。",
+      "故事 us-inv-alert-subscribe 的 status 保持 draft（按约束不手改 verified）；是否升 verified 由 Tide gate/verdict 按本 change 的 acceptance.yaml 场景证据结算。",
+      "capture 脚本的 RECEIPT_PATH 仍指向活跃 change 目录路径；归档后如需重新采集带日期回执，需先按归档路径调整脚本或恢复活跃 change 目录，否则会重新创建活跃目录。",
+      "工作树中 .facet-acp-sessions.json 为会话启动时环境自带的既有修改，不属于本工作包改动。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 按 acc-inv-alert-1 / acc-inv-alert-2 场景证据裁定是否将蓝图故事 us-inv-alert-subscribe 升为 verified（本包未手改故事状态）。",
+      "若上游 fd-daas-mcp 后续暴露 alerts_subscribe 或告警状态查询工具，可把 capture 脚本的订阅/评估/状态段切到上游 MCP 调用并保留同一回执 schema。",
+      "如后续需要重采带日期回执，先让 capture 脚本的 RECEIPT_PATH 兼容 openspec/changes/archive/*-investment-research-alert-subscribe/receipts/ 路径后再复跑。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-investment-research-alert-subscribe/proposal.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-investment-research-alert-subscribe/tasks.md"
+    },
+    {
+      "id": "change-acceptance-decl",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-investment-research-alert-subscribe/acceptance.yaml"
+    },
+    {
+      "id": "alert-subscribe-receipt",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-investment-research-alert-subscribe/receipts/alert-subscribe-2026-12-29.json"
+    },
+    {
+      "id": "alert-subscribe-spec",
+      "path": "../../../../../openspec/specs/investment-research-alert-subscribe/spec.md"
+    },
+    {
+      "id": "alert-subscribe-lib",
+      "path": "../../../../../lib/investment-alert-subscribe.js"
+    },
+    {
+      "id": "alert-subscribe-route",
+      "path": "../../../../../server/routes/investment-alert-subscribe.js"
+    },
+    {
+      "id": "alert-subscribe-capture",
+      "path": "../../../../../scripts/capture-investment-research-alert-subscribe.mjs"
+    },
+    {
+      "id": "investment-stories-probe",
+      "path": "../../../../../scripts/test-investment-research-stories.mjs"
+    },
+    {
+      "id": "investment-research-blueprint",
+      "path": "../../../../../product-blueprints/investment-research.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-004 收口 investment-research-alert-subscribe：逐项核对并勾选 tasks 3.1-3.3 诚实边界（回执 alerts_subscribe_tool_exposed=false 且无 key 泄露；ledgerStore 记录接缝 + 真实通知运行时/真实 SQLite 站内信；故事 status 保持 draft 且正文与验收未改），执行 openspec archive 归档为 2026-12-29-investment-research-alert-subscribe 并生成主 spec openspec/specs/investment-research-alert-subscribe/spec.md；归档前后复跑两条场景判据、7 条单测、--all 18 条场景与 openspec/蓝图 strict 校验全过；填入真实输出与 refs，status 置 review"
+    }
+  ]
+}
