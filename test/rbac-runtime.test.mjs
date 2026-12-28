@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { matchBusinessRoute, businessRouteCatalog } from "../lib/rbac-wire.js";
 import { aggregateSurface, surfaceAlarm, SURFACE_ALARM_CODE } from "../lib/rbac-surface-alarm.js";
-import { rbacMiddleware } from "../facet/rbac-routes.js";
+import { rbacMiddleware, registerRbacRoutes, createRbacStore } from "../facet/rbac-routes.js";
 
 function fakeRes() {
   return {
@@ -207,4 +207,253 @@ test("middleware: 策略读面失败时按 fallback 档并在 reason 里写明�
   assert.equal(res.code, 403);
   assert.match(store.decisions[0].reason, /策略读面降级/);
   assert.equal(store.decisions[0].verdict, "default-deny");
+});
+
+// ── /api/rbac/decisions 过滤参数（us-rbac-live-revocation-audit A2）────────────
+function captureRbacRoutes(store) {
+  const routes = new Map();
+  const app = {
+    get: (p, h) => routes.set(`GET ${p}`, h),
+    post: (p, h) => routes.set(`POST ${p}`, h),
+    delete: (p, h) => routes.set(`DELETE ${p}`, h),
+  };
+  registerRbacRoutes(app, { resolveUser: (req) => req.user ?? null, store });
+  return routes;
+}
+
+function routeReq({ method = "GET", path = "/", query = {}, params = {}, body, headers = {}, user = null } = {}) {
+  const req = fakeReq({ method, path, headers, user });
+  req.query = query;
+  req.params = params;
+  req.body = body;
+  return req;
+}
+
+const ownerUser = { email: "owner@local" };
+
+test("decisions: 主体过滤支持 agent:/user: 前缀消歧，裸 id 不限 kind，时间窗透传", async () => {
+  let seen = null;
+  const store = {
+    listDecisions: async (args) => {
+      seen = args;
+      return [];
+    },
+  };
+  const handler = captureRbacRoutes(store).get("GET /api/rbac/decisions");
+
+  const res1 = fakeRes();
+  await handler(routeReq({ path: "/api/rbac/decisions", query: { principal: "agent:legal-1" }, user: ownerUser }), res1);
+  assert.deepEqual(seen, { principalId: "legal-1", principalKind: "agent", since: null, until: null, limit: undefined });
+  assert.deepEqual(res1.body, { ok: true, decisions: [], count: 0 });
+
+  // 裸 email 只按 principal_id 匹配（用户过滤框传的就是 email），不能收窄成 agent
+  const res2 = fakeRes();
+  await handler(routeReq({ path: "/api/rbac/decisions", query: { principal: "owner@local" }, user: ownerUser }), res2);
+  assert.equal(seen.principalId, "owner@local");
+  assert.equal(seen.principalKind, null);
+
+  const res3 = fakeRes();
+  await handler(
+    routeReq({
+      path: "/api/rbac/decisions",
+      query: { principal: "user:owner@local", since: "2026-12-27T00:00:00Z", until: "2026-12-28T00:00:00Z", limit: "50" },
+      user: ownerUser,
+    }),
+    res3,
+  );
+  assert.equal(seen.principalKind, "user");
+  assert.equal(seen.principalId, "owner@local");
+  assert.equal(seen.since, "2026-12-27T00:00:00.000Z");
+  assert.equal(seen.until, "2026-12-28T00:00:00.000Z");
+  assert.equal(seen.limit, "50");
+
+  // 冒号前不是合法 kind 时不能把整串拆坏（按裸 id 原样匹配）
+  const res4 = fakeRes();
+  await handler(routeReq({ path: "/api/rbac/decisions", query: { principal: "weird:thing" }, user: ownerUser }), res4);
+  assert.equal(seen.principalKind, null);
+  assert.equal(seen.principalId, "weird:thing");
+});
+
+test("decisions: 非法时间串 400 且不落查询；空查询返回空数组", async () => {
+  let calls = 0;
+  const store = {
+    listDecisions: async () => {
+      calls++;
+      return [];
+    },
+  };
+  const handler = captureRbacRoutes(store).get("GET /api/rbac/decisions");
+
+  const bad = fakeRes();
+  await handler(routeReq({ path: "/api/rbac/decisions", query: { since: "not-a-time" }, user: ownerUser }), bad);
+  assert.equal(bad.code, 400);
+  assert.equal(bad.body.ok, false);
+  assert.equal(calls, 0);
+
+  const ok = fakeRes();
+  await handler(routeReq({ path: "/api/rbac/decisions", query: {}, user: ownerUser }), ok);
+  assert.equal(calls, 1);
+  assert.deepEqual(ok.body, { ok: true, decisions: [], count: 0 });
+});
+
+test("store.listDecisions: 参数化拼过滤条件、按 at DESC,id DESC 稳定排序并回传 requestId", async () => {
+  const calls = [];
+  const at = new Date("2026-12-28T10:00:00Z");
+  const store = createRbacStore({
+    query: async (sql, params = []) => {
+      calls.push({ sql, params });
+      if (sql.startsWith("SELECT * FROM rbac_decisions")) {
+        return {
+          rows: [
+            {
+              at,
+              principal_kind: "agent",
+              principal_id: "legal-1",
+              team_id: null,
+              action: "create",
+              resource: "api:packs/publish",
+              verdict: "default-deny",
+              decision: false,
+              enforced: true,
+              policy_id: null,
+              mode: "enforce",
+              reason: "没有命中任何策略，走默认档",
+              channel: "facet-api",
+              request_id: "req-1",
+            },
+          ],
+        };
+      }
+      return { rows: [] };
+    },
+  });
+
+  const rows = await store.listDecisions({
+    principalId: "legal-1",
+    principalKind: "agent",
+    since: "2026-12-27T00:00:00.000Z",
+    until: "2026-12-28T00:00:00.000Z",
+    limit: "999",
+  });
+  const filtered = calls.find((c) => c.sql.startsWith("SELECT * FROM rbac_decisions"));
+  assert.match(
+    filtered.sql,
+    /WHERE principal_id = \$1 AND principal_kind = \$2 AND at >= \$3 AND at <= \$4 ORDER BY at DESC, id DESC LIMIT \$5$/,
+  );
+  assert.deepEqual(filtered.params, [
+    "legal-1",
+    "agent",
+    "2026-12-27T00:00:00.000Z",
+    "2026-12-28T00:00:00.000Z",
+    500,
+  ]);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].requestId, "req-1");
+  assert.equal(rows[0].verdict, "default-deny");
+  assert.equal(rows[0].at, "2026-12-28T10:00:00.000Z");
+
+  calls.length = 0;
+  await store.listDecisions();
+  const all = calls.find((c) => c.sql.startsWith("SELECT * FROM rbac_decisions"));
+  assert.equal(all.sql, "SELECT * FROM rbac_decisions ORDER BY at DESC, id DESC LIMIT $1");
+  assert.deepEqual(all.params, [100]);
+});
+
+test("A1: 授权放行 → 撤销 → 同一标识下一请求即被拒，决策记录出现相反两条", async () => {
+  const policies = new Map();
+  const decisions = [];
+  const store = {
+    fallbackDefaultEffect: "deny",
+    livePolicies: async () => [...policies.values()].filter((p) => !p.revokedAt),
+    getDefaultEffect: async () => "deny",
+    upsertPolicy: async (policy) => {
+      const saved = { ...policy, revokedAt: null };
+      policies.set(policy.id, saved);
+      return saved;
+    },
+    revokePolicy: async (id) => {
+      const p = policies.get(id);
+      if (!p || p.revokedAt) return null;
+      p.revokedAt = new Date().toISOString();
+      return { ...p };
+    },
+    recordDecision: async (r) => {
+      decisions.push(r);
+    },
+    listDecisions: async ({ principalId = null, principalKind = null, limit = 100 } = {}) => {
+      const capped = Math.min(Math.max(Number(limit) || 100, 1), 500);
+      return decisions
+        .filter((d) => (!principalId || d.principalId === principalId) && (!principalKind || d.principalKind === principalKind))
+        .slice()
+        .reverse()
+        .slice(0, capped);
+    },
+  };
+  const routes = captureRbacRoutes(store);
+  const resolveUser = (req) => req.user;
+
+  const created = fakeRes();
+  await routes.get("POST /api/rbac/policies")(
+    routeReq({
+      method: "POST",
+      path: "/api/rbac/policies",
+      body: {
+        id: "pol-a1",
+        principal: { kind: "agent", id: "audit-bot" },
+        resource: "api:packs/publish",
+        actions: ["create"],
+        effect: "allow",
+        mode: "enforce",
+      },
+      user: ownerUser,
+    }),
+    created,
+  );
+  assert.equal(created.code, 201);
+
+  const mw = rbacMiddleware({ resolveUser, store, channel: "facet-api" });
+  const agentHeaders = { "x-facet-agent-id": "audit-bot" };
+  let reachedBefore = false;
+  const before = fakeRes();
+  await mw(routeReq({ method: "POST", path: "/api/packs", headers: agentHeaders }), before, () => {
+    reachedBefore = true;
+  });
+  assert.equal(reachedBefore, true);
+  assert.equal(before.headers["x-rbac-verdict"], "allow");
+
+  const revoked = fakeRes();
+  await routes.get("DELETE /api/rbac/policies/:id")(
+    routeReq({ method: "DELETE", path: "/api/rbac/policies/pol-a1", params: { id: "pol-a1" }, user: ownerUser }),
+    revoked,
+  );
+  assert.equal(revoked.code, 200);
+  assert.ok(revoked.body.policy.revokedAt);
+
+  let reachedAfter = false;
+  const after = fakeRes();
+  await mw(routeReq({ method: "POST", path: "/api/packs", headers: agentHeaders }), after, () => {
+    reachedAfter = true;
+  });
+  assert.equal(reachedAfter, false);
+  assert.equal(after.code, 403);
+  assert.equal(after.body.code, "RBAC_DENIED");
+  assert.equal(after.body.verdict, "default-deny");
+  assert.equal(after.body.policyId, null);
+
+  const listed = fakeRes();
+  await routes.get("GET /api/rbac/decisions")(
+    routeReq({ path: "/api/rbac/decisions", query: { principal: "agent:audit-bot" }, user: ownerUser }),
+    listed,
+  );
+  assert.equal(listed.code, 200);
+  assert.equal(listed.body.count, 2);
+  const [latest, prev] = listed.body.decisions;
+  assert.equal(latest.decision, false);
+  assert.equal(latest.verdict, "default-deny");
+  assert.equal(prev.decision, true);
+  assert.equal(prev.verdict, "allow");
+  assert.equal(prev.policyId, "pol-a1");
+  assert.equal(prev.resource, "api:packs/publish");
+  assert.equal(prev.action, "create");
+  assert.ok(prev.at && typeof prev.reason === "string" && prev.reason.length > 0);
 });
