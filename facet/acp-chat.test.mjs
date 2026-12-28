@@ -30,6 +30,7 @@ const FAKE_AGENT_SOURCE = String.raw`
 import { createInterface } from "node:readline";
 import { appendFileSync } from "node:fs";
 const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\n");
+let mcpServersSeen = [];
 let pending = null;
 let permissionPending = null;
 const cfgEnabled = process.env.FAKE_ACP_CONFIG_OPTIONS === "1";
@@ -78,6 +79,7 @@ rl.on("line", (line) => {
     return send({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1, agentInfo: { name: "fake-acp", version: "1.0.0" }, agentCapabilities: {} } });
   }
   if (msg.method === "session/new") {
+    mcpServersSeen = Array.isArray(msg.params?.mcpServers) ? msg.params.mcpServers : [];
     send({
       jsonrpc: "2.0",
       id: msg.id,
@@ -125,6 +127,10 @@ rl.on("line", (line) => {
     if (text.includes("CANCEL")) {
       pending = { id: msg.id, sessionId };
       return;
+    }
+    if (text.includes("MCPINFO")) {
+      chunk("agent_message_chunk", "mcpinfo:" + JSON.stringify(mcpServersSeen));
+      return send({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn" } });
     }
     if (text.includes("PERMISSION")) {
       pending = { id: msg.id, sessionId };
@@ -258,6 +264,52 @@ test("AcpChatSession streams thinking + tool trail + text and persists public bl
     assert.deepEqual(persisted.turns[0].blocks.map((b) => b.kind), ["thinking", "toolTrail", "text"]);
     assert.equal(persisted.turns[0]._startedAt, undefined);
     assert.equal(persisted.turns[0]._toolStartedAt, undefined);
+  } finally {
+    await session?.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("AcpChatSession mounts operator mcp.json entries into ACP session/new", async () => {
+  const { root, workspace, agent } = makeTempRoot();
+  const storeDir = path.join(root, "acp-chat");
+  const mcpFile = path.join(root, "mcp.json");
+  fs.writeFileSync(
+    mcpFile,
+    JSON.stringify({
+      mcpServers: {
+        probe: {
+          command: process.execPath,
+          args: ["--version"],
+          envRefs: ["TEST_OPERATOR_TOKEN"],
+        },
+      },
+    }),
+  );
+  let session;
+  try {
+    session = new AcpChatSession({
+      record: recordFor({ workspace }),
+      storeDir,
+      log: SILENT,
+      spawnSpecFor: spawnSpecFor(agent, {
+        MCP_CONFIG_PATH: mcpFile,
+        TEST_OPERATOR_TOKEN: "tkn-123",
+      }),
+    });
+    const result = await session.runTurn("MCPINFO", () => {});
+    assert.equal(result.status, "done");
+    const textBlock = result.blocks.find((b) => b.kind === "text");
+    assert.ok(textBlock, "expected mcpinfo text block");
+    assert.match(textBlock.text, /^mcpinfo:/);
+    const rows = JSON.parse(textBlock.text.slice("mcpinfo:".length));
+    assert.equal(rows.length, 1);
+    assert.deepEqual(rows[0], {
+      name: "probe",
+      command: process.execPath,
+      args: ["--version"],
+      env: [{ name: "TEST_OPERATOR_TOKEN", value: "tkn-123" }],
+    });
   } finally {
     await session?.stop();
     fs.rmSync(root, { recursive: true, force: true });

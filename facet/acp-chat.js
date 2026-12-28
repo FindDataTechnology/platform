@@ -40,6 +40,7 @@ import { Router } from "express";
 import multer from "multer";
 import { HARNESSES } from "../lib/harness-catalog.js";
 import { availableLocalHarnesses, catalogRowFor, localAcpSpawnSpec } from "../server/acp-local-harnesses.js";
+import { readOperatorAcpMcpServers } from "./acp-operator-mcp.js";
 import {
   REGISTRY_TO_CATALOG_ID,
   acpRegistryTargetKey,
@@ -2810,11 +2811,20 @@ export class AcpChatSession {
       };
       this.persist();
     }
+    const operatorMcpServers = readOperatorAcpMcpServers({
+      env: spec.env ?? process.env,
+      warn: (msg) => this.log?.warn?.(`[facet-acp-chat] ${msg}`),
+    });
+    const specMcpServers = Array.isArray(spec.acpMcpServers) ? spec.acpMcpServers : [];
+    const mcpByName = new Map();
+    for (const row of [...operatorMcpServers, ...specMcpServers]) {
+      if (row && typeof row.name === "string" && row.name) mcpByName.set(row.name, row);
+    }
     const created = await this.#request(
       "session/new",
       {
         cwd: this.record.cwd,
-        mcpServers: [],
+        mcpServers: [...mcpByName.values()],
         ...(this.record.model ? { _meta: { claudeCode: { options: { model: this.record.model } } } } : {}),
       },
       STARTUP_TIMEOUT_MS,

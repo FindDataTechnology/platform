@@ -1,4 +1,4 @@
-// ── 词元（Ciyuan）基础层观测面（facet-ciyuan-infra-v0.1）────────────────────
+// ── 词元（Ciyuan）基础层观测面（facet-ciyuan-infra-v0.2）────────────────────
 //
 // 词元（sub2api 家族）仍是独立服务：FACET 这里只读纳管，不合并进程、不复制
 // 数据、不新增第二套计费口径。数据源：
@@ -165,6 +165,14 @@ export async function readCiyuanSnapshot({
   return out;
 }
 
+function mcpBindingOf(bindings) {
+  const servers = bindings.map((b) => String(b?.server ?? "")).filter(Boolean);
+  const tools = bindings.flatMap((b) =>
+    Array.isArray(b?.allowTools) ? b.allowTools.map((name) => ({ name: String(name), server: String(b.server ?? "") })) : [],
+  );
+  return { bound: servers.length > 0, servers, tools };
+}
+
 function baseAgent({ bindings }) {
   return {
     headline: "词元是独立服务：Agent 通过词元自己的管理 MCP/只读 API 管理词元；FACET 只读观测健康、账号池与用量，不把写动作伪装成本地能力。",
@@ -172,7 +180,7 @@ function baseAgent({ bindings }) {
     scopes: [
       { label: "访问边界", value: "只读观测面；写操作回词元工作台" },
       { label: "词元服务", value: "独立进程（sub2api 家族），不并入 FACET" },
-      { label: "MCP 管理面", value: bindings.length ? `已声明绑定：${bindings.map((b) => b.server).join(", ")}` : "v0.1 未绑定（只读观测先行）" },
+      { label: "MCP 管理面", value: bindings.length ? `已声明只读绑定：${bindings.map((b) => b.server).join(", ")}` : "v0.2 未绑定（只读观测先行）" },
     ],
     rows: bindings,
     notes: [
@@ -227,7 +235,7 @@ export async function buildCiyuanLayer({
       ],
       gaps: [
         { code: "ciyuan_not_configured", message: "未配置 FACET_CIYUAN_URL；不展示伪造的词元健康或用量数据。" },
-        ...(bindings.length ? [] : [{ code: "ciyuan_mcp_binding_absent", message: "尚无已安装 pack 绑定词元 MCP 工具（v0.1 只读观测先行）。" }]),
+        ...(bindings.length ? [] : [{ code: "ciyuan_mcp_binding_absent", message: "尚无已安装 pack 绑定词元 MCP 工具（v0.2 只读桥接尚未声明）。" }]),
       ],
       details: {
         baseUrl: null,
@@ -237,6 +245,7 @@ export async function buildCiyuanLayer({
         ops: null,
         groups: [],
         accounts: { items: [], total: 0 },
+        mcpBinding: mcpBindingOf(bindings),
         checkedAt: null,
         readonly: true,
       },
@@ -321,7 +330,7 @@ export async function buildCiyuanLayer({
     gaps.push({ code: `ciyuan_${scope}_unavailable`, message: `词元 ${scope} 读面不可用：${msg}` });
   }
   if (!bindings.length) {
-    gaps.push({ code: "ciyuan_mcp_binding_absent", message: "尚无已安装 pack 绑定词元 MCP 工具（v0.1 只读观测先行）。" });
+    gaps.push({ code: "ciyuan_mcp_binding_absent", message: "尚无已安装 pack 绑定词元 MCP 工具（v0.2 只读桥接尚未声明）。" });
   }
 
   return {
@@ -347,6 +356,7 @@ export async function buildCiyuanLayer({
         total: Number(snap.accounts?.total ?? 0),
         items: Array.isArray(snap.accounts?.items) ? snap.accounts.items.slice(0, 20) : [],
       },
+      mcpBinding: mcpBindingOf(bindings),
       checkedAt: snap.checkedAt ?? null,
       readonly: true,
     },

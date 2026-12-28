@@ -907,6 +907,7 @@ interface CiyuanDetails {
       priority?: number | null;
     }>;
   };
+  mcpBinding?: { bound?: boolean; servers?: string[]; tools?: Array<{ name: string; server: string }> } | null;
   checkedAt?: string | null;
   readonly?: boolean;
 }
@@ -917,6 +918,7 @@ function CiyuanSection({ layer, onRefresh }: { layer: InfraLayer; onRefresh?: ()
   const groups = details.groups ?? [];
   const accounts = details.accounts?.items ?? [];
   const stats = details.stats ?? null;
+  const mcpBinding = details.mcpBinding ?? null;
 
   if (!baseUrl) {
     return (
@@ -1026,7 +1028,14 @@ function CiyuanSection({ layer, onRefresh }: { layer: InfraLayer; onRefresh?: ()
             <li>{lt("• 词元是独立服务，FACET 只按契约只读纳管，不把进程与数据并入 FACET。")}</li>
             <li>{lt("• 账号、余额、Key、语音凭证等写动作仍在词元工作台完成。")}</li>
             <li>{lt("• 词元计量与账单真源仍在词元内部；本层不维护第二套计费数据。")}</li>
-            <li>{lt("• v0.1 仅只读观测；词元 MCP 管理工具在下一里程碑绑定。")}</li>
+            <li>
+              {mcpBinding?.bound
+                ? ltFmt("• 只读 MCP 桥接已声明：{{0}}（{{1}} 个只读工具；仅当会话工具面实际出现才可调用，写操作仍回词元工作台）。", [
+                    (mcpBinding.servers ?? []).join(", "),
+                    (mcpBinding.tools ?? []).length,
+                  ])
+                : lt("• 只读 MCP 桥接尚未声明绑定；写操作仍回词元工作台。")}
+            </li>
           </ul>
         </Card>
       </div>

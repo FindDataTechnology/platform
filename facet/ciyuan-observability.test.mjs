@@ -67,6 +67,43 @@ test("ciyuan layer surfaces read-only summary without copying billing truth", as
   assert.ok(layer.gaps.some((g) => g.code === "ciyuan_mcp_binding_absent"));
 });
 
+test("ciyuan layer clears the MCP gap when the ciyuan pack declares its read-only bridge", async () => {
+  const layer = await buildCiyuanLayer({
+    baseUrl: "http://127.0.0.1:32080",
+    packs: [
+      {
+        packId: "ciyuan",
+        name: "萬星词元",
+        mcpBindings: [
+          {
+            server: "ciyuan-admin",
+            allowTools: [
+              "ciyuan_get_dashboard",
+              "ciyuan_get_ops_overview",
+              "ciyuan_list_groups",
+              "ciyuan_list_accounts",
+            ],
+          },
+        ],
+      },
+    ],
+    snapshotFn: async () => snapshot(),
+    now: NOW,
+  });
+  assert.ok(!layer.gaps.some((g) => g.code === "ciyuan_mcp_binding_absent"));
+  assert.deepEqual(layer.details.mcpBinding, {
+    bound: true,
+    servers: ["ciyuan-admin"],
+    tools: [
+      { name: "ciyuan_get_dashboard", server: "ciyuan-admin" },
+      { name: "ciyuan_get_ops_overview", server: "ciyuan-admin" },
+      { name: "ciyuan_list_groups", server: "ciyuan-admin" },
+      { name: "ciyuan_list_accounts", server: "ciyuan-admin" },
+    ],
+  });
+  assert.match(layer.agent.scopes.find((s) => s.label === "MCP 管理面")?.value ?? "", /已声明只读绑定：ciyuan-admin/);
+});
+
 test("ciyuan layer degrades when health is up but admin read face is unavailable", async () => {
   const degraded = await buildCiyuanLayer({
     baseUrl: "http://ciyuan.local",
