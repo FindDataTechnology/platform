@@ -1390,6 +1390,15 @@ export async function wages() {
         ),
       );
       if (report.ok !== true || report.degraded !== false) fail("合法主体标识核验应产出 ok 且未降级报告");
+      const limitations = Array.isArray(report.limitations) ? report.limitations : [];
+      for (const must of ["标题匹配", "存量快照", "隐名"]) {
+        if (!limitations.some((item) => typeof item === "string" && item.includes(must))) {
+          fail(`报告 limitations 缺少检索局限说明「${must}」：${JSON.stringify(limitations)}`);
+        }
+      }
+      if (typeof report.zeroHitDiscipline !== "string" || !report.zeroHitDiscipline.includes("零命中")) {
+        fail(`报告缺 zeroHitDiscipline 零命中纪律说明：${JSON.stringify(report.zeroHitDiscipline)}`);
+      }
       for (const key of ["business", "judgments", "wages"]) {
         const s = report.sources?.[key];
         if (!s || s.status !== "ok") fail(`源 ${key} 应返回 ok：${JSON.stringify(s)}`);
@@ -1437,6 +1446,16 @@ export async function wages() { return { province: "北京市", year: 2024, urba
       for (const key of ["urban_unit", "urban_on_post"]) {
         if (empty.sources.wages.calibers[key].value !== null) fail(`零命中薪资口径 ${key} 必须以 null 标注未查到`);
         if (empty.sources.wages.calibers[key].status !== "not_found") fail(`零命中薪资口径 ${key} 应标 not_found`);
+      }
+
+      // 主体锚：品牌名拒绝（只接受统一社会信用代码或企业法律全称）
+      const brandRejected = spawnSync(
+        process.execPath,
+        [ATTEST_CLI, "attest", "--subject", "腾讯", "--province", "北京市", "--json"],
+        { cwd: ROOT, encoding: "utf8", timeout: 30_000 },
+      );
+      if (brandRejected.status !== 2 || !/ANCHOR_BRAND_REJECTED/.test(brandRejected.stderr ?? "")) {
+        fail(`品牌名主体锚应被拒绝并提示改用信用代码或法律全称：status=${brandRejected.status} stderr=${brandRejected.stderr}`);
       }
       return "三源各自返回且带来源+查询时间；劳动争议按案由+年份；薪资两口径分列；零命中明确标注不估算";
     } finally {
@@ -1497,6 +1516,25 @@ export async function wages() {
       }
       if (bare.sources.wages.calibers.urban_unit.value !== null || bare.sources.wages.calibers.urban_on_post.value !== null) {
         fail("无适配器时薪资口径不得估算填充");
+      }
+
+      // 缺 --province：工资源 unavailable/province_missing + 补参降级路径，两口径保持 null
+      const noProvince = JSON.parse(
+        execFileSync(
+          process.execPath,
+          [ATTEST_CLI, "attest", "--subject", "91440300708461136T", "--year", "2024", "--adapters", adapters, "--now", now, "--json"],
+          { cwd: ROOT, encoding: "utf8", timeout: 30_000, stdio: ["ignore", "pipe", "pipe"] },
+        ),
+      );
+      const npw = noProvince.sources.wages;
+      if (npw.status !== "unavailable" || npw.reason !== "province_missing") {
+        fail(`缺省份时工资源应标 unavailable/province_missing：${JSON.stringify(npw)}`);
+      }
+      if (!Array.isArray(npw.fallback) || !npw.fallback.some((item) => typeof item === "string" && item.includes("--province"))) {
+        fail(`缺省份降级路径应提示补 --province：${JSON.stringify(npw.fallback)}`);
+      }
+      if (npw.calibers.urban_unit.value !== null || npw.calibers.urban_on_post.value !== null) {
+        fail("缺省份时薪资口径不得估算填充");
       }
       return "某源不可用标 unavailable 并给降级路径；未用估算填充；未配置适配器同样降级不造数";
     } finally {
