@@ -986,27 +986,89 @@ async function runRun({ flags, deps = {} }) {
     let integrationWt = null;
     let integrationChain = Promise.resolve();
     let cleanupChain = Promise.resolve();
+    const worktreeCleanupTimeoutMs = Math.max(100, Number(env.FACET_SPRINT_WORKTREE_CLEANUP_TIMEOUT_MS ?? 120000) || 120000);
+    const cleanupStats = { pending: 0, scheduled: 0, started: 0, completed: 0, failed: 0, timedOut: 0, lastStartedAt: null, lastFinishedAt: null };
+    const syncCleanupState = () => {
+      sprint.cleanup = { ...cleanupStats, updatedAt: Date.now() };
+    };
+    const removeWorktree = deps.removeWorktree ?? ((wt, { repo, signal }) => new Promise((resolve) => {
+      const child = spawn("git", ["-C", repo, "worktree", "remove", "--force", wt], { stdio: "ignore" });
+      let settled = false;
+      const finish = (result) => {
+        if (settled) return;
+        settled = true;
+        resolve(result);
+      };
+      const abort = () => {
+        try { child.kill("SIGKILL"); } catch { /* ignore */ }
+        finish({ ok: false, timedOut: true });
+      };
+      if (signal?.aborted) { abort(); return; }
+      signal?.addEventListener("abort", abort, { once: true });
+      child.on("error", () => finish({ ok: false, timedOut: false }));
+      child.on("close", (code) => finish({ ok: code === 0, timedOut: false }));
+    }));
+    const cleanupWorktree = (wt) => new Promise((resolve) => {
+      const controller = new AbortController();
+      let settled = false;
+      const finish = (result) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(result);
+      };
+      const timer = setTimeout(() => {
+        controller.abort();
+        finish({ ok: false, timedOut: true });
+      }, worktreeCleanupTimeoutMs);
+      Promise.resolve()
+        .then(() => removeWorktree(wt, { repo: sprint.repoRoot, timeoutMs: worktreeCleanupTimeoutMs, signal: controller.signal }))
+        .then((result) => finish(result === true ? { ok: true, timedOut: false } : { ok: Boolean(result?.ok), timedOut: Boolean(result?.timedOut) }))
+        .catch(() => finish({ ok: false, timedOut: false }));
+    });
+    const finishCleanupStats = (packet, result) => {
+      cleanupStats.pending = Math.max(0, cleanupStats.pending - 1);
+      cleanupStats.lastFinishedAt = Date.now();
+      if (result?.ok) {
+        cleanupStats.completed += 1;
+        packet.worktreeRemovedAt = Date.now();
+        packet.worktreeCleanupPending = false;
+        delete packet.worktreeCleanupTimedOutAt;
+        delete packet.worktreeCleanupLastError;
+      } else if (result?.timedOut) {
+        cleanupStats.timedOut += 1;
+        packet.worktreeCleanupTimedOutAt = Date.now();
+        packet.worktreeCleanupPending = true;
+      } else {
+        cleanupStats.failed += 1;
+        packet.worktreeCleanupPending = true;
+      }
+    };
     const scheduleWorktreeCleanup = (packet) => {
-      if (!packet?.worktreeCleanupPending) return;
+      if (!packet?.worktreeCleanupPending) return cleanupChain;
       packet.worktreeCleanupPending = false;
       const wt = packet.worktree;
-      if (!wt || !sprint.worktreeRoot) return;
+      if (!wt || !sprint.worktreeRoot) return cleanupChain;
       const root = path.resolve(sprint.worktreeRoot);
-      if (!path.resolve(wt).startsWith(path.join(root, "workbenches") + path.sep)) return;
-      cleanupChain = cleanupChain.then(() => new Promise((resolve) => {
-        if (!fs.existsSync(wt)) { packet.worktreeRemovedAt = packet.worktreeRemovedAt || Date.now(); resolve(); return; }
-        const child = spawn("git", ["-C", sprint.repoRoot, "worktree", "remove", "--force", wt], { stdio: "ignore" });
-        const finish = (ok) => {
-          if (!ok) {
-            try { fs.rmSync(wt, { recursive: true, force: true }); } catch { /* ignore */ }
-            tryGit(sprint.repoRoot, ["worktree", "prune"], { timeout: 30000 });
-          }
-          packet.worktreeRemovedAt = Date.now();
-          resolve();
-        };
-        child.on("error", () => finish(false));
-        child.on("close", (code) => finish(code === 0));
-      }));
+      if (!path.resolve(wt).startsWith(path.join(root, "workbenches") + path.sep)) return cleanupChain;
+      cleanupStats.pending += 1;
+      cleanupStats.scheduled += 1;
+      cleanupChain = cleanupChain.then(async () => {
+        if (!fs.existsSync(wt)) {
+          finishCleanupStats(packet, { ok: true });
+          return;
+        }
+        cleanupStats.started += 1;
+        cleanupStats.lastStartedAt = Date.now();
+        const result = await cleanupWorktree(wt);
+        if (!result.ok && !result.timedOut) {
+          try { await fs.promises.rm(wt, { recursive: true, force: true, maxRetries: 0 }); } catch { /* ignore */ }
+          tryGit(sprint.repoRoot, ["worktree", "prune"], { timeout: 30000 });
+        }
+        if (result.ok || !fs.existsSync(wt)) finishCleanupStats(packet, { ok: true });
+        else finishCleanupStats(packet, result);
+      });
+      return cleanupChain;
     };
     let manualRequeued = 0;
     for (const packet of packets) {
@@ -1021,8 +1083,10 @@ async function runRun({ flags, deps = {} }) {
         path.resolve(path.join(sprint.worktreeRoot, "workbenches", "integration")),
         path.resolve(path.join(sprint.worktreeRoot, "workbenches", "landing")),
       ]);
+      const preserveIds = new Set(packets.map((p) => p.id));
       for (const p of sprint.packets) {
         if (!p.worktree) continue;
+        if (preserveIds.has(p.id)) { keep.add(path.resolve(p.worktree)); continue; }
         if (reclaimableStatuses.has(p.status)) continue;
         if (p.status === "failed") {
           // A failed session may still hold uncommitted work (e.g. ACP error
@@ -1035,35 +1099,44 @@ async function runRun({ flags, deps = {} }) {
       return keep;
     };
     // Self-healing disk guard: reclaim terminal/orphan worktrees and stale git
-    // worktree registrations before waiting for in-flight sessions to finish.
+    // worktree registrations without blocking dispatch while disk is healthy.
+    // Each delete is bounded; a slow worktree is left for the next reclaim pass.
     const reclaimDiskNow = () => {
+      const preserveIds = new Set(packets.map((p) => p.id));
+      let scheduled = 0;
       for (const p of sprint.packets) {
+        if (preserveIds.has(p.id)) continue;
         if (!p.worktree || !fs.existsSync(p.worktree)) continue;
         if (reclaimableStatuses.has(p.status)) {
           p.worktreeCleanupPending = true;
           scheduleWorktreeCleanup(p);
+          scheduled += 1;
         } else if (p.status === "failed") {
           let dirty = 1;
           try { dirty = dirtyEntries(p.worktree).length; } catch { /* keep */ }
           if (dirty === 0) {
             p.worktreeCleanupPending = true;
             scheduleWorktreeCleanup(p);
+            scheduled += 1;
           }
         }
       }
-      cleanupChain = cleanupChain.then(() => {
+      cleanupChain = cleanupChain.then(async () => {
         const wbRoot = path.join(sprint.worktreeRoot, "workbenches");
         if (fs.existsSync(wbRoot)) {
           const keep = activeWorktreeKeepSet();
           for (const name of fs.readdirSync(wbRoot)) {
             const full = path.resolve(path.join(wbRoot, name));
             if (keep.has(full)) continue;
-            try { fs.rmSync(full, { recursive: true, force: true }); } catch { /* ignore */ }
+            const result = await cleanupWorktree(full);
+            if (!result.ok && !result.timedOut) {
+              try { await fs.promises.rm(full, { recursive: true, force: true, maxRetries: 0 }); } catch { /* ignore */ }
+            }
           }
         }
         tryGit(sprint.repoRoot, ["worktree", "prune"], { timeout: 30000 });
       });
-      return cleanupChain;
+      return { done: cleanupChain, scheduled };
     };
     const diskWaitMaxMs = Math.max(0, Number(env.FACET_SPRINT_DISK_WAIT_MS ?? 3600000) || 0);
     const diskPollMs = Math.max(100, Number(env.FACET_SPRINT_DISK_POLL_MS ?? 5000) || 5000);
@@ -1073,13 +1146,15 @@ async function runRun({ flags, deps = {} }) {
       if (diskRecovery) return diskRecovery;
       diskRecovery = (async () => {
         const started = Date.now();
+        const cleanup = reclaimDiskNow();
+        let cleanupSettled = false;
+        cleanup.done.then(() => { cleanupSettled = true; }, () => { cleanupSettled = true; });
         for (;;) {
-          await reclaimDiskNow();
           const free = diskFreeMb(fs.existsSync(sprint.worktreeRoot) ? sprint.worktreeRoot : sprint.repoRoot);
           if (free === null || free >= minFreeMb(env)) return { ok: true, freeMb: free };
-          // If nothing is running, no in-flight packet can free more space;
-          // fall back to paused_low_disk and let the supervisor retry later.
-          if (!hasActiveRunners()) return { ok: false, freeMb: free };
+          // While cleanup is still running, poll disk instead of awaiting one
+          // slow delete; space may become sufficient before the whole queue drains.
+          if (!hasActiveRunners() && cleanupSettled) return { ok: false, freeMb: free };
           if (diskWaitMaxMs <= 0 || Date.now() - started >= diskWaitMaxMs) return { ok: false, freeMb: free };
           const remaining = diskWaitMaxMs > 0 ? Math.max(1000, diskWaitMaxMs - (Date.now() - started)) : diskPollMs;
           await sleepFn(Math.min(diskPollMs, remaining));
@@ -1110,9 +1185,13 @@ async function runRun({ flags, deps = {} }) {
         persist();
       }
     }
-    // Always start a run from a clean disk baseline: reclaim terminal/orphan
-    // worktrees and prune stale git worktree metadata.
-    await reclaimDiskNow();
+    // Start a cleanup pass on every run, but only wait for it when disk is
+    // actually below the threshold. Healthy-disk runs dispatch immediately;
+    // cleanup proceeds in the background and is bounded per worktree.
+    const startupCleanup = reclaimDiskNow();
+    const freeAtStart = diskFreeMb(fs.existsSync(sprint.worktreeRoot) ? sprint.worktreeRoot : sprint.repoRoot);
+    if (freeAtStart !== null && freeAtStart < minFreeMb(env)) await startupCleanup.done;
+    syncCleanupState();
     persist();
     const autoIntegratePacket = (packet) => {
       integrationChain = integrationChain.then(() => {
@@ -1249,6 +1328,7 @@ async function runRun({ flags, deps = {} }) {
     else if (by.queued || by.running || by.interrupted || by.failed || by.blocked || by.no_changes || by.merge_conflict || by.verify_failed) sprint.status = "partially_integrated";
     else if (sprint.integration?.lastLandError && hasUnlandedIntegratedPackets(sprint)) sprint.status = "partially_integrated";
     else sprint.status = "integrated";
+    syncCleanupState();
     persist();
     return {
       ok: true,
@@ -1264,6 +1344,7 @@ async function runRun({ flags, deps = {} }) {
       lowDisk,
       systemicPause,
       storagePrune,
+      cleanup: { ...cleanupStats },
       freeDiskMb: diskFreeMb(sprint.repoRoot),
       stats: sprint.stats,
       integration: sprint.integration ?? null,

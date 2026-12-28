@@ -451,6 +451,99 @@ test("facet sprint reclaims stale terminal worktrees before waiting for disk", a
   }
 });
 
+test("facet sprint dispatches before slow background worktree cleanup finishes", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-cleanup-bg-"));
+  try {
+    await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "2", "--id", "cleanup-bg", "--dir", store]);
+    const recordPath = path.join(store, "cleanup-bg.json");
+    const rec = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+    const staleWt = path.join(store, "cleanup-bg", "workbenches", "pkt-002");
+    git(repo, ["worktree", "add", "--detach", staleWt, "HEAD"]);
+    fs.writeFileSync(path.join(staleWt, "stale.txt"), "stale\n");
+    rec.packets[1].status = "integrated";
+    rec.packets[1].worktree = staleWt;
+    rec.packets[1].branch = "sprint/cleanup-bg/pkt-002";
+    rec.packets[1].commitSha = git(repo, ["rev-parse", "HEAD"]);
+    fs.writeFileSync(recordPath, JSON.stringify(rec, null, 2) + "\n");
+    let releaseCleanup;
+    const cleanupGate = new Promise((resolve) => { releaseCleanup = resolve; });
+    let cleanupCalls = 0;
+    let dispatched = false;
+    const runPromise = runCli(["run", "--id", "cleanup-bg", "--dir", store, "--capacity", "1", "--harness", "doubao-acp"], {
+      env: { ...process.env, FACET_SPRINT_MIN_FREE_MB: "0", FACET_SPRINT_WORKTREE_CLEANUP_TIMEOUT_MS: "5000" },
+      removeWorktree: async (wt) => {
+        cleanupCalls += 1;
+        await cleanupGate;
+        try { fs.rmSync(wt, { recursive: true, force: true }); } catch { /* ignore */ }
+        return { ok: true };
+      },
+      runChatTurn: async ({ packet }) => {
+        dispatched = true;
+        releaseCleanup();
+        fs.writeFileSync(path.join(packet.worktree, "ok.txt"), "ok\n");
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nok", sessionId: "sid-cleanup-bg" } };
+      },
+    });
+    let timer;
+    const outcome = await Promise.race([
+      runPromise.then((result) => ({ kind: "done", result })),
+      new Promise((resolve) => { timer = setTimeout(() => resolve({ kind: "blocked" }), 500); }),
+    ]);
+    clearTimeout(timer);
+    if (outcome.kind === "blocked") releaseCleanup();
+    const r = outcome.kind === "done" ? outcome.result : await runPromise;
+    assert.equal(outcome.kind, "done", "dispatch must not wait for slow background cleanup");
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(dispatched, true);
+    assert.ok(cleanupCalls >= 1, "background cleanup was started");
+    assert.equal(r.out.stats.byStatus.awaiting_integration, 1, JSON.stringify(r.out));
+    assert.ok(r.out.cleanup, "cleanup stats exposed in result");
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
+test("facet sprint bounds a hanging worktree cleanup and records the timeout", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-cleanup-timeout-"));
+  try {
+    await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "2", "--id", "cleanup-timeout", "--dir", store]);
+    const recordPath = path.join(store, "cleanup-timeout.json");
+    const rec = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+    const staleWt = path.join(store, "cleanup-timeout", "workbenches", "pkt-002");
+    git(repo, ["worktree", "add", "--detach", staleWt, "HEAD"]);
+    fs.writeFileSync(path.join(staleWt, "stale.txt"), "stale\n");
+    rec.packets[1].status = "integrated";
+    rec.packets[1].worktree = staleWt;
+    rec.packets[1].branch = "sprint/cleanup-timeout/pkt-002";
+    rec.packets[1].commitSha = git(repo, ["rev-parse", "HEAD"]);
+    fs.writeFileSync(recordPath, JSON.stringify(rec, null, 2) + "\n");
+    let cleanupCalls = 0;
+    const started = Date.now();
+    const r = await runCli(["run", "--id", "cleanup-timeout", "--dir", store, "--capacity", "1", "--harness", "doubao-acp"], {
+      env: { ...process.env, FACET_SPRINT_MIN_FREE_MB: "999999999", FACET_SPRINT_WORKTREE_CLEANUP_TIMEOUT_MS: "100", FACET_SPRINT_DISK_WAIT_MS: "0" },
+      removeWorktree: () => {
+        cleanupCalls += 1;
+        return new Promise(() => {});
+      },
+      runChatTurn: async () => { throw new Error("should not dispatch while disk stays low"); },
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.ok(Date.now() - started < 2000, "hanging cleanup must be bounded");
+    assert.equal(r.out.lowDisk, true, JSON.stringify(r.out));
+    assert.ok(cleanupCalls >= 1, "cleanup attempted");
+    assert.ok(r.out.cleanup.timedOut >= 1, JSON.stringify(r.out.cleanup));
+    const after = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+    assert.ok(after.packets[1].worktreeCleanupTimedOutAt, "timeout recorded on packet");
+    assert.equal(fs.existsSync(staleWt), true, "timed-out worktree left for a later reclaim pass");
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
 test("facet sprint auto-integrates, auto-lands to gitee main, and reclaims packet worktrees", async () => {
   const repo = makeRepo();
   const remote = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-remote-"));
