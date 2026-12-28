@@ -1,0 +1,144 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-007-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 us-lt-cited-conclusion 补齐 story-evidence 载体：新增 change legal-text-cited-conclusion-evidence（2 条场景证据声明 + 规格增量），在 product-blueprints/legal-text.yaml 登记 links.changes（version 2，status 保持 ready），并加强 A1 探针覆盖 citations/expand 展开与伪造越界段落负例；两条场景探针与 45 条相关测试全部通过。",
+    "changes": [
+      {
+        "area": "openspec/changes/legal-text-cited-conclusion-evidence/{proposal.md,acceptance.yaml,tasks.md,.openspec.yaml}",
+        "description": "新增 story-evidence change：proposal 以 stories: [us-lt-cited-conclusion] 与 ## Stories 段完成 change 侧登记；acceptance.yaml 以 command-succeeds 绑定 A1/A2 两条场景到可复跑探针 scripts/test-legal-text-stories.mjs（expect: pass）；tasks.md 记录载体任务与真实验证输出。"
+      },
+      {
+        "area": "openspec/changes/legal-text-cited-conclusion-evidence/specs/legal-text-cited-conclusion-evidence/spec.md",
+        "description": "新增规格增量，锁住三条要求：每条结论附文档+段落+anchor+quote+回链 URL 的引用且展开引用 MUST 回链真实位置；来源缺失或不可读时保留结论与引用并显式标注「出处不可达」；场景判据以真实实现的探针为证据且与蓝图双侧登记。"
+      },
+      {
+        "area": "product-blueprints/legal-text.yaml",
+        "description": "为 us-lt-cited-conclusion 登记 links.changes: [legal-text-cited-conclusion-evidence]，蓝图 version 1→2、updated 2026-12-29，追加 history v2 说明本次只补证据载体；故事正文、acceptance 文本与 status: ready 均未改动（不手改 verified）。"
+      },
+      {
+        "area": "scripts/test-legal-text-stories.mjs",
+        "description": "加强 us-lt-cited-conclusion.A1 探针：对每条检索结论追加 POST /api/legal-text/citations/expand 展开断言（reachable=true、标「出处可达」、引用条数一致、quote 与真实语料段落一致），并内置负例——越界段落 9999 的伪造引用必须判「出处不可达」，证明位置校验不接受凭空拼出的位置。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-legal-text-stories.mjs --story us-lt-cited-conclusion --scenario A1",
+        "result": "pass us-lt-cited-conclusion.A1: 检索 3 条结论，展开 3 条引用均回链到真实文档段落且可达，伪造越界段落判不可达（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-legal-text-stories.mjs --story us-lt-cited-conclusion --scenario A2",
+        "result": "pass us-lt-cited-conclusion.A2: 来源缺失/不可读的 2 条结论均保留引用并标注「出处不可达」，展开/解析/回链都不静默丢条（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/legal-text-citations.test.js server/routes/legal-text.test.js lib/legal-text-similar-case.test.js lib/legal-text-citation-export.test.js",
+        "result": "tests 45 / pass 45 / fail 0 / cancelled 0 / skipped 0（含真实 loopback HTTP 检索与回链测试）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs legal-text-cited-conclusion-evidence",
+        "result": "legal-text-cited-conclusion-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/legal-text.yaml",
+        "result": "product-blueprints/legal-text.yaml: OK — 2 story(ies), version 2；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate legal-text-cited-conclusion-evidence --strict",
+        "result": "Change 'legal-text-cited-conclusion-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { runStoryGapScan } from \"./scripts/lib/story-gap-scan.mjs\"; ...'",
+        "result": "legal-text 剩余未认领缺口仅 us-lt-caliber-retrieval（另一故事，不在本包范围）；us-lt-cited-conclusion 已在 claimed 集合中，本故事不再被判缺口",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-000715/pkt-007-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "整仓仍 10 处违反（全部为基线既有的其他 change/story 关系问题：facet-bench-observation-readface、zhiyantai-internal、mobile-cloud-dev-agent-device-evidence 等），输出中不含 legal-text / us-lt-cited-conclusion / legal-text-cited-conclusion-evidence 任何条目；本 change 自身双侧登记与声明校验通过",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "story-evidence change legal-text-cited-conclusion-evidence 目前停留在 openspec/changes/ 活跃区，归档/合并 specs 由 Tide land 流程处理；归档前本 change 的 spec delta 尚未合并进 openspec/specs/。",
+      "蓝图 us-lt-cited-conclusion 的 status 仍是 ready，verified 由 Tide gate/verdict 依据 acceptance.yaml 场景证据判定，本包未也不应手改。",
+      "同蓝图另一故事 us-lt-caliber-retrieval 仍无载体 change（属其他工作包范围），legal-text 蓝图的 story gap 扫描仍会报这一条。",
+      "A1 探针使用进程内路由 harness（直接调用 registerLegalTextRoutes 注册的 handler）；真实 loopback HTTP 的检索与回链验证在 server/routes/legal-text.test.js 的 loopback 测试中覆盖。"
+    ],
+    "followUps": [
+      "Tide 串行集成并归档 legal-text-cited-conclusion-evidence 时，把 specs/legal-text-cited-conclusion-evidence/spec.md 合并到 openspec/specs/legal-text-cited-conclusion-evidence/spec.md。",
+      "由 Tide gate/verdict 消费 acceptance.yaml 的 A1/A2 场景证据判定 us-lt-cited-conclusion 是否可升 verified。",
+      "另一个工作包处理 us-lt-caliber-retrieval 的 story-evidence 载体。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/legal-text-cited-conclusion-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/legal-text-cited-conclusion-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/legal-text-cited-conclusion-evidence/specs/legal-text-cited-conclusion-evidence/spec.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/legal-text-cited-conclusion-evidence/tasks.md"
+    },
+    {
+      "id": "blueprint-legal-text",
+      "path": "../../../../../product-blueprints/legal-text.yaml"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-legal-text-stories.mjs"
+    },
+    {
+      "id": "citations-impl",
+      "path": "../../../../../lib/legal-text-citations.js"
+    },
+    {
+      "id": "citations-routes",
+      "path": "../../../../../server/routes/legal-text.js"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-007 收口 us-lt-cited-conclusion：核验 A1/A2 现有实现与探针，加强 A1 expand/伪造越界负例，新增 story-evidence change legal-text-cited-conclusion-evidence 并登记 links.changes（蓝图 v2，status 保持 ready）"
+    }
+  ]
+}
