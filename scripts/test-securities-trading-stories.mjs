@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // lane-skip: parameterized probe — requires --story/--scenario（无参被单元分片收集不算失败）
 // securities-trading 故事场景判据（us-sec-account-summary / us-sec-deterministic-replay /
-// us-sec-fill-receipt / us-sec-market-order / us-sec-limit-order / us-sec-quant-evidence）。
+// us-sec-fill-receipt / us-sec-market-order / us-sec-limit-order / us-sec-quant-evidence /
+// us-sec-order-history）。
 //
 // 验收（product-blueprints/securities-trading.yaml）：
 //   acc-sec-1 登录路径：演示账户的真实回执（domains.json demo.sample）字段齐全，
@@ -33,6 +34,10 @@
 //             计算步骤（label）与参数（source 内 window=N）；同输入两次逐字段一致，越界数据点名拒绝。
 //   acc-sec-6 fd-quant 在册前提下核对工具计数 → 工具清单可读（工具名/参数/evidence 语义）；
 //             domains.json 记 52、market-catalog 记「58 commercial tools」两读原样带出、不裁决。
+//   acc-sec-oh-1 限价单经历 提交→挂单→撤单：按订单号回查生命周期，各状态带时间戳顺序完整，
+//             终态为已撤销（CANCELLED 已撤），原始记录来自限价单账本流水 journal。
+//   acc-sec-oh-2 时间范围跨多日回查：按订单聚合分页取回，总量 total 可见，跨页订单 id 不重复；
+//             跨日订单仍返回完整生命周期（含范围外的提交事件）。
 //
 // 用法：node scripts/test-securities-trading-stories.mjs --story us-sec-account-summary --scenario acc-sec-1
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-deterministic-replay --scenario acc-sec-replay-1
@@ -40,6 +45,7 @@
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-market-order --scenario acc-sec-3
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-limit-order --scenario acc-sec-limit-1
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-quant-evidence --scenario acc-sec-5
+//      node scripts/test-securities-trading-stories.mjs --story us-sec-order-history --scenario acc-sec-oh-1
 //      node scripts/test-securities-trading-stories.mjs --all
 
 import fs from "node:fs";
@@ -52,6 +58,7 @@ import { LimitOrderError, PaperLimitOrderLedger } from "../lib/securities-limit-
 import { registerSecuritiesReplayRoutes } from "../server/routes/securities-replay.js";
 import { registerSecuritiesFillReceiptRoutes } from "../server/routes/securities-fill-receipts.js";
 import { registerSecuritiesLimitOrderRoutes } from "../server/routes/securities-limit-orders.js";
+import { registerSecuritiesOrderHistoryRoutes } from "../server/routes/securities-order-history.js";
 import { registerSecuritiesQuantRoutes } from "../server/routes/securities-quant.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -759,6 +766,7 @@ function limitOrderRouteHarness(ledger) {
     post: (pattern, handler) => { routes.post.push({ pattern, handler }); },
   };
   registerSecuritiesLimitOrderRoutes({ app, securitiesLimitLedger: ledger });
+  registerSecuritiesOrderHistoryRoutes({ app, securitiesLimitLedger: ledger });
   const match = (method, pathname) => {
     for (const r of routes[method] ?? []) {
       const names = [];
@@ -1243,6 +1251,141 @@ function quantToolsAcc6() {
     + `domains.json tools=52 与 market-catalog「58 commercial tools」两读并存且 adjudicated=false，不裁决计数`;
 }
 
+// ── us-sec-order-history 场景 ──────────────────────────────────────────────
+function orderHistoryAcc1() {
+  const ledger = new PaperLimitOrderLedger({ accountId: "pt-oh", startingCash: "100000" });
+  const call = limitOrderRouteHarness(ledger);
+  const quote = call("post", "/api/securities-trading/paper/quotes", {
+    symbol: "600519", price: "10.5", quantity: 100, ts: "2026-12-28T01:00:00Z",
+  });
+  assert(quote.statusCode === 200, "行情写入失败");
+  const placed = call("post", "/api/securities-trading/paper/limit-orders", {
+    order_id: "oh-story-1", symbol: "600519", side: "BUY", quantity: 100, price: "9.5", fee: "5", ts: "2026-12-28T01:01:00Z",
+  });
+  assert(placed.statusCode === 200 && placed.body.order.status === "PENDING", `挂单失败：${JSON.stringify(placed.body)}`);
+
+  const whileOpen = call("get", "/api/securities-trading/paper/order-history/oh-story-1");
+  assert(whileOpen.statusCode === 200 && whileOpen.body.ok === true, "挂单期间回查失败");
+  assert(whileOpen.body.order.status === "PENDING" && whileOpen.body.order.terminal === false
+    && whileOpen.body.order.lifecycle.length === 1 && whileOpen.body.order.lifecycle[0].type === "PLACE",
+    `挂单期间生命周期漂移：${JSON.stringify(whileOpen.body.order)}`);
+
+  const cancelled = call("post", "/api/securities-trading/paper/limit-orders/oh-story-1/cancel", {
+    ts: "2026-12-28T02:00:00Z",
+  });
+  assert(cancelled.statusCode === 200 && cancelled.body.order.status === "CANCELLED", "撤单失败");
+
+  const res = call("get", "/api/securities-trading/paper/order-history/oh-story-1");
+  assert(res.statusCode === 200 && res.body.ok === true, `回查失败：${JSON.stringify(res.body)}`);
+  const order = res.body.order;
+  assert(order.schema === "securities-order-history/1" && order.order_id === "oh-story-1", "回查订单标识漂移");
+  assert(order.status === "CANCELLED" && order.status_label === "已撤", `终态漂移：${order.status}/${order.status_label}`);
+  assert(order.terminal === true && order.terminal_status === "CANCELLED", "终态标记漂移");
+  const lifecycle = order.lifecycle;
+  assert(lifecycle.length === 2, `生命周期事件数漂移：${lifecycle.length}`);
+  assert(JSON.stringify(lifecycle.map((e) => [e.index, e.type, e.type_label, e.status_before, e.status, e.status_label, e.ts]))
+    === JSON.stringify([
+      [1, "PLACE", "提交", null, "PENDING", "待成交", "2026-12-28T01:01:00Z"],
+      [2, "CANCEL", "撤单", "PENDING", "CANCELLED", "已撤", "2026-12-28T02:00:00Z"],
+    ]), `生命周期各状态/时间戳漂移：${JSON.stringify(lifecycle.map((e) => [e.type, e.status, e.ts]))}`);
+  const tsList = lifecycle.map((e) => Date.parse(e.ts));
+  assert(tsList.every((ms, i) => Number.isFinite(ms) && (i === 0 || ms > tsList[i - 1])), "生命周期时间戳必须严格递增");
+  assert(lifecycle[0].detail.price === "9.5" && lifecycle[0].detail.quantity === "100"
+    && lifecycle[0].detail.reserved_cash_delta === "955", "提交事件明细漂移");
+  assert(lifecycle[1].detail.released_cash === "955" && lifecycle[1].detail.cancelled_quantity === "100",
+    "撤单事件明细漂移");
+
+  const range = call("get", "/api/securities-trading/paper/order-history?from=2026-12-28T00:00:00Z&to=2026-12-28T23:59:59Z");
+  assert(range.statusCode === 200 && range.body.total === 1 && range.body.orders.length === 1
+    && range.body.orders[0].order_id === "oh-story-1", "时间范围回查未命中该订单");
+  assert(JSON.stringify(range.body.orders[0].lifecycle) === JSON.stringify(lifecycle),
+    "范围回查返回的生命周期必须与单笔回查一致");
+
+  const ghost = call("get", "/api/securities-trading/paper/order-history/ghost-oh");
+  assert(ghost.statusCode === 404 && ghost.body.error.code === "ORDER_NOT_FOUND", "未知订单必须 404 ORDER_NOT_FOUND");
+
+  return `限价单 oh-story-1（买 9.5×100 fee 5，冻结 955）提交→挂单 PENDING 待成交（挂单期间回查 terminal=false）`
+    + ` → 撤单 CANCELLED 已撤释放 955：回查生命周期 [PLACE 提交 @2026-12-28T01:01:00Z → CANCEL 撤单 @2026-12-28T02:00:00Z]`
+    + ` 状态序列 PENDING→CANCELLED 时间戳严格递增，终态已撤销；范围回查同形，未知订单 404`;
+}
+
+function orderHistoryAcc2() {
+  const ledger = new PaperLimitOrderLedger({ accountId: "pt-oh", startingCash: "100000" });
+  const call = limitOrderRouteHarness(ledger);
+  const place = (order_id, ts) => {
+    const res = call("post", "/api/securities-trading/paper/limit-orders", {
+      order_id, symbol: "600519", side: "BUY", quantity: 10, price: "9.0", fee: "1", ts,
+    });
+    assert(res.statusCode === 200 && res.body.order.status === "PENDING", `挂单 ${order_id} 失败：${JSON.stringify(res.body)}`);
+  };
+  const cancel = (order_id, ts) => {
+    const res = call("post", `/api/securities-trading/paper/limit-orders/${order_id}/cancel`, { ts });
+    assert(res.statusCode === 200 && res.body.order.status === "CANCELLED", `撤单 ${order_id} 失败：${JSON.stringify(res.body)}`);
+  };
+  place("oh-d1-a", "2026-12-26T01:00:00Z");
+  place("oh-span", "2026-12-26T02:00:00Z");
+  place("oh-d1-b", "2026-12-26T03:00:00Z");
+  cancel("oh-d1-b", "2026-12-26T04:00:00Z");
+  place("oh-d2-a", "2026-12-27T01:00:00Z");
+  place("oh-d2-b", "2026-12-27T02:00:00Z");
+  cancel("oh-d2-b", "2026-12-27T03:00:00Z");
+  place("oh-d3-a", "2026-12-28T01:00:00Z");
+  place("oh-d3-b", "2026-12-28T03:00:00Z");
+  cancel("oh-d3-b", "2026-12-28T04:00:00Z");
+  cancel("oh-span", "2026-12-28T02:00:00Z");
+
+  const rangeQuery = (extra) =>
+    call("get", `/api/securities-trading/paper/order-history?from=2026-12-26T00:00:00Z&to=2026-12-28T23:59:59Z&page_size=2${extra}`);
+
+  const pages = [];
+  const collected = [];
+  for (let page = 1; page <= 4; page += 1) {
+    const res = rangeQuery(`&page=${page}`);
+    assert(res.statusCode === 200 && res.body.ok === true, `分页回查第 ${page} 页失败`);
+    assert(res.body.total === 7 && res.body.total_pages === 4,
+      `第 ${page} 页总量不可见/漂移：${res.body.total}/${res.body.total_pages}`);
+    assert(res.body.has_more === (page < 4), `第 ${page} 页 has_more 漂移`);
+    assert(res.body.page === page && res.body.page_size === 2, `第 ${page} 页分页参数漂移`);
+    pages.push(res.body.orders.map((o) => o.order_id));
+    collected.push(...res.body.orders.map((o) => o.order_id));
+  }
+  assert(JSON.stringify(pages) === JSON.stringify([
+    ["oh-d3-b", "oh-span"],
+    ["oh-d3-a", "oh-d2-b"],
+    ["oh-d2-a", "oh-d1-b"],
+    ["oh-d1-a"],
+  ]), `多日分页排序漂移：${JSON.stringify(pages)}`);
+  assert(collected.length === 7 && new Set(collected).size === 7, `跨页订单 id 重复：${collected.join(",")}`);
+  assert(JSON.stringify([...new Set(collected)].sort())
+    === JSON.stringify(["oh-d1-a", "oh-d1-b", "oh-d2-a", "oh-d2-b", "oh-d3-a", "oh-d3-b", "oh-span"]),
+    "分页并集必须覆盖全部 7 笔订单");
+
+  const beyond = rangeQuery("&page=99");
+  assert(beyond.statusCode === 200 && beyond.body.total === 7 && beyond.body.orders.length === 0
+    && beyond.body.has_more === false, "越界页必须返回空页且总量仍可见");
+
+  // 跨日订单 oh-span（day1 提交、day3 撤单）：只查 day3 仍命中（matched_events=1），且返回完整两步生命周期。
+  const day3 = call("get", "/api/securities-trading/paper/order-history?from=2026-12-28T00:00:00Z&to=2026-12-28T23:59:59Z");
+  assert(day3.statusCode === 200 && day3.body.total === 3
+    && JSON.stringify(day3.body.orders.map((o) => o.order_id)) === JSON.stringify(["oh-d3-b", "oh-span", "oh-d3-a"]),
+    `单日回查漂移：${JSON.stringify(day3.body.orders?.map((o) => o.order_id))}`);
+  const span = day3.body.orders.find((o) => o.order_id === "oh-span");
+  assert(span.matched_events === 1 && span.lifecycle.length === 2
+    && JSON.stringify(span.lifecycle.map((e) => [e.type, e.status, e.ts])) === JSON.stringify([
+      ["PLACE", "PENDING", "2026-12-26T02:00:00Z"],
+      ["CANCEL", "CANCELLED", "2026-12-28T02:00:00Z"],
+    ]), `跨日订单生命周期不完整：${JSON.stringify(span.lifecycle)}`);
+
+  const day2 = call("get", "/api/securities-trading/paper/order-history?from=2026-12-27T00:00:00Z&to=2026-12-27T23:59:59Z");
+  assert(day2.statusCode === 200 && day2.body.total === 2
+    && JSON.stringify(day2.body.orders.map((o) => o.order_id)) === JSON.stringify(["oh-d2-b", "oh-d2-a"]),
+    "跨多日回查单日切片漂移");
+
+  return `跨三日 7 笔限价单（含跨日订单 oh-span day1 提交/day3 撤单 与多笔当日撤单）：page_size=2 分页 4 页取回`
+    + ` [oh-d3-b, oh-span | oh-d3-a, oh-d2-b | oh-d2-a, oh-d1-b | oh-d1-a]，每页 total=7/total_pages=4/has_more 正确，`
+    + ` 跨页订单 id 无重复且并集=7 笔；day3 单日回查 total=3 命中跨日 oh-span（matched_events=1，完整 PLACE→CANCEL 两步生命周期）`;
+}
+
 const CHECKS = {
   "us-sec-account-summary.acc-sec-1": accountSummaryAcc1,
   "us-sec-account-summary.acc-sec-2": publicFaceAcc2,
@@ -1257,6 +1400,8 @@ const CHECKS = {
   "us-sec-limit-order.acc-sec-limit-3": limitOrderAcc3,
   "us-sec-quant-evidence.acc-sec-5": quantEvidenceAcc5,
   "us-sec-quant-evidence.acc-sec-6": quantToolsAcc6,
+  "us-sec-order-history.acc-sec-oh-1": orderHistoryAcc1,
+  "us-sec-order-history.acc-sec-oh-2": orderHistoryAcc2,
 };
 
 if (all) {
