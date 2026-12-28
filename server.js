@@ -99,6 +99,7 @@ import { registerInvestmentAlertBacktestRoutes } from "./server/routes/investmen
 import { registerInvestmentAlertDeliveryLogRoutes } from "./server/routes/investment-alert-delivery-log.js";
 import { registerInvestmentCaliberDiffRoutes } from "./server/routes/investment-caliber-diff.js";
 import { registerInvestmentDashboardCaliberRoutes } from "./server/routes/investment-dashboard-caliber.js";
+import { registerInvestmentSeriesRegistryRoutes } from "./server/routes/investment-series-registry.js";
 import { registerVideoCreationAssetRoutes } from "./server/routes/video-creation-assets.js";
 import { registerVideoCreationPipelineRoutes } from "./server/routes/video-creation-pipeline.js";
 import { registerCiyuanAccountRoutes } from "./server/routes/ciyuan-account.js";
@@ -851,6 +852,10 @@ registerInvestmentCaliberDiffRoutes(ctx);
 // us-inv-dashboard-caliber）：看板由 alerts_list_series 系列刷新，读数带 source/latest_date/
 // 刷新时间；FilterBar 按指标/来源筛选；对照最新系列逐点校准 latest_date/refresh_time/source。
 registerInvestmentDashboardCaliberRoutes(ctx);
+// 投研数据系列登记册（product-blueprints/investment-research.yaml us-inv-series-registry）：
+// 浏览所有可用数据系列（名称/口径说明/更新频率/来源），可按关键词过滤；来源停更或
+// 超过 stale_after_days 未更新的系列标注「来源停更」与最后更新时间，不显示成正常在架。
+registerInvestmentSeriesRegistryRoutes(ctx);
 // 证券限价单挂单/改单/撤单（product-blueprints/securities-trading.yaml us-sec-limit-order）：
 // 未达价资金保持占用，改单返回旧/新状态对照，撤单释放冻结并记账，未知订单号 404 明确报错。
 registerSecuritiesLimitOrderRoutes(ctx);

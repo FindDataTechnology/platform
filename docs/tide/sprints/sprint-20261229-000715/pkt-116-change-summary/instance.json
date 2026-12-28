@@ -1,0 +1,105 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-116-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "基于当前工作树（sprint-20261229-000715 集成分支 3916d02652）补齐投研故事 us-inv-series-registry：新增数据系列登记册的纯逻辑库与 REST 面，登记系列后像查目录一样浏览全部可用系列——每条列出名称、口径说明、更新频率、来源与最后更新时间，并支持按关键词（及来源/频率/在架状态）过滤；来源停更或超过 stale_after_days 未更新的系列标注「来源停更」与最后更新时间，on_shelf=false，不以正常在架（active）呈现。两条蓝图验收场景 acc-inv-reg-1 / acc-inv-reg-2 经单元测试、路由测试与真实 loopback HTTP 验证通过。",
+    "changes": [
+      {
+        "area": "lib/investment-series-registry.js",
+        "description": "新增投研数据系列登记册纯逻辑库：normalizeSeriesEntry 校验每条登记的 indicator/source/name、caliber_description（口径说明，兼容 caliber/definition）、frequency（更新频率，别名归一化到 intraday/daily/weekly/monthly/quarterly/yearly 并带中文标签，未收录的自由文本原样保留）、last_updated（最后更新时间，支持 YYYY-MM-DD 或 ISO 时间）必填，可选 source_status（active|stopped）与 stale_after_days（默认 30 天）；evaluateSeriesStatus 判定来源停更（source_status=stopped 或最后更新时间距评估时刻超过阈值：status=source_stopped、status_label=「来源停更」、stale=true、on_shelf=false、stale_reason、stale_message 含「来源停更」与最后更新时间）；createSeriesRegistryService 提供 register（单条或 series 批量、整批校验后按 source:indicator 幂等 upsert）、browse（返回每条 series_key/indicator/name/caliber(+caliber_description)/frequency(+frequency_label)/source/last_updated/status/status_label/on_shelf，total/count/active_count/stale_count，支持 q 关键词多词 AND 大小写不敏感匹配名称/口径/频率/来源，source/frequency/status/as_of 筛选）与 reset。"
+      },
+      {
+        "area": "server/routes/investment-series-registry.js；server.js",
+        "description": "新增 REST 面 registerInvestmentSeriesRegistryRoutes：POST /api/investment-research/series-registry/register（登记/更新系列）、GET /api/investment-research/series-registry?q=&keyword=&source=&frequency=&status=&as_of=（浏览登记册与关键词过滤）；过期系列在浏览结果里标 status=source_stopped、status_label=「来源停更」、on_shelf=false，status=active 过滤不包含它；入参非法返回 400 { ok:false, schema, error:{ code, message, field? } }。在 server.js 导入并注册 registerInvestmentSeriesRegistryRoutes(ctx)；为避开上次落地冲突，本次不修改 lib/rbac-host-routes.js、rbac/services/facet-host.json 与任何 rbac 清单文件。"
+      },
+      {
+        "area": "lib/investment-series-registry.test.mjs；server/routes/investment-series-registry.test.js",
+        "description": "新增 7 条测试覆盖两条验收场景：acc-inv-reg-1 验证多条系列登记后浏览逐条列出名称、口径说明、更新频率与来源，q 按名称/口径/来源/频率标签与多词 AND 过滤，source/frequency 结构化筛选且过滤只读；acc-inv-reg-2 验证显式 source_status=stopped 与超期（默认 30 天）均标「来源停更」并保留最后更新时间，on_shelf=false，status=active 过滤不含停更系列，stale_after_days 覆盖与 as_of 固定评估时刻、重新登记恢复在架；另覆盖必填字段校验与具名错误码、整批原子性（非法条目不落半批）、幂等 upsert 与真实 loopback HTTP 端到端浏览/过滤/停更标注。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-116-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（summary/changes/verification/risks/followUps、refs、changelog），status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test lib/investment-series-registry.test.mjs server/routes/investment-series-registry.test.js",
+        "result": "tests 7 / pass 7 / fail 0（含 acc-inv-reg-1、acc-inv-reg-2、具名错误码与真实 loopback HTTP 浏览/过滤/停更标注）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/investment-series-registry.test.mjs server/routes/investment-series-registry.test.js lib/investment-caliber-diff.test.mjs server/routes/investment-caliber-diff.test.js lib/investment-dashboard-caliber.test.mjs server/routes/investment-dashboard-caliber.test.js",
+        "result": "tests 24 / pass 24 / fail 0（含相邻投研口径对比与看板同口径故事回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node --check server.js && node --check server/routes/investment-series-registry.js && node --check lib/investment-series-registry.js",
+        "result": "三项语法检查全部通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "系列登记为进程内内存登记（与 investment-caliber-diff / investment-dashboard-caliber 同规），重启后不保留；如需跨重启/多副本共享，可注入自定义 seriesRegistryService 或接入持久层。",
+      "本包不采集上游数据，登记内容需由调用方经 POST /api/investment-research/series-registry/register 写入（可从 alerts_list_series 清单派生口径、频率、来源后登记）；未自动从 fd-daas-mcp 拉取系列。",
+      "本次未修改 lib/rbac-host-routes.js 与 rbac/services/facet-host.json（上次落地冲突文件）；新增 1 条 POST 宿主路由尚未生成到 facet-host 动作清单，集成时如需 RBAC 清单一致需统一运行 node scripts/rbac-host-wire-gen.mjs（当前基线已因其它在途工作包路由而 stale）。",
+      "未运行全量单测套件（仓库约定只跑与改动直接相关的测试）。"
+    ],
+    "followUps": [
+      "如需重启后保留登记内容或自动同步 fd-daas-mcp alerts_list_series 清单，可在 server.js 注册处注入持久化的 seriesRegistryService，并把系列元数据（口径说明、更新频率）作为登记字段写入。",
+      "集成落地前统一重跑 node scripts/rbac-host-wire-gen.mjs 收编新增 POST 路由，避免并行工作包各自生成导致清单冲突。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "series-registry-lib",
+      "path": "../../../../../lib/investment-series-registry.js"
+    },
+    {
+      "id": "series-registry-route",
+      "path": "../../../../../server/routes/investment-series-registry.js"
+    },
+    {
+      "id": "series-registry-lib-test",
+      "path": "../../../../../lib/investment-series-registry.test.mjs"
+    },
+    {
+      "id": "series-registry-route-test",
+      "path": "../../../../../server/routes/investment-series-registry.test.js"
+    },
+    {
+      "id": "server-wiring",
+      "path": "../../../../../server.js"
+    },
+    {
+      "id": "investment-research-blueprint",
+      "path": "../../../../../product-blueprints/investment-research.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-116 收口：基于当前工作树重新落地 us-inv-series-registry（数据系列登记册纯逻辑库 + REST 路由 + 单元与 loopback HTTP 测试），填入真实验证输出与 refs，status 置 review"
+    }
+  ]
+}
