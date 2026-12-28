@@ -6,7 +6,7 @@
 # serious-social 重写为智语真实定位。归属线待裁决（原登记在 lex/萬星 之间）。
 
 schema: product-blueprint/v1
-version: 12
+version: 13
 updated: '2026-12-29'
 vision: 舆情与评论分析团队把一批文本交给本服务，按条拿到情感评分：每条带逐字证据跨度（evidence_spans）与 打分时间（as_of），打分口径（prompt_version + model）随记录冻结可版本化回查；分数永远标注为模型分，
   不冒充公众情绪或事实判断。
@@ -186,6 +186,9 @@ user_stories:
     given: 一条已被撤回的记录
     when: 下游再次按 doc_id 取回
     then: 明示撤销态与撤回时间，不回退成「查无此记录」，也不把旧分当现行分返回
+  links:
+    changes:
+    - sentiment-analysis-online-revoke-evidence
 - id: us-ss-calibration-drift-alert
   title: 口径漂移与置信度漂移的告警
   as_a: 口径维护者
@@ -392,6 +395,9 @@ roles:
   name: 评测与口径维护者
   wants: 用金标集评测打分质量并跨版本对比，校准失效时能被机器标出
 history:
+- version: 13
+  date: '2026-12-29'
+  note: us-ss-economy-online-revoke 挂 sentiment-analysis-online-revoke-evidence（story-evidence 收口）：2 条场景判据（复核者按 doc_id 附理由撤回已落库评分 → 进入撤回态并保留原始分与撤回理由两条历史、scores 原行不改写、list_scores 默认不返回撤回记录而 include_revoked=true 可回查；已撤回记录再次按 doc_id 取回明示撤销态与撤回时间、不回退成查无此记录也不把旧分当现行分返回）；status 保持 draft。
 - version: 12
   date: '2026-12-29'
   note: us-ss-correction-feedback 挂 sentiment-analysis-correction-feedback-evidence（story-evidence 收口）：2 条场景判据（复核者提交错分纠错样本进复核队列 pending、原评分记录不被改写；查看历史评分可找到关联纠错记录与处理状态 pending/accepted/rejected）；同步登记 submit_correction/list_corrections/review_correction 工具注解并更新 get_score 注解带回关联纠错；status 保持 draft。
