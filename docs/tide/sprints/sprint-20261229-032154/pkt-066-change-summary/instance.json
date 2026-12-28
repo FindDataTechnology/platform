@@ -1,0 +1,169 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-066-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "基于当前 main 补齐 gov-politics 故事 us-gov-stream-diff（两个时点之间信息流的变化可查）的契约形状判据与故事证据载体：新增 lib/gov-stream-diff.js（两时点水位端点 + fd-info/list_since 分页按 (from, to] 分类新增/更新条目、逐条带 id 与时间、终点水位对账、无变化显式空差分附两端水位不凑数、缺口/分页未翻完/水位变而列表空均 fail-closed）与 11 条单测，合成契约样例显式标注 not_a_receipt，scripts/test-gov-politics-stories.mjs 的 acc-gov-diff-1 / acc-gov-diff-2 两条场景判据 pass；新增 change gov-politics-stream-diff-evidence 并在蓝图故事登记 links.changes（version 9→10 + history 10），故事保持 draft 不手改 verified（无 fd-info 实时回执，仍不可判过）。本次仅动纯 lib/测试/探针/文档，未触碰上次落地冲突的 server.js、lib/rbac-host-routes.js、rbac/services/facet-host.json。",
+    "changes": [
+      {
+        "area": "lib/gov-stream-diff.js",
+        "description": "新增两时点信息流差分器 diffSourceStream：读取某来源两个水位端点（stream_health 快照按 source 取行或单源行，兼容 MCP content/structuredContent/嵌套包装）与 list_since 分页（items/results/rows/records/entries/data 或 pages，多页按 next_cursor 走到底）；对来源匹配条目按 (from, to] 分类 new（发布时间在区间内）/updated（旧条目 updated_at 在区间内）并排序输出 id、source、title、url、change、published_at、updated_at、time、time_ms；起点/陈旧/区间外/他源/无效/重复条目分别排除并计数且扫描条数守恒；两端水位一致时返回 ok=true、empty=true、reason=no_change、items=[] 并附 watermarks.from/to；两端水位不同时终点 watermark_item_id 必须出现在清单且无更晚条目（end_watermark_item_mismatch），水位变了但清单为空记 diff_empty_despite_watermark_change；分页末页仍有 next_cursor/has_more 记 list_incomplete，端点缺水位/时间不可解析/缺 watermark_item_id/起点晚于终点均具名 gap 并 fail-closed，不编造水位。"
+      },
+      {
+        "area": "lib/gov-stream-diff.test.mjs",
+        "description": "新增 11 条单测：合成样例显式 not_a_receipt 断言；两时点差分返回 new/updated 清单、区间边界与排除计数守恒；MCP 包装/单源端点/多种列表形状与来源推断；无变化显式空差分附两端水位不凑数；水位变而空列表与分页不完整 fail-closed；终点水位对账（未知/更早/陈旧终点均判红）；端点缺水位/时间非法/缺 item_id/水位回退/来源缺失/来源不匹配/来源歧义；条目字段校验与重复项；仅区间内更新计入；同时间戳水位推进由 watermark_item_id 判定；parseTimeMs 解析 ISO/epoch 秒毫秒并拒绝垃圾输入。"
+      },
+      {
+        "area": "test/fixtures/gov/stream-diff.json",
+        "description": "新增合成契约形状样例（_fixture.kind=synthetic-contract-shape、_fixture.not_a_receipt=true），按 market-catalog.json fd-info 合同五工具（list_since/stream_health 等）、market-annotations.json fd-info.list_since 的 next_cursor 分页注解与 web/public/domains.json gov-politics stream_health demo.sample 字段形状建模：cn-gov 起止水位快照、两页 list_since（含新增/更新/陈旧/区间外/他源条目）与空列表回查样例；显式声明不是 fd-info 实时调用回执。"
+      },
+      {
+        "area": "scripts/test-gov-politics-stories.mjs",
+        "description": "新增 us-gov-stream-diff.acc-gov-diff-1 与 acc-gov-diff-2 两条场景判据及 GOV_STORIES_STREAM_DIFF_FILE 变异入口：acc-gov-diff-1 检查 fd-info 合同含 list_since/stream_health、list_since 注解写明 next_cursor 分页、合成样例标记、cn-gov 两端水位 2026-12-03→2026-12-06 返回 4 条（新增 3 / 更新 1）逐条带 id+时间且在 (from, to] 内、最新条目对得上终点水位、陈旧/区间外/他源排除且计数守恒、分页走完，并注入终点水位不匹配/分页未翻完负例；acc-gov-diff-2 检查两端水位相同回查返回 empty=true/reason=no_change/items=[] 且附两端水位、8 条陈旧/区间外/他源全排除不凑数、空列表回查同样判过，并注入水位变而列表空 fail-closed 负例；输出注明「合成契约样例，非 fd-info 实时回执」。"
+      },
+      {
+        "area": "openspec/changes/gov-politics-stream-diff-evidence/（.openspec.yaml、proposal.md、acceptance.yaml、tasks.md、tasks.yaml、specs/gov-politics-stream-diff-evidence/spec.md）",
+        "description": "新增故事证据载体 change：frontmatter 声明 lane=fix、stories=[us-gov-stream-diff] 并含 ## Stories；acceptance.yaml 以 command-succeeds 将 acc-gov-diff-1 / acc-gov-diff-2 绑定到可复跑探针命令；spec delta 锁住两时点差分新增/更新口径与终点水位对账、端点缺项与分页不完整 fail-closed、无变化空差分附两端水位不凑数，以及「合成样例不构成实时回执、故事保持 draft」的证据边界。"
+      },
+      {
+        "area": "product-blueprints/gov-politics.yaml",
+        "description": "以当前 main 蓝图（version 9）为底，在 us-gov-stream-diff 故事上登记 links.changes: [gov-politics-stream-diff-evidence]（附实现与探针指针注释），version 9→10 并追加 history 10；不改故事正文、acceptance 文本与 status: draft，不手改 verified。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-066-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog）并把 status 置为 review，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test lib/gov-stream-diff.test.mjs",
+        "result": "tests 11 / pass 11 / fail 0 / skipped 0（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-stream-diff --scenario acc-gov-diff-1",
+        "result": "pass us-gov-stream-diff.acc-gov-diff-1: cn-gov 两端水位 2026-12-03T00:00:00Z → 2026-12-06T00:00:00Z：4 条（新增 3 / 更新 1）逐条带 id+时间且都在区间内，最新条目对得上终点水位（cn-gov:2026-12-06:doc-0006），陈旧/区间外/他源均排除；终点不吻合/分页未翻完负例均 fail-closed（合成契约样例，非 fd-info 实时回执）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-stream-diff --scenario acc-gov-diff-2",
+        "result": "pass us-gov-stream-diff.acc-gov-diff-2: 无变化回查明确返回空（reason=no_change）并附两端水位 2026-12-06T00:00:00Z/cn-gov:2026-12-06:doc-0006；8 条陈旧/区间外/他源条目全部排除不计入（stale 6），不凑数；水位变而列表空负例 fail-closed（合成契约样例，非 fd-info 实时回执）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "GOV_STORIES_STREAM_DIFF_FILE=/tmp/stream-diff-mutated.json node scripts/test-gov-politics-stories.mjs --story us-gov-stream-diff --scenario acc-gov-diff-1（把 _fixture.not_a_receipt 改为 false 的变异副本，负例对照）",
+        "result": "fail us-gov-stream-diff.acc-gov-diff-1: 信息流差分样例必须显式标注合成契约形状（非实时回执）（预期 exit 1，证明判据会红）",
+        "status": "passed"
+      },
+      {
+        "command": "逐条运行 scripts/test-gov-politics-stories.mjs 的 16 条 gov-politics 场景判据（含既有 acc-gov-1/2/3/4/5/6、acc-gov-tl-1/2、acc-gov-9/10、acc-gov-scope-1/2、acc-gov-7/8 与新增 acc-gov-diff-1/2）",
+        "result": "16/16 PASS（既有场景无回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/source-alert-router.test.mjs lib/entity-dossier-timeline.test.mjs lib/policy-scope-citation.test.mjs lib/regime-timeseries.test.mjs lib/entity-dossier.test.mjs",
+        "result": "tests 50 / pass 50 / fail 0（相邻 gov-politics 单测无回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs gov-politics-stream-diff-evidence",
+        "result": "gov-politics-stream-diff-evidence: 2 scenario declaration(s) valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/gov-politics.yaml",
+        "result": "product-blueprints/gov-politics.yaml: OK — 12 story(ies), version 10；✔ strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate gov-politics-stream-diff-evidence --strict",
+        "result": "Change 'gov-politics-stream-diff-evidence' is valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change gov-politics-stream-diff-evidence",
+        "result": "ensure-purpose: gov-politics-stream-diff-evidence 已在 delta spec 带 Purpose（或无需补齐）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; ... 扫描 gov-politics 蓝图并筛 us-gov-stream-diff'",
+        "result": "storyHits=0：us-gov-stream-diff 不再作为无载体故事缺口出现（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/unit-shard.mjs --list-runnable | grep gov-stream-diff",
+        "result": "lib/gov-stream-diff.test.mjs 被单元分片收集（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "样例 test/fixtures/gov/stream-diff.json 显式标注 _fixture.not_a_receipt=true，是合成契约形状而非 fd-info 实时调用回执；按蓝图口径 acc-gov-diff-1/acc-gov-diff-2 仍不可判过，故事保持 draft。",
+      "本包未新增 server.js / RBAC 路由面，也未触碰 rbac/services/facet-host.json 与 lib/rbac-host-routes.js（刻意避开上次自动落地 main 的冲突文件），只提供库级契约形状差分器与可复跑探针。",
+      "blueprint version 9→10 + history 10 为全局序号，若同 sprint 其他包也改同一区域，集成时需按序合并版本号与 history 条目。"
+    ],
+    "followUps": [
+      "归档时合并 specs/gov-politics-stream-diff-evidence/spec.md 到 openspec/specs/gov-politics-stream-diff-evidence/spec.md，并确认 Goal Loop 扫描不再出现 us-gov-stream-diff 故事缺口。",
+      "后续拿到 fd-info/stream_health 与 fd-info/list_since 带日期的真实调用回执后，再评估是否把 us-gov-stream-diff 升为 verified；当前不手改。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "stream-diff-lib",
+      "path": "../../../../../lib/gov-stream-diff.js"
+    },
+    {
+      "id": "stream-diff-tests",
+      "path": "../../../../../lib/gov-stream-diff.test.mjs"
+    },
+    {
+      "id": "stream-diff-fixture",
+      "path": "../../../../../test/fixtures/gov/stream-diff.json"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-gov-politics-stories.mjs"
+    },
+    {
+      "id": "evidence-acceptance",
+      "path": "../../../../../openspec/changes/gov-politics-stream-diff-evidence/acceptance.yaml"
+    },
+    {
+      "id": "evidence-proposal",
+      "path": "../../../../../openspec/changes/gov-politics-stream-diff-evidence/proposal.md"
+    },
+    {
+      "id": "evidence-spec",
+      "path": "../../../../../openspec/changes/gov-politics-stream-diff-evidence/specs/gov-politics-stream-diff-evidence/spec.md"
+    },
+    {
+      "id": "gov-politics-blueprint",
+      "path": "../../../../../product-blueprints/gov-politics.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-066 收口（sprint-20261229-032154）：基于当前 main 重新落地 us-gov-stream-diff 故事证据（新增 lib/gov-stream-diff.js 与 11 条单测、合成契约样例 not_a_receipt 与 acc-gov-diff-1/2 场景判据）；新增 change gov-politics-stream-diff-evidence，蓝图 us-gov-stream-diff 登记 links.changes 并升 version 10（status 保持 draft）；补全 blocks/refs 并置 status=review"
+    }
+  ]
+}
