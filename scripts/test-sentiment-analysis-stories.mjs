@@ -154,6 +154,30 @@ function exportProbe(scenario) {
   return parsed.detail;
 }
 
+// 语言覆盖的真跑探针：实现本体在兄弟仓 fd-sentiment（不触网、临时 SQLite），
+// 通过真实 MCP 工具面跑 current_prompt_version / score_batch / score_document / list_scores。
+function languageProbe(scenario) {
+  const repo = sentimentRepo();
+  const python = sentimentPython(repo);
+  const probeScript = path.join(ROOT, "scripts", "sentiment-language-probe.py");
+  const res = spawnSync(python, ["-B", probeScript, repo, scenario], {
+    cwd: ROOT,
+    encoding: "utf8",
+    timeout: 120_000,
+    maxBuffer: 16 * 1024 * 1024,
+    env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1", FD_SENTIMENT_PG_URI: "" },
+  });
+  if (res.error) fail(`无法运行语言覆盖探针：${res.error.message}`);
+  const raw = `${res.stderr ?? ""}\n${res.stdout ?? ""}`.trim();
+  const lines = String(res.stdout ?? "").trim().split("\n").filter(Boolean);
+  let parsed = null;
+  try { parsed = JSON.parse(lines[lines.length - 1]); } catch { /* 由下方报错 */ }
+  if (!parsed) fail(`语言覆盖探针无 JSON 输出（exit ${res.status}）：${raw.slice(-600)}`);
+  if (res.status !== 0 || parsed.ok !== true) fail(`语言覆盖探针失败（${scenario}）：${parsed.error || raw.slice(-600)}`);
+  if (parsed.scenario !== scenario) fail(`探针 scenario 不符：${parsed.scenario}`);
+  return parsed.detail;
+}
+
 const CHECKS = {
   "us-ss-batch-score.acc-ss-batch-1": () => {
     const d = sentDesc();
@@ -233,6 +257,18 @@ const CHECKS = {
     if (!briefHas(/found=false/)) fail("market-annotations 未声明批次不存在返回 found=false");
     if (!briefHas(/empty file/)) fail("market-annotations 未声明不产出空文件冒充成功");
     return exportProbe("acc-ss-exp-2");
+  },
+  "us-ss-language-coverage.acc-ss-lang-1": () => {
+    if (!briefHas(/language_coverage/)) fail("market-annotations 未声明评分结果的语言覆盖标注 language_coverage");
+    if (!briefHas(/mixed_quality/)) fail("market-annotations 未声明混排低质 mixed_quality 明示");
+    if (!briefHas(/score=null \(never 0\)/)) fail("market-annotations 未声明不覆盖条目 score=null（而非 0 分）");
+    return languageProbe("acc-ss-lang-1");
+  },
+  "us-ss-language-coverage.acc-ss-lang-2": () => {
+    if (!briefHas(/language_not_covered/)) fail("market-annotations 未声明不覆盖语言的拒绝错误 language_not_covered");
+    if (!briefHas(/supported_range/)) fail("market-annotations 未声明批次级拒绝说明支持范围 supported_range");
+    if (!briefHas(/all-English batch/)) fail("market-annotations 未声明全英文批次级明示拒绝");
+    return languageProbe("acc-ss-lang-2");
   },
 };
 const check = CHECKS[`${story}.${scenario}`];
