@@ -230,7 +230,8 @@ ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用
   - **餐饮**：viewer `GET /erp/restaurant/v1/members` 200 allow（total=2）；viewer `POST members` 403 `RBAC_DENIED`（再读仍 total=2，无 `13800000003`）；operator 同写 200 allow（total=3，出现 `13800000004`）。
   - **酒店**：viewer `GET /erp/hotel/v1/availability?...day=2026-12-28` 200，`data=0`；viewer `POST availability qty=7` 403 `RBAC_DENIED`（再读仍 `data=0`）；operator 同写 200 allow（再读 `data=7`）。
   - **撤销即时拒**：分别撤销 `agriculture-viewer-get-erp-agriculture-v1-master-kind`、`restaurant-viewer-get-erp-restaurant-v1-members`、`hotel-viewer-get-erp-hotel-v1-availability` → 下一请求均立即 403；重新 POST 同 ID → 下一请求恢复 200 allow。
-- **当前 enforce 覆盖**：`erp`、`agriculture`、`restaurant`、`hotel` 共 4/20 个服务清单；其余 16 个仍 shadow。
+- **当前 enforce 覆盖**：`erp`、`agriculture`、`restaurant`、`hotel` 共 4/20 个服务清单；其余 16 个仍 shadow（时为 2026-12-25 口径）。
+- **复跑**：`node scripts/rbac-erp-verticals-acceptance.mjs`（真起同一真实上游 `fd-erp-vertical-api` 8150 + Facet 3184 + `rbac-proxy --fleet` 3219/3220/3221；逻辑库 `erp_rbac_pilot` 隔离租户 `erp_verticals_rbac` + tide 隔离 schema `erp_verticals_acceptance`，落库 117 条核心角色策略 agriculture 46 / restaurant 59 / hotel 12，岗位声明带团队前缀满足岗位 ⊆ 团队保存期校验；先 `--mode shadow` 再按清单 enforce，输出 `ERP_VERTICALS_ACCEPTANCE 22/22 passed`：shadow viewer 读 200 allow、viewer 写转发上游且 `x-rbac-verdict=deny`/`x-rbac-mode=shadow` 并落库、operator 写 200 allow 且落库、三服务各有 `business-api:<service>` 审计通道；enforce 授权读 200 allow、viewer 未授权写 403 `RBAC_DENIED` 且再读业务数据不变、operator 写 200 allow 落库、逐服务撤销读策略下一请求 403 / 恢复同 ID 下一请求 200 allow、无凭证 401；onboarding 三服务 check 18/24/5 actions、scan 全满、errors=0 warnings=0，全量 check errors=0 且 enforce 含 `erp/agriculture/restaurant/hotel`——当前 main 已扩到 22 份清单 / 2177 动作，蓝图成文时 20 份 / 1016 动作，另本机缺 `zhiyantai-internal` 扫描仓留 1 条环境 warn）；契约测试 `node --test test/rbac-erp-verticals-enforce.test.mjs`。
 
 ### 6.4 跨仓库 enforce 试点：店目录 fd-shop-directory（2026-12-25）
 

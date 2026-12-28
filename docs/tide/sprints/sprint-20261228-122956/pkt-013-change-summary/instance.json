@@ -1,0 +1,116 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-013-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-rbac-erp-verticals-enforce 验收闭环：在当前 main 上补回农业/餐饮/酒店三垂直面（共用真实上游 fd-erp-vertical-api）shadow → enforce 的真跑验收脚本与契约测试，并实跑输出 ERP_VERTICALS_ACCEPTANCE 22/22 passed（117 条核心角色策略落库、shadow viewer 写转发且 verdict=deny/mode=shadow、enforce 授权读 200 / 未授权写 403 RBAC_DENIED 且业务数据不变 / operator 写落库 / 撤销即拒恢复即放行 / 三服务各自 business-api 审计通道），onboarding check 三服务 18/24/5 全绿且全量 errors=0、enforce 含 erp/agriculture/restaurant/hotel。",
+    "changes": [
+      {
+        "area": "scripts/rbac-erp-verticals-acceptance.mjs",
+        "description": "新增农业/餐饮/酒店三垂直面 shadow → enforce 真跑验收脚本：真起 fd-erp-vertical-api（FastAPI，默认 8150，逻辑库 erp_rbac_pilot 内隔离租户 erp_verticals_rbac）、独立 Facet 裁决点（3184，tide 库隔离 schema erp_verticals_acceptance）与 rbac-proxy --fleet（agriculture 3219 / restaurant 3220 / hotel 3221，三份独立清单同连同一上游）；按 rbac-onboarding plan 落库 117 条核心角色策略（agriculture 46 / restaurant 59 / hotel 12，岗位声明带团队前缀满足岗位 ⊆ 团队保存期校验）。A1 shadow：三服务 viewer 读 200 allow、viewer 未授权写转发上游且 x-rbac-verdict=deny/x-rbac-mode=shadow 并真实落库、operator 写 200 allow 且落库、三服务各自有 business-api:<service> 审计通道（allow + deny）。A2 enforce：三清单 mode/rollout.stage=enforce、identity.require=true，三服务授权读 200 allow、viewer 未授权写 403 RBAC_DENIED 且再读业务数据不变、operator 写 200 allow 落库、逐服务撤销 viewer 读策略下一请求 403 / 恢复同 ID 下一请求 200 allow、无凭证 401。A3 onboarding：三服务 check actions 18/24/5、scan 全满、errors=0 warnings=0，全量 check errors=0 且 enforce 含 erp/agriculture/restaurant/hotel（按 services>=20、actions>=1016 断言）。结束清理隔离 schema、租户与子进程，缺真实上游/租户 CLI/node_modules 时以 BLOCKED(needs-environment) 退出 2。"
+      },
+      {
+        "area": "test/rbac-erp-verticals-enforce.test.mjs",
+        "description": "新增契约测试 4 项：锁定三份独立清单共用真实上游 fd-erp-vertical-api、enforce + identity.require + 动作数 18/24/5 与 viewer/operator/admin 及业务角色隔离（农业 11/5/15、餐饮 13/9/12/24、酒店 4/3/3）；锁定向导 plan 生成 117 条核心策略模板（46/59/12）全部 validatePolicy 可落库、viewer 不含写策略模板；锁定验收脚本 8150/3184/3219-3221 端口、22 项检查名与 SHDW-V/SHDW-OP/ENF-BLK/ENF-OK、business-api:、RBAC_DENIED、x-rbac-verdict/x-rbac-mode、隔离 schema/租户等证据串；在真实扫描仓存在时跑 onboarding check，锁死三服务 actions 18/24/5、scan 全覆盖、errors=0 warnings=0 与全量 ok、errors=0、enforce 含 erp/agriculture/restaurant/hotel（缺 fd-erp-vertical-api 的公开快照自动 skip）。"
+      },
+      {
+        "area": "docs/rbac-service-onboarding.md（6.3 农业·餐饮·酒店节）",
+        "description": "在垂直面试点记录末尾补充复跑说明：node scripts/rbac-erp-verticals-acceptance.mjs 的起栈端口、隔离租户/策略 schema、117 条核心策略、22/22 检查项与当前 main 全量盘点口径（22 份清单 / 2177 动作、1 条环境 warn；蓝图成文时 20 份 / 1016 动作），以及契约测试入口 node --test test/rbac-erp-verticals-enforce.test.mjs。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/rbac-erp-verticals-acceptance.mjs",
+        "result": "READY tenant erp_verticals_rbac schema=tenant_erp_verticals_rbac / READY upstream http://127.0.0.1:8150 / READY facet http://127.0.0.1:3184 / READY rbac-proxy fleet shadow agriculture=3219 restaurant=3220 hotel=3221 → enforce 同端口；ERP_VERTICALS_ACCEPTANCE 22/22 passed（shadow 117/117 核心策略落库，viewer 读 200 allow count=0，viewer 写 200/deny/shadow 且 disk=1/read-data=3，operator 写 200/allow disk=1/read-data=5，三服务审计通道 allow+deny 均有；enforce 读 200/allow/count=2/2/5，viewer 写 403 RBAC_DENIED 且 count 不变 disk-blocked=true，operator 写 200/allow 且 read=3/3/7，逐服务撤销 403 → 恢复 200/allow/enforce，无凭证 401；onboarding 三服务 actions=18/24/5 errors=0 warnings=0 scan 全满，全量 services=22 actions=2177 errors=0 warnings=1 enforce-has-4=true），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-erp-verticals-enforce.test.mjs test/rbac-onboarding.test.mjs test/rbac-service-manifest.test.mjs test/rbac-manifest-gate.test.mjs test/rbac-business-proxy.test.mjs",
+        "result": "tests 29 / pass 28 / fail 0 / skipped 1（新契约 4/4 全绿；skip 为 rbac-onboarding.test.mjs 中依赖 sibling fd-erp-vertical-api 的公开快照口径用例），约 1.3s，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --repos-root /Users/chengsishi/finddata",
+        "result": "RBAC_ONBOARDING_CHECK OK services=22 actions=2177 errors=0 warnings=1（22 份清单全部 enforce，其中含 erp/agriculture/restaurant/hotel；warnings=1 为本地缺 zhiyantai-internal 扫描仓的既有环境 warn；蓝图成文时口径为 services=20 actions=1016 warnings=0），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check scripts/rbac-erp-verticals-acceptance.mjs test/rbac-erp-verticals-enforce.test.mjs",
+        "result": "Checked 2 files in 25ms. No fixes applied.（0 警告 0 错误），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-no-workspace-absolute.mjs",
+        "result": "check-no-workspace-absolute: OK — 0 new finding(s) (baseline 306), 32 documented exemption(s)，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无空白错误/冲突标记，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "验收脚本依赖本机真实上游 /Users/chengsishi/finddata/fd-erp-vertical-api（含 .venv/bin/fd-erp-vertical-api 与 fd-erp-ledger-mcp）、PostgreSQL（tide / facet / erp_rbac_pilot 库）与工作树 node_modules（本次软链主仓）；缺任一环境输出 BLOCKED(needs-environment) 并以 2 退出，不伪造通过。本次已在当前 main 本机真跑 22/22 通过。",
+      "A3 验收场景写死的 20 份服务清单 / 1016 动作 / 0 warnings 是 2026-12-24 蓝图成文时口径；当前 main 已扩到 22 份清单 / 2177 动作，且本机 /Users/chengsishi/finddata 下无 zhiyantai-internal 扫描仓产生 1 条环境 warn。验收脚本与契约测试按 errors=0、services>=20、actions>=1016、enforce 含 erp/agriculture/restaurant/hotel 断言，并在文档与本摘要如实标注差额。",
+      "三份清单、角色模板与 enforce 档位已在当前 main（f829a078d4 起）；本包未改清单、未改 lib/rbac-host-routes.js / rbac/services/facet-host.json / server.js —— 上次候选在旧集成分支落地 main 时正是这三个文件冲突，本次无该冲突面。",
+      "实证覆盖三服务各自一条读/写路由与逐服务撤销恢复；每服务其余动作仅按同一清单落策略，未逐条发请求实证。",
+      "本机 fd-erp-vertical-api 工作树存在并行会话的未提交 storefront 改动（非本包引入、未触碰）；实证使用的是该工作树当前可启动的上游。"
+    ],
+    "followUps": [
+      "后续三垂直清单、角色模板或 proxy 语义变更后，复用 node scripts/rbac-erp-verticals-acceptance.mjs 复跑 A1/A2/A3。",
+      "若要让全量 onboarding check 回到 warnings=0，可在本机补齐 zhiyantai-internal 扫描仓（或确认该清单扫描源），不属于本包改动范围。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "agriculture-manifest",
+      "path": "../../../../../rbac/services/agriculture.json"
+    },
+    {
+      "id": "restaurant-manifest",
+      "path": "../../../../../rbac/services/restaurant.json"
+    },
+    {
+      "id": "hotel-manifest",
+      "path": "../../../../../rbac/services/hotel.json"
+    },
+    {
+      "id": "acceptance-script",
+      "path": "../../../../../scripts/rbac-erp-verticals-acceptance.mjs"
+    },
+    {
+      "id": "contract-test",
+      "path": "../../../../../test/rbac-erp-verticals-enforce.test.mjs"
+    },
+    {
+      "id": "onboarding-doc",
+      "path": "../../../../../docs/rbac-service-onboarding.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-013 收口：补全 blocks 与 refs（三垂直面真跑验收脚本、契约测试、onboarding 复跑说明与当前 main 实测 22/22 结果），status 置 review"
+    }
+  ]
+}
