@@ -1,0 +1,9 @@
+# 故事场景证据声明：us-zhiyu-room-scope 单场景（真实调用智语房间作用域实现）。
+# 判据直接跑 scripts/test-zhiyu-room-scope.mjs（registerZhiyuRoutes + fleet-room-bridge +
+# capture-ingest + meeting-agent-routes 的真实 loopback HTTP 路径），不读静态文案、不伪造回执。
+scenarios:
+  - story: us-zhiyu-room-scope
+    scenario: acc-zhiyu-scope-1
+    kind: command-succeeds
+    target: node scripts/test-serious-social-stories.mjs --story us-zhiyu-room-scope --scenario acc-zhiyu-scope-1
+    expect: "pass"

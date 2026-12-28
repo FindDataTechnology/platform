@@ -1,0 +1,157 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-049-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 us-zhiyu-room-scope（一场一域——空间的内容与权限不越界）补齐 story-evidence 载体：新增 change serious-social-room-scope-evidence（acceptance.yaml 以 command-succeeds 绑定 acc-zhiyu-scope-1 到 scripts/test-serious-social-stories.mjs 探针 + 规格增量），在 product-blueprints/serious-social.yaml 为该故事登记 links.changes（version 9→10，status 保持 draft）；核验既有房间作用域实现与探针（真跑 scripts/test-zhiyu-room-scope.mjs 2/2 通过），探针与声明校验全部通过。",
+    "changes": [
+      {
+        "area": "openspec/changes/serious-social-room-scope-evidence/{proposal.md,acceptance.yaml,tasks.md,.openspec.yaml}",
+        "description": "新增 story-evidence change：proposal 以 lane: fix + stories: [us-zhiyu-room-scope] 与 ## Stories 段完成 change 侧登记；acceptance.yaml 以 command-succeeds 绑定 acc-zhiyu-scope-1 到可复跑探针 scripts/test-serious-social-stories.mjs --story us-zhiyu-room-scope --scenario acc-zhiyu-scope-1（expect: pass）；tasks.md 记录载体任务与真实验证输出。"
+      },
+      {
+        "area": "openspec/changes/serious-social-room-scope-evidence/specs/serious-social-room-scope-evidence/spec.md",
+        "description": "新增规格增量，锁住三条要求：两个独立空间 A/B 的会话、成员与嵌入席位互不可见（读面/写面 404、列表/话题/通知/指标只覆盖自己所在空间）；空间作用域只认 ACTIVE 席位（退场/被移除旧成员即刻失去列表/订阅/投递/会议机器面/纪要）；场景判据以真实实现的可复跑探针为证据且与蓝图双侧登记。"
+      },
+      {
+        "area": "product-blueprints/serious-social.yaml",
+        "description": "为 us-zhiyu-room-scope 登记 links.changes: [serious-social-room-scope-evidence]，蓝图 version 9→10、updated 2026-12-29，追加 history v10 说明本次只补证据载体；故事正文、acceptance 文本与 status: draft 均未改动（不手改 verified）。"
+      },
+      {
+        "area": "scripts/test-serious-social-stories.mjs、scripts/test-zhiyu-room-scope.mjs（核验，无改动）",
+        "description": "确认既有 us-zhiyu-room-scope.acc-zhiyu-scope-1 探针锚定 gateway/zhiyu/store.js（roomListFor 按 ACTIVE 席位、commMetrics(email) 按调用者收口）、gateway/zhiyu/index.js（/api/zhiyu/metrics 带 user.email、authorize 按 ACTIVE 席位）、gateway/fleet-room-bridge.js（state === active）、gateway/zhiyu/capture-ingest.js（actorMember.state === active）、gateway/zhiyu/meeting-agent-routes.js（actorInRoom）并真跑 scripts/test-zhiyu-room-scope.mjs；该测试走真实 registerZhiyuRoutes + registerFleetRoomBridge + createCaptureIngestHandler 的 loopback HTTP 路径，覆盖 A/B 独立空间互不可见（读面 9 条 + 写面 6 条 + topics/notifications/metrics + 反向对称）与退场/被移除成员、会议机器面、纪要收口；已有实现与测试均来自 sprint-20261227-222603 pkt-064（commit 26bc9aa068），本次不重实现。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-serious-social-stories.mjs --story us-zhiyu-room-scope --scenario acc-zhiyu-scope-1",
+        "result": "pass us-zhiyu-room-scope.acc-zhiyu-scope-1: 真跑：A/B 独立空间 → B 成员查不到 A 的会话/成员/嵌入席位；退场成员即刻收口（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-zhiyu-room-scope.mjs",
+        "result": "tests 2 / pass 2 / fail 0 / cancelled 0 / skipped 0（acc-zhiyu-scope-1: B 的成员查询看不到 A 的任何会话/成员/嵌入席位；former/removed member (still in B) loses A list, subscriptions, machine lanes and minutes）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs serious-social-room-scope-evidence",
+        "result": "serious-social-room-scope-evidence: 1 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/serious-social.yaml",
+        "result": "product-blueprints/serious-social.yaml: OK — 7 story(ies), version 10；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate serious-social-room-scope-evidence --strict",
+        "result": "Change 'serious-social-room-scope-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { loadBlueprintStories, loadInFlightPlans } from \"./scripts/lib/story-gap-scan.mjs\"; ...（读 us-zhiyu-room-scope 的 links 与认领该故事的 plan）'",
+        "result": "story links: {\"changes\":[\"serious-social-room-scope-evidence\"]}；claimed by plans: [ 'serious-social-room-scope-evidence' ]（故事已被本 change 认领）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "整仓仍 10 处违反（全部为基线既有的其他 change/story 关系问题），输出中不含 serious-social-room-scope-evidence / us-zhiyu-room-scope 任何条目；本 change 双侧登记与声明校验通过",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-000715/pkt-049-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "story-evidence change serious-social-room-scope-evidence 停留在 openspec/changes/ 活跃区，归档/合并 specs 由 Tide land 流程处理；归档前 spec delta 尚未合并进 openspec/specs/。",
+      "蓝图 us-zhiyu-room-scope 的 status 仍是 draft（非 ready），verified 由 Tide gate/verdict 依据 acceptance.yaml 场景证据判定；本包未手改 status。",
+      "check-product-blueprint changes --strict 的 10 处违反为基线既有（其他 change/story 关系），与本次改动无关。",
+      "工作树初始未带 node_modules，首次运行探针报 ERR_MODULE_NOT_FOUND(express)；已建 gitignored 的 node_modules→主仓 node_modules 软链后复跑通过（不在 git 改动中）。",
+      "工作树初始存在无关的运行态修改 .facet-acp-sessions.json，本包未触碰。",
+      "本会话未挂载 fd-memory 的 memory_query / memory_write_page 工具，未执行同 change 的 fd-memory 检索与写回；未伪造记忆写入，结论与证据全部落在仓库文件与对象实例中。"
+    ],
+    "followUps": [
+      "Tide 串行集成并归档 serious-social-room-scope-evidence 时，把 specs/serious-social-room-scope-evidence/spec.md 合并到 openspec/specs/serious-social-room-scope-evidence/spec.md。",
+      "由 Tide gate/verdict 消费 acceptance.yaml 的 acc-zhiyu-scope-1 场景证据判定 us-zhiyu-room-scope 的状态；draft→ready 的 adoption 由人/蓝图流程决定。",
+      "同蓝图其他 draft 故事（语音/会议旁听接话、多渠道消息去重）如需收口另开工作包。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/serious-social-room-scope-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/serious-social-room-scope-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/serious-social-room-scope-evidence/specs/serious-social-room-scope-evidence/spec.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/serious-social-room-scope-evidence/tasks.md"
+    },
+    {
+      "id": "blueprint-serious-social",
+      "path": "../../../../../product-blueprints/serious-social.yaml"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-serious-social-stories.mjs"
+    },
+    {
+      "id": "room-scope-test",
+      "path": "../../../../../scripts/test-zhiyu-room-scope.mjs"
+    },
+    {
+      "id": "zhiyu-store",
+      "path": "../../../../../gateway/zhiyu/store.js"
+    },
+    {
+      "id": "zhiyu-routes",
+      "path": "../../../../../gateway/zhiyu/index.js"
+    },
+    {
+      "id": "fleet-room-bridge",
+      "path": "../../../../../gateway/fleet-room-bridge.js"
+    },
+    {
+      "id": "capture-ingest",
+      "path": "../../../../../gateway/zhiyu/capture-ingest.js"
+    },
+    {
+      "id": "meeting-agent-routes",
+      "path": "../../../../../gateway/zhiyu/meeting-agent-routes.js"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-049 收口 us-zhiyu-room-scope：核验 acc-zhiyu-scope-1 既有实现与探针通过，新增 story-evidence change serious-social-room-scope-evidence 并在蓝图登记 links.changes（version 9→10，status 保持 draft）"
+    }
+  ]
+}
