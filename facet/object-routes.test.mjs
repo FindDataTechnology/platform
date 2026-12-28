@@ -83,6 +83,20 @@ test("buildObjectLibrary summarises pinned templates, mode plans and linked doma
   assert.equal(lib.counts.domainCapabilitySkillBindings, 73);
   assert.equal(lib.counts.domainCapabilitiesWithSkills, 32);
   assert.equal(lib.counts.domainUniqueBoundSkills, 65);
+  assert.equal(lib.counts.skillCoverageSolutions, 20);
+  assert.equal(lib.counts.skillCoverageCapabilities, 96);
+  assert.equal(lib.counts.skillCoverageBound, 32);
+  assert.equal(lib.counts.skillCoverageUnbound, 64);
+  assert.equal(lib.counts.skillCoverageUnregistered, 0);
+  assert.equal(lib.skillCoverage.present, true);
+  assert.equal(lib.skillCoverage.consistent, true);
+  assert.equal(lib.skillCoverage.generatedAt, lib.skillCatalog.generatedAt);
+  assert.deepEqual(lib.skillCoverage.summary.triageKinds, {
+    "external-service": 20,
+    "planned": 13,
+    "platform-property": 24,
+    "skill-gap": 7,
+  });
   assert.equal(lib.templates.some((t) => t.id === "doc-business-plan" && t.latest), true, "business plan object template should be published");
   assert.equal(lib.counts.skillCatalogSkills, 88);
   assert.equal(lib.counts.skillCatalogToolkits, 1);
@@ -128,6 +142,23 @@ test("buildObjectLibrary summarises pinned templates, mode plans and linked doma
   assert.equal(domain.skillDependencies.mcpServers.length, 4);
   assert.ok(domain.skillDependencies.mcpServers.includes("fd-open-data-mcp"));
   assert.equal(domain.skillDependencies.missingSkills, 0);
+  assert.deepEqual(domain.skillCoverage, {
+    capabilities: 6,
+    bound: 6,
+    unbound: 0,
+    unboundByKind: {},
+    unregistered: 0,
+    triageEntries: [],
+  });
+  const legalWorkbench = lib.instances.find((i) => i.id === "law-workbench-solution");
+  assert.equal(legalWorkbench.skillCoverage.capabilities, 5);
+  assert.equal(legalWorkbench.skillCoverage.bound, 1);
+  assert.equal(legalWorkbench.skillCoverage.unbound, 4);
+  assert.equal(legalWorkbench.skillCoverage.unregistered, 0);
+  assert.equal(legalWorkbench.skillCoverage.triageEntries.length, 4);
+  assert.deepEqual(legalWorkbench.skillCoverage.unboundByKind, { "platform-property": 4 });
+  assert.equal(legalWorkbench.skillCoverage.triageEntries[0].kind, "platform-property");
+  assert.ok(legalWorkbench.skillCoverage.triageEntries[0].reason.length >= 8);
   assert.equal(domain.integrity.ok, true);
   assert.ok(domain.stats.capabilities > 0);
   assert.equal(domain.stats.capabilitiesWithSkills, 6);
@@ -206,6 +237,8 @@ test("buildObjectDocument returns blocks, template detail and history for a know
   const withSkills = payload.document.blocks.capabilities.find((c) => Array.isArray(c.skills) && c.skills.length);
   assert.ok(withSkills, "capability blocks expose resolved skill bindings");
   assert.ok(payload.document.stats.boundSkills.includes(withSkills.skills[0]));
+  assert.equal(payload.document.skillCoverage.bound, 6);
+  assert.equal(payload.document.skillCoverage.unbound, 0);
   assert.ok(Array.isArray(payload.document.changelog));
   assert.equal(payload.document.integrity.ok, true);
   const macro = payload.skillDetails["macro-cycle-analysis"];
@@ -395,6 +428,38 @@ test("skills catalog gates unknown skills and missing catalog as fail-closed int
     assert.equal(missing.skillDetails["macro-cycle-analysis"].missing, true);
     assert.deepEqual(missing.skillReadiness, {});
     assert.equal(missing.skillReadinessSummary.unverified, 20);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("skill coverage triage is fail-closed when the snapshot is missing or stale", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "facet-objects-coverage-triage-"));
+  try {
+    const store = path.join(tmp, "objects");
+    fs.cpSync(DEFAULT_OBJECTS_DIR, store, { recursive: true });
+    fs.rmSync(path.join(store, "skill-coverage.json"));
+    const missing = buildObjectLibrary({ dir: store, source: "builtin", env: {}, webDist: null });
+    assert.equal(missing.skillCoverage.present, false);
+    assert.equal(missing.skillCoverage.consistent, false);
+    assert.equal(missing.counts.skillCoverageBound, 32);
+    assert.equal(missing.counts.skillCoverageUnbound, 64);
+    assert.equal(missing.counts.skillCoverageUnregistered, 64);
+    assert.deepEqual(missing.skillCoverage.summary.triageKinds, { unregistered: 64 });
+    const legal = missing.instances.find((i) => i.id === "law-workbench-solution");
+    assert.equal(legal.skillCoverage.triageEntries[0].kind, "unregistered");
+
+    // 恢复快照后写入一条陈旧分诊：分诊条目指向已绑定能力，Tide 侧不再把它算作有效分诊。
+    fs.copyFileSync(path.join(DEFAULT_OBJECTS_DIR, "skill-coverage.json"), path.join(store, "skill-coverage.json"));
+    const file = path.join(store, "instances", "investment-research-solution", "instance.json");
+    const doc = JSON.parse(fs.readFileSync(file, "utf8"));
+    const cap = doc.blocks.capabilities.find((c) => Array.isArray(c.skills) && c.skills.length);
+    cap.skills = [];
+    fs.writeFileSync(file, JSON.stringify(doc, null, 2));
+    const stale = buildObjectLibrary({ dir: store, source: "builtin", env: {}, webDist: null });
+    assert.equal(stale.skillCoverage.consistent, false, "snapshot summary no longer matches live instances");
+    assert.equal(stale.counts.skillCoverageUnbound, 65);
+    assert.equal(stale.counts.skillCoverageUnregistered, 1);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

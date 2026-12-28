@@ -115,6 +115,36 @@ type SkillReadinessCounts = {
   none: number;
   unverified: number;
 };
+type SkillCoverageTriageEntry = {
+  capabilityId: string;
+  capabilitySummary?: string;
+  status?: string | null;
+  kind: string;
+  reason: string;
+};
+type SkillCoverage = {
+  capabilities: number;
+  bound: number;
+  unbound: number;
+  unboundByKind: Record<string, number>;
+  unregistered: number;
+  triageEntries: SkillCoverageTriageEntry[];
+};
+type SkillCoverageLibrary = {
+  present: boolean;
+  schema: string | null;
+  generatedAt: string | null;
+  error?: string | null;
+  consistent: boolean;
+  summary: {
+    solutions: number;
+    capabilities: number;
+    bound: number;
+    unbound: number;
+    unregistered: number;
+    triageKinds: Record<string, number>;
+  };
+};
 type ObjectDocSummary = {
   id: string;
   ref?: string;
@@ -136,6 +166,7 @@ type ObjectDocSummary = {
   stats: DocStats;
   skillDependencies?: { mcpServers: string[]; mcpTools: string[]; missingSkills: number };
   skillReadiness?: SkillReadinessCounts;
+  skillCoverage?: SkillCoverage | null;
   integrity: Integrity;
   changelogCount: number;
 };
@@ -183,6 +214,11 @@ type LibraryPayload = {
     skillRuntimeMissing?: number;
     skillRuntimeNone?: number;
     skillRuntimeMissingServers?: number;
+    skillCoverageSolutions?: number;
+    skillCoverageCapabilities?: number;
+    skillCoverageBound?: number;
+    skillCoverageUnbound?: number;
+    skillCoverageUnregistered?: number;
   };
   skillCatalog?: {
     schema: string;
@@ -196,6 +232,7 @@ type LibraryPayload = {
     mcpToolRefs?: number;
   } | null;
   skillRuntime?: SkillRuntimeSummary | null;
+  skillCoverage?: SkillCoverageLibrary | null;
   documentCoverage?: { modeId: string; domains: number; requiredDocuments: number; ok: number; missing: number; invalid: number; templateMismatch: number; allCovered: boolean }[];
   templates: ObjectTemplate[];
   modes: ModePlan[];
@@ -277,6 +314,26 @@ const CAP_STATUS: Record<string, string> = { declared: "已声明", prototype: "
 const EVIDENCE_STATUS: Record<string, string> = { verified: "已验证", "source-reviewed": "来源审阅", unverified: "未验证" };
 const DOC_STATUS: Record<string, string> = { draft: "草稿", review: "待评审", approved: "已批准", archived: "已归档" };
 const TEMPLATE_STATUS: Record<string, string> = { active: "活跃", deprecated: "已废弃" };
+const TRIAGE_KIND_LABELS: Record<string, string> = {
+  "platform-property": "平台属性",
+  "external-service": "外部服务",
+  "skill-gap": "技能缺口",
+  planned: "规划中",
+  unregistered: "未登记分诊",
+};
+
+function triageKindLabel(kind: string | null | undefined) {
+  return lt(TRIAGE_KIND_LABELS[kind || "unregistered"] || kind || "unregistered");
+}
+
+function formatTriageKinds(kinds: Record<string, number> | undefined) {
+  const order = ["platform-property", "external-service", "skill-gap", "planned", "unregistered"];
+  const parts: string[] = [];
+  for (const kind of order) {
+    if (kinds?.[kind]) parts.push(`${triageKindLabel(kind)} ${kinds[kind]}`);
+  }
+  return parts.join(" · ");
+}
 
 function useZh() {
   const { i18n } = useTranslation();
@@ -374,6 +431,15 @@ function DocumentCard({ doc, zh }: { doc: ObjectDocSummary; zh: boolean }) {
             {(stats.capabilitySkillBindings ?? 0) > 0 ? (
               <span className="rounded-md bg-primary/10 px-1.5 py-0.5 font-mono text-primary" title={`${stats.capabilitiesWithSkills ?? 0}/${stats.capabilities ?? 0} ${lt("个能力已绑定")}`}>
                 {stats.capabilitySkillBindings} {lt("技能绑定")}
+              </span>
+            ) : null}
+            {doc.skillCoverage ? (
+              <span
+                className={`rounded-md px-1.5 py-0.5 font-mono ${doc.skillCoverage.unbound > 0 || doc.skillCoverage.unregistered > 0 ? "bg-warning/10 text-warning" : "bg-primary/10 text-primary"}`}
+                title={doc.skillCoverage.unbound > 0 ? formatTriageKinds(doc.skillCoverage.unboundByKind) : lt("全部能力已绑定技能")}
+              >
+                {lt("技能覆盖")} {doc.skillCoverage.bound}/{doc.skillCoverage.capabilities}
+                {doc.skillCoverage.unbound > 0 ? ` · ${doc.skillCoverage.unbound} ${lt("未绑定已分诊")}` : ""}
               </span>
             ) : null}
             <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono">{stats.profiles ?? 0} {lt("岗位")}</span>
@@ -525,6 +591,24 @@ export function ObjectDocsView() {
           <Pill tone="border-primary/35 text-primary">
             {lt("能力技能绑定")} {counts.capabilitySkillBindings ?? 0}（{counts.capabilitiesWithSkills ?? 0}/{counts.capabilityAtoms ?? 0} {lt("能力")} · {counts.uniqueBoundSkills ?? 0} {lt("个技能")}）
           </Pill>
+          {data.skillCoverage ? (
+            <Pill
+              tone={
+                !data.skillCoverage.consistent || data.skillCoverage.summary.unregistered > 0
+                  ? "border-destructive/50 text-destructive"
+                  : data.skillCoverage.summary.unbound > 0
+                    ? "border-warning/55 text-warning"
+                    : "border-primary/35 text-primary"
+              }
+            >
+              {lt("领域能力技能覆盖")} {data.skillCoverage.summary.bound}/{data.skillCoverage.summary.capabilities}
+              {data.skillCoverage.summary.unbound > 0
+                ? ` · ${data.skillCoverage.summary.unbound} ${lt("未绑定已分诊")}（${formatTriageKinds(data.skillCoverage.summary.triageKinds)}）`
+                : ` · ${lt("全部已绑定")}`}
+              {!data.skillCoverage.present ? ` · ${lt("覆盖快照缺失")}` : !data.skillCoverage.consistent ? ` · ${lt("覆盖快照与实例不一致")}` : ""}
+              {data.skillCoverage.summary.unregistered > 0 ? ` · ${data.skillCoverage.summary.unregistered} ${lt("未登记分诊")}` : ""}
+            </Pill>
+          ) : null}
           {(counts.skillCatalogWithMcpServers ?? 0) > 0 ? (
             <Pill tone="border-warning/55 text-warning">
               {ltFmt("技能 MCP 依赖：{{0}} 技能 → {{1}} servers · {{2}} 技能 → {{3}} tool refs（{{4}} unique）", [
@@ -833,6 +917,8 @@ export function ObjectDocDetailView({ id }: { id: string }) {
   const capabilitySkillBindings = caps.reduce((n, cap) => n + (Array.isArray(cap.skills) ? cap.skills.length : 0), 0);
   const capabilitiesWithSkills = caps.filter((cap) => Array.isArray(cap.skills) && cap.skills.length > 0).length;
   const skillDetails = data.skillDetails || {};
+  const skillCoverage = doc.skillCoverage || null;
+  const triageByCapability = new Map((skillCoverage?.triageEntries || []).map((entry) => [entry.capabilityId, entry]));
   const skillIds = Array.from(new Set<string>([
     ...(doc.stats?.boundSkills || []),
     ...caps.flatMap((cap) => (Array.isArray(cap.skills) ? cap.skills : [])),
@@ -965,6 +1051,12 @@ export function ObjectDocDetailView({ id }: { id: string }) {
                   <span className="font-mono text-foreground">{capabilitySkillBindings}</span>{" "}
                   <span className="text-muted-foreground">{lt("技能绑定")} · {capabilitiesWithSkills}/{caps.length} {lt("个能力已绑定")}</span>
                 </div>
+                {skillCoverage ? (
+                  <div className="col-span-2 rounded-md bg-muted/60 px-2 py-1.5" data-testid="object-detail-skill-coverage">
+                    <span className="font-mono text-foreground">{skillCoverage.bound}/{skillCoverage.capabilities}</span>{" "}
+                    <span className="text-muted-foreground">{lt("技能覆盖")} · {skillCoverage.unbound} {lt("未绑定")}</span>
+                  </div>
+                ) : null}
               </div>
             ) : null}
           </nav>
@@ -974,8 +1066,36 @@ export function ObjectDocDetailView({ id }: { id: string }) {
           {caps.length ? (
             <section className="space-y-3">
               <SectionHeading id="obj-capabilities" kicker="CAPABILITIES" title={lt("能力原子")} count={caps.length} />
+              {skillCoverage ? (
+                <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-muted/20 px-3 py-2 text-[0.72rem]" data-testid="object-capability-coverage">
+                  <span className="text-muted-foreground">{lt("技能覆盖")}</span>
+                  <span className="font-mono text-foreground">{skillCoverage.bound}/{skillCoverage.capabilities}</span>
+                  {skillCoverage.unbound > 0 ? (
+                    <>
+                      <span>·</span>
+                      <span className="text-warning">{lt("未绑定")} <span className="font-mono">{skillCoverage.unbound}</span></span>
+                      <span>·</span>
+                      <span className="text-muted-foreground">{formatTriageKinds(skillCoverage.unboundByKind)}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>·</span>
+                      <span className="text-primary">{lt("全部能力已绑定技能")}</span>
+                    </>
+                  )}
+                  {skillCoverage.unregistered > 0 ? (
+                    <>
+                      <span>·</span>
+                      <span className="text-destructive">{ltFmt("{{0}} 个能力未登记分诊（快照缺失或陈旧）", [skillCoverage.unregistered])}</span>
+                    </>
+                  ) : null}
+                </div>
+              ) : null}
               <ul className="space-y-2">
-                {caps.map((cap) => (
+                {caps.map((cap) => {
+                  const hasBindings = Boolean((cap.skills && cap.skills.length) || (cap.toolkits && cap.toolkits.length));
+                  const triage = !hasBindings ? triageByCapability.get(cap.id) : null;
+                  return (
                   <li key={cap.id} className="rounded-lg border border-border bg-card p-3.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.72rem]">{cap.id}</code>
@@ -983,6 +1103,18 @@ export function ObjectDocDetailView({ id }: { id: string }) {
                       {cap.roles?.length ? <span className="text-[0.7rem] text-muted-foreground">{cap.roles.length} {lt("个岗位引用")}</span> : null}
                     </div>
                     <p className="mt-2 text-sm leading-6">{cap.summary}</p>
+                    {!hasBindings && skillCoverage ? (
+                      <div className="mt-2 flex flex-wrap items-start gap-1.5" data-testid={`object-capability-triage-${cap.id}`}>
+                        <Pill tone={!triage || triage.kind === "unregistered" ? "border-destructive/50 text-destructive" : "border-warning/55 text-warning"}>
+                          {lt("未绑定技能")} · {triageKindLabel(triage?.kind || "unregistered")}
+                        </Pill>
+                        {triage?.reason ? (
+                          <span className="max-w-full text-xs leading-5 text-muted-foreground">{triage.reason}</span>
+                        ) : (
+                          <span className="text-xs leading-5 text-destructive">{lt("技能覆盖快照缺少该能力的分诊记录")}</span>
+                        )}
+                      </div>
+                    ) : null}
                     {cap.skills?.length ? (
                       <div className="mt-2 flex flex-wrap items-center gap-1.5">
                         <span className="text-[0.68rem] font-medium text-muted-foreground">{lt("技能绑定")}</span>
@@ -1001,7 +1133,8 @@ export function ObjectDocDetailView({ id }: { id: string }) {
                       </div>
                     ) : null}
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             </section>
           ) : null}

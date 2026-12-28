@@ -1319,5 +1319,20 @@
   "已安装 pack 缺少 {{0}} 个 tool：{{1}}": "Installed pack is missing {{0}} tool(s): {{1}}",
   "已安装 pack 在声明层覆盖该技能的 MCP server 与 tool 依赖": "Installed packs cover this skill's MCP server and tool dependencies at declaration level",
   "缺少已安装 pack 提供的 MCP server": "Missing MCP servers from installed packs",
-  "已安装 pack 的 allowTools 为空": "Installed packs declare empty allowTools"
+  "已安装 pack 的 allowTools 为空": "Installed packs declare empty allowTools",
+  "平台属性": "Platform property",
+  "外部服务": "External service",
+  "技能缺口": "Skill gap",
+  "未登记分诊": "Unregistered triage",
+  "技能覆盖": "Skill coverage",
+  "全部能力已绑定技能": "All capabilities have bound skills",
+  "全部已绑定": "All bound",
+  "未绑定已分诊": "unbound, triaged",
+  "未绑定技能": "No bound skill",
+  "领域能力技能覆盖": "Domain capability skill coverage",
+  "覆盖快照缺失": "coverage snapshot missing",
+  "覆盖快照与实例不一致": "coverage snapshot differs from instances",
+  "技能覆盖快照缺少该能力的分诊记录": "Skill coverage snapshot has no triage record for this capability",
+  "{{0}} 个能力未登记分诊（快照缺失或陈旧）": "{{0}} capabilities have unregistered triage (snapshot missing or stale)",
+  "{{0}} 个能力未登记分诊": "{{0}} capabilities have unregistered triage"
 }

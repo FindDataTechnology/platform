@@ -75,6 +75,62 @@ function countByStatus(items = [], key = "status") {
   return out;
 }
 
+const TRIAGE_KINDS = new Set(["platform-property", "external-service", "skill-gap", "planned"]);
+
+function loadSkillCoverage(dir) {
+  const file = path.join(dir, "skill-coverage.json");
+  const empty = { present: false, report: null, triageByKey: new Map(), error: null, file };
+  if (!fs.existsSync(file)) return empty;
+  try {
+    const report = readJsonFile(file);
+    const triageByKey = new Map();
+    for (const entry of Array.isArray(report?.triageEntries) ? report.triageEntries : []) {
+      if (!entry || typeof entry.solutionId !== "string" || typeof entry.capabilityId !== "string") continue;
+      triageByKey.set(`${entry.solutionId}:${entry.capabilityId}`, entry);
+    }
+    return { present: true, report, triageByKey, error: null, file };
+  } catch (err) {
+    return { ...empty, error: String(err?.message || err) };
+  }
+}
+
+function summarizeInstanceSkillCoverage(data, coverage) {
+  if (!data || data.kind !== "capability-solution") return null;
+  const caps = Array.isArray(data.blocks?.capabilities) ? data.blocks.capabilities : [];
+  const unboundByKind = {};
+  const triageEntries = [];
+  let bound = 0;
+  let unregistered = 0;
+  for (const cap of caps) {
+    if (!cap || typeof cap !== "object") continue;
+    const skills = Array.isArray(cap.skills) ? cap.skills.filter((x) => typeof x === "string" && x) : [];
+    const toolkits = Array.isArray(cap.toolkits) ? cap.toolkits.filter((x) => typeof x === "string" && x) : [];
+    if (skills.length || toolkits.length) {
+      bound++;
+      continue;
+    }
+    const triage = coverage?.triageByKey?.get(`${data.id}:${cap.id}`);
+    const kind = triage && TRIAGE_KINDS.has(triage.kind) ? triage.kind : "unregistered";
+    if (kind === "unregistered") unregistered++;
+    unboundByKind[kind] = (unboundByKind[kind] || 0) + 1;
+    triageEntries.push({
+      capabilityId: cap.id,
+      capabilitySummary: typeof cap.summary === "string" ? cap.summary : "",
+      status: cap.status || null,
+      kind,
+      reason: kind === "unregistered" ? "" : String(triage.reason || ""),
+    });
+  }
+  return {
+    capabilities: caps.length,
+    bound,
+    unbound: caps.length - bound,
+    unboundByKind,
+    unregistered,
+    triageEntries,
+  };
+}
+
 function normalizeSkillEntry(entry) {
   if (typeof entry === "string") {
     return { id: entry, name: entry, description: "", sources: [], mcpServers: [], mcpTools: [], mcpToolsByServer: {} };
@@ -254,7 +310,7 @@ function summarizeTemplateEntry(dir, entry) {
   }
 }
 
-function loadInstanceRecord(root, name) {
+function loadInstanceRecord(root, name, coverage = null) {
   const dir = path.join(root, "instances", name);
   const file = path.join(dir, "instance.json");
   let data;
@@ -310,6 +366,7 @@ function loadInstanceRecord(root, name) {
       checks: report?.checks || [],
     },
     changelogCount: Array.isArray(data.changelog) ? data.changelog.length : 0,
+    skillCoverage: summarizeInstanceSkillCoverage(data, coverage),
     raw: data,
   };
 }
@@ -478,8 +535,9 @@ export function buildObjectLibrary({
   };
   const domainCatalog = domainCatalogEntries({ webDist, env });
   const domains = domainCatalog.map;
+  const skillCoverageFile = loadSkillCoverage(dir);
   const instances = listInstanceNames(dir).map((name) => {
-    const rec = loadInstanceRecord(dir, name);
+    const rec = loadInstanceRecord(dir, name, skillCoverageFile);
     const domainInfo = rec.domain ? domains.get(rec.domain) || null : null;
     const { raw, ...summary } = rec;
     return {
@@ -540,6 +598,47 @@ export function buildObjectLibrary({
   };
   const capabilitySkillRollup = skillRollup(capabilityInstances);
   const domainSkillRollup = skillRollup(domainInstances);
+  const coverageInstances = domainInstances.filter((inst) => inst.skillCoverage);
+  const coverageTriageKinds = {};
+  let coverageCapabilities = 0;
+  let coverageBound = 0;
+  let coverageUnbound = 0;
+  let coverageUnregistered = 0;
+  for (const inst of coverageInstances) {
+    const sc = inst.skillCoverage;
+    coverageCapabilities += sc.capabilities;
+    coverageBound += sc.bound;
+    coverageUnbound += sc.unbound;
+    coverageUnregistered += sc.unregistered;
+    for (const [kind, count] of Object.entries(sc.unboundByKind || {})) {
+      coverageTriageKinds[kind] = (coverageTriageKinds[kind] || 0) + count;
+    }
+  }
+  const coverageSummary = {
+    solutions: coverageInstances.length,
+    capabilities: coverageCapabilities,
+    bound: coverageBound,
+    unbound: coverageUnbound,
+    unregistered: coverageUnregistered,
+    triageKinds: coverageTriageKinds,
+  };
+  const fileSummary = skillCoverageFile.report?.summary || null;
+  const coverageConsistent = Boolean(
+    skillCoverageFile.present
+    && fileSummary
+    && Number(fileSummary.capabilities) === coverageCapabilities
+    && Number(fileSummary.bound) === coverageBound
+    && Number(fileSummary.unbound) === coverageUnbound
+    && coverageUnregistered === 0
+  );
+  const skillCoverage = {
+    present: skillCoverageFile.present,
+    schema: skillCoverageFile.report?.schema || null,
+    generatedAt: skillCoverageFile.report?.catalog?.generatedAt || null,
+    error: skillCoverageFile.error,
+    consistent: coverageConsistent,
+    summary: coverageSummary,
+  };
   const modes = listModePlans(dir).map((mode) => attachModeCoverage(mode, instances, domainCatalog.list));
   const scopedCoverage = modes.map((m) => (m.coverage ? { modeId: m.id, ...m.coverage.summary, allCovered: m.coverage.ok } : null)).filter(Boolean);
   const uncoveredDomainIds = new Set();
@@ -585,6 +684,11 @@ export function buildObjectLibrary({
       skillCatalogWithMcpTools: skillCatalog?.withMcpTools ?? 0,
       skillCatalogUniqueMcpTools: skillCatalog?.uniqueMcpTools ?? 0,
       skillCatalogMcpToolRefs: skillCatalog?.mcpToolRefs ?? 0,
+      skillCoverageSolutions: coverageSummary.solutions,
+      skillCoverageCapabilities: coverageSummary.capabilities,
+      skillCoverageBound: coverageSummary.bound,
+      skillCoverageUnbound: coverageSummary.unbound,
+      skillCoverageUnregistered: coverageSummary.unregistered,
       skillRuntimeInstalledPacks: skillRuntime?.installedPacks ?? 0,
       skillRuntimeReady: skillRuntime?.ready ?? 0,
       skillRuntimePartial: skillRuntime?.partial ?? 0,
@@ -602,6 +706,7 @@ export function buildObjectLibrary({
     },
     documentCoverage: scopedCoverage,
     skillCatalog,
+    skillCoverage,
     skillRuntime,
     templates,
     modes,
@@ -638,7 +743,7 @@ export function buildObjectDocument(id, {
     } catch { /* handled as invalid instance in list; keep looking */ }
   }
   if (!name) return null;
-  const rec = loadInstanceRecord(dir, name);
+  const rec = loadInstanceRecord(dir, name, loadSkillCoverage(dir));
   const data = rec.raw || {};
   let templateDetail = null;
   if (data.template?.id && data.template?.version) {
