@@ -373,6 +373,48 @@ function trialProduce(dir, { boundary = TRIAL_BOUNDARY, outputs = TRIAL_OUTPUTS,
   return { ...res, outDir };
 }
 
+// ── 真跑仓内试作边界拍板 CLI（us-h-seeker-approve-trial 场景判据） ──
+// 实现本体在本仓 lib/trial-approval.js + scripts/trial-approval.mjs；判据不读静态文本：
+// 真跑 CLI 走完 对方发起→求职者审核三件套并拍板→开工门禁→缺项回报→追加范围重立三件套。
+const TRIAL_APPROVAL_CLI = path.join(ROOT, "scripts", "trial-approval.mjs");
+const TRIAL_APPROVAL_NOW = "2026-12-29T05:30:00.000Z";
+const TRIAL_APPROVAL_SEEKER = "求职者·李雷";
+const TRIAL_APPROVAL_COUNTERPARTY = "招聘方·星火科技";
+const TRIAL_APPROVAL_PROPOSAL = Object.freeze({
+  commitmentId: "cm-trial-20261228",
+  criteriaVersion: "v1",
+  seeker: TRIAL_APPROVAL_SEEKER,
+  counterparty: TRIAL_APPROVAL_COUNTERPARTY,
+  deliverables: [
+    { id: "d1", title: "竞品调研摘要（1 页）" },
+    { id: "d2", title: "可复跑的数据清洗脚本" },
+  ],
+  stopPoint: "做到可评审草稿与复跑命令为止，不做部署与对外发布",
+  paid: { paid: false, note: "双方确认本次试作为无偿能力展示" },
+  consent: {
+    ownership: "试作成果归候选方所有",
+    usage: "仅用于本次招聘评估",
+    confirmedBy: [TRIAL_APPROVAL_SEEKER, TRIAL_APPROVAL_COUNTERPARTY],
+    confirmedAt: "2026-12-29T05:00:00.000Z",
+  },
+  seekerApproval: { approved: true, at: "2026-12-29T05:10:00.000Z" },
+});
+function runTrialApprovalCli(args) {
+  const res = spawnSync(process.execPath, [TRIAL_APPROVAL_CLI, ...args], {
+    cwd: ROOT,
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+  let json = null;
+  try {
+    json = JSON.parse(res.stdout);
+  } catch {
+    /* 人读面 */
+  }
+  return { status: res.status, stdout: res.stdout, stderr: res.stderr, json };
+}
+const cloneTrialProposal = () => JSON.parse(JSON.stringify(TRIAL_APPROVAL_PROPOSAL));
+
 // ── 真跑仓内简历草稿 CLI（us-a-resume-draft 场景判据） ──
 // 实现本体在本仓 lib/resume-draft.js + scripts/resume-draft.mjs；判据不读静态文本：
 // 真跑 CLI 走完 已确认素材过滤 → JD 关键词重排 → 每段挂素材 id → 待补充清单 → 独立文件不覆盖旧版。
@@ -1633,6 +1675,214 @@ export async function wages() {
       if (scan2.json?.changed !== 0) fail(`重复陈旧扫描应幂等（changed=0）：${scan2.stdout}`);
 
       return "提交对方→本地履约记录含 承诺 id(cm-trial-20261228)+判据版本(v1)+证据(路径/命令)+日期(2026-12-28)；判据升版标 stale 带 staleReasons、读面区分 standing、重复扫描幂等";
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  // ── us-h-seeker-approve-trial：求职者拍板试作边界（真跑 trial-approval CLI） ──
+  "us-h-seeker-approve-trial.acc-h-trial-1": () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "career-trial-approval-1-"));
+    try {
+      // 三件套齐备 + 双方确认 + 求职者拍板 → approved/startAllowed
+      const proposalFile = path.join(dir, "proposal.json");
+      writeFileSync(proposalFile, JSON.stringify(TRIAL_APPROVAL_PROPOSAL));
+      const approvedFile = path.join(dir, "approved.json");
+      const approved = runTrialApprovalCli([
+        "review",
+        "--input",
+        proposalFile,
+        "--now",
+        TRIAL_APPROVAL_NOW,
+        "--out",
+        approvedFile,
+        "--json",
+      ]);
+      if (approved.status !== 0 || approved.json?.status !== "approved" || approved.json?.startAllowed !== true) {
+        fail(`三件套齐备应批准开工：${approved.stderr || approved.stdout}`);
+      }
+      const boundary = approved.json.boundary ?? {};
+      if (!/^tb-[0-9a-f]{12}$/.test(boundary.id ?? "")) fail(`批准边界缺内容寻址 id：${boundary.id}`);
+      const approval = approved.json.approval ?? {};
+      if (!/^ta-[0-9a-f]{12}$/.test(approval.id ?? "")) fail(`拍板记录缺 id：${approval.id}`);
+      if (approval.boundaryId !== boundary.id) fail("拍板记录未钉住批准边界 id");
+      if (approval.seeker !== TRIAL_APPROVAL_SEEKER || approval.counterparty !== TRIAL_APPROVAL_COUNTERPARTY) {
+        fail(`拍板记录缺双方身份：${JSON.stringify(approval)}`);
+      }
+      if (!approval.checks?.scope || !approval.checks?.paid || !approval.checks?.consent) {
+        fail(`拍板记录三件套确认不齐：${JSON.stringify(approval.checks)}`);
+      }
+      if (boundary.stopPoint !== TRIAL_APPROVAL_PROPOSAL.stopPoint || boundary.paid?.paid !== false) {
+        fail("批准边界未按提案写明停止点/付费与否");
+      }
+      const started = runTrialApprovalCli(["start", "--record", approvedFile, "--json"]);
+      if (started.status !== 0 || started.json?.startAllowed !== true) {
+        fail(`门禁应允许已拍板边界开工：${started.stderr || started.stdout}`);
+      }
+
+      // 缺任一（范围/付费/知情同意/双方确认/求职者拍板）→ 不开工并回报缺项
+      const missingCases = [
+        ["no-deliverables", (p) => { p.deliverables = []; }, "deliverables"],
+        ["no-stop", (p) => { p.stopPoint = " "; }, "stopPoint"],
+        ["no-paid", (p) => { delete p.paid; }, "paid"],
+        ["no-ownership", (p) => { delete p.consent.ownership; }, "consent.ownership"],
+        ["no-usage", (p) => { delete p.consent.usage; }, "consent.usage"],
+        ["one-party", (p) => { p.consent.confirmedBy = [TRIAL_APPROVAL_COUNTERPARTY]; }, "consent.confirmedBy"],
+        ["no-seeker-approval", (p) => { delete p.seekerApproval; }, "seekerApproval"],
+      ];
+      let refusedFile = null;
+      for (const [tag, mutate, expected] of missingCases) {
+        const p = cloneTrialProposal();
+        mutate(p);
+        const file = path.join(dir, `${tag}.json`);
+        writeFileSync(file, JSON.stringify(p));
+        const args = ["review", "--input", file, "--now", TRIAL_APPROVAL_NOW, "--json"];
+        if (tag === "no-paid") {
+          refusedFile = path.join(dir, "no-paid-result.json");
+          args.push("--out", refusedFile);
+        }
+        const res = runTrialApprovalCli(args);
+        if (res.status !== 1 || res.json?.status !== "refused" || res.json?.code !== "TRIAL_BOUNDARY_INCOMPLETE") {
+          fail(`${tag} 应 refused/TRIAL_BOUNDARY_INCOMPLETE：${res.stderr || res.stdout}`);
+        }
+        if (res.json.startAllowed !== false || res.json.boundary !== null) fail(`${tag} 不得开工/产出边界`);
+        if (!(res.json.missing ?? []).includes(expected)) {
+          fail(`${tag} 缺项回报未点名 ${expected}：${JSON.stringify(res.json.missing)}`);
+        }
+        if (!/不开工/.test(res.json.report ?? "")) fail(`${tag} 回报缺「不开工」报告`);
+      }
+      const startRefused = runTrialApprovalCli(["start", "--record", refusedFile, "--json"]);
+      if (startRefused.status !== 1 || startRefused.json?.startAllowed !== false) {
+        fail(`缺项记录门禁不得放行：${startRefused.stdout}`);
+      }
+
+      return "三件套齐备+双方确认+求职者拍板→approved/startAllowed（边界 tb-* + 拍板 ta-*）；缺 deliverables/stopPoint/paid/consent.ownership/consent.usage/consent.confirmedBy/seekerApproval 任一→refused 点名缺项、不开工、门禁拒绝";
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  "us-h-seeker-approve-trial.acc-h-trial-2": () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "career-trial-approval-2-"));
+    try {
+      const proposalFile = path.join(dir, "proposal.json");
+      writeFileSync(proposalFile, JSON.stringify(TRIAL_APPROVAL_PROPOSAL));
+      const approvedFile = path.join(dir, "approved.json");
+      const approved = runTrialApprovalCli([
+        "review",
+        "--input",
+        proposalFile,
+        "--now",
+        TRIAL_APPROVAL_NOW,
+        "--out",
+        approvedFile,
+        "--json",
+      ]);
+      if (approved.status !== 0) fail(`准备已拍板边界失败：${approved.stderr || approved.stdout}`);
+      const oldBoundaryId = approved.json.boundary.id;
+
+      // 追加范围、未重立三件套 → 一律拒绝
+      const expandFile = path.join(dir, "expand-reject.json");
+      writeFileSync(
+        expandFile,
+        JSON.stringify({
+          additions: ["加做后台管理系统", "顺便把生产部署上线"],
+          request: { continueBeyondStopPoint: true, deliverables: ["d1", "d9"] },
+        }),
+      );
+      const rejected = runTrialApprovalCli(["expand", "--boundary", approvedFile, "--input", expandFile, "--json"]);
+      if (rejected.status !== 1 || rejected.json?.status !== "rejected" || rejected.json?.code !== "SCOPE_EXPANSION_REQUIRES_NEW_BOUNDARY") {
+        fail(`未重立三件套的追加应 rejected/SCOPE_EXPANSION_REQUIRES_NEW_BOUNDARY：${rejected.stderr || rejected.stdout}`);
+      }
+      if (rejected.json.allowed !== false || rejected.json.continueAllowed !== false || rejected.json.startAllowed !== false) {
+        fail(`未确认追加不得继续：${rejected.stdout}`);
+      }
+      if (rejected.json.boundary !== null || rejected.json.previousBoundaryId !== oldBoundaryId) {
+        fail("拒绝追加不得产出新边界或改旧边界 id");
+      }
+      const reasons = (rejected.json.rejectedAdditions ?? []).map((x) => `${x.item}:${x.reason}`);
+      if (
+        !reasons.includes("加做后台管理系统:addition_requires_new_boundary") ||
+        !reasons.includes("顺便把生产部署上线:addition_requires_new_boundary") ||
+        !reasons.includes("stopPoint:beyond_confirmed_stop_point") ||
+        !reasons.includes("d9:not_in_confirmed_deliverables")
+      ) {
+        fail(`拒绝追加回报缺原因：${JSON.stringify(reasons)}`);
+      }
+      if (!/重立三件套/.test(rejected.json.report ?? "")) fail(`拒绝追加回报未指明先重立三件套：${rejected.json.report}`);
+
+      // 重立的三件套不齐（缺 paid / 无求职者拍板 / 仅对方确认）→ 仍拒绝并点名缺项
+      const partial = cloneTrialProposal();
+      partial.deliverables = [...partial.deliverables, { id: "d3", title: "后台管理系统" }];
+      delete partial.paid;
+      delete partial.seekerApproval;
+      partial.consent.confirmedBy = [TRIAL_APPROVAL_COUNTERPARTY];
+      const partialFile = path.join(dir, "expand-partial.json");
+      writeFileSync(partialFile, JSON.stringify({ additions: ["加做后台管理系统"], reestablished: partial }));
+      const partialRes = runTrialApprovalCli(["expand", "--boundary", approvedFile, "--input", partialFile, "--json"]);
+      if (partialRes.status !== 1 || partialRes.json?.status !== "rejected" || partialRes.json?.continueAllowed !== false) {
+        fail(`重立不齐的追加应拒绝：${partialRes.stdout}`);
+      }
+      for (const field of ["paid", "seekerApproval", "consent.confirmedBy"]) {
+        if (!(partialRes.json.missing ?? []).includes(field)) {
+          fail(`重立不齐缺项未点名 ${field}：${JSON.stringify(partialRes.json.missing)}`);
+        }
+      }
+
+      // 重立完整三件套并再次拍板 → 允许继续，新边界取代旧边界
+      const next = cloneTrialProposal();
+      next.deliverables = [...next.deliverables, { id: "d3", title: "后台管理系统可评审原型" }];
+      next.stopPoint = "做到后台管理系统可评审原型与复跑命令为止，不做生产部署";
+      next.paid = { paid: true, amount: 800, currency: "CNY", note: "追加范围按有偿试作确认" };
+      next.consent = {
+        ownership: "试作成果归候选方所有",
+        usage: ["仅用于本次招聘评估", "试作验收"],
+        confirmedBy: [TRIAL_APPROVAL_SEEKER, TRIAL_APPROVAL_COUNTERPARTY],
+        confirmedAt: "2026-12-29T05:20:00.000Z",
+      };
+      next.seekerApproval = { approved: true, at: "2026-12-29T05:25:00.000Z" };
+      const reestablishFile = path.join(dir, "expand-reestablish.json");
+      writeFileSync(reestablishFile, JSON.stringify({ additions: ["加做后台管理系统"], reestablished: next }));
+      const reapprovedFile = path.join(dir, "reapproved.json");
+      const reapproved = runTrialApprovalCli([
+        "expand",
+        "--boundary",
+        approvedFile,
+        "--input",
+        reestablishFile,
+        "--now",
+        TRIAL_APPROVAL_NOW,
+        "--out",
+        reapprovedFile,
+        "--json",
+      ]);
+      if (reapproved.status !== 0 || reapproved.json?.status !== "approved" || reapproved.json?.reapproved !== true) {
+        fail(`重立完整三件套并拍板应批准：${reapproved.stderr || reapproved.stdout}`);
+      }
+      if (reapproved.json.continueAllowed !== true || reapproved.json.startAllowed !== true) {
+        fail("重立三件套获批后应允许继续");
+      }
+      const newBoundary = reapproved.json.boundary ?? {};
+      if (newBoundary.id === oldBoundaryId || !/^tb-[0-9a-f]{12}$/.test(newBoundary.id ?? "")) {
+        fail(`重立后应是新边界：${newBoundary.id}`);
+      }
+      if (JSON.stringify(newBoundary.deliverables.map((d) => d.id)) !== JSON.stringify(["d1", "d2", "d3"])) {
+        fail(`新边界交付物应为 d1/d2/d3：${JSON.stringify(newBoundary.deliverables)}`);
+      }
+      if (reapproved.json.previousBoundaryId !== oldBoundaryId || reapproved.json.approval?.supersedes !== oldBoundaryId) {
+        fail("新边界/拍板记录未标明取代旧边界");
+      }
+      if (reapproved.json.approval?.revision !== 2) fail(`重立后拍板修订应为 2：${reapproved.json.approval?.revision}`);
+      const startNew = runTrialApprovalCli(["start", "--record", reapprovedFile, "--json"]);
+      if (startNew.status !== 0 || startNew.json?.startAllowed !== true || startNew.json?.boundary?.id !== newBoundary.id) {
+        fail(`新边界应通过开工门禁：${startNew.stdout}`);
+      }
+
+      // 旧边界记录未被悄悄扩大
+      const oldRead = JSON.parse(readFileSync(approvedFile, "utf8"));
+      if (oldRead.boundary?.id !== oldBoundaryId || oldRead.boundary?.deliverables?.length !== 2) {
+        fail("旧边界记录被改写（未经确认的追加不得落入旧边界）");
+      }
+
+      return "未重立三件套的追加一律拒绝（点名追加/越停止点/未知交付物原因且不产新边界）；重立不齐点名缺项仍拒；重立完整三件套并拍板→新边界 tb-* 取代旧边界（revision 2、交付物含 d3、可开工），旧边界不变";
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

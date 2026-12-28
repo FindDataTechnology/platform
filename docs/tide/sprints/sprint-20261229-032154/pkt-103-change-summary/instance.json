@@ -1,0 +1,161 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-103-change-summary",
+  "title": "变更摘要",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-h-seeker-approve-trial 故事收口：基于当前 main 基线（career.yaml version 19）重新落盘求职者拍板试作边界三件套内核 lib/trial-approval.js、CLI scripts/trial-approval.mjs 与 11 条单测，复用 lib/trial-produce.js 的 confirmTrialBoundary 作为边界单一事实源；scripts/test-career-stories.mjs 新增 acc-h-trial-1/acc-h-trial-2 两条真跑 CLI 场景判据（均 pass）；新增 career-seeker-approve-trial-evidence 载体并在 product-blueprints/career.yaml 为故事登记 links.changes（version 19→20，status 保持 ready）；未触碰 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json 等上次落 main 冲突文件。",
+    "changes": [
+      {
+        "area": "lib/trial-approval.js",
+        "description": "新增求职者拍板试作边界纯函数内核（零 IO）：reviewTrialProposal 校验三件套（交付物+停止点写明 / 付费与否显式 / 知情同意 ownership+usage）并要求 consent.confirmedBy 同时含 seeker 与 counterparty、求职者显式拍板 seekerApproval（approved=true + at，by 若给出须为本人），缺任一 → refused/TRIAL_BOUNDARY_INCOMPLETE 且 missing 点名缺项、boundary=null、startAllowed=false，明确拒绝 → declined/SEEKER_DECLINED；approved 时产出 tb-* 边界（复用 trial-produce confirmTrialBoundary）与 ta-* 内容寻址拍板记录（钉住 boundaryId/seeker/counterparty/approvedAt/revision/supersedes/checks）。reviewScopeExpansion 对追加范围未带 reestablished 一律 rejected/SCOPE_EXPANSION_REQUIRES_NEW_BOUNDARY 并逐项回报原因（addition_requires_new_boundary / beyond_confirmed_stop_point / stop_point_mismatch / not_in_confirmed_deliverables），旧边界不变；带 reestablished 时须重新通过完整三件套+双方确认+求职者再次拍板，且新边界 id 必须变化、不得丢弃已确认交付物，通过后 approval.revision+1、supersedes 指向旧边界。gateTrialStart 仅在三件套齐备且附与边界一致的求职者拍板记录时 startAllowed=true（否则 SEEKER_APPROVAL_REQUIRED / APPROVAL_BOUNDARY_MISMATCH / TRIAL_BOUNDARY_INCOMPLETE）。"
+      },
+      {
+        "area": "scripts/trial-approval.mjs",
+        "description": "新增试作边界拍板 CLI：review（--input <file|-> 读写 JSON，--now，--out 原子写，--json）/ expand（--boundary + --input）/ start（--record）；退出码 0=已批准或允许继续，1=拒绝/不开工（结构化结果在 stdout），2=用法或 IO 错误；不联网、不写用户默认账本。"
+      },
+      {
+        "area": "lib/trial-approval.test.mjs",
+        "description": "新增 11 条单测：三件套齐备+双方确认+求职者拍板→approved/startAllowed；逐项缺项与仅一方确认/未拍板→refused 点名缺项不开工；求职者明确拒绝→declined；seekerApproval.by 非本人→INVALID_FIELD；开工门禁只放行一致拍板记录；批准边界可直接交给 trial-produce 内核在边界内执行；追加未重立三件套一律拒绝且旧边界不变；重立不齐/未拍板拒绝点名缺项；重立完整并再次拍板→新边界取代旧边界（revision 2、supersedes、保留旧交付物、通过 start）；重立相同或丢弃已确认交付物仍拒绝；CLI 端到端 review/expand/start。"
+      },
+      {
+        "area": "scripts/test-career-stories.mjs",
+        "description": "新增 us-h-seeker-approve-trial.acc-h-trial-1 与 acc-h-trial-2 两条真跑 trial-approval CLI 的场景判据（临时目录、不联网、不写用户账本）：acc-h-trial-1 校验完整提案 review→approved/startAllowed、边界 tb-* 与拍板 ta-* 对齐且 checks 三项齐、start 放行；缺 deliverables/stopPoint/paid/consent.ownership/consent.usage/仅一方 confirmedBy/无 seekerApproval 任一→refused/TRIAL_BOUNDARY_INCOMPLETE、missing 点名缺项、boundary=null、报告含不开工、缺项记录过 start 门禁仍拒绝。acc-h-trial-2 校验对已拍板边界追加（加做后台管理系统/生产部署上线、越过停止点、未知交付物 d9）→rejected/SCOPE_EXPANSION_REQUIRES_NEW_BOUNDARY、逐项原因、不产新边界；重立三件套不齐（缺 paid/无拍板/仅对方确认）→仍拒并点名缺项；重立完整三件套（d1/d2/d3、新停止点、有偿、用途与确认更新、求职者再次拍板）→approved/reapproved、新边界 tb-* 取代旧边界（revision 2、supersedes 指向旧边界）、通过 start 门禁，旧批准记录保持不变。"
+      },
+      {
+        "area": "openspec/changes/career-seeker-approve-trial-evidence/*",
+        "description": "新增 story-evidence change（.openspec.yaml、proposal.md、acceptance.yaml、tasks.md、specs/career-seeker-approve-trial-evidence/spec.md）：acceptance.yaml 以 command-succeeds 声明两条场景指向 node scripts/test-career-stories.mjs --story us-h-seeker-approve-trial --scenario acc-h-trial-1|2；proposal/spec/tasks 写明判据口径、诚实边界（本地 JSON 拍板记录不冒充真实电子签名、不联网、不接远端服务）、非目标与双侧登记。change 保持活跃由 Tide gate/verdict 结算与后续归档，不手改主规格。"
+      },
+      {
+        "area": "product-blueprints/career.yaml",
+        "description": "为 us-h-seeker-approve-trial 登记 links.changes: [career-seeker-approve-trial-evidence]；在当前 main 基线（version 19，已含 recruiter-write-commitment 的 links 与 history v19）上 version 19→20、updated 2026-12-29，追加 history v20；故事正文、两条验收场景与 status: ready 保持不变（不手改 verified）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-103-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全 blocks（summary/changes/verification/risks/followUps）与 refs，status 置 review 并追加 changelog。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test lib/trial-approval.test.mjs",
+        "result": "tests 11 / suites 0 / pass 11 / fail 0 / cancelled 0 / skipped 0（含 CLI 端到端与批准边界交给 trial-produce 内核执行，exit 0，duration_ms 约 2834ms）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-h-seeker-approve-trial --scenario acc-h-trial-1",
+        "result": "pass us-h-seeker-approve-trial.acc-h-trial-1: 三件套齐备+双方确认+求职者拍板→approved/startAllowed（边界 tb-* + 拍板 ta-*）；缺 deliverables/stopPoint/paid/consent.ownership/consent.usage/consent.confirmedBy/seekerApproval 任一→refused 点名缺项、不开工、门禁拒绝（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-h-seeker-approve-trial --scenario acc-h-trial-2",
+        "result": "pass us-h-seeker-approve-trial.acc-h-trial-2: 未重立三件套的追加一律拒绝（点名追加/越停止点/未知交付物原因且不产新边界）；重立不齐点名缺项仍拒；重立完整三件套并拍板→新边界 tb-* 取代旧边界（revision 2、交付物含 d3、可开工），旧边界不变（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs career-seeker-approve-trial-evidence",
+        "result": "career-seeker-approve-trial-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/career.yaml",
+        "result": "product-blueprints/career.yaml: OK — 23 story(ies), version 20；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "/opt/homebrew/bin/openspec validate career-seeker-approve-trial-evidence --strict",
+        "result": "Change 'career-seeker-approve-trial-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change career-seeker-approve-trial-evidence",
+        "result": "ensure-purpose: career-seeker-approve-trial-evidence 已在 delta spec 带 Purpose（或无需补齐）（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"career\", limit: 0 })'",
+        "result": "stats={blueprintsScanned:1, activeChangesScanned:36, changeGaps:36, storyGaps:3, total:39, skippedExisting:0, returned:39}；targetHit=[]（us-h-seeker-approve-trial 不再列为无载体 story-gap，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "/Users/chengsishi/finddata/paas/node_modules/.bin/biome check lib/trial-approval.js lib/trial-approval.test.mjs scripts/trial-approval.mjs scripts/test-career-stories.mjs && node --check lib/trial-approval.js && node --check scripts/trial-approval.mjs && node --check lib/trial-approval.test.mjs && node --check scripts/test-career-stories.mjs && git diff --check",
+        "result": "Checked 4 files in 97ms. No fixes applied.（biome exit 0）；syntax_ok；git diff --check 无输出 exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-103-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；checks=[no-placeholder-markers, refs-resolve]、warnings=[]、errors=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事 us-h-seeker-approve-trial 的 status 保持 ready，本包未手改 verified；是否升 verified 由 Tide gate/verdict 按 acceptance.yaml 两条场景证据与归档结果结算。",
+      "「由我确认」以本地内容寻址 JSON 拍板记录（seekerApproval.approved + at + by 限本人，consent.confirmedBy 须同时含 seeker 与 counterparty）表达，不接入真实登录/身份认证/电子签名。",
+      "「对方发起试作 / 追加范围」由本地 JSON 输入（--input）提供，不接远端承诺登记服务或招聘平台、不联网；reestablished 要求全量三件套而非增量补丁，追加项与交付物自由文本不做语义匹配，按新边界 id 变化且保留旧已确认交付物判定。",
+      "career-seeker-approve-trial-evidence 保持活跃 change，未执行 openspec archive / 未合并主规格；归档留给流程门。",
+      "本包基于当前 main 基线（66aa4e32）重新实现并落盘，未改动 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json，规避上次 land 合并冲突文件。",
+      "product-blueprints/career.yaml 仅登记 links.changes 与版本/history（19→20），status 保持 ready；最终 verified 由 Tide 证据链判定。"
+    ],
+    "followUps": [
+      "归档 career-seeker-approve-trial-evidence 时按流程把 specs/career-seeker-approve-trial-evidence/spec.md 合并进 openspec/specs/。",
+      "由 Tide gate/verdict 按 acc-h-trial-1/acc-h-trial-2 场景证据结算 us-h-seeker-approve-trial 故事状态，不手工改蓝图状态。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/career-seeker-approve-trial-evidence/proposal.md"
+    },
+    {
+      "id": "acceptance-decl",
+      "path": "../../../../../openspec/changes/career-seeker-approve-trial-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/career-seeker-approve-trial-evidence/tasks.md"
+    },
+    {
+      "id": "spec-delta",
+      "path": "../../../../../openspec/changes/career-seeker-approve-trial-evidence/specs/career-seeker-approve-trial-evidence/spec.md"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/career.yaml"
+    },
+    {
+      "id": "trial-approval-kernel",
+      "path": "../../../../../lib/trial-approval.js"
+    },
+    {
+      "id": "trial-approval-cli",
+      "path": "../../../../../scripts/trial-approval.mjs"
+    },
+    {
+      "id": "trial-approval-tests",
+      "path": "../../../../../lib/trial-approval.test.mjs"
+    },
+    {
+      "id": "career-story-tests",
+      "path": "../../../../../scripts/test-career-stories.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "pkt-103 补全 career 故事 us-h-seeker-approve-trial（求职者拍板试作边界三件套）：基于当前 main 基线（career.yaml v19）重新落盘 lib/trial-approval.js / scripts/trial-approval.mjs / lib/trial-approval.test.mjs 与 openspec change career-seeker-approve-trial-evidence；scripts/test-career-stories.mjs 新增 acc-h-trial-1/2 两条真跑 CLI 场景判据；career.yaml 登记 links.changes（version 19→20，status 保持 ready）；补全变更摘要对象实例并置 status=review"
+    }
+  ]
+}
