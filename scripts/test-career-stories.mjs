@@ -178,6 +178,26 @@ function loadRecruitmentReceipt() {
     || !r.scenarios.includes("acc-a-import-2")) {
     fail(`回执 scenarios=${JSON.stringify(r?.scenarios)}`);
   }
+  // 诚实边界（task 3.1–3.3）：字段命名漂移、导出形态漂移、未知薪资口径须在回执显式登记
+  const fm = r?.field_mapping ?? {};
+  const fmSource = String(fm.source_id ?? "");
+  const fmFetched = String(fm.fetched_at ?? "");
+  if (!fmSource.includes("job_id") || !fmSource.includes("source_job_id")) {
+    fail(`回执 field_mapping.source_id 未登记到 job_id/source_job_id：${fmSource}`);
+  }
+  if (!fmFetched.includes("captured_at")) {
+    fail(`回执 field_mapping.fetched_at 未登记到 captured_at：${fmFetched}`);
+  }
+  const notes = Array.isArray(r?.honest_notes) ? r.honest_notes.join("\n") : "";
+  if (!(/source_id/.test(notes) && /job_id/.test(notes) && /captured_at/.test(notes))) {
+    fail("回执 honest_notes 未登记 source_id/fetched_at → job_id/source_job_id + captured_at 命名漂移");
+  }
+  if (!(/JSON/.test(notes) && /CSV/i.test(notes) && /user_export/.test(notes))) {
+    fail("回执 honest_notes 未登记「导出 JSON」→ CSV/user_export 形态漂移");
+  }
+  if (!(/user_export/.test(notes) && /salary_min\/salary_max/.test(notes) && /manual_paste/.test(notes))) {
+    fail("回执 honest_notes 未登记 user_export 缺键 vs manual_paste 显式 null 的薪资口径");
+  }
   return r;
 }
 function assertImportReceipt(r) {
@@ -190,11 +210,18 @@ function assertImportReceipt(r) {
   if (pj.raw_hash !== m.input_sha256) fail("回执 manual_paste raw_hash 与输入原文哈希不一致");
   if (!pj.captured_at) fail("回执 manual_paste 缺 captured_at");
   if (pj.company_anchor !== "unresolved") fail(`回执 manual_paste company_anchor=${pj.company_anchor}`);
-  if (pj.salary_min !== null || pj.salary_max !== null) fail("回执 manual_paste 未知薪资应 null");
+  if ("source_id" in pj || "fetched_at" in pj) fail("回执 manual_paste 不得伪造蓝图旧名 source_id/fetched_at");
+  for (const [label, job] of [["preview", pj], ["import", m?.import?.job ?? {}], ["get", m?.get?.job ?? {}]]) {
+    if (!("salary_min" in job) || !("salary_max" in job)) {
+      fail(`回执 manual_paste.${label} 未知薪资应显式写 salary_min/salary_max=null`);
+    }
+    if (job.salary_min !== null || job.salary_max !== null) fail(`回执 manual_paste.${label} 未知薪资应 null`);
+  }
   if (m?.import?.status !== "ok" || m?.import?.job_id !== pj.job_id) fail("回执 manual_paste.import 未返回同一 job_id");
   const my = r?.acc_a_import_1?.salary_unknown?.job ?? {};
   if (my.salary_text !== null || my.salary_min !== null || my.salary_max !== null) fail("回执面议薪资应 null");
   if (my.company_anchor !== "unresolved") fail("回执面议公司锚应 unresolved");
+  if ("source_id" in my || "fetched_at" in my) fail("回执面议不得伪造 source_id/fetched_at");
   const ex = r?.acc_a_import_1?.user_export ?? {};
   const ej = ex?.preview?.job ?? {};
   if (ex?.preview?.status !== "ok" || ej.source !== "linkedin" || ej.capture_mode !== "user_export") {
@@ -202,9 +229,21 @@ function assertImportReceipt(r) {
   }
   if (ej.source_job_id !== "3901234567") fail(`回执 user_export source_job_id=${ej.source_job_id}`);
   if (!ej.captured_at) fail("回执 user_export 缺 captured_at");
-  if ((ej.salary_min ?? null) !== null || (ej.salary_max ?? null) !== null) fail("回执 user_export 未知薪资应 null");
+  for (const [label, job] of [["preview", ej], ["import", ex?.import?.job ?? {}], ["get", ex?.get?.job ?? {}]]) {
+    if ("salary_min" in job || "salary_max" in job) {
+      fail(`回执 user_export.${label} 未知薪资不应写 salary_min/salary_max 键`);
+    }
+    if ("source_id" in job || "fetched_at" in job) {
+      fail(`回执 user_export.${label} 不得伪造 source_id/fetched_at`);
+    }
+  }
   if (ex?.import?.status !== "ok" || ex?.import?.job_id !== ej.raw_hash) fail("回执 user_export import job_id 应为 raw_hash");
   if (r?.acc_a_import_1?.batch_export_rejected?.code !== "single_job_only") fail("回执批量导出应拒绝 single_job_only");
+  const jx = r?.acc_a_import_1?.json_export_unsupported ?? {};
+  if (jx.status !== "rejected" || jx.code !== "invalid_payload"
+    || "job" in jx || "jobs" in jx || "draft_id" in jx) {
+    fail(`回执 JSON 导出应如实登记 rejected/invalid_payload 且无岗位：${JSON.stringify(jx)}`);
+  }
 }
 function assertErrorReceipt(r) {
   const e = r?.acc_a_import_2 ?? {};
@@ -1390,6 +1429,15 @@ export async function wages() {
         ),
       );
       if (report.ok !== true || report.degraded !== false) fail("合法主体标识核验应产出 ok 且未降级报告");
+      const limitations = Array.isArray(report.limitations) ? report.limitations : [];
+      for (const must of ["标题匹配", "存量快照", "隐名"]) {
+        if (!limitations.some((item) => typeof item === "string" && item.includes(must))) {
+          fail(`报告 limitations 缺少检索局限说明「${must}」：${JSON.stringify(limitations)}`);
+        }
+      }
+      if (typeof report.zeroHitDiscipline !== "string" || !report.zeroHitDiscipline.includes("零命中")) {
+        fail(`报告缺 zeroHitDiscipline 零命中纪律说明：${JSON.stringify(report.zeroHitDiscipline)}`);
+      }
       for (const key of ["business", "judgments", "wages"]) {
         const s = report.sources?.[key];
         if (!s || s.status !== "ok") fail(`源 ${key} 应返回 ok：${JSON.stringify(s)}`);
@@ -1437,6 +1485,16 @@ export async function wages() { return { province: "北京市", year: 2024, urba
       for (const key of ["urban_unit", "urban_on_post"]) {
         if (empty.sources.wages.calibers[key].value !== null) fail(`零命中薪资口径 ${key} 必须以 null 标注未查到`);
         if (empty.sources.wages.calibers[key].status !== "not_found") fail(`零命中薪资口径 ${key} 应标 not_found`);
+      }
+
+      // 主体锚：品牌名拒绝（只接受统一社会信用代码或企业法律全称）
+      const brandRejected = spawnSync(
+        process.execPath,
+        [ATTEST_CLI, "attest", "--subject", "腾讯", "--province", "北京市", "--json"],
+        { cwd: ROOT, encoding: "utf8", timeout: 30_000 },
+      );
+      if (brandRejected.status !== 2 || !/ANCHOR_BRAND_REJECTED/.test(brandRejected.stderr ?? "")) {
+        fail(`品牌名主体锚应被拒绝并提示改用信用代码或法律全称：status=${brandRejected.status} stderr=${brandRejected.stderr}`);
       }
       return "三源各自返回且带来源+查询时间；劳动争议按案由+年份；薪资两口径分列；零命中明确标注不估算";
     } finally {
@@ -1497,6 +1555,25 @@ export async function wages() {
       }
       if (bare.sources.wages.calibers.urban_unit.value !== null || bare.sources.wages.calibers.urban_on_post.value !== null) {
         fail("无适配器时薪资口径不得估算填充");
+      }
+
+      // 缺 --province：工资源 unavailable/province_missing + 补参降级路径，两口径保持 null
+      const noProvince = JSON.parse(
+        execFileSync(
+          process.execPath,
+          [ATTEST_CLI, "attest", "--subject", "91440300708461136T", "--year", "2024", "--adapters", adapters, "--now", now, "--json"],
+          { cwd: ROOT, encoding: "utf8", timeout: 30_000, stdio: ["ignore", "pipe", "pipe"] },
+        ),
+      );
+      const npw = noProvince.sources.wages;
+      if (npw.status !== "unavailable" || npw.reason !== "province_missing") {
+        fail(`缺省份时工资源应标 unavailable/province_missing：${JSON.stringify(npw)}`);
+      }
+      if (!Array.isArray(npw.fallback) || !npw.fallback.some((item) => typeof item === "string" && item.includes("--province"))) {
+        fail(`缺省份降级路径应提示补 --province：${JSON.stringify(npw.fallback)}`);
+      }
+      if (npw.calibers.urban_unit.value !== null || npw.calibers.urban_on_post.value !== null) {
+        fail("缺省份时薪资口径不得估算填充");
       }
       return "某源不可用标 unavailable 并给降级路径；未用估算填充；未配置适配器同样降级不造数";
     } finally {

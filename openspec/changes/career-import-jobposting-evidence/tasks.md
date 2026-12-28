@@ -20,10 +20,10 @@
 
 ## 3. 诚实边界 / 未做（不改故事状态）
 
-- [ ] 3.1 蓝图场景文案写 `source_id + fetched_at`：实现字段真源为 `job_id` / `source_job_id` + `captured_at`（另有 `source` / `capture_mode` / `raw_hash`），回执 `field_mapping` 显式登记对应；不伪造缺失字段
-- [ ] 3.2 蓝图场景 Given 写「粘贴文本或导出 JSON」：已接线实现是 BOSS 粘贴文本（`manual_paste`）与领英用户导出 `Jobs.csv`（`user_export`）；字面 JSON 导出文件未接 `preview_job_posting`，按漂移如实登记，不伪造支持
-- [ ] 3.3 `user_export` 载荷未知薪资不写 `salary_min/salary_max` 键（构造默认 None、读回保持缺键）；`manual_paste` 显式写 `null`；判据把 null/缺键都视为未知，不估算
-- [ ] 3.4 故事 `status` 保持 `ready`，不改 `product-blueprints/*.yaml` 的验收正文，不把故事手改成 verified；是否升 verified / 归档留给流程门
+- [x] 3.1 蓝图场景文案写 `source_id + fetched_at`：实现字段真源为 `job_id` / `source_job_id` + `captured_at`（另有 `source` / `capture_mode` / `raw_hash`），回执 `field_mapping` 显式登记对应；不伪造缺失字段（判据断言 `field_mapping` 与 `honest_notes` 登记、观测载荷不含 `source_id`/`fetched_at`）
+- [x] 3.2 蓝图场景 Given 写「粘贴文本或导出 JSON」：已接线实现是 BOSS 粘贴文本（`manual_paste`）与领英用户导出 `Jobs.csv`（`user_export`）；字面 JSON 导出文件未接 `preview_job_posting`，按漂移如实登记，不伪造支持（探针实传 JSON 得 `rejected/invalid_payload`，回执 `json_export_unsupported` + `honest_notes` 登记，判据断言）
+- [x] 3.3 `user_export` 载荷未知薪资不写 `salary_min/salary_max` 键（构造默认 None、读回保持缺键）；`manual_paste` 显式写 `null`；判据把 null/缺键都视为未知，不估算（探针断言 export 缺键 + 构造默认 None，判据断言 preview/import/get 缺键与 manual_paste 显式 null）
+- [x] 3.4 故事 `status` 保持 `ready`，不改 `product-blueprints/*.yaml` 的验收正文，不把故事手改成 verified；是否升 verified / 归档留给流程门
 
 ## Workflow follow-up
 

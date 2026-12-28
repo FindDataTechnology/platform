@@ -53,6 +53,15 @@ def assert_no_job(payload: dict, label: str) -> None:
         assert key not in payload, f"{label} 返回了伪造的 {key}: {payload}"
 
 
+def assert_trace_fields(job: dict, label: str) -> None:
+    """溯源字段真源是 job_id/source_job_id + captured_at，不得伪造蓝图旧名 source_id/fetched_at。"""
+    assert not ({"source_id", "fetched_at"} & set(job)), \
+        f"{label} 不应出现蓝图场景旧名 source_id/fetched_at：{sorted(job)}"
+    assert job.get("captured_at"), f"{label} 缺 captured_at"
+    assert job.get("raw_hash") and job.get("source") and job.get("capture_mode"), \
+        f"{label} 缺溯源字段 source/capture_mode/raw_hash"
+
+
 def parse_iso(ts: str) -> datetime:
     assert isinstance(ts, str) and ts.strip(), f"时间戳不是非空字符串：{ts!r}"
     return datetime.fromisoformat(ts.replace("Z", "+00:00"))
@@ -88,6 +97,7 @@ def run_scenario_1(repo: Path, workdir: str) -> tuple[str, dict]:
     assert job["raw_hash"] == sha256_text(text), "raw_hash 必须等于用户原文 sha256"
     assert job["job_id"] == job["raw_hash"], "manual_paste 无平台真 id 时 job_id 由 raw_hash 派生"
     parse_iso(job["captured_at"])
+    assert_trace_fields(job, "manual_paste")
     assert job["company_anchor"] == "unresolved", "只有品牌名（云帆科技）时主体锚必须 unresolved"
     assert "salary_min" in job and job["salary_min"] is None, "薪资未知时必须显式存 null"
     assert "salary_max" in job and job["salary_max"] is None, "薪资未知时必须显式存 null"
@@ -112,6 +122,7 @@ def run_scenario_1(repo: Path, workdir: str) -> tuple[str, dict]:
     assert mianyi_job["salary_min"] is None and mianyi_job["salary_max"] is None, "面议薪资必须显式 null"
     assert mianyi_job["company_anchor"] == "unresolved", "只有品牌名时主体锚必须 unresolved"
     assert mianyi_job["job_id"] == sha256_text(paste_text), "标签式短粘贴 raw_hash/job_id 仍取用户原文哈希"
+    assert_trace_fields(mianyi_job, "manual_paste(面议)")
 
     # ── 3) 领英用户导出（user_export CSV，单条）→ preview → import → get ──
     export_preview = server.preview_job_posting(EXPORT_SINGLE_CSV, "linkedin", "user_export")
@@ -121,15 +132,24 @@ def run_scenario_1(repo: Path, workdir: str) -> tuple[str, dict]:
     assert export_job["capture_mode"] == "user_export", f"capture_mode={export_job.get('capture_mode')}"
     assert export_job["source_job_id"] == "3901234567", "导出 URL 解析出的平台岗位 id 必须保留"
     parse_iso(export_job["captured_at"])
-    assert export_job.get("salary_min") is None and export_job.get("salary_max") is None, "导出未知薪资不得估算"
+    assert_trace_fields(export_job, "user_export")
+    # user_export 载荷的未知薪资不写 salary_min/salary_max 键（构造默认 None、读回保持缺键），不估算
+    assert "salary_min" not in export_job and "salary_max" not in export_job, \
+        f"user_export 未知薪资不应写 salary_min/salary_max 键：{sorted(export_job)}"
     assert export_job["company_anchor"] == "unresolved", "导出只有品牌名时主体锚 unresolved"
     export_imported = server.import_job_posting(export_preview["draft_id"], confirm=True)
     assert export_imported.get("status") == "ok", f"导出 import 未成功：{export_imported}"
     assert export_imported.get("job_id") == export_job["raw_hash"], "导出导入 job_id 由 raw_hash 派生"
-    M.JobPosting(**{**export_job, "job_id": export_imported["job_id"]})
+    export_model = M.JobPosting(**{**export_job, "job_id": export_imported["job_id"]})
+    assert export_model.salary_min is None and export_model.salary_max is None, \
+        "JobPosting 构造默认把未知薪资置 None（不估算）"
     export_got = server.get_job_posting(export_imported["job_id"])
     assert export_got.get("status") == "ok" and export_got["job"] == export_job, "导出落库读回应一致"
     assert export_got["job"]["source_job_id"] == "3901234567", "读回后平台 source_job_id 仍在"
+    for label, payload in (("import", export_imported.get("job") or {}),
+                           ("get", export_got.get("job") or {})):
+        assert "salary_min" not in payload and "salary_max" not in payload, \
+            f"user_export {label} 读回应保持 salary_min/salary_max 缺键：{sorted(payload)}"
 
     # ── 4) 批量导出仍拒绝（preview 一次只解析一条，不造岗位） ──
     batch_csv = (work / LINKEDIN_BATCH_FIXTURE).read_text(encoding="utf-8")
@@ -137,6 +157,17 @@ def run_scenario_1(repo: Path, workdir: str) -> tuple[str, dict]:
     assert batch.get("status") == "rejected" and batch.get("code") == "single_job_only", \
         f"批量导出应拒绝 single_job_only：{batch}"
     assert_no_job(batch, "批量导出 preview")
+
+    # ── 5) 字面 JSON 导出未接 preview_job_posting：如实拒绝，不伪造支持 ──
+    json_export = json.dumps({
+        "title": "Backend",
+        "company": "Acme",
+        "url": "https://www.linkedin.com/jobs/view/3901234567",
+    }, ensure_ascii=False)
+    json_out = server.preview_job_posting(json_export, "linkedin", "user_export")
+    assert json_out.get("status") == "rejected" and json_out.get("code") == "invalid_payload", \
+        f"字面 JSON 导出未接 user_export 解析，应如实拒绝 invalid_payload：{json_out}"
+    assert_no_job(json_out, "JSON 导出 preview")
 
     observations = {
         "manual_paste": {
@@ -160,10 +191,12 @@ def run_scenario_1(repo: Path, workdir: str) -> tuple[str, dict]:
             "get": export_got,
         },
         "batch_export_rejected": batch,
+        "json_export_unsupported": json_out,
     }
     summary = (
         "preview/import 归一化 JobPosting：manual_paste job_id=raw_hash/captured_at 在、"
-        "公司锚 unresolved、薪资 null；user_export source_job_id=3901234567；批量导出拒绝不造岗位"
+        "公司锚 unresolved、薪资显式 null；user_export source_job_id=3901234567、未知薪资缺键；"
+        "批量导出拒绝不造岗位；字面 JSON 导出被拒 invalid_payload（仅接 CSV）"
     )
     return summary, observations
 
@@ -312,7 +345,7 @@ def build_receipt(repo: Path, obs1: dict, obs2: dict, subject_commit: str | None
         "acc_a_import_2": obs2,
         "honest_notes": [
             "蓝图场景文案 source_id + fetched_at 对应实现字段 job_id/source_job_id + captured_at（2026-12-12 产品侧裁决的归一化最小集：source / capture_mode / captured_at / raw_hash / job_id）。",
-            "蓝图场景 Given『导出 JSON』在已接线实现中的形态是领英用户导出 Jobs.csv（capture_mode=user_export）；字面 JSON 导出文件未接 preview_job_posting，此处如实记漂移，不伪造支持。",
+            "蓝图场景 Given『导出 JSON』在已接线实现中的形态是领英用户导出 Jobs.csv（capture_mode=user_export）；字面 JSON 导出文件未接 preview_job_posting（探针实传 JSON 得 rejected/invalid_payload，no rows parsed from user export），此处如实记漂移，不伪造支持。",
             "user_export 载荷的未知薪资不写 salary_min/salary_max 键（JobPosting 模型构造时默认 None，落库读回保持缺键）；manual_paste 显式写 null。判据按 null/缺键皆视为未知，不估算。",
             "本条证据跑的是兄弟仓 fd-recruitment-mcp@0b13d2d8 的 origin/main 导出副本（git archive），所有调用用临时 SQLite 库，无网络请求。",
         ],

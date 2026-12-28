@@ -1,0 +1,182 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-007-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change bench-domain-units-evidence 收尾归档：用 openspec archive 把活跃区 change（17/17 任务已勾选的 complete-but-open 状态）整体移入 openspec/changes/archive/2026-12-29-bench-domain-units-evidence/（5 个文件与 HEAD 原件字节一致），并把规格增量（Purpose 与 4 条 Requirement，含 acc-bench-units-1/2 两条场景）合并进主规格 openspec/specs/bench-domain-units-evidence/spec.md；归档前后复跑 acc-bench-units-1/2 场景探针、全部 12 条 bench 场景判据、17 条 bench-domain-units 单测与 43 条相关 bench 单测全绿，声明/蓝图/主规格 strict 校验通过，故事 us-bench-domain-units 保持 draft 且仍经 links.changes 关联该 change（由 Tide gate/verdict 结算，未手改）。",
+    "changes": [
+      {
+        "area": "openspec/changes/bench-domain-units-evidence/ → openspec/changes/archive/2026-12-29-bench-domain-units-evidence/",
+        "description": "收尾归档：执行 openspec archive bench-domain-units-evidence --yes --json；.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、specs/bench-domain-units-evidence/spec.md 共 5 个文件原样移入归档目录（逐一 diff 与 git HEAD 原件字节一致），活跃区不再残留该 complete-but-open change（openspec list 中不再出现，archive-hygiene offender 列表命中 0）。"
+      },
+      {
+        "area": "openspec/specs/bench-domain-units-evidence/spec.md",
+        "description": "openspec archive 将规格增量的 Purpose 与 4 条 Requirement（domain_list 三域可用性与活键解析；领域单元声明固定字段集与覆盖缺口诚实口径；未登录或凭据失效按网关鉴权拒绝且不返回评测数据；场景声明与蓝图双侧登记）合并入主规格（totals: added 4, modified 0, removed 0, renamed 0，## ADDED Requirements → ## Requirements）；归档后 openspec validate bench-domain-units-evidence --strict 输出 Specification 'bench-domain-units-evidence' is valid。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-007-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs（指向归档 change 各文件、合并后的主规格、bench 蓝图、场景探针、相关实现与单测、校验与归档卫生脚本），status 置为 review、version 置为 1.0.0，changelog 追加本次记录，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-bench-stories.mjs --story us-bench-domain-units --scenario acc-bench-units-1",
+        "result": "归档前后各跑一次均 exit 0：pass us-bench-domain-units.acc-bench-units-1: domain_list 含 legal/gov/ontology（ontology 活键 data-ontology）；domain_units(domain=legal) 返回 50 条，每条含 external_key/kind/tier/keys/display_columns（2026-12-28 真实回执夹具）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-bench-stories.mjs --story us-bench-domain-units --scenario acc-bench-units-2",
+        "result": "归档前后各跑一次均 exit 0：pass us-bench-domain-units.acc-bench-units-2: 未登录或凭据失效被网关鉴权拒绝（zhiyantai 声明 Authorization，bench access=auth 且 evidence.public_ok=false）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-bench-stories.mjs 全部 12 条 bench 场景判据（mcp-1/2、addr-1/2、pv-1/2、q-1/2、units-1/2、ve-1/2）",
+        "result": "归档前逐条运行全部 exit 0 输出 pass；既有 10 条 bench 场景判据保持 pass",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/bench-domain-units.test.mjs",
+        "result": "归档前后各跑一次均 exit 0：tests 17 / pass 17 / fail 0（worktree 无 node_modules，按仓库约定建 gitignored 软链 node_modules -> /Users/chengsishi/finddata/paas/node_modules 后运行，验证后已移除软链）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/bench-pipeline-client.test.mjs test/bench-batch-list.test.mjs test/bench-batch-quarantine.test.mjs test/bench-batch-compare.test.mjs test/bench-batch-provenance.test.mjs",
+        "result": "exit 0：tests 43 / pass 43 / fail 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs bench-domain-units-evidence",
+        "result": "归档前：bench-domain-units-evidence: 2 scenario declaration(s) valid（exit 0）；归档后该脚本只扫活跃区 change 目录，输出 bench-domain-units-evidence: no acceptance.yaml scenarios (ok)（exit 0），归档 acceptance.yaml 与 HEAD 字节一致",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate bench-domain-units-evidence --strict；openspec validate --archived",
+        "result": "归档前：Change 'bench-domain-units-evidence' is valid（exit 0）；归档后主规格：Specification 'bench-domain-units-evidence' is valid（exit 0）；openspec validate --archived 输出 ✓ change/2026-12-29-bench-domain-units-evidence（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive bench-domain-units-evidence --yes --json",
+        "result": "exit 0：archivedAs=2026-12-29-bench-domain-units-evidence，specsUpdated=true，totals added 4 / modified 0 / removed 0 / renamed 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/bench.yaml",
+        "result": "归档前后各跑一次均 exit 0：product-blueprints/bench.yaml: OK — 10 story(ies), version 7；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list（过滤 us-bench-domain-units）",
+        "result": "归档后：us-bench-domain-units draft changes(1): bench-domain-units-evidence:未判（故事仍识别该载体 change，status 保持 draft 未手改）",
+        "status": "passed"
+      },
+      {
+        "command": "逐一 diff 归档文件与 git show HEAD 原件；git diff --check",
+        "result": "5 个迁移文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/bench-domain-units-evidence/spec.md、tasks.md）均 IDENTICAL（字节一致）；git diff --check exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "本 change 已从 complete-but-open offender 列表移除（输出中 bench-domain-units-evidence 命中 0）；该仓库级测试仍因并行工作包负责的其他活跃 change 未归档而失败（tests 4 / pass 3 / fail 1），超出本包 scope，未改动它们",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "仓库级 archive-hygiene 测试在当前 worktree 仍非全绿：本 change 已归档移除，剩余 offender 均属并行工作包的活跃 change（agent-rbac-*、career-*、gov-politics-* 等），需各自收尾包归档后整体才转绿。",
+      "归档后 scripts/check-story-acceptance-decl.mjs 只扫活跃区 change 目录，输出 no acceptance.yaml scenarios (ok)；归档的 acceptance.yaml 声明有效性由归档前 2 条 valid 输出与归档文件字节一致性佐证。",
+      "本 worktree 初始无 node_modules（首次直接跑 node --test test/bench-domain-units.test.mjs 报 ERR_MODULE_NOT_FOUND: @modelcontextprotocol/sdk）；按仓库既有做法临时建 gitignored 软链 node_modules -> /Users/chengsishi/finddata/paas/node_modules 后 17/17 通过，验证后已移除软链，未提交任何依赖变更。",
+      "上一轮 sprint-20261229-000715/pkt-102 的 change-summary instance.json 中 refs 仍指向归档前活跃区路径 openspec/changes/bench-domain-units-evidence/...（历史 sprint 交付物，本包未改写），如需保持 refs 可解析可在后续维护中更新。",
+      "故事 us-bench-domain-units 的最终 verdict 仍需 Tide gate/verdict 按场景证据结算（tide-blueprint list 显示「未判」）；本包保持 status=draft，未手改 verified。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 bench-domain-units-evidence 证据结算通过后，us-bench-domain-units 可按证据晋级（不要手改蓝图 status）。",
+      "其余并行收尾包归档后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认 complete-but-open offender 清零。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-domain-units-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-domain-units-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-domain-units-evidence/specs/bench-domain-units-evidence/spec.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-domain-units-evidence/tasks.md"
+    },
+    {
+      "id": "archived-openspec-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-domain-units-evidence/.openspec.yaml"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/bench-domain-units-evidence/spec.md"
+    },
+    {
+      "id": "bench-blueprint",
+      "path": "../../../../../product-blueprints/bench.yaml"
+    },
+    {
+      "id": "bench-stories-probe",
+      "path": "../../../../../scripts/test-bench-stories.mjs"
+    },
+    {
+      "id": "bench-domain-units-impl",
+      "path": "../../../../../lib/bench-domain-units.js"
+    },
+    {
+      "id": "bench-pipeline-client-impl",
+      "path": "../../../../../lib/bench-pipeline-client.js"
+    },
+    {
+      "id": "bench-ops-mcp",
+      "path": "../../../../../server/bench-ops-mcp.js"
+    },
+    {
+      "id": "domain-units-test",
+      "path": "../../../../../test/bench-domain-units.test.mjs"
+    },
+    {
+      "id": "domain-list-fixture",
+      "path": "../../../../../test/fixtures/bench/domain-list-2026-12-28.json"
+    },
+    {
+      "id": "acceptance-decl-check",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    },
+    {
+      "id": "blueprint-check",
+      "path": "../../../../../scripts/check-product-blueprint.mjs"
+    },
+    {
+      "id": "archive-hygiene-test",
+      "path": "../../../../../scripts/test-openspec-archive-hygiene.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-007 完成 bench-domain-units-evidence 收尾归档：openspec archive 将 change 移入 openspec/changes/archive/2026-12-29-bench-domain-units-evidence/，主规格 specs/bench-domain-units-evidence/spec.md 合并 4 条 Requirement；归档前后复跑 acc-bench-units-1/2 场景探针、全部 12 条 bench 场景判据、17 条 bench-domain-units 单测与 43 条相关 bench 单测、声明/蓝图/主规格 strict 校验并记录真实输出与遗留风险"
+    }
+  ]
+}

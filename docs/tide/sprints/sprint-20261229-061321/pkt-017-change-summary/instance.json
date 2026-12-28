@@ -1,0 +1,159 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-017-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "收尾归档 change erp-template-switch-evidence：补齐缺失的 tasks.md 勾选清单（对应 tasks.yaml 的 1.1 implement 与 2.1 verify），执行 openspec archive 把 change 迁到 openspec/changes/archive/2026-12-29-erp-template-switch-evidence/，3 条 requirements 连同 ## Purpose 实写段落合并进 openspec/specs/erp-template-switch-evidence/spec.md；归档后两条场景判据 acc-erp-ts-1 / acc-erp-ts-2、16 条单测与 erp 蓝图 strict 复跑全部通过，故事 us-erp-template-switch 的 status 保持 draft。",
+    "changes": [
+      {
+        "area": "openspec/changes/archive/2026-12-29-erp-template-switch-evidence/tasks.md",
+        "description": "补齐原 change 缺失的可核对勾选清单：按 tasks.yaml 写出 1.1 [implement / tide-implementer] 的载体交付（lib/erp-template-switch.js、test/fixtures/erp/template-switch.json、test/erp-template-switch.test.mjs 16 条单测、scripts/test-erp-stories.mjs 两条场景判据、acceptance.yaml 2 条场景声明、product-blueprints/erp.yaml links.changes 双侧登记）与 2.1 / 2.2 验证项，并写明 Workflow follow-up 的归档结果；全部 [x] 与实测一致。"
+      },
+      {
+        "area": "openspec/changes/erp-template-switch-evidence → openspec/changes/archive/2026-12-29-erp-template-switch-evidence/",
+        "description": "归档前备份 openspec/specs 到 /tmp/pkt-017-specs-backup/specs-before-archive，随后执行 openspec archive erp-template-switch-evidence --yes --json：change 目录整体迁入 archive（.openspec.yaml、acceptance.yaml、proposal.md、specs/erp-template-switch-evidence/spec.md、tasks.yaml、tasks.md）；openspec list 中该 change 不再作为活跃 change 出现。"
+      },
+      {
+        "area": "openspec/specs/erp-template-switch-evidence/spec.md",
+        "description": "归档合并产出主规格：3 条 ADDED Requirements（模板成套切换与旧专有科目保留余额处置、切换不改写历史分录且新模板只影响切换后过账、场景声明与蓝图双侧登记）由 delta 合并为 ## Requirements，沿用 delta 的 ## Purpose 实写段落（非占位符），openspec validate --type spec --strict 通过。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate erp-template-switch-evidence --strict（补齐 tasks.md 后、归档前）",
+        "result": "Change 'erp-template-switch-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive erp-template-switch-evidence --yes --json",
+        "result": "archivedAs=2026-12-29-erp-template-switch-evidence，specsUpdated=true，totals.added=3（modified 0 / removed 0 / renamed 0），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate erp-template-switch-evidence --type spec --strict",
+        "result": "Specification 'erp-template-switch-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec list | grep -c erp-template-switch",
+        "result": "0 —— 活跃 change 列表不再出现该 change（已归档），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-erp-stories.mjs --story us-erp-template-switch --scenario acc-erp-ts-1",
+        "result": "pass us-erp-template-switch.acc-erp-ts-1：跨境 crossborder@1.1.2 → 餐饮 restaurant@1.0.0（2026-12-28），科目表 X-0001..X-0008 → R-0001..R-0007/K-1401、4 动作过账规则整体替换、旧专有科目 8 个按 retain_balances 退役且余额快照等于切前读数、SAME_TEMPLATE/UNKNOWN_TEMPLATE fail-closed，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-erp-stories.mjs --story us-erp-template-switch --scenario acc-erp-ts-2",
+        "result": "pass us-erp-template-switch.acc-erp-ts-2：3 笔跨境历史分录切后逐字节不变、回查历史科目余额逐字段一致，切换后 2 笔事件按餐饮模板落 R-0006/R-0001 与 R-0002/K-1401，全账借 336.00 = 贷 336.00 自洽，早于切换日事件被拒 EVENT_BEFORE_SWITCH，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/erp-template-switch.test.mjs",
+        "result": "tests 16 / pass 16 / fail 0 / skipped 0，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/erp.yaml",
+        "result": "product-blueprints/erp.yaml: OK — 11 story(ies), version 11；strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict | grep -i erp-template-switch",
+        "result": "无输出（grep exit 1）：无 erp-template-switch 相关违例（归档后蓝图 links.changes 关系仍计入）；其余 12 处违例为基线既有噪声（跨仓 change 搜索空间等），与本 change 无关",
+        "status": "passed"
+      },
+      {
+        "command": "evaluateChangeAcceptanceGate(root, { changeId: \"erp-template-switch-evidence\", dir: \"openspec/changes/archive/2026-12-29-erp-template-switch-evidence\", archived: true })",
+        "result": "ok=true，errors=[]，warnings=[]，coverage total 2 / declared 2 / ratio 1 / missing []（归档目录的 acceptance.yaml 声明 2/2 覆盖仍可判）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs erp-template-switch-evidence（归档后）",
+        "result": "erp-template-switch-evidence: no acceptance.yaml scenarios (ok)，exit 0（该脚本只读活跃目录；归档前同命令输出 2 scenario declaration(s) valid，归档目录经 archived 口径 acceptance gate 评估为 2/2 覆盖）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "tests 4 / pass 3 / fail 1：基线上 31 个已完成未归档 change 的既存 offender 列表，输出中不含 erp-template-switch-evidence（本 change 已归档，不再是在途 offender）；该失败与本包无关且未改动这些 change",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "fixture test/fixtures/erp/template-switch.json 与 2026-12-28 切换样本是仓内确定性口径器样本，不是线上 fd-erp-vertical-api / fd-erp-ledger-mcp 的存量租户切换实测回执；us-erp-template-switch 的 status 按约定保持 draft，是否 verified 由 Tide gate/verdict 依据场景证据判定。",
+      "旧模板专有科目明确取「保留余额」（retain_balances）：科目退役 + 切换时余额快照，不迁移、不改写历史分录、不再新增过账；迁移策略未实现（disposition=migrate 等值 fail-closed）。",
+      "scripts/test-openspec-archive-hygiene.mjs 在基线上即红（31 个其它 change 已完成未归档），本包只确保 erp-template-switch-evidence 不在 offender 名单，未动其它 change。",
+      "归档后 check-story-acceptance-decl.mjs 只扫活跃目录并输出 no acceptance.yaml scenarios (ok)；归档目录的声明需由 archived 口径的 acceptance gate 评估（已实测 2/2 覆盖）。"
+    ],
+    "followUps": [
+      "故事 us-erp-template-switch 保持 status: draft，由 Tide gate/verdict 按 acc-erp-ts-1 / acc-erp-ts-2 场景证据决定是否结算为 verified。",
+      "在具备线上 fd-erp-vertical-api / fd-erp-ledger-mcp 存量租户模板切换能力时采集带日期的线上实测回执，再评估故事结算。",
+      "基线上的 31 个已完成未归档 change 属既有债务，另行由归档 sweep 处理，不在本包范围。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-erp-template-switch-evidence/tasks.md"
+    },
+    {
+      "id": "archived-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-erp-template-switch-evidence/tasks.yaml"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-erp-template-switch-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-erp-template-switch-evidence/specs/erp-template-switch-evidence/spec.md"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/erp-template-switch-evidence/spec.md"
+    },
+    {
+      "id": "erp-blueprint",
+      "path": "../../../../../product-blueprints/erp.yaml"
+    },
+    {
+      "id": "template-switch-module",
+      "path": "../../../../../lib/erp-template-switch.js"
+    },
+    {
+      "id": "template-switch-test",
+      "path": "../../../../../test/erp-template-switch.test.mjs"
+    },
+    {
+      "id": "erp-story-probes",
+      "path": "../../../../../scripts/test-erp-stories.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-017 收尾归档：补齐 tasks.md 勾选清单，执行 openspec archive erp-template-switch-evidence --yes 迁至 openspec/changes/archive/2026-12-29-erp-template-switch-evidence/ 并把 3 条 requirements 合并进 openspec/specs/erp-template-switch-evidence/spec.md；归档后两条场景判据、16 条单测、spec/蓝图 strict 与 archived acceptance gate(2/2) 复跑通过，status 置 review"
+    }
+  ]
+}

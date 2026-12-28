@@ -1,0 +1,163 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-009-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change career-recruiter-write-commitment-evidence 收尾归档：执行 openspec archive career-recruiter-write-commitment-evidence --yes --json，把活跃目录 5 个文件整体移入 openspec/changes/archive/2026-12-29-career-recruiter-write-commitment-evidence/，并由 delta 同步生成生效主 spec openspec/specs/career-recruiter-write-commitment-evidence/spec.md（1 条 Requirement / 3 条 Scenario，正文与 delta 逐字一致）；归档后两条场景探针 pass、8 条单测全过、蓝图 strict 通过、归档条目校验 ✓，archive-hygiene offender 列表已移除本 change（剩余 30 个属其他并行工作包）。",
+    "changes": [
+      {
+        "area": "openspec/changes/career-recruiter-write-commitment-evidence/ → openspec/changes/archive/2026-12-29-career-recruiter-write-commitment-evidence/",
+        "description": "执行 openspec archive career-recruiter-write-commitment-evidence --yes --json（exit 0）：archivedAs=2026-12-29-career-recruiter-write-commitment-evidence，specsUpdated=true，totals.added=1；.openspec.yaml、acceptance.yaml、proposal.md、specs/career-recruiter-write-commitment-evidence/spec.md、tasks.md 共 5 个文件原样移入归档目录，活跃区不再残留 complete-but-open 的本 change。"
+      },
+      {
+        "area": "openspec/specs/career-recruiter-write-commitment-evidence/spec.md（新建）",
+        "description": "openspec archive 由 delta 合并生成生效主 spec：Purpose + Requirements（1 条 Requirement「career 的 ready 故事 us-h-recruiter-write-commitment 以招聘方立契 CLI 的真实输出为证据源」，含 acc-h-commit-1 / acc-h-commit-2 与声明/蓝图双侧登记共 3 条 Scenario）；与归档 delta 仅标题、## Requirements 与 ## ADDED Requirements 的差异、Purpose 后空行与文末换行差异，正文逐字一致。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-009-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps，refs 指向归档 change 的各文件、新建主 spec、招聘方立契内核 / CLI / 单测 / 场景探针与 career 蓝图；status 由 draft 置为 review，version 置 1.0.0 并在 changelog 追加本次记录，保留原 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec archive career-recruiter-write-commitment-evidence --yes --json",
+        "result": "exit 0：archivedAs=2026-12-29-career-recruiter-write-commitment-evidence，specsUpdated=true，totals={added:1, modified:0, removed:0, renamed:0}；活跃目录 openspec/changes/career-recruiter-write-commitment-evidence 已移除，归档目录含 5 个原样文件",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate career-recruiter-write-commitment-evidence --strict；openspec validate career-recruiter-write-commitment-evidence --type spec --strict",
+        "result": "归档前 exit 0：Change 'career-recruiter-write-commitment-evidence' is valid；归档后 exit 0：Specification 'career-recruiter-write-commitment-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict",
+        "result": "输出第 2167 行为 ✓ change/2026-12-29-career-recruiter-write-commitment-evidence（本 change 归档条目校验通过）；整仓 exit 1（Totals: 1203 passed, 505 failed），失败项属其他并行 change / 历史归档，超出本包 scope",
+        "status": "failed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-h-recruiter-write-commitment --scenario acc-h-commit-1",
+        "result": "归档后复跑 exit 0：pass us-h-recruiter-write-commitment.acc-h-commit-1（审定承诺：deliver/refuse 逐条可编辑、每条判据带 counterCase、期限与在险额必填、通过后立契入账 cm-* 幂等且拒绝不落账）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-h-recruiter-write-commitment --scenario acc-h-commit-2",
+        "result": "归档后复跑 exit 0：pass us-h-recruiter-write-commitment.acc-h-commit-2（承诺发出后改判据被拒 CRITERIA_FROZEN_AFTER_ISSUE 并提示「想换判据 = 重新立一份承诺」，账本零改动、老承诺带原判据与原裁决留存；restate 重新立契得新 cm-*，老承诺与老裁决原样并存）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/recruiter-commitment.test.mjs",
+        "result": "tests 8 / suites 0 / pass 8 / fail 0 / cancelled 0 / skipped 0（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs career-recruiter-write-commitment-evidence",
+        "result": "归档后 exit 0：career-recruiter-write-commitment-evidence: no acceptance.yaml scenarios (ok)（该脚本只读活跃 change 目录，acceptance.yaml 原样保留于归档目录）；归档前为 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/career.yaml",
+        "result": "exit 0：product-blueprints/career.yaml: OK — 23 story(ies), version 20；✔ strict 通过；us-h-recruiter-write-commitment 的 status 仍为 ready 且 links.changes 含本 change",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "tests 4 / pass 3 / fail 1（exit 1）：offender 列表中已不含 career-recruiter-write-commitment-evidence（grep 计数 0）；剩余 30 个 offender（agent-rbac-*、career-org-choose-channels-evidence、sentiment-analysis-* 等）属其他并行工作包 scope，本包未处理",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"career\", limit: 200 })'",
+        "result": "stats={blueprintsScanned:1, activeChangesScanned:42, changeGaps:42, storyGaps:2, total:44}；结果中 us-h-recruiter-write-commitment 命中 0 条（归档后该 change 被识别为本地已归档、不是 story gap）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-061321/pkt-009-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，warnings=[]，errors=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "整仓 openspec archive-hygiene 门禁仍因其他并行包未归档的 30 个 complete-but-open change 报红；本 change 已从 offender 列表移除，需并行包各自收口后整仓才转绿。",
+      "整仓 openspec validate --archived --strict 仍因其他并行 change / 历史归档失败（1203 passed / 505 failed），本 change 的归档条目为 ✓ change/2026-12-29-career-recruiter-write-commitment-evidence。",
+      "scripts/check-story-acceptance-decl.mjs 只检查活跃 change 目录：归档后对本 change 输出 no acceptance.yaml scenarios (ok)，不再复验归档目录内的 acceptance.yaml；归档前已复核 2 scenario declaration(s) valid。",
+      "product-blueprints/career.yaml 的 links.changes 仍指向 change 名 career-recruiter-write-commitment-evidence；goal-loop 扫描按归档目录识别为已落地（无 story gap），us-h-recruiter-write-commitment 的 status 保持 ready，verified 由 Tide gate/verdict 按证据结算。",
+      "本包只做归档、主 spec 同步与摘要文档，未改动 lib/recruiter-commitment.js、scripts/recruiter-commitment.mjs、lib/recruiter-commitment.test.mjs、scripts/test-career-stories.mjs 与蓝图；场景探针与单测均为原样复跑通过。"
+    ],
+    "followUps": [
+      "其他并行工作包收口各自 complete-but-open 的 change，使整仓 archive-hygiene 门禁转绿。",
+      "由 Tide gate/verdict 依据归档的 acceptance.yaml 与两条场景证据结算 us-h-recruiter-write-commitment 的故事状态（本包不改 status）。",
+      "若后续需要按 change 名复核已归档的 acceptance.yaml 声明，可给 scripts/check-story-acceptance-decl.mjs 增加归档目录解析（当前仅读活跃区），不在本包范围内。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-recruiter-write-commitment-evidence/proposal.md"
+    },
+    {
+      "id": "archived-spec-delta",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-recruiter-write-commitment-evidence/specs/career-recruiter-write-commitment-evidence/spec.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-recruiter-write-commitment-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-recruiter-write-commitment-evidence/tasks.md"
+    },
+    {
+      "id": "archived-openspec-config",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-recruiter-write-commitment-evidence/.openspec.yaml"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/career-recruiter-write-commitment-evidence/spec.md"
+    },
+    {
+      "id": "recruiter-commitment-core",
+      "path": "../../../../../lib/recruiter-commitment.js"
+    },
+    {
+      "id": "recruiter-commitment-cli",
+      "path": "../../../../../scripts/recruiter-commitment.mjs"
+    },
+    {
+      "id": "recruiter-commitment-unit-test",
+      "path": "../../../../../lib/recruiter-commitment.test.mjs"
+    },
+    {
+      "id": "career-story-probe",
+      "path": "../../../../../scripts/test-career-stories.mjs"
+    },
+    {
+      "id": "career-blueprint",
+      "path": "../../../../../product-blueprints/career.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-009 收尾归档 change career-recruiter-write-commitment-evidence（sprint-20261229-061321）：openspec archive 移入 openspec/changes/archive/2026-12-29-career-recruiter-write-commitment-evidence 并同步生成主 spec openspec/specs/career-recruiter-write-commitment-evidence/spec.md（+1 Requirement / 3 Scenario）；补全 blocks/refs 并置 status=review、version=1.0.0，记录归档后场景探针、单测、蓝图 strict、归档校验、archive-hygiene 与对象实例校验结果"
+    }
+  ]
+}
