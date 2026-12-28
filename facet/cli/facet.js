@@ -1318,13 +1318,16 @@ export const COMMANDS = [
       { flag: "--dir <dir>", desc: "覆盖 modes 插件目录（默认 <repo>/modes；也可用 FACET_DEV_MODES_DIR）" },
       { flag: "--id <id>", desc: "show/validate 指定模式 id（默认 fast-sprint）；use 也可用位置参数 <id|none>" },
       { flag: "--file <path>", desc: "use/list/show 的 active 模式文件（默认 ~/.facet/dispatch/dev-mode，支持 TIDE_DISPATCH_DIR）" },
+      { flag: "--sprint-dir <dir>", desc: "recommend/stats 读取历史 sprint 记录的目录（默认 ~/.facet/sprint 或 FACET_SPRINT_DIR）" },
+      { flag: "--no-history", desc: "recommend 不读取历史 sprint 效果统计，只用关键词/来源评分" },
       { flag: "--json", desc: "结构化输出（默认也为单行 JSON）" },
     ],
     subcommands: [
       { name: "list", summary: "列出可用开发模式插件及校验状态、当前 active 模式" },
       { name: "show", summary: "查看一个模式的规划策略、执行默认值、提示词与辅助材料" },
       { name: "validate", summary: "校验 manifest、材料路径与内容、documents/method/bindings；不合法返回非零" },
-      { name: "recommend", summary: "按目标描述给内置模式排序建议（选择权交给 AI/客户）" },
+      { name: "recommend", summary: "按目标描述与历史 sprint 效果给内置模式排序建议（选择权交给 AI/客户）" },
+      { name: "stats", summary: "按模式汇总历史 sprint 完成率、重试率、平均耗时、文档问题与门禁失败" },
       { name: "use", summary: "校验模式后写入 active 模式文件（~/.facet/dispatch/dev-mode），泵下一拍生效；none 关闭模式注入" },
     ],
     exitCodes: {"0":"成功","1":"执行或校验失败","2":"未知子命令 / 参数缺失"},
@@ -1333,10 +1336,11 @@ export const COMMANDS = [
       "facet mode show --id fast-sprint --repo .",
       "facet mode validate --repo .",
       "facet mode recommend --goal \"做领域建模和限界上下文\" --repo .",
+      "facet mode stats --sprint-dir ~/.facet/sprint",
       "facet mode use fast-sprint --repo .",
     ],
     details: [
-      "开发模式插件目录：modes/<id>/mode.json + 辅助材料文件；schema=tide-development-mode/1。内置模式：fast-sprint（Scrum）、bdd、spec-driven、ddd、discovery、tdd。manifest 可声明 documents（固定 template id/version/digest，可选输出 path 与 format=file|object；对象文档启动时初始化 instance.json 并用 object-template 校验模板 pin/blocks schema/占位符/refs/review 状态，file 文档校验存在且非空）与 method（id/name/description/stages/gates/roles/bindings；auto 门禁 check=result-done|documents-required|verify-command|integration-verify 或 shell command；bindings 绑定 fd-memory keyBy/scope 与 A2A channel/notifyOn；documents[].stage 必须引用 method.stages 之一）；method 随 modeSnapshot 固定、注入工作包提示词并在 packet 完成与集成阶段执行，同时投影到 /api/tide/sprint 与 /sprint 看板（stageProgress/gateResults/documentResults）。facet sprint plan/loop 默认加载 fast-sprint 模式（仓库无 modes/ 时回退旧行为），--mode <id> 指定其他模式，--mode recommend|auto --goal \"...\" 按目标自动推荐，--mode none 显式关闭。模式选择同步写入 ~/.facet/dispatch/dev-mode（TIDE_DEV_MODE / TIDE_SPRINT_DEV_MODE 优先），供 tide-sprint-supervisor 与 /sprint 看板读取；对应技能见 tide-guide 的 tide-sprint。",
+      "开发模式插件目录：modes/<id>/mode.json + 辅助材料文件；schema=tide-development-mode/1。内置模式：fast-sprint（Scrum）、bdd、spec-driven、ddd、discovery、tdd、hybrid（阶段级方法组合）。manifest 可声明 documents（固定 template id/version/digest，可选输出 path 与 format=file|object；对象文档启动时初始化 instance.json 并用 object-template 校验模板 pin/blocks schema/占位符/refs/review 状态，file 文档校验存在且非空）与 method（id/name/description/stages/gates/roles/bindings；auto 门禁 check=result-done|documents-required|documents-stage|verify-command|integration-verify 或 shell command（documents-stage 只检查 gate.stage 上的必选文档）；bindings 绑定 fd-memory keyBy/scope 与 A2A channel/notifyOn；documents[].stage 必须引用 method.stages 之一）；method 随 modeSnapshot 固定、注入工作包提示词并在 packet 完成与集成阶段执行，同时投影到 /api/tide/sprint 与 /sprint 看板（stageProgress/gateResults/documentResults）。facet sprint plan/loop 默认加载 fast-sprint 模式（仓库无 modes/ 时回退旧行为），--mode <id> 指定其他模式，--mode recommend|auto --goal \"...\" 按目标自动推荐，--mode none 显式关闭。模式选择同步写入 ~/.facet/dispatch/dev-mode（TIDE_DEV_MODE / TIDE_SPRINT_DEV_MODE 优先），供 tide-sprint-supervisor 与 /sprint 看板读取；对应技能见 tide-guide 的 tide-sprint。",
     ],
   },
   {
@@ -1394,7 +1398,7 @@ export const COMMANDS = [
       "facet sprint integrate --id <sprintId> --verify-command 'node --test test/foo.test.mjs'",
     ],
     details: [
-      "工作包来自 lib/goal-loop-scanner.js 的实时扫描（蓝图故事 + 活跃 openspec 缺口），不读历史 changes 台账。开发模式插件位于 modes/<id>/mode.json，声明 planning.sources/selection/groupBy/capacity/limit、execution 默认值、prompt、materials、可选 documents 与可选 method（阶段/门禁/角色）；材料全文以 sha256 快照进 sprint.modeSnapshot 并注入每个 packet 提示词，documents 以固定 template {id, version, digest} 声明随 modeSnapshot 与 digest 固定（模式校验核对 objects/registry；format=object 文档由运行时初始化和校验对象实例，不内置模板渲染），method 的阶段/门禁/角色和文档阶段绑定随快照固定并注入提示词，story 按 groupBy 分组写入 sprint.storyGroups。required manual/judge 门禁默认 pending 阻断，用 sprint approve（--revoke 撤销）写入带审批人/备注/时间的 gateApprovals 与 gateApprovalLog，批准最后一个阻断门禁后包回到 awaiting_integration，已集成/落地包审批冻结；sprint integrate 跳过仍有非 integration 阻断门禁的 verify_failed 包。每个包一个独立 git worktree 与持久 ACP 会话；合并只发生在 sprint/<id>/integration 串行集成工作树中，不直接改主分支；--auto-land 或 sprint land 才推进远端 main。看板：http://127.0.0.1:3155/sprint（只读 API GET /api/tide/sprint；本地 loopback 无登录模式另挂 POST /api/tide/sprint/approve，供看板详情直接批准/撤销 manual/judge 门禁并展示审批记录，托管模式只读不挂写路由）；对应技能：tide-guide 的 tide-sprint。",
+      "工作包来自 lib/goal-loop-scanner.js 的实时扫描（蓝图故事 + 活跃 openspec 缺口），不读历史 changes 台账。开发模式插件位于 modes/<id>/mode.json，声明 planning.sources/selection/groupBy/capacity/limit、execution 默认值、prompt、materials、可选 documents 与可选 method（阶段/门禁/角色）；材料全文以 sha256 快照进 sprint.modeSnapshot 并注入每个 packet 提示词，documents 以固定 template {id, version, digest} 声明随 modeSnapshot 与 digest 固定（模式校验核对 objects/registry；format=object 文档由运行时初始化和校验对象实例，不内置模板渲染），method 的阶段/方法/实践/门禁/角色和文档阶段绑定随快照固定并注入提示词，story 按 groupBy 分组写入 sprint.storyGroups；mode recommend 默认读取本地 sprint 记录给出历史完成率/重试率/耗时/门禁失败证据（--no-history 关闭，--sprint-dir 指定目录）。required manual/judge 门禁默认 pending 阻断，用 sprint approve（--revoke 撤销）写入带审批人/备注/时间的 gateApprovals 与 gateApprovalLog，批准最后一个阻断门禁后包回到 awaiting_integration，已集成/落地包审批冻结；sprint integrate 跳过仍有非 integration 阻断门禁的 verify_failed 包。每个包一个独立 git worktree 与持久 ACP 会话；合并只发生在 sprint/<id>/integration 串行集成工作树中，不直接改主分支；--auto-land 或 sprint land 才推进远端 main。看板：http://127.0.0.1:3155/sprint（只读 API GET /api/tide/sprint；本地 loopback 无登录模式另挂 POST /api/tide/sprint/approve，供看板详情直接批准/撤销 manual/judge 门禁并展示审批记录，托管模式只读不挂写路由）；对应技能：tide-guide 的 tide-sprint。",
     ],
   },
   {

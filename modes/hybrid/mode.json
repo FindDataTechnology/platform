@@ -96,12 +96,48 @@
     ],
     "gates": [
       {
+        "id": "discover-docs",
+        "stage": "discover",
+        "title": "探索简报完成",
+        "type": "auto",
+        "required": true,
+        "check": "documents-stage",
+        "description": "检查 discover 阶段必选对象文档：探索简报。"
+      },
+      {
+        "id": "model-docs",
+        "stage": "model",
+        "title": "领域模型完成",
+        "type": "auto",
+        "required": true,
+        "check": "documents-stage",
+        "description": "检查 model 阶段必选对象文档：领域模型。"
+      },
+      {
+        "id": "specify-docs",
+        "stage": "specify",
+        "title": "行为规格完成",
+        "type": "auto",
+        "required": true,
+        "check": "documents-stage",
+        "description": "检查 specify 阶段必选对象文档：行为规格。"
+      },
+      {
         "id": "method-review",
         "stage": "specify",
         "title": "方法链评审",
         "type": "judge",
         "required": true,
         "description": "确认 Discovery 结论、领域模型与 BDD 场景一致后再进入 TDD 实现；可在看板或 sprint approve 批准。"
+      },
+      {
+        "id": "implement-docs",
+        "stage": "implement",
+        "title": "测试计划完成",
+        "type": "auto",
+        "required": true,
+        "check": "documents-stage",
+        "description": "检查 implement 阶段必选对象文档：测试计划。"
       },
       {
         "id": "acceptance",
@@ -122,10 +158,11 @@
       {
         "id": "delivery-docs",
         "stage": "land",
-        "title": "文档交付",
+        "title": "变更摘要完成",
         "type": "auto",
         "required": true,
-        "check": "documents-required"
+        "check": "documents-stage",
+        "description": "检查 land 阶段必选对象文档：变更摘要。"
       },
       {
         "id": "integration",

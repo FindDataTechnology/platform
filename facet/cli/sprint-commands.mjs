@@ -11,6 +11,7 @@ import { scanRepoGaps } from "../../lib/goal-loop-scanner.js";
 import { facetHarnessName } from "../../lib/harness-alias.js";
 import { DEFAULT_DEV_MODE_ID, listDevModes, loadDevModeSnapshot, summarizeDevMode } from "../../lib/development-modes.js";
 import { recommendDevModes } from "../../lib/development-mode-recommend.js";
+import { loadModeHistory } from "../../lib/development-mode-stats.js";
 import {
   evaluatePacketGates,
   applyIntegrationGateResults,
@@ -38,7 +39,7 @@ import {
   decideSprintGate,
 } from "../../lib/facet-sprint.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "include-planned", "force", "no-blueprints", "no-changes", "auto-integrate", "no-auto-integrate", "auto-land", "no-auto-land", "no-push", "revoke"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "include-planned", "force", "no-blueprints", "no-changes", "auto-integrate", "no-auto-integrate", "auto-land", "no-auto-land", "no-push", "revoke", "no-history"]);
 // Candidate ids already covered by a prior/active sprint in these states are
 // not planned again automatically. `interrupted` is intentionally absent: a
 // quota/timeout-interrupted packet is retried by a fresh packet in the next
@@ -53,7 +54,7 @@ const INTEGRATION_ATTENTION_STATUSES = new Set(["merge_conflict", "verify_failed
 const NOISE_PATHS = new Set([".facet-chat-session.json", ".facet-acp-sessions.json"]);
 
 const USAGE = [
-  "facet mode recommend [--goal \"...\"] [--repo .] [--json]",
+  "facet mode recommend [--goal \"...\"] [--repo .] [--sprint-dir dir] [--no-history] [--json]",
   "facet sprint plan --repo . [--mode fast-sprint|recommend|none] [--goal \"...\"] [--limit 18] [--capacity 18] [--blueprint name] [--domain d] [--include-changes] [--id id] [--name label] [--dir dir] [--out sprint.json]",
   "facet sprint list [--dir dir]",
   "facet sprint show --id sprintId [--dir dir]",
@@ -298,7 +299,8 @@ function resolveModeForPlan(flags, repo) {
   let recommendation = null;
   if (explicit === "recommend" || explicit === "auto") {
     const listed = listDevModes({ repoRoot: repo });
-    const picked = recommendDevModes({ goal: flags.goal ?? "", modes: listed.modes });
+    const history = flags["no-history"] ? null : loadModeHistory({ dir: flags["sprint-dir"] || flags.dir || null });
+    const picked = recommendDevModes({ goal: flags.goal ?? "", modes: listed.modes, history });
     recommendation = picked;
     if (!picked.recommended) {
       throw Object.assign(new Error("no valid development modes available for recommendation"), { code: "DEV_MODE_NOT_FOUND" });

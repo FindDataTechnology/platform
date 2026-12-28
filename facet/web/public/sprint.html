@@ -684,6 +684,10 @@
     const method = modePlugin.method || {};
     const methodStages = Array.isArray(method.stages) ? method.stages : [];
     const methodGates = Array.isArray(method.gates) ? method.gates : [];
+    const modeHistory = sel.mode && p.modeStats && p.modeStats.modes ? p.modeStats.modes[sel.mode] : null;
+    const modeHistoryLabel = modeHistory && Number(modeHistory.finished) > 0
+      ? (modeHistory.completionRate != null ? Math.round(modeHistory.completionRate * 100) + "% 完成 · " + modeHistory.completed + "/" + modeHistory.finished + " 包" : modeHistory.packets + " 包")
+      : null;
     const storyGroups = Array.isArray(sel.storyGroups) ? sel.storyGroups : [];
     const modeLabel = sel.mode ? ((sel.modeName || modePlugin.name || sel.mode) + " · " + sel.mode) : null;
     const methodLabel = method.id ? ((method.name || method.id) + " · " + method.id) : null;
@@ -695,6 +699,7 @@
       '<span>repo <code>' + esc(shortPath(sel.repoRoot)) + '</code></span>',
       modeLabel ? '<span>开发模式 <code>' + esc(modeLabel) + '</code></span>' : "",
       methodLabel ? '<span title="' + esc(methodStages.map((s, i) => (i + 1) + '. ' + s.id + ' · ' + s.title + (s.method ? ' [' + s.method + ']' : '')).join(" → ")) + '">开发方法 <code>' + esc(methodLabel) + '</code>' + (methodStages.length ? ' · 阶段 ' + methodStages.length : '') + (methodGates.length ? ' · 门禁 ' + methodGates.length : '') + '</span>' : "",
+      modeHistoryLabel ? '<span title="' + esc('历史 ' + modeHistory.sprints + ' 个 sprint，' + modeHistory.packets + ' 个包；重试率 ' + (modeHistory.retryRate != null ? Math.round(modeHistory.retryRate * 100) + '%' : '—') + '；平均耗时 ' + (modeHistory.avgDurationSec != null ? Math.round(modeHistory.avgDurationSec) + 's' : '—') + (Array.isArray(modeHistory.topGateFailures) && modeHistory.topGateFailures.length ? '；高频失败门禁 ' + modeHistory.topGateFailures.map((g) => g.id + '×' + g.count).join('、') : '')) + '">模式历史 <code>' + esc(modeHistoryLabel) + '</code></span>' : "",
       materials.length ? '<span title="' + esc(materials.map((m) => m.title || m.id).join("、")) + '">辅助材料 <code>' + materials.length + ' 份</code></span>' : "",
       documents.length ? '<span title="' + esc(documents.map((d) => (d.title || d.id) + (d.template ? ' · ' + d.template.id + '@' + d.template.version : '')).join("、")) + '">文档计划 <code>' + documents.length + ' 项</code></span>' : "",
       storyGroups.length ? '<span title="' + esc(storyGroups.map((g) => (g.key || "?") + " × " + (g.count || 0)).join("、")) + '">Story 分组 <code>' + storyGroups.length + ' 组</code></span>' : "",
@@ -1099,6 +1104,20 @@
     const modePlugin = state.payload?.selected?.modePlugin || {};
     const method = modePlugin.method || {};
     if (method.id) extraRows.push(kv("开发方法", esc((method.name || method.id) + " (" + method.id + ")") + (Array.isArray(method.stages) && method.stages.length ? ' <span class="muted">· ' + esc(method.stages.map((s) => s.title || s.id).join(" → ")) + '</span>' : "")));
+    const selectedMode = state.payload?.selected?.mode || state.payload?.selected?.modePlugin?.id || null;
+    const modeStatsForDetail = selectedMode && state.payload?.modeStats?.modes ? state.payload.modeStats.modes[selectedMode] : null;
+    if (modeStatsForDetail) {
+      const historyBits = [
+        "sprint " + modeStatsForDetail.sprints,
+        "包 " + modeStatsForDetail.packets,
+        modeStatsForDetail.completionRate != null ? "完成率 " + Math.round(modeStatsForDetail.completionRate * 100) + "%（" + modeStatsForDetail.completed + "/" + modeStatsForDetail.finished + "）" : "暂无已结束包",
+        modeStatsForDetail.retryRate != null ? "重试率 " + Math.round(modeStatsForDetail.retryRate * 100) + "%" : "",
+        modeStatsForDetail.avgDurationSec != null ? "平均耗时 " + Math.round(modeStatsForDetail.avgDurationSec) + "s" : "",
+        modeStatsForDetail.documentIssues ? "文档问题 " + modeStatsForDetail.documentIssues : "",
+        Array.isArray(modeStatsForDetail.topGateFailures) && modeStatsForDetail.topGateFailures.length ? "高频失败门禁 " + modeStatsForDetail.topGateFailures.map((g) => g.id + "×" + g.count).join("、") : "",
+      ].filter(Boolean);
+      extraRows.push(kv("模式历史", esc(historyBits.join(" · "))));
+    }
     if (Array.isArray(method.gates) && method.gates.length) extraRows.push(kv("方法门禁", esc(method.gates.map((g) => (g.required ? "[必选] " : "[可选] ") + (g.title || g.id) + " (" + g.stage + "/" + g.type + (g.check ? "/" + g.check : "") + ")").join("；"))));
     if (p.memoryBinding) extraRows.push(kv("记忆绑定", esc(`scope=${p.memoryBinding.scope || "—"} · key_by=${p.memoryBinding.keyBy || "—"} · value=${p.memoryBinding.keyValue || "—"}`), true));
     const packetMaterials = Array.isArray(p.materials) ? p.materials : ((state.payload?.selected?.modePlugin?.materials) || []);

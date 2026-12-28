@@ -17,6 +17,7 @@ import path from "node:path";
 import { sprintStoreDir, resolveSprintName, readSprintRecord, saveSprintRecord, decideSprintGate } from "../lib/facet-sprint.js";
 import { summarizeMethod } from "../lib/development-methods.js";
 import { initialGateResults, deriveStageProgress, summarizeGateResults, summarizeDocumentResults } from "../lib/development-gates.js";
+import { aggregateModeStats } from "../lib/development-mode-stats.js";
 
 const SPRINT_SCHEMA = "facet-sprint/1";
 
@@ -440,7 +441,7 @@ function publicGuide({ selectedId, repoRoot, env, writeEnabled = false }) {
       "selected.mode / modeName / modePlugin / storyGroups / modePlugin.materials / modePlugin.documents / modePlugin.method 描述本批使用的开发模式、story 分组、注入的辅助材料、文档交付物声明（固定 template id/version/digest）与方法层（阶段/门禁/角色/文档阶段绑定/记忆与 A2A 绑定）。",
       "每个 packet 带 stageProgress（阶段完成/当前/阻塞）、gateResults + gateProgress（门禁通过/失败/待定）、documentResults + documentProgress（文档已产出/缺失/无效/待校验；format=object 的文档校验 object-template 实例结构与模板摘要）、gateApprovals/gateApprovalLog（人工/judge 裁决记录）以及 memoryBinding（解析后的记忆 scope/key）。manual/judge 门禁用 `facet sprint approve --id <sprintId> --packet <pktId> --gate <gateId> [--by who] [--note text] [--revoke]` 批准/撤销，通过后 packet 自动回到 awaiting_integration。",
       "本地模式（capabilities.approve=true）可在 /sprint 看板详情直接批准/撤销 manual/judge 门禁，或 POST /api/tide/sprint/approve（body: {sprintId, packetId, gateId, approved, by?, note?}）；托管/登录模式不注册该写路由，仅提供只读投影。",
-      "选择开发模式：facet mode recommend --goal \"...\" --repo . 给出排序建议；facet mode validate --repo . 校验；facet mode use <id> --repo . 写入 ~/.facet/dispatch/dev-mode，supervisor 下一拍用新模式规划；tide-guide 的 tide-sprint 技能是同一套流程的人/智能体说明。",
+      "选择开发模式：facet mode recommend --goal \"...\" --repo . 给出排序建议（默认附带历史完成率/重试率/耗时/门禁失败证据，--no-history 关闭）；facet mode stats 查看按模式汇总的历史效果；facet mode validate --repo . 校验；facet mode use <id> --repo . 写入 ~/.facet/dispatch/dev-mode，supervisor 下一拍用新模式规划；tide-guide 的 tide-sprint 技能是同一套流程的人/智能体说明。",
       "用 selected.packets[].status / statusColumn 判断哪些任务在跑、排队、完成或需要关注；lastError/summary/commitSha 给出结果。",
       "用 ?view=summary 拉轻量清单，用 ?id=<sprintId> 切换历史 sprint，用 ?status=... 或 ?column=... 过滤。",
       "pipeline 是固定流程说明；runtime.heartbeat.phase / freeMb / minFreeMb / cooldownUntil 解释泵当前节奏。",
@@ -453,6 +454,7 @@ function publicGuide({ selectedId, repoRoot, env, writeEnabled = false }) {
         : "node facet/cli/facet.js sprint show --id <sprintId>",
       modes: "node facet/cli/facet.js mode list --repo .",
       modeRecommend: "node facet/cli/facet.js mode recommend --goal \"...\" --repo .",
+      modeStats: "node facet/cli/facet.js mode stats",
       modeUse: "node facet/cli/facet.js mode use <id|none> --repo .",
       modeValidate: "node facet/cli/facet.js mode validate --repo .",
       sprintApprove: selectedId
@@ -507,6 +509,7 @@ export function readSprintSnapshot({
   now = Date.now(),
 } = {}) {
   const { root, records, messages } = loadStore(dir, env);
+  const modeStats = aggregateModeStats(records.map((entry) => entry.record));
   const dispatchDir = resolveDispatchDir(env);
   const heartbeat = readJsonSafe(path.join(dispatchDir, "sprint.heartbeat"));
   const requestedId = typeof id === "string" && id.trim() ? id.trim() : null;
@@ -537,6 +540,7 @@ export function readSprintSnapshot({
       selected: null,
       sprints: [],
       messages: [...messages, "no sprint records in store"],
+      modeStats,
       pipeline: SPRINT_PIPELINE,
       runtime: publicRuntime(env, now, null),
       guide: publicGuide({ selectedId: null, repoRoot: null, env, writeEnabled }),
@@ -581,6 +585,7 @@ export function readSprintSnapshot({
     selected,
     sprints,
     messages,
+    modeStats,
     pipeline: SPRINT_PIPELINE,
     runtime: publicRuntime(env, now, record),
     guide: publicGuide({ selectedId, repoRoot: record.repoRoot || null, env, writeEnabled }),

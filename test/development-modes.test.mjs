@@ -769,3 +769,59 @@ test("manual/judge gates block integration until approved and freeze after integ
     fs.rmSync(store, { recursive: true, force: true });
   }
 });
+
+test("facet mode stats and recommend expose sprint history evidence and can opt out", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "facet-mode-cli-history-"));
+  try {
+    fs.writeFileSync(
+      path.join(dir, "sprint-a.json"),
+      JSON.stringify({
+        sprintId: "sprint-a",
+        mode: "fast-sprint",
+        packets: [
+          { status: "integrated", attempts: 1 },
+          { status: "integrated", attempts: 1 },
+          { status: "integrated", attempts: 1 },
+          { status: "verify_failed", attempts: 2 },
+        ],
+      }),
+    );
+    const stats = await runModeCli(["stats", "--sprint-dir", dir]);
+    assert.equal(stats.code, 0, JSON.stringify(stats));
+    assert.equal(stats.out.ok, true);
+    assert.equal(stats.out.totalSprints, 1);
+    const fast = stats.out.modes["fast-sprint"];
+    assert.equal(fast.completionRate, 0.75);
+    assert.equal(fast.retryRate, 0.25);
+
+    const scored = await runModeCli([
+      "recommend",
+      "--goal",
+      "实现一个小功能，快速交付",
+      "--repo",
+      REPO_ROOT,
+      "--sprint-dir",
+      dir,
+    ]);
+    assert.equal(scored.code, 0, JSON.stringify(scored));
+    assert.equal(scored.out.historySummary.totalSprints, 1);
+    const fastCandidate = scored.out.candidates.find((c) => c.id === "fast-sprint");
+    assert.equal(fastCandidate.history.completionRate, 0.75);
+    assert.equal(fastCandidate.historyScore, 1, "round((0.75 - 0.5) * 4) = 1");
+    assert.match(fastCandidate.reason, /历史完成率 75%（3\/4 包）/);
+
+    const plain = await runModeCli([
+      "recommend",
+      "--goal",
+      "实现一个小功能，快速交付",
+      "--repo",
+      REPO_ROOT,
+      "--no-history",
+    ]);
+    assert.equal(plain.code, 0, JSON.stringify(plain));
+    assert.equal(plain.out.historySummary, undefined);
+    assert.equal(plain.out.candidates.find((c) => c.id === "fast-sprint").historyScore, undefined);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

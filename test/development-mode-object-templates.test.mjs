@@ -146,6 +146,22 @@ test("hybrid mode composes stage methods and pins all five method documents", ()
   assert.equal(review.type, "judge");
   assert.equal(review.required, true);
   assert.equal(review.stage, "specify");
+  for (const [gateId, stage, docId] of [
+    ["discover-docs", "discover", "discovery-brief"],
+    ["model-docs", "model", "domain-model"],
+    ["specify-docs", "specify", "behavior-spec"],
+    ["implement-docs", "implement", "test-plan"],
+    ["delivery-docs", "land", "change-summary"],
+  ]) {
+    const gate = snapshot.method.gates.find((g) => g.id === gateId);
+    assert.ok(gate, gateId);
+    assert.equal(gate.stage, stage);
+    assert.equal(gate.check, "documents-stage");
+    assert.equal(gate.required, true);
+    const doc = snapshot.documents.find((d) => d.id === docId);
+    assert.ok(doc, docId);
+    assert.equal(doc.stage, stage, `${gateId} should check its own stage document`);
+  }
 });
 
 test("dedicated templates are published in the object registry and pinned to the mode manifest", () => {

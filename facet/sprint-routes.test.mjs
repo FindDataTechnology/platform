@@ -241,6 +241,10 @@ test("readSprintSnapshot selects the live sprint and projects summary, pipeline,
     assert.equal(snap.selected.modePlugin.documents[0].id, "change-summary");
     assert.equal(snap.selected.modePlugin.documents[0].template.version, "1.0.0");
     assert.equal(snap.selected.modePlugin.method.id, "scrum");
+    assert.equal(snap.modeStats.totalSprints, snap.sprints.length);
+    assert.equal(snap.modeStats.modes["fast-sprint"].packets, 5);
+    assert.equal(snap.modeStats.modes["scrum-mode"].packets, 1);
+    assert.ok(snap.modeStats.modes["fast-sprint"].completionRate !== undefined);
     assert.equal(snap.selected.modePlugin.method.name, "Scrum（敏捷交付）");
     assert.deepEqual(snap.selected.modePlugin.method.stages.map((s) => s.id), ["verify", "land"]);
     assert.equal(snap.selected.modePlugin.method.gates[0].required, true);

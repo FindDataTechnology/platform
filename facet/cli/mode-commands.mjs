@@ -5,13 +5,15 @@ import os from "node:os";
 import path from "node:path";
 import { listDevModes, loadDevModeSnapshot, summarizeDevMode } from "../../lib/development-modes.js";
 import { recommendDevModes } from "../../lib/development-mode-recommend.js";
+import { loadModeHistory } from "../../lib/development-mode-stats.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "no-history"]);
 const USAGE = [
   "facet mode list [--repo .] [--dir modes dir] [--file active-mode-file]",
   "facet mode show [--id fast-sprint] [--repo .] [--dir modes dir]",
   "facet mode validate [--id fast-sprint] [--repo .] [--dir modes dir]",
-  "facet mode recommend [--goal \"...\"] [--repo .] [--dir modes dir]",
+  "facet mode recommend [--goal \"...\"] [--repo .] [--dir modes dir] [--sprint-dir dir] [--no-history]",
+  "facet mode stats [--sprint-dir dir]",
   "facet mode use <id|none> [--repo .] [--dir modes dir] [--file active-mode-file]",
 ];
 
@@ -120,9 +122,25 @@ export async function modeMain(argv = [], deps = {}) {
 
     if (cmd === "recommend") {
       const listed = listDevModes({ repoRoot, dir });
-      const picked = recommendDevModes({ goal: flags.goal ?? "", modes: listed.modes });
-      log(JSON.stringify({ ok: Boolean(picked.recommended), dir: listed.dir, goal: picked.goal, recommended: picked.recommended, candidates: picked.candidates, active: readActiveMode(activeFile) }));
+      const history = flags["no-history"] ? null : loadModeHistory({ dir: flags["sprint-dir"] ?? null });
+      const picked = recommendDevModes({ goal: flags.goal ?? "", modes: listed.modes, history });
+      log(JSON.stringify({
+        ok: Boolean(picked.recommended),
+        dir: listed.dir,
+        goal: picked.goal,
+        recommended: picked.recommended,
+        candidates: picked.candidates,
+        ...(picked.historySummary ? { historySummary: picked.historySummary } : {}),
+        ...(history ? { historyDir: history.dir, historySprints: history.totalSprints } : {}),
+        active: readActiveMode(activeFile),
+      }));
       return picked.recommended ? 0 : 1;
+    }
+
+    if (cmd === "stats") {
+      const history = loadModeHistory({ dir: flags["sprint-dir"] ?? null });
+      log(JSON.stringify({ ok: true, ...history }));
+      return 0;
     }
 
     if (cmd === "use") {

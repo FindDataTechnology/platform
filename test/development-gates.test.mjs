@@ -131,6 +131,51 @@ test("gate evaluator runs custom commands, verify-command, and blocks required j
   }
 });
 
+test("documents-stage gates check required docs bound to the gate stage and attribute the blocked stage", () => {
+  const wt = tmpDir("facet-stage-docs-wt-");
+  try {
+    fs.mkdirSync(path.join(wt, "docs"), { recursive: true });
+    fs.writeFileSync(path.join(wt, "docs", "model.md"), "domain model\n");
+    fs.writeFileSync(path.join(wt, "docs", "summary.md"), "change summary\n");
+    const method = {
+      stages: [
+        { id: "discover", title: "Discover", intent: "探索" },
+        { id: "model", title: "Model", intent: "建模" },
+        { id: "land", title: "Land", intent: "交付" },
+      ],
+      gates: [
+        { id: "discover-docs", stage: "discover", title: "探索文档", type: "auto", required: true, check: "documents-stage" },
+        { id: "model-docs", stage: "model", title: "模型文档", type: "auto", required: true, check: "documents-stage" },
+        { id: "delivery-docs", stage: "land", title: "摘要文档", type: "auto", required: true, check: "documents-stage" },
+        { id: "optional-docs", stage: "land", title: "可选跳过", type: "auto", required: false, check: "documents-stage" },
+      ],
+    };
+    const documents = [
+      { id: "discovery-brief", stage: "discover", required: true, path: "docs/discovery.md" },
+      { id: "domain-model", stage: "model", required: true, path: "docs/model.md" },
+      { id: "change-summary", stage: "land", required: true, path: "docs/summary.md" },
+    ];
+    const evaluated = evaluatePacketGates({
+      method,
+      documents,
+      packet: { id: "pkt-001", resultMarker: "DONE" },
+      worktree: wt,
+    });
+    const byId = Object.fromEntries(evaluated.gateResults.map((g) => [g.id, g]));
+    assert.equal(byId["discover-docs"].status, "failed");
+    assert.equal(byId["discover-docs"].blocking, true);
+    assert.match(byId["discover-docs"].detail, /阶段 discover 缺少必选文档：discovery-brief/);
+    assert.equal(byId["model-docs"].status, "passed");
+    assert.equal(byId["delivery-docs"].status, "passed");
+    assert.equal(evaluated.ok, false);
+
+    const progress = deriveStageProgress(method, { status: "verify_failed", gateResults: evaluated.gateResults });
+    assert.deepEqual(progress.map((s) => s.status), ["blocked", "pending", "pending"]);
+  } finally {
+    fs.rmSync(wt, { recursive: true, force: true });
+  }
+});
+
 test("stage progress is derived from packet status and failed gate stage", () => {
   const snapshot = loadDevModeSnapshot("fast-sprint", { repoRoot: REPO_ROOT });
   const method = snapshot.method;
