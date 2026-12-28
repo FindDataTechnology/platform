@@ -1,0 +1,159 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-008-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change career-org-choose-channels-evidence 收尾归档：tasks.md 19/19 已勾选，acc-h-org-1 / acc-h-org-2 场景探针与 lib/org-channels.test.mjs 14 条单测在归档前后复跑全绿；执行 openspec archive career-org-choose-channels-evidence --yes 将活跃 change 整体移入 openspec/changes/archive/2026-12-29-career-org-choose-channels-evidence/，并同步生成主 spec openspec/specs/career-org-choose-channels-evidence/spec.md（+1 条 Requirement / 3 条 Scenario）；归档后 openspec validate --strict --type spec、蓝图 strict、场景探针与单测复跑均通过，archive-hygiene offender 列表已移除本 change，Goal Loop 扫描不再出现 us-h-org-choose-channels 缺口。",
+    "changes": [
+      {
+        "area": "openspec/changes/career-org-choose-channels-evidence/ → openspec/changes/archive/2026-12-29-career-org-choose-channels-evidence/",
+        "description": "执行 openspec archive career-org-choose-channels-evidence --yes 完成收尾归档：.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、specs/career-org-choose-channels-evidence/spec.md 共 5 个文件整体移入归档目录（git 显示为活跃区删除 + 归档目录新增），活跃区不再残留该 complete-but-open change，archive-hygiene offender 列表移除本 change。"
+      },
+      {
+        "area": "openspec/specs/career-org-choose-channels-evidence/spec.md（新建）",
+        "description": "openspec archive 识别 delta 为 create 模式，把归档 change 的 spec 增量合并为主 spec：新增 1 条 Requirement（career 的 ready 故事 us-h-org-choose-channels 以组织通道组合 CLI 真实输出为证据源）与 3 条 Scenario（acc-h-org-1 通道组合与同口径比较、acc-h-org-2 组织供给立契与履约履历、声明与蓝图双侧登记），Totals: + 1, ~ 0, - 0, → 0；与归档 delta 比对仅 # 标题、## Purpose 后空行、## Requirements 与 ## ADDED Requirements 标题及文末换行差异，正文逐字一致。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-008-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps，refs 以相对路径指向归档 change 各文件、新建主 spec、场景探针脚本、CLI 脚本、内核实现与既有单测、蓝图 career.yaml；status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录，保留原 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-h-org-choose-channels --scenario acc-h-org-1",
+        "result": "归档前后各跑一次均 exit 0：pass us-h-org-choose-channels.acc-h-org-1: 通道组合建议（通用→平台/可验证交付→承诺）；两通道同城同岗同 CNY/month/gross 口径 id 一致可比；跨城记录排除；薪资归一+差值+对全市 p50 偏差一致",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-h-org-choose-channels --scenario acc-h-org-2",
+        "result": "归档前后各跑一次均 exit 0：pass us-h-org-choose-channels.acc-h-org-2: 组织供给走承诺市场立契（deliver/refuse+criteria counterCase+deadline+atRisk，缺 counterCase 拒绝不落账，重复幂等）；履约裁决入登记账并计入组织供给履历（org/capability/承诺 id/判据版本/证据/日期，幂等，读面 current）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/org-channels.test.mjs",
+        "result": "归档前后各跑一次均 tests 14 / suites 0 / pass 14 / fail 0 / cancelled 0 / skipped 0，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate career-org-choose-channels-evidence --strict",
+        "result": "归档前：Change 'career-org-choose-channels-evidence' is valid，exit 0；归档后改用 --type spec：Specification 'career-org-choose-channels-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive career-org-choose-channels-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: career-org-choose-channels-evidence: create；Applying changes to openspec/specs/career-org-choose-channels-evidence/spec.md: + 1 added；Totals: + 1, ~ 0, - 0, → 0；Specs updated successfully.；Change 'career-org-choose-channels-evidence' archived as '2026-12-29-career-org-choose-channels-evidence'.；exit 0（proposal Why 段落长度告警为非阻断）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs career-org-choose-channels-evidence",
+        "result": "归档前：career-org-choose-channels-evidence: 2 scenario declaration(s) valid（exit 0）；归档后：career-org-choose-channels-evidence: no acceptance.yaml scenarios (ok)（该脚本只读活跃 change 目录，属仓库既有行为，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/career.yaml",
+        "result": "归档前后均输出 product-blueprints/career.yaml: OK — 23 story(ies), version 20；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "4 tests / 3 pass / 1 fail（exit 1）：offender 列表中已不含 career-org-choose-channels-evidence；剩余 30 个 offender（agent-rbac-*、sentiment-analysis-*、serious-text-*、yizuo-* 等）属其他并行工作包 scope，本包未处理",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({repoRoot: process.cwd(), blueprint: \"career\", scanChanges: true, limit: 100})'",
+        "result": "归档后 candidates_len 44，序列化结果包含 us-h-org-choose-channels 的条目为 false — 链接的 change 已归档，Goal Loop 扫描不再产出 us-h-org-choose-channels 缺口，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "diff -u openspec/specs/career-org-choose-channels-evidence/spec.md openspec/changes/archive/2026-12-29-career-org-choose-channels-evidence/specs/career-org-choose-channels-evidence/spec.md",
+        "result": "仅 # 标题（Specification vs Delta for …）、## Purpose 后空行、## Requirements vs ## ADDED Requirements 标题与文末换行差异，1 条 Requirement / 3 条 Scenario 正文逐字一致；diff 以 exit 1 退出（存在预期文本差异，非校验失败）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-061321/pkt-008-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "整仓 openspec archive-hygiene 门禁仍因其他并行包未归档的 complete-but-open change（30 个）报红；本 change 已从 offender 列表移除，需并行包收口后整仓才转绿。",
+      "check-story-acceptance-decl.mjs 只检查活跃 change 目录，归档后对本 change 输出 no acceptance.yaml scenarios (ok)，不再复验归档内的 acceptance.yaml；归档前已复核 2 scenario declaration(s) valid。",
+      "故事 us-h-org-choose-channels 的 status 保持 ready，由 Tide 门禁按 acceptance.yaml 与场景证据结算 verified；本包未修改蓝图正文、历史归档或台账。",
+      "归档后 acceptance.yaml 位于 openspec/changes/archive/2026-12-29-career-org-choose-channels-evidence/，依赖活跃 change 目录的检查器将不再读到该声明，需以归档目录为证据源（按仓库既有归档惯例）。",
+      "工作树既有的 .facet-acp-sessions.json 修改非本包产生，本包未触碰。"
+    ],
+    "followUps": [
+      "其他并行工作包收口各自 complete-but-open 的 change，使整仓 archive-hygiene 门禁转绿。",
+      "Tide 集成落地后复核 openspec/specs/career-org-choose-channels-evidence/spec.md 与归档目录 openspec/changes/archive/2026-12-29-career-org-choose-channels-evidence 留存一致，并确认 scripts/test-career-stories.mjs 的 us-h-org-choose-channels acc-h-org-1/acc-h-org-2 探针在落地工作树可用。",
+      "后续若修改 lib/org-channels.js 或 scripts/org-channels.mjs 的通道组合/立契/履约语义，同步更新场景探针与已归档主 spec。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-org-choose-channels-evidence/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-org-choose-channels-evidence/specs/career-org-choose-channels-evidence/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-org-choose-channels-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-org-choose-channels-evidence/tasks.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/career-org-choose-channels-evidence/spec.md"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-career-stories.mjs"
+    },
+    {
+      "id": "cli-script",
+      "path": "../../../../../scripts/org-channels.mjs"
+    },
+    {
+      "id": "implementation",
+      "path": "../../../../../lib/org-channels.js"
+    },
+    {
+      "id": "unit-test",
+      "path": "../../../../../lib/org-channels.test.mjs"
+    },
+    {
+      "id": "career-blueprint",
+      "path": "../../../../../product-blueprints/career.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-008 收尾归档 change career-org-choose-channels-evidence：openspec archive 移入 openspec/changes/archive/2026-12-29-career-org-choose-channels-evidence 并同步生成主 spec openspec/specs/career-org-choose-channels-evidence/spec.md；补全变更摘要对象实例并记录归档前后复跑验证结果、遗留风险与后续事项"
+    }
+  ]
+}
