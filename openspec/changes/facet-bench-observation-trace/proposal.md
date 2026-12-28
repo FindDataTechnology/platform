@@ -28,7 +28,7 @@ stories:
 
 ## Non-goals（上游内核阻塞，未在本仓声称完成）
 
-- 不在 FACET 写 `obs_fact_events` / `obs_metric_snapshots`、不读 `bench_obs` 数据库、不实现采集器幂等与迟到重算 revision 写入；这些属于 `zhiyantai-internal` 的 `src/bench/obs/*`（`store.py` / `collectors/tide.py` / `evaluators/tide.py`）。`links.repos` 声明仓 `zhiyantai-internal` 在 Tide 指向的 `/Users/chengsishi/finddata/zhiyantai-internal` 不存在，当前工作树（paas 基线 `284fedad`）不含该仓代码，故两段 Given/When/Then 的写侧验收保持未完成。
+- 不在 FACET 写 `obs_fact_events` / `obs_metric_snapshots`、不读 `bench_obs` 数据库、不实现采集器幂等与迟到重算 revision 写入；这些属于 `zhiyantai-internal` 的 `src/bench/obs/*`（`store.py` / `collectors/tide.py` / `evaluators/tide.py`）。`links.repos` 声明仓 `zhiyantai-internal` 在 Tide 指向的 `/Users/chengsishi/finddata/zhiyantai-internal` 不存在，当前工作树（paas 基线 `284fedad`）不含该仓代码，故两段 Given/When/Then 的写侧验收保持未完成。 <!-- // absolute-ok: 记录本机工作树与上游仓路径证据 -->
 - 不改 `product-blueprints/bench-observation.yaml`、不改既有 openspec 状态、不改并行工作包在途的 `facet/tide-overview-routes.js`、`lib/bench-obs-client.js`、`lib/bench-obs-read-switch.js`、`observability.html`。
 
 ## Impact

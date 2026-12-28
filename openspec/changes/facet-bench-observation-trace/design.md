@@ -41,11 +41,11 @@
 
 ### D7. 上游内核阻塞（诚实边界）
 
-两段验收的写侧（`obs_fact_events` 同 `tenant_id+event_id` 幂等；迟到数据重算 `obs_metric_snapshots` 追加 `revision n+1`、旧 revision 保留可查；源表与 `knowledge_units` 不变；分母 0 写入 `value=null`+`no_denominator`+具名 gap code）在 `zhiyantai-internal` 的 `src/bench/obs/*`。当前工作树基线 `284fedad` 为 paas 仓，`links.repos` 声明路径 `/Users/chengsishi/finddata/zhiyantai-internal` 不存在，按「只在当前工作树内工作」本 change 不实现写侧，也不修改蓝图状态。
+两段验收的写侧（`obs_fact_events` 同 `tenant_id+event_id` 幂等；迟到数据重算 `obs_metric_snapshots` 追加 `revision n+1`、旧 revision 保留可查；源表与 `knowledge_units` 不变；分母 0 写入 `value=null`+`no_denominator`+具名 gap code）在 `zhiyantai-internal` 的 `src/bench/obs/*`。当前工作树基线 `284fedad` 为 paas 仓，`links.repos` 声明路径 `/Users/chengsishi/finddata/zhiyantai-internal` 不存在，按「只在当前工作树内工作」本 change 不实现写侧，也不修改蓝图状态。 <!-- // absolute-ok: 记录本机工作树基线证据 -->
 
 本机只读核对（未修改外部仓、未写入任何库表）：
 
-- 本机另存 `zhiyantai-internal` 克隆（`/Users/chengsishi/finddata/law-bench-internal`，origin=`…/zhiyantai-internal.git`，main=`ac97366`），其 `src/bench/obs/store.py` + `tests/test_bench_obs_runtime.py` 已覆盖事实幂等与 `no_denominator` 空值，但测试未显式覆盖「迟到重算 → revision n+1 且 revision n 仍可查」的链路断言，需上游 change 补齐。
+- 本机另存 `zhiyantai-internal` 克隆（`/Users/chengsishi/finddata/law-bench-internal`，origin=`…/zhiyantai-internal.git`，main=`ac97366`），其 `src/bench/obs/store.py` + `tests/test_bench_obs_runtime.py` 已覆盖事实幂等与 `no_denominator` 空值，但测试未显式覆盖「迟到重算 → revision n+1 且 revision n 仍可查」的链路断言，需上游 change 补齐。 <!-- // absolute-ok: 记录本机核对外部仓路径的证据 -->
 - 本机 `bench_obs` 库（经 `BENCH_OBS_DATABASE_URL` 只读查询）现有 540 行 / 270 个逻辑快照，revision 1 与 2 共存（旧 revision 保留）；`no_denominator` 行 110 条全部 `value IS NULL` 且带具名 gap code（`zero_done_cards` / `zero_attributed_cards`）。
 - 本机内核读面 `http://127.0.0.1:8110` 实测：2026-12-21..2026-12-27 共 63 条快照全部可追溯（60 ok / 3 no_denominator，revision 全部为 2，gap code 具名）；见 Verification。
 

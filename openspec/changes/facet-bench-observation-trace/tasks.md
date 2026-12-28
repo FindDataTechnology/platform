@@ -12,7 +12,7 @@
 
 - [ ] 2.1 验收 `acc-bench-obs-fact-1` 写侧：`zhiyantai-internal` 采集器写同一 `tenant_id+event_id` 事实两次幂等不重复计数；迟到数据重算同一逻辑快照新增 `revision n+1` 且 `revision n` 仍保留可查；源表与 `knowledge_units` 均无新增/改动
 - [ ] 2.2 验收 `acc-bench-obs-fact-2` 写侧：有效分母为 0 时写入 `value=null`、`quality.status=no_denominator` 且带具名 `quality_gap_code`，不写 0 或伪造百分比
-- [ ] 2.3 阻塞原因：`links.repos` 声明仓 `zhiyantai-internal` 不在当前工作树（基线 `284fedad` 为 paas 仓），Tide 指向路径 `/Users/chengsishi/finddata/zhiyantai-internal` 不存在；蓝图 `out_of_scope` 禁止在 FACET 另建第二套观测内核
+- [ ] 2.3 阻塞原因：`links.repos` 声明仓 `zhiyantai-internal` 不在当前工作树（基线 `284fedad` 为 paas 仓），Tide 指向路径 `/Users/chengsishi/finddata/zhiyantai-internal` 不存在；蓝图 `out_of_scope` 禁止在 FACET 另建第二套观测内核 <!-- // absolute-ok: 记录本机阻塞证据路径 -->
 
 ## Validation
 
