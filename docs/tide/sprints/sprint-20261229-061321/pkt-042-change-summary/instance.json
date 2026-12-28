@@ -1,0 +1,157 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-042-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "按域管理评测配置（us-bench-rubric-config）落地：新增按域评测配置规则与持久化 store（legal / gov / ontology 各一独立槽位，rubric_name / prompt / temperature / contract_type 改一域不误伤另一域），在 bench-ops MCP 上注册 7 个工具（bench_domain_config_set/get、bench_domain_prompt_create/get/delete、bench_domain_self_heal_run、bench_domain_pipeline_list），把知验台 MCP 的 prompt_create / prompt_get / prompt_delete / self_heal_pipeline_run / pipeline_list 接到该域配置上；self-heal 入参取本域 rubric 与 temperature（冲突覆盖在发请求前拒绝），回执归一化出 run_id / score / n_passed / n_criteria；pipeline_list 只保留 rubric_name 等于本域配置的批次并显式标 mismatched / shared_rubric_with / isolation_ok。新增 24 条测试与两条蓝图场景判据均通过；写面回执为合成契约样例 + 只读夹具，未做真实线上写调用，蓝图故事保持 draft。",
+    "changes": [
+      {
+        "area": "lib/bench-rubric-config.js（新建）",
+        "description": "按域评测配置纯规则：三域校验与 data-ontology 别名归一、temperature 0-2 校验、配置合并/缺失字段判定、self_heal_pipeline_run 入参构造（rubric/temperature/contract_type 以本域配置为准，冲突覆盖抛错拒绝）、回执归一化（pipeline_run_id→run_id，保留 score/n_passed/n_criteria/max_score/all_pass/iteration）、按域 pipeline_list 归属过滤（显式 domain 优先、无 domain 按 rubric_name 匹配、显式本域错 rubric 列 mismatched、两域同 rubric 标 shared_rubric_with 且 isolation_ok=false）。"
+      },
+      {
+        "area": "lib/bench-rubric-config-store.js（新建）",
+        "description": "按域配置持久化：BENCH_DOMAIN_CONFIG 显式路径（缺省 ~/.facet/bench-domain-config.json），一域一槽原子写入，缺文件为空 store、损坏/schema 不符/槽位错域 fail-closed 抛错；提供 list/get/set 与 prompt 绑定/解除（只改指定域槽位，不触碰另外两域）。"
+      },
+      {
+        "area": "lib/bench-pipeline-client.js",
+        "description": "在既有 bench MCP 客户端上新增 prompt_list/prompt_create/prompt_get/prompt_delete 调用与 ensureDomainPrompt（跑前 prompt_get 校验，缺失且配置带正文时 prompt_create 补齐），以及 createDomainPrompt/getDomainPrompt/deleteDomainPrompt/runDomainSelfHeal/pipelineListForDomain 五个域级入口；缺配置、配置不完整、域未配 prompt/rubric、非法入参均在发请求前拒绝。"
+      },
+      {
+        "area": "server/bench-ops-mcp.js",
+        "description": "TOOLS 与 HANDLERS 注册 7 个新工具：bench_domain_config_set / bench_domain_config_get / bench_domain_prompt_create / bench_domain_prompt_get / bench_domain_prompt_delete / bench_domain_self_heal_run / bench_domain_pipeline_list，返回机读 JSON 信封与结构化错误；保留本分支既有工具（含 bench_verdict_export 等）不删减。"
+      },
+      {
+        "area": "scripts/test-bench-stories.mjs",
+        "description": "新增 us-bench-rubric-config 两条蓝图验收场景判据：acc-bench-rubric-1（注解登记 prompt_create/delete/get/self_heal_pipeline_run；某域配置齐全→self_heal 入参取本域 rubric/temperature/contract_type、冲突覆盖拒绝、回执含 run_id/score/n_passed/n_criteria）与 acc-bench-rubric-2（legal/ontology 配不同 rubric_name→各域 pipeline_list 仅留本域 rubric 批次，显式错 rubric 列 mismatched，同 rubric 负例 isolation_ok=false）；合并时保留既有 us-bench-verdict-export 两条判据与导入。"
+      },
+      {
+        "area": "test/bench-rubric-config.test.mjs（新建）+ test/fixtures/bench/domain-rubric-config-2026-12-28.json、ruler-list-by-domain-2026-12-28.json（新建）",
+        "description": "24 条测试覆盖配置按域隔离与合并、store fail-closed、prompt 绑定/解除按域、self-heal 参数与回执归一化及 prompt 补齐、pipeline_list 按域过滤与拒绝路径、MCP 工具端到端信封、2026-12-28 只读回执字段形状核对（写面回执夹具显式标注合成契约样例，非真实回执）。"
+      },
+      {
+        "area": "mcp.example.json",
+        "description": "bench-ops 的 envRefs 增加 BENCH_DOMAIN_CONFIG（部署侧显式转发路径），注释补充 us-bench-rubric-config 工具面与隔离语义说明。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-042-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全对象实例：写入 summary/changes/verification/risks/followUps 与指向真实产物的 refs，status 置 review、version 置 1.0.0 并在 changelog 追加本次记录；保留 id/template/objectType/kind 不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/bench-rubric-config.test.mjs",
+        "result": "24 tests / 24 pass / 0 fail：含 acc-bench-rubric-1/2、域间配置隔离、冲突覆盖拒绝、prompt_get/delete 按域、MCP 工具端到端信封",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/bench-pipeline-client.test.mjs test/bench-batch-list.test.mjs test/bench-batch-provenance.test.mjs test/bench-batch-compare.test.mjs test/bench-batch-quarantine.test.mjs test/bench-domain-units.test.mjs test/bench-verdict-export.test.mjs",
+        "result": "71 tests / 71 pass / 0 fail（相关 bench 套件无回归，含裁决导出套件）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-bench-ops-client.mjs",
+        "result": "43 tests / 43 pass / 0 fail（含 mcp.example.json bench-ops 行断言）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-bench-stories.mjs --story us-bench-rubric-config --scenario acc-bench-rubric-1",
+        "result": "exit 0：pass us-bench-rubric-config.acc-bench-rubric-1: 注解登记 prompt_create/delete/get+self_heal_pipeline_run（updatedAt 2026-11-02）；legal 配置 contract_sale_v2/legal_drafting_probe_v1/T=0.2 → run_id=9101 score=4 n_passed=4 n_criteria=5；覆盖冲突在发请求前拒绝（合成契约样例 + 2026-12-28 只读注解/夹具，无真实写面回执，蓝图保持 draft）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-bench-stories.mjs --story us-bench-rubric-config --scenario acc-bench-rubric-2",
+        "result": "exit 0：pass us-bench-rubric-config.acc-bench-rubric-2: legal(rubric=contract_sale_v2) 2 条 / ontology(rubric=dataset-entity-declaration) 1 条，批次 rubric_name 均等于各域配置；显式错 rubric 列 mismatched=1，同 rubric 负例 isolation_ok=false；2026-12-28 只读 pipeline_list 6 条仅归 legal、ontology 0 条（合成批次样例 + 只读回执，非真实写面回执）",
+        "status": "passed"
+      },
+      {
+        "command": "全部 14 条 bench 场景探针（mcp-1/2、addr-1/2、pv-1/2、q-1/2、units-1/2、ve-1/2、rubric-1/2）",
+        "result": "14/14 exit 0 输出 pass；合并后既有 us-bench-verdict-export 两条判据保持通过",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check lib/bench-rubric-config.js lib/bench-rubric-config-store.js lib/bench-pipeline-client.js server/bench-ops-mcp.js test/bench-rubric-config.test.mjs scripts/test-bench-stories.mjs",
+        "result": "Checked 6 files in 233ms. No fixes applied.（0 error / 0 warning）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check --cached; git diff --check; node scripts/check-product-blueprint.mjs --strict product-blueprints/bench.yaml",
+        "result": "两个 diff --check 均 exit 0 无 whitespace 错误；product-blueprints/bench.yaml: OK — 10 story(ies), version 7；✔ strict 通过（未改蓝图）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "写面 MCP 工具（prompt_create / prompt_get / prompt_delete / self_heal_pipeline_run）尚无真实线上回执：测试使用显式标注的合成契约样例与 2026-12-28 只读夹具（ruler_list / pipeline_list / 注解），真实网关的写行为需凭据部署后验证；两条蓝图场景仍不可由真实回执判过，故事保持 draft。",
+      "上游 pipeline_list 行目前不带 domain 字段，域归属依赖 rubric_name 等于本域配置；若两域配置同一 rubric_name，只能标 shared_rubric_with 且 isolation_ok=false，无法仅凭 rubric_name 区分归属。",
+      "配置存于本地 JSON 文件（BENCH_DOMAIN_CONFIG，缺省 ~/.facet/bench-domain-config.json），多副本部署不会自动共享；共享配置需挂共享卷或另接中心化存储。",
+      "部署侧需在 envRefs 显式转发 BENCH_DOMAIN_CONFIG（mcp.example.json 已列出），否则 dsh 子进程环境擦除后配置会落回默认 HOME 路径。"
+    ],
+    "followUps": [
+      "有可用凭据后在真实 zhiyantai 网关执行一次 prompt_create → self_heal_pipeline_run，并对各域跑 pipeline_list，把真实回执入库替换合成样例，再按证据把 us-bench-rubric-config 推进到 ready。",
+      "若配置需要多副本共享，评估把 bench-domain-config 迁移到共享卷或 PG 存储，并保持现有按域隔离接口不变。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "rubric-config-rules",
+      "path": "../../../../../lib/bench-rubric-config.js"
+    },
+    {
+      "id": "rubric-config-store",
+      "path": "../../../../../lib/bench-rubric-config-store.js"
+    },
+    {
+      "id": "bench-pipeline-client",
+      "path": "../../../../../lib/bench-pipeline-client.js"
+    },
+    {
+      "id": "bench-ops-mcp",
+      "path": "../../../../../server/bench-ops-mcp.js"
+    },
+    {
+      "id": "rubric-config-test",
+      "path": "../../../../../test/bench-rubric-config.test.mjs"
+    },
+    {
+      "id": "rubric-config-fixture",
+      "path": "../../../../../test/fixtures/bench/domain-rubric-config-2026-12-28.json"
+    },
+    {
+      "id": "live-read-fixture",
+      "path": "../../../../../test/fixtures/bench/ruler-list-by-domain-2026-12-28.json"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-bench-stories.mjs"
+    },
+    {
+      "id": "mcp-example",
+      "path": "../../../../../mcp.example.json"
+    },
+    {
+      "id": "bench-blueprint",
+      "path": "../../../../../product-blueprints/bench.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-042 按域管理评测配置（sprint-20261229-061321）：基于当前 main 基线重新落地按域评测配置模块、store、7 个 bench_domain_* MCP 工具、24 条测试与两条场景判据，并合并保留本分支既有 verdict-export 场景判据；补全 blocks/refs 并置 status=review"
+    }
+  ]
+}
