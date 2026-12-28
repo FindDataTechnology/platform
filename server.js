@@ -96,6 +96,7 @@ import { registerSecuritiesFillReceiptRoutes } from "./server/routes/securities-
 import { registerSecuritiesLimitOrderRoutes } from "./server/routes/securities-limit-orders.js";
 import { registerInvestmentAlertBacktestRoutes } from "./server/routes/investment-alert-backtest.js";
 import { registerInvestmentAlertDeliveryLogRoutes } from "./server/routes/investment-alert-delivery-log.js";
+import { registerInvestmentCaliberDiffRoutes } from "./server/routes/investment-caliber-diff.js";
 import { registerVideoCreationAssetRoutes } from "./server/routes/video-creation-assets.js";
 import { registerVideoCreationPipelineRoutes } from "./server/routes/video-creation-pipeline.js";
 import { registerCiyuanAccountRoutes } from "./server/routes/ciyuan-account.js";
@@ -840,6 +841,10 @@ registerInvestmentAlertBacktestRoutes(ctx);
 // 投研订阅告警投递回执日志（product-blueprints/investment-research.yaml
 // us-inv-alert-delivery-log）：触发记录、渠道回执状态、失败原因与补投记录。
 registerInvestmentAlertDeliveryLogRoutes(ctx);
+// 投研同一指标两口径并排对比（product-blueprints/investment-research.yaml
+// us-inv-caliber-diff）：登记对账/快报口径读数，按指标并排返回两口径数值、差值与各自出处/时点；
+// 某口径缺数据时明示「该口径缺报」，不以零值参与对比。
+registerInvestmentCaliberDiffRoutes(ctx);
 // 证券限价单挂单/改单/撤单（product-blueprints/securities-trading.yaml us-sec-limit-order）：
 // 未达价资金保持占用，改单返回旧/新状态对照，撤单释放冻结并记账，未知订单号 404 明确报错。
 registerSecuritiesLimitOrderRoutes(ctx);
