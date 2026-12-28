@@ -37,8 +37,13 @@ test("every bundled builtin pack declares a usable management dashboard", () => 
     if (board.id === "pack-overview") {
       assert.ok(fs.existsSync(disk), `${dir} generated dashboard source file missing at ${disk}`);
       assert.ok(
-        html.includes('id="facet-live-status"') && html.includes("facet:pack-runtime-v1"),
-        `${dir} generated dashboard must expose the live runtime bridge target`
+        html.includes('id="facet-live-status"') &&
+          html.includes('id="facet-live-panel"') &&
+          html.includes("facet:pack-runtime-v1") &&
+          html.includes('data-live-action="refresh-runtime"') &&
+          html.includes('data-live-action="open-runtime"') &&
+          html.includes("facet:workbench-action"),
+        `${dir} generated dashboard must expose the live runtime bridge target and action buttons`
       );
     }
     if (fs.existsSync(disk)) {

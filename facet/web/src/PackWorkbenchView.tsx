@@ -75,6 +75,17 @@ interface HealthPayloadLike {
   builtAt?: string;
 }
 
+interface RuntimeStatusLike {
+  ok?: boolean;
+  generatedAt?: string;
+  active?: { sha?: string; short?: string; builtAt?: string } | null;
+  pending?: { sha?: string; short?: string } | null;
+  origin?: { behind?: number; upToDate?: boolean } | null;
+  disk?: { ok?: boolean; freeGb?: number } | null;
+  leases?: unknown[];
+  staleLeases?: number;
+}
+
 function cx(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(" ");
 }
@@ -201,6 +212,8 @@ export function PackWorkbenchView({ onImmersiveChange, onAskFacet }: PackWorkben
   const [dashPayload, setDashPayload] = useState<DashboardPayloadLike | null>(null);
   const [myPacksPayload, setMyPacksPayload] = useState<MyPacksPayloadLike | null>(null);
   const [healthPayload, setHealthPayload] = useState<HealthPayloadLike | null>(null);
+  const [runtimePayload, setRuntimePayload] = useState<RuntimeStatusLike | null>(null);
+  const [liveTick, setLiveTick] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
@@ -215,9 +228,9 @@ export function PackWorkbenchView({ onImmersiveChange, onAskFacet }: PackWorkben
   );
 
   // Read all host faces together. /api/mypacks failing is metadata-only: the
-  // boards still render from /api/dashboards with a warning. /api/health is
-  // optional runtime identity pushed into embedded dashboards; a failed read
-  // leaves the bridge without a build SHA instead of blocking the workbench.
+  // boards still render from /api/dashboards with a warning. /api/health and
+  // /api/runtime/status are a separate live-polling channel below so embedded
+  // dashboards get fresh runtime snapshots without reloading the whole workbench.
   useEffect(() => {
     void reloadTick;
     let alive = true;
@@ -225,10 +238,9 @@ export function PackWorkbenchView({ onImmersiveChange, onAskFacet }: PackWorkben
     setLoadError(null);
     (async () => {
       try {
-        const [dashResult, myResult, healthResult] = await Promise.allSettled([
+        const [dashResult, myResult] = await Promise.allSettled([
           fetch("/api/dashboards", { credentials: "same-origin", cache: "no-store" }),
           fetch("/api/mypacks", { credentials: "same-origin", cache: "no-store" }),
-          fetch("/api/health", { credentials: "same-origin", cache: "no-store" }),
         ]);
         if (!alive) return;
         if (dashResult.status === "rejected") {
@@ -258,18 +270,9 @@ export function PackWorkbenchView({ onImmersiveChange, onAskFacet }: PackWorkben
             myJson = null;
           }
         }
-        let healthJson: HealthPayloadLike | null = null;
-        if (healthResult.status === "fulfilled" && healthResult.value.ok) {
-          try {
-            healthJson = (await healthResult.value.json()) as HealthPayloadLike;
-          } catch {
-            healthJson = null;
-          }
-        }
         if (!alive) return;
         setDashPayload(dashJson);
         setMyPacksPayload(myJson);
-        setHealthPayload(healthJson);
         setLoading(false);
       } catch (err) {
         if (!alive) return;
@@ -281,6 +284,41 @@ export function PackWorkbenchView({ onImmersiveChange, onAskFacet }: PackWorkben
       alive = false;
     };
   }, [reloadTick]);
+
+  // Live runtime channel: /api/health identifies the running FACET build and
+  // /api/runtime/status exposes the local release manager state. Polling every
+  // 20s (paused while the tab is hidden) keeps the snapshot pushed into the
+  // embedded dashboard fresh; explicit "refresh runtime" actions bump liveTick.
+  useEffect(() => {
+    void liveTick;
+    let alive = true;
+    const readJson = async <T,>(url: string): Promise<T | null> => {
+      try {
+        const res = await fetch(url, { credentials: "same-origin", cache: "no-store" });
+        if (!res.ok) return null;
+        return (await res.json()) as T;
+      } catch {
+        return null;
+      }
+    };
+    const load = async () => {
+      const [healthJson, runtimeJson] = await Promise.all([
+        readJson<HealthPayloadLike>("/api/health"),
+        readJson<RuntimeStatusLike>("/api/runtime/status"),
+      ]);
+      if (!alive) return;
+      setHealthPayload(healthJson);
+      setRuntimePayload(runtimeJson);
+    };
+    void load();
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void load();
+    }, 20000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [liveTick]);
 
   // Track the narrow breakpoint: below 1024 the sidebar stays an icon rail so
   // the canvas never gets squeezed and the page never scrolls horizontally.
@@ -422,9 +460,14 @@ export function PackWorkbenchView({ onImmersiveChange, onAskFacet }: PackWorkben
     }
   }, [activePack, activeBoard, activePlatform, boardProvider, boardTitle, onAskFacet, t]);
 
+  const refreshRuntime = useCallback(() => {
+    setLiveTick((n) => n + 1);
+  }, []);
+
   const refreshCurrent = useCallback(() => {
     setRefreshNonce((n) => n + 1);
     setReloadTick((n) => n + 1);
+    setLiveTick((n) => n + 1);
   }, []);
 
   const initialLoading = loading && !dashPayload && !fatalReason;
@@ -1210,6 +1253,23 @@ export function PackWorkbenchView({ onImmersiveChange, onAskFacet }: PackWorkben
             builtAt: healthPayload.builtAt ?? null,
           }
         : null,
+      runtime:
+        runtimePayload && runtimePayload.ok !== false
+          ? {
+              ok: true,
+              generatedAt: runtimePayload.generatedAt ?? null,
+              activeSha: runtimePayload.active?.sha ?? null,
+              activeShort: runtimePayload.active?.short ?? null,
+              pendingShort: runtimePayload.pending?.short ?? null,
+              behind: runtimePayload.origin?.behind ?? null,
+              upToDate: runtimePayload.origin?.upToDate === true,
+              diskOk: runtimePayload.disk?.ok !== false,
+              freeGb: typeof runtimePayload.disk?.freeGb === "number" ? runtimePayload.disk.freeGb : null,
+              leaseCount: Array.isArray(runtimePayload.leases) ? runtimePayload.leases.length : null,
+              staleLeases: typeof runtimePayload.staleLeases === "number" ? runtimePayload.staleLeases : null,
+            }
+          : null,
+      actions: ["refresh-runtime", "open-runtime"],
       stats: {
         skills: activePack.skillCount,
         agents: activePack.agentCount,
@@ -1218,7 +1278,7 @@ export function PackWorkbenchView({ onImmersiveChange, onAskFacet }: PackWorkben
       },
       sampledAt: new Date().toISOString(),
     };
-  }, [activePack, activeBoardId, healthPayload]);
+  }, [activePack, activeBoardId, healthPayload, runtimePayload]);
 
   // ── Canvas (embedded pack dashboard) ───────────────────────────────────────
   const canvas = activeBoard ? (
@@ -1229,6 +1289,7 @@ export function PackWorkbenchView({ onImmersiveChange, onAskFacet }: PackWorkben
       refreshNonce={refreshNonce}
       runtimeSnapshot={runtimeSnapshot}
       onRefresh={refreshCurrent}
+      onRefreshRuntime={refreshRuntime}
       onFocus={() => setFocusMode(true)}
       onExitFocus={() => setFocusMode(false)}
       onAskFacet={onAskFacet ? askContext : undefined}
@@ -1323,6 +1384,7 @@ interface DashboardCanvasProps {
   refreshNonce: number;
   runtimeSnapshot: Record<string, unknown> | null;
   onRefresh: () => void;
+  onRefreshRuntime: () => void;
   onFocus: () => void;
   onExitFocus: () => void;
   onAskFacet?: () => void;
@@ -1334,6 +1396,7 @@ function DashboardCanvas({
   refreshNonce,
   runtimeSnapshot,
   onRefresh,
+  onRefreshRuntime,
   onFocus,
   onExitFocus,
   onAskFacet,
@@ -1383,6 +1446,27 @@ function DashboardCanvas({
     if (!frameLoaded || !runtimeSnapshot) return;
     iframeRef.current?.contentWindow?.postMessage(runtimeSnapshot, "*");
   }, [frameLoaded, runtimeSnapshot]);
+
+  // Dashboard buttons post a narrow action whitelist back to the host. Only
+  // messages from the embedded frame's own window are accepted.
+  useEffect(() => {
+    const onMessage = (ev: MessageEvent) => {
+      if (ev.source !== iframeRef.current?.contentWindow) return;
+      const data = ev.data as { type?: string; action?: string } | null;
+      if (!data || data.type !== "facet:workbench-action") return;
+      if (data.action === "refresh-runtime") {
+        onRefreshRuntime();
+        return;
+      }
+      if (data.action === "open-runtime") {
+        const opened = window.open("/runtime", "_blank");
+        if (opened) opened.opener = null;
+        else window.location.assign("/runtime");
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [onRefreshRuntime]);
 
   return (
     <div

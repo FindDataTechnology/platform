@@ -88,6 +88,29 @@
   .notes ul { margin: 0; padding-left: 18px; color: var(--dim); font-size: 13px; }
   .notes li { margin: 2px 0; }
   .notes strong { color: var(--text); }
+  .live-panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 12px 14px; margin: 0 0 14px;
+  }
+  .live-panel[hidden] { display: none; }
+  .live-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .live-title { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--dim); }
+  .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
+  .live-panel[data-live="live"] .live-dot { background: #4ade80; animation: live-pulse 1.8s ease-in-out infinite; }
+  .live-panel[data-live="offline"] .live-dot { background: #f87171; }
+  @keyframes live-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+  .live-actions { display: flex; gap: 6px; }
+  .live-btn {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 3px 9px; font-size: 11.5px; cursor: pointer; font-family: inherit;
+  }
+  .live-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .live-btn.primary { background: var(--accent-soft); color: var(--accent); }
+  .live-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .live-cell { background: var(--panel-2); border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; min-width: 0; }
+  .live-label { color: var(--dim); font-size: 10.5px; letter-spacing: .4px; }
+  .live-value { font-size: 14px; font-weight: 700; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .live-hint { color: var(--dim); font-size: 10.5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   footer {
     border-top: 1px solid var(--line); padding-top: 11px; color: var(--dim); font-size: 11.5px;
     display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px;
@@ -97,6 +120,7 @@
     body { padding: 16px 14px; }
     h1 { font-size: 22px; }
     .grid, .grid.wide { grid-template-columns: 1fr; }
+    .live-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 </style>
 </head>
@@ -108,6 +132,21 @@
     <p class="sub">把架构工作变成可评审、可追溯、可复用的成果：按 arc42-lite / C4 / ADR 与图即代码范式产出架构文档和图示，登记进 Artifact Ledger，在人侧看板评审与发布。吸收 arc42、C4 model、Structurizr DSL、ADR、Mermaid/PlantUML/D2、Backstage TechDocs 的最小纪律。</p>
     <div class="badges"><span class="badge">architecture-artifacts</span><span class="badge">内置 Pack</span><span class="badge soft">version 1.0.0</span><span class="badge soft">category tool</span><span class="badge soft">visibility public</span><span class="badge soft">架构</span><span class="badge soft">architecture</span><span class="badge soft">artifact</span><span class="badge soft">产出物</span><span class="badge soft">c4</span><span class="badge soft">adr</span><span class="badge soft">diagram</span></div>
   </header>
+  <section class="live-panel" id="facet-live-panel" hidden data-live="idle" aria-label="实时运行态">
+    <div class="live-head">
+      <div class="live-title"><span class="live-dot"></span><span id="live-state">运行态连接中…</span></div>
+      <div class="live-actions">
+        <button type="button" class="live-btn" data-live-action="refresh-runtime">刷新运行态</button>
+        <button type="button" class="live-btn primary" data-live-action="open-runtime">打开运行时页</button>
+      </div>
+    </div>
+    <div class="live-grid">
+      <div class="live-cell"><div class="live-label">FACET 构建</div><div class="live-value" id="live-build">—</div><div class="live-hint" id="live-built-at">—</div></div>
+      <div class="live-cell"><div class="live-label">发布版本</div><div class="live-value" id="live-release">—</div><div class="live-hint" id="live-update">—</div></div>
+      <div class="live-cell"><div class="live-label">本地运行时</div><div class="live-value" id="live-runtime">—</div><div class="live-hint" id="live-disk">—</div></div>
+      <div class="live-cell"><div class="live-label">本 Pack</div><div class="live-value" id="live-pack">—</div><div class="live-hint" id="live-pack-hint">—</div></div>
+    </div>
+  </section>
   <div class="kpis"><div class="kpi"><div class="k-label">技能</div><div class="k-value">3</div><div class="k-hint">skills</div></div><div class="kpi"><div class="k-label">岗位</div><div class="k-value">0</div><div class="k-hint">agents</div></div><div class="kpi"><div class="k-label">MCP 服务</div><div class="k-value">0</div><div class="k-hint">mcpServers</div></div><div class="kpi"><div class="k-label">声明工具</div><div class="k-value">0</div><div class="k-hint">allowTools</div></div><div class="kpi"><div class="k-label">能力项</div><div class="k-value">3</div><div class="k-hint">capabilities</div></div></div>
   <nav class="toc"><a href="#skills">技能</a><a href="#entries">能力与入口</a></nav>
   <section id="skills"><h2>技能</h2><div class="grid"><div class="card"><div class="card-head"><span class="role">architecture-artifact</span><span class="type">技能</span></div><p>产出可评审、可发布的架构成果：按 arc42-lite + C4 + ADR 范式写清 what/why/约束，把架构图与说明登记进 Artifact Ledger 并进入人侧看板。当用户要画或更新产品架构图、写架构说明、整理 ADR、给架构成果补 owner/来源/证据并登记/发布时使用。</p><div class="chips"><span class="chip plain">Bash(facet:*)</span><span class="chip plain">Bash(node:*)</span><span class="chip plain">Bash(which:*)</span></div></div><div class="card"><div class="card-head"><span class="role">diagram-as-code</span><span class="type">技能</span></div><p>用图即代码产出可复现架构图：按 C4 选视图，用 Mermaid / PlantUML C4 / D2 / Structurizr DSL 编写源码，校验渲染并登记为 diagram 产出物（附 SVG/PNG 证据）。当用户要画 C4、时序、部署或组件图，或把架构图变成可版本化源码时使用。</p><div class="chips"><span class="chip plain">Bash(facet:*)</span><span class="chip plain">Bash(node:*)</span><span class="chip plain">Bash(mmdc:*)</span><span class="chip plain">Bash(plantuml:*)</span><span class="chip plain">Bash(d2:*)</span><span class="chip plain">Bash(which:*)</span></div></div><div class="card"><div class="card-head"><span class="role">artifact-review</span><span class="type">技能</span></div><p>评审并发布人侧产出物（Artifact）：检查新鲜度/来源/证据与读者匹配度，按当前 revision 给出通过/修改/驳回意见，通过后发布并归档旧版。当用户说评审产出物、审一下架构图/文档、通过后发布或归档成果时使用。</p><div class="chips"><span class="chip plain">Bash(facet:*)</span><span class="chip plain">Bash(curl:*)</span><span class="chip plain">Bash(which:*)</span></div></div></div></section>
@@ -120,29 +159,94 @@
 </div>
 <script>
 (function () {
+  var panel = document.getElementById("facet-live-panel");
   var el = document.getElementById("facet-live-status");
   if (!el) return;
+  var last = null;
   function pad(n) { return n < 10 ? "0" + n : "" + n; }
   function fmtTime(iso) {
     var d = iso ? new Date(iso) : new Date();
     if (isNaN(d.getTime())) d = new Date();
     return pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
   }
+  function fmtDateTime(iso) {
+    var d = iso ? new Date(iso) : null;
+    if (!d || isNaN(d.getTime())) return "—";
+    return pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+  function shortSha(v) { return v ? String(v).slice(0, 12) : "—"; }
+  function setText(id, v) { var n = document.getElementById(id); if (n) n.textContent = v; }
+  function render(m) {
+    var facet = m.facet || {};
+    var rt = m.runtime || null;
+    var stats = m.stats || {};
+    var parts = [];
+    if (facet.ok === false) parts.push("FACET 离线");
+    else if (facet.buildSha) parts.push("FACET 在线 · 构建 " + shortSha(facet.buildSha));
+    else parts.push("FACET 在线");
+    if (m.installed) parts.push("本 Pack 已安装" + (m.packVersion != null ? " · v" + m.packVersion : ""));
+    else parts.push("本 Pack 未安装");
+    if (rt && rt.pendingShort) parts.push("待更新 " + rt.pendingShort);
+    parts.push("运行态快照 " + fmtTime(m.sampledAt));
+    el.textContent = parts.join(" · ");
+    el.setAttribute("data-live", "live");
+    if (!panel) return;
+    panel.hidden = false;
+    panel.setAttribute("data-live", facet.ok === false ? "offline" : "live");
+    setText("live-state", (facet.ok === false ? "FACET 离线" : "运行态已连接") + " · 快照 " + fmtTime(m.sampledAt));
+    setText("live-build", facet.buildSha ? shortSha(facet.buildSha) : "—");
+    setText("live-built-at", facet.builtAt ? "构建于 " + fmtDateTime(facet.builtAt) : "构建时间不可用");
+    if (rt) {
+      setText("live-release", rt.activeShort || shortSha(facet.buildSha));
+      if (rt.pendingShort) {
+        setText("live-update", "待更新 " + rt.pendingShort + (rt.behind != null ? " · origin 落后 " + rt.behind : ""));
+      } else if (rt.upToDate) {
+        setText("live-update", "已是最新");
+      } else if (rt.behind != null) {
+        setText("live-update", "origin 落后 " + rt.behind + " 个提交");
+      } else {
+        setText("live-update", "本地发布版运行中");
+      }
+      setText("live-runtime", rt.diskOk === false ? "磁盘余量预警" : "本地运行时正常");
+      var hints = [];
+      if (rt.freeGb != null) hints.push("磁盘余量 " + rt.freeGb + " GB");
+      if (rt.leaseCount != null) hints.push("租约 " + rt.leaseCount);
+      if (rt.staleLeases) hints.push("stale " + rt.staleLeases);
+      setText("live-disk", hints.join(" · ") || "本地运行时已连接");
+    } else {
+      setText("live-release", facet.buildSha ? shortSha(facet.buildSha) : "—");
+      setText("live-update", "本地运行时读面不可用");
+      setText("live-runtime", facet.ok === false ? "离线" : "在线");
+      setText("live-disk", "仅健康检查可用");
+    }
+    setText("live-pack", m.installed ? "已安装" + (m.packVersion != null ? " v" + m.packVersion : "") : "未安装");
+    var statBits = [];
+    if (stats.skills != null) statBits.push("技能 " + stats.skills);
+    if (stats.agents != null) statBits.push("岗位 " + stats.agents);
+    if (stats.toolkits != null) statBits.push("工具包 " + stats.toolkits);
+    if (stats.views != null) statBits.push("看板 " + stats.views);
+    setText("live-pack-hint", statBits.join(" · ") || "Pack 已安装");
+  }
   window.addEventListener("message", function (ev) {
     if (ev.source !== window.parent) return;
     var m = ev.data;
     if (!m || m.type !== "facet:pack-runtime-v1") return;
-    var parts = [];
-    var facet = m.facet || {};
-    if (facet.ok === false) parts.push("FACET 离线");
-    else if (facet.buildSha) parts.push("FACET 在线 · 构建 " + String(facet.buildSha).slice(0, 12));
-    else parts.push("FACET 在线");
-    if (m.installed) parts.push("本 Pack 已安装" + (m.packVersion != null ? " · v" + m.packVersion : ""));
-    else parts.push("本 Pack 未安装");
-    parts.push("运行态快照 " + fmtTime(m.sampledAt));
-    el.textContent = parts.join(" · ");
-    el.setAttribute("data-live", "live");
+    last = m;
+    render(m);
   });
+  if (panel) {
+    var btns = panel.querySelectorAll("[data-live-action]");
+    for (var i = 0; i < btns.length; i++) {
+      (function (btn) {
+        btn.addEventListener("click", function () {
+          if (!last) return;
+          var action = btn.getAttribute("data-live-action");
+          if (action === "refresh-runtime") setText("live-state", "正在刷新运行态…");
+          window.parent.postMessage({ type: "facet:workbench-action", action: action, packId: last.packId || null }, "*");
+        });
+      })(btns[i]);
+    }
+  }
 })();
 </script>
 </body>

@@ -88,6 +88,29 @@
   .notes ul { margin: 0; padding-left: 18px; color: var(--dim); font-size: 13px; }
   .notes li { margin: 2px 0; }
   .notes strong { color: var(--text); }
+  .live-panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 12px 14px; margin: 0 0 14px;
+  }
+  .live-panel[hidden] { display: none; }
+  .live-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .live-title { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--dim); }
+  .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
+  .live-panel[data-live="live"] .live-dot { background: #4ade80; animation: live-pulse 1.8s ease-in-out infinite; }
+  .live-panel[data-live="offline"] .live-dot { background: #f87171; }
+  @keyframes live-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+  .live-actions { display: flex; gap: 6px; }
+  .live-btn {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 3px 9px; font-size: 11.5px; cursor: pointer; font-family: inherit;
+  }
+  .live-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .live-btn.primary { background: var(--accent-soft); color: var(--accent); }
+  .live-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .live-cell { background: var(--panel-2); border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; min-width: 0; }
+  .live-label { color: var(--dim); font-size: 10.5px; letter-spacing: .4px; }
+  .live-value { font-size: 14px; font-weight: 700; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .live-hint { color: var(--dim); font-size: 10.5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   footer {
     border-top: 1px solid var(--line); padding-top: 11px; color: var(--dim); font-size: 11.5px;
     display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px;
@@ -97,6 +120,7 @@
     body { padding: 16px 14px; }
     h1 { font-size: 22px; }
     .grid, .grid.wide { grid-template-columns: 1fr; }
+    .live-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 </style>
 </head>
@@ -108,6 +132,21 @@
     <p class="sub">在任何 AI harness 里驱动 tide（潮汐）：装完先自检（onboard）→ 目标对齐与分道（tide-goal）→ 全流程管控（tide-flow：三车道 + 内置 flow_template）→ 派发（tide-dispatch）→ 看收敛与 gate（tide-status/tide-ask）→ 合并准入与收尾（tide-merge）→ 快速迭代开发模式插件（tide-sprint：实时缺口 story 分组进 sprint、注入辅助材料、18 槽并发自动集成落地、/sprint 看板）；改编制（pack-change）、CI 证据映射（tide-evidence）、harness 配置（tide-harness-usage）、岗位对话（tide-role）、调研与蓝图（tide-explore）、RBAC 接入（rbac-onboarding）。装完即得可调用的十四段技能，不必打开 dashboard。</p>
     <div class="badges"><span class="badge">tide-guide</span><span class="badge">内置 Pack</span><span class="badge soft">version 1.29.0</span><span class="badge soft">visibility public</span><span class="badge soft">潮汐</span><span class="badge soft">tide</span><span class="badge soft">任务</span><span class="badge soft">派发</span><span class="badge soft">guide</span></div>
   </header>
+  <section class="live-panel" id="facet-live-panel" hidden data-live="idle" aria-label="实时运行态">
+    <div class="live-head">
+      <div class="live-title"><span class="live-dot"></span><span id="live-state">运行态连接中…</span></div>
+      <div class="live-actions">
+        <button type="button" class="live-btn" data-live-action="refresh-runtime">刷新运行态</button>
+        <button type="button" class="live-btn primary" data-live-action="open-runtime">打开运行时页</button>
+      </div>
+    </div>
+    <div class="live-grid">
+      <div class="live-cell"><div class="live-label">FACET 构建</div><div class="live-value" id="live-build">—</div><div class="live-hint" id="live-built-at">—</div></div>
+      <div class="live-cell"><div class="live-label">发布版本</div><div class="live-value" id="live-release">—</div><div class="live-hint" id="live-update">—</div></div>
+      <div class="live-cell"><div class="live-label">本地运行时</div><div class="live-value" id="live-runtime">—</div><div class="live-hint" id="live-disk">—</div></div>
+      <div class="live-cell"><div class="live-label">本 Pack</div><div class="live-value" id="live-pack">—</div><div class="live-hint" id="live-pack-hint">—</div></div>
+    </div>
+  </section>
   <div class="kpis"><div class="kpi"><div class="k-label">技能</div><div class="k-value">14</div><div class="k-hint">skills</div></div><div class="kpi"><div class="k-label">岗位</div><div class="k-value">0</div><div class="k-hint">agents</div></div><div class="kpi"><div class="k-label">MCP 服务</div><div class="k-value">0</div><div class="k-hint">mcpServers</div></div><div class="kpi"><div class="k-label">声明工具</div><div class="k-value">0</div><div class="k-hint">allowTools</div></div><div class="kpi"><div class="k-label">能力项</div><div class="k-value">14</div><div class="k-hint">capabilities</div></div></div>
   <nav class="toc"><a href="#skills">技能</a><a href="#entries">能力与入口</a></nav>
   <section id="skills"><h2>技能</h2><div class="grid"><div class="card"><div class="card-head"><span class="role">tide-onboard</span><span class="type">技能</span></div><p>装完 tide 后第一次自检：判断当前 harness 在哪一档（命令/Bash、MCP 工具、纯对话），给出可行动的下一步命令。tide 命令找不到、刚换了一个 harness、或不知道从哪开始时使用。</p><div class="chips"><span class="chip plain">Bash(tide:*)</span><span class="chip plain">Bash(facet:*)</span><span class="chip plain">Bash(npx:*)</span></div></div><div class="card"><div class="card-head"><span class="role">tide-dispatch</span><span class="type">技能</span></div><p>把一个 OpenSpec change 派发成一个 tide backlog 波次，交给 ACP worker（豆包/claude/qwen…）真跑，可绑 pack 带 persona+技能+MCP。当用户说派任务/派活/开波次/开个 backlog/dispatch 一个 change 给 agent 时使用。</p><div class="chips"><span class="chip plain">Bash(tide:*)</span><span class="chip plain">Bash(facet:*)</span></div></div><div class="card"><div class="card-head"><span class="role">tide-status</span><span class="type">技能</span></div><p>看 tide 波次与任务的进度、读 gate 结论（能不能合）、按 taskId 读事件轨迹。当用户问 tide 进度/任务跑得怎样/为什么 blocked/gate 过没过/这波收了没时使用。</p><div class="chips"><span class="chip plain">Bash(tide:*)</span><span class="chip plain">Bash(facet:*)</span></div></div><div class="card"><div class="card-head"><span class="role">tide-evidence</span><span class="type">技能</span></div><p>把 GitHub Actions 的 E2E/CI 原始材料经受管映射导入 Tide verify 证明、读客户证据与映射状态。当用户问 CI 证据怎么进 Tide、verify-evidence-bundle 为什么被 gate 拦、映射文件怎么写/校验/映射、或在看板哪里看证据和映射时使用。</p><div class="chips"><span class="chip plain">Bash(tide:*)</span><span class="chip plain">Bash(facet:*)</span><span class="chip plain">Bash(node:*)</span></div></div><div class="card"><div class="card-head"><span class="role">tide-ask</span><span class="type">技能</span></div><p>对跑过或跑完的 tide worker 续问一句（facet chat --resume 回到同一会话），常用于问为什么 blocked / 让它补做。当用户说追问 worker/续问任务/让 agent 继续时使用。</p><div class="chips"><span class="chip plain">Bash(tide:*)</span><span class="chip plain">Bash(facet:*)</span></div></div><div class="card"><div class="card-head"><span class="role">tide-merge</span><span class="type">技能</span></div><p>gate pass 之后的收尾步：先跑 tide admit 过合并准入（exit 0 才可合），再把合并派给主理人（--role steward）回合、对账产物、轻推远端、归档 change。当用户说合并/收尾/合进去/gate 过了/波次收了没/怎么把 worker 分支合进来时使用。</p><div class="chips"><span class="chip plain">Bash(tide:*)</span><span class="chip plain">Bash(facet:*)</span><span class="chip plain">Bash(git:*)</span></div></div><div class="card"><div class="card-head"><span class="role">tide-pack-change</span><span class="type">技能</span></div><p>改 tide 编制（岗位 persona、技能、工具面、编制成员）的标准流程：改 template.json 单一真源 → cast --check → 真铸 → 发布前闸。当用户说改审核岗/改编制/调整 persona/给岗位加技能/改 tide 工具面时使用。</p><div class="chips"><span class="chip plain">Bash(openspec:*)</span><span class="chip plain">Bash(python3:*)</span><span class="chip plain">Bash(node:*)</span></div></div><div class="card"><div class="card-head"><span class="role">tide-harness-usage</span><span class="type">技能</span></div><p>在任何 AI harness（claude/codex/doubao/qwen/gemini…）里正确驱动 tide 的一页式入口：选哪个 harness、模型怎么配、启动/续跑/凭证的实测陷阱。</p></div><div class="card"><div class="card-head"><span class="role">tide-role</span><span class="type">技能</span></div><p>与特定岗位对话：列岗位（harness/model/工具面）、开带岗位 persona 的会话（--change 注入计划与 gate 上下文）、续聊最近会话。当用户说找某个岗位聊、拿实施岗视角看拆法、和 proposer 讨论变更、追问岗位意见时使用。</p><div class="chips"><span class="chip plain">Bash(tide:*)</span><span class="chip plain">Bash(facet:*)</span></div></div><div class="card"><div class="card-head"><span class="role">tide-explore</span><span class="type">技能</span></div><p>调研与蓝图管理（探索态）：对一个领域做事实调研（读台账/数据源/已有 change 与蓝图做核对），与 AI 共创蓝图和目标契约（benchmark/principles/anti_goals + 用户故事 Given/When/Then），落盘 product-blueprints/&lt;domain&gt;.yaml，改既有蓝图走同一 skill 产出 diff 给人看。当用户说调研一下这个领域、帮我想清楚该建什么、写一个蓝图、或改某个领域的蓝图时使用。不写代码、不实现——写蓝图前必须逐次确认。</p><div class="chips"><span class="chip plain">Bash(tide:*)</span><span class="chip plain">Bash(facet:*)</span></div></div><div class="card"><div class="card-head"><span class="role">tide-goal</span><span class="type">技能</span></div><p>目标对齐与分道：先和用户把目标、世界级判据、理念与边界聊透，再让用户选「往深了做（deep）/ 先做个 demo 看（demo）/ 快修（fix）」。当用户提出一个想法、需求、目标，或问「要不要做深/先做个 demo」时，先读本技能。</p><div class="chips"><span class="chip plain">Bash(tide:*)</span><span class="chip plain">Bash(facet:*)</span><span class="chip plain">Bash(node:*)</span></div></div><div class="card"><div class="card-head"><span class="role">tide-flow</span><span class="type">技能</span></div><p>三车道流程编排 + 内置开发流程模板：先分道（tide-goal：deep / demo / fix）；deep 走目标契约→蓝图→战役→厚 change→选内置 flow_template（完整 tide-full 默认 / 简易 tide-simple / 环境 tide-env-gated，tide flow list|show|summary|resolve）→派发→验收合并→归档→自迭代下一轮；demo/fix 各走轻流程不套重流程。当用户说从头走一个需求、帮我走全流程、选开发流程模板时使用。</p><div class="chips"><span class="chip plain">Bash(tide:*)</span><span class="chip plain">Bash(facet:*)</span><span class="chip plain">Bash(git:*)</span><span class="chip plain">Bash(npx:*)</span></div></div><div class="card"><div class="card-head"><span class="role">tide-sprint</span><span class="type">技能</span></div><p>快捷开发模式（fast-sprint）与开发模式插件：用实时缺口扫描把蓝图故事 / 活跃 change 组织成 sprint，按模式注入辅助材料，18 槽并发 worktree + 持久 ACP 会话自动集成落地，并在 /sprint 看板与只读 API 查看进度。当用户说快速迭代、快捷开发模式、开发模式插件、跑/看 sprint、看泵在跑什么、切换开发模式时使用。</p><div class="chips"><span class="chip plain">Bash(facet:*)</span><span class="chip plain">Bash(tide:*)</span><span class="chip plain">Bash(node:*)</span><span class="chip plain">Bash(git:*)</span></div></div><div class="card"><div class="card-head"><span class="role">rbac-onboarding</span><span class="type">技能</span></div><p>给任意业务系统（ERP、投研、Coding 等）接入或维护统一 RBAC：先读服务清单与接入文档，跑 rbac-onboarding check，补清单/挂清单业务闸或接入代理，按 shadow→enforce 切档并留证据。用户说接入权限/业务 API 切权限/内部系统按规则建权限/外部系统接 RBAC 时使用。</p><div class="chips"><span class="chip plain">Bash(node:*)</span><span class="chip plain">Bash(tide:*)</span><span class="chip plain">Bash(facet:*)</span><span class="chip plain">Bash(git:*)</span></div></div></div></section>
@@ -120,29 +159,94 @@
 </div>
 <script>
 (function () {
+  var panel = document.getElementById("facet-live-panel");
   var el = document.getElementById("facet-live-status");
   if (!el) return;
+  var last = null;
   function pad(n) { return n < 10 ? "0" + n : "" + n; }
   function fmtTime(iso) {
     var d = iso ? new Date(iso) : new Date();
     if (isNaN(d.getTime())) d = new Date();
     return pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
   }
+  function fmtDateTime(iso) {
+    var d = iso ? new Date(iso) : null;
+    if (!d || isNaN(d.getTime())) return "—";
+    return pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+  function shortSha(v) { return v ? String(v).slice(0, 12) : "—"; }
+  function setText(id, v) { var n = document.getElementById(id); if (n) n.textContent = v; }
+  function render(m) {
+    var facet = m.facet || {};
+    var rt = m.runtime || null;
+    var stats = m.stats || {};
+    var parts = [];
+    if (facet.ok === false) parts.push("FACET 离线");
+    else if (facet.buildSha) parts.push("FACET 在线 · 构建 " + shortSha(facet.buildSha));
+    else parts.push("FACET 在线");
+    if (m.installed) parts.push("本 Pack 已安装" + (m.packVersion != null ? " · v" + m.packVersion : ""));
+    else parts.push("本 Pack 未安装");
+    if (rt && rt.pendingShort) parts.push("待更新 " + rt.pendingShort);
+    parts.push("运行态快照 " + fmtTime(m.sampledAt));
+    el.textContent = parts.join(" · ");
+    el.setAttribute("data-live", "live");
+    if (!panel) return;
+    panel.hidden = false;
+    panel.setAttribute("data-live", facet.ok === false ? "offline" : "live");
+    setText("live-state", (facet.ok === false ? "FACET 离线" : "运行态已连接") + " · 快照 " + fmtTime(m.sampledAt));
+    setText("live-build", facet.buildSha ? shortSha(facet.buildSha) : "—");
+    setText("live-built-at", facet.builtAt ? "构建于 " + fmtDateTime(facet.builtAt) : "构建时间不可用");
+    if (rt) {
+      setText("live-release", rt.activeShort || shortSha(facet.buildSha));
+      if (rt.pendingShort) {
+        setText("live-update", "待更新 " + rt.pendingShort + (rt.behind != null ? " · origin 落后 " + rt.behind : ""));
+      } else if (rt.upToDate) {
+        setText("live-update", "已是最新");
+      } else if (rt.behind != null) {
+        setText("live-update", "origin 落后 " + rt.behind + " 个提交");
+      } else {
+        setText("live-update", "本地发布版运行中");
+      }
+      setText("live-runtime", rt.diskOk === false ? "磁盘余量预警" : "本地运行时正常");
+      var hints = [];
+      if (rt.freeGb != null) hints.push("磁盘余量 " + rt.freeGb + " GB");
+      if (rt.leaseCount != null) hints.push("租约 " + rt.leaseCount);
+      if (rt.staleLeases) hints.push("stale " + rt.staleLeases);
+      setText("live-disk", hints.join(" · ") || "本地运行时已连接");
+    } else {
+      setText("live-release", facet.buildSha ? shortSha(facet.buildSha) : "—");
+      setText("live-update", "本地运行时读面不可用");
+      setText("live-runtime", facet.ok === false ? "离线" : "在线");
+      setText("live-disk", "仅健康检查可用");
+    }
+    setText("live-pack", m.installed ? "已安装" + (m.packVersion != null ? " v" + m.packVersion : "") : "未安装");
+    var statBits = [];
+    if (stats.skills != null) statBits.push("技能 " + stats.skills);
+    if (stats.agents != null) statBits.push("岗位 " + stats.agents);
+    if (stats.toolkits != null) statBits.push("工具包 " + stats.toolkits);
+    if (stats.views != null) statBits.push("看板 " + stats.views);
+    setText("live-pack-hint", statBits.join(" · ") || "Pack 已安装");
+  }
   window.addEventListener("message", function (ev) {
     if (ev.source !== window.parent) return;
     var m = ev.data;
     if (!m || m.type !== "facet:pack-runtime-v1") return;
-    var parts = [];
-    var facet = m.facet || {};
-    if (facet.ok === false) parts.push("FACET 离线");
-    else if (facet.buildSha) parts.push("FACET 在线 · 构建 " + String(facet.buildSha).slice(0, 12));
-    else parts.push("FACET 在线");
-    if (m.installed) parts.push("本 Pack 已安装" + (m.packVersion != null ? " · v" + m.packVersion : ""));
-    else parts.push("本 Pack 未安装");
-    parts.push("运行态快照 " + fmtTime(m.sampledAt));
-    el.textContent = parts.join(" · ");
-    el.setAttribute("data-live", "live");
+    last = m;
+    render(m);
   });
+  if (panel) {
+    var btns = panel.querySelectorAll("[data-live-action]");
+    for (var i = 0; i < btns.length; i++) {
+      (function (btn) {
+        btn.addEventListener("click", function () {
+          if (!last) return;
+          var action = btn.getAttribute("data-live-action");
+          if (action === "refresh-runtime") setText("live-state", "正在刷新运行态…");
+          window.parent.postMessage({ type: "facet:workbench-action", action: action, packId: last.packId || null }, "*");
+        });
+      })(btns[i]);
+    }
+  }
 })();
 </script>
 </body>

@@ -88,6 +88,29 @@
   .notes ul { margin: 0; padding-left: 18px; color: var(--dim); font-size: 13px; }
   .notes li { margin: 2px 0; }
   .notes strong { color: var(--text); }
+  .live-panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 12px 14px; margin: 0 0 14px;
+  }
+  .live-panel[hidden] { display: none; }
+  .live-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .live-title { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--dim); }
+  .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
+  .live-panel[data-live="live"] .live-dot { background: #4ade80; animation: live-pulse 1.8s ease-in-out infinite; }
+  .live-panel[data-live="offline"] .live-dot { background: #f87171; }
+  @keyframes live-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+  .live-actions { display: flex; gap: 6px; }
+  .live-btn {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 3px 9px; font-size: 11.5px; cursor: pointer; font-family: inherit;
+  }
+  .live-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .live-btn.primary { background: var(--accent-soft); color: var(--accent); }
+  .live-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .live-cell { background: var(--panel-2); border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; min-width: 0; }
+  .live-label { color: var(--dim); font-size: 10.5px; letter-spacing: .4px; }
+  .live-value { font-size: 14px; font-weight: 700; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .live-hint { color: var(--dim); font-size: 10.5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   footer {
     border-top: 1px solid var(--line); padding-top: 11px; color: var(--dim); font-size: 11.5px;
     display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px;
@@ -97,6 +120,7 @@
     body { padding: 16px 14px; }
     h1 { font-size: 22px; }
     .grid, .grid.wide { grid-template-columns: 1fr; }
+    .live-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 </style>
 </head>
@@ -108,6 +132,21 @@
     <p class="sub">投研与商业分析领域技能依赖的 MCP 声明：报告检索、DaaS、发现数据商业检索与 OpenData 4 个服务器，按官方柏讯套件的 allowTools 收窄到技能必需工具。 只作声明，不含技能正文与凭据；连接仍由本地 MCP 目录/registry/mcp.json 解析。</p>
     <div class="badges"><span class="badge">domain-mcp-investment</span><span class="badge">内置 Pack</span><span class="badge soft">category tool</span><span class="badge soft">visibility public</span><span class="badge soft">领域解决方案</span><span class="badge soft">MCP</span><span class="badge soft">能力声明</span></div>
   </header>
+  <section class="live-panel" id="facet-live-panel" hidden data-live="idle" aria-label="实时运行态">
+    <div class="live-head">
+      <div class="live-title"><span class="live-dot"></span><span id="live-state">运行态连接中…</span></div>
+      <div class="live-actions">
+        <button type="button" class="live-btn" data-live-action="refresh-runtime">刷新运行态</button>
+        <button type="button" class="live-btn primary" data-live-action="open-runtime">打开运行时页</button>
+      </div>
+    </div>
+    <div class="live-grid">
+      <div class="live-cell"><div class="live-label">FACET 构建</div><div class="live-value" id="live-build">—</div><div class="live-hint" id="live-built-at">—</div></div>
+      <div class="live-cell"><div class="live-label">发布版本</div><div class="live-value" id="live-release">—</div><div class="live-hint" id="live-update">—</div></div>
+      <div class="live-cell"><div class="live-label">本地运行时</div><div class="live-value" id="live-runtime">—</div><div class="live-hint" id="live-disk">—</div></div>
+      <div class="live-cell"><div class="live-label">本 Pack</div><div class="live-value" id="live-pack">—</div><div class="live-hint" id="live-pack-hint">—</div></div>
+    </div>
+  </section>
   <div class="kpis"><div class="kpi"><div class="k-label">技能</div><div class="k-value">0</div><div class="k-hint">skills</div></div><div class="kpi"><div class="k-label">岗位</div><div class="k-value">0</div><div class="k-hint">agents</div></div><div class="kpi"><div class="k-label">MCP 服务</div><div class="k-value">4</div><div class="k-hint">mcpServers</div></div><div class="kpi"><div class="k-label">声明工具</div><div class="k-value">47</div><div class="k-hint">allowTools</div></div></div>
   <nav class="toc"><a href="#mcp">MCP 服务</a><a href="#notes">说明</a></nav>
   <section id="mcp"><h2>MCP 服务</h2><div class="grid wide"><div class="card"><div class="card-head"><span class="role">fd-cn-report</span><span class="type">17 个工具</span></div><div class="ref">fd-cn-report</div><p>A股/债券/宏观报告检索与财务报表抽取：17 个报告、指标、公司与部委统计工具。</p><div class="chips"><span class="chip">extract_indicators</span><span class="chip">get_bse_company</span><span class="chip">get_company</span><span class="chip">get_filing</span><span class="chip">get_financial_statements</span><span class="chip">get_financials</span><span class="chip">get_indicator</span><span class="chip">get_ministry_stat</span><span class="chip">get_nbs_stat</span><span class="chip">get_section</span><span class="chip">get_sse_company</span><span class="chip">get_szse_company</span><span class="chip">list_filings</span><span class="chip">list_indicators</span><span class="chip">list_ministries</span><span class="chip">list_report_types</span><span class="chip">search_reports</span></div></div><div class="card"><div class="card-head"><span class="role">fd-daas-mcp</span><span class="type">6 个工具</span></div><div class="ref">fd-daas-mcp</div><p>DaaS 指标与实体检索：实体/指标查询、搜索与运行 6 个只读工具。</p><div class="chips"><span class="chip">daas_get_entity</span><span class="chip">daas_get_indicator</span><span class="chip">daas_list_indicators</span><span class="chip">daas_list_sources</span><span class="chip">daas_run_indicator</span><span class="chip">daas_search_entities</span></div></div><div class="card"><div class="card-head"><span class="role">fd-find-data-business-mcp</span><span class="type">16 个工具</span></div><div class="ref">fd-find-data-business-mcp</div><p>发现数据商业检索面：企业/区域/年鉴/图谱/法规等查询工具。</p><div class="chips"><span class="chip">ai_search</span><span class="chip">city_read</span><span class="chip">city_search_variables</span><span class="chip">graph_search</span><span class="chip">gta_read</span><span class="chip">gta_search_variables</span><span class="chip">ia35_company_search</span><span class="chip">ia35_reg_counts_read</span><span class="chip">list_concepts</span><span class="chip">read</span><span class="chip">read_range</span><span class="chip">registry_coverage</span><span class="chip">wb_read</span><span class="chip">wb_search_indicators</span><span class="chip">yearbook_read</span><span class="chip">yearbook_search_indicators</span></div></div><div class="card"><div class="card-head"><span class="role">fd-open-data-mcp</span><span class="type">8 个工具</span></div><div class="ref">fd-open-data-mcp</div><p>OpenData 开放数据：实体解析、指标序列、覆盖报告与概念 8 个工具。</p><div class="chips"><span class="chip">ai_search</span><span class="chip">coverage_report</span><span class="chip">data_stats</span><span class="chip">get_entity</span><span class="chip">list_concepts</span><span class="chip">read</span><span class="chip">read_series</span><span class="chip">resolve_entity</span></div></div></div></section>
@@ -119,29 +158,94 @@
 </div>
 <script>
 (function () {
+  var panel = document.getElementById("facet-live-panel");
   var el = document.getElementById("facet-live-status");
   if (!el) return;
+  var last = null;
   function pad(n) { return n < 10 ? "0" + n : "" + n; }
   function fmtTime(iso) {
     var d = iso ? new Date(iso) : new Date();
     if (isNaN(d.getTime())) d = new Date();
     return pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
   }
+  function fmtDateTime(iso) {
+    var d = iso ? new Date(iso) : null;
+    if (!d || isNaN(d.getTime())) return "—";
+    return pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+  function shortSha(v) { return v ? String(v).slice(0, 12) : "—"; }
+  function setText(id, v) { var n = document.getElementById(id); if (n) n.textContent = v; }
+  function render(m) {
+    var facet = m.facet || {};
+    var rt = m.runtime || null;
+    var stats = m.stats || {};
+    var parts = [];
+    if (facet.ok === false) parts.push("FACET 离线");
+    else if (facet.buildSha) parts.push("FACET 在线 · 构建 " + shortSha(facet.buildSha));
+    else parts.push("FACET 在线");
+    if (m.installed) parts.push("本 Pack 已安装" + (m.packVersion != null ? " · v" + m.packVersion : ""));
+    else parts.push("本 Pack 未安装");
+    if (rt && rt.pendingShort) parts.push("待更新 " + rt.pendingShort);
+    parts.push("运行态快照 " + fmtTime(m.sampledAt));
+    el.textContent = parts.join(" · ");
+    el.setAttribute("data-live", "live");
+    if (!panel) return;
+    panel.hidden = false;
+    panel.setAttribute("data-live", facet.ok === false ? "offline" : "live");
+    setText("live-state", (facet.ok === false ? "FACET 离线" : "运行态已连接") + " · 快照 " + fmtTime(m.sampledAt));
+    setText("live-build", facet.buildSha ? shortSha(facet.buildSha) : "—");
+    setText("live-built-at", facet.builtAt ? "构建于 " + fmtDateTime(facet.builtAt) : "构建时间不可用");
+    if (rt) {
+      setText("live-release", rt.activeShort || shortSha(facet.buildSha));
+      if (rt.pendingShort) {
+        setText("live-update", "待更新 " + rt.pendingShort + (rt.behind != null ? " · origin 落后 " + rt.behind : ""));
+      } else if (rt.upToDate) {
+        setText("live-update", "已是最新");
+      } else if (rt.behind != null) {
+        setText("live-update", "origin 落后 " + rt.behind + " 个提交");
+      } else {
+        setText("live-update", "本地发布版运行中");
+      }
+      setText("live-runtime", rt.diskOk === false ? "磁盘余量预警" : "本地运行时正常");
+      var hints = [];
+      if (rt.freeGb != null) hints.push("磁盘余量 " + rt.freeGb + " GB");
+      if (rt.leaseCount != null) hints.push("租约 " + rt.leaseCount);
+      if (rt.staleLeases) hints.push("stale " + rt.staleLeases);
+      setText("live-disk", hints.join(" · ") || "本地运行时已连接");
+    } else {
+      setText("live-release", facet.buildSha ? shortSha(facet.buildSha) : "—");
+      setText("live-update", "本地运行时读面不可用");
+      setText("live-runtime", facet.ok === false ? "离线" : "在线");
+      setText("live-disk", "仅健康检查可用");
+    }
+    setText("live-pack", m.installed ? "已安装" + (m.packVersion != null ? " v" + m.packVersion : "") : "未安装");
+    var statBits = [];
+    if (stats.skills != null) statBits.push("技能 " + stats.skills);
+    if (stats.agents != null) statBits.push("岗位 " + stats.agents);
+    if (stats.toolkits != null) statBits.push("工具包 " + stats.toolkits);
+    if (stats.views != null) statBits.push("看板 " + stats.views);
+    setText("live-pack-hint", statBits.join(" · ") || "Pack 已安装");
+  }
   window.addEventListener("message", function (ev) {
     if (ev.source !== window.parent) return;
     var m = ev.data;
     if (!m || m.type !== "facet:pack-runtime-v1") return;
-    var parts = [];
-    var facet = m.facet || {};
-    if (facet.ok === false) parts.push("FACET 离线");
-    else if (facet.buildSha) parts.push("FACET 在线 · 构建 " + String(facet.buildSha).slice(0, 12));
-    else parts.push("FACET 在线");
-    if (m.installed) parts.push("本 Pack 已安装" + (m.packVersion != null ? " · v" + m.packVersion : ""));
-    else parts.push("本 Pack 未安装");
-    parts.push("运行态快照 " + fmtTime(m.sampledAt));
-    el.textContent = parts.join(" · ");
-    el.setAttribute("data-live", "live");
+    last = m;
+    render(m);
   });
+  if (panel) {
+    var btns = panel.querySelectorAll("[data-live-action]");
+    for (var i = 0; i < btns.length; i++) {
+      (function (btn) {
+        btn.addEventListener("click", function () {
+          if (!last) return;
+          var action = btn.getAttribute("data-live-action");
+          if (action === "refresh-runtime") setText("live-state", "正在刷新运行态…");
+          window.parent.postMessage({ type: "facet:workbench-action", action: action, packId: last.packId || null }, "*");
+        });
+      })(btns[i]);
+    }
+  }
 })();
 </script>
 </body>
