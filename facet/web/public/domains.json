@@ -1,6 +1,6 @@
 {
   "schema": "domains-site/v1",
-  "generatedAt": "2026-12-28T22:32:58+00:00",
+  "generatedAt": "2026-12-28T22:59:20+00:00",
   "lines": [
     {
       "id": "lex",
@@ -3959,7 +3959,8 @@
             "fd-vaas-pull-from-cloud",
             "fd-vaas-login",
             "fd-vaas-publish-docs",
-            "fd-vaas-publish-videos"
+            "fd-vaas-publish-videos",
+            "content-studio"
           ],
           "mcp": [
             "vaas-wanxing"
@@ -4219,6 +4220,22 @@
             "fd-vaas-login",
             "fd-vaas-publish-docs",
             "fd-vaas-publish-videos"
+          ]
+        },
+        {
+          "id": "marketing-collateral",
+          "label": "宣传物料制作",
+          "label_en": "Marketing collateral production",
+          "description": "把一句产品定位或脚本做成可出片的宣传视频、文本/PDF/网页物料：本地渲染面自举、五种视频类型开箱可用、本地出片，物料按受众显式分享。",
+          "description_en": "Turn a product positioning or script into renderable promo videos and text/PDF/web collateral: local render plane bootstrap, five video types out of the box, local rendering, and explicit audience sharing.",
+          "packId": "Zlq2Nry7UxydjLuML14SYQ",
+          "pack": "萬星 · 视频创作与发布工作台",
+          "audience": "professional",
+          "skills": [
+            "content-studio"
+          ],
+          "toolkits": [
+            "content-studio"
           ]
         }
       ]
