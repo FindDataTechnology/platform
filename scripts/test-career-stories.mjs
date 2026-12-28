@@ -3,6 +3,7 @@
 // career 故事场景判据（openspec: career-story-evidence）。
 // 每个场景必须写成真实锚（文件/命令/结构断言）；TODO 桩一律红。
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -318,6 +319,58 @@ function bidBase(overrides = {}) {
     submittedAt: "2026-12-27T10:00:00.000Z",
     ...overrides,
   };
+}
+
+// ── 真跑仓内试作交付 CLI（us-a-trial-produce 场景判据） ──
+// 实现本体在本仓 lib/trial-produce.js + scripts/trial-produce.mjs；判据不读静态文本：
+// 真跑 CLI 走完 三件套确认 → 边界内交付（落盘+证据命令）→ 越界拒绝 → 提交入本地履约记录 → 陈旧扫描。
+const TRIAL_CLI = path.join(ROOT, "scripts", "trial-produce.mjs");
+const TRIAL_NOW = "2026-12-28T02:30:00.000Z";
+const TRIAL_BOUNDARY = Object.freeze({
+  commitmentId: "cm-trial-20261228",
+  criteriaVersion: "v1",
+  deliverables: [
+    { id: "d1", title: "竞品调研摘要（1 页）" },
+    { id: "d2", title: "可复跑的数据清洗脚本" },
+  ],
+  stopPoint: "做到可评审草稿与复跑命令为止，不做部署与对外发布",
+  paid: { paid: false, note: "双方确认本次试作为无偿能力展示" },
+  consent: {
+    ownership: "试作成果归候选方所有",
+    usage: "仅用于本次招聘评估",
+    confirmedBy: ["seeker", "counterparty"],
+    confirmedAt: "2026-12-28T01:30:00.000Z",
+  },
+});
+const TRIAL_OUTPUTS = Object.freeze({
+  d1: { content: "# 竞品调研摘要\n\n结论：……\n", path: "report/summary.md", command: 'node -e "process.exit(0)"' },
+  d2: { content: "console.log('clean')\n", path: "scripts/clean.mjs", command: 'node -e "process.exit(0)"' },
+});
+const trialSha256 = (text) => createHash("sha256").update(text, "utf8").digest("hex");
+function runTrialCli(args) {
+  const res = spawnSync(process.execPath, [TRIAL_CLI, ...args], { cwd: ROOT, encoding: "utf8", timeout: 60_000 });
+  let json = null;
+  try {
+    json = JSON.parse(res.stdout);
+  } catch {
+    /* 人读面 */
+  }
+  return { status: res.status, stdout: res.stdout, stderr: res.stderr, json };
+}
+function trialProduce(dir, { boundary = TRIAL_BOUNDARY, outputs = TRIAL_OUTPUTS, request = null, tag = "ok" } = {}) {
+  const boundaryFile = path.join(dir, `boundary-${tag}.json`);
+  const outputsFile = path.join(dir, `outputs-${tag}.json`);
+  writeFileSync(boundaryFile, JSON.stringify(boundary));
+  writeFileSync(outputsFile, JSON.stringify(outputs));
+  const outDir = path.join(dir, `out-${tag}`);
+  const args = ["produce", "--boundary", boundaryFile, "--outputs", outputsFile, "--out-dir", outDir, "--now", TRIAL_NOW, "--json"];
+  if (request) {
+    const requestFile = path.join(dir, `request-${tag}.json`);
+    writeFileSync(requestFile, JSON.stringify(request));
+    args.push("--request", requestFile);
+  }
+  const res = runTrialCli(args);
+  return { ...res, outDir };
 }
 
 const CHECKS = {
@@ -1164,6 +1217,155 @@ export async function wages() {
     const receipt = loadRecruitmentReceipt();
     assertErrorReceipt(receipt);
     return `pytest ${run.testLine}；${run.probeLine}；回执错误码与 0 岗位一致`;
+  },
+  // ── us-a-trial-produce：agent 代候选方完成试作交付并留证（真跑 trial-produce CLI） ──
+  "us-a-trial-produce.acc-a-trial-1": () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "career-trial-produce-1-"));
+    try {
+      // 三件套齐备 → 确认通过（边界内容寻址 id）
+      const boundaryFile = path.join(dir, "boundary.json");
+      writeFileSync(boundaryFile, JSON.stringify(TRIAL_BOUNDARY));
+      const confirmed = runTrialCli(["confirm", "--input", boundaryFile, "--now", TRIAL_NOW, "--json"]);
+      if (confirmed.status !== 0 || confirmed.json?.confirmed !== true) {
+        fail(`三件套齐备应确认通过：${confirmed.stderr || confirmed.stdout}`);
+      }
+      if (!/^tb-[0-9a-f]{12}$/.test(confirmed.json.boundary?.id ?? "")) {
+        fail(`边界缺内容寻址 id：${confirmed.json.boundary?.id}`);
+      }
+
+      // 在确认边界内执行试作：交付物/停止点严格按边界 + 可复跑证据（路径+sha256+命令/exitCode 实跑）
+      const produced = trialProduce(dir, { tag: "in-bound" });
+      if (produced.status !== 0 || produced.json?.status !== "delivered") {
+        fail(`边界内试作应交付：${produced.stderr || produced.stdout}`);
+      }
+      const outcome = produced.json;
+      if (outcome.boundaryId !== confirmed.json.boundary.id) fail("试作结果未钉住确认边界 id");
+      if (outcome.stopPoint !== TRIAL_BOUNDARY.stopPoint || outcome.stoppedAt !== TRIAL_BOUNDARY.stopPoint) {
+        fail(`停止点未按确认边界：${outcome.stopPoint}`);
+      }
+      const ids = (outcome.deliverables ?? []).map((d) => d.id);
+      if (JSON.stringify(ids) !== JSON.stringify(TRIAL_BOUNDARY.deliverables.map((d) => d.id))) {
+        fail(`交付物与确认边界不一致：${JSON.stringify(ids)}`);
+      }
+      for (const d of outcome.deliverables) {
+        const ev = d.evidence?.[0] ?? {};
+        if (!ev.path || !ev.command || ev.exitCode !== 0) {
+          fail(`交付物 ${d.id} 缺可复跑证据（path/command/exitCode）：${JSON.stringify(ev)}`);
+        }
+        const abs = path.join(produced.outDir, d.path);
+        if (!existsSync(abs)) fail(`交付物未落盘：${abs}`);
+        if (trialSha256(readFileSync(abs, "utf8")) !== d.sha256) fail(`交付物 ${d.id} sha256 与证据不一致`);
+        if (d.stoppedAt !== TRIAL_BOUNDARY.stopPoint) fail(`交付物 ${d.id} stoppedAt 未按边界`);
+      }
+
+      // 越界请求：拒绝并回报，且不落盘
+      const rejected = trialProduce(dir, {
+        tag: "out-of-bound",
+        request: { additions: ["加做生产部署并上线"], continueBeyondStopPoint: true, deliverables: ["d1", "d9"] },
+      });
+      if (rejected.status !== 1 || rejected.json?.status !== "rejected" || rejected.json?.code !== "OUT_OF_BOUNDARY") {
+        fail(`越界请求应 rejected/OUT_OF_BOUNDARY：${rejected.stdout}`);
+      }
+      const reasons = (rejected.json.outOfBoundary ?? []).map((x) => `${x.item}:${x.reason}`);
+      if (
+        !reasons.includes("d9:not_in_confirmed_deliverables") ||
+        !reasons.includes("加做生产部署并上线:addition_requires_new_boundary") ||
+        !reasons.includes("stopPoint:beyond_confirmed_stop_point")
+      ) {
+        fail(`越界回报缺原因：${JSON.stringify(reasons)}`);
+      }
+      if ((rejected.json.deliverables ?? []).length !== 0 || rejected.json.executed !== 0) fail("越界请求不得执行任何交付");
+      if (existsSync(rejected.outDir)) fail("越界请求不得落盘任何交付物");
+      if (!/越界请求已拒绝/.test(rejected.json.report ?? "")) fail("越界回报缺报告文本");
+
+      // 三件套缺项：不开工并回报缺项
+      const { paid: _omitPaid, ...noPaid } = TRIAL_BOUNDARY;
+      const refused = trialProduce(dir, { tag: "no-paid", boundary: noPaid });
+      if (refused.status !== 1 || refused.json?.status !== "refused" || refused.json?.code !== "BOUNDARY_INCOMPLETE") {
+        fail(`三件套缺项应 refused/BOUNDARY_INCOMPLETE：${refused.stdout}`);
+      }
+      if (!(refused.json.missing ?? []).includes("paid")) fail(`缺项回报未点名 paid：${JSON.stringify(refused.json.missing)}`);
+      if (existsSync(refused.outDir)) fail("三件套不齐不得开工落盘");
+
+      return "三件套确认→边界内交付 2 件（停止点=确认边界；证据=路径+sha256+command exit 0 实跑）；越界追加/越过停止点/未知交付物拒绝并回报且不落盘；缺 paid 不开工回报缺项";
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  "us-a-trial-produce.acc-a-trial-2": () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "career-trial-produce-2-"));
+    try {
+      const produced = trialProduce(dir, { tag: "submit" });
+      if (produced.status !== 0) fail(`准备交付结果失败：${produced.stderr || produced.stdout}`);
+      const outcomeFile = path.join(dir, "outcome.json");
+      writeFileSync(outcomeFile, JSON.stringify(produced.json));
+      const storeFile = path.join(dir, "fulfillment.json");
+      const submitted = runTrialCli([
+        "submit",
+        "--outcome",
+        outcomeFile,
+        "--store",
+        storeFile,
+        "--to",
+        "招聘方·试作评审",
+        "--date",
+        "2026-12-28",
+        "--now",
+        "2026-12-28T09:30:00.000Z",
+        "--json",
+      ]);
+      if (submitted.status !== 0 || submitted.json?.added !== true) {
+        fail(`提交对方应写入本地履约记录：${submitted.stderr || submitted.stdout}`);
+      }
+      const rec = submitted.json.record ?? {};
+      if (rec.commitmentId !== TRIAL_BOUNDARY.commitmentId) fail(`履约记录缺承诺 id：${rec.commitmentId}`);
+      if (rec.criteriaVersion !== TRIAL_BOUNDARY.criteriaVersion) fail(`履约记录缺判据版本：${rec.criteriaVersion}`);
+      if (rec.date !== "2026-12-28") fail(`履约记录缺日期：${rec.date}`);
+      if (rec.submittedTo !== "招聘方·试作评审") fail(`履约记录缺提交对象：${rec.submittedTo}`);
+      const evs = rec.evidence ?? [];
+      if (evs.length < 2 || !evs.every((e) => e.command || e.path)) fail(`履约记录证据不完整：${JSON.stringify(evs)}`);
+      if (!rec.id?.startsWith("fr-")) fail(`履约记录缺 id：${rec.id}`);
+
+      const read1 = runTrialCli(["read", "--store", storeFile, "--json"]);
+      if (read1.json?.counts?.current !== 1 || read1.json.records?.[0]?.standing !== "current") {
+        fail(`新记录应 current：${read1.stdout}`);
+      }
+
+      // 判据升版 → 陈旧可追溯（stale + staleReasons），读面区分 standing，重复扫描幂等
+      const scan1 = runTrialCli([
+        "stale-scan",
+        "--store",
+        storeFile,
+        "--now",
+        "2027-01-15T00:00:00.000Z",
+        "--criteria",
+        `${TRIAL_BOUNDARY.commitmentId}=v2`,
+        "--json",
+      ]);
+      if (scan1.status !== 0 || scan1.json?.changed !== 1) fail(`判据升版应标陈旧 1 条：${scan1.stderr || scan1.stdout}`);
+      if (!(scan1.json.newlyStale?.[0]?.reasons ?? []).includes("criterion_bumped(v1->v2)")) {
+        fail(`陈旧原因缺 criterion_bumped(v1->v2)：${JSON.stringify(scan1.json.newlyStale)}`);
+      }
+      const read2 = runTrialCli(["read", "--store", storeFile, "--json"]);
+      if (read2.json?.counts?.stale !== 1 || read2.json.records?.[0]?.standing !== "stale") {
+        fail(`陈旧记录读面应 standing=stale：${read2.stdout}`);
+      }
+      const scan2 = runTrialCli([
+        "stale-scan",
+        "--store",
+        storeFile,
+        "--now",
+        "2027-01-15T00:00:00.000Z",
+        "--criteria",
+        `${TRIAL_BOUNDARY.commitmentId}=v2`,
+        "--json",
+      ]);
+      if (scan2.json?.changed !== 0) fail(`重复陈旧扫描应幂等（changed=0）：${scan2.stdout}`);
+
+      return "提交对方→本地履约记录含 承诺 id(cm-trial-20261228)+判据版本(v1)+证据(路径/命令)+日期(2026-12-28)；判据升版标 stale 带 staleReasons、读面区分 standing、重复扫描幂等";
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   },
 };
 const check = CHECKS[`${story}.${scenario}`];

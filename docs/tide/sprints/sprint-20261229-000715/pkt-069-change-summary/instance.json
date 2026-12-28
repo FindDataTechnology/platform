@@ -1,0 +1,147 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-069-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-a-trial-produce 故事收口：基于当前基线重新落地试作交付内核 lib/trial-produce.js、CLI scripts/trial-produce.mjs 与 11 条单测；scripts/test-career-stories.mjs 新增 acc-a-trial-1/acc-a-trial-2 两条真跑 CLI 场景判据；新增 career-trial-produce-evidence 证据载体并在 product-blueprints/career.yaml 为 us-a-trial-produce 登记 links.changes（version 13→14，status 保持 ready）；全部验证通过，未触碰 server.js/lib/rbac-host-routes.js/rbac/services/facet-host.json 等宿主路由文件。",
+    "changes": [
+      {
+        "area": "lib/trial-produce.js",
+        "description": "新增试作交付纯函数内核（零 IO）：confirmTrialBoundary 校验三件套（交付物+停止点 / 付费与否显式 / 知情同意双方确认+时间），缺项回 missing 不开工；checkTrialRequest 逐项回报越界原因（未知交付物/追加范围/越过或改动停止点）；executeTrial 在确认边界内交付并校验可复跑证据（command/path），三件套不齐 refused/BOUNDARY_INCOMPLETE、越界 rejected/OUT_OF_BOUNDARY 且执行 0 项；recordTrialSubmission 写本地履约记录（承诺 id+判据版本+证据+日期+提交对象，内容寻址 fr-* 幂等）；scanStaleFulfillments/readFulfillmentView 支持判据升版/到期标 stale+staleReasons、读面区分 standing、重复扫描幂等。"
+      },
+      {
+        "area": "scripts/trial-produce.mjs",
+        "description": "新增试作交付 CLI：confirm / produce（边界内把交付物落盘到 --out-dir、计算 sha256、实跑证据命令记录 exitCode；三件套不齐或越界时不落盘不执行并按 refused/rejected 回报）/ submit / stale-scan / read；默认本地履约账本 ~/.career/trial-fulfillment.json（--store 或 TRIAL_FULFILLMENT_FILE 可覆写），原子写。"
+      },
+      {
+        "area": "lib/trial-produce.test.mjs",
+        "description": "新增 11 条单测：覆盖三件套确认/缺项、越界检查与拒绝回报、边界内交付与停止点/证据校验、证据数组与 exitCode、本地履约记录幂等提交、陈旧扫描（判据升版+到期）与幂等读面，以及 CLI 端到端（含证据命令失败不交付）。"
+      },
+      {
+        "area": "scripts/test-career-stories.mjs",
+        "description": "新增 us-a-trial-produce.acc-a-trial-1 与 acc-a-trial-2 两条真跑 trial-produce CLI 的场景判据（临时目录、不联网、不写用户账本）：acc-a-trial-1 校验三件套确认→边界内交付 2 件（停止点/交付物集合严格按边界、落盘 sha256 与证据一致、证据命令 exit 0）→越界请求拒绝回报且不落盘→缺 paid 不开工；acc-a-trial-2 校验 submit 写入本地履约记录（承诺 id+判据版本+证据+日期+提交对象+fr-* id）→read current→判据升版 stale-scan 标 stale 带 criterion_bumped(v1->v2)→读面 stale→重复扫描幂等。"
+      },
+      {
+        "area": "openspec/changes/career-trial-produce-evidence/*",
+        "description": "新增 story-evidence change（.openspec.yaml、proposal.md、acceptance.yaml、tasks.md、specs/career-trial-produce-evidence/spec.md）：acceptance.yaml 以 command-succeeds 声明两条场景指向 node scripts/test-career-stories.mjs --story us-a-trial-produce --scenario acc-a-trial-1|2（expect pass）；proposal/spec 写明判据口径、诚实边界、非目标与双侧登记要求。"
+      },
+      {
+        "area": "product-blueprints/career.yaml",
+        "description": "为 us-a-trial-produce 登记 links.changes: [career-trial-produce-evidence]，blueprint version 13→14、updated 2026-12-29，追加 history v14；故事正文、两条验收场景与 status: ready 保持不变（不手改 verified，由 Tide gate/verdict 结算）。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test lib/trial-produce.test.mjs",
+        "result": "tests 11 / suites 0 / pass 11 / fail 0 / cancelled 0 / skipped 0（含 CLI 端到端 confirm→produce→越界拒绝→submit→stale-scan→read，exit 0，duration 约 2.28s）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-trial-produce --scenario acc-a-trial-1",
+        "result": "pass us-a-trial-produce.acc-a-trial-1: 三件套确认→边界内交付 2 件（停止点=确认边界；证据=路径+sha256+command exit 0 实跑）；越界追加/越过停止点/未知交付物拒绝并回报且不落盘；缺 paid 不开工回报缺项（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-trial-produce --scenario acc-a-trial-2",
+        "result": "pass us-a-trial-produce.acc-a-trial-2: 提交对方→本地履约记录含 承诺 id(cm-trial-20261228)+判据版本(v1)+证据(路径/命令)+日期(2026-12-28)；判据升版标 stale 带 staleReasons、读面区分 standing、重复扫描幂等（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs career-trial-produce-evidence",
+        "result": "career-trial-produce-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/career.yaml",
+        "result": "product-blueprints/career.yaml: OK — 23 story(ies), version 14；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "/opt/homebrew/bin/openspec validate career-trial-produce-evidence --strict",
+        "result": "Change 'career-trial-produce-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "/Users/chengsishi/finddata/paas/node_modules/.bin/biome check lib/trial-produce.js lib/trial-produce.test.mjs scripts/trial-produce.mjs scripts/test-career-stories.mjs && node --check lib/trial-produce.js && node --check scripts/trial-produce.mjs && git diff --check",
+        "result": "Checked 4 files in 164ms. No fixes applied.（biome exit 0）；node --check exit 0；git diff --check 无输出 exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "exit 1，基线既有 10 处违反（bench 观测 / mobile-cloud-dev 等历史项）；输出中无 career-trial-produce-evidence 或 us-a-trial-produce 相关条目（0 命中）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事 status 保持 ready，本包未手改 verified；是否升 verified 由 Tide gate/verdict 按 acceptance.yaml 两条场景证据与归档结果结算。",
+      "三件套确认只消费已确认的三件套边界记录（三件套字段 + consent.confirmedBy 双方 + consent.confirmedAt），不实现人侧拍板流程 us-h-seeker-approve-trial，不伪造人侧签字。",
+      "「提交对方」记为本地履约记录 submittedTo + submittedAt，不接远端承诺登记账服务、不发外网；到期陈旧（expired）需提交方显式给出 expiresAt。",
+      "全仓 node scripts/check-product-blueprint.mjs changes --strict 仍有基线既有 10 处违反，与本包无关；career.yaml 单文件 strict 通过。",
+      "本包未触碰 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json 等上次集成冲突涉及文件，新增文件与改动集中在独立内核/CLI/探针/证据载体。"
+    ],
+    "followUps": [
+      "归档 career-trial-produce-evidence 时按流程把 specs/career-trial-produce-evidence/spec.md 合并进 openspec/specs/。",
+      "由 Tide gate/verdict 按 acc-a-trial-1/acc-a-trial-2 场景证据结算 us-a-trial-produce 故事状态，不手工改蓝图状态。",
+      "后续实现 us-h-seeker-approve-trial 人侧三件套拍板流程时，可将真实确认签字接入边界记录的 consent.confirmedBy/consent.confirmedAt。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/career-trial-produce-evidence/proposal.md"
+    },
+    {
+      "id": "acceptance-decl",
+      "path": "../../../../../openspec/changes/career-trial-produce-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/career-trial-produce-evidence/tasks.md"
+    },
+    {
+      "id": "spec-delta",
+      "path": "../../../../../openspec/changes/career-trial-produce-evidence/specs/career-trial-produce-evidence/spec.md"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/career.yaml"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-career-stories.mjs"
+    },
+    {
+      "id": "trial-produce-lib",
+      "path": "../../../../../lib/trial-produce.js"
+    },
+    {
+      "id": "trial-produce-cli",
+      "path": "../../../../../scripts/trial-produce.mjs"
+    },
+    {
+      "id": "trial-produce-test",
+      "path": "../../../../../lib/trial-produce.test.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-069 收口：基于当前基线重新落地 trial-produce 内核/CLI/单测、两条 career 场景探针、career-trial-produce-evidence 载体与 career.yaml links 登记（version 14）；补全 blocks/refs 并置 status=review"
+    }
+  ]
+}
