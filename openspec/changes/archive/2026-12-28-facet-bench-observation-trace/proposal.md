@@ -5,6 +5,10 @@ stories:
 
 # Change: facet-bench-observation-trace
 
+## Stories
+
+- us-bench-obs-unified-fact-snapshot
+
 ## Why
 
 `us-bench-obs-unified-fact-snapshot` 要求：同一信封的观测事实进入独立 `bench_obs` 库；指标快照带定义版本与递增 `revision`；分母为 0 或样本不足如实报不可评（`value=null`、`quality.status=no_denominator`、具名 `quality_gap_code`），任意数字能追溯到定义、窗口、样本量与源表，历史不被重算覆盖。
@@ -24,15 +28,17 @@ stories:
   - `summarizeTraceability(snapshots, opts)`：按窗口汇总 traceable/untraceable、`by_status`、`by_revision`、具名 gap code 计数、`no_denominator` 明细与 violations；存在不可解释快照时 `ok=false`。
 - 新增 `scripts/bench-obs-trace-probe.mjs`：只读 CLI，经薄客户端读 `/api/v1/obs/snapshots`（env 优先，本机回退 `~/.facet/bench-obs.json`，支持 `--days` / `--from` / `--to` / `--definition` / `--tenant` / `--json` / `--api` / 网关头参数），输出人读摘要或 JSON；退出码 0 = 全部可追溯，1 = 存在契约违例，2 = 读面不可达/响应非法。
 - 新增 `scripts/bench-obs-trace.test.mjs`（9 用例）：可追溯字段缺失 fail-closed、`no_denominator` 诚实空值与伪造 0/百分比拒绝、revision 追加/覆盖/跳号/回退/身份漂移、窗口汇总、本机日范围、probe 注入 stub 与真实 HTTP stub CLI 退出码。
+- 新增 `scripts/test-bench-obs-stories.mjs`：`us-bench-obs-unified-fact-snapshot` 两场景只读验收探针（kernel 读面 30 天窗口全可追溯 + `bench_obs` 库只读事务校验事实唯一约束/0 重复、同 `snapshot_id` revision 追加保留与值变化、`no_denominator` 全 null 且具名 gap code）。
+- 新增 `acceptance.yaml`（两场景证据声明），补齐 `## Stories` 段并按仓库规范归档本 change（spec delta 并入 `openspec/specs/facet-bench-observation-trace/spec.md`）。
 - 新增本 change（`openspec/changes/facet-bench-observation-trace/*`）。
 
-## Non-goals（上游内核阻塞，未在本仓声称完成）
+## Non-goals（写侧归上游内核，本 change 只做消费侧 + 只读验收）
 
-- 不在 FACET 写 `obs_fact_events` / `obs_metric_snapshots`、不读 `bench_obs` 数据库、不实现采集器幂等与迟到重算 revision 写入；这些属于 `zhiyantai-internal` 的 `src/bench/obs/*`（`store.py` / `collectors/tide.py` / `evaluators/tide.py`）。`links.repos` 声明仓 `zhiyantai-internal` 在 Tide 指向的 `/Users/chengsishi/finddata/zhiyantai-internal` 不存在，当前工作树（paas 基线 `284fedad`）不含该仓代码，故两段 Given/When/Then 的写侧验收保持未完成。 <!-- // absolute-ok: 记录本机工作树与上游仓路径证据 -->
-- 不改 `product-blueprints/bench-observation.yaml`、不改既有 openspec 状态、不改并行工作包在途的 `facet/tide-overview-routes.js`、`lib/bench-obs-client.js`、`lib/bench-obs-read-switch.js`、`observability.html`。
+- 不在 FACET 写 `obs_fact_events` / `obs_metric_snapshots`、产品路径不读 `bench_obs` 数据库、不实现采集器幂等与迟到重算 revision 写入；这些属于 `zhiyantai-internal` 的 `src/bench/obs/*`（`store.py` / `collectors/tide.py` / `evaluators/tide.py`）。上游只读验收证据见 `tasks.md` 2.1–2.3 与 `design.md` D7（本机上游检出 + 真实 `bench_obs` 库只读实测，未修改上游仓）。
+- 不改 `product-blueprints/bench-observation.yaml` 的故事状态（仅在 `us-bench-obs-unified-fact-snapshot.links.changes` 追加本 change 做双侧登记，故事 `status` 保持 `draft`）；不改既有 openspec 状态、不改并行工作包在途的 `facet/tide-overview-routes.js`、`lib/bench-obs-client.js`、`lib/bench-obs-read-switch.js`、`observability.html`。
 
 ## Impact
 
-- 代码：`lib/bench-obs-snapshot-trace.js`、`scripts/bench-obs-trace-probe.mjs`、`scripts/bench-obs-trace.test.mjs`。
-- 文档：`openspec/changes/facet-bench-observation-trace/*`。
-- 运行时：只读调用 `/api/v1/obs/snapshots`；不写任何库表，不改现有读写路径。
+- 代码：`lib/bench-obs-snapshot-trace.js`、`scripts/bench-obs-trace-probe.mjs`、`scripts/bench-obs-trace.test.mjs`、`scripts/test-bench-obs-stories.mjs`。
+- 文档：`openspec/changes/archive/2026-12-28-facet-bench-observation-trace/*`、`openspec/specs/facet-bench-observation-trace/spec.md`、`product-blueprints/bench-observation.yaml`（仅 `links.changes` 登记）。
+- 运行时：只读调用 `/api/v1/obs/snapshots`；验收探针只读 `bench_obs` 库（只读事务、不写任何库表），不改现有读写路径。

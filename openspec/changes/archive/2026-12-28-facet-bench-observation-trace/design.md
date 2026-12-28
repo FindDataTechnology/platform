@@ -37,21 +37,25 @@
 
 ### D6. 不触碰并行工作包在途文件
 
-本 sprint 同时有 `pkt-001` / `pkt-003` / `pkt-018` / `pkt-025` 在改 `facet/tide-overview-routes.js`、`lib/bench-obs-client.js`、`lib/bench-obs-read-switch.js`、`observability.html`；本 change 全部新增独立文件（`lib/bench-obs-snapshot-trace.js`、`scripts/bench-obs-trace-probe.mjs`、`scripts/bench-obs-trace.test.mjs`）与自己的 openspec change 目录，不改上述文件，也不改 `product-blueprints/` 与既有 openspec 状态。
+本 sprint 同时有 `pkt-001` / `pkt-003` / `pkt-018` / `pkt-025` 在改 `facet/tide-overview-routes.js`、`lib/bench-obs-client.js`、`lib/bench-obs-read-switch.js`、`observability.html`；本 change 全部新增独立文件（`lib/bench-obs-snapshot-trace.js`、`scripts/bench-obs-trace-probe.mjs`、`scripts/bench-obs-trace.test.mjs`、`scripts/test-bench-obs-stories.mjs`）与自己的 openspec change 目录，不改上述文件，也不改 `product-blueprints/` 的既有故事状态（仅按 `check-product-blueprint` 双侧登记要求在 `us-bench-obs-unified-fact-snapshot.links.changes` 追加 `facet-bench-observation-trace`，故事 `status` 保持 `draft`）与既有 openspec 状态。
 
-### D7. 上游内核阻塞（诚实边界）
+### D7. 上游写侧验收（只读实证，不改上游仓）
 
-两段验收的写侧（`obs_fact_events` 同 `tenant_id+event_id` 幂等；迟到数据重算 `obs_metric_snapshots` 追加 `revision n+1`、旧 revision 保留可查；源表与 `knowledge_units` 不变；分母 0 写入 `value=null`+`no_denominator`+具名 gap code）在 `zhiyantai-internal` 的 `src/bench/obs/*`。当前工作树基线 `284fedad` 为 paas 仓，`links.repos` 声明路径 `/Users/chengsishi/finddata/zhiyantai-internal` 不存在，按「只在当前工作树内工作」本 change 不实现写侧，也不修改蓝图状态。 <!-- // absolute-ok: 记录本机工作树基线证据 -->
+两段验收的写侧（`obs_fact_events` 同 `tenant_id+event_id` 幂等；迟到数据重算 `obs_metric_snapshots` 追加 `revision n+1`、旧 revision 保留可查；源表与 `knowledge_units` 不变；分母 0 写入 `value=null`+`no_denominator`+具名 gap code）在 `zhiyantai-internal` 的 `src/bench/obs/*`。按「只在当前工作树内工作」本 change 不实现写侧、不修改上游仓；写侧验收以本机只读实证核验（`scripts/test-bench-obs-stories.mjs` + 上游 `pytest` + 真实 `bench_obs` 库只读事务 + 上游源码只读审计）：
 
-本机只读核对（未修改外部仓、未写入任何库表）：
-
-- 本机另存 `zhiyantai-internal` 克隆（`/Users/chengsishi/finddata/law-bench-internal`，origin=`…/zhiyantai-internal.git`，main=`ac97366`），其 `src/bench/obs/store.py` + `tests/test_bench_obs_runtime.py` 已覆盖事实幂等与 `no_denominator` 空值，但测试未显式覆盖「迟到重算 → revision n+1 且 revision n 仍可查」的链路断言，需上游 change 补齐。 <!-- // absolute-ok: 记录本机核对外部仓路径的证据 -->
-- 本机 `bench_obs` 库（经 `BENCH_OBS_DATABASE_URL` 只读查询）现有 540 行 / 270 个逻辑快照，revision 1 与 2 共存（旧 revision 保留）；`no_denominator` 行 110 条全部 `value IS NULL` 且带具名 gap code（`zero_done_cards` / `zero_attributed_cards`）。
-- 本机内核读面 `http://127.0.0.1:8110` 实测：2026-12-21..2026-12-27 共 63 条快照全部可追溯（60 ok / 3 no_denominator，revision 全部为 2，gap code 具名）；见 Verification。
+- 上游本机检出 `zhiyantai-internal`：`law-bench-internal`（origin=`…/zhiyantai-internal.git`，main=`e3ca83d`，工作树干净）与 `zhiyantai-internal-obs-p0-wt`；只读运行 `pytest tests/test_bench_obs_contracts.py tests/test_bench_obs_runtime.py` → 13 passed（含事实幂等二次采集 `count_facts` 不变、`no_denominator` 行 `value is None` + gaps 非空断言）。
+- 真实 `bench_obs` 库只读实测（2026-12-28）：`obs_fact_events` 73868 行，`(tenant_id,event_id)` 重复组 0，唯一约束 `obs_fact_events_tenant_id_event_id_key` 在；`obs_metric_snapshots` 2455 行 / 2098 逻辑快照，revision 1×2098、2×318、3×39；snapshot `0815814f7e299b979ec3db33`（`tide.done_cards_aligned` / `2026-12-19`）rev=[1,2,3] 值 57→25→26，旧 revision 仍可查；`no_denominator` 289 行全部 `value IS NULL`、缺具名 gap code 0 行（`zero_attributed_cards`×84、`zero_done_cards`×84、`no_eligible_gate`×39 等）。
+- 本机内核读面 `http://127.0.0.1:8110` 实测：2026-11-28..2026-12-27 共 1455 条快照全部可追溯（`no_denominator`=173 全 null + 具名 code；revision>1=48）。
+- 源表与 `knowledge_units` 不动（源码只读审计）：`src/bench/obs/collectors/tide.py` 仅 SELECT；`src/bench/obs/` 的 INSERT/UPDATE/DELETE 只落 `obs_catalog_releases` / `obs_fact_events` / `obs_metric_snapshots` / `obs_ingest_checkpoints` / `obs_collector_health`，全目录无 `knowledge_units` 引用。
+- 诚实边界：上游 `tests/test_bench_obs_runtime.py` 仍未显式断言「迟到重算 → revision n+1 且 n 保留」（由真实库多 revision 共存与值变化佐证）；本 change 未修改上游仓。
 
 ## Verification
 
 - `node --test scripts/bench-obs-trace.test.mjs` → 9 pass
-- `node scripts/bench-obs-trace-probe.mjs --days 7`（对真实本机内核 `127.0.0.1:8110`）→ 63/63 traceable，exit 0
-- `biome check lib/bench-obs-snapshot-trace.js scripts/bench-obs-trace-probe.mjs scripts/bench-obs-trace.test.mjs` → clean
+- `node scripts/bench-obs-trace-probe.mjs --days 30`（对真实本机内核 `127.0.0.1:8110`）→ 1455/1455 traceable，exit 0（2026-12-28 复跑；`--days 7` 为 512/512 traceable）
+- `node scripts/test-bench-obs-stories.mjs --story us-bench-obs-unified-fact-snapshot --scenario acc-bench-obs-fact-1` → pass（读面 1455/1455 可追溯、facts=73868 重复组=0、rev=[1,2,3] 旧 revision 仍可查）
+- `node scripts/test-bench-obs-stories.mjs --story us-bench-obs-unified-fact-snapshot --scenario acc-bench-obs-fact-2` → pass（库内 `no_denominator`=289 全 null + 缺码=0；读面 173 全 null + 具名 code）
+- `biome check lib/bench-obs-snapshot-trace.js scripts/bench-obs-trace-probe.mjs scripts/bench-obs-trace.test.mjs scripts/test-bench-obs-stories.mjs` → clean
 - `openspec validate facet-bench-observation-trace --strict` → valid
+- `node scripts/check-story-acceptance-decl.mjs facet-bench-observation-trace` → 2 scenario(s) valid
+- `node scripts/check-product-blueprint.mjs changes --strict` → 本 change 0 错误
