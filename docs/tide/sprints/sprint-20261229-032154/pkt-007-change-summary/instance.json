@@ -1,0 +1,176 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-007-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change bench-batch-quarantine-evidence 收尾归档：用 openspec archive 把活跃区 change 原样移入 openspec/changes/archive/2026-12-29-bench-batch-quarantine-evidence/（5 个文件），并把增量规格合并进 openspec/specs/bench-batch-quarantine-evidence/spec.md（实质 Purpose + 3 条 Requirement / 3 条 Scenario）；归档前后两条场景探针（acc-bench-q-1/q-2）、8 条隔离单测与 43 条相关 bench 单测、蓝图 strict 与 openspec strict 校验均复跑通过，us-bench-batch-quarantine 仍以 links.changes 关联该归档载体并保持 draft。",
+    "changes": [
+      {
+        "area": "openspec/changes/bench-batch-quarantine-evidence/ → openspec/changes/archive/2026-12-29-bench-batch-quarantine-evidence/",
+        "description": "先跑 scripts/openspec-ensure-purpose.mjs 确认 delta spec 已带实质 Purpose，再执行 openspec archive bench-batch-quarantine-evidence --yes：.openspec.yaml、acceptance.yaml、proposal.md、specs/bench-batch-quarantine-evidence/spec.md、tasks.md 共 5 个文件原样移入归档目录（该 change 目录本无 tasks.yaml），活跃区不再残留 complete-but-open 的 bench-batch-quarantine-evidence（14/14 已勾）。"
+      },
+      {
+        "area": "openspec/specs/bench-batch-quarantine-evidence/spec.md",
+        "description": "openspec archive 根据 delta 生成的新主规格：Purpose 沿用 delta 的实质段落（非归档占位文案），Requirements 含 3 条 Requirement（隔离排除且批次与理由可查、复核撤销须附理由且入账并恢复汇总、场景声明与蓝图双侧登记）与 3 条 Scenario；归档后 openspec validate bench-batch-quarantine-evidence --strict 判为 valid。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-007-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs（指向归档 change、合并主规格、bench 蓝图、场景探针、隔离单测与相关实现），status 置为 review，version 抬到 1.0.0 并追加 changelog；保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change bench-batch-quarantine-evidence",
+        "result": "ensure-purpose: bench-batch-quarantine-evidence 已在 delta spec 带 Purpose（或无需补齐）；exit 0（归档前）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive bench-batch-quarantine-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: bench-batch-quarantine-evidence: create；Applying changes to openspec/specs/bench-batch-quarantine-evidence/spec.md: + 3 added；Change 'bench-batch-quarantine-evidence' archived as '2026-12-29-bench-batch-quarantine-evidence'；exit 0（含 non-blocking ⚠ Why section should not exceed 1000 characters）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate bench-batch-quarantine-evidence --strict",
+        "result": "Specification 'bench-batch-quarantine-evidence' is valid；exit 0（归档后）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --json",
+        "result": "归档条目 2026-12-29-bench-batch-quarantine-evidence：valid=true、issues=[]（0 条未完成任务告警）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-bench-stories.mjs --story us-bench-batch-quarantine --scenario acc-bench-q-1",
+        "result": "pass us-bench-batch-quarantine.acc-bench-q-1: 离群批次 #16 附理由隔离后，legal 域汇总批次数 3→2、通过率 0.785714→0.25，排除明细与汇总 note 保留批次本体和理由（落盘账本可查）；其他域不受影响；exit 0（归档前后各复跑一次）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-bench-stories.mjs --story us-bench-batch-quarantine --scenario acc-bench-q-2",
+        "result": "pass us-bench-batch-quarantine.acc-bench-q-2: 复核撤销隔离需附理由（缺理由拒绝且状态不变），撤销事件入账（账本 2 条事件：quarantine→revoke），legal 域汇总通过率恢复 0.785714 且 note 注明恢复与原隔离理由；exit 0（归档前后各复跑一次）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/bench-batch-quarantine.test.mjs",
+        "result": "tests 8 / pass 8 / fail 0 / skipped 0；exit 0（归档后复跑，worktree 临时软链共享 node_modules 后移除）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/bench-batch-quarantine.test.mjs test/bench-batch-list.test.mjs test/bench-batch-compare.test.mjs test/bench-batch-provenance.test.mjs test/bench-pipeline-client.test.mjs",
+        "result": "tests 43 / pass 43 / fail 0 / skipped 0；exit 0（归档前复跑，同法临时软链 node_modules 后移除）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs bench-batch-quarantine-evidence",
+        "result": "归档前：bench-batch-quarantine-evidence: 2 scenario declaration(s) valid（exit 0）；归档后仅扫活跃区：bench-batch-quarantine-evidence: no acceptance.yaml scenarios (ok)（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/bench.yaml",
+        "result": "product-blueprints/bench.yaml: OK — 10 story(ies), version 7；✔ strict 通过；exit 0（归档后复跑；version 7 来自并行 change bench-domain-units-evidence 追加，v6 已含本 change 的 links.changes 登记）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list | grep us-bench-batch-quarantine",
+        "result": "us-bench-batch-quarantine draft changes(1): bench-batch-quarantine-evidence:未判；exit 0（归档后载体 change 仍被识别，故事 status 未手改）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "bench-batch-quarantine-evidence 已从 complete-but-open offender 列表移除；该仓库级测试仍因并行工作包的 46 个活跃 change 未归档而失败（tests 4 / pass 3 / fail 1），超出本包 scope，未改动它们",
+        "status": "failed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "输出中 0 条与 bench-batch-quarantine-evidence / us-bench-batch-quarantine 相关的 ERROR/WARN；退出码 1 来自并行 change（facet-bench-observation-readface、gov-politics-regime-timeseries-evidence、marketing-overseas-signals 等）与跨仓引用问题，与本包无关",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "仓库级 archive-hygiene 测试在当前 worktree 仍非全绿：本 change 已归档移除，剩余 46 个 offender 是并行工作包负责的活跃 change，需由各自收尾包归档后才会整体转绿。",
+      "归档后 scripts/check-story-acceptance-decl.mjs 只扫活跃区 change 目录（输出 no acceptance.yaml scenarios (ok)）；归档 acceptance.yaml 的声明有效性由归档前 2 条 valid 输出、changes --strict 无本 change 报错与 tide-blueprint readout 识别结果佐证。",
+      "故事 us-bench-batch-quarantine 的最终 verdict 仍需 Tide gate/story verdict 按已归档 change 的证据结算（readout 显示未判）；本包保持 story status 为 draft，未手改蓝图。",
+      "openspec archive 对 proposal.md 的 Why 段落给出 non-blocking ⚠（超过 1000 字符）；归档内容原样保留未改写，不影响 validate/archive 结果。",
+      "本 worktree 初始无 node_modules（@modelcontextprotocol/sdk 无法解析导致单测报 ERR_MODULE_NOT_FOUND）；验证时在 worktree 内建 gitignore 的 node_modules 符号链接指向共享 /Users/chengsishi/finddata/paas/node_modules，验证后已移除，不属于提交内容。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 bench-batch-quarantine-evidence 证据结算通过后，us-bench-batch-quarantine 可按证据晋级（不要手改蓝图 status）。",
+      "并行收尾包全部归档后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认仓库级 complete-but-open offender 清零。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-batch-quarantine-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-batch-quarantine-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-batch-quarantine-evidence/specs/bench-batch-quarantine-evidence/spec.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-batch-quarantine-evidence/tasks.md"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/bench-batch-quarantine-evidence/spec.md"
+    },
+    {
+      "id": "bench-blueprint",
+      "path": "../../../../../product-blueprints/bench.yaml"
+    },
+    {
+      "id": "scenario-probes",
+      "path": "../../../../../scripts/test-bench-stories.mjs"
+    },
+    {
+      "id": "quarantine-tests",
+      "path": "../../../../../test/bench-batch-quarantine.test.mjs"
+    },
+    {
+      "id": "quarantine-rules",
+      "path": "../../../../../lib/bench-batch-quarantine.js"
+    },
+    {
+      "id": "quarantine-store",
+      "path": "../../../../../lib/bench-quarantine-store.js"
+    },
+    {
+      "id": "pipeline-client",
+      "path": "../../../../../lib/bench-pipeline-client.js"
+    },
+    {
+      "id": "bench-ops-mcp",
+      "path": "../../../../../server/bench-ops-mcp.js"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-007 完成 bench-batch-quarantine-evidence 收尾归档：change 移入 openspec/changes/archive/2026-12-29-bench-batch-quarantine-evidence/，增量规格合并进 openspec/specs/bench-batch-quarantine-evidence/spec.md，复跑场景探针/单测/openspec 与蓝图校验并记录真实验证输出与遗留风险"
+    }
+  ]
+}
