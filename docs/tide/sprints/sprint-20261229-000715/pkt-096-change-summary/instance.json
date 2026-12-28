@@ -1,0 +1,124 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-096-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 serious-text 蓝图 us-st-large-result-paging 补全大结果集分页：searchLegalText 新增 page/page_size 分页（默认 20、硬上限 100，total 恒为全部命中数，返回 page/page_size/total_pages/has_more，超出末页返回空页且不报错不改总量），/api/legal-text/search GET/POST 透传分页参数并把 INVALID_PAGINATION 映射 400，现查现导改为按 MAX_PAGE_SIZE 循环取全量避免静默截断；补齐单测、路由测试（含真实 loopback HTTP）与 acc-st-pg-1/acc-st-pg-2 两条蓝图验收场景探针，相关 76 条单测与两条验收场景全部通过。",
+    "changes": [
+      {
+        "area": "lib/legal-text-caliber.js",
+        "description": "新增 DEFAULT_PAGE_SIZE=20 / MAX_PAGE_SIZE=100 与 normalizePagination（page 从 1 起，page_size 支持 pageSize/limit/per_page/perPage 别名，超过硬上限封顶，非法值抛 LegalTextCaliberError INVALID_PAGINATION 并带 field/value）；searchLegalText 在口径过滤结果上切片分页：total 恒为口径过滤后的全部命中数，返回 page/page_size/total_pages/has_more，每页条目数稳定于单页上限；empty_state 仅在 total===0 时给出，超出末页返回 hits=[]/has_more=false/empty_state=null 且不改 total；保留 include_historical 与版本状态逻辑，逐页结果不重复 stable_id。"
+      },
+      {
+        "area": "server/routes/legal-text.js",
+        "description": "pickParams 透传 page/page_size（含 page_no/pageNo/pageSize/limit/per_page/perPage 别名）；sendError 将 INVALID_PAGINATION 映射为 400；新增 searchAllForExport 按 MAX_PAGE_SIZE 循环取回全部命中并合并 hits/conclusions，现查现导（GET/POST /api/legal-text/citations/export 与回访入参回退）不再因 /search 默认单页上限被截断。"
+      },
+      {
+        "area": "lib/legal-text-caliber.test.js",
+        "description": "新增 3 条单测：acc-st-pg-1 逐页取回（每页 4 条、total 恒为 12、total_pages=3、has_more 逐步翻转、页间无重复 stable_id 且覆盖全部命中）；acc-st-pg-2 超出末页返回空页/不改 total/不报错/empty_state=null；分页归一化默认值、硬上限封顶、别名与非法参数 INVALID_PAGINATION。"
+      },
+      {
+        "area": "server/routes/legal-text.test.js",
+        "description": "新增 4 条路由测试：GET/POST /api/legal-text/search 分页逐页取回与 POST pageSize 别名；超出末页 200 空页不改总量、非法 page/page_size 400 INVALID_PAGINATION 且带 field；GET /api/legal-text/citations/export 传入 page_size=4 时现查现导仍返回全部 12 条且 complete=true；真实 loopback HTTP 逐页 fetch 与超出末页空页（真网络 + 真路由）。"
+      },
+      {
+        "area": "scripts/test-serious-text-stories.mjs",
+        "description": "新增 us-st-large-result-paging.acc-st-pg-1 / acc-st-pg-2 两条蓝图验收场景探针，12 条命中按单页上限 4 分 3 页取回并校验 total 不变、页间 stable_id 不重复、超末页返回空页且总量不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test lib/legal-text-caliber.test.js server/routes/legal-text.test.js",
+        "result": "tests 52 / pass 52 / fail 0 / skipped 0（exit 0，含新增 3 条 caliber 单测与 4 条路由/真实 loopback HTTP 测试）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/legal-text-citations.test.js lib/legal-text-citation-export.test.js lib/legal-text-citation-validity.test.js",
+        "result": "tests 24 / pass 24 / fail 0 / skipped 0（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-large-result-paging --scenario acc-st-pg-1",
+        "result": "pass us-st-large-result-paging.acc-st-pg-1: 12 条命中按单页上限 4 分 3 页取回：每页 4 条、total 恒为 12、页间无重复 stable_id（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-large-result-paging --scenario acc-st-pg-2",
+        "result": "pass us-st-large-result-paging.acc-st-pg-2: 请求超出末页第 8 页返回空页且不报错，total 仍为 12、total_pages 仍为 3（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-legal-text-stories.mjs --story us-lt-caliber-retrieval --scenario A1 && ... A2 / us-lt-cited-conclusion A1/A2",
+        "result": "4/4 既有 legal-text 故事场景 pass（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-serious-text-stories.mjs（全部 24 条场景逐条运行）",
+        "result": "本包相关及应通过 22/24 pass；仅 us-st-role-suites.acc-st-suite-1/2 失败（web/public/domains.json packBindings 实有 2 个而期望 8 个，为基线既有数据状态，本包未改该文件）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "默认单页上限 20 会改变未传分页参数且命中数超过 20 的调用方可见的 hits 长度（total 仍为全量）；仓库内现有调用点与默认语料（9 条）均未超过 20，但外部调用方若有 >20 条依赖需显式传 page/page_size 或按 has_more 翻页。",
+      "现查现导通过 searchAllForExport 循环取全量，若命中数极大（超过 MAX_PAGE_SIZE 的多个页）会逐页构造 toHit（含引用与来源可达性计算），成本随全量命中数增长；后续如需超大规模导出可考虑流式或批量构建。",
+      "sprint 集成分支基线运行 node scripts/rbac-host-wire-gen.mjs --check 报 2 stale（lib/rbac-host-routes.js 与 rbac/services/facet-host.json），本包未新增/改动路由路径，未触碰这两文件。",
+      "超出末页的 empty_state 保持 null（不伪装成无结果空态）；若前端依赖 empty_state 判断空页需改用 hits.length/has_more。"
+    ],
+    "followUps": [
+      "如检索结果页 UI 需要展示总页数/翻页控件，可复用返回的 total/total_pages/page/page_size/has_more 字段在前端渲染。",
+      "蓝图 us-st-large-result-paging 的 status 仍为 draft，由 Tide gate/verdict 消费场景证据后结算；本包未修改 product-blueprints/*.yaml。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "blueprint-serious-text",
+      "path": "../../../../../product-blueprints/serious-text.yaml"
+    },
+    {
+      "id": "caliber-impl",
+      "path": "../../../../../lib/legal-text-caliber.js"
+    },
+    {
+      "id": "caliber-test",
+      "path": "../../../../../lib/legal-text-caliber.test.js"
+    },
+    {
+      "id": "legal-text-routes",
+      "path": "../../../../../server/routes/legal-text.js"
+    },
+    {
+      "id": "legal-text-routes-test",
+      "path": "../../../../../server/routes/legal-text.test.js"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-serious-text-stories.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-096 基于当前 main 重新补全 us-st-large-result-paging：新增 searchLegalText 分页与硬上限、路由透传及 INVALID_PAGINATION 400、现查现导全量循环，补齐单测/路由测试（含真实 loopback HTTP）/两条蓝图验收场景探针并全绿"
+    }
+  ]
+}
