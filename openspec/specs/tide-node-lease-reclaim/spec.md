@@ -1,6 +1,10 @@
-# Delta for tide-node-lease-reclaim
+# tide-node-lease-reclaim Specification
 
-## ADDED Requirements
+## Purpose
+
+锁定 multi-machine-dev-fleet 故事 `us-mm-lease-reclaim`（节点租约与掉线回收）的验收场景口径与可复跑证据边界：复用本仓既有 `lib/wave-ledger.js`（`NODE_LEASE_MS` / `planNodeLeaseReclaim` / `reclaimNodeLeases`）、`facet/tide-node-dispatch.js`（`reclaimExpiredNodeLeases` / `POST /api/facet/tide-dispatch/reclaim`）与 `scripts/test-multi-machine-dev-fleet-stories.mjs` 场景探针，以真实 sqlite wave 台账与共享 work 节点注册表运行为证据，不伪造未运行的探针或假归档。
+
+## Requirements
 
 ### Requirement: 节点心跳超过租约的 running 卡被回收为 offered 并记 node_lease_expired，原机器恢复后不得重复交付
 

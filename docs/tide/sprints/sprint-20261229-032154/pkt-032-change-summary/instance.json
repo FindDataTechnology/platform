@@ -1,0 +1,176 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-032-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 multi-machine-dev-fleet-lease-reclaim-evidence 收尾归档：用 openspec archive 把 change 移入 openspec/changes/archive/2026-12-29-multi-machine-dev-fleet-lease-reclaim-evidence/，并把 delta spec 合并为主规格 openspec/specs/tide-node-lease-reclaim/spec.md（新增 3 条 Requirement，补写主规格 Purpose）；归档后两条场景探针与 node-lease-reclaim 单测复跑全绿，Goal Loop 扫描不再产出本 change 活跃缺口且 us-mm-lease-reclaim 无 story gap，故事 status 保持 draft 由 Tide 按证据结算。",
+    "changes": [
+      {
+        "area": "openspec/changes/multi-machine-dev-fleet-lease-reclaim-evidence/ → openspec/changes/archive/2026-12-29-multi-machine-dev-fleet-lease-reclaim-evidence/",
+        "description": "运行 openspec archive multi-machine-dev-fleet-lease-reclaim-evidence --yes --json：change 目录（.openspec.yaml、acceptance.yaml、proposal.md、specs/tide-node-lease-reclaim/spec.md、tasks.md、tasks.yaml）原样移入 archive，archivedAs=2026-12-29-multi-machine-dev-fleet-lease-reclaim-evidence，specsUpdated=true，totals added 3 / modified 0 / removed 0 / renamed 0；活跃区不再保留本 change。"
+      },
+      {
+        "area": "openspec/specs/tide-node-lease-reclaim/spec.md",
+        "description": "由 openspec archive 把 delta 合并生成主规格：含 3 条 Requirement（掉线节点 running 卡回收为 offered 并记 node_lease_expired 且防重复交付、心跳正常且持续产出 task_events 的长跑卡保持 running 禁止固定时长误杀、故事场景判据以真实台账与节点注册表运行为证据）及对应 3 条 Scenario；把归档默认写入的占位 Purpose 改写为有署名的 Purpose，openspec validate --type spec --strict 通过。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-29-multi-machine-dev-fleet-lease-reclaim-evidence/specs/tide-node-lease-reclaim/spec.md",
+        "description": "给归档保留的 delta spec 补写与主规格一致的 ## Purpose 段（对应标准收尾流程中归档前 openspec-ensure-purpose 的补齐动作，与同批次 pkt-015 归档的 delta spec 形态一致），其余 Requirement/Scenario 文本未改。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-29-multi-machine-dev-fleet-lease-reclaim-evidence/tasks.md",
+        "description": "把 Workflow follow-up 从计划『归档时把 specs/tide-node-lease-reclaim/spec.md 合并进 openspec/specs/tide-node-lease-reclaim/spec.md…』改写为已完成记录：归档去向 openspec/changes/archive/2026-12-29-multi-machine-dev-fleet-lease-reclaim-evidence/、spec 合并去向 openspec/specs/tide-node-lease-reclaim/spec.md（3 条 Requirement 新增并补写 Purpose）、Goal Loop 扫描不再产出本 change 活跃缺口且 us-mm-lease-reclaim 无 story gap、故事保持 draft 由 Tide gate/verdict 判定。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-032-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog），refs 全部指向归档后的真实相对路径与合并后的主规格，status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec archive multi-machine-dev-fleet-lease-reclaim-evidence --yes --json",
+        "result": "archivedAs=2026-12-29-multi-machine-dev-fleet-lease-reclaim-evidence；specsUpdated=true；totals added 3 / modified 0 / removed 0 / renamed 0（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate multi-machine-dev-fleet-lease-reclaim-evidence --strict（归档前）",
+        "result": "Change 'multi-machine-dev-fleet-lease-reclaim-evidence' is valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate tide-node-lease-reclaim --type spec --strict",
+        "result": "Specification 'tide-node-lease-reclaim' is valid（退出码 0）— 主规格补写 Purpose 后 strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json（过滤 id=2026-12-29-multi-machine-dev-fleet-lease-reclaim-evidence）",
+        "result": "{\"id\":\"2026-12-29-multi-machine-dev-fleet-lease-reclaim-evidence\",\"type\":\"change\",\"valid\":true,\"issues\":[],\"durationMs\":15}；命令因全仓其他 505 条既有失败项整体退出码 1（1161 passed / 505 failed），本 change 条目 valid=true 与本包无关",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({repoRoot: process.cwd(), blueprint: \"multi-machine-dev-fleet\", scanChanges: true, limit: 200})'（归档后）",
+        "result": "schema=goal-loop-gaps/1；stats {blueprintsScanned:1, activeChangesScanned:50, changeGaps:50, storyGaps:0, total:50}；hits=[] — 归档后 Goal Loop 扫描不再产出 multi-machine-dev-fleet-lease-reclaim-evidence 活跃缺口，且 us-mm-lease-reclaim 无 story gap（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-multi-machine-dev-fleet-stories.mjs --story us-mm-lease-reclaim --scenario A1",
+        "result": "pass us-mm-lease-reclaim.A1: 共享 work 节点注册表判 xinru2-win 心跳 stale、win-chengsi online；死节点 running 卡转 offered、唯一 node_lease_expired 事件（leaseMs=180000）、活动 claim 以 close_reason=node_lease_expired 关闭、在线卡保持 running、二次扫描幂等；原机器恢复后迟到写入被拒，重派为 attempt 2（真跑 lib/node-lease-reclaim.test.js --test-name-pattern \"^A1:\"：tests 2 / pass 2 / fail 0）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-multi-machine-dev-fleet-stories.mjs --story us-mm-lease-reclaim --scenario A2",
+        "result": "pass us-mm-lease-reclaim.A2: 真实 sqlite 台账上验证卡运行 2 小时、节点心跳/claim heartbeat/119 条 task.convergence 持续流动，回收器扫描 count=0、卡保持 running、kept.reason=node_heartbeat_ok；仅靠新鲜 task_events 的卡以 task_events_active 保住 running（真跑 lib/node-lease-reclaim.test.js --test-name-pattern \"^A2:\"：tests 1 / pass 1 / fail 0）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/node-lease-reclaim.test.js",
+        "result": "tests 4 / pass 4 / fail 0 / skipped 0（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/multi-machine-dev-fleet.yaml",
+        "result": "product-blueprints/multi-machine-dev-fleet.yaml: OK — 7 story(ies), version 4；✔ strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs multi-machine-dev-fleet-lease-reclaim-evidence",
+        "result": "归档前：2 scenario declaration(s) valid；归档后：no acceptance.yaml scenarios (ok)（退出码 0）— 该脚本只读 openspec/changes/<id> 活跃区，归档目录里的 acceptance.yaml 原样保留",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "退出码 1：offenders 为仓库既有 40 个未归档已完成 change（agent-rbac-* / bench-* / sentiment-analysis-* 等），输出中 multi-machine-dev-fleet-lease-reclaim-evidence 出现 0 次 — 本 change 已不再被判为 complete-but-open（基线存量红，与本包无关）",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-032-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；errors=[]（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "归档让 change 退出 openspec/changes 活跃区：check-story-acceptance-decl.mjs 只扫描活跃区，归档后再按 changeId 调用会输出 no acceptance.yaml scenarios (ok)；acceptance.yaml 与 delta spec 原样保留在 archive 目录，场景证据以 scripts/test-multi-machine-dev-fleet-stories.mjs 复跑结果与合并后的主规格为准。",
+      "旧 sprint 的 docs/tide/sprints/sprint-20261229-000715/pkt-046-change-summary/instance.json 有 4 条 refs 仍指向归档前的 openspec/changes/multi-machine-dev-fleet-lease-reclaim-evidence/... 路径（现在已是 archive 路径）；为不覆盖其他工作包产物本包未改旧摘要，如需旧 refs 继续可达需后续单独更新。",
+      "本工作树原本没有 node_modules，复跑探针/单测时临时软链 node_modules -> /Users/chengsishi/finddata/paas/node_modules（.gitignore 已忽略 node_modules，不入库）；在缺少 better-sqlite3 等依赖的环境下 A1/A2 探针会按设计具名报红。",
+      "node --test scripts/test-openspec-archive-hygiene.mjs 在本工作树仍为既有基线红（40 个未归档已完成 change），本包已让本 change 从 offenders 输出中消失，但未触碰其他 change 以免扩大范围。",
+      "故事 us-mm-lease-reclaim 的 status 仍为 draft（未手改 verified）；是否 verified 仍由 Tide gate/verdict 按落地证据判定。"
+    ],
+    "followUps": [
+      "如需旧 sprint pkt-046 change-summary 的 refs 继续可达，可单独把其 4 条 openspec/changes/multi-machine-dev-fleet-lease-reclaim-evidence/... 路径更新为 openspec/changes/archive/2026-12-29-multi-machine-dev-fleet-lease-reclaim-evidence/ 下对应文件。",
+      "其余 40 个已完成但未归档的 change 属其他工作包/批次，留给对应归档工作包或 tide-archive-sweep 处理，避免在本包扩大范围。",
+      "后续若调整 lib/wave-ledger.js 的租约存活信号或 facet/tide-node-dispatch.js 的回收路由，需同步维护 openspec/specs/tide-node-lease-reclaim/spec.md、lib/node-lease-reclaim.test.js 与 scripts/test-multi-machine-dev-fleet-stories.mjs 的场景判据。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "lease-reclaim-archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-multi-machine-dev-fleet-lease-reclaim-evidence/proposal.md"
+    },
+    {
+      "id": "lease-reclaim-archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-multi-machine-dev-fleet-lease-reclaim-evidence/acceptance.yaml"
+    },
+    {
+      "id": "lease-reclaim-archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-multi-machine-dev-fleet-lease-reclaim-evidence/tasks.md"
+    },
+    {
+      "id": "lease-reclaim-archived-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-multi-machine-dev-fleet-lease-reclaim-evidence/tasks.yaml"
+    },
+    {
+      "id": "lease-reclaim-spec",
+      "path": "../../../../../openspec/specs/tide-node-lease-reclaim/spec.md"
+    },
+    {
+      "id": "fleet-story-probe",
+      "path": "../../../../../scripts/test-multi-machine-dev-fleet-stories.mjs"
+    },
+    {
+      "id": "node-lease-reclaim-test",
+      "path": "../../../../../lib/node-lease-reclaim.test.js"
+    },
+    {
+      "id": "wave-ledger",
+      "path": "../../../../../lib/wave-ledger.js"
+    },
+    {
+      "id": "tide-node-dispatch",
+      "path": "../../../../../facet/tide-node-dispatch.js"
+    },
+    {
+      "id": "multi-machine-dev-fleet-blueprint",
+      "path": "../../../../../product-blueprints/multi-machine-dev-fleet.yaml"
+    },
+    {
+      "id": "goal-loop-scanner",
+      "path": "../../../../../lib/goal-loop-scanner.js"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-032 收尾归档：openspec archive 把 multi-machine-dev-fleet-lease-reclaim-evidence 移入 openspec/changes/archive/2026-12-29-multi-machine-dev-fleet-lease-reclaim-evidence/ 并合并 spec 到 openspec/specs/tide-node-lease-reclaim/spec.md（3 条 Requirement），补写主规格与归档 delta 的 Purpose，更新归档 tasks.md 的 Workflow follow-up；复跑两条场景探针、node-lease-reclaim 单测 4/4、蓝图 strict 与归档后 Goal Loop 扫描（hits=[]），填入真实输出与归档路径 refs，status 置 review"
+    }
+  ]
+}
