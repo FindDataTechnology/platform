@@ -1,0 +1,12 @@
+# erp us-erp-posting-gap-queue 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-erp-posting-gap-queue
+    scenario: acc-erp-6
+    kind: command-succeeds
+    target: node scripts/test-erp-stories.mjs --story us-erp-posting-gap-queue --scenario acc-erp-6
+    expect: "pass"
+  - story: us-erp-posting-gap-queue
+    scenario: acc-erp-7
+    kind: command-succeeds
+    target: node scripts/test-erp-stories.mjs --story us-erp-posting-gap-queue --scenario acc-erp-7
+    expect: "pass"

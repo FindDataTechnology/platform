@@ -17,7 +17,7 @@
 # - status.kind=available / last_verified=2026-11-30；evidence public_ok=true 2026-12-06
 
 schema: product-blueprint/v1
-version: 9
+version: 10
 updated: 2026-12-29
 
 vision: >-
@@ -130,6 +130,8 @@ user_stories:
     status: draft
     roles: [r-operator, r-finance]
     domains: [erp]
+    links:
+      changes: [erp-posting-gap-queue-evidence]
     acceptance:
       - id: acc-erp-6
         given: 一条事件没有匹配的过账规则（dossier.how_it_works 第一条「缺过账规则就挂待补」）
@@ -279,6 +281,16 @@ user_stories:
 
 
 history:
+  - version: 10
+    date: 2026-12-29
+    note: >-
+      us-erp-posting-gap-queue 挂 erp-posting-gap-queue-evidence：2 条场景判据（acc-erp-6 缺过账规则的
+      未匹配事件进入账本事件流 → 挂在待补清单且不生成任何分录、待补条数=未匹配事件数、不静默丢弃也不
+      默认硬过账，草稿规则仅作候选、跨模板规则不匹配；acc-erp-7 操作者确认待补条目的候选规则 →
+      生成借贷相等的复式分录 JE-EVT-ACME-0003 并离开待补清单，不平衡分录被唯一落账门以
+      UNBALANCED_ENTRY 整笔拒绝、账本与待补清单不变）；判据口径器 lib/erp-posting-gap-queue.js 与
+      如实标注仓内样本（非线上 fd-erp-ledger-mcp 实测回执）的 fixture 可复跑；status 保持 draft
+      （不手改 verified）。
   - version: 9
     date: 2026-12-29
     note: >-
