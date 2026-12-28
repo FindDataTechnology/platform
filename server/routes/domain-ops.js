@@ -389,13 +389,15 @@ export function buildWanxingOps({ overview, fetchMs, now = Date.now, source = "w
   const errorRatio = turns > 0 ? Math.round((errors / turns) * 1000) / 10 : null;
   const onlineOk = Number(workloads.online || 0) > 0 && Number(workloads.live || 0) > 0;
   const unhealthy = Number(workloads.health?.unhealthy || 0) + Number(workloads.health?.unreachable || 0);
-  const managedBad = Number(managed.unhealthy || 0) + Number(managed.unreachable || 0);
+  const managedUnhealthy = Number(managed.unhealthy || 0);
+  const managedUnreachable = Number(managed.unreachable || 0);
+  const managedBad = managedUnhealthy + managedUnreachable;
   const checks = [
     check("service_health", "萬星控制台概览可达", fetchMs != null ? "pass" : "fail", `公开 ops overview 可读（${fetchMs ?? "?"}ms）`),
     check("workload_surface", "在役工作负载", onlineOk ? "pass" : "fail",
       `live ${workloads.live ?? 0} / online ${workloads.online ?? 0} / 健康 ${workloads.health?.healthy ?? 0} / 异常 ${unhealthy}`),
     check("managed_infra", "被管基础设施", managedBad === 0 ? "pass" : "fail",
-      `共 ${managed.total ?? 0} 个：健康 ${managed.healthy ?? 0} / 未知 ${managed.unknown ?? 0} / 异常 ${managedBad}`),
+      `共 ${managed.total ?? 0} 个：健康 ${managed.healthy ?? 0} / 未知 ${managed.unknown ?? 0} / 异常 ${managedUnhealthy} / 不可达 ${managedUnreachable}`),
     check("alerts", "运行告警", critical > 0 ? "fail" : alerts.length > 0 ? "warn" : "pass",
       alerts.length === 0 ? "无告警" : `${alerts.length} 条告警（critical ${critical}）`),
   ];
@@ -428,7 +430,7 @@ export function buildWanxingOps({ overview, fetchMs, now = Date.now, source = "w
       label: "被管对象状态",
       ok: managedBad === 0,
       status: managedBad === 0 ? "pass" : "fail",
-      detail: `健康 ${managed.healthy ?? 0} / 未知 ${managed.unknown ?? 0} / 异常 ${managedBad}（共 ${managed.total ?? 0}）`,
+      detail: `健康 ${managed.healthy ?? 0} / 未知 ${managed.unknown ?? 0} / 异常 ${managedUnhealthy} / 不可达 ${managedUnreachable}（共 ${managed.total ?? 0}）`,
     },
     {
       id: "data:alerts",

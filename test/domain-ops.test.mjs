@@ -95,6 +95,24 @@ describe("domain solution-ops builders", () => {
     assert.equal(metrics.wanxing_errors_24h.value, 5037);
     assert.equal(metrics.wanxing_errors_24h.status, "fail");
   });
+
+  it("wanxing reports unreachable managed objects by name, not just a combined bad count", () => {
+    const out = buildWanxingOps({
+      overview: {
+        generated_at: NOW,
+        fleet: { turns_24h: 10, errors_24h: 0 },
+        workloads: { summary: { live: 2, online: 2, health: { healthy: 2, unhealthy: 0, unreachable: 0 } } },
+        managed_infra: { summary: { total: 5, healthy: 3, unknown: 1, unhealthy: 0, unreachable: 1 } },
+        alerts: [],
+      },
+      fetchMs: 12,
+      now: NOW,
+    });
+    const checks = Object.fromEntries(out.evaluation.checks.map((c) => [c.id, c]));
+    assert.equal(checks.managed_infra.status, "fail");
+    assert.match(checks.managed_infra.detail, /异常 0 \/ 不可达 1/);
+    assert.equal(out.evaluation.status, "fail");
+  });
 });
 
 function listen(app) {
