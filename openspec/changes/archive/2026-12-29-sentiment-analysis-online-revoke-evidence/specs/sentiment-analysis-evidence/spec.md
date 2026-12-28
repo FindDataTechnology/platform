@@ -1,5 +1,9 @@
 # sentiment-analysis-evidence Specification
 
+## Purpose
+
+sentiment-analysis 蓝图的 `us-ss-economy-online-revoke`（在线吊销一条评分记录：复核者确认某条已落库评分判错后，按 `doc_id` 附理由在线撤回，下游回查立刻看到撤回态而不是旧分）的场景证据契约：以 `scripts/sentiment-revoke-probe.py` 真跑兄弟仓 `fd-sentiment` 的真实 MCP 工具面为证据，约束撤回保留原始分与撤回理由两条历史且不改写原评分行、`list_scores` 默认隐藏撤回记录并在 `include_revoked=true` 时可按原样回查、已撤回记录按 `doc_id` 取回时明示撤销态与撤回时间且不把旧分当现行分，并由 `acceptance.yaml` 场景声明与蓝图 `links.changes` 双侧登记；故事 `status` 保持 `draft`，verified 由 Tide gate/verdict 按场景证据判定。
+
 ## ADDED Requirements
 
 ### Requirement: 在线撤回评分保留原始分与撤回理由两条历史且原评分记录不被改写
