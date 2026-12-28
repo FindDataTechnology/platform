@@ -195,7 +195,22 @@ export function resolveWorkspacePath(raw, { base = process.cwd(), home = os.home
   try {
     return fs.realpathSync(abs);
   } catch {
-    return abs;
+    // 目标尚不存在（如 fs/write_text_file 新建文件）：也要把最近的已存在祖先解析成
+    // 真实路径再拼回剩余段，否则 b/ 是指向 a/ 的符号链接时，新建文件能绕过目录策略
+    // 写进只读目录（us-rbac-local-directory「越界写入得到明确拒绝」）。
+    const tail = [];
+    let probe = abs;
+    for (;;) {
+      try {
+        const real = fs.realpathSync(probe);
+        return tail.length ? path.join(real, ...tail.reverse()) : real;
+      } catch {
+        const parent = path.dirname(probe);
+        if (parent === probe) return abs;
+        tail.push(path.basename(probe));
+        probe = parent;
+      }
+    }
   }
 }
 
