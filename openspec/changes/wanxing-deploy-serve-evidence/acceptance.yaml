@@ -1,0 +1,10 @@
+# wanxing us-wx-deploy-serve 故事场景证据声明（story-evidence-binding 格式）。
+# acc-wx-5 由 scripts/wanxing-deploy-serve-probe.mjs 真跑 fd-wanxing Runtime Plane
+# （真实 observer 应用 + SQLite 账本 + 回环上游 HTTP + 同数据根重启），并核对
+# 本 change 带日期的部署-驻留回执，不做静态锚。
+scenarios:
+  - story: us-wx-deploy-serve
+    scenario: acc-wx-5
+    kind: command-succeeds
+    target: node scripts/test-wanxing-runtime-stories.mjs --story us-wx-deploy-serve --scenario acc-wx-5
+    expect: "pass"

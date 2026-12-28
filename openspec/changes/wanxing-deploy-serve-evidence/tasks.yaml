@@ -1,0 +1,36 @@
+# 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: wanxing-deploy-serve-evidence
+    files:
+      - product-blueprints/wanxing.yaml
+      - scripts/test-wanxing-runtime-stories.mjs
+      - scripts/wanxing-deploy-serve-probe.mjs
+      - openspec/changes/wanxing-deploy-serve-evidence/.openspec.yaml
+      - openspec/changes/wanxing-deploy-serve-evidence/acceptance.yaml
+      - openspec/changes/wanxing-deploy-serve-evidence/proposal.md
+      - openspec/changes/wanxing-deploy-serve-evidence/tasks.yaml
+      - openspec/changes/wanxing-deploy-serve-evidence/receipts/deploy-serve-2026-12-29.json
+      - openspec/changes/wanxing-deploy-serve-evidence/specs/wanxing-deploy-serve-evidence/spec.md
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs wanxing-deploy-serve-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: wanxing-deploy-serve-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs wanxing-deploy-serve-evidence
+      - id: probes-green
+        kind: command-succeeds
+        command: node scripts/test-wanxing-runtime-stories.mjs --story us-wx-deploy-serve --scenario acc-wx-5
+    cls: codeable
