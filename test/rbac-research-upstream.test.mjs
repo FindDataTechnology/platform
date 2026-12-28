@@ -78,3 +78,70 @@ test("research REST façade：空库自动建表种子，9 个端点提供真实
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("research 清单 enforce + 四业务角色动作隔离", () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "rbac/services/research.json"), "utf8"));
+  assert.equal(manifest.schema, "rbac-service/v1");
+  assert.equal(manifest.service, "research");
+  assert.equal(manifest.kind, "external");
+  assert.equal(manifest.mode, "enforce");
+  assert.equal(manifest.rollout.stage, "enforce");
+  assert.equal(manifest.identity.require, true);
+  assert.equal(manifest.identity.audience, "research");
+  assert.equal(manifest.guard.unmatched, "deny");
+  assert.equal(manifest.actions.length, 9);
+  assert.deepEqual(
+    manifest.actions.map((a) => `${a.method} ${a.path}`).sort(),
+    [
+      "DELETE /api/research/alerts/{alert_id}",
+      "GET /api/research/alerts",
+      "GET /api/research/dashboards/{dashboard_id}",
+      "GET /api/research/series",
+      "GET /api/research/series/{series_id}",
+      "POST /api/research/alerts",
+      "POST /api/research/dashboards",
+      "POST /api/research/query",
+      "PUT /api/research/dashboards/{dashboard_id}",
+    ],
+  );
+  const roles = new Map(manifest.roles.map((r) => [r.id, r.actions]));
+  const readOnly = ["series-list", "series-read", "data-query", "alert-list", "dashboard-read"];
+  assert.deepEqual(roles.get("viewer"), readOnly);
+  assert.deepEqual(roles.get("alert_operator"), [...readOnly, "alert-subscribe", "alert-unsubscribe"]);
+  assert.deepEqual(roles.get("dashboard_editor"), [...readOnly, "dashboard-create", "dashboard-update"]);
+  assert.deepEqual(roles.get("analyst"), [
+    "series-list", "series-read", "data-query", "alert-list",
+    "alert-subscribe", "alert-unsubscribe",
+    "dashboard-read", "dashboard-create", "dashboard-update",
+  ]);
+  assert.deepEqual(roles.get("admin"), ["*"]);
+  // viewer 只读；alert_operator 告警不可建看板；dashboard_editor 看板不可建告警；analyst 可查询取数
+  assert.ok(!roles.get("viewer").some((a) => a.includes("subscribe") || a.includes("create") || a.includes("update")));
+  assert.ok(roles.get("alert_operator").includes("alert-subscribe") && !roles.get("alert_operator").includes("dashboard-create"));
+  assert.ok(roles.get("dashboard_editor").includes("dashboard-create") && !roles.get("dashboard_editor").includes("alert-subscribe"));
+  assert.ok(roles.get("analyst").includes("data-query"));
+});
+
+test("本地整套运行栈纳入 research 上游与 9 项角色隔离探针", () => {
+  const stack = fs.readFileSync(path.join(ROOT, "scripts/rbac-local-stack.mjs"), "utf8");
+  assert.match(stack, /scripts\/rbac-research-upstream\.mjs/);
+  assert.match(stack, /research\/daas\.db/);
+  assert.match(stack, /DAAS\/daas\.db/);
+  assert.match(stack, /service: "research", port: 3268, upstream: "http:\/\/127\.0\.0\.1:8247", read: "\/api\/research\/series\?limit=5"/);
+  const fn = stack.match(/async function verifyResearchRoles\(\) \{([\s\S]*?)\n\}\n/);
+  assert.ok(fn, "verifyResearchRoles() 必须存在");
+  assert.equal((fn[1].match(/await check\(/g) || []).length, 9);
+  for (const name of [
+    "research viewer 读系列列表",
+    "research viewer 建告警（应拒）",
+    "research alert_operator 订阅告警（allow 201）",
+    "research alert_operator 取消告警（allow 200）",
+    "research alert_operator 建看板（越面应拒）",
+    "research dashboard_editor 建看板（allow 201）",
+    "research dashboard_editor 改看板（allow 200）",
+    "research dashboard_editor 建告警（越面应拒）",
+    "research analyst 取数查询（allow 200）",
+  ]) {
+    assert.ok(fn[1].includes(name), `verifyResearchRoles 缺少检查项：${name}`);
+  }
+});

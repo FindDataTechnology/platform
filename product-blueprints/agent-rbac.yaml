@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 53
+version: 54
 updated: 2026-12-29
 
 vision: >-
@@ -805,11 +805,14 @@ user_stories:
     status: ready
     roles: [r-owner, r-builder, r-agent]
     domains: [yizuo-platform, facet]
+    links:
+      changes:
+        - agent-rbac-research-enforce-evidence
     acceptance:
       - id: A1
         given: scripts/rbac-research-upstream.mjs、scripts/rbac-local-stack.mjs、rbac/services/research.json（mode=enforce、identity.require=true）与 test/rbac-research-upstream.test.mjs
         when: node --test test/rbac-research-upstream.test.mjs && FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up
-        then: "空库自动建表种子，9 个 REST 端点读写可用；LOCAL_STACK_VERIFY 18/18 passed；RESEARCH_ROLE_SEPARATION 9/9 passed（viewer 只读、alert_operator 告警不可建看板、dashboard_editor 看板不可建告警、analyst 可查询取数）"
+        then: "空库自动建表种子，9 个 REST 端点读写可用；LOCAL_STACK_VERIFY 20/20 passed（2026-12-29 基线实测；原 18/18 为早期本地栈快照）；RESEARCH_ROLE_SEPARATION 9/9 passed（viewer 只读、alert_operator 告警不可建看板、dashboard_editor 看板不可建告警、analyst 可查询取数）"
 
   - id: us-rbac-zhesi-enforce
     title: 最后一个外部 shadow 服务 zhesi 切 enforce 并做业务角色隔离实证
@@ -1064,3 +1067,6 @@ history:
   - version: 53
     date: 2026-12-29
     note: "收尾归档 agent-rbac-host-routes-inventory-evidence（fast-sprint sprint-20261229-032154/pkt-005）：按 change 的 Workflow follow-up 约定在基线 66aa4e32f1 重跑 node scripts/rbac-host-inventory.mjs 同步 A1 实测计数——并行变更新增宿主路由后盘点口径由 961/484/477/469/8 变为 HOST_INVENTORY total=1007 reads=504 writes=503 mappedWrites=480 unmappedWrites=23（未映射 23 条 = /api/rbac 控制面 8 条 + 尚未收编进 facet-host 生成物 lib/rbac-host-routes.js 的宿主业务写路由 15 条：investment-research 9 / legal-text 4 / fleets 1 / securities-trading 1，归 rbac-host-routes-catalog 生成器收编，本包不改生成物），/api/acp-chat 28 写全部已映射（mappedWrites=28/unmappedWrites=0）、/api/packs 1 写已映射（mappedWrites=1/unmappedWrites=0），node --test test/rbac-host-inventory.test.mjs 5/5 pass；openspec/specs/rbac-host-routes/spec.md 与 change delta 同步，change 移入 openspec/changes/archive/2026-12-29-agent-rbac-host-routes-inventory-evidence/ 并保留 story status=ready 未手改 verified。"
+  - version: 54
+    date: 2026-12-29
+    note: "补齐 us-rbac-research-enforce 故事证据载体（收口验收，sprint-20261229-032154/pkt-094）：基线 66aa4e32f1 已有 research 解除 BLOCKED 的实现（scripts/rbac-research-upstream.mjs 对 DAAS SQLite 副本提供 9 个 /api/research/* REST 端点且空库自动建表种子、rbac/services/research.json mode/rollout.stage=enforce + identity.require=true 9 动作 5 角色、scripts/rbac-local-stack.mjs 纳入 research 并以 verifyResearchRoles() 做角色隔离实证），但故事无 links.changes 与承载 change，实时缺口扫描仍判缺口；本包新增 change agent-rbac-research-enforce-evidence，蓝图故事登记 links.changes（status 保持 ready，不手改 verified），acceptance.yaml 用 command-succeeds 绑定 A1 到 node --test test/rbac-research-upstream.test.mjs && node scripts/rbac-onboarding.mjs check --service research，test/rbac-research-upstream.test.mjs 增补清单 enforce/四角色动作矩阵与本地栈 9 项探针接线契约测试（共 3/3 pass），spec 增量同步 openspec/specs/rbac-research/spec.md；复跑实测 node --test test/rbac-research-upstream.test.mjs → tests 3 pass 3 fail 0；FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up → LOCAL_STACK_VERIFY 20/20 passed（research 行 viewer 读 200 allow/enforce、viewer 写 403、无凭证 401）与 RESEARCH_ROLE_SEPARATION 9/9 passed（viewer 只读 200/建告警 403；alert_operator 订阅 201/取消 200/建看板 403；dashboard_editor 建看板 201/改看板 200/建告警 403；analyst 取数 200），onboarding check research → RBAC_ONBOARDING_CHECK OK services=1 actions=9 errors=0 warnings=0（external/enforce roles=5），A1 then 的 LOCAL_STACK_VERIFY 18/18 旧快照同步为 20/20；归档后 Goal Loop 不再重复生成该故事缺口。"
