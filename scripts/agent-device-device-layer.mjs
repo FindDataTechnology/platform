@@ -46,7 +46,7 @@ Options:
   --out <receipt.json>    回执落盘路径（缺省打印到 stdout）
   --bin <path>            agent-device 可执行文件（缺省 $AGENT_DEVICE_BIN 或 PATH 上的 agent-device）
   --timeout-ms <ms>       单条命令超时（缺省 120000）
-  --doctor-json <file>    proxy/ssh -L 模式：把设备主机上跑好的 `agent-device doctor --platform <p> --json` 输出交进来（客户端本地没有设备，doctor 只能在设备主机跑）
+  --doctor-json <file>    proxy/ssh -L 模式：把设备主机上跑好的“agent-device doctor --platform <p> --json”输出交进来（客户端本地没有设备，doctor 只能在设备主机跑）
   --transport <label>     回执标注：local | proxy+ssh-L（缺省 local）
   --daemon-host <label>   回执标注：设备主机描述（如 cheap9-cloud-linux-docker）
   --tunnel <cmd>          回执标注：ssh -L 隧道命令原文

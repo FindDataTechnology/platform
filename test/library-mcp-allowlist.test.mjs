@@ -17,8 +17,7 @@ function runLibraryMcp(allowToolsEnv) {
   let nextId = 1;
   child.stdout.on("data", (chunk) => {
     buffer += chunk.toString();
-    let idx;
-    while ((idx = buffer.indexOf("\n")) >= 0) {
+    for (let idx = buffer.indexOf("\n"); idx >= 0; idx = buffer.indexOf("\n")) {
       const line = buffer.slice(0, idx);
       buffer = buffer.slice(idx + 1);
       if (!line.trim()) continue;

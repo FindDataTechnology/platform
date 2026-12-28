@@ -156,7 +156,6 @@ test("command sidecar: malformed / invalid proposal records fallback.reason=inva
 
 test("constraint violations: shadow keeps rule snapshot + records fallback; enforce rejects proposal", () => {
   const dir = tmp("adm-sidecar-constraints-");
-  const off = resolveAssembly({ ...BASE, env: {} });
   const cases = [
     {
       name: "required",

@@ -10,7 +10,6 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createWorkStore } from "../packages/facet-kernel/src/work-store.js";
 import { catalogFromPacksDir } from "../lib/capability-catalog.js";
@@ -31,7 +30,6 @@ import {
   registerRetrainedAdapter,
   replayFixedProbes,
   resolveActiveAdapterFile,
-  resolveRegistryStateFile,
   runAdmRegistryDiff,
   runAdmRegistryPatrol,
   validateProbeSet,
@@ -40,7 +38,6 @@ import { validateRunCard } from "../packages/facet-kernel/src/work.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "..");
-const CLI = path.join(REPO_ROOT, "facet/cli/facet.js");
 const REPO_PACKS = path.join(REPO_ROOT, "packs");
 const T0 = Date.parse("2026-12-28T00:00:00.000Z");
 

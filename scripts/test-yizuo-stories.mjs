@@ -240,6 +240,7 @@ history:
             id: "A1",
             given: "提案岗发现一条缺口故事",
             when: "提议写入",
+            // biome-ignore lint/suspicious/noThenProperty: Given/When/Then scenario schema uses key "then"
             then: "内容只落提案箱（可审阅），未确认前蓝图文件不变",
           }],
         },
