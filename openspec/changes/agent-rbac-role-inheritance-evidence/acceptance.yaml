@@ -1,0 +1,20 @@
+# 故事场景证据声明：us-rbac-role-inheritance.A1/A2
+# 判据对象是岗位继承「只许收窄」的可复跑行为：lib/rbac-roles.js 的
+# validateRoleDeclaration / resourceCovers / roleScopeReport，
+# lib/rbac-decision.js 的 evaluate() 岗位声明收窄与团队当前授权覆盖兜底，
+# facet/rbac-routes.js 的 POST /api/rbac/policies 团队归属强制 + 越界 400 逐条点名不落库、
+# DELETE /api/rbac/policies/:id 软撤销与 GET /api/rbac/role-scope。
+# 自包含判据（纯函数 + 路由捕获）不依赖外部数据库/服务，任何 gate 环境可执行；
+# 更强的真 PostgreSQL 独立临时 schema + 真 Express loopback HTTP 探针见
+# scripts/test-rbac-role-inheritance.mjs（需要 FACET_PG_URI 或本机 TIDE_PG_*）。
+scenarios:
+  - story: us-rbac-role-inheritance
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/rbac-role-inheritance.test.mjs
+    expect: "pass"
+  - story: us-rbac-role-inheritance
+    scenario: A2
+    kind: command-succeeds
+    target: node --test test/rbac-role-inheritance.test.mjs
+    expect: "pass"
