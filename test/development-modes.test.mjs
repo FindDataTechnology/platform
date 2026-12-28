@@ -1502,3 +1502,80 @@ test("buildPacketPrompt injects serial stage handoff and blocked-stage retry con
   assert.match(handoffPrompt, /discover-doc\(passed: docs\/discover\)/);
   assert.match(handoffPrompt, /当前阶段责任角色：integrator · 集成者/);
 });
+
+test("stage-scoped materials validate against method stages and filter serial prompts", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "facet-material-stages-"));
+  try {
+    const manifest = {
+      schema: DEV_MODE_SCHEMA,
+      id: "material-stages",
+      name: "Material Stages",
+      version: "1",
+      planning: { sources: ["blueprints"] },
+      materials: [
+        { id: "all-stages", title: "通用清单", text: "通用材料内容" },
+        { id: "discover-guide", title: "探索清单", text: "探索阶段专用内容", stages: ["discover"] },
+        { id: "land-guide", title: "交付清单", text: "交付阶段专用内容", stages: ["land", "discover"] },
+      ],
+      method: {
+        id: "material-stages",
+        name: "Material Stages",
+        stageExecution: "serial",
+        stages: [
+          { id: "discover", title: "探索阶段", intent: "先探索", exitCriteria: ["探索完成"] },
+          { id: "land", title: "交付阶段", intent: "再交付", exitCriteria: ["交付完成"] },
+        ],
+      },
+    };
+    const valid = validateDevModeManifest(manifest, { expectedId: "material-stages", modeDir: tmp, repoRoot: tmp });
+    assert.equal(valid.ok, true, JSON.stringify(valid.errors));
+    assert.equal(valid.normalized.materials[0].stages, undefined);
+    assert.deepEqual(valid.normalized.materials[1].stages, ["discover"]);
+    assert.deepEqual(valid.normalized.materials[2].stages, ["land", "discover"]);
+    const summary = summarizeDevMode({ materials: valid.normalized.materials });
+    assert.deepEqual(summary.materials.map((m) => m.stages ?? null), [null, ["discover"], ["land", "discover"]]);
+
+    const unknownStage = validateDevModeManifest({
+      ...manifest,
+      materials: [{ id: "bad-stage", title: "错误阶段", text: "内容", stages: ["ghost"] }],
+    }, { expectedId: "material-stages", modeDir: tmp, repoRoot: tmp });
+    assert.equal(unknownStage.ok, false);
+    assert.ok(unknownStage.errors.some((e) => /materials\[0\]\.stages references unknown stage: ghost/.test(e)), JSON.stringify(unknownStage.errors));
+
+    const emptyStages = validateDevModeManifest({
+      ...manifest,
+      materials: [{ id: "empty-stages", title: "空阶段", text: "内容", stages: [] }],
+    }, { expectedId: "material-stages", modeDir: tmp, repoRoot: tmp });
+    assert.equal(emptyStages.ok, false);
+    assert.ok(emptyStages.errors.some((e) => /stages must be a non-empty array/.test(e)), JSON.stringify(emptyStages.errors));
+
+    const modeSnapshot = {
+      id: "material-stages",
+      name: "Material Stages",
+      version: "1",
+      materials: valid.normalized.materials.map((m) => ({
+        id: m.id,
+        title: m.title,
+        ...(m.stages ? { stages: m.stages } : {}),
+        content: m.content,
+      })),
+      method: valid.normalized.method,
+    };
+    const stageFor = (id) => modeSnapshot.method.stages.find((s) => s.id === id);
+    const discoverPrompt = buildPacketPrompt({ id: "pkt-m", title: "演示" }, { modeSnapshot, stage: stageFor("discover") });
+    assert.match(discoverPrompt, /模式辅助材料（由开发模式注入，执行前先阅读；当前阶段 discover）/);
+    assert.match(discoverPrompt, /通用材料内容/);
+    assert.match(discoverPrompt, /探索阶段专用内容/);
+    assert.match(discoverPrompt, /交付阶段专用内容/);
+    const landPrompt = buildPacketPrompt({ id: "pkt-m", title: "演示" }, { modeSnapshot, stage: stageFor("land") });
+    assert.match(landPrompt, /通用材料内容/);
+    assert.match(landPrompt, /交付阶段专用内容/);
+    assert.doesNotMatch(landPrompt, /探索阶段专用内容/);
+    const unscoped = buildPacketPrompt({ id: "pkt-m", title: "演示" }, { modeSnapshot });
+    assert.match(unscoped, /模式辅助材料（由开发模式注入，执行前先阅读）：/);
+    assert.match(unscoped, /探索阶段专用内容/);
+    assert.match(unscoped, /交付阶段专用内容/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
