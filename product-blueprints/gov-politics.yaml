@@ -60,7 +60,7 @@
 # 进入通道见 product-blueprints/README.md——本文件在人确认前只是提案箱里的草稿。
 #
 schema: product-blueprint/v1
-version: 11
+version: 12
 updated: 2026-12-29
 
 vision: >-
@@ -384,6 +384,17 @@ user_stories:
     status: draft
     roles: [r-ops-monitor, r-gov-analyst]
     domains: [gov-politics]
+    links:
+      # 指针：水位回退护栏纯函数落在本仓 lib/gov-watermark-regression.js（guardWatermarkRegression：
+      # 按 source 对比上一轮/上次高水位与当前 stream_health 轮次；水位早于上一轮或条目 id 不回指
+      # 上一轮时标 regression 并并排保留上次高水位 T1/I1 与当前读数；当前 watermark_published=null
+      # 对照上一轮非空水位判为异常候选并附 lag_p95_seconds 与 consecutive_failures，不当作 0 或
+      # 正常水位）与 lib/gov-watermark-regression.test.mjs；场景判据在
+      # scripts/test-gov-politics-stories.mjs 的 us-gov-watermark-regression-guard.acc-gov-reg-1/2，
+      # 使用合成契约样例 test/fixtures/gov/watermark-regression.json（显式标注非 fd-info 实时回执）；
+      # status 保持 draft，不手改 verified。
+      changes:
+        - gov-politics-watermark-regression-evidence
     acceptance:
       - id: acc-gov-reg-1
         given: 某来源上一轮有水位 watermark_published=T1 与 watermark_item_id=I1（字段形状见
@@ -438,6 +449,17 @@ uses:
     - KPIRow
 
 history:
+  - version: 12
+    date: '2026-12-29'
+    note: >-
+      补齐 us-gov-watermark-regression-guard 故事证据载体：新增 change
+      gov-politics-watermark-regression-evidence，蓝图故事登记 links.changes 并由 acceptance.yaml
+      以 command-succeeds 绑定 scripts/test-gov-politics-stories.mjs 两条场景判据（acc-gov-reg-1
+      水位早于上一轮 T1 或条目 id 不回指 I1 时标 regression 并并排保留 T1/I1 与当前读数、高水位
+      不被覆盖，正常推进不误报；acc-gov-reg-2 当前 watermark_published=null 对照上一轮非空水位
+      判为异常候选并附 lag_p95_seconds 与 consecutive_failures，不把 null 当作 0 或正常水位）；
+      契约形状实现 lib/gov-watermark-regression.js 与单测 12/12 复跑通过（合成样例显式
+      not_a_receipt，非 fd-info 实时回执）；不改故事正文与 draft 状态（不手改 verified）。
   - version: 11
     date: '2026-12-29'
     note: >-
