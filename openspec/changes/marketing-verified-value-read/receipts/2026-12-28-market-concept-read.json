@@ -1,0 +1,2040 @@
+{
+  "schema": "market.concept-read-receipt/v1",
+  "read_schema": "market.concept-read/v1",
+  "series_schema": "market.concept-series/v1",
+  "captured_at": "2026-12-28T00:15:43.244Z",
+  "endpoint": "https://mcp.finddatatech.cloud/market-public/mcp",
+  "tool_names": [
+    "data_stats",
+    "flower_price_series",
+    "flower_universe",
+    "get_entity",
+    "hotel_series",
+    "hotel_universe",
+    "list_concepts",
+    "list_entities",
+    "read",
+    "read_series",
+    "resolve_entity",
+    "restaurant_series",
+    "restaurant_universe",
+    "semantic_search_entities"
+  ],
+  "tools": {
+    "read": {
+      "name": "read",
+      "description": "Read a concept for an entity over dates (read-through cache + ranked dispatch).\n\nLocal concepts: concept_id is the numeric id; entity_type/entity_id/dates\nare required; ``source`` pins the read (and any dispatch) to one source;\n``all_sources`` returns every held row per date, best-ranked first, without\ndispatching — for cross-source comparison.\n\nRegistry-only indicators (catalog rows with id=None): pass the\nsemantic_code (or native_code) as ``concept_id`` — the read is routed\ntransparently through the indicator's source-database read channel and\nreturns the same row shape; ``entity`` carries the region/country/city\nname when the channel needs one (world_bank requires it). Provenance\ntravels in ``source_used``.\n\n``scope`` (optional): restrict this call to a named retrieval scope — an\nindicator outside the scope returns an explicit out-of-scope response;\nthe reserved name ``unscoped`` forces the full corpus.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "concept_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "entity_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "dates": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "all_sources": {
+            "default": false,
+            "type": "boolean"
+          },
+          "entity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "concept_id"
+        ],
+        "type": "object"
+      }
+    },
+    "read_series": {
+      "name": "read_series",
+      "description": "Read a series for one concept x entity over [start, end].\n\nLocal concepts (numeric ``concept_id``): serves the stored cache only,\nhighest-ranked source per point, ordered by date. It NEVER dispatches\nupstream — an empty window is a coverage fact reported as such, not a\nfailure. Use ``read`` for a point read (cache + live dispatch) or\n``fetch`` to force a refresh of one point.\n\nRegistry-only indicators (semantic_code / native_code as ``concept_id``):\nthe window is routed transparently through the indicator's source\ndatabase read channel (same response shape; ``entity`` carries the\nregion/country/city when the channel needs one). Provenance travels in\neach point's ``source_used``.\n\n``scope`` (optional): restrict this call to a named retrieval scope —\nout-of-scope indicators return an explicit out-of-scope response; the\nreserved name ``unscoped`` forces the full corpus.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "concept_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "concept (local numeric id, or registry semantic_code)"
+          },
+          "entity_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "entity type (country, stock, fund, ...) — local reads"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "entity id — local reads"
+          },
+          "start": {
+            "default": "",
+            "type": "string",
+            "description": "window start, inclusive ('YYYY-MM-DD'; a bare 'YYYY' works)"
+          },
+          "end": {
+            "default": "",
+            "type": "string",
+            "description": "window end, inclusive"
+          },
+          "entity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "region / country / city name for registry-only reads"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "optional named retrieval scope"
+          },
+          "fill_gaps": {
+            "default": false,
+            "type": "boolean",
+            "description": "fetch the missing intervals of this window (price concepts\nonly, additive — never overwrites a stored value)"
+          },
+          "as_of_vintage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "read the series **as known at** this instant (ISO date or\ndatetime). Replays ``observation_revisions`` only — never fetches and\nnever fills gaps. Points whose history cannot be reconstructed\n(batch-rewritten spans, spans predating revision tracking, points not\nyet written at that instant) are omitted from ``points`` and reported\nin ``vintage`` / ``vintage_details`` instead of being served as\ntoday's value."
+          }
+        },
+        "required": [
+          "concept_id"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "sample": {
+    "concept_id": 12,
+    "concept_code": "price.close",
+    "entity_id": 7,
+    "entity_code": "600000",
+    "entity_type": "stock",
+    "start": "2025-01-01",
+    "end": "2025-02-10",
+    "read_dates": [
+      "2025-01-02",
+      "2025-01-01"
+    ]
+  },
+  "list_concepts": [
+    {
+      "id": 26,
+      "code": "cons.permits.monthly",
+      "name_en": "Dwelling units approved (building approvals)",
+      "name_zh": "住宅建筑许可套数",
+      "category": "工业",
+      "unit": "个",
+      "measure": "value",
+      "frequency": "monthly",
+      "concept_code": null,
+      "entity_type": "country",
+      "source": "abs-sdmx",
+      "verified": false,
+      "deprecated": false,
+      "concept_family_label": null
+    },
+    {
+      "id": 31,
+      "code": "entities.new_registrations.monthly",
+      "name_en": "Global new LEI registrations, monthly count",
+      "name_zh": "全球新设法人月度注册数",
+      "category": "其他",
+      "unit": "个",
+      "measure": "value",
+      "frequency": "monthly",
+      "concept_code": null,
+      "entity_type": "country",
+      "source": "gleif-lei",
+      "verified": false,
+      "deprecated": false,
+      "concept_family_label": null
+    },
+    {
+      "id": 29,
+      "code": "ind.prod.index.eurostat",
+      "name_en": "Manufacturing production index",
+      "name_zh": "制造业生产指数",
+      "category": "工业",
+      "unit": "指数",
+      "measure": "value",
+      "frequency": "monthly",
+      "concept_code": null,
+      "entity_type": "country",
+      "source": "eurostat-api",
+      "verified": false,
+      "deprecated": false,
+      "concept_family_label": null
+    },
+    {
+      "id": 22,
+      "code": "price.cpi.index.monthly",
+      "name_en": "Consumer price index, national (previous year same month = 100)",
+      "name_zh": "居民消费价格指数（上年同月=100）",
+      "category": "价格指数",
+      "unit": "指数",
+      "measure": "value",
+      "frequency": "monthly",
+      "concept_code": null,
+      "entity_type": "country",
+      "source": "eastmoney-data",
+      "verified": false,
+      "deprecated": false,
+      "concept_family_label": null
+    },
+    {
+      "id": 30,
+      "code": "price.oil.imf.index",
+      "name_en": "Crude oil spot price index (IMF PCPS, 2016=100)",
+      "name_zh": "国际原油现货价格指数（IMF PCPS，2016=100）",
+      "category": "价格指数",
+      "unit": "index",
+      "measure": "value",
+      "frequency": "monthly",
+      "concept_code": null,
+      "entity_type": "country",
+      "source": "imf-pcps",
+      "verified": false,
+      "deprecated": false,
+      "concept_family_label": null
+    },
+    {
+      "id": 23,
+      "code": "price.ppi.index.monthly",
+      "name_en": "Producer price index for industrial products, national (same month last year = 100)",
+      "name_zh": "工业生产者出厂价格指数（上年同月=100）",
+      "category": "价格指数",
+      "unit": "指数",
+      "measure": "value",
+      "frequency": "monthly",
+      "concept_code": null,
+      "entity_type": "country",
+      "source": "eastmoney-data",
+      "verified": false,
+      "deprecated": false,
+      "concept_family_label": null
+    },
+    {
+      "id": 8,
+      "code": "CRYPTO_HIGH",
+      "name_en": null,
+      "name_zh": null,
+      "category": null,
+      "unit": "currency",
+      "measure": "",
+      "frequency": "daily",
+      "concept_code": "CRYPTOHIGH",
+      "entity_type": "crypto",
+      "source": null,
+      "verified": false,
+      "deprecated": false,
+      "concept_family_label": "CRYPTOHIGH"
+    },
+    {
+      "id": 9,
+      "code": "CRYPTO_LOW",
+      "name_en": null,
+      "name_zh": null,
+      "category": null,
+      "unit": "currency",
+      "measure": "",
+      "frequency": "daily",
+      "concept_code": "CRYPTOLOW",
+      "entity_type": "crypto",
+      "source": null,
+      "verified": false,
+      "deprecated": false,
+      "concept_family_label": "CRYPTOLOW"
+    },
+    {
+      "id": 7,
+      "code": "CRYPTO_OPEN",
+      "name_en": null,
+      "name_zh": null,
+      "category": null,
+      "unit": "currency",
+      "measure": "",
+      "frequency": "daily",
+      "concept_code": "CRYPTOOPEN",
+      "entity_type": "crypto",
+      "source": null,
+      "verified": false,
+      "deprecated": false,
+      "concept_family_label": "CRYPTOOPEN"
+    },
+    {
+      "id": 10,
+      "code": "CRYPTO_PRICE",
+      "name_en": null,
+      "name_zh": null,
+      "category": null,
+      "unit": "currency",
+      "measure": "",
+      "frequency": "daily",
+      "concept_code": "CRYPTOPRICE",
+      "entity_type": "crypto",
+      "source": null,
+      "verified": false,
+      "deprecated": false,
+      "concept_family_label": "CRYPTOPRICE"
+    },
+    {
+      "id": 11,
+      "code": "CRYPTO_VOLUME",
+      "name_en": null,
+      "name_zh": null,
+      "category": null,
+      "unit": "currency",
+      "measure": "",
+      "frequency": "daily",
+      "concept_code": "CRYPTOVOLUME",
+      "entity_type": "crypto",
+      "source": null,
+      "verified": false,
+      "deprecated": false,
+      "concept_family_label": "CRYPTOVOLUME"
+    },
+    {
+      "id": 28,
+      "code": "fx.rate.ecb.daily",
+      "name_en": "EUR/CNY spot reference rate",
+      "name_zh": "欧元兑人民币即期参考汇率",
+      "category": "利率",
+      "unit": "cny",
+      "measure": "value",
+      "frequency": "daily",
+      "concept_code": null,
+      "entity_type": "currency_pair",
+      "source": "dbnomics-api",
+      "verified": false,
+      "deprecated": false,
+      "concept_family_label": null
+    },
+    {
+      "id": 27,
+      "code": "fx.rate.ecb.monthly",
+      "name_en": "EUR/CNY monthly average reference rate",
+      "name_zh": "欧元兑人民币月均参考汇率",
+      "category": "利率",
+      "unit": "cny",
+      "measure": "value",
+      "frequency": "monthly",
+      "concept_code": null,
+      "entity_type": "currency_pair",
+      "source": "ecb-exr",
+      "verified": false,
+      "deprecated": false,
+      "concept_family_label": null
+    },
+    {
+      "id": 17,
+      "code": "price.close",
+      "name_en": "price.close (fund)",
+      "name_zh": "price.close",
+      "category": null,
+      "unit": "CNY",
+      "measure": "",
+      "frequency": "daily",
+      "concept_code": null,
+      "entity_type": "fund",
+      "source": null,
+      "verified": true,
+      "deprecated": false,
+      "concept_family_label": null
+    },
+    {
+      "id": 18,
+      "code": "price.high",
+      "name_en": "price.high (fund)",
+      "name_zh": "price.high",
+      "category": null,
+      "unit": "CNY",
+      "measure": "",
+      "frequency": "daily",
+      "concept_code": null,
+      "entity_type": "fund",
+      "source": null,
+      "verified": true,
+      "deprecated": false,
+      "concept_family_label": null
+    },
+    {
+      "id": 19,
+      "code": "price.low",
+      "name_en": "price.low (fund)",
+      "name_zh": "price.low",
+      "category": null,
+      "unit": "CNY",
+      "measure": "",
+      "frequency": "daily",
+      "concept_code": null,
+      "entity_type": "fund",
+      "source": null,
+      "verified": true,
+      "deprecated": false,
+      "concept_family_label": null
+    },
+    {
+      "id": 20,
+      "code": "price.open",
+      "name_en": "price.open (fund)",
+      "name_zh": "price.open",
+      "category": null,
+      "unit": "CNY",
+      "measure": "",
+      "frequency": "daily",
+      "concept_code": null,
+      "entity_type": "fund",
+      "source": null,
+      "verified": true,
+      "deprecated": false,
+      "concept_family_label": null
+    },
+    {
+      "id": 21,
+      "code": "price.volume",
+      "name_en": "price.volume (fund)",
+      "name_zh": "price.volume",
+      "category": null,
+      "unit": "shares",
+      "measure": "",
+      "frequency": "daily",
+      "concept_code": null,
+      "entity_type": "fund",
+      "source": null,
+      "verified": true,
+      "deprecated": false,
+      "concept_family_label": null
+    },
+    {
+      "id": 1,
+      "code": "price.amount",
+      "name_en": "price.amount (index)",
+      "name_zh": "price.amount",
+      "category": null,
+      "unit": "currency",
+      "measure": "",
+      "frequency": "daily",
+      "concept_code": null,
+      "entity_type": "index",
+      "source": null,
+      "verified": true,
+      "deprecated": false,
+      "concept_family_label": null
+    },
+    {
+      "id": 2,
+      "code": "price.close",
+      "name_en": "price.close (index)",
+      "name_zh": "price.close",
+      "category": null,
+      "unit": "point",
+      "measure": "",
+      "frequency": "daily",
+      "concept_code": null,
+      "entity_type": "index",
+      "source": null,
+      "verified": true,
+      "deprecated": false,
+      "concept_family_label": null
+    },
+    {
+      "id": 3,
+      "code": "price.high",
+      "name_en": "price.high (index)",
+      "name_zh": "price.high",
+      "category": null,
+      "unit": "point",
+      "measure": "",
+      "frequency": "daily",
+      "concept_code": null,
+      "entity_type": "index",
+      "source": null,
+      "verified": true,
+      "deprecated": false,
+      "concept_family_label": null
+    },
+    {
+      "id": 4,
+      "code": "price.low",
+      "name_en": "price.low (index)",
+      "name_zh": "price.low",
+      "category": null,
+      "unit": "point",
+      "measure": "",
+      "frequency": "daily",
+      "concept_code": null,
+      "entity_type": "index",
+      "source": null,
+      "verified": true,
+      "deprecated": false,
+      "concept_family_label": null
+    },
+    {
+      "id": 5,
+      "code": "price.open",
+      "name_en": "price.open (index)",
+      "name_zh": "price.open",
+      "category": null,
+      "unit": "point",
+      "measure": "",
+      "frequency": "daily",
+      "concept_code": null,
+      "entity_type": "index",
+      "source": null,
+      "verified": true,
+      "deprecated": false,
+      "concept_family_label": null
+    },
+    {
+      "id": 6,
+      "code": "price.volume",
+      "name_en": "price.volume (index)",
+      "name_zh": "price.volume",
+      "category": null,
+      "unit": "shares",
+      "measure": "",
+      "frequency": "daily",
+      "concept_code": null,
+      "entity_type": "index",
+      "source": null,
+      "verified": true,
+      "deprecated": false,
+      "concept_family_label": null
+    },
+    {
+      "id": 32,
+      "code": "wage.average.urban_unit",
+      "name_en": "Average wage of employed persons in urban non-private units",
+      "name_zh": "城镇非私营单位就业人员平均工资",
+      "category": "就业与工资",
+      "unit": "元",
+      "measure": "nominal_current",
+      "frequency": "yearly",
+      "concept_code": null,
+      "entity_type": "province",
+      "source": "yearbook_catalog",
+      "verified": true,
+      "deprecated": false,
+      "concept_family_label": null
+    },
+    {
+      "id": 25,
+      "code": "price.house_uk.average_price.monthly",
+      "name_en": "UK average house price by local authority (Land Registry)",
+      "name_zh": "英国平均房价（按区域）",
+      "category": "价格指数",
+      "unit": "GBP",
+      "measure": "value",
+      "frequency": "monthly",
+      "concept_code": null,
+      "entity_type": "region",
+      "source": "uk-hpi",
+      "verified": false,
+      "deprecated": false,
+      "concept_family_label": null
+    },
+    {
+      "id": 24,
+      "code": "price.house_uk.index.monthly",
+      "name_en": "UK House Price Index by local authority (Land Registry)",
+      "name_zh": "英国房价指数（Land Registry，按区域）",
+      "category": "价格指数",
+      "unit": "指数",
+      "measure": "value",
+      "frequency": "monthly",
+      "concept_code": null,
+      "entity_type": "region",
+      "source": "uk-hpi",
+      "verified": false,
+      "deprecated": false,
+      "concept_family_label": null
+    },
+    {
+      "id": 12,
+      "code": "price.close",
+      "name_en": "price.close (stock)",
+      "name_zh": "price.close",
+      "category": null,
+      "unit": "CNY",
+      "measure": "",
+      "frequency": "daily",
+      "concept_code": null,
+      "entity_type": "stock",
+      "source": null,
+      "verified": true,
+      "deprecated": false,
+      "concept_family_label": null
+    },
+    {
+      "id": 13,
+      "code": "price.high",
+      "name_en": "price.high (stock)",
+      "name_zh": "price.high",
+      "category": null,
+      "unit": "CNY",
+      "measure": "",
+      "frequency": "daily",
+      "concept_code": null,
+      "entity_type": "stock",
+      "source": null,
+      "verified": true,
+      "deprecated": false,
+      "concept_family_label": null
+    },
+    {
+      "id": 14,
+      "code": "price.low",
+      "name_en": "price.low (stock)",
+      "name_zh": "price.low",
+      "category": null,
+      "unit": "CNY",
+      "measure": "",
+      "frequency": "daily",
+      "concept_code": null,
+      "entity_type": "stock",
+      "source": null,
+      "verified": true,
+      "deprecated": false,
+      "concept_family_label": null
+    },
+    {
+      "id": 15,
+      "code": "price.open",
+      "name_en": "price.open (stock)",
+      "name_zh": "price.open",
+      "category": null,
+      "unit": "CNY",
+      "measure": "",
+      "frequency": "daily",
+      "concept_code": null,
+      "entity_type": "stock",
+      "source": null,
+      "verified": true,
+      "deprecated": false,
+      "concept_family_label": null
+    },
+    {
+      "id": 16,
+      "code": "price.volume",
+      "name_en": "price.volume (stock)",
+      "name_zh": "price.volume",
+      "category": null,
+      "unit": "shares",
+      "measure": "",
+      "frequency": "daily",
+      "concept_code": null,
+      "entity_type": "stock",
+      "source": null,
+      "verified": true,
+      "deprecated": false,
+      "concept_family_label": null
+    }
+  ],
+  "list_entities": [
+    {
+      "entity_type": "fund",
+      "total_count": 3,
+      "rows_count": 3,
+      "rows": [
+        {
+          "id": 14,
+          "entity_type": "fund",
+          "code": "159915",
+          "name_en": null,
+          "name_zh": "159915",
+          "anchors": []
+        },
+        {
+          "id": 13,
+          "entity_type": "fund",
+          "code": "510050",
+          "name_en": null,
+          "name_zh": "510050",
+          "anchors": []
+        },
+        {
+          "id": 12,
+          "entity_type": "fund",
+          "code": "510300",
+          "name_en": null,
+          "name_zh": "510300",
+          "anchors": []
+        }
+      ]
+    },
+    {
+      "entity_type": "index",
+      "total_count": 4,
+      "rows_count": 4,
+      "rows": [
+        {
+          "id": 3,
+          "entity_type": "index",
+          "code": "000001",
+          "name_en": null,
+          "name_zh": "000001",
+          "anchors": []
+        },
+        {
+          "id": 1,
+          "entity_type": "index",
+          "code": "000300",
+          "name_en": null,
+          "name_zh": "000300",
+          "anchors": []
+        },
+        {
+          "id": 2,
+          "entity_type": "index",
+          "code": "000905",
+          "name_en": null,
+          "name_zh": "000905",
+          "anchors": []
+        },
+        {
+          "id": 4,
+          "entity_type": "index",
+          "code": "399001",
+          "name_en": null,
+          "name_zh": "399001",
+          "anchors": []
+        }
+      ]
+    },
+    {
+      "entity_type": "province",
+      "total_count": 31,
+      "rows_count": 31,
+      "rows": [
+        {
+          "id": 20,
+          "entity_type": "province",
+          "code": "110000",
+          "name_en": null,
+          "name_zh": "北京市",
+          "anchors": []
+        },
+        {
+          "id": 21,
+          "entity_type": "province",
+          "code": "120000",
+          "name_en": null,
+          "name_zh": "天津市",
+          "anchors": []
+        },
+        {
+          "id": 22,
+          "entity_type": "province",
+          "code": "130000",
+          "name_en": null,
+          "name_zh": "河北省",
+          "anchors": []
+        },
+        {
+          "id": 23,
+          "entity_type": "province",
+          "code": "140000",
+          "name_en": null,
+          "name_zh": "山西省",
+          "anchors": []
+        },
+        {
+          "id": 24,
+          "entity_type": "province",
+          "code": "150000",
+          "name_en": null,
+          "name_zh": "内蒙古自治区",
+          "anchors": []
+        },
+        {
+          "id": 25,
+          "entity_type": "province",
+          "code": "210000",
+          "name_en": null,
+          "name_zh": "辽宁省",
+          "anchors": []
+        },
+        {
+          "id": 26,
+          "entity_type": "province",
+          "code": "220000",
+          "name_en": null,
+          "name_zh": "吉林省",
+          "anchors": []
+        },
+        {
+          "id": 27,
+          "entity_type": "province",
+          "code": "230000",
+          "name_en": null,
+          "name_zh": "黑龙江省",
+          "anchors": []
+        },
+        {
+          "id": 28,
+          "entity_type": "province",
+          "code": "310000",
+          "name_en": null,
+          "name_zh": "上海市",
+          "anchors": []
+        },
+        {
+          "id": 29,
+          "entity_type": "province",
+          "code": "320000",
+          "name_en": null,
+          "name_zh": "江苏省",
+          "anchors": []
+        },
+        {
+          "id": 30,
+          "entity_type": "province",
+          "code": "330000",
+          "name_en": null,
+          "name_zh": "浙江省",
+          "anchors": []
+        },
+        {
+          "id": 31,
+          "entity_type": "province",
+          "code": "340000",
+          "name_en": null,
+          "name_zh": "安徽省",
+          "anchors": []
+        },
+        {
+          "id": 32,
+          "entity_type": "province",
+          "code": "350000",
+          "name_en": null,
+          "name_zh": "福建省",
+          "anchors": []
+        },
+        {
+          "id": 33,
+          "entity_type": "province",
+          "code": "360000",
+          "name_en": null,
+          "name_zh": "江西省",
+          "anchors": []
+        },
+        {
+          "id": 34,
+          "entity_type": "province",
+          "code": "370000",
+          "name_en": null,
+          "name_zh": "山东省",
+          "anchors": []
+        },
+        {
+          "id": 35,
+          "entity_type": "province",
+          "code": "410000",
+          "name_en": null,
+          "name_zh": "河南省",
+          "anchors": []
+        },
+        {
+          "id": 36,
+          "entity_type": "province",
+          "code": "420000",
+          "name_en": null,
+          "name_zh": "湖北省",
+          "anchors": []
+        },
+        {
+          "id": 37,
+          "entity_type": "province",
+          "code": "430000",
+          "name_en": null,
+          "name_zh": "湖南省",
+          "anchors": []
+        },
+        {
+          "id": 38,
+          "entity_type": "province",
+          "code": "440000",
+          "name_en": null,
+          "name_zh": "广东省",
+          "anchors": []
+        },
+        {
+          "id": 39,
+          "entity_type": "province",
+          "code": "450000",
+          "name_en": null,
+          "name_zh": "广西壮族自治区",
+          "anchors": []
+        },
+        {
+          "id": 40,
+          "entity_type": "province",
+          "code": "460000",
+          "name_en": null,
+          "name_zh": "海南省",
+          "anchors": []
+        },
+        {
+          "id": 41,
+          "entity_type": "province",
+          "code": "500000",
+          "name_en": null,
+          "name_zh": "重庆市",
+          "anchors": []
+        },
+        {
+          "id": 42,
+          "entity_type": "province",
+          "code": "510000",
+          "name_en": null,
+          "name_zh": "四川省",
+          "anchors": []
+        },
+        {
+          "id": 43,
+          "entity_type": "province",
+          "code": "520000",
+          "name_en": null,
+          "name_zh": "贵州省",
+          "anchors": []
+        },
+        {
+          "id": 44,
+          "entity_type": "province",
+          "code": "530000",
+          "name_en": null,
+          "name_zh": "云南省",
+          "anchors": []
+        },
+        {
+          "id": 45,
+          "entity_type": "province",
+          "code": "540000",
+          "name_en": null,
+          "name_zh": "西藏自治区",
+          "anchors": []
+        },
+        {
+          "id": 46,
+          "entity_type": "province",
+          "code": "610000",
+          "name_en": null,
+          "name_zh": "陕西省",
+          "anchors": []
+        },
+        {
+          "id": 47,
+          "entity_type": "province",
+          "code": "620000",
+          "name_en": null,
+          "name_zh": "甘肃省",
+          "anchors": []
+        },
+        {
+          "id": 48,
+          "entity_type": "province",
+          "code": "630000",
+          "name_en": null,
+          "name_zh": "青海省",
+          "anchors": []
+        },
+        {
+          "id": 49,
+          "entity_type": "province",
+          "code": "640000",
+          "name_en": null,
+          "name_zh": "宁夏回族自治区",
+          "anchors": []
+        },
+        {
+          "id": 50,
+          "entity_type": "province",
+          "code": "650000",
+          "name_en": null,
+          "name_zh": "新疆维吾尔自治区",
+          "anchors": []
+        }
+      ]
+    },
+    {
+      "entity_type": "stock",
+      "total_count": 10,
+      "rows_count": 10,
+      "rows": [
+        {
+          "id": 7,
+          "entity_type": "stock",
+          "code": "600000",
+          "name_en": null,
+          "name_zh": "600000",
+          "anchors": []
+        },
+        {
+          "id": 8,
+          "entity_type": "stock",
+          "code": "600036",
+          "name_en": null,
+          "name_zh": "600036",
+          "anchors": []
+        },
+        {
+          "id": 9,
+          "entity_type": "stock",
+          "code": "600585",
+          "name_en": null,
+          "name_zh": "600585",
+          "anchors": []
+        },
+        {
+          "id": 10,
+          "entity_type": "stock",
+          "code": "600900",
+          "name_en": null,
+          "name_zh": "600900",
+          "anchors": []
+        },
+        {
+          "id": 11,
+          "entity_type": "stock",
+          "code": "601318",
+          "name_en": null,
+          "name_zh": "601318",
+          "anchors": []
+        },
+        {
+          "id": 15,
+          "entity_type": "stock",
+          "code": "AAPL",
+          "name_en": null,
+          "name_zh": "AAPL",
+          "anchors": []
+        },
+        {
+          "id": 18,
+          "entity_type": "stock",
+          "code": "AMZN",
+          "name_en": null,
+          "name_zh": "AMZN",
+          "anchors": []
+        },
+        {
+          "id": 19,
+          "entity_type": "stock",
+          "code": "GOOGL",
+          "name_en": null,
+          "name_zh": "GOOGL",
+          "anchors": []
+        },
+        {
+          "id": 16,
+          "entity_type": "stock",
+          "code": "MSFT",
+          "name_en": null,
+          "name_zh": "MSFT",
+          "anchors": []
+        },
+        {
+          "id": 17,
+          "entity_type": "stock",
+          "code": "NVDA",
+          "name_en": null,
+          "name_zh": "NVDA",
+          "anchors": []
+        }
+      ]
+    }
+  ],
+  "probes": {
+    "read_series_verified": {
+      "label": "read_series_verified_window",
+      "args": {
+        "concept_id": 12,
+        "entity_type": "stock",
+        "entity_id": 7,
+        "start": "2025-01-01",
+        "end": "2025-02-10",
+        "fill_gaps": false
+      },
+      "ok": true,
+      "result": {
+        "concept_id": 12,
+        "entity_type": "stock",
+        "entity_id": 7,
+        "start": "2025-01-01",
+        "end": "2025-02-10",
+        "count": 22,
+        "points": [
+          {
+            "date": "2025-01-02",
+            "value": 10.13,
+            "unit": "CNY",
+            "source_used": "astock_sina_daily"
+          },
+          {
+            "date": "2025-01-03",
+            "value": 10.06,
+            "unit": "CNY",
+            "source_used": "astock_sina_daily"
+          },
+          {
+            "date": "2025-01-06",
+            "value": 10.15,
+            "unit": "CNY",
+            "source_used": "astock_sina_daily"
+          },
+          {
+            "date": "2025-01-07",
+            "value": 10.27,
+            "unit": "CNY",
+            "source_used": "astock_sina_daily"
+          },
+          {
+            "date": "2025-01-08",
+            "value": 10.3,
+            "unit": "CNY",
+            "source_used": "astock_sina_daily"
+          },
+          {
+            "date": "2025-01-09",
+            "value": 10.19,
+            "unit": "CNY",
+            "source_used": "astock_sina_daily"
+          },
+          {
+            "date": "2025-01-10",
+            "value": 10.13,
+            "unit": "CNY",
+            "source_used": "astock_sina_daily"
+          },
+          {
+            "date": "2025-01-13",
+            "value": 10,
+            "unit": "CNY",
+            "source_used": "astock_sina_daily"
+          },
+          {
+            "date": "2025-01-14",
+            "value": 10.16,
+            "unit": "CNY",
+            "source_used": "astock_sina_daily"
+          },
+          {
+            "date": "2025-01-15",
+            "value": 10.21,
+            "unit": "CNY",
+            "source_used": "astock_sina_daily"
+          },
+          {
+            "date": "2025-01-16",
+            "value": 10.21,
+            "unit": "CNY",
+            "source_used": "astock_sina_daily"
+          },
+          {
+            "date": "2025-01-17",
+            "value": 10.27,
+            "unit": "CNY",
+            "source_used": "astock_sina_daily"
+          },
+          {
+            "date": "2025-01-20",
+            "value": 10.37,
+            "unit": "CNY",
+            "source_used": "astock_sina_daily"
+          },
+          {
+            "date": "2025-01-21",
+            "value": 10.37,
+            "unit": "CNY",
+            "source_used": "astock_sina_daily"
+          },
+          {
+            "date": "2025-01-22",
+            "value": 10.03,
+            "unit": "CNY",
+            "source_used": "astock_sina_daily"
+          },
+          {
+            "date": "2025-01-23",
+            "value": 10.31,
+            "unit": "CNY",
+            "source_used": "astock_sina_daily"
+          },
+          {
+            "date": "2025-01-24",
+            "value": 10.39,
+            "unit": "CNY",
+            "source_used": "astock_sina_daily"
+          },
+          {
+            "date": "2025-01-27",
+            "value": 10.65,
+            "unit": "CNY",
+            "source_used": "astock_sina_daily"
+          },
+          {
+            "date": "2025-02-05",
+            "value": 10.41,
+            "unit": "CNY",
+            "source_used": "astock_sina_daily"
+          },
+          {
+            "date": "2025-02-06",
+            "value": 10.43,
+            "unit": "CNY",
+            "source_used": "astock_sina_daily"
+          },
+          {
+            "date": "2025-02-07",
+            "value": 10.34,
+            "unit": "CNY",
+            "source_used": "astock_sina_daily"
+          },
+          {
+            "date": "2025-02-10",
+            "value": 10.27,
+            "unit": "CNY",
+            "source_used": "astock_sina_daily"
+          }
+        ],
+        "coverage": {
+          "requested": [
+            "2025-01-01",
+            "2025-02-10"
+          ],
+          "covered": [
+            [
+              "2025-01-02",
+              "2025-01-03"
+            ],
+            [
+              "2025-01-06",
+              "2025-01-10"
+            ],
+            [
+              "2025-01-13",
+              "2025-01-17"
+            ],
+            [
+              "2025-01-20",
+              "2025-01-24"
+            ],
+            [
+              "2025-01-27",
+              "2025-01-27"
+            ],
+            [
+              "2025-02-05",
+              "2025-02-07"
+            ],
+            [
+              "2025-02-10",
+              "2025-02-10"
+            ]
+          ],
+          "missing": [
+            [
+              "2025-01-28",
+              "2025-02-04"
+            ]
+          ],
+          "known_empty": [],
+          "complete": false
+        },
+        "degraded": {
+          "degraded": false,
+          "reason": null,
+          "sources_failed": []
+        },
+        "note": "window is incomplete: 2025-01-28..2025-02-04 — results are partial, not a complete series"
+      }
+    },
+    "read_verified": {
+      "label": "read_verified_value_and_gap",
+      "args": {
+        "concept_id": 12,
+        "entity_type": "stock",
+        "entity_id": 7,
+        "dates": [
+          "2025-01-02",
+          "2025-01-01"
+        ]
+      },
+      "ok": true,
+      "result": [
+        {
+          "date": "2025-01-02",
+          "value": 10.13,
+          "unit": "CNY",
+          "source_used": "astock_sina_daily",
+          "from_cache": true
+        },
+        {
+          "date": "2025-01-01",
+          "value": null,
+          "error": "no eligible source",
+          "detail": "no confirmed binding for this concept (bind it, or run propose_bindings/confirm_binding)",
+          "series_state": "gap_in_series"
+        }
+      ]
+    },
+    "read_unverified": {
+      "label": "read_unverified_concept_rejected",
+      "args": {
+        "concept_id": 26,
+        "entity_type": "country",
+        "entity_id": null,
+        "dates": [
+          "2025-01-02"
+        ]
+      },
+      "ok": false,
+      "error": "tool read returned an error: Error calling tool 'read': concept 26 is not available on the public face (only verified, non-deprecated concepts are public)",
+      "code": "MCP_TOOL_ERROR"
+    },
+    "read_series_unverified": {
+      "label": "read_series_unverified_concept_rejected",
+      "args": {
+        "concept_id": 26,
+        "entity_type": "country",
+        "entity_id": null,
+        "start": "2025-01-01",
+        "end": "2025-02-10"
+      },
+      "ok": false,
+      "error": "tool read_series returned an error: Error calling tool 'read_series': concept 26 is not available on the public face (only verified, non-deprecated concepts are public)",
+      "code": "MCP_TOOL_ERROR"
+    },
+    "read_unknown": {
+      "label": "read_unknown_concept_id_rejected",
+      "args": {
+        "concept_id": 999999,
+        "entity_type": "stock",
+        "entity_id": 7,
+        "dates": [
+          "2025-01-02"
+        ]
+      },
+      "ok": false,
+      "error": "tool read returned an error: Error calling tool 'read': concept 999999 is not available on the public face (unknown id)",
+      "code": "MCP_TOOL_ERROR"
+    },
+    "read_series_unknown": {
+      "label": "read_series_unknown_concept_id_rejected",
+      "args": {
+        "concept_id": 999999,
+        "entity_type": "stock",
+        "entity_id": 7,
+        "start": "2025-01-01",
+        "end": "2025-02-10"
+      },
+      "ok": false,
+      "error": "tool read_series returned an error: Error calling tool 'read_series': concept 999999 is not available on the public face (unknown id)",
+      "code": "MCP_TOOL_ERROR"
+    },
+    "read_code_string": {
+      "label": "read_string_code_as_concept_id_documented",
+      "args": {
+        "concept_id": "price.close",
+        "entity_type": "stock",
+        "entity_id": 7,
+        "dates": [
+          "2025-01-02"
+        ]
+      },
+      "ok": false,
+      "error": "tool read returned an error: Error calling tool 'read': (psycopg2.errors.InvalidTextRepresentation) invalid input syntax for type integer: \"price.close\"\nLINE 3: WHERE concepts.id = 'price.close'\n                            ^\n\n[SQL: SELECT concepts.id AS concepts_id, concepts.code AS concepts_code, concepts.name_en AS concepts_name_en, concepts.name_zh AS concepts_name_zh, concepts.category AS concepts_category, concepts.unit ",
+      "code": "MCP_TOOL_ERROR"
+    },
+    "read_deprecated": {
+      "label": "read_deprecated_concept_rejected",
+      "skipped": true,
+      "reason": "live list_concepts has 0 deprecated concepts at capture time; rejection path covered by wrapper_probes.read_deprecated_fixture (local synthetic deprecated concept) and unit tests"
+    }
+  },
+  "wrapper_probes": {
+    "read_verified": {
+      "schema": "market.concept-read/v1",
+      "status": "ok",
+      "reason": null,
+      "concept": {
+        "id": 12,
+        "code": "price.close",
+        "name": "price.close (stock)",
+        "name_en": "price.close (stock)",
+        "name_zh": "price.close",
+        "verified": true,
+        "deprecated": false,
+        "frequency": "daily",
+        "unit": "CNY",
+        "entity_type": "stock"
+      },
+      "entity": {
+        "id": 7,
+        "entity_type": "stock",
+        "code": "600000",
+        "name_en": null,
+        "name_zh": "600000"
+      },
+      "requested_dates": [
+        "2025-01-02",
+        "2025-01-01"
+      ],
+      "rows": [
+        {
+          "date": "2025-01-02",
+          "value": 10.13,
+          "unit": "CNY",
+          "source_used": "astock_sina_daily",
+          "from_cache": true
+        }
+      ],
+      "missing": [
+        {
+          "date": "2025-01-01",
+          "value": null,
+          "reason": "no eligible source",
+          "detail": "no confirmed binding for this concept (bind it, or run propose_bindings/confirm_binding)",
+          "series_state": "gap_in_series"
+        }
+      ],
+      "missing_dates": [
+        "2025-01-01"
+      ],
+      "counts": {
+        "requested": 2,
+        "values": 1,
+        "missing": 1
+      },
+      "upstream_called": true,
+      "answer": "概念 12（price.close） · 实体 stock 600000：2025-01-02：10.13 CNY（来源 astock_sina_daily，缓存）；2025-01-01：无数据（value=null，不估算、不插值）。"
+    },
+    "read_series_verified": {
+      "schema": "market.concept-series/v1",
+      "concept": {
+        "id": 12,
+        "code": "price.close",
+        "name": "price.close (stock)",
+        "name_en": "price.close (stock)",
+        "name_zh": "price.close",
+        "verified": true,
+        "deprecated": false,
+        "frequency": "daily",
+        "unit": "CNY",
+        "entity_type": "stock"
+      },
+      "entity": {
+        "id": 7,
+        "entity_type": "stock",
+        "code": "600000",
+        "name_en": null,
+        "name_zh": "600000"
+      },
+      "start": "2025-01-01",
+      "end": "2025-02-10",
+      "status": "ok",
+      "reason": null,
+      "count": 22,
+      "upstream_count": 22,
+      "points": [
+        {
+          "date": "2025-01-02",
+          "value": 10.13,
+          "unit": "CNY",
+          "source_used": "astock_sina_daily"
+        },
+        {
+          "date": "2025-01-03",
+          "value": 10.06,
+          "unit": "CNY",
+          "source_used": "astock_sina_daily"
+        },
+        {
+          "date": "2025-01-06",
+          "value": 10.15,
+          "unit": "CNY",
+          "source_used": "astock_sina_daily"
+        },
+        {
+          "date": "2025-01-07",
+          "value": 10.27,
+          "unit": "CNY",
+          "source_used": "astock_sina_daily"
+        },
+        {
+          "date": "2025-01-08",
+          "value": 10.3,
+          "unit": "CNY",
+          "source_used": "astock_sina_daily"
+        },
+        {
+          "date": "2025-01-09",
+          "value": 10.19,
+          "unit": "CNY",
+          "source_used": "astock_sina_daily"
+        },
+        {
+          "date": "2025-01-10",
+          "value": 10.13,
+          "unit": "CNY",
+          "source_used": "astock_sina_daily"
+        },
+        {
+          "date": "2025-01-13",
+          "value": 10,
+          "unit": "CNY",
+          "source_used": "astock_sina_daily"
+        },
+        {
+          "date": "2025-01-14",
+          "value": 10.16,
+          "unit": "CNY",
+          "source_used": "astock_sina_daily"
+        },
+        {
+          "date": "2025-01-15",
+          "value": 10.21,
+          "unit": "CNY",
+          "source_used": "astock_sina_daily"
+        },
+        {
+          "date": "2025-01-16",
+          "value": 10.21,
+          "unit": "CNY",
+          "source_used": "astock_sina_daily"
+        },
+        {
+          "date": "2025-01-17",
+          "value": 10.27,
+          "unit": "CNY",
+          "source_used": "astock_sina_daily"
+        },
+        {
+          "date": "2025-01-20",
+          "value": 10.37,
+          "unit": "CNY",
+          "source_used": "astock_sina_daily"
+        },
+        {
+          "date": "2025-01-21",
+          "value": 10.37,
+          "unit": "CNY",
+          "source_used": "astock_sina_daily"
+        },
+        {
+          "date": "2025-01-22",
+          "value": 10.03,
+          "unit": "CNY",
+          "source_used": "astock_sina_daily"
+        },
+        {
+          "date": "2025-01-23",
+          "value": 10.31,
+          "unit": "CNY",
+          "source_used": "astock_sina_daily"
+        },
+        {
+          "date": "2025-01-24",
+          "value": 10.39,
+          "unit": "CNY",
+          "source_used": "astock_sina_daily"
+        },
+        {
+          "date": "2025-01-27",
+          "value": 10.65,
+          "unit": "CNY",
+          "source_used": "astock_sina_daily"
+        },
+        {
+          "date": "2025-02-05",
+          "value": 10.41,
+          "unit": "CNY",
+          "source_used": "astock_sina_daily"
+        },
+        {
+          "date": "2025-02-06",
+          "value": 10.43,
+          "unit": "CNY",
+          "source_used": "astock_sina_daily"
+        },
+        {
+          "date": "2025-02-07",
+          "value": 10.34,
+          "unit": "CNY",
+          "source_used": "astock_sina_daily"
+        },
+        {
+          "date": "2025-02-10",
+          "value": 10.27,
+          "unit": "CNY",
+          "source_used": "astock_sina_daily"
+        }
+      ],
+      "sources": [
+        "astock_sina_daily"
+      ],
+      "source_switches": [],
+      "source_switches_derived": true,
+      "source_switch_upstream_field": false,
+      "provenance": {
+        "points_without_source_used": 0,
+        "provenance_complete": true,
+        "units": [
+          "CNY"
+        ],
+        "unit_consistent": true,
+        "source_policy": "read_series cache-only, highest-ranked source per point, fill_gaps=false",
+        "fill_gaps": false,
+        "mixed_lower_rank_sources": false
+      },
+      "gaps": {
+        "derived": true,
+        "added_by": "facet/market-concept-read",
+        "frequency": "daily",
+        "slot_kind": "day",
+        "window_slots": 41,
+        "point_count": 22,
+        "upstream_count": 22,
+        "count_matches_points": true,
+        "count_window_difference": 19,
+        "window_days": 41,
+        "missing_dates": [
+          "2025-01-01",
+          "2025-01-04",
+          "2025-01-05",
+          "2025-01-11",
+          "2025-01-12",
+          "2025-01-18",
+          "2025-01-19",
+          "2025-01-25",
+          "2025-01-26",
+          "2025-01-28",
+          "2025-01-29",
+          "2025-01-30",
+          "2025-01-31",
+          "2025-02-01",
+          "2025-02-02",
+          "2025-02-03",
+          "2025-02-04",
+          "2025-02-08",
+          "2025-02-09"
+        ],
+        "missing_slots": [
+          "2025-01-01",
+          "2025-01-04",
+          "2025-01-05",
+          "2025-01-11",
+          "2025-01-12",
+          "2025-01-18",
+          "2025-01-19",
+          "2025-01-25",
+          "2025-01-26",
+          "2025-01-28",
+          "2025-01-29",
+          "2025-01-30",
+          "2025-01-31",
+          "2025-02-01",
+          "2025-02-02",
+          "2025-02-03",
+          "2025-02-04",
+          "2025-02-08",
+          "2025-02-09"
+        ],
+        "missing_months": null,
+        "missing_years": null,
+        "upstream_has_coverage_missing_ranges": true,
+        "upstream_missing_ranges": [
+          [
+            "2025-01-28",
+            "2025-02-04"
+          ]
+        ],
+        "upstream_reported_missing_dates": [
+          "2025-01-28",
+          "2025-01-29",
+          "2025-01-30",
+          "2025-01-31",
+          "2025-02-01",
+          "2025-02-02",
+          "2025-02-03",
+          "2025-02-04"
+        ],
+        "upstream_complete": false,
+        "degraded": {
+          "degraded": false,
+          "reason": null,
+          "sources_failed": []
+        },
+        "upstream_note": "window is incomplete: 2025-01-28..2025-02-04 — results are partial, not a complete series",
+        "null_value_points": [],
+        "interpolated": false,
+        "interpolation_note": "points are copied verbatim from read_series (cache only, fill_gaps=false); missing slots are left blank, never filled"
+      },
+      "upstream_called": true,
+      "answer": "序列 concept 12（price.close） · 实体 stock 600000 · 2025-01-01..2025-02-10；返回 22 点（上游 count=22）；窗口 41 个，差 19 个无数据日；上游 coverage.missing=[[\"2025-01-28\",\"2025-02-04\"]]；来源：astock_sina_daily；无来源切换；缺数留空、未插值；窗口不完整（上游 complete=false）。",
+      "replay_call": {
+        "tool": "read_series",
+        "args": {
+          "concept_id": 12,
+          "entity_type": "stock",
+          "entity_id": 7,
+          "start": "2025-01-01",
+          "end": "2025-02-10",
+          "fill_gaps": false
+        }
+      }
+    },
+    "read_unverified": {
+      "schema": "market.concept-read/v1",
+      "status": "rejected",
+      "reason": "concept_unverified",
+      "concept": {
+        "id": 26,
+        "code": "cons.permits.monthly",
+        "name": "Dwelling units approved (building approvals)",
+        "name_en": "Dwelling units approved (building approvals)",
+        "name_zh": "住宅建筑许可套数",
+        "verified": false,
+        "deprecated": false,
+        "frequency": "monthly",
+        "unit": "个",
+        "entity_type": "country"
+      },
+      "entity": null,
+      "candidates": [],
+      "requested_dates": [
+        "2025-01-02"
+      ],
+      "rows": [],
+      "missing": [],
+      "missing_dates": [],
+      "counts": {
+        "requested": 1,
+        "values": 0,
+        "missing": 0
+      },
+      "upstream_called": false,
+      "answer": "拒绝读取：概念 26（cons.permits.monthly）是未核验概念（verified=false，deprecated=false），只接受已核验且未废弃的概念；不返回估算值，也不静默改用其他概念给出近似值。"
+    },
+    "read_unverified_code": {
+      "schema": "market.concept-read/v1",
+      "status": "rejected",
+      "reason": "concept_unverified",
+      "concept": {
+        "id": 26,
+        "code": "cons.permits.monthly",
+        "name": "Dwelling units approved (building approvals)",
+        "name_en": "Dwelling units approved (building approvals)",
+        "name_zh": "住宅建筑许可套数",
+        "verified": false,
+        "deprecated": false,
+        "frequency": "monthly",
+        "unit": "个",
+        "entity_type": "country"
+      },
+      "entity": null,
+      "candidates": [],
+      "requested_dates": [
+        "2025-01-02"
+      ],
+      "rows": [],
+      "missing": [],
+      "missing_dates": [],
+      "counts": {
+        "requested": 1,
+        "values": 0,
+        "missing": 0
+      },
+      "upstream_called": false,
+      "answer": "拒绝读取：概念 26（cons.permits.monthly）是未核验概念（verified=false，deprecated=false），只接受已核验且未废弃的概念；不返回估算值，也不静默改用其他概念给出近似值。"
+    },
+    "read_series_unverified": {
+      "schema": "market.concept-series/v1",
+      "status": "rejected",
+      "reason": "concept_unverified",
+      "concept": {
+        "id": 26,
+        "code": "cons.permits.monthly",
+        "name": "Dwelling units approved (building approvals)",
+        "name_en": "Dwelling units approved (building approvals)",
+        "name_zh": "住宅建筑许可套数",
+        "verified": false,
+        "deprecated": false,
+        "frequency": "monthly",
+        "unit": "个",
+        "entity_type": "country"
+      },
+      "entity": null,
+      "candidates": [],
+      "start": "2025-01-01",
+      "end": "2025-02-10",
+      "count": 0,
+      "points": [],
+      "sources": [],
+      "source_switches": [],
+      "source_switches_derived": true,
+      "source_switch_upstream_field": false,
+      "upstream_called": false,
+      "answer": "拒绝读取：概念 26（cons.permits.monthly）是未核验概念（verified=false，deprecated=false），只接受已核验且未废弃的概念；不返回估算值，也不静默改用其他概念给出近似值。"
+    },
+    "unverified_rejection_upstream_calls": 0,
+    "read_deprecated_fixture": {
+      "schema": "market.concept-read/v1",
+      "status": "rejected",
+      "reason": "concept_deprecated",
+      "concept": {
+        "id": 900001,
+        "code": "legacy.demo.deprecated",
+        "name": "Legacy demo concept (deprecated fixture)",
+        "name_en": "Legacy demo concept (deprecated fixture)",
+        "name_zh": null,
+        "verified": true,
+        "deprecated": true,
+        "frequency": "daily",
+        "unit": "x",
+        "entity_type": "stock"
+      },
+      "entity": null,
+      "candidates": [],
+      "requested_dates": [
+        "2025-01-02"
+      ],
+      "rows": [],
+      "missing": [],
+      "missing_dates": [],
+      "counts": {
+        "requested": 1,
+        "values": 0,
+        "missing": 0
+      },
+      "upstream_called": false,
+      "answer": "拒绝读取：概念 900001（legacy.demo.deprecated）是已废弃概念（verified=true，deprecated=true），只接受已核验且未废弃的概念；不返回估算值，也不静默改用其他概念给出近似值。"
+    },
+    "read_unknown": {
+      "schema": "market.concept-read/v1",
+      "status": "rejected",
+      "reason": "concept_unknown",
+      "concept": null,
+      "entity": null,
+      "candidates": [],
+      "requested_dates": [
+        "2025-01-02"
+      ],
+      "rows": [],
+      "missing": [],
+      "missing_dates": [],
+      "counts": {
+        "requested": 1,
+        "values": 0,
+        "missing": 0
+      },
+      "upstream_called": false,
+      "answer": "拒绝读取：概念 999999 不在已核验概念清单中（list_concepts 无此概念），只接受已核验且未废弃的概念；不返回估算值，也不静默换一个概念。"
+    },
+    "read_ambiguous_code": {
+      "schema": "market.concept-read/v1",
+      "status": "ambiguous",
+      "reason": "concept_ambiguous",
+      "concept": null,
+      "entity": null,
+      "candidates": [
+        {
+          "id": 17,
+          "code": "price.close",
+          "name": "price.close (fund)",
+          "name_en": "price.close (fund)",
+          "name_zh": "price.close",
+          "verified": true,
+          "deprecated": false,
+          "frequency": "daily",
+          "unit": "CNY",
+          "entity_type": "fund",
+          "state": "verified"
+        },
+        {
+          "id": 2,
+          "code": "price.close",
+          "name": "price.close (index)",
+          "name_en": "price.close (index)",
+          "name_zh": "price.close",
+          "verified": true,
+          "deprecated": false,
+          "frequency": "daily",
+          "unit": "point",
+          "entity_type": "index",
+          "state": "verified"
+        },
+        {
+          "id": 12,
+          "code": "price.close",
+          "name": "price.close (stock)",
+          "name_en": "price.close (stock)",
+          "name_zh": "price.close",
+          "verified": true,
+          "deprecated": false,
+          "frequency": "daily",
+          "unit": "CNY",
+          "entity_type": "stock",
+          "state": "verified"
+        }
+      ],
+      "requested_dates": [
+        "2025-01-02"
+      ],
+      "rows": [],
+      "missing": [],
+      "missing_dates": [],
+      "counts": {
+        "requested": 1,
+        "values": 0,
+        "missing": 0
+      },
+      "upstream_called": false,
+      "answer": "拒绝读取：概念代码「price.close」匹配 3 个概念（fund:17, index:2, stock:12），请指定 concept_id 或 entity_type，不静默选一个当答案。"
+    }
+  },
+  "discrepancies": [
+    {
+      "id": "deprecated_concepts_absent_live",
+      "note": "live list_concepts has 0 deprecated concepts at capture time; the deprecated rejection path is covered by a local synthetic fixture (wrapper_probes.read_deprecated_fixture) and unit tests, not fabricated live"
+    },
+    {
+      "id": "read_series_coverage_fields_added",
+      "note": "live read_series carries coverage/degraded/note beyond the 2026-09-27 shape; the wrapper expands coverage.missing into derived missing_dates and still derives source switches itself"
+    },
+    {
+      "id": "source_switch_not_observed_live",
+      "note": "sample window has a single source (astock_sina_daily) so no live source switch was observed; multi-source switch detection is covered by a synthetic fixture in the story check and unit tests (marked derived)"
+    },
+    {
+      "id": "source_switch_field_absent_upstream",
+      "note": "read_series points carry no explicit source-switch field; source_switches is derived by this layer (source_switches_derived:true)"
+    },
+    {
+      "id": "read_series_measured_keys",
+      "note": "read_series top-level keys at capture: concept_id,entity_type,entity_id,start,end,count,points,coverage,degraded,note"
+    },
+    {
+      "id": "read_gap_detail_misleading",
+      "note": "gap row detail says no confirmed binding while the same read batch returned a value row for the same concept; the wrapper keeps value=null dates as missing and never estimates or rewrites bindings"
+    },
+    {
+      "id": "read_non_numeric_concept_id_sql_error",
+      "note": "passing a concept code string as concept_id reaches an upstream SQL cast error; the wrapper resolves codes against list_concepts first and never passes unknown strings upstream"
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+---
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: marketing-verified-value-read
+    files:
+      - lib/market-concept-read.js
+      - server/routes/market-concept-read.js
+      - server.js
+      - scripts/probe-market-concept-read.mjs
+      - scripts/test-marketing-stories.mjs
+      - test/market-concept-read.test.mjs
+      - openspec/changes/marketing-verified-value-read/.openspec.yaml
+      - openspec/changes/marketing-verified-value-read/proposal.md
+      - openspec/changes/marketing-verified-value-read/tasks.yaml
+      - openspec/changes/marketing-verified-value-read/specs/marketing-verified-value-read/spec.md
+      - openspec/changes/marketing-verified-value-read/receipts/2026-12-28-market-concept-read.json
+    acceptance:
+      - id: unit-and-loopback
+        kind: command-succeeds
+        command: node --test test/market-concept-read.test.mjs
+      - id: story-scenarios
+        kind: command-succeeds
+        command: node scripts/test-marketing-stories.mjs --story us-mkt-verified-value-read --scenario acc-mkt-read-1 && node scripts/test-marketing-stories.mjs --story us-mkt-verified-value-read --scenario acc-mkt-read-2
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: marketing-verified-value-read
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: probes-green
+        kind: command-succeeds
+        command: node scripts/test-marketing-stories.mjs --story us-mkt-verified-value-read --scenario acc-mkt-read-1 && node scripts/test-marketing-stories.mjs --story us-mkt-verified-value-read --scenario acc-mkt-read-2
+    cls: codeable

@@ -16,6 +16,13 @@ import {
   MARKETING_INQUIRY_STATEMENTS,
   INQUIRY_STATUS_LABELS,
 } from "../lib/marketing-inquiry-handoff.js";
+import {
+  SERIES_POINT_FIELDS,
+  VALUE_ROW_FIELDS,
+  flattenEntityRows,
+  readMarketSeries,
+  readMarketValue,
+} from "../lib/market-concept-read.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
@@ -34,6 +41,8 @@ void existsSync; void read;
 const DOM = () => { try { return load("web/public/domains.json"); } catch { fail("domains.json 读不出"); } };
 const MKT = () => { const e = (DOM().domains ?? []).find((x) => x?.id === "marketing"); if (!e) fail("domains.json 缺 marketing"); return e; };
 const text = () => JSON.stringify(MKT());
+const CONCEPT_READ_RECEIPT_PATH = "openspec/changes/marketing-verified-value-read/receipts/2026-12-28-market-concept-read.json";
+const CONCEPT_READ_RECEIPT = () => { try { return load(CONCEPT_READ_RECEIPT_PATH); } catch { fail(`缺带日期回执 ${CONCEPT_READ_RECEIPT_PATH}`); } };
 
 // 战役复盘判据的真实夹具：内存 SQLite 上真跑同一份建表语句 + 存储逻辑。
 const freshCampaignStore = () => {
@@ -188,7 +197,210 @@ const CHECKS = {
     if (hist.events.length !== 3) fail(`流转台账应 3 条，实际 ${hist.events.length}`);
     return "状态回写 已联系→已转线索，访客凭编号查到同一状态，闭集外被拒";
   },
+  "us-mkt-verified-value-read.acc-mkt-read-1": async () => {
+    const receipt = CONCEPT_READ_RECEIPT();
+    const localDate = new Date(Date.parse(receipt.captured_at) + 8 * 3600 * 1000).toISOString().slice(0, 10);
+    if (localDate !== "2026-12-28") fail(`回执 captured_at 不是 2026-12-28 当天：${receipt.captured_at}`);
+    for (const tool of ["read", "read_series"]) {
+      if (!receipt.tools?.[tool]?.input_schema) fail(`回执缺 ${tool} 的 input_schema`);
+    }
+    if (!receipt.tool_names?.includes("read") || !receipt.tool_names?.includes("read_series")) fail("回执 tool_names 未同时登记 read/read_series");
+    const readSchemaProps = Object.keys(receipt.tools.read.input_schema.properties ?? {});
+    if (!readSchemaProps.includes("dates")) fail(`read 实测 schema 未接受 dates：${readSchemaProps.join(",")}`);
+    const rawRead = receipt.probes?.read_verified?.result;
+    if (!Array.isArray(rawRead)) fail(`read 实测形状不是裸数组：${typeof rawRead}`);
+    const rawValue = rawRead.find((r) => r && r.value != null);
+    const rawGap = rawRead.find((r) => r && r.value == null);
+    if (!rawValue) fail("回执 read_verified 探针没有数值行");
+    if (!rawGap) fail("回执 read_verified 探针没有无值日期行");
+    const rawValueKeys = Object.keys(rawValue).sort().join(",");
+    if (rawValueKeys !== [...VALUE_ROW_FIELDS].sort().join(",")) fail(`read 实测数值行字段=${rawValueKeys}（应 date,value,unit,source_used,from_cache）`);
+    if (rawRead.some((r) => r && "as_of" in r)) fail("实测 read 行出现了独立 as_of 字段");
+    if (receipt.probes?.read_unverified?.ok !== false) fail("回执未记录未核验概念被上游明确拒绝");
+    if (!/only verified, non-deprecated concepts are public/.test(String(receipt.probes.read_unverified.error))) fail("未核验拒绝文案不是「只公开已核验且未废弃概念」");
+    if (receipt.probes?.read_unknown?.ok !== false || !/unknown id/.test(String(receipt.probes.read_unknown.error))) fail("回执未记录未知概念 id 明确拒绝");
+    if (receipt.probes?.read_deprecated?.skipped !== true) fail("线上无已废弃概念时应如实标 skipped，不伪造线上探针");
+    const discrepancies = receipt.discrepancies ?? [];
+    if (!discrepancies.some((d) => d.id === "deprecated_concepts_absent_live")) fail("未标出线上无已废弃概念的证据缺口");
+    if (!discrepancies.some((d) => d.id === "read_gap_detail_misleading")) fail("未标出缺口行 detail 与同概念有值行矛盾的差异");
+
+    const wp = receipt.wrapper_probes ?? {};
+    if (wp.read_verified?.status !== "ok") fail(`封装 read 实测状态=${wp.read_verified?.status}`);
+    if (!wp.read_verified.rows.every((r) => JSON.stringify(Object.keys(r)) === JSON.stringify([...VALUE_ROW_FIELDS]))) fail("封装 read 数值行不是裸五字段（含多余字段）");
+    if (wp.read_verified.rows.some((r) => "as_of" in r)) fail("封装 read 行出现独立 as_of");
+    if (!wp.read_verified.missing_dates.includes(rawGap.date)) fail("封装 read 未把实测无值日期列入 missing_dates");
+    if (!wp.read_verified.rows.some((r) => r.date === rawValue.date && r.value === rawValue.value)) fail("封装 read 数值与实测不一致");
+    for (const key of ["read_unverified", "read_unverified_code", "read_deprecated_fixture", "read_unknown"]) {
+      const p = wp[key];
+      if (!p || p.status !== "rejected" || p.upstream_called !== false || (p.rows ?? []).length !== 0) {
+        fail(`wrapper_probes.${key} 未在调用上游前明确拒绝：${JSON.stringify({ status: p?.status, reason: p?.reason, upstream_called: p?.upstream_called })}`);
+      }
+    }
+    if (wp.read_unverified.reason !== "concept_unverified" || wp.read_unverified_code.reason !== "concept_unverified") fail("未核验概念拒绝原因不是 concept_unverified");
+    if (wp.read_deprecated_fixture.reason !== "concept_deprecated") fail("已废弃概念夹具拒绝原因不是 concept_deprecated");
+    if (wp.read_unknown.reason !== "concept_unknown") fail("未知概念拒绝原因不是 concept_unknown");
+    if (wp.read_ambiguous_code?.status !== "ambiguous" || wp.read_ambiguous_code.upstream_called !== false || (wp.read_ambiguous_code.candidates ?? []).length < 2) {
+      fail("同代码多概念（price.close）未返回候选并拒绝静默选一个");
+    }
+    if (!/不返回估算值/.test(String(wp.read_unverified.answer)) || !/不静默/.test(String(wp.read_unverified.answer))) fail("未核验拒绝回答未写明不返回估算值/不静默换概念");
+    if (wp.unverified_rejection_upstream_calls !== 0) fail(`被拒概念仍调用了上游 ${wp.unverified_rejection_upstream_calls} 次`);
+
+    // 用带日期回执的真实数据走封装：实体 code + 已核验概念 + 日期 → 裸五字段数值行，无值日期留空不估算
+    const concepts = receipt.list_concepts;
+    const directory = flattenEntityRows(receipt.list_entities);
+    const sample = receipt.sample;
+    const calls = [];
+    const replay = {
+      async callTool(tool, args) {
+        calls.push({ tool, args });
+        if (tool !== "read") throw new Error(`unexpected tool ${tool}`);
+        if (Number(args.concept_id) !== Number(sample.concept_id) || Number(args.entity_id) !== Number(sample.entity_id)) throw new Error("args mismatch");
+        return rawRead;
+      },
+    };
+    const view = await readMarketValue({ client: replay, concepts, directory, conceptRef: sample.concept_id, entityCode: sample.entity_code, dates: sample.read_dates });
+    if (view.status !== "ok" || view.upstream_called !== true) fail(`封装 read 真实回放状态=${view.status}`);
+    if (calls.length !== 1) fail(`封装 read 回放调用次数=${calls.length}`);
+    if (!view.rows.every((r) => JSON.stringify(Object.keys(r)) === JSON.stringify([...VALUE_ROW_FIELDS]))) fail("封装 read 真实回放数值行不是 {date,value,unit,source_used,from_cache}");
+    if (!view.rows.some((r) => r.date === rawValue.date && r.value === rawValue.value && r.unit === rawValue.unit && r.source_used === rawValue.source_used)) fail("封装 read 数值与实测不一致");
+    if (!view.missing_dates.includes(rawGap.date)) fail("封装 read 未把实测无值日期列入 missing_dates");
+    if (view.rows.some((r) => r.value == null)) fail("封装 read 把无值日期塞进了数值行");
+
+    // 本地闸：未核验 / 已废弃夹具 / 未知 id / 同代码歧义，一律在调用上游前拒绝
+    const forbid = { calls: 0, async callTool(tool) { this.calls += 1; throw new Error(`upstream must not be called (${tool})`); } };
+    const unverifiedConcepts = concepts.filter((c) => c.verified !== true && c.deprecated !== true);
+    if (!unverifiedConcepts.length) fail("回执 list_concepts 里没有未核验概念可作拒绝验证");
+    const rej = await readMarketValue({ client: forbid, concepts, directory, conceptRef: unverifiedConcepts[0].id, entityCode: sample.entity_code, dates: [sample.read_dates[0]] });
+    if (rej.status !== "rejected" || rej.reason !== "concept_unverified" || rej.upstream_called !== false || rej.rows.length !== 0) fail(`未核验概念未被本地闸拒绝：${rej.status}/${rej.reason}`);
+    const depFixture = { id: 900001, code: "legacy.demo.deprecated", verified: true, deprecated: true, frequency: "daily", unit: "x", entity_type: "stock" };
+    const dep = await readMarketValue({ client: forbid, concepts: [...concepts, depFixture], directory, conceptRef: depFixture.id, entityCode: sample.entity_code, dates: [sample.read_dates[0]] });
+    if (dep.status !== "rejected" || dep.reason !== "concept_deprecated" || dep.upstream_called !== false || dep.rows.length !== 0) fail(`已废弃概念未被本地闸拒绝：${dep.status}/${dep.reason}`);
+    const unknown = await readMarketValue({ client: forbid, concepts, directory, conceptRef: 999999, entityCode: sample.entity_code, dates: [sample.read_dates[0]] });
+    if (unknown.status !== "rejected" || unknown.reason !== "concept_unknown" || unknown.upstream_called !== false) fail(`未知概念未被本地闸拒绝：${unknown.status}/${unknown.reason}`);
+    const amb = await readMarketValue({ client: forbid, concepts, directory, conceptRef: "price.close", entityId: sample.entity_id, dates: [sample.read_dates[0]] });
+    if (amb.status !== "ambiguous" || amb.upstream_called !== false || amb.candidates.length < 2) fail("price.close 同代码多概念未返回候选拒绝静默选一个");
+    if (forbid.calls !== 0) fail(`被拒概念仍调用了上游 ${forbid.calls} 次`);
+
+    return `带日期回执 ${receipt.captured_at}（本地 2026-12-28）· read 实测裸数组 ${rawRead.length} 行（数值 ${rawRead.filter((r) => r && r.value != null).length} + 缺口 ${rawRead.filter((r) => r && r.value == null).length}）；数值行字段 ${rawValueKeys}，无独立 as_of · 未核验概念 ${unverifiedConcepts[0].id} 线上与本地闸均明确拒绝（upstream_called=false）· 已废弃概念线上 0 条（已记 gap，夹具+单测覆盖同一闸）· 同代码 price.close 3 概念返回候选不静默选`;
+  },
+  "us-mkt-verified-value-read.acc-mkt-read-2": async () => {
+    const receipt = CONCEPT_READ_RECEIPT();
+    const rawSeries = receipt.probes?.read_series_verified?.result;
+    if (!rawSeries || typeof rawSeries !== "object") fail("回执缺 read_series 实测探针");
+    const sample = receipt.sample;
+    if (rawSeries.start !== sample.start || rawSeries.end !== sample.end) fail(`read_series 实测窗口=${rawSeries.start}..${rawSeries.end} 与探针参数不一致`);
+    const seriesKeys = Object.keys(rawSeries);
+    for (const k of ["concept_id", "entity_type", "entity_id", "start", "end", "count", "points"]) {
+      if (!seriesKeys.includes(k)) fail(`read_series 实测形状缺字段：${k}`);
+    }
+    if (!Array.isArray(rawSeries.points) || rawSeries.points.length === 0) fail("read_series 实测 points 为空");
+    if (rawSeries.count !== rawSeries.points.length) fail(`read_series count=${rawSeries.count} != points=${rawSeries.points.length}`);
+    const pointKeys = [...new Set(rawSeries.points.flatMap((p) => Object.keys(p)))].sort();
+    if (JSON.stringify(pointKeys) !== JSON.stringify([...SERIES_POINT_FIELDS].sort())) fail(`read_series 实测点字段=${pointKeys.join(",")}（应 date,value,unit,source_used）`);
+    const dates = rawSeries.points.map((p) => String(p.date));
+    if (dates.join() !== [...dates].sort().join()) fail("read_series 点未按日期升序");
+    if (!rawSeries.coverage || !Array.isArray(rawSeries.coverage.missing) || rawSeries.coverage.missing.length === 0) fail("回执未记录实测 coverage.missing");
+    if (rawSeries.coverage.complete !== false) fail(`实测 coverage.complete=${rawSeries.coverage.complete}（应 false）`);
+    if (receipt.probes?.read_series_unverified?.ok !== false) fail("回执未记录 read_series 未核验概念拒绝");
+    if (receipt.probes?.read_series_unknown?.ok !== false) fail("回执未记录 read_series 未知概念拒绝");
+    const discrepancies = receipt.discrepancies ?? [];
+    if (!discrepancies.some((d) => d.id === "read_series_coverage_fields_added")) fail("未标出 2026-12-28 实测新增 coverage/degraded/note 字段（相对于 2026-09-27 形状）");
+    if (!discrepancies.some((d) => d.id === "source_switch_not_observed_live")) fail("未如实记录实测窗口单一来源、无切换点");
+    if (!discrepancies.some((d) => d.id === "source_switch_field_absent_upstream")) fail("未标出上游 points 无显式来源切换字段");
+
+    const wp = receipt.wrapper_probes ?? {};
+    const wrapped = wp.read_series_verified;
+    if (!wrapped || wrapped.status !== "ok") fail(`封装 read_series 实测状态=${wrapped?.status}`);
+    if (wrapped.gaps?.derived !== true || wrapped.source_switches_derived !== true) fail("missing/switch 派生标注未声明 derived");
+    if (wrapped.source_switch_upstream_field !== false) fail("把派生 source_switches 说成上游已有字段");
+    if (wrapped.gaps.interpolated !== false || wrapped.provenance?.fill_gaps !== false) fail("封装未声明不插值");
+    if (wrapped.gaps.window_days !== 41) fail(`窗口天数=${wrapped.gaps.window_days}（应 41）`);
+    if (wrapped.gaps.point_count !== 22) fail(`点数=${wrapped.gaps.point_count}（应 22）`);
+    if (wrapped.gaps.count_window_difference !== 19) fail(`count 与窗口差=${wrapped.gaps.count_window_difference}（应 19）`);
+    if (wrapped.gaps.missing_dates?.length !== 19) fail(`missing_dates 数=${wrapped.gaps.missing_dates?.length}（应 19）`);
+    if (wrapped.gaps.upstream_complete !== false) fail("封装未透传上游 complete=false");
+    const wrappedReported = wrapped.gaps.upstream_reported_missing_dates ?? [];
+    if (wrappedReported.length !== 8) fail(`上游 coverage.missing 展开天数=${wrappedReported.length}（应 8）`);
+    for (const d of wrappedReported) if (!wrapped.gaps.missing_dates.includes(d)) fail(`上游缺失日 ${d} 不在 missing_dates`);
+    const wrappedPointDates = new Set((wrapped.points ?? []).map((p) => p.date));
+    for (const d of wrapped.gaps.missing_dates) if (wrappedPointDates.has(d)) fail(`缺数日 ${d} 被插值进了 points`);
+    if (wrapped.source_switches.length !== 0 || wrapped.sources.length !== 1) fail(`实测单源窗口不应有来源切换：${JSON.stringify(wrapped.source_switches)}`);
+    if (!/缺数留空、未插值/.test(String(wrapped.answer))) fail("封装回答未声明缺数留空未插值");
+
+    // 用带日期回执的真实数据走封装：必须显式 fill_gaps=false，点与上游逐点一致
+    const concepts = receipt.list_concepts;
+    const directory = flattenEntityRows(receipt.list_entities);
+    const calls = [];
+    const replay = {
+      async callTool(tool, args) {
+        calls.push({ tool, args });
+        if (tool !== "read_series") throw new Error(`unexpected tool ${tool}`);
+        return rawSeries;
+      },
+    };
+    const view = await readMarketSeries({ client: replay, concepts, directory, conceptRef: sample.concept_id, entityCode: sample.entity_code, start: sample.start, end: sample.end });
+    if (view.status !== "ok") fail(`封装 read_series 真实回放状态=${view.status}`);
+    if (calls.length !== 1 || calls[0].tool !== "read_series") fail(`封装 read_series 调用了额外上游工具：${calls.map((c) => c.tool).join(",")}`);
+    if (calls[0].args.fill_gaps !== false) fail("封装 read_series 未显式 fill_gaps=false（缺数必须留空不插值）");
+    if (view.upstream_called !== true) fail("封装 read_series upstream_called 应为 true");
+    if (view.points.length !== rawSeries.points.length || view.count !== rawSeries.points.length) fail(`封装 read_series 点数=${view.points.length} != 上游 ${rawSeries.points.length}`);
+    for (let i = 0; i < rawSeries.points.length; i += 1) {
+      const rawP = rawSeries.points[i];
+      const got = view.points[i];
+      if (JSON.stringify(Object.keys(got)) !== JSON.stringify([...SERIES_POINT_FIELDS])) fail("封装 read_series 点字段不是 {date,value,unit,source_used}");
+      if (got.date !== rawP.date || got.value !== rawP.value || got.unit !== rawP.unit || got.source_used !== rawP.source_used) fail(`封装点 ${got.date} 与上游不一致`);
+    }
+    if (view.gaps.window_days !== 41 || view.gaps.count_window_difference !== 19 || view.gaps.missing_dates.length !== 19) fail("封装 read_series 回放缺口统计不一致");
+
+    // 多来源夹具：source_used 变化必须显式标成派生切换点，不混成连续序列
+    const twoSourceRaw = {
+      concept_id: sample.concept_id,
+      entity_type: sample.entity_type,
+      entity_id: sample.entity_id,
+      start: "2025-01-01",
+      end: "2025-01-10",
+      count: 3,
+      points: [
+        { date: "2025-01-02", value: 10.13, unit: "CNY", source_used: "src_a" },
+        { date: "2025-01-03", value: 10.2, unit: "CNY", source_used: "src_a" },
+        { date: "2025-01-06", value: 10.3, unit: "CNY", source_used: "src_b" },
+      ],
+      coverage: { missing: [], complete: true },
+    };
+    const twoView = await readMarketSeries({
+      client: { async callTool(tool) { if (tool !== "read_series") throw new Error("unexpected"); return twoSourceRaw; } },
+      concepts,
+      directory,
+      conceptRef: sample.concept_id,
+      entityCode: sample.entity_code,
+      start: "2025-01-01",
+      end: "2025-01-10",
+    });
+    if (twoView.source_switches.length !== 1 || twoView.source_switches[0].date !== "2025-01-06" || twoView.source_switches[0].from !== "src_a" || twoView.source_switches[0].to !== "src_b") {
+      fail(`多来源切换点未显式标注：${JSON.stringify(twoView.source_switches)}`);
+    }
+    if (twoView.source_switches_derived !== true || twoView.source_switch_upstream_field !== false) fail("多来源切换点派生标记不对");
+    if (twoView.gaps.missing_dates.includes("2025-01-06")) fail("多来源夹具把有值日标成了缺数日");
+
+    // 未核验概念在 read_series 同样被本地闸拒绝，不调上游
+    const forbid = { calls: 0, async callTool() { this.calls += 1; throw new Error("upstream must not be called"); } };
+    const unverified = concepts.find((c) => c.verified !== true && c.deprecated !== true);
+    if (!unverified) fail("回执 list_concepts 里没有未核验概念可作拒绝验证");
+    const rej = await readMarketSeries({ client: forbid, concepts, directory, conceptRef: unverified.id, entityCode: sample.entity_code, start: sample.start, end: sample.end });
+    if (rej.status !== "rejected" || rej.reason !== "concept_unverified" || rej.upstream_called !== false || rej.points.length !== 0) fail(`read_series 未核验概念未被本地闸拒绝：${rej.status}/${rej.reason}`);
+    if (forbid.calls !== 0) fail("read_series 被拒概念仍调用了上游");
+
+    return `带日期回执 ${receipt.captured_at} · read_series 实测 ${rawSeries.points.length} 点（升序、点字段 date,value,unit,source_used）· 窗口 41 天差 19 天 = missing_dates 19 天（含上游 coverage.missing ${JSON.stringify(rawSeries.coverage.missing)} 展开 8 天），全部留空未插值 · 实测单源 ${wrapped.sources.join(",")} 无切换（已记 gap）；多来源夹具派生切换点 2025-01-06 src_a→src_b（derived，非上游字段）· 未核验概念 upstream_called=false`;
+  },
 };
 const check = CHECKS[`${story}.${scenario}`];
 if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }
-console.log(`pass ${story}.${scenario}: ${check()}`);
+Promise.resolve()
+  .then(() => check())
+  .then((detail) => {
+    console.log(`pass ${story}.${scenario}: ${detail}`);
+  })
+  .catch((err) => {
+    console.error(`fail ${story}.${scenario}: ${err?.message || err}`);
+    process.exit(1);
+  });
