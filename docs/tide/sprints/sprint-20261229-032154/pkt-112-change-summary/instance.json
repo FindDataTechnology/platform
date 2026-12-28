@@ -1,0 +1,115 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-112-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全 us-rbac-single-decision-point（工具/目录/业务动作由同一处裁决）：在既有统一裁决内核 evaluate/decisionRecord 之上，把 HTTP 裁决读面 POST /api/rbac/dir-check 与 POST /api/rbac/toolface（带 tool）的每次判定接入同一张 rbac_decisions，并让 evaluateToolCall 的装包组门/生效工具面拒绝也产出统一 decision；工具、目录、业务动作三类判定落在同一记录面且 schema 相同（principal/action/resource/verdict/reason 齐全），翻转岗位工具声明只影响工具面、目录面行为不变。",
+    "changes": [
+      {
+        "area": "lib/rbac-toolface.js",
+        "description": "evaluateToolCall 的装包组门（stage=install-group）与生效工具面（stage=tool-face）拒绝路径补齐统一形状的 decision（principal/action/resource/verdict/decision/enforced/policyId/mode/matched/reason），并回传 verdict；三条路径（组门/工具面/evaluate）均可直接经 decisionRecord() 落同一决策记录面，不改变既有 allowed/stage/reason/missingGroups 语义。"
+      },
+      {
+        "area": "facet/rbac-routes.js",
+        "description": "POST /api/rbac/dir-check 在 evaluateDirAccess 后经 decisionRecord() 落 rbac_decisions（channel=dir-check、带 x-request-id，保留理由/策略改写）；POST /api/rbac/toolface 带 tool 时经 decisionRecord() 落同一决策记录面（channel=toolface、action=call、resource=tool:<tool>）并在 call.verdict/policyId 回传判定；两处均以 store.recordDecision 存在为保护，写失败不翻转裁决。未触碰上次落地冲突的 lib/rbac-host-routes.js、rbac/services/facet-host.json、server.js。"
+      },
+      {
+        "area": "test/rbac-single-decision-point.test.mjs",
+        "description": "新增 6 条单测：A1 岗位声明工具 T+目录 D 的两类放行与未声明岗位调 T 被拒且记录同 schema；A2 移除岗位工具声明后工具面拒而目录面仍放行；evaluateToolCall 组门/工具面拒绝产出统一 decision；createAcpChatRbac 留痕与条件 context 透传；MCP 工具与目录决策落同一 store 同 schema；POST /api/rbac/dir-check 与 /api/rbac/toolface 落同一决策记录面（同 schema、channel、requestId）。"
+      },
+      {
+        "area": "scripts/test-rbac-single-decision-point.mjs",
+        "description": "新增故事场景判据探针（--story us-rbac-single-decision-point --scenario A1|A2 或 --all）：真 PostgreSQL 独立临时 schema（跑完 DROP）+ 真 Express loopback + 真 ACP 子进程真写盘 + 真 MCP adapter + createFacetAuthzClient→POST /api/rbac/authorize。A1 校验同一岗位调工具/写目录均放行、未声明岗位调工具与未声明业务动作被拒，4 条判定从 GET /api/rbac/decisions 同一响应读出且与 decisionRecord() key 集一致；A2 通过 DELETE /api/rbac/policies/role-tool 撤销岗位工具声明后同一岗位调 T 被拒（reason 指向岗位声明收窄）、目录写入仍放行落盘，2 条判定同 schema 同面。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-112-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog）并把 status 置为 review，保留 id/template/objectType/kind 字段。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/rbac-single-decision-point.test.mjs",
+        "result": "tests 6 / pass 6 / fail 0 / duration_ms 778（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-decision.test.mjs test/rbac-role-inheritance.test.mjs test/rbac-pack-layering.test.mjs test/rbac-runtime.test.mjs test/rbac-local-directory.test.mjs test/rbac-business-api.test.mjs test/rbac-directory.test.mjs test/rbac-conditions.test.mjs test/rbac-single-decision-point.test.mjs test/rbac-authorize-identity.test.mjs test/rbac-api-projection-routes.test.mjs test/rbac-runner-bridge.test.mjs test/rbac-business-proxy.test.mjs test/rbac-manifest-gate.test.mjs",
+        "result": "tests 87 / pass 87 / fail 0 / skipped 0（退出码 0；涵盖统一裁决/岗位继承/packs 分层/运行时闸/目录真跑/业务 API/条件/投影/runner 桥/清单闸回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-rbac-single-decision-point.mjs --story us-rbac-single-decision-point --scenario A1",
+        "result": "us-rbac-single-decision-point A1 PASS skill=clerk-bot tool=allow dir=allow outsider=default-deny biz=deny rows=4 schema=EQUAL（退出码 0，真 PostgreSQL 临时 schema + 真 Express loopback + 真 ACP 子进程写盘）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-rbac-single-decision-point.mjs --story us-rbac-single-decision-point --scenario A2",
+        "result": "us-rbac-single-decision-point A2 PASS role-tool revoked; tool=deny (岗位声明收窄：岗位 clerk 的声明未覆盖 call tool:legal-mcp.search) dir=allow file=written rows=2 schema=EQUAL（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-rbac-single-decision-point.mjs --all",
+        "result": "A1 PASS + A2 PASS（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node_modules/.bin/biome check lib/rbac-toolface.js facet/rbac-routes.js test/rbac-single-decision-point.test.mjs scripts/test-rbac-single-decision-point.mjs",
+        "result": "Checked 4 files in 407ms. No fixes applied.（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本次只补统一记录面缺口与故事判据，不改 lib/rbac-decision.js 的判序/语义/决策记录 schema，不改岗位继承规则；fleet runner 侧另有独立 fleet_rbac_decisions 表不在本包范围。",
+      "全量 RBAC 测试存在与本次改动无关的基线漂移（pkt-102 已记录的 host-wire 快照过期与兄弟仓服务清单漂移），本包刻意不触碰冲突三件套 lib/rbac-host-routes.js、rbac/services/facet-host.json、server.js。",
+      "验收探针依赖本机 PostgreSQL（FACET_PG_URI 或 TIDE_PG_*）；已在本地真实 PostgreSQL 临时 schema 与真实 ACP 子进程/文件 IO 上跑通，未在集群或线上进程重跑端到端。",
+      "POST /api/rbac/dir-check 与 /api/rbac/toolface 的记录以注入 store.recordDecision 为条件；仅注入只读 store（无 recordDecision）的调用方仍只回判定不落库。"
+    ],
+    "followUps": [
+      "后续如把 host 路由清单/快照与最新 server.js 对齐，应由相应收编工作包单独重新生成，避免与本包冲突。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "rbac-toolface-lib",
+      "path": "../../../../../lib/rbac-toolface.js"
+    },
+    {
+      "id": "facet-rbac-routes",
+      "path": "../../../../../facet/rbac-routes.js"
+    },
+    {
+      "id": "rbac-single-decision-point-tests",
+      "path": "../../../../../test/rbac-single-decision-point.test.mjs"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-rbac-single-decision-point.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-112 收口（sprint-20261229-032154，基于当前工作树重做并规避上次 land 冲突三件套）：dir-check/toolface 判定接入同一 rbac_decisions 决策记录面 + evaluateToolCall 组门/工具面拒绝统一 decision + A1/A2 单测与真 PG 场景探针全绿；补全 blocks/refs 并置 status=review"
+    }
+  ]
+}

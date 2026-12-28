@@ -989,6 +989,8 @@ export function registerRbacRoutes(app, { resolveUser, store, actorOf = null, ge
   });
 
   // 目录访问裁决（读/写分开、默认拒绝）；acp-chat 的 fs 请求走同一个 evaluateDirAccess。
+  // 每次裁决都按 decisionRecord() 同一 schema 落 rbac_decisions（channel=dir-check）——
+  // 工具/目录/业务三面共用一份决策记录面（us-rbac-single-decision-point A1）。
   app.post("/api/rbac/dir-check", async (req, res) => {
     if (!requireUser(req, res)) return;
     const body = req.body && typeof req.body === "object" ? req.body : {};
@@ -996,6 +998,24 @@ export function registerRbacRoutes(app, { resolveUser, store, actorOf = null, ge
       const principal = body.principal ?? principalFromRequest(req, resolveUser);
       const policies = await store.livePolicies();
       const out = evaluateDirAccess({ principal, action: body.action, path: body.path, policies });
+      if (typeof store.recordDecision === "function") {
+        const base = out.decision && typeof out.decision === "object" ? out.decision : {};
+        const record = decisionRecord(
+          {
+            ...base,
+            principal: principal ?? base.principal ?? null,
+            action: out.action ?? base.action ?? null,
+            resource: out.resource ?? base.resource ?? null,
+            verdict: out.verdict ?? base.verdict ?? "default-deny",
+            decision: out.allowed === true,
+            enforced: base.enforced === true,
+            policyId: out.policyId ?? base.policyId ?? null,
+            reason: out.reason ?? base.reason ?? null,
+          },
+          { channel: "dir-check", requestId: req.get?.("x-request-id") || null },
+        );
+        await Promise.resolve(store.recordDecision(record)).catch(() => {});
+      }
       res.json({ ok: true, ...out });
     } catch (e) {
       res.status(500).json({ ok: false, error: e.message });
@@ -1053,9 +1073,32 @@ export function registerRbacRoutes(app, { resolveUser, store, actorOf = null, ge
           persona: { tools: personaTools },
           extraLayers: body.extraLayers,
         });
+        const d = compiled.decision && typeof compiled.decision === "object" ? compiled.decision : null;
+        const verdict = compiled.verdict ?? d?.verdict ?? (compiled.allowed === true ? "allow" : "default-deny");
+        // 一次工具调用裁决同样落统一决策记录面（channel=toolface），与目录/业务
+        // 同一 decisionRecord schema（us-rbac-single-decision-point A1）。
+        if (typeof store.recordDecision === "function") {
+          const record = decisionRecord(
+            d ?? {
+              principal: principal ?? null,
+              action: "call",
+              resource: `tool:${body.tool}`,
+              verdict,
+              decision: compiled.allowed === true,
+              enforced: compiled.allowed !== true,
+              policyId: null,
+              mode: null,
+              reason: compiled.reason ?? null,
+            },
+            { channel: "toolface", requestId: req.get?.("x-request-id") || null },
+          );
+          await Promise.resolve(store.recordDecision(record)).catch(() => {});
+        }
         out.call = {
           allowed: compiled.allowed,
           stage: compiled.stage ?? null,
+          verdict,
+          policyId: d?.policyId ?? null,
           reason: compiled.reason ?? null,
           inFace: face.tools === null ? true : face.tools.some((p) => patternMatchesTool(p, body.tool)),
         };
