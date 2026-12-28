@@ -1135,9 +1135,13 @@
       ? p.gateResults
       : (Array.isArray(method.gates) ? method.gates.map((g) => ({ ...g, status: "pending", detail: "尚未执行" })) : []);
     if (gateList.length) {
+      const sprintIdForApprove = state.payload?.selected?.sprintId || "<sprintId>";
       const gateRows = gateList.map((g) => {
         const mark = g.status === "passed" ? "✓" : g.status === "failed" ? "✗" : g.status === "skipped" ? "↷" : "○";
-        return '<li>' + mark + ' ' + esc((g.required ? "[必选] " : "[可选] ") + (g.title || g.id) + " (" + g.id + " · " + (g.stage || "—") + "/" + (g.type || "—") + (g.check ? "/" + g.check : "") + ")") + ' <span class="muted">' + esc(g.status || "pending") + '</span>' + (g.detail ? '<div class="muted" style="margin-top:2px">' + esc(g.detail) + '</div>' : "") + '</li>';
+        const approveHint = g.type && g.type !== "auto" && g.status !== "passed"
+          ? '<div class="mono" style="font-size:11px;margin-top:2px">批准：node facet/cli/facet.js sprint approve --id ' + esc(sprintIdForApprove) + ' --packet ' + esc(p.id) + ' --gate ' + esc(g.id) + ' --by &lt;who&gt; --note "..."</div>'
+          : "";
+        return '<li>' + mark + ' ' + esc((g.required ? "[必选] " : "[可选] ") + (g.title || g.id) + " (" + g.id + " · " + (g.stage || "—") + "/" + (g.type || "—") + (g.check ? "/" + g.check : "") + ")") + ' <span class="muted">' + esc(g.status || "pending") + '</span>' + (g.detail ? '<div class="muted" style="margin-top:2px">' + esc(g.detail) + '</div>' : "") + approveHint + '</li>';
       }).join("");
       sections.push('<div class="d-section"><h3>方法门禁（通过 ' + gateList.filter((g) => g.status === "passed" || g.status === "skipped").length + '/' + gateList.length + '）</h3><ul class="d-list">' + gateRows + '</ul></div>');
     }

@@ -432,7 +432,7 @@ function publicGuide({ selectedId, repoRoot, env }) {
       "GET 只读；响应包含 selected（当前 sprint 摘要 + packets）、sprints（所有历史/当前 sprint 摘要）、pipeline（任务如何运行）、runtime（supervisor/runner/heartbeat/磁盘/日志尾部）。",
 "selected.sprintId 是稳定的机器批次 ID，selected.name（配合 selected.nameSource=explicit|auto）是看板主标题的人类可读名称；sprints[] 同样返回两者（显式 name 来自 sprint plan --name，否则由 storyGroups 动态推导）。",
       "selected.mode / modeName / modePlugin / storyGroups / modePlugin.materials / modePlugin.documents / modePlugin.method 描述本批使用的开发模式、story 分组、注入的辅助材料、文档交付物声明（固定 template id/version/digest）与方法层（阶段/门禁/角色/文档阶段绑定/记忆与 A2A 绑定）。",
-      "每个 packet 带 stageProgress（阶段完成/当前/阻塞）、gateResults + gateProgress（门禁通过/失败/待定）、documentResults + documentProgress（文档已产出/缺失/无效/待校验；format=object 的文档校验 object-template 实例结构与模板摘要），以及 memoryBinding（解析后的记忆 scope/key）。",
+      "每个 packet 带 stageProgress（阶段完成/当前/阻塞）、gateResults + gateProgress（门禁通过/失败/待定）、documentResults + documentProgress（文档已产出/缺失/无效/待校验；format=object 的文档校验 object-template 实例结构与模板摘要）、gateApprovals/gateApprovalLog（人工/judge 裁决记录）以及 memoryBinding（解析后的记忆 scope/key）。manual/judge 门禁用 `facet sprint approve --id <sprintId> --packet <pktId> --gate <gateId> [--by who] [--note text] [--revoke]` 批准/撤销，通过后 packet 自动回到 awaiting_integration。",
       "选择开发模式：facet mode recommend --goal \"...\" --repo . 给出排序建议；facet mode validate --repo . 校验；facet mode use <id> --repo . 写入 ~/.facet/dispatch/dev-mode，supervisor 下一拍用新模式规划；tide-guide 的 tide-sprint 技能是同一套流程的人/智能体说明。",
       "用 selected.packets[].status / statusColumn 判断哪些任务在跑、排队、完成或需要关注；lastError/summary/commitSha 给出结果。",
       "用 ?view=summary 拉轻量清单，用 ?id=<sprintId> 切换历史 sprint，用 ?status=... 或 ?column=... 过滤。",
@@ -448,6 +448,9 @@ function publicGuide({ selectedId, repoRoot, env }) {
       modeRecommend: "node facet/cli/facet.js mode recommend --goal \"...\" --repo .",
       modeUse: "node facet/cli/facet.js mode use <id|none> --repo .",
       modeValidate: "node facet/cli/facet.js mode validate --repo .",
+      sprintApprove: selectedId
+        ? `node facet/cli/facet.js sprint approve --id ${selectedId} --packet <pktId> --gate <gateId> [--by who] [--note text] [--revoke]`
+        : "node facet/cli/facet.js sprint approve --id <sprintId> --packet <pktId> --gate <gateId> [--by who] [--note text] [--revoke]",
       goalScan: "node facet/cli/facet.js goal scan --repo . --include-changes",
       list: "node facet/cli/facet.js sprint list",
     },
@@ -481,6 +484,8 @@ function compactPacket(packet) {
     documentProgress: packet.documentProgress ?? null,
     gateResults: Array.isArray(packet.gateResults) ? packet.gateResults : [],
     documentResults: Array.isArray(packet.documentResults) ? packet.documentResults : [],
+    gateApprovals: packet.gateApprovals && typeof packet.gateApprovals === "object" ? packet.gateApprovals : {},
+    ...(Array.isArray(packet.gateApprovalLog) ? { gateApprovalLog: packet.gateApprovalLog.slice(-20) } : {}),
   };
 }
 

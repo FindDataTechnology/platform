@@ -11,6 +11,9 @@ import {
   deriveStageProgress,
   summarizeGateResults,
   summarizeDocumentResults,
+  gateApprovalInfo,
+  hasBlockingGateFailures,
+  applyGateDecision,
 } from "../lib/development-gates.js";
 import {
   normalizeBindings,
@@ -341,4 +344,93 @@ test("object-format documents scaffold draft instances, validate template pins, 
   } finally {
     fs.rmSync(wt, { recursive: true, force: true });
   }
+});
+
+test("manual/judge gate decisions update gate results, approval audit log, and packet status transitions", () => {
+  const method = {
+    stages: [{ id: "verify", title: "Verify" }, { id: "land", title: "Land" }],
+    gates: [
+      { id: "acceptance", stage: "verify", title: "验收", type: "auto", required: true, check: "result-done" },
+      { id: "review", stage: "land", title: "人工评审", type: "judge", required: true },
+      { id: "integration", stage: "land", title: "集成验证", type: "auto", required: true, check: "integration-verify" },
+    ],
+  };
+  const packet = {
+    id: "pkt-001",
+    status: "verify_failed",
+    resultMarker: "DONE",
+    lastError: "method gate failed: review (pending)",
+    gateResults: [
+      { id: "acceptance", stage: "verify", title: "验收", type: "auto", required: true, status: "passed", blocking: false, detail: "ok" },
+      { id: "review", stage: "land", title: "人工评审", type: "judge", required: true, status: "pending", blocking: true, detail: "需要 judge 裁决" },
+      { id: "integration", stage: "land", title: "集成验证", type: "auto", required: true, status: "pending", blocking: false, detail: "deferred" },
+    ],
+  };
+  const approved = applyGateDecision({
+    packet,
+    method,
+    gateId: "review",
+    approved: true,
+    by: "alice",
+    note: "场景与证据已复核",
+    now: 1_700_000_000_000,
+  });
+  assert.equal(approved.ok, true);
+  assert.equal(approved.statusChanged, true);
+  assert.equal(approved.packetStatus, "awaiting_integration");
+  assert.equal(packet.status, "awaiting_integration");
+  assert.equal(packet.lastError, null);
+  assert.equal(packet.gateResults.find((g) => g.id === "review").status, "passed");
+  assert.equal(packet.gateResults.find((g) => g.id === "review").blocking, false);
+  assert.match(packet.gateResults.find((g) => g.id === "review").detail, /alice.*场景与证据已复核/);
+  assert.equal(packet.gateApprovals.review.approved, true);
+  assert.equal(packet.gateApprovals.review.by, "alice");
+  assert.equal(packet.gateApprovalLog.length, 1);
+  assert.equal(gateApprovalInfo(packet, "review").approved, true);
+
+  const revoked = applyGateDecision({
+    packet,
+    method,
+    gateId: "review",
+    approved: false,
+    by: "bob",
+    note: "发现证据不足",
+    now: 1_700_000_100_000,
+  });
+  assert.equal(revoked.statusChanged, true);
+  assert.equal(packet.status, "verify_failed");
+  assert.match(packet.lastError, /method gate failed: review/);
+  assert.equal(packet.gateResults.find((g) => g.id === "review").status, "pending");
+  assert.equal(packet.gateResults.find((g) => g.id === "review").blocking, true);
+  assert.equal(packet.gateApprovals.review.approved, false);
+  assert.equal(packet.gateApprovals.review.by, "bob");
+  assert.equal(packet.gateApprovalLog.length, 2);
+
+  assert.throws(
+    () => applyGateDecision({ packet, method, gateId: "acceptance", approved: true }),
+    (err) => err?.code === "GATE_NOT_APPROVABLE",
+  );
+  assert.throws(
+    () => applyGateDecision({ packet, method, gateId: "missing", approved: true }),
+    (err) => err?.code === "GATE_NOT_FOUND",
+  );
+  packet.status = "integrated";
+  assert.throws(
+    () => applyGateDecision({ packet, method, gateId: "review", approved: true }),
+    (err) => err?.code === "PACKET_ALREADY_INTEGRATED",
+  );
+
+  const legacyApproved = evaluatePacketGates({
+    method: { stages: [{ id: "land", title: "Land" }], gates: [{ id: "review", stage: "land", title: "评审", type: "judge", required: true }] },
+    packet: { id: "pkt-002", resultMarker: "DONE", gateApprovals: { review: true } },
+    worktree: null,
+  });
+  assert.equal(legacyApproved.ok, true);
+  assert.equal(legacyApproved.gateResults[0].status, "passed");
+  assert.equal(legacyApproved.gateResults[0].blocking, false);
+
+  assert.equal(hasBlockingGateFailures({ gateResults: [{ id: "integration", required: true, status: "failed", blocking: true }] }), false);
+  assert.equal(hasBlockingGateFailures({ gateResults: [{ id: "delivery-docs", required: true, status: "failed", blocking: true }] }), true);
+  assert.equal(hasBlockingGateFailures({ gateResults: [{ id: "review", required: true, status: "pending", blocking: true }] }), true);
+  assert.equal(hasBlockingGateFailures({ gateResults: [{ id: "review", required: false, status: "failed", blocking: false }] }), false);
 });

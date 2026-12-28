@@ -653,3 +653,111 @@ test("sprint run blocks a DONE packet with missing required document and passes 
     fs.rmSync(passStore, { recursive: true, force: true });
   }
 });
+
+test("manual/judge gates block integration until approved and freeze after integration", async () => {
+  const repo = makeRepoWithMode();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-dev-mode-approve-"));
+  try {
+    const modePath = path.join(repo, "modes", "fast-sprint", "mode.json");
+    const manifest = JSON.parse(fs.readFileSync(modePath, "utf8"));
+    manifest.method.gates.push({
+      id: "release-review",
+      stage: "land",
+      title: "发布评审",
+      type: "judge",
+      required: true,
+      description: "人工确认实现与证据后方可集成。",
+    });
+    fs.writeFileSync(modePath, JSON.stringify(manifest, null, 2) + "\n");
+    git(repo, ["add", "."]);
+    git(repo, ["commit", "-qm", "add judge gate"]);
+
+    let r = await runSprintCli(["plan", "--repo", repo, "--limit", "1", "--id", "approve-flow", "--dir", store]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+
+    r = await runSprintCli([
+      "run", "--id", "approve-flow", "--dir", store, "--capacity", "1", "--timeout-ms", "5000",
+      "--no-auto-integrate", "--no-auto-land",
+    ], {
+      runChatTurn: async ({ packet }) => {
+        fs.writeFileSync(path.join(packet.worktree, `${packet.id}.txt`), "work awaiting judge approval\n");
+        fillPacketDocuments(packet);
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nimplemented", sessionId: "sid-review" } };
+      },
+      sleep: async () => {},
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.stats.byStatus.verify_failed, 1, JSON.stringify(r.out));
+
+    let shown = await runSprintCli(["show", "--id", "approve-flow", "--dir", store]);
+    let pkt = shown.out.packets[0];
+    assert.equal(pkt.status, "verify_failed");
+    assert.equal(pkt.gateResults.find((g) => g.id === "release-review").status, "pending");
+    assert.equal(pkt.gateResults.find((g) => g.id === "release-review").blocking, true);
+
+    // Manual integrate must not merge a packet blocked by a non-integration gate.
+    r = await runSprintCli(["integrate", "--id", "approve-flow", "--dir", store]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.integrated, 0, JSON.stringify(r.out));
+    shown = await runSprintCli(["show", "--id", "approve-flow", "--dir", store]);
+    assert.equal(shown.out.packets[0].status, "verify_failed");
+
+    r = await runSprintCli([
+      "approve", "--id", "approve-flow", "--packet", "pkt-001", "--gate", "release-review",
+      "--by", "alice", "--note", "实现与证据已复核", "--dir", store,
+    ]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.approved, true);
+    assert.equal(r.out.statusChanged, true);
+    assert.equal(r.out.packetStatus, "awaiting_integration");
+    shown = await runSprintCli(["show", "--id", "approve-flow", "--dir", store]);
+    pkt = shown.out.packets[0];
+    assert.equal(pkt.status, "awaiting_integration");
+    assert.equal(pkt.gateResults.find((g) => g.id === "release-review").status, "passed");
+    assert.equal(pkt.gateResults.find((g) => g.id === "release-review").blocking, false);
+    assert.match(pkt.gateResults.find((g) => g.id === "release-review").detail, /alice.*实现与证据已复核/);
+    assert.equal(pkt.gateApprovals["release-review"].by, "alice");
+    assert.equal(pkt.gateApprovalLog.length, 1);
+
+    // Revoking a required approval moves the packet back to verify_failed.
+    r = await runSprintCli([
+      "approve", "--id", "approve-flow", "--packet", "pkt-001", "--gate", "release-review",
+      "--revoke", "--by", "bob", "--note", "补充证据后再集成", "--dir", store,
+    ]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.approved, false);
+    assert.equal(r.out.statusChanged, true);
+    assert.equal(r.out.packetStatus, "verify_failed");
+    shown = await runSprintCli(["show", "--id", "approve-flow", "--dir", store]);
+    pkt = shown.out.packets[0];
+    assert.equal(pkt.status, "verify_failed");
+    assert.equal(pkt.gateApprovals["release-review"].by, "bob");
+    assert.equal(pkt.gateApprovalLog.length, 2);
+
+    // Re-approve, then integrate for real.
+    r = await runSprintCli([
+      "approve", "--id", "approve-flow", "--packet", "pkt-001", "--gate", "release-review",
+      "--by", "alice", "--dir", store,
+    ]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.packetStatus, "awaiting_integration");
+    r = await runSprintCli(["integrate", "--id", "approve-flow", "--dir", store]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.integrated, 1, JSON.stringify(r.out));
+    shown = await runSprintCli(["show", "--id", "approve-flow", "--dir", store]);
+    pkt = shown.out.packets[0];
+    assert.equal(pkt.status, "integrated");
+    assert.equal(pkt.gateResults.find((g) => g.id === "integration").status, "passed");
+
+    // Integrated packet approvals are frozen.
+    r = await runSprintCli([
+      "approve", "--id", "approve-flow", "--packet", "pkt-001", "--gate", "release-review",
+      "--revoke", "--by", "bob", "--dir", store,
+    ]);
+    assert.equal(r.code, 1, JSON.stringify(r));
+    assert.equal(r.err?.error?.code, "PACKET_ALREADY_INTEGRATED");
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});

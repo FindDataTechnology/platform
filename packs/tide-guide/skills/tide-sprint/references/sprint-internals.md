@@ -37,6 +37,7 @@ facet sprint loop  [--repo .] [--mode <modeId|none>] [--limit <1..200>] [--capac
 facet sprint status --id <sprintId> [--dir <sprintDir>]
 facet sprint recover --id <sprintId> [--dir <sprintDir>]
 facet sprint cleanup --id <sprintId> [--dir <sprintDir>]
+facet sprint approve --id <sprintId> --packet <pktId> --gate <gateId> [--by <who>] [--note <text>] [--revoke] [--dir <sprintDir>]
 facet sprint integrate --id <sprintId> [--verify-command <cmd>] [--only ...] [--dir <sprintDir>]
 facet sprint land --id <sprintId> [--remote gitee] [--verify-command <cmd>] [--dir <sprintDir>]
 ```
@@ -78,7 +79,7 @@ manifest 关键字段（完整校验在 `lib/development-modes.js`）：
 - 规划时把模式 manifest 摘要、材料全文与 sha256、documents 与 method 写入 `sprint.modeSnapshot`，method/documents 同时计入 mode digest，可复现同一批次的规划契约。
 - `buildPacketPrompt` 把材料全文、约束、结果标记、method 的阶段/退出标准/门禁/角色、packet 文档输出路径（`format=object` 时给出 `instance.json` 路径与对象文档产出规则）与 fd-memory/A2A 绑定说明注入每个 packet 提示词；`packet.documents` 保存已解析路径与 `format`；每个 packet 初始化 `documentResults`（pending/not_applicable）与 `gateResults`（pending）并记录 `memoryBinding`（scope/keyBy/keyValue）。
 - `runOnePacket` 在确保 worktree 后、会话前调用 `scaffoldObjectDocuments`：为 applicable 的 `format=object` 文档调用 object-template `initInstance` 初始化 draft `instance.json`（已有则跳过不覆盖），结果记入 `packet.documentScaffold`。
-- 运行时会话结束后 `evaluatePacketGates` 执行 auto 门禁并写 `documentResults`/`gateResults`：`result-done` 检查 DONE 且无 lastError；`documents-required` 检查所有 applicable 必选文档 `present`（file 非空；object 必须通过 `validateObjectDocument`：模板 pin 一致、blocks schema、no-placeholder、refs-resolve、status 为 review/approved，否则 `invalid` 阻断）；`verify-command` 按配置执行（未配置则 skipped）；`command` 在工作树执行；`integration-verify` 留待串行集成后由 `applyIntegrationGateResults` 回写。任何 required blocking gate 失败把 packet 置 `verify_failed`，不进入集成；required manual/judge 未在 `packet.gateApprovals[gateId]` 批准时 pending 并阻断，可选 manual/judge 仅记录。
+- 运行时会话结束后 `evaluatePacketGates` 执行 auto 门禁并写 `documentResults`/`gateResults`：`result-done` 检查 DONE 且无 lastError；`documents-required` 检查所有 applicable 必选文档 `present`（file 非空；object 必须通过 `validateObjectDocument`：模板 pin 一致、blocks schema、no-placeholder、refs-resolve、status 为 review/approved，否则 `invalid` 阻断）；`verify-command` 按配置执行（未配置则 skipped）；`command` 在工作树执行；`integration-verify` 留待串行集成后由 `applyIntegrationGateResults` 回写。任何 required blocking gate 失败把 packet 置 `verify_failed`，不进入集成；required manual/judge 未在 `packet.gateApprovals[gateId]` 批准时 pending 并阻断，可选 manual/judge 仅记录。用 `facet sprint approve --id <sprintId> --packet <pktId> --gate <gateId> [--by who] [--note text] [--revoke]` 写入 `{approved,by,note,at}` 与 `gateApprovalLog`（保留 legacy 布尔批准兼容）：批准最后一个阻断门禁使 `verify_failed` 回到 `awaiting_integration`，撤销 required 批准使 `awaiting_integration` 退回 `verify_failed`；auto gate 不可手批，`integrated`/`landed` 包审批冻结。`sprint integrate` / loop 后置集成跳过仍有非 integration 阻断门禁的 `verify_failed` 包。
 - `bindings.memory` 解析为 scope/key 并进入提示词；`run` 拉起子进程时设置 env `FACET_SPRINT_MEMORY_SCOPE` / `FACET_SPRINT_MEMORY_KEY_BY` / `FACET_SPRINT_MEMORY_KEY_VALUE`；`bindings.a2a` 在 `blocked`/`verify_failed`/`failed` 时调用 `maybeNotifyA2A` 发送 JSON-RPC `message/send` 到 `bindings.a2a.endpoint` 或 `FACET_A2A_ENDPOINT`（无 endpoint 记录 skipped，不阻断），结果写入 `packet.a2aNotification`。
 - `sprint.storyGroups` 聚合 `key/count/storyIds/changeIds/packetIds`；`packet.group` 标出所属分组。
 
@@ -108,7 +109,7 @@ manifest 关键字段（完整校验在 `lib/development-modes.js`）：
 | 模式 id 不存在 | `DEV_MODE_NOT_FOUND` | `facet mode list --repo .` 查可用 id；确认仓库有 `modes/<id>/mode.json` |
 | manifest/材料越界/缺失/超长/documents 未固定模板/method 非法 stage 或 gate | `DEV_MODE_INVALID` | 修 `modes/<id>/mode.json` / `materials/`；`facet mode validate --repo .` 绿后再 `facet mode use <id>` |
 | 模式切换后当前批次没变 | 当前 sprint 的 `modeSnapshot` 固定 | 当前批次继续用旧快照；下一批自动用新 devMode，不手改 sprint JSON |
-| 包完成但未进入集成 | `verify_failed` + `gateResults` blocking | 看 `lastError`/`gateResults`/`documentResults`：file 文档补齐非空，object 文档补全 `<path>/instance.json` 的 blocks 并把 `status` 设为 `review`/`approved`（或修复模板 pin/refs/占位符）、修验证命令/自定义 command、批准 required manual/judge gate；`--force --only <pkt>` 重跑 |
+| 包完成但未进入集成 | `verify_failed` + `gateResults` blocking | 看 `lastError`/`gateResults`/`documentResults`：file 文档补齐非空，object 文档补全 `<path>/instance.json` 的 blocks 并把 `status` 设为 `review`/`approved`（或修复模板 pin/refs/占位符）、修验证命令/自定义 command、用 `sprint approve --id <sprintId> --packet <pktId> --gate <gateId> --by <who> --note "..."` 批准 required manual/judge gate（`--revoke` 撤销；`integrate` 会跳过仍有阻断门禁的包）；`--force --only <pkt>` 重跑 |
 | 无任务可派 | `reason: "no gaps"` | 确认蓝图/活跃 change 缺口；supervisor 冷却后再扫 |
 | 磁盘不足 | `paused_low_disk` | `facet sprint cleanup --id <id>` 回收终态 worktree，等待在跑会话收尾；不要删 sprint 记录 |
 | 系统级 ACP 失败 | `paused_systemic_acp` | supervisor 自动修剪本地存储并冷却重试；检查 `/tmp/tide-sprint-loop.log` 与 Doubao CLI storage |

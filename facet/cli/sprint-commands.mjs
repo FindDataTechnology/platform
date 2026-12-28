@@ -11,7 +11,12 @@ import { scanRepoGaps } from "../../lib/goal-loop-scanner.js";
 import { facetHarnessName } from "../../lib/harness-alias.js";
 import { DEFAULT_DEV_MODE_ID, listDevModes, loadDevModeSnapshot, summarizeDevMode } from "../../lib/development-modes.js";
 import { recommendDevModes } from "../../lib/development-mode-recommend.js";
-import { evaluatePacketGates, applyIntegrationGateResults } from "../../lib/development-gates.js";
+import {
+  evaluatePacketGates,
+  applyIntegrationGateResults,
+  applyGateDecision,
+  hasBlockingGateFailures,
+} from "../../lib/development-gates.js";
 import { maybeNotifyA2A } from "../../lib/development-bindings.js";
 import { scaffoldObjectDocuments } from "../../lib/development-doc-objects.js";
 import { pruneDoubaoAcpLocalStorage } from "./doubao-storage.mjs";
@@ -33,7 +38,7 @@ import {
   refreshSprintStats,
 } from "../../lib/facet-sprint.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "include-planned", "force", "no-blueprints", "no-changes", "auto-integrate", "no-auto-integrate", "auto-land", "no-auto-land", "no-push"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "include-planned", "force", "no-blueprints", "no-changes", "auto-integrate", "no-auto-integrate", "auto-land", "no-auto-land", "no-push", "revoke"]);
 // Candidate ids already covered by a prior/active sprint in these states are
 // not planned again automatically. `interrupted` is intentionally absent: a
 // quota/timeout-interrupted packet is retried by a fresh packet in the next
@@ -57,6 +62,7 @@ const USAGE = [
   "facet sprint status --id sprintId [--dir dir]",
   "facet sprint recover --id sprintId [--dir dir]",
   "facet sprint cleanup --id sprintId [--dir dir]",
+  "facet sprint approve --id sprintId --packet pkt-001 --gate <gateId> [--by who] [--note text] [--revoke] [--dir dir]",
   "facet sprint integrate --id sprintId [--verify-command '...'] [--only pkt-001,pkt-002] [--dir dir]",
   "facet sprint land --id sprintId [--remote gitee] [--verify-command '...'] [--dir dir]",
 ];
@@ -1500,6 +1506,51 @@ function landIntegration({ sprint, persist, remote = "gitee", push = true, verif
   throw Object.assign(new Error(`land push failed after ${maxAttempts} attempts: ${String(lastError ?? "").slice(-500)}`), { code: "SPRINT_LAND_PUSH_FAILED" });
 }
 
+function runApprove({ flags }) {
+  const sprint = loadRecordOrThrow(flags);
+  const packetId = String(flags.packet ?? "").trim();
+  const gateId = String(flags.gate ?? "").trim();
+  if (!packetId || !gateId) {
+    throw Object.assign(new Error("approve requires --packet <pktId> and --gate <gateId>"), { code: "USAGE" });
+  }
+  const packet = (sprint.packets ?? []).find((p) => p.id === packetId);
+  if (!packet) throw Object.assign(new Error("packet not found: " + packetId), { code: "PACKET_NOT_FOUND", details: { packetId } });
+  const method = sprint.modeSnapshot?.method ?? sprint.modePlugin?.method ?? null;
+  if (!Array.isArray(method?.gates) || !method.gates.length) {
+    throw Object.assign(new Error("sprint has no method gates to approve"), { code: "GATE_NOT_FOUND", details: { packetId } });
+  }
+  const decision = applyGateDecision({
+    packet,
+    method,
+    gateId,
+    approved: !flags.revoke,
+    by: flags.by ?? "operator",
+    note: flags.note ?? "",
+  });
+  refreshSprintStats(sprint);
+  if (decision.statusChanged && packet.status === "awaiting_integration" && sprint.status !== "partially_integrated") {
+    sprint.status = "partially_integrated";
+  }
+  if (flags.file) {
+    fs.writeFileSync(path.resolve(flags.file), JSON.stringify(sprint, null, 2) + "\n", "utf8");
+  } else {
+    saveSprintRecord(sprint, { dir: flags.dir ? path.resolve(flags.dir) : null });
+  }
+  return {
+    ok: true,
+    sprintId: sprint.sprintId,
+    packetId,
+    gateId: decision.gateId,
+    approved: decision.approved,
+    approval: decision.approval,
+    statusChanged: decision.statusChanged,
+    packetStatus: decision.packetStatus,
+    blocking: decision.blocking,
+    gateResult: decision.gateResult,
+    stats: summarizeSprintPackets(sprint.packets),
+  };
+}
+
 async function runIntegrate({ flags }) {
   const sprint = loadRecordOrThrow(flags);
   const dir = flags.dir ? path.resolve(flags.dir) : null;
@@ -1512,7 +1563,10 @@ async function runIntegrate({ flags }) {
   const timeoutMs = intFlag(flags["timeout-ms"], "timeout-ms", { min: 1000, max: 3600000, fallback: 600000 });
   const targets = sprint.packets.filter((p) => {
     if (only && !only.has(p.id)) return false;
-    return ["awaiting_integration", "merge_conflict", "verify_failed"].includes(p.status) && p.branch && p.commitSha;
+    const eligible = p.status === "awaiting_integration"
+      || p.status === "merge_conflict"
+      || (p.status === "verify_failed" && !hasBlockingGateFailures(p));
+    return eligible && p.branch && p.commitSha;
   });
   const results = integrateTargetPackets({ sprint, targets, persist, integrationWt, integrationBranch, verifyCommand, timeoutMs });
   for (const packet of targets) {
@@ -1637,7 +1691,11 @@ async function runLoop({ flags, deps = {} }) {
   let postIntegrate = null;
   let postLand = null;
   const latest = readSprintRecord(id, { dir, env });
-  const awaiting = (latest?.packets ?? []).filter((p) => ["awaiting_integration", "merge_conflict", "verify_failed"].includes(p.status) && p.branch && p.commitSha);
+  const awaiting = (latest?.packets ?? []).filter((p) => (
+    p.status === "awaiting_integration"
+    || p.status === "merge_conflict"
+    || (p.status === "verify_failed" && !hasBlockingGateFailures(p))
+  ) && p.branch && p.commitSha);
   if (autoIntegrate && awaiting.length) {
     const integrateOut = await runIntegrate({ flags: { ...flags, id, "auto-integrate": autoIntegrate } });
     postIntegrate = { integrated: integrateOut.integrated, results: integrateOut.results };
@@ -1701,6 +1759,7 @@ export async function sprintMain(argv = [], deps = {}) {
     else if (cmd === "loop") result = await runLoop({ flags, deps });
     else if (cmd === "recover") result = runRecover({ flags });
     else if (cmd === "cleanup") result = runCleanup({ flags });
+    else if (cmd === "approve") result = runApprove({ flags });
     else if (cmd === "integrate") result = await runIntegrate({ flags });
     else if (cmd === "land") result = await runLand({ flags });
     else throw Object.assign(new Error("unknown sprint subcommand: " + cmd), { code: "USAGE" });

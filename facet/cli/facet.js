@@ -1378,7 +1378,8 @@ export const COMMANDS = [
       { name: "status", summary: "查看工作包状态、会话、分支、提交、阻塞与运行态" },
       { name: "recover", summary: "把已跑完但结算失败的 worktree 改动补提交为待集成分支（不重开会话）" },
       { name: "cleanup", summary: "回收已集成/blocked/no_changes 等终态包 worktree（保留分支与提交）" },
-      { name: "integrate", summary: "串行合并已完成分支到 sprint/<id>/integration，并运行验收命令" },
+      { name: "approve", summary: "批准/撤销 required manual/judge 门禁（--packet --gate [--by --note --revoke]），驱动 verify_failed ↔ awaiting_integration 状态流转并写审批审计" },
+      { name: "integrate", summary: "串行合并已完成分支到 sprint/<id>/integration，并运行验收命令（跳过仍有非 integration 阻断门禁的包）" },
       { name: "land", summary: "把 sprint 集成分支基于最新远端 main 合并并推送（失败保留集成分支，可重试）" },
     ],
     exitCodes: {"0":"成功","1":"执行失败（结构化错误 JSON 落 stderr）","2":"未知子命令 / 参数缺失"},
@@ -1389,10 +1390,11 @@ export const COMMANDS = [
       "facet sprint plan --repo . --mode recommend --goal \"先写规格和接口契约\" --dry-run",
       "facet sprint loop --repo . --mode fast-sprint --capacity 18 --limit 200 --auto-land --land-remote gitee",
       "facet sprint status --id <sprintId>",
+      "facet sprint approve --id <sprintId> --packet pkt-001 --gate <gateId> --by <who> --note '证据已复核'",
       "facet sprint integrate --id <sprintId> --verify-command 'node --test test/foo.test.mjs'",
     ],
     details: [
-      "工作包来自 lib/goal-loop-scanner.js 的实时扫描（蓝图故事 + 活跃 openspec 缺口），不读历史 changes 台账。开发模式插件位于 modes/<id>/mode.json，声明 planning.sources/selection/groupBy/capacity/limit、execution 默认值、prompt、materials、可选 documents 与可选 method（阶段/门禁/角色）；材料全文以 sha256 快照进 sprint.modeSnapshot 并注入每个 packet 提示词，documents 以固定 template {id, version, digest} 声明随 modeSnapshot 与 digest 固定（模式校验核对 objects/registry；format=object 文档由运行时初始化和校验对象实例，不内置模板渲染），method 的阶段/门禁/角色和文档阶段绑定随快照固定并注入提示词，story 按 groupBy 分组写入 sprint.storyGroups。每个包一个独立 git worktree 与持久 ACP 会话；合并只发生在 sprint/<id>/integration 串行集成工作树中，不直接改主分支；--auto-land 或 sprint land 才推进远端 main。看板：http://127.0.0.1:3155/sprint（只读 API GET /api/tide/sprint）；对应技能：tide-guide 的 tide-sprint。",
+      "工作包来自 lib/goal-loop-scanner.js 的实时扫描（蓝图故事 + 活跃 openspec 缺口），不读历史 changes 台账。开发模式插件位于 modes/<id>/mode.json，声明 planning.sources/selection/groupBy/capacity/limit、execution 默认值、prompt、materials、可选 documents 与可选 method（阶段/门禁/角色）；材料全文以 sha256 快照进 sprint.modeSnapshot 并注入每个 packet 提示词，documents 以固定 template {id, version, digest} 声明随 modeSnapshot 与 digest 固定（模式校验核对 objects/registry；format=object 文档由运行时初始化和校验对象实例，不内置模板渲染），method 的阶段/门禁/角色和文档阶段绑定随快照固定并注入提示词，story 按 groupBy 分组写入 sprint.storyGroups。required manual/judge 门禁默认 pending 阻断，用 sprint approve（--revoke 撤销）写入带审批人/备注/时间的 gateApprovals 与 gateApprovalLog，批准最后一个阻断门禁后包回到 awaiting_integration，已集成/落地包审批冻结；sprint integrate 跳过仍有非 integration 阻断门禁的 verify_failed 包。每个包一个独立 git worktree 与持久 ACP 会话；合并只发生在 sprint/<id>/integration 串行集成工作树中，不直接改主分支；--auto-land 或 sprint land 才推进远端 main。看板：http://127.0.0.1:3155/sprint（只读 API GET /api/tide/sprint）；对应技能：tide-guide 的 tide-sprint。",
     ],
   },
   {
