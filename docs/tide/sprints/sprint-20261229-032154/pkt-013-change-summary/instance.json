@@ -1,0 +1,141 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-013-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change ecommerce-tenant-onboarding 收尾归档：先为 delta spec 补齐实质 Purpose 段并用 openspec archive 把活跃 change 移入 openspec/changes/archive/2026-12-29-ecommerce-tenant-onboarding/，同时把 2 条新增 Requirement（含 acc-ec-to-1 / acc-ec-to-2 场景与声明-蓝图双侧登记场景）合并进 openspec/specs/ecommerce-tenant-onboarding/spec.md；归档前后两条场景判据均真跑兄弟仓 fd-erp-vertical-api pytest 并 pass，openspec strict 与蓝图 strict 校验通过，活跃区不再残留该 complete-but-open change。",
+    "changes": [
+      {
+        "area": "openspec/changes/ecommerce-tenant-onboarding/specs/ecommerce-tenant-onboarding/spec.md → openspec/changes/archive/2026-12-29-ecommerce-tenant-onboarding/specs/ecommerce-tenant-onboarding/spec.md",
+        "description": "归档前先运行 node scripts/openspec-ensure-purpose.mjs --root . --change ecommerce-tenant-onboarding 补入 `## Purpose` 段（原状态 missing）；脚本自动摘取的段落被截断在句中（止于 `fd_erp_vertical_api/storefront.`），改为实质 Purpose 说明：新租户开通是配置动作、开通后立即可匿名读且不串数据、未开通一律 404、无商品租户回 200 空集并明示「目录为空」、以真跑兄弟仓店面 pytest 判据为证据；openspec archive 将该 delta spec 原样带入归档目录。"
+      },
+      {
+        "area": "openspec/changes/ecommerce-tenant-onboarding → openspec/changes/archive/2026-12-29-ecommerce-tenant-onboarding",
+        "description": "执行 openspec archive ecommerce-tenant-onboarding --yes 完成收尾归档：Task status ✓ Complete，6 个文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/ecommerce-tenant-onboarding/spec.md、tasks.md、tasks.yaml）完整移入 archive/2026-12-29-ecommerce-tenant-onboarding/，活跃区不再残留该 change；唯一提示为非阻断的「proposal.md Why section should not exceed 1000 characters」。"
+      },
+      {
+        "area": "openspec/specs/ecommerce-tenant-onboarding/spec.md（新建主规格）",
+        "description": "openspec archive 创建主规格并合并 delta：Purpose 沿用 delta 的实质段落（非占位），`## Requirements` 写入 2 条 Requirement（「新租户开通是配置动作，开通后新租户路径立即可匿名读且不串数据」与「尚无商品的新开通租户匿名读目录返回空集并明示目录为空」）及 3 条 Scenario（acc-ec-to-1 / acc-ec-to-2 / 声明与蓝图双侧登记）。"
+      },
+      {
+        "area": "product-blueprints/ecommerce.yaml（仅核对，未改）",
+        "description": "核对 us-ec-tenant-onboarding 故事已登记 links.changes: [ecommerce-tenant-onboarding]（蓝图 version 11，故事 status 保持 draft）；归档后复跑蓝图 strict 校验仍通过。本包未修改蓝图故事正文、history 或状态。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-013-change-summary/instance.json",
+        "description": "补全本工作包必选 change-summary 对象实例的 blocks（summary / changes / verification / risks / followUps）、refs 与 changelog，并把 status 从 draft 置为 review，供运行时文档门禁校验。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs ecommerce-tenant-onboarding",
+        "result": "归档前运行：`ecommerce-tenant-onboarding: 2 scenario declaration(s) valid`，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-ecommerce-stories.mjs --story us-ec-tenant-onboarding --scenario acc-ec-to-1",
+        "result": "归档前与归档后各运行一次，均 pass：`pass us-ec-tenant-onboarding.acc-ec-to-1: 真跑 fd-erp-vertical-api test_onboard_tenant_with_initial_products_immediately_readable → 1 passed`，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-ecommerce-stories.mjs --story us-ec-tenant-onboarding --scenario acc-ec-to-2",
+        "result": "归档前与归档后各运行一次，均 pass：`pass us-ec-tenant-onboarding.acc-ec-to-2: 真跑 fd-erp-vertical-api test_onboarded_tenant_empty_catalog_returns_explicit_empty → 1 passed`，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate ecommerce-tenant-onboarding --strict",
+        "result": "补入 Purpose 后、归档前运行：`Change 'ecommerce-tenant-onboarding' is valid`，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive ecommerce-tenant-onboarding --yes",
+        "result": "`Task status: ✓ Complete`；`Specs to update: ecommerce-tenant-onboarding: create`；`+ 2 added`；`Change 'ecommerce-tenant-onboarding' archived as '2026-12-29-ecommerce-tenant-onboarding'.`，exit 0；归档目录 6 个文件齐全，活跃目录已移除",
+        "status": "passed"
+      },
+      {
+        "command": "openspec spec validate ecommerce-tenant-onboarding --strict",
+        "result": "归档后运行：`Specification 'ecommerce-tenant-onboarding' is valid`，exit 0（CLI 提示 openspec spec 命令已弃用，推荐 openspec validate --specs）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/ecommerce.yaml",
+        "result": "归档后运行：`product-blueprints/ecommerce.yaml: OK — 10 story(ies), version 11` + `✔ strict 通过`，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "整仓门禁仍红（4 tests / 3 pass / 1 fail）：失败断言 actual 列表为同批其他 46 个 complete-but-open change（含 ecommerce-search-filter (5/5)、ecommerce-stock-price-same-source (6/6) 等并行工作包），已不含 `ecommerce-tenant-onboarding (5/5)`（grep 命中 0），说明本 change 已移出 offender 列表",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-013-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "scripts/test-openspec-archive-hygiene.mjs 整仓仍红，因为同批仍有 46 个完整勾选但未归档的 change（属于其他并行工作包，如 ecommerce-search-filter、ecommerce-stock-price-same-source 等），本包按 scope 只收尾 ecommerce-tenant-onboarding。",
+      "两条场景判据真跑本机兄弟仓 ~/finddata/fd-erp-vertical-api 的 pytest 用例（依赖其 .venv/fastapi/pytest）；兄弟仓或依赖缺失的环境（如无兄弟仓的 CI/发布快照）探针会具名报红，不代表本仓文档归档问题。",
+      "归档后 archived delta spec 仍保留 `## ADDED Requirements` 的 delta 存档形态（openspec archive 标准行为）；合并后的主规格 openspec/specs/ecommerce-tenant-onboarding/spec.md 已转为 `## Requirements`。",
+      "归档后 `node scripts/check-story-acceptance-decl.mjs ecommerce-tenant-onboarding` 只读活跃目录，会输出 no acceptance.yaml scenarios (ok)；归档 change 的场景覆盖核对应走 blueprint 校验（本次已复核通过）。",
+      "本包只做收尾归档与证据复核，未改兄弟仓 storefront 代码、未改蓝图 us-ec-tenant-onboarding 的 draft 状态，也未执行 git push 或分支操作。"
+    ],
+    "followUps": [
+      "并行工作包继续收尾各自 complete-but-open change（如 ecommerce-search-filter、ecommerce-stock-price-same-source 等），全部归档后 scripts/test-openspec-archive-hygiene.mjs 整仓可转绿。",
+      "故事 us-ec-tenant-onboarding 保持 draft，待 Tide gate/verdict 按归档证据结算 verified（本包不手改故事状态）。",
+      "如需对归档 change 复跑 acceptance 声明校验，可让 check-story-acceptance-decl.mjs 兼容 archive/<date>-<id>/ 路径，或改用 check-product-blueprint changes 的归档行检查。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-ecommerce-tenant-onboarding/proposal.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-ecommerce-tenant-onboarding/tasks.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-ecommerce-tenant-onboarding/acceptance.yaml"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-ecommerce-tenant-onboarding/specs/ecommerce-tenant-onboarding/spec.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/ecommerce-tenant-onboarding/spec.md"
+    },
+    {
+      "id": "ecommerce-blueprint",
+      "path": "../../../../../product-blueprints/ecommerce.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-013 收尾归档 ecommerce-tenant-onboarding：补实质 Purpose 段后 openspec archive 为 2026-12-29-ecommerce-tenant-onboarding，主规格合并 2 条 Requirement / 3 条 Scenario，复跑两条真跑 pytest 场景判据与 openspec/蓝图 strict 校验通过"
+    }
+  ]
+}
