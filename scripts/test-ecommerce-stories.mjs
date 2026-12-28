@@ -39,6 +39,8 @@ const ERP_API_TEST_NAMES = {
   "acc-ec-15": "test_catalog_price_update_reflects_in_read_and_data_as_of",
   "acc-ec-16": "test_catalog_price_range_filter_matches_full_filter",
   "acc-ec-17": "test_catalog_no_match_returns_empty_with_explicit_no_match",
+  "acc-ec-to-1": "test_onboard_tenant_with_initial_products_immediately_readable",
+  "acc-ec-to-2": "test_onboarded_tenant_empty_catalog_returns_explicit_empty",
 };
 
 function erpVerticalApiRoot() {
@@ -206,6 +208,9 @@ const CHECKS = {
   // ── us-ec-search-filter：按关键词与价格区间过滤目录 ──
   "us-ec-search-filter.acc-ec-16": () => runStorefrontScenario("acc-ec-16"),
   "us-ec-search-filter.acc-ec-17": () => runStorefrontScenario("acc-ec-17"),
+  // ── us-ec-tenant-onboarding：新租户开通店面路径，目录立即可读 ──
+  "us-ec-tenant-onboarding.acc-ec-to-1": () => runStorefrontScenario("acc-ec-to-1"),
+  "us-ec-tenant-onboarding.acc-ec-to-2": () => runStorefrontScenario("acc-ec-to-2"),
 };
 const check = CHECKS[`${story}.${scenario}`];
 if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }
