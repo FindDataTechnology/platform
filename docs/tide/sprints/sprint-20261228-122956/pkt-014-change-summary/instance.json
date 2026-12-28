@@ -1,0 +1,115 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-014-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-rbac-external-proxy 验收闭环：在现行 main 既有接入代理实现上补齐三处契约缺口——转发上游前剥离全部入口 RBAC/裸身份头、x-rbac-verdict 对下游固定输出 allow/deny 二值（shadow 拒绝即 deny）、lib 侧 /health 直通返回 200 健康响应；新增真跑 A1-A4 四条验收场景的端到端测试，相关测试 55/55 通过。",
+    "changes": [
+      {
+        "area": "lib/rbac-business-proxy.js",
+        "description": "修复转发剥离边界：stripIdentityHeaders 从只摘部分 x-rbac-* 扩展为剥离全部 x-rbac-* 及裸入口身份头 x-facet-agent-id / x-facet-team-id / x-facet-role-id / x-facet-agent-owner（Bearer rbac1.* Authorization 仍剥离，上游自有凭据头保留），避免入口凭证泄露给上游；注入上游与回传入口的 x-rbac-verdict 固定为 allow/deny 二值，满足 A3 shadow 档 x-rbac-verdict=deny 的验收契约（裁决明细 verdict 仍保留在决策日志与 403 响应体）；executeProxyRequest 增加 passthrough-health 分支，直接返回 200 的 {ok:true,service:'rbac-proxy',path} 健康响应而不是因缺少 upstreamUrl 落 404。"
+      },
+      {
+        "area": "test/rbac-external-proxy-story.test.mjs",
+        "description": "新增故事 us-rbac-external-proxy 四条 Given/When/Then 端到端验收测试：用真实 rbac/services/erp.json + 真实 Facet registerRbacRoutes 的 POST /api/rbac/authorize + 真实 scripts/rbac-proxy.mjs startProxy + 桩上游覆盖 A1（先裁决后转发、凭证原样送 Facet 验签、上游收到 x-rbac-verdict=allow / x-rbac-principal 且收不到入口 RBAC 与裸身份凭证头）、A2（同一凭证 enforce 写 orders-create 403 RBAC_DENIED 且上游 0 次；body.amount 进入 args/context.args 供条件策略求值，500 放行 / 5000 拒绝）、A3（shadow 转发带 x-rbac-mode=shadow 与字面量 x-rbac-verdict=deny；Facet 不可达/非法 503 RBAC_UNAVAILABLE 且不转发；清单外写 403 RBAC_ROUTE_UNMAPPED；/health 直通 200 且不访问网络）、A4（签名 service 凭证调用 authorize 时忽略伪造 body.principal、按凭证主体落决策日志；无凭证/坏凭证 401 且 3 秒内返回不挂起）。"
+      },
+      {
+        "area": "test/rbac-business-proxy.test.mjs",
+        "description": "同步 shadow 档单测对 x-rbac-verdict 的断言：从裁决明细 default-deny 更新为对下游固定的 deny 二值，与 A3 契约及 docs/rbac-service-onboarding.md 的既有文档口径一致。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-122956/pkt-014-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs，status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind 不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/rbac-external-proxy-story.test.mjs test/rbac-business-proxy.test.mjs test/rbac-authorize-identity.test.mjs test/rbac-business-api.test.mjs",
+        "result": "tests 17 / pass 17 / fail 0 / cancelled 0 / skipped 0 / duration_ms 435.57，exit 0（A1/A2/A3/A4 四条故事验收 + 原有代理/授权路由/业务 API 测试全绿）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-authorize-identity.test.mjs test/rbac-business-proxy.test.mjs test/rbac-business-api.test.mjs test/rbac-service-manifest.test.mjs test/rbac-conditions.test.mjs test/rbac-decision.test.mjs test/rbac-identity.test.mjs test/rbac-manifest-gate.test.mjs test/rbac-external-proxy-story.test.mjs",
+        "result": "tests 55 / pass 55 / fail 0 / cancelled 0 / skipped 0 / duration_ms 921.91，exit 0（含 ERP 154 动作清单校验、全领域注册表 30 领域、acp-chat 45 动作扫描与条件策略测试）",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check lib/rbac-business-proxy.js test/rbac-business-proxy.test.mjs test/rbac-external-proxy-story.test.mjs",
+        "result": "Checked 3 files in 21ms. No fixes applied.（0 错误 0 警告），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白错误/冲突标记",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { documentResultsFor } from \"./lib/development-gates.js\"; ...'（fast-sprint 对象文档门禁校验）",
+        "result": "change-summary: status=present | 对象实例有效（doc-change-summary@1.0.0 · review）；architecture-impact: status=not_applicable | 条件 architecture_changed 未触发",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "当前 main 的 5ea71b2474 / 7a137f196c 已包含清单闸、rbac-proxy 与 /api/rbac/authorize 主体实现；本包补齐验收契约缺口（入口身份头剥离、x-rbac-verdict 二值化、/health lib 侧直通）并留档端到端验收测试，未改动 product-blueprints/*.yaml 或历史台账。",
+      "验收测试使用真实 registerRbacRoutes 路由处理器 + 内存策略/决策桩，Facet 与桩上游均为本机 loopback 真实 HTTP 服务；未连接真实 PostgreSQL 落库，真实库落库口径仍由既有 rbac 测试覆盖。",
+      "x-rbac-verdict 头改为 allow/deny 二值后，依赖裁决明细字符串（如 default-deny）判断的下游需改为读决策日志或 403 body.verdict；仓库内检索确认仅有既有代理单测断言该明细且已同步更新。",
+      "上次候选落地 main 时在 lib/rbac-host-routes.js、rbac/services/facet-host.json、server.js 冲突；本次基于当前 main（4d8007f2665e）重做且完全未改动这三个文件（authorize 路由已在 facet/rbac-routes.js 注册），避免重复冲突面。",
+      "工作树内 node_modules 为指向共享依赖的软链（.gitignore 已忽略，不入库），仅用于运行验收测试。"
+    ],
+    "followUps": [
+      "Tide gate 对本包证据结算后按流程收尾；后续清单或代理转发语义变更时复跑 node --test test/rbac-external-proxy-story.test.mjs。",
+      "如需对下游暴露更细的裁决原因（default-deny / 显式 deny），可在决策日志或 403 响应体扩展字段，不要破坏 x-rbac-verdict 的 allow/deny 二值契约。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "rbac-business-proxy",
+      "path": "../../../../../lib/rbac-business-proxy.js"
+    },
+    {
+      "id": "proxy-story-test",
+      "path": "../../../../../test/rbac-external-proxy-story.test.mjs"
+    },
+    {
+      "id": "proxy-unit-test",
+      "path": "../../../../../test/rbac-business-proxy.test.mjs"
+    },
+    {
+      "id": "rbac-proxy-script",
+      "path": "../../../../../scripts/rbac-proxy.mjs"
+    },
+    {
+      "id": "erp-service-manifest",
+      "path": "../../../../../rbac/services/erp.json"
+    },
+    {
+      "id": "rbac-authorize-routes",
+      "path": "../../../../../facet/rbac-routes.js"
+    },
+    {
+      "id": "agent-rbac-blueprint",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-014 基于当前 main 补全外对接入代理验收闭环：剥离全部入口身份头、x-rbac-verdict 二值化、/health lib 侧直通修复、新增 A1-A4 端到端验收测试并补全 blocks/refs，status 置 review"
+    }
+  ]
+}
