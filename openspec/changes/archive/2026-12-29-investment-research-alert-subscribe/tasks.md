@@ -21,8 +21,8 @@
 - [x] 2.7 `node --check scripts/capture-investment-research-alert-subscribe.mjs && node --check scripts/test-investment-research-stories.mjs && git diff --check` — 无空白错误
 - [x] 2.8 `node scripts/test-investment-research-stories.mjs --all` — 16 条投研场景判据全 pass
 
-## 3. 诚实边界 / 未做
+## 3. 诚实边界 / 已核对
 
-- [ ] 3.1 外部 `fd-daas-mcp` 的 `tools/list` 2026-12-29 实测只有只读告警工具、无 `alerts_subscribe`（回执记 `alerts_subscribe_tool_exposed: false`）；订阅/触发/状态读取载体落在本仓平台侧，不伪造上游订阅写回执
-- [ ] 3.2 账本存储使用记录接缝（ledgerStore）替代共享 PG 实例；投递与站内信走真实通知渠道运行时 + 真实 SQLite 落库
-- [ ] 3.3 故事 `status` 保持 `draft`，不改蓝图故事正文与验收场景，不手改 verified；是否升 verified / 归档留给流程门
+- [x] 3.1 外部 `fd-daas-mcp` 的 `tools/list` 2026-12-29 实测只有只读告警工具（`alerts_list_series` / `alerts_get_series_latest` / `alerts_list_alert_rules` / `alerts_list_channels` / `alerts_list_events`）、无 `alerts_subscribe`（回执 `source.alerts_list_series.alerts_subscribe_tool_exposed=false`，且回执不含操作者 key）；订阅/触发/状态读取载体落在本仓平台侧，不伪造上游订阅写回执
+- [x] 3.2 账本存储使用记录接缝（`ledgerStore` / `ledgerGetStore`，`lib/investment-alert-subscribe.js` 经 `recordNotifyInLedger`、capture 脚本注入记录型 `ledgerStore`）替代共享 PG 实例；投递与站内信走真实通知渠道运行时（`configureChannelRuntime` + inbox 渠道）+ 真实 SQLite 落库（`node:sqlite` `DatabaseSync` + `createNotificationStore`）
+- [x] 3.3 故事 `status` 保持 `draft`，不改蓝图故事正文与验收场景（相对登记前仅新增 `links.changes: [investment-research-alert-subscribe]`），不手改 verified；升 verified / 归档由流程门按场景证据处理（本次收口按流程执行 `openspec archive`）
