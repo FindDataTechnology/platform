@@ -57,7 +57,7 @@
 #
 # 首版落库 version 1；对解析字段的实质修订按版本纪律抬 version + 追加 history。
 schema: product-blueprint/v1
-version: 8
+version: 9
 updated: 2026-12-29
 
 vision: >-
@@ -290,6 +290,8 @@ user_stories:
     status: draft
     roles: [r-agent-builder, r-inv-analyst]
     domains: [investment-research]
+    links:
+      changes: [investment-research-readonly-write-guard]
     acceptance:
       - id: acc-inv-ro-1
         given: fd-daas-mcp 已接入且仅持只读权限（faq「查询与告警读取只读；写入需要单独授权」，web/public/domains.json:1254-1255）
@@ -301,6 +303,24 @@ user_stories:
         then: 目标行为——被拒绝并明确提示「写入需要单独授权」；今天只有 faq 散文声明（:1254-1255），无带日期的拒绝回执（错误码 + 响应文本），拿到回执前本场景不可判过
 
 history:
+  - version: 9
+    date: 2026-12-29
+    note: >-
+      us-inv-readonly-write-guard 挂 investment-research-readonly-write-guard：仓内新增投研只读访问守卫
+      （lib/investment-readonly-guard.js：缺省只读凭证；工具分类按 MCP annotations readOnlyHint 优先 +
+      2026-12-28/29 实测 26 个只读工具兜底 + 未知工具 fail-closed；只读调 alerts_list_series 与读订阅告警
+      状态带读前后状态快照证明无写入副作用；新建/评估/重试订阅与 MCP 写工具在触达服务/上游前 403 拒绝，
+      错误码 WRITE_REQUIRES_AUTHORIZATION + 提示「写入需要单独授权」+ 带日期拒绝回执含 response_text；
+      显式单独写授权才放行）；守卫自带最小告警订阅状态存储 lib/investment-readonly-subscriptions.js
+      （不依赖未合并的并行包；status/list/deliveryLog 纯读，subscribe/evaluate/retryDelivery 为写）；
+      REST /api/investment-research/readonly-guard/{policy,tools/call,denials,
+      alert-subscriptions[/status|/evaluate|/retry]}，server.js 最小注册；2026-12-29 经真实接线
+      buildWorkMcpPlan 连 fd-daas-mcp 实测 tools/list（29 工具 / 26 只读）并活取 alerts_list_series
+      （386 系列 / observations 320 个，目标 astock:000001_close latest_date=2026-11-18）+ 真实 loopback
+      HTTP 路由实跑只读读状态与三条写入拒绝，带日期回执入档
+      openspec/changes/investment-research-readonly-write-guard/receipts/readonly-write-guard-2026-12-29.json；
+      acc-inv-ro-1/acc-inv-ro-2 判据入 scripts/test-investment-research-stories.mjs。
+      故事正文/验收/status 保持 draft，不手改 verified。
   - version: 8
     date: 2026-12-29
     note: >-

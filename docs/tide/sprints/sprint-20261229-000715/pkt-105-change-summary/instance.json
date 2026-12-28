@@ -1,0 +1,159 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-105-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "基于当前工作树（sprint-20261229-000715 集成分支 9003141b09）重新补齐投研故事 us-inv-readonly-write-guard：新增投研只读访问守卫（lib/investment-readonly-guard.js + 守卫自带最小告警订阅状态存储 lib/investment-readonly-subscriptions.js + REST 路由），默认只读凭证可查 alerts_list_series 与读订阅告警状态且无写入副作用，任何写入在触达服务/上游前 403 WRITE_REQUIRES_AUTHORIZATION 并提示「写入需要单独授权」且留带日期拒绝回执；2026-12-29 经真实接线活取 fd-daas-mcp 重新生成带日期回执（386 系列 / observations 320 个 / 3 条拒绝），未复用上次未落地的旧回执，且未改上次冲突的 lib/rbac-host-routes.js 与 rbac/services/facet-host.json；acc-inv-ro-1 / acc-inv-ro-2 经单测、路由测试、场景探针与全量投研故事探针验证通过，故事 status 保持 draft 由 Tide 结算。",
+    "changes": [
+      {
+        "area": "lib/investment-readonly-guard.js",
+        "description": "新增投研只读访问守卫 createReadOnlyGuard（SCHEMA=investment-readonly-guard/1，拒绝回执 investment-readonly-denial/1）：授权缺省只读（scope=read, write_authorized=false），只有显式单独写授权（{scope:'write'} 或 {write_authorized:true}，可带 authorization_id）才放行写入；classifyTool 优先 MCP annotations（readOnlyHint=true 且非 destructiveHint=true 才是读），缺 annotations 时以 2026-12-28/29 实测 26 个只读工具集合兜底，写/未知/destructive fail-closed；callTool 对只读工具透传并标 read_only:true/write_side_effects:false，对写工具在调用 invoke 之前 403 拒绝并产出带 receipt_date、error.code、error.message、response_text、executed=false、upstream_called=false、side_effects.wrote=false 的拒绝回执；readSubscriptionStatus 读订阅状态并快照对比订阅列表/投递日志证明 state_unchanged；writeSubscription 对 alert_subscription.create/evaluate/retry 在调用服务前拒绝只读凭证；listDenials 支持按日期/动作/工具/错误码检索。"
+      },
+      {
+        "area": "lib/investment-readonly-subscriptions.js",
+        "description": "新增只读守卫载体的最小告警订阅状态存储 createReadonlySubscriptionService（SCHEMA=investment-readonly-subscriptions/1），不依赖未合并的并行包：subscribe 校验系列并写订阅状态；status/list/deliveryLog 纯读、不改状态（供读前后快照一致）；evaluate 对过期系列可触发一次（写状态/调账本记录/调投递）；retryDelivery 追加补投日志；非法入参抛具名 ReadonlySubscriptionValidationError（INVALID_SERIES/INVALID_RULE/INVALID_CHANNELS/INVALID_OBSERVATION）。"
+      },
+      {
+        "area": "server/routes/investment-readonly-guard.js；server.js",
+        "description": "新增 REST 面 registerInvestmentReadonlyGuardRoutes：GET /policy；POST /tools/call（只读工具经注入 toolInvoker 调上游、写工具 403 拒且不调上游）；GET /alert-subscriptions/status（只读读回告警状态带读前后快照与 state_unchanged）；POST /alert-subscriptions、/evaluate、/retry（只读凭证 403 不触达订阅服务、单独写授权才执行）；GET /denials；缺 toolInvoker 503 TOOL_INVOKER_UNAVAILABLE，订阅校验错误 400 具名 code。server.js 仅新增 1 条 import 与 1 次 registerInvestmentReadonlyGuardRoutes(ctx) 注册（+5 行）；为避开上次自动落地 main 的冲突，本次不修改 lib/rbac-host-routes.js 与 rbac/services/facet-host.json。"
+      },
+      {
+        "area": "lib/investment-readonly-guard.test.mjs；lib/investment-readonly-subscriptions.test.mjs；server/routes/investment-readonly-guard.test.js",
+        "description": "新增 17 条测试覆盖两条验收场景：分类/授权缺省只读/只读写工具不触达上游/写授权对照/读订阅状态无副作用快照/只读写三动作拒绝且不调服务/拒绝回执含日期错误码响应文本/策略口径；订阅存储写状态、纯读快照一致、evaluate 触发与 retry 补投、非法入参具名错误；REST policy、tools/call 读放行与写拒绝 403、缺执行器 503、订阅写 403 不落库不触发账本投递、拒绝回执列表、写授权 400 校验透传。"
+      },
+      {
+        "area": "scripts/capture-investment-research-readonly-write-guard.mjs；openspec/changes/investment-research-readonly-write-guard/receipts/readonly-write-guard-2026-12-29.json",
+        "description": "新增可复跑回执采集脚本：经真实接线 buildWorkMcpPlan（market-catalog fd-daas-mcp configTemplate.url + 操作者 Bearer key，key 不落盘）于 2026-12-29 实测 tools/list（29 工具 / 26 只读，含 alerts_list_series），起真实 loopback HTTP 路由（真守卫 + 真订阅状态存储 + 真 MCP invoker）实跑：只读凭证经 POST .../tools/call 活取 alerts_list_series（386 系列 / observations 320 个 / 目标 astock:000001_close@2026-11-18）→ 单独写授权建订阅（sub_10f331ad832d42ff）→ 只读 GET 订阅告警状态（alert_status=normal，读前后快照/账本/投递不变）→ 同一只读凭证发起新建订阅/评估订阅/MCP 写工具 alerts_create_alert_rule 三条写入全 403 且 upstream_calls_delta=0、状态不变 → GET 拒绝回执列表 3 条，写出带日期回执 readonly-write-guard-2026-12-29.json（不含操作者 key）。"
+      },
+      {
+        "area": "scripts/test-investment-research-stories.mjs",
+        "description": "新增 us-inv-readonly-write-guard.acc-inv-ro-1 / acc-inv-ro-2 两条场景判据：读取 2026-12-29 回执做结构断言（日期、只读凭证、alerts_list_series 386/320 与目标系列、读订阅状态无副作用与单独写授权对照、三条写入 403 错误码/提示/响应文本/未执行未触上游、状态/账本/投递不变、拒绝回执列表），对回执做负例自证（各篡改均判红），再用回执里的真实系列数据复跑真实 lib + 真实路由；回执路径兼容 openspec/changes 活跃路径与 archive 归档路径。"
+      },
+      {
+        "area": "openspec/changes/investment-research-readonly-write-guard/；product-blueprints/investment-research.yaml",
+        "description": "新增载体 change（.openspec.yaml、acceptance.yaml 2 条场景声明、proposal.md、specs/.../spec.md、tasks.yaml、receipts/readonly-write-guard-2026-12-29.json）并把 us-inv-readonly-write-guard 的 links.changes 登记该 change，蓝图 version 8→9 追加 history v9；故事正文、验收场景与 status=draft 保持不变，不手改 verified。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-105-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（summary/changes/verification/risks/followUps、refs、changelog），status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/capture-investment-research-readonly-write-guard.mjs",
+        "result": "captured openspec/changes/investment-research-readonly-write-guard/receipts/readonly-write-guard-2026-12-29.json date=2026-12-29 series=386 observations=320 target=astock:000001_close@2026-11-18 subscription=sub_10f331ad832d42ff denials=3 logged=3（退出码 0；回执不含操作者 key）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/investment-readonly-guard.test.mjs lib/investment-readonly-subscriptions.test.mjs server/routes/investment-readonly-guard.test.js",
+        "result": "tests 17 / pass 17 / fail 0（守卫 lib 8 条 + 订阅状态存储 4 条 + REST 路由 5 条）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --story us-inv-readonly-write-guard --scenario acc-inv-ro-1",
+        "result": "pass us-inv-readonly-write-guard.acc-inv-ro-1: 回执 date=2026-12-29：只读凭证经守卫调 alerts_list_series 返回 386 个系列（observations 320 个，目标 astock:000001_close latest_date=2026-11-18）；读订阅告警状态 normal 且读前后状态/账本/投递不变（write_side_effects=false）；单独写授权建订阅 sub_1 成功对照；真实现 lib+路由复跑一致；负例均判红（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --story us-inv-readonly-write-guard --scenario acc-inv-ro-2",
+        "result": "pass us-inv-readonly-write-guard.acc-inv-ro-2: 回执 date=2026-12-29：只读凭证发起 3 条写入（新建订阅/评估订阅/MCP 写工具）全部 403 WRITE_REQUIRES_AUTHORIZATION，提示「写入需要单独授权」，拒绝回执含日期/错误码/响应文本且 executed=false、upstream_called=false；订阅状态/账本/投递不变；真实现 lib+路由复跑拒绝成立且不触达服务/上游，单独写授权才放行；负例均判红（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --all",
+        "result": "investment-research 全部 14 条场景判据 pass（2 first-run + 2 series-lookup + 2 agent-wiring + 2 alert-backtest + 2 alert-delivery-log + 2 dashboard-caliber + 2 readonly-write-guard），退出码 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs investment-research-readonly-write-guard && node scripts/check-product-blueprint.mjs",
+        "result": "investment-research-readonly-write-guard: 2 scenario declaration(s) valid；product-blueprints/investment-research.yaml: OK — 10 story(ies), version 9（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --check server.js && node --check lib/investment-readonly-guard.js && node --check lib/investment-readonly-subscriptions.js && node --check server/routes/investment-readonly-guard.js && node --check scripts/capture-investment-research-readonly-write-guard.mjs && node --check scripts/test-investment-research-stories.mjs && git diff --check",
+        "result": "全部语法检查通过（SYNTAX_OK），git diff --check 退出码 0（无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "未修改 lib/rbac-host-routes.js 与 rbac/services/facet-host.json（上次自动落地 main 的冲突文件）：新增的 3 条 POST 宿主路由与 3 条 GET 宿主路由尚未收编进 facet-host 规范动作清单；当前工作树在本次改动前后运行 node scripts/rbac-host-wire-gen.mjs --check 均为 STALE（2 stale：lib/rbac-host-routes.js / rbac/services/facet-host.json，基线已因其他已合并包漂移），建议集成后统一重跑生成器收编，避免并行包各自生成造成冲突。",
+      "守卫自带的最小告警订阅状态存储 lib/investment-readonly-subscriptions.js 是进程内内存状态（非完整订阅告警/投递故事）；重启不保留；若并行包 us-inv-alert-subscribe 的 lib/investment-alert-subscribe.js 后续落地，可通过 ctx.alertSubscriptionService 注入统一服务，或再合并两套状态实现。",
+      "真实上游 fd-daas-mcp 仅在采集回执时活取（alerts_list_series / tools/list）；探针判据离线运行（读仓内带日期回执并复跑真实 lib+路由），不触网。MCP 写工具拒绝示例 alerts_create_alert_rule 取自仓内工具目录，由平台守卫在调用上游前挡下（upstream_called=false、upstream_calls_delta=0），不是上游服务端写拒绝回执；平台未向 fd-daas-mcp 发送真实写调用（避免误改上游数据/订阅状态）。",
+      "未运行全量单测套件（仓库约定只跑与改动直接相关的测试）；server.js 只做了语法检查与接线，未启动完整服务做浏览器/HTTP 端到端走查（路由层已由 loopback 真实路由测试与回执采集覆盖）。",
+      "工作树中 .facet-acp-sessions.json 为会话启动时环境自带的既有修改，不属于本工作包改动。",
+      "生产 server.js 的 ctx 当前未注入 toolInvoker：REST /api/investment-research/readonly-guard/tools/call 的只读上游调用需由集成方将真实 fd-daas-mcp invoker 注入 ctx.toolInvoker（未注入时返回 503 TOOL_INVOKER_UNAVAILABLE）；policy/denials/订阅状态与写拒绝相关路由无需注入即可用。活取回执已用真实接线 buildWorkMcpPlan + loopback 真实路由 + 真实 MCP invoker 实跑证明接口契约。"
+    ],
+    "followUps": [
+      "集成落地后运行 node scripts/rbac-host-wire-gen.mjs 收编新增宿主路由（含本包与既有 dashboard-caliber 等），并重跑 node --test test/rbac-host-wire.test.mjs 确认清单一致。",
+      "并行包 us-inv-alert-subscribe 落地后，评估把守卫路由的默认订阅服务替换为统一订阅服务（注册时传 ctx.alertSubscriptionService），消除两套订阅状态存储。",
+      "如需订阅状态跨重启保留或多副本共享，可把 createReadonlySubscriptionService 的进程内状态替换为文件/PostgreSQL 持久层（REST 面已支持注入自定义 alertSubscriptionService）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "readonly-guard-lib",
+      "path": "../../../../../lib/investment-readonly-guard.js"
+    },
+    {
+      "id": "readonly-subscriptions-lib",
+      "path": "../../../../../lib/investment-readonly-subscriptions.js"
+    },
+    {
+      "id": "readonly-guard-route",
+      "path": "../../../../../server/routes/investment-readonly-guard.js"
+    },
+    {
+      "id": "readonly-guard-lib-test",
+      "path": "../../../../../lib/investment-readonly-guard.test.mjs"
+    },
+    {
+      "id": "readonly-subscriptions-test",
+      "path": "../../../../../lib/investment-readonly-subscriptions.test.mjs"
+    },
+    {
+      "id": "readonly-guard-route-test",
+      "path": "../../../../../server/routes/investment-readonly-guard.test.js"
+    },
+    {
+      "id": "readonly-guard-capture",
+      "path": "../../../../../scripts/capture-investment-research-readonly-write-guard.mjs"
+    },
+    {
+      "id": "readonly-guard-receipt",
+      "path": "../../../../../openspec/changes/investment-research-readonly-write-guard/receipts/readonly-write-guard-2026-12-29.json"
+    },
+    {
+      "id": "investment-stories-probe",
+      "path": "../../../../../scripts/test-investment-research-stories.mjs"
+    },
+    {
+      "id": "server-wiring",
+      "path": "../../../../../server.js"
+    },
+    {
+      "id": "investment-research-blueprint",
+      "path": "../../../../../product-blueprints/investment-research.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-105 收口（基于当前集成分支 9003141b09 重做）：重新落地 us-inv-readonly-write-guard（只读守卫 lib + 守卫自带最小告警订阅状态存储 + REST 路由 + 真实 lib/路由测试 + 2026-12-29 重新活取 fd-daas-mcp 的带日期回执 sub_10f331ad832d42ff + 场景探针 + 蓝图双侧登记），避开上次冲突文件 lib/rbac-host-routes.js / rbac/services/facet-host.json，填入本次真实验证输出与 refs，status 置 review"
+    }
+  ]
+}

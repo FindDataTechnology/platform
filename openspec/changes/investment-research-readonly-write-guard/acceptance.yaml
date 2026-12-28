@@ -1,0 +1,12 @@
+# investment-research us-inv-readonly-write-guard 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-inv-readonly-write-guard
+    scenario: acc-inv-ro-1
+    kind: command-succeeds
+    target: node scripts/test-investment-research-stories.mjs --story us-inv-readonly-write-guard --scenario acc-inv-ro-1
+    expect: "pass"
+  - story: us-inv-readonly-write-guard
+    scenario: acc-inv-ro-2
+    kind: command-succeeds
+    target: node scripts/test-investment-research-stories.mjs --story us-inv-readonly-write-guard --scenario acc-inv-ro-2
+    expect: "pass"

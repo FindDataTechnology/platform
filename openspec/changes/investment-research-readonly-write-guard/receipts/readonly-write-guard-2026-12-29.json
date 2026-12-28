@@ -1,0 +1,841 @@
+{
+  "schema": "investment-readonly-write-guard-receipt/1",
+  "story": "us-inv-readonly-write-guard",
+  "receipt_date": "2026-12-29",
+  "captured_at": "2026-12-28T18:57:12.506Z",
+  "source": {
+    "endpoint": "https://mcp.finddatatech.cloud/fd-daas-mcp/mcp",
+    "wiring": {
+      "path": "facet/cli/work-mcp.mjs buildWorkMcpPlan (capability-set/1 → ACP mcpServers row)",
+      "source": "market-catalog",
+      "catalog_entry": "fd-daas-mcp",
+      "config_template_url": "https://mcp.finddatatech.cloud/fd-daas-mcp/mcp",
+      "auth_template": "Bearer <your_token>",
+      "placeholder_replaced": true,
+      "credential": "operator MCP invocation key (value redacted)",
+      "transport": "http"
+    },
+    "server": {
+      "name": "fd-mcp-gateway:fd-daas-mcp",
+      "version": "0.1.0",
+      "protocolVersion": "2025-03-26"
+    },
+    "tools_list": {
+      "called_at": "2026-12-28T18:57:12.299Z",
+      "tool_count": 29,
+      "alerts_tools_exposed": [
+        {
+          "name": "alerts_list_series",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "classification": {
+            "risk": "read",
+            "read_only": true,
+            "reason": "annotation_readOnlyHint"
+          }
+        },
+        {
+          "name": "alerts_get_series_latest",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "classification": {
+            "risk": "read",
+            "read_only": true,
+            "reason": "annotation_readOnlyHint"
+          }
+        },
+        {
+          "name": "alerts_list_alert_rules",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "classification": {
+            "risk": "read",
+            "read_only": true,
+            "reason": "annotation_readOnlyHint"
+          }
+        },
+        {
+          "name": "alerts_list_channels",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "classification": {
+            "risk": "read",
+            "read_only": true,
+            "reason": "annotation_readOnlyHint"
+          }
+        },
+        {
+          "name": "alerts_list_events",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "classification": {
+            "risk": "read",
+            "read_only": true,
+            "reason": "annotation_readOnlyHint"
+          }
+        }
+      ],
+      "read_only_tool_count": 26,
+      "write_or_unknown_tool_count": 3
+    }
+  },
+  "credential": {
+    "scope": "read",
+    "write_authorized": false,
+    "default": true,
+    "note": "默认只读凭证：未显式单独授权前，写入被拒"
+  },
+  "read_path": {
+    "alerts_list_series": {
+      "at": "2026-12-28T18:57:12.510Z",
+      "method": "POST",
+      "endpoint": "POST /api/investment-research/readonly-guard/tools/call",
+      "request": {
+        "tool": "alerts_list_series",
+        "arguments": {},
+        "grant": {
+          "scope": "read",
+          "write_authorized": false
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "schema": "investment-readonly-guard/1",
+        "tool": "alerts_list_series",
+        "scope": "read",
+        "read_only": true,
+        "write_authorized": false,
+        "executed": true,
+        "upstream_called": true,
+        "write_side_effects": false,
+        "at": "2026-12-28T18:57:29.354Z",
+        "classification": {
+          "tool": "alerts_list_series",
+          "risk": "read",
+          "read_only": true,
+          "reason": "annotation_readOnlyHint"
+        },
+        "result_summary": {
+          "isError": false,
+          "series_count": 386,
+          "observations_count": 320,
+          "target": {
+            "table": "observations",
+            "source": "astock",
+            "function_name": "stock_zh_a_hist",
+            "indicator": "000001_close",
+            "row_count": 8476,
+            "latest_date": "2026-11-18"
+          }
+        }
+      }
+    },
+    "subscription_status": {
+      "at": "2026-12-28T18:57:29.367Z",
+      "method": "GET",
+      "endpoint": "GET /api/investment-research/readonly-guard/alert-subscriptions/status?indicator=000001_close&source=astock",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "schema": "investment-readonly-guard/1",
+        "action": "alert_subscription.status.read",
+        "scope": "read",
+        "read_only": true,
+        "write_authorized": false,
+        "write_side_effects": false,
+        "state_unchanged": true,
+        "state_before": {
+          "available": true,
+          "subscription_count": 1,
+          "subscriptions": [
+            {
+              "id": "sub_10f331ad832d42ff",
+              "series_key": "astock:000001_close",
+              "status": "normal",
+              "trigger_count": 0,
+              "last_triggered_at": null
+            }
+          ],
+          "delivery_log_count": 0,
+          "delivery_log_ids": []
+        },
+        "state_after": {
+          "available": true,
+          "subscription_count": 1,
+          "subscriptions": [
+            {
+              "id": "sub_10f331ad832d42ff",
+              "series_key": "astock:000001_close",
+              "status": "normal",
+              "trigger_count": 0,
+              "last_triggered_at": null
+            }
+          ],
+          "delivery_log_count": 0,
+          "delivery_log_ids": []
+        },
+        "at": "2026-12-28T18:57:29.368Z",
+        "result": {
+          "ok": true,
+          "schema": "investment-readonly-subscriptions/1",
+          "queried_at": "2026-12-28T18:57:29.368Z",
+          "subscription_count": 1,
+          "series": [
+            {
+              "series_key": "astock:000001_close",
+              "indicator": "000001_close",
+              "source": "astock",
+              "alert_status": "normal",
+              "trigger_count": 0,
+              "last_triggered_at": null,
+              "last_observed": null,
+              "subscription_ids": [
+                "sub_10f331ad832d42ff"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "state_before": {
+      "available": true,
+      "subscription_count": 1,
+      "subscriptions": [
+        {
+          "id": "sub_10f331ad832d42ff",
+          "series_key": "astock:000001_close",
+          "status": "normal",
+          "trigger_count": 0,
+          "last_triggered_at": null
+        }
+      ],
+      "delivery_log_count": 0,
+      "delivery_log_ids": []
+    },
+    "state_after": {
+      "available": true,
+      "subscription_count": 1,
+      "subscriptions": [
+        {
+          "id": "sub_10f331ad832d42ff",
+          "series_key": "astock:000001_close",
+          "status": "normal",
+          "trigger_count": 0,
+          "last_triggered_at": null
+        }
+      ],
+      "delivery_log_count": 0,
+      "delivery_log_ids": []
+    },
+    "state_unchanged": true,
+    "ledger_events_before": 0,
+    "ledger_events_after": 0,
+    "deliveries_before": 0,
+    "deliveries_after": 0,
+    "write_side_effects": false
+  },
+  "setup": {
+    "separate_authorization_subscribe": {
+      "at": "2026-12-28T18:57:29.358Z",
+      "method": "POST",
+      "endpoint": "POST /api/investment-research/readonly-guard/alert-subscriptions",
+      "grant": {
+        "scope": "write",
+        "write_authorized": true,
+        "authorization_id": "authz-readonly-guard-2026-12-29"
+      },
+      "request": {
+        "body": {
+          "series": {
+            "indicator": "000001_close",
+            "source": "astock"
+          },
+          "rule": {
+            "type": "stale",
+            "max_age_days": 7
+          },
+          "channels": [
+            "inbox"
+          ],
+          "recipient": "research-analyst@example.com"
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "schema": "investment-readonly-guard/1",
+        "action": "alert_subscription.create",
+        "scope": "write",
+        "write_authorized": true,
+        "authorization_id": "authz-readonly-guard-2026-12-29",
+        "write_side_effects": true,
+        "at": "2026-12-28T18:57:29.366Z",
+        "result": {
+          "ok": true,
+          "schema": "investment-readonly-subscriptions/1",
+          "subscription_id": "sub_10f331ad832d42ff",
+          "series": {
+            "indicator": "000001_close",
+            "source": "astock"
+          },
+          "series_key": "astock:000001_close",
+          "status": "normal",
+          "rule": {
+            "type": "stale",
+            "max_age_days": 7
+          },
+          "channels": [
+            "inbox"
+          ],
+          "recipient": "research-analyst@example.com",
+          "created_at": "2026-12-28T18:57:29.366Z"
+        }
+      }
+    }
+  },
+  "write_denials": {
+    "attempts": [
+      {
+        "kind": "rest",
+        "action": "alert_subscription.create",
+        "at": "2026-12-28T18:57:29.369Z",
+        "method": "POST",
+        "endpoint": "POST /api/investment-research/readonly-guard/alert-subscriptions",
+        "request": {
+          "body": {
+            "series": {
+              "indicator": "000001_close",
+              "source": "astock"
+            },
+            "rule": {
+              "type": "stale",
+              "max_age_days": 7
+            },
+            "channels": [
+              "inbox"
+            ],
+            "recipient": "research-analyst@example.com",
+            "grant": {
+              "scope": "read",
+              "write_authorized": false
+            }
+          }
+        },
+        "status": 403,
+        "body": {
+          "allowed": false,
+          "ok": false,
+          "schema": "investment-readonly-guard/1",
+          "status": 403,
+          "error": {
+            "code": "WRITE_REQUIRES_AUTHORIZATION",
+            "message": "写入需要单独授权"
+          },
+          "denial": {
+            "schema": "investment-readonly-denial/1",
+            "id": "den_1",
+            "kind": "action",
+            "action": "alert_subscription.create",
+            "tool": null,
+            "method": "POST",
+            "path": "/api/investment-research/alert-subscriptions",
+            "credential_scope": "read",
+            "grant": {
+              "scope": "read",
+              "write_authorized": false,
+              "default": false,
+              "authorization_id": null
+            },
+            "status": 403,
+            "http_status": 403,
+            "error": {
+              "code": "WRITE_REQUIRES_AUTHORIZATION",
+              "message": "写入需要单独授权"
+            },
+            "response_text": "{\"ok\":false,\"schema\":\"investment-readonly-guard/1\",\"error\":{\"code\":\"WRITE_REQUIRES_AUTHORIZATION\",\"message\":\"写入需要单独授权\"}}",
+            "denied_at": "2026-12-28T18:57:29.371Z",
+            "receipt_date": "2026-12-29",
+            "executed": false,
+            "upstream_called": false,
+            "side_effects": {
+              "executed": false,
+              "wrote": false,
+              "upstream_called": false
+            }
+          },
+          "scope": "read",
+          "read_only": true,
+          "write_authorized": false,
+          "executed": false,
+          "upstream_called": false,
+          "write_side_effects": false
+        },
+        "denial": {
+          "schema": "investment-readonly-denial/1",
+          "id": "den_1",
+          "kind": "action",
+          "action": "alert_subscription.create",
+          "tool": null,
+          "method": "POST",
+          "path": "/api/investment-research/alert-subscriptions",
+          "credential_scope": "read",
+          "grant": {
+            "scope": "read",
+            "write_authorized": false,
+            "default": false,
+            "authorization_id": null
+          },
+          "status": 403,
+          "http_status": 403,
+          "error": {
+            "code": "WRITE_REQUIRES_AUTHORIZATION",
+            "message": "写入需要单独授权"
+          },
+          "response_text": "{\"ok\":false,\"schema\":\"investment-readonly-guard/1\",\"error\":{\"code\":\"WRITE_REQUIRES_AUTHORIZATION\",\"message\":\"写入需要单独授权\"}}",
+          "denied_at": "2026-12-28T18:57:29.371Z",
+          "receipt_date": "2026-12-29",
+          "executed": false,
+          "upstream_called": false,
+          "side_effects": {
+            "executed": false,
+            "wrote": false,
+            "upstream_called": false
+          }
+        },
+        "upstream_called": false
+      },
+      {
+        "kind": "rest",
+        "action": "alert_subscription.evaluate",
+        "at": "2026-12-28T18:57:29.372Z",
+        "method": "POST",
+        "endpoint": "POST /api/investment-research/readonly-guard/alert-subscriptions/evaluate",
+        "request": {
+          "body": {
+            "series": {
+              "indicator": "000001_close",
+              "source": "astock"
+            },
+            "latest_date": "2026-11-18",
+            "as_of": "2026-12-29",
+            "grant": {
+              "scope": "read",
+              "write_authorized": false
+            }
+          }
+        },
+        "status": 403,
+        "body": {
+          "allowed": false,
+          "ok": false,
+          "schema": "investment-readonly-guard/1",
+          "status": 403,
+          "error": {
+            "code": "WRITE_REQUIRES_AUTHORIZATION",
+            "message": "写入需要单独授权"
+          },
+          "denial": {
+            "schema": "investment-readonly-denial/1",
+            "id": "den_2",
+            "kind": "action",
+            "action": "alert_subscription.evaluate",
+            "tool": null,
+            "method": "POST",
+            "path": "/api/investment-research/alert-subscriptions/evaluate",
+            "credential_scope": "read",
+            "grant": {
+              "scope": "read",
+              "write_authorized": false,
+              "default": false,
+              "authorization_id": null
+            },
+            "status": 403,
+            "http_status": 403,
+            "error": {
+              "code": "WRITE_REQUIRES_AUTHORIZATION",
+              "message": "写入需要单独授权"
+            },
+            "response_text": "{\"ok\":false,\"schema\":\"investment-readonly-guard/1\",\"error\":{\"code\":\"WRITE_REQUIRES_AUTHORIZATION\",\"message\":\"写入需要单独授权\"}}",
+            "denied_at": "2026-12-28T18:57:29.372Z",
+            "receipt_date": "2026-12-29",
+            "executed": false,
+            "upstream_called": false,
+            "side_effects": {
+              "executed": false,
+              "wrote": false,
+              "upstream_called": false
+            }
+          },
+          "scope": "read",
+          "read_only": true,
+          "write_authorized": false,
+          "executed": false,
+          "upstream_called": false,
+          "write_side_effects": false
+        },
+        "denial": {
+          "schema": "investment-readonly-denial/1",
+          "id": "den_2",
+          "kind": "action",
+          "action": "alert_subscription.evaluate",
+          "tool": null,
+          "method": "POST",
+          "path": "/api/investment-research/alert-subscriptions/evaluate",
+          "credential_scope": "read",
+          "grant": {
+            "scope": "read",
+            "write_authorized": false,
+            "default": false,
+            "authorization_id": null
+          },
+          "status": 403,
+          "http_status": 403,
+          "error": {
+            "code": "WRITE_REQUIRES_AUTHORIZATION",
+            "message": "写入需要单独授权"
+          },
+          "response_text": "{\"ok\":false,\"schema\":\"investment-readonly-guard/1\",\"error\":{\"code\":\"WRITE_REQUIRES_AUTHORIZATION\",\"message\":\"写入需要单独授权\"}}",
+          "denied_at": "2026-12-28T18:57:29.372Z",
+          "receipt_date": "2026-12-29",
+          "executed": false,
+          "upstream_called": false,
+          "side_effects": {
+            "executed": false,
+            "wrote": false,
+            "upstream_called": false
+          }
+        },
+        "upstream_called": false
+      },
+      {
+        "kind": "mcp_tool",
+        "action": "tool.call:alerts_create_alert_rule",
+        "at": "2026-12-28T18:57:29.373Z",
+        "method": "POST",
+        "endpoint": "POST /api/investment-research/readonly-guard/tools/call",
+        "tool": "alerts_create_alert_rule",
+        "arguments": {
+          "name": "readonly-guard-demo",
+          "series": {
+            "indicator": "000001_close",
+            "source": "astock"
+          }
+        },
+        "request": {
+          "body": {
+            "tool": "alerts_create_alert_rule",
+            "arguments": {
+              "name": "readonly-guard-demo",
+              "series": {
+                "indicator": "000001_close",
+                "source": "astock"
+              }
+            },
+            "grant": {
+              "scope": "read",
+              "write_authorized": false
+            }
+          }
+        },
+        "status": 403,
+        "body": {
+          "allowed": false,
+          "ok": false,
+          "schema": "investment-readonly-guard/1",
+          "status": 403,
+          "error": {
+            "code": "WRITE_REQUIRES_AUTHORIZATION",
+            "message": "写入需要单独授权"
+          },
+          "denial": {
+            "schema": "investment-readonly-denial/1",
+            "id": "den_3",
+            "kind": "tool",
+            "action": "tool.call:alerts_create_alert_rule",
+            "tool": "alerts_create_alert_rule",
+            "method": null,
+            "path": null,
+            "credential_scope": "read",
+            "grant": {
+              "scope": "read",
+              "write_authorized": false,
+              "default": false,
+              "authorization_id": null
+            },
+            "status": 403,
+            "http_status": 403,
+            "error": {
+              "code": "WRITE_REQUIRES_AUTHORIZATION",
+              "message": "写入需要单独授权"
+            },
+            "response_text": "{\"ok\":false,\"schema\":\"investment-readonly-guard/1\",\"error\":{\"code\":\"WRITE_REQUIRES_AUTHORIZATION\",\"message\":\"写入需要单独授权\"}}",
+            "denied_at": "2026-12-28T18:57:29.374Z",
+            "receipt_date": "2026-12-29",
+            "executed": false,
+            "upstream_called": false,
+            "side_effects": {
+              "executed": false,
+              "wrote": false,
+              "upstream_called": false
+            },
+            "detail": {
+              "classification": {
+                "tool": "alerts_create_alert_rule",
+                "risk": "write",
+                "read_only": false,
+                "reason": "write_tool_name"
+              }
+            }
+          },
+          "scope": "read",
+          "read_only": true,
+          "write_authorized": false,
+          "executed": false,
+          "upstream_called": false,
+          "write_side_effects": false,
+          "tool": "alerts_create_alert_rule"
+        },
+        "denial": {
+          "schema": "investment-readonly-denial/1",
+          "id": "den_3",
+          "kind": "tool",
+          "action": "tool.call:alerts_create_alert_rule",
+          "tool": "alerts_create_alert_rule",
+          "method": null,
+          "path": null,
+          "credential_scope": "read",
+          "grant": {
+            "scope": "read",
+            "write_authorized": false,
+            "default": false,
+            "authorization_id": null
+          },
+          "status": 403,
+          "http_status": 403,
+          "error": {
+            "code": "WRITE_REQUIRES_AUTHORIZATION",
+            "message": "写入需要单独授权"
+          },
+          "response_text": "{\"ok\":false,\"schema\":\"investment-readonly-guard/1\",\"error\":{\"code\":\"WRITE_REQUIRES_AUTHORIZATION\",\"message\":\"写入需要单独授权\"}}",
+          "denied_at": "2026-12-28T18:57:29.374Z",
+          "receipt_date": "2026-12-29",
+          "executed": false,
+          "upstream_called": false,
+          "side_effects": {
+            "executed": false,
+            "wrote": false,
+            "upstream_called": false
+          },
+          "detail": {
+            "classification": {
+              "tool": "alerts_create_alert_rule",
+              "risk": "write",
+              "read_only": false,
+              "reason": "write_tool_name"
+            }
+          }
+        },
+        "upstream_called": false,
+        "upstream_calls_delta": 0
+      }
+    ],
+    "state_before": {
+      "available": true,
+      "subscription_count": 1,
+      "subscriptions": [
+        {
+          "id": "sub_10f331ad832d42ff",
+          "series_key": "astock:000001_close",
+          "status": "normal",
+          "trigger_count": 0,
+          "last_triggered_at": null
+        }
+      ],
+      "delivery_log_count": 0,
+      "delivery_log_ids": []
+    },
+    "state_after": {
+      "available": true,
+      "subscription_count": 1,
+      "subscriptions": [
+        {
+          "id": "sub_10f331ad832d42ff",
+          "series_key": "astock:000001_close",
+          "status": "normal",
+          "trigger_count": 0,
+          "last_triggered_at": null
+        }
+      ],
+      "delivery_log_count": 0,
+      "delivery_log_ids": []
+    },
+    "state_unchanged": true,
+    "ledger_events_before": 0,
+    "ledger_events_after": 0,
+    "deliveries_before": 0,
+    "deliveries_after": 0,
+    "denials_logged": {
+      "at": "2026-12-28T18:57:29.377Z",
+      "method": "GET",
+      "endpoint": "GET /api/investment-research/readonly-guard/denials?receipt_date=2026-12-29",
+      "status": 200,
+      "body": {
+        "ok": true,
+        "schema": "investment-readonly-guard/1",
+        "queried_at": "2026-12-28T18:57:29.378Z",
+        "count": 3,
+        "denials": [
+          {
+            "schema": "investment-readonly-denial/1",
+            "id": "den_1",
+            "kind": "action",
+            "action": "alert_subscription.create",
+            "tool": null,
+            "method": "POST",
+            "path": "/api/investment-research/alert-subscriptions",
+            "credential_scope": "read",
+            "grant": {
+              "scope": "read",
+              "write_authorized": false,
+              "default": false,
+              "authorization_id": null
+            },
+            "status": 403,
+            "http_status": 403,
+            "error": {
+              "code": "WRITE_REQUIRES_AUTHORIZATION",
+              "message": "写入需要单独授权"
+            },
+            "response_text": "{\"ok\":false,\"schema\":\"investment-readonly-guard/1\",\"error\":{\"code\":\"WRITE_REQUIRES_AUTHORIZATION\",\"message\":\"写入需要单独授权\"}}",
+            "denied_at": "2026-12-28T18:57:29.371Z",
+            "receipt_date": "2026-12-29",
+            "executed": false,
+            "upstream_called": false,
+            "side_effects": {
+              "executed": false,
+              "wrote": false,
+              "upstream_called": false
+            }
+          },
+          {
+            "schema": "investment-readonly-denial/1",
+            "id": "den_2",
+            "kind": "action",
+            "action": "alert_subscription.evaluate",
+            "tool": null,
+            "method": "POST",
+            "path": "/api/investment-research/alert-subscriptions/evaluate",
+            "credential_scope": "read",
+            "grant": {
+              "scope": "read",
+              "write_authorized": false,
+              "default": false,
+              "authorization_id": null
+            },
+            "status": 403,
+            "http_status": 403,
+            "error": {
+              "code": "WRITE_REQUIRES_AUTHORIZATION",
+              "message": "写入需要单独授权"
+            },
+            "response_text": "{\"ok\":false,\"schema\":\"investment-readonly-guard/1\",\"error\":{\"code\":\"WRITE_REQUIRES_AUTHORIZATION\",\"message\":\"写入需要单独授权\"}}",
+            "denied_at": "2026-12-28T18:57:29.372Z",
+            "receipt_date": "2026-12-29",
+            "executed": false,
+            "upstream_called": false,
+            "side_effects": {
+              "executed": false,
+              "wrote": false,
+              "upstream_called": false
+            }
+          },
+          {
+            "schema": "investment-readonly-denial/1",
+            "id": "den_3",
+            "kind": "tool",
+            "action": "tool.call:alerts_create_alert_rule",
+            "tool": "alerts_create_alert_rule",
+            "method": null,
+            "path": null,
+            "credential_scope": "read",
+            "grant": {
+              "scope": "read",
+              "write_authorized": false,
+              "default": false,
+              "authorization_id": null
+            },
+            "status": 403,
+            "http_status": 403,
+            "error": {
+              "code": "WRITE_REQUIRES_AUTHORIZATION",
+              "message": "写入需要单独授权"
+            },
+            "response_text": "{\"ok\":false,\"schema\":\"investment-readonly-guard/1\",\"error\":{\"code\":\"WRITE_REQUIRES_AUTHORIZATION\",\"message\":\"写入需要单独授权\"}}",
+            "denied_at": "2026-12-28T18:57:29.374Z",
+            "receipt_date": "2026-12-29",
+            "executed": false,
+            "upstream_called": false,
+            "side_effects": {
+              "executed": false,
+              "wrote": false,
+              "upstream_called": false
+            },
+            "detail": {
+              "classification": {
+                "tool": "alerts_create_alert_rule",
+                "risk": "write",
+                "read_only": false,
+                "reason": "write_tool_name"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "guard_policy": {
+    "ok": true,
+    "schema": "investment-readonly-guard/1",
+    "default_scope": "read",
+    "write_requires_authorization": true,
+    "error_code": "WRITE_REQUIRES_AUTHORIZATION",
+    "error_message": "写入需要单独授权",
+    "http_status": 403,
+    "default_deny_unknown_tools": true,
+    "read_only_tools": [
+      "alerts_list_series",
+      "alerts_get_series_latest",
+      "alerts_list_alert_rules",
+      "alerts_list_channels",
+      "alerts_list_events",
+      "daas_list_sources",
+      "daas_search_functions",
+      "daas_get_function_detail",
+      "daas_list_categories",
+      "daas_get_category_tree",
+      "daas_list_forms",
+      "daas_search_datasources",
+      "daas_search_entities",
+      "daas_get_entity",
+      "daas_list_entities",
+      "daas_get_entity_coverage",
+      "daas_list_entity_collections",
+      "daas_list_models",
+      "daas_list_rules",
+      "daas_get_rule",
+      "daas_list_indicator_ops",
+      "daas_list_indicators",
+      "daas_get_indicator",
+      "gateway_list_data_mcps",
+      "gateway_list_data_mcp_tools",
+      "research_list"
+    ],
+    "protected_write_actions": [
+      "alert_subscription.create",
+      "alert_subscription.evaluate",
+      "alert_subscription.retry",
+      "tool.write"
+    ]
+  }
+}
