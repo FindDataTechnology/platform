@@ -1,0 +1,191 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-030-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change serious-text-credential-scope-evidence（us-st-credential-scope 检索凭据按面分权证据载体）的收尾归档：核实 tasks.md 12/12 全部勾选后执行 openspec archive serious-text-credential-scope-evidence --yes，把 change 整目录移入 openspec/changes/archive/2026-12-29-serious-text-credential-scope-evidence/，并把 delta 的 3 条 Requirement / 3 条 Scenario 合并进新主规格 openspec/specs/serious-text-credential-scope-evidence/spec.md；归档前后复跑 acc-st-cs-1 / acc-st-cs-2 两条场景判据、10 条凭据分权单测与 41 条法律检索路由测试全部通过，openspec strict 与蓝图 strict 通过（17 story(ies), version 14），Goal Loop 扫描不再出现该 change 或 us-st-credential-scope 故事缺口，故事 status 保持 draft 未手改 verified。",
+    "changes": [
+      {
+        "area": "openspec/changes/serious-text-credential-scope-evidence/ → openspec/changes/archive/2026-12-29-serious-text-credential-scope-evidence/",
+        "description": "执行 openspec archive serious-text-credential-scope-evidence --yes：Task status ✓ Complete；change 目录 5 个文件（.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、specs/serious-text-credential-scope-evidence/spec.md）整体移入归档目录，内容原样保留（tasks.md 12 项已勾、0 项未勾，acceptance.yaml 两条 command-succeeds 声明随目录保留供 Tide 统计 scenarioCoverage）；活跃区 openspec/changes/serious-text-credential-scope-evidence/ 不再存在，openspec list 不再列出该 change。归档命令对 proposal.md Why 段超 1000 字符给出非阻断 warning，未改写原文。"
+      },
+      {
+        "area": "openspec/specs/serious-text-credential-scope-evidence/spec.md",
+        "description": "openspec archive 按 delta（serious-text-credential-scope-evidence: create；+ 3 added, ~ 0, - 0）新建主规格：合并「三个面各自独立凭据，吊销 agent 面凭据后 agent 调用立即 401 且网页与预设面不受影响」「复用已吊销凭据被明确拒绝，且拒绝事件可查（谁在何时用了吊销凭据）」「故事场景判据以真实实现的可复跑探针为证据」3 条 Requirement 及各自 Scenario；openspec validate serious-text-credential-scope-evidence --strict 输出 Specification 'serious-text-credential-scope-evidence' is valid。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-030-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例：写入 blocks 的 summary / changes / verification（归档前后真跑命令与结果）/ risks / followUps，refs 指向归档 change 文件、合并后的主规格、serious-text 蓝图、场景探针脚本、凭据分权实现与单测、法律检索路由与测试、声明校验脚本；version 由 0.1.0 置为 1.0.0，status 由 draft 置为 review，changelog 追加本次记录，保留 id / template / objectType / kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate serious-text-credential-scope-evidence --strict（归档前）",
+        "result": "Change 'serious-text-credential-scope-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-credential-scope --scenario acc-st-cs-1（归档前后各跑一次）",
+        "result": "两次均 exit 0：pass us-st-credential-scope.acc-st-cs-1: 三面独立凭据；吊销 agent 面凭据后 agent 调用立刻 401（凭据已吊销），web/preset 面仍 200",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-credential-scope --scenario acc-st-cs-2（归档前后各跑一次）",
+        "result": "两次均 exit 0：pass us-st-credential-scope.acc-st-cs-2: 复用已吊销凭据被 401 拒绝（CREDENTIAL_REVOKED），拒绝事件可查：agent-runner@host-a 于 2026-12-28T11:06:00.000Z 使用 cred_agent_001",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs serious-text-credential-scope-evidence（归档前）",
+        "result": "serious-text-credential-scope-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs serious-text-credential-scope-evidence（归档后）",
+        "result": "serious-text-credential-scope-evidence: no acceptance.yaml scenarios (ok)（exit 0；该脚本只扫活跃 change 目录，归档 acceptance.yaml 随目录原样保留）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/legal-text-credential-scope.test.js（归档前后各跑一次）",
+        "result": "两次均 tests 10 / pass 10 / fail 0 / cancelled 0 / skipped 0（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test server/routes/legal-text.test.js（归档前后各跑一次）",
+        "result": "两次均 tests 41 / pass 41 / fail 0 / cancelled 0 / skipped 0（exit 0；含 4 条 us-st-credential-scope 凭据测试与真实 loopback HTTP 全流程：吊销 agent 凭据后检索 401、网页/预设面仍 200、拒绝事件可查）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/serious-text.yaml",
+        "result": "product-blueprints/serious-text.yaml: OK — 17 story(ies), version 14 + ✔ strict 通过（exit 0；蓝图未在本包改动，version 14 由同 sprint 并行包推进，us-st-credential-scope 的 links.changes 仍指向 serious-text-credential-scope-evidence 且 status: draft）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive serious-text-credential-scope-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: serious-text-credential-scope-evidence: create；Applying changes to openspec/specs/serious-text-credential-scope-evidence/spec.md: + 3 added；Totals: + 3, ~ 0, - 0, → 0；Specs updated successfully.；Change 'serious-text-credential-scope-evidence' archived as '2026-12-29-serious-text-credential-scope-evidence'（exit 0；proposal Why 超 1000 字符为非阻断 warning）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate serious-text-credential-scope-evidence --strict（归档后主规格）",
+        "result": "Specification 'serious-text-credential-scope-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json（筛选 2026-12-29-serious-text-credential-scope-evidence）",
+        "result": "条目 {\"id\":\"2026-12-29-serious-text-credential-scope-evidence\",\"type\":\"change\",\"valid\":true,\"issues\":[],\"durationMs\":12}；全量命令整体 exit 1 系 1700+ 历史归档 change 既有欠账，与本包无关",
+        "status": "passed"
+      },
+      {
+        "command": "diff openspec/specs/serious-text-credential-scope-evidence/spec.md openspec/changes/archive/2026-12-29-serious-text-credential-scope-evidence/specs/serious-text-credential-scope-evidence/spec.md",
+        "result": "仅 # 标题下空行、## Requirements vs ## ADDED Requirements 与文末换行差异；3 条 Requirement 与 3 条 Scenario 正文逐字一致（diff exit 1 为预期文本差异）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"serious-text\", scanChanges: true, limit: 100 })'",
+        "result": "usStCredentialScopeListedAsGap=false；changeStillListed=false（归档后 Goal Loop 扫描不再产出本 change 或 us-st-credential-scope 故事缺口）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "tests 4 / pass 3 / fail 1：本 change 已不在完整勾选未归档 offender 列表（输出 grep 计数 0）；剩余 22 个 offender（serious-text-cite-graph-evidence、yizuo-* 等）属其他并行工作包 scope，本包未改动",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-061321/pkt-030-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'（补全后运行）",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "整仓 openspec archive-hygiene 门禁仍因其他并行包未归档的 complete-but-open change（22 个）报红；本 change 已从 offender 列表移除，需其他并行包收口后整仓才转绿。",
+      "openspec archive 对归档 change 的 proposal.md Why 段超 1000 字符输出非阻断 warning；本包按原样归档未改写原文。",
+      "check-story-acceptance-decl.mjs 只检查活跃 change 目录，归档后对本 change 输出 no acceptance.yaml scenarios (ok)，不再复验归档内的 acceptance.yaml；归档前已复核 2 scenario declaration(s) valid。",
+      "proposal.md 记录蓝图 version 11→12，当前 product-blueprints/serious-text.yaml 为 version 14（同 sprint 并行包 serious-text-cite-graph-evidence / serious-text-similar-case-evidence / serious-text-citation-export-evidence 等推进），历史文本未改写；us-st-credential-scope 的 links.changes 仍指向本 change，status 保持 draft。",
+      "故事 us-st-credential-scope 状态由 Tide gate/verdict 按归档后的 acceptance.yaml 与场景证据结算，本包未修改蓝图正文、历史归档或台账。",
+      "本 change 目录无 tasks.yaml（仅 tasks.md，12/12 已勾），与部分同型 change 带 tasks.yaml 的形态不同；openspec validate --strict 与 archive 均正常通过，不影响归档完整性。",
+      "按工作约束未 git commit / push / 切分支，归档改动（活跃区删除、归档目录新增、主规格新增）与变更摘要对象实例留在当前工作树由 Tide 集成。",
+      "工作树既有 .facet-acp-sessions.json 修改非本包产生，本包未触碰。"
+    ],
+    "followUps": [
+      "由 Tide gate/verdict 按归档后的 acc-st-cs-1 / acc-st-cs-2 场景证据判定 us-st-credential-scope 的故事状态（不手改 status）。",
+      "其他并行工作包完成各自 complete-but-open change 的归档，使整仓 archive-hygiene 门禁转绿。",
+      "后续若 lib/legal-text-credential-scope.js 或 server/routes/legal-text.js 变更，复跑 node scripts/test-serious-text-stories.mjs --story us-st-credential-scope --scenario acc-st-cs-1|2、node --test lib/legal-text-credential-scope.test.js 与 node --test server/routes/legal-text.test.js，并同步已归档主规格 openspec/specs/serious-text-credential-scope-evidence/spec.md。",
+      "Tide 集成落地后确认归档目录 openspec/changes/archive/2026-12-29-serious-text-credential-scope-evidence 与主规格 openspec/specs/serious-text-credential-scope-evidence/spec.md 留存一致。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-text-credential-scope-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-text-credential-scope-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-text-credential-scope-evidence/tasks.md"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-text-credential-scope-evidence/specs/serious-text-credential-scope-evidence/spec.md"
+    },
+    {
+      "id": "merged-main-spec",
+      "path": "../../../../../openspec/specs/serious-text-credential-scope-evidence/spec.md"
+    },
+    {
+      "id": "serious-text-blueprint",
+      "path": "../../../../../product-blueprints/serious-text.yaml"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-serious-text-stories.mjs"
+    },
+    {
+      "id": "credential-scope-impl",
+      "path": "../../../../../lib/legal-text-credential-scope.js"
+    },
+    {
+      "id": "credential-scope-unit-test",
+      "path": "../../../../../lib/legal-text-credential-scope.test.js"
+    },
+    {
+      "id": "legal-text-routes",
+      "path": "../../../../../server/routes/legal-text.js"
+    },
+    {
+      "id": "legal-text-routes-test",
+      "path": "../../../../../server/routes/legal-text.test.js"
+    },
+    {
+      "id": "acceptance-decl-script",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-030 完成 serious-text-credential-scope-evidence 收尾归档：执行 openspec archive 将 change 移入 openspec/changes/archive/2026-12-29-serious-text-credential-scope-evidence/ 并把 3 条 Requirement 合并进新主规格 openspec/specs/serious-text-credential-scope-evidence/spec.md；归档前后复跑两条场景判据、10 条凭据分权单测与 41 条法律检索路由测试通过；补全变更摘要对象实例并记录真实输出、遗留风险与后续事项"
+    }
+  ]
+}
