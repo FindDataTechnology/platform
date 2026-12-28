@@ -59,7 +59,7 @@
 # 本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-12 b7 试点），b7 第 2 轮按实现事实与
 # 愿景分界（ready vs draft）修订；采用权仍在人。
 schema: product-blueprint/v1
-version: 9
+version: 10
 updated: 2026-12-29
 
 vision: >-
@@ -308,6 +308,12 @@ user_stories:
     status: draft
     roles: [r-lawyer, r-agent]
     domains: [serious-text]
+    links:
+      # 指针：实现与测试于 2026-12-28 pkt-055 落地（lib/legal-text-similar-case.js /
+      # server/routes/legal-text.js / scripts/test-serious-text-stories.mjs）；
+      # 本 change 只做场景证据载体（acceptance.yaml + 可复跑探针）。
+      changes:
+        - serious-text-similar-case-evidence
     acceptance:
       - id: acc-st-similar-1
         given: 语料含裁判文书
@@ -479,6 +485,10 @@ user_stories:
         then: 判 unverified 并附说明，不猜测状态；响应 summary 给出 total/ok/warn/fail/unverified 计数
 
 history:
+  - version: 10
+    date: 2026-12-29
+    note: >-
+      补齐 us-st-similar-case 故事证据载体：新增 change serious-text-similar-case-evidence，蓝图故事登记 links.changes 并由 acceptance.yaml 用 command-succeeds 绑定 scripts/test-serious-text-stories.mjs 两条场景判据（真实调用 lib/legal-text-caliber.js + lib/legal-text-similar-case.js：事实描述检出相似判决且逐条带命中事实段/相似度依据/出处三件套、不相似文书与法条政务文本不混入；无相似文书时返回 NO_SIMILAR_CASES 空态并说明阈值与最高分依据、不放宽标准硬凑）；不改故事正文与 draft 状态。
   - version: 9
     date: 2026-12-29
     note: >-
