@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 47
+version: 48
 updated: 2026-12-28
 
 vision: >-
@@ -524,6 +524,9 @@ user_stories:
     status: ready
     roles: [r-owner, r-builder, r-agent]
     domains: [yizuo-platform, facet]
+    links:
+      changes:
+        - agent-rbac-juchuang-enforce-evidence
     acceptance:
       - id: A1
         given: 真实 fd-juchuang（8105，临时 SQLite，dev token）与 rbac-proxy 3196
@@ -1031,3 +1034,6 @@ history:
   - version: 47
     date: 2026-12-28
     note: "补齐 us-rbac-file-service-enforce 故事证据载体（Goal Loop 自迭代）：上一批 pkt-015 已落地验收脚本/契约测试但未建载体 change 与 links.changes，实时扫描仍判缺口；本包新增 change agent-rbac-file-service-enforce-evidence，蓝图故事登记 links.changes（status 保持 ready），acceptance.yaml 用 command-succeeds 绑定 A1/A2 node --test test/rbac-file-service-enforce.test.mjs 与 A3 同命令 + rbac-onboarding check --service file-service；基于 b02caff424 复跑 scripts/rbac-file-service-acceptance.mjs 输出 FILE_SERVICE_ENFORCE_ACCEPTANCE 13/13 passed（真起 fd-file-service 8128 + 本地 S3 桩 9010 + Facet 3172 + rbac-proxy 3208，临时 SQLite 下 shadow viewer POST 转发 verdict=deny mode=shadow 且 file_assets 多出 shadow-blocked.txt、operator 200 落 shadow-allowed.txt、enforce 24 条核心策略落库 viewer 5/operator 9/admin 10、viewer POST 403 RBAC_DENIED 且仍 2 行无 enforce-blocked.txt、operator 200 落 enforce-allowed.txt 后 3 行、无凭证 401 RBAC_IDENTITY_REQUIRED、撤销即拒 403 恢复即放行 200，结束隔离 schema 已 drop）；契约测试 4/4、onboarding check file-service actions=10 errors=0 warnings=0 scan=10/10（全量 services=22 actions=2177 errors=0 warnings=2 为无关 warn）；docs/rbac-service-onboarding.md 6.9 同步故事证据载体；归档后 Goal Loop 不再重复生成该故事缺口。"
+  - version: 48
+    date: 2026-12-28
+    note: "补齐 us-rbac-juchuang-enforce 故事证据载体（Goal Loop 自迭代）：上一批 pkt-016（32f8ebb9bb）已落地验收脚本/契约测试但未建载体 change 与 links.changes，实时扫描仍判缺口；本包新增 change agent-rbac-juchuang-enforce-evidence，蓝图故事登记 links.changes（status 保持 ready），acceptance.yaml 用 command-succeeds 绑定 A1/A2 node --test test/rbac-juchuang-enforce.test.mjs 与 A3 同命令 + rbac-onboarding check --service juchuang；基于 b02caff424 复跑 scripts/rbac-juchuang-acceptance.mjs 输出 JUCHUANG_ENFORCE_ACCEPTANCE 13/13 passed（真起 fd-juchuang 8105（临时 SQLite + FD_JUCHUANG_AUTH_DEV_TOKENS=token1=user_a）+ Facet 3182 + rbac-proxy 3196，shadow 下 viewer GET 200 allow、viewer POST 201 落 shadow-blocked-jc 且 verdict=deny mode=shadow、operator POST 201 落 shadow-allowed-jc 共 2 条，enforce 189 条核心策略落库 viewer 39/operator 73/admin 77、viewer GET 200 allow 2 条、viewer POST 403 RBAC_DENIED 且仍 2 条无 enforce-blocked-jc、operator POST 201 落 enforce-allowed-jc 后 3 条、无 RBAC 凭证 POST 401 RBAC_IDENTITY_INVALID/reasonCode RBAC_IDENTITY_REQUIRED、撤销即拒 403 恢复即放行 200、RBAC 放行但缺业务 Bearer 上游仍 401 missing bearer token，结束隔离 schema 已 drop）；契约测试 4/4、onboarding check juchuang actions=77 roles=7 scan=77/77 errors=0 warnings=0（全量 services=22 actions=2177 errors=0 warnings=2 为无关 warn，enforce 22/22 含 juchuang）；docs/rbac-service-onboarding.md 6.6 同步故事证据载体；归档后 Goal Loop 不再重复生成该故事缺口。"

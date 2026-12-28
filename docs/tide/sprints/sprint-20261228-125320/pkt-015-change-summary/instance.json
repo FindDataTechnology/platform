@@ -1,0 +1,148 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-015-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-rbac-juchuang-enforce 收口完成：上一批 pkt-016（32f8ebb9bb）已落地验收脚本与契约测试但缺少故事证据载体与 links.changes，实时缺口扫描仍判该故事为 gap；本包基于当前基线 b02caff424（集成分支 HEAD 2d8428a12a）新增 story-evidence change agent-rbac-juchuang-enforce-evidence（acceptance.yaml 绑定 A1/A2/A3、specs/rbac-juchuang 规格增量并同步 openspec/specs），在蓝图故事上登记 links.changes（status 保持 ready，未手改 verified），并真跑复验 JUCHUANG_ENFORCE_ACCEPTANCE 13/13 passed、契约测试 4/4、onboarding check errors=0（juchuang scan=77/77，enforce 22/22 含 juchuang）。",
+    "changes": [
+      {
+        "area": "openspec/changes/agent-rbac-juchuang-enforce-evidence/",
+        "description": "新增故事证据载体 change：.openspec.yaml（spec-driven，2026-12-28）、proposal.md（lane: fix，stories: [us-rbac-juchuang-enforce]，说明上一批已落地脚本/测试但缺载体与 links.changes）、acceptance.yaml（3 条 command-succeeds 声明：A1/A2 绑定 node --test test/rbac-juchuang-enforce.test.mjs，A3 同命令 + node scripts/rbac-onboarding.mjs check --service juchuang）、specs/rbac-juchuang/spec.md（锁 77 动作/7 角色、viewer 39/operator 73/admin 77 共 189 条核心策略模板、13 项真跑检查与 BLOCKED(needs-environment) 边界；ensure-purpose 已补实质 Purpose）、tasks.md（记录证据载体与真跑验证）。"
+      },
+      {
+        "area": "openspec/specs/rbac-juchuang/spec.md",
+        "description": "新增合并规格：锁定 fd-juchuang 清单 enforce/identity/guard 契约、viewer 39 / operator 73 / admin 77 共 189 条核心策略模板、scripts/rbac-juchuang-acceptance.mjs 真起 8105/3182/3196 走 shadow→enforce 的 13 项检查、RBAC 身份层与业务 Bearer 鉴权正交，以及契约测试与 onboarding check 的 A1/A2/A3 场景口径。"
+      },
+      {
+        "area": "product-blueprints/agent-rbac.yaml",
+        "description": "仅为 us-rbac-juchuang-enforce 登记 links.changes: [agent-rbac-juchuang-enforce-evidence]，version 47→48 并追加 history v48 记录收口事实；故事 status 保持 ready、acceptance 文本未改，不伪造完成。"
+      },
+      {
+        "area": "docs/rbac-service-onboarding.md（§6.6 剧创 fd-juchuang 节）",
+        "description": "在复跑说明末尾补充故事证据载体引用 openspec/changes/agent-rbac-juchuang-enforce-evidence（links.changes + acceptance A1/A2/A3），其余章节未动。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-125320/pkt-015-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs，status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/rbac-juchuang-acceptance.mjs",
+        "result": "READY upstream http://127.0.0.1:8105 (fd_juchuang_api.main:app) / READY facet http://127.0.0.1:3182 / READY rbac-proxy http://127.0.0.1:3196 mode=shadow → mode=enforce；JUCHUANG_ENFORCE_ACCEPTANCE 13/13 passed（shadow viewer GET /api/v1/screenplay/projects 200 allow；shadow viewer POST 201 落 shadow-blocked-jc 且 verdict=deny mode=shadow；shadow operator POST 201 落 shadow-allowed-jc 且读回 2 条；enforce 189 条核心策略落库 active-core=189/189；enforce viewer GET 200 allow 2 条影子项目；enforce viewer POST 403 RBAC_DENIED 且再查仍 2 条无 enforce-blocked-jc；enforce operator POST 201 落 enforce-allowed-jc 且再查 3 条；无 RBAC 凭证 POST 401 RBAC_IDENTITY_INVALID/reasonCode RBAC_IDENTITY_REQUIRED；撤销 juchuang-viewer-get-api-v1-screenplay-projects 后下一 GET 403、恢复同 ID 后下一 GET 200；RBAC 放行但缺业务 Bearer 上游仍 401 missing bearer token），exit 0；结束后 schema_left: 0 且 8105/3182/3196 无残留监听",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-juchuang-enforce.test.mjs",
+        "result": "tests 4 / pass 4 / fail 0 / skipped 0，duration_ms 472.60，exit 0（含清单 enforce/77 动作/7 角色、189 条策略模板可落库、验收脚本 13 项检查与端口证据串、A3 onboarding check）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --service juchuang --repos-root /Users/chengsishi/finddata",
+        "result": "RBAC_ONBOARDING_CHECK OK services=1 actions=77 errors=0 warnings=0；juchuang [external/enforce] actions=77 roles=7 scan=77/77 routes，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --repos-root /Users/chengsishi/finddata",
+        "result": "ok=true services=22 totalActions=2177 errors=[] warnings=2（两条 warn 为无关的 facet-host 内部扫描提示与 zhiyantai 扫描仓缺失）；juchuang mode=enforce actions=77 scan=77/77 warnings=[]；enforce 覆盖 22/22 含 juchuang，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-juchuang-enforce.test.mjs && node scripts/rbac-onboarding.mjs check --service juchuang",
+        "result": "acceptance.yaml A3 目标原样复跑：契约测试 4/4 pass；RBAC_ONBOARDING_CHECK OK services=1 actions=77 errors=0 warnings=1（未传 --repos-root 时工作树同级无 fd-juchuang，scan=off；带 --repos-root 时 warnings=0、scan=77/77），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-juchuang-enforce-evidence",
+        "result": "agent-rbac-juchuang-enforce-evidence: 3 scenario declaration(s) valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change agent-rbac-juchuang-enforce-evidence && openspec validate agent-rbac-juchuang-enforce-evidence --strict",
+        "result": "ensure-purpose 为 delta spec 补入实质 Purpose（exit 0）；Change 'agent-rbac-juchuang-enforce-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 48；✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { runStoryGapScan } from \"./scripts/lib/story-gap-scan.mjs\"; ...'",
+        "result": "gap_for_story: false；claimed_has_story: true（新 change 已在 in-flight plans 中认领 us-rbac-juchuang-enforce，links.changes 同指该 change）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无空白错误/冲突标记，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "真跑验收脚本依赖本机 fd-juchuang 仓库（/Users/chengsishi/finddata/fd-juchuang/server 与 .venv/bin/uvicorn）、工作树 node_modules（本次以 .gitignore 忽略的软链 node_modules -> /Users/chengsishi/finddata/paas/node_modules 满足，未入库）、本地 PostgreSQL 5432 的 tide/facet 库；CI 缺任一依赖时会输出 BLOCKED(needs-environment) 并 exit 2，不伪造通过。",
+      "验收在共享 tide 库内创建临时隔离 schema juchuang_acceptance 并在 finally 自动 drop，使用默认端口 8105/3182/3196 与 /tmp/rbac-juchuang-acceptance；本次运行后已确认 schema_left=0 且三端口无监听。",
+      "A3 蓝图口径 services=20 actions=1016 warnings=0 为 2026-12-25 快照；当前工作树 22 份清单 / 2177 动作，全量 check 的 2 条 warn 与 juchuang 无关（facet-host 内部扫描提示、zhiyantai 扫描仓缺失）。契约测试以结构性下界（services>=20、enforce>=7 含 juchuang）+ juchuang 单服务严格零告警/scan=77/77 表达原意；蓝图 acceptance 文本未改。",
+      "product-blueprints/agent-rbac.yaml 仅登记 links.changes 与 history v48，故事 status 保持 ready；故事最终 verified 由 Tide gate/verdict 按 acceptance.yaml 与场景证据判定，本包未手改状态。",
+      "工作树初始存在无关的 .facet-acp-sessions.json 修改（运行态会话文件），本包未触碰；node_modules 软链被 .gitignore 忽略，不出现在提交。"
+    ],
+    "followUps": [
+      "Tide 集成/归档 agent-rbac-juchuang-enforce-evidence 后，由 gate/verdict 采集 A1/A2/A3 场景证据并结算 us-rbac-juchuang-enforce 判词。",
+      "后续 juchuang 清单、rbac-proxy 策略语义或 fd-juchuang 路由变更后，复跑 node scripts/rbac-juchuang-acceptance.mjs 与 node --test test/rbac-juchuang-enforce.test.mjs。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "juchuang-manifest",
+      "path": "../../../../../rbac/services/juchuang.json"
+    },
+    {
+      "id": "acceptance-script",
+      "path": "../../../../../scripts/rbac-juchuang-acceptance.mjs"
+    },
+    {
+      "id": "contract-test",
+      "path": "../../../../../test/rbac-juchuang-enforce.test.mjs"
+    },
+    {
+      "id": "evidence-change-proposal",
+      "path": "../../../../../openspec/changes/agent-rbac-juchuang-enforce-evidence/proposal.md"
+    },
+    {
+      "id": "evidence-acceptance-decl",
+      "path": "../../../../../openspec/changes/agent-rbac-juchuang-enforce-evidence/acceptance.yaml"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/rbac-juchuang/spec.md"
+    },
+    {
+      "id": "onboarding-doc",
+      "path": "../../../../../docs/rbac-service-onboarding.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-015 收口：新增 story-evidence change agent-rbac-juchuang-enforce-evidence 与 openspec/specs/rbac-juchuang/spec.md，蓝图 us-rbac-juchuang-enforce 登记 links.changes 并升 v48（status 保持 ready），复跑 JUCHUANG_ENFORCE_ACCEPTANCE 13/13 passed、契约测试 4/4、onboarding check errors=0；补全 blocks/refs 并将 status 置 review"
+    }
+  ]
+}
