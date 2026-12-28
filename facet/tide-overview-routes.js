@@ -319,9 +319,10 @@ export function registerTideOverviewRoutes(app, {
   // Test seam only: the stories TTL window (see createStoriesCache).
   storiesTtlMs = STORIES_TTL_MS,
   // tide-board-per-operator 1.1: hosted callers see only their own fleets.
-  // Production index.js already creates fleets.db at DATA_ROOT; this module
-  // reads that same file read-only. Both seams are for isolated route tests.
+  // Production index.js injects its fleetDb handle (PG-backed); the SQLite
+  // fleetDbFile seam is retained only for isolated route tests.
   adminGroups = [],
+  fleetDb = null,
   fleetDbFile = null,
   listFleetsFn = null,
   // Test seam only: inject a fake runtime snapshot cache; production builds
@@ -459,6 +460,7 @@ export function registerTideOverviewRoutes(app, {
       posture: postureNow,
       adminGroups,
       query: req.query,
+      fleetDb,
       fleetDbFile,
       listFleetsFn,
     });

@@ -540,7 +540,7 @@ if (localPosture.localMode) {
 // identity the request happened to resolve. Local ⇒ true; hosted ⇒ false with
 // the honest mount reason. The write face above exists only in the localMode
 // block, so the read face and the write face agree by construction.
-registerTideOverviewRoutes(app, { resolveUser, posture: localPosture });
+registerTideOverviewRoutes(app, { resolveUser, posture: localPosture, fleetDb });
 // Tide fast-sprint read face (human board /sprint + agent-readable JSON).
 registerSprintRoutes(app, { resolveUser, writeEnabled: localPosture.localMode });
 registerAssistantRoutes(app, {

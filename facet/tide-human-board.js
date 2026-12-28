@@ -24,9 +24,9 @@
 
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
-import path from "node:path";
 // PG-first read handle (TIDE_PG_* → shared Postgres, otherwise SQLite readonly).
 import { openTideReadDb, tideReadTarget } from "./tide-read-db.js";
+import { sqliteTestMode } from "../lib/platform-pg-url.js";
 import { summarizeBoardAcceptance } from "../lib/story-acceptance-audit.js";
 
 const require = createRequire(import.meta.url);
@@ -610,8 +610,9 @@ function openLedger(file, { openDatabase = null } = {}) {
 
 /**
  * Resolve a hosted caller's scope from the real fleet registry + tide ledger.
- * `listFleetsFn` is the test seam; production reads DATA_ROOT/fleets.db READ-ONLY
- * (the same file index.js hands to registerFleetRoutes). A read failure returns
+ * Production receives the facet fleet DB handle (`fleetDb.listFleets()`, PG)
+ * from index.js; `listFleetsFn` is a test seam. Direct `fleetDbFile` SQLite
+ * reads are test-fixture only (2026-12-29 PG-only). A read failure returns
  * UNSCOPED on purpose: the readers then surface their honest 503, not a fake
  * empty board.
  */
@@ -621,6 +622,7 @@ export function readBoardScope({
   posture = null,
   adminGroups = [],
   query = {},
+  fleetDb = null,
   fleetDbFile = null,
   listFleetsFn = null,
   openDatabase = null,
@@ -639,12 +641,23 @@ export function readBoardScope({
     let fleets = [];
     if (typeof listFleetsFn === "function") {
       fleets = listFleetsFn() ?? [];
-    } else {
-      const root = process.env.FACET_DATA_ROOT || process.env.DATA_ROOT || path.resolve("data");
-      const file = fleetDbFile ?? path.join(root, "fleets.db");
-      if (existsSync(file)) {
+    } else if (fleetDb && typeof fleetDb.listFleets === "function") {
+      fleets = fleetDb.listFleets({}) ?? [];
+    } else if (fleetDbFile) {
+      const fixtureAllowed =
+        sqliteTestMode(process.env)
+        || String(process.env.PLATFORM_ALLOW_SQLITE_TESTS ?? "") === "1"
+        || typeof openDatabase === "function";
+      if (!fixtureAllowed) {
+        const err = new Error(
+          "[tide-human-board] direct fleets SQLite file is test-fixture only; production must inject fleetDb (PostgreSQL)",
+        );
+        err.code = "LOCAL_FLEETS_SQLITE_TEST_ONLY";
+        throw err;
+      }
+      if (existsSync(fleetDbFile)) {
         const Database = openDatabase ?? require("better-sqlite3");
-        const fleetDb = new Database(file, { readonly: true, fileMustExist: true });
+        const fleetDb = new Database(fleetDbFile, { readonly: true, fileMustExist: true });
         try {
           fleets = fleetDb.prepare("SELECT id, owner_email FROM fleets").all();
         } finally {
