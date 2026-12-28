@@ -1,0 +1,12 @@
+# securities-trading us-sec-deterministic-replay 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-sec-deterministic-replay
+    scenario: acc-sec-replay-1
+    kind: command-succeeds
+    target: node scripts/test-securities-trading-stories.mjs --story us-sec-deterministic-replay --scenario acc-sec-replay-1
+    expect: "pass"
+  - story: us-sec-deterministic-replay
+    scenario: acc-sec-replay-2
+    kind: command-succeeds
+    target: node scripts/test-securities-trading-stories.mjs --story us-sec-deterministic-replay --scenario acc-sec-replay-2
+    expect: "pass"

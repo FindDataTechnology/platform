@@ -1,0 +1,35 @@
+# 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: securities-replay-evidence
+    files:
+      - openspec/changes/securities-replay-evidence/acceptance.yaml
+      - openspec/changes/securities-replay-evidence/proposal.md
+      - openspec/changes/securities-replay-evidence/tasks.md
+      - openspec/changes/securities-replay-evidence/tasks.yaml
+      - openspec/changes/securities-replay-evidence/specs/securities-replay-evidence/spec.md
+      - openspec/specs/securities-replay-evidence/spec.md
+      - product-blueprints/securities-trading.yaml
+      - docs/tide/sprints/sprint-20261229-000715/pkt-024-change-summary/instance.json
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs securities-replay-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: securities-replay-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs securities-replay-evidence
+      - id: probes-green
+        kind: command-succeeds
+        command: node scripts/test-securities-trading-stories.mjs --story us-sec-deterministic-replay --scenario acc-sec-replay-1 && node scripts/test-securities-trading-stories.mjs --story us-sec-deterministic-replay --scenario acc-sec-replay-2 && node --test lib/securities-replay.test.mjs server/routes/securities-replay.test.js
+    cls: codeable
