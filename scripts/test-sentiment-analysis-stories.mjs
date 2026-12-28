@@ -310,6 +310,32 @@ function goldEvalProbe(scenario) {
   return parsed.detail;
 }
 
+// 文本保留策略的真跑探针：实现本体在兄弟仓 fd-sentiment（不触网、临时 SQLite），
+// 通过真实 MCP 工具面跑 get_retention_policy / score_document / score_batch /
+// get_score / list_scores / list_score_batches / get_score_batch /
+// export_score_batch / get_task_status 与 /review 回查面。
+function retentionProbe(scenario) {
+  const repo = sentimentRepo();
+  const python = sentimentPython(repo);
+  const probeScript = path.join(ROOT, "scripts", "sentiment-retention-policy-probe.py");
+  const res = spawnSync(python, ["-B", probeScript, repo, scenario], {
+    cwd: ROOT,
+    encoding: "utf8",
+    timeout: 120_000,
+    maxBuffer: 16 * 1024 * 1024,
+    env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1", FD_SENTIMENT_PG_URI: "" },
+  });
+  if (res.error) fail(`无法运行文本保留策略探针：${res.error.message}`);
+  const raw = `${res.stderr ?? ""}\n${res.stdout ?? ""}`.trim();
+  const lines = String(res.stdout ?? "").trim().split("\n").filter(Boolean);
+  let parsed = null;
+  try { parsed = JSON.parse(lines[lines.length - 1]); } catch { /* 由下方报错 */ }
+  if (!parsed) fail(`文本保留策略探针无 JSON 输出（exit ${res.status}）：${raw.slice(-600)}`);
+  if (res.status !== 0 || parsed.ok !== true) fail(`文本保留策略探针失败（${scenario}）：${parsed.error || raw.slice(-600)}`);
+  if (parsed.scenario !== scenario) fail(`探针 scenario 不符：${parsed.scenario}`);
+  return parsed.detail;
+}
+
 const CHECKS = {
   "us-ss-batch-score.acc-ss-batch-1": () => {
     const d = sentDesc();
@@ -458,6 +484,25 @@ const CHECKS = {
     if (!briefHas(/zero samples are listed rather than hidden/)) fail("market-annotations compare_evaluations 未声明零样本运行列出而不是隐藏");
     if (!briefHas(/prompt_version, model, set_version, samples, hit_rate and calibration_ok/)) fail("market-annotations compare_evaluations 未声明并列字段");
     return goldEvalProbe("acc-ss-eval-2");
+  },
+  "us-ss-retention-policy.acc-ss-ret-1": () => {
+    const retBrief = sentToolBrief("get_retention_policy");
+    if (!retBrief) fail("market-annotations 未登记 get_retention_policy 注解（保留策略的可机读声明不在）");
+    if (!/default persist_text=true/.test(retBrief) || !/365 days/.test(retBrief)) fail("market-annotations get_retention_policy 未声明默认落库与 365 天保留期");
+    if (!/persist_text=false stores no original text/.test(retBrief)) fail("market-annotations get_retention_policy 未声明 persist_text=false 不落库原文语义");
+    if (!/persist_text/.test(sentToolBrief("score_document"))) fail("market-annotations score_document 未声明 persist_text 参数");
+    if (!/persist_text/.test(sentToolBrief("score_batch"))) fail("market-annotations score_batch 未声明 persist_text 参数");
+    for (const { rel, text } of sentimentCapabilityTexts()) {
+      if (!/保留期|retention/i.test(text)) fail(`${rel} sentiment 能力未登记文本保留策略`);
+      if (!/persist_text/.test(text)) fail(`${rel} sentiment 能力未登记 persist_text 不落库参数`);
+    }
+    return retentionProbe("acc-ss-ret-1");
+  },
+  "us-ss-retention-policy.acc-ss-ret-2": () => {
+    if (!briefHas(/text_stored/)) fail("market-annotations 未声明 text_stored 记录标记");
+    if (!briefHas(/text_retention_days/)) fail("market-annotations 未声明 text_retention_days 记录标记");
+    if (!briefHas(/never return unstored text|no lookup surface returns it/)) fail("market-annotations 未声明不落库原文不出现在后续回查面");
+    return retentionProbe("acc-ss-ret-2");
   },
 };
 const check = CHECKS[`${story}.${scenario}`];
