@@ -1,6 +1,9 @@
 # career-apply-executor-evidence Specification
 
-## ADDED Requirements
+## Purpose
+career 蓝图里 us-a-apply-executor 是 draft 故事：它没有挂任何载体 change，2 条 Given/When/Then 场景也没有被任何 acceptance.yaml 声明——蓝图无法把它判成 verified，story gap 扫描持续把它当无载体故事。早期归档 2026-12-11-recruitment-local-executor 没有 stories frontmatter 与 acceptance 声明，且按规约不改历史归档。
+
+## Requirements
 
 ### Requirement: career 的 draft 故事 us-a-apply-executor 以兄弟仓生产入口的本地执行器代跑投递为证据源
 
