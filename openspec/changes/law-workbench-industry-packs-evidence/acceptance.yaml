@@ -1,0 +1,12 @@
+# 故事场景证据声明：us-lw-industry-packs 两场景（真实运行兄弟仓 law-bench-internal 工作台实现）。
+scenarios:
+  - story: us-lw-industry-packs
+    scenario: acc-lw-indpack-1
+    kind: command-succeeds
+    target: node scripts/test-law-workbench-industry-packs.mjs --story us-lw-industry-packs --scenario acc-lw-indpack-1
+    expect: "pass"
+  - story: us-lw-industry-packs
+    scenario: acc-lw-indpack-2
+    kind: command-succeeds
+    target: node scripts/test-law-workbench-industry-packs.mjs --story us-lw-industry-packs --scenario acc-lw-indpack-2
+    expect: "pass"
