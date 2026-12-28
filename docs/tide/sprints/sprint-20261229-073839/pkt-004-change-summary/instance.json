@@ -1,0 +1,193 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-004-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change gov-politics-watermark-regression-evidence 收尾归档：执行 openspec archive gov-politics-watermark-regression-evidence --yes，将活跃区 6 个文件整体移入 openspec/changes/archive/2026-12-29-gov-politics-watermark-regression-evidence/，并同步生成主 spec openspec/specs/gov-politics-watermark-regression-evidence/spec.md（+3 Requirements / 3 Scenarios，Totals: + 3, ~ 0, - 0, → 0）；归档前后复跑 node --test lib/gov-watermark-regression.test.mjs（12/12 pass）与 acc-gov-reg-1 / acc-gov-reg-2 两条场景探针（均 pass），主 spec --strict valid、gov-politics 蓝图 strict 通过；archive-hygiene offender 列表已移除本 change，goal-loop 扫描不再把该 change 或 us-gov-watermark-regression-guard 列为缺口，故事 verdict 不再报 no_linked_change / change_not_passed，保留 not_approved（draft）与 evidence_missing（本工作树无 node_modules，台账模块不可用）。",
+    "changes": [
+      {
+        "area": "openspec/changes/gov-politics-watermark-regression-evidence/ → openspec/changes/archive/2026-12-29-gov-politics-watermark-regression-evidence/",
+        "description": "执行 openspec archive gov-politics-watermark-regression-evidence --yes 完成收尾归档：.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、tasks.yaml、specs/gov-politics-watermark-regression-evidence/spec.md 共 6 个文件整体移入归档目录，活跃区不再残留该 complete-but-open change（tasks.md 6/6 已勾）；归档前后 sha256 比对 6/6 逐字节一致，归档文件内容未被改动。"
+      },
+      {
+        "area": "openspec/specs/gov-politics-watermark-regression-evidence/spec.md（新建）",
+        "description": "openspec archive 识别 delta 为 create 模式，把归档 change 的 spec 增量同步为主 spec：新增 3 条 Requirement 与 3 条 Scenario（acc-gov-reg-1 水位回退与条目链断裂被标出且并排保留上次水位；acc-gov-reg-2 govcn 当前 null 水位对照上一轮非空水位判异常候选并附 lag_p95_seconds 与 consecutive_failures；声明与蓝图双侧登记），Totals: + 3, ~ 0, - 0, → 0；与归档 delta 比对仅 `# ... Specification` 标题、`## Purpose` 后空行、`## Requirements` vs `## ADDED Requirements` 标题差异，Requirement / Scenario 正文逐字一致。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-073839/pkt-004-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps，refs 以相对路径指向归档 change 各文件、新建主 spec、实现/单测/样例/探针脚本、gov-politics 蓝图与 domains.json；status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录；保留原 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate gov-politics-watermark-regression-evidence --strict",
+        "result": "归档前：Change 'gov-politics-watermark-regression-evidence' is valid，exit 0，无告警",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive gov-politics-watermark-regression-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: gov-politics-watermark-regression-evidence: create；Applying changes to openspec/specs/gov-politics-watermark-regression-evidence/spec.md: + 3 added；Totals: + 3, ~ 0, - 0, → 0；Specs updated successfully.；Change 'gov-politics-watermark-regression-evidence' archived as '2026-12-29-gov-politics-watermark-regression-evidence'.；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate gov-politics-watermark-regression-evidence --type spec --strict",
+        "result": "归档后：Specification 'gov-politics-watermark-regression-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec list / openspec list --archived",
+        "result": "活跃列表（11 条）已不含 gov-politics-watermark-regression-evidence；--archived 列出 2026-12-29-gov-politics-watermark-regression-evidence ✓ Complete；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/gov-watermark-regression.test.mjs",
+        "result": "归档前与归档后各跑一次均 exit 0：tests 12 / suites 0 / pass 12 / fail 0 / cancelled 0 / skipped 0（归档前 duration_ms 252.38575，归档后 duration_ms 111.60075）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-watermark-regression-guard --scenario acc-gov-reg-1",
+        "result": "归档前后各跑一次均 exit 0：pass us-gov-watermark-regression-guard.acc-gov-reg-1: cn-gov T1=2026-12-04T00:00:00Z I1=fe660be18facca16f3f5a3c688b4043ad74cba8f：水位早于 T1 → regression（保留 2026-12-04T00:00:00Z/fe660be18facca16f3f5a3c688b4043ad74cba8f 并排当前读数）；条目 id 不回指 I1 → regression + watermark_item_unlinked；正常推进不误报且高水位更新（合成契约样例，非 fd-info 实时回执）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-watermark-regression-guard --scenario acc-gov-reg-2",
+        "result": "归档前后各跑一次均 exit 0：pass us-gov-watermark-regression-guard.acc-gov-reg-2: govcn 当前 watermark_published=null vs 上一轮 2026-12-05T21:17:06Z/govcn:2026-12-05:doc-0001 → anomaly_candidate，附 lag_p95_seconds=312802713、consecutive_failures=0；null 保持 null 非 0 非正常水位，高水位保留上次非空读数（合成契约样例 + demo.sample 真实字段形状）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs gov-politics-watermark-regression-evidence",
+        "result": "归档前：gov-politics-watermark-regression-evidence: 2 scenario declaration(s) valid（exit 0）；归档后：gov-politics-watermark-regression-evidence: no acceptance.yaml scenarios (ok)（该脚本只读活跃 change 目录，属仓库既有行为，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/gov-politics.yaml",
+        "result": "归档前后均输出 product-blueprints/gov-politics.yaml: OK — 12 story(ies), version 12；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change gov-politics-watermark-regression-evidence",
+        "result": "归档前：ensure-purpose: gov-politics-watermark-regression-evidence 已在 delta spec 带 Purpose（或无需补齐）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "归档前 offender 列表含 gov-politics-watermark-regression-evidence (6/6)（共 9 项）；归档后该列表移除本 change（剩 8 项），grep 计数 0；测试本身 4 tests / 3 pass / 1 fail，剩余 offender 均属其他并行工作包 scope（agent-rbac-*、bench-rubric-*、investment-research-*、ops-incident-20261228-0052、sentiment-analysis-*），本包未处理",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"gov-politics\", limit: 0 })'",
+        "result": "归档前：stats blueprintsScanned 1 / activeChangesScanned 11 / changeGaps 11 / storyGaps 1 / total 12，返回 JSON 含 watermark-regression 8 处；归档后：stats blueprintsScanned 1 / activeChangesScanned 10 / changeGaps 10 / storyGaps 1 / total 11，watermark-regression 命中 0、us-gov-watermark-regression-guard 命中 0；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs show us-gov-watermark-regression-guard --json",
+        "result": "归档后 exit 0：verdict=draft、declaredStatus=draft、tampered=false、scenarioCoverage total=2 declared=2 missing=[]；changes[0].changeId=gov-politics-watermark-regression-evidence；reasons 仅剩 not_approved（story 仍 draft）与 evidence_missing（acc-gov-reg-1/2；本工作树无 node_modules，better-sqlite3 ERR_MODULE_NOT_FOUND，台账模块不可用）；no_linked_change 与 change_not_passed 已消失",
+        "status": "passed"
+      },
+      {
+        "command": "diff -u openspec/specs/gov-politics-watermark-regression-evidence/spec.md openspec/changes/archive/2026-12-29-gov-politics-watermark-regression-evidence/specs/gov-politics-watermark-regression-evidence/spec.md",
+        "result": "仅 `# ... Specification` 标题、`## Purpose` 后空行、`## Requirements` vs `## ADDED Requirements` 标题差异，Requirement / Scenario 正文逐字一致；exit 1（存在预期格式差异）",
+        "status": "passed"
+      },
+      {
+        "command": "归档前后 sha256 逐文件比对 openspec/changes/gov-politics-watermark-regression-evidence 与 openspec/changes/archive/2026-12-29-gov-politics-watermark-regression-evidence",
+        "result": "6/6 IDENTICAL：.openspec.yaml（4dbc6ddb…）、acceptance.yaml（3f5c683f…）、proposal.md（5d869049…）、specs/.../spec.md（2906cae9…）、tasks.md（715e5e28…）、tasks.yaml（ca3a5f09…）归档后哈希与归档前一致",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-073839/pkt-004-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0（新增未跟踪文件另经尾随空白扫描无命中）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "整仓 openspec archive-hygiene 门禁仍因其他并行包未归档的 complete-but-open change 报红（剩余 8 个 offender：agent-rbac-* 3 项、bench-rubric-config-evidence、investment-research-* 2 项、ops-incident-20261228-0052-node-cheap-6-6443、sentiment-analysis-gold-eval-evidence）；本 change 已从 offender 列表移除，需并行包收口后整仓才转绿。",
+      "check-story-acceptance-decl.mjs 只检查活跃 change 目录，归档后对本 change 输出 no acceptance.yaml scenarios (ok)，不再复验归档内的 acceptance.yaml；归档前已复核 2 scenario declaration(s) valid。",
+      "故事 us-gov-watermark-regression-guard 的 status 保持 draft，本包未改蓝图、历史归档或台账；本地 tide-blueprint show 因工作树无 node_modules（缺 better-sqlite3，台账模块不可用）仍报 evidence_missing（acc-gov-reg-1/2）与 not_approved，no_linked_change 与 change_not_passed 已消失，场景证据待 Tide gate 按归档 change 的 acceptance.yaml 产出后结算。",
+      "两条场景判据基于合成契约样例 test/fixtures/gov/watermark-regression.json（显式 _fixture.not_a_receipt=true）与 web/public/domains.json demo.sample 的真实字段形状，不是 fd-info/stream_health 实时调用回执；如需将故事升为 verified 仍需带日期的实时回执评估。",
+      "docs/tide/sprints/sprint-20261229-061321/pkt-044-change-summary/instance.json 的 refs 仍指向归档前的活跃 change 路径（历史 sprint 产物，本包按范围克制未改），其 refs-resolve 以各自 sprint 文档门禁为准。",
+      "工作树另有既有未提交改动 .facet-acp-sessions.json（会话文件），本包未触碰。"
+    ],
+    "followUps": [
+      "其他并行工作包收口各自 complete-but-open 的 change，使整仓 archive-hygiene 门禁转绿。",
+      "Tide 集成落地后复核 openspec/specs/gov-politics-watermark-regression-evidence/spec.md 与归档目录 openspec/changes/archive/2026-12-29-gov-politics-watermark-regression-evidence 留存一致，并确认 12 条单测与 acc-gov-reg-1 / acc-gov-reg-2 探针在落地工作树可用。",
+      "后续拿到 fd-info/stream_health 带日期的实时调用回执后，再评估是否把 us-gov-watermark-regression-guard 升为 verified；当前不手改蓝图状态。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-gov-politics-watermark-regression-evidence/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-gov-politics-watermark-regression-evidence/specs/gov-politics-watermark-regression-evidence/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-gov-politics-watermark-regression-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-gov-politics-watermark-regression-evidence/tasks.md"
+    },
+    {
+      "id": "change-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-gov-politics-watermark-regression-evidence/tasks.yaml"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/gov-politics-watermark-regression-evidence/spec.md"
+    },
+    {
+      "id": "watermark-regression-impl",
+      "path": "../../../../../lib/gov-watermark-regression.js"
+    },
+    {
+      "id": "watermark-regression-test",
+      "path": "../../../../../lib/gov-watermark-regression.test.mjs"
+    },
+    {
+      "id": "watermark-regression-fixture",
+      "path": "../../../../../test/fixtures/gov/watermark-regression.json"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-gov-politics-stories.mjs"
+    },
+    {
+      "id": "gov-politics-blueprint",
+      "path": "../../../../../product-blueprints/gov-politics.yaml"
+    },
+    {
+      "id": "domains-demo-sample",
+      "path": "../../../../../web/public/domains.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-004 收尾归档 change gov-politics-watermark-regression-evidence：openspec archive 移入 openspec/changes/archive/2026-12-29-gov-politics-watermark-regression-evidence 并同步生成主 spec openspec/specs/gov-politics-watermark-regression-evidence/spec.md；补全变更摘要对象实例并记录归档前后复跑验证结果、遗留风险与后续事项"
+    }
+  ]
+}
