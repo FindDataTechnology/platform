@@ -1,5 +1,11 @@
 # ecommerce-stock-price-same-source Specification
 
+## Purpose
+
+为 `us-ec-stock-price-same-source` 故事提供契约：目录 API（列表/单品/ACP MCP）返回的
+SKU 价格与库存与零售价规则账本、商家库存账本同源，账本侧改价/改库存后目录立即给出
+同一新值而非缓存副本，并以真跑兄弟仓店面 pytest 与带日期同源对照回执作为场景证据。
+
 ## ADDED Requirements
 
 ### Requirement: 目录 API 的 SKU 价格与库存同源于账本/库存侧读数
@@ -34,7 +40,7 @@ ACP MCP `search_products` / `get_product` SHALL 与 ERP 线共享同一账本底
 
 - **WHEN** 运行 `node scripts/test-ecommerce-stories.mjs --story us-ec-stock-price-same-source --scenario acc-ec-5`
 - **THEN** 退出 0；核对
-  `openspec/changes/ecommerce-stock-price-same-source/receipts/catalog-ledger-same-source-2026-12-29.json`：
+  `openspec/changes/archive/2026-12-29-ecommerce-stock-price-same-source/receipts/catalog-ledger-same-source-2026-12-29.json`：
   `receipt_date=2026-12-29`、≥3 个 SKU 的 `catalog` 与 `ledger_side` 价格/库存数值相等、
   `price_match` / `stock_match` / `matches` / `detail.matches_catalog` 全为 `true`、
   `all_match=true`、`post_ledger_update.matches=true` 且数值确有变化（非缓存副本）
