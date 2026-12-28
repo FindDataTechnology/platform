@@ -1,0 +1,170 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-024-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补齐 us-rbac-single-decision-point（工具/目录/业务动作由同一处裁决、同 schema 留痕）故事证据载体（收口验收，sprint-20261229-070653/pkt-024）：基线 fc152f4841 已含统一裁决点实现与 pkt-112 落地的判据，但故事无 links.changes 与承载 change，实时缺口扫描持续判缺口；本包新增 change agent-rbac-single-decision-point-evidence（acceptance.yaml 用 command-succeeds 将 A1/A2 绑定到自包含判据 node --test test/rbac-single-decision-point.test.mjs，spec 增量同步 openspec/specs/agent-rbac-single-decision-point/spec.md），蓝图故事登记 links.changes（status 保持 ready，不手改 verified），并补全本变更摘要对象实例（status=review）。本轮复跑自包含判据 6/6 pass、相关回归 35/35 pass，真 PostgreSQL 临时 schema（跑完 DROP）+ 真 Express loopback + 真 ACP 子进程写盘探针输出 A1/A2 PASS（rows=4/rows=2, schema=EQUAL，退出码 0）；本包不改运行时实现，归档后 Goal Loop 不再重复生成该故事缺口。",
+    "changes": [
+      {
+        "area": "openspec/changes/agent-rbac-single-decision-point-evidence/.openspec.yaml、acceptance.yaml",
+        "description": "新增故事证据载体 change 元数据与验收声明：以 command-succeeds 把 us-rbac-single-decision-point 的 A1/A2 两条场景绑定到自包含判据命令 node --test test/rbac-single-decision-point.test.mjs（expect: pass），任何 gate 环境可执行，不依赖外部数据库/服务。"
+      },
+      {
+        "area": "openspec/changes/agent-rbac-single-decision-point-evidence/proposal.md、tasks.md",
+        "description": "写明补载体缘由（基线已有 lib/rbac-decision.js 的 evaluate/decisionRecord、lib/rbac-directory.js 的 evaluateDirAccess、lib/rbac-toolface.js 的 evaluateToolCall、lib/rbac-acp-gate.js / lib/rbac-mcp-adapter.js / lib/rbac-business-api.js 与 facet/rbac-routes.js 的统一裁决接线，以及 test/rbac-single-decision-point.test.mjs 与 scripts/test-rbac-single-decision-point.mjs 判据）、A1/A2 判据口径、非目标与验证结果，并在 tasks.md 勾选 9 项任务。"
+      },
+      {
+        "area": "openspec/changes/agent-rbac-single-decision-point-evidence/specs/agent-rbac-single-decision-point/spec.md 与 openspec/specs/agent-rbac-single-decision-point/spec.md",
+        "description": "新增规格增量并同步主 spec（内容一致）：锁住工具/目录/业务动作共用 evaluate() 唯一裁决点、decisionRecord() 同一 key 集 schema、dir-check/toolface 落同一 rbac_decisions 记录面、翻转岗位工具声明只拒工具面而目录面行为不变，以及自包含单测判据与真 PostgreSQL 探针（缺配置具名 FAIL 非零退出）的复跑要求。"
+      },
+      {
+        "area": "product-blueprints/agent-rbac.yaml",
+        "description": "在 us-rbac-single-decision-point 故事上登记 links.changes: [agent-rbac-single-decision-point-evidence]（status 保持 ready，不手改 verified），蓝图 version 58 → 59，updated 保持 2026-12-29，并追加 history v59 记录；未改故事正文与历史归档。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-070653/pkt-024-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板骨架补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps，refs 以相对路径指向 change 文件、主 spec、蓝图、统一裁决实现与判据测试/探针；status 由 draft 置为 review、version 置 1.0.0，并在 changelog 追加本次记录；保留 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/rbac-single-decision-point.test.mjs",
+        "result": "exit 0：tests 6 / pass 6 / fail 0 / skipped 0（A1 岗位声明工具 T+目录 D 两类放行、未声明岗位调 T 被拒且记录同 schema；A2 移除岗位工具 T 声明后同岗位调 T 被拒且目录面不变；evaluateToolCall 组门/工具面拒绝同 schema；createAcpChatRbac 目录记录与 context 透传；MCP 与目录同 store 同 schema；POST /api/rbac/dir-check 与 /api/rbac/toolface 同记录面且 requestId 回传）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-single-decision-point.test.mjs test/rbac-decision.test.mjs test/rbac-directory.test.mjs test/rbac-local-directory.test.mjs test/rbac-business-api.test.mjs test/rbac-authorize-identity.test.mjs",
+        "result": "exit 0：tests 35 / pass 35 / fail 0 / skipped 0，既有裁决/目录/业务动作/授权身份相关回归全部通过",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-rbac-single-decision-point.mjs --all",
+        "result": "exit 0：us-rbac-single-decision-point A1 PASS skill=clerk-bot tool=allow dir=allow outsider=default-deny biz=deny rows=4 schema=EQUAL；us-rbac-single-decision-point A2 PASS role-tool revoked; tool=deny (岗位声明收窄：岗位 clerk 的声明未覆盖 call tool:legal-mcp.search) dir=allow file=written rows=2 schema=EQUAL —— 真 PostgreSQL 127.0.0.1:5432/tide 独立临时 schema（跑完 DROP）+ 真 Express loopback + 真 ACP 子进程真写盘 + 真 MCP adapter + createFacetAuthzClient",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-single-decision-point-evidence",
+        "result": "exit 0：agent-rbac-single-decision-point-evidence: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "exit 0：product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 59；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-single-decision-point-evidence --strict",
+        "result": "exit 0：Change 'agent-rbac-single-decision-point-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-single-decision-point --type spec --strict",
+        "result": "exit 0：Specification 'agent-rbac-single-decision-point' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change agent-rbac-single-decision-point-evidence",
+        "result": "exit 0：ensure-purpose: agent-rbac-single-decision-point-evidence 已在 delta spec 带 Purpose（或无需补齐）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({repoRoot: process.cwd(), blueprint: \"agent-rbac\", limit: 200, ref: \"HEAD\"})'",
+        "result": "agent-rbac 候选缺口 total=38；对故事 us-rbac-single-decision-point 的 story gap 命中 0 条（no-carrier 已消除），唯一相关命中是新 change agent-rbac-single-decision-point-evidence 的收尾归档候选（预期，由集成器/归档步骤收尾）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-070653/pkt-024-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本包仅补故事证据载体、规格增量与文档对象，未改任何运行时实现；统一裁决与同 schema 留痕行为沿用基线 fc152f4841 既有实现。",
+      "自包含判据 test/rbac-single-decision-point.test.mjs 与真 PG 探针依赖 express/pg（与其它 rbac 测试同一依赖口径）；本工作树初始无 node_modules，验证时临时软链 /Users/chengsishi/finddata/paas/node_modules，验证后已移除，集成工作树复跑需保证依赖可解析。",
+      "真 PG 探针 scripts/test-rbac-single-decision-point.mjs 需要本机 PostgreSQL（TIDE_PG_* 或 FACET_PG_URI）与 pg/express 依赖；无配置时按设计具名 FAIL 并以退出码 1 报红，不会静默跳过。",
+      "故事 us-rbac-single-decision-point 的 status 仍为 ready，未手改蓝图；是否升为 verified 由 Tide 门禁/裁决按 acceptance.yaml 与实测证据判定。",
+      "开包时工作树已存在未提交改动 .facet-acp-sessions.json（运行时会话状态），本包未触碰、未纳入变更。"
+    ],
+    "followUps": [
+      "Tide 串行集成本包后，在集成分支复核 openspec/changes/agent-rbac-single-decision-point-evidence 与 openspec/specs/agent-rbac-single-decision-point/spec.md 留存一致，并复跑 node --test test/rbac-single-decision-point.test.mjs 与 scripts/test-rbac-single-decision-point.mjs --all。",
+      "由 Tide 归档流程收尾 change agent-rbac-single-decision-point-evidence（当前实时扫描仅剩该 change 的收尾归档候选；故事 no-carrier 缺口已消除），故事 verified 状态交由 Tide gate/verdict 判定。",
+      "后续若改动 lib/rbac-decision.js、lib/rbac-directory.js、lib/rbac-toolface.js 或 facet/rbac-routes.js 的 dir-check/toolface 落账逻辑，需重跑自包含判据与真 PG 探针确认口径未漂移。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/agent-rbac-single-decision-point-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/agent-rbac-single-decision-point-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/agent-rbac-single-decision-point-evidence/tasks.md"
+    },
+    {
+      "id": "change-spec-delta",
+      "path": "../../../../../openspec/changes/agent-rbac-single-decision-point-evidence/specs/agent-rbac-single-decision-point/spec.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/agent-rbac-single-decision-point/spec.md"
+    },
+    {
+      "id": "agent-rbac-blueprint",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "rbac-decision",
+      "path": "../../../../../lib/rbac-decision.js"
+    },
+    {
+      "id": "rbac-directory",
+      "path": "../../../../../lib/rbac-directory.js"
+    },
+    {
+      "id": "rbac-toolface",
+      "path": "../../../../../lib/rbac-toolface.js"
+    },
+    {
+      "id": "rbac-routes",
+      "path": "../../../../../facet/rbac-routes.js"
+    },
+    {
+      "id": "rbac-single-decision-point-tests",
+      "path": "../../../../../test/rbac-single-decision-point.test.mjs"
+    },
+    {
+      "id": "rbac-single-decision-point-probe",
+      "path": "../../../../../scripts/test-rbac-single-decision-point.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-024 补齐 us-rbac-single-decision-point 故事证据载体（收口验收）：新增 change agent-rbac-single-decision-point-evidence（acceptance.yaml 以 command-succeeds 绑定 A1/A2 到 node --test test/rbac-single-decision-point.test.mjs、spec 增量并同步 openspec/specs/agent-rbac-single-decision-point/spec.md、proposal.md 与 tasks.md），蓝图故事登记 links.changes（status 保持 ready，version 58→59，history v59）；复跑自包含判据 6/6 pass、相关回归 35/35 pass、真 PG 临时 schema 探针 A1/A2 PASS（rows=4/2 schema=EQUAL）、openspec/blueprint/acceptance 严格校验通过、Goal Loop 对故事 story gap 命中 0；补全本变更摘要对象实例并记录真实命令输出"
+    }
+  ]
+}
