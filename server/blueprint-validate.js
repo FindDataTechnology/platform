@@ -15,6 +15,7 @@
 // 内部库逻辑名；端点/凭据在存储层另有硬拒（blueprints-db.js assertStorable）。
 
 import { parseFleetTemplate } from "./fleet-template.js";
+import { channelAvailability as getDeploymentChannelAvailability } from "../lib/notification-channels/index.js";
 import { validatePackManifest, deriveCode } from "../lib/pack-manifest.js";
 import { toolFaceErrors, toolClosureErrors } from "../lib/publish-tool-gate.js";
 import { buildUserProviderEntries, getDefault } from "../lib/llm-provider-doc.js";
@@ -362,7 +363,10 @@ export function assembleManifest(content, { name } = {}) {
 // 提交前全套校验链（spec 要求三 + D3 consult）：shape → parseFleetTemplate
 // → validatePackManifest → toolFace/toolClosure。返回按链序摊平的 errors
 // （既有校验器原文逐字段）+ manifestPreview 供编辑面/铸造复用。
-export function validateBlueprint(content, { resolveLibrary = null } = {}) {
+export function validateBlueprint(content, { resolveLibrary = null, channelAvailability = null } = {}) {
+  // 保存团队模板 / 蓝图校验也要对照部署启用的通知渠道（us-tb-member-notify-choice
+  // A2）：岗位声明了未启用渠道时如实报不可用，不静默丢也不改走默认渠道。
+  const deploymentChannels = channelAvailability ?? getDeploymentChannelAvailability();
   // 4.2: 校验链 kind 感知——agent 型跳过 parseFleetTemplate 段（无 fleet 可
   // 解）；凭据/数据源/清单/验收/判据段两 kind 全量照跑（缺席即空跑，出现即
   // 照检——不静默吞客户端误带的段）。
@@ -388,8 +392,8 @@ export function validateBlueprint(content, { resolveLibrary = null } = {}) {
   // 不留到试跑才暴露。
   const acceptance = normalizeAcceptance(content?.acceptance).errors;
   const judgeModel = judgeModelFindings(content);
-  const fleetParsed = kind === "team" ? parseFleetTemplate(manifestPreview) : { ok: true };
-  const fleet = fleetParsed.ok ? [] : [{ error: fleetParsed.error, entry: "fleet", code: fleetParsed.code ?? deriveCode(fleetParsed.error) }];
+  const fleetParsed = kind === "team" ? parseFleetTemplate(manifestPreview, { channelAvailability: deploymentChannels }) : { ok: true };
+  const fleet = fleetParsed.ok ? [] : [{ error: fleetParsed.error, entry: "fleet", code: fleetParsed.code ?? deriveCode(fleetParsed.error), ...(fleetParsed.channel ? { channel: fleetParsed.channel } : {}) }];
   const manifest = validatePackManifest(manifestPreview);
   const toolFace = toolFaceErrors(manifestPreview);
   const toolClosure = toolClosureErrors(manifestPreview);
