@@ -1351,6 +1351,49 @@ export const COMMANDS = [
     ],
   },
   {
+    name: "object-template",
+    summary: "对象模板作者面（object-template/1）：脚手架、校验、不可变发布、列表、查看、版本差异与废弃替换；公司可自定义文档模板并由开发模式 documents[].template 固定引用",
+    usage: "  facet object-template <init|validate|publish|list|show|diff|replace> [options]",
+    usageLines: [
+      "  facet object-template <init|validate|publish|list|show|diff|replace> [options]",
+      "                          # 在公司/仓库对象库 objects/ 中制作并发布可追溯、不可变的自定义模板；输出单行 JSON",
+    ],
+    flags: [
+      { flag: "--root <dir>", desc: "对象库根目录（含 registry/index.json 与 templates/；默认 --repo 时取 <repo>/objects，否则 FACET_OBJECTS_ROOT 或 <cwd>/objects）" },
+      { flag: "--repo <dir>", desc: "仓库根目录（对象库为 <repo>/objects，与 mode 校验/对象文档落盘使用同一注册表）" },
+      { flag: "--version <ver>", desc: "init: 模板版本（X.Y.Z，默认 1.0.0）；发布后不可原地修改，需提升版本" },
+      { flag: "--kind <kind>", desc: "init: 模板 kind（小写字母/数字/连字符，默认与 id 相同）" },
+      { flag: "--object-type <type>", desc: "init: 对象类型（默认 document）" },
+      { flag: "--title <text>", desc: "init: 模板标题（默认 id）" },
+      { flag: "--description <text>", desc: "init: 模板描述" },
+      { flag: "--dir <dir>", desc: "validate/publish 的模板包目录（也可用位置参数）" },
+      { flag: "--all", desc: "validate 全量检查模板作者层：已发布模板完整性/摘要、templates 未发布孤儿" },
+      { flag: "--deep", desc: "配合 validate --all：额外检查 instances 实例 refs/结构与 modes 文档计划" },
+      { flag: "--force", desc: "init 覆盖已存在的模板包目录（谨慎：已发布版本应提升版本而不是覆盖）" },
+      { flag: "--json", desc: "结构化输出（默认也为单行 JSON）" },
+    ],
+    subcommands: [
+      { name: "init", summary: "在对象库 templates/<id>/<version>/ 脚手架 template.json + blocks.schema.json + prompt.md，并立即校验可发布" },
+      { name: "validate", summary: "校验单个模板包目录、对象库中已发布的 id@version、或 --all 模板完整性（--deep 追加 instances/modes）" },
+      { name: "publish", summary: "校验模板包并写入 registry/index.json（同版本同内容幂等，同版本不同内容拒绝）" },
+      { name: "list", summary: "列出对象库中已发布模板版本及 active/deprecated 状态" },
+      { name: "show", summary: "按 id[@version|@latest] 查看模板 manifest、摘要与文件清单" },
+      { name: "diff", summary: "对比两个模板版本的文件与 blocks 必填/可选字段变化" },
+      { name: "replace", summary: "将旧模板版本标记 deprecated 并记录 replacedBy 新版本（实例升级与模式迁移可追踪）" },
+    ],
+    exitCodes: { "0": "成功", "1": "校验/发布失败", "2": "未知子命令 / 参数缺失" },
+    examples: [
+      "facet object-template init doc-company-adr --title \"公司架构决策记录\" --repo .",
+      "facet object-template validate --all --repo .",
+      "facet object-template publish objects/templates/doc-company-adr/1.0.0 --repo .",
+      "facet object-template show doc-company-adr@1.0.0 --repo .",
+      "facet object-template diff doc-company-adr@1.0.0 doc-company-adr@1.1.0 --repo .",
+    ],
+    details: [
+      "对象库根解析顺序：--root > <--repo>/objects > FACET_OBJECTS_ROOT > <cwd>/objects；Tide 开发模式的 documents[].template 以固定 {id, version, digest} 引用同一对象库，mode validate 会核对摘要与弃用状态。推荐流程：init 生成包 → 编辑 blocks.schema.json/prompt.md → validate <dir> → publish <dir> → 在 modes/<id>/mode.json 的 documents 中按 show 输出的 digest 固定模板并设 format=object。模板包以 Git 管理工作树内的 objects/，发布后的版本内容不可变；升级请提升版本并可用 replace 标记旧版本弃用。",
+    ],
+  },
+  {
     name: "sprint",
     summary: "Fast Sprint 快速迭代模式（facet-sprint/1）：由开发模式插件声明规划/分组/材料，从实时蓝图/OpenSpec 缺口拆工作包，每包独立 worktree + 持久 ACP 会话并发执行，串行集成并自动落地",
     usage: "  facet sprint <plan|list|show|run|loop|status|recover|cleanup|integrate|land> [options]",
@@ -10023,6 +10066,13 @@ if (isMain) {
     if (rawArgs[0] === "mode") {
       const { modeMain } = await import("./mode-commands.mjs");
       const code = await modeMain(rawArgs.slice(1));
+      await exitAfterFlush(code);
+    }
+    // `facet object-template <init|validate|publish|list|show|diff|replace>` —
+    // 对象模板作者面（object-template/1）：与 HTTP 读面、模式文档 pin 共用同一对象库。
+    if (rawArgs[0] === "object-template") {
+      const { objectTemplateMain } = await import("./object-template-commands.mjs");
+      const code = await objectTemplateMain(rawArgs.slice(1));
       await exitAfterFlush(code);
     }
     // `facet sprint <plan|list|show|run|loop|status|recover|integrate>` — Fast Sprint

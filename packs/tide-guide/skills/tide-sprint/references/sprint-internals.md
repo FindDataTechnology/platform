@@ -22,6 +22,15 @@ facet mode stats [--sprint-dir <sprintDir>]
 facet mode use <modeId|none> --repo . [--dir <modesDir>] [--file <activeFile>]
 facet mode init <modeId> [--from <baseId>] [--name <name>] [--description <desc>] [--version <ver>] [--repo .] [--dir <modesDir>] [--force]
 
+# 自定义对象模板作者面（同一 objects 对象库，供模式 documents[].template 固定引用）
+facet object-template init <templateId> [--version 1.0.0] [--kind <kind>] [--object-type document] [--title <title>] [--description <desc>] [--repo .] [--root <objectsDir>] [--force]
+facet object-template validate [<packageDir> | <id@version> | --all] [--repo .] [--root <objectsDir>]
+facet object-template publish <packageDir> [--repo .] [--root <objectsDir>]
+facet object-template list [--repo .] [--root <objectsDir>]
+facet object-template show <id[@version|@latest]> [--repo .] [--root <objectsDir>]
+facet object-template diff <fromRef> <toRef> [--repo .] [--root <objectsDir>]
+facet object-template replace <oldRef> <newRef> [--repo .] [--root <objectsDir>]
+
 # Sprint 生命周期
 facet sprint plan --repo . [--mode <modeId|recommend|auto|none>] [--goal "<goal>"] [--sprint-dir <sprintDir>] [--no-history] [--limit <1..200>] [--capacity <1..18>]
   [--blueprint <name>] [--domain <name>] [--include-changes] [--include-planned] [--retry-failed]
@@ -74,6 +83,8 @@ manifest 关键字段（完整校验在 `lib/development-modes.js`）：
 - `materials`: `[{id,title,file?|text?}]`；单份 ≤20k 字符、总计 ≤40k；`file` 必须在模式目录内，禁止路径穿越；缺失文件/非法 schema 均 fail-closed（`DEV_MODE_INVALID` / `DEV_MODE_NOT_FOUND`）。
 - `documents`: 可选 `[{id,title?,stage,required,when?,path?,format?:"file"|"object",template:{id,version,digest}}]`；`path` 为相对路径（可用 `{sprintId}`/`{packetId}`/`{changeId}` 占位符，禁止绝对路径/`..`）；`format` 默认 `file`，`object` 必须声明 `path` 且交付物为 `<path>/instance.json`；`template.version` 必须精确 semver，`digest` 必须 `sha256:<64 lowercase hex>`；不接受 `@latest`、重复 id、非法 stage；`objects/registry/index.json` 存在时校验每个 pin 的 id/version/digest/弃用状态（`object` 缺 registry fail-closed）；FACET 不渲染模板，file 文档校验存在非空，object 文档由 `lib/development-doc-objects.js` 走 object-template 校验。
 - `method`: 可选 `{id,name,description?,stages:[{id,title,intent,exitCriteria?}],gates?:[{id,stage,title,type:"auto"|"manual"|"judge",required,description?,check?,command?}],roles?:[{id,title,responsibility}],bindings?:{memory?:{keyBy,scope?,read?,write?},a2a?:{channel?,notifyOn?,endpoint?}}}`；auto gate 的 `check` ∈ `result-done|documents-required|documents-stage|verify-command|integration-verify`，也可带 shell `command`；声明 `stages` 后，`documents[].stage` 与 `gates[].stage` 必须引用已声明 stage；`bindings.memory.keyBy` 必须属于 pack-memory 的 domain key 闭集（如 `change`/`wave`），`a2a.notifyOn` ∈ `packet_blocked|packet_failed|verify_failed|packet_ready|packet_integrated`。method 不引入第二套调度器。
+
+自定义对象模板作者面：`facet object-template init <id> [--version 1.0.0] [--title ...]` 在对象库 `objects/templates/<id>/<version>/` 生成 `template.json` + `blocks.schema.json` + `prompt.md` 脚手架（立即 validate）；编辑后 `validate <packageDir|id@version>` 或 `validate --all`，`publish <packageDir>` 写 `objects/registry/index.json`（同版本同内容 `already-published` 幂等，同版本不同内容 `TEMPLATE_VERSION_IMMUTABLE`）；`list`、`show <id[@version|@latest]>`、`diff <fromRef> <toRef>`、`replace <oldRef> <newRef>` 提供版本查看、字段/文件差异与旧版本 `deprecated`/`replacedBy` 标记。对象库根解析顺序：`--root` > `<--repo>/objects` > `FACET_OBJECTS_ROOT` > `<cwd>/objects`；模板包随 Git 管理可追溯。把 `show` 返回的 `digest` 固定到模式 `documents[].template`（`{id,version,digest}` + `format:"object"` + `path`）后，`mode validate` 校验 pin 与弃用状态，packet 启动时 `scaffoldObjectDocuments` 用同一对象库 `initInstance`，完成时 `validateObjectDocument` 按模板 blocks schema 校验实例；`facet object-template validate --all --repo .` 默认检查模板完整性/摘要与未发布孤儿，`--deep` 追加检查 instances 实例与 modes 文档计划。`publishTemplate` 在 registry 缺失时为对象库初始化空 `object-registry/1`，便于公司从零建立自定义对象库。
 
 `facet mode validate --repo .` 干跑校验所有模式（或 `--id` 单个）；`facet mode show` 返回 `summary`（不含材料全文）与 `mode`（含材料全文）；`facet mode list` 同时返回 `active` / `activeFile`。
 
