@@ -1,0 +1,15 @@
+# securities-trading us-sec-quant-evidence 场景证据声明（story-evidence-binding 格式）。
+# 判据走仓内确定性量化计算口径器（lib/securities-quant-evidence.js）与 REST 面
+# （server/routes/securities-quant.js），未接真实 fd-quant 线上服务，无单工具带日期
+# 真实回执；故事 status 保持 draft，不据此标 verified。
+scenarios:
+  - story: us-sec-quant-evidence
+    scenario: acc-sec-5
+    kind: command-succeeds
+    target: node scripts/test-securities-trading-stories.mjs --story us-sec-quant-evidence --scenario acc-sec-5
+    expect: "pass"
+  - story: us-sec-quant-evidence
+    scenario: acc-sec-6
+    kind: command-succeeds
+    target: node scripts/test-securities-trading-stories.mjs --story us-sec-quant-evidence --scenario acc-sec-6
+    expect: "pass"

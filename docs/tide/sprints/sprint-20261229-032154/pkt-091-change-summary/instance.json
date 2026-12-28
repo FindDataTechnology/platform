@@ -1,0 +1,164 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-091-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "收口/验收包（不重复大规模实现）：对照 us-sec-quant-evidence 两条验收场景核验仓内既有实现（lib/securities-quant-evidence.js 的 compute_sma/compute_ema/compute_rsi 返回 value/params/warmup 与六字段 evidence，server/routes/securities-quant.js 的 GET 工具清单与 POST 计算面，pkt-094 已落地），库单测 6 条、路由测试 4 条（含真实 loopback HTTP）与 acc-sec-5/acc-sec-6 场景判据全部实跑通过（--all 15/15 无回归）。新增故事证据载体 change securities-quant-evidence（acceptance.yaml 用 command-succeeds 绑定两条场景到可复跑探针命令、spec.md 锁住 evidence 六字段/参数回带/身份只取注入上下文/越界点名拒绝/计数两读不裁决/仓内口径器不构成线上真实回执边界），并在 product-blueprints/securities-trading.yaml 的 us-sec-quant-evidence 登记 links.changes: [securities-quant-evidence]、version 8→9、追加 history v9；故事 status 保持 draft 不手改 verified。",
+    "changes": [
+      {
+        "area": "openspec/changes/securities-quant-evidence/acceptance.yaml",
+        "description": "新增故事场景证据声明（story-evidence-binding 格式）：以 command-succeeds 将 us-sec-quant-evidence 的 acc-sec-5 / acc-sec-6 分别绑定到 node scripts/test-securities-trading-stories.mjs --story us-sec-quant-evidence --scenario acc-sec-5|acc-sec-6（expect: pass）；注释注明判据走仓内确定性计算口径器与 REST 面，无 fd-quant 线上带日期真实回执，故事保持 draft。"
+      },
+      {
+        "area": "openspec/changes/securities-quant-evidence/（.openspec.yaml、proposal.md、tasks.md、tasks.yaml）",
+        "description": "新增故事证据载体 change 元数据与计划：proposal.md frontmatter 声明 lane: fix、stories: [us-sec-quant-evidence] 并含 ## Stories；写明为何收口（蓝图故事无 links.changes 且被 Goal Loop 判为 no-carrier 缺口）、判据口径（acc-sec-5 的 value [null,null,20,30,40]/params.window=3/warmup=2/evidence 3 条六字段 source=fd-quant:compute_sma(window=3)/body.caller 无效/确定性/越界 400 FUTURE_DATA 点名 2026-01-04；acc-sec-6 的清单可读与 domains.json 52 vs market-catalog「58 commercial tools」两读并存 adjudicated=false 不裁决）、非目标（不接线上 fd-quant、不伪造带日期回执、不改产品逻辑与宿主路由生成文件）与影响；tasks.md 记录收口步骤与验证结果；tasks.yaml 声明 implement/verify 任务与命令判据。"
+      },
+      {
+        "area": "openspec/changes/securities-quant-evidence/specs/securities-quant-evidence/spec.md",
+        "description": "新增 delta spec（4 条 ADDED Requirement）：compute_sma 返回等长 value/params/warmup 与六字段 evidence（evidence_id/label/value/unit/as_of/source，label 为计算步骤，source 形如 fd-quant:<tool>(<param>=<value>) 回带参数，evidence_id 唯一）；调用者身份只从注入请求上下文解析（body.caller 无效）、同输入逐字段一致、as_of 纪律与越界 FUTURE_DATA 点名拒绝、全空序列 value all_null；工具清单可读（tool_names/逐工具说明/evidence_semantics）且 catalog_readings 两读原样带出 conflict=true/adjudicated=false 不裁决；场景判据由可复跑探针与单测为证，仓内口径器不构成 fd-quant 线上带日期真实回执、故事 status 保持 draft 不标 verified。"
+      },
+      {
+        "area": "product-blueprints/securities-trading.yaml",
+        "description": "以当前工作树蓝图（version 8）为底，在 us-sec-quant-evidence 故事上登记 links.changes: [securities-quant-evidence]，version 8→9 并追加 history v9 说明两条场景判据与「status 保持 draft（仓内口径器 + REST 面，无 fd-quant 线上单工具带日期真实回执）」；不改故事正文、acceptance 文本与 status: draft，不手改 verified。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-091-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks.summary/changes/verification/risks/followUps、refs、changelog）并把 status 由 draft 置为 review，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test lib/securities-quant-evidence.test.mjs",
+        "result": "tests 6 / pass 6 / fail 0 / skipped 0（退出码 0）：覆盖 acc-sec-5 compute_sma 等长序列/params/warmup/六字段 evidence、全 null 与缺失值、as_of/window 越界点名拒绝、同族 EMA/RSI、acc-sec-6 工具清单与两读并存不裁决、调用者身份只从请求上下文解析",
+        "status": "passed"
+      },
+      {
+        "command": "node --test server/routes/securities-quant.test.js",
+        "result": "tests 4 / pass 4 / fail 0 / skipped 0（退出码 0）：acc-sec-5 REST、acc-sec-6 REST、400/404 具名错误、真实 loopback HTTP（GET 工具清单 → POST compute_sma 拿到证据与注入身份）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/securities-quant-evidence.test.mjs server/routes/securities-quant.test.js",
+        "result": "tests 10 / pass 10 / fail 0 / skipped 0（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-quant-evidence --scenario acc-sec-5",
+        "result": "pass us-sec-quant-evidence.acc-sec-5: compute_sma(window=3) → value [null,null,20,30,40]、warmup=2、params.window=3；evidence 3 条(value length/first/last，source=fd-quant:compute_sma(window=3))；caller 来自注入上下文 quant@example.com，两次调用逐字段一致，越界数据 400 点名 2026-01-04（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-quant-evidence --scenario acc-sec-6",
+        "result": "pass us-sec-quant-evidence.acc-sec-6: 工具清单可读（compute_sma, compute_ema, compute_rsi；params/evidence 语义齐全）；domains.json tools=52 与 market-catalog「58 commercial tools」两读并存且 adjudicated=false，不裁决计数（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --all",
+        "result": "15/15 条 securities-trading 场景判据全部 pass（退出码 0；含既有账户摘要/确定性重放/成交回执/市价单/限价单/订单生命周期场景无回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs securities-quant-evidence",
+        "result": "securities-quant-evidence: 2 scenario declaration(s) valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml",
+        "result": "product-blueprints/securities-trading.yaml: OK — 11 story(ies), version 9；✔ strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate securities-quant-evidence --strict",
+        "result": "Change 'securities-quant-evidence' is valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change securities-quant-evidence",
+        "result": "ensure-purpose: securities-quant-evidence 已在 delta spec 带 Purpose（或无需补齐）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; const r = scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"securities-trading\", limit: 80 }); ... 筛 us-sec-quant-evidence'",
+        "result": "storyHits=0（us-sec-quant-evidence 不再以 no-carrier 故事缺口出现）；changeHits=1，仅 change:securities-quant-evidence 作为本 change 自身候选出现（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "仓内实现是确定性计算口径器（按 fd-quant compute 面契约），未接真实 fd-quant 线上服务，也未取得单工具带日期的 live 真实调用回执；acc-sec-5 蓝图文本的「无单工具带日期真实回执，本场景不可判过」限制仍在，故故事 status 保持 draft，不手改 verified。",
+      "工具计数冲突不裁决：domains.json tools=52 与 market-catalog「58 commercial tools」两读并存（CATALOG_READINGS.adjudicated=false），工具清单原样带出，不裁决哪个计数正确。",
+      "本次只补证据载体与蓝图 links.changes/version/history，不修改 lib/securities-quant-evidence.js、server/routes/securities-quant.js、server.js、scripts/test-securities-trading-stories.mjs 与 openspec/specs/ 主规格；复用 pkt-094 既有实现与探针。",
+      "blueprint version 8→9 与 history v9 基于当前 worktree 的蓝图快照；同 sprint 其他 securities-trading 包（如 pkt-081/082/083 并行分支）也可能修改同一蓝图文件，串行集成时需按序合并版本号与 history 条目。",
+      "全局 node scripts/check-product-blueprint.mjs changes --strict 仍有 12 处与本次无关的既有违反（其他 change 的声明/单侧关系/兄弟仓未 fetch 等），本 change（securities-quant-evidence 与 us-sec-quant-evidence）未出现在任何错误或警告中。",
+      "运行场景探针需要 better-sqlite3 等依赖：本 worktree 初始无 node_modules，已建 gitignored 符号链接 node_modules -> /Users/chengsishi/finddata/paas/node_modules（不入库、不随提交交付）。"
+    ],
+    "followUps": [
+      "归档时把 openspec/changes/securities-quant-evidence/specs/securities-quant-evidence/spec.md 合并进 openspec/specs/securities-quant-evidence/spec.md，并确认 Goal Loop 扫描不再出现 us-sec-quant-evidence 故事缺口。",
+      "若后续取得 fd-quant 线上单工具带日期的真实调用回执（compute_sma 真实返回），再由 Tide 评估是否把 us-sec-quant-evidence 升为 verified；当前不手改。",
+      "集成落地后按需统一运行 node scripts/rbac-host-wire-gen.mjs 收编 pkt-094 新增的 GET /api/securities-trading/quant/tools 与 POST /api/securities-trading/quant/tools/{toolName} 两条宿主路由（本次刻意未触碰 lib/rbac-host-routes.js 与 rbac/services/facet-host.json）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "quant-evidence-lib",
+      "path": "../../../../../lib/securities-quant-evidence.js"
+    },
+    {
+      "id": "quant-evidence-lib-test",
+      "path": "../../../../../lib/securities-quant-evidence.test.mjs"
+    },
+    {
+      "id": "quant-evidence-route",
+      "path": "../../../../../server/routes/securities-quant.js"
+    },
+    {
+      "id": "quant-evidence-route-test",
+      "path": "../../../../../server/routes/securities-quant.test.js"
+    },
+    {
+      "id": "securities-stories-probe",
+      "path": "../../../../../scripts/test-securities-trading-stories.mjs"
+    },
+    {
+      "id": "evidence-acceptance",
+      "path": "../../../../../openspec/changes/securities-quant-evidence/acceptance.yaml"
+    },
+    {
+      "id": "evidence-proposal",
+      "path": "../../../../../openspec/changes/securities-quant-evidence/proposal.md"
+    },
+    {
+      "id": "evidence-spec",
+      "path": "../../../../../openspec/changes/securities-quant-evidence/specs/securities-quant-evidence/spec.md"
+    },
+    {
+      "id": "securities-trading-blueprint",
+      "path": "../../../../../product-blueprints/securities-trading.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-091 收口（sprint-20261229-032154）：核验 us-sec-quant-evidence 既有实现（acc-sec-5/acc-sec-6 实跑通过，单测+路由测试 10/10，--all 15/15）；新增故事证据载体 change securities-quant-evidence（acceptance.yaml 绑定两条场景命令 + spec.md 锁口径与证据边界），蓝图 us-sec-quant-evidence 登记 links.changes 并升 version 9/history v9（status 保持 draft 不手改 verified）；补全 blocks/refs 并置 status=review"
+    }
+  ]
+}
