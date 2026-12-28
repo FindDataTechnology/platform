@@ -1,0 +1,136 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-088-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全 us-yz-audit-trail（团队动作有审计轨迹——谁在何时改了什么）：既有审计表与读面已落地但 member 写路由未传 auditMeta 导致操作者为 null；本包为 PATCH/POST/DELETE/pause/resume 等成员写路由补传认证操作者，新增真实 HTTP+sqlite 场景测试与 A1/A2 探针、story-evidence 载体 yizuo-audit-trail-evidence，并在蓝图双侧登记 links.changes（故事 status 保持 draft）。",
+    "changes": [
+      {
+        "area": "server/routes/fleets.js",
+        "description": "为 member 写路由补传 auditMeta(req, ...)：PATCH /:id/members/:mid（cadence/岗位名/角色类字段）、POST /:id/members、DELETE /:id/members/:mid（含子岗改挂）、POST /:id/members/:mid/pause|resume|swap、POST /:id/deputy、DELETE /:id/members/:mid/rbac 与决策批准的 carrier 更新；使每条审计记录带操作者邮箱与写入口（via），修复 A1 操作者为 null 的缺口。"
+      },
+      {
+        "area": "test/team-audit-trail.test.mjs",
+        "description": "新增真实 express loopback + 真实 sqlite 团队存储的 E2E 测试：A1 两位不同操作者（owner/operator 经真实 member-roles 路由授权）先后改 cadence，断言两条审计记录含操作者、有效时间戳、前后值、seq 升序与 desc 倒序；A2 断言最新审计 before/after 与当前团队状态逐字段吻合、latestMatchesCurrent=true（含改岗名后）；另覆盖创建/改岗名/暂停恢复/删除的 roster 与 role 记录带操作者。"
+      },
+      {
+        "area": "scripts/test-yizuo-stories.mjs",
+        "description": "新增 us-yz-audit-trail.A1 / .A2 场景探针，以 node --test --test-name-pattern=^A1: / ^A2: 真跑 test/team-audit-trail.test.mjs，断言至少执行到 1 条用例。"
+      },
+      {
+        "area": "openspec/changes/yizuo-audit-trail-evidence/（proposal.md、specs/yizuo-audit-trail-evidence/spec.md、acceptance.yaml、tasks.yaml、tasks.md、.openspec.yaml）",
+        "description": "新增 story-evidence 载体 change：acceptance.yaml 以 command-succeeds 绑定 A1/A2 两条场景探针，spec.md 锁住审计轨迹的操作者/时间/前后值/顺序与账实吻合判据，tasks 记录实现与验证任务。"
+      },
+      {
+        "area": "product-blueprints/yizuo.yaml",
+        "description": "在 us-yz-audit-trail 故事上登记 links.changes: [yizuo-audit-trail-evidence]，蓝图 version 7→8、updated 2026-12-29 并追加 history v8；故事正文、acceptance 与 status 保持 draft（不手改 verified）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-088-change-summary/instance.json",
+        "description": "补全变更摘要对象实例（summary/changes/verification/risks/followUps 与 refs），status 置 review 并追加 changelog。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-audit-trail --scenario A1",
+        "result": "pass us-yz-audit-trail.A1: cadence 两次修改含操作者、时间与前后值且顺序正确（A1 用例通过 1 条），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-audit-trail --scenario A2",
+        "result": "pass us-yz-audit-trail.A2: 最新一条审计的前后值与当前团队状态吻合，无账实不符（A2 用例通过 1 条），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/team-audit-trail.test.mjs",
+        "result": "tests 3 / pass 3 / fail 0（A1、A2 与 roster/role 操作者覆盖全部通过），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/workspace-member-roles.test.mjs",
+        "result": "tests 3 / pass 3 / fail 0（既有角色分权测试回归通过），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs yizuo-audit-trail-evidence",
+        "result": "yizuo-audit-trail-evidence: 2 scenario declaration(s) valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/yizuo.yaml",
+        "result": "product-blueprints/yizuo.yaml: OK — 14 story(ies), version 8；✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate yizuo-audit-trail-evidence --strict",
+        "result": "Change 'yizuo-audit-trail-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --check scripts/test-yizuo-stories.mjs && node --check server/routes/fleets.js && node --check test/team-audit-trail.test.mjs && git diff --check",
+        "result": "syntax-ok，git diff --check 无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "测试依赖工作树 node_modules；本 worktree 未随附 node_modules，测试时以指向主仓 /Users/chengsishi/finddata/paas/node_modules 的本地符号链接（.gitignore 已忽略）运行，未纳入提交。",
+      "审计轨迹证据覆盖 member 写路由（PATCH/POST/DELETE/pause/resume/swap/deputy/rbac/carrier）；模板 provisioner / fleet-architect 等内部批量写路径未逐一在本次 A1/A2 断言中覆盖。",
+      "故事 status 仍为 draft，需 Tide 门禁按 A1/A2 场景证据结算 verified；本包未改动 status 与历史归档。"
+    ],
+    "followUps": [
+      "Tide 集成落地后运行 story-evidence 聚合，按 us-yz-audit-trail.A1/A2 场景证据结算该故事状态。",
+      "后续如需覆盖模板实例化/架构师批量供给写入的审计操作者，可在对应 deps.auditMeta 调用点补齐并在独立工作包测试。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/yizuo-audit-trail-evidence/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/yizuo-audit-trail-evidence/specs/yizuo-audit-trail-evidence/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/yizuo-audit-trail-evidence/acceptance.yaml"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-yizuo-stories.mjs"
+    },
+    {
+      "id": "team-audit-trail-test",
+      "path": "../../../../../test/team-audit-trail.test.mjs"
+    },
+    {
+      "id": "fleets-route",
+      "path": "../../../../../server/routes/fleets.js"
+    },
+    {
+      "id": "yizuo-blueprint",
+      "path": "../../../../../product-blueprints/yizuo.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-088 补全 us-yz-audit-trail：member 写路由补传 auditMeta（审计记录带操作者）、新增 test/team-audit-trail.test.mjs 与 A1/A2 场景探针、落 story-evidence change yizuo-audit-trail-evidence 并登记蓝图 links.changes，记录真实验证结果（status 保持 draft）"
+    }
+  ]
+}

@@ -93,6 +93,24 @@ const runRoleWorkspaceScenario = (scenario, label) => {
   return `${label}（${scenario} 用例通过 ${m[1]} 条）`;
 };
 
+// us-yz-audit-trail（团队动作审计轨迹：谁在何时改了什么）：A1/A2 由
+// test/team-audit-trail.test.mjs 的真实 HTTP 路由 + 真实 sqlite 存储跑出。
+const runAuditTrailScenario = (scenario, label) => {
+  let out = "";
+  try {
+    out = execFileSync(
+      "node",
+      ["--test", `--test-name-pattern=^${scenario}:`, path.join(ROOT, "test/team-audit-trail.test.mjs")],
+      { cwd: ROOT, encoding: "utf8", timeout: 180_000, maxBuffer: 32 << 20, stdio: ["ignore", "pipe", "pipe"] },
+    );
+  } catch (e) {
+    fail(`${label} 未通过：${`${e?.stdout ?? ""}${e?.stderr ?? ""}`.trim().slice(-400)}`);
+  }
+  const m = /^(?:#|ℹ)\s*pass\s+(\d+)/m.exec(out);
+  if (!m || Number(m[1]) < 1) fail(`${label} 没有执行到用例`);
+  return `${label}（${scenario} 用例通过 ${m[1]} 条）`;
+};
+
 // us-yz-workspace-lifecycle（workspace 归档与恢复：数据不丢、成员可见）：A1/A2
 // 由 test/fleet-workspace-lifecycle.test.mjs（主站路由 + 真实 sqlite 落盘）与
 // test/facet-workspace-lifecycle.test.mjs（facet 供应域路由 + 真实 sqlite）跑出。
@@ -170,6 +188,10 @@ const CHECKS = {
     runRoleWorkspaceScenario("A1", "按角色开 workspace 首配产出套装、专家与首屏且打开即在工作面"),
   "us-yz-role-assembled-workspace.A2": () =>
     runRoleWorkspaceScenario("A2", "角色无已发布套装时报告配置缺失且零副作用"),
+  "us-yz-audit-trail.A1": () =>
+    runAuditTrailScenario("A1", "cadence 两次修改含操作者、时间与前后值且顺序正确"),
+  "us-yz-audit-trail.A2": () =>
+    runAuditTrailScenario("A2", "最新一条审计的前后值与当前团队状态吻合，无账实不符"),
   "us-yz-workspace-lifecycle.A1": () =>
     runWorkspaceLifecycleScenario("A1", "归档后默认列表隐藏、成员访问得到已归档提示（非 404）"),
   "us-yz-workspace-lifecycle.A2": () =>

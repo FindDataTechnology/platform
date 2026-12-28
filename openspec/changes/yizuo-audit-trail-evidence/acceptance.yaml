@@ -1,0 +1,14 @@
+# yizuo us-yz-audit-trail 场景证据声明（story-evidence-binding 格式）。
+# 判据直接跑真实 HTTP 路由 + 真实 sqlite 团队存储（test/team-audit-trail.test.mjs），
+# 不读静态文案、不伪造回执。
+scenarios:
+  - story: us-yz-audit-trail
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-yizuo-stories.mjs --story us-yz-audit-trail --scenario A1
+    expect: "pass"
+  - story: us-yz-audit-trail
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-yizuo-stories.mjs --story us-yz-audit-trail --scenario A2
+    expect: "pass"
