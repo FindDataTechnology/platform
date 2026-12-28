@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 52
+version: 53
 updated: 2026-12-29
 
 vision: >-
@@ -761,7 +761,7 @@ user_stories:
       - id: A1
         given: scripts/rbac-host-inventory.mjs 与 test/rbac-host-inventory.test.mjs
         when: 运行 node scripts/rbac-host-inventory.mjs
-        then: "输出 HOST_INVENTORY total=961 reads=484 writes=477 mappedWrites=469 unmappedWrites=8（未映射仅 /api/rbac 控制面 8 条；原 711/331/380/25/355 为 2026-12-25 快照）；/api/acp-chat 28 写（≥基线 24）与 /api/packs 1 写全部识别已映射"
+        then: "输出 HOST_INVENTORY total=1007 reads=504 writes=503 mappedWrites=480 unmappedWrites=23（2026-12-29 基线 66aa4e32f1 实测；未映射 23 条 = /api/rbac 控制面 8 条 + 待 facet-host 生成器收编的宿主业务写路由 15 条：investment-research 9 / legal-text 4 / fleets 1 / securities-trading 1；原 961/484/477/469/8 与 711/331/380/25/355（2026-12-25 快照）均为历史快照）；/api/acp-chat 28 写（≥基线 24）且 mappedWrites=28 / unmappedWrites=0，/api/packs 1 写且 mappedWrites=1 / unmappedWrites=0；契约测试 5/5 pass"
 
   - id: us-rbac-host-routes-catalog
     title: 宿主 /api/* 写路由自动收编为 facet-host 规范动作
@@ -1061,3 +1061,6 @@ history:
   - version: 52
     date: 2026-12-29
     note: "补齐 us-rbac-host-routes-inventory 故事证据载体（收口验收，sprint-20261229-000715/pkt-001）：基线 4bd46500a9 已有只读盘点脚本 scripts/rbac-host-inventory.mjs 与契约测试 test/rbac-host-inventory.test.mjs（扫描 facet/ 与 server/ Express 路由、同文件前缀挂载/工厂默认挂载/常量/for-of 模板展开、按服务分组并对照 lib/rbac-wire.js 标已映射/未映射写路由），但故事无 links.changes 与承载 change，实时缺口扫描仍判缺口；本包新增 change agent-rbac-host-routes-inventory-evidence，蓝图故事登记 links.changes（status 保持 ready，不手改 verified），acceptance.yaml 用 command-succeeds 绑定 A1 到 node scripts/rbac-host-inventory.mjs && node --test test/rbac-host-inventory.test.mjs，spec 增量同步 openspec/specs/rbac-host-routes/spec.md；复跑实测 HOST_INVENTORY total=961 reads=484 writes=477 mappedWrites=469 unmappedWrites=8（未映射仅 /api/rbac 控制面 8 条；原 A1 的 711/331/380/25/355 为 2026-12-25 快照，本次同步为当前实测口径），/api/acp-chat 28 写（≥基线 24）与 /api/packs 1 写全部识别已映射，契约测试 5/5 pass；归档后 Goal Loop 不再重复生成该故事缺口。"
+  - version: 53
+    date: 2026-12-29
+    note: "收尾归档 agent-rbac-host-routes-inventory-evidence（fast-sprint sprint-20261229-032154/pkt-005）：按 change 的 Workflow follow-up 约定在基线 66aa4e32f1 重跑 node scripts/rbac-host-inventory.mjs 同步 A1 实测计数——并行变更新增宿主路由后盘点口径由 961/484/477/469/8 变为 HOST_INVENTORY total=1007 reads=504 writes=503 mappedWrites=480 unmappedWrites=23（未映射 23 条 = /api/rbac 控制面 8 条 + 尚未收编进 facet-host 生成物 lib/rbac-host-routes.js 的宿主业务写路由 15 条：investment-research 9 / legal-text 4 / fleets 1 / securities-trading 1，归 rbac-host-routes-catalog 生成器收编，本包不改生成物），/api/acp-chat 28 写全部已映射（mappedWrites=28/unmappedWrites=0）、/api/packs 1 写已映射（mappedWrites=1/unmappedWrites=0），node --test test/rbac-host-inventory.test.mjs 5/5 pass；openspec/specs/rbac-host-routes/spec.md 与 change delta 同步，change 移入 openspec/changes/archive/2026-12-29-agent-rbac-host-routes-inventory-evidence/ 并保留 story status=ready 未手改 verified。"

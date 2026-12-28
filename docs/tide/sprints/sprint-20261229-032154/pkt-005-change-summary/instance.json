@@ -1,0 +1,178 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-005-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change agent-rbac-host-routes-inventory-evidence 收尾归档：在基线 66aa4e32f1 重跑盘点同步 A1 实测口径（HOST_INVENTORY total=1007 reads=504 writes=503 mappedWrites=480 unmappedWrites=23；/api/acp-chat 28 写全映射、/api/packs 1 写全映射；契约测试 5/5 pass），同步 rbac-host-routes 主规格与 change delta，并用 openspec archive 将 change 移入 openspec/changes/archive/2026-12-29-agent-rbac-host-routes-inventory-evidence/（Specs already in sync; no files changed），蓝图 version 52→53 并追加 history v53，story us-rbac-host-routes-inventory 保持 status=ready。",
+    "changes": [
+      {
+        "area": "openspec/changes/agent-rbac-host-routes-inventory-evidence/ → openspec/changes/archive/2026-12-29-agent-rbac-host-routes-inventory-evidence/",
+        "description": "执行 openspec archive agent-rbac-host-routes-inventory-evidence --yes：change 目录 5 个文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/rbac-host-routes/spec.md、tasks.md）原样移入归档目录，活跃区不再残留 complete-but-open 的 agent-rbac-host-routes-inventory-evidence；归档 acceptance.yaml 保留供 tide-blueprint 继续统计 scenarioCoverage（declared=1、missing=[]）。"
+      },
+      {
+        "area": "openspec/specs/rbac-host-routes/spec.md 与归档 delta specs/rbac-host-routes/spec.md",
+        "description": "按 change 的 Workflow follow-up 约定（其他工作包新增/修改 facet/ 或 server/ 路由后重跑 node scripts/rbac-host-inventory.mjs 同步 A1 实测计数）把 Scenario A1 的 THEN 从 961/484/477/469/8 同步为基线 66aa4e32f1 的 2026-12-29 实测口径：首行输出 HOST_INVENTORY total=1007 reads=504 writes=503 mappedWrites=480 unmappedWrites=23（total=reads+writes、writes=mappedWrites+unmappedWrites）；未映射 23 条 = /api/rbac 控制面 8 条 + 待 facet-host 生成器收编的宿主业务写路由 15 条（/api/investment-research 9、/api/legal-text 4、/api/fleets 1、/api/securities-trading 1）；/api/acp-chat 28 写 mappedWrites=28/unmappedWrites=0、/api/packs 1 写 mappedWrites=1/unmappedWrites=0 与契约测试 5/5 pass 判据保持不变；主规格与 delta Requirement 块逐字一致，openspec archive 判定 Specs already in sync 未改写规格。"
+      },
+      {
+        "area": "product-blueprints/agent-rbac.yaml",
+        "description": "同步 story us-rbac-host-routes-inventory 的 A1 then 为上述 2026-12-29 基线 66aa4e32f1 实测口径（保留 /api/acp-chat 28 写 ≥基线 24 与 /api/packs 1 写全映射判据），蓝图 version 52→53 并追加 history v53 记录本次收尾归档；story status 保持 ready（未手改 verified），links.changes 仍指向 agent-rbac-host-routes-inventory-evidence。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-005-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs（归档 change 文件、主规格、蓝图、盘点脚本与契约测试），version 置为 1.0.0、status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/rbac-host-inventory.mjs",
+        "result": "HOST_INVENTORY total=1007 reads=504 writes=503 mappedWrites=480 unmappedWrites=23；未映射 23 条分布：/api/rbac 8（控制面）、/api/investment-research 9、/api/legal-text 4、/api/fleets 1、/api/securities-trading 1，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-host-inventory.mjs --service /api/acp-chat",
+        "result": "HOST_INVENTORY total=45 reads=17 writes=28 mappedWrites=28 unmappedWrites=0，exit 0（≥基线 24 写且全部已映射）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-host-inventory.mjs --service /api/packs",
+        "result": "HOST_INVENTORY total=2 reads=1 writes=1 mappedWrites=1 unmappedWrites=0，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-host-inventory.test.mjs",
+        "result": "tests 5 / pass 5 / fail 0 / cancelled 0 / skipped 0，exit 0（扫描覆盖 facet/ 与 server/、去重与重复扫描一致、acp-chat 与 packs 写路由全映射、CLI 汇总行与扫描统计及分组加总一致、默认挂载/常量/for-of 模板展开、--service/--json 输出）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-host-routes-inventory-evidence",
+        "result": "归档前：agent-rbac-host-routes-inventory-evidence: 1 scenario declaration(s) valid（exit 0）；归档后：agent-rbac-host-routes-inventory-evidence: no acceptance.yaml scenarios (ok)（该脚本只扫活跃区，exit 0；归档 acceptance.yaml 随目录原样保留）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-host-routes-inventory-evidence --strict（归档前）",
+        "result": "Change 'agent-rbac-host-routes-inventory-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate rbac-host-routes --strict",
+        "result": "Specification 'rbac-host-routes' is valid，exit 0（归档前后各跑一次均 valid）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive agent-rbac-host-routes-inventory-evidence --yes",
+        "result": "Task status: ✓ Complete；Proposal warnings: Why section should not exceed 1000 characters（non-blocking）；Specs to update: rbac-host-routes: update；Totals: + 0, ~ 0, - 0, → 0；Specs already in sync; no files changed；Change 'agent-rbac-host-routes-inventory-evidence' archived as '2026-12-29-agent-rbac-host-routes-inventory-evidence'，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json",
+        "result": "条目 {\"id\":\"2026-12-29-agent-rbac-host-routes-inventory-evidence\",\"type\":\"change\",\"valid\":true,\"issues\":[]}；全量命令整体 exit 1 系 1600+ 历史归档 change 的既有欠账，与本包无关",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 53；✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product agent-rbac",
+        "result": "us-rbac-host-routes-inventory 仍识别 changes[0].changeId=agent-rbac-host-routes-inventory-evidence（归档后仍识别）、scenarioCoverage {total:1, declared:1, missing:[]}、declaredStatus/verdict 仍为 ready（gateVerdict=null、scenarios[A1].covered=false 待 Tide 判定），exit 0；gateSource 报 better-sqlite3 不可用（worktree 无 node_modules，仅影响台账/verdict 读取）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-host-wire-gen.mjs --check",
+        "result": "STALE lib/rbac-host-routes.js / STALE rbac/services/facet-host.json / HOST_WIRE_CHECK FAILED (2 stale)，exit 1；基线既有状态（并行新增的 15 条宿主业务写路由尚未重生成），归 change agent-rbac-host-routes-catalog-evidence，本包按非目标不改生成物",
+        "status": "failed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "本 change 已从 complete-but-open offender 列表移除；该仓库级测试仍因 45 个并行活跃 change 全勾未归档而失败（agent-rbac-host-routes-catalog-evidence 10/10 等），超出本包 scope 未改动",
+        "status": "failed"
+      },
+      {
+        "command": "validateInstance(objects, docs/tide/sprints/sprint-20261229-032154/pkt-005-change-summary)（lib/object-templates/store.js）",
+        "result": "ok=true，errors=[]，warnings=[]，checks=[no-placeholder-markers, refs-resolve]；9 条 refs 全部解析存在，blocks 含 summary/changes(4)/verification/risks/followUps，无占位符标记",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，已跟踪改动无空白/冲突标记错误；归档目录 5 个文件与归档前备份逐字 diff 一致",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "盘点基线数字会随并行工作包新增/修改 facet/ 或 server/ 路由持续漂移：本包按基线 66aa4e32f1 同步为 1007/504/503/480/23 时点快照；契约测试锁定输出自洽与 acp-chat/packs 全映射，不硬编码历史总数，后续再新增路由需按约定重跑同步。",
+      "当前基线 unmappedWrites=23 而非 8：除 /api/rbac 控制面 8 条外，15 条为后续合并新增的宿主业务写路由尚未重生成 facet-host 清单（rbac-host-wire-gen --check 报 2 处 STALE），归并行 change agent-rbac-host-routes-catalog-evidence 收编；本包按 change 非目标未改 lib/rbac-host-routes.js 与 rbac/services/facet-host.json。",
+      "归档 change 的 proposal.md / tasks.md 保留创建时 2026-12-29 早先快照数字（961/484/477/469/8 与 129 tests 口径），未改写原始叙述；当前实测口径以已同步的 rbac-host-routes 主规格、蓝图 A1 与本摘要为准。",
+      "仓库级 archive-hygiene 测试在当前 worktree 仍非全绿：本 change 已归档移除，剩余 offender 是 45 个并行工作包负责的活跃 change，需各自收尾归档后才会整体转绿。",
+      "归档后 openspec validate agent-rbac-host-routes-inventory-evidence --strict 报 Unknown item（归档 change 不再按活跃 id 校验）；归档条目在 openspec validate --archived --strict --json 中 valid=true，主规格 openspec validate rbac-host-routes --strict 判 valid。",
+      "product-blueprints/agent-rbac.yaml 被同 sprint 多个并行包先后修改（version 52→53、history v53），串行集成时可能在 version 行与 history 末尾发生冲突，需集成分支统一版本与 history 条目；本包只改 us-rbac-host-routes-inventory 的 A1 then、version 与 history v53，未动其他故事。",
+      "story us-rbac-host-routes-inventory 的最终 verdict 仍需 Tide gate/story verdict 按证据结算（当前 gateVerdict=null、scenarios[A1].covered=false）；本包保持 status=ready，未手改 verified。",
+      "openspec archive 输出非阻断告警：proposal.md 的 Why 段超过 1000 字符（历史文本，未改写）。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 agent-rbac-host-routes-inventory-evidence 证据结算通过后，us-rbac-host-routes-inventory 可按证据晋级（不要手改蓝图 status）。",
+      "并行 change agent-rbac-host-routes-catalog-evidence 收尾时重跑 node scripts/rbac-host-wire-gen.mjs 并同步 facet-host 清单与 A1 口径，把 unmappedWrites 从 23 降回 8 条（仅 /api/rbac 控制面）并让 rbac-host-wire-gen --check 恢复 OK。",
+      "并行收尾包完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认仓库级 complete-but-open offender 清零。",
+      "其他工作包后续新增/修改 facet/ 或 server/ 路由时，按约定重跑 node scripts/rbac-host-inventory.mjs 同步 us-rbac-host-routes-inventory A1 与 openspec/specs/rbac-host-routes/spec.md 实测计数。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-host-routes-inventory-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-host-routes-inventory-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-host-routes-inventory-evidence/specs/rbac-host-routes/spec.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-host-routes-inventory-evidence/tasks.md"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/rbac-host-routes/spec.md"
+    },
+    {
+      "id": "agent-rbac-blueprint",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "inventory-script",
+      "path": "../../../../../scripts/rbac-host-inventory.mjs"
+    },
+    {
+      "id": "inventory-test",
+      "path": "../../../../../test/rbac-host-inventory.test.mjs"
+    },
+    {
+      "id": "acceptance-decl-script",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-005 完成 agent-rbac-host-routes-inventory-evidence 收尾归档：基线 66aa4e32f1 重跑盘点同步 A1 实测口径（1007/504/503/480/23，acp-chat 28 写与 packs 1 写全映射，契约测试 5/5），同步 rbac-host-routes 主规格与 delta 并将 change 归档至 openspec/changes/archive/2026-12-29-agent-rbac-host-routes-inventory-evidence/，蓝图 A1/version 53/history v53 同步并记录真实验证输出与遗留风险"
+    }
+  ]
+}
