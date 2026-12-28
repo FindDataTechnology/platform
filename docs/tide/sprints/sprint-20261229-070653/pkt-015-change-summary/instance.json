@@ -1,0 +1,175 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-015-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change securities-order-history-evidence（故事 us-sec-order-history 的订单生命周期回查证据载体）收尾归档：该 change 的 13/13 任务已在 pkt-046 勾选完成且主 spec openspec/specs/securities-order-history-evidence/spec.md 已与 delta 同步，本包经 openspec archive securities-order-history-evidence --yes 将其归档至 openspec/changes/archive/2026-12-29-securities-order-history-evidence（archivedAs=2026-12-29-securities-order-history-evidence，specsUpdated=false：主 spec 已同步、无需改写），活跃区不再保留该 change；随后复跑两条验收场景探针、10 条单测/路由测试与 securities-trading 全部 19 条场景判据均通过，Goal Loop 缺口扫描不再命中 securities-order-history-evidence 或 us-sec-order-history，并按 doc-change-summary@1.0.0 补全本包变更摘要对象实例（status=review）。",
+    "changes": [
+      {
+        "area": "openspec/changes/securities-order-history-evidence/ → openspec/changes/archive/2026-12-29-securities-order-history-evidence/（.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、tasks.yaml、specs/securities-order-history-evidence/spec.md）",
+        "description": "执行 `openspec archive securities-order-history-evidence --yes --json` 将已完成（tasks.md 13/13 已勾选）的活跃区 change 整体移入归档区，归档名为 2026-12-29-securities-order-history-evidence；输出 archivedAs=2026-12-29-securities-order-history-evidence、specsUpdated=false（totals added/modified/removed/renamed 均为 0），说明主 spec 与 delta 已同步、无需再改写；归档目录内容与归档前逐字节一致，活跃区 openspec/changes/ 不再包含 securities-order-history-evidence。未修改 product-blueprints/securities-trading.yaml、历史归档或台账。"
+      },
+      {
+        "area": "openspec/specs/securities-order-history-evidence/spec.md（未改动）",
+        "description": "主 spec 在 pkt-046 已按 delta 同步落盘；归档前与归档后均核对主 spec 文件内容未变（与归档前备份逐字节一致），`openspec validate securities-order-history-evidence --type spec --strict` 仍为 valid，未借归档改动任何规格正文。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-070653/pkt-015-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板骨架补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps，refs 以相对路径指向归档后的 change 各文件、主 spec、订单生命周期读侧实现与测试、场景判据脚本及 securities-trading 蓝图；status 由 draft 置为 review、version 置 1.0.0，并在 changelog 追加本次记录；保留 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec archive securities-order-history-evidence --yes --json",
+        "result": "exit 0：archive.change=securities-order-history-evidence，archivedAs=2026-12-29-securities-order-history-evidence，path=openspec/changes/archive/2026-12-29-securities-order-history-evidence，specsUpdated=false，totals{added:0,modified:0,removed:0,renamed:0}；归档后活跃区 openspec/changes/ 不再包含该 change，归档目录保留 .openspec.yaml、acceptance.yaml、proposal.md、tasks.md、tasks.yaml、specs/securities-order-history-evidence/spec.md",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-order-history --scenario acc-sec-oh-1",
+        "result": "exit 0：pass us-sec-order-history.acc-sec-oh-1 —— 限价单 oh-story-1（买 9.5×100 fee 5，冻结 955）提交→挂单 PENDING（挂单期间回查 terminal=false）→撤单 CANCELLED 已撤释放 955；回查生命周期 [PLACE 提交 @2026-12-28T01:01:00Z → CANCEL 撤单 @2026-12-28T02:00:00Z] 状态序列 PENDING→CANCELLED 时间戳严格递增、终态已撤销；范围回查同形，未知订单 404",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-order-history --scenario acc-sec-oh-2",
+        "result": "exit 0：pass us-sec-order-history.acc-sec-oh-2 —— 跨三日 7 笔限价单（含跨日订单 oh-span）page_size=2 分 4 页取回 [oh-d3-b, oh-span | oh-d3-a, oh-d2-b | oh-d2-a, oh-d1-b | oh-d1-a]，每页 total=7/total_pages=4/has_more 正确，跨页订单 id 无重复且并集=7 笔；day3 单日回查 total=3 命中跨日 oh-span（matched_events=1，完整 PLACE→CANCEL 两步生命周期）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/securities-order-history.test.mjs server/routes/securities-order-history.test.js",
+        "result": "exit 0：tests 10 / pass 10 / fail 0（6 条库单测：撤单生命周期、成交全链、改单写入、跨多日分页、参数校验、纯读；4 条路由测试：单笔回读、跨多日分页、参数错误具名映射、真实 loopback HTTP）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --all",
+        "result": "exit 0：19 条 securities-trading 场景判据全部 pass（含 us-sec-order-history.acc-sec-oh-1 / acc-sec-oh-2，既有场景无回归）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate securities-order-history-evidence --type change --strict（归档前）",
+        "result": "exit 0：Change 'securities-order-history-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate securities-order-history-evidence --type spec --strict（归档后）",
+        "result": "exit 0：Specification 'securities-order-history-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs securities-order-history-evidence（归档前）",
+        "result": "exit 0：securities-order-history-evidence: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml",
+        "result": "exit 0：product-blueprints/securities-trading.yaml: OK — 11 story(ies), version 11；✔ strict 通过（未改动蓝图，仅核对既有登记仍合法）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change securities-order-history-evidence（归档前）",
+        "result": "exit 0：ensure-purpose: securities-order-history-evidence 已在 delta spec 带 Purpose（或无需补齐）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; const r = scanRepoGaps({repoRoot: process.cwd(), blueprint: \"securities-trading\", limit: 100, ref: \"HEAD\"}); ...'（归档后）",
+        "result": "securities-trading 候选缺口 total=28；对 securities-order-history / us-sec-order-history 的命中 0 条（归档后既无该 change 的收尾归档候选，也无 us-sec-order-history 的 no-carrier 故事缺口）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-070653/pkt-015-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本包仅做收尾归档与文档对象补全，未改任何运行时实现或主 spec 正文；归档后的 change 目录保持与归档前逐字节一致。",
+      "openspec CLI 2.1.0 对已归档 change 执行 `openspec validate <id> --type change --strict` 会报 No deltas found（已归档的 2026-12-29-team-member-memory-choice-evidence 同样如此，属 CLI 对归档条目的既定行为，非本包引入）；归档后以 `--type spec --strict` 校验主 spec 通过。",
+      "本工作树初始无 node_modules，探针经临时软链 /Users/chengsishi/finddata/paas/node_modules 运行；验证完成后已删除该软链（.gitignore 忽略 node_modules，未进入变更）；集成工作树复跑探针时需保证依赖可解析。",
+      "故事 us-sec-order-history 的 status 仍为 draft，未手改蓝图；是否升为 verified 由 Tide 门禁/裁决按 acceptance.yaml 与实测证据判定。"
+    ],
+    "followUps": [
+      "Tide 串行集成本包后，在集成分支复核 openspec/changes/archive/2026-12-29-securities-order-history-evidence 与 openspec/specs/securities-order-history-evidence/spec.md 留存一致，并复跑 acc-sec-oh-1 / acc-sec-oh-2 探针与 10 条单测。",
+      "后续若改动 lib/securities-order-history.js 或 server/routes/securities-order-history.js，需重跑两条场景判据与 10 条单测确认口径未漂移。",
+      "若补齐真实线上模拟盘（paper.finddatatech.cloud）带日期的订单生命周期回查回执，再由 Tide 结算评估是否将 us-sec-order-history 升为 verified；当前保持 draft，不手改。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-securities-order-history-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-securities-order-history-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks-md",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-securities-order-history-evidence/tasks.md"
+    },
+    {
+      "id": "archived-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-securities-order-history-evidence/tasks.yaml"
+    },
+    {
+      "id": "archived-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-securities-order-history-evidence/specs/securities-order-history-evidence/spec.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/securities-order-history-evidence/spec.md"
+    },
+    {
+      "id": "order-history-lib",
+      "path": "../../../../../lib/securities-order-history.js"
+    },
+    {
+      "id": "order-history-routes",
+      "path": "../../../../../server/routes/securities-order-history.js"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-securities-trading-stories.mjs"
+    },
+    {
+      "id": "order-history-test",
+      "path": "../../../../../lib/securities-order-history.test.mjs"
+    },
+    {
+      "id": "order-history-route-test",
+      "path": "../../../../../server/routes/securities-order-history.test.js"
+    },
+    {
+      "id": "securities-blueprint",
+      "path": "../../../../../product-blueprints/securities-trading.yaml"
+    },
+    {
+      "id": "origin-change-summary",
+      "path": "../../sprint-20261229-061321/pkt-046-change-summary/instance.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-015 完成 change securities-order-history-evidence 收尾归档：openspec archive 将已完成（13/13 任务勾选、主 spec 已同步）的 change 移入 openspec/changes/archive/2026-12-29-securities-order-history-evidence（specsUpdated=false，活跃区不再保留）；复跑 acc-sec-oh-1/acc-sec-oh-2 场景判据、10 条单测/路由测试、19 条 securities 场景判据、spec strict 校验与 Goal Loop 缺口扫描（0 命中）；补全本变更摘要对象实例并记录真实命令输出"
+    }
+  ]
+}
