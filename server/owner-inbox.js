@@ -135,6 +135,20 @@ export function consequenceFor({ itemType, detail, memberTitle, memberTargetKind
         boundFields: ["detail.changes.memberId", "detail.changes.carrier"],
       };
     }
+    case "usage-iteration": {
+      // 使用情况自迭代建议单（team-builder us-tb-self-iteration-usage）：批准
+      // 才把 detail.changes 里的岗位字段（persona / 记忆章程 / skill / 权限）
+      // 落到成员配置；下一周期按实际使用数据复验三态。批准前配置零变化。
+      const kindLabel =
+        { persona: "persona 指引", skill: "skill", memory: "记忆章程", permission: "权限声明" }[detail?.kind] ??
+        detail?.kind ??
+        "配置";
+      const memberId = detail?.memberId ?? null;
+      return {
+        approvedEffect: `批准后：把这张建议单里的${kindLabel}改动写入岗位${memberId ? `(${clip(memberId, 40)})` : ""}的配置，下一周期按真实使用数据复验（改善 / 未见改善 / 证据不足）；批准前团队配置不变，驳回则保持原样。`,
+        boundFields: ["detail.proposalId", "detail.kind", "detail.memberId", "detail.changes"],
+      };
+    }
     case "decision":
     default: {
       if (itemType && itemType !== "decision") {

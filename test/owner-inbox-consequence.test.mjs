@@ -84,3 +84,38 @@ describe("consequenceFor — config-change copy matches implementation", () => {
     assert.match(c.approvedEffect, /轴迭代行/);
   });
 });
+
+describe("consequenceFor — usage-iteration (team-builder us-tb-self-iteration-usage)", () => {
+  it("is a known type: approval applies the proposal then next cycle re-verifies; config unchanged before approval", () => {
+    const c = consequenceFor({
+      itemType: "usage-iteration",
+      detail: { kind: "memory", memberId: "m1", changes: { field: "memory" } },
+    });
+    assert.equal(c.unknownType, undefined);
+    assert.equal(c.advisoryOnly, undefined);
+    assert.match(c.approvedEffect, /记忆章程/);
+    assert.match(c.approvedEffect, /复验/);
+    assert.match(c.approvedEffect, /批准前团队配置不变/);
+  });
+
+  it("fleetItem exposes approve/reject/amend actions and keeps the options for a usage-iteration sheet", () => {
+    const out = fleetItem({
+      fleet,
+      bucket: "waiting",
+      member: { targetKind: "persona" },
+      item: {
+        ...baseItem,
+        itemType: "usage-iteration",
+        detail: { kind: "persona", memberId: "m1" },
+        options: [
+          { value: "approve", label: "批准落地" },
+          { value: "reject", label: "驳回" },
+        ],
+      },
+    });
+    assert.deepEqual(out.actions.map((a) => a.op), ["approve", "reject", "amend"]);
+    assert.equal(out.options.length, 2);
+    assert.equal(out.itemType, "usage-iteration");
+    assert.equal(out.consequence, consequenceFor({ itemType: "usage-iteration", detail: { kind: "persona", memberId: "m1" } }).approvedEffect);
+  });
+});

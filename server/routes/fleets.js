@@ -18,6 +18,11 @@ import { auditorMayReadDeputyQueue } from "../../lib/agent-authorization.js";
 import { evaluateTeamMemberCall, revokeTeamPermission } from "../../lib/team-rbac.js";
 import { normalizeMemberKnowledge, checkMemberKnowledgeAgainstGrants } from "../../lib/team-knowledge.js";
 import { normalizeMemberMemory, checkMemberMemoryAgainstGrants } from "../../lib/team-memory.js";
+import {
+  applyUsageIterationProposal,
+  rejectUsageIterationProposal,
+  runUsageIterationCycle,
+} from "../team-usage-iteration.js";
 import { memberMemoryView, evaluateAndRecordMemberMemoryAccess } from "../member-memory.js";
 import {
   INTERACTION_TRACE_RETENTION_ENV,
@@ -5009,6 +5014,52 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
     }
   });
 
+  // ── 使用情况自迭代（team-builder us-tb-self-iteration-usage）───────────────
+  // 周期读真实使用台账（回合成败 / 工具调用 / 采纳与驳回 / 成本），产出带证据
+  // 的优化建议单进拍板队列；未批准前团队配置零变化。下一次周期自动复验已落地
+  // 的建议（改善 / 未见改善 / 证据不足）；数据不足或台账缺失时如实报
+  // 「证据不足，不提案」，不凑建议单。
+  router.get("/:id/usage-iterations", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const db = getFleetDatabase();
+      const limit = Number(req.query?.limit) || 20;
+      res.json({
+        schema: "team-usage-iteration/v1",
+        iterations: db.listUsageIterations(owned.fleet.id, { limit }),
+      });
+    } catch (err) {
+      console.error("[fleets] usage iterations list error:", err.message);
+      res.status(500).json(publicError(err));
+    }
+  });
+
+  router.post("/:id/usage-iterations/run", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const db = getFleetDatabase();
+      const body = req.body ?? {};
+      const now = Number.isFinite(body.now) ? body.now : Date.now();
+      const windowMs =
+        Number.isFinite(body.windowMs) && body.windowMs > 0 ? body.windowMs : undefined;
+      const out = runUsageIterationCycle({
+        db,
+        fleet: owned.fleet,
+        now,
+        windowMs,
+        thresholds: body.thresholds && typeof body.thresholds === "object" ? body.thresholds : {},
+        cycleKey: typeof body.cycleKey === "string" && body.cycleKey ? body.cycleKey : null,
+        actor: owned.user?.email ?? null,
+      });
+      res.json(out);
+    } catch (err) {
+      console.error("[fleets] usage iteration run error:", err.message);
+      res.status(500).json(publicError(err));
+    }
+  });
+
   // Cadence read contract (enable-wire-content-fleet D3): the fleet's posts
   // with their cadence and target ref — the facts an external content system
   // needs to refuse a refresh schedule equivalent to a post it cannot see.
@@ -5261,7 +5312,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       // state would move and the queue would drop the item while nothing
       // happens (fix-steward-proposal-consequence-and-action). Recognised
       // approvable types keep their callbacks below; everything else refuses.
-      if (op === "approve" && item.itemType && !["decision", "config-change", "carrier-change"].includes(item.itemType)) {
+      if (op === "approve" && item.itemType && !["decision", "config-change", "carrier-change", "usage-iteration"].includes(item.itemType)) {
         return res.status(400).json({ error: "此条目不可直接批准（没有对应的落地动作），请前往对应页面处理或选择「忽略」。" });
       }
       const resolution = validateResolution(op, req.body ?? {}, item);
@@ -5332,6 +5383,33 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           console.warn(`[fleets] carrier-change approval failed (decision kept): ${e?.message || e}`);
         }
       }
+      let usageIteration = null;
+      if (updated.itemType === "usage-iteration" || item?.itemType === "usage-iteration") {
+        try {
+          if (op === "reject") {
+            usageIteration = rejectUsageIterationProposal({
+              db,
+              fleet: owned.fleet,
+              decision: updated,
+              actor: owned.user.email,
+            });
+          } else {
+            usageIteration = applyUsageIterationProposal({
+              db,
+              fleet: owned.fleet,
+              decision: updated,
+              actor: owned.user.email,
+              now,
+            });
+            if (!usageIteration.ok) {
+              console.warn(`[fleets] usage-iteration approval failed (decision kept): ${usageIteration.error}`);
+            }
+          }
+        } catch (e) {
+          console.warn(`[fleets] usage-iteration callback failed (decision kept): ${e?.message || e}`);
+          usageIteration = { ok: false, error: e?.message || String(e) };
+        }
+      }
       let iteration = null;
       if (op === "approve" && (updated.itemType === "config-change" || item?.itemType === "config-change")) {
         try {
@@ -5357,7 +5435,11 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       try {
         ctx?.captureFleetFact?.(owned.fleet.id, updated.memberId, "decision-resolved", updated.question, `${op === "reject" ? "驳回" : "批准"}：${String(resolution.resolution?.detail ?? resolution.resolution?.choice ?? "").slice(0, 200)}（裁决者 ${owned.user.email}）`);
       } catch { /* capture never surfaces */ }
-      res.json(iteration ? { decision: updated, iteration } : { decision: updated });
+      res.json({
+        decision: updated,
+        ...(iteration ? { iteration } : {}),
+        ...(usageIteration ? { usageIteration } : {}),
+      });
     } catch (err) {
       console.error("[fleets] decision op error:", err.message);
       res.status(500).json(publicError(err));

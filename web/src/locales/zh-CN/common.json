@@ -7156,7 +7156,8 @@
       "skill-candidate": "技能候选",
       "persona-candidate": "人格修订",
       "guidance-patch": "定向指导",
-      "team-approval": "团队调用"
+      "team-approval": "团队调用",
+      "usage-iteration": "使用自迭代"
     },
     "eval": {
       "passed": "已评测 · 通过",
