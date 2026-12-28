@@ -1,5 +1,9 @@
 # ecommerce-tenant-onboarding Specification
 
+## Purpose
+
+为 `us-ec-tenant-onboarding` 故事提供契约：新租户开通店面路径是配置动作——开通带初始商品的新租户后，`GET /shop/{tenant}/products` 立即可匿名读并返回该租户自己的商品；未开通（未登记/禁用/非法 slug/坏档）一律 404 `NOT_FOUND` 且不串他租户数据；尚无商品的新租户匿名读目录回 200 空集并明示「目录为空」；以真跑兄弟仓 `fd-erp-vertical-api` 店面 pytest 的场景判据作为证据。
+
 ## ADDED Requirements
 
 ### Requirement: 新租户开通是配置动作，开通后新租户路径立即可匿名读且不串数据
