@@ -1,0 +1,94 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-010-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "事故卡 ops-incident-20261227-2054-node-cheap-6-6443 已完成收尾归档：change 目录从 openspec/changes/ 移入 openspec/changes/archive/2026-12-28-ops-incident-20261227-2054-node-cheap-6-6443/，1/1 任务与验收探针 operator-evidence 均通过，无需补实现。",
+    "changes": [
+      {
+        "area": "openspec/changes/archive/2026-12-28-ops-incident-20261227-2054-node-cheap-6-6443/",
+        "description": "将已勾选完成（1/1）且验收证据齐备的事故卡 change 经 openspec archive 从活跃区移入归档区（archivedAs=2026-12-28-ops-incident-20261227-2054-node-cheap-6-6443，specsUpdated=false）；proposal.md、tasks.md、tasks.yaml、notes/probe-20261227-2054.md 与 notes/op-20261227-2054.md 原样保留，未改动 product-blueprints/、历史归档或台账。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-093959/pkt-010-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全本次收尾归档的变更摘要（summary/changes/verification/risks/followUps/refs），status 由 draft 置为 review，并在 changelog 追加本次记录。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec archive ops-incident-20261227-2054-node-cheap-6-6443 --yes --json",
+        "result": "exit 0；archivedAs=2026-12-28-ops-incident-20261227-2054-node-cheap-6-6443，specsUpdated=false；活跃区目录已移除，归档目录含 proposal.md / tasks.md / tasks.yaml / notes 两份证据",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e \"evaluateAcceptance([{id:'operator-evidence',kind:'file-contains',target:'notes/op-20261227-2054.md',expect:'恢复'}], {facts:{workspace:'openspec/changes/archive/2026-12-28-ops-incident-20261227-2054-node-cheap-6-6443'}})\"",
+        "result": "outcome=pass；machine[0] operator-evidence=pass（notes/op-20261227-2054.md 含「恢复」共 4 处，覆盖根因、只读复核命令与恢复后验证）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-tide-ops-probe.mjs",
+        "result": "11 tests / 11 pass / 0 fail（探针建卡、去重、恢复标记等既有行为未受影响）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec list",
+        "result": "ops-incident-20261227-2054-node-cheap-6-6443 已不在活跃 change 列表；归档目录存在于 openspec/changes/archive/",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "本 change 已从 complete-but-open 违规清单消失；全量断言仍因本隔离工作树内其余 15 个在途 ops-incident-* 卡与 marketing-signal-to-lead-campaign-evidence 未归档而失败（非本包范围）",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "工作树为单包隔离副本：其余 15 个同型 ops-incident-* 事故卡与 marketing-signal-to-lead-campaign-evidence 仍在活跃区，scripts/test-openspec-archive-hygiene.mjs 全量断言仍红，需并行工作包/集成阶段收口后才会转绿。",
+      "该 change 由外部探针自动生成，没有 specs/ delta 与 acceptance.yaml；本次验收以 tasks.yaml 唯一断言 operator-evidence（file-contains notes/op-20261227-2054.md 含「恢复」）为准。",
+      "本工作树未安装 node_modules（缺 js-yaml），test/development-modes.test.mjs 无法导入运行；与本次归档改动无关。"
+    ],
+    "followUps": [
+      "集成落 main 后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认同型事故卡全部归档后 gate 转绿。",
+      "按 notes/op-20261227-2054.md 的后续建议另立 change：修 lib/ops-probe-targets.json 的 criticalNodes host（cheap-6→cheap6/100.64.0.13）、移出 NXDOMAIN 的 api/serving 域名，并补探针去重与解析自检。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "op-note",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261227-2054-node-cheap-6-6443/notes/op-20261227-2054.md"
+    },
+    {
+      "id": "proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261227-2054-node-cheap-6-6443/proposal.md"
+    },
+    {
+      "id": "tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261227-2054-node-cheap-6-6443/tasks.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-010 收尾归档：补全 change-summary blocks，status 由 draft 置为 review，记录 ops-incident-20261227-2054-node-cheap-6-6443 归档与验收证据"
+    }
+  ]
+}
