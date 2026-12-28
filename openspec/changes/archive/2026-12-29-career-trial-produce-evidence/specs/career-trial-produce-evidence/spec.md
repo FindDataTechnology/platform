@@ -33,4 +33,4 @@
 #### Scenario: 声明与蓝图双侧登记可校验
 
 - **WHEN** 运行 `node scripts/check-story-acceptance-decl.mjs career-trial-produce-evidence` 与 `node scripts/check-product-blueprint.mjs --strict product-blueprints/career.yaml`
-- **THEN** 前者输出 `career-trial-produce-evidence: 2 scenario declaration(s) valid`（exit 0），后者输出 `product-blueprints/career.yaml: OK — 23 story(ies), version 15`（2026-12-29 当前基线；strict 通过，exit 0）
+- **THEN** 前者输出 `career-trial-produce-evidence: 2 scenario declaration(s) valid`（exit 0），后者输出 `product-blueprints/career.yaml: OK — 23 story(ies), version 20`（2026-12-29 归档时基线；strict 通过，exit 0）
