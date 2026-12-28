@@ -46,6 +46,11 @@ interface ProvisionResponse {
   // difference read as a platform fault.
   expert: { status: string; id?: string; requested?: string; selected?: string; reason?: string; error?: string };
   layoutPreset: string | null;
+  // The role's first screen (add-role-landing-board): the layout preset plus
+  // the landing the resolved layout chain opens on. `landing` can be null when
+  // the role declares none and inherits the deployment default.
+  landing?: string | null;
+  firstScreen?: { layoutPreset: string | null; landing: string | null };
 }
 
 interface Plan {
@@ -53,6 +58,7 @@ interface Plan {
   defaultExpert: string | null;
   prompts: string | null;
   layoutPreset: string | null;
+  landing?: string | null;
   packs: PlanPack[];
   degraded: boolean;
 }
@@ -322,6 +328,12 @@ export function IntentOnboarding({
               <li className="flex items-center gap-2 text-sm text-foreground">
                 <Check className="h-3.5 w-3.5 text-primary" />
                 {t("onboarding.planLayout")}
+              </li>
+            )}
+            {plan.landing && (
+              <li className="flex items-center gap-2 text-sm text-foreground" data-testid="intent-plan-landing">
+                <Check className="h-3.5 w-3.5 text-primary" />
+                {t("onboarding.planLanding")}
               </li>
             )}
           </ul>
