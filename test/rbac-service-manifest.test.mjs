@@ -18,6 +18,15 @@ import { matchBusinessRoute } from "../lib/rbac-wire.js";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SERVICES_DIR = path.join(ROOT, "rbac/services");
 
+function findReposRoot() {
+  const candidates = [
+    process.env.RBAC_REPOS_ROOT,
+    path.resolve(ROOT, ".."),
+    "/Users/chengsishi/finddata", // absolute-ok: local developer fallback to sibling repos; CI uses RBAC_REPOS_ROOT or ROOT/..
+  ].filter(Boolean);
+  return candidates.find((p) => fs.existsSync(path.join(p, "fd-erp-vertical-api"))) ?? path.resolve(ROOT, "..");
+}
+
 function load(service) {
   return JSON.parse(fs.readFileSync(path.join(SERVICES_DIR, `${service}.json`), "utf8"));
 }
@@ -219,7 +228,7 @@ test("覆盖检查：清单外写路由报错；清单动作在源码找不到�
 });
 
 test("ERP 仓真实路由扫描：app+faces+trade 供应链 154 个动作全覆盖", () => {
-  const repo = path.resolve(ROOT, "..", "fd-erp-vertical-api");
+  const repo = path.join(findReposRoot(), "fd-erp-vertical-api");
   if (!fs.existsSync(repo)) return;
   const m = normalizeServiceManifest(load("erp"));
   const scanned = scanRepoRoutes(repo, m.scan);
@@ -273,4 +282,18 @@ test("acp-chat 内部系统：清单 45 动作与 Express 扫描 45 路由一致
     assert.equal(wire.rbacAction, declared.rbacAction, `${r.method} ${r.path} 动作须与清单一致`);
   }
   assert.equal(writeRoutes, 28);
+  // 验收点名的映射示例逐条锁死：turn=update、pty-open=call、workspace-entry-delete=delete
+  for (const [method, url, action, rbacAction] of [
+    ["POST", "/api/acp-chat/sessions/s1/turn", "turn", "update"],
+    ["POST", "/api/acp-chat/workspace/pty", "pty-open", "call"],
+    ["POST", "/api/acp-chat/workspace/entry/delete", "workspace-entry-delete", "delete"],
+  ]) {
+    const declared = m.actions.find((a) => a.name === action);
+    assert.ok(declared, `清单缺动作 ${action}`);
+    assert.equal(declared.rbacAction, rbacAction);
+    const wire = matchBusinessRoute(method, url);
+    assert.ok(wire, `wire 表缺 ${method} ${url}`);
+    assert.equal(wire.resource, declared.resource);
+    assert.equal(wire.rbacAction, rbacAction);
+  }
 });

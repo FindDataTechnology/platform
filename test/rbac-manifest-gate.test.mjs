@@ -142,9 +142,19 @@ test("身份边界：缺凭证/坏签名 → 401 且 handler 不执行；未映�
     assert.equal(missing.body.code, "RBAC_IDENTITY_INVALID");
     assert.equal(missing.body.reasonCode, "RBAC_IDENTITY_REQUIRED");
 
+    const spoofHeaders = { "x-facet-agent-id": "erp-viewer-bot", "x-facet-role-id": "erp-viewer" };
+    const missingNoFallback = await call("POST", "/erp/orders", { headers: spoofHeaders, body: { amount: 1 } });
+    assert.equal(missingNoFallback.status, 401);
+    assert.equal(missingNoFallback.body.code, "RBAC_IDENTITY_INVALID");
+
     const bad = await call("GET", "/erp/orders", { token: "rbac1.bad.token" });
     assert.equal(bad.status, 401);
     assert.ok(["MALFORMED", "BAD_SIGNATURE"].includes(bad.body.reasonCode), `got ${bad.body.reasonCode}`);
+
+    const badNoFallback = await call("POST", "/erp/orders", { token: "rbac1.bad.token", headers: spoofHeaders, body: { amount: 1 } });
+    assert.equal(badNoFallback.status, 401);
+    assert.equal(badNoFallback.body.code, "RBAC_IDENTITY_INVALID");
+    assert.ok(["MALFORMED", "BAD_SIGNATURE"].includes(badNoFallback.body.reasonCode), `got ${badNoFallback.body.reasonCode}`);
 
     const right = tokenFor({ kind: "agent", id: "erp-bot", roleId: "erp-viewer" });
     const [h, p, sig] = right.split(".");
