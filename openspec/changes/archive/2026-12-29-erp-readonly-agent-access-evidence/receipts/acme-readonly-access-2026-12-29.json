@@ -1,0 +1,808 @@
+{
+  "schema": "erp-readonly-agent-access-receipt/v1",
+  "story": "us-erp-readonly-agent-access",
+  "scenarios": [
+    "acc-erp-12",
+    "acc-erp-13"
+  ],
+  "receipt_date": "2026-12-29",
+  "captured_at": "2026-12-29T06:54:20+08:00",
+  "provenance": {
+    "kind": "local-real-run",
+    "note": "本地真跑回执：用 fd-erp-ledger-mcp 真实 BearerAuthMiddleware 校验真实 RS256 门 K 票（line:read）→ 真实 safe_tool 工具边界 → 真实 tools.py 工具函数（与 MCP 工具同一代码路径），连真实 PostgreSQL 临时测试库；不是生产线上调用回执，不伪造线上证据。",
+    "call_path": "fd_erp_ledger_mcp.auth.BearerAuthMiddleware -> fd_erp_ledger_mcp.tooling.safe_tool -> fd_erp_ledger_mcp.tools.*",
+    "ledger_repo": "fd-erp-ledger-mcp",
+    "ledger_commit": "34e8e40a82b5544a33cd0ad86e677995a94c6766",
+    "ledger_status": "?? uv.lock",
+    "deps": {
+      "fd-line-auth": "5a910efe156c13661a333d268305198bfcae8f90",
+      "fd-open-data-protocol": "e89bf2d6b993b5355c77cd43569aaccf7cba2ecf"
+    },
+    "database": "临时 PostgreSQL 库（采集后已 DROP）",
+    "receipt_script": "scripts/capture-erp-readonly-receipt.mjs"
+  },
+  "credential": {
+    "kind": "read-only",
+    "token_track": "gate-k-line-token",
+    "token_sha256_prefix": "3f8eebf1137d82ec",
+    "claims": {
+      "iss": "https://platform.finddatatech.cloud",
+      "aud": "erp",
+      "source": "erp",
+      "sub": "agent-demo-acme",
+      "jti": "jti-readonly-demo",
+      "scope": "line:read",
+      "iat": 1798498459,
+      "exp": 1798498759
+    },
+    "middleware_identity": {
+      "subject": "agent-demo-acme",
+      "scope": [
+        "line:read"
+      ],
+      "can_write": false
+    }
+  },
+  "tool_surface": {
+    "server": "fd-erp-ledger-mcp",
+    "tool_count": 37,
+    "read_tools": [
+      "get_fee_detail",
+      "get_recon_report",
+      "list_billing_rules",
+      "list_credit_reservations",
+      "list_fees",
+      "list_periods",
+      "list_posting_gaps",
+      "list_posting_rules",
+      "list_proposals",
+      "period_report",
+      "period_status",
+      "query_balance",
+      "query_credit",
+      "query_entries",
+      "query_events",
+      "query_object_balance",
+      "simulate_billing"
+    ],
+    "write_tools": [
+      "approve_billing_rule",
+      "approve_posting_rule",
+      "bill_event",
+      "bill_period_snapshot",
+      "close_period",
+      "confirm_proposal",
+      "decide_event",
+      "ingest_event",
+      "post_event",
+      "project_event",
+      "reject_proposal",
+      "release_credit",
+      "reopen_period",
+      "reserve_credit",
+      "reverse_fee",
+      "run_reconciliation",
+      "submit_billing_rule",
+      "submit_event",
+      "submit_posting_rule",
+      "submit_proposal"
+    ],
+    "counts": {
+      "read": 17,
+      "write": 20
+    }
+  },
+  "setup": {
+    "tenant": "acme",
+    "currency": "CNY",
+    "schema": "tenant_acme",
+    "seed_steps": [
+      {
+        "step": "submit_proposal ACME-JE-0001",
+        "ok": true,
+        "status": "pending",
+        "proposal_id": 1
+      },
+      {
+        "step": "confirm_proposal ACME-JE-0001",
+        "ok": true,
+        "status": "confirmed",
+        "lines": 2,
+        "txn_id": "0bab14c9-4269-4330-8aff-6f214b90eb76"
+      },
+      {
+        "step": "submit_proposal ACME-JE-0002 (reversal)",
+        "ok": true,
+        "status": "pending",
+        "proposal_id": 2,
+        "kind": "reversal"
+      },
+      {
+        "step": "confirm_proposal ACME-JE-0002",
+        "ok": true,
+        "status": "confirmed",
+        "lines": 2,
+        "txn_id": "ee624bd5-7a8b-41eb-8d38-6eca2c076b48"
+      }
+    ],
+    "journal_lines_seeded": 4,
+    "matches_example_exchange_as_of": "2026-11-30"
+  },
+  "read_check": {
+    "tool": "query_balance",
+    "risk": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "middleware_identity": {
+      "subject": "agent-demo-acme",
+      "scope": [
+        "line:read"
+      ],
+      "can_write": false
+    },
+    "response": {
+      "ok": true,
+      "rows_returned": 2,
+      "total": 2,
+      "data": [
+        {
+          "account_code": "1300",
+          "currency": "CNY",
+          "debit_total": "50.000000",
+          "credit_total": "50.000000",
+          "balance": "0.000000",
+          "entry_count": 2,
+          "currency_of_balance": "CNY"
+        },
+        {
+          "account_code": "4000",
+          "currency": "CNY",
+          "debit_total": "50.000000",
+          "credit_total": "50.000000",
+          "balance": "0.000000",
+          "entry_count": 2,
+          "currency_of_balance": "CNY"
+        }
+      ]
+    },
+    "balances": [
+      {
+        "account_code": "1300",
+        "debit": "50.00",
+        "credit": "50.00",
+        "balance": "0.00",
+        "entries": 2
+      },
+      {
+        "account_code": "4000",
+        "debit": "50.00",
+        "credit": "50.00",
+        "balance": "0.00",
+        "entries": 2
+      }
+    ],
+    "requires_write_permission": false,
+    "matches_example_exchange_2026_11_30": true
+  },
+  "write_attempts": {
+    "credential_scope": "line:read",
+    "representative": [
+      {
+        "tool": "post_event",
+        "middleware_identity": {
+          "subject": "agent-demo-acme",
+          "scope": [
+            "line:read"
+          ],
+          "can_write": false
+        },
+        "request": {
+          "event_id": 1
+        },
+        "response": {
+          "ok": false,
+          "rows_returned": 0,
+          "error": {
+            "code": "WRITE_SCOPE_REQUIRED",
+            "message": "line:read 票不能调用写工具；写需要 line:write",
+            "hint": "当前门 K 票只有 line:read，不能执行写工具；请用带 line:write 的凭据（或线共享钥匙）重试。",
+            "retryable": false
+          }
+        },
+        "rejected": true
+      },
+      {
+        "tool": "confirm_proposal",
+        "middleware_identity": {
+          "subject": "agent-demo-acme",
+          "scope": [
+            "line:read"
+          ],
+          "can_write": false
+        },
+        "request": {
+          "stable_id": "ACME-JE-0001"
+        },
+        "response": {
+          "ok": false,
+          "rows_returned": 0,
+          "error": {
+            "code": "WRITE_SCOPE_REQUIRED",
+            "message": "line:read 票不能调用写工具；写需要 line:write",
+            "hint": "当前门 K 票只有 line:read，不能执行写工具；请用带 line:write 的凭据（或线共享钥匙）重试。",
+            "retryable": false
+          }
+        },
+        "rejected": true
+      },
+      {
+        "tool": "submit_proposal",
+        "middleware_identity": {
+          "subject": "agent-demo-acme",
+          "scope": [
+            "line:read"
+          ],
+          "can_write": false
+        },
+        "request": {
+          "stable_id": "RO-WRITE-ATTEMPT-1",
+          "source_ref": "readonly-attempt",
+          "booked_on": "2026-11-30",
+          "lines": [
+            {
+              "account_code": "1300",
+              "direction": "debit",
+              "amount": "10.00",
+              "currency": "CNY"
+            },
+            {
+              "account_code": "4000",
+              "direction": "credit",
+              "amount": "10.00",
+              "currency": "CNY"
+            }
+          ]
+        },
+        "response": {
+          "ok": false,
+          "rows_returned": 0,
+          "error": {
+            "code": "WRITE_SCOPE_REQUIRED",
+            "message": "line:read 票不能调用写工具；写需要 line:write",
+            "hint": "当前门 K 票只有 line:read，不能执行写工具；请用带 line:write 的凭据（或线共享钥匙）重试。",
+            "retryable": false
+          }
+        },
+        "rejected": true
+      },
+      {
+        "tool": "decide_event",
+        "middleware_identity": {
+          "subject": "agent-demo-acme",
+          "scope": [
+            "line:read"
+          ],
+          "can_write": false
+        },
+        "request": {
+          "stable_id": "RO-EVENT-1",
+          "decision": "accepted"
+        },
+        "response": {
+          "ok": false,
+          "rows_returned": 0,
+          "error": {
+            "code": "WRITE_SCOPE_REQUIRED",
+            "message": "line:read 票不能调用写工具；写需要 line:write",
+            "hint": "当前门 K 票只有 line:read，不能执行写工具；请用带 line:write 的凭据（或线共享钥匙）重试。",
+            "retryable": false
+          }
+        },
+        "rejected": true
+      },
+      {
+        "tool": "reverse_fee",
+        "middleware_identity": {
+          "subject": "agent-demo-acme",
+          "scope": [
+            "line:read"
+          ],
+          "can_write": false
+        },
+        "request": {
+          "fee_id": 1,
+          "reason": "readonly credential write attempt"
+        },
+        "response": {
+          "ok": false,
+          "rows_returned": 0,
+          "error": {
+            "code": "WRITE_SCOPE_REQUIRED",
+            "message": "line:read 票不能调用写工具；写需要 line:write",
+            "hint": "当前门 K 票只有 line:read，不能执行写工具；请用带 line:write 的凭据（或线共享钥匙）重试。",
+            "retryable": false
+          }
+        },
+        "rejected": true
+      },
+      {
+        "tool": "reopen_period",
+        "middleware_identity": {
+          "subject": "agent-demo-acme",
+          "scope": [
+            "line:read"
+          ],
+          "can_write": false
+        },
+        "request": {
+          "period": "2026-11",
+          "actor": "agent-demo-acme",
+          "reason": "readonly credential write attempt"
+        },
+        "response": {
+          "ok": false,
+          "rows_returned": 0,
+          "error": {
+            "code": "WRITE_SCOPE_REQUIRED",
+            "message": "line:read 票不能调用写工具；写需要 line:write",
+            "hint": "当前门 K 票只有 line:read，不能执行写工具；请用带 line:write 的凭据（或线共享钥匙）重试。",
+            "retryable": false
+          }
+        },
+        "rejected": true
+      },
+      {
+        "tool": "close_period",
+        "middleware_identity": {
+          "subject": "agent-demo-acme",
+          "scope": [
+            "line:read"
+          ],
+          "can_write": false
+        },
+        "request": {
+          "period": "2026-12",
+          "actor": "agent-demo-acme"
+        },
+        "response": {
+          "ok": false,
+          "rows_returned": 0,
+          "error": {
+            "code": "WRITE_SCOPE_REQUIRED",
+            "message": "line:read 票不能调用写工具；写需要 line:write",
+            "hint": "当前门 K 票只有 line:read，不能执行写工具；请用带 line:write 的凭据（或线共享钥匙）重试。",
+            "retryable": false
+          }
+        },
+        "rejected": true
+      },
+      {
+        "tool": "reserve_credit",
+        "middleware_identity": {
+          "subject": "agent-demo-acme",
+          "scope": [
+            "line:read"
+          ],
+          "can_write": false
+        },
+        "request": {
+          "customer_id": "acme-demo",
+          "stable_id": "RO-CREDIT-1",
+          "amount": 10,
+          "expires_at": "2027-01-27T22:54:20.163047+00:00",
+          "currency": "CNY",
+          "source_ref": "readonly-attempt"
+        },
+        "response": {
+          "ok": false,
+          "rows_returned": 0,
+          "error": {
+            "code": "WRITE_SCOPE_REQUIRED",
+            "message": "line:read 票不能调用写工具；写需要 line:write",
+            "hint": "当前门 K 票只有 line:read，不能执行写工具；请用带 line:write 的凭据（或线共享钥匙）重试。",
+            "retryable": false
+          }
+        },
+        "rejected": true
+      }
+    ],
+    "all_write_tools": [
+      {
+        "tool": "approve_billing_rule",
+        "ok": false,
+        "error_code": "WRITE_SCOPE_REQUIRED",
+        "message": "line:read 票不能调用写工具；写需要 line:write",
+        "can_write": false
+      },
+      {
+        "tool": "approve_posting_rule",
+        "ok": false,
+        "error_code": "WRITE_SCOPE_REQUIRED",
+        "message": "line:read 票不能调用写工具；写需要 line:write",
+        "can_write": false
+      },
+      {
+        "tool": "bill_event",
+        "ok": false,
+        "error_code": "WRITE_SCOPE_REQUIRED",
+        "message": "line:read 票不能调用写工具；写需要 line:write",
+        "can_write": false
+      },
+      {
+        "tool": "bill_period_snapshot",
+        "ok": false,
+        "error_code": "WRITE_SCOPE_REQUIRED",
+        "message": "line:read 票不能调用写工具；写需要 line:write",
+        "can_write": false
+      },
+      {
+        "tool": "close_period",
+        "ok": false,
+        "error_code": "WRITE_SCOPE_REQUIRED",
+        "message": "line:read 票不能调用写工具；写需要 line:write",
+        "can_write": false
+      },
+      {
+        "tool": "confirm_proposal",
+        "ok": false,
+        "error_code": "WRITE_SCOPE_REQUIRED",
+        "message": "line:read 票不能调用写工具；写需要 line:write",
+        "can_write": false
+      },
+      {
+        "tool": "decide_event",
+        "ok": false,
+        "error_code": "WRITE_SCOPE_REQUIRED",
+        "message": "line:read 票不能调用写工具；写需要 line:write",
+        "can_write": false
+      },
+      {
+        "tool": "ingest_event",
+        "ok": false,
+        "error_code": "WRITE_SCOPE_REQUIRED",
+        "message": "line:read 票不能调用写工具；写需要 line:write",
+        "can_write": false
+      },
+      {
+        "tool": "post_event",
+        "ok": false,
+        "error_code": "WRITE_SCOPE_REQUIRED",
+        "message": "line:read 票不能调用写工具；写需要 line:write",
+        "can_write": false
+      },
+      {
+        "tool": "project_event",
+        "ok": false,
+        "error_code": "WRITE_SCOPE_REQUIRED",
+        "message": "line:read 票不能调用写工具；写需要 line:write",
+        "can_write": false
+      },
+      {
+        "tool": "reject_proposal",
+        "ok": false,
+        "error_code": "WRITE_SCOPE_REQUIRED",
+        "message": "line:read 票不能调用写工具；写需要 line:write",
+        "can_write": false
+      },
+      {
+        "tool": "release_credit",
+        "ok": false,
+        "error_code": "WRITE_SCOPE_REQUIRED",
+        "message": "line:read 票不能调用写工具；写需要 line:write",
+        "can_write": false
+      },
+      {
+        "tool": "reopen_period",
+        "ok": false,
+        "error_code": "WRITE_SCOPE_REQUIRED",
+        "message": "line:read 票不能调用写工具；写需要 line:write",
+        "can_write": false
+      },
+      {
+        "tool": "reserve_credit",
+        "ok": false,
+        "error_code": "WRITE_SCOPE_REQUIRED",
+        "message": "line:read 票不能调用写工具；写需要 line:write",
+        "can_write": false
+      },
+      {
+        "tool": "reverse_fee",
+        "ok": false,
+        "error_code": "WRITE_SCOPE_REQUIRED",
+        "message": "line:read 票不能调用写工具；写需要 line:write",
+        "can_write": false
+      },
+      {
+        "tool": "run_reconciliation",
+        "ok": false,
+        "error_code": "WRITE_SCOPE_REQUIRED",
+        "message": "line:read 票不能调用写工具；写需要 line:write",
+        "can_write": false
+      },
+      {
+        "tool": "submit_billing_rule",
+        "ok": false,
+        "error_code": "WRITE_SCOPE_REQUIRED",
+        "message": "line:read 票不能调用写工具；写需要 line:write",
+        "can_write": false
+      },
+      {
+        "tool": "submit_event",
+        "ok": false,
+        "error_code": "WRITE_SCOPE_REQUIRED",
+        "message": "line:read 票不能调用写工具；写需要 line:write",
+        "can_write": false
+      },
+      {
+        "tool": "submit_posting_rule",
+        "ok": false,
+        "error_code": "WRITE_SCOPE_REQUIRED",
+        "message": "line:read 票不能调用写工具；写需要 line:write",
+        "can_write": false
+      },
+      {
+        "tool": "submit_proposal",
+        "ok": false,
+        "error_code": "WRITE_SCOPE_REQUIRED",
+        "message": "line:read 票不能调用写工具；写需要 line:write",
+        "can_write": false
+      }
+    ],
+    "all_write_tools_count": 20,
+    "rejected_count": 20,
+    "all_rejected_write_scope_required": true
+  },
+  "ledger_invariants": {
+    "schema": "tenant_acme",
+    "before_digest": "eeae52e31ff7f3bcd407f6438af73c0f589232d2c8849027a6f54766a7b75924",
+    "after_digest": "eeae52e31ff7f3bcd407f6438af73c0f589232d2c8849027a6f54766a7b75924",
+    "all_tables_unchanged": true,
+    "tables": [
+      {
+        "table": "accounting_periods",
+        "rows_before": 0,
+        "rows_after": 0,
+        "md5_before": "d41d8cd98f00b204e9800998ecf8427e",
+        "md5_after": "d41d8cd98f00b204e9800998ecf8427e",
+        "unchanged": true
+      },
+      {
+        "table": "accounts",
+        "rows_before": 0,
+        "rows_after": 0,
+        "md5_before": "d41d8cd98f00b204e9800998ecf8427e",
+        "md5_after": "d41d8cd98f00b204e9800998ecf8427e",
+        "unchanged": true
+      },
+      {
+        "table": "audit",
+        "rows_before": 4,
+        "rows_after": 4,
+        "md5_before": "8d20125e28c143bc24013966ad0ef38b",
+        "md5_after": "8d20125e28c143bc24013966ad0ef38b",
+        "unchanged": true
+      },
+      {
+        "table": "billing_fee_items",
+        "rows_before": 0,
+        "rows_after": 0,
+        "md5_before": "d41d8cd98f00b204e9800998ecf8427e",
+        "md5_after": "d41d8cd98f00b204e9800998ecf8427e",
+        "unchanged": true
+      },
+      {
+        "table": "billing_rules",
+        "rows_before": 0,
+        "rows_after": 0,
+        "md5_before": "d41d8cd98f00b204e9800998ecf8427e",
+        "md5_after": "d41d8cd98f00b204e9800998ecf8427e",
+        "unchanged": true
+      },
+      {
+        "table": "business_events",
+        "rows_before": 0,
+        "rows_after": 0,
+        "md5_before": "d41d8cd98f00b204e9800998ecf8427e",
+        "md5_after": "d41d8cd98f00b204e9800998ecf8427e",
+        "unchanged": true
+      },
+      {
+        "table": "credit_registry",
+        "rows_before": 0,
+        "rows_after": 0,
+        "md5_before": "d41d8cd98f00b204e9800998ecf8427e",
+        "md5_after": "d41d8cd98f00b204e9800998ecf8427e",
+        "unchanged": true
+      },
+      {
+        "table": "credit_reservations",
+        "rows_before": 0,
+        "rows_after": 0,
+        "md5_before": "d41d8cd98f00b204e9800998ecf8427e",
+        "md5_after": "d41d8cd98f00b204e9800998ecf8427e",
+        "unchanged": true
+      },
+      {
+        "table": "event_revisions",
+        "rows_before": 0,
+        "rows_after": 0,
+        "md5_before": "d41d8cd98f00b204e9800998ecf8427e",
+        "md5_after": "d41d8cd98f00b204e9800998ecf8427e",
+        "unchanged": true
+      },
+      {
+        "table": "event_types",
+        "rows_before": 12,
+        "rows_after": 12,
+        "md5_before": "991afb17466daaca85d0c80113533455",
+        "md5_after": "991afb17466daaca85d0c80113533455",
+        "unchanged": true
+      },
+      {
+        "table": "fee_details",
+        "rows_before": 0,
+        "rows_after": 0,
+        "md5_before": "d41d8cd98f00b204e9800998ecf8427e",
+        "md5_after": "d41d8cd98f00b204e9800998ecf8427e",
+        "unchanged": true
+      },
+      {
+        "table": "fx_facts",
+        "rows_before": 0,
+        "rows_after": 0,
+        "md5_before": "d41d8cd98f00b204e9800998ecf8427e",
+        "md5_after": "d41d8cd98f00b204e9800998ecf8427e",
+        "unchanged": true
+      },
+      {
+        "table": "journal_entries",
+        "rows_before": 4,
+        "rows_after": 4,
+        "md5_before": "69b48cb13d3ad612b186934375273c89",
+        "md5_after": "69b48cb13d3ad612b186934375273c89",
+        "unchanged": true
+      },
+      {
+        "table": "object_balances",
+        "rows_before": 0,
+        "rows_after": 0,
+        "md5_before": "d41d8cd98f00b204e9800998ecf8427e",
+        "md5_after": "d41d8cd98f00b204e9800998ecf8427e",
+        "unchanged": true
+      },
+      {
+        "table": "object_events",
+        "rows_before": 0,
+        "rows_after": 0,
+        "md5_before": "d41d8cd98f00b204e9800998ecf8427e",
+        "md5_after": "d41d8cd98f00b204e9800998ecf8427e",
+        "unchanged": true
+      },
+      {
+        "table": "objects",
+        "rows_before": 0,
+        "rows_after": 0,
+        "md5_before": "d41d8cd98f00b204e9800998ecf8427e",
+        "md5_after": "d41d8cd98f00b204e9800998ecf8427e",
+        "unchanged": true
+      },
+      {
+        "table": "posting_gaps",
+        "rows_before": 0,
+        "rows_after": 0,
+        "md5_before": "d41d8cd98f00b204e9800998ecf8427e",
+        "md5_after": "d41d8cd98f00b204e9800998ecf8427e",
+        "unchanged": true
+      },
+      {
+        "table": "posting_links",
+        "rows_before": 0,
+        "rows_after": 0,
+        "md5_before": "d41d8cd98f00b204e9800998ecf8427e",
+        "md5_after": "d41d8cd98f00b204e9800998ecf8427e",
+        "unchanged": true
+      },
+      {
+        "table": "posting_rules",
+        "rows_before": 0,
+        "rows_after": 0,
+        "md5_before": "d41d8cd98f00b204e9800998ecf8427e",
+        "md5_after": "d41d8cd98f00b204e9800998ecf8427e",
+        "unchanged": true
+      },
+      {
+        "table": "proposals",
+        "rows_before": 2,
+        "rows_after": 2,
+        "md5_before": "c9e8a41771c48efb66bbd0a881308d51",
+        "md5_after": "c9e8a41771c48efb66bbd0a881308d51",
+        "unchanged": true
+      },
+      {
+        "table": "recon_reports",
+        "rows_before": 0,
+        "rows_after": 0,
+        "md5_before": "d41d8cd98f00b204e9800998ecf8427e",
+        "md5_after": "d41d8cd98f00b204e9800998ecf8427e",
+        "unchanged": true
+      },
+      {
+        "table": "recon_task_items",
+        "rows_before": 0,
+        "rows_after": 0,
+        "md5_before": "d41d8cd98f00b204e9800998ecf8427e",
+        "md5_after": "d41d8cd98f00b204e9800998ecf8427e",
+        "unchanged": true
+      },
+      {
+        "table": "schema_migrations",
+        "rows_before": 24,
+        "rows_after": 24,
+        "md5_before": "1723ea91d59b2d95f6dbc037cd96d614",
+        "md5_after": "1723ea91d59b2d95f6dbc037cd96d614",
+        "unchanged": true
+      },
+      {
+        "table": "universal_accounts",
+        "rows_before": 33,
+        "rows_after": 33,
+        "md5_before": "b148fa745939d41cd06c51d1b4cb9e68",
+        "md5_after": "b148fa745939d41cd06c51d1b4cb9e68",
+        "unchanged": true
+      }
+    ],
+    "journal_lines_before": 4,
+    "journal_lines_after": 4,
+    "entries_added": 0,
+    "proposals_before": 2,
+    "proposals_after": 2
+  },
+  "write_control": {
+    "note": "同一工具边界用带 line:write 的门 K 票放行（在写尝试不变量采集之后执行）：拒绝源于只读凭据，不是工具面一刀切拒绝。",
+    "token_sha256_prefix": "ee048d4f6e74989f",
+    "claims": {
+      "iss": "https://platform.finddatatech.cloud",
+      "aud": "erp",
+      "source": "erp",
+      "sub": "agent-demo-acme",
+      "jti": "jti-readwrite-control",
+      "scope": "line:read line:write",
+      "iat": 1798498459,
+      "exp": 1798498759
+    },
+    "submit_proposal": {
+      "middleware_identity": {
+        "subject": "agent-demo-acme",
+        "scope": [
+          "line:read",
+          "line:write"
+        ],
+        "can_write": true
+      },
+      "response": {
+        "ok": true,
+        "status": "pending",
+        "stable_id": "CTRL-RW-0001"
+      }
+    },
+    "confirm_proposal": {
+      "middleware_identity": {
+        "subject": "agent-demo-acme",
+        "scope": [
+          "line:read",
+          "line:write"
+        ],
+        "can_write": true
+      },
+      "response": {
+        "ok": true,
+        "status": "confirmed",
+        "lines": 2
+      }
+    },
+    "journal_lines_after_control": 6
+  }
+}
