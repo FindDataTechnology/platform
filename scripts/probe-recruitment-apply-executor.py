@@ -332,6 +332,14 @@ def scenario_acc_1(mods, bridge_repo: Path, paas_root: Path) -> dict[str, Any]:
         compact_hash = MC._payload_hash(payload)
         check(claim.get("payload_hash") == compact_hash,
               f"claim payload_hash 与规范化 payload 哈希不一致：{claim.get('payload_hash')} vs {compact_hash}")
+        create_payload_hash = got["payload_hash"]
+        spaced_hash = hashlib.sha256(
+            json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+        ).hexdigest()
+        create_differs_from_claim = create_payload_hash != claim.get("payload_hash")
+        check(create_payload_hash == spaced_hash and create_differs_from_claim,
+              "create/claim payload_hash 序列化口径边界不符："
+              f"create={create_payload_hash} spaced={spaced_hash} claim={claim.get('payload_hash')}")
 
         # 一次性确认令牌：签名/声明校验 + 复用拒绝（云端与执行器同格式互验）。
         used_mcp = MC.InMemoryUsedStore()
@@ -476,6 +484,13 @@ def scenario_acc_1(mods, bridge_repo: Path, paas_root: Path) -> dict[str, Any]:
                 "executor_missing_token_rejected": missing_token,
                 "executor_device_mismatch_rejected": device_mismatch,
                 "executor_payload_mismatch_rejected": payload_mismatch,
+            },
+            "payload_hash_serialization": {
+                "create_hash_equals_spaced_json": create_payload_hash == spaced_hash,
+                "claim_hash_equals_compact_json": claim.get("payload_hash") == compact_hash,
+                "create_differs_from_claim": create_differs_from_claim,
+                "confirm_uses_create_hash": conf.get("status") == "ok",
+                "token_bound_to_claim_hash": claims.get("payload_hash") == claim.get("payload_hash"),
             },
             "forbidden_intake_fields": forbidden_results,
             "no_inbound_port": {
@@ -753,6 +768,7 @@ def build_receipt(mcp_repo: Path, bridge_repo: Path, paas_root: Path,
         "honest_boundaries": [
             "蓝图场景写「执行器领取并执行校验 device_id 与一次性令牌」：fd-recruitment-bridge 与 fd-recruitment-mcp 的 confirmation.verify_token 均实现签名/过期/jti 一次性校验（回执实测 confirmation_expired / confirmation_reused / confirmation_invalid）；但 bridge runtime.validate_intent 目前只校验 device_id、confirmation_token 存在与 payload_hash 一致，尚未在 execute_intent 中接线 verify_token（设计 D5 遗留），回执 executor_runtime_calls_verify_token 如实记录该边界。",
             "蓝图场景写「拒绝并回报缺失项」：实现为七键结果信封的 error_code=confirmation_invalid（缺 confirmation_token / payload_hash 不符）、device_mismatch（device_id 不符）、forbidden_intake_field（禁传 Cookie/密码/简历字段），没有独立 missing[] 字段。",
+            "intents.create 回包的 payload_hash 使用带空格 JSON（intents._hash），claim/确认令牌使用紧凑 JSON 规范化哈希（confirmation._payload_hash），同一 payload 两值不同（回执 payload_hash_serialization 如实记录）；确认页用 create 值、执行器校验 claim 值与令牌声明一致，两端各自闭环，本 change 不改兄弟仓实现。",
             "unknown 要求人工核对且不自动重试：云端 unknown 终态 + 事件 verification_required=1 + 同岗位重建立即 duplicate_intent + 租约过期不重排；页面 recruitmentGate.ts 的 unknown 文案指向 BOSS/领英核对且 autoRetry=false。",
         ],
     }

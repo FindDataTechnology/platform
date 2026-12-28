@@ -1,0 +1,138 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-001-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change career-apply-executor-evidence 剩余 5 项（3.1-3.5 诚实边界）：在 scripts/test-career-stories.mjs 把五条边界固化为可报红判据（回执字段 + 兄弟仓 runtime 源码/HEAD/关键文件 sha256/工作树实读 + 蓝图故事解析，8 条负例自证），探针补测 payload_hash 两口径差异并重采集 2026-12-29 回执；acc-a-apply-1/2 两条场景判据真跑 pass，跨仓实现（execute_intent 接线 verify_token 等）未做、如实登记不伪造。",
+    "changes": [
+      {
+        "area": "scripts/probe-recruitment-apply-executor.py",
+        "description": "在 acc-a-apply-1 真跑 create→confirm→claim 时显式断言并记录 payload_hash 两口径边界：intents.create 回包哈希等于带空格 JSON（sort_keys+ensure_ascii=False）、claim 哈希等于紧凑 JSON 规范化（confirmation._payload_hash）且两值不同；结果新增 acc_a_apply_1.payload_hash_serialization 五项布尔，并在 honest_boundaries 追加该口径说明（共 4 条）。"
+      },
+      {
+        "area": "openspec/changes/career-apply-executor-evidence/receipts/apply-executor-2026-12-29.json",
+        "description": "用探针 --capture-receipt 重采集带日期回执（captured_at=2026-12-29T06:25:00+08:00）：新增 acc_a_apply_1.payload_hash_serialization 与第 4 条 honest_boundaries；两兄弟仓提交号（mcp@3686a6b8 / bridge@3549a9c8）、13 个关键文件 sha256 与 worktree_clean（mcp=false 含 .facet* 未跟踪、bridge=true）保持与实测一致。"
+      },
+      {
+        "area": "scripts/test-career-stories.mjs",
+        "description": "新增 us-a-apply-executor 五条诚实边界判据 executorBoundaryError/checkExecutorHonestBoundaries 并接入 acc-a-apply-1/2：①回执 executor_runtime_calls_verify_token 必须 false 且与兄弟仓 runtime.py 源码实读一致（出现 verify_token 即报红提示重采集），两端 confirmation.py 均含 def verify_token(；②缺令牌回报锁定七键信封 error_code=confirmation_invalid + missing_field=confirmation_token + key_count=7 + runner_calls=0，禁止独立 missing[]/missing_fields，honest_boundaries 至少 4 条含关键口径；③payload_hash_serialization 五项均须 true；④实跑 git HEAD/关键文件 sha256/git status --porcelain 与回执核对，mcp 未跟踪条目仅 .facet*；⑤用 js-yaml 解析 product-blueprints/career.yaml，断言故事 status=draft、links.changes 含本 change、两条验收 given/when/then 与冻结文本逐字一致；附 8 条负例自证（改字段/声称闭合/改指纹/标 verified/改验收正文均须报红）。"
+      },
+      {
+        "area": "openspec/changes/career-apply-executor-evidence/specs/career-apply-executor-evidence/spec.md",
+        "description": "新增 Requirement「us-a-apply-executor 的五条诚实边界由判据锁定且漂移即报红」及对应 Scenario（原 Requirement 与 3 个既有场景正文未改），说明边界登记、回执 payload_hash_serialization、8 条负例自证与未做跨仓实现不伪造的口径。"
+      },
+      {
+        "area": "openspec/changes/career-apply-executor-evidence/tasks.md",
+        "description": "把 3.1-3.5 五项诚实边界勾选为「边界登记为判据」并逐条注明 pkt-001 的判据字段与未做说明（跨仓 verify_token 接线/兄弟仓实现未改、不伪造）；补 2.9 记录本包边界判据复跑与回执重采集的真实输出。"
+      },
+      {
+        "area": "openspec/changes/career-apply-executor-evidence/proposal.md",
+        "description": "在诚实边界节补一行：五条边界由 executorBoundaryError/checkExecutorHonestBoundaries 固化判据、探针重采集回执新增字段与第 4 条 honest_boundaries，上游漂移即报红要求重采集回执并更新登记。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-001-change-summary/instance.json",
+        "description": "补全本工作包必选 change-summary 对象实例（blocks/refs/changelog），status 置 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-apply-executor --scenario acc-a-apply-1",
+        "result": "pass（exit 0）：pytest mcp(31 passed in 7.71s) bridge(54 passed, 53 subtests passed in 1.03s)；probe ok device_bound=True token_reuse=confirmation_reused inbound_bind=0 inbound_listen=0 leak=False result_keys=7 outcome=submitted cloud_state=succeeded；回执 2026-12-29（mcp@3686a6b / bridge@3549a9c）；5 条诚实边界判据锁定（4 条 honest_boundaries + 回执/源码/蓝图三源锁定 + 8 条负例自证）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-apply-executor --scenario acc-a-apply-2",
+        "result": "pass（exit 0）：pytest mcp(26 passed in 6.73s) bridge(20 passed, 2 subtests passed in 0.70s)；probe ok unconfirmed_claim=empty missing_token=confirmation_invalid expired=confirmation_expired reuse=confirmation_reused unknown=unknown/ACTION_UNCONFIRMED apply_calls=1 recreate=duplicate_intent；5 条诚实边界判据锁定（4 条 honest_boundaries + 回执/源码/蓝图三源锁定 + 8 条负例自证）",
+        "status": "passed"
+      },
+      {
+        "command": "/opt/homebrew/bin/python3 scripts/probe-recruitment-apply-executor.py --scenario all --capture-receipt openspec/changes/career-apply-executor-evidence/receipts/apply-executor-2026-12-29.json",
+        "result": "两个场景 probe ok 并 receipt written（exit 0）；回执 captured_at=2026-12-29T06:25:00+08:00，payload_hash_serialization 五项均 true，honest_boundaries 4 条",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs career-apply-executor-evidence",
+        "result": "career-apply-executor-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "/opt/homebrew/bin/openspec validate career-apply-executor-evidence --strict",
+        "result": "Change 'career-apply-executor-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --check scripts/test-career-stories.mjs && /opt/homebrew/bin/python3 -m py_compile scripts/probe-recruitment-apply-executor.py && git diff --check",
+        "result": "三条均 exit 0，无输出（node-check OK / py-compile OK / diff-check OK）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "D5 遗留未闭合（诚实边界 3.1）：fd-recruitment-bridge runtime.validate_intent 仍只校验 device_id、confirmation_token 存在与 payload_hash 一致，尚未在 execute_intent 接线 confirmation.verify_token；本包未改兄弟仓，判据锁定回执 executor_runtime_calls_verify_token=false 且 runtime.py 实读不含 verify_token，若上游接线或声称闭合即报红要求重采集回执并更新边界。",
+      "「拒绝并回报缺失项」口径（3.2）：实现为七键结果信封 error_code=confirmation_invalid + missing_field=confirmation_token（device_mismatch / forbidden_intake_field 同类），无独立 missing[] 字段；判据已锁死该口径与 honest_boundaries 文案。",
+      "payload_hash 两口径（3.3）：intents.create 回包（带空格 JSON）与 claim/确认令牌（紧凑 JSON）哈希值不同，确认页与执行器各自闭环；本包仅记录并锁定 payload_hash_serialization 五项 true，未改兄弟仓实现。",
+      "判据运行依赖本机兄弟仓检出 ~/finddata/fd-recruitment-mcp 与 ~/finddata/fd-recruitment-bridge、/opt/homebrew/bin/python3 及 js-yaml（经共享 node_modules 解析）；兄弟仓 HEAD/关键文件 sha256/工作树状态（mcp 未跟踪仅 .facet*）与回执不一致会报红要求重跑 --capture-receipt，缺失依赖则明确报错不伪造通过。",
+      "tasks.md 勾满 23/23 后本 change 会进入 archive-hygiene 的 complete-but-open 列表（基线已有 30 个同类 offender，scripts/test-openspec-archive-hygiene.mjs 当前即红于基线）；归档（spec 合并进 openspec/specs/）按 Workflow follow-up 由收尾流程执行，本包未归档、未改蓝图故事状态（保持 draft）。"
+    ],
+    "followUps": [
+      "集成落地 career-apply-executor-evidence 后按流程把 specs/career-apply-executor-evidence/spec.md 合并进 openspec/specs/ 并归档 change，消除 archive-hygiene 中的本 change 条目。",
+      "兄弟仓 fd-recruitment-mcp / fd-recruitment-bridge 提交或关键文件变化，或上游接线 verify_token / 统一 payload_hash 口径时，重跑 scripts/probe-recruitment-apply-executor.py --capture-receipt 重采集带日期回执并同步更新判据与边界登记。",
+      "若要闭合执行器端 execute_intent 的 verify_token 接线（设计 D5 遗留），在 fd-recruitment-bridge 仓单独提 change；本包未越界修改兄弟仓。",
+      "故事 us-a-apply-executor 保持 status: draft（蓝图未改），是否升 verified 由 Tide gate/verdict 按场景证据结算。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "career-blueprint",
+      "path": "../../../../../product-blueprints/career.yaml"
+    },
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/career-apply-executor-evidence/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/career-apply-executor-evidence/specs/career-apply-executor-evidence/spec.md"
+    },
+    {
+      "id": "acceptance-decl",
+      "path": "../../../../../openspec/changes/career-apply-executor-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/career-apply-executor-evidence/tasks.md"
+    },
+    {
+      "id": "receipt",
+      "path": "../../../../../openspec/changes/career-apply-executor-evidence/receipts/apply-executor-2026-12-29.json"
+    },
+    {
+      "id": "probe-script",
+      "path": "../../../../../scripts/probe-recruitment-apply-executor.py"
+    },
+    {
+      "id": "story-checks",
+      "path": "../../../../../scripts/test-career-stories.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-001 完成 change career-apply-executor-evidence 剩余 5 项（3.1-3.5 诚实边界）：test-career-stories 新增 executorBoundaryError/checkExecutorHonestBoundaries 判据（回执 + 兄弟仓源码/HEAD/sha256/工作树 + 蓝图解析，8 条负例自证），探针补测 payload_hash_serialization 并重采集 2026-12-29 回执，spec/tasks/proposal 同步边界登记；acc-a-apply-1/2 真跑 pass，openspec validate --strict 通过；补全 blocks/refs 并将 status 置 review。"
+    }
+  ]
+}

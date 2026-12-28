@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { load as loadYaml } from "js-yaml";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
@@ -436,6 +437,174 @@ function assertExecutorReceipt2(r) {
     || un.page_unknown_no_resend !== true) {
     fail(`回执 unknown 人工核对/不自动重试不符：${JSON.stringify(un)}`);
   }
+}
+
+// ── us-a-apply-executor 5 条诚实边界（tasks 3.1-3.5）：把「未做」固化成判据，漂移或声称闭合即报红 ──
+// 3.1 执行器 execute_intent 未接线 verify_token（设计 D5 遗留，回执 + 兄弟仓 runtime.py 双证）
+// 3.2 「拒绝并回报缺失项」= 七键结果信封 error_code=confirmation_invalid，无独立 missing[] 字段
+// 3.3 intents.create 与 claim/确认令牌的 payload_hash 序列化口径不同（各自闭环）
+// 3.4 兄弟仓提交/关键文件 sha256/工作树状态与带日期回执一致（mcp 未跟踪条目仅 harness 的 .facet*）
+// 3.5 蓝图故事 status 保持 draft、links.changes 已登记、验收正文未被改动
+const EXECUTOR_STORY_ID = "us-a-apply-executor";
+const EXECUTOR_BLUEPRINT = "product-blueprints/career.yaml";
+const EXECUTOR_FROZEN_ACCEPTANCE = Object.freeze([
+  {
+    id: "acc-a-apply-1",
+    given: "一条已确认的投递意图",
+    when: "执行器领取并执行",
+    then: "校验 device_id 与一次性令牌；不开入站端口；不上传 Cookie/密码/简历；结果七键信封",
+  },
+  {
+    id: "acc-a-apply-2",
+    given: "意图未经人确认或令牌过期",
+    when: "尝试执行",
+    then: "拒绝并回报缺失项；unknown 要求人工核对，不自动重试",
+  },
+]);
+function loadExecutorBlueprint() {
+  return loadYaml(read(EXECUTOR_BLUEPRINT));
+}
+function executorGit(repo, args) {
+  const candidates = ["/usr/bin/git", "/opt/homebrew/bin/git", "/usr/local/bin/git", "git"];
+  let lastErr = null;
+  for (const bin of candidates) {
+    try {
+      return execFileSync(bin, ["-C", repo, ...args], {
+        encoding: "utf8", timeout: 30_000, stdio: ["ignore", "pipe", "pipe"],
+      }).trim();
+    } catch (e) {
+      lastErr = e;
+      if (e?.status !== undefined && e?.status !== null) break;
+    }
+  }
+  fail(`git ${args.join(" ")} 在 ${repo} 失败：${String(lastErr?.stderr ?? lastErr?.message ?? "").trim().slice(0, 200)}`);
+}
+function executorBoundaryError(receipt, live, blueprint = loadExecutorBlueprint()) {
+  // 3.1 执行器 execute_intent 未接线 verify_token：回执字段必须 false 且与兄弟仓源码实读一致。
+  const et = receipt?.acc_a_apply_2?.expired_token ?? {};
+  if (et.executor_runtime_calls_verify_token !== false) {
+    return `3.1 回执 executor_runtime_calls_verify_token=${JSON.stringify(et.executor_runtime_calls_verify_token)}（应为 false：bridge execute_intent 未接线 verify_token，D5 遗留；上游若已接线须重采集回执并更新边界）`;
+  }
+  const runtimeSrc = readFileSync(path.join(live.bridgeRepo, "fd_recruitment_bridge", "runtime.py"), "utf8");
+  if (runtimeSrc.includes("verify_token")) {
+    return "3.1 兄弟仓 runtime.py 出现 verify_token（上游可能已闭合 D5 遗留）；须重采集带日期回执并同步更新边界，不得静默通过";
+  }
+  for (const [repoName, repoRoot, rel] of [
+    ["fd-recruitment-mcp", live.mcpRepo, "fd_recruitment_mcp/confirmation.py"],
+    ["fd-recruitment-bridge", live.bridgeRepo, "fd_recruitment_bridge/confirmation.py"],
+  ]) {
+    if (!readFileSync(path.join(repoRoot, rel), "utf8").includes("def verify_token(")) {
+      return `3.1 ${repoName} ${rel} 缺 verify_token 实现（「两端均实现 verify_token」口径漂移）`;
+    }
+  }
+
+  // 3.2 缺项回报 = 七键信封错误码，无独立 missing[] 字段。
+  const em = receipt?.acc_a_apply_2?.unconfirmed?.execute_missing_token ?? {};
+  if (em.outcome !== "failed" || em.error_code !== "confirmation_invalid"
+    || em.missing_field !== "confirmation_token" || em.key_count !== 7 || em.runner_calls !== 0
+    || "missing" in em || "missing_fields" in em) {
+    return `3.2 缺令牌执行回报口径漂移：${JSON.stringify(em)}（应为七键信封 error_code=confirmation_invalid + missing_field=confirmation_token，无独立 missing[]）`;
+  }
+  const boundaries = Array.isArray(receipt?.honest_boundaries) ? receipt.honest_boundaries : [];
+  const hasBoundary = (needle) => boundaries.some((s) => String(s).includes(needle));
+  if (boundaries.length < 4 || !hasBoundary("verify_token") || !hasBoundary("没有独立 missing[] 字段")
+    || !hasBoundary("payload_hash 使用带空格 JSON") || !hasBoundary("autoRetry=false")) {
+    return `3.2 回执 honest_boundaries 口径缺失/漂移（应至少 4 条：verify_token / 无独立 missing[] / payload_hash 两口径 / autoRetry=false；实得 ${boundaries.length} 条）`;
+  }
+
+  // 3.3 intents.create 与 claim/确认令牌的 payload_hash 序列化口径不同（各自闭环）。
+  const phs = receipt?.acc_a_apply_1?.payload_hash_serialization ?? {};
+  for (const key of ["create_hash_equals_spaced_json", "claim_hash_equals_compact_json",
+    "create_differs_from_claim", "confirm_uses_create_hash", "token_bound_to_claim_hash"]) {
+    if (phs[key] !== true) {
+      return `3.3 回执 payload_hash_serialization.${key}=${JSON.stringify(phs[key])}（两口径差异边界漂移或缺失；须重采集回执并更新边界）`;
+    }
+  }
+
+  // 3.4 兄弟仓提交 / 关键文件 sha256 / 工作树状态与回执一致；mcp 未跟踪条目仅 harness 的 .facet*。
+  for (const [name, repo] of [["fd-recruitment-mcp", live.mcpRepo], ["fd-recruitment-bridge", live.bridgeRepo]]) {
+    const s = receipt?.subjects?.[name] ?? {};
+    const head = executorGit(repo, ["rev-parse", "HEAD"]);
+    if (head !== s.commit) {
+      return `3.4 ${name} 当前 HEAD ${head} ≠ 回执提交 ${s.commit}（兄弟仓已变化，须重采集带日期回执）`;
+    }
+    for (const [rel, hash] of Object.entries(s.file_hashes ?? {})) {
+      const liveHash = createHash("sha256").update(readFileSync(path.join(repo, rel))).digest("hex");
+      if (liveHash !== hash) {
+        return `3.4 ${name} ${rel} sha256 与回执不一致（live=${liveHash.slice(0, 12)}… 回执=${String(hash).slice(0, 12)}…）`;
+      }
+    }
+    const porcelain = executorGit(repo, ["status", "--porcelain"]);
+    const dirty = porcelain !== "";
+    if (dirty === Boolean(s.worktree_clean)) {
+      return `3.4 ${name} 工作树状态与回执 worktree_clean=${s.worktree_clean} 不一致（live dirty=${dirty}）`;
+    }
+    if (dirty) {
+      const stray = porcelain.split("\n").filter(Boolean).filter((l) => !/^\?\? \.facet/.test(l));
+      if (stray.length) {
+        return `3.4 ${name} 工作树出现非 .facet* 未跟踪/改动条目：${stray.join(" | ")}`;
+      }
+    }
+  }
+
+  // 3.5 故事 status 保持 draft、links.changes 已登记、验收正文未改。
+  const st = (blueprint?.user_stories ?? []).find((s) => s?.id === EXECUTOR_STORY_ID);
+  if (!st) return `3.5 ${EXECUTOR_BLUEPRINT} 缺故事 ${EXECUTOR_STORY_ID}`;
+  if (st.status !== "draft") {
+    return `3.5 故事 ${EXECUTOR_STORY_ID}.status=${st.status}（本 change 不改故事状态，应保持 draft；verified 由 Tide gate/verdict 结算）`;
+  }
+  if (!(st.links?.changes ?? []).map(String).includes(EXECUTOR_CHANGE)) {
+    return `3.5 故事 ${EXECUTOR_STORY_ID}.links.changes 未登记 ${EXECUTOR_CHANGE}`;
+  }
+  const accById = Object.fromEntries((st.acceptance ?? []).map((a) => [String(a?.id ?? ""), a]));
+  for (const exp of EXECUTOR_FROZEN_ACCEPTANCE) {
+    const got = accById[exp.id];
+    if (!got) return `3.5 故事 ${EXECUTOR_STORY_ID} 缺验收场景 ${exp.id}`;
+    for (const k of ["given", "when", "then"]) {
+      if (String(got[k] ?? "") !== exp[k]) {
+        return `3.5 蓝图验收正文 ${exp.id}.${k} 被改：${JSON.stringify(got[k])}`;
+      }
+    }
+  }
+  return null;
+}
+function checkExecutorHonestBoundaries(receipt, live) {
+  const bp = loadExecutorBlueprint();
+  const err = executorBoundaryError(receipt, live, bp);
+  if (err) fail(err);
+
+  // 负例自证：每条边界被改写/声称闭合时必须报红
+  const bad = (label, mutate) => {
+    const [r, l, b] = structuredClone([receipt, { ...live }, bp]);
+    mutate(r, l, b);
+    if (!executorBoundaryError(r, l, b)) fail(`诚实边界负例自证失败（应报红却通过）：${label}`);
+  };
+  bad("3.1 回执声称执行器已调用 verify_token", (r) => {
+    r.acc_a_apply_2.expired_token.executor_runtime_calls_verify_token = true;
+  });
+  bad("3.2 缺令牌回报缺 missing_field", (r) => {
+    delete r.acc_a_apply_2.unconfirmed.execute_missing_token.missing_field;
+  });
+  bad("3.2 缺令牌回报出现独立 missing[] 字段", (r) => {
+    r.acc_a_apply_2.unconfirmed.execute_missing_token.missing = [];
+  });
+  bad("3.3 create/claim payload_hash 声称同口径", (r) => {
+    r.acc_a_apply_1.payload_hash_serialization.create_differs_from_claim = false;
+  });
+  bad("3.4 兄弟仓文件指纹与回执不一致", (r) => {
+    r.subjects["fd-recruitment-mcp"].file_hashes["fd_recruitment_mcp/server.py"] = "0".repeat(64);
+  });
+  bad("3.4 工作树干净状态与回执不一致", (r) => {
+    r.subjects["fd-recruitment-bridge"].worktree_clean = false;
+  });
+  bad("3.5 故事被改成 verified", (_r, _l, b) => {
+    b.user_stories.find((s) => s.id === EXECUTOR_STORY_ID).status = "verified";
+  });
+  bad("3.5 蓝图验收正文被改", (_r, _l, b) => {
+    const s = b.user_stories.find((x) => x.id === EXECUTOR_STORY_ID);
+    s.acceptance[0].then = "改了验收正文";
+  });
+  return `${receipt?.honest_boundaries?.length ?? 0} 条 honest_boundaries + 回执/源码/蓝图三源锁定 + 8 条负例自证`;
 }
 
 // ── us-h-recruiter-decide-bid：招聘方审议价书与试作并结构化拍板（真跑 bid-review CLI） ──
@@ -2201,13 +2370,15 @@ export async function wages() {
     const run = runExecutorScenario("acc-a-apply-1");
     const receipt = loadExecutorReceipt();
     assertExecutorReceipt1(receipt);
-    return `pytest mcp(${run.mcpTestLine}) bridge(${run.bridgeTestLine})；${run.probeLine}；回执 ${EXECUTOR_RECEIPT}（${receipt.date}，mcp@${receipt.subjects["fd-recruitment-mcp"].commit.slice(0, 7)} / bridge@${receipt.subjects["fd-recruitment-bridge"].commit.slice(0, 7)}）`;
+    const boundary = checkExecutorHonestBoundaries(receipt, run);
+    return `pytest mcp(${run.mcpTestLine}) bridge(${run.bridgeTestLine})；${run.probeLine}；回执 ${EXECUTOR_RECEIPT}（${receipt.date}，mcp@${receipt.subjects["fd-recruitment-mcp"].commit.slice(0, 7)} / bridge@${receipt.subjects["fd-recruitment-bridge"].commit.slice(0, 7)}）；5 条诚实边界判据锁定（${boundary}）`;
   },
   "us-a-apply-executor.acc-a-apply-2": () => {
     const run = runExecutorScenario("acc-a-apply-2");
     const receipt = loadExecutorReceipt();
     assertExecutorReceipt2(receipt);
-    return `pytest mcp(${run.mcpTestLine}) bridge(${run.bridgeTestLine})；${run.probeLine}；回执未确认/过期令牌拒绝与 unknown 不自动重试一致`;
+    const boundary = checkExecutorHonestBoundaries(receipt, run);
+    return `pytest mcp(${run.mcpTestLine}) bridge(${run.bridgeTestLine})；${run.probeLine}；回执未确认/过期令牌拒绝与 unknown 不自动重试一致；5 条诚实边界判据锁定（${boundary}）`;
   },
   // ── us-h-org-choose-channels：组织内部招聘选通道组合（真跑 org-channels CLI） ──
   "us-h-org-choose-channels.acc-h-org-1": () => {
