@@ -1,0 +1,129 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-017-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 Node/Express 知识库 fd-knowledge 补齐 RBAC 代理切 enforce 的可复验闭环：基于当前 main（4d8007f266）新增独立最小环境验收脚本（真起 fd-knowledge 8104 + Facet 3168 + rbac-proxy 3195，落库团队授权与 viewer 23 / operator 47 / admin 51 共 121 条核心策略并走 shadow → enforce）与契约测试，实测输出 KNOWLEDGE_ENFORCE_ACCEPTANCE 13/13 passed；全量 onboarding check 当前为 services=22 actions=2177 errors=0 warnings=1（warning 为缺少 zhiyantai-internal 扫码仓），enforce 覆盖 22 个（含 knowledge），knowledge 单服务扫描 51/51 路由 0 warning。",
+    "changes": [
+      {
+        "area": "scripts/rbac-knowledge-acceptance.mjs",
+        "description": "新增 fd-knowledge（Node/Express，零依赖 node:sqlite）enforce 真跑验收脚本（us-rbac-knowledge-enforce A1/A2）：隔离数据根启动真实 fd-knowledge（node src/cli.js serve --port 8104 --data-dir /tmp/rbac-knowledge-acceptance/knowledge）、独立 Facet 裁决点（3168，策略落 tide 库隔离 schema knowledge_acceptance）与 rbac-proxy（3195，rbac/services/knowledge.json）；先落团队授权 knowledge-acceptance 与带团队前缀的 viewer 23 / operator 47 / admin 51 共 121 条核心角色策略，shadow 档验证 viewer GET /api/knowledge/health 200 allow、viewer POST /api/knowledge/pages 201 verdict=deny mode=shadow、operator POST 201 allow 且 pages=2；切 enforce 验证 121 条生效、viewer GET health 200 allow（conceptCount=2）、viewer POST 403 RBAC_DENIED 且再读仍 2 页无 enforce-blocked-know、operator POST 201 写 enforce-allowed-know 且再读 3 页、无凭证 401、撤销 knowledge-viewer-get-api-knowledge-health 即拒 403、恢复同 ID 即放行 200；结束清理子进程并 drop 隔离 schema，缺真实上游或依赖时输出 BLOCKED(needs-environment) 退出 2。"
+      },
+      {
+        "area": "test/rbac-knowledge-enforce.test.mjs",
+        "description": "新增契约测试（A1/A2/A3）：锁定 rbac/services/knowledge.json 处于 enforce、identity.require=true、audience=knowledge、51 个动作与 7 个角色（viewer 23 / operator 47 / admin * / knowledge_editor 39 / reviewer 26 / feed_operator 31 / publisher 29），含 Express 正则参数规范化后的 GET /api/knowledge/pages/{id}；锁定 onboarding plan 生成的 viewer/operator/admin 121 条核心策略模板均通过 validatePolicy 并保留 4 个业务角色模板；锁定验收脚本端口 8104/3168/3195、13 项检查、页面证据与隔离 schema/团队声明；并实际跑 onboarding check 校验 ≥20 服务、errors=0、enforce 覆盖 ≥6（含 knowledge）与 knowledge 51/51 路由扫描。"
+      },
+      {
+        "area": "docs/rbac-service-onboarding.md（6.5 knowledge 节）",
+        "description": "在知识库试点记录末尾补充复跑命令与实测结论行（隔离 schema knowledge_acceptance、121 条核心策略、KNOWLEDGE_ENFORCE_ACCEPTANCE 13/13 与契约测试命令），不改动其它章节与历史台账。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-122956/pkt-017-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs，status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/rbac-knowledge-acceptance.mjs",
+        "result": "READY upstream http://127.0.0.1:8104 (src/cli.js serve, data-dir /tmp/rbac-knowledge-acceptance/knowledge)；READY facet http://127.0.0.1:3168；READY rbac-proxy http://127.0.0.1:3195 mode=shadow/enforce；PASS shadow viewer GET health 200 allow conceptCount=0、shadow viewer POST pages 201 verdict=deny mode=shadow id=shadow-blocked-know、shadow operator POST pages 201 verdict=allow mode=shadow id=shadow-allowed-know、shadow pages=2（shadow-allowed-know,shadow-blocked-know）、enforce 121/121 核心策略落库（viewer 23 / operator 47 / admin 51）、enforce viewer GET health 200 allow conceptCount=2、enforce viewer POST pages 403 RBAC_DENIED、被拒后 pages 仍 2 页且无 enforce-blocked-know、operator POST 201 enforce-allowed-know、写入后 pages=3、无凭证 GET health 401 RBAC_IDENTITY_INVALID、撤销 viewer 读策略即拒 403、恢复同 ID 后 200 allow；输出 KNOWLEDGE_ENFORCE_ACCEPTANCE 13/13 passed，exit 0；结束后 schema knowledge_acceptance 已 drop、8104/3168/3195 无残留监听",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-knowledge-enforce.test.mjs test/rbac-service-manifest.test.mjs test/rbac-manifest-gate.test.mjs",
+        "result": "tests 17 / pass 17 / fail 0 / skipped 0（knowledge 契约 4 项与 manifest/gate 13 项全绿，duration_ms 781.73），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-onboarding.test.mjs test/rbac-local-stack.test.mjs",
+        "result": "tests 11 / pass 10 / fail 0 / skipped 1（ERP sibling 仓库不在 checkout 的既有公开快照 skip），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --repos-root /Users/chengsishi/finddata",
+        "result": "RBAC_ONBOARDING_CHECK OK services=22 actions=2177 errors=0 warnings=1（唯一 warning 为本机缺 zhiyantai-internal 扫码仓；enforce 覆盖 22/22 含 knowledge），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --service knowledge --json --repos-root /Users/chengsishi/finddata",
+        "result": "ok=true services=1 totalActions=51 errors=[] warnings=[]；knowledge row mode=enforce roles=7；scan repo=fd-knowledge routes=51 covered=51 uncoveredWrites=[] staleActions=[]，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check scripts/rbac-knowledge-acceptance.mjs test/rbac-knowledge-enforce.test.mjs",
+        "result": "Checked 2 files in 42ms. No fixes applied.（0 警告 0 错误），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无空白错误/冲突标记，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { resolveDocumentPlan, documentResultsFor } from \"./lib/development-gates.js\"; ...'（fast-sprint 对象文档门禁校验）",
+        "result": "change-summary: status=present，detail=「对象实例有效（doc-change-summary@1.0.0 · review）」；architecture-impact: status=not_applicable（条件 architecture_changed 未触发）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "上次候选在旧集成分支落地 main 时于 lib/rbac-host-routes.js / rbac/services/facet-host.json / server.js 冲突；本次基于当前 main（4d8007f266）重做，只新增验收脚本/契约测试并补记文档，不改动这三个文件，已无该冲突面。",
+      "验收脚本依赖本机真实 fd-knowledge 仓库（默认 /Users/chengsishi/finddata/fd-knowledge，可用 FD_REPOS_ROOT 覆盖）、tide/facet PostgreSQL 5432 与工作树 node_modules（本次临时软链到 /Users/chengsishi/finddata/paas/node_modules，.gitignore 已忽略不入库）；缺任一环境会输出 BLOCKED(needs-environment) 并以 2 退出，不伪造通过。本次已在本机真跑 13/13 通过。",
+      "蓝图 A3 的 services=20 actions=1016 warnings=0 是 2026-12-25 的快照；当前 main 已新增多个服务，实际为 services=22 actions=2177 errors=0 warnings=1（缺 zhiyantai-internal 扫码仓）。契约测试按当前口径断言 ≥20 服务、errors=0、enforce ≥6 含 knowledge，以及 knowledge 单服务 51/51 路由扫描 0 warning，不改蓝图。",
+      "验收脚本会在 tide 库创建并在结束时 drop 隔离 schema knowledge_acceptance，使用 /tmp/rbac-knowledge-acceptance 隔离数据目录，不写 fd-knowledge 生产数据或共享策略表。"
+    ],
+    "followUps": [
+      "后续 knowledge 清单或 rbac-proxy 策略语义变更后，复用 node scripts/rbac-knowledge-acceptance.mjs 复跑 A1/A2 场景。",
+      "Tide gate 对本包证据结算后按流程收尾（本包未改 product-blueprints/*.yaml 或历史台账来标记完成）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "knowledge-manifest",
+      "path": "../../../../../rbac/services/knowledge.json"
+    },
+    {
+      "id": "acceptance-script",
+      "path": "../../../../../scripts/rbac-knowledge-acceptance.mjs"
+    },
+    {
+      "id": "contract-test",
+      "path": "../../../../../test/rbac-knowledge-enforce.test.mjs"
+    },
+    {
+      "id": "onboarding-doc",
+      "path": "../../../../../docs/rbac-service-onboarding.md"
+    },
+    {
+      "id": "rbac-proxy",
+      "path": "../../../../../scripts/rbac-proxy.mjs"
+    },
+    {
+      "id": "rbac-onboarding",
+      "path": "../../../../../scripts/rbac-onboarding.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-017 基于当前 main 重新补齐 knowledge 知识库 fd-knowledge 复跑验收脚本与契约测试，真跑 13/13 通过并补记 onboarding 文档复跑说明"
+    }
+  ]
+}
