@@ -1,0 +1,137 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-073-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "收口 yizuo 故事 S-story-proposal-inbox（agent 提议的新故事先进提案箱（未批））：核验上一批已落地的提案箱实现 lib/story-proposals.js 与 scripts/test-yizuo-stories.mjs 的 A1 场景探针（真跑 pass：提案只落提案箱 pending、蓝图字节不变、批准后才写入蓝图），新增故事证据载体 change yizuo-story-proposal-inbox-evidence（acceptance.yaml 声明 A1 + spec delta）并在 product-blueprints/yizuo.yaml 双侧登记 links.changes（version 6→7，故事 status 保持 draft，不手改 verified）。",
+    "changes": [
+      {
+        "area": "openspec/changes/yizuo-story-proposal-inbox-evidence/（.openspec.yaml、proposal.md、acceptance.yaml、tasks.md、tasks.yaml、specs/yizuo-story-proposal-inbox-evidence/spec.md）",
+        "description": "新增故事证据载体 change：frontmatter 声明 lane=fix、stories=[S-story-proposal-inbox]；acceptance.yaml 以 command-succeeds 将 A1 绑定到既有场景探针 node scripts/test-yizuo-stories.mjs --story S-story-proposal-inbox --scenario A1（expect pass）；spec delta 锁住 A1 判据（提案只落提案箱账本且待审可读回完整故事内容、未确认前蓝图字节不变、批准后才写入蓝图）与声明/蓝图双侧登记口径。"
+      },
+      {
+        "area": "product-blueprints/yizuo.yaml",
+        "description": "为 S-story-proposal-inbox 登记 links.changes: [yizuo-story-proposal-inbox-evidence]，蓝图 version 6→7、updated 置 2026-12-29 并追加 history v7 说明；故事正文、acceptance 与 status: draft 保持不变（不手改 verified）。"
+      },
+      {
+        "area": "lib/story-proposals.js / lib/story-proposals.test.js / scripts/tide-blueprint.mjs / scripts/test-yizuo-stories.mjs（核验，未改动）",
+        "description": "上一批 pkt-057 已落地的提案箱实现与 A1 探针：proposeStoryProposal 只写提案箱账本 product-blueprints/story-proposals.json（story-proposals/1）不触碰蓝图，listStoryProposals 可读回待审提案，approveStoryProposal 才把故事写入目标蓝图并推进 version/updated/history；本包复跑确认行为成立，未重复实现、未改探针。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-073-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog）并把 status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story S-story-proposal-inbox --scenario A1",
+        "result": "pass S-story-proposal-inbox.A1: 提案 sp_<随机 id> 只落提案箱（pending、蓝图字节不变），批准后才写入蓝图（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/story-proposals.test.js",
+        "result": "tests 11 / pass 11 / fail 0（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs yizuo-story-proposal-inbox-evidence",
+        "result": "yizuo-story-proposal-inbox-evidence: 1 scenario declaration(s) valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/yizuo.yaml",
+        "result": "product-blueprints/yizuo.yaml: OK — 14 story(ies), version 7；✔ strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate yizuo-story-proposal-inbox-evidence --strict",
+        "result": "Change 'yizuo-story-proposal-inbox-evidence' is valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs board --product=yizuo（解析 S-story-proposal-inbox 行）",
+        "result": "changes 含 yizuo-story-proposal-inbox-evidence；scenarioCoverage total=1 / declared=1 / missing=[]；reasons 不再含 no_linked_change（gateVerdict 仍为 null 待 Tide 落地判词）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "退出码 1：输出 10 处违反，均为既有且与本包无关（us-bench-obs-* / us-mcd-agent-device-layer 的 links 声明及本机未检出的联邦仓 zhiyantai-internal）；输出中不含 yizuo.yaml 与 yizuo-story-proposal-inbox-evidence 的任何告警或错误",
+        "status": "failed"
+      },
+      {
+        "command": "validateObjectDocument({ worktree, doc: pkt-073 change-summary object doc })（lib/development-doc-objects.js）",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；errors=[]（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出（退出码 0）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事 status 保持 draft，未手改 verified；A1 场景证据需等 Tide 门禁落地本 change 时按 acceptance.yaml 声明执行探针后生成，当前 board 上该 change gateVerdict 仍为 null（change_not_passed / evidence_missing A1），本包不伪造证据。",
+      "A1 探针在隔离临时目录的夹具蓝图（非真实 yizuo.yaml）上验证提案箱边界；真实蓝图的写入只在主理人批准（approveStoryProposal）时发生。",
+      "node scripts/check-product-blueprint.mjs changes --strict 的 10 处报错为当前工作树既有的其它并行 change / 联邦仓问题，本包未修以免扩大范围。"
+    ],
+    "followUps": [
+      "Tide 集成落地后运行 story-evidence 聚合，由门禁按 A1 场景证据结算 S-story-proposal-inbox 状态；故事是否从 draft 转 ready 由主理人拍板，不手改蓝图状态。",
+      "归档时把 specs/yizuo-story-proposal-inbox-evidence/spec.md 合并到 openspec/specs/yizuo-story-proposal-inbox-evidence/spec.md。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/yizuo-story-proposal-inbox-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/yizuo-story-proposal-inbox-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/yizuo-story-proposal-inbox-evidence/specs/yizuo-story-proposal-inbox-evidence/spec.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/yizuo-story-proposal-inbox-evidence/tasks.md"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-yizuo-stories.mjs"
+    },
+    {
+      "id": "story-proposals-lib",
+      "path": "../../../../../lib/story-proposals.js"
+    },
+    {
+      "id": "story-proposals-test",
+      "path": "../../../../../lib/story-proposals.test.js"
+    },
+    {
+      "id": "yizuo-blueprint",
+      "path": "../../../../../product-blueprints/yizuo.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-073 收口：为 S-story-proposal-inbox 新增故事证据载体 change yizuo-story-proposal-inbox-evidence（acceptance.yaml 声明 A1 + spec delta），在 yizuo.yaml 双侧登记 links.changes（v7，status 保持 draft），填入真实验证输出与 refs，status 置 review"
+    }
+  ]
+}

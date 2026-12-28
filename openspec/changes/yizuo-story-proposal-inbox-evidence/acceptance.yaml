@@ -1,0 +1,9 @@
+# yizuo S-story-proposal-inbox 场景证据声明（story-evidence-binding 格式）。
+# 判据直接调用真实实现（lib/story-proposals.js + 真实临时蓝图/提案箱文件），
+# 不读静态文案、不伪造回执。
+scenarios:
+  - story: S-story-proposal-inbox
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-yizuo-stories.mjs --story S-story-proposal-inbox --scenario A1
+    expect: "pass"
