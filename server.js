@@ -97,6 +97,7 @@ import { registerSecuritiesLimitOrderRoutes } from "./server/routes/securities-l
 import { registerInvestmentAlertBacktestRoutes } from "./server/routes/investment-alert-backtest.js";
 import { registerInvestmentAlertDeliveryLogRoutes } from "./server/routes/investment-alert-delivery-log.js";
 import { registerInvestmentCaliberDiffRoutes } from "./server/routes/investment-caliber-diff.js";
+import { registerInvestmentDashboardCaliberRoutes } from "./server/routes/investment-dashboard-caliber.js";
 import { registerVideoCreationAssetRoutes } from "./server/routes/video-creation-assets.js";
 import { registerVideoCreationPipelineRoutes } from "./server/routes/video-creation-pipeline.js";
 import { registerCiyuanAccountRoutes } from "./server/routes/ciyuan-account.js";
@@ -845,6 +846,10 @@ registerInvestmentAlertDeliveryLogRoutes(ctx);
 // us-inv-caliber-diff）：登记对账/快报口径读数，按指标并排返回两口径数值、差值与各自出处/时点；
 // 某口径缺数据时明示「该口径缺报」，不以零值参与对比。
 registerInvestmentCaliberDiffRoutes(ctx);
+// 投研看板读数与 fd-daas-mcp 系列取数同口径（product-blueprints/investment-research.yaml
+// us-inv-dashboard-caliber）：看板由 alerts_list_series 系列刷新，读数带 source/latest_date/
+// 刷新时间；FilterBar 按指标/来源筛选；对照最新系列逐点校准 latest_date/refresh_time/source。
+registerInvestmentDashboardCaliberRoutes(ctx);
 // 证券限价单挂单/改单/撤单（product-blueprints/securities-trading.yaml us-sec-limit-order）：
 // 未达价资金保持占用，改单返回旧/新状态对照，撤单释放冻结并记账，未知订单号 404 明确报错。
 registerSecuritiesLimitOrderRoutes(ctx);

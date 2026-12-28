@@ -1,0 +1,12 @@
+# investment-research us-inv-dashboard-caliber 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-inv-dashboard-caliber
+    scenario: acc-inv-dash-1
+    kind: command-succeeds
+    target: node scripts/test-investment-research-stories.mjs --story us-inv-dashboard-caliber --scenario acc-inv-dash-1
+    expect: "pass"
+  - story: us-inv-dashboard-caliber
+    scenario: acc-inv-dash-2
+    kind: command-succeeds
+    target: node scripts/test-investment-research-stories.mjs --story us-inv-dashboard-caliber --scenario acc-inv-dash-2
+    expect: "pass"

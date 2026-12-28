@@ -1,0 +1,146 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-092-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "基于当前工作树（sprint-20261229-000715 集成分支 f699751cb5）补齐投研故事 us-inv-dashboard-caliber：新增看板同口径载体（lib/investment-dashboard-caliber.js + REST 路由），由 alerts_list_series 系列构建读数并逐点校准；2026-12-29 经真实接线重新活取 fd-daas-mcp 生成带日期同源校准回执（320/320 逐点一致，未复用上次未落地的旧回执），FilterBar 按指标筛选引用读数带一致 source 标识；acc-inv-dash-1 / acc-inv-dash-2 经单测、路由测试与可复跑探针验证通过，故事 status 保持 draft 由 Tide 结算。",
+    "changes": [
+      {
+        "area": "lib/investment-dashboard-caliber.js",
+        "description": "新增投研看板同口径纯逻辑/服务库（SCHEMA=investment-dashboard-caliber/1）：refresh 由 alerts_list_series 系列清单（indicator/source/latest_date/row_count）构建每条 reading（带 source、source_label=fd-daas-mcp · alerts_list_series，叠加最新行时加 + alerts_get_series_latest、latest_date、refresh_time=系列 latest_date），并产出 KPIRow metrics（hint=刷新时间 <latest_date>）、DashboardGrid widgets、FilterBar indicator/source 定义；可叠加 alerts_get_series_latest 最新行（value/value_date），最新行日期与系列 latest_date 不一致时如实标 value_date_matches_latest=false。dashboard(query) 按 indicator 子串与 source 精确筛选。calibrate 对照最新 alerts_list_series 逐点核对 latest_date/refresh_time/source/indicator/value_date/row_count，输出 checked/matched/mismatched/points/mismatches；并对最新系列清单中看板未覆盖的新增系列输出 fresh_series_count/untracked_count/untracked_series 并判 all_match=false。未 refresh 读看板/校准报 DASHBOARD_NOT_BUILT，非法入参报 INVALID_SERIES/INVALID_READINGS/INVALID_FILTER/INVALID_REFRESHED_AT。"
+      },
+      {
+        "area": "server/routes/investment-dashboard-caliber.js；server.js",
+        "description": "新增 REST 面 registerInvestmentDashboardCaliberRoutes：POST /api/investment-research/dashboard/refresh（series + 可选 latest/refreshed_at 刷新看板）、GET /api/investment-research/dashboard?indicator=&source=（FilterBar 筛选读看板）、POST /api/investment-research/dashboard/calibrate（对照最新系列逐点校准）、GET /api/investment-research/dashboard/calibration（读回最近校准）；错误按 400 具名 code 返回。server.js 导入并注册 registerInvestmentDashboardCaliberRoutes(ctx)。为避开上次落地冲突，本次不修改 lib/rbac-host-routes.js 与 rbac/services/facet-host.json。"
+      },
+      {
+        "area": "lib/investment-dashboard-caliber.test.mjs；server/routes/investment-dashboard-caliber.test.js",
+        "description": "新增 8 条测试覆盖两条验收场景：acc-inv-dash-1 验证看板读数 latest_date/refresh_time/source 与系列一致、KPIRow 刷新时间与 DashboardGrid 格子同口径、逐点校准全中；系列 latest_date 漂移/缺系列/row_count 变化/新增未覆盖系列均判 all_match=false 且带原因；acc-inv-dash-2 验证 FilterBar 按指标/来源筛选后引用读数带一致 source 与刷新时间；另覆盖非法入参具名错误码、未 refresh 400 DASHBOARD_NOT_BUILT、REST refresh→筛选→校准→读回与漂移负例。"
+      },
+      {
+        "area": "scripts/capture-investment-research-dashboard-caliber.mjs；openspec/changes/investment-research-dashboard-caliber/receipts/dashboard-caliber-2026-12-29.json",
+        "description": "新增可复跑回执采集脚本：经真实接线 buildWorkMcpPlan（market-catalog fd-daas-mcp configTemplate.url + 操作者 Bearer key，key 不落盘）于 2026-12-29 活取 fd-daas-mcp alerts_list_series（386 个系列，observations 320 个）与三条示例系列 alerts_get_series_latest 最新行；起真实 loopback HTTP 路由实跑 refresh → FilterBar 按指标筛选 → 负例（篡改 latest_date / 不存在指标）→ 第二次活取 alerts_list_series 后逐点校准（320/320 all_match、untracked 0）→ 校准读回，写出带日期回执 dashboard-caliber-2026-12-29.json；原引 domain-demo-readings.snapshot.json 在本仓仍不存在，回执如实记 legacy_evidence_file.present=false。"
+      },
+      {
+        "area": "scripts/test-investment-research-stories.mjs",
+        "description": "新增 us-inv-dashboard-caliber.acc-inv-dash-1 / acc-inv-dash-2 两条场景判据：读取 2026-12-29 回执做结构断言（日期、来源、320 条读数、KPIRow/Grid、320/320 校准、fresh_series_count/untracked_count=0、读回），并对回执做负例自证（去日期/改 latest_date/refresh_time/KPIRow/Grid/source/校准判不一致/漏报未跟踪系列/篡改负例改回通过均判红）；再用回执里的真实系列数据复跑真实 lib + 真实路由（refresh→筛选→校准→漂移负例）。回执路径兼容 openspec/changes 活跃路径与 archive 归档路径。"
+      },
+      {
+        "area": "openspec/changes/investment-research-dashboard-caliber/；product-blueprints/investment-research.yaml",
+        "description": "新增载体 change（.openspec.yaml、acceptance.yaml 2 条场景声明、proposal.md、specs/.../spec.md、tasks.yaml）并把 us-inv-dashboard-caliber 的 links.changes 登记该 change，蓝图 version 7→8 追加 history v8；故事正文、验收场景与 status=draft 保持不变，不手改 verified。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-092-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（summary/changes/verification/risks/followUps、refs、changelog），status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/capture-investment-research-dashboard-caliber.mjs",
+        "result": "captured openspec/changes/investment-research-dashboard-caliber/receipts/dashboard-caliber-2026-12-29.json date=2026-12-29 readings=320 calibrated=320/320 all_match=true filtered=1 targets=astock:000001_close@2026-11-18,astock:000001_ma10@2026-11-06,astock:000300_close@2026-11-06（退出码 0；回执不含操作者 key）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/investment-dashboard-caliber.test.mjs server/routes/investment-dashboard-caliber.test.js lib/investment-caliber-diff.test.mjs server/routes/investment-caliber-diff.test.js",
+        "result": "tests 17 / pass 17 / fail 0（看板同口径 8 条 + 相邻口径并排 9 条；含新增未覆盖系列判 all_match=false 用例）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --story us-inv-dashboard-caliber --scenario acc-inv-dash-1",
+        "result": "pass us-inv-dashboard-caliber.acc-inv-dash-1: 回执 date=2026-12-29：alerts_list_series 320 个 observations 系列 → 看板 320 条读数；示例 astock:000001_close 看板 latest_date=2026-11-18、refresh_time=2026-11-18、KPIRow「刷新时间 2026-11-18」与系列一致；逐点校准 320/320 全中；真实现 lib+路由复跑一致，漂移 1 天负例判红；负例（去日期/改 latest_date/改刷新时间/改格子/改 source/校准判不一致/漏报未跟踪系列）均判红（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --story us-inv-dashboard-caliber --scenario acc-inv-dash-2",
+        "result": "pass us-inv-dashboard-caliber.acc-inv-dash-2: 回执 date=2026-12-29：FilterBar 按指标 000001_close 筛选看板命中 1 条，引用读数 astock:000001_close 带 source=astock、source_label=「fd-daas-mcp · alerts_list_series + alerts_get_series_latest」、latest_date=2026-11-18、刷新时间=2026-11-18（与 alerts_list_series 系列一致）；真实现 lib+路由复跑筛选/按来源筛选/不存在指标 0 条/非法筛选 400 INVALID_FILTER 全过；负例均判红（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --all",
+        "result": "investment-research 全部 12 条场景判据 pass（2 first-run + 2 series-lookup + 2 agent-wiring + 2 alert-backtest + 2 alert-delivery-log + 2 dashboard-caliber），退出码 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs investment-research-dashboard-caliber && node scripts/check-product-blueprint.mjs",
+        "result": "investment-research-dashboard-caliber: 2 scenario declaration(s) valid；product-blueprints/investment-research.yaml: OK — 10 story(ies), version 8（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --check server.js && node --check lib/investment-dashboard-caliber.js && node --check server/routes/investment-dashboard-caliber.js && node --check scripts/capture-investment-research-dashboard-caliber.mjs && node --check scripts/test-investment-research-stories.mjs && git diff --check",
+        "result": "全部语法检查通过，git diff --check 退出码 0（无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "未修改 lib/rbac-host-routes.js 与 rbac/services/facet-host.json（上次自动落地 main 的冲突文件）：新增的两条 POST 宿主路由（dashboard/refresh、dashboard/calibrate）尚未收编进 facet-host 规范动作清单；当前工作树基线在本包改动前运行 node scripts/rbac-host-wire-gen.mjs --check 已是 STALE 2（既有在途包新增路由未生成），建议集成后统一重跑生成器收编，避免并行包各自生成造成冲突。",
+      "看板读数载体是进程内内存状态（与其它投研服务同规），重启后不保留，需要重新 POST /api/investment-research/dashboard/refresh。",
+      "真实上游 fd-daas-mcp 仅在采集回执时活取；探针判据离线运行（读仓内带日期回执并复跑真实 lib+路由），不触网。原引证据文件 domain-demo-readings.snapshot.json 仍不存在（回执如实记 present=false），本回执是平台侧看板载体 vs 活取系列的同源校准带日期回执，不是外部控制台 UI 截图回执。",
+      "仅对 3 条示例系列（000001_close / 000001_ma10 / 000300_close）调用了 alerts_get_series_latest 拉取最新读数与 value_date，其余 317 条读数 value 为空（展示为 —）；320 条读数的 latest_date/refresh_time/source 均逐点校准一致。",
+      "未运行全量单测套件（仓库约定只跑与改动直接相关的测试）；前端 packages/facet-components 未做构建/浏览器实测，其消费契约（KPIRow/DashboardGrid/FilterBar props）由本包返回结构与单测断言覆盖。"
+    ],
+    "followUps": [
+      "集成落地后运行 node scripts/rbac-host-wire-gen.mjs 收编新增宿主路由，并重跑 node --test test/rbac-host-wire.test.mjs 确认清单一致。",
+      "如需看板读数跨重启保留或多副本共享，可把 createDashboardCaliberService 的进程内状态替换为文件/PostgreSQL 持久层（REST 面已支持注入自定义 dashboardCaliberService）。",
+      "若要在真实页面展示投研看板，可直接用 refresh 返回的 filters / kpi / grid 喂给 packages/facet-components 的 FilterBar / KPIRow / DashboardGrid，无需重新计算口径。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "dashboard-caliber-lib",
+      "path": "../../../../../lib/investment-dashboard-caliber.js"
+    },
+    {
+      "id": "dashboard-caliber-route",
+      "path": "../../../../../server/routes/investment-dashboard-caliber.js"
+    },
+    {
+      "id": "dashboard-caliber-lib-test",
+      "path": "../../../../../lib/investment-dashboard-caliber.test.mjs"
+    },
+    {
+      "id": "dashboard-caliber-route-test",
+      "path": "../../../../../server/routes/investment-dashboard-caliber.test.js"
+    },
+    {
+      "id": "dashboard-caliber-capture",
+      "path": "../../../../../scripts/capture-investment-research-dashboard-caliber.mjs"
+    },
+    {
+      "id": "dashboard-caliber-receipt",
+      "path": "../../../../../openspec/changes/investment-research-dashboard-caliber/receipts/dashboard-caliber-2026-12-29.json"
+    },
+    {
+      "id": "investment-stories-probe",
+      "path": "../../../../../scripts/test-investment-research-stories.mjs"
+    },
+    {
+      "id": "server-wiring",
+      "path": "../../../../../server.js"
+    },
+    {
+      "id": "investment-research-blueprint",
+      "path": "../../../../../product-blueprints/investment-research.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-092 收口：基于当前工作树重新落地 us-inv-dashboard-caliber（看板同口径库 + REST 路由 + 真实 lib/路由测试 + 2026-12-29 活取 fd-daas-mcp 的带日期同源校准回执 + 场景探针 + 蓝图双侧登记），填入真实验证输出与 refs，status 置 review"
+    }
+  ]
+}
