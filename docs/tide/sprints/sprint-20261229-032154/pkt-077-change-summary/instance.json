@@ -1,0 +1,154 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-077-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为故事 us-bench-verdict-export（批次判定可导出为结构化结论）补齐机读导出闭环：新增纯函数 lib/bench-verdict-export.js 把已完成批次的逐条判定聚合为总判定，并将条目级/批次级隔离条目单列 quarantined 节、注明原因且不进通过率分母；新增原子落盘/读回 lib/bench-verdict-export-store.js、客户端 exportVerdictBatch（lib/bench-ops-client.js）与 MCP 工具 bench_verdict_export（server/bench-ops-mcp.js），并补 test/bench-verdict-export.test.mjs 11 条测试及 scripts/test-bench-stories.mjs 两条验收探针（acc-bench-ve-1/2），全部实跑通过。",
+    "changes": [
+      {
+        "area": "lib/bench-verdict-export.js（新建）",
+        "description": "新增纯函数导出器 buildVerdictExport / exportBatchVerdict / renderVerdictExportJson 与 schema bench-verdict-export/v1：输出 batch 元信息、逐条 items、由逐条聚合的 overall（pass 仅当所有有效条目 PASS；任一 FAIL/other 为 fail；存在 INVALID 或无有效判定为 inconclusive；invalid 与隔离条目不计入分母），写入 denominator_rule/aggregation_rule；条目级隔离与隔离账本批次级隔离统一进入 quarantined 节并注明 reason/时间/操作者/scope，隔离条目缺原因或缺少逐条判定时 fail closed；报告 outcome 与聚合不一致时保留在 warnings 与 matches_reported，不覆盖聚合总判定。"
+      },
+      {
+        "area": "lib/bench-verdict-export-store.js（新建）",
+        "description": "新增 JSON 产物持久层 writeVerdictExportFile / readVerdictExportFile：校验 schema 后同目录临时文件 + rename 原子写盘并返回 {path, bytes, schema}；读回时校验 JSON 与 schema，损坏或 schema 不符显式抛错。"
+      },
+      {
+        "area": "lib/bench-batch-compare.js",
+        "description": "导出既有 verdictKind 归一化函数供导出器复用，保持 pass/fail/invalid/other 口径与批次对照一致，无行为变化。"
+      },
+      {
+        "area": "lib/bench-ops-client.js",
+        "description": "新增 exportVerdictBatch(runId, options, opts)：先校验 runId 为正整数（不发请求），经既有只读 verdict 读面 GET …/verdicts/{id} 取回逐条判定详情并回填 domain，读取本地隔离账本（options.quarantineLedger 或 BENCH_QUARANTINE_LEDGER/ledgerPath），调用 buildVerdictExport；传入 options.outputPath 时原子落盘并在返回文档附带 export_file。"
+      },
+      {
+        "area": "server/bench-ops-mcp.js",
+        "description": "新增并注册只读 MCP 工具 bench_verdict_export（输入 run_id，可选 output_path / batch_id），handler 调用 exportVerdictBatch 返回完整机读文档或 export_file；工具 description 明确逐条聚合规则、隔离单节与不静默覆盖原则。"
+      },
+      {
+        "area": "test/bench-verdict-export.test.mjs（新建）",
+        "description": "新增 11 条测试覆盖 acc-bench-ve-1（逐条+总判定聚合、invalid 不入分母、空判定 inconclusive、报告不一致 warning、JSON 序列化与真实文件原子写读）、acc-bench-ve-2（条目级隔离单节注明原因且不入分母、缺原因拒绝、隔离账本批次级隔离整批排除、复核撤销后恢复计入）及 MCP 工具 bench_verdict_export / client exportVerdictBatch 的请求路径、凭据头、非法 run_id 先行拒绝与落盘产物。"
+      },
+      {
+        "area": "scripts/test-bench-stories.mjs",
+        "description": "新增 us-bench-verdict-export 的两条场景探针 acc-bench-ve-1（已完成批次导出逐条+总判定并落盘读回，总判定 fail/pass_rate=0.75 与逐条聚合一致）与 acc-bench-ve-2（隔离条目 c3 单列 quarantined 节注明原因、分母=2、pass_rate=1、overall=pass；缺原因拒绝导出；批次级隔离账本整批排除后 n_criteria=0 → inconclusive），基于真实模块执行而非静态文案。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-077-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps，refs 指向真实存在的实现、测试、探针与蓝图文件；status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录，保留原 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/bench-verdict-export.test.mjs",
+        "result": "tests 11 / pass 11 / fail 0（含 acc-bench-ve-1 三条、acc-bench-ve-2 三条、缺逐条判定拒绝、真实文件落盘读回、bench_verdict_export MCP 工具两条与 exportVerdictBatch 客户端一条），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/bench-verdict-export.test.mjs test/bench-batch-compare.test.mjs test/bench-batch-provenance.test.mjs test/bench-batch-quarantine.test.mjs",
+        "result": "tests 35 / pass 35 / fail 0（导出器与批次对照/口径/隔离既有单测同栈全过），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-bench-ops-client.mjs",
+        "result": "tests 43 / pass 43 / fail 0（bench ops client 与 MCP 契约测试，含批次对照、verdict 读面与隔离工具），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-bench-stories.mjs --story us-bench-verdict-export --scenario acc-bench-ve-1",
+        "result": "pass us-bench-verdict-export.acc-bench-ve-1: 已完成批次 41 导出 bench-verdict-export/v1：items 4 条（3 pass / 1 fail）落盘可读回，overall.verdict=fail、pass_rate=0.75 与逐条聚合规则一致，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-bench-stories.mjs --story us-bench-verdict-export --scenario acc-bench-ve-2",
+        "result": "pass us-bench-verdict-export.acc-bench-ve-2: 隔离条目 c3 单列 quarantined 节并注明原因「样例集错版：该判据不在本次评测口径内」，items 仅 2 条、分母=2、pass_rate=1、overall=pass；缺原因拒绝导出；批次级隔离账本整批隔离（n_criteria=0 → inconclusive），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --check lib/bench-verdict-export.js && node --check lib/bench-verdict-export-store.js && node --check lib/bench-ops-client.js && node --check server/bench-ops-mcp.js && node --check scripts/test-bench-stories.mjs",
+        "result": "SYNTAX_OK，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-077-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本工作树起初未安装 node_modules；为运行依赖 @modelcontextprotocol/sdk 的测试，在 worktree 内创建了指向同 sprint pkt-074 worktree node_modules 的临时符号链接（.gitignore 已忽略 node_modules，不属于提交改动）。",
+      "未连接真实知验台后端：verdict 读面通过既有 transport 注入契约测试验证请求路径（GET /api/v1/distribution/legal/verdicts/{id}）与返回形状（沿用现有 true-shape 夹具）；JSON 落盘读回与隔离账本（BENCH_QUARANTINE_LEDGER 临时路径）走真实临时文件。",
+      "历史上下文记录上一次集成落地 main 曾因 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json 合并冲突失败；本次改动仅触及 bench 新增模块与 bench-ops 相关文件，未改上述冲突文件，最终集成仍应以最新 main 重放验证。",
+      "蓝图故事 us-bench-verdict-export 的 status 保持 draft，由 Tide 门禁按 acceptance 场景与证据结算 verified；本包未修改产品蓝图、openspec 历史归档或台账。"
+    ],
+    "followUps": [
+      "集成落地后复核 bench_verdict_export 在 MCP tools/list 中可见，并以真实知验台 verdict id 跑一次 output_path 导出产物供 CI 门消费。",
+      "如后续需要人工界面入口，可在知验台工作台或 CLI 上增加对 exportVerdictBatch / buildVerdictExport 的导出按钮与下载链接，本包已提供纯函数与 MCP 工具作为底层能力。",
+      "按 Sprint 流程由 Tide 在集成验证后更新故事状态与归档记录，不由本工作包手改蓝图。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "verdict-export-core",
+      "path": "../../../../../lib/bench-verdict-export.js"
+    },
+    {
+      "id": "verdict-export-store",
+      "path": "../../../../../lib/bench-verdict-export-store.js"
+    },
+    {
+      "id": "bench-ops-client",
+      "path": "../../../../../lib/bench-ops-client.js"
+    },
+    {
+      "id": "bench-ops-mcp",
+      "path": "../../../../../server/bench-ops-mcp.js"
+    },
+    {
+      "id": "bench-batch-compare",
+      "path": "../../../../../lib/bench-batch-compare.js"
+    },
+    {
+      "id": "bench-batch-quarantine",
+      "path": "../../../../../lib/bench-batch-quarantine.js"
+    },
+    {
+      "id": "verdict-export-test",
+      "path": "../../../../../test/bench-verdict-export.test.mjs"
+    },
+    {
+      "id": "bench-stories-probe",
+      "path": "../../../../../scripts/test-bench-stories.mjs"
+    },
+    {
+      "id": "bench-blueprint",
+      "path": "../../../../../product-blueprints/bench.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-077 补齐故事 us-bench-verdict-export 机读判定导出：新增 bench-verdict-export 纯函数与原子文件存储、exportVerdictBatch 客户端与 bench_verdict_export MCP 工具，补 11 条单测与 acc-bench-ve-1/2 探针，验证逐条聚合总判定与隔离条目单列不入分母均通过"
+    }
+  ]
+}

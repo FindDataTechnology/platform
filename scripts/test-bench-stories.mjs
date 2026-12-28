@@ -4,8 +4,10 @@
 // bench-batch-quarantine-evidence）。
 // 证据源：web/public/domains.json 的 bench 条目 + market-catalog.json 的 zhiyantai
 // + lib/bench-batch-provenance.js / lib/bench-batch-list.js / lib/bench-batch-compare.js
-// + lib/bench-batch-quarantine.js / lib/bench-quarantine-store.js 的真实执行
-// （us-bench-batch-provenance 两场景、us-bench-batch-quarantine 两场景）。
+// + lib/bench-batch-quarantine.js / lib/bench-quarantine-store.js
+// + lib/bench-verdict-export.js / lib/bench-verdict-export-store.js 的真实执行
+// （us-bench-batch-provenance 两场景、us-bench-batch-quarantine 两场景、
+// us-bench-verdict-export 两场景）。
 // 退出码：0=pass｜1=fail（具名）｜2=用法/读不出
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
@@ -32,6 +34,17 @@ import {
   buildDomainListView,
   buildDomainUnitsView,
 } from "../lib/bench-domain-units.js";
+import {
+  BATCH_VERDICT_EXPORT_SCHEMA,
+  OVERALL_AGGREGATION_RULE,
+  OVERALL_DENOMINATOR_RULE,
+  buildVerdictExport,
+  renderVerdictExportJson,
+} from "../lib/bench-verdict-export.js";
+import {
+  readVerdictExportFile,
+  writeVerdictExportFile,
+} from "../lib/bench-verdict-export-store.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => {
@@ -466,6 +479,196 @@ const CHECKS = {
     const ev = e?.evidence ?? {};
     if (ev.public_ok !== false) fail(`evidence.public_ok=${ev.public_ok}（应 false：匿名不返回评测数据）`);
     return "未登录或凭据失效被网关鉴权拒绝（zhiyantai 声明 Authorization，bench access=auth 且 evidence.public_ok=false）";
+  },
+  "us-bench-verdict-export.acc-bench-ve-1": () => {
+    const detail = {
+      id: 41,
+      domain: "legal",
+      subject_kind: "pack",
+      subject_key: "contract-sale",
+      subject_version: "v4",
+      rubric_name: "contract_sale_v2",
+      ruler_kind: "checker-set",
+      ruler_key: "data-checks:qa-pair",
+      ruler_digest: "d".repeat(64),
+      ruling_domain_path: "legal",
+      gate: "all-pass",
+      outcome: "fail",
+      provisional: false,
+      completed_at: "2026-12-29T04:00:00Z",
+      criteria_results: [
+        {
+          criterion_id: "legal/clause-a::body-nonempty",
+          title: "body-nonempty",
+          verdict: "PASS",
+          reasoning: "正文存在",
+        },
+        {
+          criterion_id: "legal/clause-a::party-present",
+          title: "party-present",
+          verdict: "PASS",
+          reasoning: "主体齐全",
+        },
+        {
+          criterion_id: "legal/clause-b::body-nonempty",
+          title: "body-nonempty",
+          verdict: "PASS",
+          reasoning: "正文存在",
+        },
+        {
+          criterion_id: "legal/clause-b::party-present",
+          title: "party-present",
+          verdict: "FAIL",
+          reasoning: "缺签约主体",
+        },
+      ],
+    };
+    const dir = mkdtempSync(path.join(os.tmpdir(), "bench-verdict-export-probe-"));
+    try {
+      const doc = buildVerdictExport(detail, { exportedAt: "2026-12-29T05:00:00Z" });
+      expectEq(doc.schema, BATCH_VERDICT_EXPORT_SCHEMA, "导出 schema");
+      expectEq(doc.exported_at, "2026-12-29T05:00:00Z", "导出时间");
+      expectEq(doc.batch.id, 41, "批次 id");
+      expectEq(doc.batch.domain, "legal", "批次领域");
+      expectEq(doc.items.length, 4, "逐条判定条数");
+      expectEq(
+        doc.items.map((item) => item.verdict),
+        ["pass", "pass", "pass", "fail"],
+        "逐条判定归一化结果",
+      );
+      expectEq(doc.items[3].reasoning, "缺签约主体", "逐条判定理由");
+      expectEq(doc.overall.verdict, "fail", "总判定与逐条聚合一致（含 FAIL → fail）");
+      expectEq(doc.overall.verdict_source, "aggregated_from_items", "总判定来源为逐条聚合");
+      expectEq(
+        doc.overall.counts,
+        { pass: 3, fail: 1, invalid: 0, other: 0 },
+        "逐条计数",
+      );
+      expectEq(doc.overall.n_passed, 3, "通过条数");
+      expectEq(doc.overall.n_criteria, 4, "通过率分母");
+      expectEq(doc.overall.pass_rate, 0.75, "通过率");
+      expectEq(doc.overall.matches_reported, true, "与报告总判定一致");
+      expectEq(doc.overall.denominator_rule, OVERALL_DENOMINATOR_RULE, "分母规则写入产物");
+      expectEq(
+        doc.overall.aggregation_rule,
+        OVERALL_AGGREGATION_RULE,
+        "聚合规则写入产物",
+      );
+
+      // 机读文件落盘后读回，逐条与总判定保持完整
+      const target = path.join(dir, "batch-41-verdict.json");
+      writeVerdictExportFile(doc, target);
+      const parsed = readVerdictExportFile(target);
+      expectEq(parsed.schema, BATCH_VERDICT_EXPORT_SCHEMA, "落盘文件 schema");
+      expectEq(parsed.items.length, 4, "落盘文件逐条判定条数");
+      expectEq(parsed.overall.verdict, "fail", "落盘文件总判定");
+      expectEq(parsed.overall.pass_rate, 0.75, "落盘文件通过率");
+      expectEq(
+        JSON.parse(renderVerdictExportJson(doc)).items[3].criterion_id,
+        "legal/clause-b::party-present",
+        "JSON 渲染保留末条判定",
+      );
+      return `已完成批次 41 导出 ${doc.schema}：items 4 条（3 pass / 1 fail）落盘可读回，overall.verdict=fail、pass_rate=0.75 与逐条聚合规则一致`;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  "us-bench-verdict-export.acc-bench-ve-2": () => {
+    const qReason = "样例集错版：该判据不在本次评测口径内";
+    const detail = {
+      id: 42,
+      domain: "legal",
+      outcome: "pass",
+      criteria_results: [
+        { criterion_id: "c1", title: "正文字段", verdict: "PASS" },
+        { criterion_id: "c2", title: "主体字段", verdict: "PASS" },
+        {
+          criterion_id: "c3",
+          title: "错版判据",
+          verdict: "FAIL",
+          reasoning: "样例集错版导致的误判",
+          quarantined: true,
+          quarantine_reason: qReason,
+          quarantined_at: "2026-12-29T04:30:00Z",
+          actor: "eval-lead",
+        },
+      ],
+    };
+    const doc = buildVerdictExport(detail);
+    expectEq(doc.overall.n_items_total, 3, "批次总条目数");
+    expectEq(doc.overall.n_items_included, 2, "计入判定的条目数");
+    expectEq(doc.overall.n_quarantined, 1, "隔离条目数");
+    expectEq(doc.quarantined.count, 1, "隔离节条数");
+    expectEq(doc.quarantined.excluded_from_denominator, true, "隔离节排除分母声明");
+    expectEq(doc.quarantined.items[0]?.criterion_id, "c3", "隔离条目身份");
+    expectEq(doc.quarantined.items[0]?.reason, qReason, "隔离原因注明");
+    expectEq(doc.quarantined.items[0]?.verdict_raw, "FAIL", "隔离条目保留原始判定");
+    expectEq(
+      doc.items.map((item) => item.criterion_id),
+      ["c1", "c2"],
+      "隔离条目不混入 items",
+    );
+    expectEq(
+      doc.overall.counts,
+      { pass: 2, fail: 0, invalid: 0, other: 0 },
+      "隔离条目不混入计数",
+    );
+    expectEq(doc.overall.n_criteria, 2, "隔离条目不进通过率分母");
+    expectEq(doc.overall.pass_rate, 1, "通过率仅按未隔离条目计算");
+    expectEq(doc.overall.verdict, "pass", "总判定仅按未隔离条目聚合");
+
+    // 缺隔离原因 fail closed，不静默导出无理由的隔离
+    let refusedReason = false;
+    try {
+      buildVerdictExport({
+        id: 42,
+        criteria_results: [
+          { criterion_id: "c1", verdict: "PASS" },
+          { criterion_id: "c2", verdict: "FAIL", quarantined: true },
+        ],
+      });
+    } catch (err) {
+      refusedReason = err?.code === "QUARANTINE_REASON_REQUIRED";
+    }
+    expectEq(refusedReason, true, "隔离条目缺原因拒绝导出");
+
+    // 批次级隔离账本（us-bench-batch-quarantine 上游）整批条目进隔离节
+    const ledger = quarantineBatch([], {
+      batchId: 43,
+      reason: "离群批次：rubric 配错",
+      at: "2026-12-29T04:40:00Z",
+      actor: "steward",
+    });
+    const batchDoc = buildVerdictExport(
+      {
+        id: 43,
+        domain: "legal",
+        outcome: "fail",
+        criteria_results: [
+          { criterion_id: "c1", verdict: "PASS" },
+          { criterion_id: "c2", verdict: "FAIL" },
+        ],
+      },
+      { quarantineLedger: ledger },
+    );
+    expectEq(batchDoc.items.length, 0, "批次级隔离后 items 为空");
+    expectEq(batchDoc.quarantined.count, 2, "批次级隔离全部条目单列");
+    expectEq(
+      batchDoc.quarantined.items.every(
+        (item) =>
+          item.reason === "离群批次：rubric 配错" && item.quarantine_scope === "batch",
+      ),
+      true,
+      "批次级隔离注明原因与范围",
+    );
+    expectEq(batchDoc.overall.n_criteria, 0, "批次级隔离不进分母");
+    expectEq(batchDoc.overall.verdict, "inconclusive", "无有效判定时总判定 inconclusive");
+    expectEq(
+      batchDoc.batch_quarantine.status,
+      "quarantined",
+      "批次隔离状态透出",
+    );
+    return `隔离条目 c3 单列 quarantined 节并注明原因「${qReason}」，items 仅 2 条、分母=2、pass_rate=1、overall=pass；缺原因拒绝导出；批次级隔离账本整批隔离（n_criteria=0 → inconclusive）`;
   },
 };
 const check = CHECKS[`${story}.${scenario}`];

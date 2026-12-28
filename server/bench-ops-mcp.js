@@ -38,6 +38,7 @@ import {
   claimWorkOrder,
   compareVerdictBatches,
   completeWorkOrder,
+  exportVerdictBatch,
   getVerdict,
   listRulers,
   listVerdicts,
@@ -283,6 +284,46 @@ const TOOLS = [
       required: ["run_id"],
       properties: {
         run_id: { type: "integer", description: "The verdict id from bench_verdict_list." },
+      },
+    },
+  },
+  {
+    name: "bench_verdict_export",
+    description:
+      "Export one completed evaluation batch's verdict (a verdict detail with " +
+      "per-criterion criteria_results) as a machine-readable JSON document for CI " +
+      "gates and reports — not a screenshot. The document carries every per-item " +
+      "verdict in `items` and an overall verdict in `overall` computed from those " +
+      "items by a stated aggregation rule (pass only when all judged non-quarantined " +
+      "items pass; fail if any fail/unknown; inconclusive if any invalid or no judged " +
+      "items; invalid and quarantined entries are excluded from the pass-rate " +
+      "denominator). Quarantined entries are separated into a `quarantined` section " +
+      "with their reasons and never enter the pass-rate denominator; item-level " +
+      "quarantine markers and active entries in the local quarantine ledger are " +
+      "both honored. If the peer-reported outcome disagrees with the item aggregate, " +
+      "the mismatch is surfaced in `warnings` while overall.verdict stays the " +
+      "aggregate. Pass `output_path` to also write the JSON file atomically; the " +
+      "response then carries `export_file`. Read-only on the peer.",
+    inputSchema: {
+      type: "object",
+      required: ["run_id"],
+      properties: {
+        run_id: {
+          type: "integer",
+          description: "The verdict / batch id from bench_verdict_list.",
+        },
+        output_path: {
+          type: "string",
+          description:
+            "Optional file path to write the machine-readable JSON export to " +
+            "(atomic write; parent directories created).",
+        },
+        batch_id: {
+          type: ["integer", "string"],
+          description:
+            "Optional batch identity to match against the quarantine ledger " +
+            "(defaults to run_id).",
+        },
       },
     },
   },
@@ -626,6 +667,29 @@ export async function toolVerdictGet(args = {}, opts = {}) {
   }
 }
 
+/** MCP handler for `bench_verdict_export` — machine-readable batch verdict export. */
+export async function toolVerdictExport(args = {}, opts = {}) {
+  try {
+    const out = await exportVerdictBatch(
+      args.run_id,
+      {
+        outputPath: args.output_path ?? args.outputPath ?? null,
+        batchId: args.batch_id ?? args.batchId,
+        quarantineLedger: opts.quarantineLedger,
+        exportedAt: args.exported_at ?? args.exportedAt ?? null,
+      },
+      {
+        env: opts.env,
+        transport: opts.transport,
+        ledgerPath: opts.ledgerPath,
+      },
+    );
+    return okOut(out);
+  } catch (err) {
+    return fail(err);
+  }
+}
+
 export async function toolRulerList(_args = {}, opts = {}) {
   try {
     const out = await listRulers({ env: opts.env, transport: opts.transport });
@@ -814,6 +878,7 @@ const HANDLERS = {
   bench_run_report: toolRunReport,
   bench_verdict_list: toolVerdictList,
   bench_verdict_get: toolVerdictGet,
+  bench_verdict_export: toolVerdictExport,
   bench_ruler_list: toolRulerList,
   bench_batch_compare: toolBatchCompare,
   bench_batch_quarantine: toolBatchQuarantine,
