@@ -1,6 +1,9 @@
-# Delta for law-workbench-tracked-revision
+# law-workbench-tracked-revision Specification
 
-## ADDED Requirements
+## Purpose
+us-lw-tracked-revision 的实现已经落地在兄弟仓 law-bench-internal（src/workspace/revisions.py 的 build_tracked_docx / pick_review_run / pick_material、packs/legal/web/workspace.py（src/web/routes/workspace.py 兼容别名）的 workspace_export fmt=docx-rev 分支，aa6dd68，2026-12-25 随法律域优化上线；2026-12-29 复跑时工作台路由已迁至 packs/legal/web/workspace.
+
+## Requirements
 
 ### Requirement: fmt=docx-rev 导出保留原文、w:ins 修订与首段批注的 Word 修订稿
 `law-bench-internal` 的 `GET /workspace/{id}/export?fmt=docx-rev`（`packs/legal/web/workspace.py` 的 `workspace_export` → `src/workspace/revisions.py` 的 `build_tracked_docx`）SHALL 在事项已有审查运行（`review_table` / `batch_review`）且有材料时返回 200 的 `.docx` 附件：原文行 MUST 以普通段落保留在 `w:ins` 之外；审查结论 MUST 写成 `w:ins` 修订（`w:author="良律工作台"`，含「【修订·核心结论】」「【修订·法律依据】」）；原文首段 MUST 挂 `word/comments.xml` 批注（author=良律工作台、initials=律，带 `commentRangeStart` / `commentReference` 锚点）。
