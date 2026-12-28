@@ -123,7 +123,7 @@ test("A1 pptx：标题/段落/真实 a:tbl 表格写出，图表降级为表格�
   assert.match(allSlides, /季度报告/);
   assert.match(allSlides, /营收增长 20%，&lt;重点&gt; &amp; 说明/);
   assert.match(allSlides, /<a:tbl>/);
-  assert.equal(countMatches(allSlides, /<a:tc>/g), 12, "价格表 3×2=6 单元格 + 图表降级表 3×2=6 单元格");
+  assert.equal(countMatches(allSlides, /<a:tc>/g), 14, "价格表 3×2=6 单元格 + 图表降级表 4×2=8 单元格（含图表标题行）");
   assert.match(allSlides, /矿泉水/);
   assert.doesNotMatch(allSlides, /<c:chart/);
   assert.equal(r.degradations.length, 1);
@@ -268,4 +268,46 @@ test("exportModelFile：sheet 含图表时内置写出器落到数据表并报�
   const entries = readZipEntries(r.buffer);
   assert.match(zipText(entries, "xl/workbook.xml"), /name="数据 图表"/);
   assert.match(zipText(entries, "xl/worksheets/sheet2.xml"), /数据引用/);
+});
+
+test("A2 降级不丢内容：pptx 图表降级表格保留标题/描述/引用，表格公式与范围引用都有明确报告", () => {
+  const content = {
+    title: "报告",
+    blocks: [
+      { type: "table", rows: [["项目", "数值"], ["合计", { formula: "SUM(1,2)" }]] },
+      {
+        type: "chart", chartType: "bar", title: "月度销量", description: "各季度销量持续上升",
+        range: "Sheet1!A1:B4", categories: ["Q1", "Q2"], series: [{ name: "销量", values: [10, 20] }],
+      },
+      { type: "chart", range: "Sheet1!C1:C4" },
+    ],
+  };
+  const pptx = generateDocumentFile({ format: "pptx", content });
+  const types = pptx.degradations.map((d) => `${d.type}:${d.fallback}`);
+  assert.deepEqual(types, ["table.formula:text", "chart:table", "chart:text"]);
+  for (const d of pptx.degradations) {
+    assert.equal(d.action, "degraded");
+    assert.ok(d.reason, "每条降级都带原因");
+  }
+  for (const d of pptx.degradations.filter((x) => x.type === "chart")) {
+    assert.ok(d.preview, "图表降级报告带可追溯预览");
+  }
+  const entries = readZipEntries(pptx.buffer);
+  const allSlides = [...entries.keys()]
+    .filter((k) => /^ppt\/slides\/slide\d+\.xml$/.test(k))
+    .map((k) => zipText(entries, k))
+    .join("\n");
+  for (const needle of ["月度销量", "各季度销量持续上升", "Sheet1!A1:B4", "Sheet1!C1:C4", "=SUM(1,2)", "Q1", "10", "20"]) {
+    assert.ok(allSlides.includes(needle), `pptx 降级产物缺少内容：${needle}`);
+  }
+
+  for (const format of ["docx", "pptx"]) {
+    const r = generateDocumentFile({ format, content: { blocks: [{ type: "chart", range: "Sheet1!A1:B4" }] } });
+    const xml = format === "docx"
+      ? zipText(readZipEntries(r.buffer), "word/document.xml")
+      : zipText(readZipEntries(r.buffer), "ppt/slides/slide1.xml");
+    assert.ok(xml.includes("Sheet1!A1:B4"), `${format} 纯范围图表降级文本应保留 range`);
+    assert.equal(r.degradations.length, 1);
+    assert.ok(r.degradations[0].preview.includes("Sheet1!A1:B4"), `${format} 降级报告应带 range 预览`);
+  }
 });
