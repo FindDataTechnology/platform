@@ -1,0 +1,115 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-096-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 yizuo 蓝图故事 us-yz-member-roles（workspace 成员按角色分权——查看者不能触发运行）补齐 story-evidence 载体 yizuo-member-roles-evidence 并双侧登记 links.changes：核验既有 viewer/operator 角色门禁（viewer 触发运行或改编制一律 403 workspace_viewer_read_only 且团队状态无变化，operator 同动作成功、权限差异可复现）的真实 express 路由 + 真实 SQLite 角色表测试与 A1/A2 场景探针全部通过；蓝图 version 11→12、status 保持 draft（不手改 verified），不重复实现业务逻辑。",
+    "changes": [
+      {
+        "area": "openspec/changes/yizuo-member-roles-evidence/acceptance.yaml",
+        "description": "新增 story-evidence 场景声明：以 command-succeeds 将 us-yz-member-roles 的 A1/A2 两条场景绑定到既有场景探针 node scripts/test-yizuo-stories.mjs --story us-yz-member-roles --scenario A1|A2（expect: pass），关闭「无场景声明」的缺口。"
+      },
+      {
+        "area": "openspec/changes/yizuo-member-roles-evidence/specs/yizuo-member-roles-evidence/spec.md",
+        "description": "新增规格增量：锁定 A1/A2 判据口径——A1 viewer 调 POST /api/fleets/:id/start、改岗名/加岗/改团队配置/恢复岗一律 403 且 code=workspace_viewer_read_only，团队 state/名称/岗名/岗数/cadence.enabled 均未变，读详情（myRole=viewer）/member-roles/audit-trail 仍 200，陌生人 403、viewer 不能改角色（403 workspace_owner_required）；A2 operator 改岗名 200 生效、POST /start 200 且 state=active，同动作换 viewer 依旧 403 且状态不再变化，operator 不能改角色，admin 撤销角色后下一请求立即 403（不缓存策略）；以及声明与蓝图双侧登记。"
+      },
+      {
+        "area": "openspec/changes/yizuo-member-roles-evidence/{proposal.md,tasks.md,tasks.yaml,.openspec.yaml}",
+        "description": "新增 story-evidence 载体 change 元文件：proposal.md（lane: fix，stories: us-yz-member-roles，记录实现已在 sprint-20261228-050725 pkt-074 落地、本包只补证据载体与登记）、tasks.md（核验项与验证记录）、tasks.yaml（implement/verify 两段与 command-succeeds 验收命令）、.openspec.yaml（schema: spec-driven，created 2026-12-29）。"
+      },
+      {
+        "area": "product-blueprints/yizuo.yaml",
+        "description": "为 us-yz-member-roles 登记 links.changes: [yizuo-member-roles-evidence]；version 11→12、updated 2026-12-29、history 追加 v12（记录 A1/A2 真实路由探针经真跑复核）；故事正文、acceptance 与 status: draft 保持不变（不手改 verified）。"
+      },
+      {
+        "area": "server/routes/fleets.js · server/routes/fleets-db.js（核验，未改动）",
+        "description": "核验上一批 pkt-074 已落地的实现：fleets.js 的 WORKSPACE_ROLE_RANK={viewer:0,operator:1} 与 requireWorkspaceRole（每次请求现读 fleet_member_roles、owner 隐式、admin 旁路；viewer 越权在触碰状态前返回 403 + code workspace_viewer_read_only）、requireWorkspaceOperator 覆盖运行触发与编制写面、requireWorkspaceOwner 限定角色管理；fleets-db.js 的 fleet_member_roles 表（fleet_id+email 唯一、email 小写归一）与 listFleetMemberRoles/getFleetMemberRole/setFleetMemberRole/removeFleetMemberRole。"
+      },
+      {
+        "area": "test/workspace-member-roles.test.mjs · scripts/test-yizuo-stories.mjs（核验，未改动）",
+        "description": "核验既有可执行证据：真实 express loopback + 真实 createFleetDatabase 临时 sqlite 的 3 条用例（A1 viewer 403 且状态无变化、A2 operator 同动作成功与权限差异可复现、角色分配校验），以及 scripts/test-yizuo-stories.mjs 的 us-yz-member-roles.A1 / .A2 CHECKS 项（按 --scenario 过滤运行测试并断言至少 1 条 pass）。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/workspace-member-roles.test.mjs",
+        "result": "tests 3 / suites 0 / pass 3 / fail 0（✔ A1: viewer 触发运行/改编制一律 403（workspace_viewer_read_only），团队状态无变化；查看面仍可读；✔ A2: operator 执行同样操作成功（改编制 + 触发运行），权限差异与 viewer 可复现；✔ role assignment validation），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-member-roles --scenario A1",
+        "result": "pass us-yz-member-roles.A1: 查看者 403 且状态无变化（A1 用例通过 1 条），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-member-roles --scenario A2",
+        "result": "pass us-yz-member-roles.A2: 操作者同动作成功、权限差异可复现（A2 用例通过 1 条），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs yizuo-member-roles-evidence",
+        "result": "yizuo-member-roles-evidence: 2 scenario declaration(s) valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/yizuo.yaml",
+        "result": "product-blueprints/yizuo.yaml: OK — 14 story(ies), version 12；✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate yizuo-member-roles-evidence --strict",
+        "result": "Change 'yizuo-member-roles-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0（无空白/冲突标记问题）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/design-lint.mjs --changed",
+        "result": "design-lint: no new violations.，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事 status 仍为 draft，verified 由 Tide gate/证据链结算，本包未手改蓝图故事状态，也未改 product-blueprints 的故事正文与 acceptance。",
+      "既有实现来自上一批 sprint-20261228-050725 pkt-074（server/routes/fleets.js、server/routes/fleets-db.js、test/workspace-member-roles.test.mjs、scripts/test-yizuo-stories.mjs）；本包未改业务代码，只补证据载体与蓝图双侧登记。",
+      "web/src 目前没有消费 /member-roles、myRole 或 memberRoles 的前端管理界面（grep 命中 0）；本故事 A1/A2 蓝图验收是路由行为（viewer 403 vs operator 成功），证据以真实 express 路由 + 真实 SQLite 存储为准，成员角色管理 UI 不在本包范围。",
+      "证据在本地真实 express loopback + 临时 SQLite fleet 存储上跑通，未连接线上生产会话/生产库；结果可本地复跑。"
+    ],
+    "followUps": [
+      "归档时把 openspec/changes/yizuo-member-roles-evidence/specs/yizuo-member-roles-evidence/spec.md 合并到 openspec/specs/yizuo-member-roles-evidence/spec.md。",
+      "若后续在 #/workspace 成员管理面板接入 viewer/operator 角色分配 UI，可复用 GET/PUT/DELETE /api/fleets/:id/member-roles 与详情读面的 myRole/memberRoles 字段。"
+    ]
+  },
+  "refs": [
+    { "id": "fleets-routes", "path": "../../../../../server/routes/fleets.js" },
+    { "id": "fleets-db", "path": "../../../../../server/routes/fleets-db.js" },
+    { "id": "member-roles-test", "path": "../../../../../test/workspace-member-roles.test.mjs" },
+    { "id": "story-probes", "path": "../../../../../scripts/test-yizuo-stories.mjs" },
+    { "id": "acceptance-decl", "path": "../../../../../openspec/changes/yizuo-member-roles-evidence/acceptance.yaml" },
+    { "id": "blueprint", "path": "../../../../../product-blueprints/yizuo.yaml" }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "补全 us-yz-member-roles 的 story-evidence 载体 yizuo-member-roles-evidence（acceptance.yaml A1/A2 声明、spec.md 判据、proposal/tasks/.openspec.yaml）与 yizuo.yaml 双侧登记（version 12、history v12、status 保持 draft），填入真实测试与场景探针验证输出"
+    }
+  ]
+}
