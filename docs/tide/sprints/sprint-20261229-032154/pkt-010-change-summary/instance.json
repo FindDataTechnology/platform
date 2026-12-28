@@ -1,0 +1,169 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-010-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change document-processing-generate-editable-evidence 收尾归档：核对 9/9 任务已勾选，归档前后复跑 A1/A2 两条场景探针与 81 条办公单测全过；执行 openspec archive --yes 将 change 移入 openspec/changes/archive/2026-12-29-document-processing-generate-editable-evidence/，spec delta 合并为 openspec/specs/document-processing-generate-editable/spec.md；归档后主规格与蓝图 strict 校验通过，Goal Loop 扫描不再把 us-dp-generate-editable 列为缺口，故事保持 ready 未手改 verified。",
+    "changes": [
+      {
+        "area": "openspec/changes/document-processing-generate-editable-evidence/ → openspec/changes/archive/2026-12-29-document-processing-generate-editable-evidence/",
+        "description": "收尾归档：执行 openspec archive document-processing-generate-editable-evidence --yes；.openspec.yaml、acceptance.yaml、proposal.md、specs/document-processing-generate-editable/spec.md、tasks.md 共 5 个文件原样移入归档目录，活跃区不再残留该 complete-but-open change，archive-hygiene offender 列表不再包含它。"
+      },
+      {
+        "area": "openspec/specs/document-processing-generate-editable/spec.md",
+        "description": "openspec archive 把 delta 的 1 条 ADDED Requirement「us-dp-generate-editable 以真实生成与办公软件往返为场景证据」合并为正式主规格（+1 added，~0/-0），含 A1 / A2 / 声明与蓝图双侧登记 3 条 Scenario；delta 既有 Purpose 段保留为正式规格 Purpose，无需补齐占位。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-010-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs（归档 change 文件、合并后的主规格、document-processing 蓝图、场景探针与校验脚本），version 置为 1.0.0、status 置为 review 并追加 changelog；保留原 id/template/objectType/kind。"
+      },
+      {
+        "area": "product-blueprints/document-processing.yaml（仅核对，未改）",
+        "description": "核对 us-dp-generate-editable 保持 status: ready 且 links.changes 含 document-processing-generate-editable-evidence；未修改故事正文、状态或蓝图历史，未把故事手改成 verified。"
+      },
+      {
+        "area": "scripts/test-document-processing-stories.mjs / test/office-*.test.mjs（仅复跑，未改）",
+        "description": "归档前后复跑 A1/A2 场景探针与 node --test test/office-*.test.mjs（81/81 pass），确认归档动作未影响生成器、文档模型、OOXML 写出与 /api/office/docs/generate 路由行为。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate document-processing-generate-editable-evidence --strict",
+        "result": "归档前运行：Change 'document-processing-generate-editable-evidence' is valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs document-processing-generate-editable-evidence",
+        "result": "归档前：document-processing-generate-editable-evidence: 2 scenario declaration(s) valid（exit 0）；归档后同命令输出 document-processing-generate-editable-evidence: no acceptance.yaml scenarios (ok)（exit 0，脚本只扫活跃区，声明随归档保留）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-document-processing-stories.mjs --story us-dp-generate-editable --scenario A1",
+        "result": "归档前与归档后各跑一次均 exit 0：pass us-dp-generate-editable.A1: docx(w:tbl 1/w:tc 6)/xlsx(3 sheets，B2=12 数值单元格)/pptx(a:tbl 2/a:tc 16) 真实单元格结构，模型可编辑再导出；LibreOffice 26.2.4.2 0229ac93fcf0d7cbc6376066c6f35021cef002dc 无头同格式往返成功（文本/表格保留）；REST /api/office/docs/generate 返回真实字节并带降级头",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-document-processing-stories.mjs --story us-dp-generate-editable --scenario A2",
+        "result": "归档前与归档后各跑一次均 exit 0：pass us-dp-generate-editable.A2: 未知元素三格式 UNSUPPORTED_ELEMENT + 路由 422 不落盘；pdf 400 拒绝；docx/xlsx/pptx 对图表/公式/文字降级逐条报告且降级内容实际写入产物（docx 4 格、xlsx 公式原样保留、pptx a:tbl 2/a:tc 14 含标题/描述/引用），无静默丢内容",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/office-*.test.mjs",
+        "result": "tests 81 / suites 0 / pass 81 / fail 0 / cancelled 0 / skipped 0；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive document-processing-generate-editable-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: document-processing-generate-editable: create；Applying changes to openspec/specs/document-processing-generate-editable/spec.md: + 1 added；Totals: + 1, ~ 0, - 0, → 0；Specs updated successfully；Change 'document-processing-generate-editable-evidence' archived as '2026-12-29-document-processing-generate-editable-evidence'；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate document-processing-generate-editable --strict",
+        "result": "Specification 'document-processing-generate-editable' is valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived（过滤 document-processing-generate-editable）",
+        "result": "✓ change/2026-12-29-document-processing-generate-editable-evidence",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/document-processing.yaml",
+        "result": "归档前后均通过：product-blueprints/document-processing.yaml: OK — 2 story(ies), version 3；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list",
+        "result": "us-dp-generate-editable ready changes(1): document-processing-generate-editable-evidence:未判（归档后载体 change 仍被识别，status 未手改 verified）；us-dp-edit-in-place ready 不受影响；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; const r = scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"document-processing\", scanChanges: false, limit: 0 }); console.log(JSON.stringify({ schema: r.schema, storyGaps: r.storyGaps, changeGaps: r.changeGaps, candidates: (r.candidates||[]).map(c => c.id ?? c.candidateId ?? c) }, null, 2));'",
+        "result": "返回 schema goal-loop-gaps/1、candidates: []（storyGaps 0）——Goal Loop 扫描不再把 us-dp-generate-editable 列为 story gap；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "整仓门禁仍红（tests 4 / pass 3 / fail 1）；offender 列表已不含 document-processing-generate-editable-evidence，剩余 44 个完全勾选但未归档的 change（如 ecommerce-search-filter、agent-rbac-host-routes-catalog-evidence、securities-* 等）属于并行工作包/变更，不在本包 scope，未改动它们",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-010-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无空白/冲突标记错误；exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "仓库级 archive-hygiene 测试（scripts/test-openspec-archive-hygiene.mjs）当前 worktree 仍非全绿：本 change 已归档移除，剩余 44 个 complete-but-open offender 属并行工作包/变更，需各包收尾归档后整体才会转绿。",
+      "归档后 scripts/check-story-acceptance-decl.mjs 只扫活跃区 change 目录，输出 no acceptance.yaml scenarios (ok)；归档的 acceptance.yaml 声明有效性由归档前 2 条 valid 输出与 openspec validate --archived ✓ 佐证。",
+      "故事 us-dp-generate-editable 的最终 verdict 仍需 Tide gate/story verdict 按场景证据结算（tide-blueprint list 显示未判）；本包保持其 status: ready，未手改 verified。",
+      "A1 的「标准办公软件打开编辑」现场校验依赖本机 soffice（本机经 /Applications/LibreOffice.app 探测到 LibreOffice 26.2.4.2）；在无 soffice 的环境里探针仍校验 OOXML 部件与模型编辑复导出，但会在 pass 摘要中明确标注未执行现场往返。",
+      "归档目录内 tasks.md 的 Workflow follow-up 文本保持原样（未回改归档历史）；其要求的 spec 合并与 Goal Loop 扫描确认已在本包执行并验证。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 document-processing-generate-editable-evidence 证据结算通过后，us-dp-generate-editable 可按证据晋级（不要手改蓝图 status）。",
+      "并行工作包完成其余 complete-but-open change 的收尾归档，使 node --test scripts/test-openspec-archive-hygiene.mjs 整仓转绿。",
+      "Tide 串行集成后复核 openspec/changes/archive/2026-12-29-document-processing-generate-editable-evidence/ 与 openspec/specs/document-processing-generate-editable/spec.md 留存一致。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-document-processing-generate-editable-evidence/proposal.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-document-processing-generate-editable-evidence/tasks.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-document-processing-generate-editable-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-document-processing-generate-editable-evidence/specs/document-processing-generate-editable/spec.md"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/document-processing-generate-editable/spec.md"
+    },
+    {
+      "id": "document-processing-blueprint",
+      "path": "../../../../../product-blueprints/document-processing.yaml"
+    },
+    {
+      "id": "story-probes",
+      "path": "../../../../../scripts/test-document-processing-stories.mjs"
+    },
+    {
+      "id": "blueprint-check",
+      "path": "../../../../../scripts/check-product-blueprint.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-010 完成 document-processing-generate-editable-evidence 收尾归档：change 移入 openspec/changes/archive/2026-12-29-document-processing-generate-editable-evidence/，delta 规格合并为 openspec/specs/document-processing-generate-editable/spec.md，复跑 A1/A2 场景探针、81 条办公单测、openspec 与蓝图 strict 校验并确认 Goal Loop 无 us-dp-generate-editable 缺口"
+    }
+  ]
+}
