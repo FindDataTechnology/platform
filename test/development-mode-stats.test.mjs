@@ -77,6 +77,82 @@ test("aggregateModeStats summarizes completion, retries, duration, docs and gate
   assert.equal(stats.modes.beta.retryRate, 0);
 });
 
+test("aggregateModeStats aggregates stage-level pass/block/fail rates, duration and gate blocking", () => {
+  const hybrid = record("hybrid", [
+    {
+      status: "verify_failed",
+      startedAt: 0,
+      finishedAt: 30000,
+      stageResults: [
+        { stage: "discover", status: "passed", startedAt: 0, finishedAt: 10000 },
+        { stage: "model", status: "blocked", startedAt: 10000, finishedAt: 15000, gateBlocking: ["model-docs", "model-docs"] },
+      ],
+      stageHistory: [
+        {
+          stageId: "discover",
+          stageResults: [
+            { stage: "discover", status: "failed", startedAt: 0, finishedAt: 2000 },
+            { stage: "model", status: "passed", startedAt: 2000, finishedAt: 6000 },
+          ],
+        },
+      ],
+    },
+    {
+      status: "integrated",
+      stageResults: [
+        { stage: "discover", status: "passed", startedAt: 1000, finishedAt: 3000 },
+        { stage: "model", status: "passed", startedAt: 3000, finishedAt: 9000 },
+        { stage: "implement", status: "failed", startedAt: 9000, finishedAt: 12000, gateBlocking: ["impl-docs"] },
+      ],
+    },
+  ], {
+    modeSnapshot: {
+      method: {
+        stages: [
+          { id: "discover", title: "探索", method: "Discovery", role: "analyst" },
+          { id: "model", title: "建模", method: "DDD", role: "architect" },
+          { id: "implement", title: "实现", method: "TDD", role: "engineer" },
+        ],
+      },
+    },
+  });
+  const stats = aggregateModeStats([hybrid]);
+  const stages = stats.modes.hybrid.stages;
+  assert.equal(stages.discover.title, "探索");
+  assert.equal(stages.discover.method, "Discovery");
+  assert.equal(stages.discover.role, "analyst");
+  assert.equal(stages.discover.attempts, 3);
+  assert.equal(stages.discover.passed, 2);
+  assert.equal(stages.discover.failed, 1);
+  assert.equal(stages.discover.resolved, 3);
+  assert.equal(stages.discover.passRate, 0.6667);
+  assert.equal(stages.discover.blockRate, 0);
+  assert.equal(stages.discover.failRate, 0.3333);
+  assert.equal(stages.discover.avgDurationSec, 4.7);
+  assert.equal(stages.discover.other, 0);
+
+  assert.equal(stages.model.attempts, 3);
+  assert.equal(stages.model.passed, 2);
+  assert.equal(stages.model.blocked, 1);
+  assert.equal(stages.model.passRate, 0.6667);
+  assert.equal(stages.model.blockRate, 0.3333);
+  assert.equal(stages.model.avgDurationSec, 5);
+  assert.deepEqual(stages.model.gateBlocking, { "model-docs": 1 }, "duplicate gate ids in one attempt count once");
+  assert.deepEqual(stages.model.topGateBlocking, [{ id: "model-docs", count: 1 }]);
+
+  assert.equal(stages.implement.attempts, 1);
+  assert.equal(stages.implement.failed, 1);
+  assert.equal(stages.implement.passRate, 0);
+  assert.equal(stages.implement.failRate, 1);
+  assert.equal(stages.implement.avgDurationSec, 3);
+  assert.deepEqual(stages.implement.topGateBlocking, [{ id: "impl-docs", count: 1 }]);
+});
+
+test("aggregateModeStats leaves stage stats empty for modes without stage results", () => {
+  const stats = aggregateModeStats([record("bdd", [{ status: "integrated", stageResults: [{ status: "passed" }] }])]);
+  assert.deepEqual(stats.modes.bdd.stages, {});
+});
+
 test("aggregateModeStats attributes legacy mode-less facet-sprint records to fast-sprint", () => {
   const legacy = {
     schema: "facet-sprint/1",

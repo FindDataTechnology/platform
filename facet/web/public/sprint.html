@@ -705,6 +705,12 @@
       lineageLabel ? '<span title="开发模式继承链"><code>' + esc(lineageLabel) + '</code></span>' : "",
       methodLabel ? '<span title="' + esc(methodStages.map((s, i) => (i + 1) + '. ' + s.id + ' · ' + s.title + (s.method ? ' [' + s.method + ']' : '')).join(" → ")) + '">开发方法 <code>' + esc(methodLabel) + '</code>' + (methodStages.length ? ' · 阶段 ' + methodStages.length : '') + (methodGates.length ? ' · 门禁 ' + methodGates.length : '') + '</span>' : "",
       modeHistoryLabel ? '<span title="' + esc('历史 ' + modeHistory.sprints + ' 个 sprint，' + modeHistory.packets + ' 个包；重试率 ' + (modeHistory.retryRate != null ? Math.round(modeHistory.retryRate * 100) + '%' : '—') + '；平均耗时 ' + (modeHistory.avgDurationSec != null ? Math.round(modeHistory.avgDurationSec) + 's' : '—') + (Array.isArray(modeHistory.topGateFailures) && modeHistory.topGateFailures.length ? '；高频失败门禁 ' + modeHistory.topGateFailures.map((g) => g.id + '×' + g.count).join('、') : '')) + '">模式历史 <code>' + esc(modeHistoryLabel) + '</code></span>' : "",
+      (() => {
+        const stageEntries = modeHistory && modeHistory.stages ? Object.values(modeHistory.stages) : [];
+        if (!stageEntries.length) return "";
+        const tip = stageEntries.map((st) => (st.title || st.id) + ": 通过 " + (st.passRate != null ? Math.round(st.passRate * 100) + "%" : "—") + "/阻断 " + (st.blockRate != null ? Math.round(st.blockRate * 100) + "%" : "—") + "/均耗 " + (st.avgDurationSec != null ? Math.round(st.avgDurationSec) + "s" : "—")).join("；");
+        return '<span title="' + esc(tip) + '">阶段效果 <code>' + stageEntries.length + ' 阶段</code></span>';
+      })(),
       materials.length ? '<span title="' + esc(materials.map((m) => m.title || m.id).join("、")) + '">辅助材料 <code>' + materials.length + ' 份</code></span>' : "",
       documents.length ? '<span title="' + esc(documents.map((d) => (d.title || d.id) + (d.template ? ' · ' + d.template.id + '@' + d.template.version : '')).join("、")) + '">文档计划 <code>' + documents.length + ' 项</code></span>' : "",
       storyGroups.length ? '<span title="' + esc(storyGroups.map((g) => (g.key || "?") + " × " + (g.count || 0)).join("、")) + '">Story 分组 <code>' + storyGroups.length + ' 组</code></span>' : "",
@@ -1158,6 +1164,27 @@
 
     const sections = [];
     sections.push('<div class="d-section"><h3>基础信息</h3><div class="d-kv">' + extraRows.join("") + '</div></div>');
+    const stageStatsForMode = selectedMode && state.payload?.modeStats?.modes?.[selectedMode]?.stages ? state.payload.modeStats.modes[selectedMode].stages : null;
+    const stageStatsEntries = stageStatsForMode ? Object.values(stageStatsForMode) : [];
+    if (stageStatsEntries.length) {
+      const stageStatRows = stageStatsEntries.map((st) => {
+        const statBits = [
+          "尝试 " + st.attempts,
+          st.passRate != null ? "通过 " + Math.round(st.passRate * 100) + "%（" + st.passed + "/" + st.resolved + "）" : "暂无已判定样本",
+          st.blockRate ? "阻断 " + Math.round(st.blockRate * 100) + "%" : "",
+          st.failRate ? "失败 " + Math.round(st.failRate * 100) + "%" : "",
+          st.avgDurationSec != null ? "平均耗时 " + Math.round(st.avgDurationSec) + "s" : "",
+          Array.isArray(st.topGateBlocking) && st.topGateBlocking.length ? "高频阻断门禁 " + st.topGateBlocking.map((g) => g.id + "×" + g.count).join("、") : "",
+        ].filter(Boolean);
+        const tagBits = [
+          st.method ? '<span class="tag">' + esc(st.method) + '</span>' : "",
+          st.role ? '<span class="tag">角色 ' + esc(st.role) + '</span>' : "",
+        ].filter(Boolean).join(" ");
+        return '<li><strong>' + esc((st.title || st.id) + " (" + st.id + ")") + '</strong>' + (tagBits ? " " + tagBits : "") + '<div class="muted" style="margin-top:2px">' + esc(statBits.join(" · ")) + '</div></li>';
+      }).join("");
+      sections.push('<div class="d-section"><h3>阶段效果（历史 ' + stageStatsEntries.length + ' 阶段）</h3><ul class="d-list">' + stageStatRows + '</ul></div>');
+    }
+
     const canOwnership = Boolean(state.payload?.capabilities?.ownership);
     const ownershipFrozen = ["integrated", "landed", "no_changes"].includes(p.status);
     const ownershipOwner = p.ownership && p.ownership.assignee ? String(p.ownership.assignee) : "";

@@ -1337,7 +1337,7 @@ export const COMMANDS = [
       { name: "show", summary: "查看一个模式的规划策略、执行默认值、提示词与辅助材料" },
       { name: "validate", summary: "校验 manifest、材料路径与内容、documents/method/bindings；不合法返回非零" },
       { name: "recommend", summary: "按目标描述与历史 sprint 效果给内置模式排序建议（选择权交给 AI/客户）" },
-      { name: "stats", summary: "按模式汇总历史 sprint 完成率、重试率、平均耗时、文档问题与门禁失败" },
+      { name: "stats", summary: "按模式汇总历史 sprint 完成率、重试率、平均耗时、文档问题、门禁失败与阶段级效果（stages: 尝试/通过/阻断/失败/通过率/阻断率/平均耗时/高频阻断门禁）" },
       { name: "use", summary: "校验模式后写入 active 模式文件（~/.facet/dispatch/dev-mode），泵下一拍生效；none 关闭模式注入" },
       { name: "init", summary: "基于现有模式脚手架自定义模式（写 extends 最小 manifest，继承后校验）" },
     ],
