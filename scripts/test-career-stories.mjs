@@ -585,6 +585,56 @@ function runOrgCli(args) {
   return { status: res.status, stdout: res.stdout, stderr: res.stderr, json, error };
 }
 
+// ── 真跑招聘方立可裁承诺 CLI（us-h-recruiter-write-commitment 场景判据） ──
+// 实现本体在本仓 lib/recruiter-commitment.js + scripts/recruiter-commitment.mjs；
+// 判据真跑 CLI 走完 逐条编辑正反面 → 审定（counterCase/期限/在险额）→ 立契 →
+// 发出后改判据被拒（老承诺带原判据与裁决留存）→ 重新立契。
+const RECRUITER_CLI = path.join(ROOT, "scripts", "recruiter-commitment.mjs");
+const RECRUITER_NOW = "2026-12-28T08:00:00.000Z";
+const RECRUITER_LATER = "2026-12-28T09:00:00.000Z";
+const RECRUITER_DRAFT = Object.freeze({
+  deliver: ["初稿：交付岗位说明书", "初稿：交付评审摘要"],
+  refuse: ["初稿：不代签劳动合同", "初稿：不做未列入范围的部署"],
+  criteria: [
+    {
+      criterion: "deliverable-landed",
+      kind: "artifact-landed",
+      statement: "交付物落盘并可复跑",
+      counterCase: "只有口头承诺没有落盘交付物",
+    },
+    {
+      criterion: "rerun-passed",
+      kind: "tests-pass",
+      statement: "复跑命令 exit 0",
+      counterCase: "复跑失败或命令缺失",
+    },
+  ],
+  deadline: "2027-02-15T00:00:00Z",
+  atRisk: 300,
+  executorKind: "recruiter-with-agents",
+});
+const cloneRecruiterDraft = () => JSON.parse(JSON.stringify(RECRUITER_DRAFT));
+function runRecruiterCli(args) {
+  const res = spawnSync(process.execPath, [RECRUITER_CLI, ...args], {
+    cwd: ROOT,
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+  let json = null;
+  try {
+    json = JSON.parse(res.stdout);
+  } catch {
+    /* 人读面 */
+  }
+  let error = null;
+  try {
+    error = JSON.parse(res.stderr)?.error ?? null;
+  } catch {
+    /* 非 JSON 错误 */
+  }
+  return { status: res.status, stdout: res.stdout, stderr: res.stderr, json, error };
+}
+
 const CHECKS = {
   "us-h-seeker-choose-path.acc-h-path-1": () => {
     const r = skill("jobseeker-router");
@@ -1878,6 +1928,369 @@ export async function wages() {
         fail("履约裁决未写入承诺登记账");
       }
       return "组织供给走承诺市场立契（deliver/refuse+criteria counterCase+deadline+atRisk，缺 counterCase 拒绝不落账，重复幂等）；履约裁决入登记账并计入组织供给履历（org/capability/承诺 id/判据版本/证据/日期，幂等，读面 current）";
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  // ── us-h-recruiter-write-commitment：招聘方立可裁承诺（真跑 recruiter-commitment CLI） ──
+  "us-h-recruiter-write-commitment.acc-h-commit-1": () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "career-recruiter-commit-1-"));
+    try {
+      const draftFile = path.join(dir, "draft.json");
+      writeFileSync(draftFile, JSON.stringify(RECRUITER_DRAFT, null, 2));
+
+      // deliver/refuse 正反两面逐条可编辑：set 只改指定条，另一面与同面其他条不动
+      const e1 = runRecruiterCli([
+        "edit",
+        "--draft",
+        draftFile,
+        "--side",
+        "deliver",
+        "--action",
+        "set",
+        "--index",
+        "0",
+        "--text",
+        "终稿：交付岗位说明书与上架清单",
+        "--json",
+      ]);
+      if (e1.status !== 0) fail(`edit deliver 应成功：${e1.stderr || e1.stdout}`);
+      if (e1.json?.before !== RECRUITER_DRAFT.deliver[0] || e1.json?.after !== "终稿：交付岗位说明书与上架清单") {
+        fail(`deliver[0] 逐条编辑前后不符：${JSON.stringify(e1.json).slice(0, 200)}`);
+      }
+      if (e1.json.draft.deliver[1] !== RECRUITER_DRAFT.deliver[1]) fail("编辑 deliver[0] 不应改 deliver[1]");
+      if (JSON.stringify(e1.json.draft.refuse) !== JSON.stringify(RECRUITER_DRAFT.refuse)) fail("编辑 deliver 不应改 refuse");
+
+      const e2 = runRecruiterCli([
+        "edit",
+        "--draft",
+        draftFile,
+        "--side",
+        "refuse",
+        "--action",
+        "set",
+        "--index",
+        "1",
+        "--text",
+        "终稿：不代签劳动合同",
+        "--json",
+      ]);
+      if (e2.status !== 0) fail(`edit refuse 应成功：${e2.stderr || e2.stdout}`);
+      if (e2.json?.before !== RECRUITER_DRAFT.refuse[1] || e2.json?.after !== "终稿：不代签劳动合同") {
+        fail(`refuse[1] 逐条编辑前后不符：${JSON.stringify(e2.json).slice(0, 200)}`);
+      }
+      if (e2.json.draft.refuse[0] !== RECRUITER_DRAFT.refuse[0]) fail("编辑 refuse[1] 不应改 refuse[0]");
+      if (e2.json.draft.deliver[0] !== "终稿：交付岗位说明书与上架清单") fail("编辑 refuse 不应改 deliver");
+
+      const e3 = runRecruiterCli([
+        "edit",
+        "--draft",
+        draftFile,
+        "--side",
+        "refuse",
+        "--action",
+        "add",
+        "--text",
+        "终稿：不做未列入范围的部署",
+        "--json",
+      ]);
+      if (e3.status !== 0 || e3.json?.index !== 2 || e3.json?.draft?.refuse?.length !== 3) {
+        fail(`refuse 追加一条失败：${e3.stderr || e3.stdout}`);
+      }
+      const e4 = runRecruiterCli([
+        "edit",
+        "--draft",
+        draftFile,
+        "--side",
+        "refuse",
+        "--action",
+        "remove",
+        "--index",
+        "0",
+        "--json",
+      ]);
+      if (e4.status !== 0 || e4.json?.before !== RECRUITER_DRAFT.refuse[0]) fail(`refuse 删除一条失败：${e4.stderr || e4.stdout}`);
+
+      const edited = JSON.parse(readFileSync(draftFile, "utf8"));
+      if (edited.deliver[0] !== "终稿：交付岗位说明书与上架清单" || edited.deliver[1] !== RECRUITER_DRAFT.deliver[1]) {
+        fail(`编辑后的 deliver 不符：${JSON.stringify(edited.deliver)}`);
+      }
+      if (JSON.stringify(edited.refuse) !== JSON.stringify(["终稿：不代签劳动合同", "终稿：不做未列入范围的部署"])) {
+        fail(`编辑后的 refuse 不符：${JSON.stringify(edited.refuse)}`);
+      }
+
+      // 审定通过：正反面+每条判据 counterCase+期限+在险额
+      const reviewOut = path.join(dir, "review.json");
+      const reviewed = runRecruiterCli(["review", "--input", draftFile, "--out", reviewOut, "--json"]);
+      if (reviewed.status !== 0) fail(`review 应通过：${reviewed.stderr || reviewed.stdout}`);
+      if (reviewed.json?.ok !== true || reviewed.json?.status !== "approved") {
+        fail(`审定应 approved：${JSON.stringify(reviewed.json).slice(0, 200)}`);
+      }
+      for (const key of ["deliver", "refuse", "criteria", "counterCases", "deadline", "atRisk"]) {
+        if (reviewed.json.checks?.[key] !== true) fail(`审定 checks.${key} 应为 true`);
+      }
+      if (JSON.stringify(reviewed.json.draft.deliver) !== JSON.stringify(edited.deliver)) fail("审定输出未反映逐条编辑后的 deliver");
+      if (JSON.stringify(reviewed.json.draft.refuse) !== JSON.stringify(edited.refuse)) fail("审定输出未反映逐条编辑后的 refuse");
+      if (!reviewed.json.draft.criteria.every((c) => typeof c.counterCase === "string" && c.counterCase.trim() !== "")) {
+        fail("审定输出判据缺 counterCase");
+      }
+      if (reviewed.json.draft.deadline !== "2027-02-15T00:00:00.000Z" || reviewed.json.draft.atRisk !== 300) {
+        fail(`审定输出期限/在险额不符：${reviewed.json.draft.deadline}/${reviewed.json.draft.atRisk}`);
+      }
+      if (JSON.stringify(JSON.parse(readFileSync(reviewOut, "utf8"))) !== JSON.stringify(reviewed.json)) {
+        fail("review --out 与 --json 输出不一致");
+      }
+
+      // 每条判据带 counterCase：写不出的被拒并点名
+      const badCounter = cloneRecruiterDraft();
+      delete badCounter.criteria[1].counterCase;
+      const badCounterFile = path.join(dir, "bad-counter.json");
+      writeFileSync(badCounterFile, JSON.stringify(badCounter));
+      const badReview = runRecruiterCli(["review", "--input", badCounterFile, "--json"]);
+      if (badReview.status !== 1) fail(`缺 counterCase 应 exit 1：${badReview.status} ${badReview.stderr}`);
+      if (
+        badReview.json?.ok !== false ||
+        badReview.json?.status !== "refused" ||
+        badReview.json?.code !== "COUNTERCASE_REQUIRED"
+      ) {
+        fail(`缺 counterCase 应 refused/COUNTERCASE_REQUIRED：${JSON.stringify(badReview.json).slice(0, 200)}`);
+      }
+      if (!badReview.json.missing?.includes("criteria[1].counterCase")) {
+        fail(`missing 未点名 criteria[1].counterCase：${JSON.stringify(badReview.json.missing)}`);
+      }
+      if (
+        badReview.json.rejectedCriteria?.[0]?.index !== 1 ||
+        badReview.json.rejectedCriteria?.[0]?.criterion !== "rerun-passed" ||
+        badReview.json.rejectedCriteria?.[0]?.code !== "COUNTERCASE_REQUIRED"
+      ) {
+        fail(`rejectedCriteria 未点名写不出反例的判据：${JSON.stringify(badReview.json.rejectedCriteria)}`);
+      }
+
+      // 期限与在险额必填：缺任一 refused 点名
+      const noMoney = cloneRecruiterDraft();
+      delete noMoney.deadline;
+      delete noMoney.atRisk;
+      const noMoneyFile = path.join(dir, "no-money.json");
+      writeFileSync(noMoneyFile, JSON.stringify(noMoney));
+      const noMoneyReview = runRecruiterCli(["review", "--input", noMoneyFile, "--json"]);
+      if (noMoneyReview.status !== 1 || noMoneyReview.json?.ok !== false || noMoneyReview.json?.status !== "refused") {
+        fail(`缺期限/在险额应 refused：${noMoneyReview.stderr || noMoneyReview.stdout}`);
+      }
+      if (!noMoneyReview.json.missing?.includes("deadline") || !noMoneyReview.json.missing?.includes("atRisk")) {
+        fail(`期限/在险额未点名必填：${JSON.stringify(noMoneyReview.json?.missing)}`);
+      }
+      if (noMoneyReview.json.checks?.deadline !== false || noMoneyReview.json.checks?.atRisk !== false) {
+        fail("缺期限/在险额 checks 应为 false");
+      }
+
+      // 审定不通过的草案不得立契/写账本
+      const ledger = path.join(dir, "ledger.json");
+      const badIssue = runRecruiterCli(["issue", "--draft", badCounterFile, "--ledger", ledger, "--now", RECRUITER_NOW, "--json"]);
+      if (badIssue.status !== 1 || badIssue.json?.issued !== false) fail("缺 counterCase 的草案不得立契");
+      if (existsSync(ledger)) fail("审定不通过不得写账本");
+
+      // 审定通过 → 立契入账 cm-*（幂等）
+      const issueOut = path.join(dir, "issued.json");
+      const issued = runRecruiterCli([
+        "issue",
+        "--draft",
+        draftFile,
+        "--ledger",
+        ledger,
+        "--now",
+        RECRUITER_NOW,
+        "--out",
+        issueOut,
+        "--json",
+      ]);
+      if (issued.status !== 0) fail(`issue 应成功：${issued.stderr || issued.stdout}`);
+      if (!/^cm-[0-9a-f]{12}$/.test(issued.json?.commitmentId ?? "")) fail(`承诺 id 非法：${issued.json?.commitmentId}`);
+      const cm = issued.json.commitment ?? {};
+      if (JSON.stringify(cm.deliver) !== JSON.stringify(edited.deliver) || JSON.stringify(cm.refuse) !== JSON.stringify(edited.refuse)) {
+        fail("立契未带逐条编辑后的 deliver/refuse");
+      }
+      if (!cm.criteria?.every((c) => c.counterCase)) fail("立契承诺判据缺 counterCase");
+      if (cm.deadline !== "2027-02-15T00:00:00.000Z" || cm.atRisk !== 300) fail("立契承诺缺期限/在险额");
+      if (JSON.stringify(cm.criteriaVersion) !== JSON.stringify({ "deliverable-landed": 1, "rerun-passed": 1 })) {
+        fail(`判据版本不符：${JSON.stringify(cm.criteriaVersion)}`);
+      }
+      const ledgerDoc = JSON.parse(readFileSync(ledger, "utf8"));
+      if (ledgerDoc.commitments?.length !== 1 || ledgerDoc.criteria?.length !== 2) fail("承诺/判据未正确写入登记账");
+      if (JSON.stringify(JSON.parse(readFileSync(issueOut, "utf8"))) !== JSON.stringify(issued.json)) {
+        fail("issue --out 与 --json 输出不一致");
+      }
+      const ledgerText = readFileSync(ledger, "utf8");
+      const again = runRecruiterCli([
+        "issue",
+        "--draft",
+        draftFile,
+        "--ledger",
+        ledger,
+        "--now",
+        RECRUITER_LATER,
+        "--json",
+      ]);
+      if (again.status !== 0 || again.json?.added !== false || again.json?.commitmentId !== issued.json.commitmentId) {
+        fail("重复立契应幂等返回原承诺");
+      }
+      if (readFileSync(ledger, "utf8") !== ledgerText) fail("重复立契不应重写账本");
+      return "审定承诺：deliver/refuse 逐条可编辑（set/add/remove）且互不影响；每条判据带 counterCase（写不出拒 COUNTERCASE_REQUIRED 并点名）；期限与在险额必填（缺项 refused 点名）；通过后立契入账 cm-*（幂等，拒绝不落账）";
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  "us-h-recruiter-write-commitment.acc-h-commit-2": () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "career-recruiter-commit-2-"));
+    try {
+      const draftFile = path.join(dir, "draft.json");
+      writeFileSync(draftFile, JSON.stringify(RECRUITER_DRAFT));
+      const ledger = path.join(dir, "ledger.json");
+      const issued = runRecruiterCli([
+        "issue",
+        "--draft",
+        draftFile,
+        "--ledger",
+        ledger,
+        "--now",
+        RECRUITER_NOW,
+        "--json",
+      ]);
+      if (issued.status !== 0) fail(`issue 应成功：${issued.stderr || issued.stdout}`);
+      const oldId = issued.json?.commitmentId;
+      if (!/^cm-[0-9a-f]{12}$/.test(oldId ?? "")) fail(`承诺 id 非法：${oldId}`);
+
+      // 给老承诺登记一条裁决（复用 commitment-ledger CLI 真跑）
+      const verdict = runLedger([
+        "register-verdict",
+        "--ledger",
+        ledger,
+        "--data",
+        JSON.stringify({
+          commitmentId: oldId,
+          state: "pass",
+          verdictBy: "judge-li",
+          evidence: [{ ref: "file:reports/commitment-review.md" }],
+          decidedAt: "2026-12-28T06:30:00.000Z",
+        }),
+        "--json",
+      ]);
+      if (!/^v-[0-9a-f]{12}$/.test(verdict?.id ?? "")) fail(`裁决未登记：${JSON.stringify(verdict).slice(0, 200)}`);
+      const ledgerBefore = readFileSync(ledger, "utf8");
+
+      // 发出后想改判据 → 拒绝并提示「想换判据 = 重新立一份承诺」，账本零改动
+      const changesFile = path.join(dir, "changes.json");
+      writeFileSync(
+        changesFile,
+        JSON.stringify({
+          changes: {
+            criteria: [
+              {
+                criterion: "deliverable-landed",
+                kind: "artifact-landed",
+                statement: "改判据",
+                counterCase: "只交半成品",
+              },
+            ],
+          },
+        }),
+      );
+      const amended = runRecruiterCli([
+        "amend",
+        "--ledger",
+        ledger,
+        "--commitment",
+        oldId,
+        "--input",
+        changesFile,
+        "--json",
+      ]);
+      if (amended.status !== 1) fail(`改判据应被拒 exit 1：${amended.status} ${amended.stderr}`);
+      if (
+        amended.json?.ok !== false ||
+        amended.json?.status !== "rejected" ||
+        amended.json?.code !== "CRITERIA_FROZEN_AFTER_ISSUE"
+      ) {
+        fail(`改判据拒绝结构不符：${JSON.stringify(amended.json).slice(0, 200)}`);
+      }
+      if (!String(amended.json.message ?? "").includes("想换判据 = 重新立一份承诺")) {
+        fail(`未提示「想换判据 = 重新立一份承诺」：${amended.json?.message}`);
+      }
+      if (amended.json.requiresNewCommitment !== true || amended.json.rejected !== true) {
+        fail("拒绝结果缺 requiresNewCommitment/rejected");
+      }
+      if (amended.json.original?.id !== oldId || amended.json.original?.criteria?.length !== 2) {
+        fail("拒绝结果缺老承诺原判据快照");
+      }
+      if (amended.json.original.verdicts?.length !== 1 || amended.json.original.verdicts[0].id !== verdict.id) {
+        fail("拒绝结果缺老承诺原裁决快照");
+      }
+      if (JSON.stringify(amended.json.original.criteriaVersion) !== JSON.stringify({ "deliverable-landed": 1, "rerun-passed": 1 })) {
+        fail(`老承诺判据版本不符：${JSON.stringify(amended.json.original.criteriaVersion)}`);
+      }
+      if (readFileSync(ledger, "utf8") !== ledgerBefore) fail("改判据被拒后账本被改动（老承诺/裁决应原样留存）");
+
+      // 读面核对：老承诺带原判据与裁决留存
+      const view = runLedger(["read", "--ledger", ledger, "--commitment", oldId, "--json"]);
+      const cm = view.commitments?.[0];
+      if (!cm || cm.criteria?.length !== 2 || !cm.criteria.every((c) => c.counterCase)) {
+        fail("老承诺原判据未留存");
+      }
+      const oldCrit = cm.criteria.find((c) => c.criterion === "deliverable-landed");
+      if (oldCrit?.counterCase !== "只有口头承诺没有落盘交付物") fail(`老承诺判据被改写：${JSON.stringify(oldCrit)}`);
+      if (cm.verdicts?.length !== 1 || cm.verdicts[0].id !== verdict.id || cm.verdicts[0].state !== "pass") {
+        fail("老承诺裁决未留存");
+      }
+      if (JSON.stringify(cm.verdicts[0].criterionVersions) !== JSON.stringify({ "deliverable-landed": 1, "rerun-passed": 1 })) {
+        fail("老裁决判据版本快照被改动");
+      }
+
+      // 换判据只能重新立一份承诺：新 cm-* 入账，老承诺与老裁决原样并存
+      const newDraft = cloneRecruiterDraft();
+      newDraft.criteria[0].counterCase = "只交半成品";
+      newDraft.criteria.push({
+        criterion: "reference-checked",
+        kind: "reference-checked",
+        statement: "至少一位推荐人可联系",
+        counterCase: "推荐人无法联系",
+      });
+      const newDraftFile = path.join(dir, "new-draft.json");
+      writeFileSync(newDraftFile, JSON.stringify(newDraft));
+      const restated = runRecruiterCli([
+        "restate",
+        "--ledger",
+        ledger,
+        "--supersedes",
+        oldId,
+        "--draft",
+        newDraftFile,
+        "--now",
+        RECRUITER_LATER,
+        "--json",
+      ]);
+      if (restated.status !== 0) fail(`restate 应成功：${restated.stderr || restated.stdout}`);
+      if (restated.json?.status !== "restated" || restated.json?.supersedes !== oldId) {
+        fail(`restate 结构不符：${JSON.stringify(restated.json).slice(0, 200)}`);
+      }
+      const newId = restated.json.newCommitmentId;
+      if (!/^cm-[0-9a-f]{12}$/.test(newId ?? "") || newId === oldId) fail(`重新立契应产生新承诺 id：${newId}`);
+      const finalLedger = JSON.parse(readFileSync(ledger, "utf8"));
+      if (finalLedger.commitments?.length !== 2) fail(`老+新承诺应同时留存：${finalLedger.commitments?.length}`);
+      const oldAfter = finalLedger.commitments.find((c) => c.id === oldId);
+      const newAfter = finalLedger.commitments.find((c) => c.id === newId);
+      if (!oldAfter || !newAfter) fail("老/新承诺缺一");
+      if (JSON.stringify(oldAfter.criteriaVersion) !== JSON.stringify({ "deliverable-landed": 1, "rerun-passed": 1 })) {
+        fail("重新立契改动了老承诺判据版本");
+      }
+      if (oldAfter.criteria.find((c) => c.criterion === "deliverable-landed")?.counterCase !== "只有口头承诺没有落盘交付物") {
+        fail("重新立契改动了老承诺原判据");
+      }
+      if (finalLedger.verdicts?.length !== 1 || finalLedger.verdicts[0].commitmentId !== oldId) {
+        fail("老裁决未留存");
+      }
+      if (JSON.stringify(newAfter.criteriaVersion) !== JSON.stringify({ "deliverable-landed": 1, "reference-checked": 1, "rerun-passed": 1 })) {
+        fail(`新承诺判据版本不符：${JSON.stringify(newAfter.criteriaVersion)}`);
+      }
+      return "承诺发出后改判据被拒（CRITERIA_FROZEN_AFTER_ISSUE，提示「想换判据 = 重新立一份承诺」），账本零改动、老承诺带原判据与原裁决留存；restate 重新立契得新 cm-*，老承诺与老裁决原样并存";
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

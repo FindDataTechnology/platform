@@ -1,0 +1,40 @@
+# 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-adm-resource-plan-approval-evidence
+    files:
+      - scripts/test-adm-resource-plan.mjs
+      - openspec/changes/archive/2026-12-29-facet-adm-resource-plan-approval-evidence/.openspec.yaml
+      - openspec/changes/archive/2026-12-29-facet-adm-resource-plan-approval-evidence/acceptance.yaml
+      - openspec/changes/archive/2026-12-29-facet-adm-resource-plan-approval-evidence/proposal.md
+      - openspec/changes/archive/2026-12-29-facet-adm-resource-plan-approval-evidence/tasks.md
+      - openspec/changes/archive/2026-12-29-facet-adm-resource-plan-approval-evidence/tasks.yaml
+      - openspec/changes/archive/2026-12-29-facet-adm-resource-plan-approval-evidence/specs/ability-decision-model/spec.md
+      - openspec/specs/ability-decision-model/spec.md
+      - product-blueprints/ability-decision-model.yaml
+      - docs/tide/sprints/sprint-20261229-032154/pkt-076-change-summary/instance.json
+    acceptance:
+      - id: unit-and-scenarios
+        kind: command-succeeds
+        command: node --test test/adm-resource-plan.test.mjs && node scripts/test-adm-resource-plan.mjs --all
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: facet-adm-resource-plan-approval-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs facet-adm-resource-plan-approval-evidence
+      - id: probes-green
+        kind: command-succeeds
+        command: node scripts/test-adm-resource-plan.mjs --story us-adm-resource-plan-approval --scenario ac-adm-plan-approval && node scripts/test-adm-resource-plan.mjs --story us-adm-resource-plan-approval --scenario ac-adm-run-cap
+      - id: blueprint-strict
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs product-blueprints/ability-decision-model.yaml --strict
+    cls: codeable
