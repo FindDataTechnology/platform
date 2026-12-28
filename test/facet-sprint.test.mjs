@@ -543,6 +543,56 @@ test("facet sprint dispatches before slow background worktree cleanup finishes",
   }
 });
 
+test("facet sprint reclaims terminal worktrees concurrently", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-cleanup-concurrency-"));
+  try {
+    await runCli(["plan", "--repo", repo, "--limit", "3", "--capacity", "3", "--id", "cleanup-concurrency", "--dir", store]);
+    const recordPath = path.join(store, "cleanup-concurrency.json");
+    const rec = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+    for (const idx of [0, 1]) {
+      const packet = rec.packets[idx];
+      const staleWt = path.join(store, "cleanup-concurrency", "workbenches", packet.id);
+      git(repo, ["worktree", "add", "--detach", staleWt, "HEAD"]);
+      fs.writeFileSync(path.join(staleWt, "stale.txt"), "stale\n");
+      packet.status = "integrated";
+      packet.worktree = staleWt;
+      packet.branch = `sprint/cleanup-concurrency/${packet.id}`;
+      packet.commitSha = git(repo, ["rev-parse", "HEAD"]);
+    }
+    fs.writeFileSync(recordPath, JSON.stringify(rec, null, 2) + "\n");
+    let activeCleanups = 0;
+    let maxActiveCleanups = 0;
+    let cleanupCalls = 0;
+    const r = await runCli(["run", "--id", "cleanup-concurrency", "--dir", store, "--capacity", "1", "--harness", "doubao-acp", "--auto-integrate"], {
+      env: { ...process.env, FACET_SPRINT_MIN_FREE_MB: "0", FACET_SPRINT_WORKTREE_CLEANUP_CONCURRENCY: "2", FACET_SPRINT_WORKTREE_CLEANUP_TIMEOUT_MS: "5000" },
+      removeWorktree: async (wt) => {
+        cleanupCalls += 1;
+        activeCleanups += 1;
+        maxActiveCleanups = Math.max(maxActiveCleanups, activeCleanups);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        activeCleanups -= 1;
+        try { fs.rmSync(wt, { recursive: true, force: true }); } catch { /* ignore */ }
+        return { ok: true };
+      },
+      runChatTurn: async ({ packet }) => {
+        fs.writeFileSync(path.join(packet.worktree, "ok.txt"), "ok\n");
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nok", sessionId: "sid-cleanup-concurrency" } };
+      },
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.ok(cleanupCalls >= 2, "both stale worktrees requested cleanup");
+    assert.equal(maxActiveCleanups, 2, "terminal worktree cleanup runs in parallel");
+    assert.ok(r.out.cleanup.completed >= 2, JSON.stringify(r.out.cleanup));
+    const after = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+    assert.ok(after.packets[0].worktreeRemovedAt);
+    assert.ok(after.packets[1].worktreeRemovedAt);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
 test("facet sprint bounds a hanging worktree cleanup and records the timeout", async () => {
   const repo = makeRepo();
   const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-cleanup-timeout-"));
