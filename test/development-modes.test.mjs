@@ -1592,3 +1592,88 @@ test("stage-scoped materials validate against method stages and filter serial pr
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test("sprint lifecycle emits packet_ready and packet_integrated A2A events routed to the human owner", async () => {
+  const repo = makeRepoWithMode();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-lifecycle-a2a-"));
+  try {
+    const modePath = path.join(repo, "modes", "fast-sprint", "mode.json");
+    const manifest = JSON.parse(fs.readFileSync(modePath, "utf8"));
+    manifest.method.bindings = {
+      ...(manifest.method.bindings ?? {}),
+      a2a: {
+        ...(manifest.method.bindings?.a2a ?? {}),
+        channel: "tide.sprint",
+        notifyOn: ["verify_failed", "packet_ready", "packet_integrated"],
+        roleEndpoints: { worker: "http://role-worker.local:19090" },
+        ownerEndpoints: { "alice@example.com": "http://owner-alice.local:19091" },
+      },
+    };
+    fs.writeFileSync(modePath, JSON.stringify(manifest, null, 2) + "\n");
+    git(repo, ["add", "."]);
+    git(repo, ["commit", "-qm", "enable lifecycle a2a events"]);
+
+    let r = await runSprintCli(["plan", "--repo", repo, "--limit", "1", "--id", "lifecycle-a2a", "--dir", store]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    const recordPath = path.join(store, "lifecycle-a2a.json");
+    const record = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+    record.packets[0].ownership = {
+      assignee: "alice@example.com",
+      assignedBy: "lead",
+      assignedAt: "2026-12-29T00:00:00.000Z",
+      action: "claim",
+    };
+    fs.writeFileSync(recordPath, JSON.stringify(record, null, 2) + "\n");
+
+    const urls = [];
+    const events = [];
+    const fetch = async (url, init) => {
+      urls.push(String(url));
+      events.push(JSON.parse(JSON.parse(init.body).params.message.parts[0].text));
+      return { ok: true, status: 200, text: async () => JSON.stringify({ result: { parts: [{ kind: "text", text: "received" }] } }) };
+    };
+
+    r = await runSprintCli([
+      "run", "--id", "lifecycle-a2a", "--dir", store, "--capacity", "1", "--timeout-ms", "5000",
+      "--no-auto-integrate", "--no-auto-land",
+    ], {
+      fetch,
+      runChatTurn: async ({ packet }) => {
+        fs.writeFileSync(path.join(packet.worktree, `${packet.id}.txt`), "lifecycle work\n");
+        fillPacketDocuments(packet);
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nimplemented lifecycle", sessionId: "sid-" + packet.id } };
+      },
+      sleep: async () => {},
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.stats.byStatus.awaiting_integration, 1, JSON.stringify(r.out));
+    assert.deepEqual(events.map((e) => e.event), ["packet_ready"]);
+    assert.equal(urls[0], "http://owner-alice.local:19091/");
+    assert.equal(events[0].owner, "alice@example.com");
+    assert.equal(events[0].status, "awaiting_integration");
+    let shown = await runSprintCli(["show", "--id", "lifecycle-a2a", "--dir", store]);
+    let pkt = shown.out.packets[0];
+    assert.equal(pkt.a2aNotification.event, "packet_ready");
+    assert.equal(pkt.a2aNotification.routedBy, "owner");
+    assert.equal(pkt.a2aNotification.owner, "alice@example.com");
+
+    r = await runSprintCli(["integrate", "--id", "lifecycle-a2a", "--dir", store], { fetch });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.integrated, 1, JSON.stringify(r.out));
+    assert.deepEqual(events.map((e) => e.event), ["packet_ready", "packet_integrated"]);
+    assert.equal(urls[1], "http://owner-alice.local:19091/");
+    assert.equal(events[1].owner, "alice@example.com");
+    assert.equal(events[1].status, "integrated");
+    assert.ok(events[1].integratedAt, JSON.stringify(events[1]));
+    assert.ok(events[1].integrationBranch, JSON.stringify(events[1]));
+    shown = await runSprintCli(["show", "--id", "lifecycle-a2a", "--dir", store]);
+    pkt = shown.out.packets[0];
+    assert.equal(pkt.status, "integrated");
+    assert.equal(pkt.a2aNotification.event, "packet_integrated");
+    assert.equal(pkt.a2aNotification.routedBy, "owner");
+    assert.equal(pkt.a2aNotification.endpoint, "http://owner-alice.local:19091");
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});

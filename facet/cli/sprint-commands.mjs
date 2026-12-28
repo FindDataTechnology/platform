@@ -796,6 +796,69 @@ function commitPacketWorktree({ sprint, packet }) {
   return { ok: true, changed: changedFiles.length > 0, commitSha: head, changedFiles };
 }
 
+function packetEventPayload(sprint, packet, responsibility, ownership) {
+  const blockingGates = (Array.isArray(packet.gateResults) ? packet.gateResults : [])
+    .filter((g) => g && g.required && g.blocking && g.status !== "passed" && g.status !== "skipped")
+    .map((g) => g.id);
+  return {
+    sprintId: sprint.sprintId,
+    packetId: packet.id,
+    title: packet.title,
+    status: packet.status,
+    error: String(packet.lastError ?? "").slice(-500),
+    branch: packet.branch ?? null,
+    commitSha: packet.commitSha ?? null,
+    stage: responsibility?.stage ?? null,
+    stageTitle: responsibility?.stageTitle ?? null,
+    stageStatus: responsibility?.stageStatus ?? null,
+    stageRole: responsibility?.role ?? null,
+    stageRoleTitle: responsibility?.roleTitle ?? null,
+    stageResponsibility: responsibility?.responsibility ?? null,
+    owner: ownership?.assignee ?? null,
+    ownership,
+    blockingGates,
+    ...(packet.integratedAt ? { integratedAt: packet.integratedAt } : {}),
+    ...(sprint.integration?.branch ? { integrationBranch: sprint.integration.branch } : {}),
+    ...(sprint.integration?.head ? { integrationHead: sprint.integration.head } : {}),
+  };
+}
+
+async function notifyPacketA2A({
+  sprint,
+  packet,
+  event,
+  modeMethod = null,
+  env = process.env,
+  fetchImpl = null,
+  persist = null,
+} = {}) {
+  if (!sprint || !packet || !event) return null;
+  const method = modeMethod ?? sprint.modeSnapshot?.method ?? sprint.modePlugin?.method ?? null;
+  const responsibility = deriveStageResponsibility(method, packet);
+  const ownership = packet.ownership && packet.ownership.assignee
+    ? {
+      assignee: packet.ownership.assignee,
+      assignedBy: packet.ownership.assignedBy ?? null,
+      assignedAt: packet.ownership.assignedAt ?? null,
+      action: packet.ownership.action ?? null,
+    }
+    : null;
+  const note = await maybeNotifyA2A({
+    bindings: method?.bindings,
+    event,
+    role: responsibility?.role ?? null,
+    owner: ownership?.assignee ?? null,
+    payload: packetEventPayload(sprint, packet, responsibility, ownership),
+    env,
+    fetchImpl: fetchImpl ?? (globalThis.fetch ? globalThis.fetch.bind(globalThis) : null),
+  });
+  if (note && (!note.skipped || !packet.a2aNotification)) {
+    packet.a2aNotification = note;
+    if (typeof persist === "function") persist();
+  }
+  return note;
+}
+
 async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, persist, facetScript, isCircuitOpen = null, verifyCommand = null }) {
   const env = deps.env ?? process.env;
   const modeMethod = sprint.modeSnapshot?.method ?? sprint.modePlugin?.method ?? null;
@@ -844,49 +907,20 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
         ? "verify_failed"
         : packet.status === "failed"
           ? "packet_failed"
-          : null;
+          : packet.status === "awaiting_integration"
+            ? "packet_ready"
+            : null;
     if (!event) return;
-    const responsibility = deriveStageResponsibility(modeMethod, packet);
-    const ownership = packet.ownership && packet.ownership.assignee
-      ? {
-        assignee: packet.ownership.assignee,
-        assignedBy: packet.ownership.assignedBy ?? null,
-        assignedAt: packet.ownership.assignedAt ?? null,
-        action: packet.ownership.action ?? null,
-      }
-      : null;
-    const blockingGates = (Array.isArray(packet.gateResults) ? packet.gateResults : [])
-      .filter((g) => g && g.required && g.blocking && g.status !== "passed" && g.status !== "skipped")
-      .map((g) => g.id);
-    const note = await maybeNotifyA2A({
-      bindings: modeMethod?.bindings,
+    await notifyPacketA2A({
+      sprint,
+      packet,
       event,
-      role: responsibility?.role ?? null,
-      owner: ownership?.assignee ?? null,
-      payload: {
-        sprintId: sprint.sprintId,
-        packetId: packet.id,
-        title: packet.title,
-        status: packet.status,
-        error: String(packet.lastError ?? "").slice(-500),
-        branch: packet.branch ?? null,
-        commitSha: packet.commitSha ?? null,
-        stage: responsibility?.stage ?? null,
-        stageTitle: responsibility?.stageTitle ?? null,
-        stageStatus: responsibility?.stageStatus ?? null,
-        stageRole: responsibility?.role ?? null,
-        stageRoleTitle: responsibility?.roleTitle ?? null,
-        stageResponsibility: responsibility?.responsibility ?? null,
-        owner: ownership?.assignee ?? null,
-        ownership,
-        blockingGates,
-      },
+      modeMethod,
       env,
-      fetchImpl: deps.fetch ?? (globalThis.fetch ? globalThis.fetch.bind(globalThis) : null),
+      fetchImpl: deps.fetch ?? null,
+      persist,
     });
-    if (note) packet.a2aNotification = note;
   };
-
   try {
     const root = sprint.worktreeRoot || path.join(sprintStoreDir(env), sprint.sprintId);
     packet.worktree = packet.worktree || path.join(root, "workbenches", packet.id);
@@ -1736,6 +1770,16 @@ if (preserveIds.has(p.id) || isStagedIncompletePacket(p, runMethod)) { keep.add(
             }
           }
           scheduleWorktreeCleanup(packet);
+          if (packet.status === "integrated") {
+            await notifyPacketA2A({
+              sprint,
+              packet,
+              event: "packet_integrated",
+              env,
+              fetchImpl: deps.fetch ?? null,
+              persist,
+            });
+          }
           if (autoLand && packet.status === "integrated") void requestAutoLand();
         } catch (err) {
           packet.status = "verify_failed";
@@ -2216,7 +2260,7 @@ async function landIntegration({ sprint, persist, remote = "gitee", push = true,
   throw Object.assign(new Error(`land push failed after ${maxAttempts} attempts: ${String(lastError ?? "").slice(-500)}`), { code: "SPRINT_LAND_PUSH_FAILED" });
 }
 
-function runJudge({ flags, deps = {} }) {
+async function runJudge({ flags, deps = {} }) {
   const sprint = loadRecordOrThrow(flags);
   const packetId = String(flags.packet ?? "").trim();
   const gateId = String(flags.gate ?? "").trim();
@@ -2319,6 +2363,17 @@ function runJudge({ flags, deps = {} }) {
     packet.gateResults = packet.gateResults.map((g) => (g.id === gateId ? { ...g, judge: judgeMeta } : g));
   }
   persist();
+  if (decision.statusChanged && decision.packetStatus === "awaiting_integration") {
+    await notifyPacketA2A({
+      sprint,
+      packet,
+      event: "packet_ready",
+      modeMethod: method,
+      env: deps.env ?? process.env,
+      fetchImpl: deps.fetch ?? null,
+      persist,
+    });
+  }
   return {
     ok: true,
     sprintId: sprint.sprintId,
@@ -2335,7 +2390,7 @@ function runJudge({ flags, deps = {} }) {
   };
 }
 
-function runApprove({ flags }) {
+async function runApprove({ flags, deps = {} }) {
   const sprint = loadRecordOrThrow(flags);
   const decision = decideSprintGate(sprint, {
     packetId: flags.packet,
@@ -2344,10 +2399,27 @@ function runApprove({ flags }) {
     by: flags.by ?? "operator",
     note: flags.note ?? "",
   });
-  if (flags.file) {
-    fs.writeFileSync(path.resolve(flags.file), JSON.stringify(sprint, null, 2) + "\n", "utf8");
-  } else {
-    saveSprintRecord(sprint, { dir: flags.dir ? path.resolve(flags.dir) : null });
+  const persist = () => {
+    if (flags.file) {
+      fs.writeFileSync(path.resolve(flags.file), JSON.stringify(sprint, null, 2) + "\n", "utf8");
+    } else {
+      saveSprintRecord(sprint, { dir: flags.dir ? path.resolve(flags.dir) : null });
+    }
+  };
+  persist();
+  if (decision.statusChanged && decision.packetStatus === "awaiting_integration") {
+    const packet = (sprint.packets ?? []).find((p) => p.id === decision.packetId);
+    if (packet) {
+      await notifyPacketA2A({
+        sprint,
+        packet,
+        event: "packet_ready",
+        modeMethod: sprint.modeSnapshot?.method ?? sprint.modePlugin?.method ?? null,
+        env: deps.env ?? process.env,
+        fetchImpl: deps.fetch ?? null,
+        persist,
+      });
+    }
   }
   return {
     ok: true,
@@ -2546,7 +2618,7 @@ function runReopen({ flags }) {
   };
 }
 
-async function runIntegrate({ flags }) {
+async function runIntegrate({ flags, deps = {} }) {
   const sprint = loadRecordOrThrow(flags);
   const dir = flags.dir ? path.resolve(flags.dir) : null;
   const persist = () => saveSprintRecord(sprint, { dir: dir ?? null });
@@ -2578,6 +2650,18 @@ async function runIntegrate({ flags }) {
   const open = sprint.packets.filter((p) => ["queued", "running", "interrupted", "failed", "blocked", "no_changes", "awaiting_integration"].includes(p.status));
   sprint.status = open.length ? "partially_integrated" : "integrated";
   persist();
+  for (const packet of targets) {
+    if (packet.status !== "integrated") continue;
+    await notifyPacketA2A({
+      sprint,
+      packet,
+      event: "packet_integrated",
+      modeMethod: method,
+      env: deps.env ?? process.env,
+      fetchImpl: deps.fetch ?? null,
+      persist,
+    });
+  }
   return {
     ok: true,
     sprintId: sprint.sprintId,
@@ -2728,7 +2812,7 @@ async function runLoop({ flags, deps = {} }) {
     )
   ) && p.branch && p.commitSha);
   if (autoIntegrate && awaiting.length) {
-    const integrateOut = await runIntegrate({ flags: { ...flags, id, "auto-integrate": autoIntegrate } });
+    const integrateOut = await runIntegrate({ flags: { ...flags, id, "auto-integrate": autoIntegrate }, deps });
     postIntegrate = { integrated: integrateOut.integrated, results: integrateOut.results };
     if (autoLand) {
       const afterIntegrate = readSprintRecord(id, { dir, env });
@@ -2790,11 +2874,11 @@ export async function sprintMain(argv = [], deps = {}) {
     else if (cmd === "loop") result = await runLoop({ flags, deps });
     else if (cmd === "recover") result = runRecover({ flags });
     else if (cmd === "cleanup") result = runCleanup({ flags });
-    else if (cmd === "approve") result = runApprove({ flags });
+    else if (cmd === "approve") result = await runApprove({ flags, deps });
     else if (cmd === "owner") result = runOwner({ flags });
     else if (cmd === "reopen") result = runReopen({ flags });
-    else if (cmd === "judge") result = runJudge({ flags, deps });
-    else if (cmd === "integrate") result = await runIntegrate({ flags });
+    else if (cmd === "judge") result = await runJudge({ flags, deps });
+    else if (cmd === "integrate") result = await runIntegrate({ flags, deps });
     else if (cmd === "land") result = await runLand({ flags });
     else throw Object.assign(new Error("unknown sprint subcommand: " + cmd), { code: "USAGE" });
     outputJson(result, log);
