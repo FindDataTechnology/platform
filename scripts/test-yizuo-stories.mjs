@@ -93,6 +93,31 @@ const runRoleWorkspaceScenario = (scenario, label) => {
   return `${label}（${scenario} 用例通过 ${m[1]} 条）`;
 };
 
+// us-yz-workspace-lifecycle（workspace 归档与恢复：数据不丢、成员可见）：A1/A2
+// 由 test/fleet-workspace-lifecycle.test.mjs（主站路由 + 真实 sqlite 落盘）与
+// test/facet-workspace-lifecycle.test.mjs（facet 供应域路由 + 真实 sqlite）跑出。
+const runWorkspaceLifecycleScenario = (scenario, label) => {
+  let total = 0;
+  for (const file of ["test/fleet-workspace-lifecycle.test.mjs", "test/facet-workspace-lifecycle.test.mjs"]) {
+    let out = "";
+    try {
+      out = execFileSync(
+        "node",
+        ["--test", `--test-name-pattern=^${scenario}`, path.join(ROOT, file)],
+        { cwd: ROOT, encoding: "utf8", timeout: 180_000, maxBuffer: 32 << 20, stdio: ["ignore", "pipe", "pipe"] },
+      );
+    } catch (e) {
+      fail(`${label} 未通过（${file}）：${`${e?.stdout ?? ""}${e?.stderr ?? ""}`.trim().slice(-400)}`);
+    }
+    const pass = /^(?:#|ℹ)\s*pass\s+(\d+)/m.exec(out);
+    const failed = /^(?:#|ℹ)\s*fail\s+(\d+)/m.exec(out);
+    if (!pass || Number(pass[1]) < 1) fail(`${label} 没有执行到用例（${file}）`);
+    if (failed && Number(failed[1]) > 0) fail(`${label} 有失败用例（${file}）`);
+    total += Number(pass[1]);
+  }
+  return `${label}（${scenario} 用例通过 ${total} 条）`;
+};
+
 const CHECKS = {
   "S-story-status-one-screen.A1": () => {
     const out = runBP(["list"]);
@@ -145,6 +170,10 @@ const CHECKS = {
     runRoleWorkspaceScenario("A1", "按角色开 workspace 首配产出套装、专家与首屏且打开即在工作面"),
   "us-yz-role-assembled-workspace.A2": () =>
     runRoleWorkspaceScenario("A2", "角色无已发布套装时报告配置缺失且零副作用"),
+  "us-yz-workspace-lifecycle.A1": () =>
+    runWorkspaceLifecycleScenario("A1", "归档后默认列表隐藏、成员访问得到已归档提示（非 404）"),
+  "us-yz-workspace-lifecycle.A2": () =>
+    runWorkspaceLifecycleScenario("A2", "恢复后团队、编制与历史运行记录完整回来"),
   "S-blueprint-coauthor-draft.A1": () => {
     // 蓝图共创只改目标字段：判「校验器的 draft 提案机制在」——蓝图版本历史必写
     const strict = execFileSync("node", [path.join(ROOT,"scripts/check-product-blueprint.mjs"), "--strict"], { cwd: ROOT, encoding:"utf8", timeout: 60_000, stdio: ["ignore","pipe","pipe"] });
