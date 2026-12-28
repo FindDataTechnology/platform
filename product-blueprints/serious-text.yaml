@@ -59,7 +59,7 @@
 # 本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-12 b7 试点），b7 第 2 轮按实现事实与
 # 愿景分界（ready vs draft）修订；采用权仍在人。
 schema: product-blueprint/v1
-version: 13
+version: 14
 updated: 2026-12-29
 
 vision: >-
@@ -427,6 +427,14 @@ user_stories:
     status: draft
     roles: [r-lawyer, r-ops]
     domains: [serious-text]
+    links:
+      # 指针：实现与测试于 2026-12-29 sprint-20261229-000715 pkt-120 落地
+      # （lib/legal-text-saved-search.js / server/routes/legal-text.js /
+      # lib/legal-text-saved-search.test.js / server/routes/legal-text.test.js /
+      # scripts/test-serious-text-stories.mjs）；本 change 只做场景证据载体
+      # （acceptance.yaml + 可复跑探针）。
+      changes:
+        - serious-text-saved-search-evidence
     acceptance:
       - id: acc-st-saved-1
         given: 一次已调好的检索（条件含文书口径等）
@@ -507,6 +515,10 @@ user_stories:
         then: 判 unverified 并附说明，不猜测状态；响应 summary 给出 total/ok/warn/fail/unverified 计数
 
 history:
+  - version: 14
+    date: 2026-12-29
+    note: >-
+      补齐 us-st-saved-search 故事证据载体：新增 change serious-text-saved-search-evidence，蓝图故事登记 links.changes 并由 acceptance.yaml 用 command-succeeds 绑定 scripts/test-serious-text-stories.mjs 两条场景判据（真实调用 lib/legal-text-saved-search.js / lib/legal-text-caliber.js：已调好的检索（含文书口径与历史版本开关）保存命名后按名重放 stable_id/口径/总量/摘录/provenance 与保存时逐条一致且条件指纹 exact_conditions=true，共享给同事后同事按名重放同样一致；无权限账号调用他人检索式被 403 SAVED_SEARCH_FORBIDDEN 明确拒绝，不返回结果也不泄露检索词/口径，拒绝事件可查，收回共享后立即失权）；不改故事正文与 draft 状态。
   - version: 13
     date: 2026-12-29
     note: >-
