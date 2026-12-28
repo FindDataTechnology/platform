@@ -1,0 +1,106 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-081-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全 sentiment-analysis 故事 us-ss-calibration-drift-alert（口径漂移与置信度漂移的告警）：在 market-annotations.json 登记 check_drift_alerts / list_drift_alerts 两个漂移告警工具面，新增真跑探针 scripts/sentiment-calibration-drift-probe.py 并在 scripts/test-sentiment-analysis-stories.mjs 接入两条验收场景（acc-ss-drift-1 口径漂移带差异明细告警、acc-ss-drift-2 同一口径 7 日窗口高置信占比骤降带窗口/分布/阈值告警），两条场景在真实 fd-sentiment MCP 工具面 + 临时 SQLite 上均真跑通过。",
+    "changes": [
+      {
+        "area": "market-annotations.json（fd-sentiment tools 段：check_drift_alerts、list_drift_alerts）",
+        "description": "新增 check_drift_alerts 与 list_drift_alerts 的 canonical brief 与五语言 human 注解：声明口径漂移时 declared_matches_actual=false 并落带差异明细的 prompt_drift 告警；同一口径按 7 日窗口比较高置信占比，下降达到或超过 drop_threshold 时落 confidence_drift 告警，原文打印两窗起止、前后分布与本次阈值数字；list_drift_alerts 只读回查（可按 kind 过滤、不触发扫描、不调模型）。"
+      },
+      {
+        "area": "scripts/sentiment-calibration-drift-probe.py",
+        "description": "新增漂移告警真跑探针：驱动兄弟仓 fd-sentiment 的真实 MCP 工具面（current_prompt_version / score_batch / list_scores / check_drift_alerts / list_drift_alerts），使用临时 SQLite 与 FakeLLM，不写共享 PG、不触网。acc-ss-drift-1 先用 v6 产出真实记录再切声明到 v7/deepseek-v4.1-flash，核对 declared_matches_actual=false、差异明细字段（field/declared/actual/records/sample_doc_ids）及幂等落库告警；acc-ss-drift-2 写入 60 条真实 score_batch 记录（前窗 24/30 高置信、本窗 6/30 高置信，as_of 归窗），核对窗口起止、分布对比、阈值原文打印、阈值 0.7 不触发与 0.6 触发的显式生效及重复扫描幂等。"
+      },
+      {
+        "area": "scripts/test-sentiment-analysis-stories.mjs",
+        "description": "新增 driftProbe 调用封装（复用 sentimentRepo/sentimentPython 定位兄弟仓与运行环境）并注册 us-ss-calibration-drift-alert.acc-ss-drift-1 / acc-ss-drift-2 两条场景检查：先校验 market-annotations 注解含 declared_matches_actual=false 与 drop_threshold 语义，再真跑对应探针场景。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-081-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（summary、changes、verification、risks、followUps、refs、changelog），并将 status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-calibration-drift-alert --scenario acc-ss-drift-1",
+        "result": "pass us-ss-calibration-drift-alert.acc-ss-drift-1：声明 v7/model=deepseek-v4.1-flash 下实际 v6 记录 2 条 → current_prompt_version declared_matches_actual=false 且列出差异明细（prompt_version v7→v6，2 条，样例 legacy-01/legacy-02）；check_drift_alerts 落 1 条 prompt_drift 告警事件（原文含字段/声明值/实际值/条数/样例 doc_id），list_drift_alerts 可回查，重复扫描不重复记；v6 时期对照 declared_matches_actual=true（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-calibration-drift-alert --scenario acc-ss-drift-2",
+        "result": "pass us-ss-calibration-drift-alert.acc-ss-drift-2：60 条真实 score_batch 记录（v7/deepseek-v4.1-flash，as_of 归窗），前窗 2026-12-15..2026-12-21 高置信 24/30=0.8000，本窗 2026-12-22..2026-12-28 6/30=0.2000，下降 0.6000（60.00 个百分点）≥ 阈值 0.20 → 1 条 confidence_drift 告警（带两窗起止、前后分布直方图/band/均值对比、本次阈值 0.20 原文可读）；阈值 0.7 不触发、0.6 触发；重复扫描不重复记事件（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "cd ~/finddata/fd-sentiment && .venv/bin/python -m pytest tests/test_drift_alerts.py -q",
+        "result": "9 passed in 4.35s（兄弟仓既有漂移实现单测，环境核验通过；本包未改动兄弟仓）",
+        "status": "passed"
+      },
+      {
+        "command": "node --check scripts/test-sentiment-analysis-stories.mjs",
+        "result": "无输出，语法检查通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-model-version --scenario acc-ss-version-1",
+        "result": "pass us-ss-model-version.acc-ss-version-1: declared_matches_actual 注解在（退出码 0；回归确认注解仍可读）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出（退出码 0）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "两条验收探针依赖兄弟仓 ~/finddata/fd-sentiment 现有的漂移实现（fd_sentiment/drift.py、server.py 的 check_drift_alerts/list_drift_alerts 工具与 tests/test_drift_alerts.py）；本包按约束只改当前工作树，不提交兄弟仓改动，若集成环境缺少该实现探针会具名报红。",
+      "acc-ss-drift-2 的窗口锚点固定为 now=2026-12-28、样本 as_of 固定在 2026-12-15..2026-12-28，是确定性夹具日期；判据在真实落库记录上经真实 MCP 入口计算，但时间窗不是运行当天实时日期。",
+      "故事状态仍为蓝图 draft，本次未修改 product-blueprints/sentiment-analysis.yaml，完成结算由 Tide 门禁在集成验证后进行。"
+    ],
+    "followUps": [
+      "Tide 集成落地后由门禁复核两条场景证据并结算 us-ss-calibration-drift-alert 状态；如蓝图需要 links.changes 登记，另立证据载体 change，不手改蓝图状态。",
+      "若后续在线上调度漂移扫描，可在既有告警通道消费 list_drift_alerts 的 confidence_drift / prompt_drift 事件，不必改本包工具面。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "drift-probe-script",
+      "path": "../../../../../scripts/sentiment-calibration-drift-probe.py"
+    },
+    {
+      "id": "sentiment-story-tests",
+      "path": "../../../../../scripts/test-sentiment-analysis-stories.mjs"
+    },
+    {
+      "id": "market-annotations",
+      "path": "../../../../../market-annotations.json"
+    },
+    {
+      "id": "sentiment-blueprint",
+      "path": "../../../../../product-blueprints/sentiment-analysis.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-081 基于当前 main 重做：为 us-ss-calibration-drift-alert 补齐 market-annotations 的 check_drift_alerts/list_drift_alerts 注解、新增漂移告警真跑探针并接入两条验收场景；补全 blocks/refs/changelog 并置 status=review"
+    }
+  ]
+}
