@@ -59,7 +59,7 @@
 # 本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-12 b7 试点），b7 第 2 轮按实现事实与
 # 愿景分界（ready vs draft）修订；采用权仍在人。
 schema: product-blueprint/v1
-version: 14
+version: 15
 updated: 2026-12-29
 
 vision: >-
@@ -409,6 +409,14 @@ user_stories:
     status: draft
     roles: [r-researcher, r-agent]
     domains: [serious-text]
+    links:
+      # 指针：实现与测试于 2026-12-29 sprint-20261229-000715 pkt-096 落地
+      # （commit 059bf27ccc：lib/legal-text-caliber.js / server/routes/legal-text.js /
+      # lib/legal-text-caliber.test.js / server/routes/legal-text.test.js /
+      # scripts/test-serious-text-stories.mjs）；本 change 只做场景证据载体
+      # （acceptance.yaml + 可复跑探针）。
+      changes:
+        - serious-text-large-result-paging-evidence
     acceptance:
       - id: acc-st-pg-1
         given: 某检索命中数超过单页上限
@@ -515,6 +523,10 @@ user_stories:
         then: 判 unverified 并附说明，不猜测状态；响应 summary 给出 total/ok/warn/fail/unverified 计数
 
 history:
+  - version: 15
+    date: 2026-12-29
+    note: >-
+      补齐 us-st-large-result-paging 故事证据载体：新增 change serious-text-large-result-paging-evidence，蓝图故事登记 links.changes 并由 acceptance.yaml 用 command-succeeds 绑定 scripts/test-serious-text-stories.mjs 两条场景判据（真实调用 lib/legal-text-caliber.js 的 searchLegalText：12 条命中按单页上限 4 分 3 页取回，每页 4 条、total 恒为 12、page/page_size/total_pages/has_more 一致、页间无重复 stable_id；请求超出末页的第 8 页返回空页且不报错、total 与 total_pages 不变、empty_state=null 不伪装口径零命中）；不改故事正文与 draft 状态。
   - version: 14
     date: 2026-12-29
     note: >-
