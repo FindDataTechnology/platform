@@ -1,0 +1,200 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-076-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 ability-decision-model 蓝图故事 us-adm-resource-plan-approval（训练资源计划：预估 → 人批 → 封顶 → 对账）的验收收口：在当前 sprint 集成基线（已含 pkt-063 的 facet-adm-adapter-registry-evidence，蓝图 version 4）之上重放证据载体，复核既有实现（lib/adm-resource-plan.js、adm.resource_plan attention 接线与 facet adm plan/train CLI）未改运行时，新增可复跑场景探针 scripts/test-adm-resource-plan.mjs（ac-adm-plan-approval / ac-adm-run-cap 均 pass），新增归档 story-evidence change facet-adm-resource-plan-approval-evidence（3 条 Requirement 并入 ability-decision-model 主规格，合并后共 9 条），蓝图 us-adm-resource-plan-approval 追加 links.changes 并保留既有 us-adm-adapter-registry 的 links（version 4→5、history v5）；故事 status 保持 draft，未手改 verified，scanRepoGaps 不再把该故事列为 no-carrier story gap。",
+    "changes": [
+      {
+        "area": "scripts/test-adm-resource-plan.mjs（新建）",
+        "description": "新增参数化场景探针（--story us-adm-resource-plan-approval --scenario ac-adm-plan-approval|ac-adm-run-cap 或 --all；无参按 lane-skip 打印 usage 并 exit 0）。真实调用 facet/cli/adm-commands.mjs 的 admMain（facet adm plan submit|approve|reject / facet adm train --plan …）、真实磁盘 resource-plan/1 账本（<root>/adm/plans/*.json、plan-audit.jsonl、alerts.jsonl）与真实 decideAttentionItem 拍板编排器；attention / agent_messages 的 PG 存储以同契约内存替身注入（与既有 test/adm-resource-plan.test.mjs 一致）。ac-adm-plan-approval 核验 resource-plan/1 校验（minRequiredRows / cap=estimate×1.2 / 非空 gate 与非法拒绝）、提交 draft→pending_approval、attention queue 出现 kind=adm.resource_plan 待批项（sourceRef/owner/deadline 齐全）、未批 train 报 ADM_PLAN_NOT_APPROVED 不产生 run/告警/对账、重复批准幂等仅 1 条决策 + 1 条 resolved agent_messages + 1 条 action + 1 条 approve 审计；ac-adm-run-cap 核验已批准 plan 执行 train 到 cap 100% 强停 over_budget 并写 adm-alert/1 告警、actual vs estimate 对账写回、偏差 30%>20% 产出 estimate 修订草稿（draft 不自动入队/不可执行）、恰好 100% cap 偏差恰 20% 不出草稿、1050/1000 正常 completed 无告警无草稿，以及注入 trainer meter 封顶后拒绝继续计费。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-29-facet-adm-resource-plan-approval-evidence/（新建，归档区直落）",
+        "description": "按同批 pkt-063 的 facet-adm-adapter-registry-evidence 布局直接落归档区的 story-evidence 载体 change：.openspec.yaml、proposal.md（frontmatter lane: fix + stories: us-adm-resource-plan-approval，含 Why/Stories/What Changes/判据口径/Non-goals/Impact，并说明本轮在已含 pkt-063 的基线 version 4 之上重放、双向登记改递增到 version 5）、acceptance.yaml（以 command-succeeds 把 ac-adm-plan-approval / ac-adm-run-cap 绑定到探针命令，expect=pass）、tasks.md、tasks.yaml（review_verify: combined，implement + verify 两张卡，files 指向归档路径与合并后主规格）与 specs/ability-decision-model/spec.md（3 条 ADDED Requirements）。"
+      },
+      {
+        "area": "openspec/specs/ability-decision-model/spec.md",
+        "description": "在既有 6 条 Requirement（含 pkt-063 合入的适配器 registryDigest 两条）之后追加本故事 3 条 Requirement：resource-plan/1 提交进入待批队列且未批不执行；已批准计划封顶执行、over_budget 告警与对账修订草稿；故事场景判据以真实实现的可复跑探针为证据并双侧登记。合并后能力规格共 9 条 Requirement，openspec validate ability-decision-model --strict 通过。"
+      },
+      {
+        "area": "product-blueprints/ability-decision-model.yaml",
+        "description": "为 us-adm-resource-plan-approval 追加 links.changes: [facet-adm-resource-plan-approval-evidence] 完成双侧登记；在已合入 pkt-063（version 4）基础上 version 4→5、updated 保持 2026-12-29 并在 history 顶部追加 v5 说明；保留 us-adm-adapter-registry 既有 links.changes: [facet-adm-adapter-registry-evidence]，故事正文、两条验收场景与 status: draft 均保持不变（不手改 verified）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-076-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs（指向归档 change 各文件、合并后能力主规格、蓝图、探针脚本与既有实现/测试），version 置为 1.0.0、status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-adm-resource-plan.mjs --story us-adm-resource-plan-approval --scenario ac-adm-plan-approval",
+        "result": "exit 0：pass us-adm-resource-plan-approval.ac-adm-plan-approval: resource-plan/1 校验通过后提交 draft→pending_approval，attention queue 出现 kind=adm.resource_plan 待批项（sourceRef/owner/deadline 齐全）；未批 train 被拒；重复批准幂等仅 1 条决策 + 1 条 resolved agent_messages",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-adm-resource-plan.mjs --story us-adm-resource-plan-approval --scenario ac-adm-run-cap",
+        "result": "exit 0：pass us-adm-resource-plan-approval.ac-adm-run-cap: 已批准 plan 执行 facet adm train --plan …：780/600 触及 cap 720（100%）强停 over_budget 并写 alerts.jsonl 告警，对账 actual 780 vs estimate 600 写回（偏差 30% > 20%）产出 estimate 修订草稿 rev-1（draft 不自动入队/不可执行）；恰好 100% cap 且偏差恰 20% 不出草稿；1050/1000 正常 completed 无告警无草稿；注入 trainer 封顶后拒绝继续计费",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-adm-resource-plan.mjs --all",
+        "result": "exit 0：两条场景均 pass；无参运行 `node scripts/test-adm-resource-plan.mjs` 按 lane-skip 打印 usage 并 exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/adm-resource-plan.test.mjs",
+        "result": "exit 0：tests 6 / pass 6 / fail 0（resource-plan/1 校验、ac-adm-plan-approval 全链路、ac-adm-run-cap 全链路、reject 路径与提交幂等、账本幂等与注入 trainer meter 封顶、attention 投影）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs facet-adm-resource-plan-approval-evidence（临时复制到 openspec/changes/ 活跃区校验后移除）",
+        "result": "exit 0：facet-adm-resource-plan-approval-evidence: 2 scenario declaration(s) valid；归档区直落后活跃区无残留",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate facet-adm-resource-plan-approval-evidence --strict（临时活跃副本）与 openspec validate ability-decision-model --strict",
+        "result": "均 exit 0：Change 'facet-adm-resource-plan-approval-evidence' is valid；Specification 'ability-decision-model' is valid（合并后 9 条 Requirement）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/ability-decision-model.yaml",
+        "result": "exit 0：product-blueprints/ability-decision-model.yaml: OK — 5 story(ies), version 5；✔ strict 通过；story 仍为 status: draft 且 links.changes 含 facet-adm-resource-plan-approval-evidence，us-adm-adapter-registry 既有 links 保留",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"ability-decision-model\", limit: 200 })'",
+        "result": "exit 0：stats={blueprintsScanned:1, activeChangesScanned:26, changeGaps:26, storyGaps:1, total:27}；candidates 中 us-adm-resource-plan-approval 条目为 0（不再判为 no-carrier story gap；剩余 1 条 story gap 为 us-adm-incremental-retrain）",
+        "status": "passed"
+      },
+      {
+        "command": "node --check scripts/test-adm-resource-plan.mjs",
+        "result": "SYNTAX_OK，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误（新增文件已 intent-to-add 纳入检查）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "exit 1：12 处既有违反均为其他 change/蓝图（如 gov-politics-regime-timeseries-evidence 的 STORIES_SECTION_MISMATCH、跨仓 bench-obs/mobile-cloud-dev 关系等），输出中无 ability-decision-model / us-adm-resource-plan-approval / facet-adm-resource-plan-approval-evidence 条目",
+        "status": "failed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "exit 1：tests 4 / pass 3 / fail 1；offender 为其他并行工作包的 complete-but-open change，不含 facet-adm-resource-plan-approval-evidence（本 change 以归档区直落，无活跃区残留）",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "本包未改运行时实现（lib/adm-resource-plan.js、lib/collab-attention*.js、facet/cli/adm-commands.mjs 均为既有落地行为，git log 指向上一批 sprint-20261229-000715 pkt-058 提交 ca8114cf14），只做验收核验与证据载体收口；若后续改动这些实现，需复跑 scripts/test-adm-resource-plan.mjs。",
+      "探针与既有 test/adm-resource-plan.test.mjs 一样，用同契约内存替身注入 attention / agent_messages 的 PG 存储（隔离临时根上的真实 resource-plan/1 磁盘账本 + 真实 admMain + 真实 decideAttentionItem 编排器）；真实 PG 存储路径由既有 test/collab-attention-pg.test.mjs 的 adm.resource_plan 用例覆盖，本包未新增 PG 实跑。",
+      "runAdmTrain 默认走确定性模拟 GPU 分钟计量（simulated=true）；真实 GPU 训练执行器不在仓库内（蓝图 out_of_scope 不自建训练平台），通过注入 trainer({ plan, meter, capGpuMinutes, estimateGpuMinutes, now }) 沿用同一 cap 强停与对账链路。",
+      "前一次 pkt-076 提交（92a12cea03，基于旧集成基线 ccb32e582b）未合入：它与后来合入的 pkt-063（同蓝图与同主规格）修改了同一批文件。本包在当前集成基线 HEAD 0f379ed5fc 上重放时已改为 version 4→5、在既有 6 条 Requirement 之后追加 3 条，并保留 us-adm-adapter-registry 的 links，避免再次冲突；集成时仍应以最新 main 重放验证。",
+      "为运行依赖 js-yaml 的蓝图校验脚本，本工作树内创建了指向同 sprint pkt-063 worktree node_modules 的临时软链（.gitignore 已忽略 node_modules，不属于提交改动）。",
+      "全仓 check-product-blueprint changes --strict 仍有 12 处既有跨仓/单侧关系违反，archive-hygiene 仍有 1 个失败用例（其他并行工作包的 complete-but-open change）；均非本 change 引入，需各自归属方处理。",
+      "故事 us-adm-resource-plan-approval 保持 status: draft，最终 verified 判定留给 Tide gate/verdict 按归档场景证据结算，未手改蓝图状态。",
+      "工作树中 .facet-acp-sessions.json 为会话启动时环境自带的既有修改，不属于本工作包改动。",
+      "fd-memory 按 change=sprint-20261229-032154 检索无既有结论（total=0），本次已写回变更摘要、验证证据与遗留风险，未写凭据或机密。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 按归档的 facet-adm-resource-plan-approval-evidence 场景证据结算 us-adm-resource-plan-approval 是否晋级 verified。",
+      "ability-decision-model 剩余 1 条无载体故事（us-adm-incremental-retrain）由后续工作包按同口径补探针 + story-evidence change + links.changes。",
+      "其他并行工作包的 complete-but-open change 各自收尾归档后，复跑 node --test scripts/test-openspec-archive-hygiene.mjs 与 openspec validate --archived --strict。",
+      "既有跨仓/单侧关系违反（12 处）由对应故事归属方修复后复跑 node scripts/check-product-blueprint.mjs changes --strict。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-facet-adm-resource-plan-approval-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-facet-adm-resource-plan-approval-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-facet-adm-resource-plan-approval-evidence/tasks.md"
+    },
+    {
+      "id": "archived-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-facet-adm-resource-plan-approval-evidence/tasks.yaml"
+    },
+    {
+      "id": "archived-openspec-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-facet-adm-resource-plan-approval-evidence/.openspec.yaml"
+    },
+    {
+      "id": "archived-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-facet-adm-resource-plan-approval-evidence/specs/ability-decision-model/spec.md"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/ability-decision-model/spec.md"
+    },
+    {
+      "id": "ability-decision-model-blueprint",
+      "path": "../../../../../product-blueprints/ability-decision-model.yaml"
+    },
+    {
+      "id": "adm-resource-plan-lib",
+      "path": "../../../../../lib/adm-resource-plan.js"
+    },
+    {
+      "id": "adm-resource-plan-test",
+      "path": "../../../../../test/adm-resource-plan.test.mjs"
+    },
+    {
+      "id": "adm-commands-cli",
+      "path": "../../../../../facet/cli/adm-commands.mjs"
+    },
+    {
+      "id": "collab-attention-sources",
+      "path": "../../../../../lib/collab-attention-sources.js"
+    },
+    {
+      "id": "collab-attention-actions",
+      "path": "../../../../../lib/collab-attention-actions.js"
+    },
+    {
+      "id": "goal-loop-scanner",
+      "path": "../../../../../lib/goal-loop-scanner.js"
+    },
+    {
+      "id": "adm-resource-plan-probe",
+      "path": "../../../../../scripts/test-adm-resource-plan.mjs"
+    },
+    {
+      "id": "story-acceptance-decl-check",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    },
+    {
+      "id": "blueprint-check",
+      "path": "../../../../../scripts/check-product-blueprint.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-076 完成 ability-decision-model us-adm-resource-plan-approval 证据收口：在含 pkt-063 的当前集成基线上重放 story-evidence change facet-adm-resource-plan-approval-evidence（归档区直落）并把 3 条 Requirement 追加进 ability-decision-model 主规格（合并后 9 条），蓝图 story 追加 links.changes 并保留既有适配器故事 links（version 4→5、history v5、status 保持 draft），新增可复跑场景探针 scripts/test-adm-resource-plan.mjs（ac-adm-plan-approval / ac-adm-run-cap 均 pass），复跑既有 6 条单测与声明/蓝图/openspec 校验通过并记录验证输出与遗留风险"
+    }
+  ]
+}

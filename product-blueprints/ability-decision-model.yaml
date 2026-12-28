@@ -4,7 +4,7 @@
 # 默认关闭。注册状态：domain 名 ability-decision-model 为本蓝图私有 key；
 # 不在 web/public/domains.json 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 4
+version: 5
 updated: 2026-12-29
 
 vision: >-
@@ -138,6 +138,8 @@ user_stories:
     roles: [r-owner, r-operator]
     domains:
       - facet
+    links:
+      changes: [facet-adm-resource-plan-approval-evidence]
     acceptance:
       - id: ac-adm-plan-approval
         given: 一份 resource-plan/1（dataset 达到 minRequiredRows、estimate、cap=预估×1.2、gate）
@@ -149,6 +151,16 @@ user_stories:
         then: 被强停为 over_budget 并发告警；结束后 actual vs estimate 写回对账，偏差 >20% 产出 estimate 修订草稿
 
 history:
+  - version: 5
+    date: 2026-12-29
+    note: >-
+      us-adm-resource-plan-approval 挂 facet-adm-resource-plan-approval-evidence：补齐故事场景证据载体
+      并把 change 登记到 links.changes；2 条场景判据（ac-adm-plan-approval resource-plan/1 提交
+      draft→pending_approval + attention kind=adm.resource_plan 待批项带 sourceRef/owner/deadline +
+      未批不执行 + 重复批准幂等出一条决策并写 agent_messages resolve；ac-adm-run-cap 已批准 plan
+      执行 facet adm train --plan … 到 cap 100% 强停 over_budget 并告警 + actual vs estimate 对账
+      写回 + 偏差 >20% 产出 estimate 修订草稿）；不改故事正文与验收场景，保留既有 us-adm-adapter-registry
+      的 links 登记，status 保持 draft，不手改 verified。
   - version: 4
     date: 2026-12-29
     note: >-
