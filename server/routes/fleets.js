@@ -4900,7 +4900,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
             promptTemplate: DEPUTY_PROMPT,
             ...(req.body?.cadence ?? {}),
           },
-        });
+        }, auditMeta(req, "POST /api/fleets/:id/deputy"));
         const policy = db.getFleetDelegationPolicy(owned.fleet.id);
         db.setFleetDelegationPolicy(owned.fleet.id, { ...policy, enabled: true, deputyMemberId: created.id });
         applyDeputyModel(db, owned.fleet.id, db.getFleetDelegationPolicy(owned.fleet.id));
@@ -4940,7 +4940,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
             ? DEPUTY_PROMPT
             : member.cadence?.promptTemplate ?? DEPUTY_PROMPT;
       if (cadence && typeof cadence.cron === "string" && cadence.cron.trim()) {
-        db.updateMember(member.id, { cadence: { ...cadence, promptTemplate } });
+        db.updateMember(member.id, { cadence: { ...cadence, promptTemplate } }, auditMeta(req, "POST /api/fleets/:id/deputy"));
       }
       const policy = db.getFleetDelegationPolicy(owned.fleet.id);
       db.setFleetDelegationPolicy(owned.fleet.id, { ...policy, enabled: true, deputyMemberId: member.id });
@@ -5322,7 +5322,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           if (memberId && (carrier === null || CARRIERS.includes(carrier))) {
             const member = db.getMember(memberId);
             if (member && member.fleetId === owned.fleet.id) {
-              db.updateMember(memberId, { carrier: carrier ?? null });
+              db.updateMember(memberId, { carrier: carrier ?? null }, auditMeta(req, "POST /api/fleets/:id/decisions"));
               try {
                 ctx?.captureFleetFact?.(owned.fleet.id, memberId, "decision-resolved", updated.question, `承载提议已批准：carrier=${carrier ?? "auto"}（裁决者 ${owned.user.email}）`);
               } catch { /* capture never surfaces */ }
@@ -6233,7 +6233,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       if (!member.rbac) return res.status(404).json({ error: "该岗位没有 RBAC 声明" });
       const revoked = revokeTeamPermission(member.rbac, { action, resource });
       if (!revoked.ok) return res.status(404).json({ error: revoked.error });
-      const updated = db.updateMember(member.id, { rbac: revoked.rbac });
+      const updated = db.updateMember(member.id, { rbac: revoked.rbac }, auditMeta(req, "DELETE /api/fleets/:id/members/:mid/rbac"));
       recordBuildSnapshot(owned.fleet.id, "change");
       return res.json({ ok: true, removed: revoked.removed, rbac: updated?.rbac ?? revoked.rbac });
     } catch (err) {
@@ -6482,7 +6482,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         workbench: concDims.workbench,
         knowledge,
         memory,
-      });
+      }, auditMeta(req, "POST /api/fleets/:id/members"));
       if (knowledge !== null) invalidateMemberPatchCache?.();
       if (memory !== null) invalidateMemberPatchCache?.();
       const reconcile = await runReconcile(fleet.id);
@@ -6688,7 +6688,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         updates.memory = checked.memory;
       }
 
-      const updated = db.updateMember(member.id, updates);
+      const updated = db.updateMember(member.id, updates, auditMeta(req, "PATCH /api/fleets/:id/members/:mid"));
       if (Object.hasOwn(updates, "knowledge")) invalidateMemberPatchCache?.();
       if (Object.hasOwn(updates, "memory")) invalidateMemberPatchCache?.();
       const reconcile = await runReconcile(fleet.id);
@@ -6788,7 +6788,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         }
       }
 
-      const updated = db.updateMember(member.id, { targetKind, targetId });
+      const updated = db.updateMember(member.id, { targetKind, targetId }, auditMeta(req, "POST /api/fleets/:id/members/:mid/swap"));
       const reconcile = await runReconcile(fleet.id);
       recordBuildSnapshot(fleet.id, "change");
       // 换防后重算坐标（give-acp-members-fleet-attribution 1.2）：旧 target 的
@@ -6826,7 +6826,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       // must never dangle); the reconcile pass then removes the task.
       const children = db.listMembers(fleet.id).filter((m) => m.parentId === member.id);
       for (const child of children) {
-        db.updateMember(child.id, { parentId: member.parentId ?? null });
+        db.updateMember(child.id, { parentId: member.parentId ?? null }, auditMeta(req, `DELETE /api/fleets/${fleet.id}/members/${req.params.mid}`));
       }
       // Orchestration edges must not dangle either: any edge touching the
       // removed post drops with it (explicit-by-declaration, gone-by-removal).
@@ -6838,7 +6838,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           db.updateFleet(fleet.id, { orchestration: { ...fleet.orchestration, edges: kept } }, auditMeta(req, `DELETE /api/fleets/${fleet.id}/members/${req.params.mid}`));
         }
       }
-      db.deleteMember(member.id);
+      db.deleteMember(member.id, auditMeta(req, `DELETE /api/fleets/${fleet.id}/members/${req.params.mid}`));
       clearMemberFleetPost(member);
       const reconcile = await runReconcile(fleet.id);
       recordBuildSnapshot(fleet.id, "change");
@@ -6865,7 +6865,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       if (!member.cadence) {
         return res.status(400).json({ error: "A passive post has no cadence to pause" });
       }
-      const updated = db.updateMember(member.id, { cadence: { ...member.cadence, enabled: false } });
+      const updated = db.updateMember(member.id, { cadence: { ...member.cadence, enabled: false } }, auditMeta(req, "POST /api/fleets/:id/members/:mid/pause"));
       const reconcile = await runReconcile(fleet.id);
       recordBuildSnapshot(fleet.id, "change");
       res.json({ member: { id: updated.id, cadence: updated.cadence }, reconcile });
@@ -6891,7 +6891,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       if (!member.cadence) {
         return res.status(400).json({ error: "A passive post has no cadence to resume" });
       }
-      const updated = db.updateMember(member.id, { cadence: { ...member.cadence, enabled: true } });
+      const updated = db.updateMember(member.id, { cadence: { ...member.cadence, enabled: true } }, auditMeta(req, "POST /api/fleets/:id/members/:mid/resume"));
       const reconcile = await runReconcile(fleet.id);
       recordBuildSnapshot(fleet.id, "change");
       res.json({ member: { id: updated.id, cadence: updated.cadence }, reconcile });
