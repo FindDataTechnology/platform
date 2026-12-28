@@ -1,0 +1,88 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-003-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "收口事故卡 ops-incident-20261228-0052-node-cheap-6-6443：按探针证据只读核查并写出 notes/op-20261228-0052.md，确认 cheap-6 控制面与 etcd 实际健康、本卡为探针目标配置历史缺陷导致的误报，1.1 任务已勾选并修正验收目标路径。",
+    "changes": [
+      {
+        "area": "openspec/changes/ops-incident-20261228-0052-node-cheap-6-6443/notes/op-20261228-0052.md",
+        "description": "新增运维处置记录：探针证据摘要、2026-12-28 09:42–09:46 CST 现场核查真实输出（kubectl 节点/readyz/etcd 健康、Tailscale、DNS、TCP 6443/2379、14 域 HTTPS）、根因（旧 targets 的 cheap-6 短名无法解析 + 两个 NXDOMAIN 死域，基线已修）、处置动作与恢复确认。"
+      },
+      {
+        "area": "openspec/changes/ops-incident-20261228-0052-node-cheap-6-6443/proposal.md + notes/probe-20261228-0052.md",
+        "description": "把实时探针落盘在 paas-tide-pump-wt 的 0052 事故卡（proposal 与 probe 证据）原样落入本工作树，使该 change 能在基线 5be4bed254 内收口。"
+      },
+      {
+        "area": "openspec/changes/ops-incident-20261228-0052-node-cheap-6-6443/tasks.md + tasks.yaml",
+        "description": "勾选 1.1 [operate / tide-operator] 任务；将 acceptance 的 file-contains target 修正为工作区根相对路径 openspec/changes/ops-incident-20261228-0052-node-cheap-6-6443/notes/op-20261228-0052.md，与当前 scripts/tide-ops-probe.mjs 生成器及既有 0044/0018 卡一致。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "kubectl --context cheap get nodes -o wide && kubectl --context cheap get --raw=/readyz && kubectl --context cheap get --raw=/healthz/etcd && kubectl --context cheap get nodes cheap-6 -o jsonpath='{range .status.conditions[*]}{.type}={.status} {end}'",
+        "result": "8/8 节点 Ready（cheap-6 control-plane,etcd 100.64.0.13 v1.36.3+k3s1）；/readyz=ok；/healthz/etcd=ok；EtcdIsVoter=True MemoryPressure=False DiskPressure=False PIDPressure=False Ready=True",
+        "status": "passed"
+      },
+      {
+        "command": "tailscale status | grep cheap6; dig +short cheap-6 / cheap6 / cheap6.mesh.finddata.cn; nc -z -G 3 cheap6.mesh.finddata.cn 6443/2379 与 100.64.0.13 6443/2379",
+        "result": "cheap6 active (relay cheap1)；cheap-6 无解析，cheap6 与 cheap6.mesh.finddata.cn 均解析为 100.64.0.13；FQDN 与 IP 的 6443/2379 TCP 直连全部 OK",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-ops-probe.mjs --dry-run",
+        "result": "outcomes[0] action=none, key=null, reasons=[], severity=ok；state.phase=recovered, healthyRounds=115, consecutiveRounds=139；changeDir 指向 0107 卡，recoveredNote=notes/recovered-20261228-0550.md",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-tide-ops-probe.mjs",
+        "result": "11 tests / 11 pass / 0 fail（含 targets 形状、误报判据、开卡与恢复留痕）",
+        "status": "passed"
+      },
+      {
+        "command": "node -e 调用 evaluateAcceptance(file-contains expect=恢复, facts.workspace=工作树根) 与 validateObjectDocument(pkt-003 change-summary)",
+        "result": "operator-evidence 验收通过（op note 存在且含「恢复」）；change-summary 对象实例校验 present/review",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本卡（key 288601920ebb）与 0044/0105/0107 为同一历史误报签名的兄弟卡，修复落地前的旧卡仍留在 openspec/changes 供追溯；恢复留痕与不删卡按 spec 执行。",
+      "LaunchAgent cloud.finddata.tide-ops-probe 的 --changes-dir 仍指向 paas-tide-pump-wt/openspec/changes（实时探针落盘位置），不在本工作包范围。"
+    ],
+    "followUps": [
+      "如需彻底收敛历史误报卡，可在后续运维批次统一为旧卡补 recovered 说明或由 openspec archive 流程处理。"
+    ]
+  },
+  "refs": [
+    {
+      "path": "../../../../../openspec/changes/ops-incident-20261228-0052-node-cheap-6-6443/notes/op-20261228-0052.md"
+    },
+    {
+      "path": "../../../../../openspec/changes/ops-incident-20261228-0052-node-cheap-6-6443/notes/probe-20261228-0052.md"
+    },
+    {
+      "path": "../../../../../openspec/changes/ops-incident-20261228-0052-node-cheap-6-6443/tasks.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "补全 blocks（summary/changes/verification/risks/followUps）、refs，并将状态置为 review 交付评审"
+    }
+  ]
+}
