@@ -13773,28 +13773,28 @@
      },
      "current_prompt_version": {
       "canonical": {
-       "brief": "Returns prompt_version, artifact digest, available versions, model and temperature; declared_matches_actual flags when the reported version differs from the one the scoring entries use. Produces no scores."
+       "brief": "Returns prompt_version, digest, available versions, model and temperature, plus the language_coverage declaration (by_language zh=covered/en=not_covered/mixed=partial with mixed_zh_min_ratio, supported_range, unsupported_range); declared_matches_actual flags drift. No scores."
       },
       "human": {
        "en": {
         "name": "Show scoring configuration",
-        "summary": "Reports the current prompt version, artifact digest, available versions and model temperature, with a declared versus actual consistency check."
+        "summary": "Reports prompt version, digest, available versions, model temperature and the language_coverage declaration (by_language, mixed_zh_min_ratio, supported_range), with a declared-versus-actual check."
        },
        "es": {
         "name": "Ver configuración de puntuación",
-        "summary": "Informa la versión actual del prompt, el resumen del artefacto, las versiones disponibles y la temperatura del modelo, con una comprobación declarado frente a real."
+        "summary": "Informa versión del prompt, resumen, versiones disponibles, temperatura y la declaración language_coverage (by_language, mixed_zh_min_ratio, supported_range), con control declarado frente a real."
        },
        "fr": {
         "name": "Voir la configuration de notation",
-        "summary": "Indique la version actuelle du prompt, l'empreinte de l'artefact, les versions disponibles et la température du modèle, avec un contrôle déclaré contre réel."
+        "summary": "Indique version du prompt, empreinte, versions disponibles, température et la déclaration language_coverage (by_language, mixed_zh_min_ratio, supported_range), avec contrôle déclaré contre réel."
        },
        "ja": {
         "name": "採点設定を確認",
-        "summary": "現在のプロンプト版・成果物ダイジェスト・利用可能版・モデル温度を返し、申告版と実使用版の一致を自己検査します。"
+        "summary": "現在のプロンプト版・成果物ダイジェスト・利用可能版・モデル温度と、採点結果が従う language_coverage 宣言（by_language・mixed_zh_min_ratio・supported_range）を返し、申告版と実使用版の一致を自己検査します。"
        },
        "zh": {
         "name": "查当前打分配置",
-        "summary": "报告当前 prompt 版本、工件摘要、可用版本与模型温度，并自检声明版本与实际所用是否一致。"
+        "summary": "报告当前 prompt 版本、工件摘要、可用版本与模型温度，并返回 language_coverage 口径覆盖声明（by_language：zh=covered / en=not_covered / mixed=partial；mixed_zh_min_ratio、supported_range），自检声明与实际是否一致。"
        }
       }
      },
@@ -13989,55 +13989,55 @@
      },
      "score_batch": {
       "canonical": {
-       "brief": "Batch scoring over a docs list: one failure does not stop the run, skip_existing skips same-key documents. Returns total, ok, skipped, failed, per-item results, prompt_version, model and task_id."
+       "brief": "Batch scoring; one failure does not stop the run, skip_existing skips same-key docs. Items carry language, language_coverage, language_detail.mixed_quality; an all-English batch is rejected (rejected=true, error=language_not_covered, supported_range); returns results, task_id, language_coverage."
       },
       "human": {
        "en": {
         "name": "Score documents in batch",
-        "summary": "Scores documents in batch, marking each ok, skipped or failed with a reason, and returns a task id for progress checks."
+        "summary": "Batch-scores docs (ok, skipped, failed, not_covered); items carry language, language_coverage, mixed_quality; uncovered: score null (never 0); all-English batches rejected with supported_range."
        },
        "es": {
         "name": "Puntuar documentos por lotes",
-        "summary": "Puntúa documentos por lotes, marcando cada uno como ok, skipped o failed con su motivo, y devuelve un id de tarea para consultar el avance."
+        "summary": "Puntúa por lotes (ok, skipped, failed, not_covered); cada ítem lleva language, language_coverage y mixed_quality; no cubiertos: score null (nunca 0); solo inglés: rechazados con supported_range."
        },
        "fr": {
         "name": "Noter des documents par lots",
-        "summary": "Note des documents par lots, en marquant chacun ok, skipped ou failed avec un motif, et renvoie un identifiant de tâche pour suivre l'avancement."
+        "summary": "Note par lots (ok, skipped, failed, not_covered) ; chaque item porte language, language_coverage et mixed_quality ; non couverts : score null (jamais 0), lot tout anglais refusé avec supported_range."
        },
        "ja": {
         "name": "文書を一括採点",
-        "summary": "文書をまとめて採点し、各件を ok・skipped・failed と理由付きで示し、進捗確認用のタスク ID を返します。"
+        "summary": "文書をまとめて採点し ok・skipped・failed・not_covered を付けます。各件に language・language_coverage・mixed_quality を含め、対象外は score=null（0 にしない）、全件対象外のバッチは supported_range 付きで拒否します。"
        },
        "zh": {
         "name": "批量文档打分",
-        "summary": "批量提交文档打分，逐条给出 ok、skipped 或 failed 及原因，并返回任务标识供查进度。"
+        "summary": "批量打分逐条标记 ok/skipped/failed/not_covered；每条带 language、language_coverage 与 mixed_quality；不覆盖条目 score=null（不是 0 分），整批不覆盖时批次级拒绝并附 supported_range。"
        }
       }
      },
      "score_document": {
       "canonical": {
-       "brief": "Scores one document into a SentimentScore (score, band, confidence, evidence_spans, model, prompt_version, as_of). evidence_spans must be non-empty with verbatim quotes; idempotent on doc_id, content_hash, prompt_version and model."
+       "brief": "Scores a doc into a SentimentScore annotated with language, language_coverage, language_detail; uncovered languages return error=language_not_covered, score=null (never 0), supported_range. evidence_spans must be non-empty verbatim quotes; idempotent per doc_id/content_hash/prompt_version/model."
       },
       "human": {
        "en": {
         "name": "Score one document",
-        "summary": "Scores one document's tone and returns score, band, confidence and verbatim evidence spans; text without evidence is rejected instead of scored."
+        "summary": "Scores one document with language and language_coverage and returns score, band, confidence and evidence; uncovered languages return error language_not_covered with score null and supported_range."
        },
        "es": {
         "name": "Puntuar un documento",
-        "summary": "Puntúa el tono de un documento y devuelve puntuación, banda, confianza y fragmentos de evidencia literales; sin evidencia se rechaza en lugar de puntuar."
+        "summary": "Puntúa un documento con language y language_coverage y devuelve puntuación, banda, confianza y evidencia; idiomas no cubiertos devuelven error language_not_covered con score null y supported_range."
        },
        "fr": {
         "name": "Noter un document",
-        "summary": "Note le tonus d'un document et renvoie score, bande, confiance et extraits de preuve littéraux ; un texte sans preuve est refusé plutôt que noté."
+        "summary": "Note un document avec language et language_coverage et renvoie score, bande, confiance et preuves ; une langue non couverte renvoie l'erreur language_not_covered avec score null et supported_range."
        },
        "ja": {
         "name": "文書1件を採点",
-        "summary": "1件の本文の感情を採点し、スコア・帯・信頼度・原文の根拠箇所を返します。根拠がない本文は採点せず拒否します。"
+        "summary": "1件の本文を language・language_coverage 付きで採点し、スコア・帯・信頼度・原文の根拠箇所を返します。英語や低品質の混在文など対象外は 0 ではなく error=language_not_covered・score=null・supported_range を返します。"
        },
        "zh": {
         "name": "给单篇文档打分",
-        "summary": "对单篇正文打情绪分，返回分数、档位、置信度与原文证据片段；无证据即拒绝返回分数。"
+        "summary": "对单篇正文打情绪分，返回分数、档位、置信度、证据片段与 language、language_coverage；不覆盖语言（英文、低质混排）返回 error=language_not_covered、score=null（不是 0 分）与 supported_range。"
        }
       }
      }
