@@ -1,0 +1,165 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-043-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change serious-text-similar-case-evidence 收尾归档：用 openspec archive 把活跃区 change 整体移入 openspec/changes/archive/2026-12-29-serious-text-similar-case-evidence/（5 个文件与 HEAD 原件字节一致迁移），并把 3 条 Requirement 的规格增量合并进主规格 openspec/specs/serious-text-similar-case-evidence/spec.md 且补写 Purpose；归档前后复跑 us-st-similar-case 两条场景探针均 pass，声明/蓝图/主规格 strict 校验通过，故事 us-st-similar-case 保持 draft 且仍经 links.changes 关联该 change（由 Tide gate/verdict 结算，未手改蓝图）。",
+    "changes": [
+      {
+        "area": "openspec/changes/serious-text-similar-case-evidence/ → openspec/changes/archive/2026-12-29-serious-text-similar-case-evidence/",
+        "description": "收尾归档：执行 openspec archive serious-text-similar-case-evidence --yes --json；.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、specs/serious-text-similar-case-evidence/spec.md 共 5 个文件原样移入归档目录（逐一 cmp 与 HEAD 原件字节一致），活跃区不再残留该 complete-but-open change（openspec list 中该 change 计数 0）。"
+      },
+      {
+        "area": "openspec/specs/serious-text-similar-case-evidence/spec.md",
+        "description": "openspec archive 将规格增量的 3 条 Requirement（按事实描述检索相似裁判文书且每条命中带相似度依据与出处；无相似文书返回说明依据的空态且不放宽标准硬凑；故事场景判据以真实实现的可复跑探针为证据）合并入主规格（totals: added 3, modified 0, removed 0, renamed 0）；随后把 archive 自动写入的占位 Purpose 替换为能力用途说明，openspec validate serious-text-similar-case-evidence --strict 输出 Specification is valid。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-043-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs（指向归档 change 各文件、合并后的主规格、serious-text 蓝图、类案检索实现与路由、场景探针与校验脚本），status 置为 review、version 置为 1.0.0，changelog 追加本次记录，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec archive serious-text-similar-case-evidence --yes --json",
+        "result": "exit 0：archivedAs=2026-12-29-serious-text-similar-case-evidence，specsUpdated=true，totals added 3 / modified 0 / removed 0 / renamed 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-similar-case --scenario acc-st-similar-1",
+        "result": "归档前后各跑一次均 exit 0：pass us-st-similar-case.acc-st-similar-1: 事实描述命中 case:sample:contract-breach（score=0.9643，命中事实段 2 处，带出处三件套）；不相似文书与法条/政务文本均未混入",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-similar-case --scenario acc-st-similar-2",
+        "result": "归档前后各跑一次均 exit 0：pass us-st-similar-case.acc-st-similar-2: 无相似事实描述返回 total=0 + NO_SIMILAR_CASES 空态「未找到达到相似度标准的裁判文书：语料共 3 篇裁判文书，最高命中事实要点词 1 个，少于下限 2 个（阈值：相似度 ≥ 0.25 且命中事实要点词 ≥ 2 个）；未放宽标准硬凑。」；被排除的 3 篇文书标识不出现在响应中，未放宽标准硬凑",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/legal-text-similar-case.test.js server/routes/legal-text.test.js",
+        "result": "exit 0：tests 49 / pass 49 / fail 0（含真实 loopback HTTP 命中与空态测试；当前工作树并行变更已把该两文件用例从 tasks.md 记录的 45 条增至 49 条，全部通过）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs serious-text-similar-case-evidence",
+        "result": "归档前：serious-text-similar-case-evidence: 2 scenario declaration(s) valid（exit 0）；归档后该脚本只扫活跃区 change 目录，输出 serious-text-similar-case-evidence: no acceptance.yaml scenarios (ok)（exit 0），归档 acceptance.yaml 与 HEAD 字节一致",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate serious-text-similar-case-evidence --strict；openspec validate --archived（过滤本 change）；openspec list（过滤本 change）",
+        "result": "归档后初检主规格只剩 Purpose 占位 WARNING（strict exit 1），补写 Purpose 后 Specification 'serious-text-similar-case-evidence' is valid（exit 0）；openspec validate --archived 输出 ✓ change/2026-12-29-serious-text-similar-case-evidence；openspec list 活跃区不再出现该 change",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/serious-text.yaml",
+        "result": "归档前后各跑一次均 exit 0：product-blueprints/serious-text.yaml: OK — 17 story(ies), version 10；✔ strict 通过（蓝图本轮未改动）",
+        "status": "passed"
+      },
+      {
+        "command": "逐一 cmp 归档文件与 git show HEAD 原件；git diff --check",
+        "result": "5 个迁移文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/serious-text-similar-case-evidence/spec.md、tasks.md）均 identical（字节一致）；git diff --check exit 0 无输出",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list（过滤 us-st-similar-case）",
+        "result": "归档后：us-st-similar-case draft changes(1): serious-text-similar-case-evidence:未判（故事仍识别该载体 change，status 保持 draft 未手改，由 Tide gate/verdict 按场景证据结算）",
+        "status": "passed"
+      },
+      {
+        "command": "validateObjectDocument（doc-change-summary@1.0.0 · 本实例）",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "本 change 已从 complete-but-open offender 列表移除（输出中 serious-text-similar-case-evidence 命中 0）；该仓库级测试仍因并行工作包负责的其他 33 个活跃 change 未归档而失败，超出本包 scope，未改动它们",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "仓库级 archive-hygiene 测试在当前 worktree 仍非全绿：本 change 已归档移除，剩余 33 个 complete-but-open offender 均属并行工作包的活跃 change（如 agent-rbac-host-routes-catalog-evidence、serious-text-citation-export-evidence 等），需各自收尾包归档后整体才转绿。",
+      "归档后 scripts/check-story-acceptance-decl.mjs 只扫活跃区 change 目录，对本 change 输出 no acceptance.yaml scenarios (ok)；归档的 acceptance.yaml 声明有效性由归档前 2 scenario declaration(s) valid 输出与归档文件字节一致性佐证。",
+      "archive 自动生成的主规格 Purpose 是占位文案（会触发 openspec strict 警告），本包按归档说明补写 Purpose；主规格 Requirements 正文与归档 delta 一致，归档 delta 本身保持与 HEAD 字节一致未改写。",
+      "故事 us-st-similar-case 的最终 verdict 仍需 Tide gate/verdict 按场景证据结算（tide-blueprint list 显示「未判」）；本包保持 status=draft，未手改 verified。",
+      "两条场景探针依赖本仓真实实现 lib/legal-text-caliber.js + lib/legal-text-similar-case.js 与仓库内固定样例语料；实现或语料被改动时探针会具名报红而非放绿。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 serious-text-similar-case-evidence 证据结算通过后，us-st-similar-case 可按证据由蓝图流程晋级（不要手改蓝图 status）。",
+      "其余并行 serious-text 收尾包（serious-text-citation-export-evidence、serious-social-room-scope-evidence 等）归档后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认 complete-but-open offender 清零。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-text-similar-case-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-text-similar-case-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-text-similar-case-evidence/specs/serious-text-similar-case-evidence/spec.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-text-similar-case-evidence/tasks.md"
+    },
+    {
+      "id": "archived-openspec-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-text-similar-case-evidence/.openspec.yaml"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/serious-text-similar-case-evidence/spec.md"
+    },
+    {
+      "id": "serious-text-blueprint",
+      "path": "../../../../../product-blueprints/serious-text.yaml"
+    },
+    {
+      "id": "similar-case-lib",
+      "path": "../../../../../lib/legal-text-similar-case.js"
+    },
+    {
+      "id": "legal-text-route",
+      "path": "../../../../../server/routes/legal-text.js"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-serious-text-stories.mjs"
+    },
+    {
+      "id": "acceptance-decl-check",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    },
+    {
+      "id": "blueprint-check",
+      "path": "../../../../../scripts/check-product-blueprint.mjs"
+    },
+    {
+      "id": "archive-hygiene-test",
+      "path": "../../../../../scripts/test-openspec-archive-hygiene.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-043 完成 serious-text-similar-case-evidence 收尾归档：openspec archive 将 change 移入 openspec/changes/archive/2026-12-29-serious-text-similar-case-evidence/，主规格 specs/serious-text-similar-case-evidence/spec.md 合并 3 条 Requirement 并补写 Purpose；归档前后复跑 us-st-similar-case 两条场景探针、声明/蓝图/主规格 strict 校验并记录真实输出与遗留风险"
+    }
+  ]
+}
