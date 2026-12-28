@@ -1,5 +1,9 @@
 # Delta for rbac-wanxing
 
+## Purpose
+
+us-rbac-wanxing-enforce 的实现与真实复跑验收已经落地：rbac/services/wanxing.json 为 enforce（86 动作、7 个角色，identity.require=true、guard.unmatched=deny），scripts/rbac-wanxing-acceptance.mjs 真起真实 fd-wanxing Express facade（8143，dummy 上游依赖 + WANXING_CONSOLE_TOKEN）+ 独立 Facet 裁决点（3177）+ rbac-proxy（3212），自动落库 212 条核心角色策略并走 shadow → enforce；
+
 ## ADDED Requirements
 
 ### Requirement: wanxing 清单 enforce 与角色策略模板

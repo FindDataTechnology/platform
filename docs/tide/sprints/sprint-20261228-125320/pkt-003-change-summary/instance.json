@@ -1,0 +1,164 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-003-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change agent-rbac-wanxing-enforce 收尾归档：用 openspec archive 将活跃区 change 移入 openspec/changes/archive/2026-12-28-agent-rbac-wanxing-enforce/（delta spec 先经 ensure-purpose 补齐 Purpose 段），主规格 openspec/specs/rbac-wanxing/spec.md 与增量已同步、归档合并零改动；复跑契约测试 3/3、onboarding check OK、真实上游验收 WANXING_ENFORCE_ACCEPTANCE 11/11 passed（控制台写落库仍如实标 BLOCKED(needs-environment) 待 Logto 环境），归档卫生测试中本 change 已不再列为 complete-but-open offender。",
+    "changes": [
+      {
+        "area": "openspec/changes/agent-rbac-wanxing-enforce/ → openspec/changes/archive/2026-12-28-agent-rbac-wanxing-enforce/",
+        "description": "先跑 node scripts/openspec-ensure-purpose.mjs --root . --change agent-rbac-wanxing-enforce 为 delta spec 补齐 Purpose 段（原状态 missing），再执行 openspec archive agent-rbac-wanxing-enforce --yes：5 个文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/rbac-wanxing/spec.md、tasks.md）整体移入归档目录，活跃区不再残留该 change。"
+      },
+      {
+        "area": "openspec/specs/rbac-wanxing/spec.md",
+        "description": "主规格在上一轮已同步落盘（Purpose + 2 条 Requirement/2 条 Scenario）；本次归档合并判定 Specs already in sync; no files changed（+0 ~0 -0 →0），归档前后文件内容逐字节一致，openspec validate rbac-wanxing --strict 判 valid。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-125320/pkt-003-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs（归档 change 文件、合并主规格、agent-rbac 蓝图、rbac/services/wanxing.json、契约测试、真实上游验收脚本与 onboarding CLI），status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change agent-rbac-wanxing-enforce",
+        "result": "ensure-purpose: + openspec/changes/agent-rbac-wanxing-enforce/specs/rbac-wanxing/spec.md（原状态 missing）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-wanxing-enforce --strict",
+        "result": "Change 'agent-rbac-wanxing-enforce' is valid；exit 0（归档前）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive agent-rbac-wanxing-enforce --yes",
+        "result": "Task status: ✓ Complete；Specs to update: rbac-wanxing: update；非阻塞 warning：delta Purpose ignored（主规格已有 Purpose）；Specs already in sync; no files changed；Change 'agent-rbac-wanxing-enforce' archived as '2026-12-28-agent-rbac-wanxing-enforce'；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate rbac-wanxing --strict",
+        "result": "Specification 'rbac-wanxing' is valid；exit 0（归档后校验合并主规格）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-wanxing-enforce.test.mjs",
+        "result": "tests 3 / pass 3 / fail 0 / cancelled 0 / skipped 0：enforce 清单与 role 隔离、212 条核心策略模板、验收脚本端口/检查项/上游身份闸边界 3 条契约测试全绿；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --service wanxing",
+        "result": "RBAC_ONBOARDING_CHECK OK services=1 actions=86 errors=0 warnings=1（wanxing [external/enforce] actions=86 roles=7 scan=off；warn 扫描仓库不存在跳过扫描 workbenches/fd-wanxing，不阻断）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-wanxing-acceptance.mjs",
+        "result": "WANXING_ENFORCE_ACCEPTANCE 11/11 passed：shadow 3 项（viewer GET status 200 allow / viewer POST 转发上游 403 verdict=deny / operator POST 上游 403 verdict=allow）、enforce 212 条核心策略落库 viewer45/operator81/admin86、viewer GET 200 allow、viewer POST 403 RBAC_DENIED、operator POST 越过 RBAC 到上游身份闸 403 the ops token carries no identity、仅带 RBAC 凭证缺控制台令牌上游仍 401、无凭证 401、撤销即拒 403、恢复即放行 200；控制台写落库 BLOCKED(needs-environment) 待 Logto 环境；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 46；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-wanxing-enforce",
+        "result": "agent-rbac-wanxing-enforce: no acceptance.yaml scenarios (ok)；exit 0（该检查只扫活跃区 change 目录，归档 acceptance.yaml 留在归档目录）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product agent-rbac",
+        "result": "us-rbac-wanxing-enforce.changes=[agent-rbac-wanxing-enforce]（归档 change 仍被识别），scenarioCoverage {total:1, declared:1, missing:[]}，verdict/declaredStatus=ready，gateVerdict=null（待 Tide gate 判定）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "agent-rbac-wanxing-enforce 已从 complete-but-open offender 列表移除；该仓库级测试仍因并行工作包负责的 6 个活跃 change（agent-rbac-erp-enforce-evidence 10/10、agent-rbac-host-routes-catalog-evidence 10/10、agent-rbac-wire-enforce 7/7、ops-incident-20261228-0052-node-cheap-6-6443 1/1、sentiment-analysis-score-confidence-evidence 10/10、yizuo-workspace-lifecycle-evidence 7/7）未归档而失败，超出本包 scope 未改动",
+        "status": "failed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "输出中无 agent-rbac-wanxing-enforce / us-rbac-wanxing-enforce 相关条目；其余 10 处既有 ERROR（add-bench-observation 等并行 change 的 RELATION_CHANGE_UNKNOWN）与本包无关",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "控制台写真实落库闭环仍缺 Logto 部署者身份环境（WANXING_LOGTO_ENDPOINT/APP_ID/ALLOWLIST），验收脚本如实标注 BLOCKED(needs-environment)，未伪造写落库通过。",
+      "仓库级 archive-hygiene 测试在当前 worktree 仍非全绿：本 change 已归档移除，剩余 6 个 complete-but-open offender 属并行工作包负责的 change，需各自收尾包归档后才会整体转绿。",
+      "openspec archive 对 delta Purpose 报一条非阻塞 warning（主规格 rbac-wanxing 已有 Purpose，忽略 delta Purpose）；主规格 Requirements 与 delta 一致，无重复或丢失。",
+      "故事 us-rbac-wanxing-enforce 的最终 verdict 仍需 Tide gate/story verdict 按本 change 证据结算（当前 gateVerdict=null、scenarios[0].covered=false）；本包保持蓝图 status 为 ready，未手改 verified。",
+      "为复跑真实上游验收脚本，在本 worktree 建了指向主仓的 node_modules 软链（已被 .gitignore 忽略，不入库）。"
+    ],
+    "followUps": [
+      "在配置好 Logto 部署者身份（WANXING_LOGTO_ENDPOINT/APP_ID/ALLOWLIST）的环境补一条控制台写真实落库实证，替换当前 BLOCKED(needs-environment) 边界。",
+      "Tide gate/verdict 对已归档的 agent-rbac-wanxing-enforce 证据结算通过后，us-rbac-wanxing-enforce 可按证据晋级（不要手改蓝图 status）。",
+      "并行收尾包完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认仓库级 complete-but-open offender 清零。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-agent-rbac-wanxing-enforce/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-agent-rbac-wanxing-enforce/acceptance.yaml"
+    },
+    {
+      "id": "archived-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-agent-rbac-wanxing-enforce/specs/rbac-wanxing/spec.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-agent-rbac-wanxing-enforce/tasks.md"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/rbac-wanxing/spec.md"
+    },
+    {
+      "id": "agent-rbac-blueprint",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "rbac-service-manifest",
+      "path": "../../../../../rbac/services/wanxing.json"
+    },
+    {
+      "id": "rbac-contract-test",
+      "path": "../../../../../test/rbac-wanxing-enforce.test.mjs"
+    },
+    {
+      "id": "rbac-acceptance-script",
+      "path": "../../../../../scripts/rbac-wanxing-acceptance.mjs"
+    },
+    {
+      "id": "rbac-onboarding-cli",
+      "path": "../../../../../scripts/rbac-onboarding.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-003 完成 agent-rbac-wanxing-enforce 收尾归档：change 移入 openspec/changes/archive/2026-12-28-agent-rbac-wanxing-enforce/，主规格 openspec/specs/rbac-wanxing/spec.md 已同步零改动，复跑契约测试/onboarding check/真实上游验收及蓝图与归档卫生校验并记录真实验证输出与遗留风险"
+    }
+  ]
+}
