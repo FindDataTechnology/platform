@@ -1,0 +1,134 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-024-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 us-sec-deterministic-replay 补齐故事证据载体：对照两条验收场景核验基线已有确定性重放实现并真跑通过（acc-sec-replay-1 同一输入两次重放 3 笔成交逐笔全等，乱序写入与 REST 两次调用一致；acc-sec-replay-2 清档后报 REPLAY_DATA_MISSING 并列出缺失区间、不产出 fills，REST 409 同形），新增 change securities-replay-evidence（acceptance.yaml 两条 command-succeeds 场景声明 + spec 增量同步），蓝图故事登记 links.changes 并把蓝图升到 version 7；故事 status 保持 draft，不手改 verified。",
+    "changes": [
+      {
+        "area": "openspec/changes/securities-replay-evidence/（.openspec.yaml、proposal.md、acceptance.yaml、tasks.md、tasks.yaml、specs/securities-replay-evidence/spec.md）与 openspec/specs/securities-replay-evidence/spec.md",
+        "description": "新增故事证据载体 change：frontmatter 声明 stories=[us-sec-deterministic-replay]；acceptance.yaml 以 command-succeeds 把 acc-sec-replay-1 / acc-sec-replay-2 绑定到 `node scripts/test-securities-trading-stories.mjs --story us-sec-deterministic-replay --scenario <id>`；spec 增量/规格锁住两条场景判据（两次重放逐笔全等 + 乱序写入/REST 两次调用一致；清档后 REPLAY_DATA_MISSING 缺失区间且无 fills、REST 409 同形）与声明/蓝图双侧登记口径。"
+      },
+      {
+        "area": "product-blueprints/securities-trading.yaml",
+        "description": "在 us-sec-deterministic-replay 故事上登记 links.changes: [securities-replay-evidence]；蓝图 version 6→7、updated 置 2026-12-29 并追加 history v7；不改故事正文、acceptance 文本与 draft 状态（不手改 verified）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-024-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog）并把 status 置为 review，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-deterministic-replay --scenario acc-sec-replay-1",
+        "result": "pass us-sec-deterministic-replay.acc-sec-replay-1: 两次重放 3 笔成交逐笔全等（时间/价格/数量）：BUY 100@12 2026-01-04T00:00:00.000Z / SELL 100@8 2026-01-07T00:00:00.000Z / BUY 100@12 2026-01-09T00:00:00.000Z；input_digest/result_digest 相同，乱序写入与 REST 两次调用均一致（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-deterministic-replay --scenario acc-sec-replay-2",
+        "result": "pass us-sec-deterministic-replay.acc-sec-replay-2: 清理 3 根后重放被拒（REPLAY_DATA_MISSING），缺失区间 600519(1d) 2026-01-01T00:00:00.000Z ~ 2026-01-03T00:00:00.000Z（缺 3 根）；REST 409 同形且无 fills（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/securities-replay.test.mjs server/routes/securities-replay.test.js",
+        "result": "tests 13 / pass 13 / fail 0 / cancelled 0 / skipped 0（含 9 条重放库测试与 4 条路由测试，覆盖真实 loopback HTTP 写入行情→两次重放→清档后 409）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs securities-replay-evidence",
+        "result": "securities-replay-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml",
+        "result": "product-blueprints/securities-trading.yaml: OK — 11 story(ies), version 7；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate securities-replay-evidence --type change --strict && openspec validate securities-replay-evidence --type spec --strict",
+        "result": "Change 'securities-replay-evidence' is valid；Specification 'securities-replay-evidence' is valid（均 exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; const res = scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"securities-trading\", limit: 200 }); ...'",
+        "result": "stats blueprintsScanned=1 / activeChangesScanned=9 / changeGaps=9 / storyGaps=7；us-sec-deterministic-replay 的 story hit 为 0（不再判缺口），仅本 change securities-replay-evidence 作为活跃待归档项出现",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白或冲突标记问题",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本次只补故事证据载体（change + acceptance.yaml 声明 + spec 增量 + 蓝图 links.history），不改 lib/securities-replay.js、server/routes/securities-replay.js、server.js 或探针脚本的运行时行为；实现复用 2026-12-27 pkt-047 已落地代码与测试。",
+      "故事 status 保持 draft，是否 verified 由 Tide gate/verdict 按本 change 的 acceptance.yaml 与实测证据判定；change 仍在活跃区待 Tide 收尾归档。",
+      "`node scripts/check-product-blueprint.mjs changes --strict` 仍有基线既有的 19 处违规（其他活跃 change 与跨仓 links），与 securities-trading 及本 change 无关（securities 相关仅既有 deepen-securities-trading 的 WARN）。",
+      "本地工作树新建了 node_modules 软链指向主仓共享依赖（与同 sprint 其他 workbench 相同，已被 .gitignore 忽略），探针与单测依赖该软链。"
+    ],
+    "followUps": [
+      "由 Tide 集成门禁/故事裁决按 securities-replay-evidence 的 acceptance.yaml 与实测证据结算 us-sec-deterministic-replay（status 保持 draft，不手改 verified）。",
+      "归档 securities-replay-evidence 时确认 specs/securities-replay-evidence/spec.md 已合并进 openspec/specs/securities-replay-evidence/spec.md（已同步落盘）。",
+      "后续改动 lib/securities-replay.js 或 server/routes/securities-replay.js 后重跑两条场景探针与 13 条单测，确认判据口径未漂移。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "replay-lib",
+      "path": "../../../../../lib/securities-replay.js"
+    },
+    {
+      "id": "replay-routes",
+      "path": "../../../../../server/routes/securities-replay.js"
+    },
+    {
+      "id": "replay-tests",
+      "path": "../../../../../lib/securities-replay.test.mjs"
+    },
+    {
+      "id": "replay-route-tests",
+      "path": "../../../../../server/routes/securities-replay.test.js"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-securities-trading-stories.mjs"
+    },
+    {
+      "id": "evidence-acceptance",
+      "path": "../../../../../openspec/changes/securities-replay-evidence/acceptance.yaml"
+    },
+    {
+      "id": "evidence-proposal",
+      "path": "../../../../../openspec/changes/securities-replay-evidence/proposal.md"
+    },
+    {
+      "id": "evidence-spec",
+      "path": "../../../../../openspec/specs/securities-replay-evidence/spec.md"
+    },
+    {
+      "id": "securities-blueprint",
+      "path": "../../../../../product-blueprints/securities-trading.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-024 补全故事 us-sec-deterministic-replay：新增 change securities-replay-evidence（acceptance.yaml 两条场景声明 + spec 增量并同步），蓝图登记 links.changes 并升 version 7 / history v7（status 保持 draft）；真跑两条场景探针 pass 与 13 条重放单测 pass，缺口扫描 story hit 归零，instance 状态置为 review"
+    }
+  ]
+}
