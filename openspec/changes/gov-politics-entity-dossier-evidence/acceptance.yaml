@@ -1,0 +1,14 @@
+# gov-politics us-gov-entity-dossier 场景证据声明（story-evidence-binding 格式）。
+# 判据使用合成契约样例 test/fixtures/gov/zhengxin-entity-dossier.json（显式 not_a_receipt），
+# 不是 virtual/zhengxin 实时调用回执；故事 status 保持 draft，不据此标 verified。
+scenarios:
+  - story: us-gov-entity-dossier
+    scenario: acc-gov-9
+    kind: command-succeeds
+    target: node scripts/test-gov-politics-stories.mjs --story us-gov-entity-dossier --scenario acc-gov-9
+    expect: "pass"
+  - story: us-gov-entity-dossier
+    scenario: acc-gov-10
+    kind: command-succeeds
+    target: node scripts/test-gov-politics-stories.mjs --story us-gov-entity-dossier --scenario acc-gov-10
+    expect: "pass"
