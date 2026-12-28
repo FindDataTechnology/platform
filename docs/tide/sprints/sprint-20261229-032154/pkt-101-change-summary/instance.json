@@ -1,0 +1,162 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-101-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 serious-text 蓝图故事 us-st-not-legal-advice（结果自带「不是法律意见」边界声明）完成验收收口：核验既有 lib/legal-text-boundary.js 及检索/类案检索/引证清单导出/回访的边界声明行为（前序 sprint-20261229-000715 pkt-109 已落地），确认探针 scripts/test-serious-text-stories.mjs 的 acc-st-nla-1 / acc-st-nla-2 两条场景直接调用真实实现并实测通过（另 44 条 lib 单测 + 41 条路由测试全绿），补齐 story-evidence change serious-text-not-legal-advice-evidence（acceptance.yaml + proposal + delta spec + tasks）并在 product-blueprints/serious-text.yaml 登记 links.changes（version 12→13、追加 history v13，故事正文与 status=draft 不变）；场景声明校验、openspec strict、蓝图 strict、story-evidence-decl 回归与实时缺口扫描（目标故事不再列为 gap）均通过。",
+    "changes": [
+      {
+        "area": "openspec/changes/serious-text-not-legal-advice-evidence/acceptance.yaml（新建）",
+        "description": "story-evidence 场景声明：以 command-succeeds 绑定蓝图 us-st-not-legal-advice 的 acc-st-nla-1 / acc-st-nla-2 到可复跑探针 node scripts/test-serious-text-stories.mjs --story us-st-not-legal-advice --scenario acc-st-nla-1|2，expect 为 pass。"
+      },
+      {
+        "area": "openspec/changes/serious-text-not-legal-advice-evidence/{proposal.md,tasks.md,.openspec.yaml,specs/serious-text-not-legal-advice-evidence/spec.md}（新建）",
+        "description": "新增本 change 完整载体：proposal 记录前序 pkt-109 已落地共享边界声明模块 legal-text-boundary 与检索/类案检索/导出/回访信封字段（写清 acc-st-nla-1 四类信封断言、acc-st-nla-2 导出信封与 markdown/text/csv/json 四格式及 CSV 每行带声明断言），说明本 change 只做验收收口、判据口径与 Non-goals；delta spec 带 Purpose 与 3 条 ADDED Requirement（检索/类案检索信封可机读边界声明、引证清单导出后声明随产物同行不丢失、可复跑探针与双侧登记）；tasks 记录已完成任务与真实验证输出。"
+      },
+      {
+        "area": "product-blueprints/serious-text.yaml",
+        "description": "为 us-st-not-legal-advice 追加 links.changes: [serious-text-not-legal-advice-evidence]（含指针注释：实现于 2026-12-29 sprint-20261229-000715 pkt-109 落地，本 change 只做场景证据载体）；蓝图 version 12→13 并在 history 顶部追加 v13 记录。故事正文、两条验收场景与 status: draft 均未改动，未手改 verified。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-101-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs（指向边界声明实现、检索/类案检索/导出/回访实现、故事探针脚本、蓝图与本 change 文件）；version 置为 1.0.0、status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-not-legal-advice --scenario acc-st-nla-1",
+        "result": "exit 0：pass us-st-not-legal-advice.acc-st-nla-1: 检索/类案检索结果信封带可机读边界声明（disclaimer + boundary.not_legal_advice/requires_human_review）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-not-legal-advice --scenario acc-st-nla-2",
+        "result": "exit 0：pass us-st-not-legal-advice.acc-st-nla-2: 导出引证清单 3 条：信封、markdown/text/csv/json 与 CSV 每行均带边界声明",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/legal-text-caliber.test.js lib/legal-text-similar-case.test.js lib/legal-text-citation-export.test.js lib/legal-text-citation-validity.test.js",
+        "result": "exit 0：tests 44 / suites 0 / pass 44 / fail 0 / cancelled 0 / skipped 0（含 us-st-not-legal-advice A1 检索信封、类案检索信封与导出/回访 boundary 及四格式声明单测）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test server/routes/legal-text.test.js",
+        "result": "exit 0：tests 41 / suites 0 / pass 41 / fail 0 / cancelled 0 / skipped 0（含真实 loopback HTTP 的 /api/legal-text/search、类案检索与导出路由边界声明断言）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs serious-text-not-legal-advice-evidence",
+        "result": "exit 0：serious-text-not-legal-advice-evidence: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/serious-text.yaml",
+        "result": "exit 0：product-blueprints/serious-text.yaml: OK — 17 story(ies), version 13；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate serious-text-not-legal-advice-evidence --strict",
+        "result": "exit 0：Change 'serious-text-not-legal-advice-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change serious-text-not-legal-advice-evidence",
+        "result": "exit 0：ensure-purpose: serious-text-not-legal-advice-evidence 已在 delta spec 带 Purpose（或无需补齐）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/story-evidence-decl.test.js",
+        "result": "exit 0：tests 8 / pass 8 / fail 0（场景声明读取/校验机制回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e '<scanRepoGaps on serious-text blueprint, limit 0>'",
+        "result": "exit 0：storyGaps=4，candidates 列出 us-st-citation-validity / us-st-large-result-paging / us-st-saved-search / us-st-time-validity（均 no-carrier），targetListed=false（us-st-not-legal-advice 不再被判为 story gap）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无输出（无空白/冲突标记错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "蓝图故事 us-st-not-legal-advice 的 status 保持 draft；是否晋级 verified 由 Tide gate/verdict 消费 acceptance.yaml 场景证据后判定，本包未修改故事正文、验收场景文本或状态字段。",
+      "本包未改任何运行时实现文件（lib/legal-text-*.js、server/routes/legal-text.js 均复用前序 pkt-109 已落地行为），仅在缺失的交接层补齐 change 载体与蓝图双侧登记。",
+      "探针与单测在默认内置语料（loadDefaultCorpus）与真实 loopback HTTP 上运行；不依赖外部网络或生产凭据，未调用线上法律检索网关。",
+      "工作树初始存在 .facet-acp-sessions.json 的既有修改（运行态会话文件），不属于本工作包改动，未纳入改动。",
+      "change serious-text-not-legal-advice-evidence 目前仍在 openspec/changes/ 活跃区，其 delta spec 合并进 openspec/specs/ 与归档动作留给后续收尾/归档流程。"
+    ],
+    "followUps": [
+      "Tide 将本包集成进 sprint 集成分支后，复跑两条 us-st-not-legal-advice 场景探针与 node --test lib/legal-text-caliber.test.js lib/legal-text-similar-case.test.js lib/legal-text-citation-export.test.js lib/legal-text-citation-validity.test.js，确认改动已进 main。",
+      "归档时把 specs/serious-text-not-legal-advice-evidence/spec.md 合并进 openspec/specs/serious-text-not-legal-advice-evidence/spec.md，由 Tide gate/verdict 按场景证据结算故事状态（本包不手改 verified）。",
+      "前端检索页面若展示结果卡片，可直接读取信封 boundary.requires_human_review / boundary.disclaimer 渲染提示，不必硬编码声明文案。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "legal-text-boundary",
+      "path": "../../../../../lib/legal-text-boundary.js"
+    },
+    {
+      "id": "legal-text-caliber",
+      "path": "../../../../../lib/legal-text-caliber.js"
+    },
+    {
+      "id": "legal-text-similar-case",
+      "path": "../../../../../lib/legal-text-similar-case.js"
+    },
+    {
+      "id": "legal-text-citation-export",
+      "path": "../../../../../lib/legal-text-citation-export.js"
+    },
+    {
+      "id": "legal-text-citation-validity",
+      "path": "../../../../../lib/legal-text-citation-validity.js"
+    },
+    {
+      "id": "serious-text-stories-script",
+      "path": "../../../../../scripts/test-serious-text-stories.mjs"
+    },
+    {
+      "id": "serious-text-blueprint",
+      "path": "../../../../../product-blueprints/serious-text.yaml"
+    },
+    {
+      "id": "not-legal-advice-evidence-acceptance",
+      "path": "../../../../../openspec/changes/serious-text-not-legal-advice-evidence/acceptance.yaml"
+    },
+    {
+      "id": "not-legal-advice-evidence-proposal",
+      "path": "../../../../../openspec/changes/serious-text-not-legal-advice-evidence/proposal.md"
+    },
+    {
+      "id": "not-legal-advice-evidence-spec",
+      "path": "../../../../../openspec/changes/serious-text-not-legal-advice-evidence/specs/serious-text-not-legal-advice-evidence/spec.md"
+    },
+    {
+      "id": "not-legal-advice-evidence-tasks",
+      "path": "../../../../../openspec/changes/serious-text-not-legal-advice-evidence/tasks.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-101 收口 us-st-not-legal-advice：核验既有边界声明实现与 acc-st-nla-1/2 探针，新增 story-evidence change serious-text-not-legal-advice-evidence 并在 serious-text 蓝图登记 links.changes（version 12→13），补全变更摘要并记录真实验证输出，status 置 review"
+    }
+  ]
+}
