@@ -28,7 +28,8 @@
 //   - lib/erp-three-way-match.js：故事判据用的三方对账查询与模板过账口径器（非账本内核替代）；
 //   - lib/erp-balance-drilldown.js：故事判据用的科目余额下钻与分录重算口径器（非账本内核替代）；
 //   - lib/erp-credit-exposure.js：故事判据用的客户额度位自洽与赊销准入口径器（非账本内核替代）；
-//   - openspec/changes/erp-credit-exposure-evidence/receipts/acme-credit-exceeded-2026-12-28.json：
+//   - openspec/changes/archive/2026-12-28-erp-credit-exposure-evidence/receipts/acme-credit-exceeded-2026-12-28.json
+//     （判据脚本同时兼容归档前的 active 路径）：
 //     本地真跑 fd-erp-ledger-mcp 真实 credit.py + 真实 PostgreSQL 临时库采集的超额度拒绝回执
 //     （如实标注 local-real-run，非生产线上调用回执）；
 //   - market-annotations.json fd-erp-ledger-mcp 信用工具契约：query_credit（READ，limit /
@@ -38,7 +39,7 @@
 //
 // 能力缺失 / 字段漂移 / 契约不在时具名报红（exit 1），不做 TODO 桩。
 
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { TOOL_RISK_BY_SERVER } from "../lib/wire-tool-risk.js";
@@ -59,6 +60,19 @@ import {
 } from "../lib/erp-credit-exposure.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const CREDIT_RECEIPT_REL = "receipts/acme-credit-exceeded-2026-12-28.json";
+// 归档后回执搬到 openspec/changes/archive/<date>-erp-credit-exposure-evidence/；
+// 先看 active 路径，再用 archive 目录，两处都能复跑。
+const CREDIT_RECEIPT_FILE = (() => {
+  const active = `openspec/changes/erp-credit-exposure-evidence/${CREDIT_RECEIPT_REL}`;
+  if (existsSync(path.join(ROOT, active))) return active;
+  try {
+    const dir = readdirSync(path.join(ROOT, "openspec", "changes", "archive"))
+      .find((n) => n.endsWith("-erp-credit-exposure-evidence"));
+    if (dir) return `openspec/changes/archive/${dir}/${CREDIT_RECEIPT_REL}`;
+  } catch { /* archive dir not present yet */ }
+  return active;
+})();
 const arg = (n) => {
   const i = process.argv.indexOf(`--${n}`);
   return i >= 0 ? process.argv[i + 1] : null;
@@ -663,7 +677,7 @@ const CHECKS = {
 
   // ── acc-erp-9：AR + 占用 + 新单 > 额度 → 明确报超额度并给出缺口额，不静默放行 ──
   "us-erp-credit-exposure.acc-erp-9": () => {
-    const receiptPath = "openspec/changes/erp-credit-exposure-evidence/receipts/acme-credit-exceeded-2026-12-28.json";
+    const receiptPath = CREDIT_RECEIPT_FILE;
     let r;
     try {
       r = load(receiptPath);

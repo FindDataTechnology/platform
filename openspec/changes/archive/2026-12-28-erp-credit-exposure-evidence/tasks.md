@@ -11,4 +11,4 @@
 
 ## Workflow follow-up
 
-- 归档时用 `openspec archive erp-credit-exposure-evidence --yes` 合并 `specs/erp-credit-exposure-evidence/spec.md` 到 `openspec/specs/erp-credit-exposure-evidence/spec.md`，并确认 Goal Loop 扫描不再出现该 change 缺口。故事保持 draft，由 Tide gate/verdict 按证据判定是否 verified。
+- 已用 `openspec archive erp-credit-exposure-evidence --yes` 归档到 `openspec/changes/archive/2026-12-28-erp-credit-exposure-evidence/`，并把 `specs/erp-credit-exposure-evidence/spec.md` 合并进 `openspec/specs/erp-credit-exposure-evidence/spec.md`；`scripts/test-erp-stories.mjs` 与 `scripts/capture-erp-credit-exceeded.mjs` 的回执路径同时兼容 active 与 archive 两处（归档后自动解析 archive 目录）；故事 status 保持 draft，由 Tide gate/verdict 按证据判定是否 verified。

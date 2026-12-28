@@ -17,16 +17,25 @@
 // Usage: node scripts/capture-erp-credit-exceeded.mjs
 // Exit: 0=captured | 2=sibling repo/python/postgres unavailable
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const RECEIPT_PATH = path.join(
-  ROOT,
-  "openspec/changes/erp-credit-exposure-evidence/receipts/acme-credit-exceeded-2026-12-28.json",
-);
+const RECEIPT_REL = "receipts/acme-credit-exceeded-2026-12-28.json";
+const ACTIVE_RECEIPT_PATH = path.join(ROOT, "openspec/changes/erp-credit-exposure-evidence", RECEIPT_REL);
+// 归档后回执在 openspec/changes/archive/<date>-erp-credit-exposure-evidence/；
+// 归档目录存在就写回归档处，否则写 active 路径。
+const RECEIPT_PATH = (() => {
+  if (existsSync(ACTIVE_RECEIPT_PATH)) return ACTIVE_RECEIPT_PATH;
+  try {
+    const dir = readdirSync(path.join(ROOT, "openspec/changes/archive"))
+      .find((n) => n.endsWith("-erp-credit-exposure-evidence"));
+    if (dir) return path.join(ROOT, "openspec/changes/archive", dir, RECEIPT_REL);
+  } catch { /* archive dir not present yet */ }
+  return ACTIVE_RECEIPT_PATH;
+})();
 
 function fail(code, msg) {
   console.error(`capture-erp-credit-exceeded: ${code}: ${msg}`);
