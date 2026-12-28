@@ -1,0 +1,133 @@
+{
+  "schema": "erp-posting-gap-queue-fixture/v1",
+  "source": {
+    "how_it_works": "web/public/domains.json erp dossier.how_it_works：第一条「订单与外部事实进入事件流，缺过账规则就挂待补」/ 第二条「规则确认后生成复式分录，借贷平衡由数据库约束」。",
+    "tool_contract": "market-annotations.json fd-erp-ledger-mcp：list_posting_gaps（待补过账清单：谁在等规则、等哪条规则）、list_posting_rules（draft/active/retired）、submit_posting_rule（草稿不参与过账，必须审批生效）、approve_posting_rule（升版不重写历史分录）、post_event（同一事件最多过账一次）、confirm_proposal（确认门唯一落账、DB 约束强制借贷平衡、不平衡整笔拒绝）。",
+    "catalog": "market-catalog.json fd-erp-ledger-mcp：「写路径只出 proposal，确认门唯一落账；借贷必平由数据库约束强制；已落账分录 append-only（更正走冲正）」。",
+    "fixture_note": "本 fixture 的事件流、过账规则、待补清单与负例分录是按上述在册口径构造的仓内判据样本（模拟租户 acme 的跨境模板账本），不是线上 fd-erp-ledger-mcp 实测回执；如实标注，不伪造线上证据。us-erp-posting-gap-queue 的 status 保持 draft。"
+  },
+  "ledger": {
+    "tenant": "acme",
+    "template": "crossborder",
+    "currency": "CNY",
+    "entries": [
+      {
+        "id": "ACME-JE-0001",
+        "date": "2026-11-29",
+        "memo": "既有分录：确认平台在途回款",
+        "ref": "DEMO-PAY-0001",
+        "source": "fixture:existing-ledger",
+        "lines": [
+          { "accountCode": "1300", "direction": "debit", "amount": "50.00", "currency": "CNY" },
+          { "accountCode": "4000", "direction": "credit", "amount": "50.00", "currency": "CNY" }
+        ]
+      }
+    ],
+    "events": [],
+    "postingRules": [
+      {
+        "id": "rule-crossborder-order-placed-v1",
+        "template": "crossborder",
+        "action": "order.placed",
+        "debit": "X-0005",
+        "credit": "X-0001",
+        "memo": "下单：应收平台款 / 平台销售收入",
+        "status": "active",
+        "version": "1.0.0"
+      },
+      {
+        "id": "rule-crossborder-inventory-outbound-draft",
+        "template": "crossborder",
+        "action": "inventory.outbound",
+        "debit": "X-0002",
+        "credit": "X-0007",
+        "memo": "出库：销货成本 / 商品库存",
+        "status": "draft",
+        "version": "0.1.0"
+      },
+      {
+        "id": "rule-restaurant-inventory-inbound-active",
+        "template": "restaurant",
+        "action": "inventory.inbound",
+        "debit": "K-1401",
+        "credit": "R-0007",
+        "memo": "餐饮模板入库（不适用于跨境租户）",
+        "status": "active",
+        "version": "1.0.0"
+      }
+    ],
+    "postingGaps": []
+  },
+  "events": [
+    {
+      "id": "EVT-ACME-0001",
+      "action": "order.placed",
+      "amount": "120.00",
+      "currency": "CNY",
+      "occurredAt": "2026-12-20",
+      "ref": "SO-2026-0001",
+      "expect": "posted"
+    },
+    {
+      "id": "EVT-ACME-0002",
+      "action": "inventory.inbound",
+      "amount": "80.00",
+      "currency": "CNY",
+      "occurredAt": "2026-12-21",
+      "ref": "WH-IN-0001",
+      "expect": "gap",
+      "expect_candidate_rule_id": null
+    },
+    {
+      "id": "EVT-ACME-0003",
+      "action": "inventory.outbound",
+      "amount": "45.50",
+      "currency": "CNY",
+      "occurredAt": "2026-12-22",
+      "ref": "WH-OUT-0001",
+      "expect": "gap",
+      "expect_candidate_rule_id": "rule-crossborder-inventory-outbound-draft"
+    },
+    {
+      "id": "EVT-ACME-0004",
+      "action": "order.placed",
+      "amount": "66.80",
+      "currency": "CNY",
+      "occurredAt": "2026-12-23",
+      "ref": "SO-2026-0002",
+      "expect": "posted"
+    },
+    {
+      "id": "EVT-ACME-0005",
+      "action": "inventory.adjust",
+      "amount": "12.00",
+      "currency": "CNY",
+      "occurredAt": "2026-12-24",
+      "ref": "ADJ-0001",
+      "expect": "gap",
+      "expect_candidate_rule_id": null
+    }
+  ],
+  "confirm_plan": {
+    "gap_id": "gap:EVT-ACME-0003",
+    "event_id": "EVT-ACME-0003",
+    "rule_id": "rule-crossborder-inventory-outbound-draft",
+    "expected": {
+      "debit_account": "X-0002",
+      "credit_account": "X-0007",
+      "amount": "45.50",
+      "currency": "CNY"
+    }
+  },
+  "unbalanced_negative": {
+    "entry": {
+      "id": "ACME-JE-UNBALANCED",
+      "date": "2026-12-25",
+      "memo": "负例：借贷不平衡分录（借 100.00 / 贷 90.00）",
+      "lines": [
+        { "accountCode": "X-0005", "direction": "debit", "amount": "100.00", "currency": "CNY" },
+        { "accountCode": "X-0001", "direction": "credit", "amount": "90.00", "currency": "CNY" }
+      ]
+    }
+  }
+}

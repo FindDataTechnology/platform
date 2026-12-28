@@ -1,0 +1,124 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-090-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "基于当前集成分支（a4300e8722，main 基线 4bd46500a9）补齐 erp 故事 us-erp-posting-gap-queue 的场景判据载体：新增待补过账清单与唯一落账门口径器、如实标注来源的仓内样本 fixture 与 10 条单测，并在 scripts/test-erp-stories.mjs 新增 acc-erp-6 / acc-erp-7 两条可复跑判据——两条均 pass，全部 16 条 ERP 场景判据与 72 条 ERP 单测回归通过；未改动 product-blueprints/ 与 openspec 历史归档。",
+    "changes": [
+      {
+        "area": "lib/erp-posting-gap-queue.js",
+        "description": "新增待补过账清单与唯一落账门口径器（非账本内核替代）：ingestEvent / ingestEvents 让事件进入账本事件流并按 active 过账规则（动作 + 可选模板；draft/pending/retired 不参与过账）匹配——匹配唯一 active 规则时经 appendJournalEntry 生成借贷平衡的复式分录；没有匹配规则（含仅草稿规则、跨模板规则、未知动作）则挂进 postingGaps 待补清单并记录候选规则，不生成任何分录、不静默丢弃、不猜科目硬过账；待补条数等于未匹配事件数；重复事件 id / 多条 active 规则歧义 / 非法事件 fail-closed。listPostingGaps 输出待补清单快照（谁在等规则、等哪条候选规则、hasJournalEntry=false）。confirmGapRule 在操作者确认候选规则后按确认规则生成复式分录（借/贷各一行、金额取事件金额）、把事件移出待补清单并转 posted、确认规则转 active（同动作同模板旧生效规则退役、不重写历史分录）；未知条目/未知规则/已退役/动作或模板不匹配/缺科目/重复确认/借贷不平衡均整笔拒绝，待补条目保留、账本逐字节不变。appendJournalEntry 是唯一落账门：校验形状/币种/借贷相等约束/唯一 entry id 后 append-only 追加，不平衡整笔拒绝（UNBALANCED_ENTRY，对应 dossier 第二条「借贷平衡由数据库约束」与 confirm_proposal 契约）。"
+      },
+      {
+        "area": "test/fixtures/erp/posting-gap-queue.json；test/erp-posting-gap-queue.test.mjs",
+        "description": "新增仓内判据样本 fixture：演示租户 acme 的跨境模板账本（1 笔既有分录、order.placed active 规则、inventory.outbound 仅 draft 候选规则、restaurant 模板 active 规则不适用于跨境租户）、5 条事件（2 条匹配过账 + 3 条缺规则挂待补，含期望候选规则）、待补确认计划（gap:EVT-ACME-0003 对应候选规则 rule-crossborder-inventory-outbound-draft）与不平衡负例分录（借 100.00 / 贷 90.00），并显式标注「不是线上 fd-erp-ledger-mcp 实测回执、story 保持 draft」；新增 10 条单测覆盖口径锚在册（dossier how_it_works 第一/二条、工具契约与风险面）、acc-erp-6 挂待补不生成分录/待补条数=未匹配数/不静默丢弃、仅未匹配事件时账本分录不变、草稿/跨模板/未知动作不硬过账、acc-erp-7 确认规则生成平衡复式分录并离开待补清单、唯一落账门拒绝不平衡整笔、失败路径 fail-closed 与账本不变、重复确认/重复投递同一事件最多过账一次、内联候选规则确认与歧义/非法事件 fail-closed、清单摘要与金额精度。"
+      },
+      {
+        "area": "scripts/test-erp-stories.mjs",
+        "description": "导入 lib/erp-posting-gap-queue.js 并新增 us-erp-posting-gap-queue.acc-erp-6（锚定 domains.json dossier.how_it_works 第一条「缺过账规则就挂待补」、list_posting_gaps/list_posting_rules/submit_posting_rule/post_event 契约与风险面、fixture 诚实标注；5 条事件进入事件流 → 2 条已匹配过账（借贷平衡）、3 条缺规则挂待补且待补条数=未匹配数、逐条 hasJournalEntry=false 与事件流 pending_rule、草稿仅作候选、跨模板规则不匹配、仅未匹配事件时账本分录逐字节不变）与 .acc-erp-7（锚定 dossier.how_it_works 第二条「规则确认后生成复式分录，借贷平衡由数据库约束」、market-catalog「借贷必平由数据库约束强制 / 写路径只出 proposal，确认门唯一落账 / 已落账分录 append-only」、confirm_proposal 契约与 destructive 风险面；确认候选规则生成借 X-0002 45.50 / 贷 X-0007 45.50 复式分录、事件离开待补清单（3→2 条）、事件流转 posted、规则转 active、其余待补无分录；重复确认 GAP_NOT_FOUND、重复投递 DUPLICATE_EVENT_ID 不重复过账；不平衡负例分录被唯一落账门以 UNBALANCED_ENTRY 整笔拒绝、账本与待补清单逐字节不变）两条场景判据；同步更新文件头说明与证据源。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-090-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（summary/changes/verification/risks/followUps、refs、changelog），status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/erp-posting-gap-queue.test.mjs",
+        "result": "tests 10 / pass 10 / fail 0（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-erp-stories.mjs --story us-erp-posting-gap-queue --scenario acc-erp-6",
+        "result": "pass us-erp-posting-gap-queue.acc-erp-6: 待补过账队列：5 条事件进入账本事件流 → 已匹配 active 规则 2 条过账（借贷平衡、金额等于事件金额），缺过账规则 3 条挂待补（与未匹配事件数一致）；待补清单 3 条（EVT-ACME-0002:inventory.inbound / EVT-ACME-0003:inventory.outbound / EVT-ACME-0005:inventory.adjust），逐条 hasJournalEntry=false、事件流 pending_rule，未静默丢弃也未默认硬过账；草稿规则仅作候选（EVT-ACME-0003）、跨模板规则不匹配（EVT-ACME-0002）；仅未匹配事件时账本分录逐字节不变；dossier.how_it_works「缺过账规则就挂待补」+ list_posting_gaps 契约在册（仓内判据样本，story 保持 draft）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-erp-stories.mjs --story us-erp-posting-gap-queue --scenario acc-erp-7",
+        "result": "pass us-erp-posting-gap-queue.acc-erp-7: 待补规则确认：待补条目 gap:EVT-ACME-0003（事件 EVT-ACME-0003 45.50）确认候选规则 rule-crossborder-inventory-outbound-draft → 生成复式分录 JE-EVT-ACME-0003（借 X-0002 45.50 / 贷 X-0007 45.50，借贷相等）；事件离开待补清单（待补 3 → 2 条），事件流转 posted、规则转 active、其余待补条目无分录；重复确认 GAP_NOT_FOUND、重复投递 DUPLICATE_EVENT_ID 均不重复过账；不平衡负例分录（借 100.00 / 贷 90.00）被唯一落账门以 UNBALANCED_ENTRY 整笔拒绝、账本与待补清单逐字节不变；dossier.how_it_works「规则确认后生成复式分录，借贷平衡由数据库约束」+ confirm_proposal 契约「DB trigger enforces balance / 不平衡整笔拒绝」在册（仓内判据样本，story 保持 draft）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "for all 16 ERP story/scenario pairs: node scripts/test-erp-stories.mjs --story <story> --scenario <scenario>",
+        "result": "既有 14 条（us-erp-ledger-balance / us-erp-three-way-match / us-erp-balance-drilldown / us-erp-credit-exposure / us-erp-demo-tenant-replay / us-erp-invoicing-out-of-scope / us-erp-no-funds-negative）与新 2 条（us-erp-posting-gap-queue）全部 PASS（16/16，退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/erp-*.test.mjs",
+        "result": "tests 72 / pass 72 / fail 0（7 个 ERP 测试文件，退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "ERP 产品本体与账本内核在 erp.finddatatech.cloud / fd-erp-ledger-mcp，本包按仓内既有 ERP 故事约定只提供场景判据口径器、仓内 fixture 样本与探针；fixture 事件流/规则/待补样本是仓内判据样本，不是线上 fd-erp-ledger-mcp 实测回执，也未修改 product-blueprints/erp.yaml 或 openspec 历史归档，故事 status 保持 draft。",
+      "「借贷平衡由数据库约束强制」在本仓口径器中由唯一落账门 appendJournalEntry 的借贷相等校验 + 不平衡整笔拒绝语义承载，并以 market-catalog / market-annotations confirm_proposal 契约锚定；真实 PostgreSQL trigger 在 fd-erp-ledger-mcp 侧，本包未在真实数据库上重跑。",
+      "待补清单与规则确认采用与既有 ERP 口径器一致的确定性内存账本形状（entries/events/postingRules/postingGaps）；若后续接入真实 fd-erp-ledger-mcp API，需要按其工具输入输出字段对齐适配层。",
+      "上次 land 失败的冲突文件（lib/rbac-host-routes.js、rbac/services/facet-host.json、server.js）本包均未触碰；本次改动仅限新增口径器/fixture/单测与 scripts/test-erp-stories.mjs、change-summary 对象实例，与最新 main/集成分支无交集。",
+      "未运行全量单测套件（仓库约定只跑改动直接相关的 ERP 测试）。"
+    ],
+    "followUps": [
+      "后续拿到 fd-erp-ledger-mcp 网关侧真实 list_posting_gaps / 规则确认 / 不平衡拒绝回执后，替换 fixture 的仓内样本来源说明，并由 Tide gate 按真实证据结算故事状态。",
+      "若产品侧希望在 ERP 事件入口或网关侧复用待补/确认口径，可接入 ingestEvent / confirmGapRule / appendJournalEntry 作为最小闭环，并保留确认门唯一落账与 append-only 约束。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "erp-posting-gap-queue-lib",
+      "path": "../../../../../lib/erp-posting-gap-queue.js"
+    },
+    {
+      "id": "erp-posting-gap-queue-fixture",
+      "path": "../../../../../test/fixtures/erp/posting-gap-queue.json"
+    },
+    {
+      "id": "erp-posting-gap-queue-test",
+      "path": "../../../../../test/erp-posting-gap-queue.test.mjs"
+    },
+    {
+      "id": "erp-stories-probe",
+      "path": "../../../../../scripts/test-erp-stories.mjs"
+    },
+    {
+      "id": "erp-domain-description",
+      "path": "../../../../../web/public/domains.json"
+    },
+    {
+      "id": "erp-ledger-catalog",
+      "path": "../../../../../market-catalog.json"
+    },
+    {
+      "id": "erp-ledger-annotations",
+      "path": "../../../../../market-annotations.json"
+    },
+    {
+      "id": "erp-ledger-tool-risk",
+      "path": "../../../../../lib/wire-tool-risk.js"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-090 收口：基于当前工作树落地 us-erp-posting-gap-queue 场景判据载体（待补过账清单与唯一落账门口径器 + 仓内 fixture + 10 条单测 + 2 条场景判据），填入真实验证输出与 refs，status 置 review"
+    }
+  ]
+}
