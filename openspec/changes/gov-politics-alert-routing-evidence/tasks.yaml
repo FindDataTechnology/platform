@@ -1,0 +1,30 @@
+# 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: gov-politics-alert-routing-evidence
+    files:
+      - product-blueprints/gov-politics.yaml
+      - openspec/changes/gov-politics-alert-routing-evidence/acceptance.yaml
+      - openspec/changes/gov-politics-alert-routing-evidence/specs/gov-politics-alert-routing-evidence/spec.md
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs gov-politics-alert-routing-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: gov-politics-alert-routing-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs gov-politics-alert-routing-evidence
+      - id: probes-green
+        kind: command-succeeds
+        command: node scripts/test-gov-politics-stories.mjs --story us-gov-alert-routing --scenario acc-gov-route-1 && node scripts/test-gov-politics-stories.mjs --story us-gov-alert-routing --scenario acc-gov-route-2
+    cls: codeable

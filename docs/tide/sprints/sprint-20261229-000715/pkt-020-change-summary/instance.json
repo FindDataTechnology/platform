@@ -1,0 +1,139 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-020-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补齐 gov-politics 故事 us-gov-alert-routing（来源异常按严重度分路通知）的收口证据链：既有实现 lib/source-alert-router.js 与 scripts/test-gov-politics-stories.mjs 两条场景判据复跑均通过（acc-gov-route-1 / acc-gov-route-2 均 pass，单测 8/8 pass），新增 story-evidence change gov-politics-alert-routing-evidence 并在蓝图故事上登记 links.changes；蓝图 version 5→6，故事保持 draft 不手改 verified，Goal Loop 缺口扫描不再报 us-gov-alert-routing。",
+    "changes": [
+      {
+        "area": "openspec/changes/gov-politics-alert-routing-evidence/（.openspec.yaml、proposal.md、acceptance.yaml、tasks.md、tasks.yaml、specs/gov-politics-alert-routing-evidence/spec.md）",
+        "description": "新增故事证据载体 change：frontmatter 声明 lane=fix、stories=[us-gov-alert-routing] 并在正文 ## Stories 登记；acceptance.yaml 以 command-succeeds 将 acc-gov-route-1 / acc-gov-route-2 绑定到既有可复跑探针命令；spec delta 锁住持续异常按严重度分路与同通道去重、恢复解除通知附停更时长且同通道、以及判据必须由可复跑探针给出真实读数的口径；tasks.md / tasks.yaml 记录证据载体与验证任务并声明 review_verify: combined。"
+      },
+      {
+        "area": "product-blueprints/gov-politics.yaml",
+        "description": "在 us-gov-alert-routing 故事上登记 links.changes: [gov-politics-alert-routing-evidence]（附实现指针注释：lib/source-alert-router.js、lib/source-alert-router.test.mjs、scripts/test-gov-politics-stories.mjs）；蓝图 version 5→6、updated 置 2026-12-29 并追加 history v6；不改故事正文、acceptance 文本与 status: draft，不手改 verified。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-020-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog）并把 status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-alert-routing --scenario acc-gov-route-1",
+        "result": "pass us-gov-alert-routing.acc-gov-route-1: govcn 样例水位异常超 1 窗口→severe 走 inbox/email/webhook；lag 轻微异常→minor 进摘要；重查 suppressed 不重复（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-alert-routing --scenario acc-gov-route-2",
+        "result": "pass us-gov-alert-routing.acc-gov-route-2: 恢复检查发出解除通知，同通道 [\"inbox\",\"email\",\"webhook\"]，停更时长 54774s（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/source-alert-router.test.mjs",
+        "result": "tests 8 / pass 8 / fail 0 / skipped 0（含 acc-gov-route-1 两条、acc-gov-route-2 两条、窗口内恢复不发、真实 inbox 通道落库两条）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs gov-politics-alert-routing-evidence",
+        "result": "gov-politics-alert-routing-evidence: 2 scenario declaration(s) valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/gov-politics.yaml",
+        "result": "product-blueprints/gov-politics.yaml: OK — 12 story(ies), version 6；✔ strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate gov-politics-alert-routing-evidence --strict",
+        "result": "Change 'gov-politics-alert-routing-evidence' is valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change gov-politics-alert-routing-evidence",
+        "result": "ensure-purpose: gov-politics-alert-routing-evidence 已在 delta spec 带 Purpose（或无需补齐）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({repoRoot: process.cwd(), blueprint: \"gov-politics\", scanChanges: true, limit: 50}) 过滤 us-gov-alert-routing'",
+        "result": "{\"total\":14,\"hits\":[]} — 活跃 change 已挂接，Goal Loop 扫描不再产出 us-gov-alert-routing 故事缺口（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'validateObjectDocument({ worktree, doc: pkt-020 change-summary object doc })'（lib/development-doc-objects.js）",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；errors=[]，退出码 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "退出码 1：10 处 ERROR 均为当前基线既有问题（facet-bench-observation-readface 场景声明、us-bench-obs-* / us-mcd-agent-device-layer 的跨仓/单侧链接与读不到的 zhiyantai-internal 仓），输出中 gov-politics-alert-routing-evidence 与 us-gov-alert-routing 无任何 ERROR（仅存量的 deepen-gov-politics/gov-politics-story-evidence 旧 WARN）",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "路由实现 lib/source-alert-router.js 与探针 scripts/test-gov-politics-stories.mjs 为上一批已落地代码，本次只做证据载体与登记，未改动实现；若后续调整路由/通知通道语义，需同步维护场景判据与 spec delta。",
+      "故事状态按蓝图约定保持 draft（未手改 verified/ready），真实 verdict 由 Tide gate/verdict 按落地证据结算；蓝图 updated 抬到 2026-12-29，gate 证据需为当日或之后产生的才算新鲜。",
+      "node scripts/check-product-blueprint.mjs changes --strict 仍有 10 处既有基线 ERROR（与本包无关的并行 change/联邦仓链接），本包未触碰以免扩大范围。"
+    ],
+    "followUps": [
+      "归档 change 时将 specs/gov-politics-alert-routing-evidence/spec.md 合并到 openspec/specs/gov-politics-alert-routing-evidence/spec.md，并确认 Goal Loop 归档后扫描仍不出现 us-gov-alert-routing 缺口。",
+      "后续若有真实 fd-info/stream_health 新回执或通知通道配置调整，同步更新 scripts/test-gov-politics-stories.mjs 的两条场景判据与蓝图 updated/version。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "gov-alert-routing-proposal",
+      "path": "../../../../../openspec/changes/gov-politics-alert-routing-evidence/proposal.md"
+    },
+    {
+      "id": "gov-alert-routing-acceptance",
+      "path": "../../../../../openspec/changes/gov-politics-alert-routing-evidence/acceptance.yaml"
+    },
+    {
+      "id": "gov-alert-routing-spec",
+      "path": "../../../../../openspec/changes/gov-politics-alert-routing-evidence/specs/gov-politics-alert-routing-evidence/spec.md"
+    },
+    {
+      "id": "gov-alert-routing-probe",
+      "path": "../../../../../scripts/test-gov-politics-stories.mjs"
+    },
+    {
+      "id": "source-alert-router",
+      "path": "../../../../../lib/source-alert-router.js"
+    },
+    {
+      "id": "source-alert-router-test",
+      "path": "../../../../../lib/source-alert-router.test.mjs"
+    },
+    {
+      "id": "gov-politics-blueprint",
+      "path": "../../../../../product-blueprints/gov-politics.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-020 收口：新增故事证据载体 change gov-politics-alert-routing-evidence，蓝图 us-gov-alert-routing 登记 links.changes（version 5→6，status 保持 draft）；复跑两条场景判据与 source-alert-router 单测 8/8 通过，填入真实验证输出与 refs，status 置 review"
+    }
+  ]
+}
