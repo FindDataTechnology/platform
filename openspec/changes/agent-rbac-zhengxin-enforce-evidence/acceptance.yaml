@@ -1,0 +1,21 @@
+# 故事场景证据声明：us-rbac-zhengxin-enforce.A1/A2/A3
+# A1/A2 判据：契约测试锁定 zhengxin 清单 enforce / 48 条核心策略模板 / 验收脚本
+#   8106·3182·3197 端口与 13 项真跑检查；更强的真实进程复跑见
+#   scripts/rbac-zhengxin-acceptance.mjs（需本机 fd-zhengxin 仓 + PostgreSQL 5432）。
+# A3 判据：契约测试（onboarding check 全绿且 enforce >= 8 含 zhengxin）+ 单服务 check。
+scenarios:
+  - story: us-rbac-zhengxin-enforce
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/rbac-zhengxin-enforce.test.mjs
+    expect: "pass"
+  - story: us-rbac-zhengxin-enforce
+    scenario: A2
+    kind: command-succeeds
+    target: node --test test/rbac-zhengxin-enforce.test.mjs
+    expect: "pass"
+  - story: us-rbac-zhengxin-enforce
+    scenario: A3
+    kind: command-succeeds
+    target: node --test test/rbac-zhengxin-enforce.test.mjs && node scripts/rbac-onboarding.mjs check --service zhengxin
+    expect: "pass"
