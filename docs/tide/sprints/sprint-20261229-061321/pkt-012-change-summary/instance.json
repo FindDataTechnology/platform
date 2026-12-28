@@ -1,0 +1,185 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-012-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change coding-workspace-isolated-workspace-evidence 的收尾归档：在仓库基线 1f8035da0d 上执行 openspec archive coding-workspace-isolated-workspace-evidence --yes，把活跃 change 整目录移入 openspec/changes/archive/2026-12-29-coding-workspace-isolated-workspace-evidence/，并把 delta 的 1 条 Requirement / 2 条 Scenario 合并进 openspec/specs/coding-workspace-evidence/spec.md；归档前后 A1/A2 场景探针、--all 4 条场景、8 条真实 git/worktree 单测、openspec 与蓝图 strict 校验全部通过，Goal Loop 扫描不再出现该 change 或 us-cw-isolated-workspace 故事缺口。",
+    "changes": [
+      {
+        "area": "openspec/changes/coding-workspace-isolated-workspace-evidence/ → openspec/changes/archive/2026-12-29-coding-workspace-isolated-workspace-evidence/",
+        "description": "执行 openspec archive coding-workspace-isolated-workspace-evidence --yes 完成收尾归档：.openspec.yaml、acceptance.yaml（A1/A2 两条 command-succeeds 声明）、proposal.md、tasks.md（11/11 已勾）、tasks.yaml、specs/coding-workspace-evidence/spec.md 共 6 个文件整体移入归档目录，内容原样保留；活跃区 openspec/changes/coding-workspace-isolated-workspace-evidence/ 不再存在，openspec list 不再列出该 change，archive-hygiene offender 列表已移除本 change。"
+      },
+      {
+        "area": "openspec/specs/coding-workspace-evidence/spec.md",
+        "description": "归档时 delta 为 update 模式（coding-workspace-evidence: update；+ 1 added, ~ 0, - 0, → 0）：在 Requirements 下新增第 2 条 Requirement「并行任务各自独占工作区与分支，互不可见；未收集产物回收前先落分支或指明保留路径」及对应的 A1/A2 两条 Scenario；原有 us-cw-artifacts-persist 的 Requirement、两条 Scenario 与 Purpose 保持不变。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-012-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps，refs 以相对路径指向归档 change 文件、合并后的主 spec、场景探针脚本、既有单测、蓝图与运行时实现；version 0.1.0→1.0.0、status draft→review，并在 changelog 追加本次记录，保留原 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate coding-workspace-isolated-workspace-evidence --strict",
+        "result": "归档前执行：Change 'coding-workspace-isolated-workspace-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive coding-workspace-isolated-workspace-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: coding-workspace-evidence: update；Applying changes to openspec/specs/coding-workspace-evidence/spec.md: + 1 added；Totals: + 1, ~ 0, - 0, → 0；Specs updated successfully.；Change 'coding-workspace-isolated-workspace-evidence' archived as '2026-12-29-coding-workspace-isolated-workspace-evidence'；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate coding-workspace-evidence --type spec --strict",
+        "result": "归档后执行：Specification 'coding-workspace-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json（过滤 2026-12-29-coding-workspace-isolated-workspace-evidence）",
+        "result": "归档条目 {\"id\":\"2026-12-29-coding-workspace-isolated-workspace-evidence\",\"type\":\"change\",\"valid\":true,\"issues\":[]}；全量 1708 条归档条目中其他既有 invalid 条目使 --strict 整体 exit 1，与本包无关",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-coding-workspace-stories.mjs --story us-cw-isolated-workspace --scenario A1",
+        "result": "归档前后各跑一次均 exit 0：pass us-cw-isolated-workspace.A1: 并行两任务各自 worktree + 分支（workbench/claim-a / workbench/claim-b），互不可见对方改动且基线工作树未被污染",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-coding-workspace-stories.mjs --story us-cw-isolated-workspace --scenario A2",
+        "result": "归档前后各跑一次均 exit 0：pass us-cw-isolated-workspace.A2: 未收集产物先落分支 workbench/claim-a2；sweep 孤儿同样落分支再回收；非 git 工作区保留并指明临时目录下的保留路径",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-coding-workspace-stories.mjs --all",
+        "result": "归档前后各跑一次均 exit 0：4 条场景全部 pass（us-cw-artifacts-persist.A1/A2 + us-cw-isolated-workspace.A1/A2）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/isolated-workspace.test.mjs",
+        "result": "归档前后各跑一次均 tests 8 / pass 8 / fail 0 / skipped 0（真实 git 仓库 + worktree：并行独立 worktree/分支、未收集产物落分支、落分支失败保留目录、无产物不建分支、非 git 目录 sweep 保留等），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs coding-workspace-isolated-workspace-evidence",
+        "result": "归档前：coding-workspace-isolated-workspace-evidence: 2 scenario declaration(s) valid（exit 0）；归档后：coding-workspace-isolated-workspace-evidence: no acceptance.yaml scenarios (ok)（该脚本只读活跃 change 目录，属仓库既有行为，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/coding-workspace.yaml",
+        "result": "归档前后均输出 product-blueprints/coding-workspace.yaml: OK — 2 story(ies), version 3；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict 2>&1 | grep -i coding-workspace",
+        "result": "无输出（grep exit 1）：无本 change / 本蓝图相关的错误或告警",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"coding-workspace\", scanChanges: true, limit: 100 })'",
+        "result": "归档后 candidates_len 42（均为其他活跃 change 候选），序列化结果包含 isolated-workspace 为 false、包含 us-cw-isolated-workspace 为 false — 链接的 change 已归档，Goal Loop 扫描不再产出本 change 或该故事缺口，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "tests 4 / pass 3 / fail 1：offender 列表中已不含 coding-workspace-isolated-workspace-evidence（grep 计数 0）；剩余 30 个 complete-but-open offender（agent-rbac-*、yizuo-*、sentiment-analysis-* 等）属其他并行工作包 scope，本包未处理",
+        "status": "failed"
+      },
+      {
+        "command": "diff -u openspec/specs/coding-workspace-evidence/spec.md openspec/changes/archive/2026-12-29-coding-workspace-isolated-workspace-evidence/specs/coding-workspace-evidence/spec.md",
+        "result": "仅 # 标题（Specification vs Delta for …）、## Purpose 段、## Requirements vs ## ADDED Requirements 标题与文末换行差异；新增的 1 条 Requirement / 2 条 Scenario 正文逐字一致，diff 以 exit 1 退出反映预期文本差异",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-061321/pkt-012-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "整仓 openspec archive-hygiene 门禁仍因其他并行包未归档的 complete-but-open change（30 个）报红；本 change 已从 offender 列表移除，需其他并行包收口后整仓才转绿。",
+      "前一批次 sprint-20261229-032154 的 pkt-009 在独立分支 sprint/sprint-20261229-032154/pkt-009 上有过内容相同的归档提交（6e8460b9b0），未合入本基线 1f8035da0d；本包在基线上重新归档，若该旧分支后续被合入会在归档目录与 openspec/specs/coding-workspace-evidence/spec.md 产生重复新增冲突，集成时应以本基线归档为准去重。",
+      "check-story-acceptance-decl.mjs 只检查活跃 change 目录，归档后对本 change 输出 no acceptance.yaml scenarios (ok)，不再复验归档内的 acceptance.yaml；归档前已复核 2 scenario declaration(s) valid。",
+      "故事 us-cw-isolated-workspace 的 status 保持 ready，由 Tide 门禁按验收声明与场景证据结算 verified；本包未修改蓝图正文、历史归档或台账。",
+      "按工作约束未 git commit / push / 切分支，归档改动（活跃区删除、归档目录新增、spec 合并）与变更摘要对象实例留在当前工作树由 Tide 集成。",
+      "工作树既有的 .facet-acp-sessions.json 修改非本包产生，本包未触碰。"
+    ],
+    "followUps": [
+      "由 Tide gate/verdict 按归档后的 A1/A2 场景证据判定 us-cw-isolated-workspace 的故事状态（不手改 status）。",
+      "Tide 集成落地后复核 openspec/specs/coding-workspace-evidence/spec.md 与归档目录 openspec/changes/archive/2026-12-29-coding-workspace-isolated-workspace-evidence 留存一致，并确认 scripts/test-coding-workspace-stories.mjs 的 us-cw-isolated-workspace A1/A2 探针在落地工作树可用。",
+      "后续若运行时工作区实现（lib/run-worktree.js / server/run-workbench-host.js）变更，复跑 node scripts/test-coding-workspace-stories.mjs --story us-cw-isolated-workspace --scenario A1|A2 与 node --test test/isolated-workspace.test.mjs 并同步已归档主 spec。",
+      "其他并行工作包完成各自 complete-but-open change 的归档，使整仓 archive-hygiene 门禁转绿；集成时如与 sprint/sprint-20261229-032154/pkt-009 分支冲突，按本基线归档去重。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-coding-workspace-isolated-workspace-evidence/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-coding-workspace-isolated-workspace-evidence/specs/coding-workspace-evidence/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-coding-workspace-isolated-workspace-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-coding-workspace-isolated-workspace-evidence/tasks.md"
+    },
+    {
+      "id": "change-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-coding-workspace-isolated-workspace-evidence/tasks.yaml"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/coding-workspace-evidence/spec.md"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-coding-workspace-stories.mjs"
+    },
+    {
+      "id": "unit-test",
+      "path": "../../../../../test/isolated-workspace.test.mjs"
+    },
+    {
+      "id": "coding-workspace-blueprint",
+      "path": "../../../../../product-blueprints/coding-workspace.yaml"
+    },
+    {
+      "id": "implementation-run-worktree",
+      "path": "../../../../../lib/run-worktree.js"
+    },
+    {
+      "id": "implementation-workbench-host",
+      "path": "../../../../../server/run-workbench-host.js"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-012 收尾归档 change coding-workspace-isolated-workspace-evidence：openspec archive 移入 openspec/changes/archive/2026-12-29-coding-workspace-isolated-workspace-evidence 并把 delta 的 1 条 Requirement / 2 条 Scenario 合并进 openspec/specs/coding-workspace-evidence/spec.md；补全变更摘要对象实例并记录归档前后复跑验证结果、遗留风险与后续事项"
+    }
+  ]
+}
