@@ -1,0 +1,14 @@
+# 故事场景证据声明：us-st-saved-search 两场景（真实调用检索式保存/重放/访问控制实现）。
+# 判据直接调用真实实现（lib/legal-text-saved-search.js + lib/legal-text-caliber.js），
+# 不读静态文案、不伪造回执。
+scenarios:
+  - story: us-st-saved-search
+    scenario: acc-st-saved-1
+    kind: command-succeeds
+    target: node scripts/test-serious-text-stories.mjs --story us-st-saved-search --scenario acc-st-saved-1
+    expect: "pass"
+  - story: us-st-saved-search
+    scenario: acc-st-saved-2
+    kind: command-succeeds
+    target: node scripts/test-serious-text-stories.mjs --story us-st-saved-search --scenario acc-st-saved-2
+    expect: "pass"
