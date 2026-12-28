@@ -1,0 +1,123 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-084-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全 us-rbac-pack-layering（packs 经 RBAC 管 agent 与团队，且不绕既有四层闸）：/api/rbac/toolface 带 packId/agentId 时从已安装 pack 的 manifest 推导 pack allowTools 与 persona 资源声明（declaredToolFaceInputs + normalizeToolPatterns），再与团队/岗位策略取交集（只收窄不放大），并保留装包组门与统一裁决；新增可复跑故事探针 scripts/test-rbac-pack-layering.mjs，在真 SQLite 安装 + 真 PostgreSQL 临时 schema + 真 Express loopback 上 A1/A2 两条验收场景均 pass；本次改动不触碰 lib/rbac-host-routes.js、rbac/services/facet-host.json、server.js 等上次落地冲突文件，基于当前 main 基线重做。",
+    "changes": [
+      {
+        "area": "lib/rbac-toolface.js",
+        "description": "新增 normalizeToolPatterns：接受扁平模式数组或 manifest 的 {server:[leaf]} 形状（对象里空数组是真实收窄 [] 而非未声明）；effectiveToolFace 的 packAllowTools/personaTools 两层统一走该归一，修复 manifest 形状声明被当作未声明而放宽。新增 declaredToolFaceInputs：从已安装 pack 的 manifest 推导 pack.allowTools（mcpServers[].allowTools 摊平，未声明 allowTools 记 server.*）与 persona.tools（resources.mcpServers/toolkits × resources.mcpTools 经 effectiveMcpSurface 同一把尺摊平；声明了空集合即 []，未声明 MCP 维度为 null）。"
+      },
+      {
+        "area": "facet/rbac-routes.js",
+        "description": "registerRbacRoutes 增加可选依赖 getInstalledPack；POST /api/rbac/toolface 在带 packId 时由已安装 pack 的 manifest 推导 pack/persona 两层（可带 agentId 定位岗位），响应回显 installed 来源；pack 未安装返回 404 PACK_NOT_INSTALLED，岗位不在包内返回 404 AGENT_NOT_FOUND，部署未注入读面返回 503 PACK_STORE_UNAVAILABLE，不静默放宽；调用裁决仍先过装包组门（requiredGroupsGate，stage=install-group）再走生效工具面与统一裁决。"
+      },
+      {
+        "area": "facet/index.js",
+        "description": "向 registerRbacRoutes 注入 getInstalledPack: (packId) => db.getInstalledPack(packId)，把已安装 pack manifest 接到线上同一套 /api/rbac/toolface 路由。"
+      },
+      {
+        "area": "test/rbac-pack-layering.test.mjs",
+        "description": "在既有 A1/A2 纯函数用例上补充 3 组回归：manifest 对象形状声明与扁平数组同一把尺（不被当成未声明）、declaredToolFaceInputs 推导（含 toolkits/空保留集/仅 skills 未声明 MCP 维度）、/api/rbac/toolface 带 packId 的推导与 404/503 响应（真 Express loopback）。"
+      },
+      {
+        "area": "scripts/test-rbac-pack-layering.mjs",
+        "description": "新增故事场景判据探针（--story us-rbac-pack-layering --scenario A1|A2 或 --all）：临时 SQLite（PLATFORM_DB_BACKEND=sqlite，不写共享 platform PG）上真跑 validatePackManifest + installPack + db.getInstalledPack；真 PostgreSQL 独立临时 schema（跑完 DROP）+ 真 Express loopback 的 createRbacStore/registerRbacRoutes。A1 验证组门外账号安装被拦（requires group: legal、不留 extension 行）、团队×岗位×pack 都允许时调用仍拒（stage=install-group）、入组后同调用放行；A2 验证安装后读取 manifest 推导生效工具面 = pack allowTools ∩ persona 声明 ∩ 团队/岗位授权（逐层子集、不放大），export/admin/hr 均缺席，对象形状声明同尺，未装/未知岗位 404。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-084-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog）并把 status 置为 review，保留 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/rbac-pack-layering.test.mjs",
+        "result": "tests 6 / pass 6 / fail 0 / skipped 0（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-pack-layering.test.mjs test/rbac-conditions.test.mjs test/rbac-runtime.test.mjs test/rbac-api-projection-routes.test.mjs test/rbac-role-inheritance.test.mjs",
+        "result": "tests 34 / pass 34 / fail 0 / skipped 0（退出码 0；既有条件策略/运行时闸/投影路由/岗位继承回归全绿）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-rbac-pack-layering.mjs --story us-rbac-pack-layering --scenario A1",
+        "result": "PASS us-rbac-pack-layering A1 — 组门拦下（requires group: legal）→ 调用 stage=install-group 拒 → 入组后同调用 allow（legal-mcp.search）；RBAC_PACK_LAYERING pass (1/1)（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-rbac-pack-layering.mjs --story us-rbac-pack-layering --scenario A2",
+        "result": "PASS us-rbac-pack-layering A2 — 安装回读 → 生效面 = [\"legal-mcp.search\",\"legal-mcp.draft\"]（pack ∩ persona ∩ 团队×岗位），export/admin/hr 全缺席，对象形状声明同尺；RBAC_PACK_LAYERING pass (1/1)（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-rbac-pack-layering.mjs --all",
+        "result": "PASS A1 + PASS A2；RBAC_PACK_LAYERING pass (2/2)（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node_modules/.bin/biome check lib/rbac-toolface.js facet/rbac-routes.js facet/index.js test/rbac-pack-layering.test.mjs scripts/test-rbac-pack-layering.mjs",
+        "result": "Checked 5 files in 360ms. No fixes applied.（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "验收探针的 A1 调用裁决需要调用方传入 requiredGroups（来自市场条目的 groups 或已安装 extension 行的 requiredGroups）；pack manifest 本身不携带市场条目的组门字段，toolface 路由不从市场目录反查组门，但装包时 packStore.installMcpRef 仍以市场条目 groups 作为硬闸。",
+      "declaredToolFaceInputs 覆盖 MCP 工具面（mcpServers/toolkits/mcpTools）；岗位 resources.toolFace 是内置原生工具面枚举（另一轴），未并入 MCP 工具面交集。",
+      "本地验收探针依赖真 PostgreSQL（TIDE_PG_* 或 FACET_PG_URI）与临时 SQLite 夹具；未在集群/线上进程重跑端到端。",
+      "registry scope 闸仍沿用装包/校验既有链路（市场条目可见性 + manifest 校验 roles only narrow）；本次未改动该链路。"
+    ],
+    "followUps": [
+      "如需把岗位生效工具面在成员读面/前端同步显示，可复用 declaredToolFaceInputs + effectiveToolFace 输出（当前已通过 POST /api/rbac/toolface 可查）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "rbac-toolface-lib",
+      "path": "../../../../../lib/rbac-toolface.js"
+    },
+    {
+      "id": "facet-rbac-routes",
+      "path": "../../../../../facet/rbac-routes.js"
+    },
+    {
+      "id": "facet-index",
+      "path": "../../../../../facet/index.js"
+    },
+    {
+      "id": "rbac-pack-layering-tests",
+      "path": "../../../../../test/rbac-pack-layering.test.mjs"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-rbac-pack-layering.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-084 收口（sprint-20261229-032154）：基于当前 main 重做 packs 经 RBAC 管 agent/团队并保留既有四层闸——已安装 manifest 经 declaredToolFaceInputs/normalizeToolPatterns 接入 /api/rbac/toolface 统一裁决，补 3 组单测与 A1/A2 真装包+真 PG+真 HTTP 验收探针并全绿；未触碰上次落地冲突文件；补全 blocks/refs 并置 status=review"
+    }
+  ]
+}
