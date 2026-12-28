@@ -14,7 +14,7 @@
 // GET /api/dashboards (registry projection) and GET /api/mypacks (installed
 // packs + manifests). No pack is hard-coded here.
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Activity,
@@ -67,6 +67,12 @@ export interface PackWorkbenchViewProps {
   onImmersiveChange?: (immersive: boolean) => void;
   /** Opens the in-page FACET conversation scoped to the current pack view. */
   onAskFacet?: (context: string) => void;
+}
+
+interface HealthPayloadLike {
+  ok?: boolean;
+  buildSha?: string;
+  builtAt?: string;
 }
 
 function cx(...parts: (string | false | null | undefined)[]): string {
@@ -194,6 +200,7 @@ export function PackWorkbenchView({ onImmersiveChange, onAskFacet }: PackWorkben
 
   const [dashPayload, setDashPayload] = useState<DashboardPayloadLike | null>(null);
   const [myPacksPayload, setMyPacksPayload] = useState<MyPacksPayloadLike | null>(null);
+  const [healthPayload, setHealthPayload] = useState<HealthPayloadLike | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
@@ -207,9 +214,10 @@ export function PackWorkbenchView({ onImmersiveChange, onAskFacet }: PackWorkben
     typeof window !== "undefined" ? window.matchMedia("(max-width: 1023px)").matches : false,
   );
 
-  // Read both host faces together. /api/mypacks failing is metadata-only: the
-  // boards still render from /api/dashboards with a warning. A failed
-  // /api/dashboards is a real error state with retry.
+  // Read all host faces together. /api/mypacks failing is metadata-only: the
+  // boards still render from /api/dashboards with a warning. /api/health is
+  // optional runtime identity pushed into embedded dashboards; a failed read
+  // leaves the bridge without a build SHA instead of blocking the workbench.
   useEffect(() => {
     void reloadTick;
     let alive = true;
@@ -217,9 +225,10 @@ export function PackWorkbenchView({ onImmersiveChange, onAskFacet }: PackWorkben
     setLoadError(null);
     (async () => {
       try {
-        const [dashResult, myResult] = await Promise.allSettled([
+        const [dashResult, myResult, healthResult] = await Promise.allSettled([
           fetch("/api/dashboards", { credentials: "same-origin", cache: "no-store" }),
           fetch("/api/mypacks", { credentials: "same-origin", cache: "no-store" }),
+          fetch("/api/health", { credentials: "same-origin", cache: "no-store" }),
         ]);
         if (!alive) return;
         if (dashResult.status === "rejected") {
@@ -249,9 +258,18 @@ export function PackWorkbenchView({ onImmersiveChange, onAskFacet }: PackWorkben
             myJson = null;
           }
         }
+        let healthJson: HealthPayloadLike | null = null;
+        if (healthResult.status === "fulfilled" && healthResult.value.ok) {
+          try {
+            healthJson = (await healthResult.value.json()) as HealthPayloadLike;
+          } catch {
+            healthJson = null;
+          }
+        }
         if (!alive) return;
         setDashPayload(dashJson);
         setMyPacksPayload(myJson);
+        setHealthPayload(healthJson);
         setLoading(false);
       } catch (err) {
         if (!alive) return;
@@ -1171,6 +1189,37 @@ export function PackWorkbenchView({ onImmersiveChange, onAskFacet }: PackWorkben
     </div>
   ) : null;
 
+  // Live runtime snapshot pushed into the sandboxed pack-dashboard iframe via
+  // postMessage. The iframe has an opaque origin (CSP sandbox without
+  // allow-same-origin), so it cannot call /api/* itself; the host is the only
+  // place that can read these faces and hand the snapshot down.
+  const runtimeSnapshot = useMemo<Record<string, unknown> | null>(() => {
+    if (!activePack) return null;
+    return {
+      type: "facet:pack-runtime-v1",
+      packId: activePack.packId,
+      packName: activePack.name,
+      packVersion: activePack.version ?? null,
+      packSource: activePack.source ?? null,
+      boardId: activeBoardId,
+      installed: true,
+      facet: healthPayload
+        ? {
+            ok: healthPayload.ok !== false,
+            buildSha: healthPayload.buildSha ?? null,
+            builtAt: healthPayload.builtAt ?? null,
+          }
+        : null,
+      stats: {
+        skills: activePack.skillCount,
+        agents: activePack.agentCount,
+        toolkits: activePack.toolkitCount,
+        views: activePack.boards.length,
+      },
+      sampledAt: new Date().toISOString(),
+    };
+  }, [activePack, activeBoardId, healthPayload]);
+
   // ── Canvas (embedded pack dashboard) ───────────────────────────────────────
   const canvas = activeBoard ? (
     <DashboardCanvas
@@ -1178,6 +1227,7 @@ export function PackWorkbenchView({ onImmersiveChange, onAskFacet }: PackWorkben
       board={activeBoard}
       focusMode={focusMode}
       refreshNonce={refreshNonce}
+      runtimeSnapshot={runtimeSnapshot}
       onRefresh={refreshCurrent}
       onFocus={() => setFocusMode(true)}
       onExitFocus={() => setFocusMode(false)}
@@ -1271,6 +1321,7 @@ interface DashboardCanvasProps {
   board: WorkbenchBoard;
   focusMode: boolean;
   refreshNonce: number;
+  runtimeSnapshot: Record<string, unknown> | null;
   onRefresh: () => void;
   onFocus: () => void;
   onExitFocus: () => void;
@@ -1281,6 +1332,7 @@ function DashboardCanvas({
   board,
   focusMode,
   refreshNonce,
+  runtimeSnapshot,
   onRefresh,
   onFocus,
   onExitFocus,
@@ -1290,6 +1342,7 @@ function DashboardCanvas({
   const [probe, setProbe] = useState<"loading" | "ready" | "error">("loading");
   const [probeError, setProbeError] = useState("");
   const [frameLoaded, setFrameLoaded] = useState(false);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
   // Same-origin preflight: a cold upstream can answer 503, which would
   // otherwise render as raw JSON inside the iframe. Probing first lets the
@@ -1321,6 +1374,15 @@ function DashboardCanvas({
     })();
     return () => controller.abort();
   }, [board.href, refreshNonce]);
+
+  // The iframe is sandboxed to an opaque origin, so the host hands it the
+  // runtime snapshot via postMessage after each load and whenever the
+  // snapshot changes (e.g. refresh). targetOrigin "*" is required because the
+  // frame's origin is "null"; the payload contains only public read-face data.
+  useEffect(() => {
+    if (!frameLoaded || !runtimeSnapshot) return;
+    iframeRef.current?.contentWindow?.postMessage(runtimeSnapshot, "*");
+  }, [frameLoaded, runtimeSnapshot]);
 
   return (
     <div
@@ -1425,6 +1487,7 @@ function DashboardCanvas({
             {probe === "ready" && (
               <iframe
                 key={`${board.href}-${refreshNonce}`}
+                ref={iframeRef}
                 src={board.href}
                 title={board.title}
                 data-testid="facet-workbench-frame"

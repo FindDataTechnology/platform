@@ -36,6 +36,10 @@ test("every bundled builtin pack declares a usable management dashboard", () => 
     const disk = path.join(packDir, "dashboard", board.entry);
     if (board.id === "pack-overview") {
       assert.ok(fs.existsSync(disk), `${dir} generated dashboard source file missing at ${disk}`);
+      assert.ok(
+        html.includes('id="facet-live-status"') && html.includes("facet:pack-runtime-v1"),
+        `${dir} generated dashboard must expose the live runtime bridge target`
+      );
     }
     if (fs.existsSync(disk)) {
       assert.equal(fs.readFileSync(disk, "utf8"), html, `${dir} embedded dashboard differs from disk file`);

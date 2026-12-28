@@ -116,8 +116,35 @@
   <section id="notes"><h2>说明</h2><div class="notes"><ul><li>v5：接待声明 serving.toolFace=chat——物化层裁掉 bash/文件/web/子代理内建工具行（结构性闸，补 v4 persona 纪律）；保留 skill 语料入口与桥注入三件套。v4：接待硬纪律。v3：词汇换皮。委派清单空：a2a 专家委派随新版本追加。语料快照 scripts/facade-corpus-snapshot.mjs 周更。</li></ul></div></section>
   <footer>
     <span>寻数分身 · packs/finddata-facade</span>
-    <span class="live">本页为静态管理看板：展示 Pack 声明内容与能力总览。</span>
+    <span class="live" id="facet-live-status">本页为静态管理看板：展示 Pack 声明内容与能力总览。</span>
   </footer>
 </div>
+<script>
+(function () {
+  var el = document.getElementById("facet-live-status");
+  if (!el) return;
+  function pad(n) { return n < 10 ? "0" + n : "" + n; }
+  function fmtTime(iso) {
+    var d = iso ? new Date(iso) : new Date();
+    if (isNaN(d.getTime())) d = new Date();
+    return pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
+  }
+  window.addEventListener("message", function (ev) {
+    if (ev.source !== window.parent) return;
+    var m = ev.data;
+    if (!m || m.type !== "facet:pack-runtime-v1") return;
+    var parts = [];
+    var facet = m.facet || {};
+    if (facet.ok === false) parts.push("FACET 离线");
+    else if (facet.buildSha) parts.push("FACET 在线 · 构建 " + String(facet.buildSha).slice(0, 12));
+    else parts.push("FACET 在线");
+    if (m.installed) parts.push("本 Pack 已安装" + (m.packVersion != null ? " · v" + m.packVersion : ""));
+    else parts.push("本 Pack 未安装");
+    parts.push("运行态快照 " + fmtTime(m.sampledAt));
+    el.textContent = parts.join(" · ");
+    el.setAttribute("data-live", "live");
+  });
+})();
+</script>
 </body>
 </html>

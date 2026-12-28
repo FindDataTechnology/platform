@@ -110,12 +110,39 @@
   </header>
   <div class="kpis"><div class="kpi"><div class="k-label">技能</div><div class="k-value">5</div><div class="k-hint">skills</div></div><div class="kpi"><div class="k-label">岗位</div><div class="k-value">0</div><div class="k-hint">agents</div></div><div class="kpi"><div class="k-label">MCP 服务</div><div class="k-value">0</div><div class="k-hint">mcpServers</div></div><div class="kpi"><div class="k-label">声明工具</div><div class="k-value">0</div><div class="k-hint">allowTools</div></div></div>
   <nav class="toc"><a href="#skills">技能</a></nav>
-  <section id="skills"><h2>技能</h2><div class="grid"><div class="card"><div class="card-head"><span class="role">facet-install</span><span class="type">技能</span></div><p>装一个谦面市场功能集（pack）到当前 harness：技能 + persona + MCP 引用落进 harness 的技能目录。当用户说装功能集/套件/pack、facet install、install a facet pack 时使用。</p></div><div class="card"><div class="card-head"><span class="role">facet-connect</span><span class="type">技能</span></div><p>铸造 wgk- 调用键并连接谦面 MCP，让本会话能真调 facet 的工具面。当用户说要连谦面 MCP、铸调用键、facet connect、用 facet 的工具时使用。</p></div><div class="card"><div class="card-head"><span class="role">facet-chat</span><span class="type">技能</span></div><p>在本机跑一轮谦面会话（内建 dsh 或外部 ACP agent，可带 pack 的 persona+技能+MCP，BYOK 不触达平台）。当用户说用 facet 跑一轮、facet chat、本地会话、带 pack 聊时使用。</p></div><div class="card"><div class="card-head"><span class="role">facet-harness</span><span class="type">技能</span></div><p>配置 facet 用哪个 AI harness：全局默认 / 按 pack / 按 agent 三层。当用户说配 harness、默认用豆包/qwen、按 agent 指定 harness、facet harness 时使用。</p></div><div class="card"><div class="card-head"><span class="role">facet-core</span><span class="type">技能</span></div><p>不打开 Facet 看板也能用核心：在任意 harness 里通过 facet core CLI 或 facet-core MCP 查状态、主理人值守/升级、work 卡、msg 收发/确认/结案、goal、narrative、attention、记忆检索、packs、tide status。当用户问 Facet 核心功能、主理人值守台、任务卡、消息、目标、叙事、审批或看板之外的读写时使用。</p></div></div></section>
+  <section id="skills"><h2>技能</h2><div class="grid"><div class="card"><div class="card-head"><span class="role">facet-install</span><span class="type">技能</span></div><p>装一个谦面市场功能集（pack）到当前 harness：技能 + persona + MCP 引用落进 harness 的技能目录。当用户说装功能集/套件/pack、facet install、install a facet pack 时使用。</p><div class="chips"><span class="chip plain">Bash(facet:*)</span></div></div><div class="card"><div class="card-head"><span class="role">facet-connect</span><span class="type">技能</span></div><p>铸造 wgk- 调用键并连接谦面 MCP，让本会话能真调 facet 的工具面。当用户说要连谦面 MCP、铸调用键、facet connect、用 facet 的工具时使用。</p><div class="chips"><span class="chip plain">Bash(facet:*)</span></div></div><div class="card"><div class="card-head"><span class="role">facet-chat</span><span class="type">技能</span></div><p>在本机跑一轮谦面会话（内建 dsh 或外部 ACP agent，可带 pack 的 persona+技能+MCP，BYOK 不触达平台）。当用户说用 facet 跑一轮、facet chat、本地会话、带 pack 聊时使用。</p><div class="chips"><span class="chip plain">Bash(facet:*)</span></div></div><div class="card"><div class="card-head"><span class="role">facet-harness</span><span class="type">技能</span></div><p>配置 facet 用哪个 AI harness：全局默认 / 按 pack / 按 agent 三层。当用户说配 harness、默认用豆包/qwen、按 agent 指定 harness、facet harness 时使用。</p><div class="chips"><span class="chip plain">Bash(facet:*)</span></div></div><div class="card"><div class="card-head"><span class="role">facet-core</span><span class="type">技能</span></div><p>不打开 Facet 看板也能用核心：在任意 harness 里通过 facet core CLI 或 facet-core MCP 查状态、主理人值守/升级、work 卡、msg 收发/确认/结案、goal、narrative、attention、记忆检索、packs、tide status。当用户问 Facet 核心功能、主理人值守台、任务卡、消息、目标、叙事、审批或看板之外的读写时使用。</p><div class="chips"><span class="chip plain">Bash(facet:*)</span></div></div></div></section>
   
   <footer>
     <span>谦面使用指南 · packs/facet-guide</span>
-    <span class="live">本页为静态管理看板：展示 Pack 声明内容与能力总览。</span>
+    <span class="live" id="facet-live-status">本页为静态管理看板：展示 Pack 声明内容与能力总览。</span>
   </footer>
 </div>
+<script>
+(function () {
+  var el = document.getElementById("facet-live-status");
+  if (!el) return;
+  function pad(n) { return n < 10 ? "0" + n : "" + n; }
+  function fmtTime(iso) {
+    var d = iso ? new Date(iso) : new Date();
+    if (isNaN(d.getTime())) d = new Date();
+    return pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
+  }
+  window.addEventListener("message", function (ev) {
+    if (ev.source !== window.parent) return;
+    var m = ev.data;
+    if (!m || m.type !== "facet:pack-runtime-v1") return;
+    var parts = [];
+    var facet = m.facet || {};
+    if (facet.ok === false) parts.push("FACET 离线");
+    else if (facet.buildSha) parts.push("FACET 在线 · 构建 " + String(facet.buildSha).slice(0, 12));
+    else parts.push("FACET 在线");
+    if (m.installed) parts.push("本 Pack 已安装" + (m.packVersion != null ? " · v" + m.packVersion : ""));
+    else parts.push("本 Pack 未安装");
+    parts.push("运行态快照 " + fmtTime(m.sampledAt));
+    el.textContent = parts.join(" · ");
+    el.setAttribute("data-live", "live");
+  });
+})();
+</script>
 </body>
 </html>

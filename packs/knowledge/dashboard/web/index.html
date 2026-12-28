@@ -116,8 +116,35 @@
   
   <footer>
     <span>知识库 · packs/knowledge</span>
-    <span class="live">本页为静态管理看板：展示 Pack 声明内容与能力总览。</span>
+    <span class="live" id="facet-live-status">本页为静态管理看板：展示 Pack 声明内容与能力总览。</span>
   </footer>
 </div>
+<script>
+(function () {
+  var el = document.getElementById("facet-live-status");
+  if (!el) return;
+  function pad(n) { return n < 10 ? "0" + n : "" + n; }
+  function fmtTime(iso) {
+    var d = iso ? new Date(iso) : new Date();
+    if (isNaN(d.getTime())) d = new Date();
+    return pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
+  }
+  window.addEventListener("message", function (ev) {
+    if (ev.source !== window.parent) return;
+    var m = ev.data;
+    if (!m || m.type !== "facet:pack-runtime-v1") return;
+    var parts = [];
+    var facet = m.facet || {};
+    if (facet.ok === false) parts.push("FACET 离线");
+    else if (facet.buildSha) parts.push("FACET 在线 · 构建 " + String(facet.buildSha).slice(0, 12));
+    else parts.push("FACET 在线");
+    if (m.installed) parts.push("本 Pack 已安装" + (m.packVersion != null ? " · v" + m.packVersion : ""));
+    else parts.push("本 Pack 未安装");
+    parts.push("运行态快照 " + fmtTime(m.sampledAt));
+    el.textContent = parts.join(" · ");
+    el.setAttribute("data-live", "live");
+  });
+})();
+</script>
 </body>
 </html>

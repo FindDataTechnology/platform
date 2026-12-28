@@ -149,12 +149,43 @@ PAGE = """<!doctype html>
   __NOTES_HTML__
   <footer>
     <span>__TITLE__ · __FOLDER__</span>
-    <span class="live">本页为静态管理看板：展示 Pack 声明内容与能力总览。</span>
+    <span class="live" id="facet-live-status">本页为静态管理看板：展示 Pack 声明内容与能力总览。</span>
   </footer>
 </div>
 </body>
 </html>
 """
+
+# Injected into generated boards so a sandboxed iframe can show the host's
+# live runtime snapshot (sent by Pack Workbench via postMessage). Standalone
+# opens keep the static footer; the script never fetches or trusts any origin.
+LIVE_BRIDGE_SCRIPT = """<script>
+(function () {
+  var el = document.getElementById("facet-live-status");
+  if (!el) return;
+  function pad(n) { return n < 10 ? "0" + n : "" + n; }
+  function fmtTime(iso) {
+    var d = iso ? new Date(iso) : new Date();
+    if (isNaN(d.getTime())) d = new Date();
+    return pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
+  }
+  window.addEventListener("message", function (ev) {
+    if (ev.source !== window.parent) return;
+    var m = ev.data;
+    if (!m || m.type !== "facet:pack-runtime-v1") return;
+    var parts = [];
+    var facet = m.facet || {};
+    if (facet.ok === false) parts.push("FACET 离线");
+    else if (facet.buildSha) parts.push("FACET 在线 · 构建 " + String(facet.buildSha).slice(0, 12));
+    else parts.push("FACET 在线");
+    if (m.installed) parts.push("本 Pack 已安装" + (m.packVersion != null ? " · v" + m.packVersion : ""));
+    else parts.push("本 Pack 未安装");
+    parts.push("运行态快照 " + fmtTime(m.sampledAt));
+    el.textContent = parts.join(" · ");
+    el.setAttribute("data-live", "live");
+  });
+})();
+</script>"""
 
 
 def esc(value: object) -> str:
@@ -383,6 +414,7 @@ def build_page(manifest: dict, folder: str) -> tuple[str, int]:
         .replace("__SECTIONS_HTML__", sections_html)
         .replace("__NOTES_HTML__", notes_html)
         .replace("__FOLDER__", esc(f"packs/{folder}"))
+        .replace("</body>", LIVE_BRIDGE_SCRIPT + "\n</body>")
     )
     size_hint = 900 + min(320, (len(skills) + len(agents) + len(servers)) * 24)
     return page, size_hint
@@ -392,6 +424,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--only", action="append", default=[])
+    ap.add_argument("--force", action="store_true", help="regenerate already generated pack-overview boards")
     args = ap.parse_args()
     only = set(args.only)
     changed = 0
@@ -402,7 +435,9 @@ def main() -> int:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         dashboards = manifest.get("dashboards")
         if isinstance(dashboards, list) and dashboards:
-            continue
+            dash_ids = [d.get("id") for d in dashboards if isinstance(d, dict)]
+            if not (args.force and dash_ids == [DASHBOARD_ID]):
+                continue
         html_text, height = build_page(manifest, folder)
         rel = "web/index.html"
         disk = manifest_path.parent / "dashboard" / rel
