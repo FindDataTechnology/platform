@@ -1,0 +1,153 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-069-change-summary",
+  "title": "变更摘要",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 us-sec-order-history（订单生命周期可回查——从提交到成交/撤销全链）补全读侧实现与 REST 面：以既有 PaperLimitOrderLedger 的账本流水（原始记录）为唯一事实源，按订单号回查带时间戳/状态链的完整生命周期（PLACE→FILL/AMEND/CANCEL，终态 FILLED/CANCELLED 可判定），并按 from/to 闭区间对跨多日订单聚合分页回查（total/total_pages/has_more 可见、跨页订单 id 不重复）。两条蓝图验收场景 acc-sec-oh-1 / acc-sec-oh-2 及其余 securities-trading 故事场景全部实跑通过。",
+    "changes": [
+      {
+        "area": "lib/securities-order-history.js",
+        "description": "新增订单生命周期回查纯逻辑：orderLifecycleFor 从限价单账本流水投影每笔订单的 PLACE/FILL/AMEND/CANCEL 事件（带 journal_seq、ts、status_before/status/status_label、明细与中文 type_label），终态由末条事件/快照判定（terminal/terminal_status）；queryOrderHistory 按 from/to 闭区间过滤命中订单并聚合，稳定排序（最近动态在前、同时间戳按 order_id 升序）后分页，返回 total/total_pages/has_more/matched_events，未知订单/非法时间范围/非法分页具名报错；只读视图，不修改限价单账本或流水。"
+      },
+      {
+        "area": "server/routes/securities-order-history.js",
+        "description": "新增 REST 读面：GET /api/securities-trading/paper/order-history?from=&to=&page=&page_size=（时间范围分页回查）与 GET /api/securities-trading/paper/order-history/:orderId（单笔完整生命周期）；ORDER_NOT_FOUND→404，INVALID_TIME_RANGE/INVALID_QUERY→400，复用 ctx.securitiesLimitLedger 或 defaultPaperLimitOrderLedger。"
+      },
+      {
+        "area": "server.js",
+        "description": "导入并在 registerSecuritiesLimitOrderRoutes(ctx) 之后注册 registerSecuritiesOrderHistoryRoutes(ctx)，把订单生命周期回查接入宿主 /api 路由。"
+      },
+      {
+        "area": "scripts/test-securities-trading-stories.mjs",
+        "description": "为 us-sec-order-history 增加 acc-sec-oh-1（限价单提交→挂单 PENDING→撤单 CANCELLED，生命周期带时间戳顺序完整、终态已撤销、挂单期间 terminal=false、未知订单 404）与 acc-sec-oh-2（跨三日 7 笔订单 page_size=2 分 4 页取回，total=7/total_pages=4/has_more 正确、跨页订单 id 不重复、跨日订单 day3 回查命中且返回完整两步生命周期）判据，并在限价单路由 harness 中注册 order-history 路由。"
+      },
+      {
+        "area": "lib/securities-order-history.test.mjs, server/routes/securities-order-history.test.js",
+        "description": "新增 6 条库级单测（撤单生命周期、成交全链 PENDING→PARTIAL→FILLED、改单生命周期、跨多日分页聚合、参数校验、纯读不改账本）与 4 条路由测试（含真实 loopback HTTP 回读）。"
+      },
+      {
+        "area": "rbac/services/facet-host.json",
+        "description": "最小增量登记两条新只读动作 securities-trading-paper-order-history 与 securities-trading-paper-order-h-3eb0b2（加入 actions、viewer 与 operator 角色只读动作列表，读路由计数 475→477）；未整表重跑生成器，避免与并行工作包在生成物上冲突（lib/rbac-host-routes.js 仅收写路由，无需改动）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-069-change-summary/instance.json",
+        "description": "补全必选 change-summary 对象实例的 blocks 与 refs，status 置为 review 并追加 changelog 记录。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test lib/securities-order-history.test.mjs server/routes/securities-order-history.test.js",
+        "result": "tests 10 / pass 10 / fail 0 / skipped 0（撤单生命周期、成交全链、改单生命周期、跨多日分页聚合、参数校验、纯读不改账本 + 4 条路由含真实 loopback HTTP；exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-order-history --scenario acc-sec-oh-1",
+        "result": "pass us-sec-order-history.acc-sec-oh-1: 限价单 oh-story-1（买 9.5×100 fee 5，冻结 955）提交→挂单 PENDING 待成交（挂单期间回查 terminal=false）→ 撤单 CANCELLED 已撤释放 955；回查生命周期 [PLACE 提交 @2026-12-28T01:01:00Z → CANCEL 撤单 @2026-12-28T02:00:00Z] 状态序列 PENDING→CANCELLED 时间戳严格递增，终态已撤销；范围回查同形，未知订单 404（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-order-history --scenario acc-sec-oh-2",
+        "result": "pass us-sec-order-history.acc-sec-oh-2: 跨三日 7 笔限价单 page_size=2 分页 4 页取回 [oh-d3-b, oh-span | oh-d3-a, oh-d2-b | oh-d2-a, oh-d1-b | oh-d1-a]，每页 total=7/total_pages=4/has_more 正确，跨页订单 id 无重复且并集=7 笔；day3 单日回查 total=3 命中跨日 oh-span（matched_events=1，完整 PLACE→CANCEL 两步生命周期）（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --all",
+        "result": "securities-trading 全部 15 条场景 pass（含既有账户摘要/重放/回执/市价单/限价单/量化工具与新增 acc-sec-oh-1/acc-sec-oh-2；exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/securities-limit-order.test.mjs server/routes/securities-limit-orders.test.js lib/securities-order-history.test.mjs server/routes/securities-order-history.test.js",
+        "result": "tests 25 / pass 25 / fail 0 / skipped 0（上游限价单与新增订单回查回归全绿；exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --check server.js",
+        "result": "语法检查通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-image-manifests.test.mjs",
+        "result": "tests 3 / pass 3 / fail 0（facet-host.json 仍为合法 rbac-service/v1 清单，actions=926；exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无空白/冲突标记（exit 0）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "生命周期回查以进程内 PaperLimitOrderLedger 的 journal 为唯一事实源，与其他 securities-trading 故事同款仓内模拟盘口径：不持久化跨重启、不接外部券商；重启后的历史回查能力取决于上层存储接入。",
+      "rbac/services/facet-host.json 在基线 main 上本就因其他并行工作包新增路由而落后于生成器（node scripts/rbac-host-wire-gen.mjs --check 基线即 fail）；本包只手工追加自己的 2 条只读动作而未整表重跑，避免像上次那样在 lib/rbac-host-routes.js / facet-host.json 产生跨包冲突；全局重新生成时会按同一 name 规则收编这 2 条路由。",
+      "product-blueprints/securities-trading.yaml 中 us-sec-order-history 保持 status: draft，未手改 verified；完成状态由 Tide 在集成验证后按场景证据结算。",
+      "工作树无自带 node_modules，验证时临时软链了同机 paas 仓库的 node_modules（已列入 .gitignore，验证后移除，不随提交入库）。"
+    ],
+    "followUps": [
+      "由 Tide 在集成验证后按 acc-sec-oh-1 / acc-sec-oh-2 场景证据结算 us-sec-order-history 状态，并在后续统一重生成 rbac/services/facet-host.json（顺带收编本包 2 条只读动作）。",
+      "若后续需要跨进程/跨重启审计，给限价单账本 journal 接持久化存储并复用本读侧投影。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "order-history-lib",
+      "path": "../../../../../lib/securities-order-history.js",
+      "note": "订单生命周期回查纯逻辑（orderLifecycleFor / queryOrderHistory）"
+    },
+    {
+      "id": "order-history-routes",
+      "path": "../../../../../server/routes/securities-order-history.js",
+      "note": "GET /api/securities-trading/paper/order-history 与 /:orderId 路由"
+    },
+    {
+      "id": "order-history-lib-test",
+      "path": "../../../../../lib/securities-order-history.test.mjs",
+      "note": "生命周期/分页/参数校验/纯读 6 条单测"
+    },
+    {
+      "id": "order-history-route-test",
+      "path": "../../../../../server/routes/securities-order-history.test.js",
+      "note": "路由与 loopback HTTP 4 条测试"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-securities-trading-stories.mjs",
+      "note": "acc-sec-oh-1 / acc-sec-oh-2 场景判据脚本"
+    },
+    {
+      "id": "server-mount",
+      "path": "../../../../../server.js",
+      "note": "registerSecuritiesOrderHistoryRoutes 挂载点"
+    },
+    {
+      "id": "rbac-manifest",
+      "path": "../../../../../rbac/services/facet-host.json",
+      "note": "两条只读动作与 viewer/operator 角色登记"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/securities-trading.yaml",
+      "note": "us-sec-order-history 故事与 acc-sec-oh-1 / acc-sec-oh-2 验收定义（未改动）"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "补全 blocks 与 refs：新增订单生命周期回查 lib/路由/单测/故事场景判据与 rbac 只读动作登记；acc-sec-oh-1 / acc-sec-oh-2 及 securities-trading 全量场景实跑通过；status 改为 review"
+    }
+  ]
+}

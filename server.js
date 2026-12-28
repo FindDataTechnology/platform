@@ -94,6 +94,7 @@ import { registerPaperTradingRoutes } from "./server/routes/paper-trading.js";
 import { registerSecuritiesReplayRoutes } from "./server/routes/securities-replay.js";
 import { registerSecuritiesFillReceiptRoutes } from "./server/routes/securities-fill-receipts.js";
 import { registerSecuritiesLimitOrderRoutes } from "./server/routes/securities-limit-orders.js";
+import { registerSecuritiesOrderHistoryRoutes } from "./server/routes/securities-order-history.js";
 import { registerSecuritiesQuantRoutes } from "./server/routes/securities-quant.js";
 import { registerInvestmentAlertBacktestRoutes } from "./server/routes/investment-alert-backtest.js";
 import { registerInvestmentAlertDeliveryLogRoutes } from "./server/routes/investment-alert-delivery-log.js";
@@ -864,6 +865,10 @@ registerInvestmentReadonlyGuardRoutes(ctx);
 // 证券限价单挂单/改单/撤单（product-blueprints/securities-trading.yaml us-sec-limit-order）：
 // 未达价资金保持占用，改单返回旧/新状态对照，撤单释放冻结并记账，未知订单号 404 明确报错。
 registerSecuritiesLimitOrderRoutes(ctx);
+// 证券订单生命周期回查（product-blueprints/securities-trading.yaml us-sec-order-history）：
+// 按订单号回查各状态带时间戳的完整生命周期（终态 FILLED/CANCELLED 可判定）；
+// 时间范围 from/to 分页回查，总量 total 可见、跨页订单 id 不重复。
+registerSecuritiesOrderHistoryRoutes(ctx);
 // 证券确定性量化工具带计算证据（product-blueprints/securities-trading.yaml
 // us-sec-quant-evidence）：compute_sma 等工具返回 value/params/warmup 与含计算步骤与参数的
 // evidence 数组；工具清单可读且不裁决 52 vs 58 的计数冲突。
