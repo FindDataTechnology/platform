@@ -1,0 +1,133 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-101-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "收口 us-yz-fleet-cadence-visible（团队值守节奏与最近回合一眼可查）：既有 cadence 读面（lib/fleet-cadence-view.js + /api/fleets 列表与总览 + 标红 UI）与 7 条真实路径测试、A1/A2 场景探针经复核全部真跑通过；本包补 story-evidence 载体 yizuo-fleet-cadence-visible-evidence（acceptance.yaml 2 条场景声明 + spec 增量 + tasks），并在蓝图双侧登记 links.changes（version 9，故事 status 保持 draft 不手改 verified），消除无载体缺口。",
+    "changes": [
+      {
+        "area": "openspec/changes/yizuo-fleet-cadence-visible-evidence/（proposal.md、acceptance.yaml、specs/yizuo-fleet-cadence-visible-evidence/spec.md、tasks.yaml、tasks.md、.openspec.yaml）",
+        "description": "新增 story-evidence 载体 change：proposal 以 frontmatter stories: [us-yz-fleet-cadence-visible] + ## Stories 双侧声明；acceptance.yaml 以 command-succeeds 将 A1/A2 两条场景绑定到既有探针 node scripts/test-yizuo-stories.mjs --story us-yz-fleet-cadence-visible --scenario A1|A2（expect pass）；spec.md 锁住下次触发/最近回合（成功/失败/进行中）/连续失败标红与失败原因的判据，以及声明与蓝图双侧登记；tasks 记录复核与验证任务。"
+      },
+      {
+        "area": "product-blueprints/yizuo.yaml",
+        "description": "在 us-yz-fleet-cadence-visible 故事上登记 links.changes: [yizuo-fleet-cadence-visible-evidence]，蓝图 version 8→9、updated 保持 2026-12-29 并追加 history v9；故事正文、acceptance 与 status: draft 保持不变（不手改 verified）。登记后 blueprintGapScan 的 storyGaps 不再含该故事（yizuo unlinked 7），board 的 scenarioCoverage.declared 2/2、no_linked_change 消除。"
+      },
+      {
+        "area": "既有实现复核（未改动）：lib/fleet-cadence-view.js、server/routes/fleets.js、server/routes/fleets-db.js、web/src/components/fleet/* 与 web/src/pages/FleetsPage.tsx、test/fleet-cadence-view.test.mjs、scripts/test-yizuo-stories.mjs",
+        "description": "基线 4bd46500a9f0b309579db11801b426c21bcf85ba 已含上一批 pkt-068 的完整实现与探针；本包对照 A1/A2 逐条复核并在本工作树真跑：真实 sqlite 团队库 + 真实 cron 物化（reconcileFleet）+ 真实 express loopback 的 GET /api/fleets 与 /api/fleets/overview 读数、work cell begin 驱动的 running 态、连续 3 次失败标红（failing=true、failureStreak=3、lastFailureReason/lastFailureError）与前端标红源码锚点，均通过；未重复实现、未改既有代码。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-101-change-summary/instance.json",
+        "description": "补全变更摘要对象实例（summary/changes/verification/risks/followUps 与 refs），status 由 draft 置为 review 并追加 changelog。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-fleet-cadence-visible --scenario A1",
+        "result": "pass us-yz-fleet-cadence-visible.A1: 列表每队显示下次触发时间与最近回合结果（成功/失败/进行中）（A1 用例通过 1 条），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-fleet-cadence-visible --scenario A2",
+        "result": "pass us-yz-fleet-cadence-visible.A2: 连续失败标红并给出最近一次失败原因，不显示为正常（A2 用例通过 1 条），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/fleet-cadence-view.test.mjs",
+        "result": "tests 7 / pass 7 / fail 0（A1、A2、A2 团队级连续失败与 4 条单测全部通过），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs yizuo-fleet-cadence-visible-evidence",
+        "result": "yizuo-fleet-cadence-visible-evidence: 2 scenario declaration(s) valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/yizuo.yaml",
+        "result": "product-blueprints/yizuo.yaml: OK — 14 story(ies), version 9；✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate yizuo-fleet-cadence-visible-evidence --strict",
+        "result": "Change 'yizuo-fleet-cadence-visible-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs board --product=yizuo（抽取 us-yz-fleet-cadence-visible 行）与 lib/blueprint-gap-scan.mjs 的 blueprintGapScan",
+        "result": "故事 changes=[yizuo-fleet-cadence-visible-evidence]，scenarioCoverage {total:2, declared:2, missing:[]}，reasons 不再含 no_linked_change；storyGaps 的 yizuo 列表不含 us-yz-fleet-cadence-visible（unlinked=7）",
+        "status": "passed"
+      },
+      {
+        "command": "node --check（新建脚本/YAML 由各自校验器解析）与 git diff --check",
+        "result": "git diff --check 无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "工作树未随附 node_modules；测试时以指向主仓 /Users/chengsishi/finddata/paas/node_modules 的本地符号链接（.gitignore 已忽略）运行，未纳入提交。",
+      "前端标红与文案断言在 test/fleet-cadence-view.test.mjs 中以源码锚点（cadence?.failing === true、border-destructive、fleets.cadenceView.failing 等）验证，未跑浏览器端到端渲染。",
+      "仓库级 node scripts/check-product-blueprint.mjs changes --strict 仍有 10 处与本次无关的既有违反（facet-bench-observation-readface、us-bench-obs-*、us-mcd-agent-device-layer 等）；输出中无任何一条涉及 us-yz-fleet-cadence-visible 或 yizuo-fleet-cadence-visible-evidence。",
+      "故事 status 仍为 draft，需 Tide 门禁按 A1/A2 场景证据结算 verified；本包未改动 status 与历史归档。"
+    ],
+    "followUps": [
+      "Tide 集成落地后运行 story-evidence 聚合，按 us-yz-fleet-cadence-visible.A1/A2 场景证据结算该故事状态。",
+      "如需浏览器端端到端渲染证据，可在后续工作包补一条基于真实前端构建的团队列表标红渲染探针。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/yizuo-fleet-cadence-visible-evidence/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/yizuo-fleet-cadence-visible-evidence/specs/yizuo-fleet-cadence-visible-evidence/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/yizuo-fleet-cadence-visible-evidence/acceptance.yaml"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-yizuo-stories.mjs"
+    },
+    {
+      "id": "fleet-cadence-view-test",
+      "path": "../../../../../test/fleet-cadence-view.test.mjs"
+    },
+    {
+      "id": "fleet-cadence-view-lib",
+      "path": "../../../../../lib/fleet-cadence-view.js"
+    },
+    {
+      "id": "fleets-route",
+      "path": "../../../../../server/routes/fleets.js"
+    },
+    {
+      "id": "yizuo-blueprint",
+      "path": "../../../../../product-blueprints/yizuo.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-101 收口 us-yz-fleet-cadence-visible：复核既有 cadence 读面与 A1/A2 探针真跑通过，落 story-evidence change yizuo-fleet-cadence-visible-evidence 并双侧登记蓝图 links.changes（version 9，status 保持 draft），记录真实验证结果"
+    }
+  ]
+}
