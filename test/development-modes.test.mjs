@@ -357,6 +357,37 @@ test("development mode method validates stages/gates/roles, binds documents, and
     assert.equal(valid.normalized.method.gates[0].type, "judge");
     assert.equal(valid.normalized.method.roles[0].id, "planner");
 
+    const routed = validateDevModeManifest({
+      ...base,
+      method: {
+        ...method,
+        bindings: {
+          a2a: {
+            channel: "tide.sprint",
+            notifyOn: ["verify_failed"],
+            roleEndpoints: { planner: "http://role-planner.local:1234" },
+          },
+        },
+      },
+    }, { expectedId: "bdd-mode", modeDir: tmp, repoRoot: tmp });
+    assert.equal(routed.ok, true, JSON.stringify(routed.errors));
+    assert.deepEqual(routed.normalized.method.bindings.a2a.roleEndpoints, { planner: "http://role-planner.local:1234" });
+    const unknownRoleRoute = validateDevModeManifest({
+      ...base,
+      method: {
+        ...method,
+        bindings: {
+          a2a: {
+            channel: "tide.sprint",
+            notifyOn: ["verify_failed"],
+            roleEndpoints: { ghost: "http://ghost.local:1234" },
+          },
+        },
+      },
+    }, { expectedId: "bdd-mode", modeDir: tmp, repoRoot: tmp });
+    assert.equal(unknownRoleRoute.ok, false);
+    assert.ok(unknownRoleRoute.errors.some((e) => /roleEndpoints references unknown role: ghost/.test(e)), JSON.stringify(unknownRoleRoute.errors));
+
     const bad = validateDevModeManifest({
       ...base,
       method: {
@@ -886,6 +917,15 @@ test("serial stage execution pauses at stage gates, preserves worktree, and resu
         template,
       },
     ];
+    manifest.method.bindings = {
+      ...(manifest.method.bindings ?? {}),
+      a2a: {
+        ...(manifest.method.bindings?.a2a ?? {}),
+        channel: "tide.sprint",
+        notifyOn: ["verify_failed"],
+        roleEndpoints: { worker: "http://role-worker.local:18080" },
+      },
+    };
     manifest.method.gates = [
       {
         id: "discover-docs",
@@ -928,12 +968,14 @@ test("serial stage execution pauses at stage gates, preserves worktree, and resu
     assert.equal(r.code, 0, JSON.stringify(r));
     const prompts = [];
     const a2aBodies = [];
+    const a2aUrls = [];
     r = await runSprintCli([
       "run", "--id", "serial-flow", "--dir", store, "--capacity", "1", "--timeout-ms", "5000",
       "--no-auto-integrate", "--no-auto-land",
     ], {
       env: { ...process.env, FACET_A2A_ENDPOINT: "http://127.0.0.1:18080" },
-      fetch: async (_url, init) => {
+      fetch: async (url, init) => {
+        a2aUrls.push(String(url));
         a2aBodies.push(JSON.parse(init.body));
         return { ok: true, status: 200, text: async () => JSON.stringify({ result: { parts: [{ kind: "text", text: "received" }] } }) };
       },
@@ -956,6 +998,7 @@ test("serial stage execution pauses at stage gates, preserves worktree, and resu
     assert.match(prompts[0].prompt, /当前阶段责任角色：worker · 工作包执行会话/);
     assert.doesNotMatch(prompts[0].prompt, /总结文档/);
     assert.equal(a2aBodies.length, 1, "verify_failed should emit one A2A notification");
+    assert.equal(a2aUrls[0], "http://role-worker.local:18080/");
     const a2aPayload = JSON.parse(a2aBodies[0].params.message.parts[0].text);
     assert.equal(a2aPayload.event, "verify_failed");
     assert.equal(a2aPayload.stage, "discover");
@@ -970,6 +1013,9 @@ test("serial stage execution pauses at stage gates, preserves worktree, and resu
     assert.equal(pkt.stageIndex, 0);
     assert.equal(pkt.stageResults.length, 1);
     assert.equal(pkt.stageResults[0].stage, "discover");
+    assert.equal(pkt.a2aNotification.routedBy, "role");
+    assert.equal(pkt.a2aNotification.roleId, "worker");
+    assert.equal(pkt.a2aNotification.endpoint, "http://role-worker.local:18080");
     assert.equal(pkt.stageResults[0].marker, "DONE");
     assert.equal(pkt.stageResults[0].status, "blocked");
     assert.equal(pkt.gateResults.find((g) => g.id === "discover-docs").status, "passed");

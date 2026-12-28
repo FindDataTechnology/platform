@@ -807,6 +807,7 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
     const note = await maybeNotifyA2A({
       bindings: modeMethod?.bindings,
       event,
+      role: responsibility?.role ?? null,
       payload: {
         sprintId: sprint.sprintId,
         packetId: packet.id,

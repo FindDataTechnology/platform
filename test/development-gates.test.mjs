@@ -233,15 +233,20 @@ test("recommendation prefers hybrid for cross-stage method-composition goals", (
 
 test("bindings normalize, resolve a packet memory coordinate, and inject prompt lines", () => {
   const errors = [];
-  const bad = normalizeBindings({ memory: { keyBy: "nope" }, a2a: { channel: "bad channel", notifyOn: ["bogus"] } }, { errors });
+  const bad = normalizeBindings({ memory: { keyBy: "nope" }, a2a: { channel: "bad channel", notifyOn: ["bogus"], roleEndpoints: { worker: "not-a-url" } } }, { errors });
   assert.ok(errors.some((e) => /keyBy must be one of/.test(e)));
   assert.ok(errors.some((e) => /channel must match/.test(e)));
   assert.ok(errors.some((e) => /notifyOn\[0\] must be one of/.test(e)));
+  assert.ok(errors.some((e) => /roleEndpoints\.worker must be an http\(s\) URL/.test(e)));
   assert.equal(bad.memory.keyBy, "nope", "normalization reports errors without throwing for mode validation");
+
+  const badRoleMap = normalizeBindings({ a2a: { roleEndpoints: "nope" } }, { errors });
+  assert.ok(errors.some((e) => /roleEndpoints must be an object mapping role id/.test(e)));
+  assert.equal(badRoleMap.a2a.roleEndpoints, undefined);
 
   const bindings = normalizeBindings({
     memory: { keyBy: "change", scope: "{sprintId}/{packetId}" },
-    a2a: { channel: "tide.sprint", notifyOn: ["verify_failed"] },
+    a2a: { channel: "tide.sprint", notifyOn: ["verify_failed"], roleEndpoints: { worker: "http://role-worker.local:1111" } },
   });
   const memory = resolveMemoryBinding(bindings, { sprintId: "sprint-1", packetId: "pkt-002", changeId: "change-x" });
   assert.deepEqual({ keyBy: memory.keyBy, keyValue: memory.keyValue, scope: memory.scope }, {
@@ -254,6 +259,7 @@ test("bindings normalize, resolve a packet memory coordinate, and inject prompt 
   assert.match(lines[0], /scope=sprint-1\/pkt-002/);
   assert.match(lines[0], /key_by=change \/ 值=change-x/);
   assert.match(lines[1], /channel=tide\.sprint/);
+  assert.match(lines[1], /责任角色路由：worker/);
 });
 
 test("A2A event notification is non-fatal, skips without endpoint, and posts message/send when configured", async () => {
@@ -296,6 +302,79 @@ test("A2A event notification is non-fatal, skips without endpoint, and posts mes
   });
   assert.equal(failed.ok, false);
   assert.equal(failed.status, 503);
+});
+
+test("A2A event notification routes by stage role endpoint and records routing metadata", async () => {
+  const bindings = normalizeBindings({
+    a2a: {
+      channel: "tide.sprint",
+      notifyOn: ["verify_failed", "packet_blocked"],
+      endpoint: "http://binding.local:2222",
+      roleEndpoints: {
+        worker: "http://role-worker.local:1111",
+        integrator: "http://role-integrator.local:3333",
+      },
+    },
+  });
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, body: JSON.parse(init.body) });
+    return { ok: true, status: 200, text: async () => JSON.stringify({ result: { parts: [{ text: "ack" }] } }) };
+  };
+  const worker = await maybeNotifyA2A({
+    bindings,
+    event: "verify_failed",
+    role: "worker",
+    payload: { stageRole: "worker", packetId: "pkt-1" },
+    env: { FACET_A2A_ENDPOINT: "http://env.local:9999" },
+    fetchImpl,
+  });
+  assert.equal(worker.ok, true);
+  assert.equal(worker.endpoint, "http://role-worker.local:1111");
+  assert.equal(worker.routedBy, "role");
+  assert.equal(worker.roleId, "worker");
+  assert.equal(calls[0].url, "http://role-worker.local:1111/");
+  assert.equal(JSON.parse(calls[0].body.params.message.parts[0].text).stageRole, "worker");
+
+  const inferred = await maybeNotifyA2A({
+    bindings,
+    event: "packet_blocked",
+    payload: { stageRole: "integrator" },
+    fetchImpl,
+  });
+  assert.equal(inferred.endpoint, "http://role-integrator.local:3333");
+  assert.equal(inferred.routedBy, "role");
+  assert.equal(inferred.roleId, "integrator");
+
+  const fallback = await maybeNotifyA2A({
+    bindings,
+    event: "verify_failed",
+    role: "reviewer",
+    payload: {},
+    env: { FACET_A2A_ENDPOINT: "http://env.local:9999" },
+    fetchImpl,
+  });
+  assert.equal(fallback.endpoint, "http://binding.local:2222");
+  assert.equal(fallback.routedBy, "binding");
+  assert.equal(fallback.roleId, "reviewer");
+
+  const roleOnly = normalizeBindings({
+    a2a: {
+      channel: "tide.sprint",
+      notifyOn: ["verify_failed"],
+      roleEndpoints: { worker: "http://role-worker.local:1111" },
+    },
+  });
+  const noRoute = await maybeNotifyA2A({
+    bindings: roleOnly,
+    event: "verify_failed",
+    role: "reviewer",
+    payload: {},
+    env: { FACET_A2A_ENDPOINT: "http://env.local:9999" },
+    fetchImpl,
+  });
+  assert.equal(noRoute.endpoint, "http://env.local:9999");
+  assert.equal(noRoute.routedBy, "env:default");
 });
 
 test("mode recommendation ranks real modes by goal and defaults to fast-sprint", () => {
