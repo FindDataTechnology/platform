@@ -208,14 +208,15 @@ tag 挂在用户身上、与用户绑定，不是「一个功能一个 tag」。
 
 ## 十一、开发模式插件：快捷开发模式（fast-sprint，2026-12-28）
 
-三车道（`deep` / `demo` / `fix`）回答目标怎么走，内置流程模板回答一个 change 的节点拓扑；**开发模式插件**回答「一批实时缺口如何组织成 sprint、给执行会话配什么材料与默认执行参数」。第一个内置模式 `modes/fast-sprint/`（快捷开发模式）用于持续高吞吐迭代：
+三车道（`deep` / `demo` / `fix`）回答目标怎么走，内置流程模板回答一个 change 的节点拓扑；**开发模式插件**回答「一批实时缺口如何组织成 sprint、给执行会话配什么材料与默认执行参数」。内置模式库：`fast-sprint`（Scrum 敏捷交付）、`bdd`（Given/When/Then）、`spec-driven`（规格/契约）、`ddd`（领域建模/限界上下文）、`discovery`（探索取证与决策）、`tdd`（红→绿→重构）：
 
 - **规划**：`facet sprint plan/loop` 用 `lib/goal-loop-scanner.js` 实时扫描蓝图故事与活跃 change 缺口（不读历史 changes 台账），按 `modes/<id>/mode.json` 的 `planning.sources/selection/groupBy/capacity/limit` 选择；fast-sprint 按 `blueprint` 轮转分组，默认 18 并发、单批最多 200 包，`sprint.storyGroups` 与 `packet.group` 记录 story 分组。
-- **材料、文档与方法层**：模式 `prompt` 与 `materials`（单份 ≤20k 字符、总计 ≤40k，路径不得越出模式目录）以 sha256 快照进 `sprint.modeSnapshot` 并注入每个 packet 提示词，同一 sprint 可复现；未知模式/材料缺失/路径越界 fail-closed（`DEV_MODE_INVALID` / `DEV_MODE_NOT_FOUND`）。可选 `documents` 声明按精确 `template { id, version, digest }` 固定进 `modeSnapshot` 与模式 digest，FACET 只校验声明不扫描模板注册表；模板与渲染由 object-template 工具负责。可选 `method` 声明阶段（`stages`）、门禁（`gates`）与角色（`roles`），声明 stages 后 `documents[].stage` 必须引用其中之一；method 随快照固定、注入工作包提示词并投影到看板/API；内置 fast-sprint 的 method 为 `scrum`（`plan → implement → verify → land`）。
+- **材料、文档、方法层与绑定**：模式 `prompt` 与 `materials` 以 sha256 快照进 `sprint.modeSnapshot` 并注入每个 packet 提示词；`documents` 固定模板 `{id,version,digest}` 并可选声明输出 `path`（支持占位符，禁止绝对路径/`..`），必选文档在 packet 完成时校验存在且非空；`method` 声明阶段/门禁/角色与 `bindings`（fd-memory 的 keyBy/scope/read/write 与 A2A channel/notifyOn），随快照固定并注入提示词；auto gate 支持 `result-done` / `documents-required` / `verify-command` / `integration-verify` 或 shell `command`，packet 写 `gateResults`/`documentResults`，集成后回写 integration gate；required manual/judge gate 未批准阻断。
 - **执行**：共享 sprint 内核（18 槽、每包独立 worktree + 持久 ACP 会话、额度同会话续跑、串行集成、自动落 main、`/sprint` 看板与只读 API），模式只声明差异，不分叉内核。
-- **切换与查看**：`facet mode list|show|validate|use <id> --repo .`；`facet mode use` 校验后写 `~/.facet/dispatch/dev-mode`（`TIDE_DEV_MODE`/`TIDE_SPRINT_DEV_MODE` 环境变量优先），泵 `scripts/tide-sprint-supervisor.mjs` 下一批使用；看板 `http://127.0.0.1:3155/sprint`，只读 API `GET /api/tide/sprint`。
+- **选择面与查看**：`facet mode recommend --goal "..." --repo .` 或 `sprint plan --mode recommend --goal "..."` 按目标给 AI/客户排序建议；`facet mode list|show|validate|use <id> --repo .`；`facet mode use` 校验后写 `~/.facet/dispatch/dev-mode`（`TIDE_DEV_MODE`/`TIDE_SPRINT_DEV_MODE` 环境变量优先），泵 `scripts/tide-sprint-supervisor.mjs` 下一批使用；看板 `http://127.0.0.1:3155/sprint` 展示每包阶段/门禁/文档进度，只读 API `GET /api/tide/sprint` 暴露 `stageProgress` / `gateResults` / `documentResults` / `memoryBinding` / `a2aNotification`。
+- **绑定运行态**：fd-memory 绑定解析 scope/key_by/key_value 并注入提示词与子进程 env `FACET_SPRINT_MEMORY_SCOPE/KEY_BY/KEY_VALUE`；A2A 绑定在 `packet_blocked`/`packet_failed`/`verify_failed` 事件通过 `FACET_A2A_ENDPOINT`（或 `bindings.a2a.endpoint`）发送 JSON-RPC `message/send`，无 endpoint 记录 skipped 不阻断。
 - **技能与文档**：`packs/tide-guide/skills/tide-sprint`（`tide-sprint` 技能 + `references/sprint-internals.md`，随 `tide-flow` / `tide-dispatch` / `tide-status` / `tide-merge` / `tide-goal` / `tide-onboard` 的转接说明）；完整操作见 `docs/tide/fast-sprint.md` 与 `docs/development-flows.md`「开发模式插件」。
-- **边界**：fast-sprint 不替代 deep 的目标契约/厚 change，也不走 backlog 波次；fix 车道（定向修 + 测试 + 提交）与 deep change 的 `flow_template` 选择保持原规则。
+- **边界**：模式库不替代 deep 的目标契约/厚 change，也不走 backlog 波次；judge 的自动评审引擎尚未接入，当前只记录待评审状态/批准位；模板解析与对象渲染仍由外部 object-template 工具负责；fix 车道（定向修 + 测试 + 提交）与 deep change 的 `flow_template` 选择保持原规则。
 
 ## 内置开发流程模板
 

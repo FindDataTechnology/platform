@@ -9,7 +9,10 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { scanRepoGaps } from "../../lib/goal-loop-scanner.js";
 import { facetHarnessName } from "../../lib/harness-alias.js";
-import { DEFAULT_DEV_MODE_ID, loadDevModeSnapshot, summarizeDevMode } from "../../lib/development-modes.js";
+import { DEFAULT_DEV_MODE_ID, listDevModes, loadDevModeSnapshot, summarizeDevMode } from "../../lib/development-modes.js";
+import { recommendDevModes } from "../../lib/development-mode-recommend.js";
+import { evaluatePacketGates, applyIntegrationGateResults } from "../../lib/development-gates.js";
+import { maybeNotifyA2A } from "../../lib/development-bindings.js";
 import { pruneDoubaoAcpLocalStorage } from "./doubao-storage.mjs";
 import { quotaContinueConfig } from "../../scripts/lib/quota-continue.mjs";
 import {
@@ -44,11 +47,12 @@ const INTEGRATION_ATTENTION_STATUSES = new Set(["merge_conflict", "verify_failed
 const NOISE_PATHS = new Set([".facet-chat-session.json", ".facet-acp-sessions.json"]);
 
 const USAGE = [
-  "facet sprint plan --repo . [--mode fast-sprint|none] [--limit 18] [--capacity 18] [--blueprint name] [--domain d] [--include-changes] [--id id] [--name label] [--dir dir] [--out sprint.json]",
+  "facet mode recommend [--goal \"...\"] [--repo .] [--json]",
+  "facet sprint plan --repo . [--mode fast-sprint|recommend|none] [--goal \"...\"] [--limit 18] [--capacity 18] [--blueprint name] [--domain d] [--include-changes] [--id id] [--name label] [--dir dir] [--out sprint.json]",
   "facet sprint list [--dir dir]",
   "facet sprint show --id sprintId [--dir dir]",
   "facet sprint run --id sprintId [--capacity 1..18] [--harness doubao-acp] [--only pkt-001,pkt-002] [--force] [--auto-integrate] [--auto-land] [--land-remote gitee] [--verify-command '...'] [--timeout-ms 1800000] [--dir dir]",
-  "facet sprint loop [--repo .] [--mode fast-sprint|none] [--limit 200] [--capacity 18] [--harness doubao-acp] [--id id] [--name label] [--no-auto-integrate] [--no-auto-land] [--land-remote gitee] [--verify-command '...'] [--dir dir]",
+  "facet sprint loop [--repo .] [--mode fast-sprint|recommend|none] [--limit 200] [--capacity 18] [--harness doubao-acp] [--id id] [--name label] [--no-auto-integrate] [--no-auto-land] [--land-remote gitee] [--verify-command '...'] [--dir dir]",
   "facet sprint status --id sprintId [--dir dir]",
   "facet sprint recover --id sprintId [--dir dir]",
   "facet sprint cleanup --id sprintId [--dir dir]",
@@ -184,12 +188,22 @@ function plannedExcludeIds(records, sprintId, env = process.env) {
 
 function resolveModeForPlan(flags, repo) {
   const explicit = flags.mode === undefined ? "" : String(flags.mode).trim();
-  if (explicit === "none") return null;
-  const id = explicit || DEFAULT_DEV_MODE_ID;
+  if (explicit === "none") return { snapshot: null, recommendation: null };
+  let id = explicit || DEFAULT_DEV_MODE_ID;
+  let recommendation = null;
+  if (explicit === "recommend" || explicit === "auto") {
+    const listed = listDevModes({ repoRoot: repo });
+    const picked = recommendDevModes({ goal: flags.goal ?? "", modes: listed.modes });
+    recommendation = picked;
+    if (!picked.recommended) {
+      throw Object.assign(new Error("no valid development modes available for recommendation"), { code: "DEV_MODE_NOT_FOUND" });
+    }
+    id = picked.recommended.id;
+  }
   try {
-    return loadDevModeSnapshot(id, { repoRoot: repo });
+    return { snapshot: loadDevModeSnapshot(id, { repoRoot: repo }), recommendation };
   } catch (err) {
-    if (!explicit && err?.code === "DEV_MODE_NOT_FOUND") return null;
+    if (!explicit && err?.code === "DEV_MODE_NOT_FOUND") return { snapshot: null, recommendation };
     throw err;
   }
 }
@@ -200,7 +214,8 @@ function runPlan({ flags }) {
   if (!baseSha) {
     throw Object.assign(new Error("cannot resolve base commit in " + repo + "; pass --base"), { code: "SPRINT_PLAN_ARGS_INVALID" });
   }
-  const modeSnapshot = resolveModeForPlan(flags, repo);
+  const modeResolution = resolveModeForPlan(flags, repo);
+  const modeSnapshot = modeResolution.snapshot;
   const planning = modeSnapshot?.planning ?? {};
   const capacity = intFlag(flags.capacity, "capacity", { min: 1, max: 18, fallback: planning.capacity ?? 18 });
   const limit = intFlag(flags.limit, "limit", { min: 1, max: 200, fallback: planning.limit ?? capacity });
@@ -259,6 +274,7 @@ function runPlan({ flags }) {
     baseSha,
     mode: modeSnapshot?.id ?? null,
     modePlugin,
+    ...(modeResolution.recommendation ? { modeRecommendation: modeResolution.recommendation } : {}),
     storyGroups: sprint.storyGroups ?? [],
     stats: sprint.stats,
     scan: scan.stats,
@@ -466,12 +482,18 @@ function spawnFacetTurn({ facetScript, args, cwd, timeoutMs, env = process.env }
   });
 }
 
-async function defaultTurn({ sprint, packet, harness, timeoutMs, prompt, resume, facetScript = null }) {
+async function defaultTurn({ sprint, packet, harness, timeoutMs, prompt, resume, facetScript = null, env = process.env }) {
   const script = facetScript || path.join(path.dirname(fileURLToPath(import.meta.url)), "facet.js");
   const args = ["chat", "--harness", harness, "--json", "--work", packet.worktree];
   if (resume) args.push("--resume", resume);
   args.push("--prompt", prompt);
-  const out = await spawnFacetTurn({ facetScript: script, args, cwd: sprint.repoRoot, timeoutMs });
+  const childEnv = { ...env };
+  if (packet.memoryBinding) {
+    childEnv.FACET_SPRINT_MEMORY_SCOPE = packet.memoryBinding.scope;
+    childEnv.FACET_SPRINT_MEMORY_KEY_BY = packet.memoryBinding.keyBy;
+    childEnv.FACET_SPRINT_MEMORY_KEY_VALUE = packet.memoryBinding.keyValue;
+  }
+  const out = await spawnFacetTurn({ facetScript: script, args, cwd: sprint.repoRoot, timeoutMs, env: childEnv });
   if (!out.result && out.ok) {
     const sid = readSessionFile(packet.worktree);
     if (sid) out.result = { ok: true, sessionId: sid, text: out.stdout.slice(-1200) };
@@ -515,8 +537,9 @@ function commitPacketWorktree({ sprint, packet }) {
   return { ok: true, changed: changedFiles.length > 0, commitSha: head, changedFiles };
 }
 
-async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, persist, facetScript, isCircuitOpen = null }) {
+async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, persist, facetScript, isCircuitOpen = null, verifyCommand = null }) {
   const env = deps.env ?? process.env;
+  const modeMethod = sprint.modeSnapshot?.method ?? sprint.modePlugin?.method ?? null;
   const resumingInterrupted = packet.status === "interrupted";
   const sleepFn = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   packet.status = "running";
@@ -525,6 +548,7 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
   packet.finishedAt = null;
   packet.lastError = null;
   packet.resultMarker = null;
+  packet.a2aNotification = null;
   refreshSprintStats(sprint);
   persist();
 
@@ -559,7 +583,7 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
     const firstPrompt = resumingInterrupted && priorSession ? "继续" : fullPrompt;
     const turn = deps.runChatTurn
       ? async (text, { resume }) => deps.runChatTurn({ sprint, packet, harness, timeoutMs, prompt: text, resume })
-      : async (text, { resume }) => defaultTurn({ sprint, packet, harness, timeoutMs, prompt: text, resume, facetScript });
+      : async (text, { resume }) => defaultTurn({ sprint, packet, harness, timeoutMs, prompt: text, resume, facetScript, env });
     const maxTransient = Math.max(0, Number(env.FACET_SPRINT_TRANSIENT_RETRIES ?? 3) || 0);
     const retryBaseMs = Math.max(0, Number(env.FACET_SPRINT_RETRY_DELAY_MS ?? 15000) || 0);
     let session = null;
@@ -616,18 +640,60 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
     packet.resultMarker = parsed.marker;
     packet.summary = parsed.summary;
     const commit = commitPacketWorktree({ sprint, packet });
+    const gateEval = evaluatePacketGates({
+      method: modeMethod,
+      documents: packet.documents ?? [],
+      packet,
+      worktree: packet.worktree,
+      verifyCommand,
+      executeCommand: deps.executeGateCommand ?? null,
+    });
+    packet.documentResults = gateEval.documentResults;
+    packet.gateResults = gateEval.gateResults;
     if (!commit.ok) {
       packet.status = "failed";
       packet.lastError = "commit failed: " + commit.error;
     } else if (commit.changed) {
       packet.commitSha = commit.commitSha;
       packet.changedFiles = commit.changedFiles;
-      packet.status = parsed.marker === "BLOCKED" ? "blocked" : "awaiting_integration";
+      if (parsed.marker === "BLOCKED") {
+        packet.status = "blocked";
+      } else if (!gateEval.ok) {
+        packet.status = "verify_failed";
+        packet.lastError = "method gate failed: " + gateEval.blocking.map((g) => `${g.id} (${g.detail})`).join("; ").slice(-800);
+      } else {
+        packet.status = "awaiting_integration";
+      }
     } else if (parsed.marker === "BLOCKED") {
       packet.status = "blocked";
     } else {
       packet.status = "no_changes";
       packet.lastError = packet.lastError || "session finished without changing files";
+    }
+    const event = packet.status === "blocked"
+      ? "packet_blocked"
+      : packet.status === "verify_failed"
+        ? "verify_failed"
+        : packet.status === "failed"
+          ? "packet_failed"
+          : null;
+    if (event) {
+      const note = await maybeNotifyA2A({
+        bindings: modeMethod?.bindings,
+        event,
+        payload: {
+          sprintId: sprint.sprintId,
+          packetId: packet.id,
+          title: packet.title,
+          status: packet.status,
+          error: String(packet.lastError ?? "").slice(-500),
+          branch: packet.branch ?? null,
+          commitSha: packet.commitSha ?? null,
+        },
+        env,
+        fetchImpl: deps.fetch ?? (globalThis.fetch ? globalThis.fetch.bind(globalThis) : null),
+      });
+      if (note) packet.a2aNotification = note;
     }
   } catch (err) {
     packet.status = "failed";
@@ -939,7 +1005,7 @@ async function runRun({ flags, deps = {} }) {
           }
         }
         if (!worktreeReady) continue;
-        const done = await runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, persist, facetScript, isCircuitOpen: () => Boolean(systemicPause) });
+        const done = await runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, persist, facetScript, isCircuitOpen: () => Boolean(systemicPause), verifyCommand });
         if (done.status === "queued" && isSystemicAcpError(done.lastError)) {
           const now = Date.now();
           systemicFailures.push(now);
@@ -1167,6 +1233,7 @@ function requeueIntegrationFailedPacket({ sprint, packet, scheduleCleanup = null
 
 function integrateTargetPackets({ sprint, targets, persist, integrationWt, integrationBranch, verifyCommand, timeoutMs }) {
   const results = [];
+  const method = sprint.modeSnapshot?.method ?? sprint.modePlugin?.method ?? null;
   for (const packet of targets) {
     const preMerge = tryGit(integrationWt, ["rev-parse", "HEAD"]);
     const already = gitIsAncestor(integrationWt, packet.branch, "HEAD");
@@ -1175,6 +1242,7 @@ function integrateTargetPackets({ sprint, targets, persist, integrationWt, integ
       packet.lastError = null;
       packet.integratedAt = packet.integratedAt || Date.now();
       packet.worktreeCleanupPending = true;
+      applyIntegrationGateResults({ method, packet, passed: true, detail: "already merged" });
       results.push({ id: packet.id, status: packet.status, note: "already merged" });
       persist();
       continue;
@@ -1184,6 +1252,7 @@ function integrateTargetPackets({ sprint, targets, persist, integrationWt, integ
       tryGit(integrationWt, ["merge", "--abort"]);
       packet.status = "merge_conflict";
       packet.lastError = String(merge.stderr || merge.stdout || "merge failed").slice(-800);
+      applyIntegrationGateResults({ method, packet, passed: false, detail: "merge conflict: " + packet.lastError.slice(0, 300) });
       results.push({ id: packet.id, status: packet.status, error: packet.lastError });
       persist();
       continue;
@@ -1201,6 +1270,7 @@ function integrateTargetPackets({ sprint, targets, persist, integrationWt, integ
       if (preMerge) tryGit(integrationWt, ["reset", "--hard", preMerge]);
       packet.status = "verify_failed";
       packet.lastError = failure;
+      applyIntegrationGateResults({ method, packet, passed: false, detail: failure.slice(0, 500) });
       results.push({ id: packet.id, status: packet.status, error: failure });
       persist();
       continue;
@@ -1209,6 +1279,7 @@ function integrateTargetPackets({ sprint, targets, persist, integrationWt, integ
     packet.lastError = null;
     packet.integratedAt = Date.now();
     packet.worktreeCleanupPending = true;
+    applyIntegrationGateResults({ method, packet, passed: true, detail: verifyCommand ? `git diff --check + verify command passed: ${verifyCommand}` : "git diff --check passed" });
     results.push({ id: packet.id, status: packet.status, head: tryGit(integrationWt, ["rev-parse", "HEAD"]) });
     persist();
   }

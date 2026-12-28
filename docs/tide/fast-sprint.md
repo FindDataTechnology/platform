@@ -39,6 +39,7 @@ node facet/cli/facet.js sprint cleanup --id <sprintId>
 node facet/cli/facet.js mode list --repo .
 node facet/cli/facet.js mode show --id fast-sprint --repo .
 node facet/cli/facet.js mode validate --repo .
+node facet/cli/facet.js mode recommend --goal "做领域建模和限界上下文" --repo .   # 按目标给 AI/客户排序建议
 node facet/cli/facet.js mode use fast-sprint --repo .   # 校验后写 ~/.facet/dispatch/dev-mode；none 关闭
 ```
 
@@ -85,15 +86,16 @@ node facet/cli/facet.js mode use fast-sprint --repo .   # 校验后写 ~/.facet/
   - `planning.capacity` / `planning.limit`：模式默认并发与单批上限；
   - `execution`：`harness` / `autoIntegrate` / `autoLand` / `landRemote` / `timeoutMs`，`sprint run/loop` 未显式传参时按模式默认值执行；
   - `prompt`：角色、约束、结果标记；`materials`：辅助材料（`file` 相对模式目录或 `text` 内联），规划时校验存在性与路径边界，读取后以 sha256 快照进 `sprint.modeSnapshot`，`buildPacketPrompt` 将材料全文注入每个 packet 的提示词，保证同一 sprint 可复现；
-  - `documents`（可选）：该模式要求的文档交付物声明，每项含 `id`、可选 `title`、`stage`、`required`、可选 `when` 条件键与固定 `template { id, version, digest }`；只接受精确版本与 `sha256:<64hex>` 摘要，不接受 `@latest` 简写、重复 id 或非法字段；声明随 `modeSnapshot` 固定并计入 mode digest，FACET 不扫描模板仓库、不重复实现模板解析/渲染（模板与实例机制由 object-template 对象引擎负责）；
-  - `method`（可选）：模式的设计哲学/方法层声明，含 `id`、`name`、可选 `description`、有序 `stages`（`id/title/intent/exitCriteria`）、可选 `gates`（`id/stage/title/type: auto|manual|judge/required/description`）与可选 `roles`（`id/title/responsibility`）。`method.stages` 定义后，`documents[].stage` 必须引用其中一个 stage；`method` 随 `modeSnapshot` 与 digest 固定，`buildPacketPrompt` 把阶段意图、退出标准、门禁、角色与文档交付物计划注入每个 packet 提示词；看板/API 的 `modePlugin.method` 暴露同一份声明。方法层不引入第二套调度器，队列/worktree/ACP/集成/落地仍共享 Sprint 内核；
+  - `documents`（可选）：该模式要求的文档交付物声明，每项含 `id`、可选 `title`、`stage`、`required`、可选 `when` 条件键、可选相对输出路径 `path`（支持 `{sprintId}` / `{packetId}` / `{changeId}` 等占位符，禁止绝对路径与 `..`）与固定 `template { id, version, digest }`；只接受精确版本与 `sha256:<64hex>` 摘要，不接受 `@latest` 简写、重复 id 或非法字段；声明随 `modeSnapshot` 固定并计入 mode digest，FACET 不扫描模板仓库、不重复实现模板解析/渲染（模板与实例机制由 object-template 对象引擎负责），但运行时会解析路径并校验必选文档文件存在且非空；
+  - `method`（可选）：模式的设计哲学/方法层声明，含 `id`、`name`、可选 `description`、有序 `stages`（`id/title/intent/exitCriteria`）、可选 `gates`（`id/stage/title/type: auto|manual|judge/required/description`，auto 可带 `check: result-done|documents-required|verify-command|integration-verify` 或 shell `command`）、可选 `roles`（`id/title/responsibility`）与可选 `bindings`（`memory` 绑 fd-memory keyBy/scope/read/write，`a2a` 绑 channel/notifyOn/endpoint）。`method.stages` 定义后，`documents[].stage` 必须引用其中一个 stage；`method` 随 `modeSnapshot` 与 digest 固定，`buildPacketPrompt` 把阶段意图、退出标准、门禁、角色、文档交付物路径与记忆/A2A 绑定注入每个 packet 提示词；看板/API 的 `modePlugin.method` 暴露同一份声明。方法层不引入第二套调度器，队列/worktree/ACP/集成/落地仍共享 Sprint 内核；
   - 单材料 ≤ 20k 字符、总计 ≤ 40k 字符，缺文件/越出模式目录/非法 schema/documents 未固定模板版本/method 非法 stage 或 gate 均 fail-closed（`DEV_MODE_INVALID` / `DEV_MODE_NOT_FOUND`）。
-- `facet sprint plan/loop` 记录：`sprint.mode`、`sprint.modePlugin`（摘要，含 `materials`、`documents` 与 `method`）、`sprint.modeSnapshot`（含材料全文、documents 声明、method 与 digest）、`sprint.storyGroups`（按模式的 `groupBy` 聚合 `key/count/storyIds/changeIds/packetIds`）；每个 packet 带 `group`、`materials` 与 `documents` 摘要；
+- `facet sprint plan/loop` 记录：`sprint.mode`、`sprint.modePlugin`（摘要，含 `materials`、`documents` 与 `method`）、`sprint.modeSnapshot`（含材料全文、documents 声明、method 与 digest）、`sprint.storyGroups`（按模式的 `groupBy` 聚合 `key/count/storyIds/changeIds/packetIds`）；每个 packet 带 `group`、`materials`、已解析路径的 `documents`、`documentResults`、`gateResults` 与 `memoryBinding`；`sprint plan --mode recommend --goal "..."`（或 `--mode auto`）会按目标推荐并选用最匹配模式，输出 `modeRecommendation`；
 - supervisor 通过 `TIDE_DEV_MODE` / `TIDE_SPRINT_DEV_MODE` 或 `~/.facet/dispatch/dev-mode` 选择开发模式（默认 `fast-sprint`），拉起 `sprint loop --mode <id>` 并写进 `sprint.heartbeat.devMode`；
 - **批次名称（2026-12-28）**：`sprintId` 仍是不可变机器主键；`sprint plan/loop --name "<label>"` 可写入显式 `sprint.name`（压缩空白、上限 80 字）。未显式命名时在 API/看板/CLI 读取时按 `storyGroups` 动态生成：≤3 组用 `、` 拼接标题（单标题最多 28 字），>3 组取前两个 + ` 等 N 个分组`，无分组时回退 `<模式名> · MM-DD HH:mm`；历史记录无需迁移。`plan/list/show/status` 与只读 API 返回 `name` 与 `nameSource`（`explicit` / `auto`）；`/sprint` 以 `name` 为主标题、`sprintId` 放副标题元信息与下拉 title。
-- 只读 API / 看板：`selected.mode` / `selected.modeName` / `selected.modePlugin`（含材料、documents 与 method 摘要）/ `selected.storyGroups` / `packet.group` / `packet.documents`；`runtime.devMode`；`/sprint` 顶部元信息显示开发模式、开发方法（阶段/门禁数）、辅助材料份数、文档计划与 Story 分组数，任务详情显示所属分组、注入材料与方法门禁、文档交付物，运行脉搏显示开发模式；
-- 内置 `modes/fast-sprint/mode.json` 的 `method` 为 `scrum`（Scrum 敏捷交付）：`plan → implement → verify → land` 四阶段、`acceptance` / `integration` 两道自动门禁、`worker` / `integrator` 两个角色；`documents` 的 `stage` 绑定到 `land`；
-- 验证：`node --test test/development-modes.test.mjs`（含 mode CLI、非法 manifest/材料/documents/method 校验、documents 与 method 固定进 modeSnapshot 与 digest、story→sprint 分组、材料/方法/文档注入提示词、packet 文档摘要、模式执行默认值、`--mode none` 回退、未知模式报错）。
+- 只读 API / 看板：`selected.mode` / `selected.modeName` / `selected.modePlugin`（含材料、documents 与 method 摘要）/ `selected.storyGroups` / `packet.group` / `packet.documents` / `packet.stageProgress` / `packet.gateResults` / `packet.documentResults`（含 `gateProgress` / `documentProgress` 汇总）；`runtime.devMode`；`/sprint` 顶部元信息显示开发模式、开发方法（阶段/门禁数）、辅助材料份数、文档计划与 Story 分组数，卡片显示每包阶段/门禁/文档进度，任务详情显示阶段进度、方法门禁（含 check/detail）、文档产出（路径与 present/missing/unverified）、记忆绑定与 A2A 上报结果，运行脉搏显示开发模式；
+- 内置 `modes/fast-sprint/mode.json` 的 `method` 为 `scrum`（Scrum 敏捷交付）：`plan → implement → verify → land` 四阶段、`acceptance`（result-done）/ `delivery-docs`（documents-required）/ `integration`（integration-verify）三道自动门禁、`worker` / `integrator` 两个角色；`documents` 绑定到 `land` 并带输出路径，`bindings` 绑定 fd-memory（key_by=change）与 A2A（channel=tide.sprint，阻塞/失败/验证失败事件）；`mode recommend` 基于目标关键词给 bdd / spec-driven / ddd / discovery / tdd / fast-sprint 排序；
+- 内置模式库（2026-12-28）：`fast-sprint`（Scrum 敏捷交付）、`bdd`（Given/When/Then 行为驱动）、`spec-driven`（规格/契约驱动）、`ddd`（领域建模与限界上下文）、`discovery`（探索取证与决策）、`tdd`（红→绿→重构）；所有模式共用 Sprint 内核，均声明阶段/门禁/角色、必选文档输出路径、记忆与 A2A 绑定；
+- 验证：`node --test test/development-modes.test.mjs test/development-gates.test.mjs`（含 mode CLI、非法 manifest/材料/documents/method 校验、documents 与 method 固定进 modeSnapshot 与 digest、story→sprint 分组、材料/方法/文档/绑定注入提示词、运行时执行门禁与文档缺失阻断、集成门禁更新、模式推荐、`--mode none` 回退、未知模式报错）。
 
 ## 模式流程接入（skills / docs / CLI / pump，2026-12-28）
 
@@ -107,7 +109,7 @@ node facet/cli/facet.js mode use fast-sprint --repo .   # 校验后写 ~/.facet/
 ## 当前 v0 边界
 
 - **文件归属是拆包策略，不是内核锁**：v0 靠按蓝图轮转 + worktree 隔离降低冲突；真正冲突在 `integrate` 串行合并时显式暴露为 `merge_conflict`，不会静默覆盖。
-- **验收**：v0 只做集成后的命令验收（可选）+ whitespace check；每个故事自己的完整测试/可见面证据仍应按仓库现有测试补齐。
+- **验收与门禁**：方法门禁现在会在运行时会话结束后执行：`result-done` 检查 DONE 标记，`documents-required` 检查必选文档存在且非空（未声明 path 的必选文档会判失败），`verify-command` 按配置执行命令，`command` 执行自定义 shell 检查；`integration-verify` 在串行集成后更新通过/失败。required 的 manual/judge 门禁默认 pending 并阻断，需在 packet 的 `gateApprovals[gateId]` 记录批准；可选 judge/manual 仅记录状态。judge 的自动模型评审仍由外部评审/judge 机制接入，不在本轮伪造。
 - **落 main 默认显式开启**：`sprint integrate` 只动集成分支；`--auto-land` 或 `sprint land` 才推远端 main；落 main 用 `--no-verify` 绕过本地 pre-push（每包合并前已在集成分支做过 `git diff --check`/可选 verify；如需全量门禁请把命令传给 `--verify-command`）。
 - **dashboard**：独立看板 `/sprint`（也登记在 `#/dashboards` 的「Tide 快速冲刺看板」卡片），读同一份只读 API `/api/tide/sprint`；页面展示全部任务分组（运行中/排队中/已完成/需关注）、筛选搜索、任务详情抽屉、流水线说明、supervisor/runner/心跳/磁盘/日志尾部，以及给智能体的 curl/CLI 用法。`facet sprint status/show/list` 与 `~/.facet/dispatch/sprint.heartbeat` 继续保留。
 

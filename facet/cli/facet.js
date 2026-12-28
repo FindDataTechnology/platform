@@ -1323,7 +1323,8 @@ export const COMMANDS = [
     subcommands: [
       { name: "list", summary: "列出可用开发模式插件及校验状态、当前 active 模式" },
       { name: "show", summary: "查看一个模式的规划策略、执行默认值、提示词与辅助材料" },
-      { name: "validate", summary: "校验 manifest、材料路径与内容；不合法返回非零" },
+      { name: "validate", summary: "校验 manifest、材料路径与内容、documents/method/bindings；不合法返回非零" },
+      { name: "recommend", summary: "按目标描述给内置模式排序建议（选择权交给 AI/客户）" },
       { name: "use", summary: "校验模式后写入 active 模式文件（~/.facet/dispatch/dev-mode），泵下一拍生效；none 关闭模式注入" },
     ],
     exitCodes: {"0":"成功","1":"执行或校验失败","2":"未知子命令 / 参数缺失"},
@@ -1331,10 +1332,11 @@ export const COMMANDS = [
       "facet mode list --repo .",
       "facet mode show --id fast-sprint --repo .",
       "facet mode validate --repo .",
+      "facet mode recommend --goal \"做领域建模和限界上下文\" --repo .",
       "facet mode use fast-sprint --repo .",
     ],
     details: [
-      "开发模式插件目录：modes/<id>/mode.json + 辅助材料文件；schema=tide-development-mode/1。manifest 还可声明 documents（固定 template id/version/digest）与 method（id/name/description/stages/gates/roles；documents 的 stage 必须引用 method.stages 之一）；method 随 modeSnapshot 固定并注入工作包提示词，同时投影到 /api/tide/sprint 与 /sprint 看板。facet sprint plan/loop 默认加载 fast-sprint 模式（仓库无 modes/ 时回退旧行为），--mode <id> 指定其他模式，--mode none 显式关闭。模式选择同步写入 ~/.facet/dispatch/dev-mode（TIDE_DEV_MODE / TIDE_SPRINT_DEV_MODE 优先），供 tide-sprint-supervisor 与 /sprint 看板读取；对应技能见 tide-guide 的 tide-sprint。",
+      "开发模式插件目录：modes/<id>/mode.json + 辅助材料文件；schema=tide-development-mode/1。内置模式：fast-sprint（Scrum）、bdd、spec-driven、ddd、discovery、tdd。manifest 可声明 documents（固定 template id/version/digest，可选输出 path；必选文档运行时校验存在且非空）与 method（id/name/description/stages/gates/roles/bindings；auto 门禁 check=result-done|documents-required|verify-command|integration-verify 或 shell command；bindings 绑定 fd-memory keyBy/scope 与 A2A channel/notifyOn；documents[].stage 必须引用 method.stages 之一）；method 随 modeSnapshot 固定、注入工作包提示词并在 packet 完成与集成阶段执行，同时投影到 /api/tide/sprint 与 /sprint 看板（stageProgress/gateResults/documentResults）。facet sprint plan/loop 默认加载 fast-sprint 模式（仓库无 modes/ 时回退旧行为），--mode <id> 指定其他模式，--mode recommend|auto --goal \"...\" 按目标自动推荐，--mode none 显式关闭。模式选择同步写入 ~/.facet/dispatch/dev-mode（TIDE_DEV_MODE / TIDE_SPRINT_DEV_MODE 优先），供 tide-sprint-supervisor 与 /sprint 看板读取；对应技能见 tide-guide 的 tide-sprint。",
     ],
   },
   {
@@ -1347,7 +1349,8 @@ export const COMMANDS = [
     ],
     flags: [
       { flag: "--repo <dir>", desc: "目标仓库（plan/loop 扫描蓝图与模式）" },
-      { flag: "--mode <id|none>", desc: "开发模式插件 id（仓库有 modes/fast-sprint 时默认 fast-sprint；none 关闭模式注入回退旧行为）" },
+      { flag: "--mode <id|recommend|auto|none>", desc: "开发模式插件 id（仓库有 modes/fast-sprint 时默认 fast-sprint；recommend/auto 按 --goal 推荐；none 关闭模式注入回退旧行为）" },
+      { flag: "--goal <text>", desc: "配合 --mode recommend|auto：描述目标，用于推荐最匹配的开发模式" },
       { flag: "--limit <n>", desc: "plan 生成的工作包数量（1..200，默认按模式或 capacity）" },
       { flag: "--capacity <n>", desc: "run 并发会话数（1..18，默认 18）" },
       { flag: "--blueprint <name>", desc: "plan 只扫描指定蓝图" },
@@ -1383,6 +1386,7 @@ export const COMMANDS = [
       "facet mode show --id fast-sprint --repo .",
       "facet mode use fast-sprint --repo .",
       "facet sprint plan --repo . --mode fast-sprint --limit 18 --capacity 18 --dry-run",
+      "facet sprint plan --repo . --mode recommend --goal \"先写规格和接口契约\" --dry-run",
       "facet sprint loop --repo . --mode fast-sprint --capacity 18 --limit 200 --auto-land --land-remote gitee",
       "facet sprint status --id <sprintId>",
       "facet sprint integrate --id <sprintId> --verify-command 'node --test test/foo.test.mjs'",

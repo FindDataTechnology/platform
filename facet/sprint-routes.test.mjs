@@ -250,6 +250,14 @@ test("readSprintSnapshot selects the live sprint and projects summary, pipeline,
     assert.equal(snap.selected.packets.length, 5);
     const running = snap.selected.packets.find((p) => p.id === "pkt-001");
     assert.equal(running.statusColumn, "running");
+    assert.deepEqual(running.stageProgress.map((s) => s.status), ["done", "current"]);
+    assert.equal(running.gateResults[0].id, "acceptance");
+    assert.equal(running.gateResults[0].status, "pending");
+    assert.equal(running.gateProgress.requiredPending, 1);
+    assert.equal(Array.isArray(running.documentResults), true);
+    assert.equal(running.documentResults[0].status, "unverified");
+    const integratedPacket = snap.selected.packets.find((p) => p.id === "pkt-003");
+    assert.deepEqual(integratedPacket.stageProgress.map((s) => s.status), ["done", "done"]);
     assert.equal(running.statusLabel, "运行中");
     assert.equal(running.durationMs, 60_000);
     assert.equal(running.objective, "完成 change A");

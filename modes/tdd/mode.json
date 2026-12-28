@@ -1,0 +1,184 @@
+{
+  "schema": "tide-development-mode/1",
+  "id": "tdd",
+  "name": "TDD 测试驱动模式",
+  "version": "1.0.0",
+  "description": "先写失败测试再实现到通过，随后重构；适合逻辑清晰、可用自动化测试快速反馈的代码改动。",
+  "method": {
+    "id": "tdd",
+    "name": "TDD（测试驱动）",
+    "description": "红 → 绿 → 重构：用测试锁定行为，再写最小实现并保持测试通过。",
+    "stages": [
+      {
+        "id": "red",
+        "title": "红灯测试",
+        "intent": "先写能复现缺口或新行为的失败测试，确认失败原因。",
+        "exitCriteria": [
+          "新增测试在实现前失败且原因正确",
+          "测试覆盖关键边界"
+        ]
+      },
+      {
+        "id": "green",
+        "title": "绿灯实现",
+        "intent": "用最小实现让测试通过，不夹带无关改动。",
+        "exitCriteria": [
+          "新增与相关测试通过",
+          "没有跳过/删除失败测试"
+        ]
+      },
+      {
+        "id": "refactor",
+        "title": "重构清理",
+        "intent": "在测试保护下消除重复与坏味道，保持行为不变。",
+        "exitCriteria": [
+          "重构后测试仍通过",
+          "改动范围可控"
+        ]
+      },
+      {
+        "id": "verify",
+        "title": "验证",
+        "intent": "运行相关测试并记录真实输出。",
+        "exitCriteria": [
+          "相关测试真实通过",
+          "环境缺失时明确阻塞"
+        ]
+      },
+      {
+        "id": "land",
+        "title": "集成交付",
+        "intent": "集成、校验文档并落地。",
+        "exitCriteria": [
+          "集成验证通过",
+          "变更摘要文档已产出"
+        ]
+      }
+    ],
+    "gates": [
+      {
+        "id": "acceptance",
+        "stage": "verify",
+        "title": "测试闭环通过",
+        "type": "auto",
+        "required": true,
+        "check": "result-done",
+        "description": "红灯-绿灯-重构闭环完成并记录测试输出。"
+      },
+      {
+        "id": "verify-command",
+        "stage": "verify",
+        "title": "验证命令通过",
+        "type": "auto",
+        "required": true,
+        "check": "verify-command",
+        "description": "配置了 verify command 时必须通过；未配置时明确跳过。"
+      },
+      {
+        "id": "delivery-docs",
+        "stage": "land",
+        "title": "摘要文档完成",
+        "type": "auto",
+        "required": true,
+        "check": "documents-required",
+        "description": "必选变更摘要按声明路径写入且非空。"
+      },
+      {
+        "id": "integration",
+        "stage": "land",
+        "title": "串行集成与验证通过",
+        "type": "auto",
+        "required": true,
+        "check": "integration-verify",
+        "description": "集成与可选 verify 命令通过。"
+      }
+    ],
+    "roles": [
+      {
+        "id": "test-author",
+        "title": "测试作者",
+        "responsibility": "先写失败测试并确认真实红灯。"
+      },
+      {
+        "id": "worker",
+        "title": "实现会话",
+        "responsibility": "最小实现转绿并在测试保护下重构。"
+      },
+      {
+        "id": "integrator",
+        "title": "串行集成器",
+        "responsibility": "按批集成与验证。"
+      }
+    ],
+    "bindings": {
+      "memory": {
+        "keyBy": "change",
+        "scope": "{sprintId}/{packetId}",
+        "read": "开始前用 memory_query 检索同 change 的既有结论、约束与历史决策。",
+        "write": "结束前用 memory_write_page 写回本次变更摘要、验证证据与阻塞原因。"
+      },
+      "a2a": {
+        "channel": "tide.sprint",
+        "notifyOn": [
+          "packet_blocked",
+          "packet_failed",
+          "verify_failed"
+        ]
+      }
+    }
+  },
+  "planning": {
+    "sources": [
+      "blueprints",
+      "changes"
+    ],
+    "selection": "round-robin",
+    "groupBy": "blueprint",
+    "capacity": 18,
+    "limit": 200
+  },
+  "execution": {
+    "harness": "doubao-acp",
+    "autoIntegrate": true,
+    "autoLand": true,
+    "landRemote": "gitee",
+    "timeoutMs": 1800000
+  },
+  "prompt": {
+    "role": "你是 Tide TDD 测试驱动模式 的工作包执行会话，负责工作包 {packetId}。",
+    "constraints": [
+      "只在当前工作树内工作；不要 git push，不要切分支，不要合并或改写主分支历史。",
+      "不要通过修改 product-blueprints/*.yaml、历史归档或台账来把未完成的工作标成完成。",
+      "优先做最小必要修改，并在结束前运行与改动直接相关的测试或验证命令。",
+      "如果缺少外部环境、凭据或真实依赖而无法完成，明确说明阻塞，不要伪造通过结果。",
+      "按提示词中的文档交付物路径产出必选文档；文档缺失或门禁未通过会被运行时阻断。"
+    ],
+    "resultMarker": "结束时在文本末尾单独写一行 `SPRINT_RESULT: DONE` 或 `SPRINT_RESULT: BLOCKED`，并附上改动摘要、文档产出路径与执行过的验证命令。"
+  },
+  "documents": [
+    {
+      "id": "change-summary",
+      "title": "变更摘要",
+      "stage": "land",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-change-summary.md",
+      "template": {
+        "id": "doc-change-summary",
+        "version": "1.0.0",
+        "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+      }
+    },
+    {
+      "id": "test-plan",
+      "title": "测试计划",
+      "stage": "red",
+      "required": false,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-test-plan.md",
+      "template": {
+        "id": "doc-architecture-spec",
+        "version": "1.1.0",
+        "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+      }
+    }
+  ]
+}

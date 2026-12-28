@@ -1,0 +1,165 @@
+{
+  "schema": "tide-development-mode/1",
+  "id": "discovery",
+  "name": "Discovery 探索发现模式",
+  "version": "1.0.0",
+  "description": "先发散调研、收集证据、形成选项与决策建议；适合蓝图探索、机会评估和方案取舍，不急于进入实现。",
+  "method": {
+    "id": "discovery",
+    "name": "Discovery（探索发现）",
+    "description": "以问题与证据为中心：先界定问题、调研约束、比较选项，再给出可拍板的建议。",
+    "stages": [
+      {
+        "id": "frame",
+        "title": "界定问题",
+        "intent": "写清目标、利益相关者、约束与未知项，避免过早收敛。",
+        "exitCriteria": [
+          "问题边界与未知项清楚",
+          "调研问题可回答"
+        ]
+      },
+      {
+        "id": "research",
+        "title": "调研取证",
+        "intent": "查代码/文档/外部资料，收集可追溯证据与反例。",
+        "exitCriteria": [
+          "关键判断有证据来源",
+          "不同意见与反例被记录"
+        ]
+      },
+      {
+        "id": "synthesize",
+        "title": "综合研判",
+        "intent": "整合证据，比较 2-4 个选项及代价，形成建议与风险。",
+        "exitCriteria": [
+          "选项有对比与取舍依据",
+          "风险/未知项列出"
+        ]
+      },
+      {
+        "id": "decide",
+        "title": "决策交付",
+        "intent": "产出可拍板的简报与建议，记录待确认决策。",
+        "exitCriteria": [
+          "简报与决策摘要文档已产出",
+          "需拍板项结构化列出"
+        ]
+      }
+    ],
+    "gates": [
+      {
+        "id": "evidence-review",
+        "stage": "synthesize",
+        "title": "证据质量评审",
+        "type": "judge",
+        "required": false,
+        "description": "评审证据是否可追溯、是否覆盖反例；当前记录待评审状态。"
+      },
+      {
+        "id": "discovery-docs",
+        "stage": "synthesize",
+        "title": "探索简报完成",
+        "type": "auto",
+        "required": true,
+        "check": "documents-required",
+        "description": "探索简报与决策摘要按声明路径写入且非空。"
+      },
+      {
+        "id": "integration",
+        "stage": "decide",
+        "title": "串行集成与验证通过",
+        "type": "auto",
+        "required": true,
+        "check": "integration-verify",
+        "description": "文档变更集成与可选 verify 命令通过。"
+      }
+    ],
+    "roles": [
+      {
+        "id": "researcher",
+        "title": "调研者",
+        "responsibility": "收集证据、记录来源与反例。"
+      },
+      {
+        "id": "synthesizer",
+        "title": "综合者",
+        "responsibility": "比较选项、形成建议与拍板项。"
+      },
+      {
+        "id": "integrator",
+        "title": "串行集成器",
+        "responsibility": "集成文档变更并验证。"
+      }
+    ],
+    "bindings": {
+      "memory": {
+        "keyBy": "change",
+        "scope": "{sprintId}/{packetId}",
+        "read": "开始前用 memory_query 检索同 change 的既有结论、约束与历史决策。",
+        "write": "结束前用 memory_write_page 写回本次变更摘要、验证证据与阻塞原因。"
+      },
+      "a2a": {
+        "channel": "tide.sprint",
+        "notifyOn": [
+          "packet_blocked",
+          "packet_failed",
+          "verify_failed"
+        ]
+      }
+    }
+  },
+  "planning": {
+    "sources": [
+      "blueprints",
+      "changes"
+    ],
+    "selection": "round-robin",
+    "groupBy": "blueprint",
+    "capacity": 18,
+    "limit": 200
+  },
+  "execution": {
+    "harness": "doubao-acp",
+    "autoIntegrate": true,
+    "autoLand": true,
+    "landRemote": "gitee",
+    "timeoutMs": 1800000
+  },
+  "prompt": {
+    "role": "你是 Tide Discovery 探索发现模式 的工作包执行会话，负责工作包 {packetId}。",
+    "constraints": [
+      "只在当前工作树内工作；不要 git push，不要切分支，不要合并或改写主分支历史。",
+      "不要通过修改 product-blueprints/*.yaml、历史归档或台账来把未完成的工作标成完成。",
+      "优先做最小必要修改，并在结束前运行与改动直接相关的测试或验证命令。",
+      "如果缺少外部环境、凭据或真实依赖而无法完成，明确说明阻塞，不要伪造通过结果。",
+      "按提示词中的文档交付物路径产出必选文档；文档缺失或门禁未通过会被运行时阻断。"
+    ],
+    "resultMarker": "结束时在文本末尾单独写一行 `SPRINT_RESULT: DONE` 或 `SPRINT_RESULT: BLOCKED`，并附上改动摘要、文档产出路径与执行过的验证命令。"
+  },
+  "documents": [
+    {
+      "id": "discovery-brief",
+      "title": "探索简报",
+      "stage": "synthesize",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-discovery-brief.md",
+      "template": {
+        "id": "doc-architecture-spec",
+        "version": "1.1.0",
+        "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+      }
+    },
+    {
+      "id": "decision-summary",
+      "title": "决策摘要",
+      "stage": "decide",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-decision-summary.md",
+      "template": {
+        "id": "doc-change-summary",
+        "version": "1.0.0",
+        "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+      }
+    }
+  ]
+}

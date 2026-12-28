@@ -16,6 +16,7 @@ import os from "node:os";
 import path from "node:path";
 import { sprintStoreDir, resolveSprintName } from "../lib/facet-sprint.js";
 import { summarizeMethod } from "../lib/development-methods.js";
+import { initialGateResults, deriveStageProgress, summarizeGateResults, summarizeDocumentResults } from "../lib/development-gates.js";
 
 const SPRINT_SCHEMA = "facet-sprint/1";
 
@@ -163,7 +164,7 @@ function toEpochMs(value) {
   return null;
 }
 
-function normalizePacket(packet, now) {
+function normalizePacket(packet, now, method = null, modeDocuments = []) {
   const status = typeof packet?.status === "string" && packet.status ? packet.status : "unknown";
   const startedAt = toEpochMs(packet?.startedAt);
   const finishedAt = toEpochMs(packet?.finishedAt);
@@ -172,14 +173,35 @@ function normalizePacket(packet, now) {
     const end = finishedAt ?? (ACTIVE_STATUSES.has(status) ? now : null);
     if (end !== null && end >= startedAt) durationMs = end - startedAt;
   }
+  const gateResults = Array.isArray(packet?.gateResults) && packet.gateResults.length
+    ? packet.gateResults
+    : initialGateResults(method);
+  const documentResults = Array.isArray(packet?.documentResults)
+    ? packet.documentResults
+    : ((Array.isArray(packet?.documents) && packet.documents.length ? packet.documents : modeDocuments).map((d) => ({
+      id: d.id,
+      title: d.title ?? d.id,
+      stage: d.stage ?? null,
+      required: Boolean(d.required),
+      ...(d.when ? { when: d.when } : {}),
+      path: d.path ?? null,
+      template: d.template ?? null,
+      status: d.path ? "pending" : "unverified",
+      detail: "尚未执行",
+    })));
+  const withDerived = { ...packet, status, gateResults, documentResults };
+  const stageProgress = deriveStageProgress(method, withDerived);
   return {
-    ...packet,
-    status,
+    ...withDerived,
     statusLabel: sprintStatusLabel(status),
     statusColumn: sprintStatusColumn(status),
     startedAt,
     finishedAt,
     durationMs,
+    stageProgress,
+    stageSummary: { total: stageProgress.length, done: stageProgress.filter((s) => s.status === "done").length, current: stageProgress.find((s) => s.status === "current" || s.status === "blocked")?.id ?? null },
+    gateProgress: summarizeGateResults(gateResults),
+    documentProgress: summarizeDocumentResults(documentResults),
   };
 }
 
@@ -234,6 +256,7 @@ function documentsOf(source) {
       stage: d.stage ?? null,
       required: Boolean(d.required),
       ...(d.when ? { when: d.when } : {}),
+      ...(d.path ? { path: d.path } : {}),
       template: d.template && typeof d.template === "object"
         ? { id: d.template.id ?? null, version: d.template.version ?? null, digest: d.template.digest ?? null }
         : null,
@@ -273,9 +296,11 @@ function modePluginOf(record) {
 }
 
 function summarizeRecord(record, { file = null, mtimeMs = null, now = Date.now() } = {}) {
-  const packets = Array.isArray(record?.packets) ? record.packets.map((p) => normalizePacket(p, now)) : [];
-  const derived = summarizePackets(packets, now);
   const modePlugin = modePluginOf(record);
+  const method = modePlugin?.method ?? null;
+  const modeDocuments = modePlugin?.documents ?? [];
+  const packets = Array.isArray(record?.packets) ? record.packets.map((p) => normalizePacket(p, now, method, modeDocuments)) : [];
+  const derived = summarizePackets(packets, now);
   const resolvedName = resolveSprintName(record);
   return {
     sprintId: record.sprintId,
@@ -406,8 +431,9 @@ function publicGuide({ selectedId, repoRoot, env }) {
     forAgents: [
       "GET 只读；响应包含 selected（当前 sprint 摘要 + packets）、sprints（所有历史/当前 sprint 摘要）、pipeline（任务如何运行）、runtime（supervisor/runner/heartbeat/磁盘/日志尾部）。",
 "selected.sprintId 是稳定的机器批次 ID，selected.name（配合 selected.nameSource=explicit|auto）是看板主标题的人类可读名称；sprints[] 同样返回两者（显式 name 来自 sprint plan --name，否则由 storyGroups 动态推导）。",
-      "selected.mode / modeName / modePlugin / storyGroups / modePlugin.materials / modePlugin.documents / modePlugin.method 描述本批使用的开发模式、story 分组、注入的辅助材料、文档交付物声明（固定 template id/version/digest）与方法层（阶段/门禁/角色/文档阶段绑定）。",
-      "切换开发模式：facet mode validate --repo . 校验，facet mode use <id> --repo . 写入 ~/.facet/dispatch/dev-mode，supervisor 下一拍用新模式规划；tide-guide 的 tide-sprint 技能是同一套流程的人/智能体说明。",
+      "selected.mode / modeName / modePlugin / storyGroups / modePlugin.materials / modePlugin.documents / modePlugin.method 描述本批使用的开发模式、story 分组、注入的辅助材料、文档交付物声明（固定 template id/version/digest）与方法层（阶段/门禁/角色/文档阶段绑定/记忆与 A2A 绑定）。",
+      "每个 packet 带 stageProgress（阶段完成/当前/阻塞）、gateResults + gateProgress（门禁通过/失败/待定）、documentResults + documentProgress（文档已产出/缺失/待校验），以及 memoryBinding（解析后的记忆 scope/key）。",
+      "选择开发模式：facet mode recommend --goal \"...\" --repo . 给出排序建议；facet mode validate --repo . 校验；facet mode use <id> --repo . 写入 ~/.facet/dispatch/dev-mode，supervisor 下一拍用新模式规划；tide-guide 的 tide-sprint 技能是同一套流程的人/智能体说明。",
       "用 selected.packets[].status / statusColumn 判断哪些任务在跑、排队、完成或需要关注；lastError/summary/commitSha 给出结果。",
       "用 ?view=summary 拉轻量清单，用 ?id=<sprintId> 切换历史 sprint，用 ?status=... 或 ?column=... 过滤。",
       "pipeline 是固定流程说明；runtime.heartbeat.phase / freeMb / minFreeMb / cooldownUntil 解释泵当前节奏。",
@@ -419,6 +445,7 @@ function publicGuide({ selectedId, repoRoot, env }) {
         ? `node facet/cli/facet.js sprint show --id ${selectedId}`
         : "node facet/cli/facet.js sprint show --id <sprintId>",
       modes: "node facet/cli/facet.js mode list --repo .",
+      modeRecommend: "node facet/cli/facet.js mode recommend --goal \"...\" --repo .",
       modeUse: "node facet/cli/facet.js mode use <id|none> --repo .",
       modeValidate: "node facet/cli/facet.js mode validate --repo .",
       goalScan: "node facet/cli/facet.js goal scan --repo . --include-changes",
@@ -448,6 +475,12 @@ function compactPacket(packet) {
     summary: packet.summary ?? null,
     commitSha: packet.commitSha ?? null,
     changedFiles: Array.isArray(packet.changedFiles) ? packet.changedFiles : [],
+    ...(packet.name ? { name: packet.name } : {}),
+    stageProgress: packet.stageProgress ?? [],
+    gateProgress: packet.gateProgress ?? null,
+    documentProgress: packet.documentProgress ?? null,
+    gateResults: Array.isArray(packet.gateResults) ? packet.gateResults : [],
+    documentResults: Array.isArray(packet.documentResults) ? packet.documentResults : [],
   };
 }
 
@@ -498,7 +531,9 @@ export function readSprintSnapshot({
 
   const record = entry.record;
   const summary = sprints.find((item) => item.sprintId === selectedId);
-  const normalized = (Array.isArray(record.packets) ? record.packets : []).map((p) => normalizePacket(p, now));
+  const selectedMethod = summary?.modePlugin?.method ?? null;
+  const selectedDocuments = summary?.modePlugin?.documents ?? [];
+  const normalized = (Array.isArray(record.packets) ? record.packets : []).map((p) => normalizePacket(p, now, selectedMethod, selectedDocuments));
 
   const statuses = typeof status === "string" && status.trim()
     ? new Set(status.split(",").map((s) => s.trim()).filter(Boolean))

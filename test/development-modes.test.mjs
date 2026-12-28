@@ -115,7 +115,7 @@ test("fast-sprint development mode validates, snapshots materials, and is listed
   assert.equal(entry.method.id, "scrum");
   assert.equal(entry.method.name, "Scrum（敏捷交付）");
   assert.deepEqual(entry.method.stages.map((s) => s.id), ["plan", "implement", "verify", "land"]);
-  assert.equal(entry.method.gates.length, 2);
+  assert.equal(entry.method.gates.length, 3);
   assert.equal(entry.method.gates[0].stage, "verify");
   assert.equal(entry.method.gates[1].stage, "land");
   assert.equal(entry.method.roles.length, 2);
@@ -136,7 +136,9 @@ test("fast-sprint development mode validates, snapshots materials, and is listed
   assert.equal(summary.documents[0].title, "变更摘要");
   assert.equal(summary.documents[0].template.id, "doc-change-summary");
   assert.equal(summary.method.id, "scrum");
-  assert.equal(summary.method.gates.length, 2);
+  assert.equal(summary.method.gates.length, 3);
+  assert.equal(summary.method.gates.some((g) => g.id === "delivery-docs" && g.check === "documents-required"), true);
+  assert.equal(summary.method.bindings.memory.keyBy, "change");
 
   const show = await runModeCli(["show", "--id", "fast-sprint", "--repo", REPO_ROOT]);
   assert.equal(show.code, 0, JSON.stringify(show));
@@ -151,9 +153,13 @@ test("fast-sprint development mode validates, snapshots materials, and is listed
   const validate = await runModeCli(["validate", "--repo", REPO_ROOT]);
   assert.equal(validate.code, 0, JSON.stringify(validate));
   assert.equal(validate.out.ok, true);
-  assert.equal(validate.out.results[0].ok, true);
-  assert.equal(validate.out.results[0].documents.length, 2);
-  assert.equal(validate.out.results[0].method.id, "scrum");
+  assert.equal(validate.out.results.length, 6);
+  const fastValidated = validate.out.results.find((r) => r.id === "fast-sprint");
+  assert.equal(fastValidated.ok, true);
+  assert.equal(fastValidated.documents.length, 2);
+  assert.equal(fastValidated.method.id, "scrum");
+  assert.equal(fastValidated.method.gates.length, 3);
+  assert.equal(fastValidated.documents[0].path, "docs/tide/sprints/{sprintId}/{packetId}-change-summary.md");
 });
 
 test("development mode validation rejects bad schema, missing material, and path traversal", () => {
@@ -409,7 +415,7 @@ test("fast-sprint mode organizes stories into a sprint, injects materials, and k
     assert.equal(r.out.modePlugin.documents[1].when, "architecture_changed");
     assert.equal(r.out.modePlugin.method.id, "scrum");
     assert.equal(r.out.modePlugin.method.stages.length, 4);
-    assert.equal(r.out.modePlugin.method.gates.length, 2);
+    assert.equal(r.out.modePlugin.method.gates.length, 3);
     assert.equal(r.out.stats.total, 4);
     assert.equal(r.out.scan.changeGaps, 1, "fast-sprint sources include active changes without --include-changes");
     assert.equal(r.out.scan.storyGaps, 3);
@@ -443,6 +449,12 @@ test("fast-sprint mode organizes stories into a sprint, injects materials, and k
       runChatTurn: async ({ packet, prompt }) => {
         prompts.push({ id: packet.id, prompt });
         fs.writeFileSync(path.join(packet.worktree, `${packet.id}.txt`), `work for ${packet.id}\n`);
+        for (const doc of packet.documents ?? []) {
+          if (!doc.path) continue;
+          const target = path.join(packet.worktree, doc.path);
+          fs.mkdirSync(path.dirname(target), { recursive: true });
+          fs.writeFileSync(target, `# ${doc.title ?? doc.id}\n\n证据：${packet.id}\n`);
+        }
         return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nimplemented " + packet.id, sessionId: "sid-" + packet.id } };
       },
       sleep: async () => {},
@@ -458,7 +470,7 @@ test("fast-sprint mode organizes stories into a sprint, injects materials, and k
       assert.match(prompt, /1\. plan · Sprint 规划/);
       assert.match(prompt, /4\. land · 集成交付/);
       assert.match(prompt, /方法门禁：/);
-      assert.match(prompt, /acceptance · 验收场景通过（stage=verify, type=auto）/);
+      assert.match(prompt, /acceptance · 验收场景通过（stage=verify, type=auto, check=result-done）/);
       assert.match(prompt, /文档交付物（按固定模板版本产出/);
       assert.match(prompt, /change-summary · 变更摘要/);
       assert.match(prompt, /template=doc-change-summary@1\.0\.0/);
@@ -534,5 +546,80 @@ test("facet mode use validates and writes the active dev mode; list/show expose 
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
     fs.rmSync(activeDir, { recursive: true, force: true });
+  }
+});
+test("facet mode recommend exposes ranked choices for AI/customer selection", async () => {
+  const r = await runModeCli(["recommend", "--goal", "做领域建模、限界上下文和聚合设计", "--repo", REPO_ROOT]);
+  assert.equal(r.code, 0, JSON.stringify(r));
+  assert.equal(r.out.ok, true);
+  assert.equal(r.out.recommended.id, "ddd");
+  assert.equal(r.out.candidates.length >= 6, true);
+  assert.match(r.out.recommended.reason, /领域/);
+});
+
+test("sprint run blocks a DONE packet with missing required document and passes integration gate after landing", async () => {
+  const repo = makeRepoWithMode();
+  const missingStore = fs.mkdtempSync(path.join(os.tmpdir(), "facet-dev-mode-gate-missing-"));
+  const passStore = fs.mkdtempSync(path.join(os.tmpdir(), "facet-dev-mode-gate-pass-"));
+  try {
+    let r = await runSprintCli(["plan", "--repo", repo, "--limit", "1", "--id", "gate-missing", "--dir", missingStore]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    const planned = await runSprintCli(["show", "--id", "gate-missing", "--dir", missingStore]);
+    assert.equal(planned.code, 0, JSON.stringify(planned));
+    assert.equal(planned.out.packets[0].documents[0].path, "docs/tide/sprints/gate-missing/pkt-001-change-summary.md");
+    assert.equal(planned.out.packets[0].gateResults.length, 3);
+    assert.equal(planned.out.packets[0].memoryBinding.keyBy, "change");
+    r = await runSprintCli([
+      "run", "--id", "gate-missing", "--dir", missingStore, "--capacity", "1", "--timeout-ms", "5000",
+      "--no-auto-integrate", "--no-auto-land",
+    ], {
+      runChatTurn: async ({ packet }) => {
+        fs.writeFileSync(path.join(packet.worktree, `${packet.id}.txt`), "work without required doc\n");
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nimplemented without docs", sessionId: "sid-missing" } };
+      },
+      sleep: async () => {},
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.ran, 1, JSON.stringify(r.out));
+    assert.equal(r.out.stats.byStatus.verify_failed, 1, JSON.stringify(r.out));
+    const missing = await runSprintCli(["show", "--id", "gate-missing", "--dir", missingStore]);
+    const missPkt = missing.out.packets[0];
+    assert.equal(missPkt.status, "verify_failed");
+    assert.match(missPkt.lastError, /method gate failed/);
+    assert.equal(missPkt.gateResults.find((g) => g.id === "delivery-docs").status, "failed");
+    assert.equal(missPkt.gateResults.find((g) => g.id === "delivery-docs").blocking, true);
+    assert.equal(missPkt.documentResults.find((d) => d.id === "change-summary").status, "missing");
+    assert.equal(missPkt.gateResults.filter((g) => g.required && g.status === "failed").length, 1);
+
+    r = await runSprintCli(["plan", "--repo", repo, "--limit", "1", "--id", "gate-pass", "--dir", passStore]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    r = await runSprintCli([
+      "run", "--id", "gate-pass", "--dir", passStore, "--capacity", "1", "--timeout-ms", "5000", "--no-auto-land",
+    ], {
+      runChatTurn: async ({ packet }) => {
+        fs.writeFileSync(path.join(packet.worktree, `${packet.id}.txt`), "work with required doc\n");
+        for (const doc of packet.documents ?? []) {
+          if (!doc.path) continue;
+          const target = path.join(packet.worktree, doc.path);
+          fs.mkdirSync(path.dirname(target), { recursive: true });
+          fs.writeFileSync(target, `# ${doc.title ?? doc.id}\n`);
+        }
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nimplemented with docs", sessionId: "sid-pass" } };
+      },
+      sleep: async () => {},
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.ran, 1, JSON.stringify(r.out));
+    assert.equal(r.out.stats.byStatus.integrated, 1, JSON.stringify(r.out));
+    const passed = await runSprintCli(["show", "--id", "gate-pass", "--dir", passStore]);
+    const passPkt = passed.out.packets[0];
+    assert.equal(passPkt.status, "integrated");
+    assert.equal(passPkt.gateResults.find((g) => g.id === "delivery-docs").status, "passed");
+    assert.equal(passPkt.gateResults.find((g) => g.id === "integration").status, "passed");
+    assert.equal(passPkt.documentResults.find((d) => d.id === "change-summary").status, "present");
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(missingStore, { recursive: true, force: true });
+    fs.rmSync(passStore, { recursive: true, force: true });
   }
 });

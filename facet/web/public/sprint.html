@@ -842,6 +842,23 @@
     const idLine = p.changeId || p.storyId || p.candidateId || "";
     const tags = ['<span class="tag k-' + kind + '">' + esc(kindLabel(kind)) + '</span>'];
     if (p.blueprint) tags.push('<span class="tag bp" title="' + esc(p.blueprint) + '">' + esc(p.blueprint) + '</span>');
+    const stageProg = Array.isArray(p.stageProgress) ? p.stageProgress : [];
+    const gateProg = p.gateProgress || null;
+    const docProg = p.documentProgress || null;
+    const progressBits = [];
+    if (stageProg.length) {
+      const done = stageProg.filter((x) => x.status === "done").length;
+      const cur = stageProg.find((x) => x.status === "current" || x.status === "blocked");
+      progressBits.push("阶段 " + done + "/" + stageProg.length + (cur ? " · " + cur.id + (cur.status === "blocked" ? "!" : "") : ""));
+    }
+    if (gateProg) {
+      const okGates = (gateProg.passed || 0) + (gateProg.skipped || 0);
+      progressBits.push("门禁 " + okGates + "/" + (gateProg.required || 0) + (gateProg.requiredFailed ? " ✗" + gateProg.requiredFailed : ""));
+    }
+    if (docProg) {
+      progressBits.push("文档 " + (docProg.present || 0) + "/" + (docProg.required || 0) + (docProg.requiredMissing ? " ✗" + docProg.requiredMissing : ""));
+    }
+    const progressLine = progressBits.length ? '<div class="tc-line mono" title="' + esc(progressBits.join(" · ")) + '">' + esc(progressBits.join(" · ")) + '</div>' : "";
     let line = "";
     if (col === "attention" && p.lastError) line = '<div class="tc-line err" title="' + esc(p.lastError) + '">' + esc(String(p.lastError).slice(0, 150)) + '</div>';
     else if (col === "done" && p.summary) line = '<div class="tc-line" title="' + esc(p.summary) + '">' + esc(String(p.summary).slice(0, 150)) + '</div>';
@@ -850,6 +867,7 @@
       '<div class="tc-top"><span class="tc-id">' + esc(p.id) + '</span><span class="tc-badge st-' + esc(st) + '">' + esc(statusLabel(st)) + '</span></div>' +
       '<div class="tc-title">' + esc(p.title || "(无标题)") + '</div>' +
       '<div class="tc-tags">' + tags.join("") + '</div>' +
+      progressLine +
       line +
       '<div class="tc-meta">' + meta.map((m) => '<span>' + m + '</span>').join("") + '</div>' +
       '</article>';
@@ -1006,6 +1024,7 @@
       cli.show ? "# 查看当前批次全部包\n" + cli.show : "",
       cli.list ? "# 所有批次\n" + cli.list : "",
       cli.modes ? "# 查看开发模式插件\n" + cli.modes : "",
+      cli.modeRecommend ? "# 按目标推荐开发模式（AI/客户选择参考）\n" + cli.modeRecommend : "",
       cli.modeUse ? "# 切换泵当前开发模式（下一次规划生效）\n" + cli.modeUse : "",
       cli.modeValidate ? "# 校验开发模式与辅助材料\n" + cli.modeValidate : "",
       cli.goalScan ? "# 扫描产品/change 缺口\n" + cli.goalScan : "",
@@ -1080,11 +1099,12 @@
     const modePlugin = state.payload?.selected?.modePlugin || {};
     const method = modePlugin.method || {};
     if (method.id) extraRows.push(kv("开发方法", esc((method.name || method.id) + " (" + method.id + ")") + (Array.isArray(method.stages) && method.stages.length ? ' <span class="muted">· ' + esc(method.stages.map((s) => s.title || s.id).join(" → ")) + '</span>' : "")));
-    if (Array.isArray(method.gates) && method.gates.length) extraRows.push(kv("方法门禁", esc(method.gates.map((g) => (g.required ? "[必选] " : "[可选] ") + (g.title || g.id) + " (" + g.stage + "/" + g.type + ")").join("；"))));
+    if (Array.isArray(method.gates) && method.gates.length) extraRows.push(kv("方法门禁", esc(method.gates.map((g) => (g.required ? "[必选] " : "[可选] ") + (g.title || g.id) + " (" + g.stage + "/" + g.type + (g.check ? "/" + g.check : "") + ")").join("；"))));
+    if (p.memoryBinding) extraRows.push(kv("记忆绑定", esc(`scope=${p.memoryBinding.scope || "—"} · key_by=${p.memoryBinding.keyBy || "—"} · value=${p.memoryBinding.keyValue || "—"}`), true));
     const packetMaterials = Array.isArray(p.materials) ? p.materials : ((state.payload?.selected?.modePlugin?.materials) || []);
     if (packetMaterials.length) extraRows.push(kv("模式辅助材料", esc(packetMaterials.map((m) => m.title || m.id).join("、"))));
     const packetDocuments = Array.isArray(p.documents) ? p.documents : ((state.payload?.selected?.modePlugin?.documents) || []);
-    if (packetDocuments.length) extraRows.push(kv("文档交付物", esc(packetDocuments.map((d) => (d.required ? "[必选] " : "[可选] ") + (d.title || d.id) + (d.template ? " · " + d.template.id + "@" + d.template.version : "")).join("；"))));
+    if (packetDocuments.length) extraRows.push(kv("文档交付物", esc(packetDocuments.map((d) => (d.required ? "[必选] " : "[可选] ") + (d.title || d.id) + (d.path ? " → " + d.path : "") + (d.template ? " · " + d.template.id + "@" + d.template.version : "")).join("；"))));
     extraRows.push(kv("Story ID", esc(p.storyId || "—"), true));
     extraRows.push(kv("Change ID", esc(p.changeId || "—"), true));
     extraRows.push(kv("Candidate", esc(p.candidateId || "—"), true));
@@ -1103,6 +1123,35 @@
 
     const sections = [];
     sections.push('<div class="d-section"><h3>基础信息</h3><div class="d-kv">' + extraRows.join("") + '</div></div>');
+    const stageProg = Array.isArray(p.stageProgress) ? p.stageProgress : [];
+    if (stageProg.length) {
+      const stageRows = stageProg.map((s, i) => {
+        const mark = s.status === "done" ? "✓" : s.status === "blocked" ? "✗" : s.status === "current" ? "●" : "○";
+        return '<li>' + mark + ' ' + (i + 1) + '. ' + esc(s.id + " · " + (s.title || "")) + ' <span class="muted">(' + esc(s.status) + ')</span></li>';
+      }).join("");
+      sections.push('<div class="d-section"><h3>阶段进度（' + stageProg.filter((s) => s.status === "done").length + '/' + stageProg.length + '）</h3><ul class="d-list">' + stageRows + '</ul></div>');
+    }
+    const gateList = Array.isArray(p.gateResults) && p.gateResults.length
+      ? p.gateResults
+      : (Array.isArray(method.gates) ? method.gates.map((g) => ({ ...g, status: "pending", detail: "尚未执行" })) : []);
+    if (gateList.length) {
+      const gateRows = gateList.map((g) => {
+        const mark = g.status === "passed" ? "✓" : g.status === "failed" ? "✗" : g.status === "skipped" ? "↷" : "○";
+        return '<li>' + mark + ' ' + esc((g.required ? "[必选] " : "[可选] ") + (g.title || g.id) + " (" + g.id + " · " + (g.stage || "—") + "/" + (g.type || "—") + (g.check ? "/" + g.check : "") + ")") + ' <span class="muted">' + esc(g.status || "pending") + '</span>' + (g.detail ? '<div class="muted" style="margin-top:2px">' + esc(g.detail) + '</div>' : "") + '</li>';
+      }).join("");
+      sections.push('<div class="d-section"><h3>方法门禁（通过 ' + gateList.filter((g) => g.status === "passed" || g.status === "skipped").length + '/' + gateList.length + '）</h3><ul class="d-list">' + gateRows + '</ul></div>');
+    }
+    const docList = Array.isArray(p.documentResults) && p.documentResults.length
+      ? p.documentResults
+      : packetDocuments.map((d) => ({ ...d, status: d.path ? "pending" : "unverified", detail: "尚未执行" }));
+    if (docList.length) {
+      const docRows = docList.map((d) => {
+        const mark = d.status === "present" ? "✓" : d.status === "missing" ? "✗" : d.status === "not_applicable" ? "–" : "○";
+        return '<li>' + mark + ' ' + esc((d.required ? "[必选] " : "[可选] ") + (d.title || d.id) + " (" + d.id + ")") + ' <span class="muted">' + esc(d.status || "pending") + '</span>' + (d.path ? '<div class="mono" style="font-size:11px;margin-top:2px">' + esc(d.path) + '</div>' : "") + (d.detail ? '<div class="muted" style="margin-top:2px">' + esc(d.detail) + '</div>' : "") + '</li>';
+      }).join("");
+      sections.push('<div class="d-section"><h3>文档产出（已产出 ' + docList.filter((d) => d.status === "present").length + '/' + docList.filter((d) => d.required && d.status !== "not_applicable").length + ' 必选）</h3><ul class="d-list">' + docRows + '</ul></div>');
+    }
+    if (p.a2aNotification) sections.push('<div class="d-section"><h3>A2A 事件上报</h3><div class="d-box' + (p.a2aNotification.ok ? " ok" : "") + '">' + esc(JSON.stringify(p.a2aNotification)) + '</div></div>');
     if (p.lastError) sections.push('<div class="d-section"><h3>Last Error</h3><div class="d-box err">' + esc(p.lastError) + '</div></div>');
     if (p.summary) sections.push('<div class="d-section"><h3>执行摘要</h3><div class="d-box' + (p.status === "integrated" ? " ok" : "") + '">' + esc(p.summary) + '</div></div>');
     if (p.objective) sections.push('<div class="d-section"><h3>目标 Objective</h3><div class="d-box">' + esc(p.objective) + '</div></div>');

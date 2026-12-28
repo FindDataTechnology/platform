@@ -13,25 +13,39 @@
         "id": "plan",
         "title": "Sprint 规划",
         "intent": "从实时蓝图故事与活跃 change 缺口选取本批工作包，按蓝图分组控制并行冲突，并写清目标、证据、范围与验收场景。",
-        "exitCriteria": ["本批工作包有明确 objective、evidence、scope、acceptance", "每个包有独立分支与 worktree 隔离"]
+        "exitCriteria": [
+          "本批工作包有明确 objective、evidence、scope、acceptance",
+          "每个包有独立分支与 worktree 隔离"
+        ]
       },
       {
         "id": "implement",
         "title": "实现",
         "intent": "在独立 worktree 中完成单个工作包的最小必要实现与测试，不修改蓝图归档或历史台账来伪造完成。",
-        "exitCriteria": ["改动限于当前工作树与必要测试", "产出可复现的验证命令与真实输出"]
+        "exitCriteria": [
+          "改动限于当前工作树与必要测试",
+          "产出可复现的验证命令与真实输出"
+        ]
       },
       {
         "id": "verify",
         "title": "验证",
         "intent": "运行与改动直接相关的测试/验证命令，对照蓝图 Given/When/Then 验收场景确认行为，而不是只检查代码存在。",
-        "exitCriteria": ["相关测试或验证命令真实执行并通过", "验收场景有逐条对应证据", "缺少环境/凭据/依赖时明确阻塞，不伪造通过"]
+        "exitCriteria": [
+          "相关测试或验证命令真实执行并通过",
+          "验收场景有逐条对应证据",
+          "缺少环境/凭据/依赖时明确阻塞，不伪造通过"
+        ]
       },
       {
         "id": "land",
         "title": "集成交付",
         "intent": "按批串行集成、冲突重试、验证后自动落 main；保留变更摘要与必要的架构规格更新，保证历史可追溯。",
-        "exitCriteria": ["集成分支通过 git diff --check 与可选 verify 命令", "变更摘要与固定模板文档声明一致", "自动落 main 成功或明确记录失败原因"]
+        "exitCriteria": [
+          "集成分支通过 git diff --check 与可选 verify 命令",
+          "变更摘要与固定模板文档声明一致",
+          "自动落 main 成功或明确记录失败原因"
+        ]
       }
     ],
     "gates": [
@@ -41,7 +55,17 @@
         "title": "验收场景通过",
         "type": "auto",
         "required": true,
+        "check": "result-done",
         "description": "运行相关测试/验证命令并核对蓝图验收场景；证据不足或环境缺失必须标记阻塞，不能写成 DONE。"
+      },
+      {
+        "id": "delivery-docs",
+        "stage": "land",
+        "title": "文档交付物完成",
+        "type": "auto",
+        "required": true,
+        "check": "documents-required",
+        "description": "必选文档必须按声明的输出路径写入工作树且非空，否则门禁阻断集成。"
       },
       {
         "id": "integration",
@@ -49,6 +73,7 @@
         "title": "串行集成与验证通过",
         "type": "auto",
         "required": true,
+        "check": "integration-verify",
         "description": "包合并进 sprint 集成分支后通过 git diff --check 与可选 verify 命令，才能进入自动落 main。"
       }
     ],
@@ -63,10 +88,29 @@
         "title": "串行集成器",
         "responsibility": "按批集成、处理冲突与验证失败，维护集成分支与落地记录，不跳过门禁。"
       }
-    ]
+    ],
+    "bindings": {
+      "memory": {
+        "keyBy": "change",
+        "scope": "{sprintId}/{packetId}",
+        "read": "开始前用 memory_query 检索同 change 的既有结论、约束与历史决策。",
+        "write": "结束前用 memory_write_page 写回本次变更摘要、验证证据与阻塞原因。"
+      },
+      "a2a": {
+        "channel": "tide.sprint",
+        "notifyOn": [
+          "packet_blocked",
+          "packet_failed",
+          "verify_failed"
+        ]
+      }
+    }
   },
   "planning": {
-    "sources": ["blueprints", "changes"],
+    "sources": [
+      "blueprints",
+      "changes"
+    ],
     "selection": "round-robin",
     "groupBy": "blueprint",
     "capacity": 18,
@@ -107,6 +151,7 @@
       "title": "变更摘要",
       "stage": "land",
       "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-change-summary.md",
       "template": {
         "id": "doc-change-summary",
         "version": "1.0.0",
@@ -119,6 +164,7 @@
       "stage": "land",
       "required": false,
       "when": "architecture_changed",
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-architecture-impact.md",
       "template": {
         "id": "doc-architecture-spec",
         "version": "1.1.0",
