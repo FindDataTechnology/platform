@@ -1027,7 +1027,7 @@ export function ObjectDocDetailView({ id }: { id: string }) {
                 {data.skillCatalog?.generatedAt ? <span className="ml-auto">{lt("目录生成于")} <span className="font-mono">{data.skillCatalog.generatedAt}</span></span> : null}
                 {readinessSummary ? (
                   <p className="w-full text-[0.68rem] leading-4 text-muted-foreground">
-                    {lt("运行态就绪仅校验已安装 pack 的 mcpServers / allowTools 声明层，不探测上游连通性与凭据。")}
+                    {lt("运行态就绪仅校验已安装 pack 与 FACET 第一方内置 MCP 的 mcpServers / allowTools 声明层，不探测上游连通性与凭据。")}
                   </p>
                 ) : null}
               </div>
@@ -1040,6 +1040,9 @@ export function ObjectDocDetailView({ id }: { id: string }) {
                   const noToolsRows = trouble.filter((s) => s.verification === "no_tools_allowed");
                   const missingToolRows = trouble.filter((s) => s.verification === "missing_tools");
                   const groupedTools = Object.entries(sk.mcpToolsByServer || {});
+                  const readyServerRows = (rd?.servers || []).filter((s) => s.status === "ready");
+                  const firstPartyReady = readyServerRows.length > 0 && readyServerRows.every((s) => s.verification === "full_surface" && (s.packs || []).some((p) => p.packId === "facet-builtin"));
+                  const readyPackNames = Array.from(new Set(readyServerRows.flatMap((s) => (s.packs || []).map((p) => p.packName)).filter(Boolean)));
                   return (
                     <li key={sk.id} className="rounded-lg border border-border bg-card p-3.5">
                       <div className="flex flex-wrap items-center gap-2">
@@ -1059,7 +1062,7 @@ export function ObjectDocDetailView({ id }: { id: string }) {
                             }
                           >
                             {rd.status === "ready"
-                              ? lt("MCP 依赖就绪")
+                              ? firstPartyReady ? lt("第一方内置就绪") : lt("MCP 依赖就绪")
                               : rd.status === "partial"
                                 ? lt("MCP 部分受限")
                                 : rd.status === "missing"
@@ -1112,7 +1115,11 @@ export function ObjectDocDetailView({ id }: { id: string }) {
                       ) : null}
                       {rd?.status === "ready" ? (
                         <div className="mt-2 text-[0.68rem] leading-4 text-primary/80">
-                          {lt("已安装 pack 在声明层覆盖该技能的 MCP server 与 tool 依赖")}
+                          {firstPartyReady
+                            ? lt("由 FACET 第一方内置提供（facet chat / facet work 会话自动注入，无需安装 pack）")
+                            : readyPackNames.length
+                              ? ltFmt("由 {{0}} 在声明层覆盖该技能的 MCP server 与 tool 依赖", [readyPackNames.join("、")])
+                              : lt("已安装 pack 在声明层覆盖该技能的 MCP server 与 tool 依赖")}
                         </div>
                       ) : null}
                       {sk.mcpTools.length ? (
