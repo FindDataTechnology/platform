@@ -9,6 +9,7 @@ import {
   evaluatePacketGates,
   applyIntegrationGateResults,
   deriveStageProgress,
+  deriveStageResponsibility,
   summarizeGateResults,
   summarizeDocumentResults,
   gateApprovalInfo,
@@ -187,6 +188,19 @@ test("stage progress is derived from packet status and failed gate stage", () =>
     deriveStageProgress(method, { status: "queued" }).map((s) => s.role),
     ["worker", "worker", "worker", "integrator"],
   );
+  const queuedResponsibility = deriveStageResponsibility(method, { status: "queued" });
+  assert.equal(queuedResponsibility.stage, "plan");
+  assert.equal(queuedResponsibility.role, "worker");
+  assert.equal(queuedResponsibility.roleTitle, "工作包执行会话");
+  assert.match(queuedResponsibility.responsibility, /独立 worktree/);
+  const failedResponsibility = deriveStageResponsibility(method, {
+    status: "verify_failed",
+    gateResults: [{ id: "acceptance", stage: "verify", type: "auto", required: true, blocking: true, status: "failed" }],
+  });
+  assert.equal(failedResponsibility.stage, "verify");
+  assert.equal(failedResponsibility.stageStatus, "blocked");
+  assert.equal(failedResponsibility.role, "worker");
+  assert.equal(deriveStageResponsibility(method, { status: "integrated" }), null);
   assert.deepEqual(
     deriveStageProgress(method, { status: "running" }).map((s) => s.status),
     ["done", "current", "pending", "pending"],

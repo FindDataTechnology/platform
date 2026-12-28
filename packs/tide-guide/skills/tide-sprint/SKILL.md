@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*), Bash(tide:*), Bash(node:*), Bash(git:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.25.0"
+  version: "1.26.0"
 ---
 
 # 快捷开发模式（tide-sprint）
@@ -47,7 +47,7 @@ facet sprint status --id <sprintId>
 
 ## 看进度与运行态
 - 看板：`http://127.0.0.1:3155/sprint`（`#/dashboards` → Tide 快速冲刺看板）；顶部以批次 `name` 为主标题、`sprintId` 为副标题，并显示开发模式、开发方法（阶段/门禁数）、辅助材料份数、文档计划与 Story 分组数；卡片显示每包阶段/门禁/文档进度，详情显示阶段进度、方法门禁（含 check/detail）、文档产出（路径与 present/missing/invalid/unverified，对象文档显示 instance.json 与校验错误）、记忆绑定与 A2A 上报结果。批次可用 `--name` 显式命名，否则按 `storyGroups` 自动命名；API/CLI 返回 `name` 与 `nameSource`（`explicit|auto`）。
-- 只读 API：`GET /api/tide/sprint`（`?id=<sprintId>`、`?status=running,queued`、`?view=summary`）；接口顶层含 `modeStats`（按模式汇总的历史效果），`selected.modePlugin` 含 `materials`、`documents`（含 `format`）与 `method`（含 bindings），packet 带 `documents`、`stageProgress`、`stageIndex/stageResults`（serial 阶段执行游标与每阶段提交/门禁结果）、`gateResults`、`documentResults`（对象文档含 `object` 校验详情）、`documentProgress`（含 `invalid`）、`gateApprovals`/`gateApprovalLog`（人工/judge 裁决记录）、`gateJudgeRuns`（judge 自动评审运行记录）/`gateResults[].judge`（裁决摘要/findings/runner）、`capabilities.approve`（当前是否暴露本地审批写面）、`memoryBinding`、`a2aNotification`；`selected` 与 `sprints[]` 均带 `name`/`nameSource`。
+- 只读 API：`GET /api/tide/sprint`（`?id=<sprintId>`、`?status=running,queued`、`?view=summary`）；接口顶层含 `modeStats`（按模式汇总的历史效果），`selected.modePlugin` 含 `materials`、`documents`（含 `format`）与 `method`（含 bindings），packet 带 `documents`、`stageProgress`、`responsibility`（当前/阻断阶段责任角色与职责）、`stageIndex/stageResults`（serial 阶段执行游标与每阶段提交/门禁结果）、`gateResults`、`documentResults`（对象文档含 `object` 校验详情）、`documentProgress`（含 `invalid`）、`gateApprovals`/`gateApprovalLog`（人工/judge 裁决记录）、`gateJudgeRuns`（judge 自动评审运行记录）/`gateResults[].judge`（裁决摘要/findings/runner）、`capabilities.approve`（当前是否暴露本地审批写面）、`memoryBinding`、`a2aNotification`；`selected` 与 `sprints[]` 均带 `name`/`nameSource`。
 - 运行脉搏：`~/.facet/dispatch/sprint.heartbeat`（含 `devMode`/`capacity`/`freeMb`/`phase`）与 `sprint-runner.json`；模式优先级 `TIDE_DEV_MODE` / `TIDE_SPRINT_DEV_MODE` > `~/.facet/dispatch/dev-mode` > 默认 `fast-sprint`。
 
 ## Handle states

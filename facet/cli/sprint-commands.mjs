@@ -20,6 +20,7 @@ import {
   isSerialStageExecution,
   stageIndexForPacket,
   isStagedIncompletePacket,
+  deriveStageResponsibility,
 } from "../../lib/development-gates.js";
 import { maybeNotifyA2A } from "../../lib/development-bindings.js";
 import { scaffoldObjectDocuments } from "../../lib/development-doc-objects.js";
@@ -799,6 +800,10 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
           ? "packet_failed"
           : null;
     if (!event) return;
+    const responsibility = deriveStageResponsibility(modeMethod, packet);
+    const blockingGates = (Array.isArray(packet.gateResults) ? packet.gateResults : [])
+      .filter((g) => g && g.required && g.blocking && g.status !== "passed" && g.status !== "skipped")
+      .map((g) => g.id);
     const note = await maybeNotifyA2A({
       bindings: modeMethod?.bindings,
       event,
@@ -810,6 +815,13 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
         error: String(packet.lastError ?? "").slice(-500),
         branch: packet.branch ?? null,
         commitSha: packet.commitSha ?? null,
+        stage: responsibility?.stage ?? null,
+        stageTitle: responsibility?.stageTitle ?? null,
+        stageStatus: responsibility?.stageStatus ?? null,
+        stageRole: responsibility?.role ?? null,
+        stageRoleTitle: responsibility?.roleTitle ?? null,
+        stageResponsibility: responsibility?.responsibility ?? null,
+        blockingGates,
       },
       env,
       fetchImpl: deps.fetch ?? (globalThis.fetch ? globalThis.fetch.bind(globalThis) : null),

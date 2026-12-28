@@ -16,7 +16,7 @@ import os from "node:os";
 import path from "node:path";
 import { sprintStoreDir, resolveSprintName, readSprintRecord, saveSprintRecord, decideSprintGate } from "../lib/facet-sprint.js";
 import { summarizeMethod } from "../lib/development-methods.js";
-import { initialGateResults, deriveStageProgress, summarizeGateResults, summarizeDocumentResults } from "../lib/development-gates.js";
+import { initialGateResults, deriveStageProgress, deriveStageResponsibility, summarizeGateResults, summarizeDocumentResults } from "../lib/development-gates.js";
 import { aggregateModeStats } from "../lib/development-mode-stats.js";
 
 const SPRINT_SCHEMA = "facet-sprint/1";
@@ -200,6 +200,7 @@ function normalizePacket(packet, now, method = null, modeDocuments = []) {
     finishedAt,
     durationMs,
     stageProgress,
+    responsibility: deriveStageResponsibility(method, withDerived),
     stageSummary: { total: stageProgress.length, done: stageProgress.filter((s) => s.status === "done").length, current: stageProgress.find((s) => s.status === "current" || s.status === "blocked")?.id ?? null },
     gateProgress: summarizeGateResults(gateResults),
     documentProgress: summarizeDocumentResults(documentResults),
@@ -491,6 +492,7 @@ function compactPacket(packet) {
     changedFiles: Array.isArray(packet.changedFiles) ? packet.changedFiles : [],
     ...(packet.name ? { name: packet.name } : {}),
     stageProgress: packet.stageProgress ?? [],
+    ...(packet.responsibility !== undefined ? { responsibility: packet.responsibility } : {}),
     ...(packet.stageIndex != null ? { stageIndex: packet.stageIndex } : {}),
     ...(Array.isArray(packet.stageResults) ? { stageResults: packet.stageResults } : {}),
     gateProgress: packet.gateProgress ?? null,

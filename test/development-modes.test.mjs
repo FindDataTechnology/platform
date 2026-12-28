@@ -14,6 +14,7 @@ import {
 } from "../lib/development-modes.js";
 import { modeMain } from "../facet/cli/mode-commands.mjs";
 import { sprintMain } from "../facet/cli/sprint-commands.mjs";
+import { readSprintSnapshot } from "../facet/sprint-routes.js";
 import { methodPromptLines } from "../lib/development-methods.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -925,10 +926,16 @@ test("serial stage execution pauses at stage gates, preserves worktree, and resu
     let r = await runSprintCli(["plan", "--repo", repo, "--limit", "1", "--id", "serial-flow", "--dir", store]);
     assert.equal(r.code, 0, JSON.stringify(r));
     const prompts = [];
+    const a2aBodies = [];
     r = await runSprintCli([
       "run", "--id", "serial-flow", "--dir", store, "--capacity", "1", "--timeout-ms", "5000",
       "--no-auto-integrate", "--no-auto-land",
     ], {
+      env: { ...process.env, FACET_A2A_ENDPOINT: "http://127.0.0.1:18080" },
+      fetch: async (_url, init) => {
+        a2aBodies.push(JSON.parse(init.body));
+        return { ok: true, status: 200, text: async () => JSON.stringify({ result: { parts: [{ kind: "text", text: "received" }] } }) };
+      },
       runChatTurn: async ({ packet, prompt }) => {
         prompts.push({ stageIndex: packet.stageIndex, prompt });
         const doc = (packet.documents ?? []).find((d) => d.stage === (packet.stageIndex === 0 ? "discover" : "land"));
@@ -947,6 +954,14 @@ test("serial stage execution pauses at stage gates, preserves worktree, and resu
     assert.match(prompts[0].prompt, /探索文档/);
     assert.match(prompts[0].prompt, /当前阶段责任角色：worker · 工作包执行会话/);
     assert.doesNotMatch(prompts[0].prompt, /总结文档/);
+    assert.equal(a2aBodies.length, 1, "verify_failed should emit one A2A notification");
+    const a2aPayload = JSON.parse(a2aBodies[0].params.message.parts[0].text);
+    assert.equal(a2aPayload.event, "verify_failed");
+    assert.equal(a2aPayload.stage, "discover");
+    assert.equal(a2aPayload.stageRole, "worker");
+    assert.equal(a2aPayload.stageRoleTitle, "工作包执行会话");
+    assert.equal(a2aPayload.stageResponsibility.includes("独立 worktree"), true, JSON.stringify(a2aPayload));
+    assert.equal(a2aPayload.blockingGates.includes("discover-review"), true, JSON.stringify(a2aPayload));
 
     let shown = await runSprintCli(["show", "--id", "serial-flow", "--dir", store]);
     let pkt = shown.out.packets[0];
@@ -959,6 +974,12 @@ test("serial stage execution pauses at stage gates, preserves worktree, and resu
     assert.equal(pkt.gateResults.find((g) => g.id === "discover-docs").status, "passed");
     assert.equal(pkt.gateResults.find((g) => g.id === "discover-review").status, "pending");
     assert.equal(pkt.gateResults.find((g) => g.id === "discover-review").blocking, true);
+    const snapshotView = readSprintSnapshot({ dir: store, env: {}, id: "serial-flow" });
+    const apiPacket = snapshotView.selected.packets.find((p) => p.id === "pkt-001");
+    assert.equal(apiPacket.responsibility.stage, "discover");
+    assert.equal(apiPacket.responsibility.stageStatus, "blocked");
+    assert.equal(apiPacket.responsibility.role, "worker");
+    assert.equal(apiPacket.responsibility.roleTitle, "工作包执行会话");
     const firstCommit = pkt.commitSha;
     assert.ok(firstCommit, "stage commit should be recorded");
     assert.equal(fs.existsSync(path.join(pkt.worktree, "stage-0.txt")), true);

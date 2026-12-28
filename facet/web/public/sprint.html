@@ -1109,6 +1109,14 @@
     const method = modePlugin.method || {};
     const methodRoleMap = Object.fromEntries((Array.isArray(method.roles) ? method.roles : []).map((r) => [r.id, r]));
     if (method.id) extraRows.push(kv("开发方法", esc((method.name || method.id) + " (" + method.id + ")") + (Array.isArray(method.stages) && method.stages.length ? ' <span class="muted">· ' + esc(method.stages.map((s) => (s.title || s.id) + (s.role ? "[" + s.role + "]" : "")).join(" → ")) + '</span>' : "")));
+    if (p.responsibility) {
+      const respBits = [
+        p.responsibility.stage ? (p.responsibility.stageTitle ? p.responsibility.stageTitle + " (" + p.responsibility.stage + ")" : p.responsibility.stage) : null,
+        p.responsibility.role ? "角色 " + p.responsibility.role + (p.responsibility.roleTitle ? " · " + p.responsibility.roleTitle : "") : null,
+        p.responsibility.responsibility || null,
+      ].filter(Boolean);
+      if (respBits.length) extraRows.push(kv("当前责任", esc(respBits.join(" · "))));
+    }
     const selectedMode = state.payload?.selected?.mode || state.payload?.selected?.modePlugin?.id || null;
     const modeStatsForDetail = selectedMode && state.payload?.modeStats?.modes ? state.payload.modeStats.modes[selectedMode] : null;
     if (modeStatsForDetail) {
