@@ -14,7 +14,6 @@ import { recommendDevModes } from "../../lib/development-mode-recommend.js";
 import {
   evaluatePacketGates,
   applyIntegrationGateResults,
-  applyGateDecision,
   hasBlockingGateFailures,
 } from "../../lib/development-gates.js";
 import { maybeNotifyA2A } from "../../lib/development-bindings.js";
@@ -36,6 +35,7 @@ import {
   sprintIntegrationBranch,
   summarizeSprintPackets,
   refreshSprintStats,
+  decideSprintGate,
 } from "../../lib/facet-sprint.js";
 
 const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "include-planned", "force", "no-blueprints", "no-changes", "auto-integrate", "no-auto-integrate", "auto-land", "no-auto-land", "no-push", "revoke"]);
@@ -1508,29 +1508,13 @@ function landIntegration({ sprint, persist, remote = "gitee", push = true, verif
 
 function runApprove({ flags }) {
   const sprint = loadRecordOrThrow(flags);
-  const packetId = String(flags.packet ?? "").trim();
-  const gateId = String(flags.gate ?? "").trim();
-  if (!packetId || !gateId) {
-    throw Object.assign(new Error("approve requires --packet <pktId> and --gate <gateId>"), { code: "USAGE" });
-  }
-  const packet = (sprint.packets ?? []).find((p) => p.id === packetId);
-  if (!packet) throw Object.assign(new Error("packet not found: " + packetId), { code: "PACKET_NOT_FOUND", details: { packetId } });
-  const method = sprint.modeSnapshot?.method ?? sprint.modePlugin?.method ?? null;
-  if (!Array.isArray(method?.gates) || !method.gates.length) {
-    throw Object.assign(new Error("sprint has no method gates to approve"), { code: "GATE_NOT_FOUND", details: { packetId } });
-  }
-  const decision = applyGateDecision({
-    packet,
-    method,
-    gateId,
+  const decision = decideSprintGate(sprint, {
+    packetId: flags.packet,
+    gateId: flags.gate,
     approved: !flags.revoke,
     by: flags.by ?? "operator",
     note: flags.note ?? "",
   });
-  refreshSprintStats(sprint);
-  if (decision.statusChanged && packet.status === "awaiting_integration" && sprint.status !== "partially_integrated") {
-    sprint.status = "partially_integrated";
-  }
   if (flags.file) {
     fs.writeFileSync(path.resolve(flags.file), JSON.stringify(sprint, null, 2) + "\n", "utf8");
   } else {
@@ -1539,7 +1523,7 @@ function runApprove({ flags }) {
   return {
     ok: true,
     sprintId: sprint.sprintId,
-    packetId,
+    packetId: decision.packetId,
     gateId: decision.gateId,
     approved: decision.approved,
     approval: decision.approval,

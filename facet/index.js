@@ -546,7 +546,7 @@ if (localPosture.localMode) {
 // block, so the read face and the write face agree by construction.
 registerTideOverviewRoutes(app, { resolveUser, posture: localPosture });
 // Tide fast-sprint read face (human board /sprint + agent-readable JSON).
-registerSprintRoutes(app, { resolveUser });
+registerSprintRoutes(app, { resolveUser, writeEnabled: localPosture.localMode });
 registerAssistantRoutes(app, {
   resolveUser,
   readSlotsSnapshot: async () => {

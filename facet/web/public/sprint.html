@@ -1136,12 +1136,25 @@
       : (Array.isArray(method.gates) ? method.gates.map((g) => ({ ...g, status: "pending", detail: "尚未执行" })) : []);
     if (gateList.length) {
       const sprintIdForApprove = state.payload?.selected?.sprintId || "<sprintId>";
+      const canApprove = Boolean(state.payload?.capabilities?.approve);
+      const packetFrozen = p.status === "integrated" || p.status === "landed";
       const gateRows = gateList.map((g) => {
         const mark = g.status === "passed" ? "✓" : g.status === "failed" ? "✗" : g.status === "skipped" ? "↷" : "○";
-        const approveHint = g.type && g.type !== "auto" && g.status !== "passed"
+        const isManual = g.type && g.type !== "auto";
+        const approval = (p.gateApprovals || {})[g.id];
+        const isApproved = approval === true || (approval && approval.approved !== false) || g.status === "passed";
+        let approveControls = "";
+        if (isManual && canApprove && !packetFrozen) {
+          const noteInput = isApproved ? "" : '<input type="text" class="gate-note-input" data-gate-note maxlength="500" placeholder="审批备注（可选）" style="font-size:11.5px;padding:3px 6px;margin-right:6px;border:1px solid #d0d7de;border-radius:4px;min-width:150px" />';
+          approveControls = '<div class="gate-actions" data-gate="' + esc(g.id) + '" data-packet="' + esc(p.id) + '" style="margin-top:6px;display:flex;align-items:center;flex-wrap:wrap;gap:4px">'
+            + noteInput
+            + '<button type="button" class="gate-btn" data-approve-gate data-approved="' + (isApproved ? "false" : "true") + '" style="font-size:11.5px;padding:3px 8px;border:1px solid ' + (isApproved ? "#d0a24a" : "#2f7d4f") + ';border-radius:4px;background:#fff;color:' + (isApproved ? "#8a5a00" : "#1d6b3d") + '">' + (isApproved ? "撤销批准" : "批准") + '</button>'
+            + '</div>';
+        }
+        const approveHint = isManual && !canApprove && g.status !== "passed"
           ? '<div class="mono" style="font-size:11px;margin-top:2px">批准：node facet/cli/facet.js sprint approve --id ' + esc(sprintIdForApprove) + ' --packet ' + esc(p.id) + ' --gate ' + esc(g.id) + ' --by &lt;who&gt; --note "..."</div>'
           : "";
-        return '<li>' + mark + ' ' + esc((g.required ? "[必选] " : "[可选] ") + (g.title || g.id) + " (" + g.id + " · " + (g.stage || "—") + "/" + (g.type || "—") + (g.check ? "/" + g.check : "") + ")") + ' <span class="muted">' + esc(g.status || "pending") + '</span>' + (g.detail ? '<div class="muted" style="margin-top:2px">' + esc(g.detail) + '</div>' : "") + approveHint + '</li>';
+        return '<li>' + mark + ' ' + esc((g.required ? "[必选] " : "[可选] ") + (g.title || g.id) + " (" + g.id + " · " + (g.stage || "—") + "/" + (g.type || "—") + (g.check ? "/" + g.check : "") + ")") + ' <span class="muted">' + esc(g.status || "pending") + '</span>' + (g.detail ? '<div class="muted" style="margin-top:2px">' + esc(g.detail) + '</div>' : "") + approveControls + approveHint + '</li>';
       }).join("");
       sections.push('<div class="d-section"><h3>方法门禁（通过 ' + gateList.filter((g) => g.status === "passed" || g.status === "skipped").length + '/' + gateList.length + '）</h3><ul class="d-list">' + gateRows + '</ul></div>');
     }
@@ -1155,6 +1168,13 @@
         return '<li>' + mark + ' ' + esc((d.required ? "[必选] " : "[可选] ") + (d.title || d.id) + " (" + d.id + formatTag + ")") + ' <span class="muted">' + esc(d.status || "pending") + '</span>' + (d.path ? '<div class="mono" style="font-size:11px;margin-top:2px">' + esc(d.path + (d.format === "object" ? "/instance.json" : "")) + '</div>' : "") + (d.detail ? '<div class="muted" style="margin-top:2px">' + esc(d.detail) + '</div>' : "") + '</li>';
       }).join("");
       sections.push('<div class="d-section"><h3>文档产出（已产出 ' + docList.filter((d) => d.status === "present").length + '/' + docList.filter((d) => d.required && d.status !== "not_applicable").length + ' 必选）</h3><ul class="d-list">' + docRows + '</ul></div>');
+    }
+    if (Array.isArray(p.gateApprovalLog) && p.gateApprovalLog.length) {
+      const logRows = p.gateApprovalLog.slice().reverse().map((entry) => {
+        const at = entry?.at ? fmtFullTime(Date.parse(entry.at)) : "—";
+        return '<li>' + esc((entry?.approved ? "✓ 批准" : "↺ 撤销") + " · " + (entry?.gateId || "—") + " · " + (entry?.by || "—") + " · " + at + (entry?.note ? " — " + entry.note : "")) + '</li>';
+      }).join("");
+      sections.push('<div class="d-section"><h3>审批记录（' + p.gateApprovalLog.length + '）</h3><ul class="d-list">' + logRows + '</ul></div>');
     }
     if (p.a2aNotification) sections.push('<div class="d-section"><h3>A2A 事件上报</h3><div class="d-box' + (p.a2aNotification.ok ? " ok" : "") + '">' + esc(JSON.stringify(p.a2aNotification)) + '</div></div>');
     if (p.lastError) sections.push('<div class="d-section"><h3>Last Error</h3><div class="d-box err">' + esc(p.lastError) + '</div></div>');
@@ -1207,6 +1227,40 @@
       if (e.key !== "Enter" && e.key !== " ") return;
       const card = e.target.closest("[data-packet-id]");
       if (card) { e.preventDefault(); openDrawer(card.dataset.packetId); }
+    });
+    $("drawerBody").addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-approve-gate]");
+      if (!btn) return;
+      const wrap = btn.closest("[data-gate]");
+      const packetId = wrap && wrap.dataset.packet;
+      const gateId = wrap && wrap.dataset.gate;
+      const sprintId = state.payload?.selected?.sprintId;
+      if (!packetId || !gateId || !sprintId) return;
+      const approved = btn.dataset.approved === "true";
+      if (!approved && !window.confirm("确认撤销该门禁的批准？")) return;
+      const noteEl = wrap.querySelector("[data-gate-note]");
+      const note = noteEl ? noteEl.value.trim() : "";
+      const originalText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "提交中…";
+      try {
+        const res = await fetch("/api/tide/sprint/approve", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sprintId, packetId, gateId, approved, note }),
+        });
+        let body = null;
+        try { body = await res.json(); } catch { body = null; }
+        if (!res.ok || !body || !body.ok) {
+          throw new Error((body && (body.detail || body.error)) || ("HTTP " + res.status));
+        }
+        await load();
+      } catch (err) {
+        window.alert("审批失败：" + (err instanceof Error ? err.message : String(err)));
+        btn.disabled = false;
+        btn.textContent = originalText;
+      }
     });
     $("drawerClose").addEventListener("click", closeDrawer);
     $("drawerBackdrop").addEventListener("click", closeDrawer);

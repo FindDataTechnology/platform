@@ -432,3 +432,175 @@ test("dashboard catalog exposes the fast-sprint board entry", () => {
   assert.equal(projected.source, "builtin");
   assert.equal(projected.href, "/sprint");
 });
+
+test("registerSprintRoutes exposes local approve capability and POST approval writes audited decisions", async () => {
+  const fx = makeFixture();
+  const saved = {
+    FACET_SPRINT_DIR: process.env.FACET_SPRINT_DIR,
+    TIDE_DISPATCH_DIR: process.env.TIDE_DISPATCH_DIR,
+    TIDE_SPRINT_SUPERVISOR_LOG: process.env.TIDE_SPRINT_SUPERVISOR_LOG,
+  };
+  process.env.FACET_SPRINT_DIR = fx.sprintDir;
+  process.env.TIDE_DISPATCH_DIR = fx.dispatchDir;
+  process.env.TIDE_SPRINT_SUPERVISOR_LOG = fx.supervisorLog;
+
+  const recordPath = path.join(fx.sprintDir, "sprint-20261228-010000.json");
+  const record = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+  record.modePlugin.method.gates.push({ id: "review", stage: "land", title: "人工评审", type: "judge", required: true });
+  const target = record.packets.find((p) => p.id === "pkt-005");
+  target.status = "verify_failed";
+  target.lastError = "method gate failed: review (pending)";
+  target.gateResults = [
+    { id: "acceptance", stage: "verify", title: "验收通过", type: "auto", required: true, status: "passed", blocking: false, detail: "ok" },
+    { id: "review", stage: "land", title: "人工评审", type: "judge", required: true, status: "pending", blocking: true, detail: "需要 judge 裁决" },
+  ];
+  writeJson(recordPath, record);
+
+  const app = express();
+  app.use(express.json());
+  registerSprintRoutes(app, {
+    resolveUser: (req) => (req.headers.authorization === "Bearer test" ? { email: "owner@local" } : null),
+    writeEnabled: true,
+  });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const authHeaders = { authorization: "Bearer test", "content-type": "application/json" };
+  try {
+    const read = await fetch(`${base}/api/tide/sprint?id=sprint-20261228-010000`, {
+      headers: { authorization: "Bearer test" },
+    });
+    const readBody = await read.json();
+    assert.equal(readBody.capabilities.approve, true);
+    assert.equal(readBody.guide.approve.enabled, true);
+    assert.equal(readBody.guide.approve.endpoint, "/api/tide/sprint/approve");
+    assert.equal(readBody.selected.packets.find((p) => p.id === "pkt-005").status, "verify_failed");
+
+    const unauth = await fetch(`${base}/api/tide/sprint/approve`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ sprintId: "sprint-20261228-010000", packetId: "pkt-005", gateId: "review" }),
+    });
+    assert.equal(unauth.status, 401);
+
+    const crossOrigin = await fetch(`${base}/api/tide/sprint/approve`, {
+      method: "POST",
+      headers: { ...authHeaders, origin: "http://evil.example" },
+      body: JSON.stringify({ sprintId: "sprint-20261228-010000", packetId: "pkt-005", gateId: "review" }),
+    });
+    assert.equal(crossOrigin.status, 403);
+    assert.equal((await crossOrigin.json()).error, "cross_origin_forbidden");
+
+    const invalid = await fetch(`${base}/api/tide/sprint/approve`, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({ sprintId: "sprint-20261228-010000", packetId: "pkt-005" }),
+    });
+    assert.equal(invalid.status, 400);
+    assert.equal((await invalid.json()).error, "invalid_request");
+
+    const missingSprint = await fetch(`${base}/api/tide/sprint/approve`, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({ sprintId: "sprint-nope", packetId: "pkt-005", gateId: "review" }),
+    });
+    assert.equal(missingSprint.status, 404);
+    assert.equal((await missingSprint.json()).error, "sprint_not_found");
+
+    const approve = await fetch(`${base}/api/tide/sprint/approve`, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({
+        sprintId: "sprint-20261228-010000",
+        packetId: "pkt-005",
+        gateId: "review",
+        approved: true,
+        note: "看板批准：证据已复核",
+      }),
+    });
+    assert.equal(approve.status, 200, JSON.stringify(await approve.clone().json()));
+    const approveBody = await approve.json();
+    assert.equal(approveBody.ok, true);
+    assert.equal(approveBody.approved, true);
+    assert.equal(approveBody.statusChanged, true);
+    assert.equal(approveBody.packetStatus, "awaiting_integration");
+    const savedAfterApprove = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+    const savedPkt = savedAfterApprove.packets.find((p) => p.id === "pkt-005");
+    assert.equal(savedPkt.status, "awaiting_integration");
+    assert.equal(savedPkt.gateResults.find((g) => g.id === "review").status, "passed");
+    assert.equal(savedPkt.gateApprovals.review.by, "owner@local");
+    assert.match(savedPkt.gateApprovals.review.note, /看板批准/);
+    assert.equal(savedPkt.gateApprovalLog.length, 1);
+
+    const nextRead = await fetch(`${base}/api/tide/sprint?id=sprint-20261228-010000`, {
+      headers: { authorization: "Bearer test" },
+    });
+    const nextPkt = (await nextRead.json()).selected.packets.find((p) => p.id === "pkt-005");
+    assert.equal(nextPkt.status, "awaiting_integration");
+    assert.equal(nextPkt.gateApprovalLog.length, 1);
+
+    const autoGate = await fetch(`${base}/api/tide/sprint/approve`, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({ sprintId: "sprint-20261228-010000", packetId: "pkt-005", gateId: "acceptance", approved: true }),
+    });
+    assert.equal(autoGate.status, 409);
+    assert.equal((await autoGate.json()).code, "GATE_NOT_APPROVABLE");
+
+    const revoke = await fetch(`${base}/api/tide/sprint/approve`, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({ sprintId: "sprint-20261228-010000", packetId: "pkt-005", gateId: "review", approved: false, note: "撤销" }),
+    });
+    assert.equal(revoke.status, 200);
+    const revokeBody = await revoke.json();
+    assert.equal(revokeBody.approved, false);
+    assert.equal(revokeBody.statusChanged, true);
+    assert.equal(revokeBody.packetStatus, "verify_failed");
+
+    // Integrated packets are frozen.
+    const frozen = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+    frozen.packets.find((p) => p.id === "pkt-005").status = "integrated";
+    writeJson(recordPath, frozen);
+    const frozenRes = await fetch(`${base}/api/tide/sprint/approve`, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({ sprintId: "sprint-20261228-010000", packetId: "pkt-005", gateId: "review", approved: true }),
+    });
+    assert.equal(frozenRes.status, 409);
+    assert.equal((await frozenRes.json()).code, "PACKET_ALREADY_INTEGRATED");
+
+    // Hosted/read-only posture does not mount the write route at all.
+    const hostedApp = express();
+    hostedApp.use(express.json());
+    registerSprintRoutes(hostedApp, {
+      resolveUser: () => ({ email: "viewer@example.com" }),
+    });
+    const hostedServer = await new Promise((resolve) => {
+      const s = hostedApp.listen(0, "127.0.0.1", () => resolve(s));
+    });
+    const hostedBase = `http://127.0.0.1:${hostedServer.address().port}`;
+    try {
+      const hostedGet = await fetch(`${hostedBase}/api/tide/sprint`);
+      const hostedGetBody = await hostedGet.json();
+      assert.equal(hostedGetBody.capabilities.approve, false);
+      assert.equal(hostedGetBody.guide.approve.enabled, false);
+      const hostedPost = await fetch(`${hostedBase}/api/tide/sprint/approve`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sprintId: "sprint-20261228-010000", packetId: "pkt-005", gateId: "review" }),
+      });
+      assert.equal(hostedPost.status, 404);
+    } finally {
+      await new Promise((resolve) => hostedServer.close(resolve));
+    }
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    fs.rmSync(fx.root, { recursive: true, force: true });
+  }
+});
