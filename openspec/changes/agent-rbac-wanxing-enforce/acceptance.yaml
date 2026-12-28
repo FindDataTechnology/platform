@@ -1,0 +1,7 @@
+# 故事场景证据声明：us-rbac-wanxing-enforce.A1
+scenarios:
+  - story: us-rbac-wanxing-enforce
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/rbac-wanxing-enforce.test.mjs && node scripts/rbac-onboarding.mjs check --service wanxing
+    expect: "pass"
