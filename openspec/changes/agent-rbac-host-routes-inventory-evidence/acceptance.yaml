@@ -1,0 +1,10 @@
+# 故事场景证据声明：us-rbac-host-routes-inventory.A1
+# 判据对象是只读盘点脚本 scripts/rbac-host-inventory.mjs 与契约测试
+# test/rbac-host-inventory.test.mjs：命令自包含（只扫仓库源码，不启服务、
+# 不碰 DB），任何 gate 环境可执行。
+scenarios:
+  - story: us-rbac-host-routes-inventory
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/rbac-host-inventory.mjs && node --test test/rbac-host-inventory.test.mjs
+    expect: "pass"
