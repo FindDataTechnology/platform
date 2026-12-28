@@ -1,0 +1,124 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-103-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "基于当前集成分支（929015cfa0，main 基线 4bd46500a9）补齐 erp 故事 us-erp-readonly-agent-access 的场景判据载体：新增只读凭据接入与写拒绝口径器、如实标注来源的仓内 fixture 样本与 8 条单测，并在 scripts/test-erp-stories.mjs 新增 acc-erp-12 / acc-erp-13 两条可复跑判据——两条均 pass，全部 18 条 ERP 场景判据与 80 条 ERP 单测回归通过；未改动 product-blueprints/ 与 openspec 历史归档，也未触碰上次 land 冲突文件（lib/rbac-host-routes.js、rbac/services/facet-host.json、server.js）。",
+    "changes": [
+      {
+        "area": "lib/erp-readonly-agent-access.js",
+        "description": "新增 ERP 只读凭据接入与写拒绝口径器（非账本内核/MCP 网关替代）：normalizeReadonlyCredential 校验只读凭据形状（id/tenant/kind/scopes）——kind=read-only 只允许 ledger:read，夹带写/通配/其它 scope fail-closed（INVALID_CREDENTIAL）；classifyLedgerToolAccess / buildErpReadonlyToolSurface 按 lib/wire-tool-risk.js 实际风险面与 market-annotations.json 工具契约面构建工具面快照（两面工具集不一致 TOOL_SURFACE_MISMATCH、缺失 TOOL_SURFACE_MISSING，query_balance 非 read 或契约未声明「query_balance: READ」TOOL_CONTRACT_DRIFT；输出 37 工具 / 17 只读 / 20 写）；authorizeLedgerToolCall 只读凭据调只读工具 allowed（HTTP 200，requiredScopes=[ledger:read]，requiresWritePermission=false），只读凭据调写工具 rejected READONLY_CREDENTIAL_FORBIDDEN（HTTP 403，permission denied，缺 ledger:write），可写凭据（含 ledger:write）才放行写工具；callLedgerQueryBalance 只读凭据调 query_balance 后按已入账分录确定性重算科目余额（computeBalances，query_balance 同形状、无独立余额字段），返回 requiresWritePermission=false、balanceSource=recomputed_from_journal_entries、ledgerUnchanged=true、entriesAdded=0、sideEffects=false，查询改动账本 fail-closed（LEDGER_MUTATED）；attemptLedgerWriteWithCredential 对只读凭据写操作明确 403 拒绝并给出拒绝前后科目余额/分录快照对照（balancesUnchanged=true、entriesUnchanged=true、entriesAdded=0、generatedEntries=[]、executed=false、sideEffects=false）；snapshotReadonlyLedgerStore 逐租户重算余额快照并记录分录摘要，非法账本形状 fail-closed。"
+      },
+      {
+        "area": "test/fixtures/erp/readonly-agent-access.json；test/erp-readonly-agent-access.test.mjs",
+        "description": "新增仓内判据样本 fixture：演示账号 acme 的只读凭据（id=demo-acme-readonly、kind=read-only、scopes=[ledger:read]、非真实令牌）、acme 账本分录（复用 demo-tenant-replay init_script 的 ACME-JE-0001 / ACME-JE-0002，复出 1300/4000 借 50.00 / 贷 50.00 / 余额 0.00（各 2 笔）= example_exchange 2026-11-30 读数）、预期读数与 credit 口径、12 条过账/修改分录写尝试样本，并显式标注「不是线上网关只读拒绝实测回执、story 保持 draft、拿到前 acc-erp-13 不可判过」；新增 8 条单测覆盖 domains.json faq 第一条 / example_exchange(2026-11-30) / demo.sample 交叉核对、37 工具面与 17 读 / 20 写及契约漂移 fail-closed、只读凭据 scope 校验、只读凭据放行全部 17 个只读工具且 403 拒绝全部 20 个写工具、query_balance 返回 acme 读数且重复调用逐字节一致且账本不变、12 条写尝试与全部写工具 403 拒绝且账簿逐字节不变、快照函数与非法形状 fail-closed、fixture 如实标注。"
+      },
+      {
+        "area": "scripts/test-erp-stories.mjs",
+        "description": "导入 lib/erp-readonly-agent-access.js 并新增 us-erp-readonly-agent-access.acc-erp-12（锚定 domains.json erp dossier.faq 第一条「账本 MCP 的只读凭据；演示账号已配好」、example_exchange 2026-11-30 读数、demo.sample 2026-11-29 回执 credit、market-catalog 复式账本契约、37 工具面与 query_balance 契约；演示账号只读凭据调 query_balance → 200 allowed、不要求写权限、requiredScopes=[ledger:read]、由已入账分录确定性重算返回 1300/4000 借 50.00 / 贷 50.00 / 余额 0.00 / 各 2 笔、同一凭据对全部 17 个只读工具放行、重复调用逐字节一致、账本未改动）与 .acc-erp-13（同一只读凭据尝试 12 条过账/修改分录写操作 + 全部 20 个写工具 → 全部明确拒绝 READONLY_CREDENTIAL_FORBIDDEN / HTTP 403 / 缺 ledger:write，拒绝前后账簿逐字节不变 balancesUnchanged=true / entriesUnchanged=true / entriesAdded=0 / generatedEntries=[]，具备 ledger:write 的可写凭据才放行；如实标注非线上只读拒绝实测回执、story 保持 draft）两条场景判据；同步更新文件头说明与证据源。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-103-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（summary/changes/verification/risks/followUps、refs、changelog），status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/erp-readonly-agent-access.test.mjs",
+        "result": "tests 8 / pass 8 / fail 0（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-erp-stories.mjs --story us-erp-readonly-agent-access --scenario acc-erp-12",
+        "result": "pass us-erp-readonly-agent-access.acc-erp-12: 只读凭据（faq 第一条「账本 MCP 的只读凭据；演示账号已配好」，kind=read-only，scopes=[ledger:read]，不含 ledger:write）调 query_balance → 200 allowed，不要求写权限（requiredScopes=[ledger:read]，requiresWritePermission=false），由已入账分录确定性重算返回 acme 1300/4000 读数（借 50.00 / 贷 50.00 / 余额 0.00 / 各 2 笔）= example_exchange 2026-11-30；同一凭据对全部 17 个只读工具放行且不要求写权限，重复调用逐字节一致；账本未改动（仓内判据样本，非线上实测回执，story 保持 draft）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-erp-stories.mjs --story us-erp-readonly-agent-access --scenario acc-erp-13",
+        "result": "pass us-erp-readonly-agent-access.acc-erp-13: 同一只读凭据（kind=read-only，scopes=[ledger:read]）尝试 12 条过账/修改分录写操作（post_event/confirm_proposal/decide_event/submit_proposal/submit_event/reverse_fee 等）→ 全部明确拒绝 READONLY_CREDENTIAL_FORBIDDEN（HTTP 403，permission denied，缺 ledger:write）；全部 20 个写工具同样 403；拒绝前后账簿逐字节不变（balancesUnchanged=true / entriesUnchanged=true / entriesAdded=0 / generatedEntries=[]）；具备 ledger:write 的可写凭据才放行（拒绝源于只读 scope）；仓内判据样本，非线上只读拒绝实测回执，story 保持 draft（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "for all 18 ERP story/scenario pairs: node scripts/test-erp-stories.mjs --story <story> --scenario <scenario>",
+        "result": "既有 16 条（us-erp-ledger-balance / us-erp-three-way-match / us-erp-balance-drilldown / us-erp-credit-exposure / us-erp-demo-tenant-replay / us-erp-invoicing-out-of-scope / us-erp-no-funds-negative / us-erp-posting-gap-queue）与新 2 条（us-erp-readonly-agent-access）全部 PASS（18/18，退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/erp-*.test.mjs",
+        "result": "tests 80 / pass 80 / fail 0（8 个 ERP 测试文件，退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "ERP 产品本体与账本内核在 erp.finddatatech.cloud / fd-erp-ledger-mcp，本包按仓内既有 ERP 故事约定只提供场景判据口径器、仓内 fixture 样本与探针；fixture 的只读凭据（非真实令牌）、acme 分录与写尝试是仓内判据样本，不是线上网关只读拒绝实测回执，也未修改 product-blueprints/erp.yaml 或 openspec 历史归档，故事 status 保持 draft（仓内无只读拒绝回执，拿到前 acc-erp-13 不可判过）。",
+      "只读拒绝的 403 / READONLY_CREDENTIAL_FORBIDDEN 由本仓口径器按 scope（ledger:read vs ledger:write）与工具风险面裁决承载，并以 market-catalog / market-annotations 契约及 lib/wire-tool-risk.js 风险面锚定；真实 MCP 网关侧权限拒绝未在线上重跑。",
+      "写路径只出 proposal、确认门唯一落账、已落账分录 append-only（更正走冲正）由 market-catalog 描述与工具契约锚定；本口径器不执行真实写入，可写凭据仅给放行裁决（executed=false）。",
+      "上次 land 失败的冲突文件（lib/rbac-host-routes.js、rbac/services/facet-host.json、server.js）本包均未触碰；本次改动仅限新增口径器/fixture/单测、scripts/test-erp-stories.mjs 与 change-summary 对象实例，与最新 main/集成分支无交集。",
+      "未运行全量单测套件（仓库约定只跑改动直接相关的 ERP 测试）。"
+    ],
+    "followUps": [
+      "后续拿到 fd-erp-ledger-mcp 网关侧真实只读凭据 query_balance 回执与写操作 403 拒绝回执后，替换 fixture 的仓内样本来源说明，并由 Tide gate 按真实证据结算故事状态。",
+      "若产品侧希望在 ERP 网关或 agent 接入层复用只读工具面与 scope 裁决口径，可接入 buildErpReadonlyToolSurface / authorizeLedgerToolCall / callLedgerQueryBalance 作为最小闭环，保留只读凭据 fail-closed 与写拒绝无副作用约束。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "erp-readonly-agent-access-lib",
+      "path": "../../../../../lib/erp-readonly-agent-access.js"
+    },
+    {
+      "id": "erp-readonly-agent-access-fixture",
+      "path": "../../../../../test/fixtures/erp/readonly-agent-access.json"
+    },
+    {
+      "id": "erp-readonly-agent-access-test",
+      "path": "../../../../../test/erp-readonly-agent-access.test.mjs"
+    },
+    {
+      "id": "erp-stories-probe",
+      "path": "../../../../../scripts/test-erp-stories.mjs"
+    },
+    {
+      "id": "erp-domain-description",
+      "path": "../../../../../web/public/domains.json"
+    },
+    {
+      "id": "erp-ledger-catalog",
+      "path": "../../../../../market-catalog.json"
+    },
+    {
+      "id": "erp-ledger-annotations",
+      "path": "../../../../../market-annotations.json"
+    },
+    {
+      "id": "erp-ledger-tool-risk",
+      "path": "../../../../../lib/wire-tool-risk.js"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-103 收口：基于当前工作树（929015cfa0）落地 us-erp-readonly-agent-access 场景判据载体（只读凭据接入与写拒绝口径器 + 仓内 fixture + 8 条单测 + 2 条场景判据），填入真实验证输出与 refs，status 置 review"
+    }
+  ]
+}

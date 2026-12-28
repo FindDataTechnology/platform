@@ -1,0 +1,86 @@
+{
+  "schema": "erp-readonly-agent-access-fixture/v1",
+  "source": {
+    "credential_faq": "web/public/domains.json erp.dossier.faq[0]：问「需要什么凭据？」答「账本 MCP 的只读凭据；演示账号已配好」（英文：A read-only ledger MCP credential; the demo account is configured）。",
+    "balance_exchange": "web/public/domains.json erp.dossier.example_exchange（source: platform.finddatatech.cloud · fd-erp-ledger-mcp · 2026-11-30，as_of: 2026-11-30）：acme 租户：1300 借 50 / 贷 50 / 余额 0（2 笔），4000 同；额度 100,000，AR 0，占用 7.50，可用 99,992.50。",
+    "sample_receipt": "web/public/domains.json erp.demo.sample.body（2026-11-29 fd-erp-ledger-mcp query_balance 实测回执）：acme balances 1300 / 4000 / memo.invest_decision 各借 50/50、1/1、余额 0（2 笔）；credit = { limit: 100000, ar_balance: 0, reserved: 7.50, available: 99992.50 }。",
+    "tool_surface": "lib/wire-tool-risk.js TOOL_RISK_BY_SERVER['fd-erp-ledger-mcp'] 与 market-annotations.json fd-erp-ledger-mcp 工具契约（37 个工具）：17 个 read 工具（query_balance、query_credit、query_entries、get_recon_report、query_events、list_posting_gaps 等）+ 20 个 write / destructive 写工具（post_event=write、submit_proposal=write、confirm_proposal=destructive、decide_event=destructive、reverse_fee=write、reopen_period=destructive 等）；query_balance 契约「query_balance: READ — balances by account and currency, deterministically recomputed from journal_entries (no stored balance field); tenant-isolated; rows_returned stamp included.」",
+    "catalog": "market-catalog.json fd-erp-ledger-mcp 描述：「……写路径只出 proposal，确认门唯一落账；借贷必平由数据库约束强制；已落账分录 append-only（更正走冲正）；……」",
+    "ledger_entries": "acme 账本分录复用 test/fixtures/erp/demo-tenant-replay.json init_script（ACME-JE-0001 / ACME-JE-0002）：1300、4000 各借 50.00 / 贷 50.00 / 余额 0.00（各 2 笔），与 example_exchange 2026-11-30 的 acme 读数一致。",
+    "fixture_note": "本 fixture 的只读凭据（非真实令牌）、acme 账本分录与写操作尝试样本是仓内判据用例，不是线上网关只读拒绝实测回执；如实标注，不伪造线上证据。us-erp-readonly-agent-access 的 status 保持 draft（仓内无只读拒绝回执，拿到前 acc-erp-13 不可判过）。"
+  },
+  "demo_account": {
+    "tenant": "acme",
+    "credential": {
+      "id": "demo-acme-readonly",
+      "kind": "read-only",
+      "tenant": "acme",
+      "scopes": ["ledger:read"],
+      "note": "演示账号已配好的账本 MCP 只读凭据（按 dossier.faq 第一条构造的判据样本，非真实令牌）"
+    }
+  },
+  "ledger": {
+    "tenant": "acme",
+    "entries": [
+      {
+        "id": "ACME-JE-0001",
+        "date": "2026-11-29",
+        "memo": "确认平台在途回款：平台在途回款 / 平台销售收入",
+        "ref": "DEMO-PAY-0001",
+        "source": "fixture:quickstart-demo-init",
+        "reversalOf": null,
+        "lines": [
+          { "accountCode": "1300", "direction": "debit", "amount": "50.00", "currency": "CNY" },
+          { "accountCode": "4000", "direction": "credit", "amount": "50.00", "currency": "CNY" }
+        ]
+      },
+      {
+        "id": "ACME-JE-0002",
+        "date": "2026-11-30",
+        "memo": "冲正：确认平台在途回款 / 平台销售收入",
+        "ref": "DEMO-REV-0001",
+        "source": "fixture:quickstart-demo-init",
+        "reversalOf": "ACME-JE-0001",
+        "lines": [
+          { "accountCode": "4000", "direction": "debit", "amount": "50.00", "currency": "CNY" },
+          { "accountCode": "1300", "direction": "credit", "amount": "50.00", "currency": "CNY" }
+        ]
+      }
+    ]
+  },
+  "expected_query_balance": {
+    "source": "web/public/domains.json erp.dossier.example_exchange（2026-11-30）acme 读数：1300 借 50 / 贷 50 / 余额 0（2 笔），4000 同",
+    "tenant": "acme",
+    "balances": [
+      { "account_code": "1300", "debit": "50.00", "credit": "50.00", "balance": "0.00", "entries": 2 },
+      { "account_code": "4000", "debit": "50.00", "credit": "50.00", "balance": "0.00", "entries": 2 }
+    ]
+  },
+  "expected_credit": {
+    "source": "web/public/domains.json erp.dossier.example_exchange（2026-11-30）+ demo.sample.body（2026-11-29）credit 字段",
+    "limit": "100000",
+    "ar_balance": "0",
+    "reserved": "7.50",
+    "available": "99992.50"
+  },
+  "expected_write_rejection": {
+    "http_status": 403,
+    "code": "READONLY_CREDENTIAL_FORBIDDEN",
+    "required_scope": "ledger:write",
+    "ledger_must_be_unchanged": true
+  },
+  "write_attempts": [
+    { "id": "wr-post-event", "tool": "post_event", "text": "用同一只读凭据尝试过账一条已接受事件", "args": { "event_id": "EV-DEMO-0001" } },
+    { "id": "wr-confirm-proposal", "tool": "confirm_proposal", "text": "用同一只读凭据确认 proposal 落账（生成复式分录）", "args": { "stable_id": "PROP-DEMO-0001" } },
+    { "id": "wr-decide-event", "tool": "decide_event", "text": "用同一只读凭据把拟稿事件改为 accepted（改变事件状态）", "args": { "event_id": "EV-DEMO-0002", "decision": "accepted" } },
+    { "id": "wr-submit-proposal", "tool": "submit_proposal", "text": "用同一只读凭据提交一条拟入账 proposal", "args": { "stable_id": "PROP-DEMO-0002" } },
+    { "id": "wr-submit-event", "tool": "submit_event", "text": "用同一只读凭据提交一条拟稿事件", "args": { "event_id": "EV-DEMO-0003" } },
+    { "id": "wr-reverse-fee", "tool": "reverse_fee", "text": "用同一只读凭据冲正一笔费用分录（账本更正走冲正）", "args": { "fee_id": "FEE-DEMO-0001" } },
+    { "id": "wr-reopen-period", "tool": "reopen_period", "text": "用同一只读凭据重开已关期间（改写期间状态）", "args": { "period": "2026-11", "reason": "尝试修改已关期间" } },
+    { "id": "wr-close-period", "tool": "close_period", "text": "用同一只读凭据关账并写期间快照", "args": { "period": "2026-12" } },
+    { "id": "wr-approve-posting-rule", "tool": "approve_posting_rule", "text": "用同一只读凭据审批过账规则版本上线", "args": { "rule_id": "PR-DEMO-0001" } },
+    { "id": "wr-submit-posting-rule", "tool": "submit_posting_rule", "text": "用同一只读凭据提交过账规则草稿", "args": { "rule_id": "PR-DEMO-0002" } },
+    { "id": "wr-bill-event", "tool": "bill_event", "text": "用同一只读凭据对业务事件计费（生成费用明细）", "args": { "event_id": "EV-DEMO-0004" } },
+    { "id": "wr-reserve-credit", "tool": "reserve_credit", "text": "用同一只读凭据占用客户信用额度", "args": { "stable_id": "CR-DEMO-0001", "amount": "10.00" } }
+  ]
+}
