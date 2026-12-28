@@ -1,0 +1,224 @@
+{
+  "schema": "storefront-catalog-ledger-same-source-receipt/1",
+  "story": "us-ec-stock-price-same-source",
+  "receipt_date": "2026-12-29",
+  "captured_at": "2026-12-29T01:25:11+08:00",
+  "environment": "local: fd-erp-vertical-api FastAPI app via TestClient (real HTTP routes, temp data_dir, seeded demo SKU-DEMO-001/002/003; no production network)",
+  "sources": {
+    "price_ledger": "pricing-rules-api_e2e.jsonl (PricingRuleBook.confirmed_rules('retail') + resolve_retail_price)",
+    "stock_ledger": "stock-api_e2e.json (StockStore via GET /shop/api_e2e/merchant/stock + direct file read)"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/shop/api_e2e/products"
+  },
+  "catalog_status": 200,
+  "catalog_summary": {
+    "rows_returned": 3,
+    "total": 3,
+    "channel": "retail-online",
+    "day": "2026-12-29",
+    "stale": false,
+    "data_as_of": "2026-12-28T17:25:11.632729+00:00",
+    "generated_at": "2026-12-28T17:25:11.660070+00:00"
+  },
+  "ledger_side_initial": {
+    "stock_api_status": 200,
+    "merchant_stock": {
+      "SKU-DEMO-001": 12,
+      "SKU-DEMO-002": 0,
+      "SKU-DEMO-003": 5
+    },
+    "stock_ledger_file": {
+      "SKU-DEMO-001": 12,
+      "SKU-DEMO-002": 0,
+      "SKU-DEMO-003": 5
+    },
+    "retail_price_ledger": {
+      "SKU-DEMO-001": {
+        "sellable": true,
+        "unit_price": "128",
+        "currency": "CNY",
+        "price_source": "retail/price-list/v1",
+        "rule_id": "19a2bb22b7644c3986dca2328dfbaa64",
+        "ledger_file_rule": {
+          "rule_id": "19a2bb22b7644c3986dca2328dfbaa64",
+          "price": "128",
+          "rate_source": "retail/price-list/v1"
+        }
+      },
+      "SKU-DEMO-002": {
+        "sellable": true,
+        "unit_price": "66",
+        "currency": "CNY",
+        "price_source": "retail/price-list/v1",
+        "rule_id": "73d8f000458746bd8156275a0e751bb7",
+        "ledger_file_rule": {
+          "rule_id": "73d8f000458746bd8156275a0e751bb7",
+          "price": "66",
+          "rate_source": "retail/price-list/v1"
+        }
+      },
+      "SKU-DEMO-003": {
+        "sellable": true,
+        "unit_price": "299",
+        "currency": "CNY",
+        "price_source": "retail/price-list/v1",
+        "rule_id": "7e74983702704516952c43b1f9311f81",
+        "ledger_file_rule": {
+          "rule_id": "7e74983702704516952c43b1f9311f81",
+          "price": "299",
+          "rate_source": "retail/price-list/v1"
+        }
+      }
+    }
+  },
+  "comparisons": [
+    {
+      "sku": "SKU-DEMO-001",
+      "title": "矿泉水 550ml",
+      "catalog": {
+        "unit_price": "128",
+        "currency": "CNY",
+        "price_source": "retail/price-list/v1",
+        "stock": 12,
+        "in_stock": true,
+        "availability": "in_stock"
+      },
+      "ledger_side": {
+        "unit_price": "128",
+        "currency": "CNY",
+        "price_source": "retail/price-list/v1",
+        "stock_from_merchant_api": 12,
+        "stock_from_ledger_file": 12,
+        "pricing_rule_file": {
+          "rule_id": "19a2bb22b7644c3986dca2328dfbaa64",
+          "price": "128",
+          "rate_source": "retail/price-list/v1"
+        }
+      },
+      "detail": {
+        "status": 200,
+        "unit_price": "128",
+        "stock": 12,
+        "price_source": "retail/price-list/v1",
+        "availability": "in_stock",
+        "matches_catalog": true
+      },
+      "price_match": true,
+      "stock_match": true,
+      "matches": true
+    },
+    {
+      "sku": "SKU-DEMO-002",
+      "title": "苏打水 380ml",
+      "catalog": {
+        "unit_price": "66",
+        "currency": "CNY",
+        "price_source": "retail/price-list/v1",
+        "stock": 0,
+        "in_stock": false,
+        "availability": "out_of_stock"
+      },
+      "ledger_side": {
+        "unit_price": "66",
+        "currency": "CNY",
+        "price_source": "retail/price-list/v1",
+        "stock_from_merchant_api": 0,
+        "stock_from_ledger_file": 0,
+        "pricing_rule_file": {
+          "rule_id": "73d8f000458746bd8156275a0e751bb7",
+          "price": "66",
+          "rate_source": "retail/price-list/v1"
+        }
+      },
+      "detail": {
+        "status": 200,
+        "unit_price": "66",
+        "stock": 0,
+        "price_source": "retail/price-list/v1",
+        "availability": "out_of_stock",
+        "matches_catalog": true
+      },
+      "price_match": true,
+      "stock_match": true,
+      "matches": true
+    },
+    {
+      "sku": "SKU-DEMO-003",
+      "title": "纸杯 200 只",
+      "catalog": {
+        "unit_price": "299",
+        "currency": "CNY",
+        "price_source": "retail/price-list/v1",
+        "stock": 5,
+        "in_stock": true,
+        "availability": "in_stock"
+      },
+      "ledger_side": {
+        "unit_price": "299",
+        "currency": "CNY",
+        "price_source": "retail/price-list/v1",
+        "stock_from_merchant_api": 5,
+        "stock_from_ledger_file": 5,
+        "pricing_rule_file": {
+          "rule_id": "7e74983702704516952c43b1f9311f81",
+          "price": "299",
+          "rate_source": "retail/price-list/v1"
+        }
+      },
+      "detail": {
+        "status": 200,
+        "unit_price": "299",
+        "stock": 5,
+        "price_source": "retail/price-list/v1",
+        "availability": "in_stock",
+        "matches_catalog": true
+      },
+      "price_match": true,
+      "stock_match": true,
+      "matches": true
+    }
+  ],
+  "all_match": true,
+  "post_ledger_update": {
+    "sku": "SKU-DEMO-001",
+    "change": {
+      "price_before": "128",
+      "price_after": "138.5",
+      "stock_before": 12,
+      "stock_after": 7
+    },
+    "detail_status": 200,
+    "catalog_detail": {
+      "unit_price": "138.5",
+      "price_source": "retail/price-list/v1",
+      "stock": 7,
+      "in_stock": true,
+      "availability": "in_stock"
+    },
+    "catalog_list": {
+      "unit_price": "138.5",
+      "price_source": "retail/price-list/v1",
+      "stock": 7
+    },
+    "ledger_side": {
+      "unit_price": "138.5",
+      "price_source": "retail/price-list/v1",
+      "stock_from_merchant_api": 7,
+      "stock_from_ledger_file": 7
+    },
+    "price_match": true,
+    "stock_match": true,
+    "changed_from_before": true,
+    "matches": true
+  },
+  "receipt_checks": {
+    "skus_compared": 3,
+    "all_price_match": true,
+    "all_stock_match": true,
+    "all_detail_match": true,
+    "all_match": true,
+    "post_update_match": true
+  }
+}

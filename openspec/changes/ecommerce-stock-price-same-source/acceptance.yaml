@@ -1,0 +1,7 @@
+# 故事场景证据声明：us-ec-stock-price-same-source 单场景（真实运行兄弟仓 fd-erp-vertical-api 店面实现 + 带日期同源对照回执）。
+scenarios:
+  - story: us-ec-stock-price-same-source
+    scenario: acc-ec-5
+    kind: command-succeeds
+    target: node scripts/test-ecommerce-stories.mjs --story us-ec-stock-price-same-source --scenario acc-ec-5
+    expect: "pass"
