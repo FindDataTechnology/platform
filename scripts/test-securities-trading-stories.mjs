@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // lane-skip: parameterized probe — requires --story/--scenario（无参被单元分片收集不算失败）
 // securities-trading 故事场景判据（us-sec-account-summary / us-sec-deterministic-replay /
-// us-sec-fill-receipt / us-sec-market-order / us-sec-limit-order）。
+// us-sec-fill-receipt / us-sec-market-order / us-sec-limit-order / us-sec-quant-evidence）。
 //
 // 验收（product-blueprints/securities-trading.yaml）：
 //   acc-sec-1 登录路径：演示账户的真实回执（domains.json demo.sample）字段齐全，
@@ -28,12 +28,18 @@
 //             账本流水（journal）留下 CANCEL 记录。
 //   acc-sec-limit-3 撤单/改单引用不存在的订单号：明确报 ORDER_NOT_FOUND（订单不存在），
 //             不静默成功、不改动账户/订单/流水。
+//   acc-sec-5 调用者身份已注入（逐请求委托，body.caller 无效）调 compute_sma →
+//             返回带计算证据的指标结果：value/params/warmup 齐全，evidence 六字段含
+//             计算步骤（label）与参数（source 内 window=N）；同输入两次逐字段一致，越界数据点名拒绝。
+//   acc-sec-6 fd-quant 在册前提下核对工具计数 → 工具清单可读（工具名/参数/evidence 语义）；
+//             domains.json 记 52、market-catalog 记「58 commercial tools」两读原样带出、不裁决。
 //
 // 用法：node scripts/test-securities-trading-stories.mjs --story us-sec-account-summary --scenario acc-sec-1
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-deterministic-replay --scenario acc-sec-replay-1
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-fill-receipt --scenario acc-sec-fr-1
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-market-order --scenario acc-sec-3
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-limit-order --scenario acc-sec-limit-1
+//      node scripts/test-securities-trading-stories.mjs --story us-sec-quant-evidence --scenario acc-sec-5
 //      node scripts/test-securities-trading-stories.mjs --all
 
 import fs from "node:fs";
@@ -46,6 +52,7 @@ import { LimitOrderError, PaperLimitOrderLedger } from "../lib/securities-limit-
 import { registerSecuritiesReplayRoutes } from "../server/routes/securities-replay.js";
 import { registerSecuritiesFillReceiptRoutes } from "../server/routes/securities-fill-receipts.js";
 import { registerSecuritiesLimitOrderRoutes } from "../server/routes/securities-limit-orders.js";
+import { registerSecuritiesQuantRoutes } from "../server/routes/securities-quant.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DOMAINS_FILE = path.join(ROOT, "web/public/domains.json");
@@ -1091,6 +1098,151 @@ function limitOrderAcc3() {
     + ` 均明确拒绝且不静默成功；账户/订单/流水与冻结 955 保持不变`;
 }
 
+// ── us-sec-quant-evidence 场景 ──────────────────────────────────────────────
+function quantRouteHarness() {
+  const routes = { get: [], post: [] };
+  const app = {
+    get: (pattern, handler) => { routes.get.push({ pattern, handler }); },
+    post: (pattern, handler) => { routes.post.push({ pattern, handler }); },
+  };
+  registerSecuritiesQuantRoutes({ app, env: {} });
+  const match = (method, pathname) => {
+    for (const r of routes[method] ?? []) {
+      const names = [];
+      const source = r.pattern.split("/").map((seg) => {
+        if (seg.startsWith(":")) { names.push(seg.slice(1)); return "([^/]+)"; }
+        return seg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      }).join("/");
+      const m = new RegExp(`^${source}$`).exec(pathname);
+      if (m) {
+        return {
+          handler: r.handler,
+          params: Object.fromEntries(names.map((n, i) => [n, decodeURIComponent(m[i + 1])])),
+        };
+      }
+    }
+    return null;
+  };
+  return (method, rawPath, { body = {}, headers = {}, user = null } = {}) => {
+    const url = new URL(rawPath, "http://quant.test");
+    const hit = match(method, url.pathname);
+    if (!hit) return { statusCode: 404, body: { ok: false, error: { code: "ROUTE_NOT_FOUND" } } };
+    let statusCode = 200;
+    let json;
+    const res = {
+      status(code) { statusCode = code; return this; },
+      json(payload) { json = payload; return this; },
+    };
+    hit.handler({
+      params: hit.params,
+      query: Object.fromEntries(url.searchParams.entries()),
+      body,
+      headers,
+      user,
+    }, res);
+    return { statusCode, body: json };
+  };
+}
+
+function quantEvidenceAcc5() {
+  const call = quantRouteHarness();
+  const input = {
+    dates: ["2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04", "2026-01-05"],
+    values: [10, 20, 30, 40, 50],
+    as_of: "2026-01-05",
+    window: 3,
+  };
+  const user = { email: "quant@example.com" };
+  // Given 调用者身份已注入（body.caller 不得覆盖）；When 调 compute_sma。
+  const first = call("post", "/api/securities-trading/quant/tools/compute_sma", {
+    body: { ...input, caller: "spoof@evil.io" },
+    user,
+  });
+  assert(first.statusCode === 200 && first.body?.ok === true,
+    `compute_sma 调用失败：${first.statusCode} ${JSON.stringify(first.body)}`);
+  assert(first.body.tool === "compute_sma", `tool 漂移：${first.body.tool}`);
+  assert(first.body.caller === "quant@example.com",
+    `调用者身份须来自注入上下文（body.caller 无效）：${first.body.caller}`);
+  assert(first.body.params?.window === 3, `params.window 漂移：${JSON.stringify(first.body.params)}`);
+  assert(first.body.warmup?.value === 2, `warmup.value 漂移：${JSON.stringify(first.body.warmup)}`);
+  assert(JSON.stringify(first.body.value) === JSON.stringify([null, null, 20, 30, 40]),
+    `value 漂移：${JSON.stringify(first.body.value)}`);
+
+  // Then evidence 字段含计算步骤（label）与参数（source 内 window=3）。
+  const evidence = first.body.evidence;
+  assert(Array.isArray(evidence) && evidence.length === 3, `evidence 条数漂移：${evidence?.length}`);
+  for (const ev of evidence) {
+    assert(Object.keys(ev).join(",") === "evidence_id,label,value,unit,as_of,source",
+      `evidence 六字段形状漂移：${Object.keys(ev).join(",")}`);
+    assert(ev.as_of === "2026-01-05", `evidence.as_of 漂移：${ev.as_of}`);
+    assert(ev.source === "fd-quant:compute_sma(window=3)",
+      `evidence.source 须含工具与参数：${ev.source}`);
+  }
+  const ids = evidence.map((e) => e.evidence_id);
+  assert(new Set(ids).size === ids.length, "evidence_id 必须单次响应内唯一");
+  const byLabel = Object.fromEntries(evidence.map((e) => [e.label, e.value]));
+  assert(byLabel["value length"] === 5 && byLabel["value first"] === 20 && byLabel["value last"] === 40,
+    `evidence 步骤读数漂移：${JSON.stringify(byLabel)}`);
+
+  // 结果可复核：同输入两次逐字段一致；越界数据点名拒绝且不产出 value。
+  const second = call("post", "/api/securities-trading/quant/tools/compute_sma", { body: input, user });
+  assert(JSON.stringify(second.body) === JSON.stringify(first.body), "同输入两次调用必须逐字段一致");
+  const future = call("post", "/api/securities-trading/quant/tools/compute_sma", {
+    body: { ...input, as_of: "2026-01-03" },
+    user,
+  });
+  assert(future.statusCode === 400 && future.body?.error?.code === "FUTURE_DATA"
+    && String(future.body.error.message).includes("2026-01-04"),
+    `晚于 as_of 的数据须点名拒绝：${future.statusCode} ${JSON.stringify(future.body)}`);
+  assert(!("value" in (future.body ?? {})), "越界拒绝不得带伪造 value");
+
+  return `compute_sma(window=3) → value [null,null,20,30,40]、warmup=2、params.window=3；`
+    + `evidence 3 条(value length/first/last，source=fd-quant:compute_sma(window=3))；`
+    + `caller 来自注入上下文 quant@example.com，两次调用逐字段一致，越界数据 400 点名 2026-01-04`;
+}
+
+function quantToolsAcc6() {
+  const call = quantRouteHarness();
+  const res = call("get", "/api/securities-trading/quant/tools", {
+    headers: { "x-forwarded-email": "reader@example.com" },
+  });
+  assert(res.statusCode === 200 && res.body?.ok === true,
+    `工具清单读取失败：${res.statusCode} ${JSON.stringify(res.body)}`);
+  const tools = res.body.tools;
+  assert(Array.isArray(tools) && tools.length >= 1, "工具清单必须可读且非空");
+  const names = tools.map((t) => t.name);
+  assert(names.includes("compute_sma"), `工具清单缺 compute_sma：${names.join(",")}`);
+  assert(JSON.stringify(res.body.tool_names) === JSON.stringify(names), "tool_names 与 tools 不一致");
+  const sma = tools.find((t) => t.name === "compute_sma");
+  for (const key of ["name", "group", "description", "params", "evidence_steps", "evidence_semantics"]) {
+    assert(sma[key] !== undefined, `工具说明缺字段 ${key}`);
+  }
+  assert(sma.params?.window?.default === 20 && sma.params?.as_of?.required === true, "compute_sma 参数说明漂移");
+  assert(JSON.stringify(sma.evidence_semantics.fields)
+    === JSON.stringify(["evidence_id", "label", "value", "unit", "as_of", "source"]),
+    "evidence 六字段语义漂移");
+  assert(String(sma.evidence_semantics.source_example).includes("fd-quant:compute_sma(window=20)"),
+    "evidence 语义须点明参数随 source 回带");
+
+  // 与真实登记文件对表：两种计数读数确实并存；清单原样带出、不裁决。
+  const domains = JSON.parse(fs.readFileSync(DOMAINS_FILE, "utf8"));
+  const entry = (domains.domains ?? []).find((d) => d.id === "securities-trading");
+  const domainsTools = entry?.dossier?.included?.tools ?? entry?.included?.tools;
+  assert(domainsTools === 52, `domains.json tools 读数应为 52：${domainsTools}`);
+  const catalog = JSON.parse(fs.readFileSync(path.join(ROOT, "market-catalog.json"), "utf8"));
+  const quantEntry = (catalog.mcpServers ?? []).find((s) => s?.name === "fd-quant");
+  assert(quantEntry && String(quantEntry.description).includes("58 commercial tools"),
+    `market-catalog fd-quant 计数读数应含「58 commercial tools」：${quantEntry?.description}`);
+  const readings = res.body.catalog_readings;
+  assert(readings?.domains_json_tools === 52 && readings?.market_catalog_description === "58 commercial tools",
+    `清单须原样带出两种计数读数：${JSON.stringify(readings)}`);
+  assert(readings.conflict === true && readings.adjudicated === false,
+    "清单不得裁决 52 vs 58 计数冲突");
+
+  return `工具清单可读（${names.join(", ")}；params/evidence 语义齐全）；`
+    + `domains.json tools=52 与 market-catalog「58 commercial tools」两读并存且 adjudicated=false，不裁决计数`;
+}
+
 const CHECKS = {
   "us-sec-account-summary.acc-sec-1": accountSummaryAcc1,
   "us-sec-account-summary.acc-sec-2": publicFaceAcc2,
@@ -1103,6 +1255,8 @@ const CHECKS = {
   "us-sec-limit-order.acc-sec-limit-1": limitOrderAcc1,
   "us-sec-limit-order.acc-sec-limit-2": limitOrderAcc2,
   "us-sec-limit-order.acc-sec-limit-3": limitOrderAcc3,
+  "us-sec-quant-evidence.acc-sec-5": quantEvidenceAcc5,
+  "us-sec-quant-evidence.acc-sec-6": quantToolsAcc6,
 };
 
 if (all) {
