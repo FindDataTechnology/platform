@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 11
+version: 12
 updated: 2026-12-29
 vision: 让「人只描述价值、AI 负责执行与验证」成为日常：产品蓝图与用户故事是唯一的意图来源，开发、验收、合并、面板都从它推导，人随时可介入。
 problem: 现在能动但不能成链：团队蓝图（队伍怎么组成）与平台能力图（有什么可拼）都有，唯独「为什么造、给谁、做成什么样」没有工件；OpenSpec 的 WHEN/THEN 只活在单个 change 的 delta 里，churn 一次就归档；验收判据的单元是 task 而不是 story，于是「这个用户故事到底验没验过」没有一处能回答。
@@ -306,6 +306,9 @@ user_stories:
   - R-steward
   domains:
   - yizuo-platform
+  links:
+    changes:
+    - yizuo-member-roles-evidence
   acceptance:
   - id: A1
     given: 某成员为查看者角色
@@ -339,6 +342,9 @@ user_stories:
     when: 核对当前团队状态
     then: 最新一条审计的前后值与当前状态吻合，无账实不符
 history:
+- version: 12
+  date: '2026-12-29'
+  note: 为 us-yz-member-roles 补 story-evidence 载体 yizuo-member-roles-evidence 并双侧登记 links.changes（A1/A2 两条场景探针，既有 viewer 403 且状态无变化 / operator 同动作成功且权限差异可复现的真实路由测试经真跑复核）；故事 status 保持 draft，verified 由 Tide 证据链判定。
 - version: 11
   date: '2026-12-29'
   note: 为 us-yz-runs-and-usage-visible 补 story-evidence 载体 yizuo-runs-and-usage-visible-evidence 并双侧登记 links.changes（新增 /api/fleets/:id/run-records 运行记录读面与 A1/A2 真实路由场景探针：cells/turns/usage 按时间序可查且按角色可结算、空 workspace 显式空态不伪造统计）；故事 status 保持 ready，verified 由 Tide 证据链判定。
