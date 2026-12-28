@@ -1,7 +1,7 @@
 # 产品蓝图：multi-machine-dev-fleet（多机共同开发 · 执行面开放）
 schema: product-blueprint/v1
-version: 2
-updated: 2026-12-25
+version: 3
+updated: 2026-12-29
 
 vision: >-
   本地代码通过知库变成可按仓库与提交定位的上下文，Windows 执行机通过 facet/tide
@@ -122,7 +122,8 @@ user_stories:
     status: draft
     roles: [r-operator, r-worker]
     links:
-      changes: []
+      changes:
+        - multi-machine-dev-fleet-facet-dispatch-evidence
     acceptance:
       - id: A1
         given: 节点注册表含在线节点与其 harness 能力
@@ -197,6 +198,17 @@ user_stories:
         then: 任务详情到终态「已完成」，显示实际执行机器名与含令牌的模型输出，终态隐藏取消按钮，关闭后最近任务列表出现该单；页面无横向溢出、无脚本错误（真 Chrome 脚本 scripts/browser-check-mobile-work.mjs 两台机器各跑通一次）
 
 history:
+  - version: 3
+    date: 2026-12-29
+    note: >-
+      us-mm-facet-dispatch 挂 story-evidence change multi-machine-dev-fleet-facet-dispatch-evidence
+      （收口验收，sprint-20261229-000715/pkt-023）：基线 4bd46500a9 的 facet/tide-node-dispatch.js
+      （节点注册表 /api/facet/tide-dispatch/nodes、跨节点派卡 /api/facet/tide-dispatch/cards、
+      节点侧 runTideNodeTick 领取与 worktree 真 git 交付提交）与 facet/tide-node-dispatch.test.mjs
+      已覆盖 A1/A2 但故事无 links.changes 与载体 change，实时缺口扫描仍判 no-carrier 缺口；
+      本包补可复跑场景探针 scripts/test-multi-machine-dev-fleet-stories.mjs 并声明 acceptance.yaml
+      （A1/A2 真跑对应顶层用例，TAP 汇总核对通过条数），蓝图故事登记 links.changes，status 保持
+      draft（不手改 verified），version 2 → 3。
   - version: 2
     date: 2026-12-25
     note: 新增 us-mm-project-routing-mobile 与 O6——用户要的是「一个用户在手机上按项目控制不同机器上的不同项目」：facet 层 pack 无关的 project 维度路由（requires.project/node、节点声明 projects/harness、按项目 cwd）+ 手机控制面 API 与 /mobile-work.html 页面；真机三台 + 真 Chrome 视口验收通过，挂 change facet-work-projects-mobile（特殊处置 fix 车道交付）。
