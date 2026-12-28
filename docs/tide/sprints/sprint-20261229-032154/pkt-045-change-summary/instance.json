@@ -1,0 +1,156 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-045-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "team-interaction-trace-store-evidence 收尾归档：核对 6/6 任务已勾选、A1/A2 两条真跑场景探针（真实 SQLite 落盘 + express 路由查询回放 / JSONL 导出脱敏与拒权审计）均 pass、既有 7 条交互轨迹测试全绿；执行 openspec archive 将 change 移入 openspec/changes/archive/2026-12-29-team-interaction-trace-store-evidence，并把 2 条 ADDED Requirement（3 个 Scenario）落成 openspec/specs/team-interaction-trace-store-evidence/spec.md，活跃区不再残留该 change。",
+    "changes": [
+      {
+        "area": "openspec/changes/team-interaction-trace-store-evidence → openspec/changes/archive/2026-12-29-team-interaction-trace-store-evidence",
+        "description": "执行 openspec archive team-interaction-trace-store-evidence --yes 完成收尾归档，完整保留 .openspec.yaml、acceptance.yaml、proposal.md、specs/team-interaction-trace-store-evidence/spec.md、tasks.md 共 5 个文件，且与 HEAD 中活跃区原文逐字节一致（diff 核对 5/5 SAME）；原活跃目录 openspec/changes/team-interaction-trace-store-evidence 已移除，archive-hygiene 的 offender 列表不再包含 team-interaction-trace-store-evidence。"
+      },
+      {
+        "area": "openspec/specs/team-interaction-trace-store-evidence/spec.md",
+        "description": "openspec archive 将 2 条 ADDED Requirement 与 3 个 Scenario（回合结束自动落结构化轨迹且可按 session/时间范围查询回放；按过滤条件导出 JSONL、拒权留审计、保留期与脱敏处理；声明与蓝图双侧登记）合并进正式规格；Purpose 段沿用 delta spec 既有内容（非占位，无需人工补齐），openspec validate --strict --type spec 通过。"
+      },
+      {
+        "area": "product-blueprints/team-builder.yaml（仅核对，未改）",
+        "description": "核对 us-tb-interaction-trace-store 的 links.changes 已含 team-interaction-trace-store-evidence、status 保持 ready（未手改 verified）、蓝图 version 5，check-product-blueprint --strict 通过；本包未修改蓝图正文、status 或 history。"
+      },
+      {
+        "area": "scripts/test-team-interaction-trace-stories.mjs、openspec/changes/archive/2026-12-29-team-interaction-trace-store-evidence/acceptance.yaml 与 test/team-interaction-trace*.test.mjs（仅核对，未改）",
+        "description": "核对既有证据载体可复跑：A1/A2 两条 command-succeeds 声明均由真实探针执行通过（A1 经 createFleetDatabase + recordTurnEvent 落库并从真实 express 路由按 session/时间/id 回放；A2 经真实 HTTP 路由导出 JSONL、过期排除、[REDACTED] 脱敏与 401/403/放行审计），既有 7 条单测全绿；未改动实现与探针。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate team-interaction-trace-store-evidence --strict",
+        "result": "归档前运行：Change 'team-interaction-trace-store-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs team-interaction-trace-store-evidence",
+        "result": "归档前运行：team-interaction-trace-store-evidence: 2 scenario declaration(s) valid，exit 0；归档后同命令输出 team-interaction-trace-store-evidence: no acceptance.yaml scenarios (ok)，exit 0（活跃区已无该 change，声明随归档保留）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change team-interaction-trace-store-evidence",
+        "result": "归档前运行：ensure-purpose: team-interaction-trace-store-evidence 已在 delta spec 带 Purpose（或无需补齐），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-team-interaction-trace-stories.mjs --story us-tb-interaction-trace-store --scenario A1",
+        "result": "归档前后各跑一次均 exit 0：pass us-tb-interaction-trace-store.A1: 回合结束自动落 2 条结构化轨迹（session/member/role/messages/tool_calls/results/verdict/timestamps/source 齐全，同 turnId 幂等）；HTTP 按 session 回放 2 条且按开始时间升序、按时间范围各取 1 条、按 id 单读一致",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-team-interaction-trace-stories.mjs --story us-tb-interaction-trace-store --scenario A2",
+        "result": "归档前后各跑一次均 exit 0：pass us-tb-interaction-trace-store.A2: JSONL 导出一行一条且 id/session 可回溯原会话（session/时间范围筛选生效、过期记录排除、敏感字段 [REDACTED]）；匿名 401 / 越权 403 / 无 RBAC 成员 403 均被拒并留审计；RBAC 成员与所有者放行亦留审计",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/team-interaction-trace.test.mjs test/team-interaction-trace-routes.test.mjs",
+        "result": "归档前后各跑一次：tests 7 / pass 7 / fail 0，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/team-builder.yaml",
+        "result": "归档前后均通过：product-blueprints/team-builder.yaml: OK — 9 story(ies), version 5；✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive team-interaction-trace-store-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: team-interaction-trace-store-evidence: create；Applying changes to openspec/specs/team-interaction-trace-store-evidence/spec.md: + 2 added（Totals: + 2, ~ 0, - 0, → 0）；Change 'team-interaction-trace-store-evidence' archived as '2026-12-29-team-interaction-trace-store-evidence'，exit 0；归档目录 5 个文件齐全",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate team-interaction-trace-store-evidence --strict --type spec && openspec list",
+        "result": "Specification 'team-interaction-trace-store-evidence' is valid，exit 0；openspec list 中 team-interaction-trace-store-evidence 命中 0 条（活跃区已清空）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --json（过滤 2026-12-29-team-interaction-trace-store-evidence）",
+        "result": "归档条目 {\"id\":\"2026-12-29-team-interaction-trace-store-evidence\",\"type\":\"change\",\"valid\":true,\"issues\":[]}；全量 1677 条中其余历史条目的既有失败与本包无关",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"team-builder\", limit: 200 })'",
+        "result": "归档后 stats {blueprintsScanned:1, activeChangesScanned:39, changeGaps:39, storyGaps:6, total:45}；候选 45 条中 team-interaction-trace-store 命中 0（不再报该 change 缺口或该故事缺口）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "仓库级门禁仍红（exit 1），但 offender 列表（31 个其他并行 change）已不含 team-interaction-trace-store-evidence；剩余为其他工作包 scope",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-045-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "归档卫生整仓门禁（scripts/test-openspec-archive-hygiene.mjs）仍有 31 个其他并行 change 的 offender，属于其他工作包 scope，本包未触碰；整批收口前该门禁仍会红。",
+      "本 change 仅含证据载体（探针脚本、acceptance.yaml、规格增量、蓝图 links），未改生产代码，故未产出可选 architecture-impact 对象（无架构变更）。",
+      "工作树内 .facet-acp-sessions.json 在本包开始前已是修改态（运行时文件），不属于本包改动，未触碰；为运行探针临时软链了被 .gitignore 忽略的 node_modules → /Users/chengsishi/paas/node_modules，不在版本控制内。",
+      "Goal Loop 扫描仅在本机仓库内调用 scanRepoGaps 核对，未运行平台侧完整 Goal Loop 周期。"
+    ],
+    "followUps": [
+      "并行工作包完成其余 31 个 complete-but-open change 的收尾归档，使 openspec archive-hygiene 整仓转绿。",
+      "Tide 串行集成后复核 openspec/changes/archive/2026-12-29-team-interaction-trace-store-evidence 与 openspec/specs/team-interaction-trace-store-evidence/spec.md 留存一致。",
+      "后续由 Tide gate/证据链按 A1/A2 探针证据判定 us-tb-interaction-trace-store 的 verified 状态（本包未手改蓝图 status）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-team-interaction-trace-store-evidence/proposal.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-team-interaction-trace-store-evidence/tasks.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-team-interaction-trace-store-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-spec",
+      "path": "../../../../../openspec/specs/team-interaction-trace-store-evidence/spec.md"
+    },
+    {
+      "id": "blueprint-team-builder",
+      "path": "../../../../../product-blueprints/team-builder.yaml"
+    },
+    {
+      "id": "probe-script",
+      "path": "../../../../../scripts/test-team-interaction-trace-stories.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-045 收尾归档 team-interaction-trace-store-evidence：核对 6/6 任务与 A1/A2 探针、既有 7 条单测通过，openspec archive 为 2026-12-29-team-interaction-trace-store-evidence 并生成 openspec/specs/team-interaction-trace-store-evidence/spec.md（2 条 ADDED Requirement），蓝图 status 保持 ready"
+    }
+  ]
+}
