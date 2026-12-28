@@ -59,6 +59,8 @@ user_stories:
   fs.mkdirSync(path.join(dir, "openspec", "changes", "change-x"), { recursive: true });
   fs.writeFileSync(path.join(dir, "openspec", "changes", "change-x", "tasks.md"), "- [ ] finish change x\n");
   fs.cpSync(path.join(REPO_ROOT, "modes", "fast-sprint"), path.join(dir, "modes", "fast-sprint"), { recursive: true });
+  fs.cpSync(path.join(REPO_ROOT, "objects", "registry"), path.join(dir, "objects", "registry"), { recursive: true });
+  fs.cpSync(path.join(REPO_ROOT, "objects", "templates"), path.join(dir, "objects", "templates"), { recursive: true });
   git(dir, ["add", "."]);
   git(dir, ["commit", "-qm", "init"]);
   return dir;
@@ -86,6 +88,39 @@ function runModeCli(argv) {
     out: out.length ? JSON.parse(out[out.length - 1]) : null,
     err: errs.length ? JSON.parse(errs[errs.length - 1]) : null,
   }));
+}
+
+function completeChangeSummaryObject(worktree, doc, packetId) {
+  const instanceFile = path.join(worktree, doc.path, "instance.json");
+  const data = JSON.parse(fs.readFileSync(instanceFile, "utf8"));
+  data.status = "review";
+  data.blocks = {
+    summary: `完成 ${packetId} 的实现并通过对象文档门禁校验。`,
+    changes: [{ area: "docs/tide", description: "补齐对象实例文档并验证门禁" }],
+    verification: [{ command: "node --test", result: "targeted tests passed", status: "passed" }],
+  };
+  data.changelog = [
+    ...(Array.isArray(data.changelog) ? data.changelog : []),
+    { version: data.version, change: "补全 blocks 并提交评审" },
+  ];
+  fs.writeFileSync(instanceFile, JSON.stringify(data, null, 2) + "\n");
+}
+
+function fillPacketDocuments(packet) {
+  const worktree = packet.worktree;
+  const conditions = Array.isArray(packet.conditions) ? packet.conditions : [];
+  for (const doc of packet.documents ?? []) {
+    if (!doc.path || (doc.when && !conditions.includes(doc.when))) continue;
+    if (doc.format === "object") {
+      const instanceFile = path.join(worktree, doc.path, "instance.json");
+      if (fs.existsSync(instanceFile)) completeChangeSummaryObject(worktree, doc, packet.id);
+      else throw new Error("object document was not scaffolded: " + doc.id);
+      continue;
+    }
+    const target = path.join(worktree, doc.path);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, `# ${doc.title ?? doc.id}\n\n证据：${packet.id}\n`);
+  }
 }
 
 test("fast-sprint development mode validates, snapshots materials, and is listed by mode CLI", async () => {
@@ -159,7 +194,8 @@ test("fast-sprint development mode validates, snapshots materials, and is listed
   assert.equal(fastValidated.documents.length, 2);
   assert.equal(fastValidated.method.id, "scrum");
   assert.equal(fastValidated.method.gates.length, 3);
-  assert.equal(fastValidated.documents[0].path, "docs/tide/sprints/{sprintId}/{packetId}-change-summary.md");
+  assert.equal(fastValidated.documents[0].path, "docs/tide/sprints/{sprintId}/{packetId}-change-summary");
+  assert.equal(fastValidated.documents[0].format, "object");
 });
 
 test("development mode validation rejects bad schema, missing material, and path traversal", () => {
@@ -449,12 +485,7 @@ test("fast-sprint mode organizes stories into a sprint, injects materials, and k
       runChatTurn: async ({ packet, prompt }) => {
         prompts.push({ id: packet.id, prompt });
         fs.writeFileSync(path.join(packet.worktree, `${packet.id}.txt`), `work for ${packet.id}\n`);
-        for (const doc of packet.documents ?? []) {
-          if (!doc.path) continue;
-          const target = path.join(packet.worktree, doc.path);
-          fs.mkdirSync(path.dirname(target), { recursive: true });
-          fs.writeFileSync(target, `# ${doc.title ?? doc.id}\n\n证据：${packet.id}\n`);
-        }
+        fillPacketDocuments(packet);
         return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nimplemented " + packet.id, sessionId: "sid-" + packet.id } };
       },
       sleep: async () => {},
@@ -471,7 +502,7 @@ test("fast-sprint mode organizes stories into a sprint, injects materials, and k
       assert.match(prompt, /4\. land · 集成交付/);
       assert.match(prompt, /方法门禁：/);
       assert.match(prompt, /acceptance · 验收场景通过（stage=verify, type=auto, check=result-done）/);
-      assert.match(prompt, /文档交付物（按固定模板版本产出/);
+      assert.match(prompt, /文档交付物（固定 object-template 模板/);
       assert.match(prompt, /change-summary · 变更摘要/);
       assert.match(prompt, /template=doc-change-summary@1\.0\.0/);
       assert.match(prompt, /# 敏捷交付契约（Fast Sprint）/);
@@ -566,7 +597,8 @@ test("sprint run blocks a DONE packet with missing required document and passes 
     assert.equal(r.code, 0, JSON.stringify(r));
     const planned = await runSprintCli(["show", "--id", "gate-missing", "--dir", missingStore]);
     assert.equal(planned.code, 0, JSON.stringify(planned));
-    assert.equal(planned.out.packets[0].documents[0].path, "docs/tide/sprints/gate-missing/pkt-001-change-summary.md");
+    assert.equal(planned.out.packets[0].documents[0].path, "docs/tide/sprints/gate-missing/pkt-001-change-summary");
+    assert.equal(planned.out.packets[0].documents[0].format, "object");
     assert.equal(planned.out.packets[0].gateResults.length, 3);
     assert.equal(planned.out.packets[0].memoryBinding.keyBy, "change");
     r = await runSprintCli([
@@ -588,7 +620,8 @@ test("sprint run blocks a DONE packet with missing required document and passes 
     assert.match(missPkt.lastError, /method gate failed/);
     assert.equal(missPkt.gateResults.find((g) => g.id === "delivery-docs").status, "failed");
     assert.equal(missPkt.gateResults.find((g) => g.id === "delivery-docs").blocking, true);
-    assert.equal(missPkt.documentResults.find((d) => d.id === "change-summary").status, "missing");
+    assert.equal(missPkt.documentResults.find((d) => d.id === "change-summary").status, "invalid");
+    assert.equal(missPkt.documentResults.find((d) => d.id === "change-summary").object.status, "draft");
     assert.equal(missPkt.gateResults.filter((g) => g.required && g.status === "failed").length, 1);
 
     r = await runSprintCli(["plan", "--repo", repo, "--limit", "1", "--id", "gate-pass", "--dir", passStore]);
@@ -598,12 +631,7 @@ test("sprint run blocks a DONE packet with missing required document and passes 
     ], {
       runChatTurn: async ({ packet }) => {
         fs.writeFileSync(path.join(packet.worktree, `${packet.id}.txt`), "work with required doc\n");
-        for (const doc of packet.documents ?? []) {
-          if (!doc.path) continue;
-          const target = path.join(packet.worktree, doc.path);
-          fs.mkdirSync(path.dirname(target), { recursive: true });
-          fs.writeFileSync(target, `# ${doc.title ?? doc.id}\n`);
-        }
+        fillPacketDocuments(packet);
         return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nimplemented with docs", sessionId: "sid-pass" } };
       },
       sleep: async () => {},
@@ -617,6 +645,8 @@ test("sprint run blocks a DONE packet with missing required document and passes 
     assert.equal(passPkt.gateResults.find((g) => g.id === "delivery-docs").status, "passed");
     assert.equal(passPkt.gateResults.find((g) => g.id === "integration").status, "passed");
     assert.equal(passPkt.documentResults.find((d) => d.id === "change-summary").status, "present");
+    assert.equal(passPkt.documentResults.find((d) => d.id === "change-summary").object.status, "review");
+    assert.equal(passPkt.documentResults.find((d) => d.id === "change-summary").object.template.id, "doc-change-summary");
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
     fs.rmSync(missingStore, { recursive: true, force: true });

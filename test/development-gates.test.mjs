@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadDevModeSnapshot, listDevModes } from "../lib/development-modes.js";
+import { loadDevModeSnapshot, listDevModes, validateDevModeManifest } from "../lib/development-modes.js";
 import {
   evaluatePacketGates,
   applyIntegrationGateResults,
@@ -19,6 +19,11 @@ import {
   maybeNotifyA2A,
 } from "../lib/development-bindings.js";
 import { recommendDevModes } from "../lib/development-mode-recommend.js";
+import {
+  scaffoldObjectDocuments,
+  validateModeDocumentTemplates,
+  validateObjectDocument,
+} from "../lib/development-doc-objects.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -229,4 +234,111 @@ test("mode recommendation ranks real modes by goal and defaults to fast-sprint",
   assert.ok(ranked.candidates.length >= 6);
   assert.ok(ranked.recommended.score > 0);
   assert.match(ranked.recommended.reason, /领域/);
+});
+test("object-format documents scaffold draft instances, validate template pins, and block unreviewed objects", () => {
+  const wt = tmpDir("facet-object-doc-");
+  try {
+    fs.cpSync(path.join(REPO_ROOT, "objects", "registry"), path.join(wt, "objects", "registry"), { recursive: true });
+    fs.cpSync(path.join(REPO_ROOT, "objects", "templates"), path.join(wt, "objects", "templates"), { recursive: true });
+    const doc = {
+      id: "change-summary",
+      title: "变更摘要",
+      stage: "land",
+      required: true,
+      format: "object",
+      path: "docs/tide/sprints/s1/pkt-001-change-summary",
+      template: {
+        id: "doc-change-summary",
+        version: "1.0.0",
+        digest: "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7",
+      },
+    };
+    const method = {
+      stages: [{ id: "land", title: "Land" }],
+      gates: [{ id: "delivery-docs", stage: "land", title: "docs", type: "auto", required: true, check: "documents-required" }],
+    };
+    const packet = { id: "pkt-001", resultMarker: "DONE", conditions: [], documents: [doc] };
+    const scaffold = scaffoldObjectDocuments({ worktree: wt, packet });
+    assert.equal(scaffold.initialized.length, 1, JSON.stringify(scaffold));
+    assert.equal(scaffold.initialized[0].path, doc.path);
+    const instanceFile = path.join(wt, doc.path, "instance.json");
+    assert.equal(fs.existsSync(instanceFile), true);
+
+    let evaluated = evaluatePacketGates({ method, documents: [doc], packet, worktree: wt });
+    assert.equal(evaluated.ok, false);
+    assert.equal(evaluated.documentResults[0].status, "invalid");
+    assert.equal(evaluated.documentResults[0].object.status, "draft");
+    assert.ok(evaluated.documentResults[0].object.errors.length >= 1);
+    assert.equal(summarizeDocumentResults(evaluated.documentResults).invalid, 1);
+
+    const data = JSON.parse(fs.readFileSync(instanceFile, "utf8"));
+    data.blocks = {
+      summary: "实现对象文档门禁并通过结构化模板校验。",
+      changes: [{ area: "lib/development-doc-objects.js", description: "新增对象文档实例校验" }],
+      verification: [{ command: "node --test", result: "tests passed", status: "passed" }],
+    };
+    data.changelog = [...(data.changelog ?? []), { version: data.version, change: "补全 blocks" }];
+    fs.writeFileSync(instanceFile, JSON.stringify(data, null, 2));
+    evaluated = evaluatePacketGates({ method, documents: [doc], packet, worktree: wt });
+    assert.equal(evaluated.ok, false, "draft status must not satisfy the documents gate");
+    assert.match(evaluated.documentResults[0].detail, /status|review/i);
+
+    data.status = "review";
+    fs.writeFileSync(instanceFile, JSON.stringify(data, null, 2));
+    evaluated = evaluatePacketGates({ method, documents: [doc], packet, worktree: wt });
+    assert.equal(evaluated.ok, true, JSON.stringify(evaluated));
+    assert.equal(evaluated.documentResults[0].status, "present");
+    assert.equal(evaluated.documentResults[0].object.status, "review");
+    assert.equal(validateObjectDocument({ worktree: wt, doc }).status, "present");
+
+    const tampered = { ...data, template: { ...data.template, digest: "sha256:" + "0".repeat(64) } };
+    fs.writeFileSync(instanceFile, JSON.stringify(tampered, null, 2));
+    evaluated = evaluatePacketGates({ method, documents: [doc], packet, worktree: wt });
+    assert.equal(evaluated.ok, false);
+    assert.equal(evaluated.documentResults[0].status, "invalid");
+    assert.ok(evaluated.documentResults[0].object.errors.some((e) => e.code === "DOCUMENT_TEMPLATE_PIN_MISMATCH"));
+
+    const base = {
+      schema: "tide-development-mode/1",
+      id: "doc-mode",
+      name: "Doc Mode",
+      version: "1",
+      planning: { sources: ["blueprints"], capacity: 18, limit: 18 },
+      documents: [doc],
+    };
+    const badPin = validateDevModeManifest(
+      { ...base, documents: [{ ...doc, template: { ...doc.template, digest: "sha256:" + "0".repeat(64) } }] },
+      { expectedId: "doc-mode", modeDir: wt, repoRoot: REPO_ROOT },
+    );
+    assert.equal(badPin.ok, false);
+    assert.match(badPin.errors.join("\n"), /digest mismatch|not resolvable/);
+    const deprecated = validateDevModeManifest(
+      {
+        ...base,
+        documents: [{
+          ...doc,
+          template: {
+            id: "doc-architecture-spec",
+            version: "1.0.0",
+            digest: "sha256:659684bf028208116eba9d560ada4a2c22cc74ad640f74818a0e32c49fbcbf7a",
+          },
+        }],
+      },
+      { expectedId: "doc-mode", modeDir: wt, repoRoot: REPO_ROOT },
+    );
+    assert.equal(deprecated.ok, false);
+    assert.match(deprecated.errors.join("\n"), /deprecated/);
+    const emptyRepo = tmpDir("facet-object-doc-empty-");
+    try {
+      const noObjects = validateDevModeManifest(base, { expectedId: "doc-mode", modeDir: emptyRepo, repoRoot: emptyRepo });
+      assert.equal(noObjects.ok, false);
+      assert.match(noObjects.errors.join("\n"), /requires objects\/registry\/index.json/);
+    } finally {
+      fs.rmSync(emptyRepo, { recursive: true, force: true });
+    }
+    const direct = validateModeDocumentTemplates([{ ...doc, template: { ...doc.template, version: "9.9.9" } }], { repoRoot: REPO_ROOT });
+    assert.ok(direct.some((e) => /not resolvable/.test(e)));
+  } finally {
+    fs.rmSync(wt, { recursive: true, force: true });
+  }
 });

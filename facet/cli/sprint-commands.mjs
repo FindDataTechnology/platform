@@ -13,6 +13,7 @@ import { DEFAULT_DEV_MODE_ID, listDevModes, loadDevModeSnapshot, summarizeDevMod
 import { recommendDevModes } from "../../lib/development-mode-recommend.js";
 import { evaluatePacketGates, applyIntegrationGateResults } from "../../lib/development-gates.js";
 import { maybeNotifyA2A } from "../../lib/development-bindings.js";
+import { scaffoldObjectDocuments } from "../../lib/development-doc-objects.js";
 import { pruneDoubaoAcpLocalStorage } from "./doubao-storage.mjs";
 import { quotaContinueConfig } from "../../scripts/lib/quota-continue.mjs";
 import {
@@ -549,6 +550,7 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
   packet.lastError = null;
   packet.resultMarker = null;
   packet.a2aNotification = null;
+  packet.documentScaffold = null;
   refreshSprintStats(sprint);
   persist();
 
@@ -578,6 +580,8 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
     if (!isInsideWorktree(packet.worktree)) {
       ensureWorktree({ repo: sprint.repoRoot, baseRef: sprint.baseSha, worktree: packet.worktree, label: packet.id });
     }
+    const scaffold = scaffoldObjectDocuments({ worktree: packet.worktree, packet });
+    if (scaffold.initialized.length || scaffold.skipped.length || scaffold.errors.length) packet.documentScaffold = scaffold;
     const fullPrompt = buildPacketPrompt(packet, { sprint });
     const priorSession = packet.sessionId || readSessionFile(packet.worktree);
     const firstPrompt = resumingInterrupted && priorSession ? "继续" : fullPrompt;

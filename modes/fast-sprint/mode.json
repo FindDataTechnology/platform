@@ -151,12 +151,13 @@
       "title": "变更摘要",
       "stage": "land",
       "required": true,
-      "path": "docs/tide/sprints/{sprintId}/{packetId}-change-summary.md",
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-change-summary",
       "template": {
         "id": "doc-change-summary",
         "version": "1.0.0",
         "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
-      }
+      },
+      "format": "object"
     },
     {
       "id": "architecture-impact",
@@ -164,12 +165,13 @@
       "stage": "land",
       "required": false,
       "when": "architecture_changed",
-      "path": "docs/tide/sprints/{sprintId}/{packetId}-architecture-impact.md",
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-architecture-impact",
       "template": {
         "id": "doc-architecture-spec",
         "version": "1.1.0",
         "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
-      }
+      },
+      "format": "object"
     }
   ]
 }
