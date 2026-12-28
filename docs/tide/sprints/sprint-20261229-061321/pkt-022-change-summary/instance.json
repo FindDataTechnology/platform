@@ -1,0 +1,171 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-022-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change investment-research-series-registry-evidence 收尾归档：执行 openspec archive investment-research-series-registry-evidence --yes，把 15/15 全勾的活跃 change 整体（proposal / acceptance.yaml / tasks.md / tasks.yaml / specs delta / .openspec.yaml）移入 openspec/changes/archive/2026-12-29-investment-research-series-registry-evidence/，并首次由 delta 同步生成主 spec openspec/specs/investment-research-series-registry-evidence/spec.md（+3 条 Requirement / 3 个 Scenario）；归档前后复跑 us-inv-series-registry.acc-inv-reg-1 / acc-inv-reg-2 两条真实 loopback 场景探针与 7 条登记册单测均 pass，全量 18 条 investment-research 场景全绿，主 spec 与归档 delta 正文逐字一致，openspec validate（归档条目与主 spec）、蓝图 strict 均通过，archive-hygiene offender 列表已移除本 change。",
+    "changes": [
+      {
+        "area": "openspec/changes/investment-research-series-registry-evidence/ → openspec/changes/archive/2026-12-29-investment-research-series-registry-evidence/",
+        "description": "执行 openspec archive investment-research-series-registry-evidence --yes 完成收尾归档：Task status: ✓ Complete；.openspec.yaml、acceptance.yaml、proposal.md、tasks.md（15/15 已勾，0 未勾选）、tasks.yaml、specs/investment-research-series-registry-evidence/spec.md 共 6 个文件整体移入归档目录，活跃区不再残留 complete-but-open change，archive-hygiene offender 列表已移除本 change。"
+      },
+      {
+        "area": "openspec/specs/investment-research-series-registry-evidence/spec.md（新建）",
+        "description": "openspec archive 识别 delta 为 create 模式并合并为主 spec：新增 3 条 Requirement（浏览系列登记册列出名称、口径说明、更新频率与来源并可按关键词过滤；来源停更或超期未更新的系列标注「来源停更」与最后更新时间且不显示成正常在架；us-inv-series-registry 场景声明与蓝图双侧登记）与 3 个对应 Scenario（Totals: + 3, ~ 0, - 0, → 0）；与归档 delta 比对仅标题（Delta → Specification、## ADDED Requirements → ## Requirements）、Purpose 后空行与文末换行差异，正文逐字一致。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-022-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps，refs 以相对路径指向归档 change 各文件、新建主 spec、场景探针脚本、登记册 lib/route 与 investment-research 蓝图；status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录；保留原 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --story us-inv-series-registry --scenario acc-inv-reg-1",
+        "result": "归档前后各跑一次均 exit 0：pass us-inv-series-registry.acc-inv-reg-1（真实 loopback HTTP 登记 5 个系列（含 outcomes 指标值+来源标识 astock:000001_close / astock:000300_close / macro:macro_cpi_yoy）→ GET 浏览 5/5 每条带名称、口径说明、更新频率(+标签)与来源；关键词过滤按名称/口径/来源(大小写不敏感)/频率/多词 AND 命中准确、无命中返回空列表且 total 仍 5；负例均判红）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --story us-inv-series-registry --scenario acc-inv-reg-2",
+        "result": "归档前后各跑一次均 exit 0：pass us-inv-series-registry.acc-inv-reg-2（真实 loopback HTTP 登记 5 个系列（3 在架 + 2 过期）→ active/stale=3/2，过期系列均标 status=source_stopped、status_label=「来源停更」、stale=true、on_shelf=false 且带最后更新时间；status=active 不含停更/过期系列；status=stopped 仅列 2 条；关键词过滤后标注不变；stale_after_days=5 到期前后 as_of 可判；负例均判红）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/investment-series-registry.test.mjs server/routes/investment-series-registry.test.js",
+        "result": "归档前后各跑一次均 exit 0：tests 7 / suites 0 / pass 7 / fail 0（含真实 loopback HTTP 登记→浏览→关键词过滤→停更系列标「来源停更」）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --all",
+        "result": "归档后 exit 0：investment-research 全部 18 条场景 pass（含本 change 的 us-inv-series-registry.acc-inv-reg-1 / acc-inv-reg-2 两条）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate investment-research-series-registry-evidence --strict（归档前）",
+        "result": "归档前 exit 0：Change 'investment-research-series-registry-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive investment-research-series-registry-evidence --yes",
+        "result": "exit 0：Task status: ✓ Complete；Specs to update: investment-research-series-registry-evidence: create；Applying changes to openspec/specs/investment-research-series-registry-evidence/spec.md: + 3 added；Totals: + 3, ~ 0, - 0, → 0；Change 'investment-research-series-registry-evidence' archived as '2026-12-29-investment-research-series-registry-evidence'",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate investment-research-series-registry-evidence --type spec --strict（归档后主 spec）",
+        "result": "归档后 exit 0：Specification 'investment-research-series-registry-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict",
+        "result": "输出包含 ✓ change/2026-12-29-investment-research-series-registry-evidence（本 change 归档条目校验通过）；整仓 exit 1：Totals: 1203 passed, 505 failed (1708 items)，失败项属其他并行 change/历史归档，超出本包 scope",
+        "status": "failed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs investment-research-series-registry-evidence",
+        "result": "归档前 exit 0：investment-research-series-registry-evidence: 2 scenario declaration(s) valid；归档后 exit 0：investment-research-series-registry-evidence: no acceptance.yaml scenarios (ok)（该脚本只读活跃 change 目录，acceptance.yaml 原样保留在归档目录）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/investment-research.yaml",
+        "result": "归档前后均 exit 0：product-blueprints/investment-research.yaml: OK — 10 story(ies), version 12；✔ strict 通过；us-inv-series-registry 的 links.changes 仍含 investment-research-series-registry-evidence，status 保持 draft",
+        "status": "passed"
+      },
+      {
+        "command": "diff -u openspec/specs/investment-research-series-registry-evidence/spec.md openspec/changes/archive/2026-12-29-investment-research-series-registry-evidence/specs/investment-research-series-registry-evidence/spec.md",
+        "result": "仅标题、## Requirements vs ## ADDED Requirements、Purpose 后空行与文末换行差异，3 条 Requirement 与 3 个 Scenario 正文逐字一致",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "test 结果 tests 4 / pass 3 / fail 1：offender 列表中已不含 investment-research-series-registry-evidence（grep 计数 0）；其余 30 个 offender 属其他并行工作包 scope，本包未处理",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-061321/pkt-022-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "整仓 openspec archive-hygiene 门禁仍因其他并行包未归档的 complete-but-open change 报红（本次 tests 4 / pass 3 / fail 1，offender 列表已不含本 change），需并行包收口后整仓才转绿。",
+      "整仓 openspec validate --archived --strict 仍因其他并行 change/历史归档失败（1203 passed / 505 failed），本 change 的归档条目为 ✓ change/2026-12-29-investment-research-series-registry-evidence。",
+      "check-story-acceptance-decl.mjs 只检查活跃 change 目录，归档后对本 change 输出 no acceptance.yaml scenarios (ok)，不再复验归档内 acceptance.yaml；归档前已复核 2 scenario declaration(s) valid。",
+      "场景判据使用固定评估时刻 now=2026-12-29T03:00:00.000Z 与默认 stale_after_days=30 在真实 loopback HTTP + 纯内存登记册上复跑，不依赖外部服务或凭据；若未来判据改用真实时钟，超期系列需以相对 now 的 last_updated 构造。",
+      "归档 delta spec 文末无换行符，主 spec 由 openspec 生成带换行，正文逐字一致，仅排版差异。",
+      "故事 us-inv-series-registry 的 status 保持 draft（蓝图 version 12），verified 由 Tide 门禁按 acceptance.yaml 与场景证据结算；本包未修改蓝图正文、历史归档或台账。",
+      "可选交付物 architecture-impact 未产出：本次只做 change 收尾归档与主 spec 同步，未触及 docs/adr、docs/architecture、modes、objects/templates 等架构变更路径。"
+    ],
+    "followUps": [
+      "其他并行工作包收口各自 complete-but-open 的 change，使整仓 archive-hygiene 门禁转绿。",
+      "Tide 集成落地后复核 openspec/specs/investment-research-series-registry-evidence/spec.md 与归档目录 openspec/changes/archive/2026-12-29-investment-research-series-registry-evidence 留存一致，并确认 scripts/test-investment-research-stories.mjs 的 us-inv-series-registry 两条探针在落地工作树可用。",
+      "后续 story-evidence change 收尾沿用本次顺序：归档前复跑场景探针 / 声明校验 / openspec validate --strict，再 openspec archive --yes，归档后校验主 spec、蓝图 strict 与 archive-hygiene offender 移除。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-investment-research-series-registry-evidence/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-investment-research-series-registry-evidence/specs/investment-research-series-registry-evidence/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-investment-research-series-registry-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks-md",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-investment-research-series-registry-evidence/tasks.md"
+    },
+    {
+      "id": "change-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-investment-research-series-registry-evidence/tasks.yaml"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/investment-research-series-registry-evidence/spec.md"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-investment-research-stories.mjs"
+    },
+    {
+      "id": "series-registry-lib",
+      "path": "../../../../../lib/investment-series-registry.js"
+    },
+    {
+      "id": "series-registry-route",
+      "path": "../../../../../server/routes/investment-series-registry.js"
+    },
+    {
+      "id": "investment-research-blueprint",
+      "path": "../../../../../product-blueprints/investment-research.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-022 收尾归档 change investment-research-series-registry-evidence：执行 openspec archive --yes 移入 openspec/changes/archive/2026-12-29-investment-research-series-registry-evidence 并同步生成主 spec openspec/specs/investment-research-series-registry-evidence/spec.md（+3 Requirement / 3 Scenario），归档前后复跑 us-inv-series-registry 两条场景探针、7 条登记册单测、18 条 investment-research 场景与蓝图 strict 均通过；补全变更摘要对象实例并记录验证结果、遗留风险与后续事项"
+    }
+  ]
+}
