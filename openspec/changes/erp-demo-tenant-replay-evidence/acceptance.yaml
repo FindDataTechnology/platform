@@ -1,0 +1,12 @@
+# erp us-erp-demo-tenant-replay 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-erp-demo-tenant-replay
+    scenario: acc-erp-rp-1
+    kind: command-succeeds
+    target: node scripts/test-erp-stories.mjs --story us-erp-demo-tenant-replay --scenario acc-erp-rp-1
+    expect: "pass"
+  - story: us-erp-demo-tenant-replay
+    scenario: acc-erp-rp-2
+    kind: command-succeeds
+    target: node scripts/test-erp-stories.mjs --story us-erp-demo-tenant-replay --scenario acc-erp-rp-2
+    expect: "pass"

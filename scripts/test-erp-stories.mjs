@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // lane-skip: parameterized probe — requires --story/--scenario（无参被单元分片收集不算失败）
 // erp 故事场景判据（openspec: erp-story-evidence / erp-three-way-match-evidence /
-// erp-balance-drilldown-evidence / erp-credit-exposure-evidence）。
+// erp-balance-drilldown-evidence / erp-credit-exposure-evidence /
+// erp-demo-tenant-replay-evidence）。
 // 覆盖 us-erp-ledger-balance（acc-erp-1 / acc-erp-2）、
 // us-erp-three-way-match（acc-erp-3 / acc-erp-4）、
-// us-erp-balance-drilldown（acc-erp-10 / acc-erp-11）与
-// us-erp-credit-exposure（acc-erp-8 / acc-erp-9）。
+// us-erp-balance-drilldown（acc-erp-10 / acc-erp-11）、
+// us-erp-credit-exposure（acc-erp-8 / acc-erp-9）与
+// us-erp-demo-tenant-replay（acc-erp-rp-1 / acc-erp-rp-2）。
 //
 // 证据源（均为本仓在册的真实锚，不伪造内核重跑）：
 //   - web/public/domains.json erp 条目：2026-11-29 fd-erp-ledger-mcp query_balance
@@ -35,7 +37,12 @@
 //   - market-annotations.json fd-erp-ledger-mcp 信用工具契约：query_credit（READ，limit /
 //     AR balance recomputed from journal entries / reserved / available）、reserve_credit
 //     （WRITE，不足拒绝 CREDIT_EXCEEDED + breakdown，占用不写复式分录）、
-//     list_credit_reservations（READ 派生状态）、release_credit（WRITE 可追溯）。
+//     list_credit_reservations（READ 派生状态）、release_credit（WRITE 可追溯）；
+//   - test/fixtures/erp/demo-tenant-replay.json：演示租户 acme 的初始化脚本（重放出
+//     2026-11-29 query_balance 回执的 1300/4000 借 50 / 贷 50 / 余额 0（各 2 笔））、
+//     预置上游流水、真实租户 northwind 账本与预期初始余额（如实标注非线上重置接口实测回执）；
+//   - lib/erp-demo-tenant-replay.js：故事判据用的演示租户重置与初始化重放口径器
+//     （非账本内核替代；非演示租户 fail-closed 拒绝）。
 //
 // 能力缺失 / 字段漂移 / 契约不在时具名报红（exit 1），不做 TODO 桩。
 
@@ -58,6 +65,11 @@ import {
   checkCreditOrder,
   evaluateCreditPosition,
 } from "../lib/erp-credit-exposure.js";
+import {
+  computeBalances,
+  isDemoTenant,
+  resetAndReplayDemoTenant,
+} from "../lib/erp-demo-tenant-replay.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CREDIT_RECEIPT_REL = "receipts/acme-credit-exceeded-2026-12-28.json";
@@ -797,6 +809,168 @@ const CHECKS = {
     if (risks.reserve_credit !== "write") fail(`reserve_credit 风险面=${risks.reserve_credit}（应 write）`);
 
     return `超额度拒绝真跑回执（${receiptPath}，2026-12-28 本地真跑 fd-erp-ledger-mcp@${String(prov.ledger_commit).slice(0, 7)} + 真实 PostgreSQL 临时库）：额度 ${position.limit} / AR ${position.ar_balance} / 占用 ${position.reserved} / 可用 ${position.available}，新单 ${fmtAmount(newOrder)} → CREDIT_EXCEEDED「${msg}」，缺口 ${fmtAmount(expectedGap)}；拒绝未新增占用行（${inv.reservation_rows_before}→${inv.reservation_rows_after}）且可用保持 ${inv.available_after}；额度边界 99,992.50 放行剩余 0.00`;
+  },
+
+  // ── acc-erp-rp-1：演示租户已有上游流水 → 重置并重放初始化 → 余额回初始值、重放两次逐项一致 ──
+  "us-erp-demo-tenant-replay.acc-erp-rp-1": () => {
+    const e = erpEntry();
+    const quickstart = String(e.dossier?.quickstart ?? "");
+    if (!/演示租户/.test(quickstart)) {
+      fail(`erp dossier.quickstart 未指向演示租户形态：${quickstart}`);
+    }
+    if (String(e.demo?.prompt ?? "") !== quickstart) {
+      fail(`erp demo.prompt 与 dossier.quickstart 不一致：${e.demo?.prompt}`);
+    }
+
+    // 初始余额的实测锚：2026-11-29 query_balance 回执（acme）
+    const { payload } = demoBalances();
+    const receiptByCode = balancesByAccount(payload);
+
+    const fixture = load("test/fixtures/erp/demo-tenant-replay.json");
+    const note = String(fixture.source?.init_script_note ?? "");
+    if (!/不是线上重置接口/.test(note) || !/实测回执/.test(note)) {
+      fail("demo-tenant-replay fixture 未如实标注「不是线上重置接口实测回执」（不伪造线上证据）");
+    }
+    if (!Array.isArray(fixture.demo_tenants) || !fixture.demo_tenants.includes(payload.tenant)) {
+      fail(`fixture demo_tenants=${JSON.stringify(fixture.demo_tenants)} 未含演示租户 ${payload.tenant}`);
+    }
+    const initScript = fixture.init_script;
+    if (!initScript || initScript.tenant !== payload.tenant) {
+      fail(`fixture init_script.tenant=${initScript?.tenant} 与演示租户 ${payload.tenant} 不一致`);
+    }
+    const expectedInitial = fixture.expected_initial_balances;
+    if (!expectedInitial || expectedInitial.tenant !== payload.tenant) {
+      fail(`fixture expected_initial_balances.tenant=${expectedInitial?.tenant} 与演示租户 ${payload.tenant} 不一致`);
+    }
+
+    // 初始化脚本重算出的余额 = fixture 预期初始值 = 2026-11-29 实测回执逐项一致
+    const initialRows = computeBalances(initScript.entries);
+    if (JSON.stringify(initialRows) !== JSON.stringify(expectedInitial.balances)) {
+      fail(`初始化脚本重算余额=${JSON.stringify(initialRows)} 与 fixture 预期初始值不一致`);
+    }
+    for (const row of initialRows) {
+      const receipt = receiptByCode.get(row.account_code);
+      if (!receipt) fail(`演示租户初始科目 ${row.account_code} 不在 2026-11-29 query_balance 实测回执`);
+      for (const key of ["debit", "credit", "balance"]) {
+        if (requireAmount(receipt, key, `receipt.${row.account_code}`) !== micro(row[key], `initial.${row.account_code}.${key}`)) {
+          fail(`初始科目 ${row.account_code}.${key}=${row[key]} 与 2026-11-29 实测回执 ${receipt[key]} 不一致`);
+        }
+      }
+      if (Number(receipt.entries) !== row.entries) {
+        fail(`初始科目 ${row.account_code}.entries=${row.entries} 与实测回执 ${receipt.entries} 不一致`);
+      }
+    }
+
+    const store = structuredClone(fixture);
+    const realTenant = Object.keys(store.tenants ?? {}).find(
+      (t) => t !== payload.tenant && !(fixture.demo_tenants ?? []).includes(t),
+    );
+    const realTenantBefore = realTenant ? JSON.stringify(store.tenants[realTenant]) : null;
+    const dirtyEntries = store.tenants[payload.tenant]?.entries ?? [];
+    if (dirtyEntries.length <= initScript.entries.length) {
+      fail(`演示租户上游流水未预置（现有 ${dirtyEntries.length} 笔 ≤ 初始化 ${initScript.entries.length} 笔）`);
+    }
+    const dirtyBalances = computeBalances(dirtyEntries);
+    if (JSON.stringify(dirtyBalances) === JSON.stringify(initialRows)) {
+      fail("演示租户上游流水未改变余额（重置前已等于初始值，场景失效）");
+    }
+
+    const opts = { initScript, demoTenants: fixture.demo_tenants };
+    const first = resetAndReplayDemoTenant(store, payload.tenant, opts);
+    if (first.discardedEntries !== dirtyEntries.length) {
+      fail(`首次重置丢弃流水数=${first.discardedEntries}（应 ${dirtyEntries.length}）`);
+    }
+    if (first.resetToEmpty !== true || first.entriesApplied !== initScript.entries.length) {
+      fail(`首次重置未从空账本重放初始化：resetToEmpty=${first.resetToEmpty} entriesApplied=${first.entriesApplied}`);
+    }
+    if (JSON.stringify(first.balances) !== JSON.stringify(expectedInitial)) {
+      fail(`首次重置后余额=${JSON.stringify(first.balances)} 未回到初始值 ${JSON.stringify(expectedInitial)}`);
+    }
+    const afterFirst = store.tenants[payload.tenant]?.entries ?? [];
+    if (afterFirst.length !== initScript.entries.length) {
+      fail(`重置后账本仍残留上游流水：${afterFirst.length} 笔（应 ${initScript.entries.length} 笔）`);
+    }
+    if (JSON.stringify(computeBalances(afterFirst)) !== JSON.stringify(initialRows)) {
+      fail("重置后账本分录重算余额与初始化脚本不一致");
+    }
+
+    // 重放间隔期再产生一笔流水，第二次重置+重放仍必须回到同一初始值
+    store.tenants[payload.tenant].entries.push({
+      id: "ACME-JE-9999",
+      date: "2026-12-10",
+      memo: "重放间隔期新增流水",
+      lines: [
+        { accountCode: "1300", direction: "debit", amount: "33.33", currency: "CNY" },
+        { accountCode: "4000", direction: "credit", amount: "33.33", currency: "CNY" },
+      ],
+    });
+    const second = resetAndReplayDemoTenant(store, payload.tenant, opts);
+    if (JSON.stringify(second.balances) !== JSON.stringify(first.balances)) {
+      fail(`重放两次余额读数不逐项一致：first=${JSON.stringify(first.balances)} second=${JSON.stringify(second.balances)}`);
+    }
+    const firstRows = first.balances.balances;
+    const secondRows = second.balances.balances;
+    if (firstRows.length !== secondRows.length) fail("重放两次科目行数不一致");
+    for (let i = 0; i < firstRows.length; i += 1) {
+      if (JSON.stringify(firstRows[i]) !== JSON.stringify(secondRows[i])) {
+        fail(`重放两次第 ${i} 行余额不一致：${JSON.stringify(firstRows[i])} vs ${JSON.stringify(secondRows[i])}`);
+      }
+    }
+    if (JSON.stringify(second.entries) !== JSON.stringify(first.entries)) {
+      fail("重放两次落账分录不一致");
+    }
+    if (second.digest !== first.digest) {
+      fail(`重放两次摘要不一致：${first.digest} vs ${second.digest}`);
+    }
+    if (second.discardedEntries !== initScript.entries.length + 1) {
+      fail(`第二次重置丢弃流水数=${second.discardedEntries}（应 ${initScript.entries.length + 1}）`);
+    }
+    if (realTenantBefore !== null && JSON.stringify(store.tenants[realTenant]) !== realTenantBefore) {
+      fail(`重置演示租户时误改了真实租户 ${realTenant} 的账本`);
+    }
+
+    return `演示租户 ${payload.tenant} 重置重放：预置 ${dirtyEntries.length} 笔上游流水余额已偏离初始值 → 丢弃后从空账本重放 ${initScript.id}（${initScript.entries.length} 笔分录），余额回到初始值 1300/4000 借 50.00 / 贷 50.00 / 余额 0.00（各 2 笔，与 2026-11-29 实测回执逐项一致）；间隔期再增流水后二次重放余额/分录/摘要逐项一致（digest=${first.digest.slice(0, 12)}…）`;
+  },
+
+  // ── acc-erp-rp-2：非演示租户发起同样重置 → 被拒绝，真实租户账本无变化 ──
+  "us-erp-demo-tenant-replay.acc-erp-rp-2": () => {
+    const { payload } = demoBalances();
+    const fixture = load("test/fixtures/erp/demo-tenant-replay.json");
+    const realTenant = Object.keys(fixture.tenants ?? {}).find(
+      (t) => t !== payload.tenant && !(fixture.demo_tenants ?? []).includes(t),
+    );
+    if (!realTenant) fail("demo-tenant-replay fixture 缺非演示租户账本");
+    if (isDemoTenant(realTenant, fixture.demo_tenants)) {
+      fail(`真实租户 ${realTenant} 被误判为演示租户`);
+    }
+    const store = structuredClone(fixture);
+    const before = structuredClone(store);
+    const realBefore = computeBalances(store.tenants[realTenant].entries);
+
+    const opts = { initScript: fixture.init_script, demoTenants: fixture.demo_tenants };
+    expectErrorCode(
+      () => resetAndReplayDemoTenant(store, realTenant, opts),
+      "NON_DEMO_TENANT",
+      `非演示租户 ${realTenant} 重置`,
+    );
+    if (JSON.stringify(store) !== JSON.stringify(before)) {
+      fail("非演示租户重置被拒后 store 仍被改动（真实租户或演示租户账本发生变化）");
+    }
+    const realAfter = computeBalances(store.tenants[realTenant].entries);
+    if (JSON.stringify(realAfter) !== JSON.stringify(realBefore)) {
+      fail(`真实租户 ${realTenant} 账本余额发生变化：${JSON.stringify(realBefore)} → ${JSON.stringify(realAfter)}`);
+    }
+    // 未知租户同样 fail-closed
+    expectErrorCode(
+      () => resetAndReplayDemoTenant(store, "ghost_tenant", opts),
+      "NON_DEMO_TENANT",
+      "未知租户重置",
+    );
+    if (JSON.stringify(store) !== JSON.stringify(before)) {
+      fail("未知租户重置被拒后 store 仍被改动");
+    }
+
+    return `非演示租户 ${realTenant}（及未知租户 ghost_tenant）发起重置均被拒（NON_DEMO_TENANT，重置只作用于演示租户 ${payload.tenant}）；真实租户账本 ${store.tenants[realTenant].entries.length} 笔分录、余额 ${realAfter.map((r) => `${r.account_code} 借 ${r.debit}/贷 ${r.credit}/余 ${r.balance}`).join("；")} 逐字节无变化`;
   },
 };
 
