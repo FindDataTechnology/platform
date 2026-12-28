@@ -1,0 +1,12 @@
+# erp us-erp-readonly-agent-access 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-erp-readonly-agent-access
+    scenario: acc-erp-12
+    kind: command-succeeds
+    target: node scripts/test-erp-stories.mjs --story us-erp-readonly-agent-access --scenario acc-erp-12
+    expect: "pass"
+  - story: us-erp-readonly-agent-access
+    scenario: acc-erp-13
+    kind: command-succeeds
+    target: node scripts/test-erp-stories.mjs --story us-erp-readonly-agent-access --scenario acc-erp-13
+    expect: "pass"

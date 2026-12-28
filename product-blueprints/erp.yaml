@@ -17,7 +17,7 @@
 # - status.kind=available / last_verified=2026-11-30；evidence public_ok=true 2026-12-06
 
 schema: product-blueprint/v1
-version: 12
+version: 13
 updated: 2026-12-29
 
 vision: >-
@@ -190,6 +190,8 @@ user_stories:
     status: draft
     roles: [r-agent]
     domains: [erp]
+    links:
+      changes: [erp-readonly-agent-access-evidence]
     acceptance:
       - id: acc-erp-12
         given: 演示账号已配只读凭据（dossier.faq 第一条）
@@ -285,6 +287,18 @@ user_stories:
 
 
 history:
+  - version: 13
+    date: 2026-12-29
+    note: >-
+      us-erp-readonly-agent-access 挂 erp-readonly-agent-access-evidence：2 条场景判据（acc-erp-12
+      演示账号只读凭据调 query_balance → 200 allowed 返回 acme 1300/4000 借 50/贷 50/余额 0（各 2 笔）
+      = example_exchange 2026-11-30，不要求写权限；acc-erp-13 同一只读凭据过账/修改分录 → 明确拒绝
+      READONLY_CREDENTIAL_FORBIDDEN 403 / 工具边界 WRITE_SCOPE_REQUIRED，账簿逐表摘要不变）；并冻结
+      2026-12-29 本地真跑回执 receipts/acme-readonly-access-2026-12-29.json（fd-erp-ledger-mcp@34e8e40
+      真实 BearerAuthMiddleware 验真 RS256 line:read 票 → safe_tool → tools.py + 真实 PostgreSQL 临时库；
+      query_balance 2 行读数一致、20/20 写工具 WRITE_SCOPE_REQUIRED 拒绝、24 张表行数/md5 不变、
+      line:write 控制票放行 4→6；provenance=local-real-run 非生产线上调用回执）；status 保持 draft
+      （不手改 verified）。
   - version: 12
     date: 2026-12-29
     note: >-
