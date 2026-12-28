@@ -1,0 +1,14 @@
+# marketing 故事场景证据声明（story-evidence-binding 格式）：us-mkt-inquiry-handoff 两场景。
+# 判据直接调用真实实现（lib/marketing-inquiry-handoff.js + 内存 SQLite 真跑同一份建表语句），
+# 不读静态文案、不伪造回执；路由/迁移真路径由 test/marketing-inquiry-handoff.test.mjs 覆盖。
+scenarios:
+  - story: us-mkt-inquiry-handoff
+    scenario: acc-mkt-inq-1
+    kind: command-succeeds
+    target: node scripts/test-marketing-stories.mjs --story us-mkt-inquiry-handoff --scenario acc-mkt-inq-1
+    expect: "pass"
+  - story: us-mkt-inquiry-handoff
+    scenario: acc-mkt-inq-2
+    kind: command-succeeds
+    target: node scripts/test-marketing-stories.mjs --story us-mkt-inquiry-handoff --scenario acc-mkt-inq-2
+    expect: "pass"

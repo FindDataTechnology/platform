@@ -1,0 +1,153 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-079-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "收口 marketing 故事 us-mkt-inquiry-handoff（访客咨询从落地页客服台进队列，不落空）：基于当前集成分支核验上一批已落地的 lib/marketing-inquiry-handoff.js、server/routes/marketing-inquiries.js、db.js v162 迁移与既有场景探针（acc-mkt-inq-1 / acc-mkt-inq-2 两条真跑 pass，test/marketing-inquiry-handoff.test.mjs 6/6 pass），新增故事证据载体 change marketing-inquiry-handoff-evidence（acceptance.yaml 声明两条场景 + spec 增量与主 spec 同步），并在 product-blueprints/marketing.yaml 为故事登记 links.changes（接续当前 version 6 升到 7，故事 status 保持 draft，不手改 verified）；重新扫描 board 后 no_linked_change 已消失、scenarioCoverage declared=2/missing=[]。",
+    "changes": [
+      {
+        "area": "openspec/changes/marketing-inquiry-handoff-evidence/（.openspec.yaml、proposal.md、acceptance.yaml、tasks.md、tasks.yaml、specs/marketing-inquiry-handoff-evidence/spec.md）与 openspec/specs/marketing-inquiry-handoff-evidence/spec.md",
+        "description": "新增故事证据载体 change：frontmatter 声明 stories=[us-mkt-inquiry-handoff] 并带 ## Stories 段；acceptance.yaml 以 command-succeeds 把 acc-mkt-inq-1 / acc-mkt-inq-2 绑定到既有场景探针 node scripts/test-marketing-stories.mjs --story us-mkt-inquiry-handoff --scenario acc-mkt-inq-1|2（expect pass）；spec delta 锁住两条场景判据（提交返回可核受理编号且营销侧队列出现该条含来源页；运营回写 已联系/已转线索 后访客凭编号可查状态、闭集外被拒、流转台账 3 条）及声明/蓝图双侧登记口径，并同步落盘 openspec/specs/marketing-inquiry-handoff-evidence/spec.md（主 spec 用 ## Requirements 段）；tasks.yaml 带 review_verify: combined 与 implement/verify 两卡验收命令。"
+      },
+      {
+        "area": "product-blueprints/marketing.yaml",
+        "description": "为 us-mkt-inquiry-handoff 登记 links.changes: [marketing-inquiry-handoff-evidence]，接续当前蓝图 version 6 升到 7、updated 置 2026-12-29 并追加 history v7 说明；故事正文、acceptance 与 status: draft 保持不变（不手改 verified）。"
+      },
+      {
+        "area": "lib/marketing-inquiry-handoff.js / server/routes/marketing-inquiries.js / db.js / server/auth.js / gateway/index.js / test/marketing-inquiry-handoff.test.mjs / scripts/test-marketing-stories.mjs（核验，未改动）",
+        "description": "上一批 pkt-026 已落地的实现与探针：MarketingInquiryStore 提供 submitInquiry（INQ-YYYYMMDD-XXXXXXXX 随机不可枚举受理编号、同事务写初始状态事件）、queue（含 source_page 与状态计数）、updateStatus（状态闭集 new/contacted/converted_to_lead，中文标签 待对接/已联系/已转线索，状态变化才追加流转事件）、inquiryStatus（访客侧凭编号查状态且不回传 contact）；公开面 /api/marketing/public/inquiries* 位于 AUTH_EXEMPT_PREFIXES 匿名前缀下并自带 origin allowlist，运营面 /api/marketing/inquiries/* 走全局会话闸；db.js v162 迁移建 marketing_inquiries / marketing_inquiry_events 两张表。本包复跑确认行为成立，未重复实现、未改探针。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-079-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog）并把 status 置为 review，保留原 id/template/objectType/kind 不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-marketing-stories.mjs --story us-mkt-inquiry-handoff --scenario acc-mkt-inq-1",
+        "result": "pass us-mkt-inquiry-handoff.acc-mkt-inq-1: 提交返回受理编号 INQ-20261228-XFDFYB8Y，队列可见（含来源页）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-marketing-stories.mjs --story us-mkt-inquiry-handoff --scenario acc-mkt-inq-2",
+        "result": "pass us-mkt-inquiry-handoff.acc-mkt-inq-2: 状态回写 已联系→已转线索，访客凭编号查到同一状态，闭集外被拒（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/marketing-inquiry-handoff.test.mjs",
+        "result": "tests 6 / pass 6 / fail 0（真实 app.db 迁移链 v162 + express loopback HTTP：迁移建表、受理编号/队列含来源页、状态回写/访客查询、跨站 403/缺字段 400/CORS、默认 getDb 装配、匿名豁免边界；退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs marketing-inquiry-handoff-evidence",
+        "result": "marketing-inquiry-handoff-evidence: 2 scenario declaration(s) valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/marketing.yaml",
+        "result": "product-blueprints/marketing.yaml: OK — 12 story(ies), version 7；✔ strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate marketing-inquiry-handoff-evidence --type change --strict && openspec validate marketing-inquiry-handoff-evidence --type spec --strict",
+        "result": "Change 'marketing-inquiry-handoff-evidence' is valid；Specification 'marketing-inquiry-handoff-evidence' is valid（均退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs board --product=marketing（解析 us-mkt-inquiry-handoff 行）",
+        "result": "changes=[marketing-inquiry-handoff-evidence]（gateVerdict=null）；scenarioCoverage total=2 / declared=2 / missing=[]；reasons=[not_approved, change_not_passed, evidence_missing]（no_linked_change 已消失；剩余项因故事仍为 draft 且 change 尚未过 Tide gate 判定）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "退出码 1：输出 1289 行既有跨仓/联邦关联告警（zhiyantai-internal 读不到等）；grep 输出中不含 marketing-inquiry-handoff-evidence、us-mkt-inquiry-handoff 或 marketing.yaml 的任何告警或错误",
+        "status": "failed"
+      },
+      {
+        "command": "validateObjectDocument({ worktree, doc: pkt-079 change-summary object doc })（lib/development-doc-objects.js）",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；errors=[]（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出（退出码 0）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事 status 保持 draft，未手改 verified；acc-mkt-inq-1 / acc-mkt-inq-2 场景证据需等 Tide 门禁落地本 change 时按 acceptance.yaml 声明执行探针后生成，当前 board 上该 change gateVerdict 仍为 null（change_not_passed / evidence_missing），本包不伪造证据。",
+      "既有场景探针用内存 SQLite 真跑同一份建表语句 + 存储逻辑；路由/迁移真路径（v162 迁移、真实 loopback HTTP、origin 白名单、匿名豁免边界）由 test/marketing-inquiry-handoff.test.mjs 6 条测试覆盖，两者合起来对应两条验收场景。",
+      "实现口径诚实边界：本模块只负责「受理编号 + 队列 + 状态回写 + 凭编号查状态」，不发送通知、不自动建线索（「已转线索」是运营回写的状态，不假装已入 CRM）。",
+      "本 worktree 原本没有 node_modules，为跑测试建立 node_modules → /Users/chengsishi/finddata/paas/node_modules 符号链接（.gitignore 忽略，不入库）。",
+      ".facet-acp-sessions.json 被运行态会话追加了记录，属 harness 运行时状态、非本工作包改动，未修改也未纳入交付说明。",
+      "上一轮 pkt-079 分支（3c31c78be8）基于旧基线且改动了 marketing.yaml 的 version 5→6，与已合并的 pkt-064 同格冲突未落集成；本包基于当前集成分支（含 pkt-064 的 version 6）重做为 6→7，不重复实现业务逻辑。"
+    ],
+    "followUps": [
+      "Tide 集成落地后运行 story-evidence 聚合，由门禁按 acceptance.yaml 声明执行 acc-mkt-inq-1 / acc-mkt-inq-2 探针并结算 us-mkt-inquiry-handoff 状态；故事是否从 draft 转 ready 由主理人拍板，不手改蓝图状态。",
+      "归档 marketing-inquiry-handoff-evidence 时确认 specs/marketing-inquiry-handoff-evidence/spec.md 已合并到 openspec/specs/marketing-inquiry-handoff-evidence/spec.md（已同步落盘）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/marketing-inquiry-handoff-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/marketing-inquiry-handoff-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/marketing-inquiry-handoff-evidence/specs/marketing-inquiry-handoff-evidence/spec.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/marketing-inquiry-handoff-evidence/tasks.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/marketing-inquiry-handoff-evidence/spec.md"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-marketing-stories.mjs"
+    },
+    {
+      "id": "inquiry-handoff-lib",
+      "path": "../../../../../lib/marketing-inquiry-handoff.js"
+    },
+    {
+      "id": "inquiry-routes",
+      "path": "../../../../../server/routes/marketing-inquiries.js"
+    },
+    {
+      "id": "inquiry-handoff-test",
+      "path": "../../../../../test/marketing-inquiry-handoff.test.mjs"
+    },
+    {
+      "id": "marketing-blueprint",
+      "path": "../../../../../product-blueprints/marketing.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-079 收口（sprint-20261229-000715）：基于当前集成分支重做 us-mkt-inquiry-handoff 的 story-evidence 载体 change marketing-inquiry-handoff-evidence（acceptance.yaml 声明 acc-mkt-inq-1 / acc-mkt-inq-2 + spec delta 与主 spec 同步），在 marketing.yaml 登记 links.changes 并升 version 6→7（status 保持 draft），复跑两条场景探针与 6 条路由/迁移测试全过，填入真实验证输出与 refs，status 置 review"
+    }
+  ]
+}
