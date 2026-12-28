@@ -2,6 +2,10 @@
 appId: com.finddata.platform
 ---
 - launchApp
+- startRecording:
+    path: language-switch-walkthrough
+    label: Record the language-switch walkthrough
+    optional: true
 - tapOn:
     id: 'settings-entry'
 - waitForAnimationToEnd
@@ -18,3 +22,4 @@ appId: com.finddata.platform
 - takeScreenshot:
     path: language-03-settings-zh-restored
     label: Switching back to Simplified Chinese restores the Chinese UI
+- stopRecording

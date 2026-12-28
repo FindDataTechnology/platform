@@ -257,6 +257,8 @@ node scripts/tide-import-raw-evidence.mjs \
 
 映射关系是 Tide 侧受管的声明式配置，规范位置固定为 `openspec/changes/<change>/notes/verify-evidence-map.json`（随 change 进入仓库、可评审/可追溯），不再依赖临时手写文件：
 
+- **移动端 `app-e2e` 专用导入器**：`node scripts/tide-import-mobile-evidence.mjs --repo <owner/repo> --run-id <id> --change <change-id> --workspace <worktree>` 会校验 run 成功状态与 `headSha`、下载 `android-e2e-evidence` / `ios-e2e-evidence`、校验 `mobile-e2e-evidence-index/1` 和全部截图/录屏 sha256，自动写入 canonical `verify-evidence-map.json`（每平台每 flow 一个场景，29 张截图 + 8 段录屏）并调用 `mapRawEvidenceToBundle` 产出 mapped bundle；单平台导入保留顶层 `storyId`（`us-mcd-android-cloud` / `us-mcd-ios-sim-evidence`），双平台在映射里保留 `storyMapping`。缺录屏、run 失败、commit 不符、字节篡改都 fail-closed（缺录屏为 `blocked`）；离线可用 `--dir <evidence-dir> --platform <android|ios>`。详见 `docs/zhiyu-mobile-device-walkthrough.md` §4.4。
+
 - schema `verify-evidence-map/1`：声明 `mappingId`、`changeId`、`title`、`verifier`、`verdict`、`summary`、`scenarios`、`customerView`、`repro`，以及 raw root 下的**映射规则**；
 - 每条规则把 raw 文件匹配（`match`，支持 `*` / `**` / `?`）到场景 artifact：`id`、`kind`、`caption`、`visibility`、可选 `required:false`、可选 `file` 落点模板（`{name}/{base}/{ext}/{index}`，多文件匹配时必须含 `{name}/{base}/{index}`）；
 - **覆盖校验 fail-closed**：raw receipt 里的每个文件都必须被某条规则映射，或在 `unmapped` glob 里显式忽略（或显式 `unmappedPolicy: "ignore"`）；否则编译报 `MAP_UNMAPPED_RAW_FILES`；同一个 raw 文件不能被两条规则重复映射（`MAP_RAW_FILE_REUSED`），落点/生成 artifact id 冲突也会拒绝；

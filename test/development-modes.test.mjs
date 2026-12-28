@@ -188,7 +188,7 @@ test("fast-sprint development mode validates, snapshots materials, and is listed
   const validate = await runModeCli(["validate", "--repo", REPO_ROOT]);
   assert.equal(validate.code, 0, JSON.stringify(validate));
   assert.equal(validate.out.ok, true);
-  assert.equal(validate.out.results.length, 7);
+  assert.equal(validate.out.results.length, 8);
   const fastValidated = validate.out.results.find((r) => r.id === "fast-sprint");
   assert.equal(fastValidated.ok, true);
   assert.equal(fastValidated.documents.length, 2);

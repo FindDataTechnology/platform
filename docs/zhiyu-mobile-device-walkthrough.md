@@ -93,9 +93,10 @@ seq 12..31；`stream?after=61&wait=0` → 空增量、游标不动），但 Maes
 ### 4.1 覆盖范围：不是只有 capture 7 张
 
 `app-e2e.yml` 的 Android / iOS 两条模拟器通道运行**同一套 8 条 Maestro flow**，
-每条 flow 都带稳定截图 checkpoint，共 **29 个**，两端各产一份；`capture` 额外带
-过程录屏。每次运行的原始材料写入 artifact（`if: always()`，保留 30 天）：Android
-为 `android-e2e-evidence`（宿主机 `/tmp/app-evidence/`），iOS 为
+每条 flow 都带稳定截图 checkpoint，共 **29 个**，两端各产一份；**8 条 flow 均带
+`startRecording` / `stopRecording` 过程录屏**（`<flow>-walkthrough`，
+`optional: true`）。每次运行的原始材料写入 artifact（`if: always()`，保留 30 天）：
+Android 为 `android-e2e-evidence`（宿主机 `/tmp/app-evidence/`），iOS 为
 `ios-e2e-evidence`（`ios-art/evidence/`）。
 
 | flow | capability | checkpoint 数 | 覆盖的用户可见能力 |
@@ -122,9 +123,13 @@ node e2e/mobile-checkpoints.mjs validate
 ### 4.2 单一事实源：`e2e/mobile-checkpoints.json`
 
 每个 checkpoint 在 catalog 中声明 `id`、`title`、`description`，所属 flow 声明
-`capability` / `title`；每个 checkpoint 预留 `story` 字段（当前 `null`），后续
-填入蓝图 story id 后，`evidence/index.json` 会原样带入该字段，成为「蓝图故事 ↔
-CI 视觉证据」的挂接点。Maestro YAML 只负责在正确的交互时刻拍照：
+`capability` / `title`；每个 checkpoint 的 `story` 是**平台映射对象**（当前为
+`{"android":"us-mcd-android-cloud","ios":"us-mcd-ios-sim-evidence"}`，对应
+`product-blueprints/mobile-cloud-dev.yaml` 的两条移动端证据 story）。
+`evidence/index.json` 原样带入该映射，`tide-import-mobile-evidence.mjs` 在单平台
+导入时把它写成 bundle 顶层 `storyId`，双平台合并时写入
+`verify-evidence-map.json` 的 `storyMapping`（同一 bundle 不能有两个 storyId）。
+Maestro YAML 只负责在正确的交互时刻拍照：
 
 ```yaml
 - takeScreenshot:
@@ -135,7 +140,8 @@ CI 视觉证据」的挂接点。Maestro YAML 只负责在正确的交互时刻�
 **AI 新增 / 修改 checkpoint 的标准步骤**（工具会给出确定性的报错，不靠记忆）：
 
 1. 在 `e2e/mobile-checkpoints.json` 对应 flow 的 `checkpoints` 中按执行顺序增改
-   条目（`id` 全局唯一，`title` / `description` 必填，`story` 可空）。
+   条目（`id` 全局唯一，`title` / `description` 必填，`story` 为 `null`、字符串或
+   `{android, ios}` 平台映射，三者都合法）。
 2. 用 `node e2e/mobile-checkpoints.mjs snippet <id> "<label>"` 生成 YAML 片段，
    放在 `app/.maestro/<flow>.yaml` 中要证明的那个交互断言之后。
 3. 本地跑 `node e2e/mobile-checkpoints.mjs validate` 与
@@ -145,7 +151,11 @@ CI 视觉证据」的挂接点。Maestro YAML 只负责在正确的交互时刻�
 4. 跑 CI 时 `e2e/mobile-evidence-index.mjs` 会把 catalog 与真实产物对账，写入
    `index.json` 的 `checkpointCatalog`（`ok` / `missingFlows` /
    `missingCheckpoints` / `unexpectedCheckpoints` / `duplicateCheckpoints` /
-   `validationErrors`）；任一不符都会让 index 以非零码退出，**不会绿着丢图**。
+   `validationErrors` / `recordings` / `recordingsOk`）；任一截图不符都会让
+   index 以非零码退出，**不会绿着丢图**；缺少某条 flow 的 walkthrough 录屏会写
+   `recordingsOk:false` 并告警（导入时 verdict 置 `blocked`，不会冒充完整）。
+   静态 `validate` 同时要求每条 flow 有且仅有一个 `<flow>-walkthrough` 的
+   `optional: true` 录屏且 `startRecording`/`stopRecording` 成对。
 5. 新增 flow 时同步在 catalog 注册 flow 并在 Android / iOS workflow 里都加运行
    步骤；`scripts/test-mobile-checkpoints.mjs` 会校验 catalog 与所有 flow 同步、
    每条 flow 至少 1 个 checkpoint、capture 的 7 个历史稳定 id 不变，新增
@@ -153,14 +163,83 @@ CI 视觉证据」的挂接点。Maestro YAML 只负责在正确的交互时刻�
 
 ### 4.3 过程录屏与索引
 
-- 过程录屏：`capture/startRecording/capture-walkthrough.mp4`（`startRecording`
-  标了 `optional: true`，视频引擎异常不会把功能门禁拖红）。
+- 过程录屏：每条 flow 一份 `<flow>/startRecording/<flow>-walkthrough.mp4`
+  （`startRecording` 标了 `optional: true`，视频引擎异常不会把功能门禁拖红）；
+  Android 与 iOS artifact 各自包含 8 条 flow 的录屏。
 - Maestro 自己的 `manifest.json` / `commands.json` / 日志也在同一 bundle 内；
   `evidence/index.json` 由 `e2e/mobile-evidence-index.mjs` 生成，记录 run id、
   commit、catalog 版本、每个 checkpoint 的 `capability` / `title` /
-  `description` / `story`、文件字节数与 sha256，供后续把 checkpoint 映射到
-  蓝图故事并对比两次 CI 之间交互证据的变化。
+  `description` / `story`、文件字节数与 sha256、以及 `recordings` 对账结果，
+  供映射到蓝图故事并对比两次 CI 之间交互证据的变化。
 - 证据性质是 **mixed**：App、server.js、真实 local-zhiyu 内核和 PG 是本地的，
   ASR / AI 纪要上游是 `e2e/capture-upstream-mock.mjs` 的 stub；图表 / 房间 /
   附件 / dead-LLM 使用 `e2e/chaos-llm.js`、`e2e/zhiyu-gateway-mock.mjs` 与既有
-  mock 实例。引用时必须注明。
+  mock 实例。导入后每个 flow 场景的 `note` 会逐条写明真实层与 mock 层，引用时
+  必须保留说明。
+
+### 4.4 CI 视觉证据 → Tide verify 导入（`tide-import-mobile-evidence`）
+
+`app-e2e` 的视觉证据通过专门的确定性导入器进入 Tide 现有 managed mapping 链路
+（不调用模型，不手写 bundle）：
+
+```bash
+# 拉取成功 run 的 Android + iOS 两个 artifact 并导入（默认 --platform both）
+node scripts/tide-import-mobile-evidence.mjs \
+  --repo FindDataTechnology/platform --run-id <run-id> \
+  --change <change-id> --workspace <worktree>
+
+# 只导入单平台
+node scripts/tide-import-mobile-evidence.mjs \
+  --repo FindDataTechnology/platform --run-id <run-id> \
+  --change <change-id> --platform ios --workspace <worktree>
+
+# 离线/测试：直接读取已解压的 evidence 目录
+node scripts/tide-import-mobile-evidence.mjs \
+  --dir /tmp/app-evidence --platform android \
+  --change <change-id> --workspace <worktree> --expected-commit <sha>
+```
+
+导入器执行的校验与产物：
+
+1. **Run 门禁**：GitHub run 必须 `completed` + `success`，workflow 必须是
+   `app-e2e`，`headSha` 必须匹配 `--expected-commit`（默认 worktree `HEAD`），
+   artifact 不得过期或缺失。
+2. **字节/索引门禁**：递归找到唯一的 `mobile-e2e-evidence-index/1`，要求
+   `checkpointCatalog.ok=true`，逐一核对 29 张截图与 8 段录屏的路径、bytes、
+   sha256（index 内与 `files[]` 清单一致）；任何篡改或缺失直接拒绝。
+3. **raw 落盘**：只复制已验证的截图/录屏到
+   `.tide/evidence-raw/<change>/github-<run-id>-mobile-<platforms>/files/mobile/...`，
+   写 `ci-evidence-raw-import/1` 清单（含 run、commit、artifact、sha256）。
+4. **canonical mapping**：写
+   `openspec/changes/<change>/notes/verify-evidence-map.json`
+   （`verify-evidence-map/1`）：Android 8 个场景 + iOS 8 个场景（`android-<flow>` /
+   `ios-<flow>`），每个场景附该 flow 全部 checkpoint 截图（`kind: screenshot`）与
+   walkthrough 录屏（`kind: video`），共 74 个 artifact；全量
+   `evidenceMode: mixed` 并逐 flow 写 `note`；`visibility: internal`、
+   `customerView.visible: false`；单平台写顶层 `storyId`，双平台写 `storyMapping`
+   并在 bundle 省略顶层 storyId。
+5. **mapped bundle**：调用既有 `mapRawEvidenceToBundle`，生成
+   `openspec/changes/<change>/notes/verify-evidence/{bundle.json, summary.md,
+   import-receipt.json, raw-import-receipt.json, mapping-spec.json,
+   mapping-resolution.json}`，`environment.ci` 固定 provider=github、
+   repository、runId；`verifyEvidenceProvenance` 返回 `mapped-from-raw`。
+6. **诚实阻断**：任何一条 flow 缺录屏，对应场景 `result=blocked`、整体
+   `verdict=blocked`，并在输出 `recordingMissing` 列出缺口，不覆盖成 pass；
+   同 commit 的 29 张截图仍完整入包供排查。
+7. **冲突策略**：已有 raw 目录、canonical mapping 或 gate bundle 时默认拒绝；
+   只有显式 `--replace` 才覆盖。`--evidence-root`（默认
+   `$FACET_EVIDENCE_DIR`）会额外安装一份到 FACET 看板证据目录。
+
+测试：`node --test scripts/test-mobile-checkpoints.mjs`
+（13 项：catalog/录制对账/index 元数据）与
+`node --test scripts/test-mobile-evidence-import.mjs`（6 项：单平台、双平台、
+缺录屏 blocked、篡改/commit 不符拒绝、CLI `--dir`、GitHub API 模拟全链路）。
+
+**真实 artifact 探针（2026-12-29）**：对成功 run `52342982578`（commit
+`3bb6890ee529e96424028c9f3e400e592f27401f`，旧 CI 版本仅 capture 有录屏）的
+`android-e2e-evidence` 解压目录执行上述 `--dir` 导入：返回 `ok=true`、
+`verdict=blocked`、8 个场景、30 个 artifact（29 screenshot + 1 video），
+`recordingMissing` 准确列出缺录屏的 7 条 flow（pairing / tabs /
+language-switch / chat-stream / charts / zhiyu / zhiyu-attachment）。这证明
+旧证据不会冒充完整通过，且新 catalog 的平台 story 映射与新录屏要等新 workflow
+run 产出后才会让 verdict 变 `pass`。

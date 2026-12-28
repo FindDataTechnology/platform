@@ -3,10 +3,10 @@
 //
 // The Maestro artifact bundles (`--test-output-dir`) already carry the raw
 // manifest/commands/logs/screenshots/video for each flow. This index adds the
-// CI run identity, catalog metadata (capability / title / description / future
-// blueprint story id) and byte-level hashes so a later verification pass can
-// map named checkpoints onto blueprint stories and detect when evidence changed
-// between runs.
+// CI run identity, catalog metadata (capability / title / description /
+// platform-specific blueprint story id) and byte-level hashes so a later
+// verification pass can map named checkpoints onto blueprint stories and detect
+// when evidence changed between runs.
 //
 // The catalog `e2e/mobile-checkpoints.json` is a contract: every declared
 // checkpoint must exist in the artifact, and no undeclared takeScreenshot may
@@ -18,7 +18,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { loadCatalog, reconcileEvidence, validateCatalog } from "./mobile-checkpoints.mjs";
+import { loadCatalog, reconcileEvidence, reconcileRecordings, validateCatalog } from "./mobile-checkpoints.mjs";
 
 const root = process.argv[2];
 const platform = process.argv[3];
@@ -141,6 +141,7 @@ const flows = [
 ].sort();
 
 const reconcile = reconcileEvidence(catalog, { flows, checkpoints });
+const recordingReconcile = reconcileRecordings(catalog, recordings);
 
 const repo = process.env.GITHUB_REPOSITORY || "FindDataTechnology/platform";
 const runId = process.env.GITHUB_RUN_ID || null;
@@ -167,6 +168,8 @@ const index = {
     platforms: catalog.platforms || [],
     validationErrors: catalogStatus.errors,
     ...reconcile,
+    recordings: recordingReconcile,
+    recordingsOk: recordingReconcile.ok,
   },
   flows,
   checkpoints,
@@ -197,6 +200,18 @@ if (!reconcile.ok) {
   }
   for (const item of reconcile.duplicateCheckpoints) {
     console.error(`  duplicate checkpoint: ${item.flow}/${item.id}`);
+  }
+}
+if (!recordingReconcile.ok) {
+  console.warn("[evidence] walkthrough recordings incomplete:");
+  for (const item of recordingReconcile.missing) {
+    console.warn(`  missing recording: ${item.flow}/${item.path}`);
+  }
+  for (const item of recordingReconcile.unexpected) {
+    console.warn(`  unexpected recording: ${item.flow}/${item.path}`);
+  }
+  for (const item of recordingReconcile.duplicate) {
+    console.warn(`  duplicate recordings: ${item.flow} (${item.count})`);
   }
 }
 if (!catalogStatus.ok || !reconcile.ok) process.exitCode = 1;

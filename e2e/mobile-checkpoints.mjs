@@ -68,6 +68,72 @@ export function parseTakeScreenshotCommands(yamlText) {
   return commands;
 }
 
+/**
+ * Parse top-level Maestro `startRecording` / `stopRecording` commands.
+ * Every flow records one walkthrough video named `<flow>-walkthrough`.
+ */
+export function parseRecordingCommands(yamlText) {
+  const lines = String(yamlText ?? "").split(/\r?\n/);
+  const starts = [];
+  let stops = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const head = /^(\s*)-\s+startRecording:\s*$/.exec(lines[i]);
+    if (head) {
+      const indent = head[1].length;
+      const fields = {};
+      let j = i + 1;
+      for (; j < lines.length; j++) {
+        const line = lines[j];
+        if (!line.trim() || /^\s*#/.test(line)) continue;
+        const lineIndent = line.match(/^\s*/)[0].length;
+        if (lineIndent <= indent) break;
+        const kv = /^\s*([a-zA-Z0-9_-]+):\s*(.*?)\s*$/.exec(line);
+        if (kv) fields[kv[1]] = unquote(kv[2]);
+      }
+      starts.push({ path: fields.path || "", optional: fields.optional === "true", line: i + 1 });
+      continue;
+    }
+    if (/^(\s*)-\s+stopRecording\s*$/.test(lines[i])) {
+      stops += 1;
+      if (starts.length) starts[starts.length - 1].stopLine = i + 1;
+    }
+  }
+  return { starts, stops };
+}
+
+export function expectedRecordingPath(flow) {
+  return `${flow}-walkthrough`;
+}
+
+/** Resolve `story` (string, null, or {platform: storyId}) for a platform. */
+export function resolveStoryForPlatform(story, platform) {
+  if (story === undefined || story === null) return null;
+  if (typeof story === "string") return story.trim() || null;
+  if (typeof story === "object" && !Array.isArray(story)) {
+    const value = story[platform];
+    return typeof value === "string" && value.trim() ? value.trim() : null;
+  }
+  return null;
+}
+
+function validateStoryValue(story, platforms) {
+  if (story === undefined || story === null) return null;
+  if (typeof story === "string") return story.trim() ? null : "story must be null or a non-empty string";
+  if (typeof story !== "object" || Array.isArray(story)) {
+    return "story must be null, a non-empty string, or a {android, ios} story-id map";
+  }
+  const keys = Object.keys(story);
+  if (keys.length === 0) return "story map must contain at least one platform";
+  for (const key of keys) {
+    if (!SUPPORTED_PLATFORMS.has(key)) return `story map has unsupported platform "${key}"`;
+    if (!platforms.includes(key)) return `story map platform "${key}" is not in catalog.platforms`;
+    if (typeof story[key] !== "string" || !story[key].trim()) {
+      return `story.${key} must be a non-empty string`;
+    }
+  }
+  return null;
+}
+
 export function listMaestroFlowNames(flowsDir = DEFAULT_FLOWS_DIR) {
   if (!fs.existsSync(flowsDir)) return [];
   return fs
@@ -190,9 +256,8 @@ export function validateCatalog({
           errors.push(`checkpoint "${cp.id}" is missing non-empty ${field}`);
         }
       }
-      if (cp.story !== undefined && cp.story !== null && (typeof cp.story !== "string" || !cp.story.trim())) {
-        errors.push(`checkpoint "${cp.id}" story must be null or a non-empty string`);
-      }
+      const storyError = validateStoryValue(cp.story, Array.isArray(catalog.platforms) ? catalog.platforms : []);
+      if (storyError) errors.push(`checkpoint "${cp.id}" ${storyError}`);
     }
 
     if (!diskFlowSet.has(flow)) {
@@ -200,12 +265,27 @@ export function validateCatalog({
       continue;
     }
     const yamlPath = path.join(flowsDir, `${flow}.yaml`);
+    const yamlText = fs.readFileSync(yamlPath, "utf8");
     let commands;
     try {
-      commands = parseTakeScreenshotCommands(fs.readFileSync(yamlPath, "utf8"));
+      commands = parseTakeScreenshotCommands(yamlText);
     } catch (err) {
       errors.push(`flow "${flow}" YAML parse error: ${err.message}`);
       continue;
+    }
+    const recording = parseRecordingCommands(yamlText);
+    if (recording.starts.length !== 1) {
+      errors.push(`flow "${flow}" must declare exactly one startRecording (found ${recording.starts.length})`);
+    } else {
+      const start = recording.starts[0];
+      if (start.path !== expectedRecordingPath(flow)) {
+        errors.push(`flow "${flow}" startRecording path must be "${expectedRecordingPath(flow)}" (found "${start.path}")`);
+      }
+      if (!start.stopLine) errors.push(`flow "${flow}" startRecording is not paired with a later stopRecording`);
+      if (!start.optional) errors.push(`flow "${flow}" startRecording must be optional: true so video hiccups never fail the lane`);
+    }
+    if (recording.stops !== recording.starts.length) {
+      errors.push(`flow "${flow}" must pair every startRecording with one stopRecording (starts=${recording.starts.length}, stops=${recording.stops})`);
     }
     const observedIds = commands.map((c) => c.path);
     const declaredSet = new Set(declaredIds);
@@ -303,6 +383,35 @@ export function reconcileEvidence(catalog, { flows, checkpoints }) {
     unexpectedCheckpoints,
     duplicateCheckpoints,
   };
+}
+
+/**
+ * Check that every catalog flow produced its expected walkthrough recording.
+ * Returns { ok, missing, unexpected, duplicate }.
+ */
+export function reconcileRecordings(catalog, recordings = []) {
+  const expectedByFlow = new Map();
+  for (const flow of Object.keys(catalog.flows || {})) {
+    expectedByFlow.set(flow, expectedRecordingPath(flow));
+  }
+  const byFlow = new Map();
+  const unexpected = [];
+  const duplicate = [];
+  for (const rec of recordings || []) {
+    if (!byFlow.has(rec.flow)) byFlow.set(rec.flow, []);
+    byFlow.get(rec.flow).push(rec);
+    const base = rec.id || path.basename(String(rec.path ?? ""), path.extname(String(rec.path ?? "")));
+    if (!expectedByFlow.has(rec.flow) || base !== expectedByFlow.get(rec.flow)) {
+      unexpected.push({ flow: rec.flow, path: rec.path || base });
+    }
+  }
+  const missing = [];
+  for (const [flow, expected] of expectedByFlow) {
+    const list = byFlow.get(flow) || [];
+    if (list.length === 0) missing.push({ flow, path: expected });
+    if (list.length > 1) duplicate.push({ flow, count: list.length });
+  }
+  return { ok: missing.length === 0 && unexpected.length === 0 && duplicate.length === 0, missing, unexpected, duplicate };
 }
 
 function formatCoverage(coverage) {

@@ -22,6 +22,7 @@ import { scaffoldObjectDocuments } from "../../lib/development-doc-objects.js";
 import { buildJudgeContext, runJudgeGate } from "../../lib/development-judge.js";
 import { pruneDoubaoAcpLocalStorage } from "./doubao-storage.mjs";
 import { quotaContinueConfig } from "../../scripts/lib/quota-continue.mjs";
+import { resolvePacketConditions } from "../../lib/development-conditions.js";
 import {
   buildSprintPlan,
   resolveSprintName,
@@ -816,6 +817,13 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
     packet.resultMarker = parsed.marker;
     packet.summary = parsed.summary;
     const commit = commitPacketWorktree({ sprint, packet });
+    // Conditions derived from the actual diff (e.g. architecture_changed) must
+    // be visible to the gate evaluator, so pin commit provenance first.
+    if (commit.ok && commit.changed) {
+      packet.commitSha = commit.commitSha;
+      packet.changedFiles = commit.changedFiles;
+    }
+    packet.conditions = resolvePacketConditions(packet);
     const gateEval = evaluatePacketGates({
       method: modeMethod,
       documents: packet.documents ?? [],
@@ -831,8 +839,6 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
       packet.lastError = "commit failed: " + commit.error;
       markFailureClassification(packet, packet.lastError);
     } else if (commit.changed) {
-      packet.commitSha = commit.commitSha;
-      packet.changedFiles = commit.changedFiles;
       if (parsed.marker === "BLOCKED") {
         packet.status = "blocked";
       } else if (!gateEval.ok) {

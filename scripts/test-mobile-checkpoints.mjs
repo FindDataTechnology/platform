@@ -8,8 +8,12 @@ import { fileURLToPath } from "node:url";
 import {
   catalogCoverage,
   listMaestroFlowNames,
+  expectedRecordingPath,
+  parseRecordingCommands,
   parseTakeScreenshotCommands,
   reconcileEvidence,
+  reconcileRecordings,
+  resolveStoryForPlatform,
   validateCatalog,
 } from "../e2e/mobile-checkpoints.mjs";
 
@@ -26,12 +30,17 @@ function makeFixture() {
       "appId: com.example",
       "---",
       "- launchApp",
+      "- startRecording:",
+      "    path: a-walkthrough",
+      "    label: Record the demo walkthrough",
+      "    optional: true",
       "- takeScreenshot:",
       "    path: a-01-entry",
       "    label: Entry",
       "- takeScreenshot:",
       "    path: a-02-detail",
       "    label: Detail",
+      "- stopRecording",
       "",
     ].join("\n"),
   );
@@ -239,6 +248,9 @@ test("mobile-evidence-index enforces the catalog at runtime and carries metadata
       for (const cp of entry.checkpoints) {
         fs.writeFileSync(path.join(dir, `${cp.id}.png`), "fake png");
       }
+      const recDir = path.join(root, flow, "run", "startRecording");
+      fs.mkdirSync(recDir, { recursive: true });
+      fs.writeFileSync(path.join(recDir, `${expectedRecordingPath(flow)}.mp4`), "fake mp4");
     }
     const indexScript = path.join(REPO, "e2e/mobile-evidence-index.mjs");
     const ok = spawnSync(process.execPath, [indexScript, root, "android"], { cwd: REPO, encoding: "utf8" });
@@ -247,7 +259,9 @@ test("mobile-evidence-index enforces the catalog at runtime and carries metadata
     assert.equal(written.checkpointCatalog.ok, true);
     assert.equal(written.checkpoints.length, expectedCount);
     assert.equal(written.checkpoints.find((cp) => cp.id === "charts-01-bar").capability, "charts");
-    assert.equal(written.checkpoints.find((cp) => cp.id === "03-paused-live-caption").story, null);
+    assert.equal(written.checkpoints.find((cp) => cp.id === "03-paused-live-caption").story.ios, "us-mcd-ios-sim-evidence");
+    assert.equal(written.recordings.length, written.checkpointCatalog.flows ?? Object.keys(catalog.flows).length);
+    assert.equal(written.checkpointCatalog.recordingsOk, true);
 
     fs.rmSync(path.join(root, "capture", "run", "takeScreenshot", "03-paused-live-caption.png"));
     const broken = spawnSync(process.execPath, [indexScript, root, "android"], { cwd: REPO, encoding: "utf8" });
@@ -256,4 +270,52 @@ test("mobile-evidence-index enforces the catalog at runtime and carries metadata
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+test("every real flow records its walkthrough and the catalog carries platform story mappings", () => {
+  const catalog = validateCatalog({ root: REPO }).catalog;
+  assert.equal(catalog.flows.pairing.checkpoints[0].story.android, "us-mcd-android-cloud");
+  assert.equal(catalog.flows.pairing.checkpoints[0].story.ios, "us-mcd-ios-sim-evidence");
+  assert.equal(resolveStoryForPlatform(catalog.flows.capture.checkpoints[0].story, "ios"), "us-mcd-ios-sim-evidence");
+  assert.equal(resolveStoryForPlatform("legacy-story", "android"), "legacy-story");
+  assert.equal(resolveStoryForPlatform(null, "android"), null);
+  for (const [flow, entry] of Object.entries(catalog.flows)) {
+    const yaml = fs.readFileSync(path.join(REPO, "app/.maestro", `${flow}.yaml`), "utf8");
+    const recording = parseRecordingCommands(yaml);
+    assert.equal(recording.starts.length, 1, flow);
+    assert.equal(recording.starts[0].path, expectedRecordingPath(flow), flow);
+    assert.equal(recording.starts[0].optional, true, flow);
+    assert.ok(recording.starts[0].stopLine > recording.starts[0].line, flow);
+    for (const cp of entry.checkpoints) {
+      assert.ok(cp.story && cp.story.android && cp.story.ios, `${flow}/${cp.id} story mapping`);
+    }
+  }
+});
+
+test("validateCatalog rejects a flow without a paired optional walkthrough recording", () => {
+  const root = makeFixture();
+  try {
+    const yamlPath = path.join(root, "app/.maestro/a.yaml");
+    fs.writeFileSync(yamlPath, fs.readFileSync(yamlPath, "utf8").replace(/- stopRecording\n?/, ""));
+    let result = validateCatalog({ root });
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some((e) => e.includes("paired with a later stopRecording")), result.errors.join("\n"));
+    fs.writeFileSync(yamlPath, fs.readFileSync(yamlPath, "utf8").replace("optional: true", "optional: false") + "- stopRecording\n");
+    result = validateCatalog({ root });
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some((e) => e.includes("optional: true")), result.errors.join("\n"));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("reconcileRecordings requires the expected walkthrough per flow", () => {
+  const catalog = validateCatalog({ root: REPO }).catalog;
+  const recordings = Object.keys(catalog.flows).map((flow) => ({
+    flow,
+    path: `${flow}/startRecording/${flow}-walkthrough.mp4`,
+  }));
+  assert.equal(reconcileRecordings(catalog, recordings).ok, true);
+  const missing = reconcileRecordings(catalog, recordings.filter((r) => r.flow !== "pairing"));
+  assert.equal(missing.ok, false);
+  assert.deepEqual(missing.missing, [{ flow: "pairing", path: "pairing-walkthrough" }]);
 });

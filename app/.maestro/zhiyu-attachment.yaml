@@ -23,6 +23,10 @@
 appId: com.finddata.platform
 ---
 - launchApp
+- startRecording:
+    path: zhiyu-attachment-walkthrough
+    label: Record the zhiyu-attachment walkthrough
+    optional: true
 # Unpaired cold start lands on local Chat; Work opens the pairing screen.
 - extendedWaitUntil:
     visible:
@@ -120,3 +124,4 @@ appId: com.finddata.platform
 - takeScreenshot:
     path: attachment-02-sent-with-file
     label: Sent message with the attachment appears in the room stream
+- stopRecording

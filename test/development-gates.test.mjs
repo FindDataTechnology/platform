@@ -490,3 +490,79 @@ test("manual/judge gate decisions update gate results, approval audit log, and p
   assert.equal(hasBlockingGateFailures({ gateResults: [{ id: "review", required: true, status: "pending", blocking: true }] }), true);
   assert.equal(hasBlockingGateFailures({ gateResults: [{ id: "review", required: false, status: "failed", blocking: false }] }), false);
 });
+
+test("architecture_changed is derived from changedFiles when the packet has no explicit conditions", () => {
+  const wt = tmpDir("facet-gate-arch-");
+  try {
+    const snapshot = loadDevModeSnapshot("fast-sprint", { repoRoot: REPO_ROOT });
+    const packet = {
+      id: "pkt-arch",
+      resultMarker: "DONE",
+      lastError: null,
+      documents: [
+        {
+          id: "architecture-impact",
+          title: "架构规格更新",
+          stage: "land",
+          required: false,
+          when: "architecture_changed",
+          path: "docs/tide/sprints/s1/pkt-arch-architecture-impact.md",
+          template: { id: "doc-architecture-spec", version: "1.1.0" },
+        },
+      ],
+    };
+    let evaluated = evaluatePacketGates({ method: snapshot.method, documents: packet.documents, packet, worktree: wt });
+    assert.equal(evaluated.documentResults[0].status, "not_applicable");
+
+    evaluated = evaluatePacketGates({
+      method: snapshot.method,
+      documents: packet.documents,
+      packet: { ...packet, changedFiles: ["lib/development-gates.js"] },
+      worktree: wt,
+    });
+    assert.notEqual(evaluated.documentResults[0].status, "not_applicable");
+    assert.equal(evaluated.documentResults[0].applicable, true);
+    assert.equal(evaluated.ok, true, "architecture-impact is optional and must not block");
+
+    evaluated = evaluatePacketGates({
+      method: snapshot.method,
+      documents: packet.documents,
+      packet: { ...packet, changedFiles: ["app/src/lib/foo.ts"] },
+      worktree: wt,
+    });
+    assert.equal(evaluated.documentResults[0].status, "not_applicable");
+  } finally {
+    fs.rmSync(wt, { recursive: true, force: true });
+  }
+});
+
+test("explicit conditions propagate to conditional gate documents", async () => {
+  const { resolvePacketConditions, isArchitecturePath } = await import("../lib/development-conditions.js");
+  assert.deepEqual(resolvePacketConditions({ conditions: ["architecture_changed"] }), ["architecture_changed"]);
+  assert.deepEqual(resolvePacketConditions({ metadata: { conditions: ["architecture_changed"] } }), ["architecture_changed"]);
+  assert.deepEqual(resolvePacketConditions({ changedFiles: ["docs/adr/0001.md"] }), ["architecture_changed"]);
+  assert.deepEqual(resolvePacketConditions({ changedFiles: ["README.md"] }), []);
+  assert.equal(isArchitecturePath("modes/fast-sprint/mode.json"), true);
+  assert.equal(isArchitecturePath("app/src/foo.ts"), false);
+
+  const snapshot = loadDevModeSnapshot("fast-sprint", { repoRoot: REPO_ROOT });
+  const docs = [
+    {
+      id: "architecture-impact",
+      title: "架构规格更新",
+      stage: "land",
+      required: false,
+      when: "architecture_changed",
+      path: "docs/tide/sprints/s1/pkt-explicit-architecture-impact.md",
+      template: { id: "doc-architecture-spec", version: "1.1.0" },
+    },
+  ];
+  const evaluated = evaluatePacketGates({
+    method: snapshot.method,
+    documents: docs,
+    packet: { id: "pkt-explicit", conditions: ["architecture_changed"] },
+    worktree: null,
+  });
+  assert.equal(evaluated.documentResults[0].applicable, true);
+  assert.equal(evaluated.documentResults[0].status, "missing");
+});

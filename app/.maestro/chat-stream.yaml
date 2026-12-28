@@ -3,6 +3,10 @@
 appId: com.finddata.platform
 ---
 - launchApp
+- startRecording:
+    path: chat-stream-walkthrough
+    label: Record the chat-stream walkthrough
+    optional: true
 - extendedWaitUntil:
     visible:
       id: 'composer-input'
@@ -38,3 +42,4 @@ appId: com.finddata.platform
 - takeScreenshot:
     path: chat-02-dead-llm-error
     label: Server error is shown inline and the composer stays usable
+- stopRecording
