@@ -239,6 +239,205 @@ function assertErrorReceipt(r) {
   }
 }
 
+// ── 真跑兄弟仓 fd-recruitment-mcp + fd-recruitment-bridge（us-a-apply-executor 场景判据） ──
+// 实现本体在 fd-recruitment-mcp（云端只存意图 + 一次性确认令牌）与 fd-recruitment-bridge
+// （本机执行器：device_id/令牌校验、七键结果信封、出站回传、禁传凭据/简历）；判据不读静态文本：
+// 跑两仓关键 pytest 用例 + Python 探针真调生产入口，并核对本 change 带日期回执。
+const EXECUTOR_CHANGE = "career-apply-executor-evidence";
+const EXECUTOR_RECEIPT = `openspec/changes/${EXECUTOR_CHANGE}/receipts/apply-executor-2026-12-29.json`;
+const EXECUTOR_RECEIPT_DATE = "2026-12-29";
+const EXECUTOR_PYTEST = {
+  "acc-a-apply-1": {
+    mcp: ["tests/test_confirm.py", "tests/test_bridge_endpoints.py", "tests/test_no_plaintext_answers.py", "tests/test_intents.py"],
+    bridge: ["tests/test_confirmation.py", "tests/test_boss_command.py", "tests/test_runtime.py", "tests/test_claim_loop.py"],
+  },
+  "acc-a-apply-2": {
+    mcp: ["tests/test_confirm.py", "tests/test_bridge_endpoints.py", "tests/test_intents.py"],
+    bridge: ["tests/test_confirmation.py", "tests/test_negatives.py", "tests/test_unknown_result_drill.py"],
+  },
+};
+function recruitmentBridgeRepoRoot() {
+  const roots = [
+    process.env.FD_RECRUITMENT_BRIDGE_ROOT,
+    path.join(process.env.HOME || "", "finddata", "fd-recruitment-bridge"),
+    path.join(ROOT, "..", "fd-recruitment-bridge"),
+    path.join(ROOT, "..", "..", "fd-recruitment-bridge"),
+  ].filter(Boolean);
+  for (const root of roots) {
+    if (existsSync(path.join(root, "fd_recruitment_bridge", "runtime.py"))
+      && existsSync(path.join(root, "tests", "test_confirmation.py"))) {
+      return path.resolve(root);
+    }
+  }
+  fail(`未找到兄弟仓 fd-recruitment-bridge（可设 FD_RECRUITMENT_BRIDGE_ROOT；尝试过：${roots.join(", ")}）`);
+}
+function executorPython(mcpRepo, bridgeRepo) {
+  const candidates = [
+    process.env.FD_RECRUITMENT_PYTHON,
+    process.env.FD_RECRUITMENT_MCP_PYTHON,
+    path.join(mcpRepo, ".venv", "bin", "python"),
+    path.join(bridgeRepo, ".venv", "bin", "python"),
+    "/opt/homebrew/bin/python3",
+    "python3",
+  ].filter(Boolean);
+  const tried = [];
+  const pyPath = [mcpRepo, bridgeRepo].join(path.delimiter);
+  for (const py of candidates) {
+    if (py.includes(path.sep) && !existsSync(py)) continue;
+    const probe = spawnSync(py, ["-c", "import pytest, pydantic, yaml, fd_recruitment_mcp, fd_recruitment_bridge; print('ok')"], {
+      cwd: ROOT, encoding: "utf8", timeout: 30_000,
+      env: { ...process.env, PYTHONPATH: pyPath, PYTHONDONTWRITEBYTECODE: "1" },
+    });
+    if (probe.status === 0) return py;
+    tried.push(`${py}: ${String(probe.stderr ?? probe.stdout ?? probe.error?.message ?? "").trim().slice(0, 120)}`);
+  }
+  fail(`找不到能跑 fd-recruitment-mcp/bridge 场景的 Python（可设 FD_RECRUITMENT_PYTHON；${tried.join(" | ") || "无候选"}）`);
+}
+function runExecutorPytest(python, repo, nodeIds, label) {
+  const res = spawnSync(python, ["-m", "pytest", ...nodeIds, "-q", "-p", "no:cacheprovider"], {
+    cwd: repo, encoding: "utf8", timeout: 180_000, maxBuffer: 8 << 20,
+    env: { ...process.env, PYTHONPATH: repo, PYTHONDONTWRITEBYTECODE: "1" },
+  });
+  if (res.status !== 0) {
+    fail(`${label} pytest 失败：${String(res.stderr ?? res.stdout ?? "").trim().split("\n").slice(-3).join(" | ").slice(0, 300)}`);
+  }
+  return String(res.stdout ?? "").trim().split("\n").pop() ?? "";
+}
+function runExecutorScenario(scenario) {
+  const mcpRepo = recruitmentRepoRoot();
+  const bridgeRepo = recruitmentBridgeRepoRoot();
+  const python = executorPython(mcpRepo, bridgeRepo);
+  const nodeIds = EXECUTOR_PYTEST[scenario];
+  if (!nodeIds) fail(`未知场景 ${scenario}`);
+  const mcpTestLine = runExecutorPytest(python, mcpRepo, nodeIds.mcp, "fd-recruitment-mcp");
+  const bridgeTestLine = runExecutorPytest(python, bridgeRepo, nodeIds.bridge, "fd-recruitment-bridge");
+  const probe = spawnSync(python, [
+    path.join(ROOT, "scripts", "probe-recruitment-apply-executor.py"),
+    "--scenario", scenario, "--mcp-repo", mcpRepo, "--bridge-repo", bridgeRepo,
+  ], {
+    cwd: ROOT, encoding: "utf8", timeout: 120_000,
+    env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
+  });
+  if (probe.status !== 0) {
+    fail(`真跑探针失败（${scenario}）：${String(probe.stderr ?? probe.stdout ?? "").trim().slice(0, 600)}`);
+  }
+  return { mcpRepo, bridgeRepo, mcpTestLine, bridgeTestLine, probeLine: String(probe.stdout ?? "").trim() };
+}
+function loadExecutorReceipt() {
+  let r;
+  try {
+    r = JSON.parse(readFileSync(path.join(ROOT, EXECUTOR_RECEIPT), "utf8"));
+  } catch (err) {
+    fail(`回执读不出 ${EXECUTOR_RECEIPT}：${err?.message ?? err}`);
+  }
+  if (r?.schema !== "career-apply-executor-receipt/v1") fail(`回执 schema=${r?.schema}`);
+  if (r?.story !== "us-a-apply-executor") fail(`回执 story=${r?.story}`);
+  if (r?.date !== EXECUTOR_RECEIPT_DATE) fail(`回执 date=${r?.date}`);
+  if (!String(r?.captured_at ?? "").startsWith(EXECUTOR_RECEIPT_DATE)) fail(`回执 captured_at=${r?.captured_at}`);
+  for (const [name, files] of [
+    ["fd-recruitment-mcp", ["fd_recruitment_mcp/server.py", "fd_recruitment_mcp/intents.py",
+      "fd_recruitment_mcp/confirmation.py", "fd_recruitment_mcp/store.py", "fd_recruitment_mcp/models.py"]],
+    ["fd-recruitment-bridge", ["fd_recruitment_bridge/runtime.py", "fd_recruitment_bridge/confirmation.py",
+      "fd_recruitment_bridge/adapters.py", "fd_recruitment_bridge/cloud.py", "fd_recruitment_bridge/cli.py"]],
+  ]) {
+    const s = r?.subjects?.[name];
+    if (s?.repo !== name) fail(`回执 subject ${name}.repo=${s?.repo}`);
+    if (!/^[0-9a-f]{40}$/.test(String(s?.commit ?? ""))) fail(`回执缺 ${name} 提交号`);
+    if (!s?.commit_date) fail(`回执缺 ${name} commit_date`);
+    for (const f of files) {
+      if (!/^[0-9a-f]{64}$/.test(String(s?.file_hashes?.[f] ?? ""))) fail(`回执缺 ${name} ${f} 指纹`);
+    }
+  }
+  if (!Array.isArray(r?.scenarios) || !r.scenarios.includes("acc-a-apply-1")
+    || !r.scenarios.includes("acc-a-apply-2")) {
+    fail(`回执 scenarios=${JSON.stringify(r?.scenarios)}`);
+  }
+  if (!Array.isArray(r?.honest_boundaries) || r.honest_boundaries.length === 0
+    || !r.honest_boundaries.some((s) => String(s).includes("verify_token"))) {
+    fail("回执缺诚实边界（verify_token 接线口径）");
+  }
+  return r;
+}
+function assertExecutorReceipt1(r) {
+  const a = r?.acc_a_apply_1 ?? {};
+  const dv = a.device_verification ?? {};
+  if (dv.device_token_verified !== true || dv.wrong_device_token_rejected !== true
+    || dv.device_bound_claim !== true || dv.other_device_claim_empty !== true
+    || dv.device_token_not_persisted !== true) {
+    fail(`回执 device_verification 不符：${JSON.stringify(dv)}`);
+  }
+  const ct = a.confirmation_token ?? {};
+  if (ct.issued_device_bound !== true || ct.payload_hash_bound !== true || ct.intent_id_bound !== true
+    || ct.jti_present !== true || ct.exp_present !== true || ct.expires_in_sec !== 300) {
+    fail(`回执 confirmation_token 声明不符：${JSON.stringify(ct)}`);
+  }
+  if (ct.mcp_reuse_rejected !== "confirmation_reused" || ct.bridge_reuse_rejected !== "confirmation_reused"
+    || ct.payload_tamper_rejected !== "confirmation_invalid"
+    || ct.executor_missing_token_rejected !== "confirmation_invalid"
+    || ct.executor_device_mismatch_rejected !== "device_mismatch"
+    || ct.executor_payload_mismatch_rejected !== "confirmation_invalid") {
+    fail(`回执一次性令牌/执行器拒绝码不符：${JSON.stringify(ct)}`);
+  }
+  const forbidden = a.forbidden_intake_fields ?? {};
+  for (const k of ["cookie", "password", "resume_file", "resume_content", "payload_password"]) {
+    if (forbidden[k] !== "forbidden_intake_field") fail(`回执禁传字段 ${k}=${forbidden[k]}`);
+  }
+  const np = a.no_inbound_port ?? {};
+  if (np.socket_bind_calls !== 0 || np.socket_listen_calls !== 0
+    || !Array.isArray(np.static_listen_constructs) || np.static_listen_constructs.length !== 0) {
+    fail(`回执入站端口断言不符：${JSON.stringify(np)}`);
+  }
+  const clean = a.no_credential_or_resume_upload ?? {};
+  if (clean.cloud_visible_clean !== true || clean.sqlite_clean !== true || clean.local_log_clean !== true) {
+    fail(`回执凭据/简历泄露断言不符：${JSON.stringify(clean)}`);
+  }
+  const re = a.result_envelope ?? {};
+  if (re.key_count !== 7 || JSON.stringify(re.keys) !== JSON.stringify([
+    "error_code", "evidence_hash", "executed_at", "lease_id", "outcome", "source_tool", "source_tool_version",
+  ]) || re.outcome !== "submitted" || re.source_tool !== "boss" || re.lease_id_matches_claim !== true
+    || re.reports_uploaded !== 1 || re.exit_code !== 0) {
+    fail(`回执七键结果信封不符：${JSON.stringify(re)}`);
+  }
+  const cl = a.cloud_landing ?? {};
+  if (cl.state !== "succeeded" || cl.outcome !== "submitted" || cl.event_outcome !== "submitted"
+    || cl.event_verification_required !== 0 || cl.event_evidence_hash_matches !== true) {
+    fail(`回执云端落库不符：${JSON.stringify(cl)}`);
+  }
+}
+function assertExecutorReceipt2(r) {
+  const a = r?.acc_a_apply_2 ?? {};
+  const u = a.unconfirmed ?? {};
+  if (u.state_after_create !== "awaiting_confirmation" || u.claim_next_before_confirm !== "empty"
+    || u.direct_claim_code !== "invalid_transition" || u.confirm_without_risk_ack !== "risk_not_acknowledged"
+    || u.confirm_wrong_payload_hash !== "confirmation_invalid" || u.state_stays_awaiting_confirmation !== true) {
+    fail(`回执未确认意图拒绝不符：${JSON.stringify(u)}`);
+  }
+  const em = u.execute_missing_token ?? {};
+  if (em.outcome !== "failed" || em.error_code !== "confirmation_invalid"
+    || em.missing_field !== "confirmation_token" || em.key_count !== 7 || em.runner_calls !== 0) {
+    fail(`回执缺令牌执行拒绝不符：${JSON.stringify(em)}`);
+  }
+  const et = a.expired_token ?? {};
+  if (et.mcp_verify_code !== "confirmation_expired" || et.bridge_verify_code !== "confirmation_expired"
+    || et.tampered_payload_code !== "confirmation_invalid" || et.wrong_device_code !== "confirmation_invalid"
+    || et.reused_token_code !== "confirmation_reused"
+    || typeof et.executor_runtime_calls_verify_token !== "boolean") {
+    fail(`回执令牌过期/负例不符：${JSON.stringify(et)}`);
+  }
+  const un = a.unknown ?? {};
+  if (un.exit_code !== 0 || un.apply_calls !== 1 || un.reports_uploaded !== 1 || un.result_key_count !== 7
+    || un.result_outcome !== "unknown" || un.result_error_code !== "ACTION_UNCONFIRMED"
+    || un.cloud_state !== "unknown" || un.cloud_outcome !== "unknown"
+    || un.cloud_error_code !== "ACTION_UNCONFIRMED" || un.event_verification_required !== 1
+    || un.claim_after_unknown !== "empty" || un.lease_expire_requeued !== 0
+    || un.finish_again_code !== "invalid_transition" || un.recreate_same_job_code !== "duplicate_intent"
+    || un.result_state_unknown !== "unknown" || un.result_state_unknown_string !== "unknown"
+    || un.page_unknown_copy !== true || un.page_auto_retry_false !== true
+    || un.page_unknown_no_resend !== true) {
+    fail(`回执 unknown 人工核对/不自动重试不符：${JSON.stringify(un)}`);
+  }
+}
+
 // ── us-h-recruiter-decide-bid：招聘方审议价书与试作并结构化拍板（真跑 bid-review CLI） ──
 const BID_CLI = path.join(ROOT, "scripts", "bid-review.mjs");
 const BID_NOW = "2026-12-28T06:00:00.000Z";
@@ -1996,6 +2195,19 @@ export async function wages() {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  },
+  // ── us-a-apply-executor：本地执行器代跑投递（真跑兄弟仓 fd-recruitment-mcp + fd-recruitment-bridge） ──
+  "us-a-apply-executor.acc-a-apply-1": () => {
+    const run = runExecutorScenario("acc-a-apply-1");
+    const receipt = loadExecutorReceipt();
+    assertExecutorReceipt1(receipt);
+    return `pytest mcp(${run.mcpTestLine}) bridge(${run.bridgeTestLine})；${run.probeLine}；回执 ${EXECUTOR_RECEIPT}（${receipt.date}，mcp@${receipt.subjects["fd-recruitment-mcp"].commit.slice(0, 7)} / bridge@${receipt.subjects["fd-recruitment-bridge"].commit.slice(0, 7)}）`;
+  },
+  "us-a-apply-executor.acc-a-apply-2": () => {
+    const run = runExecutorScenario("acc-a-apply-2");
+    const receipt = loadExecutorReceipt();
+    assertExecutorReceipt2(receipt);
+    return `pytest mcp(${run.mcpTestLine}) bridge(${run.bridgeTestLine})；${run.probeLine}；回执未确认/过期令牌拒绝与 unknown 不自动重试一致`;
   },
   // ── us-h-org-choose-channels：组织内部招聘选通道组合（真跑 org-channels CLI） ──
   "us-h-org-choose-channels.acc-h-org-1": () => {
