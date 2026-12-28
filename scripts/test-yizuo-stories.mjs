@@ -136,6 +136,27 @@ const runWorkspaceLifecycleScenario = (scenario, label) => {
   return `${label}（${scenario} 用例通过 ${total} 条）`;
 };
 
+// us-yz-runs-and-usage-visible（工作面与运行记录可查，用量可结算）：A1/A2
+// 由 test/fleet-run-records.test.mjs 的真实主站路由 + 真实 sqlite +
+// 真实 turn_claims 落库跑出。
+const runFleetRunRecordsScenario = (scenario, label) => {
+  let out = "";
+  try {
+    out = execFileSync(
+      "node",
+      ["--test", `--test-name-pattern=^${scenario}:`, path.join(ROOT, "test/fleet-run-records.test.mjs")],
+      { cwd: ROOT, encoding: "utf8", timeout: 180_000, maxBuffer: 32 << 20, stdio: ["ignore", "pipe", "pipe"] },
+    );
+  } catch (e) {
+    fail(`${label} 未通过：${`${e?.stdout ?? ""}${e?.stderr ?? ""}`.trim().slice(-400)}`);
+  }
+  const m = /^(?:#|ℹ)\s*pass\s+(\d+)/m.exec(out);
+  const failed = /^(?:#|ℹ)\s*fail\s+(\d+)/m.exec(out);
+  if (!m || Number(m[1]) < 1) fail(`${label} 没有执行到用例`);
+  if (failed && Number(failed[1]) > 0) fail(`${label} 有失败用例`);
+  return `${label}（${scenario} 用例通过 ${m[1]} 条）`;
+};
+
 const CHECKS = {
   "S-story-status-one-screen.A1": () => {
     const out = runBP(["list"]);
@@ -196,6 +217,10 @@ const CHECKS = {
     runWorkspaceLifecycleScenario("A1", "归档后默认列表隐藏、成员访问得到已归档提示（非 404）"),
   "us-yz-workspace-lifecycle.A2": () =>
     runWorkspaceLifecycleScenario("A2", "恢复后团队、编制与历史运行记录完整回来"),
+  "us-yz-runs-and-usage-visible.A1": () =>
+    runFleetRunRecordsScenario("A1", "运行记录含 cells、turns、usage 且时间有序、按角色可结算"),
+  "us-yz-runs-and-usage-visible.A2": () =>
+    runFleetRunRecordsScenario("A2", "空 workspace 显示空态，不伪造统计数字"),
   "S-blueprint-coauthor-draft.A1": () => {
     // 蓝图共创只改目标字段：判「校验器的 draft 提案机制在」——蓝图版本历史必写
     const strict = execFileSync("node", [path.join(ROOT,"scripts/check-product-blueprint.mjs"), "--strict"], { cwd: ROOT, encoding:"utf8", timeout: 60_000, stdio: ["ignore","pipe","pipe"] });

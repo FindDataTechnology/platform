@@ -4985,7 +4985,14 @@
       "stopped": "停止済み",
       "stoppedWithReason": "停止済み（{{reason}}）",
       "stopReasonDefault": "オーナーがコックピットから停止",
-      "noMatch": "このページに該当ポストの実行なし"
+      "noMatch": "このページに該当ポストの実行なし",
+      "recordsEmpty": "実行記録はまだありません——チームが実行すると cells・turns・usage がここに集まります",
+      "recordsCells": "実行セル",
+      "recordsNoCells": "実行セルに未紐付け",
+      "recordsUsage": "ロール別の使用量",
+      "recordsUnpriced": "{{count}} 件未課金",
+      "recordsUnpricedTurn": "未課金",
+      "recordsPartial": "精算未完了"
     },
     "inspector": {
       "roleTitle": "ロール",

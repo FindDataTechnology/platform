@@ -1,0 +1,14 @@
+# yizuo us-yz-runs-and-usage-visible 场景证据声明（story-evidence-binding 格式）。
+# 判据直接跑真实 HTTP 路由 + 真实 fleet sqlite + 真实 turn_claim store
+# （test/fleet-run-records.test.mjs），不读静态文案、不伪造回执。
+scenarios:
+  - story: us-yz-runs-and-usage-visible
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-yizuo-stories.mjs --story us-yz-runs-and-usage-visible --scenario A1
+    expect: "pass"
+  - story: us-yz-runs-and-usage-visible
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-yizuo-stories.mjs --story us-yz-runs-and-usage-visible --scenario A2
+    expect: "pass"

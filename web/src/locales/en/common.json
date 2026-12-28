@@ -4985,7 +4985,14 @@
       "stopped": "Stopped",
       "stoppedWithReason": "Stopped ({{reason}})",
       "stopReasonDefault": "Stopped by the owner from the cockpit",
-      "noMatch": "No runs match this post on this page"
+      "noMatch": "No runs match this post on this page",
+      "recordsEmpty": "No run records yet — cells, turns and usage land here once the team runs",
+      "recordsCells": "Work cells",
+      "recordsNoCells": "No execution cell attributed yet",
+      "recordsUsage": "Usage by role",
+      "recordsUnpriced": "{{count}} unpriced",
+      "recordsUnpricedTurn": "unpriced",
+      "recordsPartial": "settlement partial"
     },
     "inspector": {
       "roleTitle": "Role",

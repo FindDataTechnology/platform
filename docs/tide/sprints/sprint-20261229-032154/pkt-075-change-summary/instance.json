@@ -1,0 +1,157 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-075-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 yizuo 蓝图故事 us-yz-runs-and-usage-visible 补齐运行记录读面：新增纯投影 lib/fleet-run-records.js、按时间序读取回合的 fleets-db.listFleetTurnsChronological 与只读路由 GET /api/fleets/:id/run-records（cells/turns/usage 一处可查、按角色可结算、空 workspace 显式空态不伪造统计），并在 RunTimeline 顶部接入 cells + 按角色用量摘要面板与五语言 locale；真实 express 路由 + 真实 SQLite fleet DB + 真实 turn-claim store 的 A1/A2 场景探针 2/2 通过，建立 story-evidence change 并在 yizuo.yaml 登记 links.changes（status 保持 ready，不手改 verified）。",
+    "changes": [
+      {
+        "area": "lib/fleet-run-records.js",
+        "description": "新增纯投影 buildFleetRunRecords({ fleet, turns, claims, members, now, truncated })：turns 按 startedAt 升序（并列按行 id/turnId 决胜），cell 仅从 claim 的 cell:<hex> 地址归属（无 claim 或非 cell 地址保持 cell:null 并计入 unattributedTurns，不猜）；cells 按首回合时间升序汇总 turns/usage/cost；usage 返回 totals、时间序 timeline 与按角色（memberId/role）的 byRole 可结算切片；缺报 usage 与未定价成本保持 null 并带样本量，settlement.complete 仅在全部回合有 usage 且已计价时为 true；无回合返回 empty:true、reason:\"no_turns\"、usage:null，不产生 0 token / $0.00 伪造统计。"
+      },
+      {
+        "area": "server/routes/fleets-db.js",
+        "description": "新增并导出 listFleetTurnsChronological(fleetId, { limit = 1000 })：按 started_at ASC, id ASC 读取 fleet 全量回合并 deserializeTurnEvent，供运行记录按真实时间顺序读取（既有 listFleetTurnEvents 保持最新优先不变）。"
+      },
+      {
+        "area": "server/routes/fleets.js",
+        "description": "新增只读路由 GET /api/fleets/:id/run-records：requireWorkspaceReader 与既有 fleet 读面同权；limit 默认 1000、上限 2000 且超限标 truncated；turns 来自 listFleetTurnsChronological 并按 distinct runId 调 ctx.turnClaims.listByRun 汇总 claim（claim store 不可用/读失败时 cellsSource:\"unavailable\"、cells:[]，不猜）；响应附 archivedNoticeFields；不触碰 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json。"
+      },
+      {
+        "area": "web/src/api/fleets-api.ts",
+        "description": "新增 getRunRecords(fleetId) 与 RunRecordCell / RunRecordRoleUsage / RunRecordTurn / RunRecords 类型；RunRecords.usage 可为 null（空态）并携带 cellsSource / truncated / unattributedTurns 等诚实字段。"
+      },
+      {
+        "area": "web/src/components/fleet/RunTimeline.tsx",
+        "description": "执行时间线顶部新增运行记录摘要面板（data-testid=run-records-summary）：records.empty 时显示空态文案（run-records-empty）；非空展示各 cell 的 turns/tokens/未计价提示与按角色 usage（tokens、costUsd 或未计价、settlement 未完整显式标记）；接口不可达时隐藏面板不伪造数据；随 fleetId/runsVersion 刷新。"
+      },
+      {
+        "area": "web/src/locales/{zh-CN,en,es,fr,ja}/common.json",
+        "description": "五语言各补 7 个 fleets.runs.records* 键（recordsEmpty/recordsCells/recordsNoCells/recordsUsage/recordsUnpriced/recordsUnpricedTurn/recordsPartial），check-locales 全绿（7 bundle，6728 keys）。"
+      },
+      {
+        "area": "test/fleet-run-records.test.mjs",
+        "description": "新增真实路由测试（express loopback + createFleetDatabase 临时 sqlite + createTurnClaimStore 内存库）：A1 乱序写入 4 回合（含无 claim 与未定价回合）验证 turns/cells/usage.timeline 时间序、cell 归属、byRole 合计与 totals 对账、null 不伪造、unattributedTurns=1；A2 空 workspace 返回 empty:true/reason:no_turns/usage:null 且无 totals/costUsd/pricedTurns 等伪造统计，并与 spendProjection.allTime.costUsd=null 口径一致；另含 builder 纯函数守卫（complete 结算、claim store 不可用、非 cell 地址）。"
+      },
+      {
+        "area": "scripts/test-yizuo-stories.mjs",
+        "description": "新增 runFleetRunRecordsScenario 辅助与 CHECKS 项 us-yz-runs-and-usage-visible.A1 / .A2：按 --scenario 过滤运行 test/fleet-run-records.test.mjs 并断言至少 1 条 pass 且 0 条 fail。"
+      },
+      {
+        "area": "openspec/changes/yizuo-runs-and-usage-visible-evidence/",
+        "description": "新增 story-evidence 载体 change：proposal.md（lane: fix，stories: us-yz-runs-and-usage-visible）、acceptance.yaml（A1/A2 两条 command-succeeds 声明绑定 test-yizuo-stories 场景探针）、specs/yizuo-runs-and-usage-visible-evidence/spec.md（A1/A2 判据口径与双侧登记）、tasks.md / tasks.yaml / .openspec.yaml。"
+      },
+      {
+        "area": "product-blueprints/yizuo.yaml",
+        "description": "为 us-yz-runs-and-usage-visible 登记 links.changes: [yizuo-runs-and-usage-visible-evidence]；version 10→11、updated 2026-12-29、history 追加 v11；故事正文、acceptance 与 status: ready 保持不变（不手改 verified）。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/fleet-run-records.test.mjs",
+        "result": "tests 3 / pass 3 / fail 0（A1 真实路由 200、turns=[turn_1..turn_4] 时间序、cells=[CELL_A,CELL_B]、byRole 合计对齐 totals、cost/usage null 不伪造；A2 empty:true + usage:null + 无伪造统计字段；builder 守卫通过）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-runs-and-usage-visible --scenario A1",
+        "result": "pass us-yz-runs-and-usage-visible.A1: 运行记录含 cells、turns、usage 且时间有序、按角色可结算（A1 用例通过 1 条），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-runs-and-usage-visible --scenario A2",
+        "result": "pass us-yz-runs-and-usage-visible.A2: 空 workspace 显示空态，不伪造统计数字（A2 用例通过 1 条），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs yizuo-runs-and-usage-visible-evidence",
+        "result": "yizuo-runs-and-usage-visible-evidence: 2 scenario declaration(s) valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/yizuo.yaml",
+        "result": "product-blueprints/yizuo.yaml: OK — 14 story(ies), version 11；✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate yizuo-runs-and-usage-visible-evidence --strict",
+        "result": "Change 'yizuo-runs-and-usage-visible-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-locales.js",
+        "result": "web/es、web/fr、web/ja、web/zh-CN 均 OK（6728 keys）；all 7 locale bundles OK，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node node_modules/.bin/biome check lib/fleet-run-records.js test/fleet-run-records.test.mjs server/routes/fleets-db.js server/routes/fleets.js scripts/test-yizuo-stories.mjs web/src/api/fleets-api.ts web/src/components/fleet/RunTimeline.tsx",
+        "result": "Checked 7 files in 187ms. No fixes applied.，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/design-lint.mjs --changed",
+        "result": "design-lint: no new violations.，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/fleet-cadence-view.test.mjs test/fleet-workspace-lifecycle.test.mjs test/workspace-member-roles.test.mjs",
+        "result": "tests 14 / pass 14 / fail 0，exit 0（相邻 yizuo 读面与角色测试无回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/fleets-overview-coverage.test.mjs test/fleet-owner-scoped-reads.test.mjs",
+        "result": "tests 7 / pass 7 / fail 0，exit 0（fleet 读面覆盖与 owner 收窄无回归）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0（无空白/冲突标记问题）",
+        "status": "passed"
+      },
+      {
+        "command": "npm --prefix web run typecheck",
+        "result": "exit 2：基线已有 61 条 TS 错误（如 FacetComponentsSentinel.tsx、ResourcesPage.tsx、TideBoardPage.tsx 缺少 @finddatatechnology/facet-components 等未改动文件）；grep RunTimeline|fleets-api 命中 0 条，本次改动文件无新增类型错误",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "基线 rbac-host-wire-gen --check 本身已因其它并行路由（investment-research / legal-text / securities-trading / usage-iterations 等）漂移而失败；按「避免与最新 main 冲突」要求本包未重新生成 lib/rbac-host-routes.js、rbac/services/facet-host.json、server.js，新增的 GET /api/fleets/:id/run-records 在生成清单里暂无对应 read action（GET 走 raw-path 回退，与其它 GET 读面一致），待主线统一重生成时自动收编。",
+      "运行记录读面一次最多取 2000 条回合（默认 1000），超出以 truncated:true 显式标记但暂不提供游标分页。",
+      "按角色结算依赖 fleet_members.title 与 turn claim 的 source=cell:<hex> 地址；历史无 claim 或非 cell 地址的回合保持 cell:null 并计入 unattributedTurns，不会被归到任何 cell。",
+      "web typecheck 全量仍有 61 条基线错误（本次改动文件 0 条），不能以全量 typecheck 作为本包绿证。",
+      "本次未在真实值守生产会话上端到端跑 UI 面板；证据为真实 express 路由 + 真实 SQLite fleet DB + 真实 turn-claim store 的本地回环测试。"
+    ],
+    "followUps": [
+      "主线统一运行 node scripts/rbac-host-wire-gen.mjs 并提交生成的 facet-host.json / rbac-host-routes.js 时，会收编 /api/fleets/:id/run-records 的 read action。",
+      "如运行记录规模增长，为 GET /api/fleets/:id/run-records 增加 since / before 游标分页，替代单次 2000 条上限。"
+    ]
+  },
+  "refs": [
+    { "id": "run-records-pure", "path": "../../../../../lib/fleet-run-records.js" },
+    { "id": "fleets-routes", "path": "../../../../../server/routes/fleets.js" },
+    { "id": "fleets-db", "path": "../../../../../server/routes/fleets-db.js" },
+    { "id": "run-timeline", "path": "../../../../../web/src/components/fleet/RunTimeline.tsx" },
+    { "id": "run-records-test", "path": "../../../../../test/fleet-run-records.test.mjs" },
+    { "id": "acceptance-decl", "path": "../../../../../openspec/changes/yizuo-runs-and-usage-visible-evidence/acceptance.yaml" }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "补全运行记录读面（lib/fleet-run-records.js + listFleetTurnsChronological + GET /api/fleets/:id/run-records）、RunTimeline 摘要面板与五语言 locale、真实路由 A1/A2 测试与 yizuo story-evidence change 登记，并填入实际验证输出"
+    }
+  ]
+}

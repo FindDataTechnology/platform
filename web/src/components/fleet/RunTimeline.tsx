@@ -17,11 +17,13 @@ import { useTranslation } from "react-i18next";
 import {
   cancelRun,
   getRun,
+  getRunRecords,
   getTurnTrace,
   listRuns,
   toolSpansOf,
   type RunDetail,
   type RunListEntry,
+  type RunRecords,
   type ToolSpan,
 } from "@/api/fleets-api";
 import { Button } from "@/components/ui/button";
@@ -69,6 +71,7 @@ export function RunTimeline({ fleetId, memberTitles }: { fleetId: string; member
   const [memberFilter, setMemberFilter] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<RunDetail | null>(null);
+  const [records, setRecords] = useState<RunRecords | null>(null);
   const [spans, setSpans] = useState<Record<string, ToolSpan[]>>({});
   const [error, setError] = useState<string | null>(null);
   // Stop-a-run (explore P2-6): confirmation FIRST — this interrupts live turns,
@@ -89,6 +92,25 @@ export function RunTimeline({ fleetId, memberTitles }: { fleetId: string; member
   }, [fleetId]);
 
   const title = useCallback((id: string) => memberTitles.get(id) ?? id, [memberTitles]);
+
+  // Run records summary (us-yz-runs-and-usage-visible): cells + usage by role
+  // in one place above the runs list. An empty workspace answers
+  // `empty:true` with `usage:null`, so the panel says "empty" instead of
+  // printing fake zeros; an unreachable endpoint hides the panel (no guesses).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runsVersion is the intentional external refresh trigger
+  useEffect(() => {
+    let alive = true;
+    getRunRecords(fleetId)
+      .then((body) => {
+        if (alive) setRecords(body);
+      })
+      .catch(() => {
+        if (alive) setRecords(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [fleetId, runsVersion]);
 
   // List refresh: on mount, on filter/page change, and whenever a run header
   // opens or closes (fleet_run_updated bumps runsVersion).
@@ -327,6 +349,57 @@ export function RunTimeline({ fleetId, memberTitles }: { fleetId: string; member
             </span>
           ) : null}
         </div>
+
+        {records ? (
+          <div className="flex flex-col gap-1 rounded-md border border-border bg-card px-2 py-1.5 text-xs" data-testid="run-records-summary">
+            {records.empty ? (
+              <p className="text-muted-foreground" data-testid="run-records-empty">
+                {t("fleets.runs.recordsEmpty")}
+              </p>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{t("fleets.runs.recordsCells")}</span>
+                  {records.cells.length === 0 ? (
+                    <span className="text-muted-foreground">{t("fleets.runs.recordsNoCells")}</span>
+                  ) : (
+                    records.cells.map((c) => (
+                      <span
+                        key={c.cell}
+                        className="rounded-full bg-muted px-2 py-0.5 text-[11px]"
+                        title={c.cell}
+                        data-testid={`run-record-cell-${c.cellId ?? c.cell}`}
+                      >
+                        {c.cellId ?? c.cell} · {c.turns} · {fmtTok({ input: c.input, output: c.output })} tok
+                        {c.unpricedTurns > 0 ? ` · ${t("fleets.runs.recordsUnpriced", { count: c.unpricedTurns })}` : ""}
+                      </span>
+                    ))
+                  )}
+                </div>
+                {records.usage ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium">{t("fleets.runs.recordsUsage")}</span>
+                    {records.usage.byRole.map((r) => (
+                      <span
+                        key={r.memberId ?? "unattributed"}
+                        className="rounded-full bg-muted px-2 py-0.5 text-[11px]"
+                        data-testid={`run-record-role-${r.memberId ?? "unattributed"}`}
+                      >
+                        {r.role ?? title(r.memberId ?? "")} · {r.turns} · {fmtTok({ input: r.input, output: r.output })} tok
+                        {r.costUsd != null
+                          ? ` · $${r.costUsd.toFixed(4)}`
+                          : r.pricedTurns === 0
+                            ? ` · ${t("fleets.runs.recordsUnpricedTurn")}`
+                            : ""}
+                        {!r.settlement.complete ? ` · ${t("fleets.runs.recordsPartial")}` : ""}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+              </>
+            )}
+          </div>
+        ) : null}
 
         {visibleRuns.length === 0 ? (
           <p className="text-xs text-muted-foreground" data-testid="runs-empty">
