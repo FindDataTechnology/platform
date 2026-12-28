@@ -1,0 +1,16 @@
+# bench 领域单元 us-bench-domain-units 两场景证据声明（story-evidence-binding 格式）。
+# 判据直接调用真实实现（lib/bench-domain-units.js + lib/bench-pipeline-client.js +
+# lib/bench-quarantine-store 无关；MCP 客户端走 scripted transport，夹具为
+# 2026-12-28 实读知验台 MCP 的原样回执：domain_list / domain_units(legal) /
+# domain_units(data-ontology, kind=entity) / domain_context）。
+scenarios:
+  - story: us-bench-domain-units
+    scenario: acc-bench-units-1
+    kind: command-succeeds
+    target: node scripts/test-bench-stories.mjs --story us-bench-domain-units --scenario acc-bench-units-1
+    expect: "pass"
+  - story: us-bench-domain-units
+    scenario: acc-bench-units-2
+    kind: command-succeeds
+    target: node scripts/test-bench-stories.mjs --story us-bench-domain-units --scenario acc-bench-units-2
+    expect: "pass"

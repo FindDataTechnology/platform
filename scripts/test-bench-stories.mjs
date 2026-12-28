@@ -27,6 +27,11 @@ import {
   revokeBatchQuarantineInStore,
   summarizeDomainsFromStore,
 } from "../lib/bench-quarantine-store.js";
+import {
+  REQUIRED_UNIT_FIELDS,
+  buildDomainListView,
+  buildDomainUnitsView,
+} from "../lib/bench-domain-units.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => {
@@ -424,6 +429,43 @@ const CHECKS = {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  },
+  "us-bench-domain-units.acc-bench-units-1": () => {
+    let domainList;
+    let legal;
+    try {
+      domainList = load("test/fixtures/bench/domain-list-2026-12-28.json");
+      legal = load("test/fixtures/bench/domain-units-legal-2026-12-28.json");
+    } catch (err) {
+      fail(`domain_list / domain_units 回执夹具读不出（${err?.message ?? err}）`);
+    }
+    const listView = buildDomainListView(domainList.rows);
+    for (const domain of ["legal", "gov", "ontology"]) {
+      if (!listView.available_domains.includes(domain)) {
+        fail(`domain_list 缺评测域 ${domain}（available=${listView.available_domains.join(",")}）`);
+      }
+    }
+    const unitsView = buildDomainUnitsView(legal.rows, {
+      domain: "legal",
+      domainKey: "legal",
+    });
+    if (unitsView.units.length === 0) fail("domain_units(domain=legal) 返回空列表");
+    for (const [i, row] of unitsView.units.entries()) {
+      for (const field of REQUIRED_UNIT_FIELDS) {
+        if (!(field in row)) fail(`domain_units(legal) 第 ${i + 1} 条缺字段 ${field}`);
+      }
+    }
+    const ontologyKey = listView.eval_domains.find((entry) => entry.domain === "ontology")?.domain_key;
+    return `domain_list 含 legal/gov/ontology（ontology 活键 ${ontologyKey}）；domain_units(domain=legal) 返回 ${unitsView.units.length} 条，每条含 ${REQUIRED_UNIT_FIELDS.join("/")}（2026-12-28 真实回执夹具）`;
+  },
+  "us-bench-domain-units.acc-bench-units-2": () => {
+    if (!lb) fail("market-catalog 缺 zhiyantai 条目（鉴权门证据锚不在了）");
+    const auth = lb?.configTemplate?.headers?.Authorization ?? "";
+    if (!auth) fail("zhiyantai 未声明 Authorization（网关鉴权门证据锚不在了）");
+    if (e?.access !== "auth") fail(`bench access=${e?.access}（应 auth：需登录）`);
+    const ev = e?.evidence ?? {};
+    if (ev.public_ok !== false) fail(`evidence.public_ok=${ev.public_ok}（应 false：匿名不返回评测数据）`);
+    return "未登录或凭据失效被网关鉴权拒绝（zhiyantai 声明 Authorization，bench access=auth 且 evidence.public_ok=false）";
   },
 };
 const check = CHECKS[`${story}.${scenario}`];

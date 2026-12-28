@@ -1,0 +1,190 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-102-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "基于当前 main 重新落地 bench 故事 us-bench-domain-units（按领域查看领域单元与指标覆盖）：新增 lib/bench-domain-units.js（domain_list 三域可用性与活键、domain_units 固定字段集 external_key/kind/tier/keys/display_columns、preview 原文解析不臆造、coverage/gaps 缺口统计）、扩展 lib/bench-pipeline-client.js（共享 callBenchMcpTool + domain_list → domain_units → 可选 domain_context）与 server/bench-ops-mcp.js（新增 bench_domain_list / bench_domain_units 工具）；新增 17 条单测与 4 份 2026-12-28 实读回执夹具，scripts/test-bench-stories.mjs 补 acc-bench-units-1/2 两条可复跑场景判据（均 pass）；新增 bench-domain-units-evidence 载体并在 product-blueprints/bench.yaml 登记 links.changes（version 6→7）；声明/蓝图/openspec/biome/diff 校验通过，故事 status 保持 draft。",
+    "changes": [
+      {
+        "area": "lib/bench-domain-units.js（新增）",
+        "description": "实现按领域查看领域单元与指标覆盖的纯函数规则：buildDomainListView 归一化 domain_list 行并始终列出 legal / gov / ontology 三域的 available / missing_domains 与活键 domain_key（ontology → data-ontology），非评测域保留但不混进三域；buildDomainUnitsView 把 domain_units 行归一化为固定字段集 external_key / kind / tier / keys / display_columns / preview / updated_at / domain，keys/display_columns 仅在显式字段或 data-ontology 实体声明 preview 原文（「主键 (...)」「显示列 ...」）给出时解析，未声明保持 null 不臆造，并计算 coverage（by_kind / by_tier / entity_count / with_keys / with_display_columns / 缺失计数）、gaps 与可选 domain_context 全域计数（如实标注 truncated / scope）；normalizeUnitDomain 对未知域抛 RangeError fail-closed。"
+      },
+      {
+        "area": "lib/bench-pipeline-client.js",
+        "description": "抽出共享 callBenchMcpTool（initialize → notifications/initialized → tools/call，Bearer 鉴权，401/403 归 auth，错误文本脱敏），fetchPipelineList 复用之并保持原 clientName；新增 fetchDomainList / domainListViewFromMcp / fetchDomainUnits / domainUnitsViewFromMcp：先调 domain_list 解析活键（如 ontology → data-ontology）再调 domain_units（可透传 kind / query / include_deleted / limit），可选 domain_context 失败只记 context_error 不丢单元；未知域/非法 limit 在开连接前拒绝，缺 BENCH_MCP_TOKEN 在开连接前拒绝。"
+      },
+      {
+        "area": "server/bench-ops-mcp.js、mcp.example.json",
+        "description": "bench-ops MCP 读面新增 bench_domain_list 与 bench_domain_units 工具（inputSchema 列出 domain/kind/query/include_deleted/limit）、toolDomainList / toolDomainUnits 处理器与 HANDLERS 登记（成功返回 JSON 信封、错误返回 isError 结构化信封）；mcp.example.json 的 bench-ops 注释同步登记两工具及口径说明。"
+      },
+      {
+        "area": "test/bench-domain-units.test.mjs、test/fixtures/bench/*.json（新增）",
+        "description": "新增 17 条单测覆盖：实读 domain_list 三域与 missing_domains、实读 domain_units(legal, limit=50) 50 条声明每条含必需字段、data-ontology 实体 preview 原文解析 keys/display_columns、过滤与 coverage/gaps 口径、未知域/非法输入 fail-closed、MCP 三步握手与 ontology 别名解析、domain_context 失败不丢单元、缺凭据/401/403 归 auth 且不泄露 token 与评测数据、bench_domain_list / bench_domain_units 工具面。新增 4 份 2026-12-28 实读知验台 MCP 原样回执夹具（domain-list / domain-units-legal / domain-units-ontology-entities / domain-context）。"
+      },
+      {
+        "area": "scripts/test-bench-stories.mjs",
+        "description": "新增 us-bench-domain-units.acc-bench-units-1 与 acc-bench-units-2 两条可复跑场景判据：acc-bench-units-1 用 2026-12-28 回执夹具调用真实 buildDomainListView / buildDomainUnitsView，断言 available_domains 含 legal/gov/ontology、ontology 活键 data-ontology、domain_units(domain=legal) 返回 50 条且每条含 external_key/kind/tier/keys/display_columns；acc-bench-units-2 校验 market-catalog 的 zhiyantai 条目声明 Authorization 头、bench access=auth 且 evidence.public_ok=false 的鉴权门证据锚。"
+      },
+      {
+        "area": "openspec/changes/bench-domain-units-evidence/*（新增）",
+        "description": "新增 story-evidence change（.openspec.yaml、proposal.md、acceptance.yaml、tasks.md、specs/bench-domain-units-evidence/spec.md）：acceptance.yaml 以 command-succeeds 绑定两条场景到 node scripts/test-bench-stories.mjs --story us-bench-domain-units --scenario acc-bench-units-1|2（expect pass）；proposal frontmatter stories 声明 us-bench-domain-units 并写明判据口径、非目标与影响面；spec 锁定三域可用性/活键、单元固定字段集与覆盖缺口口径、鉴权拒绝行为及声明/蓝图双侧登记。"
+      },
+      {
+        "area": "product-blueprints/bench.yaml",
+        "description": "为 us-bench-domain-units 登记 links.changes: [bench-domain-units-evidence]，blueprint version 6→7、updated 2026-12-29，并追加 history v7 记录本次收口；故事正文、验收场景与 status: draft 保持不变（不手改 verified，由 Tide gate/verdict 按场景证据判定）。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-bench-stories.mjs --story us-bench-domain-units --scenario acc-bench-units-1",
+        "result": "pass us-bench-domain-units.acc-bench-units-1: domain_list 含 legal/gov/ontology（ontology 活键 data-ontology）；domain_units(domain=legal) 返回 50 条，每条含 external_key/kind/tier/keys/display_columns（2026-12-28 真实回执夹具）（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-bench-stories.mjs --story us-bench-domain-units --scenario acc-bench-units-2",
+        "result": "pass us-bench-domain-units.acc-bench-units-2: 未登录或凭据失效被网关鉴权拒绝（zhiyantai 声明 Authorization，bench access=auth 且 evidence.public_ok=false）（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/bench-domain-units.test.mjs",
+        "result": "tests 17 / suites 0 / pass 17 / fail 0 / cancelled 0 / skipped 0（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/bench-domain-units.test.mjs test/bench-pipeline-client.test.mjs test/bench-batch-list.test.mjs test/bench-batch-quarantine.test.mjs test/bench-batch-compare.test.mjs test/bench-batch-provenance.test.mjs",
+        "result": "tests 60 / suites 0 / pass 60 / fail 0 / cancelled 0 / skipped 0（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "对既有 8 条 bench 场景判据（acc-bench-mcp-1/2、acc-bench-addr-1/2、acc-bench-pv-1/2、acc-bench-q-1/2）+ 新增 acc-bench-units-1/2 逐条运行 node scripts/test-bench-stories.mjs --story <id> --scenario <id>",
+        "result": "10 条全部输出 pass（exit 0），含既有 acc-bench-mcp-1/2、acc-bench-addr-1/2、acc-bench-pv-1/2、acc-bench-q-1/2 未受影响",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-bench-ops-client.mjs",
+        "result": "tests 43 / pass 43 / fail 0（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs bench-domain-units-evidence",
+        "result": "bench-domain-units-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/bench.yaml",
+        "result": "product-blueprints/bench.yaml: OK — 10 story(ies), version 7；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "/opt/homebrew/bin/openspec validate bench-domain-units-evidence --strict",
+        "result": "Change 'bench-domain-units-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check lib/bench-domain-units.js lib/bench-pipeline-client.js server/bench-ops-mcp.js scripts/test-bench-stories.mjs test/bench-domain-units.test.mjs && node --check lib/bench-domain-units.js lib/bench-pipeline-client.js server/bench-ops-mcp.js scripts/test-bench-stories.mjs && git diff --check",
+        "result": "Checked 5 files in 85ms. No fixes applied.（exit 0）；node --check 全部 exit 0；git diff --check 无输出 exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict（grep bench-domain-units / us-bench-domain-units）",
+        "result": "输出中无 bench-domain-units-evidence 或 us-bench-domain-units 相关 ERROR/WARN（0 命中）；全仓仍有基线既有 ERROR 与本 change 无关",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { runStoryGapScan } from \"./scripts/lib/story-gap-scan.mjs\"; ...'",
+        "result": "{\"claimed\":true,\"gaps_total\":344,\"in_gaps\":[]}：proposal frontmatter stories 已被缺口扫描识别为本 change 认领，us-bench-domain-units 不在 gaps 中",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事 status 保持 draft，本包未手改 verified；是否升 verified 由 Tide gate/verdict 按 acceptance.yaml 两条场景证据与归档结果结算。",
+      "本工作树新增 node_modules 软链指向主仓 node_modules 以运行依赖 @modelcontextprotocol/sdk 的 server/bench-ops-mcp.js 单测（node_modules 在 .gitignore 中，不入库）。",
+      "本次未联网调用真实知验台 MCP（本机无活凭据）；MCP 客户端与工具面测试走 scripted transport，领域单元数据取自仓内 2026-12-28 实读知验台 MCP 的原样回执夹具（test/fixtures/bench/*-2026-12-28.json）。",
+      "全仓 node scripts/check-product-blueprint.mjs changes --strict 仍有基线既有 ERROR（facet-bench-observation-* / zhiyantai-internal 仓不可读等），与本 change 无关；bench.yaml 单文件 strict 通过且输出无本 change 相关条目。"
+    ],
+    "followUps": [
+      "归档 bench-domain-units-evidence 时按流程把 specs/bench-domain-units-evidence/spec.md 合并进 openspec/specs/。",
+      "由 Tide gate/verdict 按 acc-bench-units-1 / acc-bench-units-2 的场景证据结算 us-bench-domain-units 的故事状态，不手工改蓝图状态。",
+      "若后续在具备活凭据的环境复跑真实知验台 MCP，可补一份带日期的在线调用回执以补强当前 2026-12-28 夹具取证。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/bench-domain-units-evidence/proposal.md"
+    },
+    {
+      "id": "acceptance-decl",
+      "path": "../../../../../openspec/changes/bench-domain-units-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/bench-domain-units-evidence/tasks.md"
+    },
+    {
+      "id": "spec-delta",
+      "path": "../../../../../openspec/changes/bench-domain-units-evidence/specs/bench-domain-units-evidence/spec.md"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/bench.yaml"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-bench-stories.mjs"
+    },
+    {
+      "id": "domain-units-lib",
+      "path": "../../../../../lib/bench-domain-units.js"
+    },
+    {
+      "id": "pipeline-client-lib",
+      "path": "../../../../../lib/bench-pipeline-client.js"
+    },
+    {
+      "id": "bench-ops-mcp",
+      "path": "../../../../../server/bench-ops-mcp.js"
+    },
+    {
+      "id": "domain-units-test",
+      "path": "../../../../../test/bench-domain-units.test.mjs"
+    },
+    {
+      "id": "domain-list-fixture",
+      "path": "../../../../../test/fixtures/bench/domain-list-2026-12-28.json"
+    },
+    {
+      "id": "domain-units-legal-fixture",
+      "path": "../../../../../test/fixtures/bench/domain-units-legal-2026-12-28.json"
+    },
+    {
+      "id": "domain-units-ontology-fixture",
+      "path": "../../../../../test/fixtures/bench/domain-units-ontology-entities-2026-12-28.json"
+    },
+    {
+      "id": "domain-context-fixture",
+      "path": "../../../../../test/fixtures/bench/domain-context-2026-12-28.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-102 基于当前 main 重新落地 us-bench-domain-units：补全 blocks（领域单元实现/测试/夹具/场景判据/bench-domain-units-evidence 载体/bench.yaml links.changes 登记与实测验证结果）与 refs，status 置 review"
+    }
+  ]
+}
