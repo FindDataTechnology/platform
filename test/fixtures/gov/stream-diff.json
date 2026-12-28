@@ -1,0 +1,151 @@
+{
+  "_fixture": {
+    "kind": "synthetic-contract-shape",
+    "not_a_receipt": true,
+    "note": "仅供契约形状测试；非 fd-info 实时调用回执，不构成 acc-gov-diff-1/acc-gov-diff-2 已判过依据。",
+    "modeled_on": [
+      "market-catalog.json fd-info 合同五工具：list_since/get_item/search_info/locate_evidence/stream_health（公告/部委/SSE互动三源）",
+      "market-annotations.json fd-info list_since 工具注解：按发布时间倒序；把上一页返回的 next_cursor 作为游标继续翻页",
+      "web/public/domains.json gov-politics demo.sample fd-info/stream_health 真实回执字段形状：source/status/watermark_published/watermark_item_id/last_success_at/last_error/consecutive_failures/lag_p95_seconds",
+      "product-blueprints/gov-politics.yaml us-gov-stream-diff：返回新增条目清单（带条目 id 与时间），与两次水位差吻合；区间内无变化返回空并附两端水位，不返回陈旧条目凑数"
+    ]
+  },
+  "source": "cn-gov",
+  "snapshots": {
+    "at_start": {
+      "sources": [
+        {
+          "source": "cn-gov",
+          "status": "ok",
+          "watermark_published": "2026-12-03T00:00:00Z",
+          "watermark_item_id": "cn-gov:2026-12-03:doc-0002",
+          "last_success_at": "2026-12-06T08:05:00Z",
+          "last_error": null,
+          "consecutive_failures": 0,
+          "lag_p95_seconds": 124219.0
+        },
+        {
+          "source": "news-rss",
+          "status": "ok",
+          "watermark_published": "2026-12-02T11:55:50Z",
+          "watermark_item_id": "news-rss:2026-12-02:doc-7001",
+          "last_success_at": "2026-12-06T08:04:06Z",
+          "last_error": null,
+          "consecutive_failures": 0,
+          "lag_p95_seconds": 3862.0
+        }
+      ]
+    },
+    "at_end": {
+      "sources": [
+        {
+          "source": "cn-gov",
+          "status": "ok",
+          "watermark_published": "2026-12-06T00:00:00Z",
+          "watermark_item_id": "cn-gov:2026-12-06:doc-0006",
+          "last_success_at": "2026-12-06T12:16:45Z",
+          "last_error": null,
+          "consecutive_failures": 0,
+          "lag_p95_seconds": 124219.0
+        },
+        {
+          "source": "news-rss",
+          "status": "ok",
+          "watermark_published": "2026-12-06T11:55:50Z",
+          "watermark_item_id": "news-rss:2026-12-06:doc-7002",
+          "last_success_at": "2026-12-06T12:04:06Z",
+          "last_error": null,
+          "consecutive_failures": 0,
+          "lag_p95_seconds": 3862.0
+        }
+      ]
+    }
+  },
+  "list_since": [
+    {
+      "source": "cn-gov",
+      "next_cursor": "cursor-page-2",
+      "has_more": true,
+      "items": [
+        {
+          "doc_id": "cn-gov:2026-12-07:doc-0007",
+          "source": "cn-gov",
+          "title": "样例条目：晚于区间终点（应排除）",
+          "url": "https://example.gov.cn/cn-gov/2026-12-07/doc-0007",
+          "published_at": "2026-12-07T01:00:00Z",
+          "body_status": "full"
+        },
+        {
+          "doc_id": "cn-gov:2026-12-06:doc-0006",
+          "source": "cn-gov",
+          "title": "样例条目：区间终点水位条目",
+          "url": "https://example.gov.cn/cn-gov/2026-12-06/doc-0006",
+          "published_at": "2026-12-06T00:00:00Z",
+          "body_status": "full"
+        },
+        {
+          "doc_id": "cn-gov:2026-12-05:doc-0005",
+          "source": "cn-gov",
+          "title": "样例条目：区间内新增条目 B",
+          "url": "https://example.gov.cn/cn-gov/2026-12-05/doc-0005",
+          "published_at": "2026-12-05T09:30:00Z",
+          "body_status": "full"
+        },
+        {
+          "doc_id": "cninfo:2026-12-05:doc-9001",
+          "source": "cninfo",
+          "title": "样例条目：别的来源（应排除）",
+          "url": "https://example.com/cninfo/2026-12-05/doc-9001",
+          "published_at": "2026-12-05T10:00:00Z",
+          "body_status": "full"
+        }
+      ]
+    },
+    {
+      "source": "cn-gov",
+      "next_cursor": null,
+      "has_more": false,
+      "items": [
+        {
+          "doc_id": "cn-gov:2026-12-04:doc-0004",
+          "source": "cn-gov",
+          "title": "样例条目：区间内新增条目 C",
+          "url": "https://example.gov.cn/cn-gov/2026-12-04/doc-0004",
+          "published_at": "2026-12-04T08:00:00Z",
+          "body_status": "summary"
+        },
+        {
+          "doc_id": "cn-gov:2026-12-03:doc-0002",
+          "source": "cn-gov",
+          "title": "样例条目：起点水位条目（陈旧，应排除）",
+          "url": "https://example.gov.cn/cn-gov/2026-12-03/doc-0002",
+          "published_at": "2026-12-03T00:00:00Z",
+          "body_status": "full"
+        },
+        {
+          "doc_id": "cn-gov:2026-12-02:doc-0000",
+          "source": "cn-gov",
+          "title": "样例条目：早于起点（陈旧，应排除）",
+          "url": "https://example.gov.cn/cn-gov/2026-12-02/doc-0000",
+          "published_at": "2026-12-02T00:00:00Z",
+          "body_status": "full"
+        },
+        {
+          "doc_id": "cn-gov:2026-12-01:doc-0001",
+          "source": "cn-gov",
+          "title": "样例条目：区间内被更新的旧条目",
+          "url": "https://example.gov.cn/cn-gov/2026-12-01/doc-0001",
+          "published_at": "2026-12-01T08:00:00Z",
+          "updated_at": "2026-12-05T11:00:00Z",
+          "body_status": "full"
+        }
+      ]
+    }
+  ],
+  "empty_list_since": {
+    "source": "cn-gov",
+    "next_cursor": null,
+    "has_more": false,
+    "items": []
+  }
+}

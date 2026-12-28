@@ -60,7 +60,7 @@
 # 进入通道见 product-blueprints/README.md——本文件在人确认前只是提案箱里的草稿。
 #
 schema: product-blueprint/v1
-version: 9
+version: 10
 updated: 2026-12-29
 
 vision: >-
@@ -258,6 +258,16 @@ user_stories:
     status: draft
     roles: [r-gov-analyst, r-domain-researcher]
     domains: [gov-politics]
+    links:
+      # 指针：契约形状差分落在本仓 lib/gov-stream-diff.js（两时点水位端点 +
+      # fd-info/list_since 分页按 (from, to] 分类新增/更新条目、端点对账与分页完整性
+      # fail-closed、无变化显式空差分附两端水位不凑数）与 lib/gov-stream-diff.test.mjs；
+      # 场景判据在 scripts/test-gov-politics-stories.mjs 的
+      # us-gov-stream-diff.acc-gov-diff-1/2，使用合成契约样例
+      # test/fixtures/gov/stream-diff.json（显式标注非 fd-info 实时回执）；
+      # status 保持 draft，不手改 verified。
+      changes:
+        - gov-politics-stream-diff-evidence
     acceptance:
       - id: acc-gov-diff-1
         given: 某来源有连续水位记录（outcomes[0] 按来源查看信息流与最近水位）
@@ -419,6 +429,16 @@ uses:
     - KPIRow
 
 history:
+  - version: 10
+    date: '2026-12-29'
+    note: >-
+      补齐 us-gov-stream-diff 故事证据载体：新增 change gov-politics-stream-diff-evidence，
+      蓝图故事登记 links.changes 并由 acceptance.yaml 以 command-succeeds 绑定
+      scripts/test-gov-politics-stories.mjs 两条场景判据（acc-gov-diff-1 某来源两时点水位区间
+      回查返回新增/更新条目清单，逐条带 id 与时间且在 (from, to] 内、终点水位对账；
+      acc-gov-diff-2 区间内无变化返回空并附两端水位，陈旧/区间外/他源全部排除不凑数）；
+      契约形状实现 lib/gov-stream-diff.js 与单测 11/11 复跑通过（合成样例显式 not_a_receipt，
+      非 fd-info 实时回执）；不改故事正文与 draft 状态（不手改 verified）。
   - version: 9
     date: '2026-12-29'
     note: >-
