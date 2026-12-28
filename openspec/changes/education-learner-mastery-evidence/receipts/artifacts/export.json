@@ -1,0 +1,56 @@
+{
+  "evidence": [
+    {
+      "at": 1798424216.0871649,
+      "correct": true,
+      "kc": "lim.intro",
+      "kind": "attempt",
+      "meta": {
+        "elapsed": 15.0,
+        "slow": false,
+        "slow_threshold": 90.0
+      },
+      "source": "learn-web"
+    },
+    {
+      "at": 1798424216.090535,
+      "correct": false,
+      "kc": "lim.intro",
+      "kind": "attempt",
+      "meta": {
+        "error": "e.substitute_blind"
+      },
+      "source": "learn-web"
+    },
+    {
+      "at": 1798424216.09917,
+      "correct": true,
+      "kc": "lim.intro",
+      "kind": "attempt",
+      "meta": {},
+      "source": "web-c663c161d2bc:turn2"
+    },
+    {
+      "at": 1798424216.6190631,
+      "correct": true,
+      "kc": "lim.intro",
+      "kind": "attempt",
+      "meta": {
+        "elapsed": 12.0,
+        "slow": false,
+        "slow_threshold": 90.0
+      },
+      "source": "pkt040-mcp-q1"
+    }
+  ],
+  "learner": "c663c161d2bc8db93be97be617239147",
+  "rules_version": "lm-rules/v2",
+  "state": {
+    "lim.intro": {
+      "alpha": 4.0,
+      "beta": 2.0,
+      "evidence_count": 4,
+      "mastery": 0.666667
+    }
+  }
+}

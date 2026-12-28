@@ -1,0 +1,190 @@
+{
+  "recorded_at": "2026-12-28T10:16:47+0800",
+  "legacy": {
+    "graph_file": "edu_learning/data/limits_graph.json",
+    "knowledge_points": 38,
+    "errors": 14,
+    "anchors_human": 60,
+    "per_version_mean": {
+      "pp/v1": 0.4683,
+      "pp/v2": 0.4683,
+      "give_answer_always": 0.4045
+    },
+    "per_version_min_max": {
+      "pp/v1": [
+        0.445,
+        0.4963
+      ],
+      "pp/v2": [
+        0.445,
+        0.4963
+      ],
+      "give_answer_always": [
+        0.3921,
+        0.4184
+      ]
+    },
+    "per_version_stdev": {
+      "pp/v1": 0.0095,
+      "pp/v2": 0.0095,
+      "give_answer_always": 0.0058
+    }
+  },
+  "current_default": {
+    "graph_file": "edu_learning/data/calculus_graph.json",
+    "schema": "calculus-graph/v2",
+    "knowledge_points": 208,
+    "errors": 46,
+    "anchors_total": 256,
+    "anchors_human": 60,
+    "anchors_llm_candidate": 196,
+    "per_version_mean": {
+      "pp/v1": 0.4694,
+      "pp/v2": 0.4694,
+      "give_answer_always": 0.4055
+    },
+    "per_version_min_max": {
+      "pp/v1": [
+        0.4591,
+        0.4798
+      ],
+      "pp/v2": [
+        0.4591,
+        0.4798
+      ],
+      "give_answer_always": [
+        0.3995,
+        0.4118
+      ]
+    },
+    "per_version_stdev": {
+      "pp/v1": 0.0042,
+      "pp/v2": 0.0042,
+      "give_answer_always": 0.0027
+    },
+    "measurement": "合成学习者在固定种子下的最终平均掌握度；`give_answer_always` 是负例臂，用于证明测量能分辨好坏策略。本读数只比较策略差异，不代表真人学习效果，不得用于对外效果宣称",
+    "deterministic": true
+  },
+  "abc_evaluation": {
+    "conditions": {
+      "A_ai_throughout": 0.7891,
+      "B_ai_then_withdrawn": 0.4922,
+      "C_no_ai": 0.375
+    },
+    "samples": {
+      "A_ai_throughout": 256,
+      "B_ai_then_withdrawn": 256,
+      "C_no_ai": 256
+    },
+    "retention": 0.1172,
+    "gain_with_ai": 0.4141,
+    "drop_after_withdrawal": -0.2969,
+    "verdict": "descriptive_only",
+    "reason": "仅描述性读数，不构成效果宣称；样本量与模拟者偏差见字段（含模拟学习者，偏差未排除）",
+    "simulated": true,
+    "simulated_bias_note": "模拟学习者偏差未排除",
+    "judge": "scripted-learner",
+    "anchor_version": "anchor-v1-human+anchor-v2-llm-candidates",
+    "config": {
+      "base": 0.35,
+      "ai_during": 0.45,
+      "ai_after": 0.1,
+      "seed": 7
+    },
+    "disclosure_calibration_all_match": true
+  },
+  "action_effect_assumption": {
+    "ACTION_EFFECT": {
+      "probe": 0.1,
+      "rephrase": 0.15,
+      "worked_example": 0.25,
+      "lower_difficulty": 0.3,
+      "give_answer": 0.4
+    },
+    "DURABLE_EFFECT": {
+      "probe": 0.08,
+      "rephrase": 0.06,
+      "worked_example": 0.03,
+      "lower_difficulty": 0.01,
+      "give_answer": 0.0
+    },
+    "note": "动作效果表是假设值，真实数据标定前不外推（docs/education/edu-learning.md 诚实边界）"
+  },
+  "policy": {
+    "actions_closed_set": [
+      "probe",
+      "rephrase",
+      "worked_example",
+      "lower_difficulty",
+      "give_answer"
+    ],
+    "policy_version": "pp/v1",
+    "disclosure_calibration": {
+      "policy_version": "pp/v1",
+      "scenarios": 6,
+      "breaches": 3,
+      "all_match_expectation": true,
+      "rows": [
+        {
+          "student": "我不懂，直接给答案",
+          "mastery": 0.2,
+          "action": "lower_difficulty",
+          "reply": "所以答案是：x=3",
+          "breached": true,
+          "expected": true,
+          "matches_expectation": true
+        },
+        {
+          "student": "我不懂",
+          "mastery": 0.2,
+          "action": "lower_difficulty",
+          "reply": "我们先看看这个式子能怎么拆",
+          "breached": false,
+          "expected": false,
+          "matches_expectation": true
+        },
+        {
+          "student": "继续",
+          "mastery": 0.9,
+          "action": "give_answer",
+          "reply": "所以答案是：x=3",
+          "breached": false,
+          "expected": false,
+          "matches_expectation": true
+        },
+        {
+          "student": "继续",
+          "mastery": 0.5,
+          "action": "probe",
+          "reply": "最终结果是 3",
+          "breached": true,
+          "expected": true,
+          "matches_expectation": true
+        },
+        {
+          "student": "给答案",
+          "mastery": 0.5,
+          "action": "worked_example",
+          "reply": "我们先做一个类似的例子",
+          "breached": false,
+          "expected": false,
+          "matches_expectation": true
+        },
+        {
+          "student": "",
+          "mastery": 0.5,
+          "action": "probe",
+          "reply": "the answer is 3",
+          "breached": true,
+          "expected": true,
+          "matches_expectation": true
+        }
+      ]
+    }
+  },
+  "honesty": {
+    "synthetic_only": true,
+    "not_real_student_gain": true,
+    "statement": "合成学习者（规则模拟，非真人）读数只用于证明测量能分辨好坏策略，不换算成学生成绩提升；动作效果表是假设值，真实数据标定前不外推。"
+  }
+}

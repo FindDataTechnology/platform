@@ -83,8 +83,8 @@
 #   node scripts/check-product-blueprint.mjs --strict product-blueprints/education.yaml
 
 schema: product-blueprint/v1
-version: 5
-updated: 2026-12-25
+version: 6
+updated: 2026-12-28
 
 vision: >-
   教师、教研团队与智能体读同一本判过许可的教育素材目录：每条素材带许可层与可回访来源，
@@ -463,6 +463,8 @@ user_stories:
     status: draft
     roles: [r-teacher, r-agent]
     domains: [education]
+    links:
+      changes: [education-learner-mastery-evidence]
     acceptance:
       - id: acc-edu-lm-1
         given: >-
@@ -537,6 +539,12 @@ user_stories:
 
 history:
 
+  - version: 6
+    date: 2026-12-28
+    note: >-
+      补 links.changes：us-edu-learner-mastery-state 挂 education-learner-mastery-evidence
+      （2026-12-28 真实回执：fd-industry-data@d067ac4 的学生 /learn 与 MCP 一轮作答→learn_state /
+      learn_export→重放同状态，合成读数与诚实边界；故事正文与状态保持 draft，不标 verified）。
   - version: 5
     date: 2026-12-25
     note: >-
