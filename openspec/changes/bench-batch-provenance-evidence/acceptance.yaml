@@ -1,0 +1,12 @@
+# bench 批次口径 us-bench-batch-provenance 两场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-bench-batch-provenance
+    scenario: acc-bench-pv-1
+    kind: command-succeeds
+    target: node scripts/test-bench-stories.mjs --story us-bench-batch-provenance --scenario acc-bench-pv-1
+    expect: "pass"
+  - story: us-bench-batch-provenance
+    scenario: acc-bench-pv-2
+    kind: command-succeeds
+    target: node scripts/test-bench-stories.mjs --story us-bench-batch-provenance --scenario acc-bench-pv-2
+    expect: "pass"

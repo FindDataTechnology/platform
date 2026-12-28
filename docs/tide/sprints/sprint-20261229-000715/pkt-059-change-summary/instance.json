@@ -1,0 +1,148 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-059-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-bench-batch-provenance 验收收口：在 scripts/test-bench-stories.mjs 为 acc-bench-pv-1/acc-bench-pv-2 补 2 条可复跑场景判据（真跑 lib/bench-batch-provenance.js / lib/bench-batch-list.js / lib/bench-batch-compare.js：批次元信息含 model_version + prompt_fingerprint，同指纹两批 difference_source=subject；指纹不同直接对比前置「口径已变」+ requires_confirmation=true 且差异数全 withheld，显式确认后释放且提示保留）；新增 bench-batch-provenance-evidence 故事证据载体并在 product-blueprints/bench.yaml 登记 links.changes（version 4→5）；2 条探针 pass、24 条相关单测全绿、声明/蓝图/openspec 校验通过，故事 status 保持 draft（未手改 verified）。",
+    "changes": [
+      {
+        "area": "scripts/test-bench-stories.mjs",
+        "description": "新增 us-bench-batch-provenance.acc-bench-pv-1 与 acc-bench-pv-2 两条可复跑判据：直接 import 并调用 lib/bench-batch-provenance.js、lib/bench-batch-list.js、lib/bench-batch-compare.js 的真实实现，以知验台内核真实落盘的 criteria_results 形状（criterion_id=\"<namespace>/<external_key>::<checker>\"、verdict PASS/FAIL）构造同域 legal、同 rubric 的两批夹具。acc-bench-pv-1：BATCH_FIELDS 含 model_version/prompt_fingerprint，normalizeBatchRow 与 listBatchGroups 返回两口径字段（sha256: 前缀与十六进制大小写归一），同指纹两批 compareBatches 输出 provenance.status=same、difference_source=subject、requires_confirmation=false、warning=null 且逐单元差异 2 项（clause-a/clause-b 均 down）。acc-bench-pv-2：prompt_fingerprint 不同时 warning=\"口径已变\"、requires_confirmation=true、provenance_confirmed=false、comparable=false、unit_changes/unit_change_summary/score_distribution.delta 均 null、所有分桶 delta=null、withheld.fields 含 unit_changes 且 confirm_with=confirm_provenance_change；confirmProvenanceChange=true 后释放差异数且提示保留；仅 model_version 变化同样过门。原 4 条 bench 场景判据保持通过。"
+      },
+      {
+        "area": "openspec/changes/bench-batch-provenance-evidence/*",
+        "description": "新增 story-evidence change（.openspec.yaml、proposal.md、acceptance.yaml、tasks.md、specs/bench-batch-provenance-evidence/spec.md）：acceptance.yaml 以 command-succeeds 绑定两条场景到 node scripts/test-bench-stories.mjs --story us-bench-batch-provenance --scenario acc-bench-pv-1|2（expect pass）；proposal 以 frontmatter stories 声明 us-bench-batch-provenance 并写明判据口径、非目标与影响面；spec 锁定批次元信息两口径字段、同指纹差异归属、指纹不同口径门与显式确认行为以及声明/蓝图双侧登记口径。"
+      },
+      {
+        "area": "product-blueprints/bench.yaml",
+        "description": "为 us-bench-batch-provenance 登记 links.changes: [bench-batch-provenance-evidence]，blueprint version 4→5、updated 2026-12-29，并追加 history v5 记录本次收口；故事正文、两条验收场景与 status: draft 保持不变（不手改 verified，由 Tide gate/verdict 按场景证据判定）。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-bench-stories.mjs --story us-bench-batch-provenance --scenario acc-bench-pv-1",
+        "result": "pass us-bench-batch-provenance.acc-bench-pv-1: 批次元信息含 model_version+prompt_fingerprint（claude-sonnet-4-5-20250929 / 111111111111…）；同指纹两批 difference_source=subject，逐单元差异 2 项（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-bench-stories.mjs --story us-bench-batch-provenance --scenario acc-bench-pv-2",
+        "result": "pass us-bench-batch-provenance.acc-bench-pv-2: 指纹不同批次直接对比前置「口径已变」+ requires_confirmation=true 且差异数 withheld（unit_changes/delta/分桶 delta 均 null）；显式确认后释放差异数且提示保留；model_version 单变同样过门（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-bench-stories.mjs --story us-bench-mcp-batch --scenario acc-bench-mcp-1 && node scripts/test-bench-stories.mjs --story us-bench-mcp-batch --scenario acc-bench-mcp-2 && node scripts/test-bench-stories.mjs --story us-bench-same-address --scenario acc-bench-addr-1 && node scripts/test-bench-stories.mjs --story us-bench-same-address --scenario acc-bench-addr-2",
+        "result": "原有 4 条 bench 场景判据均输出 pass（exit 0）：zhiyantai 在册且 demo 含批次读取语句、声明 Authorization、评测入口同址可用、public_ok=false 如实记录（checked_at 2026-12-06）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/bench-batch-provenance.test.mjs test/bench-batch-compare.test.mjs test/bench-batch-list.test.mjs",
+        "result": "tests 24 / suites 0 / pass 24 / fail 0 / cancelled 0 / skipped 0（exit 0，约 164ms）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs bench-batch-provenance-evidence",
+        "result": "bench-batch-provenance-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/bench.yaml",
+        "result": "product-blueprints/bench.yaml: OK — 10 story(ies), version 5；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "/opt/homebrew/bin/openspec validate bench-batch-provenance-evidence --strict",
+        "result": "Change 'bench-batch-provenance-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "/Users/chengsishi/finddata/paas/node_modules/.bin/biome check scripts/test-bench-stories.mjs && node --check scripts/test-bench-stories.mjs && git diff --check",
+        "result": "Checked 1 file in 96ms. No fixes applied.（biome exit 0）；node --check exit 0；git diff --check 无输出 exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "exit 1，10 条基线既有 ERROR（facet-bench-observation-* / zhiyantai-internal 仓不可读 / mobile-cloud-dev-agent-device-evidence 等）；输出中无 bench-batch-provenance-evidence 或 us-bench-batch-provenance 相关条目（0 命中）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { runStoryGapScan } from \"./scripts/lib/story-gap-scan.mjs\"; ...'",
+        "result": "{\"claimed\":true,\"gaps\":0,\"total\":610,\"gaps_total\":361}：change 的 proposal frontmatter stories 已被缺口扫描识别为本 change 认领，us-bench-batch-provenance 不在 gaps 中",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事 status 保持 draft，本包未手改 verified；是否升 verified 由 Tide gate/verdict 按 acceptance.yaml 两条场景证据与归档结果结算。",
+      "探针直接调用本仓纯函数 normalizeBatchRow / listBatchGroups / compareBatches，采用知验台内核真实 criteria_results 落盘形状夹具，不联网、不启动 law-bench 服务；脚本 scripts/test-bench-ops-client.mjs 在本工作树因缺 @modelcontextprotocol/sdk 依赖未重跑（其 provenance/MCP 路径已有既有测试代码覆盖），本轮未将其列为通过证据。",
+      "全仓 node scripts/check-product-blueprint.mjs changes --strict 仍 exit 1（基线既有 10 条 ERROR，与本 change 无关；本 change 相关条目 0 命中），bench.yaml 单文件 strict 通过。",
+      "本次探针未覆盖 provenance 记录不完整（incomplete）与旧批次无口径字段（unrecorded）两种分支；这两条分支由 test/bench-batch-provenance.test.mjs 与 test/bench-batch-compare.test.mjs 覆盖。"
+    ],
+    "followUps": [
+      "归档 bench-batch-provenance-evidence 时按流程把 specs/bench-batch-provenance-evidence/spec.md 合并进 openspec/specs/。",
+      "由 Tide gate/verdict 按 acc-bench-pv-1/acc-bench-pv-2 的场景证据结算 us-bench-batch-provenance 的故事状态，不手工改蓝图状态。",
+      "若后续 law-bench 上游真实 pipeline_list 落盘 model_version/prompt_fingerprint，可补一份带日期的真实回执探针以替换/补强当前夹具取证。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/bench-batch-provenance-evidence/proposal.md"
+    },
+    {
+      "id": "acceptance-decl",
+      "path": "../../../../../openspec/changes/bench-batch-provenance-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/bench-batch-provenance-evidence/tasks.md"
+    },
+    {
+      "id": "spec-delta",
+      "path": "../../../../../openspec/changes/bench-batch-provenance-evidence/specs/bench-batch-provenance-evidence/spec.md"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/bench.yaml"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-bench-stories.mjs"
+    },
+    {
+      "id": "batch-provenance-lib",
+      "path": "../../../../../lib/bench-batch-provenance.js"
+    },
+    {
+      "id": "batch-list-lib",
+      "path": "../../../../../lib/bench-batch-list.js"
+    },
+    {
+      "id": "batch-compare-lib",
+      "path": "../../../../../lib/bench-batch-compare.js"
+    },
+    {
+      "id": "batch-provenance-test",
+      "path": "../../../../../test/bench-batch-provenance.test.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-059 收口：补全 blocks 与 refs（bench 批次口径 2 条场景探针、bench-batch-provenance-evidence 载体、bench.yaml links.changes 登记与实测验证结果），status 置 review"
+    }
+  ]
+}
