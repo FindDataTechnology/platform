@@ -1,0 +1,178 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-083-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 serious-text 蓝图故事 us-st-credential-scope（检索凭据按面分权——吊销即时生效）完成验收收口：核验既有按面分权凭据实现（lib/legal-text-credential-scope.js + server/routes/legal-text.js 凭据端点/面闸）与两条验收场景探针可复跑通过，新增 story-evidence change serious-text-credential-scope-evidence（acceptance.yaml + proposal + spec + tasks）并在 product-blueprints/serious-text.yaml 登记 us-st-credential-scope.links.changes（version 11→12，故事 status 保持 draft）；两条场景探针、10 条凭据单测、41 条法律检索路由测试、场景声明校验、openspec strict 与蓝图 strict 均通过，缺口扫描确认该故事不再列为无载体缺口。",
+    "changes": [
+      {
+        "area": "openspec/changes/serious-text-credential-scope-evidence/acceptance.yaml",
+        "description": "新增 story-evidence-binding 场景声明：以 command-succeeds 绑定蓝图 us-st-credential-scope 的 acc-st-cs-1 / acc-st-cs-2 到可复跑探针 node scripts/test-serious-text-stories.mjs --story us-st-credential-scope --scenario <id>，expect 为 pass。"
+      },
+      {
+        "area": "openspec/changes/serious-text-credential-scope-evidence/{proposal.md,tasks.md,.openspec.yaml,specs/serious-text-credential-scope-evidence/spec.md}",
+        "description": "新增本 change 完整载体：proposal 记录前序 sprint-20261229-000715 pkt-082（commit 1d6bd79047）已落地 lib/legal-text-credential-scope.js / server/routes/legal-text.js 凭据端点与面闸 / 测试与探针但缺载体 change 与场景声明，说明本 change 只做验收收口、判据口径与 Non-goals；delta spec 带 Purpose 与 3 条 ADDED Requirement（三面独立凭据且吊销 agent 面后即时 401、网页/预设面不受影响；复用已吊销凭据 401 且拒绝事件可查谁在何时用了吊销凭据、不落 token 明文；探针可复跑与双侧登记）；tasks.md 记录已完成任务与真实验证输出。"
+      },
+      {
+        "area": "product-blueprints/serious-text.yaml",
+        "description": "为 us-st-credential-scope 追加 links.changes: [serious-text-credential-scope-evidence]（含指针注释）；蓝图 version 11→12 并在 history 顶部追加 v12 记录。故事正文、两条验收场景与 status: draft 均未改动，未手改 verified。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-083-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs（指向本 change 文件、serious-text 蓝图、凭据实现/测试/路由/探针与校验脚本）；version 置为 1.0.0、status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-credential-scope --scenario acc-st-cs-1",
+        "result": "exit 0：pass us-st-credential-scope.acc-st-cs-1: 三面独立凭据；吊销 agent 面凭据后 agent 调用立刻 401（凭据已吊销），web/preset 面仍 200",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-credential-scope --scenario acc-st-cs-2",
+        "result": "exit 0：pass us-st-credential-scope.acc-st-cs-2: 复用已吊销凭据被 401 拒绝（CREDENTIAL_REVOKED），拒绝事件可查：agent-runner@host-a 于 2026-12-28T11:06:00.000Z 使用 cred_agent_001",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/legal-text-credential-scope.test.js",
+        "result": "tests 10 / pass 10 / fail 0 / skipped 0（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test server/routes/legal-text.test.js",
+        "result": "tests 41 / pass 41 / fail 0 / skipped 0（退出码 0；含 4 条 us-st-credential-scope 路由测试与真实 loopback HTTP 全流程：吊销 agent 凭据后检索 401、网页/预设面仍 200、拒绝事件可查）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/story-evidence-decl.test.js",
+        "result": "tests 8 / pass 8 / fail 0 / skipped 0（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs serious-text-credential-scope-evidence",
+        "result": "serious-text-credential-scope-evidence: 2 scenario declaration(s) valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/serious-text.yaml",
+        "result": "product-blueprints/serious-text.yaml: OK — 17 story(ies), version 12；✔ strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate serious-text-credential-scope-evidence --strict",
+        "result": "Change 'serious-text-credential-scope-evidence' is valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change serious-text-credential-scope-evidence",
+        "result": "ensure-purpose: serious-text-credential-scope-evidence 已在 delta spec 带 Purpose（或无需补齐）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; const res = scanRepoGaps({ repoRoot: \".\", blueprint: \"serious-text\", scanChanges: false, limit: 0 }); …'",
+        "result": "{\"stats\":{\"blueprintsScanned\":1,\"activeChangesScanned\":26,\"changeGaps\":0,\"storyGaps\":5,\"total\":5,\"skippedExisting\":0,\"returned\":5},\"usStCredentialScopeListedAsGap\":false}：us-st-credential-scope 不再列入无载体故事缺口（其余 5 条为其他故事既有缺口）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/unit-shard.mjs --list-runnable | grep legal-text-credential-scope",
+        "result": "lib/legal-text-credential-scope.test.js（被单元分片收集）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本包只补故事证据载体与蓝图双侧登记，不改 lib/legal-text-credential-scope.js 与 server/routes/legal-text.js 的运行时行为；实现与探针来自前序 sprint-20261229-000715 pkt-082（commit 1d6bd79047）。",
+      "故事 us-st-credential-scope 的 status 保持 draft，未手改为 verified；verified 由 Tide gate/verdict 按 acceptance.yaml 场景证据判定。",
+      "本 change 当前处于活跃态（openspec/changes/serious-text-credential-scope-evidence），尚未归档；归档与 spec 合并由 Tide 流程处理。",
+      "蓝图 version 12 为全局序号；若同 sprint 其他包也修改 product-blueprints/serious-text.yaml，串行集成时需按序合并版本号与 history 条目。",
+      "凭据验证据为 lib 层场景探针 + loopback HTTP 路由测试，不包含生产网关/真实凭据环境调用。"
+    ],
+    "followUps": [
+      "归档时把 specs/serious-text-credential-scope-evidence/spec.md 合并进 openspec/specs/serious-text-credential-scope-evidence/spec.md，并确认 Goal Loop 扫描不再出现 us-st-credential-scope 故事缺口。",
+      "由 Tide gate/verdict 按 acc-st-cs-1 / acc-st-cs-2 场景证据结算故事状态；本包不手改 blueprint status。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "evidence-acceptance",
+      "path": "../../../../../openspec/changes/serious-text-credential-scope-evidence/acceptance.yaml"
+    },
+    {
+      "id": "evidence-proposal",
+      "path": "../../../../../openspec/changes/serious-text-credential-scope-evidence/proposal.md"
+    },
+    {
+      "id": "evidence-spec",
+      "path": "../../../../../openspec/changes/serious-text-credential-scope-evidence/specs/serious-text-credential-scope-evidence/spec.md"
+    },
+    {
+      "id": "evidence-tasks",
+      "path": "../../../../../openspec/changes/serious-text-credential-scope-evidence/tasks.md"
+    },
+    {
+      "id": "blueprint-serious-text",
+      "path": "../../../../../product-blueprints/serious-text.yaml"
+    },
+    {
+      "id": "credential-scope-impl",
+      "path": "../../../../../lib/legal-text-credential-scope.js"
+    },
+    {
+      "id": "credential-scope-test",
+      "path": "../../../../../lib/legal-text-credential-scope.test.js"
+    },
+    {
+      "id": "legal-text-routes",
+      "path": "../../../../../server/routes/legal-text.js"
+    },
+    {
+      "id": "legal-text-routes-test",
+      "path": "../../../../../server/routes/legal-text.test.js"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-serious-text-stories.mjs"
+    },
+    {
+      "id": "acceptance-decl-check",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    },
+    {
+      "id": "blueprint-check",
+      "path": "../../../../../scripts/check-product-blueprint.mjs"
+    },
+    {
+      "id": "story-evidence-decl-lib",
+      "path": "../../../../../lib/story-evidence-decl.js"
+    },
+    {
+      "id": "goal-loop-scanner",
+      "path": "../../../../../lib/goal-loop-scanner.js"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-083 完成 us-st-credential-scope 验收收口：新增 story-evidence change serious-text-credential-scope-evidence（acceptance.yaml 2 条声明 + proposal/spec/tasks）、登记 serious-text.yaml links.changes（v11→v12），复跑两条场景探针、10 条凭据单测与 41 条法律检索路由测试及声明/蓝图/openspec strict 校验与缺口扫描"
+    }
+  ]
+}

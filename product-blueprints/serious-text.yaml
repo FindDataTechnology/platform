@@ -59,7 +59,7 @@
 # 本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-12 b7 试点），b7 第 2 轮按实现事实与
 # 愿景分界（ready vs draft）修订；采用权仍在人。
 schema: product-blueprint/v1
-version: 11
+version: 12
 updated: 2026-12-29
 
 vision: >-
@@ -456,6 +456,13 @@ user_stories:
     status: draft
     roles: [r-ops, r-agent]
     domains: [serious-text]
+    links:
+      # 指针：实现与测试于 2026-12-29 sprint-20261229-000715 pkt-082 落地
+      # （lib/legal-text-credential-scope.js / server/routes/legal-text.js /
+      # scripts/test-serious-text-stories.mjs）；本 change 只做场景证据载体
+      # （acceptance.yaml + 可复跑探针）。
+      changes:
+        - serious-text-credential-scope-evidence
     acceptance:
       - id: acc-st-cs-1
         given: 三个面各自的凭据（us-st-three-faces 的上游）
@@ -491,6 +498,10 @@ user_stories:
         then: 判 unverified 并附说明，不猜测状态；响应 summary 给出 total/ok/warn/fail/unverified 计数
 
 history:
+  - version: 12
+    date: 2026-12-29
+    note: >-
+      补齐 us-st-credential-scope 故事证据载体：新增 change serious-text-credential-scope-evidence，蓝图故事登记 links.changes 并由 acceptance.yaml 用 command-succeeds 绑定 scripts/test-serious-text-stories.mjs 两条场景判据（真实调用 lib/legal-text-credential-scope.js：三面各自独立凭据、吊销 agent 面凭据后 agent 调用立刻 401 CREDENTIAL_REVOKED 且网页/预设面仍 200；复用已吊销凭据被 401 拒绝且拒绝事件可按凭据/人/时间窗查「谁在何时用了吊销凭据」，不落 token 明文）；不改故事正文与 draft 状态。
   - version: 11
     date: 2026-12-29
     note: >-
