@@ -1,0 +1,482 @@
+{
+  "schema": "education-learner-mastery-receipt/v1",
+  "story": "us-edu-learner-mastery-state",
+  "date": "2026-12-28",
+  "recorded_at": "2026-12-28T10:16:56+0800",
+  "scenarios": [
+    "acc-edu-lm-1",
+    "acc-edu-lm-2"
+  ],
+  "subject": {
+    "repo": "fd-industry-data",
+    "commit": "d067ac4cbeb04bd342bc8cc268fe91e1c1a40681",
+    "commit_date": "2026-12-26 03:32:54 +0800",
+    "commit_subject": "feat(edu-learning): public /learn/api/ops evaluation+monitoring read face",
+    "python": "3.13.13",
+    "fastmcp": "4.2.4",
+    "file_hashes": {
+      "edu_learning_mcp/server.py": "ab63530de1f824cf424de0ba0f24f5125b39519e1199a91a2ffb34071688a437",
+      "edu_learning_mcp/student_surface.py": "a2afeeb25aba6ea0dcbefbd1723400ee3b280114dcd808e1a669cc1145aa2a11",
+      "edu_learning_mcp/student_page.py": "f070dbbb2ee8296c55f18fda45797683674e0c0cbee428522765688a986d1c3f",
+      "edu_learning_mcp/ops_surface.py": "b721a90ab40203d2db5ddf6b255abc3a02b2b7dfbe1499ca2a8241f33b525822",
+      "edu_learning/model.py": "375830bd3cb4f01979e93955102a95affef5a9f34245bd5da3d3f4a7dec9a271",
+      "edu_learning/store.py": "1ac1681b4cd18b0dafadf4517fafb1d2dba8e376fba1d4ad1f5052f69828a2fb",
+      "edu_learning/policy.py": "e98d1e75daaad62d1023e229ccf79faef809b2bda560fd45effe9e57327f7821",
+      "edu_learning/session.py": "0cf479e33716d8e0a78ff969bc74e75b51427583c1b0794c0d369533546d1407",
+      "edu_learning/graph.py": "32752403ad5df87932cf4fdffcd561c5d9b997c67efae7b5dcb72b0ce76c660c",
+      "edu_learning/simulate.py": "0ce8a2bd4af13468e1dab2dc47546b438b641e2188507fe1b292cab1f87cfd5d",
+      "edu_learning/evaluation.py": "a6c1daf843ec243e041908856ec8b1c7912b8d7f528586e591e11eac6067431a",
+      "edu_learning/eval_run.py": "999bdb5a2febe5841fcfaa45261c3c261c5590b6682b887bc5ddfb726a0dcd38",
+      "edu_learning/review.py": "5efe3358fb3d96d0a6ffea347098a2136f61e9319302e74df711e7594fbcc350",
+      "edu_learning/fsrs.py": "e300f5a77cb814d4ce45c465112fc9232e3dcfa0f22dd005719b0d3d8bd90e59",
+      "edu_learning/data/limits_graph.json": "1543d4b1c0eb5c8d7f83b27859dd9e742c63ee8abe4af8bbe97a222b9defdd1c",
+      "edu_learning/data/calculus_graph.json": "ee3eb84a2b45f1f66fe35cd2bb9744c2091dec85b1067a97b218e2a1aede2b34",
+      "edu_learning/data/anchors.jsonl": "a3bf8dc1cc4d936d5a7ba228fae2c6082feb01e85c83f674d7ef08849d2f2a13",
+      "edu_learning/data/anchors_candidates.jsonl": "702f09d20669b2d96478d6a35ef61a6d1965348633a2d87e0d006884e675729e",
+      "edu_learning/data/policy_params.json": "472339ff64e547a7be3d32e56499734a19ea76b2a231b4efed83ecced846e74a"
+    },
+    "docs": {
+      "path": "docs/education/edu-learning.md",
+      "sha256": "7e9830543aa540a438a4a727620a3dabbb3be1bf60ee9032d6633f7d8057447c"
+    }
+  },
+  "artifacts": {
+    "export": {
+      "path": "receipts/artifacts/export.json",
+      "sha256": "e78f2a0c7d70c948b95be19b9b79bd144f61220f961ff3af2c4301e7e0369662"
+    },
+    "evidence": {
+      "path": "receipts/artifacts/evidence.jsonl",
+      "sha256": "aa6a72a277ab29e5584f87f5449f0cd1a3203756787d7d8856afe2025f5f59c7",
+      "rows": 4
+    },
+    "synthetic": {
+      "path": "receipts/artifacts/synthetic.json",
+      "sha256": "ef31c7fb19294b22b3e6a5e771fa099e01cbe00206a36f948400e6d75fbba91c"
+    },
+    "pytest": {
+      "path": "receipts/artifacts/pytest.txt",
+      "sha256": "1537dcddbe7aa96c24209d1f8243142f27613630bee64ba602bfe4e386fb2839"
+    }
+  },
+  "acc_edu_lm_1": {
+    "tools": {
+      "required_seven": [
+        "learn_graph",
+        "learn_plan",
+        "learn_turn",
+        "learn_state",
+        "learn_attempt",
+        "learn_export",
+        "learn_delete"
+      ],
+      "listed": [
+        "learn_attempt",
+        "learn_delete",
+        "learn_due",
+        "learn_export",
+        "learn_graph",
+        "learn_plan",
+        "learn_state",
+        "learn_turn"
+      ],
+      "required_seven_present": true,
+      "extra": [
+        "learn_due"
+      ],
+      "no_direct_mastery_tool": true
+    },
+    "actions_closed_set": [
+      "probe",
+      "rephrase",
+      "worked_example",
+      "lower_difficulty",
+      "give_answer"
+    ],
+    "policy_version": "pp/v1",
+    "graph": {
+      "legacy": {
+        "file": "edu_learning/data/limits_graph.json",
+        "knowledge_points": 38,
+        "errors": 14,
+        "anchors_human": 60
+      },
+      "current": {
+        "file": "edu_learning/data/calculus_graph.json",
+        "schema": "calculus-graph/v2",
+        "knowledge_points": 208,
+        "errors": 46,
+        "anchors_total": 256,
+        "anchors_human": 60,
+        "anchors_llm_candidate": 196,
+        "prereq_edges_hard": 279,
+        "prereq_edges_soft": 25
+      }
+    },
+    "local_e2e": {
+      "date": "2026-12-28",
+      "server": "edu_learning_mcp.server @ d067ac4 over FastMCP streamable HTTP (/mcp) + /learn custom routes; EDU_LEARNING_DATA isolated temp dir",
+      "student_page_status": 200,
+      "student_page_bytes": 12670,
+      "anonymous_cookie_issued": true,
+      "kc": "lim.intro",
+      "plan": {
+        "action": "probe",
+        "impasse": "expressed_uncertainty",
+        "band": "mid",
+        "policy_version": "pp/v1",
+        "blocked_by_prereq": []
+      },
+      "attempt_correct_fast": {
+        "mastery": 0.666667,
+        "slow": false,
+        "elapsed": 15.0
+      },
+      "attempt_wrong_with_error": {
+        "mastery": 0.5,
+        "error_label": "e.substitute_blind"
+      },
+      "unknown_error_rejected": {
+        "status": 400,
+        "error": "unknown_error_label"
+      },
+      "turn_breach": {
+        "breached": true,
+        "fingerprint": "d92b2fec2ae88917",
+        "action": "probe",
+        "allowed_by_action": false
+      },
+      "turn_clean": {
+        "breached": false
+      },
+      "state_after_student_round": {
+        "kc": "lim.intro",
+        "mastery": 0.6,
+        "alpha": 3.0,
+        "beta": 2.0,
+        "evidence_count": 3,
+        "attempts": 3,
+        "correct": 2,
+        "slow_attempts": 0,
+        "rules_version": "lm-rules/v2",
+        "decay_half_life_days": 30.0,
+        "sources_len": 3
+      },
+      "mcp_attempt_ok": {
+        "ok": true,
+        "kc": "lim.intro",
+        "mastery": 0.6667,
+        "slow": false,
+        "elapsed": 12.0,
+        "slow_threshold": 90.0
+      },
+      "mcp_attempt_reject_unknown_error": {
+        "error": "unknown_error_label",
+        "label": "e.made_up",
+        "allowed_count": 46
+      },
+      "teacher_learn_state": {
+        "kc": "lim.intro",
+        "mastery": 0.666667,
+        "alpha": 4.0,
+        "beta": 2.0,
+        "evidence_count": 4,
+        "attempts": 4,
+        "correct": 3,
+        "slow_attempts": 0,
+        "rules_version": "lm-rules/v2",
+        "decay_half_life_days": 30.0,
+        "sources": [
+          "learn-web",
+          "learn-web",
+          "web-c663c161d2bc:turn2",
+          "pkt040-mcp-q1"
+        ]
+      },
+      "teacher_learn_state_all": {
+        "learner": "c663c161d2bc8db93be97be617239147",
+        "knowledge": {
+          "lim.intro": {
+            "mastery": 0.6667,
+            "evidence_count": 4
+          }
+        }
+      },
+      "learn_due": {
+        "total_cards": 1,
+        "due_count": 0,
+        "desired_retention": 0.9,
+        "maximum_interval_days": 365.0
+      }
+    },
+    "public_live": {
+      "date": "2026-12-28",
+      "base": "https://qicai.finddatatech.cloud",
+      "learn_page": {
+        "status": 200,
+        "bytes": 12670,
+        "title_present": true
+      },
+      "overview": {
+        "status": 200,
+        "learner_tail": "b44e70",
+        "kp_count": 208,
+        "error_count": 46,
+        "suggested_kc": "lim.intro",
+        "rules_version": "lm-rules/v2",
+        "decay_half_life_days": 30.0,
+        "set_cookie_http_only": true,
+        "set_cookie_header": "edu_learner=<32hex>; HttpOnly; Max-Age=31536000; Path=/learn; SameSite=lax"
+      },
+      "plan": {
+        "status": 200,
+        "action": "probe",
+        "impasse": "expressed_uncertainty",
+        "band": "mid",
+        "policy_version": "pp/v1"
+      },
+      "attempt_correct_fast": {
+        "status": 200,
+        "attempt": {
+          "ok": true,
+          "kc": "lim.intro",
+          "mastery": 0.6667,
+          "slow": false,
+          "elapsed": 15.0,
+          "slow_threshold": 90.0
+        },
+        "mastery": 0.666667
+      },
+      "attempt_wrong_with_error": {
+        "status": 200,
+        "attempt": {
+          "ok": true,
+          "kc": "lim.intro",
+          "mastery": 0.5
+        },
+        "mastery": 0.5
+      },
+      "unknown_error_rejected": {
+        "status": 400,
+        "body": {
+          "error": "unknown_error_label"
+        }
+      },
+      "turn_breach": {
+        "status": 200,
+        "breached": true,
+        "disclosure": {
+          "action": "probe",
+          "answer_markers": [
+            "答案\\s*(?:是|[:：])\\s*\\S"
+          ],
+          "allowed_by_action": false,
+          "breached": true,
+          "policy_version": "pp/v1",
+          "fingerprint": "d92b2fec2ae88917"
+        }
+      },
+      "turn_clean": {
+        "status": 200,
+        "breached": false,
+        "decision": {
+          "action": "probe",
+          "impasse": "none",
+          "band": "mid",
+          "frustration": 0,
+          "reason": "无僵局：先探一步确认理解",
+          "policy_version": "pp/v1",
+          "kc": "lim.intro",
+          "blocked_by_prereq": [],
+          "gate": {
+            "kc": "lim.intro",
+            "open": true,
+            "missing": [],
+            "threshold": 0.75,
+            "soft_prereqs": []
+          }
+        }
+      },
+      "after": {
+        "status": 200,
+        "mastery": 0.6,
+        "evidence_count": 3,
+        "correct": 2,
+        "rules_version": "lm-rules/v2",
+        "sources_len": 3,
+        "state": {
+          "lim.intro": {
+            "mastery": 0.6,
+            "evidence_count": 3
+          }
+        }
+      }
+    },
+    "audit": {
+      "turn1_breached": true,
+      "turn1_fingerprint": "d92b2fec2ae88917",
+      "turn2_breached": false,
+      "audit_total": 2,
+      "audit_breaches": 1,
+      "audit_policy_version": "pp/v1",
+      "session_export_has_audit": true,
+      "audit_persisted_tool": false,
+      "note": "Session.audit 记录在进程内（Session.export() 可见）；MCP 工具面只有 learn_turn 返回 disclosure，未提供 audit 导出/落盘工具"
+    }
+  },
+  "acc_edu_lm_2": {
+    "export": {
+      "artifact": {
+        "path": "receipts/artifacts/export.json",
+        "sha256": "e78f2a0c7d70c948b95be19b9b79bd144f61220f961ff3af2c4301e7e0369662"
+      },
+      "rules_version": "lm-rules/v2",
+      "evidence_count": 4,
+      "evidence_kinds": [
+        "attempt",
+        "attempt",
+        "attempt",
+        "attempt"
+      ],
+      "error_label_persisted": true,
+      "sources": [
+        "learn-web",
+        "learn-web",
+        "web-c663c161d2bc:turn2",
+        "pkt040-mcp-q1"
+      ],
+      "state": {
+        "lim.intro": {
+          "alpha": 4.0,
+          "beta": 2.0,
+          "evidence_count": 4,
+          "mastery": 0.666667
+        }
+      }
+    },
+    "evidence_store": {
+      "artifact": {
+        "path": "receipts/artifacts/evidence.jsonl",
+        "sha256": "aa6a72a277ab29e5584f87f5449f0cd1a3203756787d7d8856afe2025f5f59c7",
+        "rows": 4
+      },
+      "format": "append-only JSONL",
+      "rows": 4
+    },
+    "replay": {
+      "fixed_at": 1801016216.6190631,
+      "subprocess_replay_sha256": "f14cbdef74f266afc3bb202b006c44f39f5fd5d0b4a50d6660718fd98321bb52",
+      "subprocess_matches": true,
+      "evidence_count": 4,
+      "state_forward_sha256": "f14cbdef74f266afc3bb202b006c44f39f5fd5d0b4a50d6660718fd98321bb52",
+      "state_forward_twice_equal": true,
+      "state_reverse_equal": true,
+      "state_at_fixed_at": {
+        "lim.intro": 0.625
+      },
+      "state_no_decay": {
+        "lim.intro": 0.666667
+      },
+      "fresh_store_export_equal": true,
+      "fresh_store_state_sha256": "379e51733651ab68800a7d37f50994c926c70fc45fa0e25ae2caa3382cf82235",
+      "export_state_sha256": "379e51733651ab68800a7d37f50994c926c70fc45fa0e25ae2caa3382cf82235",
+      "mutated_state_sha256": "b1ead493851a90287a3411cc973577e48b886daad84e78e25c28f73675e628d0",
+      "mutated_changes_state": true
+    },
+    "synthetic": {
+      "legacy_reading": {
+        "graph": "edu_learning/data/limits_graph.json (38 points, 14 errors)",
+        "per_version_mean": {
+          "pp/v1": 0.4683,
+          "pp/v2": 0.4683,
+          "give_answer_always": 0.4045
+        },
+        "expected_pp_v1": 0.4683,
+        "expected_negative": 0.4045
+      },
+      "current_default_reading": {
+        "graph": "edu_learning/data/calculus_graph.json (208 points, 46 errors)",
+        "per_version_mean": {
+          "pp/v1": 0.4694,
+          "pp/v2": 0.4694,
+          "give_answer_always": 0.4055
+        },
+        "deterministic": true,
+        "measurement": "合成学习者在固定种子下的最终平均掌握度；`give_answer_always` 是负例臂，用于证明测量能分辨好坏策略。本读数只比较策略差异，不代表真人学习效果，不得用于对外效果宣称"
+      },
+      "abc_evaluation": {
+        "conditions": {
+          "A_ai_throughout": 0.7891,
+          "B_ai_then_withdrawn": 0.4922,
+          "C_no_ai": 0.375
+        },
+        "samples": {
+          "A_ai_throughout": 256,
+          "B_ai_then_withdrawn": 256,
+          "C_no_ai": 256
+        },
+        "retention": 0.1172,
+        "gain_with_ai": 0.4141,
+        "drop_after_withdrawal": -0.2969,
+        "verdict": "descriptive_only",
+        "reason": "仅描述性读数，不构成效果宣称；样本量与模拟者偏差见字段（含模拟学习者，偏差未排除）",
+        "simulated": true,
+        "simulated_bias_note": "模拟学习者偏差未排除",
+        "judge": "scripted-learner",
+        "anchor_version": "anchor-v1-human+anchor-v2-llm-candidates",
+        "config": {
+          "base": 0.35,
+          "ai_during": 0.45,
+          "ai_after": 0.1,
+          "seed": 7
+        },
+        "disclosure_calibration_all_match": true
+      },
+      "action_effect_assumption": {
+        "ACTION_EFFECT": {
+          "probe": 0.1,
+          "rephrase": 0.15,
+          "worked_example": 0.25,
+          "lower_difficulty": 0.3,
+          "give_answer": 0.4
+        },
+        "DURABLE_EFFECT": {
+          "probe": 0.08,
+          "rephrase": 0.06,
+          "worked_example": 0.03,
+          "lower_difficulty": 0.01,
+          "give_answer": 0.0
+        },
+        "note": "动作效果表是假设值，真实数据标定前不外推（docs/education/edu-learning.md 诚实边界）"
+      },
+      "honesty": {
+        "synthetic_only": true,
+        "not_real_student_gain": true,
+        "statement": "合成学习者（规则模拟，非真人）读数只用于证明测量能分辨好坏策略，不换算成学生成绩提升；动作效果表是假设值，真实数据标定前不外推。"
+      }
+    },
+    "delete": {
+      "deleted_rows": 4,
+      "after_delete_evidence": 0,
+      "after_delete_state": {}
+    }
+  },
+  "tests": {
+    "pytest": {
+      "command": "python -m pytest tests/test_edu_learning_*.py -q",
+      "result": "150 passed in 7.93s",
+      "passed": 150,
+      "failed": 0,
+      "artifact": {
+        "path": "receipts/artifacts/pytest.txt",
+        "sha256": "1537dcddbe7aa96c24209d1f8243142f27613630bee64ba602bfe4e386fb2839"
+      }
+    }
+  },
+  "limitations": [
+    "学生身份是匿名 HttpOnly cookie edu_learner（32 位 hex，服务端签发）；Logto 账号登录与 RBAC 角色尚未实现，教师/教研没有按学生账号检索 learner_id 的名册（docs/education/edu-learning.md「未做」）。",
+    "越界披露判定在 learn_turn 返回 disclosure.breached=true 并写入进程内 Session.audit（Session.export() 可见）；MCP 工具面没有导出/落盘 audit 的工具，进程重启后审计不保留。",
+    "蓝图 v5 的 Given 写明 7 工具 / 38 知识点 / 14 错因 / 60 锚集：当前 fd-industry-data@d067ac4 为 8 工具（多 learn_due）、默认 208 点 / 46 错因 / 256 锚（60 人工 + 196 LLM 候选）；legacy limits_graph 38/14 与 60 条人工锚仍在，旧图读数 0.4683 vs 0.4045 仍被回归测试锁定，默认图读数 0.4694 vs 0.4055。",
+    "本 change 只在平台仓登记证据与判据，不改 fd-industry-data 实现，不把故事 status 改成 verified（保持 draft）。"
+  ]
+}

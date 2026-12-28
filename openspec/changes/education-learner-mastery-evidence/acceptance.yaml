@@ -1,0 +1,12 @@
+# education 学习者掌握度故事场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-edu-learner-mastery-state
+    scenario: acc-edu-lm-1
+    kind: command-succeeds
+    target: node scripts/test-education-learner-mastery-stories.mjs --story us-edu-learner-mastery-state --scenario acc-edu-lm-1
+    expect: "pass"
+  - story: us-edu-learner-mastery-state
+    scenario: acc-edu-lm-2
+    kind: command-succeeds
+    target: node scripts/test-education-learner-mastery-stories.mjs --story us-edu-learner-mastery-state --scenario acc-edu-lm-2
+    expect: "pass"
