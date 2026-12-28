@@ -237,6 +237,9 @@ user_stories:
     status: draft
     roles: [r-agent, r-marketing-ops]
     domains: [marketing]
+    links:
+      changes:
+        - marketing-verified-value-read
     acceptance:
       - id: acc-mkt-read-1
         given: read 的注解写明「按实体与概念读某日期真实数值；只接受已核验概念」（market-annotations.json:17926-17951），实测返回裸数组 {date, value, unit, source_used, from_cache}（openspec/changes/archive/2026-09-27-add-chart-data-binding/design.md:7，2026-09-27 探针）；read_series 取同实体同概念一段时间内的高排位来源序列（:17953-17978）
