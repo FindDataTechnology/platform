@@ -1,0 +1,12 @@
+# career us-h-seeker-approve-trial 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-h-seeker-approve-trial
+    scenario: acc-h-trial-1
+    kind: command-succeeds
+    target: node scripts/test-career-stories.mjs --story us-h-seeker-approve-trial --scenario acc-h-trial-1
+    expect: "pass"
+  - story: us-h-seeker-approve-trial
+    scenario: acc-h-trial-2
+    kind: command-succeeds
+    target: node scripts/test-career-stories.mjs --story us-h-seeker-approve-trial --scenario acc-h-trial-2
+    expect: "pass"
