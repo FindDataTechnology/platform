@@ -36,6 +36,8 @@ const ERP_API_TEST_NAMES = {
   "acc-ec-13": "test_catalog_stock_ledger_unreadable_returns_error",
   "acc-ec-14": "test_catalog_freshness_fields_and_stale_annotation",
   "acc-ec-15": "test_catalog_price_update_reflects_in_read_and_data_as_of",
+  "acc-ec-16": "test_catalog_price_range_filter_matches_full_filter",
+  "acc-ec-17": "test_catalog_no_match_returns_empty_with_explicit_no_match",
 };
 
 function erpVerticalApiRoot() {
@@ -169,6 +171,9 @@ const CHECKS = {
   // ── us-ec-catalog-truthful：目录读数忠实于库存，缺货即显示缺货 ──
   "us-ec-catalog-truthful.acc-ec-12": () => runStorefrontScenario("acc-ec-12"),
   "us-ec-catalog-truthful.acc-ec-13": () => runStorefrontScenario("acc-ec-13"),
+  // ── us-ec-search-filter：按关键词与价格区间过滤目录 ──
+  "us-ec-search-filter.acc-ec-16": () => runStorefrontScenario("acc-ec-16"),
+  "us-ec-search-filter.acc-ec-17": () => runStorefrontScenario("acc-ec-17"),
 };
 const check = CHECKS[`${story}.${scenario}`];
 if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }

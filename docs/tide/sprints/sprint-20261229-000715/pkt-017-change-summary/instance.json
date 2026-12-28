@@ -1,0 +1,110 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-017-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全 us-ec-search-filter（按关键词与价格区间过滤目录）：兄弟仓 fd-erp-vertical-api 的目录读面支持 minPrice/maxPrice 价格区间（含端点、可与 keyword 叠加、条数与全量本地过滤一致、价格边界进 ETag），无命中回 200 空集并带 no_match/no_match_reason；本仓补齐 change ecommerce-search-filter、ac-ec-16/17 两条真跑 pytest 判据与蓝图 links 登记（故事仍为 draft）。",
+    "changes": [
+      {
+        "area": "openspec/changes/ecommerce-search-filter/（proposal.md、specs/ecommerce-search-filter/spec.md、acceptance.yaml、tasks.yaml、tasks.md、.openspec.yaml）",
+        "description": "新增 change：声明目录读面价格区间过滤与明确无命中契约，两条场景 acc-ec-16/acc-ec-17 以 command-succeeds 绑定 node scripts/test-ecommerce-stories.mjs，并记录实现/验证任务。"
+      },
+      {
+        "area": "scripts/test-ecommerce-stories.mjs",
+        "description": "ERP_API_TEST_NAMES 增 acc-ec-16/17 映射；CHECKS 增 us-ec-search-filter.acc-ec-16/acc-ec-17，真跑兄弟仓 tests/test_storefront_public.py 的 test_catalog_price_range_filter_matches_full_filter 与 test_catalog_no_match_returns_empty_with_explicit_no_match，兄弟仓或依赖缺失时具名报红不放绿。"
+      },
+      {
+        "area": "product-blueprints/ecommerce.yaml",
+        "description": "在 us-ec-search-filter 故事上登记 links.changes: [ecommerce-search-filter]，蓝图 version 8→9 并追加 history v9；故事 status 保持 draft（不手改 verified）。"
+      },
+      {
+        "area": "兄弟仓 fd-erp-vertical-api（本机共享检出，跨仓库实现，不在本 worktree 内）",
+        "description": "fd_erp_vertical_api/storefront.py 实现 minPrice/maxPrice 十进制解析与 INVALID_ARGUMENT 校验、价格区间过滤、filters/no_match/no_match_reason 响应字段及价格边界纳入 ETag；tests/test_storefront_public.py 含 acc-ec-16/17 用例；STOREFRONT-API.md 补契约。本包复跑两条 pytest 用例通过。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-ecommerce-stories.mjs --story us-ec-search-filter --scenario acc-ec-16",
+        "result": "pass us-ec-search-filter.acc-ec-16: 真跑 fd-erp-vertical-api test_catalog_price_range_filter_matches_full_filter → 1 passed，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-ecommerce-stories.mjs --story us-ec-search-filter --scenario acc-ec-17",
+        "result": "pass us-ec-search-filter.acc-ec-17: 真跑 fd-erp-vertical-api test_catalog_no_match_returns_empty_with_explicit_no_match → 1 passed，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs ecommerce-search-filter",
+        "result": "ecommerce-search-filter: 2 scenario declaration(s) valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate ecommerce-search-filter --strict",
+        "result": "Change 'ecommerce-search-filter' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/ecommerce.yaml",
+        "result": "product-blueprints/ecommerce.yaml: OK — 10 story(ies), version 9；✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "店面实现位于兄弟仓 fd-erp-vertical-api（共享本机工作树，未纳入本仓版本控制）；本仓只承载契约、真跑判据与蓝图登记，跨机复跑需该兄弟仓及可导入 fastapi/pytest 的 Python（可用 FD_ERP_VERTICAL_API_ROOT / FD_ERP_VERTICAL_API_PYTHON 指定）。",
+      "兄弟仓工作树同时含其他 ecommerce 故事的未提交改动；本包只运行并验证 acc-ec-16/17 两个 pytest 用例，未提交或推送兄弟仓。",
+      "故事 status 仍为 draft，需 Tide 门禁按场景证据结算；本次未改动 product-blueprints 中的 status 与历史归档。"
+    ],
+    "followUps": [
+      "Tide 集成落地后运行 story-evidence 聚合，按 acc-ec-16/17 两条场景证据结算 us-ec-search-filter 状态。",
+      "由兄弟仓自身流程提交并发布 fd-erp-vertical-api 的目录过滤实现。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/ecommerce-search-filter/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/ecommerce-search-filter/specs/ecommerce-search-filter/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/ecommerce-search-filter/acceptance.yaml"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-ecommerce-stories.mjs"
+    },
+    {
+      "id": "ecommerce-blueprint",
+      "path": "../../../../../product-blueprints/ecommerce.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-017 补全 us-ec-search-filter：落地 change ecommerce-search-filter、acc-ec-16/17 真跑 pytest 判据与蓝图 links 登记（status 保持 draft），记录验证命令与结果"
+    }
+  ]
+}

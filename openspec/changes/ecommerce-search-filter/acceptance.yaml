@@ -1,0 +1,12 @@
+# 故事场景证据声明：us-ec-search-filter 两场景（真实运行兄弟仓 fd-erp-vertical-api 店面实现）。
+scenarios:
+  - story: us-ec-search-filter
+    scenario: acc-ec-16
+    kind: command-succeeds
+    target: node scripts/test-ecommerce-stories.mjs --story us-ec-search-filter --scenario acc-ec-16
+    expect: "pass"
+  - story: us-ec-search-filter
+    scenario: acc-ec-17
+    kind: command-succeeds
+    target: node scripts/test-ecommerce-stories.mjs --story us-ec-search-filter --scenario acc-ec-17
+    expect: "pass"

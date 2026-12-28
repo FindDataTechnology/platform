@@ -14,8 +14,8 @@
 # - status.kind=available / last_verified=2026-11-30；evidence public_ok=true 2026-12-06
 
 schema: product-blueprint/v1
-version: 8
-updated: 2026-12-28
+version: 9
+updated: 2026-12-29
 
 vision: >-
   匿名就能读的自有店面：商品、价格与库存同源，人和 agent 读同一份目录，
@@ -245,6 +245,9 @@ user_stories:
         given: 无命中的过滤条件
         when: 查询
         then: 返回空集且带明确「无命中」，不报 500
+    links:
+      changes:
+        - ecommerce-search-filter
 
   - id: us-ec-tenant-onboarding
     title: 新租户开通店面路径，目录立即可读
@@ -266,6 +269,14 @@ user_stories:
 
 
 history:
+  - version: 9
+    date: '2026-12-29'
+    note: >-
+      补全 us-ec-search-filter 场景证据与实现：兄弟仓 fd-erp-vertical-api storefront 目录读面
+      支持 minPrice/maxPrice 价格区间（含端点，可与 keyword/categoryId 叠加，与全量过滤条数一致，
+      价格参数进 ETag），无命中时回 200 空集并带 no_match/no_match_reason（明确「无命中」），
+      畸形/负数价格参数回 400 INVALID_ARGUMENT 不报 500；新增 change ecommerce-search-filter
+      与两条真跑 pytest 场景判据；故事 status 仍为 draft（不手改 verified）。
   - version: 8
     date: '2026-12-28'
     note: >-
