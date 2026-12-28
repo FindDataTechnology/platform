@@ -1,0 +1,154 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-019-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-rbac-onboarding-mode 基于当前 main 重新收口：tide-guide 的 rbac-onboarding 技能（manifest/SKILL.md 声明一致）、docs/rbac-service-onboarding.md 与 rbac-onboarding CLI 已覆盖 scaffold → check → plan → 入口（清单闸/代理）→ shadow → enforce 与 Tide 七岗职责/领域 DoD；本次补齐文档中的 CLI 只读边界（不自动写策略库、不自动切 enforce）并刷新全领域清单快照（30/30 领域、22 份清单、2177 动作，补 facet-host/zhiyantai 行并更新 acp-chat 45 动作），新增 A1–A3 契约回归测试 test/rbac-onboarding-workflow.test.mjs，硬化 test-skills 的 frontmatter.name 一致性断言并让 ERP 154/154 真仓扫描在本地实际执行；相关测试 6+4+9+72 全绿，全领域 check 0 errors。",
+    "changes": [
+      {
+        "area": "docs/rbac-service-onboarding.md",
+        "description": "在 §4 切档流程后新增「CLI 边界」说明：list/check/plan/domains 只做体检与计划（不改清单不写库）、plan 只输出策略骨架不自动写策略库、scaffold 只新建默认 mode=shadow 骨架且不覆盖、任何命令都不自动把清单 mode 切 enforce，策略落库与切档由管理员/steward 确认留实证后人工执行。刷新 §6 全领域清单现状为 2026-12-28 快照：30/30 领域（17 产品域 + 13 能力域；18 http-api / 4 mcp-surface / 6 platform-host / 2 no-api）、22 份服务清单、2177 个动作，说明每份清单由 scaffold 以 shadow 起步再按后续 enforce 试点 story 切档；表格补 facet-host（904 动作）与 zhiyantai（252 动作）两行，acp-chat 更新为 45 动作（28 写 + 17 读，scan.repo=self）。"
+      },
+      {
+        "area": "test/rbac-onboarding-workflow.test.mjs",
+        "description": "新增 rbac-onboarding 模式 / Tide 七岗接入与切档契约回归测试（4 条）：A1 校验 tide-guide manifest 声明 rbac-onboarding、SKILL.md 存在且 frontmatter name/description/version/license 与 manifest 一致、README 列出该技能；A2 校验 docs 与 SKILL.md 写清 scaffold→check→plan→createManifestBusinessGate/rbac-proxy→shadow→enforce 链路、§5.2 七岗表（planner/implementer/reviewer/verifier/steward/proposer/dispatcher）、§5.3 领域 DoD 与 CLI 不自动写策略库/不自动切 enforce；A2 CLI 只读边界：源码无 fetch/HTTP 客户端、仅 1 处 writeFileSync（scaffold）、scaffold 默认 shadow，临时目录实跑 scaffold/list/check/plan 并断言清单未被改写、plan 声明策略未自动落库且保留 shadow 观察步骤；A3 实跑 list/check 校验 erp/research/acp-chat 清单合法、mode 与 rollout.stage 一致、erp 154 动作、research 9 动作 scan=off、acp-chat 读写动作达标且 scan.repo=self；check ok=true、errors 为空、services>=20、totalActions>=1016、所有行 ok、无 uncovered/stale/未声明类告警（仅容忍缺扫描仓与内部系统未配 scan 两类环境性告警），acp-chat 扫描 covered=routes=45，research scan=null，有 fd-erp-vertical-api 仓时 erp 扫描 154/154。"
+      },
+      {
+        "area": "packs/tide-guide/test-skills.test.mjs",
+        "description": "按 A1 压实 SKILL.md 与 manifest 声明一致性：frontmatter 用例新增 assert.equal(fm.name, skill.name) 断言；存在性用例改名为 tide-role, tide-explore and rbac-onboarding are present 并断言 rbac-onboarding 在 manifest.skills 中。"
+      },
+      {
+        "area": "test/rbac-onboarding.test.mjs",
+        "description": "ERP sibling 仓根解析改为 RBAC_REPOS_ROOT → /Users/chengsishi/finddata（带 // absolute-ok 标记）→ ROOT/.. 逐级探测，让「ERP 供应链 154/154 路由全覆盖」在本地工作树真实执行而不是 skip（公开快照无 sibling 仓时仍安全 skip）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-122956/pkt-019-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 blocks schema 补全本变更摘要对象实例（summary/changes/verification/risks/followUps/refs），status 置 review，并在 changelog 追加本次收口记录。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/rbac-onboarding.test.mjs",
+        "result": "tests 6 / pass 6 / fail 0 / cancelled 0 / skipped 0（duration_ms 934.62，exit 0）；未显式设置 RBAC_REPOS_ROOT 时通过本地 finddata 兜底真实执行 ERP 供应链 154/154 路由全覆盖，不再是 skipped",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-onboarding-workflow.test.mjs",
+        "result": "tests 4 / pass 4 / fail 0 / cancelled 0 / skipped 0（duration_ms 769.04，exit 0）；A1 技能声明一致、A2 文档+技能链路/七岗/DoD、A2 CLI 只读边界、A3 erp/research/acp-chat 全过",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-service-manifest.test.mjs",
+        "result": "tests 9 / pass 9 / fail 0 / cancelled 0 / skipped 0（duration_ms 123.95，exit 0）；含 30 领域注册表与 acp-chat 45 动作/28 写路由 wire 表一致断言",
+        "status": "passed"
+      },
+      {
+        "command": "node --test packs/tide-guide/test-skills.test.mjs",
+        "result": "tests 72 / pass 72 / fail 0 / cancelled 0 / skipped 0（duration_ms 127.34，exit 0）；含 rbac-onboarding frontmatter.name/version/description 与 manifest 一致断言及存在性断言",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs list",
+        "result": "exit 0，列出 22 份服务清单：acp-chat [internal/enforce] actions=45、erp [external/enforce] actions=154、research [external/enforce] actions=9、facet-host actions=904、zhiyantai actions=252",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --json --repos-root /Users/chengsishi/finddata",
+        "result": "exit 0；ok=true services=22 totalActions=2177 errors=0 warnings=1；acp-chat 45/45 routes（uncoveredWrites=[] staleActions=[]）、erp 154/154 routes、research 9 actions scan=null；唯一告警为环境性：zhiyantai.json 扫描仓库不存在（zhiyantai-internal 本机未检出）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs domains --json",
+        "result": "exit 0；ok=true domains=30 services=22 coveredSources=30 sourceDomains=30 byStatus={\"http-api\":18,\"mcp-surface\":4,\"platform-host\":6,\"no-api\":2} errors=[]",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs plan --service erp --json",
+        "result": "exit 0；currentMode=enforce actions=154 policyTemplates=526；rollout[0] 明确「当前只是骨架，未自动落库」，rollout[2] 保留 mode=shadow 观察步骤",
+        "status": "passed"
+      },
+      {
+        "command": "/Users/chengsishi/finddata/paas/node_modules/.bin/biome check test/rbac-onboarding-workflow.test.mjs test/rbac-onboarding.test.mjs packs/tide-guide/test-skills.test.mjs",
+        "result": "Checked 3 files in 11ms. No fixes applied（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白错误/冲突标记",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-host-wire-gen.mjs --check",
+        "result": "exit 1：STALE lib/rbac-host-routes.js / STALE rbac/services/facet-host.json —— 基线 main 既有漂移（较新的 server.js 路由如 /api/agent/monitoring/subagent-usage、/api/tide/sprint/approve 未重新生成 wire 表）；本包未改动这三个文件（上次 land 冲突面），未纳入本包验收",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "蓝图 A3 的「20 份清单、1016 动作、全部 shadow 起步、0 告警、acp-chat 40（24 写+16 读）」是 2026-12-25 基线；当前 main 实测为 30/30 领域、22 份清单、2177 动作，首批 erp/research/acp-chat 已由后续 enforce 试点 story 推进到 enforce（scaffold 与新增领域仍默认 shadow），acp-chat 已增至 45（28 写+17 读）。蓝图未改，回归测试对服务数/动作数取下界并锁定当前事实。",
+      "当前 check 为 errors=0 warnings=1：zhiyantai.json 扫描仓 zhiyantai-internal 在本机未检出而跳过扫描；回归测试只容忍缺扫描仓/内部系统未配 scan 两类环境性告警，其余 uncovered/stale/未声明类告警仍为硬失败。",
+      "基线 main 的宿主 wire 表（lib/rbac-host-routes.js 与 rbac/services/facet-host.json）相对 server.js 过期，node scripts/rbac-host-wire-gen.mjs --check 与 test/rbac-host-wire.test.mjs 在未改动前即红；本包刻意不触碰该冲突面，保持最小改动范围。",
+      "本包仅改动 docs/rbac-service-onboarding.md、packs/tide-guide/test-skills.test.mjs、test/rbac-onboarding.test.mjs、新增 test/rbac-onboarding-workflow.test.mjs 与 change-summary 对象，不触碰 lib/rbac-host-routes.js、rbac/services/facet-host.json、server.js，规避上次 land 的合并冲突面。",
+      "本会话未挂载 fd-memory MCP（memory_query/memory_write_page 不可用），fd-memory 的读取/写回未执行；全部证据保存在本变更摘要与可复跑测试中。"
+    ],
+    "followUps": [
+      "检出 zhiyantai-internal 仓后跑 node scripts/rbac-onboarding.mjs check --service zhiyantai --repos-root <repos-root> 补齐 252 动作的扫描证据并消除该告警。",
+      "另开工作包基于最新 server.js 重新生成 lib/rbac-host-routes.js 与 rbac/services/facet-host.json，消除宿主 wire 表 STALE 与 test/rbac-host-wire.test.mjs 基线红。",
+      "后续新增领域/服务或切档后同步更新 docs/rbac-service-onboarding.md §6 快照表与 test/rbac-onboarding-workflow.test.mjs 的下界断言。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "onboarding-doc",
+      "path": "../../../../../docs/rbac-service-onboarding.md"
+    },
+    {
+      "id": "rbac-onboarding-skill",
+      "path": "../../../../../packs/tide-guide/skills/rbac-onboarding/SKILL.md"
+    },
+    {
+      "id": "tide-guide-manifest",
+      "path": "../../../../../packs/tide-guide/manifest.json"
+    },
+    {
+      "id": "tide-guide-skills-test",
+      "path": "../../../../../packs/tide-guide/test-skills.test.mjs"
+    },
+    {
+      "id": "onboarding-script",
+      "path": "../../../../../scripts/rbac-onboarding.mjs"
+    },
+    {
+      "id": "onboarding-test",
+      "path": "../../../../../test/rbac-onboarding.test.mjs"
+    },
+    {
+      "id": "onboarding-workflow-test",
+      "path": "../../../../../test/rbac-onboarding-workflow.test.mjs"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-019 收口（基于当前 main 重做，规避 lib/rbac-host-routes.js / rbac/services/facet-host.json / server.js 冲突面）：补文档 CLI 边界说明与全领域清单快照（30/30 领域、22 清单、2177 动作），新增 rbac-onboarding-workflow 契约测试并硬化 test-skills 声明一致性断言，填入真实验证输出与 refs，status 置 review"
+    }
+  ]
+}
