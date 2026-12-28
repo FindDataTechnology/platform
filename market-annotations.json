@@ -13854,28 +13854,28 @@
      },
      "get_score": {
       "canonical": {
-       "brief": "Reads the stored score for a doc_id (optional prompt_version filter) with no model call; carries evidence_spans and as_of. Absent returns found false; revoked returns found true, status revoked, revoked=true and revoked_at, never the old score as current (old score only in original_score/history)."
+       "brief": "Reads the stored score for a doc_id (optional prompt_version filter; no model call) with evidence_spans, as_of and attached corrections (corrections / correction_count with status). Absent returns found false; revoked shows status revoked and revoked_at, never the old score as current."
       },
       "human": {
        "en": {
         "name": "Fetch a stored score",
-        "summary": "Fetches the latest stored score for a document id, optionally filtered by prompt version; no record returns found false; a revoked record shows revoked status and time, not the old score."
+        "summary": "Fetches the latest stored score for a document, filterable by version, with linked corrections and status; no record returns found false; revoked shows revoked status and time, not the old score."
        },
        "es": {
         "name": "Obtener puntuación guardada",
-        "summary": "Obtiene la puntuación guardada más reciente de un documento, filtrable por versión; sin registro devuelve found en false; una revocada muestra estado y hora de revocación, no el score antiguo."
+        "summary": "Obtiene la última puntuación de un documento, filtrable por versión, con correcciones vinculadas y estado; sin registro devuelve found false; revocada muestra estado y hora, no el score antiguo."
        },
        "fr": {
         "name": "Récupérer un score enregistré",
-        "summary": "Récupère le dernier score enregistré d'un document, filtrable par version ; sans enregistrement, found vaut false ; un score révoqué montre son état et son heure de révocation, pas l'ancien score."
+        "summary": "Récupère le dernier score d'un document, filtrable par version, avec ses corrections liées et leur statut ; absent renvoie found false ; révoqué montre état et heure, pas l'ancien score."
        },
        "ja": {
         "name": "保存済みスコアを取得",
-        "summary": "文書 ID の保存済み最新スコアを取得し、プロンプト版で絞り込めます。記録がなければ found が false で返り、取り消し済みなら状態と取り消し時刻を返して旧スコアを現行として返しません。"
+        "summary": "文書 ID の保存済み最新スコアを版で絞って取得し、関連訂正と処理状態も返します。記録なしは found=false、取り消し済みは状態と時刻を返し旧スコアを現行として返しません。"
        },
        "zh": {
         "name": "取已存分数",
-        "summary": "按文档标识取已落库的最近一条分数，可按版本过滤；无记录返回未找到标记；已撤回记录明示撤销态与撤回时间，不把旧分当现行分返回。"
+        "summary": "按文档标识取已落库最近一条分数（可按版本过滤）及关联纠错记录与处理状态；无记录返回未找到标记；已撤回明示撤销态与撤回时间，不把旧分当现行分返回。"
        }
       }
      },
@@ -13930,6 +13930,33 @@
        "zh": {
         "name": "查询任务进度",
         "summary": "查批量任务的进度与逐条结果，被重启打断的任务标为 interrupted，未提交的标识才报未找到。"
+       }
+      }
+     },
+     "list_corrections": {
+      "canonical": {
+       "brief": "Lists the correction review queue (doc_id/score_id/status filters, paginated): correction_id, reason, expected_caliber, status, resolution_note and original_score snapshot. Read-only, no model call, never rewrites score records."
+      },
+      "human": {
+       "en": {
+        "name": "List corrections",
+        "summary": "Lists correction samples in the review queue by document, score id or status; each carries reason, expected caliber, status and the original score snapshot; read-only."
+       },
+       "es": {
+        "name": "Listar correcciones",
+        "summary": "Lista correcciones de la cola de revisión por documento, id de puntuación o estado; cada una lleva motivo, calibre esperado, estado y la instantánea del score original; solo lectura."
+       },
+       "fr": {
+        "name": "Lister les corrections",
+        "summary": "Liste les corrections de la file de révision par document, identifiant de score ou statut ; chacune porte motif, calibre attendu, statut et instantané du score d'origine ; lecture seule."
+       },
+       "ja": {
+        "name": "訂正を一覧",
+        "summary": "文書・スコア ID・状態で絞って訂正レビューキューを一覧します。各項目に理由・期待口径・処理状態・元スコアのスナップショットを含み、読み取り専用です。"
+       },
+       "zh": {
+        "name": "列出纠错复核队列",
+        "summary": "按 doc_id / score_id / status 过滤查看纠错复核队列；每条带理由、期望口径、处理状态（pending/accepted/rejected）与原评分快照；只读，不调模型，不改写评分记录。"
        }
       }
      },
@@ -14041,6 +14068,33 @@
        }
       }
      },
+     "review_correction": {
+      "canonical": {
+       "brief": "Processes one correction sample (decision accepted or rejected, optional note): updates only the correction's status, resolution_note and resolved_at (score_record_modified=false); never rewrites the score record. No model call."
+      },
+      "human": {
+       "en": {
+        "name": "Review a correction",
+        "summary": "Records an accepted or rejected decision with an optional note on one correction sample; only the correction's status changes, never the original score; no model call."
+       },
+       "es": {
+        "name": "Revisar una corrección",
+        "summary": "Registra la decisión accepted o rejected con nota opcional sobre una corrección; solo cambia el estado de la corrección, nunca la puntuación original, sin llamar al modelo."
+       },
+       "fr": {
+        "name": "Traiter une correction",
+        "summary": "Enregistre une décision accepted ou rejected avec note facultative sur une correction ; seul le statut de la correction change, jamais le score d'origine, sans appel au modèle."
+       },
+       "ja": {
+        "name": "訂正を処理",
+        "summary": "訂正サンプルに判定（accepted / rejected）と任意メモを記録します。変わるのは訂正の状態だけで、元スコアは書き換えず、モデルも呼びません。"
+       },
+       "zh": {
+        "name": "处理纠错样本",
+        "summary": "对一条纠错样本给出结论（accepted / rejected，可附备注）：只更新纠错记录自身的状态、备注与处理时间，不改写原评分记录也不改分，不调模型。"
+       }
+      }
+     },
      "revoke_score": {
       "canonical": {
        "brief": "Revokes a stored score by doc_id or score_id with a required reason; original_score and revocation reason are kept as two histories without modifying the score row. Idempotent; hidden from list_scores unless include_revoked=true; get_score shows status revoked and revoked_at. No model call."
@@ -14146,6 +14200,33 @@
        "zh": {
         "name": "给单篇文档打分",
         "summary": "对单篇正文打情绪分，返回分数、档位、置信度、证据片段与 language、language_coverage；不覆盖语言（英文、低质混排）返回 error=language_not_covered、score=null（不是 0 分）与 supported_range。"
+       }
+      }
+     },
+     "submit_correction": {
+      "canonical": {
+       "brief": "Submits a mis-scored item as a correction sample into the review queue (queue=corrections, status=pending) by score_id or doc_id, with required reason and expected_caliber; returns correction_id, original_score snapshot and score_record_modified=false. Never rewrites the score. No model call."
+      },
+      "human": {
+       "en": {
+        "name": "Submit a correction",
+        "summary": "Submits a mis-scored item with reason and expected caliber into the review queue (pending) by score id or document id; the stored score is never rewritten and no model is called."
+       },
+       "es": {
+        "name": "Enviar una corrección",
+        "summary": "Envía un elemento mal puntuado con motivo y calibre esperado a la cola de revisión (pending) por id de puntuación o de documento; el score guardado nunca se reescribe y no se llama al modelo."
+       },
+       "fr": {
+        "name": "Soumettre une correction",
+        "summary": "Soumet un élément mal noté avec motif et calibre attendu dans la file de révision (pending) par score ou document ; le score enregistré n'est jamais réécrit et le modèle n'est pas appelé."
+       },
+       "ja": {
+        "name": "訂正を提出",
+        "summary": "誤判定された項目を理由と期待口径とともにレビューキュー（pending）へ提出します。スコア ID か文書 ID で指定し、保存済みスコアは書き換えず、モデルも呼びません。"
+       },
+       "zh": {
+        "name": "提交错分纠错",
+        "summary": "把判错的评分连同理由与期望口径提交进复核队列（pending），按 score_id 或 doc_id 定位；返回 correction_id 与原评分快照，原评分不被改写，不调模型。"
        }
       }
      }
