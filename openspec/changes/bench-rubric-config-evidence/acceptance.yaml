@@ -1,0 +1,14 @@
+# bench 按域评测配置 us-bench-rubric-config 两场景证据声明（story-evidence-binding 格式）。
+# 判据直接调用真实实现（lib/bench-rubric-config-store.js 真实临时配置文件落盘 +
+# lib/bench-pipeline-client.js 域级入口经脚本化 MCP 传输；不读静态文案、不伪造真实写面回执）。
+scenarios:
+  - story: us-bench-rubric-config
+    scenario: acc-bench-rubric-1
+    kind: command-succeeds
+    target: node scripts/test-bench-stories.mjs --story us-bench-rubric-config --scenario acc-bench-rubric-1
+    expect: "pass"
+  - story: us-bench-rubric-config
+    scenario: acc-bench-rubric-2
+    kind: command-succeeds
+    target: node scripts/test-bench-stories.mjs --story us-bench-rubric-config --scenario acc-bench-rubric-2
+    expect: "pass"
