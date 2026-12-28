@@ -1,0 +1,175 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-023-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change marketing-vertical-directories 收尾归档：补齐可核对的 tasks.md 勾选清单（1.1 实现 / 2.1 验证），执行 openspec archive marketing-vertical-directories --yes 把活跃 change（含 acceptance.yaml、tasks.yaml、spec delta 与 2026-12-29 带日期回执）整体移入 openspec/changes/archive/2026-12-29-marketing-vertical-directories/，并把 delta 合并为主 spec openspec/specs/marketing-vertical-directories/spec.md（+3 条 Requirement / 对应 Scenario，补写真实 Purpose 消除归档占位）；归档前后复跑 22 条单测（含真实 loopback HTTP）与 acc-mkt-vertical-1 / acc-mkt-vertical-2 两条场景判据均 pass，主规格 strict 校验 valid、归档条目 valid=true，蓝图 strict 通过（us-mkt-vertical-directories 保持 status: draft），archive-hygiene offender 列表已不含本 change。",
+    "changes": [
+      {
+        "area": "openspec/changes/marketing-vertical-directories/tasks.md（新建后随归档移入 archive/2026-12-29-marketing-vertical-directories/tasks.md）",
+        "description": "补齐可核对的勾选清单以关闭来源证据缺口「tasks.yaml 存在但 tasks.md 缺失 / 缺少可核对的勾选清单」：按 tasks.yaml 的两张卡写 `- [x] 1.1 [implement / tide-implementer]`（实现范围：lib/market-vertical-directories.js、server/routes/market-vertical-directories.js + server.js 挂载、只读探针与带日期回执、scripts/test-marketing-stories.mjs 两条场景判据、test/market-vertical-directories.test.mjs 22 条单测、acceptance.yaml / spec.md 与 marketing.yaml links.changes 登记）与 `- [x] 2.1 [verify / tide-verifier]`（复跑命令与结果），并附 Workflow follow-up 记录归档动作与「故事保持 draft」边界；所有勾选均在真实复跑通过后写入。"
+      },
+      {
+        "area": "openspec/changes/marketing-vertical-directories/ → openspec/changes/archive/2026-12-29-marketing-vertical-directories/",
+        "description": "执行 openspec archive marketing-vertical-directories --yes 完成收尾归档：.openspec.yaml、acceptance.yaml、proposal.md、specs/marketing-vertical-directories/spec.md、tasks.md、tasks.yaml、receipts/2026-12-29-market-vertical-directories.json 共 7 个文件整体移入归档目录，活跃区不再残留该 change；archive 输出 Task status: ✓ Complete、Specs to update: marketing-vertical-directories: create、Totals: + 3, ~ 0, - 0, → 0；openspec 对 proposal.md 缺少 `## What Changes` 段给出非阻断 warning。"
+      },
+      {
+        "area": "openspec/specs/marketing-vertical-directories/spec.md（新建）",
+        "description": "openspec archive 识别 delta 为 create 模式并合并为主 spec（3 条 Requirement 与对应 Scenario，正文逐字一致）；归档初写的主 spec `## Purpose` 是 openspec 自动生成的占位句（提示归档后更新 Purpose，导致 `openspec validate --type spec --strict` exit 1 warning），本包替换为真实 Purpose 并同步写进归档 delta spec，使 delta 与主 spec 仅差 `## ADDED Requirements` → `## Requirements` 标题和文末换行；修正后主规格 strict 校验 valid，归档条目 valid=true、issues=[]。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-023-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps，refs 以相对路径指向归档 change 各文件（含回执与 tasks.md）、新建主 spec、实现库、场景判据脚本、单测与 marketing 蓝图；version 置 1.0.0、status 由 draft 置为 review 并在 changelog 追加本次记录；保留原 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/market-vertical-directories.test.mjs",
+        "result": "归档前 exit 0：tests 22 / suites 7 / pass 22 / fail 0（含真实 loopback HTTP 假 MCP 401→503 与 2026-12-29 带日期回执校验）；归档后复跑 exit 0：tests 22 / pass 22 / fail 0（测试已兼容从 archive 路径读回执）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-marketing-stories.mjs --story us-mkt-vertical-directories --scenario acc-mkt-vertical-1",
+        "result": "归档前后各跑一次均 exit 0：pass us-mkt-vertical-directories.acc-mkt-vertical-1: 带日期回执 2026-12-28T20:47:37.046Z · 三垂类 6 工具在册（工具面=restaurant/flower/hotel）· catalog「四个垂类」漂移已记按 3 计 · 实测公共面名录为空已如实标 gap（不编造）· 归一化公司行均带 code/中英文名/entity_type=stock 且与 list_entities 同口径 · code 06862.HK 可继续取 2 点序列",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-marketing-stories.mjs --story us-mkt-vertical-directories --scenario acc-mkt-vertical-2",
+        "result": "归档前后各跑一次均 exit 0：pass us-mkt-vertical-directories.acc-mkt-vertical-2: 带日期回执 2026-12-28T20:47:37.046Z · 三序列工具在册（restaurant_series/hotel_series/flower_price_series，实为概念/品名级漂移已记）· 名录内 06862.HK → 2 点序列；名录外 600519 → rejected 且 use_instead=[read,read_series]（未调序列工具、无空序列）；空名录 → unavailable 不误判",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs marketing-vertical-directories",
+        "result": "归档前 exit 0：marketing-vertical-directories: 2 scenario declaration(s) valid；归档后 exit 0：marketing-vertical-directories: no acceptance.yaml scenarios (ok)（该脚本只读活跃 change 目录，acceptance.yaml 原样保留在归档目录）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate marketing-vertical-directories --strict",
+        "result": "归档前 exit 0：Change 'marketing-vertical-directories' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive marketing-vertical-directories --yes",
+        "result": "exit 0：Task status: ✓ Complete；Specs to update: marketing-vertical-directories: create；Applying changes to openspec/specs/marketing-vertical-directories/spec.md: + 3 added；Totals: + 3, ~ 0, - 0, → 0；Change 'marketing-vertical-directories' archived as '2026-12-29-marketing-vertical-directories'（proposal.md 非阻断 warning：缺少 ## What Changes 段）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate marketing-vertical-directories --type spec --strict",
+        "result": "补齐主 spec 真实 Purpose 后 exit 0：Specification 'marketing-vertical-directories' is valid（归档初写占位 Purpose 时曾 exit 1 warning，已替换为真实 Purpose）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json",
+        "result": "归档条目 2026-12-29-marketing-vertical-directories：type=change、valid=true、issues=[]（全仓 1708 条中精确命中本 change）",
+        "status": "passed"
+      },
+      {
+        "command": "diff -u openspec/changes/archive/2026-12-29-marketing-vertical-directories/specs/marketing-vertical-directories/spec.md openspec/specs/marketing-vertical-directories/spec.md",
+        "result": "仅 `## ADDED Requirements` → `## Requirements` 标题与文末换行差异；3 条 Requirement 与对应 Scenario 正文逐字一致",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/marketing.yaml",
+        "result": "归档后 exit 0：product-blueprints/marketing.yaml: OK — 12 story(ies), version 9；✔ strict 通过；us-mkt-vertical-directories 仍为 status: draft 且 links.changes 含 marketing-vertical-directories",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "tests 4 / pass 3 / fail 1：offender 列表已不含 marketing-vertical-directories（grep 命中 0）；剩余 31 个 complete-but-open change（agent-rbac-*、career-*、sentiment-analysis-* 等，与基线 offender 数一致）属其他并行工作包 scope，本包未处理",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-061321/pkt-023-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "整仓 openspec archive-hygiene 门禁仍因其他并行包未归档的 31 个 complete-but-open change 报红（与基线 offender 数一致）；本 change 已不在 offender 列表，需并行包收口后整仓才转绿。",
+      "check-story-acceptance-decl.mjs 只检查活跃 change 目录，归档后对本 change 输出 no acceptance.yaml scenarios (ok)；归档前已复核 2 条场景声明 valid。",
+      "openspec archive 对 proposal.md 缺少 `## What Changes` 段给出非阻断 warning；历史 proposal 原文保留不改，不影响 spec 同步与校验。",
+      "工作树无 node_modules，测试通过临时软链主仓 /Users/chengsishi/finddata/paas/node_modules 运行（node_modules 在 .gitignore 内不入树，验证后已删除软链）；未跑全量测试套件。",
+      "归档初写的主 spec `## Purpose` 为 openspec 自动生成的占位句（strict 校验 exit 1）；本包已替换为真实 Purpose 并同步进归档 delta，未改动 Requirement 与 Scenario 正文。",
+      "故事 us-mkt-vertical-directories 的 status 保持 draft，最终 verified 由 Tide 门禁/裁决按 acceptance.yaml 与场景证据判定；本包未修改蓝图正文、历史归档或台账来制造完成。",
+      "该故事线上公共面三垂类名录当前为空、垂类序列工具为概念/品名级且探针不可用（实现包已如实记为 gap），归档不改变该结论。"
+    ],
+    "followUps": [
+      "其他并行工作包收口各自 complete-but-open 的 change，使整仓 archive-hygiene 门禁转绿。",
+      "Tide 集成落地后复核 openspec/specs/marketing-vertical-directories/spec.md 与归档目录 openspec/changes/archive/2026-12-29-marketing-vertical-directories 留存一致；scripts/test-marketing-stories.mjs 与 test/market-vertical-directories.test.mjs 均已兼容归档路径读取回执。",
+      "公共面三垂类名录与序列数据补齐后，重跑 node scripts/probe-market-vertical-directories.mjs --snapshot 刷新带日期回执。",
+      "后续 change 的 proposal.md 建议补齐 `## What Changes` 段，消除 openspec archive 的非阻塞 warning。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-marketing-vertical-directories/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-marketing-vertical-directories/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks-md",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-marketing-vertical-directories/tasks.md"
+    },
+    {
+      "id": "change-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-marketing-vertical-directories/tasks.yaml"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-marketing-vertical-directories/specs/marketing-vertical-directories/spec.md"
+    },
+    {
+      "id": "change-receipt",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-marketing-vertical-directories/receipts/2026-12-29-market-vertical-directories.json"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/marketing-vertical-directories/spec.md"
+    },
+    {
+      "id": "vertical-directories-lib",
+      "path": "../../../../../lib/market-vertical-directories.js"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-marketing-stories.mjs"
+    },
+    {
+      "id": "vertical-directories-test",
+      "path": "../../../../../test/market-vertical-directories.test.mjs"
+    },
+    {
+      "id": "marketing-blueprint",
+      "path": "../../../../../product-blueprints/marketing.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-023 收尾归档 change marketing-vertical-directories：补齐 tasks.md 勾选清单，openspec archive 将活跃 change 整体移入 openspec/changes/archive/2026-12-29-marketing-vertical-directories 并同步生成主 spec openspec/specs/marketing-vertical-directories/spec.md（+3 Requirement / 3 Scenario，补写真实 Purpose 替换归档占位）；补全变更摘要对象实例并记录归档前后复跑验证结果、遗留风险与后续事项"
+    }
+  ]
+}
