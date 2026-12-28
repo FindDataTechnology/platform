@@ -1,0 +1,18 @@
+# 故事场景证据声明：us-rbac-pack-layering.A1/A2
+# 判据对象是 packs × RBAC 分层授权的可复跑行为：装包组门仍是独立硬闸（未被新授权层替代），
+# 生效工具面 = 既有声明（pack allowTools × persona 资源声明）∩ 团队授权 ∩ 岗位声明，
+# 三者交集只收窄不放大。
+# 自包含判据（纯函数 + 真 Express loopback）不依赖外部数据库/服务，任何 gate 环境可执行；
+# 更强的真 SQLite 装包（installPack）+ 真 PostgreSQL 临时 schema + 真 Express loopback HTTP 探针见
+# scripts/test-rbac-pack-layering.mjs（需要 FACET_PG_URI 或本机 TIDE_PG_*）。
+scenarios:
+  - story: us-rbac-pack-layering
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/rbac-pack-layering.test.mjs
+    expect: "pass"
+  - story: us-rbac-pack-layering
+    scenario: A2
+    kind: command-succeeds
+    target: node --test test/rbac-pack-layering.test.mjs
+    expect: "pass"

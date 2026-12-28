@@ -1,0 +1,33 @@
+# 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: yizuo-invite-gated-entry-evidence
+    files:
+      - product-blueprints/yizuo.yaml
+      - scripts/test-yizuo-stories.mjs
+      - lib/workspace-invite-gate.js
+      - lib/workspace-invite-gate.test.js
+      - openspec/changes/yizuo-invite-gated-entry-evidence/acceptance.yaml
+      - openspec/changes/yizuo-invite-gated-entry-evidence/specs/yizuo-invite-gated-entry-evidence/spec.md
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs yizuo-invite-gated-entry-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: yizuo-invite-gated-entry-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs yizuo-invite-gated-entry-evidence
+      - id: probes-green
+        kind: command-succeeds
+        command: "node scripts/test-yizuo-stories.mjs --story us-yz-invite-gated-entry --scenario A1 && node scripts/test-yizuo-stories.mjs --story us-yz-invite-gated-entry --scenario A2 && node --test lib/workspace-invite-gate.test.js server/workspace-invite-store.test.js server/routes/workspace-invites.test.js"
+    cls: codeable
