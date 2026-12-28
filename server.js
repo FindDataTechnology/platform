@@ -92,6 +92,7 @@ import { registerPaperTradingRoutes } from "./server/routes/paper-trading.js";
 import { registerSecuritiesReplayRoutes } from "./server/routes/securities-replay.js";
 import { registerSecuritiesFillReceiptRoutes } from "./server/routes/securities-fill-receipts.js";
 import { registerSecuritiesLimitOrderRoutes } from "./server/routes/securities-limit-orders.js";
+import { registerInvestmentAlertBacktestRoutes } from "./server/routes/investment-alert-backtest.js";
 import { registerVideoCreationAssetRoutes } from "./server/routes/video-creation-assets.js";
 import { registerVideoCreationPipelineRoutes } from "./server/routes/video-creation-pipeline.js";
 import { registerCiyuanAccountRoutes } from "./server/routes/ciyuan-account.js";
@@ -827,6 +828,9 @@ registerSecuritiesReplayRoutes(ctx);
 // 证券成交回执与对账（product-blueprints/securities-trading.yaml us-sec-fill-receipt）：
 // 市价单即成交逐笔机读回执（order_id/price/quantity/ts/fee），与账户摘要逐笔对账。
 registerSecuritiesFillReceiptRoutes(ctx);
+// 投研告警规则历史回放（product-blueprints/investment-research.yaml
+// us-inv-alert-backtest）：启用前回放历史，报触发次数/时点/摘要；缺数据报缺失区间并标「基于不完整数据」；不产生通知。
+registerInvestmentAlertBacktestRoutes(ctx);
 // 证券限价单挂单/改单/撤单（product-blueprints/securities-trading.yaml us-sec-limit-order）：
 // 未达价资金保持占用，改单返回旧/新状态对照，撤单释放冻结并记账，未知订单号 404 明确报错。
 registerSecuritiesLimitOrderRoutes(ctx);
