@@ -1,0 +1,14 @@
+# 故事场景证据声明：us-st-cite-graph 两场景（真实调用引证关系实现）。
+# 判据直接调用真实实现（lib/legal-text-caliber.js + lib/legal-text-cite-graph.js），
+# 不读静态文案、不伪造回执。
+scenarios:
+  - story: us-st-cite-graph
+    scenario: acc-st-graph-1
+    kind: command-succeeds
+    target: node scripts/test-serious-text-stories.mjs --story us-st-cite-graph --scenario acc-st-graph-1
+    expect: "pass"
+  - story: us-st-cite-graph
+    scenario: acc-st-graph-2
+    kind: command-succeeds
+    target: node scripts/test-serious-text-stories.mjs --story us-st-cite-graph --scenario acc-st-graph-2
+    expect: "pass"
