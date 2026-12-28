@@ -1,5 +1,9 @@
 # sentiment-analysis-evidence Specification
 
+## Purpose
+
+sentiment-analysis 蓝图的 us-ss-score-confidence（每条评分带置信度读数，低置信单独可查，当前 status: draft）实现与真跑探针已经落地（scripts/sentiment-score-confidence-probe.py 与 scripts/test-sentiment-analysis-stories.mjs 的 us-ss-score-confidence.acc-ss-conf-1 / acc-ss-conf-2 映射，2026-12-28 pkt-163 落地），但蓝图故事没有 links.changes，也没有承载它的 change 与 acceptance.
+
 ## ADDED Requirements
 
 ### Requirement: us-ss-score-confidence 以置信度读数与低置信复核的真实 MCP 输出为证据源

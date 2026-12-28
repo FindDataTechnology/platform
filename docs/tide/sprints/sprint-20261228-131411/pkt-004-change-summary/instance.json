@@ -1,0 +1,171 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-004-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change sentiment-analysis-score-confidence-evidence 收尾归档：先经 scripts/openspec-ensure-purpose.mjs 为 delta spec 补齐 Purpose 段，再用 openspec archive 将活跃区 change 整体移入 openspec/changes/archive/2026-12-28-sentiment-analysis-score-confidence-evidence/，并把新增的 1 条 Requirement（含 3 条 Scenario）合并进 openspec/specs/sentiment-analysis-evidence/spec.md，同时把主规格遗留的 Purpose 占位替换为实质段落；归档前后两条场景探针 acc-ss-conf-1 / acc-ss-conf-2 均 pass，蓝图 strict 与 openspec strict 校验通过，故事 us-ss-score-confidence 保持 draft 且仍通过 links.changes 识别该载体 change。",
+    "changes": [
+      {
+        "area": "openspec/changes/sentiment-analysis-score-confidence-evidence/ → openspec/changes/archive/2026-12-28-sentiment-analysis-score-confidence-evidence/",
+        "description": "收尾归档：先跑 scripts/openspec-ensure-purpose.mjs 为 delta spec 补入 Purpose 段（原状态 missing），再执行 openspec archive sentiment-analysis-score-confidence-evidence --yes；6 个文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/sentiment-analysis-evidence/spec.md、tasks.md、tasks.yaml）原样移入归档目录，活跃区不再残留该 complete-but-open change。"
+      },
+      {
+        "area": "openspec/specs/sentiment-analysis-evidence/spec.md",
+        "description": "由 openspec archive 把 delta 的 1 条 ADDED Requirement「us-ss-score-confidence 以置信度读数与低置信复核的真实 MCP 输出为证据源」合并进主规格（+1 added，原有 Requirement 保留），含 3 条 Scenario（批量评分逐条带置信度读数且可按阈值过滤低置信子集、低置信子集提交人工复核结论进入纠错队列且原评分不被改写、声明与蓝图双侧登记）；同时把上一轮归档遗留的 Purpose 占位替换为实质 Purpose 段落，使 openspec validate sentiment-analysis-evidence --strict 由占位告警转为 valid。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-131411/pkt-004-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs（指向归档 change 各文件、合并后的主规格、sentiment-analysis 蓝图、场景探针与声明/蓝图校验脚本），status 置为 review、version 置为 1.0.0，changelog 追加本次记录，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-score-confidence --scenario acc-ss-conf-1",
+        "result": "归档前与归档后各跑一次均 exit 0：pass us-ss-score-confidence.acc-ss-conf-1: 批量评分 5 条均带 confidence 读数（含 text/score/source/batch_id）；confidence_below=0.75 过滤出低置信子集 3 条（c-low-1, c-low-2, c-low-3），与全量客户端过滤条数一致；分页合计与集合一致，越界阈值报 invalid_input",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-score-confidence --scenario acc-ss-conf-2",
+        "result": "归档前与归档后各跑一次均 exit 0：pass us-ss-score-confidence.acc-ss-conf-2: 低置信子集 3 条（c-low-1, c-low-2, c-low-3）逐条提交复核结论并进入纠错队列（queue=corrections、status=pending）；处置一条 accepted 只改纠错状态；scores 原始行逐列不变、条数不变、模型调用保持 5 次",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs sentiment-analysis-score-confidence-evidence",
+        "result": "归档前：sentiment-analysis-score-confidence-evidence: 2 scenario declaration(s) valid（exit 0）；归档后该脚本只扫活跃区 change 目录，输出 sentiment-analysis-score-confidence-evidence: no acceptance.yaml scenarios (ok)（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change sentiment-analysis-score-confidence-evidence",
+        "result": "ensure-purpose: + openspec/changes/sentiment-analysis-score-confidence-evidence/specs/sentiment-analysis-evidence/spec.md（原状态 missing）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate sentiment-analysis-score-confidence-evidence --strict",
+        "result": "归档前：Change 'sentiment-analysis-score-confidence-evidence' is valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive sentiment-analysis-score-confidence-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: sentiment-analysis-evidence: update（非阻塞 warning：delta Purpose ignored；sentiment-analysis-evidence already has one）；Applying changes to openspec/specs/sentiment-analysis-evidence/spec.md: + 1 added；Totals: + 1, ~ 0, - 0, → 0；Specs updated successfully；Change 'sentiment-analysis-score-confidence-evidence' archived as '2026-12-28-sentiment-analysis-score-confidence-evidence'；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate sentiment-analysis-evidence --strict",
+        "result": "归档前该主规格因 Purpose 占位报 WARNING [overview] 且 exit 1；归档合并并把 Purpose 占位替换为实质段落后：Specification 'sentiment-analysis-evidence' is valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived（过滤 sentiment-analysis-score-confidence）",
+        "result": "✓ change/2026-12-28-sentiment-analysis-score-confidence-evidence",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/sentiment-analysis.yaml",
+        "result": "归档后复跑：product-blueprints/sentiment-analysis.yaml: OK — 16 story(ies), version 8；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list",
+        "result": "us-ss-score-confidence  draft  changes(1): sentiment-analysis-score-confidence-evidence:未判（归档后载体 change 仍被识别，status 未手改 verified）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "本 change 已从 complete-but-open offender 列表移除；该仓库级测试仍因并行工作包负责的 5 个活跃 change（agent-rbac-file-service-enforce-evidence、agent-rbac-host-routes-catalog-evidence、agent-rbac-juchuang-enforce-evidence、agent-rbac-shilun-enforce-evidence、ops-incident-20261228-0052-node-cheap-6-6443）未归档而失败（tests 4 / pass 3 / fail 1），超出本包 scope，未改动它们",
+        "status": "failed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "全仓 exit 1（✘ 10 处违反，均为并行 change facet-bench-observation-readface / mobile-cloud-dev-agent-device-evidence 与跨仓 zhiyantai-internal 等既有问题）；输出中无 sentiment-analysis-score-confidence-evidence / us-ss-score-confidence 相关条目（仅一条无关的旧 change sentiment-analysis-story-evidence 的 WARN）",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "仓库级 archive-hygiene 测试在当前 worktree 仍非全绿：本 change 已归档移除，剩余 offender 是并行工作包负责的 5 个活跃 change（agent-rbac-* 共 4 个、ops-incident-20261228-0052-node-cheap-6-6443），需由各自收尾包归档后整体才会转绿。",
+      "check-product-blueprint.mjs changes --strict 存在与本包无关的 10 处既有 ERROR（facet-bench-observation-readface 等并行 change 与 zhiyantai-internal 跨仓关系），未在本包范围处理。",
+      "归档后 scripts/check-story-acceptance-decl.mjs 只扫活跃区 change 目录，输出 no acceptance.yaml scenarios (ok)；归档的 acceptance.yaml 声明有效性由归档前 2 条 valid 输出与 openspec validate --archived ✓ 佐证。",
+      "故事 us-ss-score-confidence 的最终 verdict 仍需 Tide gate/story verdict 按场景证据结算（tide-blueprint list 显示未判）；本包保持其 status 为 draft，未手改 verified。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 sentiment-analysis-score-confidence-evidence 证据结算通过后，us-ss-score-confidence 可按证据晋级（不要手改蓝图 status）。",
+      "其余并行收尾包归档后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认 complete-but-open offender 清零。",
+      "若后续要让 market-annotations.json 的 list_scores 注解直接暴露 confidence_below 过滤能力，可在对应工作包补充声明。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-sentiment-analysis-score-confidence-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-sentiment-analysis-score-confidence-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-sentiment-analysis-score-confidence-evidence/specs/sentiment-analysis-evidence/spec.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-sentiment-analysis-score-confidence-evidence/tasks.md"
+    },
+    {
+      "id": "archived-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-sentiment-analysis-score-confidence-evidence/tasks.yaml"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/sentiment-analysis-evidence/spec.md"
+    },
+    {
+      "id": "sentiment-blueprint",
+      "path": "../../../../../product-blueprints/sentiment-analysis.yaml"
+    },
+    {
+      "id": "score-confidence-probe",
+      "path": "../../../../../scripts/sentiment-score-confidence-probe.py"
+    },
+    {
+      "id": "story-probes",
+      "path": "../../../../../scripts/test-sentiment-analysis-stories.mjs"
+    },
+    {
+      "id": "acceptance-decl-check",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    },
+    {
+      "id": "ensure-purpose",
+      "path": "../../../../../scripts/openspec-ensure-purpose.mjs"
+    },
+    {
+      "id": "blueprint-check",
+      "path": "../../../../../scripts/check-product-blueprint.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-004 完成 sentiment-analysis-score-confidence-evidence 收尾归档：change 移入 openspec/changes/archive/2026-12-28-sentiment-analysis-score-confidence-evidence/，增量规格合并进 openspec/specs/sentiment-analysis-evidence/spec.md 并替换 Purpose 占位，复跑两条场景探针/openspec 与蓝图 strict 校验，记录真实验证输出与遗留风险"
+    }
+  ]
+}
