@@ -1,0 +1,41 @@
+---
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: marketing-data-coverage-browse
+    files:
+      - lib/marketing-data-coverage.js
+      - server/routes/marketing-data-coverage.js
+      - server.js
+      - scripts/probe-market-data-coverage.mjs
+      - scripts/test-marketing-stories.mjs
+      - test/marketing-data-coverage.test.mjs
+      - openspec/changes/marketing-data-coverage-browse/.openspec.yaml
+      - openspec/changes/marketing-data-coverage-browse/proposal.md
+      - openspec/changes/marketing-data-coverage-browse/acceptance.yaml
+      - openspec/changes/marketing-data-coverage-browse/tasks.yaml
+      - openspec/changes/marketing-data-coverage-browse/tasks.md
+      - openspec/changes/marketing-data-coverage-browse/specs/marketing-data-coverage-browse/spec.md
+      - openspec/changes/marketing-data-coverage-browse/receipts/2026-12-29-market-data-coverage.json
+      - product-blueprints/marketing.yaml
+    acceptance:
+      - id: unit-and-loopback
+        kind: command-succeeds
+        command: node --test test/marketing-data-coverage.test.mjs
+      - id: story-scenarios
+        kind: command-succeeds
+        command: node scripts/test-marketing-stories.mjs --story us-mkt-data-coverage-browse --scenario acc-mkt-coverage-1 && node scripts/test-marketing-stories.mjs --story us-mkt-data-coverage-browse --scenario acc-mkt-coverage-2
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: marketing-data-coverage-browse
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: probes-green
+        kind: command-succeeds
+        command: node scripts/test-marketing-stories.mjs --story us-mkt-data-coverage-browse --scenario acc-mkt-coverage-1 && node scripts/test-marketing-stories.mjs --story us-mkt-data-coverage-browse --scenario acc-mkt-coverage-2
+    cls: codeable

@@ -57,6 +57,7 @@ import { registerCustodyRoutes } from "./server/routes/custody.js";
 import { registerMarketingEventRoutes } from "./server/routes/marketing-events.js";
 import { registerMarketingCampaignReviewRoutes } from "./server/routes/marketing-campaign-review.js";
 import { registerMarketingInquiryRoutes } from "./server/routes/marketing-inquiries.js";
+import { registerMarketingDataCoverageRoutes } from "./server/routes/marketing-data-coverage.js";
 import { registerMarketConceptReadRoutes } from "./server/routes/market-concept-read.js";
 import { registerDomainOpsRoutes } from "./server/routes/domain-ops.js";
 import { registerTraceRoutes } from "./server/routes/trace.js";
@@ -446,6 +447,9 @@ registerMarketingEventRoutes(ctx);
 registerMarketingCampaignReviewRoutes(ctx);
 // 访客咨询进对接队列（marketing us-mkt-inquiry-handoff）：公开提交/查状态 + 运营队列/回写。
 registerMarketingInquiryRoutes(ctx);
+// 公开数据覆盖浏览（marketing us-mkt-data-coverage-browse）：匿名访客先看已核验概念清单，
+// 再看按概念分项的覆盖计数（rows / latest_date / last_fetch）与实体名录实际行数。
+registerMarketingDataCoverageRoutes(ctx.app, ctx);
 // 已核验概念读数（marketing us-mkt-verified-value-read）：按实体与概念读日期值/窗口序列，
 // 只接受已核验且未废弃的概念；未核验/已废弃明确拒绝，缺数留空不插值。
 registerMarketConceptReadRoutes(ctx.app, ctx);

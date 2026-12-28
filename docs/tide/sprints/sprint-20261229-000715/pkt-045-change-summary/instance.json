@@ -1,0 +1,171 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-045-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "落地 marketing 蓝图 us-mkt-data-coverage-browse（匿名访客先看已核验概念清单再看按概念分项覆盖计数）：新增 lib/marketing-data-coverage.js、匿名只读公开路由 GET /api/marketing/public/data-coverage、调研探针与 2026-12-29 带日期回执、两条场景判据与 13 条单测（含真实 loopback HTTP），并把 list_concepts 实际返回含未核验概念、data_stats 注解口径与实测形状不符、总览含未核验存量、名录 total_count 与实返行数差异等全部按「以实际返回为准并标出差异」记入 discrepancies；本次只改 server.js 两行注册，不触碰上次落地冲突的 lib/rbac-host-routes.js 与 rbac/services/facet-host.json，故事保持 draft。",
+    "changes": [
+      {
+        "area": "lib/marketing-data-coverage.js",
+        "description": "新增数据覆盖浏览核心：buildConceptList 只收 verified===true && deprecated!==true 的概念（concept_id、名称、已核验标记、frequency/unit、entity_type）并显式报告排除的未核验/已废弃条数；extractPerConceptCoverage 按 data_stats({concept_id}) 实测信封 {concepts:[...], stores:[]} 取 rows/latest_date/last_fetch，无行概念记 0/null/null 不估算；corroborateCoverage 对拍 list_concepts 实际行数 vs data_stats({}) total_concepts、已核验概念清单 vs 按概念分项、list_entities 实际返回行数 vs total_count 并输出差异清单（list_concepts_includes_unverified、concepts_with_observations_includes_unverified、total_stored_rows_includes_unverified、data_stats_detail_only_unverified、per_entity_type_includes_unverified、data_stats_annotation_vs_actual、entity_directory_count_mismatch 等），对不上时以实际返回为准；probeMarketDataCoverage/browseMarketDataCoverage 只调只读工具 list_concepts/data_stats/list_entities；buildCoverageView 键顺序先 concepts 后 coverage，renderCoverageAnswer 文本也先概念清单后覆盖计数。"
+      },
+      {
+        "area": "server/routes/marketing-data-coverage.js + server.js",
+        "description": "新增匿名公开路由 GET /api/marketing/public/data-coverage（路径常量 MARKET_DATA_COVERAGE_PATH 位于 server/auth.js AUTH_EXEMPT_PREFIXES 的 /api/marketing/public/ 前缀下；?format=text 返回文本回答、?refresh=1 绕过 5 分钟缓存、CORS 白名单/拒绝非白名单 origin、no-store+nosniff；未配置 token/401/不可达诚实返回 503 {available:false,status:'failed'}）；server.js 仅新增 1 行 import 与 1 行 registerMarketingDataCoverageRoutes(ctx.app, ctx) 调用（2 行注释），不修改 lib/rbac-host-routes.js 与 rbac/services/facet-host.json，rbac-host-wire 清单校验保持 OK。"
+      },
+      {
+        "area": "scripts/probe-market-data-coverage.mjs + openspec/changes/marketing-data-coverage-browse/receipts/2026-12-29-market-data-coverage.json",
+        "description": "新增只读探针并真跑 market-public 写带日期回执（captured_at 2026-12-28T17:37:10.804Z = 本地 2026-12-29）：tools/list 实测 14 个只读工具与注解登记一致、list_concepts 32 条原始返回（带 frequency daily/monthly/yearly 与 unit）、data_stats({}) 总览、data_stats({detail:true})、17 个已核验概念逐条 data_stats({concept_id})、fund/index/province/stock 四类型 list_entities 名录（3/4/31/10 行）、wrapper 回放视图与 6 条差异；token 从 MARKET_PUBLIC_MCP_TOKEN 或 ~/.facet/credentials.json 读取且不写进回执。"
+      },
+      {
+        "area": "scripts/test-marketing-stories.mjs",
+        "description": "新增 us-mkt-data-coverage-browse 两条场景判据（acc-mkt-coverage-1 校验回执日期 2026-12-29、14 工具与 3 个 input_schema、注解文案锚、list_concepts 17 已核验/15 未核验/0 已废弃、回放清单只收已核验未废弃 17 条且先概念后覆盖计数并标差异；acc-mkt-coverage-2 校验 data_stats({concept_id}) 实测形状、17 条按概念分项 rows/latest_date/last_fetch、concept 12=6495/2026-12-28、无行概念留空、总览与 detail 差异、四类型名录实际行数一致，并用 total_count=10/实返 2 行合成夹具验证以实际返回为准）；两条判据均通过。"
+      },
+      {
+        "area": "test/marketing-data-coverage.test.mjs",
+        "description": "新增 13 条单测：已核验概念过滤与排除计数、data_stats({concept_id}) 形状与无行留空、视图/文本先概念后覆盖、口径差异与合成夹具 total_count 对不上以实际行为准、list_entities 分页与实际行数、只读工具调用面、上游失败诚实抛错、真实 loopback HTTP 路由（注入客户端/缓存/refresh/format=text/CORS/403/503/真实 streamable-HTTP MCP 假服务端到端）与匿名豁免前缀校验。"
+      },
+      {
+        "area": "openspec/changes/marketing-data-coverage-browse/* + product-blueprints/marketing.yaml",
+        "description": "新增载体 change（.openspec.yaml、proposal.md、acceptance.yaml 两条 command-succeeds 场景声明、specs/marketing-data-coverage-browse/spec.md、tasks.md/tasks.yaml）；在 product-blueprints/marketing.yaml 的 us-mkt-data-coverage-browse 登记 links.changes [marketing-data-coverage-browse]，version 4→5 并追加 history v5，故事正文、两条 acceptance 与 status: draft 保持不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test --test-timeout=30000 test/marketing-data-coverage.test.mjs",
+        "result": "tests 13 / pass 13 / fail 0（含真实 loopback HTTP 路由与假 MCP 服务端到端）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-marketing-stories.mjs --story us-mkt-data-coverage-browse --scenario acc-mkt-coverage-1",
+        "result": "pass us-mkt-data-coverage-browse.acc-mkt-coverage-1: 带日期回执 2026-12-28T17:37:10.804Z（本地 2026-12-29）· market-public 实测 14 个只读工具与注解登记一致（含 list_concepts/data_stats/list_entities）· list_concepts 实测 32 条（已核验 17 / 未核验 15 / 已废弃 0），清单只收已核验未废弃 17 条（concept id+名称+已核验标记+frequency/unit）并标出注解「Lists verified, non-deprecated concepts」与实际返回的差异 · 返回顺序先概念清单后覆盖计数",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-marketing-stories.mjs --story us-mkt-data-coverage-browse --scenario acc-mkt-coverage-2",
+        "result": "pass us-mkt-data-coverage-browse.acc-mkt-coverage-2: 带日期回执 2026-12-28T17:37:10.804Z · 按概念分项覆盖 17 条（data_stats({concept_id}) 实测 {concepts,stores} → rows/latest_date/last_fetch；concept 12 rows=6495 latest=2026-12-28；无行概念 1 个留空不估算，合计 68346 行）· data_stats({}) total_concepts=32 与 list_concepts 实际返回一致、per_entity_type 与已核验逐条实测差异已标 · 实体名录 fund:3/3 index:4/4 province:31/31 stock:10/10 与 list_entities 实际行数一致 · 合成夹具 total_count=10/实际 2 行时标出差异并以 2 为准",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/probe-market-data-coverage.mjs --snapshot openspec/changes/marketing-data-coverage-browse/receipts/2026-12-29-market-data-coverage.json",
+        "result": "exit 0；captured_at 2026-12-28T17:37:10.804Z（本地 2026-12-29）；tool_names 14 个；verified_concepts 17；by_concept 17；directory fund 3/3、index 4/4、province 31/31、stock 10/10；discrepancies 6 条（list_concepts_includes_unverified、concepts_with_observations_includes_unverified、total_stored_rows_includes_unverified、data_stats_detail_only_unverified、per_entity_type_includes_unverified、data_stats_annotation_vs_actual）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs marketing-data-coverage-browse",
+        "result": "marketing-data-coverage-browse: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/marketing.yaml",
+        "result": "product-blueprints/marketing.yaml: OK — 12 story(ies), version 5；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "/opt/homebrew/bin/openspec validate marketing-data-coverage-browse --strict",
+        "result": "Change 'marketing-data-coverage-browse' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node_modules/.bin/biome check lib/marketing-data-coverage.js server/routes/marketing-data-coverage.js scripts/probe-market-data-coverage.mjs scripts/test-marketing-stories.mjs test/marketing-data-coverage.test.mjs server.js",
+        "result": "Checked 6 files in 110ms. No fixes applied.（0 errors，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-host-wire-gen.mjs --check",
+        "result": "HOST_WIRE_CHECK OK HOST_WIRE actions=912 writes=443 reads=469（exit 0；生成文件未改动）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test --test-timeout=30000 test/market-concept-read.test.mjs && node scripts/test-marketing-stories.mjs --story us-mkt-verified-value-read --scenario acc-mkt-read-1",
+        "result": "既有测试 24/24 pass；既有 verified-value-read acc-mkt-read-1 pass（无回归）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "历史上下文：上一次 pkt-045 落地 main 时在 server.js、lib/rbac-host-routes.js、rbac/services/facet-host.json 冲突。本次只改 server.js 两处 2 行（import + 注册），未触碰 lib/rbac-host-routes.js 与 rbac/services/facet-host.json（路由常量路径不被 scanner 字面量匹配，HOST_WIRE_CHECK 通过）；main 自 merge-base 50198b90b4 后未改 server.js，冲突面已收敛，但仍以 Tide 串行集成为准。",
+      "匿名公开路由从环境变量读取 MARKET_PUBLIC_MCP_TOKEN / MARKET_PUBLIC_MCP_URL；部署未配置或上游 401/不可达时诚实返回 503 {available:false}，不会伪造覆盖计数。",
+      "回执为 2026-12-29 的时点快照（list_concepts 32 条、17 已核验、名录 fund/index/province/stock 3/4/31/10、总行数 68886）；上游数据变化后需重跑探针刷新回执，判据只断言回执内部一致性与关键实测锚，不把时点数字当永久常量。",
+      "实测差异已在 discrepancies 如实标出而非修上游：list_concepts 实际含 15 条未核验（注解写只列已核验）；data_stats 注解写概念与实体覆盖计数但实测按概念返回 rows/latest_date/last_fetch、无实体计数；data_stats({detail:true}) 仅返回 5 条未核验 crypto 概念（sampled_at 2026-12-25）；data_stats({}) 的 concepts_with_observations/total_stored_rows/per_entity_type 含未核验存量，与已核验逐条实测差 5 条 / 540 行。",
+      "本 worktree 原本没有 node_modules，为跑测试与手工同仓其他 workbench 一样建立 node_modules → /Users/chengsishi/finddata/paas/node_modules 符号链接（.gitignore 忽略，不入库）。",
+      ".facet-acp-sessions.json 被运行态会话追加了一条记录，属 harness 运行时状态、非本工作包改动，未修改也未纳入交付说明。"
+    ],
+    "followUps": [
+      "归档 marketing-data-coverage-browse 时把 specs/marketing-data-coverage-browse/spec.md 合并到 openspec/specs/，判据脚本已兼容归档前后回执路径。",
+      "上游 market-public 更新后重跑 node scripts/probe-market-data-coverage.mjs --snapshot 刷新带日期回执。",
+      "如需消除注解文案漂移（list_concepts 只列已核验 / data_stats 概念与实体计数），在 fd-open-data-mcp 侧单独提 change，本包不越界改注解。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/marketing-data-coverage-browse/proposal.md"
+    },
+    {
+      "id": "acceptance-decl",
+      "path": "../../../../../openspec/changes/marketing-data-coverage-browse/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/marketing-data-coverage-browse/tasks.md"
+    },
+    {
+      "id": "spec-delta",
+      "path": "../../../../../openspec/changes/marketing-data-coverage-browse/specs/marketing-data-coverage-browse/spec.md"
+    },
+    {
+      "id": "receipt",
+      "path": "../../../../../openspec/changes/marketing-data-coverage-browse/receipts/2026-12-29-market-data-coverage.json"
+    },
+    {
+      "id": "coverage-lib",
+      "path": "../../../../../lib/marketing-data-coverage.js"
+    },
+    {
+      "id": "coverage-route",
+      "path": "../../../../../server/routes/marketing-data-coverage.js"
+    },
+    {
+      "id": "probe-script",
+      "path": "../../../../../scripts/probe-market-data-coverage.mjs"
+    },
+    {
+      "id": "verification-script",
+      "path": "../../../../../scripts/test-marketing-stories.mjs"
+    },
+    {
+      "id": "unit-test",
+      "path": "../../../../../test/marketing-data-coverage.test.mjs"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/marketing.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-045 收口（sprint-20261229-000715）：基于当前主分支重建 us-mkt-data-coverage-browse 载体 change marketing-data-coverage-browse，新增数据覆盖浏览库/匿名公开路由/探针与 2026-12-29 带日期回执/两条场景判据/13 条单测，蓝图登记 links.changes + version 5；补全 blocks 与 refs 并置 status=review"
+    }
+  ]
+}
