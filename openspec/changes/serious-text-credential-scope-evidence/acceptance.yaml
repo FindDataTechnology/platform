@@ -1,0 +1,14 @@
+# 故事场景证据声明：us-st-credential-scope 两场景（真实调用按面分权凭据实现）。
+# 判据直接调用真实实现（lib/legal-text-credential-scope.js），
+# 不读静态文案、不伪造回执。
+scenarios:
+  - story: us-st-credential-scope
+    scenario: acc-st-cs-1
+    kind: command-succeeds
+    target: node scripts/test-serious-text-stories.mjs --story us-st-credential-scope --scenario acc-st-cs-1
+    expect: "pass"
+  - story: us-st-credential-scope
+    scenario: acc-st-cs-2
+    kind: command-succeeds
+    target: node scripts/test-serious-text-stories.mjs --story us-st-credential-scope --scenario acc-st-cs-2
+    expect: "pass"
