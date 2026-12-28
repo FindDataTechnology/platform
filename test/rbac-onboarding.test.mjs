@@ -18,7 +18,15 @@ function run(args, opts = {}) {
 
 // 公开快照只含单仓：sibling fd-erp-vertical-api 不在时 check 的 scan 为 null
 // （不是清单红了，是仓库读不到）。本地全工作树/有 sibling 的机器照常实测 154/154。
-const SIBLING_ROOT = path.resolve(ROOT, "..");
+function findErpRepoRoot() {
+  const candidates = [
+    process.env.RBAC_REPOS_ROOT,
+    "/Users/chengsishi/finddata", // absolute-ok: local developer fallback to sibling repos; CI uses RBAC_REPOS_ROOT or ROOT/..
+    path.resolve(ROOT, ".."),
+  ].filter(Boolean);
+  return candidates.find((p) => fs.existsSync(path.join(p, "fd-erp-vertical-api"))) ?? path.resolve(ROOT, "..");
+}
+const SIBLING_ROOT = findErpRepoRoot();
 const ERP_REPO_PRESENT = fs.existsSync(path.join(SIBLING_ROOT, "fd-erp-vertical-api"));
 
 test("check：库内清单全绿，ERP 供应链 154/154 路由全覆盖", { skip: ERP_REPO_PRESENT ? false : "sibling fd-erp-vertical-api not in checkout (public snapshot)" }, () => {
