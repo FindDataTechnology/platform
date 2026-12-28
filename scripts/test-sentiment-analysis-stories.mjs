@@ -178,6 +178,31 @@ function languageProbe(scenario) {
   return parsed.detail;
 }
 
+// 置信度读数的真跑探针：实现本体在兄弟仓 fd-sentiment（不触网、临时 SQLite），
+// 通过真实 MCP 工具面跑 score_batch / list_scores / get_score /
+// submit_correction / list_corrections / review_correction。
+function confidenceProbe(scenario) {
+  const repo = sentimentRepo();
+  const python = sentimentPython(repo);
+  const probeScript = path.join(ROOT, "scripts", "sentiment-score-confidence-probe.py");
+  const res = spawnSync(python, ["-B", probeScript, repo, scenario], {
+    cwd: ROOT,
+    encoding: "utf8",
+    timeout: 120_000,
+    maxBuffer: 16 * 1024 * 1024,
+    env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1", FD_SENTIMENT_PG_URI: "" },
+  });
+  if (res.error) fail(`无法运行置信度读数探针：${res.error.message}`);
+  const raw = `${res.stderr ?? ""}\n${res.stdout ?? ""}`.trim();
+  const lines = String(res.stdout ?? "").trim().split("\n").filter(Boolean);
+  let parsed = null;
+  try { parsed = JSON.parse(lines[lines.length - 1]); } catch { /* 由下方报错 */ }
+  if (!parsed) fail(`置信度读数探针无 JSON 输出（exit ${res.status}）：${raw.slice(-600)}`);
+  if (res.status !== 0 || parsed.ok !== true) fail(`置信度读数探针失败（${scenario}）：${parsed.error || raw.slice(-600)}`);
+  if (parsed.scenario !== scenario) fail(`探针 scenario 不符：${parsed.scenario}`);
+  return parsed.detail;
+}
+
 const CHECKS = {
   "us-ss-batch-score.acc-ss-batch-1": () => {
     const d = sentDesc();
@@ -270,6 +295,8 @@ const CHECKS = {
     if (!briefHas(/all-English batch/)) fail("market-annotations 未声明全英文批次级明示拒绝");
     return languageProbe("acc-ss-lang-2");
   },
+  "us-ss-score-confidence.acc-ss-conf-1": () => confidenceProbe("acc-ss-conf-1"),
+  "us-ss-score-confidence.acc-ss-conf-2": () => confidenceProbe("acc-ss-conf-2"),
 };
 const check = CHECKS[`${story}.${scenario}`];
 if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }
