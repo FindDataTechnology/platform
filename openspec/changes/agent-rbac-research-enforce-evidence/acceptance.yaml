@@ -1,0 +1,11 @@
+# 故事场景证据声明：us-rbac-research-enforce.A1
+# 判据对象：research REST façade 真实进程测试（空库自动建表种子 + 9 端点读写）、
+# 清单 enforce/业务角色矩阵与本地整套运行栈探针接线契约（test/rbac-research-upstream.test.mjs），
+# 加上单服务 onboarding check（enforce / 9 动作 / 5 角色）。命令自包含，不依赖
+# 本地 fd-repos 或 PostgreSQL；更强的整套栈实跑证据见 proposal.md 判据口径。
+scenarios:
+  - story: us-rbac-research-enforce
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/rbac-research-upstream.test.mjs && node scripts/rbac-onboarding.mjs check --service research
+    expect: "pass"
