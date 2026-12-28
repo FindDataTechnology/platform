@@ -7156,7 +7156,8 @@
       "skill-candidate": "Skill candidate",
       "persona-candidate": "Persona revision",
       "guidance-patch": "Guidance patch",
-      "team-approval": "Team call"
+      "team-approval": "Team call",
+      "usage-iteration": "Usage iteration"
     },
     "eval": {
       "passed": "Evaluated · passed",

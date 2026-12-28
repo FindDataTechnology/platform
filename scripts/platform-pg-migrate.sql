@@ -1241,6 +1241,27 @@ CREATE TABLE IF NOT EXISTS fleets.fleet_interaction_trace_exports (
 );
 CREATE INDEX IF NOT EXISTS idx_fleet_interaction_trace_exports_fleet
   ON fleets.fleet_interaction_trace_exports(fleet_id, at);
+-- 团队使用情况自迭代（team-builder us-tb-self-iteration-usage）：周期记录与复验。
+CREATE TABLE IF NOT EXISTS fleets.fleet_usage_iterations (
+  id TEXT PRIMARY KEY,
+  fleet_id TEXT NOT NULL,
+  cycle_key TEXT,
+  state TEXT NOT NULL,
+  decision_id TEXT,
+  member_id TEXT,
+  kind TEXT,
+  summary TEXT,
+  evidence TEXT NOT NULL,
+  proposal TEXT,
+  baseline TEXT,
+  verification TEXT,
+  applied_at BIGINT,
+  verified_at BIGINT,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_fleet_usage_iterations_fleet
+  ON fleets.fleet_usage_iterations(fleet_id, created_at);
 CREATE TABLE IF NOT EXISTS fleets.fleet_row_audit (
   id BIGSERIAL PRIMARY KEY,
   ts BIGINT NOT NULL,

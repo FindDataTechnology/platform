@@ -7156,7 +7156,8 @@
       "skill-candidate": "Candidat de compétence",
       "persona-candidate": "Révision de persona",
       "guidance-patch": "Correctif d'accompagnement",
-      "team-approval": "Appel d'équipe"
+      "team-approval": "Appel d'équipe",
+      "usage-iteration": "Itération par usage"
     },
     "eval": {
       "passed": "Évalué · réussi",
