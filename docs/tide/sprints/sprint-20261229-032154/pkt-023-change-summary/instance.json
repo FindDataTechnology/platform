@@ -1,0 +1,157 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-023-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change law-workbench-skills-builder-evidence 收尾归档：用 openspec archive 把活跃区 change 整体移入 openspec/changes/archive/2026-12-29-law-workbench-skills-builder-evidence/（5 个文件与 HEAD 原件字节一致迁移），并把 4 条 Requirement 的规格增量合并进主规格 openspec/specs/law-workbench-skills-builder/spec.md 且补写 Purpose；归档前后复跑 us-lw-skills-builder 两条场景探针均 pass、声明/蓝图/主规格 strict 校验通过，故事 us-lw-skills-builder 保持 ready 且仍经 links.changes 关联该 change（由 Tide gate/verdict 结算，未手改）。",
+    "changes": [
+      {
+        "area": "openspec/changes/law-workbench-skills-builder-evidence/ → openspec/changes/archive/2026-12-29-law-workbench-skills-builder-evidence/",
+        "description": "收尾归档：执行 openspec archive law-workbench-skills-builder-evidence --yes --json；.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、specs/law-workbench-skills-builder/spec.md 共 5 个文件原样移入归档目录（逐一 cmp 与 HEAD 原件字节一致），活跃区不再残留该 complete-but-open change（openspec list 中该 change 计数 0）。"
+      },
+      {
+        "area": "openspec/specs/law-workbench-skills-builder/spec.md",
+        "description": "openspec archive 将规格增量的 4 条 Requirement（6 个技能模板可列出且口径完整；模板安装幂等且不产生重名技能；owner 编辑技能持久化、非 owner 被拒绝且不修改；故事场景判据以兄弟仓真实实现执行为证据）合并入主规格（totals: added 4, modified 0, removed 0, renamed 0）；随后把 archive 自动写入的占位 Purpose 替换为能力用途说明，openspec validate law-workbench-skills-builder --strict 输出 Specification is valid。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-023-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs（指向归档 change 各文件、合并后的主规格、law-workbench 蓝图、场景探针与校验脚本），status 置为 review、version 置为 1.0.0，changelog 追加本次记录，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec archive law-workbench-skills-builder-evidence --yes --json",
+        "result": "exit 0：archivedAs=2026-12-29-law-workbench-skills-builder-evidence，specsUpdated=true，totals added 4 / modified 0 / removed 0 / renamed 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-law-workbench-skills-builder.mjs --story us-lw-skills-builder --scenario acc-lw-skill-1",
+        "result": "归档前后各跑一次均 exit 0：pass us-lw-skills-builder.acc-lw-skill-1: /skills 与 GET /api/workspace/skill-templates 列出 6 模板（contract_risk/liquidated_damages/labor_contract/privacy_compliance/loan_review/evidence_check）；POST /skills/from-template 首次 303 installed=1&skipped=0 落库 1 条，重复 303 installed=0&skipped=1 幂等跳过不产生重名技能；未知模板 303 ?err=template 不落库",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-law-workbench-skills-builder.mjs --story us-lw-skills-builder --scenario acc-lw-skill-2",
+        "result": "归档前后各跑一次均 exit 0：pass us-lw-skills-builder.acc-lw-skill-2: owner 调 POST /skills/sk_90700a433d914a7c/edit 收到 303 /skills?updated=1，名称/说明/类型/prompt/shared 持久化且 API 与页面回读一致；非 owner（bob）调同一路由收到 303 /skills?err=forbidden，技能未被修改",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs law-workbench-skills-builder-evidence",
+        "result": "归档前：law-workbench-skills-builder-evidence: 2 scenario declaration(s) valid（exit 0）；归档后该脚本只扫活跃区 change 目录，输出 law-workbench-skills-builder-evidence: no acceptance.yaml scenarios (ok)（exit 0），归档 acceptance.yaml 与 HEAD 字节一致",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate law-workbench-skills-builder-evidence --strict；openspec validate law-workbench-skills-builder --strict；openspec validate --archived（过滤本 change）",
+        "result": "归档前：Change 'law-workbench-skills-builder-evidence' is valid（exit 0）；归档后初检主规格只剩 Purpose 占位 WARNING（strict exit 1），补写 Purpose 后 Specification 'law-workbench-skills-builder' is valid（exit 0）；openspec validate --archived 输出 ✓ change/2026-12-29-law-workbench-skills-builder-evidence（该命令整体 exit 1 为仓库内其它历史归档问题）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/law-workbench.yaml",
+        "result": "归档前后各跑一次均 exit 0：product-blueprints/law-workbench.yaml: OK — 9 story(ies), version 11；✔ strict 通过（version 11 为后续并行 change 追加后的当前版本）",
+        "status": "passed"
+      },
+      {
+        "command": "逐一 cmp 归档文件与 git show HEAD 原件；git diff --check；openspec list（过滤 law-workbench-skills-builder）",
+        "result": "5 个迁移文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/law-workbench-skills-builder/spec.md、tasks.md）均 identical（字节一致）；git diff --check exit 0；openspec list 中 law-workbench-skills-builder-evidence 活跃计数 0（已不在活跃区）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list（过滤 us-lw-skills-builder）",
+        "result": "归档后：us-lw-skills-builder ready changes(1): law-workbench-skills-builder-evidence:未判（故事仍识别该载体 change，status 保持 ready 未手改；本 worktree 缺 better-sqlite3 时台账模块不可用，gate 状态按未判处理）",
+        "status": "passed"
+      },
+      {
+        "command": "validateObjectDocument（doc-change-summary@1.0.0 · 本实例）",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "本 change 已从 complete-but-open offender 列表移除（输出中 law-workbench-skills-builder-evidence 命中 0）；该仓库级测试仍因并行工作包负责的其他 44 个活跃 change 未归档而失败（tests 4 / pass 3 / fail 1），超出本包 scope，未改动它们",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "仓库级 archive-hygiene 测试在当前 worktree 仍非全绿：本 change 已归档移除，剩余 44 个 complete-but-open offender 均属并行工作包的活跃 change（如 bench-batch-quarantine-evidence、law-workbench-industry-packs-evidence 等），需各自收尾包归档后整体才转绿。",
+      "归档后 scripts/check-story-acceptance-decl.mjs 只扫活跃区 change 目录，对本 change 输出 no acceptance.yaml scenarios (ok)；归档的 acceptance.yaml 声明有效性由归档前 2 scenario declaration(s) valid 输出与归档文件字节一致性佐证。",
+      "archive 自动生成的主规格 Purpose 是占位文案（会触发 openspec strict 警告），本包按归档说明补写 Purpose；主规格 Requirements 正文与归档 delta 一致，归档 delta 本身保持与 HEAD 字节一致未改写。",
+      "归档 proposal.md / 主规格正文记录的蓝图版本仍是当时收口时的 version 10；当前 product-blueprints/law-workbench.yaml 已因并行 change 升至 version 11，归档文件本轮保持与 HEAD 字节一致未改写，us-lw-skills-builder 的 links.changes 登记仍在且 strict 校验通过。",
+      "故事 us-lw-skills-builder 的最终 verdict 仍需 Tide gate/verdict 按场景证据结算（tide-blueprint list 显示「未判」）；本包保持 status=ready，未手改 verified。",
+      "场景探针依赖兄弟仓 law-bench-internal（默认 ~/finddata/law-bench-internal 或 LAW_BENCH_INTERNAL_ROOT）与 Python FastAPI/TestClient 运行环境；换机或兄弟仓缺失时探针会具名报红而非放绿。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 law-workbench-skills-builder-evidence 证据结算通过后，us-lw-skills-builder 可按证据晋级（不要手改蓝图 status）。",
+      "其余并行 law-workbench 收尾包（law-workbench-industry-packs-evidence、law-workbench-solution-observability-evidence、law-workbench-tracked-revision-evidence 等）归档后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认 complete-but-open offender 清零。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-law-workbench-skills-builder-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-law-workbench-skills-builder-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-law-workbench-skills-builder-evidence/specs/law-workbench-skills-builder/spec.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-law-workbench-skills-builder-evidence/tasks.md"
+    },
+    {
+      "id": "archived-openspec-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-law-workbench-skills-builder-evidence/.openspec.yaml"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/law-workbench-skills-builder/spec.md"
+    },
+    {
+      "id": "law-workbench-blueprint",
+      "path": "../../../../../product-blueprints/law-workbench.yaml"
+    },
+    {
+      "id": "skills-builder-probe",
+      "path": "../../../../../scripts/test-law-workbench-skills-builder.mjs"
+    },
+    {
+      "id": "skills-builder-probe-py",
+      "path": "../../../../../scripts/law-workbench-skills-builder-probe.py"
+    },
+    {
+      "id": "acceptance-decl-check",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    },
+    {
+      "id": "blueprint-check",
+      "path": "../../../../../scripts/check-product-blueprint.mjs"
+    },
+    {
+      "id": "archive-hygiene-test",
+      "path": "../../../../../scripts/test-openspec-archive-hygiene.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-023 完成 law-workbench-skills-builder-evidence 收尾归档：openspec archive 将 change 移入 openspec/changes/archive/2026-12-29-law-workbench-skills-builder-evidence/，主规格 specs/law-workbench-skills-builder/spec.md 合并 4 条 Requirement 并补写 Purpose；归档前后复跑 us-lw-skills-builder 两条场景探针、声明/蓝图/主规格 strict 校验并记录真实输出与遗留风险"
+    }
+  ]
+}
