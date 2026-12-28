@@ -486,6 +486,8 @@ function publicGuide({ selectedId, repoRoot, env, writeEnabled = false }) {
       "每个 packet 可带 abilityBinding（bindings.abilities 解析出的 packs/skills 及计划期 available/missing 检查）和 memoryBinding；能力快照另注入执行环境 FACET_SPRINT_ABILITY_PACKS/FACET_SPRINT_ABILITY_SKILLS/FACET_SPRINT_ABILITY_NOTE。",
       "每个 packet 可带 ownership（assignee/assignedBy/assignedAt/action/note）与 ownershipLog（append-only 审计：at/action/from/to/by/note）；人工责任用 `facet sprint owner --id <sprintId> --packet <pktId> --action <claim|assign|takeover|release> [--to who] [--by who] [--note text]` 操作，本地看板详情直接认领/转交/接管/释放，或 POST /api/tide/sprint/ownership（body: {sprintId, packetId, action, to?, by?, note?}）；integrated/landed/no_changes 冻结，托管/登录模式不注册该写路由。",
       "选择开发模式：facet mode recommend --goal \"...\" --repo . 给出排序建议（默认附带历史完成率/重试率/耗时/门禁失败与 A2A 投递健康证据，--no-history 关闭）；facet mode stats 查看按模式汇总的历史效果；facet mode validate --repo . 校验；facet mode use <id> --repo . 写入 ~/.facet/dispatch/dev-mode，supervisor 下一拍用新模式规划；tide-guide 的 tide-sprint 技能是同一套流程的人/智能体说明。",
+      "跨 Sprint 模式对照实验：`facet mode experiment start <id> --modes bdd,tdd --min-samples 3 --fallback-mode fast-sprint --repo .`、`status --sprint-dir <dir>`、`stop [<id>]`；运行中 `sprint plan --mode auto|recommend` 按 sprintId 确定性分流并写 sprint.modeExperiment，统计按实验隔离，护栏突破自动回退。",
+      "模式市场分发：`facet mode market publish <id> --out-dir <dir> [--key private.pem --key-id id]`、`list --registry <url|file>`、`install <id> --registry ... [--public-key pem --key-id id --require-signature]`、`check/update`；安装校验 sha256、Ed25519 签名、semver、模式继承与对象模板依赖，更新保留备份回滚。",
       "用 selected.packets[].status / statusColumn 判断哪些任务在跑、排队、完成或需要关注；lastError/summary/commitSha 给出结果。",
       "用 ?view=summary 拉轻量清单，用 ?id=<sprintId> 切换历史 sprint，用 ?status=... 或 ?column=... 过滤。",
       "pipeline 是固定流程说明；runtime.heartbeat.phase / freeMb / minFreeMb / cooldownUntil 解释泵当前节奏。",
@@ -499,6 +501,9 @@ function publicGuide({ selectedId, repoRoot, env, writeEnabled = false }) {
       modes: "node facet/cli/facet.js mode list --repo .",
       modeRecommend: "node facet/cli/facet.js mode recommend --goal \"...\" --repo .",
       modeStats: "node facet/cli/facet.js mode stats",
+      modeExperiment: "node facet/cli/facet.js mode experiment start <id> --modes bdd,tdd --min-samples 3 --fallback-mode fast-sprint --repo .",
+      modeMarket: "node facet/cli/facet.js mode market publish|list|install|check|update ...",
+      sprintStageOverride: "node facet/cli/facet.js sprint stage-override --id " + (selectedId || "<sprintId>") + " --packet <pktId> --stage <stageId> [--method text] [--role roleId] [--practices 'a;b'] [--note text] [--clear]",
       modeUse: "node facet/cli/facet.js mode use <id|none> --repo .",
       modeValidate: "node facet/cli/facet.js mode validate --repo .",
       sprintApprove: selectedId
