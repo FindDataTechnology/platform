@@ -1,0 +1,12 @@
+# career us-a-trial-produce 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-a-trial-produce
+    scenario: acc-a-trial-1
+    kind: command-succeeds
+    target: node scripts/test-career-stories.mjs --story us-a-trial-produce --scenario acc-a-trial-1
+    expect: "pass"
+  - story: us-a-trial-produce
+    scenario: acc-a-trial-2
+    kind: command-succeeds
+    target: node scripts/test-career-stories.mjs --story us-a-trial-produce --scenario acc-a-trial-2
+    expect: "pass"
