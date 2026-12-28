@@ -19,5 +19,5 @@
 
 ## Workflow follow-up
 
-- 归档时把 `specs/facet-tide-node-dispatch/spec.md` 合并进 `openspec/specs/facet-tide-node-dispatch/spec.md`，由 Tide gate/verdict 按 `acceptance.yaml` 的场景证据结算故事状态（不手改 `status`）。
+- 已用 `openspec archive multi-machine-dev-fleet-facet-dispatch-evidence --yes` 归档到 `openspec/changes/archive/2026-12-29-multi-machine-dev-fleet-facet-dispatch-evidence/`，并把 `specs/facet-tide-node-dispatch/spec.md` 合并进 `openspec/specs/facet-tide-node-dispatch/spec.md`（3 条 Requirement 新增，Purpose 已补写）；故事 status 保持 draft，由 Tide gate/verdict 按 `acceptance.yaml` 的场景证据结算。
 - 后续若扩展跨节点派发的能力裁决或节点 worker 行为，同步更新 `facet/tide-node-dispatch.test.mjs` 与场景探针，保持 A1/A2 用例名与 TAP 通过条数判据。
