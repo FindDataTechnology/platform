@@ -1,0 +1,96 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-068-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "基于当前 main 重新收口故事 us-rbac-open-data-control-enforce（此前候选因自动落地 main 冲突未进入主线，本次只新增验收脚本、契约测试与文档复跑说明，不改蓝图与归档）：在真实 fd-open-data-mcp（8141，SQLite 57 表 + seed TEST_IND）与 rbac-proxy（3210）上落库 18 条核心角色策略并走 shadow → enforce，真跑输出 OPEN_DATA_ENFORCE_ACCEPTANCE 15/15 passed，覆盖 shadow viewer POST 转发且 verdict=deny、enforce viewer GET 200 / viewer POST 403 且列表无 enf-blk / operator POST 200 出现 enf-ok / 无凭证 401 / 仅带 RBAC 凭证缺 SCOPE_API_TOKEN 仍被上游业务 Bearer 401（两层鉴权正交）/ 撤销即拒与恢复即放行；契约测试 3/3 通过。",
+    "changes": [
+      {
+        "area": "scripts/rbac-open-data-acceptance.mjs",
+        "description": "新增 open-data 控制面 scope/edge 接口 enforce 真跑验收脚本：先 migrate 建 SQLite 57 表并 seed concept TEST_IND，起 fd-open-data-mcp serve（8141，SCOPE_API_TOKEN）、独立 Facet（3175）与 rbac-proxy（3210）；通过 rbac-onboarding plan 生成 viewer 1 / operator 8 / admin 9 共 18 条核心策略，先按 shadow 落库并验证 viewer GET allow、viewer POST 转发上游 200 建 shadow-blk 且 verdict=deny、operator POST allow 建 shadow-ok；随后切 enforce 并验证 viewer GET 200、viewer POST 403 RBAC_DENIED 且列表无 enf-blk、operator POST 200 建 enf-ok、无 RBAC 凭证 401、仅带 RBAC 凭证缺 SCOPE_API_TOKEN 放行到上游仍 401 unauthorized（证明 RBAC 与业务 Bearer 正交）、撤销 open-data-control-viewer-get-scopes 即拒 403 与恢复同 ID 即 200；新增 waitProxyDecisionReady 在代理启动后探活裁决点，规避 Facet 冷启动偶发 503；finally 恢复 18 条核心策略为 enforce。"
+      },
+      {
+        "area": "test/rbac-open-data-enforce.test.mjs",
+        "description": "新增 3 条契约测试：锁定 open-data-control 清单 schema/kind/mode=enforce/rollout=enforce/identity.require/audience/guard.unmatched/9 条 scope 与 edge 动作及 viewer/operator/admin 角色动作隔离；验证 rbac-onboarding plan 生成 18 条核心策略模板（viewer 1 / operator 8 / admin 9）且全部通过 validatePolicy，同时保留 scope_manager/indicator_publisher/edge_operator 业务角色模板；锁定验收脚本端口 8141/3175/3210、15 条检查项、SCOPE_API_TOKEN 正交与撤销恢复证据关键字。"
+      },
+      {
+        "area": "docs/rbac-service-onboarding.md",
+        "description": "在 6.11 open-data-control 节补充复跑说明：记录 node scripts/rbac-open-data-acceptance.mjs 的真起依赖链路、OPEN_DATA_ENFORCE_ACCEPTANCE 15/15 passed 关键证据与契约测试命令，与现有 ERP/file-service 等 enforce 试点的文档口径一致。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-068-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（summary/changes/verification/risks/followUps、refs、changelog），status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/rbac-open-data-enforce.test.mjs",
+        "result": "tests 3 / suites 0 / pass 3 / fail 0（open-data-control 清单 enforce 与角色隔离、18 条核心策略模板可直接落库、验收脚本端口/检查项/SCOPE_API_TOKEN 正交证据均通过，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-open-data-acceptance.mjs",
+        "result": "真起 fd-open-data-mcp 8141 + Facet 3175 + rbac-proxy 3210，输出 READY sqlite tables=57 seed=TEST_IND、shadow 5 项 PASS、enforce 10 项 PASS，OPEN_DATA_ENFORCE_ACCEPTANCE 15/15 passed（含 shadow viewer POST 转发 verdict=deny 建 shadow-blk、enforce viewer GET 200、viewer POST 403 RBAC_DENIED 且列表无 enf-blk、operator POST 200 建 enf-ok、无凭证 401、仅带 RBAC 凭证缺 SCOPE_API_TOKEN 上游 401、撤销 403/恢复 200，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --check scripts/rbac-open-data-acceptance.mjs && git diff --check",
+        "result": "node --check exit 0；git diff --check 无输出 exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "验收脚本在共享 tide 库上 upsert 18 条 open-data-control 核心策略并在 finally 恢复为 enforce 生效态；若并行会话同时修改这 18 条策略，存在短暂互相覆盖风险，后续可考虑改为独立 schema 隔离（与 file-service/ecommerce 新脚本一致）。",
+      "真实验收依赖本机 PostgreSQL（tide/facet 库）、fd-open-data-mcp 仓及其 .venv 与主仓 node_modules 软链；CI 无这些依赖时脚本会如实输出 BLOCKED(needs-environment)，契约测试仍可独立通过。",
+      "首次运行曾出现 Facet 冷启动导致代理裁决点超时返回 503；已在 script 中加入 waitProxyDecisionReady 探活重试，并在最后一次复跑中 15/15 通过。",
+      "故事 status 保持蓝图现状（ready），未手改 product-blueprints/agent-rbac.yaml，由 Tide 按验收证据结算。"
+    ],
+    "followUps": [
+      "由 Tide 集成与门禁按本包的真跑证据结算 us-rbac-open-data-control-enforce 的故事状态，不手工改蓝图。",
+      "如需与并行工作包并发执行验收，可将 scripts/rbac-open-data-acceptance.mjs 迁移到 tide 库内隔离 schema 并在结束时 drop，避免共享策略库互相影响。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "acceptance-script",
+      "path": "../../../../../scripts/rbac-open-data-acceptance.mjs"
+    },
+    {
+      "id": "contract-test",
+      "path": "../../../../../test/rbac-open-data-enforce.test.mjs"
+    },
+    {
+      "id": "service-manifest",
+      "path": "../../../../../rbac/services/open-data-control.json"
+    },
+    {
+      "id": "onboarding-doc",
+      "path": "../../../../../docs/rbac-service-onboarding.md"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-068 收口：补全 open-data 控制面 scope 接口 enforce 验收脚本、契约测试与文档复跑说明，记录真跑 15/15 passed 证据，status 置 review"
+    }
+  ]
+}
