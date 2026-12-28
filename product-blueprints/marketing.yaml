@@ -58,7 +58,7 @@
 # 卡 1.1 的 9 缺口领域之一；tasks.yaml 1.1 / proposal.md gap=marketing）。进入通道、人确认是唯一
 # 写门见 product-blueprints/README.md；agent 不直写正式产品，本稿待人对口采用。
 schema: product-blueprint/v1
-version: 8
+version: 9
 updated: 2026-12-29
 
 vision: >-
@@ -264,6 +264,9 @@ user_stories:
     status: draft
     roles: [r-marketing-ops, r-agent]
     domains: [marketing]
+    links:
+      changes:
+        - marketing-vertical-directories
     acceptance:
       - id: acc-mkt-vertical-1
         given: 三个垂类名录工具在册——restaurant_universe（market-annotations.json:18034-18059）、flower_universe（:17764-17789）、hotel_universe（:17845-17870），注解均写明是「该垂类的上市公司名录」；market-catalog.json:395 写「四个垂类」与注解/实有工具不符（漂移记文件头，按三个算）
@@ -360,6 +363,15 @@ user_stories:
 
 
 history:
+  - version: 9
+    date: '2026-12-29'
+    note: >-
+      us-mkt-vertical-directories 挂 marketing-vertical-directories：新增三垂类名录与序列读面
+      GET /api/solution/marketing/verticals（三垂类目录与「四个垂类」漂移说明）、/:vertical/directory
+      （返回 code+中英文名、entity_type=stock 与 list_entities 同口径的公司行）、/:vertical/series
+      （名录内返回垂类序列；名录外明确拒绝并提示改走通用 read / read_series，不返回空序列冒充无数据）；
+      2026-12-29 带日期回执实测三垂类名录当前为空、垂类序列为概念/品名级且未注册/不可得（gap/漂移如实
+      记录，不编造公司行或序列点）；status 保持 draft，不手改 verified。
   - version: 8
     date: '2026-12-29'
     note: >-

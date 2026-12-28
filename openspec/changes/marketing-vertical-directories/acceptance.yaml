@@ -1,0 +1,12 @@
+# marketing us-mkt-vertical-directories 故事场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-mkt-vertical-directories
+    scenario: acc-mkt-vertical-1
+    kind: command-succeeds
+    target: node scripts/test-marketing-stories.mjs --story us-mkt-vertical-directories --scenario acc-mkt-vertical-1
+    expect: "pass"
+  - story: us-mkt-vertical-directories
+    scenario: acc-mkt-vertical-2
+    kind: command-succeeds
+    target: node scripts/test-marketing-stories.mjs --story us-mkt-vertical-directories --scenario acc-mkt-vertical-2
+    expect: "pass"

@@ -60,6 +60,7 @@ import { registerMarketingCampaignReviewRoutes } from "./server/routes/marketing
 import { registerMarketingInquiryRoutes } from "./server/routes/marketing-inquiries.js";
 import { registerMarketingDataCoverageRoutes } from "./server/routes/marketing-data-coverage.js";
 import { registerMarketConceptReadRoutes } from "./server/routes/market-concept-read.js";
+import { registerMarketVerticalDirectoryRoutes } from "./server/routes/market-vertical-directories.js";
 import { registerDomainOpsRoutes } from "./server/routes/domain-ops.js";
 import { registerTraceRoutes } from "./server/routes/trace.js";
 import { registerUserBindingRoutes } from "./server/routes/user-bindings.js";
@@ -460,6 +461,9 @@ registerMarketingDataCoverageRoutes(ctx.app, ctx);
 // 已核验概念读数（marketing us-mkt-verified-value-read）：按实体与概念读日期值/窗口序列，
 // 只接受已核验且未废弃的概念；未核验/已废弃明确拒绝，缺数留空不插值。
 registerMarketConceptReadRoutes(ctx.app, ctx);
+// 三垂类名录与序列闸门（marketing us-mkt-vertical-directories）：餐饮/花卉/酒店
+// 上市公司名录按 list_entities 实体口径返回；名录外实体明确拒绝并提示改用通用 read / read_series。
+registerMarketVerticalDirectoryRoutes(ctx.app, ctx);
 registerTraceRoutes(ctx);
 registerUserBindingRoutes(ctx);
 registerChannelRoutes(ctx);

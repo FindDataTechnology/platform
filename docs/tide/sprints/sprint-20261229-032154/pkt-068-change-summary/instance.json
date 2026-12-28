@@ -1,0 +1,186 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-068-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 marketing 蓝图故事 us-mkt-vertical-directories（用三个垂类名录与序列做选品与客户开发）交付三垂类（餐饮/花卉/酒店）上市公司名录与序列读面：新增 lib/market-vertical-directories.js、GET /api/solution/marketing/verticals 路由并在 server.js 挂载、只读探针与 2026-12-29 带日期回执、marketing-vertical-directories story-evidence change 与两条场景判据；22 条单测（含真实 loopback HTTP）与两条场景探针均真实通过，openspec 与蓝图 strict 校验通过；线上公共面名录为空、垂类序列未注册/不可得按实测如实记为 gap，不编造公司行或序列点。",
+    "changes": [
+      {
+        "area": "lib/market-vertical-directories.js",
+        "description": "新增三垂类目录/名录归一化/序列闸门与回执分析：VERTICALS 固定 restaurant/flower/hotel 并按三个计、记录 catalog_vertical_count_drift；normalizeVerticalDirectory 按 list_entities 实体口径（id/entity_type=stock/code/name_zh/name_en/anchors）归一公司行，花卉 commodities/countries 只计 non_company，缺失字段留 null 并列入 missing_required_fields，空名录返回 status=empty + 显式 unavailable；requestVerticalSeries 以名录成员资格为闸门，名录内调用配套序列工具，名录外返回 rejected/entity_not_in_vertical_directory + use_instead=[read,read_series] 且不调序列工具，空名录返回 unavailable/vertical_directory_empty；captureVerticalReceipt/analyzeVerticalReceipt 抓取并分析 6 工具 schema、三 universe、7 序列探针与 list_entities。"
+      },
+      {
+        "area": "server/routes/market-vertical-directories.js、server.js",
+        "description": "新增并挂载只读路由 GET /api/solution/marketing/verticals（三垂类目录与「四个垂类」漂移说明）、/:vertical/directory（region/segment/tier 过滤、?format=text、60s 缓存与 ?refresh=1）、/:vertical/series（名录内 200、名录外 422 rejected、缺参 400、上游不可用 503/502），上游失败诚实返回 503 不伪造空名录或空序列。"
+      },
+      {
+        "area": "scripts/probe-market-vertical-directories.mjs、openspec/changes/marketing-vertical-directories/receipts/2026-12-29-market-vertical-directories.json",
+        "description": "新增只读探针并真跑线上 market-public 写带日期原始回执（captured_at 2026-12-28T20:47:37.046Z = 本地 2026-12-29）：14 工具面、三 universe、7 序列探针、list_entities stock 10 行；实测三垂类名录为空（restaurant 0/35、flower 0/7、hotel 0/33），垂类序列为概念/品名级且未注册/不可得，如实记录 gap/漂移。"
+      },
+      {
+        "area": "openspec/changes/marketing-vertical-directories/",
+        "description": "新增 story-evidence 载体 change：.openspec.yaml、acceptance.yaml（acc-mkt-vertical-1/2 两条 command-succeeds 声明）、proposal.md、tasks.yaml、specs/marketing-vertical-directories/spec.md（3 条 ADDED Requirement 含上游失败诚实 503 场景与证据边界），openspec validate --strict 通过。"
+      },
+      {
+        "area": "scripts/test-marketing-stories.mjs",
+        "description": "新增 us-mkt-vertical-directories.acc-mkt-vertical-1 / acc-mkt-vertical-2 两条场景判据：校验三垂类 6 工具在册、market-catalog「四个垂类」漂移按 3 计、2026-12-29 带日期回执、公司行带 code/中英文名/entity_type=stock 且与 list_entities 同口径、名录内 code 可继续取序列、名录外 rejected 并提示 read / read_series、空名录 unavailable 不误判。"
+      },
+      {
+        "area": "test/market-vertical-directories.test.mjs",
+        "description": "新增 22 条单测（7 个 suite）：三垂类目录与漂移、名录归一化与花卉分组、空名录不编造、实体口径核对、名录成员解析、序列闸门与名录外拒绝、空名录不可判定、缺失序列码、回执抓取与分析（loopback HTTP）、HTTP 路由 JSON/text/缓存/过滤/400/422/503/401→503、带日期回执校验。"
+      },
+      {
+        "area": "product-blueprints/marketing.yaml",
+        "description": "为 us-mkt-vertical-directories 追加 links.changes: [marketing-vertical-directories]；version 8→9 并在 history 顶部追加 v9 记录；故事正文、两条验收场景与 status: draft 均未改动，未手改 verified。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-068-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs，version 置 1.0.0、status 置 review，changelog 追加本次记录，保留 id/template/objectType/kind 不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/market-vertical-directories.test.mjs",
+        "result": "exit 0：tests 22 / suites 7 / pass 22 / fail 0（含真实 loopback 假 MCP 路由 200/400/422/503/401→503 与带日期回执校验）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-marketing-stories.mjs --story us-mkt-vertical-directories --scenario acc-mkt-vertical-1",
+        "result": "exit 0：pass us-mkt-vertical-directories.acc-mkt-vertical-1: 带日期回执 2026-12-28T20:47:37.046Z · 三垂类 6 工具在册 · catalog「四个垂类」漂移已记按 3 计 · 实测公共面名录为空已如实标 gap（不编造）· 归一化公司行均带 code/中英文名/entity_type=stock 且与 list_entities 同口径 · code 06862.HK 可继续取 2 点序列",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-marketing-stories.mjs --story us-mkt-vertical-directories --scenario acc-mkt-vertical-2",
+        "result": "exit 0：pass us-mkt-vertical-directories.acc-mkt-vertical-2: 带日期回执 2026-12-28T20:47:37.046Z · 三序列工具在册 · 名录内 06862.HK → 2 点序列；名录外 600519 → rejected 且 use_instead=[read,read_series]（未调序列工具、无空序列）；空名录 → unavailable 不误判",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs marketing-vertical-directories",
+        "result": "exit 0：marketing-vertical-directories: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "/opt/homebrew/bin/openspec validate marketing-vertical-directories --strict",
+        "result": "exit 0：Change 'marketing-vertical-directories' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/marketing.yaml",
+        "result": "exit 0：product-blueprints/marketing.yaml: OK — 12 story(ies), version 9；strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/probe-market-vertical-directories.mjs --snapshot openspec/changes/marketing-vertical-directories/receipts/2026-12-29-market-vertical-directories.json",
+        "result": "exit 0：线上 market-public 探针 captured_at 2026-12-28T20:47:37.046Z（本地 2026-12-29）；tools_registered=true；restaurant/flower/hotel 均 status=empty count=0；7 序列探针 unavailable/unknown_item；5 项 discrepancies 如实记录",
+        "status": "passed"
+      },
+      {
+        "command": "node --check server.js lib/market-vertical-directories.js server/routes/market-vertical-directories.js scripts/probe-market-vertical-directories.mjs scripts/test-marketing-stories.mjs test/market-vertical-directories.test.mjs && /Users/chengsishi/finddata/paas/node_modules/.bin/biome check lib/market-vertical-directories.js server/routes/market-vertical-directories.js scripts/probe-market-vertical-directories.mjs scripts/test-marketing-stories.mjs test/market-vertical-directories.test.mjs",
+        "result": "exit 0：全部语法检查通过；biome Checked 5 files in 685ms. No fixes applied.",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "线上 market-public 公共面三垂类名录当前均为空（0/35、0/7、0/33），7 个序列探针均不可用/unknown_item；目标行为（名录内返回公司行与序列、名录外明确拒绝）由归一化/序列函数、loopback 假 MCP 回放与 HTTP 路由集成测试验证，不是线上公司行或序列点回执。",
+      "垂类序列工具实测为概念/品名级（restaurant_series/hotel_series 取 code，flower_price_series 取 item 或 entity_id），schema 无公司 ticker 参数；本模块先校验名录成员资格再按实测 schema 调用，不冒充公司级序列。",
+      "当前集成分支基线 node scripts/rbac-host-wire-gen.mjs --check 已因并行工作包新增路由报 2 份生成文件 STALE（缺 28 条路由，非本包引入）；按本 sprint 惯例未触碰 lib/rbac-host-routes.js 与 rbac/services/facet-host.json，由后续 RBAC 清单重生成工作包统一收编（本包新增 4 条 GET 路由会被自动纳入下次生成）。",
+      "工作树无 node_modules，测试通过临时软链主仓 /Users/chengsishi/finddata/paas/node_modules 运行（验证后已删除软链），biome 借用主仓二进制；未跑全量测试套件。",
+      "工作树中 .facet-acp-sessions.json 为会话环境自带既有修改，不属于本包改动，未纳入提交。",
+      "marketing-vertical-directories 仍留在 openspec/changes/ 活跃区，delta spec 合并进 openspec/specs/ 与归档留给后续流程；故事 status 保持 draft，最终 verified 由 Tide gate/verdict 判定。"
+    ],
+    "followUps": [
+      "公共面三垂类名录与序列数据补齐后，重跑 node scripts/probe-market-vertical-directories.mjs --snapshot 刷新带日期回执。",
+      "Tide gate/verdict 对 acc-mkt-vertical-1 / acc-mkt-vertical-2 场景证据结算通过后，由流程晋级 us-mkt-vertical-directories（不要手改蓝图 status）。",
+      "后续 RBAC 清单重生成工作包运行 node scripts/rbac-host-wire-gen.mjs 收编本包新增的 GET /api/solution/marketing/verticals* 只读路由。",
+      "归档 marketing-vertical-directories 时按流程把 specs/marketing-vertical-directories/spec.md 合并进 openspec/specs/。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/marketing-vertical-directories/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/marketing-vertical-directories/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/marketing-vertical-directories/tasks.yaml"
+    },
+    {
+      "id": "change-openspec-yaml",
+      "path": "../../../../../openspec/changes/marketing-vertical-directories/.openspec.yaml"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/marketing-vertical-directories/specs/marketing-vertical-directories/spec.md"
+    },
+    {
+      "id": "dated-receipt",
+      "path": "../../../../../openspec/changes/marketing-vertical-directories/receipts/2026-12-29-market-vertical-directories.json"
+    },
+    {
+      "id": "marketing-blueprint",
+      "path": "../../../../../product-blueprints/marketing.yaml"
+    },
+    {
+      "id": "vertical-directories-lib",
+      "path": "../../../../../lib/market-vertical-directories.js"
+    },
+    {
+      "id": "vertical-directories-route",
+      "path": "../../../../../server/routes/market-vertical-directories.js"
+    },
+    {
+      "id": "server-js",
+      "path": "../../../../../server.js"
+    },
+    {
+      "id": "vertical-directories-probe",
+      "path": "../../../../../scripts/probe-market-vertical-directories.mjs"
+    },
+    {
+      "id": "marketing-stories-probe",
+      "path": "../../../../../scripts/test-marketing-stories.mjs"
+    },
+    {
+      "id": "vertical-directories-test",
+      "path": "../../../../../test/market-vertical-directories.test.mjs"
+    },
+    {
+      "id": "acceptance-decl-check",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    },
+    {
+      "id": "blueprint-check",
+      "path": "../../../../../scripts/check-product-blueprint.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-068 完成 us-mkt-vertical-directories 故事证据与读面：新增三垂类名录/序列 lib + 路由 + 只读探针 2026-12-29 带日期回执 + marketing-vertical-directories change 载体与两条场景判据，登记 marketing.yaml links.changes（v8→v9），22 条单测与两条场景探针通过"
+    }
+  ]
+}
