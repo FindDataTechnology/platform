@@ -1,0 +1,107 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-005-change-summary",
+  "title": "变更摘要",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "add-zhiyu-agent-comm-adapter 的收尾归档已完成：change 已归档（2026-12-25-add-zhiyu-agent-comm-adapter）且 spec 已并入 openspec/specs/zhiyu-agent-comm-adapter/spec.md，基线 5be4bed254 上三组验收与回归测试复跑 40/40 通过。",
+    "changes": [
+      {
+        "area": "openspec/changes/archive/2026-12-25-add-zhiyu-agent-comm-adapter/",
+        "description": "核对归档目录完整：proposal.md、design.md、tasks.md（1.1 / 1.2 / 3.1 / 3.2 均为勾选完成）、tasks.yaml、acceptance.yaml、specs/zhiyu-agent-comm-adapter/spec.md 与 notes 验证证据齐全；活跃 change 目录 openspec/changes/add-zhiyu-agent-comm-adapter 已收口不再存在。"
+      },
+      {
+        "area": "openspec/specs/zhiyu-agent-comm-adapter/spec.md",
+        "description": "归档 delta 已并入正式 spec（需求与场景内容一致），覆盖租户边界投影路由、幂等且不触发 agent 回合、平台 adapter 的 refs 解析与结构化返回、CLI 投递入口四项要求。"
+      },
+      {
+        "area": "gateway/zhiyu/comm-adapter.js · gateway/zhiyu/index.js",
+        "description": "既有实现已落地：注册内部路由 POST /api/zhiyu/comm/rooms/:id/messages，x-cloud-gateway-secret per-cell credential + cellOwnerOf 租户边界（401/403/404/409/400），以 kind=agent 成员写入房间消息并携带 meta.comm 锚，clientMsgId=comm:<messageId> 保证重复投递返回相同 seq 与 duplicate=true，且不调用 humanMessageHook/callAgent；注册点位于 im-bridge 之后、404 catch-all 之前。"
+      },
+      {
+        "area": "lib/zhiyu-comm-adapter.js · scripts/zhiyu-comm-deliver.mjs",
+        "description": "既有实现已落地：roomIdFromRefs 仅识别 zhiyu_room:<id>，buildZhiyuCommRequest 在缺房间 ref 或缺 CELL_GATEWAY_SECRET/CELL_USER_EMAIL 时返回 skipped，deliverMessageToZhiyu 对非 2xx/网络异常返回结构化 error 且永不 throw；CLI 从 agent_messages 读消息投递，成功/duplicate exit 0，skip/失败/未找到 exit 1，缺 message-id exit 2。"
+      },
+      {
+        "area": "scripts/test-zhiyu-comm-adapter.mjs · lib/zhiyu-comm-adapter.test.mjs · scripts/test-zhiyu-comm-deliver.mjs",
+        "description": "既有测试覆盖 tasks.yaml 的 A1–A5 场景（租户边界与入参校验、幂等与 meta.comm、零 agent 回合、结构化错误、普通 human 路由回归；adapter 与 CLI 真子进程 + 本地 HTTP stub）。"
+      },
+      {
+        "area": "docs/fix-log.md",
+        "description": "2026-12-25 已记录该 change 的 fix 车道落地记录（含验证结果与归档/合 spec 说明），本次无需补写。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test scripts/test-zhiyu-comm-adapter.mjs",
+        "result": "5/5 pass（A1 租户边界与入参 401/403/404/409/400 且被拒不落行；A2 幂等 duplicate 同 seq 与 meta.comm 锚；A3 humanMessageHook/callAgent 均 0 次；A4 垃圾入参结构化 JSON；A5 普通 human 消息路由仍可用）。",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/zhiyu-comm-adapter.test.mjs scripts/test-zhiyu-comm-deliver.mjs",
+        "result": "8/8 pass（A1 roomIdFromRefs；A2 skipped 两类原因与 URL/headers/body；A3 500/网络异常不抛；A4 真子进程 CLI 对本地 HTTP stub 投递 exit 0；A5 无 ref/不存在 id/缺 id/网关 500 的结构化失败与 exit 1/2）。",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-zhiyu-im-bridge-ownership.mjs scripts/test-zhiyu-im-bridge.mjs",
+        "result": "27/27 pass（im-bridge 注册顺序与既有机器人通道回归，投影路由未破坏既有机器通道）。",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本工作包按约束未执行 git push、分支切换或生产发布，生产环境上的投递链路未在真实租户房间验证。",
+      "工作树未预装 node_modules，本次复跑通过临时软链到本机已有依赖目录（express 4.22.3 / pg 8.23.1 / better-sqlite3 13.2.0）完成；该软链被 .gitignore 忽略，不进入提交。",
+      "归档 tasks.md 的 3.1 记录为 26/26，本次基线复跑为 27/27（既有回归套件新增一条用例），不影响结论。"
+    ],
+    "followUps": [
+      "合并落地后按发布流程上线，并在真实租户房间验证一次带 zhiyu_room:<id> ref 的投递与重复投递幂等行为。",
+      "proposal 中标注的 inbound 映射（智语房间人类回复反向写入 agent_messages）属非目标，后续如需要另立 change。"
+    ]
+  },
+  "refs": [
+    {
+      "path": "../../../../../openspec/changes/archive/2026-12-25-add-zhiyu-agent-comm-adapter/tasks.md",
+      "note": "归档任务清单（1.1/1.2/3.1/3.2 已完成）"
+    },
+    {
+      "path": "../../../../../openspec/changes/archive/2026-12-25-add-zhiyu-agent-comm-adapter/acceptance.yaml",
+      "note": "故事场景 A1-A3 验收探针声明"
+    },
+    {
+      "path": "../../../../../openspec/specs/zhiyu-agent-comm-adapter/spec.md",
+      "note": "已并入的正式 spec"
+    },
+    {
+      "path": "../../../../../gateway/zhiyu/comm-adapter.js",
+      "note": "智语网关 comm 投影路由实现"
+    },
+    {
+      "path": "../../../../../lib/zhiyu-comm-adapter.js",
+      "note": "平台侧 adapter 实现"
+    },
+    {
+      "path": "../../../../../scripts/zhiyu-comm-deliver.mjs",
+      "note": "CLI 投递入口"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "pkt-005 收尾核对：补全归档核对、三组测试复跑证据与遗留风险，状态置为 review"
+    }
+  ]
+}
