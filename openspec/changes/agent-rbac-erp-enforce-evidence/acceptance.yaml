@@ -1,0 +1,17 @@
+# 故事场景证据声明：us-rbac-erp-enforce-pilot.A1/A2/A3
+scenarios:
+  - story: us-rbac-erp-enforce-pilot
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/rbac-erp-enforce.test.mjs
+    expect: "pass"
+  - story: us-rbac-erp-enforce-pilot
+    scenario: A2
+    kind: command-succeeds
+    target: node --test test/rbac-erp-enforce.test.mjs
+    expect: "pass"
+  - story: us-rbac-erp-enforce-pilot
+    scenario: A3
+    kind: command-succeeds
+    target: node --test test/rbac-erp-enforce.test.mjs && node scripts/rbac-onboarding.mjs check --service erp
+    expect: "pass"

@@ -1,0 +1,136 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-012-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "基于当前 main 补齐 us-rbac-erp-enforce-pilot 的故事证据载体：新增真跑验收脚本 scripts/rbac-erp-acceptance.mjs 与契约测试 test/rbac-erp-enforce.test.mjs，复跑真实 fd-erp-vertical-api + 独立 Facet + rbac-proxy 输出 ERP_ENFORCE_ACCEPTANCE 15/15 passed，重新建立 openspec change agent-rbac-erp-enforce-evidence 并登记链接，不改变已生效的 RBAC 运行时行为。",
+    "changes": [
+      {
+        "area": "scripts/rbac-erp-acceptance.mjs",
+        "description": "新增可复跑 ERP 真跑验收脚本：真起本机 fd-erp-vertical-api（8141，租户 pilot_tenant / 逻辑库 erp_rbac_pilot，隔离 /tmp 数据目录）、独立 Facet 裁决点（3178）与 rbac-proxy（3213）；先写入 400 条核心角色策略（viewer 92 / operator 154 / admin 154）并以 --mode shadow 验证 A1 四项，再切 enforce 与清单重启验证 A2（授权读 200、未授权写 403 RBAC_DENIED 且业务数据不变、operator 写 200 落库、无凭证 401、清单外写 403 RBAC_ROUTE_UNMAPPED、撤销即拒 403 与恢复即放行 200）及 A3（入口裁决头与 onboarding check 154/154）；缺真实上游/逻辑库/node_modules 时输出 BLOCKED(needs-environment) 并退出 2。"
+      },
+      {
+        "area": "test/rbac-erp-enforce.test.mjs",
+        "description": "新增 ERP enforce 契约测试（4 条）：锁定 rbac/services/erp.json 的 enforce/154 动作/7 角色/viewer 92 只读与 se/leads 读写定义；锁定 400 条核心策略模板可落库（92/154/154）并保留 sales 27 / procurement 18 / warehouse 12 / finance 69 业务角色；锁定验收脚本端口与 15 项检查；以真 HTTP 伪 Facet + 伪上游回归 A3「上游同名 x-rbac-* 头不得覆盖本次裁决」，并按当前 main 代理行为断言影子拒绝归一化为 deny。"
+      },
+      {
+        "area": "openspec/changes/agent-rbac-erp-enforce-evidence/* 与 openspec/specs/rbac-erp/spec.md",
+        "description": "重建故事证据载体 change：proposal.md、tasks.md、acceptance.yaml（command-succeeds 覆盖 A1/A2/A3）、specs/rbac-erp/spec.md 与同步规格，声明 us-rbac-erp-enforce-pilot 的验收场景证据。"
+      },
+      {
+        "area": "product-blueprints/agent-rbac.yaml",
+        "description": "仅为 us-rbac-erp-enforce-pilot 登记 links.changes: [agent-rbac-erp-enforce-evidence]，version 45→46 并追加 history v46；故事 status 保持 ready，不改验收场景文本，由 Tide gate/verdict 按证据结算。"
+      },
+      {
+        "area": "docs/rbac-service-onboarding.md",
+        "description": "§6.2 补充 2026-12-28 复跑命令、ERP_ENFORCE_ACCEPTANCE 15/15 实测结果与 BLOCKED(needs-environment) 边界说明。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-122956/pkt-012-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs，status 置为 review 并追加 changelog。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/rbac-erp-acceptance.mjs",
+        "result": "真起 fd-erp-vertical-api 8141（erp_rbac_pilot migrations=24）+ Facet 3178 + rbac-proxy 3213，shadow→enforce 全链路通过：ERP_ENFORCE_ACCEPTANCE 15/15 passed（shadow viewer 读/写、operator 落库、business-api:erp 决策、enforce 400 策略、未授权写 403 且数据不变、无凭证 401、清单外写 403、撤销即拒/恢复即放行、入口裁决头、onboarding check actions=154 errors=0 warnings=0 scan=154/154）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-erp-enforce.test.mjs",
+        "result": "tests 4 / pass 4 / fail 0（清单契约、400 条策略模板与业务角色、验收脚本锁定项、A3 真实 HTTP 代理头不回退）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --service erp --repos-root /Users/chengsishi/finddata",
+        "result": "RBAC_ONBOARDING_CHECK OK services=1 actions=154 errors=0 warnings=0；erp [external/enforce] actions=154 roles=7 scan=154/154 routes；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-erp-enforce-evidence",
+        "result": "agent-rbac-erp-enforce-evidence: 3 scenario declaration(s) valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 46；strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-erp-enforce-evidence --strict",
+        "result": "Change 'agent-rbac-erp-enforce-evidence' is valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node_modules/.bin/biome check scripts/rbac-erp-acceptance.mjs test/rbac-erp-enforce.test.mjs && git diff --check",
+        "result": "Checked 2 files. No fixes applied；git diff --check 无输出（exit 0）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "真跑复验依赖本机 fd-erp-vertical-api 源仓（/Users/chengsishi/finddata）、本地 PG 逻辑库 erp_rbac_pilot（24 条迁移）与共享 tide 策略库；CI 缺这些环境时 scripts/rbac-erp-acceptance.mjs 会输出 BLOCKED(needs-environment) 并退出 2，需在本机或有等价环境处人工复跑。",
+      "验收脚本会向共享 tide 策略库 upsert 400 条核心策略并在结束时恢复为 enforce 态（ID 按 plan 模板稳定），可能刷新并行会话读到的策略更新时间，但不会删改其余角色模板。",
+      "本轮未改生产实现、未重新发布生产，也不重跑线上真实请求拦截；生产状态仍应以线上实证为准。",
+      "契约测试的 A3 用本机 loopback 伪 Facet/伪上游回归同名头覆盖；真实上游路径由验收脚本覆盖，两者互补。"
+    ],
+    "followUps": [
+      "由 Tide 集成门禁与故事裁决依据 openspec change agent-rbac-erp-enforce-evidence 的 acceptance.yaml 结算 us-rbac-erp-enforce-pilot（蓝图 status 保持 ready 未手改）。",
+      "其余 19 个服务按各自 enforce 试点 story 复用本脚本与契约测试模式继续落地。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "acceptance-script",
+      "path": "../../../../../scripts/rbac-erp-acceptance.mjs"
+    },
+    {
+      "id": "contract-test",
+      "path": "../../../../../test/rbac-erp-enforce.test.mjs"
+    },
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/agent-rbac-erp-enforce-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance-decl",
+      "path": "../../../../../openspec/changes/agent-rbac-erp-enforce-evidence/acceptance.yaml"
+    },
+    {
+      "id": "rbac-erp-spec",
+      "path": "../../../../../openspec/specs/rbac-erp/spec.md"
+    },
+    {
+      "id": "erp-manifest",
+      "path": "../../../../../rbac/services/erp.json"
+    },
+    {
+      "id": "rbac-business-proxy",
+      "path": "../../../../../lib/rbac-business-proxy.js"
+    },
+    {
+      "id": "onboarding-doc",
+      "path": "../../../../../docs/rbac-service-onboarding.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-012 基于当前 main 重新补齐 us-rbac-erp-enforce-pilot 故事证据载体（change agent-rbac-erp-enforce-evidence + links.changes + history v46），真跑 ERP_ENFORCE_ACCEPTANCE 15/15 passed、契约测试 4/4"
+    }
+  ]
+}
