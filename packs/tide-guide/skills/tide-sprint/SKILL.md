@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*), Bash(tide:*), Bash(node:*), Bash(git:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.40.0"
+  version: "1.41.0"
 ---
 # 快捷开发模式（tide-sprint）
 
@@ -16,7 +16,7 @@ metadata:
 - 用户要「快速迭代 / 快捷开发模式 / 开发模式插件 / 多 story 高并发实现 / 让泵自动消耗实时缺口」。
 - 需要看泵当前开发模式、开发方法（阶段/门禁/角色）、story 如何分组成 sprint、注入了哪些辅助材料与文档计划、18 槽队列与自动落地状态。
 - 需要新增/调整一个开发模式（可用 `facet mode init <id> --from <base>` 生成 extends 最小 manifest，或在 `modes/<id>/mode.json` 声明 `extends` 继承基础模式并按 id 覆盖/追加 `materials`/`documents`/`method`；再校验并切换）。
-- 需要做跨 Sprint 模式对照实验：`facet mode experiment start/status/stop`；`sprint plan --mode auto/recommend` 命中运行中实验时按 sprintId 确定性分流并记录 `modeExperiment`，实验统计只汇总该实验的 sprint，样本量达标后按 completionRate/attentionRate/retryRate 护栏自动回退 `fallbackMode`。
+- 需要做跨 Sprint 模式对照实验：`facet mode experiment start/status/stop`（`start --activate` 会同时把 active 模式切为 `auto` 供泵下一拍启用）；`facet mode use auto`（`recommend` 为别名）让 `sprint plan --mode auto/recommend` 命中运行中实验时按 sprintId 确定性分流并记录 `modeExperiment`，实验统计只汇总该实验的 sprint，样本量达标后按 completionRate/attentionRate/retryRate 护栏自动回退 `fallbackMode`。
 - 需要通过模式市场分发/安装/升级模式：`facet mode market publish/list/install/check/update`，支持 registry 索引、sha256、Ed25519 签名校验（`--public-key/--key-id/--require-signature`）、版本约束、模式继承依赖与对象模板依赖解析。
 - 需要新增/调整公司自定义文档模板（用 `facet object-template init` 生成包 → 编辑 `blocks.schema.json`/`prompt.md` → `validate` → `publish` → 用 `show` 的 digest 固定进模式 `documents[].template`；同一对象库可被 HTTP 读面与对象实例校验共用；用户级运行态 overlay 用 `--runtime`，首次 `publish --runtime` 自动种子内置模板）。
 
@@ -31,7 +31,8 @@ facet mode validate --repo .                 # schema/材料路径/内容/docume
 facet mode recommend --goal "做领域建模和限界上下文" --strategy reliability --repo .   # 给 AI/客户排序建议（默认附带历史完成率/重试率/耗时与 stages 阶段证据，reason 标注最低通过阶段/阻断率/均耗/高频阻断门禁与 A2A 投递健康；历史阶段与 A2A 证据只解释不改分，--no-history 关闭，--sprint-dir 指定历史目录）
 facet mode stats --sprint-dir <dir>           # 按模式汇总 sprint 历史效果（sprints/完成率/重试率/耗时/文档问题/门禁失败 + stages 阶段级通过率/阻断率/平均耗时/高频阻断门禁；旧无 mode 记录归入 fast-sprint）
 facet mode use fast-sprint --repo .          # 校验后写 active 模式，泵下一拍生效
-facet mode experiment start exp-bdd-tdd --modes bdd,tdd --min-samples 3 --fallback-mode fast-sprint --repo .   # 跨 Sprint 模式对照实验（sprint plan --mode auto 时按 sprintId 确定性分流）
+facet mode use auto --repo .                 # active 选择器：每批按运行中实验或推荐器选模式（recommend 为别名）
+facet mode experiment start exp-bdd-tdd --modes bdd,tdd --min-samples 3 --fallback-mode fast-sprint --activate --repo .   # 启动实验并切 active=auto（泵下一批按 sprintId 确定性分流）
 facet mode experiment status --sprint-dir <dir>   # 查看各变体分配数/样本量/隔离统计与护栏状态
 facet mode experiment stop [<id>]               # 停止实验（状态落 ~/.facet/dispatch/mode-experiments.json，可用 --experiments-file 覆盖）
 facet mode market publish acme-ability --out-dir dist/modes --key private.pem --key-id acme --repo .   # 导出并发布到静态模式仓库 index.json（自动提取继承/模板依赖）
@@ -58,10 +59,10 @@ facet sprint owner --id <sprintId> --packet pkt-001 --action claim --by alice   
 facet sprint judge --id <sprintId> --packet pkt-001 --gate <gateId> --harness doubao   # 执行 judge gate 自动评审（或 --command 外部评审器，写入 gateJudgeRuns/审批审计）
 facet sprint status --id <sprintId>
 ```
-仓库存在 `modes/fast-sprint/mode.json` 时 `facet sprint plan/loop` 默认加载 fast-sprint；`--mode <id>` 指定其他模式，`--mode none` 关闭模式注入回退旧行为；`--mode auto`（同 `recommend`）优先使用运行中的模式实验分流，否则走推荐器；`--experiments-file` 可指定实验状态文件。常驻泵由 `scripts/tide-sprint-supervisor.mjs` 拉起 `loop`，通常不用手跑；源码树内可用 `node facet/cli/facet.js ...` 等价调用（需含开发模式改动的 CLI 版本）。
+仓库存在 `modes/fast-sprint/mode.json` 时 `facet sprint plan/loop` 默认加载 fast-sprint；`--mode <id>` 指定其他模式，`--mode none` 关闭模式注入回退旧行为；`--mode auto`（同 `recommend`）优先使用运行中的模式实验分流，否则走推荐器；`--experiments-file` 可指定实验状态文件。`facet mode use auto` 写入的 active 值由 supervisor 原样传给 `sprint loop --mode auto`，因此泵可自动运行跨 Sprint 实验或自动推荐，不需要改环境变量。常驻泵由 `scripts/tide-sprint-supervisor.mjs` 拉起 `loop`，通常不用手跑；源码树内可用 `node facet/cli/facet.js ...` 等价调用（需含开发模式改动的 CLI 版本）。
 
 ## 看进度与运行态
-- 看板：`http://127.0.0.1:3155/sprint`（`#/dashboards` → Tide 快速冲刺看板）；顶部以批次 `name` 为主标题、`sprintId` 为副标题，并显示开发模式、开发方法（阶段/门禁数）、历史模式完成率与阶段效果摘要（阶段数及悬停通过/阻断/耗时）、辅助材料份数、文档计划与 Story 分组数；详情抽屉展示每个历史阶段的尝试、通过率/阻断率/失败率、平均耗时与高频阻断门禁；卡片显示每包阶段/门禁/文档进度，详情显示阶段进度、方法门禁（含 check/detail）、文档产出（路径与 present/missing/invalid/unverified，对象文档显示 instance.json 与校验错误）、能力装配绑定（packs/skills 与缺失提示）、记忆绑定、阶段覆盖与 A2A 上报结果。批次可用 `--name` 显式命名，否则按 `storyGroups` 自动命名；API/CLI 返回 `name` 与 `nameSource`（`explicit|auto`）。
+- 看板：`http://127.0.0.1:3155/sprint`（`#/dashboards` → Tide 快速冲刺看板）；顶部以批次 `name` 为主标题、`sprintId` 为副标题，并显示开发模式、开发方法（阶段/门禁数）、历史模式完成率与阶段效果摘要（阶段数及悬停通过/阻断/耗时）、辅助材料份数、文档计划与 Story 分组数；详情抽屉展示每个历史阶段的尝试、通过率/阻断率/失败率、平均耗时与高频阻断门禁；卡片显示每包阶段/门禁/文档进度，详情显示阶段进度、方法门禁（含 check/detail）、文档产出（路径与 present/missing/invalid/unverified，对象文档显示 instance.json 与校验错误）、能力装配绑定（packs/skills 与缺失提示；skills-only 声明会在仓库全部 pack manifest 中解析）、记忆绑定、阶段覆盖与 A2A 上报结果。批次可用 `--name` 显式命名，否则按 `storyGroups` 自动命名；API/CLI 返回 `name` 与 `nameSource`（`explicit|auto`）。
 - 只读 API：`GET /api/tide/sprint`（`?id=<sprintId>`、`?status=running,queued`、`?view=summary`）；接口顶层含 `modeStats`（按模式汇总的历史效果，其中每个模式的 `a2a` 从 packet.a2aLog 聚合 attempts/delivered/failed/skipped/deliveryRate/events/topFailures，`stages` 按当前 `stageResults` 与 `stageHistory[].stageResults` 聚合 attempts/passed/blocked/failed/resolved/passRate/blockRate/failRate/avgDurationSec/topGateBlocking），`selected.modePlugin` 含 `materials`、`documents`（含 `format`）与 `method`（含 bindings），packet 带 `documents`、`stageProgress`（含阶段结果投影 `marker/summary/commitSha/gateBlocking/detail`）、`responsibility`（当前/阻断阶段责任角色与职责）、`stageIndex/stageResults/stageHistory`（阶段回退审计记录）（serial 阶段执行游标与每阶段提交/门禁结果）、`gateResults`、`documentResults`（对象文档含 `object` 校验详情）、`documentProgress`（含 `invalid`）、`gateApprovals`/`gateApprovalLog`（人工/judge 裁决记录）、`gateJudgeRuns`（judge 自动评审运行记录）/`gateResults[].judge`（裁决摘要/findings/runner）、`capabilities.approve`（当前是否暴露本地审批写面）、`capabilities.ownership`（是否暴露本地人工责任写面）、`capabilities.stageOverride`（是否暴露本地阶段覆盖写面）、`ownership`/`ownershipLog`（人工负责人与认领/转交/接管/释放审计）、`abilityBinding`（packs/skills 及计划期 available/missing 检查）、`stageOverrides`/`stageOverrideLog`（阶段级覆盖与审计）、`modeExperiment`（批次级实验分配）、`memoryBinding`、`a2aNotification`（含 `routedBy(owner|role|binding|env:*)/owner/roleId/endpoint` 路由记录）；`selected` 与 `sprints[]` 均带 `name`/`nameSource`。
 - 运行脉搏：`~/.facet/dispatch/sprint.heartbeat`（含 `devMode`/`capacity`/`freeMb`/`phase`/`record.cleanup`/`cleanup`）与 `sprint-runner.json`；模式优先级 `TIDE_DEV_MODE` / `TIDE_SPRINT_DEV_MODE` > `~/.facet/dispatch/dev-mode` > 默认 `fast-sprint`。
 ## Handle states

@@ -625,6 +625,18 @@ test("facet mode use validates and writes the active dev mode; list/show expose 
     assert.equal(r.code, 0, JSON.stringify(r));
     assert.equal(r.out.active, "none");
     assert.equal(fs.readFileSync(activeFile, "utf8").trim(), "none");
+
+    r = await runModeCli(["use", "auto", "--repo", repo, "--file", activeFile]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.active, "auto");
+    assert.equal(r.out.selector, "auto");
+    assert.equal(fs.readFileSync(activeFile, "utf8").trim(), "auto");
+    r = await runModeCli(["use", "recommend", "--repo", repo, "--file", activeFile]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.active, "auto", "recommend alias normalizes to auto selector");
+    r = await runModeCli(["list", "--repo", repo, "--file", activeFile]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.active, "auto");
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
     fs.rmSync(activeDir, { recursive: true, force: true });

@@ -27,6 +27,8 @@ import {
   isSerialStageExecution,
   stageIndexForPacket,
   isStagedIncompletePacket,
+  deriveStageProgress,
+  deriveStageResponsibility,
 } from "../../lib/development-gates.js";
 import { A2A_EVENTS } from "../../lib/development-bindings.js";
 import { flushA2APending, notifyPacketA2A } from "../../lib/development-a2a.js";
@@ -2695,7 +2697,8 @@ function runStageOverride({ flags }) {
     override: outcome.override,
     stageOverrides: outcome.stageOverrides,
     stageOverrideLog: outcome.stageOverrideLog,
-    stageProgress: packet.stageProgress ?? null,
+    stageProgress: deriveStageProgress(method, packet),
+    responsibility: deriveStageResponsibility(method, packet),
   };
 }
 

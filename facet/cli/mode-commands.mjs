@@ -24,7 +24,7 @@ import {
   verifyAndParseBundle,
 } from "../../lib/development-mode-market.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "no-history", "force", "require-signature", "allow-unsigned", "clear"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "no-history", "force", "require-signature", "allow-unsigned", "clear", "activate"]);
 const USAGE = [
   "facet mode list [--repo .] [--dir modes dir] [--file active-mode-file]",
   "facet mode init <id> [--from fast-sprint] [--name ...] [--description ...] [--version 0.1.0] [--repo .] [--dir modes dir] [--force]",
@@ -34,8 +34,8 @@ const USAGE = [
   "facet mode export <id> [--out file] [--repo .] [--dir modes dir]",
   "facet mode import <bundle-file> [--id newId] [--force] [--repo .] [--dir modes dir]",
   "facet mode stats [--sprint-dir dir]",
-  "facet mode use <id|none> [--repo .] [--dir modes dir] [--file active-mode-file]",
-  "facet mode experiment start <id> --modes bdd,tdd [--goal \"...\"] [--strategy balanced|reliability|speed] [--min-samples 3] [--fallback-mode fast-sprint] [--guardrail-min-completion-rate 0.5] [--guardrail-max-retry-rate 0.8] [--guardrail-max-attention-rate 0.6] [--experiments-file file] [--repo .] [--dir modes dir]",
+  "facet mode use <id|none|auto> [--repo .] [--dir modes dir] [--file active-mode-file]",
+  "facet mode experiment start <id> --modes bdd,tdd [--goal \"...\"] [--strategy balanced|reliability|speed] [--min-samples 3] [--fallback-mode fast-sprint] [--guardrail-min-completion-rate 0.5] [--guardrail-max-retry-rate 0.8] [--guardrail-max-attention-rate 0.6] [--experiments-file file] [--activate] [--repo .] [--dir modes dir] [--file active-mode-file]",
   "facet mode experiment status [--id exp-id] [--sprint-dir dir] [--experiments-file file]",
   "facet mode experiment stop [<id>] [--experiments-file file]",
   "facet mode market publish <id> --out-dir dir [--base-url url] [--key private.pem] [--key-id id] [--repo .] [--dir modes dir]",
@@ -409,8 +409,10 @@ export async function modeMain(argv = [], deps = {}) {
           },
         }, state);
         saveExperiments(state, file);
+        const activate = Boolean(flags.activate);
+        if (activate) writeActiveMode(activeFile, "auto");
         const status = experimentStatus(state, { records: history.records }).experiments.find((e) => e.experimentId === id);
-        log(JSON.stringify({ ok: true, file, experiment: status, previousStopped }));
+        log(JSON.stringify({ ok: true, file, experiment: status, previousStopped, ...(activate ? { activated: true, active: "auto", activeFile } : {}) }));
         return 0;
       }
       if (sub === "status") {
@@ -561,13 +563,27 @@ export async function modeMain(argv = [], deps = {}) {
     }
 
     if (cmd === "use") {
-      const id = String(positional[1] ?? flags.id ?? "").trim();
-      if (!id) throw Object.assign(new Error("usage: facet mode use <id|none> [--repo .] [--file active-mode-file]"), { code: "USAGE" });
+      const rawId = String(positional[1] ?? flags.id ?? "").trim();
+      if (!rawId) throw Object.assign(new Error("usage: facet mode use <id|none|auto> [--repo .] [--file active-mode-file]"), { code: "USAGE" });
+      const selector = rawId === "auto" || rawId === "recommend" ? "auto" : null;
       let summary = null;
-      const snapshot = id === "none" ? null : loadDevModeSnapshot(id, { repoRoot, dir });
-      if (snapshot) summary = summarizeDevMode(snapshot);
-      writeActiveMode(activeFile, id);
-      log(JSON.stringify({ ok: true, active: id, file: activeFile, mode: summary }));
+      if (selector) {
+        const listed = listDevModes({ repoRoot, dir });
+        if (!listed.modes.some((m) => m.ok)) {
+          throw Object.assign(new Error("no valid development modes available for auto selection"), { code: "DEV_MODE_NOT_FOUND" });
+        }
+      } else if (rawId !== "none") {
+        const snapshot = loadDevModeSnapshot(rawId, { repoRoot, dir });
+        if (snapshot) summary = summarizeDevMode(snapshot);
+      }
+      writeActiveMode(activeFile, selector ?? rawId);
+      log(JSON.stringify({
+        ok: true,
+        active: selector ?? rawId,
+        ...(selector ? { selector } : {}),
+        file: activeFile,
+        mode: summary,
+      }));
       return 0;
     }
 

@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import { loadDevModeSnapshot, listDevModes } from "../lib/development-modes.js";
 import { buildSprintPlan, buildPacketPrompt } from "../lib/facet-sprint.js";
-import { normalizeBindings, resolveAbilityBinding, bindingPromptLines } from "../lib/development-bindings.js";
+import { normalizeBindings, resolveAbilityBinding, bindingPromptLines, buildPackInventory } from "../lib/development-bindings.js";
 import {
   startExperiment,
   loadExperiments,
@@ -73,6 +73,15 @@ test("ability bindings validate packs/skills, resolve availability, and flow int
   assert.deepEqual(resolved.missingPacks, []);
   assert.deepEqual(resolved.availableSkills, ["knowledge-admin"]);
   assert.deepEqual(resolved.missingSkills, ["missing-skill"]);
+  // Skills-only declarations resolve against the repository pack inventory (no owning pack required).
+  const skillsOnly = normalizeBindings({ abilities: { skills: ["tide-flow", "knowledge-admin", "missing-skill"] } }, { errors: [] });
+  const resolvedSkillsOnly = resolveAbilityBinding(skillsOnly, { repoRoot: REPO_ROOT });
+  assert.deepEqual(resolvedSkillsOnly.availableSkills, ["tide-flow", "knowledge-admin"]);
+  assert.deepEqual(resolvedSkillsOnly.missingSkills, ["missing-skill"]);
+  const withInventory = resolveAbilityBinding(skillsOnly, { inventory: buildPackInventory(REPO_ROOT) });
+  assert.deepEqual(withInventory.availableSkills, ["tide-flow", "knowledge-admin"]);
+  assert.deepEqual(withInventory.missingSkills, ["missing-skill"]);
+
   const prompt = bindingPromptLines(bindings).join("\n");
   assert.match(prompt, /Facet 能力装配绑定：packs=knowledge；skills=knowledge-admin、missing-skill；先查知库/);
   assert.match(prompt, /不得假装可用/);
@@ -219,9 +228,13 @@ test("cross-sprint mode experiments assign deterministically, isolate stats, enf
       modeExperiment: { experimentId: "exp-cli", variant: "bdd", assignedVariant: "bdd" },
       packets: [{ status: "integrated", attempts: 1 }],
     }));
-    const started = await callMode(["experiment", "start", "exp-cli", "--modes", "bdd,tdd", "--min-samples", "1", "--experiments-file", expFile, "--repo", REPO_ROOT]);
+    const activeFile = path.join(tmp, "dev-mode");
+    const started = await callMode(["experiment", "start", "exp-cli", "--modes", "bdd,tdd", "--min-samples", "1", "--experiments-file", expFile, "--activate", "--file", activeFile, "--repo", REPO_ROOT]);
     assert.equal(started.code, 0, JSON.stringify(started));
     assert.equal(started.out[0].experiment.experimentId, "exp-cli");
+    assert.equal(started.out[0].activated, true);
+    assert.equal(started.out[0].active, "auto");
+    assert.equal(fs.readFileSync(activeFile, "utf8").trim(), "auto");
     const status = await callMode(["experiment", "status", "--experiments-file", expFile, "--sprint-dir", sprintDir]);
     assert.equal(status.code, 0, JSON.stringify(status));
     const exp = status.out[0].experiments.find((e) => e.experimentId === "exp-cli");
@@ -290,6 +303,9 @@ test("stage overrides update prompt/responsibility/progress with audit and freez
     assert.equal(cli.out[0].override.method, "TDD 验证驱动发现");
     assert.equal(cli.out[0].override.role, "worker");
     assert.deepEqual(cli.out[0].override.practices, ["覆盖实践一", "覆盖实践二"]);
+    assert.equal(cli.out[0].stageProgress[0].method, "TDD 验证驱动发现");
+    assert.equal(cli.out[0].responsibility.stage, "discover");
+    assert.equal(cli.out[0].responsibility.role, "worker");
 
     const updated = JSON.parse(fs.readFileSync(path.join(dir, "sprint-stage-ov.json"), "utf8"));
     const updatedPacket = updated.packets[0];

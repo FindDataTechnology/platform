@@ -148,15 +148,24 @@ console.log(JSON.stringify({ ok: true, mode: "loop", sprintId: id, ran: 0, plann
         TIDE_FACET_CLI: fakeCli,
         TIDE_SPRINT_SUPERVISOR_INTERVAL: "1",
         FACET_SPRINT_MIN_FREE_MB: "0",
+        TIDE_DEV_MODE: "auto",
         FAKE_ARGS_LOG: argsLog,
       },
       stdio: ["ignore", "ignore", "ignore"],
     });
+    const hbAuto = await waitFor(() => {
+      try {
+        const cur = JSON.parse(fs.readFileSync(path.join(dispatch, "sprint.heartbeat"), "utf8"));
+        return cur.devMode === "auto" ? cur : null;
+      } catch { return null; }
+    });
+    assert.equal(hbAuto.devMode, "auto");
     await waitFor(() => {
       try { return fs.readFileSync(argsLog, "utf8").trim().split("\n").length >= 1; } catch { return false; }
     });
     const firstArgs = JSON.parse(fs.readFileSync(argsLog, "utf8").trim().split("\n")[0]);
     const id = firstArgs[firstArgs.indexOf("--id") + 1];
+    assert.equal(firstArgs[firstArgs.indexOf("--mode") + 1], "auto", "auto selector must pass through to sprint loop");
     assert.notEqual(id, "old-interrupted", "interrupted-only sprint must not pin the pump");
     assert.match(id, /^sprint-\d{8}-\d{6}/);
     assert.ok(firstArgs.includes("--include-changes"));

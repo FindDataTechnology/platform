@@ -14,7 +14,9 @@
 //
 // Development mode plugin (`facet mode use <id>`):
 //   devMode = TIDE_DEV_MODE / TIDE_SPRINT_DEV_MODE env, else <dispatch>/dev-mode
-//   file, else "fast-sprint". The supervisor launches `sprint loop --mode <id>`
+//   file, else "fast-sprint". The special value "auto" (from `facet mode use auto`
+//   or `mode experiment start --activate`) lets `sprint loop` run the active mode
+//   experiment or recommendation per batch. The supervisor launches `sprint loop --mode <id>`
 //   and mirrors it in heartbeat.devMode / sprint-runner.json so the /sprint board
 //   and agents can see which planning/materials contract the current batch uses.
 //
