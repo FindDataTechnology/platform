@@ -1,0 +1,135 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-023-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 us-mm-facet-dispatch（facet 跨节点派发 tide 卡）补齐故事证据载体：基线已有 facet/tide-node-dispatch.js 与 5 条真跑用例（覆盖 A1 派卡到 xinru2-win 后共享台账 claim 为该节点并在该机 worktree 产生交付提交；A2 离线节点记 node_unavailable、缺 harness 记 capability_missing，卡保持 offered 且不静默改派本机）复跑全绿；新增可复跑场景探针 scripts/test-multi-machine-dev-fleet-stories.mjs 与 change multi-machine-dev-fleet-facet-dispatch-evidence（acceptance.yaml 把 A1/A2 分别绑定到对应真跑命令，spec 增量锁住口径），蓝图故事登记 links.changes 并追加 history v3（status 保持 draft），实时缺口扫描中该故事的 no-carrier 缺口命中由 1 降为 0。",
+    "changes": [
+      {
+        "area": "scripts/test-multi-machine-dev-fleet-stories.mjs",
+        "description": "新增故事场景探针：按 --story us-mm-facet-dispatch --scenario A1|A2（或 --all）逐场景真跑 facet/tide-node-dispatch.test.mjs 的对应顶层用例（--test-name-pattern \"^A1:\" / \"^A2:\"，TAP 报告），核对退出码、TAP 汇总（fail=0，A1 ≥1 pass、A2 ≥2 pass）与期望用例名后才输出 pass；无参调用按 lane-skip 约定退出 0，不干扰单元分片收集。"
+      },
+      {
+        "area": "openspec/changes/multi-machine-dev-fleet-facet-dispatch-evidence/acceptance.yaml",
+        "description": "新增故事场景证据声明：以 command-succeeds 把 us-mm-facet-dispatch.A1 / .A2 分别绑定到 `node scripts/test-multi-machine-dev-fleet-stories.mjs --story us-mm-facet-dispatch --scenario A1|A2`（expect: pass）。"
+      },
+      {
+        "area": "openspec/changes/multi-machine-dev-fleet-facet-dispatch-evidence/{proposal.md, tasks.md, tasks.yaml, .openspec.yaml, specs/facet-tide-node-dispatch/spec.md}",
+        "description": "新增 story-evidence change：说明故事已有基线实现（facet/tide-node-dispatch.js 的 /api/facet/tide-dispatch/nodes|cards|reclaim 路由、checkNodeForCard 能力裁决、runTideNodeTick/createTideNodeWorker 节点侧领取与 worktree 交付）但缺 links.changes 与载体 change 导致 no-carrier 缺口；规格增量锁住 A1 能力裁决与节点侧 claim/交付提交、A2 离线/缺 harness 具名拒绝且禁止静默改派本机、以及探针真跑口径；tasks.yaml 声明 review_verify: combined 与 accept/verify 判据。"
+      },
+      {
+        "area": "product-blueprints/multi-machine-dev-fleet.yaml",
+        "description": "为 us-mm-facet-dispatch 登记 links.changes: [multi-machine-dev-fleet-facet-dispatch-evidence]（status 保持 draft，不手改 verified）；蓝图 version 2 → 3、updated 2026-12-29、追加 history v3 说明本包证据载体与判据口径。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-023-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs，status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-multi-machine-dev-fleet-stories.mjs --story us-mm-facet-dispatch --scenario A1",
+        "result": "pass us-mm-facet-dispatch.A1（真跑 facet/tide-node-dispatch.test.mjs --test-name-pattern \"^A1:\"：tests 1 / pass 1 / fail 0；在线节点注册表 xinru2-win harness=doubao-cdp，派 implement 卡 offered/assignTo=xinru2-win，节点 tick 后台账 claim agent=xinru2-win，真 git worktree 分支 tide-node/xinru2-win/impl-a1 产生交付提交且本机无 claim）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-multi-machine-dev-fleet-stories.mjs --story us-mm-facet-dispatch --scenario A2",
+        "result": "pass us-mm-facet-dispatch.A2（真跑 facet/tide-node-dispatch.test.mjs --test-name-pattern \"^A2:\"：tests 2 / pass 2 / fail 0；stale/离线目标 409 node_unavailable、缺 doubao-cdp harness 409 capability_missing，卡均保持 offered 且 assignTo 钉在目标节点，落对应事件、无 task.claimed、不静默改派 chengsi/本机；节点 tick 跳过缺 harness 卡，显式改派才换节点）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test facet/tide-node-dispatch.test.mjs",
+        "result": "tests 5 / pass 5 / fail 0 / skipped 0 / duration_ms 3647；覆盖纯函数（卡需求/节点资格/提交白名单）、匿名 401 拒绝、A1 与两条 A2 用例；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs multi-machine-dev-fleet-facet-dispatch-evidence",
+        "result": "multi-machine-dev-fleet-facet-dispatch-evidence: 2 scenario declaration(s) valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/multi-machine-dev-fleet.yaml",
+        "result": "product-blueprints/multi-machine-dev-fleet.yaml: OK — 7 story(ies), version 3；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate multi-machine-dev-fleet-facet-dispatch-evidence --strict",
+        "result": "Change 'multi-machine-dev-fleet-facet-dispatch-evidence' is valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; const res = scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"multi-machine-dev-fleet\", limit: 200 }); ...'",
+        "result": "stats blueprintsScanned=1 / activeChangesScanned=8 / changeGaps=8 / storyGaps=1（改前 storyGaps=2）；us-mm-facet-dispatch 的 no-carrier story 命中 0（改前 1）；本 change 作为 active_change 承接（uncheckedTasks=0）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本次只补故事证据载体与场景探针，未改 facet/tide-node-dispatch.js、facet/index.js、lib/wave-ledger.js 或 packages/facet-runtime 的运行时行为；A1/A2 行为由基线既有实现与 facet/tide-node-dispatch.test.mjs 锁定。",
+      "探针真跑 facet/tide-node-dispatch.test.mjs 依赖仓库根 node_modules 的 express 与 git 可执行文件（用例真做 git init/commit/worktree）；缺依赖时会具名非零退出而不放绿，gate 环境需先安装 npm 依赖。",
+      "A1/A2 使用进程内 express 路由 + 内存 work store 节点注册表 + 本机临时 git 仓库模拟节点 xinru2-win 的 worktree，未对物理 Windows 执行机（xinru2-win）做真实 SSH/心跳实机验收；实机多机联调不在本次证据范围内。",
+      "`node scripts/check-product-blueprint.mjs changes --strict` 仍有 10 处基线既有违规（zhiyantai-internal 仓读不到、bench-obs/mobile-cloud-dev 既有跨仓链接等），与本变更无关；本变更涉及的 multi-machine-dev-fleet 蓝图 strict 校验通过且未新增违规。",
+      "故事 status 保持 draft，未改动 product-blueprints 中的 status 与历史归档；verified 由 Tide gate/verdict 按场景证据判定。"
+    ],
+    "followUps": [
+      "由 Tide 集成门禁与故事裁决按本 change 的 acceptance.yaml 与真跑探针证据结算 us-mm-facet-dispatch（status 保持 draft，不手改 verified）。",
+      "归档时把 openspec/changes/multi-machine-dev-fleet-facet-dispatch-evidence/specs/facet-tide-node-dispatch/spec.md 合并进 openspec/specs/facet-tide-node-dispatch/spec.md。",
+      "如需物理 Windows 节点（xinru2-win）实机验收，另起带 SSH/节点心跳环境的探针复核 A1，不在本次本地证据范围内。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-multi-machine-dev-fleet-stories.mjs"
+    },
+    {
+      "id": "dispatch-implementation",
+      "path": "../../../../../facet/tide-node-dispatch.js"
+    },
+    {
+      "id": "dispatch-tests",
+      "path": "../../../../../facet/tide-node-dispatch.test.mjs"
+    },
+    {
+      "id": "evidence-acceptance",
+      "path": "../../../../../openspec/changes/multi-machine-dev-fleet-facet-dispatch-evidence/acceptance.yaml"
+    },
+    {
+      "id": "evidence-proposal",
+      "path": "../../../../../openspec/changes/multi-machine-dev-fleet-facet-dispatch-evidence/proposal.md"
+    },
+    {
+      "id": "evidence-spec",
+      "path": "../../../../../openspec/changes/multi-machine-dev-fleet-facet-dispatch-evidence/specs/facet-tide-node-dispatch/spec.md"
+    },
+    {
+      "id": "multi-machine-blueprint",
+      "path": "../../../../../product-blueprints/multi-machine-dev-fleet.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-023 补全 us-mm-facet-dispatch：新增场景探针 scripts/test-multi-machine-dev-fleet-stories.mjs 与 change multi-machine-dev-fleet-facet-dispatch-evidence，蓝图故事登记 links.changes（status 保持 draft），记录 A1/A2 真跑验证结果与风险"
+    }
+  ]
+}
