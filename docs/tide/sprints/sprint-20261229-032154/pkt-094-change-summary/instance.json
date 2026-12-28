@@ -1,0 +1,159 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-094-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为投研蓝图故事 us-rbac-research-enforce 完成验收收口：核验既有 DAAS SQLite REST façade + enforce + 本地整套栈角色隔离行为并复跑通过，补齐清单 enforce/四角色矩阵与本地栈 9 项探针接线契约测试（test/rbac-research-upstream.test.mjs 3/3），新增 story-evidence change agent-rbac-research-enforce-evidence 并在 product-blueprints/agent-rbac.yaml 登记 links.changes（version 53→54，status 保持 ready）；复跑实测 LOCAL_STACK_VERIFY 20/20 passed、RESEARCH_ROLE_SEPARATION 9/9 passed，A1 旧快照 18/18 同步为 20/20。",
+    "changes": [
+      {
+        "area": "test/rbac-research-upstream.test.mjs",
+        "description": "保留原 REST façade 真进程测试（临时空库自动建表种子、9 个 /api/research/* 端点读写），新增 2 条契约测试：锁定 rbac/services/research.json 的 mode/rollout.stage=enforce、identity.require=true、guard.unmatched=deny、9 条动作 method+path 与 5 个角色动作矩阵（viewer 只读、alert_operator 告警不可建看板、dashboard_editor 看板不可建告警、analyst 可查取数、admin=*）；锁定 scripts/rbac-local-stack.mjs 的 research 上游/DAAS 副本/代理端口 3268 接线与 verifyResearchRoles() 9 项检查及检查名。"
+      },
+      {
+        "area": "openspec/changes/agent-rbac-research-enforce-evidence/{acceptance.yaml,proposal.md,tasks.md,.openspec.yaml,specs/rbac-research/spec.md}",
+        "description": "新增本 change 完整载体：acceptance.yaml 以 command-succeeds 把 us-rbac-research-enforce.A1 绑定到自包含命令 node --test test/rbac-research-upstream.test.mjs && node scripts/rbac-onboarding.mjs check --service research；proposal 记录既有实现落地在基线 66aa4e32f1、实时缺口因缺 links.changes/载体 change、判据口径与 Non-goals；delta spec 带 Purpose 与 2 条 ADDED Requirement（清单 enforce 与角色矩阵、REST façade 上游与本地栈实证）；tasks 记录已完成任务与真实验证输出。"
+      },
+      {
+        "area": "openspec/specs/rbac-research/spec.md",
+        "description": "同步合并 rbac-research 规格（Purpose + 2 条 Requirement/Scenario），锁住 research 清单 enforce、9 条动作/5 角色矩阵、DAAS SQLite 试点上游空库建表种子与本地整套栈 20/20 + 角色隔离 9/9 实证口径。"
+      },
+      {
+        "area": "product-blueprints/agent-rbac.yaml",
+        "description": "为 us-rbac-research-enforce 追加 links.changes: [agent-rbac-research-enforce-evidence]（status: ready 保持不改，未手改 verified）；A1 then 的 LOCAL_STACK_VERIFY 18/18 旧快照同步为 2026-12-29 基线实测 20/20（保留 9 端点读写与 RESEARCH_ROLE_SEPARATION 9/9 及四角色隔离判据）；蓝图 version 53→54，追加 history v54。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-094-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs（指向 change、蓝图、research 清单/上游/本地栈/测试与校验脚本）；version 置为 1.0.0、status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/rbac-research-upstream.test.mjs",
+        "result": "exit 0：tests 3 / pass 3 / fail 0 / skipped 0（真起 scripts/rbac-research-upstream.mjs 子进程 + 临时空库自动建表种子，health 与 9 个 REST 端点读写可用；清单 enforce/四角色矩阵与本地栈 9 项探针接线契约通过）",
+        "status": "passed"
+      },
+      {
+        "command": "FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up",
+        "result": "exit 0：上游 17 个就绪、rbac-proxy fleet 20/20（enforce）；LOCAL_STACK_VERIFY 20/20 passed（research 行：viewer 读 200 verdict=allow mode=enforce、viewer POST /api/research/alerts 403、无凭证 401）；RESEARCH_ROLE_SEPARATION 9/9 passed（viewer 读系列 200 allow / 建告警 403；alert_operator 订阅 201 / 取消 200 / 建看板 403；dashboard_editor 建看板 201 / 改看板 200 / 建告警 403；analyst 取数 200 allow points=2）；ERP 6/6、ZHESI 6/6、ACP_CHAT 6/6 同时通过；跑完已执行 down 停栈",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --service research",
+        "result": "exit 0：RBAC_ONBOARDING_CHECK OK services=1 actions=9 errors=0 warnings=0；research [external/enforce] actions=9 roles=5 scan=off",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-research-enforce-evidence",
+        "result": "exit 0：agent-rbac-research-enforce-evidence: 1 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "exit 0：product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 54；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-research-enforce-evidence --strict",
+        "result": "exit 0：Change 'agent-rbac-research-enforce-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change agent-rbac-research-enforce-evidence",
+        "result": "exit 0：delta spec 带 Purpose（已人工补全 Purpose 段落）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无输出（无空白/冲突标记错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事 us-rbac-research-enforce 的 status 保持 ready；是否晋级 verified 由 Tide gate/verdict 消费 acceptance.yaml 场景证据后判定，本包未修改故事正文语义或状态字段。",
+      "acceptance.yaml 的 gate 判据绑定自包含命令（契约测试 + onboarding check）；完整本地整套栈 up 依赖本机 fd 仓、PostgreSQL 5432 与 node_modules，已在本机真实复跑通过（20/20 + 9/9），换环境可能因缺少上述依赖无法启动整套栈。",
+      "为在本工作树运行整套栈，临时创建了指向主仓 node_modules 的软链（.gitignore 已忽略 node_modules，未纳入变更，不属于交付内容）。",
+      "change agent-rbac-research-enforce-evidence 仍在 openspec/changes/ 活跃区，其归档动作留给后续收尾流程；合并 spec 已同步落盘到 openspec/specs/rbac-research/spec.md。",
+      "工作树中 .facet-acp-sessions.json 为会话环境自带既有修改，不属于本工作包改动，未触碰。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对 agent-rbac-research-enforce-evidence 的 A1 场景证据结算通过后，us-rbac-research-enforce 可晋级 verified（不要手改蓝图 status）。",
+      "后续归档 agent-rbac-research-enforce-evidence 时确认 openspec/specs/rbac-research/spec.md 与 delta 保持一致。",
+      "若 research 上游扩展端点/角色或本地栈服务项变化，同步更新 rbac/services/research.json、scripts/rbac-research-upstream.mjs、scripts/rbac-local-stack.mjs 的 verifyResearchRoles() 与 test/rbac-research-upstream.test.mjs 契约断言，并同步 A1 的 LOCAL_STACK_VERIFY 分母快照。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/agent-rbac-research-enforce-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/agent-rbac-research-enforce-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/agent-rbac-research-enforce-evidence/tasks.md"
+    },
+    {
+      "id": "change-openspec-yaml",
+      "path": "../../../../../openspec/changes/agent-rbac-research-enforce-evidence/.openspec.yaml"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/agent-rbac-research-enforce-evidence/specs/rbac-research/spec.md"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/rbac-research/spec.md"
+    },
+    {
+      "id": "blueprint-agent-rbac",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "research-manifest",
+      "path": "../../../../../rbac/services/research.json"
+    },
+    {
+      "id": "research-upstream",
+      "path": "../../../../../scripts/rbac-research-upstream.mjs"
+    },
+    {
+      "id": "rbac-local-stack",
+      "path": "../../../../../scripts/rbac-local-stack.mjs"
+    },
+    {
+      "id": "research-test",
+      "path": "../../../../../test/rbac-research-upstream.test.mjs"
+    },
+    {
+      "id": "acceptance-decl-check",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    },
+    {
+      "id": "blueprint-check",
+      "path": "../../../../../scripts/check-product-blueprint.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-094 完成 us-rbac-research-enforce 验收收口：新增 story-evidence change agent-rbac-research-enforce-evidence（acceptance.yaml + proposal + spec + tasks）、在 agent-rbac.yaml 登记 links.changes（v53→v54，A1 快照 18/18→20/20）、test/rbac-research-upstream.test.mjs 增清单/角色矩阵/本地栈探针契约测试至 3/3，并复跑整套本地栈（LOCAL_STACK_VERIFY 20/20、RESEARCH_ROLE_SEPARATION 9/9）与全部校验"
+    }
+  ]
+}
