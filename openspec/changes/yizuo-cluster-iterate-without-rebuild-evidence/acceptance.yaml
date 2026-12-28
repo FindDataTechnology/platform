@@ -1,0 +1,12 @@
+# yizuo-cluster us-yzc-iterate-without-rebuild 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-yzc-iterate-without-rebuild
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-yizuo-cluster-stories.mjs --story us-yzc-iterate-without-rebuild --scenario A1
+    expect: "pass"
+  - story: us-yzc-iterate-without-rebuild
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-yizuo-cluster-stories.mjs --story us-yzc-iterate-without-rebuild --scenario A2
+    expect: "pass"

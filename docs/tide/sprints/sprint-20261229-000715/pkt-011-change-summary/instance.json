@@ -1,0 +1,125 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-011-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 yizuo-cluster 故事 us-yzc-iterate-without-rebuild 补齐场景证据载体：新增 change yizuo-cluster-iterate-without-rebuild-evidence（acceptance.yaml 以 command-succeeds 绑定 A1/A2 到既有可跑探针，spec 增量锁住判据），并在蓝图 product-blueprints/yizuo-cluster.yaml 登记 links.changes（version 2→3，status 保持 ready）；上一批已落地的增量编排实现与探针复跑全绿（探针 A1/A2 pass、实现测试 9/9 pass），不改实现、不改故事状态。",
+    "changes": [
+      {
+        "area": "openspec/changes/yizuo-cluster-iterate-without-rebuild-evidence/（.openspec.yaml、proposal.md、acceptance.yaml、tasks.md、specs/yizuo-cluster-iterate-without-rebuild-evidence/spec.md）",
+        "description": "新增故事证据载体 change：frontmatter 声明 lane=fix、stories=[us-yzc-iterate-without-rebuild] 并带人可读 ## Stories 段；acceptance.yaml 以 command-succeeds 将 us-yzc-iterate-without-rebuild.A1 / .A2 绑定到 scripts/test-yizuo-cluster-stories.mjs 的两条既有探针命令（expect=pass）；spec 增量写明 A1（运行中团队增删成员/换域不中断其余成员、新成员按角色于变更时刻进入值守）与 A2（编排变更记录含 operator/reason/at/before/after 可追溯，缺理由 400 不留记录、不可用域 409 不留记录）的验收判据及声明与蓝图双侧登记判据。"
+      },
+      {
+        "area": "product-blueprints/yizuo-cluster.yaml",
+        "description": "在 us-yzc-iterate-without-rebuild 故事上登记 links.changes: [yizuo-cluster-iterate-without-rebuild-evidence]（附实现位置指针注释：lib/capability-domain-team.js 的 applyCapabilityDomainTeamChange 与 server/routes/capability-domain-teams.js 的 members/changes 路由）；蓝图 version 2→3、updated 置 2026-12-29 并追加 history v3 说明本次收口与复跑证据；故事正文、acceptance 文本与 status=ready 保持不变。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-011-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog）并把 status 置为 review，交付变更摘要对象文档。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-yizuo-cluster-stories.mjs --story us-yzc-iterate-without-rebuild --scenario A1",
+        "result": "pass us-yzc-iterate-without-rebuild.A1: 运行中团队增删成员/换域：其余成员 dutySince 与 duty.startedAt 不变（不中断），新成员按角色进入值守（退出码 0；真读 site-plaza/capability-domains.json，纯函数 + express loopback + sqlite 落盘 HTTP 路径）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-yizuo-cluster-stories.mjs --story us-yzc-iterate-without-rebuild --scenario A2",
+        "result": "pass us-yzc-iterate-without-rebuild.A2: 编排变更记录含操作者与理由（operator/reason/at/before/after）可追溯；缺理由被拒且不留记录（退出码 0；缺 operator/reason 被拒且原队不变，HTTP GET /changes 读回 seq=1 成功记录，缺理由 400 与不可用域 409 不留记录）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-yizuo-cluster-stories.mjs --all",
+        "result": "4 条场景全部 pass（us-yzc-compose-team.A1/A2 + us-yzc-iterate-without-rebuild.A1/A2），退出码 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/capability-domain-team-iterate.test.mjs test/capability-domain-team-iterate-routes.test.mjs",
+        "result": "# tests 9 / # pass 9 / # fail 0 / # skipped 0（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs yizuo-cluster-iterate-without-rebuild-evidence",
+        "result": "yizuo-cluster-iterate-without-rebuild-evidence: 2 scenario declaration(s) valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/yizuo-cluster.yaml",
+        "result": "product-blueprints/yizuo-cluster.yaml: OK — 2 story(ies), version 3；✔ strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list（grep yizuo-cluster）",
+        "result": "us-yzc-iterate-without-rebuild 由 changes(0): — 变为 changes(1): yizuo-cluster-iterate-without-rebuild-evidence:未判（status 仍 ready）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，退出码 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; console.log(validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-000715/pkt-011-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } }).status)'",
+        "result": "status=present，对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "全仓 node scripts/check-product-blueprint.mjs changes 仍红：基线已有 10 条独立 error（facet-bench-observation-readface 场景声明缺失、zhiyantai-internal 等外部仓未检出等），与本故事无关；按 yizuo-cluster-iterate-without-rebuild / us-yzc-iterate-without-rebuild 过滤为 0 error / 0 warning，未引入新违例。",
+      "新 change 留在 openspec/changes/ 活跃区：tasks.md 已全勾但尚未归档，scripts/test-openspec-archive-hygiene.mjs 的整仓 offender 会多列本 change（基线已有 agent-rbac-host-routes-catalog-evidence 等 2 条既有 offender）；按仓库 OpenSpec 流程由后续收尾/归档步骤合并 spec 到 openspec/specs/ 并归档。",
+      "本包只补证据载体与双侧登记，未改实现/探针；故事 status 保持 ready，verified 由 Tide gate/证据链按 acceptance.yaml 探针结果判定，未手改。"
+    ],
+    "followUps": [
+      "归档 yizuo-cluster-iterate-without-rebuild-evidence：把 specs/yizuo-cluster-iterate-without-rebuild-evidence/spec.md 合并进 openspec/specs/yizuo-cluster-iterate-without-rebuild-evidence/spec.md 并执行 openspec archive。",
+      "Tide 集成后复核 Goal Loop 实时缺口扫描不再为 us-yzc-iterate-without-rebuild 生成 story gap，并等待证据链按 A1/A2 探针运行结果结算 verified。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/yizuo-cluster-iterate-without-rebuild-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/yizuo-cluster-iterate-without-rebuild-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/yizuo-cluster-iterate-without-rebuild-evidence/specs/yizuo-cluster-iterate-without-rebuild-evidence/spec.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/yizuo-cluster-iterate-without-rebuild-evidence/tasks.md"
+    },
+    {
+      "id": "blueprint",
+      "path": "../../../../../product-blueprints/yizuo-cluster.yaml"
+    },
+    {
+      "id": "probe-script",
+      "path": "../../../../../scripts/test-yizuo-cluster-stories.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-011 收口 us-yzc-iterate-without-rebuild 故事证据：新增 change yizuo-cluster-iterate-without-rebuild-evidence（acceptance.yaml 绑定 A1/A2 探针 + spec 增量）、蓝图登记 links.changes（version 3, status 保持 ready）；复跑探针 A1/A2 pass、实现测试 9/9 pass"
+    }
+  ]
+}
