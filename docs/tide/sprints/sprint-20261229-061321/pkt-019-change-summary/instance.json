@@ -1,0 +1,176 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-019-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change gov-politics-stream-diff-evidence 收尾归档：用 openspec archive 把活跃区 change 整体移入 openspec/changes/archive/2026-12-29-gov-politics-stream-diff-evidence/（6 个文件，tasks.md 7/7 已勾，活跃区不再残留 complete-but-open 目录），并把 delta 的 4 条 ADDED Requirement 合并进新主规格 openspec/specs/gov-politics-stream-diff-evidence/spec.md（沿用 delta 已署名的 Purpose，无占位内容）；归档前后两条场景探针 acc-gov-diff-1 / acc-gov-diff-2 与 11 条单测均 pass，openspec strict（主规格与归档条目）valid，Goal Loop 扫描不再以 no-carrier 报 us-gov-stream-diff 故事缺口（故事保持 draft，由 Tide gate/verdict 按证据结算，未手改蓝图）。",
+    "changes": [
+      {
+        "area": "openspec/changes/gov-politics-stream-diff-evidence/tasks.md（归档前更新 Workflow follow-up）",
+        "description": "把 Workflow follow-up 第一条从「归档时合并 …」改为已归档事实：已用 openspec archive 归档到 openspec/changes/archive/2026-12-29-gov-politics-stream-diff-evidence/，并把 specs/gov-politics-stream-diff-evidence/spec.md 合并进 openspec/specs/gov-politics-stream-diff-evidence/spec.md（4 条 Requirement 新增）；Goal Loop 扫描不再以 no-carrier 报 us-gov-stream-diff 故事缺口；故事 status 保持 draft。其余 7 条任务勾选状态与正文未改。"
+      },
+      {
+        "area": "openspec/changes/gov-politics-stream-diff-evidence/ → openspec/changes/archive/2026-12-29-gov-politics-stream-diff-evidence/",
+        "description": "执行 `openspec archive gov-politics-stream-diff-evidence --yes` 完成收尾归档：输出 Task status: ✓ Complete；Specs to update: gov-politics-stream-diff-evidence: create；Applying changes to openspec/specs/gov-politics-stream-diff-evidence/spec.md: + 4 added；Totals: + 4, ~ 0, - 0, → 0；Change 'gov-politics-stream-diff-evidence' archived as '2026-12-29-gov-politics-stream-diff-evidence'。.openspec.yaml、acceptance.yaml、proposal.md、specs/gov-politics-stream-diff-evidence/spec.md、tasks.md、tasks.yaml 共 6 个文件整体移入归档目录，活跃区目录已移除。"
+      },
+      {
+        "area": "openspec/specs/gov-politics-stream-diff-evidence/spec.md（新主规格）",
+        "description": "openspec archive 新建主规格（openspec list --specs 显示 gov-politics-stream-diff-evidence requirements 4）：合并 4 条 ADDED Requirement 与各自 Scenario——两时点差分返回区间内新增/更新条目清单并与终点水位对账（acc-gov-diff-1）、端点缺项与分页不完整 fail-closed，不编造水位、区间内无变化时明确返回空并附两端水位，不返回陈旧条目凑数（acc-gov-diff-2）、故事场景判据以可复跑探针为证据，合成样例不构成实时回执。Purpose 由 delta 带入（合成契约样例显式 not_a_receipt，不伪造 fd-info 实时调用回执，故事保持 draft）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-019-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs（归档 change 的 proposal/acceptance/spec/tasks/tasks.yaml、合并后的主规格、gov-politics 蓝图、lib/gov-stream-diff.js、单测、合成契约样例与场景探针），status 置 review、version 1.0.0 并追加 changelog；保留原 id/template/objectType/kind 字段不变。可选 architecture-impact 未产出：本次仅做归档与规格合并，无架构变更。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate gov-politics-stream-diff-evidence --strict（归档前，校验活跃区 change）",
+        "result": "Change 'gov-politics-stream-diff-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change gov-politics-stream-diff-evidence",
+        "result": "ensure-purpose: gov-politics-stream-diff-evidence 已在 delta spec 带 Purpose（或无需补齐）（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive gov-politics-stream-diff-evidence --yes",
+        "result": "exit 0：Task status: ✓ Complete；Specs to update: gov-politics-stream-diff-evidence: create；Applying changes to openspec/specs/gov-politics-stream-diff-evidence/spec.md: + 4 added；Totals: + 4, ~ 0, - 0, → 0；Specs updated successfully.；Change 'gov-politics-stream-diff-evidence' archived as '2026-12-29-gov-politics-stream-diff-evidence'.",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate gov-politics-stream-diff-evidence --strict（归档后，校验新主规格）",
+        "result": "Specification 'gov-politics-stream-diff-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --json",
+        "result": "归档条目 2026-12-29-gov-politics-stream-diff-evidence：type=change、valid=true、issues=[]（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/gov-stream-diff.test.mjs",
+        "result": "tests 11 / suites 0 / pass 11 / fail 0 / cancelled 0 / skipped 0（归档前后各运行一次，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-stream-diff --scenario acc-gov-diff-1",
+        "result": "归档前后各运行一次均 exit 0：pass us-gov-stream-diff.acc-gov-diff-1: cn-gov 两端水位 2026-12-03T00:00:00Z → 2026-12-06T00:00:00Z：4 条（新增 3 / 更新 1）逐条带 id+时间且都在区间内，最新条目对得上终点水位（cn-gov:2026-12-06:doc-0006），陈旧/区间外/他源均排除；终点不吻合/分页未翻完负例均 fail-closed（合成契约样例，非 fd-info 实时回执）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-stream-diff --scenario acc-gov-diff-2",
+        "result": "归档前后各运行一次均 exit 0：pass us-gov-stream-diff.acc-gov-diff-2: 无变化回查明确返回空（reason=no_change）并附两端水位 2026-12-06T00:00:00Z/cn-gov:2026-12-06:doc-0006；8 条陈旧/区间外/他源条目全部排除不计入（stale 6），不凑数；水位变而列表空负例 fail-closed（合成契约样例，非 fd-info 实时回执）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs gov-politics-stream-diff-evidence",
+        "result": "归档前：gov-politics-stream-diff-evidence: 2 scenario declaration(s) valid（exit 0）；归档后该脚本只读活跃区：gov-politics-stream-diff-evidence: no acceptance.yaml scenarios (ok)（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/gov-politics.yaml",
+        "result": "归档前后各运行一次均输出 product-blueprints/gov-politics.yaml: OK — 12 story(ies), version 11 与 ✔ strict 通过（exit 0；本包未改蓝图，us-gov-stream-diff 的 links.changes 含 gov-politics-stream-diff-evidence、status 保持 draft）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"gov-politics\", scanChanges: false, limit: 200 }) 并筛 us-gov-stream-diff'",
+        "result": "归档前后 hitsForStreamDiff 均为 0（us-gov-stream-diff 不再以 no-carrier 出现）；归档后 gov-politics 剩余 2 条故事缺口为 us-gov-export-dataset 与 us-gov-watermark-regression-guard，与本 change 无关（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list | grep us-gov-stream-diff",
+        "result": "us-gov-stream-diff               draft      changes(1): gov-politics-stream-diff-evidence:未判（exit 0；归档后载体 change 仍被识别，故事 status 未手改）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "本 change（gov-politics-stream-diff-evidence）已从 complete-but-open offender 列表移除；仓库级测试仍因 30 个并行工作包未归档的活跃 change（agent-rbac-host-routes-catalog-evidence、gov-politics-policy-scope-citation-evidence、gov-politics-watermark-api-evidence、sentiment-analysis-batch-failure-isolation-evidence 等）而失败，超出本包 scope，未改动它们",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误（归档移动 + 主规格新增 + 摘要实例）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "仓库级 archive-hygiene 测试在当前 worktree 仍非全绿：本 change 已归档移除，剩余 30 个 offender 是并行工作包负责的活跃 change，需由各自收尾包归档后才会整体转绿。",
+      "归档后 scripts/check-story-acceptance-decl.mjs 只扫活跃区 change 目录（输出 no acceptance.yaml scenarios (ok)）；归档 acceptance.yaml 的 2 条声明有效性由归档前 2 条 valid 输出与 openspec validate --archived 的 valid=true、tide-blueprint readout 识别结果佐证。",
+      "样例 test/fixtures/gov/stream-diff.json 显式标注 _fixture.not_a_receipt=true，是合成契约形状而非 fd-info 实时调用回执；us-gov-stream-diff 仍保持 draft，本包未手改蓝图状态。",
+      "worktree 内 .facet-acp-sessions.json 的既有改动来自会话运行时，不属于本包改动，未触碰。"
+    ],
+    "followUps": [
+      "后续拿到 fd-info/stream_health 与 fd-info/list_since 带日期的真实调用回执后，再评估是否把 us-gov-stream-diff 升为 verified；当前不手改。",
+      "并行收尾包全部归档后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认仓库级 complete-but-open offender 清零。",
+      "Tide gate/verdict 对已归档的 gov-politics-stream-diff-evidence 证据结算通过后，us-gov-stream-diff 可按证据晋级（不要手改蓝图 status）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-gov-politics-stream-diff-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-gov-politics-stream-diff-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-gov-politics-stream-diff-evidence/tasks.md"
+    },
+    {
+      "id": "archived-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-gov-politics-stream-diff-evidence/tasks.yaml"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-gov-politics-stream-diff-evidence/specs/gov-politics-stream-diff-evidence/spec.md"
+    },
+    {
+      "id": "merged-main-spec",
+      "path": "../../../../../openspec/specs/gov-politics-stream-diff-evidence/spec.md"
+    },
+    {
+      "id": "gov-politics-blueprint",
+      "path": "../../../../../product-blueprints/gov-politics.yaml"
+    },
+    {
+      "id": "stream-diff-lib",
+      "path": "../../../../../lib/gov-stream-diff.js"
+    },
+    {
+      "id": "stream-diff-tests",
+      "path": "../../../../../lib/gov-stream-diff.test.mjs"
+    },
+    {
+      "id": "stream-diff-fixture",
+      "path": "../../../../../test/fixtures/gov/stream-diff.json"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-gov-politics-stories.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-019 收尾归档（sprint-20261229-061321）：更新 tasks.md Workflow follow-up 后执行 openspec archive gov-politics-stream-diff-evidence --yes，change 移入 openspec/changes/archive/2026-12-29-gov-politics-stream-diff-evidence/ 并合并 4 条 ADDED Requirement 到 openspec/specs/gov-politics-stream-diff-evidence/spec.md；复跑两条场景探针、11 条单测、openspec strict/archived 校验、蓝图 strict 与 Goal Loop 扫描；补全 blocks/refs 并置 status=review"
+    }
+  ]
+}

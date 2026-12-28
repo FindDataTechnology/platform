@@ -15,5 +15,5 @@
 
 ## Workflow follow-up
 
-- 归档时合并 `specs/gov-politics-stream-diff-evidence/spec.md` 到 `openspec/specs/gov-politics-stream-diff-evidence/spec.md`，并确认 Goal Loop 扫描不再以 `no-carrier` 报 `us-gov-stream-diff` 故事缺口。
+- 已用 `openspec archive gov-politics-stream-diff-evidence --yes` 归档到 `openspec/changes/archive/2026-12-29-gov-politics-stream-diff-evidence/`，并把 `specs/gov-politics-stream-diff-evidence/spec.md` 合并进 `openspec/specs/gov-politics-stream-diff-evidence/spec.md`（4 条 Requirement 新增）；Goal Loop 扫描不再以 `no-carrier` 报 `us-gov-stream-diff` 故事缺口；故事 status 保持 draft，由 Tide gate/verdict 按证据判定是否 verified。
 - 后续拿到 `fd-info/stream_health` 与 `fd-info/list_since` 带日期的真实调用回执后，再评估是否把 `us-gov-stream-diff` 升为 `verified`；当前不手改。
