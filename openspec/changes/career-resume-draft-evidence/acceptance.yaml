@@ -1,0 +1,12 @@
+# career us-a-resume-draft 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-a-resume-draft
+    scenario: acc-a-resume-1
+    kind: command-succeeds
+    target: node scripts/test-career-stories.mjs --story us-a-resume-draft --scenario acc-a-resume-1
+    expect: "pass"
+  - story: us-a-resume-draft
+    scenario: acc-a-resume-2
+    kind: command-succeeds
+    target: node scripts/test-career-stories.mjs --story us-a-resume-draft --scenario acc-a-resume-2
+    expect: "pass"
