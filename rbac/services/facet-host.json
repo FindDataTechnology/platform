@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：443 条写 + 469 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：445 条写 + 470 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -3832,6 +3832,27 @@
       "path": "/api/investment-research/alert-history/remove-range"
     },
     {
+      "name": "investment-research-alerts-alert-14345f",
+      "title": "POST /api/investment-research/alerts/{alertId}/retry",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/investment-research/alerts/{alertId}/retry"
+    },
+    {
+      "name": "investment-research-alerts-delivery-log",
+      "title": "GET /api/investment-research/alerts/delivery-log",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/investment-research/alerts/delivery-log"
+    },
+    {
+      "name": "investment-research-alerts-trigger",
+      "title": "POST /api/investment-research/alerts/trigger",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/investment-research/alerts/trigger"
+    },
+    {
       "name": "layout-config-get",
       "title": "GET /api/layout/config",
       "kind": "read",
@@ -6690,6 +6711,7 @@
         "input-requests-id",
         "input-requests-id-wait",
         "investment-research-alert-history-get",
+        "investment-research-alerts-delivery-log",
         "layout-config-get",
         "layout-preferences-get",
         "legal-text-calibers",
@@ -7432,6 +7454,9 @@
         "investment-research-alert-history-post",
         "investment-research-alert-histor-d6d841",
         "investment-research-alert-histor-c76b10",
+        "investment-research-alerts-alert-14345f",
+        "investment-research-alerts-delivery-log",
+        "investment-research-alerts-trigger",
         "layout-config-get",
         "layout-config-put",
         "layout-preferences-delete",

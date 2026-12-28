@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { DomainSolutionView } from "@/components/domain/DomainSolutionView";
+import type { AlertDeliveryLogPayload } from "@/components/domain/AlertDeliveryLogSection";
 import { SkeletonList, ErrorState } from "@/components/ui/states-kit";
 import { domainById, domainTrialPrompt, type DomainPayload } from "@/lib/domainsRender";
 import { buildTrialHandoff } from "@/lib/trialHandoff";
@@ -15,10 +16,22 @@ export function DomainDetailPage() {
   const zh = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("zh");
   const [data, setData] = useState<DomainPayload | null>(null);
   const [err, setErr] = useState(false);
+  const [alertDeliveryLog, setAlertDeliveryLog] = useState<AlertDeliveryLogPayload | null>(null);
   useEffect(() => {
     fetch("/domains.json").then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then(setData).catch(() => setErr(true));
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setAlertDeliveryLog(null);
+    if (id !== "investment-research") return;
+    fetch("/api/investment-research/alerts/delivery-log", { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((res) => { if (!cancelled) setAlertDeliveryLog(res); })
+      .catch(() => { if (!cancelled) setAlertDeliveryLog(null); });
+    return () => { cancelled = true; };
+  }, [id]);
 
   const pick = (z?: string, e?: string) => (zh ? z ?? "" : e || z || "");
   const d = data ? domainById(data, id) : null;
@@ -48,6 +61,7 @@ export function DomainDetailPage() {
                 surface="app"
                 capabilities={data.capabilities ?? []}
                 trialHref={handoff.ok ? handoff.path : undefined}
+                alertDeliveryLog={alertDeliveryLog}
               />
             );
           })()}

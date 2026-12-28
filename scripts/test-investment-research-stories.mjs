@@ -8,12 +8,17 @@
 //   判据脚本同时兼容归档前的 active 路径）；判据是
 // 真实载荷的结构断言与真实接线函数（buildWorkMcpPlan），不是散文。
 // 退出码：0=pass｜1=fail（具名）｜2=用法/读不出
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import http from "node:http";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildWorkMcpPlan, summarizeWorkMcpPlan } from "../facet/cli/work-mcp.mjs";
 import { AlertHistoryArchive, DAY_MS, INCOMPLETE_LABEL } from "../lib/investment-alert-backtest.js";
+import { createAlertDeliveryLog } from "../lib/alert-delivery-log.js";
+import { configureChannelRuntime } from "../lib/notification-channels/index.js";
 import { registerInvestmentAlertBacktestRoutes } from "../server/routes/investment-alert-backtest.js";
+import { registerInvestmentAlertDeliveryLogRoutes } from "../server/routes/investment-alert-delivery-log.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
@@ -802,6 +807,222 @@ function alertBacktestAcc2() {
   return `缺 01-05~01-07（3 天）后回放：missing 列出缺失区间 + missing_summary 明报；trigger_count=3 且 count_note/trigger_count_label 注明「${INCOMPLETE_LABEL}」；负例（complete 改 true / 去掉标注 / 抹掉缺失）均判红`;
 }
 
+// ── us-inv-alert-delivery-log：订阅告警的投递有回执日志 ─────────────────────
+// acc-inv-ad-1：某订阅已触发过的告警 → 查投递日志，每条含触发时间、投递时间与
+//              渠道回执状态（真实路由 + 真实 webhook 渠道回执，不编造）。
+// acc-inv-ad-2：一次投递失败（渠道不可达）→ 日志可见失败且含原因；渠道恢复后
+//              重试成功 → 同一告警出现补投记录（原失败记录保留）。
+
+async function startAlertHookSink(port = 0) {
+  const received = [];
+  const server = http.createServer((req, res) => {
+    let raw = "";
+    req.on("data", (chunk) => { raw += chunk; });
+    req.on("end", () => {
+      let body = null;
+      try { body = raw ? JSON.parse(raw) : null; } catch { body = raw; }
+      received.push({ method: req.method, url: req.url, body });
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end('{"ok":true}');
+    });
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, "127.0.0.1", resolve);
+  });
+  const actual = server.address().port;
+  return {
+    received,
+    port: actual,
+    url: `http://127.0.0.1:${actual}`,
+    close: () => {
+      server.closeAllConnections?.();
+      return new Promise((resolve) => server.close(resolve));
+    },
+  };
+}
+
+function alertRouteHarness(log) {
+  const routes = { get: [], post: [] };
+  const app = {
+    get: (pattern, handler) => { routes.get.push({ pattern, handler }); },
+    post: (pattern, handler) => { routes.post.push({ pattern, handler }); },
+  };
+  registerInvestmentAlertDeliveryLogRoutes({ app, alertDeliveryLog: log });
+  const match = (method, pathname) => {
+    for (const r of routes[method] ?? []) {
+      const names = [];
+      const source = r.pattern.split("/").map((seg) => {
+        if (seg.startsWith(":")) { names.push(seg.slice(1)); return "([^/]+)"; }
+        return seg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      }).join("/");
+      const m = new RegExp(`^${source}$`).exec(pathname);
+      if (m) {
+        return {
+          handler: r.handler,
+          params: Object.fromEntries(names.map((n, i) => [n, decodeURIComponent(m[i + 1])])),
+        };
+      }
+    }
+    return null;
+  };
+  return async (method, pathname, { body = {}, query = {} } = {}) => {
+    const hit = match(method, pathname);
+    if (!hit) return { statusCode: 404, body: { ok: false, error: { code: "ROUTE_NOT_FOUND" } } };
+    let statusCode = 200;
+    let json;
+    const res = {
+      status(code) { statusCode = code; return this; },
+      json(payload) { json = payload; return this; },
+    };
+    await hit.handler({ params: hit.params, query, body }, res);
+    return { statusCode, body: json };
+  };
+}
+
+async function checkAlertDeliveryLog() {
+  const need = (cond, msg) => { if (!cond) fail(msg); };
+  const sink = await startAlertHookSink();
+  const clock = Date.UTC(2026, 11, 28, 2, 0, 0);
+  configureChannelRuntime({ env: () => ({ NOTIFY_WEBHOOK_URL: `${sink.url}/alerts` }), fetchImpl: globalThis.fetch });
+  const logDir = mkdtempSync(path.join(os.tmpdir(), "inv-alert-log-"));
+  const log = createAlertDeliveryLog({ now: () => clock, file: path.join(logDir, "log.json") });
+  try {
+    const call = alertRouteHarness(log);
+    const triggeredAt1 = "2026-12-28T02:00:00.000Z";
+    const triggeredAt2 = "2026-12-28T02:05:00.000Z";
+    const first = await call("post", "/api/investment-research/alerts/trigger", {
+      body: {
+        alertId: "alt:story-1",
+        subscriptionId: "sub-story",
+        series: "000001_close",
+        title: "000001_close 跌破 10 日线",
+        triggeredAt: triggeredAt1,
+        channels: ["webhook"],
+      },
+    });
+    need(first.statusCode === 201 && first.body?.ok === true,
+      `触发接口失败：${first.statusCode} ${JSON.stringify(first.body)}`);
+    need(first.body.entries?.[0]?.status === "delivered",
+      `首条告警投递状态=${JSON.stringify(first.body.entries?.[0]?.status)}（应 delivered）`);
+    const second = await call("post", "/api/investment-research/alerts/trigger", {
+      body: {
+        alertId: "alt:story-2",
+        subscriptionId: "sub-story",
+        series: "000300_close",
+        triggeredAt: triggeredAt2,
+        channels: ["webhook"],
+      },
+    });
+    need(second.statusCode === 201, `第二条告警触发失败：${second.statusCode} ${JSON.stringify(second.body)}`);
+    need(sink.received.length === 2, `真实 webhook 渠道收到 ${sink.received.length} 次 POST（应 2 次）`);
+    need(sink.received[0]?.body?.id === "alt:story-1" && sink.received[0]?.body?.event === "investment_research.alert",
+      "真实 webhook 载荷与告警不一致");
+
+    const read = await call("get", "/api/investment-research/alerts/delivery-log", { query: { subscriptionId: "sub-story" } });
+    need(read.statusCode === 200 && read.body?.ok === true, `查投递日志失败：${read.statusCode} ${JSON.stringify(read.body)}`);
+    const entries = read.body.entries ?? [];
+    need(entries.length === 2, `订阅 sub-story 的投递日志 ${entries.length} 条（应 2 条）`);
+    for (const [i, e] of entries.entries()) {
+      need(typeof e.triggeredAt === "string" && Number.isFinite(Date.parse(e.triggeredAt)),
+        `entries[${i}].triggeredAt 缺失/非法：${JSON.stringify(e.triggeredAt)}`);
+      need(typeof e.deliveredAt === "string" && Number.isFinite(Date.parse(e.deliveredAt)),
+        `entries[${i}].deliveredAt 缺失/非法：${JSON.stringify(e.deliveredAt)}`);
+      need(e.receipt?.status === "delivered",
+        `entries[${i}].receipt.status=${JSON.stringify(e.receipt?.status)}（应 delivered）`);
+      need(e.channel === "webhook", `entries[${i}].channel=${JSON.stringify(e.channel)}（应 webhook）`);
+    }
+    need(entries[0].triggeredAt === triggeredAt1 && entries[1].triggeredAt === triggeredAt2,
+      "投递日志的触发时间与触发时传入不一致");
+
+    // 可见面：投研详情页（壹座 + 谦面）都挂载日志区并读这个接口
+    const section = readText("web/src/components/domain/AlertDeliveryLogSection.tsx");
+    need(/triggeredAt/.test(section) && /deliveredAt/.test(section) && /receipt\?\.status|receipt\.status/.test(section),
+      "AlertDeliveryLogSection 未渲染触发时间/投递时间/渠道回执状态");
+    for (const file of ["web/src/pages/DomainDetailPage.tsx", "facet/web/src/DomainDetailView.tsx"]) {
+      const src = readText(file);
+      need(src.includes("/api/investment-research/alerts/delivery-log"), `${file} 未接投递日志接口`);
+      need(src.includes("alertDeliveryLog"), `${file} 未把投递日志传给 DomainSolutionView`);
+    }
+    return `订阅 sub-story 两条触发告警经真实 webhook 渠道投递（2 次真实 loopback HTTP POST），投递日志 ${entries.length} 条逐条含 triggeredAt / deliveredAt / receipt.status=delivered；投研详情页（web + 谦面）已挂载日志区并读该接口`;
+  } finally {
+    configureChannelRuntime({ env: () => ({}), fetchImpl: null });
+    await sink.close();
+  }
+}
+
+async function checkAlertDeliveryRetry() {
+  const need = (cond, msg) => { if (!cond) fail(msg); };
+  // 先占一个端口再关掉 → 该端口上无人监听（渠道不可达）
+  const probe = await startAlertHookSink();
+  const port = probe.port;
+  await probe.close();
+
+  configureChannelRuntime({ env: () => ({ NOTIFY_WEBHOOK_URL: `http://127.0.0.1:${port}/alerts` }), fetchImpl: globalThis.fetch });
+  const clock = Date.UTC(2026, 11, 28, 3, 0, 0);
+  const log = createAlertDeliveryLog({ now: () => clock });
+  const call = alertRouteHarness(log);
+  let sink = null;
+  try {
+    const triggeredAt = "2026-12-28T03:00:00.000Z";
+    const failed = await call("post", "/api/investment-research/alerts/trigger", {
+      body: {
+        alertId: "alt:retry-1",
+        subscriptionId: "sub-retry",
+        series: "000300_close",
+        triggeredAt,
+        channels: ["webhook"],
+      },
+    });
+    need(failed.statusCode === 201, `触发接口失败：${failed.statusCode} ${JSON.stringify(failed.body)}`);
+    const failEntry = failed.body.entries?.[0];
+    need(failEntry?.status === "failed", `不可达渠道应判 failed，实得 ${JSON.stringify(failEntry?.status)}`);
+    need(failEntry.deliveredAt === null, "失败投递不得有 deliveredAt（未送达）");
+    need(failEntry.receipt?.status === "failed", `失败回执 receipt.status=${JSON.stringify(failEntry.receipt?.status)}（应 failed）`);
+    need(typeof failEntry.failureReason === "string" && failEntry.failureReason.length > 0, "失败记录缺 failureReason");
+    need(/network_error|fetch failed|ECONNREFUSED/i.test(failEntry.failureReason),
+      `失败原因不含渠道不可达信息：${failEntry.failureReason}`);
+
+    const afterFail = await call("get", "/api/investment-research/alerts/delivery-log", { query: { alertId: "alt:retry-1" } });
+    need(afterFail.statusCode === 200, `查日志失败：${afterFail.statusCode}`);
+    need(afterFail.body.entries?.length === 1 && afterFail.body.entries[0].status === "failed", "查日志未显示失败记录");
+    need(/network_error|fetch failed|ECONNREFUSED/i.test(afterFail.body.entries[0].failureReason ?? ""),
+      "查日志的失败记录缺失败原因");
+
+    // 渠道恢复：同一端口启动真实 HTTP sink → 重试成功 → 同一告警追加补投记录
+    sink = await startAlertHookSink(port);
+    configureChannelRuntime({ env: () => ({ NOTIFY_WEBHOOK_URL: `http://127.0.0.1:${port}/alerts` }), fetchImpl: globalThis.fetch });
+    const retried = await call("post", "/api/investment-research/alerts/alt:retry-1/retry", { body: { channel: "webhook" } });
+    need(retried.statusCode === 200, `重试接口失败：${retried.statusCode} ${JSON.stringify(retried.body)}`);
+    const redelivery = retried.body.entries?.[0];
+    need(redelivery?.kind === "redelivery", `重试记录 kind=${JSON.stringify(redelivery?.kind)}（应 redelivery）`);
+    need(redelivery.redeliveryOf === failEntry.deliveryId, "补投记录未指向原失败回执 deliveryId");
+    need(redelivery.status === "delivered" && redelivery.receipt?.status === "delivered", "重试成功后回执应为 delivered");
+    need(typeof redelivery.deliveredAt === "string" && Number.isFinite(Date.parse(redelivery.deliveredAt)),
+      "补投记录缺投递时间 deliveredAt");
+    need(redelivery.triggeredAt === triggeredAt, "补投记录触发时间应与原告警一致");
+    need(sink.received.length === 1, `真实渠道收到补投 POST ${sink.received.length} 次（应 1 次）`);
+
+    const finalLog = await call("get", "/api/investment-research/alerts/delivery-log", { query: { alertId: "alt:retry-1" } });
+    const entries = finalLog.body.entries ?? [];
+    need(entries.length === 2, `重试后同一告警应有 2 条记录（原失败+补投），实得 ${entries.length}`);
+    need(entries[0].status === "failed" && entries[0].deliveryId === failEntry.deliveryId, "原失败记录未被保留");
+    need(entries[1].kind === "redelivery" && entries[1].status === "delivered" && entries[1].alertId === entries[0].alertId,
+      "补投记录缺失或与失败记录不是同一告警");
+    need(entries[0].triggeredAt === entries[1].triggeredAt, "补投记录与原告警的触发时间不一致");
+
+    // 再次重试没有失败可补 → 409 NO_FAILED_DELIVERY（不造伪记录）
+    const again = await call("post", "/api/investment-research/alerts/alt:retry-1/retry", { body: {} });
+    need(again.statusCode === 409 && again.body?.error?.code === "NO_FAILED_DELIVERY",
+      `无失败可重试应 409 NO_FAILED_DELIVERY，实得 ${again.statusCode} ${JSON.stringify(again.body)}`);
+
+    return `渠道不可达（127.0.0.1:${port} 关闭）→ 失败记录 failureReason=${failEntry.failureReason}、deliveredAt=null；同端口恢复真实 webhook 后重试成功 → 同一告警 alt:retry-1 追加补投记录（kind=redelivery、attempt=${redelivery.attempt}、redeliveryOf=${redelivery.redeliveryOf}），原失败记录保留；再次重试 409 NO_FAILED_DELIVERY`;
+  } finally {
+    configureChannelRuntime({ env: () => ({}), fetchImpl: null });
+    if (sink) await sink.close();
+  }
+}
+
 const CHECKS = {
   "us-inv-demo-first-run.acc-inv-first-1": checkFirstRun,
   "us-inv-demo-first-run.acc-inv-first-2": checkFieldParity,
@@ -811,13 +1032,15 @@ const CHECKS = {
   [`${AGENT_STORY}.acc-inv-wire-2`]: checkRepeatedCallMonotonic,
   "us-inv-alert-backtest.acc-inv-bt-1": alertBacktestAcc1,
   "us-inv-alert-backtest.acc-inv-bt-2": alertBacktestAcc2,
+  "us-inv-alert-delivery-log.acc-inv-ad-1": checkAlertDeliveryLog,
+  "us-inv-alert-delivery-log.acc-inv-ad-2": checkAlertDeliveryRetry,
 };
 
-function runOne(key) {
+async function runOne(key) {
   const check = CHECKS[key];
   if (!check) return { key, unknown: true };
   try {
-    return { key, detail: check() };
+    return { key, detail: await check() };
   } catch (err) {
     return { key, error: err?.message ?? String(err) };
   }
@@ -826,7 +1049,7 @@ function runOne(key) {
 if (all) {
   let failed = 0;
   for (const key of Object.keys(CHECKS)) {
-    const r = runOne(key);
+    const r = await runOne(key);
     if (r.error) { console.error(`FAIL ${r.key}: ${r.error}`); failed += 1; }
     else console.log(`pass ${r.key}: ${r.detail}`);
   }
@@ -838,7 +1061,7 @@ if (!CHECKS[key]) {
   console.error(`FAIL ${key}: unknown story/scenario pair — 判据未定义（不是 pass）`);
   process.exit(2);
 }
-const result = runOne(key);
+const result = await runOne(key);
 if (result.error) {
   console.error(`FAIL ${key}: ${result.error}`);
   process.exit(1);
