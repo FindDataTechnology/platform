@@ -7,11 +7,13 @@
 // 映射会改变具体数字，因此这里锁定「CLI 输出与扫描统计自洽 + 关键服务全映射」，
 // 不硬编码历史总数。
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { groupRoutes, scanHost, summarizeRoutes } from "../scripts/rbac-host-inventory.mjs";
+import { extractFileRoutes, groupRoutes, scanHost, summarizeRoutes } from "../scripts/rbac-host-inventory.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -78,6 +80,38 @@ test("CLI 输出 HOST_INVENTORY 汇总行且与扫描统计一致", () => {
     { total: 0, reads: 0, writes: 0, mappedWrites: 0, unmappedWrites: 0 },
   );
   assert.deepEqual(groupSum, expected, "分组统计应加总回汇总统计");
+});
+
+test("路由提取支持默认挂载、同文件常量与 for-of 模板展开", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rbac-host-inventory-"));
+  const file = path.join(dir, "routes-fixture.js");
+  const tplOpen = `\${`;
+  try {
+    fs.writeFileSync(
+      file,
+      [
+        'export const RELAY_PREFIX = "/api/relay/";',
+        'export function registerDemoRoutes(app, ctx, { mount = "/api/demo" } = {}) {',
+        "  const router = express.Router();",
+        "  app.use(mount, guard, router);",
+        '  router.post("/items", handler);',
+        `  app.post(\`${tplOpen}RELAY_PREFIX}send\`, handler);`,
+        '  for (const gesture of ["accept", "ignore"]) {',
+        `    app.post(\`/api/gestures/${tplOpen}gesture}\`, handler);`,
+        "  }",
+        "}",
+      ].join("\n"),
+    );
+    const routes = extractFileRoutes(file).map((r) => `${r.method} ${r.path}`).sort();
+    assert.deepEqual(routes, [
+      "POST /api/demo/items",
+      "POST /api/gestures/accept",
+      "POST /api/gestures/ignore",
+      "POST /api/relay/send",
+    ]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("CLI --service / --json 可按服务查看已映射写路由", () => {

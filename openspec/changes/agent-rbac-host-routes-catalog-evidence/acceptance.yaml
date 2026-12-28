@@ -1,0 +1,7 @@
+# 故事场景证据声明：us-rbac-host-routes-catalog.A1
+scenarios:
+  - story: us-rbac-host-routes-catalog
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/rbac-host-inventory.mjs && node scripts/rbac-host-wire-gen.mjs --check && node scripts/rbac-onboarding.mjs check --service facet-host && node --test test/rbac-host-wire.test.mjs test/rbac-host-inventory.test.mjs test/rbac-*.test.mjs test/team-rbac-build.test.mjs
+    expect: "pass"

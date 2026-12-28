@@ -1,0 +1,146 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-023-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-rbac-host-routes-catalog 验收收口：按确定性生成器重生成宿主写路由 wire（904 动作 = 436 写 + 468 读，--check 从 2 处 STALE 恢复 OK，未映射写路由 15→8 且仅剩 /api/rbac 控制面），补盘点器默认挂载/常量/for-of 展开契约测试，并建立 agent-rbac-host-routes-catalog-evidence 证据载体与 A1 场景声明；RBAC 测试套件 129/128 pass/1 skip/0 fail，蓝图 A1 口径同步为当前实测值（facet-host mode=enforce）。",
+    "changes": [
+      {
+        "area": "lib/rbac-host-routes.js 与 rbac/services/facet-host.json（确定性重生成）",
+        "description": "重跑 node scripts/rbac-host-wire-gen.mjs：补入 7 条写路由（POST /api/agent/monitoring/events 与 6 条 /api/marketing 写路由）及对应读路由，facet-host 清单由 886 动作（429 写 + 457 读）更新为 904 动作（436 写 + 468 读），--check 从 2 处 STALE 恢复 HOST_WIRE_CHECK OK；未映射写路由由 15 条收敛为 8 条且全部是 /api/rbac 控制面。"
+      },
+      {
+        "area": "test/rbac-host-inventory.test.mjs",
+        "description": "新增第 5 条契约测试：用临时 fixture 锁定盘点器对工厂默认挂载 { mount = \"/api/demo\" }、同文件字符串常量模板与 for (const gesture of [\"accept\", \"ignore\"]) 模板路由的展开结果（/api/demo/items、/api/relay/send、/api/gestures/accept、/api/gestures/ignore）。"
+      },
+      {
+        "area": "openspec/changes/agent-rbac-host-routes-catalog-evidence/* 与 openspec/specs/rbac-host-routes/spec.md",
+        "description": "新增 story-evidence change（.openspec.yaml、proposal.md、acceptance.yaml、tasks.md、specs/rbac-host-routes/spec.md）：acceptance.yaml 以 command-succeeds 绑定蓝图 A1 的 inventory + wire-gen --check + onboarding check --service facet-host + RBAC 契约测试命令链，声明覆盖 us-rbac-host-routes-catalog.A1；规格增量同步写入 openspec/specs/rbac-host-routes/spec.md。"
+      },
+      {
+        "area": "product-blueprints/agent-rbac.yaml",
+        "description": "为 us-rbac-host-routes-catalog 登记 links.changes: [agent-rbac-host-routes-catalog-evidence]；A1 then 的 2026-12-25 旧快照（656 动作 / shadow）同步为 2026-12-28 实测口径（904 动作 / inventory total=959 unmapped=8 / 129 tests / facet-host mode=enforce）；blueprint version 42→43，追加 history v43；故事 status 保持 ready，未手改 verified。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/rbac-host-inventory.mjs",
+        "result": "HOST_INVENTORY total=959 reads=484 writes=475 mappedWrites=467 unmappedWrites=8；8 条未映射写路由全部为 /api/rbac 控制面（authorize/check/dir-check/identity/sign/policies/settings/toolface，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-host-wire-gen.mjs --check",
+        "result": "HOST_WIRE_CHECK OK HOST_WIRE actions=904 writes=436 reads=468（exit 0；重生成前为 STALE lib/rbac-host-routes.js / STALE rbac/services/facet-host.json，exit 1）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --service facet-host",
+        "result": "RBAC_ONBOARDING_CHECK OK services=1 actions=904 errors=0 warnings=0（facet-host [internal/enforce] actions=904 roles=3 scan=off，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-host-wire.test.mjs test/rbac-host-inventory.test.mjs test/rbac-*.test.mjs test/team-rbac-build.test.mjs",
+        "result": "tests 129 / suites 0 / pass 128 / fail 0 / cancelled 0 / skipped 1（exit 0，约 23s）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-host-routes-catalog-evidence",
+        "result": "agent-rbac-host-routes-catalog-evidence: 1 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 43；strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-host-routes-catalog-evidence --strict",
+        "result": "Change 'agent-rbac-host-routes-catalog-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check test/rbac-host-inventory.test.mjs lib/rbac-host-routes.js && git diff --check",
+        "result": "Checked 2 files in 116ms. No fixes applied（0 warnings）；git diff --check exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "facet-host 清单当前 mode=enforce / rollout.stage=enforce / identity.require=true（2026-12-26 起）；原 A1 文本的 mode=shadow 与 656 动作是 2026-12-25 历史快照，本次仅同步为当前实测口径，不在本包重跑生产发布。",
+      "onboarding 对内部系统仍提示 scan=off（构建期无法自动核对写路由全覆盖）；后续任何工作包新增/修改 facet/ 或 server/ 路由后必须重跑 node scripts/rbac-host-wire-gen.mjs，否则 --check 会重新报 STALE。",
+      "全仓 node scripts/check-product-blueprint.mjs changes --strict 仍 exit 1，原因是基线既有的 14 条 errors / 1271 条 warns（facet-bench-observation-*、mobile-cloud-dev-agent-device-evidence 等，与本包无关）；改动前后 ERROR/WARN 行集合 diff 为空，本包未新增任何 error/warning，agent-rbac 单文件 strict 通过。",
+      "故事 status 保持 ready；是否升 verified 由 Tide gate/verdict 按 acceptance.yaml 场景证据与归档结果结算，本包未手改蓝图状态。"
+    ],
+    "followUps": [
+      "归档 agent-rbac-host-routes-catalog-evidence 时按流程合并 specs/rbac-host-routes/spec.md（已同步落盘 openspec/specs/rbac-host-routes/spec.md）。",
+      "后续变更宿主路由的工作包复用 node scripts/rbac-host-wire-gen.mjs 重生成并同步蓝图 A1 实测计数。",
+      "facet-host 的生产 enforce 表现与策略播种按既有发布记录/线上实证复核，不在本证据包重复执行。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/agent-rbac-host-routes-catalog-evidence/proposal.md"
+    },
+    {
+      "id": "acceptance-decl",
+      "path": "../../../../../openspec/changes/agent-rbac-host-routes-catalog-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/agent-rbac-host-routes-catalog-evidence/tasks.md"
+    },
+    {
+      "id": "spec-delta",
+      "path": "../../../../../openspec/changes/agent-rbac-host-routes-catalog-evidence/specs/rbac-host-routes/spec.md"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/rbac-host-routes/spec.md"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "wire-generator",
+      "path": "../../../../../scripts/rbac-host-wire-gen.mjs"
+    },
+    {
+      "id": "wire-routes",
+      "path": "../../../../../lib/rbac-host-routes.js"
+    },
+    {
+      "id": "facet-host-manifest",
+      "path": "../../../../../rbac/services/facet-host.json"
+    },
+    {
+      "id": "inventory-contract-test",
+      "path": "../../../../../test/rbac-host-inventory.test.mjs"
+    },
+    {
+      "id": "wire-contract-test",
+      "path": "../../../../../test/rbac-host-wire.test.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-023 收口：补全 blocks 与 refs（wire 重生成、盘点器展开契约测试、agent-rbac-host-routes-catalog-evidence 载体与 A1 声明、实测验证结果），status 置 review"
+    }
+  ]
+}
