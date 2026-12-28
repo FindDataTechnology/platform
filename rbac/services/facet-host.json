@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：449 条写 + 477 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：466 条写 + 495 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -2810,6 +2810,13 @@
       "path": "/api/fleets/{id}/roles"
     },
     {
+      "name": "fleets-id-run-records",
+      "title": "GET /api/fleets/{id}/run-records",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/run-records"
+    },
+    {
       "name": "fleets-id-runs",
       "title": "GET /api/fleets/{id}/runs",
       "kind": "read",
@@ -2892,6 +2899,20 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/fleets/{id}/usage"
+    },
+    {
+      "name": "fleets-id-usage-iterations",
+      "title": "GET /api/fleets/{id}/usage-iterations",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/usage-iterations"
+    },
+    {
+      "name": "fleets-id-usage-iterations-run",
+      "title": "POST /api/fleets/{id}/usage-iterations/run",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/usage-iterations/run"
     },
     {
       "name": "fleets-id-usage-details",
@@ -3853,6 +3874,34 @@
       "path": "/api/investment-research/alert-history/remove-range"
     },
     {
+      "name": "investment-research-alert-subscr-f3fe64",
+      "title": "GET /api/investment-research/alert-subscriptions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/investment-research/alert-subscriptions"
+    },
+    {
+      "name": "investment-research-alert-subscr-e7b5a3",
+      "title": "POST /api/investment-research/alert-subscriptions",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/investment-research/alert-subscriptions"
+    },
+    {
+      "name": "investment-research-alert-subscr-af1157",
+      "title": "POST /api/investment-research/alert-subscriptions/evaluate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/investment-research/alert-subscriptions/evaluate"
+    },
+    {
+      "name": "investment-research-alert-subscr-69d7a9",
+      "title": "GET /api/investment-research/alert-subscriptions/status",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/investment-research/alert-subscriptions/status"
+    },
+    {
       "name": "investment-research-alerts-alert-14345f",
       "title": "POST /api/investment-research/alerts/{alertId}/retry",
       "kind": "create",
@@ -3872,6 +3921,125 @@
       "kind": "create",
       "method": "POST",
       "path": "/api/investment-research/alerts/trigger"
+    },
+    {
+      "name": "investment-research-caliber-diff-get",
+      "title": "GET /api/investment-research/caliber-diff",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/investment-research/caliber-diff"
+    },
+    {
+      "name": "investment-research-caliber-diff-post",
+      "title": "POST /api/investment-research/caliber-diff",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/investment-research/caliber-diff"
+    },
+    {
+      "name": "investment-research-caliber-read-604d77",
+      "title": "GET /api/investment-research/caliber-readings",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/investment-research/caliber-readings"
+    },
+    {
+      "name": "investment-research-caliber-read-e3c039",
+      "title": "POST /api/investment-research/caliber-readings",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/investment-research/caliber-readings"
+    },
+    {
+      "name": "investment-research-dashboard",
+      "title": "GET /api/investment-research/dashboard",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/investment-research/dashboard"
+    },
+    {
+      "name": "investment-research-dashboard-calibrate",
+      "title": "POST /api/investment-research/dashboard/calibrate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/investment-research/dashboard/calibrate"
+    },
+    {
+      "name": "investment-research-dashboard-ca-ef8683",
+      "title": "GET /api/investment-research/dashboard/calibration",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/investment-research/dashboard/calibration"
+    },
+    {
+      "name": "investment-research-dashboard-refresh",
+      "title": "POST /api/investment-research/dashboard/refresh",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/investment-research/dashboard/refresh"
+    },
+    {
+      "name": "investment-research-readonly-gua-5d677b",
+      "title": "POST /api/investment-research/readonly-guard/alert-subscriptions",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/investment-research/readonly-guard/alert-subscriptions"
+    },
+    {
+      "name": "investment-research-readonly-gua-ef9368",
+      "title": "POST /api/investment-research/readonly-guard/alert-subscriptions/evaluate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/investment-research/readonly-guard/alert-subscriptions/evaluate"
+    },
+    {
+      "name": "investment-research-readonly-gua-73a8cc",
+      "title": "POST /api/investment-research/readonly-guard/alert-subscriptions/retry",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/investment-research/readonly-guard/alert-subscriptions/retry"
+    },
+    {
+      "name": "investment-research-readonly-gua-e5fedc",
+      "title": "GET /api/investment-research/readonly-guard/alert-subscriptions/status",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/investment-research/readonly-guard/alert-subscriptions/status"
+    },
+    {
+      "name": "investment-research-readonly-gua-a93a60",
+      "title": "GET /api/investment-research/readonly-guard/denials",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/investment-research/readonly-guard/denials"
+    },
+    {
+      "name": "investment-research-readonly-gua-3586cd",
+      "title": "GET /api/investment-research/readonly-guard/policy",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/investment-research/readonly-guard/policy"
+    },
+    {
+      "name": "investment-research-readonly-gua-527824",
+      "title": "POST /api/investment-research/readonly-guard/tools/call",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/investment-research/readonly-guard/tools/call"
+    },
+    {
+      "name": "investment-research-series-registry",
+      "title": "GET /api/investment-research/series-registry",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/investment-research/series-registry"
+    },
+    {
+      "name": "investment-research-series-regis-db297a",
+      "title": "POST /api/investment-research/series-registry/register",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/investment-research/series-registry/register"
     },
     {
       "name": "layout-config-get",
@@ -4012,6 +4180,55 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/legal-text/documents/{stableId}/paragraphs/{paragraph}"
+    },
+    {
+      "name": "legal-text-saved-searches-get",
+      "title": "GET /api/legal-text/saved-searches",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/legal-text/saved-searches"
+    },
+    {
+      "name": "legal-text-saved-searches-post",
+      "title": "POST /api/legal-text/saved-searches",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/legal-text/saved-searches"
+    },
+    {
+      "name": "legal-text-saved-searches-name",
+      "title": "GET /api/legal-text/saved-searches/{name}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/legal-text/saved-searches/{name}"
+    },
+    {
+      "name": "legal-text-saved-searches-name-replay",
+      "title": "POST /api/legal-text/saved-searches/{name}/replay",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/legal-text/saved-searches/{name}/replay"
+    },
+    {
+      "name": "legal-text-saved-searches-name-share",
+      "title": "POST /api/legal-text/saved-searches/{name}/share",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/legal-text/saved-searches/{name}/share"
+    },
+    {
+      "name": "legal-text-saved-searches-name-unshare",
+      "title": "POST /api/legal-text/saved-searches/{name}/unshare",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/legal-text/saved-searches/{name}/unshare"
+    },
+    {
+      "name": "legal-text-saved-searches-rejections",
+      "title": "GET /api/legal-text/saved-searches/rejections",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/legal-text/saved-searches/rejections"
     },
     {
       "name": "legal-text-search-get",
@@ -5218,6 +5435,20 @@
       "path": "/api/securities-trading/paper/accounts/{accountId}"
     },
     {
+      "name": "securities-trading-paper-account-498d70",
+      "title": "GET /api/securities-trading/paper/accounts/{accountId}/breakdown",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/securities-trading/paper/accounts/{accountId}/breakdown"
+    },
+    {
+      "name": "securities-trading-paper-account-af6184",
+      "title": "GET /api/securities-trading/paper/accounts/{accountId}/breakdown/cells/{cellId}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/securities-trading/paper/accounts/{accountId}/breakdown/cells/{cellId}"
+    },
+    {
       "name": "securities-trading-paper-account-e89140",
       "title": "GET /api/securities-trading/paper/accounts/{accountId}/fills",
       "kind": "read",
@@ -5321,6 +5552,20 @@
       "kind": "create",
       "method": "POST",
       "path": "/api/securities-trading/paper/quotes"
+    },
+    {
+      "name": "securities-trading-quant-tools",
+      "title": "GET /api/securities-trading/quant/tools",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/securities-trading/quant/tools"
+    },
+    {
+      "name": "securities-trading-quant-tools-t-adbeb0",
+      "title": "POST /api/securities-trading/quant/tools/{toolName}",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/securities-trading/quant/tools/{toolName}"
     },
     {
       "name": "securities-trading-replay",
@@ -6704,6 +6949,7 @@
         "fleets-id-members-mid-turns",
         "fleets-id-precedent-candidates-get",
         "fleets-id-roles",
+        "fleets-id-run-records",
         "fleets-id-runs",
         "fleets-id-runs-run-id",
         "fleets-id-runs-run-id-workbench",
@@ -6712,6 +6958,7 @@
         "fleets-id-tasks",
         "fleets-id-turns",
         "fleets-id-usage",
+        "fleets-id-usage-iterations",
         "fleets-id-usage-details",
         "fleets-id-usage-settlement",
         "fleets-id-usage-summary",
@@ -6790,7 +7037,17 @@
         "input-requests-id",
         "input-requests-id-wait",
         "investment-research-alert-history-get",
+        "investment-research-alert-subscr-f3fe64",
+        "investment-research-alert-subscr-69d7a9",
         "investment-research-alerts-delivery-log",
+        "investment-research-caliber-diff-get",
+        "investment-research-caliber-read-604d77",
+        "investment-research-dashboard",
+        "investment-research-dashboard-ca-ef8683",
+        "investment-research-readonly-gua-e5fedc",
+        "investment-research-readonly-gua-a93a60",
+        "investment-research-readonly-gua-3586cd",
+        "investment-research-series-registry",
         "layout-config-get",
         "layout-preferences-get",
         "legal-text-calibers",
@@ -6801,6 +7058,9 @@
         "legal-text-credentials-rejections",
         "legal-text-documents-stable-id",
         "legal-text-documents-stable-id-p-5967cf",
+        "legal-text-saved-searches-get",
+        "legal-text-saved-searches-name",
+        "legal-text-saved-searches-rejections",
         "legal-text-search-get",
         "legal-text-similar-cases-get",
         "library-semantic-rung-get",
@@ -6885,6 +7145,8 @@
         "runtime-status",
         "securities-trading-archive",
         "securities-trading-paper-account-cb49a0",
+        "securities-trading-paper-account-498d70",
+        "securities-trading-paper-account-af6184",
         "securities-trading-paper-account-e89140",
         "securities-trading-paper-account-9dc58e",
         "securities-trading-paper-limit-o-6cfc3d",
@@ -6895,6 +7157,7 @@
         "securities-trading-paper-order-h-3eb0b2",
         "securities-trading-paper-orders-c1b718",
         "securities-trading-paper-quotes-get",
+        "securities-trading-quant-tools",
         "skill-evolution-candidates",
         "skill-evolution-candidates-id",
         "skills-catalog",
@@ -7392,6 +7655,7 @@
         "fleets-id-promote",
         "fleets-id-restore",
         "fleets-id-roles",
+        "fleets-id-run-records",
         "fleets-id-runs",
         "fleets-id-runs-run-id",
         "fleets-id-runs-run-id-cancel",
@@ -7404,6 +7668,8 @@
         "fleets-id-turns",
         "fleets-id-upgrade-template",
         "fleets-id-usage",
+        "fleets-id-usage-iterations",
+        "fleets-id-usage-iterations-run",
         "fleets-id-usage-details",
         "fleets-id-usage-settlement",
         "fleets-id-usage-summary",
@@ -7541,9 +7807,30 @@
         "investment-research-alert-history-post",
         "investment-research-alert-histor-d6d841",
         "investment-research-alert-histor-c76b10",
+        "investment-research-alert-subscr-f3fe64",
+        "investment-research-alert-subscr-e7b5a3",
+        "investment-research-alert-subscr-af1157",
+        "investment-research-alert-subscr-69d7a9",
         "investment-research-alerts-alert-14345f",
         "investment-research-alerts-delivery-log",
         "investment-research-alerts-trigger",
+        "investment-research-caliber-diff-get",
+        "investment-research-caliber-diff-post",
+        "investment-research-caliber-read-604d77",
+        "investment-research-caliber-read-e3c039",
+        "investment-research-dashboard",
+        "investment-research-dashboard-calibrate",
+        "investment-research-dashboard-ca-ef8683",
+        "investment-research-dashboard-refresh",
+        "investment-research-readonly-gua-5d677b",
+        "investment-research-readonly-gua-ef9368",
+        "investment-research-readonly-gua-73a8cc",
+        "investment-research-readonly-gua-e5fedc",
+        "investment-research-readonly-gua-a93a60",
+        "investment-research-readonly-gua-3586cd",
+        "investment-research-readonly-gua-527824",
+        "investment-research-series-registry",
+        "investment-research-series-regis-db297a",
         "layout-config-get",
         "layout-config-put",
         "layout-preferences-delete",
@@ -7564,6 +7851,13 @@
         "legal-text-credentials-revoke",
         "legal-text-documents-stable-id",
         "legal-text-documents-stable-id-p-5967cf",
+        "legal-text-saved-searches-get",
+        "legal-text-saved-searches-post",
+        "legal-text-saved-searches-name",
+        "legal-text-saved-searches-name-replay",
+        "legal-text-saved-searches-name-share",
+        "legal-text-saved-searches-name-unshare",
+        "legal-text-saved-searches-rejections",
         "legal-text-search-get",
         "legal-text-search-post",
         "legal-text-similar-cases-get",
@@ -7736,6 +8030,8 @@
         "securities-trading-market-data",
         "securities-trading-market-data-cleanup",
         "securities-trading-paper-account-cb49a0",
+        "securities-trading-paper-account-498d70",
+        "securities-trading-paper-account-af6184",
         "securities-trading-paper-account-e89140",
         "securities-trading-paper-account-9dc58e",
         "securities-trading-paper-limit-o-6cfc3d",
@@ -7751,6 +8047,8 @@
         "securities-trading-paper-orders-c1b718",
         "securities-trading-paper-quotes-get",
         "securities-trading-paper-quotes-post",
+        "securities-trading-quant-tools",
+        "securities-trading-quant-tools-t-adbeb0",
         "securities-trading-replay",
         "securities-trading-replay-coverage",
         "session",

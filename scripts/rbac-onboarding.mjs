@@ -268,6 +268,33 @@ function cmdScaffold(flags) {
   console.log(`已创建清单骨架：${outFile}（mode=shadow；先补全 actions/roles 再跑 check）`);
 }
 
+// 领域来源候选（按优先级）：运行时镜像不携带 web/public，只带 web/dist 或
+// facet/web/dist 里的 domains.json；生产 Pod 还会把运行时挂载目录经
+// DOMAINS_CATALOG_FILE 注进来（/etc/domains-catalog/domains.json）。
+function resolveDomainsSource() {
+  const configured = String(process.env.DOMAINS_CATALOG_FILE ?? "").trim();
+  const candidates = [
+    ...(configured ? [configured] : []),
+    path.join(ROOT, "web/public/domains.json"),
+    path.join(ROOT, "web/dist/domains.json"),
+    path.join(ROOT, "facet/web/public/domains.json"),
+    path.join(ROOT, "facet/web/dist/domains.json"),
+  ];
+  const tried = [];
+  for (const file of candidates) {
+    const label = file.startsWith(`${ROOT}${path.sep}`) ? path.relative(ROOT, file) : file;
+    tried.push(label);
+    if (!fs.existsSync(file)) continue;
+    try {
+      const data = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (data && typeof data === "object" && Array.isArray(data.domains)) return { data, tried };
+    } catch {
+      // 坏候选跳过，继续尝试下一个（与 lib/domains-catalog.js 的回退语义一致）
+    }
+  }
+  return { data: null, tried };
+}
+
 function cmdDomains(flags) {
   const registryPath = path.join(ROOT, "rbac/domains.json");
   const errors = [];
@@ -279,13 +306,20 @@ function cmdDomains(flags) {
   const registry = JSON.parse(fs.readFileSync(registryPath, "utf8"));
   const domains = Array.isArray(registry.domains) ? registry.domains : [];
   const sourceIds = new Set();
-  for (const rel of ["web/public/domains.json", "site-plaza/capability-domains.json"]) {
-    const file = path.join(ROOT, rel);
-    if (!fs.existsSync(file)) {
-      errors.push(`领域来源文件不存在：${rel}`);
-      continue;
+  const resolved = resolveDomainsSource();
+  if (!resolved.data) {
+    errors.push(`领域来源文件不存在或不可解析：${resolved.tried.join(" / ")}`);
+  } else {
+    for (const d of resolved.data.domains) {
+      const id = d.id ?? d.slug;
+      if (id) sourceIds.add(id);
     }
-    const data = JSON.parse(fs.readFileSync(file, "utf8"));
+  }
+  const capabilityFile = path.join(ROOT, "site-plaza/capability-domains.json");
+  if (!fs.existsSync(capabilityFile)) {
+    errors.push("领域来源文件不存在：site-plaza/capability-domains.json");
+  } else {
+    const data = JSON.parse(fs.readFileSync(capabilityFile, "utf8"));
     for (const d of data.domains ?? []) {
       const id = d.id ?? d.slug;
       if (id) sourceIds.add(id);
