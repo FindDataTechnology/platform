@@ -1,0 +1,12 @@
+# career us-h-recruiter-write-commitment 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-h-recruiter-write-commitment
+    scenario: acc-h-commit-1
+    kind: command-succeeds
+    target: node scripts/test-career-stories.mjs --story us-h-recruiter-write-commitment --scenario acc-h-commit-1
+    expect: "pass"
+  - story: us-h-recruiter-write-commitment
+    scenario: acc-h-commit-2
+    kind: command-succeeds
+    target: node scripts/test-career-stories.mjs --story us-h-recruiter-write-commitment --scenario acc-h-commit-2
+    expect: "pass"

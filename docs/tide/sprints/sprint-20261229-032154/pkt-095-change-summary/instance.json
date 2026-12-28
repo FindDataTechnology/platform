@@ -1,0 +1,163 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-095-change-summary",
+  "title": "变更摘要",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全 career 故事 us-h-recruiter-write-commitment 的场景证据链：新增招聘方立可裁承诺内核 lib/recruiter-commitment.js（逐条编辑 deliver/refuse、审定每条判据带 counterCase、期限与在险额必填、立契入承诺登记账 cm-*；发出后改判据拒绝 CRITERIA_FROZEN_AFTER_ISSUE 并提示「想换判据 = 重新立一份承诺」，老承诺带原判据与原裁决留存，restate 重新立契）、CLI scripts/recruiter-commitment.mjs（edit/review/issue/amend/restate）、8 条单测与 2 条真跑 CLI 的场景探针（acc-h-commit-1/2 均 pass）；新增 story-evidence change 并登记蓝图 links.changes（当前 main 基线 version 18→19，status 保持 ready）。本次基于当前 main 基线重新落盘，未触碰 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json 等上次落 main 冲突的宿主路由文件。",
+    "changes": [
+      {
+        "area": "lib/recruiter-commitment.js",
+        "description": "新增招聘方立可裁承诺纯函数内核（零 IO）：editDraftItem 按条 set/add/remove 编辑 deliver/refuse（不改入参、只改指定条）；reviewDraft 审定 deliver/refuse 非空、每条判据带非空 counterCase（写不出的进 rejectedCriteria 点名 COUNTERCASE_REQUIRED）、deadline 与 atRisk 必填（missing 点名，deadline 归一 ISO，atRisk >= 0）；issueCommitment 审定通过后复用 commitment-ledger.registerCommitment 登记 cm-*（同内容幂等、拒绝不落账）；amendCommitment 对已发出承诺的判据/条款修改一律拒绝并提示「想换判据 = 重新立一份承诺」，返回老承诺原判据与原裁决快照且账本零改动；restateCommitment 重新审定并立新 cm-*、老承诺与老裁决原样留存；commitmentSnapshot 读面快照。"
+      },
+      {
+        "area": "scripts/recruiter-commitment.mjs",
+        "description": "新增 CLI：edit（逐条编辑草案并原子写回/另存）、review（审定草案，缺项 refused exit 1）、issue（审定通过后立契入账，幂等不重写）、amend（发出后改判据拒绝 exit 1，stdout 结构化结果含提示，不改账本）、restate（换判据重新立契）；支持 --ledger/--out/--now/--json，默认账本沿用 COMMITMENT_LEDGER_FILE 或 ~/.career/commitment-ledger.json。"
+      },
+      {
+        "area": "lib/recruiter-commitment.test.mjs",
+        "description": "新增 8 条单测（含 CLI 端到端）：完整草案审定、缺项与必填校验、counterCase 缺失拒绝点名、deliver/refuse 逐条编辑互不影响、立契幂等与拒绝不落账、发出后改判据拒绝提示与老承诺原判据/裁决留存、restate 新老承诺并存、CLI 全链路。"
+      },
+      {
+        "area": "scripts/test-career-stories.mjs",
+        "description": "新增 us-h-recruiter-write-commitment.acc-h-commit-1 与 acc-h-commit-2 两条真跑 recruiter-commitment CLI 的场景判据（临时目录、不联网、不写用户账本）：acc-h-commit-1 验证逐条编辑 deliver/refuse、审查 checks 六项、counterCase 缺失拒绝、期限/在险额必填、审定不通过不写账本、立契入账 cm-* 与幂等；acc-h-commit-2 用 commitment-ledger CLI 登记裁决后验证 amend 拒绝并提示、账本零改动、original/read 读面留存老承诺原判据与原裁决、restate 生成新承诺且老承诺老裁决并存。"
+      },
+      {
+        "area": "openspec/changes/career-recruiter-write-commitment-evidence/",
+        "description": "新增 story-evidence change：proposal.md（stories: us-h-recruiter-write-commitment 与诚实边界登记）、acceptance.yaml（command-succeeds 绑定 acc-h-commit-1/acc-h-commit-2）、specs/career-recruiter-write-commitment-evidence/spec.md（Purpose + Requirement/场景与双侧登记）、tasks.md 与 .openspec.yaml。"
+      },
+      {
+        "area": "product-blueprints/career.yaml",
+        "description": "为 us-h-recruiter-write-commitment 登记 links.changes: [career-recruiter-write-commitment-evidence]；在当前 main 基线（version 18，已含 recruiter-choose-path 的 links 与 history v18）上 version 18→19、updated 2026-12-29、追加 history v19；故事正文、两条验收场景与 status: ready 保持不变（不手改 verified）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-095-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全 blocks（summary/changes/verification/risks/followUps）与 refs，status 置 review 并追加 changelog。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test lib/recruiter-commitment.test.mjs",
+        "result": "tests 8 / suites 0 / pass 8 / fail 0 / cancelled 0 / skipped 0（含 CLI 端到端）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-h-recruiter-write-commitment --scenario acc-h-commit-1",
+        "result": "pass us-h-recruiter-write-commitment.acc-h-commit-1：审定承诺 deliver/refuse 逐条可编辑（set/add/remove）且互不影响；每条判据带 counterCase（写不出拒 COUNTERCASE_REQUIRED 并点名）；期限与在险额必填（缺项 refused 点名）；通过后立契入账 cm-*（幂等，拒绝不落账）（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-h-recruiter-write-commitment --scenario acc-h-commit-2",
+        "result": "pass us-h-recruiter-write-commitment.acc-h-commit-2：承诺发出后改判据被拒（CRITERIA_FROZEN_AFTER_ISSUE，提示「想换判据 = 重新立一份承诺」），账本零改动、老承诺带原判据与原裁决留存；restate 重新立契得新 cm-*，老承诺与老裁决原样并存（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs career-recruiter-write-commitment-evidence",
+        "result": "career-recruiter-write-commitment-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/career.yaml",
+        "result": "product-blueprints/career.yaml: OK — 23 story(ies), version 19；strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "/opt/homebrew/bin/openspec validate career-recruiter-write-commitment-evidence --strict",
+        "result": "Change 'career-recruiter-write-commitment-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change career-recruiter-write-commitment-evidence",
+        "result": "ensure-purpose: career-recruiter-write-commitment-evidence 已在 delta spec 带 Purpose（或无需补齐）（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"career\", limit: 200 })'",
+        "result": "stats={blueprintsScanned:1, activeChangesScanned:34, changeGaps:34, storyGaps:4, total:38}；结果中不再出现 us-h-recruiter-write-commitment 的 story-gap 命中（hits=false）",
+        "status": "passed"
+      },
+      {
+        "command": "node --check lib/recruiter-commitment.js && node --check scripts/recruiter-commitment.mjs && node --check lib/recruiter-commitment.test.mjs && node --check scripts/test-career-stories.mjs && git diff --check",
+        "result": "syntax_ok（exit 0）；git diff --check 无输出（exit 0）；biome 在当前 worktree 未安装（无 node_modules/.bin/biome、PATH 也无 biome），未执行 biome check",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-095-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；checks=[no-placeholder-markers, refs-resolve]、warnings=[]、errors=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "蓝图场景写「deliver/refuse 正反两面逐条可编辑」：以本地 JSON 草案 + CLI edit 按条 set/add/remove 承载逐条审定，不做交互式编辑器/前端表单；每次编辑只改指定一条，人工可逐条复核后再 review/issue。",
+      "蓝图场景写「每条判据带 counterCase（写不出的被拒）」：在招聘方立契入口层强制全部判据带非空 counterCase；底层 lib/commitment-ledger.js 既有判据升版/陈旧扫描能力与账本 schema 未改动；只校验非空文本，不判断反例语义质量。",
+      "蓝图场景写「期限与在险额必填」：deadline 要求合法时间并归一 ISO，atRisk 要求 >= 0 数字（允许 0，与 commitment-ledger 既有口径一致）；不接支付/托管，在险额只是承诺记录字段。",
+      "蓝图场景写「承诺发出后想改判据 → 拒绝并提示」：amend 对已入账承诺的 criteria/deliver/refuse/deadline/atRisk 修改请求一律拒绝且不写账本；要换判据走 restate 新立 cm-*（账本内不新增 supersedes 链式字段，关系在 restate 返回结果中给出）。",
+      "「老承诺带原判据与裁决留存」：以账本文件零改动 + commitment-ledger read 读面核对为证；不新增独立归档文件。",
+      "本包为内核 + CLI + 场景探针形态（与 career 其余故事载体一致），未新增 HTTP 路由；未改动 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json，未做 git push/切分支/合并，避免重演上次落 main 冲突。",
+      "当前 worktree 未安装 node_modules，biome 不可用，格式检查以 node --check + git diff --check 替代；单测与场景探针均用 Node 内置测试运行器真跑通过。",
+      "product-blueprints/career.yaml 仅登记 links.changes 与版本/history（18→19），status 保持 ready；最终 verified 由 Tide 证据链判定。"
+    ],
+    "followUps": [
+      "归档时把 openspec/changes/career-recruiter-write-commitment-evidence/specs/career-recruiter-write-commitment-evidence/spec.md 合并到 openspec/specs/career-recruiter-write-commitment-evidence/spec.md，由 Tide gate/verdict 结算故事状态。",
+      "若后续需要可视化/HTTP 入口，可在独立工作包按现有看板/路由约定接入，不在本包范围内。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "recruiter-commitment-core",
+      "path": "../../../../../lib/recruiter-commitment.js"
+    },
+    {
+      "id": "recruiter-commitment-cli",
+      "path": "../../../../../scripts/recruiter-commitment.mjs"
+    },
+    {
+      "id": "recruiter-commitment-unit-test",
+      "path": "../../../../../lib/recruiter-commitment.test.mjs"
+    },
+    {
+      "id": "career-story-probe",
+      "path": "../../../../../scripts/test-career-stories.mjs"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/career.yaml"
+    },
+    {
+      "id": "evidence-acceptance",
+      "path": "../../../../../openspec/changes/career-recruiter-write-commitment-evidence/acceptance.yaml"
+    },
+    {
+      "id": "evidence-proposal",
+      "path": "../../../../../openspec/changes/career-recruiter-write-commitment-evidence/proposal.md"
+    },
+    {
+      "id": "evidence-spec",
+      "path": "../../../../../openspec/changes/career-recruiter-write-commitment-evidence/specs/career-recruiter-write-commitment-evidence/spec.md"
+    },
+    {
+      "id": "evidence-tasks",
+      "path": "../../../../../openspec/changes/career-recruiter-write-commitment-evidence/tasks.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "pkt-095 补全故事 us-h-recruiter-write-commitment（sprint-20261229-032154）：基于当前 main 基线（career.yaml v18）重新落盘 lib/recruiter-commitment.js / scripts/recruiter-commitment.mjs / lib/recruiter-commitment.test.mjs 与 acc-h-commit-1/acc-h-commit-2 场景探针，新增 story-evidence change 并在蓝图登记 links.changes（version 18→19，status 保持 ready），补全 blocks/refs 并置 status=review"
+    }
+  ]
+}
