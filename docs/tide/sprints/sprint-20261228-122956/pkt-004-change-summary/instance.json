@@ -1,0 +1,126 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-004-change-summary",
+  "title": "变更摘要",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补齐 us-ss-score-confidence 的 story-evidence 载体与蓝图双侧登记：新增 change sentiment-analysis-score-confidence-evidence（2 条 command-succeeds 场景声明 + 规格增量 + tasks），并把该 change 挂到 product-blueprints/sentiment-analysis.yaml 的 us-ss-score-confidence.links.changes；两条验收场景均由既有真跑探针实跑通过，故事 status 保持 draft，实时缺口扫描不再把它判为无载体故事缺口。",
+    "changes": [
+      {
+        "area": "openspec/changes/sentiment-analysis-score-confidence-evidence/acceptance.yaml",
+        "description": "新增 2 条 command-succeeds 场景声明：us-ss-score-confidence.acc-ss-conf-1 / acc-ss-conf-2，target 分别指向 node scripts/test-sentiment-analysis-stories.mjs --story us-ss-score-confidence --scenario <id>，expect=pass。"
+      },
+      {
+        "area": "openspec/changes/sentiment-analysis-score-confidence-evidence/{proposal.md,.openspec.yaml,specs/sentiment-analysis-evidence/spec.md,tasks.md,tasks.yaml}",
+        "description": "新增 story-evidence change 全套文档：proposal front matter 声明 stories: [us-ss-score-confidence] 与 ## Stories 段；规格增量写明置信度读数/低置信过滤与人工复核进纠错队列两条场景判据及双侧登记；tasks.md 全部勾选并记录真实验证命令，tasks.yaml 给出 implement/verify 判据。"
+      },
+      {
+        "area": "product-blueprints/sentiment-analysis.yaml",
+        "description": "为 us-ss-score-confidence 登记 links.changes: [sentiment-analysis-score-confidence-evidence]（story 正文、acceptance 与 status: draft 保持不变）；version 7→8、updated 改为 2026-12-28，并在 history 顶部追加 v8 记录本次收口。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-122956/pkt-004-change-summary/instance.json",
+        "description": "补全必选 change-summary 对象实例的 blocks 与 refs，status 置为 review 并追加 changelog 记录。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-score-confidence --scenario acc-ss-conf-1",
+        "result": "pass us-ss-score-confidence.acc-ss-conf-1: 批量评分 5 条均带 confidence 读数（含 text/score/source/batch_id）；confidence_below=0.75 过滤出低置信子集 3 条（c-low-1, c-low-2, c-low-3），与全量客户端过滤条数一致；分页合计与集合一致，越界阈值报 invalid_input（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-score-confidence --scenario acc-ss-conf-2",
+        "result": "pass us-ss-score-confidence.acc-ss-conf-2: 低置信子集 3 条（c-low-1, c-low-2, c-low-3）逐条提交复核结论并进入纠错队列（queue=corrections、status=pending）；处置一条 accepted 只改纠错状态；scores 原始行逐列不变、条数不变、模型调用保持 5 次（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs sentiment-analysis-score-confidence-evidence",
+        "result": "sentiment-analysis-score-confidence-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate sentiment-analysis-score-confidence-evidence --strict",
+        "result": "Change 'sentiment-analysis-score-confidence-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/sentiment-analysis.yaml",
+        "result": "product-blueprints/sentiment-analysis.yaml: OK — 16 story(ies), version 8；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e \"import { scanRepoGaps } from './lib/goal-loop-scanner.js'; const r = scanRepoGaps({ repoRoot: process.cwd(), blueprint: 'sentiment-analysis', limit: 0 }); ...\"",
+        "result": "候选中不再出现 story:sentiment-analysis:us-ss-score-confidence；仅剩 change:sentiment-analysis-score-confidence-evidence（tasks.md 0 项未勾选，活跃区收尾归档待后续包），说明蓝图故事缺口已由活跃载体 change 覆盖（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0（已跟踪文件改动无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "实现本体位于兄弟仓 fd-sentiment（confidence_below 过滤与 submit_correction/list_corrections/review_correction MCP 工具为既有本地实现），本包只补 story-evidence 载体与链接；目标环境缺 fd-sentiment 或可 import fastmcp 的 Python 时探针会如实报错。",
+      "探针用 FakeLLM 替身替换模型客户端（MCP 工具面与临时 SQLite 存储均为真实路径），未连接线上网关或真实模型。",
+      "us-ss-score-confidence 的 status 保持 draft，未手改 verified；本 change 仍在 openspec/changes 活跃区，扫描器会生成「完成 change（收尾归档）」候选，待后续归档把规格增量合并进 openspec/specs/sentiment-analysis-evidence/spec.md。",
+      "market-annotations.json 的 list_scores 注解尚未声明 confidence_below；两条验收场景由探针直跑真实 MCP 工具面判定，不受注解缺口影响。"
+    ],
+    "followUps": [
+      "归档 sentiment-analysis-score-confidence-evidence 到 openspec/changes/archive/2026-12-28-sentiment-analysis-score-confidence-evidence/，并把 specs/sentiment-analysis-evidence/spec.md 增量合并进 openspec/specs/sentiment-analysis-evidence/spec.md；由 Tide gate/verdict 按场景证据判定故事状态。",
+      "如需让下游在注解里直接发现低置信过滤能力，可在 market-annotations.json 的 fd-sentiment.list_scores brief 中补充 confidence 与 confidence_below 声明并同步相关校验。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "evidence-change-proposal",
+      "path": "../../../../../openspec/changes/sentiment-analysis-score-confidence-evidence/proposal.md",
+      "note": "story-evidence change 提案（stories: us-ss-score-confidence）"
+    },
+    {
+      "id": "evidence-acceptance",
+      "path": "../../../../../openspec/changes/sentiment-analysis-score-confidence-evidence/acceptance.yaml",
+      "note": "两条 command-succeeds 场景声明"
+    },
+    {
+      "id": "evidence-spec",
+      "path": "../../../../../openspec/changes/sentiment-analysis-score-confidence-evidence/specs/sentiment-analysis-evidence/spec.md",
+      "note": "置信度读数与低置信复核的证据口径规格增量"
+    },
+    {
+      "id": "confidence-probe",
+      "path": "../../../../../scripts/sentiment-score-confidence-probe.py",
+      "note": "us-ss-score-confidence 双场景真跑探针"
+    },
+    {
+      "id": "story-checks",
+      "path": "../../../../../scripts/test-sentiment-analysis-stories.mjs",
+      "note": "故事验收场景判据脚本（含 acc-ss-conf-1/2 映射）"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/sentiment-analysis.yaml",
+      "note": "us-ss-score-confidence 故事定义与本次登记的 links.changes"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "补全 blocks 与 refs：新增 story-evidence change sentiment-analysis-score-confidence-evidence 并在蓝图 us-ss-score-confidence 登记 links.changes；两条验收场景与声明/蓝图/openspec 校验实跑通过；status 改为 review"
+    }
+  ]
+}
