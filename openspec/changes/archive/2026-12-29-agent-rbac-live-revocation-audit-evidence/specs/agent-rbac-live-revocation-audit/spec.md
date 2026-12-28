@@ -1,5 +1,9 @@
 # Delta for agent-rbac-live-revocation-audit
 
+## Purpose
+
+锁定 agent-rbac 故事 `us-rbac-live-revocation-audit` 的验收口径：撤销主体授权后同一会话/令牌的下一请求必须立即被拒（策略每次请求现查、不缓存、软撤销），以及决策记录面按主体与时间检索、字段完整、跨主体隔离、空态不伪造。作为该故事的声明与执行证据口径。
+
 ## ADDED Requirements
 
 ### Requirement: 撤销授权后下一请求即被拒（同一会话与令牌，不重新登录）
