@@ -13,7 +13,7 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 29
+version: 30
 updated: 2026-12-29
 
 vision: >-
@@ -251,6 +251,9 @@ user_stories:
     status: ready
     roles: [r-consumer, r-provider]
     domains: [wanxing]
+    links:
+      changes:
+        - wanxing-playground-before-buy-evidence
     acceptance:
       - id: acc-wx-play-1
         given: 目录里任一在架服务（vaas-wanxing models_voices 等，2026-11-27 实测）
@@ -1366,6 +1369,18 @@ user_stories:
         - wanxing-ai-native-cloud-infra
 
 history:
+  - version: 30
+    date: 2026-12-29
+    note: >-
+      补 us-wx-playground-before-buy 的 story-evidence 载体 wanxing-playground-before-buy-evidence
+      并登记 links.changes：两条验收场景由 scripts/wanxing-playground-before-buy-probe.mjs 真跑兄弟仓
+      fd-wanxing Runtime Plane 与 wanxing-facade 公开目录面（在架服务 wx-play-trial 定价 0.003 USD/call
+      且开启试调 POST /echo → 匿名公开目录列表/详情可见 → 匿名试调 200 返回上游真实响应体；
+      billing 明示 charged=false/amount_usd=0/quota_deducted=false/unit_price_usd=0.003 与「试调不扣额度」，
+      试调后 calls_total=0/active_leases=0/结算 NO_BILLABLE_CALLS；未过审 / 关闭试调返回
+      409 PLAYGROUND_NOT_OPEN missing=["listing"]/["playground"]，运行时凭据缺失返回
+      409 PLAYGROUND_CREDENTIAL_MISSING missing=["credentials:<NAME>"]，三例均不触达上游、无伪造成功体）。
+      纯证据载体补登，故事正文、status=ready 与验收场景不变（verified 由 Tide 证据链判定，不手改）。
   - version: 29
     date: 2026-12-29
     note: >-
