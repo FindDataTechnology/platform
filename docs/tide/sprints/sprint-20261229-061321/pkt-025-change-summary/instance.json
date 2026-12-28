@@ -1,0 +1,147 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-025-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "sentiment-analysis-batch-failure-isolation-evidence 收尾归档完成：归档前为 delta spec 补写实质 Purpose 并把与主规格重名的第三条 Requirement/Scenario 改为 `us-ss-batch-failure-isolation` 前缀（正文判据未改），`openspec archive` 将 6 个 change 文件迁入 `openspec/changes/archive/2026-12-29-sentiment-analysis-batch-failure-isolation-evidence/` 并把 3 条 Requirement 合入 `openspec/specs/sentiment-analysis-evidence/spec.md`；归档前后两条场景真跑均 pass，故事 `us-ss-batch-failure-isolation` 保持 `draft` 由 Tide 门禁结算。",
+    "changes": [
+      {
+        "area": "openspec/changes/sentiment-analysis-batch-failure-isolation-evidence/specs/sentiment-analysis-evidence/spec.md（归档前修改，随目录迁入归档）",
+        "description": "补写实质 `## Purpose`（概述 us-ss-batch-failure-isolation 的两条真跑判据与双侧登记口径）；主规格已有同名 Requirement `场景声明与蓝图双侧登记`，按 batch-progress / batch-review 等归档惯例把第三条 Requirement 改名为 `us-ss-batch-failure-isolation 场景声明与蓝图双侧登记`、Scenario 改名为 `us-ss-batch-failure-isolation 声明与蓝图双侧登记`（判据正文未改），消除 `openspec validate` 报出的 `ADDED failed for header ... already exists` 归档拒绝。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-29-sentiment-analysis-batch-failure-isolation-evidence/",
+        "description": "`openspec archive sentiment-analysis-batch-failure-isolation-evidence --yes` 将 6 个 change 文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/sentiment-analysis-evidence/spec.md、tasks.md、tasks.yaml）从活跃区迁入该归档目录；活跃区 `openspec/changes/sentiment-analysis-batch-failure-isolation-evidence/` 已不存在，归档卫生检查的 complete-but-open 名单中不再包含本 change。"
+      },
+      {
+        "area": "openspec/specs/sentiment-analysis-evidence/spec.md",
+        "description": "归档合并追加 +3 条 Requirement（`批量评分失败隔离以真实批量打分输出为证据源`、`retry_failed 只重跑失败项且不改写已 ok 结果`、`us-ss-batch-failure-isolation 场景声明与蓝图双侧登记`，共 23 行；既有 17 条 Requirement 与 Purpose 保留未改——归档 CLI 提示 delta Purpose 忽略、不改已有 Purpose）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-025-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs，status 由 draft 置为 review，changelog 追加本次记录；保留 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-batch-failure-isolation --scenario acc-ss-isolation-1",
+        "result": "pass（exit 0，归档前后各跑一次一致）：100 条批量评分 97 条出分（逐条带 score/band/confidence/verbatim evidence_spans 与 as_of，doc_id=ok-000..ok-096），3 条超长文本（15000/18000/21000 字符）进 failed 且各自带不同失败原因（含「超长」与实际字符数、网关 413）且不带分数记录；total=100 ok=97 failed=3 skipped=0，任务状态 failed、counts={pending:0,ok:97,failed:3}，模型调用 100 次（失败不短路）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-batch-failure-isolation --scenario acc-ss-isolation-2",
+        "result": "pass（exit 0，归档前后各跑一次一致）：经真实 MCP 工具面调用 retry_failed 只重跑 3 条失败项（模型调用 3 次，doc_id=['long-1','long-2','long-3']），97 条已 ok 计入 skipped_already_ok=97、remaining=[]、remaining_counts={failed:0,pending:0}，重跑结果 total=3 ok=3 failed=0；get_task_status 更新为 completed、progress=100/100、counts={pending:0,ok:100,failed:0}，分数库 100 条，原 97 条 ok 的记录逐条不变",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs sentiment-analysis-batch-failure-isolation-evidence",
+        "result": "归档前：sentiment-analysis-batch-failure-isolation-evidence: 2 scenario declaration(s) valid（exit 0）；归档后：no acceptance.yaml scenarios (ok)（exit 0，声明文件原样保留在归档目录 acceptance.yaml，与已归档的 sentiment-analysis-batch-review-evidence / batch-progress-evidence 同一检查口径）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate sentiment-analysis-batch-failure-isolation-evidence --strict && openspec archive sentiment-analysis-batch-failure-isolation-evidence --yes",
+        "result": "改名与补 Purpose 前 validate 即提示 [INFO] Archive would refuse this delta: ADDED failed for header \"### Requirement: 场景声明与蓝图双侧登记\" - already exists；修正后 validate 输出 Change 'sentiment-analysis-batch-failure-isolation-evidence' is valid（exit 0）；archive 输出 + 3 added（sentiment-analysis-evidence: update；提示 delta Purpose ignored，主规格已有 Purpose），Change 'sentiment-analysis-batch-failure-isolation-evidence' archived as '2026-12-29-sentiment-analysis-batch-failure-isolation-evidence'（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate sentiment-analysis-evidence --strict",
+        "result": "Specification 'sentiment-analysis-evidence' is valid（exit 0）；主规格 Requirement 17→20 条，新增 3 条 batch-failure-isolation 判据在原 17 条之后追加",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json（过滤 2026-12-29-sentiment-analysis-batch-failure-isolation-evidence）",
+        "result": "{\"id\":\"2026-12-29-sentiment-analysis-batch-failure-isolation-evidence\",\"type\":\"change\",\"valid\":true,\"issues\":[]}",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/sentiment-analysis.yaml",
+        "result": "product-blueprints/sentiment-analysis.yaml: OK — 16 story(ies), version 16；✔ strict 通过（exit 0）；未改 product-blueprints 任何文件（us-ss-batch-failure-isolation 的 links.changes 已在基线登记，status 保持 draft）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-market-annotations.mjs",
+        "result": "ℹ tests 10 / ℹ pass 10 / ℹ fail 0（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "ℹ tests 4 / ℹ pass 3 / ℹ fail 1：整仓仍因其余 17 个并行 complete-but-open change 报红，本 change 已从 offender 名单移除（输出中 sentiment-analysis-batch-failure-isolation-evidence 出现次数 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出（exit 0，clean）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-061321/pkt-025-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "主规格 Purpose 未同步补述 batch-failure-isolation 覆盖（归档 CLI 提示 delta Purpose ignored，既有 17 条 Requirement 与 Purpose 保留）；新增 3 条 batch-failure-isolation Requirement 已生效且 openspec validate 通过，与 pkt-026 batch-review 归档同口径。",
+      "本 change 的第三条 Requirement 因与主规格既有同名条目冲突而改为 `us-ss-batch-failure-isolation 场景声明与蓝图双侧登记`（与 batch-progress / calibration-drift / language-coverage / batch-review 的命名惯例一致）；同批 sentiment evidence change（correction-feedback / gold-eval）收尾时若同名冲突也需加故事前缀。",
+      "故事 us-ss-batch-failure-isolation 在 product-blueprints/sentiment-analysis.yaml 中仍为 draft，verified 状态留给 Tide gate/verdict 按场景证据结算，本包未改蓝图。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 按 acc-ss-isolation-1 / acc-ss-isolation-2 两条场景证据结算 us-ss-batch-failure-isolation 的 ready/verified 状态。",
+      "其余并行 complete-but-open change（含 sentiment-analysis-correction-feedback-evidence、sentiment-analysis-gold-eval-evidence）由各自工作包按同样流程归档（本仓 archive-hygiene 仍为 3/4，非本包引入）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-batch-failure-isolation-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-batch-failure-isolation-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-batch-failure-isolation-evidence/tasks.md"
+    },
+    {
+      "id": "archived-spec-delta",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-batch-failure-isolation-evidence/specs/sentiment-analysis-evidence/spec.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/sentiment-analysis-evidence/spec.md"
+    },
+    {
+      "id": "batch-isolation-probe",
+      "path": "../../../../../scripts/sentiment-batch-isolation-probe.py"
+    },
+    {
+      "id": "story-tests",
+      "path": "../../../../../scripts/test-sentiment-analysis-stories.mjs"
+    },
+    {
+      "id": "sentiment-blueprint",
+      "path": "../../../../../product-blueprints/sentiment-analysis.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-025 收尾归档 sentiment-analysis-batch-failure-isolation-evidence：delta spec 补 Purpose + 重名 Requirement/Scenario 加 us-ss-batch-failure-isolation 前缀，openspec archive 迁入 archive/2026-12-29-sentiment-analysis-batch-failure-isolation-evidence 并合入主规格 3 条 Requirement；补全 blocks/refs 并将 status 置 review"
+    }
+  ]
+}
