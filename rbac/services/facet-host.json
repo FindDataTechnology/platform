@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：436 条写 + 468 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：438 条写 + 468 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -323,6 +323,13 @@
       "kind": "create",
       "method": "POST",
       "path": "/api/agent/monitoring/events"
+    },
+    {
+      "name": "agent-monitoring-subagent-usage",
+      "title": "POST /api/agent/monitoring/subagent-usage",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/agent/monitoring/subagent-usage"
     },
     {
       "name": "agent-monitoring-usage",
@@ -5736,6 +5743,13 @@
       "path": "/api/tide/sprint"
     },
     {
+      "name": "tide-sprint-approve",
+      "title": "POST /api/tide/sprint/approve",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/tide/sprint/approve"
+    },
+    {
       "name": "tide-stories",
       "title": "GET /api/tide/stories",
       "kind": "read",
@@ -6874,6 +6888,7 @@
         "agent-hidden-put",
         "agent-monitoring",
         "agent-monitoring-events",
+        "agent-monitoring-subagent-usage",
         "agent-monitoring-usage",
         "agent-overlay-get",
         "agent-overlay-put",
@@ -7647,6 +7662,7 @@
         "tide-runtime",
         "tide-slots",
         "tide-sprint",
+        "tide-sprint-approve",
         "tide-stories",
         "tide-tasks",
         "toolkits",
