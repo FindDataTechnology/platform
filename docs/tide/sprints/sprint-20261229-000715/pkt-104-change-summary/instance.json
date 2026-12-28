@@ -1,0 +1,180 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-104-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "基于当前 main 补齐 gov-politics 故事 us-gov-regime-indicators（政体指标经同一工具面取用）的契约形状判据与故事证据载体：新增 lib/regime-timeseries.js（国家×年 v2x_* 指标逐行口径与 provenance、按国家×指标分序列并按年升序、空结果必带 reason、缺项 fail-closed 不编造；同会话同 gateway_mcp 面先 stream_health 后 regime_timeseries 校验）与 10 条单测，合成契约样例显式标注 not_a_receipt，scripts/test-gov-politics-stories.mjs 的 acc-gov-7 / acc-gov-8 两条场景判据 pass；新增 change gov-politics-regime-timeseries-evidence 并在蓝图故事登记 links.changes（version 8→9 + history 9），故事保持 draft 不手改 verified（无 virtual/zhengxin 实时回执，仍不可判过）。本次仅动纯 lib/测试/探针/文档，未触碰上次落地冲突的 server.js、lib/rbac-host-routes.js、rbac/services/facet-host.json。",
+    "changes": [
+      {
+        "area": "lib/regime-timeseries.js",
+        "description": "新增政体指标时序契约形状读取器：unwrapRegimePayload 兼容 MCP content/structuredContent/嵌套包装与字符串；readRegimeTimeseries 规范化 query（country/years/indicators）、rows[]（country×year×v2x_*、value、indicator_note 口径、provenance source+snapshot_version）、series[]（按国家×指标分组并按年升序），空结果必须带 reason；缺口径记 caliber/indicator_note_missing、缺 provenance 记 provenance/missing_*、空无 reason 记 empty/empty_without_reason、非 v2x_* 记 row/indicator_not_v2x、缺数值记 row/value_missing、重复行/计数不符显式记 gap，失败字段保持 null 不编造；readSharedToolFaceSession 校验同一次会话内 stream_health 与 regime_timeseries 出自同一 kind=gateway_mcp 且规范化 URL 一致的 MCP 面、该面登记在 domains.json gov-politics faces 且带 verified_at 日期、调用顺序为先 stream_health 后 regime_timeseries，换面/未登记/面类型不符/顺序反/缺调用均 fail-closed。"
+      },
+      {
+        "area": "lib/regime-timeseries.test.mjs",
+        "description": "新增 10 条单测：合成样例显式 not_a_receipt 断言、国家×年 v2x_* 逐行口径与 provenance、MCP 包装与分组序列形状、缺口径 fail-closed 不编造、逐行缺 provenance fail-closed 不编造、空结果 reason 规则、非 v2x_*/缺数值/重复行/计数不符、共享工具面会话通过、换面/未登记/类型不符/顺序反 fail-closed、face URL 与工具基本名规范化。"
+      },
+      {
+        "area": "test/fixtures/gov/zhengxin-regime-timeseries.json",
+        "description": "新增合成契约形状样例（_fixture.kind=synthetic-contract-shape、_fixture.not_a_receipt=true），按 market-catalog.json fd-zhengxin-reference 合同描述、market-annotations.json regime_timeseries 工具注解与 domains.json gov-politics faces 登记建模 regime_timeseries（1 国×2 指标×多年，逐行口径+provenance）与 shared_face_session（同一 gateway_mcp virtual/zhengxin 面先 stream_health 后 regime_timeseries）；显式声明不是 virtual/zhengxin / fd-zhengxin-reference 实时调用回执。"
+      },
+      {
+        "area": "scripts/test-gov-politics-stories.mjs",
+        "description": "新增 us-gov-regime-indicators.acc-gov-7 与 acc-gov-8 两条场景判据及 GOV_STORIES_REGIME_FILE 变异入口：acc-gov-7 检查 fd-zhengxin-reference 合同描述与 regime_timeseries 工具注解、合成样例标记、国家×年 v2x_* 逐行口径与 provenance、序列年升序，并注入缺口径/缺 provenance/空无 reason/非 v2x_*/缺数值负例；acc-gov-8 检查 domains.json faces 的 gateway_mcp virtual/zhengxin 登记与 verified_at、同会话同一 gateway_mcp 面、stream_health → regime_timeseries 顺序、两类结果有效且逐行口径+provenance，并注入换面/未登记/顺序反负例；输出注明「合成契约样例，非 virtual/zhengxin 实时回执」。"
+      },
+      {
+        "area": "openspec/changes/gov-politics-regime-timeseries-evidence/（.openspec.yaml、proposal.md、acceptance.yaml、tasks.md、tasks.yaml、specs/gov-politics-regime-timeseries-evidence/spec.md）",
+        "description": "新增故事证据载体 change：frontmatter 声明 lane=fix、stories=[us-gov-regime-indicators] 并含 ## Stories；acceptance.yaml 以 command-succeeds 将 acc-gov-7 / acc-gov-8 绑定到可复跑探针命令；spec delta 锁住国家×年 v2x_* 逐行口径与 provenance、空结果 reason、同会话同 gateway_mcp 面调用顺序，以及「合成样例不构成实时回执、故事保持 draft」的证据边界。"
+      },
+      {
+        "area": "product-blueprints/gov-politics.yaml",
+        "description": "以当前 main 蓝图（version 8）为底，在 us-gov-regime-indicators 故事上登记 links.changes: [gov-politics-regime-timeseries-evidence]（附实现与探针指针注释），version 8→9 并追加 history 9；不改故事正文、acceptance 文本与 status: draft，不手改 verified。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-104-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog）并把 status 置为 review，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test lib/regime-timeseries.test.mjs",
+        "result": "tests 10 / pass 10 / fail 0 / skipped 0（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-regime-indicators --scenario acc-gov-7",
+        "result": "pass us-gov-regime-indicators.acc-gov-7: 6 行（1 国×2 指标）逐行带 v2x_*+口径+provenance（v-dem@vdem-2026-03），序列 v2x_polyarchy[2020,2021,2022,2023] / v2x_liberal[2022,2023] 按年升序；缺口径/缺 provenance/空无 reason/非 v2x_* 负例均 fail-closed（合成契约样例，非 virtual/zhengxin 实时回执）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-regime-indicators --scenario acc-gov-8",
+        "result": "pass us-gov-regime-indicators.acc-gov-8: 同一 gateway_mcp 面 https://mcp.finddatatech.cloud/virtual/zhengxin/（domains.json verified_at=2026-11-30）会话内顺序 stream_health → regime_timeseries：stream_health 2 源 + regime_timeseries 2 行（逐行口径+provenance）；换面/未登记/顺序反负例均 fail-closed（合成契约样例，非 virtual/zhengxin 实时回执）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "GOV_STORIES_REGIME_FILE=/tmp/pkt104-mutant-nonote.json node scripts/test-gov-politics-stories.mjs --story us-gov-regime-indicators --scenario acc-gov-7（删除 v2x_liberal 口径的变异副本，负例对照）",
+        "result": "fail us-gov-regime-indicators.acc-gov-7: 政体指标时序未过：[{\"stage\":\"caliber\",\"reason\":\"indicator_note_missing\",...}]（预期 exit 1，证明判据会红）",
+        "status": "passed"
+      },
+      {
+        "command": "GOV_STORIES_REGIME_FILE=/tmp/pkt104-mutant-noprov.json node scripts/test-gov-politics-stories.mjs --story us-gov-regime-indicators --scenario acc-gov-7（删除 provenance 的变异副本，负例对照）",
+        "result": "fail us-gov-regime-indicators.acc-gov-7: 政体指标时序未过：[{\"stage\":\"provenance\",\"reason\":\"missing_source\",...}]（预期 exit 1，证明判据会红）",
+        "status": "passed"
+      },
+      {
+        "command": "GOV_STORIES_REGIME_FILE=/tmp/pkt104-mutant-splitface.json node scripts/test-gov-politics-stories.mjs --story us-gov-regime-indicators --scenario acc-gov-8（regime_timeseries 调用换到 fd-info 面的变异副本，负例对照）",
+        "result": "fail us-gov-regime-indicators.acc-gov-8: 同工具面会话未过：[{\"stage\":\"face\",\"reason\":\"face_mismatch\",...}]（预期 exit 1，证明判据会红）",
+        "status": "passed"
+      },
+      {
+        "command": "GOV_STORIES_REGIME_FILE=/tmp/pkt104-mutant-reversed.json node scripts/test-gov-politics-stories.mjs --story us-gov-regime-indicators --scenario acc-gov-8（反转调用顺序的变异副本，负例对照）",
+        "result": "fail us-gov-regime-indicators.acc-gov-8: 同工具面会话未过：[{\"stage\":\"calls\",\"reason\":\"call_order_not_stream_first\",...}]（预期 exit 1，证明判据会红）",
+        "status": "passed"
+      },
+      {
+        "command": "逐条运行 scripts/test-gov-politics-stories.mjs 的 16 条 gov-politics 场景判据（含既有 acc-gov-1/2/3/4/5/6、acc-gov-route-1/2、acc-gov-tl-1/2、acc-gov-9/10、acc-gov-scope-1/2 与新增 acc-gov-7/8）",
+        "result": "16/16 PASS（既有场景无回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs gov-politics-regime-timeseries-evidence",
+        "result": "gov-politics-regime-timeseries-evidence: 2 scenario declaration(s) valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/gov-politics.yaml",
+        "result": "product-blueprints/gov-politics.yaml: OK — 12 story(ies), version 9；✔ strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate gov-politics-regime-timeseries-evidence --strict",
+        "result": "Change 'gov-politics-regime-timeseries-evidence' is valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change gov-politics-regime-timeseries-evidence",
+        "result": "ensure-purpose: gov-politics-regime-timeseries-evidence 已在 delta spec 带 Purpose（或无需补齐）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({repoRoot: process.cwd(), blueprint: \"gov-politics\", scanChanges: true, limit: 200})'",
+        "result": "story:gov-politics:us-gov-regime-indicators 不再出现在候选缺口；仅剩 change:gov-politics-regime-timeseries-evidence 的收尾归档候选（与 pkt-062/pkt-091 同形）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "/Users/chengsishi/finddata/paas/node_modules/.bin/biome check lib/regime-timeseries.js lib/regime-timeseries.test.mjs scripts/test-gov-politics-stories.mjs test/fixtures/gov/zhengxin-regime-timeseries.json",
+        "result": "Checked 4 files in 88ms. No fixes applied.（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "样例 test/fixtures/gov/zhengxin-regime-timeseries.json 显式标注 _fixture.not_a_receipt=true，是合成契约形状而非 virtual/zhengxin / fd-zhengxin-reference 实时调用回执；按蓝图口径 acc-gov-7/acc-gov-8 仍不可判过，故事保持 draft。",
+      "尝试用本机 ~/.config/finddata/gateway-token.json 直连 https://mcp.finddatatech.cloud/fd-zhengxin-reference/mcp 得 HTTP 401（unauthorized: alg 不被允许 / token 已过期），本地平台库无有效 registry 凭据，故无法取得带日期实时回执。",
+      "本包未新增 server.js / RBAC 路由面（刻意避开上次落地冲突的 lib/rbac-host-routes.js、rbac/services/facet-host.json、server.js），仅提供库级契约形状读取器与可复跑探针。",
+      "blueprint version 8→9 + history 9 为全局序号，若同 sprint 其他包也改同一区域，集成时需按序合并版本号与 history 条目。"
+    ],
+    "followUps": [
+      "归档时合并 specs/gov-politics-regime-timeseries-evidence/spec.md 到 openspec/specs/gov-politics-regime-timeseries-evidence/spec.md，并确认 Goal Loop 扫描不再出现 us-gov-regime-indicators 故事缺口。",
+      "后续拿到 virtual/zhengxin 或 fd-zhengxin-reference 的 regime_timeseries 与 stream_health 同会话带日期的真实调用回执后，再评估是否把 us-gov-regime-indicators 升为 verified；当前不手改。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "regime-timeseries-lib",
+      "path": "../../../../../lib/regime-timeseries.js"
+    },
+    {
+      "id": "regime-timeseries-tests",
+      "path": "../../../../../lib/regime-timeseries.test.mjs"
+    },
+    {
+      "id": "regime-timeseries-fixture",
+      "path": "../../../../../test/fixtures/gov/zhengxin-regime-timeseries.json"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-gov-politics-stories.mjs"
+    },
+    {
+      "id": "evidence-acceptance",
+      "path": "../../../../../openspec/changes/gov-politics-regime-timeseries-evidence/acceptance.yaml"
+    },
+    {
+      "id": "evidence-proposal",
+      "path": "../../../../../openspec/changes/gov-politics-regime-timeseries-evidence/proposal.md"
+    },
+    {
+      "id": "evidence-spec",
+      "path": "../../../../../openspec/changes/gov-politics-regime-timeseries-evidence/specs/gov-politics-regime-timeseries-evidence/spec.md"
+    },
+    {
+      "id": "gov-politics-blueprint",
+      "path": "../../../../../product-blueprints/gov-politics.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-104 收口（sprint-20261229-000715）：基于当前 main 新增政体指标时序契约形状读取器 lib/regime-timeseries.js 与 10 条单测、合成契约样例（not_a_receipt）与 acc-gov-7 / acc-gov-8 场景判据；新增 story-evidence change gov-politics-regime-timeseries-evidence，蓝图 us-gov-regime-indicators 登记 links.changes 并升 version 9（status 保持 draft）；补全 blocks/refs 并置 status=review"
+    }
+  ]
+}

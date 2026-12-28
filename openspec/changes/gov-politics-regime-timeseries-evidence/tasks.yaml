@@ -1,0 +1,49 @@
+# 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: gov-politics-regime-timeseries-evidence
+    files:
+      - lib/regime-timeseries.js
+      - lib/regime-timeseries.test.mjs
+      - test/fixtures/gov/zhengxin-regime-timeseries.json
+      - scripts/test-gov-politics-stories.mjs
+      - openspec/changes/gov-politics-regime-timeseries-evidence/acceptance.yaml
+      - openspec/changes/gov-politics-regime-timeseries-evidence/proposal.md
+      - openspec/changes/gov-politics-regime-timeseries-evidence/tasks.md
+      - openspec/changes/gov-politics-regime-timeseries-evidence/tasks.yaml
+      - openspec/changes/gov-politics-regime-timeseries-evidence/specs/gov-politics-regime-timeseries-evidence/spec.md
+      - product-blueprints/gov-politics.yaml
+      - docs/tide/sprints/sprint-20261229-000715/pkt-104-change-summary/instance.json
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs gov-politics-regime-timeseries-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: gov-politics-regime-timeseries-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs gov-politics-regime-timeseries-evidence
+      - id: probes-green
+        kind: command-succeeds
+        command: node scripts/test-gov-politics-stories.mjs --story us-gov-regime-indicators --scenario acc-gov-7 && node scripts/test-gov-politics-stories.mjs --story us-gov-regime-indicators --scenario acc-gov-8 && node --test lib/regime-timeseries.test.mjs
+    cls: codeable
+  - id: "2.2"
+    kind: verify
+    role: tide-verifier
+    change: gov-politics-regime-timeseries-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: blueprint-strict
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs --strict product-blueprints/gov-politics.yaml
+    cls: codeable

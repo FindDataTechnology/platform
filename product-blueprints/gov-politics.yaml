@@ -60,7 +60,7 @@
 # 进入通道见 product-blueprints/README.md——本文件在人确认前只是提案箱里的草稿。
 #
 schema: product-blueprint/v1
-version: 8
+version: 9
 updated: 2026-12-29
 
 vision: >-
@@ -194,6 +194,16 @@ user_stories:
     status: draft
     roles: [r-domain-researcher]
     domains: [gov-politics]
+    links:
+      # 指针：契约形状解析/校验落在本仓 lib/regime-timeseries.js（政体指标时序：
+      # 国家×年 v2x_* 逐行口径+provenance、按国家×指标分序列并按年升序、空结果必带 reason；
+      # 同会话同 gateway_mcp 面先 stream_health 后 regime_timeseries 校验）与
+      # lib/regime-timeseries.test.mjs；场景判据在 scripts/test-gov-politics-stories.mjs 的
+      # us-gov-regime-indicators.acc-gov-7/8，使用合成契约样例
+      # test/fixtures/gov/zhengxin-regime-timeseries.json（显式标注非 virtual/zhengxin 实时回执）；
+      # status 保持 draft，不手改 verified。
+      changes:
+        - gov-politics-regime-timeseries-evidence
     acceptance:
       - id: acc-gov-7
         given: virtual/zhengxin（或 fd-zhengxin-reference）MCP 面
@@ -409,6 +419,16 @@ uses:
     - KPIRow
 
 history:
+  - version: 9
+    date: '2026-12-29'
+    note: >-
+      补齐 us-gov-regime-indicators 故事证据载体：新增 change gov-politics-regime-timeseries-evidence，
+      蓝图故事登记 links.changes 并由 acceptance.yaml 以 command-succeeds 绑定
+      scripts/test-gov-politics-stories.mjs 两条场景判据（acc-gov-7 国家×年 v2x_* 指标逐行带口径与
+      provenance、空结果带 reason，缺项 fail-closed 不编造；acc-gov-8 同一次会话先 stream_health
+      再 regime_timeseries 且两类结果出自同一 gateway_mcp 面 virtual/zhengxin，换面/未登记/顺序反
+      fail-closed）；契约形状实现 lib/regime-timeseries.js 与单测 10/10 复跑通过（合成样例显式
+      not_a_receipt，非 virtual/zhengxin 实时回执）；不改故事正文与 draft 状态（不手改 verified）。
   - version: 8
     date: '2026-12-29'
     note: >-

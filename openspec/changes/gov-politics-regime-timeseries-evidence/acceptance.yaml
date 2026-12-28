@@ -1,0 +1,14 @@
+# gov-politics us-gov-regime-indicators 场景证据声明（story-evidence-binding 格式）。
+# 判据使用合成契约样例 test/fixtures/gov/zhengxin-regime-timeseries.json（显式 not_a_receipt），
+# 不是 virtual/zhengxin / fd-zhengxin-reference 实时调用回执；故事 status 保持 draft，不据此标 verified。
+scenarios:
+  - story: us-gov-regime-indicators
+    scenario: acc-gov-7
+    kind: command-succeeds
+    target: node scripts/test-gov-politics-stories.mjs --story us-gov-regime-indicators --scenario acc-gov-7
+    expect: "pass"
+  - story: us-gov-regime-indicators
+    scenario: acc-gov-8
+    kind: command-succeeds
+    target: node scripts/test-gov-politics-stories.mjs --story us-gov-regime-indicators --scenario acc-gov-8
+    expect: "pass"
