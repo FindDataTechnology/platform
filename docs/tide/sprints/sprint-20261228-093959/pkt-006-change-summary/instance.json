@@ -1,0 +1,137 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-006-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change marketing-signal-to-lead-campaign-evidence 收尾归档：openspec archive 将 change 移入 openspec/changes/archive/2026-12-28-marketing-signal-to-lead-campaign-evidence/ 并新建主 spec（补齐实质 Purpose），同时让场景判据与采集脚本在归档后仍能定位回执，两条场景与 11 条单测复跑通过。",
+    "changes": [
+      {
+        "area": "openspec/changes/archive/2026-12-28-marketing-signal-to-lead-campaign-evidence/",
+        "description": "执行 openspec archive marketing-signal-to-lead-campaign-evidence --yes：活跃 change 目录（proposal、tasks.md/tasks.yaml、acceptance.yaml、spec delta、receipts 回执）整体归档到 archive/2026-12-28-…，活跃区不再保留该 change。"
+      },
+      {
+        "area": "openspec/specs/marketing-signal-to-lead-campaign-evidence/spec.md",
+        "description": "归档时由 change 的 2 条 ADDED Requirements 新建主 spec；把 openspec archive 默认写入的 Purpose 占位替换为实质 Purpose 段落，使 openspec validate --strict 对新建 capability 通过（不再报 overview placeholder）。"
+      },
+      {
+        "area": "scripts/test-marketing-signal-to-lead-campaign.mjs",
+        "description": "RECEIPT_PATH 改为归档感知：先看活跃 change 路径，不存在则在 openspec/changes/archive/*-marketing-signal-to-lead-campaign-evidence/receipts/ 查回执（与 test-marketing-stories / capture-erp-credit-exceeded 同一约定），修复归档后 acc-mkt-chain-2 找不到回执而 fail 的问题。"
+      },
+      {
+        "area": "scripts/capture-marketing-lead-campaign.mjs",
+        "description": "DEFAULT_OUT 改为归档感知：归档后默认回执输出路径写回归档 change 的 receipts/ 目录，不重建活跃 openspec/changes/<change> 目录；注释同步说明归档后位置。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec archive marketing-signal-to-lead-campaign-evidence --yes",
+        "result": "Task status: ✓ Complete；Applying changes to openspec/specs/marketing-signal-to-lead-campaign-evidence/spec.md: + 2 added；Change archived as '2026-12-28-marketing-signal-to-lead-campaign-evidence'；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/marketing-lead-campaign.test.mjs",
+        "result": "tests 11 / pass 11 / fail 0 / exit 0（归档前后各跑一次均同）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-marketing-signal-to-lead-campaign.mjs --all",
+        "result": "pass: us-mkt-signal-to-lead-campaign.acc-mkt-chain-1（线索落库并关联战役「2026Q4 金融合规拓展」，复盘 lead_count=1、新=1，重开回查三段一致）；pass: us-mkt-signal-to-lead-campaign.acc-mkt-chain-2（2026-12-28 回执 signal worldbank-procnotices·sig_a3b7d96ae2919990 → lead lead_fad4a65c… → campaign mrv_100838fa…，独立进程回查命中、重放指纹一致）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-marketing-signal-to-lead-campaign.mjs --story us-mkt-signal-to-lead-campaign --scenario acc-mkt-chain-1 && node scripts/test-marketing-signal-to-lead-campaign.mjs --story us-mkt-signal-to-lead-campaign --scenario acc-mkt-chain-2",
+        "result": "两条 acceptance.yaml 声明的 command-succeeds 场景分别 exit 0（归档后复跑通过）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate marketing-signal-to-lead-campaign-evidence --strict",
+        "result": "Specification 'marketing-signal-to-lead-campaign-evidence' is valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs marketing-signal-to-lead-campaign-evidence",
+        "result": "归档前：marketing-signal-to-lead-campaign-evidence: 2 scenario declaration(s) valid（exit 0）；归档后：no acceptance.yaml scenarios (ok)（exit 0，change 已离开活跃区）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs",
+        "result": "product-blueprints/marketing.yaml: OK — 12 story(ies), version 4；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无空白/冲突标记错误；exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "全仓 node --test scripts/test-openspec-archive-hygiene.mjs 仍因基线既有 15 个 ops-incident-* change（全勾未归档）失败，与本 change 无关；marketing-signal-to-lead-campaign-evidence 已从 offenders 列表移除。",
+      "全仓 node scripts/check-product-blueprint.mjs changes --strict 仍因基线既有违例（如 deepen-marketing / marketing-story-evidence 的 STORY_DECLARATION_MISSING）非零退出，与 marketing.yaml 及本 change 无关。",
+      "归档回执定位按 change 名后缀匹配 openspec/changes/archive/*-marketing-signal-to-lead-campaign-evidence/，当前唯一命中；若未来出现同后缀目录需收紧为精确目录名。",
+      "工作树内 node_modules 是指向主仓共享依赖的符号链接（.gitignore 已忽略），不随本工作包变更入库，仅用于运行验收脚本。"
+    ],
+    "followUps": [
+      "故事 us-mkt-signal-to-lead-campaign 保持 draft，由 Tide gate/verdict 按归档证据判定是否 verified。",
+      "如需刷新端到端回执：node scripts/capture-marketing-lead-campaign.mjs（归档后默认写回归档 change 的 receipts/ 目录）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-marketing-signal-to-lead-campaign-evidence/proposal.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-marketing-signal-to-lead-campaign-evidence/tasks.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-marketing-signal-to-lead-campaign-evidence/acceptance.yaml"
+    },
+    {
+      "id": "frozen-receipt",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-marketing-signal-to-lead-campaign-evidence/receipts/2026-12-28-signal-to-lead-campaign.json"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/marketing-signal-to-lead-campaign-evidence/spec.md"
+    },
+    {
+      "id": "lead-campaign-lib",
+      "path": "../../../../../lib/marketing-lead-campaign.js"
+    },
+    {
+      "id": "scenario-probe",
+      "path": "../../../../../scripts/test-marketing-signal-to-lead-campaign.mjs"
+    },
+    {
+      "id": "receipt-capture",
+      "path": "../../../../../scripts/capture-marketing-lead-campaign.mjs"
+    },
+    {
+      "id": "marketing-blueprint",
+      "path": "../../../../../product-blueprints/marketing.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-006 收尾归档 marketing-signal-to-lead-campaign-evidence：openspec archive 入 archive/、主 spec 补 Purpose、场景/采集脚本兼容归档回执路径并复跑验收"
+    }
+  ]
+}

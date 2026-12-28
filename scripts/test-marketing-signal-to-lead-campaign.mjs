@@ -8,17 +8,29 @@
 //        node scripts/test-marketing-signal-to-lead-campaign.mjs --all
 // Exit: 0=pass | 1=fail | 2=unknown scenario / usage
 import { DatabaseSync } from "node:sqlite";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { LeadCampaignStore, LeadCampaignError } from "../lib/marketing-lead-campaign.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const RECEIPT_PATH = path.join(
-  ROOT,
-  "openspec/changes/marketing-signal-to-lead-campaign-evidence/receipts/2026-12-28-signal-to-lead-campaign.json",
-);
+const RECEIPT_REL = "receipts/2026-12-28-signal-to-lead-campaign.json";
+// 归档前回执在 openspec/changes/<change>/receipts/；归档后搬到
+// openspec/changes/archive/<date>-<change>/receipts/（与 test-marketing-stories 同一约定）。
+const RECEIPT_PATH = (() => {
+  const active = path.join(ROOT, "openspec/changes/marketing-signal-to-lead-campaign-evidence", RECEIPT_REL);
+  if (existsSync(active)) return active;
+  try {
+    const dir = readdirSync(path.join(ROOT, "openspec", "changes", "archive"))
+      .find((n) => n.endsWith("-marketing-signal-to-lead-campaign-evidence"));
+    if (dir) {
+      const archived = path.join(ROOT, "openspec/changes/archive", dir, RECEIPT_REL);
+      if (existsSync(archived)) return archived;
+    }
+  } catch { /* archive dir not present yet */ }
+  return active;
+})();
 const STORY = "us-mkt-signal-to-lead-campaign";
 
 const argOf = (name) => {

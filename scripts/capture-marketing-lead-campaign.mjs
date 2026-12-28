@@ -10,23 +10,32 @@
 //      在临时 SQLite 文件里落成线索并关联战役、生成战役复盘记录；
 //   3. 重复 convert 一次验证幂等（同一 lead_id / review_id，不重复建线索）；
 //   4. 用另一个真实 CLI 子进程 lookup 按 review_id / lead_id 回查三段；
-//   5. 冻结回执到 openspec/changes/marketing-signal-to-lead-campaign-evidence/receipts/。
+//   5. 冻结回执到 openspec/changes/marketing-signal-to-lead-campaign-evidence/receipts/
+//      （归档后写回归档目录 openspec/changes/archive/<date>-marketing-signal-to-lead-campaign-evidence/receipts/）。
 //
 // Usage:
 //   node scripts/capture-marketing-lead-campaign.mjs [--campaign <名称>] [--signal-index 0]
 //                                                   [--out <回执路径>] [--signal-file <离线信号 JSON>]
 // Exit: 0=captured | 2=环境/上游不可用（不写回执）
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const DEFAULT_OUT = path.join(
-  ROOT,
-  "openspec/changes/marketing-signal-to-lead-campaign-evidence/receipts/2026-12-28-signal-to-lead-campaign.json",
-);
+const RECEIPT_REL = "receipts/2026-12-28-signal-to-lead-campaign.json";
+// 归档前回执在 openspec/changes/<change>/receipts/；归档后写回归档处，不重建活跃 change 目录。
+const DEFAULT_OUT = (() => {
+  const active = path.join(ROOT, "openspec/changes/marketing-signal-to-lead-campaign-evidence", RECEIPT_REL);
+  if (existsSync(active)) return active;
+  try {
+    const dir = readdirSync(path.join(ROOT, "openspec", "changes", "archive"))
+      .find((n) => n.endsWith("-marketing-signal-to-lead-campaign-evidence"));
+    if (dir) return path.join(ROOT, "openspec/changes/archive", dir, RECEIPT_REL);
+  } catch { /* archive dir not present yet */ }
+  return active;
+})();
 const MCP_ENDPOINT = process.env.MARKETING_SIGNALS_MCP_URL || "https://mcp.finddatatech.cloud/marketing-signals/mcp";
 const CLI = path.join(ROOT, "scripts/marketing-lead-campaign.mjs");
 
