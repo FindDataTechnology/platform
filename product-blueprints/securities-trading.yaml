@@ -51,7 +51,7 @@
 #   node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml
 #     → product-blueprints/securities-trading.yaml: OK — 4 story(ies), version 1
 schema: product-blueprint/v1
-version: 8
+version: 9
 updated: 2026-12-29
 
 vision: >-
@@ -151,6 +151,8 @@ user_stories:
     status: draft
     roles: [r-quant-dev]
     domains: [securities-trading]
+    links:
+      changes: [securities-quant-evidence]
     acceptance:
       - id: acc-sec-5
         given: 调用者身份已注入（fd-quant 逐请求委托，market-catalog.json:249-257）
@@ -322,6 +324,15 @@ user_stories:
 
 
 history:
+  - version: 9
+    date: 2026-12-29
+    note: >-
+      us-sec-quant-evidence 挂 securities-quant-evidence：2 条场景判据（acc-sec-5 经 REST 调 compute_sma
+      返回 value/params/warmup 与含计算步骤 label 和参数 source 内 window=N 的六字段 evidence，
+      注入身份不被 body.caller 覆盖，同输入两次逐字段一致，越界数据 400 FUTURE_DATA 点名拒绝；
+      acc-sec-6 工具清单可读，domains.json tools=52 与 market-catalog「58 commercial tools」两读原样
+      带出且 adjudicated=false 不裁决计数）；status 保持 draft（仓内确定性计算口径器 + REST 面，
+      未取得 fd-quant 线上单工具带日期真实回执，不手改 verified）。
   - version: 8
     date: 2026-12-29
     note: >-
