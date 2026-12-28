@@ -1,6 +1,9 @@
 # erp-credit-exposure-evidence Specification
 
-## ADDED Requirements
+## Purpose
+锁定 erp 蓝图 `us-erp-credit-exposure` 故事的两条验收场景判据与证据口径：额度读数（额度 100,000 / AR 0 / 占用 7.50 / 可用 99,992.50）满足可用 = 额度 − AR − 占用 的自洽重算（acc-erp-8）；AR + 占用 + 新单超过额度时以 `CREDIT_EXCEEDED` 明确拒绝并给出缺口额、不静默放行（acc-erp-9），作为 `erp-credit-exposure-evidence` 的声明与执行证据。
+
+## Requirements
 
 ### Requirement: erp 故事 us-erp-credit-exposure 以额度读数与真实超额度拒绝回执为证据源
 
