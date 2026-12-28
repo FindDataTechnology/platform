@@ -1,0 +1,20 @@
+# 故事场景证据声明：us-rbac-single-decision-point.A1/A2
+# 判据对象是 facet 统一 RBAC 裁决点（lib/rbac-decision.js 的 evaluate/decisionRecord，
+# lib/rbac-directory.js 的 evaluateDirAccess/dirPolicy，lib/rbac-toolface.js 的
+# evaluateToolCall，facet/rbac-routes.js 的 /api/rbac/dir-check 与 /api/rbac/toolface
+# 落同一 rbac_decisions 记录面）的可复跑行为：工具/目录/业务动作同一处裁决、同 schema 留痕；
+# 翻转岗位工具声明只影响被声明的那一类（工具面拒、目录面行为不变）。
+# 自包含判据（纯函数 + 真 Express loopback）不依赖外部数据库/服务，任何 gate 环境可执行；
+# 更强的真 PostgreSQL 临时 schema + 真 Express loopback + 真 ACP 子进程写盘探针见
+# scripts/test-rbac-single-decision-point.mjs（需要 FACET_PG_URI 或本机 TIDE_PG_*）。
+scenarios:
+  - story: us-rbac-single-decision-point
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/rbac-single-decision-point.test.mjs
+    expect: "pass"
+  - story: us-rbac-single-decision-point
+    scenario: A2
+    kind: command-succeeds
+    target: node --test test/rbac-single-decision-point.test.mjs
+    expect: "pass"
