@@ -1692,6 +1692,29 @@ test("sprint lifecycle emits packet_ready and packet_integrated A2A events route
     assert.equal(pkt.a2aLog[2].event, "packet_integrated");
     assert.equal(pkt.a2aNotification.event, "packet_integrated");
 
+    // Retryable failures are retried and the audit records transport attempts.
+    let flakyCalls = 0;
+    r = await runSprintCli(
+      ["notify", "--id", "lifecycle-a2a", "--packet", pkt.id, "--event", "packet_ready", "--dir", store],
+      {
+        env: { ...process.env, FACET_A2A_RETRY_ATTEMPTS: "1", FACET_A2A_RETRY_DELAY_MS: "0" },
+        fetch: async () => {
+          flakyCalls += 1;
+          if (flakyCalls === 1) return { ok: false, status: 503, text: async () => "busy" };
+          return { ok: true, status: 200, text: async () => JSON.stringify({ result: { parts: [{ text: "ok" }] } }) };
+        },
+      },
+    );
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.delivered, true);
+    assert.equal(flakyCalls, 2);
+    shown = await runSprintCli(["show", "--id", "lifecycle-a2a", "--dir", store]);
+    pkt = shown.out.packets[0];
+    assert.equal(pkt.a2aLog.length, 4, JSON.stringify(pkt.a2aLog));
+    assert.equal(pkt.a2aLog[3].event, "packet_ready");
+    assert.equal(pkt.a2aLog[3].transportAttempts, 2);
+    assert.equal(pkt.a2aLog[3].ok, true);
+
     r = await runSprintCli(["notify", "--id", "lifecycle-a2a", "--packet", pkt.id, "--event", "not_an_event", "--dir", store]);
     assert.equal(r.code, 2);
   } finally {

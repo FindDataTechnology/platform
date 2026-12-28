@@ -304,6 +304,51 @@ test("A2A event notification is non-fatal, skips without endpoint, and posts mes
   assert.equal(failed.status, 503);
 });
 
+test("A2A delivery retries retryable failures with backoff and does not retry 4xx responses", async () => {
+  const bindings = normalizeBindings({
+    a2a: { channel: "tide.sprint", notifyOn: ["verify_failed"] },
+  });
+  let calls = 0;
+  const delays = [];
+  const flaky = await maybeNotifyA2A({
+    bindings,
+    event: "verify_failed",
+    payload: { packetId: "pkt-retry" },
+    env: { FACET_A2A_ENDPOINT: "http://a2a.local:9999" },
+    retries: 2,
+    retryDelayMs: 25,
+    sleepImpl: async (ms) => { delays.push(ms); },
+    fetchImpl: async () => {
+      calls += 1;
+      if (calls < 3) return { ok: false, status: 503, text: async () => "busy" };
+      return { ok: true, status: 200, text: async () => JSON.stringify({ result: { parts: [{ text: "ok" }] } }) };
+    },
+  });
+  assert.equal(flaky.ok, true);
+  assert.equal(flaky.transportAttempts, 3);
+  assert.equal(calls, 3);
+  assert.deepEqual(delays, [25, 50]);
+
+  calls = 0;
+  const badRequest = await maybeNotifyA2A({
+    bindings,
+    event: "verify_failed",
+    payload: {},
+    env: { FACET_A2A_ENDPOINT: "http://a2a.local:9999" },
+    retries: 2,
+    retryDelayMs: 10,
+    sleepImpl: async () => { calls += 100; },
+    fetchImpl: async () => {
+      calls += 1;
+      return { ok: false, status: 400, text: async () => "bad request" };
+    },
+  });
+  assert.equal(badRequest.ok, false);
+  assert.equal(badRequest.status, 400);
+  assert.equal(badRequest.transportAttempts, 1);
+  assert.equal(calls, 1, "4xx must not be retried");
+});
+
 test("A2A event notification routes by stage role endpoint and records routing metadata", async () => {
   const bindings = normalizeBindings({
     a2a: {

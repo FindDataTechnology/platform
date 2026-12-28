@@ -83,7 +83,7 @@ test("aggregateModeStats aggregates A2A delivery outcomes and failure reasons pe
       {
         status: "integrated",
         a2aLog: [
-          { event: "packet_ready", ok: true, endpoint: "http://owner", routedBy: "owner" },
+          { event: "packet_ready", ok: true, endpoint: "http://owner", routedBy: "owner", transportAttempts: 2 },
           { event: "packet_integrated", ok: true },
           { event: "verify_failed", skipped: true, reason: "event_not_subscribed" },
         ],
@@ -103,6 +103,7 @@ test("aggregateModeStats aggregates A2A delivery outcomes and failure reasons pe
   assert.equal(a2a.delivered, 3);
   assert.equal(a2a.failed, 2);
   assert.equal(a2a.skipped, 1);
+  assert.equal(a2a.retried, 1);
   assert.equal(a2a.deliveryRate, 0.6);
   assert.equal(a2a.events.packet_ready.attempts, 4);
   assert.equal(a2a.events.packet_ready.delivered, 2);

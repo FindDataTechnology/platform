@@ -838,6 +838,7 @@ function a2aLogEntry(note, packet) {
     ...(note.owner ? { owner: String(note.owner) } : {}),
     ...(note.roleId ? { roleId: String(note.roleId) } : {}),
     ...(note.endpoint ? { endpoint: String(note.endpoint) } : {}),
+    ...(Number.isFinite(note.transportAttempts) ? { transportAttempts: note.transportAttempts } : {}),
     ...(note.error ? { error: String(note.error).slice(0, 300) } : {}),
     ...(note.reply ? { reply: String(note.reply).slice(0, 300) } : {}),
   };
@@ -863,6 +864,8 @@ async function notifyPacketA2A({
       action: packet.ownership.action ?? null,
     }
     : null;
+  const configuredRetries = Math.trunc(Number(env?.FACET_A2A_RETRY_ATTEMPTS ?? 2));
+  const configuredDelay = Math.trunc(Number(env?.FACET_A2A_RETRY_DELAY_MS ?? 500));
   const note = await maybeNotifyA2A({
     bindings: method?.bindings,
     event,
@@ -871,6 +874,8 @@ async function notifyPacketA2A({
     payload: packetEventPayload(sprint, packet, responsibility, ownership),
     env,
     fetchImpl: fetchImpl ?? (globalThis.fetch ? globalThis.fetch.bind(globalThis) : null),
+    retries: Number.isFinite(configuredRetries) ? Math.max(0, Math.min(5, configuredRetries)) : 2,
+    retryDelayMs: Number.isFinite(configuredDelay) ? Math.max(0, Math.min(10000, configuredDelay)) : 500,
   });
   if (note) {
     const entry = a2aLogEntry(note, packet);
