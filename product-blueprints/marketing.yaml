@@ -58,7 +58,7 @@
 # 卡 1.1 的 9 缺口领域之一；tasks.yaml 1.1 / proposal.md gap=marketing）。进入通道、人确认是唯一
 # 写门见 product-blueprints/README.md；agent 不直写正式产品，本稿待人对口采用。
 schema: product-blueprint/v1
-version: 7
+version: 8
 updated: 2026-12-29
 
 vision: >-
@@ -162,6 +162,9 @@ user_stories:
     status: draft
     roles: [r-marketing-ops, r-agent]
     domains: [marketing]
+    links:
+      changes:
+        - marketing-overseas-signals
     acceptance:
       - id: acc-mkt-signal-1
         given: included.mcp 含 marketing-signals（web/public/domains.json:2082-2085），该面只有 signals_recent / signals_by_entity 只读工具（market-catalog.json:409-417）
@@ -357,6 +360,16 @@ user_stories:
 
 
 history:
+  - version: 8
+    date: '2026-12-29'
+    note: >-
+      us-mkt-overseas-signals 挂 marketing-overseas-signals：2026-12-29 带日期回执实测
+      marketing-signals 只读面（signals_recent / signals_by_entity 两工具），signals_recent
+      sources=worldbank-procnotices 返回 5 条真实境外世行采购公告（2026-12-16，Kenya/Tajikistan/
+      Nigeria/Bosnia and Herzegovina/Mali，每条带来源与时间），signals_by_entity grouping 形状归一化一致；
+      无 token 实测 HTTP 401 → failed(MCP_UNAUTHORIZED/credentials_missing=true, 0 行 0 线索)，
+      ted 未验证源 → partial 不伪造行，出口层 Connection refused → failed@egress(EGRESS_ERROR)；
+      status 保持 draft，不手改 verified。
   - version: 7
     date: '2026-12-29'
     note: 为 us-mkt-inquiry-handoff 登记 links.changes [marketing-inquiry-handoff-evidence]（访客从落地页客服台提交咨询返回可核受理编号且营销侧队列含来源页 + 运营回写已联系/已转线索后访客凭编号可查状态，两条场景探针真跑；故事保持 draft，verified 由 Tide gate/verdict 判定）。

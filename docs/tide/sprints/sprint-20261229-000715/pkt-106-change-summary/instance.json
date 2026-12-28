@@ -1,0 +1,172 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-106-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "基于当前 main 基线（4bd46500a9）重新完成 marketing 蓝图故事 us-mkt-overseas-signals：lib/marketing-signals.js 归一化 signals_recent 与 signals_by_entity 两种实测信号形状、凭据缺失显式失败且不伪造信号行、Connection refused 归到出口层 EGRESS_ERROR；server/routes/marketing-signals.js 在未配置 MARKETING_SIGNALS_MCP_TOKEN 时直接返回 503 MCP_CREDENTIALS_MISSING（不请求上游）；probe-marketing-signals.mjs 新增 --receipt 采集 2026-12-29 新鲜真实网关回执（worldbank-procnotices 5 条真实世行采购公告，每条带来源与日期 2026-12-16；无 token 实测 401；出口层 Connection refused 实测 failed@egress 0 行 0 线索）；新增 change marketing-overseas-signals（2 条场景声明 + spec 增量/主 spec 同步 + 2 份带日期回执），蓝图登记 links.changes 升 version 8/history v8（故事保持 draft）；未触碰上次自动落地 main 冲突的 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json；两条场景判据与 43 条相关单测全过。",
+    "changes": [
+      {
+        "area": "lib/marketing-signals.js",
+        "description": "新增 extractSignalRows 同时归一化 signals_recent（signals[]）与 signals_by_entity（entities[].signals[]）两种实测形状，每条保留 source/date/entity/event/signal 并进入 payload.signals / leads；classifySignalsError 对 MCP_CREDENTIALS_MISSING 与 HTTP 401/403（MCP_UNAUTHORIZED）显式标 credentials_missing=true、retryable=false 并写明「凭据缺失」；classifySourceFailure 把 Connection refused / urlopen / 取数失败 / failed to fetch 归到出口层 EGRESS_ERROR；renderMarketingSignalsText 对凭据缺失显式提示且不产出任何信号行。"
+      },
+      {
+        "area": "server/routes/marketing-signals.js",
+        "description": "无注入 signalsClient/marketingSignalsClient 且未配置 MARKETING_SIGNALS_MCP_TOKEN 时，GET /api/solution/marketing/signals 直接返回 HTTP 503 status=failed、failed_hop=marketing-signals-mcp、failure.code=MCP_CREDENTIALS_MISSING、credentials_missing=true、signals=[]、leads=[]（不请求上游、不伪造信号行）；上游 401/403 仍返回 503 MCP_UNAUTHORIZED；已挂载入口仍为既有 registerMarketConceptReadRoutes，未改 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json。"
+      },
+      {
+        "area": "scripts/probe-marketing-signals.mjs 与 openspec/changes/marketing-overseas-signals/receipts/",
+        "description": "新增 --receipt <path> 模式（--attempts/--retry-delay-ms/--timeout-ms），只读调用真实网关 marketing-signals：工具列表、signals_recent（境外源 worldbank-procnotices / 默认 / 含 ted）、signals_by_entity（境外源 / 默认）与无凭据失败探针，产出带 captured_at 的结构化回执且不写入 token；本次落盘 2026-12-29-marketing-signals.json（captured_at 2026-12-28T18:31:48.319Z）与 2026-12-29-marketing-signals-egress-failure.json（captured_at 2026-12-28T18:32:02.330Z）。"
+      },
+      {
+        "area": "scripts/test-marketing-stories.mjs",
+        "description": "新增 us-mkt-overseas-signals.acc-mkt-signal-1 与 acc-mkt-signal-2 两条场景判据：校验 market-catalog/domains 锚、回执 schema 与本地日期 2026-12-29、工具面只有 signals_recent/signals_by_entity、境外采购信号每条带 source 与 YYYY-MM-DD date（worldbank-procnotices 5 条 2026-12-16）、文本逐条列来源与时间、signals_by_entity 形状归一化一致；失败路径校验无 token 401 → failed@marketing-signals-mcp/MCP_UNAUTHORIZED/credentials_missing=true/0 行 0 线索、ted 未验证源 → degraded partial 无伪造行、出口层 Connection refused 回执 → failed@egress/EGRESS_ERROR/0 行 0 线索/30s 重试；回执路径兼容归档前后位置。"
+      },
+      {
+        "area": "test/marketing-signals.test.mjs",
+        "description": "新增 3 条测试（signals_by_entity grouping 归一化；credential-missing 失败态显式且零行零线索；路由缺 token 返回 503 MCP_CREDENTIALS_MISSING 且不调用上游），并补充 401 credentials_missing 与出口层 Connection refused 归类的既有断言；总数 16→19 条。"
+      },
+      {
+        "area": "openspec/changes/marketing-overseas-signals/ 与 openspec/specs/marketing-overseas-signals/spec.md",
+        "description": "新增故事证据载体 change：.openspec.yaml、acceptance.yaml（acc-mkt-signal-1/2 两条 command-succeeds 声明指向 test-marketing-stories.mjs）、proposal.md（含 2026-12-29 实测发现与证据边界）、tasks.yaml/tasks.md、specs/marketing-overseas-signals/spec.md（两条 Requirement/Scenario）并同步主 spec openspec/specs/marketing-overseas-signals/spec.md。"
+      },
+      {
+        "area": "product-blueprints/marketing.yaml",
+        "description": "在 us-mkt-overseas-signals 登记 links.changes: [marketing-overseas-signals]；接续既有 history v7，version 7→8、updated 2026-12-29 并追加 history v8；不改故事正文、验收文本与 status: draft。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-106-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks.summary/changes/verification/risks/followUps、refs、changelog）并把 status 置为 review，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-marketing-stories.mjs --story us-mkt-overseas-signals --scenario acc-mkt-signal-1",
+        "result": "pass us-mkt-overseas-signals.acc-mkt-signal-1: 回执 2026-12-28T18:31:48.319Z · 工具面 signals_by_entity/signals_recent（只读）· 境外采购信号 5 条（worldbank-procnotices · 2026-12-16）每条带来源与时间；signals_by_entity 同样归一化 5 条（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-marketing-stories.mjs --story us-mkt-overseas-signals --scenario acc-mkt-signal-2",
+        "result": "pass us-mkt-overseas-signals.acc-mkt-signal-2: 凭据缺失实测 401 → failed@marketing-signals-mcp(MCP_UNAUTHORIZED, credentials_missing=true, signals=0)；ted 未验证源 → degraded partial 且不伪造 ted 行/半截线索；出口层 2026-12-28T18:32:02.330Z 实测 Connection refused → failed@egress(EGRESS_ERROR, 0 行/0 线索，带重试时机)（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test --test-timeout=30000 test/marketing-signals.test.mjs test/market-concept-read.test.mjs",
+        "result": "tests 43 / pass 43 / fail 0（marketing-signals 19 条含新增 3 条：signals_by_entity 归一化、凭据缺失失败态、缺 token 路由 503 不调上游；market-concept-read 24 条回归全过）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs marketing-overseas-signals",
+        "result": "marketing-overseas-signals: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/marketing.yaml",
+        "result": "product-blueprints/marketing.yaml: OK — 12 story(ies), version 8；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate marketing-overseas-signals --type change --strict && openspec validate marketing-overseas-signals --type spec --strict",
+        "result": "Change 'marketing-overseas-signals' is valid；Specification 'marketing-overseas-signals' is valid（均 exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/probe-marketing-signals.mjs --receipt openspec/changes/marketing-overseas-signals/receipts/2026-12-29-marketing-signals.json --timeout-ms 25000 --attempts 3 --retry-delay-ms 1500",
+        "result": "captured_at 2026-12-28T18:31:48.319Z；tool_names [signals_by_entity,signals_recent]；signals_recent_overseas ok 5 条 worldbank-procnotices（2026-12-16，Kenya/Tajikistan/Nigeria/Bosnia and Herzegovina/Mali）；signals_recent_with_ted partial 5 条 + ted SOURCE_FAILURE；signals_by_entity_overseas ok 5 条；signals_by_entity_default ok 14 条；missing_credentials failed MCP_UNAUTHORIZED credentials_missing=true 0 行",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/probe-marketing-signals.mjs --sources worldbank-procnotices --limit 10 --timeout-ms 15000 --snapshot openspec/changes/marketing-overseas-signals/receipts/2026-12-29-marketing-signals-egress-failure.json",
+        "result": "captured_at 2026-12-28T18:32:02.330Z；status=failed failed_hop=egress failure.code=EGRESS_ERROR（worldbank-procnotices 全部取数失败 URLError [Errno 111] Connection refused），count=0 signals=0 leads=0，retry 30s，文案显式区分「不是「没有信号」」（exit 1 因 --expect-failure 未传，快照已落盘）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-marketing-egress-failure-visible.mjs --all && node scripts/test-marketing-stories.mjs --story us-mkt-data-coverage-browse --scenario acc-mkt-coverage-1 && node scripts/test-marketing-stories.mjs --story us-mkt-data-coverage-browse --scenario acc-mkt-coverage-2",
+        "result": "egress-all rc=0；coverage-1 rc=0；coverage-2 rc=0（既有营销故事判据无回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node --check lib/marketing-signals.js server/routes/marketing-signals.js scripts/probe-marketing-signals.mjs scripts/test-marketing-stories.mjs && node_modules/.bin/biome check lib/marketing-signals.js server/routes/marketing-signals.js scripts/probe-marketing-signals.mjs scripts/test-marketing-stories.mjs test/marketing-signals.test.mjs && git diff --check",
+        "result": "syntax-ok；Checked 5 files in 42ms. No fixes applied.（biome exit 0）；git diff --check exit 0；未修改 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "真实出口层当前不稳定：worldbank-procnotices 抓取期间实测出现 Connection refused / 超时；回执是 2026-12-28T18:31–18:32Z 的时点性快照，线上取数可用性取决于出口层恢复。",
+      "默认 sources 同时包含 nfra-penalty（国内金融处罚），不是纯境外采购源；对外陈述只以 sources=worldbank-procnotices 的境外采购回执为准，未把 nfra-penalty 行冒充境外信号。",
+      "故事 us-mkt-overseas-signals 的 status 保持 draft，是否 verified 由 Tide gate/verdict 依据本 change 的 acceptance.yaml 与带日期回执判定，本包不手改蓝图状态。",
+      "未验证的境外源（如 ted）返回 source not in verified set 时按 partial 降级并保留可用信号，不把失败源说成空结果。"
+    ],
+    "followUps": [
+      "归档 change marketing-overseas-signals 时把 change spec 合并进 openspec/specs/marketing-overseas-signals/spec.md（本次已同步落盘同内容主 spec），判据脚本回执路径兼容归档前后位置。",
+      "出口层恢复/新增已验证境外采购源后，重跑 node scripts/probe-marketing-signals.mjs --receipt ... 更新带日期回执与场景判据。",
+      "后续改动 lib/marketing-signals.js 或 server/routes/marketing-signals.js 时重跑 test/marketing-signals.test.mjs 与两条 us-mkt-overseas-signals 场景判据。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "marketing-signals-lib",
+      "path": "../../../../../lib/marketing-signals.js"
+    },
+    {
+      "id": "marketing-signals-routes",
+      "path": "../../../../../server/routes/marketing-signals.js"
+    },
+    {
+      "id": "marketing-signals-tests",
+      "path": "../../../../../test/marketing-signals.test.mjs"
+    },
+    {
+      "id": "marketing-signals-probe",
+      "path": "../../../../../scripts/probe-marketing-signals.mjs"
+    },
+    {
+      "id": "marketing-stories-probe",
+      "path": "../../../../../scripts/test-marketing-stories.mjs"
+    },
+    {
+      "id": "evidence-acceptance",
+      "path": "../../../../../openspec/changes/marketing-overseas-signals/acceptance.yaml"
+    },
+    {
+      "id": "evidence-proposal",
+      "path": "../../../../../openspec/changes/marketing-overseas-signals/proposal.md"
+    },
+    {
+      "id": "evidence-spec",
+      "path": "../../../../../openspec/specs/marketing-overseas-signals/spec.md"
+    },
+    {
+      "id": "live-signals-receipt",
+      "path": "../../../../../openspec/changes/marketing-overseas-signals/receipts/2026-12-29-marketing-signals.json"
+    },
+    {
+      "id": "live-egress-failure-receipt",
+      "path": "../../../../../openspec/changes/marketing-overseas-signals/receipts/2026-12-29-marketing-signals-egress-failure.json"
+    },
+    {
+      "id": "marketing-blueprint",
+      "path": "../../../../../product-blueprints/marketing.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-106 基于当前 main（4bd46500a9）重新完成故事 us-mkt-overseas-signals：marketing-signals 两种形状归一化 + 凭据缺失/出口层失败显式化 + 路由缺 token 503 预检；新增 change marketing-overseas-signals（2 条场景声明 + spec 增量/主 spec 同步 + 2 份 2026-12-29 真实网关回执），蓝图登记 links.changes 升 version 8 / history v8（status 保持 draft）；未改上次冲突的 server.js/RBAC 宿主文件；两条场景判据与 43 条相关单测全过，instance 状态置为 review"
+    }
+  ]
+}
