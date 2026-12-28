@@ -1,0 +1,178 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-029-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "收尾归档 change marketing-inquiry-handoff-evidence：执行 openspec archive --yes 将完整 change 目录（.openspec.yaml、proposal.md、acceptance.yaml、tasks.md（7/7 已勾）、tasks.yaml 与 delta spec）移入 openspec/changes/archive/2026-12-29-marketing-inquiry-handoff-evidence/，主规格 openspec/specs/marketing-inquiry-handoff-evidence/spec.md 已在上一包同步（archive 报告 Specs already in sync，无文件改动）；复跑 us-mkt-inquiry-handoff 的 acc-mkt-inq-1 / acc-mkt-inq-2 两条场景探针与 test/marketing-inquiry-handoff.test.mjs 6/6 全过，marketing 蓝图 strict 校验通过，Goal Loop 扫描中该 change 候选消失（56→55）且故事 us-mkt-inquiry-handoff 未报缺口；故事保持 draft（不手改 verified）。",
+    "changes": [
+      {
+        "area": "openspec/changes/marketing-inquiry-handoff-evidence/ → openspec/changes/archive/2026-12-29-marketing-inquiry-handoff-evidence/",
+        "description": "执行 openspec archive marketing-inquiry-handoff-evidence --yes 完成收尾归档：活跃区目录整体移入 archive 并加 2026-12-29 日期前缀，完整保留 .openspec.yaml、acceptance.yaml、proposal.md、tasks.md（7/7 已勾）、tasks.yaml 与 specs/marketing-inquiry-handoff-evidence/spec.md（6 个文件与 HEAD 原文件逐个 diff 一致，R100 无内容改动）；活跃区不再残留该 change，openspec list --json 中命中 0。"
+      },
+      {
+        "area": "openspec/specs/marketing-inquiry-handoff-evidence/spec.md",
+        "description": "主规格已在上一包（pkt-079）由 delta spec 同步落盘（Purpose + ## Requirements 3 条 Requirement：受理编号与队列含来源页、运营回写状态与访客凭编号查询、声明与蓝图双侧登记）；本次 archive 判定 Specs already in sync（+0 ~0 -0），未改写主规格，归档后 openspec validate --strict 仍输出 Specification 'marketing-inquiry-handoff-evidence' is valid。"
+      },
+      {
+        "area": "lib/marketing-inquiry-handoff.js / server/routes/marketing-inquiries.js / test/marketing-inquiry-handoff.test.mjs / scripts/test-marketing-stories.mjs / product-blueprints/marketing.yaml（核验，未改动）",
+        "description": "既有实现、场景探针、路由测试与蓝图登记均为上一包已落地内容，本包只复跑核验不重复实现：两条场景探针 pass、6 条迁移+路由测试全过、marketing.yaml（version 8，12 story）strict 校验通过，故事 us-mkt-inquiry-handoff 的 links.changes 仍指向 marketing-inquiry-handoff-evidence 且 status 保持 draft。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-029-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks.summary/changes/verification/risks/followUps、refs、changelog）并把 status 置为 review，保留原 id/template/objectType/kind 不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-marketing-stories.mjs --story us-mkt-inquiry-handoff --scenario acc-mkt-inq-1",
+        "result": "pass us-mkt-inquiry-handoff.acc-mkt-inq-1: 提交返回受理编号 INQ-20261228-5FJURDYH，队列可见（含来源页）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-marketing-stories.mjs --story us-mkt-inquiry-handoff --scenario acc-mkt-inq-2",
+        "result": "pass us-mkt-inquiry-handoff.acc-mkt-inq-2: 状态回写 已联系→已转线索，访客凭编号查到同一状态，闭集外被拒（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/marketing-inquiry-handoff.test.mjs",
+        "result": "tests 6 / pass 6 / fail 0 / skipped 0（真实迁移链 v162 建表 + express loopback HTTP 路由，覆盖受理编号/队列含来源页、状态回写/访客查询、跨站 403/缺字段 400、默认 getDb 装配、匿名豁免边界；退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate marketing-inquiry-handoff-evidence --type change --strict（归档前）",
+        "result": "Change 'marketing-inquiry-handoff-evidence' is valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate marketing-inquiry-handoff-evidence --type spec --strict（归档前）",
+        "result": "Specification 'marketing-inquiry-handoff-evidence' is valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive marketing-inquiry-handoff-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: marketing-inquiry-handoff-evidence: update；Totals: + 0, ~ 0, - 0, → 0；Specs already in sync; no files changed.；Change 'marketing-inquiry-handoff-evidence' archived as '2026-12-29-marketing-inquiry-handoff-evidence'.（退出码 0；另有一条非阻断 warning：proposal.md 的 Why 段超过 1000 字符）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate marketing-inquiry-handoff-evidence --strict（归档后）",
+        "result": "Specification 'marketing-inquiry-handoff-evidence' is valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec list --json | grep -c marketing-inquiry-handoff-evidence；归档 6 文件逐个与 HEAD 源文件 diff",
+        "result": "活跃区命中 0；.openspec.yaml / acceptance.yaml / proposal.md / specs/.../spec.md / tasks.md / tasks.yaml 均为 IDENTICAL；活跃目录已不存在（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs marketing-inquiry-handoff-evidence",
+        "result": "归档前：marketing-inquiry-handoff-evidence: 2 scenario declaration(s) valid（退出码 0）；归档后：marketing-inquiry-handoff-evidence: no acceptance.yaml scenarios (ok)（退出码 0，该脚本只按活跃区路径查找 acceptance.yaml，与既有归档 change 同形）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/marketing.yaml",
+        "result": "product-blueprints/marketing.yaml: OK — 12 story(ies), version 8；✔ strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({repoRoot: process.cwd(), blueprint: \"marketing\", scanChanges: true, limit: 200})'",
+        "result": "candidates 56→55；change:marketing-inquiry-handoff-evidence 候选消失（归档前为「收尾归档」候选，uncheckedTasks=0/checkedTasks=7），story:us-mkt-inquiry-handoff 未报缺口（命中 0；board 上 scenarioCoverage total=2 / declared=2 / missing=[]，reasons 仅 not_approved、evidence_missing）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "整仓门禁仍红（tests 4 / pass 3 / fail 1，因仓库内其他并行活跃 change 全部勾选未归档，不在本包 scope）；offender 列表归档前含 marketing-inquiry-handoff-evidence (7/7)，归档后该名称 grep 命中 0",
+        "status": "passed"
+      },
+      {
+        "command": "validateObjectDocument({ worktree, doc: pkt-029 change-summary object doc })（lib/development-doc-objects.js）",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；errors=[]（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出（退出码 0，无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事 us-mkt-inquiry-handoff 保持 draft：verified 由 Tide gate/verdict 按场景证据判定，不手改；当前 board 上该 change gateVerdict=null，reasons=[not_approved, evidence_missing]，scenarioCoverage declared=2 / missing=[]。",
+      "scripts/check-story-acceptance-decl.mjs 只按 openspec/changes/<id>/ 查找 acceptance.yaml，归档后对该 change 输出 no acceptance.yaml scenarios (ok)；声明内容仍随 change 完整保存在 archive 目录下，与既有已归档 change 同形，未改动该脚本。",
+      "scripts/test-openspec-archive-hygiene.mjs 整仓仍因其他并行活跃 change 未归档而红，本包仅确保 marketing-inquiry-handoff-evidence 不再作为 offender 出现。",
+      "归档目录日期前缀为 openspec archive 按本机本地日期生成的 2026-12-29；若并行分支也归档同名 change 会在集成时产生重名冲突，需按序合并。",
+      "openspec archive 提示 proposal.md 的 Why 段超过 1000 字符（非阻断 warning），归档内容按原样保留未改写。",
+      "本 worktree 原本没有 node_modules，为跑测试建立 node_modules → /Users/chengsishi/finddata/paas/node_modules 符号链接（.gitignore 忽略，不入库）。",
+      ".facet-acp-sessions.json 被运行态会话追加了记录，属 harness 运行时状态、非本工作包改动，未修改也未纳入交付说明。"
+    ],
+    "followUps": [
+      "Tide 集成落地后按 acceptance.yaml 声明执行 acc-mkt-inq-1 / acc-mkt-inq-2 探针并结算 us-mkt-inquiry-handoff 的故事证据状态；故事是否从 draft 转 ready 由主理人拍板，不手改蓝图状态。",
+      "仓库内其余完全勾选但仍在活跃区的 change（见 archive hygiene 测试 offender 列表）由各自工作包收尾归档。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-marketing-inquiry-handoff-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-marketing-inquiry-handoff-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-marketing-inquiry-handoff-evidence/tasks.md"
+    },
+    {
+      "id": "archived-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-marketing-inquiry-handoff-evidence/tasks.yaml"
+    },
+    {
+      "id": "archived-spec-delta",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-marketing-inquiry-handoff-evidence/specs/marketing-inquiry-handoff-evidence/spec.md"
+    },
+    {
+      "id": "merged-main-spec",
+      "path": "../../../../../openspec/specs/marketing-inquiry-handoff-evidence/spec.md"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-marketing-stories.mjs"
+    },
+    {
+      "id": "inquiry-handoff-lib",
+      "path": "../../../../../lib/marketing-inquiry-handoff.js"
+    },
+    {
+      "id": "inquiry-routes",
+      "path": "../../../../../server/routes/marketing-inquiries.js"
+    },
+    {
+      "id": "inquiry-handoff-test",
+      "path": "../../../../../test/marketing-inquiry-handoff.test.mjs"
+    },
+    {
+      "id": "marketing-blueprint",
+      "path": "../../../../../product-blueprints/marketing.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-029 收尾归档（sprint-20261229-032154）：执行 openspec archive --yes 将 change marketing-inquiry-handoff-evidence 归档至 openspec/changes/archive/2026-12-29-marketing-inquiry-handoff-evidence/，主规格 openspec/specs/marketing-inquiry-handoff-evidence/spec.md 已同步（Specs already in sync，无文件改动）；复跑 acc-mkt-inq-1/acc-mkt-inq-2、6 条路由/迁移测试、蓝图 strict 与规格 strict 校验均通过，Goal Loop 扫描该 change 候选消失（56→55）；补全 blocks/refs 并置 status=review"
+    }
+  ]
+}
