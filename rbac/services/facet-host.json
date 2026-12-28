@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：429 条写 + 457 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：436 条写 + 468 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -309,6 +309,27 @@
       "kind": "update",
       "method": "PUT",
       "path": "/api/agent/hidden"
+    },
+    {
+      "name": "agent-monitoring",
+      "title": "GET /api/agent/monitoring",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/agent/monitoring"
+    },
+    {
+      "name": "agent-monitoring-events",
+      "title": "POST /api/agent/monitoring/events",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/agent/monitoring/events"
+    },
+    {
+      "name": "agent-monitoring-usage",
+      "title": "GET /api/agent/monitoring/usage",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/agent/monitoring/usage"
     },
     {
       "name": "agent-overlay-get",
@@ -4007,6 +4028,27 @@
       "path": "/api/llm/upstreams"
     },
     {
+      "name": "marketing-campaigns-get",
+      "title": "GET /api/marketing/campaigns",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/marketing/campaigns"
+    },
+    {
+      "name": "marketing-campaigns-post",
+      "title": "POST /api/marketing/campaigns",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/marketing/campaigns"
+    },
+    {
+      "name": "marketing-campaigns-campaign-id-review",
+      "title": "GET /api/marketing/campaigns/{campaignId}/review",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/marketing/campaigns/{campaignId}/review"
+    },
+    {
       "name": "marketing-collect",
       "title": "POST /api/marketing/collect",
       "kind": "create",
@@ -4019,6 +4061,62 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/marketing/events/summary"
+    },
+    {
+      "name": "marketing-inquiries-receipt-no-status",
+      "title": "POST /api/marketing/inquiries/{receiptNo}/status",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/marketing/inquiries/{receiptNo}/status"
+    },
+    {
+      "name": "marketing-inquiries-queue",
+      "title": "GET /api/marketing/inquiries/queue",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/marketing/inquiries/queue"
+    },
+    {
+      "name": "marketing-leads",
+      "title": "POST /api/marketing/leads",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/marketing/leads"
+    },
+    {
+      "name": "marketing-leads-lead-id-history",
+      "title": "GET /api/marketing/leads/{leadId}/history",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/marketing/leads/{leadId}/history"
+    },
+    {
+      "name": "marketing-leads-lead-id-reassign",
+      "title": "POST /api/marketing/leads/{leadId}/reassign",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/marketing/leads/{leadId}/reassign"
+    },
+    {
+      "name": "marketing-leads-lead-id-status",
+      "title": "POST /api/marketing/leads/{leadId}/status",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/marketing/leads/{leadId}/status"
+    },
+    {
+      "name": "marketing-public-inquiries",
+      "title": "POST /api/marketing/public/inquiries",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/marketing/public/inquiries"
+    },
+    {
+      "name": "marketing-public-inquiries-receipt-no",
+      "title": "GET /api/marketing/public/inquiries/{receiptNo}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/marketing/public/inquiries/{receiptNo}"
     },
     {
       "name": "marketplace-marketplace-json",
@@ -4355,6 +4453,20 @@
       "kind": "create",
       "method": "POST",
       "path": "/api/notify/send/{owner}"
+    },
+    {
+      "name": "object-documents",
+      "title": "GET /api/object-documents",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/object-documents"
+    },
+    {
+      "name": "object-documents-id",
+      "title": "GET /api/object-documents/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/object-documents/{id}"
     },
     {
       "name": "objects-kind-id",
@@ -4938,6 +5050,13 @@
       "path": "/api/roles/audit"
     },
     {
+      "name": "runtime-status",
+      "title": "GET /api/runtime/status",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/runtime/status"
+    },
+    {
       "name": "securities-trading-archive",
       "title": "GET /api/securities-trading/archive",
       "kind": "read",
@@ -5167,6 +5286,13 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/solution/marketing/ops"
+    },
+    {
+      "name": "solution-pack-monitoring-ops",
+      "title": "GET /api/solution/pack-monitoring/ops",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/solution/pack-monitoring/ops"
     },
     {
       "name": "solution-serious-social-ops",
@@ -6258,6 +6384,8 @@
         "agent-messages",
         "agent-messages-id",
         "agent-hidden-get",
+        "agent-monitoring",
+        "agent-monitoring-usage",
         "agent-overlay-get",
         "agent-presets-get",
         "agent-presets-id-get",
@@ -6521,7 +6649,12 @@
         "llm-default-get",
         "llm-providers-get",
         "llm-upstreams",
+        "marketing-campaigns-get",
+        "marketing-campaigns-campaign-id-review",
         "marketing-events-summary",
+        "marketing-inquiries-queue",
+        "marketing-leads-lead-id-history",
+        "marketing-public-inquiries-receipt-no",
         "marketplace-marketplace-json",
         "marketplace-packs-id-v-version-c-e133eb",
         "marketplace-packs-id-v-version-r-03e24c",
@@ -6553,6 +6686,8 @@
         "notifications",
         "notify-inbox-owner",
         "notify-reports",
+        "object-documents",
+        "object-documents-id",
         "objects-kind-id",
         "office-docs-get",
         "office-docs-id",
@@ -6586,6 +6721,7 @@
         "roles",
         "roles-assignments",
         "roles-audit",
+        "runtime-status",
         "securities-trading-archive",
         "securities-trading-paper-account-cb49a0",
         "securities-trading-paper-account-e89140",
@@ -6602,6 +6738,7 @@
         "skills-catalog-name-content",
         "solution-investment-research-ops",
         "solution-marketing-ops",
+        "solution-pack-monitoring-ops",
         "solution-serious-social-ops",
         "solution-wanxing-ops",
         "solution-yizuo-platform-ops",
@@ -6735,6 +6872,9 @@
         "agent-messages-id-resolve",
         "agent-hidden-get",
         "agent-hidden-put",
+        "agent-monitoring",
+        "agent-monitoring-events",
+        "agent-monitoring-usage",
         "agent-overlay-get",
         "agent-overlay-put",
         "agent-presets-get",
@@ -7263,8 +7403,19 @@
         "llm-providers-id-sync",
         "llm-providers-id-test",
         "llm-upstreams",
+        "marketing-campaigns-get",
+        "marketing-campaigns-post",
+        "marketing-campaigns-campaign-id-review",
         "marketing-collect",
         "marketing-events-summary",
+        "marketing-inquiries-receipt-no-status",
+        "marketing-inquiries-queue",
+        "marketing-leads",
+        "marketing-leads-lead-id-history",
+        "marketing-leads-lead-id-reassign",
+        "marketing-leads-lead-id-status",
+        "marketing-public-inquiries",
+        "marketing-public-inquiries-receipt-no",
         "marketplace-marketplace-json",
         "marketplace-packs-id-v-version-c-e133eb",
         "marketplace-packs-id-v-version-r-03e24c",
@@ -7313,6 +7464,8 @@
         "notify-inbox-owner-id-act",
         "notify-reports",
         "notify-send-owner",
+        "object-documents",
+        "object-documents-id",
         "objects-kind-id",
         "office-docs-get",
         "office-docs-post",
@@ -7396,6 +7549,7 @@
         "roles-assignments",
         "roles-assignments-user-id",
         "roles-audit",
+        "runtime-status",
         "securities-trading-archive",
         "securities-trading-market-data",
         "securities-trading-market-data-cleanup",
@@ -7429,6 +7583,7 @@
         "skills-catalog-name-content",
         "solution-investment-research-ops",
         "solution-marketing-ops",
+        "solution-pack-monitoring-ops",
         "solution-serious-social-ops",
         "solution-wanxing-ops",
         "solution-yizuo-platform-ops",

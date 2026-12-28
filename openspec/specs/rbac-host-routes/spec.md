@@ -1,0 +1,23 @@
+# rbac-host-routes Specification
+
+## Purpose
+
+锁定 Facet / 壹座宿主 `/api/*` 路由的只读盘点与写路由自动收编契约：`scripts/rbac-host-inventory.mjs` 扫描 `facet/` 与 `server/` 的 Express 路由并展开默认挂载/常量/for-of 模板，`scripts/rbac-host-wire-gen.mjs` 确定性生成 `lib/rbac-host-routes.js` 与 `rbac/services/facet-host.json`，作为 `us-rbac-host-routes-catalog` 故事的声明与执行证据口径。
+
+## Requirements
+
+### Requirement: 宿主 /api/* 写路由确定性收编为 facet-host 规范动作
+`scripts/rbac-host-wire-gen.mjs` SHALL 从 `scripts/rbac-host-inventory.mjs` 的源码扫描结果确定性生成 `lib/rbac-host-routes.js` 的 `HOST_WRITE_ROUTE_TABLE` 与 `rbac/services/facet-host.json`；盘点器 MUST 支持工厂默认挂载（`{ mount = "/api/x" }`）、同文件字符串常量模板 `${NAME}` 与 `for (const x of [...])` 列表展开；生成物 MUST 排除控制面 `/api/rbac/*` 与 `lib/rbac-wire.js` 显式写路由表（acp-chat/packs）；`--check` MUST 在生成物与当前源码路由不一致时非零退出并报 `STALE`；全部宿主写路由中未映射者 MUST 只剩 `/api/rbac` 控制面。
+
+#### Scenario: 生成器 --check、盘点与 onboarding 一致
+- **GIVEN** 仓库内 `scripts/rbac-host-inventory.mjs`、`scripts/rbac-host-wire-gen.mjs`、`lib/rbac-host-routes.js`、`rbac/services/facet-host.json`、`test/rbac-host-wire.test.mjs` 与 `test/rbac-host-inventory.test.mjs`
+- **WHEN** 运行 `node scripts/rbac-host-inventory.mjs && node scripts/rbac-host-wire-gen.mjs --check && node scripts/rbac-onboarding.mjs check --service facet-host`
+- **THEN** 输出 `HOST_INVENTORY total=959 reads=484 writes=475 mappedWrites=467 unmappedWrites=8` 且 8 条未映射写路由全部以 `/api/rbac` 开头；`HOST_WIRE_CHECK OK HOST_WIRE actions=904 writes=436 reads=468`；`RBAC_ONBOARDING_CHECK OK services=1 actions=904 errors=0 warnings=0`（`facet-host [internal/enforce] roles=3`）；`facet-host` 清单 `mode=enforce`、`rollout.stage=enforce`、`identity.require=true`
+
+### Requirement: 宿主规范动作命中与契约测试套件
+`matchBusinessRoute` SHALL 把代表性宿主写路由（含带实例 id 的路径与 `/api/marketing`、`/api/bots` 等新增收编路由）映射为稳定资源 `api:facet-host/<action>`，同一动作不同实例 MUST 映射到同一资源；控制面 `/api/rbac/*` MUST NOT 进入业务动作目录；facet-host 清单 viewer 角色 MUST 只含读动作、operator 含全部动作、admin 为 `*`；契约测试套件 MUST 全绿。
+
+#### Scenario: RBAC 契约测试套件复跑
+- **GIVEN** `test/rbac-host-wire.test.mjs`、`test/rbac-host-inventory.test.mjs`、`test/rbac-*.test.mjs` 与 `test/team-rbac-build.test.mjs`
+- **WHEN** 运行 `node --test test/rbac-host-wire.test.mjs test/rbac-host-inventory.test.mjs test/rbac-*.test.mjs test/team-rbac-build.test.mjs`
+- **THEN** 输出 `tests 129 / pass 128 / fail 0 / skipped 1`（其中 1 条 skip 为既有跳过项），含盘点器默认挂载/常量/for-of 模板展开、生成物与源码一致、代表性宿主写路由规范动作与角色契约断言
