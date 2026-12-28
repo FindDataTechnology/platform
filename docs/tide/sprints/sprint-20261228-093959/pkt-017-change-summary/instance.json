@@ -1,0 +1,104 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-017-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "已核对 ops-incident-20261228-0018-node-cheap-6-6443（cheap-6 控制面误报事故卡）的处置证据与验收判据，补齐 skip_specs 元数据后用 openspec archive 完成归档；节点拨号与死域名清理修复已在 pkt-009/pkt-011 合入并有回归测试钉住。",
+    "changes": [
+      {
+        "area": "openspec/changes/archive/2026-12-28-ops-incident-20261228-0018-node-cheap-6-6443/（原 openspec/changes/ops-incident-20261228-0018-node-cheap-6-6443/）",
+        "description": "为无 spec delta 的运维事故卡补齐 .openspec.yaml（schema: spec-driven、created: 2026-12-28、skip_specs: true），使 openspec validate --strict 通过，并用 openspec archive 将其从活跃区移入 2026-12-28 归档区，proposal/tasks/notes 原样保留。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-28-ops-incident-20261228-0018-node-cheap-6-6443/notes/op-20261228-0018.md",
+        "description": "核对处置记录包含现场核查、根因（拨号 host 用不可解析短名 + 两个 NXDOMAIN 陈旧域名放大 5xx 域数）、处置动作、验证与恢复确认，满足 tasks.yaml 的 operator-evidence（file-contains「恢复」）验收。"
+      },
+      {
+        "area": "lib/ops-probe-targets.json、scripts/tide-ops-probe.mjs、scripts/test-tide-ops-probe.mjs（前置工作包已合入）",
+        "description": "节点拨号改用可解析地址 cheap6.mesh.finddata.cn 并保留 cheap-6:6443/2379 展示标签，移除 api.finddatatech.cloud、serving.finddatatech.cloud 两个无 DNS 记录的陈旧域名，并加回归测试钉住 14 个在册公网域与告警文案。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-093959/pkt-017-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全本工作包的变更摘要对象实例（summary/changes/verification/risks/followUps 与真实 refs），status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node -e 'const fs=require(\"fs\");const t=fs.readFileSync(\"openspec/changes/ops-incident-20261228-0018-node-cheap-6-6443/notes/op-20261228-0018.md\",\"utf8\");console.log(JSON.stringify({exists:true,containsRecovery:t.includes(\"恢复\"),bytes:Buffer.byteLength(t)}))'",
+        "result": "{\"exists\":true,\"containsRecovery\":true,\"bytes\":6401}",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate ops-incident-20261228-0018-node-cheap-6-6443 --strict",
+        "result": "Change 'ops-incident-20261228-0018-node-cheap-6-6443' is valid（skip_specs 已设置，零 delta 接受），exit=0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive ops-incident-20261228-0018-node-cheap-6-6443 --yes",
+        "result": "Task status: ✓ Complete；Change 'ops-incident-20261228-0018-node-cheap-6-6443' archived as '2026-12-28-ops-incident-20261228-0018-node-cheap-6-6443'，exit=0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-tide-ops-probe.mjs",
+        "result": "tests 11 / pass 11 / fail 0",
+        "status": "passed"
+      },
+      {
+        "command": "validateObjectDocument(worktree=repoRoot, change-summary doc)",
+        "result": "present：对象实例有效（doc-change-summary@1.0.0 · review），refs 全部可解析",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无空白/冲突标记错误，exit=0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "仓库内仍有其他同批 ops-incident 事故卡处于 complete-but-open（分属并行工作包），scripts/test-openspec-archive-hygiene.mjs 整体在它们归档前仍会报红，与本卡无关。",
+      "线上 LaunchAgent 运行的是 paas-tide-pump-wt 工作树的 tide-ops-probe.mjs；api/serving 陈旧 endpointStreaks 计数需该工作树同步修复后的目标清单才会归零。"
+    ],
+    "followUps": [
+      "其余 ops-incident-*.md 事故卡由各自工作包按同一流程补齐 .openspec.yaml（skip_specs: true）并用 openspec archive 归档。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "op-evidence",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261228-0018-node-cheap-6-6443/notes/op-20261228-0018.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261228-0018-node-cheap-6-6443/tasks.yaml"
+    },
+    {
+      "id": "probe-targets",
+      "path": "../../../../../lib/ops-probe-targets.json"
+    },
+    {
+      "id": "probe-tests",
+      "path": "../../../../../scripts/test-tide-ops-probe.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "补全 blocks（summary/changes/verification/risks/followUps）与真实 refs，status 置为 review；记录 ops-incident-20261228-0018-node-cheap-6-6443 的收尾归档证据"
+    }
+  ]
+}
