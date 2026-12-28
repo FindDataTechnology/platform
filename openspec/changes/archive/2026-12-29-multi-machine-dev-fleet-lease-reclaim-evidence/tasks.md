@@ -20,5 +20,5 @@
 
 ## Workflow follow-up
 
-- 归档时把 `specs/tide-node-lease-reclaim/spec.md` 合并进 `openspec/specs/tide-node-lease-reclaim/spec.md`，由 Tide gate/verdict 按 `acceptance.yaml` 的场景证据结算故事状态（不手改 `status`）。
+- 已用 `openspec archive multi-machine-dev-fleet-lease-reclaim-evidence --yes --json` 归档到 `openspec/changes/archive/2026-12-29-multi-machine-dev-fleet-lease-reclaim-evidence/`，并把 `specs/tide-node-lease-reclaim/spec.md` 合并进主规格 `openspec/specs/tide-node-lease-reclaim/spec.md`（3 条 Requirement 新增，并补写主规格 `## Purpose`）；Goal Loop 扫描不再产出本 change 活跃缺口且 `us-mm-lease-reclaim` 无 story gap；故事 `status` 保持 `draft`，由 Tide gate/verdict 按 `acceptance.yaml` 的场景证据结算（不手改 `status`）。
 - 后续若调整租约存活信号或回收路由，同步更新 `lib/node-lease-reclaim.test.js` 与场景探针，保持 A1/A2 用例名与 TAP 通过条数判据。
