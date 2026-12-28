@@ -39,7 +39,7 @@ import {
   decideSprintGate,
 } from "../../lib/facet-sprint.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "include-planned", "force", "no-blueprints", "no-changes", "auto-integrate", "no-auto-integrate", "auto-land", "no-auto-land", "no-push", "revoke", "no-history"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "include-planned", "retry-failed", "force", "no-blueprints", "no-changes", "auto-integrate", "no-auto-integrate", "auto-land", "no-auto-land", "no-push", "revoke", "no-history"]);
 // Candidate ids already covered by a prior/active sprint in these states are
 // not planned again automatically. `interrupted` is intentionally absent: a
 // quota/timeout-interrupted packet is retried by a fresh packet in the next
@@ -55,11 +55,11 @@ const NOISE_PATHS = new Set([".facet-chat-session.json", ".facet-acp-sessions.js
 
 const USAGE = [
   "facet mode recommend [--goal \"...\"] [--repo .] [--sprint-dir dir] [--no-history] [--json]",
-  "facet sprint plan --repo . [--mode fast-sprint|recommend|none] [--goal \"...\"] [--limit 18] [--capacity 18] [--blueprint name] [--domain d] [--include-changes] [--id id] [--name label] [--dir dir] [--out sprint.json]",
+  "facet sprint plan --repo . [--mode fast-sprint|recommend|none] [--goal \"...\"] [--limit 18] [--capacity 18] [--blueprint name] [--domain d] [--include-changes] [--include-planned] [--retry-failed] [--id id] [--name label] [--dir dir] [--out sprint.json]",
   "facet sprint list [--dir dir]",
   "facet sprint show --id sprintId [--dir dir]",
   "facet sprint run --id sprintId [--capacity 1..18] [--harness doubao-acp] [--only pkt-001,pkt-002] [--force] [--auto-integrate] [--auto-land] [--land-remote gitee] [--verify-command '...'] [--timeout-ms 1800000] [--dir dir]",
-  "facet sprint loop [--repo .] [--mode fast-sprint|recommend|none] [--limit 200] [--capacity 18] [--harness doubao-acp] [--id id] [--name label] [--no-auto-integrate] [--no-auto-land] [--land-remote gitee] [--verify-command '...'] [--dir dir]",
+  "facet sprint loop [--repo .] [--mode fast-sprint|recommend|none] [--limit 200] [--capacity 18] [--harness doubao-acp] [--id id] [--name label] [--include-changes] [--include-planned] [--retry-failed] [--no-auto-integrate] [--no-auto-land] [--land-remote gitee] [--verify-command '...'] [--dir dir]",
   "facet sprint status --id sprintId [--dir dir]",
   "facet sprint recover --id sprintId [--dir dir]",
   "facet sprint cleanup --id sprintId [--dir dir]",
@@ -204,8 +204,11 @@ function normalizeRepoRoot(raw) {
 //    failed land are released back to planning;
 //  - landed integrated / `no_changes` candidates that are STILL present in the
 //    live gap scan get at most FACET_SPRINT_CLOSURE_PASSES (default 1) closure
-//    packets to finish verification/archival instead of silently vanishing.
-function planCandidatePolicy(records, sprintId, { env = process.env, repoRoot = null } = {}) {
+//    packets to finish verification/archival instead of silently vanishing;
+//  - `failed` stays a permanent skip by default; explicit `retryFailed` only
+//    releases historical `failed` entries (e.g. operator-approved one-time
+//    retry after an infrastructure failure) without bypassing other skip states.
+function planCandidatePolicy(records, sprintId, { env = process.env, repoRoot = null, retryFailed = false } = {}) {
   const excluded = new Set();
   const failureCounts = new Map();
   const covered = new Map();
@@ -255,6 +258,7 @@ function planCandidatePolicy(records, sprintId, { env = process.env, repoRoot = 
         covered.set(candidateId, prev);
         continue;
       }
+      if (status === "failed" && retryFailed) continue;
       if (PLANNED_SKIP_STATUSES.has(status)) excluded.add(candidateId);
       else if (PLANNED_REPLAN_FAILURE_STATUSES.has(status)) failureCounts.set(candidateId, (failureCounts.get(candidateId) ?? 0) + 1);
     }
@@ -330,7 +334,11 @@ function runPlan({ flags }) {
   const dir = flags.dir ? path.resolve(flags.dir) : sprintStoreDir();
   const policy = flags["include-planned"]
     ? { excluded: [], prior: new Map() }
-    : planCandidatePolicy(listSprintRecords(storeOpts(flags)), sprintId, { env: process.env, repoRoot: repo });
+    : planCandidatePolicy(listSprintRecords(storeOpts(flags)), sprintId, {
+      env: process.env,
+      repoRoot: repo,
+      retryFailed: Boolean(flags["retry-failed"]),
+    });
   const excludeIds = policy.excluded;
   const modeSources = new Set(Array.isArray(planning.sources) ? planning.sources : []);
   const scanBlueprints = !flags["no-blueprints"] && (!modeSources.size || modeSources.has("blueprints"));

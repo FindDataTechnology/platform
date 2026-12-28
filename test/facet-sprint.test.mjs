@@ -629,6 +629,35 @@ test("facet sprint plan dedupes across records, replans interrupted, and skips e
   }
 });
 
+test("facet sprint --retry-failed releases only historical failed candidates", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-retry-failed-"));
+  try {
+    let r = await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "2", "--id", "first", "--dir", store]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.stats.total, 2);
+    const firstIds = r.out.packets.map((p) => p.candidateId);
+    const firstRecordPath = path.join(store, "first.json");
+    const firstRecord = JSON.parse(fs.readFileSync(firstRecordPath, "utf8"));
+    firstRecord.packets[0].status = "failed";
+    firstRecord.packets[1].status = "blocked";
+    fs.writeFileSync(firstRecordPath, JSON.stringify(firstRecord, null, 2) + "\n");
+
+    r = await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "2", "--id", "default-skip", "--dir", store]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.stats.total, 1, "failed and blocked stay skipped; only the uncovered third story remains");
+    assert.ok(!firstIds.includes(r.out.packets[0].candidateId));
+
+    r = await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "2", "--id", "retry-failed", "--dir", store, "--retry-failed"]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.stats.total, 1, "--retry-failed only releases historical failed candidates");
+    assert.equal(r.out.packets[0].candidateId, firstIds[0]);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
 test("facet sprint replans unlanded integrated candidates after a land failure", async () => {
   const repo = makeRepo();
   const remote = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-remote-"));

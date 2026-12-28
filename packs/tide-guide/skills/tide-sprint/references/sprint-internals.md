@@ -23,7 +23,7 @@ facet mode use <modeId|none> --repo . [--dir <modesDir>] [--file <activeFile>]
 
 # Sprint 生命周期
 facet sprint plan --repo . [--mode <modeId|recommend|auto|none>] [--goal "<goal>"] [--sprint-dir <sprintDir>] [--no-history] [--limit <1..200>] [--capacity <1..18>]
-  [--blueprint <name>] [--domain <name>] [--include-changes] [--include-planned]
+  [--blueprint <name>] [--domain <name>] [--include-changes] [--include-planned] [--retry-failed]
   [--id <sprintId>] [--name <label>] [--dir <sprintDir>] [--out <file>] [--dry-run]
 facet sprint list  [--dir <sprintDir>]
 facet sprint show  --id <sprintId> [--dir <sprintDir>]
@@ -32,7 +32,7 @@ facet sprint run   --id <sprintId> [--mode <modeId|none>] [--capacity <1..18>]
   [--auto-integrate|--no-auto-integrate] [--auto-land|--no-auto-land] [--land-remote <remote>]
   [--verify-command <cmd>] [--timeout-ms <ms>] [--dir <sprintDir>] [--dry-run]
 facet sprint loop  [--repo .] [--mode <modeId|none>] [--limit <1..200>] [--capacity <1..18>]
-  [--harness <doubao-acp|...>] [--id <sprintId>] [--name <label>] [--include-changes] [--include-planned]
+  [--harness <doubao-acp|...>] [--id <sprintId>] [--name <label>] [--include-changes] [--include-planned] [--retry-failed]
   [--no-auto-integrate] [--no-auto-land] [--land-remote <remote>] [--verify-command <cmd>]
   [--timeout-ms <ms>] [--dir <sprintDir>]
 facet sprint status --id <sprintId> [--dir <sprintDir>]
@@ -88,7 +88,7 @@ manifest 关键字段（完整校验在 `lib/development-modes.js`）：
 
 - `sprint plan` 调用 `scanRepoGaps` 实时扫描：fast-sprint 的 `sources=["blueprints","changes"]` 会同时纳入蓝图非 verified ready 故事和活跃 `openspec/changes/*/tasks.md` 缺口，不需要额外 `--include-changes`。
 - 默认按 `groupBy=blueprint` 轮转选取（`round-robin`），避免 18 个会话都落在同一蓝图；fast-sprint 默认 `capacity=18`、`limit=200`。
-- 默认跳过同一 sprint 库中已被其它记录覆盖的候选（`queued/running/awaiting_integration/integrated/no_changes/blocked/failed/needs_attention`），去重按 `record.repoRoot` 隔离；`interrupted` 不跳过，下一批可用新 worktree 重跑同一缺口；`merge_conflict` / `verify_failed` 也在后续批次新鲜重跑，但按候选累计失败次数有界（默认最多 2 次，`FACET_SPRINT_ATTENTION_REPLAN_RETRIES` 可调，达到上限后停止自动重入）；`--include-planned` 绕过去重。`integrated` 以落地证明（`packet.landedAt/landedSha` 或记录级成功 `landedSha`）为准：`lastLandError` 批次中未落地的 `integrated` 会释放回规划并注入 `prior.landFailed` 提示；已落地 `integrated`/`no_changes` 但仍在实时缺口扫描中的候选默认获得 1 次收口包（`prior.closure`，`FACET_SPRINT_CLOSURE_PASSES` 默认 1，设 0 关闭），提示词要求 change 补完/归档、story 补可执行证据 change 并登记 `links.changes`（禁止手改 `status: verified`），收口包落地后仍命中则重新跳过。
+- 默认跳过同一 sprint 库中已被其它记录覆盖的候选（`queued/running/awaiting_integration/integrated/no_changes/blocked/failed/needs_attention`），去重按 `record.repoRoot` 隔离；`interrupted` 不跳过，下一批可用新 worktree 重跑同一缺口；`merge_conflict` / `verify_failed` 也在后续批次新鲜重跑，但按候选累计失败次数有界（默认最多 2 次，`FACET_SPRINT_ATTENTION_REPLAN_RETRIES` 可调，达到上限后停止自动重入）；`--include-planned` 绕过去重；`--retry-failed` 只额外释放历史 `failed` 候选（人工确认后的一次性重试，默认仍跳过；不绕过 `blocked/needs_attention`、重入上限或收口限制）。`integrated` 以落地证明（`packet.landedAt/landedSha` 或记录级成功 `landedSha`）为准：`lastLandError` 批次中未落地的 `integrated` 会释放回规划并注入 `prior.landFailed` 提示；已落地 `integrated`/`no_changes` 但仍在实时缺口扫描中的候选默认获得 1 次收口包（`prior.closure`，`FACET_SPRINT_CLOSURE_PASSES` 默认 1，设 0 关闭），提示词要求 change 补完/归档、story 补可执行证据 change 并登记 `links.changes`（禁止手改 `status: verified`），收口包落地后仍命中则重新跳过。
 - 每个 packet 记录 `objective/evidence/scope/acceptance/changedFiles/group/materials/documents` 等；sprint 记录在 `~/.facet/sprint/<sprintId>.json`（`--dir` 可改）。
 - 批次名称：`sprintId` 是机器主键；`--name <label>` 可选写入 `sprint.name`（空白压缩、截断 80 字）。未显式命名时读取面动态推导（不迁移历史）：`storyGroups` ≤3 组用 `、` 拼标题（单个最多 28 字），>3 组取前两 + ` 等 N 个分组`，无分组回退 `<模式名> · MM-DD HH:mm`；`plan/list/show/status` 与 API 输出 `name` 与 `nameSource`（`explicit` / `auto`）。
 - 工作包状态机：`queued` → `running` → `awaiting_integration`（有提交）/ `no_changes` / `blocked` / `failed` / `interrupted`；集成后 `integrated` / `merge_conflict` / `verify_failed` / `needs_attention`。sprint 级状态含 `paused_low_disk`、`paused_systemic_acp`。
