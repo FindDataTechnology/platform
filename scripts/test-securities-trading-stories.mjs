@@ -2,7 +2,7 @@
 // lane-skip: parameterized probe — requires --story/--scenario（无参被单元分片收集不算失败）
 // securities-trading 故事场景判据（us-sec-account-summary / us-sec-deterministic-replay /
 // us-sec-fill-receipt / us-sec-market-order / us-sec-limit-order / us-sec-quant-evidence /
-// us-sec-order-history / us-sec-portfolio-breakdown）。
+// us-sec-order-history / us-sec-portfolio-breakdown / us-sec-reject-reasons）。
 //
 // 验收（product-blueprints/securities-trading.yaml）：
 //   acc-sec-1 登录路径：演示账户的真实回执（domains.json demo.sample）字段齐全，
@@ -29,6 +29,11 @@
 //             账本流水（journal）留下 CANCEL 记录。
 //   acc-sec-limit-3 撤单/改单引用不存在的订单号：明确报 ORDER_NOT_FOUND（订单不存在），
 //             不静默成功、不改动账户/订单/流水。
+//   acc-sec-rj-1 模拟账户 cash_balance 低于买单所需 → 提交市价买单被拒，
+//             返回明确原因码 INSUFFICIENT_CASH（余额不足）且账户/成交/订单不变；
+//             同一账户小额买单能成交，证明是规则拒单而非系统故障。
+//   acc-sec-rj-2 对标的不存在的订单 → 拒绝原因码 SYMBOL_NOT_TRADABLE（标的不可交易），
+//             市价/一句话/限价一致，区别于余额不足 INSUFFICIENT_CASH 与数量不合规 INVALID_QUANTITY。
 //   acc-sec-5 调用者身份已注入（逐请求委托，body.caller 无效）调 compute_sma →
 //             返回带计算证据的指标结果：value/params/warmup 齐全，evidence 六字段含
 //             计算步骤（label）与参数（source 内 window=N）；同输入两次逐字段一致，越界数据点名拒绝。
@@ -48,6 +53,7 @@
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-fill-receipt --scenario acc-sec-fr-1
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-market-order --scenario acc-sec-3
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-limit-order --scenario acc-sec-limit-1
+//      node scripts/test-securities-trading-stories.mjs --story us-sec-reject-reasons --scenario acc-sec-rj-1
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-quant-evidence --scenario acc-sec-5
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-order-history --scenario acc-sec-oh-1
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-portfolio-breakdown --scenario acc-sec-bd-1
@@ -58,7 +64,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PaperTradingBoardAdapter } from "../lib/board-adapters.js";
 import { MarketDataArchive, ReplayDataMissingError, replayStrategy } from "../lib/securities-replay.js";
-import { PaperFillLedger, reconcileFillReceipts, reconcilePortfolioBreakdown } from "../lib/securities-fill-receipt.js";
+import { PaperFillLedger, REJECTION_CODES, reconcileFillReceipts, reconcilePortfolioBreakdown } from "../lib/securities-fill-receipt.js";
 import { LimitOrderError, PaperLimitOrderLedger } from "../lib/securities-limit-order.js";
 import { registerSecuritiesReplayRoutes } from "../server/routes/securities-replay.js";
 import { registerSecuritiesFillReceiptRoutes } from "../server/routes/securities-fill-receipts.js";
@@ -1581,6 +1587,173 @@ async function portfolioBreakdownAcc2() {
     + ` 无 provider 账户回退 last_fill_price 13 @ 2026-12-23T01:00:00Z（order:bd-4）；未知格/未知账户 404 具名`;
 }
 
+// ── us-sec-reject-reasons 场景 ──────────────────────────────────────────────
+async function rejectReasonsAcc1() {
+  assert(REJECTION_CODES.INSUFFICIENT_CASH === "INSUFFICIENT_CASH", "拒单原因码词表缺少 INSUFFICIENT_CASH");
+
+  // Given：模拟账户 cash_balance=500 低于买单所需（100×10 + 5 手续费 = 1005）
+  const ledger = new PaperFillLedger({ accountId: "pt-rj-1", startingCash: "500" });
+  const call = paperRouteHarness(ledger);
+  const before = JSON.stringify(ledger.summary());
+
+  // When：提交结构化市价买单
+  const rejected = call("post", "/api/securities-trading/paper/orders", {
+    order_id: "ord-rj-1", symbol: "600519", side: "BUY", quantity: 100, price: "10", fee: "5",
+    ts: "2026-12-29T01:00:00Z",
+  });
+  assert(rejected.statusCode === 422,
+    `余额不足应 422，实际 ${rejected.statusCode} ${JSON.stringify(rejected.body)}`);
+  assert(rejected.body?.ok === false, "拒单响应不能 ok=true");
+  assert(rejected.body?.error?.code === REJECTION_CODES.INSUFFICIENT_CASH,
+    `余额不足原因码漂移：${JSON.stringify(rejected.body?.error)}`);
+  assert(String(rejected.body.error.message).includes("余额不足"),
+    `拒单说明须含余额不足：${rejected.body.error.message}`);
+  assert(rejected.body.error.field === "cash_balance",
+    `拒单字段应指向 cash_balance：${JSON.stringify(rejected.body.error)}`);
+  assert(!("receipt" in rejected.body) && !("fill" in rejected.body),
+    "被拒单响应不得携带 receipt/fill");
+  assert(JSON.stringify(ledger.summary()) === before, "被拒买单不得改账户摘要");
+  assert(ledger.fills().length === 0 && ledger.receiptFor("ord-rj-1") === null,
+    "被拒买单不得入账或生成回执");
+
+  // 只读账户面保持不变
+  const account = call("get", "/api/securities-trading/paper/accounts/pt-rj-1");
+  assert(account.statusCode === 200 && account.body.account.cash_balance === "500",
+    `拒单后账户现金漂移：${JSON.stringify(account.body?.account)}`);
+  assert(JSON.stringify(account.body.positions) === "[]" && account.body.fills_count === 0,
+    "拒单后持仓/成交数必须不变");
+  const fills = call("get", "/api/securities-trading/paper/accounts/pt-rj-1/fills");
+  assert(fills.statusCode === 200 && fills.body.fills.length === 0, "拒单后成交列表必须为空");
+
+  // 一句话市价买单同拒（行情源给出报价，但资金校验仍会拒绝该单）
+  const sentenceLedger = new PaperFillLedger({
+    accountId: "pt-rj-1s", startingCash: "500", quoteProvider: () => ({ price: "10", fee: "5" }),
+  });
+  const sentenceCall = paperRouteHarness(sentenceLedger);
+  const sentenceBefore = JSON.stringify(sentenceLedger.summary());
+  const sentenceRejected = sentenceCall("post", "/api/securities-trading/paper/orders", {
+    sentence: "买入 100 股 600519", order_id: "ord-rj-1s", ts: "2026-12-29T01:00:30Z",
+  });
+  assert(sentenceRejected.statusCode === 422
+    && sentenceRejected.body?.error?.code === REJECTION_CODES.INSUFFICIENT_CASH,
+  `一句话余额不足应 422 INSUFFICIENT_CASH：${sentenceRejected.statusCode} ${JSON.stringify(sentenceRejected.body)}`);
+  assert(JSON.stringify(sentenceLedger.summary()) === sentenceBefore, "一句话被拒买单不得改账户");
+
+  // 同一账户改下 10 股 @10 + fee 5 正常成交（现金 500 - 105 = 395），证明是规则拒绝而非系统故障
+  const ok = call("post", "/api/securities-trading/paper/orders", {
+    order_id: "ord-rj-1-ok", symbol: "600519", side: "BUY", quantity: 10, price: "10", fee: "5",
+    ts: "2026-12-29T01:01:00Z",
+  });
+  assert(ok.statusCode === 200 && ok.body?.receipt?.status === "FILLED",
+    `小额买单应正常成交：${ok.statusCode} ${JSON.stringify(ok.body)}`);
+  assert(ok.body.summary.account.cash_balance === "395",
+    `小额成交后现金漂移：${JSON.stringify(ok.body.summary?.account)}`);
+
+  return `cash_balance=500 低于 100 股 @10+fee5 所需 1005 → 422 INSUFFICIENT_CASH（message 含余额不足、`
+    + ` field=cash_balance、无 receipt/fill）；账户摘要/持仓/成交逐字段不变且不入账；`
+    + `同一账户 10 股 @10+fee5 正常成交（现金 395）；一句话市价买单同拒`;
+}
+
+async function rejectReasonsAcc2() {
+  assert(REJECTION_CODES.SYMBOL_NOT_TRADABLE === "SYMBOL_NOT_TRADABLE"
+    && REJECTION_CODES.INVALID_QUANTITY === "INVALID_QUANTITY",
+  "拒单原因码词表缺少 SYMBOL_NOT_TRADABLE / INVALID_QUANTITY");
+
+  // Given：现金充足账户（默认可交易标的 600519/007355）
+  const ledger = new PaperFillLedger({ accountId: "pt-rj-2", startingCash: "100000" });
+  const call = paperRouteHarness(ledger);
+  const before = JSON.stringify(ledger.summary());
+
+  // When：提交标的不存在的市价买单
+  const rejected = call("post", "/api/securities-trading/paper/orders", {
+    order_id: "ord-rj-2", symbol: "999999", side: "BUY", quantity: 100, price: "10", fee: "5",
+    ts: "2026-12-29T02:00:00Z",
+  });
+  assert(rejected.statusCode === 422,
+    `标的不可交易应 422，实际 ${rejected.statusCode} ${JSON.stringify(rejected.body)}`);
+  assert(rejected.body?.ok === false, "拒单响应不能 ok=true");
+  assert(rejected.body?.error?.code === REJECTION_CODES.SYMBOL_NOT_TRADABLE,
+    `标的原因码漂移：${JSON.stringify(rejected.body?.error)}`);
+  assert(String(rejected.body.error.message).includes("标的不可交易")
+    && String(rejected.body.error.message).includes("999999"),
+  `拒单说明须指明标的不可交易与 999999：${rejected.body.error.message}`);
+  assert(rejected.body.error.field === "symbol" && rejected.body.error.symbol === "999999",
+    `标的错误必须点名 symbol=999999：${JSON.stringify(rejected.body.error)}`);
+  assert(!("receipt" in rejected.body) && !("fill" in rejected.body),
+    "被拒单响应不得携带 receipt/fill");
+  assert(JSON.stringify(ledger.summary()) === before, "标的不可交易拒单不得改账户摘要");
+  assert(ledger.fills().length === 0 && ledger.receiptFor("ord-rj-2") === null,
+    "标的不可交易拒单不得入账或生成回执");
+
+  // 一句话未知标的：即使没有行情源也必须先报 SYMBOL_NOT_TRADABLE，而不是 no_quote
+  const sentence = call("post", "/api/securities-trading/paper/orders", {
+    sentence: "买入 100 股 999999", order_id: "ord-rj-2-sentence", ts: "2026-12-29T02:00:30Z",
+  });
+  assert(sentence.statusCode === 422
+    && sentence.body?.error?.code === REJECTION_CODES.SYMBOL_NOT_TRADABLE,
+  `一句话未知标的应 422 SYMBOL_NOT_TRADABLE：${sentence.statusCode} ${JSON.stringify(sentence.body)}`);
+  assert(JSON.stringify(ledger.summary()) === before, "一句话未知标的拒单不得改账户");
+
+  // 限价单同一标的：422 SYMBOL_NOT_TRADABLE，且账户/订单/流水不变
+  const limitLedger = new PaperLimitOrderLedger({ accountId: "pt-rj-2-lo", startingCash: "100000" });
+  const limitCall = limitOrderRouteHarness(limitLedger);
+  const limitBefore = JSON.stringify({
+    summary: limitCall("get", "/api/securities-trading/paper/limit-orders/summary").body,
+    orders: limitCall("get", "/api/securities-trading/paper/limit-orders").body,
+  });
+  const limit = limitCall("post", "/api/securities-trading/paper/limit-orders", {
+    order_id: "ord-rj-2-limit", symbol: "999999", side: "BUY", quantity: 100, price: "10", fee: "5",
+    ts: "2026-12-29T02:01:00Z",
+  });
+  assert(limit.statusCode === 422 && limit.body?.error?.code === REJECTION_CODES.SYMBOL_NOT_TRADABLE,
+    `限价未知标的应 422 SYMBOL_NOT_TRADABLE：${limit.statusCode} ${JSON.stringify(limit.body)}`);
+  assert(limit.body.error.field === "symbol" && limit.body.error.symbol === "999999",
+    `限价标的错误必须点名 symbol=999999：${JSON.stringify(limit.body.error)}`);
+  assert(limitLedger.orders().length === 0 && limitLedger.journal().length === 0,
+    "标的不可交易限价单不得落单或记账");
+  const limitAfter = JSON.stringify({
+    summary: limitCall("get", "/api/securities-trading/paper/limit-orders/summary").body,
+    orders: limitCall("get", "/api/securities-trading/paper/limit-orders").body,
+  });
+  assert(limitAfter === limitBefore, "限价标的不可交易拒单不得改账户/订单/流水");
+
+  // 与余额不足、数量不合规的拒绝原因码两两不同
+  const lowCash = new PaperFillLedger({ accountId: "pt-rj-2-cash", startingCash: "500" });
+  const lowCall = paperRouteHarness(lowCash);
+  const poor = lowCall("post", "/api/securities-trading/paper/orders", {
+    order_id: "ord-rj-2-cash", symbol: "600519", side: "BUY", quantity: 100, price: "10", fee: "5",
+    ts: "2026-12-29T02:02:00Z",
+  });
+  assert(poor.statusCode === 422 && poor.body?.error?.code === REJECTION_CODES.INSUFFICIENT_CASH,
+    `对照余额不足应 422 INSUFFICIENT_CASH：${poor.statusCode} ${JSON.stringify(poor.body)}`);
+  const badQty = call("post", "/api/securities-trading/paper/orders", {
+    order_id: "ord-rj-2-qty", symbol: "600519", side: "BUY", quantity: 0, price: "10", fee: "5",
+    ts: "2026-12-29T02:03:00Z",
+  });
+  assert(badQty.statusCode === 422 && badQty.body?.error?.code === REJECTION_CODES.INVALID_QUANTITY,
+    `对照数量不合规应 422 INVALID_QUANTITY：${badQty.statusCode} ${JSON.stringify(badQty.body)}`);
+  assert(badQty.body.error.field === "quantity", "数量拒单必须点名 field=quantity");
+  assert(rejected.body.error.code !== poor.body.error.code
+    && rejected.body.error.code !== badQty.body.error.code
+    && poor.body.error.code !== badQty.body.error.code,
+  "标的不可交易/余额不足/数量不合规三种原因码必须两两不同");
+  assert(JSON.stringify(ledger.summary()) === before, "对照拒单不得改账户摘要");
+
+  // 可交易标的 600519 仍正常成交（证明系统可用）
+  const ok = call("post", "/api/securities-trading/paper/orders", {
+    order_id: "ord-rj-2-ok", symbol: "600519", side: "BUY", quantity: 100, price: "10", fee: "5",
+    ts: "2026-12-29T02:04:00Z",
+  });
+  assert(ok.statusCode === 200 && ok.body?.receipt?.status === "FILLED",
+    `可交易标的应正常成交：${ok.statusCode} ${JSON.stringify(ok.body)}`);
+  assert(ok.body.summary.account.cash_balance === "98995",
+    `可交易标的成交后现金漂移：${JSON.stringify(ok.body.summary?.account)}`);
+
+  return `标的 999999 市价单/一句话/限价单均 422 SYMBOL_NOT_TRADABLE（field=symbol 点名 999999、`
+    + ` 无 receipt/fill、账户与流水逐字段不变），区别于 INSUFFICIENT_CASH 与 INVALID_QUANTITY（均 422 但码不同）；`
+    + `可交易标的 600519 正常成交（现金 98995）`;
+}
+
 const CHECKS = {
   "us-sec-account-summary.acc-sec-1": accountSummaryAcc1,
   "us-sec-account-summary.acc-sec-2": publicFaceAcc2,
@@ -1599,6 +1772,8 @@ const CHECKS = {
   "us-sec-order-history.acc-sec-oh-2": orderHistoryAcc2,
   "us-sec-portfolio-breakdown.acc-sec-bd-1": portfolioBreakdownAcc1,
   "us-sec-portfolio-breakdown.acc-sec-bd-2": portfolioBreakdownAcc2,
+  "us-sec-reject-reasons.acc-sec-rj-1": rejectReasonsAcc1,
+  "us-sec-reject-reasons.acc-sec-rj-2": rejectReasonsAcc2,
 };
 
 if (all) {

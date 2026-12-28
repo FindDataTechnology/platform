@@ -206,6 +206,50 @@ test("错单不静默成功：不存在订单 404 ORDER_NOT_FOUND，终态 409�
   assert.equal(amendCancelled.body.error.code, "ORDER_NOT_OPEN");
 });
 
+test("限价单拒单原因码：标的不可交易/数量不合规 422 且码互异，区别于余额不足且不改账户/订单/流水", () => {
+  const { call, ledger } = harness();
+  const snapshot = () => JSON.stringify({
+    summary: call("get", "/api/securities-trading/paper/limit-orders/summary").body,
+    orders: call("get", "/api/securities-trading/paper/limit-orders").body,
+    journal: call("get", "/api/securities-trading/paper/limit-orders/journal").body,
+  });
+  const before = snapshot();
+
+  const badSymbol = call("post", "/api/securities-trading/paper/limit-orders", {
+    ...LIMIT_ORDER, order_id: "lim-rj-sym", symbol: "999999",
+  });
+  assert.equal(badSymbol.statusCode, 422);
+  assert.equal(badSymbol.body.ok, false);
+  assert.equal(badSymbol.body.error.code, "SYMBOL_NOT_TRADABLE");
+  assert.equal(badSymbol.body.error.field, "symbol");
+  assert.equal(badSymbol.body.error.symbol, "999999");
+  assert.ok(badSymbol.body.error.message.includes("标的不可交易"));
+
+  const badQty = call("post", "/api/securities-trading/paper/limit-orders", {
+    ...LIMIT_ORDER, order_id: "lim-rj-qty", quantity: 0,
+  });
+  assert.equal(badQty.statusCode, 422);
+  assert.equal(badQty.body.error.code, "INVALID_QUANTITY");
+  assert.equal(badQty.body.error.field, "quantity");
+
+  const poor = call("post", "/api/securities-trading/paper/limit-orders", {
+    ...LIMIT_ORDER, order_id: "lim-rj-poor", quantity: 20000,
+  });
+  assert.equal(poor.statusCode, 422);
+  assert.equal(poor.body.error.code, "INSUFFICIENT_CASH");
+  assert.notEqual(badSymbol.body.error.code, poor.body.error.code);
+  assert.notEqual(badSymbol.body.error.code, badQty.body.error.code);
+  assert.notEqual(poor.body.error.code, badQty.body.error.code);
+  assert.equal(snapshot(), before, "拒单不得改账户、订单或流水");
+  assert.equal(ledger.orders().length, 0);
+  assert.equal(ledger.journal().length, 0);
+
+  const ok = call("post", "/api/securities-trading/paper/limit-orders", { ...LIMIT_ORDER, order_id: "lim-rj-ok" });
+  assert.equal(ok.statusCode, 200);
+  assert.equal(ok.body.order.status, "PENDING");
+  assert.equal(ledger.orders().length, 1);
+});
+
 test("真实 loopback HTTP：挂单 → 行情部分成交 → 改单 → 撤单 → 流水；未知订单 404", async () => {
   const ledger = new PaperLimitOrderLedger({ accountId: "pt-http", startingCash: "100000" });
   const { match } = harness(ledger);
