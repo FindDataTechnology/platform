@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createSourceAlertRouter, detectSourceAnomaly } from "../lib/source-alert-router.js";
+import { guardWatermarkRegression } from "../lib/gov-watermark-regression.js";
 import { expandDossierTimeline } from "../lib/entity-dossier-timeline.js";
 import { askWhatWouldOverturn, readEntityDossier } from "../lib/entity-dossier.js";
 import { askPolicyScope, readPolicyScope } from "../lib/policy-scope-citation.js";
@@ -82,6 +83,13 @@ const rows = () => {
 
 const FIELDS = ["status", "watermark_published", "watermark_item_id", "last_success_at", "last_error", "consecutive_failures", "lag_p95_seconds"];
 const bySource = (id) => { const r = rows().find((x) => x.source === id); if (!r) fail(`样例缺 source=${id}`); return r; };
+// 水位回退护栏样例（stream_health 两轮快照契约形状，合成样例非 fd-info 实时回执）；
+// GOV_STORIES_WATERMARK_REGRESSION_FILE 可指向变异副本证判据会红。
+const WATERMARK_REGRESSION_DOC = () => {
+  const p = process.env.GOV_STORIES_WATERMARK_REGRESSION_FILE;
+  try { return p ? JSON.parse(readFileSync(p, "utf8")) : load("test/fixtures/gov/watermark-regression.json"); }
+  catch { fail(`水位回退护栏样例读不出（${p ?? "test/fixtures/gov/watermark-regression.json"}）`); }
+};
 
 const CHECKS = {
   "us-gov-source-streams.acc-gov-1": () => {
@@ -250,6 +258,158 @@ const CHECKS = {
     if (!/停更时长/.test(String(resCall.payload?.summary ?? ""))) fail("解除通知摘要未写明停更时长");
     if (router.state().length !== 0) fail("解除后活跃异常未清空");
     return `恢复检查发出解除通知，同通道 ${JSON.stringify(initialChannels)}，停更时长 ${resolved.downtime_seconds}s`;
+  },
+  // ── us-gov-watermark-regression-guard：水位回退不被当成正常推进吞掉 ──
+  "us-gov-watermark-regression-guard.acc-gov-reg-1": () => {
+    // 判词（契约形状，合成样例，非 fd-info 实时回执）：上一轮 T1/I1 → 下一轮
+    // watermark_published 早于 T1 或 watermark_item_id 不回指 I1 → 返回该源 regression 标记，
+    // 上次水位（T1/I1）与当前读数并排保留，高水位保留 T1/I1 不被静默覆盖。
+    const doc = WATERMARK_REGRESSION_DOC();
+    if (doc?._fixture?.kind !== "synthetic-contract-shape" || doc?._fixture?.not_a_receipt !== true) {
+      fail("水位回退护栏样例必须显式标注合成契约形状（非实时回执）");
+    }
+    const source = doc.source;
+    const previous = doc.previous_round;
+    const previousRow = (previous?.sources ?? []).find((row) => row?.source === source);
+    if (!previousRow?.watermark_published || !previousRow?.watermark_item_id) {
+      fail(`样例上一轮缺 ${source} 的水位 T1/I1`);
+    }
+    const T1 = previousRow.watermark_published;
+    const I1 = previousRow.watermark_item_id;
+
+    // 场景 A：watermark_published 早于 T1
+    const regressedTime = guardWatermarkRegression({
+      source,
+      previous,
+      stream_health: doc.current_round_time_regressed,
+    });
+    if (!regressedTime.ok) fail(`水位早于 T1 样例未跑通：${JSON.stringify(regressedTime.gaps)}`);
+    if (regressedTime.regression !== true || regressedTime.classification !== "regression") {
+      fail(`水位早于 T1 未标 regression：regression=${regressedTime.regression} classification=${regressedTime.classification}`);
+    }
+    if (!regressedTime.reasons.includes("watermark_time_regressed")) {
+      fail(`水位早于 T1 未给出 watermark_time_regressed：${JSON.stringify(regressedTime.reasons)}`);
+    }
+    if (regressedTime.previous?.watermark_published !== T1 || regressedTime.previous?.watermark_item_id !== I1) {
+      fail(`上次水位 ${T1}/${I1} 未原样保留：${JSON.stringify(regressedTime.previous)}`);
+    }
+    const regressedCurrent = regressedTime.current;
+    if (
+      !regressedCurrent ||
+      regressedCurrent.watermark_published === T1 ||
+      !(regressedCurrent.watermark_published_ms < regressedTime.previous.watermark_published_ms)
+    ) {
+      fail(`当前读数未与上次水位并排保留：${JSON.stringify(regressedCurrent)}`);
+    }
+    if (regressedTime.high_watermark?.watermark_published !== T1 || regressedTime.high_watermark?.watermark_item_id !== I1) {
+      fail(`回退后高水位被覆盖：${JSON.stringify(regressedTime.high_watermark)}（应保留 ${T1}/${I1}）`);
+    }
+    if (regressedTime.preserved_previous !== true) fail("回退后 preserved_previous 不为 true");
+
+    // 场景 B：watermark_item_id 不回指 I1（同水位时间不同条目 id）
+    const unlinked = guardWatermarkRegression({
+      source,
+      previous,
+      stream_health: doc.current_round_item_unlinked,
+    });
+    if (!unlinked.ok) fail(`条目不回指样例未跑通：${JSON.stringify(unlinked.gaps)}`);
+    if (unlinked.regression !== true || !unlinked.reasons.includes("watermark_item_unlinked")) {
+      fail(`条目 id 不回指 I1 未标 regression/watermark_item_unlinked：${JSON.stringify({ regression: unlinked.regression, reasons: unlinked.reasons })}`);
+    }
+    if (unlinked.previous?.watermark_item_id !== I1 || unlinked.current?.watermark_item_id === I1) {
+      fail("条目不回指样例未并排保留上一轮/当前条目 id");
+    }
+    if (unlinked.high_watermark?.watermark_published !== T1 || unlinked.high_watermark?.watermark_item_id !== I1) {
+      fail(`条目不回指时高水位未保留 ${T1}/${I1}：${JSON.stringify(unlinked.high_watermark)}`);
+    }
+
+    // 负例对照：正常推进（时间更晚 + 新条目）不得误报回退，高水位应推进到新水位
+    const advanced = guardWatermarkRegression({
+      source,
+      previous,
+      stream_health: doc.current_round_advance,
+    });
+    if (!advanced.ok) fail(`正常推进样例未跑通：${JSON.stringify(advanced.gaps)}`);
+    if (advanced.regression !== false || advanced.classification !== "ok") {
+      fail(`正常推进被误报回退：regression=${advanced.regression} reasons=${JSON.stringify(advanced.reasons)}`);
+    }
+    const advanceRow = (doc.current_round_advance?.sources ?? []).find((row) => row?.source === source);
+    if (!advanceRow) fail("正常推进样例缺目标来源行");
+    if (
+      advanced.high_watermark?.watermark_published !== advanceRow.watermark_published ||
+      advanced.high_watermark?.watermark_item_id !== advanceRow.watermark_item_id
+    ) {
+      fail("正常推进后高水位未更新为当前读数");
+    }
+    return `${source} T1=${T1} I1=${I1}：水位早于 T1 → regression（保留 ${T1}/${I1} 并排当前读数）；` +
+      "条目 id 不回指 I1 → regression + watermark_item_unlinked；正常推进不误报且高水位更新" +
+      "（合成契约样例，非 fd-info 实时回执）";
+  },
+  "us-gov-watermark-regression-guard.acc-gov-reg-2": () => {
+    // 判词：某来源当前 watermark_published=null（demo.sample 中的 govcn）与上一轮非空水位对照 →
+    // 判为异常候选并附 lag_p95_seconds 与 consecutive_failures，不把 null 当作 0 或正常水位。
+    const doc = WATERMARK_REGRESSION_DOC();
+    if (doc?._fixture?.kind !== "synthetic-contract-shape" || doc?._fixture?.not_a_receipt !== true) {
+      fail("水位回退护栏样例必须显式标注合成契约形状（非实时回执）");
+    }
+    const previous = doc.previous_round;
+    const prevGov = (previous?.sources ?? []).find((row) => row?.source === "govcn");
+    if (!prevGov?.watermark_published || !prevGov?.watermark_item_id) {
+      fail("样例上一轮缺 govcn 非空水位 T1/I1");
+    }
+    const T1 = prevGov.watermark_published;
+    const I1 = prevGov.watermark_item_id;
+
+    const govcn = bySource("govcn");
+    if (govcn.watermark_published !== null) {
+      fail(`demo.sample govcn 水位应为 null，实为 ${JSON.stringify(govcn.watermark_published)}`);
+    }
+
+    const out = guardWatermarkRegression({
+      source: "govcn",
+      previous,
+      stream_health: { sources: [govcn] },
+    });
+    if (!out.ok) fail(`govcn null 水位对照未跑通：${JSON.stringify(out.gaps)}`);
+    if (out.anomaly_candidate !== true) {
+      fail(`govcn null 水位未判为异常候选：classification=${out.classification}`);
+    }
+    if (out.classification === "ok") fail("govcn null 水位被当成正常水位");
+    if (!out.reasons.includes("watermark_missing_after_watermark")) {
+      fail(`govcn null 水位未标 watermark_missing_after_watermark：${JSON.stringify(out.reasons)}`);
+    }
+    if (out.current?.watermark_published !== null || out.current?.watermark_published_ms !== null) {
+      fail(`当前 null 水位被改写：${JSON.stringify(out.current)}`);
+    }
+    if (out.lag_p95_seconds !== govcn.lag_p95_seconds) {
+      fail(`异常候选未附 lag_p95_seconds=${govcn.lag_p95_seconds}，实为 ${out.lag_p95_seconds}`);
+    }
+    if (out.consecutive_failures !== govcn.consecutive_failures) {
+      fail(`异常候选未附 consecutive_failures=${govcn.consecutive_failures}，实为 ${out.consecutive_failures}`);
+    }
+    if (out.previous?.watermark_published !== T1 || out.previous?.watermark_item_id !== I1) {
+      fail("govcn 上次非空水位未并排保留");
+    }
+    if (out.high_watermark?.watermark_published !== T1 || out.high_watermark?.watermark_item_id !== I1) {
+      fail(`govcn 高水位被 null 覆盖：${JSON.stringify(out.high_watermark)}（应保留 ${T1}/${I1}）`);
+    }
+    if (out.current?.watermark_published === 0 || out.high_watermark?.watermark_published === 0) {
+      fail("null 水位被当作 0");
+    }
+
+    // 失败计数非零时同样随异常候选附出，不被吞掉
+    const failing = { ...govcn, consecutive_failures: 3 };
+    const failOut = guardWatermarkRegression({
+      source: "govcn",
+      previous,
+      stream_health: { sources: [failing] },
+    });
+    if (!failOut.ok || failOut.anomaly_candidate !== true || failOut.consecutive_failures !== 3) {
+      fail(`govcn 失败计数未随异常候选附出：${JSON.stringify({ ok: failOut.ok, anomaly_candidate: failOut.anomaly_candidate, consecutive_failures: failOut.consecutive_failures })}`);
+    }
+    return `govcn 当前 watermark_published=null vs 上一轮 ${T1}/${I1} → anomaly_candidate，` +
+      `附 lag_p95_seconds=${out.lag_p95_seconds}、consecutive_failures=${out.consecutive_failures}；` +
+      "null 保持 null 非 0 非正常水位，高水位保留上次非空读数（合成契约样例 + demo.sample 真实字段形状）";
   },
   "us-gov-dossier-timeline.acc-gov-tl-1": () => {
     // 判词：从实体档案展开完整时间线——事件按时间升序、每条带来源、条数与档案计数一致。

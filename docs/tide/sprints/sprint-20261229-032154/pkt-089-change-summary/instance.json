@@ -1,0 +1,141 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-089-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补齐 gov-politics 故事 us-gov-watermark-regression-guard（水位回退不被当成正常推进吞掉）的实现与场景证据：新增 lib/gov-watermark-regression.js 的 guardWatermarkRegression，对比相邻两轮 fd-info/stream_health 快照——水位早于上一轮或条目 id 不回指上一轮时标出 regression 并并排保留上次高水位（T1/I1）与当前读数，当前 watermark_published=null 对照上一轮非空水位判为异常候选并附 lag_p95_seconds 与 consecutive_failures；配套 12 条单测、合成契约样例与两条蓝图场景判据，全部通过。",
+    "changes": [
+      {
+        "area": "lib/gov-watermark-regression.js（新建）",
+        "description": "新增水位回退护栏纯函数 guardWatermarkRegression：按 source 对比上一轮（或上次高水位快照）与当前 stream_health 轮次；当前 watermark_published 早于 T1 时给出 watermark_time_regressed，当前 watermark_item_id 在水位未推进时与 I1 不一致、或显式链字段（previous_item_id/parent_item_id/supersedes/chain 等）不回指 I1 时给出 watermark_item_unlinked，两者均令该源 regression=true、classification=regression；结果同时保留 previous(T1/I1) 与 current 读数并排，高水位保持 T1/I1（preserved_previous=true）不被静默覆盖；当前 watermark_published=null 对照上一轮非空水位判为 anomaly_candidate（watermark_missing_after_watermark）并附当前行 lag_p95_seconds 与 consecutive_failures，null 保持 null 不当作 0 或正常水位；非法/零时间戳、缺条目 id、不可读载荷 fail-closed 并给出 gaps；支持 {sources:[...]}/{rows:[...]}/数组/单行与 MCP 包装，high_watermark_snapshot 可回灌为下一轮 previous 以持续对照最后高水位。模块内自带时间解析，不依赖并行工作树外的 gov-stream-diff.js。"
+      },
+      {
+        "area": "lib/gov-watermark-regression.test.mjs（新建）",
+        "description": "新增 12 条 node:test 单测：水位早于 T1 标 regression 并并排保留 T1/I1 与当前读数；同水位不同 item id 标 watermark_item_unlinked；显式链字段不回指 I1 标 regression（指向 I1 的链为正常推进）；正常推进不误报且高水位更新；null 水位对照上一轮非空水位判异常候选并附 lag_p95_seconds/consecutive_failures 且不当作 0；null 且无上一轮水位仍为异常候选；非法/零/纪元零水位与缺 item id fail-closed 且不覆盖高水位；缺轮次/不可读/未知 source fail-closed；多源回归与异常候选分列并可回灌高水位快照；当前轮缺 source 判异常候选并保留高水位；MCP 包装、JSON 字符串、数组与单行输入均可解析。"
+      },
+      {
+        "area": "test/fixtures/gov/watermark-regression.json（新建）",
+        "description": "新增合成契约形状样例（显式标注 _fixture.kind=synthetic-contract-shape、not_a_receipt=true，非 fd-info 实时回执）：包含上一轮 cn-gov/govcn 非空水位，以及当前轮水位时间回退、条目 id 不回指、链断裂、正常推进、govcn null 水位五种形状，字段形状对齐 web/public/domains.json demo.sample stream_health 行。"
+      },
+      {
+        "area": "scripts/test-gov-politics-stories.mjs",
+        "description": "新增 us-gov-watermark-regression-guard.acc-gov-reg-1 与 acc-gov-reg-2 两条场景判据并引入 guardWatermarkRegression：acc-gov-reg-1 验证早于 T1、条目 id 不回指 I1 均标 regression 且 T1/I1 与当前读数并排保留、高水位不被覆盖，并附正常推进负例对照；acc-gov-reg-2 直接取 web/public/domains.json demo.sample 的 govcn 行（watermark_published=null）对照上一轮非空水位，验证 anomaly_candidate 与 lag_p95_seconds/consecutive_failures 随行附出、null 非 0 非正常水位；新增 GOV_STORIES_WATERMARK_REGRESSION_FILE / GOV_STORIES_DOMAINS_FILE 变异样例对照口。改动只新增导入、样例读取器与两条 CHECKS，未改既有场景判据。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-089-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全对象实例：写入 summary、changes、verification（真实命令与输出）、risks、followUps，refs 指向实现/单测/样例/场景脚本/蓝图与 domains.json；status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录，保留 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test lib/gov-watermark-regression.test.mjs",
+        "result": "exit 0；tests 12 / pass 12 / fail 0 / cancelled 0 / skipped 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-watermark-regression-guard --scenario acc-gov-reg-1",
+        "result": "exit 0；pass us-gov-watermark-regression-guard.acc-gov-reg-1: cn-gov T1=2026-12-04T00:00:00Z I1=fe660be18facca16f3f5a3c688b4043ad74cba8f：水位早于 T1 → regression（保留 T1/I1 并排当前读数）；条目 id 不回指 I1 → regression + watermark_item_unlinked；正常推进不误报且高水位更新（合成契约样例，非 fd-info 实时回执）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-watermark-regression-guard --scenario acc-gov-reg-2",
+        "result": "exit 0；pass us-gov-watermark-regression-guard.acc-gov-reg-2: govcn 当前 watermark_published=null vs 上一轮 2026-12-05T21:17:06Z/govcn:2026-12-05:doc-0001 → anomaly_candidate，附 lag_p95_seconds=312802713、consecutive_failures=0；null 保持 null 非 0 非正常水位，高水位保留上次非空读数（合成契约样例 + demo.sample 真实字段形状）",
+        "status": "passed"
+      },
+      {
+        "command": "for k in $(grep -oE '\"[a-z0-9-]+\\.[a-z0-9-]+\": (async )?\\(\\) =>' scripts/test-gov-politics-stories.mjs | cut -d'\"' -f2); do node scripts/test-gov-politics-stories.mjs --story \"${k%.*}\" --scenario \"${k#*.}\" || exit 1; done",
+        "result": "exit 0；18/18 PASS（含既有 acc-gov-1..10、acc-gov-route-1/2、acc-gov-tl-1/2、acc-gov-scope-1/2、acc-gov-7/8 与新增 acc-gov-reg-1/2），无既有场景回归",
+        "status": "passed"
+      },
+      {
+        "command": "GOV_STORIES_WATERMARK_REGRESSION_FILE=<把 current_round_time_regressed 改为正常推进的变异样例> node scripts/test-gov-politics-stories.mjs --story us-gov-watermark-regression-guard --scenario acc-gov-reg-1",
+        "result": "按预期红：exit 1；fail us-gov-watermark-regression-guard.acc-gov-reg-1: 水位早于 T1 未标 regression：regression=false classification=ok",
+        "status": "passed"
+      },
+      {
+        "command": "GOV_STORIES_DOMAINS_FILE=<把 demo.sample govcn watermark_published=null 改为 0 的变异副本> node scripts/test-gov-politics-stories.mjs --story us-gov-watermark-regression-guard --scenario acc-gov-reg-2",
+        "result": "按预期红：exit 1；fail us-gov-watermark-regression-guard.acc-gov-reg-2: demo.sample govcn 水位应为 null，实为 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/source-alert-router.test.mjs lib/regime-timeseries.test.mjs",
+        "result": "exit 0；tests 18 / pass 18 / fail 0（同域相邻模块无回归）",
+        "status": "passed"
+      },
+      {
+        "command": "/Users/chengsishi/finddata/paas/node_modules/.bin/biome lint lib/gov-watermark-regression.js lib/gov-watermark-regression.test.mjs scripts/test-gov-politics-stories.mjs",
+        "result": "Checked 3 files in 727ms. No fixes applied.；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --check lib/gov-watermark-regression.js && node --check lib/gov-watermark-regression.test.mjs && node --check scripts/test-gov-politics-stories.mjs && git diff --check",
+        "result": "syntax ok；git diff --check 无输出 exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git merge-file -p <ours> <HEAD 基线 script> <sprint/sprint-20261229-032154/integration 的 script>；以及对 pkt-066、pkt-079 分支的 script 版本重复合并预检",
+        "result": "两次均 exit 0、0 个冲突标记：本包对 scripts/test-gov-politics-stories.mjs 的插入点与集成分支现有 pkt-066/pkt-079 改动不冲突",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "蓝图 us-gov-watermark-regression-guard 的 status 保持 draft；本包未修改 product-blueprints/gov-politics.yaml、openspec 历史归档或台账，是否晋级 verified 由 Tide gate/verdict 按场景证据结算。",
+      "两条场景判据基于 test/fixtures/gov/watermark-regression.json 的合成契约样例（显式标注 not_a_receipt）与 web/public/domains.json demo.sample 中 govcn 的真实字段形状，不是 fd-info/stream_health 实时调用回执。",
+      "「条目 id 不回指 I1」的判定口径：水位时间未推进（<= T1）且条目 id 与 I1 不同；或当前行显式携带 previous_item_id/parent_item_id/supersedes/previous_item_ids/watermark_item_chain 等链字段却不包含 I1。时间晚于 T1 且未携带链字段时视为正常推进（允许新条目 id）；若上游未来引入其他链字段命名，需同步扩展 CHAIN_REF_KEYS/CHAIN_LIST_KEYS。",
+      "当前工作树没有 node_modules，故用主仓已安装的 biome 二进制对 3 个改动文件执行 lint（通过）；未跑仓库全量单测套件（按 AGENTS 约束单测只跑本改动片）。",
+      "上一次同类候选进入集成分支后自动落 main 失败于 lib/rbac-host-routes.js、rbac/services/facet-host.json、server.js 的无关合并冲突；本包未触碰这些文件，且已用 git merge-file 预检与当前集成分支及 pkt-066/pkt-079 的脚本改动无冲突，最终仍以 Tide 实际串行集成结果为准。"
+    ],
+    "followUps": [
+      "Tide 集成本包后复跑 node --test lib/gov-watermark-regression.test.mjs 与两条 us-gov-watermark-regression-guard 场景，确认实现已进入 main。",
+      "若后续为该故事补 openspec 载体 change（story-evidence-binding acceptance.yaml）并在蓝图 links.changes 登记，可把两条场景判据直接绑定到 node scripts/test-gov-politics-stories.mjs --story us-gov-watermark-regression-guard --scenario acc-gov-reg-1|2；本包按无活跃载体 change 现状未新建 openspec 文件。",
+      "若监测链路需要自动告警联动，可在上层巡检/告警流程消费 guardWatermarkRegression 的 regression/anomaly_candidate 标记（由 source-alert-router 或运营编排接入），不在本包改动范围。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "watermark-regression-impl",
+      "path": "../../../../../lib/gov-watermark-regression.js"
+    },
+    {
+      "id": "watermark-regression-test",
+      "path": "../../../../../lib/gov-watermark-regression.test.mjs"
+    },
+    {
+      "id": "watermark-regression-fixture",
+      "path": "../../../../../test/fixtures/gov/watermark-regression.json"
+    },
+    {
+      "id": "gov-politics-story-scenarios",
+      "path": "../../../../../scripts/test-gov-politics-stories.mjs"
+    },
+    {
+      "id": "gov-politics-blueprint",
+      "path": "../../../../../product-blueprints/gov-politics.yaml"
+    },
+    {
+      "id": "gov-politics-domains-sample",
+      "path": "../../../../../web/public/domains.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-089 补全 us-gov-watermark-regression-guard（水位回退不被当成正常推进吞掉）：新增 lib/gov-watermark-regression.js 与 12 条单测、合成契约样例 watermark-regression.json、scripts/test-gov-politics-stories.mjs 的 acc-gov-reg-1/2 判据；补全变更摘要对象实例并记录真实验证输出、风险与后续事项"
+    }
+  ]
+}
