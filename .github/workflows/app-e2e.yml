@@ -488,18 +488,14 @@ jobs:
     # workflow) must stay explicitly excluded here.
     if: github.event_name == 'workflow_dispatch'
     needs: gates
-    # macOS arm64 capacity crunch: from 2026-11 to 2026-12-26 macos-latest
-    # jobs sat in the shared queue and were cancelled after ~15m without a
-    # runner, so this lane moved to macos-26-intel. A dispatch probe at
-    # 2026-12-27 18:19 UTC acquired macos-latest within 34s, so back to arm64:
-    # Intel measured 64-82m prebuild+pods+Xcode, 6-10m boot, ~7m Maestro
-    # driver startup and 10-30s per action (run 52135683254 consumed 112m
-    # before pairing even failed). The bind-code TTL, prebuilt PostgreSQL and
-    # 600s driver timeout below are kept — they are needed on any slow runner.
-    # If arm64 queue cancellations return, switch back to macos-26-intel with
-    # timeout-minutes: 240.
-    runs-on: macos-latest
-    timeout-minutes: 150
+    # macOS arm64 capacity crunch returned on 2026-12-28/29: two dispatched
+    # iOS jobs sat in the shared macos-latest queue and were cancelled after
+    # ~15m without a runner (jobs 162083331690, 162118998063). Per the note
+    # below, back to macos-26-intel with timeout-minutes: 240; Intel is slower
+    # (64-82m prebuild+pods+Xcode, 6-10m boot, ~7m Maestro driver startup) but
+    # actually gets a runner, which is the only way this lane can go green.
+    runs-on: macos-26-intel
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
