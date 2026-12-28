@@ -491,6 +491,55 @@ test("manual/judge gate decisions update gate results, approval audit log, and p
   assert.equal(hasBlockingGateFailures({ gateResults: [{ id: "review", required: false, status: "failed", blocking: false }] }), false);
 });
 
+test("serial stage execution evaluates only current-stage gates and advances the stage cursor on approval", () => {
+  const method = {
+    stageExecution: "serial",
+    stages: [{ id: "discover", title: "Discover" }, { id: "land", title: "Land" }],
+    gates: [
+      { id: "discover-review", stage: "discover", title: "探索评审", type: "judge", required: true },
+      { id: "land-review", stage: "land", title: "交付评审", type: "judge", required: true },
+    ],
+  };
+  const packet = {
+    id: "pkt-serial",
+    status: "running",
+    resultMarker: "DONE",
+    stageIndex: 0,
+    stageResults: [],
+    gateResults: [],
+  };
+  const discover = evaluatePacketGates({ method, packet, stage: "discover" });
+  assert.equal(discover.stage, "discover");
+  assert.deepEqual(discover.gateResults.map((g) => g.id), ["discover-review"]);
+  assert.equal(discover.ok, false);
+  assert.equal(discover.blocking[0].id, "discover-review");
+  packet.gateResults = discover.gateResults;
+  packet.status = "verify_failed";
+  packet.stageResults = [{ stage: "discover", index: 0, marker: "DONE", status: "blocked" }];
+
+  const progressBlocked = deriveStageProgress(method, packet);
+  assert.deepEqual(progressBlocked.map((s) => s.status), ["blocked", "pending"]);
+
+  const midApproved = applyGateDecision({ packet, method, gateId: "discover-review", approved: true, by: "alice" });
+  assert.equal(midApproved.packetStatus, "queued");
+  assert.equal(packet.stageIndex, 0, "intermediate approval should resume rather than skip the next stage");
+  assert.equal(packet.status, "queued");
+
+  // Simulate next stage completing and blocking on the final gate.
+  packet.stageIndex = 1;
+  packet.status = "verify_failed";
+  packet.resultMarker = "DONE";
+  packet.stageResults[1] = { stage: "land", index: 1, marker: "DONE", status: "blocked" };
+  const land = evaluatePacketGates({ method, packet, stage: "land" });
+  assert.deepEqual(land.gateResults.map((g) => g.id), ["land-review"]);
+  const merged = packet.gateResults.map((g) => land.gateResults.find((n) => n.id === g.id) ?? g);
+  packet.gateResults = merged.some((g) => g.id === "land-review") ? merged : [...merged, ...land.gateResults];
+  const finalApproved = applyGateDecision({ packet, method, gateId: "land-review", approved: true, by: "bob" });
+  assert.equal(finalApproved.packetStatus, "awaiting_integration");
+  assert.equal(packet.stageIndex, 2, "final approval should mark all serial stages complete");
+  assert.equal(packet.stageResults[1].status, "passed");
+});
+
 test("architecture_changed is derived from changedFiles when the packet has no explicit conditions", () => {
   const wt = tmpDir("facet-gate-arch-");
   try {

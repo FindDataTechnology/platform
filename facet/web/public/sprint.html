@@ -1152,7 +1152,9 @@
         const mark = s.status === "done" ? "✓" : s.status === "blocked" ? "✗" : s.status === "current" ? "●" : "○";
         const stageMethod = s.method ? ' <span class="tag" title="阶段方法">' + esc(s.method) + '</span>' : "";
         const practices = Array.isArray(s.practices) && s.practices.length ? ' <span class="muted">— ' + esc(s.practices.join("；")) + '</span>' : "";
-        return '<li>' + mark + ' ' + (i + 1) + '. ' + esc(s.id + " · " + (s.title || "")) + ' <span class="muted">(' + esc(s.status) + ')</span>' + stageMethod + practices + '</li>';
+        const sr = (Array.isArray(p.stageResults) ? p.stageResults : [])[i];
+        const srInfo = sr ? ' <span class="muted mono">' + esc([sr.status, sr.marker, sr.commitSha ? shortSha(sr.commitSha) : null].filter(Boolean).join(" · ")) + '</span>' : "";
+        return '<li>' + mark + ' ' + (i + 1) + '. ' + esc(s.id + " · " + (s.title || "")) + ' <span class="muted">(' + esc(s.status) + ')</span>' + stageMethod + practices + srInfo + '</li>';
       }).join("");
       sections.push('<div class="d-section"><h3>阶段进度（' + stageProg.filter((s) => s.status === "done").length + '/' + stageProg.length + '）</h3><ul class="d-list">' + stageRows + '</ul></div>');
     }

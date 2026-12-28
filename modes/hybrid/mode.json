@@ -8,6 +8,7 @@
     "id": "hybrid",
     "name": "Hybrid（阶段级方法组合）",
     "description": "一个模式不必只绑定一种哲学：每个阶段声明自己的方法与实践要点，由 Prompt 与看板把阶段级方法交给执行者；审批门禁把发现/建模/行为规格与实现阶段分开。",
+    "stageExecution": "serial",
     "stages": [
       {
         "id": "discover",

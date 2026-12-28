@@ -16,6 +16,10 @@ import {
   evaluatePacketGates,
   applyIntegrationGateResults,
   hasBlockingGateFailures,
+  mergeGateResults,
+  isSerialStageExecution,
+  stageIndexForPacket,
+  isStagedIncompletePacket,
 } from "../../lib/development-gates.js";
 import { maybeNotifyA2A } from "../../lib/development-bindings.js";
 import { scaffoldObjectDocuments } from "../../lib/development-doc-objects.js";
@@ -711,7 +715,9 @@ function commitPacketWorktree({ sprint, packet }) {
 async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, persist, facetScript, isCircuitOpen = null, verifyCommand = null }) {
   const env = deps.env ?? process.env;
   const modeMethod = sprint.modeSnapshot?.method ?? sprint.modePlugin?.method ?? null;
+  const serialStages = isSerialStageExecution(modeMethod) ? modeMethod.stages : null;
   const resumingInterrupted = packet.status === "interrupted";
+  const initialStageIndex = serialStages ? stageIndexForPacket(packet, modeMethod) : 0;
   const sleepFn = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   packet.status = "running";
   packet.attempts = (packet.attempts ?? 0) + 1;
@@ -746,6 +752,33 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
     return packet;
   };
 
+  const notifyPacketEvent = async () => {
+    const event = packet.status === "blocked"
+      ? "packet_blocked"
+      : packet.status === "verify_failed"
+        ? "verify_failed"
+        : packet.status === "failed"
+          ? "packet_failed"
+          : null;
+    if (!event) return;
+    const note = await maybeNotifyA2A({
+      bindings: modeMethod?.bindings,
+      event,
+      payload: {
+        sprintId: sprint.sprintId,
+        packetId: packet.id,
+        title: packet.title,
+        status: packet.status,
+        error: String(packet.lastError ?? "").slice(-500),
+        branch: packet.branch ?? null,
+        commitSha: packet.commitSha ?? null,
+      },
+      env,
+      fetchImpl: deps.fetch ?? (globalThis.fetch ? globalThis.fetch.bind(globalThis) : null),
+    });
+    if (note) packet.a2aNotification = note;
+  };
+
   try {
     const root = sprint.worktreeRoot || path.join(sprintStoreDir(env), sprint.sprintId);
     packet.worktree = packet.worktree || path.join(root, "workbenches", packet.id);
@@ -754,77 +787,60 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
     }
     const scaffold = scaffoldObjectDocuments({ worktree: packet.worktree, packet });
     if (scaffold.initialized.length || scaffold.skipped.length || scaffold.errors.length) packet.documentScaffold = scaffold;
-    const fullPrompt = buildPacketPrompt(packet, { sprint });
-    const priorSession = packet.sessionId || readSessionFile(packet.worktree);
-    const firstPrompt = resumingInterrupted && priorSession ? "继续" : fullPrompt;
     const turn = deps.runChatTurn
       ? async (text, { resume }) => deps.runChatTurn({ sprint, packet, harness, timeoutMs, prompt: text, resume })
       : async (text, { resume }) => defaultTurn({ sprint, packet, harness, timeoutMs, prompt: text, resume, facetScript, env });
     const maxTransient = Math.max(0, Number(env.FACET_SPRINT_TRANSIENT_RETRIES ?? 3) || 0);
     const retryBaseMs = Math.max(0, Number(env.FACET_SPRINT_RETRY_DELAY_MS ?? 15000) || 0);
-    let session = null;
-    for (let attempt = 0; ; attempt += 1) {
-      const sidForTurn = packet.sessionId || readSessionFile(packet.worktree);
-      const prompt = attempt === 0 ? firstPrompt : (sidForTurn ? "继续" : fullPrompt);
-      session = await runSessionWithQuotaContinue({
-        turn,
-        prompt,
-        sessionId: sidForTurn || null,
-        config,
-        sleep: sleepFn,
-        log: deps.log ?? (() => {}),
-      });
-      packet.sessionId = session.sessionId || packet.sessionId || readSessionFile(packet.worktree);
-      if (session.ok && session.result) break;
-      if (session.quotaExhausted || session.timedOut) break;
-      const errText = [session.stderr, session.stdout, session.result?.text].filter(Boolean).join("\n");
-      if (isImmediateSystemicAcpError(errText)) return requeueSystemic(errText);
-      if (isCircuitOpen?.()) break;
-      if (!isTransientAcpError(errText) || attempt >= maxTransient) break;
-      packet.lastError = `transient ACP failure; retry ${attempt + 1}/${maxTransient}: ${errText.trim().slice(-280)}`;
-      refreshSprintStats(sprint);
-      persist();
-      if (retryBaseMs > 0) await sleepFn(retryBaseMs * (attempt + 1));
-    }
-    if (session.quotaExhausted) {
-      packet.status = "interrupted";
-      packet.lastError = `quota still exhausted after ${session.quotaContinues} continue(s): ${session.quotaNotice ?? "quota notice"}`;
-      packet.finishedAt = Date.now();
-      refreshSprintStats(sprint);
-      persist();
-      return packet;
-    }
-    if (session.timedOut) {
-      packet.status = "interrupted";
-      packet.lastError = `session timed out after ${timeoutMs}ms`;
-      packet.finishedAt = Date.now();
-      refreshSprintStats(sprint);
-      persist();
-      return packet;
-    }
-    if (!session.ok || !session.result) {
-      const finalErr = [session.stderr, session.stdout, session.result?.text].filter(Boolean).join("\n") || "facet chat failed";
-      if (isSystemicAcpError(finalErr)) return requeueSystemic(finalErr);
-      packet.status = "failed";
-      packet.lastError = String(session.stderr || session.stdout || "facet chat failed").slice(-800);
-      markFailureClassification(packet, finalErr);
-      packet.finishedAt = Date.now();
-      refreshSprintStats(sprint);
-      persist();
-      return packet;
-    }
-    const parsed = parseSprintResult(session.result.text ?? session.result.output ?? "");
-    packet.resultMarker = parsed.marker;
-    packet.summary = parsed.summary;
-    const commit = commitPacketWorktree({ sprint, packet });
-    // Conditions derived from the actual diff (e.g. architecture_changed) must
-    // be visible to the gate evaluator, so pin commit provenance first.
-    if (commit.ok && commit.changed) {
-      packet.commitSha = commit.commitSha;
-      packet.changedFiles = commit.changedFiles;
-    }
-    packet.conditions = resolvePacketConditions(packet);
-    const gateEval = evaluatePacketGates({
+    const executeTurnFlow = async ({ firstPrompt, fullPrompt }) => {
+      let session = null;
+      for (let attempt = 0; ; attempt += 1) {
+        const sidForTurn = packet.sessionId || readSessionFile(packet.worktree);
+        const prompt = attempt === 0 ? firstPrompt : (sidForTurn ? "继续" : fullPrompt);
+        session = await runSessionWithQuotaContinue({
+          turn,
+          prompt,
+          sessionId: sidForTurn || null,
+          config,
+          sleep: sleepFn,
+          log: deps.log ?? (() => {}),
+        });
+        packet.sessionId = session.sessionId || packet.sessionId || readSessionFile(packet.worktree);
+        if (session.ok && session.result) break;
+        if (session.quotaExhausted || session.timedOut) break;
+        const errText = [session.stderr, session.stdout, session.result?.text].filter(Boolean).join("\n");
+        if (isImmediateSystemicAcpError(errText)) return { kind: "requeue", errText };
+        if (isCircuitOpen?.()) break;
+        if (!isTransientAcpError(errText) || attempt >= maxTransient) break;
+        packet.lastError = `transient ACP failure; retry ${attempt + 1}/${maxTransient}: ${errText.trim().slice(-280)}`;
+        refreshSprintStats(sprint);
+        persist();
+        if (retryBaseMs > 0) await sleepFn(retryBaseMs * (attempt + 1));
+      }
+      if (session.quotaExhausted) {
+        return {
+          kind: "stop",
+          status: "interrupted",
+          error: `quota still exhausted after ${session.quotaContinues} continue(s): ${session.quotaNotice ?? "quota notice"}`,
+        };
+      }
+      if (session.timedOut) {
+        return { kind: "stop", status: "interrupted", error: `session timed out after ${timeoutMs}ms` };
+      }
+      if (!session.ok || !session.result) {
+        const finalErr = [session.stderr, session.stdout, session.result?.text].filter(Boolean).join("\n") || "facet chat failed";
+        if (isSystemicAcpError(finalErr)) return { kind: "requeue", errText: finalErr };
+        const error = String(session.stderr || session.stdout || "facet chat failed").slice(-800);
+        markFailureClassification(packet, finalErr);
+        return { kind: "stop", status: "failed", error };
+      }
+      return {
+        kind: "ok",
+        session,
+        parsed: parseSprintResult(session.result.text ?? session.result.output ?? ""),
+      };
+    };
+    const gateCtx = () => ({
       method: modeMethod,
       documents: packet.documents ?? [],
       packet,
@@ -832,51 +848,199 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
       verifyCommand,
       executeCommand: deps.executeGateCommand ?? null,
     });
-    packet.documentResults = gateEval.documentResults;
-    packet.gateResults = gateEval.gateResults;
-    if (!commit.ok) {
-      packet.status = "failed";
-      packet.lastError = "commit failed: " + commit.error;
-      markFailureClassification(packet, packet.lastError);
-    } else if (commit.changed) {
-      if (parsed.marker === "BLOCKED") {
-        packet.status = "blocked";
-      } else if (!gateEval.ok) {
-        packet.status = "verify_failed";
-        packet.lastError = "method gate failed: " + gateEval.blocking.map((g) => `${g.id} (${g.detail})`).join("; ").slice(-800);
+
+    if (serialStages) {
+      // Stage-breakpoint serial execution: one ACP turn per stage, commit and
+      // evaluate that stage's gates before moving on. A blocking gate parks the
+      // packet as verify_failed; after approval or rerun it resumes at the same
+      // stage without losing earlier stage commits.
+      let idx = initialStageIndex;
+      packet.stageIndex = idx;
+      packet.stageResults = Array.isArray(packet.stageResults) ? packet.stageResults.slice() : [];
+      const finalizeSerialPacket = () => {
+        const finalEval = evaluatePacketGates(gateCtx());
+        packet.documentResults = finalEval.documentResults;
+        packet.gateResults = mergeGateResults(packet.gateResults, finalEval.gateResults);
+        if (!finalEval.ok) {
+          packet.status = "verify_failed";
+          packet.lastError = "method gate failed: " + finalEval.blocking.map((g) => `${g.id} (${g.detail})`).join("; ").slice(-800);
+          const lastIdx = serialStages.length - 1;
+          packet.stageIndex = lastIdx;
+          if (packet.stageResults[lastIdx]) {
+            packet.stageResults[lastIdx] = {
+              ...packet.stageResults[lastIdx],
+              status: "blocked",
+              gateBlocking: finalEval.blocking.map((g) => g.id),
+              detail: packet.lastError,
+            };
+          }
+        } else if (packet.changedFiles?.length) {
+          packet.status = "awaiting_integration";
+          packet.lastError = null;
+        } else {
+          packet.status = "no_changes";
+          packet.lastError = packet.lastError || "session finished without changing files";
+        }
+      };
+      if (idx >= serialStages.length) {
+        finalizeSerialPacket();
+        await notifyPacketEvent();
       } else {
-        packet.status = "awaiting_integration";
+        while (idx < serialStages.length) {
+          const stage = serialStages[idx];
+          const priorStage = packet.stageResults[idx];
+          if (priorStage && priorStage.marker === "DONE" && priorStage.status !== "running") {
+            const preEval = evaluatePacketGates({ ...gateCtx(), packet: { ...packet, resultMarker: priorStage.marker }, stage: stage.id });
+            packet.documentResults = preEval.documentResults;
+            packet.gateResults = mergeGateResults(packet.gateResults, preEval.gateResults);
+            if (preEval.ok) {
+              packet.stageResults[idx] = { ...priorStage, status: "passed", gateBlocking: [] };
+              idx += 1;
+              packet.stageIndex = idx;
+              packet.resultMarker = priorStage.marker;
+              refreshSprintStats(sprint);
+              persist();
+              continue;
+            }
+            // Still waiting on a manual/judge decision only: do not burn another
+            // model turn for the same completed stage.
+            if (preEval.blocking.length && preEval.blocking.every((g) => g.type !== "auto")) {
+              packet.status = "verify_failed";
+              packet.lastError = `method gate failed at stage ${stage.id}: ` + preEval.blocking.map((g) => `${g.id} (${g.detail})`).join("; ").slice(-800);
+              packet.stageResults[idx] = { ...priorStage, status: "blocked", gateBlocking: preEval.blocking.map((g) => g.id), detail: packet.lastError };
+              break;
+            }
+          }
+          packet.status = "running";
+          packet.lastError = null;
+          const stageStartedAt = Date.now();
+          const fullPrompt = buildPacketPrompt(packet, { sprint, stage });
+          const priorSession = packet.sessionId || readSessionFile(packet.worktree);
+          const firstPrompt = resumingInterrupted && priorSession && idx === initialStageIndex ? "继续" : fullPrompt;
+          const outcome = await executeTurnFlow({ firstPrompt, fullPrompt });
+          if (outcome.kind === "requeue") return requeueSystemic(outcome.errText);
+          if (outcome.kind === "stop") {
+            packet.status = outcome.status;
+            packet.lastError = outcome.error;
+            packet.stageResults[idx] = {
+              ...(packet.stageResults[idx] ?? {}),
+              stage: stage.id,
+              title: stage.title,
+              index: idx,
+              status: "failed",
+              detail: outcome.error,
+              finishedAt: Date.now(),
+            };
+            break;
+          }
+          const parsed = outcome.parsed;
+          packet.resultMarker = parsed.marker;
+          packet.summary = parsed.summary;
+          const commit = commitPacketWorktree({ sprint, packet });
+          if (commit.ok && commit.changed) {
+            packet.commitSha = commit.commitSha;
+            packet.changedFiles = commit.changedFiles;
+          }
+          packet.conditions = resolvePacketConditions(packet);
+          const stageEval = evaluatePacketGates({ ...gateCtx(), stage: stage.id });
+          packet.documentResults = stageEval.documentResults;
+          packet.gateResults = mergeGateResults(packet.gateResults, stageEval.gateResults);
+          const stageEntry = {
+            stage: stage.id,
+            title: stage.title,
+            index: idx,
+            marker: parsed.marker,
+            summary: String(parsed.summary ?? "").slice(0, 300),
+            startedAt: stageStartedAt,
+            finishedAt: Date.now(),
+            ...(packet.commitSha ? { commitSha: packet.commitSha } : {}),
+          };
+          if (!commit.ok) {
+            packet.status = "failed";
+            packet.lastError = "commit failed: " + commit.error;
+            markFailureClassification(packet, packet.lastError);
+            packet.stageResults[idx] = { ...stageEntry, status: "failed", detail: packet.lastError };
+            break;
+          }
+          if (parsed.marker === "BLOCKED") {
+            packet.status = "blocked";
+            packet.lastError = `stage ${stage.id} reported BLOCKED`;
+            packet.stageResults[idx] = { ...stageEntry, status: "blocked", detail: packet.lastError };
+            break;
+          }
+          if (parsed.marker !== "DONE") {
+            packet.status = "verify_failed";
+            packet.lastError = `stage ${stage.id} missing SPRINT_RESULT: DONE`;
+            packet.stageResults[idx] = { ...stageEntry, status: "failed", gateBlocking: ["result-marker"], detail: packet.lastError };
+            break;
+          }
+          if (!stageEval.ok) {
+            packet.status = "verify_failed";
+            packet.lastError = `method gate failed at stage ${stage.id}: ` + stageEval.blocking.map((g) => `${g.id} (${g.detail})`).join("; ").slice(-800);
+            packet.stageResults[idx] = { ...stageEntry, status: "blocked", gateBlocking: stageEval.blocking.map((g) => g.id), detail: packet.lastError };
+            break;
+          }
+          packet.stageResults[idx] = { ...stageEntry, status: "passed", gateBlocking: [] };
+          idx += 1;
+          packet.stageIndex = idx;
+          refreshSprintStats(sprint);
+          persist();
+          if (idx >= serialStages.length) {
+            finalizeSerialPacket();
+            break;
+          }
+        }
+        if (packet.status === "running") packet.status = "queued";
+        await notifyPacketEvent();
       }
-    } else if (parsed.marker === "BLOCKED") {
-      packet.status = "blocked";
     } else {
-      packet.status = "no_changes";
-      packet.lastError = packet.lastError || "session finished without changing files";
-    }
-    const event = packet.status === "blocked"
-      ? "packet_blocked"
-      : packet.status === "verify_failed"
-        ? "verify_failed"
-        : packet.status === "failed"
-          ? "packet_failed"
-          : null;
-    if (event) {
-      const note = await maybeNotifyA2A({
-        bindings: modeMethod?.bindings,
-        event,
-        payload: {
-          sprintId: sprint.sprintId,
-          packetId: packet.id,
-          title: packet.title,
-          status: packet.status,
-          error: String(packet.lastError ?? "").slice(-500),
-          branch: packet.branch ?? null,
-          commitSha: packet.commitSha ?? null,
-        },
-        env,
-        fetchImpl: deps.fetch ?? (globalThis.fetch ? globalThis.fetch.bind(globalThis) : null),
-      });
-      if (note) packet.a2aNotification = note;
+      const fullPrompt = buildPacketPrompt(packet, { sprint });
+      const priorSession = packet.sessionId || readSessionFile(packet.worktree);
+      const firstPrompt = resumingInterrupted && priorSession ? "继续" : fullPrompt;
+      const outcome = await executeTurnFlow({ firstPrompt, fullPrompt });
+      if (outcome.kind === "requeue") return requeueSystemic(outcome.errText);
+      if (outcome.kind === "stop") {
+        packet.status = outcome.status;
+        packet.lastError = outcome.error;
+        packet.finishedAt = Date.now();
+        refreshSprintStats(sprint);
+        persist();
+        return packet;
+      }
+      const parsed = outcome.parsed;
+      packet.resultMarker = parsed.marker;
+      packet.summary = parsed.summary;
+      const commit = commitPacketWorktree({ sprint, packet });
+      // Conditions derived from the actual diff (e.g. architecture_changed) must
+      // be visible to the gate evaluator, so pin commit provenance first.
+      if (commit.ok && commit.changed) {
+        packet.commitSha = commit.commitSha;
+        packet.changedFiles = commit.changedFiles;
+      }
+      packet.conditions = resolvePacketConditions(packet);
+      const gateEval = evaluatePacketGates(gateCtx());
+      packet.documentResults = gateEval.documentResults;
+      packet.gateResults = gateEval.gateResults;
+      if (!commit.ok) {
+        packet.status = "failed";
+        packet.lastError = "commit failed: " + commit.error;
+        markFailureClassification(packet, packet.lastError);
+      } else if (commit.changed) {
+        if (parsed.marker === "BLOCKED") {
+          packet.status = "blocked";
+        } else if (!gateEval.ok) {
+          packet.status = "verify_failed";
+          packet.lastError = "method gate failed: " + gateEval.blocking.map((g) => `${g.id} (${g.detail})`).join("; ").slice(-800);
+        } else {
+          packet.status = "awaiting_integration";
+        }
+      } else if (parsed.marker === "BLOCKED") {
+        packet.status = "blocked";
+      } else {
+        packet.status = "no_changes";
+        packet.lastError = packet.lastError || "session finished without changing files";
+      }
+      await notifyPacketEvent();
     }
   } catch (err) {
     packet.status = "failed";
@@ -884,7 +1048,8 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
     markFailureClassification(packet, packet.lastError);
   }
   packet.finishedAt = Date.now();
-  if (packet.status === "blocked" || packet.status === "no_changes") removePacketWorktree({ sprint, packet });
+  const stagedIncomplete = isStagedIncompletePacket(packet, modeMethod);
+  if (!stagedIncomplete && (packet.status === "blocked" || packet.status === "no_changes")) removePacketWorktree({ sprint, packet });
   refreshSprintStats(sprint);
   persist();
   return packet;
@@ -897,6 +1062,7 @@ async function runRun({ flags, deps = {} }) {
   const persist = () => saveSprintRecord(sprint, { dir: dir ?? (sprint._recordDir ?? null) });
   if (!sprint.worktreeRoot) sprint.worktreeRoot = path.join(dir ?? sprintStoreDir(env), sprint.sprintId);
   const modeExec = sprint.modeSnapshot?.execution ?? sprint.modePlugin?.execution ?? {};
+  const runMethod = sprint.modeSnapshot?.method ?? sprint.modePlugin?.method ?? null;
   const capacity = intFlag(flags.capacity, "capacity", { min: 1, max: 18, fallback: sprint.capacity ?? 18 });
   const harnessRequested = String(flags.harness ?? modeExec.harness ?? "doubao-acp").trim();
   const harness = facetHarnessName(harnessRequested);
@@ -1073,6 +1239,10 @@ async function runRun({ flags, deps = {} }) {
     let manualRequeued = 0;
     for (const packet of packets) {
       if (!INTEGRATION_ATTENTION_STATUSES.has(packet.status)) continue;
+      if (requeueStagedIncompletePacket({ sprint, packet, method: runMethod })) {
+        manualRequeued += 1;
+        continue;
+      }
       if (requeueIntegrationFailedPacket({ sprint, packet, scheduleCleanup: scheduleWorktreeCleanup })) manualRequeued += 1;
     }
     if (manualRequeued > 0) persist();
@@ -1086,7 +1256,7 @@ async function runRun({ flags, deps = {} }) {
       const preserveIds = new Set(packets.map((p) => p.id));
       for (const p of sprint.packets) {
         if (!p.worktree) continue;
-        if (preserveIds.has(p.id)) { keep.add(path.resolve(p.worktree)); continue; }
+if (preserveIds.has(p.id) || isStagedIncompletePacket(p, runMethod)) { keep.add(path.resolve(p.worktree)); continue; }
         if (reclaimableStatuses.has(p.status)) continue;
         if (p.status === "failed") {
           // A failed session may still hold uncommitted work (e.g. ACP error
@@ -1107,6 +1277,7 @@ async function runRun({ flags, deps = {} }) {
       for (const p of sprint.packets) {
         if (preserveIds.has(p.id)) continue;
         if (!p.worktree || !fs.existsSync(p.worktree)) continue;
+        if (isStagedIncompletePacket(p, runMethod)) continue;
         if (reclaimableStatuses.has(p.status)) {
           p.worktreeCleanupPending = true;
           scheduleWorktreeCleanup(p);
@@ -1501,6 +1672,27 @@ function requeueIntegrationFailedPacket({ sprint, packet, scheduleCleanup = null
   return true;
 }
 
+function requeueStagedIncompletePacket({ sprint, packet, method }) {
+  if (!isStagedIncompletePacket(packet, method)) return false;
+  packet.retryHistory = [
+    ...(Array.isArray(packet.retryHistory) ? packet.retryHistory : []),
+    {
+      branch: packet.branch ?? null,
+      commitSha: packet.commitSha ?? null,
+      status: packet.status,
+      error: packet.lastError ?? null,
+      at: Date.now(),
+    },
+  ];
+  packet.manualRetries = Number(packet.manualRetries ?? 0) + 1;
+  packet.status = "queued";
+  packet.lastError = null;
+  packet.finishedAt = null;
+  packet.manualRetriedAt = Date.now();
+  refreshSprintStats(sprint);
+  return true;
+}
+
 function integrateTargetPackets({ sprint, targets, persist, integrationWt, integrationBranch, verifyCommand, timeoutMs }) {
   const results = [];
   const method = sprint.modeSnapshot?.method ?? sprint.modePlugin?.method ?? null;
@@ -1823,8 +2015,10 @@ async function runIntegrate({ flags }) {
   const only = flags.only ? new Set(String(flags.only).split(",").map((s) => s.trim()).filter(Boolean)) : null;
   const verifyCommand = flags["verify-command"] ?? sprint.integration?.verifyCommand ?? null;
   const timeoutMs = intFlag(flags["timeout-ms"], "timeout-ms", { min: 1000, max: 3600000, fallback: 600000 });
+  const method = sprint.modeSnapshot?.method ?? sprint.modePlugin?.method ?? null;
   const targets = sprint.packets.filter((p) => {
     if (only && !only.has(p.id)) return false;
+    if (isStagedIncompletePacket(p, method)) return false;
     const eligible = p.status === "awaiting_integration"
       || p.status === "merge_conflict"
       || (p.status === "verify_failed" && !hasBlockingGateFailures(p));
@@ -1860,8 +2054,10 @@ function runCleanup({ flags }) {
   const dir = flags.dir ? path.resolve(flags.dir) : null;
   const persist = () => saveSprintRecord(sprint, { dir: dir ?? (sprint._recordDir ?? null) });
   if (!sprint.worktreeRoot) sprint.worktreeRoot = path.join(dir ?? sprintStoreDir(process.env), sprint.sprintId);
+  const method = sprint.modeSnapshot?.method ?? sprint.modePlugin?.method ?? null;
   let removed = 0;
   for (const packet of sprint.packets) {
+    if (isStagedIncompletePacket(packet, method)) continue;
     if (["integrated", "blocked", "no_changes", "merge_conflict", "verify_failed"].includes(packet.status)) {
       if (removePacketWorktree({ sprint, packet })) removed += 1;
     } else if (packet.status === "failed" && packet.worktree && fs.existsSync(packet.worktree)) {
@@ -1875,6 +2071,7 @@ function runCleanup({ flags }) {
   const keep = new Map();
   for (const packet of sprint.packets) {
     if (!packet.worktree) continue;
+    if (isStagedIncompletePacket(packet, method)) { keep.set(path.resolve(packet.worktree), packet); continue; }
     if (["integrated", "blocked", "no_changes", "merge_conflict", "verify_failed"].includes(packet.status)) continue;
     if (packet.status === "failed" && fs.existsSync(packet.worktree)) {
       let dirty = 1;
@@ -1953,10 +2150,14 @@ async function runLoop({ flags, deps = {} }) {
   let postIntegrate = null;
   let postLand = null;
   const latest = readSprintRecord(id, { dir, env });
+  const latestMethod = latest?.modeSnapshot?.method ?? latest?.modePlugin?.method ?? null;
   const awaiting = (latest?.packets ?? []).filter((p) => (
-    p.status === "awaiting_integration"
-    || p.status === "merge_conflict"
-    || (p.status === "verify_failed" && !hasBlockingGateFailures(p))
+    !isStagedIncompletePacket(p, latestMethod)
+    && (
+      p.status === "awaiting_integration"
+      || p.status === "merge_conflict"
+      || (p.status === "verify_failed" && !hasBlockingGateFailures(p))
+    )
   ) && p.branch && p.commitSha);
   if (autoIntegrate && awaiting.length) {
     const integrateOut = await runIntegrate({ flags: { ...flags, id, "auto-integrate": autoIntegrate } });

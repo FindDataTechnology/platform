@@ -825,3 +825,193 @@ test("facet mode stats and recommend expose sprint history evidence and can opt 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("serial stage execution pauses at stage gates, preserves worktree, and resumes the next stage after approval", async () => {
+  const repo = makeRepoWithMode();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-dev-mode-serial-"));
+  try {
+    const modePath = path.join(repo, "modes", "fast-sprint", "mode.json");
+    const manifest = JSON.parse(fs.readFileSync(modePath, "utf8"));
+    const template = manifest.documents[0].template;
+    manifest.method.stageExecution = "serial";
+    manifest.method.stages = [
+      {
+        id: "discover",
+        title: "探索阶段",
+        intent: "先写出探索结论与证据。",
+        exitCriteria: ["探索文档完成"],
+        method: "Discovery 探索",
+        practices: ["先收集证据"],
+      },
+      {
+        id: "land",
+        title: "收尾阶段",
+        intent: "补齐变更摘要并完成交付。",
+        exitCriteria: ["变更摘要完成"],
+        method: "DevOps 集成交付",
+        practices: ["保留可追溯摘要"],
+      },
+    ];
+    manifest.documents = [
+      {
+        id: "discover-doc",
+        title: "探索文档",
+        stage: "discover",
+        required: true,
+        path: "docs/tide/sprints/{sprintId}/{packetId}-discover",
+        format: "object",
+        template,
+      },
+      {
+        id: "summary-doc",
+        title: "总结文档",
+        stage: "land",
+        required: true,
+        path: "docs/tide/sprints/{sprintId}/{packetId}-summary",
+        format: "object",
+        template,
+      },
+    ];
+    manifest.method.gates = [
+      {
+        id: "discover-docs",
+        stage: "discover",
+        title: "探索文档完成",
+        type: "auto",
+        required: true,
+        check: "documents-stage",
+      },
+      {
+        id: "discover-review",
+        stage: "discover",
+        title: "探索评审",
+        type: "judge",
+        required: true,
+        description: "阶段人工/评审门禁",
+      },
+      {
+        id: "land-docs",
+        stage: "land",
+        title: "总结文档完成",
+        type: "auto",
+        required: true,
+        check: "documents-stage",
+      },
+      {
+        id: "integration",
+        stage: "land",
+        title: "集成验证",
+        type: "auto",
+        required: true,
+        check: "integration-verify",
+      },
+    ];
+    fs.writeFileSync(modePath, JSON.stringify(manifest, null, 2) + "\n");
+    git(repo, ["add", "."]);
+    git(repo, ["commit", "-qm", "add serial mode"]);
+
+    let r = await runSprintCli(["plan", "--repo", repo, "--limit", "1", "--id", "serial-flow", "--dir", store]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    const prompts = [];
+    r = await runSprintCli([
+      "run", "--id", "serial-flow", "--dir", store, "--capacity", "1", "--timeout-ms", "5000",
+      "--no-auto-integrate", "--no-auto-land",
+    ], {
+      runChatTurn: async ({ packet, prompt }) => {
+        prompts.push({ stageIndex: packet.stageIndex, prompt });
+        const doc = (packet.documents ?? []).find((d) => d.stage === (packet.stageIndex === 0 ? "discover" : "land"));
+        completeChangeSummaryObject(packet.worktree, doc, packet.id);
+        fs.writeFileSync(path.join(packet.worktree, `stage-${packet.stageIndex}.txt`), `stage ${packet.stageIndex}\n`);
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nstage done", sessionId: "sid-serial" } };
+      },
+      sleep: async () => {},
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.ran, 1, JSON.stringify(r.out));
+    assert.equal(r.out.stats.byStatus.verify_failed, 1, JSON.stringify(r.out));
+    assert.equal(prompts.length, 1);
+    assert.equal(prompts[0].stageIndex, 0);
+    assert.match(prompts[0].prompt, /只执行阶段 discover/);
+    assert.match(prompts[0].prompt, /探索文档/);
+    assert.doesNotMatch(prompts[0].prompt, /总结文档/);
+
+    let shown = await runSprintCli(["show", "--id", "serial-flow", "--dir", store]);
+    let pkt = shown.out.packets[0];
+    assert.equal(pkt.status, "verify_failed");
+    assert.equal(pkt.stageIndex, 0);
+    assert.equal(pkt.stageResults.length, 1);
+    assert.equal(pkt.stageResults[0].stage, "discover");
+    assert.equal(pkt.stageResults[0].marker, "DONE");
+    assert.equal(pkt.stageResults[0].status, "blocked");
+    assert.equal(pkt.gateResults.find((g) => g.id === "discover-docs").status, "passed");
+    assert.equal(pkt.gateResults.find((g) => g.id === "discover-review").status, "pending");
+    assert.equal(pkt.gateResults.find((g) => g.id === "discover-review").blocking, true);
+    const firstCommit = pkt.commitSha;
+    assert.ok(firstCommit, "stage commit should be recorded");
+    assert.equal(fs.existsSync(path.join(pkt.worktree, "stage-0.txt")), true);
+
+    // Intermediate staged packet keeps worktree across cleanup and is not integrated.
+    r = await runSprintCli(["cleanup", "--id", "serial-flow", "--dir", store]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.removed, 0, JSON.stringify(r.out));
+    shown = await runSprintCli(["show", "--id", "serial-flow", "--dir", store]);
+    pkt = shown.out.packets[0];
+    assert.equal(fs.existsSync(pkt.worktree), true);
+    assert.equal(fs.existsSync(path.join(pkt.worktree, "stage-0.txt")), true);
+    r = await runSprintCli(["integrate", "--id", "serial-flow", "--dir", store]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.integrated, 0, JSON.stringify(r.out));
+
+    // Approving an intermediate gate queues the next stage (not awaiting_integration).
+    r = await runSprintCli([
+      "approve", "--id", "serial-flow", "--packet", "pkt-001", "--gate", "discover-review",
+      "--by", "alice", "--note", "探索结论通过", "--dir", store,
+    ]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.statusChanged, true);
+    assert.equal(r.out.packetStatus, "queued");
+
+    r = await runSprintCli([
+      "run", "--id", "serial-flow", "--dir", store, "--capacity", "1", "--timeout-ms", "5000",
+      "--no-auto-integrate", "--no-auto-land",
+    ], {
+      runChatTurn: async ({ packet, prompt }) => {
+        prompts.push({ stageIndex: packet.stageIndex, prompt });
+        assert.equal(packet.stageIndex, 1);
+        const doc = (packet.documents ?? []).find((d) => d.stage === "land");
+        completeChangeSummaryObject(packet.worktree, doc, packet.id);
+        fs.writeFileSync(path.join(packet.worktree, "stage-1.txt"), "stage 1\n");
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nland done", sessionId: "sid-serial" } };
+      },
+      sleep: async () => {},
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.ran, 1, JSON.stringify(r.out));
+    assert.equal(r.out.stats.byStatus.awaiting_integration, 1, JSON.stringify(r.out));
+    assert.equal(prompts.length, 2);
+    assert.equal(prompts[1].stageIndex, 1);
+    assert.match(prompts[1].prompt, /只执行阶段 land/);
+    assert.match(prompts[1].prompt, /总结文档/);
+    shown = await runSprintCli(["show", "--id", "serial-flow", "--dir", store]);
+    pkt = shown.out.packets[0];
+    assert.equal(pkt.status, "awaiting_integration");
+    assert.equal(pkt.stageIndex, 2);
+    assert.equal(pkt.stageResults.length, 2);
+    assert.deepEqual(pkt.stageResults.map((s) => s.stage), ["discover", "land"]);
+    assert.equal(pkt.stageResults.every((s) => s.status === "passed"), true, JSON.stringify(pkt.stageResults));
+    assert.notEqual(pkt.commitSha, firstCommit);
+    assert.equal(fs.existsSync(path.join(pkt.worktree, "stage-0.txt")), true);
+    assert.equal(fs.existsSync(path.join(pkt.worktree, "stage-1.txt")), true);
+    assert.equal(pkt.gateResults.find((g) => g.id === "land-docs").status, "passed");
+
+    r = await runSprintCli(["integrate", "--id", "serial-flow", "--dir", store]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.integrated, 1, JSON.stringify(r.out));
+    shown = await runSprintCli(["show", "--id", "serial-flow", "--dir", store]);
+    pkt = shown.out.packets[0];
+    assert.equal(pkt.status, "integrated");
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
