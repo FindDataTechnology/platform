@@ -18,16 +18,24 @@
 // Usage: node scripts/capture-ecommerce-same-source.mjs
 // Exit: 0=captured | 2=sibling repo/python unavailable or capture invalid
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const RECEIPT_PATH = path.join(
-  ROOT,
-  "openspec/changes/ecommerce-stock-price-same-source/receipts/catalog-ledger-same-source-2026-12-29.json",
-);
+const RECEIPT_REL = "receipts/catalog-ledger-same-source-2026-12-29.json";
+const ACTIVE_RECEIPT_PATH = path.join(ROOT, "openspec/changes/ecommerce-stock-price-same-source", RECEIPT_REL);
+// 归档后回执在 openspec/changes/archive/<date>-ecommerce-stock-price-same-source/；优先写回既有位置。
+const RECEIPT_PATH = (() => {
+  if (existsSync(ACTIVE_RECEIPT_PATH)) return ACTIVE_RECEIPT_PATH;
+  try {
+    const dir = readdirSync(path.join(ROOT, "openspec/changes/archive"))
+      .find((n) => n.endsWith("-ecommerce-stock-price-same-source"));
+    if (dir) return path.join(ROOT, "openspec/changes/archive", dir, RECEIPT_REL);
+  } catch { /* archive dir not present yet */ }
+  return ACTIVE_RECEIPT_PATH;
+})();
 
 function fail(code, msg) {
   console.error(`capture-ecommerce-same-source: ${code}: ${msg}`);
