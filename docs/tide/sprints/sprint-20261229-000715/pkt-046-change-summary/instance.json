@@ -1,0 +1,146 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-046-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "在当前 main（4bd46500a9 基线之上）为 multi-machine-dev-fleet 蓝图故事 us-mm-lease-reclaim 建立 story-evidence 载体 change（multi-machine-dev-fleet-lease-reclaim-evidence）：扩展统一场景探针 scripts/test-multi-machine-dev-fleet-stories.mjs 真跑既有 lib/node-lease-reclaim.test.js 的 A1（2 条）/A2（1 条）顶层用例并核对 TAP 通过条数与用例名，声明两条 Given/When/Then 场景证据，在蓝图登记 links.changes 与 history v4（故事保持 draft，不手改 verified）；不改租约回收运行时实现。",
+    "changes": [
+      {
+        "area": "openspec/changes/multi-machine-dev-fleet-lease-reclaim-evidence/{.openspec.yaml,proposal.md,acceptance.yaml,tasks.md,tasks.yaml,specs/tide-node-lease-reclaim/spec.md}",
+        "description": "新增 story-evidence 载体 change：frontmatter 声明 stories: [us-mm-lease-reclaim] 并带人可读 Stories 段；acceptance.yaml 以 command-succeeds 将 A1/A2 绑定到场景探针命令；spec.md 固化节点租约回收（offered + node_lease_expired + 防重复交付）、在线心跳/持续 task_events 保护长跑卡（禁止固定时间误杀）与探针真跑口径；tasks.yaml 提供 implement/verify 判审任务。"
+      },
+      {
+        "area": "scripts/test-multi-machine-dev-fleet-stories.mjs",
+        "description": "把单一故事探针扩展为按 STORY_SPECS 分故事派发：新增 us-mm-lease-reclaim 绑定 lib/node-lease-reclaim.test.js，A1 以 --test-name-pattern \"^A1:\" 真跑 2 条顶层用例（minPass=2 并核对两条用例名），A2 以 \"^A2:\" 真跑 1 条顶层用例（minPass=1 并核对用例名），解析 TAP 汇总输出 pass us-mm-lease-reclaim.<scenario>；保留 us-mm-facet-dispatch 既有 A1/A2 行为，--all 遍历两故事四场景，无参调用仍退出 0（lane-skip），无匹配用例或依赖缺失具名报红。"
+      },
+      {
+        "area": "product-blueprints/multi-machine-dev-fleet.yaml",
+        "description": "在 us-mm-lease-reclaim 补 links.changes: [multi-machine-dev-fleet-lease-reclaim-evidence]，蓝图 version 3 → 4、updated 2026-12-29 并追加 history v4；故事正文、两条 Given/When/Then 验收与 status: draft 保持不变，不手改 verified。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-046-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与真实存在的 refs，status 由 draft 置 review 并追加 changelog 记录。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-multi-machine-dev-fleet-stories.mjs --story us-mm-lease-reclaim --scenario A1",
+        "result": "pass us-mm-lease-reclaim.A1（真跑 lib/node-lease-reclaim.test.js --test-name-pattern \"^A1:\"：tests 2 / pass 2 / fail 0；死节点 running 卡转 offered + node_lease_expired，在线卡不动，原机器迟到写入被拒、重派为 attempt 2，无重复交付；exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-multi-machine-dev-fleet-stories.mjs --story us-mm-lease-reclaim --scenario A2",
+        "result": "pass us-mm-lease-reclaim.A2（真跑 lib/node-lease-reclaim.test.js --test-name-pattern \"^A2:\"：tests 1 / pass 1 / fail 0；2 小时长跑验证卡靠节点/claim 心跳与 119 条 task.convergence 保持 running，count 0；仅靠 task_events 的卡亦以 task_events_active 保住；exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/node-lease-reclaim.test.js",
+        "result": "tests 4 / pass 4 / fail 0（pure 规划器 1 + A1 2 + A2 1；exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-multi-machine-dev-fleet-stories.mjs --story us-mm-facet-dispatch --scenario A1 && node scripts/test-multi-machine-dev-fleet-stories.mjs --story us-mm-facet-dispatch --scenario A2",
+        "result": "pass us-mm-facet-dispatch.A1（tests 1 / pass 1 / fail 0）与 pass us-mm-facet-dispatch.A2（tests 2 / pass 2 / fail 0），分故事改造回归无破坏；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test facet/tide-node-dispatch.test.mjs",
+        "result": "tests 5 / pass 5 / fail 0（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs multi-machine-dev-fleet-lease-reclaim-evidence",
+        "result": "multi-machine-dev-fleet-lease-reclaim-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/multi-machine-dev-fleet.yaml",
+        "result": "product-blueprints/multi-machine-dev-fleet.yaml: OK — 7 story(ies), version 4；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate multi-machine-dev-fleet-lease-reclaim-evidence --strict",
+        "result": "Change 'multi-machine-dev-fleet-lease-reclaim-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node_modules/.bin/biome check scripts/test-multi-machine-dev-fleet-stories.mjs",
+        "result": "Checked 1 file in 787ms. No fixes applied.（0 errors，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; ... blueprint: \"multi-machine-dev-fleet\", limit: 0 ...'",
+        "result": "leaseReclaimCandidates: []（us-mm-lease-reclaim 不再命中 no-carrier story gap，由活跃载体 change 承接；全蓝图候选 25 条为其他 change/故事；exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "基线既有 10 处违反（facet-bench-observation-* / add-bench-observation / mobile-cloud-dev-agent-device-evidence / zhiyantai-internal 仓不可读），输出未涉及本 change（exit 0 但打印 10 处违反，非本包引入）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "lib/node-lease-reclaim.test.js 的共享节点注册表用 createWorkStore({ backend: \"memory\" })（真实 work 引擎、内存存储），台账为真实 sqlite 文件；跨进程/文件持久化的节点注册表与 POST /api/facet/tide-dispatch/reclaim 路由薄封装未由本包新增用例单独覆盖。",
+      "场景探针依赖仓库 node_modules（better-sqlite3 等）：当前 worktree 通过软链 node_modules → /Users/chengsishi/finddata/paas/node_modules 运行测试；干净 worktree 未安装依赖时探针会具名报红（不会放绿）。",
+      "探针按既有测试顶层用例名与 --test-name-pattern \"^A1:\"/\"^A2:\" 判据取证；若未来重命名 lib/node-lease-reclaim.test.js 的用例标题或前缀，探针将按预期报红，需要同步更新脚本映射。",
+      "check-product-blueprint.mjs changes --strict 全仓仍有基线既有 10 处违反（非本 change 引入），未在本包清理。",
+      "蓝图故事 us-mm-lease-reclaim 保持 status: draft（未手改 verified）；是否升 verified 与 change 归档由 Tide gate/verdict 流程按场景证据结算。"
+    ],
+    "followUps": [
+      "归档 multi-machine-dev-fleet-lease-reclaim-evidence 时按流程把 specs/tide-node-lease-reclaim/spec.md 合并进 openspec/specs/tide-node-lease-reclaim/spec.md。",
+      "如租约存活信号、回收路由或测试用例名变化，同步更新 lib/node-lease-reclaim.test.js 与 scripts/test-multi-machine-dev-fleet-stories.mjs 的场景映射，保持 A1/A2 真跑证据可复现。",
+      "可按需补一条 POST /api/facet/tide-dispatch/reclaim 路由级用例与文件后端 work-store 的节点注册表用例，进一步收窄薄封装与跨进程持久化的覆盖缺口。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/multi-machine-dev-fleet-lease-reclaim-evidence/proposal.md"
+    },
+    {
+      "id": "acceptance-decl",
+      "path": "../../../../../openspec/changes/multi-machine-dev-fleet-lease-reclaim-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/multi-machine-dev-fleet-lease-reclaim-evidence/tasks.md"
+    },
+    {
+      "id": "spec-delta",
+      "path": "../../../../../openspec/changes/multi-machine-dev-fleet-lease-reclaim-evidence/specs/tide-node-lease-reclaim/spec.md"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-multi-machine-dev-fleet-stories.mjs"
+    },
+    {
+      "id": "lease-reclaim-test",
+      "path": "../../../../../lib/node-lease-reclaim.test.js"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/multi-machine-dev-fleet.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-046 收口（sprint-20261229-000715，基线 4bd46500a9）：为 us-mm-lease-reclaim 建 story-evidence change multi-machine-dev-fleet-lease-reclaim-evidence，扩展多故事场景探针真跑 A1/A2 既有用例，声明 acceptance 并在蓝图登记 links.changes/history v4（status 保持 draft）；补全 blocks 与 refs 并置 status=review"
+    }
+  ]
+}
