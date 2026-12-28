@@ -14,6 +14,13 @@
 // probe upstream MCP servers or credentials: a "ready" result means declaration
 // alignment (server installed + mapped tools covered), not connectivity.
 
+// First-party MCP surfaces always provided by FACET itself (no installed pack
+// declaration needed): `facet chat` / `facet work` inject the stdio facet-core
+// server into every ACP session, and `facet core mcp` serves the same surface.
+const FIRST_PARTY_MCP_SERVERS = [
+  { server: "facet-core", packId: "facet-builtin", packName: "FACET 内置 facet-core（会话自动注入）", allowTools: null },
+];
+
 const arr = (v) => (Array.isArray(v) ? v : []);
 const str = (v) => (typeof v === "string" ? v.trim() : "");
 const uniqSorted = (values) => [...new Set(arr(values).map((v) => String(v ?? "").trim()).filter(Boolean))].sort();
@@ -136,6 +143,10 @@ export function evaluateSkillReadiness(skill, byServer = new Map()) {
 /** Evaluate a whole skill catalog against installed pack declarations. */
 export function buildSkillReadiness(skills = [], installedPacks = []) {
   const { byServer, packs } = collectInstalledMcpBindings(installedPacks);
+  for (const s of FIRST_PARTY_MCP_SERVERS) {
+    if (!byServer.has(s.server)) byServer.set(s.server, []);
+    byServer.get(s.server).push({ packId: s.packId, packName: s.packName, allowTools: s.allowTools });
+  }
   const bySkill = new Map();
   const counts = { ready: 0, partial: 0, missing: 0, none: 0 };
   const requiredServers = new Set();

@@ -116,6 +116,20 @@ test("multiple installed packs union allowTools; any full-surface binding wins",
   assert.equal(full.bySkill.get("m").servers[0].verification, "full_surface");
 });
 
+test("first-party facet-core MCP is ready without any installed pack declaration", () => {
+  const res = buildSkillReadiness(
+    [{ id: "facet-core", mcpServers: ["facet-core"], mcpToolsByServer: {} }],
+    [],
+  );
+  assert.equal(res.bySkill.get("facet-core").status, "ready");
+  assert.equal(res.bySkill.get("facet-core").servers[0].verification, "full_surface");
+  assert.equal(res.bySkill.get("facet-core").servers[0].packs[0].packId, "facet-builtin");
+  assert.equal(res.summary.installedPacks, 0);
+  assert.equal(res.summary.requiredServers, 1);
+  assert.equal(res.summary.installedServers, 1);
+  assert.deepEqual(res.summary.missingServerList, []);
+});
+
 test("collectInstalledMcpBindings accepts raw manifest rows and ignores malformed entries", () => {
   const idx = collectInstalledMcpBindings([
     { packId: "raw", name: "Raw", mcpServers: ["srv-r", { registryName: "srv-s", allowTools: ["x", "x"] }, null, {}] },

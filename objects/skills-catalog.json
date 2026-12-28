@@ -1,6 +1,6 @@
 {
   "schema": "skill-catalog/1",
-  "generatedAt": "2026-12-28",
+  "generatedAt": "2026-12-29",
   "description": "领域能力方案可引用的运行技能目录快照；由真实技能来源（SKILL.md / pack 与 golden 清单）生成并校验，mcpServers 是真实 MCP server registryName，mcpTools 是技能引用的 MCP tool 名，避免手写漂移。",
   "skills": [
     {
@@ -9,6 +9,28 @@
       "description": "在派发多个协作 agent 之前，检查这张「agent 图」的形状是否成立——端口类型能否喂通、副作用声明是否覆盖、花钱有无守卫、重试单元是否幂等、以及最关键的：合并点会不会把各分支的约束丢掉。当你要把一件工作拆给多个 agent、判断该开几路并发、或解释「为什么并行没换来成比例的加速」时使用。",
       "sources": [
         "fd-vertical-packs/skills/agent-graph-gate/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
+    },
+    {
+      "id": "architecture-artifact",
+      "name": "architecture-artifact",
+      "description": "产出可评审、可发布的架构成果：按 arc42-lite + C4 + ADR 范式写清 what/why/约束，把架构图与说明登记进 Artifact Ledger 并进入人侧看板。当用户要画或更新产品架构图、写架构说明、整理 ADR、给架构成果补 owner/来源/证据并登记/发布时使用。",
+      "sources": [
+        "tide-packs/architecture-artifacts/skills/architecture-artifact/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
+    },
+    {
+      "id": "artifact-review",
+      "name": "artifact-review",
+      "description": "评审并发布人侧产出物（Artifact）：检查新鲜度/来源/证据与读者匹配度，按当前 revision 给出通过/修改/驳回意见，通过后发布并归档旧版。当用户说评审产出物、审一下架构图/文档、通过后发布或归档成果时使用。",
+      "sources": [
+        "tide-packs/architecture-artifacts/skills/artifact-review/SKILL.md"
       ],
       "mcpServers": [],
       "mcpTools": [],
@@ -28,6 +50,17 @@
       "mcpToolsByServer": {},
       "packId": "kIWhSZNDno-jsOk1e5yoNg",
       "packName": "识律 · 法律自助"
+    },
+    {
+      "id": "bench-admin",
+      "name": "bench-admin",
+      "description": "知验台（bench）作为 facet 官方 pack 的装卸与本地资产管理——读 GET /bench/status 判存储绑定状态、读 GET /bench/assets 列本体/尺子/金集/评测套件四类资产（各带 version+digest，断网可读）。当用户说「装/卸知验台」「知验台资产清单」「知验台连哪个存储」「bench 怎么长期管」时使用。",
+      "sources": [
+        "tide-packs/bench/skills/bench-admin/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
     },
     {
       "id": "business-plan-draft",
@@ -393,6 +426,17 @@
       "packName": "识律 · 法律工作台"
     },
     {
+      "id": "diagram-as-code",
+      "name": "diagram-as-code",
+      "description": "用图即代码产出可复现架构图：按 C4 选视图，用 Mermaid / PlantUML C4 / D2 / Structurizr DSL 编写源码，校验渲染并登记为 diagram 产出物（附 SVG/PNG 证据）。当用户要画 C4、时序、部署或组件图，或把架构图变成可版本化源码时使用。",
+      "sources": [
+        "tide-packs/architecture-artifacts/skills/diagram-as-code/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
+    },
+    {
       "id": "earnings-cycle-analysis",
       "name": "earnings-cycle-analysis",
       "description": "财报周期分析（前瞻 + 复盘）。当用户要求对一家公司做财报前瞻（本次披露类型与时间、该盯哪些科目、超预期/低于预期可能从哪来）、做财报复盘（实际 vs 上年同期、差异由哪个科目驱动、盈利质量如何、对后续季度意味着什么），或梳理连续数期经营动能变化时使用。基于柏讯财报与公告数据，不做技术分析。触发词：财报前瞻、业绩预告、财报复盘、业绩点评、超预期、低于预期、盈利质量、某某公司季报/半年报/年报分析。",
@@ -652,6 +696,63 @@
       "packName": "识律 · 法律自助"
     },
     {
+      "id": "facet-chat",
+      "name": "facet-chat",
+      "description": "在本机跑一轮谦面会话（内建 dsh 或外部 ACP agent，可带 pack 的 persona+技能+MCP，BYOK 不触达平台）。当用户说用 facet 跑一轮、facet chat、本地会话、带 pack 聊时使用。",
+      "sources": [
+        "tide-packs/facet-guide/skills/facet-chat/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
+    },
+    {
+      "id": "facet-connect",
+      "name": "facet-connect",
+      "description": "铸造 wgk- 调用键并连接谦面 MCP，让本会话能真调 facet 工具面。当用户说要连谦面 MCP、铸调用键、facet connect、用 facet 的工具时使用。",
+      "sources": [
+        "tide-packs/facet-guide/skills/facet-connect/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
+    },
+    {
+      "id": "facet-core",
+      "name": "facet-core",
+      "description": "不打开 Facet 看板也能用核心：在任意 harness 里通过 facet core CLI 或 facet-core MCP 查状态、主理人值守/升级、work 卡与暂停/恢复/取消、msg 收发/确认/结案、goal 查看与暂停/恢复/事件/推进、narrative、attention 查看与批准/驳回/指派、记忆检索、packs、tide status、按岗位派发（role_dispatch）。当用户问 Facet 核心功能、主理人值守台、任务卡、消息、目标、叙事、审批或看板之外的读写时使用。",
+      "sources": [
+        "tide-packs/facet-guide/skills/facet-core/SKILL.md"
+      ],
+      "mcpServers": [
+        "facet-core"
+      ],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
+    },
+    {
+      "id": "facet-harness",
+      "name": "facet-harness",
+      "description": "配置 facet 用哪个 AI harness：全局默认 / 按 pack / 按 agent 三层。当用户说配 harness、默认用豆包/qwen、按 agent 指定 harness、facet harness 时使用。",
+      "sources": [
+        "tide-packs/facet-guide/skills/facet-harness/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
+    },
+    {
+      "id": "facet-install",
+      "name": "facet-install",
+      "description": "装一个谦面（facet）市场功能集（pack）到当前 harness——技能、persona、MCP 引用落进 harness 的技能目录。当用户说装功能集/套件/pack、facet install、install a facet pack 时使用。",
+      "sources": [
+        "tide-packs/facet-guide/skills/facet-install/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
+    },
+    {
       "id": "format-conversion-elementized",
       "name": "format-conversion-elementized",
       "description": "要素式格式转换。当用户上传或粘贴一份传统式法律文书（起诉状、答辩状等），希望转换为法院推广的要素式示范文本格式时使用。识别案由并匹配最高院示范文本，逐要素从原文提取填充，逐要素标注来源（取自原文/原文缺失/需补充），原文事实保真不改写；案由无法识别或示范文本未收录时如实说明，不以自拟模板冒充示范文本。",
@@ -759,6 +860,17 @@
       "mcpToolsByServer": {},
       "packId": "kIWhSZNDno-jsOk1e5yoNg",
       "packName": "识律 · 法律自助"
+    },
+    {
+      "id": "knowledge-admin",
+      "name": "knowledge-admin",
+      "description": "知库（fd-knowledge 知识库）的管理操作：检索、写入与审核、对外发布两态、临时开放（带过期）、人/agent 两种入口。当用户说「查知识库」「发布知识页」「审核知识」「临时开放知识」「知库怎么管」时使用。",
+      "sources": [
+        "tide-packs/knowledge/skills/knowledge-admin/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
     },
     {
       "id": "labor-arbitration-workflow",
@@ -1356,6 +1468,17 @@
       }
     },
     {
+      "id": "memory-admin",
+      "name": "memory-admin",
+      "description": "永忆（YongYi 记忆服务）的管理操作：给特定智能体开专属记忆区、按 pack 共享、临时开放（带过期）、人/agent 两种管理入口。当用户说「给某岗位开记忆」「临时开放记忆」「记忆分区」「永忆怎么管」时使用。",
+      "sources": [
+        "tide-packs/memory/skills/memory-admin/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
+    },
+    {
       "id": "panel-econometrics",
       "name": "panel-econometrics",
       "description": "面板数据计量分析。当用户要在\"个体 × 时间\"二维结构上做推断时使用——固定效应/随机效应与 Hausman 检验、聚类稳健标准误、动态面板（滞后因变量）、双重差分 DID 与平行趋势/事件研究检验、断点回归概念。面板取自柏讯服务端三类源：GTA 上市公司（firm-year）、中国城市（city-year）、世界银行 WDI（country-year），宏观控制变量取柏讯宏观序列。不涉及股价与市值建模。",
@@ -1555,6 +1678,17 @@
       "mcpToolsByServer": {},
       "packId": "kIWhSZNDno-jsOk1e5yoNg",
       "packName": "识律 · 法律自助"
+    },
+    {
+      "id": "rbac-onboarding",
+      "name": "rbac-onboarding",
+      "description": "给任意业务系统（ERP、投研、Coding 等）接入或维护统一 RBAC：先读服务清单与接入文档，跑 rbac-onboarding check，补清单/挂清单业务闸或接入代理，按 shadow→enforce 切档并留证据。用户说接入权限/业务 API 切权限/内部系统按规则建权限/外部系统接 RBAC 时使用。",
+      "sources": [
+        "tide-packs/tide-guide/skills/rbac-onboarding/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
     },
     {
       "id": "regional-economy-compare",
@@ -1871,6 +2005,149 @@
       "description": "单店/开店经营分析：问诊建档、单店算账（盈亏平衡/安全边际、成本结构、现金流与账期）、行业信号对照与行动清单；金额/比率必须由计算器产出。",
       "sources": [
         "pilots/ability-v1/packs/commercial-analysis/manifest.json"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
+    },
+    {
+      "id": "tide-ask",
+      "name": "tide-ask",
+      "description": "对跑过或跑完的 tide worker 续问一句（facet chat --resume 回到同一会话），常用于问为什么 blocked / 让它补做。当用户说追问 worker/续问任务/让 agent 继续时使用。",
+      "sources": [
+        "tide-packs/tide-guide/skills/tide-ask/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
+    },
+    {
+      "id": "tide-dispatch",
+      "name": "tide-dispatch",
+      "description": "把一个 OpenSpec change 派发成一个 tide backlog 波次，交给 ACP worker（豆包/claude/qwen…）真跑，可绑 pack 带 persona+技能+MCP。当用户说派任务/派活/开波次/开个 backlog/dispatch 一个 change 给 agent 时使用。",
+      "sources": [
+        "tide-packs/tide-guide/skills/tide-dispatch/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
+    },
+    {
+      "id": "tide-evidence",
+      "name": "tide-evidence",
+      "description": "把 GitHub Actions 的 E2E/CI 原始材料经受管映射导入 Tide verify 证明、读客户证据与映射状态。当用户问 CI 证据怎么进 Tide、verify-evidence-bundle 为什么被 gate 拦、映射文件怎么写/校验/映射、或在看板哪里看证据和映射时使用。",
+      "sources": [
+        "tide-packs/tide-guide/skills/tide-evidence/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
+    },
+    {
+      "id": "tide-explore",
+      "name": "tide-explore",
+      "description": "调研与蓝图管理（探索态）：对一个领域做事实调研（读台账/数据源/已有 change 与蓝图做核对），与 AI 共创蓝图和目标契约（benchmark/principles/anti_goals + 用户故事 Given/When/Then），落盘 product-blueprints/<domain>.yaml，改既有蓝图走同一 skill 产出 diff 给人看。当用户说调研一下这个领域、帮我想清楚该建什么、写一个蓝图、或改某个领域的蓝图时使用。不写代码、不实现——写蓝图前必须逐次确认。",
+      "sources": [
+        "tide-packs/tide-guide/skills/tide-explore/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
+    },
+    {
+      "id": "tide-flow",
+      "name": "tide-flow",
+      "description": "三车道流程编排：先分道（tide-goal：deep / demo / fix）；deep 走目标契约→蓝图→战役→厚 change→派发→验收合并→归档→自迭代下一轮，demo/fix 各走轻流程不套重流程。当用户说从头走一个需求、帮我走全流程、把这个想法从调研到上线走一遍时使用。",
+      "sources": [
+        "tide-packs/tide-guide/skills/tide-flow/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
+    },
+    {
+      "id": "tide-goal",
+      "name": "tide-goal",
+      "description": "目标对齐与分道：先和用户把目标、世界级判据、理念与边界聊透，再让用户选「往深了做（deep）/ 先做个 demo 看（demo）/ 快修（fix）」。当用户提出一个想法、需求、目标，或问「要不要做深/先做个 demo」时，先读本技能。",
+      "sources": [
+        "tide-packs/tide-guide/skills/tide-goal/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
+    },
+    {
+      "id": "tide-harness-usage",
+      "name": "tide-harness-usage",
+      "description": "在任何 AI harness（claude/codex/doubao/qwen/gemini…）里正确驱动 tide 的一页式入口：选哪个 harness、模型怎么配、启动/续跑/凭证的实测陷阱。",
+      "sources": [
+        "tide-packs/tide-guide/skills/tide-harness-usage/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
+    },
+    {
+      "id": "tide-merge",
+      "name": "tide-merge",
+      "description": "gate pass 之后的收尾步：先跑 tide admit 过合并准入（exit 0 才可合），再把合并派给主理人（--role steward）回合、对账产物、轻推远端、归档 change。当用户说合并/收尾/合进去/gate 过了/波次收了没/怎么把 worker 分支合进来时使用。",
+      "sources": [
+        "tide-packs/tide-guide/skills/tide-merge/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
+    },
+    {
+      "id": "tide-onboard",
+      "name": "tide-onboard",
+      "description": "装完 tide 后第一次自检：判断当前 harness 在哪一档（命令/Bash、MCP 工具、纯对话），给出可行动的下一步命令。tide 命令找不到、刚换了一个 harness、或不知道从哪开始时使用。",
+      "sources": [
+        "tide-packs/tide-guide/skills/tide-onboard/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
+    },
+    {
+      "id": "tide-pack-change",
+      "name": "tide-pack-change",
+      "description": "改 tide 编制（岗位 persona、技能、工具面、编制成员）的标准流程：改 template.json 单一真源 → cast --check → 真铸 → 发布前闸。当用户说改审核岗/改编制/调整 persona/给岗位加技能/改 tide 工具面时使用。",
+      "sources": [
+        "tide-packs/tide-guide/skills/tide-pack-change/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
+    },
+    {
+      "id": "tide-role",
+      "name": "tide-role",
+      "description": "与特定岗位对话：列岗位（harness/model/工具面）、开带岗位 persona 的会话（--change 注入计划与 gate 上下文）、续聊最近会话。当用户说找某个岗位聊、拿实施岗视角看拆法、和 proposer 讨论变更、追问岗位意见时使用。",
+      "sources": [
+        "tide-packs/tide-guide/skills/tide-role/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
+    },
+    {
+      "id": "tide-sprint",
+      "name": "tide-sprint",
+      "description": "开发模式插件（fast-sprint / bdd / spec-driven / ddd / discovery / tdd / hybrid）：用实时缺口扫描把蓝图故事 / 活跃 change 组织成 sprint，按模式注入辅助材料、方法层（阶段/执行门禁/角色）与文档交付物（file 文件校验或 object 对象实例校验），绑定 fd-memory/A2A，18 槽并发 worktree + 持久 ACP 会话自动集成落地，并在 /sprint 看板与只读 API 查看每包进度。当用户说快速迭代、快捷开发模式、开发模式插件、选/跑/看 sprint、看泵在跑什么、切换开发模式时使用。",
+      "sources": [
+        "tide-packs/tide-guide/skills/tide-sprint/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
+    },
+    {
+      "id": "tide-status",
+      "name": "tide-status",
+      "description": "看 tide 波次与任务的进度、读 gate 结论（能不能合）、按 taskId 读事件轨迹。当用户问 tide 进度/任务跑得怎样/为什么 blocked/gate 过没过/这波收了没时使用。",
+      "sources": [
+        "tide-packs/tide-guide/skills/tide-status/SKILL.md"
       ],
       "mcpServers": [],
       "mcpTools": [],

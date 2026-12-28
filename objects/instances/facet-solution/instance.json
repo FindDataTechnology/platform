@@ -3,7 +3,7 @@
   "envelope": "spec-envelope/1",
   "id": "facet-solution",
   "title": "FACET 编排与长期协作能力解决方案",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "status": "review",
   "owner": "planning-packs",
   "domain": "facet",
@@ -29,6 +29,10 @@
         "roles": [
           "task-owner",
           "harness"
+        ],
+        "skills": [
+          "facet-chat",
+          "facet-harness"
         ]
       },
       {
@@ -51,6 +55,9 @@
           "task-owner",
           "agent-team-role",
           "harness"
+        ],
+        "skills": [
+          "facet-core"
         ]
       },
       {
@@ -70,6 +77,9 @@
           "agent-team-role",
           "enterprise-admin",
           "harness"
+        ],
+        "skills": [
+          "facet-core"
         ]
       },
       {
@@ -90,6 +100,9 @@
           "enterprise-admin",
           "pack-author",
           "market-visitor"
+        ],
+        "skills": [
+          "facet-install"
         ]
       }
     ],
@@ -293,6 +306,10 @@
     {
       "version": "1.1.0",
       "change": "升级模板 doc-capability-solution@1.0.0 → doc-capability-solution@1.1.0：为能力原子补充结构化 skills/toolkits 绑定（仅绑定 skills-catalog.json 可解析的真实技能）"
+    },
+    {
+      "version": "1.1.1",
+      "change": "内容更新：能力 7 项、岗位 6 项、证据 4 条、缺口 4 条（真实技能绑定或事实口径更新，重新校验后发布）"
     }
   ],
   "migrations": [
