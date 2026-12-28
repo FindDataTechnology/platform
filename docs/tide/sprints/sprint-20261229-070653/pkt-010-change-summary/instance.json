@@ -1,0 +1,187 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-010-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change erp-posting-gap-queue-evidence 收尾归档：补齐此前缺失的 tasks.md 勾选清单（归档前 12 条、补记归档验证后 15 条全勾），执行 openspec archive erp-posting-gap-queue-evidence --yes 将 change 移入 openspec/changes/archive/2026-12-29-erp-posting-gap-queue-evidence/，并把 delta spec 合并新建主规格 openspec/specs/erp-posting-gap-queue-evidence/spec.md（+ 3 added Requirement / 3 Scenario）；归档前后复跑 us-erp-posting-gap-queue 的 acc-erp-6 / acc-erp-7 场景探针（均 pass）与 test/erp-posting-gap-queue.test.mjs（10/10 通过），主规格与归档条目 openspec validate --strict 均 valid，erp 蓝图 strict 通过（11 story(ies), version 13），故事 links.changes 仍指向本 change 且 status 保持 draft（未手改 verified）。",
+    "changes": [
+      {
+        "area": "openspec/changes/erp-posting-gap-queue-evidence/ → openspec/changes/archive/2026-12-29-erp-posting-gap-queue-evidence/",
+        "description": "补齐缺失的 tasks.md（1.1–1.6 载体与归档、2.1–2.9 验证），执行 openspec archive erp-posting-gap-queue-evidence --yes：Task status 11/12（1.6 归档项留待实际归档后补记，--yes 继续）→ Specs updated successfully → Change 'erp-posting-gap-queue-evidence' archived as '2026-12-29-erp-posting-gap-queue-evidence'（exit 0）；change 目录 6 个文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/erp-posting-gap-queue-evidence/spec.md、tasks.md、tasks.yaml）原样移入归档目录，活跃区不再残留该 change；归档 acceptance.yaml 保留供 tide-blueprint 继续统计 scenarioCoverage（declared=2、missing=[]）。"
+      },
+      {
+        "area": "openspec/specs/erp-posting-gap-queue-evidence/spec.md",
+        "description": "openspec archive 合并 delta spec 新建主规格（+ 3 added Requirement / 3 Scenario）：缺过账规则的事件挂待补且不生成分录、不静默丢弃也不默认硬过账（acc-erp-6）；操作者确认候选规则后生成复式分录并离开待补清单、借贷不等被唯一落账门整笔拒绝（acc-erp-7）；us-erp-posting-gap-queue 场景声明与蓝图双侧登记；openspec validate 主规格 --strict 输出 Specification 'erp-posting-gap-queue-evidence' is valid（exit 0）。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-29-erp-posting-gap-queue-evidence/tasks.md",
+        "description": "新建并补记收尾证据：勾选 1.6 归档步骤（归档路径与主规格合并结果），2.1–2.6 写明归档前后各复跑一次的真实输出（acc-erp-6/acc-erp-7 探针 pass、10/10 单测、声明校验前后输出、erp 蓝图 strict、openspec validate、tide-blueprint scenarioCoverage），新增 2.7–2.9（归档条目 valid=true、archive-hygiene 不在 offender 列表、git diff --check exit 0），Workflow follow-up 更新为已归档事实；全勾后 openspec validate --archived --strict 对该条目从 11/12 incomplete 转为 valid=true。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-070653/pkt-010-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例：blocks 填 summary/changes/verification/risks/followUps，refs 指向归档 change、主规格、erp 蓝图、过账待补口径器/单测/fixture、场景探针与校验脚本，version 由 0.1.0 置为 1.0.0、status 由 draft 置为 review，changelog 追加本次记录，保留 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-erp-stories.mjs --story us-erp-posting-gap-queue --scenario acc-erp-6",
+        "result": "归档前后各跑一次均 exit 0：pass us-erp-posting-gap-queue.acc-erp-6: 待补过账队列：5 条事件进入账本事件流 → 已匹配 active 规则 2 条过账（借贷平衡、金额等于事件金额），缺过账规则 3 条挂待补（与未匹配事件数一致）；待补清单 3 条（EVT-ACME-0002:inventory.inbound / EVT-ACME-0003:inventory.outbound / EVT-ACME-0005:inventory.adjust），逐条 hasJournalEntry=false、事件流 pending_rule，未静默丢弃也未默认硬过账；草稿规则仅作候选（EVT-ACME-0003）、跨模板规则不匹配（EVT-ACME-0002）；仅未匹配事件时账本分录逐字节不变；dossier.how_it_works「缺过账规则就挂待补」+ list_posting_gaps 契约在册（仓内判据样本，story 保持 draft）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-erp-stories.mjs --story us-erp-posting-gap-queue --scenario acc-erp-7",
+        "result": "归档前后各跑一次均 exit 0：pass us-erp-posting-gap-queue.acc-erp-7: 待补规则确认：待补条目 gap:EVT-ACME-0003（事件 EVT-ACME-0003 45.50）确认候选规则 rule-crossborder-inventory-outbound-draft → 生成复式分录 JE-EVT-ACME-0003（借 X-0002 45.50 / 贷 X-0007 45.50，借贷相等）；事件离开待补清单（待补 3 → 2 条），事件流转 posted、规则转 active、其余待补条目无分录；重复确认 GAP_NOT_FOUND、重复投递 DUPLICATE_EVENT_ID 均不重复过账；不平衡负例分录（借 100.00 / 贷 90.00）被唯一落账门以 UNBALANCED_ENTRY 整笔拒绝、账本与待补清单逐字节不变；dossier.how_it_works「规则确认后生成复式分录，借贷平衡由数据库约束」+ confirm_proposal 契约「DB trigger enforces balance / 不平衡整笔拒绝」在册（仓内判据样本，story 保持 draft）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/erp-posting-gap-queue.test.mjs",
+        "result": "归档前后各跑一次均 exit 0：tests 10 / suites 0 / pass 10 / fail 0 / cancelled 0 / skipped 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs erp-posting-gap-queue-evidence",
+        "result": "归档前：`erp-posting-gap-queue-evidence: 2 scenario declaration(s) valid`（exit 0）；归档后：`erp-posting-gap-queue-evidence: no acceptance.yaml scenarios (ok)`（该脚本只扫活跃区，exit 0；归档 acceptance.yaml 随目录原样保留）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate erp-posting-gap-queue-evidence --strict（归档前）",
+        "result": "`Change 'erp-posting-gap-queue-evidence' is valid`（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive erp-posting-gap-queue-evidence --yes",
+        "result": "`Task status: 11/12 tasks`；`Warning: 1 incomplete task(s) found. Continuing due to --yes flag.`；`Specs to update: erp-posting-gap-queue-evidence: create`；`Applying changes to openspec/specs/erp-posting-gap-queue-evidence/spec.md: + 3 added`；`Totals: + 3, ~ 0, - 0, → 0`；`Specs updated successfully.`；`Change 'erp-posting-gap-queue-evidence' archived as '2026-12-29-erp-posting-gap-queue-evidence'.`（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate erp-posting-gap-queue-evidence --strict（归档后主规格）",
+        "result": "`Specification 'erp-posting-gap-queue-evidence' is valid`（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json（筛选 2026-12-29-erp-posting-gap-queue-evidence）",
+        "result": "补记归档 tasks.md 全勾后条目 {\"id\":\"2026-12-29-erp-posting-gap-queue-evidence\",\"type\":\"change\",\"valid\":true,\"issues\":[],\"durationMs\":1}；补记前曾报 tasks.md 1 incomplete task (11/12 completed)，已修正；全量命令整体 exit 1 系历史归档既有欠账，与本包无关",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/erp.yaml",
+        "result": "归档前后均 exit 0：`product-blueprints/erp.yaml: OK — 11 story(ies), version 13` + `✔ strict 通过`；us-erp-posting-gap-queue 的 links.changes 含 erp-posting-gap-queue-evidence、status 保持 draft",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product erp（核对 us-erp-posting-gap-queue）",
+        "result": "归档后故事仍识别 changes[0].changeId=erp-posting-gap-queue-evidence、scenarioCoverage {total:2, declared:2, missing:[]}、declaredStatus=draft、verdict=draft、missingEvidence=[acc-erp-6, acc-erp-7]、reasons 仅剩 not_approved/evidence_missing（证据待 Tide gate 结算，属正常流程）；gateSource 提示台账模块不可用（缺 better-sqlite3），未影响场景覆盖读数；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change erp-posting-gap-queue-evidence",
+        "result": "`ensure-purpose: erp-posting-gap-queue-evidence 已在 delta spec 带 Purpose（或无需补齐）`（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "本 change 已不在 complete-but-open offender 列表（输出中 0 处出现 erp-posting-gap-queue-evidence）；整体失败于 22 个并行活跃 change 已全勾未归档，超出本包 scope 未改动",
+        "status": "failed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "exit 1，16 处违反均为基线既有欠账（如 add-bench-observation 跨仓 change、us-mcd-agent-device-layer、securities-order-history-evidence 单侧登记），输出中 0 处涉及 erp-posting-gap-queue",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "归档后 tide-blueprint 仍显示 evidence_missing（acc-erp-6/acc-erp-7 covered=false）与 not_approved，证据要由 Tide gate 按归档 acceptance.yaml 与场景探针产出，属正常流程而非阻塞。",
+      "归档 change 的 proposal.md / tasks.yaml 保留创建时叙述（proposal 记述 erp.yaml version 9→10，当前 erp.yaml 为 version 13，系并行包追加所致），未改写原始文本；当前状态以主规格、蓝图与本摘要为准。",
+      "openspec archive 首次执行时 tasks.md 的 1.6 归档项尚未勾选（Task status 11/12，--yes 继续），归档后已补记并全勾，openspec validate --archived --strict 该条目转为 valid=true；若后续再次改动归档 tasks.md 需保持全勾状态。",
+      "本 change 未产出 design.md（openspec status 中 design artifact 为 ready 未交付），与同型 story-evidence change 一致，未阻断 openspec validate --strict 与 openspec archive。",
+      "「借贷平衡由数据库约束强制」在本仓口径器中由唯一落账门 appendJournalEntry 的借贷相等校验 + 不平衡整笔拒绝语义承载，并以 market-catalog / market-annotations confirm_proposal 契约锚定；真实 PostgreSQL trigger 在 fd-erp-ledger-mcp 侧，本包未在真实数据库或线上账本上重跑。",
+      "test/fixtures/erp/posting-gap-queue.json 的事件流/规则/待补样本是按在册口径构造的仓内判据样本，不是线上 fd-erp-ledger-mcp 实测回执。",
+      "仓库级检查仍有与本 change 无关的既有欠账：scripts/test-openspec-archive-hygiene.mjs 失败于 22 个并行活跃 change 全勾未归档；check-product-blueprint.mjs changes --strict 失败于 16 处基线/跨仓问题（0 处涉及本 change），均超出本包 scope 未改动。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 erp-posting-gap-queue-evidence 证据结算通过后，us-erp-posting-gap-queue 可按证据晋级（不要手改蓝图 status）。",
+      "后续拿到 fd-erp-ledger-mcp 网关侧真实 list_posting_gaps / 规则确认 / 不平衡拒绝回执后，替换 fixture 的仓内样本来源说明，并由 Tide gate 按真实证据结算故事状态。",
+      "并行收尾包完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs 与 node scripts/check-product-blueprint.mjs changes --strict，确认仓库级 complete-but-open offender 与跨仓 change 引用清零。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-erp-posting-gap-queue-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-erp-posting-gap-queue-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks-md",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-erp-posting-gap-queue-evidence/tasks.md"
+    },
+    {
+      "id": "archived-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-erp-posting-gap-queue-evidence/tasks.yaml"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-erp-posting-gap-queue-evidence/specs/erp-posting-gap-queue-evidence/spec.md"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/erp-posting-gap-queue-evidence/spec.md"
+    },
+    {
+      "id": "erp-blueprint",
+      "path": "../../../../../product-blueprints/erp.yaml"
+    },
+    {
+      "id": "posting-gap-queue-impl",
+      "path": "../../../../../lib/erp-posting-gap-queue.js"
+    },
+    {
+      "id": "posting-gap-queue-test",
+      "path": "../../../../../test/erp-posting-gap-queue.test.mjs"
+    },
+    {
+      "id": "posting-gap-queue-fixture",
+      "path": "../../../../../test/fixtures/erp/posting-gap-queue.json"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-erp-stories.mjs"
+    },
+    {
+      "id": "acceptance-decl-script",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    },
+    {
+      "id": "blueprint-check-script",
+      "path": "../../../../../scripts/check-product-blueprint.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-010 完成 change erp-posting-gap-queue-evidence 收尾归档：补齐 tasks.md，openspec archive 归档至 openspec/changes/archive/2026-12-29-erp-posting-gap-queue-evidence/ 并新建主规格 openspec/specs/erp-posting-gap-queue-evidence/spec.md，归档前后复跑两条场景探针与 10/10 单测通过，补全变更摘要对象实例并记录遗留风险"
+    }
+  ]
+}
