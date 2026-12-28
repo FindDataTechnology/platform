@@ -1,0 +1,165 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-031-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 multi-machine-dev-fleet-facet-dispatch-evidence 收尾归档：用 openspec archive 把 change 移入 openspec/changes/archive/2026-12-29-multi-machine-dev-fleet-facet-dispatch-evidence/，并把 delta spec 合并为主规格 openspec/specs/facet-tide-node-dispatch/spec.md（新增 3 条 Requirement，补写 Purpose）；归档后 A1/A2 场景探针与 facet/tide-node-dispatch.test.mjs 5/5 复跑全绿，Goal Loop 扫描 storyGaps=0 且不再命中 us-mm-facet-dispatch 缺口，蓝图 strict 通过，故事 status 保持 draft 由 Tide 按证据结算。",
+    "changes": [
+      {
+        "area": "openspec/changes/multi-machine-dev-fleet-facet-dispatch-evidence/ → openspec/changes/archive/2026-12-29-multi-machine-dev-fleet-facet-dispatch-evidence/",
+        "description": "运行 openspec archive multi-machine-dev-fleet-facet-dispatch-evidence --yes --json：change 目录（.openspec.yaml、acceptance.yaml、proposal.md、specs/facet-tide-node-dispatch/spec.md、tasks.md、tasks.yaml）原样移入 archive，archivedAs=2026-12-29-multi-machine-dev-fleet-facet-dispatch-evidence，specsUpdated=true，totals added 3 / modified 0 / removed 0 / renamed 0；活跃区不再保留本 change（openspec list 中 0 次出现）。"
+      },
+      {
+        "area": "openspec/specs/facet-tide-node-dispatch/spec.md",
+        "description": "由 openspec archive 把 delta 合并生成主规格：含 3 条 Requirement（facet 按目标节点能力裁决跨节点派发且节点侧领取并在自己 worktree 交付、离线或缺少卡声明 harness 时保持 offered 并记 node_unavailable/capability_missing 且禁止静默改派本机、故事场景判据以真实跨边界装配运行为证据）及对应 3 条 Scenario；把 archive 写入的占位 Purpose 改写为能力用途说明（锁定 us-mm-facet-dispatch 的验收场景口径与可复跑证据边界）；openspec validate facet-tide-node-dispatch --type spec --strict 通过。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-29-multi-machine-dev-fleet-facet-dispatch-evidence/tasks.md",
+        "description": "把 Workflow follow-up 从计划『归档时把 specs/facet-tide-node-dispatch/spec.md 合并进 openspec/specs/facet-tide-node-dispatch/spec.md…』改写为已完成记录：归档去向 openspec/changes/archive/2026-12-29-multi-machine-dev-fleet-facet-dispatch-evidence/、spec 合并去向 openspec/specs/facet-tide-node-dispatch/spec.md（3 条 Requirement 新增，Purpose 已补写）、故事 status 保持 draft 由 Tide gate/verdict 按 acceptance.yaml 场景证据结算；后续维护提示保留。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-031-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog），refs 全部指向归档后的真实相对路径与合并后的主规格/场景探针/实现与测试文件，status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec archive multi-machine-dev-fleet-facet-dispatch-evidence --yes --json",
+        "result": "archivedAs=2026-12-29-multi-machine-dev-fleet-facet-dispatch-evidence；specsUpdated=true；totals added 3 / modified 0 / removed 0 / renamed 0（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate facet-tide-node-dispatch --type spec --strict",
+        "result": "Specification 'facet-tide-node-dispatch' is valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json（过滤 id=2026-12-29-multi-machine-dev-fleet-facet-dispatch-evidence）",
+        "result": "{\"id\":\"2026-12-29-multi-machine-dev-fleet-facet-dispatch-evidence\",\"type\":\"change\",\"valid\":true,\"issues\":[],\"durationMs\":3}；全量 1666 条中 1161 passed / 505 failed 为仓库既有归档条目，命令整体退出码 1；本 change 条目 valid=true 与本包无关",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-multi-machine-dev-fleet-stories.mjs --story us-mm-facet-dispatch --scenario A1",
+        "result": "pass us-mm-facet-dispatch.A1: registry lists online xinru2-win（harness=doubao-cdp, capabilities windows+doubao-cdp）; POST /api/facet/tide-dispatch/cards 把 implement 卡 offered 并 assignTo=xinru2-win; 节点 tick 在共享 tide 台账 claim 为 agent=xinru2-win; 目标节点真 git worktree（分支 tide-node/xinru2-win/impl-a1）产生交付提交，本机无 claim（真跑 facet/tide-node-dispatch.test.mjs --test-name-pattern \"^A1:\"：tests 1 / pass 1 / fail 0）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-multi-machine-dev-fleet-stories.mjs --story us-mm-facet-dispatch --scenario A2",
+        "result": "pass us-mm-facet-dispatch.A2: 离线/陈旧节点 → 409 node_unavailable（卡保持 offered、assignTo=xinru2-win、落 node_unavailable 事件、无 task.claimed、不静默改派到 chengsi 或本机）; 节点缺卡声明的 harness → 409 capability_missing（卡保持 offered、落 capability_missing 事件、节点 tick 跳过、只有显式改派才换节点）（真跑 facet/tide-node-dispatch.test.mjs --test-name-pattern \"^A2:\"：tests 2 / pass 2 / fail 0）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test facet/tide-node-dispatch.test.mjs",
+        "result": "✔ pure / ✔ routes / ✔ A1 / ✔ A2（offline→node_unavailable）/ ✔ A2（capability_missing）；tests 5 / pass 5 / fail 0 / skipped 0（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-multi-machine-dev-fleet-stories.mjs（无参）",
+        "result": "退出码 0（打印 usage 行，不干扰单元分片）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs multi-machine-dev-fleet-facet-dispatch-evidence",
+        "result": "multi-machine-dev-fleet-facet-dispatch-evidence: no acceptance.yaml scenarios (ok)（退出码 0）— 该脚本只读 openspec/changes/<id> 活跃区，归档后按无声明返回；归档目录里的 acceptance.yaml 原样保留",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/multi-machine-dev-fleet.yaml",
+        "result": "product-blueprints/multi-machine-dev-fleet.yaml: OK — 7 story(ies), version 4；✔ strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({repoRoot: process.cwd(), blueprint: \"multi-machine-dev-fleet\", scanChanges: true, limit: 200}) 过滤 us-mm-facet-dispatch / multi-machine-dev-fleet-facet-dispatch-evidence'",
+        "result": "schema=goal-loop-gaps/1；stats {blueprintsScanned:1, activeChangesScanned:50, changeGaps:50, storyGaps:0, total:50}；candidates=50；hits=[] — 归档后 Goal Loop 扫描不再产出 us-mm-facet-dispatch 缺口（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "退出码 1：offenders 为仓库既有 40 个未归档已完成 change（agent-rbac-* / multi-machine-dev-fleet-lease-reclaim-evidence 等），输出中 multi-machine-dev-fleet-facet-dispatch-evidence 出现 0 次 — 本 change 已不再被判为 complete-but-open（基线存量红，与本包无关）",
+        "status": "failed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict（过滤 multi-machine-dev-fleet-facet-dispatch-evidence / us-mm-facet-dispatch）",
+        "result": "退出码 1：12 处 ERROR、1272 处 WARN 均为仓库既有基线问题，过滤后本 change 与 us-mm-facet-dispatch 无任何 ERROR/WARN",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-031-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；errors=[]（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "归档让 change 退出 openspec/changes 活跃区：check-story-acceptance-decl.mjs 只扫描活跃区，归档后再按 changeId 调用会输出 no acceptance.yaml scenarios (ok)；acceptance.yaml 与 delta spec 原样保留在 archive 目录，场景证据以 scripts/test-multi-machine-dev-fleet-stories.mjs 复跑结果与合并后的主规格为准。",
+      "更早 sprint 的 docs/tide/sprints/sprint-20261229-000715/pkt-023-change-summary/instance.json 有 3 条 refs 仍指向归档前的 openspec/changes/multi-machine-dev-fleet-facet-dispatch-evidence/... 路径（现在是 openspec/changes/archive/2026-12-29-multi-machine-dev-fleet-facet-dispatch-evidence/...）；为不覆盖其他工作包产物本包未改旧摘要，如需旧 refs 继续可达需后续单独更新。",
+      "node --test scripts/test-openspec-archive-hygiene.mjs 与 node scripts/check-product-blueprint.mjs changes --strict 在本工作树仍为既有基线红（40 个未归档已完成 change、12 处其他 change/跨仓链接 ERROR），本包已让本 change 从两类输出中消失，但未触碰其他包以免扩大范围。",
+      "本工作树初始缺 node_modules（express 无法解析导致探针最初报红）；按同 sprint 其他 worktree 做法软链 node_modules → /Users/chengsishi/finddata/paas/node_modules 后复跑全绿（node_modules 已在 .gitignore，不入库）。",
+      "故事 us-mm-facet-dispatch 的 status 仍为 draft（未手改 verified）；是否 verified 仍由 Tide gate/verdict 按落地证据判定。"
+    ],
+    "followUps": [
+      "如需旧 sprint pkt-023 change-summary 的 refs 继续可达，可单独把其 3 条指向 openspec/changes/multi-machine-dev-fleet-facet-dispatch-evidence/... 的路径更新为 openspec/changes/archive/2026-12-29-multi-machine-dev-fleet-facet-dispatch-evidence/ 下对应文件。",
+      "其余 40 个已完成但未归档的 change 属其他工作包/批次，留给对应归档工作包或 tide-archive-sweep 处理，避免在本包扩大范围。",
+      "后续若扩展跨节点派发的能力裁决或节点 worker 行为，同步更新 facet/tide-node-dispatch.test.mjs、scripts/test-multi-machine-dev-fleet-stories.mjs 与 openspec/specs/facet-tide-node-dispatch/spec.md，保持 A1/A2 用例名与 TAP 通过条数判据。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "multi-machine-dev-fleet-archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-multi-machine-dev-fleet-facet-dispatch-evidence/proposal.md"
+    },
+    {
+      "id": "multi-machine-dev-fleet-archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-multi-machine-dev-fleet-facet-dispatch-evidence/acceptance.yaml"
+    },
+    {
+      "id": "multi-machine-dev-fleet-archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-multi-machine-dev-fleet-facet-dispatch-evidence/tasks.md"
+    },
+    {
+      "id": "facet-tide-node-dispatch-spec",
+      "path": "../../../../../openspec/specs/facet-tide-node-dispatch/spec.md"
+    },
+    {
+      "id": "multi-machine-dev-fleet-probe",
+      "path": "../../../../../scripts/test-multi-machine-dev-fleet-stories.mjs"
+    },
+    {
+      "id": "facet-tide-node-dispatch",
+      "path": "../../../../../facet/tide-node-dispatch.js"
+    },
+    {
+      "id": "facet-tide-node-dispatch-test",
+      "path": "../../../../../facet/tide-node-dispatch.test.mjs"
+    },
+    {
+      "id": "multi-machine-dev-fleet-blueprint",
+      "path": "../../../../../product-blueprints/multi-machine-dev-fleet.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-031 收尾归档：openspec archive 把 multi-machine-dev-fleet-facet-dispatch-evidence 移入 openspec/changes/archive/2026-12-29-multi-machine-dev-fleet-facet-dispatch-evidence/ 并合并 spec 到 openspec/specs/facet-tide-node-dispatch/spec.md（3 条 Requirement，补写 Purpose），更新归档 tasks.md 的 Workflow follow-up；复跑 A1/A2 场景探针、facet/tide-node-dispatch.test.mjs 5/5、蓝图 strict 与归档后 Goal Loop 扫描（storyGaps=0, hits=[]），填入真实输出与归档路径 refs，status 置 review"
+    }
+  ]
+}
