@@ -14,7 +14,7 @@
 - [x] 2.1 复跑 `node --test test/marketing-lead-campaign.test.mjs`（11/11 pass）
 - [x] 2.2 复跑 `node scripts/test-marketing-signal-to-lead-campaign.mjs --story us-mkt-signal-to-lead-campaign --scenario acc-mkt-chain-1` 与 `--scenario acc-mkt-chain-2`（两条均 pass）
 - [x] 2.3 复跑 `node scripts/capture-marketing-lead-campaign.mjs`（实时 MCP + 临时 SQLite 采集，回执落盘）
-- [ ] 2.4 `node scripts/check-story-acceptance-decl.mjs marketing-signal-to-lead-campaign-evidence` 与 `node scripts/check-product-blueprint.mjs changes --strict`（本工作树缺 node_modules/js-yaml 报 ERR_MODULE_NOT_FOUND，未跑；已用 `/usr/bin/python3` + PyYAML 校验 4 个 YAML 合法、2 条 acceptance 场景与蓝图 id 对齐、links.changes 已登记、故事仍 draft）
+- [x] 2.4 实跑 `node scripts/check-story-acceptance-decl.mjs marketing-signal-to-lead-campaign-evidence`（`2 scenario declaration(s) valid`，exit 0）与 `node scripts/check-product-blueprint.mjs changes --strict`（工作树补 `node_modules` 依赖链接后实跑）：`product-blueprints/marketing.yaml` 单文件 `--strict` 通过；全仓 `changes --strict` 仍因基线既有的 20 条非本包违反而 exit 1（bench-obs / marketing-verified-value-read 场景声明、缺 `zhiyantai-internal` 仓），其中与本 change 及 `us-mkt-signal-to-lead-campaign` 相关的 errors/warnings 均为 0
 - [x] 2.5 `openspec validate marketing-signal-to-lead-campaign-evidence --strict`（`Change ... is valid`，exit 0）
 - [x] 2.6 合流兼容实测：用 integration 分支的 `lib/marketing-campaign-review.js` `MarketingCampaignStore` 打开本模块写的真实 SQLite 文件，`campaignReview(campaign.id)` 读到 `lead_count=1` / `by_status={new:1,...}` 且 lead_id 一致，`leadHistory(lead_id)` 归属 `assignments=1 active=true`
 
