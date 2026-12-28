@@ -1,0 +1,17 @@
+# 故事场景证据声明：us-rbac-file-service-enforce.A1/A2/A3
+scenarios:
+  - story: us-rbac-file-service-enforce
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/rbac-file-service-enforce.test.mjs
+    expect: "pass"
+  - story: us-rbac-file-service-enforce
+    scenario: A2
+    kind: command-succeeds
+    target: node --test test/rbac-file-service-enforce.test.mjs
+    expect: "pass"
+  - story: us-rbac-file-service-enforce
+    scenario: A3
+    kind: command-succeeds
+    target: node --test test/rbac-file-service-enforce.test.mjs && node scripts/rbac-onboarding.mjs check --service file-service
+    expect: "pass"

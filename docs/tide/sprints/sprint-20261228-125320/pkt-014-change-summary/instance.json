@@ -1,0 +1,143 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-014-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-rbac-file-service-enforce 收口完成：上一批 pkt-015（35cf120a42）已落地验收脚本与契约测试但缺少故事证据载体与 links.changes，实时缺口扫描仍判该故事为 gap；本包基于当前基线 b02caff424 新增 story-evidence change agent-rbac-file-service-enforce-evidence（acceptance.yaml 绑定 A1/A2/A3、specs/rbac-file-service 规格增量并同步 openspec/specs），在蓝图故事上登记 links.changes（status 保持 ready，未手改 verified），并真跑复验 FILE_SERVICE_ENFORCE_ACCEPTANCE 13/13 passed、契约测试 4/4、onboarding check errors=0（file-service scan=10/10）。",
+    "changes": [
+      {
+        "area": "openspec/changes/agent-rbac-file-service-enforce-evidence/",
+        "description": "新增故事证据载体 change：.openspec.yaml（spec-driven，2026-12-28）、proposal.md（lane: fix，stories: [us-rbac-file-service-enforce]，说明上一批已落地脚本/测试但缺载体与 links.changes）、acceptance.yaml（3 条 command-succeeds 声明：A1/A2 绑定 node --test test/rbac-file-service-enforce.test.mjs，A3 同命令 + node scripts/rbac-onboarding.mjs check --service file-service）、specs/rbac-file-service/spec.md（锁 10 动作/6 角色、24 条核心策略模板、13 项真跑检查与 BLOCKED(needs-environment) 边界）、tasks.md（记录证据载体与真跑验证）。"
+      },
+      {
+        "area": "openspec/specs/rbac-file-service/spec.md",
+        "description": "新增合并规格：锁定 fd-file-service 清单 enforce/identity/guard 契约、viewer 5 / operator 9 / admin 10 共 24 条核心策略模板、scripts/rbac-file-service-acceptance.mjs 真起 8128/3172/3208/9010 走 shadow→enforce 的 13 项检查，以及契约测试与 onboarding check 的 A1/A2/A3 场景口径。"
+      },
+      {
+        "area": "product-blueprints/agent-rbac.yaml",
+        "description": "仅为 us-rbac-file-service-enforce 登记 links.changes: [agent-rbac-file-service-enforce-evidence]，version 46→47 并追加 history v47 记录收口事实；故事 status 保持 ready、acceptance 文本未改，不伪造完成。"
+      },
+      {
+        "area": "docs/rbac-service-onboarding.md（§6.9 file-service 节）",
+        "description": "在复跑说明末尾补充故事证据载体引用 openspec/changes/agent-rbac-file-service-enforce-evidence（links.changes + acceptance A1/A2/A3），其余章节未动。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-125320/pkt-014-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs，status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/rbac-file-service-acceptance.mjs",
+        "result": "READY s3-stub http://127.0.0.1:9010 bucket=fd-file / READY upstream http://127.0.0.1:8128 (fd-file-service sqlite=/tmp/rbac-file-service-acceptance/file/file.db) s3_probe=head:1,create:1 ensure=created / READY facet http://127.0.0.1:3172 schema=file_service_acceptance / READY rbac-proxy http://127.0.0.1:3208 mode=shadow / READY sqlite file_assets initial=0；FILE_SERVICE_ENFORCE_ACCEPTANCE 13/13 passed（shadow viewer GET 200 allow；shadow viewer POST 转发 200 verdict=deny mode=shadow 且 file_assets rows=1 shadow-blocked.txt；shadow operator POST 200 allow 落 shadow-allowed.txt rows=2；enforce active-core=24/24 byRole viewer 5/operator 9/admin 10；enforce viewer GET 200 allow；enforce viewer POST 403 RBAC_DENIED 且 rows=2 无 enforce-blocked.txt；enforce operator POST 200 allow 落 enforce-allowed.txt rows=3；无凭证 401 RBAC_IDENTITY_INVALID/RBAC_IDENTITY_REQUIRED；撤销 viewer 读策略下一 GET 403、恢复同 ID 下一 GET 200），exit 0；结束后确认隔离 schema file_service_acceptance 已 drop（schema_left: 0）且 8128/3172/3208/9010 无残留监听",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-file-service-enforce.test.mjs",
+        "result": "tests 4 / pass 4 / fail 0 / skipped 0，duration_ms 740.086，exit 0（含清单 enforce/10 动作/6 角色、24 条策略模板可落库、验收脚本 13 项检查与端口证据串、A3 onboarding check）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --service file-service --repos-root /Users/chengsishi/finddata",
+        "result": "RBAC_ONBOARDING_CHECK OK services=1 actions=10 errors=0 warnings=0；file-service [external/enforce] actions=10 roles=6 scan=10/10 routes，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --repos-root /Users/chengsishi/finddata",
+        "result": "RBAC_ONBOARDING_CHECK OK services=22 actions=2177 errors=0 warnings=2；22 份清单全部 enforce 含 file-service（actions=10 scan=10/10）；两条 warn 为无关的 facet-host 内部扫描提示与 zhiyantai 扫描仓缺失（蓝图 A3 的 services=20 actions=1016 warnings=0 写于 2026-12-25，契约测试按结构性下界与 file-service 严格零告警表达原意），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-file-service-enforce-evidence",
+        "result": "agent-rbac-file-service-enforce-evidence: 3 scenario declaration(s) valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 47；✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-file-service-enforce-evidence --strict",
+        "result": "Change 'agent-rbac-file-service-enforce-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { runStoryGapScan } from \"./scripts/lib/story-gap-scan.mjs\"; ...'",
+        "result": "gap_for_story: false；claimed_has_story: true（新 change 已在 in-flight plans 中认领 us-rbac-file-service-enforce）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无空白错误/冲突标记，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "真跑验收脚本依赖本机 fd-file-service 仓库与 .venv/bin/uvicorn、工作树 node_modules（本次以 gitignore 软链 node_modules -> /Users/chengsishi/finddata/paas/node_modules 满足，未入库）、本地 PostgreSQL 5432 的 tide/facet 库；CI 缺任一依赖时会输出 BLOCKED(needs-environment) 并 exit 2，不伪造通过。",
+      "验收在共享 tide 库内创建临时隔离 schema file_service_acceptance 并在 finally 自动 drop，使用默认端口 8128/3172/3208/9010 与 /tmp/rbac-file-service-acceptance；本次运行后已确认 schema 无残留且四端口无监听。",
+      "A3 蓝图口径 services=20 actions=1016 warnings=0 为 2026-12-25 快照；当前工作树 22 份清单 / 2177 动作，全量 check 的 2 条 warn 与 file-service 无关（facet-host 内部扫描提示、zhiyantai 扫描仓缺失）。契约测试以结构性下界 + file-service 单服务严格零告警/scan=10/10 表达原意。",
+      "product-blueprints/agent-rbac.yaml 仅登记 links.changes 与 history v47，故事 status 保持 ready；故事最终 verified 由 Tide gate/verdict 按 acceptance.yaml 与场景证据判定，本包未手改状态。",
+      "工作树初始存在无关的 .facet-acp-sessions.json 修改（运行态会话文件），本包未触碰。"
+    ],
+    "followUps": [
+      "Tide 集成/归档 agent-rbac-file-service-enforce-evidence 后，由 gate/verdict 采集 A1/A2/A3 场景证据并结算 us-rbac-file-service-enforce 判词。",
+      "后续 file-service 清单、rbac-proxy 或 fd-file-service 路由变更后，复跑 node scripts/rbac-file-service-acceptance.mjs 与 node --test test/rbac-file-service-enforce.test.mjs。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "file-service-manifest",
+      "path": "../../../../../rbac/services/file-service.json"
+    },
+    {
+      "id": "acceptance-script",
+      "path": "../../../../../scripts/rbac-file-service-acceptance.mjs"
+    },
+    {
+      "id": "contract-test",
+      "path": "../../../../../test/rbac-file-service-enforce.test.mjs"
+    },
+    {
+      "id": "evidence-change-proposal",
+      "path": "../../../../../openspec/changes/agent-rbac-file-service-enforce-evidence/proposal.md"
+    },
+    {
+      "id": "evidence-acceptance-decl",
+      "path": "../../../../../openspec/changes/agent-rbac-file-service-enforce-evidence/acceptance.yaml"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/rbac-file-service/spec.md"
+    },
+    {
+      "id": "onboarding-doc",
+      "path": "../../../../../docs/rbac-service-onboarding.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-014 收口：新增 story-evidence change agent-rbac-file-service-enforce-evidence 与 openspec/specs/rbac-file-service/spec.md，蓝图 us-rbac-file-service-enforce 登记 links.changes 并升 v47（status 保持 ready），复跑 FILE_SERVICE_ENFORCE_ACCEPTANCE 13/13 passed、契约测试 4/4、onboarding check errors=0；补全 blocks/refs 并将 status 置 review"
+    }
+  ]
+}
