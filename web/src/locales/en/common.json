@@ -4175,6 +4175,7 @@
     "planAlready": "already installed",
     "planExpert": "Select your default assistant",
     "planLayout": "Adjust your workspace layout",
+    "planLanding": "Open on this role's first screen",
     "degradedNote": "Some content is currently unavailable on this deployment — the rest will be set up.",
     "activate": "Activate",
     "doneTitle": "All set",
