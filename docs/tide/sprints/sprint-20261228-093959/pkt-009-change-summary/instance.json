@@ -1,0 +1,105 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-009-change-summary",
+  "title": "变更摘要",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "ops-incident-20261227-1316-node-cheap-6-6443 收尾归档：核对运维处置证据（探针主机名误报，cheap-6 控制面 6443/2379 与 k8s 8/8 节点实测健康）验收通过，补 skip_specs 元数据后归档到 openspec/changes/archive/2026-12-28-ops-incident-20261227-1316-node-cheap-6-6443。",
+    "changes": [
+      {
+        "area": "openspec/changes/archive/2026-12-28-ops-incident-20261227-1316-node-cheap-6-6443/.openspec.yaml",
+        "description": "新增 change 元数据（schema: spec-driven、skip_specs: true、created: 2026-12-27）：本 change 是探针自动落盘的运维事故卡，没有 spec delta，声明后 openspec validate --strict 通过。"
+      },
+      {
+        "area": "openspec/changes/ops-incident-20261227-1316-node-cheap-6-6443 → openspec/changes/archive/2026-12-28-ops-incident-20261227-1316-node-cheap-6-6443",
+        "description": "执行 openspec archive --yes 完成收尾归档，完整保留 proposal.md、tasks.md（1.1 已勾选）、tasks.yaml、notes/probe-20261227-1316.md 与 notes/op-20261227-1316.md；活跃区不再残留本卡。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-28-ops-incident-20261227-1316-node-cheap-6-6443/notes/op-20261227-1316.md（仅核对，未改）",
+        "description": "核对任务 1.1 的 operator-evidence 判据：tide-operator 只读复核确认误报根因（探针配置 host 写成不可解析的 cheap-6，tailnet 实际主机名为 cheap6/100.64.0.13），实测 tailnet 在线、6443/2379 可达、8/8 节点 Ready、/readyz ok，集群 0 写操作，文末含恢复确认。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-093959/pkt-009-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全变更摘要对象实例（status=review），记录归档改动、验收证据与遗留风险。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --input-type=module -e 'import { evaluateAcceptance } from \"./packages/facet-acceptance/src/acceptance.js\"; evaluateAcceptance([{id:\"operator-evidence\",kind:\"file-contains\",target:\"notes/op-20261227-1316.md\",expect:\"恢复\"}], {facts:{workspace:\"<change dir>\"}})'",
+        "result": "归档前后各跑一次均通过：{\"outcome\":\"pass\",\"machine\":[{\"id\":\"operator-evidence\",\"kind\":\"file-contains\",\"outcome\":\"pass\"}],\"judged\":[],\"failed\":[],\"unknown\":[]}（op-20261227-1316.md 中命中「恢复」7 处）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate ops-incident-20261227-1316-node-cheap-6-6443 --strict",
+        "result": "Change 'ops-incident-20261227-1316-node-cheap-6-6443' is valid（INFO: skip_specs is set in .openspec.yaml），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive ops-incident-20261227-1316-node-cheap-6-6443 --yes",
+        "result": "Task status: ✓ Complete；Change 'ops-incident-20261227-1316-node-cheap-6-6443' archived as '2026-12-28-ops-incident-20261227-1316-node-cheap-6-6443'.，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261228-093959/pkt-009-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "整仓门禁仍红，但 offender 列表已不含本 change（ops-incident-20261227-1316-node-cheap-6-6443 已归档）；剩余 15 张同批 ops-incident-*-node-cheap-6-6443 卡与 marketing-signal-to-lead-campaign-evidence 属于本包 scope 之外的并行工作包/变更",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "同批另有 15 张重复 ops-incident-*-node-cheap-6-6443 卡仍停留在 openspec/changes/ 活跃区（属于其他并行包 scope，本包未处理），整批收口前归档清洁检查仍会报这些 offender。",
+      "本包只做收尾归档与证据核对，未改运行态探针代码或集群配置；ops 记录中提到的探针侧根因修复不在本包范围。"
+    ],
+    "followUps": [
+      "并行工作包完成其余 15 张重复 ops-incident-*-node-cheap-6-6443 卡的处置与归档。",
+      "Tide 串行集成后复核 openspec/changes/archive/2026-12-28-ops-incident-20261227-1316-node-cheap-6-6443 留存与 tasks.md/tasks.yaml 勾选状态一致。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261227-1316-node-cheap-6-6443/proposal.md"
+    },
+    {
+      "id": "change-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261227-1316-node-cheap-6-6443/tasks.yaml"
+    },
+    {
+      "id": "operator-evidence",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261227-1316-node-cheap-6-6443/notes/op-20261227-1316.md"
+    },
+    {
+      "id": "probe-evidence",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261227-1316-node-cheap-6-6443/notes/probe-20261227-1316.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "pkt-009 收尾归档 ops-incident-20261227-1316-node-cheap-6-6443：核对 operator-evidence 验收通过，补 skip_specs 元数据并 openspec archive 为 2026-12-28-ops-incident-20261227-1316-node-cheap-6-6443，状态置为 review"
+    }
+  ]
+}
