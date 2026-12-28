@@ -1,0 +1,146 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-004-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "收尾归档已全勾完成的 change agent-rbac-wire-enforce：用 openspec archive 归档为 openspec/changes/archive/2026-12-28-agent-rbac-wire-enforce/（合并 spec 已同步，Specs already in sync，无文件改动）；归档卫生门禁的 offender 列表不再包含本 change；复跑 wire 契约测试 3/3 通过与 onboarding check actions=285 errors=0（scan=285/285 routes）。",
+    "changes": [
+      {
+        "area": "openspec/changes/agent-rbac-wire-enforce/ → openspec/changes/archive/2026-12-28-agent-rbac-wire-enforce/",
+        "description": "归档全勾完成的 change（7/7 tasks）：执行 `openspec archive agent-rbac-wire-enforce --yes`，原样保留 proposal.md、tasks.md、acceptance.yaml、.openspec.yaml 与 specs/rbac-wire/spec.md；活跃区不再保留该目录，归档卫生门禁的 complete-but-open offender 列表移除了本 change。"
+      },
+      {
+        "area": "openspec/specs/rbac-wire/spec.md",
+        "description": "归档时 openspec 输出 `rbac-wire: update` 且 `Totals: + 0, ~ 0, - 0, → 0`、`Specs already in sync; no files changed.`——delta 的两条 Requirement（wire 清单 enforce 与 670 条核心策略模板、真实上游验收脚本与不落库边界）在基线已合并进主 spec，本包无需改动。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-125320/pkt-004-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs，status 由 draft 置为 review 并在 changelog 追加本次记录；保留原 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec archive agent-rbac-wire-enforce --yes",
+        "result": "Task status: ✓ Complete；Specs to update: rbac-wire: update；Totals: + 0, ~ 0, - 0, → 0；Specs already in sync; no files changed.；Change 'agent-rbac-wire-enforce' archived as '2026-12-28-agent-rbac-wire-enforce'；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-wire-enforce.test.mjs",
+        "result": "tests 3 / pass 3 / fail 0 / cancelled 0 / skipped 0（duration_ms 325.33）；锁定 wire 清单 enforce + 285 动作 + 8 角色、viewer 123 / operator 262 / admin 285 共 670 条核心策略模板可直接落库、验收脚本 8146/3180/3215 端口与 12 项检查；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --service wire --repos-root /Users/chengsishi/finddata",
+        "result": "RBAC_ONBOARDING_CHECK OK services=1 actions=285 errors=0 warnings=0（wire [external/enforce] actions=285 roles=8 scan=285/285 routes）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --service wire",
+        "result": "RBAC_ONBOARDING_CHECK OK services=1 actions=285 errors=0 warnings=1（wire [external/enforce] roles=8 scan=off；唯一 warn 为 worktree 内无 fd-wire 扫描仓，既定环境口径）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 46；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "输出中无 agent-rbac-wire-enforce 的 WARN/ERROR（归档后 links.changes 仍解析到档案目录）；全文 10 处 ERROR 均为基线既有的其他 change/跨仓缺口，与本包无关；因既有错误 exit 1",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "整体断言仍为红（exit 1）：offenders 实际列表为 agent-rbac-erp-enforce-evidence (10/10)、agent-rbac-host-routes-catalog-evidence (10/10)、agent-rbac-wanxing-enforce (7/7)、ops-incident-20261228-0052-node-cheap-6-6443 (1/1)、sentiment-analysis-score-confidence-evidence (10/10)、yizuo-workspace-lifecycle-evidence (7/7) —— 均为其他在途 change；agent-rbac-wire-enforce 已从 offender 列表移除",
+        "status": "failed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-wire-enforce",
+        "result": "agent-rbac-wire-enforce: no acceptance.yaml scenarios (ok)；exit 0（该脚本只读活跃区 openspec/changes/<id>，归档后目录迁入 archive 即按无声明放行；归档前复跑为 `1 scenario declaration(s) valid`，归档 acceptance.yaml 原样保留）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-wire-enforce --strict",
+        "result": "归档前：Change 'agent-rbac-wire-enforce' is valid；归档后 openspec CLI 只索引活跃区，输出 Unknown item 'agent-rbac-wire-enforce'（预期：change 已迁入 openspec/changes/archive/2026-12-28-agent-rbac-wire-enforce）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误；git status 显示活跃区 5 个文件删除 + archive/2026-12-28-agent-rbac-wire-enforce/ 新增（内容一致的重命名）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { documentResultsFor } from \"./lib/development-gates.js\"; ...'（fast-sprint 对象文档门禁校验）",
+        "result": "change-summary: status=present，detail=「对象实例有效（doc-change-summary@1.0.0 · review）」；architecture-impact: status=not_applicable（条件 architecture_changed 未触发）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "scripts/test-openspec-archive-hygiene.mjs 的全量断言仍因其他 6 个全勾未归档的在途 change 报红（非本包范围）；本 change 已不在 offender 列表，待其他包各自归档后门禁可恢复全绿。",
+      "归档后 openspec CLI 不再按 change 名识别（validate 报 Unknown item），check-story-acceptance-decl.mjs 也仅读活跃区；A1 证据载体以归档目录内 acceptance.yaml 与已合并的 openspec/specs/rbac-wire/spec.md 为准（tide-blueprint.mjs 同时扫描 archive 下的 acceptance.yaml）。",
+      "tide blueprint show us-rbac-wire-enforce 仍显示 ready / 关联 change 未判 / A1 缺证据——故事状态由 Tide gate/verdict 按证据结算，本包未手改蓝图 status。",
+      "本 worktree 原本缺 node_modules，复跑 test/rbac-wire-enforce.test.mjs 会因 Cannot find package 'pg' 失败；已按同 sprint worktree 先例把 node_modules 软链到 /Users/chengsishi/finddata/paas/node_modules（.gitignore 忽略，不入库），复跑 3/3 通过。",
+      "全部改动停留在 pkt-004 工作树（detached HEAD b02caff424），未提交、未 push、未切分支；由 Tide 串行集成落地。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 按归档后的 acceptance.yaml 结算 us-rbac-wire-enforce A1（command-succeeds）证据并更新故事状态。",
+      "其他在途包归档各自 change 后，复跑 node --test scripts/test-openspec-archive-hygiene.mjs 确认归档卫生门禁全绿。",
+      "若后续本机配置管理员登录令牌，可补 /internal/admin/* 双闸与管理员写路由实证（沿用原 change follow-up）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-agent-rbac-wire-enforce/proposal.md"
+    },
+    {
+      "id": "archived-acceptance-decl",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-agent-rbac-wire-enforce/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-agent-rbac-wire-enforce/tasks.md"
+    },
+    {
+      "id": "rbac-wire-spec",
+      "path": "../../../../../openspec/specs/rbac-wire/spec.md"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "contract-test",
+      "path": "../../../../../test/rbac-wire-enforce.test.mjs"
+    },
+    {
+      "id": "rbac-onboarding",
+      "path": "../../../../../scripts/rbac-onboarding.mjs"
+    },
+    {
+      "id": "archive-hygiene-gate",
+      "path": "../../../../../scripts/test-openspec-archive-hygiene.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-004 收尾归档 agent-rbac-wire-enforce 到 openspec/changes/archive/2026-12-28-agent-rbac-wire-enforce，复跑 wire 契约测试与 onboarding check 并记录档案门禁口径"
+    }
+  ]
+}
