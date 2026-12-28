@@ -1,10 +1,13 @@
 # education-learner-mastery-evidence Specification
 
-## ADDED Requirements
+## Purpose
+education 蓝图 `us-edu-learner-mastery-state`（draft）的验收证据契约：以 2026-12-28 实测回执与在册产物（`openspec/changes/archive/2026-12-29-education-learner-mastery-evidence/receipts/learner-mastery-2026-12-28.json` 与 `receipts/artifacts/`）为证据对象，由 `scripts/test-education-learner-mastery-stories.mjs` 独立复算证据 JSONL digest、Beta 掌握度重放与状态签名，锁定 8 工具面（蓝图 7 工具 + `learn_due`、无 `set_mastery`）、图谱 legacy/current 双读数、闭表错因与越界披露审计、重放确定性、合成读数诚实边界及四条未做边界；`acceptance.yaml` 声明 2 条 dotted 场景并与蓝图 `links.changes` 双侧登记，故事 `status` 保持 `draft`。
+
+## Requirements
 
 ### Requirement: education 的 us-edu-learner-mastery-state 以带日期的真实回执为证据源，判据独立可复算
 
-education 蓝图的 `us-edu-learner-mastery-state` SHALL 以 `openspec/changes/education-learner-mastery-evidence/receipts/learner-mastery-2026-12-28.json` 与 `receipts/artifacts/` 的在册产物为证据对象；判据 MUST 可执行，且在工具面/图谱/证据 digest/重放签名/合成读数诚实边界/四条未做边界（匿名身份与教师名册 / 进程内审计 / Given 快照漂移 / 故事 draft）缺失或漂移时 MUST 具名报红。判据 MUST NOT 依赖外部仓或 Python，证据 JSONL digest、Beta 掌握度重放与状态签名 MUST 在 JS 里独立复算。故事 MUST 保持 `draft`（本 change 不把故事标 verified）。
+education 蓝图的 `us-edu-learner-mastery-state` SHALL 以 `openspec/changes/archive/2026-12-29-education-learner-mastery-evidence/receipts/learner-mastery-2026-12-28.json` 与 `receipts/artifacts/` 的在册产物为证据对象；判据 MUST 可执行，且在工具面/图谱/证据 digest/重放签名/合成读数诚实边界/四条未做边界（匿名身份与教师名册 / 进程内审计 / Given 快照漂移 / 故事 draft）缺失或漂移时 MUST 具名报红。判据 MUST NOT 依赖外部仓或 Python，证据 JSONL digest、Beta 掌握度重放与状态签名 MUST 在 JS 里独立复算。故事 MUST 保持 `draft`（本 change 不把故事标 verified）。
 
 #### Scenario: acc-edu-lm-1 学生作答一轮后教师可读证据推导掌握度、闭表错因、下一步动作与越界审计
 

@@ -4,7 +4,8 @@
 // 仅覆盖 us-edu-learner-mastery-state 的 2 条场景：acc-edu-lm-1 / acc-edu-lm-2。
 //
 // 证据源（本仓在册的 2026-12-28 真实回执，不伪造重跑）：
-//   - openspec/changes/education-learner-mastery-evidence/receipts/learner-mastery-2026-12-28.json
+//   - openspec/changes/archive/2026-12-29-education-learner-mastery-evidence/receipts/learner-mastery-2026-12-28.json
+//     （归档前位于 openspec/changes/education-learner-mastery-evidence/receipts/，两处都能复跑）
 //     * 在 fd-industry-data@d067ac4 上跑模块单测 150 passed；
 //     * 起真实 edu_learning_mcp.server（FastMCP HTTP /mcp + /learn custom routes，隔离
 //       EDU_LEARNING_DATA）走一轮：学生 /learn/api/* 作答→教师 MCP learn_state 读掌握度→
@@ -17,7 +18,7 @@
 //
 // 能力缺失 / 字段漂移 / 契约不在时具名报红（exit 1），不做 TODO 桩。
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { load as loadYaml } from "js-yaml";
@@ -37,7 +38,18 @@ if (!all && (!story || !scenario)) {
 
 const STORY = "us-edu-learner-mastery-state";
 const CHANGE = "education-learner-mastery-evidence";
-const RECEIPT_REL = `openspec/changes/${CHANGE}/receipts/learner-mastery-2026-12-28.json`;
+// 归档后 change 搬到 openspec/changes/archive/<date>-<id>/；先看 active 路径，再用 archive 目录，两处都能复跑。
+const CHANGE_DIR = (() => {
+  const active = `openspec/changes/${CHANGE}`;
+  if (existsSync(path.join(ROOT, active, "proposal.md"))) return active;
+  try {
+    const dir = readdirSync(path.join(ROOT, "openspec", "changes", "archive"))
+      .find((n) => n === CHANGE || n.endsWith(`-${CHANGE}`));
+    if (dir) return `openspec/changes/archive/${dir}`;
+  } catch { /* archive dir not present yet */ }
+  return active;
+})();
+const RECEIPT_REL = `${CHANGE_DIR}/receipts/learner-mastery-2026-12-28.json`;
 const RECEIPT_DATE = "2026-12-28";
 const ACTIONS = ["probe", "rephrase", "worked_example", "lower_difficulty", "give_answer"];
 const REQUIRED_SEVEN = [
@@ -92,7 +104,7 @@ function loadReceipt() {
 }
 
 function artifactPath(rel) {
-  return rel.startsWith("openspec/") ? rel : `openspec/changes/${CHANGE}/${rel}`;
+  return rel.startsWith("openspec/") ? rel : `${CHANGE_DIR}/${rel}`;
 }
 
 function loadArtifacts(r) {
@@ -134,7 +146,7 @@ function loadBlueprint() {
 
 function repoAnchors() {
   checkBlueprintStory(loadBlueprint());
-  const proposal = readText(`openspec/changes/${CHANGE}/proposal.md`);
+  const proposal = readText(`${CHANGE_DIR}/proposal.md`);
   assert(/^---\n[\s\S]*?stories:\s*\n\s*-\s*us-edu-learner-mastery-state\s*\n---/.test(proposal),
     "proposal.md 缺 stories: us-edu-learner-mastery-state 头部声明");
 }
