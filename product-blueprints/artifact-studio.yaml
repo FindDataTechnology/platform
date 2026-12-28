@@ -10,8 +10,8 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 1
-updated: 2026-12-14
+version: 2
+updated: 2026-12-29
 
 vision: >-
   用对话把数据变成可评审的产物：看板、正文、录入表单、单记录页——草稿随便改，
@@ -73,6 +73,9 @@ user_stories:
     i_want: 打开就是一件可评审的产物体，数据带取数时间
     so_that: 分享出去的产物不会把旧数据冒充成刚刷新
     status: ready
+    links:
+      changes:
+        - artifact-studio-reviewable-artifact-evidence
     roles: [r-reviewer]
     domains: []
     acceptance:
@@ -86,6 +89,14 @@ user_stories:
         then: 明示「时间未知」，不留空白冒充新鲜
 
 history:
+  - version: 2
+    date: 2026-12-29
+    note: >-
+      补齐 us-as-reviewable-artifact 故事证据载体：新增 change
+      artifact-studio-reviewable-artifact-evidence 并登记到故事 links.changes；
+      acceptance.yaml 以 command-succeeds 绑定 scripts/test-artifact-studio-stories.mjs
+      两条场景判据（真实运行 artifact 路由/账本面板新鲜度与 /artifacts 页面接线）；
+      不改故事正文、验收场景与 ready 状态。
   - version: 1
     date: 2026-12-14
     note: 首版：capability-domains artifact-studio 面首份蓝图（12 未注册面之一）。证据锚 capability-domains.json、wire 看板时间戳提交。

@@ -1,0 +1,189 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-058-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 artifact-studio 故事 us-as-reviewable-artifact 的证据收口：核验既有看板面板取数时间、刷新后旧数据标陈旧与无取数时间明示「时间未知」实现（未改运行时），新增可复跑场景探针 scripts/test-artifact-studio-stories.mjs（A1/A2 均 pass），创建并归档 story-evidence change artifact-studio-reviewable-artifact-evidence（合并 3 条 Requirement 进主规格），在蓝图 story links.changes 双侧登记；故事 status 保持 ready，未手改 verified。",
+    "changes": [
+      {
+        "area": "scripts/test-artifact-studio-stories.mjs",
+        "description": "新增参数化场景探针（--story us-as-reviewable-artifact --scenario A1|A2 或 --all）：真实调用 facet/artifact-routes.js 的 /api/artifacts* 路由处理器（内存 artifact store）与 lib/artifact-ledger.js 面板新鲜度核心，并核对 facet/web/public/artifacts.html 的面板卡渲染接线；A1 验证登记/详情/评审/发布读面每块面板带取数时间、刷新草稿后未前进的旧数据面板标「陈旧」并保留真实旧取数时间、纯账本与刷新边界一致；A2 验证缺失/非法/空白取数时间及 spec-only 面板明示「时间未知」且不冒充新鲜；失败具名 fail 非零退出。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-29-artifact-studio-reviewable-artifact-evidence/（归档前 openspec/changes/artifact-studio-reviewable-artifact-evidence/）",
+        "description": "新增 story-evidence 载体 change：.openspec.yaml、proposal.md（frontmatter stories: us-as-reviewable-artifact）、acceptance.yaml（以 command-succeeds 把蓝图场景 A1/A2 绑定到探针命令，expect=pass）、tasks.md、tasks.yaml 与 specs/artifact-studio-reviewable-artifact-evidence/spec.md；随后执行 openspec archive --yes --json 归档，目录整体移入 archive/2026-12-29-artifact-studio-reviewable-artifact-evidence/，并把 3 条 Requirement 合并进主规格 openspec/specs/artifact-studio-reviewable-artifact-evidence/spec.md（added 3 / modified 0 / removed 0 / renamed 0）。"
+      },
+      {
+        "area": "product-blueprints/artifact-studio.yaml",
+        "description": "为 us-as-reviewable-artifact 追加 links.changes: [artifact-studio-reviewable-artifact-evidence] 完成双侧登记；蓝图 version 1→2、updated 置 2026-12-29 并追加 history v2 说明；故事正文、两条验收场景与 status: ready 均保持不变（不手改 verified）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-058-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs（指向归档 change 各文件、合并后主规格、artifact-studio 蓝图、面板新鲜度实现/路由/页面与探针脚本），version 置为 1.0.0、status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-artifact-studio-stories.mjs --story us-as-reviewable-artifact --scenario A1",
+        "result": "exit 0：pass us-as-reviewable-artifact.A1: 登记/评审/发布读面每块面板带取数时间 t1；刷新草稿后 revenue 更新为新鲜 t2、orders 仍为 t1 且被标「陈旧」（保留真实旧时间）；详情/列表/纯账本/刷新边界一致，/artifacts 页面按 panelFreshness 渲染取数时间与陈旧徽章（归档前后各跑一次均通过）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-artifact-studio-stories.mjs --story us-as-reviewable-artifact --scenario A2",
+        "result": "exit 0：pass us-as-reviewable-artifact.A2: 缺失/非法/空白取数时间面板及 spec-only 面板均明示「时间未知」（state=unknown、fresh=false、timeLabel/fetchedAtLabel 与徽章非空）；详情/列表/纯账本一致，/artifacts 页面渲染「时间未知」徽章与取数时间回落文案（归档前后各跑一次均通过）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-artifact-studio-stories.mjs --all",
+        "result": "exit 0：A1 与 A2 两条场景均 pass",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/artifact-ledger.test.mjs facet/artifact-routes.test.mjs",
+        "result": "exit 0：tests 23 / pass 23 / fail 0（含既有 A1/A2 面板新鲜度单测、路由读面测试与 /artifacts 页面渲染接线测试）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs artifact-studio-reviewable-artifact-evidence",
+        "result": "归档前 exit 0：artifact-studio-reviewable-artifact-evidence: 2 scenario declaration(s) valid；归档后 exit 0：artifact-studio-reviewable-artifact-evidence: no acceptance.yaml scenarios (ok)（该脚本只扫活跃区，acceptance.yaml 原样保留在归档目录）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate artifact-studio-reviewable-artifact-evidence --strict",
+        "result": "归档前 exit 0：Change 'artifact-studio-reviewable-artifact-evidence' is valid；归档后 exit 0：Specification 'artifact-studio-reviewable-artifact-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive artifact-studio-reviewable-artifact-evidence --yes --json",
+        "result": "exit 0：archivedAs=2026-12-29-artifact-studio-reviewable-artifact-evidence，specsUpdated=true，totals added 3 / modified 0 / removed 0 / renamed 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/artifact-studio.yaml",
+        "result": "归档前后 exit 0：product-blueprints/artifact-studio.yaml: OK — 2 story(ies), version 2；✔ strict 通过，story 仍为 status: ready 且 links.changes 含 artifact-studio-reviewable-artifact-evidence",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict",
+        "result": "exit 1（仓库既有 505 项失败与本包无关）；输出行 `✓ change/2026-12-29-artifact-studio-reviewable-artifact-evidence` 证明本归档 change 校验通过",
+        "status": "failed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "exit 1：11 处既有违反均为其他故事/其他仓（如 zhiyantai-internal 非 git 仓、bench-obs 跨仓 change、mobile-cloud-dev 跨仓 change），输出中无 artifact-studio / us-as-reviewable-artifact / 本 change 条目",
+        "status": "failed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "exit 1：offender 列表仍有 18 个其他并行工作包的 complete-but-open change（agent-rbac-host-routes-catalog-evidence 等），不含 artifact-studio-reviewable-artifact-evidence；本 change 已归档不再残留活跃区",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "本包未改运行时实现（lib/artifact-ledger.js、facet/artifact-routes.js、facet/web/public/artifacts.html 均为既有落地行为），只做验收核验与证据载体收口；若后续改动这些实现，需复跑探针。",
+      "A1/A2 探针与既有 facet/artifact-routes.test.mjs 同样使用内存 artifact store 夹具（test/artifact-memory-store.mjs）驱动真实路由处理器与账本核心，不触网、不依赖外部 PG；真实 PG 存储路径由既有 test/artifact-draft-publish-pg.test.mjs 单独覆盖（本包未改存储层，亦未为该场景新增 PG 跑）。",
+      "全仓 check-product-blueprint changes --strict 仍有 11 处既有跨仓/单侧关系违反（非本故事），需各归属工作包/蓝图维护方处理。",
+      "openspec validate --archived --strict 全仓仍有既有失败项，archive-hygiene 仓库级测试仍因其他并行工作包的 complete-but-open change 而红；本归档 change 在校验输出中为 ✓ 且不在 offender 列表。",
+      "故事 us-as-reviewable-artifact 保持 status: ready，最终 verified 判定留给 Tide gate/verdict 按场景证据结算，未手改蓝图状态。",
+      "工作树中 .facet-acp-sessions.json 为会话启动时环境自带的既有修改，不属于本工作包改动；归档 change 与探针等新文件已做 intent-to-add 以运行 git diff --check。",
+      "fd-memory 按 change=sprint-20261229-032154 / scope=sprint-20261229-032154/pkt-058 检索无既有结论（results=[]），本次已写回变更摘要、验证证据与遗留风险，未写凭据或机密。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 按归档的 artifact-studio-reviewable-artifact-evidence 场景证据结算 us-as-reviewable-artifact 是否晋级 verified。",
+      "其他并行工作包的 complete-but-open change 各自收尾归档后，复跑 node --test scripts/test-openspec-archive-hygiene.mjs 与 openspec validate --archived --strict。",
+      "跨仓/单侧关系违反（11 处既有）由对应故事归属方修复后复跑 node scripts/check-product-blueprint.mjs changes --strict。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-artifact-studio-reviewable-artifact-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-artifact-studio-reviewable-artifact-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-artifact-studio-reviewable-artifact-evidence/tasks.md"
+    },
+    {
+      "id": "archived-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-artifact-studio-reviewable-artifact-evidence/tasks.yaml"
+    },
+    {
+      "id": "archived-openspec-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-artifact-studio-reviewable-artifact-evidence/.openspec.yaml"
+    },
+    {
+      "id": "archived-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-artifact-studio-reviewable-artifact-evidence/specs/artifact-studio-reviewable-artifact-evidence/spec.md"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/artifact-studio-reviewable-artifact-evidence/spec.md"
+    },
+    {
+      "id": "artifact-studio-blueprint",
+      "path": "../../../../../product-blueprints/artifact-studio.yaml"
+    },
+    {
+      "id": "artifact-ledger-lib",
+      "path": "../../../../../lib/artifact-ledger.js"
+    },
+    {
+      "id": "artifact-ledger-test",
+      "path": "../../../../../lib/artifact-ledger.test.mjs"
+    },
+    {
+      "id": "artifact-routes",
+      "path": "../../../../../facet/artifact-routes.js"
+    },
+    {
+      "id": "artifact-routes-test",
+      "path": "../../../../../facet/artifact-routes.test.mjs"
+    },
+    {
+      "id": "artifacts-page",
+      "path": "../../../../../facet/web/public/artifacts.html"
+    },
+    {
+      "id": "artifact-studio-stories-probe",
+      "path": "../../../../../scripts/test-artifact-studio-stories.mjs"
+    },
+    {
+      "id": "story-acceptance-decl-check",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    },
+    {
+      "id": "blueprint-check",
+      "path": "../../../../../scripts/check-product-blueprint.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-058 完成 artifact-studio us-as-reviewable-artifact 证据收口：新增可复跑场景探针 scripts/test-artifact-studio-stories.mjs（A1/A2 均 pass），创建并归档 change artifact-studio-reviewable-artifact-evidence 并合并 3 条 Requirement 进主规格，蓝图 story 双侧登记 links.changes（version 1→2，status 保持 ready），复跑 23 条既有单测/路由测与声明/蓝图/strict 校验通过并记录真实输出与遗留风险"
+    }
+  ]
+}
