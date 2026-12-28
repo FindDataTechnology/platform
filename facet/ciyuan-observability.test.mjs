@@ -1,6 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildCiyuanLayer, readCiyuanSnapshot } from "./ciyuan-observability.js";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {
+  buildCiyuanLayer,
+  inspectOperatorMcpConfig,
+  readCiyuanMcpChannels,
+  readCiyuanSnapshot,
+} from "./ciyuan-observability.js";
 import { buildInfraMarkdown, buildInfraOverview, registerInfraRoutes } from "./infra-routes.js";
 
 const NOW = () => new Date("2026-12-29T06:00:00.000Z");
@@ -179,6 +187,138 @@ test("readCiyuanSnapshot probes /health and uses injected admin port", async () 
   assert.equal(snap.stats.total_users, 1);
 });
 
+test("readCiyuanMcpChannels inspects operator mcp.json and fd-mcp-gateway registration", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ciyuan-channels-"));
+  const cfg = path.join(dir, "mcp.json");
+  fs.writeFileSync(
+    cfg,
+    JSON.stringify({
+      mcpServers: {
+        "ciyuan-admin": {
+          command: "node",
+          args: ["ciyuan-mcp.js"],
+          envRefs: ["SUB2API_BASE_URL", "SUB2API_ADMIN_KEY"],
+        },
+      },
+    }),
+  );
+  let requested = null;
+  let requestHeaders = null;
+  const channels = await readCiyuanMcpChannels({
+    env: { MCP_CONFIG_PATH: cfg, FD_GATEWAY_URL: "http://127.0.0.1:7391" },
+    now: NOW,
+    fetchImpl: async (url, init) => {
+      requested = String(url);
+      requestHeaders = init?.headers;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ servers: [{ name: "ciyuan-admin", enabled: true, transport: "stdio", health_status: "healthy" }] }),
+      };
+    },
+  });
+  assert.equal(requested, "http://127.0.0.1:7391/api/servers");
+  assert.equal(requestHeaders.accept, "application/json");
+  assert.equal(channels.checkedAt, "2026-12-29T06:00:00.000Z");
+  assert.equal(channels.anyLive, true);
+  assert.equal(channels.operator.state, "mounted");
+  assert.equal(channels.operator.mounted, true);
+  assert.equal(channels.operator.transport, "stdio");
+  assert.deepEqual(channels.operator.envRefs, ["SUB2API_BASE_URL", "SUB2API_ADMIN_KEY"]);
+  assert.equal(channels.gateway.state, "registered");
+  assert.equal(channels.gateway.registered, true);
+  assert.equal(channels.gateway.enabled, true);
+  assert.equal(channels.gateway.endpoint, "/mcp/ciyuan-admin");
+  assert.equal(channels.gateway.transport, "stdio");
+  assert.equal(channels.gateway.healthStatus, "healthy");
+});
+
+test("operator mcp config and gateway states degrade honestly when absent or unreachable", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ciyuan-channels-"));
+  const missing = path.join(dir, "missing.json");
+  assert.equal(inspectOperatorMcpConfig({ configPath: missing }).state, "absent");
+  const invalid = path.join(dir, "invalid.json");
+  fs.writeFileSync(invalid, "{not json");
+  assert.equal(inspectOperatorMcpConfig({ configPath: invalid }).state, "invalid");
+
+  let urls = [];
+  const unconfigured = await readCiyuanMcpChannels({
+    env: {},
+    configPath: missing,
+    now: NOW,
+    fetchImpl: async (url) => {
+      urls.push(String(url));
+      throw new Error("should not fetch without FD_GATEWAY_URL");
+    },
+  });
+  assert.deepEqual(urls, []);
+  assert.equal(unconfigured.anyLive, false);
+  assert.equal(unconfigured.operator.state, "absent");
+  assert.equal(unconfigured.gateway.state, "unconfigured");
+
+  const unreachable = await readCiyuanMcpChannels({
+    env: { FD_GATEWAY_URL: "http://127.0.0.1:9" },
+    configPath: missing,
+    now: NOW,
+    fetchImpl: async () => {
+      throw new Error("connect ECONNREFUSED");
+    },
+  });
+  assert.equal(unreachable.anyLive, false);
+  assert.equal(unreachable.gateway.state, "unreachable");
+  assert.match(unreachable.gateway.detail, /ECONNREFUSED/);
+
+  const absentGw = await readCiyuanMcpChannels({
+    env: { FD_GATEWAY_URL: "http://127.0.0.1:7391" },
+    configPath: missing,
+    now: NOW,
+    fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ servers: [] }) }),
+  });
+  assert.equal(absentGw.gateway.state, "absent");
+  assert.equal(absentGw.gateway.registered, false);
+});
+
+test("ciyuan layer distinguishes declared binding from a live MCP channel", async () => {
+  const packs = [
+    {
+      packId: "ciyuan",
+      name: "萬星词元",
+      mcpBindings: [{ server: "ciyuan-admin", allowTools: ["ciyuan_get_dashboard"] }],
+    },
+  ];
+  const offline = await buildCiyuanLayer({
+    baseUrl: "http://127.0.0.1:32080",
+    packs,
+    snapshotFn: async () => snapshot(),
+    env: { MCP_CONFIG_PATH: path.join(os.tmpdir(), "definitely-missing-ciyuan-mcp.json") },
+    now: NOW,
+  });
+  assert.ok(!offline.gaps.some((g) => g.code === "ciyuan_mcp_binding_absent"));
+  assert.ok(offline.gaps.some((g) => g.code === "ciyuan_mcp_channel_absent"));
+  assert.ok(offline.sources.some((s) => s.id === "mcp_operator" && s.state === "skipped"));
+  assert.ok(offline.sources.some((s) => s.id === "mcp_gateway" && s.state === "skipped"));
+
+  const live = await buildCiyuanLayer({
+    baseUrl: "http://127.0.0.1:32080",
+    packs,
+    snapshotFn: async () => snapshot(),
+    env: {},
+    mcpChannelsFn: async () => ({
+      checkedAt: "2026-12-29T06:00:00.000Z",
+      anyLive: true,
+      operator: { id: "operator", state: "mounted", mounted: true, detail: "mcp.json" },
+      gateway: { id: "gateway", state: "registered", registered: true, enabled: true, detail: "gateway" },
+    }),
+    now: NOW,
+  });
+  assert.ok(!live.gaps.some((g) => g.code === "ciyuan_mcp_channel_absent"));
+  assert.ok(live.sources.some((s) => s.id === "mcp_operator" && s.state === "ok"));
+  assert.ok(live.sources.some((s) => s.id === "mcp_gateway" && s.state === "ok"));
+  assert.equal(live.details.mcpChannels.operator.state, "mounted");
+  assert.equal(live.details.mcpChannels.gateway.state, "registered");
+  assert.match(live.agent.scopes.find((s) => s.label === "MCP 管理面")?.value ?? "", /operator 已挂载 · gateway 已注册/);
+});
+
 test("infra overview includes ciyuan layer and shares it in markdown", async () => {
   const overview = await buildInfraOverview({
     viewer: { email: "owner@local", groups: [] },
@@ -197,6 +337,9 @@ test("infra overview includes ciyuan layer and shares it in markdown", async () 
   const layer = overview.layers.find((l) => l.id === "ciyuan");
   assert.ok(layer);
   assert.equal(layer.status, "ok");
+  assert.equal(layer.details.mcpChannels.gateway.state, "unconfigured");
+  assert.ok(layer.sources.some((s) => s.id === "mcp_operator"));
+  assert.ok(layer.sources.some((s) => s.id === "mcp_gateway"));
   assert.ok(overview.capabilities.dashboards.some((d) => d.key === "layer:ciyuan:ciyuan-workbench" && d.href === "http://127.0.0.1:32080"));
   const md = buildInfraMarkdown(overview);
   assert.match(md, /## 词元 \(Ciyuan\) — ok/);

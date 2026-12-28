@@ -8,6 +8,7 @@
 // 用法：
 //   node scripts/ciyuan-gateway-register.mjs
 //   node scripts/ciyuan-gateway-register.mjs --dry-run
+//   node scripts/ciyuan-gateway-register.mjs --status
 //   node scripts/ciyuan-gateway-register.mjs --unregister
 //   node scripts/ciyuan-gateway-register.mjs --gateway-cli /path/to/fd-mcp-gateway/src/cli.mjs
 //
@@ -27,6 +28,7 @@ export const DEFAULT_DESCRIPTION = "FACET 词元只读管理桥接（4 个只读
 export function parseArgs(argv, env = process.env) {
   const opts = {
     unregister: false,
+    status: false,
     dryRun: false,
     help: false,
     gatewayCli: env.FD_GATEWAY_CLI || "",
@@ -36,6 +38,7 @@ export function parseArgs(argv, env = process.env) {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--unregister") opts.unregister = true;
+    else if (arg === "--status") opts.status = true;
     else if (arg === "--dry-run") opts.dryRun = true;
     else if (arg === "--help" || arg === "-h") opts.help = true;
     else if (arg === "--gateway-cli") {
@@ -50,6 +53,7 @@ export function parseArgs(argv, env = process.env) {
       throw new Error(`未知参数：${arg}`);
     }
   }
+  if (opts.status && opts.unregister) throw new Error("--status 与 --unregister 不能同时使用");
   return opts;
 }
 
@@ -81,6 +85,7 @@ export function resolveGatewayCli(
 }
 
 export function buildGatewayArgs(opts) {
+  if (opts.status) return ["server", "list"];
   if (opts.unregister) return ["server", "rm", opts.name];
   return ["server", "add", opts.name, "--cmd", path.join(ROOT, "server", "ciyuan-mcp-local.sh"), "--desc", opts.desc];
 }
@@ -92,6 +97,7 @@ function printHelp() {
   --gateway-cli <path>  fd-mcp-gateway CLI（或 src/cli.mjs）路径
   --name <name>         网关 server 名（默认 ${DEFAULT_NAME}）
   --desc <text>         server 描述（仅注册时）
+  --status              只读查询网关目录中的注册状态，输出 JSON
   --unregister          从网关目录移除该 server
   --dry-run             只打印将执行的命令
 
@@ -118,7 +124,7 @@ export function run(argv = process.argv.slice(2), { env = process.env, root = RO
     console.error(`[ciyuan-gateway] ${err.message}`);
     return 1;
   }
-  if (!opts.unregister) {
+  if (!opts.unregister && !opts.status) {
     const shim = path.join(root, "server", "ciyuan-mcp-local.sh");
     try {
       fs.accessSync(shim, fs.constants.X_OK);
@@ -137,6 +143,32 @@ export function run(argv = process.argv.slice(2), { env = process.env, root = RO
   if (res.error) {
     console.error(`[ciyuan-gateway] 调用网关 CLI 失败：${res.error.message}`);
     return 1;
+  }
+  if (opts.status) {
+    if (res.stderr) console.error(res.stderr.trim());
+    if (res.status !== 0) {
+      console.error(`[ciyuan-gateway] 网关 CLI server list 失败（exit ${res.status ?? 1}）`);
+      return res.status || 1;
+    }
+    let data;
+    try {
+      data = JSON.parse(String(res.stdout || "").trim());
+    } catch {
+      console.error("[ciyuan-gateway] 网关 CLI server list 返回非 JSON，无法判定注册状态");
+      return 1;
+    }
+    const servers = Array.isArray(data) ? data : Array.isArray(data?.servers) ? data.servers : [];
+    const found = servers.find((s) => String(s?.name ?? s?.id ?? "") === opts.name) ?? null;
+    const enabled = Boolean(found && found.enabled !== false && found.is_enabled !== false);
+    stdout(JSON.stringify({
+      name: opts.name,
+      registered: Boolean(found),
+      enabled,
+      transport: found?.transport ?? null,
+      endpoint: found ? `/mcp/${opts.name}` : null,
+      gatewayCli: cli.display,
+    }, null, 2));
+    return found && enabled ? 0 : 3;
   }
   if (res.stdout) stdout(res.stdout.trim());
   if (res.stderr) console.error(res.stderr.trim());

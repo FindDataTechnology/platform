@@ -75,7 +75,7 @@ function clampInt(value, fallback, min, max) {
  * `admin` 默认走 fd-payments gateway-admin（credential boundary）；测试可注入假实现。
  */
 export function createCiyuanMcpServer({ admin = createGatewayAdmin() } = {}) {
-  const server = new Server({ name: "ciyuan-admin", version: "0.2.0" }, { capabilities: { tools: {} } });
+  const server = new Server({ name: "ciyuan-admin", version: "0.5.0" }, { capabilities: { tools: {} } });
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
 

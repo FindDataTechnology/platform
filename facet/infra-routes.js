@@ -1266,6 +1266,7 @@ export async function buildInfraOverview(deps = {}) {
       workbenchUrl: ciyuanWorkbenchUrl,
       workspaceUrl: workspace,
       snapshotFn: ciyuanSnapshotFn,
+      env,
       now,
     }).catch((err) => ({
       id: "ciyuan",
@@ -1279,7 +1280,7 @@ export async function buildInfraOverview(deps = {}) {
       human: { links: [], notes: [] },
       sources: [{ id: "ciyuan_health", label: "词元 HTTP 面", state: "unavailable", detail: errorText(err) }],
       gaps: [{ code: "ciyuan_build_failed", message: errorText(err) }],
-      details: { baseUrl: cBase || null, workbenchUrl: ciyuanWorkbenchUrl || null, health: null, stats: null, ops: null, groups: [], accounts: { items: [], total: 0 }, checkedAt: null, readonly: true },
+      details: { baseUrl: cBase || null, workbenchUrl: ciyuanWorkbenchUrl || null, health: null, stats: null, ops: null, groups: [], accounts: { items: [], total: 0 }, mcpBinding: null, mcpChannels: null, checkedAt: null, readonly: true },
     })),
   ]);
 
@@ -1651,6 +1652,7 @@ export function registerInfraRoutes(app, deps = {}) {
         workbenchUrl: trimBase(env.FACET_CIYUAN_WORKBENCH_URL),
         workspaceUrl: workspace,
         snapshotFn: ciyuanSnapshotFn,
+        env,
         now,
       });
       res.setHeader("Cache-Control", "no-store");

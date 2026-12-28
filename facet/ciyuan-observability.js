@@ -10,8 +10,11 @@
 // 失败不伪造成功：未配置 → unconfigured；健康探针不通 → unavailable；管理
 // 凭据缺失或管理读面报错 → degraded（健康仍如实展示可达）；全部成功 → ok。
 
+import fs from "node:fs";
+import path from "node:path";
 import { createGatewayAdmin } from "../fd-payments/src/index.js";
 
+const DEFAULT_MCP_SERVER = "ciyuan-admin";
 const trimBase = (value) => String(value || "").trim().replace(/\/+$/, "");
 const errorText = (err) => String(err?.message ?? err ?? "unknown error").slice(0, 240);
 
@@ -85,6 +88,191 @@ async function probeHealth(baseUrl, { fetchImpl = null, timeoutMs = 5000 } = {})
   } finally {
     clearTimeout(timer);
   }
+}
+
+// ── MCP 双通道状态（v0.5）：只读检查 operator mcp.json 与 fd-mcp-gateway 注册态 ──
+
+export function resolveOperatorMcpConfigPath(env = {}) {
+  const explicit = String(env?.MCP_CONFIG_PATH || env?.FACET_MCP_CONFIG_PATH || "").trim();
+  return explicit ? path.resolve(explicit) : path.resolve("mcp.json");
+}
+
+export function inspectOperatorMcpConfig({
+  env = {},
+  configPath = "",
+  fsImpl = fs,
+  serverName = DEFAULT_MCP_SERVER,
+} = {}) {
+  const file = path.resolve(configPath || resolveOperatorMcpConfigPath(env));
+  const base = {
+    id: "operator",
+    label: "operator stdio",
+    file,
+    server: serverName,
+    configured: false,
+    mounted: false,
+    state: "absent",
+    detail: null,
+    transport: null,
+    envRefs: [],
+  };
+  let raw;
+  try {
+    raw = fsImpl.readFileSync(file, "utf8");
+  } catch (err) {
+    if (err?.code === "ENOENT") return { ...base, detail: `${file} 不存在` };
+    return { ...base, state: "unreadable", detail: `读取失败：${errorText(err)}` };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    return { ...base, state: "invalid", detail: `JSON 无法解析：${errorText(err)}` };
+  }
+  const servers = parsed && typeof parsed === "object" && parsed.mcpServers && typeof parsed.mcpServers === "object"
+    ? parsed.mcpServers
+    : null;
+  const entry = servers ? servers[serverName] : null;
+  if (!entry || typeof entry !== "object") {
+    return { ...base, detail: `${file} 中没有 ${serverName} 条目` };
+  }
+  if (entry.enabled === false || entry.disabled === true) {
+    return { ...base, configured: true, state: "disabled", detail: `${file} 中 ${serverName} 已停用` };
+  }
+  const envRefs = new Set();
+  if (Array.isArray(entry.envRefs)) for (const v of entry.envRefs) envRefs.add(String(v));
+  else if (entry.envRefs && typeof entry.envRefs === "object") for (const v of Object.keys(entry.envRefs)) envRefs.add(String(v));
+  if (Array.isArray(entry.envRefsOptional)) for (const v of entry.envRefsOptional) envRefs.add(String(v));
+  const transport = entry.url ? "http" : entry.command ? "stdio" : "unknown";
+  const refs = [...envRefs];
+  return {
+    ...base,
+    configured: true,
+    mounted: true,
+    state: "mounted",
+    transport,
+    envRefs: refs,
+    detail: `${file} · ${serverName} · ${transport}${refs.length ? ` · envRefs ${refs.length} 个` : ""}`,
+  };
+}
+
+export async function inspectGatewayChannel({
+  env = {},
+  fetchImpl = null,
+  baseUrl = "",
+  serverName = DEFAULT_MCP_SERVER,
+  timeoutMs = 2500,
+} = {}) {
+  const base = trimBase(baseUrl || env?.FD_GATEWAY_URL || env?.FACET_GATEWAY_URL);
+  const endpoint = `/mcp/${serverName}`;
+  const out = {
+    id: "gateway",
+    label: "fd-mcp-gateway",
+    baseUrl: base || null,
+    server: serverName,
+    endpoint,
+    configured: Boolean(base),
+    registered: false,
+    enabled: false,
+    state: "unconfigured",
+    transport: null,
+    healthStatus: null,
+    detail: null,
+  };
+  if (!base) return { ...out, detail: "FD_GATEWAY_URL 未配置" };
+  const doFetch = fetchImpl ?? (typeof fetch === "function" ? fetch : null);
+  if (!doFetch) return { ...out, state: "unreachable", detail: "运行时没有 fetch 实现" };
+  const headers = { accept: "application/json" };
+  if (env?.FD_GATEWAY_TOKEN) headers.authorization = `Bearer ${env.FD_GATEWAY_TOKEN}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await doFetch(`${base}/api/servers`, { headers, signal: controller.signal });
+    if (!res.ok) return { ...out, state: "unreachable", detail: `GET /api/servers HTTP ${res.status}` };
+    let data;
+    try {
+      data = await res.json();
+    } catch {
+      return { ...out, state: "unreachable", detail: "GET /api/servers 返回非 JSON" };
+    }
+    const servers = Array.isArray(data?.servers) ? data.servers : [];
+    const found = servers.find((s) => String(s?.name ?? s?.id ?? "") === serverName);
+    if (!found) return { ...out, state: "absent", detail: `网关目录中没有 ${serverName}` };
+    const enabled = found.enabled !== false && found.is_enabled !== false;
+    const transport = found.transport ?? null;
+    const healthStatus = found.health_status ?? null;
+    if (!enabled) {
+      return { ...out, registered: true, enabled: false, state: "disabled", transport, healthStatus, detail: `${base} · ${serverName} 已停用` };
+    }
+    return {
+      ...out,
+      registered: true,
+      enabled: true,
+      state: "registered",
+      transport,
+      healthStatus,
+      detail: `${base} · ${endpoint} · ${transport || "stdio"}${healthStatus ? ` · ${healthStatus}` : ""}`,
+    };
+  } catch (err) {
+    return { ...out, state: "unreachable", detail: `网关不可达：${errorText(err)}` };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function readCiyuanMcpChannels({
+  env = {},
+  now = () => new Date(),
+  fetchImpl = null,
+  fsImpl = fs,
+  configPath = "",
+  gatewayBaseUrl = "",
+  serverName = DEFAULT_MCP_SERVER,
+} = {}) {
+  const operator = inspectOperatorMcpConfig({ env, configPath, fsImpl, serverName });
+  const gateway = await inspectGatewayChannel({ env, fetchImpl, baseUrl: gatewayBaseUrl, serverName });
+  const anyLive = operator.state === "mounted" || (gateway.state === "registered" && gateway.enabled === true);
+  return { checkedAt: now().toISOString(), anyLive, operator, gateway };
+}
+
+export function summarizeMcpChannels(channels) {
+  if (!channels) return "通道状态未采集";
+  const op = channels.operator ?? {};
+  const gw = channels.gateway ?? {};
+  const opLabel =
+    op.state === "mounted" ? "operator 已挂载" :
+    op.state === "absent" ? "operator 未挂载" :
+    op.state === "disabled" ? "operator 已停用" :
+    `operator ${op.state || "未知"}`;
+  const gwLabel =
+    gw.state === "registered" ? "gateway 已注册" :
+    gw.state === "unconfigured" ? "gateway 未配置" :
+    gw.state === "absent" ? "gateway 未注册" :
+    gw.state === "disabled" ? "gateway 已停用" :
+    gw.state === "unreachable" ? "gateway 不可达" :
+    `gateway ${gw.state || "未知"}`;
+  return `${opLabel} · ${gwLabel}`;
+}
+
+function mcpChannelSources(channels) {
+  const op = channels?.operator ?? {};
+  const gw = channels?.gateway ?? {};
+  const opState = op.state === "mounted" ? "ok" : op.state === "absent" ? "skipped" : "unavailable";
+  const gwState = gw.state === "registered" ? "ok" : gw.state === "absent" || gw.state === "unconfigured" ? "skipped" : "unavailable";
+  return [
+    {
+      id: "mcp_operator",
+      label: "MCP 通道 · operator stdio",
+      state: opState,
+      detail: op.detail ?? (opState === "skipped" ? "未在 operator mcp.json 中检测到 ciyuan-admin" : "通道状态未知"),
+    },
+    {
+      id: "mcp_gateway",
+      label: "MCP 通道 · fd-mcp-gateway",
+      state: gwState,
+      detail: gw.detail ?? (gwState === "skipped" ? "未注册到 fd-mcp-gateway 或未配置 FD_GATEWAY_URL" : "通道状态未知"),
+    },
+  ];
 }
 
 /**
@@ -175,19 +363,27 @@ function mcpBindingOf(bindings) {
   return { bound: servers.length > 0, servers, tools };
 }
 
-function baseAgent({ bindings }) {
+function baseAgent({ bindings, channels = null }) {
+  const servers = bindings.map((b) => String(b?.server ?? "")).filter(Boolean);
+  const channelText = summarizeMcpChannels(channels);
   return {
     headline: "词元是独立服务：Agent 通过词元自己的管理 MCP/只读 API 管理词元；FACET 只读观测健康、账号池与用量，不把写动作伪装成本地能力。",
     tools: bindings.flatMap((b) => (Array.isArray(b.allowTools) ? b.allowTools.map((name) => ({ name, server: b.server })) : [])),
     scopes: [
       { label: "访问边界", value: "只读观测面；写操作回词元工作台" },
       { label: "词元服务", value: "独立进程（sub2api 家族），不并入 FACET" },
-      { label: "MCP 管理面", value: bindings.length ? `已声明只读绑定：${bindings.map((b) => b.server).join(", ")}` : "v0.2 未绑定（只读观测先行）" },
+      {
+        label: "MCP 管理面",
+        value: bindings.length
+          ? `已声明只读绑定：${servers.join(", ")}（${channelText}）`
+          : `未声明只读绑定（${channelText}）`,
+      },
     ],
     rows: bindings,
     notes: [
       "词元计量与账单真源仍在词元（sub2api）内；FACET 不复制第二套用量/扣费数据。",
       "本层只读：不在 FACET 页面调整余额、账号、Key 或语音凭证。",
+      `MCP 双通道：operator stdio（mcp.json）与 fd-mcp-gateway 的挂载/注册状态只读检测，当前 ${channelText}。`,
     ],
   };
 }
@@ -197,6 +393,9 @@ export async function buildCiyuanLayer({
   baseUrl = "",
   workbenchUrl = "",
   snapshotFn = null,
+  env = process.env,
+  mcpChannels = null,
+  mcpChannelsFn = null,
   now = () => new Date(),
 } = {}) {
   const base = trimBase(baseUrl);
@@ -207,12 +406,33 @@ export async function buildCiyuanLayer({
       if (/^(ciyuan|sub2api)/i.test(String(b?.server ?? ""))) bindings.push(b);
     }
   }
+  let channels = mcpChannels;
+  if (!channels) {
+    try {
+      channels = mcpChannelsFn ? await mcpChannelsFn({ env, now }) : await readCiyuanMcpChannels({ env, now });
+    } catch (err) {
+      channels = {
+        checkedAt: now().toISOString(),
+        anyLive: false,
+        error: errorText(err),
+        operator: { id: "operator", label: "operator stdio", state: "unavailable", mounted: false, configured: false, detail: errorText(err) },
+        gateway: { id: "gateway", label: "fd-mcp-gateway", state: "unavailable", registered: false, enabled: false, detail: errorText(err) },
+      };
+    }
+  }
+  const channelsLive = Boolean(
+    channels &&
+      (channels.operator?.state === "mounted" ||
+        (channels.gateway?.state === "registered" && channels.gateway?.enabled !== false)),
+  );
   const links = [];
   if (wb) links.push({ label: "打开词元工作台", href: wb, kind: "external" });
-  const commonAgent = baseAgent({ bindings });
+  const commonAgent = baseAgent({ bindings, channels });
+  const channelSources = mcpChannelSources(channels);
   const notes = [
     "词元仍是独立服务：FACET 只按契约只读纳管，不把进程或数据并入 FACET。",
     "只读观测面：账号、余额、Key、语音凭证等写动作请前往词元工作台。",
+    `MCP 双通道：${summarizeMcpChannels(channels)}。`,
   ];
 
   if (!base) {
@@ -234,10 +454,14 @@ export async function buildCiyuanLayer({
       sources: [
         { id: "health", label: "词元 /health", state: "unconfigured" },
         { id: "admin_dashboard", label: "词元管理只读面", state: "skipped" },
+        ...channelSources,
       ],
       gaps: [
         { code: "ciyuan_not_configured", message: "未配置 FACET_CIYUAN_URL；不展示伪造的词元健康或用量数据。" },
-        ...(bindings.length ? [] : [{ code: "ciyuan_mcp_binding_absent", message: "尚无已安装 pack 绑定词元 MCP 工具（v0.2 只读桥接尚未声明）。" }]),
+        ...(bindings.length ? [] : [{ code: "ciyuan_mcp_binding_absent", message: "尚无已安装 pack 绑定词元只读 MCP 工具（ciyuan-admin）。" }]),
+        ...(bindings.length && !channelsLive
+          ? [{ code: "ciyuan_mcp_channel_absent", message: "ciyuan-admin 已声明只读绑定，但 operator stdio 与 fd-mcp-gateway 均未挂载/注册；会话里不会出现 ciyuan_* 工具。" }]
+          : []),
       ],
       details: {
         baseUrl: null,
@@ -248,6 +472,7 @@ export async function buildCiyuanLayer({
         groups: [],
         accounts: { items: [], total: 0 },
         mcpBinding: mcpBindingOf(bindings),
+        mcpChannels: channels,
         checkedAt: null,
         readonly: true,
       },
@@ -257,7 +482,7 @@ export async function buildCiyuanLayer({
   let snap = null;
   let snapError = null;
   try {
-    snap = snapshotFn ? await snapshotFn({ baseUrl: base }) : await readCiyuanSnapshot({ baseUrl: base, now });
+    snap = snapshotFn ? await snapshotFn({ baseUrl: base }) : await readCiyuanSnapshot({ baseUrl: base, env, now });
   } catch (err) {
     snapError = errorText(err);
   }
@@ -317,6 +542,7 @@ export async function buildCiyuanLayer({
         ? "dashboard / ops / groups / accounts 只读投影"
         : snap.errors?.admin ?? snap.errors?.stats ?? "管理读面不可用",
     },
+    ...channelSources,
   ];
 
   const gaps = [];
@@ -332,7 +558,10 @@ export async function buildCiyuanLayer({
     gaps.push({ code: `ciyuan_${scope}_unavailable`, message: `词元 ${scope} 读面不可用：${msg}` });
   }
   if (!bindings.length) {
-    gaps.push({ code: "ciyuan_mcp_binding_absent", message: "尚无已安装 pack 绑定词元 MCP 工具（v0.2 只读桥接尚未声明）。" });
+    gaps.push({ code: "ciyuan_mcp_binding_absent", message: "尚无已安装 pack 绑定词元只读 MCP 工具（ciyuan-admin）。" });
+  }
+  if (bindings.length && !channelsLive) {
+    gaps.push({ code: "ciyuan_mcp_channel_absent", message: "ciyuan-admin 已声明只读绑定，但 operator stdio 与 fd-mcp-gateway 均未挂载/注册；会话里不会出现 ciyuan_* 工具。" });
   }
 
   return {
@@ -359,6 +588,7 @@ export async function buildCiyuanLayer({
         items: Array.isArray(snap.accounts?.items) ? snap.accounts.items.slice(0, 20) : [],
       },
       mcpBinding: mcpBindingOf(bindings),
+      mcpChannels: channels,
       checkedAt: snap.checkedAt ?? null,
       readonly: true,
     },

@@ -29,6 +29,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKS_DIR = ROOT / "packs"
+CUSTOM_DASHBOARD_MARKER = "<!-- facet:custom-dashboard -->"
 DASHBOARD_ID = "pack-overview"
 ACCENT = "#6db8ff"
 ACCENT_SOFT = "#182b40"
@@ -545,6 +546,12 @@ def main() -> int:
         if isinstance(dashboards, list) and dashboards:
             dash_ids = [d.get("id") for d in dashboards if isinstance(d, dict)]
             if not (args.force and dash_ids == [DASHBOARD_ID]):
+                continue
+            existing_files = dashboards[0].get("files") if isinstance(dashboards[0], dict) else None
+            existing_html = existing_files.get("web/index.html", "") if isinstance(existing_files, dict) else ""
+            disk_html_path = manifest_path.parent / "dashboard" / "web" / "index.html"
+            disk_html = disk_html_path.read_text(encoding="utf-8") if disk_html_path.exists() else ""
+            if CUSTOM_DASHBOARD_MARKER in existing_html or CUSTOM_DASHBOARD_MARKER in disk_html:
                 continue
         html_text, height = build_page(manifest, folder)
         rel = "web/index.html"
