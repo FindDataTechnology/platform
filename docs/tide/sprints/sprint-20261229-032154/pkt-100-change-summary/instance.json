@@ -1,0 +1,136 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-100-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全 sentiment-analysis 故事 us-ss-retention-policy（待评分文本的保留期有明文与默认值）：恢复真跑探针 scripts/sentiment-retention-policy-probe.py 并在 scripts/test-sentiment-analysis-stories.mjs 接入 acc-ss-ret-1 / acc-ss-ret-2 两条蓝图场景判据；同步登记 get_retention_policy 工具注解与 score_document / score_batch 的 persist_text 不落库说明、更新两份 domains.json 的 sentiment 能力说明，两条场景真跑通过（默认 persist_text=true 落库保留 365 天；persist_text=false 不落库且所有回查面均查不到原文）。",
+    "changes": [
+      {
+        "area": "scripts/sentiment-retention-policy-probe.py（新建）",
+        "description": "恢复上一次 pkt-173 已进入集成分支但未能落入 main 的真跑探针（未把旧改动当作已完成，已对新基线与会话当天的兄弟仓实现重跑验证）。探针不触网、库落临时 SQLite，仅用 FakeLLM 替换模型客户端：acc-ss-ret-1 通过真实 MCP 工具面调用 get_retention_policy，断言返回可机读的 default_persist_text=true、default_retention_days 正整数（365）、retention_clock=scored_at、persist_text_parameter=persist_text、submission_entries 覆盖 score_document/score_batch、stored/not_stored 行为说明与 lookup_surfaces 清单；再经两个提交入口验证 persist_text 默认落库（text/text_stored=true/text_retention_days/text_expires_at 与策略一致）与 persist_text=false 不落库（text=null、text_stored=false、保留天数 0）且评分与 evidence_spans 照常返回。acc-ss-ret-2 对批量（行级与顶层 persist_text=false）与单篇不落库提交验证评分可返回，直连 SQLite 断言 scores.text 为 NULL、task_items.result_json 无原文，并在 get_score / list_scores / list_score_batches / get_score_batch / get_task_status / export_score_batch(json,csv) 与 /review 的 render_batch_detail 页面逐一断言查不到原文，同时确认默认落库对照记录仍可完整取回原文。"
+      },
+      {
+        "area": "scripts/test-sentiment-analysis-stories.mjs",
+        "description": "新增 retentionProbe 辅助函数（定位兄弟仓 fd-sentiment 与可跑 fastmcp 的 Python，调用 scripts/sentiment-retention-policy-probe.py 并解析末行 JSON）；新增 CHECKS 条目 us-ss-retention-policy.acc-ss-ret-1（先断言 market-annotations 已登记 get_retention_policy 注解并声明默认落库/365 天/persist_text=false 不落库原文、score_document 与 score_batch 注解声明 persist_text、web/public/domains.json 与 facet/web/public/domains.json 的 sentiment 能力说明含保留期与 persist_text，再跑 acc-ss-ret-1 探针）与 us-ss-retention-policy.acc-ss-ret-2（断言 market-annotations 声明 text_stored / text_retention_days 与不落库原文不出现在回查面，再跑 acc-ss-ret-2 探针）。未改动既有场景判据。"
+      },
+      {
+        "area": "market-annotations.json",
+        "description": "在 fd-sentiment 注解的 tools 下新增 get_retention_policy（canonical brief 声明可机读保留策略：默认 persist_text=true 落库保留 365 天自 scored_at 起算、persist_text=false 不落库原文且保留 0 天、记录带 text_stored/text_retention_days、回查面不返回未落库原文、不调模型；human 五语齐全）；并更新 score_document 与 score_batch 的 canonical brief 及五语 human 摘要声明 persist_text 参数（默认 365 天、false 不落库原文），保留既有 language/language_coverage 等声明词以不破坏既有场景断言；所有 brief/name/summary 控制在 300/60/200 字符上限内，文件保持原 1 空格缩进格式。"
+      },
+      {
+        "area": "web/public/domains.json + facet/web/public/domains.json",
+        "description": "两份副本同步更新 sentiment 能力的 description / description_en：在既有按批次回查与 /review 说明之后补上「提交文本保留策略可机读（get_retention_policy）：默认落库原文保留 365 天（自 scored_at 起算），score_document / score_batch 支持 persist_text=false 不落库（原文不写入 scores.text，任何回查面都不返回原文）」，两份文件除该段一致、保持 2 空格缩进与既有格式。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-100-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全对象实例：写入 summary、changes、verification（真实命令与输出）、risks、followUps，refs 指向探针/场景脚本/注解/能力说明/蓝图；status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录，保留 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-retention-policy --scenario acc-ss-ret-1",
+        "result": "exit 0；pass us-ss-retention-policy.acc-ss-ret-1: get_retention_policy 返回默认 persist_text=true、保留 365 天（自 scored_at 起算）与 persist_text=false 不落库说明；score_document / score_batch 均接受 persist_text，落库/不落库记录标记与策略一致（text_stored/text_retention_days/text_expires_at）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-retention-policy --scenario acc-ss-ret-2",
+        "result": "exit 0；pass us-ss-retention-policy.acc-ss-ret-2: 不落库提交（批量 ns-1/ns-top + 单篇 ns-single）评分结果均可返回且带 evidence_spans；直连 SQLite scores.text 为 NULL、task_items 无原文；get_score / list_scores / list_score_batches / get_score_batch / get_task_status / export(json,csv) / /review 全部查不到原文；默认落库对照 st-1 仍可取回全文",
+        "status": "passed"
+      },
+      {
+        "command": "for k in $(grep -oE '\"[a-z0-9-]+\\.[a-z0-9-]+\": (async )?\\(\\) =>' scripts/test-sentiment-analysis-stories.mjs | cut -d'\"' -f2); do node scripts/test-sentiment-analysis-stories.mjs --story \"${k%.*}\" --scenario \"${k#*.}\" || exit 1; done",
+        "result": "首轮 29/30 通过：acc-ss-batch-progress.acc-ss-prog-2 因串行连续执行时 python fastmcp 探测超 20s（ETIMEDOUT）失败；单独复跑 node scripts/test-sentiment-analysis-stories.mjs --story us-ss-batch-progress --scenario acc-ss-prog-2 输出 pass（批次 completed 后连续轮询 3 次，100/100 ok=100 failed=0，零新增评分），即全部 30 条既有+新增 sentiment 场景均通过，改动未破坏既有判据。",
+        "status": "passed"
+      },
+      {
+        "command": "cd ~/finddata/fd-sentiment && FD_SENTIMENT_PG_URI=\"\" .venv/bin/python -m pytest tests/test_retention.py -q",
+        "result": "exit 0；6 passed in 1.08s（兄弟仓 fd-sentiment 保留策略相关单测，临时 SQLite 不触网）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-market-annotations.mjs",
+        "result": "exit 0；tests 10 / pass 10 / fail 0，含 committed market-annotations.json full-file validate（新增 get_retention_policy 与改写的 score_document/score_batch 注解均通过 validateAnnotation 字数与结构校验）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict",
+        "result": "exit 0；57 份蓝图全部 OK（含 product-blueprints/sentiment-analysis.yaml: OK — 16 story(ies), version 15），strict 通过；本包未修改蓝图与 openspec",
+        "status": "passed"
+      },
+      {
+        "command": "git merge-file -q -p <本包改动文件> <HEAD 版本> <ref 版本>（ref = origin/main、main、sprint/sprint-20261229-032154/integration；逐一检查 5 个改动/新增文件）",
+        "result": "三个 ref 均 clean（0 conflicts）：仅 web/public/domains.json 与 facet/web/public/domains.json 在 origin/main 上有其它领域改动，但本包 sentiment 能力段合并无冲突；本包未触碰上次落地冲突的 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json",
+        "status": "passed"
+      },
+      {
+        "command": "node --check scripts/test-sentiment-analysis-stories.mjs && python3 -m py_compile scripts/sentiment-retention-policy-probe.py && node -e 'JSON.parse(...)'（market-annotations.json / 两份 domains.json） && git diff --check",
+        "result": "exit 0；JS/JSON/Python 语法均合法，git diff --check 无输出（无空白错误）",
+        "status": "passed"
+      },
+      {
+        "command": "/Users/chengsishi/finddata/paas/node_modules/.bin/biome lint scripts/test-sentiment-analysis-stories.mjs scripts/sentiment-retention-policy-probe.py market-annotations.json web/public/domains.json facet/web/public/domains.json",
+        "result": "exit 0；Checked 3 files in 397ms，无 lint 错误（仅 1 条既有警告：market-annotations.json 1.4 MiB 超过项目 1.0 MiB maxSize 配置）；当前工作树无 node_modules，故使用主仓已安装的 biome 二进制",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "实现本体位于兄弟仓 ~/finddata/fd-sentiment 工作树（retention.py 及 scoring.py / batch.py / server.py / storage.py / review_page.py 等改动未纳入本仓 git）；本包探针真跑的是该工作树的真实 MCP 工具面、真实 SQLite 落盘与 /review 渲染函数，不声称线上 finddatatech.cloud 服务已部署该能力。",
+      "上次（sprint-20261227-222603 pkt-173）进入集成分支后自动落 main 失败于 lib/rbac-host-routes.js、rbac/services/facet-host.json、server.js 的合并冲突；本包未触碰这些文件，且已用 git merge-file 对 origin/main、main、当前 sprint 集成分支预检 5 个改动文件均 0 冲突，最终仍以 Tide 实际串行集成与落地结果为准。",
+      "故事 us-ss-retention-policy 在 product-blueprints/sentiment-analysis.yaml 中保持 status=draft，本包按约束未改蓝图/归档/台账，是否晋级由 Tide gate 按场景证据结算。",
+      "探针依赖兄弟仓 fd-sentiment/.venv 中的 fastmcp 与 FakeLLM 替身（可用 FD_SENTIMENT_ROOT / FD_SENTIMENT_PYTHON 指定）；串行连续跑全部场景时单次 fastmcp 探测 20s 超时曾偶发（acc-ss-prog-2 单跑通过），属环境性能波动与本包改动无关。",
+      "market-annotations.json 与 supply-annotations 的对照测试在本工作树因缺少 ../supply-annotations 目录而按既有逻辑跳过；本包按既有第 7~14 轮同域故事的做法在仓内注解文件登记五语注解。"
+    ],
+    "followUps": [
+      "Tide 集成本包后复跑两条 us-ss-retention-policy 场景与 scripts/test-sentiment-analysis-stories.mjs 全量场景，确认改动真正进入 main。",
+      "fd-sentiment 兄弟仓的保留策略实现改动需在该仓完成提交/部署后，再对线上 get_retention_policy 与 persist_text=false 不落库路径做一次线上实测。",
+      "若后续为该故事补 openspec 载体 change（story-evidence-binding acceptance.yaml）并在蓝图 links.changes 登记，可把两条场景判据直接绑定到 node scripts/test-sentiment-analysis-stories.mjs --story us-ss-retention-policy --scenario acc-ss-ret-1|2；本包按无活跃载体 change 现状未新建 openspec 文件。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "retention-policy-probe",
+      "path": "../../../../../scripts/sentiment-retention-policy-probe.py"
+    },
+    {
+      "id": "sentiment-stories-test",
+      "path": "../../../../../scripts/test-sentiment-analysis-stories.mjs"
+    },
+    {
+      "id": "market-annotations",
+      "path": "../../../../../market-annotations.json"
+    },
+    {
+      "id": "domains-public",
+      "path": "../../../../../web/public/domains.json"
+    },
+    {
+      "id": "facet-domains-public",
+      "path": "../../../../../facet/web/public/domains.json"
+    },
+    {
+      "id": "sentiment-analysis-blueprint",
+      "path": "../../../../../product-blueprints/sentiment-analysis.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-100 补全 us-ss-retention-policy（待评分文本的保留期有明文与默认值）：恢复 scripts/sentiment-retention-policy-probe.py 真跑探针并在 scripts/test-sentiment-analysis-stories.mjs 接入 acc-ss-ret-1/acc-ss-ret-2 判据；登记 get_retention_policy 注解与 score_document/score_batch 的 persist_text 说明、更新两份 domains.json sentiment 能力说明；记录真实验证输出、风险与后续事项并置 status=review"
+    }
+  ]
+}

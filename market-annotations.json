@@ -13852,6 +13852,33 @@
        }
       }
      },
+     "get_retention_policy": {
+      "canonical": {
+       "brief": "Machine-readable text retention policy: default persist_text=true stores text 365 days from scored_at; persist_text=false stores no original text (text NULL, 0 days; score/evidence returned); records carry text_stored/text_retention_days; lookup surfaces never return unstored text. No model call."
+      },
+      "human": {
+       "en": {
+        "name": "Get text retention policy",
+        "summary": "Returns the machine-readable policy: default persist_text=true stores text 365 days from scored_at; persist_text=false stores no text (score and evidence still returned); lists lookup surfaces."
+       },
+       "es": {
+        "name": "Ver política de retención de texto",
+        "summary": "Devuelve la política legible por máquina: persist_text=true (defecto) guarda el texto 365 días desde scored_at; persist_text=false no guarda texto (score y evidencia se devuelven); lista superficies."
+       },
+       "fr": {
+        "name": "Voir la politique de rétention du texte",
+        "summary": "Renvoie la politique : persist_text=true (défaut) conserve le texte 365 jours dès scored_at ; persist_text=false ne stocke aucun texte (score et preuves renvoyés) ; liste les surfaces de consultation."
+       },
+       "ja": {
+        "name": "テキスト保持方針を確認",
+        "summary": "機械可読な保持方針を返します：既定 persist_text=true は scored_at から 365 日間テキストを保存、persist_text=false は原文を保存せず（スコアと根拠は返却）、確認面の一覧も返します。"
+       },
+       "zh": {
+        "name": "查看文本保留策略",
+        "summary": "返回可机读的文本保留策略：默认 persist_text=true 落库原文、自 scored_at 起保留 365 天；persist_text=false 不落库原文（scores.text 为 NULL、保留期 0 天，评分与证据照常返回）；列出不返回原文的回查面。"
+       }
+      }
+     },
      "get_score": {
       "canonical": {
        "brief": "Reads the stored score for a doc_id (optional prompt_version filter; no model call) with evidence_spans, as_of and attached corrections (corrections / correction_count with status). Absent returns found false; revoked shows status revoked and revoked_at, never the old score as current."
@@ -14151,55 +14178,55 @@
      },
      "score_batch": {
       "canonical": {
-       "brief": "Batch scoring; one failure does not stop the run, skip_existing skips same-key docs. Items carry language, language_coverage, language_detail.mixed_quality; an all-English batch is rejected (rejected=true, error=language_not_covered, supported_range); returns results, task_id, language_coverage."
+       "brief": "Batch scoring; one failure does not stop the run, skip_existing skips same-key docs. Items carry language, language_coverage, mixed_quality; all-English batch rejected (language_not_covered, supported_range). persist_text=false stores no text; default 365 days. Returns results, task_id, batch_id."
       },
       "human": {
        "en": {
         "name": "Score documents in batch",
-        "summary": "Batch-scores docs (ok, skipped, failed, not_covered); items carry language, language_coverage, mixed_quality; uncovered: score null (never 0); all-English batches rejected with supported_range."
+        "summary": "Batch-scores docs (ok, skipped, failed, not_covered) with language, language_coverage, mixed_quality; uncovered: score null; all-English batch rejected (supported_range); persist_text=false: no text."
        },
        "es": {
         "name": "Puntuar documentos por lotes",
-        "summary": "Puntúa por lotes (ok, skipped, failed, not_covered); cada ítem lleva language, language_coverage y mixed_quality; no cubiertos: score null (nunca 0); solo inglés: rechazados con supported_range."
+        "summary": "Puntúa por lotes (ok, skipped, failed, not_covered) con language, language_coverage, mixed_quality; no cubiertos: null; lote solo inglés rechazado (supported_range); persist_text=false sin texto."
        },
        "fr": {
         "name": "Noter des documents par lots",
-        "summary": "Note par lots (ok, skipped, failed, not_covered) ; chaque item porte language, language_coverage et mixed_quality ; non couverts : score null (jamais 0), lot tout anglais refusé avec supported_range."
+        "summary": "Note par lots (ok, skipped, failed, not_covered) avec language, language_coverage, mixed_quality ; non couverts : null ; lot tout anglais refusé (supported_range) ; persist_text=false sans texte."
        },
        "ja": {
         "name": "文書を一括採点",
-        "summary": "文書をまとめて採点し ok・skipped・failed・not_covered を付けます。各件に language・language_coverage・mixed_quality を含め、対象外は score=null（0 にしない）、全件対象外のバッチは supported_range 付きで拒否します。"
+        "summary": "文書を一括採点し ok・skipped・failed・not_covered を付け、language・language_coverage・mixed_quality を含めます。対象外は score=null、全件対象外は supported_range 付きで拒否、persist_text=false は原文を保存しません。"
        },
        "zh": {
         "name": "批量文档打分",
-        "summary": "批量打分逐条标记 ok/skipped/failed/not_covered；每条带 language、language_coverage 与 mixed_quality；不覆盖条目 score=null（不是 0 分），整批不覆盖时批次级拒绝并附 supported_range。"
+        "summary": "批量打分逐条标记 ok/skipped/failed/not_covered，带 language、language_coverage 与 mixed_quality；不覆盖条目 score=null，整批不覆盖时拒绝并附 supported_range；persist_text=false 不落库原文。"
        }
       }
      },
      "score_document": {
       "canonical": {
-       "brief": "Scores a doc into a SentimentScore annotated with language, language_coverage, language_detail; uncovered languages return error=language_not_covered, score=null (never 0), supported_range. evidence_spans must be non-empty verbatim quotes; idempotent per doc_id/content_hash/prompt_version/model."
+       "brief": "Scores a doc into a SentimentScore with language, language_coverage, language_detail; uncovered gives language_not_covered, score=null (never 0). persist_text=false stores no text; default keeps 365 days. evidence_spans non-empty quotes; idempotent per doc_id/content_hash/prompt_version/model."
       },
       "human": {
        "en": {
         "name": "Score one document",
-        "summary": "Scores one document with language and language_coverage and returns score, band, confidence and evidence; uncovered languages return error language_not_covered with score null and supported_range."
+        "summary": "Scores one doc with language/language_coverage, returning score, band, confidence and evidence; uncovered gives language_not_covered (score null, supported_range); persist_text=false stores no text."
        },
        "es": {
         "name": "Puntuar un documento",
-        "summary": "Puntúa un documento con language y language_coverage y devuelve puntuación, banda, confianza y evidencia; idiomas no cubiertos devuelven error language_not_covered con score null y supported_range."
+        "summary": "Puntúa un documento (language, language_coverage) con score, banda, confianza y evidencia; no cubiertos: language_not_covered (score null, supported_range); persist_text=false no guarda texto."
        },
        "fr": {
         "name": "Noter un document",
-        "summary": "Note un document avec language et language_coverage et renvoie score, bande, confiance et preuves ; une langue non couverte renvoie l'erreur language_not_covered avec score null et supported_range."
+        "summary": "Note un document (language, language_coverage) avec score, bande, confiance et preuves ; non couverte : language_not_covered (score null, supported_range) ; persist_text=false ne stocke pas le texte."
        },
        "ja": {
         "name": "文書1件を採点",
-        "summary": "1件の本文を language・language_coverage 付きで採点し、スコア・帯・信頼度・原文の根拠箇所を返します。英語や低品質の混在文など対象外は 0 ではなく error=language_not_covered・score=null・supported_range を返します。"
+        "summary": "1件の本文を language・language_coverage 付きで採点し、スコア・帯・信頼度・根拠を返します。対象外は error=language_not_covered・score=null・supported_range、persist_text=false は原文を保存しません。"
        },
        "zh": {
         "name": "给单篇文档打分",
-        "summary": "对单篇正文打情绪分，返回分数、档位、置信度、证据片段与 language、language_coverage；不覆盖语言（英文、低质混排）返回 error=language_not_covered、score=null（不是 0 分）与 supported_range。"
+        "summary": "对单篇正文打情绪分，返回分数、档位、置信度、证据片段与 language、language_coverage；不覆盖语言返回 error=language_not_covered、score=null 与 supported_range；persist_text=false 不落库原文。"
        }
       }
      },
