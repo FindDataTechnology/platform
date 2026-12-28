@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 55
+version: 56
 updated: 2026-12-29
 
 vision: >-
@@ -233,6 +233,9 @@ user_stories:
     status: ready
     roles: [r-owner, r-operator]
     domains: [yizuo-platform]
+    links:
+      changes:
+        - agent-rbac-live-revocation-audit-evidence
     acceptance:
       - id: A1
         given: 主体 S 已获工具 T 授权且刚成功调用过一次
@@ -1076,3 +1079,6 @@ history:
   - version: 55
     date: 2026-12-29
     note: "补齐 us-rbac-runtime-image-assets 故事证据载体（sprint-20261229-032154/pkt-108）：基线 66aa4e32f1 已有 Dockerfile/Dockerfile.facet runtime 阶段 COPY /app/rbac 与 test/rbac-image-manifests.test.mjs、生产发布实录（快照 28ab2aa / 3371148 与部署仓 9cc3c2d3→a104a626→d0e03f46），但故事无 links.changes 与承载 change（Goal Loop 持续判缺口），且 2026-12-29 复检发现两处真实缺口：①宿主路由生成物漂移（rbac-host-wire-gen --check 报 lib/rbac-host-routes.js 与 rbac/services/facet-host.json 2 处 STALE，本 sprint 新增 17 条宿主写路由未收编，盘点 unmappedWrites=25）；②生产 Pod 内 rbac-onboarding.mjs domains 报 FAILED（runtime 镜像不携带 web/public/domains.json，而脚本硬编码读该路径；Pod 实际已通过 DOMAINS_CATALOG_FILE=/etc/domains-catalog/domains.json 挂载领域目录）。本包重跑确定性生成器把生成物同步为 HOST_WIRE actions=961 writes=466 reads=495（+17 写路由：investment-research 11、legal-text 4、fleets 1、securities-trading 1），HOST_INVENTORY total=1016 reads=511 writes=505 mappedWrites=497 unmappedWrites=8（未映射仅 /api/rbac 控制面 8 条）；scripts/rbac-onboarding.mjs 的 cmdDomains 新增 resolveDomainsSource() 按 DOMAINS_CATALOG_FILE→web/public→web/dist→facet/web/public→facet/web/dist 解析领域来源；test/rbac-image-manifests.test.mjs 扩到 7 pass/0 fail（新增 runtime 依赖闭包契约 + platform/facet/DOMAINS_CATALOG_FILE 三种 runtime 镜像树内真跑 check/domains）；新增 change agent-rbac-runtime-image-assets-evidence（command-succeeds 绑定 A1 到 node --test test/rbac-image-manifests.test.mjs && node scripts/rbac-host-wire-gen.mjs --check && node scripts/rbac-onboarding.mjs check --service facet-host && node scripts/rbac-onboarding.mjs domains），spec 增量同步 openspec/specs/rbac-runtime-image-assets/spec.md；蓝图登记 links.changes（status 保持 ready，不手改 verified），A1 then 镜像契约测试 2 pass 旧快照同步为 7 pass。生产只读复检（2026-12-29）：platform/facet/agent-runner-c/agent-runner-serving 四 Deployment 1/1 就绪；facet /api/health 200、platform /healthz 200；双端 /api/rbac/catalog 与 /api/rbac/settings 401；Pod 内 /app/rbac 含 22 份服务清单与 domains.json，check --service facet-host OK（facet actions=924 / platform actions=912），domains 修复前 FAILED——本修复随下一次镜像快照生效，当前线上镜像尚未含该修复。"
+  - version: 56
+    date: 2026-12-29
+    note: "补齐 us-rbac-live-revocation-audit 故事证据载体（收口验收，sprint-20261229-061321/pkt-040）：基线 1f8035da0d 已含撤销即时生效与决策审计实现（lib/rbac-decision.js 不缓存策略、facet/rbac-routes.js 每请求现查 rbac_policies WHERE revoked_at IS NULL + DELETE 软撤销 + rbacMiddleware 旁路落 rbac_decisions + GET /api/rbac/decisions 主体前缀/裸 id/时间窗过滤与 at DESC,id DESC 稳定排序/requestId 回传、test/rbac-runtime.test.mjs 12 条单测含 4 条相关判据、scripts/test-rbac-live-revocation-audit.mjs 真 PG+HTTP 探针），但故事无 links.changes 与承载 change，实时缺口扫描仍判缺口；本包新增 change agent-rbac-live-revocation-audit-evidence（acceptance.yaml 用 command-succeeds 将 A1/A2 绑定到自包含判据 node --test test/rbac-runtime.test.mjs，spec 增量同步 openspec/specs/agent-rbac-live-revocation-audit/spec.md），蓝图故事登记 links.changes（status 保持 ready，不手改 verified）；本轮复跑 node --test test/rbac-runtime.test.mjs → tests 12 pass 12 fail 0，node --test test/rbac-decision.test.mjs → tests 11 pass 11 fail 0，真 PostgreSQL 临时 schema（跑完 DROP）+ 真 Express loopback HTTP 探针 node scripts/test-rbac-live-revocation-audit.mjs --all → PASS A1（同一张签名凭证 allow 200 → 撤销 → 下一请求 403 RBAC_DENIED/default-deny → 决策两条相反判定）与 PASS A2（按主体过滤 2 条 allow+deny、agent:/user: 前缀、别的主体隔离、since/until 时间窗、非法时间 400、无记录空态空数组），末行 RBAC_LIVE_REVOCATION_AUDIT pass (2/2)；本包不改运行时实现；归档后 Goal Loop 不再重复生成该故事缺口。"

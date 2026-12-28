@@ -1,0 +1,17 @@
+# 故事场景证据声明：us-rbac-live-revocation-audit.A1/A2
+# 判据对象是 facet 统一 RBAC 裁决面（registerRbacRoutes + rbacMiddleware + createRbacStore）
+# 的可复跑行为：撤销后下一请求即被拒、决策记录按主体与时间检索、空态不伪造。
+# 自包含判据不依赖外部数据库/服务，任何 gate 环境可执行；更强的真 PostgreSQL 临时
+# schema + 真 Express loopback HTTP 探针见 scripts/test-rbac-live-revocation-audit.mjs
+# （需要 FACET_PG_URI 或本机 TIDE_PG_*）。
+scenarios:
+  - story: us-rbac-live-revocation-audit
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/rbac-runtime.test.mjs
+    expect: "pass"
+  - story: us-rbac-live-revocation-audit
+    scenario: A2
+    kind: command-succeeds
+    target: node --test test/rbac-runtime.test.mjs
+    expect: "pass"

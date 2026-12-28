@@ -1,0 +1,134 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-040-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全故事 us-rbac-live-revocation-audit 的证据载体：核验基线 1f8035da0d 已有的撤销即时生效与决策审计实现，新增 change agent-rbac-live-revocation-audit-evidence（acceptance.yaml 用 command-succeeds 将 A1/A2 绑定到自包含判据 node --test test/rbac-runtime.test.mjs，spec 增量同步 openspec/specs/agent-rbac-live-revocation-audit/spec.md），并在蓝图故事登记 links.changes（status 保持 ready，不手改 verified）；自包含单测 12/12 + 11/11 与真 PostgreSQL 临时 schema + 真 Express loopback 探针 A1/A2 全 PASS，实时缺口扫描不再命中该故事。",
+    "changes": [
+      {
+        "area": "openspec/changes/agent-rbac-live-revocation-audit-evidence/（.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、specs/agent-rbac-live-revocation-audit/spec.md）",
+        "description": "新增故事场景证据载体 change：acceptance.yaml 以 command-succeeds 将 us-rbac-live-revocation-audit 的 A1/A2 绑定到自包含判据 `node --test test/rbac-runtime.test.mjs`；proposal.md/tasks.md 记录基线已有实现（lib/rbac-decision.js 不缓存策略、facet/rbac-routes.js 每请求现查 + 软撤销 + listDecisions 主体/时间窗过滤 + at DESC,id DESC 排序 + requestId、scripts/test-rbac-live-revocation-audit.mjs 真 PG+HTTP 探针）与本轮验证；spec 增量锁住 A1/A2 口径、自包含判据与真 PG 探针要求。"
+      },
+      {
+        "area": "openspec/specs/agent-rbac-live-revocation-audit/spec.md",
+        "description": "同步规格增量到主 spec（Purpose + 四条 Requirements + A1/A2 场景与判据命令），使归档时 Specs already in sync；本包不改任何运行时实现代码。"
+      },
+      {
+        "area": "product-blueprints/agent-rbac.yaml",
+        "description": "仅在 us-rbac-live-revocation-audit 故事补登记 links.changes: [agent-rbac-live-revocation-audit-evidence]（status 保持 ready，不手改 verified），蓝图 version 55 → 56、updated 2026-12-29，并追加 history v56 记录本轮收口实测口径。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-040-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包变更摘要对象实例（summary、changes、verification、risks、followUps 与 refs），status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录，保留 id、template、objectType、kind 不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/rbac-runtime.test.mjs",
+        "result": "tests 12 / pass 12 / fail 0（含 4 条 decisions 主体/时间窗过滤与 A1 授权→撤销→下一请求 403→决策相反两条单测），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-decision.test.mjs",
+        "result": "tests 11 / pass 11 / fail 0（含已撤销策略不命中的纯函数判据），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-rbac-live-revocation-audit.mjs --all",
+        "result": "本机 PostgreSQL 127.0.0.1:5432/tide 独立临时 schema（跑完 DROP）+ 真 Express loopback HTTP：PASS us-rbac-live-revocation-audit A1 — allow(prior) → 撤销 → deny(next)；PASS us-rbac-live-revocation-audit A2 — S=2 条(allow+deny) · 前缀/时间窗/空态/别的主体隔离均符合；末行 RBAC_LIVE_REVOCATION_AUDIT pass (2/2)，exit 0（按仓内惯例临时软链 node_modules 指向 /Users/chengsishi/finddata/paas/node_modules，已被 .gitignore 忽略、不纳入交付）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-live-revocation-audit-evidence",
+        "result": "agent-rbac-live-revocation-audit-evidence: 2 scenario declaration(s) valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 56；strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-live-revocation-audit-evidence --strict",
+        "result": "Change 'agent-rbac-live-revocation-audit-evidence' is valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node -e \"import('./lib/goal-loop-scanner.js').then(m => m.scanRepoGaps({repoRoot: process.cwd(), blueprint: 'agent-rbac', limit: 100, ref: 'HEAD'}))\"",
+        "result": "story us-rbac-live-revocation-audit 不再出现在候选缺口（story_in_scan=false）；仅剩 change:agent-rbac-live-revocation-audit-evidence 的收尾归档候选（0 个未勾选任务，归档由 Tide land 流程处理）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本包不改运行时实现，仅补证据载体与链路登记；若后续有人改动 facet/rbac-routes.js 的撤销/决策读面行为，需同步复跑 test/rbac-runtime.test.mjs 与真 PG 探针。",
+      "真 PG 探针依赖本地 PostgreSQL（FACET_PG_URI 或 TIDE_PG_HOST/USER/DATABASE）与 pg/express 依赖；无配置时按设计具名报红（非零退出），不会静默跳过或伪造通过。",
+      "决策记录仍在 rbacMiddleware 中旁路异步写入（recordDecision 不 await），刚被拒/放行后立刻读 /api/rbac/decisions 可能需要短轮询；探针用 waitDecisions 轮询规避（<=3s）。",
+      "裸 email/agent id 过滤只按 principal_id 匹配、不区分 principal_kind（同名 id 跨 kind 时会同现），需消歧用 agent:<id> / user:<email>；GET /api/rbac/decisions 仍受 limit 默认 100 / 上限 500 约束。",
+      "change 仍在 openspec/changes/ 活跃区（tasks 全勾），归档由 Tide land 流程处理；本包未改产品蓝图故事 status（保持 ready），未改历史归档或台账。"
+    ],
+    "followUps": [
+      "Tide land/archive 流程归档 agent-rbac-live-revocation-audit-evidence，并由 gate/verdict 按 A1/A2 场景证据结算故事状态。",
+      "如需更大时间窗导出或前端时间检索控件，可在后续包为 listDecisions 增加游标分页，并在 facet/web/src/RbacView.tsx 决策记录区补 since/until 输入。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "rbac-routes",
+      "path": "../../../../../facet/rbac-routes.js"
+    },
+    {
+      "id": "rbac-decision-core",
+      "path": "../../../../../lib/rbac-decision.js"
+    },
+    {
+      "id": "rbac-runtime-test",
+      "path": "../../../../../test/rbac-runtime.test.mjs"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-rbac-live-revocation-audit.mjs"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "evidence-acceptance",
+      "path": "../../../../../openspec/changes/agent-rbac-live-revocation-audit-evidence/acceptance.yaml"
+    },
+    {
+      "id": "evidence-proposal",
+      "path": "../../../../../openspec/changes/agent-rbac-live-revocation-audit-evidence/proposal.md"
+    },
+    {
+      "id": "evidence-spec",
+      "path": "../../../../../openspec/specs/agent-rbac-live-revocation-audit/spec.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-040 补全故事 us-rbac-live-revocation-audit 证据载体：新增 change agent-rbac-live-revocation-audit-evidence（acceptance.yaml 绑定 A1/A2 到自包含判据 + spec 增量同步主 spec），蓝图故事登记 links.changes（status 保持 ready，version 55→56 / history v56）；复跑 rbac-runtime 12/12、rbac-decision 11/11 与真 PostgreSQL/Express 探针 A1/A2 全 PASS，Goal Loop 扫描不再把该故事列为缺口；instance 状态置为 review。"
+    }
+  ]
+}
