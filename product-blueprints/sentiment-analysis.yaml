@@ -6,7 +6,7 @@
 # serious-social 重写为智语真实定位。归属线待裁决（原登记在 lex/萬星 之间）。
 
 schema: product-blueprint/v1
-version: 14
+version: 15
 updated: '2026-12-29'
 vision: 舆情与评论分析团队把一批文本交给本服务，按条拿到情感评分：每条带逐字证据跨度（evidence_spans）与 打分时间（as_of），打分口径（prompt_version + model）随记录冻结可版本化回查；分数永远标注为模型分，
   不冒充公众情绪或事实判断。
@@ -212,6 +212,9 @@ user_stories:
     given: 同一口径（prompt_version + model）的评分记录在最近 7 日窗口内有可统计样本（≥ 30 条），前一个等长窗口可用于对比
     when: 高置信档（confidence ≥ 0.8）占比相对前一窗口下降达到或超过告警阈值
     then: 告警带两个窗口的起止时间、前后分布对比与本次使用的阈值数字（阈值随告警原文打印，不设隐含默认）；判据须能在真实记录上复现——同一口径下高置信占比骤降即触发，只在构造样本上能触发的阈值不算
+  links:
+    changes:
+    - sentiment-analysis-calibration-drift-alert-evidence
 - id: us-ss-quickstart-guide
   title: 首跑者 3 步拿到第一条可引用评分
   as_a: 新接入的分析师
@@ -398,6 +401,9 @@ roles:
   name: 评测与口径维护者
   wants: 用金标集评测打分质量并跨版本对比，校准失效时能被机器标出
 history:
+- version: 15
+  date: '2026-12-29'
+  note: us-ss-calibration-drift-alert 挂 sentiment-analysis-calibration-drift-alert-evidence（story-evidence 收口）：2 条场景判据（声明 v7/model=deepseek-v4.1-flash 下实际 v6 记录 → declared_matches_actual=false 并落带差异明细的 prompt_drift 告警事件；同一口径 7 日窗口各 30 条真实记录高置信占比 0.8→0.2 骤降达到阈值 → confidence_drift 告警带两窗起止、前后分布对比与本次阈值数字且阈值显式生效）；status 保持 draft。
 - version: 14
   date: '2026-12-29'
   note: us-ss-gold-eval 挂 sentiment-analysis-gold-eval-evidence（story-evidence 收口）：2 条场景判据（用某个 set_version 跑金标评测 → 返回 run_id/prompt_version/set_version 与按置信度分桶的命中率与准确率，高置信桶不达标时显式标出校准失败且运行回执落库可回读；多次评测运行并排对比 prompt_version/model/set_version/samples/hit_rate/calibration_ok，零样本运行如实列出并标 no_samples 不冒充校准通过）；新增 scripts/sentiment-gold-eval-probe.py 真跑探针与场景映射；status 保持 draft。
