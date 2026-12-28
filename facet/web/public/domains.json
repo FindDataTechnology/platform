@@ -1,6 +1,6 @@
 {
   "schema": "domains-site/v1",
-  "generatedAt": "2026-12-26T21:35:20+00:00",
+  "generatedAt": "2026-12-28T19:39:53+00:00",
   "lines": [
     {
       "id": "lex",
@@ -1426,10 +1426,10 @@
     {
       "id": "investment-research",
       "visibility": "public",
-      "label": "投研（数据/看板/MCP）",
-      "label_en": "Investment research",
-      "tagline": "数据系列、告警与看板，一句话问到真实数据行",
-      "tagline_en": "Data series, alerts and dashboards — ask in one line, get real rows",
+      "label": "投研与商业分析（数据/看板/MCP）",
+      "label_en": "Investment research & business analysis",
+      "tagline": "数据系列、商业分析与策略事件，一句话问到真实数据行",
+      "tagline_en": "Data series, business analysis and strategy/events — ask in one line, get real rows",
       "line": "wire",
       "lineLabel": "柏讯 Wire",
       "lineLabel_en": "Wire",
@@ -1501,8 +1501,9 @@
         ],
         "included": {
           "packs": [
-            "柏讯 · 投研三镜头",
-            "数据 · 自助分析"
+            "柏讯 · 商业分析工作台",
+            "柏讯 · 策略与事件分析工作台",
+            "柏讯 · 数据自助分析"
           ],
           "skills": [],
           "mcp": [
@@ -1654,10 +1655,31 @@
       "backing": {
         "kind": "pack",
         "packs": [
-          "柏讯 · 投研三镜头",
-          "数据 · 自助分析"
+          "柏讯 · 商业分析工作台",
+          "柏讯 · 策略与事件分析工作台",
+          "柏讯 · 数据自助分析"
         ],
-        "recipe": null
+        "recipe": null,
+        "packBindings": [
+          {
+            "packId": "egaYyOaZVTf0FWlLvaGAQA",
+            "displayName": "柏讯 · 商业分析工作台",
+            "role": "商业分析工作台",
+            "requirement": "required"
+          },
+          {
+            "packId": "_FN7pti9TH5JMg3YnQut0w",
+            "displayName": "柏讯 · 策略与事件分析工作台",
+            "role": "策略与事件分析",
+            "requirement": "optional"
+          },
+          {
+            "packId": "50Tp176hW0HYTTWXZbarKA",
+            "displayName": "柏讯 · 数据自助分析",
+            "role": "数据自助分析",
+            "requirement": "optional"
+          }
+        ]
       },
       "faces": [
         {
@@ -1697,6 +1719,178 @@
       ],
       "uses": [
         "daas"
+      ],
+      "abilities": [
+        {
+          "id": "info-source-dashboard",
+          "label": "信息源与数据看板",
+          "label_en": "Information source & data dashboard",
+          "description": "自助取数、实体与集合、指标查询与规则/指标集/看板搭建、PDF 语义检索、一键研究与头脑风暴，并读取证券市场结构观察数据。",
+          "description_en": "Self-serve data fetch, entities and collections, indicator queries and rule/indicator-set/dashboard building, PDF semantic search, one-click research and brainstorming, plus securities market structure reading.",
+          "packId": "50Tp176hW0HYTTWXZbarKA",
+          "pack": "柏讯 · 数据自助分析",
+          "audience": "business",
+          "skills": [
+            "fd-daas-based-data-fetch",
+            "fd-daas-fetch-data",
+            "fd-datasource-akshare",
+            "fd-daas-research",
+            "fd-daas-brainstorm",
+            "fd-daas-dashboard",
+            "fd-daas-pdf",
+            "fd-daas-entities-collection",
+            "research-workflow",
+            "fd-daas-entities-collection-creator",
+            "fd-daas-indicators-creator",
+            "fd-daas-indicators-collection-creator",
+            "fd-daas-rules-creator",
+            "fd-daas-dashboard-creator",
+            "securities-market-structure-read"
+          ]
+        },
+        {
+          "id": "store-business-checkup",
+          "label": "单店经营体检",
+          "label_en": "Single-store business checkup",
+          "description": "采集门店营收、成本、毛利与现金流参数，计算盈亏平衡、毛利结构、现金周期，并结合餐饮/零售行业环境信号输出经营行动清单。",
+          "description_en": "Collect store revenue, cost, margin and cash-flow parameters, compute break-even, margin structure and cash cycle, and produce an operating action list with catering/retail environment signals.",
+          "packId": "egaYyOaZVTf0FWlLvaGAQA",
+          "pack": "柏讯 · 商业分析工作台",
+          "audience": "business",
+          "skills": [
+            "mb-business-checkup",
+            "mb-breakeven-calculator",
+            "mb-margin-structure-calculator",
+            "mb-cashflow-terms-calculator",
+            "mb-signal-catering",
+            "mb-signal-retail"
+          ]
+        },
+        {
+          "id": "macro-region-analysis",
+          "label": "宏观与区域分析",
+          "label_en": "Macro & regional analysis",
+          "description": "宏观周期与景气、中国宏观简报、统计推断与区域经济比较，输出带来源与数据期数的判断。",
+          "description_en": "Macro cycle and prosperity, China macro brief, statistical inference and regional economy comparison, with provenance and data periods.",
+          "packId": "egaYyOaZVTf0FWlLvaGAQA",
+          "pack": "柏讯 · 商业分析工作台",
+          "audience": "professional",
+          "skills": [
+            "macro-cycle-analysis",
+            "china-macro-brief-workflow",
+            "statistical-inference",
+            "regional-economy-compare"
+          ],
+          "toolkits": [
+            "research-data"
+          ]
+        },
+        {
+          "id": "industry-chain-analysis",
+          "label": "行业与产业链分析",
+          "label_en": "Industry & supply-chain analysis",
+          "description": "行业景气与产业链映射、传导验证、受益标的、景气跟踪，以及上市公司业务构成、财务指标与财报阅读。",
+          "description_en": "Industry prosperity and supply-chain mapping, transmission validation, beneficiary screening, prosperity tracking, and listed-company business composition, financial indicators and statement reading.",
+          "packId": "egaYyOaZVTf0FWlLvaGAQA",
+          "pack": "柏讯 · 商业分析工作台",
+          "audience": "professional",
+          "skills": [
+            "industry-chain-analysis",
+            "panel-econometrics",
+            "corporate-fundamental-analysis",
+            "chain-mapping",
+            "chain-transmission",
+            "chain-beneficiary",
+            "chain-watch",
+            "securities-quote-whitelist-read",
+            "corporate-business-composition-read",
+            "corporate-financial-indicators-read",
+            "corporate-financial-statements-read"
+          ],
+          "toolkits": [
+            "research-data",
+            "valuation-quant"
+          ]
+        },
+        {
+          "id": "corporate-investment-advice",
+          "label": "公司投研与投资建议",
+          "label_en": "Corporate research & investment advice",
+          "description": "从个股数据、同业对比、估值建模到报告与投委裁决、多空质询、决策记录与复盘，输出带证据与目标价的建议卡。",
+          "description_en": "From equity data, peer comparison and valuation modeling to report, investment committee adjudication, bull/bear cases, decision log and review, producing evidence-backed advice cards with target price.",
+          "packId": "egaYyOaZVTf0FWlLvaGAQA",
+          "pack": "柏讯 · 商业分析工作台",
+          "audience": "professional",
+          "skills": [
+            "equity-research-data",
+            "equity-research-peers",
+            "equity-research-modeling",
+            "equity-research-thesis",
+            "equity-research-report",
+            "equity-valuation",
+            "earnings-cycle-analysis",
+            "stock-research-workflow",
+            "ic-adjudication",
+            "ic-bull-case",
+            "ic-bear-case",
+            "decision-review-log",
+            "decision-review-settlement",
+            "decision-review-reflection",
+            "decision-review-portfolio"
+          ],
+          "toolkits": [
+            "research-data",
+            "valuation-quant"
+          ]
+        },
+        {
+          "id": "quant-strategy-and-rotation",
+          "label": "策略、因子与轮动",
+          "label_en": "Strategy, factors & rotation",
+          "description": "策略设计与回测解读、风控参数与模拟盘督导，因子库/暴露/筛选，以及自适应行业轮动状态、排序、组合与回测。",
+          "description_en": "Strategy design and backtest interpretation, risk controls and paper-trading supervision, factor library/exposure/screening, and adaptive industry rotation regime, ranking, portfolio and backtest.",
+          "packId": "_FN7pti9TH5JMg3YnQut0w",
+          "pack": "柏讯 · 策略与事件分析工作台",
+          "audience": "professional",
+          "skills": [
+            "strategy-design",
+            "strategy-backtest-interpretation",
+            "strategy-risk-controls",
+            "strategy-paper-supervision",
+            "factor-library",
+            "factor-exposure",
+            "factor-screening",
+            "factor-backtest-protocol",
+            "rotation-regime",
+            "rotation-ranking",
+            "rotation-portfolio",
+            "rotation-run"
+          ]
+        },
+        {
+          "id": "event-and-expectation-tracking",
+          "label": "事件与预期差跟踪",
+          "label_en": "Events & expectation-gap tracking",
+          "description": "公告事件识别、阅读、历史反应与跟踪，互动问答预期差抽取、信号解读、业绩对照与陈述，以及信息冲击检测、阅读、窗口统计与跟踪。",
+          "description_en": "Announcement event detection, reading, historical reaction and tracking; expectation-gap Q&A extraction, signal reading, forecast check and statement; information shock detection, reading, window statistics and tracking.",
+          "packId": "_FN7pti9TH5JMg3YnQut0w",
+          "pack": "柏讯 · 策略与事件分析工作台",
+          "audience": "professional",
+          "skills": [
+            "event-detection",
+            "event-reading",
+            "event-history",
+            "event-watch",
+            "gap-qa-extraction",
+            "gap-signal-reading",
+            "gap-forecast-check",
+            "gap-statement",
+            "shock-detection",
+            "shock-reading",
+            "shock-window",
+            "shock-watch"
+          ]
+        }
       ]
     },
     {
