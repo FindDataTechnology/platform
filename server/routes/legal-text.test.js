@@ -1404,3 +1404,212 @@ test("us-st-large-result-paging：真实 loopback HTTP 分页逐页取回与超�
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test("us-st-saved-search：保存命名检索式并按名重放同一检索，共享后同事可调用", () => {
+  const { call } = harness();
+  const name = "合同-法条-现行有效";
+  const encoded = encodeURIComponent(name);
+  const save = call("post", "/api/legal-text/saved-searches", {
+    body: {
+      name,
+      actor: "lawyer-a@firm",
+      query: "合同",
+      doc_type: "法条",
+      level: "国家级",
+      preset: "effective-only",
+      include_historical: true,
+    },
+  });
+  assert.equal(save.statusCode, 201);
+  assert.equal(save.body.ok, true);
+  assert.equal(save.body.created, true);
+  assert.equal(save.body.saved_search.name, name);
+  assert.equal(save.body.saved_search.conditions.caliber.doc_type, "statute");
+  assert.equal(save.body.saved_search.include_historical, true);
+
+  const baseline = call("get", "/api/legal-text/search", {
+    query: {
+      q: "合同",
+      doc_type: "statute",
+      level: "national",
+      validity: "effective",
+      include_historical: "true",
+    },
+  });
+  assert.equal(baseline.statusCode, 200);
+  assert.ok(baseline.body.hits.length >= 1);
+
+  const replay = call("post", `/api/legal-text/saved-searches/${encoded}/replay`, {
+    body: { actor: "lawyer-a@firm" },
+  });
+  assert.equal(replay.statusCode, 200);
+  assert.equal(replay.body.ok, true);
+  assert.equal(replay.body.caliber.doc_type, baseline.body.caliber.doc_type);
+  assert.equal(replay.body.caliber.level, baseline.body.caliber.level);
+  assert.equal(replay.body.caliber.validity, baseline.body.caliber.validity);
+  assert.equal(replay.body.include_historical, baseline.body.include_historical);
+  assert.equal(replay.body.total, baseline.body.total);
+  assert.deepEqual(
+    replay.body.hits.map((h) => h.stable_id),
+    baseline.body.hits.map((h) => h.stable_id),
+  );
+  assert.equal(replay.body.replay.exact_conditions, true);
+
+  const before = call("post", `/api/legal-text/saved-searches/${encoded}/replay`, {
+    body: { actor: "lawyer-b@firm" },
+  });
+  assert.equal(before.statusCode, 403);
+
+  const share = call("post", `/api/legal-text/saved-searches/${encoded}/share`, {
+    body: { actor: "lawyer-a@firm", to: "lawyer-b@firm" },
+  });
+  assert.equal(share.statusCode, 200);
+  assert.deepEqual(share.body.shared_with, ["lawyer-b@firm"]);
+
+  const after = call("post", `/api/legal-text/saved-searches/${encoded}/replay`, {
+    body: { actor: "lawyer-b@firm" },
+  });
+  assert.equal(after.statusCode, 200);
+  assert.deepEqual(
+    after.body.hits.map((h) => h.stable_id),
+    baseline.body.hits.map((h) => h.stable_id),
+  );
+
+  const unshare = call("post", `/api/legal-text/saved-searches/${encoded}/unshare`, {
+    body: { actor: "lawyer-a@firm", from: "lawyer-b@firm" },
+  });
+  assert.equal(unshare.statusCode, 200);
+  const revoked = call("post", `/api/legal-text/saved-searches/${encoded}/replay`, {
+    body: { actor: "lawyer-b@firm" },
+  });
+  assert.equal(revoked.statusCode, 403);
+});
+
+test("us-st-saved-search：无权限账号调用他人检索式返回 403，不返回结果也不泄露检索条件全文", () => {
+  const { call } = harness();
+  const name = "团队合同口径";
+  const encoded = encodeURIComponent(name);
+  const secretQuery = "商业合同违约金调整口径";
+  const save = call("post", "/api/legal-text/saved-searches", {
+    body: {
+      name,
+      actor: "lawyer-a@firm",
+      query: secretQuery,
+      doc_type: "statute",
+      validity: "effective",
+      page_size: 5,
+    },
+  });
+  assert.equal(save.statusCode, 201);
+
+  const denied = call("post", `/api/legal-text/saved-searches/${encoded}/replay`, {
+    body: { actor: "intern-c@firm" },
+  });
+  assert.equal(denied.statusCode, 403);
+  assert.equal(denied.body.ok, false);
+  assert.equal(denied.body.error.code, "SAVED_SEARCH_FORBIDDEN");
+  const deniedText = JSON.stringify(denied.body);
+  for (const needle of [secretQuery, "statute", "effective", "法条", "现行有效"]) {
+    assert.ok(!deniedText.includes(needle), `403 响应泄露检索条件（${needle}）：${deniedText}`);
+  }
+  assert.equal("hits" in denied.body, false);
+  assert.equal("caliber" in denied.body, false);
+  assert.equal("saved_search" in denied.body, false);
+  assert.equal("conditions" in denied.body, false);
+
+  const get = call("get", `/api/legal-text/saved-searches/${encoded}`, {
+    query: { actor: "intern-c@firm" },
+  });
+  assert.equal(get.statusCode, 403);
+  assert.ok(!JSON.stringify(get.body).includes(secretQuery));
+  assert.equal("saved_search" in get.body, false);
+
+  const list = call("get", "/api/legal-text/saved-searches", { query: { actor: "intern-c@firm" } });
+  assert.equal(list.statusCode, 200);
+  assert.equal(list.body.total, 0);
+  assert.ok(!JSON.stringify(list.body).includes(secretQuery));
+
+  const ownerList = call("get", "/api/legal-text/saved-searches", { query: { actor: "lawyer-a@firm" } });
+  assert.equal(ownerList.statusCode, 200);
+  assert.equal(ownerList.body.total, 1);
+  assert.equal(ownerList.body.saved_searches[0].query, secretQuery);
+
+  const rejections = call("get", "/api/legal-text/saved-searches/rejections", {
+    query: { actor: "intern-c@firm" },
+  });
+  assert.equal(rejections.statusCode, 200);
+  assert.ok(rejections.body.total >= 2);
+  assert.ok(!JSON.stringify(rejections.body).includes(secretQuery));
+});
+
+test("us-st-saved-search：真实 loopback HTTP 保存/重放/无权限 403 不泄露条件", async () => {
+  const { routes } = harness({ legalTextSavedSearchNow: () => "2026-12-29T01:00:00.000Z" });
+  const readBody = (req) => new Promise((resolve) => {
+    let raw = "";
+    req.on("data", (chunk) => { raw += chunk; });
+    req.on("end", () => resolve(JSON.parse(raw || "{}")));
+  });
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url, "http://127.0.0.1");
+    const send = {
+      status(code) { res.statusCode = code; return this; },
+      json(payload) { res.setHeader("content-type", "application/json; charset=utf-8"); res.end(JSON.stringify(payload)); return this; },
+    };
+    if (req.method === "POST" && url.pathname === "/api/legal-text/saved-searches") {
+      routes.post["/api/legal-text/saved-searches"]({ body: await readBody(req) }, send);
+      return;
+    }
+    const replayMatch = /^\/api\/legal-text\/saved-searches\/([^/]+)\/replay$/.exec(url.pathname);
+    if (req.method === "POST" && replayMatch) {
+      routes.post["/api/legal-text/saved-searches/:name/replay"](
+        { params: { name: decodeURIComponent(replayMatch[1]) }, body: await readBody(req) },
+        send,
+      );
+      return;
+    }
+    res.statusCode = 404;
+    res.end();
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}/api/legal-text/saved-searches`;
+    const name = "团队口径 HTTP";
+    const savedRes = await fetch(base, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name,
+        actor: "lawyer-a@firm",
+        query: "合同",
+        preset: "effective-only",
+      }),
+    });
+    assert.equal(savedRes.status, 201);
+    const saved = await savedRes.json();
+    assert.equal(saved.saved_search.conditions.caliber.validity, "effective");
+
+    const replayRes = await fetch(`${base}/${encodeURIComponent(name)}/replay`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ actor: "lawyer-a@firm" }),
+    });
+    assert.equal(replayRes.status, 200);
+    const replayed = await replayRes.json();
+    assert.equal(replayed.caliber.validity, "effective");
+    assert.ok(replayed.hits.length >= 1);
+
+    const deniedRes = await fetch(`${base}/${encodeURIComponent(name)}/replay`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ actor: "intern-c@firm" }),
+    });
+    assert.equal(deniedRes.status, 403);
+    const denied = await deniedRes.json();
+    assert.equal(denied.error.code, "SAVED_SEARCH_FORBIDDEN");
+    assert.ok(!JSON.stringify(denied).includes("合同"));
+    assert.ok(!JSON.stringify(denied).includes("effective"));
+    assert.equal("hits" in denied, false);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

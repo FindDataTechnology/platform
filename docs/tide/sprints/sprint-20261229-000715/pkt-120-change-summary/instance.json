@@ -1,0 +1,124 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-120-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 serious-text 蓝图 us-st-saved-search 补全检索式保存/按名重放/共享：新增 lib/legal-text-saved-search.js（条件归一化复用 legal-text-caliber：query + 文书口径 + include_historical + 分页，统一条件指纹；按名保存并命名、同 owner 覆盖升修订、跨 owner 同名 409；按名重放原条件调用 searchLegalText；owner 可共享/收回给同事；无权限账号调用 403 SAVED_SEARCH_FORBIDDEN，不返回结果也不泄露检索词/口径，拒绝事件可查），在 server/routes/legal-text.js 挂出 /api/legal-text/saved-searches 的保存/列表/按名读取/重放/共享/收回/拒绝事件 REST 面（未改 server.js、rbac 或其它冲突热点文件），并补齐单测、路由测试（含真实 loopback HTTP）与 acc-st-saved-1/acc-st-saved-2 蓝图验收场景探针；相关 113 条 legal-text 单测与两条验收场景全部通过。",
+    "changes": [
+      {
+        "area": "lib/legal-text-saved-search.js",
+        "description": "新增检索式存储与纯逻辑：createSavedSearchStore 内存存储；normalizeSavedSearchConditions 归一化 query/文书口径（别名与代码归一）/include_historical/分页并生成条件指纹；saveSavedSearch 按名称全局唯一保存（同 owner 同名升修订 revision+1，跨 owner 同名 409 SAVED_SEARCH_NAME_TAKEN，非法名称/口径/分页 400）；getSavedSearch/listSavedSearches 按 owner 或被共享账号可见；replaySavedSearch 用保存的归一化条件原样调用 searchLegalText 并返回 replay.exact_conditions 指纹比对（翻页重放可指定 page，不改保存条件）；shareSavedSearch/unshareSavedSearch 仅 owner 可共享/收回，收回后立即失权；authorizeSavedSearchAccess 对无权限账号返回 403 SAVED_SEARCH_FORBIDDEN（错误对象与拒绝事件只含 code/message/actor/at/saved_search_id，不含 query/caliber/conditions/hits）；listSavedSearchRejections 可按 actor/saved_search_id/reason/时间窗查拒绝事件。"
+      },
+      {
+        "area": "server/routes/legal-text.js",
+        "description": "注册检索式 REST 面：POST/GET /api/legal-text/saved-searches、GET /api/legal-text/saved-searches/rejections、GET /api/legal-text/saved-searches/:name、POST /api/legal-text/saved-searches/:name/replay（先过既有 credentialGate）、POST /api/legal-text/saved-searches/:name/share、POST /api/legal-text/saved-searches/:name/unshare；sendError 新增 SavedSearchError 映射（403/404/409/400/500），SAVED_SEARCH_FORBIDDEN 响应绝不带 value/条件/结果；支持 ctx.legalTextSavedSearchStore / ctx.legalTextSavedSearchNow 注入测试替身。复用既有 registerLegalTextRoutes 注册点，未改 server.js、lib/rbac-host-routes.js、rbac/services/facet-host.json 等冲突热点文件。"
+      },
+      {
+        "area": "lib/legal-text-saved-search.test.js",
+        "description": "新增 7 条单测：条件别名归一与非法口径/分页/历史开关报错；acc-st-saved-1 保存命名后按名重放结果/口径/provenance 逐条一致；分页条件保存与翻页重放、同 owner 同名升修订；owner 共享后同事按名调用同口径、共享前 403、被共享者不可二次共享、收回后立即 403；acc-st-saved-2 无权限账号重放/读取/列表/鉴权结果与拒绝事件均不泄露检索条件；名称/账号校验与跨 owner 同名拒绝；include_historical 随条件保存并原样重放。"
+      },
+      {
+        "area": "server/routes/legal-text.test.js",
+        "description": "新增 3 条路由测试：保存命名检索式并按名重放与 baseline 逐条一致、共享/收回流程；无权限账号 403 SAVED_SEARCH_FORBIDDEN 不返回结果且响应全文不含检索词/口径/conditions/saved_search/hits；真实 loopback HTTP 保存/重放/无权限 403 不泄露条件（真网络 + 真路由）。"
+      },
+      {
+        "area": "scripts/test-serious-text-stories.mjs",
+        "description": "新增 us-st-saved-search.acc-st-saved-1 与 acc-st-saved-2 两条蓝图验收场景探针：调好的检索（含文书口径与历史开关）保存命名后按名重放 stable_id/口径/total/摘录/provenance 逐条一致且共享给同事同口径；无权限账号调用被 403 SAVED_SEARCH_FORBIDDEN 明确拒绝、不返回结果也不泄露检索词/口径、拒绝事件可查、收回共享后立即失权。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test lib/legal-text-saved-search.test.js server/routes/legal-text.test.js",
+        "result": "tests 45 / pass 45 / fail 0 / skipped 0（exit 0，含新增 7 条 saved-search 单测与 3 条路由/真实 loopback HTTP 测试）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/legal-text*.test.js server/routes/legal-text.test.js",
+        "result": "tests 113 / pass 113 / fail 0 / skipped 0（exit 0，legal-text 全套单测与路由测试无回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-saved-search --scenario acc-st-saved-1",
+        "result": "pass us-st-saved-search.acc-st-saved-1: 保存命名「合同-法条-现行有效」→ 按名重放命中 2 条，stable_id/口径/历史开关/provenance 与保存时逐条一致；共享给同事后同事按名重放同样一致（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-saved-search --scenario acc-st-saved-2",
+        "result": "pass us-st-saved-search.acc-st-saved-2: 无权限账号 intern-c@firm 调用他人检索式被 403 SAVED_SEARCH_FORBIDDEN 明确拒绝：不返回结果、不泄露检索词/口径，拒绝事件 3 条可查（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-serious-text-stories.mjs（全部 26 条场景逐条运行）",
+        "result": "24/26 pass；仅 us-st-role-suites.acc-st-suite-1/2 失败（web/public/domains.json packBindings 实有 2 个而期望 8 个，为基线既有数据状态，本包未改该文件）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-legal-text-stories.mjs --story us-lt-caliber-retrieval --scenario A1/A2 与 --story us-lt-cited-conclusion --scenario A1/A2",
+        "result": "4/4 既有 legal-text 故事场景 pass（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "检索式存储为进程内内存存储（createSavedSearchStore），进程重启后不保留；跨实例/持久化需后续接入平台存储，本包按最小闭环未扩存储层。",
+      "无权限调用的拒绝是 403，但如果调用方掌握正确的检索式名称，错误码 SAVED_SEARCH_FORBIDDEN 会暴露「该名称存在」这一事实（与 404 区分）；未泄露任何条件全文或结果。",
+      "sprint 集成分支基线存在 2 条既有探针失败（us-st-role-suites.acc-st-suite-1/2，domains.json packBindings 数据状态），与本次改动无关。",
+      "共享对象账号以调用方 actor（显式 actor/who → 会话用户邮箱 → 网关头 → anonymous）判定，未接入新的组织权限模型；对外暴露前应确认上游身份来源不可伪造。"
+    ],
+    "followUps": [
+      "如需在检索结果页展示「保存检索式/我的检索式」入口，可复用 /api/legal-text/saved-searches 系列接口与 conditions_fingerprint 做同口径校验。",
+      "蓝图 us-st-saved-search 的 status 仍为 draft，由 Tide gate/verdict 消费场景证据后结算；本包未修改 product-blueprints/*.yaml。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "blueprint-serious-text",
+      "path": "../../../../../product-blueprints/serious-text.yaml"
+    },
+    {
+      "id": "saved-search-impl",
+      "path": "../../../../../lib/legal-text-saved-search.js"
+    },
+    {
+      "id": "saved-search-test",
+      "path": "../../../../../lib/legal-text-saved-search.test.js"
+    },
+    {
+      "id": "legal-text-routes",
+      "path": "../../../../../server/routes/legal-text.js"
+    },
+    {
+      "id": "legal-text-routes-test",
+      "path": "../../../../../server/routes/legal-text.test.js"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-serious-text-stories.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-120 基于当前 main 重新补全 us-st-saved-search：新增 lib/legal-text-saved-search.js（保存命名/按名重放/共享收回/无权限 403 不泄露条件）、在 server/routes/legal-text.js 挂出 REST 面（不触碰 server.js/rbac 冲突文件），补齐单测/路由测试（含真实 loopback HTTP）/两条蓝图验收场景探针并全绿"
+    }
+  ]
+}

@@ -23,6 +23,19 @@ import {
   listRejectionEvents,
   revokeCredential,
 } from "../lib/legal-text-credential-scope.js";
+import {
+  FORBIDDEN_LABEL,
+  SavedSearchError,
+  authorizeSavedSearchAccess,
+  createSavedSearchStore,
+  getSavedSearch,
+  listSavedSearches,
+  listSavedSearchRejections,
+  replaySavedSearch,
+  saveSavedSearch,
+  shareSavedSearch,
+  unshareSavedSearch,
+} from "../lib/legal-text-saved-search.js";
 
 const load = (p) => JSON.parse(readFileSync(path.join(ROOT, p), "utf8"));
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -676,6 +689,129 @@ const CHECKS = {
     if (JSON.stringify(listCredentials(store)).includes(issued.token)) fail("凭据列表泄露了 token 明文");
     if (JSON.stringify(events).includes(issued.token)) fail("拒绝事件泄露了 token 明文");
     return `复用已吊销凭据被 401 拒绝（${reuse.error.code}），拒绝事件可查：${ev.actor} 于 ${ev.at} 使用 ${ev.credential_id}`;
+  },
+  // ── us-st-saved-search：检索式可保存复用并分享给同事 ──
+  "us-st-saved-search.acc-st-saved-1": () => {
+    const corpus = loadDefaultCorpus();
+    const tuned = {
+      query: "合同",
+      doc_type: "法条",
+      level: "国家级",
+      preset: "仅现行有效",
+      include_historical: true,
+    };
+    const baseline = searchLegalText(corpus, tuned);
+    if (!baseline.hits?.length) fail("前置：调好的检索（合同 + 法条/国家级/仅现行有效/含历史）应有命中");
+    const store = createSavedSearchStore({ now: () => "2026-12-29T09:00:00.000Z" });
+    const saved = saveSavedSearch(store, { name: "合同-法条-现行有效", owner: "lawyer-a@firm", ...tuned });
+    if (!saved.created || saved.saved_search?.name !== "合同-法条-现行有效") fail("保存并命名未成功");
+    const cond = saved.saved_search.conditions ?? {};
+    if (cond.query !== "合同") fail(`保存的检索词未归一：${cond.query}`);
+    if (cond.caliber?.doc_type !== "statute" || cond.caliber?.level !== "national"
+      || cond.caliber?.validity !== "effective" || cond.caliber?.preset !== "effective-only") {
+      fail(`保存的文书口径未归一：${JSON.stringify(cond.caliber)}`);
+    }
+    if (cond.include_historical !== true) fail("保存的历史版本开关未保留");
+    const replayed = replaySavedSearch(store, { name: "合同-法条-现行有效", actor: "lawyer-a@firm", corpus });
+    const idsOf = (res) => res.hits.map((hit) => hit.stable_id);
+    if (replayed.query !== baseline.query) fail(`重放检索词不符：${replayed.query} vs ${baseline.query}`);
+    if (JSON.stringify(replayed.caliber) !== JSON.stringify(baseline.caliber)) {
+      fail(`重放口径与保存时不一致：${JSON.stringify(replayed.caliber)} vs ${JSON.stringify(baseline.caliber)}`);
+    }
+    if (replayed.include_historical !== baseline.include_historical) fail("重放未保留历史版本开关");
+    if (replayed.total !== baseline.total) fail(`重放总量不一致：${replayed.total} vs ${baseline.total}`);
+    if (JSON.stringify(idsOf(replayed)) !== JSON.stringify(idsOf(baseline))) {
+      fail(`重放命中 stable_id 与保存时不一致：${idsOf(replayed)} vs ${idsOf(baseline)}`);
+    }
+    for (let i = 0; i < baseline.hits.length; i += 1) {
+      if (replayed.hits[i].excerpt !== baseline.hits[i].excerpt) fail(`重放第 ${i + 1} 条摘录与保存时不一致`);
+      if (JSON.stringify(replayed.hits[i].provenance) !== JSON.stringify(baseline.hits[i].provenance)) {
+        fail(`重放第 ${i + 1} 条 provenance 与保存时不一致`);
+      }
+    }
+    if (replayed.replay?.exact_conditions !== true) fail("按名重放的条件指纹与保存时不一致");
+    // 同事按名调用同一检索：owner 共享后同事重放，结果与保存时同口径
+    const shared = shareSavedSearch(store, { name: "合同-法条-现行有效", actor: "lawyer-a@firm", to: "lawyer-b@firm" });
+    if (!shared.shared_with?.includes("lawyer-b@firm")) fail("共享未记录同事账号");
+    const colleague = replaySavedSearch(store, { name: "合同-法条-现行有效", actor: "lawyer-b@firm", corpus });
+    if (JSON.stringify(idsOf(colleague)) !== JSON.stringify(idsOf(baseline))
+      || JSON.stringify(colleague.caliber) !== JSON.stringify(baseline.caliber)) {
+      fail("同事按名调用得到的检索结果与保存时不同口径");
+    }
+    if (colleague.replay?.exact_conditions !== true) fail("同事按名重放的条件指纹与保存时不一致");
+    return `保存命名「合同-法条-现行有效」→ 按名重放命中 ${replayed.total} 条，stable_id/口径/历史开关/provenance 与保存时逐条一致；共享给同事后同事按名重放同样一致`;
+  },
+  "us-st-saved-search.acc-st-saved-2": () => {
+    const corpus = loadDefaultCorpus();
+    const secretQuery = "商业合同违约金调整口径";
+    const store = createSavedSearchStore({ now: () => "2026-12-29T09:30:00.000Z" });
+    const saved = saveSavedSearch(store, {
+      name: "团队合同口径",
+      owner: "lawyer-a@firm",
+      query: secretQuery,
+      doc_type: "statute",
+      validity: "effective",
+      page_size: 5,
+    });
+    if (!saved.created) fail("前置：owner 保存检索式失败");
+    const intruder = "intern-c@firm";
+    let denied = null;
+    try {
+      replaySavedSearch(store, { name: "团队合同口径", actor: intruder, corpus });
+    } catch (err) {
+      denied = err;
+    }
+    if (!denied) fail("无权限账号调用他人检索式未被拒绝");
+    if (!(denied instanceof SavedSearchError) || denied.code !== "SAVED_SEARCH_FORBIDDEN") {
+      fail(`拒绝码应为 SAVED_SEARCH_FORBIDDEN，实为 ${denied?.code}`);
+    }
+    if (denied.status !== 403) fail(`拒绝状态应为 403，实为 ${denied?.status}`);
+    if (!String(denied.message).includes(FORBIDDEN_LABEL)) fail(`拒绝信息未明确说明无权限：${denied.message}`);
+    const serialized = JSON.stringify({
+      code: denied.code,
+      message: denied.message,
+      status: denied.status,
+      raw: JSON.parse(JSON.stringify(denied)),
+    });
+    for (const needle of [secretQuery, "statute", "effective", "法条", "现行有效"]) {
+      if (serialized.includes(needle)) fail(`拒绝响应泄露了检索条件（${needle}）：${serialized}`);
+    }
+    if ("hits" in denied || "saved_search" in denied || "conditions" in denied) {
+      fail("拒绝响应带出了结果或检索条件对象");
+    }
+    let getDenied = null;
+    try {
+      getSavedSearch(store, { name: "团队合同口径", actor: intruder });
+    } catch (err) {
+      getDenied = err;
+    }
+    if (!getDenied || getDenied.code !== "SAVED_SEARCH_FORBIDDEN") fail("无权限账号按名读取检索式未被拒绝");
+    if (String(getDenied.message).includes(secretQuery) || JSON.stringify(getDenied).includes(secretQuery)) {
+      fail("拒绝读取时泄露了检索词");
+    }
+    const auth = authorizeSavedSearchAccess(store, { name: "团队合同口径", actor: intruder });
+    if (auth.allowed !== false || auth.status !== 403) fail("鉴权结果应明确拒绝无权限账号");
+    if (JSON.stringify(auth).includes(secretQuery) || "saved_search" in auth) fail("鉴权拒绝结果泄露了检索条件");
+    const list = listSavedSearches(store, { actor: intruder });
+    if (list.total !== 0) fail(`无权限账号列表不应出现他人未共享的检索式，实得 ${list.total} 条`);
+    if (JSON.stringify(list).includes(secretQuery)) fail("列表泄露了他人未共享的检索条件");
+    const rejections = listSavedSearchRejections(store, { actor: intruder });
+    if (rejections.total < 2) fail(`拒绝事件应可查（至少 2 条），实得 ${rejections.total}`);
+    for (const event of rejections.events) {
+      if (JSON.stringify(event).includes(secretQuery)) fail("拒绝事件泄露了检索条件");
+      if ("query" in event || "caliber" in event || "conditions" in event) fail("拒绝事件带出了检索条件字段");
+    }
+    // 共享后再收回，权限立即失效
+    shareSavedSearch(store, { name: "团队合同口径", actor: "lawyer-a@firm", to: "lawyer-b@firm" });
+    unshareSavedSearch(store, { name: "团队合同口径", actor: "lawyer-a@firm", from: "lawyer-b@firm" });
+    let revokedDenied = null;
+    try {
+      replaySavedSearch(store, { name: "团队合同口径", actor: "lawyer-b@firm", corpus });
+    } catch (err) {
+      revokedDenied = err;
+    }
+    if (!revokedDenied || revokedDenied.code !== "SAVED_SEARCH_FORBIDDEN") fail("收回共享后按名调用仍应被拒绝");
+    return `无权限账号 ${intruder} 调用他人检索式被 403 ${denied.code} 明确拒绝：不返回结果、不泄露检索词/口径，拒绝事件 ${rejections.total} 条可查`;
   },
 };
 const check = CHECKS[`${story}.${scenario}`];

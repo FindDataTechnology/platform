@@ -27,6 +27,13 @@
 //   POST /api/legal-text/credentials/revoke                  —— { id|token, by?, reason? } 只吊销目标凭据，即时生效
 //   POST /api/legal-text/credentials/authenticate            —— { token, face?, actor? } 面调用闸：已吊销 → 401；通过 → 200
 //   GET  /api/legal-text/credentials/rejections              —— ?credential_id=&face=&actor=&reason=&since=&until= 拒绝事件（谁在何时用了吊销凭据）
+//   POST /api/legal-text/saved-searches                      —— { name, query, doc_type, level, validity, preset, include_historical, page, page_size } 保存并命名检索式（us-st-saved-search）
+//   GET  /api/legal-text/saved-searches                      —— ?actor= 列出自己与共享给自己的检索式
+//   GET  /api/legal-text/saved-searches/rejections           —— ?actor=&saved_search_id=&reason=&since=&until= 拒绝事件（谁在何时调用了他人检索式）
+//   GET  /api/legal-text/saved-searches/:name                —— 以名取回检索式（仅 owner/被共享者，否则 403 不泄露条件）
+//   POST /api/legal-text/saved-searches/:name/replay         —— { actor, page? } 以名重放同一检索；无权限 403 不返回结果也不泄露条件
+//   POST /api/legal-text/saved-searches/:name/share          —— { actor, to } owner 把检索式共享给同事
+//   POST /api/legal-text/saved-searches/:name/unshare        —— { actor, from|to } owner 收回共享
 //
 // 检索调用带凭据时先过面闸：请求头 x-legal-text-credential / Authorization: Bearer，或
 // query/body 的 token/credential 命中已吊销凭据 → 401 CREDENTIAL_REVOKED（网页/预设面凭据不受
@@ -82,6 +89,18 @@ import {
   listRejectionEvents,
   revokeCredential,
 } from "../../lib/legal-text-credential-scope.js";
+import {
+  SCHEMA as SAVED_SEARCH_SCHEMA,
+  SavedSearchError,
+  createSavedSearchStore,
+  getSavedSearch,
+  listSavedSearches,
+  listSavedSearchRejections,
+  replaySavedSearch,
+  saveSavedSearch,
+  shareSavedSearch,
+  unshareSavedSearch,
+} from "../../lib/legal-text-saved-search.js";
 
 function pickParams(raw = {}) {
   return {
@@ -172,6 +191,32 @@ function sendError(res, err) {
       },
     });
   }
+  if (err instanceof SavedSearchError) {
+    const statusMap = {
+      SAVED_SEARCH_FORBIDDEN: 403,
+      SAVED_SEARCH_NOT_FOUND: 404,
+      SAVED_SEARCH_NAME_TAKEN: 409,
+      INVALID_NAME: 400,
+      INVALID_CONDITIONS: 400,
+      INVALID_RECIPIENT: 400,
+      MISSING_ACTOR: 400,
+      INVALID_STORE: 500,
+      INVALID_CORPUS: 500,
+    };
+    const status = statusMap[err.code] ?? 400;
+    // 拒绝响应只含 code/message，绝不带 query/caliber/conditions/hits（不泄露检索条件全文）。
+    return res.status(status).json({
+      ok: false,
+      schema: SAVED_SEARCH_SCHEMA,
+      error: {
+        code: err.code,
+        message: err.message,
+        ...(err.field ? { field: err.field } : {}),
+        ...(err.value !== undefined && err.code !== "SAVED_SEARCH_FORBIDDEN" ? { value: err.value } : {}),
+        ...(Array.isArray(err.allowed) ? { allowed: err.allowed } : {}),
+      },
+    });
+  }
   return res.status(500).json({
     ok: false,
     error: { code: "INTERNAL", message: (err && err.message) || String(err) },
@@ -211,6 +256,9 @@ export function registerLegalTextRoutes(ctx) {
   const credentialStore = ctx.legalTextCredentialStore ?? createCredentialStore({
     ...(typeof ctx.legalTextCredentialNow === "function" ? { now: ctx.legalTextCredentialNow } : {}),
     ...(typeof ctx.legalTextCredentialTokenFactory === "function" ? { tokenFactory: ctx.legalTextCredentialTokenFactory } : {}),
+  });
+  const savedSearchStore = ctx.legalTextSavedSearchStore ?? createSavedSearchStore({
+    ...(typeof ctx.legalTextSavedSearchNow === "function" ? { now: ctx.legalTextSavedSearchNow } : {}),
   });
 
   // 调用方身份：显式 actor/who → 会话用户邮箱 → 网关头 → anonymous（拒绝事件里的「谁」）。
@@ -547,6 +595,111 @@ export function registerLegalTextRoutes(ctx) {
     }
   };
 
+  // ── 检索式可保存复用并分享给同事（us-st-saved-search）──────────────────────
+  const handleSavedSearchSave = (req, res) => {
+    try {
+      const body = req?.body ?? {};
+      const actor = actorFrom(req, body);
+      const result = saveSavedSearch(savedSearchStore, {
+        ...body,
+        name: body.name,
+        owner: body.owner ?? actor,
+        actor,
+        at: body.at,
+      });
+      res.status(result.status).json({ ok: true, ...result });
+    } catch (err) {
+      sendError(res, err);
+    }
+  };
+
+  const handleSavedSearchList = (req, res) => {
+    try {
+      const q = req?.query ?? {};
+      const result = listSavedSearches(savedSearchStore, { actor: actorFrom(req, q) });
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      sendError(res, err);
+    }
+  };
+
+  const handleSavedSearchGet = (req, res) => {
+    try {
+      const name = decodeParam(req?.params?.name);
+      const raw = { ...(req?.query ?? {}), ...(req?.body ?? {}) };
+      const result = getSavedSearch(savedSearchStore, { name, actor: actorFrom(req, raw) });
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      sendError(res, err);
+    }
+  };
+
+  const handleSavedSearchReplay = (req, res) => {
+    const raw = { ...(req?.query ?? {}), ...(req?.body ?? {}) };
+    if (!credentialGate(req, res, raw)) return;
+    try {
+      const name = decodeParam(req?.params?.name);
+      const result = replaySavedSearch(savedSearchStore, {
+        name,
+        actor: actorFrom(req, raw),
+        corpus,
+        page: raw.page ?? raw.page_no ?? raw.pageNo,
+        checkSource,
+      });
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      sendError(res, err);
+    }
+  };
+
+  const handleSavedSearchShare = (req, res) => {
+    try {
+      const body = req?.body ?? {};
+      const name = decodeParam(req?.params?.name);
+      const result = shareSavedSearch(savedSearchStore, {
+        name,
+        actor: actorFrom(req, body),
+        to: body.to ?? body.recipient ?? body.grantee ?? body.shared_with,
+        at: body.at,
+      });
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      sendError(res, err);
+    }
+  };
+
+  const handleSavedSearchUnshare = (req, res) => {
+    try {
+      const body = req?.body ?? {};
+      const name = decodeParam(req?.params?.name);
+      const result = unshareSavedSearch(savedSearchStore, {
+        name,
+        actor: actorFrom(req, body),
+        from: body.from ?? body.to ?? body.recipient ?? body.grantee ?? body.shared_with,
+        at: body.at,
+      });
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      sendError(res, err);
+    }
+  };
+
+  const handleSavedSearchRejections = (req, res) => {
+    try {
+      const q = req?.query ?? {};
+      const result = listSavedSearchRejections(savedSearchStore, {
+        actor: q.actor ?? q.who,
+        saved_search_id: q.saved_search_id ?? q.savedSearchId ?? q.id,
+        reason: q.reason,
+        since: q.since,
+        until: q.until,
+      });
+      res.json({ ok: true, schema: SAVED_SEARCH_SCHEMA, ...result });
+    } catch (err) {
+      sendError(res, err);
+    }
+  };
+
   app.get("/api/legal-text/search", (req, res) => handleSearch(req.query ?? {}, req, res));
   app.post("/api/legal-text/search", (req, res) => handleSearch(req.body ?? {}, req, res));
   app.get("/api/legal-text/similar-cases", (req, res) => handleSimilarCases(req.query ?? {}, res));
@@ -565,6 +718,13 @@ export function registerLegalTextRoutes(ctx) {
   app.post("/api/legal-text/credentials/revoke", handleCredentialRevoke);
   app.post("/api/legal-text/credentials/authenticate", handleCredentialAuthenticate);
   app.get("/api/legal-text/credentials/rejections", handleCredentialRejections);
+  app.post("/api/legal-text/saved-searches", handleSavedSearchSave);
+  app.get("/api/legal-text/saved-searches", handleSavedSearchList);
+  app.get("/api/legal-text/saved-searches/rejections", handleSavedSearchRejections);
+  app.get("/api/legal-text/saved-searches/:name", handleSavedSearchGet);
+  app.post("/api/legal-text/saved-searches/:name/replay", handleSavedSearchReplay);
+  app.post("/api/legal-text/saved-searches/:name/share", handleSavedSearchShare);
+  app.post("/api/legal-text/saved-searches/:name/unshare", handleSavedSearchUnshare);
 }
 
 export default { registerLegalTextRoutes };
