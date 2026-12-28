@@ -30,7 +30,7 @@ function findChecklist() {
 const CHECKLIST = readFileSync(findChecklist(), "utf8");
 const WIRED_LAUNCHER = [
   "#!/usr/bin/env bash",
-  "maint_run operatorpatrol \"node scripts/tide-run-backlog.mjs --changes tide-operator-patrol --role operator\" 3600",
+  "maint_run operatorpatrol \"node scripts/tide-run-backlog.mjs --changes tide-operator-patrol --role operator --force-redo bl-tide-operator-patrol--1.1\" 3600",
   "",
 ].join("\n");
 
@@ -98,6 +98,25 @@ test("launcher missing operatorpatrol wiring is red in full mode", () => {
     const r = run(root);
     assert.equal(r.status, 1);
     assert.match(r.stderr, /launcher missing maint_run operatorpatrol/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("launcher operatorpatrol line missing 3600s throttle or force-redo is red", () => {
+  const root = sandbox({
+    checklistAt: `openspec/changes/archive/2026-12-26-${CHANGE}/notes/patrol-checklist.md`,
+    launcher: [
+      "#!/usr/bin/env bash",
+      "maint_run operatorpatrol \"node scripts/tide-run-backlog.mjs --changes tide-operator-patrol --role operator\" 60",
+      "",
+    ].join("\n"),
+  });
+  try {
+    const r = run(root);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /missing --force-redo bl-tide-operator-patrol--1\.1/);
+    assert.match(r.stderr, /missing 3600s throttle/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

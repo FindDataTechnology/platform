@@ -69,9 +69,17 @@ if (!process.argv.includes("--checklist-only")) {
   if (!existsSync(LAUNCHER)) problems.push("missing scripts/tide-launch.sh");
   else {
     const sh = readFileSync(LAUNCHER, "utf8");
-    if (!/maint_run\s+operatorpatrol\b/.test(sh)) problems.push("launcher missing maint_run operatorpatrol");
+    const patrolLine = sh.split("\n").find((l) => /maint_run\s+operatorpatrol\b/.test(l)) ?? "";
+    if (!patrolLine) problems.push("launcher missing maint_run operatorpatrol");
     if (!sh.includes("tide-operator-patrol")) problems.push("launcher missing tide-operator-patrol");
     if (!sh.includes("--role operator")) problems.push("launcher missing --role operator");
+    // tasks.yaml 1.2 names the exact wake-up shape: hourly (3600s) throttle and
+    // a forced redo of the 1.1 card. Pin both on the operatorpatrol line itself
+    // so an unrelated token elsewhere in the launcher cannot satisfy them.
+    if (patrolLine && !/--force-redo\s+bl-tide-operator-patrol--1\.1\b/.test(patrolLine)) {
+      problems.push("launcher operatorpatrol line missing --force-redo bl-tide-operator-patrol--1.1");
+    }
+    if (patrolLine && !/\b3600\b/.test(patrolLine)) problems.push("launcher operatorpatrol line missing 3600s throttle");
     try { execFileSync("bash", ["-n", LAUNCHER], { stdio: "pipe" }); } catch (e) { problems.push(`tide-launch.sh bash -n failed: ${e.stderr || e.message}`); }
   }
 }
