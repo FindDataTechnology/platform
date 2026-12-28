@@ -1,0 +1,185 @@
+{
+  "schema": "career-apply-executor-receipt/v1",
+  "story": "us-a-apply-executor",
+  "date": "2026-12-29",
+  "captured_at": "2026-12-29T06:02:28+08:00",
+  "subjects": {
+    "fd-recruitment-mcp": {
+      "repo": "fd-recruitment-mcp",
+      "commit": "3686a6b8d6e669806bd3f86e213078865bb3a563",
+      "commit_date": "2026-12-12T12:01:54+08:00",
+      "worktree_clean": false,
+      "file_hashes": {
+        "fd_recruitment_mcp/server.py": "8495ab7366656249103dd7cfda6263767a12bf89d1fecccce868eb4301fff849",
+        "fd_recruitment_mcp/intents.py": "12fc87e9ea8f9b3ee548fca18204de09a1ed3c10722c4e6ba49e652806473bbc",
+        "fd_recruitment_mcp/confirmation.py": "6af670d161fb5ac8b699e0cf89eb71cb21809f40ab5363c497c00b27a3ccd86f",
+        "fd_recruitment_mcp/store.py": "f533fb1ba1fed7ccd124a1c420c5c3bed000de92fffe1981cec6a0756d814219",
+        "fd_recruitment_mcp/models.py": "459d181bbf2280032476401c376f37af2c53031048b1630dab000c5b946a74fc"
+      }
+    },
+    "fd-recruitment-bridge": {
+      "repo": "fd-recruitment-bridge",
+      "commit": "3549a9c824bd7cb2efb007c56164df5751cfbe98",
+      "commit_date": "2026-12-08T18:01:37+08:00",
+      "worktree_clean": true,
+      "file_hashes": {
+        "fd_recruitment_bridge/runtime.py": "0b2a64fd02a54601b0fb2b851200934c1361a8e30f4afc7c6eafdba6d26efa39",
+        "fd_recruitment_bridge/confirmation.py": "b6c96f2b37ad3934021956b72d8185fded5aefa8e2735f9f555d35b7a5a69a24",
+        "fd_recruitment_bridge/adapters.py": "1d688aa6d9530d02b242acda85de38c70714f86bb4651c92ce7aa8b4a6b7723b",
+        "fd_recruitment_bridge/cloud.py": "906bdc98a1258e09c6d7dd61aac7b8c8e3deafa3c8ac63ba376a6c9e5e9532a8",
+        "fd_recruitment_bridge/cli.py": "cf78cdc2b04d5a84d96cc9db95e254b694f4cb5102ea93256817a1f586777622",
+        "fd_recruitment_bridge/logging.py": "12438dfa40e43391e0e9d9e991f10f2ed3b128204f31b875be93fb87a906c5a3",
+        "fixtures/boss_apply_success.json": "d9b229530cccbacd2241e97599c0327f00f631522c9d615df319b5f2e75b3b13",
+        "fixtures/boss_apply_unconfirmed.json": "e147b43d50ec2954ce0032a07a93e5f1db052f530be53a7f8aabcc0646e61d74"
+      }
+    }
+  },
+  "scenarios": [
+    "acc-a-apply-1",
+    "acc-a-apply-2"
+  ],
+  "acc_a_apply_1": {
+    "device_verification": {
+      "device_token_verified": true,
+      "wrong_device_token_rejected": true,
+      "device_bound_claim": true,
+      "other_device_claim_empty": true,
+      "device_token_not_persisted": true
+    },
+    "confirmation_token": {
+      "issued_device_bound": true,
+      "payload_hash_bound": true,
+      "intent_id_bound": true,
+      "jti_present": true,
+      "exp_present": true,
+      "expires_in_sec": 300,
+      "mcp_reuse_rejected": "confirmation_reused",
+      "bridge_reuse_rejected": "confirmation_reused",
+      "payload_tamper_rejected": "confirmation_invalid",
+      "executor_missing_token_rejected": "confirmation_invalid",
+      "executor_device_mismatch_rejected": "device_mismatch",
+      "executor_payload_mismatch_rejected": "confirmation_invalid"
+    },
+    "forbidden_intake_fields": {
+      "cookie": "forbidden_intake_field",
+      "password": "forbidden_intake_field",
+      "resume_file": "forbidden_intake_field",
+      "resume_content": "forbidden_intake_field",
+      "payload_password": "forbidden_intake_field"
+    },
+    "no_inbound_port": {
+      "socket_bind_calls": 0,
+      "socket_listen_calls": 0,
+      "static_listen_constructs": []
+    },
+    "no_credential_or_resume_upload": {
+      "cloud_visible_clean": true,
+      "sqlite_clean": true,
+      "local_log_clean": true,
+      "preview_answers_fields_only": [
+        "phone",
+        "why"
+      ]
+    },
+    "result_envelope": {
+      "key_count": 7,
+      "keys": [
+        "error_code",
+        "evidence_hash",
+        "executed_at",
+        "lease_id",
+        "outcome",
+        "source_tool",
+        "source_tool_version"
+      ],
+      "outcome": "submitted",
+      "source_tool": "boss",
+      "lease_id_matches_claim": true,
+      "reports_uploaded": 1,
+      "exit_code": 0,
+      "boss_argv_shape": [
+        [
+          "<boss>",
+          "--json",
+          "--data-dir",
+          "<data_dir>",
+          "status"
+        ],
+        [
+          "<boss>",
+          "--json",
+          "--data-dir",
+          "<data_dir>",
+          "apply",
+          "sec_probe_1",
+          "probe-job-1"
+        ]
+      ]
+    },
+    "cloud_landing": {
+      "state": "succeeded",
+      "outcome": "submitted",
+      "event_outcome": "submitted",
+      "event_verification_required": 0,
+      "event_evidence_hash_matches": true
+    },
+    "states": [
+      "awaiting_confirmation",
+      "queued",
+      "claimed",
+      "running",
+      "succeeded"
+    ]
+  },
+  "acc_a_apply_2": {
+    "unconfirmed": {
+      "state_after_create": "awaiting_confirmation",
+      "claim_next_before_confirm": "empty",
+      "direct_claim_code": "invalid_transition",
+      "confirm_without_risk_ack": "risk_not_acknowledged",
+      "confirm_wrong_payload_hash": "confirmation_invalid",
+      "state_stays_awaiting_confirmation": true,
+      "execute_missing_token": {
+        "outcome": "failed",
+        "error_code": "confirmation_invalid",
+        "missing_field": "confirmation_token",
+        "key_count": 7,
+        "runner_calls": 0
+      }
+    },
+    "expired_token": {
+      "mcp_verify_code": "confirmation_expired",
+      "bridge_verify_code": "confirmation_expired",
+      "tampered_payload_code": "confirmation_invalid",
+      "wrong_device_code": "confirmation_invalid",
+      "reused_token_code": "confirmation_reused",
+      "executor_runtime_calls_verify_token": false
+    },
+    "unknown": {
+      "exit_code": 0,
+      "apply_calls": 1,
+      "reports_uploaded": 1,
+      "result_key_count": 7,
+      "result_outcome": "unknown",
+      "result_error_code": "ACTION_UNCONFIRMED",
+      "cloud_state": "unknown",
+      "cloud_outcome": "unknown",
+      "cloud_error_code": "ACTION_UNCONFIRMED",
+      "event_verification_required": 1,
+      "claim_after_unknown": "empty",
+      "lease_expire_requeued": 0,
+      "finish_again_code": "invalid_transition",
+      "recreate_same_job_code": "duplicate_intent",
+      "result_state_unknown": "unknown",
+      "result_state_unknown_string": "unknown",
+      "page_unknown_copy": true,
+      "page_auto_retry_false": true,
+      "page_unknown_no_resend": true
+    }
+  },
+  "honest_boundaries": [
+    "蓝图场景写「执行器领取并执行校验 device_id 与一次性令牌」：fd-recruitment-bridge 与 fd-recruitment-mcp 的 confirmation.verify_token 均实现签名/过期/jti 一次性校验（回执实测 confirmation_expired / confirmation_reused / confirmation_invalid）；但 bridge runtime.validate_intent 目前只校验 device_id、confirmation_token 存在与 payload_hash 一致，尚未在 execute_intent 中接线 verify_token（设计 D5 遗留），回执 executor_runtime_calls_verify_token 如实记录该边界。",
+    "蓝图场景写「拒绝并回报缺失项」：实现为七键结果信封的 error_code=confirmation_invalid（缺 confirmation_token / payload_hash 不符）、device_mismatch（device_id 不符）、forbidden_intake_field（禁传 Cookie/密码/简历字段），没有独立 missing[] 字段。",
+    "unknown 要求人工核对且不自动重试：云端 unknown 终态 + 事件 verification_required=1 + 同岗位重建立即 duplicate_intent + 租约过期不重排；页面 recruitmentGate.ts 的 unknown 文案指向 BOSS/领英核对且 autoRetry=false。"
+  ]
+}

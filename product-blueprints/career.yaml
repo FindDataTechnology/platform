@@ -110,6 +110,9 @@ history:
 - version: 1
   date: 2026-12-12
   note: 首版——作废：只覆盖求职者一侧
+- version: 20
+  date: '2026-12-29'
+  note: us-a-apply-executor 挂 career-apply-executor-evidence：2 条场景判据（真跑兄弟仓 fd-recruitment-mcp + fd-recruitment-bridge 生产入口：设备配对/一次性确认令牌/七键结果信封/不开入站端口/不上传 Cookie·密码·简历；未确认与过期令牌拒绝并回报缺项，unknown 要求人工核对不自动重试）；status 保持 draft。
 user_stories:
 - id: us-h-seeker-choose-path
   title: 求职者按自己手上的资源选择进入方式
@@ -453,6 +456,9 @@ user_stories:
   - r-seeker-platform
   domains:
   - commitment-market
+  links:
+    changes:
+    - career-apply-executor-evidence
   acceptance:
   - id: acc-a-apply-1
     given: 一条已确认的投递意图
