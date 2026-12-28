@@ -4,8 +4,8 @@
 # 默认关闭。注册状态：domain 名 ability-decision-model 为本蓝图私有 key；
 # 不在 web/public/domains.json 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 3
-updated: 2026-12-28
+version: 4
+updated: 2026-12-29
 
 vision: >-
   能力装配的下一步是学出来的：在已确认的能力原子上，用一个小的选项打分模型增强
@@ -108,6 +108,8 @@ user_stories:
     roles: [r-operator]
     domains:
       - facet
+    links:
+      changes: [facet-adm-adapter-registry-evidence]
     acceptance:
       - id: ac-adm-adapter-promote
         given: 已过 eval gate 的候选适配器记录
@@ -147,6 +149,13 @@ user_stories:
         then: 被强停为 over_budget 并发告警；结束后 actual vs estimate 写回对账，偏差 >20% 产出 estimate 修订草稿
 
 history:
+  - version: 4
+    date: 2026-12-29
+    note: >-
+      us-adm-adapter-registry 挂 facet-adm-adapter-registry-evidence：1 条场景判据
+      （ac-adm-adapter-promote 已过 eval gate 候选适配器按 candidate→shadow→canary→active
+      逐级迁移并写审计 + rollback 后 active 指针指回旧适配器且保留新旧记录 +
+      registryDigest 不在训练覆盖内禁止 promote 到 active）；status 保持 draft，不手改 verified。
   - version: 3
     date: 2026-12-28
     note: >-
