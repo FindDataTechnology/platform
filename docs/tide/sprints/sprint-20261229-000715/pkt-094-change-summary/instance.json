@@ -1,0 +1,144 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-094-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "基于当前集成分支 929015cfa0 重新落地 pkt-094（上次自动落地 main 因合并冲突失败，改动未进 main）：新增仓内确定性量化计算口径器 lib/securities-quant-evidence.js 与 REST 路由 server/routes/securities-quant.js 并注册进 server.js，compute_sma（及同族 compute_ema/compute_rsi）返回 value/params/warmup 与含计算步骤（label）和参数（source 内 window=N）的六字段 evidence 数组，调用者身份只从注入的请求上下文解析；工具清单可读并原样带出 domains.json 52 与 market-catalog「58 commercial tools」两读且不裁决。acc-sec-5 / acc-sec-6 经库单测、路由测试、真实 loopback HTTP 与场景判据验证通过；本次刻意不触碰 rbac 生成文件（lib/rbac-host-routes.js、rbac/services/facet-host.json）与蓝图，避免再次与最新 main 冲突，故事 status 保持 draft 由 Tide 结算。",
+    "changes": [
+      {
+        "area": "lib/securities-quant-evidence.js",
+        "description": "新增确定性量化工具与计算证据纯逻辑库（SCHEMA=securities-quant-evidence/1，SOURCE_PREFIX=fd-quant）：computeSma/computeEma/computeRsi 返回与输入等长的指标序列（前 window-1 位 null，不以 0 填充）、实际生效 params（如 {window:3}）、warmup.value 与 evidence 数组；每条 evidence 固定六字段 evidence_id/label/value/unit/as_of/source，label 为计算步骤（value length / value first / value last，全空时 value all_null），source 形如 fd-quant:compute_sma(window=3) 回带工具与参数，evidence_id 单次响应内唯一。参数纪律：as_of 必填且为 ISO 日期；晚于 as_of 的数据点以 FUTURE_DATA 点名拒绝（如 2026-01-04 晚于 as_of=2026-01-03）不静默截断；dates 严格递增、dates/values 等长非空、window 正整数，违规抛 QuantError 具名 code。确定性：顺序/Kahan 求和，无随机源，同输入两次逐字段一致。listQuantTools() 返回工具清单（name/group/description/params/evidence_steps/evidence_semantics）；CATALOG_READINGS 原样引用 domains.json tools=52 与 market-catalog「58 commercial tools」两读数，conflict=true、adjudicated=false 恒不裁决。resolveCaller() 按 req.user/ssoUser → x-forwarded-email → x-fd-caller（签名形态取 id 段）→ FD_QUANT_CALLER → anonymous 解析，body.caller 永不生效。"
+      },
+      {
+        "area": "server/routes/securities-quant.js；server.js",
+        "description": "新增 REST 面 registerSecuritiesQuantRoutes：GET /api/securities-trading/quant/tools（工具清单可读，带 caller/caller_source/catalog_readings）、POST /api/securities-trading/quant/tools/:toolName（调确定性量化工具，响应带 tool/caller/caller_source 及 value/params/warmup/evidence）。未知工具 404 UNKNOWN_TOOL；缺 as_of / 越界数据 / 非法窗口等 400 具名 error.code，错误响应不携带伪造 value/evidence。server.js 增加 import 与 registerSecuritiesQuantRoutes(ctx) 注册（位于 registerSecuritiesLimitOrderRoutes 之后）。为避开上次自动落地 main 的合并冲突，本次不修改 lib/rbac-host-routes.js、rbac/services/facet-host.json 与 product-blueprints/securities-trading.yaml。"
+      },
+      {
+        "area": "lib/securities-quant-evidence.test.mjs；server/routes/securities-quant.test.js",
+        "description": "新增 10 条测试覆盖两条验收场景与负例：acc-sec-5 验证 compute_sma(window=3) → value [null,null,20,30,40]、params.window=3、warmup=2、evidence 3 条六字段（source=fd-quant:compute_sma(window=3)、步骤读数 5/20/40、evidence_id 唯一）、同输入两次 deepEqual、body.caller 不得覆盖注入身份、越界数据 FUTURE_DATA 点名 2026-01-04 且无 value；全 null 序列出 value all_null、缺失值局部传播、EMA/RSI 同族工具同样带 evidence；acc-sec-6 验证工具清单可读、evidence 语义六字段、catalog_readings 两读并存 adjudicated=false；路由测试还覆盖 session/x-forwarded-email/x-fd-caller 三种身份来源、400/404 错误具名与真实 loopback HTTP（GET 清单 → POST compute_sma → 越界 400）。"
+      },
+      {
+        "area": "scripts/test-securities-trading-stories.mjs",
+        "description": "新增 us-sec-quant-evidence 的两条场景判据（quantRouteHarness + quantEvidenceAcc5 + quantToolsAcc6）并登记进 CHECKS：acc-sec-5 经路由真实调用 compute_sma 断言 params/warmup/value、evidence 六字段与步骤读数、caller 来自注入上下文（body.caller 无效）、两次调用逐字段一致、越界数据 400 点名拒绝且无 value；acc-sec-6 断言工具清单（compute_sma/compute_ema/compute_rsi）与 params/evidence 语义齐全，并与仓内 web/public/domains.json（dossier.included.tools=52）及 market-catalog.json（fd-quant description 含「58 commercial tools」）对表，断言 catalog_readings 两读并存且 adjudicated=false。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-094-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（summary/changes/verification/risks/followUps、refs、changelog），status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test lib/securities-quant-evidence.test.mjs server/routes/securities-quant.test.js",
+        "result": "tests 10 / pass 10 / fail 0（库单测 6 条 + 路由测试 4 条，含真实 loopback HTTP 用例；退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/securities-quant-evidence.test.mjs lib/securities-fill-receipt.test.mjs lib/securities-limit-order.test.mjs lib/securities-replay.test.mjs server/routes/securities-quant.test.js server/routes/securities-fill-receipts.test.js server/routes/securities-limit-orders.test.js server/routes/securities-replay.test.js",
+        "result": "tests 58 / pass 58 / fail 0（新增 10 条 + securities-trading 相邻 48 条全部通过；退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-quant-evidence --scenario acc-sec-5",
+        "result": "pass us-sec-quant-evidence.acc-sec-5: compute_sma(window=3) → value [null,null,20,30,40]、warmup=2、params.window=3；evidence 3 条(value length/first/last，source=fd-quant:compute_sma(window=3))；caller 来自注入上下文 quant@example.com，两次调用逐字段一致，越界数据 400 点名 2026-01-04（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-quant-evidence --scenario acc-sec-6",
+        "result": "pass us-sec-quant-evidence.acc-sec-6: 工具清单可读（compute_sma, compute_ema, compute_rsi；params/evidence 语义齐全）；domains.json tools=52 与 market-catalog「58 commercial tools」两读并存且 adjudicated=false，不裁决计数（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --all",
+        "result": "securities-trading 全部 13 条场景判据 pass（account-summary 2 + deterministic-replay 2 + fill-receipt 2 + market-order 2 + limit-order 3 + quant-evidence 2），退出码 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --check server.js && node --check lib/securities-quant-evidence.js && node --check server/routes/securities-quant.js && node --check scripts/test-securities-trading-stories.mjs && node --check lib/securities-quant-evidence.test.mjs && node --check server/routes/securities-quant.test.js && git diff --check",
+        "result": "SYNTAX_OK；git diff --check 退出码 0（无空白错误）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml",
+        "result": "product-blueprints/securities-trading.yaml: OK — 11 story(ies), version 8；strict 通过（本包未改动蓝图，us-sec-quant-evidence status 保持 draft 由 Tide 结算）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-host-wire-gen.mjs --check",
+        "result": "改动前基线已 STALE lib/rbac-host-routes.js / STALE rbac/services/facet-host.json（HOST_WIRE_CHECK FAILED (2 stale)）；本包未重生成生成物以免再次产生上次自动落地 main 的冲突，新增 POST /api/securities-trading/quant/tools/{toolName} 待集成后统一收编（test/rbac-host-wire.test.mjs 在基线与改后均红：unmapped 含既有 investment-research caliber-diff/caliber-readings/dashboard/calibrate/dashboard/refresh 4 条 + 本包 1 条）",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "未修改 lib/rbac-host-routes.js 与 rbac/services/facet-host.json（上次自动落地 main 的冲突文件）：新增的 GET /api/securities-trading/quant/tools（读）与 POST /api/securities-trading/quant/tools/{toolName}（写）尚未收编进 facet-host 规范动作清单；当前工作树基线在本包改动前运行 node scripts/rbac-host-wire-gen.mjs --check 已是 STALE 2（在途包新增路由未生成），按 pkt-078/pkt-092 同策略留给集成后统一重跑生成器收编，避免并行包各自生成造成冲突。",
+      "仓内实现是确定性计算口径器（按 fd-quant compute 面契约），未接真实 fd-quant 线上服务，也未取得单工具带日期的 live 真实回执；acc-sec-5 所述「无单工具带日期真实回执」限制仍存在，故不手改蓝图故事 status（保持 draft）。",
+      "工具计数冲突不裁决：domains.json tools=52 与 market-catalog fd-quant 描述「58 commercial tools」两读并存（CATALOG_READINGS.adjudicated=false），清单原样带出。",
+      "量化工具为无状态纯计算（不取数、不联网、不持久化）；调用者身份仅来自请求上下文（req.user/ssoUser、x-forwarded-email、x-fd-caller、FD_QUANT_CALLER，回落 anonymous），部署时需由网关/会话层按约定注入，否则 caller 回落 anonymous。",
+      "未运行全量单测套件（仓库约定只跑与改动直接相关的测试）；本 worktree 初始缺 node_modules，已按其他 worktree 同样方式建 gitignored 符号链接 node_modules -> /Users/chengsishi/finddata/paas/node_modules 以运行测试（不入库）。",
+      "本次未修改 product-blueprints/securities-trading.yaml、未新建 openspec change（源证据记 linked changes: none），与上次尝试修改蓝图/新建 change 的做法不同；若 Tide 需要蓝图 links 登记，可在集成阶段补记。"
+    ],
+    "followUps": [
+      "集成落地后统一运行 node scripts/rbac-host-wire-gen.mjs 收编新增宿主路由（含本包 POST /api/securities-trading/quant/tools/{toolName} 与在途 investment-research 4 条写路由），再运行 node --test test/rbac-host-wire.test.mjs 确认清单一致。",
+      "若有可用 fd-quant 线上环境，可补一份带日期的单工具 live 回执（compute_sma 真实返回），再由 Tide 结算 us-sec-quant-evidence 的 status。",
+      "后续扩展更多 fd-quant 工具时按同一 EvidenceBuilder + QUANT_TOOL_DEFINITIONS 模式登记，保持六字段 evidence 契约与 source 参数回带语义一致。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "quant-evidence-lib",
+      "path": "../../../../../lib/securities-quant-evidence.js"
+    },
+    {
+      "id": "quant-evidence-lib-test",
+      "path": "../../../../../lib/securities-quant-evidence.test.mjs"
+    },
+    {
+      "id": "quant-evidence-route",
+      "path": "../../../../../server/routes/securities-quant.js"
+    },
+    {
+      "id": "quant-evidence-route-test",
+      "path": "../../../../../server/routes/securities-quant.test.js"
+    },
+    {
+      "id": "securities-stories-probe",
+      "path": "../../../../../scripts/test-securities-trading-stories.mjs"
+    },
+    {
+      "id": "server-wiring",
+      "path": "../../../../../server.js"
+    },
+    {
+      "id": "securities-trading-blueprint",
+      "path": "../../../../../product-blueprints/securities-trading.yaml"
+    },
+    {
+      "id": "domains-json",
+      "path": "../../../../../web/public/domains.json"
+    },
+    {
+      "id": "market-catalog",
+      "path": "../../../../../market-catalog.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-094 收口：基于当前集成分支 929015cfa0 重新落地 us-sec-quant-evidence（确定性量化口径库 + REST 路由 + server.js 注册 + 库/路由测试 + acc-sec-5/acc-sec-6 场景探针），填入真实验证输出与 refs，status 置 review；未改 rbac 生成文件与蓝图"
+    }
+  ]
+}

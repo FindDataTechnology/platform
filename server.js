@@ -94,6 +94,7 @@ import { registerPaperTradingRoutes } from "./server/routes/paper-trading.js";
 import { registerSecuritiesReplayRoutes } from "./server/routes/securities-replay.js";
 import { registerSecuritiesFillReceiptRoutes } from "./server/routes/securities-fill-receipts.js";
 import { registerSecuritiesLimitOrderRoutes } from "./server/routes/securities-limit-orders.js";
+import { registerSecuritiesQuantRoutes } from "./server/routes/securities-quant.js";
 import { registerInvestmentAlertBacktestRoutes } from "./server/routes/investment-alert-backtest.js";
 import { registerInvestmentAlertDeliveryLogRoutes } from "./server/routes/investment-alert-delivery-log.js";
 import { registerInvestmentCaliberDiffRoutes } from "./server/routes/investment-caliber-diff.js";
@@ -853,6 +854,10 @@ registerInvestmentDashboardCaliberRoutes(ctx);
 // 证券限价单挂单/改单/撤单（product-blueprints/securities-trading.yaml us-sec-limit-order）：
 // 未达价资金保持占用，改单返回旧/新状态对照，撤单释放冻结并记账，未知订单号 404 明确报错。
 registerSecuritiesLimitOrderRoutes(ctx);
+// 证券确定性量化工具带计算证据（product-blueprints/securities-trading.yaml
+// us-sec-quant-evidence）：compute_sma 等工具返回 value/params/warmup 与含计算步骤与参数的
+// evidence 数组；工具清单可读且不裁决 52 vs 58 的计数冲突。
+registerSecuritiesQuantRoutes(ctx);
 // 剧创产物按批次回查与重下载（product-blueprints/video-creation.yaml us-jc-asset-list）：
 // 批次列表逐条带 asset_id/file_path/生成时点与可用性标注；存储侧清理标「产物不可取回」，
 // 下载返回 410 ASSET_UNAVAILABLE；可取回条目按 file_path 原字节重下载。
