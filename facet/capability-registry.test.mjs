@@ -282,3 +282,17 @@ test("platform provider declarations are pluggable per provider", () => {
   assert.equal(registry.capabilities.toolkits.filter((t) => t.owner === "layer:memory").length, 2);
   assert.equal(registry.capabilities.agents.length, 0);
 });
+
+test("platform provider workbench URLs can be overridden per layer without changing the workspace fallback", () => {
+  const decls = platformProviderDeclarations({
+    workspaceUrl: "https://ws.example/",
+    workbenchUrls: {
+      memory: "http://127.0.0.1:49375/portal",
+      knowledge: "  ",
+    },
+  });
+  const memory = decls.find((d) => d.id === "layer:memory");
+  const knowledge = decls.find((d) => d.id === "layer:knowledge");
+  assert.equal(memory.dashboards[0].href, "http://127.0.0.1:49375/portal");
+  assert.equal(knowledge.dashboards[0].href, "https://ws.example/knowledge");
+});

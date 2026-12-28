@@ -85,12 +85,14 @@ export function buildDashboardCatalogPayload({
   error = null,
   platformDeclarations = undefined,
   workspaceUrl = undefined,
+  workbenchUrls = undefined,
 } = {}) {
   const registry = buildCapabilityRegistry({
     packs: normalizeInstalledPacks(packs),
     builtins,
     ...(platformDeclarations !== undefined ? { platformDeclarations } : {}),
     ...(workspaceUrl !== undefined ? { workspaceUrl } : {}),
+    ...(workbenchUrls !== undefined ? { workbenchUrls } : {}),
   });
   return {
     ok: true,

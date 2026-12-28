@@ -172,6 +172,10 @@ test("buildInfraOverview aggregates six layers and Markdown exports the same sna
     memoryBase: "",
     platformBase: "",
     tokenSecret: "",
+    env: {
+      FACET_MEMORY_WORKBENCH_URL: "http://127.0.0.1:49375/portal",
+      FACET_KNOWLEDGE_WORKBENCH_URL: "http://127.0.0.1:49370/knowledge",
+    },
     acpAgentId: "acp-chat",
     now: () => new Date("2026-12-25T08:00:00.000Z"),
   });
@@ -181,6 +185,14 @@ test("buildInfraOverview aggregates six layers and Markdown exports the same sna
   assert.deepEqual(overview.layers.map((l) => l.id), ["knowledge", "memory", "rbac", "mcp", "skills", "packs"]);
   assert.equal(overview.layers.find((l) => l.id === "knowledge").status, "unconfigured");
   assert.equal(overview.layers.find((l) => l.id === "memory").status, "unconfigured");
+  assert.equal(
+    overview.layers.find((l) => l.id === "memory").human.links.find((l) => l.label === "打开永忆工作台").href,
+    "http://127.0.0.1:49375/portal"
+  );
+  assert.equal(
+    overview.layers.find((l) => l.id === "knowledge").human.links.find((l) => l.label === "打开知库工作台").href,
+    "http://127.0.0.1:49370/knowledge"
+  );
   assert.equal(overview.layers.find((l) => l.id === "rbac").status, "ok");
   assert.equal(overview.layers.find((l) => l.id === "mcp").status, "ok");
   assert.equal(overview.layers.find((l) => l.id === "packs").status, "ok");

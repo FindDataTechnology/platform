@@ -151,3 +151,23 @@ test("layer providers project their declared dashboards through the same catalog
   assert.ok(layerBoards.some((d) => d.key === "layer:memory:memory-workbench" && d.href.endsWith("/memory")));
   assert.ok(layerBoards.some((d) => d.key === "layer:rbac:rbac-console" && d.href === "#/rbac"));
 });
+
+test("platform workbench URL env overrides replace only the configured layer link", () => {
+  const prevMemory = process.env.FACET_MEMORY_WORKBENCH_URL;
+  const prevKnowledge = process.env.FACET_KNOWLEDGE_WORKBENCH_URL;
+  process.env.FACET_MEMORY_WORKBENCH_URL = "http://127.0.0.1:49375/portal";
+  delete process.env.FACET_KNOWLEDGE_WORKBENCH_URL;
+  try {
+    const res = callCatalog({ db: mockDb({ listReturns: [] }) });
+    const memory = res.body.dashboards.find((d) => d.key === "layer:memory:memory-workbench");
+    const knowledge = res.body.dashboards.find((d) => d.key === "layer:knowledge:knowledge-workbench");
+    assert.equal(memory.href, "http://127.0.0.1:49375/portal");
+    assert.match(knowledge.href, /\/knowledge$/);
+    assert.ok(!knowledge.href.includes("49375"));
+  } finally {
+    if (prevMemory === undefined) delete process.env.FACET_MEMORY_WORKBENCH_URL;
+    else process.env.FACET_MEMORY_WORKBENCH_URL = prevMemory;
+    if (prevKnowledge === undefined) delete process.env.FACET_KNOWLEDGE_WORKBENCH_URL;
+    else process.env.FACET_KNOWLEDGE_WORKBENCH_URL = prevKnowledge;
+  }
+});

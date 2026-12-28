@@ -18,6 +18,15 @@ import {
   buildDashboardCatalogPayload,
 } from "./dashboard-catalog.js";
 
+export function platformWorkbenchUrlOverrides(env = process.env) {
+  const overrides = {};
+  const knowledge = String(env?.FACET_KNOWLEDGE_WORKBENCH_URL || "").trim();
+  const memory = String(env?.FACET_MEMORY_WORKBENCH_URL || "").trim();
+  if (knowledge) overrides.knowledge = knowledge;
+  if (memory) overrides.memory = memory;
+  return overrides;
+}
+
 export function registerDashboardRoutes(
   app,
   { resolveUser, db: dbImpl = db, builtins = BUILTIN_DASHBOARDS } = {}
@@ -35,6 +44,7 @@ export function registerDashboardRoutes(
 
     const now = Date.now();
     const workspaceUrl = process.env.FACET_PLATFORM_WORKSPACE || undefined;
+    const workbenchUrls = platformWorkbenchUrlOverrides(process.env);
     res.setHeader("Cache-Control", "no-store");
 
     if (!dbImpl.isDbReady()) {
@@ -44,6 +54,7 @@ export function registerDashboardRoutes(
           packs: [],
           now,
           workspaceUrl,
+          workbenchUrls,
           store: { ready: false, reason: "store_not_ready" },
         })
       );
@@ -52,7 +63,7 @@ export function registerDashboardRoutes(
 
     try {
       const packs = dbImpl.listInstalledPacks();
-      res.json(buildDashboardCatalogPayload({ builtins, packs, now, workspaceUrl }));
+      res.json(buildDashboardCatalogPayload({ builtins, packs, now, workspaceUrl, workbenchUrls }));
     } catch (err) {
       console.error("[dashboards] catalog read failed:", err?.message ?? err);
       res.json(
@@ -61,6 +72,7 @@ export function registerDashboardRoutes(
           packs: [],
           now,
           workspaceUrl,
+          workbenchUrls,
           error: {
             reason: "installed_packs_unreadable",
             detail: String(err?.message ?? err).slice(0, 200),

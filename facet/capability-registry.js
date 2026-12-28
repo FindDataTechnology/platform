@@ -218,8 +218,16 @@ const DEFAULT_WORKSPACE = "https://platform.finddatatech.cloud";
  * 这些是平台层真实存在的供给面（工作台/管理页）与命名工具包；声明只描述
  * 「提供什么」，可达性仍由各层 status / gaps 与页面上的外部链接印证。
  */
-export function platformProviderDeclarations({ workspaceUrl = DEFAULT_WORKSPACE } = {}) {
+export function platformProviderDeclarations({
+  workspaceUrl = DEFAULT_WORKSPACE,
+  workbenchUrls = {},
+} = {}) {
   const ws = String(workspaceUrl || DEFAULT_WORKSPACE).trim().replace(/\/+$/, "");
+  const overrides = workbenchUrls && typeof workbenchUrls === "object" ? workbenchUrls : {};
+  const workbenchHref = (layerId, fallback) => {
+    const override = overrides[layerId];
+    return typeof override === "string" && override.trim() ? override.trim() : fallback;
+  };
   return [
     {
       id: "layer:knowledge",
@@ -232,7 +240,7 @@ export function platformProviderDeclarations({ workspaceUrl = DEFAULT_WORKSPACE 
           id: "knowledge-workbench",
           title: "知库工作台",
           description: "平台知库页面：检索、页面清单、索引健康与审核",
-          href: `${ws}/knowledge`,
+          href: workbenchHref("knowledge", `${ws}/knowledge`),
           kind: "external",
           openMode: "new-tab",
         },
@@ -262,7 +270,7 @@ export function platformProviderDeclarations({ workspaceUrl = DEFAULT_WORKSPACE 
           id: "memory-workbench",
           title: "永忆工作台",
           description: "平台永忆页面：记忆条目、分层与晋升确认",
-          href: `${ws}/memory`,
+          href: workbenchHref("memory", `${ws}/memory`),
           kind: "external",
           openMode: "new-tab",
         },
@@ -407,12 +415,15 @@ export function buildCapabilityRegistry({
   packs = [],
   builtins = [],
   workspaceUrl = DEFAULT_WORKSPACE,
+  workbenchUrls = {},
   rbacLayer = null,
   platformDeclarations = undefined,
   remoteProviders = [],
 } = {}) {
   const normalizedPacks = packs.every((p) => Array.isArray(p?.agentProfiles)) ? packs : normalizeInstalledPacks(packs);
-  const layerDecls = (platformDeclarations ?? platformProviderDeclarations({ workspaceUrl })).map(normalizeLayerDecl);
+  const layerDecls = (
+    platformDeclarations ?? platformProviderDeclarations({ workspaceUrl, workbenchUrls })
+  ).map(normalizeLayerDecl);
   const remoteDecls = arr(remoteProviders)
     .filter((r) => isObj(r) && str(r.id))
     .map((r) => ({

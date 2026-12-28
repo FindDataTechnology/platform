@@ -133,7 +133,14 @@ function knowledgeSourceErrorState(res) {
   return "unavailable";
 }
 
-async function buildKnowledgeLayer({ viewer, packs, knowledgeBase, tokenSecret, workspaceUrl }) {
+async function buildKnowledgeLayer({
+  viewer,
+  packs,
+  knowledgeBase,
+  tokenSecret,
+  workspaceUrl,
+  workbenchUrl = "",
+}) {
   const bindings = flattenBindings(packs, (s) => /^(fd-knowledge|knowledge)$/i.test(s));
   const baseAgent = {
     headline:
@@ -153,7 +160,7 @@ async function buildKnowledgeLayer({ viewer, packs, knowledgeBase, tokenSecret, 
   };
 
   const links = [
-    { label: "打开知库工作台", href: `${workspaceUrl}/knowledge`, kind: "external" },
+    { label: "打开知库工作台", href: trimBase(workbenchUrl) || `${workspaceUrl}/knowledge`, kind: "external" },
     { label: "MCP 定义", href: "#/catalog?species=mcp", kind: "internal" },
   ];
 
@@ -332,7 +339,14 @@ export function normalizeMemoryPromotions(raw) {
     .filter((p) => p.path);
 }
 
-async function buildMemoryLayer({ viewer, packs, memoryBase, tokenSecret, workspaceUrl }) {
+async function buildMemoryLayer({
+  viewer,
+  packs,
+  memoryBase,
+  tokenSecret,
+  workspaceUrl,
+  workbenchUrl = "",
+}) {
   const bindings = flattenBindings(packs, (s) => /^(fd-memory|memory|yongyi)$/i.test(s));
   const toolMap = new Map();
   for (const b of bindings) {
@@ -364,7 +378,7 @@ async function buildMemoryLayer({ viewer, packs, memoryBase, tokenSecret, worksp
     ],
   };
   const links = [
-    { label: "打开永忆工作台", href: `${workspaceUrl}/memory`, kind: "external" },
+    { label: "打开永忆工作台", href: trimBase(workbenchUrl) || `${workspaceUrl}/memory`, kind: "external" },
     { label: "MCP 定义", href: "#/catalog?species=mcp", kind: "internal" },
   ];
 
@@ -1155,6 +1169,8 @@ export async function buildInfraOverview(deps = {}) {
   const mBase = trimBase(memoryBase || env.FACET_MEMORY_URL || platformBase || env.PLATFORM_INTERNAL_URL);
   const pBase = trimBase(platformBase || env.PLATFORM_INTERNAL_URL);
   const workspace = trimBase(platformWorkspace || env.FACET_PLATFORM_WORKSPACE || DEFAULT_PLATFORM_WORKSPACE);
+  const knowledgeWorkbenchUrl = trimBase(env.FACET_KNOWLEDGE_WORKBENCH_URL);
+  const memoryWorkbenchUrl = trimBase(env.FACET_MEMORY_WORKBENCH_URL);
 
   // 平台扩展技能面：只有拿到 token 才尝试（避免把 401 当成「技能为空」）。
   let platformSkills = null;
@@ -1185,6 +1201,7 @@ export async function buildInfraOverview(deps = {}) {
       knowledgeBase: kBase,
       tokenSecret,
       workspaceUrl: workspace,
+      workbenchUrl: knowledgeWorkbenchUrl,
     }).catch((err) => ({
       id: "knowledge",
       order: 0,
@@ -1205,6 +1222,7 @@ export async function buildInfraOverview(deps = {}) {
       memoryBase: mBase,
       tokenSecret,
       workspaceUrl: workspace,
+      workbenchUrl: memoryWorkbenchUrl,
     }).catch((err) => ({
       id: "memory",
       order: 1,
