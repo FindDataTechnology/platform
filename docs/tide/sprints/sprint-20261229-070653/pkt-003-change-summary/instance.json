@@ -1,0 +1,151 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-003-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change agent-rbac-pack-layering-evidence 收尾归档：在基线 fc152f4841 复跑自包含判据 6/6、相关回归 39/39 与真 SQLite + 真 PostgreSQL 临时 schema + 真 Express loopback 探针 A1/A2 2/2 全 pass，确认 openspec/specs/agent-rbac-pack-layering/spec.md 与 delta 同步后用 openspec archive 将 change 移入 openspec/changes/archive/2026-12-29-agent-rbac-pack-layering-evidence/，故事 us-rbac-pack-layering 保持 status=ready，最终 verdict 由 Tide gate/verdict 按证据结算。",
+    "changes": [
+      {
+        "area": "openspec/changes/agent-rbac-pack-layering-evidence/ → openspec/changes/archive/2026-12-29-agent-rbac-pack-layering-evidence/",
+        "description": "执行 openspec archive agent-rbac-pack-layering-evidence --yes：Task status ✓ Complete；Specs to update: agent-rbac-pack-layering: update；Totals: + 0, ~ 0, - 0, → 0；Specs already in sync; no files changed；change 目录 5 个文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/agent-rbac-pack-layering/spec.md、tasks.md）原样移入归档目录（逐文件与归档前 HEAD 内容 cmp 一致），活跃区不再残留 complete-but-open 的 agent-rbac-pack-layering-evidence；归档 acceptance.yaml 保留供 tide-blueprint 继续统计 scenarioCoverage（declared=2、missing=[]）。"
+      },
+      {
+        "area": "openspec/specs/agent-rbac-pack-layering/spec.md 与归档 delta specs/agent-rbac-pack-layering/spec.md",
+        "description": "归档前核对 change delta 与主规格：主规格已含 Purpose 与 5 条 Requirement 及全部 Scenario（装包组门仍是独立硬闸、生效工具面 = 既有声明 ∩ 团队授权 ∩ pack allowTools 只收窄不放大、已安装 manifest 推导两层接入 POST /api/rbac/toolface 且 404/503 不放宽、自包含单测作为场景判据、真 PostgreSQL 探针可复跑且缺配置具名报红），openspec archive 判定 Specs already in sync 未改写规格；openspec validate agent-rbac-pack-layering --strict 判 Specification valid。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-070653/pkt-003-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例 blocks（summary/changes/verification/risks/followUps）与 refs（归档 change 文件、主规格、判据测试与探针脚本、蓝图），version 置为 1.0.0、status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/rbac-pack-layering.test.mjs",
+        "result": "tests 6 / pass 6 / fail 0 / cancelled 0 / skipped 0（exit 0；A1 组门仍拦、A2 交集只收窄不放大、空声明真实收窄、manifest 对象形状同尺、declaredToolFaceInputs 推导、POST /api/rbac/toolface 带 packId 与 404/503 不放宽，含真 Express loopback）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-pack-layering.test.mjs test/rbac-conditions.test.mjs test/rbac-runtime.test.mjs test/rbac-api-projection-routes.test.mjs test/rbac-role-inheritance.test.mjs",
+        "result": "tests 39 / pass 39 / fail 0 / cancelled 0 / skipped 0（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-rbac-pack-layering.mjs --all",
+        "result": "PASS us-rbac-pack-layering A1 — 组门拦下（requires group: legal）→ 调用 stage=install-group 拒 → 入组后同调用 allow（legal-mcp.search）；PASS us-rbac-pack-layering A2 — 安装回读 → 生效面 = [\"legal-mcp.search\",\"legal-mcp.draft\"]（pack ∩ persona ∩ 团队×岗位），export/admin/hr 全缺席，对象形状声明同尺；末行 RBAC_PACK_LAYERING pass (2/2)（exit 0；真 SQLite 装包 + 真 PostgreSQL 127.0.0.1:5432/tide 独立临时 schema 跑完 DROP + 真 Express loopback）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-pack-layering-evidence",
+        "result": "归档前：agent-rbac-pack-layering-evidence: 2 scenario declaration(s) valid（exit 0）；归档后：agent-rbac-pack-layering-evidence: no acceptance.yaml scenarios (ok)（该脚本只扫活跃区，exit 0；归档 acceptance.yaml 随目录原样保留）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-pack-layering-evidence --strict（归档前）",
+        "result": "Change 'agent-rbac-pack-layering-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-pack-layering --strict（归档前后各一次）",
+        "result": "Specification 'agent-rbac-pack-layering' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive agent-rbac-pack-layering-evidence --yes",
+        "result": "Proposal warnings in proposal.md (non-blocking): Why section should not exceed 1000 characters；Task status: ✓ Complete；Specs to update: agent-rbac-pack-layering: update；Totals: + 0, ~ 0, - 0, → 0；Specs already in sync; no files changed；Change 'agent-rbac-pack-layering-evidence' archived as '2026-12-29-agent-rbac-pack-layering-evidence'（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 58；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product agent-rbac",
+        "result": "us-rbac-pack-layering 归档后仍识别 changes[0].changeId=agent-rbac-pack-layering-evidence、scenarioCoverage {total:2, declared:2, missing:[]}、declaredStatus=ready、verdict=ready（gateSource=ledger；scenarios[A1/A2].covered=false 待 Tide 判定）（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "本 change 已从 complete-but-open offender 列表移除；该仓库级测试仍因 21 个并行活跃 change 全勾未归档而失败（agent-rbac-host-routes-catalog-evidence 10/10 等），超出本包 scope 未改动",
+        "status": "failed"
+      },
+      {
+        "command": "validateInstance(root, docs/tide/sprints/sprint-20261229-070653/pkt-003-change-summary)（lib/object-templates/store.js）",
+        "result": "ok=true，errors=[]，warnings=[]，checks=[no-placeholder-markers, refs-resolve]；refs 全部解析存在，blocks 含 summary/changes(3)/verification/risks/followUps，无占位符标记",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误；归档目录 5 个文件与归档前 HEAD 内容逐字一致（cmp 全部 same）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本包只做收尾归档与文档交付，未改 product-blueprints/agent-rbac.yaml（story us-rbac-pack-layering 的 links.changes、status=ready 与验收场景正文沿用 pkt-056 已落盘内容）；最终 verdict 仍由 Tide gate/story verdict 按证据结算（当前 gateVerdict=null、scenarios[A1/A2].covered=false），不手改 verified。",
+      "归档 change 的 proposal.md / tasks.md 保留创建时 2026-12-29 的原始叙述（当时实测 6/6、39/39、2/2），未改写原文；本次收尾在基线 fc152f4841 复跑结果与之一致。",
+      "仓库级 archive-hygiene 测试在当前 worktree 仍非全绿：本 change 已归档移除，剩余 21 个 offender 是并行工作包负责的活跃 change，需各自收尾归档后才会整体转绿。",
+      "真 PG 探针依赖本机 TIDE_PG_* 与 node_modules（本 worktree 用 gitignored 的 node_modules 软链到共享依赖跑通）；缺 PG 配置或 pg/express 依赖的环境会按设计以退出码 2 具名报红，不静默跳过。",
+      "归档后 openspec validate agent-rbac-pack-layering-evidence --strict 报 Unknown item（归档 change 不再按活跃 id 校验）；主规格 openspec validate agent-rbac-pack-layering --strict 判 valid。"
+    ],
+    "followUps": [
+      "由 Tide gate/story verdict 依据归档 acceptance.yaml（A1/A2 绑定 node --test test/rbac-pack-layering.test.mjs）结算 us-rbac-pack-layering 的 covered/verdict，不经人手改 status。",
+      "后续若并行工作包改动 lib/rbac-toolface.js 或 facet/rbac-routes.js，复跑 node --test test/rbac-pack-layering.test.mjs 与 node scripts/test-rbac-pack-layering.mjs --all 保持证据新鲜。",
+      "并行工作包完成后各自归档其活跃 change，使 node --test scripts/test-openspec-archive-hygiene.mjs 整体转绿。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-pack-layering-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-pack-layering-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-pack-layering-evidence/specs/agent-rbac-pack-layering/spec.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-pack-layering-evidence/tasks.md"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/agent-rbac-pack-layering/spec.md"
+    },
+    {
+      "id": "pack-layering-test",
+      "path": "../../../../../test/rbac-pack-layering.test.mjs"
+    },
+    {
+      "id": "pack-layering-probe",
+      "path": "../../../../../scripts/test-rbac-pack-layering.mjs"
+    },
+    {
+      "id": "agent-rbac-blueprint",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-003 完成 agent-rbac-pack-layering-evidence 收尾归档：基线 fc152f4841 复跑自包含判据 6/6、相关回归 39/39、真 SQLite+PostgreSQL 临时 schema+Express loopback 探针 A1/A2 2/2 全 pass，openspec archive 判定 Specs already in sync 并把 change 移入 openspec/changes/archive/2026-12-29-agent-rbac-pack-layering-evidence/，补全 change-summary 对象实例并记录真实验证输出与遗留风险"
+    }
+  ]
+}
