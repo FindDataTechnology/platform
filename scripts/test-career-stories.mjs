@@ -79,7 +79,22 @@ const runRecruiterGuide = (args) =>
 // sources 降级面）；判据不读静态文本：跑它自己的 pytest 场景用例 + 真调生产入口，
 // 并核对本 change 带日期回执（receipts/import-jobposting-2026-12-29.json）。
 const RECRUITMENT_CHANGE = "career-import-jobposting-evidence";
-const RECRUITMENT_RECEIPT = `openspec/changes/${RECRUITMENT_CHANGE}/receipts/import-jobposting-2026-12-29.json`;
+const RECRUITMENT_RECEIPT_REL = "receipts/import-jobposting-2026-12-29.json";
+// 归档前回执在活跃 change 目录；收尾归档后随 change 移入
+// openspec/changes/archive/<date>-career-import-jobposting-evidence/，两处都认。
+const RECRUITMENT_RECEIPT = (() => {
+  const active = `openspec/changes/${RECRUITMENT_CHANGE}/${RECRUITMENT_RECEIPT_REL}`;
+  if (existsSync(path.join(ROOT, active))) return active;
+  try {
+    const dir = readdirSync(path.join(ROOT, "openspec", "changes", "archive"))
+      .find((n) => n.endsWith(`-${RECRUITMENT_CHANGE}`));
+    if (dir) {
+      const archived = `openspec/changes/archive/${dir}/${RECRUITMENT_RECEIPT_REL}`;
+      if (existsSync(path.join(ROOT, archived))) return archived;
+    }
+  } catch { /* archive dir not present yet */ }
+  return active;
+})();
 const RECRUITMENT_RECEIPT_DATE = "2026-12-29";
 const RECRUITMENT_PYTEST = {
   "acc-a-import-1": [

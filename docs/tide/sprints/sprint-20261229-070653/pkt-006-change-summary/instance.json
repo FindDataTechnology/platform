@@ -1,0 +1,185 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-006-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change career-import-jobposting-evidence（us-a-import-jobposting 岗位导入故事证据载体）的收尾归档：归档前用 openspec-ensure-purpose 补齐 delta spec 的 ## Purpose 并改写为覆盖验收证据契约的实质 Purpose 段；执行 openspec archive 把 change（含带日期回执）整体移入 openspec/changes/archive/2026-12-29-career-import-jobposting-evidence/，并将 delta 的 1 条 ADDED Requirement（含 4 条 Scenario）合并为新建主规格 openspec/specs/career-import-jobposting-evidence/spec.md；归档后回执随 change 搬入归档目录导致场景判据读不到回执，已给 scripts/test-career-stories.mjs 的 RECRUITMENT_RECEIPT 加 active→archive 两处解析（同仓既有惯例），复跑 acc-a-import-1 / acc-a-import-2 均 pass（exit 0），蓝图 strict 通过，故事 us-a-import-jobposting 保持 ready 由 Tide gate/verdict 按证据结算。",
+    "changes": [
+      {
+        "area": "openspec/changes/career-import-jobposting-evidence/specs/career-import-jobposting-evidence/spec.md（归档前修订）",
+        "description": "运行 `node scripts/openspec-ensure-purpose.mjs --root . --change career-import-jobposting-evidence` 检出缺 `## Purpose`（原状态 missing）并补齐，随后改写为实质 Purpose 段：以兄弟仓 fd-recruitment-mcp 的 preview_job_posting / import_job_posting / get_job_posting 与 sources 降级面真实入口为证据源（临时 SQLite、不发外网请求），覆盖归一化 JobPosting 幂等导入、主体锚与未知薪资 null 口径、结构化拒绝不造岗位与诚实边界登记。Requirement/Scenario 正文未改。"
+      },
+      {
+        "area": "openspec/changes/career-import-jobposting-evidence/ → openspec/changes/archive/2026-12-29-career-import-jobposting-evidence/",
+        "description": "执行 `openspec archive career-import-jobposting-evidence --yes`：Task status ✓ Complete（tasks.md 16/16 已勾）；Specs to update: career-import-jobposting-evidence: create；Applying changes to openspec/specs/career-import-jobposting-evidence/spec.md: + 1 added；Totals: + 1, ~ 0, - 0, → 0；7 个文件（.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、specs/career-import-jobposting-evidence/spec.md、receipts/import-jobposting-2026-12-29.json）整体移入归档目录，活跃区不再残留（openspec list 不再列出）。归档 acceptance.yaml 原样保留（2 条 command-succeeds 场景），供 tide-blueprint 继续统计 scenarioCoverage。"
+      },
+      {
+        "area": "openspec/specs/career-import-jobposting-evidence/spec.md",
+        "description": "openspec archive 将 delta spec 的 1 条 ADDED Requirement（含 4 条 Scenario：粘贴文本/用户导出归一化 JobPosting 与主体锚、无凭据/无端点/不合规访问模式结构化错误不造岗位、声明与蓝图双侧登记、诚实边界命名/形态漂移与未知薪资口径）合并进新建主规格并保留已署名的 Purpose 段；`openspec validate career-import-jobposting-evidence --strict --type spec` 输出 `Specification 'career-import-jobposting-evidence' is valid`（exit 0）；归档条目在 `openspec validate --archived --strict --json` 中 valid=true、issues=[]。"
+      },
+      {
+        "area": "scripts/test-career-stories.mjs",
+        "description": "归档后发现回执从活跃 change 目录搬到 openspec/changes/archive/2026-12-29-career-import-jobposting-evidence/receipts/，原固定路径 RECRUITMENT_RECEIPT 导致 acc-a-import-1 探针读不到回执报 ENOENT（exit 1）。按同仓既有惯例（test-erp-stories / test-wanxing-runtime-stories / test-investment-research-stories）把 RECRUITMENT_RECEIPT 改为解析器：先查 openspec/changes/career-import-jobposting-evidence/receipts/import-jobposting-2026-12-29.json，不存在则在 openspec/changes/archive/*-career-import-jobposting-evidence/ 下找同名回执；node:fs import 补 readdirSync。仅此一处改动，探针/判据逻辑与回执内容未改。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-070653/pkt-006-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例：blocks 的 summary/changes/verification/risks/followUps 与 refs（10 条真实相对路径）全部填充；version 由 0.1.0 置为 1.0.0、status 由 draft 置为 review，changelog 追加本次记录，保留 id/template/objectType/kind 字段不变。可选 architecture-impact 未产出（本包仅收尾归档与判据回执路径兼容，无架构变更）。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-import-jobposting --scenario acc-a-import-1（归档前）",
+        "result": "exit 0：`pass us-a-import-jobposting.acc-a-import-1: pytest 6 passed in 1.09s；preview/import 归一化 JobPosting：manual_paste job_id=raw_hash/captured_at 在、公司锚 unresolved、薪资显式 null；user_export source_job_id=3901234567、未知薪资缺键；批量导出拒绝不造岗位；字面 JSON 导出被拒 invalid_payload（仅接 CSV）；回执 openspec/changes/career-import-jobposting-evidence/receipts/import-jobposting-2026-12-29.json（2026-12-29，fd-recruitment-mcp@0b13d2d）`",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-import-jobposting --scenario acc-a-import-2（归档前）",
+        "result": "exit 0：`pass us-a-import-jobposting.acc-a-import-2: pytest 5 passed in 0.64s；无凭据→auth_required；BOSS 协议禁止/代爬代登录批量→unlawful_access_mode；本地端点不可达→local_tool_unreachable；preview 非法模式 rejected；库内 0 岗位 0 草稿；回执错误码与 0 岗位一致`",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs career-import-jobposting-evidence",
+        "result": "归档前：`career-import-jobposting-evidence: 2 scenario declaration(s) valid`（exit 0）；归档后：`career-import-jobposting-evidence: no acceptance.yaml scenarios (ok)`（该脚本只扫活跃区，exit 0；归档 acceptance.yaml 随目录原样保留）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/career.yaml",
+        "result": "`product-blueprints/career.yaml: OK — 23 story(ies), version 20` + `✔ strict 通过`（exit 0）；us-a-import-jobposting 保持 status=ready、links.changes 仍含 career-import-jobposting-evidence，本包未改动蓝图文件",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate career-import-jobposting-evidence --strict（归档前，Purpose 补齐并改写后）",
+        "result": "`Change 'career-import-jobposting-evidence' is valid`（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive career-import-jobposting-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: career-import-jobposting-evidence: create；Applying changes to openspec/specs/career-import-jobposting-evidence/spec.md: + 1 added；Totals: + 1, ~ 0, - 0, → 0；Specs updated successfully.；Change 'career-import-jobposting-evidence' archived as '2026-12-29-career-import-jobposting-evidence'.（exit 0；非阻断 warning：proposal.md Why 段 >1000 字符）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-import-jobposting --scenario acc-a-import-1（归档后，修复回执解析后复跑）",
+        "result": "exit 0：`pass us-a-import-jobposting.acc-a-import-1: pytest 6 passed in 1.51s；…；回执 openspec/changes/archive/2026-12-29-career-import-jobposting-evidence/receipts/import-jobposting-2026-12-29.json（2026-12-29，fd-recruitment-mcp@0b13d2d）`（修复前归档后首跑曾 fail：回执 ENOENT exit 1）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-import-jobposting --scenario acc-a-import-2（归档后复跑）",
+        "result": "exit 0：`pass us-a-import-jobposting.acc-a-import-2: pytest 5 passed in 1.49s；无凭据→auth_required；BOSS 协议禁止/代爬代登录批量→unlawful_access_mode；本地端点不可达→local_tool_unreachable；preview 非法模式 rejected；库内 0 岗位 0 草稿；回执错误码与 0 岗位一致`",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate career-import-jobposting-evidence --strict --type spec（归档后主规格）",
+        "result": "`Specification 'career-import-jobposting-evidence' is valid`（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json（筛选 2026-12-29-career-import-jobposting-evidence）",
+        "result": "`{\"id\": \"2026-12-29-career-import-jobposting-evidence\", \"type\": \"change\", \"valid\": true, \"issues\": [], \"durationMs\": 25}`（valid=true、issues=[]）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec list（核对活跃区）",
+        "result": "输出中不再列出 career-import-jobposting-evidence（grep 计数 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product career（核对故事视图）",
+        "result": "归档后 us-a-import-jobposting 仍识别 changes[0].changeId=career-import-jobposting-evidence、scenarioCoverage {total:2, declared:2, missing:[]}、declaredStatus=ready、missingEvidence=[acc-a-import-1, acc-a-import-2]、reasons=[evidence_missing]（exit 0；证据待 Tide gate/verdict 产出，属正常流程）",
+        "status": "passed"
+      },
+      {
+        "command": "npx biome check scripts/test-career-stories.mjs && python3 -m py_compile scripts/probe-recruitment-import-jobposting.py",
+        "result": "biome check exit 0（无 fixes）；探针脚本未改动，py_compile 通过",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "本 change 已不在 complete-but-open offender 列表（输出中出现次数 0）；仓库级仍 1 个用例失败，actual 为 21 个并行活跃 change 全勾未归档（agent-rbac-*、career-apply-executor-evidence 等），超出本包 scope 未改动",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事 us-a-import-jobposting 保持 status=ready，tide-blueprint 仍显示 missingEvidence=[acc-a-import-1, acc-a-import-2]、reasons=[evidence_missing]；证据由 Tide gate/verdict 按归档 acceptance.yaml 与探针输出结算，本包不手改蓝图 status。",
+      "蓝图场景文案与实现口径的漂移仍存在：蓝图写 source_id + fetched_at，实现字段真源为 job_id/source_job_id + captured_at；蓝图写「导出 JSON」，实接 BOSS 粘贴文本（manual_paste）与领英 Jobs.csv（user_export），字面 JSON 被拒 rejected/invalid_payload。漂移仅登记在回执 field_mapping/honest_notes、spec 与判据中，未改蓝图验收正文。",
+      "验收证据来自兄弟仓 fd-recruitment-mcp@0b13d2d（commit_date 2026-12-12）的真实入口探针（临时 SQLite、不发外网请求、不写兄弟仓工作树），未连生产服务/真实招聘账号；兄弟仓导入行为或 fixture 变化需重采带日期回执并更新 receipts/ 与判据。",
+      "探针复跑依赖本机兄弟仓检出 ~/finddata/fd-recruitment-mcp（可设 FD_RECRUITMENT_MCP_ROOT 覆盖）及其 pytest/pydantic/yaml 运行环境；本机缺失时场景判据会 fail 并提示尝试过的路径。",
+      "scripts/test-career-stories.mjs 的 RECRUITMENT_RECEIPT 现按 active→archive 两处解析；若归档目录命名规则变化或回执文件名变更，需同步更新该解析器。同脚本中 EXECUTOR_RECEIPT（career-apply-executor-evidence）属其他在途 change，本次未改。",
+      "proposal.md Why 段超过 1000 字符为 openspec archive 非阻断 warning；archived proposal/tasks.md 保留创建时叙述（Workflow follow-up 仍写归档时合并 spec 增量），当前状态以主规格、蓝图与本摘要为准。",
+      "仓库级 scripts/test-openspec-archive-hygiene.mjs 仍因 21 个并行工作包活跃 change 全勾未归档而红（本 change 已不在 offender 列表，输出中出现 0 次），超出本包 scope 未处理。",
+      "工作树既有修改 .facet-acp-sessions.json（运行态会话文件）非本包产生，未纳入本包改动。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 career-import-jobposting-evidence 按归档 acceptance.yaml 两条场景证据结算通过后，us-a-import-jobposting 可按证据晋级 verified（不要手改蓝图 status）。",
+      "若要闭合 source_id/fetched_at 命名漂移与「导出 JSON」形态漂移，需在兄弟仓 fd-recruitment-mcp 单独提 change 并同步更新蓝图验收文案。",
+      "并行收尾包完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认仓库级 complete-but-open offender 清零。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-import-jobposting-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-import-jobposting-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks-md",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-import-jobposting-evidence/tasks.md"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-import-jobposting-evidence/specs/career-import-jobposting-evidence/spec.md"
+    },
+    {
+      "id": "archived-receipt",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-import-jobposting-evidence/receipts/import-jobposting-2026-12-29.json"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/career-import-jobposting-evidence/spec.md"
+    },
+    {
+      "id": "career-blueprint",
+      "path": "../../../../../product-blueprints/career.yaml"
+    },
+    {
+      "id": "career-story-test",
+      "path": "../../../../../scripts/test-career-stories.mjs"
+    },
+    {
+      "id": "recruitment-import-probe",
+      "path": "../../../../../scripts/probe-recruitment-import-jobposting.py"
+    },
+    {
+      "id": "acceptance-decl-script",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-006 完成 career-import-jobposting-evidence 收尾归档：归档前补齐 delta spec 的 Purpose 并改写为实质段，openspec archive 归档至 openspec/changes/archive/2026-12-29-career-import-jobposting-evidence/ 并向新主规格 openspec/specs/career-import-jobposting-evidence/spec.md 合并 1 条 ADDED Requirement（4 Scenario）；给 scripts/test-career-stories.mjs 的 RECRUITMENT_RECEIPT 补 active→archive 解析以便归档后复跑 acc-a-import-1/acc-a-import-2 均 pass；补全变更摘要对象实例并记录真实输出、遗留风险与后续事项"
+    }
+  ]
+}

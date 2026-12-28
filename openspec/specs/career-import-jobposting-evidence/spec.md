@@ -1,6 +1,9 @@
 # career-import-jobposting-evidence Specification
 
-## ADDED Requirements
+## Purpose
+为 career 蓝图的 ready 故事 `us-a-import-jobposting` 提供可复跑的验收证据载体：以兄弟仓 `fd-recruitment-mcp` 的 `preview_job_posting` / `import_job_posting` / `get_job_posting` 与 `sources` 降级面真实入口为证据源（临时 SQLite、不发外网请求），覆盖归一化 `JobPosting` 幂等导入、主体锚与未知薪资 `null` 口径、无凭据/无端点/不合规访问模式的结构化拒绝与不造岗位，并登记蓝图场景文案与实现字段/形态之间的诚实边界。
+
+## Requirements
 
 ### Requirement: career 的 ready 故事 us-a-import-jobposting 以 fd-recruitment-mcp 真实入口的导入输出与结构化拒绝为证据源
 
