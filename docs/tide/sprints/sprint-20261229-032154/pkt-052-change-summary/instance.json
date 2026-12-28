@@ -1,0 +1,152 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-052-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change yizuo-audit-trail-evidence 收尾归档：tasks.md 9/9 已勾选，A1/A2 场景探针与 3 条 team-audit-trail 单测在归档前后复跑全绿；执行 openspec archive yizuo-audit-trail-evidence --yes 将活跃 change 的 6 个文件整体移入 openspec/changes/archive/2026-12-29-yizuo-audit-trail-evidence/，并首次由 delta 同步生成主 spec openspec/specs/yizuo-audit-trail-evidence/spec.md（+1 条 Requirement / 2 条 Scenario）；归档后 openspec validate、蓝图 strict、A1/A2 探针与单测复跑均通过，archive-hygiene offender 列表已移除本 change。",
+    "changes": [
+      {
+        "area": "openspec/changes/yizuo-audit-trail-evidence/ → openspec/changes/archive/2026-12-29-yizuo-audit-trail-evidence/",
+        "description": "执行 openspec archive yizuo-audit-trail-evidence --yes 完成收尾归档：.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、tasks.yaml、specs/yizuo-audit-trail-evidence/spec.md 共 6 个文件整体移入归档目录，活跃区不再残留该 complete-but-open change，archive-hygiene offender 列表移除本 change。"
+      },
+      {
+        "area": "openspec/specs/yizuo-audit-trail-evidence/spec.md（新建）",
+        "description": "openspec archive 识别 delta 为 create 模式，把归档 change 的 spec 增量合并为主 spec：新增 1 条 Requirement（us-yz-audit-trail 的验收以真实路由写面与真实 sqlite 审计记录为证据源）与 2 条 Scenario（A1 cadence 两次修改含操作者/时间/前后值且顺序正确；A2 最新审计前后值与当前团队状态吻合、无账实不符），Totals: + 1, ~ 0, - 0, → 0；与归档 delta 比对仅 `## Requirements` / `## ADDED Requirements` 标题、Purpose 后空行与文末换行差异，正文逐字一致。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-052-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps，refs 以相对路径指向归档 change 各文件、新建主 spec、路由/存储实现、单测、场景脚本与蓝图，status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录；保留原 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate yizuo-audit-trail-evidence --strict",
+        "result": "归档前：Change 'yizuo-audit-trail-evidence' is valid，exit 0；归档后：Specification 'yizuo-audit-trail-evidence' is valid（--type spec --strict），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive yizuo-audit-trail-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: yizuo-audit-trail-evidence: create；Applying changes to openspec/specs/yizuo-audit-trail-evidence/spec.md: + 1 added；Totals: + 1, ~ 0, - 0, → 0；Specs updated successfully.；Change 'yizuo-audit-trail-evidence' archived as '2026-12-29-yizuo-audit-trail-evidence'.；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-audit-trail --scenario A1",
+        "result": "归档前后各跑一次均 exit 0：pass us-yz-audit-trail.A1: cadence 两次修改含操作者、时间与前后值且顺序正确（A1 用例通过 1 条）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-audit-trail --scenario A2",
+        "result": "归档前后各跑一次均 exit 0：pass us-yz-audit-trail.A2: 最新一条审计的前后值与当前团队状态吻合，无账实不符（A2 用例通过 1 条）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/team-audit-trail.test.mjs",
+        "result": "归档前后各跑一次均 tests 3 / pass 3 / fail 0（A1、A2、roster 与 role 变更带操作者与前后值全绿），exit 0（工作树未预装 node_modules，验证时临时软链主仓 /Users/chengsishi/finddata/paas/node_modules，已被 .gitignore 忽略、不纳入交付）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs yizuo-audit-trail-evidence",
+        "result": "归档前：yizuo-audit-trail-evidence: 2 scenario declaration(s) valid（exit 0）；归档后：yizuo-audit-trail-evidence: no acceptance.yaml scenarios (ok)（该脚本只读活跃 change 目录，属仓库既有行为，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/yizuo.yaml",
+        "result": "归档前后均输出 product-blueprints/yizuo.yaml: OK — 14 story(ies), version 9；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "4 tests / 3 pass / 1 fail：offender 列表中已不含 yizuo-audit-trail-evidence；剩余 17 个 offender（agent-rbac-host-routes-catalog-evidence、bench-domain-units-evidence、sentiment-analysis-* 等）属其他并行工作包 scope，本包未处理",
+        "status": "failed"
+      },
+      {
+        "command": "diff -u openspec/specs/yizuo-audit-trail-evidence/spec.md openspec/changes/archive/2026-12-29-yizuo-audit-trail-evidence/specs/yizuo-audit-trail-evidence/spec.md",
+        "result": "仅 `## Requirements` vs `## ADDED Requirements` 标题、`## Purpose` 后空行与文末换行差异，Requirement / Scenario 正文逐字一致；exit 1（存在预期格式差异）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-052-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "整仓 openspec archive-hygiene 门禁仍因其他并行包未归档的 complete-but-open change 报红；本 change 已从 offender 列表移除，需并行包收口后整仓才转绿。",
+      "check-story-acceptance-decl.mjs 只检查活跃 change 目录，归档后对本 change 输出 no acceptance.yaml scenarios (ok)，不再复验归档内的 acceptance.yaml；归档前已复核 2 scenario declaration(s) valid。",
+      "故事 us-yz-audit-trail 的 status 保持 draft，由 Tide 门禁按 acceptance.yaml 与场景证据结算 verified；本包未修改蓝图正文、历史归档或台账。",
+      "当前工作树未预装 node_modules，单测与场景脚本在临时软链主仓 node_modules 后运行通过；换环境复跑前需先安装依赖（该软链被 .gitignore 忽略，不随交付提交）。"
+    ],
+    "followUps": [
+      "其他并行工作包收口各自 complete-but-open 的 change，使整仓 archive-hygiene 门禁转绿。",
+      "Tide 集成落地后复核 openspec/specs/yizuo-audit-trail-evidence/spec.md 与归档目录 openspec/changes/archive/2026-12-29-yizuo-audit-trail-evidence 留存一致，并确认 scripts/test-yizuo-stories.mjs 的 A1/A2 探针在落地工作树可用。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-yizuo-audit-trail-evidence/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-yizuo-audit-trail-evidence/specs/yizuo-audit-trail-evidence/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-yizuo-audit-trail-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-yizuo-audit-trail-evidence/tasks.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/yizuo-audit-trail-evidence/spec.md"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-yizuo-stories.mjs"
+    },
+    {
+      "id": "unit-test",
+      "path": "../../../../../test/team-audit-trail.test.mjs"
+    },
+    {
+      "id": "route",
+      "path": "../../../../../server/routes/fleets.js"
+    },
+    {
+      "id": "route-db",
+      "path": "../../../../../server/routes/fleets-db.js"
+    },
+    {
+      "id": "yizuo-blueprint",
+      "path": "../../../../../product-blueprints/yizuo.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-052 收尾归档 change yizuo-audit-trail-evidence：openspec archive 移入 openspec/changes/archive/2026-12-29-yizuo-audit-trail-evidence 并同步生成主 spec openspec/specs/yizuo-audit-trail-evidence/spec.md；补全变更摘要对象实例并记录归档前后复跑验证结果、遗留风险与后续事项"
+    }
+  ]
+}
