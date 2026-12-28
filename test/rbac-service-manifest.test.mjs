@@ -172,12 +172,34 @@ app.get("/api/x", h);
 router.post("/api/y/:id", h);
 app.use("/api/z", mw);
 app.delete(\`/api/w/:id\`, h);
+app.get("/api/knowledge/pages/:id(*)", h);
+app.post("/api/knowledge/pages/:id(*)/publish", h);
+app.get("/api/knowledge/pages/:id", h);
 `;
   assert.deepEqual(scanExpressSource(js), [
     { method: "GET", path: "/api/x" },
     { method: "POST", path: "/api/y/:id" },
     { method: "DELETE", path: "/api/w/:id" },
+    { method: "GET", path: "/api/knowledge/pages/{id}" },
+    { method: "POST", path: "/api/knowledge/pages/{id}/publish" },
+    { method: "GET", path: "/api/knowledge/pages/:id" },
   ]);
+});
+
+test("路由匹配兼容 :id 与 {id}：扫描结果规范为 {id} 后仍命中既有 :id 清单动作", () => {
+  const colonManifest = normalizeServiceManifest(smallManifest({
+    actions: [{ name: "item-read", title: "读", kind: "read", method: "GET", path: "/api/items/:id" }],
+    roles: [{ id: "viewer", title: "只读", actions: ["item-read"] }],
+  }));
+  const match = matchManifestRoute(colonManifest, "GET", "/api/items/42");
+  assert.ok(match);
+  assert.equal(match.name, "item-read");
+  assert.deepEqual(match.params, { id: "42" });
+  const cov = checkManifestCoverage(colonManifest, scanExpressSource('app.get("/api/items/:id(*)", h);'));
+  assert.equal(cov.ok, true, cov.errors.join("；"));
+  assert.equal(cov.covered, 1);
+  assert.deepEqual(cov.uncoveredWrites, []);
+  assert.deepEqual(cov.staleActions, []);
 });
 
 test("覆盖检查：清单外写路由报错；清单动作在源码找不到报 stale 警告", () => {

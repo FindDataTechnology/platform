@@ -201,7 +201,7 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 
 - **领域注册表**：`rbac/domains.json` 每个领域写 `status`（`http-api | mcp-surface | platform-host | no-api`）、绑定的服务清单、或 `surfaces`（入口 + 理由）；新增领域/服务必须同步登记，不能静默。
 - **源配置**：`rbac/onboarding-sources.json` 记录每个服务对应哪个 fd-* 仓、哪些路由文件（或 `roots` 自动发现）、FastAPI/Express、挂载前缀、`prefixMode`、排除项与 `upstream.baseUrlEnv`。
-- **清单同步**：`node scripts/rbac-domain-sweep.mjs --repos-root /Users/chengsishi/finddata` 扫真实路由生成/合并清单：同 `METHOD + path` 保留人工 name/title/kind，只补新路由；新动作按 `viewer=读 / operator=非删除写 / admin=*` 入角色；写面不合规直接失败。
+- **清单同步**：`node scripts/rbac-domain-sweep.mjs --repos-root /Users/chengsishi/finddata` 扫真实路由生成/合并清单：同 `METHOD + path` 保留人工 name/title/kind（`:id` 与 `{id}` 视为同一路径参数），只补新路由、不删既有动作；已有清单的 `kind/mode/rollout/identity/guard/upstream` 与既有角色原样保留（已切 enforce 的服务复跑不会被降级，复跑幂等）；新动作按 `viewer=读 / operator=非删除写 / admin=*` 入角色；写面不合规直接失败。默认 `--repos-root` 取 `RBAC_REPOS_ROOT` 或仓库上级目录；本机未检出的仓用 `--allow-missing-repos` 只告警跳过并保留其现有清单。
 - **运行时启动**：`node scripts/rbac-proxy.mjs --manifest rbac/services --fleet --base-port 3190 --facet http://127.0.0.1:3155` 每个清单一端口；缺 `*_API_URL` 的服务显式 `RBAC_PROXY_FLEET_SKIP`，不会假 ready。内建服务（`acp-chat`）不走代理，由宿主中间件兜底。
 
 ### 6.2 首个 enforce 试点：ERP（2026-12-25）

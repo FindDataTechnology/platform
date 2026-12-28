@@ -1,0 +1,107 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-008-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-rbac-all-domains 基于当前 main 重新收口：rbac-domain-sweep 复跑保持幂等且不再把 enforce 清单降级回 shadow（只补路由、保留人工动作语义与 kind/mode/rollout/identity/guard/upstream，:id 与 {id} 视为同一路径参数），rbac-onboarding check 的校验告警计入汇总；domains 30/30 领域登记 errors=0，check 22 份清单 2177 动作 errors=0（19 个可扫描服务全部 covered=routes，无 uncoveredWrites/staleActions），相关单测 18 pass / 0 fail。",
+    "changes": [
+      {
+        "area": "scripts/rbac-domain-sweep.mjs",
+        "description": "修复复跑会破坏既有清单的问题：mergeManifest 不再写死 kind=external / mode=shadow / identity.require=false，已有清单的 kind/mode/rollout/identity/guard/upstream 与 scan.ignoreWrites 原样保留；未扫到的既有动作不删除（只补路由，漂移交给 check 的 stale 告警）；新增 routeKey 把 {id} 与 :id 视为同一路径参数并跳过重复扫描，既有角色动作去重保序，新动作仍按 viewer=读 / operator=非删除写 / admin=* 授予。新增 --sources-file / --services-dir 与 RBAC_REPOS_ROOT 覆盖，以及 --allow-missing-repos（本机未检出的仓只告警跳过并保留现有清单，缺省仍 exit 1 防止静默漏领域）。"
+      },
+      {
+        "area": "scripts/rbac-onboarding.mjs",
+        "description": "cmdCheck 无论清单是否通过校验都把 validateServiceManifest 的 errors/warnings 计入 allErrors/allWarnings，修复合法清单的校验告警（如 facet-host 内部系统未配 scan）在汇总 warnings=N 里被静默漏计的问题。"
+      },
+      {
+        "area": "test/rbac-onboarding.test.mjs",
+        "description": "新增 3 条测试：①rbac-domain-sweep 复跑（enforce/rollout/identity/upstream 保留、人工 name/title 保留、APIRouter(prefix=...) 前缀补全、DELETE 不自动授予 viewer/operator、Express :id(*) 规范为 {id}、原有 :id 兼容、复跑字节级幂等、check 结果 2 服务 0 error 0 warning）；②--allow-missing-repos 缺仓只告警并保留现有清单、缺省缺仓仍失败；③合法清单的校验告警计入汇总 warnings。"
+      },
+      {
+        "area": "test/rbac-service-manifest.test.mjs",
+        "description": "扩展 Express 路由扫描用例覆盖 :id(*) 正则参数规范为 {id} 与 {id}/publish，并新增 :id 与 {id} 路由匹配兼容测试（matchManifestRoute 命中 /api/items/:id；扫描 :id(*) 仍覆盖既有 :id 清单动作，uncoveredWrites/staleActions 为空）。"
+      },
+      {
+        "area": "docs/rbac-service-onboarding.md",
+        "description": "更新 6.1 清单同步说明：只补路由不删既有动作、已有清单 kind/mode/rollout/identity/guard/upstream 与既有角色原样保留（enforce 复跑不降级、幂等）、:id 与 {id} 同参数、默认 repos-root 取 RBAC_REPOS_ROOT 与 --allow-missing-repos 语义。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/rbac-onboarding.mjs domains",
+        "result": "RBAC_DOMAINS OK domains=30/30 services=22 byStatus={\"http-api\":18,\"mcp-surface\":4,\"platform-host\":6,\"no-api\":2} errors=0（exit 0；验收文本的 29/29 是 law-workbench 域加入前的口径）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-domain-sweep.mjs --repos-root /Users/chengsishi/finddata --allow-missing-repos",
+        "result": "exit 0；18 个仓合并 routes==actions（lex 68 / shilun 16 / zhengxin 20 / zhesi 20 / juchuang 77 / wanxing 86 / paper-trading 43 / knowledge 51 / erp 154 / agriculture 18 / restaurant 24 / hotel 5 / ecommerce 74 / shop-directory 4 / open-data-control 9 / edu-lti 3 / file-service 10 / wire 285），zhiyantai 因本机无 zhiyantai-internal 仓告警跳过并保留现有清单；跑完 git status --short rbac/ 为空（复跑幂等，未改动任何清单）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --repos-root /Users/chengsishi/finddata",
+        "result": "RBAC_ONBOARDING_CHECK OK services=22 actions=2177 errors=0 warnings=2（exit 0）；19 个可扫描服务全部 covered=routes（acp-chat 45/45、erp 154/154、wire 285/285、lex 68/68 等），uncoveredWrites=0、staleActions=0；2 条 warning 为 facet-host 内部系统未配 scan、zhiyantai-internal 本机未检出（验收文本 20/1016/warnings=0 为 2026-12-25 基线口径）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-onboarding.test.mjs test/rbac-service-manifest.test.mjs",
+        "result": "tests 19 / pass 18 / fail 0 / skipped 1（sibling fd-erp-vertical-api 不在本 worktree 的既有 skip），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-*.test.mjs test/team-rbac-build.test.mjs",
+        "result": "链接共享 node_modules 后：tests 139 / pass 136 / fail 2 / skipped 1；2 条失败均在 test/rbac-host-wire.test.mjs（宿主写路由未映射表与 facet-host/lib/rbac-host-routes.js 漂移，涉及 /api/agent/monitoring/subagent-usage、/api/tide/sprint/approve 等），为当前 main 基线既有失败，本包未改这些文件；本包改动相关用例全部通过",
+        "status": "failed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check scripts/rbac-domain-sweep.mjs scripts/rbac-onboarding.mjs test/rbac-onboarding.test.mjs test/rbac-service-manifest.test.mjs && git diff --check",
+        "result": "Checked 4 files in 100ms. No fixes applied（0 warning）；git diff --check 无输出 exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "zhiyantai 清单 252 动作本轮未获扫描证据：本机 /Users/chengsishi/finddata 只有旧的 law-bench-internal 与 zhiyantai-internal-obs-p0-wt，未检出 zhiyantai-internal 仓，check/sweep 对 zhiyantai 只给 warning 并保留现有清单。",
+      "facet-host 是 internal 系统且未配 scan（904 动作由 scripts/rbac-host-wire-gen.mjs 守护），不在可扫描服务之列，check 以 warning 提示。",
+      "当前 main 基线存在既有宿主写路由漂移（test/rbac-host-wire.test.mjs 2 条失败：POST /api/agent/monitoring/subagent-usage、POST /api/tide/sprint/approve 等未入规范动作表），与本包改动文件无交集，未顺手修改以免扩大范围。",
+      "验收文本的 29/29 领域、20 份清单、1016 动作、warnings=0 是 2026-12-25 基线；当前主线已新增 law-workbench 域与 research/acp-chat/zhiyantai/facet-host 清单，实测为 30/30、22 份、2177 动作、warnings=2（均为环境性告警）。",
+      "上次 land 失败的冲突文件（lib/rbac-host-routes.js、rbac/services/facet-host.json、server.js）本包均未触碰，与当前 main 无重叠。"
+    ],
+    "followUps": [
+      "检出 zhiyantai-internal 仓后跑 node scripts/rbac-onboarding.mjs check --service zhiyantai --repos-root <repos-root> 与 node scripts/rbac-domain-sweep.mjs --service zhiyantai --repos-root <repos-root> 补齐 252 路由的扫描证据。",
+      "为 facet-host 配 scan 或把 node scripts/rbac-host-wire-gen.mjs --check 纳入构建闸，消除内部系统写路由覆盖靠手工核对的盲区。",
+      "修复当前 main 基线宿主写路由漂移（重跑 rbac-host-wire-gen 或补 wire 映射）使 rbac-host-wire.test.mjs 恢复全绿。"
+    ]
+  },
+  "refs": [
+    { "id": "domain-sweep-script", "path": "../../../../../scripts/rbac-domain-sweep.mjs" },
+    { "id": "onboarding-script", "path": "../../../../../scripts/rbac-onboarding.mjs" },
+    { "id": "route-scan", "path": "../../../../../lib/rbac-route-scan.js" },
+    { "id": "service-manifest-lib", "path": "../../../../../lib/rbac-service-manifest.js" },
+    { "id": "domains-registry", "path": "../../../../../rbac/domains.json" },
+    { "id": "onboarding-sources", "path": "../../../../../rbac/onboarding-sources.json" },
+    { "id": "onboarding-test", "path": "../../../../../test/rbac-onboarding.test.mjs" },
+    { "id": "service-manifest-test", "path": "../../../../../test/rbac-service-manifest.test.mjs" },
+    { "id": "onboarding-doc", "path": "../../../../../docs/rbac-service-onboarding.md" },
+    { "id": "blueprint-story", "path": "../../../../../product-blueprints/agent-rbac.yaml" }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-008 收口：基于当前 main 重新落地 sweep 幂等/enforce 保留/--allow-missing-repos 与 onboarding 告警汇总，补 A2/A4 测试与文档，填入真实验证输出与 refs，status 置 review"
+    }
+  ]
+}
