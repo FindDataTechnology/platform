@@ -195,3 +195,154 @@ test("真实 loopback HTTP：下单 → 回执 → 摘要 → 对账（手续费
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test("一句话市价单：POST { sentence } 返回回执/fill/持仓；无行情 409 no_quote 且只读端点保留", () => {
+  const quotes = [{ price: "12.5", fee: "5" }, { price: "13.5", fee: "5" }];
+  const ledger = new PaperFillLedger({
+    accountId: "pt-mo",
+    startingCash: "100000",
+    quoteProvider: () => quotes.shift() ?? null,
+  });
+  const { call } = harness(ledger);
+
+  const first = call("post", "/api/securities-trading/paper/orders", {
+    sentence: "买入 100 股 600519", order_id: "ord-mo-1", ts: "2026-12-28T09:30:00Z",
+  });
+  assert.equal(first.statusCode, 200);
+  assert.equal(first.body.ok, true);
+  assert.equal(first.body.receipt.status, "FILLED");
+  assert.equal(first.body.receipt.price, "12.5");
+  assert.equal(first.body.receipt.quantity, "100");
+  assert.equal(first.body.receipt.fee, "5");
+  assert.deepEqual(first.body.fill, first.body.receipt);
+  assert.deepEqual(first.body.position, { symbol: "600519", quantity: "100", avg_price: "12.5" });
+  assert.equal(first.body.summary.account.cash_balance, "98745");
+
+  const second = call("post", "/api/securities-trading/paper/orders", {
+    sentence: "买入 100 股 600519", order_id: "ord-mo-2", ts: "2026-12-28T09:31:00Z",
+  });
+  assert.equal(second.statusCode, 200);
+  assert.equal(second.body.receipt.price, "13.5");
+  assert.deepEqual(second.body.position, { symbol: "600519", quantity: "200", avg_price: "13" });
+  assert.equal(second.body.summary.account.cash_balance, "97390");
+
+  const before = ledger.summary();
+  const noQuote = call("post", "/api/securities-trading/paper/orders", {
+    sentence: "卖出 100 股 600519", order_id: "ord-mo-3", ts: "2026-12-28T09:32:00Z",
+  });
+  assert.equal(noQuote.statusCode, 409);
+  assert.equal(noQuote.body.ok, false);
+  assert.equal(noQuote.body.error.code, "no_quote");
+  assert.equal("receipt" in noQuote.body, false, "no_quote 不得带 receipt");
+  assert.equal("fill" in noQuote.body, false, "no_quote 不得带 fill");
+  assert.deepEqual(ledger.summary(), before, "no_quote 不得改账本");
+
+  const account = call("get", "/api/securities-trading/paper/accounts/pt-mo");
+  assert.equal(account.statusCode, 200);
+  assert.equal(account.body.account.cash_balance, "97390");
+  assert.deepEqual(account.body.positions, [{ symbol: "600519", quantity: "200", avg_price: "13" }]);
+  const fills = call("get", "/api/securities-trading/paper/accounts/pt-mo/fills");
+  assert.equal(fills.statusCode, 200);
+  assert.equal(fills.body.fills.length, 2);
+  assert.equal(fills.body.fills[0].order_id, "ord-mo-2");
+  const receipt = call("get", "/api/securities-trading/paper/orders/ord-mo-1/receipt");
+  assert.equal(receipt.statusCode, 200);
+  assert.equal(receipt.body.receipt.price, "12.5");
+  const rec = call("get", "/api/securities-trading/paper/accounts/pt-mo/reconciliation");
+  assert.equal(rec.statusCode, 200);
+  assert.equal(rec.body.ok, true, JSON.stringify(rec.body.reconciliation.errors));
+});
+
+test("真实 loopback HTTP：一句话市价单 → 成交价/fill/持仓；无行情 409 no_quote 且只读端点保留", async () => {
+  const quotes = [{ price: "12.5", fee: "5" }, { price: "13.5", fee: "5" }];
+  const ledger = new PaperFillLedger({
+    accountId: "pt-http-mo",
+    startingCash: "100000",
+    quoteProvider: () => quotes.shift() ?? null,
+  });
+  const { routes, match } = harness(ledger);
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, "http://127.0.0.1");
+    const hit = match(req.method.toLowerCase(), url.pathname);
+    const send = {
+      status(code) { res.statusCode = code; return this; },
+      json(payload) {
+        res.setHeader("content-type", "application/json; charset=utf-8");
+        res.end(JSON.stringify(payload));
+        return this;
+      },
+    };
+    let raw = "";
+    req.on("data", (chunk) => { raw += chunk; });
+    req.on("end", () => {
+      if (!hit) {
+        res.statusCode = 404;
+        res.end();
+        return;
+      }
+      const body = raw ? JSON.parse(raw) : {};
+      hit.handler({ params: hit.params, query: Object.fromEntries(url.searchParams.entries()), body }, send);
+    });
+  });
+  assert.equal(routes.post.length, 1);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const { port } = server.address();
+    const base = `http://127.0.0.1:${port}/api/securities-trading/paper`;
+    const post = async (path, body) => {
+      const res = await fetch(`${base}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      return { status: res.status, body: await res.json() };
+    };
+    const get = async (path) => {
+      const res = await fetch(`${base}${path}`);
+      return { status: res.status, body: await res.json() };
+    };
+
+    const first = await post("/orders", {
+      sentence: "买入 100 股 600519", order_id: "http-mo-1", ts: "2026-12-28T09:30:00Z",
+    });
+    assert.equal(first.status, 200);
+    assert.equal(first.body.receipt.status, "FILLED");
+    assert.equal(first.body.receipt.price, "12.5");
+    assert.deepEqual(first.body.fill, first.body.receipt);
+    assert.deepEqual(first.body.position, { symbol: "600519", quantity: "100", avg_price: "12.5" });
+    assert.equal(first.body.summary.account.cash_balance, "98745");
+
+    const second = await post("/orders", {
+      sentence: "买入 100 股 600519", order_id: "http-mo-2", ts: "2026-12-28T09:31:00Z",
+    });
+    assert.equal(second.status, 200);
+    assert.deepEqual(second.body.position, { symbol: "600519", quantity: "200", avg_price: "13" });
+    assert.equal(second.body.summary.account.cash_balance, "97390");
+
+    const before = ledger.summary();
+    const noQuote = await post("/orders", {
+      sentence: "卖出 100 股 600519", order_id: "http-mo-3", ts: "2026-12-28T09:32:00Z",
+    });
+    assert.equal(noQuote.status, 409);
+    assert.equal(noQuote.body.error.code, "no_quote");
+    assert.equal("receipt" in noQuote.body, false);
+    assert.equal("fill" in noQuote.body, false);
+    assert.deepEqual(ledger.summary(), before);
+
+    const account = await get("/accounts/pt-http-mo");
+    assert.equal(account.status, 200);
+    assert.equal(account.body.account.cash_balance, "97390");
+    assert.deepEqual(account.body.positions, [{ symbol: "600519", quantity: "200", avg_price: "13" }]);
+    const fills = await get("/accounts/pt-http-mo/fills");
+    assert.equal(fills.status, 200);
+    assert.equal(fills.body.fills.length, 2);
+    const receipt = await get("/orders/http-mo-1/receipt");
+    assert.equal(receipt.status, 200);
+    assert.equal(receipt.body.receipt.price, "12.5");
+    const rec = await get("/accounts/pt-http-mo/reconciliation");
+    assert.equal(rec.status, 200);
+    assert.equal(rec.body.ok, true, JSON.stringify(rec.body.reconciliation.errors));
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // lane-skip: parameterized probe — requires --story/--scenario（无参被单元分片收集不算失败）
 // securities-trading 故事场景判据（us-sec-account-summary / us-sec-deterministic-replay /
-// us-sec-fill-receipt / us-sec-limit-order）。
+// us-sec-fill-receipt / us-sec-market-order / us-sec-limit-order）。
 //
 // 验收（product-blueprints/securities-trading.yaml）：
 //   acc-sec-1 登录路径：演示账户的真实回执（domains.json demo.sample）字段齐全，
@@ -18,6 +18,10 @@
 //             REST 可按订单 id 读回执，看板 fills 行把 order_id/fee 暴露为顶层机读字段。
 //   acc-sec-fr-2 成交回执与账户摘要的持仓/最近成交逐笔对照：数量与价格逐笔一致，
 //             手续费计入现金变化（忽略手续费会算错现金，且对账会具名报错）。
+//   acc-sec-3 一句话「买入 100 股 600519」下市价单 → 进入撮合返回 FILLED 回执/成交价/fill，
+//             持仓按成交数量与均价即时更新（资金/持仓/回执/对账一致）。
+//   acc-sec-4 没有实时行情时尝试下单 → 返回 no_quote 且账本不变，
+//             只读账户/持仓/成交/回执/对账路径保留。
 //   acc-sec-limit-1 模拟账户 + 确定性行情下限价单：返回挂单状态（待成交/部分成交/
 //             全部成交/已撤）；未达价不成交且资金保持占用（reserved_cash > 0, 无持仓）。
 //   acc-sec-limit-2 待成交限价单改价改量：返回新状态与旧状态对照；撤单后冻结资金释放，
@@ -28,6 +32,7 @@
 // 用法：node scripts/test-securities-trading-stories.mjs --story us-sec-account-summary --scenario acc-sec-1
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-deterministic-replay --scenario acc-sec-replay-1
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-fill-receipt --scenario acc-sec-fr-1
+//      node scripts/test-securities-trading-stories.mjs --story us-sec-market-order --scenario acc-sec-3
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-limit-order --scenario acc-sec-limit-1
 //      node scripts/test-securities-trading-stories.mjs --all
 
@@ -580,6 +585,165 @@ async function fillReceiptAcc2() {
     + `现金 100000 + 448 - 1550 - 8.82 = 98849.18（忽略手续费会错成 98858，被 CASH_MISMATCH 抓住）`;
 }
 
+// ── us-sec-market-order 场景 ────────────────────────────────────────────────
+function marketCatalogPaperTrading() {
+  const catalog = JSON.parse(fs.readFileSync(path.join(ROOT, "market-catalog.json"), "utf8"));
+  const entry = (catalog.mcpServers ?? []).find((m) => m?.name === "fd-paper-trading");
+  assert(entry, "market-catalog.json 未注册 fd-paper-trading");
+  assert(String(entry.description ?? "").includes("调用者身份逐请求委托"),
+    `fd-paper-trading description 缺「调用者身份逐请求委托」：${entry.description}`);
+  assert(String(entry.description ?? "").includes("进站 Authorization 转发"),
+    "fd-paper-trading description 缺「进站 Authorization 转发」");
+  assert(entry.configTemplate?.headers?.Authorization === "Bearer <your_token>",
+    "fd-paper-trading 配置缺 Authorization 头模板");
+  assert(String(entry.configTemplate?.url ?? "").includes("paper.finddatatech.cloud"),
+    "fd-paper-trading url 未指向 paper.finddatatech.cloud");
+  return entry;
+}
+
+async function marketOrderAcc3() {
+  // Given：模拟账户已登录（fd-paper-trading 已注册，调用者身份逐请求委托）
+  marketCatalogPaperTrading();
+  const entry = loadEntry();
+  assert(String(entry.intro ?? "").includes("买入 100 股 600519"),
+    "domains.json intro 缺 demo 句型「买入 100 股 600519」");
+  const solve = entry.dossier?.solves?.[0]?.evidence?.zh ?? "";
+  assert(solve.includes("市价单返回 FILLED 与成交价"), `dossier.solves[0] 文案漂移：${solve}`);
+
+  // When：一句话下市价单（测试注入模拟行情源报价；手续费由行情源显式给出）
+  const quotes = [{ price: "12.5", fee: "5" }, { price: "13.5", fee: "5" }];
+  const ledger = new PaperFillLedger({
+    accountId: "pt-market",
+    startingCash: "100000",
+    quoteProvider: () => quotes.shift() ?? null,
+  });
+  const call = paperRouteHarness(ledger);
+
+  const first = call("post", "/api/securities-trading/paper/orders", {
+    sentence: "买入 100 股 600519",
+    order_id: "ord-sec3-1",
+    ts: "2026-12-28T09:30:00Z",
+  });
+  assert(first.statusCode === 200 && first.body?.ok === true,
+    `一句话市价单失败：${first.statusCode} ${JSON.stringify(first.body)}`);
+  const receipt1 = first.body.receipt;
+  assert(receipt1.status === "FILLED" && receipt1.order_type === "MARKET",
+    `订单未成交：${JSON.stringify(receipt1)}`);
+  assert(receipt1.symbol === "600519" && receipt1.side === "BUY" && receipt1.quantity === "100",
+    "回执标的/方向/数量漂移");
+  assert(receipt1.price === "12.5" && receipt1.fee === "5", `成交价/手续费漂移：${JSON.stringify(receipt1)}`);
+  assert(receipt1.ts === "2026-12-28T09:30:00Z", `回执时间非带日期 ISO：${receipt1.ts}`);
+  assert(receipt1.notional === "1250" && receipt1.cash_delta === "-1255", "回执金额漂移");
+  assert(first.body.fill && first.body.fill.order_id === "ord-sec3-1" && first.body.fill.price === "12.5",
+    "响应必须返回 fill（含成交价）");
+  assert(JSON.stringify(first.body.fill) === JSON.stringify(receipt1), "fill 与 receipt 必须是同一份回执");
+  assert(JSON.stringify(first.body.position) === JSON.stringify({ symbol: "600519", quantity: "100", avg_price: "12.5" }),
+    `成交后持仓漂移：${JSON.stringify(first.body.position)}`);
+  assert(first.body.summary?.account?.cash_balance === "98745",
+    `成交后现金漂移：${JSON.stringify(first.body.summary?.account)}`);
+
+  // 第二笔一句话市价单：持仓按成交数量/均价更新（100@12.5 + 100@13.5 → 200 @ 13）
+  const second = call("post", "/api/securities-trading/paper/orders", {
+    sentence: "买入 100 股 600519",
+    order_id: "ord-sec3-2",
+    ts: "2026-12-28T09:31:00Z",
+  });
+  assert(second.statusCode === 200 && second.body?.ok === true,
+    `第二笔一句话市价单失败：${second.statusCode}`);
+  assert(second.body.receipt.price === "13.5", `第二笔成交价漂移：${second.body.receipt.price}`);
+  assert(JSON.stringify(second.body.position) === JSON.stringify({ symbol: "600519", quantity: "200", avg_price: "13" }),
+    `均价未按成交数量更新：${JSON.stringify(second.body.position)}`);
+
+  // 即时可读：账户/持仓/成交/回执/对账与下单响应一致
+  const account = call("get", "/api/securities-trading/paper/accounts/pt-market");
+  assert(account.statusCode === 200 && account.body?.ok === true, "账户摘要只读失败");
+  assert(account.body.account.cash_balance === "97390", `账户现金漂移：${account.body.account.cash_balance}`);
+  assert(JSON.stringify(account.body.positions) === JSON.stringify([{ symbol: "600519", quantity: "200", avg_price: "13" }]),
+    `账户持仓漂移：${JSON.stringify(account.body.positions)}`);
+  assert(account.body.last_fill?.order_id === "ord-sec3-2", "账户最近成交不是最新一笔");
+  const fills = call("get", "/api/securities-trading/paper/accounts/pt-market/fills");
+  assert(fills.statusCode === 200 && fills.body?.fills?.length === 2, "成交回执列表必须有两笔");
+  assert(fills.body.fills[0].order_id === "ord-sec3-2" && fills.body.fills[1].order_id === "ord-sec3-1",
+    "成交回执顺序漂移");
+  const receiptRead = call("get", "/api/securities-trading/paper/orders/ord-sec3-1/receipt");
+  assert(receiptRead.statusCode === 200 && JSON.stringify(receiptRead.body.receipt) === JSON.stringify(receipt1),
+    "按订单 id 读回执不一致");
+  const reconciliation = call("get", "/api/securities-trading/paper/accounts/pt-market/reconciliation");
+  assert(reconciliation.statusCode === 200 && reconciliation.body?.ok === true,
+    `对账失败：${JSON.stringify(reconciliation.body?.reconciliation?.errors)}`);
+  assert(reconciliation.body.reconciliation.cash.expected === "97390", "对账现金口径漂移");
+
+  return `一句话「买入 100 股 600519」→ FILLED @12.5 fee 5（fill/position 即时返回：100 @ 12.5）；`
+    + `再买 100 股 @13.5 → 持仓 200 @ 13、现金 97390；账户/成交/回执/对账一致`;
+}
+
+async function marketOrderNoQuoteAcc4() {
+  const entry = loadEntry();
+  const boundary = (entry.dossier?.boundaries ?? []).find((b) => /no_quote/.test(String(b?.zh ?? "")));
+  assert(boundary, "domains.json boundaries 缺 no_quote 边界文案");
+  assert(String(boundary.zh).includes("只读账户/持仓/成交可用"), `边界文案缺只读承诺：${boundary.zh}`);
+
+  // 先有一笔成交与持仓（只读数据存在），随后行情源断开
+  let liveQuote = { price: "12.5", fee: "5" };
+  const ledger = new PaperFillLedger({
+    accountId: "pt-noquote",
+    startingCash: "100000",
+    quoteProvider: () => liveQuote,
+  });
+  const call = paperRouteHarness(ledger);
+  const seed = call("post", "/api/securities-trading/paper/orders", {
+    sentence: "买入 100 股 600519",
+    order_id: "ord-sec4-seed",
+    ts: "2026-12-28T09:40:00Z",
+  });
+  assert(seed.statusCode === 200 && seed.body?.ok === true, `种子市价单失败：${seed.statusCode}`);
+  const before = ledger.summary();
+
+  // When：没有实时行情时尝试下单
+  liveQuote = null;
+  const rejected = call("post", "/api/securities-trading/paper/orders", {
+    sentence: "卖出 100 股 600519",
+    order_id: "ord-sec4-reject",
+    ts: "2026-12-28T09:41:00Z",
+  });
+  assert(rejected.statusCode === 409, `no_quote 应返回 409，实际 ${rejected.statusCode}`);
+  assert(rejected.body?.ok === false, "no_quote 响应不能 ok");
+  assert(rejected.body?.error?.code === "no_quote",
+    `no_quote error.code 漂移：${JSON.stringify(rejected.body?.error)}`);
+  assert(!("receipt" in (rejected.body ?? {})) && !("fill" in (rejected.body ?? {})),
+    "no_quote 响应不得携带 receipt/fill");
+  assert(JSON.stringify(ledger.summary()) === JSON.stringify(before), "no_quote 被拒后账本必须不变");
+  assert(ledger.fills().length === 1, "no_quote 被拒后成交数必须不变");
+
+  // Then：只读账户/持仓/成交路径保留
+  const account = call("get", "/api/securities-trading/paper/accounts/pt-noquote");
+  assert(account.statusCode === 200 && account.body?.ok === true, `无行情时账户摘要不可读：${account.statusCode}`);
+  assert(account.body.account.cash_balance === before.account.cash_balance, "账户现金漂移");
+  assert(JSON.stringify(account.body.positions) === JSON.stringify(before.positions), "持仓漂移");
+  const fills = call("get", "/api/securities-trading/paper/accounts/pt-noquote/fills");
+  assert(fills.statusCode === 200 && fills.body?.ok === true && fills.body.fills?.length === 1,
+    "无行情时成交路径不可读");
+  assert(fills.body.fills[0].order_id === "ord-sec4-seed", "无行情时成交回执内容漂移");
+  const receipt = call("get", "/api/securities-trading/paper/orders/ord-sec4-seed/receipt");
+  assert(receipt.statusCode === 200 && receipt.body?.receipt?.order_id === "ord-sec4-seed",
+    "无行情时按订单 id 读回执失败");
+  const reconciliation = call("get", "/api/securities-trading/paper/accounts/pt-noquote/reconciliation");
+  assert(reconciliation.statusCode === 200 && reconciliation.body?.ok === true, "无行情时对账路径失败");
+
+  // 默认账本（未注入行情源）同样 no_quote，不默认成交
+  const bare = paperRouteHarness(new PaperFillLedger({ accountId: "pt-bare", startingCash: "100000" }));
+  const bareRejected = bare("post", "/api/securities-trading/paper/orders", {
+    sentence: "买入 100 股 600519",
+    ts: "2026-12-28T09:42:00Z",
+  });
+  assert(bareRejected.statusCode === 409 && bareRejected.body?.error?.code === "no_quote",
+    `无行情源默认账本应返回 no_quote：${bareRejected.statusCode} ${JSON.stringify(bareRejected.body)}`);
+  assert(!("receipt" in (bareRejected.body ?? {})), "默认账本 no_quote 不得带 receipt");
+
+  return `无实时行情下单返回 409 no_quote（无 receipt/fill、账本不变），`
+    + `只读账户/持仓/成交/回执/对账端点仍全部 200；无行情源默认账本同拒`;
+}
+
 // ── us-sec-limit-order 场景 ─────────────────────────────────────────────────
 function limitOrderRouteHarness(ledger) {
   const routes = { get: [], post: [] };
@@ -934,6 +1098,8 @@ const CHECKS = {
   "us-sec-deterministic-replay.acc-sec-replay-2": deterministicReplayAcc2,
   "us-sec-fill-receipt.acc-sec-fr-1": fillReceiptAcc1,
   "us-sec-fill-receipt.acc-sec-fr-2": fillReceiptAcc2,
+  "us-sec-market-order.acc-sec-3": marketOrderAcc3,
+  "us-sec-market-order.acc-sec-4": marketOrderNoQuoteAcc4,
   "us-sec-limit-order.acc-sec-limit-1": limitOrderAcc1,
   "us-sec-limit-order.acc-sec-limit-2": limitOrderAcc2,
   "us-sec-limit-order.acc-sec-limit-3": limitOrderAcc3,
