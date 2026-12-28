@@ -1,0 +1,178 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-006-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change agent-rbac-runtime-image-assets-evidence 收尾归档：执行 openspec archive agent-rbac-runtime-image-assets-evidence --yes 把活跃 change 整体移入 openspec/changes/archive/2026-12-29-agent-rbac-runtime-image-assets-evidence/（主 spec openspec/specs/rbac-runtime-image-assets/spec.md 归档前已同步，归档确认 already in sync 无改动）；同时按 change Workflow follow-up 在当前基线重跑确定性生成器 node scripts/rbac-host-wire-gen.mjs，收编基线新增的 GET /api/infra/ciyuan/summary 与 POST /api/tide/sprint/ownership，恢复 HOST_WIRE_CHECK OK（actions=963 writes=467 reads=496，未映射写路由仍仅 /api/rbac 控制面 8 条）；A1 验收命令链、契约测试 16/16、蓝图 strict、对象实例校验与 git diff --check 均通过。",
+    "changes": [
+      {
+        "area": "openspec/changes/agent-rbac-runtime-image-assets-evidence/ → openspec/changes/archive/2026-12-29-agent-rbac-runtime-image-assets-evidence/",
+        "description": "执行 openspec archive agent-rbac-runtime-image-assets-evidence --yes 收尾归档：.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、specs/rbac-runtime-image-assets/spec.md 共 5 个文件整体移入归档目录；输出 Task status: ✓ Complete、Specs to update: rbac-runtime-image-assets: update、Totals: + 0, ~ 0, - 0, → 0、Specs already in sync; no files changed、archived as '2026-12-29-agent-rbac-runtime-image-assets-evidence'（proposal.md Why 段超 1000 字符给出非阻断 warning）；活跃区不再残留 complete-but-open 的 agent-rbac-runtime-image-assets-evidence（archive-hygiene offender 列表移除本 change）。"
+      },
+      {
+        "area": "openspec/specs/rbac-runtime-image-assets/spec.md",
+        "description": "归档时核对主 spec 已由前置包同步落盘（与归档 delta 仅差 `## Requirements` vs `## ADDED Requirements`，2 条 Requirement 与 2 个 Scenario 正文逐字一致），openspec archive 判定 already in sync 未改写文件；openspec validate rbac-runtime-image-assets --type spec --strict 通过（Specification 'rbac-runtime-image-assets' is valid）。"
+      },
+      {
+        "area": "lib/rbac-host-routes.js",
+        "description": "按 change Workflow follow-up 重跑 node scripts/rbac-host-wire-gen.mjs：基线合入 commit 6add5f2f65 新增的宿主写路由 POST /api/tide/sprint/ownership 收编进 HOST_WRITE_ROUTE_TABLE（action=tide-sprint-ownership，kind=create，rbacAction=create），使 rbac-host-wire-gen --check 从 STALE（2 处过期）恢复通过；未手改生成规则或映射表。"
+      },
+      {
+        "area": "rbac/services/facet-host.json",
+        "description": "生成器同步 facet-host 清单：新增写动作 tide-sprint-ownership（POST /api/tide/sprint/ownership）与读动作 infra-ciyuan-summary（GET /api/infra/ciyuan/summary，来自基线 commit 4e8dc49a0c），动作总数由 961（466 写 + 495 读）更新为 963（467 写 + 496 读）；onboarding check --service facet-host 输出 actions=963 errors=0，盘点 unmappedWrites=8 仍全部为 /api/rbac 控制面。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-006-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps，refs 以相对路径指向归档 change、主 spec、生成物、生成器/onboarding 脚本、契约测试与 agent-rbac 蓝图；status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录；保留原 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/rbac-image-manifests.test.mjs && node scripts/rbac-host-wire-gen.mjs --check && node scripts/rbac-onboarding.mjs check --service facet-host && node scripts/rbac-onboarding.mjs domains",
+        "result": "归档后整条 A1 验收命令链 exit 0：tests 7 / pass 7 / fail 0；HOST_WIRE_CHECK OK HOST_WIRE actions=963 writes=467 reads=496；RBAC_ONBOARDING_CHECK OK services=1 actions=963 errors=0 warnings=1（唯一 warn 为内部系统未配 scan）；RBAC_DOMAINS OK domains=30/30 services=22 byStatus={\"http-api\":18,\"mcp-surface\":4,\"platform-host\":6,\"no-api\":2} errors=0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-host-wire.test.mjs test/rbac-host-inventory.test.mjs test/rbac-image-manifests.test.mjs",
+        "result": "重生成后运行 exit 0：tests 16 / pass 16 / fail 0 / cancelled 0 / skipped 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-host-inventory.mjs",
+        "result": "重生成后 exit 0，首行 HOST_INVENTORY total=1018 reads=512 writes=506 mappedWrites=498 unmappedWrites=8，8 条未映射写路由全部以 /api/rbac 开头（控制面）；重生成前曾为 total=1018 reads=512 writes=506 mappedWrites=497 unmappedWrites=9（多出 POST /api/tide/sprint/ownership）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-runtime-image-assets-evidence",
+        "result": "归档前 exit 0：agent-rbac-runtime-image-assets-evidence: 1 scenario declaration(s) valid；归档后 exit 0：agent-rbac-runtime-image-assets-evidence: no acceptance.yaml scenarios (ok)（该脚本只读活跃 change 目录，acceptance.yaml 原样保留在归档目录）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-runtime-image-assets-evidence --strict；openspec validate rbac-runtime-image-assets --type spec --strict",
+        "result": "归档前 Change 'agent-rbac-runtime-image-assets-evidence' is valid（exit 0）；归档后对主 spec 输出 Specification 'rbac-runtime-image-assets' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive agent-rbac-runtime-image-assets-evidence --yes",
+        "result": "exit 0：Task status: ✓ Complete；Specs to update: rbac-runtime-image-assets: update；Totals: + 0, ~ 0, - 0, → 0；Specs already in sync; no files changed；Change 'agent-rbac-runtime-image-assets-evidence' archived as '2026-12-29-agent-rbac-runtime-image-assets-evidence'（proposal.md 非阻断 warning：Why section should not exceed 1000 characters）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change agent-rbac-runtime-image-assets-evidence",
+        "result": "归档前 exit 0：ensure-purpose: agent-rbac-runtime-image-assets-evidence 已在 delta spec 带 Purpose（或无需补齐）",
+        "status": "passed"
+      },
+      {
+        "command": "diff openspec/specs/rbac-runtime-image-assets/spec.md openspec/changes/archive/2026-12-29-agent-rbac-runtime-image-assets-evidence/specs/rbac-runtime-image-assets/spec.md",
+        "result": "仅第 7 行 `## Requirements` vs `## ADDED Requirements` 差异，2 条 Requirement 与 2 个 Scenario 正文逐字一致（exit 1 因单行差异）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict",
+        "result": "输出包含 ✓ change/2026-12-29-agent-rbac-runtime-image-assets-evidence（本 change 归档校验通过）；整仓输出 Totals: 1203 passed, 505 failed (1708 items) 非零退出，失败项属其他并行 change/历史归档，超出本包 scope",
+        "status": "failed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "exit 0：product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 55；✔ strict 通过；us-rbac-runtime-image-assets 保持 status: ready 且 links.changes 含 agent-rbac-runtime-image-assets-evidence，本包未改蓝图",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "tests 4 / pass 3 / fail 1：归档前 offender 列表含 agent-rbac-runtime-image-assets-evidence (13/13)，归档后 offender 列表已不含本 change；剩余 30 个 complete-but-open change（agent-rbac-host-routes-catalog-evidence、bench-domain-units-evidence 等）属其他并行工作包 scope，本包未处理",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; console.log(JSON.stringify(validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-061321/pkt-006-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })))'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "整仓 openspec archive-hygiene 门禁仍因其他并行包未归档的 30 个 complete-but-open change 报红；本 change 已从 offender 列表移除，需并行包收口后整仓才转绿。",
+      "整仓 openspec validate --archived --strict 仍因其他并行 change/历史归档失败（1203 passed / 505 failed），本 change 的归档条目为 ✓ change/2026-12-29-agent-rbac-runtime-image-assets-evidence。",
+      "check-story-acceptance-decl.mjs 只检查活跃 change 目录，归档后对本 change 输出 no acceptance.yaml scenarios (ok)，不再复验归档内 acceptance.yaml；归档前已复核 1 scenario declaration(s) valid。",
+      "基线合入其他包新增 2 条路由（GET /api/infra/ciyuan/summary、POST /api/tide/sprint/ownership）后，本包重生成生成物为 963 动作（467 写 + 496 读），与归档 spec / 蓝图 history v55 中记录的 961（466 写 + 495 读）快照数值不同；本包按最小改动只更新生成物，未改写已归档材料与蓝图正文。",
+      "生产 Pod 内 rbac-onboarding.mjs domains 由 FAILED 转 OK 依赖下一次公开快照镜像发布（前置包 tasks.md 2.6 已记录当前线上镜像尚未含该修复），本包未重新发布或复检生产。",
+      "后续任何工作包新增或修改 facet/、server/ 宿主路由后，仍可能让 rbac-host-wire-gen --check 重新 STALE，需要在合并前重跑生成器并提交两份生成物。",
+      "故事 us-rbac-runtime-image-assets 的 status 保持 ready，由 Tide 门禁按 acceptance.yaml 与场景证据结算 verified；本包未修改蓝图正文、历史归档或台账。"
+    ],
+    "followUps": [
+      "其他并行工作包收口各自 complete-but-open 的 change，使整仓 archive-hygiene 门禁转绿。",
+      "下一次公开快照发布后，在 runtime 镜像 Pod 内复跑 node scripts/rbac-onboarding.mjs check --service facet-host && node scripts/rbac-onboarding.mjs domains，确认 domains 由 FAILED 转 OK。",
+      "后续新增宿主路由后重跑 node scripts/rbac-host-wire-gen.mjs 并提交 lib/rbac-host-routes.js 与 rbac/services/facet-host.json 两份生成物，保持 --check 绿；如需同步 spec/蓝图中的动作计数快照，另立收口包处理。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-runtime-image-assets-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-runtime-image-assets-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-runtime-image-assets-evidence/tasks.md"
+    },
+    {
+      "id": "change-spec-delta",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-runtime-image-assets-evidence/specs/rbac-runtime-image-assets/spec.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/rbac-runtime-image-assets/spec.md"
+    },
+    {
+      "id": "host-write-routes",
+      "path": "../../../../../lib/rbac-host-routes.js"
+    },
+    {
+      "id": "facet-host-service",
+      "path": "../../../../../rbac/services/facet-host.json"
+    },
+    {
+      "id": "host-wire-gen",
+      "path": "../../../../../scripts/rbac-host-wire-gen.mjs"
+    },
+    {
+      "id": "rbac-onboarding",
+      "path": "../../../../../scripts/rbac-onboarding.mjs"
+    },
+    {
+      "id": "image-manifests-test",
+      "path": "../../../../../test/rbac-image-manifests.test.mjs"
+    },
+    {
+      "id": "agent-rbac-blueprint",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-006 收尾归档 change agent-rbac-runtime-image-assets-evidence：openspec archive 移入 openspec/changes/archive/2026-12-29-agent-rbac-runtime-image-assets-evidence（主 spec 已同步，Specs already in sync），并按 Workflow follow-up 重跑 rbac-host-wire-gen 收编基线新增的 2 条路由（963 动作 = 467 写 + 496 读，--check 恢复 OK，未映射仅 /api/rbac 控制面 8 条）；补全变更摘要对象实例并记录真实验证结果、遗留风险与后续事项"
+    }
+  ]
+}
