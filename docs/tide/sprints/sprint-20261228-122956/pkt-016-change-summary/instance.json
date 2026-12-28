@@ -1,0 +1,106 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-016-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-rbac-juchuang-enforce 在当前 main 上补齐 fd-juchuang 剧创 enforce 的真跑验收脚本与契约测试：真起 fd-juchuang 8105（临时 SQLite + 业务 Bearer dev token）+ Facet 3182 + rbac-proxy 3196，落库 189 条核心角色策略（viewer 39 / operator 73 / admin 77）走 shadow → enforce，实测 JUCHUANG_ENFORCE_ACCEPTANCE 13/13 passed，证明 RBAC 身份层与业务 Bearer 鉴权层正交且不改业务鉴权代码。",
+    "changes": [
+      {
+        "area": "scripts/rbac-juchuang-acceptance.mjs",
+        "description": "新增 fd-juchuang 剧创 enforce 真跑验收脚本：真起真实上游 uvicorn fd_juchuang_api.main:app（默认 8105，临时 SQLite，FD_JUCHUANG_AUTH_DEV_TOKENS=token1=user_a）、独立 Facet 裁决点（3182，tide 库隔离 schema juchuang_acceptance）与 rbac-proxy（3196，rbac/services/juchuang.json 清单 enforce）；落库团队授权 juchuang-acceptance + viewer(39)/operator(73)/admin(77) 共 189 条核心策略（岗位声明带团队前缀满足岗位 ⊆ 团队保存期校验）；先 shadow 验证 viewer GET /api/v1/screenplay/projects 200 allow、viewer POST 201 落 shadow-blocked-jc 且 verdict=deny/mode=shadow、operator POST 201 落 shadow-allowed-jc；再切 enforce 验证 viewer GET 200 allow（2 条影子项目）、viewer POST 403 RBAC_DENIED 且再查仍 2 条、operator POST 201 落 enforce-allowed-jc 且再查 3 条、无 RBAC 凭证 POST 401（RBAC_IDENTITY_INVALID/reason 含 RBAC_IDENTITY_REQUIRED）、撤销 juchuang-viewer-get-api-v1-screenplay-projects 即拒 403 与同 ID 恢复后 200、RBAC 放行但缺业务 Bearer 时上游仍 401（两层鉴权正交）；结束清理隔离 schema 与子进程，缺真实上游/依赖时以 BLOCKED(needs-environment) 退出 2。"
+      },
+      {
+        "area": "test/rbac-juchuang-enforce.test.mjs",
+        "description": "新增契约测试：锁定 juchuang 清单 enforce/rollout.stage=enforce/identity.require=true/77 动作与 viewer 39/operator 73/admin * 角色隔离（viewer 含 get-api-v1-screenplay-projects 不含 post-api-v1-screenplay-projects）；锁定 plan --service juchuang 生成 189 条 viewer/operator/admin 核心策略模板可直接 validatePolicy 落库并保留 screenwriter 49 / storyboard_artist 46 / quality_reviewer 44 / director 75 业务角色模板；锁定验收脚本 8105/3182/3196 端口、13 项检查、shadow→enforce 落库证据与业务 Bearer 正交串；A3 跑 onboarding check 断言 errors=[]、services>=20、juchuang 动作 77 且（有真实仓库时）scan 77/77、enforce 覆盖>=7 含 juchuang。"
+      },
+      {
+        "area": "docs/rbac-service-onboarding.md（6.6 剧创 fd-juchuang 节）",
+        "description": "在剧创试点记录末尾补充复跑说明：node scripts/rbac-juchuang-acceptance.mjs（隔离 schema、189 条策略、JUCHUANG_ENFORCE_ACCEPTANCE 13/13 输出与覆盖场景）与契约测试 node --test test/rbac-juchuang-enforce.test.mjs，便于后续按同一入口复验。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-122956/pkt-016-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全变更摘要对象实例（summary/changes/verification/risks/followUps 与 refs），status 置 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/rbac-juchuang-acceptance.mjs",
+        "result": "READY upstream http://127.0.0.1:8105 (fd_juchuang_api.main:app) / READY facet http://127.0.0.1:3182 / READY rbac-proxy http://127.0.0.1:3196 mode=shadow → mode=enforce；JUCHUANG_ENFORCE_ACCEPTANCE 13/13 passed（shadow viewer GET 200 allow；viewer POST 201 落 shadow-blocked-jc verdict=deny mode=shadow；operator POST 201 落 shadow-allowed-jc count=2；enforce active-core=189/189；viewer GET 200 allow count=2；viewer POST 403 RBAC_DENIED；拒绝后再查仍 2 条；operator POST 201 落 enforce-allowed-jc；再查 3 条；无 RBAC 凭证 401；撤销 viewer 读策略下一 GET 403、恢复同 ID 下一 GET 200；RBAC 放行但缺业务 Bearer 上游 401 missing bearer token），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-juchuang-enforce.test.mjs test/rbac-onboarding.test.mjs test/rbac-business-roles.test.mjs test/rbac-service-manifest.test.mjs test/rbac-manifest-gate.test.mjs",
+        "result": "tests 26 / pass 25 / fail 0 / skipped 1（仅 rbac-onboarding 的 ERP sibling 仓库用例因工作树父目录无 fd-erp-vertical-api 跳过；juchuang 契约测试 4/4 通过）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --json --repos-root /Users/chengsishi/finddata",
+        "result": "ok=true，services=22，totalActions=2177，errors=[]，warnings=1（zhiyantai-internal 本地仓库不存在跳过扫描，与 juchuang 无关）；juchuang 行 mode=enforce、actions=77、scan 77/77 routes、uncoveredWrites=[]、staleActions=[]、errors=[]、warnings=[]；22 份清单均 enforce 且含 juchuang，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node_modules/.bin/biome check scripts/rbac-juchuang-acceptance.mjs test/rbac-juchuang-enforce.test.mjs",
+        "result": "Checked 2 files in 106ms. No fixes applied.（0 警告 0 错误），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无空白错误/冲突标记，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "验收脚本依赖本机 /Users/chengsishi/finddata/fd-juchuang 真实上游（.venv uvicorn）、tide/facet 库 PostgreSQL 与 node_modules；本次本地用被 .gitignore 忽略的 node_modules 软链指向 /Users/chengsishi/finddata/paas/node_modules 后真跑 13/13 通过。缺任一环境会输出 BLOCKED(needs-environment) 并以 2 退出，不伪造通过。",
+      "蓝图 A3 原文的 services=20/actions=1016/warnings=0 是早期基线；当前 main 已有 22 份清单（actions 合计 2177，本机因 zhiyantai-internal 仓库不存在留 1 条无关告警），契约测试按当前 main 断言 services>=20、errors=0、juchuang 77/77 与 enforce 覆盖>=7 含 juchuang，不修改蓝图数字。",
+      "实证覆盖 /api/v1/screenplay/projects 的读与写路由及业务 Bearer 正交；其余 75 个动作已按同一清单生成策略模板并通过 validatePolicy，但未逐条发起真实上游请求。",
+      "上次候选落地 main 曾在 lib/rbac-host-routes.js / rbac/services/facet-host.json / server.js 冲突；本次基于当前 main 重做且未改动这三个文件（juchuang 清单与 enforce 已在 main 中），无该冲突面。"
+    ],
+    "followUps": [
+      "后续 juchuang 清单或 rbac-proxy 策略语义变更后，复用 node scripts/rbac-juchuang-acceptance.mjs 复跑 A1/A2 场景。",
+      "若需覆盖 77 个动作的全量实证，可在同一隔离 schema 下按动作扩展验收脚本的读写取样。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "juchuang-manifest",
+      "path": "../../../../../rbac/services/juchuang.json"
+    },
+    {
+      "id": "acceptance-script",
+      "path": "../../../../../scripts/rbac-juchuang-acceptance.mjs"
+    },
+    {
+      "id": "contract-test",
+      "path": "../../../../../test/rbac-juchuang-enforce.test.mjs"
+    },
+    {
+      "id": "onboarding-doc",
+      "path": "../../../../../docs/rbac-service-onboarding.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-016 收口：补全 blocks 与 refs（fd-juchuang 真跑验收脚本、契约测试、onboarding 复跑说明与当前 main 实测 13/13 结果），status 置 review"
+    }
+  ]
+}
