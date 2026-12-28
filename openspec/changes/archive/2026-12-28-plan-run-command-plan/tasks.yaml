@@ -1,0 +1,49 @@
+tasks:
+  - id: c1
+    kind: implement
+    role: tide-implementer
+    files:
+      - facet/cli/plan-commands.mjs
+      - test/execution-plan-cli.test.mjs
+      - docs/ai-work-plan.md
+    acceptance:
+      - id: a1
+        kind: command-succeeds
+        target: node --test test/execution-plan-cli.test.mjs
+      - id: a2
+        kind: file-contains
+        expect: else if (cmd === "run")
+        target: facet/cli/plan-commands.mjs
+      - id: a3
+        kind: file-contains
+        expect: async function runRun(
+        target: facet/cli/plan-commands.mjs
+      - id: a4
+        kind: file-contains
+        expect: facet plan run
+        target: docs/ai-work-plan.md
+      - id: a5
+        kind: file-contains
+        expect: '"run"'
+        target: test/execution-plan-cli.test.mjs
+      - id: a6
+        kind: command-succeeds
+        target: node --test test/execution-plan.test.mjs test/execution-plan-tide.test.mjs
+    cls: codeable
+    title: 实现 facet plan run 子命令并补测试与文档
+    inputs: []
+    cluster: cluster-1
+    priority: 1
+goalId: plan-run-command
+planId: plan-run-command-plan
+source: execution-plan/1
+mergeMode: manual
+objective: >-
+  为 facet CLI 增加 `facet plan run --file <goal.json> --repo <repo> [--harness doubao] [--out plan.json]` 子命令：复用现有
+  runPropose 生成并保存执行计划，再对生成的 planId 复用 runApply 物化到 Tide 台账，最后返回包含 planId、applied、summary 的 JSON。保持现有
+  propose/apply/status 行为不变，补充 CLI 测试与 docs/ai-work-plan.md 文档。
+mergeAfter: []
+planAcceptance:
+  - node --test test/execution-plan-cli.test.mjs 通过
+  - facet/cli/plan-commands.mjs 中已注册 run 子命令并可经 facet plan run 调用
+mergeAcceptance: []
