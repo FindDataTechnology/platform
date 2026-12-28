@@ -1,6 +1,6 @@
 {
   "schema": "domains-site/v1",
-  "generatedAt": "2026-12-28T22:14:54+00:00",
+  "generatedAt": "2026-12-28T22:21:28+00:00",
   "lines": [
     {
       "id": "lex",
@@ -2065,9 +2065,13 @@
         ],
         "included": {
           "packs": [
-            "柏讯 · 模拟交易套件"
+            "柏讯 · 模拟交易工作台"
           ],
-          "skills": [],
+          "skills": [
+            "paper-trading-conversation",
+            "paper-trading-strategy",
+            "paper-trading-market-inspection"
+          ],
           "mcp": [
             "fd-paper-trading",
             "fd-quant"
@@ -2907,8 +2911,8 @@
         "url": "https://qicai.finddatatech.cloud/"
       },
       "access": "none",
-      "intro": "教育不缺内容，缺可信来源与能跟着学的闭环：每条素材带许可层、可回访来源与采集时间，人可在启材网页检索订阅、智能体经匿名只读 MCP 取同一份记录。目录之上长出教学能力——「启材 · 学习伙伴」按 208 个微积分知识点图谱做先修门控（掌握度 0.75）与 FSRS-6 到期复习，学生在 qicai.finddatatech.cloud/learn 直接上课；「启材 · 备课套件」v6 取料备课、生成互动课堂，并按同一份学习状态评测。商业平台只存元数据与外链，不取正文。",
-      "intro_en": "Education does not lack content; it lacks trustworthy sources and a learning loop that follows the learner. Every item carries a license tier, re-checkable source and ingestion time; people search and subscribe on Qicai, agents read the same records via the anonymous read-only MCP. Teaching capabilities grow out of the catalog: Qicai Learning Companion uses a 208-node calculus knowledge graph with prerequisite gating (mastery 0.75) and an FSRS-6 due-review queue, and learners study directly at qicai.finddatatech.cloud/learn; Qicai Lesson-Prep Suite v6 plans lessons from licensed materials, runs interactive classrooms and evaluates against the same learning state. Commercial platforms are cataloged as metadata plus external link only — no body text is taken.",
+      "intro": "教育不缺内容，缺可信来源与能跟着学的闭环：每条素材带许可层、可回访来源与采集时间，人可在启材网页检索订阅、智能体经匿名只读 MCP 取同一份记录。目录之上长出教学能力——「启材 · 教与学工作台」把许可目录备课与学习闭环合一：按 208 个微积分知识点图谱做先修门控（掌握度 0.75）与 FSRS-6 到期复习，学生在 qicai.finddatatech.cloud/learn 直接上课；同一工作台从许可目录取料备课、生成互动课堂，并按同一份学习状态评测。商业平台只存元数据与外链，不取正文。",
+      "intro_en": "Education does not lack content; it lacks trustworthy sources and a learning loop that follows the learner. Every item carries a license tier, re-checkable source and ingestion time; people search and subscribe on Qicai, agents read the same records via the anonymous read-only MCP. Teaching capabilities grow out of the catalog: Qicai Teaching & Learning Workbench uses a 208-node calculus knowledge graph with prerequisite gating (mastery 0.75) and an FSRS-6 due-review queue, and learners study directly at qicai.finddatatech.cloud/learn; the same workbench plans lessons from licensed materials, runs interactive classrooms and evaluates against the same learning state. Commercial platforms are cataloged as metadata plus external link only — no body text is taken.",
       "state": "surface-only",
       "externalLinkAllowed": false,
       "dossier": {
@@ -2920,12 +2924,12 @@
             "en": "Every item carries a license tier, re-checkable source and ingestion time; people and agents read the same records"
           },
           {
-            "zh": "「启材 · 学习伙伴」按 208 个知识点图谱做先修门控与 FSRS-6 到期复习，学生可在 /learn 直接上课",
-            "en": "Qicai Learning Companion gates on a 208-node knowledge graph and schedules FSRS-6 reviews, with a student page at /learn"
+            "zh": "「启材 · 教与学工作台」的复习路径按 208 个知识点图谱做先修门控与 FSRS-6 到期复习，学生可在 /learn 直接上课",
+            "en": "The Qicai Teaching & Learning Workbench schedules prerequisite-gated FSRS-6 reviews on a 208-node knowledge graph, with a student page at /learn"
           },
           {
-            "zh": "「启材 · 备课套件」v6 从许可目录取料备课、生成互动课堂，并用同一份学习状态评测",
-            "en": "Qicai Lesson-Prep Suite v6 plans lessons from licensed materials, runs interactive classrooms and evaluates against the same learning state"
+            "zh": "工作台从许可目录取料备课、生成互动课堂，并用同一份学习状态评测",
+            "en": "The workbench plans lessons from licensed materials, runs interactive classrooms and evaluates against the same learning state"
           }
         ],
         "quickstart": "打开启材学习页，让学习伙伴按我的学习状态列出今天该复习的知识点与原因。",
@@ -2972,8 +2976,7 @@
         ],
         "included": {
           "packs": [
-            "启材 · 备课套件",
-            "启材 · 学习伙伴"
+            "启材 · 教与学工作台"
           ],
           "skills": [
             "edu-lesson-plan",
@@ -3041,8 +3044,8 @@
               "en": "No continuous record of what a learner has mastered; prerequisite gaps and forgetting curves go unmanaged"
             },
             "evidence": {
-              "zh": "「启材 · 学习伙伴」与「启材 · 备课套件」v6 共用 edu-learning 8 工具：208 个微积分知识点、46 个错因、279 条 hard + 25 条 soft 先修边、掌握度 0.75 先修门控、慢答 90 秒/权重 0.4、FSRS-6 learn_due 队列；/learn 以匿名 cookie 记录 plan/turn/attempt/state/due（2026-12-26 实测）",
-              "en": "Qicai Learning Companion and Qicai Lesson-Prep Suite v6 share the 8-tool edu-learning MCP: 208 calculus knowledge points, 46 misconception tags, 279 hard + 25 soft prerequisite edges, mastery gate 0.75, slow-answer threshold 90s/weight 0.4, and FSRS-6 learn_due queue; /learn records plan/turn/attempt/state/due under an anonymous cookie identity (live 2026-12-26)"
+              "zh": "工作台内学习伙伴与备课两条线共用 edu-learning 8 工具：208 个微积分知识点、46 个错因、279 条 hard + 25 条 soft 先修边、掌握度 0.75 先修门控、慢答 90 秒/权重 0.4、FSRS-6 learn_due 队列；/learn 以匿名 cookie 记录 plan/turn/attempt/state/due（2026-12-26 实测）",
+              "en": "The workbench's learning companion and lesson-prep paths share the 8-tool edu-learning MCP: 208 calculus knowledge points, 46 misconception tags, 279 hard + 25 soft prerequisite edges, mastery gate 0.75, slow-answer threshold 90s/weight 0.4, and FSRS-6 learn_due queue; /learn records plan/turn/attempt/state/due under an anonymous cookie identity (live 2026-12-26)"
             }
           },
           {
@@ -3051,8 +3054,8 @@
               "en": "People on the web and agents on the API see different records, and lesson-prep and learning tools are disconnected"
             },
             "evidence": {
-              "zh": "启材网页、/learn 与 edu-catalog/edu-classroom/edu-learning MCP 共用同一后端目录与学习状态；公开 pack「启材 · 学习伙伴」6jqSKVYBlwmAAZkWwBq_Lg（v1）与「启材 · 备课套件」FOiQib_-akGSs2Z7A6ptSQ（v6）均在 FACET 可安装（2026-12-26 实测 200）",
-              "en": "Qicai web, /learn and the edu-catalog / edu-classroom / edu-learning MCPs share one backend catalog and learning state; public packs Qicai Learning Companion 6jqSKVYBlwmAAZkWwBq_Lg (v1) and Qicai Lesson-Prep Suite FOiQib_-akGSs2Z7A6ptSQ (v6) are both installable on FACET (live 200, 2026-12-26)"
+              "zh": "启材网页、/learn 与 edu-catalog/edu-classroom/edu-learning MCP 共用同一后端目录与学习状态；公开 pack「启材 · 教与学工作台」FOiQib_-akGSs2Z7A6ptSQ（v9）可在 FACET 安装（2026-12-29 实测 200）",
+              "en": "Qicai web, /learn and the edu-catalog / edu-classroom / edu-learning MCPs share one backend catalog and learning state; public pack Qicai Teaching & Learning Workbench FOiQib_-akGSs2Z7A6ptSQ (v9) is installable on FACET (live 200, 2026-12-29)"
             }
           }
         ],
@@ -3188,7 +3191,7 @@
         },
         {
           "kind": "facet_pack",
-          "url": "https://facet.finddatatech.cloud/#/packs/6jqSKVYBlwmAAZkWwBq_Lg",
+          "url": "https://facet.finddatatech.cloud/#/packs/FOiQib_-akGSs2Z7A6ptSQ",
           "verified_at": "2026-12-26"
         }
       ],
@@ -3206,14 +3209,14 @@
         {
           "problem_zh": "学习者之前学过什么没有连续记录，先修缺口与遗忘曲线没人管",
           "problem_en": "No continuous record of what a learner has mastered; prerequisite gaps and forgetting curves go unmanaged",
-          "evidence_zh": "「启材 · 学习伙伴」与「启材 · 备课套件」v6 共用 edu-learning 8 工具：208 个微积分知识点、46 个错因、279 条 hard + 25 条 soft 先修边、掌握度 0.75 先修门控、慢答 90 秒/权重 0.4、FSRS-6 learn_due 队列；/learn 以匿名 cookie 记录 plan/turn/attempt/state/due（2026-12-26 实测）",
-          "evidence_en": "Qicai Learning Companion and Qicai Lesson-Prep Suite v6 share the 8-tool edu-learning MCP: 208 calculus knowledge points, 46 misconception tags, 279 hard + 25 soft prerequisite edges, mastery gate 0.75, slow-answer threshold 90s/weight 0.4, and FSRS-6 learn_due queue; /learn records plan/turn/attempt/state/due under an anonymous cookie identity (live 2026-12-26)"
+          "evidence_zh": "工作台内学习伙伴与备课两条线共用 edu-learning 8 工具：208 个微积分知识点、46 个错因、279 条 hard + 25 条 soft 先修边、掌握度 0.75 先修门控、慢答 90 秒/权重 0.4、FSRS-6 learn_due 队列；/learn 以匿名 cookie 记录 plan/turn/attempt/state/due（2026-12-26 实测）",
+          "evidence_en": "The workbench's learning companion and lesson-prep paths share the 8-tool edu-learning MCP: 208 calculus knowledge points, 46 misconception tags, 279 hard + 25 soft prerequisite edges, mastery gate 0.75, slow-answer threshold 90s/weight 0.4, and FSRS-6 learn_due queue; /learn records plan/turn/attempt/state/due under an anonymous cookie identity (live 2026-12-26)"
         },
         {
           "problem_zh": "人查网页、智能体调 API 看到的不是同一份记录，备课与学习工具彼此断开",
           "problem_en": "People on the web and agents on the API see different records, and lesson-prep and learning tools are disconnected",
-          "evidence_zh": "启材网页、/learn 与 edu-catalog/edu-classroom/edu-learning MCP 共用同一后端目录与学习状态；公开 pack「启材 · 学习伙伴」6jqSKVYBlwmAAZkWwBq_Lg（v1）与「启材 · 备课套件」FOiQib_-akGSs2Z7A6ptSQ（v6）均在 FACET 可安装（2026-12-26 实测 200）",
-          "evidence_en": "Qicai web, /learn and the edu-catalog / edu-classroom / edu-learning MCPs share one backend catalog and learning state; public packs Qicai Learning Companion 6jqSKVYBlwmAAZkWwBq_Lg (v1) and Qicai Lesson-Prep Suite FOiQib_-akGSs2Z7A6ptSQ (v6) are both installable on FACET (live 200, 2026-12-26)"
+          "evidence_zh": "启材网页、/learn 与 edu-catalog/edu-classroom/edu-learning MCP 共用同一后端目录与学习状态；公开 pack「启材 · 教与学工作台」FOiQib_-akGSs2Z7A6ptSQ（v9）可在 FACET 安装（2026-12-29 实测 200）",
+          "evidence_en": "Qicai web, /learn and the edu-catalog / edu-classroom / edu-learning MCPs share one backend catalog and learning state; public pack Qicai Teaching & Learning Workbench FOiQib_-akGSs2Z7A6ptSQ (v9) is installable on FACET (live 200, 2026-12-29)"
         }
       ],
       "uses": [
@@ -3399,8 +3402,8 @@
               "en": "Bundle install requires backend login; no subscribe-to-install entry"
             },
             "evidence": {
-              "zh": "pack 详情页含「订阅安装」入口，安装后进壹座 workspace 或 CLI 可用；「启材 · 学习伙伴」(6jqSKVYBlwmAAZkWwBq_Lg) 等公开 pack 可直接安装（2026-12-26 实测）",
-              "en": "Pack detail pages expose subscribe-to-install; installed packs are available in a Base workspace or the CLI; public packs such as Qicai Learning Companion (6jqSKVYBlwmAAZkWwBq_Lg) install directly (live 2026-12-26)"
+              "zh": "pack 详情页含「订阅安装」入口，安装后进壹座 workspace 或 CLI 可用；「启材 · 教与学工作台」(FOiQib_-akGSs2Z7A6ptSQ) 等公开 pack 可直接安装（2026-12-26 实测）",
+              "en": "Pack detail pages expose subscribe-to-install; installed packs are available in a Base workspace or the CLI; public packs such as Qicai Teaching & Learning Workbench (FOiQib_-akGSs2Z7A6ptSQ) install directly (live 2026-12-29)"
             }
           }
         ],
@@ -3416,8 +3419,8 @@
           "title": "市场公开目录（示例 3 条 / 共 167）",
           "source": "facet.finddatatech.cloud /api/packs · 2026-12-26",
           "as_of": "2026-12-26",
-          "body": "{\"total\":167,\"packs\":[{\"name\":\"柏讯 · 投研交易舱\",\"category\":\"fleet\"},{\"name\":\"柏讯 · 策略工坊\",\"category\":\"wire\"},{\"name\":\"柏讯 · 模拟交易套件\",\"category\":\"wire\"}]}",
-          "body_en": "{\"total\":167,\"packs\":[{\"name\":\"Wire · Research Trading Cockpit\",\"category\":\"fleet\"},{\"name\":\"Wire · Strategy Workshop\",\"category\":\"wire\"},{\"name\":\"Wire · Paper Trading Suite\",\"category\":\"wire\"}]}",
+          "body": "{\"total\":167,\"packs\":[{\"name\":\"柏讯 · 投研交易舱\",\"category\":\"fleet\"},{\"name\":\"柏讯 · 策略工坊\",\"category\":\"wire\"},{\"name\":\"柏讯 · 模拟交易工作台\",\"category\":\"wire\"}]}",
+          "body_en": "{\"total\":167,\"packs\":[{\"name\":\"Wire · Research Trading Cockpit\",\"category\":\"fleet\"},{\"name\":\"Wire · Strategy Workshop\",\"category\":\"wire\"},{\"name\":\"柏讯 · 模拟交易工作台\",\"category\":\"wire\"}]}",
           "title_en": "Public market catalog (3 of 167)"
         },
         "screens": [
@@ -3444,8 +3447,8 @@
           "product"
         ],
         "expected": {
-          "zh": "{\"total\":167,\"packs\":[{\"name\":\"柏讯 · 投研交易舱\",\"category\":\"fleet\"},{\"name\":\"柏讯 · 策略工坊\",\"category\":\"wire\"},{\"name\":\"柏讯 · 模拟交易套件\",\"category\":\"wire\"}]}",
-          "en": "{\"total\":167,\"packs\":[{\"name\":\"Wire · Research Trading Cockpit\",\"category\":\"fleet\"},{\"name\":\"Wire · Strategy Workshop\",\"category\":\"wire\"},{\"name\":\"Wire · Paper Trading Suite\",\"category\":\"wire\"}]}",
+          "zh": "{\"total\":167,\"packs\":[{\"name\":\"柏讯 · 投研交易舱\",\"category\":\"fleet\"},{\"name\":\"柏讯 · 策略工坊\",\"category\":\"wire\"},{\"name\":\"柏讯 · 模拟交易工作台\",\"category\":\"wire\"}]}",
+          "en": "{\"total\":167,\"packs\":[{\"name\":\"Wire · Research Trading Cockpit\",\"category\":\"fleet\"},{\"name\":\"Wire · Strategy Workshop\",\"category\":\"wire\"},{\"name\":\"柏讯 · 模拟交易工作台\",\"category\":\"wire\"}]}",
           "source": "facet.finddatatech.cloud /api/packs · 2026-12-26",
           "as_of": "2026-12-26"
         },
@@ -3527,8 +3530,8 @@
         {
           "problem_zh": "套装安装需登录后台，无订阅安装入口",
           "problem_en": "Bundle install requires backend login; no subscribe-to-install entry",
-          "evidence_zh": "pack 详情页含「订阅安装」入口，安装后进壹座 workspace 或 CLI 可用；「启材 · 学习伙伴」(6jqSKVYBlwmAAZkWwBq_Lg) 等公开 pack 可直接安装（2026-12-26 实测）",
-          "evidence_en": "Pack detail pages expose subscribe-to-install; installed packs are available in a Base workspace or the CLI; public packs such as Qicai Learning Companion (6jqSKVYBlwmAAZkWwBq_Lg) install directly (live 2026-12-26)"
+          "evidence_zh": "pack 详情页含「订阅安装」入口，安装后进壹座 workspace 或 CLI 可用；「启材 · 教与学工作台」(FOiQib_-akGSs2Z7A6ptSQ) 等公开 pack 可直接安装（2026-12-26 实测）",
+          "evidence_en": "Pack detail pages expose subscribe-to-install; installed packs are available in a Base workspace or the CLI; public packs such as Qicai Teaching & Learning Workbench (FOiQib_-akGSs2Z7A6ptSQ) install directly (live 2026-12-29)"
         }
       ],
       "uses": [
@@ -3890,9 +3893,15 @@
         ],
         "included": {
           "packs": [
-            "萬星 · 本地内容发布套件"
+            "萬星 · 视频创作与发布工作台"
           ],
-          "skills": [],
+          "skills": [
+            "fd-vaas-video-studio",
+            "fd-vaas-pull-from-cloud",
+            "fd-vaas-login",
+            "fd-vaas-publish-docs",
+            "fd-vaas-publish-videos"
+          ],
           "mcp": [
             "vaas-wanxing"
           ],
@@ -5521,8 +5530,8 @@
           "verified_at": "2026-12-26"
         }
       ],
-      "description": "edu-catalog MCP 暴露 edu_search/edu_item_detail/edu_overview 只读工具，返回 license_tier、source_url、ingested_at；启材官网与 /learn 学习页为检索、订阅与上课面。edu-learning MCP 提供 8 个学习工具（含先修门控、慢答检测与 FSRS-6 learn_due），「启材 · 学习伙伴」与「启材 · 备课套件」v6 共用同一份目录与学习状态。",
-      "description_en": "edu-catalog MCP exposes read-only edu_search/edu_item_detail/edu_overview returning license_tier, source_url, ingested_at; the Qicai site and /learn are the search, subscribe and study faces. edu-learning MCP provides 8 learning tools (prerequisite gating, slow-answer detection, FSRS-6 learn_due), shared by Qicai Learning Companion and Qicai Lesson-Prep Suite v6.",
+      "description": "edu-catalog MCP 暴露 edu_search/edu_item_detail/edu_overview 只读工具，返回 license_tier、source_url、ingested_at；启材官网与 /learn 学习页为检索、订阅与上课面。edu-learning MCP 提供 8 个学习工具（含先修门控、慢答检测与 FSRS-6 learn_due），工作台把备课与学习两条能力线接到同一份目录与学习状态。",
+      "description_en": "edu-catalog MCP exposes read-only edu_search/edu_item_detail/edu_overview returning license_tier, source_url, ingested_at; the Qicai site and /learn are the search, subscribe and study faces. edu-learning MCP provides 8 learning tools (prerequisite gating, slow-answer detection, FSRS-6 learn_due), shared by the workbench's lesson-prep and learning paths.",
       "used_by": [
         "education"
       ]
