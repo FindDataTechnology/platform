@@ -191,9 +191,126 @@ test("真实 loopback HTTP：下单 → 回执 → 摘要 → 对账（手续费
     assert.equal(rec.body.reconciliation.cash.expected_without_fees, "99398");
     assert.equal(rec.body.reconciliation.cash.fees_total, "6.12");
     assert.equal(rec.body.reconciliation.cash.expected, "99391.88");
+
+    // 持仓双轴拆解 + 格证据：真实 HTTP 路径（含 %3A%3A 解码），无 provider 时取价口径回退最近成交价
+    const breakdown = await get("/accounts/pt-http/breakdown");
+    assert.equal(breakdown.status, 200);
+    assert.equal(breakdown.body.ok, true);
+    assert.equal(breakdown.body.schema, "securities-portfolio-breakdown/1");
+    assert.equal(breakdown.body.account.cash_balance, "99391.88");
+    assert.equal(breakdown.body.account.market_value, "672");
+    assert.equal(breakdown.body.account.equity, "100063.88");
+    assert.equal(breakdown.body.account.total_pnl, "63.88");
+    assert.deepEqual(breakdown.body.by_symbol.map((g) => [g.symbol, g.quantity, g.market_value, g.realized_pnl, g.pnl]), [
+      ["007355", "60", "672", "28", "63.88"],
+    ]);
+    assert.deepEqual(breakdown.body.by_strategy.map((g) => [g.strategy, g.market_value, g.pnl]), [
+      ["default", "672", "63.88"],
+    ]);
+    assert.deepEqual(breakdown.body.valuations, [{
+      symbol: "007355", price: "11.2", source: "last_fill_price", as_of: "2026-12-27T01:10:00Z", reference: "order:http-o-2",
+    }]);
+    assert.equal(breakdown.body.reconciliation.ok, true, JSON.stringify(breakdown.body.reconciliation.errors));
+
+    const cellPath = breakdown.body.cells[0].evidence_path.replace("/api/securities-trading/paper", "");
+    assert.equal(cellPath, "/accounts/pt-http/breakdown/cells/007355%3A%3Adefault");
+    const evidence = await get(cellPath);
+    assert.equal(evidence.status, 200);
+    assert.equal(evidence.body.kind, "cell_evidence");
+    assert.equal(evidence.body.cell.cell_id, "007355::default");
+    assert.deepEqual(evidence.body.fills.map((f) => f.order_id), ["http-o-1", "http-o-2"]);
+    assert.equal(evidence.body.valuation.source, "last_fill_price");
+    assert.equal(evidence.body.calculation.steps.find((s) => s.id === "pnl").result.pnl, "63.88");
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test("拆解 REST：POST 带 strategy → GET breakdown 双轴分组 → GET cell 证据；404/409/400 具名映射", () => {
+  const marks = {
+    "600519": { price: "15", source: "researcher_mark", as_of: "2026-12-28T08:00:00Z" },
+    "007355": { price: "7.5", source: "researcher_mark", as_of: "2026-12-28T08:00:00Z" },
+  };
+  const ledger = new PaperFillLedger({
+    accountId: "pt-bd",
+    startingCash: "100000",
+    markPriceProvider: ({ symbol }) => marks[symbol] ?? null,
+  });
+  const { call } = harness(ledger);
+  const fills = [
+    ["bd-1", "600519", "BUY", "100", "10", "5", "trend", "2026-12-20T01:00:00Z"],
+    ["bd-2", "600519", "BUY", "50", "12", "3", "mean-revert", "2026-12-21T01:00:00Z"],
+    ["bd-3", "007355", "BUY", "200", "5", "2", "trend", "2026-12-22T01:00:00Z"],
+    ["bd-4", "600519", "SELL", "40", "13", "2.08", "trend", "2026-12-23T01:00:00Z"],
+    ["bd-5", "007355", "BUY", "100", "6", "1.5", "value", "2026-12-24T01:00:00Z"],
+  ];
+  for (const [order_id, symbol, side, quantity, price, fee, strategy, ts] of fills) {
+    const res = call("post", "/api/securities-trading/paper/orders", { order_id, symbol, side, quantity, price, fee, strategy, ts });
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    assert.equal(res.body.receipt.strategy, strategy);
+  }
+
+  const breakdown = call("get", "/api/securities-trading/paper/accounts/pt-bd/breakdown");
+  assert.equal(breakdown.statusCode, 200);
+  assert.equal(breakdown.body.ok, true);
+  assert.equal(breakdown.body.schema, "securities-portfolio-breakdown/1");
+  assert.equal(breakdown.body.account.market_value, "3900");
+  assert.equal(breakdown.body.account.equity, "101206.42");
+  assert.equal(breakdown.body.account.total_pnl, "1206.42");
+  assert.deepEqual(breakdown.body.by_symbol.map((g) => [g.symbol, g.market_value, g.pnl]), [
+    ["007355", "2250", "646.5"],
+    ["600519", "1650", "559.92"],
+  ]);
+  assert.deepEqual(breakdown.body.by_strategy.map((g) => [g.strategy, g.market_value, g.pnl]), [
+    ["mean-revert", "750", "147"],
+    ["trend", "2400", "910.92"],
+    ["value", "750", "148.5"],
+  ]);
+  assert.equal(breakdown.body.cells.length, 4);
+  assert.equal(breakdown.body.reconciliation.ok, true, JSON.stringify(breakdown.body.reconciliation.errors));
+
+  // 按 cell 给出的 evidence_path 展开证据（Express 路径参数解码 %3A%3A）
+  const cell = breakdown.body.cells.find((c) => c.cell_id === "600519::trend");
+  assert.ok(cell);
+  assert.equal(cell.evidence_path, "/api/securities-trading/paper/accounts/pt-bd/breakdown/cells/600519%3A%3Atrend");
+  const evidence = call("get", cell.evidence_path);
+  assert.equal(evidence.statusCode, 200);
+  assert.equal(evidence.body.ok, true);
+  assert.equal(evidence.body.kind, "cell_evidence");
+  assert.equal(evidence.body.cell.pnl, "412.92");
+  assert.deepEqual(evidence.body.fills.map((f) => [f.order_id, f.side, f.cost_removed, f.realized_pnl]), [
+    ["bd-1", "BUY", null, null],
+    ["bd-4", "SELL", "400", "120"],
+  ]);
+  assert.deepEqual(evidence.body.valuation, {
+    symbol: "600519", price: "15", source: "researcher_mark", as_of: "2026-12-28T08:00:00Z", reference: null,
+  });
+  assert.deepEqual(evidence.body.calculation.steps.map((s) => s.id), ["fills", "cost_basis", "valuation", "unrealized_pnl", "pnl"]);
+
+  // 错误具名映射
+  const missingCell = call("get", "/api/securities-trading/paper/accounts/pt-bd/breakdown/cells/600519%3A%3Anope");
+  assert.equal(missingCell.statusCode, 404);
+  assert.equal(missingCell.body.error.code, "CELL_NOT_FOUND");
+  const badAccount = call("get", "/api/securities-trading/paper/accounts/other/breakdown");
+  assert.equal(badAccount.statusCode, 404);
+  assert.equal(badAccount.body.error.code, "ACCOUNT_NOT_FOUND");
+  const badStrategy = call("post", "/api/securities-trading/paper/orders", {
+    symbol: "600519", side: "BUY", quantity: "1", price: "10", fee: "1", strategy: 123, ts: "2026-12-25T01:00:00Z",
+  });
+  assert.equal(badStrategy.statusCode, 400);
+  assert.equal(badStrategy.body.error.code, "INVALID_STRATEGY");
+
+  // 持仓期初无价：拆解 409 MISSING_MARK_PRICE（不冒充市价）
+  const openingLedger = new PaperFillLedger({
+    accountId: "pt-open",
+    startingCash: "1000",
+    openingPositions: [{ symbol: "600519", quantity: "10", avg_price: "10" }],
+  });
+  const openingHarness = harness(openingLedger);
+  const noMark = openingHarness.call("get", "/api/securities-trading/paper/accounts/pt-open/breakdown");
+  assert.equal(noMark.statusCode, 409);
+  assert.equal(noMark.body.ok, false);
+  assert.equal(noMark.body.error.code, "MISSING_MARK_PRICE");
 });
 
 test("一句话市价单：POST { sentence } 返回回执/fill/持仓；无行情 409 no_quote 且只读端点保留", () => {

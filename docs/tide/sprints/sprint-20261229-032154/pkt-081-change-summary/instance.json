@@ -1,0 +1,138 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-081-change-summary",
+  "title": "变更摘要",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全证券交易蓝图故事 us-sec-portfolio-breakdown（持仓按标的与策略双维度拆解）：模拟账本市价单回执新增 strategy 归因标签（缺省 default，卖出只能消耗本策略持仓），新增按标的 × 策略两轴分组的持仓市值与盈亏拆解（ledger.portfolioBreakdown / GET /api/securities-trading/paper/accounts/:accountId/breakdown），两轴各组之和恒等于账户总额并附 reconcilePortfolioBreakdown 独立复算；每个拆解格可展开计算证据（ledger.portfolioCellEvidence / GET .../breakdown/cells/:cellId），给出该格成交明细、取价口径与五步算式。两条蓝图验收场景 acc-sec-bd-1 / acc-sec-bd-2 及 securities-trading 全部 17 条场景探针实跑通过。改动仅落在既有成交回执模块、其既有路由注册文件与测试/场景脚本，未触碰上次 land 冲突涉及的 server.js、lib/rbac-host-routes.js、rbac/services/facet-host.json。",
+    "changes": [
+      {
+        "area": "lib/securities-fill-receipt.js",
+        "description": "新增 PORTFOLIO_BREAKDOWN_SCHEMA=securities-portfolio-breakdown/1 与 DEFAULT_STRATEGY；normalizeStrategy 校验并归一 strategy（缺省 default、非空 ≤64 字符、无控制字符，非法 INVALID_STRATEGY），normalizeFillReceipt 带回 strategy；PaperFillLedger 构造新增 marks / markPriceProvider 与策略维度持仓 strategyPositions（期初持仓归默认策略）；placeMarketOrder 写入 strategy 并按策略维度扣减成本（卖出不跨策略借券，symbol 维度成本减去同一笔 costRemoved 防止舍入漂移）；新增 portfolioBreakdown() / portfolioCellEvidence(cellId) 与纯函数 buildPortfolioBreakdown、buildPortfolioCellEvidence、reconcilePortfolioBreakdown（逐格恒等式、两轴分组与单元格一致、两轴组之和 = 账户总额、现金 + 市值 = 权益、权益 − 期初权益 = 总盈亏、摘要同源核对）。"
+      },
+      {
+        "area": "server/routes/securities-fill-receipts.js",
+        "description": "在既有 registerSecuritiesFillReceiptRoutes 内新增两个只读 GET 路由：/api/securities-trading/paper/accounts/:accountId/breakdown（返回 ok + 拆解）与 .../breakdown/cells/:cellId（返回 ok + cell_evidence）；错误映射补充 MISSING_MARK_PRICE→409、CELL_NOT_FOUND→404，其余沿用既有 400/422/409/404 语义。不新增顶层路由注册，不改 server.js。"
+      },
+      {
+        "area": "lib/securities-fill-receipt.test.mjs",
+        "description": "新增 5 条库级单测：策略归因（默认 default、非法拒绝、跨策略卖出拒绝、回执带 strategy）；双轴拆解两轴分组数值且各组之和 = 账户总额；取价口径优先级（显式 marks 覆盖 provider、回退最近成交价、期初无价 MISSING_MARK_PRICE）；格证据成交明细/取价口径/五步算式与 CELL_NOT_FOUND；对账篡改漂移具名报错（CELL_PNL_MISMATCH / SYMBOL_GROUP_MISMATCH / STRATEGY_GROUP_MISMATCH / EQUITY_MISMATCH / SUMMARY_MISMATCH / TOTAL_PNL_MISMATCH / CELL_MARKET_VALUE_MISMATCH）。"
+      },
+      {
+        "area": "server/routes/securities-fill-receipts.test.js",
+        "description": "loopback HTTP 既有测试补充真实 HTTP 的 breakdown 与 %3A%3A 格证据断言；新增拆解 REST 测试：POST 带 strategy 下单 → GET breakdown 两轴分组与对账 → GET cells/:cellId 证据 → 未知格 404 CELL_NOT_FOUND、未知账户 404 ACCOUNT_NOT_FOUND、非法 strategy 400 INVALID_STRATEGY、期初无价 409 MISSING_MARK_PRICE。"
+      },
+      {
+        "area": "scripts/test-securities-trading-stories.mjs",
+        "description": "在既有 15 条场景（含 2026-12-29 pkt-069 新增的 order-history 两条）基础上注册 us-sec-portfolio-breakdown 的两条蓝图验收探针 acc-sec-bd-1 / acc-sec-bd-2：acc-sec-bd-1 以 2 标的 × 3 策略共 5 笔经 REST 成交，校验两轴分组数值、独立复算各组之和 = 账户总额、权益/盈亏恒等式与篡改策略组被具名拒绝；acc-sec-bd-2 展开 600519::trend 格证据，校验成交明细（含卖出 cost_removed/realized_pnl）、取价口径 researcher_mark 15、五步算式结果、无 provider 回退 last_fill_price 及未知格/账户 404。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-081-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（summary/changes/verification/risks/followUps、refs、changelog），status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test lib/securities-fill-receipt.test.mjs",
+        "result": "tests 20 / pass 20 / fail 0 / skipped 0（含既有 15 条回归与新增策略归因、双轴拆解、取价口径、格证据、对账漂移 5 条；exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test server/routes/securities-fill-receipts.test.js",
+        "result": "tests 6 / pass 6 / fail 0 / skipped 0（含真实 loopback HTTP breakdown/格证据、拆解 REST 与 404/409/400 具名映射；exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/securities-fill-receipt.test.mjs lib/securities-replay.test.mjs lib/securities-limit-order.test.mjs lib/securities-quant-evidence.test.mjs lib/securities-order-history.test.mjs server/routes/securities-fill-receipts.test.js server/routes/securities-replay.test.js server/routes/securities-limit-orders.test.js server/routes/securities-quant.test.js server/routes/securities-order-history.test.js",
+        "result": "tests 74 / pass 74 / fail 0 / skipped 0（证券交易相邻故事与路由回归全绿；exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-portfolio-breakdown --scenario acc-sec-bd-1",
+        "result": "pass us-sec-portfolio-breakdown.acc-sec-bd-1: 跨 2 标的 × 3 策略共 5 笔成交 → 4 个 (symbol×strategy) 格；按标的 007355/600519 与按策略 mean-revert/trend/value 两轴分组市值合计 2250+1650=2400+750+750=3900=account.market_value，盈亏合计 646.5+559.92=910.92+147+148.5=1206.42=account.total_pnl；现金 97306.42 + 市值 3900 = 权益 101206.42，权益−期初 100000=1206.42，reconciliation.ok=true；篡改策略组市值被 reconcilePortfolioBreakdown 具名拒绝（STRATEGY_GROUP_MISMATCH）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-portfolio-breakdown --scenario acc-sec-bd-2",
+        "result": "pass us-sec-portfolio-breakdown.acc-sec-bd-2: 格 600519::trend 证据：2 笔成交（bd-1 BUY 100@10 fee5；bd-4 SELL 40@13 fee2.08 → 成本扣除 400、已实现 120），取价口径 researcher_mark 15 @ 2026-12-28T08:00:00Z；五步算式给出市值 900、未实现 300、pnl 412.92；无 provider 账户回退 last_fill_price 13 @ 2026-12-23T01:00:00Z（order:bd-4）；未知格/未知账户 404 具名；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --all",
+        "result": "securities-trading 全部 17 条场景 pass（既有 15 条 + 新增 acc-sec-bd-1 / acc-sec-bd-2；exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --check server.js && node --check lib/securities-fill-receipt.js && node --check server/routes/securities-fill-receipts.js && node --check scripts/test-securities-trading-stories.mjs && ./node_modules/.bin/biome check lib/securities-fill-receipt.js server/routes/securities-fill-receipts.js lib/securities-fill-receipt.test.mjs server/routes/securities-fill-receipts.test.js scripts/test-securities-trading-stories.mjs && git diff --check",
+        "result": "syntax ok；Checked 5 files in 1116ms. No fixes applied.；git diff --check 无输出 exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "未调用外部模拟盘服务 paper.finddatatech.cloud：本包沿用仓内模拟盘账本（PaperFillLedger）与注入取价口径验证，线上真实回执仍需后续以带日期实测补齐（蓝图故事状态保持 draft，由 Tide 集成后结算）。",
+      "回执对象新增 strategy 字段（缺省 default）；证券交易相邻回归（fill-receipt / replay / limit-order / quant / order-history 共 74 条测试）全绿，但若有外部消费方对回执字段做严格键集合断言需同步感知。",
+      "拆解取价在无 marks/provider 时回退该标的最近成交价（source=last_fill_price）；期初持仓无成交价时返回 409 MISSING_MARK_PRICE，不拿成本价冒充市价。",
+      "上次 land 失败涉及 server.js、lib/rbac-host-routes.js、rbac/services/facet-host.json 的合并冲突；本包未修改这三个文件，仅复用既有 registerSecuritiesFillReceiptRoutes 挂载两条只读 GET 路由，避免在冲突热点上新增改动。两条新只读动作未手工登记进 facet-host.json（该生成物在基线即因并行工作包落后于生成器），全局重生成时会按同一 name 规则收编。",
+      "工作树基线无 node_modules，已按同 sprint 兄弟工作包约定创建 gitignored 软链 node_modules -> /Users/chengsishi/finddata/paas/node_modules 运行测试，验证结束后移除（未入库）。",
+      "product-blueprints/securities-trading.yaml 中 us-sec-portfolio-breakdown 保持 status: draft，未手改蓝图或归档台账；完成状态由 Tide 在集成验证后按场景证据结算。"
+    ],
+    "followUps": [
+      "由 Tide 在集成验证后按 acc-sec-bd-1 / acc-sec-bd-2 场景证据结算 us-sec-portfolio-breakdown 状态。",
+      "如需前端展示双轴拆解与格证据，可直接消费 GET .../breakdown 的 by_symbol / by_strategy / cells[].evidence_path 与 GET .../breakdown/cells/:cellId。",
+      "后续接入真实模拟盘服务时，将服务返回的成交与取价口径适配到 buildPortfolioBreakdown 的 receipts/marks 输入即可复用本套对账。",
+      "在后续统一重生成 rbac/services/facet-host.json 时顺带收编本包新增的两条只读动作（GET .../breakdown 与 GET .../breakdown/cells/{cellId}）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "fill-receipt-lib",
+      "path": "../../../../../lib/securities-fill-receipt.js",
+      "note": "持仓双轴拆解、格计算证据、策略归因与 reconcilePortfolioBreakdown 实现"
+    },
+    {
+      "id": "fill-receipt-route",
+      "path": "../../../../../server/routes/securities-fill-receipts.js",
+      "note": "在既有注册内新增 GET .../breakdown 与 .../breakdown/cells/:cellId"
+    },
+    {
+      "id": "fill-receipt-lib-test",
+      "path": "../../../../../lib/securities-fill-receipt.test.mjs",
+      "note": "20 条库级单测（含 5 条拆解相关）"
+    },
+    {
+      "id": "fill-receipt-route-test",
+      "path": "../../../../../server/routes/securities-fill-receipts.test.js",
+      "note": "6 条路由测试（含 loopback HTTP 拆解与格证据）"
+    },
+    {
+      "id": "securities-stories-probe",
+      "path": "../../../../../scripts/test-securities-trading-stories.mjs",
+      "note": "acc-sec-bd-1 / acc-sec-bd-2 场景判据脚本"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/securities-trading.yaml",
+      "note": "us-sec-portfolio-breakdown 故事与 acc-sec-bd-1 / acc-sec-bd-2 验收定义（未改动）"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "在当前基线工作树重新落地并复验：补全 blocks 与 refs，记录 strategy 归因、双轴拆解、格证据与对账实现；acc-sec-bd-1 / acc-sec-bd-2 及 securities-trading 全部 17 条场景与 74 条相邻回归实跑通过；status 改为 review"
+    }
+  ]
+}

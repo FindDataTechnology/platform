@@ -6,11 +6,16 @@
 //   GET  /api/securities-trading/paper/orders/:orderId/receipt      —— 按订单 id 读成交回执
 //   GET  /api/securities-trading/paper/accounts/:accountId          —— 账户摘要（现金/持仓/最近成交）
 //   GET  /api/securities-trading/paper/accounts/:accountId/fills    —— 成交回执列表（最新在前）
+//   GET  /api/securities-trading/paper/accounts/:accountId/breakdown —— 持仓双轴拆解（标的 × 策略：市值/盈亏，含对账）
+//   GET  /api/securities-trading/paper/accounts/:accountId/breakdown/cells/:cellId —— 拆解格计算证据（成交明细 + 取价口径 + 分步算式）
 //   GET  /api/securities-trading/paper/accounts/:accountId/reconciliation —— 回执 ↔ 账户摘要对账
 //
 // 手续费由下单请求显式给出（不本地推算费率）；一句话下单缺价格时由账本注入的行情源供价，
 // 没有实时行情时返回 409 error.code=no_quote 且账本不变；只读端点不依赖行情、始终可用。
 // 回执字段全部机读字符串。
+//
+// us-sec-portfolio-breakdown：账户内成交可按 strategy 归因（缺省 default，卖出只能消耗本策略
+// 持仓）；breakdown 两轴各组之和 = 账户总额；cell 证据给出成交明细、取价口径与分步算式。
 
 import {
   SCHEMA,
@@ -18,11 +23,15 @@ import {
 } from "../../lib/securities-fill-receipt.js";
 
 const BUSINESS_REJECTIONS = new Set(["INSUFFICIENT_CASH", "INSUFFICIENT_POSITION"]);
-const STATE_REJECTIONS = new Set(["no_quote"]);
+const STATE_REJECTIONS = new Set(["no_quote", "MISSING_MARK_PRICE"]);
+const NOT_FOUND_REJECTIONS = new Set(["CELL_NOT_FOUND"]);
 
 function sendError(res, err) {
   if (err?.name === "FillReceiptError") {
-    const status = BUSINESS_REJECTIONS.has(err.code) ? 422 : STATE_REJECTIONS.has(err.code) ? 409 : 400;
+    const status = BUSINESS_REJECTIONS.has(err.code) ? 422
+      : STATE_REJECTIONS.has(err.code) ? 409
+      : NOT_FOUND_REJECTIONS.has(err.code) ? 404
+      : 400;
     return res.status(status).json({ ok: false, error: err.toJSON() });
   }
   return res.status(500).json({
@@ -82,6 +91,26 @@ export function registerSecuritiesFillReceiptRoutes(ctx = {}) {
   app.get("/api/securities-trading/paper/accounts/:accountId/fills", (req, res) => {
     if (!accountOr404(req, res)) return;
     res.json({ ok: true, schema: SCHEMA, fills: ledger.fills() });
+  });
+
+  app.get("/api/securities-trading/paper/accounts/:accountId/breakdown", (req, res) => {
+    if (!accountOr404(req, res)) return;
+    try {
+      const breakdown = ledger.portfolioBreakdown();
+      res.json({ ok: true, ...breakdown });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  app.get("/api/securities-trading/paper/accounts/:accountId/breakdown/cells/:cellId", (req, res) => {
+    if (!accountOr404(req, res)) return;
+    try {
+      const evidence = ledger.portfolioCellEvidence(req.params?.cellId);
+      res.json({ ok: true, ...evidence });
+    } catch (err) {
+      sendError(res, err);
+    }
   });
 
   app.get("/api/securities-trading/paper/accounts/:accountId/reconciliation", (req, res) => {
