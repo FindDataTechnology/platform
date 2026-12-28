@@ -1,5 +1,9 @@
 # securities-market-order-evidence Specification
 
+## Purpose
+
+us-sec-market-order（一句话市价单，即时看到成交与持仓变化）是 draft、没有挂任何 change，也没有活跃/已归档的载体 change——蓝图无法把它判成 verified。
+
 ## ADDED Requirements
 
 ### Requirement: us-sec-market-order 的验收以一句话市价单账本/路由真跑与无行情 no_quote 边界为证据源
