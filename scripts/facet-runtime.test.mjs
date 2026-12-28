@@ -31,7 +31,7 @@ import {
   webBuildCacheKey,
   updatePendingDebounce,
 } from "./facet-runtime.mjs";
-import { runBootstrap } from "./facet-runtime-bootstrap.mjs";
+import { runBootstrap, validateManager } from "./facet-runtime-bootstrap.mjs";
 
 function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "facet-runtime-test-"));
@@ -142,6 +142,15 @@ test("parseArgs supports flags, positional and numeric coercion", () => {
   });
   assert.throws(() => parseArgs(["sync", "--bogus"]), /unknown flag/);
   assert.throws(() => parseArgs(["sync", "--repo"]), /missing value/);
+});
+
+test("manager CLI handles --help as a flag and passes bootstrap smoke validation", () => {
+  const parsed = parseArgs(["--help"]);
+  assert.equal(parsed.command, "status");
+  assert.equal(parsed.flags.help, true);
+  const managerFile = path.join(path.dirname(fileURLToPath(import.meta.url)), "facet-runtime.mjs");
+  const check = validateManager(managerFile);
+  assert.equal(check.ok, true, check.reason);
 });
 
 test("runtimeTrackingRef uses a runtime-private ref outside refs/remotes", () => {

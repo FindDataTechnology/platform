@@ -107,7 +107,12 @@ export function defaultRuntimeDir(env = process.env) {
 }
 
 export function parseArgs(argv = []) {
-  const [command = "status", ...rest] = argv;
+  // A leading flag (e.g. `--help`) is not a command; keep the default
+  // command so manager smoke validation (`node facet-runtime.mjs --help`)
+  // works like every other CLI.
+  const hasCommand = argv.length > 0 && !String(argv[0]).startsWith("-");
+  const command = hasCommand ? argv[0] : "status";
+  const rest = hasCommand ? argv.slice(1) : argv;
   const flags = {};
   const positional = [];
   for (let i = 0; i < rest.length; i += 1) {
