@@ -13744,6 +13744,33 @@
        }
       }
      },
+     "check_drift_alerts": {
+      "canonical": {
+       "brief": "Scans stored scores, records idempotent drift_alerts: prompt_drift if actual prompt_version/model differs from declared (declared_matches_actual=false, diff details); confidence_drift if high-confidence share drops >= drop_threshold over 7-day windows (windows, distribution, threshold printed)."
+      },
+      "human": {
+       "en": {
+        "name": "Scan drift alerts",
+        "summary": "Scans stored scores for declared-vs-actual caliber drift and confidence-share drops across 7-day windows, recording idempotent alerts that print windows, distributions and the threshold used."
+       },
+       "es": {
+        "name": "Escanear alertas de deriva",
+        "summary": "Analiza las puntuaciones guardadas para detectar deriva de calibre y caídas de la cuota de alta confianza en ventanas de 7 días; registra alertas idempotentes con ventanas, distribución y umbral."
+       },
+       "fr": {
+        "name": "Scanner les alertes de dérive",
+        "summary": "Analyse les scores enregistrés pour détecter dérive de calibre et baisse de la part de haute confiance sur 7 jours, avec alertes idempotentes indiquant fenêtres, distributions et seuil."
+       },
+       "ja": {
+        "name": "ドリフト警告をスキャン",
+        "summary": "保存済みスコアから申告口径と実記録のずれ、および 7 日窓の高信頼割合の急落を検出し、窓・分布・使用しきい値を印字した冪等な警告を記録します。"
+       },
+       "zh": {
+        "name": "扫描漂移告警",
+        "summary": "在已落库评分记录上检测口径漂移（声明 vs 实际 prompt_version/model）与 7 日滑动窗口高置信占比骤降，落幂等告警事件，原文带窗口起止、前后分布对比与本次阈值数字。"
+       }
+      }
+     },
      "compare_evaluations": {
       "canonical": {
        "brief": "Side-by-side comparison of evaluation runs: prompt_version, model, set_version, samples, hit_rate and calibration_ok; runs with zero samples are listed rather than hidden. Read-only."
@@ -13876,6 +13903,33 @@
        "zh": {
         "name": "查询任务进度",
         "summary": "查批量任务的进度与逐条结果，被重启打断的任务标为 interrupted，未提交的标识才报未找到。"
+       }
+      }
+     },
+     "list_drift_alerts": {
+      "canonical": {
+       "brief": "Lists recorded drift_alerts events (prompt_drift / confidence_drift) newest first with limit and optional kind filter; read-only, does not trigger a scan and makes no model call."
+      },
+      "human": {
+       "en": {
+        "name": "List drift alerts",
+        "summary": "Lists recorded drift alert events, optionally filtered by kind; read-only, no scan and no model call."
+       },
+       "es": {
+        "name": "Listar alertas de deriva",
+        "summary": "Lista los eventos de alerta de deriva registrados, opcionalmente filtrados por tipo; solo lectura, sin escaneo ni llamada al modelo."
+       },
+       "fr": {
+        "name": "Lister les alertes de dérive",
+        "summary": "Liste les événements d'alerte de dérive enregistrés, filtrables par type ; lecture seule, sans scan ni appel au modèle."
+       },
+       "ja": {
+        "name": "ドリフト警告を一覧",
+        "summary": "記録済みのドリフト警告イベントを種別で絞って一覧します。読み取り専用でスキャンもモデル呼び出しもしません。"
+       },
+       "zh": {
+        "name": "列出漂移告警事件",
+        "summary": "按时间倒序回查已落库的漂移告警事件，可按 kind 过滤；只读，不触发扫描、不调模型。"
        }
       }
      },
