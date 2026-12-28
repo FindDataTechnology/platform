@@ -1,5 +1,9 @@
 # sentiment-analysis-evidence Specification
 
+## Purpose
+
+sentiment-analysis 蓝图 `us-ss-correction-feedback`（错分可提交纠错，进复核队列而不是直接改分——复核者希望把判错的条目连同理由提交为纠错样本，让纠错沉淀为口径改进的输入，历史评分不被静默改写）的验收证据契约：以 `scripts/sentiment-correction-feedback-probe.py`（经 `scripts/test-sentiment-analysis-stories.mjs` 调用）真跑兄弟仓 `fd-sentiment` 的真实 MCP 工具面（`score_document` / `submit_correction` / `list_corrections` / `review_correction` / `get_score`，临时 SQLite、不触网、FakeLLM 仅替换模型客户端）；提交错分纠错进待处理复核队列且原评分记录逐列不被改写，查看历史评分能带回关联纠错记录与处理状态（`pending` / `accepted` / `rejected`）；`acceptance.yaml` 声明 2 条 dotted 场景并与蓝图 `links.changes` 双侧登记，`market-annotations.json` 登记纠错队列工具注解，故事 `status` 保持 `draft`。
+
 ## ADDED Requirements
 
 ### Requirement: 错分条目的纠错进入复核队列且原评分记录不被改写
@@ -18,9 +22,9 @@ sentiment-analysis 蓝图的 `us-ss-correction-feedback` SHALL 以真实 `list_c
 - **WHEN** 运行 `node scripts/test-sentiment-analysis-stories.mjs --story us-ss-correction-feedback --scenario acc-ss-corr-2`
 - **THEN** 退出 0 并输出 `pass us-ss-correction-feedback.acc-ss-corr-2`：`review_correction` 只更新纠错状态、`resolution_note` 与 `resolved_at`；`list_corrections(status=pending)` 仅剩待处理项、按 `doc_id`/`score_id` 过滤能得到对应纠错；`get_score(doc_id=d1)` 原评分字段不变且 `correction_count=2`，关联纠错分别带 `accepted`（含处理备注）与 `pending` 状态、理由与期望口径；`get_score(doc_id=d2)` 带回 `rejected` 状态；`scores` 原始行逐列不变、评分条数不变、模型调用保持 2 次；不存在评分返回 `found=false`
 
-### Requirement: 场景声明与蓝图双侧登记
+### Requirement: us-ss-correction-feedback 场景声明与蓝图双侧登记
 `sentiment-analysis-correction-feedback-evidence` SHALL 在 `acceptance.yaml` 声明 `us-ss-correction-feedback` 的 2 条 dotted 场景，并在蓝图 `links.changes` 双侧登记，故事 `status` 保持 `draft`；`market-annotations.json` MUST 登记 `submit_correction` / `list_corrections` / `review_correction` 工具注解与 `get_score` 关联纠错口径。
 
-#### Scenario: 声明与蓝图双侧登记
+#### Scenario: us-ss-correction-feedback 声明与蓝图双侧登记
 - **WHEN** 运行 `node scripts/check-story-acceptance-decl.mjs sentiment-analysis-correction-feedback-evidence`
 - **THEN** 退出 0，2 条 dotted 场景声明（`us-ss-correction-feedback.acc-ss-corr-1`、`us-ss-correction-feedback.acc-ss-corr-2`）valid；`product-blueprints/sentiment-analysis.yaml` 的 `us-ss-correction-feedback` 的 `links.changes` 含 `sentiment-analysis-correction-feedback-evidence`，且 `status` 仍为 draft
