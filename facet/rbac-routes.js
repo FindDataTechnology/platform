@@ -708,19 +708,41 @@ export function registerRbacRoutes(app, { resolveUser, store, actorOf = null, ge
       // 岗位声明只能是团队授权的子集，超出条目逐条点名拒收，不静默截断。
       if (policy.principal?.kind === "role") {
         const parsed = parseRolePrincipalId(policy.principal.id);
-        const teamId = body.teamId || parsed.teamId;
-        if (teamId && !parsed.teamId) policy.principal = { ...policy.principal, id: `${teamId}:${parsed.roleId}` };
-        if (teamId) {
-          const policies = await store.livePolicies();
-          const check = validateRoleDeclaration({ policies, teamId, declaration: policy });
-          if (!check.ok) {
-            return res.status(400).json({
-              ok: false,
-              code: "ROLE_OUT_OF_TEAM_SCOPE",
-              error: `岗位声明超出团队 ${teamId} 的授权范围：${check.violations.map((v) => `${v.action} ${v.resource}`).join("、")}`,
-              violations: check.violations,
-            });
-          }
+        const bodyTeamId = typeof body.teamId === "string" && body.teamId.trim() ? body.teamId.trim() : null;
+        if (!parsed.roleId) {
+          return res.status(400).json({
+            ok: false,
+            code: "ROLE_PRINCIPAL_INVALID",
+            error: "岗位声明 principal.id 必须形如 <teamId>:<roleId> 或 <roleId>（并配请求体 teamId）",
+          });
+        }
+        if (parsed.teamId && bodyTeamId && parsed.teamId !== bodyTeamId) {
+          return res.status(400).json({
+            ok: false,
+            code: "ROLE_TEAM_MISMATCH",
+            error: `岗位声明 principal.id 的团队 ${parsed.teamId} 与请求体 teamId ${bodyTeamId} 不一致`,
+          });
+        }
+        const teamId = parsed.teamId || bodyTeamId;
+        // 无团队约束的岗位声明会被 principalMatches 跨团队匹配，等于绕开「岗位 ⊆ 团队」；
+        // 保存面直接拒收，要求调用方给出所属团队（前缀或 body.teamId）。
+        if (!teamId) {
+          return res.status(400).json({
+            ok: false,
+            code: "ROLE_TEAM_REQUIRED",
+            error: "岗位声明必须带团队前缀（<teamId>:<roleId>）或在请求体提供 teamId：无法对拍团队授权，拒收",
+          });
+        }
+        if (!parsed.teamId) policy.principal = { ...policy.principal, id: `${teamId}:${parsed.roleId}` };
+        const policies = await store.livePolicies();
+        const check = validateRoleDeclaration({ policies, teamId, declaration: policy });
+        if (!check.ok) {
+          return res.status(400).json({
+            ok: false,
+            code: "ROLE_OUT_OF_TEAM_SCOPE",
+            error: `岗位声明超出团队 ${teamId} 的授权范围：${check.violations.map((v) => `${v.action} ${v.resource}`).join("、")}`,
+            violations: check.violations,
+          });
         }
       }
       const saved = await store.upsertPolicy(policy, { actor: actor(req) });
