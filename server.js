@@ -447,7 +447,7 @@ registerMarketingCampaignReviewRoutes(ctx);
 registerMarketingInquiryRoutes(ctx);
 // 已核验概念读数（marketing us-mkt-verified-value-read）：按实体与概念读日期值/窗口序列，
 // 只接受已核验且未废弃的概念；未核验/已废弃明确拒绝，缺数留空不插值。
-registerMarketConceptReadRoutes(ctx);
+registerMarketConceptReadRoutes(ctx.app, ctx);
 registerTraceRoutes(ctx);
 registerUserBindingRoutes(ctx);
 registerChannelRoutes(ctx);
