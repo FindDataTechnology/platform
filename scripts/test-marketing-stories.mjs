@@ -11,6 +11,11 @@ import {
   MarketingCampaignStore,
   MARKETING_CAMPAIGN_REVIEW_STATEMENTS,
 } from "../lib/marketing-campaign-review.js";
+import {
+  MarketingInquiryStore,
+  MARKETING_INQUIRY_STATEMENTS,
+  INQUIRY_STATUS_LABELS,
+} from "../lib/marketing-inquiry-handoff.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
@@ -40,6 +45,18 @@ const freshCampaignStore = () => {
     return new Date(tick);
   };
   return new MarketingCampaignStore({ db, now });
+};
+
+// 访客咨询进对接队列判据的真实夹具：内存 SQLite 上真跑同一份建表语句 + 存储逻辑。
+const freshInquiryStore = () => {
+  const db = new Database(":memory:");
+  for (const stmt of MARKETING_INQUIRY_STATEMENTS) db.exec(stmt);
+  let tick = Date.parse("2026-12-28T02:00:00.000Z");
+  const now = () => {
+    tick += 1000;
+    return new Date(tick);
+  };
+  return new MarketingInquiryStore({ db, now });
 };
 
 const CHECKS = {
@@ -117,6 +134,59 @@ const CHECKS = {
     if (hist.assignments[1].campaign_id !== b.id || !hist.assignments[1].active) fail("历史末条不是 B 的当前归属");
     if (hist.assignments[1].moved_from_campaign_id !== a.id) fail("新归属缺 moved_from_campaign_id");
     return "改归 A→B：A lead_count 1→0、B 0→1；原始 link_id/assigned_at 保留，历史 2 条可查";
+  },
+  "us-mkt-inquiry-handoff.acc-mkt-inq-1": () => {
+    const store = freshInquiryStore();
+    const submitted = store.submitInquiry({
+      message: "想了解对话营销方案",
+      contact: "visitor@example.com",
+      source_page: "https://marketing.finddatatech.cloud/",
+    });
+    if (!/^INQ-\d{8}-[2-9A-HJ-NP-Z]{8}$/.test(submitted.receipt_no || "")) {
+      fail(`受理编号不可核：${submitted.receipt_no}`);
+    }
+    const q = store.queue();
+    const row = q.inquiries.find((x) => x.receipt_no === submitted.receipt_no);
+    if (!row) fail("营销侧队列未出现该条咨询");
+    if (row.source_page !== "https://marketing.finddatatech.cloud/") {
+      fail(`队列条目的来源页不对：${row.source_page}`);
+    }
+    if (row.status !== "new" || row.status_label !== INQUIRY_STATUS_LABELS.new) {
+      fail(`初始状态应为 待对接，实际 ${row.status}/${row.status_label}`);
+    }
+    const visitor = store.inquiryStatus(submitted.receipt_no);
+    if (visitor.receipt_no !== submitted.receipt_no) fail("访客凭编号查不到同一条");
+    return `提交返回受理编号 ${submitted.receipt_no}，队列可见（含来源页）`;
+  },
+  "us-mkt-inquiry-handoff.acc-mkt-inq-2": () => {
+    const store = freshInquiryStore();
+    const submitted = store.submitInquiry({
+      message: "想了解跨境电商落地页",
+      source_page: "https://marketing.finddatatech.cloud/landing",
+    });
+    const receipt = submitted.receipt_no;
+    const contacted = store.updateStatus(receipt, "已联系", { note: "已电话联系" });
+    if (!contacted.changed) fail("回写 已联系 未生效");
+    const v1 = store.inquiryStatus(receipt);
+    if (v1.status !== "contacted" || v1.status_label !== "已联系") {
+      fail(`访客侧状态应为 已联系，实际 ${v1.status}/${v1.status_label}`);
+    }
+    const converted = store.updateStatus(receipt, "converted_to_lead", { note: "转成线索" });
+    if (!converted.changed) fail("回写 已转线索 未生效");
+    const v2 = store.inquiryStatus(receipt);
+    if (v2.status !== "converted_to_lead" || v2.status_label !== "已转线索") {
+      fail(`访客侧状态应为 已转线索，实际 ${v2.status}/${v2.status_label}`);
+    }
+    let rejected = false;
+    try {
+      store.updateStatus(receipt, "不存在的状态");
+    } catch (e) {
+      rejected = e?.code === "INVALID_INQUIRY_STATUS";
+    }
+    if (!rejected) fail("闭集外状态未被拒绝");
+    const hist = store.inquiryHistory(receipt);
+    if (hist.events.length !== 3) fail(`流转台账应 3 条，实际 ${hist.events.length}`);
+    return "状态回写 已联系→已转线索，访客凭编号查到同一状态，闭集外被拒";
   },
 };
 const check = CHECKS[`${story}.${scenario}`];

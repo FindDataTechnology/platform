@@ -501,6 +501,26 @@ CREATE TABLE IF NOT EXISTS main.marketing_lead_campaign_links (
   moved_to_campaign_id TEXT,
   reason TEXT
 );
+CREATE TABLE IF NOT EXISTS main.marketing_inquiries (
+  receipt_no TEXT PRIMARY KEY,
+  message TEXT NOT NULL,
+  contact TEXT,
+  source_page TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'contacted', 'converted_to_lead')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  status_updated_at TEXT,
+  status_note TEXT
+);
+CREATE TABLE IF NOT EXISTS main.marketing_inquiry_events (
+  event_id TEXT PRIMARY KEY,
+  receipt_no TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  from_status TEXT,
+  to_status TEXT NOT NULL,
+  note TEXT,
+  at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS main.notifications (
   id TEXT PRIMARY KEY,
   broadcast_id TEXT,
@@ -1735,6 +1755,9 @@ CREATE INDEX IF NOT EXISTS idx_marketing_leads_campaign ON main.marketing_leads(
 CREATE INDEX IF NOT EXISTS idx_marketing_leads_status ON main.marketing_leads(status);
 CREATE INDEX IF NOT EXISTS idx_marketing_lead_links_lead ON main.marketing_lead_campaign_links(lead_id, seq);
 CREATE INDEX IF NOT EXISTS idx_marketing_lead_links_campaign ON main.marketing_lead_campaign_links(campaign_id, assigned_at);
+CREATE INDEX IF NOT EXISTS idx_marketing_inquiries_status ON main.marketing_inquiries(status);
+CREATE INDEX IF NOT EXISTS idx_marketing_inquiries_created ON main.marketing_inquiries(created_at);
+CREATE INDEX IF NOT EXISTS idx_marketing_inquiry_events_receipt ON main.marketing_inquiry_events(receipt_no, seq);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_notif_broadcast_recipient ON main.notifications (broadcast_id, recipient_id) WHERE broadcast_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_notif_recipient ON main.notifications (recipient_kind, recipient_id, state);
 CREATE INDEX IF NOT EXISTS idx_outbound_audience ON main.outbound_ledger (audience, created_at);

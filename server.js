@@ -56,6 +56,7 @@ import { registerChatMentionRoutes } from "./server/routes/chat-mentions.js";
 import { registerCustodyRoutes } from "./server/routes/custody.js";
 import { registerMarketingEventRoutes } from "./server/routes/marketing-events.js";
 import { registerMarketingCampaignReviewRoutes } from "./server/routes/marketing-campaign-review.js";
+import { registerMarketingInquiryRoutes } from "./server/routes/marketing-inquiries.js";
 import { registerDomainOpsRoutes } from "./server/routes/domain-ops.js";
 import { registerTraceRoutes } from "./server/routes/trace.js";
 import { registerUserBindingRoutes } from "./server/routes/user-bindings.js";
@@ -441,6 +442,8 @@ registerCustodyRoutes(ctx);
 registerMarketingEventRoutes(ctx);
 // 战役可回查（marketing us-mkt-campaign-review）：线索按战役归组 + 复盘读数。
 registerMarketingCampaignReviewRoutes(ctx);
+// 访客咨询进对接队列（marketing us-mkt-inquiry-handoff）：公开提交/查状态 + 运营队列/回写。
+registerMarketingInquiryRoutes(ctx);
 registerTraceRoutes(ctx);
 registerUserBindingRoutes(ctx);
 registerChannelRoutes(ctx);
