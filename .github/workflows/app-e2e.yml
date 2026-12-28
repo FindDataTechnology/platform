@@ -346,6 +346,8 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm
+      - name: Ensure ffmpeg for emulator host walkthrough recording
+        run: command -v ffmpeg >/dev/null || (sudo apt-get update && sudo apt-get install -y ffmpeg)
       - name: Install APK, boot mock, run flows
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -381,10 +383,10 @@ jobs:
             #    launchApp lands already paired. MAESTRO_DRIVER_STARTUP_TIMEOUT:
             #    the software-rendered emulator boots its uiautomator driver
             #    slowly — the 2-minute default died (38146016215).
-            (cd app && MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 $HOME/.maestro/bin/maestro test --test-output-dir /tmp/app-evidence/pairing -e OUTPUT_INSTANCE=http://10.0.2.2:9411 -e PAIRING_CODE=$(python3 -c 'import json;print(json.load(open("/tmp/app-mock/code.json"))["code"])') .maestro/pairing.yaml) || { adb logcat -d > /tmp/app-mock/logcat.txt; exit 1; }
-            (cd app && MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 $HOME/.maestro/bin/maestro test --test-output-dir /tmp/app-evidence/tabs .maestro/tabs.yaml) || { adb logcat -d > /tmp/app-mock/logcat.txt; exit 1; }
-            (cd app && MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 $HOME/.maestro/bin/maestro test --test-output-dir /tmp/app-evidence/language-switch .maestro/language-switch.yaml) || { adb logcat -d > /tmp/app-mock/logcat.txt; exit 1; }
-            (cd app && MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 $HOME/.maestro/bin/maestro test --test-output-dir /tmp/app-evidence/chat-stream .maestro/chat-stream.yaml) || { adb logcat -d > /tmp/app-mock/logcat.txt; exit 1; }
+            (cd app && MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 bash "$GITHUB_WORKSPACE/e2e/run-maestro-android.sh" /tmp/app-evidence/pairing -e OUTPUT_INSTANCE=http://10.0.2.2:9411 -e PAIRING_CODE=$(python3 -c 'import json;print(json.load(open("/tmp/app-mock/code.json"))["code"])') .maestro/pairing.yaml) || { adb logcat -d > /tmp/app-mock/logcat.txt; exit 1; }
+            (cd app && MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 bash "$GITHUB_WORKSPACE/e2e/run-maestro-android.sh" /tmp/app-evidence/tabs .maestro/tabs.yaml) || { adb logcat -d > /tmp/app-mock/logcat.txt; exit 1; }
+            (cd app && MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 bash "$GITHUB_WORKSPACE/e2e/run-maestro-android.sh" /tmp/app-evidence/language-switch .maestro/language-switch.yaml) || { adb logcat -d > /tmp/app-mock/logcat.txt; exit 1; }
+            (cd app && MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 bash "$GITHUB_WORKSPACE/e2e/run-maestro-android.sh" /tmp/app-evidence/chat-stream .maestro/chat-stream.yaml) || { adb logcat -d > /tmp/app-mock/logcat.txt; exit 1; }
             # 4) Charts lane (automate-nonweb-acceptance): a chaos LLM that
             #    answers ```echarts fences + a SECOND mock pointed at it. The
             #    9411 instance above keeps its dead-LLM contract — the two
@@ -398,7 +400,7 @@ jobs:
             for i in $(seq 1 120); do curl -sf -m 2 -o /dev/null http://127.0.0.1:9412/api/ready && break; sleep 1; done
             for i in $(seq 1 60); do curl -sf -m 2 -H "x-forwarded-email: mobile@corp.com" -H "x-forwarded-groups: users" -H "accept: application/json" http://127.0.0.1:9412/api/mp/bindcode -o /tmp/app-mock2/code.json && break; sleep 1; done
             cat /tmp/app-mock2/code.json
-            (cd app && MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 $HOME/.maestro/bin/maestro test --test-output-dir /tmp/app-evidence/charts -e CHARTS_INSTANCE=http://10.0.2.2:9412 -e CHARTS_CODE=$(python3 -c 'import json;print(json.load(open("/tmp/app-mock2/code.json"))["code"])') .maestro/charts.yaml) || { adb exec-out screencap -p > /tmp/app-mock/charts-fail.png; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/app-mock/charts-ui.xml >/dev/null 2>&1; curl -s http://127.0.0.1:3288/__chaos/requests -o /tmp/app-mock/chaos-requests.json; adb logcat -d > /tmp/app-mock/charts-logcat.txt; exit 1; }
+            (cd app && MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 bash "$GITHUB_WORKSPACE/e2e/run-maestro-android.sh" /tmp/app-evidence/charts -e CHARTS_INSTANCE=http://10.0.2.2:9412 -e CHARTS_CODE=$(python3 -c 'import json;print(json.load(open("/tmp/app-mock2/code.json"))["code"])') .maestro/charts.yaml) || { adb exec-out screencap -p > /tmp/app-mock/charts-fail.png; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/app-mock/charts-ui.xml >/dev/null 2>&1; curl -s http://127.0.0.1:3288/__chaos/requests -o /tmp/app-mock/chaos-requests.json; adb logcat -d > /tmp/app-mock/charts-logcat.txt; exit 1; }
             # 5) Zhiyu room lane (openspec 7.2): a THIRD instance, because the
             #    room kernel lives at the GATEWAY, not in the cell — server.js has
             #    no /api/zhiyu/* at all, so neither mock above can show a room.
@@ -419,7 +421,7 @@ jobs:
             # carry across lines): resolve the bind code inline in the same
             # subshell that launches Maestro. Run 51842160779 failed because
             # ZY_CODE was assigned on a previous line and expanded to empty.
-            (cd app && ZY_CODE=$(python3 -c 'import json; objs=[json.loads(l) for l in open("/tmp/zy-mock/out.json") if l.strip().startswith("{")]; print(objs[-1]["code"])') && MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 $HOME/.maestro/bin/maestro test --test-output-dir /tmp/app-evidence/zhiyu -e OUTPUT_INSTANCE=http://10.0.2.2:9413 -e PAIRING_CODE="$ZY_CODE" .maestro/zhiyu.yaml) || { adb exec-out screencap -p > /tmp/zy-mock/fail.png; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/zy-mock/ui.xml >/dev/null 2>&1; adb logcat -d > /tmp/zy-mock/logcat.txt; exit 1; }
+            (cd app && ZY_CODE=$(python3 -c 'import json; objs=[json.loads(l) for l in open("/tmp/zy-mock/out.json") if l.strip().startswith("{")]; print(objs[-1]["code"])') && MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 bash "$GITHUB_WORKSPACE/e2e/run-maestro-android.sh" /tmp/app-evidence/zhiyu -e OUTPUT_INSTANCE=http://10.0.2.2:9413 -e PAIRING_CODE="$ZY_CODE" .maestro/zhiyu.yaml) || { adb exec-out screencap -p > /tmp/zy-mock/fail.png; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/zy-mock/ui.xml >/dev/null 2>&1; adb logcat -d > /tmp/zy-mock/logcat.txt; exit 1; }
             # 6) Room attachments (openspec: zhiyu-room-attachments-and-voice):
             #    the seam writes the fixture into the app's own cache at pick
             #    time, because an adb-pushed /data/local/tmp file is unreadable
@@ -428,7 +430,7 @@ jobs:
             #    pick → upload (real RN FormData descriptor) → server
             #    extraction → chip terminal state → send.
             adb shell pm clear com.finddata.platform
-            (cd app && ZY_CODE=$(python3 -c 'import json; objs=[json.loads(l) for l in open("/tmp/zy-mock/out.json") if l.strip().startswith("{")]; print(objs[-1]["code"])') && MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 $HOME/.maestro/bin/maestro test --test-output-dir /tmp/app-evidence/zhiyu-attachment -e OUTPUT_INSTANCE=http://10.0.2.2:9413 -e PAIRING_CODE="$ZY_CODE" .maestro/zhiyu-attachment.yaml) || { adb exec-out screencap -p > /tmp/zy-mock/att-fail.png; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/zy-mock/att-ui.xml >/dev/null 2>&1; adb logcat -d > /tmp/zy-mock/att-logcat.txt; exit 1; }
+            (cd app && ZY_CODE=$(python3 -c 'import json; objs=[json.loads(l) for l in open("/tmp/zy-mock/out.json") if l.strip().startswith("{")]; print(objs[-1]["code"])') && MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 bash "$GITHUB_WORKSPACE/e2e/run-maestro-android.sh" /tmp/app-evidence/zhiyu-attachment -e OUTPUT_INSTANCE=http://10.0.2.2:9413 -e PAIRING_CODE="$ZY_CODE" .maestro/zhiyu-attachment.yaml) || { adb exec-out screencap -p > /tmp/zy-mock/att-fail.png; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/zy-mock/att-ui.xml >/dev/null 2>&1; adb logcat -d > /tmp/zy-mock/att-logcat.txt; exit 1; }
             # 7) Long recording → live captions → AI minutes → topic delivery
             #    (openspec: add-voice-capture-lane). A FOURTH instance: the real
             #    server.js with ZHIYU_LOCAL_ROUTES=1 (the local-install path),
@@ -444,7 +446,7 @@ jobs:
             cat /tmp/app-capture/code.json
             grep -q '\[zhiyu-local\] in-process zhiyu kernel enabled' /tmp/app-capture/server.log || { echo "capture mock zhiyu kernel did not mount"; tail -100 /tmp/app-capture/server.log; exit 1; }
             adb shell pm clear com.finddata.platform
-            (cd app && CAP_CODE=$(python3 -c 'import json;print(json.load(open("/tmp/app-capture/code.json"))["code"])') && MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 $HOME/.maestro/bin/maestro test --test-output-dir /tmp/app-evidence/capture -e OUTPUT_INSTANCE=http://10.0.2.2:9414 -e PAIRING_CODE="$CAP_CODE" .maestro/capture.yaml) || { adb exec-out screencap -p > /tmp/app-capture/fail.png; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/app-capture/ui.xml >/dev/null 2>&1; adb logcat -d > /tmp/app-capture/logcat.txt; exit 1; }
+            (cd app && CAP_CODE=$(python3 -c 'import json;print(json.load(open("/tmp/app-capture/code.json"))["code"])') && MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 bash "$GITHUB_WORKSPACE/e2e/run-maestro-android.sh" /tmp/app-evidence/capture -e OUTPUT_INSTANCE=http://10.0.2.2:9414 -e PAIRING_CODE="$CAP_CODE" .maestro/capture.yaml) || { adb exec-out screencap -p > /tmp/app-capture/fail.png; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/app-capture/ui.xml >/dev/null 2>&1; adb logcat -d > /tmp/app-capture/logcat.txt; exit 1; }
             node e2e/mobile-evidence-index.mjs /tmp/app-evidence android
       - name: Upload E2E evidence (always)
         if: always()

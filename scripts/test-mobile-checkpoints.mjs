@@ -285,6 +285,11 @@ test("every real flow records its walkthrough and the catalog carries platform s
     assert.equal(recording.starts[0].path, expectedRecordingPath(flow), flow);
     assert.equal(recording.starts[0].optional, true, flow);
     assert.ok(recording.starts[0].stopLine > recording.starts[0].line, flow);
+    // Maestro's recording engine is iOS-only: Android's device-side
+    // screenrecord segfaulted in CI run 52392494062, so Android records from
+    // the emulator host in e2e/run-maestro-android.sh instead.
+    assert.match(yaml, /platform:\s*iOS[\s\S]*?commands:\s*\n\s*-\s*startRecording:/, flow);
+    assert.match(yaml, /platform:\s*iOS[\s\S]*?commands:\s*\n\s*-\s*stopRecording/, flow);
     for (const cp of entry.checkpoints) {
       assert.ok(cp.story && cp.story.android && cp.story.ios, `${flow}/${cp.id} story mapping`);
     }

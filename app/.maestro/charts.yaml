@@ -10,10 +10,15 @@ appId: com.finddata.platform
 ---
 - launchApp:
     clearState: true
-- startRecording:
-    path: charts-walkthrough
-    label: Record the charts walkthrough
-    optional: true
+- runFlow:
+    label: Record walkthrough video (Maestro engine on iOS; Android records via emulator host)
+    when:
+      platform: iOS
+    commands:
+      - startRecording:
+          path: charts-walkthrough
+          label: Record the charts walkthrough
+          optional: true
 # Unpaired cold start lands on local Chat; Work opens the pairing screen.
 - extendedWaitUntil:
     visible:
@@ -136,4 +141,8 @@ appId: com.finddata.platform
 - takeScreenshot:
     path: charts-04-scatter
     label: Scatter chart renders through the native ChartView
-- stopRecording
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - stopRecording

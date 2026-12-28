@@ -3,10 +3,15 @@
 appId: com.finddata.platform
 ---
 - launchApp
-- startRecording:
-    path: chat-stream-walkthrough
-    label: Record the chat-stream walkthrough
-    optional: true
+- runFlow:
+    label: Record walkthrough video (Maestro engine on iOS; Android records via emulator host)
+    when:
+      platform: iOS
+    commands:
+      - startRecording:
+          path: chat-stream-walkthrough
+          label: Record the chat-stream walkthrough
+          optional: true
 - extendedWaitUntil:
     visible:
       id: 'composer-input'
@@ -42,4 +47,8 @@ appId: com.finddata.platform
 - takeScreenshot:
     path: chat-02-dead-llm-error
     label: Server error is shown inline and the composer stays usable
-- stopRecording
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - stopRecording

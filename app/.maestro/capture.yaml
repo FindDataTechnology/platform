@@ -73,10 +73,15 @@ appId: com.finddata.platform
 - takeScreenshot:
     path: 01-capture-entry
     label: Capture entry is visible on the Chat/Work surface
-- startRecording:
-    path: capture-walkthrough
-    label: Record the capture interaction from entry to topic room
-    optional: true
+- runFlow:
+    label: Record walkthrough video (Maestro engine on iOS; Android records via emulator host)
+    when:
+      platform: iOS
+    commands:
+      - startRecording:
+          path: capture-walkthrough
+          label: Record the capture interaction from entry to topic room
+          optional: true
 - tapOn:
     id: 'capture-entry'
 # capture-entry starts the take directly (onEntryPress → startRecording); the
@@ -169,4 +174,8 @@ appId: com.finddata.platform
 - takeScreenshot:
     path: 07-topic-room
     label: Delivered topic opened in the Zhiyu room
-- stopRecording
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - stopRecording

@@ -18,10 +18,15 @@
 appId: com.finddata.platform
 ---
 - launchApp
-- startRecording:
-    path: zhiyu-walkthrough
-    label: Record the zhiyu walkthrough
-    optional: true
+- runFlow:
+    label: Record walkthrough video (Maestro engine on iOS; Android records via emulator host)
+    when:
+      platform: iOS
+    commands:
+      - startRecording:
+          path: zhiyu-walkthrough
+          label: Record the zhiyu walkthrough
+          optional: true
 # Unpaired cold start lands on local Chat; Work opens the pairing screen.
 - extendedWaitUntil:
     visible:
@@ -121,4 +126,8 @@ appId: com.finddata.platform
 - takeScreenshot:
     path: zhiyu-03-load-earlier
     label: Loading earlier prepends the adjacent older message window
-- stopRecording
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - stopRecording

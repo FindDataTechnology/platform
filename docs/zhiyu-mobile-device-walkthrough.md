@@ -155,7 +155,8 @@ Maestro YAML 只负责在正确的交互时刻拍照：
    index 以非零码退出，**不会绿着丢图**；缺少某条 flow 的 walkthrough 录屏会写
    `recordingsOk:false` 并告警（导入时 verdict 置 `blocked`，不会冒充完整）。
    静态 `validate` 同时要求每条 flow 有且仅有一个 `<flow>-walkthrough` 的
-   `optional: true` 录屏且 `startRecording`/`stopRecording` 成对。
+   `optional: true` 录屏且 `startRecording`/`stopRecording` 成对；两者包在
+   `runFlow: when: platform: iOS` 中，Android 不在 Maestro 内录屏（见 4.3）。
 5. 新增 flow 时同步在 catalog 注册 flow 并在 Android / iOS workflow 里都加运行
    步骤；`scripts/test-mobile-checkpoints.mjs` 会校验 catalog 与所有 flow 同步、
    每条 flow 至少 1 个 checkpoint、capture 的 7 个历史稳定 id 不变，新增
@@ -163,9 +164,17 @@ Maestro YAML 只负责在正确的交互时刻拍照：
 
 ### 4.3 过程录屏与索引
 
-- 过程录屏：每条 flow 一份 `<flow>/startRecording/<flow>-walkthrough.mp4`
-  （`startRecording` 标了 `optional: true`，视频引擎异常不会把功能门禁拖红）；
+- 过程录屏：每条 flow 一份 `<flow>/startRecording/<flow>-walkthrough.mp4`；
   Android 与 iOS artifact 各自包含 8 条 flow 的录屏。
+  - iOS：Maestro YAML 内 `runFlow when platform: iOS` 包裹
+    `startRecording`（`optional: true`）/`stopRecording`，由 Maestro 引擎产出。
+  - Android：不能依赖 Maestro 在 guest 内录屏——headless API 30 模拟器的
+    `screenrecord` 在停止时会 segfault，run `52392494062` 的 zhiyu flow
+    所有功能步骤通过却死在 `stopRecording`。因此 YAML 在 Android 跳过
+    Maestro 录屏，改由 `e2e/run-maestro-android.sh` 在模拟器宿主侧用
+    `adb emu screenrecord start/stop` 录成 webm，再经 ffmpeg 转成 h264 mp4
+    写入该 flow 运行目录的 `startRecording/<flow>-walkthrough.mp4`；
+    录制失败会让 Android job 明确失败，而不是产出缺录屏的假绿证据。
 - Maestro 自己的 `manifest.json` / `commands.json` / 日志也在同一 bundle 内；
   `evidence/index.json` 由 `e2e/mobile-evidence-index.mjs` 生成，记录 run id、
   commit、catalog 版本、每个 checkpoint 的 `capability` / `title` /

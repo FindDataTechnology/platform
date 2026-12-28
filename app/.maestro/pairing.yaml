@@ -3,10 +3,15 @@
 appId: com.finddata.platform
 ---
 - launchApp
-- startRecording:
-    path: pairing-walkthrough
-    label: Record the pairing walkthrough
-    optional: true
+- runFlow:
+    label: Record walkthrough video (Maestro engine on iOS; Android records via emulator host)
+    when:
+      platform: iOS
+    commands:
+      - startRecording:
+          path: pairing-walkthrough
+          label: Record the pairing walkthrough
+          optional: true
 # Split-mode shell: an unpaired launch intentionally lands on the local Chat
 # surface, not the pairing wall. Work is the pairing gateway — tap it first.
 - extendedWaitUntil:
@@ -65,4 +70,8 @@ appId: com.finddata.platform
 - takeScreenshot:
     path: pairing-03-paired-work
     label: Paired device lands on the Work surface after binding
-- stopRecording
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - stopRecording

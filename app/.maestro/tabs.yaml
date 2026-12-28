@@ -5,10 +5,15 @@
 appId: com.finddata.platform
 ---
 - launchApp
-- startRecording:
-    path: tabs-walkthrough
-    label: Record the tabs walkthrough
-    optional: true
+- runFlow:
+    label: Record walkthrough video (Maestro engine on iOS; Android records via emulator host)
+    when:
+      platform: iOS
+    commands:
+      - startRecording:
+          path: tabs-walkthrough
+          label: Record the tabs walkthrough
+          optional: true
 # Let the first frame settle on the work surface. Trailing `.*` on every tab
 # label is required on iOS: React Navigation exposes each tab's accessibility
 # label as "<label>, tab, <n> of <total>", so an anchored `.*Work` (no trailing
@@ -38,4 +43,8 @@ appId: com.finddata.platform
 - takeScreenshot:
     path: tabs-05-work-return
     label: Returning to Work keeps the tab shell intact
-- stopRecording
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - stopRecording
