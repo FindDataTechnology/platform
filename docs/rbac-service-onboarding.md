@@ -249,6 +249,7 @@ ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用
   - operator `POST` → 200 `created`；再读 3 条、出现 `enforce-allowed`；
   - 撤销 `shop-directory-viewer-get-directory-shops` → 下一 GET 立即 403；重新 POST 同 ID → 下一 GET 恢复 200 allow。
 - 当前 enforce 覆盖：`erp`、`agriculture`、`restaurant`、`hotel`、`shop-directory` 共 5/20。
+- **复跑（2026-12-28，独立验收脚本）**：`node scripts/rbac-shop-directory-acceptance.mjs`（真起独立仓库 fd-shop-directory 8103（隔离 JSONL 数据文件 + 原有 `SHOP_DIRECTORY_WRITE_TOKEN` 业务写令牌）+ Facet 3182 + rbac-proxy 3194，在 tide 库隔离 schema `shop_directory_acceptance` 落团队授权 `shop-directory-acceptance` + viewer 2 / operator 4 / admin 4 共 10 条核心策略，走 shadow → enforce，实测 `SHOP_DIRECTORY_ENFORCE_ACCEPTANCE 14/14 passed`：shadow viewer GET 200 allow / 无 RBAC 凭证 401 / viewer 带有效业务写令牌 POST 仍转发上游 200 并落 `shadow-blocked`（`x-rbac-verdict=deny, x-rbac-mode=shadow`）/ operator POST 200 落 `shadow-allowed`；enforce viewer GET 200 allow（2 条影子登记）/ viewer POST 403 `RBAC_DENIED` 且目录仍 2 条无 `enforce-blocked` / operator POST 200 `created` 落 `enforce-allowed` 且再读 3 条 / 无 RBAC 凭证 401 / RBAC 放行但缺业务写令牌上游仍 403 `WRITE_DENIED`（两层鉴权正交）/ 撤销 viewer 读策略下一 GET 403、恢复同 ID 下一 GET 200 allow）；契约测试 `node --test test/rbac-shop-directory-enforce.test.mjs`（4/4）；`node scripts/rbac-onboarding.mjs check --repos-root /Users/chengsishi/finddata` → `RBAC_ONBOARDING_CHECK OK services=22 actions=2177 errors=0 warnings=1`（`shop-directory [external/enforce] actions=4 roles=5 scan=4/4 routes`；1 条 warning 为 `zhiyantai-internal` 扫描仓不在本机，不涉及 shop-directory）。
 
 ### 6.5 跨仓库 enforce 试点：知识库 fd-knowledge（2026-12-25）
 
