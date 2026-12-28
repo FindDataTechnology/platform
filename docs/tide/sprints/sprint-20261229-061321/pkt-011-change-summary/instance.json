@@ -1,0 +1,149 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-011-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change career-trial-produce-evidence 收尾归档：17/17 任务与 2 条场景探针复核通过，openspec archive 将其归入 openspec/changes/archive/2026-12-29-career-trial-produce-evidence，并把 3 条新增需求合并进 openspec/specs/career-trial-produce-evidence/spec.md；活跃区不再残留本 change，归档清洁门禁的 offender 列表已移除本 change。",
+    "changes": [
+      {
+        "area": "openspec/changes/career-trial-produce-evidence → openspec/changes/archive/2026-12-29-career-trial-produce-evidence",
+        "description": "执行 openspec archive career-trial-produce-evidence --yes 完成收尾归档：完整保留 .openspec.yaml、acceptance.yaml、proposal.md、tasks.md 与 specs/ 下的增量规格（17/17 任务已勾，2 条场景声明保留），活跃 change 目录不再存在。"
+      },
+      {
+        "area": "openspec/specs/career-trial-produce-evidence/spec.md",
+        "description": "openspec archive 新建主规格并合并 3 条 ADDED 需求（Totals: + 3, ~ 0, - 0, → 0）：三件套边界内交付与越界拒绝、提交对方同步本地履约记录且陈旧可追溯、场景声明与蓝图双侧登记；归档前把第三条场景示例输出中的旧基线 version 15 更新为归档时实测基线 version 20（23 story(ies)，strict 通过）。"
+      },
+      {
+        "area": "验证与边界（未改代码与蓝图）",
+        "description": "试作内核 lib/trial-produce.js、CLI scripts/trial-produce.mjs、单测 lib/trial-produce.test.mjs 与场景探针 scripts/test-career-stories.mjs 均已在基线落地，本次复核运行通过后未改代码；product-blueprints/career.yaml 的 us-a-trial-produce 保持 status: ready、links.changes 含本 change（version 20 未改），不手改 verified。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate career-trial-produce-evidence --strict",
+        "result": "Change 'career-trial-produce-evidence' is valid（exit 0；proposal.md Why 段超过 1000 字符为 non-blocking warning）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive career-trial-produce-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: career-trial-produce-evidence: create；Applying changes: + 3 added / Totals: + 3, ~ 0, - 0, → 0；Change 'career-trial-produce-evidence' archived as '2026-12-29-career-trial-produce-evidence'（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate career-trial-produce-evidence --type spec --strict",
+        "result": "Specification 'career-trial-produce-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-trial-produce --scenario acc-a-trial-1",
+        "result": "归档前后各跑一次均通过：pass us-a-trial-produce.acc-a-trial-1: 三件套确认→边界内交付 2 件（停止点=确认边界；证据=路径+sha256+command exit 0 实跑）；越界追加/越过停止点/未知交付物拒绝并回报且不落盘；缺 paid 不开工回报缺项（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-trial-produce --scenario acc-a-trial-2",
+        "result": "归档前后各跑一次均通过：pass us-a-trial-produce.acc-a-trial-2: 提交对方→本地履约记录含 承诺 id(cm-trial-20261228)+判据版本(v1)+证据(路径/命令)+日期(2026-12-28)；判据升版标 stale 带 staleReasons、读面区分 standing、重复扫描幂等（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/trial-produce.test.mjs",
+        "result": "tests 12 / pass 12 / fail 0 / skipped 0（含 CLI 端到端与 --expires-at 到期陈旧幂等用例）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs career-trial-produce-evidence",
+        "result": "归档前输出 career-trial-produce-evidence: 2 scenario declaration(s) valid（exit 0）；归档后该脚本仅扫描活跃目录，输出 career-trial-produce-evidence: no acceptance.yaml scenarios (ok)（exit 0），acceptance.yaml 原样保留在归档目录",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/career.yaml",
+        "result": "product-blueprints/career.yaml: OK — 23 story(ies), version 20；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product career",
+        "result": "us-a-trial-produce: scenarioCoverage declared=2/missing=[]、changes 含 career-trial-produce-evidence、status=ready；verdict 升 verified 留给 Tide gate/verdict 结算",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "3 pass / 1 fail：整仓门禁仍红，但 offender 列表已不含 career-trial-produce-evidence（从 31 项减为 30 项），剩余 offender 均为其他并行工作包的活跃 change，不在本包 scope 内",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-061321/pkt-011-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "整仓 openspec archive hygiene 门禁仍红：仍有 30 个并行工作包的完全勾选 change 停留在活跃区，需要各自收口归档后再复跑复核。",
+      "蓝图故事 us-a-trial-produce 仍为 status: ready（scenario covered=false、gateVerdict=null），verdict 升 verified 需由 Tide 在集成与 gate/verdict 阶段按 acceptance.yaml 与探针证据结算。",
+      "check-story-acceptance-decl.mjs 仅扫描活跃 change 目录，本 change 归档后该命令输出 no acceptance.yaml scenarios (ok)；归档目录中的 acceptance.yaml 仍保留供审计链读取。"
+    ],
+    "followUps": [
+      "Tide 串行集成后复核 openspec/changes/archive/2026-12-29-career-trial-produce-evidence 与 openspec/specs/career-trial-produce-evidence/spec.md 留存一致。",
+      "并行工作包完成各自收口归档后复跑 node --test scripts/test-openspec-archive-hygiene.mjs 确认整仓门禁转绿。",
+      "由 Tide gate/verdict 依据 us-a-trial-produce 两条场景探针证据结算故事 verified 状态。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-trial-produce-evidence/proposal.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-trial-produce-evidence/tasks.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-trial-produce-evidence/acceptance.yaml"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/career-trial-produce-evidence/spec.md"
+    },
+    {
+      "id": "blueprint-career",
+      "path": "../../../../../product-blueprints/career.yaml"
+    },
+    {
+      "id": "trial-produce-core",
+      "path": "../../../../../lib/trial-produce.js"
+    },
+    {
+      "id": "trial-produce-cli",
+      "path": "../../../../../scripts/trial-produce.mjs"
+    },
+    {
+      "id": "trial-produce-tests",
+      "path": "../../../../../lib/trial-produce.test.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-011 收尾归档 career-trial-produce-evidence：复核 17/17 任务与两条验收场景通过，openspec archive 归档为 2026-12-29-career-trial-produce-evidence 并合并 3 条需求进 openspec/specs/career-trial-produce-evidence/spec.md，补齐变更摘要 instance.json（status=review）"
+    }
+  ]
+}
