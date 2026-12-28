@@ -11,6 +11,7 @@ import {
   TextInput,
   Pressable,
   FlatList,
+  ScrollView,
   KeyboardAvoidingView,
   Keyboard,
   Platform,
@@ -247,7 +248,11 @@ export default function WorkChatScreen() {
 
       {/* Transcript */}
       {turns.length === 0 ? (
-        <View style={styles.welcome}>
+        <ScrollView
+          style={styles.welcomeScroll}
+          contentContainerStyle={styles.welcome}
+          keyboardShouldPersistTaps="handled"
+        >
           <Text style={styles.welcomeTitle}>{t("chat.placeholderTitle")}</Text>
           {PROMPTS.map((p) => (
             <Pressable key={p.title} style={styles.promptCard} onPress={() => setDraft(t(p.text))}>
@@ -257,7 +262,7 @@ export default function WorkChatScreen() {
               </Text>
             </Pressable>
           ))}
-        </View>
+        </ScrollView>
       ) : (
         <FlatList
           ref={listRef}
@@ -445,7 +450,8 @@ const styles = StyleSheet.create({
   bannerDown: { backgroundColor: palette.danger + "18" },
   bannerWarn: { backgroundColor: "#B08800" + "18" },
   bannerText: { color: palette.ink, fontSize: 12.5, textAlign: "center" },
-  welcome: { flex: 1, padding: 20, gap: 10, justifyContent: "center" },
+  welcomeScroll: { flex: 1 },
+  welcome: { flexGrow: 1, padding: 20, gap: 10, justifyContent: "center" },
   welcomeTitle: { fontSize: 24, fontWeight: "700", color: palette.ink, textAlign: "center", marginBottom: 8 },
   promptCard: {
     backgroundColor: palette.card,

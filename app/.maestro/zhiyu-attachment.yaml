@@ -61,12 +61,12 @@ appId: com.finddata.platform
     id: 'bind-button'
 - extendedWaitUntil:
     visible:
-      text: '.*智语|.*Zhiyu'
+      text: '.*智语.*|.*Zhiyu.*'
     timeout: 30000
 
 # ── into the room ─────────────────────────────────────────────────────────
 - tapOn:
-    text: '.*智语|.*Zhiyu'
+    text: '.*智语.*|.*Zhiyu.*'
 - extendedWaitUntil:
     visible:
       id: 'app-zy-list'
