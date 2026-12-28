@@ -6526,7 +6526,8 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       // 越出时指名字段 fail-closed，不静默降级成默认记忆机制。
       let memory = null;
       if (req.body?.memory !== undefined) {
-        const checked = normalizeMemberMemory(req.body.memory, "memory");
+        // 指名岗位与字段（A2 fail-closed）：未知 store/scope/authority 也要说清是哪一岗。
+        const checked = normalizeMemberMemory(req.body.memory, `member '${title.trim().slice(0, 120)}' memory`);
         if (!checked.ok) {
           return res.status(400).json({ error: checked.error, code: "fleet_member_memory_invalid" });
         }
@@ -6751,13 +6752,15 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       // 逐岗记忆机制 + 章程（us-tb-member-memory-choice A2）：写面同一套闸；
       // null 清空声明，越出团队授权逐字段点名，不静默降级。
       if (req.body?.memory !== undefined) {
-        const checked = normalizeMemberMemory(req.body.memory, "memory");
+        // 指名岗位与字段（A2 fail-closed）：未知 store/scope/authority 也要说清是哪一岗。
+        const memberRef = member.ref ?? member.title ?? member.id;
+        const checked = normalizeMemberMemory(req.body.memory, `member '${memberRef}' memory`);
         if (!checked.ok) {
           return res.status(400).json({ error: checked.error, code: "fleet_member_memory_invalid" });
         }
         if (checked.memory) {
           const exceeds = checkMemberMemoryAgainstGrants(checked.memory, fleet?.memoryGrants ?? null, {
-            memberRef: member.ref ?? member.title ?? member.id,
+            memberRef,
           });
           if (!exceeds.ok) {
             return res.status(400).json({

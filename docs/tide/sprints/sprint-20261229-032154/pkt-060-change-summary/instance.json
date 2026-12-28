@@ -1,0 +1,177 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-060-change-summary",
+  "title": "变更摘要",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "收口 team-builder 故事 us-tb-member-memory-choice 的证据链：复跑既有实现与路由测试 6/6 全绿；新增独立场景探针 scripts/test-team-member-memory-stories.mjs 真跑 A1（甲=专属区、乙=pack 共享只读实化后各触发一轮，甲仅召回自己专属区，乙读共享成功、读甲专属区被拒并落 fleet_memory_decisions 决策记录）与 A2（未知 store/scope 与越出团队授权 scope 在模板解析、建队校验与 HTTP PATCH 写面 fail-closed 并指名岗位与字段）；补岗位写面错误信息点名岗位的小修；建立 story-evidence change 并登记蓝图故事 links.changes（status 保持 ready，不手改 verified）。",
+    "changes": [
+      {
+        "area": "scripts/test-team-member-memory-stories.mjs",
+        "description": "新增独立故事场景探针（参数化 --story/--scenario、--all，无参按 lane-skip 退出 0）：A1 用真实 provisionFleetFromTemplate + 真实 SQLite fleets-db 实化甲（member/own/private）乙（fleet/shared/none）两岗，各自经 runMemberMemoryTurn 触发一轮（甲 4 页只召回 jia-own；乙只召回 shared、读包共享成功、读甲专属区被拒 sibling_own_memory_forbidden、写共享被拒 member_memory_read_only），并经真实 express 路由核对两岗生效机制与乙的 deny 决策记录（layer=other_member_own）；A2 断言模板解析拒收未知 store/未知 scope/越权 scope（fleet_member_memory_invalid / team_memory_exceeds_team_grant、点名 member 'jia' 与 memory.store.home / memory.read.scope 'person'、exceeding 与非静默降级口径），建队校验拒收且不建队，真实 HTTP PATCH 400 且既有声明不变。"
+      },
+      {
+        "area": "openspec/changes/team-member-memory-choice-evidence/",
+        "description": "新增 story-evidence change：proposal.md（lane: fix，stories: us-tb-member-memory-choice）、acceptance.yaml（command-succeeds 绑定 A1/A2 场景探针）、specs/team-member-memory-choice-evidence/spec.md（两条 Requirement + 场景与双侧登记）、tasks.md 与 .openspec.yaml；不重复实现业务逻辑。"
+      },
+      {
+        "area": "server/routes/fleets.js",
+        "description": "岗位建岗（POST）与 PATCH 写面的 normalizeMemberMemory 传入 member '<岗位>' memory 上下文，未知 store/scope/authority 的 400 错误同时指名岗位与字段；PATCH 复用同一 memberRef 变量给团队授权闸，行为与路由表不变。"
+      },
+      {
+        "area": "scripts/test-team-member-memory-routes.mjs",
+        "description": "补一条断言锁定 PATCH 未知 store 的 fleet_member_memory_invalid 错误点名岗位（member '甲岗'）与字段 memory.store.home。"
+      },
+      {
+        "area": "product-blueprints/team-builder.yaml",
+        "description": "为 us-tb-member-memory-choice 登记 links.changes: [team-member-memory-choice-evidence]；蓝图 version 5→6、updated 2026-12-29、追加 history v6；故事正文、acceptance 与 status: ready 保持不变（不手改 verified）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-060-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全 blocks（summary/changes/verification/risks/followUps）与 refs，status 置 review 并追加 changelog。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-team-member-memory-stories.mjs --story us-tb-member-memory-choice --scenario A1",
+        "result": "pass us-tb-member-memory-choice.A1：两岗实化（甲 member/own/private、乙 fleet/shared/none）各自触发一轮；甲 4 页只召回 jia-own；乙读 pack 共享成功、读甲专属区被拒（sibling_own_memory_forbidden，layer=other_member_own）并落决策记录，HTTP 生效机制与决策回查一致（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-team-member-memory-stories.mjs --story us-tb-member-memory-choice --scenario A2",
+        "result": "pass us-tb-member-memory-choice.A2：未知 store/scope 与越出团队授权 scope 在模板解析与建队校验均被拒（fleet_member_memory_invalid / team_memory_exceeds_team_grant，点名 member 'jia' 与 memory.store.home / memory.read.scope 'person'，不静默降级），被拒模板不建队；HTTP PATCH 写面同样 400 且既有声明不变（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/team-member-memory-choice.test.mjs scripts/test-team-member-memory-routes.mjs",
+        "result": "tests 6 / pass 6 / fail 0：A1/A2 纯函数与实化集成、HTTP 路由读面与 PATCH 写面（含新增点名岗位断言）全绿（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-fleet-member-charter-chain.mjs scripts/test-fleet-orchestration-purity.mjs scripts/test-fleet-member-memory-charter.mjs test/fleet-template-portability.test.mjs",
+        "result": "tests 29 / pass 29 / fail 0：未知 memory 字段拒收、无授权 fail-closed、team-memory 零 import 白名单、模板导出/导入同构回归通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs team-member-memory-choice-evidence",
+        "result": "team-member-memory-choice-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/team-builder.yaml",
+        "result": "product-blueprints/team-builder.yaml: OK — 9 story(ies), version 6；strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "/opt/homebrew/bin/openspec validate team-member-memory-choice-evidence --strict",
+        "result": "Change 'team-member-memory-choice-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change team-member-memory-choice-evidence",
+        "result": "ensure-purpose: team-member-memory-choice-evidence 已在 delta spec 带 Purpose（或无需补齐）（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-060-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；checks=[no-placeholder-markers, refs-resolve]、warnings=[]、errors=[]",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"team-builder\", limit: 200 })'",
+        "result": "stats={blueprintsScanned:1, activeChangesScanned:26, changeGaps:26, storyGaps:5, total:31}；结果 JSON 中不再出现 us-tb-member-memory-choice（该故事不再被判为无载体 story gap）",
+        "status": "passed"
+      },
+      {
+        "command": "node --check server/routes/fleets.js && node --check scripts/test-team-member-memory-stories.mjs && node --check scripts/test-team-member-memory-routes.mjs && /Users/chengsishi/finddata/paas/node_modules/.bin/biome check server/routes/fleets.js scripts/test-team-member-memory-stories.mjs scripts/test-team-member-memory-routes.mjs && git diff --check",
+        "result": "语法检查通过；biome Checked 3 files in 104ms No fixes applied；git diff --check 无输出 exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-team-member-memory-stories.mjs --all && node scripts/test-team-member-memory-stories.mjs",
+        "result": "A1/A2 两条均 pass（exit 0）；无参调用按 lane-skip 打印 usage 并 exit 0（不污染单元分片收集）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本环境未连接在线 fd-memory：A1 运行期证据以可注入页面 + 真实 SQLite fleet_memory_decisions + 真实 express 路由验证召回过滤/访问裁决/决策记录，不含在线 digest 拉取端到端。",
+      "基线 `node scripts/rbac-host-wire-gen.mjs --check` 预存在 STALE（lib/rbac-host-routes.js 与 rbac/services/facet-host.json 2 处；inventory total=1007 / unmappedWrites=23），与本包仅改 server/routes/fleets.js 的错误信息文案（未改路由声明）无关，本包未重生成 RBAC 路由表。",
+      "工作树基线缺少 node_modules，已按同 sprint 兄弟工作树约定建立 gitignored 软链 node_modules -> /Users/chengsishi/finddata/paas/node_modules 以真实执行测试（不入库）。",
+      "product-blueprints/team-builder.yaml 只登记 links.changes 与版本/history，未改故事正文与 status: ready；最终 verified 由 Tide 证据链判定。"
+    ],
+    "followUps": [
+      "具备在线 fd-memory 的环境可补一条端到端冒烟：两岗建队后触发真实 turn 核对 digest 仅含各自声明分区（A1 验收不依赖此项）。",
+      "归档时把 openspec/changes/team-member-memory-choice-evidence/specs/team-member-memory-choice-evidence/spec.md 合并到 openspec/specs/team-member-memory-choice-evidence/spec.md，由 Tide gate/verdict 结算故事状态。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-team-member-memory-stories.mjs"
+    },
+    {
+      "id": "story-route-test",
+      "path": "../../../../../scripts/test-team-member-memory-routes.mjs"
+    },
+    {
+      "id": "story-unit-test",
+      "path": "../../../../../test/team-member-memory-choice.test.mjs"
+    },
+    {
+      "id": "fleets-routes",
+      "path": "../../../../../server/routes/fleets.js"
+    },
+    {
+      "id": "team-memory-pure",
+      "path": "../../../../../lib/team-memory.js"
+    },
+    {
+      "id": "member-memory-runtime",
+      "path": "../../../../../server/member-memory.js"
+    },
+    {
+      "id": "fleet-template",
+      "path": "../../../../../server/fleet-template.js"
+    },
+    {
+      "id": "fleet-provisioner",
+      "path": "../../../../../server/fleet-provisioner.js"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/team-builder.yaml"
+    },
+    {
+      "id": "evidence-acceptance",
+      "path": "../../../../../openspec/changes/team-member-memory-choice-evidence/acceptance.yaml"
+    },
+    {
+      "id": "evidence-proposal",
+      "path": "../../../../../openspec/changes/team-member-memory-choice-evidence/proposal.md"
+    },
+    {
+      "id": "evidence-spec",
+      "path": "../../../../../openspec/changes/team-member-memory-choice-evidence/specs/team-member-memory-choice-evidence/spec.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "pkt-060 收口（sprint-20261229-032154）：复跑既有实现全绿，新增 us-tb-member-memory-choice A1/A2 独立场景探针与 story-evidence change，岗位写面错误补点名岗位，蓝图登记 links.changes（version 6，status 保持 ready），补全 blocks/refs 并置 status=review；补充对象实例校验、ensure-purpose 与 gap 扫描验证记录"
+    }
+  ]
+}

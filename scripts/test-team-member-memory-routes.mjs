@@ -178,6 +178,7 @@ test("A2 route: PATCH 岗位 memory 的未知 store / 超授权 scope 被拒并�
     });
     assert.equal(badStore.status, 400);
     assert.equal(badStore.body.code, "fleet_member_memory_invalid");
+    assert.match(badStore.body.error, /member '甲岗'/);
     assert.match(badStore.body.error, /memory\.store\.home/);
     assert.match(badStore.body.error, /unknown-store/);
 
