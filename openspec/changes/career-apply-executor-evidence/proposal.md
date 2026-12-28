@@ -49,6 +49,7 @@ career 蓝图里 `us-a-apply-executor` 是 draft 故事：它没有挂任何载�
 - `intents.create` 回包的 `payload_hash` 使用带空格的 JSON 序列化（`intents._hash`），`claim`/确认令牌使用紧凑 JSON 规范化哈希（`confirmation._payload_hash`）——同一 payload 两值不同；确认页用 create 值、执行器校验 claim 值与令牌声明一致，两端各自闭环。本 change 不修改该实现。
 - `unknown` 要求人工核对且不自动重试：由云端 `unknown` 终态 + 事件 `verification_required=1` + 同岗位重建 `duplicate_intent` + 租约过期不重排 + 页面 `unknown` 文案与 `autoRetry: false` 共同保证。
 - 本机 `fd-recruitment-mcp` 工作树有 harness 生成的未跟踪 `.facet*` 文件（非本 change 改动）；回执 `worktree_clean` 如实记录。
+- 上述边界在 2026-12-29 pkt-001 由 `scripts/test-career-stories.mjs` 的 `executorBoundaryError`/`checkExecutorHonestBoundaries` 固化为判据（回执字段 + 兄弟仓源码/HEAD/sha256/工作树实读 + 蓝图解析，8 条负例自证）；探针重采集回执新增 `acc_a_apply_1.payload_hash_serialization` 与第 4 条 `honest_boundaries`。边界未闭合前不写成已闭环，上游若漂移（接线 `verify_token` / 统一 hash 口径 / 兄弟仓改动 / 故事被改状态或验收正文）判据即报红，要求重采集回执并更新登记。
 
 ## 非目标
 
