@@ -1,0 +1,158 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-107-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 serious-text 蓝图故事 us-st-saved-search（检索式可保存复用并分享给同事）完成验收收口：核验既有 lib/legal-text-saved-search.js 及 server/routes/legal-text.js 的保存命名/按名重放/共享收回/无权限 403 不泄露条件行为（前序 sprint-20261229-000715 pkt-120 已落地），确认探针 scripts/test-serious-text-stories.mjs 的 acc-st-saved-1 / acc-st-saved-2 两条场景直接调用真实实现并实测通过（另 48 条 saved-search 单测与路由测试全绿），补齐 story-evidence change serious-text-saved-search-evidence（acceptance.yaml + proposal + delta spec + tasks）并在 product-blueprints/serious-text.yaml 登记 links.changes（version 13→14、追加 history v14，故事正文与 status=draft 不变）；场景声明校验、openspec strict、蓝图 strict、story-evidence-decl 回归与实时缺口扫描（目标故事不再列为 gap）均通过。",
+    "changes": [
+      {
+        "area": "openspec/changes/serious-text-saved-search-evidence/acceptance.yaml（新建）",
+        "description": "story-evidence 场景声明：以 command-succeeds 绑定蓝图 us-st-saved-search 的 acc-st-saved-1 / acc-st-saved-2 到可复跑探针 node scripts/test-serious-text-stories.mjs --story us-st-saved-search --scenario acc-st-saved-1|2，expect 为 pass。"
+      },
+      {
+        "area": "openspec/changes/serious-text-saved-search-evidence/{proposal.md,tasks.md,.openspec.yaml,specs/serious-text-saved-search-evidence/spec.md}（新建）",
+        "description": "新增本 change 完整载体：proposal 记录前序 pkt-120 已落地检索式保存/按名重放/共享收回/无权限拒绝实现（写清 acc-st-saved-1 的保存条件归一 + 按名重放逐条一致 + 共享给同事同口径断言、acc-st-saved-2 的 403 SAVED_SEARCH_FORBIDDEN 不返回结果不泄露条件全文与拒绝事件可查断言），说明本 change 只做验收收口、判据口径与 Non-goals；delta spec 带 Purpose 与 3 条 ADDED Requirement（保存命名后按名重放同口径、无权限账号调用明确拒绝且不泄露条件全文、可复跑探针与双侧登记）；tasks 记录已完成任务与真实验证输出。"
+      },
+      {
+        "area": "product-blueprints/serious-text.yaml",
+        "description": "为 us-st-saved-search 追加 links.changes: [serious-text-saved-search-evidence]（含指针注释：实现与测试于 2026-12-29 sprint-20261229-000715 pkt-120 落地，本 change 只做场景证据载体）；蓝图 version 13→14 并在 history 顶部追加 v14 记录。故事正文、两条验收场景与 status: draft 均未改动，未手改 verified。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-107-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs（指向检索式保存/重放/访问控制实现、路由、单测、故事探针脚本、蓝图与本 change 文件）；version 置为 1.0.0、status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-saved-search --scenario acc-st-saved-1",
+        "result": "exit 0：pass us-st-saved-search.acc-st-saved-1: 保存命名「合同-法条-现行有效」→ 按名重放命中 2 条，stable_id/口径/历史开关/provenance 与保存时逐条一致；共享给同事后同事按名重放同样一致",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-saved-search --scenario acc-st-saved-2",
+        "result": "exit 0：pass us-st-saved-search.acc-st-saved-2: 无权限账号 intern-c@firm 调用他人检索式被 403 SAVED_SEARCH_FORBIDDEN 明确拒绝：不返回结果、不泄露检索词/口径，拒绝事件 3 条可查",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/legal-text-saved-search.test.js server/routes/legal-text.test.js",
+        "result": "exit 0：tests 48 / suites 0 / pass 48 / fail 0 / cancelled 0 / skipped 0（含 7 条 saved-search 单测与 3 条路由测试，其中 1 条为真实 loopback HTTP 保存/重放/无权限 403 不泄露条件）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs serious-text-saved-search-evidence",
+        "result": "exit 0：serious-text-saved-search-evidence: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/serious-text.yaml",
+        "result": "exit 0：product-blueprints/serious-text.yaml: OK — 17 story(ies), version 14；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate serious-text-saved-search-evidence --strict",
+        "result": "exit 0：Change 'serious-text-saved-search-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change serious-text-saved-search-evidence",
+        "result": "exit 0：ensure-purpose: serious-text-saved-search-evidence 已在 delta spec 带 Purpose（或无需补齐）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/story-evidence-decl.test.js",
+        "result": "exit 0：tests 8 / pass 8 / fail 0（场景声明读取/校验机制回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e '<scanRepoGaps on serious-text blueprint, limit 0, ref HEAD>'",
+        "result": "exit 0：storyGaps=3（us-st-citation-validity / us-st-large-result-paging / us-st-time-validity），targetCandidates=[]（us-st-saved-search 不再被判为 story gap）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无输出（无空白/冲突标记错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "蓝图故事 us-st-saved-search 的 status 保持 draft；是否晋级 verified 由 Tide gate/verdict 消费 acceptance.yaml 场景证据后判定，本包未修改故事正文、验收场景文本或状态字段。",
+      "本包未改任何运行时实现文件（lib/legal-text-saved-search.js、lib/legal-text-caliber.js、server/routes/legal-text.js 均复用前序 pkt-120 已落地行为），仅在缺失的交接层补齐 change 载体与蓝图双侧登记。",
+      "探针与单测在默认内置语料（loadDefaultCorpus）与真实 loopback HTTP 上运行；不依赖外部网络或生产凭据，未调用线上法律检索网关。",
+      "检索式存储为进程内内存存储（createSavedSearchStore），进程重启后不保留；持久化/跨实例共享不在本证据收口范围内。",
+      "工作树初始存在 .facet-acp-sessions.json 的既有修改（运行态会话文件），不属于本工作包改动，未纳入改动。",
+      "change serious-text-saved-search-evidence 目前仍在 openspec/changes/ 活跃区，其 delta spec 合并进 openspec/specs/ 与归档动作留给后续收尾/归档流程。"
+    ],
+    "followUps": [
+      "Tide 将本包集成进 sprint 集成分支后，复跑两条 us-st-saved-search 场景探针与 node --test lib/legal-text-saved-search.test.js server/routes/legal-text.test.js，确认改动已进 main。",
+      "归档时把 specs/serious-text-saved-search-evidence/spec.md 合并进 openspec/specs/serious-text-saved-search-evidence/spec.md，由 Tide gate/verdict 按场景证据结算故事状态（本包不手改 verified）。",
+      "如前端检索页需要展示「保存检索式/我的检索式」入口，可直接复用 /api/legal-text/saved-searches 系列接口与 conditions_fingerprint 做同口径校验。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "blueprint-serious-text",
+      "path": "../../../../../product-blueprints/serious-text.yaml"
+    },
+    {
+      "id": "saved-search-impl",
+      "path": "../../../../../lib/legal-text-saved-search.js"
+    },
+    {
+      "id": "saved-search-test",
+      "path": "../../../../../lib/legal-text-saved-search.test.js"
+    },
+    {
+      "id": "legal-text-caliber",
+      "path": "../../../../../lib/legal-text-caliber.js"
+    },
+    {
+      "id": "legal-text-routes",
+      "path": "../../../../../server/routes/legal-text.js"
+    },
+    {
+      "id": "legal-text-routes-test",
+      "path": "../../../../../server/routes/legal-text.test.js"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-serious-text-stories.mjs"
+    },
+    {
+      "id": "saved-search-evidence-acceptance",
+      "path": "../../../../../openspec/changes/serious-text-saved-search-evidence/acceptance.yaml"
+    },
+    {
+      "id": "saved-search-evidence-proposal",
+      "path": "../../../../../openspec/changes/serious-text-saved-search-evidence/proposal.md"
+    },
+    {
+      "id": "saved-search-evidence-spec",
+      "path": "../../../../../openspec/changes/serious-text-saved-search-evidence/specs/serious-text-saved-search-evidence/spec.md"
+    },
+    {
+      "id": "saved-search-evidence-tasks",
+      "path": "../../../../../openspec/changes/serious-text-saved-search-evidence/tasks.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-107 收口 us-st-saved-search：核验既有检索式保存/按名重放/共享/无权限拒绝实现与 acc-st-saved-1/2 探针，新增 story-evidence change serious-text-saved-search-evidence 并在 serious-text 蓝图登记 links.changes（version 13→14），补全变更摘要并记录真实验证输出，status 置 review"
+    }
+  ]
+}
