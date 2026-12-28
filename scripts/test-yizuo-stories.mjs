@@ -178,6 +178,32 @@ const runFleetExportScenario = (scenario, label) => {
   return `${label}（${scenario} 用例通过 ${m[1]} 条）`;
 };
 
+// us-yz-invite-gated-entry（内部试用按邀请进入，未授权者被明确挡住）：A1/A2
+// 由 server/routes/workspace-invites.test.js 的真实 loopback HTTP 路由 +
+// lib/workspace-invite-gate.test.js 的邀请门裁决纯逻辑跑出（判据：拒绝码、
+// 邀请流程指针、ui.workbench=false、拒绝体不泄露 workspace 内容）。
+const runInviteGateScenario = (scenario, label) => {
+  let total = 0;
+  for (const file of ["server/routes/workspace-invites.test.js", "lib/workspace-invite-gate.test.js"]) {
+    let out = "";
+    try {
+      out = execFileSync(
+        "node",
+        ["--test", `--test-name-pattern=^${scenario}`, path.join(ROOT, file)],
+        { cwd: ROOT, encoding: "utf8", timeout: 180_000, maxBuffer: 32 << 20, stdio: ["ignore", "pipe", "pipe"] },
+      );
+    } catch (e) {
+      fail(`${label} 未通过（${file}）：${`${e?.stdout ?? ""}${e?.stderr ?? ""}`.trim().slice(-400)}`);
+    }
+    const pass = /^(?:#|ℹ)\s*pass\s+(\d+)/m.exec(out);
+    const failed = /^(?:#|ℹ)\s*fail\s+(\d+)/m.exec(out);
+    if (!pass || Number(pass[1]) < 1) fail(`${label} 没有执行到用例（${file}）`);
+    if (failed && Number(failed[1]) > 0) fail(`${label} 有失败用例（${file}）`);
+    total += Number(pass[1]);
+  }
+  return `${label}（${scenario} 用例通过 ${total} 条）`;
+};
+
 const CHECKS = {
   "S-story-status-one-screen.A1": () => {
     const out = runBP(["list"]);
@@ -249,6 +275,10 @@ const CHECKS = {
       "A2",
       "导出产物在另一 workspace 导入成立同构团队；缺 pack/模型依赖时整单拒收并逐项指出缺什么",
     ),
+  "us-yz-invite-gated-entry.A1": () =>
+    runInviteGateScenario("A1", "未获邀请账号被明确拒绝并指向邀请流程，不渲染半截工作台"),
+  "us-yz-invite-gated-entry.A2": () =>
+    runInviteGateScenario("A2", "已登录但无 workspace 权限返回 401/403，不泄露 workspace 内容"),
   "S-blueprint-coauthor-draft.A1": () => {
     // 蓝图共创只改目标字段：判「校验器的 draft 提案机制在」——蓝图版本历史必写
     const strict = execFileSync("node", [path.join(ROOT,"scripts/check-product-blueprint.mjs"), "--strict"], { cwd: ROOT, encoding:"utf8", timeout: 60_000, stdio: ["ignore","pipe","pipe"] });

@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 13
+version: 14
 updated: 2026-12-29
 vision: 让「人只描述价值、AI 负责执行与验证」成为日常：产品蓝图与用户故事是唯一的意图来源，开发、验收、合并、面板都从它推导，人随时可介入。
 problem: 现在能动但不能成链：团队蓝图（队伍怎么组成）与平台能力图（有什么可拼）都有，唯独「为什么造、给谁、做成什么样」没有工件；OpenSpec 的 WHEN/THEN 只活在单个 change 的 delta 里，churn 一次就归档；验收判据的单元是 task 而不是 story，于是「这个用户故事到底验没验过」没有一处能回答。
@@ -201,6 +201,9 @@ user_stories:
   - R-steward
   domains:
   - yizuo-platform
+  links:
+    changes:
+    - yizuo-invite-gated-entry-evidence
   acceptance:
   - id: A1
     given: boundaries：内部试用需邀请，没有公开 demo（domains.json yizuo-platform）
@@ -345,6 +348,9 @@ user_stories:
     when: 核对当前团队状态
     then: 最新一条审计的前后值与当前状态吻合，无账实不符
 history:
+- version: 14
+  date: '2026-12-29'
+  note: 为 us-yz-invite-gated-entry 补 story-evidence 载体 yizuo-invite-gated-entry-evidence 并双侧登记 links.changes（A1/A2 两条场景探针：未获邀请账号被 403 WORKSPACE_INVITE_REQUIRED 明确拒绝并指向 /api/workspaces/invite-requests 邀请流程且 ui.workbench=false、已登录无权限账号 401/403 且拒绝体零 workspace 字段不泄露内容，经真实 loopback HTTP 路由 + 邀请门裁决测试真跑复核；同时修正本地部署合成身份 owner@local 被邮箱校验误拒的既有缺陷）；故事 status 保持 draft，verified 由 Tide 证据链判定。
 - version: 13
   date: '2026-12-29'
   note: 为 us-yz-workspace-export 补 story-evidence 载体 yizuo-workspace-export-evidence 并双侧登记 links.changes（A1/A2 两条场景探针：导出产物含成员/角色引用/cadence 且被模板解析器接受、另一 workspace 导入成立同构团队且缺 pack/模型依赖整单拒收逐项点名经真跑复核）；故事 status 保持 draft，verified 由 Tide 证据链判定。

@@ -1,0 +1,15 @@
+# yizuo us-yz-invite-gated-entry 场景证据声明（story-evidence-binding 格式）。
+# 判据直接跑真实 loopback HTTP 路由 + 邀请门裁决纯逻辑
+# （server/routes/workspace-invites.test.js、lib/workspace-invite-gate.test.js），
+# 不读静态文案、不伪造回执。
+scenarios:
+  - story: us-yz-invite-gated-entry
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-yizuo-stories.mjs --story us-yz-invite-gated-entry --scenario A1
+    expect: "pass"
+  - story: us-yz-invite-gated-entry
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-yizuo-stories.mjs --story us-yz-invite-gated-entry --scenario A2
+    expect: "pass"
