@@ -1,0 +1,12 @@
+# 故事场景证据声明：us-mm-facet-dispatch A1 / A2（真实运行 facet 跨节点派发实现：express 路由 + 共享 wave 台账 + facet work 节点注册表 + 目标节点真 git worktree）。
+scenarios:
+  - story: us-mm-facet-dispatch
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-multi-machine-dev-fleet-stories.mjs --story us-mm-facet-dispatch --scenario A1
+    expect: "pass"
+  - story: us-mm-facet-dispatch
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-multi-machine-dev-fleet-stories.mjs --story us-mm-facet-dispatch --scenario A2
+    expect: "pass"
