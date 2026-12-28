@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 43
+version: 44
 updated: 2026-12-28
 
 vision: >-
@@ -660,6 +660,9 @@ user_stories:
     status: ready
     roles: [r-owner, r-builder, r-agent]
     domains: [yizuo-platform, facet]
+    links:
+      changes:
+        - agent-rbac-wanxing-enforce
     acceptance:
       - id: A1
         given: 真实 fd-wanxing facade（8143，dummy 上游依赖 + WANXING_CONSOLE_TOKEN）与 rbac-proxy 3212
@@ -1007,3 +1010,6 @@ history:
   - version: 43
     date: 2026-12-28
     note: "补齐 us-rbac-host-routes-catalog 故事证据载体（Goal Loop 自迭代）：新增 change agent-rbac-host-routes-catalog-evidence，蓝图故事登记 links.changes（status 保持 ready），acceptance.yaml 用 command-succeeds 绑定 inventory + wire-gen --check + onboarding check --service facet-host + RBAC 测试套件；按确定性生成器重生成 lib/rbac-host-routes.js 与 rbac/services/facet-host.json（补入 /api/agent/monitoring/events 与 6 条 /api/marketing 写路由，886→904 动作 = 436 写 + 468 读，--check 从 2 处 STALE 恢复 OK），未映射写路由 15→8 且仅剩 /api/rbac 控制面；test/rbac-host-inventory.test.mjs 增默认挂载/常量/for-of 展开契约测试；实测 HOST_INVENTORY total=959 reads=484 writes=475 mappedWrites=467 unmappedWrites=8，onboarding OK services=1 actions=904 errors=0 warnings=0（facet-host [internal/enforce] roles=3），测试 129/128 pass/1 skip/0 fail；facet-host 清单 2026-12-26 已切 enforce，A1 文本同步为当前实测口径（原 656/shadow 为 2026-12-25 快照）；归档后 Goal Loop 不再重复生成该故事缺口。"
+  - version: 44
+    date: 2026-12-28
+    note: "补齐 us-rbac-wanxing-enforce 故事证据载体（Goal Loop 自迭代）：新增 change agent-rbac-wanxing-enforce，蓝图故事登记 links.changes（status 保持 ready），acceptance.yaml 用 command-succeeds 绑定 node --test test/rbac-wanxing-enforce.test.mjs && node scripts/rbac-onboarding.mjs check --service wanxing；真实上游 fd-wanxing Express facade（8143，dummy 上游依赖 + WANXING_CONSOLE_TOKEN）+ 独立 Facet（3177）+ rbac-proxy（3212）复跑 scripts/rbac-wanxing-acceptance.mjs 输出 WANXING_ENFORCE_ACCEPTANCE 11/11 passed（212 条核心策略落库 viewer 45 / operator 81 / admin 86、shadow→enforce、viewer GET status 200 allow、viewer POST collections 403 RBAC_DENIED、operator POST 越过 RBAC 到上游身份闸 403 缺 Logto 部署者身份、缺控制台令牌放行到上游仍 401、无凭证 401、撤销即拒/恢复即放行；控制台写落库仍待 Logto 环境，如实标 BLOCKED(needs-environment)）；契约测试 3/3、onboarding check actions=86 errors=0；归档后 Goal Loop 不再重复生成该故事缺口。"
