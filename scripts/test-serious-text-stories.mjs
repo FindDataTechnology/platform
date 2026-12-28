@@ -174,6 +174,76 @@ const CHECKS = {
     if (!md.includes("出处不可达") || !md.includes(brokenId)) fail("导出产物未在清单内明示「出处不可达」");
     return `出处不可达条目 ${brokenId} 保留在清单内（${exported.items.length}/${result.hits.length}）并明示「出处不可达」`;
   },
+  // ── us-st-large-result-paging：大结果集分页可翻，总量可见 ──
+  "us-st-large-result-paging.acc-st-pg-1": () => {
+    const corpus = validateCorpus({
+      name: "paging-sample",
+      as_of: "2026-12-28",
+      documents: Array.from({ length: 12 }, (_, i) => ({
+        stable_id: `statute:paging:${String(i + 1).padStart(2, "0")}`,
+        title: `分页样例条文 ${i + 1}`,
+        text: `合同分页样例正文第 ${i + 1} 条`,
+        doc_type: "statute",
+        level: "national",
+        validity: "effective",
+        source: "paging.fixture",
+        as_of: "2026-12-28",
+      })),
+    });
+    const pageSize = 4;
+    const totalPages = 3; // 12 条命中 / 单页上限 4，恰为整页
+    const allIds = [];
+    let baselineTotal = null;
+    for (let page = 1; page <= totalPages; page += 1) {
+      const res = searchLegalText(corpus, { query: "合同", page, page_size: pageSize });
+      if (baselineTotal === null) baselineTotal = res.total;
+      if (res.total !== baselineTotal) fail(`第 ${page} 页总量字段变化：${res.total} vs ${baselineTotal}`);
+      if (res.total !== 12) fail(`总量应为 12，实为 ${res.total}`);
+      if (res.hits.length !== pageSize) fail(`第 ${page} 页条目数应稳定于上限 ${pageSize}，实为 ${res.hits.length}`);
+      if (res.page !== page || res.page_size !== pageSize || res.total_pages !== totalPages) {
+        fail(`第 ${page} 页分页元数据不符：page=${res.page} page_size=${res.page_size} total_pages=${res.total_pages}`);
+      }
+      if (res.has_more !== (page < totalPages)) fail(`第 ${page} 页 has_more 应为 ${page < totalPages}，实为 ${res.has_more}`);
+      if (res.conclusions.length !== res.hits.length) fail(`第 ${page} 页 conclusions 与 hits 条数不一致`);
+      for (const hit of res.hits) allIds.push(hit.stable_id);
+    }
+    if (new Set(allIds).size !== allIds.length) fail(`页间出现重复 stable_id：${allIds.join(",")}`);
+    if (allIds.length !== 12) fail(`逐页取回合计 ${allIds.length} 条，应覆盖全部 12 条命中`);
+    return `12 条命中按单页上限 4 分 3 页取回：每页 4 条、total 恒为 12、页间无重复 stable_id`;
+  },
+  "us-st-large-result-paging.acc-st-pg-2": () => {
+    const corpus = validateCorpus({
+      name: "paging-sample",
+      as_of: "2026-12-28",
+      documents: Array.from({ length: 12 }, (_, i) => ({
+        stable_id: `statute:paging:${String(i + 1).padStart(2, "0")}`,
+        title: `分页样例条文 ${i + 1}`,
+        text: `合同分页样例正文第 ${i + 1} 条`,
+        doc_type: "statute",
+        level: "national",
+        validity: "effective",
+        source: "paging.fixture",
+        as_of: "2026-12-28",
+      })),
+    });
+    const first = searchLegalText(corpus, { query: "合同", page: 1, page_size: 4 });
+    if (first.total !== 12 || first.total_pages !== 3) fail(`前置：应为 12 条 / 3 页，实为 ${first.total} / ${first.total_pages}`);
+    const beyond = first.total_pages + 5;
+    let res;
+    try {
+      res = searchLegalText(corpus, { query: "合同", page: beyond, page_size: 4 });
+    } catch (err) {
+      fail(`请求超出末页页码 ${beyond} 不应报错：${err?.message ?? err}`);
+    }
+    if (res.hits.length !== 0) fail(`超出末页应返回空页，实得 ${res.hits.length} 条`);
+    if (res.conclusions.length !== 0) fail("超出末页 conclusions 应为空数组");
+    if (res.total !== first.total) fail(`超出末页不得改总量：${res.total} vs ${first.total}`);
+    if (res.page !== beyond) fail(`返回页码应为请求页 ${beyond}，实为 ${res.page}`);
+    if (res.page_size !== 4 || res.total_pages !== first.total_pages) fail("超出末页不得改 page_size / total_pages");
+    if (res.has_more !== false) fail("超出末页 has_more 应为 false");
+    if (res.empty_state !== null) fail("超出末页只返回空页，不得伪装成口径无结果空态");
+    return `请求超出末页第 ${beyond} 页返回空页且不报错，total 仍为 ${res.total}、total_pages 仍为 ${res.total_pages}`;
+  },
   // ── us-st-citation-validity：引证清单每条可单独验真到源 ──
   "us-st-citation-validity.acc-st-cv-1": async () => {
     const corpus = loadDefaultCorpus();

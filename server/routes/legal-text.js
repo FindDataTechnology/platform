@@ -7,8 +7,10 @@
 // lib/legal-text-citations.js / lib/legal-text-citation-export.js /
 // lib/legal-text-similar-case.js 的纯逻辑里，路由只做参数搬运与错误映射：
 //   GET  /api/legal-text/calibers                            —— 口径词表（文书类型/层级/时效/预设）
-//   GET  /api/legal-text/search                              —— ?q=&doc_type=&level=&validity=&preset=&include_historical=
-//   POST /api/legal-text/search                              —— { query, doc_type, level, validity, preset, include_historical }
+//   GET  /api/legal-text/search                              —— ?q=&doc_type=&level=&validity=&preset=&include_historical=&page=&page_size=
+//   POST /api/legal-text/search                              —— { query, doc_type, level, validity, preset, include_historical, page, page_size }
+//     分页（us-st-large-result-paging）：page 从 1 起，page_size 默认 20、硬上限 MAX_PAGE_SIZE；
+//     total 恒为全部命中数，超出末页返回空页且不报错、不改总量。
 //   GET  /api/legal-text/similar-cases                       —— ?q=|facts= 按事实描述检索相似裁判文书
 //   POST /api/legal-text/similar-cases                       —— { query|facts|fact_description }
 //   GET  /api/legal-text/documents/:stableId                 —— 文档回链视图（段落锚点 + 来源可达状态）
@@ -36,6 +38,7 @@
 // 缺省以 provenance 三件套齐全 + source_path 可读为基线；不可达保留引用并标注「出处不可达」。
 
 import {
+  MAX_PAGE_SIZE,
   SCHEMA,
   LegalTextCaliberError,
   caliberVocabularies,
@@ -89,12 +92,14 @@ function pickParams(raw = {}) {
     preset: raw.preset ?? raw.caliber_preset,
     include_historical: raw.include_historical ?? raw.includeHistorical ?? raw.include_history ?? raw.includeHistory,
     caliber: raw.caliber,
+    page: raw.page ?? raw.page_no ?? raw.pageNo,
+    page_size: raw.page_size ?? raw.pageSize ?? raw.limit ?? raw.per_page ?? raw.perPage,
   };
 }
 
 function sendError(res, err) {
   if (err instanceof LegalTextCaliberError) {
-    const status = err.code === "INVALID_FILTER" ? 400 : 500;
+    const status = ["INVALID_FILTER", "INVALID_PAGINATION"].includes(err.code) ? 400 : 500;
     return res.status(status).json({
       ok: false,
       error: {
@@ -354,6 +359,20 @@ export function registerLegalTextRoutes(ctx) {
     });
   };
 
+  // 现查现导必须拿全量命中（不因 /search 的单页上限静默截断），按页循环取回并合并。
+  const searchAllForExport = (raw) => {
+    const base = pickParams(raw);
+    let merged = null;
+    for (let page = 1; ; page += 1) {
+      const chunk = searchLegalText(corpus, { ...base, page, page_size: MAX_PAGE_SIZE }, { checkSource });
+      if (!merged) merged = chunk;
+      else merged.hits.push(...chunk.hits);
+      if (!chunk.has_more || chunk.hits.length === 0) break;
+    }
+    merged.conclusions = merged.hits;
+    return merged;
+  };
+
   // 导出入参三选一：{ results: 检索结果对象 } / 结果集本体 { hits|results, total, query, caliber }
   // / 检索参数（无结果集时现查现导，口径与 /search 完全一致）。
   const resolveExportInput = (raw = {}) => {
@@ -376,7 +395,7 @@ export function registerLegalTextRoutes(ctx) {
         caliber: raw.caliber,
       };
     }
-    return searchLegalText(corpus, pickParams(raw), { checkSource });
+    return searchAllForExport(raw);
   };
 
   const handleExport = async (raw, res) => {
