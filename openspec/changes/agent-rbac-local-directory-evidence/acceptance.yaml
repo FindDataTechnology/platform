@@ -1,0 +1,30 @@
+# 故事场景证据声明：us-rbac-local-directory.A1/A2/A3
+# 判据对象是岗位目录声明与运行时强制执行：
+#   - lib/rbac-directory.js 的 dirPolicy（ro=read、rw=read+update，资源 fs:<dir>/*）、
+#     evaluateDirAccess（默认拒绝、path/resource 规范化、降级声明 reason/policyId 指向收窄声明）、
+#     permissionSurfaceStatus（仅在观察到 ACP session/request_permission 时 enforced=true，
+#     否则如实返回「工具/目录限制未生效（无权限请求面）」）；
+#   - lib/rbac-acp-gate.js 的 createAcpChatRbac（实时 livePolicies → evaluateDirAccess →
+#     decisionRecord 落库并在返回前 await 完成，channel=acp-fs）；
+#   - facet/acp-chat.js 的 #fsGate（ACP fs/read_text_file 与 fs/write_text_file 走目录闸、
+#     符号链接逃逸解析最近已存在祖先真实路径、snapshot().rbac 与 surface 报警）；
+#   - lib/rbac-surface-alarm.js 的 aggregateSurface / SURFACE_ALARM_CODE。
+# 自包含判据（真子进程 ACP 假二进制 + 真临时目录文件 IO + 纯函数裁决，无外部数据库/服务）
+# 任何 gate 环境可执行；更强的真 PostgreSQL 临时 schema + 真 Express loopback HTTP +
+# 真 ACP 子进程探针见 scripts/test-rbac-local-directory.mjs（需要 FACET_PG_URI 或本机 TIDE_PG_*）。
+scenarios:
+  - story: us-rbac-local-directory
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/rbac-local-directory.test.mjs test/rbac-directory.test.mjs
+    expect: "pass"
+  - story: us-rbac-local-directory
+    scenario: A2
+    kind: command-succeeds
+    target: node --test test/rbac-local-directory.test.mjs test/rbac-directory.test.mjs
+    expect: "pass"
+  - story: us-rbac-local-directory
+    scenario: A3
+    kind: command-succeeds
+    target: node --test test/rbac-local-directory.test.mjs test/rbac-directory.test.mjs
+    expect: "pass"

@@ -277,19 +277,33 @@ async function scenarioA1() {
         const checkWrite = await call("POST", "/api/rbac/dir-check", { body: { principal: clerk, action: "update", path: path.join(dirA, "note.txt") } });
         assert(checkWrite.status === 200 && checkWrite.body.allowed === false, `dir-check update 应被拒：${checkWrite.text.slice(0, 240)}`);
 
+        const noteRes = fsResource(path.join(dirA, "note.txt"));
+        const outRes = fsResource(path.join(dirB, "out.txt"));
+        // 统一决策面里同一笔 deny 同时有 ACP 运行时（channel=acp-fs）与 dir-check（channel=dir-check）
+        // 两条记录；按 channel 分别取，避免 newest-first 排序把 dir-check 记录误认成 ACP 运行时记录。
         const rows = await waitDecisions(
           call,
-          (list) => list.length >= 3 && list.some((r) => r.action === "update" && r.decision === false && r.resource === fsResource(path.join(dirA, "note.txt"))),
+          (list) => list.length >= 5 && list.some((r) => r.channel === "acp-fs" && r.action === "update" && r.decision === false && r.resource === noteRes),
         );
-        const readRec = rows.find((r) => r.action === "read" && r.decision === true && r.resource === fsResource(path.join(dirA, "note.txt")));
-        const writeRec = rows.find((r) => r.action === "update" && r.decision === true && r.resource === fsResource(path.join(dirB, "out.txt")));
-        const denyRec = rows.find((r) => r.action === "update" && r.decision === false && r.resource === fsResource(path.join(dirA, "note.txt")));
-        assert(readRec, `决策面缺读 /a allow 记录：${JSON.stringify(rows)}`);
-        assert(writeRec, `决策面缺写 /b allow 记录：${JSON.stringify(rows)}`);
-        assert(denyRec, `决策面缺写 /a deny 记录：${JSON.stringify(rows)}`);
+        const acpRows = rows.filter((r) => r.channel === "acp-fs");
+        const readRec = acpRows.find((r) => r.action === "read" && r.decision === true && r.resource === noteRes);
+        const writeRec = acpRows.find((r) => r.action === "update" && r.decision === true && r.resource === outRes);
+        const denyRec = acpRows.find((r) => r.action === "update" && r.decision === false && r.resource === noteRes);
+        assert(readRec, `决策面缺 ACP 读 /a allow 记录：${JSON.stringify(rows)}`);
+        assert(writeRec, `决策面缺 ACP 写 /b allow 记录：${JSON.stringify(rows)}`);
+        assert(denyRec, `决策面缺 ACP 写 /a deny 记录：${JSON.stringify(rows)}`);
         assert(denyRec.policyId === "role-a-ro", `写 /a deny 应指向 role-a-ro，实际 ${denyRec.policyId}`);
         assert(/role-a-ro 仅允许 read，不含 update/.test(denyRec.reason ?? ""), `写 /a deny reason 不对：${denyRec.reason}`);
         assert(denyRec.principalId === clerk.id && denyRec.channel === "acp-fs", `deny 记录 principal/channel 不对：${JSON.stringify(denyRec)}`);
+
+        // dir-check 两次调用也落同一决策面（channel=dir-check），与 ACP 运行时同口径。
+        const checkReadRec = rows.find((r) => r.channel === "dir-check" && r.action === "read" && r.decision === true && r.resource === noteRes);
+        const checkWriteRec = rows.find((r) => r.channel === "dir-check" && r.action === "update" && r.decision === false && r.resource === noteRes);
+        assert(checkReadRec, `决策面缺 dir-check 读 /a allow 记录：${JSON.stringify(rows)}`);
+        assert(checkWriteRec, `决策面缺 dir-check 写 /a deny 记录：${JSON.stringify(rows)}`);
+        assert(checkWriteRec.policyId === "role-a-ro" && /role-a-ro 仅允许 read，不含 update/.test(checkWriteRec.reason ?? ""), `dir-check deny 记录口径不一致：${JSON.stringify(checkWriteRec)}`);
+        // 纯裁决面同口径（不落库）：allowed=false 且 policyId/reason 指向 role-a-ro。
+        assert(checkWrite.body.policyId === "role-a-ro", `dir-check update policyId=${checkWrite.body.policyId}`);
 
         return {
           ok: true,

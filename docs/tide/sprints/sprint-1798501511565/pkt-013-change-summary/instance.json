@@ -1,0 +1,172 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-013-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补齐 us-rbac-local-directory（岗位声明本地目录读改权限，运行时强制执行）的故事证据载体：基线 f5cf70fd8d 已有目录读/写分离、ACP 会话 fs 请求经目录闸强制执行、降级 reason/policyId 指向降级声明、无权限请求面读面如实标注未生效的实现与判据；本包修复真 PG 探针 A1 因 dir-check 收编后按时间排序误取 dir-check 记录的回归（按 channel 分别断言 acp-fs 与 dir-check），新增 change agent-rbac-local-directory-evidence 并把 A1/A2/A3 以 command-succeeds 绑定到自包含判据、在蓝图故事登记 links.changes（status 保持 ready），不改运行时实现。",
+    "changes": [
+      {
+        "area": "openspec/changes/agent-rbac-local-directory-evidence/（新增）",
+        "description": "新增故事证据载体 change：.openspec.yaml（schema: spec-driven, created: 2026-12-29）、proposal.md（lane: fix，stories: [us-rbac-local-directory]）、tasks.md、acceptance.yaml（3 条 command-succeeds 分别覆盖 A1/A2/A3，target=node --test test/rbac-local-directory.test.mjs test/rbac-directory.test.mjs）、specs/agent-rbac-local-directory/spec.md（5 条 ADDED Requirement：目录声明读/写分离与默认拒绝、ACP 会话 fs 请求经目录闸裁决并留决策记录、无权限请求面读面如实呈现未生效、自包含单测作为场景判据、真 PostgreSQL 探针可复跑）。"
+      },
+      {
+        "area": "openspec/specs/agent-rbac-local-directory/spec.md（新建）",
+        "description": "同步主 spec：由 change delta 去掉 Delta 标题并改 ## ADDED Requirements 为 ## Requirements，Purpose 与 5 条 Requirement / 5 条 Scenario 正文逐字一致；openspec validate --type spec --strict 通过。"
+      },
+      {
+        "area": "product-blueprints/agent-rbac.yaml",
+        "description": "为故事 us-rbac-local-directory 登记 links.changes: [agent-rbac-local-directory-evidence]（status: ready 保持不变，不手改 verified）；蓝图 version 60 → 61 并追加 history v61 记录本次收口与实测结果。"
+      },
+      {
+        "area": "scripts/test-rbac-local-directory.mjs",
+        "description": "修复 A1 决策记录取数：POST /api/rbac/dir-check 在 agent-rbac-single-decision-point 收编后也落 rbac_decisions（channel=dir-check），GET /api/rbac/decisions 按 at DESC,id DESC 排序时 rows.find 会先取到更新的 dir-check 记录并误报 principal/channel 不对；改为按 channel 分别取 acp-fs（读 allow/写 allow/写 deny）与 dir-check（读 allow/写 deny）记录，二者均断言 policyId=role-a-ro 与 reason 匹配「role-a-ro 仅允许 read，不含 update」，等待条件收紧为 rows>=5 且 ACP deny 记录在位，并断言 dir-check 响应 body.policyId=role-a-ro。不放松任何断言。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-1798501511565/pkt-013-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全对象实例：写入 summary、changes、verification、risks、followUps，refs 以相对路径指向实现/单测/探针/change 各文件、主 spec 与蓝图；status 由 draft 置为 review、version 置 1.0.0 并追加 changelog；保留 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/rbac-local-directory.test.mjs test/rbac-directory.test.mjs",
+        "result": "tests 11 / suites 0 / pass 11 / fail 0 / cancelled 0 / skipped 0（7 条真子进程 ACP + 真文件 IO 用例含 A1/A2/A3、有权限请求面、符号链接逃逸拒写、慢审计等待落库、显式 deny/context 与宿主接线契约；4 条目录裁决纯函数用例），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-rbac-local-directory.mjs --all",
+        "result": "修复前 A1 FAIL（deny 记录取到 channel=dir-check 的较新记录，principalId=clerk-bot/policyId=role-a-ro/reason 正确仅 channel 不符）；修复后 exit 0：us-rbac-local-directory A1 PASS readA=allow writeB=allow writeA=deny (目录声明 role-a-ro 仅允许 read，不含 update（声明已收窄）) file=unchanged rows=5；A2 PASS first=write:ok downgraded=deny (目录声明 role-b 仅允许 read，不含 update（声明已收窄）) restored=allow file=two；A3 PASS sawPermissionRequest=false enforced=false dirEnforced=false reason=工具/目录限制未生效（无权限请求面） alarm=RBAC_SURFACE_UNENFORCED；末行 RBAC_LOCAL_DIRECTORY_ACCEPTANCE 3/3 passed（真 PostgreSQL 127.0.0.1:5432/tide 独立临时 schema + 真 Express loopback + 真 ACP 子进程，临时 schema 已 DROP）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test facet/acp-chat.test.mjs test/rbac-single-decision-point.test.mjs",
+        "result": "tests 20 / pass 20 / fail 0 / skipped 0，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-decision.test.mjs test/rbac-runtime.test.mjs",
+        "result": "tests 23 / pass 23 / fail 0 / skipped 0，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-local-directory-evidence",
+        "result": "agent-rbac-local-directory-evidence: 3 scenario declaration(s) valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 61；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-local-directory-evidence --strict",
+        "result": "Change 'agent-rbac-local-directory-evidence' is valid，exit 0（首版 3 条 Requirement 正文超过 500 字符触发 --strict 警告，已拆分为 5 条 Requirement 后通过）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-local-directory --type spec --strict",
+        "result": "Specification 'agent-rbac-local-directory' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change agent-rbac-local-directory-evidence",
+        "result": "ensure-purpose: agent-rbac-local-directory-evidence 已在 delta spec 带 Purpose（或无需补齐），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check scripts/test-rbac-local-directory.mjs",
+        "result": "Checked 1 file in 106ms. No fixes applied.，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      },
+      {
+        "command": "validateObjectDocument({ worktree, doc: docs/tide/sprints/sprint-1798501511565/pkt-013-change-summary/instance.json })",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；checks=[no-placeholder-markers, refs-resolve]；errors=[]、warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "工作树初始无 node_modules，本轮按同批并行 worktree 的约定把 node_modules 软链到 /Users/chengsishi/finddata/paas/node_modules（.gitignore 已忽略，不入库）；测试与探针依赖该共享依赖树与本地 PostgreSQL（TIDE_PG_*）。",
+      "A3 的读面取证覆盖 session.snapshot().rbac 与 GET /api/rbac/surface 聚合报警；对不发 session/request_permission 的 ACP 二进制只能如实标示工具/目录限制未生效，不能凭空强制工具调用面。",
+      "scripts/test-rbac-local-directory.mjs 的 A1 断言此前与 agent-rbac-single-decision-point 收编 dir-check 落库存在排序冲突，本轮已按 channel 拆清；后续若新增落同一资源的裁决入口，需同样按 channel 取数。"
+    ],
+    "followUps": [
+      "归档时确认 specs/agent-rbac-local-directory/spec.md 与 openspec/specs/agent-rbac-local-directory/spec.md 保持一致（已同步落盘），故事 verified 状态由 Tide gate/verdict 按场景证据判定。",
+      "真 PG 探针在有本地 PostgreSQL 的环境复跑（node scripts/test-rbac-local-directory.mjs --all，需 FACET_PG_URI 或 TIDE_PG_* 及 express/pg 依赖）；缺配置时按设计具名 BLOCKED(needs-environment) 非零退出。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "rbac-directory",
+      "path": "../../../../../lib/rbac-directory.js"
+    },
+    {
+      "id": "rbac-acp-gate",
+      "path": "../../../../../lib/rbac-acp-gate.js"
+    },
+    {
+      "id": "acp-chat",
+      "path": "../../../../../facet/acp-chat.js"
+    },
+    {
+      "id": "rbac-surface-alarm",
+      "path": "../../../../../lib/rbac-surface-alarm.js"
+    },
+    {
+      "id": "rbac-local-directory-test",
+      "path": "../../../../../test/rbac-local-directory.test.mjs"
+    },
+    {
+      "id": "rbac-directory-test",
+      "path": "../../../../../test/rbac-directory.test.mjs"
+    },
+    {
+      "id": "rbac-local-directory-probe",
+      "path": "../../../../../scripts/test-rbac-local-directory.mjs"
+    },
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/agent-rbac-local-directory-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/agent-rbac-local-directory-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/agent-rbac-local-directory-evidence/specs/agent-rbac-local-directory/spec.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/agent-rbac-local-directory/spec.md"
+    },
+    {
+      "id": "agent-rbac-blueprint",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "补全 blocks（摘要/改动/验证记录/风险/后续）、refs 并置为 review：完成 us-rbac-local-directory 故事证据载体（agent-rbac-local-directory-evidence）、探针 A1 记录按 channel 取数修复与蓝图 links.changes 登记"
+    }
+  ]
+}

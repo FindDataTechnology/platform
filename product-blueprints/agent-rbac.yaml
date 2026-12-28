@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 60
+version: 61
 updated: 2026-12-29
 
 vision: >-
@@ -178,6 +178,9 @@ user_stories:
     status: ready
     roles: [r-agent, r-owner, r-operator]
     domains: [yizuo-platform]
+    links:
+      changes:
+        - agent-rbac-local-directory-evidence
     acceptance:
       - id: A1
         given: 岗位声明读 /a、读写 /b
@@ -1106,3 +1109,6 @@ history:
   - version: 60
     date: 2026-12-29
     note: "补齐 us-rbac-role-inheritance 故事证据载体（收口验收，sprint-20261229-070653/pkt-022）：基线 fc152f4841 已含岗位继承只许收窄实现（lib/rbac-roles.js 的 rolePrincipalId/parseRolePrincipalId/teamGrantsFor/resourceCovers/validateRoleDeclaration/roleScopeReport；lib/rbac-decision.js 的 evaluate() 岗位 allow 声明构成只收窄允许清单、未覆盖以「岗位声明收窄」拒绝，带 teamId 的 Agent 追加团队当前生效 allow 覆盖兜底（含条件求值），否则以「岗位声明越界：团队 <id> 的授权未覆盖 <action> <resource>」拒绝，岗位声明全部删除即回到团队继承；facet/rbac-routes.js 的 POST /api/rbac/policies 对 principal.kind=role 强制团队归属 400 ROLE_PRINCIPAL_INVALID/ROLE_TEAM_MISMATCH/ROLE_TEAM_REQUIRED、裸 id 配 teamId 归一化为 <teamId>:<roleId>、越界 400 ROLE_OUT_OF_TEAM_SCOPE 逐条点名 violations 不落库不截断，DELETE /api/rbac/policies/:id 软撤销，GET /api/rbac/role-scope 同口径回报 declarations/outOfScope）与 pkt-164/pkt-102 落地的判据（test/rbac-role-inheritance.test.mjs 8 条自包含单测；scripts/test-rbac-role-inheritance.mjs 真 PostgreSQL 独立临时 schema + 真 Express loopback HTTP 的 A1/A2 探针），但故事无 links.changes 与承载 change，实时缺口扫描仍判缺口；本包新增 change agent-rbac-role-inheritance-evidence（acceptance.yaml 用 command-succeeds 将 A1/A2 绑定到自包含判据 node --test test/rbac-role-inheritance.test.mjs，spec 增量同步 openspec/specs/agent-rbac-role-inheritance/spec.md），蓝图故事登记 links.changes（status 保持 ready，不手改 verified）；本轮复跑 node --test test/rbac-role-inheritance.test.mjs → tests 8 pass 8 fail 0，相关回归 16 文件 89/89 pass，node scripts/test-rbac-role-inheritance.mjs --all → PASS us-rbac-role-inheritance A1（团队继承允许 → 岗位声明 B/E 收窄（A/D 拒）→ 删除声明恢复（A/D 放行））与 PASS us-rbac-role-inheritance A2（越界条目 400 点名拒收（工具/动作/通配/裸 id）→ 无越界行落库 → 运行期越界声明仍拒），末行 RBAC_ROLE_INHERITANCE pass，退出码 0；本包不改运行时实现；归档后 Goal Loop 不再重复生成该故事缺口。"
+  - version: 61
+    date: 2026-12-29
+    note: "补齐 us-rbac-local-directory 故事证据载体（收口验收，sprint-1798501511565/pkt-013）：基线 f5cf70fd8d 已含岗位目录读改权限声明与运行时强制执行实现（lib/rbac-directory.js 的 DIR_MODES/dirPolicy/evaluateDirAccess/permissionSurfaceStatus；lib/rbac-acp-gate.js 的 createAcpChatRbac；facet/acp-chat.js 的 #fsGate/resolveWorkspacePath 符号链接解析/snapshot().rbac；lib/rbac-surface-alarm.js 的 aggregateSurface）与 pkt-018 落地的判据（test/rbac-local-directory.test.mjs 7 条 + test/rbac-directory.test.mjs 4 条；scripts/test-rbac-local-directory.mjs 真 PostgreSQL 临时 schema + 真 Express loopback + 真 ACP 子进程探针），但故事无 links.changes 与承载 change，实时缺口扫描仍判缺口；本包修复探针 A1 记录选择（dir-check 收编后同一 deny 有 acp-fs 与 dir-check 两条记录，按 channel 分别取数并分别断言 policyId=role-a-ro 与 reason 同口径），新增 change agent-rbac-local-directory-evidence（acceptance.yaml 用 command-succeeds 将 A1/A2/A3 绑定到自包含判据 node --test test/rbac-local-directory.test.mjs test/rbac-directory.test.mjs，spec 增量同步 openspec/specs/agent-rbac-local-directory/spec.md），蓝图故事登记 links.changes（status 保持 ready，不手改 verified）；本轮复跑 node --test test/rbac-local-directory.test.mjs test/rbac-directory.test.mjs → tests 11 pass 11 fail 0，node scripts/test-rbac-local-directory.mjs --all → PASS A1（readA=allow writeB=allow writeA=deny（目录声明 role-a-ro 仅允许 read，不含 update（声明已收窄））file=unchanged rows=5）/ A2（first=write:ok downgraded=deny（role-b 仅允许 read，不含 update）restored=allow file=two）/ A3（sawPermissionRequest=false enforced=false dirEnforced=false reason=工具/目录限制未生效（无权限请求面） alarm=RBAC_SURFACE_UNENFORCED），RBAC_LOCAL_DIRECTORY_ACCEPTANCE 3/3 passed，退出码 0；本包不改运行时实现；归档后 Goal Loop 不再重复生成该故事缺口。"
