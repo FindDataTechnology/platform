@@ -1,0 +1,14 @@
+# bench 批次判定导出 us-bench-verdict-export 场景证据声明（story-evidence-binding 格式）。
+# 判据直接调用真实实现（lib/bench-verdict-export.js + lib/bench-verdict-export-store.js，
+# 真实临时目录原子落盘并读回产物文件），不读静态文案、不伪造回执。
+scenarios:
+  - story: us-bench-verdict-export
+    scenario: acc-bench-ve-1
+    kind: command-succeeds
+    target: node scripts/test-bench-stories.mjs --story us-bench-verdict-export --scenario acc-bench-ve-1
+    expect: "pass"
+  - story: us-bench-verdict-export
+    scenario: acc-bench-ve-2
+    kind: command-succeeds
+    target: node scripts/test-bench-stories.mjs --story us-bench-verdict-export --scenario acc-bench-ve-2
+    expect: "pass"
