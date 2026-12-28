@@ -1,0 +1,105 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-110-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "投研 research 解除 BLOCKED(needs-environment)：由 scripts/rbac-research-upstream.mjs 对 DAAS SQLite 副本提供 9 个 /api/research/* REST 端点（空库自动建表+种子），rbac/services/research.json 已切 enforce（identity.require=true）并纳入 scripts/rbac-local-stack.mjs 本地整套运行栈；本轮实测 node --test test/rbac-research-upstream.test.mjs 通过，FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up 输出 LOCAL_STACK_VERIFY 20/20 passed（当前栈 20 个 enforce 服务，覆盖原预期 18/18）与 RESEARCH_ROLE_SEPARATION 9/9 passed。",
+    "changes": [
+      {
+        "area": "scripts/rbac-research-upstream.mjs",
+        "description": "新增投研 REST 试点上游（薄 façade）：直接读写 DAAS SQLite 的 observations / alert_rules / dashboards 表，库为空或表不存在时自动 ensureSchema + seedIfEmpty；实现与清单一一对应的 9 个端点：GET /api/research/series、GET /api/research/series/{series_id}、POST /api/research/query、GET/POST /api/research/alerts、DELETE /api/research/alerts/{alert_id}、GET/POST/PUT /api/research/dashboards（按 slug 或 id 读写），附 /health 就绪探针与 RESEARCH_UPSTREAM_READY 启动标记。"
+      },
+      {
+        "area": "rbac/services/research.json",
+        "description": "research 服务清单切到 enforce：mode=enforce、rollout.stage=enforce、identity.require=true、guard.unmatched=deny，声明 9 个 action（series-list/series-read/data-query/alert-list/alert-subscribe/alert-unsubscribe/dashboard-read/dashboard-create/dashboard-update）与真实业务角色（viewer 只读、alert_operator 管告警、dashboard_editor 管看板、analyst 全业务、admin 通配），供 rbac-proxy 生成策略模板。"
+      },
+      {
+        "area": "scripts/rbac-local-stack.mjs",
+        "description": "将 research 纳入本地整套运行栈：上游进程 --db /tmp/rbac-local-stack/research/daas.db --port 8247（prepData 复制 ~/finddata/DAAS/daas.db 隔离副本，缺库时由上游自动建表种子），代理端口 3268，并新增 verifyResearchRoles() 做 9 项业务角色隔离实测（viewer 只读 / 建告警被拒、alert_operator 订阅与取消告警 allow 但建看板被拒、dashboard_editor 建改看板 allow 但建告警被拒、analyst 取数查询 allow），在 up/verify 中输出 RESEARCH_ROLE_SEPARATION 9/9 passed 并参与退出码判定。"
+      },
+      {
+        "area": "test/rbac-research-upstream.test.mjs",
+        "description": "新增上游端到端测试：用临时空库启动 scripts/rbac-research-upstream.mjs，验证空库自动建表并种子、series 列表/详情、query 取数、告警创建/列表/删除、看板创建/读取/更新共 9 个端点的真实读写与状态码。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-110-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（summary/changes/verification/risks/followUps、refs、changelog），status 置为 review；本轮确认实现文件已在当前工作树（提交 a0e374c1a8）且与最新 origin/main 无差异，未改动上次落地冲突文件 lib/rbac-host-routes.js、rbac/services/facet-host.json、server.js。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/rbac-research-upstream.test.mjs",
+        "result": "tests 1 / pass 1 / fail 0（空库自动建表种子 + 9 个 REST 端点读写全部通过）",
+        "status": "passed"
+      },
+      {
+        "command": "FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up",
+        "result": "退出码 0；20/20 上游与 rbac-proxy fleet 就绪（enforce）；LOCAL_STACK_VERIFY 20/20 passed；RESEARCH 业务角色隔离 9/9 passed（viewer 读系列 200 allow / viewer 建告警 403、alert_operator 订阅 201 allow 与取消 200 allow / 建看板 403、dashboard_editor 建看板 201 allow 与改看板 200 allow / 建告警 403、analyst 取数查询 200 allow）；ERP 6/6、ZHESI 6/6、ACP_CHAT 6/6 同轮通过",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-local-stack.test.mjs test/rbac-business-roles.test.mjs",
+        "result": "tests 8 / pass 8 / fail 0（服务清单校验、业务角色切分、策略模板 validatePolicy、本地栈入口与端口唯一性回归）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本地整套栈验收依赖本机 PostgreSQL 5432（facet/tide/erp_rbac_pilot 库）与 /Users/chengsishi/finddata 下各上游仓库；另外工作树需有共享 node_modules（本机通过软链 /Users/chengsishi/finddata/paas/node_modules 解决），换机复跑需先满足这些条件。",
+      "research 上游读写的是 /tmp/rbac-local-stack/research/daas.db 隔离副本（来自 ~/finddata/DAAS/daas.db），不修改 DAAS 原库；真实投研服务仍需独立的上游 REST 实现替换试点 façade。",
+      "蓝图验收写的是 LOCAL_STACK_VERIFY 18/18，本轮实测为 20/20：当前本地栈已包含 20 个 enforce 服务（zhiyantai 等后续接入），数量更多且全部 PASS，未改动蓝图历史文本。",
+      "未运行全量单测套件（按仓库约定只跑与改动直接相关的测试）。"
+    ],
+    "followUps": [
+      "合入主线后如需长期保留本地整套栈能力，可在 CI/开发机初始化脚本中统一准备 node_modules 与 FD_REPOS_ROOT 依赖。",
+      "投研正式 REST API 就绪后，把 local-stack 的 research upstream 从试点 façade 切换为正式上游，同时保留现有 9 个端点契约与角色隔离测试。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "research-upstream",
+      "path": "../../../../../scripts/rbac-research-upstream.mjs"
+    },
+    {
+      "id": "research-manifest",
+      "path": "../../../../../rbac/services/research.json"
+    },
+    {
+      "id": "research-local-stack",
+      "path": "../../../../../scripts/rbac-local-stack.mjs"
+    },
+    {
+      "id": "research-upstream-test",
+      "path": "../../../../../test/rbac-research-upstream.test.mjs"
+    },
+    {
+      "id": "agent-rbac-blueprint",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-110 收口：复核 research 试点上游 + enforce 清单 + 本地栈角色隔离实现（已在工作树与最新 origin/main 中，未触碰上次冲突文件），填入本轮真实验证输出与 refs，status 置 review"
+    }
+  ]
+}
