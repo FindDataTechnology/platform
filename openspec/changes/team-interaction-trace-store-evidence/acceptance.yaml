@@ -1,0 +1,12 @@
+# 故事场景证据声明：us-tb-interaction-trace-store 两场景（真实回合结算 + 真实 HTTP 路由导出）。
+scenarios:
+  - story: us-tb-interaction-trace-store
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-team-interaction-trace-stories.mjs --story us-tb-interaction-trace-store --scenario A1
+    expect: "pass"
+  - story: us-tb-interaction-trace-store
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-team-interaction-trace-stories.mjs --story us-tb-interaction-trace-store --scenario A2
+    expect: "pass"
