@@ -3,13 +3,14 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { listDevModes, loadDevModeSnapshot, summarizeDevMode } from "../../lib/development-modes.js";
+import { DEV_MODE_SCHEMA, listDevModes, loadDevModeSnapshot, resolveDevModesDir, summarizeDevMode } from "../../lib/development-modes.js";
 import { recommendDevModes } from "../../lib/development-mode-recommend.js";
 import { loadModeHistory } from "../../lib/development-mode-stats.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "no-history"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "no-history", "force"]);
 const USAGE = [
   "facet mode list [--repo .] [--dir modes dir] [--file active-mode-file]",
+  "facet mode init <id> [--from fast-sprint] [--name ...] [--description ...] [--version 0.1.0] [--repo .] [--dir modes dir] [--force]",
   "facet mode show [--id fast-sprint] [--repo .] [--dir modes dir]",
   "facet mode validate [--id fast-sprint] [--repo .] [--dir modes dir]",
   "facet mode recommend [--goal \"...\"] [--repo .] [--dir modes dir] [--sprint-dir dir] [--no-history]",
@@ -82,7 +83,7 @@ export async function modeMain(argv = [], deps = {}) {
       log(JSON.stringify({ ok: true, usage: USAGE }));
       return 0;
     }
-    if (positional.length > (cmd === "use" ? 2 : 1)) throw Object.assign(new Error("unexpected positional arguments for mode " + cmd), { code: "USAGE" });
+    if (positional.length > (cmd === "use" || cmd === "init" ? 2 : 1)) throw Object.assign(new Error("unexpected positional arguments for mode " + cmd), { code: "USAGE" });
     const repoRoot = path.resolve(flags.repo ?? process.cwd());
     const dir = flags.dir ? path.resolve(flags.dir) : null;
     const activeFile = activeFileOf(flags);
@@ -91,6 +92,45 @@ export async function modeMain(argv = [], deps = {}) {
       const listed = listDevModes({ repoRoot, dir });
       const validCount = listed.modes.filter((m) => m.ok).length;
       log(JSON.stringify({ ok: true, dir: listed.dir, count: listed.modes.length, validCount, active: readActiveMode(activeFile), activeFile, modes: listed.modes }));
+      return 0;
+    }
+
+    if (cmd === "init") {
+      const newId = String(positional[1] ?? "").trim();
+      if (!/^[a-z][a-z0-9-]{1,63}$/.test(newId)) {
+        throw Object.assign(new Error("usage: facet mode init <id> [--from <baseId>] [--name ...] [--description ...] [--version ...] [--repo .] [--dir modes dir] [--force]"), { code: "USAGE" });
+      }
+      const fromId = String(flags.from ?? "fast-sprint").trim();
+      const modesDir = resolveDevModesDir({ repoRoot, dir });
+      const base = loadDevModeSnapshot(fromId, { repoRoot, dir: modesDir });
+      const targetDir = path.join(modesDir, newId);
+      const manifestFile = path.join(targetDir, "mode.json");
+      if (fs.existsSync(manifestFile) && !flags.force) {
+        throw Object.assign(new Error(`development mode already exists: ${newId} (${manifestFile}); pass --force to overwrite`), { code: "DEV_MODE_EXISTS", details: { id: newId, manifestFile } });
+      }
+      const manifest = {
+        schema: DEV_MODE_SCHEMA,
+        id: newId,
+        extends: fromId,
+        name: typeof flags.name === "string" && flags.name.trim() ? flags.name.trim() : newId,
+        version: typeof flags.version === "string" && flags.version.trim() ? flags.version.trim() : "0.1.0",
+        description: typeof flags.description === "string" && flags.description.trim() ? flags.description.trim() : `基于 ${fromId} 扩展的自定义开发模式。`,
+      };
+      fs.mkdirSync(targetDir, { recursive: true });
+      const existed = fs.existsSync(manifestFile);
+      const tmp = `${manifestFile}.${process.pid}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(manifest, null, 2) + "\n", "utf8");
+      fs.renameSync(tmp, manifestFile);
+      let snapshot;
+      try {
+        snapshot = loadDevModeSnapshot(newId, { repoRoot, dir: modesDir });
+      } catch (err) {
+        if (!existed) {
+          try { fs.rmSync(manifestFile, { force: true }); fs.rmdirSync(targetDir); } catch { /* ignore cleanup */ }
+        }
+        throw err;
+      }
+      log(JSON.stringify({ ok: true, id: newId, extends: fromId, baseMode: base.id, manifestPath: manifestFile, summary: summarizeDevMode(snapshot) }));
       return 0;
     }
 

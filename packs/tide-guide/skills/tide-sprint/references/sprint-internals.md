@@ -20,6 +20,7 @@ facet mode validate [--id <modeId>] --repo . [--dir <modesDir>] [--file <activeF
 facet mode recommend [--goal "<goal>"] --repo . [--dir <modesDir>] [--file <activeFile>] [--sprint-dir <sprintDir>] [--no-history]
 facet mode stats [--sprint-dir <sprintDir>]
 facet mode use <modeId|none> --repo . [--dir <modesDir>] [--file <activeFile>]
+facet mode init <modeId> [--from <baseId>] [--name <name>] [--description <desc>] [--version <ver>] [--repo .] [--dir <modesDir>] [--force]
 
 # Sprint 生命周期
 facet sprint plan --repo . [--mode <modeId|recommend|auto|none>] [--goal "<goal>"] [--sprint-dir <sprintDir>] [--no-history] [--limit <1..200>] [--capacity <1..18>]
@@ -63,6 +64,7 @@ modes/<id>/
 manifest 关键字段（完整校验在 `lib/development-modes.js`）：
 
 - `schema`: 必须为 `tide-development-mode/1`；`id` 与目录名一致；`name` / `version` 必填。
+- `extends`: 可选基础模式 id（同 `modes/` 目录内），支持多级继承（最大深度 8、禁止自继承/环、缺基础 fail-closed）。继承规则：`planning`/`execution`/`prompt` 与对象字段递归合并；`materials` 按 id 覆盖或追加；`documents` 按 id 部分覆盖（`template` 字段合并）或追加，再走正常模板 pin 校验；`method` 顶层字段覆盖，`stages`/`gates`/`roles` 按 id 深合并（未写字段继承基础）、新 id 追加，`bindings` 递归合并。快照带 `extends` 与 `lineage`（如 `hybrid → acme-ability`），进入 `modePlugin`/`/api/tide/sprint` 与 `/sprint` 看板，并影响 prompt 与 digest；`facet mode init` 写入最小 extends manifest 并立即校验（已存在需 `--force`）。
 - `planning.sources`: `["blueprints", "changes"]` 选择实时扫描来源。
 - `planning.selection`: `round-robin`（按 `groupBy` 轮转避免同蓝图挤占）或 `priority`。
 - `planning.groupBy`: `blueprint` / `change` / `story` / `source`（决定 story/change 如何组织进 sprint；写入 `sprint.storyGroups` 与 `packet.group`）。
@@ -108,7 +110,7 @@ manifest 关键字段（完整校验在 `lib/development-modes.js`）：
 | 现象 | 错误码/状态 | 处理 |
 | --- | --- | --- |
 | 模式 id 不存在 | `DEV_MODE_NOT_FOUND` | `facet mode list --repo .` 查可用 id；确认仓库有 `modes/<id>/mode.json` |
-| manifest/材料越界/缺失/超长/documents 未固定模板/method 非法 stage 或 gate | `DEV_MODE_INVALID` | 修 `modes/<id>/mode.json` / `materials/`；`facet mode validate --repo .` 绿后再 `facet mode use <id>` |
+| manifest/材料越界/缺失/超长/documents 未固定模板/method 非法 stage 或 gate/extends 环或缺基础 | `DEV_MODE_INVALID` | 修 `modes/<id>/mode.json` / `materials/`；`facet mode validate --repo .` 绿后再 `facet mode use <id>` |
 | 模式切换后当前批次没变 | 当前 sprint 的 `modeSnapshot` 固定 | 当前批次继续用旧快照；下一批自动用新 devMode，不手改 sprint JSON |
 | 包完成但未进入集成 | `verify_failed` + `gateResults` blocking | 看 `lastError`/`gateResults`/`documentResults`：file 文档补齐非空，object 文档补全 `<path>/instance.json` 的 blocks 并把 `status` 设为 `review`/`approved`（或修复模板 pin/refs/占位符）、修验证命令/自定义 command、用 `sprint approve --id <sprintId> --packet <pktId> --gate <gateId> --by <who> --note "..."` 批准 required manual/judge gate（`--revoke` 撤销；`integrate` 会跳过仍有阻断门禁的包）；`--force --only <pkt>` 重跑 |
 | 无任务可派 | `reason: "no gaps"` | 确认蓝图/活跃 change 缺口；supervisor 冷却后再扫 |

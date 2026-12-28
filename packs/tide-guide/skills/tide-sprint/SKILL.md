@@ -17,7 +17,7 @@ metadata:
 ## 何时用
 - 用户要「快速迭代 / 快捷开发模式 / 开发模式插件 / 多 story 高并发实现 / 让泵自动消耗实时缺口」。
 - 需要看泵当前开发模式、开发方法（阶段/门禁/角色）、story 如何分组成 sprint、注入了哪些辅助材料与文档计划、18 槽队列与自动落地状态。
-- 需要新增/调整一个开发模式（改 `modes/<id>/mode.json` 与 `materials/`；可选声明 `documents` 与 `method`，再校验并切换）。
+- 需要新增/调整一个开发模式（可用 `facet mode init <id> --from <base>` 生成 extends 最小 manifest，或在 `modes/<id>/mode.json` 声明 `extends` 继承基础模式并按 id 覆盖/追加 `materials`/`documents`/`method`；再校验并切换）。
 
 ## 一条命令
 ```bash
@@ -27,6 +27,7 @@ facet mode validate --repo .                 # schema/材料路径/内容/docume
 facet mode recommend --goal "做领域建模和限界上下文" --repo .   # 给 AI/客户排序建议（默认附带历史完成率/重试率/耗时证据，--no-history 关闭，--sprint-dir 指定历史目录）
 facet mode stats --sprint-dir <dir>           # 按模式汇总 sprint 历史效果（sprints/完成率/重试率/耗时/文档问题/门禁失败）
 facet mode use fast-sprint --repo .          # 校验后写 active 模式，泵下一拍生效
+facet mode init acme-ability --from hybrid --name "Acme 能力建设" --repo .   # 基于现有模式脚手架自定义模式（extends 最小 manifest，继承后校验）
 facet sprint plan --repo . --mode fast-sprint --dry-run
 facet sprint plan --repo . --mode recommend --goal "先写规格和接口契约" --dry-run   # 按目标直接选模式
 facet sprint loop --repo . --mode fast-sprint --capacity 18 --limit 200 --auto-land --land-remote gitee

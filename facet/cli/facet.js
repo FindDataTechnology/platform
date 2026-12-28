@@ -1308,10 +1308,10 @@ export const COMMANDS = [
   {
     name: "mode",
     summary: "开发模式插件（tide-development-mode/1）：模式声明 sprint 规划来源、story 分组、辅助材料、文档计划与可选 method（阶段/门禁/角色），内核共享执行/集成/看板；可切换泵当前生效模式",
-    usage: "  facet mode <list|show|validate|use> [options]",
+    usage: "  facet mode <list|show|validate|recommend|stats|use|init> [options]",
     usageLines: [
-      "  facet mode <list|show|validate|use> [options]",
-      "                          # 列出/查看/校验/切换开发模式插件；输出单行 JSON",
+      "  facet mode <list|show|validate|recommend|stats|use|init> [options]",
+      "                          # 列出/查看/校验/推荐/统计/切换/脚手架开发模式插件；输出单行 JSON",
     ],
     flags: [
       { flag: "--repo <dir>", desc: "仓库根目录（默认当前目录；从 <repo>/modes/<id>/mode.json 读取）" },
@@ -1320,6 +1320,11 @@ export const COMMANDS = [
       { flag: "--file <path>", desc: "use/list/show 的 active 模式文件（默认 ~/.facet/dispatch/dev-mode，支持 TIDE_DISPATCH_DIR）" },
       { flag: "--sprint-dir <dir>", desc: "recommend/stats 读取历史 sprint 记录的目录（默认 ~/.facet/sprint 或 FACET_SPRINT_DIR）" },
       { flag: "--no-history", desc: "recommend 不读取历史 sprint 效果统计，只用关键词/来源评分" },
+      { flag: "--from <baseId>", desc: "init 指定继承的基础模式（默认 fast-sprint），生成 extends 最小 manifest" },
+      { flag: "--name <text>", desc: "init 设置自定义模式名称" },
+      { flag: "--description <text>", desc: "init 设置自定义模式描述" },
+      { flag: "--version <ver>", desc: "init 设置模式版本（默认 0.1.0）" },
+      { flag: "--force", desc: "init 覆盖已存在的同名模式 manifest" },
       { flag: "--json", desc: "结构化输出（默认也为单行 JSON）" },
     ],
     subcommands: [
@@ -1329,6 +1334,7 @@ export const COMMANDS = [
       { name: "recommend", summary: "按目标描述与历史 sprint 效果给内置模式排序建议（选择权交给 AI/客户）" },
       { name: "stats", summary: "按模式汇总历史 sprint 完成率、重试率、平均耗时、文档问题与门禁失败" },
       { name: "use", summary: "校验模式后写入 active 模式文件（~/.facet/dispatch/dev-mode），泵下一拍生效；none 关闭模式注入" },
+      { name: "init", summary: "基于现有模式脚手架自定义模式（写 extends 最小 manifest，继承后校验）" },
     ],
     exitCodes: {"0":"成功","1":"执行或校验失败","2":"未知子命令 / 参数缺失"},
     examples: [
@@ -1338,9 +1344,10 @@ export const COMMANDS = [
       "facet mode recommend --goal \"做领域建模和限界上下文\" --repo .",
       "facet mode stats --sprint-dir ~/.facet/sprint",
       "facet mode use fast-sprint --repo .",
+      "facet mode init acme-ability --from hybrid --name \"Acme 能力建设\" --repo .",
     ],
     details: [
-      "开发模式插件目录：modes/<id>/mode.json + 辅助材料文件；schema=tide-development-mode/1。内置模式：fast-sprint（Scrum）、bdd、spec-driven、ddd、discovery、tdd、hybrid（阶段级方法组合）。manifest 可声明 documents（固定 template id/version/digest，可选输出 path 与 format=file|object；对象文档启动时初始化 instance.json 并用 object-template 校验模板 pin/blocks schema/占位符/refs/review 状态，file 文档校验存在且非空）与 method（id/name/description/stages/gates/roles/bindings；auto 门禁 check=result-done|documents-required|documents-stage|verify-command|integration-verify 或 shell command（documents-stage 只检查 gate.stage 上的必选文档）；bindings 绑定 fd-memory keyBy/scope 与 A2A channel/notifyOn；documents[].stage 必须引用 method.stages 之一）；method 随 modeSnapshot 固定、注入工作包提示词并在 packet 完成与集成阶段执行，同时投影到 /api/tide/sprint 与 /sprint 看板（stageProgress/gateResults/documentResults）。facet sprint plan/loop 默认加载 fast-sprint 模式（仓库无 modes/ 时回退旧行为），--mode <id> 指定其他模式，--mode recommend|auto --goal \"...\" 按目标自动推荐，--mode none 显式关闭。模式选择同步写入 ~/.facet/dispatch/dev-mode（TIDE_DEV_MODE / TIDE_SPRINT_DEV_MODE 优先），供 tide-sprint-supervisor 与 /sprint 看板读取；对应技能见 tide-guide 的 tide-sprint。",
+      "开发模式插件目录：modes/<id>/mode.json + 辅助材料文件；schema=tide-development-mode/1。自定义模式可声明可选 extends=<baseId> 继承基础模式：planning/execution/prompt 浅合并，materials/documents/method stages/gates/roles 按 id 覆盖或追加、新条目追加，bindings 递归合并；快照带 extends/lineage 继承链并在看板展示；继承环/缺基础/越界材料 fail-closed；可用 `facet mode init <id> --from <base>` 生成最小 extends manifest。内置模式：fast-sprint（Scrum）、bdd、spec-driven、ddd、discovery、tdd、hybrid（阶段级方法组合）。manifest 可声明 documents（固定 template id/version/digest，可选输出 path 与 format=file|object；对象文档启动时初始化 instance.json 并用 object-template 校验模板 pin/blocks schema/占位符/refs/review 状态，file 文档校验存在且非空）与 method（id/name/description/stages/gates/roles/bindings；auto 门禁 check=result-done|documents-required|documents-stage|verify-command|integration-verify 或 shell command（documents-stage 只检查 gate.stage 上的必选文档）；bindings 绑定 fd-memory keyBy/scope 与 A2A channel/notifyOn；documents[].stage 必须引用 method.stages 之一）；method 随 modeSnapshot 固定、注入工作包提示词并在 packet 完成与集成阶段执行，同时投影到 /api/tide/sprint 与 /sprint 看板（stageProgress/gateResults/documentResults）。facet sprint plan/loop 默认加载 fast-sprint 模式（仓库无 modes/ 时回退旧行为），--mode <id> 指定其他模式，--mode recommend|auto --goal \"...\" 按目标自动推荐，--mode none 显式关闭。模式选择同步写入 ~/.facet/dispatch/dev-mode（TIDE_DEV_MODE / TIDE_SPRINT_DEV_MODE 优先），供 tide-sprint-supervisor 与 /sprint 看板读取；对应技能见 tide-guide 的 tide-sprint。",
     ],
   },
   {
