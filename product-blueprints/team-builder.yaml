@@ -30,8 +30,8 @@
 # 注册状态：domain 名 team-builder 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 4
-updated: 2026-12-26
+version: 5
+updated: 2026-12-29
 
 vision: >-
   「构建和管理智能体团队」的智能体团队（Builder 建队队）升级为一条完整的建队体系：
@@ -273,6 +273,9 @@ user_stories:
     status: ready
     roles: [r-data, r-owner]
     domains: [yizuo-platform]
+    links:
+      changes:
+        - team-interaction-trace-store-evidence
     acceptance:
       - id: A1
         given: 一次含工具调用的多轮智能体交互
@@ -284,6 +287,9 @@ user_stories:
         then: 产出约定的 JSONL（每行一条、带记录 id 可回溯到原会话）；无权限者导出被拒并记审计；保留期外与应脱敏字段按规则处理
 
 history:
+  - version: 5
+    date: '2026-12-29'
+    note: us-tb-interaction-trace-store 挂 story-evidence change team-interaction-trace-store-evidence：回合结束自动落结构化交互轨迹（session/member/role/messages/tool_calls/results/verdict/timestamps/source 齐全，同 turnId 幂等）并按 session/时间范围查询回放；按过滤条件导出 JSONL（每行一条、id+session 可回溯原会话），拒权留审计、保留期外排除、脱敏字段 [REDACTED]。证据：node scripts/test-team-interaction-trace-stories.mjs A1/A2 均 pass，node --test test/team-interaction-trace.test.mjs test/team-interaction-trace-routes.test.mjs 全绿。status 保持 ready，verified 由 Tide 证据链判定。
   - version: 4
     date: '2026-12-26'
     note: us-tb-member-notify-choice 的示例渠道 mattermost 改为 webhook（Mattermost 内置通道 2026-12-25 已退役，现行内置通道为 websocket/sse/inbox/email/webhook）。

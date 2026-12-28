@@ -1,0 +1,124 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-009-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补齐 team-builder 故事 us-tb-interaction-trace-store 的场景证据载体：确认既有交互轨迹实现（结构化落库/查询回放/JSONL 导出/拒权审计/保留期与脱敏）通过既有 7 条测试，新增按场景可复跑探针 scripts/test-team-interaction-trace-stories.mjs 与 story-evidence change team-interaction-trace-store-evidence，并在蓝图登记 links.changes（version 4→5，status 保持 ready）；A1/A2 两条验收场景探针均 pass。",
+    "changes": [
+      {
+        "area": "scripts/test-team-interaction-trace-stories.mjs",
+        "description": "新增 us-tb-interaction-trace-store 两条场景的真实可执行探针（带 lane-skip 标记，无参退出 0）：A1 用真实 createFleetDatabase + recordTurnEvent 连跑同 session 两轮含工具调用交互（同 turnId 幂等），经真实 express 路由按 session/时间范围/记录 id 查询回放并逐字段断言 session/member/role/messages/tool_calls/results/verdict/timestamps/source 齐全；A2 经真实 HTTP 路由写带脱敏声明的记录并按过滤条件导出 JSONL（每行一条、id+session 可回溯原会话、过期记录排除、显式路径与敏感键 [REDACTED] 且原记录不变），验证匿名 401/越权 403/无 RBAC 成员 403 拒并写审计、RBAC 成员与所有者放行亦留审计。"
+      },
+      {
+        "area": "openspec/changes/team-interaction-trace-store-evidence/（.openspec.yaml、proposal.md、acceptance.yaml、tasks.md、specs/team-interaction-trace-store-evidence/spec.md）",
+        "description": "新增故事证据载体 change：frontmatter 声明 lane=fix、stories=[us-tb-interaction-trace-store]；acceptance.yaml 以 command-succeeds 将 A1/A2 绑定到可复跑探针命令；proposal/tasks/spec 记录既有实现位置、判据口径、证据边界与非目标。"
+      },
+      {
+        "area": "product-blueprints/team-builder.yaml",
+        "description": "为 us-tb-interaction-trace-store 登记 links.changes: [team-interaction-trace-store-evidence]，蓝图 version 4→5、updated 置 2026-12-29 并追加 history v5；不改故事正文、acceptance 文本与 ready 状态。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-009-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog）并把 status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-team-interaction-trace-stories.mjs --story us-tb-interaction-trace-store --scenario A1",
+        "result": "pass us-tb-interaction-trace-store.A1: 回合结束自动落 2 条结构化轨迹（9 字段齐全，同 turnId 幂等）；HTTP 按 session 回放 2 条升序、按时间范围各取 1 条、按 id 单读一致（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-team-interaction-trace-stories.mjs --story us-tb-interaction-trace-store --scenario A2",
+        "result": "pass us-tb-interaction-trace-store.A2: JSONL 导出每行一条且 id/session 可回溯原会话，session/时间范围筛选生效，过期记录排除，敏感字段 [REDACTED]；匿名 401/越权 403/无 RBAC 成员 403 均拒并留审计，RBAC 成员与所有者放行亦留审计（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/team-interaction-trace.test.mjs test/team-interaction-trace-routes.test.mjs",
+        "result": "tests 7 / pass 7 / fail 0 / skipped 0（A1 落库与回放、A1 字段校验、A2 脱敏、A2 保留期、A2 授权、过滤解析、路由 E2E 全绿）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs team-interaction-trace-store-evidence",
+        "result": "team-interaction-trace-store-evidence: 2 scenario declaration(s) valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/team-builder.yaml",
+        "result": "product-blueprints/team-builder.yaml: OK — 9 story(ies), version 5；✔ strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate team-interaction-trace-store-evidence --strict",
+        "result": "Change 'team-interaction-trace-store-evidence' is valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "退出码 1：10 处违反均为当前基线既有问题（us-bench-obs-* / us-mcd-agent-device-layer 等其它并行 change 与联邦仓问题），输出中未出现 team-builder / team-interaction-trace-store / team-interaction-trace-store-evidence",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "探针在独立进程中以 PLATFORM_ALLOW_SQLITE_TESTS=1 显式启用 SQLite 测试夹具（与 node --test 的夹具通道同口径），未连接外部 PostgreSQL；线上 PG 行为未在本包新验证。",
+      "故事 status 保持 ready，本次只补证据载体与可复跑探针，不手改 verified；最终 verified 由 Tide gate/证据链判定。",
+      "node scripts/check-product-blueprint.mjs changes --strict 的 10 处报错为当前基线既有其它并行 change/联邦仓问题，本包未修改以免扩大范围。"
+    ],
+    "followUps": [
+      "归档时把 specs/team-interaction-trace-store-evidence/spec.md 合并到 openspec/specs/team-interaction-trace-store-evidence/spec.md，并确认 Goal Loop 扫描不再出现 us-tb-interaction-trace-store 缺口。",
+      "后续若轨迹 schema 字段、保留期默认值或导出过滤语义变更，同步更新 scripts/test-team-interaction-trace-stories.mjs 与蓝图 acceptance 文本。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "interaction-trace-proposal",
+      "path": "../../../../../openspec/changes/team-interaction-trace-store-evidence/proposal.md"
+    },
+    {
+      "id": "interaction-trace-acceptance",
+      "path": "../../../../../openspec/changes/team-interaction-trace-store-evidence/acceptance.yaml"
+    },
+    {
+      "id": "interaction-trace-spec",
+      "path": "../../../../../openspec/changes/team-interaction-trace-store-evidence/specs/team-interaction-trace-store-evidence/spec.md"
+    },
+    {
+      "id": "interaction-trace-probe",
+      "path": "../../../../../scripts/test-team-interaction-trace-stories.mjs"
+    },
+    {
+      "id": "team-builder-blueprint",
+      "path": "../../../../../product-blueprints/team-builder.yaml"
+    },
+    {
+      "id": "interaction-trace-lib",
+      "path": "../../../../../lib/team-interaction-trace.js"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-009 收口：补齐 us-tb-interaction-trace-store 场景证据载体（change team-interaction-trace-store-evidence、蓝图 v5、A1/A2 可复跑探针），填入真实验证输出与 refs，status 置 review"
+    }
+  ]
+}
