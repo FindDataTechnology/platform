@@ -85,10 +85,10 @@ function cmdCheck(flags) {
     const v = validateServiceManifest(raw);
     row.errors.push(...v.errors);
     row.warnings.push(...v.warnings);
+    allErrors.push(...v.errors.map((e) => `${file}: ${e}`));
+    allWarnings.push(...v.warnings.map((w) => `${file}: ${w}`));
     if (!v.ok) {
       row.ok = false;
-      allErrors.push(...v.errors.map((e) => `${file}: ${e}`));
-      allWarnings.push(...v.warnings.map((w) => `${file}: ${w}`));
       rows.push(row);
       continue;
     }
