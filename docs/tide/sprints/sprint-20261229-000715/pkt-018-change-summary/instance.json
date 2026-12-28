@@ -1,0 +1,164 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-018-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 education 蓝图故事 us-edu-learner-mastery-state 在当前 main（4bd46500a9）重新补上可复跑的 2026-12-28 证据载体 change（education-learner-mastery-evidence）：登记 fd-industry-data@d067ac4 的真实 /learn 学生面与 edu-learning MCP 端到端回执、导出证据重放判据、合成学习者读数诚实边界，新增 JS 独立复算校验脚本与 acceptance 声明；2026-12-29 在隔离数据目录重跑本地端到端探针复现同一读数并复验公网只读面；故事保持 draft，未标 verified。",
+    "changes": [
+      {
+        "area": "openspec/changes/education-learner-mastery-evidence/proposal.md、acceptance.yaml、tasks.md、specs/education-learner-mastery-evidence/spec.md、.openspec.yaml",
+        "description": "新增 story-evidence 载体 change：frontmatter 声明 stories: [us-edu-learner-mastery-state]；acceptance.yaml 以 command-succeeds 声明 acc-edu-lm-1 / acc-edu-lm-2 两条场景判据；spec.md 固化「以带日期的真实回执为证据源、判据独立可复算且漂移具名报红、故事保持 draft」的规格增量；tasks.md 记录证据采集、2026-12-28 外部验证与 2026-12-29 在 4bd46500a9 基线上的复验。"
+      },
+      {
+        "area": "openspec/changes/education-learner-mastery-evidence/receipts/learner-mastery-2026-12-28.json 与 receipts/artifacts/*",
+        "description": "登记 2026-12-28 10:16 UTC+8 在隔离目录采集的真实回执与产物：fd-industry-data@d067ac4 的 pytest 150 passed（7.93s）；本地真实 edu_learning_mcp.server（FastMCP 4.2.4 HTTP /mcp + /learn custom routes，隔离 EDU_LEARNING_DATA）一轮学生作答→教师 MCP learn_state 掌握度 0.666667（alpha 4 / beta 2 / evidence_count 4 / lm-rules/v2）→ learn_export 4 条 JSONL 证据→新建证据库重建导出逐字段相等→固定 at 重放与跨进程同签名→learn_delete 清空；公网 https://qicai.finddatatech.cloud/learn 2026-12-28 实测同轮 mastery 0.6；产物 export.json / evidence.jsonl / synthetic.json / pytest.txt 的 sha256 与回执互锁。"
+      },
+      {
+        "area": "scripts/test-education-learner-mastery-stories.mjs",
+        "description": "新增无外部仓/Python 依赖的 JS 判据脚本：独立复算证据 JSONL digest、Beta 掌握度重放与状态签名，校验工具面 8 工具（蓝图 7 工具 + learn_due，无 set_mastery）、legacy 38 点/14 错因/60 锚与 current 208 点/46 错因/256 锚、闭表错因拒绝/接受、越界披露 breached + 进程内 Session.audit 1/2、5 动作闭集 pp/v1、本地与公网端到端、重放确定性、合成学习者 A/B/C 诚实边界（simulated=true / verdict=descriptive_only / 假设值不外推），并对缺工具、set_mastery、越界不判/不审计、闭表外错因被接受、图谱数漂移、非 HttpOnly、闭集外动作、重放签名漂移、翻转证据不改状态、delete 残留、跨进程不一致等负例自证报红。"
+      },
+      {
+        "area": "product-blueprints/education.yaml",
+        "description": "为 us-edu-learner-mastery-state 登记 links.changes: [education-learner-mastery-evidence]，蓝图 version 5→6、updated 2026-12-28 并追加 history v6；故事正文、两条验收场景与 status: draft 均保持不变，不把未完成事项标成完成。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-education-learner-mastery-stories.mjs --story us-edu-learner-mastery-state --scenario acc-edu-lm-1",
+        "result": "PASS us-edu-learner-mastery-state.acc-edu-lm-1 — 7 工具（+learn_due）无 set_mastery；legacy 38/14/60 + current 208/46/256；本地真实 MCP + /learn 端到端 mastery 0.6→0.666667（evidence_count 4, lm-rules/v2）；公网 /learn 2026-12-28 实测同轮 mastery 0.6；闭表错因拒绝/接受、越界 breached+audit 1/2、动作闭集 pp/v1；负例自证（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-education-learner-mastery-stories.mjs --story us-edu-learner-mastery-state --scenario acc-edu-lm-2",
+        "result": "PASS us-edu-learner-mastery-state.acc-edu-lm-2 — 证据 4 条 JSONL digest 全复算一致；导出/重建导出逐字段相等（state sha 379e51733651…）；固定 at（+30 天）重放 0.625、无衰减 0.666667、逆序/跨进程同签名 f14cbdef74f2…；旧图 0.4683 vs 0.4045、当前 0.4694 vs 0.4055、A/B/C simulated descriptive_only；动作效果表假设值不外推；learn_delete 清空 4 行；负例自证（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-education-learner-mastery-stories.mjs --all",
+        "result": "两条场景均 PASS（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs education-learner-mastery-evidence",
+        "result": "education-learner-mastery-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/education.yaml",
+        "result": "product-blueprints/education.yaml: OK — 17 story(ies), version 6；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "/opt/homebrew/bin/openspec validate education-learner-mastery-evidence --strict",
+        "result": "Change 'education-learner-mastery-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check scripts/test-education-learner-mastery-stories.mjs",
+        "result": "Checked 1 file in 117ms. No fixes applied.（0 errors，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check && git diff --cached --check",
+        "result": "无输出，工作区与暂存区均 exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "回执指纹复核：逐文件比对 receipts/learner-mastery-2026-12-28.json 的 subject.file_hashes 与 docs.sha256（fd-industry-data@d067ac4 经 git show 读取；docs/education/edu-learning.md 读本地文档副本）",
+        "result": "19 个关键文件 sha256 全部相符（mismatches 0）；docs/education/edu-learning.md sha256 7e9830543aa540a438a4a727620a3dabbb3be1bf60ee9032d6633f7d8057447c 相符",
+        "status": "passed"
+      },
+      {
+        "command": "2026-12-29 隔离本地端到端重跑：/Users/chengsishi/finddata/fd-industry-data/.venv/bin/python /tmp/pkt018-probe-local.py --out /tmp/pkt018-raw-20261229.json（源码 /tmp/pkt040-src 抽验与 d067ac4 回执指纹一致；隔离 EDU_LEARNING_DATA=/tmp/pkt040-data 重起真实 edu_learning_mcp.server）",
+        "result": "exit 0：plan probe/pp/v1；attempt 正确 mastery 0.666667、错因 e.substitute_blind 0.5、闭表外 e.made_up HTTP 400 unknown_error_label；越界 breached=true、合规 breached=false，audit total=2/breaches=1（fingerprint d92b2fec2ae88917）；MCP tools/list 8 工具无 set_mastery；learn_state mastery 0.666667（evidence_count 4）；learn_export 4 条；learn_delete 4 行；原导出与新建证据库重建导出 state sha 均为 379e51733651…；固定 at(+30 天) 重放 0.625、无衰减 0.666667、正序/逆序/子进程同签名 94e82fdd…（本次运行内一致）",
+        "status": "passed"
+      },
+      {
+        "command": "2026-12-29 公网只读探针：curl -sS https://qicai.finddatatech.cloud/learn 与 https://qicai.finddatatech.cloud/learn/api/overview",
+        "result": "GET /learn → 200（12670 bytes，<title>启材 · 学习页</title>）；GET /learn/api/overview → 200（21528 bytes，Set-Cookie: edu_learner=…; HttpOnly; Max-Age=31536000; Path=/learn; SameSite=lax）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "学生身份仍是匿名 HttpOnly cookie（edu_learner 32 位 hex）；Logto 账号登录与 RBAC 角色未做，教师没有按学生账号检索 learner_id 的名册；本轮未改 fd-industry-data 实现。",
+      "越界披露判定写入进程内 Session.audit（Session.export() 可见），MCP 工具面没有 audit 导出/落盘工具，进程重启后审计不保留。",
+      "蓝图 v5 Given 的 7 工具 / 38 知识点 / 14 错因 / 60 锚集是 legacy 子集（limits_graph.json + 60 条人工锚仍在），当前 fd-industry-data@d067ac4 默认为 8 工具（多 learn_due）/ 208 点 / 46 错因 / 256 锚（60 人工 + 196 LLM 候选）；按约束未改蓝图验收正文，只在回执与 proposal 登记漂移。",
+      "合成学习者读数（规则模拟，非真人）只证明测量能分辨好坏策略（旧图 pp/v1 0.4683 vs give_answer_always 0.4045；当前默认图 0.4694 vs 0.4055），不换算成学生成绩提升；动作效果表是假设值，真实数据标定前不外推。",
+      "回执日期为 2026-12-28；2026-12-29 在当前 main 上复跑隔离本地端到端探针与公网只读探针复现同一读数，但未重新生成回执文件（回执与产物 sha256 互锁保持不变）。",
+      "全仓 node scripts/check-product-blueprint.mjs changes --strict 仍 exit 1，为基线既有 10 处违反（facet-bench-observation-readface / add-bench-observation / mobile-cloud-dev-agent-device-evidence / zhiyantai-internal 仓不可读），错误列表未涉及 education-learner-mastery-evidence；本 change 的 acceptance 声明与 education 单文件 strict 均通过。",
+      "故事 us-edu-learner-mastery-state 保持 draft（未手改 verified）；是否归档或升 verified 留给流程/人类门决定。"
+    ],
+    "followUps": [
+      "归档 education-learner-mastery-evidence 时按流程合并 specs/education-learner-mastery-evidence/spec.md 到 openspec/specs/。",
+      "如需把 us-edu-learner-mastery-state 升为 verified，先由人类确认「学生账号身份/教师名册」与「越界审计持久化」是否纳入验收或继续作为诚实边界。",
+      "后续 fd-industry-data 的 edu-learning 行为或数据变化时，重新采集带日期回执并更新 receipts/ 与脚本判据。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/education-learner-mastery-evidence/proposal.md"
+    },
+    {
+      "id": "acceptance-decl",
+      "path": "../../../../../openspec/changes/education-learner-mastery-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/education-learner-mastery-evidence/tasks.md"
+    },
+    {
+      "id": "spec-delta",
+      "path": "../../../../../openspec/changes/education-learner-mastery-evidence/specs/education-learner-mastery-evidence/spec.md"
+    },
+    {
+      "id": "receipt",
+      "path": "../../../../../openspec/changes/education-learner-mastery-evidence/receipts/learner-mastery-2026-12-28.json"
+    },
+    {
+      "id": "evidence-jsonl",
+      "path": "../../../../../openspec/changes/education-learner-mastery-evidence/receipts/artifacts/evidence.jsonl"
+    },
+    {
+      "id": "export-json",
+      "path": "../../../../../openspec/changes/education-learner-mastery-evidence/receipts/artifacts/export.json"
+    },
+    {
+      "id": "synthetic-json",
+      "path": "../../../../../openspec/changes/education-learner-mastery-evidence/receipts/artifacts/synthetic.json"
+    },
+    {
+      "id": "pytest-artifact",
+      "path": "../../../../../openspec/changes/education-learner-mastery-evidence/receipts/artifacts/pytest.txt"
+    },
+    {
+      "id": "verification-script",
+      "path": "../../../../../scripts/test-education-learner-mastery-stories.mjs"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/education.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-018 收口（sprint-20261229-000715，基线 4bd46500a9）：基于当前 main 重建 education-learner-mastery-evidence 证据载体 change（回执指纹复核、acceptance 声明、JS 独立复算判据、education 蓝图 links/history），2026-12-29 复跑场景判据、本地隔离端到端探针与公网只读探针；补全 blocks 与 refs 并置 status=review"
+    }
+  ]
+}
