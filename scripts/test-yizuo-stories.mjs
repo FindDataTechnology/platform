@@ -51,7 +51,7 @@ const runRoleScenario = (scenario, label) => {
   } catch (e) {
     fail(`${label} 未通过：${`${e?.stdout ?? ""}${e?.stderr ?? ""}`.trim().slice(-400)}`);
   }
-  const m = /^# pass (\d+)/m.exec(out);
+  const m = /^(?:#|ℹ)\s*pass\s+(\d+)/m.exec(out);
   if (!m || Number(m[1]) < 1) fail(`${label} 没有执行到用例`);
   return `${label}（${scenario} 用例通过 ${m[1]} 条）`;
 };
@@ -69,7 +69,26 @@ const runFleetCadenceScenario = (scenario, label) => {
   } catch (e) {
     fail(`${label} 未通过：${`${e?.stdout ?? ""}${e?.stderr ?? ""}`.trim().slice(-400)}`);
   }
-  const m = /^# pass (\d+)/m.exec(out);
+  const m = /^(?:#|ℹ)\s*pass\s+(\d+)/m.exec(out);
+  if (!m || Number(m[1]) < 1) fail(`${label} 没有执行到用例`);
+  return `${label}（${scenario} 用例通过 ${m[1]} 条）`;
+};
+
+// us-yz-role-assembled-workspace（按角色开 workspace，首配装好套装、专家与
+// 首屏）：A1/A2 由 test/role-workspace.test.mjs 的真实 HTTP 路由 + 真实布局
+// 解析跑出；A2 断言拒绝路径零副作用（不写角色、不装包、不切专家、不推进阶段）。
+const runRoleWorkspaceScenario = (scenario, label) => {
+  let out = "";
+  try {
+    out = execFileSync(
+      "node",
+      ["--test", `--test-name-pattern=^${scenario}:`, path.join(ROOT, "test/role-workspace.test.mjs")],
+      { cwd: ROOT, encoding: "utf8", timeout: 180_000, maxBuffer: 32 << 20, stdio: ["ignore", "pipe", "pipe"] },
+    );
+  } catch (e) {
+    fail(`${label} 未通过：${`${e?.stdout ?? ""}${e?.stderr ?? ""}`.trim().slice(-400)}`);
+  }
+  const m = /^(?:#|ℹ)\s*pass\s+(\d+)/m.exec(out);
   if (!m || Number(m[1]) < 1) fail(`${label} 没有执行到用例`);
   return `${label}（${scenario} 用例通过 ${m[1]} 条）`;
 };
@@ -122,6 +141,10 @@ const CHECKS = {
     runFleetCadenceScenario("A1", "列表每队显示下次触发时间与最近回合结果（成功/失败/进行中）"),
   "us-yz-fleet-cadence-visible.A2": () =>
     runFleetCadenceScenario("A2", "连续失败标红并给出最近一次失败原因，不显示为正常"),
+  "us-yz-role-assembled-workspace.A1": () =>
+    runRoleWorkspaceScenario("A1", "按角色开 workspace 首配产出套装、专家与首屏且打开即在工作面"),
+  "us-yz-role-assembled-workspace.A2": () =>
+    runRoleWorkspaceScenario("A2", "角色无已发布套装时报告配置缺失且零副作用"),
   "S-blueprint-coauthor-draft.A1": () => {
     // 蓝图共创只改目标字段：判「校验器的 draft 提案机制在」——蓝图版本历史必写
     const strict = execFileSync("node", [path.join(ROOT,"scripts/check-product-blueprint.mjs"), "--strict"], { cwd: ROOT, encoding:"utf8", timeout: 60_000, stdio: ["ignore","pipe","pipe"] });

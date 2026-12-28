@@ -216,9 +216,46 @@ export function buildPlan({ role, installed = [], marketplaceOff = false, resolv
     defaultExpert: recipe.defaultExpert,
     prompts: recipe.prompts,
     layoutPreset: recipe.layoutPreset,
+    // The role's first screen (add-role-landing-board). Carried on the plan
+    // so a role-assembled workspace reports all three deliverables — packs,
+    // expert and first screen — instead of leaving the landing implicit in
+    // the layout chain. `null` means the role declares no landing and
+    // inherits the deployment default (which finally falls back to /chat).
+    landing: recipe.landing ?? null,
     packs,
     degraded: marketplaceOff || packs.some((p) => p.status === "unavailable"),
   };
+}
+
+// Role-assembled workspace gate (product-blueprints/yizuo.yaml
+// us-yz-role-assembled-workspace). "Open a workspace with this role" only
+// opens when the role's recipe names at least one published pack that THIS
+// deployment can resolve for the viewer (or that is already installed).
+//
+// A role with no recipe, no configured pack, no marketplace, or only
+// unresolvable references is a role-CONFIGURATION gap: report it clearly as
+// `role_config_missing` and open nothing (no role write, no pack install, no
+// expert switch, no stage advance). This is deliberately stricter than
+// intent-onboarding's additive degradation (design D5): the answer path may
+// list what it can and degrade the rest, but "open a workspace by role" is
+// all-or-nothing — it must never leave a half-assembled empty workspace.
+export function roleWorkspaceReadiness({ role, plan, marketplaceOff = false } = {}) {
+  const recipe = recipeFor(role);
+  if (!recipe) return { ok: false, code: "role_config_missing", reason: "recipe_missing", missing: [] };
+  const refs = Array.isArray(recipe.packs) ? recipe.packs : [];
+  if (!refs.length) return { ok: false, code: "role_config_missing", reason: "no_pack_configured", missing: [] };
+  if (marketplaceOff) return { ok: false, code: "role_config_missing", reason: "marketplace_off", missing: refs };
+  const packs = Array.isArray(plan?.packs) ? plan.packs : [];
+  const usable = packs.filter((p) => p.status === "install" || p.status === "installed");
+  if (!usable.length) {
+    return {
+      ok: false,
+      code: "role_config_missing",
+      reason: "no_published_pack",
+      missing: packs.length ? packs.map((p) => ({ ref: p.ref, status: p.status })) : refs,
+    };
+  }
+  return { ok: true, role, usable };
 }
 
 // Roles' mapped admission groups, exported for callers that need the

@@ -4175,6 +4175,7 @@
     "planAlready": "インストール済み",
     "planExpert": "既定のアシスタントを選択",
     "planLayout": "ワークスペース配置を調整",
+    "planLanding": "このロールの最初の画面で開く",
     "degradedNote": "このデプロイでは一部のコンテンツが利用できません。残りは通常どおり設定します。",
     "activate": "有効にする",
     "doneTitle": "設定完了",

@@ -4175,6 +4175,7 @@
     "planAlready": "已安装",
     "planExpert": "选定默认助手",
     "planLayout": "调整工作面布局",
+    "planLanding": "打开即进入该角色的首屏",
     "degradedNote": "本部署当前部分内容不可用——其余照常配置。",
     "activate": "启用",
     "doneTitle": "配置完成",
