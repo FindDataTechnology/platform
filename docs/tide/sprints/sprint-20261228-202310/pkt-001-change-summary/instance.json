@@ -1,0 +1,155 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-001-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "ops-incident-20261228-2020-node-cheap-6-6443 收口：探针机 Tailscale home DERP 于 20:18:28–20:21:18 CST 从 derp-900(cheap1) 切到 derp-20(hkg) 导致到 cheap-6 的 tailnet TCP 建连超时，探针连开 2 轮失败后自动落卡，20:24:34 连续 2 轮健康转 recovered；集群控制面/etcd 全程健康，本包按实时卡落盘证据并补写 notes/op-20261228-2020.md，勾选 tasks.md 1.1，全程只读未改集群。",
+    "changes": [
+      {
+        "area": "openspec/changes/ops-incident-20261228-2020-node-cheap-6-6443/notes/op-20261228-2020.md",
+        "description": "新增处置记录：汇总探针报告（cheap-6:6443/2379 不可达 ×2 轮、14 公网端点正常）与状态机轮次（20:18:33 失败第 1 轮 → 20:20:33 open → 20:22:33 healthyRounds=1 → 20:24:34 recovered → 20:26:34 none）、集群侧健康证据（8/8 节点 Ready、/readyz 与 /healthz/etcd 均为 ok、EtcdIsVoter=True、k3s process_start_time 仍是 18:37:58 CST 未重启、kubelet startTime 仍是 18:38:20 CST、kube-system 无 leader 变更、故障窗口内集群事件持续写入）、根因（macOS 统一日志显示 20:18:28 home DERP 由 derp-900 切 derp-20 后 20:18:30 / 20:20:35 两次 open-conn-track 到 100.64.0.13:2379/6443 建连超时，20:21:18 回切 derp-900 后恢复）、只读处置动作与恢复确认，并记录相邻无关现象（cheap-4 DiskPressure/驱逐、law-rag embed-api-svc CrashLoopBackOff）。"
+      },
+      {
+        "area": "openspec/changes/ops-incident-20261228-2020-node-cheap-6-6443/（proposal.md、tasks.yaml、tasks.md、notes/probe-20261228-2020.md、notes/recovered-20261228-2024.md）",
+        "description": "基线工作树 4158a4e400 无该 change 目录（卡原只存在于实时探针落盘目录 paas-tide-pump-wt）；按实时卡原样落盘 proposal、tasks.yaml、probe 证据与探针自动生成的 recovered 留痕，并勾选 tasks.md 1.1；tasks.yaml 的 file-contains 验收目标为工作区根相对路径 openspec/changes/ops-incident-20261228-2020-node-cheap-6-6443/notes/op-20261228-2020.md，expect=恢复。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-202310/pkt-001-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs，status 由 draft 置为 review，changelog 追加本次收口记录，保留原 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --input-type=module -e 'import { evaluateAcceptance } from \"./packages/facet-acceptance/src/acceptance.js\"; evaluateAcceptance([{id:\"operator-evidence\",kind:\"file-contains\",target:\"openspec/changes/ops-incident-20261228-2020-node-cheap-6-6443/notes/op-20261228-2020.md\",expect:\"恢复\"}], {facts:{workspace:process.cwd()}})'",
+        "result": "{\"outcome\":\"pass\",\"machine\":[{\"id\":\"operator-evidence\",\"kind\":\"file-contains\",\"outcome\":\"pass\"}],\"judged\":[],\"failed\":[],\"unknown\":[]}，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-ops-probe.mjs --dry-run",
+        "result": "ok=true、dryRun=true、state.phase=recovered、state.key=288601920ebb、state.consecutiveRounds=1；outcomes[0]: action=none、key=null、reasons=[]、severity=ok、recoveredNote 指向本卡 notes/recovered-20261228-2024.md，exit 0（工作树与 ~/.facet/runtime/current 各跑一次结果一致）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-tide-ops-probe.mjs",
+        "result": "tests 11 / pass 11 / fail 0 / skipped 0 / duration_ms 976.27，exit 0（覆盖探针开卡、同 key 去重、recovered 留痕与 LaunchAgent 配置）",
+        "status": "passed"
+      },
+      {
+        "command": "kubectl --context cheap get nodes -o wide；kubectl --context cheap get --raw=/readyz --request-timeout=10s；kubectl --context cheap get --raw=/healthz/etcd --request-timeout=10s；kubectl --context cheap get nodes cheap-6 -o jsonpath='{range .status.conditions[*]}{.type}={.status} {end}'",
+        "result": "8/8 节点 Ready（cheap-6 control-plane,etcd 100.64.0.13 v1.36.3+k3s1）；/readyz=ok；/healthz/etcd=ok；cheap-6 条件 EtcdIsVoter=True MemoryPressure=False DiskPressure=False PIDPressure=False Ready=True",
+        "status": "passed"
+      },
+      {
+        "command": "kubectl --context cheap get --raw='/api/v1/nodes/cheap-6/proxy/metrics' | grep process_start_time_seconds；kubectl --context cheap get --raw='/api/v1/nodes/cheap-6/proxy/stats/summary'",
+        "result": "process_start_time_seconds 1.79845427876e+09 = 2026-12-28T10:37:58.760Z（18:37:58 CST，与 op-20261228-1837 记录一致，未再重启）；kubelet.startTime=2026-12-28T10:38:20Z（18:38:20 CST 未变）；cheap-6 上 coredns-recovery（5d5h）与 local-path-provisioner（4d16h）均 0 重启",
+        "status": "passed"
+      },
+      {
+        "command": "kubectl --context cheap get events -A -o custom-columns='NS:.metadata.namespace,OBJ:.involvedObject.name,REASON:.reason,LAST:.lastTimestamp' --no-headers | awk '$4 >= \"2026-12-28T12:17:30Z\" && $4 <= \"2026-12-28T12:20:50Z\"'",
+        "result": "故障窗口内事件持续写入：12:18:45Z–12:18:46Z fd-prod pod Created/Started；12:19:20Z–12:19:24Z Failed/BackOff；12:20:00Z–12:20:45Z cronjob pods Created/Started；12:20:30Z/12:20:35Z argocd 更新 fd-mcp-prod 与 fd-recruitment-mcp 健康状态；12:20:33Z cheap-4 kubelet Starting；12:20:34Z 批 pod Evicted；kube-system 12:00Z 后无 leader/elected/Starting 事件（仅约 15s 一次的例行 addon manifest 重放，ccm first 10:38:22Z last 12:28:28Z count 435）→ apiserver/etcd 当时在正常服务",
+        "status": "passed"
+      },
+      {
+        "command": "log show --style compact --start \"2026-12-28 20:18:20\" --end \"2026-12-28 20:22:20\" --predicate 'process == \"io.tailscale.ipn.macsys.network-extension\"'",
+        "result": "20:18:28.456 home DERP changing from derp-900 [0ms] to derp-20 [225ms] (hkg)；20:18:30.989 与 20:20:35.688 两次 open-conn-track: timeout opening (TCP 100.64.0.2:* => 100.64.0.13:2379/6443) to node [mcicw]; online=yes；20:21:16.862 derp-20 connection reset by peer；20:21:18.733 home DERP changing from derp-20 [130ms] to derp-900 [66ms] (cheap1)；20:21:28.477 closing connection to derp-20",
+        "status": "passed"
+      },
+      {
+        "command": "tailscale status | grep cheap6；dig +short cheap6.mesh.finddata.cn；node dns.lookup(\"cheap6.mesh.finddata.cn\")；nc -z -G 3 -v cheap6.mesh.finddata.cn 6443/2379；nc -z -G 3 -v 100.64.0.13 6443/2379；tailscale ping -c 2 cheap6",
+        "result": "cheap6 active; relay \"cheap1\"；dig 与 node dns.lookup 均为 100.64.0.13；四个 TCP 直连均 succeeded；tailscale ping pong via DERP(cheap1) in 43ms / 42ms",
+        "status": "passed"
+      },
+      {
+        "command": "for h in platform facet mcp auth auth-admin paas-admin agent craw lex wire lawbench memory router token; do curl -s -o /dev/null -w '%{http_code}' --max-time 8 https://$h.finddatatech.cloud; done",
+        "result": "14/14 有 HTTP 响应且无 5xx/0：platform 200、facet 200、mcp 302、auth 302、auth-admin 302、paas-admin 302、agent 301、craw 200、lex 200、wire 200、lawbench 401、memory 200、router 200、token 200",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261228-202310/pkt-001-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本卡根因为探针机 Tailscale home DERP 在 20:18:28–20:21:18 CST 由 derp-900(cheap1) 切到 derp-20(hkg) 时到 cheap-6 的 tailnet TCP 建连超时；若探针机 DERP 再切换可能重复落卡，本包保持最小改动未改探针超时/重试/目标配置，降噪需后续评估。",
+      "本卡只补完剩余任务 1.1（op 记录并勾选 tasks.md），未执行收尾归档、未补 .openspec.yaml skip_specs 元数据；同批 ops-incident-20261228-0052-node-cheap-6-6443 仍停留在 openspec/changes 活跃区（本包 scope 外，未处理）。",
+      "实时探针卡目录 paas-tide-pump-wt 与本工作树隔离：本次仅在工作树内按实时卡原样落盘留痕，未改实时泵目录；实时目录已由探针在 20:24:34 自动写入 notes/recovered-20261228-2024.md。",
+      "同时段 worker cheap-4 处于 DiskPressure（DiskPressure=True、kubelet 反复重启、12:20:34Z 一批 pod 被驱逐）以及 law-rag embed-api-svc CrashLoopBackOff（api 401 Token is invalid）属与本卡无关的相邻现象，本包只读未处置。",
+      "本会话未挂载 fd-memory 的 memory_query / memory_write_page 工具，未能执行同 change 的 fd-memory 检索与写回；未伪造写入。"
+    ],
+    "followUps": [
+      "观察探针机 Tailscale DERP 切换（derp-900 cheap1 ↔ derp-20 hkg）是否复发，必要时评估探针节点 TCP 超时/重试或对探针机 DERP 健康做前置检查。",
+      "另行排查并处理 cheap-4 worker 磁盘压力（DiskPressure=True、反复 kubelet 重启与 pod 驱逐）。",
+      "由后续收尾包按需补 .openspec.yaml（skip_specs: true）并归档 ops-incident-20261228-2020-node-cheap-6-6443；同时收口仍在活跃区的 0052 卡。",
+      "Tide 串行集成后复核工作树内 openspec/changes/ops-incident-20261228-2020-node-cheap-6-6443 留痕与实时探针卡状态一致。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "incident-proposal",
+      "path": "../../../../../openspec/changes/ops-incident-20261228-2020-node-cheap-6-6443/proposal.md"
+    },
+    {
+      "id": "incident-tasks",
+      "path": "../../../../../openspec/changes/ops-incident-20261228-2020-node-cheap-6-6443/tasks.md"
+    },
+    {
+      "id": "incident-tasks-yaml",
+      "path": "../../../../../openspec/changes/ops-incident-20261228-2020-node-cheap-6-6443/tasks.yaml"
+    },
+    {
+      "id": "probe-evidence",
+      "path": "../../../../../openspec/changes/ops-incident-20261228-2020-node-cheap-6-6443/notes/probe-20261228-2020.md"
+    },
+    {
+      "id": "recovered-evidence",
+      "path": "../../../../../openspec/changes/ops-incident-20261228-2020-node-cheap-6-6443/notes/recovered-20261228-2024.md"
+    },
+    {
+      "id": "op-record",
+      "path": "../../../../../openspec/changes/ops-incident-20261228-2020-node-cheap-6-6443/notes/op-20261228-2020.md"
+    },
+    {
+      "id": "probe-script",
+      "path": "../../../../../scripts/tide-ops-probe.mjs"
+    },
+    {
+      "id": "probe-classifier",
+      "path": "../../../../../lib/ops-probe.js"
+    },
+    {
+      "id": "probe-targets",
+      "path": "../../../../../lib/ops-probe-targets.json"
+    },
+    {
+      "id": "probe-test",
+      "path": "../../../../../scripts/test-tide-ops-probe.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-001 收口：ops-incident-20261228-2020-node-cheap-6-6443 按实时探针卡落盘 proposal/tasks.yaml/tasks.md/probe/recovered 留痕并补写 notes/op-20261228-2020.md、勾选 1.1；只读核查确认根因为探针机 Tailscale home DERP 20:18:28–20:21:18 CST 切到 derp-20(hkg) 致到 cheap-6 TCP 建连超时，集群控制面/etcd 与 14 公网端点全程健康，20:24:34 探针自动 recovered；复跑 acceptance 探针 pass、probe --dry-run（action=none/severity=ok）、探针单测 11/11；补全 blocks/refs 并将 status 置 review"
+    }
+  ]
+}
