@@ -2,6 +2,7 @@
 // Run: node --test test/rbac-projection.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { evaluate } from "../lib/rbac-decision.js";
 import { mcpToolsForPrincipal, projectAgent, projectHuman, projectViews } from "../lib/rbac-projection.js";
 import { RESOURCE_CATALOG } from "../lib/rbac-resource-catalog.js";
 
@@ -188,4 +189,91 @@ test("A5 条件投影不越过无条件 deny 与岗位收窄；条件 deny 标�
   assert.equal(narrowed.actions[0].conditional, true);
   assert.equal(narrowed.actions[0].verdict, "conditional-allow");
   assert.deepEqual(narrowed.actions[0].conditions, [cond]);
+});
+
+test("A6 投影与统一裁决点 evaluate 同口径：conditional 标记与参数裁决一致，无条件 deny 两边都隐藏", () => {
+  const cond = { field: "args.amount", op: "lte", value: 1000 };
+  const scoped = { kind: "agent", id: "legal-bot", teamId: "legal", roleId: "clerk" };
+  const mkCtx = (amount) => ({ args: { amount }, resource: {}, principal: scoped, env: {}, meta: {} });
+  const resource = "tool:fd-erp-ledger-mcp.post_event";
+  const conditionalPolicies = [
+    {
+      id: "team-cond",
+      principal: { kind: "team", id: "legal" },
+      resource: "tool:fd-erp-ledger-mcp.*",
+      actions: ["call"],
+      effect: "allow",
+      mode: "enforce",
+      conditions: cond,
+    },
+  ];
+  const projected = projectAgent({ principal: scoped, policies: conditionalPolicies }).resources.find(
+    (r) => r.resource === resource,
+  );
+  assert.equal(projected.actions[0].conditional, true);
+  assert.equal(
+    evaluate({
+      principal: scoped,
+      action: "call",
+      resource,
+      policies: conditionalPolicies,
+      defaultEffect: "deny",
+      context: mkCtx(500),
+    }).decision,
+    true,
+    "条件 allow 的 projection 标 conditional；满足条件时 evaluate 放行",
+  );
+  assert.equal(
+    evaluate({
+      principal: scoped,
+      action: "call",
+      resource,
+      policies: conditionalPolicies,
+      defaultEffect: "deny",
+      context: mkCtx(1001),
+    }).decision,
+    false,
+    "不满足条件时 evaluate 拒绝，与 projection 的 conditional 标记一致",
+  );
+
+  // 无条件 deny 压过条件 allow：双视图与 MCP 清单都隐藏，evaluate 在条件内外都拒绝。
+  const deniedPolicies = [
+    ...conditionalPolicies,
+    {
+      id: "hard-deny-post",
+      principal: { kind: "agent", id: "legal-bot" },
+      resource,
+      actions: ["call"],
+      effect: "deny",
+      mode: "enforce",
+    },
+  ];
+  assert.equal(
+    projectAgent({ principal: scoped, policies: deniedPolicies }).resources.some((r) => r.resource === resource),
+    false,
+  );
+  const humanPost = projectHuman({ principal: scoped, policies: deniedPolicies }).resources.find(
+    (r) => r.resource === resource,
+  );
+  assert.equal(humanPost.actions.find((a) => a.action === "call").allowed, false);
+  assert.equal(
+    mcpToolsForPrincipal({ principal: scoped, policies: deniedPolicies }).some(
+      (t) => t["x-rbac-resource"] === resource,
+    ),
+    false,
+  );
+  for (const amount of [500, 2000]) {
+    assert.equal(
+      evaluate({
+        principal: scoped,
+        action: "call",
+        resource,
+        policies: deniedPolicies,
+        defaultEffect: "deny",
+        context: mkCtx(amount),
+      }).decision,
+      false,
+      `无条件 deny 下 amount=${amount} evaluate 也应拒绝`,
+    );
+  }
 });
