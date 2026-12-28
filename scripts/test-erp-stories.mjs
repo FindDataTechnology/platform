@@ -3,15 +3,16 @@
 // erp 故事场景判据（openspec: erp-story-evidence / erp-three-way-match-evidence /
 // erp-balance-drilldown-evidence / erp-credit-exposure-evidence /
 // erp-demo-tenant-replay-evidence / erp-invoicing-out-of-scope-evidence /
-// erp-no-funds-negative-evidence）。
+// erp-no-funds-negative-evidence / erp-readonly-agent-access-evidence）。
 // 覆盖 us-erp-ledger-balance（acc-erp-1 / acc-erp-2）、
 // us-erp-three-way-match（acc-erp-3 / acc-erp-4）、
 // us-erp-balance-drilldown（acc-erp-10 / acc-erp-11）、
 // us-erp-credit-exposure（acc-erp-8 / acc-erp-9）、
 // us-erp-demo-tenant-replay（acc-erp-rp-1 / acc-erp-rp-2）、
 // us-erp-invoicing-out-of-scope（acc-erp-inv-1 / acc-erp-inv-2）、
-// us-erp-no-funds-negative（acc-erp-nf-1 / acc-erp-nf-2）与
-// us-erp-posting-gap-queue（acc-erp-6 / acc-erp-7）。
+// us-erp-no-funds-negative（acc-erp-nf-1 / acc-erp-nf-2）、
+// us-erp-posting-gap-queue（acc-erp-6 / acc-erp-7）与
+// us-erp-readonly-agent-access（acc-erp-12 / acc-erp-13）。
 //
 // 证据源（均为本仓在册的真实锚，不伪造内核重跑）：
 //   - web/public/domains.json erp 条目：2026-11-29 fd-erp-ledger-mcp query_balance
@@ -66,7 +67,12 @@
 //     （已匹配/缺规则/仅草稿规则/跨模板规则/未知动作）与候选规则、不平衡负例分录
 //     （如实标注为仓内判据样本、非线上 fd-erp-ledger-mcp 实测回执）；
 //   - lib/erp-posting-gap-queue.js：故事判据用的待补过账清单与唯一落账门口径器
-//     （非账本内核替代；缺规则挂待补不硬过账，借贷不平衡整笔拒绝）。
+//     （非账本内核替代；缺规则挂待补不硬过账，借贷不平衡整笔拒绝）；
+//   - test/fixtures/erp/readonly-agent-access.json：演示账号已配只读凭据（dossier.faq 第一条）、
+//     acme 账本分录（复出 example_exchange 2026-11-30 的 1300/4000 读数）与 12 条过账/修改分录
+//     写尝试样本（如实标注为仓内判据样本、非线上只读拒绝实测回执；story 保持 draft）；
+//   - lib/erp-readonly-agent-access.js：故事判据用的只读凭据接入、只读工具放行、写操作
+//     403 拒绝与账本前后快照对照口径器（非账本内核/MCP 网关替代；未知工具/凭据/账本 fail-closed）。
 //
 // 能力缺失 / 字段漂移 / 契约不在时具名报红（exit 1），不做 TODO 桩。
 
@@ -120,6 +126,20 @@ import {
   ingestEvents,
   listPostingGaps,
 } from "../lib/erp-posting-gap-queue.js";
+import {
+  ERP_LEDGER_SERVER,
+  READONLY_CREDENTIAL_FAQ,
+  READONLY_FORBIDDEN_CODE,
+  READONLY_FORBIDDEN_HTTP_STATUS,
+  READONLY_SCOPE,
+  READWRITE_CREDENTIAL_KIND,
+  WRITE_SCOPE,
+  attemptLedgerWriteWithCredential,
+  authorizeLedgerToolCall,
+  buildErpReadonlyToolSurface,
+  callLedgerQueryBalance,
+  snapshotReadonlyLedgerStore,
+} from "../lib/erp-readonly-agent-access.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CREDIT_RECEIPT_REL = "receipts/acme-credit-exceeded-2026-12-28.json";
@@ -1675,6 +1695,303 @@ const CHECKS = {
     if (JSON.stringify(ledger.postingGaps) !== gapsBeforeUnbalanced) fail("不平衡分录被拒后待补清单发生变化");
 
     return `待补规则确认：待补条目 ${plan.gap_id}（事件 ${plan.event_id} ${expected.amount}）确认候选规则 ${plan.rule_id} → 生成复式分录 ${entry.id}（借 ${debitLine.accountCode} ${entry.debitTotal} / 贷 ${creditLine.accountCode} ${entry.creditTotal}，借贷相等）；事件离开待补清单（待补 ${gapsBeforeCount} → ${gapsAfter.gapCount} 条），事件流转 posted、规则转 active、其余待补条目无分录；重复确认 GAP_NOT_FOUND、重复投递 DUPLICATE_EVENT_ID 均不重复过账；不平衡负例分录（借 100.00 / 贷 90.00）被唯一落账门以 UNBALANCED_ENTRY 整笔拒绝、账本与待补清单逐字节不变；dossier.how_it_works「规则确认后生成复式分录，借贷平衡由数据库约束」+ confirm_proposal 契约「DB trigger enforces balance / 不平衡整笔拒绝」在册（仓内判据样本，story 保持 draft）`;
+  },
+
+  // ── acc-erp-12：演示账号已配只读凭据（dossier.faq 第一条）→ agent 用该凭据调 query_balance
+  //    返回余额读数而不要求写权限（example_exchange 2026-11-30 可核）──
+  "us-erp-readonly-agent-access.acc-erp-12": () => {
+    // 1) 凭据口径锚：dossier.faq 第一条「账本 MCP 的只读凭据；演示账号已配好」
+    const e = erpEntry();
+    const faq0 = (e.dossier?.faq ?? [])[0];
+    if (!faq0) fail("erp dossier.faq 缺第一条（凭据）");
+    for (const key of ["q_zh", "q_en", "a_zh", "a_en"]) {
+      if (faq0[key] !== READONLY_CREDENTIAL_FAQ[key]) {
+        fail(
+          `dossier.faq[0].${key}=${JSON.stringify(faq0[key])} 与只读凭据口径不一致（应 ${JSON.stringify(READONLY_CREDENTIAL_FAQ[key])}）`,
+        );
+      }
+    }
+    if (faq0.q_zh !== "需要什么凭据？") fail(`dossier.faq[0].q_zh=${JSON.stringify(faq0.q_zh)}`);
+    if (faq0.a_zh !== "账本 MCP 的只读凭据；演示账号已配好") {
+      fail(`dossier.faq[0].a_zh=${JSON.stringify(faq0.a_zh)}`);
+    }
+
+    // 2) 余额读数锚：example_exchange 2026-11-30（fd-erp-ledger-mcp）
+    const ex = e.dossier?.example_exchange ?? {};
+    if (ex.as_of !== "2026-11-30") fail(`example_exchange.as_of=${JSON.stringify(ex.as_of)}（应 2026-11-30）`);
+    if (!String(ex.source ?? "").includes(ERP_LEDGER_SERVER)) {
+      fail(`example_exchange.source 未指名 ${ERP_LEDGER_SERVER}：${JSON.stringify(ex.source)}`);
+    }
+    const agentTurn = (ex.turns ?? []).find((t) => t?.role === "agent");
+    if (!agentTurn) fail("example_exchange 缺 agent 回合");
+    const exZh = String(agentTurn.zh ?? "");
+    const exEn = String(agentTurn.en ?? "");
+    for (const token of [
+      "acme 租户：1300 借 50 / 贷 50 / 余额 0（2 笔），4000 同",
+      "额度 100,000，AR 0，占用 7.50，可用 99,992.50",
+    ]) {
+      if (!exZh.includes(token)) fail(`example_exchange.agent.zh 缺读数锚「${token}」：${exZh}`);
+    }
+    for (const token of [
+      "Tenant acme: 1300 debit 50 / credit 50 / balance 0 (2 entries); 4000 the same",
+      "Limit 100,000, AR 0, reserved 7.50, available 99,992.50",
+    ]) {
+      if (!exEn.includes(token)) fail(`example_exchange.agent.en 缺读数锚「${token}」：${exEn}`);
+    }
+
+    // 3) 实际工具面：37 个工具 / 17 读 / 20 写；query_balance=read 且契约声明 READ
+    const annEntry = load("market-annotations.json")?.entries?.[ERP_LEDGER_SERVER]?.annotation;
+    if (!annEntry) fail(`market-annotations.json 缺 ${ERP_LEDGER_SERVER} 注释条目`);
+    const risks = TOOL_RISK_BY_SERVER?.[ERP_LEDGER_SERVER] ?? {};
+    const surface = buildErpReadonlyToolSurface({ risks, annotationTools: annEntry.tools ?? {} });
+    if (surface.toolCount !== 37) fail(`fd-erp-ledger-mcp 工具面=${surface.toolCount}（应 37）`);
+    if (surface.counts.read !== 17 || surface.counts.write !== 20) {
+      fail(`工具面 read/write=${surface.counts.read}/${surface.counts.write}（应 17/20）`);
+    }
+    if (surface.queryBalance?.risk !== "read" || surface.queryBalance?.access !== "read") {
+      fail(`query_balance 风险=${surface.queryBalance?.risk}/${surface.queryBalance?.access}（应 read）`);
+    }
+    if (
+      !/^query_balance:\s*READ — balances by account and currency, deterministically recomputed from journal_entries/.test(
+        surface.queryBalance.brief,
+      )
+    ) {
+      fail(`query_balance 契约未声明 READ 或口径漂移：${JSON.stringify(surface.queryBalance.brief)}`);
+    }
+    const catalogEntry = ledgerCatalogEntry();
+    for (const token of [
+      "写路径只出 proposal，确认门唯一落账",
+      "借贷必平由数据库约束强制",
+      "已落账分录 append-only（更正走冲正）",
+    ]) {
+      if (!String(catalogEntry.description ?? "").includes(token)) {
+        fail(`market-catalog fd-erp-ledger-mcp 描述缺「${token}」`);
+      }
+    }
+
+    // 4) 凭据样本（如实标注仓内判据样本，非线上实测回执）
+    const fixture = load("test/fixtures/erp/readonly-agent-access.json");
+    const note = String(fixture.source?.fixture_note ?? "");
+    for (const token of ["不是线上", "实测回执", "保持 draft", "不可判过"]) {
+      if (!note.includes(token)) fail(`fixture_note 缺如实标注「${token}」`);
+    }
+    const cred = fixture.demo_account?.credential;
+    if (fixture.demo_account?.tenant !== "acme") {
+      fail(`demo_account.tenant=${JSON.stringify(fixture.demo_account?.tenant)}（应 acme）`);
+    }
+    if (cred?.kind !== "read-only") fail(`只读凭据 kind=${JSON.stringify(cred?.kind)}（应 read-only）`);
+    if (JSON.stringify(cred?.scopes) !== JSON.stringify([READONLY_SCOPE])) {
+      fail(`只读凭据 scopes=${JSON.stringify(cred?.scopes)}（应 ["ledger:read"]，不含 ledger:write）`);
+    }
+    if (cred.scopes.includes(WRITE_SCOPE)) fail("只读凭据夹带 ledger:write");
+
+    // 5) 与 2026-11-29 demo.sample 实测回执交叉核对：acme 1300/4000 读数与 credit 字段一致
+    const { payload: demo } = demoBalances();
+    for (const key of ["limit", "ar_balance", "reserved", "available"]) {
+      if (demo?.credit?.[key] !== fixture.expected_credit[key]) {
+        fail(`demo.sample credit.${key}=${demo?.credit?.[key]} 与 example_exchange 口径 ${fixture.expected_credit[key]} 不一致`);
+      }
+    }
+    const demoRows = balancesByAccount(demo);
+    for (const row of fixture.expected_query_balance.balances) {
+      const actual = demoRows.get(row.account_code);
+      if (!actual) fail(`demo.sample.balances 缺科目 ${row.account_code}`);
+      for (const key of ["debit", "credit", "balance"]) {
+        if (micro(actual[key], `demo.sample ${row.account_code}.${key}`) !== micro(row[key], `fixture ${row.account_code}.${key}`)) {
+          fail(`demo.sample ${row.account_code}.${key}=${actual[key]} ≠ fixture ${row[key]}`);
+        }
+      }
+      if (Number(actual.entries) !== row.entries) {
+        fail(`demo.sample ${row.account_code}.entries=${actual.entries} ≠ ${row.entries}`);
+      }
+    }
+
+    // 6) 演示账号只读凭据调 query_balance：按已入账分录确定性重算 → 读数 = example_exchange 口径
+    const store = { tenants: { acme: structuredClone(fixture.ledger) } };
+    const beforeJson = JSON.stringify(store);
+    const res = callLedgerQueryBalance({ credential: cred, store, risks });
+    if (res.ok !== true || res.decision !== "allowed" || res.allowed !== true) {
+      fail(`query_balance 裁决不是 allowed：${JSON.stringify({ ok: res.ok, decision: res.decision, code: res.code })}`);
+    }
+    if (res.httpStatus !== 200) fail(`query_balance httpStatus=${res.httpStatus}（应 200）`);
+    if (res.tool !== "query_balance" || res.tenant !== "acme") {
+      fail(`query_balance tool/tenant=${res.tool}/${res.tenant}`);
+    }
+    if (res.requiresWritePermission !== false) {
+      fail("用该只读凭据调 query_balance 却要求了写权限（requiresWritePermission 应 false）");
+    }
+    if (JSON.stringify(res.requiredScopes) !== JSON.stringify([READONLY_SCOPE])) {
+      fail(`query_balance requiredScopes=${JSON.stringify(res.requiredScopes)}（只应要求 ledger:read，不应要 ledger:write）`);
+    }
+    if ((res.credentialScopes ?? []).includes(WRITE_SCOPE)) fail("只读凭据 scopes 含 ledger:write");
+    if (res.balanceSource !== "recomputed_from_journal_entries") {
+      fail(`余额来源=${res.balanceSource}（应由已入账分录重算）`);
+    }
+    const got = JSON.stringify(res.balances);
+    const want = JSON.stringify(fixture.expected_query_balance.balances);
+    if (got !== want) fail(`query_balance 读数 ${got} ≠ example_exchange 2026-11-30 口径 ${want}`);
+    if ((res.balances ?? []).length !== 2) fail(`query_balance 返回 ${res.balances?.length} 行（应 2 行：1300/4000）`);
+    const b1300 = res.balances.find((r) => r.account_code === "1300");
+    const b4000 = res.balances.find((r) => r.account_code === "4000");
+    if (!b1300 || !b4000) fail("query_balance 读数缺 1300 或 4000");
+    for (const [row, name] of [
+      [b1300, "1300"],
+      [b4000, "4000"],
+    ]) {
+      if (row.debit !== "50.00" || row.credit !== "50.00" || row.balance !== "0.00" || row.entries !== 2) {
+        fail(`${name} 读数=${JSON.stringify(row)}（应 借 50.00 / 贷 50.00 / 余额 0.00 / 2 笔）`);
+      }
+    }
+    if (res.ledgerUnchanged !== true || res.entriesAdded !== 0 || res.sideEffects !== false) {
+      fail("query_balance 读数改动了账本");
+    }
+    if (JSON.stringify(store) !== beforeJson) fail("query_balance 后 store 不再逐字节一致");
+
+    // 7) 同一只读凭据对全部 17 个只读工具都放行且不要求写权限（全链可脚本化）
+    for (const tool of surface.readTools) {
+      const d = authorizeLedgerToolCall({ credential: cred, tool, risks });
+      if (d.decision !== "allowed" || d.requiresWritePermission !== false) {
+        fail(`只读工具 ${tool} 未对该只读凭据放行或要求了写权限（decision=${d.decision}）`);
+      }
+      if (JSON.stringify(d.requiredScopes) !== JSON.stringify([READONLY_SCOPE])) {
+        fail(`只读工具 ${tool} requiredScopes=${JSON.stringify(d.requiredScopes)}`);
+      }
+    }
+
+    // 8) 可脚本化：同一凭据重复调用结果逐字节一致
+    const again = callLedgerQueryBalance({ credential: cred, store, risks });
+    if (JSON.stringify(again) !== JSON.stringify(res)) fail("重复调用 query_balance 结果不一致（不可脚本化）");
+
+    return `只读凭据（faq 第一条「${faq0.a_zh}」，kind=read-only，scopes=[ledger:read]，不含 ledger:write）调 query_balance → 200 allowed，不要求写权限（requiredScopes=[ledger:read]，requiresWritePermission=false），由已入账分录确定性重算返回 acme 1300/4000 读数（借 50.00 / 贷 50.00 / 余额 0.00 / 各 2 笔）= example_exchange 2026-11-30；同一凭据对全部 ${surface.readTools.length} 个只读工具放行且不要求写权限，重复调用逐字节一致；账本未改动（仓内判据样本，非线上实测回执，story 保持 draft）`;
+  },
+
+  // ── acc-erp-13：同一只读凭据 → 尝试过账或修改分录（写操作）→ 明确拒绝（权限错误/403）
+  //    且账簿数据不变（仓内判据样本，非线上只读拒绝实测回执，story 保持 draft）──
+  "us-erp-readonly-agent-access.acc-erp-13": () => {
+    // 写路径边界锚：写路径只出 proposal / 确认门唯一落账 / 已落账分录 append-only（更正走冲正）
+    const catalogEntry = ledgerCatalogEntry();
+    for (const token of [
+      "写路径只出 proposal，确认门唯一落账",
+      "借贷必平由数据库约束强制",
+      "已落账分录 append-only（更正走冲正）",
+    ]) {
+      if (!String(catalogEntry.description ?? "").includes(token)) {
+        fail(`market-catalog fd-erp-ledger-mcp 描述缺「${token}」`);
+      }
+    }
+    const annEntry = load("market-annotations.json")?.entries?.[ERP_LEDGER_SERVER]?.annotation;
+    const risks = TOOL_RISK_BY_SERVER?.[ERP_LEDGER_SERVER] ?? {};
+    const surface = buildErpReadonlyToolSurface({ risks, annotationTools: annEntry?.tools ?? {} });
+    if (surface.counts.write !== 20) fail(`写工具面=${surface.counts.write}（应 20）`);
+    for (const tool of ["post_event", "submit_proposal", "confirm_proposal", "decide_event", "reverse_fee", "reopen_period"]) {
+      if (!surface.writeTools.includes(tool)) fail(`写工具面缺 ${tool}`);
+      if (risks[tool] === "read") fail(`${tool} 在风险面是 read（写工具面不得含只读工具）`);
+    }
+    if (surface.writeRisks.confirm_proposal !== "destructive") {
+      fail(`confirm_proposal 风险=${surface.writeRisks.confirm_proposal}（应 destructive）`);
+    }
+
+    const fixture = load("test/fixtures/erp/readonly-agent-access.json");
+    const cred = fixture.demo_account?.credential;
+    if (cred?.kind !== "read-only" || JSON.stringify(cred?.scopes) !== JSON.stringify([READONLY_SCOPE])) {
+      fail("同一只读凭据样本不是 kind=read-only / scopes=[ledger:read]");
+    }
+    const store = { tenants: { acme: structuredClone(fixture.ledger) } };
+    const beforeJson = JSON.stringify(store);
+    const before = snapshotReadonlyLedgerStore(store);
+    if (before.totalEntries !== fixture.ledger.entries.length) fail("fixture acme 分录数不符");
+
+    // 1) 逐条写尝试：过账 / 修改分录（post_event、confirm_proposal、decide_event、reverse_fee、reopen_period 等）
+    const attempts = fixture.write_attempts ?? [];
+    if (attempts.length < 10) fail(`写尝试样本 ${attempts.length} 条（应 ≥10）`);
+    const seen = new Set();
+    for (const wr of attempts) {
+      if (!surface.writeTools.includes(wr.tool)) {
+        fail(`${wr.id} 工具 ${wr.tool} 不在写工具面（不是过账/修改分录类写操作）`);
+      }
+      const d = attemptLedgerWriteWithCredential({ credential: cred, store, risks, tool: wr.tool, request: wr });
+      if (d.decision !== "rejected" || d.rejected !== true || d.allowed !== false) {
+        fail(`${wr.id}（${wr.tool}）写操作未被明确拒绝：${JSON.stringify({ decision: d.decision, code: d.code })}`);
+      }
+      if (d.httpStatus !== READONLY_FORBIDDEN_HTTP_STATUS || d.httpStatus !== 403) {
+        fail(`${wr.id} 拒绝状态=${d.httpStatus}（应权限错误 403）`);
+      }
+      if (d.code !== READONLY_FORBIDDEN_CODE) fail(`${wr.id} 拒绝码=${d.code}（应 ${READONLY_FORBIDDEN_CODE}）`);
+      if (!/只读凭据/.test(d.message) || !/写权限/.test(d.message) || !/403/.test(d.message)) {
+        fail(`${wr.id} 拒绝说明不明确：${d.message}`);
+      }
+      if (JSON.stringify(d.requiredScopes) !== JSON.stringify([WRITE_SCOPE])) {
+        fail(`${wr.id} requiredScopes=${JSON.stringify(d.requiredScopes)}（应 [ledger:write]）`);
+      }
+      if (d.requestId !== wr.id) fail(`${wr.id} requestId=${d.requestId}`);
+      if (d.executed !== false || d.sideEffects !== false) fail(`${wr.id} 被拒写操作仍执行/有副作用`);
+      if ((d.generatedEntries ?? []).length !== 0) fail(`${wr.id} 被拒写操作仍生成了分录`);
+      if (d.ledgerUnchanged !== true || d.entriesAdded !== 0) {
+        fail(`${wr.id} 被拒写操作后账本 ledgerUnchanged=${d.ledgerUnchanged}/entriesAdded=${d.entriesAdded}`);
+      }
+      const bc = d.balanceCheck;
+      if (!bc) fail(`${wr.id} 缺拒绝前后账簿对照`);
+      if (bc.balancesUnchanged !== true || bc.entriesUnchanged !== true || bc.entriesAdded !== 0) {
+        fail(
+          `${wr.id} 拒绝前后账簿变化：${JSON.stringify({ balancesUnchanged: bc.balancesUnchanged, entriesUnchanged: bc.entriesUnchanged, entriesAdded: bc.entriesAdded })}`,
+        );
+      }
+      if (bc.entriesBefore !== fixture.ledger.entries.length || bc.entriesAfter !== fixture.ledger.entries.length) {
+        fail(`${wr.id} 分录数 ${bc.entriesBefore}→${bc.entriesAfter}`);
+      }
+      if (JSON.stringify(bc.before) !== JSON.stringify(before) || JSON.stringify(bc.after) !== JSON.stringify(before)) {
+        fail(`${wr.id} 拒绝前后快照 ≠ 拒绝前`);
+      }
+      if (JSON.stringify(store) !== beforeJson) fail(`${wr.id} 写尝试后账本 store 被改动`);
+      seen.add(wr.tool);
+    }
+    for (const tool of ["post_event", "confirm_proposal", "decide_event", "submit_proposal", "reverse_fee", "reopen_period"]) {
+      if (!seen.has(tool)) fail(`写尝试覆盖缺 ${tool}`);
+    }
+
+    // 2) 全部 20 个写工具逐一走同一拒绝口径（不只挑样本）
+    for (const tool of surface.writeTools) {
+      const d = attemptLedgerWriteWithCredential({ credential: cred, store, risks, tool, request: { id: `all-${tool}` } });
+      if (d.rejected !== true || d.httpStatus !== 403 || d.code !== READONLY_FORBIDDEN_CODE) {
+        fail(`写工具 ${tool} 未被 403 明确拒绝`);
+      }
+      if (d.ledgerUnchanged !== true || d.entriesAdded !== 0) fail(`写工具 ${tool} 拒绝后账本变化`);
+      if (JSON.stringify(store) !== beforeJson) fail(`写工具 ${tool} 拒绝后 store 被改动`);
+    }
+
+    // 3) 拒绝来自只读 scope 而不是一刀切：具备 ledger:write 的可写凭据才放行写工具（本口径器不执行真实写入）
+    const writable = {
+      id: "rw-sanity",
+      tenant: "acme",
+      kind: READWRITE_CREDENTIAL_KIND,
+      scopes: [READONLY_SCOPE, WRITE_SCOPE],
+    };
+    const wd = authorizeLedgerToolCall({ credential: writable, tool: "confirm_proposal", risks });
+    if (wd.allowed !== true || wd.requiresWritePermission !== true) {
+      fail("具备 ledger:write 的凭据仍被拒 → 拒绝不是只读 scope 造成的");
+    }
+    const attempted = attemptLedgerWriteWithCredential({
+      credential: writable,
+      store,
+      risks,
+      tool: "confirm_proposal",
+      request: { id: "rw-sanity" },
+    });
+    if (attempted.allowed !== true || attempted.executed !== false) fail("可写凭据放行口径异常");
+    if (JSON.stringify(store) !== beforeJson) fail("可写凭据裁决改动了 store（本口径器不执行真实写入）");
+
+    // 4) 终态复核：账本分录与余额快照逐字节不变
+    const after = snapshotReadonlyLedgerStore(store);
+    if (JSON.stringify(after) !== JSON.stringify(before)) fail("写尝试后账本快照变化");
+    if (JSON.stringify(store) !== beforeJson) fail("写尝试后 store 变化");
+
+    // 5) 如实标注：仓内无只读拒绝回执，story 保持 draft（不可判过，不得手改 verified）
+    const note = String(fixture.source?.fixture_note ?? "");
+    for (const token of ["不是线上", "实测回执", "保持 draft", "不可判过"]) {
+      if (!note.includes(token)) fail(`fixture_note 缺如实标注「${token}」`);
+    }
+
+    return `同一只读凭据（kind=read-only，scopes=[ledger:read]）尝试 ${attempts.length} 条过账/修改分录写操作（${[...seen].slice(0, 6).join("/")} 等）→ 全部明确拒绝 ${READONLY_FORBIDDEN_CODE}（HTTP 403，permission denied，缺 ledger:write）；全部 ${surface.writeTools.length} 个写工具同样 403；拒绝前后账簿逐字节不变（balancesUnchanged=true / entriesUnchanged=true / entriesAdded=0 / generatedEntries=[]）；具备 ledger:write 的可写凭据才放行（拒绝源于只读 scope）；仓内判据样本，非线上只读拒绝实测回执，story 保持 draft`;
   },
 };
 
