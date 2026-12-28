@@ -1,0 +1,238 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-052-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 erp 蓝图故事 us-erp-readonly-agent-access（只读凭据接上账本，agent 全链可脚本化）的验收收口（重做包，基于当前集成分支 0fc0d8bd93 与 erp.yaml v12）：前序 sprint 已落地的口径器 lib/erp-readonly-agent-access.js、fixture、8 条单测与 acc-erp-12 / acc-erp-13 两条仓内判据经复跑全绿；本包补齐 acc-erp-13 要求的只读拒绝回执——用兄弟仓 fd-erp-ledger-mcp@34e8e40 真实 BearerAuthMiddleware（验真 RS256 门 K line:read 票）→ safe_tool 工具边界 → 真实 tools.py，连真实 PostgreSQL 临时库采集并冻结 receipts/acme-readonly-access-2026-12-29.json（provenance.kind=local-real-run，非生产线上调用回执）：query_balance 返回 acme 1300/4000 借 50/贷 50/余额 0（各 2 笔）= example_exchange 2026-11-30 且不要求写权限；同一 line:read 票 20/20 写工具全部 WRITE_SCOPE_REQUIRED 明确拒绝，租户 schema 24 张表行数/md5 逐表不变（journal_entries 4→4、proposals 2→2、entries_added=0）；line:write 控制票经同一工具边界放行（分录 4→6）。扩展两条场景探针核验冻结回执并更新夹具如实标注；新增 story-evidence change erp-readonly-agent-access-evidence（acceptance.yaml 2 条声明 + proposal + spec 3 Requirement/3 Scenario + tasks.yaml/tasks.md）并用 openspec archive 归档、同步主 spec；product-blueprints/erp.yaml 为故事登记 links.changes（version 12→13 + history v13，顺接 pkt-043 的 v12；status 保持 draft 不手改 verified）。两条场景探针、8 条只读单测、96 条 ERP 单测、声明/蓝图/openspec strict 与归档校验全部通过，缺口扫描不再列出该故事。",
+    "changes": [
+      {
+        "area": "scripts/capture-erp-readonly-receipt.mjs + openspec/changes/archive/2026-12-29-erp-readonly-agent-access-evidence/receipts/acme-readonly-access-2026-12-29.json",
+        "description": "新增本地真跑回执采集脚本与冻结回执（重做包已在当前基线重新采集，captured_at=2026-12-29T06:54:20+08:00）：用兄弟仓 fd-erp-ledger-mcp@34e8e40a82b5544a33cd0ad86e677995a94c6766 的真实 BearerAuthMiddleware（进程内生成 RS256 密钥对，只写公钥环境变量，签真门 K line:read 票；回执只记 claims 与 token_sha256_prefix，不落 token 明文/私钥）→ 真实 safe_tool 工具边界 → 真实 fd_erp_ledger_mcp.tools 工具函数，连真实 PostgreSQL 临时库（CREATE DATABASE 后采集，finally DROP）：acc-erp-12 line:read 票 query_balance 返回 ok=true / rows_returned=2 / requires_write_permission=false / matches_example_exchange_2026_11_30=true，读数为 acme 1300/4000 借 50.00 / 贷 50.00 / 余额 0.00 / 各 2 笔 = example_exchange 2026-11-30；acc-erp-13 同一 line:read 票 8 条带参代表性写尝试 + 全部 20/20 写工具返回 ok=false + WRITE_SCOPE_REQUIRED（消息点名 line:read / line:write），租户 schema 24 张表 rows_before=rows_after 且 md5_before=md5_after（all_tables_unchanged=true、before_digest=after_digest、journal_entries 4→4、proposals 2→2、entries_added=0）；随后 line:read line:write 控制票经同一工具边界放行 submit_proposal + confirm_proposal（journal_lines_after_control=6）。回执 provenance.kind=local-real-run，note 明示本地真跑 fd-erp-ledger-mcp 真实代码、不是生产线上调用回执。"
+      },
+      {
+        "area": "scripts/test-erp-stories.mjs",
+        "description": "扩展 us-erp-readonly-agent-access.acc-erp-12 / acc-erp-13 两条既有场景判据（保留全部仓内口径器断言）：新增只读真跑回执读取（路径同时兼容 openspec/changes/erp-readonly-agent-access-evidence 与 archive/<date>-erp-readonly-agent-access-evidence），核验 receipt_date/captured_at、story/scenarios、provenance（kind=local-real-run、note 明示非生产回执、40 位 hex ledger_commit）、凭据（kind=read-only、claims.scope=line:read、middleware_identity.can_write=false、token 指纹 16 位 hex）、read_check（query_balance / readOnlyHint=true / ok=true / rows_returned=2 / requires_write_permission=false / matches_example_exchange_2026_11_30=true / 读数与 fixture 逐项一致 / setup 4 步种子成功 / 工具面 37=17 读+20 写）、write_attempts（8 条代表尝试 + 20/20 写工具全部 WRITE_SCOPE_REQUIRED 且清单与风险面写工具面一致）、ledger_invariants（24 张表行数/md5 逐表不变、journal_entries 4→4、proposals 2→2、entries_added=0）与 write_control（line:read line:write 身份、submit/confirm ok=true、控制后分录 4→6）；同步更新文件头证据源说明。"
+      },
+      {
+        "area": "test/fixtures/erp/readonly-agent-access.json + test/erp-readonly-agent-access.test.mjs",
+        "description": "更新 fixture source 如实标注：新增 readonly_receipt 说明 2026-12-29 本地真跑回执（receipts/acme-readonly-access-2026-12-29.json，local-real-run 非生产线上回执、20 写工具 WRITE_SCOPE_REQUIRED、全表摘要不变、line:write 控制票放行），fixture_note 明确仍不是线上网关只读拒绝实测回执、故事 status 保持 draft 由 Tide gate/verdict 判定；对应更新单测第 8 条断言（保留「不是线上 / 实测回执 / 保持 draft」并要求 local-real-run 与 readonly_receipt 指向回执与 WRITE_SCOPE_REQUIRED）。"
+      },
+      {
+        "area": "openspec/changes/erp-readonly-agent-access-evidence/ → openspec/changes/archive/2026-12-29-erp-readonly-agent-access-evidence/ + openspec/specs/erp-readonly-agent-access-evidence/spec.md",
+        "description": "新增 story-evidence change 并归档：.openspec.yaml（schema: spec-driven, created: 2026-12-29）、acceptance.yaml（2 条 command-succeeds 场景声明：us-erp-readonly-agent-access.acc-erp-12 / .acc-erp-13 → node scripts/test-erp-stories.mjs --story us-erp-readonly-agent-access --scenario <id>，expect=pass）、proposal.md（frontmatter stories=[us-erp-readonly-agent-access]；Why 753 字符说明前序判据载体与本地真跑回执口径；What Changes/判据口径/非目标）、specs/erp-readonly-agent-access-evidence/spec.md（带实质 Purpose，3 条 Requirement + 3 条 Scenario）、tasks.yaml（review_verify: combined，implement 1.1 + verify 2.1，含 links-and-decl / decl-valid / probes-green / blueprint-strict 命令）与 tasks.md（1.1-1.6 + 2.1-2.11 勾选清单与真实输出 + Workflow follow-up）；执行 openspec archive erp-readonly-agent-access-evidence --yes（Task status ✓ Complete，Specs to update: erp-readonly-agent-access-evidence: create，+ 3 added）归档并将 delta spec 合并为主规格 openspec/specs/erp-readonly-agent-access-evidence/spec.md；acceptance.yaml 与 receipts/ 随归档目录保留。"
+      },
+      {
+        "area": "product-blueprints/erp.yaml",
+        "description": "为 us-erp-readonly-agent-access 登记 links.changes: [erp-readonly-agent-access-evidence]（置于 acceptance 之前），version 12→13 并在 history 顶部追加 v13 说明（2 条场景判据口径、2026-12-29 本地真跑回执 provenance=local-real-run 非生产回执、status 保持 draft 不手改 verified）；保留 pkt-043 的 v12（us-erp-no-funds-negative）及全部既有 history；故事标题/正文、两条 acceptance 与 status: draft 原样保留，未改其它故事。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-052-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全 Tide 初始化的对象实例：写入 summary、changes、verification（含重采集回执、归档前后真实命令与输出摘要）、risks、followUps；refs 指向归档 change 各文件与回执、主 spec、采集脚本、判据口径器/fixture/单测、ERP 场景探针、蓝图与域/目录/工具面证据源；status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录；保留原 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/capture-erp-readonly-receipt.mjs",
+        "result": "exit 0：captured openspec/changes/erp-readonly-agent-access-evidence/receipts/acme-readonly-access-2026-12-29.json (2026-12-29, read_rows=2, write_blocked=20/20, ledger_unchanged=true)；回执 captured_at=2026-12-29T06:54:20+08:00、ledger_commit=34e8e40a82b5544a33cd0ad86e677995a94c6766、credential kind=read-only / scope=line:read / can_write=false、read_check rows_returned=2 / requires_write_permission=false / matches=true、write_attempts representative=8 / all_write_tools_count=20 / rejected_count=20 / all_rejected_write_scope_required=true、ledger_invariants all_tables_unchanged=true / 24 张表 / journal_entries 4→4 / proposals 2→2 / entries_added=0、write_control line:read line:write submit+confirm ok=true / journal_lines_after_control=6",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-erp-stories.mjs --story us-erp-readonly-agent-access --scenario acc-erp-12",
+        "result": "exit 0：pass us-erp-readonly-agent-access.acc-erp-12: 只读凭据（faq 第一条「账本 MCP 的只读凭据；演示账号已配好」，kind=read-only，scopes=[ledger:read]，不含 ledger:write）调 query_balance → 200 allowed，不要求写权限（requiredScopes=[ledger:read]，requiresWritePermission=false），由已入账分录确定性重算返回 acme 1300/4000 读数（借 50.00 / 贷 50.00 / 余额 0.00 / 各 2 笔）= example_exchange 2026-11-30；同一凭据对全部 17 个只读工具放行且不要求写权限，重复调用逐字节一致；2026-12-29 本地真跑回执（openspec/changes/erp-readonly-agent-access-evidence/receipts/acme-readonly-access-2026-12-29.json，fd-erp-ledger-mcp@34e8e40 + 真实 PostgreSQL 临时库，local-real-run 非生产回执）line:read 票 query_balance 返回同一读数；账本未改动（故事 status 保持 draft）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-erp-stories.mjs --story us-erp-readonly-agent-access --scenario acc-erp-13",
+        "result": "exit 0：pass us-erp-readonly-agent-access.acc-erp-13: 同一只读凭据（kind=read-only，scopes=[ledger:read]）尝试 12 条过账/修改分录写操作（post_event/confirm_proposal/decide_event/submit_proposal/submit_event/reverse_fee 等）→ 全部明确拒绝 READONLY_CREDENTIAL_FORBIDDEN（HTTP 403，permission denied，缺 ledger:write）；全部 20 个写工具同样 403；拒绝前后账簿逐字节不变（balancesUnchanged=true / entriesUnchanged=true / entriesAdded=0 / generatedEntries=[]）；具备 ledger:write 的可写凭据才放行（拒绝源于只读 scope）；2026-12-29 本地真跑回执（openspec/changes/erp-readonly-agent-access-evidence/receipts/acme-readonly-access-2026-12-29.json，fd-erp-ledger-mcp@34e8e40 + 真实 PostgreSQL 临时库，local-real-run 非生产回执）：line:read 门 K 票 20/20 写工具全部 WRITE_SCOPE_REQUIRED「line:read 票不能调用写工具；写需要 line:write」，租户 schema 24 张表行数/md5 逐表不变（journal_entries 4→4、proposals 2→2、entriesAdded=0），line:write 控制票经同一工具边界放行（分录 4→6）；故事 status 保持 draft",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/erp-readonly-agent-access.test.mjs",
+        "result": "exit 0：tests 8 / suites 0 / pass 8 / fail 0 / cancelled 0 / skipped 0（归档后复跑同结果）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/erp-*.test.mjs",
+        "result": "exit 0：tests 96 / pass 96 / fail 0 / cancelled 0 / skipped 0（全部 ERP 单测回归通过）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs erp-readonly-agent-access-evidence",
+        "result": "归档前 exit 0：erp-readonly-agent-access-evidence: 2 scenario declaration(s) valid；归档后 exit 0：erp-readonly-agent-access-evidence: no acceptance.yaml scenarios (ok)（该脚本只读活跃 change 目录，归档目录内 acceptance.yaml 原样保留）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate erp-readonly-agent-access-evidence --strict",
+        "result": "归档前 exit 0：Change 'erp-readonly-agent-access-evidence' is valid；归档后 exit 0：Specification 'erp-readonly-agent-access-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive erp-readonly-agent-access-evidence --yes",
+        "result": "exit 0：Task status: ✓ Complete；Specs to update: erp-readonly-agent-access-evidence: create；Applying changes to openspec/specs/erp-readonly-agent-access-evidence/spec.md + 3 added；Totals: + 3, ~ 0, - 0, → 0；Change 'erp-readonly-agent-access-evidence' archived as '2026-12-29-erp-readonly-agent-access-evidence'",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json",
+        "result": "归档条目 2026-12-29-erp-readonly-agent-access-evidence：type=change、valid=true、issues=[]",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/erp.yaml",
+        "result": "exit 0：product-blueprints/erp.yaml: OK — 11 story(ies), version 13；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product erp",
+        "result": "us-erp-readonly-agent-access 的 changes 含 erp-readonly-agent-access-evidence；scenarioCoverage {total: 2, declared: 2, missing: []}；declaredStatus 仍为 draft、verdict 仍为 draft（未手改蓝图 story 状态）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; const res = scanRepoGaps({ repoRoot: \".\", blueprint: \"erp\", scanChanges: false, limit: 0 }); console.log(JSON.stringify(res.stats), JSON.stringify(res).includes(\"us-erp-readonly-agent-access\"));'",
+        "result": "stats={\"blueprintsScanned\":1,\"activeChangesScanned\":20,\"changeGaps\":0,\"storyGaps\":1,\"total\":1,\"skippedExisting\":0,\"returned\":1}，candidates=[story:erp:us-erp-industry-templates]，readonlyListedAsGap=false：us-erp-readonly-agent-access 不再列入无载体故事缺口",
+        "status": "passed"
+      },
+      {
+        "command": "遍历 product-blueprints/erp.yaml 的全部 story/scenario 对执行 node scripts/test-erp-stories.mjs --story <story> --scenario <scenario>",
+        "result": "ERP scenarios: pass=20 fail=0 unknown=1 total=21（唯一 unknown 为其他缺口故事 us-erp-industry-templates.acc-erp-5，尚无探针）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-openspec-archive-hygiene.mjs",
+        "result": "tests 4 / pass 3 / fail 1：offender 列表为其他并行包 complete-but-open 的 change（education-learner-mastery-evidence、gov-politics-*、sentiment-analysis-* 等），不含 erp-readonly-agent-access-evidence（本 change 已归档，grep 计数 0）；属其他并行工作包 scope，本包未处理",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-061321/pkt-052-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "2026-12-29 回执是 local-real-run 本地真跑（真实 fd-erp-ledger-mcp@34e8e40 内核代码 + 真实 PostgreSQL 临时库，采集后 DROP），不是生产线上网关调用回执；若裁决要求生产凭据回执，本环境没有生产凭据/网关访问，不能伪造。",
+      "故事 us-erp-readonly-agent-access 的 status 保持 draft，未手改为 verified；verified 由 Tide gate/verdict 按归档 acceptance.yaml 场景证据判定。",
+      "capture-erp-readonly-receipt.mjs 依赖兄弟仓 fd-erp-ledger-mcp / fd-line-auth / fd-open-data-protocol 与本地 PostgreSQL；CI 环境无兄弟仓时会 exit 2（按脚本约定），两条场景探针只读冻结回执，无需兄弟仓即可复跑。",
+      "本包为重做包（pkt-052-c1）：上一轮分支 sprint/sprint-20261229-061321/pkt-052（e14a885fed）基于 erp.yaml v11；本轮已在当前基线 0fc0d8bd93（erp.yaml v12，含 pkt-043 的 us-erp-no-funds-negative v12）上顺接 version 12→13 与 history v13，并重新采集回执（captured_at 06:54:20）且按 pkt-043 口径用 openspec archive 归档，避免上一轮未归档 / v12 冲突的问题。",
+      "整仓 openspec archive-hygiene 门禁仍因其他并行包未归档的 complete-but-open change 报红；本 change 已归档，不在 offender 列表，需并行包收口后整仓才转绿。",
+      "回执 provenance.ledger_status 记录兄弟仓有未跟踪文件 `?? uv.lock`，不影响采集所走的代码路径。",
+      "未运行全量单测套件（仓库约定只跑改动直接相关的 ERP 测试）。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 按归档的 erp-readonly-agent-access-evidence/acceptance.yaml 与 us-erp-readonly-agent-access.acc-erp-12|13 场景证据结算故事 verdict；不手改蓝图 status。",
+      "若后续拿到 fd-erp-ledger-mcp 网关侧生产环境真实只读凭据 query_balance 回执与写操作 403 拒绝回执，替换/补充回执来源说明，并由 Tide gate 按真实证据结算故事状态。",
+      "可在具备兄弟仓与 PostgreSQL 的流水线里定期重放 scripts/capture-erp-readonly-receipt.mjs，验证回执口径未随内核演进漂移。",
+      "其他并行工作包收口各自 complete-but-open 的 change，使整仓 archive-hygiene 门禁转绿。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "evidence-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-erp-readonly-agent-access-evidence/acceptance.yaml"
+    },
+    {
+      "id": "evidence-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-erp-readonly-agent-access-evidence/proposal.md"
+    },
+    {
+      "id": "evidence-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-erp-readonly-agent-access-evidence/specs/erp-readonly-agent-access-evidence/spec.md"
+    },
+    {
+      "id": "evidence-tasks-md",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-erp-readonly-agent-access-evidence/tasks.md"
+    },
+    {
+      "id": "evidence-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-erp-readonly-agent-access-evidence/tasks.yaml"
+    },
+    {
+      "id": "evidence-receipt",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-erp-readonly-agent-access-evidence/receipts/acme-readonly-access-2026-12-29.json"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/erp-readonly-agent-access-evidence/spec.md"
+    },
+    {
+      "id": "receipt-capture-script",
+      "path": "../../../../../scripts/capture-erp-readonly-receipt.mjs"
+    },
+    {
+      "id": "blueprint-erp",
+      "path": "../../../../../product-blueprints/erp.yaml"
+    },
+    {
+      "id": "readonly-access-impl",
+      "path": "../../../../../lib/erp-readonly-agent-access.js"
+    },
+    {
+      "id": "readonly-access-fixture",
+      "path": "../../../../../test/fixtures/erp/readonly-agent-access.json"
+    },
+    {
+      "id": "readonly-access-test",
+      "path": "../../../../../test/erp-readonly-agent-access.test.mjs"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-erp-stories.mjs"
+    },
+    {
+      "id": "erp-domain-description",
+      "path": "../../../../../web/public/domains.json"
+    },
+    {
+      "id": "erp-ledger-catalog",
+      "path": "../../../../../market-catalog.json"
+    },
+    {
+      "id": "erp-ledger-annotations",
+      "path": "../../../../../market-annotations.json"
+    },
+    {
+      "id": "erp-ledger-tool-risk",
+      "path": "../../../../../lib/wire-tool-risk.js"
+    },
+    {
+      "id": "acceptance-decl-check",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    },
+    {
+      "id": "blueprint-check",
+      "path": "../../../../../scripts/check-product-blueprint.mjs"
+    },
+    {
+      "id": "story-evidence-decl-lib",
+      "path": "../../../../../lib/story-evidence-decl.js"
+    },
+    {
+      "id": "goal-loop-scanner",
+      "path": "../../../../../lib/goal-loop-scanner.js"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-052 收口（重做包 c1，基于集成分支 0fc0d8bd93 / erp.yaml v12）：在当前基线重新采集并冻结 2026-12-29 本地真跑只读凭据回执（acme-readonly-access-2026-12-29.json，captured_at 06:54:20，local-real-run 非生产回执），扩展 acc-erp-12/acc-erp-13 探针核验回执并更新夹具如实标注；新增 story-evidence change erp-readonly-agent-access-evidence（acceptance.yaml 2 条声明 + proposal/spec 3 Requirement + tasks）并 openspec archive 归档、同步主 spec；product-blueprints/erp.yaml 登记 links.changes（version 12→13 + history v13，status 保持 draft）；复跑两条场景判据、8 条只读单测、96 条 ERP 单测、声明/蓝图/openspec strict 与归档校验及缺口扫描全部通过，补全变更摘要对象实例并置 status=review"
+    }
+  ]
+}

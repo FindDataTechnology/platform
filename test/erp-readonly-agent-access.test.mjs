@@ -413,13 +413,15 @@ test("snapshotReadonlyLedgerStore：重算科目余额快照并记录分录摘�
   );
 });
 
-test("fixture 如实标注：仓内判据样本、非线上只读拒绝实测回执、story 保持 draft", () => {
+test("fixture 如实标注：仓内判据样本、本地真跑回执非生产线上、story 保持 draft", () => {
   const f = fixture();
   const note = String(f.source?.fixture_note ?? "");
   assert.match(note, /不是线上/);
   assert.match(note, /实测回执/);
   assert.match(note, /保持 draft/);
-  assert.match(note, /不可判过/);
+  assert.match(note, /local-real-run/);
+  assert.match(String(f.source?.readonly_receipt ?? ""), /receipts\/acme-readonly-access-2026-12-29\.json/);
+  assert.match(String(f.source?.readonly_receipt ?? ""), /WRITE_SCOPE_REQUIRED/);
   assert.equal(f.expected_write_rejection.http_status, 403);
   assert.equal(f.expected_write_rejection.code, "READONLY_CREDENTIAL_FORBIDDEN");
   assert.equal(f.expected_write_rejection.required_scope, "ledger:write");

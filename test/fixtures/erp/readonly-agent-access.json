@@ -7,7 +7,8 @@
     "tool_surface": "lib/wire-tool-risk.js TOOL_RISK_BY_SERVER['fd-erp-ledger-mcp'] 与 market-annotations.json fd-erp-ledger-mcp 工具契约（37 个工具）：17 个 read 工具（query_balance、query_credit、query_entries、get_recon_report、query_events、list_posting_gaps 等）+ 20 个 write / destructive 写工具（post_event=write、submit_proposal=write、confirm_proposal=destructive、decide_event=destructive、reverse_fee=write、reopen_period=destructive 等）；query_balance 契约「query_balance: READ — balances by account and currency, deterministically recomputed from journal_entries (no stored balance field); tenant-isolated; rows_returned stamp included.」",
     "catalog": "market-catalog.json fd-erp-ledger-mcp 描述：「……写路径只出 proposal，确认门唯一落账；借贷必平由数据库约束强制；已落账分录 append-only（更正走冲正）；……」",
     "ledger_entries": "acme 账本分录复用 test/fixtures/erp/demo-tenant-replay.json init_script（ACME-JE-0001 / ACME-JE-0002）：1300、4000 各借 50.00 / 贷 50.00 / 余额 0.00（各 2 笔），与 example_exchange 2026-11-30 的 acme 读数一致。",
-    "fixture_note": "本 fixture 的只读凭据（非真实令牌）、acme 账本分录与写操作尝试样本是仓内判据用例，不是线上网关只读拒绝实测回执；如实标注，不伪造线上证据。us-erp-readonly-agent-access 的 status 保持 draft（仓内无只读拒绝回执，拿到前 acc-erp-13 不可判过）。"
+    "readonly_receipt": "openspec/changes/erp-readonly-agent-access-evidence/receipts/acme-readonly-access-2026-12-29.json：2026-12-29 本地真跑回执（fd-erp-ledger-mcp@34e8e40 真实 BearerAuthMiddleware 验真 RS256 line:read 票 → safe_tool 工具边界 → 真实 tools.py，连真实 PostgreSQL 临时库）：query_balance 返回 acme 1300/4000 借 50/贷 50/余额 0（各 2 笔）= example_exchange 2026-11-30；20 个写工具全部 WRITE_SCOPE_REQUIRED 明确拒绝且租户 schema 全表行数/md5 不变；line:write 控制票经同一工具边界放行。该回执 provenance=local-real-run，非生产线上调用回执。",
+    "fixture_note": "本 fixture 的只读凭据（非真实令牌）、acme 账本分录与写操作尝试样本是仓内判据用例，不是线上网关只读拒绝实测回执；如实标注，不伪造线上证据。2026-12-29 已补齐本地真跑回执（receipts/acme-readonly-access-2026-12-29.json，provenance=local-real-run，非生产线上回执）；us-erp-readonly-agent-access 的 status 保持 draft，由 Tide gate/verdict 按场景证据判定，不手改 verified。"
   },
   "demo_account": {
     "tenant": "acme",

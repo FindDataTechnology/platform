@@ -70,6 +70,12 @@
 //     （如实标注为仓内判据样本、非线上 fd-erp-ledger-mcp 实测回执）；
 //   - lib/erp-posting-gap-queue.js：故事判据用的待补过账清单与唯一落账门口径器
 //     （非账本内核替代；缺规则挂待补不硬过账，借贷不平衡整笔拒绝）；
+//   - openspec/changes/erp-readonly-agent-access-evidence/receipts/acme-readonly-access-2026-12-29.json
+//     （判据脚本同时兼容归档后的路径）：2026-12-29 本地真跑 fd-erp-ledger-mcp@34e8e40 真实
+//     BearerAuthMiddleware 验真 RS256 门 K 票 → safe_tool 工具边界 → 真实 tools.py，连真实
+//     PostgreSQL 临时库采集的只读访问回执（如实标注 local-real-run，非生产线上调用回执）：
+//     line:read 票 query_balance 返回 acme 1300/4000 读数 = example_exchange 2026-11-30；同一票
+//     20 个写工具全部 WRITE_SCOPE_REQUIRED 明确拒绝且租户 schema 全表摘要不变；line:write 控制票放行；
 //   - test/fixtures/erp/readonly-agent-access.json：演示账号已配只读凭据（dossier.faq 第一条）、
 //     acme 账本分录（复出 example_exchange 2026-11-30 的 1300/4000 读数）与 12 条过账/修改分录
 //     写尝试样本（如实标注为仓内判据样本、非线上只读拒绝实测回执；story 保持 draft）；
@@ -169,6 +175,19 @@ const CREDIT_RECEIPT_FILE = (() => {
     const dir = readdirSync(path.join(ROOT, "openspec", "changes", "archive"))
       .find((n) => n.endsWith("-erp-credit-exposure-evidence"));
     if (dir) return `openspec/changes/archive/${dir}/${CREDIT_RECEIPT_REL}`;
+  } catch { /* archive dir not present yet */ }
+  return active;
+})();
+const READONLY_RECEIPT_REL = "receipts/acme-readonly-access-2026-12-29.json";
+// 归档后回执搬到 openspec/changes/archive/<date>-erp-readonly-agent-access-evidence/；
+// 先看 active 路径，再用 archive 目录，两处都能复跑。
+const READONLY_RECEIPT_FILE = (() => {
+  const active = `openspec/changes/erp-readonly-agent-access-evidence/${READONLY_RECEIPT_REL}`;
+  if (existsSync(path.join(ROOT, active))) return active;
+  try {
+    const dir = readdirSync(path.join(ROOT, "openspec", "changes", "archive"))
+      .find((n) => n.endsWith("-erp-readonly-agent-access-evidence"));
+    if (dir) return `openspec/changes/archive/${dir}/${READONLY_RECEIPT_REL}`;
   } catch { /* archive dir not present yet */ }
   return active;
 })();
@@ -1786,10 +1805,10 @@ const CHECKS = {
       }
     }
 
-    // 4) 凭据样本（如实标注仓内判据样本，非线上实测回执）
+    // 4) 凭据样本（如实标注仓内判据样本 + 2026-12-29 本地真跑回执，非线上实测回执）
     const fixture = load("test/fixtures/erp/readonly-agent-access.json");
     const note = String(fixture.source?.fixture_note ?? "");
-    for (const token of ["不是线上", "实测回执", "保持 draft", "不可判过"]) {
+    for (const token of ["不是线上", "实测回执", "保持 draft", "local-real-run"]) {
       if (!note.includes(token)) fail(`fixture_note 缺如实标注「${token}」`);
     }
     const cred = fixture.demo_account?.credential;
@@ -1879,7 +1898,63 @@ const CHECKS = {
     const again = callLedgerQueryBalance({ credential: cred, store, risks });
     if (JSON.stringify(again) !== JSON.stringify(res)) fail("重复调用 query_balance 结果不一致（不可脚本化）");
 
-    return `只读凭据（faq 第一条「${faq0.a_zh}」，kind=read-only，scopes=[ledger:read]，不含 ledger:write）调 query_balance → 200 allowed，不要求写权限（requiredScopes=[ledger:read]，requiresWritePermission=false），由已入账分录确定性重算返回 acme 1300/4000 读数（借 50.00 / 贷 50.00 / 余额 0.00 / 各 2 笔）= example_exchange 2026-11-30；同一凭据对全部 ${surface.readTools.length} 个只读工具放行且不要求写权限，重复调用逐字节一致；账本未改动（仓内判据样本，非线上实测回执，story 保持 draft）`;
+    // 9) 2026-12-29 本地真跑回执（真实 fd-erp-ledger-mcp 工具边界 + 临时 PostgreSQL）：
+    //    line:read 门 K 票调 query_balance 返回同一 acme 读数，不要求写权限。
+    const receiptPath = READONLY_RECEIPT_FILE;
+    let rec;
+    try {
+      rec = load(receiptPath);
+    } catch {
+      fail(`只读凭据真跑回执读不出：${receiptPath}`);
+    }
+    if (rec?.story !== "us-erp-readonly-agent-access" || !(rec?.scenarios ?? []).includes("acc-erp-12")) {
+      fail(`回执 story/scenarios=${rec?.story}/${JSON.stringify(rec?.scenarios)}（应含 us-erp-readonly-agent-access/acc-erp-12）`);
+    }
+    const receiptDate = /acme-readonly-access-(\d{4}-\d{2}-\d{2})\.json$/.exec(receiptPath)?.[1];
+    if (!receiptDate || rec?.receipt_date !== receiptDate || !String(rec?.captured_at ?? "").startsWith(receiptDate)) {
+      fail(`只读真跑回执日期不对：receipt_date=${rec?.receipt_date} captured_at=${rec?.captured_at}（文件名日期 ${receiptDate}）`);
+    }
+    const prov = rec?.provenance ?? {};
+    if (prov.kind !== "local-real-run") fail(`回执 provenance.kind=${prov.kind}（应如实标注 local-real-run）`);
+    if (!/fd-erp-ledger-mcp/.test(String(prov.note ?? "")) || !/不是生产线上调用回执/.test(String(prov.note ?? ""))) {
+      fail("回执 provenance 未如实标注：fd-erp-ledger-mcp 真实代码本地真跑、非生产回执");
+    }
+    if (!/^[0-9a-f]{40}$/.test(String(prov.ledger_commit ?? ""))) {
+      fail(`回执缺 fd-erp-ledger-mcp 源码 commit：${prov.ledger_commit}`);
+    }
+    const rc = rec?.credential ?? {};
+    if (rc.kind !== "read-only") fail(`回执凭据 kind=${rc.kind}（应 read-only）`);
+    if (rc.claims?.scope !== "line:read") fail(`回执凭据 scope=${JSON.stringify(rc.claims?.scope)}（应门 K line:read）`);
+    if (JSON.stringify(rc.middleware_identity?.scope) !== JSON.stringify(["line:read"]) || rc.middleware_identity?.can_write !== false) {
+      fail(`回执中间件身份=${JSON.stringify(rc.middleware_identity)}（应 line:read / can_write=false）`);
+    }
+    if (!/^[0-9a-f]{16}$/.test(String(rc.token_sha256_prefix ?? ""))) fail("回执缺 token 指纹（不得落 token 明文）");
+    const readCheck = rec?.read_check ?? {};
+    if (readCheck.tool !== "query_balance" || readCheck.risk?.readOnlyHint !== true) {
+      fail(`回执 read_check.tool/risk=${readCheck.tool}/${JSON.stringify(readCheck.risk)}（应 query_balance / readOnlyHint=true）`);
+    }
+    if (readCheck.middleware_identity?.can_write !== false) fail("回执 read_check 身份可写（应只读）");
+    if (readCheck.response?.ok !== true || readCheck.response?.rows_returned !== 2) {
+      fail(`回执 query_balance 响应=${JSON.stringify({ ok: readCheck.response?.ok, rows_returned: readCheck.response?.rows_returned })}`);
+    }
+    if (readCheck.requires_write_permission !== false || readCheck.matches_example_exchange_2026_11_30 !== true) {
+      fail("回执 read_check 未声明不要求写权限或与 example_exchange 2026-11-30 不一致");
+    }
+    if (JSON.stringify(readCheck.balances) !== JSON.stringify(fixture.expected_query_balance.balances)) {
+      fail(`回执 query_balance 读数 ${JSON.stringify(readCheck.balances)} ≠ example_exchange 口径 ${JSON.stringify(fixture.expected_query_balance.balances)}`);
+    }
+    if (rec?.setup?.tenant !== "acme" || rec?.setup?.matches_example_exchange_as_of !== "2026-11-30" || rec?.setup?.journal_lines_seeded !== 4) {
+      fail(`回执 setup=${JSON.stringify({ tenant: rec?.setup?.tenant, as_of: rec?.setup?.matches_example_exchange_as_of, lines: rec?.setup?.journal_lines_seeded })}`);
+    }
+    if (!Array.isArray(rec?.setup?.seed_steps) || rec.setup.seed_steps.length !== 4 || !rec.setup.seed_steps.every((s) => s?.ok === true)) {
+      fail("回执种子步骤未全部成功（ACME-JE-0001 + 冲正 ACME-JE-0002）");
+    }
+    if (rec?.tool_surface?.tool_count !== 37 || rec?.tool_surface?.counts?.read !== 17 || rec?.tool_surface?.counts?.write !== 20) {
+      fail(`回执工具面=${JSON.stringify(rec?.tool_surface?.counts)}（应 17 读 / 20 写 / 37）`);
+    }
+    if (!(rec?.tool_surface?.read_tools ?? []).includes("query_balance")) fail("回执 read_tools 缺 query_balance");
+
+    return `只读凭据（faq 第一条「${faq0.a_zh}」，kind=read-only，scopes=[ledger:read]，不含 ledger:write）调 query_balance → 200 allowed，不要求写权限（requiredScopes=[ledger:read]，requiresWritePermission=false），由已入账分录确定性重算返回 acme 1300/4000 读数（借 50.00 / 贷 50.00 / 余额 0.00 / 各 2 笔）= example_exchange 2026-11-30；同一凭据对全部 ${surface.readTools.length} 个只读工具放行且不要求写权限，重复调用逐字节一致；2026-12-29 本地真跑回执（${receiptPath}，fd-erp-ledger-mcp@${String(prov.ledger_commit).slice(0, 7)} + 真实 PostgreSQL 临时库，local-real-run 非生产回执）line:read 票 query_balance 返回同一读数；账本未改动（故事 status 保持 draft）`;
   },
 
   // ── acc-erp-13：同一只读凭据 → 尝试过账或修改分录（写操作）→ 明确拒绝（权限错误/403）
@@ -2002,13 +2077,104 @@ const CHECKS = {
     if (JSON.stringify(after) !== JSON.stringify(before)) fail("写尝试后账本快照变化");
     if (JSON.stringify(store) !== beforeJson) fail("写尝试后 store 变化");
 
-    // 5) 如实标注：仓内无只读拒绝回执，story 保持 draft（不可判过，不得手改 verified）
+    // 5) 如实标注：仓内判据样本 + 2026-12-29 本地真跑回执（非线上），story 保持 draft
     const note = String(fixture.source?.fixture_note ?? "");
-    for (const token of ["不是线上", "实测回执", "保持 draft", "不可判过"]) {
+    for (const token of ["不是线上", "实测回执", "保持 draft", "local-real-run"]) {
       if (!note.includes(token)) fail(`fixture_note 缺如实标注「${token}」`);
     }
 
-    return `同一只读凭据（kind=read-only，scopes=[ledger:read]）尝试 ${attempts.length} 条过账/修改分录写操作（${[...seen].slice(0, 6).join("/")} 等）→ 全部明确拒绝 ${READONLY_FORBIDDEN_CODE}（HTTP 403，permission denied，缺 ledger:write）；全部 ${surface.writeTools.length} 个写工具同样 403；拒绝前后账簿逐字节不变（balancesUnchanged=true / entriesUnchanged=true / entriesAdded=0 / generatedEntries=[]）；具备 ledger:write 的可写凭据才放行（拒绝源于只读 scope）；仓内判据样本，非线上只读拒绝实测回执，story 保持 draft`;
+    // 6) 2026-12-29 本地真跑回执（真实 fd-erp-ledger-mcp 工具边界 + 临时 PostgreSQL）：
+    //    同一 line:read 门 K 票调写工具全部 WRITE_SCOPE_REQUIRED 拒绝，租户 schema 全表摘要不变。
+    const receiptPath = READONLY_RECEIPT_FILE;
+    let rec;
+    try {
+      rec = load(receiptPath);
+    } catch {
+      fail(`只读凭据真跑回执读不出：${receiptPath}`);
+    }
+    if (rec?.story !== "us-erp-readonly-agent-access" || !(rec?.scenarios ?? []).includes("acc-erp-13")) {
+      fail(`回执 story/scenarios=${rec?.story}/${JSON.stringify(rec?.scenarios)}（应含 us-erp-readonly-agent-access/acc-erp-13）`);
+    }
+    const prov = rec?.provenance ?? {};
+    if (prov.kind !== "local-real-run") fail(`回执 provenance.kind=${prov.kind}（应如实标注 local-real-run）`);
+    if (!/fd-erp-ledger-mcp/.test(String(prov.note ?? "")) || !/不是生产线上调用回执/.test(String(prov.note ?? ""))) {
+      fail("回执 provenance 未如实标注：fd-erp-ledger-mcp 真实代码本地真跑、非生产回执");
+    }
+    if (!/^[0-9a-f]{40}$/.test(String(prov.ledger_commit ?? ""))) {
+      fail(`回执缺 fd-erp-ledger-mcp 源码 commit：${prov.ledger_commit}`);
+    }
+    const rc = rec?.credential ?? {};
+    if (rc.kind !== "read-only" || rc.claims?.scope !== "line:read" || rc.middleware_identity?.can_write !== false) {
+      fail(`回执凭据=${JSON.stringify({ kind: rc.kind, scope: rc.claims?.scope, can_write: rc.middleware_identity?.can_write })}（应只读门 K line:read）`);
+    }
+    const wa = rec?.write_attempts ?? {};
+    if (wa.credential_scope !== "line:read") {
+      fail(`回执 write_attempts.credential_scope=${wa.credential_scope}（应 line:read）`);
+    }
+    if (!Array.isArray(wa.representative) || wa.representative.length < 8) {
+      fail(`回执代表性写尝试=${wa.representative?.length}（应 ≥8）`);
+    }
+    for (const attempt of wa.representative) {
+      const err = attempt?.response?.error ?? {};
+      if (attempt?.rejected !== true || attempt?.response?.ok !== false || err.code !== "WRITE_SCOPE_REQUIRED") {
+        fail(`回执写尝试 ${attempt?.tool} 未被明确拒绝：${JSON.stringify({ ok: attempt?.response?.ok, code: err.code })}`);
+      }
+      if (attempt?.middleware_identity?.can_write !== false) fail(`回执写尝试 ${attempt?.tool} 身份可写`);
+      if (!/line:read/.test(String(err.message ?? "")) || !/line:write/.test(String(err.message ?? ""))) {
+        fail(`回执写尝试 ${attempt?.tool} 拒绝说明未点名 line:read / line:write：${err.message}`);
+      }
+    }
+    for (const tool of ["post_event", "confirm_proposal", "submit_proposal", "decide_event", "reverse_fee", "reopen_period", "close_period", "reserve_credit"]) {
+      if (!wa.representative.some((x) => x?.tool === tool)) fail(`回执代表性写尝试缺 ${tool}`);
+    }
+    const allWrite = wa.all_write_tools ?? [];
+    if (allWrite.length !== 20 || wa.all_write_tools_count !== 20 || wa.rejected_count !== 20 || wa.all_rejected_write_scope_required !== true) {
+      fail(`回执全部写工具拒绝=${JSON.stringify({ len: allWrite.length, rejected: wa.rejected_count, all: wa.all_rejected_write_scope_required })}（应 20/20）`);
+    }
+    if (JSON.stringify(allWrite.map((x) => x?.tool).sort()) !== JSON.stringify([...surface.writeTools].sort())) {
+      fail("回执写工具清单与风险面写工具面不一致（工具面漂移）");
+    }
+    for (const item of allWrite) {
+      if (item?.ok !== false || item?.error_code !== "WRITE_SCOPE_REQUIRED" || item?.can_write !== false) {
+        fail(`回执写工具 ${item?.tool} 拒绝口径异常：${JSON.stringify(item)}`);
+      }
+    }
+    const inv = rec?.ledger_invariants ?? {};
+    if (inv.all_tables_unchanged !== true || inv.before_digest !== inv.after_digest) {
+      fail(`回执账簿摘要变化：${inv.before_digest} → ${inv.after_digest}`);
+    }
+    const tables = inv.tables ?? [];
+    if (tables.length < 10) fail(`回执账簿表快照仅 ${tables.length} 张（应覆盖租户 schema 全部表）`);
+    for (const t of tables) {
+      if (t?.unchanged !== true || t?.rows_before !== t?.rows_after || t?.md5_before !== t?.md5_after) {
+        fail(`回执账簿表 ${t?.table} 被改动：${JSON.stringify(t)}`);
+      }
+      if (!/^[0-9a-f]{32}$/.test(String(t?.md5_before ?? ""))) {
+        fail(`回执表 ${t?.table} md5 非法：${t?.md5_before}`);
+      }
+    }
+    const jeTable = tables.find((t) => t.table === "journal_entries");
+    if (!jeTable || jeTable.rows_before !== 4 || jeTable.rows_after !== 4) {
+      fail(`回执 journal_entries 行数=${jeTable?.rows_before}→${jeTable?.rows_after}（应 4→4）`);
+    }
+    if (inv.journal_lines_before !== 4 || inv.journal_lines_after !== 4 || inv.entries_added !== 0) {
+      fail(`回执分录不变量=${JSON.stringify({ before: inv.journal_lines_before, after: inv.journal_lines_after, added: inv.entries_added })}`);
+    }
+    if (inv.proposals_before !== 2 || inv.proposals_after !== 2) {
+      fail(`回执 proposals 行数=${inv.proposals_before}→${inv.proposals_after}（应 2→2）`);
+    }
+    const ctl = rec?.write_control ?? {};
+    if (ctl.claims?.scope !== "line:read line:write" || ctl.submit_proposal?.middleware_identity?.can_write !== true) {
+      fail("回执写控制票未带 line:write 身份");
+    }
+    if (ctl.submit_proposal?.response?.ok !== true || ctl.confirm_proposal?.response?.ok !== true) {
+      fail(`回执写控制票未放行写工具：${JSON.stringify({ submit: ctl.submit_proposal?.response, confirm: ctl.confirm_proposal?.response })}`);
+    }
+    if (ctl.journal_lines_after_control !== inv.journal_lines_before + 2) {
+      fail(`回执写控制后分录行数=${ctl.journal_lines_after_control}（应 ${inv.journal_lines_before + 2}）`);
+    }
+
+    return `同一只读凭据（kind=read-only，scopes=[ledger:read]）尝试 ${attempts.length} 条过账/修改分录写操作（${[...seen].slice(0, 6).join("/")} 等）→ 全部明确拒绝 ${READONLY_FORBIDDEN_CODE}（HTTP 403，permission denied，缺 ledger:write）；全部 ${surface.writeTools.length} 个写工具同样 403；拒绝前后账簿逐字节不变（balancesUnchanged=true / entriesUnchanged=true / entriesAdded=0 / generatedEntries=[]）；具备 ledger:write 的可写凭据才放行（拒绝源于只读 scope）；2026-12-29 本地真跑回执（${receiptPath}，fd-erp-ledger-mcp@${String(prov.ledger_commit).slice(0, 7)} + 真实 PostgreSQL 临时库，local-real-run 非生产回执）：line:read 门 K 票 20/20 写工具全部 WRITE_SCOPE_REQUIRED「line:read 票不能调用写工具；写需要 line:write」，租户 schema ${tables.length} 张表行数/md5 逐表不变（journal_entries 4→4、proposals 2→2、entriesAdded=0），line:write 控制票经同一工具边界放行（分录 4→6）；故事 status 保持 draft`;
   },
 
   // ── acc-erp-ts-1：演示租户从跨境模板切到餐饮模板 → 科目表与过账规则成套变化，旧模板专有科目「保留余额」明确处置 ──
