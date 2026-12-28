@@ -519,6 +519,7 @@ FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up
   - grant_operator `POST /api/v1/grants` → 201 allow；grant_operator 调 `POST /api/v1/synthesis/detect-tensions` → 403 `RBAC_DENIED`。
   - synthesis_editor `POST /api/v1/synthesis/detect-tensions` → 200 allow；synthesis_editor 调 `POST /api/v1/grants` → 403 `RBAC_DENIED`。
 - 实测：`LOCAL_STACK_VERIFY 19/19 passed`、`ZHESI_ROLE_SEPARATION 6/6 passed`、`RBAC_ONBOARDING_CHECK OK services=21 actions=1672 errors=0`。19 个外部服务清单现已全部 enforce。
+- **复跑（2026-12-28）**：新增独立验收脚本 `scripts/rbac-zhesi-acceptance.mjs`（真实 fd-zhesi 上游 8148 + Facet 3182 + rbac-proxy 3217；82 条角色策略在位时复用已有 bare 岗位策略，缺失才按团队归属补落库；撤销/恢复用独立探测 agent 策略，不碰共享岗位策略）与契约测试 `test/rbac-zhesi-enforce.test.mjs`（清单 enforce/20 动作/6 角色 82 模板/越面不生成策略/本地栈 6 项同名检查）。实测 `node scripts/rbac-zhesi-acceptance.mjs` → `ZHESI_ROLE_SEPARATION 6/6 passed`、`ZHESI_ENFORCE_ACCEPTANCE 11/11 passed`（含无凭证 401、撤销即拒 403、恢复即放行 200）；`FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up` → `LOCAL_STACK_VERIFY 20/20 passed`（当前工作树 20 个外部 enforce 清单，含 zhesi 与 research/zhiyantai）、`ZHESI_ROLE_SEPARATION 6/6 passed`（debater 读 200 / 授 grants 403；grant_operator 授 grants 201 / 综合 403；synthesis_editor 综合 200 / 授 grants 403）。
 
 ```bash
 FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up
