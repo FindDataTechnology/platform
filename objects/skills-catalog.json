@@ -1,6 +1,6 @@
 {
   "schema": "skill-catalog/1",
-  "generatedAt": "2026-12-29",
+  "generatedAt": "2026-12-28",
   "description": "领域能力方案可引用的运行技能目录快照；由真实技能来源（SKILL.md / pack 与 golden 清单）生成并校验，mcpServers 是真实 MCP server registryName，mcpTools 是技能引用的 MCP tool 名，避免手写漂移。",
   "skills": [
     {
@@ -65,7 +65,7 @@
     {
       "id": "business-plan-draft",
       "name": "business-plan-draft",
-      "description": "把商业分析整理成商业计划书草稿：摘要/问题/市场/竞争/产品/商业模式/运营/财务假设与情景/风险/里程碑/行动；当前模板待建，须显式标注。",
+      "description": "把商业分析整理成商业计划书草稿：摘要/问题/市场/竞争/产品/商业模式/运营/财务假设与情景/风险/里程碑/行动；配套对象模板 doc-business-plan@1.0.0，产出须通过模板 schema 校验。",
       "sources": [
         "pilots/ability-v1/packs/commercial-analysis/manifest.json"
       ],

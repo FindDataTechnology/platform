@@ -757,6 +757,41 @@ test("runner auto-drafts an untouched change-summary object from real commit fac
   }
 });
 
+test("runner records the real verify-command receipt in an auto-drafted change-summary", async () => {
+  const repo = makeRepoWithMode();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-dev-mode-autofill-verify-"));
+  try {
+    let r = await runSprintCli(["plan", "--repo", repo, "--limit", "1", "--id", "auto-verify", "--dir", store]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    const verifyCmd = "node -e \"console.log('verify-ok');\"";
+    r = await runSprintCli([
+      "run", "--id", "auto-verify", "--dir", store, "--capacity", "1", "--timeout-ms", "5000",
+      "--verify-command", verifyCmd, "--no-auto-integrate", "--no-auto-land",
+    ], {
+      runChatTurn: async ({ packet }) => {
+        fs.writeFileSync(path.join(packet.worktree, `${packet.id}.txt`), "verified work\n");
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\n实现并自检", sessionId: "sid-verify" } };
+      },
+      sleep: async () => {},
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    const shown = await runSprintCli(["show", "--id", "auto-verify", "--dir", store]);
+    const pkt = shown.out.packets[0];
+    assert.equal(pkt.status, "awaiting_integration", JSON.stringify(pkt));
+    assert.equal(pkt.documentAutofill.verification.status, "passed");
+    const doc = pkt.documents.find((d) => d.id === "change-summary");
+    const inst = JSON.parse(fs.readFileSync(path.join(pkt.worktree, doc.path, "instance.json"), "utf8"));
+    assert.equal(inst.blocks.verification.length, 1);
+    assert.equal(inst.blocks.verification[0].status, "passed");
+    assert.equal(inst.blocks.verification[0].command, verifyCmd);
+    assert.match(inst.blocks.verification[0].result, /exit 0/);
+    assert.match(inst.blocks.verification[0].result, /verify-ok/);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
 test("manual/judge gates block integration until approved and freeze after integration", async () => {
   const repo = makeRepoWithMode();
   const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-dev-mode-approve-"));

@@ -116,6 +116,16 @@
         "status": "active",
         "fileCount": 3
       }
+    },
+    "doc-business-plan": {
+      "1.0.0": {
+        "digest": "sha256:ba3f828c6d4a5f344834e60a6fcc730156e60ea589821d491fd6bee9cd7f8d96",
+        "objectType": "document",
+        "kind": "business-plan",
+        "title": "商业计划书",
+        "status": "active",
+        "fileCount": 3
+      }
     }
   }
 }

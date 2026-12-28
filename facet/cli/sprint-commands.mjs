@@ -1106,7 +1106,25 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
 
     const commitWithDocAutofill = ({ commit, stage = null }) => {
       if (!commit.ok || !commit.changed) return commit;
-      const autofill = autofillObjectDocuments({ worktree: packet.worktree, packet, sprint, commit, stage });
+      let verificationReceipt = null;
+      if (verifyCommand && String(verifyCommand).trim()) {
+        const v = spawnSync("/bin/sh", ["-c", verifyCommand], {
+          cwd: packet.worktree,
+          encoding: "utf8",
+          timeout: timeoutMs,
+          maxBuffer: 16 * 1024 * 1024,
+        });
+        const output = [v.stdout, v.stderr].filter(Boolean).join("\n").trim();
+        const timedOut = Boolean(v.error && v.error.code === "ETIMEDOUT");
+        const status = !timedOut && v.status === 0 ? "passed" : "failed";
+        const tail = output ? output.replace(/\s+/g, " ").trim().slice(-360) : (v.error ? String(v.error.message) : `exit ${v.status ?? "null"}`);
+        verificationReceipt = {
+          command: String(verifyCommand),
+          status,
+          result: `${timedOut ? "verify command timed out" : `exit ${v.status ?? "null"}`}${tail ? `；输出：${tail}` : ""}`,
+        };
+      }
+      const autofill = autofillObjectDocuments({ worktree: packet.worktree, packet, sprint, commit, stage, verificationReceipt });
       if (autofill.filled.length || autofill.skipped.length || autofill.errors.length) packet.documentAutofill = autofill;
       if (!autofill.filled.length) return commit;
       const paths = autofill.filled.map((f) => f.path).filter(Boolean);

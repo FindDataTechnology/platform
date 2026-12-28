@@ -3,7 +3,7 @@
   "envelope": "spec-envelope/1",
   "id": "investment-research-solution",
   "title": "商业分析能力解决方案（柏讯 · 商业与投研决策）",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "status": "review",
   "owner": "planning-packs",
   "domain": "investment-research",
@@ -20,7 +20,7 @@
     "stage": "review"
   },
   "blocks": {
-    "summary": "柏讯 · 商业分析围绕商业与投研决策装配信息源、分析工具与看板，覆盖单店经营、宏观/国家/区域、行业/产业链与上市公司基本面/估值/投资建议，交付可执行建议与商业计划书（专用模板待建）。",
+    "summary": "柏讯 · 商业分析围绕商业与投研决策装配信息源、分析工具与看板，覆盖单店经营、宏观/国家/区域、行业/产业链与上市公司基本面/估值/投资建议，交付可执行建议与商业计划书（对象模板 doc-business-plan@1.0.0）。",
     "capabilities": [
       {
         "id": "info-source-dashboard",
@@ -79,7 +79,8 @@
           "ai-agent-harness"
         ],
         "skills": [
-          "industry-chain-analysis"
+          "industry-chain-analysis",
+          "panel-econometrics"
         ]
       },
       {
@@ -95,12 +96,13 @@
           "corporate-fundamental-analysis",
           "earnings-cycle-analysis",
           "equity-valuation",
+          "company-valuation",
           "stock-research-workflow"
         ]
       },
       {
         "id": "business-plan-deliverable",
-        "summary": "商业计划书：目标/市场/竞争/商业模式/财务假设/情景与敏感性/风险/行动",
+        "summary": "商业计划书：目标/市场/竞争/商业模式/财务假设/情景与敏感性/风险/行动（对象模板 doc-business-plan@1.0.0）",
         "status": "declared",
         "roles": [
           "store-advisor",
@@ -192,7 +194,7 @@
         "status": "source-reviewed"
       },
       {
-        "claim": "商业分析试点 manifest 提供 info-source-dashboard / store-business-checkup / business-plan-draft 三个真实技能；商业计划书专用模板仍待建（business-plan-draft 自身须标「模板待建」）；投资建议卡端到端、回测/胜率校准未验证；小微工商登记最新 2023 批次且无关店口径",
+        "claim": "商业分析试点 manifest 提供 info-source-dashboard / store-business-checkup / business-plan-draft 三个真实技能；已补商业计划书对象模板 doc-business-plan@1.0.0（blocks 含问题/市场/竞争/商业模式/财务假设/情景/风险/行动），模板可初始化且 schema 校验通过，但尚未用真实案例填充评审；投资建议卡端到端、回测/胜率校准未验证；小微工商登记最新 2023 批次且无关店口径",
         "source": "pilots/ability-v1/packs/commercial-analysis/manifest.json",
         "status": "source-reviewed"
       },
@@ -208,14 +210,14 @@
       }
     ],
     "gaps": [
-      "商业计划书专用模板待建（business-plan-draft 试点技能已存在，但技能自身须显式标「模板待建」），当前只能给章节规范与假设/情景/待验证项（R-02）",
+      "商业计划书对象模板 doc-business-plan@1.0.0 已发布并可初始化校验，但仍缺用真实商业分析案例填充并评审的带日期回执；未填充前不得宣称商业计划书已端到端交付（R-02）",
       "小微/单店数据为历史批次（工商最新 2023、滞后约 3 年），无注销/吊销/关店口径，无实时客流、租金与区县以下颗粒度，城市/行业均值不能套单店（R-03）",
       "估值需本地 DAAS 价格/市值通道，未连接不给目标价；宏观无收益率曲线/实际利率分解/利率互换；行业链不做未上市/海外实证（R-04）",
       "投资建议卡端到端、回测/胜率/置信度校准、fd-sentiment v3、fd-openbb terms、代理信号有效性均未验证；对外发布具体投资建议需持牌主体复核并承担适当性/合规责任（R-07/R-08）",
       "目录金样本 domain-entry.json 仍含旧边界「不做投资建议、不给买卖指令或仓位时点」，与 v3 商业分析口径（可给建议，对外需持牌复核）冲突，需刷新源目录与快照"
     ],
     "next_steps": [
-      "M1 建商业计划书专用模板（试点技能 business-plan-draft 已绑定），在此之前所有商业计划书标「模板待建」并写假设/情景/待验证项",
+      "M1 用 doc-business-plan@1.0.0 跑通一份真实商业计划书对象（填充 blocks → 校验 → 评审）并落带日期回执",
       "M2 跑通开店 + 上市公司两个标杆场景并落带日期的端到端回执",
       "补代理信号校准、回测/胜率与投资建议卡验证；刷新 domains.json/蓝图旧边界冲突"
     ],
@@ -291,6 +293,10 @@
     },
     {
       "version": "1.1.1",
+      "change": "内容更新：能力 6 项、岗位 4 项、证据 5 条、缺口 5 条（真实技能绑定或事实口径更新，重新校验后发布）"
+    },
+    {
+      "version": "1.1.2",
       "change": "内容更新：能力 6 项、岗位 4 项、证据 5 条、缺口 5 条（真实技能绑定或事实口径更新，重新校验后发布）"
     }
   ],

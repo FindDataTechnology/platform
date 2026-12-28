@@ -1,0 +1,207 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "商业计划书 blocks",
+  "description": "面向商业分析与投研决策的可评审商业计划书对象；所有数字必须带来源/假设，缺数据显式标缺口。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "summary",
+    "problem",
+    "market",
+    "competition",
+    "businessModel",
+    "financialAssumptions",
+    "scenarios",
+    "risks",
+    "actions"
+  ],
+  "properties": {
+    "summary": {
+      "title": "执行摘要",
+      "type": "string",
+      "minLength": 20
+    },
+    "problem": {
+      "title": "问题与目标客户",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["segment", "problem", "evidence"],
+        "properties": {
+          "segment": { "title": "目标客户", "type": "string", "minLength": 2 },
+          "problem": { "title": "核心问题", "type": "string", "minLength": 4 },
+          "evidence": { "title": "证据/来源", "type": "string", "minLength": 2 }
+        }
+      }
+    },
+    "market": {
+      "title": "市场与时机",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["definition", "size", "timing", "evidence"],
+      "properties": {
+        "definition": { "title": "市场定义", "type": "string", "minLength": 2 },
+        "size": { "title": "规模口径", "type": "string", "minLength": 2 },
+        "timing": { "title": "需求时机", "type": "string", "minLength": 2 },
+        "evidence": { "title": "证据/来源", "type": "string", "minLength": 2 }
+      }
+    },
+    "competition": {
+      "title": "竞争格局",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "position", "moat"],
+        "properties": {
+          "name": { "title": "竞争者", "type": "string", "minLength": 1 },
+          "position": { "title": "定位", "type": "string", "minLength": 2 },
+          "moat": { "title": "壁垒/差异", "type": "string", "minLength": 2 }
+        }
+      }
+    },
+    "product": {
+      "title": "产品与服务",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["item", "description"],
+        "properties": {
+          "item": { "title": "交付物", "type": "string", "minLength": 2 },
+          "description": { "title": "说明", "type": "string", "minLength": 4 }
+        }
+      }
+    },
+    "businessModel": {
+      "title": "商业模式",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revenueStreams", "pricing", "unitEconomics"],
+      "properties": {
+        "revenueStreams": {
+          "title": "收入来源",
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 2 }
+        },
+        "pricing": { "title": "定价方式", "type": "string", "minLength": 2 },
+        "unitEconomics": { "title": "单位经济模型", "type": "string", "minLength": 2 }
+      }
+    },
+    "operations": {
+      "title": "运营与交付",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["stage", "description"],
+        "properties": {
+          "stage": { "title": "环节", "type": "string", "minLength": 2 },
+          "description": { "title": "说明", "type": "string", "minLength": 4 }
+        }
+      }
+    },
+    "financialAssumptions": {
+      "title": "财务假设",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["assumption", "value", "source", "confidence"],
+        "properties": {
+          "assumption": { "title": "假设", "type": "string", "minLength": 2 },
+          "value": { "title": "取值", "type": "string", "minLength": 1 },
+          "source": { "title": "来源", "type": "string", "minLength": 2 },
+          "confidence": {
+            "title": "置信度",
+            "type": "string",
+            "enum": ["verified", "assumed", "unknown"]
+          }
+        }
+      }
+    },
+    "scenarios": {
+      "title": "情景测算",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "assumptions", "revenue", "cost", "profit"],
+        "properties": {
+          "name": { "title": "情景", "type": "string", "minLength": 2 },
+          "assumptions": { "title": "关键假设", "type": "string", "minLength": 4 },
+          "revenue": { "title": "收入", "type": "string", "minLength": 1 },
+          "cost": { "title": "成本", "type": "string", "minLength": 1 },
+          "profit": { "title": "利润", "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "sensitivity": {
+      "title": "敏感性",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["variable", "impact"],
+        "properties": {
+          "variable": { "title": "变量", "type": "string", "minLength": 2 },
+          "impact": { "title": "影响", "type": "string", "minLength": 2 }
+        }
+      }
+    },
+    "risks": {
+      "title": "风险与应对",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["risk", "mitigation"],
+        "properties": {
+          "risk": { "title": "风险", "type": "string", "minLength": 2 },
+          "mitigation": { "title": "应对", "type": "string", "minLength": 2 }
+        }
+      }
+    },
+    "milestones": {
+      "title": "里程碑",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["milestone", "timeline", "successCriteria"],
+        "properties": {
+          "milestone": { "title": "里程碑", "type": "string", "minLength": 2 },
+          "timeline": { "title": "时间", "type": "string", "minLength": 1 },
+          "successCriteria": { "title": "验收判据", "type": "string", "minLength": 2 }
+        }
+      }
+    },
+    "actions": {
+      "title": "下一步行动",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["action", "owner", "timeline"],
+        "properties": {
+          "action": { "title": "行动", "type": "string", "minLength": 2 },
+          "owner": { "title": "负责人/角色", "type": "string", "minLength": 1 },
+          "timeline": { "title": "时间", "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "openQuestions": {
+      "title": "待验证问题与缺口",
+      "type": "array",
+      "items": { "type": "string", "minLength": 2 }
+    }
+  }
+}

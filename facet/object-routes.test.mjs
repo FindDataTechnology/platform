@@ -68,7 +68,7 @@ test("buildObjectLibrary summarises pinned templates, mode plans and linked doma
   const lib = buildObjectLibrary({ dir: DEFAULT_OBJECTS_DIR, source: "builtin", env: {}, webDist: null });
   assert.equal(lib.ok, true);
   assert.equal(lib.schema, "facet-object-documents/1");
-  assert.equal(lib.counts.templates, 11);
+  assert.equal(lib.counts.templates, 12);
   assert.equal(lib.counts.instances, 25);
   assert.equal(lib.counts.invalidInstances, 0);
   assert.equal(lib.counts.domainCapabilityDocuments, 20);
@@ -76,13 +76,14 @@ test("buildObjectLibrary summarises pinned templates, mode plans and linked doma
   assert.equal(lib.counts.domainCapabilityAtoms, 96);
   assert.equal(lib.counts.capabilityAtoms, 103);
   assert.equal(lib.modes.length, 3);
-  assert.equal(lib.templates.filter((t) => t.latest).length, 9);
-  assert.equal(lib.counts.capabilitySkillBindings, 80);
-  assert.equal(lib.counts.capabilitiesWithSkills, 36);
-  assert.equal(lib.counts.uniqueBoundSkills, 61);
-  assert.equal(lib.counts.domainCapabilitySkillBindings, 63);
-  assert.equal(lib.counts.domainCapabilitiesWithSkills, 29);
-  assert.equal(lib.counts.domainUniqueBoundSkills, 60);
+  assert.equal(lib.templates.filter((t) => t.latest).length, 10);
+  assert.equal(lib.counts.capabilitySkillBindings, 90);
+  assert.equal(lib.counts.capabilitiesWithSkills, 39);
+  assert.equal(lib.counts.uniqueBoundSkills, 65);
+  assert.equal(lib.counts.domainCapabilitySkillBindings, 73);
+  assert.equal(lib.counts.domainCapabilitiesWithSkills, 32);
+  assert.equal(lib.counts.domainUniqueBoundSkills, 65);
+  assert.equal(lib.templates.some((t) => t.id === "doc-business-plan" && t.latest), true, "business plan object template should be published");
   assert.equal(lib.counts.skillCatalogSkills, 88);
   assert.equal(lib.counts.skillCatalogToolkits, 1);
   assert.equal(lib.counts.skillCatalogWithMcpServers, 59);
@@ -120,7 +121,7 @@ test("buildObjectLibrary summarises pinned templates, mode plans and linked doma
   assert.ok(domain, "domain solution instance present");
   assert.equal(domain.domain, "investment-research");
   assert.equal(domain.pack, "wire-investment-research");
-  assert.equal(domain.ref, "investment-research-solution@1.1.1");
+  assert.equal(domain.ref, "investment-research-solution@1.1.2");
   assert.equal(domain.template.id, "doc-capability-solution");
   assert.equal(domain.template.version, "1.1.0");
   assert.match(domain.template.digest, /^sha256:[0-9a-f]{64}$/);
@@ -130,7 +131,7 @@ test("buildObjectLibrary summarises pinned templates, mode plans and linked doma
   assert.equal(domain.integrity.ok, true);
   assert.ok(domain.stats.capabilities > 0);
   assert.equal(domain.stats.capabilitiesWithSkills, 6);
-  assert.equal(domain.stats.capabilitySkillBindings, 17);
+  assert.equal(domain.stats.capabilitySkillBindings, 19);
   assert.ok(domain.stats.boundSkills.includes("macro-cycle-analysis"));
   assert.equal(lib.counts.domainCapabilityDocuments, lib.instances.filter((i) => i.kind === "capability-solution" && i.domain).length);
 
@@ -229,11 +230,11 @@ test("buildObjectDocument returns blocks, template detail and history for a know
     "fd-open-data-mcp",
   ]);
   assert.deepEqual(payload.skillReadinessSummary, {
-    bound: 17,
+    bound: 19,
     ready: 0,
     partial: 0,
-    missing: 14,
-    none: 3,
+    missing: 15,
+    none: 4,
     unverified: 0,
   });
   const v11 = buildObjectDocument("facet-capability-assembly@1.0.1", { dir: DEFAULT_OBJECTS_DIR, source: "builtin" });
@@ -266,9 +267,9 @@ test("skill readiness aligns bound skills with installed pack allowTools", async
   assert.ok(lib.skillRuntime.partial > 0);
   assert.equal(lib.counts.skillRuntimeInstalledPacks, 1);
   const inst = lib.instances.find((i) => i.id === "investment-research-solution");
-  assert.equal(inst.skillReadiness.bound, 17);
-  assert.equal(inst.skillReadiness.none, 3);
-  assert.equal(inst.skillReadiness.missing + inst.skillReadiness.ready + inst.skillReadiness.partial, 14);
+  assert.equal(inst.skillReadiness.bound, 19);
+  assert.equal(inst.skillReadiness.none, 4);
+  assert.equal(inst.skillReadiness.missing + inst.skillReadiness.ready + inst.skillReadiness.partial, 15);
 
   const detail = buildObjectDocument("investment-research-solution", {
     dir: DEFAULT_OBJECTS_DIR,
@@ -303,8 +304,8 @@ test("skill readiness aligns bound skills with installed pack allowTools", async
   assert.equal(detail.skillReadiness["mb-business-checkup"].status, "partial");
   assert.equal(detail.skillReadiness["mb-breakeven-calculator"].status, "partial");
   assert.equal(detail.skillReadiness["info-source-dashboard"].status, "none");
-  assert.equal(detail.skillReadinessSummary.bound, 17);
-  assert.equal(detail.skillReadinessSummary.none, 3);
+  assert.equal(detail.skillReadinessSummary.bound, 19);
+  assert.equal(detail.skillReadinessSummary.none, 4);
   assert.equal(detail.skillReadinessSummary.missing, 0);
   assert.ok(detail.skillReadinessSummary.partial > 0);
 
@@ -393,7 +394,7 @@ test("skills catalog gates unknown skills and missing catalog as fail-closed int
     assert.equal(missing.skillCatalog, null);
     assert.equal(missing.skillDetails["macro-cycle-analysis"].missing, true);
     assert.deepEqual(missing.skillReadiness, {});
-    assert.equal(missing.skillReadinessSummary.unverified, 18);
+    assert.equal(missing.skillReadinessSummary.unverified, 20);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

@@ -3,7 +3,7 @@
   "envelope": "spec-envelope/1",
   "id": "legal-solution-abilities",
   "title": "法律能力解决方案（识律）",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "status": "review",
   "owner": "planning-packs",
   "domain": "serious-text",
@@ -52,7 +52,8 @@
           "legal-reviewer-ops"
         ],
         "skills": [
-          "contract-review-cn"
+          "contract-review-cn",
+          "legal-contract-workflow"
         ]
       },
       {
@@ -65,7 +66,8 @@
           "legal-reviewer-ops"
         ],
         "skills": [
-          "civil-nine-step-workflow"
+          "civil-nine-step-workflow",
+          "legal-case-workflow"
         ]
       },
       {
@@ -325,6 +327,10 @@
     {
       "version": "1.1.0",
       "change": "升级模板 doc-capability-solution@1.0.0 → doc-capability-solution@1.1.0：为能力原子补充结构化 skills/toolkits 绑定（仅绑定 skills-catalog.json 可解析的真实技能）"
+    },
+    {
+      "version": "1.1.1",
+      "change": "内容更新：能力 8 项、岗位 4 项、证据 4 条、缺口 5 条（真实技能绑定或事实口径更新，重新校验后发布）"
     }
   ],
   "migrations": [

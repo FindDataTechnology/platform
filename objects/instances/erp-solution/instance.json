@@ -3,7 +3,7 @@
   "envelope": "spec-envelope/1",
   "id": "erp-solution",
   "title": "ERP 账本与对账能力解决方案",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "status": "review",
   "owner": "planning-packs",
   "domain": "erp",
@@ -43,6 +43,10 @@
           "finance-reconciler",
           "business-ops",
           "ai-agent"
+        ],
+        "skills": [
+          "erp-posting-discipline",
+          "erp-order-to-cash-discipline"
         ]
       },
       {
@@ -199,6 +203,10 @@
     {
       "version": "1.1.0",
       "change": "升级模板 doc-capability-solution@1.0.0 → doc-capability-solution@1.1.0：为能力原子补充结构化 skills/toolkits 绑定（仅绑定 skills-catalog.json 可解析的真实技能）"
+    },
+    {
+      "version": "1.1.1",
+      "change": "内容更新：能力 3 项、岗位 3 项、证据 4 条、缺口 3 条（真实技能绑定或事实口径更新，重新校验后发布）"
     }
   ],
   "migrations": [
