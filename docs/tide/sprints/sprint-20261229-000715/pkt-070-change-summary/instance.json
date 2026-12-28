@@ -1,0 +1,140 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-070-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 us-lw-solution-observability（法律领域解决方案监控指标、验证清单与管理看板）补齐 story-evidence 载体：新增 change law-workbench-solution-observability-evidence（acceptance.yaml 以 command-succeeds 绑定 acc-lw-obs-1 / acc-lw-obs-2 到真实加载兄弟仓 law-bench-internal 的 solution/legal.py、solution 路由、solution_legal.html 与 scripts/verify_legal_solution.py 的可复跑探针 + 规格增量），并在 product-blueprints/law-workbench.yaml 为故事登记 links.changes（version 9→10 + history v10 追加在 history 末尾以避开 main 上 pkt-054 顶部插入的同一 hunk，status 保持 ready）；两条场景探针均 pass，声明 / 蓝图 / openspec / 对象校验通过。",
+    "changes": [
+      {
+        "area": "openspec/changes/law-workbench-solution-observability-evidence/{proposal.md,acceptance.yaml,tasks.md,.openspec.yaml}",
+        "description": "新增 story-evidence change：proposal 以 lane: fix + stories: [us-lw-solution-observability] 与 ## Stories 段完成 change 侧登记；acceptance.yaml 以 command-succeeds 把 acc-lw-obs-1 / acc-lw-obs-2 绑定到 scripts/test-law-workbench-solution-observability.mjs 对应场景命令（expect: pass）；tasks.md 记录载体任务与真实验证结果。"
+      },
+      {
+        "area": "openspec/changes/law-workbench-solution-observability-evidence/specs/law-workbench-solution-observability/spec.md",
+        "description": "新增规格增量，锁住四项要求：/solution 与 /api/solution/legal/metrics 同源同口径（页面 200 展示五区块、JSON schema=legal-solution-metrics/v1 含 10 个必填字段、匿名 401、无权限 403）；未实探或上游不可用显式标 unknown / blocked / warn 并说明原因、不折算为通过；scripts/verify_legal_solution.py 复跑同一份检查输出 legal-solution-verification/v1 证据 JSON（全绿退出 0、降级退出 2）；场景判据以兄弟仓真实实现执行为证据。"
+      },
+      {
+        "area": "scripts/test-law-workbench-solution-observability.mjs、scripts/law-workbench-solution-observability-probe.py",
+        "description": "新增可复跑探针：真实加载兄弟仓 law-bench-internal 的 src/solution/legal.py、packs/legal/web/solution.py（src/web/routes/solution.py 兼容别名）、src/web/templates/solution_legal.html 与 scripts/verify_legal_solution.py，以最小 FastAPI 应用 + 内存假 DB + 固定离线观测经 TestClient 走 X-API-Key 鉴权通道访问 /solution 与 /api/solution/legal/metrics，并启动本机 uvicorn 让验证脚本走真实 HTTP 复跑证据 JSON；断言契约字段、看板五区块、CronJob unknown，以及 judge 未实探 unknown（KPI 6/7）、统一模型网关 503 blocked、评测快照超 30 天 warn、CronJob 不可读/空工作台 warn 且逐项说明原因、不折算为通过（适配当前 main 上 law-bench 现有 KPI 口径 workbench_runs=\"1/2\" / \"0/0\" 与 llm_upstream 真实探活详情）。"
+      },
+      {
+        "area": "product-blueprints/law-workbench.yaml",
+        "description": "为 us-lw-solution-observability 登记 links.changes: [law-workbench-solution-observability-evidence]，version 9→10、updated 2026-12-29，追加 history v10 说明本次只补证据载体（条目置于 history 列表末尾，避开 main 上并行 pkt-054 在 history: 顶部插入 v10 的同一 hunk）；已对当前 main 与 integration 的蓝图做 git merge-file 三方合并演练均 exit 0 无冲突且合并结果 validateBlueprint errors=0；故事正文、acceptance 文本与 status: ready 均未改动（不手改 verified）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-070-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全对象实例（blocks 为 summary / changes / verification / risks / followUps，status=review，refs 指向真实相对路径，changelog 追加收口记录）。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-law-workbench-solution-observability.mjs --story us-lw-solution-observability --scenario acc-lw-obs-1",
+        "result": "pass us-lw-solution-observability.acc-lw-obs-1: 已登录 content:read：GET /solution 200 展示核心指标/服务健康/法律域质量/检索评测/验证清单/CronJob；GET /api/solution/legal/metrics 返回 schema=legal-solution-metrics/v1 且 schema/as_of/overall/health/kpis/workbench/pipeline/domain_quality/retrieval/verification 齐全；匿名 401、无权限 403；verify_legal_solution.py 复跑 healthy 产出证据 JSON（7 pass，退出 0）（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-law-workbench-solution-observability.mjs --story us-lw-solution-observability --scenario acc-lw-obs-2",
+        "result": "pass us-lw-solution-observability.acc-lw-obs-2: judge 未实探标 unknown（KPI 6/7 不折算通过）；统一模型网关 503 标 llm_upstream blocked 并说明真实 LLM 验证暂不可跑；评测快照 50 天标 retrieval/retrieval_eval warn 并说明过期原因；CronJob 不可读/工作台空样本标 warn/unknown；看板与 JSON 均显式展示原因；verify_legal_solution.py 经真实 HTTP 复跑输出 legal-solution-verification/v1 证据 JSON（attention，7 项 pass2/warn3/blocked1+ui_page pass，退出码 2）（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs law-workbench-solution-observability-evidence",
+        "result": "law-workbench-solution-observability-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/law-workbench.yaml",
+        "result": "product-blueprints/law-workbench.yaml: OK — 9 story(ies), version 10；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate law-workbench-solution-observability-evidence --strict",
+        "result": "Change 'law-workbench-solution-observability-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "cd /Users/chengsishi/finddata/law-bench-internal && .venv/bin/python -m pytest tests/test_legal_solution_metrics.py -q",
+        "result": "11 passed, 18 warnings in 16.33s（兄弟仓现有 solution 指标测试通过，作为现状佐证）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; const r = validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-000715/pkt-070-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } }); console.log(JSON.stringify(r))'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git show HEAD:product-blueprints/law-workbench.yaml > /tmp/lw.base.yaml && git show main:product-blueprints/law-workbench.yaml > /tmp/lw.main.yaml && git show sprint/sprint-20261229-000715/integration:product-blueprints/law-workbench.yaml > /tmp/lw.integration.yaml && git merge-file -p product-blueprints/law-workbench.yaml /tmp/lw.base.yaml /tmp/lw.main.yaml > /tmp/lw.merged.yaml && git merge-file -p product-blueprints/law-workbench.yaml /tmp/lw.base.yaml /tmp/lw.integration.yaml > /tmp/lw.merged_integration.yaml",
+        "result": "对当前 main 与 integration 的 law-workbench.yaml 两次三方合并演练均 exit 0（无冲突），validateBlueprint(merged) ok=true errors=0 version=10（main 上 pkt-054 的 us-lw-skills-builder links 与本包 us-lw-solution-observability links / 两条 history v10 条目自动并集）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本工作树 HEAD（f8c30dcd1f）早于当前 main/integration 上的 pkt-054（它已把 law-workbench.yaml 从 v9 抬到 v10 并在 history 顶部插入 v10）；本包仍基于 HEAD v9 做 version 9→10 与故事 links 增量，并把本包 history v10 条目追加在 history 列表末尾以避开同一 hunk。已对当前 main 与 integration 的该文件做 git merge-file 三方合并演练：两次均 exit 0 无冲突，合并结果 validateBlueprint ok=true errors=0（最终 version=10、两条 history v10 并存、两侧 links 并集）；若集成前 integration 上该文件再被其他包抬版本，仍需由串行集成器按同一策略并集。",
+      "在隔离 worktree 运行 `node scripts/check-product-blueprint.mjs changes --strict` 退出 1、报 10 处违反，全部为其他 change/story 的基线既有问题（facet-bench 观测链路、zhiyantai-internal 未检出、mobile-cloud-dev-agent-device-evidence 等）；本故事 us-lw-solution-observability 与本 change law-workbench-solution-observability-evidence 无报错。",
+      "探针依赖兄弟仓 law-bench-internal 检出（默认按 sibling 路径查找，可用 LAW_BENCH_INTERNAL_ROOT 覆盖）及其 .venv 中的 FastAPI / uvicorn / httpx 依赖；缺少兄弟仓或依赖时探针按设计报红（非零退出），不会放绿。",
+      "story-evidence change law-workbench-solution-observability-evidence 停留在 openspec/changes/ 活跃区，spec delta 尚未归档合并进 openspec/specs/；归档由 Tide land 流程处理。",
+      "蓝图 us-lw-solution-observability 的 status 仍为 ready，verified 由 Tide gate/verdict 消费 acceptance.yaml 场景证据后判定；本包未手改 status。",
+      "工作树初始存在无关的运行态修改 .facet-acp-sessions.json，本包未触碰；为跑校验脚本建了 gitignored 的 node_modules→主仓 node_modules 软链，不在 git 改动中。"
+    ],
+    "followUps": [
+      "Tide 串行集成并归档 law-workbench-solution-observability-evidence 时，把 specs/law-workbench-solution-observability/spec.md 合并到 openspec/specs/law-workbench-solution-observability/spec.md，并确认 us-lw-solution-observability 缺口闭合。",
+      "由 Tide gate/verdict 消费 acceptance.yaml 的 acc-lw-obs-1 / acc-lw-obs-2 场景证据判定 us-lw-solution-observability 是否转为 verified；本包不改蓝图状态。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/law-workbench-solution-observability-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/law-workbench-solution-observability-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/law-workbench-solution-observability-evidence/specs/law-workbench-solution-observability/spec.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/law-workbench-solution-observability-evidence/tasks.md"
+    },
+    {
+      "id": "blueprint-law-workbench",
+      "path": "../../../../../product-blueprints/law-workbench.yaml"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-law-workbench-solution-observability.mjs"
+    },
+    {
+      "id": "solution-observability-probe",
+      "path": "../../../../../scripts/law-workbench-solution-observability-probe.py"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-070 收口 us-lw-solution-observability：新增证据载体 change 与可复跑双场景探针并真跑通过，蓝图 version 9→10 + history v10（末尾追加）登记 links.changes（status 保持 ready），补全本变更摘要对象（status=review）"
+    }
+  ]
+}

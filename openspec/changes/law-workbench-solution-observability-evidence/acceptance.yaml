@@ -1,0 +1,12 @@
+# 故事场景证据声明：us-lw-solution-observability 两场景（真实运行兄弟仓 law-bench-internal 解决方案观测实现 + 验证脚本）。
+scenarios:
+  - story: us-lw-solution-observability
+    scenario: acc-lw-obs-1
+    kind: command-succeeds
+    target: node scripts/test-law-workbench-solution-observability.mjs --story us-lw-solution-observability --scenario acc-lw-obs-1
+    expect: "pass"
+  - story: us-lw-solution-observability
+    scenario: acc-lw-obs-2
+    kind: command-succeeds
+    target: node scripts/test-law-workbench-solution-observability.mjs --story us-lw-solution-observability --scenario acc-lw-obs-2
+    expect: "pass"
