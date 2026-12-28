@@ -1,0 +1,165 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-036-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change sentiment-analysis-batch-progress-evidence 收尾归档：归档前为 delta spec 补齐实质 `## Purpose` 段，并把与主规格既有 Requirement 重名的登记条目标题为 `us-ss-batch-progress 场景声明与蓝图双侧登记`（消除 openspec archive 的重名拒绝，因同 sprint 并行包 pkt-040 已合入同名 `场景声明与蓝图双侧登记`）；随后执行 openspec archive 把活跃 change 的 6 个文件整体移入 openspec/changes/archive/2026-12-29-sentiment-analysis-batch-progress-evidence/，并把 3 条 ADDED Requirement / 3 条 Scenario 合并进既有主规格 openspec/specs/sentiment-analysis-evidence/spec.md（+3 added，既有 4 条 Requirement 与 Purpose 原样保留）；归档前后 acc-ss-prog-1 / acc-ss-prog-2 场景探针均 pass，主规格 strict 与蓝图 strict 均通过，活跃区不再残留该 complete-but-open change，故事 us-ss-batch-progress 的 status 保持 draft 未手改。",
+    "changes": [
+      {
+        "area": "openspec/changes/sentiment-analysis-batch-progress-evidence/specs/sentiment-analysis-evidence/spec.md → openspec/changes/archive/2026-12-29-sentiment-analysis-batch-progress-evidence/specs/sentiment-analysis-evidence/spec.md",
+        "description": "归档前修订 delta spec 两处：(1) 运行 `node scripts/openspec-ensure-purpose.mjs --root . --change sentiment-analysis-batch-progress-evidence` 检出缺 `## Purpose`（原状态 missing），脚本按 proposal Why 截断至 320 字符并以「但蓝图故事没有 links.」断句，改写为完整实质 Purpose 段——概述 us-ss-batch-progress 的场景证据契约（真跑 scripts/sentiment-batch-progress-probe.py 的 fd-sentiment 真实批量队列与 get_task_status MCP 工具面、临时 SQLite 不触网、FakeLLM 仅替换模型客户端；提交后轮询返回 processed/total/counts.failed 计数且单调递增不回退；完成后只读轮询计数稳定且零新增评分；acceptance.yaml 2 条 dotted 场景声明与蓝图 links.changes 双侧登记；故事 status 保持 draft）；(2) 把第三条 Requirement 标题 `场景声明与蓝图双侧登记` 改为 `us-ss-batch-progress 场景声明与蓝图双侧登记`（对应 Scenario 同步改为 `us-ss-batch-progress 声明与蓝图双侧登记`），因为基线主规格已由同 sprint pkt-040 合入同名 `### Requirement: 场景声明与蓝图双侧登记`，`openspec validate --strict` 提示 `Archive would refuse this delta: ... ADDED failed for header \"### Requirement: 场景声明与蓝图双侧登记\" - already exists`；改名后该提示消失，Requirement/Scenario 正文未改。"
+      },
+      {
+        "area": "openspec/changes/sentiment-analysis-batch-progress-evidence → openspec/changes/archive/2026-12-29-sentiment-analysis-batch-progress-evidence",
+        "description": "执行 `openspec archive sentiment-analysis-batch-progress-evidence --yes` 完成收尾归档：Task status ✓ Complete，6 个文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/sentiment-analysis-evidence/spec.md、tasks.md、tasks.yaml）完整移入 archive/2026-12-29-sentiment-analysis-batch-progress-evidence/，活跃区不再残留该 change（archive-hygiene offender 列表已不含它）。"
+      },
+      {
+        "area": "openspec/specs/sentiment-analysis-evidence/spec.md（既有主规格合并）",
+        "description": "openspec archive 对既有主规格做 update 合并（Specs to update: sentiment-analysis-evidence: update；Totals: + 3 added, ~ 0, - 0, → 0，diff 为尾部 +23 行）：新增 3 条 Requirement（批量队列进度以真实 get_task_status 轮询输出为证据源 / 完成后轮询只读且计数稳定 / us-ss-batch-progress 场景声明与蓝图双侧登记）及各自 Scenario；既有 4 条 Requirement 与 Purpose 原样保留（CLI 非阻断提示 delta Purpose ignored：主规格已有 Purpose）。`openspec validate sentiment-analysis-evidence --strict --type spec` 输出 `Specification 'sentiment-analysis-evidence' is valid`，`openspec validate --archived --json` 中本归档条目 valid=true、issues=[]。"
+      },
+      {
+        "area": "product-blueprints/sentiment-analysis.yaml（仅核对，未改）",
+        "description": "核对 us-ss-batch-progress 的 links.changes 已含 sentiment-analysis-batch-progress-evidence、acceptance 两条（acc-ss-prog-1 / acc-ss-prog-2、status: draft），history version 10 已记录本次 story-evidence 收口说明；蓝图当前 version 14（由同批并行 change 推进），`node scripts/check-product-blueprint.mjs --strict` 输出 OK（16 story(ies), version 14）。本包未改蓝图、未手改故事状态。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-036-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary / changes / verification / risks / followUps）、refs（指向归档 change 各文件、合并后主规格、蓝图、场景脚本与批量进度探针）并把 status 从 draft 置为 review、version 置 1.0.0、changelog 追加本次记录，保留 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-batch-progress --scenario acc-ss-prog-1",
+        "result": "归档前与归档后各运行一次，均 exit 0 并输出 `pass us-ss-batch-progress.acc-ss-prog-1`：归档前 中途轮询 63 次、看到 61 个中间进度（processed 0→100 单调、failed 0→3 不回退、失败数运行中可见）、终态 100/100（ok=97 failed=3）task_id=task-1beba2a18d1a；归档后 中途轮询 64 次、看到 56 个中间进度、终态 100/100（ok=97 failed=3）task_id=task-692ac84a99dd。真实驱动兄弟仓 fd-sentiment 的 score_batch / get_task_status MCP 工具面 + 临时 SQLite + FakeLLM。",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-batch-progress --scenario acc-ss-prog-2",
+        "result": "归档前与归档后各运行一次，均 exit 0 并输出 `pass us-ss-batch-progress.acc-ss-prog-2`：批次 completed 后连续轮询 3 次，状态 completed、计数稳定 100/100（ok=100 failed=0）、返回体一致；模型调用保持 100 次、分数记录保持 100 条，零新增评分（归档前 task_id=task-1093113b6a66，归档后 task_id=task-8e6646b39397）。",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate sentiment-analysis-batch-progress-evidence --strict",
+        "result": "修订前：`Change 'sentiment-analysis-batch-progress-evidence' is valid`（exit 0）但同时提示 `Archive would refuse this delta: sentiment-analysis-evidence ADDED failed for header \"### Requirement: 场景声明与蓝图双侧登记\" - already exists`；补齐实质 Purpose 并改用 `us-ss-batch-progress 场景声明与蓝图双侧登记` 标题后：只输出 `Change 'sentiment-analysis-batch-progress-evidence' is valid`（exit 0），重名提示消失。",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change sentiment-analysis-batch-progress-evidence",
+        "result": "首次运行：`ensure-purpose: + openspec/changes/sentiment-analysis-batch-progress-evidence/specs/sentiment-analysis-evidence/spec.md（原状态 missing）`，exit 0；改写为完整实质 Purpose 段后复跑：`ensure-purpose: sentiment-analysis-batch-progress-evidence 已在 delta spec 带 Purpose（或无需补齐）`，exit 0。",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs sentiment-analysis-batch-progress-evidence",
+        "result": "归档前：`sentiment-analysis-batch-progress-evidence: 2 scenario declaration(s) valid`，exit 0；归档后该脚本只读活跃 change 目录，输出 `sentiment-analysis-batch-progress-evidence: no acceptance.yaml scenarios (ok)`，exit 0。",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/sentiment-analysis.yaml",
+        "result": "归档前后各运行一次：`product-blueprints/sentiment-analysis.yaml: OK — 16 story(ies), version 14` + `✔ strict 通过`，exit 0。",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive sentiment-analysis-batch-progress-evidence --yes",
+        "result": "exit 0：`Task status: ✓ Complete`；`Specs to update: sentiment-analysis-evidence: update`；`Applying changes to openspec/specs/sentiment-analysis-evidence/spec.md: + 3 added`；`Totals: + 3, ~ 0, - 0, → 0`；`Specs updated successfully.`；`Change 'sentiment-analysis-batch-progress-evidence' archived as '2026-12-29-sentiment-analysis-batch-progress-evidence'.`；非阻断告警：delta Purpose ignored（主规格已有 Purpose）。",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate sentiment-analysis-evidence --strict --type spec",
+        "result": "归档后运行：`Specification 'sentiment-analysis-evidence' is valid`，exit 0。",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --json",
+        "result": "本归档条目 `2026-12-29-sentiment-analysis-batch-progress-evidence`：type=change、valid=true、issues=[]。",
+        "status": "passed"
+      },
+      {
+        "command": "diff -u <归档 delta spec 正文（跳过 Purpose/标题）> <主规格本次新增行>",
+        "result": "仅 `## ADDED Requirements` 标题行（delta 侧）与文末换行差异，3 条 Requirement 与 3 条 Scenario 正文逐字一致；exit 0。",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "tests 4 / pass 3 / fail 1（exit 1）：offender 列表中已不含 sentiment-analysis-batch-progress-evidence；剩余 33 个 offender 属其他并行工作包（如 agent-rbac-host-routes-catalog-evidence、video-creation-script-structured-evidence 等），本包按 scope 只收尾 sentiment-analysis-batch-progress-evidence。",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0。",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; console.log(JSON.stringify(validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-036-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })))'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]，exit 0。",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "scripts/test-openspec-archive-hygiene.mjs 整仓仍红（33 个其他并行工作包完成勾选但未归档的 change），本 change 已从 offender 列表移除；需并行包收口后整仓才转绿。",
+      "归档后 `node scripts/check-story-acceptance-decl.mjs sentiment-analysis-batch-progress-evidence` 只读活跃目录，会输出 `no acceptance.yaml scenarios (ok)`；归档 change 的场景声明核对应走归档前输出（2 scenario declaration(s) valid）与蓝图 strict 校验。",
+      "为避开与主规格既有的 `### Requirement: 场景声明与蓝图双侧登记`（pkt-040 合入）重名，delta 的第三条 Requirement / 对应 Scenario 标题加了 `us-ss-batch-progress` 前缀；合并后的主规格因此保留两条同名 `#### Scenario: 声明与蓝图双侧登记`（历史条目原样未动）与新增的 `#### Scenario: us-ss-batch-progress 声明与蓝图双侧登记`，未改写历史条目。",
+      "归档时 openspec 对 delta Purpose 给出非阻断 warning（主规格已有 Purpose，不覆盖）；archived delta spec 仍保留 `## ADDED Requirements` 的 delta 存档形态与脚本补 Purpose 时形成的无文末换行，属标准归档行为。",
+      "本地存在更早基线（8e2c3a5730）上的 sprint/sprint-20261229-032154/pkt-036 分支提交 1b255a55d0，也含同名归档目录（当时主规格尚无重名条目、Purpose 为 320 字符截断版）但未合入集成分支；本包已在集成分支最新基线 4a2b47363d 上重做并解决重名冲突，集成时应以本工作树为准，不要合并该旧分支。",
+      "故事 us-ss-batch-progress 的 status 保持 draft，由 Tide 门禁按 acceptance.yaml 与场景证据结算 verified；本包未改蓝图正文、历史归档或台账。"
+    ],
+    "followUps": [
+      "其他并行工作包收口各自 complete-but-open 的 change，使整仓 archive-hygiene 门禁转绿。",
+      "Tide gate/verdict 按场景证据结算 us-ss-batch-progress 的 verified 状态（本包不手改故事状态）。",
+      "后续同能力（sentiment-analysis-evidence）的 change 在声明登记类 Requirement 标题时带上故事 id 前缀，避免与既有 `场景声明与蓝图双侧登记` 重名导致 archive 拒绝。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-batch-progress-evidence/proposal.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-batch-progress-evidence/tasks.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-batch-progress-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-batch-progress-evidence/specs/sentiment-analysis-evidence/spec.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/sentiment-analysis-evidence/spec.md"
+    },
+    {
+      "id": "sentiment-blueprint",
+      "path": "../../../../../product-blueprints/sentiment-analysis.yaml"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-sentiment-analysis-stories.mjs"
+    },
+    {
+      "id": "batch-progress-probe",
+      "path": "../../../../../scripts/sentiment-batch-progress-probe.py"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-036 收尾归档 change sentiment-analysis-batch-progress-evidence：补齐实质 Purpose 并把登记条目标题改为 us-ss-batch-progress 场景声明与蓝图双侧登记（避开与主规格既有的重名条目），openspec archive 移入 openspec/changes/archive/2026-12-29-sentiment-analysis-batch-progress-evidence 并同步主规格 openspec/specs/sentiment-analysis-evidence/spec.md（+3 added）；补全变更摘要对象实例并记录归档前后复跑验证结果、遗留风险与后续事项"
+    }
+  ]
+}
