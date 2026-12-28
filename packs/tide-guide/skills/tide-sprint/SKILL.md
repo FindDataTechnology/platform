@@ -45,7 +45,8 @@ facet sprint status --id <sprintId>
 - **If 系统级 ACP 故障**：`paused_systemic_acp`，supervisor 冷却后复用同 sprint；`interrupted` 包会按会话/新批次续跑。
 - **If 包被门禁阻断**：状态为 `verify_failed`，看 `packet.lastError`、`gateResults` 与 `documentResults`（`documents-required`：file 文档缺失/空文件，或 object 文档 draft/占位符/schema/refs/模板 pin 校验失败；`result-done` 未标 DONE；自定义 `command` 失败；required manual/judge 未批准）；修复后用 `--force --only <pkt>` 重跑。`format=object` 的必选文档按提示词给出的 `docs/tide/sprints/<sprintId>/<packetId>-*` 目录补全 `instance.json` 并设 `status=review/approved`；`file` 文档按声明路径写入且非空。
 - **If 合并冲突**：自动从最新集成分支重试一次，仍冲突标 `merge_conflict` 进入需关注；后续批次按候选有界自动重入，或用 `facet sprint run --id <sprintId> --force --only <pkt>` 手工重跑。
-- **If 自动落 main 失败**：集成分支保留，看 `integration.lastLandError`，用 `facet sprint land --id <sprintId>` 重试。
+- **If 自动落 main 失败**：集成分支保留，sprint 保持 `partially_integrated`，看 `integration.lastLandError`；未落地的 `integrated` 包会被下一批规划自动释放重做（带 `prior.landFailed` 提示），也可用 `facet sprint land --id <sprintId>` 重试。
+- **If 已落地/`no_changes` 但缺口仍在**：默认给 1 次收口包（`prior.closure`，`FACET_SPRINT_CLOSURE_PASSES` 可调，0 关闭），change 补完/归档，story 补可执行证据 change 并登记 `links.changes`（禁止手改 `status: verified`）；收口包落地后仍命中则重新跳过。
 
 ## Output
 向用户报告：当前模式（id/名称/材料份数/Story 分组）、批次 `name`（无显式名用自动名）与 `sprintId`、状态计数、运行中/需关注包、是否自动集成/落地，以及下一步命令或看板链接。

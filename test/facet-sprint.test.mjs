@@ -6,7 +6,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { sprintMain } from "../facet/cli/sprint-commands.mjs";
-import { selectSprintCandidates, runSessionWithQuotaContinue, parseSprintResult, resolveSprintName } from "../lib/facet-sprint.js";
+import { selectSprintCandidates, runSessionWithQuotaContinue, parseSprintResult, resolveSprintName, buildPacketPrompt } from "../lib/facet-sprint.js";
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../facet/cli/facet.js");
 
@@ -620,6 +620,120 @@ test("facet sprint plan dedupes across records, replans interrupted, and skips e
     assert.equal(fs.existsSync(path.join(store, "empty-loop.json")), false, "empty loop record is not persisted");
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
+test("facet sprint replans unlanded integrated candidates after a land failure", async () => {
+  const repo = makeRepo();
+  const remote = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-remote-"));
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-other-"));
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-land-fail-"));
+  try {
+    git(remote, ["init", "--bare", "-q"]);
+    git(remote, ["symbolic-ref", "HEAD", "refs/heads/main"]);
+    git(repo, ["remote", "add", "gitee", remote]);
+    git(repo, ["push", "-q", "gitee", "HEAD:refs/heads/main"]);
+    await runCli(["plan", "--repo", repo, "--limit", "1", "--capacity", "1", "--id", "land-failed", "--dir", store]);
+    const clone = spawnSync("git", ["clone", "-q", remote, other], { encoding: "utf8" });
+    assert.equal(clone.status, 0, clone.stderr);
+    git(other, ["config", "user.email", "other@example.com"]);
+    git(other, ["config", "user.name", "Other"]);
+    fs.writeFileSync(path.join(other, "shared.txt"), "remote main\n");
+    git(other, ["add", "shared.txt"]);
+    git(other, ["commit", "-qm", "advance remote main"]);
+    git(other, ["push", "-q", "origin", "HEAD:refs/heads/main"]);
+    const r = await runCli(["run", "--id", "land-failed", "--dir", store, "--capacity", "1", "--harness", "doubao-acp", "--auto-integrate", "--auto-land", "--land-remote", "gitee", "--timeout-ms", "5000"], {
+      sleep: async () => {},
+      runChatTurn: async ({ packet }) => {
+        fs.writeFileSync(path.join(packet.worktree, "shared.txt"), "packet branch\n");
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nland failure fixture", sessionId: "sid-land-fail" } };
+      },
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    const rec = JSON.parse(fs.readFileSync(path.join(store, "land-failed.json"), "utf8"));
+    assert.equal(rec.packets[0].status, "integrated");
+    assert.equal(rec.packets[0].landedAt ?? null, null, "failed land must not mark the packet landed");
+    assert.match(String(rec.integration?.lastLandError ?? ""), /conflict/i);
+    assert.equal(rec.status, "partially_integrated", "land failure must stay visible as partial integration");
+
+    const replan = await runCli(["plan", "--repo", repo, "--limit", "1", "--capacity", "1", "--id", "recovery", "--dir", store]);
+    assert.equal(replan.code, 0, JSON.stringify(replan));
+    assert.equal(replan.out.packets.length, 1, "unlanded integrated candidate is released back to planning");
+    assert.equal(replan.out.packets[0].candidateId, rec.packets[0].candidateId);
+    assert.equal(replan.out.packets[0].prior?.landFailed, true);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(remote, { recursive: true, force: true });
+    fs.rmSync(other, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
+test("facet sprint gives landed gaps one closure pass, respects repoRoot, and stops after it lands", async () => {
+  const repo = makeRepo();
+  const otherRepo = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-other-repo-"));
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-closure-"));
+  try {
+    const writeRecord = (sprintId, record) => {
+      fs.writeFileSync(path.join(store, `${sprintId}.json`), JSON.stringify({
+        schema: "facet-sprint/1",
+        sprintId,
+        repoRoot: repo,
+        createdAt: 1,
+        updatedAt: 1,
+        ...record,
+      }, null, 2));
+    };
+    writeRecord("old-landed", {
+      status: "partially_integrated",
+      integration: { lastLandError: "land merge gitee/main conflict", head: "abc" },
+      packets: [
+        { id: "pkt-001", candidateId: "story:alpha:us-alpha-one", status: "integrated", landedAt: 10, landedSha: "aaa" },
+        { id: "pkt-002", candidateId: "story:alpha:us-alpha-two", status: "integrated" },
+      ],
+    });
+    // A record from another repo must not suppress this repo's candidate.
+    fs.writeFileSync(path.join(store, "other-repo.json"), JSON.stringify({
+      schema: "facet-sprint/1",
+      sprintId: "other-repo",
+      repoRoot: otherRepo,
+      createdAt: 2,
+      updatedAt: 2,
+      status: "integrated",
+      packets: [{ id: "pkt-001", candidateId: "story:beta:us-beta-one", status: "blocked" }],
+    }, null, 2));
+
+    let r = await runCli(["plan", "--repo", repo, "--limit", "3", "--capacity", "3", "--id", "closure-one", "--dir", store]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    const byCandidate = new Map(r.out.packets.map((p) => [p.candidateId, p]));
+    assert.ok(byCandidate.has("story:alpha:us-alpha-one"), "landed gap gets one closure packet");
+    assert.equal(byCandidate.get("story:alpha:us-alpha-one").prior?.closure, true);
+    assert.equal(byCandidate.get("story:alpha:us-alpha-one").prior?.kind, "story");
+    assert.ok(byCandidate.has("story:alpha:us-alpha-two"), "unlanded integrated gap is replanned");
+    assert.equal(byCandidate.get("story:alpha:us-alpha-two").prior?.landFailed, true);
+    assert.ok(byCandidate.has("story:beta:us-beta-one"), "another repo's blocked record must not suppress candidate");
+    const saved = JSON.parse(fs.readFileSync(path.join(store, "closure-one.json"), "utf8"));
+    const closurePacket = saved.packets.find((p) => p.candidateId === "story:alpha:us-alpha-one");
+    const prompt = buildPacketPrompt(closurePacket, { sprint: saved });
+    assert.match(prompt, /收口\/验收模式/, "closure prompt must tell the session not to reimplement blindly");
+    assert.match(prompt, /禁止为了过关把蓝图 story 的 status 手改成 verified/);
+
+    // After the closure packet lands, the same landed gap has used its one
+    // closure pass and is skipped again instead of looping forever.
+    fs.rmSync(path.join(store, "closure-one.json"), { force: true });
+    writeRecord("closure-done", {
+      status: "integrated",
+      integration: { landedSha: "bbb" },
+      packets: [{ id: "pkt-001", candidateId: "story:alpha:us-alpha-one", status: "integrated", landedAt: 20, landedSha: "bbb" }],
+    });
+    r = await runCli(["plan", "--repo", repo, "--limit", "3", "--capacity", "3", "--id", "closure-two", "--dir", store]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.packets.some((p) => p.candidateId === "story:alpha:us-alpha-one"), false, "closure is bounded");
+    assert.ok(r.out.packets.some((p) => p.candidateId === "story:alpha:us-alpha-two"), "other gaps still plan");
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(otherRepo, { recursive: true, force: true });
     fs.rmSync(store, { recursive: true, force: true });
   }
 });

@@ -140,6 +140,10 @@ function loadRecordOrThrow(flags) {
 
 function storeOpts(flags) { return { dir: flags.dir ? path.resolve(flags.dir) : null }; }
 
+function hasUnlandedIntegratedPackets(sprint) {
+  return (sprint?.packets ?? []).some((p) => p?.status === "integrated" && !p.landedAt && !p.landedSha);
+}
+
 function packetRows(packets = []) {
   return packets.map((p) => ({
     id: p.id,
@@ -156,6 +160,7 @@ function packetRows(packets = []) {
     changedFiles: Array.isArray(p.changedFiles) ? p.changedFiles.length : 0,
     resultMarker: p.resultMarker ?? null,
     lastError: p.lastError ?? null,
+    prior: p.prior ?? null,
   }));
 }
 
@@ -166,15 +171,83 @@ function modeSummaryOfRecord(record) {
   return null;
 }
 
-function plannedExcludeIds(records, sprintId, env = process.env) {
+// Whether an `integrated` packet has proof it actually reached the remote main.
+// Historically packet.status=integrated only meant "merged into this sprint's
+// integration branch"; if the final land failed (e.g. merge conflict), those
+// packets never reached main and must not suppress future planning. Older
+// records without `integration.lastLandError` keep their historical meaning.
+function packetLandedToMain(record, packet) {
+  if (packet?.landedAt || packet?.landedSha) return true;
+  const integration = record?.integration;
+  if (!integration) return true;
+  return !integration.lastLandError;
+}
+
+function normalizeRepoRoot(raw) {
+  const value = String(raw ?? "").trim();
+  if (!value) return "";
+  try { return path.resolve(value); } catch { return value; }
+}
+
+// Returns the dedupe exclusion list plus metadata for candidates that still
+// need a bounded closure pass. Rules:
+//  - explicit skip states stay skipped by design;
+//  - `integrated` only counts as landed when there is landing proof (or a
+//    legacy record without a land error); unlanded integrated packets from a
+//    failed land are released back to planning;
+//  - landed integrated / `no_changes` candidates that are STILL present in the
+//    live gap scan get at most FACET_SPRINT_CLOSURE_PASSES (default 1) closure
+//    packets to finish verification/archival instead of silently vanishing.
+function planCandidatePolicy(records, sprintId, { env = process.env, repoRoot = null } = {}) {
   const excluded = new Set();
   const failureCounts = new Map();
+  const covered = new Map();
+  const prior = new Map();
+  const unlanded = new Map();
+  const targetRepo = normalizeRepoRoot(repoRoot);
   for (const record of records) {
     if (!record || record.sprintId === sprintId) continue;
+    const recordRepo = normalizeRepoRoot(record.repoRoot);
+    if (targetRepo && recordRepo && recordRepo !== targetRepo) continue;
     for (const packet of record.packets ?? []) {
       const candidateId = String(packet?.candidateId ?? "").trim();
       if (!candidateId) continue;
       const status = String(packet?.status ?? "");
+      if (status === "integrated") {
+        if (!packetLandedToMain(record, packet)) {
+          unlanded.set(candidateId, {
+            status,
+            sprintId: record.sprintId,
+            landError: record.integration?.lastLandError ?? null,
+          });
+          continue;
+        }
+        const hasLandProof = Boolean(
+          packet.landedAt
+          || packet.landedSha
+          || (record.integration?.landedSha && !record.integration?.lastLandError),
+        );
+        if (!hasLandProof) {
+          // Legacy integrated record with no explicit landing proof and no
+          // recorded land failure: preserve historical skip behavior.
+          excluded.add(candidateId);
+          continue;
+        }
+        const prev = covered.get(candidateId) ?? { landedIntegrated: 0, noChanges: 0, lastSprintId: null, lastStatus: null };
+        prev.landedIntegrated += 1;
+        prev.lastSprintId = record.sprintId;
+        prev.lastStatus = status;
+        covered.set(candidateId, prev);
+        continue;
+      }
+      if (status === "no_changes") {
+        const prev = covered.get(candidateId) ?? { landedIntegrated: 0, noChanges: 0, lastSprintId: null, lastStatus: null };
+        prev.noChanges += 1;
+        prev.lastSprintId = record.sprintId;
+        prev.lastStatus = status;
+        covered.set(candidateId, prev);
+        continue;
+      }
       if (PLANNED_SKIP_STATUSES.has(status)) excluded.add(candidateId);
       else if (PLANNED_REPLAN_FAILURE_STATUSES.has(status)) failureCounts.set(candidateId, (failureCounts.get(candidateId) ?? 0) + 1);
     }
@@ -184,7 +257,32 @@ function plannedExcludeIds(records, sprintId, env = process.env) {
     if (excluded.has(candidateId)) continue;
     if (count >= maxRetries) excluded.add(candidateId);
   }
-  return [...excluded];
+  const maxClosure = Math.max(0, Number(env.FACET_SPRINT_CLOSURE_PASSES ?? 1) || 0);
+  for (const [candidateId, info] of covered) {
+    if (excluded.has(candidateId)) continue;
+    const attempts = info.landedIntegrated + info.noChanges;
+    if (attempts > maxClosure) {
+      excluded.add(candidateId);
+      continue;
+    }
+    prior.set(candidateId, {
+      closure: true,
+      kind: candidateId.startsWith("change:") ? "change" : "story",
+      status: info.lastStatus,
+      sprintId: info.lastSprintId,
+      attempts,
+    });
+  }
+  for (const [candidateId, info] of unlanded) {
+    if (excluded.has(candidateId) || prior.has(candidateId)) continue;
+    prior.set(candidateId, {
+      landFailed: true,
+      status: info.status,
+      sprintId: info.sprintId,
+      landError: String(info.landError ?? "").slice(-300),
+    });
+  }
+  return { excluded: [...excluded], prior };
 }
 
 function resolveModeForPlan(flags, repo) {
@@ -222,9 +320,10 @@ function runPlan({ flags }) {
   const limit = intFlag(flags.limit, "limit", { min: 1, max: 200, fallback: planning.limit ?? capacity });
   const sprintId = String(flags.id ?? "").trim() || `sprint-${Date.now()}`;
   const dir = flags.dir ? path.resolve(flags.dir) : sprintStoreDir();
-  const excludeIds = flags["include-planned"]
-    ? []
-    : plannedExcludeIds(listSprintRecords(storeOpts(flags)), sprintId, process.env);
+  const policy = flags["include-planned"]
+    ? { excluded: [], prior: new Map() }
+    : planCandidatePolicy(listSprintRecords(storeOpts(flags)), sprintId, { env: process.env, repoRoot: repo });
+  const excludeIds = policy.excluded;
   const modeSources = new Set(Array.isArray(planning.sources) ? planning.sources : []);
   const scanBlueprints = !flags["no-blueprints"] && (!modeSources.size || modeSources.has("blueprints"));
   const scanChanges = !flags["no-changes"] && (Boolean(flags["include-changes"]) || modeSources.has("changes"));
@@ -252,6 +351,7 @@ function runPlan({ flags }) {
     worktreeRoot,
     modeSnapshot,
     name: flags.name ?? null,
+    priorByCandidate: policy.prior,
   });
   const resolvedName = resolveSprintName(sprint);
   let recordPath = null;
@@ -279,7 +379,7 @@ function runPlan({ flags }) {
     storyGroups: sprint.storyGroups ?? [],
     stats: sprint.stats,
     scan: scan.stats,
-    packets: sprint.packets.map((p) => ({ id: p.id, title: p.title, candidateId: p.candidateId, blueprint: p.blueprint, group: p.group ?? null, status: p.status })),
+    packets: sprint.packets.map((p) => ({ id: p.id, title: p.title, candidateId: p.candidateId, blueprint: p.blueprint, group: p.group ?? null, status: p.status, prior: p.prior ?? null })),
   };
 }
 
@@ -1066,6 +1166,7 @@ async function runRun({ flags, deps = {} }) {
     else if (systemicPause) sprint.status = "paused_systemic_acp";
     else if (by.awaiting_integration) sprint.status = "awaiting_integration";
     else if (by.queued || by.running || by.interrupted || by.failed || by.blocked || by.no_changes || by.merge_conflict || by.verify_failed) sprint.status = "partially_integrated";
+    else if (sprint.integration?.lastLandError && hasUnlandedIntegratedPackets(sprint)) sprint.status = "partially_integrated";
     else sprint.status = "integrated";
     persist();
     return {
@@ -1493,6 +1594,7 @@ async function runLand({ flags }) {
     return { ...res, sprintId: sprint.sprintId };
   } catch (err) {
     sprint.integration = { ...(sprint.integration ?? {}), lastLandError: String(err?.message ?? err).slice(-700), lastLandAttemptAt: Date.now() };
+    if (sprint.status === "integrated" && hasUnlandedIntegratedPackets(sprint)) sprint.status = "partially_integrated";
     persist();
     throw err;
   }

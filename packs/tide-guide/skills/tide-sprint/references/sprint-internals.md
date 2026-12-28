@@ -86,13 +86,13 @@ manifest 关键字段（完整校验在 `lib/development-modes.js`）：
 
 - `sprint plan` 调用 `scanRepoGaps` 实时扫描：fast-sprint 的 `sources=["blueprints","changes"]` 会同时纳入蓝图非 verified ready 故事和活跃 `openspec/changes/*/tasks.md` 缺口，不需要额外 `--include-changes`。
 - 默认按 `groupBy=blueprint` 轮转选取（`round-robin`），避免 18 个会话都落在同一蓝图；fast-sprint 默认 `capacity=18`、`limit=200`。
-- 默认跳过同一 sprint 库中已被其它记录覆盖的候选（`queued/running/awaiting_integration/integrated/no_changes/blocked/failed/needs_attention`）；`interrupted` 不跳过，下一批可用新 worktree 重跑同一缺口；`merge_conflict` / `verify_failed` 也在后续批次新鲜重跑，但按候选累计失败次数有界（默认最多 2 次，`FACET_SPRINT_ATTENTION_REPLAN_RETRIES` 可调，达到上限后停止自动重入）；`--include-planned` 绕过去重。
+- 默认跳过同一 sprint 库中已被其它记录覆盖的候选（`queued/running/awaiting_integration/integrated/no_changes/blocked/failed/needs_attention`），去重按 `record.repoRoot` 隔离；`interrupted` 不跳过，下一批可用新 worktree 重跑同一缺口；`merge_conflict` / `verify_failed` 也在后续批次新鲜重跑，但按候选累计失败次数有界（默认最多 2 次，`FACET_SPRINT_ATTENTION_REPLAN_RETRIES` 可调，达到上限后停止自动重入）；`--include-planned` 绕过去重。`integrated` 以落地证明（`packet.landedAt/landedSha` 或记录级成功 `landedSha`）为准：`lastLandError` 批次中未落地的 `integrated` 会释放回规划并注入 `prior.landFailed` 提示；已落地 `integrated`/`no_changes` 但仍在实时缺口扫描中的候选默认获得 1 次收口包（`prior.closure`，`FACET_SPRINT_CLOSURE_PASSES` 默认 1，设 0 关闭），提示词要求 change 补完/归档、story 补可执行证据 change 并登记 `links.changes`（禁止手改 `status: verified`），收口包落地后仍命中则重新跳过。
 - 每个 packet 记录 `objective/evidence/scope/acceptance/changedFiles/group/materials/documents` 等；sprint 记录在 `~/.facet/sprint/<sprintId>.json`（`--dir` 可改）。
 - 批次名称：`sprintId` 是机器主键；`--name <label>` 可选写入 `sprint.name`（空白压缩、截断 80 字）。未显式命名时读取面动态推导（不迁移历史）：`storyGroups` ≤3 组用 `、` 拼标题（单个最多 28 字），>3 组取前两 + ` 等 N 个分组`，无分组回退 `<模式名> · MM-DD HH:mm`；`plan/list/show/status` 与 API 输出 `name` 与 `nameSource`（`explicit` / `auto`）。
 - 工作包状态机：`queued` → `running` → `awaiting_integration`（有提交）/ `no_changes` / `blocked` / `failed` / `interrupted`；集成后 `integrated` / `merge_conflict` / `verify_failed` / `needs_attention`。sprint 级状态含 `paused_low_disk`、`paused_systemic_acp`。
 - 磁盘保护：建新 worktree 前检查可用磁盘（`FACET_SPRINT_MIN_FREE_MB` 默认 3000MB），不足时先回收终态/失败干净/孤儿 worktree（保留分支/commit 与 `worktreeRemovedAt` 记账），有在跑会话时等待其完成再回收；仍不足进入 `paused_low_disk` 保留 `queued`。
 - 系统级 ACP 熔断：窗口内系统级错误（如 `ACP "invalid argument"`、MCP readiness 超时）达到阈值即停止派发、修剪 Doubao CLI 本地存储、置 `paused_systemic_acp`；supervisor 冷却后复用同 sprint 续跑。瞬态错误退避重试，有 session 时同会话发「继续」。
-- 自动集成/落地：完成包进入 `sprint/<id>/integration` 串行集成（`git diff --check` + 可选 `--verify-command`，失败回滚该包）；冲突默认从最新集成分支重试一次；`merge_conflict`/`verify_failed` 可在后续批次按候选有界自动重入（默认 2 次），或 `sprint run --force/--only` 手工重跑（新分支 `<branch>-r<n>`/新 worktree，保留 `retryHistory`/`manualRetries`）；`--auto-land` / `sprint land` 以显式 refspec fetch 远端 main，在独立 landing worktree 合并并 push（main 并发推进最多重试 4 次），失败写 `integration.lastLandError` 且保留集成分支。
+- 自动集成/落地：完成包进入 `sprint/<id>/integration` 串行集成（`git diff --check` + 可选 `--verify-command`，失败回滚该包）；冲突默认从最新集成分支重试一次；`merge_conflict`/`verify_failed` 可在后续批次按候选有界自动重入（默认 2 次），或 `sprint run --force/--only` 手工重跑（新分支 `<branch>-r<n>`/新 worktree，保留 `retryHistory`/`manualRetries`）；`--auto-land` / `sprint land` 以显式 refspec fetch 远端 main，在独立 landing worktree 合并并 push（main 并发推进最多重试 4 次），成功给已集成包写 `landedAt/landedSha`；失败写 `integration.lastLandError` 且保留集成分支，未落地 `integrated` 包保持 `partially_integrated` 并由下一批自动释放重做（`prior.landFailed`）。
 
 ## 5. 运行态与看板
 
@@ -113,7 +113,7 @@ manifest 关键字段（完整校验在 `lib/development-modes.js`）：
 | 磁盘不足 | `paused_low_disk` | `facet sprint cleanup --id <id>` 回收终态 worktree，等待在跑会话收尾；不要删 sprint 记录 |
 | 系统级 ACP 失败 | `paused_systemic_acp` | supervisor 自动修剪本地存储并冷却重试；检查 `/tmp/tide-sprint-loop.log` 与 Doubao CLI storage |
 | 合并冲突 | `merge_conflict` | 自动重试一次后仍冲突进入需关注；后续批次按候选有界自动重入（默认 2 次），或 `facet sprint run --id <sprintId> --force --only <pkt> ...` 手工在最新集成分支重跑（新分支 `<branch>-r<n>` / 新 worktree，记 `retryHistory`/`manualRetries`） |
-| 落 main 失败 | `integration.lastLandError` | 集成分支保留；`facet sprint land --id <sprintId>` 重试 |
+| 落 main 失败 | `integration.lastLandError`；未落地 integrated 包 `landedAt=null` | 集成分支保留；sprint 状态为 `partially_integrated`，下一批规划会自动释放未落地候选重做（`prior.landFailed`），也可 `facet sprint land --id <sprintId>` 重试 |
 | 包中断/超时 | `interrupted` | runner 重启时复用 worktree/session 续跑；下一批也会重新规划同一缺口 |
 
 ## 7. 验证命令
