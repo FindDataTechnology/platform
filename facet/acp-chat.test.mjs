@@ -480,6 +480,8 @@ test("routes: auth, harness discovery, session CRUD, SSE turn, delete", async ()
   const { root, workspace, agent } = makeTempRoot();
   const app = express();
   app.use(express.json());
+  const monitorRows = [];
+  const monitorEvents = [];
   const handle = registerAcpChatRoutes(app, {
     resolveUser: (req) => {
       const email = req.headers["x-test-user"];
@@ -489,6 +491,15 @@ test("routes: auth, harness discovery, session CRUD, SSE turn, delete", async ()
     defaultCwd: workspace,
     availableHarnesses: () => ["doubao", "claude-code"],
     spawnSpecFor: spawnSpecFor(agent),
+    agentMonitoring: {
+      publish: async (event) => {
+        monitorEvents.push(event);
+      },
+      recordPackUsage: async (row) => {
+        monitorRows.push(row);
+        return { ok: true };
+      },
+    },
     log: SILENT,
   });
   const server = await new Promise((resolve) => {
@@ -605,6 +616,21 @@ test("routes: auth, harness discovery, session CRUD, SSE turn, delete", async ()
     const events = await readSse(turnRes);
     assert.deepEqual(events.map((e) => e.event), ["meta", "thinking", "tool", "tool", "delta", "delta", "done"]);
     assert.equal(events.at(-1).data.status, "done");
+
+    // ACP usage lands on the pack usage fact row (and task.execution payload),
+    // not just in the transcript: prompt/completion/total tokens + model.
+    const usageTurn = monitorRows.find((r) => r.session_id === created.id && r.total_tokens === 7);
+    assert.ok(usageTurn, `expected token usage row, got ${JSON.stringify(monitorRows)}`);
+    assert.equal(usageTurn.prompt_tokens, 3);
+    assert.equal(usageTurn.completion_tokens, 4);
+    assert.equal(usageTurn.cache_read_tokens, 0);
+    assert.equal(usageTurn.cache_write_tokens, 0);
+    assert.equal(usageTurn.model, "claude-sonnet-4-5");
+    assert.equal(usageTurn.outcome, "done");
+    assert.ok("cost_usd" in usageTurn);
+    assert.ok("cost_basis" in usageTurn);
+    const completedEvent = monitorEvents.find((e) => e.category === "task.execution" && e.type === "completed" && e.payload?.tokensUsed === 7);
+    assert.ok(completedEvent, "task.execution completed payload should carry tokensUsed");
 
     const list = await (await fetch(`${base}/api/acp-chat/sessions`, { headers })).json();
     assert.equal(list.sessions.length, 1);

@@ -19,7 +19,7 @@ import pg from "pg";
 import { createAgentEventBus } from "../lib/agent-event-bus/index.js";
 import { createMonitoringAdapter } from "../lib/monitoring-adapter.js";
 import { facetPgUrl } from "../lib/facet-pg-store.js";
-import { readPackMonitoringDeclarations } from "./pack-monitoring.js";
+import { evaluatePackMonitoringRules, readPackMonitoringDeclarations } from "./pack-monitoring.js";
 
 export const AGENT_MONITORING_SCHEMA = "agent-monitoring/v1";
 export const PACK_MONITORING_OPS_SCHEMA = "solution-ops/v1";
@@ -28,7 +28,29 @@ export const PACK_MONITORING_DOMAIN = "pack-monitoring";
 const DAY_MS = 86_400_000;
 const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
 const asNum = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const asNonNegativeInt = (v) => {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
+};
+const asNonNegativeNumber = (v) => {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+};
+const nonEmptyString = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
 const iso = (ms) => new Date(ms).toISOString();
+
+const PACK_USAGE_EXTRA_COLUMNS = [
+  ["prompt_tokens", "BIGINT"],
+  ["completion_tokens", "BIGINT"],
+  ["total_tokens", "BIGINT"],
+  ["cache_read_tokens", "BIGINT"],
+  ["cache_write_tokens", "BIGINT"],
+  ["model", "TEXT"],
+  ["cost_usd", "DOUBLE PRECISION"],
+  ["cost_basis", "TEXT"],
+];
 
 function loopbackRequest(req) {
   const addr = req.socket?.remoteAddress;
@@ -154,7 +176,20 @@ export function buildPackMonitoringReport({
     }),
     metric("usage_tokens_total", "回合 token 总量", usage?.tokens_total ?? null, {
       nullStatus: usage?.tokens_total == null ? "unavailable" : "ok",
-      gapCode: usage?.tokens_total == null ? "no_token_column_in_pack_usage_events" : undefined,
+      gapCode: usage?.tokens_total == null ? "no_usage_token_samples" : undefined,
+      detail:
+        usage?.tokens_total == null
+          ? "窗口内 pack_usage_events 没有带 token 列的样本；不写假 0"
+          : `${usage.token_samples ?? 0} 个带 usage 的回合样本`,
+      source: "facet:main.pack_usage_events",
+    }),
+    metric("usage_cost_usd_total", "回合估算成本合计（USD）", usage?.cost_usd_total ?? null, {
+      nullStatus: usage?.cost_usd_total == null ? "unavailable" : "ok",
+      gapCode: usage?.cost_usd_total == null ? "no_usage_cost_samples" : undefined,
+      detail:
+        usage?.cost_usd_total == null
+          ? "窗口内没有可定价的回合样本（无 usage 或模型无价格）；不写假 0"
+          : `${usage.cost_samples ?? 0} 个可定价回合样本（价格表估算）`,
       source: "facet:main.pack_usage_events",
     }),
     metric("subagent_turns_total", "子 Agent 使用事件数", subagentTurns, {
@@ -248,13 +283,48 @@ export function buildPackMonitoringReport({
       source: "facet:facet_monitoring.agent_events",
     }),
   ];
+  const anomalyRules = evaluatePackMonitoringRules({ declarations, metrics: metricList, now: nowMs });
+  metricList.push(
+    metric("monitoring_executable_rules_total", "可执行异常规则数", anomalyRules.executable, {
+      status: anomalyRules.executable > 0 ? "ok" : "warn",
+      gapCode: anomalyRules.executable > 0 ? undefined : "no_executable_rules",
+      detail:
+        anomalyRules.executable > 0
+          ? `${anomalyRules.evaluated} 条已求值 · ${anomalyRules.unavailable} 条不可用`
+          : "声明里只有自由文本判据（executable=0）；需 owner 迁移为结构化规则",
+      source: "facet:packs.pack_versions+pack-monitoring-rule-engine",
+    }),
+    metric("monitoring_rules_triggered", "已触发的 Pack 异常规则数", anomalyRules.triggered, {
+      status: anomalyRules.triggered > 0 ? "warn" : "ok",
+      threshold: "== 0",
+      source: "facet:pack-monitoring-rule-engine",
+    }),
+    metric("monitoring_rules_unavailable", "无法求值的 Pack 异常规则数", anomalyRules.unavailable, {
+      status: anomalyRules.unavailable > 0 ? "warn" : "ok",
+      threshold: "== 0",
+      source: "facet:pack-monitoring-rule-engine",
+    }),
+  );
   const byId = Object.fromEntries(metricList.map((m) => [m.id, m]));
+  const ruleCheckStatus =
+    anomalyRules.executable === 0
+      ? "blocked"
+      : anomalyRules.by_severity.high > 0
+        ? "fail"
+        : anomalyRules.triggered > 0 || anomalyRules.unavailable > 0
+          ? "warn"
+          : "pass";
+  const ruleCheckDetail =
+    anomalyRules.executable === 0
+      ? `${declCounts.anomaly_criteria_total ?? 0} 条判据均为自由文本，executable=0（需 owner 迁移为结构化规则）`
+      : `可执行 ${anomalyRules.executable} 条 · 已求值 ${anomalyRules.evaluated} · 触发 ${anomalyRules.triggered}（high ${anomalyRules.by_severity.high}）· 不可用 ${anomalyRules.unavailable}`;
 
   const checks = [
     entry("declarations", "Pack 监控声明编译", (declCounts.declared_packs ?? 0) > 0 ? "pass" : "warn",
       `${declCounts.declared_packs ?? 0} 个 Pack 声明监控 · 判据 ${declCounts.anomaly_criteria_total ?? 0} 条`),
     entry("declaration_validity", "监控声明校验", (declCounts.invalid_packs ?? 0) === 0 ? "pass" : "warn",
       `无效 ${declCounts.invalid_packs ?? 0} 个 · 错误 ${declCounts.validation_errors_total ?? 0} 条`),
+    entry("anomaly_rules", "Pack 异常规则执行", ruleCheckStatus, ruleCheckDetail),
     entry("agent_events", "Agent 事件流", hasAgentEvents ? "pass" : "warn",
       hasAgentEvents ? `近 24h ${events24h} 条事件` : "近 24h 无 Agent 事件（等待真实回合或上报）"),
     entry("pack_usage", "Pack 使用记录", turnsTotal > 0 ? "pass" : "warn",
@@ -310,6 +380,13 @@ export function buildPackMonitoringReport({
       status: (declCounts.invalid_packs ?? 0) === 0 ? "pass" : "warn",
       detail: `${declCounts.declared_packs ?? 0} 个 Pack · 错误 ${declCounts.validation_errors_total ?? 0}`,
     },
+    {
+      id: "pack:anomaly_rules",
+      label: "Pack 异常规则",
+      ok: ruleCheckStatus === "pass",
+      status: ruleCheckStatus,
+      detail: ruleCheckDetail,
+    },
   ];
   const ev = rollup(checks, "检查");
   const mon = rollup(signals, "信号");
@@ -338,6 +415,7 @@ export function buildPackMonitoringReport({
       signals,
     },
     metrics: metricList,
+    anomaly_rules: anomalyRules,
     declarations: {
       compiler: declarations?.compiler ?? null,
       counts: declCounts,
@@ -347,6 +425,7 @@ export function buildPackMonitoringReport({
         name: d.name,
         valid: d.valid,
         criteria_count: d.rules.length,
+        executable_rules_count: d.rules.filter((r) => r.executable === true).length,
         validation_error_codes: d.validation_errors.map((e) => e.code ?? e.error),
         severity_default: d.monitoring.escalate.severity_default,
         notify: d.monitoring.notify,
@@ -480,6 +559,17 @@ export function createAgentMonitoringRuntime({ dataRoot, pool, env = process.env
         health JSONB NOT NULL
       )
     `);
+    // Additive, idempotent token/cost columns on the existing pack usage fact
+    // table. Each ALTER is failure-isolated so a database without main schema
+    // (pure monitoring tests) still initializes; the report query then reports
+    // unavailable instead of fabricating zeros.
+    for (const [column, type] of PACK_USAGE_EXTRA_COLUMNS) {
+      try {
+        await query(`ALTER TABLE main.pack_usage_events ADD COLUMN IF NOT EXISTS ${column} ${type}`);
+      } catch (err) {
+        console.warn(`[agent-monitoring] pack_usage_events column ${column} unavailable: ${err?.message ?? err}`);
+      }
+    }
     const { rows } = await query(
       `SELECT category, type, source, payload, timestamp, at_ms
        FROM facet_monitoring.agent_events
@@ -596,23 +686,85 @@ export function createAgentMonitoringRuntime({ dataRoot, pool, env = process.env
   async function recordPackUsage(row = {}) {
     if (!pool) return { ok: false, error: "facet pg not configured" };
     try {
+      await ready();
+      const promptTokens = asNonNegativeInt(row.prompt_tokens ?? row.promptTokens);
+      const completionTokens = asNonNegativeInt(row.completion_tokens ?? row.completionTokens);
+      const cacheReadTokens = asNonNegativeInt(row.cache_read_tokens ?? row.cacheReadTokens);
+      const cacheWriteTokens = asNonNegativeInt(row.cache_write_tokens ?? row.cacheWriteTokens);
+      const explicitTotal = asNonNegativeInt(row.total_tokens ?? row.totalTokens);
+      const hasAnyToken =
+        promptTokens !== null || completionTokens !== null || cacheReadTokens !== null || cacheWriteTokens !== null;
+      const totalTokens =
+        explicitTotal ??
+        (hasAnyToken
+          ? (promptTokens ?? 0) + (completionTokens ?? 0) + (cacheReadTokens ?? 0) + (cacheWriteTokens ?? 0)
+          : null);
+      const costUsd = asNonNegativeNumber(row.cost_usd ?? row.costUsd);
       await query(
         `INSERT INTO main.pack_usage_events
-           (ts, user_email, session_id, agent_id, pack_id, outcome, duration_ms, room_id, conversation_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+           (ts, user_email, session_id, agent_id, pack_id, outcome, duration_ms, room_id, conversation_id,
+            prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_write_tokens,
+            model, cost_usd, cost_basis)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
         [
           Number(row.ts) || now(),
-          row.user_email ?? null,
-          String(row.session_id ?? "unknown"),
-          String(row.agent_id ?? "unknown"),
-          row.pack_id ?? null,
+          row.user_email ?? row.userEmail ?? null,
+          String(row.session_id ?? row.sessionId ?? "unknown"),
+          String(row.agent_id ?? row.agentId ?? "unknown"),
+          row.pack_id ?? row.packId ?? null,
           String(row.outcome ?? "unknown"),
-          Math.max(0, Math.round(Number(row.duration_ms) || 0)),
-          row.room_id ?? null,
-          row.conversation_id ?? null,
+          Math.max(0, Math.round(Number(row.duration_ms ?? row.durationMs) || 0)),
+          row.room_id ?? row.roomId ?? null,
+          row.conversation_id ?? row.conversationId ?? null,
+          promptTokens,
+          completionTokens,
+          totalTokens,
+          cacheReadTokens,
+          cacheWriteTokens,
+          nonEmptyString(row.model),
+          costUsd,
+          costUsd === null ? null : nonEmptyString(row.cost_basis ?? row.costBasis),
         ],
       );
-      return { ok: true };
+      return { ok: true, total_tokens: totalTokens, cost_usd: costUsd };
+    } catch (err) {
+      return { ok: false, error: String(err?.message ?? err).slice(0, 300) };
+    }
+  }
+
+  async function recordSubagentUsage(row = {}) {
+    if (!pool) return { ok: false, error: "facet pg not configured" };
+    try {
+      await ready();
+      const childSessionId = nonEmptyString(row.child_session_id ?? row.childSessionId ?? row.session_id ?? row.sessionId);
+      if (!childSessionId) return { ok: false, error: "child_session_id is required" };
+      const promptTokens = asNonNegativeInt(row.prompt_tokens ?? row.promptTokens) ?? 0;
+      const completionTokens = asNonNegativeInt(row.completion_tokens ?? row.completionTokens) ?? 0;
+      const explicitTotal = asNonNegativeInt(row.total_tokens ?? row.totalTokens);
+      const totalTokens = explicitTotal ?? promptTokens + completionTokens;
+      const rawSource = nonEmptyString(row.attribution_source ?? row.attributionSource ?? row.source) ?? "none";
+      const attributionSource = ["upstream", "dispatch", "none"].includes(rawSource) ? rawSource : "none";
+      await query(
+        `INSERT INTO main.subagent_usage_events
+           (ts, parent_session_id, parent_turn_id, child_session_id, agent_id, pack_id,
+            outcome, model, attribution_source, prompt_tokens, completion_tokens, total_tokens)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+        [
+          Number(row.ts) || now(),
+          nonEmptyString(row.parent_session_id ?? row.parentSessionId),
+          nonEmptyString(row.parent_turn_id ?? row.parentTurnId),
+          childSessionId,
+          nonEmptyString(row.agent_id ?? row.agentId) ?? "local",
+          nonEmptyString(row.pack_id ?? row.packId),
+          String(row.outcome ?? "ok") === "error" ? "error" : "ok",
+          nonEmptyString(row.model),
+          attributionSource,
+          promptTokens,
+          completionTokens,
+          totalTokens,
+        ],
+      );
+      return { ok: true, total_tokens: totalTokens, attribution_source: attributionSource };
     } catch (err) {
       return { ok: false, error: String(err?.message ?? err).slice(0, 300) };
     }
@@ -622,7 +774,18 @@ export function createAgentMonitoringRuntime({ dataRoot, pool, env = process.env
     await ready();
     const nowMs = now();
     let declarations = { declarations: [], counts: {}, compiler: null };
-    let usage = { turns_total: 0, success_count: 0, error_count: 0, avg_duration_ms: null, active_packs: 0, active_agents: 0, tokens_total: null };
+    let usage = {
+      turns_total: 0,
+      success_count: 0,
+      error_count: 0,
+      avg_duration_ms: null,
+      active_packs: 0,
+      active_agents: 0,
+      tokens_total: null,
+      token_samples: 0,
+      cost_usd_total: null,
+      cost_samples: 0,
+    };
     let subagent = { turns_total: 0, tokens_total: null };
     let costs = { row_count: 0, usd_total: null };
     let billing = { users: 0, balance_usd_total: null };
@@ -640,12 +803,26 @@ export function createAgentMonitoringRuntime({ dataRoot, pool, env = process.env
              count(*) FILTER (WHERE outcome IN ('error', 'failed', 'failure'))::int AS error_count,
              avg(duration_ms)::float AS avg_duration_ms,
              count(DISTINCT pack_id) FILTER (WHERE pack_id IS NOT NULL)::int AS active_packs,
-             count(DISTINCT agent_id)::int AS active_agents
+             count(DISTINCT agent_id)::int AS active_agents,
+             count(*) FILTER (WHERE total_tokens IS NOT NULL)::int AS token_samples,
+             sum(total_tokens) FILTER (WHERE total_tokens IS NOT NULL)::bigint AS tokens_total,
+             count(*) FILTER (WHERE cost_usd IS NOT NULL)::int AS cost_samples,
+             sum(cost_usd) FILTER (WHERE cost_usd IS NOT NULL)::float AS cost_usd_total
            FROM main.pack_usage_events
            WHERE ts >= $1`,
           [nowMs - DAY_MS],
         );
-        usage = { ...usage, ...(rows?.[0] ?? {}) };
+        const row = rows?.[0] ?? {};
+        const tokenSamples = Number(row.token_samples ?? 0);
+        const costSamples = Number(row.cost_samples ?? 0);
+        usage = {
+          ...usage,
+          ...row,
+          tokens_total: tokenSamples > 0 ? Number(row.tokens_total ?? 0) : null,
+          token_samples: tokenSamples,
+          cost_usd_total: costSamples > 0 ? Number(row.cost_usd_total ?? 0) : null,
+          cost_samples: costSamples,
+        };
       } catch (err) {
         console.warn(`[agent-monitoring] pack usage read failed: ${err?.message ?? err}`);
       }
@@ -699,7 +876,28 @@ export function createAgentMonitoringRuntime({ dataRoot, pool, env = process.env
       }
     }
     const agent = await agentState();
-    return buildPackMonitoringReport({ declarations, agent, usage, subagent, costs, billing, now });
+    const report = buildPackMonitoringReport({ declarations, agent, usage, subagent, costs, billing, now });
+    if (pool && report.anomaly_rules?.alerts?.length) {
+      const bucket = iso(nowMs).slice(0, 10);
+      let recorded = 0;
+      for (const alert of report.anomaly_rules.alerts) {
+        const id = `pack-rule:${alert.pack_id}:${alert.rule_id}:${bucket}`;
+        try {
+          const res = await query(
+            `INSERT INTO facet_monitoring.agent_alerts (id, rule, severity, fired_at_ms, message)
+             VALUES ($1, $2, $3, $4, $5::jsonb)
+             ON CONFLICT (id) DO NOTHING`,
+            [id, `pack.monitoring.${alert.rule_id}`, alert.severity, nowMs, JSON.stringify({ ...alert, bucket })],
+          );
+          recorded += Number(res.rowCount ?? 0);
+        } catch (err) {
+          console.warn(`[agent-monitoring] pack rule alert write failed: ${err?.message ?? err}`);
+        }
+      }
+      report.anomaly_rules.alerts_recorded = recorded;
+      report.anomaly_rules.alert_bucket = bucket;
+    }
+    return report;
   }
 
   async function close() {
@@ -712,6 +910,7 @@ export function createAgentMonitoringRuntime({ dataRoot, pool, env = process.env
     snapshot: agentState,
     readyReport: buildReport,
     recordPackUsage,
+    recordSubagentUsage,
     close,
     setGauge(name, value) {
       adapter.setGauge(name, value);
@@ -767,11 +966,31 @@ export function registerAgentMonitoringRoutes(app, { dataRoot, env = process.env
     }
   });
 
+  app.post("/api/agent/monitoring/subagent-usage", async (req, res) => {
+    const token = String(env.FACET_AGENT_EVENT_TOKEN ?? "").trim();
+    const supplied = String(req.headers["x-agent-event-token"] ?? "");
+    if (!(token && supplied === token) && !loopbackRequest(req)) {
+      return res.status(403).json({ error: "agent event ingestion is loopback-only unless FACET_AGENT_EVENT_TOKEN is set" });
+    }
+    const body = req.body ?? {};
+    const inputs = Array.isArray(body.events) ? body.events : [body];
+    if (inputs.length === 0 || inputs.length > 100) return res.status(400).json({ error: "events must contain 1–100 items" });
+    try {
+      const results = [];
+      for (const input of inputs) {
+        results.push(await runtime.recordSubagentUsage(input));
+      }
+      return res.json({ accepted: results.filter((r) => r.ok).length, results });
+    } catch (err) {
+      return res.status(400).json({ error: String(err?.message ?? err) });
+    }
+  });
+
   app.get("/api/agent/monitoring/usage", async (_req, res) => {
     try {
       const report = await runtime.readyReport();
       res.set("Cache-Control", "no-store");
-      res.json({ schema: AGENT_MONITORING_SCHEMA, generated_at: iso(now()), usage: report.usage, subagent: report.subagent, costs: report.costs, billing: report.billing });
+      res.json({ schema: AGENT_MONITORING_SCHEMA, generated_at: iso(now()), usage: report.usage, subagent: report.subagent, costs: report.costs, billing: report.billing, anomaly_rules: report.anomaly_rules });
     } catch (err) {
       res.status(503).json({ error: String(err?.message ?? err) });
     }

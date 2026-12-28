@@ -386,3 +386,7 @@ npx @finddatatechnology/facet publish <packRef> --from https://<你的实例地�
 ## Agent Document：三桶模型与四个发射口
 
 壹座把「一个 agent」看作一份 **Agent Document**：角色预设（persona）+ 技能（skills）+ MCP 工具面（mcpServers）三桶，一份文档四处发射——① 会话预设（在 /studio 画布编辑后直接发射）② pack 草稿（走 pack-authoring 的校验/发布链）③ 舰队模板（装台器按模板装舰队）④ 蓝图（蓝图构造间，试跑签字封签后可售）。能力 spec 见 `openspec/specs/agent-document/spec.md`。
+
+## 监控规则与用量事实
+
+Pack manifest 的 `monitoring.anomaly_criteria` / `monitoring.rules` 支持结构化规则 `{metric, op, threshold, severity?}` 并由 FACET 规则引擎执行/写告警；Pack/Agent 回合 token、成本与子 Agent 使用事实的写入/读取口径见 `docs/pack-monitoring-rules-and-usage-2026-12-28.md`。
