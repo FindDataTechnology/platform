@@ -1,0 +1,13 @@
+# 故事场景证据声明：us-gov-dossier-timeline 两场景（复用既有可复跑探针）。
+# 判据直接调用真实实现 lib/entity-dossier-timeline.js 展开上游档案样例，不读静态文案、不伪造回执。
+scenarios:
+  - story: us-gov-dossier-timeline
+    scenario: acc-gov-tl-1
+    kind: command-succeeds
+    target: node scripts/test-gov-politics-stories.mjs --story us-gov-dossier-timeline --scenario acc-gov-tl-1
+    expect: "pass"
+  - story: us-gov-dossier-timeline
+    scenario: acc-gov-tl-2
+    kind: command-succeeds
+    target: node scripts/test-gov-politics-stories.mjs --story us-gov-dossier-timeline --scenario acc-gov-tl-2
+    expect: "pass"

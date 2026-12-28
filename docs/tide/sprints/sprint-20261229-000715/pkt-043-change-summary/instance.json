@@ -1,0 +1,149 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-043-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补齐 gov-politics 故事 us-gov-dossier-timeline（实体档案的时间线可扩读）的收口证据链：既有实现 lib/entity-dossier-timeline.js 与 scripts/test-gov-politics-stories.mjs 两条场景判据复跑均通过（acc-gov-tl-1 / acc-gov-tl-2 均 pass，单测 10/10 pass），新增 story-evidence change gov-politics-dossier-timeline-evidence 并在蓝图故事上登记 links.changes；蓝图 version 6→7，故事保持 draft 不手改 verified，Goal Loop 扫描不再产出 us-gov-dossier-timeline 缺口。",
+    "changes": [
+      {
+        "area": "openspec/changes/gov-politics-dossier-timeline-evidence/（.openspec.yaml、proposal.md、acceptance.yaml、tasks.md、tasks.yaml、specs/gov-politics-dossier-timeline-evidence/spec.md）",
+        "description": "新增故事证据载体 change：frontmatter 声明 lane=fix、stories=[us-gov-dossier-timeline] 并在正文 ## Stories 登记；acceptance.yaml 以 command-succeeds 将 acc-gov-tl-1 / acc-gov-tl-2 绑定到既有可复跑探针命令；spec delta 锁住按时间排序且每条带来源、条数与档案计数一致、来源冲突并排保留两侧读数不静默丢弃其一、以及判据必须由可复跑探针给出真实读数的口径；tasks.md / tasks.yaml 记录证据载体与验证任务并声明 review_verify: combined。"
+      },
+      {
+        "area": "product-blueprints/gov-politics.yaml",
+        "description": "在 us-gov-dossier-timeline 故事上登记 links.changes: [gov-politics-dossier-timeline-evidence]（附实现指针注释：lib/entity-dossier-timeline.js、lib/entity-dossier-timeline.test.mjs、scripts/test-gov-politics-stories.mjs）；蓝图 version 6→7、updated 置 2026-12-29 并追加 history v7；不改故事正文、acceptance 文本与 status: draft，不手改 verified。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-043-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog）并把 status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-dossier-timeline --scenario acc-gov-tl-1",
+        "result": "pass us-gov-dossier-timeline.acc-gov-tl-1: 6 条事件按时间升序、每条带来源，条数==档案计数 6（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-dossier-timeline --scenario acc-gov-tl-2",
+        "result": "pass us-gov-dossier-timeline.acc-gov-tl-2: 冲突组 conflict-1 并排保留两侧读数（src-wire-a=2023年3月1日表决通过 | src-wire-b=2023年3月5日表决通过），两记录均在时间线 6 条中（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "GOV_STORIES_DOSSIER_FILE=/tmp/entity-dossier-mutated.json node scripts/test-gov-politics-stories.mjs --story us-gov-dossier-timeline --scenario acc-gov-tl-1（变异副本把 counts.events 改为 5）",
+        "result": "fail us-gov-dossier-timeline.acc-gov-tl-1: 展开条数 6 ≠ 档案计数 5（退出码 1，证明判据非空转）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/entity-dossier-timeline.test.mjs",
+        "result": "tests 10 / pass 10 / fail 0 / skipped 0（覆盖排序、计数不符暴露、冲突与相互印证区分、跨源同标题分歧、无来源保留、无日期与降序、nested 包装、解析函数、空档案）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs gov-politics-dossier-timeline-evidence",
+        "result": "gov-politics-dossier-timeline-evidence: 2 scenario declaration(s) valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/gov-politics.yaml",
+        "result": "product-blueprints/gov-politics.yaml: OK — 12 story(ies), version 7；✔ strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate gov-politics-dossier-timeline-evidence --strict",
+        "result": "Change 'gov-politics-dossier-timeline-evidence' is valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change gov-politics-dossier-timeline-evidence",
+        "result": "ensure-purpose: gov-politics-dossier-timeline-evidence 已在 delta spec 带 Purpose（或无需补齐）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; const out = scanRepoGaps({repoRoot: process.cwd(), blueprint: \"gov-politics\", scanChanges: true, limit: 50}); 过滤 us-gov-dossier-timeline'",
+        "result": "{\"total\":32,\"stats\":{\"blueprintsScanned\":1,\"activeChangesScanned\":25,\"changeGaps\":25,\"storyGaps\":7,\"total\":32},\"hits\":[]} — 活跃 change 已挂接，Goal Loop 扫描不再产出 us-gov-dossier-timeline 故事缺口（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'validateObjectDocument({ worktree: process.cwd(), doc: pkt-043 change-summary object doc })'（lib/development-doc-objects.js）",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；errors=[]（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "退出码 1：既有基线 ERROR 均为无关项（facet-bench-observation-readface 场景声明、us-bench-obs-* / us-mcd-agent-device-layer 的跨仓/单侧链接与读不到的 zhiyantai-internal 仓）；输出中 gov-politics-dossier-timeline-evidence 与 us-gov-dossier-timeline 无任何 ERROR（仅存量 deepen-gov-politics/gov-politics-story-evidence 旧 WARN）",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "时间线展开实现 lib/entity-dossier-timeline.js 与场景探针 scripts/test-gov-politics-stories.mjs 为上一批已落地代码（commit 180fc660ba），本次只做证据载体与登记，未改动实现；若后续调整时间线/冲突语义，需同步维护场景判据与 spec delta。",
+      "场景判据读取的是上游档案形状样例 test/fixtures/gov/entity-dossier.json（counts.events=6、乱序事件、bill-vote-2023 跨源冲突），并非 virtual/zhengxin 的带日期真实调用回执；上游故事 us-gov-entity-dossier 仍为 draft，本包只验证其下游时间线展开行为。",
+      "故事状态按蓝图约定保持 draft（未手改 verified/ready），真实 verdict 由 Tide gate/verdict 按落地证据结算；蓝图 updated 为 2026-12-29，gate 证据需为当日或之后产生的才算新鲜。",
+      "node scripts/check-product-blueprint.mjs changes --strict 仍有既有基线 ERROR（与本包无关的并行 change/联邦仓链接），本包未触碰以免扩大范围。"
+    ],
+    "followUps": [
+      "归档 change 时将 specs/gov-politics-dossier-timeline-evidence/spec.md 合并到 openspec/specs/gov-politics-dossier-timeline-evidence/spec.md，并确认 Goal Loop 归档后扫描仍不出现 us-gov-dossier-timeline 缺口。",
+      "上游 us-gov-entity-dossier 拿到带日期真实回执后，复核 test/fixtures/gov/entity-dossier.json 的字段形状并同步更新场景判据与蓝图 updated/version。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "gov-dossier-timeline-proposal",
+      "path": "../../../../../openspec/changes/gov-politics-dossier-timeline-evidence/proposal.md"
+    },
+    {
+      "id": "gov-dossier-timeline-acceptance",
+      "path": "../../../../../openspec/changes/gov-politics-dossier-timeline-evidence/acceptance.yaml"
+    },
+    {
+      "id": "gov-dossier-timeline-spec",
+      "path": "../../../../../openspec/changes/gov-politics-dossier-timeline-evidence/specs/gov-politics-dossier-timeline-evidence/spec.md"
+    },
+    {
+      "id": "gov-dossier-timeline-probe",
+      "path": "../../../../../scripts/test-gov-politics-stories.mjs"
+    },
+    {
+      "id": "entity-dossier-timeline",
+      "path": "../../../../../lib/entity-dossier-timeline.js"
+    },
+    {
+      "id": "entity-dossier-timeline-test",
+      "path": "../../../../../lib/entity-dossier-timeline.test.mjs"
+    },
+    {
+      "id": "entity-dossier-fixture",
+      "path": "../../../../../test/fixtures/gov/entity-dossier.json"
+    },
+    {
+      "id": "gov-politics-blueprint",
+      "path": "../../../../../product-blueprints/gov-politics.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-043 收口：新增故事证据载体 change gov-politics-dossier-timeline-evidence，蓝图 us-gov-dossier-timeline 登记 links.changes（version 6→7，status 保持 draft）；复跑两条场景判据、负例对照与 entity-dossier-timeline 单测 10/10 通过，填入真实验证输出与 refs，status 置 review"
+    }
+  ]
+}
