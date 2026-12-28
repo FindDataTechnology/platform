@@ -1,0 +1,134 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-028-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 us-jc-quota-honest 补齐故事证据载体：对照两条验收场景核验基线已有生成队列与 REST 拒绝实现并真跑通过（acc-jc-10 未登录 401 LOGIN_REQUIRED 缺登录态、车道不可用 422 LANE_UNAVAILABLE 缺车道、额度不足 422 INSUFFICIENT_QUOTA 缺额度且不创建任务；acc-jc-11 六种拒绝形态对比账单逐字节不变、不产生计费记录），新增 change video-creation-quota-honest-evidence（acceptance.yaml 两条 command-succeeds 场景声明 + spec 增量同步），蓝图故事登记 links.changes 并把蓝图升到 version 8；故事 status 保持 draft，不手改 verified。",
+    "changes": [
+      {
+        "area": "openspec/changes/video-creation-quota-honest-evidence/（.openspec.yaml、proposal.md、acceptance.yaml、tasks.md、tasks.yaml、specs/video-creation-quota-honest-evidence/spec.md）与 openspec/specs/video-creation-quota-honest-evidence/spec.md",
+        "description": "新增故事证据载体 change：frontmatter 声明 stories=[us-jc-quota-honest]；acceptance.yaml 以 command-succeeds 把 acc-jc-10 / acc-jc-11 绑定到 `node scripts/test-video-creation-stories.mjs --story us-jc-quota-honest --scenario <id>`；spec 增量/规格锁住两条场景判据（三种拒绝形态具名说明缺登录态/车道/额度且不建任务不写流水；任一拒绝形态对比账单逐字节不变不产生计费记录）与声明/蓝图双侧登记口径。"
+      },
+      {
+        "area": "product-blueprints/video-creation.yaml",
+        "description": "在 us-jc-quota-honest 故事上登记 links.changes: [video-creation-quota-honest-evidence]；蓝图 version 7→8、updated 置 2026-12-29 并追加 history v8；不改故事正文、acceptance 文本与 draft 状态（不手改 verified）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-028-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog）并把 status 置为 review，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-video-creation-stories.mjs --story us-jc-quota-honest --scenario acc-jc-10",
+        "result": "pass us-jc-quota-honest.acc-jc-10: 未登录 401 LOGIN_REQUIRED（missing=login/登录态）、车道不可用 422 LANE_UNAVAILABLE（missing=lane/车道）、额度不足 422 INSUFFICIENT_QUOTA（missing=quota/额度，需要 1 剩余 0）：三种拒绝均明说缺什么，任务列表只有已受理的 jc-10-ok，账单只有 1 条 GENERATE（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-video-creation-stories.mjs --story us-jc-quota-honest --scenario acc-jc-11",
+        "result": "pass us-jc-quota-honest.acc-jc-11: 6 种拒绝形态（未登录/缺 prompt/车道不可用/非法时间/额度不足/重复任务号）对比账单逐字节不变——拒绝前 0 条流水，受理 1 单后始终只有 jc-11-ok 的 1 条 GENERATE（units=1），被拒绝请求均不产生计费记录（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/video-creation-job-queue.test.mjs server/routes/video-creation-pipeline.test.js",
+        "result": "tests 15 / pass 15 / fail 0 / cancelled 0 / skipped 0（9 条队列单测含未登录/拒绝路径不建任务不扣额度、任一拒绝形态不产生计费记录；6 条路由测试含 2 条真实 loopback HTTP：401 缺登录态、422 缺车道/额度，账单只记受理单）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs video-creation-quota-honest-evidence",
+        "result": "video-creation-quota-honest-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/video-creation.yaml",
+        "result": "product-blueprints/video-creation.yaml: OK — 10 story(ies), version 8；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate video-creation-quota-honest-evidence --type change --strict && openspec validate video-creation-quota-honest-evidence --type spec --strict",
+        "result": "Change 'video-creation-quota-honest-evidence' is valid；Specification 'video-creation-quota-honest-evidence' is valid（均 exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; const res = scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"video-creation\", limit: 200 }); ...'",
+        "result": "stats blueprintsScanned=1 / activeChangesScanned=13 / changeGaps=13 / storyGaps=1 / total=14；us-jc-quota-honest 的 story hit 为 0（不再判缺口），仅本 change video-creation-quota-honest-evidence 作为活跃待归档项出现",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白或冲突标记问题",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本次只补故事证据载体（change + acceptance.yaml 声明 + spec 增量 + 蓝图 links/history），不改 lib/video-creation-job-queue.js、server/routes/video-creation-pipeline.js、server.js 或探针脚本的运行时行为；实现复用 2026-12-28 video-creation-job-submit-poll-evidence 已落地代码与测试。",
+      "故事 status 保持 draft，是否 verified 由 Tide gate/verdict 按本 change 的 acceptance.yaml 与实测证据判定；change 仍在活跃区待 Tide 收尾归档。",
+      "鉴权判据用测试 harness 的 authEnabled: true 与 req.user 注入模拟会话，真实登录网关与外部剧创生成服务不在本仓验证范围，未伪造线上实测。",
+      "`node scripts/check-product-blueprint.mjs changes --strict` 仍有基线既有的跨仓/其他活跃 change 违规，与 video-creation 及本 change 无关；video-creation.yaml 本身 strict 通过。"
+    ],
+    "followUps": [
+      "由 Tide 集成门禁/故事裁决按 video-creation-quota-honest-evidence 的 acceptance.yaml 与实测证据结算 us-jc-quota-honest（status 保持 draft，不手改 verified）。",
+      "归档 video-creation-quota-honest-evidence 时确认 specs/video-creation-quota-honest-evidence/spec.md 已合并进 openspec/specs/video-creation-quota-honest-evidence/spec.md（已同步落盘）。",
+      "后续改动 lib/video-creation-job-queue.js 或 server/routes/video-creation-pipeline.js 后重跑两条场景探针与 15 条单测，确认拒绝口径与账单判据未漂移。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "job-queue-lib",
+      "path": "../../../../../lib/video-creation-job-queue.js"
+    },
+    {
+      "id": "pipeline-routes",
+      "path": "../../../../../server/routes/video-creation-pipeline.js"
+    },
+    {
+      "id": "job-queue-tests",
+      "path": "../../../../../lib/video-creation-job-queue.test.mjs"
+    },
+    {
+      "id": "pipeline-route-tests",
+      "path": "../../../../../server/routes/video-creation-pipeline.test.js"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-video-creation-stories.mjs"
+    },
+    {
+      "id": "evidence-acceptance",
+      "path": "../../../../../openspec/changes/video-creation-quota-honest-evidence/acceptance.yaml"
+    },
+    {
+      "id": "evidence-proposal",
+      "path": "../../../../../openspec/changes/video-creation-quota-honest-evidence/proposal.md"
+    },
+    {
+      "id": "evidence-spec",
+      "path": "../../../../../openspec/specs/video-creation-quota-honest-evidence/spec.md"
+    },
+    {
+      "id": "video-creation-blueprint",
+      "path": "../../../../../product-blueprints/video-creation.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-028 补全故事 us-jc-quota-honest：新增 change video-creation-quota-honest-evidence（acceptance.yaml 两条场景声明 + spec 增量并同步），蓝图登记 links.changes 并升 version 8 / history v8（status 保持 draft）；真跑两条场景探针 pass 与 15 条生成队列/路由单测 pass，缺口扫描 story hit 归零，instance 状态置为 review"
+    }
+  ]
+}
