@@ -22,9 +22,9 @@
 ```
 
 - `facet-service.mjs <release 内相对入口> [args...]` 每次启动时解析 `current`，注入 `FACET_RELEASE_DIR`、`FACET_BUILD_SHA`、`FACET_BUILD_AT`、`FACET_WEB_ASSET`、`FACET_WEB_DIST`、`FACET_PACKS_DIR`、`FACET_PROFILES_DIR`，再执行目标入口。**launchd 只指向这个稳定脚本，不再指向任何开发 worktree。**
-- `facet-runtime.mjs sync` 是唯一会变更 `releases/` 与 `current` 的写者：`检查磁盘水位 → fetch origin main → 等 debounce → 用 staging reset + APFS clonefile 物化不可变 release（~1s，失败自动回退 git worktree add）→ 构建/复用 web dist → 语法检查 → 兼容契约校验 → 原子切 current → 重启 launchd 服务 → 轮询 /api/health 校验 buildSha → 失败自动回滚到上一版本并写入 rollbackHistory`。只保留最近 `keepReleases` 个版本。
-- **自保护**：`minFreeBytes`（默认 4 GiB）水位以下 `sync` 会先尝试清理旧 release，仍不够就跳过构建并记录 `lastSkip`；`state.json` / release metadata / lease 使用 `RUNTIME_CONTRACT` 版本契约，未知的新版本会被标成 schema unhealthy 并拒绝覆盖。
-- **租约**：`facet-service.mjs` 为每个子进程写 `leases/<id>.json`（含 releaseDir / pid / heartbeatAt / expiresAt），每 10 秒续约、退出即删；子进程 re-exec 到新 release 时按 argv 跟随。`pruneReleases` 同时检查活租约与 `pgrep -f <releaseDir>`，任一命中就暂缓删除旧 release。
+- `facet-runtime.mjs sync` 是唯一会变更 `releases/` 与 `current` 的写者：`检查磁盘水位 → fetch origin main → 等 debounce → 用 staging reset + APFS clonefile 物化不可变 release（~1s，失败自动回退 git worktree add；clonefile 超时 180s）→ 构建/复用 web dist → 语法检查 → 兼容契约校验 → 原子切 current → 重启 launchd 服务 → 轮询 /api/health 校验 buildSha → 失败自动回滚到上一版本并写入 rollbackHistory`。只保留最近 `keepReleases` 个版本；即使 `active` 已是最新（no-op 路径）也会调用 prune，让此前被长驻进程/租约钉住的旧 release 在引用消失后自动回收。
+- **自保护**：`minFreeBytes`（默认 4 GiB）水位以下 `sync` 会先尝试清理旧 release，仍不够就跳过构建并记录 `lastSkip`；`state.json` / release metadata / lease 使用 `RUNTIME_CONTRACT` 版本契约，未知的新版本会被标成 schema unhealthy 并拒绝覆盖。每次构建的 `build_done` 事件、release metadata 和 sync 日志都会带 `freeBytesAtBuild` / `loadAvgAtBuild`，用于区分算法慢还是磁盘/主机负载饱和。
+- **租约**：`facet-service.mjs` 为每个子进程写 `leases/<id>.json`（含 releaseDir / pid / heartbeatAt / expiresAt），每 10 秒续约、退出即删；子进程 re-exec 到新 release 时按 argv 跟随。`pruneReleases` 同时检查活租约与 `pgrep -f <releaseDir>`，任一命中就暂缓删除旧 release；no-op 触发的后台 prune 对“仍被钉住”不重复写日志。
 - `/api/health` 在由发布启动器拉起时会带上 `buildSha`、`builtAt`、`webAsset`；普通源码直接启动时仍是原来的 `{ok:true, service:"facet"}`。
 
 ## 初始化与配置
@@ -70,7 +70,7 @@ node scripts/facet-runtime.mjs init \
 }
 ```
 
-> 现阶段为了不复制 2.3G 的 root `node_modules`，release 通过符号链接复用共享依赖目录；`/api/health` 与 release metadata 会记录实际构建 SHA 和资产名，确保服务进程身份可验证。
+> 现阶段为了不复制 2.3G 的 root `node_modules`，release 内 `node_modules/` 是逐项符号链接到共享依赖目录的轻量目录；运行时关键依赖（默认必须包含 `pg`）由 `~/.facet/runtime/deps/root/node_modules` 覆盖，避免可变 checkout 的 `npm ci`/缺包直接打断已激活 release。共享目录和 runtime 覆盖目录都缺少关键依赖时构建 fail-fast 并报清晰错误，而不是切流后才 health check 失败回滚。`/api/health` 与 release metadata 会记录实际构建 SHA 和资产名，确保服务进程身份可验证。
 
 ## launchd 约定
 

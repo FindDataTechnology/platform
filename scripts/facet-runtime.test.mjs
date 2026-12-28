@@ -10,10 +10,12 @@ import {
   atomicSymlink,
   checkRuntimeCompatibility,
   cmdInit,
+  cmdActivate,
   cmdSync,
   createLogger,
   diskStatus,
   evaluateDiskGuard,
+  materializeRootNodeModules,
   materializeWebNodeModules,
   parseArgs,
   pruneReleases,
@@ -93,6 +95,8 @@ function initSyncFixture(t) {
   const sharedHost = path.join(root, "shared-host-node-modules");
   const sharedWeb = path.join(root, "shared-web-node-modules");
   for (const dir of [sharedNodeModules, sharedHost, sharedWeb]) fs.mkdirSync(dir, { recursive: true });
+  // The runtime requires pg; a fixture stub is enough for build materialization.
+  writeFile(sharedNodeModules, "pg/index.js", "module.exports = {};\n");
   const config = {
     repo,
     remote: "origin",
@@ -339,6 +343,31 @@ test("materializeWebNodeModules links shared deps but points @platform/core into
     fs.realpathSync(path.join(release, "facet", "packages", "core")),
   );
   assert.equal(fs.realpathSync(path.join(target, "react")), fs.realpathSync(path.join(shared, "react")));
+});
+
+test("materializeRootNodeModules links shared deps and overrides required runtime deps", (t) => {
+  const root = tempDir(t);
+  const shared = path.join(root, "shared-root-node-modules");
+  const overrides = path.join(root, "deps", "root", "node_modules");
+  writeFile(shared, "foo/index.js", "module.exports = 1;\n");
+  writeFile(shared, "pg/index.js", "broken shared pg\n");
+  writeFile(overrides, "pg/index.js", "module.exports = 'runtime pg';\n");
+  const release = path.join(root, "release");
+  fs.mkdirSync(release, { recursive: true });
+  const target = materializeRootNodeModules(release, shared, { overrideNodeModules: overrides });
+  assert.equal(target, path.join(release, "node_modules"));
+  assert.equal(fs.realpathSync(path.join(target, "foo")), fs.realpathSync(path.join(shared, "foo")));
+  assert.equal(fs.realpathSync(path.join(target, "pg")), fs.realpathSync(path.join(overrides, "pg")));
+  assert.match(fs.readFileSync(path.join(target, "pg", "index.js"), "utf8"), /runtime pg/);
+
+  const noPg = path.join(root, "no-pg-node-modules");
+  writeFile(noPg, "foo/index.js", "module.exports = 1;\n");
+  const release2 = path.join(root, "release2");
+  fs.mkdirSync(release2, { recursive: true });
+  assert.throws(
+    () => materializeRootNodeModules(release2, noPg, { overrideNodeModules: null }),
+    /missing required runtime root dependencies: pg/,
+  );
 });
 
 test("releaseProcessesUsing reports live pids referencing a release dir", () => {
@@ -600,8 +629,20 @@ test("sync integration: cache hit reuse, public overlay, rollback, disk-low skip
   assert.equal(fs.existsSync(path.join(firstRelease, ".git")), false, "clonefile release carries no staging .git pointer");
   assert.match(fs.readFileSync(path.join(firstRelease, "facet", "web", "dist", "runtime.html"), "utf8"), /v1/);
 
+  const staleSha = "stale-noop-release";
+  const staleDir = path.join(fx.runtimeDir, "releases", staleSha);
+  writeFile(
+    staleDir,
+    ".facet-release.json",
+    JSON.stringify({ sha: staleSha, builtAt: "2026-12-27T00:00:00.000Z", webAsset: "assets/index-stale.js" }),
+  );
+  const savedKeep = fx.config.keepReleases;
+  fx.config.keepReleases = 1;
   const noop = await sync();
+  fx.config.keepReleases = savedKeep;
   assert.equal(noop.action, "noop");
+  assert.ok(noop.pruned.includes(staleSha), "no-op sync should GC releases that are no longer pinned");
+  assert.equal(fs.existsSync(staleDir), false);
 
   const secondCommit = commitFixture(fx, (repo) => writeFile(repo, "facet/web/public/runtime.html", "<html>v2</html>"), "public overlay");
   const second = await sync();
@@ -613,6 +654,12 @@ test("sync integration: cache hit reuse, public overlay, rollback, disk-low skip
   const stateAfterSecond = JSON.parse(fs.readFileSync(path.join(fx.runtimeDir, "state.json"), "utf8"));
   assert.equal(stateAfterSecond.activeSha, secondCommit.sha);
   assert.equal(stateAfterSecond.previousSha, fx.sha);
+
+  // Re-activating the current release must keep the real previous release.
+  await cmdActivate({ runtimeDir: fx.runtimeDir, config: fx.config, flags: { noRestart: true }, log: fx.log, target: secondCommit.sha });
+  const stateAfterReactivate = JSON.parse(fs.readFileSync(path.join(fx.runtimeDir, "state.json"), "utf8"));
+  assert.equal(stateAfterReactivate.activeSha, secondCommit.sha);
+  assert.equal(stateAfterReactivate.previousSha, fx.sha);
 
   // Third commit: cache miss source change (seeded cache), activation fails health, rolls back.
   const thirdCommit = commitFixture(fx, (repo) => writeFile(repo, "web/src/app.ts", "export const app = 3;\n"), "web source change");

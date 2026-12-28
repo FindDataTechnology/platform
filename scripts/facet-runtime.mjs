@@ -592,7 +592,7 @@ const CLONEFILE_PY = [
 /** APFS directory clone (one clonefile(2) syscall): ~1s for a 27k-file repo
  * tree vs ~5s+ for `git worktree add`, and much less metadata contention under
  * 18-lane load. Falls back to a normal worktree everywhere else. */
-export function cloneTreeWithClonefile(src, dst, { platform = process.platform, spawnFn = spawnSync, timeoutMs = 60000 } = {}) {
+export function cloneTreeWithClonefile(src, dst, { platform = process.platform, spawnFn = spawnSync, timeoutMs = 180000 } = {}) {
   if (platform !== "darwin") return { ok: false, method: "clonefile", error: "clonefile is macOS-only" };
   if (!fs.existsSync(src)) return { ok: false, method: "clonefile", error: `source missing: ${src}` };
   if (fs.existsSync(dst)) return { ok: false, method: "clonefile", error: `destination exists: ${dst}` };
@@ -731,6 +731,52 @@ export function materializeWebNodeModules(releaseDir, sharedWebNodeModules) {
       continue;
     }
     fs.symlinkSync(src, dest, entry.isDirectory() ? "dir" : "file");
+  }
+  return target;
+}
+
+export function materializeRootNodeModules(
+  releaseDir,
+  sharedNodeModules,
+  { overrideNodeModules = null, required = ["pg"] } = {},
+) {
+  const target = path.join(releaseDir, "node_modules");
+  if (!sharedNodeModules || !fs.existsSync(sharedNodeModules)) {
+    throw new Error(`shared root node_modules not found: ${sharedNodeModules || "(not configured)"}`);
+  }
+  fs.rmSync(target, { recursive: true, force: true });
+  fs.mkdirSync(target, { recursive: true });
+  const linkEntry = (src, dest, kind = "dir") => {
+    fs.rmSync(dest, { recursive: true, force: true });
+    fs.symlinkSync(src, dest, kind);
+  };
+  for (const entry of fs.readdirSync(sharedNodeModules, { withFileTypes: true })) {
+    if (entry.name === ".DS_Store") continue;
+    linkEntry(
+      path.join(sharedNodeModules, entry.name),
+      path.join(target, entry.name),
+      entry.isDirectory() ? "dir" : "file",
+    );
+  }
+  // Runtime-critical dependencies are kept in a runtime-owned directory so a
+  // mutable checkout's `npm ci`/partial install cannot break an already
+  // validated release (e.g. missing `pg` -> broker exits after activation).
+  if (overrideNodeModules && fs.existsSync(overrideNodeModules)) {
+    for (const entry of fs.readdirSync(overrideNodeModules, { withFileTypes: true })) {
+      if (entry.name === ".DS_Store") continue;
+      linkEntry(
+        path.join(overrideNodeModules, entry.name),
+        path.join(target, entry.name),
+        entry.isDirectory() ? "dir" : "file",
+      );
+    }
+  }
+  const missing = required.filter((name) => !fs.existsSync(path.join(target, name)));
+  if (missing.length) {
+    throw new Error(
+      `missing required runtime root dependencies: ${missing.join(", ")} ` +
+        `(shared=${sharedNodeModules}, overrides=${overrideNodeModules || "(none)"})`,
+    );
   }
   return target;
 }
@@ -884,11 +930,9 @@ export function buildRelease({ runtimeDir, repo, sha, config, log }) {
   let materialize = null;
   try {
     materialize = materializeReleaseTree({ runtimeDir, repo, sha, releaseDir, log });
-    ensureSymlink(
-      path.join(releaseDir, "node_modules"),
-      config.sharedNodeModules,
-      "shared root node_modules",
-    );
+    materializeRootNodeModules(releaseDir, config.sharedNodeModules, {
+      overrideNodeModules: path.join(runtimeDir, "deps", "root", "node_modules"),
+    });
     ensureSymlink(
       path.join(releaseDir, "web", "node_modules"),
       config.sharedHostWebNodeModules,
@@ -963,6 +1007,8 @@ export function buildRelease({ runtimeDir, repo, sha, config, log }) {
     const webAsset = resolveWebAsset(releaseDir);
     if (!webAsset) throw new Error("web dist index.html has no index-*.js asset");
     const builtAt = new Date().toISOString();
+    const buildDisk = diskStatus(runtimeDir);
+    const loadAvg = os.loadavg().map((n) => Number(n.toFixed(2)));
     const meta = {
       sha,
       builtAt,
@@ -976,6 +1022,8 @@ export function buildRelease({ runtimeDir, repo, sha, config, log }) {
       webBuildMs: webMs,
       cacheKey,
       cacheHit,
+      freeBytesAtBuild: buildDisk.freeBytes ?? null,
+      loadAvgAtBuild: loadAvg,
       contract: {
         name: RUNTIME_CONTRACT.name,
         version: RUNTIME_CONTRACT.version,
@@ -1003,9 +1051,11 @@ export function buildRelease({ runtimeDir, repo, sha, config, log }) {
       webBuilt: builtWeb,
       webAsset,
       builtAt,
+      freeBytesAtBuild: buildDisk.freeBytes ?? null,
+      loadAvgAtBuild: loadAvg,
     };
     log.event?.("build_done", build);
-    log(`release ${shortSha(sha)} built in ${build.totalMs}ms (materialize=${build.materialize} ${build.materializeMs}ms, web=${webMs}ms ${cacheHit ? "cache-hit" : "cache-miss"}, webAsset=${webAsset})`);
+    log(`release ${shortSha(sha)} built in ${build.totalMs}ms (materialize=${build.materialize} ${build.materializeMs}ms, web=${webMs}ms ${cacheHit ? "cache-hit" : "cache-miss"}, webAsset=${webAsset}, free=${buildDisk.freeBytes != null ? humanBytes(buildDisk.freeBytes) : "unknown"}, load=${loadAvg.join("/")})`);
     return { releaseDir, meta, build };
   } catch (err) {
     log.event?.("build_failed", { sha: shortSha(sha), error: err.message, materialize: materialize?.method || null });
@@ -1225,6 +1275,7 @@ export async function activateRelease({
   const meta = readReleaseMeta(releaseDir);
   const priorPreviousSha = state.previousSha || null;
   const priorPreviousPath = state.previousPath || null;
+  const reusingCurrent = Boolean(previous?.sha && previous.sha === sha);
   log.event?.("activate_start", { sha: shortSha(sha), previous: previous ? shortSha(previous.sha) : null });
   log(`activating release ${shortSha(sha)} (previous ${previous ? shortSha(previous.sha) : "none"})`);
   atomicSymlink(releaseDir, currentPath);
@@ -1235,8 +1286,10 @@ export async function activateRelease({
     runtimeSchemaVersion: RUNTIME_CONTRACT.stateVersion,
     activeSha: sha,
     activePath: releaseDir,
-    previousSha: previous?.sha || priorPreviousSha,
-    previousPath: previous?.path || priorPreviousPath,
+    // Re-activating the same release (e.g. repair/restart) must not erase the
+    // real previous release used for rollback and release retention.
+    previousSha: reusingCurrent ? priorPreviousSha : previous?.sha || priorPreviousSha,
+    previousPath: reusingCurrent ? priorPreviousPath : previous?.path || priorPreviousPath,
     activatedAt: new Date().toISOString(),
     pendingSha: null,
     pendingSince: null,
@@ -1340,6 +1393,7 @@ export function pruneReleases({
   releaseInUse = null,
   leases = null,
   now = Date.now(),
+  quietPinned = false,
 }) {
   const releases = listReleases(runtimeDir);
   const activeSha = state.activeSha || readActiveRelease(runtimeDir)?.sha || null;
@@ -1356,12 +1410,14 @@ export function pruneReleases({
     const usingLeases = live.filter((lease) => lease.releaseDir && path.resolve(lease.releaseDir) === path.resolve(release.dir));
     if (pids.length || usingLeases.length) {
       const leaseIds = usingLeases.map((lease) => lease.id || path.basename(lease.file || ""));
-      log(
-        `keeping old release ${shortSha(release.sha)}: still in use` +
-          `${pids.length ? ` by pid(s) ${pids.join(",")}` : ""}` +
-          `${leaseIds.length ? ` by lease(s) ${leaseIds.join(",")}` : ""}`,
-      );
-      log.event?.("prune_kept", { sha: shortSha(release.sha), pids, leaseIds });
+      if (!quietPinned) {
+        log(
+          `keeping old release ${shortSha(release.sha)}: still in use` +
+            `${pids.length ? ` by pid(s) ${pids.join(",")}` : ""}` +
+            `${leaseIds.length ? ` by lease(s) ${leaseIds.join(",")}` : ""}`,
+        );
+        log.event?.("prune_kept", { sha: shortSha(release.sha), pids, leaseIds });
+      }
       continue;
     }
     log(`pruning old release ${shortSha(release.sha)}`);
@@ -1622,9 +1678,18 @@ export async function cmdSync({ runtimeDir, config, flags, log }) {
       state.activePath = active.path;
       state.lastSkip = null;
       writeState(runtimeDir, state);
-      log(`already on latest ${shortSha(sha)}; no-op`);
-      log.event?.("sync_noop", { sha: shortSha(sha) });
-      return { code: 0, action: "noop", sha };
+      // A release kept earlier because an old detached runner/lease still
+      // referenced it must be collected once that process exits, even if no
+      // new commit arrives (previously the no-op path skipped pruning forever).
+      let pruned = [];
+      try {
+        pruned = pruneReleases({ runtimeDir, config, log, state, quietPinned: true });
+      } catch (err) {
+        log(`prune on no-op failed: ${err.message}`);
+      }
+      log(`already on latest ${shortSha(sha)}; no-op${pruned.length ? ` (pruned ${pruned.map(shortSha).join(", ")})` : ""}`);
+      log.event?.("sync_noop", { sha: shortSha(sha), pruned });
+      return { code: 0, action: "noop", sha, pruned };
     }
 
     if (
