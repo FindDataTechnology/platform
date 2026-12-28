@@ -33,6 +33,7 @@ import {
   attentionOverdue,
 } from "../../lib/collab-attention.js";
 import { collectAttentionSources } from "../../lib/collab-attention-sources.js";
+import { createAdmResourcePlanStore } from "../../lib/adm-resource-plan.js";
 import {
   createManualAttentionItem,
   decideAttentionItem,
@@ -52,7 +53,7 @@ export const ATTENTION_USAGE = [
   "  reject  --id <itemId> --actor <id> [--reason <text>]",
   "  assign  --id <itemId> --actor <id> --assignee <id> [--reason <text>]",
   "",
-  "common options: --collaboration-owners <a,b>  --url <postgres-url>  --no-topic",
+  "common options: --collaboration-owners <a,b>  --url <postgres-url>  --root <dir>  --no-topic",
   "kinds: " + ATTENTION_KINDS.join("/"),
 ].join("\n");
 
@@ -265,6 +266,7 @@ export async function attentionMain(argv = [], deps = {}) {
         changes: () => listChanges({ phases: ["landing"] }),
         standardsStore,
         agentMessageStore,
+        admPlanStore: createAdmResourcePlanStore({ root: flags.root ? String(flags.root) : null, env, home: deps.home ?? null }),
         now: ts,
       });
       const sync = await attentionStore.syncDerivedItems({ items: collected.items, profile, now: ts });
@@ -327,6 +329,9 @@ export async function attentionMain(argv = [], deps = {}) {
     }
     if (cmd === "assign" || existing.kind === "standard_revision") standardsStore = createCollabStandardsStore({ url, env });
     if (existing.kind === "goal_decision") goalStore = createGoalLoopStore({ url, env });
+    const admPlanStore = existing.kind === "adm.resource_plan"
+      ? createAdmResourcePlanStore({ root: flags.root ? String(flags.root) : null, env, home: deps.home ?? null })
+      : null;
     if (existing.kind === "fleet_escalation") {
       try { agentMessageStore = makeAgentMessageStore(env); } catch { agentMessageStore = null; }
     }
@@ -340,6 +345,7 @@ export async function attentionMain(argv = [], deps = {}) {
       agentMessageStore,
       standardsStore,
       goalStore,
+      admPlanStore,
       itemId,
       action: cmd,
       actor,

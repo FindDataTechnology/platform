@@ -1,0 +1,128 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-058-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 ability-decision-model 蓝图故事 us-adm-resource-plan-approval 补齐「训练资源计划：预估 → 人批 → 封顶 → 对账」的最小实现与可验证闭环：新增 resource-plan/1 账本与核算库 lib/adm-resource-plan.js（校验 dataset rows≥minRequiredRows、estimate、cap=estimate×1.2、gate；提交 draft→pending_approval；幂等拍板；GPU 分钟到 cap 100% 强停 over_budget 并发告警；结束后写回 actual vs estimate 对账，偏差 >20% 产出 estimate 修订草稿）；把 adm.resource_plan 接入统一 attention queue（新增 kind/label/SLA、来源采集器与 approve/reject 回写 plan 状态），human approve 经既有 decideAttentionItem 链路只出一条决策并在 agent_messages 落 resolved；新增 CLI `facet adm plan submit|list|show|approve|reject` 与 `facet adm train --plan …`。两条验收场景均由真实 CLI/账本/编排器测试与真实 PG 集成测试验证通过。",
+    "changes": [
+      {
+        "area": "lib/adm-resource-plan.js（新增）",
+        "description": "resource-plan/1 账本与核算内核：normalizeResourcePlan 校验 schema/dataset.rows≥minRequiredRows（ADM_PLAN_DATASET_INSUFFICIENT）、estimate.gpuMinutes>0（可选 costUsd）、cap 必须等于 estimate×1.2（ADM_PLAN_CAP_INVALID，缺省自动推导）、非空 gate、owner 必填；submitResourcePlan 把 draft 推到 pending_approval 并原子落盘到 <root>/adm/plans/<planId>.json（含 deadlineAt、decisions、runs、digest 与 plan-audit.jsonl 审计；同内容重复提交幂等，已拍板/异内容冲突）；decideResourcePlan 幂等（同 action 重复返回既有 decision、不重写不重复审计；反向 action 报 ADM_PLAN_ALREADY_DECIDED；draft 拒绝拍板）；runAdmTrain 仅接受 approved plan（未批报 ADM_PLAN_NOT_APPROVED 且不写 run/alert/reconciliation），GPU 分钟 meter 计费到 cap 100% 即强停 over_budget 并追加 adm-alert/1 到 <root>/adm/alerts.jsonl，结束后把 reconciliation（estimate/cap/actual/delta/deviationRatio/threshold/exceedsTolerance）写回 plan.lastReconciliation 与 runs[]，偏差 >20% 生成 resource-plan/1 修订草稿（status=draft，revisionOf=原 planId，estimate=actual，cap=estimate×1.2，不自动提交/不自动执行）；支持注入 trainer 走真实 meter 契约，默认模拟计费标 simulated=true；syncAdmPlanAttention 以 sourceKinds=[adm.resource_plan] 把 pending 计划投影到统一队列；createAdmResourcePlanStore 提供账本门面给 attention 动作编排器。"
+      },
+      {
+        "area": "lib/collab-attention.js、lib/collab-attention-sources.js、lib/collab-attention-actions.js",
+        "description": "统一 attention queue 扩展第 6 种 kind `adm.resource_plan`（label「ADM 训练资源计划」、默认 SLA 24h）；新增来源采集器 attentionItemsFromAdmResourcePlans，仅把 pending_approval 计划映射为稳定 itemId=adm:plan:<planId>、sourceRef=adm:resource-plan:<planId>、owner、deadlineAt、priority 与 estimate/cap/dataset/gate metadata 的待批项；collectAttentionSources 增加可选 admPlanStore 并输出 sources.adm。applySourceAction 新增 adm.resource_plan 的 approve/reject 分支：调用注入的 admPlanStore.decideResourcePlan 回写 plan 状态并返回 sourceResult；动作编排仍由既有 decideAttentionItem 负责幂等 claim、写一条 agent_messages 决策记录并 resolve（重复批准直接命中既有 action 短路，不写第二条决策/消息）。把 work-narrative-topic 改为动态 import，使 actions 模块在无 better-sqlite3 的瘦环境可导入（提供 topicSink 时行为不变）。"
+      },
+      {
+        "area": "facet/cli/adm-commands.mjs 与 facet/cli/facet.js",
+        "description": "新增 `facet adm plan submit --file <resource-plan.json> [--owner] [--root] [--now] [--json]`（校验→pending_approval→同步 attention queue，返回 attention.queued/itemId/sync，队列不可用如实报 queued=false 与错误）、`plan list`、`plan show`、`plan approve|reject --id --actor [--reason]`（经统一 decideAttentionItem 拍板，要求 attention store 可用，写回 plan 账本与 agent_messages 决策记录，支持注入 attentionStore/agentMessageStore/narrativeStore 测试替身）、`train --plan <planId|plan.json> [--gpu-minutes] [--root] [--now] [--json]`（执行已批准计划、封顶强停/告警/对账/修订草稿）。同步更新 ADM_USAGE、facet.js 的 adm 命令目录（usage/subcommands/flags/examples/details）。"
+      },
+      {
+        "area": "facet/collab-attention-routes.js 与 facet/cli/collab-attention-commands.mjs",
+        "description": "把 ADM 资源计划账本接入统一队列既有入口：routes 的 sync/scan 向 collectAttentionSources 传 admPlanStore（默认按 env 解析 <root>/adm/plans），approve/reject action 向 decideAttentionItem 传 admPlanStore；attention CLI 的 scan 传 admPlanStore，approve/reject 遇到 kind=adm.resource_plan 时构造 admPlanStore 并支持 --root 指定账本根目录。"
+      },
+      {
+        "area": "test/adm-resource-plan.test.mjs（新增）",
+        "description": "6 条零第三方依赖测试：resource-plan/1 校验（minRequiredRows/cap=estimate×1.2/gate/owner/非 draft 拒绝）；ac-adm-plan-approval 全链路（CLI submit→pending_approval 落盘+审计、attention 队列出现 kind=adm.resource_plan 待批项带 sourceRef/owner/deadline、collectAttentionSources 同形派生、未批 train 报 ADM_PLAN_NOT_APPROVED 且无 run/alert、首次 approve 产生 1 条决策+1 条 agent_messages resolved、重复 approve 幂等仍 1 条决策/1 条消息、已拍板再提交冲突）；ac-adm-run-cap 全链路（780/600 触及 cap 720 → over_budget+alerts.jsonl 告警、对账 deviationRatio 0.3>0.2 产出 rev-1 草稿 estimate 780/cap 936 且草稿不自动入队/拒不执行；600/500 恰好 100% cap → over_budget 且偏差恰 20% 不出草稿；1050/1000 正常完成不出告警/草稿，且 --plan 支持文件路径）；reject 路径+冲突+待批重复提交幂等；账本级 decideResourcePlan 幂等与注入 trainer meter 封顶后拒绝继续计费；非 pending 计划不投影。"
+      },
+      {
+        "area": "test/collab-attention-core.test.mjs、test/collab-attention-pg.test.mjs、facet/collab-attention-routes.test.mjs",
+        "description": "更新既有测试以覆盖第 6 种 attention kind 与 sources.adm：core 测试新增 adm plan fixture（校验 itemId/sourceRef/owner/deadline/metadata 与 6 kinds 全映射），routes 测试 kinds 断言加入 adm.resource_plan；PG 集成测试新增 adm.resource_plan 全链路（真实 PG attention store + 真实 agent_messages store + narrative store：submit→sync→item→approve 写 1 条 resolved 决策消息、重复 approve 幂等仅 1 条消息 1 条账本决策、narrative 有 attention_approved 事件）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-058-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog）并把 status 置为 review，保留 id/template/objectType/kind/owner 不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/adm-resource-plan.test.mjs",
+        "result": "tests 6 / pass 6 / fail 0 / skipped 0；覆盖 ac-adm-plan-approval（submit→pending_approval、attention 待批项 sourceRef/owner/deadline、未批不执行、重复批准幂等只一条决策且 agent_messages resolved）与 ac-adm-run-cap（780/600 达 cap 720→over_budget+alert、对账写回、偏差 30%>20% 产出 rev-1 草稿；600/500 恰 100% cap→over_budget 偏差 20% 无草稿；1050/1000 completed 无告警无草稿）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/collab-attention-core.test.mjs",
+        "result": "tests 6 / pass 6 / fail 0；6 种 kind 采集器全映射，adm.resource_plan item 的 itemId=adm:plan:adm-plan-demo、sourceRef=adm:resource-plan:adm-plan-demo、owner、deadlineAt 与 metadata.capGpuMinutes=720 校验通过",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/adm-adapter-registry.test.mjs test/adm-dataset.test.mjs test/adm-registry-smoke.test.mjs",
+        "result": "tests 19（2+7+10）/ pass 19 / fail 0；既有 ADM 适配器登记/晋升/回滚、数据集构建与 registry 冒烟回归全过",
+        "status": "passed"
+      },
+      {
+        "command": "TIDE_ALLOW_PG_IN_TESTS=1 node --test test/collab-attention-pg.test.mjs",
+        "result": "tests 5 / pass 5 / fail 0；含新增 adm.resource_plan 真实 PG 集成用例（attention item pending/approved、真实 agent_messages 仅 1 条 resolved 决策、重复 approve 幂等、plan 账本 decisions=1、narrative attention_approved 事件）；需先将工作树 node_modules 软链到主检出再运行",
+        "status": "passed"
+      },
+      {
+        "command": "node --test facet/collab-attention-routes.test.mjs",
+        "result": "tests 9 / pass 9 / fail 0；含 kinds 列表加入 adm.resource_plan 后的路由回归（需 node_modules 软链）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/adm-decision-record.test.mjs test/adm-shadow.test.mjs",
+        "result": "tests 13 / pass 13 / fail 0；node_modules 软链后既有 ADM decision 记录与 shadow/enforce sidecar 回归全过",
+        "status": "passed"
+      },
+      {
+        "command": "node facet/cli/facet.js adm --help",
+        "result": "exit 0；usage 含 plan submit|list|show|approve|reject 与 train，列出 resource-plan/1 校验、attention 待批项、未批拒绝、cap 强停告警与 >20% 修订草稿说明",
+        "status": "passed"
+      },
+      {
+        "command": "node --check <全部改动 JS/MJS 文件> && git diff --check",
+        "result": "syntax-ok；git diff --check exit 0（无空白/冲突标记问题）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本工作树没有 node_modules：facet/collab-attention-routes.test.mjs 与 test/collab-attention-pg.test.mjs 需临时把 node_modules 软链到 /Users/chengsishi/finddata/paas/node_modules（已被 .gitignore 忽略，软链留存于工作树）并以本机 PG 跑临时测试库；不软链时这两类既有测试报第三方包缺失（与本次改动无关的基线环境限制，adm-decision-record/adm-shadow 同因）。新 acceptance 测试 test/adm-resource-plan.test.mjs 不依赖任何第三方包与 PG。",
+      "runAdmTrain 默认走确定性模拟 GPU 分钟计量（simulated=true）并在 CLI 输出中如实标注；真实 GPU 训练执行器未在仓库内实现（蓝图 out_of_scope 不自建训练平台），通过注入 trainer({ plan, meter, capGpuMinutes, estimateGpuMinutes, now }) 回调可接真实训练任务并沿用同一 cap 强停与对账链路。",
+      "`facet adm plan submit` 若本机未配置可用的 PG attention store，会如实返回 attention.queued=false 与错误码（计划仍以 pending_approval 落盘，可由 `facet attention scan` 或重新 `plan approve` 补偿入队并拍板）；`plan approve/reject` 强依赖 attention store + 决策消息链路，不会在队列不可用时静默批准。",
+      "reconciliation 的 actual 为 meter 上报的实际计费量：单次 tick 可越过 cap（例如 780 越过 720）才触发强停；因此恰好卡在 cap 100% 时偏差恒为 20%（不触发 >20% 修订草稿），超过 cap 的 tick 才会产出 >20% 草稿，与验收文本一致。",
+      "新增 attention kind 使 /api/collab/attention/sync|scan 的 sources 对象新增 adm 键（附加字段），已同步更新 core/routes/PG 测试断言；外部若对 sources 做严格键集断言需兼容新增 adm: 0。"
+    ],
+    "followUps": [
+      "把真实训练执行器（GPU 任务/计费上报）接到 runAdmTrain 的 trainer/meter 契约，并决定 over_budget 告警是否同时推送到通知/IM 通道（当前落盘 <root>/adm/alerts.jsonl 并在返回体携带 adm-alert/1）。",
+      "为训练资源计划的管理面（estimate/cap/对账/修订草稿）补 UI 或只读 API 展示；本包只提供 CLI 与 attention queue 投影。",
+      "由 Tide 集成门禁/故事裁决按 acceptance 场景实测证据结算 us-adm-resource-plan-approval（蓝图 status 保持 draft，未手改）。"
+    ]
+  },
+  "refs": [
+    { "id": "adm-resource-plan-lib", "path": "../../../../../lib/adm-resource-plan.js" },
+    { "id": "collab-attention-core", "path": "../../../../../lib/collab-attention.js" },
+    { "id": "collab-attention-sources", "path": "../../../../../lib/collab-attention-sources.js" },
+    { "id": "collab-attention-actions", "path": "../../../../../lib/collab-attention-actions.js" },
+    { "id": "adm-commands-cli", "path": "../../../../../facet/cli/adm-commands.mjs" },
+    { "id": "facet-cli-catalog", "path": "../../../../../facet/cli/facet.js" },
+    { "id": "collab-attention-routes", "path": "../../../../../facet/collab-attention-routes.js" },
+    { "id": "collab-attention-cli", "path": "../../../../../facet/cli/collab-attention-commands.mjs" },
+    { "id": "adm-resource-plan-test", "path": "../../../../../test/adm-resource-plan.test.mjs" },
+    { "id": "collab-attention-core-test", "path": "../../../../../test/collab-attention-core.test.mjs" },
+    { "id": "collab-attention-pg-test", "path": "../../../../../test/collab-attention-pg.test.mjs" },
+    { "id": "collab-attention-routes-test", "path": "../../../../../facet/collab-attention-routes.test.mjs" },
+    { "id": "ability-decision-model-blueprint", "path": "../../../../../product-blueprints/ability-decision-model.yaml" }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-058 补全故事 us-adm-resource-plan-approval：新增 lib/adm-resource-plan.js（resource-plan/1 校验/账本/幂等拍板/cap 强停+告警/对账与 >20% 修订草稿），扩展统一 attention queue（kind adm.resource_plan、采集器、approve/reject 回写与 agent_messages resolve），新增 facet adm plan submit/list/show/approve/reject 与 facet adm train --plan CLI 及 help 目录，新增 acceptance 测试与 PG 集成测试并更新既有 attention 测试；两条场景实测通过，instance 状态置为 review"
+    }
+  ]
+}

@@ -39,6 +39,7 @@ import {
   attentionUrgencyScore,
 } from "../lib/collab-attention.js";
 import { collectAttentionSources } from "../lib/collab-attention-sources.js";
+import { createAdmResourcePlanStore } from "../lib/adm-resource-plan.js";
 import {
   createManualAttentionItem,
   decideAttentionItem,
@@ -140,6 +141,7 @@ export function registerCollabAttentionRoutes(
     emitNotifications = true,
     createTopicSink = null,
     loadChanges = () => listChanges({ phases: ["landing"] }),
+    createAdmPlanStore = () => createAdmResourcePlanStore({ env }),
     collectSources = collectAttentionSources,
     decide = decideAttentionItem,
     createManual = createManualAttentionItem,
@@ -400,6 +402,7 @@ export function registerCollabAttentionRoutes(
             changes: loadChanges,
             standardsStore,
             agentMessageStore,
+            admPlanStore: createAdmPlanStore(),
             now: ts,
           });
           collected.errors = [...creationErrors, ...(collected.errors ?? [])];
@@ -529,6 +532,7 @@ export function registerCollabAttentionRoutes(
             agentMessageStore,
             standardsStore,
             goalStore,
+            admPlanStore: createAdmPlanStore(),
             itemId: req.params?.id,
             action,
             actor,
