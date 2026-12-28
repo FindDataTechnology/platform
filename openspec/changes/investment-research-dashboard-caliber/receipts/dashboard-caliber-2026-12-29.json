@@ -1,0 +1,3534 @@
+{
+  "schema": "investment-dashboard-caliber-receipt/1",
+  "story": "us-inv-dashboard-caliber",
+  "receipt_date": "2026-12-29",
+  "captured_at": "2026-12-28T18:02:57.013Z",
+  "legacy_evidence_file": {
+    "name": "domain-demo-readings.snapshot.json",
+    "present": false,
+    "note": "产品蓝图 solves 第三条原引的 domain-demo-readings.snapshot.json 在本仓不存在；本回执是新的同源校准带日期回执（涵盖看板读数 vs alerts_list_series 逐点 latest_date 对照）。"
+  },
+  "source": {
+    "endpoint": "https://mcp.finddatatech.cloud/fd-daas-mcp/mcp",
+    "wiring": {
+      "path": "facet/cli/work-mcp.mjs buildWorkMcpPlan (capability-set/1 → ACP mcpServers row)",
+      "source": "market-catalog",
+      "catalog_entry": "fd-daas-mcp",
+      "config_template_url": "https://mcp.finddatatech.cloud/fd-daas-mcp/mcp",
+      "auth_template": "Bearer <your_token>",
+      "placeholder_replaced": true,
+      "credential": "operator MCP invocation key (value redacted)",
+      "transport": "http"
+    },
+    "server": {
+      "name": "fd-mcp-gateway:fd-daas-mcp",
+      "version": "0.1.0",
+      "protocolVersion": "2025-03-26"
+    },
+    "alerts_list_series": {
+      "called_at": "2026-12-28T18:02:23.334Z",
+      "series_count": 386,
+      "observations_count": 320,
+      "targets": [
+        {
+          "table": "observations",
+          "source": "astock",
+          "function_name": "stock_zh_a_hist",
+          "indicator": "000001_close",
+          "row_count": 8476,
+          "latest_date": "2026-11-18"
+        },
+        {
+          "table": "observations",
+          "source": "astock",
+          "function_name": "stock_zh_a_hist",
+          "indicator": "000001_ma10",
+          "row_count": 8459,
+          "latest_date": "2026-11-06"
+        },
+        {
+          "table": "observations",
+          "source": "astock",
+          "function_name": "index_zh_a_hist",
+          "indicator": "000300_close",
+          "row_count": 5304,
+          "latest_date": "2026-11-06"
+        }
+      ],
+      "alerts_tools_exposed": [
+        "alerts_list_series",
+        "alerts_get_series_latest",
+        "alerts_list_alert_rules",
+        "alerts_list_channels",
+        "alerts_list_events"
+      ]
+    },
+    "alerts_get_series_latest": {
+      "tool_exposed": true,
+      "args_template": {
+        "source_table": "observations",
+        "date_column": "date",
+        "value_column": "value",
+        "limit": 5
+      },
+      "targets": [
+        {
+          "indicator": "000001_close",
+          "source": "astock",
+          "called_at": "2026-12-28T18:02:33.941Z",
+          "request": {
+            "source_table": "observations",
+            "date_column": "date",
+            "value_column": "value",
+            "limit": 5,
+            "series_filter_json": {
+              "indicator": "000001_close",
+              "source": "astock"
+            }
+          },
+          "rows": [
+            {
+              "date": "2026-11-18",
+              "value": "12.2"
+            },
+            {
+              "date": "2026-11-17",
+              "value": "12.25"
+            },
+            {
+              "date": "2026-11-16",
+              "value": "12.3"
+            },
+            {
+              "date": "2026-11-13",
+              "value": "12.07"
+            },
+            {
+              "date": "2026-11-12",
+              "value": "11.79"
+            }
+          ]
+        },
+        {
+          "indicator": "000001_ma10",
+          "source": "astock",
+          "called_at": "2026-12-28T18:02:44.852Z",
+          "request": {
+            "source_table": "observations",
+            "date_column": "date",
+            "value_column": "value",
+            "limit": 5,
+            "series_filter_json": {
+              "indicator": "000001_ma10",
+              "source": "astock"
+            }
+          },
+          "rows": [
+            {
+              "date": "2026-11-06",
+              "value": "11.576"
+            },
+            {
+              "date": "2026-11-05",
+              "value": "11.515"
+            },
+            {
+              "date": "2026-11-04",
+              "value": "11.481"
+            },
+            {
+              "date": "2026-11-03",
+              "value": "11.447999999999999"
+            },
+            {
+              "date": "2026-11-02",
+              "value": "11.415"
+            }
+          ]
+        },
+        {
+          "indicator": "000300_close",
+          "source": "astock",
+          "called_at": "2026-12-28T18:02:50.910Z",
+          "request": {
+            "source_table": "observations",
+            "date_column": "date",
+            "value_column": "value",
+            "limit": 5,
+            "series_filter_json": {
+              "indicator": "000300_close",
+              "source": "astock"
+            }
+          },
+          "rows": [
+            {
+              "date": "2026-11-06",
+              "value": "4054.28"
+            },
+            {
+              "date": "2026-11-05",
+              "value": "4113.41"
+            },
+            {
+              "date": "2026-11-04",
+              "value": "4101.34"
+            },
+            {
+              "date": "2026-11-03",
+              "value": "4008.87"
+            },
+            {
+              "date": "2026-11-02",
+              "value": "4016.92"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "dashboard_refresh": {
+    "at": "2026-12-28T18:02:57.013Z",
+    "method": "POST",
+    "endpoint": "POST /api/investment-research/dashboard/refresh",
+    "status": 200,
+    "request": {
+      "series_count": 320,
+      "latest_targets": [
+        {
+          "indicator": "000001_close",
+          "source": "astock",
+          "rows": [
+            {
+              "date": "2026-11-18",
+              "value": "12.2"
+            },
+            {
+              "date": "2026-11-17",
+              "value": "12.25"
+            },
+            {
+              "date": "2026-11-16",
+              "value": "12.3"
+            },
+            {
+              "date": "2026-11-13",
+              "value": "12.07"
+            },
+            {
+              "date": "2026-11-12",
+              "value": "11.79"
+            }
+          ]
+        },
+        {
+          "indicator": "000001_ma10",
+          "source": "astock",
+          "rows": [
+            {
+              "date": "2026-11-06",
+              "value": "11.576"
+            },
+            {
+              "date": "2026-11-05",
+              "value": "11.515"
+            },
+            {
+              "date": "2026-11-04",
+              "value": "11.481"
+            },
+            {
+              "date": "2026-11-03",
+              "value": "11.447999999999999"
+            },
+            {
+              "date": "2026-11-02",
+              "value": "11.415"
+            }
+          ]
+        },
+        {
+          "indicator": "000300_close",
+          "source": "astock",
+          "rows": [
+            {
+              "date": "2026-11-06",
+              "value": "4054.28"
+            },
+            {
+              "date": "2026-11-05",
+              "value": "4113.41"
+            },
+            {
+              "date": "2026-11-04",
+              "value": "4101.34"
+            },
+            {
+              "date": "2026-11-03",
+              "value": "4008.87"
+            },
+            {
+              "date": "2026-11-02",
+              "value": "4016.92"
+            }
+          ]
+        }
+      ],
+      "refreshed_at": "2026-12-28T18:02:57.013Z"
+    },
+    "body": {
+      "ok": true,
+      "schema": "investment-dashboard-caliber/1",
+      "refreshed_at": "2026-12-28T18:02:57.013Z",
+      "refresh_date": "2026-12-28",
+      "total": 320,
+      "count": 320,
+      "filters": [
+        {
+          "key": "indicator",
+          "label": "指标",
+          "type": "text",
+          "placeholder": "按指标筛选（如 000001_close）",
+          "testId": "inv-dash-filter-indicator"
+        },
+        {
+          "key": "source",
+          "label": "来源",
+          "type": "select",
+          "options": [
+            {
+              "label": "astock",
+              "value": "astock"
+            }
+          ],
+          "testId": "inv-dash-filter-source"
+        }
+      ],
+      "readings_count": 320,
+      "readings_digest_sha256": "e7ef9bbabfb996e1a2c1143dddbb54295f13db2d96ebd7171f7f4a0e42894575",
+      "target_readings": [
+        {
+          "cell_id": "cell:astock:000001_close",
+          "indicator": "000001_close",
+          "source": "astock",
+          "series_key": "astock:000001_close",
+          "table": "observations",
+          "row_count": 8476,
+          "function_name": "stock_zh_a_hist",
+          "value": 12.2,
+          "value_display": "12.2",
+          "value_date": "2026-11-18",
+          "value_date_matches_latest": true,
+          "latest_date": "2026-11-18",
+          "refresh_time": "2026-11-18",
+          "refreshed_at": "2026-12-28T18:02:57.013Z",
+          "source_label": "fd-daas-mcp · alerts_list_series + alerts_get_series_latest",
+          "source_tool": "fd-daas-mcp · alerts_list_series",
+          "latest_tool": "fd-daas-mcp · alerts_get_series_latest"
+        },
+        {
+          "cell_id": "cell:astock:000001_ma10",
+          "indicator": "000001_ma10",
+          "source": "astock",
+          "series_key": "astock:000001_ma10",
+          "table": "observations",
+          "row_count": 8459,
+          "function_name": "stock_zh_a_hist",
+          "value": 11.576,
+          "value_display": "11.576",
+          "value_date": "2026-11-06",
+          "value_date_matches_latest": true,
+          "latest_date": "2026-11-06",
+          "refresh_time": "2026-11-06",
+          "refreshed_at": "2026-12-28T18:02:57.013Z",
+          "source_label": "fd-daas-mcp · alerts_list_series + alerts_get_series_latest",
+          "source_tool": "fd-daas-mcp · alerts_list_series",
+          "latest_tool": "fd-daas-mcp · alerts_get_series_latest"
+        },
+        {
+          "cell_id": "cell:astock:000300_close",
+          "indicator": "000300_close",
+          "source": "astock",
+          "series_key": "astock:000300_close",
+          "table": "observations",
+          "row_count": 5304,
+          "function_name": "index_zh_a_hist",
+          "value": 4054.28,
+          "value_display": "4054.28",
+          "value_date": "2026-11-06",
+          "value_date_matches_latest": true,
+          "latest_date": "2026-11-06",
+          "refresh_time": "2026-11-06",
+          "refreshed_at": "2026-12-28T18:02:57.013Z",
+          "source_label": "fd-daas-mcp · alerts_list_series + alerts_get_series_latest",
+          "source_tool": "fd-daas-mcp · alerts_list_series",
+          "latest_tool": "fd-daas-mcp · alerts_get_series_latest"
+        }
+      ],
+      "target_kpi_metrics": [
+        {
+          "key": "astock:000001_close",
+          "label": "000001_close",
+          "value": "12.2",
+          "hint": "刷新时间 2026-11-18",
+          "source": "astock"
+        },
+        {
+          "key": "astock:000001_ma10",
+          "label": "000001_ma10",
+          "value": "11.576",
+          "hint": "刷新时间 2026-11-06",
+          "source": "astock"
+        },
+        {
+          "key": "astock:000300_close",
+          "label": "000300_close",
+          "value": "4054.28",
+          "hint": "刷新时间 2026-11-06",
+          "source": "astock"
+        }
+      ],
+      "target_grid_widgets": [
+        {
+          "id": "widget:astock:000001_close",
+          "title": "000001_close · astock",
+          "colSpan": 1,
+          "testId": "dashboard-cell-astock:000001_close",
+          "data": {
+            "cell_id": "cell:astock:000001_close",
+            "indicator": "000001_close",
+            "source": "astock",
+            "series_key": "astock:000001_close",
+            "value": 12.2,
+            "value_display": "12.2",
+            "latest_date": "2026-11-18",
+            "refresh_time": "2026-11-18",
+            "source_label": "fd-daas-mcp · alerts_list_series + alerts_get_series_latest"
+          }
+        },
+        {
+          "id": "widget:astock:000001_ma10",
+          "title": "000001_ma10 · astock",
+          "colSpan": 1,
+          "testId": "dashboard-cell-astock:000001_ma10",
+          "data": {
+            "cell_id": "cell:astock:000001_ma10",
+            "indicator": "000001_ma10",
+            "source": "astock",
+            "series_key": "astock:000001_ma10",
+            "value": 11.576,
+            "value_display": "11.576",
+            "latest_date": "2026-11-06",
+            "refresh_time": "2026-11-06",
+            "source_label": "fd-daas-mcp · alerts_list_series + alerts_get_series_latest"
+          }
+        },
+        {
+          "id": "widget:astock:000300_close",
+          "title": "000300_close · astock",
+          "colSpan": 1,
+          "testId": "dashboard-cell-astock:000300_close",
+          "data": {
+            "cell_id": "cell:astock:000300_close",
+            "indicator": "000300_close",
+            "source": "astock",
+            "series_key": "astock:000300_close",
+            "value": 4054.28,
+            "value_display": "4054.28",
+            "latest_date": "2026-11-06",
+            "refresh_time": "2026-11-06",
+            "source_label": "fd-daas-mcp · alerts_list_series + alerts_get_series_latest"
+          }
+        }
+      ]
+    }
+  },
+  "filter_check": {
+    "at": "2026-12-28T18:02:57.026Z",
+    "method": "GET",
+    "endpoint": "GET /api/investment-research/dashboard?indicator=000001_close",
+    "request": {
+      "query": {
+        "indicator": "000001_close"
+      }
+    },
+    "status": 200,
+    "body": {
+      "ok": true,
+      "schema": "investment-dashboard-caliber/1",
+      "generated_at": "2026-12-28T18:02:57.028Z",
+      "refreshed_at": "2026-12-28T18:02:57.013Z",
+      "refresh_date": "2026-12-28",
+      "total": 320,
+      "count": 1,
+      "filter": {
+        "indicator": "000001_close",
+        "source": null
+      },
+      "filters": [
+        {
+          "key": "indicator",
+          "label": "指标",
+          "type": "text",
+          "placeholder": "按指标筛选（如 000001_close）",
+          "testId": "inv-dash-filter-indicator"
+        },
+        {
+          "key": "source",
+          "label": "来源",
+          "type": "select",
+          "options": [
+            {
+              "label": "astock",
+              "value": "astock"
+            }
+          ],
+          "testId": "inv-dash-filter-source"
+        }
+      ],
+      "readings": [
+        {
+          "cell_id": "cell:astock:000001_close",
+          "indicator": "000001_close",
+          "source": "astock",
+          "series_key": "astock:000001_close",
+          "table": "observations",
+          "row_count": 8476,
+          "function_name": "stock_zh_a_hist",
+          "value": 12.2,
+          "value_display": "12.2",
+          "value_date": "2026-11-18",
+          "value_date_matches_latest": true,
+          "latest_date": "2026-11-18",
+          "refresh_time": "2026-11-18",
+          "refreshed_at": "2026-12-28T18:02:57.013Z",
+          "source_label": "fd-daas-mcp · alerts_list_series + alerts_get_series_latest",
+          "source_tool": "fd-daas-mcp · alerts_list_series",
+          "latest_tool": "fd-daas-mcp · alerts_get_series_latest"
+        }
+      ],
+      "kpi": {
+        "metrics": [
+          {
+            "key": "astock:000001_close",
+            "label": "000001_close",
+            "value": "12.2",
+            "hint": "刷新时间 2026-11-18",
+            "source": "astock"
+          }
+        ]
+      },
+      "grid": {
+        "widgets": [
+          {
+            "id": "widget:astock:000001_close",
+            "title": "000001_close · astock",
+            "colSpan": 1,
+            "testId": "dashboard-cell-astock:000001_close",
+            "data": {
+              "cell_id": "cell:astock:000001_close",
+              "indicator": "000001_close",
+              "source": "astock",
+              "series_key": "astock:000001_close",
+              "value": 12.2,
+              "value_display": "12.2",
+              "latest_date": "2026-11-18",
+              "refresh_time": "2026-11-18",
+              "source_label": "fd-daas-mcp · alerts_list_series + alerts_get_series_latest"
+            }
+          }
+        ]
+      },
+      "calibration": null
+    }
+  },
+  "negative_controls": {
+    "tampered_calibration": {
+      "at": "2026-12-28T18:02:57.030Z",
+      "method": "POST",
+      "endpoint": "POST /api/investment-research/dashboard/calibrate",
+      "request": {
+        "series_count": 320,
+        "tampered": {
+          "series_key": "astock:000001_close",
+          "dashboard_latest_date": "2026-11-18",
+          "series_latest_date": "2000-01-01"
+        }
+      },
+      "status": 200,
+      "body": {
+        "ok": true,
+        "schema": "investment-dashboard-caliber/1",
+        "calibrated_at": "2026-12-28T18:02:57.031Z",
+        "refreshed_at": "2026-12-28T18:02:57.013Z",
+        "checked": 320,
+        "matched": 319,
+        "mismatched": 1,
+        "all_match": false,
+        "mismatches": [
+          {
+            "series_key": "astock:000001_close",
+            "indicator": "000001_close",
+            "source": "astock",
+            "dashboard_latest_date": "2026-11-18",
+            "dashboard_refresh_time": "2026-11-18",
+            "series_latest_date": "2000-01-01",
+            "reasons": [
+              "latest_date 不一致：看板 2026-11-18 vs 系列 2000-01-01",
+              "刷新时间不一致：看板 2026-11-18 vs 系列 latest_date 2000-01-01",
+              "最新行日期不一致：读数 2026-11-18 vs 系列 latest_date 2000-01-01"
+            ]
+          }
+        ]
+      }
+    },
+    "absent_indicator_filter": {
+      "at": "2026-12-28T18:02:57.029Z",
+      "method": "GET",
+      "endpoint": "GET /api/investment-research/dashboard?indicator=000000_nonexistent",
+      "request": {
+        "query": {
+          "indicator": "000000_nonexistent"
+        }
+      },
+      "status": 200,
+      "body": {
+        "ok": true,
+        "schema": "investment-dashboard-caliber/1",
+        "total": 320,
+        "count": 0,
+        "readings": []
+      }
+    }
+  },
+  "calibration": {
+    "fresh_alerts_list_series": {
+      "called_at": "2026-12-28T18:02:57.034Z",
+      "series_count": 386,
+      "observations_count": 320
+    },
+    "at": "2026-12-28T18:03:07.000Z",
+    "method": "POST",
+    "endpoint": "POST /api/investment-research/dashboard/calibrate",
+    "request": {
+      "series_count": 320
+    },
+    "status": 200,
+    "body": {
+      "ok": true,
+      "schema": "investment-dashboard-caliber/1",
+      "calibrated_at": "2026-12-28T18:03:07.002Z",
+      "checked": 320,
+      "matched": 320,
+      "mismatched": 0,
+      "fresh_series_count": 320,
+      "untracked_count": 0,
+      "untracked_series": [],
+      "all_match": true,
+      "mismatches": [],
+      "points": [
+        {
+          "series_key": "astock:000001_close",
+          "indicator": "000001_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-18",
+          "dashboard_refresh_time": "2026-11-18",
+          "series_latest_date": "2026-11-18",
+          "match": true
+        },
+        {
+          "series_key": "astock:000001_ma10",
+          "indicator": "000001_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:000001_ma20",
+          "indicator": "000001_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:000001_ma5",
+          "indicator": "000001_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:000001_rsi14",
+          "indicator": "000001_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:000300_close",
+          "indicator": "000300_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:000300_ma10",
+          "indicator": "000300_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:000300_ma20",
+          "indicator": "000300_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:000300_ma5",
+          "indicator": "000300_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:000300_rsi14",
+          "indicator": "000300_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:000333_close",
+          "indicator": "000333_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:000333_ma10",
+          "indicator": "000333_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:000333_ma20",
+          "indicator": "000333_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:000333_ma5",
+          "indicator": "000333_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:000333_rsi14",
+          "indicator": "000333_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:000538_close",
+          "indicator": "000538_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:000538_ma10",
+          "indicator": "000538_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:000538_ma20",
+          "indicator": "000538_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:000538_ma5",
+          "indicator": "000538_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:000538_rsi14",
+          "indicator": "000538_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:000568_close",
+          "indicator": "000568_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:000568_ma10",
+          "indicator": "000568_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:000568_ma20",
+          "indicator": "000568_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:000568_ma5",
+          "indicator": "000568_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:000568_rsi14",
+          "indicator": "000568_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:000651_close",
+          "indicator": "000651_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:000651_ma10",
+          "indicator": "000651_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:000651_ma20",
+          "indicator": "000651_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:000651_ma5",
+          "indicator": "000651_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:000651_rsi14",
+          "indicator": "000651_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:000725_close",
+          "indicator": "000725_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:000725_ma10",
+          "indicator": "000725_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:000725_ma20",
+          "indicator": "000725_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:000725_ma5",
+          "indicator": "000725_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:000725_rsi14",
+          "indicator": "000725_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:000858_close",
+          "indicator": "000858_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-18",
+          "dashboard_refresh_time": "2026-11-18",
+          "series_latest_date": "2026-11-18",
+          "match": true
+        },
+        {
+          "series_key": "astock:000858_ma10",
+          "indicator": "000858_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:000858_ma20",
+          "indicator": "000858_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:000858_ma5",
+          "indicator": "000858_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:000858_rsi14",
+          "indicator": "000858_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:000905_close",
+          "indicator": "000905_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:000905_ma10",
+          "indicator": "000905_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:000905_ma20",
+          "indicator": "000905_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:000905_ma5",
+          "indicator": "000905_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:000905_rsi14",
+          "indicator": "000905_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:002028_close",
+          "indicator": "002028_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002028_ma10",
+          "indicator": "002028_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002028_ma20",
+          "indicator": "002028_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002028_ma5",
+          "indicator": "002028_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002028_rsi14",
+          "indicator": "002028_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002050_close",
+          "indicator": "002050_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002050_ma10",
+          "indicator": "002050_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002050_ma20",
+          "indicator": "002050_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002050_ma5",
+          "indicator": "002050_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002050_rsi14",
+          "indicator": "002050_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002202_close",
+          "indicator": "002202_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002202_ma10",
+          "indicator": "002202_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002202_ma20",
+          "indicator": "002202_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002202_ma5",
+          "indicator": "002202_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002202_rsi14",
+          "indicator": "002202_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002242_close",
+          "indicator": "002242_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002242_ma10",
+          "indicator": "002242_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002242_ma20",
+          "indicator": "002242_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002242_ma5",
+          "indicator": "002242_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002242_rsi14",
+          "indicator": "002242_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002371_close",
+          "indicator": "002371_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002371_ma10",
+          "indicator": "002371_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002371_ma20",
+          "indicator": "002371_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002371_ma5",
+          "indicator": "002371_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002371_rsi14",
+          "indicator": "002371_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002384_close",
+          "indicator": "002384_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002384_ma10",
+          "indicator": "002384_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002384_ma20",
+          "indicator": "002384_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002384_ma5",
+          "indicator": "002384_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002384_rsi14",
+          "indicator": "002384_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002415_close",
+          "indicator": "002415_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:002415_ma10",
+          "indicator": "002415_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:002415_ma20",
+          "indicator": "002415_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:002415_ma5",
+          "indicator": "002415_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:002415_rsi14",
+          "indicator": "002415_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:002422_close",
+          "indicator": "002422_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002422_ma10",
+          "indicator": "002422_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002422_ma20",
+          "indicator": "002422_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002422_ma5",
+          "indicator": "002422_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002422_rsi14",
+          "indicator": "002422_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002429_close",
+          "indicator": "002429_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002429_ma10",
+          "indicator": "002429_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002429_ma20",
+          "indicator": "002429_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002429_ma5",
+          "indicator": "002429_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002429_rsi14",
+          "indicator": "002429_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002463_close",
+          "indicator": "002463_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002463_ma10",
+          "indicator": "002463_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002463_ma20",
+          "indicator": "002463_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002463_ma5",
+          "indicator": "002463_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002463_rsi14",
+          "indicator": "002463_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002475_close",
+          "indicator": "002475_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002475_ma10",
+          "indicator": "002475_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002475_ma20",
+          "indicator": "002475_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002475_ma5",
+          "indicator": "002475_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002475_rsi14",
+          "indicator": "002475_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002821_close",
+          "indicator": "002821_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002821_ma10",
+          "indicator": "002821_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002821_ma20",
+          "indicator": "002821_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002821_ma5",
+          "indicator": "002821_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:002821_rsi14",
+          "indicator": "002821_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:300308_close",
+          "indicator": "300308_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:300308_ma10",
+          "indicator": "300308_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:300308_ma20",
+          "indicator": "300308_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:300308_ma5",
+          "indicator": "300308_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:300308_rsi14",
+          "indicator": "300308_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600030_close",
+          "indicator": "600030_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:600030_ma10",
+          "indicator": "600030_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:600030_ma20",
+          "indicator": "600030_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:600030_ma5",
+          "indicator": "600030_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:600030_rsi14",
+          "indicator": "600030_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:600036_close",
+          "indicator": "600036_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:600036_ma10",
+          "indicator": "600036_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:600036_ma20",
+          "indicator": "600036_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:600036_ma5",
+          "indicator": "600036_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:600036_rsi14",
+          "indicator": "600036_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:600060_close",
+          "indicator": "600060_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600060_ma10",
+          "indicator": "600060_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600060_ma20",
+          "indicator": "600060_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600060_ma5",
+          "indicator": "600060_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600060_rsi14",
+          "indicator": "600060_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600089_close",
+          "indicator": "600089_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600089_ma10",
+          "indicator": "600089_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600089_ma20",
+          "indicator": "600089_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600089_ma5",
+          "indicator": "600089_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600089_rsi14",
+          "indicator": "600089_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600111_close",
+          "indicator": "600111_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600111_ma10",
+          "indicator": "600111_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600111_ma20",
+          "indicator": "600111_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600111_ma5",
+          "indicator": "600111_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600111_rsi14",
+          "indicator": "600111_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600196_close",
+          "indicator": "600196_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600196_ma10",
+          "indicator": "600196_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600196_ma20",
+          "indicator": "600196_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600196_ma5",
+          "indicator": "600196_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600196_rsi14",
+          "indicator": "600196_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600276_close",
+          "indicator": "600276_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:600276_ma10",
+          "indicator": "600276_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:600276_ma20",
+          "indicator": "600276_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:600276_ma5",
+          "indicator": "600276_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:600276_rsi14",
+          "indicator": "600276_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:600406_close",
+          "indicator": "600406_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600406_ma10",
+          "indicator": "600406_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600406_ma20",
+          "indicator": "600406_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600406_ma5",
+          "indicator": "600406_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600406_rsi14",
+          "indicator": "600406_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600436_close",
+          "indicator": "600436_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600436_ma10",
+          "indicator": "600436_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600436_ma20",
+          "indicator": "600436_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600436_ma5",
+          "indicator": "600436_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600436_rsi14",
+          "indicator": "600436_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600519_close",
+          "indicator": "600519_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-18",
+          "dashboard_refresh_time": "2026-11-18",
+          "series_latest_date": "2026-11-18",
+          "match": true
+        },
+        {
+          "series_key": "astock:600519_ma10",
+          "indicator": "600519_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:600519_ma20",
+          "indicator": "600519_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:600519_ma5",
+          "indicator": "600519_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:600519_rsi14",
+          "indicator": "600519_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:600690_close",
+          "indicator": "600690_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600690_ma10",
+          "indicator": "600690_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600690_ma20",
+          "indicator": "600690_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600690_ma5",
+          "indicator": "600690_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600690_rsi14",
+          "indicator": "600690_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600809_close",
+          "indicator": "600809_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600809_ma10",
+          "indicator": "600809_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600809_ma20",
+          "indicator": "600809_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600809_ma5",
+          "indicator": "600809_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600809_rsi14",
+          "indicator": "600809_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600839_close",
+          "indicator": "600839_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600839_ma10",
+          "indicator": "600839_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600839_ma20",
+          "indicator": "600839_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600839_ma5",
+          "indicator": "600839_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600839_rsi14",
+          "indicator": "600839_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600885_close",
+          "indicator": "600885_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600885_ma10",
+          "indicator": "600885_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600885_ma20",
+          "indicator": "600885_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600885_ma5",
+          "indicator": "600885_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600885_rsi14",
+          "indicator": "600885_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600887_close",
+          "indicator": "600887_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-18",
+          "dashboard_refresh_time": "2026-11-18",
+          "series_latest_date": "2026-11-18",
+          "match": true
+        },
+        {
+          "series_key": "astock:600887_ma10",
+          "indicator": "600887_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:600887_ma20",
+          "indicator": "600887_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:600887_ma5",
+          "indicator": "600887_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:600887_rsi14",
+          "indicator": "600887_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:600919_close",
+          "indicator": "600919_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600919_ma10",
+          "indicator": "600919_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600919_ma20",
+          "indicator": "600919_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600919_ma5",
+          "indicator": "600919_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600919_rsi14",
+          "indicator": "600919_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600988_close",
+          "indicator": "600988_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600988_ma10",
+          "indicator": "600988_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600988_ma20",
+          "indicator": "600988_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600988_ma5",
+          "indicator": "600988_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600988_rsi14",
+          "indicator": "600988_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600999_close",
+          "indicator": "600999_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600999_ma10",
+          "indicator": "600999_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600999_ma20",
+          "indicator": "600999_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600999_ma5",
+          "indicator": "600999_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:600999_rsi14",
+          "indicator": "600999_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601012_close",
+          "indicator": "601012_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:601012_ma10",
+          "indicator": "601012_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:601012_ma20",
+          "indicator": "601012_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:601012_ma5",
+          "indicator": "601012_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:601012_rsi14",
+          "indicator": "601012_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:601138_close",
+          "indicator": "601138_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601138_ma10",
+          "indicator": "601138_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601138_ma20",
+          "indicator": "601138_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601138_ma5",
+          "indicator": "601138_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601138_rsi14",
+          "indicator": "601138_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601166_close",
+          "indicator": "601166_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601166_ma10",
+          "indicator": "601166_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601166_ma20",
+          "indicator": "601166_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601166_ma5",
+          "indicator": "601166_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601166_rsi14",
+          "indicator": "601166_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601211_close",
+          "indicator": "601211_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601211_ma10",
+          "indicator": "601211_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601211_ma20",
+          "indicator": "601211_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601211_ma5",
+          "indicator": "601211_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601211_rsi14",
+          "indicator": "601211_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601288_close",
+          "indicator": "601288_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601288_ma10",
+          "indicator": "601288_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601288_ma20",
+          "indicator": "601288_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601288_ma5",
+          "indicator": "601288_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601288_rsi14",
+          "indicator": "601288_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601318_close",
+          "indicator": "601318_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:601318_ma10",
+          "indicator": "601318_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:601318_ma20",
+          "indicator": "601318_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:601318_ma5",
+          "indicator": "601318_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:601318_rsi14",
+          "indicator": "601318_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-06",
+          "dashboard_refresh_time": "2026-11-06",
+          "series_latest_date": "2026-11-06",
+          "match": true
+        },
+        {
+          "series_key": "astock:601328_close",
+          "indicator": "601328_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601328_ma10",
+          "indicator": "601328_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601328_ma20",
+          "indicator": "601328_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601328_ma5",
+          "indicator": "601328_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601328_rsi14",
+          "indicator": "601328_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601398_close",
+          "indicator": "601398_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601398_ma10",
+          "indicator": "601398_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601398_ma20",
+          "indicator": "601398_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601398_ma5",
+          "indicator": "601398_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601398_rsi14",
+          "indicator": "601398_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601600_close",
+          "indicator": "601600_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601600_ma10",
+          "indicator": "601600_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601600_ma20",
+          "indicator": "601600_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601600_ma5",
+          "indicator": "601600_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601600_rsi14",
+          "indicator": "601600_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601601_close",
+          "indicator": "601601_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601601_ma10",
+          "indicator": "601601_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601601_ma20",
+          "indicator": "601601_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601601_ma5",
+          "indicator": "601601_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601601_rsi14",
+          "indicator": "601601_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601628_close",
+          "indicator": "601628_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601628_ma10",
+          "indicator": "601628_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601628_ma20",
+          "indicator": "601628_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601628_ma5",
+          "indicator": "601628_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601628_rsi14",
+          "indicator": "601628_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601688_close",
+          "indicator": "601688_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601688_ma10",
+          "indicator": "601688_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601688_ma20",
+          "indicator": "601688_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601688_ma5",
+          "indicator": "601688_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601688_rsi14",
+          "indicator": "601688_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601899_close",
+          "indicator": "601899_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601899_ma10",
+          "indicator": "601899_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601899_ma20",
+          "indicator": "601899_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601899_ma5",
+          "indicator": "601899_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601899_rsi14",
+          "indicator": "601899_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601988_close",
+          "indicator": "601988_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601988_ma10",
+          "indicator": "601988_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601988_ma20",
+          "indicator": "601988_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601988_ma5",
+          "indicator": "601988_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601988_rsi14",
+          "indicator": "601988_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601995_close",
+          "indicator": "601995_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601995_ma10",
+          "indicator": "601995_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601995_ma20",
+          "indicator": "601995_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601995_ma5",
+          "indicator": "601995_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:601995_rsi14",
+          "indicator": "601995_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:603259_close",
+          "indicator": "603259_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:603259_ma10",
+          "indicator": "603259_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:603259_ma20",
+          "indicator": "603259_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:603259_ma5",
+          "indicator": "603259_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:603259_rsi14",
+          "indicator": "603259_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:603288_close",
+          "indicator": "603288_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:603288_ma10",
+          "indicator": "603288_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:603288_ma20",
+          "indicator": "603288_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:603288_ma5",
+          "indicator": "603288_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:603288_rsi14",
+          "indicator": "603288_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:603799_close",
+          "indicator": "603799_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:603799_ma10",
+          "indicator": "603799_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:603799_ma20",
+          "indicator": "603799_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:603799_ma5",
+          "indicator": "603799_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:603799_rsi14",
+          "indicator": "603799_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:603986_close",
+          "indicator": "603986_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:603986_ma10",
+          "indicator": "603986_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:603986_ma20",
+          "indicator": "603986_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:603986_ma5",
+          "indicator": "603986_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:603986_rsi14",
+          "indicator": "603986_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:603993_close",
+          "indicator": "603993_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:603993_ma10",
+          "indicator": "603993_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:603993_ma20",
+          "indicator": "603993_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:603993_ma5",
+          "indicator": "603993_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:603993_rsi14",
+          "indicator": "603993_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:605117_close",
+          "indicator": "605117_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:605117_ma10",
+          "indicator": "605117_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:605117_ma20",
+          "indicator": "605117_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:605117_ma5",
+          "indicator": "605117_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:605117_rsi14",
+          "indicator": "605117_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:605499_close",
+          "indicator": "605499_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:605499_ma10",
+          "indicator": "605499_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:605499_ma20",
+          "indicator": "605499_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:605499_ma5",
+          "indicator": "605499_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:605499_rsi14",
+          "indicator": "605499_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:688169_close",
+          "indicator": "688169_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:688169_ma10",
+          "indicator": "688169_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:688169_ma20",
+          "indicator": "688169_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:688169_ma5",
+          "indicator": "688169_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:688169_rsi14",
+          "indicator": "688169_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:688256_close",
+          "indicator": "688256_close",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:688256_ma10",
+          "indicator": "688256_ma10",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:688256_ma20",
+          "indicator": "688256_ma20",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:688256_ma5",
+          "indicator": "688256_ma5",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        },
+        {
+          "series_key": "astock:688256_rsi14",
+          "indicator": "688256_rsi14",
+          "source": "astock",
+          "dashboard_latest_date": "2026-11-27",
+          "dashboard_refresh_time": "2026-11-27",
+          "series_latest_date": "2026-11-27",
+          "match": true
+        }
+      ],
+      "refreshed_at": "2026-12-28T18:02:57.013Z"
+    }
+  },
+  "calibration_readback": {
+    "at": "2026-12-28T18:03:07.003Z",
+    "method": "GET",
+    "endpoint": "GET /api/investment-research/dashboard/calibration",
+    "status": 200,
+    "body": {
+      "ok": true,
+      "schema": "investment-dashboard-caliber/1",
+      "calibrated": true,
+      "refreshed_at": "2026-12-28T18:02:57.013Z",
+      "calibration": {
+        "calibrated_at": "2026-12-28T18:03:07.002Z",
+        "refreshed_at": "2026-12-28T18:02:57.013Z",
+        "checked": 320,
+        "matched": 320,
+        "mismatched": 0,
+        "all_match": true,
+        "mismatches": []
+      }
+    }
+  }
+}

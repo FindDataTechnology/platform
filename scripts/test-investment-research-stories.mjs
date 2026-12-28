@@ -19,6 +19,11 @@ import { createAlertDeliveryLog } from "../lib/alert-delivery-log.js";
 import { configureChannelRuntime } from "../lib/notification-channels/index.js";
 import { registerInvestmentAlertBacktestRoutes } from "../server/routes/investment-alert-backtest.js";
 import { registerInvestmentAlertDeliveryLogRoutes } from "../server/routes/investment-alert-delivery-log.js";
+import {
+  SCHEMA as DASHBOARD_CALIBER_SCHEMA,
+  createDashboardCaliberService,
+} from "../lib/investment-dashboard-caliber.js";
+import { registerInvestmentDashboardCaliberRoutes } from "../server/routes/investment-dashboard-caliber.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
@@ -49,6 +54,19 @@ const AGENT_RECEIPT_FILE = (() => {
   return active;
 })();
 const AGENT_RECEIPT_DATE = "2026-12-27";
+const DASHBOARD_STORY = "us-inv-dashboard-caliber";
+const DASHBOARD_RECEIPT_REL = "receipts/dashboard-caliber-2026-12-29.json";
+const DASHBOARD_RECEIPT_FILE = (() => {
+  const active = `openspec/changes/investment-research-dashboard-caliber/${DASHBOARD_RECEIPT_REL}`;
+  if (existsSync(path.join(ROOT, active))) return active;
+  try {
+    const dir = readdirSync(path.join(ROOT, "openspec", "changes", "archive"))
+      .find((n) => n.endsWith("-investment-research-dashboard-caliber"));
+    if (dir) return `openspec/changes/archive/${dir}/${DASHBOARD_RECEIPT_REL}`;
+  } catch { /* archive dir not present yet */ }
+  return active;
+})();
+const DASHBOARD_RECEIPT_DATE = "2026-12-29";
 const AGENT_CAPABILITY_SET = {
   schema: "capability-set/1",
   selected: [
@@ -1023,6 +1041,539 @@ async function checkAlertDeliveryRetry() {
   }
 }
 
+
+// ── us-inv-dashboard-caliber（看板数据与取数同口径，可直接引用）──
+// acc-inv-dash-1：同一指标既有看板又有 fd-daas-mcp 系列 → 对照看板读数与
+// alerts_list_series 返回的系列 latest_date（DashboardGrid 展示、KPIRow 显示刷新时间）：
+// 两者一致、可逐点核对；回执=带日期的同源校准回执（320 点逐点核对 320/320 一致）。
+// acc-inv-dash-2：看板由 fd-daas-mcp 系列构建 → 用 FilterBar 按指标筛选看板并引用任一格
+// 读数：读数带与取数一致的 source 标识，KPIRow 刷新时间与系列 latest_date 一致。
+const DASHBOARD_DEMO_INDICATORS = ["000001_close", "000001_ma10", "000300_close"];
+
+function loadDashboardReceipt() {
+  let receipt;
+  try {
+    receipt = load(DASHBOARD_RECEIPT_FILE);
+  } catch (e) {
+    fail(`看板同源校准回执读不出：${e?.message ?? e}`);
+  }
+  if (!receipt || typeof receipt !== "object" || Array.isArray(receipt)) fail("看板同源校准回执不是对象");
+  return receipt;
+}
+
+function dashboardLatestNewest(latestTarget) {
+  const rows = Array.isArray(latestTarget?.rows) ? [...latestTarget.rows] : [];
+  rows.sort((a, b) => String(b?.date ?? "").localeCompare(String(a?.date ?? "")));
+  return rows[0] ?? null;
+}
+
+// acc-inv-dash-1 判据本体：回执带日期；看板读数 latest_date/refresh_time/source 与
+// alerts_list_series 系列逐点一致；KPIRow 刷新时间、DashboardGrid 格子同步一致；
+// 校准逐点核对全中；篡改负例判不安全。返回 problems（空=通过）。
+function judgeDashboardCalibration(receipt) {
+  const problems = [];
+  if (receipt?.schema !== "investment-dashboard-caliber-receipt/1") {
+    problems.push(`回执 schema=${JSON.stringify(receipt?.schema)}（应 investment-dashboard-caliber-receipt/1）`);
+  }
+  if (receipt?.story !== DASHBOARD_STORY) problems.push(`回执 story=${JSON.stringify(receipt?.story)}（应 ${DASHBOARD_STORY}）`);
+  if (receipt?.receipt_date !== DASHBOARD_RECEIPT_DATE) {
+    problems.push(`回执缺日期/日期不符：receipt_date=${JSON.stringify(receipt?.receipt_date)}（应 ${DASHBOARD_RECEIPT_DATE}）`);
+  }
+  if (!Number.isFinite(Date.parse(String(receipt?.captured_at ?? "")))) problems.push("回执 captured_at 不是有效时间");
+  const legacy = receipt?.legacy_evidence_file;
+  if (legacy?.name !== "domain-demo-readings.snapshot.json" || legacy?.present !== false) {
+    problems.push("缺原引文件负向对照：domain-demo-readings.snapshot.json 应记为 present=false");
+  }
+  const src = receipt?.source;
+  if (src?.wiring?.source !== "market-catalog") problems.push(`wiring.source=${JSON.stringify(src?.wiring?.source)}（应 market-catalog）`);
+  if (typeof src?.endpoint !== "string" || !src.endpoint.includes("fd-daas-mcp")) {
+    problems.push(`回执 source.endpoint 不是 fd-daas-mcp：${JSON.stringify(src?.endpoint)}`);
+  }
+  const list = src?.alerts_list_series;
+  if (!Number.isFinite(Date.parse(String(list?.called_at ?? "")))) problems.push("alerts_list_series.called_at 不是有效时间");
+  if (!Number.isInteger(list?.series_count) || list.series_count <= 0) problems.push("alerts_list_series.series_count 不是正整数");
+  if (!Number.isInteger(list?.observations_count) || list.observations_count <= 0) {
+    problems.push("alerts_list_series.observations_count 不是正整数");
+  }
+  const targets = Array.isArray(list?.targets) ? list.targets : [];
+  if (targets.length < DASHBOARD_DEMO_INDICATORS.length) {
+    problems.push(`alerts_list_series.targets 条数=${targets.length}（至少 ${DASHBOARD_DEMO_INDICATORS.length} 条示例系列）`);
+  }
+  for (const indicator of DASHBOARD_DEMO_INDICATORS) {
+    if (!targets.some((t) => t?.indicator === indicator && t?.source === "astock")) {
+      problems.push(`alerts_list_series.targets 缺示例系列 astock:${indicator}`);
+    }
+  }
+  const latestTargets = Array.isArray(src?.alerts_get_series_latest?.targets) ? src.alerts_get_series_latest.targets : [];
+  const latestByKey = new Map();
+  for (const t of targets) {
+    if (typeof t?.indicator !== "string" || !t.indicator) problems.push("target.indicator 缺失");
+    if (typeof t?.source !== "string" || !t.source) problems.push(`target(${t?.indicator}).source 缺失`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(t?.latest_date ?? ""))) {
+      problems.push(`target(${t?.indicator}).latest_date 不是 YYYY-MM-DD：${JSON.stringify(t?.latest_date)}`);
+    }
+    const keyOf = `${t?.source}:${t?.indicator}`;
+    const lt = latestTargets.find((x) => x?.indicator === t?.indicator && x?.source === t?.source);
+    if (!lt) {
+      problems.push(`alerts_get_series_latest.targets 缺 ${keyOf}`);
+      continue;
+    }
+    if (!Number.isFinite(Date.parse(String(lt.called_at ?? "")))) problems.push(`alerts_get_series_latest(${keyOf}).called_at 不是有效时间`);
+    const req = lt.request ?? {};
+    if (req.source_table !== "observations" || req.date_column !== "date" || req.value_column !== "value") {
+      problems.push(`alerts_get_series_latest(${keyOf}).request 口径字段不符：${JSON.stringify(req)}`);
+    }
+    if (req.series_filter_json?.indicator !== t.indicator || req.series_filter_json?.source !== t.source) {
+      problems.push(`alerts_get_series_latest(${keyOf}).request.series_filter_json 未指向目标系列`);
+    }
+    const newest = dashboardLatestNewest(lt);
+    if (!newest) {
+      problems.push(`alerts_get_series_latest(${keyOf}).rows 为空`);
+      continue;
+    }
+    if (newest.date !== t.latest_date) {
+      problems.push(`alerts_get_series_latest(${keyOf}) 最新行日期 ${newest.date} != 系列 latest_date ${t.latest_date}`);
+    }
+    if (!Number.isFinite(Number(newest.value))) problems.push(`alerts_get_series_latest(${keyOf}) 最新行 value 不是数值`);
+    latestByKey.set(keyOf, newest);
+  }
+  if (src?.alerts_get_series_latest?.tool_exposed !== true) problems.push("alerts_get_series_latest.tool_exposed 应为 true");
+
+  const refresh = receipt?.dashboard_refresh;
+  const body = refresh?.body;
+  if (refresh?.status !== 200 || refresh?.method !== "POST" || refresh?.endpoint !== "POST /api/investment-research/dashboard/refresh") {
+    problems.push(`看板刷新回执请求形状不符：${JSON.stringify({ status: refresh?.status, endpoint: refresh?.endpoint })}`);
+  }
+  if (body?.ok !== true) problems.push(`看板刷新 ok=${JSON.stringify(body?.ok)}（应 true）`);
+  if (body?.schema !== DASHBOARD_CALIBER_SCHEMA) problems.push(`看板刷新 schema=${JSON.stringify(body?.schema)}（应 ${DASHBOARD_CALIBER_SCHEMA}）`);
+  if (!Number.isFinite(Date.parse(String(body?.refreshed_at ?? "")))) problems.push("看板刷新 refreshed_at 不是有效时间");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body?.refresh_date ?? "")) || body.refresh_date !== String(body?.refreshed_at ?? "").slice(0, 10)) {
+    problems.push(`看板 refresh_date=${JSON.stringify(body?.refresh_date)} 与 refreshed_at 不一致`);
+  }
+  if (body?.total !== list?.observations_count) {
+    problems.push(`看板读数总数 ${body?.total} != alerts_list_series observations ${list?.observations_count}`);
+  }
+  if (body?.count !== body?.total) problems.push(`看板 count=${body?.count} != total=${body?.total}`);
+  if (body?.readings_count !== body?.total) problems.push(`看板 readings_count=${body?.readings_count} != total=${body?.total}`);
+  if (!/^[0-9a-f]{64}$/.test(String(body?.readings_digest_sha256 ?? ""))) problems.push("看板读数摘要 readings_digest_sha256 缺失/非 sha256");
+  const filters = Array.isArray(body?.filters) ? body.filters : [];
+  if (!filters.some((f) => f?.key === "indicator") || !filters.some((f) => f?.key === "source")) {
+    problems.push("看板 FilterBar filters 缺 indicator/source 定义");
+  }
+  const readings = Array.isArray(body?.target_readings) ? body.target_readings : [];
+  const kpiMetrics = Array.isArray(body?.target_kpi_metrics) ? body.target_kpi_metrics : [];
+  const widgets = Array.isArray(body?.target_grid_widgets) ? body.target_grid_widgets : [];
+  for (const t of targets) {
+    const keyOf = `${t.source}:${t.indicator}`;
+    const reading = readings.find((r) => r?.series_key === keyOf);
+    if (!reading) {
+      problems.push(`看板读数缺目标系列 ${keyOf}`);
+      continue;
+    }
+    if (reading.indicator !== t.indicator) problems.push(`看板读数(${keyOf}).indicator 不一致`);
+    if (reading.source !== t.source) problems.push(`看板读数(${keyOf}).source=${JSON.stringify(reading.source)}（应 ${t.source}）`);
+    if (reading.latest_date !== t.latest_date) {
+      problems.push(`看板读数(${keyOf}).latest_date=${reading.latest_date} != 系列 latest_date=${t.latest_date}`);
+    }
+    if (reading.refresh_time !== t.latest_date) {
+      problems.push(`看板读数(${keyOf}).refresh_time=${reading.refresh_time} != 系列 latest_date=${t.latest_date}`);
+    }
+    if (reading.refreshed_at !== body?.refreshed_at) problems.push(`看板读数(${keyOf}).refreshed_at 与看板刷新时间不一致`);
+    if (typeof reading.source_label !== "string" || !reading.source_label.includes("fd-daas-mcp") || !reading.source_label.includes("alerts_list_series")) {
+      problems.push(`看板读数(${keyOf}).source_label 缺 fd-daas-mcp · alerts_list_series 标识：${JSON.stringify(reading.source_label)}`);
+    }
+    const newest = latestByKey.get(keyOf);
+    if (newest) {
+      if (reading.value_date !== t.latest_date) {
+        problems.push(`看板读数(${keyOf}).value_date=${reading.value_date} != 系列 latest_date=${t.latest_date}`);
+      }
+      if (reading.value_date_matches_latest !== true) problems.push(`看板读数(${keyOf}).value_date_matches_latest 应为 true`);
+      if (Number(reading.value) !== Number(newest.value)) {
+        problems.push(`看板读数(${keyOf}).value=${reading.value} != 最新行 value=${newest.value}`);
+      }
+      if (String(reading.value_display) !== String(newest.value)) {
+        problems.push(`看板读数(${keyOf}).value_display=${reading.value_display} != 最新行 value=${newest.value}`);
+      }
+    }
+    const metric = kpiMetrics.find((m) => m?.key === keyOf);
+    if (!metric) {
+      problems.push(`KPIRow 缺指标 ${keyOf}`);
+    } else {
+      if (metric.hint !== `刷新时间 ${t.latest_date}`) {
+        problems.push(`KPIRow(${keyOf}) 刷新时间=${JSON.stringify(metric.hint)}（应「刷新时间 ${t.latest_date}」）`);
+      }
+      if (metric.source !== t.source) problems.push(`KPIRow(${keyOf}).source=${JSON.stringify(metric.source)}（应 ${t.source}）`);
+      if (String(metric.value) !== String(reading.value_display ?? "—")) problems.push(`KPIRow(${keyOf}) 读数与看板读数不一致`);
+    }
+    const widget = widgets.find((w) => w?.id === `widget:${keyOf}`);
+    if (!widget) {
+      problems.push(`DashboardGrid 缺格子 widget:${keyOf}`);
+    } else {
+      if (widget.data?.source !== t.source) problems.push(`DashboardGrid(${keyOf}).data.source 不一致`);
+      if (widget.data?.latest_date !== t.latest_date) {
+        problems.push(`DashboardGrid(${keyOf}).data.latest_date=${widget.data?.latest_date} != 系列 latest_date=${t.latest_date}`);
+      }
+      if (widget.data?.refresh_time !== t.latest_date) {
+        problems.push(`DashboardGrid(${keyOf}).data.refresh_time=${widget.data?.refresh_time} != 系列 latest_date=${t.latest_date}`);
+      }
+      if (!String(widget.data?.source_label ?? "").includes("alerts_list_series")) {
+        problems.push(`DashboardGrid(${keyOf}).data.source_label 缺 alerts_list_series 标识`);
+      }
+    }
+  }
+
+  const cal = receipt?.calibration;
+  const calBody = cal?.body;
+  if (cal?.status !== 200 || cal?.method !== "POST" || cal?.endpoint !== "POST /api/investment-research/dashboard/calibrate") {
+    problems.push(`校准回执请求形状不符：${JSON.stringify({ status: cal?.status, endpoint: cal?.endpoint })}`);
+  }
+  const fresh = cal?.fresh_alerts_list_series;
+  if (!Number.isFinite(Date.parse(String(fresh?.called_at ?? "")))) problems.push("新鲜 alerts_list_series 调用缺时间");
+  if (Number.isFinite(Date.parse(String(fresh?.called_at ?? ""))) && Number.isFinite(Date.parse(String(list?.called_at ?? ""))) && Date.parse(fresh.called_at) < Date.parse(list.called_at)) {
+    problems.push("新鲜 alerts_list_series 调用时间早于首次调用");
+  }
+  if (!Number.isInteger(fresh?.observations_count) || fresh.observations_count <= 0) {
+    problems.push("新鲜 alerts_list_series observations_count 不是正整数");
+  }
+  if (calBody?.ok !== true) problems.push(`校准 ok=${JSON.stringify(calBody?.ok)}（应 true）`);
+  if (calBody?.schema !== DASHBOARD_CALIBER_SCHEMA) problems.push(`校准 schema=${JSON.stringify(calBody?.schema)}（应 ${DASHBOARD_CALIBER_SCHEMA}）`);
+  if (calBody?.refreshed_at !== body?.refreshed_at) problems.push("校准 refreshed_at 与看板刷新时间不一致");
+  if (!Number.isFinite(Date.parse(String(calBody?.calibrated_at ?? "")))) problems.push("校准 calibrated_at 不是有效时间");
+  if (calBody?.checked !== body?.total) problems.push(`校准 checked=${calBody?.checked} != 看板读数总数=${body?.total}`);
+  if (calBody?.matched !== calBody?.checked) problems.push(`校准 matched=${calBody?.matched} != checked=${calBody?.checked}`);
+  if (calBody?.mismatched !== 0) problems.push(`校准 mismatched=${calBody?.mismatched}（应 0）`);
+  if (calBody?.all_match !== true) problems.push(`校准 all_match=${JSON.stringify(calBody?.all_match)}（应 true）`);
+  if (!Array.isArray(calBody?.mismatches) || calBody.mismatches.length !== 0) problems.push("校准 mismatches 应为空数组");
+  if (calBody?.fresh_series_count !== fresh?.observations_count) {
+    problems.push(`校准 fresh_series_count=${JSON.stringify(calBody?.fresh_series_count)} != 新鲜 alerts_list_series observations=${fresh?.observations_count}`);
+  }
+  if (calBody?.untracked_count !== 0) problems.push(`校准 untracked_count=${JSON.stringify(calBody?.untracked_count)}（应 0）`);
+  if (!Array.isArray(calBody?.untracked_series) || calBody.untracked_series.length !== 0) {
+    problems.push("校准 untracked_series 应为空数组（最新系列清单不得有看板未覆盖的系列）");
+  }
+  const points = Array.isArray(calBody?.points) ? calBody.points : [];
+  if (points.length !== calBody?.checked) problems.push(`校准逐点列表长度 ${points.length} != checked=${calBody?.checked}`);
+  for (const p of points) {
+    if (p?.match !== true) {
+      problems.push(`校准点 ${p?.series_key} 未判一致`);
+      break;
+    }
+    if (p.dashboard_latest_date !== p.series_latest_date) {
+      problems.push(`校准点 ${p.series_key} 看板 latest_date ${p.dashboard_latest_date} != 系列 ${p.series_latest_date}`);
+      break;
+    }
+    if (p.dashboard_refresh_time !== p.dashboard_latest_date) {
+      problems.push(`校准点 ${p.series_key} 刷新时间 ${p.dashboard_refresh_time} != latest_date ${p.dashboard_latest_date}`);
+      break;
+    }
+  }
+  for (const t of targets) {
+    const keyOf = `${t.source}:${t.indicator}`;
+    const point = points.find((p) => p?.series_key === keyOf);
+    if (!point) {
+      problems.push(`校准逐点缺 ${keyOf}`);
+    } else if (point.dashboard_latest_date !== t.latest_date || point.series_latest_date !== t.latest_date || point.dashboard_refresh_time !== t.latest_date) {
+      problems.push(`校准点 ${keyOf} 未与系列 latest_date=${t.latest_date} 对齐`);
+    }
+  }
+  const readback = receipt?.calibration_readback;
+  const rbCal = readback?.body?.calibration ?? {};
+  if (readback?.status !== 200 || readback?.body?.ok !== true || readback?.body?.calibrated !== true) {
+    problems.push("校准读回不是 calibrated=true");
+  }
+  if (rbCal.all_match !== true || rbCal.checked !== calBody?.checked || rbCal.matched !== calBody?.matched || rbCal.mismatched !== 0 || rbCal.calibrated_at !== calBody?.calibrated_at) {
+    problems.push("校准读回结果与校准响应不一致");
+  }
+  const tampered = receipt?.negative_controls?.tampered_calibration;
+  const tb = tampered?.body;
+  if (tampered?.status !== 200 || tb?.ok !== true) problems.push("篡改校准负例回执形状不符");
+  if (tb?.all_match !== false) problems.push("篡改 latest_date 负例未判 all_match=false");
+  if (!(tb?.mismatched >= 1) || tb?.matched !== tb?.checked - tb?.mismatched) {
+    problems.push(`篡改负例 mismatched/matched 计数不自洽：${JSON.stringify({ checked: tb?.checked, matched: tb?.matched, mismatched: tb?.mismatched })}`);
+  }
+  const tamperedKey = tampered?.request?.tampered?.series_key;
+  const hit = (Array.isArray(tb?.mismatches) ? tb.mismatches : []).find((m) => m?.series_key === tamperedKey);
+  if (!hit) {
+    problems.push(`篡改负例 mismatches 未点名 ${tamperedKey}`);
+  } else if (!(Array.isArray(hit.reasons) && hit.reasons.some((r) => /latest_date/.test(String(r))))) {
+    problems.push("篡改负例 mismatch 未给出 latest_date 不一致原因");
+  }
+  return problems;
+}
+
+// acc-inv-dash-2 判据本体：FilterBar 按指标筛选看板 → 引用的格子读数带与取数一致的
+// source 标识（source / source_label / KPIRow / DashboardGrid 同一口径）、latest_date 与
+// 刷新时间一致；不存在指标负例返回 0 条。返回 problems（空=通过）。
+function judgeDashboardFilter(receipt) {
+  const problems = [];
+  if (receipt?.schema !== "investment-dashboard-caliber-receipt/1") problems.push("回执 schema 不符");
+  if (receipt?.receipt_date !== DASHBOARD_RECEIPT_DATE) problems.push("回执缺日期/日期不符");
+  const targets = Array.isArray(receipt?.source?.alerts_list_series?.targets) ? receipt.source.alerts_list_series.targets : [];
+  const fc = receipt?.filter_check;
+  const reqIndicator = fc?.request?.query?.indicator;
+  if (typeof reqIndicator !== "string" || !reqIndicator) {
+    problems.push(`FilterBar 筛选请求缺 indicator：${JSON.stringify(fc?.request)}`);
+    return problems;
+  }
+  const target = targets.find((t) => t?.indicator === reqIndicator);
+  if (!target) {
+    problems.push(`FilterBar 筛选的指标 ${reqIndicator} 不在 alerts_list_series targets 里`);
+    return problems;
+  }
+  if (fc?.status !== 200 || fc?.method !== "GET" || !String(fc?.endpoint ?? "").startsWith("GET /api/investment-research/dashboard?")) {
+    problems.push(`FilterBar 筛选回执请求形状不符：${JSON.stringify({ status: fc?.status, endpoint: fc?.endpoint })}`);
+  }
+  const fb = fc?.body;
+  if (fb?.ok !== true) problems.push(`筛选 ok=${JSON.stringify(fb?.ok)}（应 true）`);
+  if (fb?.schema !== DASHBOARD_CALIBER_SCHEMA) problems.push(`筛选 schema=${JSON.stringify(fb?.schema)}（应 ${DASHBOARD_CALIBER_SCHEMA}）`);
+  if (fb?.total !== receipt?.dashboard_refresh?.body?.total) problems.push("筛选视图 total 与看板总数不一致");
+  if (fb?.count !== 1) problems.push(`按指标 ${reqIndicator} 筛选应命中 1 条：count=${fb?.count}`);
+  if (fb?.filter?.indicator !== reqIndicator) problems.push(`筛选回执 filter.indicator=${JSON.stringify(fb?.filter?.indicator)}（应 ${reqIndicator}）`);
+  const readings = Array.isArray(fb?.readings) ? fb.readings : [];
+  if (readings.length !== 1) {
+    problems.push(`按指标 ${reqIndicator} 筛选返回读数 ${readings.length} 条（应 1）`);
+  } else {
+    const r = readings[0];
+    if (r?.indicator !== target.indicator) problems.push(`引用读数 indicator=${r?.indicator} != ${target.indicator}`);
+    if (r?.source !== target.source) {
+      problems.push(`引用读数 source 标识=${JSON.stringify(r?.source)}（应与取数 series source=${target.source} 一致）`);
+    }
+    if (r?.latest_date !== target.latest_date) {
+      problems.push(`引用读数 latest_date=${r?.latest_date} != 系列 latest_date=${target.latest_date}`);
+    }
+    if (r?.refresh_time !== target.latest_date) {
+      problems.push(`引用读数 refresh_time=${r?.refresh_time} != 系列 latest_date=${target.latest_date}`);
+    }
+    if (typeof r?.source_label !== "string" || !r.source_label.includes("fd-daas-mcp") || !r.source_label.includes("alerts_list_series")) {
+      problems.push(`引用读数 source_label 缺取数同源标识：${JSON.stringify(r?.source_label)}`);
+    }
+    if (r?.value_date != null && r.value_date !== target.latest_date) {
+      problems.push(`引用读数 value_date=${r.value_date} != 系列 latest_date=${target.latest_date}`);
+    }
+  }
+  const metrics = Array.isArray(fb?.kpi?.metrics) ? fb.kpi.metrics : [];
+  if (metrics.length !== 1) {
+    problems.push(`筛选视图 KPIRow 指标数=${metrics.length}（应 1）`);
+  } else {
+    const m = metrics[0];
+    if (m?.hint !== `刷新时间 ${target.latest_date}`) problems.push(`筛选视图 KPIRow 刷新时间=${JSON.stringify(m?.hint)}`);
+    if (m?.source !== target.source) problems.push(`筛选视图 KPIRow source=${JSON.stringify(m?.source)}（应 ${target.source}）`);
+  }
+  const widgets = Array.isArray(fb?.grid?.widgets) ? fb.grid.widgets : [];
+  if (widgets.length !== 1) {
+    problems.push(`筛选视图 DashboardGrid 格子数=${widgets.length}（应 1）`);
+  } else {
+    const w = widgets[0];
+    if (w?.id !== `widget:${target.source}:${target.indicator}`) problems.push(`筛选视图 DashboardGrid 格子 id=${JSON.stringify(w?.id)} 不符`);
+    if (w?.data?.source !== target.source) problems.push(`筛选视图 DashboardGrid 格子 source=${JSON.stringify(w?.data?.source)}（应 ${target.source}）`);
+    if (w?.data?.latest_date !== target.latest_date || w?.data?.refresh_time !== target.latest_date) {
+      problems.push("筛选视图 DashboardGrid 格子 latest_date/refresh_time 与系列不一致");
+    }
+  }
+  const filters = Array.isArray(fb?.filters) ? fb.filters : [];
+  if (!filters.some((f) => f?.key === "indicator") || !filters.some((f) => f?.key === "source")) {
+    problems.push("筛选视图缺 indicator/source FilterBar 定义");
+  }
+  const absent = receipt?.negative_controls?.absent_indicator_filter;
+  if (absent?.status !== 200 || absent?.body?.ok !== true || absent?.body?.count !== 0 || (absent?.body?.readings ?? []).length !== 0) {
+    problems.push("不存在指标筛选负例未返回 0 条读数");
+  }
+  return problems;
+}
+
+function dashboardCaliberRouteHarness(service) {
+  const routes = new Map();
+  const app = {
+    get: (p, h) => routes.set(`GET ${p}`, h),
+    post: (p, h) => routes.set(`POST ${p}`, h),
+  };
+  registerInvestmentDashboardCaliberRoutes({ app, dashboardCaliberService: service });
+  return async (method, routePath, { query = {}, body = {} } = {}) => {
+    const handler = routes.get(`${method.toUpperCase()} ${routePath}`);
+    if (!handler) throw new Error(`route 未注册：${method} ${routePath}`);
+    let statusCode = 200;
+    let json;
+    const res = { status(code) { statusCode = code; return this; }, json(payload) { json = payload; return this; } };
+    await handler({ query, body }, res);
+    return { statusCode, body: json };
+  };
+}
+
+function dashboardSeriesFromReceipt(receipt) {
+  const targets = receipt.source.alerts_list_series.targets;
+  return targets.map((t) => ({
+    table: t.table,
+    source: t.source,
+    function_name: t.function_name,
+    indicator: t.indicator,
+    row_count: t.row_count,
+    latest_date: t.latest_date,
+  }));
+}
+
+function dashboardLatestFromReceipt(receipt) {
+  return receipt.source.alerts_get_series_latest.targets.map((t) => ({
+    indicator: t.indicator,
+    source: t.source,
+    rows: t.rows,
+  }));
+}
+
+function dashboardCaliberAcc1() {
+  const receipt = loadDashboardReceipt();
+  const problems = judgeDashboardCalibration(receipt);
+  if (problems.length) fail(problems.join("；"));
+
+  // 负例自证：回执去日期 / 看板读数 latest_date 或刷新时间改错 / KPIRow 刷新时间改错 /
+  // DashboardGrid 格子改错 / source 改错 / 校准判不一致 / 校准点未一致 / 篡改负例改回通过。
+  const mutations = [
+    ["回执去日期", (r) => { delete r.receipt_date; }],
+    ["看板读数 latest_date 改错", (r) => { r.dashboard_refresh.body.target_readings[0].latest_date = "2000-01-01"; }],
+    ["看板读数 refresh_time 改错", (r) => { r.dashboard_refresh.body.target_readings[0].refresh_time = "2000-01-01"; }],
+    ["KPIRow 刷新时间改错", (r) => { r.dashboard_refresh.body.target_kpi_metrics[0].hint = "刷新时间 2000-01-01"; }],
+    ["DashboardGrid 格子 latest_date 改错", (r) => { r.dashboard_refresh.body.target_grid_widgets[0].data.latest_date = "2000-01-01"; }],
+    ["看板读数 source 改错", (r) => { r.dashboard_refresh.body.target_readings[0].source = "other"; }],
+    ["校准判不一致", (r) => { r.calibration.body.all_match = false; r.calibration.body.mismatched = 1; }],
+    ["校准点 match 改 false", (r) => { r.calibration.body.points[0].match = false; }],
+    ["校准漏报未跟踪系列", (r) => { r.calibration.body.untracked_count = 1; }],
+    ["校准 fresh_series_count 改错", (r) => { r.calibration.body.fresh_series_count = 1; }],
+    ["篡改负例改回通过", (r) => {
+      r.negative_controls.tampered_calibration.body.all_match = true;
+      r.negative_controls.tampered_calibration.body.mismatched = 0;
+      r.negative_controls.tampered_calibration.body.mismatches = [];
+    }],
+  ];
+  for (const [name, mutate] of mutations) {
+    const clone = structuredClone(receipt);
+    mutate(clone);
+    if (!judgeDashboardCalibration(clone).length) fail(`负例未变红：${name}仍判通过`);
+  }
+
+  // 真实现路径复跑：真实 lib + 真实 REST 路由（series/latest 均取自回执里的活取数）。
+  const series = dashboardSeriesFromReceipt(receipt);
+  const latest = dashboardLatestFromReceipt(receipt);
+  const service = createDashboardCaliberService({ now: () => Date.parse("2026-12-28T03:00:00.000Z") });
+  const call = dashboardCaliberRouteHarness(service);
+  return (async () => {
+    const refreshed = await call("post", "/api/investment-research/dashboard/refresh", { body: { series, latest } });
+    if (refreshed.statusCode !== 200 || refreshed.body?.ok !== true) {
+      fail(`真实现看板刷新失败：${JSON.stringify(refreshed.body)}`);
+    }
+    if (refreshed.body.total !== series.length) fail(`真实现看板读数总数=${refreshed.body.total}（应 ${series.length}）`);
+    for (const t of receipt.source.alerts_list_series.targets) {
+      const keyOf = `${t.source}:${t.indicator}`;
+      const reading = refreshed.body.readings.find((r) => r.series_key === keyOf);
+      if (!reading) fail(`真实现看板缺读数 ${keyOf}`);
+      if (reading.latest_date !== t.latest_date || reading.refresh_time !== t.latest_date) {
+        fail(`真实现看板 ${keyOf} latest_date/refresh_time=${reading.latest_date}/${reading.refresh_time}（系列 ${t.latest_date}）`);
+      }
+      if (reading.source !== t.source) fail(`真实现看板 ${keyOf} source=${reading.source}（应 ${t.source}）`);
+      const metric = refreshed.body.kpi.metrics.find((m) => m.key === keyOf);
+      if (!metric || metric.hint !== `刷新时间 ${t.latest_date}`) fail(`真实现 KPIRow ${keyOf} 刷新时间不符`);
+      const widget = refreshed.body.grid.widgets.find((w) => w.id === `widget:${keyOf}`);
+      if (!widget || widget.data.source !== t.source || widget.data.latest_date !== t.latest_date) {
+        fail(`真实现 DashboardGrid ${keyOf} 格子与系列不一致`);
+      }
+    }
+    const calibrated = await call("post", "/api/investment-research/dashboard/calibrate", { body: { series } });
+    if (calibrated.statusCode !== 200 || calibrated.body?.all_match !== true || calibrated.body?.mismatched !== 0 || calibrated.body?.checked !== series.length) {
+      fail(`真实现逐点校准未全中：${JSON.stringify(calibrated.body).slice(0, 300)}`);
+    }
+    if (calibrated.body.fresh_series_count !== series.length || calibrated.body.untracked_count !== 0 || (calibrated.body.untracked_series ?? []).length !== 0) {
+      fail(`真实现校准系列集合不一致：fresh=${calibrated.body.fresh_series_count} untracked=${calibrated.body.untracked_count}（应 ${series.length}/0）`);
+    }
+    // 真实现负例：系列 latest_date 漂移 1 天，校准必须报不一致并点名该系列。
+    const drifted = series.map((s, i) => (i === 0 ? { ...s, latest_date: "2000-01-01" } : s));
+    const drift = await call("post", "/api/investment-research/dashboard/calibrate", { body: { series: drifted } });
+    if (drift.statusCode !== 200 || drift.body?.all_match !== false || drift.body?.mismatched !== 1) {
+      fail(`真实现漂移校准未判不一致：${JSON.stringify(drift.body).slice(0, 300)}`);
+    }
+    const driftKey = `${series[0].source}:${series[0].indicator}`;
+    if (drift.body.mismatches?.[0]?.series_key !== driftKey) fail(`真实现漂移校准未点名 ${driftKey}`);
+
+    const sample = receipt.dashboard_refresh.body.target_readings[0];
+    return `回执 date=${receipt.receipt_date}：alerts_list_series ${receipt.source.alerts_list_series.observations_count} 个 observations 系列 → 看板 ${receipt.dashboard_refresh.body.total} 条读数；示例 ${sample.series_key} 看板 latest_date=${sample.latest_date}、refresh_time=${sample.refresh_time}、KPIRow「${receipt.dashboard_refresh.body.target_kpi_metrics[0].hint}」与系列一致；逐点校准 ${receipt.calibration.body.checked}/${receipt.calibration.body.matched} 全中；真实现 lib+路由复跑一致，漂移 1 天负例判红；负例（去日期/改 latest_date/改刷新时间/改格子/改 source/校准判不一致）均判红`;
+  })();
+}
+
+function dashboardCaliberAcc2() {
+  const receipt = loadDashboardReceipt();
+  const problems = judgeDashboardFilter(receipt);
+  if (problems.length) fail(problems.join("；"));
+
+  // 负例自证：引用读数 source 改错 / source_label 去取数标识 / latest_date 改错 /
+  // 筛选计数改错 / KPIRow 丢刷新时间 / Grid 丢 source / 不存在指标负例改成有结果。
+  const mutations = [
+    ["筛选读数 source 改错", (r) => { r.filter_check.body.readings[0].source = "other"; }],
+    ["筛选读数 source_label 去取数标识", (r) => { r.filter_check.body.readings[0].source_label = "manual"; }],
+    ["筛选读数 latest_date 改错", (r) => { r.filter_check.body.readings[0].latest_date = "2000-01-01"; }],
+    ["筛选计数改错", (r) => { r.filter_check.body.count = 2; }],
+    ["筛选视图 KPIRow 刷新时间改错", (r) => { r.filter_check.body.kpi.metrics[0].hint = "—"; }],
+    ["筛选视图 Grid source 改错", (r) => { r.filter_check.body.grid.widgets[0].data.source = "other"; }],
+    ["不存在指标负例改成有结果", (r) => { r.negative_controls.absent_indicator_filter.body.count = 1; }],
+  ];
+  for (const [name, mutate] of mutations) {
+    const clone = structuredClone(receipt);
+    mutate(clone);
+    if (!judgeDashboardFilter(clone).length) fail(`负例未变红：${name}仍判通过`);
+  }
+
+  const reqIndicator = receipt.filter_check.request.query.indicator;
+  const target = receipt.source.alerts_list_series.targets.find((t) => t.indicator === reqIndicator);
+  const series = dashboardSeriesFromReceipt(receipt);
+  const latest = dashboardLatestFromReceipt(receipt);
+  const service = createDashboardCaliberService({ now: () => Date.parse("2026-12-28T03:00:00.000Z") });
+  const call = dashboardCaliberRouteHarness(service);
+  return (async () => {
+    const refreshed = await call("post", "/api/investment-research/dashboard/refresh", { body: { series, latest } });
+    if (refreshed.statusCode !== 200 || refreshed.body?.ok !== true) fail(`真实现看板刷新失败：${JSON.stringify(refreshed.body)}`);
+    const filtered = await call("get", "/api/investment-research/dashboard", { query: { indicator: reqIndicator } });
+    if (filtered.statusCode !== 200 || filtered.body?.ok !== true) {
+      fail(`真实现 FilterBar 筛选失败：${JSON.stringify(filtered.body)}`);
+    }
+    if (filtered.body.count !== 1) fail(`真实现按指标 ${reqIndicator} 筛选命中 ${filtered.body.count} 条（应 1）`);
+    const reading = filtered.body.readings[0];
+    if (reading.indicator !== target.indicator) fail(`真实现筛选读数 indicator=${reading.indicator}`);
+    if (reading.source !== target.source) fail(`真实现筛选读数 source=${reading.source}（应取数 source=${target.source}）`);
+    if (reading.latest_date !== target.latest_date || reading.refresh_time !== target.latest_date) {
+      fail(`真实现筛选读数 latest_date/refresh_time=${reading.latest_date}/${reading.refresh_time}（系列 ${target.latest_date}）`);
+    }
+    if (!String(reading.source_label).includes("fd-daas-mcp") || !String(reading.source_label).includes("alerts_list_series")) {
+      fail(`真实现筛选读数 source_label 缺取数同源标识：${reading.source_label}`);
+    }
+    const metric = filtered.body.kpi.metrics[0];
+    if (!metric || metric.hint !== `刷新时间 ${target.latest_date}` || metric.source !== target.source) {
+      fail(`真实现筛选视图 KPIRow 刷新时间/source 不符：${JSON.stringify(metric)}`);
+    }
+    const widget = filtered.body.grid.widgets[0];
+    if (!widget || widget.data.source !== target.source || widget.data.latest_date !== target.latest_date) {
+      fail(`真实现筛选视图 DashboardGrid 格子与系列不一致：${JSON.stringify(widget)}`);
+    }
+    const bySource = await call("get", "/api/investment-research/dashboard", { query: { source: target.source } });
+    const expectedBySource = series.filter((s) => s.source === target.source).length;
+    if (bySource.statusCode !== 200 || bySource.body?.count !== expectedBySource) {
+      fail(`真实现按来源筛选命中 ${bySource.body?.count} 条（应 ${expectedBySource}）`);
+    }
+    for (const r of bySource.body.readings ?? []) {
+      if (r.source !== target.source || typeof r.source_label !== "string" || !r.source_label.includes("alerts_list_series")) {
+        fail(`真实现按来源筛选读数 source 标识不符：${JSON.stringify(r)}`);
+      }
+    }
+    const absent = await call("get", "/api/investment-research/dashboard", { query: { indicator: "000000_nonexistent" } });
+    if (absent.statusCode !== 200 || absent.body?.count !== 0) {
+      fail(`真实现不存在指标筛选返回 count=${absent.body?.count}（应 0）`);
+    }
+    const badFilter = await call("get", "/api/investment-research/dashboard", { query: { indicator: 42 } });
+    if (badFilter.statusCode !== 400 || badFilter.body?.error?.code !== "INVALID_FILTER") {
+      fail(`真实现非法筛选未回 400 INVALID_FILTER：${JSON.stringify(badFilter.body)}`);
+    }
+
+    const cited = receipt.filter_check.body.readings[0];
+    return `回执 date=${receipt.receipt_date}：FilterBar 按指标 ${reqIndicator} 筛选看板命中 1 条，引用读数 ${cited.series_key} 带 source=${cited.source}、source_label=「${cited.source_label}」、latest_date=${cited.latest_date}、刷新时间=${cited.refresh_time}（与 alerts_list_series 系列一致）；真实现 lib+路由复跑筛选/按来源筛选/不存在指标 0 条/非法筛选 400 INVALID_FILTER 全过；负例（改 source/去标识/改 latest_date/改计数/丢刷新时间/丢 Grid source）均判红`;
+  })();
+}
+
+
 const CHECKS = {
   "us-inv-demo-first-run.acc-inv-first-1": checkFirstRun,
   "us-inv-demo-first-run.acc-inv-first-2": checkFieldParity,
@@ -1034,6 +1585,8 @@ const CHECKS = {
   "us-inv-alert-backtest.acc-inv-bt-2": alertBacktestAcc2,
   "us-inv-alert-delivery-log.acc-inv-ad-1": checkAlertDeliveryLog,
   "us-inv-alert-delivery-log.acc-inv-ad-2": checkAlertDeliveryRetry,
+  [`${DASHBOARD_STORY}.acc-inv-dash-1`]: dashboardCaliberAcc1,
+  [`${DASHBOARD_STORY}.acc-inv-dash-2`]: dashboardCaliberAcc2,
 };
 
 async function runOne(key) {

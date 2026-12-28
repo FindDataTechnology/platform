@@ -57,8 +57,8 @@
 #
 # 首版落库 version 1；对解析字段的实质修订按版本纪律抬 version + 追加 history。
 schema: product-blueprint/v1
-version: 7
-updated: 2026-12-27
+version: 8
+updated: 2026-12-29
 
 vision: >-
   投研团队一句话问到带来源标识与最新日期的真实数据行，按系列订阅告警，看板与取数同口径；
@@ -154,6 +154,8 @@ user_stories:
     status: draft
     roles: [r-inv-analyst]
     domains: [investment-research]
+    links:
+      changes: [investment-research-dashboard-caliber]
     acceptance:
       - id: acc-inv-dash-1
         given: 同一指标既有看板又有 fd-daas-mcp 系列（solves 第三条主张，web/public/domains.json:1297-1305）
@@ -299,6 +301,21 @@ user_stories:
         then: 目标行为——被拒绝并明确提示「写入需要单独授权」；今天只有 faq 散文声明（:1254-1255），无带日期的拒绝回执（错误码 + 响应文本），拿到回执前本场景不可判过
 
 history:
+  - version: 8
+    date: 2026-12-29
+    note: >-
+      us-inv-dashboard-caliber 挂 investment-research-dashboard-caliber：仓内新增投研看板同口径载体
+      （lib/investment-dashboard-caliber.js：refresh 由 alerts_list_series 系列构建读数，每条带
+      source/latest_date/refresh_time（=系列 latest_date），产出 KPIRow（hint=刷新时间 <latest_date>）/
+      DashboardGrid 格子 / FilterBar indicator+source 定义；dashboard 按指标/来源筛选；calibrate 对照
+      最新 alerts_list_series 逐点核对 latest_date/refresh_time/source，并对看板未覆盖的新增系列判
+      all_match=false）；2026-12-29 经真实接线活取 fd-daas-mcp（320 个 observations 系列 + 三示例系列
+      alerts_get_series_latest 最新行）+ 真实 loopback HTTP 路由实跑 refresh→筛选→逐点校准
+      320/320 all_match→读回，带日期回执入档
+      openspec/changes/investment-research-dashboard-caliber/receipts/dashboard-caliber-2026-12-29.json
+      （原引 domain-demo-readings.snapshot.json 仍不存在，回执如实记 legacy_evidence_file.present=false）；
+      acc-inv-dash-1/acc-inv-dash-2 判据入 scripts/test-investment-research-stories.mjs。
+      故事正文/验收/status 保持 draft，不手改 verified。
   - version: 7
     date: 2026-12-27
     note: >-
