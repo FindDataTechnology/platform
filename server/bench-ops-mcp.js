@@ -50,7 +50,17 @@ import {
   summarizePipelineDomains,
   domainListViewFromMcp,
   domainUnitsViewFromMcp,
+  createDomainPrompt,
+  getDomainPrompt,
+  deleteDomainPrompt,
+  runDomainSelfHeal,
+  pipelineListForDomain,
 } from "../lib/bench-pipeline-client.js";
+import {
+  listDomainEvalConfigs,
+  setDomainEvalConfig,
+} from "../lib/bench-rubric-config-store.js";
+import { normalizeConfigDomain } from "../lib/bench-rubric-config.js";
 import {
   listQuarantineStates,
   quarantineStatusOf,
@@ -548,6 +558,191 @@ const TOOLS = [
       },
     },
   },
+  {
+    name: "bench_domain_config_set",
+    description:
+      "Create/update ONE evaluation domain's (legal / gov / ontology) eval " +
+      "config: rubric_name, prompt (name or {name, content, contract_type, " +
+      "purpose, ...}) and temperature (0-2). Stored per domain in " +
+      "BENCH_DOMAIN_CONFIG (default ~/.facet/bench-domain-config.json); " +
+      "updating one domain never rewrites the other two. Unknown domain, " +
+      "blank rubric/prompt or out-of-range temperature is refused before write.",
+    inputSchema: {
+      type: "object",
+      required: ["domain"],
+      properties: {
+        domain: {
+          type: "string",
+          enum: ["legal", "gov", "ontology"],
+          description: "Evaluation domain (data-ontology accepted as alias for ontology).",
+        },
+        rubric_name: {
+          type: "string",
+          description: "Rubric name this domain evaluates with (e.g. contract_sale_v2).",
+        },
+        prompt: {
+          description:
+            "Prompt name string, or prompt object {name, content, contract_type, purpose, description, prompt_type}.",
+          anyOf: [{ type: "string" }, { type: "object" }],
+        },
+        prompt_name: { type: "string", description: "Prompt name (flat alternative to prompt)." },
+        prompt_content: { type: "string", description: "Prompt body (flat alternative to prompt.content)." },
+        prompt_contract_type: { type: "string", description: "Contract type the prompt drafts for." },
+        prompt_purpose: { type: "string", description: "Prompt purpose label." },
+        prompt_description: { type: "string", description: "Optional prompt description." },
+        prompt_type: { type: "string", description: "Optional prompt type tag." },
+        temperature: {
+          type: "number",
+          minimum: 0,
+          maximum: 2,
+          description: "Fill temperature for this domain (0-2).",
+        },
+        contract_type: {
+          type: "string",
+          description: "Contract class key the domain's self-heal pipeline drafts for (e.g. sale).",
+        },
+      },
+    },
+  },
+  {
+    name: "bench_domain_config_get",
+    description:
+      "Read the per-domain eval configs (legal / gov / ontology): rubric_name, " +
+      "prompt, temperature, contract_type, configured flag, missing_fields and " +
+      "shared_rubric_with. Omit domain to list all three (unconfigured slots " +
+      "stay visible). Read-only; never returns another domain's config as this " +
+      "domain's.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        domain: {
+          type: "string",
+          enum: ["legal", "gov", "ontology"],
+          description: "Optional: return only this domain's config.",
+        },
+      },
+    },
+  },
+  {
+    name: "bench_domain_prompt_create",
+    description:
+      "Create a generation prompt for one domain via the 知验台 MCP " +
+      "prompt_create and bind it to that domain's config slot only. Missing " +
+      "name / contract_type / purpose / content fall back to the domain's own " +
+      "existing config; other domains are untouched.",
+    inputSchema: {
+      type: "object",
+      required: ["domain"],
+      properties: {
+        domain: {
+          type: "string",
+          enum: ["legal", "gov", "ontology"],
+          description: "Domain that owns the prompt binding.",
+        },
+        name: { type: "string", description: "Unique prompt name." },
+        contract_type: { type: "string", description: "Contract class key the prompt drafts for." },
+        purpose: { type: "string", description: "Short purpose label." },
+        content: { type: "string", description: "Drafting instruction text." },
+        description: { type: "string", description: "Optional human description." },
+        prompt_type: { type: "string", description: "Optional type tag (e.g. baseline)." },
+      },
+    },
+  },
+  {
+    name: "bench_domain_prompt_get",
+    description:
+      "Read the prompt configured for one domain via prompt_get (full record " +
+      "including content). Refuses when the domain has no prompt configured.",
+    inputSchema: {
+      type: "object",
+      required: ["domain"],
+      properties: {
+        domain: {
+          type: "string",
+          enum: ["legal", "gov", "ontology"],
+          description: "Domain whose configured prompt should be read.",
+        },
+      },
+    },
+  },
+  {
+    name: "bench_domain_prompt_delete",
+    description:
+      "Delete the prompt configured for one domain: prompt_get resolves its " +
+      "id, prompt_delete removes it upstream, then only this domain's prompt " +
+      "binding is cleared in the config store.",
+    inputSchema: {
+      type: "object",
+      required: ["domain"],
+      properties: {
+        domain: {
+          type: "string",
+          enum: ["legal", "gov", "ontology"],
+          description: "Domain whose configured prompt should be deleted.",
+        },
+      },
+    },
+  },
+  {
+    name: "bench_domain_self_heal_run",
+    description:
+      "Run one self-heal pipeline for a domain using its configured rubric_name " +
+      "and temperature (domain config is authoritative; conflicting rubric / " +
+      "temperature / contract_type arguments are refused before any call). " +
+      "First ensures the domain's configured prompt exists (prompt_get, creating " +
+      "it with prompt_create if missing), then calls self_heal_pipeline_run and " +
+      "returns run_id (upstream pipeline_run_id), eval_run_id, score, max_score, " +
+      "n_passed, n_criteria, all_pass, iteration, rubric_name, prompt_name, " +
+      "temperature, domain. Read-only on clauses; stores one pipeline run " +
+      "upstream, like self_heal_pipeline_run itself.",
+    inputSchema: {
+      type: "object",
+      required: ["domain"],
+      properties: {
+        domain: {
+          type: "string",
+          enum: ["legal", "gov", "ontology"],
+          description: "Domain whose configured rubric / prompt / temperature to run with.",
+        },
+        tags: { type: "object", description: "Optional {scenario, stance} forwarded to generation/fill." },
+        stance: { type: "string", description: "Convenience for tags.stance." },
+        task_desc: { type: "string", description: "Original drafting request (judge input context)." },
+        fill_mode: { type: "string", description: "Fill strategy (upstream currently supports llm)." },
+        max_iterations: { type: "integer", description: "Self-heal cap (default upstream 3; 1 disables loop)." },
+        custom_clause_ids: {
+          type: "array",
+          items: { type: "integer" },
+          description: "Optional explicit custom-clause ids for the first generate.",
+        },
+      },
+    },
+  },
+  {
+    name: "bench_domain_pipeline_list",
+    description:
+      "Call the 知验台 MCP pipeline_list and return only the batches belonging " +
+      "to one domain's configured rubric_name: every returned batch has " +
+      "rubric_name equal to that domain's config, rows from other domains' " +
+      "rubrics are excluded, and explicit-domain rows whose rubric mismatches " +
+      "are listed under mismatched (never silently mixed in). shared_rubric_with " +
+      "marks when two domains configure the same rubric_name (isolation_ok=false). " +
+      "Refuses before any call when the domain has no rubric_name configured.",
+    inputSchema: {
+      type: "object",
+      required: ["domain"],
+      properties: {
+        domain: {
+          type: "string",
+          enum: ["legal", "gov", "ontology"],
+          description: "Domain whose configured rubric_name filters pipeline_list.",
+        },
+        limit: {
+          type: "integer",
+          description: "Max batches requested from pipeline_list (default 20).",
+        },
+      },
+    },
+  },
 ];
 
 function errOut(text) {
@@ -870,6 +1065,136 @@ export async function toolDomainUnits(args = {}, opts = {}) {
   }
 }
 
+function domainConfigOpts(opts = {}) {
+  return {
+    env: opts.env,
+    path: opts.configPath ?? opts.domainConfigPath,
+  };
+}
+
+function domainClientOpts(opts = {}) {
+  return {
+    env: opts.env,
+    transport: opts.transport,
+    timeoutMs: opts.timeoutMs,
+    configPath: opts.configPath ?? opts.domainConfigPath,
+    at: opts.at,
+  };
+}
+
+/** MCP handler for `bench_domain_config_set` — save one domain's eval config. */
+export async function toolDomainConfigSet(args = {}, opts = {}) {
+  try {
+    const out = setDomainEvalConfig(args, {
+      ...domainConfigOpts(opts),
+      at: opts.at,
+    });
+    return okOut({
+      result: out.view.configured
+        ? `域 ${out.view.domain} 评测配置已保存`
+        : `域 ${out.view.domain} 评测配置已保存（尚缺 ${out.view.missing_fields.join(", ")}）`,
+      ...out.view,
+      config_path: out.path,
+    });
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** MCP handler for `bench_domain_config_get` — one or all three domains. */
+export async function toolDomainConfigGet(args = {}, opts = {}) {
+  try {
+    const listed = listDomainEvalConfigs(domainConfigOpts(opts));
+    const requested = args.domain ?? args.domain_key;
+    if (requested !== undefined && requested !== null && String(requested).trim() !== "") {
+      const canonical = normalizeConfigDomain(requested);
+      const view = listed.by_domain[canonical];
+      return okOut({
+        result: view.configured
+          ? `域 ${canonical} 评测配置已就绪`
+          : `域 ${canonical} 评测配置未配齐（缺 ${view.missing_fields.join(", ")}）`,
+        ...view,
+        config_path: listed.path,
+      });
+    }
+    return okOut({
+      result: `已配置 ${listed.count}/3 个评测域`,
+      ...listed,
+    });
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** MCP handler for `bench_domain_prompt_create` — prompt_create + bind domain. */
+export async function toolDomainPromptCreate(args = {}, opts = {}) {
+  try {
+    const out = await createDomainPrompt(args, domainClientOpts(opts));
+    return okOut({
+      result: `域 ${out.domain} 的提示词已创建并绑定`,
+      ...out,
+    });
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** MCP handler for `bench_domain_prompt_get` — read domain's prompt via prompt_get. */
+export async function toolDomainPromptGet(args = {}, opts = {}) {
+  try {
+    const out = await getDomainPrompt(args.domain, domainClientOpts(opts));
+    return okOut({
+      result: `已读取域 ${out.domain} 的提示词 ${out.prompt_name}`,
+      ...out,
+    });
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** MCP handler for `bench_domain_prompt_delete` — prompt_get + prompt_delete. */
+export async function toolDomainPromptDelete(args = {}, opts = {}) {
+  try {
+    const out = await deleteDomainPrompt(args.domain, domainClientOpts(opts));
+    return okOut({
+      result: `域 ${out.domain} 的提示词 ${out.prompt_name} 已删除并解除绑定`,
+      ...out,
+    });
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** MCP handler for `bench_domain_self_heal_run` — domain config → self-heal run. */
+export async function toolDomainSelfHealRun(args = {}, opts = {}) {
+  try {
+    const out = await runDomainSelfHeal(args.domain, args, domainClientOpts(opts));
+    return okOut({
+      result: `域 ${out.domain} 自愈流水线完成（run_id=${out.run_id}）`,
+      ...out,
+    });
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** MCP handler for `bench_domain_pipeline_list` — pipeline_list filtered per domain. */
+export async function toolDomainPipelineList(args = {}, opts = {}) {
+  try {
+    const out = await pipelineListForDomain(
+      args.domain,
+      { limit: args.limit },
+      domainClientOpts(opts),
+    );
+    return okOut({
+      result: `域 ${out.domain} 命中 ${out.count} 条批次（rubric_name=${out.configured_rubric_name}）`,
+      ...out,
+    });
+  } catch (err) {
+    return fail(err);
+  }
+}
+
 const HANDLERS = {
   bench_batch_list: toolBatchList,
   bench_work_order_list: toolList,
@@ -887,6 +1212,13 @@ const HANDLERS = {
   bench_domain_summary: toolDomainSummary,
   bench_domain_list: toolDomainList,
   bench_domain_units: toolDomainUnits,
+  bench_domain_config_set: toolDomainConfigSet,
+  bench_domain_config_get: toolDomainConfigGet,
+  bench_domain_prompt_create: toolDomainPromptCreate,
+  bench_domain_prompt_get: toolDomainPromptGet,
+  bench_domain_prompt_delete: toolDomainPromptDelete,
+  bench_domain_self_heal_run: toolDomainSelfHealRun,
+  bench_domain_pipeline_list: toolDomainPipelineList,
 };
 
 export const server = new Server(

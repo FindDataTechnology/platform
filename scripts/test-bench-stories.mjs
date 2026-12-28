@@ -45,6 +45,15 @@ import {
   readVerdictExportFile,
   writeVerdictExportFile,
 } from "../lib/bench-verdict-export-store.js";
+import {
+  buildDomainPipelineListView,
+  buildSelfHealRunArgs,
+  emptyDomainConfig,
+  mergeDomainEvalConfig,
+  missingDomainConfigFields,
+  normalizeDomainConfigInput,
+  normalizeDomainSelfHealReceipt,
+} from "../lib/bench-rubric-config.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => {
@@ -669,6 +678,139 @@ const CHECKS = {
       "批次隔离状态透出",
     );
     return `隔离条目 c3 单列 quarantined 节并注明原因「${qReason}」，items 仅 2 条、分母=2、pass_rate=1、overall=pass；缺原因拒绝导出；批次级隔离账本整批隔离（n_criteria=0 → inconclusive）`;
+  },
+  "us-bench-rubric-config.acc-bench-rubric-1": () => {
+    // 判词（仅契约形状 + 只读夹具；合成样例，非 prompt_create /
+    // self_heal_pipeline_run 真实写面回执，蓝图故事保持 draft）：
+    // 注解登记 prompt_create / prompt_delete / prompt_get / self_heal_pipeline_run；
+    // 某域配置齐 rubric / prompt / temperature 后跑 self_heal_pipeline_run →
+    // 入参取该域配置的 rubric 与 temperature，回执归一化出
+    // run_id / score / n_passed / n_criteria 且带 prompt_name。
+    const annotations = load("market-annotations.json");
+    const entry = annotations?.entries?.zhiyantai;
+    if (!entry) fail("market-annotations 缺 zhiyantai 条目");
+    const tools = entry?.annotation?.tools ?? {};
+    for (const t of ["prompt_create", "prompt_delete", "prompt_get", "self_heal_pipeline_run"]) {
+      if (!tools[t]?.canonical?.brief) fail(`market-annotations 缺 zhiyantai.${t} 工具注解`);
+    }
+    if (!entry?.annotation?.provenance?.updatedAt) {
+      fail("zhiyantai 注解缺 provenance.updatedAt（出处锚不在了）");
+    }
+    let fixture;
+    try {
+      fixture = load("test/fixtures/bench/domain-rubric-config-2026-12-28.json");
+    } catch (err) {
+      fail(`按域评分配置契约样例读不出（${err?.message ?? err}）`);
+    }
+    if (
+      fixture?._fixture?.kind !== "synthetic-contract-shape" ||
+      fixture?._fixture?.not_a_receipt !== true
+    ) {
+      fail("按域评分配置样例必须显式标注合成契约形状（非真实写面回执）");
+    }
+    const config = mergeDomainEvalConfig(
+      emptyDomainConfig("legal"),
+      normalizeDomainConfigInput({ domain: "legal", ...fixture.configs.legal }),
+    );
+    const missing = missingDomainConfigFields(config);
+    if (missing.length) fail(`legal 配置未配齐：缺 ${missing.join(", ")}`);
+    const runArgs = buildSelfHealRunArgs(config, { max_iterations: 1 });
+    if (runArgs.rubric !== "contract_sale_v2") fail(`pipeline rubric 未取本域配置：${runArgs.rubric}`);
+    if (runArgs.temperature !== 0.2) fail(`pipeline temperature 未取本域配置：${runArgs.temperature}`);
+    if (runArgs.contract_type !== "sale") fail(`pipeline contract_type 未取本域配置：${runArgs.contract_type}`);
+    let refused = false;
+    try {
+      buildSelfHealRunArgs(config, { rubric: "other_rubric" });
+    } catch {
+      refused = true;
+    }
+    if (!refused) fail("冲突的 rubric 覆盖未在发请求前拒绝");
+    const receipt = normalizeDomainSelfHealReceipt(fixture.self_heal_result, {
+      domain: "legal",
+      config,
+    });
+    for (const field of ["run_id", "score", "n_passed", "n_criteria"]) {
+      if (receipt[field] === null || receipt[field] === undefined) {
+        fail(`self_heal 回执缺 ${field}`);
+      }
+    }
+    if (receipt.rubric_name !== config.rubric_name) fail("回执 rubric_name 与本域配置不一致");
+    if (receipt.prompt_name !== config.prompt_name) fail("回执 prompt_name 与本域配置不一致");
+    return `注解登记 prompt_create/delete/get+self_heal_pipeline_run（updatedAt ${entry.annotation.provenance.updatedAt}）；` +
+      `legal 配置 ${config.rubric_name}/${config.prompt_name}/T=${config.temperature} → ` +
+      `run_id=${receipt.run_id} score=${receipt.score} n_passed=${receipt.n_passed} n_criteria=${receipt.n_criteria}；` +
+      "覆盖冲突在发请求前拒绝（合成契约样例 + 2026-12-28 只读注解/夹具，无真实写面回执，蓝图保持 draft）";
+  },
+  "us-bench-rubric-config.acc-bench-rubric-2": () => {
+    // 判词（合成批次样例 + 2026-12-28 只读 ruler_list/pipeline_list 回执，
+    // 非真实写面回执）：legal 与 ontology 配置不同 rubric_name → 各域
+    // pipeline_list 只留 rubric_name 等于本域配置的批次，其它域批次不计入，
+    // 显式本域但 rubric 不一致列 mismatched，两域同 rubric 标 isolation_ok=false。
+    let fixture;
+    let live;
+    try {
+      fixture = load("test/fixtures/bench/domain-rubric-config-2026-12-28.json");
+      live = load("test/fixtures/bench/ruler-list-by-domain-2026-12-28.json");
+    } catch (err) {
+      fail(`按域配置/只读回执夹具读不出（${err?.message ?? err}）`);
+    }
+    if (fixture?._fixture?.not_a_receipt !== true) fail("批次样例必须显式标注非真实回执");
+    if (live?._fixture?.kind !== "live-read-receipt") fail("ruler/pipeline 夹具应为 2026-12-28 只读回执");
+    for (const [canon, rubric] of [
+      ["legal", "contract_sale_v2"],
+      ["ontology", "dataset-entity-declaration"],
+    ]) {
+      const rows = live?.results?.[canon]?.ruler_list ?? [];
+      if (!rows.some((r) => r.name === rubric)) {
+        fail(`${canon} 实读 ruler_list 缺 rubric ${rubric}`);
+      }
+    }
+    const legalConfig = mergeDomainEvalConfig(
+      emptyDomainConfig("legal"),
+      normalizeDomainConfigInput({ domain: "legal", ...fixture.configs.legal }),
+    );
+    const ontologyConfig = mergeDomainEvalConfig(
+      emptyDomainConfig("ontology"),
+      normalizeDomainConfigInput({ domain: "ontology", ...fixture.configs.ontology }),
+    );
+    const siblings = [legalConfig, ontologyConfig];
+    const legal = buildDomainPipelineListView(fixture.pipeline_rows, legalConfig, {
+      siblingConfigs: siblings,
+    });
+    const ontology = buildDomainPipelineListView(fixture.pipeline_rows, ontologyConfig, {
+      siblingConfigs: siblings,
+    });
+    if (legal.count !== 2) fail(`legal 批次应为 2，实为 ${legal.count}`);
+    if (ontology.count !== 1) fail(`ontology 批次应为 1，实为 ${ontology.count}`);
+    for (const b of legal.batches) {
+      if (b.rubric_name !== legalConfig.rubric_name) fail(`legal 批次 ${b.id} rubric=${b.rubric_name}`);
+    }
+    for (const b of ontology.batches) {
+      if (b.rubric_name !== ontologyConfig.rubric_name) {
+        fail(`ontology 批次 ${b.id} rubric=${b.rubric_name}`);
+      }
+    }
+    if (ontology.batches.some((b) => b.rubric_name === legalConfig.rubric_name)) {
+      fail("ontology 批次混入 legal 配置的 rubric");
+    }
+    if (legal.mismatched_count !== 1) fail(`legal 显式本域错 rubric 应列 mismatched=1，实为 ${legal.mismatched_count}`);
+    if (!legal.isolation_ok || !ontology.isolation_ok) fail("两域配置不同 rubric_name 应判隔离");
+    const shared = buildDomainPipelineListView(
+      fixture.pipeline_rows,
+      { ...legalConfig, rubric_name: ontologyConfig.rubric_name },
+      { siblingConfigs: siblings },
+    );
+    if (shared.isolation_ok !== false || !shared.shared_rubric_with.includes("ontology")) {
+      fail("两域同 rubric_name 未如实标 shared_rubric_with / isolation_ok=false");
+    }
+    const liveRows = live.results.pipeline_list;
+    const liveLegal = buildDomainPipelineListView(liveRows, legalConfig, { siblingConfigs: siblings });
+    const liveOntology = buildDomainPipelineListView(liveRows, ontologyConfig, { siblingConfigs: siblings });
+    if (liveLegal.count !== 6) fail(`live pipeline_list legal 应命中 6 条，实为 ${liveLegal.count}`);
+    if (liveOntology.count !== 0) fail(`live pipeline_list ontology 不得串入 legal 批次，实为 ${liveOntology.count}`);
+    return `legal(rubric=${legalConfig.rubric_name}) ${legal.count} 条 / ontology(rubric=${ontologyConfig.rubric_name}) ${ontology.count} 条，` +
+      `批次 rubric_name 均等于各域配置；显式错 rubric 列 mismatched=${legal.mismatched_count}，` +
+      `同 rubric 负例 isolation_ok=false；2026-12-28 只读 pipeline_list 6 条仅归 legal、ontology 0 条（合成批次样例 + 只读回执，非真实写面回执）`;
   },
 };
 const check = CHECKS[`${story}.${scenario}`];
