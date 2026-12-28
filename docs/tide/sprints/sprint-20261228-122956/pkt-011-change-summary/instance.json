@@ -1,0 +1,107 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-011-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-rbac-ecommerce-enforce 验收闭环：在已切 enforce 的 ecommerce 清单上补齐电商店面 fd-erp-vertical-api storefront 的真跑验收脚本与契约测试，在当前 main 真起上游 8130 + Facet 3174 + rbac-proxy 3209，落库 173 条核心角色策略并走 shadow → enforce，输出 ECOMMERCE_ENFORCE_ACCEPTANCE 18/18 passed（含商家令牌两层鉴权正交、viewer 建券 403 不落库、operator 201 落库、撤销即拒/恢复即放行、onboarding check）。",
+    "changes": [
+      {
+        "area": "scripts/rbac-ecommerce-acceptance.mjs",
+        "description": "新增电商店面 storefront enforce 真跑验收脚本：真起真实 fd-erp-vertical-api（FastAPI + 共享 PG erp_rbac_pilot，租户 pilot_tenant，ERP_RETAIL_CHANNEL=storefront，ERP_MERCHANT_TOKEN，默认 8130）、独立 Facet 裁决点（3174，策略面落 tide 库隔离 schema ecommerce_acceptance）与 rbac-proxy（3209）；落库 ecommerce 团队授权 + viewer(27)/operator(72)/admin(74) 共 173 条核心策略并走 shadow → enforce；覆盖 shadow viewer GET products 200 allow、viewer POST merchant/coupons 201 且 x-rbac-verdict=deny / x-rbac-mode=shadow 建 SHADOWBLK、operator POST 201 建 SHADOWOK；enforce viewer GET 200 allow、viewer POST 403 RBAC_DENIED 且券列表无 ENFBLK、operator POST 201 建 ENFOK、无 RBAC 凭证 401 RBAC_IDENTITY_INVALID、仅带 RBAC 凭证缺 X-ERP-Merchant-Token 放行到上游仍 401 AUTH_REQUIRED（两层鉴权正交）、撤销 ecommerce-viewer-get-shop-tenant-products 即拒 403 与恢复同 ID 后 200、onboarding check（errors=0、非缺仓告警=0、enforce≥11 含 ecommerce）；结束清理子进程与隔离 schema，缺真实上游或依赖时以 BLOCKED(needs-environment) 退出 2。"
+      },
+      {
+        "area": "test/rbac-ecommerce-enforce.test.mjs",
+        "description": "新增契约测试：锁定 ecommerce 清单 enforce/可信身份/74 动作与角色隔离（viewer 含读不含建券 post-shop-tenant-merchant-coupons，operator 含读写，admin 为 *）；锁定向导 plan 生成的 173 条 viewer/operator/admin 核心策略模板可直接 validatePolicy 落库并保留业务角色模板；锁定验收脚本 8130/3174/3209 端口、18 项检查与 SHADOWBLK/ENFBLK/ENFOK、X-ERP-Merchant-Token、RBAC_DENIED、AUTH_REQUIRED、ecommerce_acceptance 隔离 schema 等证据串；并跑全部服务清单 onboarding check（errors=0、非缺仓告警=0、enforce 覆盖含 ecommerce）。"
+      },
+      {
+        "area": "docs/rbac-service-onboarding.md（6.10 ecommerce 节）",
+        "description": "在电商店面 enforce 试点记录末尾补充复跑说明：node scripts/rbac-ecommerce-acceptance.mjs（隔离 schema、173 条策略、18/18 输出与覆盖场景）与契约测试 node --test test/rbac-ecommerce-enforce.test.mjs，并记录当前 main（22 份清单）onboarding check 实测 services=22 actions=2177 errors=0 warnings=1（仅缺兄弟仓 zhiyantai-internal 跳过扫描）、enforce=22 含 ecommerce。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/rbac-ecommerce-acceptance.mjs",
+        "result": "READY upstream http://127.0.0.1:8130 / READY facet http://127.0.0.1:3174 / READY rbac-proxy http://127.0.0.1:3209 mode=shadow → enforce；ECOMMERCE_ENFORCE_ACCEPTANCE 18/18 passed（shadow-core=173/173 viewer27/operator72/admin74；shadow viewer GET 200 allow；viewer POST 201 verdict=deny mode=shadow SHADOWBLK；operator POST 201 allow SHADOWOK；enforce viewer GET 200 allow；viewer POST 403 RBAC_DENIED 且券列表无 ENFBLK；operator POST 201 allow ENFOK；无凭证 401 RBAC_IDENTITY_INVALID；缺商家令牌 upstream 401 AUTH_REQUIRED verdict=allow；撤销即拒 403/恢复 200；onboarding services=22 actions=2177 errors=0 warnings=1 enforce=22 ecommerce=enforce），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-ecommerce-enforce.test.mjs",
+        "result": "tests 4 / pass 4 / fail 0（清单与角色隔离、173 条策略模板可直接落库、验收脚本证据串、A3 全部清单 onboarding check 均绿），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-ecommerce-enforce.test.mjs test/rbac-service-manifest.test.mjs test/rbac-manifest-gate.test.mjs",
+        "result": "tests 17 / pass 17 / fail 0，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --repos-root /Users/chengsishi/finddata",
+        "result": "RBAC_ONBOARDING_CHECK OK services=22 actions=2177 errors=0 warnings=1（唯一告警为缺兄弟仓 /Users/chengsishi/finddata/zhiyantai-internal 跳过扫描；ecommerce [external/enforce] actions=74 roles=7 scan=74/74 routes），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check scripts/rbac-ecommerce-acceptance.mjs test/rbac-ecommerce-enforce.test.mjs",
+        "result": "Checked 2 files in 97ms. No fixes applied.（0 警告 0 错误），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无空白错误/冲突标记，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "验收脚本依赖本机 /Users/chengsishi/finddata/fd-erp-vertical-api（含 .venv 可执行入口）与共享 PostgreSQL（erp_rbac_pilot / tide / facet）；缺任一环境会输出 BLOCKED(needs-environment) 并以 2 退出，不伪造通过。本次已在本机真跑 18/18 通过。",
+      "A3 蓝图口径为 20 份服务清单 services=20 actions=1016 warnings=0；当前 main 实际有 22 份清单 actions=2177，且因本机缺 zhiyantai-internal 兄弟仓有 1 条缺仓扫描告警，因此验收脚本/测试按 errors=0、非缺仓告警=0、services≥20、actions≥1016、enforce≥11 含 ecommerce 判定。",
+      "上次候选落地 main 时曾在 lib/rbac-host-routes.js / rbac/services/facet-host.json / server.js 冲突；本次基于当前 main 重做，仅新增验收脚本与契约测试并在 onboarding 文档追加复跑说明，未触碰上述三个文件，无该冲突面。",
+      "真实流量实证覆盖 storefront 只读商品列表与商家券读写路由；其余 72 个动作由清单扫描 74/74 与 173 条策略模板落库覆盖，未逐条打真实流量。"
+    ],
+    "followUps": [
+      "后续 ecommerce 清单、rbac-proxy 或商家令牌鉴权逻辑变更后，复用 node scripts/rbac-ecommerce-acceptance.mjs 复跑 A1/A2/A3。",
+      "若补齐 zhiyantai-internal 兄弟仓，onboarding check 的缺仓告警应回到 warnings=0。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "ecommerce-manifest",
+      "path": "../../../../../rbac/services/ecommerce.json"
+    },
+    {
+      "id": "acceptance-script",
+      "path": "../../../../../scripts/rbac-ecommerce-acceptance.mjs"
+    },
+    {
+      "id": "contract-test",
+      "path": "../../../../../test/rbac-ecommerce-enforce.test.mjs"
+    },
+    {
+      "id": "onboarding-doc",
+      "path": "../../../../../docs/rbac-service-onboarding.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-011 收口：补全 blocks 与 refs（ecommerce storefront 真跑验收脚本、契约测试、onboarding 复跑说明与当前 main 实测 18/18 结果），status 置 review"
+    }
+  ]
+}
