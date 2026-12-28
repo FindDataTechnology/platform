@@ -1399,9 +1399,9 @@ export const COMMANDS = [
   {
     name: "sprint",
     summary: "Fast Sprint 快速迭代模式（facet-sprint/1）：由开发模式插件声明规划/分组/材料，从实时蓝图/OpenSpec 缺口拆工作包，每包独立 worktree + 持久 ACP 会话并发执行，串行集成并自动落地",
-    usage: "  facet sprint <plan|list|show|run|loop|status|recover|cleanup|integrate|land> [options]",
+    usage: "  facet sprint <plan|list|show|run|loop|status|recover|cleanup|approve|judge|integrate|land> [options]",
     usageLines: [
-      "  facet sprint <plan|list|show|run|loop|status|recover|cleanup|integrate|land> [options]",
+      "  facet sprint <plan|list|show|run|loop|status|recover|cleanup|approve|judge|integrate|land> [options]",
       "                          # 实时盘点→模式规划→多会话并发→验收合并/自动落地；输出单行 JSON",
     ],
     flags: [
@@ -1417,7 +1417,9 @@ export const COMMANDS = [
       { flag: "--id <sprintId>", desc: "指定/读取 sprint id" },
       { flag: "--dir <dir>", desc: "sprint 记录与 worktree 根目录（默认 ~/.facet/sprint）" },
       { flag: "--only <ids>", desc: "run/integrate 只处理指定包（逗号分隔）" },
-      { flag: "--harness <name>", desc: "run 使用的 ACP harness（默认 doubao-acp）" },
+      { flag: "--harness <name>", desc: "run 使用的 ACP harness（默认 doubao-acp）；judge 可指定评审用 harness（如 doubao）" },
+      { flag: "--command <cmd>", desc: "judge: 在 packet worktree 执行的外部评审命令，stdin/env 传入 tide-judge-context/1，stdout 返回 JSON 裁决" },
+      { flag: "--rubric <text>", desc: "judge: 覆盖模式声明的评审标准" },
       { flag: "--timeout-ms <n>", desc: "单会话/验收超时（毫秒）" },
       { flag: "--verify-command <cmd>", desc: "integrate 合并后执行的验收命令；失败回滚该包合并" },
       { flag: "--auto-integrate / --no-auto-integrate", desc: "完成后自动串行集成（模式可提供默认值；loop 默认开启）" },
@@ -1436,6 +1438,7 @@ export const COMMANDS = [
       { name: "recover", summary: "把已跑完但结算失败的 worktree 改动补提交为待集成分支（不重开会话）" },
       { name: "cleanup", summary: "回收已集成/blocked/no_changes 等终态包 worktree（保留分支与提交）" },
       { name: "approve", summary: "批准/撤销 required manual/judge 门禁（--packet --gate [--by --note --revoke]），驱动 verify_failed ↔ awaiting_integration 状态流转并写审批审计" },
+      { name: "judge", summary: "执行 judge 门禁自动评审：按 gate.judge.command 或 gate.judge.harness（或 --command/--harness）运行评审器，严格解析 JSON 裁决并写入 gateApprovals/gateJudgeRuns 审计" },
       { name: "integrate", summary: "串行合并已完成分支到 sprint/<id>/integration，并运行验收命令（跳过仍有非 integration 阻断门禁的包）" },
       { name: "land", summary: "把 sprint 集成分支基于最新远端 main 合并并推送（失败保留集成分支，可重试）" },
     ],
@@ -1448,10 +1451,11 @@ export const COMMANDS = [
       "facet sprint loop --repo . --mode fast-sprint --capacity 18 --limit 200 --auto-land --land-remote gitee",
       "facet sprint status --id <sprintId>",
       "facet sprint approve --id <sprintId> --packet pkt-001 --gate <gateId> --by <who> --note '证据已复核'",
+      "facet sprint judge --id <sprintId> --packet pkt-001 --gate method-review --harness doubao",
       "facet sprint integrate --id <sprintId> --verify-command 'node --test test/foo.test.mjs'",
     ],
     details: [
-      "工作包来自 lib/goal-loop-scanner.js 的实时扫描（蓝图故事 + 活跃 openspec 缺口），不读历史 changes 台账。开发模式插件位于 modes/<id>/mode.json，声明 planning.sources/selection/groupBy/capacity/limit、execution 默认值、prompt、materials、可选 documents 与可选 method（阶段/门禁/角色）；材料全文以 sha256 快照进 sprint.modeSnapshot 并注入每个 packet 提示词，documents 以固定 template {id, version, digest} 声明随 modeSnapshot 与 digest 固定（模式校验核对 objects/registry；format=object 文档由运行时初始化和校验对象实例，不内置模板渲染），method 的阶段/方法/实践/门禁/角色和文档阶段绑定随快照固定并注入提示词，story 按 groupBy 分组写入 sprint.storyGroups；mode recommend 默认读取本地 sprint 记录给出历史完成率/重试率/耗时/门禁失败证据（--no-history 关闭，--sprint-dir 指定目录）。required manual/judge 门禁默认 pending 阻断，用 sprint approve（--revoke 撤销）写入带审批人/备注/时间的 gateApprovals 与 gateApprovalLog，批准最后一个阻断门禁后包回到 awaiting_integration，已集成/落地包审批冻结；sprint integrate 跳过仍有非 integration 阻断门禁的 verify_failed 包。每个包一个独立 git worktree 与持久 ACP 会话；合并只发生在 sprint/<id>/integration 串行集成工作树中，不直接改主分支；--auto-land 或 sprint land 才推进远端 main。看板：http://127.0.0.1:3155/sprint（只读 API GET /api/tide/sprint；本地 loopback 无登录模式另挂 POST /api/tide/sprint/approve，供看板详情直接批准/撤销 manual/judge 门禁并展示审批记录，托管模式只读不挂写路由）；对应技能：tide-guide 的 tide-sprint。",
+      "工作包来自 lib/goal-loop-scanner.js 的实时扫描（蓝图故事 + 活跃 openspec 缺口），不读历史 changes 台账。开发模式插件位于 modes/<id>/mode.json，声明 planning.sources/selection/groupBy/capacity/limit、execution 默认值、prompt、materials、可选 documents 与可选 method（阶段/门禁/角色）；材料全文以 sha256 快照进 sprint.modeSnapshot 并注入每个 packet 提示词，documents 以固定 template {id, version, digest} 声明随 modeSnapshot 与 digest 固定（模式校验核对 objects/registry；format=object 文档由运行时初始化和校验对象实例，不内置模板渲染），method 的阶段/方法/实践/门禁/角色和文档阶段绑定随快照固定并注入提示词，story 按 groupBy 分组写入 sprint.storyGroups；mode recommend 默认读取本地 sprint 记录给出历史完成率/重试率/耗时/门禁失败证据（--no-history 关闭，--sprint-dir 指定目录）。required manual/judge 门禁默认 pending 阻断，用 sprint approve（--revoke 撤销）写入带审批人/备注/时间的 gateApprovals 与 gateApprovalLog，批准最后一个阻断门禁后包回到 awaiting_integration，已集成/落地包审批冻结；judge 门禁可在 method.gates[].judge 声明外部 command 或模型 harness（command 通过 stdin/env TIDE_JUDGE_CONTEXT 接收 tide-judge-context/1，harness 走 facet chat --json），用 sprint judge 执行自动评审：仅接受严格 JSON 裁决（approved/decision + summary/findings/score），无效输出或命令失败 fail-closed 不改审批状态，成功裁决写入 gateJudgeRuns 并经同一 decideSprintGate 写 gateApprovals/gateApprovalLog；sprint integrate 跳过仍有非 integration 阻断门禁的 verify_failed 包。每个包一个独立 git worktree 与持久 ACP 会话；合并只发生在 sprint/<id>/integration 串行集成工作树中，不直接改主分支；--auto-land 或 sprint land 才推进远端 main。看板：http://127.0.0.1:3155/sprint（只读 API GET /api/tide/sprint；本地 loopback 无登录模式另挂 POST /api/tide/sprint/approve，供看板详情直接批准/撤销 manual/judge 门禁并展示审批记录，托管模式只读不挂写路由）；对应技能：tide-guide 的 tide-sprint。",
     ],
   },
   {

@@ -19,6 +19,7 @@ import {
 } from "../../lib/development-gates.js";
 import { maybeNotifyA2A } from "../../lib/development-bindings.js";
 import { scaffoldObjectDocuments } from "../../lib/development-doc-objects.js";
+import { buildJudgeContext, runJudgeGate } from "../../lib/development-judge.js";
 import { pruneDoubaoAcpLocalStorage } from "./doubao-storage.mjs";
 import { quotaContinueConfig } from "../../scripts/lib/quota-continue.mjs";
 import {
@@ -66,6 +67,7 @@ const USAGE = [
   "facet sprint recover --id sprintId [--dir dir]",
   "facet sprint cleanup --id sprintId [--dir dir]",
   "facet sprint approve --id sprintId --packet pkt-001 --gate <gateId> [--by who] [--note text] [--revoke] [--dir dir]",
+  "facet sprint judge --id sprintId --packet pkt-001 --gate <gateId> [--command '...' | --harness doubao] [--rubric text] [--timeout-ms 600000] [--dir dir]",
   "facet sprint integrate --id sprintId [--verify-command '...'] [--only pkt-001,pkt-002] [--dir dir]",
   "facet sprint land --id sprintId [--remote gitee] [--verify-command '...'] [--dir dir]",
 ];
@@ -1576,6 +1578,125 @@ function landIntegration({ sprint, persist, remote = "gitee", push = true, verif
   throw Object.assign(new Error(`land push failed after ${maxAttempts} attempts: ${String(lastError ?? "").slice(-500)}`), { code: "SPRINT_LAND_PUSH_FAILED" });
 }
 
+function runJudge({ flags, deps = {} }) {
+  const sprint = loadRecordOrThrow(flags);
+  const packetId = String(flags.packet ?? "").trim();
+  const gateId = String(flags.gate ?? "").trim();
+  if (!packetId || !gateId) {
+    throw Object.assign(new Error("sprint judge requires --packet and --gate"), { code: "USAGE" });
+  }
+  const packet = (sprint.packets ?? []).find((p) => p.id === packetId);
+  if (!packet) {
+    throw Object.assign(new Error("packet not found: " + packetId), { code: "PACKET_NOT_FOUND", details: { packetId } });
+  }
+  const method = sprint.modeSnapshot?.method ?? sprint.modePlugin?.method ?? null;
+  const gate = (Array.isArray(method?.gates) ? method.gates : []).find((g) => g.id === gateId);
+  if (!gate) {
+    throw Object.assign(new Error("gate not found: " + gateId), { code: "GATE_NOT_FOUND", details: { gateId } });
+  }
+  if (gate.type !== "judge") {
+    throw Object.assign(new Error(`gate ${gateId} is ${gate.type}; sprint judge only evaluates judge gates`), {
+      code: "GATE_NOT_JUDGE",
+      details: { gateId, type: gate.type },
+    });
+  }
+  if (packet.status === "integrated" || packet.status === "landed") {
+    throw Object.assign(new Error(`packet ${packetId} is already ${packet.status}; judge runs are frozen`), {
+      code: "PACKET_ALREADY_INTEGRATED",
+      details: { packetId, status: packet.status },
+    });
+  }
+  if (!packet.worktree || !fs.existsSync(packet.worktree)) {
+    throw Object.assign(new Error("packet worktree is missing: " + String(packet.worktree ?? "")), {
+      code: "JUDGE_WORKTREE_MISSING",
+      details: { packetId, worktree: packet.worktree ?? null },
+    });
+  }
+  const timeoutMs = intFlag(flags["timeout-ms"], "timeout-ms", { min: 1000, max: 3_600_000, fallback: 600_000 });
+  const context = buildJudgeContext({ sprint, packet, gate, worktree: packet.worktree });
+  const result = runJudgeGate({
+    gate,
+    context,
+    command: typeof flags.command === "string" ? flags.command : null,
+    harness: typeof flags.harness === "string" ? flags.harness : null,
+    rubric: typeof flags.rubric === "string" ? flags.rubric : null,
+    timeoutMs,
+    env: deps.env ?? process.env,
+    executeCommand: deps.executeJudgeCommand ?? null,
+    executeHarness: deps.executeJudgeHarness ?? null,
+  });
+  const at = new Date().toISOString();
+  const persist = () => {
+    if (flags.file) fs.writeFileSync(path.resolve(flags.file), JSON.stringify(sprint, null, 2) + "\n", "utf8");
+    else saveSprintRecord(sprint, { dir: flags.dir ? path.resolve(flags.dir) : null });
+  };
+  const runRecord = {
+    gateId,
+    at,
+    ok: Boolean(result.ok),
+    approved: result.ok ? result.approved === true : null,
+    runner: result.runner ?? null,
+    ...(result.ok ? { verdict: result.verdict } : { code: result.code, message: result.message, rawTail: result.rawTail ?? null }),
+  };
+  packet.gateJudgeRuns = [...(Array.isArray(packet.gateJudgeRuns) ? packet.gateJudgeRuns : []), runRecord].slice(-50);
+  if (!result.ok) {
+    persist();
+    return {
+      ok: false,
+      sprintId: sprint.sprintId,
+      packetId,
+      gateId,
+      error: {
+        code: result.code ?? "JUDGE_FAILED",
+        message: result.message ?? "judge failed",
+        details: { runner: result.runner ?? null, rawTail: result.rawTail ?? null },
+      },
+      judge: runRecord,
+    };
+  }
+  const verdict = result.verdict;
+  const by = `judge:${result.runner?.kind === "harness" ? result.runner.harness : "command"}`;
+  const note = [
+    verdict.summary,
+    verdict.score !== undefined ? `score=${verdict.score}` : null,
+    verdict.findings.length ? `findings=${verdict.findings.length}` : null,
+  ].filter(Boolean).join("；").slice(0, 500);
+  const decision = decideSprintGate(sprint, {
+    packetId,
+    gateId,
+    approved: verdict.approved === true,
+    by,
+    note,
+    now: Date.parse(at),
+  });
+  const judgeMeta = {
+    runner: result.runner,
+    approved: verdict.approved === true,
+    summary: verdict.summary,
+    ...(verdict.score !== undefined ? { score: verdict.score } : {}),
+    findings: verdict.findings,
+    at,
+  };
+  if (Array.isArray(packet.gateResults)) {
+    packet.gateResults = packet.gateResults.map((g) => (g.id === gateId ? { ...g, judge: judgeMeta } : g));
+  }
+  persist();
+  return {
+    ok: true,
+    sprintId: sprint.sprintId,
+    packetId,
+    gateId,
+    approved: decision.approved,
+    approval: decision.approval,
+    statusChanged: decision.statusChanged,
+    packetStatus: decision.packetStatus,
+    blocking: decision.blocking,
+    gateResult: packet.gateResults?.find((g) => g.id === gateId) ?? decision.gateResult,
+    judge: judgeMeta,
+    stats: summarizeSprintPackets(sprint.packets),
+  };
+}
+
 function runApprove({ flags }) {
   const sprint = loadRecordOrThrow(flags);
   const decision = decideSprintGate(sprint, {
@@ -1814,6 +1935,7 @@ export async function sprintMain(argv = [], deps = {}) {
     else if (cmd === "recover") result = runRecover({ flags });
     else if (cmd === "cleanup") result = runCleanup({ flags });
     else if (cmd === "approve") result = runApprove({ flags });
+    else if (cmd === "judge") result = runJudge({ flags, deps });
     else if (cmd === "integrate") result = await runIntegrate({ flags });
     else if (cmd === "land") result = await runLand({ flags });
     else throw Object.assign(new Error("unknown sprint subcommand: " + cmd), { code: "USAGE" });
