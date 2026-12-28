@@ -40,6 +40,12 @@ import {
 } from "../lib/investment-readonly-guard.js";
 import { createReadonlySubscriptionService } from "../lib/investment-readonly-subscriptions.js";
 import { registerInvestmentReadonlyGuardRoutes } from "../server/routes/investment-readonly-guard.js";
+import {
+  SCHEMA as SERIES_REGISTRY_SCHEMA,
+  STALE_LABEL as SERIES_REGISTRY_STALE_LABEL,
+  createSeriesRegistryService,
+} from "../lib/investment-series-registry.js";
+import { registerInvestmentSeriesRegistryRoutes } from "../server/routes/investment-series-registry.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
@@ -2593,6 +2599,344 @@ function alertSubscribeAcc2() {
 }
 
 
+// ── us-inv-series-registry（数据系列有可浏览的登记册：口径、频率、来源）──
+// acc-inv-reg-1：数据面已登记多个系列（outcomes[0] 指标值与来源标识）→ 浏览系列登记册 →
+// 每个系列列出名称、口径说明、更新频率与来源，并可按关键词过滤。
+// acc-inv-reg-2：某系列登记信息过期（来源停更/超期未更新）→ 浏览登记册 →
+// 该系列标注「来源停更」与最后更新时间，不显示成正常在架。
+// 证据路径：真实 lib/investment-series-registry.js + 真实 REST 路由
+// server/routes/investment-series-registry.js 经真实 loopback HTTP 复跑（http.createServer + fetch），
+// 配负例自证（篡改响应字段/在架状态使同一判据判红）。
+const SERIES_REGISTRY_STORY = "us-inv-series-registry";
+const SERIES_REGISTRY_T0 = Date.parse("2026-12-29T03:00:00.000Z");
+const SERIES_REGISTRY_STALE_KEYS = ["astock-legacy:000001_ma10", "wind-old:shibor_on"];
+const SERIES_REGISTRY_FIXTURE = [
+  {
+    indicator: "000001_close",
+    name: "平安银行收盘价",
+    caliber_description: "沪深 A 股日线收盘价（前复权）",
+    frequency: "每日",
+    source: "astock",
+    last_updated: "2026-12-18",
+  },
+  {
+    indicator: "000300_close",
+    name: "沪深300收盘价",
+    caliber: "沪深 300 指数日收盘点位",
+    frequency: "daily",
+    source: "astock",
+    last_updated: "2026-12-06",
+  },
+  {
+    indicator: "macro_cpi_yoy",
+    name: "CPI 同比",
+    caliber_description: "全国居民消费价格指数同比增速",
+    frequency: "monthly",
+    source: "macro",
+    last_updated: "2026-12-15",
+  },
+  {
+    indicator: "000001_ma10",
+    name: "平安银行 10 日均线",
+    caliber_description: "近 10 个交易日收盘价简单移动平均",
+    frequency: "每日",
+    source: "astock-legacy",
+    last_updated: "2026-09-30",
+    source_status: "stopped",
+  },
+  {
+    indicator: "shibor_on",
+    name: "隔夜 Shibor",
+    caliber_description: "上海银行间同业拆放利率隔夜品种",
+    frequency: "每交易日",
+    source: "wind-old",
+    last_updated: "2026-10-01",
+  },
+];
+
+async function seriesRegistryRouteHarness(service) {
+  const routes = new Map();
+  const app = {
+    get: (p, h) => routes.set(`GET ${p}`, h),
+    post: (p, h) => routes.set(`POST ${p}`, h),
+  };
+  registerInvestmentSeriesRegistryRoutes({ app, seriesRegistryService: service });
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, "http://127.0.0.1");
+    const handler = routes.get(`${req.method} ${url.pathname}`);
+    if (!handler) {
+      res.statusCode = 404;
+      res.end();
+      return;
+    }
+    let raw = "";
+    req.on("data", (chunk) => { raw += chunk; });
+    req.on("end", () => {
+      let body = {};
+      try { body = raw ? JSON.parse(raw) : {}; } catch { body = {}; }
+      const send = {
+        status(code) { res.statusCode = code; return this; },
+        json(payload) {
+          res.setHeader("content-type", "application/json; charset=utf-8");
+          res.end(JSON.stringify(payload));
+          return this;
+        },
+      };
+      handler({ query: Object.fromEntries(url.searchParams.entries()), body }, send);
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+  const call = async (method, routePath, { query = {}, body } = {}) => {
+    const search = new URLSearchParams();
+    for (const [k, v] of Object.entries(query)) {
+      if (v !== undefined && v !== null) search.set(k, String(v));
+    }
+    const qs = search.toString();
+    const res = await fetch(`${base}${routePath}${qs ? `?${qs}` : ""}`, {
+      method,
+      headers: { "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { statusCode: res.status, body: await res.json() };
+  };
+  return { call, close: () => new Promise((resolve) => server.close(resolve)) };
+}
+
+// acc-inv-reg-1 判据本体：浏览登记册响应里每个系列都必须带非空的名称、口径说明、
+// 更新频率（含频率标签）与来源；缺任一项即判未通。返回 problems（空=通过）。
+function judgeSeriesRegistryBrowse(body) {
+  const problems = [];
+  if (body?.ok !== true) problems.push(`ok=${JSON.stringify(body?.ok)}（应 true）`);
+  if (body?.schema !== SERIES_REGISTRY_SCHEMA) problems.push(`schema=${JSON.stringify(body?.schema)}（应 ${SERIES_REGISTRY_SCHEMA}）`);
+  const list = Array.isArray(body?.series) ? body.series : null;
+  if (!list) return [...problems, "series 不是数组"];
+  if (body?.count !== list.length) problems.push(`count=${JSON.stringify(body?.count)} 与 series 条数 ${list.length} 不一致`);
+  for (const s of list) {
+    const key = s?.series_key ?? s?.indicator ?? "?";
+    for (const field of ["name", "caliber_description", "frequency", "frequency_label", "source", "last_updated"]) {
+      if (typeof s?.[field] !== "string" || !s[field].trim()) problems.push(`系列 ${key} 缺 ${field}`);
+    }
+  }
+  return problems;
+}
+
+// acc-inv-reg-2 判据本体：每个过期/停更系列必须标 status=source_stopped、
+// status_label=「来源停更」、stale=true、on_shelf=false 且带最后更新时间；
+// 缺系列或任何一条被标成在架即判未通。返回 problems（空=通过）。
+function judgeSeriesRegistryStale(body, staleKeys) {
+  const problems = [];
+  if (body?.ok !== true) problems.push(`ok=${JSON.stringify(body?.ok)}（应 true）`);
+  if (body?.schema !== SERIES_REGISTRY_SCHEMA) problems.push(`schema=${JSON.stringify(body?.schema)}（应 ${SERIES_REGISTRY_SCHEMA}）`);
+  const list = Array.isArray(body?.series) ? body.series : [];
+  for (const key of staleKeys) {
+    const s = list.find((x) => x?.series_key === key);
+    if (!s) {
+      problems.push(`登记册缺过期系列 ${key}`);
+      continue;
+    }
+    if (s.status !== "source_stopped") problems.push(`${key} status=${JSON.stringify(s.status)}（应 source_stopped）`);
+    if (s.status_label !== SERIES_REGISTRY_STALE_LABEL) {
+      problems.push(`${key} status_label=${JSON.stringify(s.status_label)}（应「${SERIES_REGISTRY_STALE_LABEL}」）`);
+    }
+    if (s.stale !== true) problems.push(`${key} stale=${JSON.stringify(s.stale)}（应 true）`);
+    if (s.on_shelf !== false) problems.push(`${key} on_shelf=${JSON.stringify(s.on_shelf)}（应 false，不得显示成正常在架）`);
+    if (typeof s.last_updated !== "string" || !s.last_updated.trim()) problems.push(`${key} 缺最后更新时间 last_updated`);
+  }
+  return problems;
+}
+
+function seriesRegistryAcc1() {
+  return (async () => {
+    const service = createSeriesRegistryService({ now: () => SERIES_REGISTRY_T0 });
+    const h = await seriesRegistryRouteHarness(service);
+    try {
+      const reg = await h.call("POST", "/api/investment-research/series-registry/register", {
+        body: { series: SERIES_REGISTRY_FIXTURE },
+      });
+      if (reg.statusCode !== 200 || reg.body?.ok !== true || reg.body?.registered !== 5 || reg.body?.total !== 5) {
+        fail(`真实登记失败：HTTP ${reg.statusCode} ${JSON.stringify(reg.body).slice(0, 300)}`);
+      }
+
+      const all = await h.call("GET", "/api/investment-research/series-registry");
+      if (all.statusCode !== 200) fail(`浏览登记册失败：HTTP ${all.statusCode}`);
+      const problems = judgeSeriesRegistryBrowse(all.body);
+      if (problems.length) fail(problems.join("；"));
+      if (all.body.total !== 5 || all.body.count !== 5) {
+        fail(`登记册 total/count=${all.body.total}/${all.body.count}（应 5/5）`);
+      }
+      const close = all.body.series.find((s) => s.series_key === "astock:000001_close");
+      if (!close || close.name !== "平安银行收盘价" || close.caliber_description !== "沪深 A 股日线收盘价（前复权）" ||
+          close.frequency !== "daily" || close.frequency_label !== "每日" || close.source !== "astock") {
+        fail(`示例系列 astock:000001_close 字段不符：${JSON.stringify(close)}`);
+      }
+      const macro = all.body.series.find((s) => s.series_key === "macro:macro_cpi_yoy");
+      if (!macro || macro.name !== "CPI 同比" || macro.frequency !== "monthly" || macro.frequency_label !== "每月" ||
+          macro.source !== "macro" || macro.caliber_description !== "全国居民消费价格指数同比增速") {
+        fail(`示例系列 macro:macro_cpi_yoy 字段不符：${JSON.stringify(macro)}`);
+      }
+
+      // 负例自证：抹掉名称/口径说明/更新频率/来源，同一判据都必须判红。
+      for (const [name, mutate] of [
+        ["去名称", (b) => { b.series[0].name = ""; }],
+        ["去口径说明", (b) => { b.series[0].caliber_description = ""; }],
+        ["去更新频率", (b) => { delete b.series[0].frequency; }],
+        ["去来源", (b) => { b.series[0].source = ""; }],
+        ["计数改错", (b) => { b.count = b.series.length + 1; }],
+      ]) {
+        const clone = structuredClone(all.body);
+        mutate(clone);
+        if (!judgeSeriesRegistryBrowse(clone).length) fail(`负例未变红：${name}仍判通过`);
+      }
+
+      // 关键词过滤（真实 HTTP GET）：按名称 / 口径说明 / 来源（大小写不敏感）/ 频率标签 / 多词 AND / 无命中。
+      const filtered = async (query, expect) => {
+        const res = await h.call("GET", "/api/investment-research/series-registry", { query });
+        if (res.statusCode !== 200) fail(`关键词过滤 ${JSON.stringify(query)} HTTP ${res.statusCode}`);
+        const p = judgeSeriesRegistryBrowse(res.body);
+        if (p.length) fail(`关键词过滤 ${JSON.stringify(query)} 响应字段不全：${p.join("；")}`);
+        if (res.body.count !== expect.count) {
+          fail(`关键词过滤 ${JSON.stringify(query)} 命中 ${res.body.count} 条（应 ${expect.count}）`);
+        }
+        const wantKeys = expect.keys ?? [];
+        const gotKeys = res.body.series.map((s) => s.series_key).sort();
+        if (JSON.stringify(gotKeys) !== JSON.stringify([...wantKeys].sort())) {
+          fail(`关键词过滤 ${JSON.stringify(query)} 命中 ${JSON.stringify(gotKeys)}（应 ${JSON.stringify(wantKeys)}）`);
+        }
+        if (res.body.total !== 5) fail(`关键词过滤后 total=${res.body.total}（应仍为全量 5）`);
+        return res.body;
+      };
+      await filtered({ q: "平安银行收盘" }, { count: 1, keys: ["astock:000001_close"] });
+      await filtered({ q: "消费价格" }, { count: 1, keys: ["macro:macro_cpi_yoy"] });
+      await filtered({ q: "MACRO" }, { count: 1, keys: ["macro:macro_cpi_yoy"] });
+      await filtered({ q: "每月" }, { count: 1, keys: ["macro:macro_cpi_yoy"] });
+      await filtered({ q: "astock 300" }, { count: 1, keys: ["astock:000300_close"] });
+      await filtered({ keyword: "不存在的系列" }, { count: 0, keys: [] });
+      await filtered({ source: "astock" }, { count: 2, keys: ["astock:000001_close", "astock:000300_close"] });
+      await filtered({ frequency: "日更" }, {
+        count: 3,
+        keys: ["astock:000001_close", "astock:000300_close", "astock-legacy:000001_ma10"],
+      });
+
+      return `真实 loopback HTTP 登记 5 个系列（含 outcomes 指标值+来源标识 astock:000001_close / astock:000300_close / macro:macro_cpi_yoy）→ GET 浏览 5/5 每条带名称、口径说明、更新频率(+标签)与来源；关键词过滤按名称/口径/来源(大小写不敏感)/频率/多词 AND 命中准确、无命中返回空列表且 total 仍 5；负例（去名称/口径/频率/来源/计数错）均判红`;
+    } finally {
+      await h.close();
+    }
+  })();
+}
+
+function seriesRegistryAcc2() {
+  return (async () => {
+    const service = createSeriesRegistryService({ now: () => SERIES_REGISTRY_T0 });
+    const h = await seriesRegistryRouteHarness(service);
+    try {
+      const reg = await h.call("POST", "/api/investment-research/series-registry/register", {
+        body: { series: SERIES_REGISTRY_FIXTURE },
+      });
+      if (reg.statusCode !== 200 || reg.body?.ok !== true || reg.body?.total !== 5) {
+        fail(`真实登记失败：HTTP ${reg.statusCode} ${JSON.stringify(reg.body).slice(0, 300)}`);
+      }
+
+      const all = await h.call("GET", "/api/investment-research/series-registry");
+      if (all.statusCode !== 200 || all.body?.ok !== true) fail(`浏览登记册失败：HTTP ${all.statusCode}`);
+      if (all.body.active_count !== 3 || all.body.stale_count !== 2) {
+        fail(`登记册 active/stale 计数=${all.body.active_count}/${all.body.stale_count}（应 3/2）`);
+      }
+      const problems = judgeSeriesRegistryStale(all.body, SERIES_REGISTRY_STALE_KEYS);
+      if (problems.length) fail(problems.join("；"));
+      const ma10 = all.body.series.find((s) => s.series_key === "astock-legacy:000001_ma10");
+      if (ma10.last_updated !== "2026-09-30" || ma10.stale_reason !== "source_stopped") {
+        fail(`显式停更系列 astock-legacy:000001_ma10 字段不符：${JSON.stringify(ma10)}`);
+      }
+      const shibor = all.body.series.find((s) => s.series_key === "wind-old:shibor_on");
+      if (shibor.last_updated !== "2026-10-01" || shibor.stale_reason !== "stale_last_updated") {
+        fail(`超期未更新系列 wind-old:shibor_on 字段不符：${JSON.stringify(shibor)}`);
+      }
+
+      // 负例自证：停更系列改成在架 / 标签改错 / 丢最后更新时间 / 从列表消失，同一判据都必须判红。
+      for (const [name, mutate] of [
+        ["停更系列改成在架", (b) => {
+          const s = b.series.find((x) => x.series_key === "astock-legacy:000001_ma10");
+          s.status = "active"; s.status_label = "在架"; s.stale = false; s.on_shelf = true;
+        }],
+        ["停更标签改错", (b) => { b.series.find((x) => x.series_key === "wind-old:shibor_on").status_label = "在架"; }],
+        ["停更丢最后更新时间", (b) => { b.series.find((x) => x.series_key === "astock-legacy:000001_ma10").last_updated = ""; }],
+        ["停更系列从列表消失", (b) => {
+          b.series = b.series.filter((x) => x.series_key !== "wind-old:shibor_on");
+        }],
+      ]) {
+        const clone = structuredClone(all.body);
+        mutate(clone);
+        if (!judgeSeriesRegistryStale(clone, SERIES_REGISTRY_STALE_KEYS).length) fail(`负例未变红：${name}仍判通过`);
+      }
+
+      // 不显示成正常在架：status=active 结果不含停更/超期系列，每条都在架。
+      const active = await h.call("GET", "/api/investment-research/series-registry", { query: { status: "active" } });
+      if (active.statusCode !== 200 || active.body?.ok !== true) fail(`status=active 浏览失败：HTTP ${active.statusCode}`);
+      if (active.body.count !== 3 || active.body.stale_count !== 0) {
+        fail(`status=active 命中/过期计数=${active.body.count}/${active.body.stale_count}（应 3/0）`);
+      }
+      if (!active.body.series.every((s) => s.on_shelf === true && s.status === "active")) {
+        fail("status=active 结果含不在架系列");
+      }
+      if (active.body.series.some((s) => SERIES_REGISTRY_STALE_KEYS.includes(s.series_key))) {
+        fail(`status=active 仍含停更/过期系列：${JSON.stringify(active.body.series.map((s) => s.series_key))}`);
+      }
+
+      // status=stopped 只列停更/过期系列，每条都带「来源停更」与最后更新时间。
+      const stopped = await h.call("GET", "/api/investment-research/series-registry", { query: { status: "stopped" } });
+      if (stopped.statusCode !== 200 || stopped.body?.count !== 2) {
+        fail(`status=stopped 命中 ${stopped.body?.count} 条（应 2）`);
+      }
+      const stoppedProblems = judgeSeriesRegistryStale(stopped.body, SERIES_REGISTRY_STALE_KEYS);
+      if (stoppedProblems.length) fail(`status=stopped：${stoppedProblems.join("；")}`);
+
+      // 关键词过滤后停更系列仍保持「来源停更」标注（不会因过滤被改写成在架）。
+      const filtered = await h.call("GET", "/api/investment-research/series-registry", { query: { q: "平安银行" } });
+      if (filtered.statusCode !== 200 || filtered.body?.count !== 2) {
+        fail(`q=平安银行 命中 ${filtered.body?.count} 条（应 2：在架收盘价 + 停更均线）`);
+      }
+      const filteredMa10 = filtered.body.series.find((s) => s.series_key === "astock-legacy:000001_ma10");
+      if (!filteredMa10 || filteredMa10.status_label !== SERIES_REGISTRY_STALE_LABEL || filteredMa10.on_shelf !== false ||
+          filteredMa10.last_updated !== "2026-09-30") {
+        fail(`关键词过滤后停更系列标注丢失：${JSON.stringify(filteredMa10)}`);
+      }
+
+      // 自定义 stale_after_days + as_of：同一系列在到期前为在架、到期后标「来源停更」。
+      const weekly = await h.call("POST", "/api/investment-research/series-registry/register", {
+        body: {
+          indicator: "weekly_note",
+          name: "周度库存",
+          caliber_description: "样本仓库周度库存口径",
+          frequency: "weekly",
+          source: "custom",
+          last_updated: "2026-12-20",
+          stale_after_days: 5,
+        },
+      });
+      if (weekly.statusCode !== 200 || weekly.body?.ok !== true) fail("自定义 stale_after_days 登记失败");
+      const atT0 = await h.call("GET", "/api/investment-research/series-registry", { query: { q: "周度库存" } });
+      if (atT0.statusCode !== 200 || atT0.body?.count !== 1 ||
+          atT0.body.series[0].status !== "source_stopped" || atT0.body.series[0].status_label !== SERIES_REGISTRY_STALE_LABEL) {
+        fail(`stale_after_days=5 到期后未标来源停更：${JSON.stringify(atT0.body?.series?.[0])}`);
+      }
+      const earlier = await h.call("GET", "/api/investment-research/series-registry", {
+        query: { q: "周度库存", as_of: "2026-12-23" },
+      });
+      if (earlier.statusCode !== 200 || earlier.body?.count !== 1 ||
+          earlier.body.series[0].status !== "active" || earlier.body.series[0].on_shelf !== true) {
+        fail(`as_of=2026-12-23 到期前应为在架：${JSON.stringify(earlier.body?.series?.[0])}`);
+      }
+
+      return `真实 loopback HTTP 登记 5 个系列（3 在架 + 2 过期：astock-legacy:000001_ma10 显式停更 last_updated=2026-09-30、wind-old:shibor_on 超期 last_updated=2026-10-01）→ GET 浏览 active/stale=3/2，过期系列均标 status=source_stopped、status_label=「来源停更」、stale=true、on_shelf=false 且带最后更新时间；status=active 不含停更/过期系列，status=stopped 仅列 2 条且逐条带「来源停更」与最后更新时间；关键词过滤后标注不变；stale_after_days=5 系列到期前后 as_of 行为可判；负例（改成在架/标签错/丢更新时间/缺系列）均判红`;
+    } finally {
+      await h.close();
+    }
+  })();
+}
+
+
 const CHECKS = {
   "us-inv-demo-first-run.acc-inv-first-1": checkFirstRun,
   "us-inv-demo-first-run.acc-inv-first-2": checkFieldParity,
@@ -2610,6 +2954,8 @@ const CHECKS = {
   [`${READONLY_GUARD_STORY}.acc-inv-ro-2`]: readonlyGuardAcc2,
   [`${ALERT_SUB_STORY}.acc-inv-alert-1`]: alertSubscribeAcc1,
   [`${ALERT_SUB_STORY}.acc-inv-alert-2`]: alertSubscribeAcc2,
+  [`${SERIES_REGISTRY_STORY}.acc-inv-reg-1`]: seriesRegistryAcc1,
+  [`${SERIES_REGISTRY_STORY}.acc-inv-reg-2`]: seriesRegistryAcc2,
 };
 
 async function runOne(key) {

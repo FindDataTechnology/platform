@@ -57,7 +57,7 @@
 #
 # 首版落库 version 1；对解析字段的实质修订按版本纪律抬 version + 追加 history。
 schema: product-blueprint/v1
-version: 11
+version: 12
 updated: 2026-12-29
 
 vision: >-
@@ -196,6 +196,8 @@ user_stories:
     status: draft
     roles: [r-inv-analyst, r-agent-builder]
     domains: [investment-research]
+    links:
+      changes: [investment-research-series-registry-evidence]
     acceptance:
       - id: acc-inv-reg-1
         given: 数据面已登记多个系列（outcomes[0] 指标值与来源标识）
@@ -307,6 +309,16 @@ user_stories:
         then: 目标行为——被拒绝并明确提示「写入需要单独授权」；今天只有 faq 散文声明（:1254-1255），无带日期的拒绝回执（错误码 + 响应文本），拿到回执前本场景不可判过
 
 history:
+  - version: 12
+    date: 2026-12-29
+    note: >-
+      us-inv-series-registry 挂 investment-research-series-registry-evidence：补齐故事验收载体
+      （既有实现 lib/investment-series-registry.js + REST 路由 server/routes/investment-series-registry.js
+      + server.js 注册不变；既有单测 7 条仍过）；在 scripts/test-investment-research-stories.mjs 新增
+      us-inv-series-registry.acc-inv-reg-1 / .acc-inv-reg-2 两条真实 loopback HTTP 场景判据
+      （登记 5 个系列后浏览逐字段核对名称/口径说明/更新频率/来源与关键词过滤；显式停更与超期未更新系列
+      标「来源停更」+最后更新时间且不出现在 status=active 结果，负例自证均判红），acceptance.yaml
+      声明 2 条场景并双侧登记 links.changes；故事正文/验收/status 保持 draft，不手改 verified。
   - version: 11
     date: 2026-12-29
     note: >-
