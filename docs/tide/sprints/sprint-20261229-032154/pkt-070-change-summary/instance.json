@@ -1,0 +1,165 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-070-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 sentiment-analysis 故事 us-ss-calibration-drift-alert（口径漂移与置信度漂移的告警）的 story-evidence 收口：核验既有真跑探针两条场景（acc-ss-drift-1 口径漂移带差异明细的 prompt_drift 告警、acc-ss-drift-2 同一口径 7 日窗口高置信占比骤降带两窗起止/前后分布/本次阈值数字的 confidence_drift 告警）均在真实 fd-sentiment MCP 工具面 + 临时 SQLite 上通过；新增 change sentiment-analysis-calibration-drift-alert-evidence（acceptance.yaml 2 条场景声明、规格增量、proposal、tasks）并把蓝图 us-ss-calibration-drift-alert 的 links.changes 双侧登记（version 14→15，status 保持 draft）；执行 openspec archive 将 change 归档到 openspec/changes/archive/2026-12-29-sentiment-analysis-calibration-drift-alert-evidence/ 并同步合并 3 条 Requirement/Scenario 进主规格 openspec/specs/sentiment-analysis-evidence/spec.md；归档后探针复跑、主规格 strict、蓝图 strict、object 文档校验均通过，实时缺口扫描不再把该故事列为缺口。",
+    "changes": [
+      {
+        "area": "openspec/changes/sentiment-analysis-calibration-drift-alert-evidence/ → openspec/changes/archive/2026-12-29-sentiment-analysis-calibration-drift-alert-evidence/（新建并归档）",
+        "description": "新增 story-evidence 载体 change 共 6 个文件（.openspec.yaml、proposal.md、acceptance.yaml、specs/sentiment-analysis-evidence/spec.md、tasks.md、tasks.yaml）：proposal frontmatter 声明 lane: fix 与 stories: [us-ss-calibration-drift-alert] 并含 ## Stories 段；acceptance.yaml 声明 2 条 command-succeeds 场景（acc-ss-drift-1 / acc-ss-drift-2，target 指向 node scripts/test-sentiment-analysis-stories.mjs --story us-ss-calibration-drift-alert --scenario <id>，expect=pass）；tasks.md 任务全部勾选并记录验证命令与结果；随后执行 openspec archive 将 6 个文件整体移入 archive/2026-12-29-sentiment-analysis-calibration-drift-alert-evidence/，活跃区不再残留该 change。"
+      },
+      {
+        "area": "openspec/specs/sentiment-analysis-evidence/spec.md（主规格合并 +3 Requirement/Scenario）",
+        "description": "openspec archive 按 delta 合并进既有主规格（Specs to update: sentiment-analysis-evidence: update；Totals: + 3 added, ~ 0, - 0, → 0）：新增 3 条 Requirement 及各自 Scenario——口径漂移告警以真实声明与实际记录的差异为证据源（acc-ss-drift-1 判据）、置信度漂移告警以真实窗口记录与显式阈值为证据源（acc-ss-drift-2 判据）、us-ss-calibration-drift-alert 场景声明与蓝图双侧登记；原主规格既有 Requirement 与 Purpose 原样保留。"
+      },
+      {
+        "area": "product-blueprints/sentiment-analysis.yaml",
+        "description": "为 us-ss-calibration-drift-alert 增加 links.changes: [sentiment-analysis-calibration-drift-alert-evidence]（change 侧 proposal stories 与蓝图侧 links 双侧登记）；version 14→15 并在 history 追加 version 15 收口说明；故事正文、两条 acceptance 与 status: draft 保持不变，未手改 verified。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-070-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary / changes / verification / risks / followUps）、refs（指向归档 change 文件、合并后主规格、蓝图、漂移探针与故事测试脚本、market-annotations），将 status 由 draft 置为 review、version 置 1.0.0，并在 changelog 追加本次记录；保留 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-calibration-drift-alert --scenario acc-ss-drift-1",
+        "result": "归档前与归档后各运行一次均 exit 0：pass us-ss-calibration-drift-alert.acc-ss-drift-1 —— 声明 v7/model=deepseek-v4.1-flash 下实际 v6 记录 2 条 → current_prompt_version declared_matches_actual=false 且列出差异明细（prompt_version v7→v6，2 条，样例 legacy-01/legacy-02）；check_drift_alerts 落 1 条 prompt_drift 告警事件（原文含字段/声明值/实际值/条数/样例 doc_id），list_drift_alerts 可回查，重复扫描不重复记；v6 时期对照 declared_matches_actual=true",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-calibration-drift-alert --scenario acc-ss-drift-2",
+        "result": "归档前与归档后各运行一次均 exit 0：pass us-ss-calibration-drift-alert.acc-ss-drift-2 —— 60 条真实 score_batch 记录（v7/deepseek-v4.1-flash，as_of 归窗）：前窗 2026-12-15..2026-12-21 高置信 24/30=0.8000，本窗 2026-12-22..2026-12-28 6/30=0.2000，下降 0.6000（60.00 个百分点）≥ 阈值 0.20 → 1 条 confidence_drift 告警（带两窗起止、前后分布直方图/band/均值对比、本次阈值 0.20 原文可读）；阈值 0.7 不触发、0.6 触发；重复扫描不重复记事件",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate sentiment-analysis-calibration-drift-alert-evidence --strict",
+        "result": "归档前运行：Change 'sentiment-analysis-calibration-drift-alert-evidence' is valid，exit 0（首次校验曾提示归档会因 Requirement 头「场景声明与蓝图双侧登记」与主规格重名而拒绝，改名为「us-ss-calibration-drift-alert 场景声明与蓝图双侧登记」后复查告警消除并通过）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change sentiment-analysis-calibration-drift-alert-evidence",
+        "result": "ensure-purpose: sentiment-analysis-calibration-drift-alert-evidence 已在 delta spec 带 Purpose（或无需补齐），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs sentiment-analysis-calibration-drift-alert-evidence",
+        "result": "归档前：sentiment-analysis-calibration-drift-alert-evidence: 2 scenario declaration(s) valid（exit 0）；归档后该脚本只读活跃目录，输出 sentiment-analysis-calibration-drift-alert-evidence: no acceptance.yaml scenarios (ok)（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/sentiment-analysis.yaml",
+        "result": "归档前后均输出 product-blueprints/sentiment-analysis.yaml: OK — 16 story(ies), version 15 与 ✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive sentiment-analysis-calibration-drift-alert-evidence --yes",
+        "result": "exit 0：Task status: ✓ Complete；Specs to update: sentiment-analysis-evidence: update；+ 3 added；Totals: + 3, ~ 0, - 0, → 0；Specs updated successfully；Change 'sentiment-analysis-calibration-drift-alert-evidence' archived as '2026-12-29-sentiment-analysis-calibration-drift-alert-evidence'；非阻断告警：delta Purpose ignored（主规格已有 Purpose）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec spec validate sentiment-analysis-evidence --strict",
+        "result": "归档后运行：Specification 'sentiment-analysis-evidence' is valid，exit 0（CLI 提示 openspec spec 命令已弃用，推荐 openspec validate --specs）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; const r = scanRepoGaps({repoRoot: process.cwd(), blueprint: \"sentiment-analysis\", scanChanges: false, limit: 200}); console.log(\"candidates_len=\" + r.candidates.length); console.log(\"calibration-drift-hits=\" + JSON.stringify(r.candidates.filter(c => JSON.stringify(c).includes(\"us-ss-calibration-drift-alert\"))))'",
+        "result": "candidates_len=4，calibration-drift-hits=[] —— 归档后实时缺口扫描不再把 us-ss-calibration-drift-alert 列为缺口，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "整仓 changes 关系校验 exit 1（11 处违反），均来自其他既有 change/跨仓声明（如 facet-bench-observation-readface、gov-politics-regime-timeseries-evidence、zhiyantai-internal 不可读等）；输出中不含 sentiment-analysis-calibration-drift-alert-evidence 或 us-ss-calibration-drift-alert 的报错",
+        "status": "failed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "4 tests / 3 pass / 1 fail：失败断言列出的 complete-but-open offender 列表已不含 sentiment-analysis-calibration-drift-alert-evidence，剩余为其他并行工作包（agent-rbac-host-routes-catalog-evidence、bench-domain-units-evidence 等）",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-070-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "两条验收探针依赖兄弟仓 ~/finddata/fd-sentiment 现有的漂移实现（fd_sentiment/drift.py、server.py 的 check_drift_alerts/list_drift_alerts 工具）；本包按约束只改当前工作树，不提交兄弟仓改动，若集成环境缺少该实现探针会具名报红。",
+      "acc-ss-drift-2 的窗口锚点固定为 now=2026-12-28、样本 as_of 固定在 2026-12-15..2026-12-28，是确定性夹具日期；判据在真实 score_batch 落库记录上经真实 MCP 入口计算，但时间窗不是运行当天实时日期。",
+      "整仓 openspec archive-hygiene 门禁仍因其他并行包未归档的 complete-but-open change 报红；本包新增的 change 已归档并从 offender 列表移除。",
+      "整仓 blueprint changes --strict 仍有 11 处既有关系违规（与本包无关），本地未修复。",
+      "故事 us-ss-calibration-drift-alert 的 status 保持 draft，由 Tide 门禁按 acceptance.yaml 与场景证据结算 verified；本包未修改蓝图故事正文/acceptance/status。",
+      "工作树既有的 .facet-acp-sessions.json 修改非本包产生，本包未触碰。"
+    ],
+    "followUps": [
+      "Tide 集成落地后复核归档 change 与主规格 openspec/specs/sentiment-analysis-evidence/spec.md 一致，并在落地工作树复跑两条场景探针。",
+      "其他并行工作包收口各自 complete-but-open 的 change 与既有蓝图关系违规，使整仓 archive-hygiene / changes 门禁转绿。",
+      "若后续在线上调度漂移扫描，可在既有告警通道消费 list_drift_alerts 的 prompt_drift / confidence_drift 事件，无需改动本包证据口径。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-calibration-drift-alert-evidence/proposal.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-calibration-drift-alert-evidence/tasks.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-calibration-drift-alert-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-calibration-drift-alert-evidence/specs/sentiment-analysis-evidence/spec.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/sentiment-analysis-evidence/spec.md"
+    },
+    {
+      "id": "sentiment-blueprint",
+      "path": "../../../../../product-blueprints/sentiment-analysis.yaml"
+    },
+    {
+      "id": "probe-script",
+      "path": "../../../../../scripts/sentiment-calibration-drift-probe.py"
+    },
+    {
+      "id": "sentiment-story-tests",
+      "path": "../../../../../scripts/test-sentiment-analysis-stories.mjs"
+    },
+    {
+      "id": "market-annotations",
+      "path": "../../../../../market-annotations.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-070 收口 us-ss-calibration-drift-alert（口径漂移与置信度漂移的告警）：核验并复跑 acc-ss-drift-1 / acc-ss-drift-2 真实探针，新增 change sentiment-analysis-calibration-drift-alert-evidence 并双侧登记到蓝图 links.changes（version 14→15，status 保持 draft），openspec archive 归档至 2026-12-29-sentiment-analysis-calibration-drift-alert-evidence 并合并 3 条 Requirement/Scenario 进主规格；补全变更摘要对象实例并置 status=review"
+    }
+  ]
+}
