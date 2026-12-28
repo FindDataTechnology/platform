@@ -3,9 +3,13 @@
 // product-blueprints/serious-text.yaml us-st-citation-export）。
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import http from "node:http";
+import os from "node:os";
+import path from "node:path";
 
 const { registerLegalTextRoutes } = await import("./legal-text.js");
+const { loadCorpusFile, loadDefaultCorpus } = await import("../../lib/legal-text-caliber.js");
 
 function matchRoute(routes, method, pathname) {
   const table = routes[method] ?? {};
@@ -866,6 +870,152 @@ test("真实 loopback HTTP：similar-cases 经真实网络返回命中事实段�
     const emptyBody = await emptyRes.json();
     assert.equal(emptyBody.total, 0);
     assert.equal(emptyBody.empty_state.code, "NO_SIMILAR_CASES");
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+function graphCorpus() {
+  const base = loadDefaultCorpus();
+  return {
+    ...base,
+    documents: base.documents.map((doc) => {
+      if (doc.stable_id === "statute:admin-penalty-law:32") {
+        return { ...doc, citations: [{ target: "statute:civil-code:577" }] };
+      }
+      if (doc.stable_id === "case:sample:penalty-review") {
+        return { ...doc, citations: ["statute:missing-law:999"] };
+      }
+      return doc;
+    }),
+  };
+}
+
+test("us-st-cite-graph：GET /api/legal-text/citations/graph 正向返回被引条文与出处，反向列出引用条文", () => {
+  const { call } = harness({ legalTextCorpus: graphCorpus() });
+  const forward = call("get", "/api/legal-text/citations/graph", {
+    query: { stable_id: "statute:admin-penalty-law:32" },
+  });
+  assert.equal(forward.statusCode, 200);
+  assert.equal(forward.body.ok, true);
+  assert.equal(forward.body.schema, "legal-text-cite-graph/1");
+  assert.equal(forward.body.found, true);
+  assert.equal(forward.body.cites.length, 1);
+  const cited = forward.body.cites[0];
+  assert.equal(cited.stable_id, "statute:civil-code:577");
+  assert.equal(cited.label, "在语料");
+  assert.equal(cited.provenance.source, "bundled-sample.statutes");
+  assert.equal(cited.provenance.stable_id, "statute:civil-code:577");
+  assert.equal(cited.provenance.as_of, "2026-12-27");
+  assert.equal(forward.body.complete, true);
+
+  const reverse = call("get", "/api/legal-text/citations/graph", {
+    query: { stable_id: "statute:civil-code:577", direction: "reverse" },
+  });
+  assert.equal(reverse.statusCode, 200);
+  assert.equal(reverse.body.ok, true);
+  assert.equal(reverse.body.direction, "reverse");
+  assert.deepEqual(reverse.body.cites, []);
+  assert.deepEqual(reverse.body.cited_by.map((item) => item.stable_id), ["statute:admin-penalty-law:32"]);
+  assert.equal(reverse.body.cited_by[0].provenance.source, "bundled-sample.statutes");
+  assert.equal(reverse.body.cited_by[0].provenance.as_of, "2026-12-27");
+});
+
+test("us-st-cite-graph：被引条文不在语料时标「目标不在语料」，不回退成无引用", () => {
+  const { call } = harness({ legalTextCorpus: graphCorpus() });
+  const res = call("get", "/api/legal-text/citations/graph", {
+    query: { stable_id: "case:sample:penalty-review" },
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.ok, true);
+  assert.equal(res.body.cites.length, 1, "缺失目标引用不得被静默丢弃");
+  const missing = res.body.cites[0];
+  assert.equal(missing.stable_id, "statute:missing-law:999");
+  assert.equal(missing.target_missing, true);
+  assert.equal(missing.found_in_corpus, false);
+  assert.equal(missing.label, "目标不在语料");
+  assert.equal(res.body.complete, false);
+  assert.equal(res.body.missing_targets.length, 1);
+  assert.ok(res.body.warnings.includes("目标不在语料"));
+});
+
+test("us-st-cite-graph：缺少 stable_id 返回 400 INVALID_QUERY，查询条文不在语料返回 404", () => {
+  const { call } = harness({ legalTextCorpus: graphCorpus() });
+  const bad = call("get", "/api/legal-text/citations/graph", { query: {} });
+  assert.equal(bad.statusCode, 400);
+  assert.equal(bad.body.ok, false);
+  assert.equal(bad.body.error.code, "INVALID_QUERY");
+
+  const badDirection = call("get", "/api/legal-text/citations/graph", {
+    query: { stable_id: "statute:civil-code:577", direction: "sideways" },
+  });
+  assert.equal(badDirection.statusCode, 400);
+  assert.equal(badDirection.body.error.code, "INVALID_QUERY");
+  assert.deepEqual(badDirection.body.error.allowed, ["both", "forward", "reverse"]);
+
+  const notFound = call("get", "/api/legal-text/citations/graph", {
+    query: { stable_id: "statute:ghost:404" },
+  });
+  assert.equal(notFound.statusCode, 404);
+  assert.equal(notFound.body.ok, false);
+  assert.equal(notFound.body.found, false);
+  assert.equal(notFound.body.label, "目标不在语料");
+  assert.equal(notFound.body.error.code, "CITATION_TARGET_MISSING");
+  assert.equal(notFound.body.error.label, "目标不在语料");
+});
+
+test("us-st-cite-graph：真实 loopback HTTP + 真盘语料文件查询引证正反向与缺失目标", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "legal-text-cite-graph-"));
+  const corpusFile = path.join(tmpDir, "corpus.json");
+  const rawCorpus = graphCorpus();
+  fs.writeFileSync(corpusFile, JSON.stringify(rawCorpus), "utf8");
+  let loaded;
+  try {
+    loaded = loadCorpusFile(corpusFile);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+  // 先用真盘文件校验读入（loadCorpusFile），再经 loopback HTTP 查引证关系
+  assert.equal(loaded.documents.length, rawCorpus.documents.length);
+
+  const { routes } = harness({ legalTextCorpus: loaded });
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, "http://127.0.0.1");
+    const send = {
+      status(code) { res.statusCode = code; return this; },
+      json(payload) { res.setHeader("content-type", "application/json; charset=utf-8"); res.end(JSON.stringify(payload)); return this; },
+    };
+    const handler = req.method === "GET" ? routes.get["/api/legal-text/citations/graph"] : null;
+    if (handler) {
+      handler({ query: Object.fromEntries(url.searchParams.entries()) }, send);
+      return;
+    }
+    res.statusCode = 404;
+    res.end();
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const { port } = server.address();
+    const base = `http://127.0.0.1:${port}/api/legal-text/citations/graph`;
+    const forwardRes = await fetch(`${base}?stable_id=${encodeURIComponent("statute:admin-penalty-law:32")}`);
+    assert.equal(forwardRes.status, 200);
+    const forward = await forwardRes.json();
+    assert.equal(forward.cites[0].stable_id, "statute:civil-code:577");
+    assert.equal(forward.cites[0].provenance.source, "bundled-sample.statutes");
+
+    const reverseRes = await fetch(
+      `${base}?stable_id=${encodeURIComponent("statute:civil-code:577")}&direction=reverse`,
+    );
+    assert.equal(reverseRes.status, 200);
+    const reverse = await reverseRes.json();
+    assert.deepEqual(reverse.cited_by.map((item) => item.stable_id), ["statute:admin-penalty-law:32"]);
+
+    const missingRes = await fetch(`${base}?stable_id=${encodeURIComponent("case:sample:penalty-review")}`);
+    assert.equal(missingRes.status, 200);
+    const missing = await missingRes.json();
+    assert.equal(missing.cites.length, 1);
+    assert.equal(missing.cites[0].label, "目标不在语料");
+    assert.equal(missing.complete, false);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

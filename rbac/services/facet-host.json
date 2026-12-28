@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：445 条写 + 470 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：445 条写 + 471 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -3916,6 +3916,13 @@
       "path": "/api/legal-text/citations/export"
     },
     {
+      "name": "legal-text-citations-graph",
+      "title": "GET /api/legal-text/citations/graph",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/legal-text/citations/graph"
+    },
+    {
       "name": "legal-text-citations-resolve-get",
       "title": "GET /api/legal-text/citations/resolve",
       "kind": "read",
@@ -6716,6 +6723,7 @@
         "layout-preferences-get",
         "legal-text-calibers",
         "legal-text-citations-export-get",
+        "legal-text-citations-graph",
         "legal-text-citations-resolve-get",
         "legal-text-documents-stable-id",
         "legal-text-documents-stable-id-p-5967cf",
@@ -7466,6 +7474,7 @@
         "legal-text-citations-expand",
         "legal-text-citations-export-get",
         "legal-text-citations-export-post",
+        "legal-text-citations-graph",
         "legal-text-citations-resolve-get",
         "legal-text-citations-resolve-post",
         "legal-text-citations-revisit",
