@@ -1,0 +1,187 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-074-change-summary",
+  "title": "变更摘要",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "基于当前 main 基线 66aa4e32（工作树 HEAD 4dabe62a92，已并入 pkt-060 记忆机制与 pkt-062 workspace 改动）重新落地团队建造蓝图故事 us-tb-member-notify-choice（建队时为岗位选择消息通知机制）：岗位模板新增 notification 声明（channel=websocket/sse/inbox/email/webhook，tier=all/outputs/exceptions/silent，routes 逐事件声明 {kind:user|agent,id}），模板解析/导出、蓝图保存校验、建队/升级/导入实化、岗位写面（POST/PATCH members）与读面全部接通并落库 fleet_members.notification；运行期 server/member-notify.js 按声明渠道单渠投递（任务收尾钩子 done→output / failed→exception），通知统一形状 recipient_kind=user|agent。A1（甲=inbox 只落 inbox、乙=webhook 只走 webhook、同一种通知形状）与 A2（声明部署未启用渠道时模板保存/建队校验/岗位写面/运行期触发均如实报告不可用，不静默丢通知也不改走默认渠道）均有真实路径测试；本次不新增 HTTP 路由、不修改 rbac-host-routes.js / facet-host.json / server.js，避免重蹈上次 land 的合并冲突。",
+    "changes": [
+      {
+        "area": "lib/team-notify.js（新增）",
+        "description": "零 import 纯函数模块：MEMBER_NOTIFY_CHANNELS / MEMBER_NOTIFY_TIERS / MEMBER_NOTIFY_EVENTS 词表；normalizeMemberNotification 形状闸（未知字段/渠道/档位/收件人 fail-closed 点名拒绝）；checkMemberNotificationChannelAvailable 对照部署可用性如实报告不可用（不静默丢通知、不改走默认渠道）；notificationTierAllows 档位过滤；resolveMemberNotificationTargets 按 routes 解析收件人（缺省回落舰队 owner → 岗位自身）；buildMemberNotifications 产出统一通知形状（recipient_kind=user|agent）；memberNotificationMessage 构造渠道消息（同时携带 snake_case/camelCase 收件人字段与内嵌 notification）。"
+      },
+      {
+        "area": "lib/notification-channels/index.js",
+        "description": "新增 channelAvailability() / enabledChannelIds()：逐渠道按发送函数同一前置条件判断部署是否启用（websocket=broadcastWs、sse=sseClients、inbox=notifyStore、email=SMTP 配置、webhook=NOTIFY_WEBHOOK_URL+fetch）；sendInbox 支持 payload.recipientKind/recipient_kind（agent 岗位 id 保留大小写）与 payload.source（缺省仍为 notify），用户收件地址行为不变。"
+      },
+      {
+        "area": "server/fleet-template.js",
+        "description": "MEMBER_KNOWN_FIELDS 增加 notification；parseFleetTemplate(manifest, options?) 支持 channelAvailability 选项：岗位声明过形状闸（code=fleet_member_notification_invalid），传入部署可用性时对未启用渠道返回 code=fleet_member_notification_channel_unavailable 并带 channel；仅在模板声明时输出 notification（旧模板输出形状不变）；exportFleetToTemplate 条件序列化 notification 支持导出 round-trip。"
+      },
+      {
+        "area": "server/fleet-provisioner.js",
+        "description": "parseTemplateInput 透传 channelAvailability；新增 channelAvailabilityForDeps(deps)（支持注入，缺省读 notification-channels 真实运行态）；provisionFleetFromTemplate / importFleetFromTemplate / upgradeFleetFromTemplate 的模板校验均对照部署可用性；建队与升级新增岗位落 notification，升级已有岗位声明了新值时覆盖、未声明时保留既有声明。"
+      },
+      {
+        "area": "server/routes/fleets-db.js；scripts/platform-pg-migrate.sql",
+        "description": "fleet_members 新增 notification TEXT 列（SQLite ALTER 迁移 + PG 基线 DDL 与 ALTER 迁移各一处，与既有 memory 列并存）；createMember 写入 notification、updateMember JSON_COLUMNS 收录 notification、auditCategoryForField 将 notification 归 role、deserializeMember 读出 JSON 对象（null=未声明）。"
+      },
+      {
+        "area": "server/routes/fleets.js",
+        "description": "memberView 读面增加 notification / notificationMechanism / notificationChannelAvailable（与既有 memory 字段并存）；POST /:id/members 与 PATCH /:id/members/:mid 写面校验 notification：形状非法 400 fleet_member_notification_invalid，声明部署未启用渠道 400 fleet_member_notification_channel_unavailable（带 channel，被拒不改写既有声明），null 清空声明；错误信息点名岗位（与 pkt-060 的 memory 点名口径一致）；不新增路由，不改 rbac-host-routes.js / facet-host.json / server.js。"
+      },
+      {
+        "area": "server/blueprint-validate.js",
+        "description": "validateBlueprint 增加可选 channelAvailability 参数（缺省读部署真实 channelAvailability()），team 蓝图解析失败时把 channel 带入 fleet 段错误——保存团队模板/蓝图校验遇到未启用渠道如实报告不可用。"
+      },
+      {
+        "area": "server/member-notify.js（新增）；server/fleet-onfinished.js",
+        "description": "运行期 memberNotificationView（声明 + 归一化生效值 + 部署渠道可用性）与 deliverMemberNotification（形状闸 → 档位过滤 → 渠道可用性检查 → 只调用声明的那一个渠道并返回投递回执；渠道不可用返回 reason=channel_unavailable 且不落其它渠道）；fleet-onfinished 任务收尾钩子对任务来源岗位 done→output / failed→exception 按岗位声明投递，未声明岗位零副作用、失败只记日志。"
+      },
+      {
+        "area": "lib/team-build-snapshot.js",
+        "description": "buildMemberEntry declarations.notification 回落读 member.notification（与 memory 回落同规），使构建快照保留岗位通知声明。"
+      },
+      {
+        "area": "scripts/test-fleet-orchestration-purity.mjs",
+        "description": "fleet-template gateway 安全 import 白名单加入 ../lib/team-notify.js（与 ../lib/team-memory.js 并存），并新增零 import 断言测试钉住 team-notify.js。"
+      },
+      {
+        "area": "test/team-member-notify-choice.test.mjs；test/team-member-notify-routes.test.mjs（新增）",
+        "description": "新增 6 条测试：A1 纯形状/词表对拍与真实 inbox store + 真实 fetch webhook 投递（甲只落 inbox、乙只走 webhook、统一 recipient_kind 形状、导出 round-trip）；A2 形状闸、蓝图校验、建队校验与运行期触发如实报告渠道不可用且不落默认渠道；任务收尾钩子按声明渠道投递产出/异常；HTTP 写面 POST/PATCH members 与 from-template 建队校验的真实路由测试。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-074-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（summary/changes/verification/risks/followUps、refs、changelog），status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/team-member-notify-choice.test.mjs test/team-member-notify-routes.test.mjs",
+        "result": "tests 6 / pass 6 / fail 0（A1 pure、A1 integration 真实 inbox store + 真实 webhook fetch、A2 pure、A2 parse/validate/provision、A1 runtime hook、HTTP 写面+from-template 路由）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-fleet-orchestration-purity.mjs lib/notification-channels/index.test.js scripts/test-fleet-templates.mjs scripts/test-fleet-member-runtime-fields.mjs",
+        "result": "tests 59 / pass 59 / fail 0（含 team-notify 零 import 断言、既有渠道语义、模板解析/建队/升级路由与成员运行时字段回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/sh5-decision-delivery-e2e.test.mjs test/team-build-snapshot.test.mjs test/team-build-snapshot-routes.test.mjs test/team-rbac-build.test.mjs test/team-rbac-routes.test.mjs",
+        "result": "tests 15 / pass 15 / fail 0（fleet-onfinished 钩子既有链路、团队构建快照与 RBAC 相邻故事回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-team-knowledge-role.mjs scripts/test-blueprint-validate.mjs test/team-member-memory-choice.test.mjs",
+        "result": "tests 14 / pass 14 / fail 0（知库权限与记忆机制相邻故事、蓝图校验回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-team-member-memory-routes.mjs",
+        "result": "tests 2 / pass 2 / fail 0（岗位记忆路由相邻回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/team-member-memory-choice.test.mjs test/team-rbac-build.test.mjs test/team-build-snapshot.test.mjs test/fleet-template-portability.test.mjs scripts/test-fleet-orchestration-purity.mjs",
+        "result": "tests 27 / pass 27 / fail 0（模板可移植、构建快照、RBAC 与纯度回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-blueprint-validate.mjs && node scripts/test-team-member-memory-stories.mjs --all",
+        "result": "blueprint-validate tests 3 / pass 3；memory story probe 两条 pass（us-tb-member-memory-choice.A1/A2）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-host-wire.test.mjs",
+        "result": "tests 4 / pass 2 / fail 2：失败为当前 HEAD 基线既有陈旧（STALE lib/rbac-host-routes.js / rbac/services/facet-host.json；本包 diff 不新增路由、不触碰这两文件）",
+        "status": "failed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check lib/team-notify.js server/member-notify.js lib/notification-channels/index.js server/fleet-template.js server/fleet-provisioner.js server/blueprint-validate.js server/fleet-onfinished.js server/routes/fleets.js server/routes/fleets-db.js lib/team-build-snapshot.js test/team-member-notify-choice.test.mjs test/team-member-notify-routes.test.mjs scripts/test-fleet-orchestration-purity.mjs",
+        "result": "Checked 13 files in 750ms. No fixes applied.；node --check 全部通过；git diff --check 无输出 exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "test/rbac-host-wire.test.mjs 在当前 HEAD 基线即 2/4 失败（lib/rbac-host-routes.js 与 rbac/services/facet-host.json 陈旧），与本包无关；本包未新增路由、未改动这两个文件，不会引入新的过期项。",
+      "上次 land 失败的合并冲突文件（lib/rbac-host-routes.js / rbac/services/facet-host.json / server.js）本包一概未触碰；本包改动只涉及团队模板/建队/岗位写面与通知运行期模块，与最新 main 冲突面最小。",
+      "运行期目前仅在 fleet-onfinished 任务收尾触发产出/异常通知；其它产出源可复用 server/member-notify.js 的 deliverMemberNotification。",
+      "未运行全量单测套件（仓库约定只跑与改动直接相关的测试）；工作树基线缺少 node_modules，已按同 sprint 兄弟工作树约定建立 gitignored 软链 node_modules -> /Users/chengsishi/finddata/paas/node_modules 执行测试（不入库）。"
+    ],
+    "followUps": [
+      "如需在控制台/前端展示逐岗通知声明与渠道可用性，可消费 memberView 新增的 notification / notificationMechanism / notificationChannelAvailable 字段。",
+      "facet/fleets-routes.js 的旧 cast 路径仍调用 parseFleetTemplate(manifest) 未传部署可用性；后续可统一接线。",
+      "若未来部署策略支持按环境启用 sse，channelAvailability 会自动随之更新，无需改声明校验。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "team-notify",
+      "path": "../../../../../lib/team-notify.js"
+    },
+    {
+      "id": "notification-channels",
+      "path": "../../../../../lib/notification-channels/index.js"
+    },
+    {
+      "id": "member-notify",
+      "path": "../../../../../server/member-notify.js"
+    },
+    {
+      "id": "fleet-template",
+      "path": "../../../../../server/fleet-template.js"
+    },
+    {
+      "id": "fleet-provisioner",
+      "path": "../../../../../server/fleet-provisioner.js"
+    },
+    {
+      "id": "fleet-routes",
+      "path": "../../../../../server/routes/fleets.js"
+    },
+    {
+      "id": "fleets-db",
+      "path": "../../../../../server/routes/fleets-db.js"
+    },
+    {
+      "id": "blueprint-validate",
+      "path": "../../../../../server/blueprint-validate.js"
+    },
+    {
+      "id": "fleet-onfinished",
+      "path": "../../../../../server/fleet-onfinished.js"
+    },
+    {
+      "id": "purity-test",
+      "path": "../../../../../scripts/test-fleet-orchestration-purity.mjs"
+    },
+    {
+      "id": "notify-choice-test",
+      "path": "../../../../../test/team-member-notify-choice.test.mjs"
+    },
+    {
+      "id": "notify-routes-test",
+      "path": "../../../../../test/team-member-notify-routes.test.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "补全 pkt-074（sprint-20261229-032154 · us-tb-member-notify-choice）变更摘要：基于当前 main 基线重做逐岗通知声明、渠道可用性校验、运行期投递与验证证据；status 置为 review"
+    }
+  ]
+}

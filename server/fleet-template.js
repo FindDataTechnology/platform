@@ -29,6 +29,10 @@ import {
   normalizeMemberMemory,
   checkMemberMemoryAgainstGrants,
 } from "../lib/team-memory.js";
+import {
+  normalizeMemberNotification,
+  checkMemberNotificationChannelAvailable,
+} from "../lib/team-notify.js";
 
 // Minimal cron check (the engine's own parser, applied standalone): this
 // module is also imported by the GATEWAY process (pack pre-validation), so it
@@ -213,6 +217,9 @@ const MEMBER_KNOWN_FIELDS = new Set([
   // audience + read/write/review 权限声明；建队实化落 fleet_members.knowledge，
   // 运行期由成员私有 library MCP 强制执行。越出团队授权 fail-closed。
   "knowledge",
+  // 逐岗消息通知机制（team-builder us-tb-member-notify-choice）：岗位单独
+  // 选择通知渠道/档位并声明产出/异常收件人；建队实化落 fleet_members.notification。
+  "notification",
   // 成员依赖的来源 pack（us-yz-workspace-export）：模板实例化的岗位没有自己的
   // packId 列值，导出时挂上来源包的 id；它既是角色预设的出处，也是导入时
   // 必须先在目标环境安装好、否则拒收并逐项点名的依赖。
@@ -449,7 +456,8 @@ export function resolveFleetTemplateParams(template, provided = {}) {
   delete clone.params;
   return { ok: true, resolved: { template: clone, values } };
 }
-export function parseFleetTemplate(manifest) {
+export function parseFleetTemplate(manifest, options = {}) {
+  const channelAvailability = options?.channelAvailability;
   if (!manifest || typeof manifest !== "object") return { ok: false, error: "manifest must be an object" };
   const section = manifest.fleet;
   if (section === undefined || section === null) return { ok: false, error: "no fleet section", code: "fleet_missing" };
@@ -507,6 +515,7 @@ export function parseFleetTemplate(manifest) {
   const pending = [];
   const memberKnowledgeByRef = new Map();
   const memberMemoryByRef = new Map();
+  const memberNotificationByRef = new Map();
   for (const m of members) {
     if (!m || typeof m !== "object") return { ok: false, error: "each member must be an object" };
     const ref = m.ref;
@@ -584,6 +593,29 @@ export function parseFleetTemplate(manifest) {
           };
         }
         memberKnowledgeByRef.set(ref, checked.knowledge);
+      }
+    }
+    // 逐岗消息通知机制（us-tb-member-notify-choice）：先过形状闸（未知渠道/
+    // 未知档位/非法收件人 fail-closed 点名拒绝）；调用方传入部署实际启用情况
+    // 时，声明了未启用渠道要如实报告不可用——不静默丢通知，也不改成默认渠道。
+    if (m.notification !== undefined) {
+      const checked = normalizeMemberNotification(m.notification, `member '${ref}' notification`);
+      if (!checked.ok) return { ok: false, error: checked.error, code: "fleet_member_notification_invalid" };
+      if (checked.notification) {
+        const available = checkMemberNotificationChannelAvailable(
+          checked.notification,
+          channelAvailability,
+          { memberRef: ref },
+        );
+        if (!available.ok) {
+          return {
+            ok: false,
+            error: available.error,
+            code: "fleet_member_notification_channel_unavailable",
+            channel: available.channel,
+          };
+        }
+        memberNotificationByRef.set(ref, checked.notification);
       }
     }
     // 交叉闸（fleet-run-concurrency 2.2）：判**生效值**，不判声明值。岗位可以不写
@@ -919,6 +951,8 @@ export function parseFleetTemplate(manifest) {
         ...(m.rbac !== undefined ? { rbac: m.rbac } : {}),
         // 逐岗知库权限：只在模板真的声明时出现在输出里（旧模板形状不变）。
         ...(memberKnowledgeByRef.has(m.ref) ? { knowledge: memberKnowledgeByRef.get(m.ref) } : {}),
+        // 逐岗消息通知机制：只在模板真的声明时出现在输出里（旧模板形状不变）。
+        ...(memberNotificationByRef.has(m.ref) ? { notification: memberNotificationByRef.get(m.ref) } : {}),
         // Execution harness (carry-member-harness-in-templates): conditional so
         // absent = byte-identical to pre-change parse output.
         ...(m.harness ? { harness: m.harness } : {}),
@@ -1017,6 +1051,8 @@ export function exportFleetToTemplate(fleet, members, { plugins = [], sourcePack
           ...(m.knowledge ? { knowledge: m.knowledge } : {}),
           // 逐岗记忆机制 + 章程（us-tb-member-memory-choice）：present → round-trips.
           ...(m.memory ? { memory: m.memory } : {}),
+          // 逐岗消息通知机制（us-tb-member-notify-choice）：present → round-trips.
+          ...(m.notification ? { notification: m.notification } : {}),
         };
       }),
       requires: [],

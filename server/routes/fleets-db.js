@@ -550,6 +550,9 @@ export function createFleetDatabase({ file, allowSqliteFile = false } = {}) {
     // `{audience, permissions}`；null = 未声明（旧行/旧模板行为不变）。运行期
     // 由成员私有 library MCP 按它裁决 read / write / review。
     "ALTER TABLE fleet_members ADD COLUMN knowledge TEXT",
+    // 建队期逐岗消息通知机制声明（team-builder us-tb-member-notify-choice）：
+    // JSON `{channel, tier, routes}`；null = 未声明（不猜默认渠道）。
+    "ALTER TABLE fleet_members ADD COLUMN notification TEXT",
     // 团队级知库授权（us-tb-member-knowledge-role A2）：JSON 数组
     // `[{audience, permissions}]`，来源模板 `fleet.knowledge.grants`，导出
     // 模板与岗位级写面校验都靠它，保证「岗位不得超出团队授权」可回查。
@@ -1378,7 +1381,7 @@ export function createFleetDatabase({ file, allowSqliteFile = false } = {}) {
 
   function auditCategoryForField(field) {
     if (field === "cadence") return "cadence";
-    if (["title", "parentId", "ref", "targetKind", "targetId", "rbac", "knowledge", "memory"].includes(field)) return "role";
+    if (["title", "parentId", "ref", "targetKind", "targetId", "rbac", "knowledge", "memory", "notification"].includes(field)) return "role";
     if (field === "member") return "roster";
     return "config";
   }
@@ -1400,8 +1403,8 @@ export function createFleetDatabase({ file, allowSqliteFile = false } = {}) {
   function createMember(member, meta = null) {
     const now = Date.now();
     db.prepare(`
-      INSERT INTO fleet_members (id, fleet_id, title, parent_id, target_kind, target_id, kpi_slots, cadence, model, fallback_model, effort, context_budget, carrier, harness, input_policy, voice, concurrency, workbench, pack_id, ref, rbac, knowledge, memory, sort_key, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO fleet_members (id, fleet_id, title, parent_id, target_kind, target_id, kpi_slots, cadence, model, fallback_model, effort, context_budget, carrier, harness, input_policy, voice, concurrency, workbench, pack_id, ref, rbac, knowledge, memory, notification, sort_key, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       member.id,
       member.fleetId,
@@ -1435,6 +1438,8 @@ export function createFleetDatabase({ file, allowSqliteFile = false } = {}) {
       member.rbac ? JSON.stringify(member.rbac) : null,
       member.knowledge ? JSON.stringify(member.knowledge) : null,
       member.memory ? JSON.stringify(member.memory) : null,
+      // 逐岗消息通知机制（us-tb-member-notify-choice）：模板声明即落库。
+      member.notification ? JSON.stringify(member.notification) : null,
       Number.isFinite(member.sortKey) ? member.sortKey : now,
       now,
       now,
@@ -1487,7 +1492,7 @@ export function createFleetDatabase({ file, allowSqliteFile = false } = {}) {
   }
 
   function updateMember(id, updates, meta = null) {
-    const JSON_COLUMNS = { kpiSlots: "kpi_slots", cadence: "cadence", inputPolicy: "input_policy", voice: "voice", rbac: "rbac", knowledge: "knowledge", memory: "memory" };
+    const JSON_COLUMNS = { kpiSlots: "kpi_slots", cadence: "cadence", inputPolicy: "input_policy", voice: "voice", rbac: "rbac", knowledge: "knowledge", memory: "memory", notification: "notification" };
     const PLAIN_COLUMNS = {
       title: "title",
       parentId: "parent_id",
@@ -4920,6 +4925,8 @@ function deserializeMember(row) {
     knowledge: row.knowledge ? JSON.parse(row.knowledge) : null,
     // 建队期逐岗记忆机制 + 章程（us-tb-member-memory-choice）：null = 未声明。
     memory: row.memory ? JSON.parse(row.memory) : null,
+    // 建队期逐岗通知机制声明 `{channel, tier, routes}`；null = 未声明。
+    notification: row.notification ? JSON.parse(row.notification) : null,
     // 并行份数与工作台（fleet-run-concurrency）：未声明即 null —— 读面必须能区分
     // 「没写」与「写成了默认值」，所以这里不回填 1 / "off"。
     concurrency: row.concurrency ?? null,

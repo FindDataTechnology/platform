@@ -61,6 +61,9 @@ test("purity: fleet-template.js's import face stays gateway-safe (no task-engine
     // 2026-12-28: fleet-template 校验逐岗记忆机制声明（team-builder us-tb-member-memory-choice）
     // 复用 team-memory 的纯函数层；它零 import（下方专门钉住）。
     "../lib/team-memory.js",
+    // 2026-12-29: fleet-template 校验逐岗消息通知机制声明（team-builder us-tb-member-notify-choice）
+    // 复用 team-notify 的纯函数层；它零 import（下方专门钉住）。
+    "../lib/team-notify.js",
   ]);
   for (const spec of imports) {
     assert.ok(
@@ -88,6 +91,12 @@ test("purity: team-memory.js itself carries zero imports（上面那条白名单
   const src = fs.readFileSync(new URL("../lib/team-memory.js", import.meta.url), "utf8");
   const imports = [...src.matchAll(/^\s*import\s/gm)];
   assert.equal(imports.length, 0, "lib/team-memory.js grew an import — the allowed-face entry above is no longer safe");
+});
+
+test("purity: team-notify.js itself carries zero imports（上面那条白名单的前提）", () => {
+  const src = fs.readFileSync(new URL("../lib/team-notify.js", import.meta.url), "utf8");
+  const imports = [...src.matchAll(/^\s*import\s/gm)];
+  assert.equal(imports.length, 0, "lib/team-notify.js grew an import — the allowed-face entry above is no longer safe");
 });
 
 test("purity: agent-role.js itself carries zero imports（上面那条白名单的前提）", () => {

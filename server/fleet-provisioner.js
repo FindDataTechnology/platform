@@ -25,6 +25,7 @@
 //              user-added/removed posts are preserved, targets are never
 //              reassigned, orchestration is never overwritten
 import { parseFleetTemplate, resolveFleetTemplateParams, MEMBER_RUNTIME_FIELDS, checkFleetTemplateDependencies } from "./fleet-template.js";
+import { channelAvailability as deploymentChannelAvailability } from "../lib/notification-channels/index.js";
 import { compileTemplateRbac } from "../lib/team-rbac.js";
 import { validateOrchestration } from "./fleet-orchestration.js";
 // The pack's `process` axis becomes the pack memory root's policy (add-pack-
@@ -69,13 +70,14 @@ function targetFor(m) {
 
 // Parse + resolve params (agent-fleet-templates delta): 参数槽由调用者提供；缺省
 // 槽走默认值、必填槽缺失按 params-invalid 如实 422。无参数槽时逐字节同旧行为。
-function parseTemplateInput(manifest, params) {
-  let parsed = parseFleetTemplate(manifest);
+function parseTemplateInput(manifest, params, channelAvailability = null) {
+  let parsed = parseFleetTemplate(manifest, { channelAvailability });
   if (!parsed.ok) {
     return {
       ok: false,
       error: `invalid fleet template: ${parsed.error}`,
       ...(parsed.code ? { code: parsed.code } : {}),
+      ...(parsed.channel ? { channel: parsed.channel } : {}),
       ...(parsed.exceeding ? { exceeding: parsed.exceeding } : {}),
     };
   }
@@ -87,18 +89,28 @@ function parseTemplateInput(manifest, params) {
     }
     // 结构闸后置：替换后的模板必须自己重新通过整条解析链（cron/形状/编排
     // 各项位置检查都是在 placeholder 处被有意延期的）。
-    parsed = parseFleetTemplate({ ...manifest, fleet: resolved.resolved.template });
+    parsed = parseFleetTemplate({ ...manifest, fleet: resolved.resolved.template }, { channelAvailability });
     if (!parsed.ok) {
       return {
         ok: false,
         code: "params-invalid",
         error: `template params leave an invalid template: ${parsed.error}`,
+        ...(parsed.channel ? { channel: parsed.channel } : {}),
         ...(parsed.exceeding ? { exceeding: parsed.exceeding } : {}),
       };
     }
     template = parsed.template;
   }
   return { ok: true, template };
+}
+
+// 建队校验对照部署实际启用的通知渠道（us-tb-member-notify-choice A2）：
+// deps.channelAvailability 可注入（测试/多部署）；否则读 server 侧真实
+// notification-channels 运行态。声明了未启用渠道的模板在建队前如实拒绝。
+function channelAvailabilityForDeps(deps) {
+  if (typeof deps?.channelAvailability === "function") return deps.channelAvailability();
+  if (deps?.channelAvailability !== undefined) return deps.channelAvailability;
+  return deploymentChannelAvailability();
 }
 
 // Per-post resolution + unique-post degradation, shared by fresh provisioning
@@ -312,6 +324,8 @@ async function materializeFleetFromTemplate({
       knowledge: r.member.knowledge ?? null,
       // 逐岗记忆机制 + 章程（us-tb-member-memory-choice）：模板声明即落库。
       memory: r.member.memory ?? null,
+      // 逐岗消息通知机制（us-tb-member-notify-choice）：模板声明即落库。
+      notification: r.member.notification ?? null,
     }, deps.auditMeta ?? null);
   }
 
@@ -429,7 +443,7 @@ export async function provisionFleetFromTemplate({
   // 请求体带来的舰队工作区，优先于模板声明；undefined = 未携带 → 回落模板。
   workspace = undefined,
 }) {
-  const input = parseTemplateInput(manifest, params);
+  const input = parseTemplateInput(manifest, params, channelAvailabilityForDeps(deps));
   if (!input.ok) return input;
   const template = input.template;
   // 建队期 RBAC 编译（team-builder us-tb-rbac-by-preference）：四层取交集后
@@ -487,12 +501,13 @@ export async function importFleetFromTemplate({
     manifest.fleet && typeof manifest.fleet === "object" && !Array.isArray(manifest.fleet)
       ? manifest
       : { fleet: manifest };
-  const parsed = parseFleetTemplate(doc);
+  const parsed = parseFleetTemplate(doc, { channelAvailability: channelAvailabilityForDeps(deps) });
   if (!parsed.ok) {
     return {
       ok: false,
       error: `invalid fleet template: ${parsed.error}`,
       ...(parsed.code ? { code: parsed.code } : {}),
+      ...(parsed.channel ? { channel: parsed.channel } : {}),
       ...(parsed.exceeding ? { exceeding: parsed.exceeding } : {}),
     };
   }
@@ -563,7 +578,7 @@ export async function upgradeFleetFromTemplate({
   params = null,
   now = Date.now(),
 }) {
-  const input = parseTemplateInput(manifest, params);
+  const input = parseTemplateInput(manifest, params, channelAvailabilityForDeps(deps));
   if (!input.ok) return input;
   const template = input.template;
 
@@ -636,6 +651,9 @@ export async function upgradeFleetFromTemplate({
     // 逐岗记忆机制 + 章程（us-tb-member-memory-choice）：模板声明了机制值时
     // 覆盖；旧模板（parser 输出 null）保留既有声明，不静默清空。
     if (m.memory) updates.memory = m.memory;
+    // 逐岗消息通知机制（us-tb-member-notify-choice）：模板声明了新值时覆盖；
+    // 未声明（parser 输出无该键）保留既有声明，不静默清空。
+    if (m.notification) updates.notification = m.notification;
     // 成员依赖的来源 pack（us-yz-workspace-export）：模板声明了新来源才覆盖。
     if (m.packId) updates.packId = m.packId;
     // Matched posts take the harness only when this host executes it.
@@ -675,6 +693,7 @@ export async function upgradeFleetFromTemplate({
       harness: d.value,
       knowledge: r.member.knowledge ?? null,
       memory: r.member.memory ?? null,
+      notification: r.member.notification ?? null,
     });
     added.push(r.member.ref);
   }
