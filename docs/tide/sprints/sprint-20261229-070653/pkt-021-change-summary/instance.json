@@ -1,0 +1,156 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-021-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "收尾归档 change yizuo-usage-settleable-evidence：执行 openspec archive --yes 将完整 change 目录（proposal、acceptance.yaml、tasks.md、tasks.yaml、.openspec.yaml 与 delta spec）归档到 openspec/changes/archive/2026-12-29-yizuo-usage-settleable-evidence/，并将 delta spec 合并为主规格 openspec/specs/yizuo-usage-settleable-evidence/spec.md（1 条 Requirement、3 条 Scenario，规格 strict 校验通过）；复跑 A1/A2 两条故事场景探针与 3 条用量结算测试全过、蓝图 yizuo strict 校验通过，Goal Loop 扫描中该 change 候选消失（yizuo 候选 25→24）且 us-yz-usage-settleable 故事不再报缺口；故事保持 draft（不手改 verified）。",
+    "changes": [
+      {
+        "area": "openspec/changes/yizuo-usage-settleable-evidence/ → openspec/changes/archive/2026-12-29-yizuo-usage-settleable-evidence/",
+        "description": "执行 openspec archive yizuo-usage-settleable-evidence --yes 完成收尾归档：活跃区目录整体移入 archive 并加 2026-12-29 日期前缀，完整保留 .openspec.yaml、proposal.md、acceptance.yaml、tasks.md（8/8 已勾）、tasks.yaml 与 specs/yizuo-usage-settleable-evidence/spec.md；活跃区不再残留该 change。归档时 CLI 给出非阻塞提示「Why section should not exceed 1000 characters」，未改写归档正文。"
+      },
+      {
+        "area": "openspec/specs/yizuo-usage-settleable-evidence/spec.md",
+        "description": "归档时由 openspec archive 将 delta spec 合并为主规格：保留 Purpose（锁住 us-yz-usage-settleable 的 A1/A2 证据口径与双侧登记），将 ## ADDED Requirements 归一为 ## Requirements，共 1 条 Requirement「us-yz-usage-settleable 的验收以真实用量结算路由与真实回合日汇总为证据源」与 3 条 Scenario（按角色与周期汇总合计等于明细之和、周期内无回合返回零值并注明「无记录」、声明与蓝图双侧登记），主规格由此生效。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-070653/pkt-021-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks.summary/changes/verification/risks/followUps、refs、changelog）并把 status 置为 review，保留原 id/template/objectType/kind 字段不动。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate yizuo-usage-settleable-evidence --strict（归档前）",
+        "result": "Change 'yizuo-usage-settleable-evidence' is valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs yizuo-usage-settleable-evidence（归档前）",
+        "result": "yizuo-usage-settleable-evidence: 2 scenario declaration(s) valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-usage-settleable --scenario A1（归档前后各跑一次）",
+        "result": "pass us-yz-usage-settleable.A1: 按角色+周期汇总返回该角色 usage 合计与明细入口，合计等于明细之和（A1 用例通过 1 条），退出码 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-usage-settleable --scenario A2（归档前后各跑一次）",
+        "result": "pass us-yz-usage-settleable.A2: 周期内无回合返回零值并注明「无记录」，不报错也不给出非零数（A2 用例通过 1 条），退出码 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-fleet-usage-settlement.mjs（归档前后各跑一次）",
+        "result": "tests 3 / pass 3 / fail 0 / skipped 0（周期解析纯函数 + A1 忙周期结算 + A2 空周期零值与「无记录」），退出码 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive yizuo-usage-settleable-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: yizuo-usage-settleable-evidence: create（+ 1 added）；Specs updated successfully；Change 'yizuo-usage-settleable-evidence' archived as '2026-12-29-yizuo-usage-settleable-evidence'（退出码 0；仅一条非阻塞 proposal warning：Why section should not exceed 1000 characters）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate yizuo-usage-settleable-evidence --strict（归档后）",
+        "result": "Specification 'yizuo-usage-settleable-evidence' is valid（退出码 0）；主规格 openspec/specs/yizuo-usage-settleable-evidence/spec.md 共 57 行、1 条 Requirement、3 条 Scenario",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs yizuo-usage-settleable-evidence（归档后）",
+        "result": "yizuo-usage-settleable-evidence: no acceptance.yaml scenarios (ok)（退出码 0；该脚本只按活跃区路径查找 acceptance.yaml，与既有归档 change 同形）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/yizuo.yaml",
+        "result": "product-blueprints/yizuo.yaml: OK — 14 story(ies), version 15；✔ strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({repoRoot: process.cwd(), blueprint: \"yizuo\", scanChanges: true, limit: 200})'",
+        "result": "candidates 25→24；has change candidate: true→false（change:yizuo-usage-settleable-evidence 候选消失）；has story gap: false→false（us-yz-usage-settleable 仍未报缺口），退出码 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "整仓门禁仍红（exit 1，因仓库内其他并行活跃 change 全部勾选未归档，不在本包 scope）；输出 offender 列表中 grep yizuo-usage-settleable-evidence 计数 0（归档前为 8/8 offender）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事 us-yz-usage-settleable 的 status 仍为 draft（未手改为 verified）；是否转 verified 由 Tide gate/证据链在 change 归档后判定。",
+      "scripts/check-story-acceptance-decl.mjs 只按 openspec/changes/<id>/ 查找 acceptance.yaml，归档后对该 change 输出 no acceptance.yaml scenarios (ok)；声明内容仍随 change 完整保存在 archive 目录下，与既有已归档 change 同形，未改动该脚本。",
+      "node scripts/openspec-ensure-purpose.mjs --root . --change yizuo-usage-settleable-evidence 在归档后返回 change directory missing（退出 1）属预期：活跃区目录已移走；delta spec 归档前已含 ## Purpose（合并后主规格第 3 行），归档前后 openspec validate --strict 均通过。",
+      "scripts/test-openspec-archive-hygiene.mjs 整仓仍因其他并行活跃 change 未归档而红，本包仅确保本 change 不再作为 offender 出现。",
+      "归档时 openspec CLI 提示 proposal.md 的 Why 段超过 1000 字符（非阻塞警告）；按最小改动保留原文归档，未改写归档内容。",
+      "归档目录日期前缀为 openspec archive 按本机本地日期生成的 2026-12-29；若并行分支也归档同名 change 会在集成时产生重名冲突，需按序合并。",
+      "本 worktree 初始无 node_modules，验证时用软链复用本机共享依赖目录 /Users/chengsishi/finddata/paas/node_modules（node_modules 在 .gitignore，不入库）；未跑全量测试套件，只跑与本改动直接相关的探针、结算测试与规格/蓝图校验。"
+    ],
+    "followUps": [
+      "集成侧完成本包合入后，由 Tide gate/证据链评估是否把 us-yz-usage-settleable 从 draft 升为 verified；当前不手改蓝图故事状态。",
+      "仓库内其余完全勾选但仍在活跃区的 change（见 archive hygiene 测试 offender 列表）由各自工作包收尾归档。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-yizuo-usage-settleable-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-yizuo-usage-settleable-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-yizuo-usage-settleable-evidence/tasks.md"
+    },
+    {
+      "id": "archived-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-yizuo-usage-settleable-evidence/tasks.yaml"
+    },
+    {
+      "id": "archived-spec-delta",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-yizuo-usage-settleable-evidence/specs/yizuo-usage-settleable-evidence/spec.md"
+    },
+    {
+      "id": "merged-main-spec",
+      "path": "../../../../../openspec/specs/yizuo-usage-settleable-evidence/spec.md"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-yizuo-stories.mjs"
+    },
+    {
+      "id": "usage-settlement-tests",
+      "path": "../../../../../scripts/test-fleet-usage-settlement.mjs"
+    },
+    {
+      "id": "yizuo-blueprint",
+      "path": "../../../../../product-blueprints/yizuo.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-021 收尾归档（sprint-20261229-070653）：执行 openspec archive --yes 将 change yizuo-usage-settleable-evidence 归档至 openspec/changes/archive/2026-12-29-yizuo-usage-settleable-evidence/，delta spec 合并进主规格 openspec/specs/yizuo-usage-settleable-evidence/spec.md；复跑 A1/A2 故事探针、3 条结算测试、蓝图 yizuo strict 与规格 strict 校验均通过，Goal Loop 扫描该 change 候选消失；补全 blocks/refs 并置 status=review"
+    }
+  ]
+}
