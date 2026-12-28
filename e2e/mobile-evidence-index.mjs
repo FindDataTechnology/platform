@@ -3,15 +3,22 @@
 //
 // The Maestro artifact bundles (`--test-output-dir`) already carry the raw
 // manifest/commands/logs/screenshots/video for each flow. This index adds the
-// CI run identity plus byte-level hashes so a later verification pass can map
-// named checkpoints (e.g. capture/01-capture-entry) onto blueprint stories and
-// detect when evidence changed between runs.
+// CI run identity, catalog metadata (capability / title / description / future
+// blueprint story id) and byte-level hashes so a later verification pass can
+// map named checkpoints onto blueprint stories and detect when evidence changed
+// between runs.
+//
+// The catalog `e2e/mobile-checkpoints.json` is a contract: every declared
+// checkpoint must exist in the artifact, and no undeclared takeScreenshot may
+// appear. A mismatch writes the index (for debugging) and exits non-zero so a
+// green CI job can never silently drop a checkpoint.
 //
 //   node e2e/mobile-evidence-index.mjs <evidence-dir> <ios|android>
 
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { loadCatalog, reconcileEvidence, validateCatalog } from "./mobile-checkpoints.mjs";
 
 const root = process.argv[2];
 const platform = process.argv[3];
@@ -70,15 +77,49 @@ function basenameNoExt(relPath) {
   return path.basename(relPath, path.extname(relPath));
 }
 
+const catalogStatus = validateCatalog();
+const catalog = catalogStatus.catalog || loadCatalog();
+const checkpointMeta = new Map();
+const checkpointOrder = new Map();
+for (const [flow, entry] of Object.entries(catalog.flows || {})) {
+  for (const [index, cp] of entry.checkpoints.entries()) {
+    checkpointMeta.set(cp.id, { flow, capability: entry.capability, ...cp });
+    checkpointOrder.set(`${flow}/${cp.id}`, index);
+  }
+}
+
+const flowOrder = new Map(Object.keys(catalog.flows || {}).map((flow, index) => [flow, index]));
+
 const checkpoints = files
   .filter((f) => f.kind === "screenshot" && f.path.includes("/takeScreenshot/"))
-  .map((f) => ({
-    id: basenameNoExt(f.path),
-    flow: flowOf(f.path),
-    path: f.path,
-    bytes: f.bytes,
-    sha256: f.sha256,
-  }));
+  .map((f) => {
+    const id = basenameNoExt(f.path);
+    const flow = flowOf(f.path);
+    const meta = checkpointMeta.get(id);
+    return {
+      id,
+      flow,
+      path: f.path,
+      bytes: f.bytes,
+      sha256: f.sha256,
+      ...(meta
+        ? {
+            capability: meta.capability,
+            title: meta.title,
+            description: meta.description,
+            story: meta.story ?? null,
+          }
+        : {}),
+    };
+  })
+  .sort((a, b) => {
+    const flowDiff = (flowOrder.get(a.flow) ?? Number.MAX_SAFE_INTEGER) - (flowOrder.get(b.flow) ?? Number.MAX_SAFE_INTEGER);
+    if (flowDiff !== 0) return flowDiff;
+    const orderDiff =
+      (checkpointOrder.get(`${a.flow}/${a.id}`) ?? Number.MAX_SAFE_INTEGER) -
+      (checkpointOrder.get(`${b.flow}/${b.id}`) ?? Number.MAX_SAFE_INTEGER);
+    return orderDiff !== 0 ? orderDiff : a.path.localeCompare(b.path);
+  });
 
 const recordings = files
   .filter((f) => f.kind === "recording" && f.path.includes("/startRecording/"))
@@ -99,6 +140,8 @@ const flows = [
   ),
 ].sort();
 
+const reconcile = reconcileEvidence(catalog, { flows, checkpoints });
+
 const repo = process.env.GITHUB_REPOSITORY || "FindDataTechnology/platform";
 const runId = process.env.GITHUB_RUN_ID || null;
 const server = process.env.GITHUB_SERVER_URL || "https://github.com";
@@ -118,6 +161,13 @@ const index = {
     sha: process.env.GITHUB_SHA || null,
     job: process.env.GITHUB_JOB || null,
   },
+  checkpointCatalog: {
+    schema: catalog.schema || null,
+    version: catalog.version || null,
+    platforms: catalog.platforms || [],
+    validationErrors: catalogStatus.errors,
+    ...reconcile,
+  },
   flows,
   checkpoints,
   recordings,
@@ -129,3 +179,24 @@ fs.writeFileSync(outFile, `${JSON.stringify(index, null, 2)}\n`);
 console.log(
   `[evidence] ${outFile}: ${checkpoints.length} screenshot(s), ${recordings.length} recording(s), ${files.length} file(s)`,
 );
+
+if (!catalogStatus.ok) {
+  console.error("[evidence] checkpoint catalog invalid:");
+  for (const error of catalogStatus.errors) console.error(`  - ${error}`);
+}
+if (!reconcile.ok) {
+  console.error("[evidence] checkpoint catalog mismatch:");
+  if (reconcile.missingFlows.length) {
+    console.error(`  missing flows: ${reconcile.missingFlows.join(", ")}`);
+  }
+  for (const item of reconcile.missingCheckpoints) {
+    console.error(`  missing checkpoint: ${item.flow}/${item.id}`);
+  }
+  for (const item of reconcile.unexpectedCheckpoints) {
+    console.error(`  unexpected checkpoint: ${item.flow}/${item.id}`);
+  }
+  for (const item of reconcile.duplicateCheckpoints) {
+    console.error(`  duplicate checkpoint: ${item.flow}/${item.id}`);
+  }
+}
+if (!catalogStatus.ok || !reconcile.ok) process.exitCode = 1;

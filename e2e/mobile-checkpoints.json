@@ -1,0 +1,231 @@
+{
+  "schema": "mobile-e2e-checkpoints/1",
+  "version": 1,
+  "updated": "2026-12-28",
+  "description": "Mobile E2E visual checkpoint catalog. Single source of truth for checkpoint ids, flow order, capability ownership and future blueprint story mapping. AI edits this file and app/.maestro/<flow>.yaml together; node e2e/mobile-checkpoints.mjs validate and scripts/test-mobile-checkpoints.mjs enforce the contract, and e2e/mobile-evidence-index.mjs fails CI if a declared checkpoint is missing at runtime.",
+  "platforms": ["android", "ios"],
+  "flows": {
+    "pairing": {
+      "capability": "pairing",
+      "title": "配对与 Chat/Work 双模式",
+      "checkpoints": [
+        {
+          "id": "pairing-01-chat-home",
+          "title": "未配对冷启动落在本地 Chat",
+          "description": "Chat 模式默认首屏无需配对，顶部保留模型键与设置入口。",
+          "story": null
+        },
+        {
+          "id": "pairing-02-pairing-screen",
+          "title": "Work 模式的配对入口",
+          "description": "选择 Work 后展示服务器地址与绑定码配对表单。",
+          "story": null
+        },
+        {
+          "id": "pairing-03-paired-work",
+          "title": "绑定后进入 Work 工作台",
+          "description": "提交绑定码成功后进入已配对的 Work 面，双模式切换可用。",
+          "story": null
+        }
+      ]
+    },
+    "tabs": {
+      "capability": "navigation",
+      "title": "工作台主导航",
+      "checkpoints": [
+        {
+          "id": "tabs-01-work",
+          "title": "Work 首页",
+          "description": "已配对工作台首屏，含任务对话入口与顶部操作。",
+          "story": null
+        },
+        {
+          "id": "tabs-02-inbox",
+          "title": "待办 Inbox",
+          "description": "待办页签的可见面与空态/列表容器。",
+          "story": null
+        },
+        {
+          "id": "tabs-03-scheduled",
+          "title": "定时任务",
+          "description": "定时任务页签的可见面。",
+          "story": null
+        },
+        {
+          "id": "tabs-04-library",
+          "title": "资源库",
+          "description": "资源库页签的可见面。",
+          "story": null
+        },
+        {
+          "id": "tabs-05-work-return",
+          "title": "返回 Work 首页",
+          "description": "从其他页签切回 Work，导航状态正常。",
+          "story": null
+        }
+      ]
+    },
+    "language-switch": {
+      "capability": "i18n",
+      "title": "设置与语言切换",
+      "checkpoints": [
+        {
+          "id": "language-01-settings-zh",
+          "title": "设置页中文态",
+          "description": "进入设置页后的中文界面。",
+          "story": null
+        },
+        {
+          "id": "language-02-settings-en",
+          "title": "切换 English 即时生效",
+          "description": "点击 English 后设置页立即变为英文，无需重启。",
+          "story": null
+        },
+        {
+          "id": "language-03-settings-zh-restored",
+          "title": "切回简体中文",
+          "description": "从英文切回简体中文后界面恢复中文。",
+          "story": null
+        }
+      ]
+    },
+    "chat-stream": {
+      "capability": "chat",
+      "title": "Work 对话流与失败保留",
+      "checkpoints": [
+        {
+          "id": "chat-01-work-home",
+          "title": "Work 对话输入区",
+          "description": "已配对的 Work 对话首屏，模型/角色 chip 与输入框可见。",
+          "story": null
+        },
+        {
+          "id": "chat-02-dead-llm-error",
+          "title": "无 LLM 配置时的错误呈现",
+          "description": "发送消息后展示服务端错误块，同时输入框仍可用。",
+          "story": null
+        }
+      ]
+    },
+    "charts": {
+      "capability": "charts",
+      "title": "对话内原生图表",
+      "checkpoints": [
+        {
+          "id": "charts-01-bar",
+          "title": "柱状图渲染",
+          "description": "助手返回 echarts 代码围栏后原生 ChartView 渲染柱状图，不落回 fallback。",
+          "story": null
+        },
+        {
+          "id": "charts-02-line",
+          "title": "折线图渲染",
+          "description": "折线图渲染成功且不落回 fallback。",
+          "story": null
+        },
+        {
+          "id": "charts-03-pie",
+          "title": "饼图渲染",
+          "description": "饼图渲染成功且不落回 fallback。",
+          "story": null
+        },
+        {
+          "id": "charts-04-scatter",
+          "title": "散点图渲染",
+          "description": "散点图渲染成功且不落回 fallback。",
+          "story": null
+        }
+      ]
+    },
+    "zhiyu": {
+      "capability": "zhiyu",
+      "title": "智语房间与历史翻页",
+      "checkpoints": [
+        {
+          "id": "zhiyu-01-room-list",
+          "title": "智语房间列表",
+          "description": "智语页签展示房间列表，种子房间「真机走查房」可见。",
+          "story": null
+        },
+        {
+          "id": "zhiyu-02-room-tail",
+          "title": "进房尾部起播",
+          "description": "进入房间先展示最新尾部消息（第 60 条），不是从第 1 条重放。",
+          "story": null
+        },
+        {
+          "id": "zhiyu-03-load-earlier",
+          "title": "加载更早形成相邻窗口",
+          "description": "点击加载更早后向上滚动可见相邻的第 30 条消息。",
+          "story": null
+        }
+      ]
+    },
+    "zhiyu-attachment": {
+      "capability": "attachments",
+      "title": "智语房间附件",
+      "checkpoints": [
+        {
+          "id": "attachment-01-file-ready",
+          "title": "附件上传并进入可读态",
+          "description": "选择文件后附件卡片完成上传与文本提取，落在 ready 终态。",
+          "story": null
+        },
+        {
+          "id": "attachment-02-sent-with-file",
+          "title": "带附件发送并出现在消息流",
+          "description": "输入文字并发送后，带附件的消息行出现在房间流中。",
+          "story": null
+        }
+      ]
+    },
+    "capture": {
+      "capability": "capture",
+      "title": "长录音 → 实时字幕 → AI 纪要 → 送话题",
+      "checkpoints": [
+        {
+          "id": "01-capture-entry",
+          "title": "录音入口可见",
+          "description": "工作/聊天面出现长录音入口，说明服务端 voice lane 可用。",
+          "story": null
+        },
+        {
+          "id": "02-recording",
+          "title": "录音进行中",
+          "description": "录音开始后计时器与实时转写区域可见。",
+          "story": null
+        },
+        {
+          "id": "03-paused-live-caption",
+          "title": "暂停态实时字幕",
+          "description": "暂停切出首片后展示中文实时字幕，顶栏位于安全区内。",
+          "story": null
+        },
+        {
+          "id": "04-resumed",
+          "title": "恢复录音",
+          "description": "再次点击暂停键恢复录音，计时继续。",
+          "story": null
+        },
+        {
+          "id": "05-ai-minutes",
+          "title": "AI 纪要卡片",
+          "description": "停止录音后生成 AI 纪要，展示标题与分节内容。",
+          "story": null
+        },
+        {
+          "id": "06-topic-selected",
+          "title": "新建并选中话题",
+          "description": "从纪要卡片新建话题并选中，送入按钮标注该话题。",
+          "story": null
+        },
+        {
+          "id": "07-topic-room",
+          "title": "送入后打开话题房间",
+          "description": "发送转写和纪要后进入智语房间，显示话题标题与消息。",
+          "story": null
+        }
+      ]
+    }
+  }
+}

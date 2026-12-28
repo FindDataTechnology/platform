@@ -14,7 +14,7 @@
 |---|---|---|---|
 | web（手机浏览器同源） | `.github/workflows/ci.yml` → Playwright `fast` | `e2e/zhiyu-room-window.spec.js`、`e2e/zhiyu-unread-badge.spec.js` | 真实手机视口下的触控手感（那是 CSS/渲染，不是逻辑；窄屏另有断点用例） |
 | 小程序 | `.github/workflows/miniapp-ci.yml` | lint / typecheck / markdown 单测 / **构建产物闸**（`scripts/verify-miniapp-zhiyu-pages.mjs`） | 真微信客户端里的运行（无头 CI 没有微信；见 §2） |
-| Android App | `.github/workflows/app-e2e.yml` → `android` 档（**`workflow_dispatch` 手动挂载**） | 真模拟器：配对 → 进房 → 尾部起播 → 加载更早（`app/.maestro/zhiyu.yaml`，实例为 `e2e/zhiyu-gateway-mock.mjs`） | iOS（macOS runner 10× 计费，已排除；见 §2） |
+| Android / iOS App | `.github/workflows/app-e2e.yml` → `android` 与 `ios-nightly` 档（**`workflow_dispatch` 手动挂载**） | 真模拟器：配对 / 双模式 / tabs / 语言 / Work 对话错误态 / 图表 / 智语进房·尾窗·翻页 / 房间附件 / 长录音纪要送话题，同一套 8 条 Maestro flow | 真机触控手感、真 OS 后台回收、真麦克风 |
 | 三端共用的逻辑 | `.github/workflows/ci.yml` → `npm run test:unit` | 全部 `scripts/test-zhiyu-*.mjs` / `test-voice-*.mjs` / `test-mobile-handoff.mjs` | 只跑逻辑，不跑像素 |
 
 **为什么 App 档要把房间放在第三个实例**：房间是跨用户对象，内核挂在
@@ -52,9 +52,9 @@
    产物闸能证明「两页发出去了、有人能导航到它们」，但「在微信的抽屉里点进去，
    标题是不是房间名」只有真微信能答。
 2. **iOS 运行时**。`app-e2e.yml` 的 `ios-nightly` 仍是 `workflow_dispatch` 手动档，
-   但已回到公开镜像的 arm64 `macos-latest`（2026-12-27 run 52151804822 全绿）。
-   arm64 池容量紧张时可能排队较久，必要时回退 `macos-26-intel`（workflow 注释有
-   说明）。
+   但已回到公开镜像的 arm64 `macos-latest`，并运行与 Android 相同的 8 条 flow /
+   29 个视觉 checkpoint（2026-12-27 run 52151804822 起；最新全量 run 见 §4）。
+   arm64 池容量紧张时可能排队较久，必要时回退 `macos-26-intel`（workflow 注释有说明）。
 3. **语音的听感与转写正确性**。机器能验「分片全成功、归并有序、音频零留存、
    文本只进草稿」；不能验「转出来的字对不对」。这一段没有独立参考稿，拿 ASR
    自己的输出当基准＝自己判自己的卷（同一模型的同一偏差会被判绿）。要做成机检
@@ -88,21 +88,79 @@ seq 12..31；`stream?after=61&wait=0` → 空增量、游标不动），但 Maes
 模拟器上跑得起来，所以这一条在第一次 dispatch 绿之前，只能算「已接好、未跑过」
 ——不要写成「已通过」。
 
-## 4. 视觉证据留存（成功路径也上传）
+## 4. 视觉证据留存与 checkpoint 机制（AI 可增删改，CI 强制履约）
 
-`app-e2e.yml` 的 Android / iOS `capture` 流程使用 Maestro 的 `takeScreenshot` /
-`startRecording` / `stopRecording`，并把每次运行的原始材料写入 artifact（`if: always()`，
-保留 30 天）：Android 为 `android-e2e-evidence`，iOS 为 `ios-e2e-evidence`（路径
-`ios-art/evidence/` 与 `/tmp/app-capture/evidence/`）。
+### 4.1 覆盖范围：不是只有 capture 7 张
 
-- 稳态截图 checkpoint id：`01-capture-entry`、`02-recording`、
-  `03-paused-live-caption`、`04-resumed`、`05-ai-minutes`、
-  `06-topic-selected`、`07-topic-room`；位于 `capture/takeScreenshot/*.png`。
+`app-e2e.yml` 的 Android / iOS 两条模拟器通道运行**同一套 8 条 Maestro flow**，
+每条 flow 都带稳定截图 checkpoint，共 **29 个**，两端各产一份；`capture` 额外带
+过程录屏。每次运行的原始材料写入 artifact（`if: always()`，保留 30 天）：Android
+为 `android-e2e-evidence`（宿主机 `/tmp/app-evidence/`），iOS 为
+`ios-e2e-evidence`（`ios-art/evidence/`）。
+
+| flow | capability | checkpoint 数 | 覆盖的用户可见能力 |
+|---|---|---:|---|
+| `pairing` | pairing | 3 | 未配对 Chat 首屏 → Work 配对表单 → 绑定后 Work 工作台 |
+| `tabs` | navigation | 5 | Work / Inbox 待办 / 定时任务 / 资源库 / 返回 Work |
+| `language-switch` | i18n | 3 | 设置页中文 → English 即时生效 → 切回简体中文 |
+| `chat-stream` | chat | 2 | Work 对话输入区 → dead-LLM 错误呈现（`chat-error`）且输入框仍可用 |
+| `charts` | charts | 4 | 柱状图 / 折线图 / 饼图 / 散点图原生 ChartView 渲染（不落 fallback） |
+| `zhiyu` | zhiyu | 3 | 房间列表 → 进房尾部起播（第 60 条）→ 加载更早相邻第 30 条 |
+| `zhiyu-attachment` | attachments | 2 | 附件上传进入可读 `ready` 态 → 带附件发送出现在消息流 |
+| `capture` | capture | 7 | 录音入口 → 录音中 → 暂停字幕 → 恢复 → AI 纪要 → 建/选话题 → 话题房间 |
+
+`capture` 保留历史稳定 id：`01-capture-entry`、`02-recording`、
+`03-paused-live-caption`、`04-resumed`、`05-ai-minutes`、`06-topic-selected`、
+`07-topic-room`；其他 flow 的 id 以 flow 前缀命名（如 `charts-01-bar`）。完整
+清单以 `e2e/mobile-checkpoints.json` 为准，用下面命令可直接查看：
+
+```bash
+node e2e/mobile-checkpoints.mjs list
+node e2e/mobile-checkpoints.mjs validate
+```
+
+### 4.2 单一事实源：`e2e/mobile-checkpoints.json`
+
+每个 checkpoint 在 catalog 中声明 `id`、`title`、`description`，所属 flow 声明
+`capability` / `title`；每个 checkpoint 预留 `story` 字段（当前 `null`），后续
+填入蓝图 story id 后，`evidence/index.json` 会原样带入该字段，成为「蓝图故事 ↔
+CI 视觉证据」的挂接点。Maestro YAML 只负责在正确的交互时刻拍照：
+
+```yaml
+- takeScreenshot:
+    path: charts-02-line
+    label: Line chart renders through the native ChartView
+```
+
+**AI 新增 / 修改 checkpoint 的标准步骤**（工具会给出确定性的报错，不靠记忆）：
+
+1. 在 `e2e/mobile-checkpoints.json` 对应 flow 的 `checkpoints` 中按执行顺序增改
+   条目（`id` 全局唯一，`title` / `description` 必填，`story` 可空）。
+2. 用 `node e2e/mobile-checkpoints.mjs snippet <id> "<label>"` 生成 YAML 片段，
+   放在 `app/.maestro/<flow>.yaml` 中要证明的那个交互断言之后。
+3. 本地跑 `node e2e/mobile-checkpoints.mjs validate` 与
+   `node --test scripts/test-mobile-checkpoints.mjs`。静态校验保证：每个
+   `.maestro/*.yaml` 都已在 catalog 注册；声明顺序与 YAML 中 `takeScreenshot`
+   顺序完全一致；没有未声明的截图；id 无重复；元数据完整。
+4. 跑 CI 时 `e2e/mobile-evidence-index.mjs` 会把 catalog 与真实产物对账，写入
+   `index.json` 的 `checkpointCatalog`（`ok` / `missingFlows` /
+   `missingCheckpoints` / `unexpectedCheckpoints` / `duplicateCheckpoints` /
+   `validationErrors`）；任一不符都会让 index 以非零码退出，**不会绿着丢图**。
+5. 新增 flow 时同步在 catalog 注册 flow 并在 Android / iOS workflow 里都加运行
+   步骤；`scripts/test-mobile-checkpoints.mjs` 会校验 catalog 与所有 flow 同步、
+   每条 flow 至少 1 个 checkpoint、capture 的 7 个历史稳定 id 不变，新增
+   checkpoint 不需要改测试里的固定数量。
+
+### 4.3 过程录屏与索引
+
 - 过程录屏：`capture/startRecording/capture-walkthrough.mp4`（`startRecording`
   标了 `optional: true`，视频引擎异常不会把功能门禁拖红）。
 - Maestro 自己的 `manifest.json` / `commands.json` / 日志也在同一 bundle 内；
   `evidence/index.json` 由 `e2e/mobile-evidence-index.mjs` 生成，记录 run id、
-  commit、checkpoint、文件字节数与 sha256，供后续把 checkpoint 映射到蓝图故事
-  并对比两次 CI 之间交互证据的变化。
+  commit、catalog 版本、每个 checkpoint 的 `capability` / `title` /
+  `description` / `story`、文件字节数与 sha256，供后续把 checkpoint 映射到
+  蓝图故事并对比两次 CI 之间交互证据的变化。
 - 证据性质是 **mixed**：App、server.js、真实 local-zhiyu 内核和 PG 是本地的，
-  ASR / AI 纪要上游是 `e2e/capture-upstream-mock.mjs` 的 stub，引用时必须注明。
+  ASR / AI 纪要上游是 `e2e/capture-upstream-mock.mjs` 的 stub；图表 / 房间 /
+  附件 / dead-LLM 使用 `e2e/chaos-llm.js`、`e2e/zhiyu-gateway-mock.mjs` 与既有
+  mock 实例。引用时必须注明。

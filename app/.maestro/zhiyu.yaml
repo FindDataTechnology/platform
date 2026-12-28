@@ -31,10 +31,14 @@ appId: com.finddata.platform
     visible:
       text: '连接你的壹座|Connect to your Yizuo'
     timeout: 90000
-- tapOn:
-    id: 'server-input'
-- inputText: ${OUTPUT_INSTANCE}
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          id: 'server-input'
+      - inputText: ${OUTPUT_INSTANCE}
+      - hideKeyboard
 - tapOn:
     id: 'code-input'
 - inputText: ${PAIRING_CODE}
@@ -56,6 +60,9 @@ appId: com.finddata.platform
       id: 'app-zy-list'
     timeout: 30000
 - assertVisible: '真机走查房'
+- takeScreenshot:
+    path: zhiyu-01-room-list
+    label: Zhiyu room list shows the seeded room
 - tapOn: '真机走查房'
 - extendedWaitUntil:
     visible:
@@ -72,6 +79,9 @@ appId: com.finddata.platform
     visible: '第 60 条消息'
     timeout: 20000
 - assertNotVisible: '第 1 条消息'
+- takeScreenshot:
+    path: zhiyu-02-room-tail
+    label: Room opens at the newest tail messages
 
 # ── 3 翻页：加载更早 ──────────────────────────────────────────────────────
 # The room opens pinned to the newest rows, so the list header ("load earlier")
@@ -93,3 +103,6 @@ appId: com.finddata.platform
       text: '第 30 条消息'
     direction: UP
     timeout: 20000
+- takeScreenshot:
+    path: zhiyu-03-load-earlier
+    label: Loading earlier prepends the adjacent older message window

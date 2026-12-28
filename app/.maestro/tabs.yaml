@@ -11,9 +11,26 @@ appId: com.finddata.platform
 # wildcard) passed the mode switch but never matched the bottom tab bar
 # (run 51943632647 failed at tapOn Scheduled after pairing/Work went green).
 - assertVisible: '.*工作.*|.*Work.*'
+- takeScreenshot:
+    path: tabs-01-work
+    label: Work home surface is visible
+- tapOn: '.*待办.*|.*Inbox.*'
+- assertVisible: '.*待办.*|.*Inbox.*'
+- takeScreenshot:
+    path: tabs-02-inbox
+    label: Inbox tab is visible
 - tapOn: '.*定时任务.*|.*Scheduled.*'
 - assertVisible: '.*定时任务.*|.*Scheduled.*'
+- takeScreenshot:
+    path: tabs-03-scheduled
+    label: Scheduled tasks tab is visible
 - tapOn: '.*资源库.*|.*Library.*'
 - assertVisible: '.*资源库.*|.*Library.*'
+- takeScreenshot:
+    path: tabs-04-library
+    label: Resource library tab is visible
 - tapOn: '.*工作.*|.*Work.*'
 - assertVisible: '.*工作.*|.*Work.*'
+- takeScreenshot:
+    path: tabs-05-work-return
+    label: Returning to Work keeps the tab shell intact

@@ -4,7 +4,17 @@ appId: com.finddata.platform
 - launchApp
 - tapOn:
     id: 'settings-entry'
+- waitForAnimationToEnd
+- takeScreenshot:
+    path: language-01-settings-zh
+    label: Settings screen opens in Chinese
 - tapOn: 'English'
 - assertVisible: 'Paired devices|Settings|Language'
+- takeScreenshot:
+    path: language-02-settings-en
+    label: Switching to English applies immediately
 - tapOn: '简体中文'
 - assertVisible: '语言|设置'
+- takeScreenshot:
+    path: language-03-settings-zh-restored
+    label: Switching back to Simplified Chinese restores the Chinese UI

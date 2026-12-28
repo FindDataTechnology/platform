@@ -145,7 +145,7 @@ export function TurnView({ turn }: { turn: Turn }) {
           if (b.kind === "error") {
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: append-only transcript blocks, never reordered
-              <Text key={`e-${i}`} style={styles.errorText}>
+              <Text key={`e-${i}`} style={styles.errorText} testID="chat-error">
                 {b.message}
               </Text>
             );
@@ -170,7 +170,7 @@ export function TurnView({ turn }: { turn: Turn }) {
         }
         if (g.blocks.length === 1 && first.kind === "error") {
           return (
-            <Text key={g.startIndex} style={styles.errorText}>
+            <Text key={g.startIndex} style={styles.errorText} testID="chat-error">
               {first.message}
             </Text>
           );

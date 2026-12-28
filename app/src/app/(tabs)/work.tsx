@@ -224,6 +224,7 @@ export default function WorkChatScreen() {
       {/* Connection / error banner */}
       {(status !== "connected" || lastChatError) && (
         <Pressable
+          testID={lastChatError ? "chat-error" : undefined}
           style={[styles.banner, status === "connected" ? styles.bannerWarn : styles.bannerDown]}
           onPress={() => {
             clearChatError();

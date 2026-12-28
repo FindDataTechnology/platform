@@ -9,6 +9,9 @@ appId: com.finddata.platform
     visible:
       id: 'mode-work'
     timeout: 90000
+- takeScreenshot:
+    path: pairing-01-chat-home
+    label: Unpaired cold start lands on the local Chat surface
 - tapOn:
     id: 'mode-work'
 # 90s: a release cold start on the software-rendered CI emulator can take
@@ -24,6 +27,9 @@ appId: com.finddata.platform
 # APK pairs against three mock ports), so only Android types it here. The
 # code field is typed on both platforms below.
 - waitForAnimationToEnd
+- takeScreenshot:
+    path: pairing-02-pairing-screen
+    label: Manual pairing screen shows the server address and bind code fields
 - runFlow:
     when:
       platform: Android
@@ -52,3 +58,6 @@ appId: com.finddata.platform
     visible:
       text: '.*对话|.*Chat'
     timeout: 30000
+- takeScreenshot:
+    path: pairing-03-paired-work
+    label: Paired device lands on the Work surface after binding

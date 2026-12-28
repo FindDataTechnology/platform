@@ -34,10 +34,14 @@ appId: com.finddata.platform
     visible:
       text: '连接你的壹座|Connect to your Yizuo'
     timeout: 90000
-- tapOn:
-    id: 'server-input'
-- inputText: ${OUTPUT_INSTANCE}
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          id: 'server-input'
+      - inputText: ${OUTPUT_INSTANCE}
+      - hideKeyboard
 - tapOn:
     id: 'code-input'
 - inputText: ${PAIRING_CODE}
@@ -79,6 +83,9 @@ appId: com.finddata.platform
     visible:
       id: 'app-zy-attachment-ready'
     timeout: 60000
+- takeScreenshot:
+    path: attachment-01-file-ready
+    label: Attachment upload reaches the readable ready state
 
 # ── send, and the attachment rides a row ───────────────────────────────────
 - tapOn:
@@ -93,3 +100,6 @@ appId: com.finddata.platform
 - extendedWaitUntil:
     visible: '.*maestro attachment check.*'
     timeout: 30000
+- takeScreenshot:
+    path: attachment-02-sent-with-file
+    label: Sent message with the attachment appears in the room stream
