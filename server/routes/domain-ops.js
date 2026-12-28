@@ -479,7 +479,7 @@ export function registerDomainOpsRoutes(app, ctx = {}) {
   app.get("/api/solution/wanxing/ops", wrap(async (_req, res) => {
     const base = String(process.env.WANXING_FACADE_URL || "https://wanxing.finddatatech.cloud").replace(/\/+$/, "");
     const { out, ms } = await timed(async () => {
-      const r = await fetchWithTimeout(`${base}/api/wanxing/v1/ops/overview`, { method: "GET" }, { timeoutMs: 6000, env: process.env, fetchImpl });
+      const r = await fetchWithTimeout(`${base}/api/wanxing/v1/ops/overview`, { method: "GET" }, { timeoutMs: 15_000, env: process.env, fetchImpl });
       if (!r.ok) throw new Error(`wanxing overview ${r.status}`);
       const body = await r.json();
       if (body?.schema !== "wanxing.ops-overview/v1") throw new Error("wanxing overview schema mismatch");
@@ -494,7 +494,7 @@ export function registerDomainOpsRoutes(app, ctx = {}) {
   app.get("/api/solution/investment-research/ops", wrap(async (_req, res) => {
     const base = String(process.env.FD_DAAS_MCP_URL || "http://fd-daas-mcp.fd-prod.svc.cluster.local:8311").replace(/\/+$/, "");
     const { out, ms } = await timed(async () => {
-      const r = await fetchWithTimeout(`${base}/api/solution/investment-research/ops`, { method: "GET" }, { timeoutMs: 8000, env: process.env, fetchImpl });
+      const r = await fetchWithTimeout(`${base}/api/solution/investment-research/ops`, { method: "GET" }, { timeoutMs: 20_000, env: process.env, fetchImpl });
       if (!r.ok) throw new Error(`fd-daas-mcp ops ${r.status}`);
       const body = await r.json();
       if (body?.schema !== SCHEMA || body?.domain !== "investment-research") throw new Error("fd-daas-mcp ops schema mismatch");

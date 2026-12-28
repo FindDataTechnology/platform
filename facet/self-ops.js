@@ -48,7 +48,12 @@ function rollup(items, noun) {
 
 export function buildFacetOps({ stats, dbMs, now = Date.now, source = "facet:packs-db" }) {
   const s = stats || {};
-  const publishedAge = ageDays(s.last_published_at, now);
+  // `now` may be supplied as a clock function (the route default) or a numeric
+  // timestamp (tests). Normalize it before arithmetic / Date construction —
+  // `new Date(Date.now)` (a function) is an invalid date and toISOString()
+  // throws RangeError, taking the whole anonymous self-ops probe to 503.
+  const nowMs = typeof now === "function" ? now() : now;
+  const publishedAge = ageDays(s.last_published_at, nowMs);
   const publishStatus = publishedAge != null && publishedAge <= 14 ? "pass" : publishedAge != null && publishedAge <= 30 ? "warn" : "fail";
   const checks = [
     entry("service_health", "FACET 数据库探针", dbMs != null && dbMs < 5000 ? "pass" : "warn", `FACET 库可读（${dbMs ?? "?"}ms）`),
@@ -93,7 +98,7 @@ export function buildFacetOps({ stats, dbMs, now = Date.now, source = "facet:pac
   ];
   const ev = rollup(checks, "检查");
   const mon = rollup(signals, "信号");
-  const iso = new Date(now).toISOString();
+  const iso = new Date(nowMs).toISOString();
   const metrics = [
     { id: "facet_packs", label: "Pack 总数", value: s.packs ?? 0, status: s.packs > 0 ? "pass" : "fail", threshold: "≥ 1", source },
     { id: "facet_pack_versions", label: "Pack 版本数", value: s.versions ?? 0, status: s.versions > 0 ? "pass" : "fail", threshold: "≥ 1", source },
