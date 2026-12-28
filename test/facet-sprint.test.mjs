@@ -292,6 +292,41 @@ test("facet sprint loop refills slots from a larger queue and auto-integrates ea
 });
 
 
+test("facet sprint prepares packet worktrees concurrently instead of serializing dispatch", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-worktree-concurrency-"));
+  try {
+    await runCli(["plan", "--repo", repo, "--limit", "3", "--capacity", "3", "--id", "worktree-concurrency", "--dir", store]);
+    let inFlight = 0;
+    let maxInFlight = 0;
+    let calls = 0;
+    const r = await runCli(["run", "--id", "worktree-concurrency", "--dir", store, "--capacity", "3", "--harness", "doubao-acp", "--timeout-ms", "5000"], {
+      env: { ...process.env, FACET_SPRINT_MIN_FREE_MB: "0", FACET_SPRINT_WORKTREE_CONCURRENCY: "3" },
+      ensureWorktreeAsync: async ({ repo: targetRepo, baseRef, worktree }) => {
+        calls += 1;
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 80));
+        git(targetRepo, ["worktree", "add", "--detach", worktree, baseRef]);
+        inFlight -= 1;
+        return { created: true, worktree };
+      },
+      runChatTurn: async ({ packet }) => {
+        fs.writeFileSync(path.join(packet.worktree, `${packet.id}.txt`), `work for ${packet.id}\n`);
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nimplemented " + packet.id } };
+      },
+      sleep: async () => {},
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.stats.byStatus.awaiting_integration, 3, JSON.stringify(r.out));
+    assert.equal(calls, 3, "every packet asks for its own worktree");
+    assert.equal(maxInFlight, 3, "three packet worktrees are prepared in parallel");
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
 test("facet sprint retries transient ACP/MCP failures in the same session", async () => {
   const repo = makeRepo();
   const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-retry-"));
@@ -382,6 +417,9 @@ test("facet sprint waits for disk capacity to recover and keeps dispatching", as
   const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-disk-recover-"));
   try {
     await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "2", "--id", "disk-recover", "--dir", store]);
+    // Pre-create the first packet's worktree so its session starts immediately;
+    // the second packet then hits disk pressure while the first runner is live.
+    git(repo, ["worktree", "add", "--detach", path.join(store, "disk-recover", "workbenches", "pkt-001"), "HEAD"]);
     const env = { ...process.env, FACET_SPRINT_MIN_FREE_MB: "0", FACET_SPRINT_DISK_WAIT_MS: "60000", FACET_SPRINT_DISK_POLL_MS: "100" };
     let ran = 0;
     let sleeps = 0;

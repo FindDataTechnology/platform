@@ -516,6 +516,44 @@ function ensureWorktree({ repo, baseRef, worktree, label = "packet" }) {
   return { created: true, worktree };
 }
 
+function ensureWorktreeAsync({ repo, baseRef, worktree, label = "packet", timeoutMs = 300000 }) {
+  if (isInsideWorktree(worktree)) return Promise.resolve({ created: false, worktree });
+  if (fs.existsSync(worktree)) {
+    tryGit(repo, ["worktree", "remove", "--force", worktree], { timeout: 30000 });
+    fs.rmSync(worktree, { recursive: true, force: true });
+  }
+  fs.mkdirSync(path.dirname(worktree), { recursive: true });
+  return new Promise((resolve, reject) => {
+    const child = spawn("git", ["-C", repo, "worktree", "add", "--detach", worktree, baseRef], {
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    let stderr = "";
+    let settled = false;
+    const finish = (err, result = null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (err) reject(err);
+      else resolve(result);
+    };
+    const timer = setTimeout(() => {
+      try { child.kill("SIGKILL"); } catch { /* ignore */ }
+      finish(Object.assign(new Error(`worktree add timed out for ${label}`), { code: "SPRINT_WORKTREE_FAILED" }));
+    }, timeoutMs);
+    child.stderr?.on("data", (chunk) => {
+      stderr += chunk.toString("utf8");
+      if (stderr.length > 8192) stderr = stderr.slice(-8192);
+    });
+    child.on("error", (err) => {
+      finish(Object.assign(new Error(`worktree add failed for ${label}: ${String(err?.message ?? err)}`), { code: "SPRINT_WORKTREE_FAILED" }));
+    });
+    child.on("close", (code) => {
+      if (code === 0) finish(null, { created: true, worktree });
+      else finish(Object.assign(new Error(`worktree add failed for ${label}: ` + stderr.trim().slice(-500)), { code: "SPRINT_WORKTREE_FAILED" }));
+    });
+  });
+}
+
 function diskFreeMb(dir) {
   try {
     const s = fs.statfsSync(dir);
@@ -783,7 +821,7 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
     const root = sprint.worktreeRoot || path.join(sprintStoreDir(env), sprint.sprintId);
     packet.worktree = packet.worktree || path.join(root, "workbenches", packet.id);
     if (!isInsideWorktree(packet.worktree)) {
-      ensureWorktree({ repo: sprint.repoRoot, baseRef: sprint.baseSha, worktree: packet.worktree, label: packet.id });
+      await (deps.ensureWorktreeAsync ?? ensureWorktreeAsync)({ repo: sprint.repoRoot, baseRef: sprint.baseSha, worktree: packet.worktree, label: packet.id });
     }
     const scaffold = scaffoldObjectDocuments({ worktree: packet.worktree, packet });
     if (scaffold.initialized.length || scaffold.skipped.length || scaffold.errors.length) packet.documentScaffold = scaffold;
@@ -1205,15 +1243,38 @@ async function runRun({ flags, deps = {} }) {
     if (!packets.length) {
       return { ok: true, sprintId: sprint.sprintId, ran: 0, skipped: true, reason: "no runnable packets", resetStale, storagePrune, stats: summarizeSprintPackets(sprint.packets) };
     }
-    // Worktrees are created lazily, one at a time, right before a slot launches:
-    // this repo has 26k tracked files, and concurrent `git worktree add` calls
-    // compete on the same git metadata lock. Creating all 200 queued worktrees
-    // up front would also waste minutes and disk on packets that may never run.
+    // Worktrees are created lazily right before a slot launches, bounded by a
+    // small concurrency window: this repo has 26k tracked files, so a single
+    // `git worktree add` can take minutes under load; serializing all 18 slots
+    // behind it starves dispatch while creating all 200 up front would waste
+    // minutes and disk on packets that may never run. `git worktree add` is
+    // asynchronous here so the event loop keeps handling running sessions and
+    // finished packets while checkouts proceed.
     for (const packet of packets) packet.worktree = packet.worktree || path.join(sprint.worktreeRoot, "workbenches", packet.id);
     const queue = packets.slice();
-    let worktreeChain = Promise.resolve();
-    const ensurePacketWorktree = (packet) => {
-      const task = worktreeChain.then(() => {
+    const configuredWorktreeConcurrency = Number(env.FACET_SPRINT_WORKTREE_CONCURRENCY ?? Math.min(capacity, 6));
+    const worktreeConcurrency = Number.isInteger(configuredWorktreeConcurrency) && configuredWorktreeConcurrency >= 1
+      ? Math.min(capacity, configuredWorktreeConcurrency)
+      : Math.min(capacity, 6);
+    let worktreeSlots = worktreeConcurrency;
+    const worktreeWaiters = [];
+    const acquireWorktreeSlot = () => {
+      if (worktreeSlots > 0) {
+        worktreeSlots -= 1;
+        return Promise.resolve();
+      }
+      return new Promise((resolve) => worktreeWaiters.push(resolve));
+    };
+    const releaseWorktreeSlot = () => {
+      const next = worktreeWaiters.shift();
+      if (next) next();
+      else worktreeSlots += 1;
+    };
+    const ensureWorktreeAsyncImpl = deps.ensureWorktreeAsync ?? ensureWorktreeAsync;
+    const ensurePacketWorktree = async (packet) => {
+      if (isInsideWorktree(packet.worktree)) return;
+      await acquireWorktreeSlot();
+      try {
         if (isInsideWorktree(packet.worktree)) return;
         const free = diskFreeMb(fs.existsSync(sprint.worktreeRoot) ? sprint.worktreeRoot : sprint.repoRoot);
         const need = minFreeMb(env);
@@ -1223,12 +1284,10 @@ async function runRun({ flags, deps = {} }) {
         // Start from the latest integrated head when one exists: new packets
         // see earlier packets' changes and are far less likely to conflict.
         const integrationHead = tryGit(sprint.repoRoot, ["rev-parse", "--verify", `refs/heads/${integrationBranch}`]);
-        ensureWorktree({ repo: sprint.repoRoot, baseRef: integrationHead || sprint.baseSha, worktree: packet.worktree, label: packet.id });
-      });
-      // Keep the serialization chain alive after a rejected task (e.g. low
-      // disk); otherwise every later worktree creation inherits the rejection.
-      worktreeChain = task.catch(() => {});
-      return task;
+        await ensureWorktreeAsyncImpl({ repo: sprint.repoRoot, baseRef: integrationHead || sprint.baseSha, worktree: packet.worktree, label: packet.id });
+      } finally {
+        releaseWorktreeSlot();
+      }
     };
     const facetScript = deps.facetScript || null;
     const verifyCommand = flags["verify-command"] ?? sprint.integration?.verifyCommand ?? null;
