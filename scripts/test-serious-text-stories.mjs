@@ -9,6 +9,11 @@ import { loadDefaultCorpus, searchLegalText, validateCorpus } from "../lib/legal
 import { exportCitationList, renderCitationList } from "../lib/legal-text-citation-export.js";
 import { renderRevisitList, revisitCitationList } from "../lib/legal-text-citation-validity.js";
 import { NO_CASE_DOCUMENTS, NO_SIMILAR_CASES, searchSimilarCases } from "../lib/legal-text-similar-case.js";
+import {
+  IN_CORPUS_LABEL,
+  TARGET_MISSING_LABEL,
+  queryCitationGraph,
+} from "../lib/legal-text-cite-graph.js";
 
 const load = (p) => JSON.parse(readFileSync(path.join(ROOT, p), "utf8"));
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -453,6 +458,77 @@ const CHECKS = {
     if (emptyCorpus.total !== 0 || emptyCorpus.hits.length !== 0) fail("无裁判文书语料不应返回任何类案");
     if (emptyCorpus.empty_state?.code !== NO_CASE_DOCUMENTS) fail(`无裁判文书空态 code 应为 ${NO_CASE_DOCUMENTS}`);
     return `无相似事实描述返回 total=0 + ${NO_SIMILAR_CASES} 空态「${empty.message}」；被排除的 3 篇文书标识不出现在响应中，未放宽标准硬凑`;
+  },
+  // ── us-st-cite-graph：条文之间的引证关系可追溯 ──
+  "us-st-cite-graph.acc-st-graph-1": () => {
+    const base = loadDefaultCorpus();
+    const corpus = {
+      ...base,
+      documents: base.documents.map((doc) => {
+        if (doc.stable_id === "statute:admin-penalty-law:32") {
+          return { ...doc, citations: [{ target: "statute:civil-code:577" }] };
+        }
+        if (doc.stable_id === "case:sample:contract-breach") {
+          return {
+            ...doc,
+            text: `${doc.text} 本院依照《中华人民共和国民法典》第五百七十七条作出判决。`,
+          };
+        }
+        return doc;
+      }),
+    };
+
+    const forward = queryCitationGraph(corpus, "statute:admin-penalty-law:32");
+    if (!forward.found) fail("前置：查询条文 statute:admin-penalty-law:32 应在语料中");
+    if (forward.cites.length !== 1) fail(`正向应恰好返回 1 条被引条文，实为 ${forward.cites.length}`);
+    const cited = forward.cites[0];
+    if (cited.stable_id !== "statute:civil-code:577") fail(`被引条文应为 statute:civil-code:577，实为 ${cited.stable_id}`);
+    if (cited.label !== IN_CORPUS_LABEL) fail(`被引条文应标「${IN_CORPUS_LABEL}」，实为 ${cited.label}`);
+    const p = cited.provenance ?? {};
+    if (!p.source || p.stable_id !== "statute:civil-code:577" || !p.as_of) {
+      fail(`被引条文缺出处三件套：${JSON.stringify(p)}`);
+    }
+    if (forward.complete !== true) fail("无缺失目标时 complete 应为 true");
+
+    const reverse = queryCitationGraph(corpus, "statute:civil-code:577", { direction: "reverse" });
+    const reverseIds = reverse.cited_by.map((item) => item.stable_id).sort();
+    for (const expected of ["case:sample:contract-breach", "statute:admin-penalty-law:32"]) {
+      if (!reverseIds.includes(expected)) fail(`反向查询缺引用方 ${expected}，实得 ${reverseIds.join(",")}`);
+    }
+    for (const item of reverse.cited_by) {
+      const rp = item.provenance ?? {};
+      if (!rp.source || !rp.stable_id || !rp.as_of) fail(`反向引用方 ${item.stable_id} 缺出处三件套`);
+    }
+    return `正向返回被引条文 ${cited.stable_id}（出处 ${p.source}/${p.as_of}）；反向列出引用方 ${reverseIds.join(",")}`;
+  },
+  "us-st-cite-graph.acc-st-graph-2": () => {
+    const base = loadDefaultCorpus();
+    const corpus = {
+      ...base,
+      documents: base.documents.map((doc) => {
+        if (doc.stable_id === "case:sample:penalty-review") {
+          return { ...doc, citations: ["statute:absent:999"] };
+        }
+        return doc;
+      }),
+    };
+
+    const res = queryCitationGraph(corpus, "case:sample:penalty-review");
+    if (res.cites.length === 0) fail("目标不在语料时 cites 不得回退成空数组（无引用）冒充完整图");
+    const missing = res.cites.find((item) => item.stable_id === "statute:absent:999");
+    if (!missing) fail(`缺失引用目标未被保留：${JSON.stringify(res.cites.map((x) => x.stable_id))}`);
+    if (missing.found_in_corpus !== false || missing.target_missing !== true) {
+      fail(`缺失目标未标为 target_missing：${JSON.stringify(missing)}`);
+    }
+    if (missing.label !== TARGET_MISSING_LABEL) fail(`缺失目标应标「${TARGET_MISSING_LABEL}」，实为 ${missing.label}`);
+    if (res.complete !== false) fail("存在目标不在语料的引用时 complete 必须为 false");
+    if (!Array.isArray(res.missing_targets) || res.missing_targets.length !== 1) {
+      fail(`missing_targets 应列出 1 条，实为 ${res.missing_targets?.length}`);
+    }
+    if (!res.warnings.includes(TARGET_MISSING_LABEL)) {
+      fail(`warnings 应含「${TARGET_MISSING_LABEL}」：${JSON.stringify(res.warnings)}`);
+    }
+    return `被引条文 statute:absent:999 标记「${TARGET_MISSING_LABEL}」，cites 保留 ${res.cites.length} 条、complete=false`;
   },
 };
 const check = CHECKS[`${story}.${scenario}`];

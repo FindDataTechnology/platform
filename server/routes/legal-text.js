@@ -19,6 +19,7 @@
 //   GET  /api/legal-text/citations/export                    —— 按检索参数检索并导出引证清单（?format=markdown|text|csv|json）
 //   POST /api/legal-text/citations/export                    —— 对结果集（{hits|results,total,query,caliber}）或检索参数导出引证清单
 //   POST /api/legal-text/citations/revisit                   —— 对导出清单逐条回访原文页并核对摘要（us-st-citation-validity）
+//   GET  /api/legal-text/citations/graph                     —— ?stable_id=&direction=both|forward|reverse 查询条文引证关系（us-st-cite-graph）
 //
 // 语料来源：ctx.legalTextCorpus（注入，测试用）→ LEGAL_TEXT_CORPUS_FILE（部署覆盖）
 // → 内置样例语料。口径过滤严格：零命中返回空态，不放宽口径回填。
@@ -54,6 +55,11 @@ import {
   SimilarCaseError,
   searchSimilarCases,
 } from "../../lib/legal-text-similar-case.js";
+import {
+  CitationGraphError,
+  SCHEMA as CITE_GRAPH_SCHEMA,
+  queryCitationGraph,
+} from "../../lib/legal-text-cite-graph.js";
 
 function pickParams(raw = {}) {
   return {
@@ -113,6 +119,19 @@ function sendError(res, err) {
     return res.status(status).json({
       ok: false,
       error: { code: err.code, message: err.message },
+    });
+  }
+  if (err instanceof CitationGraphError) {
+    const status = err.code === "INVALID_QUERY" ? 400 : 500;
+    return res.status(status).json({
+      ok: false,
+      schema: CITE_GRAPH_SCHEMA,
+      error: {
+        code: err.code,
+        message: err.message,
+        ...(err.field ? { field: err.field, value: err.value } : {}),
+        ...(Array.isArray(err.allowed) ? { allowed: err.allowed } : {}),
+      },
     });
   }
   return res.status(500).json({
@@ -331,6 +350,31 @@ export function registerLegalTextRoutes(ctx) {
     }
   };
 
+  const handleGraph = (raw, res) => {
+    try {
+      const input = raw && typeof raw === "object" ? raw : {};
+      const stableId = input.stable_id ?? input.stableId ?? input.document_id ?? input.id ?? input.q;
+      const direction = input.direction ?? input.dir ?? "both";
+      const result = queryCitationGraph(corpus, stableId, { direction });
+      if (!result.found) {
+        return res.status(404).json({
+          ok: false,
+          schema: CITE_GRAPH_SCHEMA,
+          error: {
+            code: "CITATION_TARGET_MISSING",
+            message: result.label,
+            label: result.label,
+            reason: result.reason ?? `语料中找不到条文：${result.stable_id}`,
+          },
+          ...result,
+        });
+      }
+      return res.json({ ok: true, schema: CITE_GRAPH_SCHEMA, ...result });
+    } catch (err) {
+      return sendError(res, err);
+    }
+  };
+
   app.get("/api/legal-text/search", (req, res) => handleSearch(req.query ?? {}, res));
   app.post("/api/legal-text/search", (req, res) => handleSearch(req.body ?? {}, res));
   app.get("/api/legal-text/similar-cases", (req, res) => handleSimilarCases(req.query ?? {}, res));
@@ -343,6 +387,7 @@ export function registerLegalTextRoutes(ctx) {
   app.get("/api/legal-text/citations/export", (req, res) => handleExport(req.query ?? {}, res));
   app.post("/api/legal-text/citations/export", (req, res) => handleExport(req.body ?? {}, res));
   app.post("/api/legal-text/citations/revisit", (req, res) => handleRevisit(req.body ?? {}, res));
+  app.get("/api/legal-text/citations/graph", (req, res) => handleGraph(req.query ?? {}, res));
 }
 
 export default { registerLegalTextRoutes };

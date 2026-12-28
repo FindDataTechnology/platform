@@ -1,0 +1,136 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-067-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 serious-text 蓝图 us-st-cite-graph 补齐条文之间的引证关系查询：新增纯逻辑模块 lib/legal-text-cite-graph.js（正向 cites / 反向 cited_by、每条被引条文带 provenance 三件套、目标不在语料时保留引用并标「目标不在语料」且 complete=false），接入只读路由 GET /api/legal-text/citations/graph，补两条验收场景探针与单测；两条场景探针、58 条相关测试与 RBAC 清单一致性检查全部通过。",
+    "changes": [
+      {
+        "area": "lib/legal-text-cite-graph.js",
+        "description": "新增引证关系纯逻辑：从语料显式 citations/cites/references/cited_provisions 字段与正文《法规名》第X条 引用两路抽取引证边并去重（显式声明优先）；queryCitationGraph 返回正向 cites 与反向 cited_by，每条带来源条文/被引条文的 provenance（source/stable_id/as_of）；被引条文不在语料时仍保留条目并标 label=目标不在语料、target_missing=true、status=target_missing，同时 complete=false、missing_targets 与 warnings 非空；查询条文本身不在语料时 found=false 并标「目标不在语料」；buildCitationGraph 提供全量边审计；缺 stable_id 或非法 direction 抛 CitationGraphError(INVALID_QUERY)。"
+      },
+      {
+        "area": "server/routes/legal-text.js",
+        "description": "注册 GET /api/legal-text/citations/graph?stable_id=&direction=both|forward|reverse（只读查询，未新增写路由以避开共享写路由表冲突面）：调用 queryCitationGraph，缺少标识/非法方向映射 400 INVALID_QUERY，查询条文不在语料映射 404 CITATION_TARGET_MISSING 并在响应中保留 found=false 与「目标不在语料」标注。"
+      },
+      {
+        "area": "rbac/services/facet-host.json",
+        "description": "按 scripts/rbac-host-wire-gen.mjs 重新生成：新增 1 条读路由 legal-text-citations-graph（GET /api/legal-text/citations/graph），读动作数 470→471；写路由表 lib/rbac-host-routes.js 无变化。"
+      },
+      {
+        "area": "lib/legal-text-cite-graph.test.js",
+        "description": "新增 10 条单测：正向返回被引条文与 provenance 三件套、反向列出显式声明与正文引用两种引用方、正文《法规名》第X条匹配、缺失目标标「目标不在语料」且不回退成空 cites、查询目标缺失时反向仍可列出引用方、去重与显式优先、{law,article} 与映射形态声明、入参校验、正文引用抽取。"
+      },
+      {
+        "area": "server/routes/legal-text.test.js",
+        "description": "新增 4 条路由测试：GET 正向与反向查询、缺失目标标注与 complete=false、400 INVALID_QUERY 与 404 CITATION_TARGET_MISSING，以及真实 loopback HTTP + 真盘临时语料文件（loadCorpusFile 读入）端到端查询。"
+      },
+      {
+        "area": "scripts/test-serious-text-stories.mjs",
+        "description": "新增 us-st-cite-graph.acc-st-graph-1 / acc-st-graph-2 两条蓝图验收场景探针，直接调用真实实现 queryCitationGraph 校验正向/反向引证与出处三件套、缺失目标「目标不在语料」保留与 complete=false。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test lib/legal-text-cite-graph.test.js",
+        "result": "tests 10 / pass 10 / fail 0 / skipped 0（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test server/routes/legal-text.test.js",
+        "result": "tests 27 / pass 27 / fail 0 / skipped 0（含新增 4 条引证图路由测试与真实 loopback HTTP + 真盘语料文件测试，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-cite-graph --scenario acc-st-graph-1",
+        "result": "pass us-st-cite-graph.acc-st-graph-1: 正向返回被引条文 statute:civil-code:577（出处 bundled-sample.statutes/2026-12-27）；反向列出引用方 case:sample:contract-breach,statute:admin-penalty-law:32（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-cite-graph --scenario acc-st-graph-2",
+        "result": "pass us-st-cite-graph.acc-st-graph-2: 被引条文 statute:absent:999 标记「目标不在语料」，cites 保留 1 条、complete=false（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/legal-text-cite-graph.test.js lib/legal-text-caliber.test.js lib/legal-text-citations.test.js server/routes/legal-text.test.js",
+        "result": "tests 58 / pass 58 / fail 0 / cancelled 0 / skipped 0（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-host-wire-gen.mjs --check",
+        "result": "HOST_WIRE_CHECK OK HOST_WIRE actions=916 writes=445 reads=471（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-host-wire.test.mjs test/rbac-host-inventory.test.mjs",
+        "result": "tests 9 / pass 9 / fail 0（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本次只暴露只读 GET /api/legal-text/citations/graph，未新增 POST 形式，以避免改动共享写路由生成表（lib/rbac-host-routes.js）；如调用方确需 POST 需重新生成 RBAC 写表并补路由测试。",
+      "正文引用抽取仅识别《法规名》第X条（含之一）形式；未覆盖「本法第X条」等省略法规名的指代，也未做阿拉伯数字条号（第577条）与中文条号标题的数值等价匹配。",
+      "内置样例语料 lib/legal-text-corpus.json 未内置 citations 字段，验收探针与路由测试通过在默认语料副本上附加显式声明/正文引用构造引证场景；生产语料可通过同 schema 的 citations 或正文引用直接使用。"
+    ],
+    "followUps": [
+      "如需在页面或 CLI 展示完整引证图，可直接复用 buildCitationGraph 的全量边结构与 queryCitationGraph 的正反向视图。",
+      "蓝图 us-st-cite-graph 的 status 仍为 draft，由 Tide gate/verdict 消费场景证据后结算；本包未修改 product-blueprints/*.yaml。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "blueprint-serious-text",
+      "path": "../../../../../product-blueprints/serious-text.yaml"
+    },
+    {
+      "id": "cite-graph-impl",
+      "path": "../../../../../lib/legal-text-cite-graph.js"
+    },
+    {
+      "id": "cite-graph-test",
+      "path": "../../../../../lib/legal-text-cite-graph.test.js"
+    },
+    {
+      "id": "legal-text-routes",
+      "path": "../../../../../server/routes/legal-text.js"
+    },
+    {
+      "id": "legal-text-routes-test",
+      "path": "../../../../../server/routes/legal-text.test.js"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-serious-text-stories.mjs"
+    },
+    {
+      "id": "rbac-host-manifest",
+      "path": "../../../../../rbac/services/facet-host.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-067 补全 us-st-cite-graph：新增条文引证关系纯逻辑与 GET /api/legal-text/citations/graph 只读查询，缺失目标标「目标不在语料」并置 complete=false，补单测/路由测试/场景探针并通过全部验证；同步生成 1 条 RBAC 读路由清单"
+    }
+  ]
+}
