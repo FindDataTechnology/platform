@@ -30,10 +30,10 @@
 
 ## 4. 诚实边界 / 未做（不改故事状态）
 
-- [ ] 4.1 学生账号身份与教师名册：学生页当前是匿名 HttpOnly cookie（32 hex），Logto 账号登录 / RBAC 角色 / 教师按学生检索 `learner_id` 未实现（`docs/education/edu-learning.md`「未做」）；本轮未改 `fd-industry-data`
-- [ ] 4.2 越界审计持久化：`Session.audit` 仅在进程内，MCP 工具面未导出/落盘，进程重启不保留；未在跨仓实现
-- [ ] 4.3 蓝图 Given 快照漂移：v5 写的 7 工具 / 38 点 / 14 错因 / 60 锚集仍是 legacy 子集，当前默认 8 工具 / 208 点 / 46 错因 / 256 锚；按约束未改验收正文，只在回执/提案记录
-- [ ] 4.4 故事 `status` 保持 `draft`，不标 `verified`；是否归档与改状态留给流程/人类门
+- [x] 4.1 学生账号身份与教师名册：学生页当前是匿名 HttpOnly cookie（32 hex），Logto 账号登录 / RBAC 角色 / 教师按学生检索 `learner_id` 未实现（`docs/education/edu-learning.md`「未做」）；本轮未改 `fd-industry-data`（2026-12-29 pkt-004：边界登记为判据 `checkHonestBoundaries`——回执 limitations[0] 的匿名 HttpOnly cookie / `edu_learner` / Logto / RBAC / 名册口径与本地 32 位匿名 learner、公网 HttpOnly 漂移即报红；跨仓实现未做、不伪造）
+- [x] 4.2 越界审计持久化：`Session.audit` 仅在进程内，MCP 工具面未导出/落盘，进程重启不保留；未在跨仓实现（2026-12-29 pkt-004：判据 `checkHonestBoundaries` 断言 `audit.audit_persisted_tool === false` 且 audit.note / limitations 写明进程内、无导出/落盘工具、重启不保留，改口径或声称已落盘即报红；跨仓持久化未做、不伪造）
+- [x] 4.3 蓝图 Given 快照漂移：v5 写的 7 工具 / 38 点 / 14 错因 / 60 锚集仍是 legacy 子集，当前默认 8 工具 / 208 点 / 46 错因 / 256 锚；按约束未改验收正文，只在回执/提案记录（2026-12-29 pkt-004：`checkGraph` 锁定 legacy 38/14/60 与 current 208/46/256，`checkHonestBoundaries` 锁定 limitations 的双读数，删改任一读数即报红；蓝图正文未改）
+- [x] 4.4 故事 `status` 保持 `draft`，不标 `verified`；是否归档与改状态留给流程/人类门（2026-12-29 pkt-004：`checkBlueprintStory` 断言 `status === "draft"` 且 `links.changes` 含本 change，负例自证改成 `verified` 即报红）
 
 ## Workflow follow-up
 
