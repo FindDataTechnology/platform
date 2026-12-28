@@ -85,13 +85,21 @@ test("buildObjectLibrary summarises pinned templates, mode plans and linked doma
   assert.equal(lib.counts.domainUniqueBoundSkills, 47);
   assert.equal(lib.counts.skillCatalogSkills, 63);
   assert.equal(lib.counts.skillCatalogToolkits, 1);
-  assert.equal(lib.counts.skillCatalogWithMcpServers, 41);
+  assert.equal(lib.counts.skillCatalogWithMcpServers, 58);
+  assert.equal(lib.counts.skillCatalogUniqueMcpServers, 13);
+  assert.equal(lib.counts.skillCatalogWithMcpTools, 41);
+  assert.equal(lib.counts.skillCatalogUniqueMcpTools, 67);
+  assert.equal(lib.counts.skillCatalogMcpToolRefs, 336);
   assert.deepEqual(lib.skillCatalog, {
     schema: "skill-catalog/1",
     generatedAt: lib.skillCatalog.generatedAt,
     skills: 63,
     toolkits: 1,
-    withMcpServers: 41,
+    withMcpServers: 58,
+    uniqueMcpServers: 13,
+    withMcpTools: 41,
+    uniqueMcpTools: 67,
+    mcpToolRefs: 336,
   });
   assert.ok(lib.skillCatalog.generatedAt, "skill catalog snapshot carries generatedAt");
 
@@ -103,6 +111,9 @@ test("buildObjectLibrary summarises pinned templates, mode plans and linked doma
   assert.equal(domain.template.id, "doc-capability-solution");
   assert.equal(domain.template.version, "1.1.0");
   assert.match(domain.template.digest, /^sha256:[0-9a-f]{64}$/);
+  assert.equal(domain.skillDependencies.mcpServers.length, 4);
+  assert.ok(domain.skillDependencies.mcpServers.includes("fd-open-data-mcp"));
+  assert.equal(domain.skillDependencies.missingSkills, 0);
   assert.equal(domain.integrity.ok, true);
   assert.ok(domain.stats.capabilities > 0);
   assert.equal(domain.stats.capabilitiesWithSkills, 4);
@@ -183,6 +194,13 @@ test("buildObjectDocument returns blocks, template detail and history for a know
   assert.ok(payload.document.stats.boundSkills.includes(withSkills.skills[0]));
   assert.ok(Array.isArray(payload.document.changelog));
   assert.equal(payload.document.integrity.ok, true);
+  const macro = payload.skillDetails["macro-cycle-analysis"];
+  assert.ok(macro, "detail payload includes catalog details for bound skills");
+  assert.match(macro.description, /宏观周期/);
+  assert.ok(macro.mcpServers.includes("fd-open-data-mcp"));
+  assert.ok(macro.mcpTools.includes("get_entity"));
+  assert.ok(macro.sources.some((s) => s.includes("skills/macro-cycle-analysis/SKILL.md")));
+  assert.equal(payload.skillCatalog.uniqueMcpServers, 13);
   const v11 = buildObjectDocument("facet-capability-assembly@1.0.1", { dir: DEFAULT_OBJECTS_DIR, source: "builtin" });
   assert.ok(v11, "version-qualified ref resolves the upgraded instance");
   assert.equal(v11.document.slug, "facet-capability-assembly-v11");
@@ -258,6 +276,8 @@ test("skills catalog gates unknown skills and missing catalog as fail-closed int
     assert.ok(noCatalog.counts.invalidInstances > 0);
     const missing = buildObjectDocument("investment-research-solution", { dir: store, source: "builtin", env: {} });
     assert.ok(missing.document.integrity.errors.some((e) => e.code === "SKILL_CATALOG_MISSING"));
+    assert.equal(missing.skillCatalog, null);
+    assert.equal(missing.skillDetails["macro-cycle-analysis"].missing, true);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

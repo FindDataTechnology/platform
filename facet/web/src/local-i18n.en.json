@@ -1293,5 +1293,15 @@
   "个技能": "skills",
   "个技能声明 MCP 依赖": "skills declare MCP dependencies",
   "个能力已绑定": "capabilities bound",
-  "文档计划 + 模板 prompt/schema/checks 驱动生成；能力 skills/toolkits 必须解析到技能目录（未知技能 fail-closed），校验失败带错误重试，合规才入库；新领域缺文档或模板漂移会被覆盖门禁阻断。": "Document plans + template prompt/schema/checks drive generation; capability skills/toolkits must resolve against the skill catalog (unknown skills fail closed), validation failures retry with errors, and only compliant documents enter the store; new domain gaps or template drift are blocked by the coverage gate."
+  "文档计划 + 模板 prompt/schema/checks 驱动生成；能力 skills/toolkits 必须解析到技能目录（未知技能 fail-closed），校验失败带错误重试，合规才入库；新领域缺文档或模板漂移会被覆盖门禁阻断。": "Document plans + template prompt/schema/checks drive generation; capability skills/toolkits must resolve against the skill catalog (unknown skills fail closed), validation failures retry with errors, and only compliant documents enter the store; new domain gaps or template drift are blocked by the coverage gate.",
+  "技能 MCP 依赖：{{0}} 技能 → {{1}} servers · {{2}} 技能 → {{3}} tool refs（{{4}} unique）": "Skill MCP dependencies: {{0}} skills → {{1}} servers · {{2}} skills → {{3}} tool refs ({{4}} unique)",
+  "技能与 MCP 依赖": "Skills & MCP dependencies",
+  "本方案绑定技能": "Bound skills",
+  "声明 MCP server": "Declared MCP servers",
+  "MCP tool 引用": "MCP tool refs",
+  "目录生成于": "Catalog generated at",
+  "目录中未找到该技能": "Skill missing from catalog",
+  "技能目录未提供描述": "No description in skill catalog",
+  "MCP server": "MCP server",
+  "无外部 MCP 依赖": "No external MCP dependency"
 }

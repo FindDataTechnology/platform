@@ -1,7 +1,7 @@
 {
   "schema": "skill-catalog/1",
   "generatedAt": "2026-12-28",
-  "description": "领域能力方案可引用的运行技能目录快照；新技能须先登记到本文件再在 capability.skills 中引用。",
+  "description": "领域能力方案可引用的运行技能目录快照；由真实技能来源（SKILL.md / pack 与 golden 清单）生成并校验，mcpServers 是真实 MCP server registryName，mcpTools 是技能引用的 MCP tool 名，避免手写漂移。",
   "skills": [
     {
       "id": "agent-graph-gate",
@@ -10,13 +10,20 @@
       "sources": [
         "fd-vertical-packs/skills/agent-graph-gate/SKILL.md"
       ],
-      "mcpServers": []
+      "mcpServers": [],
+      "mcpTools": []
     },
     {
       "id": "assault-liability",
       "sources": [
-        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json",
+        "packs/legal-solution/06-golden-samples/golden-pack-manifests-summary.json"
       ],
+      "mcpServers": [
+        "fd-find-data-business-mcp",
+        "fd-legal-search-mcp"
+      ],
+      "mcpTools": [],
       "packId": "kIWhSZNDno-jsOk1e5yoNg",
       "packName": "识律 · 法律自助"
     },
@@ -26,7 +33,9 @@
       "description": "把商业分析整理成商业计划书草稿：摘要/问题/市场/竞争/产品/商业模式/运营/财务假设与情景/风险/里程碑/行动；当前模板待建，须显式标注。",
       "sources": [
         "pilots/ability-v1/packs/commercial-analysis/manifest.json"
-      ]
+      ],
+      "mcpServers": [],
+      "mcpTools": []
     },
     {
       "id": "case-retrieval-report",
@@ -34,14 +43,17 @@
       "description": "类案检索与裁判规则报告。当用户要检索类案、出案例检索报告、查某类纠纷的裁判规则或裁判倾向、做同案同判分析、找支持某主张的判例时使用。走裁判文书库 + 指导案例库多组关键词换搜，输出含真实案号、法院、裁判日期与 provenance 的检索报告。",
       "sources": [
         "fd-vertical-packs/skills/case-retrieval-report/SKILL.md",
-        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json",
+        "packs/legal-solution/06-golden-samples/golden-pack-manifests-summary.json"
       ],
       "mcpServers": [
-        "mcp__fd",
-        "mcp__guide_cases_read",
-        "mcp__guide_cases_search",
-        "mcp__wenshu_read",
-        "mcp__wenshu_search"
+        "fd-legal-search-mcp"
+      ],
+      "mcpTools": [
+        "guide_cases_read",
+        "guide_cases_search",
+        "wenshu_read",
+        "wenshu_search"
       ],
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
@@ -54,13 +66,20 @@
         "fd-vertical-packs/skills/china-macro-brief-workflow/SKILL.md"
       ],
       "mcpServers": [
-        "mcp__ai_search",
-        "mcp__data_stats",
-        "mcp__fd",
-        "mcp__get_entity",
-        "mcp__list_concepts",
-        "mcp__read",
-        "mcp__read_series"
+        "fd-cn-report",
+        "fd-open-data-mcp"
+      ],
+      "mcpTools": [
+        "ai_search",
+        "data_stats",
+        "get_entity",
+        "get_ministry_stat",
+        "get_nbs_stat",
+        "list_concepts",
+        "list_ministries",
+        "read",
+        "read_series",
+        "search_reports"
       ]
     },
     {
@@ -69,18 +88,22 @@
       "description": "民事案件九步法会话版（请求权基础 + 要件审判九步法 + 规范说）。当用户描述案情或提供起诉状/答辩状/证据/判决书，要求固定诉讼请求、找请求权基础、抗辩分析、要件拆解、类案检索、争点矩阵、举证责任分配、事实认定、裁判预测或法条/案号真实性核验时使用。输出为纯文本会话推演，不写文件系统、不调脚本。",
       "sources": [
         "fd-vertical-packs/skills/civil-nine-step-workflow/SKILL.md",
-        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json",
+        "packs/legal-solution/06-golden-samples/golden-pack-manifests-summary.json"
       ],
       "mcpServers": [
-        "mcp__fd",
-        "mcp__guide_cases_read",
-        "mcp__guide_cases_search",
-        "mcp__law_read",
-        "mcp__law_reference",
-        "mcp__law_search",
-        "mcp__law_semantic_search",
-        "mcp__wenshu_read",
-        "mcp__wenshu_search"
+        "fd-find-data-business-mcp",
+        "fd-legal-search-mcp"
+      ],
+      "mcpTools": [
+        "guide_cases_read",
+        "guide_cases_search",
+        "law_read",
+        "law_reference",
+        "law_search",
+        "law_semantic_search",
+        "wenshu_read",
+        "wenshu_search"
       ],
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
@@ -91,13 +114,21 @@
       "description": "公司估值：DCF/可比公司/WACC/敏感性/目标价区间；必须走本地 DAAS 价格市值通道，未连接则中止、不给目标价。需 market.valuation.read 权限。",
       "sources": [
         "pilots/ability-v1/packs/commercial-analysis/manifest.json"
-      ]
+      ],
+      "mcpServers": [],
+      "mcpTools": []
     },
     {
       "id": "consumer-penalty-calculator",
       "sources": [
-        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json",
+        "packs/legal-solution/06-golden-samples/golden-pack-manifests-summary.json"
       ],
+      "mcpServers": [
+        "fd-find-data-business-mcp",
+        "fd-legal-search-mcp"
+      ],
+      "mcpTools": [],
       "packId": "kIWhSZNDno-jsOk1e5yoNg",
       "packName": "识律 · 法律自助"
     },
@@ -107,16 +138,20 @@
       "description": "中国法合同审查。判定合同适用中国大陆法后，加载通用原则与五张行业审查卡（劳动/借贷/保密/买卖/SaaS），逐条审查并产出双轴风险问题清单与审查备忘录；涉精确法条、阈值、生效日期时经法律数据工具核验。当用户要求审查/审阅/markup 合同、检查条款、问某条款在中国法下是否有效或如何修改时使用。仅覆盖中国大陆法，不含港澳台、不含刑事与行政、不含外国法规则包。",
       "sources": [
         "fd-vertical-packs/skills/contract-review-cn/SKILL.md",
-        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json",
+        "packs/legal-solution/06-golden-samples/golden-pack-manifests-summary.json"
       ],
       "mcpServers": [
-        "mcp__fd",
-        "mcp__law_read",
-        "mcp__law_reference",
-        "mcp__law_search",
-        "mcp__law_semantic_search",
-        "mcp__wenshu_read",
-        "mcp__wenshu_search"
+        "fd-find-data-business-mcp",
+        "fd-legal-search-mcp"
+      ],
+      "mcpTools": [
+        "law_read",
+        "law_reference",
+        "law_search",
+        "law_semantic_search",
+        "wenshu_read",
+        "wenshu_search"
       ],
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
@@ -130,15 +165,28 @@
         "pilots/ability-v1/packs/commercial-analysis/manifest.json"
       ],
       "mcpServers": [
-        "mcp__daas_get_indicator",
-        "mcp__data_stats",
-        "mcp__fd",
-        "mcp__get_entity",
-        "mcp__gta_read",
-        "mcp__gta_search_variables",
-        "mcp__ia35_company_search",
-        "mcp__registry_coverage",
-        "mcp__resolve_entity"
+        "fd-cn-report",
+        "fd-daas-mcp",
+        "fd-find-data-business-mcp",
+        "fd-open-data-mcp"
+      ],
+      "mcpTools": [
+        "daas_get_indicator",
+        "data_stats",
+        "extract_indicators",
+        "get_company",
+        "get_entity",
+        "get_financial_statements",
+        "get_financials",
+        "get_indicator",
+        "get_section",
+        "gta_read",
+        "gta_search_variables",
+        "ia35_company_search",
+        "list_filings",
+        "list_indicators",
+        "registry_coverage",
+        "resolve_entity"
       ]
     },
     {
@@ -147,18 +195,22 @@
       "description": "刑事辩护全流程总控（识律刑事辩护套件入口技能）。当用户提出刑事案件材料（起诉意见书/起诉书/卷宗/判决书）、要求刑事阅卷分析、辩点梳理、辩护策略路径选择、定性或量刑方向判断时使用。按审查起诉—一审的阶段推进（侦查阶段不在本技能主流程内，见阶段 1 说明），调度套件内「认罪认罚/不起诉论证」与「庭审发问提纲」两个原子技能，并统一承担法条锚定、类案检索与红线校验。",
       "sources": [
         "fd-vertical-packs/skills/criminal-defense-workflow/SKILL.md",
-        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json",
+        "packs/legal-solution/06-golden-samples/golden-pack-manifests-summary.json"
       ],
       "mcpServers": [
-        "mcp__fd",
-        "mcp__guide_cases_read",
-        "mcp__guide_cases_search",
-        "mcp__law_read",
-        "mcp__law_reference",
-        "mcp__law_search",
-        "mcp__law_semantic_search",
-        "mcp__wenshu_read",
-        "mcp__wenshu_search"
+        "fd-find-data-business-mcp",
+        "fd-legal-search-mcp"
+      ],
+      "mcpTools": [
+        "guide_cases_read",
+        "guide_cases_search",
+        "law_read",
+        "law_reference",
+        "law_search",
+        "law_semantic_search",
+        "wenshu_read",
+        "wenshu_search"
       ],
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
@@ -169,18 +221,22 @@
       "description": "认罪认罚与不起诉论证（识律刑事辩护套件原子技能）。审查起诉阶段使用：当用户问\"要不要认罪认罚\"\"认罪认罚协商\"\"量刑建议协商\"\"能不能不起诉\"\"法定/存疑/酌定不起诉\"或由 criminal-defense-workflow 调度时使用。输出证据态势、利弊权衡、量刑建议预测与协商三层条款、三种不起诉路径论证，并做当事人知情告知。",
       "sources": [
         "fd-vertical-packs/skills/criminal-plea-and-nonprosecution/SKILL.md",
-        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json",
+        "packs/legal-solution/06-golden-samples/golden-pack-manifests-summary.json"
       ],
       "mcpServers": [
-        "mcp__fd",
-        "mcp__guide_cases_read",
-        "mcp__guide_cases_search",
-        "mcp__law_read",
-        "mcp__law_reference",
-        "mcp__law_search",
-        "mcp__law_semantic_search",
-        "mcp__wenshu_read",
-        "mcp__wenshu_search"
+        "fd-find-data-business-mcp",
+        "fd-legal-search-mcp"
+      ],
+      "mcpTools": [
+        "guide_cases_read",
+        "guide_cases_search",
+        "law_read",
+        "law_reference",
+        "law_search",
+        "law_semantic_search",
+        "wenshu_read",
+        "wenshu_search"
       ],
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
@@ -191,18 +247,22 @@
       "description": "庭审发问与举证质证提纲（识律刑事辩护套件原子技能）。一审阶段使用：当用户说\"庭前会议\"\"排非申请\"\"非法证据排除\"\"庭审发问\"\"发问提纲\"\"质证提纲\"\"举证质证\"\"交叉询问\"\"逐份质证\"\"辩方举证\"或由 criminal-defense-workflow 调度时使用。输出庭前会议议程应对、非法证据排除申请、公诉人发问预判与应对、辩护人对被告人/证人/鉴定人的发问提纲、辩方举证提纲与逐份质证意见（书面版 + 庭上口述版）。",
       "sources": [
         "fd-vertical-packs/skills/criminal-trial-examination-outline/SKILL.md",
-        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json",
+        "packs/legal-solution/06-golden-samples/golden-pack-manifests-summary.json"
       ],
       "mcpServers": [
-        "mcp__fd",
-        "mcp__guide_cases_read",
-        "mcp__guide_cases_search",
-        "mcp__law_read",
-        "mcp__law_reference",
-        "mcp__law_search",
-        "mcp__law_semantic_search",
-        "mcp__wenshu_read",
-        "mcp__wenshu_search"
+        "fd-find-data-business-mcp",
+        "fd-legal-search-mcp"
+      ],
+      "mcpTools": [
+        "guide_cases_read",
+        "guide_cases_search",
+        "law_read",
+        "law_reference",
+        "law_search",
+        "law_semantic_search",
+        "wenshu_read",
+        "wenshu_search"
       ],
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
@@ -215,49 +275,102 @@
         "fd-vertical-packs/skills/earnings-cycle-analysis/SKILL.md"
       ],
       "mcpServers": [
-        "mcp__daas_get_indicator",
-        "mcp__daas_run_indicator",
-        "mcp__daas_search_entities",
-        "mcp__fd",
-        "mcp__gta_read",
-        "mcp__gta_search_variables"
+        "fd-cn-report",
+        "fd-daas-mcp",
+        "fd-find-data-business-mcp"
+      ],
+      "mcpTools": [
+        "daas_get_indicator",
+        "daas_run_indicator",
+        "daas_search_entities",
+        "extract_indicators",
+        "get_bse_company",
+        "get_company",
+        "get_filing",
+        "get_financial_statements",
+        "get_financials",
+        "get_indicator",
+        "get_sse_company",
+        "get_szse_company",
+        "gta_read",
+        "gta_search_variables",
+        "list_filings",
+        "list_indicators",
+        "list_report_types",
+        "search_reports"
       ]
     },
     {
       "id": "edu-classroom",
       "sources": [
         "packs/qicai-education/06-golden-samples/domain-entry.json"
-      ]
+      ],
+      "mcpServers": [
+        "edu-catalog",
+        "edu-classroom",
+        "edu-learning"
+      ],
+      "mcpTools": []
     },
     {
       "id": "edu-learn-coach",
       "sources": [
         "packs/qicai-education/06-golden-samples/domain-entry.json"
-      ]
+      ],
+      "mcpServers": [
+        "edu-catalog",
+        "edu-classroom",
+        "edu-learning"
+      ],
+      "mcpTools": []
     },
     {
       "id": "edu-lesson-plan",
       "sources": [
         "packs/qicai-education/06-golden-samples/domain-entry.json"
-      ]
+      ],
+      "mcpServers": [
+        "edu-catalog",
+        "edu-classroom",
+        "edu-learning"
+      ],
+      "mcpTools": []
     },
     {
       "id": "edu-license-audit",
       "sources": [
         "packs/qicai-education/06-golden-samples/domain-entry.json"
-      ]
+      ],
+      "mcpServers": [
+        "edu-catalog",
+        "edu-classroom",
+        "edu-learning"
+      ],
+      "mcpTools": []
     },
     {
       "id": "edu-quiz-rubric",
       "sources": [
         "packs/qicai-education/06-golden-samples/domain-entry.json"
-      ]
+      ],
+      "mcpServers": [
+        "edu-catalog",
+        "edu-classroom",
+        "edu-learning"
+      ],
+      "mcpTools": []
     },
     {
       "id": "edu-tutor",
       "sources": [
         "packs/qicai-education/06-golden-samples/domain-entry.json"
-      ]
+      ],
+      "mcpServers": [
+        "edu-catalog",
+        "edu-classroom",
+        "edu-learning"
+      ],
+      "mcpTools": []
     },
     {
       "id": "equity-valuation",
@@ -267,32 +380,53 @@
         "fd-vertical-packs/skills/equity-valuation/SKILL.md"
       ],
       "mcpServers": [
-        "mcp__daas_get_indicator",
-        "mcp__daas_list_indicators",
-        "mcp__daas_list_sources",
-        "mcp__daas_run_indicator",
-        "mcp__daas_search_entities",
-        "mcp__data_stats",
-        "mcp__fd",
-        "mcp__get_entity",
-        "mcp__gta_read",
-        "mcp__gta_search_variables",
-        "mcp__ia35_company_search",
-        "mcp__registry_coverage",
-        "mcp__resolve_entity"
+        "fd-cn-report",
+        "fd-daas-mcp",
+        "fd-find-data-business-mcp",
+        "fd-open-data-mcp"
+      ],
+      "mcpTools": [
+        "daas_get_indicator",
+        "daas_list_indicators",
+        "daas_list_sources",
+        "daas_run_indicator",
+        "daas_search_entities",
+        "data_stats",
+        "extract_indicators",
+        "get_company",
+        "get_entity",
+        "get_financial_statements",
+        "get_financials",
+        "get_indicator",
+        "gta_read",
+        "gta_search_variables",
+        "ia35_company_search",
+        "list_indicators",
+        "registry_coverage",
+        "resolve_entity"
       ]
     },
     {
       "id": "erp-order-to-cash-discipline",
       "sources": [
         "packs/erp-ledger-core/06-golden-samples/domain-entry.json"
-      ]
+      ],
+      "mcpServers": [
+        "fd-erp-ledger-mcp",
+        "fd-erp-vertical-api"
+      ],
+      "mcpTools": []
     },
     {
       "id": "erp-posting-discipline",
       "sources": [
         "packs/erp-ledger-core/06-golden-samples/domain-entry.json"
-      ]
+      ],
+      "mcpServers": [
+        "fd-erp-ledger-mcp",
+        "fd-erp-vertical-api"
+      ],
+      "mcpTools": []
     },
     {
       "id": "evidence-card-organizer",
@@ -300,19 +434,23 @@
       "description": "证据卡片提取与材料清单整理（立案材料整理技能）。当用户提交一批案件材料（合同、转账记录、聊天记录、票据、送达回证等），要求提取证据、编证据目录、整理材料清单或做证据关系与矛盾排查时使用。输出双视图证据卡片库与待补强清单，供起诉状/答辩状起草直接引用。",
       "sources": [
         "fd-vertical-packs/skills/evidence-card-organizer/SKILL.md",
-        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json",
+        "packs/legal-solution/06-golden-samples/golden-pack-manifests-summary.json"
       ],
       "mcpServers": [
-        "mcp__fd",
-        "mcp__law_read",
-        "mcp__law_reference",
-        "mcp__law_search",
-        "mcp__law_semantic_search",
-        "mcp__wenshu_read",
-        "mcp__wenshu_search"
+        "fd-find-data-business-mcp",
+        "fd-legal-search-mcp"
       ],
-      "packId": "G9yCxgu9RYC1MeR-Ci500g",
-      "packName": "识律 · 法律工作台"
+      "mcpTools": [
+        "law_read",
+        "law_reference",
+        "law_search",
+        "law_semantic_search",
+        "wenshu_read",
+        "wenshu_search"
+      ],
+      "packId": "kIWhSZNDno-jsOk1e5yoNg",
+      "packName": "识律 · 法律自助"
     },
     {
       "id": "format-conversion-elementized",
@@ -320,13 +458,17 @@
       "description": "要素式格式转换。当用户上传或粘贴一份传统式法律文书（起诉状、答辩状等），希望转换为法院推广的要素式示范文本格式时使用。识别案由并匹配最高院示范文本，逐要素从原文提取填充，逐要素标注来源（取自原文/原文缺失/需补充），原文事实保真不改写；案由无法识别或示范文本未收录时如实说明，不以自拟模板冒充示范文本。",
       "sources": [
         "fd-vertical-packs/skills/format-conversion-elementized/SKILL.md",
-        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json",
+        "packs/legal-solution/06-golden-samples/golden-pack-manifests-summary.json"
       ],
       "mcpServers": [
-        "mcp__fd",
-        "mcp__law_read",
-        "mcp__law_reference",
-        "mcp__law_search"
+        "fd-find-data-business-mcp",
+        "fd-legal-search-mcp"
+      ],
+      "mcpTools": [
+        "law_read",
+        "law_reference",
+        "law_search"
       ],
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
@@ -340,16 +482,25 @@
         "pilots/ability-v1/packs/commercial-analysis/manifest.json"
       ],
       "mcpServers": [
-        "mcp__coverage_report",
-        "mcp__daas_get_indicator",
-        "mcp__fd",
-        "mcp__gta_read",
-        "mcp__gta_search_variables",
-        "mcp__list_concepts",
-        "mcp__read",
-        "mcp__read_series",
-        "mcp__yearbook_read",
-        "mcp__yearbook_search_indicators"
+        "fd-cn-report",
+        "fd-daas-mcp",
+        "fd-find-data-business-mcp",
+        "fd-open-data-mcp"
+      ],
+      "mcpTools": [
+        "coverage_report",
+        "daas_get_indicator",
+        "get_indicator",
+        "gta_read",
+        "gta_search_variables",
+        "list_concepts",
+        "list_indicators",
+        "list_report_types",
+        "read",
+        "read_series",
+        "search_reports",
+        "yearbook_read",
+        "yearbook_search_indicators"
       ]
     },
     {
@@ -358,13 +509,21 @@
       "description": "商业分析的信息源与看板装配：按问题列出该看哪些数据源/指标/地区/年份/工具、缺口清单与看板指标；用于开店、公司、行业、宏观等分析的起点。",
       "sources": [
         "pilots/ability-v1/packs/commercial-analysis/manifest.json"
-      ]
+      ],
+      "mcpServers": [],
+      "mcpTools": []
     },
     {
       "id": "injury-compensation-calculator",
       "sources": [
-        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json",
+        "packs/legal-solution/06-golden-samples/golden-pack-manifests-summary.json"
       ],
+      "mcpServers": [
+        "fd-find-data-business-mcp",
+        "fd-legal-search-mcp"
+      ],
+      "mcpTools": [],
       "packId": "kIWhSZNDno-jsOk1e5yoNg",
       "packName": "识律 · 法律自助"
     },
@@ -374,16 +533,20 @@
       "description": "劳动争议仲裁全流程（识律劳动法套件入口技能）。当用户描述劳动争议案情（违法解除/经济补偿/加班费/未签合同二倍工资/调岗降薪/工伤待遇）、要求仲裁申请书或答辩书、证据目录、一裁终局判断、仲裁时限表，或以裁判者身份要求争议焦点归纳与裁决说理时使用。按立场（申请人/被申请人/裁判者）推进八阶段流程，并按需点名套件内两个计算器技能。",
       "sources": [
         "fd-vertical-packs/skills/labor-arbitration-workflow/SKILL.md",
-        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json",
+        "packs/legal-solution/06-golden-samples/golden-pack-manifests-summary.json"
       ],
       "mcpServers": [
-        "mcp__fd",
-        "mcp__law_read",
-        "mcp__law_reference",
-        "mcp__law_search",
-        "mcp__law_semantic_search",
-        "mcp__wenshu_read",
-        "mcp__wenshu_search"
+        "fd-find-data-business-mcp",
+        "fd-legal-search-mcp"
+      ],
+      "mcpTools": [
+        "law_read",
+        "law_reference",
+        "law_search",
+        "law_semantic_search",
+        "wenshu_read",
+        "wenshu_search"
       ],
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
@@ -394,18 +557,22 @@
       "description": "劳动补偿金与经济补偿金计算器（识律劳动法套件原子技能，双计算器之一）。当用户要求计算解除劳动合同经济补偿 N、违法解除赔偿金 2N、代通知金 N+1、未签书面劳动合同二倍工资差额、加班费、未休年休假工资报酬，或需要判断三倍封顶（社平工资三倍 × 12 年上限）时使用。法律依据走识律条级解析，数值基数走柏讯统计源，每个结果强制附公式与基数来源。",
       "sources": [
         "fd-vertical-packs/skills/labor-compensation-calculator/SKILL.md",
-        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json",
+        "packs/legal-solution/06-golden-samples/golden-pack-manifests-summary.json"
       ],
       "mcpServers": [
-        "mcp__ai_search",
-        "mcp__fd",
-        "mcp__law_read",
-        "mcp__law_reference",
-        "mcp__law_search",
-        "mcp__law_semantic_search",
-        "mcp__list_concepts",
-        "mcp__read",
-        "mcp__read_range"
+        "fd-find-data-business-mcp",
+        "fd-legal-search-mcp"
+      ],
+      "mcpTools": [
+        "ai_search",
+        "law_read",
+        "law_reference",
+        "law_search",
+        "law_semantic_search",
+        "list_concepts",
+        "read",
+        "read_range"
       ],
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
@@ -418,9 +585,11 @@
         "fd-vertical-packs/skills/legal-case-workflow/SKILL.md"
       ],
       "mcpServers": [
-        "mcp__fd",
-        "mcp__law_read",
-        "mcp__law_search"
+        "fd-find-data-business-mcp"
+      ],
+      "mcpTools": [
+        "law_read",
+        "law_search"
       ]
     },
     {
@@ -429,13 +598,17 @@
       "description": "法律概念结构化图解。当用户要解释某个法律概念/制度（\"什么是善意取得\"\"表见代理怎么认定\"\"情势变更的适用条件\"）、要拆构成要件与例外、要找关联条文与权威解读时使用。以条级引用解析锚定条文，以五源语料补权威解读，输出要件—例外—关联条文的结构化图解。",
       "sources": [
         "fd-vertical-packs/skills/legal-concept-map/SKILL.md",
-        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json",
+        "packs/legal-solution/06-golden-samples/golden-pack-manifests-summary.json"
       ],
       "mcpServers": [
-        "mcp__fd",
-        "mcp__law_reference",
-        "mcp__legal_docs_read",
-        "mcp__legal_docs_search"
+        "fd-find-data-business-mcp",
+        "fd-legal-search-mcp"
+      ],
+      "mcpTools": [
+        "law_reference",
+        "legal_docs_read",
+        "legal_docs_search"
       ],
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
@@ -448,17 +621,20 @@
         "fd-vertical-packs/skills/legal-contract-workflow/SKILL.md"
       ],
       "mcpServers": [
-        "mcp__fd",
-        "mcp__law_read",
-        "mcp__law_search",
-        "mcp__zhiyantai__contract_evaluate",
-        "mcp__zhiyantai__contract_type_catalog",
-        "mcp__zhiyantai__law_info",
-        "mcp__zhiyantai__law_references",
-        "mcp__zhiyantai__law_types",
-        "mcp__zhiyantai__rubric_list",
-        "mcp__zhiyantai__search_clauses",
-        "mcp__zhiyantai__validation_check"
+        "fd-find-data-business-mcp",
+        "zhiyantai"
+      ],
+      "mcpTools": [
+        "contract_evaluate",
+        "contract_type_catalog",
+        "law_info",
+        "law_read",
+        "law_references",
+        "law_search",
+        "law_types",
+        "rubric_list",
+        "search_clauses",
+        "validation_check"
       ]
     },
     {
@@ -467,12 +643,16 @@
       "description": "五源法律语料检索与口径对照。当用户要查部门规章/地方规章、条约、纪检监察法规、人民法院案例库案例、党内法规，或要在多个语料源之间对照同一问题的规范口径、找某领域除法律外的细化规定（\"部门规章怎么规定的\"\"有没有条约\"\"党内法规怎么要求\"\"案例库里类似案件\"）时使用。按封闭词表指定 source 逐源检索，逐条带 provenance；不做跨源统计与\"权威解读占比\"类结论。",
       "sources": [
         "fd-vertical-packs/skills/legal-corpus-explorer/SKILL.md",
-        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json",
+        "packs/legal-solution/06-golden-samples/golden-pack-manifests-summary.json"
       ],
       "mcpServers": [
-        "mcp__fd",
-        "mcp__legal_docs_read",
-        "mcp__legal_docs_search"
+        "fd-find-data-business-mcp",
+        "fd-legal-search-mcp"
+      ],
+      "mcpTools": [
+        "legal_docs_read",
+        "legal_docs_search"
       ],
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
@@ -483,21 +663,25 @@
       "description": "民商事诉讼文书起草（起诉状/答辩状/证据目录）。当用户提供案情或案件材料，要求写起诉状、答辩状、上诉状要点、证据目录或立案配套文书时使用。法条锚定与类案参照均走真实检索数据源，律师确认要点后才生成成稿。",
       "sources": [
         "fd-vertical-packs/skills/litigation-drafting/SKILL.md",
-        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json",
+        "packs/legal-solution/06-golden-samples/golden-pack-manifests-summary.json"
       ],
       "mcpServers": [
-        "mcp__fd",
-        "mcp__guide_cases_read",
-        "mcp__guide_cases_search",
-        "mcp__law_read",
-        "mcp__law_reference",
-        "mcp__law_search",
-        "mcp__law_semantic_search",
-        "mcp__wenshu_read",
-        "mcp__wenshu_search"
+        "fd-find-data-business-mcp",
+        "fd-legal-search-mcp"
       ],
-      "packId": "G9yCxgu9RYC1MeR-Ci500g",
-      "packName": "识律 · 法律工作台"
+      "mcpTools": [
+        "guide_cases_read",
+        "guide_cases_search",
+        "law_read",
+        "law_reference",
+        "law_search",
+        "law_semantic_search",
+        "wenshu_read",
+        "wenshu_search"
+      ],
+      "packId": "kIWhSZNDno-jsOk1e5yoNg",
+      "packName": "识律 · 法律自助"
     },
     {
       "id": "macro-cycle-analysis",
@@ -508,26 +692,40 @@
         "pilots/ability-v1/packs/commercial-analysis/manifest.json"
       ],
       "mcpServers": [
-        "mcp__ai_search",
-        "mcp__daas_get_indicator",
-        "mcp__data_stats",
-        "mcp__fd",
-        "mcp__get_entity",
-        "mcp__list_concepts",
-        "mcp__read",
-        "mcp__read_series",
-        "mcp__registry_coverage",
-        "mcp__wb_read",
-        "mcp__wb_search_indicators",
-        "mcp__yearbook_read",
-        "mcp__yearbook_search_indicators"
+        "fd-cn-report",
+        "fd-daas-mcp",
+        "fd-find-data-business-mcp",
+        "fd-open-data-mcp"
+      ],
+      "mcpTools": [
+        "ai_search",
+        "daas_get_indicator",
+        "data_stats",
+        "get_entity",
+        "get_ministry_stat",
+        "get_nbs_stat",
+        "list_concepts",
+        "list_ministries",
+        "read",
+        "read_series",
+        "registry_coverage",
+        "wb_read",
+        "wb_search_indicators",
+        "yearbook_read",
+        "yearbook_search_indicators"
       ]
     },
     {
       "id": "marriage-family-workflow",
       "sources": [
-        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json",
+        "packs/legal-solution/06-golden-samples/golden-pack-manifests-summary.json"
       ],
+      "mcpServers": [
+        "fd-find-data-business-mcp",
+        "fd-legal-search-mcp"
+      ],
+      "mcpTools": [],
       "packId": "kIWhSZNDno-jsOk1e5yoNg",
       "packName": "识律 · 法律自助"
     },
@@ -539,21 +737,24 @@
         "fd-vertical-packs/skills/mb-breakeven-calculator/SKILL.md"
       ],
       "mcpServers": [
-        "mcp__ai_search",
-        "mcp__city_read",
-        "mcp__city_search_variables",
-        "mcp__daas_get_entity",
-        "mcp__daas_get_indicator",
-        "mcp__daas_list_indicators",
-        "mcp__daas_list_sources",
-        "mcp__daas_run_indicator",
-        "mcp__daas_search_entities",
-        "mcp__fd",
-        "mcp__list_concepts",
-        "mcp__read",
-        "mcp__read_range",
-        "mcp__yearbook_read",
-        "mcp__yearbook_search_indicators"
+        "fd-daas-mcp",
+        "fd-find-data-business-mcp"
+      ],
+      "mcpTools": [
+        "ai_search",
+        "city_read",
+        "city_search_variables",
+        "daas_get_entity",
+        "daas_get_indicator",
+        "daas_list_indicators",
+        "daas_list_sources",
+        "daas_run_indicator",
+        "daas_search_entities",
+        "list_concepts",
+        "read",
+        "read_range",
+        "yearbook_read",
+        "yearbook_search_indicators"
       ]
     },
     {
@@ -564,24 +765,27 @@
         "fd-vertical-packs/skills/mb-business-checkup/SKILL.md"
       ],
       "mcpServers": [
-        "mcp__ai_search",
-        "mcp__city_read",
-        "mcp__city_search_variables",
-        "mcp__daas_get_entity",
-        "mcp__daas_get_indicator",
-        "mcp__daas_list_indicators",
-        "mcp__daas_list_sources",
-        "mcp__daas_run_indicator",
-        "mcp__daas_search_entities",
-        "mcp__fd",
-        "mcp__graph_search",
-        "mcp__ia35_company_search",
-        "mcp__ia35_reg_counts_read",
-        "mcp__list_concepts",
-        "mcp__read",
-        "mcp__read_range",
-        "mcp__yearbook_read",
-        "mcp__yearbook_search_indicators"
+        "fd-daas-mcp",
+        "fd-find-data-business-mcp"
+      ],
+      "mcpTools": [
+        "ai_search",
+        "city_read",
+        "city_search_variables",
+        "daas_get_entity",
+        "daas_get_indicator",
+        "daas_list_indicators",
+        "daas_list_sources",
+        "daas_run_indicator",
+        "daas_search_entities",
+        "graph_search",
+        "ia35_company_search",
+        "ia35_reg_counts_read",
+        "list_concepts",
+        "read",
+        "read_range",
+        "yearbook_read",
+        "yearbook_search_indicators"
       ]
     },
     {
@@ -592,21 +796,24 @@
         "fd-vertical-packs/skills/mb-cashflow-terms-calculator/SKILL.md"
       ],
       "mcpServers": [
-        "mcp__ai_search",
-        "mcp__city_read",
-        "mcp__city_search_variables",
-        "mcp__daas_get_entity",
-        "mcp__daas_get_indicator",
-        "mcp__daas_list_indicators",
-        "mcp__daas_list_sources",
-        "mcp__daas_run_indicator",
-        "mcp__daas_search_entities",
-        "mcp__fd",
-        "mcp__list_concepts",
-        "mcp__read",
-        "mcp__read_range",
-        "mcp__yearbook_read",
-        "mcp__yearbook_search_indicators"
+        "fd-daas-mcp",
+        "fd-find-data-business-mcp"
+      ],
+      "mcpTools": [
+        "ai_search",
+        "city_read",
+        "city_search_variables",
+        "daas_get_entity",
+        "daas_get_indicator",
+        "daas_list_indicators",
+        "daas_list_sources",
+        "daas_run_indicator",
+        "daas_search_entities",
+        "list_concepts",
+        "read",
+        "read_range",
+        "yearbook_read",
+        "yearbook_search_indicators"
       ]
     },
     {
@@ -617,21 +824,24 @@
         "fd-vertical-packs/skills/mb-margin-structure-calculator/SKILL.md"
       ],
       "mcpServers": [
-        "mcp__ai_search",
-        "mcp__city_read",
-        "mcp__city_search_variables",
-        "mcp__daas_get_entity",
-        "mcp__daas_get_indicator",
-        "mcp__daas_list_indicators",
-        "mcp__daas_list_sources",
-        "mcp__daas_run_indicator",
-        "mcp__daas_search_entities",
-        "mcp__fd",
-        "mcp__list_concepts",
-        "mcp__read",
-        "mcp__read_range",
-        "mcp__yearbook_read",
-        "mcp__yearbook_search_indicators"
+        "fd-daas-mcp",
+        "fd-find-data-business-mcp"
+      ],
+      "mcpTools": [
+        "ai_search",
+        "city_read",
+        "city_search_variables",
+        "daas_get_entity",
+        "daas_get_indicator",
+        "daas_list_indicators",
+        "daas_list_sources",
+        "daas_run_indicator",
+        "daas_search_entities",
+        "list_concepts",
+        "read",
+        "read_range",
+        "yearbook_read",
+        "yearbook_search_indicators"
       ]
     },
     {
@@ -642,16 +852,19 @@
         "fd-vertical-packs/skills/mb-signal-catering/SKILL.md"
       ],
       "mcpServers": [
-        "mcp__ai_search",
-        "mcp__city_read",
-        "mcp__city_search_variables",
-        "mcp__fd",
-        "mcp__ia35_company_search",
-        "mcp__ia35_reg_counts_read",
-        "mcp__list_concepts",
-        "mcp__read",
-        "mcp__read_range",
-        "mcp__read_series"
+        "fd-find-data-business-mcp",
+        "fd-open-data-mcp"
+      ],
+      "mcpTools": [
+        "ai_search",
+        "city_read",
+        "city_search_variables",
+        "ia35_company_search",
+        "ia35_reg_counts_read",
+        "list_concepts",
+        "read",
+        "read_range",
+        "read_series"
       ]
     },
     {
@@ -662,18 +875,21 @@
         "fd-vertical-packs/skills/mb-signal-retail/SKILL.md"
       ],
       "mcpServers": [
-        "mcp__ai_search",
-        "mcp__city_read",
-        "mcp__city_search_variables",
-        "mcp__fd",
-        "mcp__ia35_company_search",
-        "mcp__ia35_reg_counts_read",
-        "mcp__list_concepts",
-        "mcp__read",
-        "mcp__read_range",
-        "mcp__read_series",
-        "mcp__yearbook_read",
-        "mcp__yearbook_search_indicators"
+        "fd-find-data-business-mcp",
+        "fd-open-data-mcp"
+      ],
+      "mcpTools": [
+        "ai_search",
+        "city_read",
+        "city_search_variables",
+        "ia35_company_search",
+        "ia35_reg_counts_read",
+        "list_concepts",
+        "read",
+        "read_range",
+        "read_series",
+        "yearbook_read",
+        "yearbook_search_indicators"
       ]
     },
     {
@@ -684,18 +900,22 @@
         "fd-vertical-packs/skills/panel-econometrics/SKILL.md"
       ],
       "mcpServers": [
-        "mcp__city_read",
-        "mcp__city_search_variables",
-        "mcp__daas_get_indicator",
-        "mcp__data_stats",
-        "mcp__fd",
-        "mcp__gta_read",
-        "mcp__gta_search_variables",
-        "mcp__read",
-        "mcp__read_series",
-        "mcp__registry_coverage",
-        "mcp__wb_read",
-        "mcp__wb_search_indicators"
+        "fd-daas-mcp",
+        "fd-find-data-business-mcp",
+        "fd-open-data-mcp"
+      ],
+      "mcpTools": [
+        "city_read",
+        "city_search_variables",
+        "daas_get_indicator",
+        "data_stats",
+        "gta_read",
+        "gta_search_variables",
+        "read",
+        "read_series",
+        "registry_coverage",
+        "wb_read",
+        "wb_search_indicators"
       ]
     },
     {
@@ -706,7 +926,12 @@
         "fd-vertical-packs/skills/paper-literature-search/SKILL.md"
       ],
       "mcpServers": [
-        "mcp__fd"
+        "fd-text-core"
+      ],
+      "mcpTools": [
+        "papers_federated",
+        "papers_read",
+        "papers_search"
       ]
     },
     {
@@ -717,7 +942,12 @@
         "fd-vertical-packs/skills/paper-method-tracking/SKILL.md"
       ],
       "mcpServers": [
-        "mcp__fd"
+        "fd-text-core"
+      ],
+      "mcpTools": [
+        "papers_federated",
+        "papers_read",
+        "papers_search"
       ]
     },
     {
@@ -728,7 +958,11 @@
         "fd-vertical-packs/skills/paper-related-work/SKILL.md"
       ],
       "mcpServers": [
-        "mcp__fd"
+        "fd-text-core"
+      ],
+      "mcpTools": [
+        "papers_read",
+        "papers_search"
       ]
     },
     {
@@ -737,18 +971,22 @@
       "description": "人身损害赔偿计算器（识律劳动法套件原子技能，双计算器之一）。当用户要求计算人身损害赔偿项目时使用——医疗费、误工费、护理费、交通费、住院伙食补助费、营养费、残疾赔偿金、残疾辅助器具费、丧葬费、死亡赔偿金、被扶养人生活费、精神损害抚慰金。法律依据走识律条级解析，残疾/死亡赔偿金等基数走柏讯统计源，每个结果强制附公式与基数来源。",
       "sources": [
         "fd-vertical-packs/skills/personal-injury-calculator/SKILL.md",
-        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json",
+        "packs/legal-solution/06-golden-samples/golden-pack-manifests-summary.json"
       ],
       "mcpServers": [
-        "mcp__ai_search",
-        "mcp__fd",
-        "mcp__law_read",
-        "mcp__law_reference",
-        "mcp__law_search",
-        "mcp__law_semantic_search",
-        "mcp__list_concepts",
-        "mcp__read",
-        "mcp__read_range"
+        "fd-find-data-business-mcp",
+        "fd-legal-search-mcp"
+      ],
+      "mcpTools": [
+        "ai_search",
+        "law_read",
+        "law_reference",
+        "law_search",
+        "law_semantic_search",
+        "list_concepts",
+        "read",
+        "read_range"
       ],
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
@@ -756,24 +994,46 @@
     {
       "id": "policy-impact-read",
       "sources": [
-        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json",
+        "packs/legal-solution/06-golden-samples/golden-pack-manifests-summary.json"
       ],
+      "mcpServers": [
+        "fd-find-data-business-mcp",
+        "fd-legal-search-mcp",
+        "fd-zhengxin",
+        "zhiyantai"
+      ],
+      "mcpTools": [],
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
     },
     {
       "id": "political-entity-trail",
       "sources": [
-        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json",
+        "packs/legal-solution/06-golden-samples/golden-pack-manifests-summary.json"
       ],
+      "mcpServers": [
+        "fd-find-data-business-mcp",
+        "fd-legal-search-mcp",
+        "fd-zhengxin",
+        "zhiyantai"
+      ],
+      "mcpTools": [],
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
     },
     {
       "id": "public-security-response",
       "sources": [
-        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json",
+        "packs/legal-solution/06-golden-samples/golden-pack-manifests-summary.json"
       ],
+      "mcpServers": [
+        "fd-find-data-business-mcp",
+        "fd-legal-search-mcp"
+      ],
+      "mcpTools": [],
       "packId": "kIWhSZNDno-jsOk1e5yoNg",
       "packName": "识律 · 法律自助"
     },
@@ -785,16 +1045,19 @@
         "fd-vertical-packs/skills/regional-economy-compare/SKILL.md"
       ],
       "mcpServers": [
-        "mcp__ai_search",
-        "mcp__city_read",
-        "mcp__city_search_variables",
-        "mcp__fd",
-        "mcp__list_concepts",
-        "mcp__read",
-        "mcp__read_series",
-        "mcp__registry_coverage",
-        "mcp__yearbook_read",
-        "mcp__yearbook_search_indicators"
+        "fd-find-data-business-mcp",
+        "fd-open-data-mcp"
+      ],
+      "mcpTools": [
+        "ai_search",
+        "city_read",
+        "city_search_variables",
+        "list_concepts",
+        "read",
+        "read_series",
+        "registry_coverage",
+        "yearbook_read",
+        "yearbook_search_indicators"
       ]
     },
     {
@@ -805,7 +1068,11 @@
         "fd-vertical-packs/skills/screenplay-character-search/SKILL.md"
       ],
       "mcpServers": [
-        "mcp__fd"
+        "fd-text-core"
+      ],
+      "mcpTools": [
+        "screenplay_read",
+        "screenplay_search"
       ]
     },
     {
@@ -816,7 +1083,11 @@
         "fd-vertical-packs/skills/screenplay-scene-search/SKILL.md"
       ],
       "mcpServers": [
-        "mcp__fd"
+        "fd-text-core"
+      ],
+      "mcpTools": [
+        "screenplay_read",
+        "screenplay_search"
       ]
     },
     {
@@ -827,7 +1098,11 @@
         "fd-vertical-packs/skills/screenplay-similar-passages/SKILL.md"
       ],
       "mcpServers": [
-        "mcp__fd"
+        "fd-text-core"
+      ],
+      "mcpTools": [
+        "screenplay_read",
+        "screenplay_search"
       ]
     },
     {
@@ -838,22 +1113,38 @@
         "fd-vertical-packs/skills/screenplay-structure-analysis/SKILL.md"
       ],
       "mcpServers": [
-        "mcp__fd"
+        "fd-text-core"
+      ],
+      "mcpTools": [
+        "screenplay_read",
+        "screenplay_search"
       ]
     },
     {
       "id": "selfhelp-router",
       "sources": [
-        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json",
+        "packs/legal-solution/06-golden-samples/golden-pack-manifests-summary.json"
       ],
+      "mcpServers": [
+        "fd-find-data-business-mcp",
+        "fd-legal-search-mcp"
+      ],
+      "mcpTools": [],
       "packId": "kIWhSZNDno-jsOk1e5yoNg",
       "packName": "识律 · 法律自助"
     },
     {
       "id": "settlement-agreement",
       "sources": [
-        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json",
+        "packs/legal-solution/06-golden-samples/golden-pack-manifests-summary.json"
       ],
+      "mcpServers": [
+        "fd-find-data-business-mcp",
+        "fd-legal-search-mcp"
+      ],
+      "mcpTools": [],
       "packId": "kIWhSZNDno-jsOk1e5yoNg",
       "packName": "识律 · 法律自助"
     },
@@ -865,21 +1156,28 @@
         "fd-vertical-packs/skills/statistical-inference/SKILL.md"
       ],
       "mcpServers": [
-        "mcp__ai_search",
-        "mcp__city_read",
-        "mcp__city_search_variables",
-        "mcp__daas_get_indicator",
-        "mcp__daas_run_indicator",
-        "mcp__data_stats",
-        "mcp__fd",
-        "mcp__gta_read",
-        "mcp__gta_search_variables",
-        "mcp__list_concepts",
-        "mcp__read",
-        "mcp__read_series",
-        "mcp__registry_coverage",
-        "mcp__wb_read",
-        "mcp__wb_search_indicators"
+        "fd-cn-report",
+        "fd-daas-mcp",
+        "fd-find-data-business-mcp",
+        "fd-open-data-mcp"
+      ],
+      "mcpTools": [
+        "ai_search",
+        "city_read",
+        "city_search_variables",
+        "daas_get_indicator",
+        "daas_run_indicator",
+        "data_stats",
+        "get_ministry_stat",
+        "get_nbs_stat",
+        "gta_read",
+        "gta_search_variables",
+        "list_concepts",
+        "read",
+        "read_series",
+        "registry_coverage",
+        "wb_read",
+        "wb_search_indicators"
       ]
     },
     {
@@ -888,13 +1186,16 @@
       "description": "法规效力生命周期追踪与所在层级查证。当用户要了解某部法规的效力状态（有效/已修改/已废止/尚未生效/未知）、核对一部法规是否被后续修法改动、盘点某一领域的现行有效法规存量、或要判断\"某个规定还有效吗\"\"这部法改过几版\"时使用。以效力状态为权威口径逐条核验；如实声明发布日期与失效日期字段不可用，不做趋势推断。",
       "sources": [
         "fd-vertical-packs/skills/statute-lifecycle-tracker/SKILL.md",
-        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json",
+        "packs/legal-solution/06-golden-samples/golden-pack-manifests-summary.json"
       ],
       "mcpServers": [
-        "mcp__fd",
-        "mcp__law_read",
-        "mcp__law_search",
-        "mcp__legal_docs_search"
+        "fd-find-data-business-mcp"
+      ],
+      "mcpTools": [
+        "law_read",
+        "law_search",
+        "legal_docs_search"
       ],
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
@@ -905,14 +1206,18 @@
       "description": "法条检索与效力核查。当用户要查某法条原文、核对某条文是否现行有效、确认条号是否因修订变动、查某法律问题的法律依据（\"能不能\"\"是否有效\"\"如何认定\"\"依据哪一条\"）时使用。语义召回候选条文后逐条锚定效力状态，输出带效力状态与 provenance 的法条清单；非\"有效\"版本明确标注不得作现行法。",
       "sources": [
         "fd-vertical-packs/skills/statute-validity-check/SKILL.md",
-        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json",
+        "packs/legal-solution/06-golden-samples/golden-pack-manifests-summary.json"
       ],
       "mcpServers": [
-        "mcp__fd",
-        "mcp__law_read",
-        "mcp__law_reference",
-        "mcp__law_search",
-        "mcp__law_semantic_search"
+        "fd-find-data-business-mcp",
+        "fd-legal-search-mcp"
+      ],
+      "mcpTools": [
+        "law_read",
+        "law_reference",
+        "law_search",
+        "law_semantic_search"
       ],
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
@@ -925,11 +1230,20 @@
         "fd-vertical-packs/skills/stock-research-workflow/SKILL.md"
       ],
       "mcpServers": [
-        "mcp__ai_search",
-        "mcp__fd",
-        "mcp__get_entity",
-        "mcp__read",
-        "mcp__read_series"
+        "fd-cn-report",
+        "fd-open-data-mcp"
+      ],
+      "mcpTools": [
+        "ai_search",
+        "get_company",
+        "get_entity",
+        "get_financial_statements",
+        "get_financials",
+        "get_indicator",
+        "list_indicators",
+        "read",
+        "read_series",
+        "search_reports"
       ]
     },
     {
@@ -938,7 +1252,9 @@
       "description": "单店/开店经营分析：问诊建档、单店算账（盈亏平衡/安全边际、成本结构、现金流与账期）、行业信号对照与行动清单；金额/比率必须由计算器产出。",
       "sources": [
         "pilots/ability-v1/packs/commercial-analysis/manifest.json"
-      ]
+      ],
+      "mcpServers": [],
+      "mcpTools": []
     }
   ],
   "toolkits": [

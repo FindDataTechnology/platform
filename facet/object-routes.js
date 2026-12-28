@@ -74,6 +74,66 @@ function countByStatus(items = [], key = "status") {
   return out;
 }
 
+function normalizeSkillEntry(entry) {
+  if (typeof entry === "string") {
+    return { id: entry, name: entry, description: "", sources: [], mcpServers: [], mcpTools: [] };
+  }
+  const id = entry?.id;
+  if (typeof id !== "string" || !id) return null;
+  const strings = (value) => (Array.isArray(value) ? value.filter((x) => typeof x === "string" && x) : []);
+  const out = {
+    id,
+    name: typeof entry.name === "string" && entry.name ? entry.name : id,
+    description: typeof entry.description === "string" ? entry.description : "",
+    sources: strings(entry.sources),
+    mcpServers: strings(entry.mcpServers),
+    mcpTools: strings(entry.mcpTools),
+  };
+  if (typeof entry.packId === "string" && entry.packId) out.packId = entry.packId;
+  if (typeof entry.packName === "string" && entry.packName) out.packName = entry.packName;
+  return out;
+}
+
+function summarizeSkillCatalog(raw) {
+  const skills = (Array.isArray(raw?.skills) ? raw.skills : []).map(normalizeSkillEntry).filter(Boolean);
+  const toolkits = Array.isArray(raw?.toolkits) ? raw.toolkits : [];
+  const serverSet = new Set();
+  const toolSet = new Set();
+  let withMcpServers = 0;
+  let withMcpTools = 0;
+  let mcpToolRefs = 0;
+  for (const s of skills) {
+    if (s.mcpServers.length) withMcpServers++;
+    if (s.mcpTools.length) withMcpTools++;
+    mcpToolRefs += s.mcpTools.length;
+    for (const v of s.mcpServers) serverSet.add(v);
+    for (const v of s.mcpTools) toolSet.add(v);
+  }
+  return {
+    byId: new Map(skills.map((s) => [s.id, s])),
+    summary: {
+      schema: raw.schema,
+      generatedAt: raw.generatedAt || null,
+      skills: skills.length,
+      toolkits: toolkits.length,
+      withMcpServers,
+      uniqueMcpServers: serverSet.size,
+      withMcpTools,
+      uniqueMcpTools: toolSet.size,
+      mcpToolRefs,
+    },
+  };
+}
+
+function loadSkillCatalogSummary(dir) {
+  try {
+    const catalog = loadSkillCatalog(dir);
+    return catalog ? summarizeSkillCatalog(catalog.raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 function summarizeSkillBindings(capabilities = []) {
   const skills = new Set();
   const toolkits = new Set();
@@ -377,23 +437,20 @@ export function buildObjectLibrary({
     throw wrapped;
   }
   const templates = templatesRaw.map((entry) => summarizeTemplateEntry(dir, entry));
-  let skillCatalog = null;
-  try {
-    const catalog = loadSkillCatalog(dir);
-    if (catalog) {
-      const catalogSkills = catalog.raw.skills.map((s) => (typeof s === "string" ? { id: s } : s));
-      const catalogToolkits = Array.isArray(catalog.raw.toolkits) ? catalog.raw.toolkits : [];
-      skillCatalog = {
-        schema: catalog.raw.schema,
-        generatedAt: catalog.raw.generatedAt || null,
-        skills: catalogSkills.length,
-        toolkits: catalogToolkits.length,
-        withMcpServers: catalogSkills.filter((s) => Array.isArray(s.mcpServers) && s.mcpServers.length).length,
-      };
+  const skillCatalogSnapshot = loadSkillCatalogSummary(dir);
+  const skillCatalog = skillCatalogSnapshot?.summary ?? null;
+  const dependencySummary = (rec) => {
+    const servers = new Set();
+    const tools = new Set();
+    let missingSkills = 0;
+    for (const skillId of rec.stats?.boundSkills || []) {
+      const entry = skillCatalogSnapshot?.byId.get(skillId);
+      if (!entry) { missingSkills++; continue; }
+      for (const s of entry.mcpServers) servers.add(s);
+      for (const t of entry.mcpTools) tools.add(t);
     }
-  } catch {
-    skillCatalog = null;
-  }
+    return { mcpServers: [...servers].sort(), mcpTools: [...tools].sort(), missingSkills };
+  };
   const domainCatalog = domainCatalogEntries({ webDist, env });
   const domains = domainCatalog.map;
   const instances = listInstanceNames(dir).map((name) => {
@@ -402,6 +459,7 @@ export function buildObjectLibrary({
     const { raw, ...summary } = rec;
     return {
       ...summary,
+      skillDependencies: dependencySummary(rec),
       domainLabel: domainInfo?.label || rec.domain || null,
       domainLabelEn: domainInfo?.labelEn || rec.domain || null,
       line: domainInfo?.line || null,
@@ -497,6 +555,10 @@ export function buildObjectLibrary({
       skillCatalogSkills: skillCatalog?.skills ?? 0,
       skillCatalogToolkits: skillCatalog?.toolkits ?? 0,
       skillCatalogWithMcpServers: skillCatalog?.withMcpServers ?? 0,
+      skillCatalogUniqueMcpServers: skillCatalog?.uniqueMcpServers ?? 0,
+      skillCatalogWithMcpTools: skillCatalog?.withMcpTools ?? 0,
+      skillCatalogUniqueMcpTools: skillCatalog?.uniqueMcpTools ?? 0,
+      skillCatalogMcpToolRefs: skillCatalog?.mcpToolRefs ?? 0,
       profiles: capabilityRollup.profiles,
       domainProfiles: domainRollup.profiles,
       evidence: capabilityRollup.evidence,
@@ -574,11 +636,21 @@ export function buildObjectDocument(id, {
   const domains = domainLabelMap({ webDist, env });
   const domainInfo = rec.domain ? domains.get(rec.domain) || null : null;
   const { raw: _raw, ...summary } = rec;
+  const detailSkillCatalog = loadSkillCatalogSummary(dir);
+  const skillDetails = {};
+  for (const skillId of rec.stats?.boundSkills || []) {
+    const entry = detailSkillCatalog?.byId.get(skillId);
+    skillDetails[skillId] = entry
+      ? { ...entry }
+      : { id: skillId, name: skillId, description: "", sources: [], mcpServers: [], mcpTools: [], missing: true };
+  }
   return {
     ok: true,
     schema: OBJECT_DOCUMENT_SCHEMA,
     generatedAt: new Date().toISOString(),
     store: { source },
+    skillCatalog: detailSkillCatalog?.summary ?? null,
+    skillDetails,
     document: {
       ...summary,
       domainLabel: domainInfo?.label || rec.domain || null,
