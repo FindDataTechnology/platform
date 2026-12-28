@@ -14,7 +14,7 @@
 # - status.kind=available / last_verified=2026-11-30；evidence public_ok=true 2026-12-06
 
 schema: product-blueprint/v1
-version: 9
+version: 10
 updated: 2026-12-29
 
 vision: >-
@@ -118,6 +118,10 @@ user_stories:
         given: outcomes 第三条「商品、价格与库存同源」（dossier）与 erp 线共享账本底座
         when: 对比目录 API 的 SKU 价格与库存值和库存/账本侧读数
         then: 目标行为——两侧数值一致；仓内无带日期的同源对照回执，拿到前本场景不可判过
+
+    links:
+      changes:
+        - ecommerce-stock-price-same-source
 
   # ── 店面读面故事（2026-12-15 补：dossier 的 quickstart / boundaries / example_exchange
   #    与 solves 实测里的读面形态此前没有故事覆盖）────────────────────────────
@@ -269,6 +273,16 @@ user_stories:
 
 
 history:
+  - version: 10
+    date: '2026-12-29'
+    note: >-
+      补全 us-ec-stock-price-same-source 场景证据：兄弟仓 fd-erp-vertical-api 目录读面
+      的价格（pricing-rules-<tenant>.jsonl / resolve_retail_price）与库存
+      （stock-<tenant>.json / merchant stock API）同源于账本/库存侧读数，新增真跑 pytest 用例
+      逐 SKU 对比目录列表/单品/ACP MCP 与账本侧数值并在账本侧改价改库存后复测一致；新增
+      change ecommerce-stock-price-same-source、本地真跑带日期同源对照回执
+      receipts/catalog-ledger-same-source-2026-12-29.json（2026-12-29，非生产数据）；
+      故事 status 仍为 draft（不手改 verified）。
   - version: 9
     date: '2026-12-29'
     note: >-
