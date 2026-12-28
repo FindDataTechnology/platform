@@ -1,0 +1,165 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-002-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change agent-rbac-shilun-enforce-evidence 收尾归档：把 8/8 任务已勾选的活跃 change 用 git mv 原样移入 openspec/changes/archive/2026-12-28-agent-rbac-shilun-enforce-evidence/（5 个文件 R100），核对 delta 规格 3 条 Requirement / 3 条 Scenario 与合并主规格 openspec/specs/rbac-shilun/spec.md 逐字一致且 strict 校验通过；在当前基线 08bf922012 上复跑真实实论 enforce 验收 SHILUN_ENFORCE_ACCEPTANCE 13/13 passed、契约测试 4/4、onboarding check shilun scan=16/16 errors=0，蓝图 us-rbac-shilun-enforce 归档后仍识别该 change 且 3/3 场景已声明，未改动运行时行为、蓝图 status 与归档原文。",
+    "changes": [
+      {
+        "area": "openspec/changes/agent-rbac-shilun-enforce-evidence/ → openspec/changes/archive/2026-12-28-agent-rbac-shilun-enforce-evidence/",
+        "description": "用 git mv 把 8/8 任务已勾选的活跃 change 原样归档：.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、specs/rbac-shilun/spec.md 共 5 个文件 R100，活跃区 openspec/changes/ 不再残留该 complete-but-open change；未改归档原文，未动历史归档。"
+      },
+      {
+        "area": "openspec/specs/rbac-shilun/spec.md",
+        "description": "归档前逐条比对：delta 的 3 条 Requirement 与 3 条 Scenario（A1/A2/A3）和合并主规格正文逐字一致（REQUIREMENTS_IDENTICAL），主规格已带实质 Purpose 段落，无需重写；openspec validate rbac-shilun --strict 判 valid，归档仅保留已核对的主规格（git status 无该文件改动）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-133324/pkt-002-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs（归档 change 四件、合并主规格、蓝图、shilun 清单、验收脚本、契约测试、onboarding 文档），status 置为 review，version 0.1.0→1.0.0 并追加 changelog，保留原 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "git mv openspec/changes/agent-rbac-shilun-enforce-evidence openspec/changes/archive/2026-12-28-agent-rbac-shilun-enforce-evidence",
+        "result": "exit 0；git status 显示 5 个文件 R（.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、specs/rbac-shilun/spec.md），活跃区不再含该 change",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-shilun-enforce-evidence --strict",
+        "result": "Change 'agent-rbac-shilun-enforce-evidence' is valid；exit 0（归档前校验）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate rbac-shilun --strict",
+        "result": "Specification 'rbac-shilun' is valid；exit 0；delta Requirements 与合并主规格 Requirements 段 diff 为空（REQUIREMENTS_IDENTICAL）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json",
+        "result": "条目 {\"id\": \"2026-12-28-agent-rbac-shilun-enforce-evidence\", \"type\": \"change\", \"valid\": true, \"issues\": []}；全量 1652 条归档中 505 条既有 invalid 欠账导致整体 exit 1，与本包无关",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-shilun-enforce.test.mjs",
+        "result": "tests 4 / pass 4 / fail 0 / cancelled 0 / skipped 0，duration_ms 469.09775；exit 0（worktree 缺 node_modules，临时软链主仓 /Users/chengsishi/finddata/paas/node_modules 后运行，软链被 .gitignore 忽略未入库）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-shilun-acceptance.mjs",
+        "result": "READY upstream http://127.0.0.1:8117 (fd_shilun_api.main:app) / READY facet http://127.0.0.1:3183 / READY rbac-proxy http://127.0.0.1:3199 mode=shadow → mode=enforce；SHILUN_ENFORCE_ACCEPTANCE 13/13 passed（shadow viewer GET /api/v1/gov/doctypes 200 allow；shadow viewer POST /api/v1/writing/projects 201 落 shadow-blocked-sl verdict=deny mode=shadow；shadow operator POST 201 落 shadow-allowed-sl 共 2 条；enforce 39 条核心角色策略落库 active-core=39/39；enforce viewer GET 200 allow；viewer POST 403 RBAC_DENIED 且仍 2 条无 enforce-blocked-sl；operator POST 201 落 enforce-allowed-sl 读回 3 条；无 RBAC 凭证 GET 401 RBAC_IDENTITY_INVALID/reasonCode RBAC_IDENTITY_REQUIRED；撤销 shilun-viewer-get-api-v1-gov-doctypes 即拒 403、恢复同 ID 即放行 200；RBAC 放行但缺业务 Bearer 上游仍 401 missing bearer token），exit 0；结束三端口 8117/3183/3199 均无残留监听",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --service shilun --repos-root /Users/chengsishi/finddata",
+        "result": "RBAC_ONBOARDING_CHECK OK services=1 actions=16 errors=0 warnings=0；shilun [external/enforce] actions=16 roles=6 scan=16/16 routes；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --repos-root /Users/chengsishi/finddata",
+        "result": "RBAC_ONBOARDING_CHECK OK services=22 actions=2179 errors=0 warnings=2（warn 为无关的 facet-host 内部系统未配 scan 与 zhiyantai 扫描仓缺失）；22 份清单全部 enforce 含 shilun，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-shilun-enforce-evidence",
+        "result": "归档前：agent-rbac-shilun-enforce-evidence: 3 scenario declaration(s) valid（exit 0）；归档后脚本只扫活跃区，输出「no acceptance.yaml scenarios (ok)」（exit 0），归档 acceptance.yaml 随 R100 原样保留",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 51；✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product agent-rbac",
+        "result": "us-rbac-shilun-enforce 归档后仍关联 change agent-rbac-shilun-enforce-evidence；verdict=ready / declaredStatus=ready，scenarioCoverage {total:3, declared:3, missing:[]}，scenarios A1/A2/A3 covered=false、gateVerdict=null 待 Tide gate 按证据结算；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "agent-rbac-shilun-enforce-evidence 已从 complete-but-open offender 列表移除；仓库级测试仍因并行工作包的另外 4 个活跃 change（agent-rbac-api-projection-evidence 8/8、agent-rbac-host-routes-catalog-evidence 10/10、agent-rbac-zhengxin-enforce-evidence 10/10、ops-incident-20261228-0052-node-cheap-6-6443 1/1）未归档而 1 项失败，超出本包 scope，未改动它们",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check && git diff --cached --check",
+        "result": "两条命令均 exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "仓库级 archive-hygiene 测试在当前 worktree 仍非全绿：本 change 已归档移除，剩余 4 个 complete-but-open offender 属并行工作包，需由各自收尾包归档后整体转绿。",
+      "openspec validate --archived --strict 全量扫描因 1652 条历史归档中 505 条既有 invalid 欠账而 exit 1；本 change 在 JSON 结果中以 {id: 2026-12-28-agent-rbac-shilun-enforce-evidence, valid: true, issues: []} 通过。",
+      "故事 us-rbac-shilun-enforce 的 verdict 仍为 ready（gateVerdict=null、scenarios A1/A2/A3 covered=false、missingEvidence A1/A2/A3），最终状态需 Tide gate/story verdict 按归档 change 的 acceptance.yaml 与真实证据结算；本包未改蓝图 status、未手改 verified。",
+      "真实验收脚本依赖本机 /Users/chengsishi/finddata/fd-shilun/server/.venv/bin/uvicorn、工作树 node_modules 软链与本地 PostgreSQL 5432 的 tide 库；本次真跑使用默认端口 8117/3183/3199 与 /tmp/rbac-shilun-acceptance，在共享 tide 库内创建隔离 schema shilun_acceptance 并在结束时自动 drop；CI 缺任一依赖时脚本输出 BLOCKED(needs-environment) 并 exit 2，不伪造通过。",
+      "docs/rbac-service-onboarding.md §6.8 仍提到归档前路径 openspec/changes/agent-rbac-shilun-enforce-evidence（归档前实测记录，未改历史表述），proposal.md 的 Impact 亦写原路径（归档原文原样保留），不影响蓝图与 openspec 解析。",
+      "本环境未挂载 fd-memory 的 memory_query / memory_write_page MCP 工具，未执行记忆读写；工作树初始存在无关的 .facet-acp-sessions.json 修改（运行态会话文件），本包未触碰；node_modules 软链被 .gitignore 忽略，不出现在改动中。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 agent-rbac-shilun-enforce-evidence 证据结算通过后，按证据为 us-rbac-shilun-enforce 晋级（不要手改蓝图 status）。",
+      "并行收尾包完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认仓库级 complete-but-open offender 清零。",
+      "后续 shilun 清单、rbac-proxy 策略语义或 fd-shilun 路由变更后，复跑 node scripts/rbac-shilun-acceptance.mjs 与 node --test test/rbac-shilun-enforce.test.mjs。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-agent-rbac-shilun-enforce-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-agent-rbac-shilun-enforce-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-agent-rbac-shilun-enforce-evidence/tasks.md"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-agent-rbac-shilun-enforce-evidence/specs/rbac-shilun/spec.md"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/rbac-shilun/spec.md"
+    },
+    {
+      "id": "rbac-blueprint",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "shilun-manifest",
+      "path": "../../../../../rbac/services/shilun.json"
+    },
+    {
+      "id": "acceptance-script",
+      "path": "../../../../../scripts/rbac-shilun-acceptance.mjs"
+    },
+    {
+      "id": "contract-test",
+      "path": "../../../../../test/rbac-shilun-enforce.test.mjs"
+    },
+    {
+      "id": "onboarding-doc",
+      "path": "../../../../../docs/rbac-service-onboarding.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-002 完成 agent-rbac-shilun-enforce-evidence 收尾归档：change 由活跃区 git mv 至 openspec/changes/archive/2026-12-28-agent-rbac-shilun-enforce-evidence/（5 文件 R100），核对 delta 与 openspec/specs/rbac-shilun/spec.md 逐字一致并通过 strict 校验，基线 08bf922012 复跑真实实论 enforce 验收 13/13 passed、契约测试 4/4、onboarding check shilun scan=16/16，并记录归档卫生与并行 offender 遗留风险"
+    }
+  ]
+}
