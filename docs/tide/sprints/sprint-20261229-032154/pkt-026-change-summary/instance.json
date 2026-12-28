@@ -1,0 +1,155 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-026-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change legal-text-cited-conclusion-evidence 收尾归档：先为 delta spec 补齐实质 Purpose 段并用 openspec archive 将其移入 openspec/changes/archive/2026-12-29-legal-text-cited-conclusion-evidence/，同时把 3 条新增 Requirement（A1 引用回链与展开、A2 出处不可达标注、可复跑探针与双侧登记）合并进主规格 openspec/specs/legal-text-cited-conclusion-evidence/spec.md；归档前后两条场景探针、65 条相关单测、openspec strict 与蓝图 strict 校验均通过，活跃区不再残留该 complete-but-open change，蓝图故事 status 保持 ready 未手改。",
+    "changes": [
+      {
+        "area": "openspec/changes/legal-text-cited-conclusion-evidence/specs/legal-text-cited-conclusion-evidence/spec.md → openspec/changes/archive/2026-12-29-legal-text-cited-conclusion-evidence/specs/legal-text-cited-conclusion-evidence/spec.md",
+        "description": "归档前在 delta spec 的 H1 后补入实质 `## Purpose` 段（原状态 missing）：说明本能力契约为每条法律文本结论附可回链到语料原文的引用、展开引用不得接受语料中不存在或越界的段落位置、来源缺失或不可读时保留引用并显式标注「出处不可达」、场景证据以直接调用真实实现的可复跑探针与双侧登记为准；`node scripts/openspec-ensure-purpose.mjs` 识别为已带 Purpose，openspec archive 将该 delta spec 原样带入归档目录，保留 `## ADDED Requirements` 的 delta 存档形态。"
+      },
+      {
+        "area": "openspec/changes/legal-text-cited-conclusion-evidence → openspec/changes/archive/2026-12-29-legal-text-cited-conclusion-evidence",
+        "description": "执行 `openspec archive legal-text-cited-conclusion-evidence --yes` 完成收尾归档：Task status ✓ Complete，5 个文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/legal-text-cited-conclusion-evidence/spec.md、tasks.md）完整移入 archive/2026-12-29-legal-text-cited-conclusion-evidence/，活跃区不再残留该 change。"
+      },
+      {
+        "area": "openspec/specs/legal-text-cited-conclusion-evidence/spec.md（新建主规格）",
+        "description": "`openspec archive` 创建主规格并合并 delta：`## Purpose` 沿用 delta 的实质段落（非占位内容），`## Requirements` 写入 3 条 Requirement（「每条法律文本结论附到语料原文位置的可回链引用」「语料来源缺失或不可读时不静默去掉引用并显式标注『出处不可达』」「故事场景判据以真实实现的可复跑探针为证据」）及 3 条 Scenario（A1 引用回链与展开、A2 出处不可达、声明校验与双侧登记）。"
+      },
+      {
+        "area": "product-blueprints/legal-text.yaml（仅核对，未改）",
+        "description": "核对 us-lt-cited-conclusion 故事已登记 `links.changes: [legal-text-cited-conclusion-evidence]`（蓝图 version 2，故事 status 保持 ready）；归档后复跑蓝图 strict 校验仍通过。本包未修改蓝图故事正文、history 或状态。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-026-change-summary/instance.json",
+        "description": "补全本工作包必选 change-summary 对象实例的 blocks（summary / changes / verification / risks / followUps）、refs 与 changelog，并把 status 从 draft 置为 review，供运行时文档门禁校验。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-legal-text-stories.mjs --story us-lt-cited-conclusion --scenario A1",
+        "result": "归档前与归档后各运行一次，均输出 `pass us-lt-cited-conclusion.A1: 检索 3 条结论，展开 3 条引用均回链到真实文档段落且可达，伪造越界段落判不可达`，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-legal-text-stories.mjs --story us-lt-cited-conclusion --scenario A2",
+        "result": "归档前与归档后各运行一次，均输出 `pass us-lt-cited-conclusion.A2: 来源缺失/不可读的 2 条结论均保留引用并标注「出处不可达」，展开/解析/回链都不静默丢条`，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/legal-text-citations.test.js server/routes/legal-text.test.js lib/legal-text-similar-case.test.js lib/legal-text-citation-export.test.js",
+        "result": "归档前运行：`tests 65 / pass 65 / fail 0`（含 server/routes/legal-text.test.js 的真实 loopback HTTP 检索与回链用例），exit 0；tasks.md 原记录的 45 条口径已被后续新增用例覆盖为 65 条",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs legal-text-cited-conclusion-evidence",
+        "result": "归档前运行：`legal-text-cited-conclusion-evidence: 2 scenario declaration(s) valid`，exit 0；归档后只读活跃目录，输出 `legal-text-cited-conclusion-evidence: no acceptance.yaml scenarios (ok)`，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate legal-text-cited-conclusion-evidence --strict",
+        "result": "补入 Purpose 后、归档前运行：`Change 'legal-text-cited-conclusion-evidence' is valid`，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change legal-text-cited-conclusion-evidence",
+        "result": "输出 `ensure-purpose: legal-text-cited-conclusion-evidence 已在 delta spec 带 Purpose（或无需补齐）`，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive legal-text-cited-conclusion-evidence --yes",
+        "result": "`Task status: ✓ Complete`；`Specs to update: legal-text-cited-conclusion-evidence: create`；`+ 3 added`；`Change 'legal-text-cited-conclusion-evidence' archived as '2026-12-29-legal-text-cited-conclusion-evidence'.`，exit 0；归档目录 5 个文件齐全，活跃目录已移除",
+        "status": "passed"
+      },
+      {
+        "command": "openspec spec validate legal-text-cited-conclusion-evidence --strict",
+        "result": "归档后运行：`Specification 'legal-text-cited-conclusion-evidence' is valid`，exit 0（CLI 提示 openspec spec 命令已弃用，推荐 openspec validate --specs；整仓 `openspec validate --specs --strict` 因其他既有 spec 的占位 Purpose / 超长 Requirement 告警返回 1，输出中本 spec 为 `✓ spec/legal-text-cited-conclusion-evidence`）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/legal-text.yaml",
+        "result": "归档前后各运行一次：`product-blueprints/legal-text.yaml: OK — 2 story(ies), version 2` + `✔ strict 通过`，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "整仓门禁仍红（4 tests / 3 pass / 1 fail）：失败断言 actual 列表为同批其他 45 个 complete-but-open change（如 agent-rbac-host-routes-catalog-evidence (10/10)、marketing-overseas-signals (15/15) 等并行工作包），已不含 `legal-text-cited-conclusion-evidence`，说明本 change 已移出 offender 列表",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; console.log(JSON.stringify(validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-026-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })))'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "scripts/test-openspec-archive-hygiene.mjs 整仓仍红，因为同批仍有 45 个完整勾选但未归档的 change（属于其他并行工作包，如 agent-rbac-host-routes-catalog-evidence、marketing-overseas-signals 等），本包按 scope 只收尾 legal-text-cited-conclusion-evidence。",
+      "归档后 archived delta spec 仍保留 `## ADDED Requirements` 的 delta 存档形态（openspec archive 标准行为）；合并后的主规格 openspec/specs/legal-text-cited-conclusion-evidence/spec.md 已转为 `## Requirements`。",
+      "归档后 `node scripts/check-story-acceptance-decl.mjs legal-text-cited-conclusion-evidence` 只读活跃目录，会输出 `no acceptance.yaml scenarios (ok)`；归档 change 的场景覆盖核对应走 blueprint 校验（本次已复核通过）。",
+      "整仓 `openspec validate --specs --strict` 仍因其他既有 spec 的占位 Purpose / 超长 Requirement 告警返回 1，与本包新增主规格无关（本 spec 单项校验 valid）。",
+      "本包只做收尾归档与证据复核，未改 lib/legal-text-citations.js / server/routes/legal-text.js 等运行时实现，未改蓝图 us-lt-cited-conclusion 的 ready 状态，也未执行 git push 或分支操作。"
+    ],
+    "followUps": [
+      "并行工作包继续收尾各自 complete-but-open change（如 agent-rbac-host-routes-catalog-evidence、marketing-overseas-signals 等 45 个），全部归档后 scripts/test-openspec-archive-hygiene.mjs 整仓可转绿。",
+      "故事 us-lt-cited-conclusion 保持 ready，待 Tide gate/verdict 按归档证据结算 verified（本包不手改故事状态）。",
+      "如需对归档 change 复跑 acceptance 声明校验，可让 check-story-acceptance-decl.mjs 兼容 archive/<date>-<id>/ 路径，或改用 check-product-blueprint changes 的归档行检查。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-legal-text-cited-conclusion-evidence/proposal.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-legal-text-cited-conclusion-evidence/tasks.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-legal-text-cited-conclusion-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-legal-text-cited-conclusion-evidence/specs/legal-text-cited-conclusion-evidence/spec.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/legal-text-cited-conclusion-evidence/spec.md"
+    },
+    {
+      "id": "legal-text-blueprint",
+      "path": "../../../../../product-blueprints/legal-text.yaml"
+    },
+    {
+      "id": "probe-script",
+      "path": "../../../../../scripts/test-legal-text-stories.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-026 收尾归档 legal-text-cited-conclusion-evidence：补实质 Purpose 段后 openspec archive 为 2026-12-29-legal-text-cited-conclusion-evidence，主规格合并 3 条 Requirement / 3 条 Scenario，复跑 A1/A2 探针、65 条相关单测与 openspec/蓝图 strict 校验通过"
+    }
+  ]
+}

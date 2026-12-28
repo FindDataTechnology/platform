@@ -1,5 +1,9 @@
 # legal-text-cited-conclusion-evidence Specification
 
+## Purpose
+
+为 `us-lt-cited-conclusion`（结论带出处，引用可回链）故事提供契约：法律文本检索返回的每条结论 SHALL 携带可回链到语料原文的引用（文档 + 1-based 段落号 + 稳定 anchor + 原文 quote + 段落/文档/解析回链 URL），展开引用必须回到真实存在的文档段落、不接受语料中不存在或越界的伪造位置；来源缺失或不可读时保留结论与引用并显式标注「出处不可达」，不静默丢条；场景判据以直接调用真实实现的可复跑探针 `scripts/test-legal-text-stories.mjs`（A1/A2）与 change `acceptance.yaml`、蓝图 `links.changes` 双侧登记为证据。
+
 ## ADDED Requirements
 
 ### Requirement: 每条法律文本结论附到语料原文位置的可回链引用
