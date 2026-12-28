@@ -38,7 +38,7 @@ function harness(ctx = {}) {
     post: (p, h) => { routes.post[p] = h; },
   };
   registerLegalTextRoutes({ app, ...ctx });
-  const callPath = (method, pathname, { query = {}, body = {}, params = {} } = {}) => {
+  const callPath = (method, pathname, { query = {}, body = {}, params = {}, headers = {} } = {}) => {
     let statusCode = 200;
     let json;
     const res = {
@@ -47,7 +47,7 @@ function harness(ctx = {}) {
     };
     const matched = matchRoute(routes, method, pathname);
     if (!matched) throw new Error(`未注册路由：${method.toUpperCase()} ${pathname}`);
-    matched.handler({ query, body, params: { ...matched.params, ...params } }, res);
+    matched.handler({ query, body, params: { ...matched.params, ...params }, headers }, res);
     return { statusCode, body: json };
   };
   const call = (method, pathname, opts = {}) => callPath(method, pathname, opts);
@@ -1016,6 +1016,262 @@ test("us-st-cite-graph：真实 loopback HTTP + 真盘语料文件查询引证�
     assert.equal(missing.cites.length, 1);
     assert.equal(missing.cites[0].label, "目标不在语料");
     assert.equal(missing.complete, false);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+// ── us-st-credential-scope：检索凭据按面分权——吊销即时生效 ──────────────────
+
+function credentialHarness(prefix = "route", extraCtx = {}) {
+  let seq = 0;
+  const h = harness({
+    legalTextCredentialTokenFactory: (face) => `ltc_${face}_${prefix}_${++seq}`,
+    ...extraCtx,
+  });
+  const issue = (face, extra = {}) => h.call("post", "/api/legal-text/credentials", {
+    body: { face, owner: "ops@lex", at: "2026-12-28T10:00:00.000Z", ...extra },
+    headers: { "x-legal-text-actor": "ops@lex" },
+  });
+  return { ...h, issue };
+}
+
+test("us-st-credential-scope：三面独立凭据，吊销 agent 面后 agent 调用立刻 401，网页/预设面不受影响", () => {
+  const { call, issue } = credentialHarness();
+  const web = issue("web");
+  const agent = issue("agent");
+  const preset = issue("preset");
+  for (const res of [web, agent, preset]) {
+    assert.equal(res.statusCode, 201);
+    assert.equal(res.body.ok, true);
+    assert.equal(res.body.schema, "legal-text-credential-scope/1");
+    assert.ok(res.body.token);
+    assert.equal(res.body.credential.status, "active");
+    assert.equal(res.body.credential.token, undefined);
+  }
+  assert.equal(new Set([web.body.token, agent.body.token, preset.body.token]).size, 3);
+
+  const listed = call("get", "/api/legal-text/credentials");
+  assert.equal(listed.statusCode, 200);
+  assert.equal(listed.body.total, 3);
+  assert.equal(JSON.stringify(listed.body).includes(web.body.token), false, "凭据列表泄露 token 明文");
+
+  // 吊销前：agent 面带凭据调检索通过面闸
+  const before = call("post", "/api/legal-text/search", {
+    body: { query: "合同", preset: "effective-only", face: "agent" },
+    headers: { "x-legal-text-credential": agent.body.token, "x-legal-text-actor": "agent-runner" },
+  });
+  assert.equal(before.statusCode, 200);
+  assert.equal(before.body.ok, true);
+
+  // 吊销 agent 面凭据
+  const revoked = call("post", "/api/legal-text/credentials/revoke", {
+    body: { id: agent.body.credential.id, by: "ops@lex", reason: "凭据泄漏", at: "2026-12-28T10:01:00.000Z" },
+  });
+  assert.equal(revoked.statusCode, 200);
+  assert.equal(revoked.body.revoked, true);
+  assert.equal(revoked.body.already_revoked, false);
+  assert.equal(revoked.body.credential.status, "revoked");
+
+  // agent 调用立即 401
+  const denied = call("post", "/api/legal-text/search", {
+    body: { query: "合同", preset: "effective-only", face: "agent" },
+    headers: { "x-legal-text-credential": agent.body.token, "x-legal-text-actor": "agent-runner" },
+  });
+  assert.equal(denied.statusCode, 401);
+  assert.equal(denied.body.ok, false);
+  assert.equal(denied.body.error.code, "CREDENTIAL_REVOKED");
+  assert.match(denied.body.error.message, /吊销/);
+
+  // 网页面与预设面不受影响（GET 走 query + header）
+  for (const [face, issued] of [["web", web], ["preset", preset]]) {
+    const res = call("get", "/api/legal-text/search", {
+      query: { q: "合同", preset: "effective-only" },
+      headers: { "x-legal-text-credential": issued.body.token, "x-legal-text-face": face, "x-legal-text-actor": `${face}-user` },
+    });
+    assert.equal(res.statusCode, 200, `${face} 面不应受 agent 面凭据吊销影响`);
+    assert.equal(res.body.ok, true);
+  }
+
+  // 面不符也被拒：web 面凭据不能用于 agent 面
+  const crossed = call("post", "/api/legal-text/credentials/authenticate", {
+    body: { token: web.body.token, face: "agent", actor: "agent-runner", at: "2026-12-28T10:02:00.000Z" },
+  });
+  assert.equal(crossed.statusCode, 401);
+  assert.equal(crossed.body.error.code, "CREDENTIAL_FACE_MISMATCH");
+});
+
+test("us-st-credential-scope：复用已吊销凭据被拒，拒绝事件可按凭据/人/时间查（谁在何时用了吊销凭据）", () => {
+  const { call, issue } = credentialHarness("rej");
+  const issued = issue("agent");
+  const id = issued.body.credential.id;
+  const token = issued.body.token;
+  const revoked = call("post", "/api/legal-text/credentials/revoke", {
+    body: { id, by: "ops@lex", reason: "轮换", at: "2026-12-28T11:05:00.000Z" },
+  });
+  assert.equal(revoked.statusCode, 200);
+
+  const reusedAt = "2026-12-28T11:06:30.000Z";
+  const reuse = call("post", "/api/legal-text/credentials/authenticate", {
+    body: { token, face: "agent", actor: "agent-runner@host-a", at: reusedAt },
+  });
+  assert.equal(reuse.statusCode, 401);
+  assert.equal(reuse.body.ok, false);
+  assert.equal(reuse.body.error.code, "CREDENTIAL_REVOKED");
+  assert.match(reuse.body.error.message, /吊销/);
+
+  const events = call("get", "/api/legal-text/credentials/rejections", { query: { credential_id: id } });
+  assert.equal(events.statusCode, 200);
+  assert.equal(events.body.ok, true);
+  assert.equal(events.body.total, 1);
+  const event = events.body.events[0];
+  assert.equal(event.reason, "revoked");
+  assert.equal(event.actor, "agent-runner@host-a");
+  assert.equal(event.at, reusedAt);
+  assert.equal(event.credential_id, id);
+  assert.equal(event.face, "agent");
+  assert.equal(event.revoked_at, "2026-12-28T11:05:00.000Z");
+  assert.equal(JSON.stringify(events.body).includes(token), false, "拒绝事件泄露 token 明文");
+
+  const byWho = call("get", "/api/legal-text/credentials/rejections", {
+    query: { actor: "agent-runner@host-a", since: "2026-12-28T11:05:30.000Z", until: "2026-12-28T11:07:00.000Z" },
+  });
+  assert.equal(byWho.statusCode, 200);
+  assert.equal(byWho.body.total, 1);
+  assert.equal(byWho.body.events[0].at, reusedAt);
+
+  const otherWindow = call("get", "/api/legal-text/credentials/rejections", {
+    query: { since: "2026-12-28T11:07:01.000Z" },
+  });
+  assert.equal(otherWindow.body.total, 0);
+});
+
+test("us-st-credential-scope：非法面 400 INVALID_FACE、缺标识 400、未知凭据吊销 404、未知/缺凭据 401", () => {
+  const { call } = credentialHarness("err");
+  const badFace = call("post", "/api/legal-text/credentials", { body: { face: "desktop" } });
+  assert.equal(badFace.statusCode, 400);
+  assert.equal(badFace.body.ok, false);
+  assert.equal(badFace.body.error.code, "INVALID_FACE");
+  assert.deepEqual(badFace.body.error.allowed, ["web", "agent", "preset"]);
+
+  const badStatus = call("get", "/api/legal-text/credentials", { query: { status: "expired" } });
+  assert.equal(badStatus.statusCode, 400);
+  assert.equal(badStatus.body.error.code, "INVALID_FILTER");
+
+  const missing = call("post", "/api/legal-text/credentials/revoke", { body: {} });
+  assert.equal(missing.statusCode, 400);
+  assert.equal(missing.body.error.code, "INVALID_INPUT");
+
+  const ghost = call("post", "/api/legal-text/credentials/revoke", { body: { id: "cred_ghost_999" } });
+  assert.equal(ghost.statusCode, 404);
+  assert.equal(ghost.body.error.code, "CREDENTIAL_NOT_FOUND");
+
+  const unknown = call("post", "/api/legal-text/credentials/authenticate", {
+    body: { token: "ltc_agent_never_issued", face: "agent", actor: "scanner", at: "2026-12-28T12:00:00.000Z" },
+  });
+  assert.equal(unknown.statusCode, 401);
+  assert.equal(unknown.body.error.code, "CREDENTIAL_UNKNOWN");
+
+  const noToken = call("post", "/api/legal-text/credentials/authenticate", { body: { face: "agent" } });
+  assert.equal(noToken.statusCode, 401);
+  assert.equal(noToken.body.error.code, "CREDENTIAL_MISSING");
+});
+
+test("us-st-credential-scope：真实 loopback HTTP 全流程——吊销 agent 凭据后检索 401，网页/预设面仍 200，拒绝事件可查", async () => {
+  const { routes } = credentialHarness("http", { legalTextCredentialNow: () => "2026-12-28T13:00:00.000Z" });
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, "http://127.0.0.1");
+    const send = {
+      status(code) { res.statusCode = code; return this; },
+      json(payload) { res.setHeader("content-type", "application/json; charset=utf-8"); res.end(JSON.stringify(payload)); return this; },
+    };
+    const method = req.method.toLowerCase();
+    const table = routes[method] ?? {};
+    let handler = table[url.pathname];
+    let params = {};
+    if (!handler) {
+      for (const [pattern, candidate] of Object.entries(table)) {
+        if (!pattern.includes(":")) continue;
+        const patternParts = pattern.split("/");
+        const pathParts = url.pathname.split("/");
+        if (patternParts.length !== pathParts.length) continue;
+        let ok = true;
+        const captured = {};
+        for (let i = 0; i < patternParts.length; i += 1) {
+          if (patternParts[i].startsWith(":")) captured[patternParts[i].slice(1)] = decodeURIComponent(pathParts[i]);
+          else if (patternParts[i] !== pathParts[i]) { ok = false; break; }
+        }
+        if (ok) { handler = candidate; params = captured; break; }
+      }
+    }
+    if (!handler) { res.statusCode = 404; res.end(); return; }
+    const query = Object.fromEntries(url.searchParams.entries());
+    if (method === "get") { handler({ query, headers: req.headers, params }, send); return; }
+    let raw = "";
+    req.on("data", (chunk) => { raw += chunk; });
+    req.on("end", () => handler({ query: {}, body: JSON.parse(raw || "{}"), headers: req.headers, params }, send));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}/api/legal-text`;
+    const issueHttp = async (face) => {
+      const res = await fetch(`${base}/credentials`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-legal-text-actor": "ops@lex" },
+        body: JSON.stringify({ face, owner: "ops@lex", at: "2026-12-28T13:00:00.000Z" }),
+      });
+      return { status: res.status, body: await res.json() };
+    };
+    const web = await issueHttp("web");
+    const agent = await issueHttp("agent");
+    const preset = await issueHttp("preset");
+    assert.equal(web.status, 201);
+    assert.equal(agent.status, 201);
+    assert.equal(preset.status, 201);
+
+    const revokeRes = await fetch(`${base}/credentials/revoke`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-legal-text-actor": "ops@lex" },
+      body: JSON.stringify({ id: agent.body.credential.id, reason: "泄漏", at: "2026-12-28T13:01:00.000Z" }),
+    });
+    assert.equal(revokeRes.status, 200);
+
+    // agent 面带已吊销凭据调检索 → 401
+    const agentCall = await fetch(`${base}/search`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-legal-text-credential": agent.body.token,
+        "x-legal-text-face": "agent",
+        "x-legal-text-actor": "agent-runner",
+      },
+      body: JSON.stringify({ query: "合同", preset: "effective-only" }),
+    });
+    assert.equal(agentCall.status, 401);
+    const agentDenied = await agentCall.json();
+    assert.equal(agentDenied.ok, false);
+    assert.equal(agentDenied.error.code, "CREDENTIAL_REVOKED");
+
+    // 网页与预设面照常 200
+    for (const [face, issued] of [["web", web], ["preset", preset]]) {
+      const res = await fetch(`${base}/search?q=${encodeURIComponent("合同")}&preset=effective-only`, {
+        headers: { "x-legal-text-credential": issued.body.token, "x-legal-text-face": face },
+      });
+      assert.equal(res.status, 200, `${face} 面不应受 agent 面凭据吊销影响`);
+      const body = await res.json();
+      assert.equal(body.ok, true);
+    }
+
+    // 拒绝事件可查：谁在何时用了吊销凭据
+    const rejRes = await fetch(`${base}/credentials/rejections?credential_id=${encodeURIComponent(agent.body.credential.id)}`);
+    assert.equal(rejRes.status, 200);
+    const rej = await rejRes.json();
+    assert.equal(rej.total, 1);
+    assert.equal(rej.events[0].actor, "agent-runner");
+    assert.equal(rej.events[0].at, "2026-12-28T13:00:00.000Z");
+    assert.equal(rej.events[0].credential_id, agent.body.credential.id);
+    assert.equal(rej.events[0].reason, "revoked");
+    assert.equal(JSON.stringify(rej).includes(agent.body.token), false);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

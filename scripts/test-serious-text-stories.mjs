@@ -14,6 +14,15 @@ import {
   TARGET_MISSING_LABEL,
   queryCitationGraph,
 } from "../lib/legal-text-cite-graph.js";
+import {
+  REVOKED_LABEL,
+  authenticateCredential,
+  createCredentialStore,
+  issueCredential,
+  listCredentials,
+  listRejectionEvents,
+  revokeCredential,
+} from "../lib/legal-text-credential-scope.js";
 
 const load = (p) => JSON.parse(readFileSync(path.join(ROOT, p), "utf8"));
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -529,6 +538,74 @@ const CHECKS = {
       fail(`warnings 应含「${TARGET_MISSING_LABEL}」：${JSON.stringify(res.warnings)}`);
     }
     return `被引条文 statute:absent:999 标记「${TARGET_MISSING_LABEL}」，cites 保留 ${res.cites.length} 条、complete=false`;
+  },
+  // ── us-st-credential-scope：检索凭据按面分权——吊销即时生效 ──
+  "us-st-credential-scope.acc-st-cs-1": () => {
+    let seq = 0;
+    const store = createCredentialStore({ tokenFactory: (face) => `ltc_${face}_stories_${++seq}` });
+    const at = "2026-12-28T10:00:00.000Z";
+    const web = issueCredential(store, { face: "web", owner: "ops", at });
+    const agent = issueCredential(store, { face: "agent", owner: "ops", at });
+    const preset = issueCredential(store, { face: "preset", owner: "ops", at });
+    if (new Set([web.token, agent.token, preset.token]).size !== 3) fail("三个面应各有独立凭据（token 不得复用）");
+    if (new Set([web.credential.id, agent.credential.id, preset.credential.id]).size !== 3) fail("三个面的凭据 id 应各不相同");
+    if (web.credential.face !== "web" || agent.credential.face !== "agent" || preset.credential.face !== "preset") {
+      fail("三张凭据未按面绑定（web / agent / preset）");
+    }
+
+    const before = authenticateCredential(store, { token: agent.token, face: "agent", actor: "agent-runner", at });
+    if (!before.ok || before.status !== 200) fail("前置：吊销前 agent 面凭据应可调用");
+
+    const t = "2026-12-28T10:01:00.000Z";
+    const revoked = revokeCredential(store, { id: agent.credential.id, by: "ops", reason: "凭据泄漏", at: t });
+    if (!revoked.revoked || revoked.credential.status !== "revoked") fail("agent 面凭据吊销未生效");
+
+    const denied = authenticateCredential(store, { token: agent.token, face: "agent", actor: "agent-runner", at: t });
+    if (denied.ok) fail("吊销 agent 面凭据后 agent 调用应被拒绝");
+    if (denied.status !== 401) fail(`吊销后 agent 调用应返回 401，实为 ${denied.status}`);
+    if (denied.error?.code !== "CREDENTIAL_REVOKED") fail(`吊销后拒绝码应为 CREDENTIAL_REVOKED，实为 ${denied.error?.code}`);
+    if (!String(denied.error?.message ?? "").includes("吊销")) fail(`拒绝信息未明确说明已吊销：${denied.error?.message}`);
+
+    for (const [face, issued] of [["web", web], ["preset", preset]]) {
+      const res = authenticateCredential(store, { token: issued.token, face, actor: `${face}-surface`, at: t });
+      if (!res.ok || res.status !== 200) fail(`吊销 agent 面凭据影响了 ${face} 面：${res.status} ${res.error?.code ?? ""}`);
+    }
+    const crossed = authenticateCredential(store, { token: web.token, face: "agent", actor: "agent-runner", at: t });
+    if (crossed.ok || crossed.status !== 401) fail("web 面凭据用于 agent 面应被拒（按面分权）");
+    return `三面独立凭据；吊销 agent 面凭据后 agent 调用立刻 401（${REVOKED_LABEL}），web/preset 面仍 200`;
+  },
+  "us-st-credential-scope.acc-st-cs-2": () => {
+    let seq = 0;
+    const store = createCredentialStore({ tokenFactory: (face) => `ltc_${face}_reuse_${++seq}` });
+    const issued = issueCredential(store, { face: "agent", owner: "ops", at: "2026-12-28T11:00:00.000Z" });
+    revokeCredential(store, { id: issued.credential.id, by: "ops", reason: "轮换", at: "2026-12-28T11:05:00.000Z" });
+
+    const reusedAt = "2026-12-28T11:06:00.000Z";
+    const reuse = authenticateCredential(store, { token: issued.token, face: "agent", actor: "agent-runner@host-a", at: reusedAt });
+    if (reuse.ok) fail("已吊销凭据被复用时必须明确拒绝");
+    if (reuse.status !== 401) fail(`复用已吊销凭据应 401，实为 ${reuse.status}`);
+    if (reuse.error?.code !== "CREDENTIAL_REVOKED") fail(`拒绝码应为 CREDENTIAL_REVOKED，实为 ${reuse.error?.code}`);
+    if (!String(reuse.error?.message ?? "").includes("吊销")) fail(`拒绝信息未明确说明已吊销：${reuse.error?.message}`);
+
+    const { total, events } = listRejectionEvents(store, { credential_id: issued.credential.id });
+    if (total !== 1 || events.length !== 1) fail(`拒绝事件应可查且恰好 1 条，实得 ${total}`);
+    const ev = events[0];
+    if (ev.reason !== "revoked") fail(`拒绝原因应为 revoked，实为 ${ev.reason}`);
+    if (ev.actor !== "agent-runner@host-a") fail(`拒绝事件未记录「谁」：${ev.actor}`);
+    if (ev.at !== reusedAt) fail(`拒绝事件未记录「何时」：${ev.at}`);
+    if (ev.credential_id !== issued.credential.id) fail(`拒绝事件未关联被吊销凭据：${ev.credential_id}`);
+    if (ev.face !== "agent") fail(`拒绝事件未记录凭据面：${ev.face}`);
+    if (ev.revoked_at !== "2026-12-28T11:05:00.000Z") fail(`拒绝事件未带吊销时刻：${ev.revoked_at}`);
+
+    const byWho = listRejectionEvents(store, {
+      actor: "agent-runner@host-a",
+      since: "2026-12-28T11:05:30.000Z",
+      until: "2026-12-28T11:06:30.000Z",
+    });
+    if (byWho.total !== 1) fail(`按人+时间窗查拒绝事件应命中 1 条，实得 ${byWho.total}`);
+    if (JSON.stringify(listCredentials(store)).includes(issued.token)) fail("凭据列表泄露了 token 明文");
+    if (JSON.stringify(events).includes(issued.token)) fail("拒绝事件泄露了 token 明文");
+    return `复用已吊销凭据被 401 拒绝（${reuse.error.code}），拒绝事件可查：${ev.actor} 于 ${ev.at} 使用 ${ev.credential_id}`;
   },
 };
 const check = CHECKS[`${story}.${scenario}`];

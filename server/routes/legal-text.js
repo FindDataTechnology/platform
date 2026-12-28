@@ -20,6 +20,15 @@
 //   POST /api/legal-text/citations/export                    —— 对结果集（{hits|results,total,query,caliber}）或检索参数导出引证清单
 //   POST /api/legal-text/citations/revisit                   —— 对导出清单逐条回访原文页并核对摘要（us-st-citation-validity）
 //   GET  /api/legal-text/citations/graph                     —— ?stable_id=&direction=both|forward|reverse 查询条文引证关系（us-st-cite-graph）
+//   POST /api/legal-text/credentials                         —— { face, owner?, label? } 为面签发独立检索凭据（web/agent/preset，us-st-credential-scope）
+//   GET  /api/legal-text/credentials                         —— ?face=&status=&owner= 列出凭据投影（不返回 token 明文）
+//   POST /api/legal-text/credentials/revoke                  —— { id|token, by?, reason? } 只吊销目标凭据，即时生效
+//   POST /api/legal-text/credentials/authenticate            —— { token, face?, actor? } 面调用闸：已吊销 → 401；通过 → 200
+//   GET  /api/legal-text/credentials/rejections              —— ?credential_id=&face=&actor=&reason=&since=&until= 拒绝事件（谁在何时用了吊销凭据）
+//
+// 检索调用带凭据时先过面闸：请求头 x-legal-text-credential / Authorization: Bearer，或
+// query/body 的 token/credential 命中已吊销凭据 → 401 CREDENTIAL_REVOKED（网页/预设面凭据不受
+// 影响）；不带凭据保持原行为。
 //
 // 语料来源：ctx.legalTextCorpus（注入，测试用）→ LEGAL_TEXT_CORPUS_FILE（部署覆盖）
 // → 内置样例语料。口径过滤严格：零命中返回空态，不放宽口径回填。
@@ -60,6 +69,16 @@ import {
   SCHEMA as CITE_GRAPH_SCHEMA,
   queryCitationGraph,
 } from "../../lib/legal-text-cite-graph.js";
+import {
+  CredentialScopeError,
+  SCHEMA as CREDENTIAL_SCOPE_SCHEMA,
+  authenticateCredential,
+  createCredentialStore,
+  issueCredential,
+  listCredentials,
+  listRejectionEvents,
+  revokeCredential,
+} from "../../lib/legal-text-credential-scope.js";
 
 function pickParams(raw = {}) {
   return {
@@ -134,6 +153,20 @@ function sendError(res, err) {
       },
     });
   }
+  if (err instanceof CredentialScopeError) {
+    const status = err.code === "CREDENTIAL_NOT_FOUND"
+      ? 404
+      : (["INVALID_STORE", "TOKEN_GENERATION_FAILED"].includes(err.code) ? 500 : 400);
+    return res.status(status).json({
+      ok: false,
+      error: {
+        code: err.code,
+        message: err.message,
+        ...(err.field ? { field: err.field, ...(err.value !== undefined ? { value: err.value } : {}) } : {}),
+        ...(Array.isArray(err.allowed) ? { allowed: err.allowed } : {}),
+      },
+    });
+  }
   return res.status(500).json({
     ok: false,
     error: { code: "INTERNAL", message: (err && err.message) || String(err) },
@@ -170,6 +203,47 @@ export function registerLegalTextRoutes(ctx) {
     ?? loadCorpusFile(process.env.LEGAL_TEXT_CORPUS_FILE)
     ?? loadDefaultCorpus();
   const checkSource = ctx.citationSourceChecker ?? ctx.legalTextSourceChecker ?? ctx.sourceChecker;
+  const credentialStore = ctx.legalTextCredentialStore ?? createCredentialStore({
+    ...(typeof ctx.legalTextCredentialNow === "function" ? { now: ctx.legalTextCredentialNow } : {}),
+    ...(typeof ctx.legalTextCredentialTokenFactory === "function" ? { tokenFactory: ctx.legalTextCredentialTokenFactory } : {}),
+  });
+
+  // 调用方身份：显式 actor/who → 会话用户邮箱 → 网关头 → anonymous（拒绝事件里的「谁」）。
+  const actorFrom = (req, raw = {}) => {
+    const explicit = raw && typeof raw === "object" ? (raw.actor ?? raw.who) : null;
+    if (explicit !== undefined && explicit !== null && String(explicit).trim() !== "") return String(explicit).trim();
+    const user = req?.ssoUser ?? req?.user ?? null;
+    const email = user?.email ?? user?.name ?? null;
+    if (email) return String(email);
+    const headers = req?.headers ?? {};
+    const headerActor = headers["x-legal-text-actor"] ?? headers["x-forwarded-user"];
+    if (headerActor) return String(headerActor).trim();
+    return "anonymous";
+  };
+
+  const credentialOfRequest = (req, raw) => {
+    const headers = req?.headers ?? {};
+    const bodyToken = raw && typeof raw === "object"
+      ? (typeof raw.credential === "string" ? raw.credential : raw.token)
+      : null;
+    const headerToken = headers["x-legal-text-credential"];
+    const auth = String(headers.authorization ?? "");
+    const bearer = /^Bearer\s+/i.test(auth) ? auth.replace(/^Bearer\s+/i, "").trim() : null;
+    return {
+      token: bodyToken || headerToken || bearer || null,
+      face: raw?.face ?? headers["x-legal-text-face"] ?? null,
+    };
+  };
+
+  // 面调用闸：请求带了凭据就必须过鉴权（吊销即时 401）；不带凭据保持原行为。
+  const credentialGate = (req, res, raw) => {
+    const { token, face } = credentialOfRequest(req, raw);
+    if (!token) return true;
+    const result = authenticateCredential(credentialStore, { token, face, actor: actorFrom(req, raw) });
+    if (result.ok) return true;
+    res.status(result.status).json({ schema: CREDENTIAL_SCOPE_SCHEMA, ...result });
+    return false;
+  };
 
   app.get("/api/legal-text/calibers", (_req, res) => {
     res.json({
@@ -180,7 +254,8 @@ export function registerLegalTextRoutes(ctx) {
     });
   });
 
-  const handleSearch = (raw, res) => {
+  const handleSearch = (raw, req, res) => {
+    if (!credentialGate(req, res, raw)) return;
     try {
       const result = searchLegalText(corpus, pickParams(raw), { checkSource });
       res.json({ ok: true, ...result });
@@ -375,8 +450,86 @@ export function registerLegalTextRoutes(ctx) {
     }
   };
 
-  app.get("/api/legal-text/search", (req, res) => handleSearch(req.query ?? {}, res));
-  app.post("/api/legal-text/search", (req, res) => handleSearch(req.body ?? {}, res));
+  // ── 检索凭据按面分权（us-st-credential-scope）─────────────────────────────
+  const handleCredentialIssue = (req, res) => {
+    try {
+      const body = req?.body ?? {};
+      const actor = actorFrom(req, body);
+      const result = issueCredential(credentialStore, {
+        face: body.face,
+        label: body.label,
+        owner: body.owner ?? actor,
+        issued_by: body.issued_by ?? actor,
+        at: body.at,
+      });
+      res.status(201).json({ ok: true, schema: CREDENTIAL_SCOPE_SCHEMA, ...result });
+    } catch (err) {
+      sendError(res, err);
+    }
+  };
+
+  const handleCredentialList = (req, res) => {
+    try {
+      const q = req?.query ?? {};
+      const result = listCredentials(credentialStore, { face: q.face, status: q.status, owner: q.owner });
+      res.json({ ok: true, schema: CREDENTIAL_SCOPE_SCHEMA, ...result });
+    } catch (err) {
+      sendError(res, err);
+    }
+  };
+
+  const handleCredentialRevoke = (req, res) => {
+    try {
+      const body = req?.body ?? {};
+      const result = revokeCredential(credentialStore, {
+        id: body.id ?? body.credential_id ?? body.credentialId,
+        token: body.token ?? (typeof body.credential === "string" ? body.credential : undefined),
+        by: body.by ?? actorFrom(req, body),
+        reason: body.reason,
+        at: body.at,
+      });
+      res.json({ ok: true, schema: CREDENTIAL_SCOPE_SCHEMA, ...result });
+    } catch (err) {
+      sendError(res, err);
+    }
+  };
+
+  const handleCredentialAuthenticate = (req, res) => {
+    try {
+      const raw = { ...(req?.query ?? {}), ...(req?.body ?? {}) };
+      const result = authenticateCredential(credentialStore, {
+        token: raw.token ?? (typeof raw.credential === "string" ? raw.credential : raw.credential?.token),
+        face: raw.face,
+        actor: actorFrom(req, raw),
+        at: raw.at,
+      });
+      res.status(result.ok ? 200 : 401).json({ schema: CREDENTIAL_SCOPE_SCHEMA, ...result });
+    } catch (err) {
+      sendError(res, err);
+    }
+  };
+
+  const handleCredentialRejections = (req, res) => {
+    try {
+      const q = req?.query ?? {};
+      const result = listRejectionEvents(credentialStore, {
+        credential_id: q.credential_id ?? q.credentialId ?? q.credential,
+        face: q.face,
+        attempted_face: q.attempted_face,
+        actor: q.actor ?? q.who,
+        reason: q.reason,
+        fingerprint: q.fingerprint,
+        since: q.since,
+        until: q.until,
+      });
+      res.json({ ok: true, schema: CREDENTIAL_SCOPE_SCHEMA, ...result });
+    } catch (err) {
+      sendError(res, err);
+    }
+  };
+
+  app.get("/api/legal-text/search", (req, res) => handleSearch(req.query ?? {}, req, res));
+  app.post("/api/legal-text/search", (req, res) => handleSearch(req.body ?? {}, req, res));
   app.get("/api/legal-text/similar-cases", (req, res) => handleSimilarCases(req.query ?? {}, res));
   app.post("/api/legal-text/similar-cases", (req, res) => handleSimilarCases(req.body ?? {}, res));
   app.get("/api/legal-text/documents/:stableId", handleDocument);
@@ -388,6 +541,11 @@ export function registerLegalTextRoutes(ctx) {
   app.post("/api/legal-text/citations/export", (req, res) => handleExport(req.body ?? {}, res));
   app.post("/api/legal-text/citations/revisit", (req, res) => handleRevisit(req.body ?? {}, res));
   app.get("/api/legal-text/citations/graph", (req, res) => handleGraph(req.query ?? {}, res));
+  app.post("/api/legal-text/credentials", handleCredentialIssue);
+  app.get("/api/legal-text/credentials", handleCredentialList);
+  app.post("/api/legal-text/credentials/revoke", handleCredentialRevoke);
+  app.post("/api/legal-text/credentials/authenticate", handleCredentialAuthenticate);
+  app.get("/api/legal-text/credentials/rejections", handleCredentialRejections);
 }
 
 export default { registerLegalTextRoutes };
