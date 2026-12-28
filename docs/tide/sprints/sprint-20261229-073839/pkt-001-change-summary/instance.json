@@ -1,0 +1,181 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-001-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change agent-rbac-role-inheritance-evidence 收尾归档：执行 openspec archive agent-rbac-role-inheritance-evidence --yes 将 change 目录 5 个文件原样移入 openspec/changes/archive/2026-12-29-agent-rbac-role-inheritance-evidence/（9/9 任务已勾），主规格 openspec/specs/agent-rbac-role-inheritance/spec.md 已由 pkt-022 早期同步、归档判定 Specs already in sync 零改动；归档前后复跑 A1/A2 自包含判据 8/8 pass 与真 PostgreSQL 独立临时 schema + 真 Express loopback HTTP 探针（PASS A1/A2、RBAC_ROLE_INHERITANCE pass），Goal Loop 扫描对本 change 与故事 us-rbac-role-inheritance 命中由 1 降为 0，蓝图 strict 通过（39 story(ies), version 60），故事 links.changes 仍指向本 change、status 保持 ready、scenarioCoverage declared=2/missing=[]。",
+    "changes": [
+      {
+        "area": "openspec/changes/agent-rbac-role-inheritance-evidence/ → openspec/changes/archive/2026-12-29-agent-rbac-role-inheritance-evidence/",
+        "description": "执行 openspec archive agent-rbac-role-inheritance-evidence --yes：Task status: ✓ Complete；change 目录 5 个文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/agent-rbac-role-inheritance/spec.md、tasks.md，9/9 任务已勾）原样移入归档目录（逐文件与 HEAD 内容比对 identical），活跃区不再残留该 change；归档 acceptance.yaml 保留供蓝图统计 scenarioCoverage（declared=2、missing=[]）。CLI 对 proposal.md Why 段超过 1000 字符给出非阻断 warning，未改写原文件。"
+      },
+      {
+        "area": "openspec/specs/agent-rbac-role-inheritance/spec.md",
+        "description": "归档合并时 delta 的 6 条 Requirement 已与主规格逐块一致（pkt-022 早期同步），openspec archive 输出 Specs already in sync; no files changed（Totals: + 0, ~ 0, - 0, → 0），主规格零改动；openspec validate agent-rbac-role-inheritance --type spec --strict 输出 Specification 'agent-rbac-role-inheritance' is valid（exit 0），归档条目在 openspec validate --archived --strict --json 中 valid=true、issues=[]。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-073839/pkt-001-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例：写入 summary、changes、verification、risks、followUps 与 refs，version 由 0.1.0 置为 1.0.0、status 由 draft 置为 review，changelog 追加本次记录，保留 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/rbac-role-inheritance.test.mjs（归档前与归档后各跑一次）",
+        "result": "exit 0：tests 8 / pass 8 / fail 0 / cancelled 0 / skipped 0（岗位声明收窄继承面与删除声明恢复；运行期越界兜底与条件团队授权；validateRoleDeclaration 越界点名；resourceCovers 子集语义；保存面越界 400 ROLE_OUT_OF_TEAM_SCOPE 点名不落库、裸 id ROLE_TEAM_REQUIRED、前缀冲突 ROLE_TEAM_MISMATCH、裸 id + teamId 归一化；保存面 + 裁决联动 A1；跨团队同名岗位不串味；岗位主标识解析）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-rbac-role-inheritance.mjs --all（归档后复跑）",
+        "result": "exit 0：PASS us-rbac-role-inheritance A1 — 团队继承允许 → 岗位声明 B/E 收窄（A/D 拒）→ 删除声明恢复（A/D 放行）；PASS us-rbac-role-inheritance A2 — 越界条目 400 点名拒收（工具/动作/通配/裸 id）→ 无越界行落库 → 运行期越界声明仍拒；RBAC_ROLE_INHERITANCE pass —— 本机 PostgreSQL 127.0.0.1:5432（TIDE_PG_*）独立临时 schema（跑完 DROP）+ 真 Express loopback HTTP",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-role-inheritance-evidence --strict（归档前）",
+        "result": "exit 0：Change 'agent-rbac-role-inheritance-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-role-inheritance-evidence（归档前 / 归档后）",
+        "result": "归档前 exit 0：agent-rbac-role-inheritance-evidence: 2 scenario declaration(s) valid；归档后 exit 0：agent-rbac-role-inheritance-evidence: no acceptance.yaml scenarios (ok)（该脚本只扫活跃区，归档 acceptance.yaml 随目录原样保留）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change agent-rbac-role-inheritance-evidence（归档前）",
+        "result": "exit 0：ensure-purpose: agent-rbac-role-inheritance-evidence 已在 delta spec 带 Purpose（或无需补齐）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive agent-rbac-role-inheritance-evidence --yes",
+        "result": "exit 0：Task status: ✓ Complete；Specs to update: agent-rbac-role-inheritance: update；delta Purpose 被忽略的 warning（主规格已有 Purpose）；Totals: + 0, ~ 0, - 0, → 0；Specs already in sync; no files changed.；Change 'agent-rbac-role-inheritance-evidence' archived as '2026-12-29-agent-rbac-role-inheritance-evidence'.；proposal.md Why 段 >1000 字符为非阻断 warning",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-role-inheritance --type spec --strict（归档后主规格）",
+        "result": "exit 0：Specification 'agent-rbac-role-inheritance' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json（筛选 2026-12-29-agent-rbac-role-inheritance-evidence）",
+        "result": "条目 {\"id\":\"2026-12-29-agent-rbac-role-inheritance-evidence\",\"type\":\"change\",\"valid\":true,\"issues\":[],\"durationMs\":1}；全量 1759 条中 invalid=505（历史归档既有欠账）致整体 exit 1，与本包无关",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "exit 0：product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 60；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"agent-rbac\", limit: 200, ref: \"HEAD\" })'（归档前 / 归档后）",
+        "result": "归档前 stats blueprintsScanned=1 activeChangesScanned=11 changeGaps=11 storyGaps=15 total=26，命中 1 条（change:agent-rbac-role-inheritance-evidence 收尾归档候选）；归档后 stats activeChangesScanned=10 changeGaps=10 storyGaps=15 total=25，对 agent-rbac-role-inheritance-evidence 与 us-rbac-role-inheritance 命中 0 条（故事 no-carrier 缺口已消除，change 归档缺口消除）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product agent-rbac（核对 us-rbac-role-inheritance）",
+        "result": "exit 0：故事 changes[0].changeId=agent-rbac-role-inheritance-evidence、scenarioCoverage {total:2, declared:2, missing:[]}、verdict=ready、missingEvidence=[A1,A2]、reasons=[evidence_missing]（证据由 Tide gate/verdict 按 acceptance.yaml 结算，属正常流程）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "exit 1：offenders 为 8 个并行活跃 change（agent-rbac-host-routes-catalog-evidence 10/10、agent-rbac-single-decision-point-evidence 9/9、bench-rubric-config-evidence 13/13、gov-politics-watermark-regression-evidence 6/6、investment-research-alert-delivery-log-evidence 12/12、investment-research-caliber-diff-evidence 15/15、ops-incident-20261228-0052-node-cheap-6-6443 1/1、sentiment-analysis-gold-eval-evidence 11/11），agent-rbac-role-inheritance-evidence 已不在 offender 列表，超出本包 scope 未改动",
+        "status": "failed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "exit 1：12 处违反均为基线既有欠账（如 us-bench-obs-* 跨仓 change 引用、facet-bench-observation-readface 缺 ## Stories 等），输出中 0 处涉及 agent-rbac-role-inheritance，未在本包范围修改",
+        "status": "failed"
+      },
+      {
+        "command": "validateInstance(objects, docs/tide/sprints/sprint-20261229-073839/pkt-001-change-summary)（lib/object-templates/store.js）",
+        "result": "ok=true，errors=[]，warnings=[]，checks=[no-placeholder-markers, refs-resolve]；refs 全部解析存在，blocks 含 summary/changes/verification/risks/followUps，无占位符标记",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无输出（无空白/冲突标记错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本包只做收尾归档与摘要对象补全，未改任何运行时实现；岗位缺省继承/只许收窄/越界拒收行为沿用基线既有实现（lib/rbac-roles.js、lib/rbac-decision.js、facet/rbac-routes.js 零改动）。",
+      "故事 us-rbac-role-inheritance 的 status 仍为 ready，未手改蓝图；tide-blueprint 归档后仍显示 missingEvidence=[A1,A2]、reasons=[evidence_missing]（gateVerdict=null），是否升为 verified 由 Tide gate/verdict 按 acceptance.yaml 与实测证据判定。",
+      "归档 change 的 proposal.md / tasks.md 保留创建时叙述（tasks.md 的 Workflow follow-up 仍写归档时确认 spec 同步），未回改历史文本；当前状态以主规格、归档目录与本摘要为准。",
+      "proposal.md 的 Why 段超过 1000 字符，openspec archive 给出非阻断 warning，未阻断 validate --strict 与归档；delta 的 Purpose 被忽略（主规格已有 Purpose）亦为 warning。",
+      "仓库级检查仍有与本 change 无关的既有欠账：scripts/test-openspec-archive-hygiene.mjs 失败于 8 个并行活跃 change 全勾未归档；check-product-blueprint.mjs changes --strict 失败于 12 处跨仓/未登记 change 引用（0 处涉及本 change）；openspec validate --archived 全量 1759 条中 invalid=505（历史欠账）；均超出本包 scope 未改动。",
+      "本工作树初始无 node_modules，验证时按同批惯例临时软链 /Users/chengsishi/finddata/paas/node_modules（.gitignore 已忽略，不入库），验证后已移除；后续复跑需保证依赖可解析。",
+      "开包时工作树已存在未提交改动 .facet-acp-sessions.json（运行时会话状态），本包未触碰、未纳入变更。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 agent-rbac-role-inheritance-evidence 证据结算通过后，us-rbac-role-inheritance 可按证据晋级（不要手改蓝图 status）。",
+      "并行收尾包完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认 complete-but-open offender 列表清零。",
+      "后续若改动 lib/rbac-roles.js、lib/rbac-decision.js 或 facet/rbac-routes.js 的岗位声明保存/裁决逻辑，需重跑 node --test test/rbac-role-inheritance.test.mjs 与 node scripts/test-rbac-role-inheritance.mjs --all 确认口径未漂移。",
+      "其他工作包若修改 product-blueprints/agent-rbac.yaml 追加 history，保持 us-rbac-role-inheritance 的 links.changes 指向 agent-rbac-role-inheritance-evidence（归档目录同样计入搜索空间）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-role-inheritance-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-role-inheritance-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks-md",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-role-inheritance-evidence/tasks.md"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-role-inheritance-evidence/specs/agent-rbac-role-inheritance/spec.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/agent-rbac-role-inheritance/spec.md"
+    },
+    {
+      "id": "agent-rbac-blueprint",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "rbac-roles",
+      "path": "../../../../../lib/rbac-roles.js"
+    },
+    {
+      "id": "rbac-decision",
+      "path": "../../../../../lib/rbac-decision.js"
+    },
+    {
+      "id": "rbac-routes",
+      "path": "../../../../../facet/rbac-routes.js"
+    },
+    {
+      "id": "rbac-role-inheritance-tests",
+      "path": "../../../../../test/rbac-role-inheritance.test.mjs"
+    },
+    {
+      "id": "rbac-role-inheritance-probe",
+      "path": "../../../../../scripts/test-rbac-role-inheritance.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-001 完成 change agent-rbac-role-inheritance-evidence 收尾归档：openspec archive agent-rbac-role-inheritance-evidence --yes 将 change（9/9 任务已勾）原样移入 openspec/changes/archive/2026-12-29-agent-rbac-role-inheritance-evidence/，主规格已早期同步（Specs already in sync; no files changed）；复跑自包含判据 8/8 pass、真 PG 临时 schema + Express loopback HTTP 探针 PASS A1/A2（RBAC_ROLE_INHERITANCE pass）、主规格/蓝图 strict 校验通过、归档条目 valid=true、Goal Loop 对本 change 与故事命中 0；补全本变更摘要对象实例（status=review）并记录真实命令输出"
+    }
+  ]
+}
