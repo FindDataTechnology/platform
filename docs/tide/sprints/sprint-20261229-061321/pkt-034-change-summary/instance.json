@@ -1,0 +1,207 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-034-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change team-self-iteration-usage-evidence 收尾归档：执行 openspec archive team-self-iteration-usage-evidence --yes 将 change 目录（tasks.md 12 项全部已勾、acceptance.yaml 3 条场景声明、proposal.md、delta spec）移入 openspec/changes/archive/2026-12-29-team-self-iteration-usage-evidence/，并把 4 条 ADDED Requirement 合并进新建主规格 openspec/specs/team-self-iteration-usage-evidence/spec.md；归档前后复跑 us-tb-self-iteration-usage 的 A1 / A2 / A3 三条场景探针均 pass、22 条相关单测全通过、team-builder 蓝图 strict 通过（9 story(ies), version 7），主规格与归档条目 openspec validate strict valid；未改运行时行为、未改蓝图（故事 status 保持 ready，未手改 verified），并按 doc-change-summary@1.0.0 补全本变更摘要对象实例。",
+    "changes": [
+      {
+        "area": "openspec/changes/team-self-iteration-usage-evidence/ → openspec/changes/archive/2026-12-29-team-self-iteration-usage-evidence/",
+        "description": "执行 openspec archive team-self-iteration-usage-evidence --yes：Task status: ✓ Complete；change 目录 5 个文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/team-self-iteration-usage-evidence/spec.md、tasks.md）原样移入归档目录，活跃区不再残留该 change（来源证据「12 项已勾但仍在活跃区」闭合）；归档 acceptance.yaml 保留供 tide-blueprint 继续统计 scenarioCoverage（declared=3、missing=[]）。归档时 openspec 输出一条非阻断 warning：proposal.md 的 Why section 超过 1000 字符，未改写原始文本。"
+      },
+      {
+        "area": "openspec/specs/team-self-iteration-usage-evidence/spec.md",
+        "description": "openspec archive 合并 delta spec 新建主规格（+ 4 added Requirements：迭代周期到点产出带证据的优化建议单进拍板队列且未批准前配置零变化 / 建议批准落地后下一周期复验三态且证据不足不得宣称改善 / 数据不足或台账缺失如实报「证据不足，不提案」不凑建议单 / 故事场景判据以真实实现的可复跑探针为证据并双侧登记）；openspec validate team-self-iteration-usage-evidence --strict 输出 Specification is valid（exit 0），归档条目在 openspec validate --archived --strict --json 中 valid=true、issues=[]。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-034-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例（blocks 的 summary/changes/verification/risks/followUps 与 13 条 refs），version 由 0.1.0 置为 1.0.0、status 由 draft 置为 review，changelog 追加本次记录，保留 id/template/objectType/kind 字段不变。"
+      },
+      {
+        "area": "无运行时/蓝图改动（范围克制）",
+        "description": "本包为收尾归档：未修改 lib/team-usage-iteration.js、server/team-usage-iteration.js、scripts/test-team-usage-iteration-stories.mjs 的既有实现；未改 product-blueprints/team-builder.yaml（当前 version 7，us-tb-self-iteration-usage 的 links.changes 已含 team-self-iteration-usage-evidence，故事 status 保持 ready）；未改历史归档或台账来伪造完成。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-team-usage-iteration-stories.mjs --story us-tb-self-iteration-usage --scenario A1（归档前 + 归档后各一次）",
+        "result": "两次均 exit 0，输出 `pass us-tb-self-iteration-usage.A1: 周期到点产出带证据建议单（轮次 4 / 失败 3 / 失败率 0.75 / 工具调用 3 / 采纳 1 / 驳回 1 / 成本 0.4；证据引用 4 轮+2 轨迹+2 拍板）进 owner 拍板队列；未批准前配置 diff 为空`（真实 SQLite schema v162 + 回环 HTTP 路由）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-team-usage-iteration-stories.mjs --story us-tb-self-iteration-usage --scenario A2（归档前 + 归档后各一次）",
+        "result": "两次均 exit 0，输出 `pass us-tb-self-iteration-usage.A2: 批准落地后下一周期三态复验：改善分支=改善；未见改善分支=未见改善；证据不足分支=证据不足（证据不足时 claimImproved=false 且不宣称改善）`",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-team-usage-iteration-stories.mjs --story us-tb-self-iteration-usage --scenario A3（归档前 + 归档后各一次）",
+        "result": "两次均 exit 0，输出 `pass us-tb-self-iteration-usage.A3: 数据不足（1 轮）报「证据不足，不提案」且拍板队列零新增；台账缺失（member_turn_events 缺表）同样如实报证据不足、不凑建议单`",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/team-usage-iteration.test.mjs test/team-usage-iteration-routes.test.mjs test/owner-inbox-consequence.test.mjs",
+        "result": "tests 22 / suites 5 / pass 22 / fail 0 / cancelled 0 / skipped 0（exit 0，duration_ms 4470.7）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs team-self-iteration-usage-evidence",
+        "result": "归档前：`team-self-iteration-usage-evidence: 3 scenario declaration(s) valid`（exit 0）；归档后：`team-self-iteration-usage-evidence: no acceptance.yaml scenarios (ok)`（exit 0；该脚本只扫活跃区，归档 acceptance.yaml 随目录原样保留）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate team-self-iteration-usage-evidence --strict（归档前）",
+        "result": "Change 'team-self-iteration-usage-evidence' is valid（exit 0）；openspec status 显示 3/4 artifacts complete（design 为空，同型 story-evidence change 一致）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change team-self-iteration-usage-evidence",
+        "result": "ensure-purpose: team-self-iteration-usage-evidence 已在 delta spec 带 Purpose（或无需补齐）（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/story-evidence-decl.test.js",
+        "result": "tests 8 / pass 8 / fail 0（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/team-builder.yaml（归档前 + 归档后各一次）",
+        "result": "两次均 exit 0：`product-blueprints/team-builder.yaml: OK — 9 story(ies), version 7` + `✔ strict 通过`",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive team-self-iteration-usage-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: team-self-iteration-usage-evidence: create；Applying changes to openspec/specs/team-self-iteration-usage-evidence/spec.md: + 4 added；Totals: + 4, ~ 0, - 0, → 0；Specs updated successfully.；Change 'team-self-iteration-usage-evidence' archived as '2026-12-29-team-self-iteration-usage-evidence'.（exit 0；另有一条非阻断 warning：proposal.md Why section should not exceed 1000 characters）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate team-self-iteration-usage-evidence --strict（归档后主规格）",
+        "result": "Specification 'team-self-iteration-usage-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json（筛选 2026-12-29-team-self-iteration-usage-evidence）",
+        "result": "条目 {\"id\":\"2026-12-29-team-self-iteration-usage-evidence\",\"type\":\"change\",\"valid\":true,\"issues\":[],\"durationMs\":13}",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product team-builder（核对 us-tb-self-iteration-usage）",
+        "result": "归档后故事仍识别 changes[0].changeId=team-self-iteration-usage-evidence、scenarioCoverage {total:3, declared:3, missing:[]}、verdict=ready、declaredStatus=ready；reasons 仅 evidence_missing（A1, A2, A3；待 Tide gate 按归档 acceptance.yaml 结算）；gateSource=ledger；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "本 change 已不在 complete-but-open offender 列表（剩余 22 个并行活跃 change 尚未归档，属既有欠账）；整体 fail 1 仅因该列表非空，超出本包 scope 未改动",
+        "status": "failed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "exit 1，11 处违反均为基线既有欠账（如 us-bench-obs-* 跨仓 change 引用、facet-bench-observation-readface 场景声明等），输出中 0 处涉及 team-self-iteration-usage-evidence，未在本包范围修改",
+        "status": "failed"
+      },
+      {
+        "command": "validateInstance(objects, docs/tide/sprints/sprint-20261229-061321/pkt-034-change-summary)（lib/object-templates/store.js）",
+        "result": "ok=true，errors=[]，warnings=[]，checks=[no-placeholder-markers, refs-resolve]；13 条 refs 全部解析存在，blocks 含 summary/changes/verification/risks/followUps，无占位符标记",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      },
+      {
+        "command": "worktree 依赖前置（临时软链，gitignored）",
+        "result": "worktree 初始无 node_modules，A1 探针报 `ERR_MODULE_NOT_FOUND: Cannot find package 'express'`（exit 1）；随后 `ln -s /Users/chengsishi/finddata/paas/node_modules node_modules`（node_modules 在 .gitignore:6 被忽略，git status 不显示），上述探针与单测得以真实运行；未伪造通过",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "验证依赖临时软链的共享 node_modules（/Users/chengsishi/finddata/paas/node_modules）；worktree 初始无依赖时探针会因 Cannot find package 'express' 退出 1，说明本包探针在无依赖环境不能独立运行（已如实记录，未伪造通过）。",
+      "归档后 tide-blueprint 仍显示 us-tb-self-iteration-usage 的 evidence_missing（A1/A2/A3 covered=false、gateVerdict=null），证据要由 Tide gate 按归档 acceptance.yaml 产出，属正常流程而非阻塞；story verdict/declaredStatus 保持 ready，未手改 verified。",
+      "归档时 openspec 对 proposal.md 输出一条非阻断 warning（Why section 超过 1000 字符），原始 proposal 文本未改写。",
+      "仓库级检查仍有与本 change 无关的既有欠账：scripts/test-openspec-archive-hygiene.mjs 失败于 22 个并行活跃 change 全勾未归档；check-product-blueprint.mjs changes --strict 有 11 处基线违反（0 处涉及 team-self-iteration-usage-evidence），均超出本包 scope 未改动。",
+      "本 change 未产出 design.md（openspec status 3/4 artifacts，design 为空），与同型 story-evidence change 一致，未阻断 openspec validate --strict 与 openspec archive。",
+      "归档后 check-story-acceptance-decl.mjs team-self-iteration-usage-evidence 只扫活跃区返回 `no acceptance.yaml scenarios (ok)`；归档 acceptance.yaml 随目录保留，归档条目由 openspec validate --archived --strict --json 核验 valid=true。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 team-self-iteration-usage-evidence 证据结算通过后，us-tb-self-iteration-usage 可按证据晋级（不要手改蓝图 status）。",
+      "并行收尾包完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs 与 node scripts/check-product-blueprint.mjs changes --strict，确认仓库级 complete-but-open offender 与基线跨仓 change 引用清零。",
+      "其他工作包若修改 product-blueprints/team-builder.yaml 追加 history，保持 us-tb-self-iteration-usage 的 links.changes 指向 team-self-iteration-usage-evidence（归档目录同样计入搜索空间）。",
+      "复查证据时可复跑 node scripts/test-team-usage-iteration-stories.mjs --story us-tb-self-iteration-usage --scenario A1|A2|A3（需存在 node_modules 依赖）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-team-self-iteration-usage-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-team-self-iteration-usage-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks-md",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-team-self-iteration-usage-evidence/tasks.md"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-team-self-iteration-usage-evidence/specs/team-self-iteration-usage-evidence/spec.md"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/team-self-iteration-usage-evidence/spec.md"
+    },
+    {
+      "id": "team-builder-blueprint",
+      "path": "../../../../../product-blueprints/team-builder.yaml"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-team-usage-iteration-stories.mjs"
+    },
+    {
+      "id": "acceptance-decl-script",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    },
+    {
+      "id": "usage-iteration-lib",
+      "path": "../../../../../lib/team-usage-iteration.js"
+    },
+    {
+      "id": "usage-iteration-server",
+      "path": "../../../../../server/team-usage-iteration.js"
+    },
+    {
+      "id": "usage-iteration-unit-test",
+      "path": "../../../../../test/team-usage-iteration.test.mjs"
+    },
+    {
+      "id": "usage-iteration-routes-test",
+      "path": "../../../../../test/team-usage-iteration-routes.test.mjs"
+    },
+    {
+      "id": "owner-inbox-consequence-test",
+      "path": "../../../../../test/owner-inbox-consequence.test.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-034 完成 team-self-iteration-usage-evidence 收尾归档：openspec archive 归档至 openspec/changes/archive/2026-12-29-team-self-iteration-usage-evidence/ 并新建主规格 openspec/specs/team-self-iteration-usage-evidence/spec.md，归档前后复跑 A1/A2/A3 场景探针与 22 条单测通过、team-builder 蓝图 strict 通过，补全变更摘要对象实例并记录真实输出与遗留风险"
+    }
+  ]
+}
