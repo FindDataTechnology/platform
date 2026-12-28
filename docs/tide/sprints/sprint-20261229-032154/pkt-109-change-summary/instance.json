@@ -1,0 +1,130 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-109-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-a-apply-executor（本地执行器代跑投递：云端只存意图，兼容层写路径）基于当前 main（origin/main 2b2ef0526a，career 蓝图 v20）重新补齐故事证据载体：蓝图挂 links.changes=career-apply-executor-evidence + 2 条场景声明 + 真跑判据（兄弟仓 fd-recruitment-mcp@3686a6b 与 fd-recruitment-bridge@3549a9c 的 pytest、Python 探针与 2026-12-29 回执），两条验收场景判据真跑通过；全程未触碰上次落地冲突的 lib/rbac-host-routes.js、rbac/services/facet-host.json、server.js，且经 git merge-file 预演与最新 main 无冲突。",
+    "changes": [
+      {
+        "area": "product-blueprints/career.yaml",
+        "description": "为 us-a-apply-executor 登记 links.changes: [career-apply-executor-evidence]，并在 history 末尾追加 {version: 20, date: '2026-12-29'} 登记条目；故事正文、2 条验收场景与 status: draft 保持不变。为避开并行包在最新 main 顶部的 version 抬升（v18→v20）与 history 顶部追加区，本分支不改 version 行、历史条目置于数组末尾，防止落地合并冲突。"
+      },
+      {
+        "area": "openspec/changes/career-apply-executor-evidence/",
+        "description": "新增故事证据载体 change：.openspec.yaml、acceptance.yaml（2 条 dotted 场景声明，target 为 node scripts/test-career-stories.mjs --story us-a-apply-executor --scenario <id>）、proposal.md（Why/What/判据口径/诚实边界/非目标）、specs/career-apply-executor-evidence/spec.md（1 条 Requirement + 3 个 Scenario）、tasks.md（改动/已跑验证/诚实边界/follow-up）、receipts/apply-executor-2026-12-29.json（两兄弟仓提交号与 13 个关键文件 sha256、两条场景实测结果、3 条 honest_boundaries）。"
+      },
+      {
+        "area": "scripts/test-career-stories.mjs",
+        "description": "新增 us-a-apply-executor 两条场景判据 helper（约 199 行：定位兄弟仓 fd-recruitment-mcp/fd-recruitment-bridge 与可用 Python、跑 pytest 场景用例、调用 Python 探针、校验 2026-12-29 回执 schema/date/subjects/acc_a_apply_1/acc_a_apply_2）并在 CHECKS 增加 us-a-apply-executor.acc-a-apply-1 / acc-a-apply-2 两个入口；插入点避开最新 main 在 585 行与文件末尾的新增块。"
+      },
+      {
+        "area": "scripts/probe-recruitment-apply-executor.py",
+        "description": "新增真跑探针（临时 SQLite FD_RECRUITMENT_DB + 本地 fixture + 注入 transport，不发外网请求、不写兄弟仓；--capture-receipt 可复现回执）：真调云端 intents.create/confirm/claim_next/start/finish、confirmation.issue_token/verify_token、verify_device_token、_append_result_event/_result_state 与执行器 runtime.validate_intent/execute_intent/run、confirmation.verify_token；验证设备绑定、5 分钟一次性确认令牌、禁传 Cookie/密码/简历字段、不开入站端口（socket.bind/listen 0 次 + bridge 包静态扫描 0 处）、七键结果信封、未确认/过期/复用/篡改拒绝、unknown 人工核对不自动重试。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-109-change-summary/instance.json",
+        "description": "补全本工作包必选 change-summary 对象实例（blocks/refs/changelog），status 置 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-apply-executor --scenario acc-a-apply-1",
+        "result": "pass us-a-apply-executor.acc-a-apply-1: pytest mcp(31 passed in 0.42s) bridge(54 passed, 53 subtests passed in 0.07s)；apply-executor probe ok: acc-a-apply-1 device_bound=True token_reuse=confirmation_reused inbound_bind=0 inbound_listen=0 leak=False result_keys=7 outcome=submitted cloud_state=succeeded；回执 openspec/changes/career-apply-executor-evidence/receipts/apply-executor-2026-12-29.json（2026-12-29，mcp@3686a6b / bridge@3549a9c）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-apply-executor --scenario acc-a-apply-2",
+        "result": "pass us-a-apply-executor.acc-a-apply-2: pytest mcp(26 passed in 0.85s) bridge(20 passed, 2 subtests passed in 0.04s)；apply-executor probe ok: acc-a-apply-2 unconfirmed_claim=empty missing_token=confirmation_invalid expired=confirmation_expired reuse=confirmation_reused unknown=unknown/ACTION_UNCONFIRMED apply_calls=1 recreate=duplicate_intent；回执未确认/过期令牌拒绝与 unknown 不自动重试一致",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs career-apply-executor-evidence",
+        "result": "career-apply-executor-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "/opt/homebrew/bin/openspec validate career-apply-executor-evidence --strict",
+        "result": "Change 'career-apply-executor-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --check scripts/test-career-stories.mjs && /opt/homebrew/bin/python3 -m py_compile scripts/probe-recruitment-apply-executor.py && git diff --check",
+        "result": "三条均 exit 0，无输出（syntax ok / py_compile ok / diff-check clean）",
+        "status": "passed"
+      },
+      {
+        "command": "git merge-file --diff3 -p <ours> <HEAD:a4e0d22bb3> <origin/main:2b2ef0526a>（product-blueprints/career.yaml 与 scripts/test-career-stories.mjs）",
+        "result": "product-blueprints/career.yaml merge exit=0 conflicts=0；scripts/test-career-stories.mjs merge exit=0 conflicts=0（与最新 main 预演无冲突）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "工作树内 node scripts/check-product-blueprint.mjs --strict product-blueprints/career.yaml 报 1 条 STRICT_WARN_VERSION_NOT_BUMPED（上一版 18 → 本版 18）：为避开与移动中的 main（并行包已把 career 蓝图抬到 v20 并在 history 顶部追加条目）合并冲突，本分支刻意不改 version 行与 history 顶部，仅追加 links.changes 与 history 末尾条目；集成后提交内容与工作树一致时该告警不再触发（届时蓝图随最新 main 为 v20）。",
+      "诚实边界（D5 遗留）：fd-recruitment-bridge runtime.validate_intent 目前只校验 device_id、confirmation_token 存在与 payload_hash 一致，尚未在 execute_intent 接线 confirmation.verify_token；云端与执行器的 confirmation.verify_token 本身已实测签名/过期/jti 一次性校验（confirmation_expired / confirmation_reused / confirmation_invalid），回执 executor_runtime_calls_verify_token=false 如实登记。",
+      "「拒绝并回报缺失项」实现口径为七键结果信封 error_code=confirmation_invalid（缺 confirmation_token / payload_hash 不符）、device_mismatch、forbidden_intake_field，无独立 missing[] 字段；回执以 missing_field=confirmation_token 登记。",
+      "intents.create 回包的 payload_hash（带空格 JSON 序列化）与 claim/确认令牌使用的紧凑 JSON 规范化哈希口径不同，确认页与执行器各自闭环；未改兄弟仓实现。",
+      "判据依赖本机兄弟仓检出 ~/finddata/fd-recruitment-mcp 与 ~/finddata/fd-recruitment-bridge 及 /opt/homebrew/bin/python3（含 pytest/pydantic/yaml）；缺失会明确报红，不伪造通过。fd-recruitment-mcp 工作树含 harness 生成的未跟踪 .facet* 文件，回执 worktree_clean=false 如实记录。"
+    ],
+    "followUps": [
+      "集成落地 career-apply-executor-evidence 后，按流程把 specs/career-apply-executor-evidence/spec.md 合并进 openspec/specs/。",
+      "兄弟仓 fd-recruitment-mcp / fd-recruitment-bridge 行为或 fixture 变化时，重跑 scripts/probe-recruitment-apply-executor.py --capture-receipt 重新采集带日期回执并更新判据。",
+      "如需闭合执行器端 execute_intent 的 verify_token 接线（设计 D5 遗留），在 fd-recruitment-bridge 仓单独提 change；本包未越界修改兄弟仓。",
+      "story us-a-apply-executor 的完成状态由 Tide 在集成验证后结算，本包未改其 status（保持 draft）与验收场景正文。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "career-blueprint",
+      "path": "../../../../../product-blueprints/career.yaml"
+    },
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/career-apply-executor-evidence/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/career-apply-executor-evidence/specs/career-apply-executor-evidence/spec.md"
+    },
+    {
+      "id": "acceptance-decl",
+      "path": "../../../../../openspec/changes/career-apply-executor-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/career-apply-executor-evidence/tasks.md"
+    },
+    {
+      "id": "receipt",
+      "path": "../../../../../openspec/changes/career-apply-executor-evidence/receipts/apply-executor-2026-12-29.json"
+    },
+    {
+      "id": "probe-script",
+      "path": "../../../../../scripts/probe-recruitment-apply-executor.py"
+    },
+    {
+      "id": "story-checks",
+      "path": "../../../../../scripts/test-career-stories.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-109 基于当前 main（origin/main 2b2ef0526a，career 蓝图 v20）重新补齐 us-a-apply-executor 故事证据载体：蓝图 links.changes 登记 + history 末尾条目、acceptance.yaml 2 条场景声明、真跑探针与 2026-12-29 回执、test-career-stories 两条场景判据；acc-a-apply-1/2 真跑通过，merge-file 预演与最新 main 无冲突；补全 blocks/refs 并将 status 置 review。"
+    }
+  ]
+}

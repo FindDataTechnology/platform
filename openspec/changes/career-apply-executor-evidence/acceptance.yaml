@@ -1,0 +1,12 @@
+# career us-a-apply-executor 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-a-apply-executor
+    scenario: acc-a-apply-1
+    kind: command-succeeds
+    target: node scripts/test-career-stories.mjs --story us-a-apply-executor --scenario acc-a-apply-1
+    expect: "pass"
+  - story: us-a-apply-executor
+    scenario: acc-a-apply-2
+    kind: command-succeeds
+    target: node scripts/test-career-stories.mjs --story us-a-apply-executor --scenario acc-a-apply-2
+    expect: "pass"
