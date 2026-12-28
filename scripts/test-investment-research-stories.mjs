@@ -128,6 +128,20 @@ const ALERT_BACKTEST_RECEIPT_FILE = (() => {
   return active;
 })();
 const ALERT_BACKTEST_RECEIPT_DATE = "2026-12-29";
+const ALERT_DELIVERY_STORY = "us-inv-alert-delivery-log";
+const ALERT_DELIVERY_RECEIPT_REL = "receipts/alert-delivery-log-2026-12-29.json";
+const ALERT_DELIVERY_RECEIPT_FILE = (() => {
+  const active = `openspec/changes/investment-research-alert-delivery-log-evidence/${ALERT_DELIVERY_RECEIPT_REL}`;
+  if (existsSync(path.join(ROOT, active))) return active;
+  try {
+    const dir = readdirSync(path.join(ROOT, "openspec", "changes", "archive"))
+      .find((n) => n.endsWith("-investment-research-alert-delivery-log-evidence"));
+    if (dir) return `openspec/changes/archive/${dir}/${ALERT_DELIVERY_RECEIPT_REL}`;
+  } catch { /* archive dir not present yet */ }
+  return active;
+})();
+const ALERT_DELIVERY_RECEIPT_DATE = "2026-12-29";
+const ALERT_DELIVERY_UNREACHABLE_RE = /network_error|fetch failed|ECONNREFUSED/i;
 const AGENT_CAPABILITY_SET = {
   schema: "capability-set/1",
   selected: [
@@ -1042,7 +1056,8 @@ async function alertBacktestAcc2() {
 
 // ── us-inv-alert-delivery-log：订阅告警的投递有回执日志 ─────────────────────
 // acc-inv-ad-1：某订阅已触发过的告警 → 查投递日志，每条含触发时间、投递时间与
-//              渠道回执状态（真实路由 + 真实 webhook 渠道回执，不编造）。
+//              渠道回执状态（带日期回执：2026-12-29 真实 loopback HTTP 路由 +
+//              真实 webhook 渠道回执，不编造）。
 // acc-inv-ad-2：一次投递失败（渠道不可达）→ 日志可见失败且含原因；渠道恢复后
 //              重试成功 → 同一告警出现补投记录（原失败记录保留）。
 
@@ -1067,7 +1082,7 @@ async function startAlertHookSink(port = 0) {
   return {
     received,
     port: actual,
-    url: `http://127.0.0.1:${actual}`,
+    url: `http://127.0.0.1:${actual}/alerts`,
     close: () => {
       server.closeAllConnections?.();
       return new Promise((resolve) => server.close(resolve));
@@ -1075,7 +1090,8 @@ async function startAlertHookSink(port = 0) {
   };
 }
 
-function alertRouteHarness(log) {
+/** Real loopback HTTP server hosting the real delivery-log routes. */
+async function startAlertDeliveryRouteServer(log) {
   const routes = { get: [], post: [] };
   const app = {
     get: (pattern, handler) => { routes.get.push({ pattern, handler }); },
@@ -1099,74 +1115,300 @@ function alertRouteHarness(log) {
     }
     return null;
   };
-  return async (method, pathname, { body = {}, query = {} } = {}) => {
-    const hit = match(method, pathname);
-    if (!hit) return { statusCode: 404, body: { ok: false, error: { code: "ROUTE_NOT_FOUND" } } };
-    let statusCode = 200;
-    let json;
-    const res = {
-      status(code) { statusCode = code; return this; },
-      json(payload) { json = payload; return this; },
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    const send = (code, payload) => {
+      if (res.writableEnded) return;
+      res.statusCode = code;
+      res.setHeader("content-type", "application/json; charset=utf-8");
+      res.end(JSON.stringify(payload));
     };
-    await hit.handler({ params: hit.params, query, body }, res);
-    return { statusCode, body: json };
+    let raw = "";
+    req.on("data", (chunk) => { raw += chunk; });
+    req.on("end", async () => {
+      let body = {};
+      if (raw.trim()) {
+        try { body = JSON.parse(raw); } catch { return send(400, { ok: false, error: { code: "INVALID_JSON" } }); }
+      }
+      const hit = match(req.method.toLowerCase(), url.pathname);
+      if (!hit) return send(404, { ok: false, error: { code: "ROUTE_NOT_FOUND" } });
+      let statusCode = 200;
+      let answered = false;
+      const resShim = {
+        status(code) { statusCode = code; return this; },
+        json(payload) { answered = true; send(statusCode, payload); return this; },
+      };
+      try {
+        await hit.handler(
+          { params: hit.params, query: Object.fromEntries(url.searchParams.entries()), body },
+          resShim,
+        );
+        if (!answered) send(500, { ok: false, error: { code: "NO_RESPONSE" } });
+      } catch (err) {
+        if (!answered) send(500, { ok: false, error: { code: "INTERNAL", message: String(err?.message ?? err) } });
+      }
+    });
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+  const call = async (method, routePath, body) => {
+    const res = await fetch(`${base}${routePath}`, {
+      method: method.toUpperCase(),
+      headers: { "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { statusCode: res.status, body: await res.json() };
   };
+  return { call, close: () => new Promise((resolve) => server.close(resolve)) };
+}
+
+function loadAlertDeliveryReceipt() {
+  try {
+    return load(ALERT_DELIVERY_RECEIPT_FILE);
+  } catch (e) {
+    fail(`投递日志回执读不出（${ALERT_DELIVERY_RECEIPT_FILE}）：${e?.message ?? e}`);
+  }
+}
+
+// 单条投递日志的判据本体（返回问题列表）：已送达须有投递时间 + 回执 status=delivered；
+// 失败须 deliveredAt=null + 回执 status=failed + 非空 failureReason。
+function judgeAlertDeliveryEntry(entry, where) {
+  const problems = [];
+  if (typeof entry?.triggeredAt !== "string" || !Number.isFinite(Date.parse(entry.triggeredAt))) {
+    problems.push(`${where}.triggeredAt 缺失/非法：${JSON.stringify(entry?.triggeredAt)}`);
+  }
+  if (typeof entry?.channel !== "string" || !entry.channel) problems.push(`${where}.channel 缺失`);
+  if (entry?.status === "delivered") {
+    if (typeof entry?.deliveredAt !== "string" || !Number.isFinite(Date.parse(entry.deliveredAt))) {
+      problems.push(`${where}.deliveredAt 缺失/非法（已送达应有投递时间）：${JSON.stringify(entry?.deliveredAt)}`);
+    }
+    if (entry?.receipt?.status !== "delivered") {
+      problems.push(`${where}.receipt.status=${JSON.stringify(entry?.receipt?.status)}（应 delivered）`);
+    }
+    if (entry?.failureReason != null) problems.push(`${where} 已送达却带 failureReason`);
+  } else if (entry?.status === "failed") {
+    if (entry?.deliveredAt !== null) {
+      problems.push(`${where}.deliveredAt=${JSON.stringify(entry?.deliveredAt)}（失败投递不得有投递时间）`);
+    }
+    if (entry?.receipt?.status !== "failed") {
+      problems.push(`${where}.receipt.status=${JSON.stringify(entry?.receipt?.status)}（应 failed）`);
+    }
+    if (typeof entry?.failureReason !== "string" || !entry.failureReason.length) {
+      problems.push(`${where}.failureReason 缺失（失败必须可见且含原因）`);
+    }
+  } else {
+    problems.push(`${where}.status=${JSON.stringify(entry?.status)}（应 delivered/failed）`);
+  }
+  return problems;
+}
+
+// acc-inv-ad-1 判据本体（对带日期回执载荷断言，返回问题列表）。
+function judgeAlertDeliveryReceiptAcc1(receipt) {
+  const problems = [];
+  if (receipt?.schema !== "investment-alert-delivery-log-receipt/1") {
+    problems.push(`回执 schema=${JSON.stringify(receipt?.schema)}（应 investment-alert-delivery-log-receipt/1）`);
+  }
+  if (receipt?.receipt_date !== ALERT_DELIVERY_RECEIPT_DATE) {
+    problems.push(`回执缺日期/日期不符：receipt_date=${JSON.stringify(receipt?.receipt_date)}（应 ${ALERT_DELIVERY_RECEIPT_DATE}）`);
+  }
+  if (receipt?.story !== ALERT_DELIVERY_STORY) problems.push(`回执 story=${JSON.stringify(receipt?.story)}`);
+  if (receipt?.transport !== "loopback-http") {
+    problems.push(`回执 transport=${JSON.stringify(receipt?.transport)}（应 loopback-http 真实路由）`);
+  }
+  const fixtureAlerts = receipt?.fixture?.alerts;
+  const expectedIds = Array.isArray(fixtureAlerts) ? fixtureAlerts.map((a) => a?.alertId) : [];
+  if (expectedIds.length !== 2) problems.push(`回执 fixture.alerts=${expectedIds.length} 条（应 2）`);
+  const acc1 = receipt?.acc_1 ?? {};
+  if (!Array.isArray(acc1.triggers) || acc1.triggers.length !== 2) {
+    problems.push(`acc_1.triggers 应 2 条（实得 ${acc1.triggers?.length}）`);
+  } else {
+    for (const [i, t] of acc1.triggers.entries()) {
+      if (t?.http_status !== 201) problems.push(`acc_1.triggers[${i}].http_status=${t?.http_status}（应 201）`);
+      const e = t?.body?.entries?.[0];
+      for (const p of judgeAlertDeliveryEntry(e, `acc_1.triggers[${i}].entries[0]`)) problems.push(p);
+      if (e?.status !== "delivered") problems.push(`acc_1.triggers[${i}] 状态=${JSON.stringify(e?.status)}（应 delivered）`);
+    }
+  }
+  if (acc1.webhook_received !== 2) problems.push(`acc_1.webhook_received=${acc1.webhook_received}（应 2 次真实 POST）`);
+  if (JSON.stringify(acc1.webhook_ids) !== JSON.stringify(expectedIds)) {
+    problems.push(`acc_1.webhook_ids=${JSON.stringify(acc1.webhook_ids)}（应 ${JSON.stringify(expectedIds)}）`);
+  }
+  const log = acc1.delivery_log ?? {};
+  if (log.http_status !== 200) problems.push(`acc_1.delivery_log.http_status=${log.http_status}（应 200）`);
+  const entries = log.body?.entries;
+  if (!Array.isArray(entries) || entries.length !== 2) {
+    problems.push(`acc_1 投递日志应 2 条（实得 ${entries?.length}）`);
+  } else {
+    for (const [i, e] of entries.entries()) {
+      for (const p of judgeAlertDeliveryEntry(e, `acc_1.entries[${i}]`)) problems.push(p);
+      if (e?.status !== "delivered") problems.push(`acc_1.entries[${i}].status=${JSON.stringify(e?.status)}（应 delivered）`);
+      if (e?.receipt?.status !== "delivered") problems.push(`acc_1.entries[${i}].receipt.status=${JSON.stringify(e?.receipt?.status)}（应 delivered）`);
+      if (e?.channel !== "webhook") problems.push(`acc_1.entries[${i}].channel=${JSON.stringify(e?.channel)}（应 webhook）`);
+      if (e?.alertId !== expectedIds[i]) problems.push(`acc_1.entries[${i}].alertId=${JSON.stringify(e?.alertId)}（应 ${JSON.stringify(expectedIds[i])}）`);
+      if (e?.triggeredAt !== fixtureAlerts?.[i]?.triggeredAt) {
+        problems.push(`acc_1.entries[${i}].triggeredAt=${JSON.stringify(e?.triggeredAt)}（应 ${JSON.stringify(fixtureAlerts?.[i]?.triggeredAt)}）`);
+      }
+    }
+  }
+  return problems;
+}
+
+// acc-inv-ad-2 判据本体（对带日期回执载荷断言，返回问题列表）。
+function judgeAlertDeliveryReceiptAcc2(receipt) {
+  const problems = [];
+  if (receipt?.schema !== "investment-alert-delivery-log-receipt/1") {
+    problems.push(`回执 schema=${JSON.stringify(receipt?.schema)}`);
+  }
+  if (receipt?.receipt_date !== ALERT_DELIVERY_RECEIPT_DATE) {
+    problems.push(`回执缺日期/日期不符：receipt_date=${JSON.stringify(receipt?.receipt_date)}（应 ${ALERT_DELIVERY_RECEIPT_DATE}）`);
+  }
+  if (receipt?.story !== ALERT_DELIVERY_STORY) problems.push(`回执 story=${JSON.stringify(receipt?.story)}`);
+  if (receipt?.transport !== "loopback-http") {
+    problems.push(`回执 transport=${JSON.stringify(receipt?.transport)}（应 loopback-http 真实路由）`);
+  }
+  const retryAlert = receipt?.fixture?.retry_alert ?? {};
+  const acc2 = receipt?.acc_2 ?? {};
+  const failedEntry = acc2.failed_trigger?.body?.entries?.[0];
+  if (acc2.failed_trigger?.http_status !== 201) {
+    problems.push(`acc_2.failed_trigger.http_status=${acc2.failed_trigger?.http_status}（应 201）`);
+  }
+  for (const p of judgeAlertDeliveryEntry(failedEntry, "acc_2.failed_trigger.entries[0]")) problems.push(p);
+  if (failedEntry?.status !== "failed") problems.push(`acc_2 失败触发状态=${JSON.stringify(failedEntry?.status)}（应 failed）`);
+  if (!ALERT_DELIVERY_UNREACHABLE_RE.test(failedEntry?.failureReason ?? "")) {
+    problems.push(`acc_2 失败原因未含渠道不可达信息：${JSON.stringify(failedEntry?.failureReason)}`);
+  }
+  const failedLog = acc2.failed_log ?? {};
+  const failedLogEntries = failedLog.body?.entries;
+  if (failedLog.http_status !== 200 || !Array.isArray(failedLogEntries) || failedLogEntries.length !== 1) {
+    problems.push(`acc_2.failed_log 应 200 且 1 条失败记录（实得 ${failedLog.http_status}/${failedLogEntries?.length}）`);
+  } else {
+    for (const p of judgeAlertDeliveryEntry(failedLogEntries[0], "acc_2.failed_log.entries[0]")) problems.push(p);
+    if (failedLogEntries[0]?.status !== "failed" || failedLogEntries[0]?.deliveredAt !== null) {
+      problems.push("acc_2.failed_log 未显示失败（或失败记录带了投递时间）");
+    }
+    if (!ALERT_DELIVERY_UNREACHABLE_RE.test(failedLogEntries[0]?.failureReason ?? "")) {
+      problems.push(`acc_2.failed_log 失败原因缺渠道不可达信息：${JSON.stringify(failedLogEntries[0]?.failureReason)}`);
+    }
+    if (failedLogEntries[0]?.deliveryId !== failedEntry?.deliveryId) {
+      problems.push("acc_2.failed_log 与失败触发回执的 deliveryId 不一致");
+    }
+  }
+  const retry = acc2.retry ?? {};
+  const retryEntry = retry.body?.entries?.[0];
+  if (retry.http_status !== 200) problems.push(`acc_2.retry.http_status=${retry.http_status}（应 200）`);
+  for (const p of judgeAlertDeliveryEntry(retryEntry, "acc_2.retry.entries[0]")) problems.push(p);
+  if (retryEntry?.kind !== "redelivery") problems.push(`acc_2.retry kind=${JSON.stringify(retryEntry?.kind)}（应 redelivery）`);
+  if (retryEntry?.attempt !== 2) problems.push(`acc_2.retry attempt=${JSON.stringify(retryEntry?.attempt)}（应 2）`);
+  if (!failedEntry?.deliveryId || retryEntry?.redeliveryOf !== failedEntry.deliveryId) {
+    problems.push(`补投记录未指向原失败回执 deliveryId（redeliveryOf=${JSON.stringify(retryEntry?.redeliveryOf)}）`);
+  }
+  if (retryEntry?.status !== "delivered" || retryEntry?.receipt?.status !== "delivered") {
+    problems.push(`acc_2.retry 重试成功后应为 delivered（实得 ${JSON.stringify(retryEntry?.status)}）`);
+  }
+  if (retryEntry?.triggeredAt !== retryAlert.triggeredAt) {
+    problems.push(`补投记录触发时间=${JSON.stringify(retryEntry?.triggeredAt)}（应 ${JSON.stringify(retryAlert.triggeredAt)}）`);
+  }
+  if (acc2.redelivery_webhook_received !== 1) {
+    problems.push(`acc_2.redelivery_webhook_received=${acc2.redelivery_webhook_received}（应 1 次真实补投 POST）`);
+  }
+  const finalLog = acc2.final_log ?? {};
+  const finalEntries = finalLog.body?.entries;
+  if (finalLog.http_status !== 200 || !Array.isArray(finalEntries) || finalEntries.length !== 2) {
+    problems.push(`acc_2.final_log 应有 2 条（原失败+补投，实得 ${finalEntries?.length}）`);
+  } else {
+    if (finalEntries[0]?.status !== "failed" || finalEntries[0]?.deliveryId !== failedEntry?.deliveryId) {
+      problems.push("原失败记录未被保留");
+    }
+    if (finalEntries[1]?.kind !== "redelivery" || finalEntries[1]?.status !== "delivered" ||
+        finalEntries[1]?.alertId !== finalEntries[0]?.alertId) {
+      problems.push("补投记录缺失或与失败记录不是同一告警");
+    }
+    if (finalEntries[0]?.triggeredAt !== finalEntries[1]?.triggeredAt) {
+      problems.push("补投记录与原告警的触发时间不一致");
+    }
+  }
+  if (acc2.retry_again?.http_status !== 409 || acc2.retry_again?.body?.error?.code !== "NO_FAILED_DELIVERY") {
+    problems.push(`acc_2.retry_again 应 409 NO_FAILED_DELIVERY（实得 ${acc2.retry_again?.http_status} ${JSON.stringify(acc2.retry_again?.body?.error?.code)}）`);
+  }
+  return problems;
 }
 
 async function checkAlertDeliveryLog() {
   const need = (cond, msg) => { if (!cond) fail(msg); };
+
+  // 1) 带日期回执结构断言 + 负例自证（回执由 capture-investment-research-alert-delivery-log.mjs
+  //    经真实 loopback HTTP 路由 + 真实 webhook sink 生成）。
+  const receipt = loadAlertDeliveryReceipt();
+  const receiptProblems = judgeAlertDeliveryReceiptAcc1(receipt);
+  if (receiptProblems.length) fail(receiptProblems.join("；"));
+  const receiptMutations = [
+    ["回执去日期", (r) => { delete r.receipt_date; }],
+    ["回执改日期", (r) => { r.receipt_date = "2026-12-28"; }],
+    ["投递时间置空", (r) => { r.acc_1.delivery_log.body.entries[0].deliveredAt = null; }],
+    ["回执状态改 failed", (r) => { r.acc_1.delivery_log.body.entries[0].receipt.status = "failed"; }],
+    ["触发时间改错", (r) => { r.acc_1.delivery_log.body.entries[0].triggeredAt = "2026-12-28T21:00:00.000Z"; }],
+    ["日志删掉一条", (r) => { r.acc_1.delivery_log.body.entries.pop(); }],
+    ["webhook 收到数改 0", (r) => { r.acc_1.webhook_received = 0; }],
+  ];
+  for (const [name, mutate] of receiptMutations) {
+    const clone = structuredClone(receipt);
+    mutate(clone);
+    if (!judgeAlertDeliveryReceiptAcc1(clone).length) fail(`负例未变红：${name}仍判通过`);
+  }
+
+  // 2) 真实实现路径复跑：真实 lib + 真实 REST 路由经真实 loopback HTTP 调用 + 真实 webhook sink。
   const sink = await startAlertHookSink();
-  const clock = Date.UTC(2026, 11, 28, 2, 0, 0);
-  configureChannelRuntime({ env: () => ({ NOTIFY_WEBHOOK_URL: `${sink.url}/alerts` }), fetchImpl: globalThis.fetch });
+  configureChannelRuntime({ env: () => ({ NOTIFY_WEBHOOK_URL: sink.url }), fetchImpl: globalThis.fetch });
   const logDir = mkdtempSync(path.join(os.tmpdir(), "inv-alert-log-"));
+  const clock = Date.UTC(2026, 11, 28, 2, 0, 0);
   const log = createAlertDeliveryLog({ now: () => clock, file: path.join(logDir, "log.json") });
+  const routes = await startAlertDeliveryRouteServer(log);
   try {
-    const call = alertRouteHarness(log);
-    const triggeredAt1 = "2026-12-28T02:00:00.000Z";
-    const triggeredAt2 = "2026-12-28T02:05:00.000Z";
-    const first = await call("post", "/api/investment-research/alerts/trigger", {
-      body: {
-        alertId: "alt:story-1",
-        subscriptionId: "sub-story",
-        series: "000001_close",
-        title: "000001_close 跌破 10 日线",
-        triggeredAt: triggeredAt1,
-        channels: ["webhook"],
-      },
-    });
-    need(first.statusCode === 201 && first.body?.ok === true,
-      `触发接口失败：${first.statusCode} ${JSON.stringify(first.body)}`);
-    need(first.body.entries?.[0]?.status === "delivered",
-      `首条告警投递状态=${JSON.stringify(first.body.entries?.[0]?.status)}（应 delivered）`);
-    const second = await call("post", "/api/investment-research/alerts/trigger", {
-      body: {
-        alertId: "alt:story-2",
-        subscriptionId: "sub-story",
-        series: "000300_close",
-        triggeredAt: triggeredAt2,
-        channels: ["webhook"],
-      },
-    });
-    need(second.statusCode === 201, `第二条告警触发失败：${second.statusCode} ${JSON.stringify(second.body)}`);
+    const fixtureAlerts = receipt.fixture.alerts;
+    for (const [i, alert] of fixtureAlerts.entries()) {
+      const res = await routes.call("post", "/api/investment-research/alerts/trigger", alert);
+      need(res.statusCode === 201 && res.body?.ok === true,
+        `触发接口失败：${res.statusCode} ${JSON.stringify(res.body)}`);
+      need(res.body.entries?.[0]?.status === "delivered",
+        `首条告警投递状态=${JSON.stringify(res.body.entries?.[0]?.status)}（应 delivered）`);
+      need(res.body.entries[0].triggeredAt === alert.triggeredAt, `triggeredAt 与触发传入不一致（第 ${i + 1} 条）`);
+    }
     need(sink.received.length === 2, `真实 webhook 渠道收到 ${sink.received.length} 次 POST（应 2 次）`);
-    need(sink.received[0]?.body?.id === "alt:story-1" && sink.received[0]?.body?.event === "investment_research.alert",
+    need(sink.received[0]?.body?.id === fixtureAlerts[0].alertId &&
+         sink.received[1]?.body?.id === fixtureAlerts[1].alertId &&
+         sink.received[0]?.body?.event === "investment_research.alert",
       "真实 webhook 载荷与告警不一致");
 
-    const read = await call("get", "/api/investment-research/alerts/delivery-log", { query: { subscriptionId: "sub-story" } });
+    const read = await routes.call("get",
+      `/api/investment-research/alerts/delivery-log?subscriptionId=${encodeURIComponent(receipt.fixture.subscription_id)}`);
     need(read.statusCode === 200 && read.body?.ok === true, `查投递日志失败：${read.statusCode} ${JSON.stringify(read.body)}`);
     const entries = read.body.entries ?? [];
-    need(entries.length === 2, `订阅 sub-story 的投递日志 ${entries.length} 条（应 2 条）`);
+    need(entries.length === 2, `订阅 ${receipt.fixture.subscription_id} 的投递日志 ${entries.length} 条（应 2 条）`);
     for (const [i, e] of entries.entries()) {
-      need(typeof e.triggeredAt === "string" && Number.isFinite(Date.parse(e.triggeredAt)),
-        `entries[${i}].triggeredAt 缺失/非法：${JSON.stringify(e.triggeredAt)}`);
-      need(typeof e.deliveredAt === "string" && Number.isFinite(Date.parse(e.deliveredAt)),
-        `entries[${i}].deliveredAt 缺失/非法：${JSON.stringify(e.deliveredAt)}`);
-      need(e.receipt?.status === "delivered",
-        `entries[${i}].receipt.status=${JSON.stringify(e.receipt?.status)}（应 delivered）`);
+      const problems = judgeAlertDeliveryEntry(e, `entries[${i}]`);
+      if (problems.length) fail(problems.join("；"));
+      need(e.status === "delivered" && e.receipt?.status === "delivered",
+        `entries[${i}] 状态=${JSON.stringify(e.status)}/${JSON.stringify(e.receipt?.status)}（应 delivered）`);
       need(e.channel === "webhook", `entries[${i}].channel=${JSON.stringify(e.channel)}（应 webhook）`);
+      need(e.alertId === fixtureAlerts[i].alertId, `entries[${i}].alertId=${JSON.stringify(e.alertId)}（应 ${fixtureAlerts[i].alertId}）`);
+      need(e.triggeredAt === fixtureAlerts[i].triggeredAt, "投递日志的触发时间与触发时传入不一致");
     }
-    need(entries[0].triggeredAt === triggeredAt1 && entries[1].triggeredAt === triggeredAt2,
-      "投递日志的触发时间与触发时传入不一致");
+
+    // 负例自证：真实响应篡改后同一判据必须判红。
+    const mutatedDeliveredAt = structuredClone(read.body);
+    mutatedDeliveredAt.entries[0].deliveredAt = null;
+    if (!judgeAlertDeliveryEntry(mutatedDeliveredAt.entries[0], "entries[0]").length) {
+      fail("负例未变红：真实响应 deliveredAt 置空仍判通过");
+    }
+    const mutatedReceipt = structuredClone(read.body);
+    mutatedReceipt.entries[1].receipt.status = "failed";
+    if (!judgeAlertDeliveryEntry(mutatedReceipt.entries[1], "entries[1]").length) {
+      fail("负例未变红：真实响应 receipt.status 改 failed 仍判通过");
+    }
 
     // 可见面：投研详情页（壹座 + 谦面）都挂载日志区并读这个接口
     const section = readText("web/src/components/domain/AlertDeliveryLogSection.tsx");
@@ -1177,55 +1419,84 @@ async function checkAlertDeliveryLog() {
       need(src.includes("/api/investment-research/alerts/delivery-log"), `${file} 未接投递日志接口`);
       need(src.includes("alertDeliveryLog"), `${file} 未把投递日志传给 DomainSolutionView`);
     }
-    return `订阅 sub-story 两条触发告警经真实 webhook 渠道投递（2 次真实 loopback HTTP POST），投递日志 ${entries.length} 条逐条含 triggeredAt / deliveredAt / receipt.status=delivered；投研详情页（web + 谦面）已挂载日志区并读该接口`;
+    return `回执 date=${receipt.receipt_date}（loopback-http）+ 真实 loopback HTTP 路由复跑：订阅 ${receipt.fixture.subscription_id} 两条触发告警经真实 webhook 渠道投递（2 次真实 POST），投递日志 ${entries.length} 条逐条含 triggeredAt / deliveredAt / receipt.status=delivered；投研详情页（web + 谦面）已挂载日志区并读该接口；回执与真实响应负例（去日期/改日期/投递时间置空/回执状态改 failed/触发时间改错/删条目/webhook 数 0）均判红`;
   } finally {
     configureChannelRuntime({ env: () => ({}), fetchImpl: null });
+    await routes.close();
     await sink.close();
   }
 }
 
 async function checkAlertDeliveryRetry() {
   const need = (cond, msg) => { if (!cond) fail(msg); };
-  // 先占一个端口再关掉 → 该端口上无人监听（渠道不可达）
+
+  // 1) 带日期回执断言 + 负例自证。
+  const receipt = loadAlertDeliveryReceipt();
+  const receiptProblems = judgeAlertDeliveryReceiptAcc2(receipt);
+  if (receiptProblems.length) fail(receiptProblems.join("；"));
+  const receiptMutations = [
+    ["回执去日期", (r) => { delete r.receipt_date; }],
+    ["失败记录带上投递时间", (r) => { r.acc_2.failed_trigger.body.entries[0].deliveredAt = "2026-12-28T22:10:01.000Z"; }],
+    ["失败记录抹掉原因", (r) => { r.acc_2.failed_trigger.body.entries[0].failureReason = ""; }],
+    ["查日志不显示失败", (r) => { r.acc_2.failed_log.body.entries[0].status = "delivered"; }],
+    ["补投记录 kind 改 initial", (r) => { r.acc_2.retry.body.entries[0].kind = "initial"; }],
+    ["补投未指向原失败回执", (r) => { r.acc_2.retry.body.entries[0].redeliveryOf = "adl:wrong"; }],
+    ["补投丢投递时间", (r) => { r.acc_2.retry.body.entries[0].deliveredAt = null; }],
+    ["最终日志只剩补投（原失败被覆盖）", (r) => { r.acc_2.final_log.body.entries.shift(); }],
+    ["再次重试状态改 200", (r) => { r.acc_2.retry_again.http_status = 200; }],
+  ];
+  for (const [name, mutate] of receiptMutations) {
+    const clone = structuredClone(receipt);
+    mutate(clone);
+    if (!judgeAlertDeliveryReceiptAcc2(clone).length) fail(`负例未变红：${name}仍判通过`);
+  }
+
+  // 2) 真实实现路径复跑：真实 loopback HTTP 路由 + 真实 webhook 渠道（先不可达，再恢复）。
   const probe = await startAlertHookSink();
   const port = probe.port;
   await probe.close();
-
   configureChannelRuntime({ env: () => ({ NOTIFY_WEBHOOK_URL: `http://127.0.0.1:${port}/alerts` }), fetchImpl: globalThis.fetch });
   const clock = Date.UTC(2026, 11, 28, 3, 0, 0);
   const log = createAlertDeliveryLog({ now: () => clock });
-  const call = alertRouteHarness(log);
+  const routes = await startAlertDeliveryRouteServer(log);
   let sink = null;
   try {
-    const triggeredAt = "2026-12-28T03:00:00.000Z";
-    const failed = await call("post", "/api/investment-research/alerts/trigger", {
-      body: {
-        alertId: "alt:retry-1",
-        subscriptionId: "sub-retry",
-        series: "000300_close",
-        triggeredAt,
-        channels: ["webhook"],
-      },
-    });
+    const retryAlert = receipt.fixture.retry_alert;
+    const triggeredAt = retryAlert.triggeredAt;
+    const failed = await routes.call("post", "/api/investment-research/alerts/trigger", retryAlert);
     need(failed.statusCode === 201, `触发接口失败：${failed.statusCode} ${JSON.stringify(failed.body)}`);
     const failEntry = failed.body.entries?.[0];
+    for (const p of judgeAlertDeliveryEntry(failEntry, "failed.entries[0]")) fail(p);
     need(failEntry?.status === "failed", `不可达渠道应判 failed，实得 ${JSON.stringify(failEntry?.status)}`);
     need(failEntry.deliveredAt === null, "失败投递不得有 deliveredAt（未送达）");
     need(failEntry.receipt?.status === "failed", `失败回执 receipt.status=${JSON.stringify(failEntry.receipt?.status)}（应 failed）`);
-    need(typeof failEntry.failureReason === "string" && failEntry.failureReason.length > 0, "失败记录缺 failureReason");
-    need(/network_error|fetch failed|ECONNREFUSED/i.test(failEntry.failureReason),
+    need(ALERT_DELIVERY_UNREACHABLE_RE.test(failEntry.failureReason ?? ""),
       `失败原因不含渠道不可达信息：${failEntry.failureReason}`);
 
-    const afterFail = await call("get", "/api/investment-research/alerts/delivery-log", { query: { alertId: "alt:retry-1" } });
+    const afterFail = await routes.call("get",
+      `/api/investment-research/alerts/delivery-log?alertId=${encodeURIComponent(retryAlert.alertId)}`);
     need(afterFail.statusCode === 200, `查日志失败：${afterFail.statusCode}`);
     need(afterFail.body.entries?.length === 1 && afterFail.body.entries[0].status === "failed", "查日志未显示失败记录");
-    need(/network_error|fetch failed|ECONNREFUSED/i.test(afterFail.body.entries[0].failureReason ?? ""),
-      "查日志的失败记录缺失败原因");
+    need(ALERT_DELIVERY_UNREACHABLE_RE.test(afterFail.body.entries[0].failureReason ?? ""), "查日志的失败记录缺失败原因");
+    need(afterFail.body.entries[0].deliveredAt === null, "查日志的失败记录不应有 deliveredAt");
+
+    // 负例自证：真实失败响应篡改后同一判据必须判红。
+    const fakeDelivered = structuredClone(failed.body);
+    fakeDelivered.entries[0].deliveredAt = "2026-12-28T03:00:01.000Z";
+    if (!judgeAlertDeliveryEntry(fakeDelivered.entries[0], "entries[0]").length) {
+      fail("负例未变红：失败记录带上 deliveredAt 仍判通过");
+    }
+    const noReason = structuredClone(afterFail.body);
+    noReason.entries[0].failureReason = "";
+    if (!judgeAlertDeliveryEntry(noReason.entries[0], "entries[0]").length) {
+      fail("负例未变红：失败记录抹掉原因仍判通过");
+    }
 
     // 渠道恢复：同一端口启动真实 HTTP sink → 重试成功 → 同一告警追加补投记录
     sink = await startAlertHookSink(port);
     configureChannelRuntime({ env: () => ({ NOTIFY_WEBHOOK_URL: `http://127.0.0.1:${port}/alerts` }), fetchImpl: globalThis.fetch });
-    const retried = await call("post", "/api/investment-research/alerts/alt:retry-1/retry", { body: { channel: "webhook" } });
+    const retried = await routes.call("post",
+      `/api/investment-research/alerts/${encodeURIComponent(retryAlert.alertId)}/retry`, { channel: "webhook" });
     need(retried.statusCode === 200, `重试接口失败：${retried.statusCode} ${JSON.stringify(retried.body)}`);
     const redelivery = retried.body.entries?.[0];
     need(redelivery?.kind === "redelivery", `重试记录 kind=${JSON.stringify(redelivery?.kind)}（应 redelivery）`);
@@ -1236,7 +1507,8 @@ async function checkAlertDeliveryRetry() {
     need(redelivery.triggeredAt === triggeredAt, "补投记录触发时间应与原告警一致");
     need(sink.received.length === 1, `真实渠道收到补投 POST ${sink.received.length} 次（应 1 次）`);
 
-    const finalLog = await call("get", "/api/investment-research/alerts/delivery-log", { query: { alertId: "alt:retry-1" } });
+    const finalLog = await routes.call("get",
+      `/api/investment-research/alerts/delivery-log?alertId=${encodeURIComponent(retryAlert.alertId)}`);
     const entries = finalLog.body.entries ?? [];
     need(entries.length === 2, `重试后同一告警应有 2 条记录（原失败+补投），实得 ${entries.length}`);
     need(entries[0].status === "failed" && entries[0].deliveryId === failEntry.deliveryId, "原失败记录未被保留");
@@ -1245,13 +1517,15 @@ async function checkAlertDeliveryRetry() {
     need(entries[0].triggeredAt === entries[1].triggeredAt, "补投记录与原告警的触发时间不一致");
 
     // 再次重试没有失败可补 → 409 NO_FAILED_DELIVERY（不造伪记录）
-    const again = await call("post", "/api/investment-research/alerts/alt:retry-1/retry", { body: {} });
+    const again = await routes.call("post",
+      `/api/investment-research/alerts/${encodeURIComponent(retryAlert.alertId)}/retry`, {});
     need(again.statusCode === 409 && again.body?.error?.code === "NO_FAILED_DELIVERY",
       `无失败可重试应 409 NO_FAILED_DELIVERY，实得 ${again.statusCode} ${JSON.stringify(again.body)}`);
 
-    return `渠道不可达（127.0.0.1:${port} 关闭）→ 失败记录 failureReason=${failEntry.failureReason}、deliveredAt=null；同端口恢复真实 webhook 后重试成功 → 同一告警 alt:retry-1 追加补投记录（kind=redelivery、attempt=${redelivery.attempt}、redeliveryOf=${redelivery.redeliveryOf}），原失败记录保留；再次重试 409 NO_FAILED_DELIVERY`;
+    return `回执 date=${receipt.receipt_date}（loopback-http）+ 真实 loopback HTTP 路由复跑：渠道不可达（127.0.0.1:${port} 关闭）→ 失败记录 failureReason=${failEntry.failureReason}、deliveredAt=null；同端口恢复真实 webhook 后重试成功 → 同一告警 ${retryAlert.alertId} 追加补投记录（kind=redelivery、attempt=${redelivery.attempt}、redeliveryOf=${redelivery.redeliveryOf}），原失败记录保留；再次重试 409 NO_FAILED_DELIVERY；回执与真实响应负例（去日期/失败带投递时间/抹掉原因/查日志改 delivered/补投 kind 改 initial/redeliveryOf 改错/补投丢时间/原失败被覆盖/再次重试改 200）均判红`;
   } finally {
     configureChannelRuntime({ env: () => ({}), fetchImpl: null });
+    await routes.close();
     if (sink) await sink.close();
   }
 }

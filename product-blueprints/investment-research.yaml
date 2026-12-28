@@ -57,7 +57,7 @@
 #
 # 首版落库 version 1；对解析字段的实质修订按版本纪律抬 version + 追加 history。
 schema: product-blueprint/v1
-version: 12
+version: 13
 updated: 2026-12-29
 
 vision: >-
@@ -256,6 +256,8 @@ user_stories:
     status: draft
     roles: [r-inv-analyst, r-agent-builder]
     domains: [investment-research]
+    links:
+      changes: [investment-research-alert-delivery-log-evidence]
     acceptance:
       - id: acc-inv-ad-1
         given: 某订阅已触发过的告警
@@ -309,6 +311,22 @@ user_stories:
         then: 目标行为——被拒绝并明确提示「写入需要单独授权」；今天只有 faq 散文声明（:1254-1255），无带日期的拒绝回执（错误码 + 响应文本），拿到回执前本场景不可判过
 
 history:
+  - version: 13
+    date: 2026-12-29
+    note: >-
+      us-inv-alert-delivery-log 挂 investment-research-alert-delivery-log-evidence：补齐故事验收载体
+      （前序 pkt-088 / pkt-044 已落地的投递日志实现 lib/alert-delivery-log.js + REST 路由
+      server/routes/investment-alert-delivery-log.js + webhook 渠道失败原因保留 + 壹座/谦面投研详情页
+      AlertDeliveryLogSection 不变）；新增 scripts/capture-investment-research-alert-delivery-log.mjs
+      经真实 loopback HTTP 路由（真实 createAlertDeliveryLog + JSON 文件落盘）与真实 loopback webhook
+      sink 采集 2026-12-29 带日期回执（同订阅两条告警投递日志逐条含 triggeredAt/deliveredAt/
+      receipt.status=delivered；渠道不可达失败记录 failureReason=network_error: fetch failed
+      (ECONNREFUSED) 且 deliveredAt=null，同端口恢复后重试成功同一告警追加 kind=redelivery 补投记录
+      保留原失败，再次重试 409 NO_FAILED_DELIVERY），回执入档
+      openspec/changes/investment-research-alert-delivery-log-evidence/receipts/alert-delivery-log-2026-12-29.json；
+      acc-inv-ad-1/acc-inv-ad-2 判据升级为回执结构断言 + 负例自证 + 真实 loopback HTTP 复跑
+      （scripts/test-investment-research-stories.mjs），acceptance.yaml 声明 2 条场景并双侧登记
+      links.changes；故事正文/验收/status 保持 draft，不手改 verified。
   - version: 12
     date: 2026-12-29
     note: >-

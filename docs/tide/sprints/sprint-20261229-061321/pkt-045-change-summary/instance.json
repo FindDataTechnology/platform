@@ -1,0 +1,159 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-045-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为投资研究蓝图故事 us-inv-alert-delivery-log（订阅告警的投递有回执日志）补齐故事证据载体：既有实现（lib/alert-delivery-log.js + server/routes/investment-alert-delivery-log.js + webhook 渠道失败原因保留 + 壹座/谦面投递日志区）核验通过；新增 capture 脚本经真实 loopback HTTP 路由与真实 loopback webhook sink 生成 2026-12-29 带日期回执；acc-inv-ad-1/acc-inv-ad-2 判据升级为回执结构断言 + 负例自证 + 真实 loopback HTTP 复跑；新增 story-evidence change investment-research-alert-delivery-log-evidence，并在 product-blueprints/investment-research.yaml 双侧登记 links.changes（version 12→13，追加 history v13），故事正文/验收/status 保持 draft 未手改 verified。",
+    "changes": [
+      {
+        "area": "scripts/capture-investment-research-alert-delivery-log.mjs",
+        "description": "新增带日期回执采集脚本：起真实 loopback HTTP 路由（真实 registerInvestmentAlertDeliveryLogRoutes + 真实 createAlertDeliveryLog，JSON 文件真实落盘）并连真实 loopback webhook sink（真实 lib/notification-channels 投递）。acc-inv-ad-1：订阅 sub-delivery-story 触发两条告警（alt:delivery-story-1 / alt:delivery-story-2）→ sink 实收 2 次 POST → GET /api/investment-research/alerts/delivery-log?subscriptionId=sub-delivery-story 返回 2 条，逐条含 triggeredAt / deliveredAt / receipt.status=delivered。acc-inv-ad-2：webhook 指向无监听端口（渠道不可达）触发 alt:delivery-story-retry → 失败记录 failureReason=network_error: fetch failed (ECONNREFUSED)、deliveredAt=null、receipt.status=failed；同端口恢复真实 sink 后 POST /alerts/alt:delivery-story-retry/retry 成功追加 kind=redelivery、attempt=2、redeliveryOf=原失败 deliveryId 的补投记录，原失败记录保留；再次重试 409 NO_FAILED_DELIVERY。写出 receipts/alert-delivery-log-2026-12-29.json。"
+      },
+      {
+        "area": "scripts/test-investment-research-stories.mjs",
+        "description": "升级 us-inv-alert-delivery-log.acc-inv-ad-1 / .acc-inv-ad-2 判据：新增回执路径常量（兼容 active 与 archive）、judgeAlertDeliveryEntry / judgeAlertDeliveryReceiptAcc1 / judgeAlertDeliveryReceiptAcc2 判据本体；读取带日期回执做结构断言并做负例自证（acc-1：去日期/改日期/投递时间置空/回执状态改 failed/触发时间改错/删条目/webhook 数改 0；acc-2：去日期/失败带投递时间/抹掉原因/查日志改 delivered/补投 kind 改 initial/redeliveryOf 改错/补投丢时间/原失败被覆盖/再次重试改 200 均判红）；用回执 fixture 经真实 loopback HTTP 路由（startAlertDeliveryRouteServer，替换原进程内 handler harness）+ 真实 webhook sink 复跑两条场景并与回执双路径一致。"
+      },
+      {
+        "area": "openspec/changes/investment-research-alert-delivery-log-evidence/",
+        "description": "新增 story-evidence 载体 change：.openspec.yaml、acceptance.yaml（2 条 command-succeeds 场景声明指向 scripts/test-investment-research-stories.mjs --story us-inv-alert-delivery-log --scenario acc-inv-ad-1/2）、proposal.md、tasks.yaml（含 review_verify: combined 与 implement/verify 任务）、tasks.md（1.1-1.4 与 2.1-2.8 全勾，附 closeout workflow follow-up）、specs/investment-research-alert-delivery-log-evidence/spec.md（3 条 Requirement / 3 条 Scenario）、receipts/alert-delivery-log-2026-12-29.json（2026-12-29 真实 loopback HTTP 回执，storage.alerts=3/entries=4）。"
+      },
+      {
+        "area": "product-blueprints/investment-research.yaml",
+        "description": "为 us-inv-alert-delivery-log 登记 links.changes: [investment-research-alert-delivery-log-evidence]；version 12→13，updated 2026-12-29，追加 history v13；故事正文、acceptance 文本与 status: draft 均保持不变（未手改 verified，未改动历史归档）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-045-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例：写入 blocks 的 summary / changes / verification / risks / followUps，refs 指向 evidence change 文件、回执、蓝图、capture 脚本、场景判据脚本与既有实现/单测；version 0.1.0→1.0.0，status draft→review，changelog 追加本次记录，保留 id / template / objectType / kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/capture-investment-research-alert-delivery-log.mjs",
+        "result": "captured openspec/changes/investment-research-alert-delivery-log-evidence/receipts/alert-delivery-log-2026-12-29.json (date=2026-12-29, delivered_entries=2, failed_reason=network_error: fetch failed (ECONNREFUSED), redelivery_of=adl:a21113db86626ad49f9bc13c)（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --story us-inv-alert-delivery-log --scenario acc-inv-ad-1",
+        "result": "pass us-inv-alert-delivery-log.acc-inv-ad-1: 回执 date=2026-12-29（loopback-http）+ 真实 loopback HTTP 路由复跑：订阅 sub-delivery-story 两条触发告警经真实 webhook 渠道投递（2 次真实 POST），投递日志 2 条逐条含 triggeredAt / deliveredAt / receipt.status=delivered；投研详情页（web + 谦面）已挂载日志区并读该接口；回执与真实响应负例（去日期/改日期/投递时间置空/回执状态改 failed/触发时间改错/删条目/webhook 数 0）均判红（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --story us-inv-alert-delivery-log --scenario acc-inv-ad-2",
+        "result": "pass us-inv-alert-delivery-log.acc-inv-ad-2: 回执 date=2026-12-29（loopback-http）+ 真实 loopback HTTP 路由复跑：渠道不可达 → 失败记录 failureReason=network_error: fetch failed (ECONNREFUSED)、deliveredAt=null；同端口恢复真实 webhook 后重试成功 → 同一告警 alt:delivery-story-retry 追加补投记录（kind=redelivery、attempt=2、redeliveryOf=adl:a21113db86626ad49f9bc13c），原失败记录保留；再次重试 409 NO_FAILED_DELIVERY；回执与真实响应负例均判红（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --all",
+        "result": "investment-research 全部 18 条场景判据 pass（含两条 delivery-log 判据与既有故事判据），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/investment-alert-delivery-log.test.mjs",
+        "result": "tests 3 / pass 3 / fail 0 / cancelled 0 / skipped 0（acc-inv-ad-1、acc-inv-ad-2、core）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs investment-research-alert-delivery-log-evidence",
+        "result": "investment-research-alert-delivery-log-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/investment-research.yaml",
+        "result": "product-blueprints/investment-research.yaml: OK — 10 story(ies), version 13 + ✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate investment-research-alert-delivery-log-evidence --strict",
+        "result": "Change 'investment-research-alert-delivery-log-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; const out = scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"investment-research\", scanChanges: true, limit: 100 }); ...'",
+        "result": "{\"storyListedAsGap\":false,\"changeListedAsGap\":true,\"changeGapTitle\":\"完成 change：investment-research-alert-delivery-log-evidence（收尾归档）\",\"storyGaps\":1,\"total\":25} —— us-inv-alert-delivery-log 不再作为故事缺口出现；新 change 进入活跃区等待收尾归档",
+        "status": "passed"
+      },
+      {
+        "command": "node --check scripts/capture-investment-research-alert-delivery-log.mjs && node --check scripts/test-investment-research-stories.mjs && git diff --check",
+        "result": "syntax ok；git diff --check 无输出（exit 0）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本包只创建 story-evidence change 并保持其在 openspec/changes/ 活跃区，未执行 openspec archive；按本仓节奏由后续「完成 change（收尾归档）」工作包归档并将 delta 合并进 openspec/specs/，归档前 Goal Loop 扫描仍会列出 change:investment-research-alert-delivery-log-evidence（收尾归档）候选。",
+      "故事 us-inv-alert-delivery-log.status 仍为 draft，由 Tide gate/verdict 按归档后的 acceptance.yaml 与场景证据结算 verified，本包未手改蓝图故事状态。",
+      "回执中的 deliveredAt/dispatchedAt 来自真实系统时钟（生成当刻），失败原因中的 ECONNREFUSED 依赖本机回环端口无监听状态，属真实 loopback 行为；判据只断言时间有效性与原因包含关系，不写死具体时间戳。",
+      "未运行全量单测套件与前端口构建（仓库约定只跑与改动直接相关的测试/分片）；前端可见面接线由既有静态断言覆盖，未在浏览器实测。"
+    ],
+    "followUps": [
+      "后续收尾归档工作包执行 openspec archive investment-research-alert-delivery-log-evidence --yes，把 change 移入 openspec/changes/archive/2026-12-29-investment-research-alert-delivery-log-evidence/ 并将规格合并进 openspec/specs/investment-research-alert-delivery-log-evidence/spec.md；scripts/test-investment-research-stories.mjs 会自动解析 archive 下的回执路径。",
+      "归档后由 Tide 证据链按两条场景证据结算 us-inv-alert-delivery-log 的 verified 状态。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "evidence-proposal",
+      "path": "../../../../../openspec/changes/investment-research-alert-delivery-log-evidence/proposal.md"
+    },
+    {
+      "id": "evidence-acceptance",
+      "path": "../../../../../openspec/changes/investment-research-alert-delivery-log-evidence/acceptance.yaml"
+    },
+    {
+      "id": "evidence-tasks",
+      "path": "../../../../../openspec/changes/investment-research-alert-delivery-log-evidence/tasks.md"
+    },
+    {
+      "id": "evidence-delta-spec",
+      "path": "../../../../../openspec/changes/investment-research-alert-delivery-log-evidence/specs/investment-research-alert-delivery-log-evidence/spec.md"
+    },
+    {
+      "id": "evidence-receipt",
+      "path": "../../../../../openspec/changes/investment-research-alert-delivery-log-evidence/receipts/alert-delivery-log-2026-12-29.json"
+    },
+    {
+      "id": "investment-research-blueprint",
+      "path": "../../../../../product-blueprints/investment-research.yaml"
+    },
+    {
+      "id": "delivery-log-capture-script",
+      "path": "../../../../../scripts/capture-investment-research-alert-delivery-log.mjs"
+    },
+    {
+      "id": "investment-stories-probe",
+      "path": "../../../../../scripts/test-investment-research-stories.mjs"
+    },
+    {
+      "id": "alert-delivery-log-lib",
+      "path": "../../../../../lib/alert-delivery-log.js"
+    },
+    {
+      "id": "alert-delivery-log-route",
+      "path": "../../../../../server/routes/investment-alert-delivery-log.js"
+    },
+    {
+      "id": "alert-delivery-log-test",
+      "path": "../../../../../test/investment-alert-delivery-log.test.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-045 收口：为 us-inv-alert-delivery-log 补齐 story-evidence 载体（新增带日期回执采集脚本与回执、升级两条场景判据为回执结构断言 + 负例自证 + 真实 loopback HTTP 复跑、新增 openspec change 并在蓝图双侧登记 links.changes / version 13 / history v13），填入真实验证输出与 refs，status 置 review"
+    }
+  ]
+}
