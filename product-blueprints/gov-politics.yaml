@@ -60,7 +60,7 @@
 # 进入通道见 product-blueprints/README.md——本文件在人确认前只是提案箱里的草稿。
 #
 schema: product-blueprint/v1
-version: 7
+version: 8
 updated: 2026-12-29
 
 vision: >-
@@ -376,6 +376,16 @@ user_stories:
     status: draft
     roles: [r-domain-researcher, r-gov-analyst]
     domains: [gov-politics]
+    links:
+      # 指针：契约形状解析/校验落在本仓 lib/policy-scope-citation.js（政策文件作用面解读：
+      # 逐条条/款/段锚点+原文+解读+出处 ref、冲突条款并排保留两侧不静默择一、
+      # 判断信封 fail-closed、可检验推翻条件、行动建议守卫、无原文显式缺口不编造）与
+      # lib/policy-scope-citation.test.mjs；场景判据在 scripts/test-gov-politics-stories.mjs 的
+      # us-gov-policy-scope-citation.acc-gov-scope-1/2，使用合成契约样例
+      # test/fixtures/gov/zhengxin-policy-scope.json（显式标注非 virtual/zhengxin 实时回执）；
+      # status 保持 draft，不手改 verified。
+      changes:
+        - gov-politics-policy-scope-citation-evidence
     acceptance:
       - id: acc-gov-scope-1
         given: virtual/zhengxin 的政心政策文件作用面解读工具（market-catalog.json:297-305）
@@ -399,6 +409,16 @@ uses:
     - KPIRow
 
 history:
+  - version: 8
+    date: '2026-12-29'
+    note: >-
+      补齐 us-gov-policy-scope-citation 故事证据载体：新增 change gov-politics-policy-scope-citation-evidence，
+      蓝图故事登记 links.changes 并由 acceptance.yaml 以 command-succeeds 绑定
+      scripts/test-gov-politics-stories.mjs 两条场景判据（acc-gov-scope-1 作用对象与生效期限逐条
+      条/款/段锚点+原文+解读+出处 ref、判断信封含我可能错在哪/什么会推翻它且可检验、无行动建议；
+      acc-gov-scope-2 冲突条款并排保留两侧原文与各自解读不静默择一、无原文显式缺口与 reason 不编造）；
+      契约形状实现 lib/policy-scope-citation.js 与单测 12/12 复跑通过（合成样例显式 not_a_receipt，
+      非 virtual/zhengxin 实时回执）；不改故事正文与 draft 状态（不手改 verified）。
   - version: 7
     date: '2026-12-29'
     note: >-

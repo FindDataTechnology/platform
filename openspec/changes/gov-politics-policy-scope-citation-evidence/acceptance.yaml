@@ -1,0 +1,14 @@
+# gov-politics us-gov-policy-scope-citation 场景证据声明（story-evidence-binding 格式）。
+# 判据使用合成契约样例 test/fixtures/gov/zhengxin-policy-scope.json（显式 not_a_receipt），
+# 不是 virtual/zhengxin 实时调用回执；故事 status 保持 draft，不据此标 verified。
+scenarios:
+  - story: us-gov-policy-scope-citation
+    scenario: acc-gov-scope-1
+    kind: command-succeeds
+    target: node scripts/test-gov-politics-stories.mjs --story us-gov-policy-scope-citation --scenario acc-gov-scope-1
+    expect: "pass"
+  - story: us-gov-policy-scope-citation
+    scenario: acc-gov-scope-2
+    kind: command-succeeds
+    target: node scripts/test-gov-politics-stories.mjs --story us-gov-policy-scope-citation --scenario acc-gov-scope-2
+    expect: "pass"

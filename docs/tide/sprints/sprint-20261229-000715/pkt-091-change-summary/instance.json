@@ -1,0 +1,169 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-091-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "基于最新 main 补齐 gov-politics 故事 us-gov-policy-scope-citation（政策文件作用面解读逐条带原文出处）的契约形状判据与故事证据载体：新增 lib/policy-scope-citation.js（逐条 条/款/段锚点+原文+解读+出处 ref、冲突条款并排保留两侧不静默择一、判断信封 fail-closed 且推翻条件可检验、行动建议守卫、无原文显式缺口不编造）与 12 条单测，合成契约样例显式标注 not_a_receipt，scripts/test-gov-politics-stories.mjs 的 acc-gov-scope-1 / acc-gov-scope-2 两条场景判据 pass；新增 change gov-politics-policy-scope-citation-evidence 并在蓝图故事登记 links.changes（version 7→8 + history v8），故事保持 draft 不手改 verified（无 virtual/zhengxin 实时回执，仍不可判过）。上次落地因与并行改动冲突未进 main，本次仅动纯 lib/测试/探针/文档，未触碰 server.js 与 RBAC 文件。",
+    "changes": [
+      {
+        "area": "lib/policy-scope-citation.js",
+        "description": "新增政策文件作用面契约形状读取器：unwrapPolicyPayload 兼容 MCP content/structuredContent/嵌套包装与字符串；readPolicyScope 规范化 document/provenance/readings/conflicts/envelope，normalizeClauseAnchor 解析条/款/段锚点，逐条校验 quote/interpretation/ref（缺失记 stage=citation/reading 具名 gap，字段保持 null，不编造），ref 仅在 quote 与完整锚点同时存在时由 stable_id+锚点派生；conflicts 并排保留两侧原文与解读（resolved=false、silent_choice=false，单侧/缺侧标 incomplete 并记 side_citation_missing），支持 conflict_group/conflict_with 隐式分组；判断信封要求 conclusion、带 ref 的 evidence[]、闭集 confidence、may_be_wrong、would_overturn（复用 evaluateOverturnCondition 校验触发+可观察谓词+具体锚点）；findActionAdvice 扫描文本与 recommendations/advice 等建议字段；askPolicyScope 仅从规范化 readings/conflicts 回答作用对象与生效期限，无对应解读返回 no_reading_for_topic 缺口。"
+      },
+      {
+        "area": "lib/policy-scope-citation.test.mjs",
+        "description": "新增 12 条单测：合成样例显式 not_a_receipt 断言、完整读取（锚点/原文/解读/ref/冲突组/信封/无行动建议）、askPolicyScope 问答与并排冲突、题目识别与无解读缺口、锚点解析（字符串/平铺/结构化）、缺原文或缺锚点显式 gap 不编造、全文无原文透传缺口与 reason、冲突组单侧/缺侧/placeholder 缺口、信封 fail-closed（缺字段/非法 confidence/证据缺 ref/模糊推翻条件/无信封）、行动建议守卫（文本与字段）、ref 派生条件、MCP 包装与字符串解包。"
+      },
+      {
+        "area": "test/fixtures/gov/zhengxin-policy-scope.json",
+        "description": "新增合成契约形状样例（_fixture.kind=synthetic-contract-shape、_fixture.not_a_receipt=true），按 market-catalog fd-zhengxin 合同描述与验收目标行为建模 document/readings（作用对象 1 条 + 生效期限冲突 2 条，均带 条/款/段 锚点与 ref）/conflicts（cg-term）/judgment（3 条带 ref 依据链、2 条可检验推翻条件）/gaps；显式声明不是 virtual/zhengxin 实时调用回执。"
+      },
+      {
+        "area": "scripts/test-gov-politics-stories.mjs",
+        "description": "新增 us-gov-policy-scope-citation.acc-gov-scope-1 与 acc-gov-scope-2 两条场景判据及 GOV_STORIES_POLICY_SCOPE_FILE 变异入口：scope-1 检查 fd-zhengxin 合同描述、合成样例标记、作用对象与生效期限逐条 条/款/段锚点+原文+解读+ref、判断信封四字段与依据链、推翻条件可检验、无行动建议，并注入删原文/夹带建议/模糊推翻条件负例；scope-2 检查冲突组合并排两侧原文与解读且不静默择一、答案并排呈现、无原文/无锚点返回 quote_missing/anchor_missing/ref_missing 且不编造、readings 为空透传缺口与 reason；输出注明「合成契约样例，非 virtual/zhengxin 实时回执」。"
+      },
+      {
+        "area": "openspec/changes/gov-politics-policy-scope-citation-evidence/（.openspec.yaml、proposal.md、acceptance.yaml、tasks.md、tasks.yaml、specs/gov-politics-policy-scope-citation-evidence/spec.md）",
+        "description": "新增故事证据载体 change：frontmatter 声明 lane=fix、stories=[us-gov-policy-scope-citation] 并含 ## Stories；acceptance.yaml 以 command-succeeds 将 acc-gov-scope-1 / acc-gov-scope-2 绑定到可复跑探针命令；spec delta 锁住条款锚点与出处、并排冲突不择一、无原文显式缺口、判断信封与可检验推翻条件、行动建议守卫及「合成样例不构成实时回执、故事保持 draft」的证据边界。"
+      },
+      {
+        "area": "product-blueprints/gov-politics.yaml",
+        "description": "以最新 main 蓝图（version 7）为底，在 us-gov-policy-scope-citation 故事上登记 links.changes: [gov-politics-policy-scope-citation-evidence]（附实现与探针指针注释），version 7→8 并追加 history v8；不改故事正文、acceptance 文本与 status: draft，不手改 verified。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-091-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog）并把 status 置为 review，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test lib/policy-scope-citation.test.mjs",
+        "result": "tests 12 / pass 12 / fail 0 / skipped 0（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-policy-scope-citation --scenario acc-gov-scope-1",
+        "result": "pass us-gov-policy-scope-citation.acc-gov-scope-1: 示例政策文件（contract-shape fixture）：3 条条款解读逐条带条/款/段锚点+原文+解读+ref，信封四字段+3 条依据链完整，推翻条件 2 条可检验，无行动建议；删原文/夹带建议/模糊推翻条件负例均 fail-closed（合成契约样例，非 virtual/zhengxin 实时回执）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-policy-scope-citation --scenario acc-gov-scope-2",
+        "result": "pass us-gov-policy-scope-citation.acc-gov-scope-2: 冲突组 cg-term 并排保留两侧原文+解读（第二条第一款第一段「本政策自印发之日起施行，有效期三…」 | 第五条第一款第二段「本政策自印发之日起三十日后生效，…」）；无原文/无锚点返回 quote_missing/anchor_missing 且不编造出处；readings 为空时透传缺口+reason（合成契约样例，非 virtual/zhengxin 实时回执）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "GOV_STORIES_POLICY_SCOPE_FILE=/tmp/pkt091-mutant-noquote.json node scripts/test-gov-politics-stories.mjs --story us-gov-policy-scope-citation --scenario acc-gov-scope-1（删除 r-scope-1.quote 的变异副本，负例对照）",
+        "result": "fail us-gov-policy-scope-citation.acc-gov-scope-1: 政策作用面解读未过：[{\"stage\":\"citation\",\"reason\":\"quote_missing\",\"item\":\"r-scope-1\"}]（预期 exit 1，证明判据会红）",
+        "status": "passed"
+      },
+      {
+        "command": "GOV_STORIES_POLICY_SCOPE_FILE=/tmp/pkt091-mutant-emptyquote.json node scripts/test-gov-politics-stories.mjs --story us-gov-policy-scope-citation --scenario acc-gov-scope-2（清空 r-term-2.quote 的变异副本，负例对照）",
+        "result": "fail us-gov-policy-scope-citation.acc-gov-scope-2: 冲突组 status=incomplete（期望 conflict）（预期 exit 1，证明判据会红）",
+        "status": "passed"
+      },
+      {
+        "command": "逐条运行 scripts/test-gov-politics-stories.mjs 的 14 条 gov-politics 场景判据（us-gov-source-streams acc-gov-1/2、us-gov-source-health acc-gov-3/4、us-gov-anomaly-surface acc-gov-5/6、us-gov-alert-routing acc-gov-route-1/2、us-gov-dossier-timeline acc-gov-tl-1/2、us-gov-entity-dossier acc-gov-9/10、us-gov-policy-scope-citation acc-gov-scope-1/2）",
+        "result": "14/14 PASS（既有场景无回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs gov-politics-policy-scope-citation-evidence",
+        "result": "gov-politics-policy-scope-citation-evidence: 2 scenario declaration(s) valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/gov-politics.yaml",
+        "result": "product-blueprints/gov-politics.yaml: OK — 12 story(ies), version 8；✔ strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate gov-politics-policy-scope-citation-evidence --strict",
+        "result": "Change 'gov-politics-policy-scope-citation-evidence' is valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change gov-politics-policy-scope-citation-evidence",
+        "result": "ensure-purpose: gov-politics-policy-scope-citation-evidence 已在 delta spec 带 Purpose（或无需补齐）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({repoRoot: process.cwd(), blueprint: \"gov-politics\", scanChanges: true, limit: 200})'",
+        "result": "storyGaps=5 且候选不再包含 story:gov-politics:us-gov-policy-scope-citation（仅剩 change 收尾归档候选，与 pkt-062 同形）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "/Users/chengsishi/finddata/paas/node_modules/.bin/biome check lib/policy-scope-citation.js lib/policy-scope-citation.test.mjs scripts/test-gov-politics-stories.mjs test/fixtures/gov/zhengxin-policy-scope.json",
+        "result": "Checked 4 files in 101ms. No fixes applied.（退出码 0；修复既有实现 2 处 lint：assign-in-expression 与 forEach 隐式返回）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "样例 test/fixtures/gov/zhengxin-policy-scope.json 显式标注 _fixture.not_a_receipt=true，是合成契约形状而非 virtual/zhengxin 实时调用回执；按蓝图口径 acc-gov-scope-1/2 仍不可判过，故事保持 draft。",
+      "本包未新增 server.js / RBAC 路由面（刻意避开上次落地冲突的 lib/rbac-host-routes.js、rbac/services/facet-host.json、server.js），仅提供库级契约形状读取器与可复跑探针。",
+      "blueprint version 7→8 + history v8 为全局序号，若同 sprint 其他包也改同一区域，集成时需按序合并版本号与 history 条目。"
+    ],
+    "followUps": [
+      "归档时合并 specs/gov-politics-policy-scope-citation-evidence/spec.md 到 openspec/specs/gov-politics-policy-scope-citation-evidence/spec.md，并确认 Goal Loop 扫描不再出现 us-gov-policy-scope-citation 故事缺口。",
+      "后续拿到 virtual/zhengxin 政策文件作用面工具带日期的真实调用回执后，再评估是否把 us-gov-policy-scope-citation 升为 verified；当前不手改。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "policy-scope-lib",
+      "path": "../../../../../lib/policy-scope-citation.js"
+    },
+    {
+      "id": "policy-scope-tests",
+      "path": "../../../../../lib/policy-scope-citation.test.mjs"
+    },
+    {
+      "id": "policy-scope-fixture",
+      "path": "../../../../../test/fixtures/gov/zhengxin-policy-scope.json"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-gov-politics-stories.mjs"
+    },
+    {
+      "id": "evidence-acceptance",
+      "path": "../../../../../openspec/changes/gov-politics-policy-scope-citation-evidence/acceptance.yaml"
+    },
+    {
+      "id": "evidence-proposal",
+      "path": "../../../../../openspec/changes/gov-politics-policy-scope-citation-evidence/proposal.md"
+    },
+    {
+      "id": "evidence-spec",
+      "path": "../../../../../openspec/changes/gov-politics-policy-scope-citation-evidence/specs/gov-politics-policy-scope-citation-evidence/spec.md"
+    },
+    {
+      "id": "gov-politics-blueprint",
+      "path": "../../../../../product-blueprints/gov-politics.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-091 收口（sprint-20261229-000715）：基于最新 main 新增政策文件作用面契约形状读取器 lib/policy-scope-citation.js 与 12 条单测、合成契约样例（not_a_receipt）与 acc-gov-scope-1 / acc-gov-scope-2 场景判据；新增 story-evidence change gov-politics-policy-scope-citation-evidence，蓝图 us-gov-policy-scope-citation 登记 links.changes 并升 version 8（status 保持 draft）；补全 blocks/refs 并置 status=review"
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+# 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: gov-politics-policy-scope-citation-evidence
+    files:
+      - lib/policy-scope-citation.js
+      - lib/policy-scope-citation.test.mjs
+      - test/fixtures/gov/zhengxin-policy-scope.json
+      - scripts/test-gov-politics-stories.mjs
+      - openspec/changes/gov-politics-policy-scope-citation-evidence/acceptance.yaml
+      - openspec/changes/gov-politics-policy-scope-citation-evidence/proposal.md
+      - openspec/changes/gov-politics-policy-scope-citation-evidence/tasks.md
+      - openspec/changes/gov-politics-policy-scope-citation-evidence/tasks.yaml
+      - openspec/changes/gov-politics-policy-scope-citation-evidence/specs/gov-politics-policy-scope-citation-evidence/spec.md
+      - product-blueprints/gov-politics.yaml
+      - docs/tide/sprints/sprint-20261229-000715/pkt-091-change-summary/instance.json
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs gov-politics-policy-scope-citation-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: gov-politics-policy-scope-citation-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs gov-politics-policy-scope-citation-evidence
+      - id: probes-green
+        kind: command-succeeds
+        command: node scripts/test-gov-politics-stories.mjs --story us-gov-policy-scope-citation --scenario acc-gov-scope-1 && node scripts/test-gov-politics-stories.mjs --story us-gov-policy-scope-citation --scenario acc-gov-scope-2 && node --test lib/policy-scope-citation.test.mjs
+    cls: codeable
+  - id: "2.2"
+    kind: verify
+    role: tide-verifier
+    change: gov-politics-policy-scope-citation-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: blueprint-strict
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs --strict product-blueprints/gov-politics.yaml
+    cls: codeable
