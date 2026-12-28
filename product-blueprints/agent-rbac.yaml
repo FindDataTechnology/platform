@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 57
+version: 58
 updated: 2026-12-29
 
 vision: >-
@@ -655,6 +655,9 @@ user_stories:
     status: ready
     roles: [r-owner, r-builder, r-agent]
     domains: [yizuo-platform, facet]
+    links:
+      changes:
+        - agent-rbac-open-data-control-enforce-evidence
     acceptance:
       - id: A1
         given: 真实 fd-open-data-mcp（8141，SQLite 57 表 + seed TEST_IND）与 rbac-proxy 3210
@@ -1088,3 +1091,6 @@ history:
   - version: 57
     date: 2026-12-29
     note: "补齐 us-rbac-pack-layering 故事证据载体（收口验收，sprint-20261229-061321/pkt-056）：基线 1f8035da0d 已含 packs × RBAC 分层实现（lib/rbac-toolface.js 的 normalizeToolPatterns/declaredToolFaceInputs/effectiveToolFace/requiredGroupsGate/evaluateToolCall；facet/rbac-routes.js 的 POST /api/rbac/toolface 带 packId/agentId 从已安装 manifest 推导 pack/persona 两层并 404 PACK_NOT_INSTALLED/AGENT_NOT_FOUND、503 PACK_STORE_UNAVAILABLE；facet/index.js 注入 getInstalledPack；test/rbac-pack-layering.test.mjs 6 条单测；scripts/test-rbac-pack-layering.mjs 真 SQLite 装包 + 真 PG 临时 schema + 真 Express loopback 探针），但故事无 links.changes 与承载 change，实时缺口扫描仍判缺口；本包新增 change agent-rbac-pack-layering-evidence（acceptance.yaml 用 command-succeeds 将 A1/A2 绑定到自包含判据 node --test test/rbac-pack-layering.test.mjs，spec 增量同步 openspec/specs/agent-rbac-pack-layering/spec.md），蓝图故事登记 links.changes（status 保持 ready，不手改 verified）；本轮复跑 node --test test/rbac-pack-layering.test.mjs → tests 6 pass 6 fail 0，相关回归 39/39 pass，node scripts/test-rbac-pack-layering.mjs --all → PASS us-rbac-pack-layering A1（组门外安装被拦 requires group: legal、不留 extension 行；同调用 stage=install-group 拒；入组后同调用 allow）与 PASS us-rbac-pack-layering A2（安装回读 manifest → 生效面 = [\"legal-mcp.search\",\"legal-mcp.draft\"]，pack ∩ persona ∩ 团队×岗位，export/admin/hr 缺席），末行 RBAC_PACK_LAYERING pass (2/2)；本包不改运行时实现；归档后 Goal Loop 不再重复生成该故事缺口。"
+  - version: 58
+    date: 2026-12-29
+    note: "补齐 us-rbac-open-data-control-enforce 故事证据载体（收口验收，sprint-20261229-061321/pkt-050）：基线 1f8035da0d 已有 open-data 控制面清单 enforce 实现（rbac/services/open-data-control.json mode/rollout.stage=enforce、identity.require=true、9 条 scope/edge 动作、6 角色）与 pkt-068 落地的验收脚本/契约测试，但故事无 links.changes 与承载 change，实时缺口扫描仍判缺口；本包新增 change agent-rbac-open-data-control-enforce-evidence，蓝图故事登记 links.changes（status 保持 ready，不手改 verified），acceptance.yaml 用 command-succeeds 绑定 A1 到 node --test test/rbac-open-data-enforce.test.mjs && node scripts/rbac-onboarding.mjs check --service open-data-control，spec 增量同步 openspec/specs/rbac-open-data-control/spec.md；复跑发现并修复两处真实回归：①pkt-102 岗位继承保存期校验要求岗位声明带团队约束，旧验收脚本落库 18 条裸 role 策略报 400 ROLE_TEAM_REQUIRED，改为 tide 库内隔离 schema open_data_acceptance（结束 drop）+ 团队授权 open-data-acceptance-team-grant + 策略/凭证带 teamId；②岗位继承语义下 viewer 仅有 1 条 allow 声明，撤销后回到团队继承而非拒绝，撤销/恢复证据改撤 operator 写策略 open-data-control-operator-post-scopes（operator 尚有 7 条声明使收窄清单生效）；真起 fd-open-data-mcp 8141（SQLite 57 表 + seed TEST_IND）+ Facet 3175 + rbac-proxy 3210 复跑输出 OPEN_DATA_ENFORCE_ACCEPTANCE 15/15 passed（shadow viewer POST 转发 200 verdict=deny 建 shadow-blk、enforce viewer GET 200 allow、viewer POST 403 RBAC_DENIED 且列表无 enf-blk、operator POST 200 allow 建 enf-ok、无凭证 401、仅带 RBAC 凭证缺 SCOPE_API_TOKEN 上游仍 401 unauthorized、撤销即拒 403、恢复同 ID 放行 200 并落 enf-restored、隔离 schema 已 drop）；契约测试 3/3 pass，onboarding check actions=9 roles=6 errors=0 warnings=1（相邻目录缺 fd-open-data-mcp 仓跳过扫描）；归档后 Goal Loop 不再重复生成该故事缺口。"

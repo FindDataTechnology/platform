@@ -1,0 +1,12 @@
+# 故事场景证据声明：us-rbac-open-data-control-enforce.A1
+# 判据对象：open-data-control 清单 enforce/角色隔离、18 条核心角色策略模板与验收脚本契约
+# （test/rbac-open-data-enforce.test.mjs），加上单服务 onboarding check（enforce / 9 动作 / 6 角色）。
+# 命令自包含，不依赖本地 fd-repos 或 PostgreSQL；更强的真实上游真跑证据
+# （fd-open-data-mcp 8141 + Facet 3175 + rbac-proxy 3210，OPEN_DATA_ENFORCE_ACCEPTANCE 15/15 passed，
+# 隔离 schema open_data_acceptance 结束已 drop）见 proposal.md 判据口径与 change summary。
+scenarios:
+  - story: us-rbac-open-data-control-enforce
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/rbac-open-data-enforce.test.mjs && node scripts/rbac-onboarding.mjs check --service open-data-control
+    expect: "pass"
