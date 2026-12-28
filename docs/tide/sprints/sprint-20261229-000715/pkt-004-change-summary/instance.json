@@ -1,0 +1,151 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-004-change-summary",
+  "title": "变更摘要",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 us-cw-isolated-workspace（独立工作区，互不踩踏）补齐 story-evidence 载体与蓝图双侧登记：新增 change coding-workspace-isolated-workspace-evidence（acceptance.yaml 声明 A1/A2 两条 command-succeeds 场景 + 规格增量 + tasks），并把该 change 挂到 product-blueprints/coding-workspace.yaml 的 us-cw-isolated-workspace.links.changes；两条验收场景均由既有真跑探针 scripts/test-coding-workspace-stories.mjs 实跑通过（另 8 条 test/isolated-workspace.test.mjs 全绿），故事 status 保持 ready，实时缺口扫描不再把该故事判为无载体缺口。",
+    "changes": [
+      {
+        "area": "openspec/changes/coding-workspace-isolated-workspace-evidence/acceptance.yaml",
+        "description": "新增 2 条 command-succeeds 场景声明：us-cw-isolated-workspace.A1 / A2，target 分别指向 node scripts/test-coding-workspace-stories.mjs --story us-cw-isolated-workspace --scenario A1|A2，expect=pass。"
+      },
+      {
+        "area": "openspec/changes/coding-workspace-isolated-workspace-evidence/{proposal.md,.openspec.yaml,specs/coding-workspace-evidence/spec.md,tasks.md,tasks.yaml}",
+        "description": "新增 story-evidence change 全套文档：proposal front matter 声明 stories: [us-cw-isolated-workspace] 与 ## Stories 段；规格增量写明并行任务各自独占工作区/分支互不可见（A1）与未收集产物先落分支或指明保留路径（A2）的判据口径；tasks.md 全部勾选并记录真实验证命令与输出，tasks.yaml 给出 implement/verify 判据。"
+      },
+      {
+        "area": "product-blueprints/coding-workspace.yaml",
+        "description": "为 us-cw-isolated-workspace 登记 links.changes: [coding-workspace-isolated-workspace-evidence]（故事正文、acceptance 与 status: ready 保持不变）；version 2→3、updated 改为 2026-12-29，并在 history 顶部追加 v3 记录本次收口。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-004-change-summary/instance.json",
+        "description": "补全必选 change-summary 对象实例的 blocks 与 refs，status 置为 review 并追加 changelog 记录。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-coding-workspace-stories.mjs --story us-cw-isolated-workspace --scenario A1",
+        "result": "pass us-cw-isolated-workspace.A1: 并行两任务各自 worktree + 分支（workbench/claim-a / workbench/claim-b），互不可见对方改动且基线工作树未被污染（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-coding-workspace-stories.mjs --story us-cw-isolated-workspace --scenario A2",
+        "result": "pass us-cw-isolated-workspace.A2: 未收集产物先落分支 workbench/claim-a2；sweep 孤儿同样落分支再回收；非 git 工作区保留在临时目录 workbenches/claim-dir-a2（指明保留路径）（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-coding-workspace-stories.mjs --all",
+        "result": "4 条场景全部 pass：us-cw-artifacts-persist.A1/A2 + us-cw-isolated-workspace.A1/A2（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/isolated-workspace.test.mjs",
+        "result": "tests 8 / pass 8 / fail 0 / skipped 0（A1 并行独立 worktree+分支 2 条；A2 未收集产物落分支/保留路径/sweep/无产物不建分支/非 git 目录 6 条；真实 git 仓库 + worktree，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs coding-workspace-isolated-workspace-evidence",
+        "result": "coding-workspace-isolated-workspace-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate coding-workspace-isolated-workspace-evidence --strict",
+        "result": "Change 'coding-workspace-isolated-workspace-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/coding-workspace.yaml",
+        "result": "product-blueprints/coding-workspace.yaml: OK — 2 story(ies), version 3；strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict（过滤 coding-workspace-isolated-workspace-evidence / coding-workspace）",
+        "result": "本 change 与本蓝图无新增错误或告警（其余既有 change 的基线错误与本包无关，grep 无匹配）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e \"import { scanRepoGaps } from './lib/goal-loop-scanner.js'; const r = scanRepoGaps({ repoRoot: process.cwd(), blueprint: 'coding-workspace', limit: 0 }); ...\"",
+        "result": "候选由 story:coding-workspace:us-cw-isolated-workspace 变为 change:coding-workspace-isolated-workspace-evidence（收尾归档）；故事无载体缺口消失，说明蓝图故事缺口已由活跃载体 change 覆盖（exit 0）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "实现本体位于既有 lib/run-worktree.js / server/run-workbench-host.js（server/worker-slots.js / server/cron-runner.js 接线），本包只补 story-evidence 载体与双侧登记，不改运行时实现与行为。",
+      "探针在真实 git 仓库 + 真实 worktree + 真实磁盘上运行，但依赖本机 git 可用；不连接集群或远程仓库。",
+      "us-cw-isolated-workspace 的 status 保持 ready，未手改 verified；本 change 仍在 openspec/changes 活跃区，扫描器会生成「完成 change（收尾归档）」候选，待后续归档把规格增量合并进 openspec/specs/coding-workspace-evidence/spec.md。",
+      "当前会话只挂载控制面工具，未挂载 fd-memory MCP，因此未执行 memory_query / memory_write_page 的读写（未伪造记忆写入）。"
+    ],
+    "followUps": [
+      "归档 coding-workspace-isolated-workspace-evidence 到 openspec/changes/archive/，并把 specs/coding-workspace-evidence/spec.md 增量合并进 openspec/specs/coding-workspace-evidence/spec.md；由 Tide gate/verdict 按场景证据判定故事状态。",
+      "后续若运行时工作区实现变更，同步复跑 node scripts/test-coding-workspace-stories.mjs --story us-cw-isolated-workspace --scenario A1|A2 与 node --test test/isolated-workspace.test.mjs 并更新本证据声明。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "evidence-change-proposal",
+      "path": "../../../../../openspec/changes/coding-workspace-isolated-workspace-evidence/proposal.md",
+      "note": "story-evidence change 提案（stories: us-cw-isolated-workspace）"
+    },
+    {
+      "id": "evidence-acceptance",
+      "path": "../../../../../openspec/changes/coding-workspace-isolated-workspace-evidence/acceptance.yaml",
+      "note": "两条 command-succeeds 场景声明（A1 / A2）"
+    },
+    {
+      "id": "evidence-spec",
+      "path": "../../../../../openspec/changes/coding-workspace-isolated-workspace-evidence/specs/coding-workspace-evidence/spec.md",
+      "note": "并行隔离与未收集产物回收的证据口径规格增量"
+    },
+    {
+      "id": "evidence-tasks",
+      "path": "../../../../../openspec/changes/coding-workspace-isolated-workspace-evidence/tasks.md",
+      "note": "实施与验证任务清单（全部勾选，含真实输出）"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-coding-workspace-stories.mjs",
+      "note": "us-cw-isolated-workspace A1/A2 真跑判据脚本（--story/--scenario）"
+    },
+    {
+      "id": "isolated-workspace-test",
+      "path": "../../../../../test/isolated-workspace.test.mjs",
+      "note": "工作区隔离与回收的 8 条真实 git/worktree 单测"
+    },
+    {
+      "id": "workbench-primitive",
+      "path": "../../../../../lib/run-worktree.js",
+      "note": "worktree/目录工作台 create/preserve/release/sweep 实现本体"
+    },
+    {
+      "id": "workbench-host",
+      "path": "../../../../../server/run-workbench-host.js",
+      "note": "任务级 acquire/release/sweep 宿主接线"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/coding-workspace.yaml",
+      "note": "us-cw-isolated-workspace 故事定义与本次登记的 links.changes（history v3）"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "补全 blocks 与 refs：新增 story-evidence change coding-workspace-isolated-workspace-evidence 并在蓝图 us-cw-isolated-workspace 登记 links.changes；A1/A2 场景与声明/openspec/蓝图校验实跑通过；status 改为 review"
+    }
+  ]
+}

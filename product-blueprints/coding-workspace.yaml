@@ -10,8 +10,8 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 2
-updated: 2026-12-27
+version: 3
+updated: 2026-12-29
 
 vision: >-
   每个要干活的智能体拿到一个自己的、可读写的文件工作区：读代码、改文件、
@@ -55,6 +55,8 @@ user_stories:
     status: ready
     roles: [r-agent, r-owner]
     domains: []
+    links:
+      changes: [coding-workspace-isolated-workspace-evidence]
     acceptance:
       - id: A1
         given: 两个并行任务各自需要改同一仓的不同文件
@@ -86,6 +88,12 @@ user_stories:
         then: 每一处改动可归到具体 agent/任务（提交作者或记录），不混为无名改动
 
 history:
+  - version: 3
+    date: 2026-12-29
+    note: >-
+      us-cw-isolated-workspace 挂 story-evidence change：真实 git 仓库探针覆盖并行任务各自 worktree/分支
+      互不可见（A1）与未收集产物先落分支或指明保留路径（A2）。status 保持 ready，verified 由 Tide
+      证据链判定。
   - version: 2
     date: 2026-12-27
     note: >-
