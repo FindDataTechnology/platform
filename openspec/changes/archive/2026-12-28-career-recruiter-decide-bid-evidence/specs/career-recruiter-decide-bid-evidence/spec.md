@@ -1,5 +1,9 @@
 # career-recruiter-decide-bid-evidence Specification
 
+## Purpose
+
+锁定 career 蓝图 `us-h-recruiter-decide-bid` 的故事证据口径：以 `scripts/bid-review.mjs`（内核 `lib/bid-review.js`）的审阅卡 `card`、结构化拍板 `decide` 与留痕读面 `read` 的真实输出判定两条场景（审阅卡展示承诺 id/判据版本/可复跑证据/在险额/期限并三形作答 / 过期历史裁决标陈旧且不可作为接受依据），并登记 `acceptance.yaml` 声明与蓝图 `links.changes` 双侧关联。
+
 ## ADDED Requirements
 
 ### Requirement: career 的 ready 故事 us-h-recruiter-decide-bid 以审阅卡与结构化拍板 CLI 的真实输出为证据源
