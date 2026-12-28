@@ -1,0 +1,159 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-032-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change serious-text-saved-search-evidence 收尾归档：执行 openspec archive serious-text-saved-search-evidence --yes 把活跃 change 整体（含 acceptance.yaml、proposal.md、tasks.md 与 delta spec）移入 openspec/changes/archive/2026-12-29-serious-text-saved-search-evidence/，并同步生成主 spec openspec/specs/serious-text-saved-search-evidence/spec.md（+3 条 Requirement / 3 个 Scenario）；归档前后复跑 us-st-saved-search 两条场景探针（acc-st-saved-1 / acc-st-saved-2）与 48 条相关单元/路由测试全绿，openspec 主规格 strict 校验与归档校验 valid，蓝图 strict 通过（us-st-saved-search 仍为 status: draft 且 links.changes 含本 change），archive-hygiene offender 列表已不含本 change。",
+    "changes": [
+      {
+        "area": "openspec/changes/serious-text-saved-search-evidence/ → openspec/changes/archive/2026-12-29-serious-text-saved-search-evidence/",
+        "description": "执行 openspec archive serious-text-saved-search-evidence --yes 完成收尾归档：.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、specs/serious-text-saved-search-evidence/spec.md 共 5 个文件整体移入归档目录，活跃区不再残留 complete-but-open change，archive-hygiene offender 列表移除本 change；openspec 对 proposal.md 的 Why 段超过 1000 字符给出非阻断 warning。"
+      },
+      {
+        "area": "openspec/specs/serious-text-saved-search-evidence/spec.md（新建）",
+        "description": "openspec archive 识别 delta 为 create 模式并合并为主 spec：新增 3 条 Requirement（保存命名后按名重放同口径且共享后同事同口径；无权限账号调用被 403 SAVED_SEARCH_FORBIDDEN 明确拒绝且不返回结果不泄露检索条件全文；故事场景判据以真实实现的可复跑探针为证据并与 acceptance.yaml / 蓝图 links.changes 双侧登记）与对应 3 个 Scenario（Totals: + 3, ~ 0, - 0, → 0）；与归档 delta 比对仅标题、`## ADDED Requirements` → `## Requirements`、Purpose 后空行与文末换行差异，正文逐字一致。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-032-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps，refs 指向归档 change 各文件、新建主 spec、场景判据脚本、检索式实现与 serious-text 蓝图；status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录；保留原 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate serious-text-saved-search-evidence --strict",
+        "result": "归档前 exit 0：Change 'serious-text-saved-search-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs serious-text-saved-search-evidence",
+        "result": "归档前 exit 0：serious-text-saved-search-evidence: 2 scenario declaration(s) valid；归档后 exit 0：serious-text-saved-search-evidence: no acceptance.yaml scenarios (ok)（该脚本只读活跃 change 目录，acceptance.yaml 原样保留在归档目录）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-saved-search --scenario acc-st-saved-1",
+        "result": "归档前后各跑一次均 exit 0：pass us-st-saved-search.acc-st-saved-1: 保存命名「合同-法条-现行有效」→ 按名重放命中 2 条，stable_id/口径/历史开关/provenance 与保存时逐条一致；共享给同事后同事按名重放同样一致",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-saved-search --scenario acc-st-saved-2",
+        "result": "归档前后各跑一次均 exit 0：pass us-st-saved-search.acc-st-saved-2: 无权限账号 intern-c@firm 调用他人检索式被 403 SAVED_SEARCH_FORBIDDEN 明确拒绝：不返回结果、不泄露检索词/口径，拒绝事件 3 条可查",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/legal-text-saved-search.test.js server/routes/legal-text.test.js",
+        "result": "exit 0：tests 48 / pass 48 / fail 0（含 7 条 saved-search 单测与 3 条路由测试，其中 1 条为真实 loopback HTTP 的保存/重放/无权限 403 不泄露条件）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive serious-text-saved-search-evidence --yes",
+        "result": "exit 0：Task status: ✓ Complete；Specs to update: serious-text-saved-search-evidence: create；Applying changes to openspec/specs/serious-text-saved-search-evidence/spec.md: + 3 added；Totals: + 3, ~ 0, - 0, → 0；Change 'serious-text-saved-search-evidence' archived as '2026-12-29-serious-text-saved-search-evidence'（proposal.md 输出非阻断 warning：Why section should not exceed 1000 characters）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate serious-text-saved-search-evidence --type spec --strict",
+        "result": "归档后 exit 0：Specification 'serious-text-saved-search-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json",
+        "result": "归档条目 2026-12-29-serious-text-saved-search-evidence：type=change、valid=true、issues=[]（归档校验通过）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/serious-text.yaml",
+        "result": "归档后 exit 0：product-blueprints/serious-text.yaml: OK — 17 story(ies), version 14；✔ strict 通过；us-st-saved-search 仍为 status: draft 且 links.changes 含 serious-text-saved-search-evidence",
+        "status": "passed"
+      },
+      {
+        "command": "diff -u openspec/specs/serious-text-saved-search-evidence/spec.md openspec/changes/archive/2026-12-29-serious-text-saved-search-evidence/specs/serious-text-saved-search-evidence/spec.md",
+        "result": "仅标题、`## Requirements` vs `## ADDED Requirements`、Purpose 后空行与文末换行差异，3 条 Requirement 与 3 个 Scenario 正文逐字一致（主 spec 4842 字节，3 Requirement / 3 Scenario）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "tests 4 / pass 3 / fail 1：offender 列表已不含 serious-text-saved-search-evidence（grep 命中 0，条目数由 23 降为 22）；剩余 22 个 complete-but-open change（agent-rbac-*、sentiment-analysis-*、serious-text-cite-graph 等）属其他并行工作包 scope，本包未处理",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-061321/pkt-032-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "整仓 openspec archive-hygiene 门禁仍因其他并行包未归档的 22 个 complete-but-open change 报红；本 change 已从 offender 列表移除，需并行包收口后整仓才转绿。",
+      "check-story-acceptance-decl.mjs 只检查活跃 change 目录，归档后对本 change 输出 no acceptance.yaml scenarios (ok)，不再复验归档内 acceptance.yaml；归档前已复核 2 条场景声明 valid。",
+      "归档时 openspec 对 proposal.md 的 Why 段超过 1000 字符给出非阻断 warning，历史文档按原样保留，不影响 spec 同步与校验。",
+      "故事 us-st-saved-search 的 status 保持 draft，由 Tide 门禁按 acceptance.yaml 与场景证据结算 verified；本包未修改蓝图正文、历史归档或台账。"
+    ],
+    "followUps": [
+      "其他并行工作包收口各自 complete-but-open 的 change，使整仓 archive-hygiene 门禁转绿。",
+      "Tide 集成落地后复核 openspec/specs/serious-text-saved-search-evidence/spec.md 与归档目录 openspec/changes/archive/2026-12-29-serious-text-saved-search-evidence 留存一致，并确认 us-st-saved-search.acc-st-saved-1|2 探针在落地工作树仍可复跑通过。",
+      "后续 change 的 proposal.md Why 段建议控制在 1000 字符内，消除 openspec archive 的非阻断 warning。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-text-saved-search-evidence/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-text-saved-search-evidence/specs/serious-text-saved-search-evidence/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-text-saved-search-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks-md",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-text-saved-search-evidence/tasks.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/serious-text-saved-search-evidence/spec.md"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-serious-text-stories.mjs"
+    },
+    {
+      "id": "saved-search-impl",
+      "path": "../../../../../lib/legal-text-saved-search.js"
+    },
+    {
+      "id": "legal-text-routes",
+      "path": "../../../../../server/routes/legal-text.js"
+    },
+    {
+      "id": "serious-text-blueprint",
+      "path": "../../../../../product-blueprints/serious-text.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-032 收尾归档 change serious-text-saved-search-evidence：openspec archive 将活跃 change 整体移入 openspec/changes/archive/2026-12-29-serious-text-saved-search-evidence 并同步生成主 spec openspec/specs/serious-text-saved-search-evidence/spec.md（+3 Requirement / 3 Scenario）；补全变更摘要对象实例并记录归档前后复跑验证结果、遗留风险与后续事项"
+    }
+  ]
+}
