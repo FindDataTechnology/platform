@@ -22,9 +22,9 @@ export const DOMAIN_SOLUTION_MCP_PACK_IDS = [
 
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-export function refreshDomainSolutionMcpPacks({ db, appDir = REPO_ROOT, log = console.warn } = {}) {
+export function refreshDomainSolutionMcpPacks({ db, appDir = REPO_ROOT, log = console.warn, dashboardBaseDir = null } = {}) {
   if (!db?.isDbReady?.()) return { installed: [], refreshed: [], skipped: [] };
-  return refreshBuiltinPacks({ db, appDir, packIds: DOMAIN_SOLUTION_MCP_PACK_IDS, log });
+  return refreshBuiltinPacks({ db, appDir, packIds: DOMAIN_SOLUTION_MCP_PACK_IDS, log, dashboardBaseDir });
 }
 
 export default { DOMAIN_SOLUTION_MCP_PACK_IDS, refreshDomainSolutionMcpPacks };

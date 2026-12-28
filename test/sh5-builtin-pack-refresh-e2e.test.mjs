@@ -27,6 +27,9 @@ const APP_DIR = path.join(TMP, "app");
 // db.js 在模块加载时读 DB_PATH（同 test/builtin-pack-provenance.db.test.mjs 范式），
 // 必须在 import 之前设好。
 process.env.DB_PATH = path.join(TMP, "app.db");
+// Builtin manifests now declare dashboards; keep their materialized assets
+// inside the throwaway dir instead of the repo-root fallback.
+process.env.PLATFORM_DATA_DIR = TMP;
 const quietLog = console.log;
 console.log = () => {};
 

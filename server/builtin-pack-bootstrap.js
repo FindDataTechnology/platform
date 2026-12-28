@@ -29,6 +29,15 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { warnIfZero } from "../lib/zero-output-warn.js";
+import {
+  DASHBOARD_STORE_SUBDIR,
+  dashboardDisclosure,
+  dashboardRootFor,
+  materializePackDashboards,
+  planPackDashboards,
+  removeDashboardAssets,
+} from "../lib/pack-dashboard-spec.js";
+import { storeDir } from "../paths.js";
 
 export const BUILTIN_PACK_IDS = ["knowledge", "memory", "zhiyu"];
 
@@ -54,7 +63,55 @@ export function stableStringify(value) {
  * @param {Function} [opts.log]       warn sink (default console.warn)
  * @returns {{installed: string[], refreshed: string[], skipped: [string, string][]}}
  */
-export function refreshBuiltinPacks({ db, appDir, packIds = BUILTIN_PACK_IDS, log = console.warn }) {
+function hasDashboardDeclaration(manifest) {
+  return Boolean(
+    (manifest?.dashboard && typeof manifest.dashboard === "object") ||
+    (Array.isArray(manifest?.dashboards) && manifest.dashboards.length > 0),
+  );
+}
+
+/**
+ * Land a builtin pack's dashboard assets from its manifest and return the
+ * report slice recorded on the installed row (matching installPack's shape).
+ * Boot refresh writes installed_packs directly, so without this step a new
+ * image manifest with dashboards[] would list a board in /api/dashboards that
+ * 404s when the workbench embeds it.
+ */
+function syncPackDashboardAssets({ packId, manifest, previousManifest = null, baseDir = null }) {
+  const plan = planPackDashboards(manifest);
+  if (!plan.ok) {
+    const detail = (plan.errors ?? []).map((e) => (typeof e === "string" ? e : JSON.stringify(e))).join("; ");
+    throw new Error(`invalid dashboard declaration: ${detail || "unknown error"}`);
+  }
+  if (plan.dashboards.length === 0) {
+    if (hasDashboardDeclaration(previousManifest)) {
+      removeDashboardAssets(dashboardRootFor(baseDir ?? storeDir(DASHBOARD_STORE_SUBDIR), packId));
+    }
+    return {};
+  }
+  const resolvedBaseDir = baseDir ?? storeDir(DASHBOARD_STORE_SUBDIR);
+  const landed = materializePackDashboards({ baseDir: resolvedBaseDir, packId, plans: plan.dashboards });
+  const report = {};
+  const legacy = plan.dashboards.find((p) => p.legacy);
+  if (legacy) {
+    const l = landed.find((x) => x.id === legacy.id)?.result;
+    if (l) report.dashboard = { ...dashboardDisclosure(legacy), hash: l.hash, removed: l.removed };
+  }
+  if (Array.isArray(manifest.dashboards) && manifest.dashboards.length > 0) {
+    report.dashboards = plan.dashboards.map((p) => {
+      const l = landed.find((x) => x.id === p.id)?.result;
+      return {
+        ...dashboardDisclosure(p),
+        id: p.id,
+        ...(p.legacy ? { legacy: true } : {}),
+        ...(l ? { hash: l.hash, removed: l.removed } : {}),
+      };
+    });
+  }
+  return report;
+}
+
+export function refreshBuiltinPacks({ db, appDir, packIds = BUILTIN_PACK_IDS, log = console.warn, dashboardBaseDir = null }) {
   const out = { installed: [], refreshed: [], skipped: [] };
   for (const packId of packIds) {
     const skip = (reason) => out.skipped.push([packId, reason]);
@@ -67,7 +124,15 @@ export function refreshBuiltinPacks({ db, appDir, packIds = BUILTIN_PACK_IDS, lo
       const existing = db.getInstalledPack(packId);
       const manifest = JSON.parse(readFileSync(path.join(appDir, "packs", packId, "manifest.json"), "utf8"));
       if (!existing) {
-        db.upsertInstalledPack({ packId, name: manifest.name, version: 1, manifest, report: {}, source: "builtin" });
+        const dashboardReport = syncPackDashboardAssets({ packId, manifest, baseDir: dashboardBaseDir });
+        db.upsertInstalledPack({
+          packId,
+          name: manifest.name,
+          version: 1,
+          manifest,
+          report: dashboardReport,
+          source: "builtin",
+        });
         out.installed.push(packId);
         continue;
       }
@@ -81,12 +146,18 @@ export function refreshBuiltinPacks({ db, appDir, packIds = BUILTIN_PACK_IDS, lo
         skip("unchanged");
         continue;
       }
+      const dashboardReport = syncPackDashboardAssets({
+        packId,
+        manifest,
+        previousManifest: existing.manifest,
+        baseDir: dashboardBaseDir,
+      });
       db.upsertInstalledPack({
         packId,
         name: manifest.name,
         version: existing.version ?? 1,
         manifest,
-        report: existing.report ?? {},
+        report: { ...(existing.report ?? {}), ...dashboardReport },
         source,
       });
       out.refreshed.push(packId);

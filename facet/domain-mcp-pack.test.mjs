@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { validatePackManifest } from "../lib/pack-manifest.js";
 import {
@@ -77,22 +78,37 @@ test("bundled declarations cover every skills-catalog MCP dependency", () => {
 
 test("refreshDomainSolutionMcpPacks installs the 5 builtin packs and is idempotent on reboot", () => {
   const db = fakeDb();
-  const first = refreshDomainSolutionMcpPacks({ db, log: () => {} });
-  assert.deepEqual(first.installed, DOMAIN_SOLUTION_MCP_PACK_IDS);
-  assert.deepEqual(first.refreshed, []);
-  assert.equal(db.rows.size, 5);
-  const callsAfterFirst = db.calls.length;
-  const second = refreshDomainSolutionMcpPacks({ db, log: () => {} });
-  assert.deepEqual(second.installed, []);
-  assert.deepEqual(second.refreshed, []);
-  assert.equal(db.calls.length, callsAfterFirst, "unchanged manifests must not rewrite installed_packs");
+  const dashboardBaseDir = fs.mkdtempSync(path.join(os.tmpdir(), "domain-mcp-dashboards-"));
+  try {
+    const first = refreshDomainSolutionMcpPacks({ db, log: () => {}, dashboardBaseDir });
+    assert.deepEqual(first.installed, DOMAIN_SOLUTION_MCP_PACK_IDS);
+    assert.deepEqual(first.refreshed, []);
+    assert.equal(db.rows.size, 5);
+    for (const id of DOMAIN_SOLUTION_MCP_PACK_IDS) {
+      const board = path.join(dashboardBaseDir, id, ".dashboards", "pack-overview", "web", "index.html");
+      assert.ok(fs.existsSync(board), `${id} dashboard assets must be materialized on first install`);
+      assert.ok(fs.readFileSync(board, "utf8").includes("管理看板"));
+    }
+    const callsAfterFirst = db.calls.length;
+    const second = refreshDomainSolutionMcpPacks({ db, log: () => {}, dashboardBaseDir });
+    assert.deepEqual(second.installed, []);
+    assert.deepEqual(second.refreshed, []);
+    assert.equal(db.calls.length, callsAfterFirst, "unchanged manifests must not rewrite installed_packs");
+  } finally {
+    fs.rmSync(dashboardBaseDir, { recursive: true, force: true });
+  }
 });
 
 test("a tombstoned domain pack is not resurrected on reboot", () => {
   const db = fakeDb();
   const prefs = new Map([["bootstrap.removed.domain-mcp-legal", true]]);
   db.getPreference = (k) => prefs.get(k);
-  const res = refreshDomainSolutionMcpPacks({ db, log: () => {} });
-  assert.ok(!res.installed.includes("domain-mcp-legal"));
-  assert.ok(!db.rows.has("domain-mcp-legal"));
+  const dashboardBaseDir = fs.mkdtempSync(path.join(os.tmpdir(), "domain-mcp-dashboards-"));
+  try {
+    const res = refreshDomainSolutionMcpPacks({ db, log: () => {}, dashboardBaseDir });
+    assert.ok(!res.installed.includes("domain-mcp-legal"));
+    assert.ok(!db.rows.has("domain-mcp-legal"));
+  } finally {
+    fs.rmSync(dashboardBaseDir, { recursive: true, force: true });
+  }
 });
