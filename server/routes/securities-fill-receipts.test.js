@@ -117,6 +117,73 @@ test("参数/业务错误不静默成功：缺手续费 400，余额不足 422�
   assert.equal(badFills.statusCode, 404);
 });
 
+test("拒单原因码：余额不足/标的不可交易/数量不合规均 422 且码互异，账户与账本不变", () => {
+  const poorHarness = harness(new PaperFillLedger({ accountId: "pt-rj-poor", startingCash: "500" }));
+  const poorBefore = JSON.stringify(poorHarness.ledger.summary());
+  const poor = poorHarness.call("post", "/api/securities-trading/paper/orders", {
+    order_id: "rj-http-cash", ...ORDER,
+  });
+  assert.equal(poor.statusCode, 422);
+  assert.equal(poor.body.ok, false);
+  assert.equal(poor.body.error.code, "INSUFFICIENT_CASH");
+  assert.equal(poor.body.error.field, "cash_balance");
+  assert.ok(poor.body.error.message.includes("余额不足"));
+  assert.equal("receipt" in poor.body, false, "拒单不得带 receipt");
+  assert.equal("fill" in poor.body, false, "拒单不得带 fill");
+  assert.equal(JSON.stringify(poorHarness.ledger.summary()), poorBefore, "余额不足拒单不得改账户");
+  assert.equal(poorHarness.ledger.fills().length, 0);
+  const poorAccount = poorHarness.call("get", "/api/securities-trading/paper/accounts/pt-rj-poor");
+  assert.equal(poorAccount.statusCode, 200);
+  assert.equal(poorAccount.body.account.cash_balance, "500");
+
+  const { call, ledger } = harness();
+  const before = JSON.stringify(ledger.summary());
+  const badSymbol = call("post", "/api/securities-trading/paper/orders", {
+    ...ORDER, order_id: "rj-http-sym", symbol: "999999",
+  });
+  assert.equal(badSymbol.statusCode, 422);
+  assert.equal(badSymbol.body.ok, false);
+  assert.equal(badSymbol.body.error.code, "SYMBOL_NOT_TRADABLE");
+  assert.equal(badSymbol.body.error.field, "symbol");
+  assert.equal(badSymbol.body.error.symbol, "999999");
+  assert.ok(badSymbol.body.error.message.includes("标的不可交易") && badSymbol.body.error.message.includes("999999"));
+  assert.equal("receipt" in badSymbol.body, false);
+  assert.equal("fill" in badSymbol.body, false);
+  assert.equal(JSON.stringify(ledger.summary()), before, "标的不可交易拒单不得改账户");
+  assert.equal(ledger.fills().length, 0);
+
+  const badSentence = call("post", "/api/securities-trading/paper/orders", {
+    sentence: "买入 100 股 999999", order_id: "rj-http-sentence", ts: "2026-12-29T01:00:00Z",
+  });
+  assert.equal(badSentence.statusCode, 422);
+  assert.equal(badSentence.body.error.code, "SYMBOL_NOT_TRADABLE");
+  assert.equal(JSON.stringify(ledger.summary()), before);
+
+  const badQty = call("post", "/api/securities-trading/paper/orders", {
+    ...ORDER, order_id: "rj-http-qty", quantity: 0,
+  });
+  assert.equal(badQty.statusCode, 422);
+  assert.equal(badQty.body.error.code, "INVALID_QUANTITY");
+  assert.equal(badQty.body.error.field, "quantity");
+
+  const missingQty = call("post", "/api/securities-trading/paper/orders", {
+    ...ORDER, order_id: "rj-http-noqty", quantity: undefined,
+  });
+  assert.equal(missingQty.statusCode, 422);
+  assert.equal(missingQty.body.error.code, "MISSING_QUANTITY");
+
+  assert.notEqual(badSymbol.body.error.code, poor.body.error.code);
+  assert.notEqual(badSymbol.body.error.code, badQty.body.error.code);
+  assert.notEqual(poor.body.error.code, badQty.body.error.code);
+  assert.equal(JSON.stringify(ledger.summary()), before, "所有拒单都不得改账户");
+  assert.equal(ledger.fills().length, 0);
+
+  const ok = call("post", "/api/securities-trading/paper/orders", { ...ORDER, order_id: "rj-http-ok" });
+  assert.equal(ok.statusCode, 200);
+  assert.equal(ok.body.receipt.status, "FILLED");
+  assert.equal(ok.body.summary.account.cash_balance, "98945");
+});
+
 test("真实 loopback HTTP：下单 → 回执 → 摘要 → 对账（手续费计入现金变化）", async () => {
   const ledger = new PaperFillLedger({ accountId: "pt-http", startingCash: "100000" });
   const { routes, match } = harness(ledger);
