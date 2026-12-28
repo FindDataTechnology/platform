@@ -3,7 +3,9 @@
 // wanxing-runtime 故事场景判据（openspec: wanxing-runtime-story-evidence）。
 // 每个场景必须写成真实锚（文件/命令/结构断言）；TODO 桩一律红。
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -26,10 +28,24 @@ const WX = () => { const e = (DOM().domains ?? []).find((x) => x?.id === "wanxin
 const CAT = () => load("market-catalog.json");
 const vaas = () => (CAT().mcpServers ?? []).find((x) => x?.name === "vaas-wanxing");
 
-// fd-wanxing（Runtime Plane 实现所在兄弟仓）定位：支持 FD_WANXING_ROOT 覆盖，
-// 并扫描主仓与 `git worktree list` 列出的检出；只有实现与依赖都齐的检出才可选。
-// 找不到时探针必须具名报红，绝不 skip。
-function resolveFdWanxingRoot() {
+// 带日期部署-驻留回执（receipts/deploy-serve-2026-12-29.json）钉住的 fd-wanxing 提交；
+// 当工作机只有主检出（可能停在别的分支）而没有可运行 worktree 时，用它临时检出真跑。
+const FD_WANXING_PINNED_COMMIT = "d88d9f9eb50a9a41f43c09934351cc67e9dea815";
+const FD_WANXING_CODE_FILES = ["services/fleet-observer/observer.js", "services/fleet-observer/workload-plane.js"];
+const FD_WANXING_DEP_FILES = ["node_modules/express/package.json", "node_modules/better-sqlite3/package.json"];
+const FD_WANXING_SUBJECT_FILES = [
+  "services/fleet-observer/observer.js",
+  "services/fleet-observer/workload-plane.js",
+  "services/fleet-observer/store.js",
+];
+
+function inspectFdWanxingDir(dir) {
+  const hasCode = FD_WANXING_CODE_FILES.every((rel) => existsSync(path.join(dir, rel)));
+  const hasDeps = FD_WANXING_DEP_FILES.every((rel) => existsSync(path.join(dir, rel)));
+  return { hasCode, hasDeps };
+}
+
+function fdWanxingCandidates() {
   const bases = [
     process.env.FD_WANXING_ROOT,
     path.resolve(ROOT, "..", "fd-wanxing"),
@@ -44,20 +60,77 @@ function resolveFdWanxingRoot() {
       for (const line of out.split("\n")) if (line.startsWith("worktree ")) candidates.push(line.slice("worktree ".length).trim());
     } catch { /* 不是 git 仓或不存在 */ }
   }
-  const seen = new Set();
+  return [...new Set(candidates.map((c) => path.resolve(c)))];
+}
+
+function gitHead(dir) {
+  try {
+    return execFileSync("git", ["-C", dir, "rev-parse", "HEAD"], { encoding: "utf8", timeout: 10_000, stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch { return null; }
+}
+
+// 无现成可运行检出时，临时克隆主仓并检出回执钉住的提交，复用主仓 node_modules；进程退出清理。
+function provisionTemporaryFdWanxing() {
+  const candidates = fdWanxingCandidates();
+  const repoDir = candidates.find((dir) => {
+    try {
+      execFileSync("git", ["-C", dir, "cat-file", "-e", `${FD_WANXING_PINNED_COMMIT}^{commit}`], { timeout: 10_000, stdio: "ignore" });
+      return true;
+    } catch { return false; }
+  });
+  if (!repoDir) return null;
+  const depDir = candidates.find((dir) => FD_WANXING_DEP_FILES.every((rel) => existsSync(path.join(dir, rel))));
+  if (!depDir) return null;
+  const tmp = mkdtempSync(path.join(tmpdir(), "fd-wanxing-root-"));
+  try {
+    const dir = path.join(tmp, "repo");
+    execFileSync("git", ["clone", "--quiet", "--no-checkout", repoDir, dir], { timeout: 60_000, stdio: "ignore" });
+    execFileSync("git", ["-C", dir, "checkout", "--quiet", "--detach", FD_WANXING_PINNED_COMMIT], { timeout: 60_000, stdio: "ignore" });
+    symlinkSync(path.join(depDir, "node_modules"), path.join(dir, "node_modules"), "dir");
+    const { hasCode, hasDeps } = inspectFdWanxingDir(dir);
+    if (!hasCode || !hasDeps) { rmSync(tmp, { recursive: true, force: true }); return null; }
+    process.on("exit", () => rmSync(tmp, { recursive: true, force: true }));
+    return dir;
+  } catch {
+    rmSync(tmp, { recursive: true, force: true });
+    return null;
+  }
+}
+
+// fd-wanxing（Runtime Plane 实现所在兄弟仓）定位：支持 FD_WANXING_ROOT 覆盖，
+// 并扫描主仓与 `git worktree list` 列出的检出；只有实现与依赖都齐的检出才可选。
+// 都不可用时退回临时检出回执钉住的提交（只在临时目录，不动主仓）。
+// 找不到时探针必须具名报红，绝不 skip。
+function resolveFdWanxingRoot() {
   const tried = [];
-  for (const cand of candidates) {
-    const dir = path.resolve(cand);
-    if (seen.has(dir)) continue;
-    seen.add(dir);
-    const hasCode = existsSync(path.join(dir, "services/fleet-observer/observer.js"))
-      && existsSync(path.join(dir, "services/fleet-observer/workload-plane.js"));
-    const hasDeps = existsSync(path.join(dir, "node_modules/express/package.json"))
-      && existsSync(path.join(dir, "node_modules/better-sqlite3/package.json"));
+  for (const dir of fdWanxingCandidates()) {
+    const { hasCode, hasDeps } = inspectFdWanxingDir(dir);
     if (hasCode && hasDeps) return dir;
     tried.push(`${dir}（${hasCode ? "缺依赖" : "无实现"}）`);
   }
+  const provisioned = provisionTemporaryFdWanxing();
+  if (provisioned) return provisioned;
   fail(`找不到可运行的 fd-wanxing Runtime Plane 实现（可用 FD_WANXING_ROOT 指定）：${tried.join("; ") || "无候选路径"}`);
+}
+
+// 部署-驻留场景必须真跑回执钉住的那个提交：先找 HEAD 匹配且依赖齐的检出，
+// 没有就在临时目录克隆主仓并检出该提交（不改主仓当前分支）。
+function resolvePinnedFdWanxingRoot() {
+  const tried = [];
+  for (const dir of fdWanxingCandidates()) {
+    const { hasCode, hasDeps } = inspectFdWanxingDir(dir);
+    if (!hasCode || !hasDeps) { tried.push(`${dir}（${hasCode ? "缺依赖" : "无实现"}）`); continue; }
+    const head = gitHead(dir);
+    if (head === FD_WANXING_PINNED_COMMIT) return dir;
+    tried.push(`${dir}（HEAD=${head ? head.slice(0, 7) : "unknown"}，非回执钉住提交 ${FD_WANXING_PINNED_COMMIT.slice(0, 7)}）`);
+  }
+  const provisioned = provisionTemporaryFdWanxing();
+  if (provisioned) return provisioned;
+  fail(`找不到回执钉住的 fd-wanxing 提交 ${FD_WANXING_PINNED_COMMIT.slice(0, 7)} 可运行检出（可用 FD_WANXING_ROOT 指定）：${tried.join("; ") || "无候选路径；且无法临时检出（缺含该提交的 git 仓或 node_modules）"}`);
+}
+
+function sha256File(dir, rel) {
+  return createHash("sha256").update(readFileSync(path.join(dir, rel))).digest("hex");
 }
 
 function runCallTraceScenario(scenario) {
@@ -86,6 +159,97 @@ function runVersionPinScenario(scenario) {
   } catch (e) {
     fail(`version-pin ${scenario} 真跑失败（fd-wanxing=${root}）：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
   }
+}
+
+// ── us-wx-deploy-serve：部署一次即驻留，凭据即门面（acc-wx-5）──────────────
+// 先真跑 fd-wanxing Runtime Plane（声明 → 等待探针 healthy → 上架审核 → 目录
+// 可见 → 统一门面鉴权调用 → 同数据根重启仍驻留），再核对本 change 带日期的
+// 部署-驻留回执（receipts/deploy-serve-2026-12-29.json）。
+const DEPLOY_SERVE_CHANGE = "wanxing-deploy-serve-evidence";
+const DEPLOY_SERVE_RECEIPT = `openspec/changes/${DEPLOY_SERVE_CHANGE}/receipts/deploy-serve-2026-12-29.json`;
+const DEPLOY_SERVE_RECEIPT_DATE = "2026-12-29";
+
+function runDeployServeScenario() {
+  const root = resolvePinnedFdWanxingRoot();
+  try {
+    const out = execFileSync(
+      process.execPath,
+      [path.join(ROOT, "scripts/wanxing-deploy-serve-probe.mjs"), root],
+      { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+    ).trim();
+    return { probeLine: out.split("\n").pop(), root };
+  } catch (e) {
+    fail(`deploy-serve 真跑失败（fd-wanxing=${root}）：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+  }
+}
+
+function loadDeployServeReceipt(root) {
+  let r;
+  try {
+    r = JSON.parse(read(DEPLOY_SERVE_RECEIPT));
+  } catch (err) {
+    fail(`回执读不出 ${DEPLOY_SERVE_RECEIPT}：${err?.message ?? err}`);
+  }
+  if (r?.schema !== "wanxing-deploy-serve-receipt/v1") fail(`回执 schema=${r?.schema}`);
+  if (r?.story !== "us-wx-deploy-serve") fail(`回执 story=${r?.story}`);
+  if (r?.scenario !== "acc-wx-5") fail(`回执 scenario=${r?.scenario}`);
+  if (r?.date !== DEPLOY_SERVE_RECEIPT_DATE) fail(`回执 date=${r?.date}`);
+  if (!String(r?.captured_at ?? "").startsWith(DEPLOY_SERVE_RECEIPT_DATE)) fail(`回执 captured_at=${r?.captured_at}`);
+  if (r?.subject?.repo !== "fd-wanxing") fail(`回执 subject.repo=${r?.subject?.repo}`);
+  if (r?.subject?.commit !== FD_WANXING_PINNED_COMMIT) fail(`回执 subject.commit=${r?.subject?.commit}（应钉住 ${FD_WANXING_PINNED_COMMIT}）`);
+  if (!r?.subject?.commit_date) fail("回执缺 commit_date");
+  const actualHead = gitHead(root);
+  if (actualHead !== FD_WANXING_PINNED_COMMIT) fail(`真跑检出 HEAD=${actualHead} 与回执钉住提交 ${FD_WANXING_PINNED_COMMIT} 不符`);
+  for (const f of FD_WANXING_SUBJECT_FILES) {
+    if (!/^[0-9a-f]{64}$/.test(String(r?.subject?.file_hashes?.[f] ?? ""))) fail(`回执缺 ${f} 指纹`);
+    const actual = sha256File(root, f);
+    if (actual !== r.subject.file_hashes[f]) fail(`回执 ${f} 指纹与真跑检出不符（回执 ${r.subject.file_hashes[f].slice(0, 12)}…，实际 ${actual.slice(0, 12)}…）`);
+  }
+  if (!Array.isArray(r?.scenarios) || !r.scenarios.includes("acc-wx-5")) {
+    fail(`回执 scenarios=${JSON.stringify(r?.scenarios)}`);
+  }
+  const v = r?.verdict ?? {};
+  if (v?.published?.workload_id !== "wx-deploy-serve" || v?.published?.status !== "online"
+    || v?.published?.listing_status !== "unlisted"
+    || v?.published?.entry_stable_path !== "/api/fleet/v1/workloads/wx-deploy-serve/entry") {
+    fail("回执 published 应为声明即 online、未上架前 unlisted、带稳定入口路径");
+  }
+  if (v?.residency?.health_status !== "healthy" || v?.residency?.health_reason !== null
+    || !Number.isFinite(v?.residency?.probed_at)) {
+    fail("回执 residency 应为等待探针 healthy 且带 probed_at");
+  }
+  if (v?.catalog?.visible_before_approval !== false || v?.catalog?.visible_after_approval !== true
+    || v?.catalog?.listing_status !== "approved" || v?.catalog?.status !== "online"
+    || v?.catalog?.health_status !== "healthy") {
+    fail("回执 catalog 口径应为审核前不可见、审核后可见且 online/healthy");
+  }
+  if (v?.catalog?.entry_stable_path !== "/api/fleet/v1/workloads/wx-deploy-serve/entry"
+    || JSON.stringify(v?.catalog?.entry_auth) !== JSON.stringify({ required: true, scheme: "Bearer", credential: "workload-key" })) {
+    fail("回执 catalog 缺稳定门面地址或 Bearer/workload-key 鉴权声明");
+  }
+  const f = v?.facade ?? {};
+  if (f?.with_workload_key?.status !== 200 || f?.with_workload_key?.caller_kind !== "workload-key"
+    || !String(f?.with_workload_key?.key_id ?? "").startsWith("wkey_")
+    || f?.with_workload_key?.upstream_echo_ok !== true) {
+    fail("回执 facade.with_workload_key 应 200 且记录 workload-key 身份与真实上游回显");
+  }
+  if (f?.without_credential?.status !== 401 || f?.without_credential?.error_code !== "AUTH_REQUIRED") {
+    fail("回执 facade.without_credential 应 401 AUTH_REQUIRED");
+  }
+  if (f?.cross_workload_key?.status !== 401 || f?.cross_workload_key?.error_code !== "INVALID_CALLER_KEY") {
+    fail("回执 facade.cross_workload_key 应 401 INVALID_CALLER_KEY");
+  }
+  if (f?.with_platform_token?.status !== 200 || f?.with_platform_token?.caller_kind !== "platform") {
+    fail("回执 facade.with_platform_token 应 200 platform");
+  }
+  const rr = v?.restart_residency ?? {};
+  if (rr?.workload_persisted !== true || rr?.status !== "online" || rr?.listing_status !== "approved"
+    || rr?.catalog_visible !== true || rr?.health_status !== "healthy" || rr?.same_credential_status !== 200
+    || !Number.isInteger(rr?.usage_calls_total) || rr.usage_calls_total < 3
+    || !Number.isInteger(rr?.usage_calls_rejected) || rr.usage_calls_rejected < 2) {
+    fail("回执 restart_residency 应为重启后仍在/目录可见/healthy/同凭据 200/用量连续保留");
+  }
+  return r;
 }
 
 const CHECKS = {
@@ -165,6 +329,14 @@ const CHECKS = {
     // 真跑 fd-wanxing Runtime Plane：仍有 active 锁定凭据时下线 v1 被拒
     // 409 VERSION_IN_USE 并返回 pinned_by（不静默切断）；吊销后可下线。
     return runVersionPinScenario("acc-wx-vp-2");
+  },
+  "us-wx-deploy-serve.acc-wx-5": () => {
+    // 真跑 fd-wanxing Runtime Plane：声明即 online → 等待探针 healthy →
+    // 上架审核 → 目录可见 → 统一门面凭调用方凭据可调、无凭据与跨 workload 401 →
+    // 同数据根重启仍驻留；并核对带日期的部署-驻留回执及文件指纹。
+    const { probeLine, root } = runDeployServeScenario();
+    const receipt = loadDeployServeReceipt(root);
+    return `${probeLine}；回执 ${DEPLOY_SERVE_RECEIPT}（${receipt.date}，fd-wanxing@${receipt.subject.commit.slice(0, 7)}）`;
   },
 };
 const check = CHECKS[`${story}.${scenario}`];

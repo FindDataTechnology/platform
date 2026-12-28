@@ -1,0 +1,138 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-010-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补 us-wx-deploy-serve 故事证据载体 wanxing-deploy-serve-evidence：以真跑探针验证 fd-wanxing Runtime Plane 的部署即驻留、目录可见与统一门面鉴权，并落盘 2026-12-29 带日期的部署-驻留回执。",
+    "changes": [
+      {
+        "area": "scripts/wanxing-deploy-serve-probe.mjs",
+        "description": "新增真跑探针：加载兄弟仓 fd-wanxing 的真实 observer 应用 + SQLite 账本 + 回环 HTTP 上游，验证声明 wx-deploy-serve 即 online/unlisted → 周期健康探针 healthy → 上架提交与审核通过后目录可见（稳定入口 + Bearer/workload-key 鉴权声明）→ 统一门面调用（workload-key 200、平台 token 200、无凭据 401 AUTH_REQUIRED、跨 workload 凭据 401 INVALID_CALLER_KEY）→ 同数据根重启 observer 后仍 online/healthy/目录可见、同凭据 200、usage 计数连续；支持 --capture-receipt 写出带日期回执。"
+      },
+      {
+        "area": "openspec/changes/wanxing-deploy-serve-evidence/receipts/deploy-serve-2026-12-29.json",
+        "description": "新增 2026-12-29 真跑采集的部署-驻留回执：钉住 fd-wanxing 提交 d88d9f9eb50a9a41f43c09934351cc67e9dea815 与 observer.js/workload-plane.js/store.js 的 sha256，记录 published/residency/catalog/facade/restart_residency 全部判据读数。"
+      },
+      {
+        "area": "scripts/test-wanxing-runtime-stories.mjs",
+        "description": "新增 us-wx-deploy-serve.acc-wx-5 场景判据：真跑探针并核对带日期回执的 schema/story/scenario/date/提交号/文件指纹（与真跑检出逐一比对）/判据口径；定位 fd-wanxing 时优先找回执钉住提交的可运行检出，没有则临时克隆主仓检出该提交并复用 node_modules（不改主仓检出），找不到实现/依赖或断言失败具名报红不 skip。"
+      },
+      {
+        "area": "openspec/changes/wanxing-deploy-serve-evidence/{proposal.md,acceptance.yaml,tasks.yaml,specs/wanxing-deploy-serve-evidence/spec.md,.openspec.yaml}",
+        "description": "新增故事证据载体 change：声明 1 条 dotted 场景 us-wx-deploy-serve.acc-wx-5（command-succeeds 指向测试脚本），登记故事与规格增量，openspec validate --strict 通过。"
+      },
+      {
+        "area": "product-blueprints/wanxing.yaml",
+        "description": "version 28→29、updated 2026-12-29：为 us-wx-deploy-serve 登记 links.changes: [wanxing-deploy-serve-evidence]，追加 history v29 记录证据口径；故事正文、status=ready 与 acceptance 文本不变（不手改 verified），不触碰 lib/rbac-host-routes.js / rbac/services/facet-host.json / server.js 等并发冲突文件。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wx-deploy-serve --scenario acc-wx-5",
+        "result": "pass us-wx-deploy-serve.acc-wx-5：真跑 fd-wanxing@d88d9f9 临时检出通过（发布即 online → 探针 healthy 52ms → 目录可见 approved → workload-key/平台 token 200、无凭据 401 AUTH_REQUIRED、跨 workload 401 INVALID_CALLER_KEY → 重启后仍 online/healthy/目录可见、同凭据 200、calls_total=3），并核对回执 2026-12-29，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs wanxing-deploy-serve-evidence",
+        "result": "wanxing-deploy-serve-evidence: 1 scenario declaration(s) valid, exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/wanxing.yaml",
+        "result": "product-blueprints/wanxing.yaml: OK — 62 story(ies), version 29；✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate wanxing-deploy-serve-evidence --strict",
+        "result": "Change 'wanxing-deploy-serve-evidence' is valid, exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/story-evidence-decl.test.js lib/story-acceptance-audit.test.js scripts/check-product-blueprint.test.mjs",
+        "result": "tests 23 / pass 23 / fail 0，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wx-call-trace --scenario acc-wx-trace-1 && node scripts/test-wanxing-runtime-stories.mjs --story us-wx-version-pin --scenario acc-wx-vp-1",
+        "result": "两条既有 wanxing 场景均 pass，确认 resolveFdWanxingRoot 的临时检出回退未破坏既有探针，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "整仓仍有 10 处既有违反（来自并行工作包/外仓关系：facet-bench-observation-readface、us-bench-obs-*、mobile-cloud-dev-agent-device-evidence 等），输出中无任何 wanxing-deploy-serve-evidence / us-wx-deploy-serve 条目；本 change 未新增违反",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "整仓 `check-product-blueprint.mjs changes --strict` 仍因 scope 外的并行 change / 外仓关系报 10 处违反，非本包引入，需并行包收口后复跑归零。",
+      "探针依赖本机存在含 fd-wanxing 提交 d88d9f9 的 git 仓与已安装 node_modules（express/better-sqlite3）；环境缺失时场景会具名报红（不 skip、不静态放绿）。",
+      "回执是 2026-12-29 对 fd-wanxing@d88d9f9 的真跑快照；若 fd-wanxing 后续修改 observer.js/workload-plane.js/store.js，需要重跑探针刷新带日期回执并重钉提交号。",
+      "本包只证明 Runtime Plane 行为与仓内回执，不执行生产写入，也不读取本机生产凭据。"
+    ],
+    "followUps": [
+      "由 Tide 证据链按 acceptance.yaml 与真跑证据结算 us-wx-deploy-serve 的 verified（不手改蓝图 status）。",
+      "fd-wanxing 运行面实现变更后，执行 `node scripts/wanxing-deploy-serve-probe.mjs <fd-wanxing-root> --capture-receipt openspec/changes/wanxing-deploy-serve-evidence/receipts/deploy-serve-YYYY-MM-DD.json` 刷新回执并同步测试钉住提交。",
+      "并行工作包收口后复跑 `node scripts/check-product-blueprint.mjs changes --strict` 确认整仓门禁归零。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "blueprint-wanxing",
+      "path": "../../../../../product-blueprints/wanxing.yaml"
+    },
+    {
+      "id": "deploy-serve-probe",
+      "path": "../../../../../scripts/wanxing-deploy-serve-probe.mjs"
+    },
+    {
+      "id": "runtime-stories-test",
+      "path": "../../../../../scripts/test-wanxing-runtime-stories.mjs"
+    },
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/wanxing-deploy-serve-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/wanxing-deploy-serve-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/wanxing-deploy-serve-evidence/tasks.yaml"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/wanxing-deploy-serve-evidence/specs/wanxing-deploy-serve-evidence/spec.md"
+    },
+    {
+      "id": "deploy-serve-receipt",
+      "path": "../../../../../openspec/changes/wanxing-deploy-serve-evidence/receipts/deploy-serve-2026-12-29.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-010 补全 us-wx-deploy-serve 故事证据：基于当前 main 重建 wanxing-deploy-serve-evidence（探针 + 2026-12-29 回执 + 测试场景 + 蓝图 links/history v29），真跑与校验通过"
+    }
+  ]
+}

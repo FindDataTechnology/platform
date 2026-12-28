@@ -1,0 +1,83 @@
+{
+  "schema": "wanxing-deploy-serve-receipt/v1",
+  "story": "us-wx-deploy-serve",
+  "scenario": "acc-wx-5",
+  "date": "2026-12-29",
+  "captured_at": "2026-12-29T00:17:24+08:00",
+  "subject": {
+    "repo": "fd-wanxing",
+    "commit": "d88d9f9eb50a9a41f43c09934351cc67e9dea815",
+    "commit_date": "2026-12-28 09:38:57 +0800",
+    "commit_subject": "fix(facade): start ops-overview refresh timer lazily on first request",
+    "file_hashes": {
+      "services/fleet-observer/observer.js": "0d3340af2a9342301dff035d7cb75fbba3d9ce3f4fd8eda4689d9dea36458c20",
+      "services/fleet-observer/workload-plane.js": "580b19a012392847bcfcec8f2041f530ac49af42dfc84698977ae075e8b75cd0",
+      "services/fleet-observer/store.js": "bee3ba5830d07835c2cdaf756a3f3dfcea0d8f966f74de7b432d3d23f00922fe"
+    }
+  },
+  "scenarios": [
+    "acc-wx-5"
+  ],
+  "verdict": {
+    "published": {
+      "workload_id": "wx-deploy-serve",
+      "kind": "agent-service",
+      "status": "online",
+      "listing_status": "unlisted",
+      "entry_stable_path": "/api/fleet/v1/workloads/wx-deploy-serve/entry"
+    },
+    "residency": {
+      "health_status": "healthy",
+      "health_reason": null,
+      "probed_at": 1798474644606,
+      "waited_ms": 93
+    },
+    "catalog": {
+      "visible_before_approval": false,
+      "visible_after_approval": true,
+      "listing_status": "approved",
+      "status": "online",
+      "entry_stable_path": "/api/fleet/v1/workloads/wx-deploy-serve/entry",
+      "entry_auth": {
+        "required": true,
+        "scheme": "Bearer",
+        "credential": "workload-key"
+      },
+      "health_status": "healthy"
+    },
+    "facade": {
+      "with_workload_key": {
+        "status": 200,
+        "caller": "deploy-serve-caller",
+        "caller_kind": "workload-key",
+        "key_id": "wkey_01MAYQ2F5PE6578D172D99A7F4",
+        "lease_id": "ls_01MAYQ2F6406B84F77CF62F93A",
+        "invocation_id": "inv_01MAYQ2F6531859A1A6C07B38E",
+        "upstream_echo_ok": true
+      },
+      "without_credential": {
+        "status": 401,
+        "error_code": "AUTH_REQUIRED"
+      },
+      "cross_workload_key": {
+        "status": 401,
+        "error_code": "INVALID_CALLER_KEY"
+      },
+      "with_platform_token": {
+        "status": 200,
+        "caller_kind": "platform"
+      }
+    },
+    "restart_residency": {
+      "workload_persisted": true,
+      "status": "online",
+      "listing_status": "approved",
+      "catalog_visible": true,
+      "health_status": "healthy",
+      "same_credential_status": 200,
+      "usage_calls_total": 3,
+      "usage_calls_rejected": 2,
+      "key_id": "wkey_01MAYQ2F5PE6578D172D99A7F4"
+    }
+  }
+}
