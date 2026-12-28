@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createSourceAlertRouter, detectSourceAnomaly } from "../lib/source-alert-router.js";
 import { expandDossierTimeline } from "../lib/entity-dossier-timeline.js";
+import { askWhatWouldOverturn, readEntityDossier } from "../lib/entity-dossier.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
@@ -35,6 +36,15 @@ const DOSSIER = () => {
   const p = process.env.GOV_STORIES_DOSSIER_FILE;
   try { return p ? JSON.parse(readFileSync(p, "utf8")) : load("test/fixtures/gov/entity-dossier.json"); }
   catch { fail(`实体档案读不出（${p ?? "test/fixtures/gov/entity-dossier.json"}）`); }
+};
+// 实体档案+判断信封契约样例（合成形状，非 virtual/zhengxin 实时回执）；
+// GOV_STORIES_ENTITY_DOSSIER_FILE 可指向变异副本证判据会红，真实回执缺失时蓝图仍保持 draft。
+const ENTITY_DOSSIER = () => {
+  const p = process.env.GOV_STORIES_ENTITY_DOSSIER_FILE;
+  try {
+    const raw = p ? JSON.parse(readFileSync(p, "utf8")) : load("test/fixtures/gov/zhengxin-entity-dossier.json");
+    return raw && typeof raw === "object" && raw.payload ? raw.payload : raw;
+  } catch { fail(`实体档案信封样例读不出（${p ?? "test/fixtures/gov/zhengxin-entity-dossier.json"}）`); }
 };
 // sample.body 是 1000 字截断的 JSON：只解析闭合的整行对象，截断的末行不计入。
 const rows = () => {
@@ -257,6 +267,73 @@ const CHECKS = {
     }
     const sideBySide = conflict.readings.map((r) => `${r.source.id}=${r.reading}`).join(" | ");
     return `冲突组 ${conflict.id} 并排保留两侧读数（${sideBySide}），两记录均在时间线 ${out.count} 条中`;
+  },
+  "us-gov-entity-dossier.acc-gov-9": () => {
+    // 判词（仅契约形状，合成样例，非实时回执）：按人物取档案/谱系 → 身份+出处+出入边
+    // 逐条带 ref+完整判断信封（结论/依据链/置信度/我可能错在哪/什么会推翻它）+无行动建议。
+    const payload = ENTITY_DOSSIER();
+    const out = readEntityDossier(payload);
+    if (!out.entity?.ref || !out.entity?.label) fail("实体档案缺 identity（ref/label）");
+    if (out.coverage?.status !== "available") fail(`coverage.status=${out.coverage?.status}（期望 available）`);
+    if (out.resolution?.status !== "found") fail(`resolution.status=${out.resolution?.status}（期望 found）`);
+    const prov = out.provenance;
+    if (!prov?.source || !prov?.stable_id || !prov?.as_of_valid || !prov?.attribution) {
+      fail(`档案缺可核 provenance（source/stable_id/as_of/attribution）：${JSON.stringify(prov)}`);
+    }
+    const outEdges = out.genealogy?.out ?? [];
+    const inEdges = out.genealogy?.in ?? [];
+    if (outEdges.length === 0 || inEdges.length === 0) fail(`谱系缺出边或入边（出=${outEdges.length} 入=${inEdges.length}）`);
+    if (!out.genealogy.count_matches) fail(`谱系条数不符：count=${out.genealogy.count} declared=${out.genealogy.declared_count}`);
+    for (const edge of [...outEdges, ...inEdges]) {
+      if (!edge.ref || edge.provenance_missing) fail(`关系边缺出处 ref：${edge.other || edge.other_id || edge.id}`);
+    }
+    if (!out.envelope || !out.envelope.complete || !out.envelope_complete) {
+      fail(`判断信封不完整：${JSON.stringify(out.envelope?.gaps ?? out.gaps)}`);
+    }
+    const env = out.envelope;
+    const missingFields = ["conclusion", "confidence", "may_be_wrong", "would_overturn"].filter((f) => !env[f]);
+    if (missingFields.length > 0) fail(`判断信封缺字段：${missingFields.join(",")}`);
+    if (!["high", "medium", "low"].includes(env.confidence)) fail(`confidence 不在闭集：${env.confidence}`);
+    if (!Array.isArray(env.evidence) || env.evidence.length === 0) fail("判断信封缺依据链");
+    for (const ev of env.evidence) if (!ev.ref) fail("依据链条目缺 ref（出处不可核）");
+    if (!out.no_action_advice?.ok) fail(`档案含行动建议：${(out.no_action_advice?.matches ?? []).join(" | ")}`);
+    if (!out.ok) fail(`档案契约判定未过：${JSON.stringify(out.gaps)}`);
+    return `${out.entity.label}：${out.genealogy.count} 条关系边逐条带 ref（出 ${outEdges.length}/入 ${inEdges.length}），` +
+      `provenance ${prov.source}@${prov.as_of}，信封四字段+${env.evidence.length} 条依据链完整，无行动建议` +
+      "（合成契约样例，非 virtual/zhengxin 实时回执）";
+  },
+  "us-gov-entity-dossier.acc-gov-10": () => {
+    // 判词：追问「什么会推翻这条判断」→ 只从信封取明确可检验的推翻条件（触发+可观察谓词+具体锚点），
+    // 模糊或缺失条件 fail-closed，不编造替代文本。
+    const payload = ENTITY_DOSSIER();
+    const out = readEntityDossier(payload);
+    const answer = askWhatWouldOverturn(out);
+    if (!answer.ok) fail(`追问「什么会推翻这条判断」未答：${answer.reason}（${JSON.stringify(answer.gaps)}）`);
+    if (!Array.isArray(answer.conditions) || answer.conditions.length === 0) fail("信封内无推翻条件");
+    for (const cond of answer.conditions) {
+      if (!cond.text || !cond.testable) fail(`推翻条件不可检验：${cond.text}（${cond.reason}）`);
+    }
+    if (!answer.answer || answer.source !== "envelope.would_overturn") fail("回答未锚回信封 would_overturn");
+
+    const vaguePayload = JSON.parse(JSON.stringify(payload));
+    vaguePayload.judgment.would_overturn = "如果有新证据";
+    const vague = askWhatWouldOverturn(vaguePayload);
+    if (vague.ok) fail("模糊条件「如果有新证据」不得判为可检验");
+    if (vague.reason !== "overturn_not_testable") fail(`模糊条件 reason=${vague.reason}（期望 overturn_not_testable）`);
+    if (vague.conditions.length !== 1 || vague.conditions[0].testable !== false) fail("模糊条件应原样保留并标 testable=false");
+    if (vague.answer !== undefined) fail("模糊条件不得生成回答（不编造推翻条件）");
+
+    const missingPayload = JSON.parse(JSON.stringify(payload));
+    missingPayload.judgment.would_overturn = "";
+    const missing = askWhatWouldOverturn(missingPayload);
+    if (missing.ok) fail("空 would_overturn 不得判过");
+    if (missing.reason !== "would_overturn_missing") fail(`缺失条件 reason=${missing.reason}（期望 would_overturn_missing）`);
+    if (missing.conditions.length !== 0) fail("缺失条件不得凭空生成条件");
+    if (missing.answer !== undefined) fail("缺失条件不得生成回答");
+
+    const conds = answer.conditions.map((c) => c.text).join(" | ");
+    return `信封内 ${answer.conditions.length} 条推翻条件逐条可检验（${conds.slice(0, 80)}…）；` +
+      "模糊/缺失条件负例均 fail-closed 且不编造（合成契约样例，非实时回执）";
   },
 };
 const check = CHECKS[`${story}.${scenario}`];

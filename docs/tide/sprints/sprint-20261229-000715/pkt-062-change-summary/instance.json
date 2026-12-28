@@ -1,0 +1,183 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-062-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补齐 gov-politics 故事 us-gov-entity-dossier（实体档案经同一工具面取用）的可复跑契约形状判据与故事证据载体：新增 lib/entity-dossier.js（实体档案/出入谱系逐条出处、判断信封 fail-closed、可检验推翻条件、行动建议守卫）与 10 条单测，合成契约样例显式标注 not_a_receipt，scripts/test-gov-politics-stories.mjs 的 acc-gov-9 / acc-gov-10 两条场景判据均 pass；新增 change gov-politics-entity-dossier-evidence 并在蓝图故事登记 links.changes（以最新 main 的蓝图 version 7 为底只加该故事登记，三向合并预演与 main/集成分支无冲突），故事保持 draft 不手改 verified（无 virtual/zhengxin 实时回执，仍不可判过）。",
+    "changes": [
+      {
+        "area": "lib/entity-dossier.js",
+        "description": "新增实体档案契约形状读取器：unwrapDossierPayload 兼容 MCP content/structuredContent/嵌套包装；readEntityDossier 规范化身份、resolution、coverage、provenance，genealogy 出入边逐条保留并核对 ref 与条数（缺 ref 的边标 provenance_missing 并记 gap），事件沿用 expandDossierTimeline 展开；判断信封要求 conclusion / 非空带 ref 的 evidence[] / confidence（high|medium|low）/ may_be_wrong / would_overturn，缺失或非法 fail-closed 记 gap；findActionAdvice 扫描建议措辞与 recommendations 等建议字段；askWhatWouldOverturn 仅从信封取条件并校验「触发+可观察谓词+具体锚点」，模糊或缺失返回 overturn_not_testable / would_overturn_missing 且不编造。"
+      },
+      {
+        "area": "lib/entity-dossier.test.mjs",
+        "description": "新增 10 条单测：完整档案读取、追问回答、信封字段 fail-closed 负例、模糊/缺失推翻条件 fail-closed、行动建议守卫、缺 ref 关系边保留且记 gap、provenance/计数/覆盖/解析缺口、MCP 包装与 judgment.layers 形态、既有仅事件样例仍被判欠信封。"
+      },
+      {
+        "area": "test/fixtures/gov/zhengxin-entity-dossier.json",
+        "description": "新增合成契约形状样例（_fixture.kind=synthetic-contract-shape、_fixture.not_a_receipt=true），按 market-catalog fd-zhengxin 合同描述与 entity_dossier 响应形状建模 identity/relations.out|in/relation_count/provenance/resolution/coverage/events/judgment；显式声明不是 virtual/zhengxin 实时调用回执，不构成 acc-gov-9/acc-gov-10 已判过依据。"
+      },
+      {
+        "area": "scripts/test-gov-politics-stories.mjs",
+        "description": "新增 us-gov-entity-dossier.acc-gov-9 与 acc-gov-10 两条场景判据及 GOV_STORIES_ENTITY_DOSSIER_FILE 变异入口（负例对照可证判据会红）：acc-gov-9 检查身份/出处/出入边 ref/条数/完整信封/无行动建议，acc-gov-10 检查追问只从信封取可检验条件且模糊、缺失条件 fail-closed 不编造；两条输出均注明「合成契约样例，非 virtual/zhengxin 实时回执」。"
+      },
+      {
+        "area": "openspec/changes/gov-politics-entity-dossier-evidence/（.openspec.yaml、proposal.md、acceptance.yaml、tasks.md、tasks.yaml、specs/gov-politics-entity-dossier-evidence/spec.md）",
+        "description": "新增故事证据载体 change：frontmatter 声明 lane=fix、stories=[us-gov-entity-dossier] 并含 ## Stories；acceptance.yaml 以 command-succeeds 将 acc-gov-9 / acc-gov-10 绑定到可复跑探针命令；spec delta 锁住档案/谱系/判断信封、行动建议守卫、可检验推翻条件及「合成样例不构成实时回执、故事保持 draft」的证据边界。"
+      },
+      {
+        "area": "product-blueprints/gov-politics.yaml",
+        "description": "以最新 main 的蓝图内容为底（version 7，已含 us-gov-dossier-timeline 的 links.changes 与 history v7）在 us-gov-entity-dossier 故事上登记 links.changes: [gov-politics-entity-dossier-evidence]（附实现与探针指针注释）；不改 version/history（避免与并行包在版本/历史区域冲突；三向合并预演对 origin/main 与集成分支均 exit 0）；不改故事正文、acceptance 文本与 status: draft，不手改 verified。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-062-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog）并把 status 置为 review，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test lib/entity-dossier.test.mjs",
+        "result": "tests 10 / pass 10 / fail 0 / skipped 0（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/entity-dossier.test.mjs lib/entity-dossier-timeline.test.mjs",
+        "result": "tests 20 / pass 20 / fail 0 / skipped 0（退出码 0；时间线既有 10 条回归通过）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-entity-dossier --scenario acc-gov-9",
+        "result": "pass us-gov-entity-dossier.acc-gov-9: 示例人物：3 条关系边逐条带 ref（出 2/入 1），provenance china-seed@2026-12-28，信封四字段+2 条依据链完整，无行动建议（合成契约样例，非 virtual/zhengxin 实时回执）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-entity-dossier --scenario acc-gov-10",
+        "result": "pass us-gov-entity-dossier.acc-gov-10: 信封内 2 条推翻条件逐条可检验；模糊/缺失条件负例均 fail-closed 且不编造（合成契约样例，非实时回执）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "GOV_STORIES_ENTITY_DOSSIER_FILE=/tmp/pkt062-mutant.json node scripts/test-gov-politics-stories.mjs --story us-gov-entity-dossier --scenario acc-gov-9（删除 judgment.may_be_wrong 的变异副本，负例对照）",
+        "result": "fail us-gov-entity-dossier.acc-gov-9: 判断信封不完整：[{\"field\":\"may_be_wrong\",\"reason\":\"missing\"}]（预期 exit 1，证明判据会红）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-dossier-timeline --scenario acc-gov-tl-1 && node scripts/test-gov-politics-stories.mjs --story us-gov-dossier-timeline --scenario acc-gov-tl-2",
+        "result": "两条既有时间线场景判据均 pass（6 条事件按时间升序带来源；冲突组 conflict-1 并排保留两侧读数）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs gov-politics-entity-dossier-evidence",
+        "result": "gov-politics-entity-dossier-evidence: 2 scenario declaration(s) valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/gov-politics.yaml",
+        "result": "product-blueprints/gov-politics.yaml: OK — 12 story(ies), version 7；✔ strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate gov-politics-entity-dossier-evidence --strict",
+        "result": "Change 'gov-politics-entity-dossier-evidence' is valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change gov-politics-entity-dossier-evidence",
+        "result": "ensure-purpose: gov-politics-entity-dossier-evidence 已在 delta spec 带 Purpose（或无需补齐）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({repoRoot: process.cwd(), blueprint: \"gov-politics\", scanChanges: true, limit: 80})'",
+        "result": "story_gaps_remaining=0（us-gov-entity-dossier 不再以 no-carrier 列入故事缺口）；change_candidate=[\"完成 change：gov-politics-entity-dossier-evidence（收尾归档）\"]（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "/Users/chengsishi/finddata/paas/node_modules/.bin/biome check lib/entity-dossier.js lib/entity-dossier.test.mjs scripts/test-gov-politics-stories.mjs test/fixtures/gov/zhengxin-entity-dossier.json",
+        "result": "Checked 4 files in 95ms. No fixes applied.（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git merge-file -p 工作树 gov-politics.yaml HEAD 版 集成分支版（及 origin/main 版）",
+        "result": "merge_with_integration_exit=0、merge_with_origin_main_exit=0（三向合并预演无冲突；仅 us-gov-entity-dossier 故事块为本包新增，version 7 / history v7 沿用最新 main 内容）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "退出码 1：10 处 ERROR 为当前基线既有问题（facet-bench-observation-readface 场景声明、zhiyantai-internal 仓读不到、us-bench-obs-* / us-mcd-agent-device-layer 跨仓关系等）；另 1 处为本工作树基于旧 HEAD、未含最新 main 已落地的 gov-politics-dossier-timeline-evidence change 目录所致（合并进最新集成分支/main 后该 change 在位）；输出中无 gov-politics-entity-dossier-evidence / us-gov-entity-dossier 相关 ERROR",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "test/fixtures/gov/zhengxin-entity-dossier.json 为合成契约形状样例（_fixture.not_a_receipt=true），不是 virtual/zhengxin 的带日期实时调用回执；acc-gov-9 / acc-gov-10 只验证本仓契约形状与 fail-closed 行为，故事 us-gov-entity-dossier 保持 draft，未标 verified。",
+      "推断条件可检验性依赖启发式正则（触发词 + 可观察谓词 + 具体锚点），能拦住「如果有新证据」「若出现新的解释框架」等模糊表述，但可能误伤/漏判更复杂自然语言条件；后续拿到真实回执字段形态后应按真实样例校准。",
+      "行动建议守卫同样基于中英文措辞正则与建议字段名，不能覆盖所有隐晦建议表达；当前只作为合同禁区的可复跑防线。",
+      "既有 lib/entity-dossier-timeline.js 与事件样例未改动；若上游 dossier 形状变更需同步维护 lib/entity-dossier.js 与合成样例。",
+      "change gov-politics-entity-dossier-evidence 仍在活跃区待收尾归档，主 spec 未同步（归档时合并）。",
+      "为避免与并行包在 product-blueprints/gov-politics.yaml 的 version/history 区域冲突，本包只登记 us-gov-entity-dossier 的 links.changes 指针，沿用最新 main 已抬升的 version 7 / history v7，未单独追加本包版本历史注记（合并预演无冲突）。"
+    ],
+    "followUps": [
+      "由 Tide 集成门禁/故事裁决按 gov-politics-entity-dossier-evidence 的 acceptance.yaml 与实测证据评估 us-gov-entity-dossier；拿到 virtual/zhengxin entity_dossier 带日期真实回执前保持 draft，不手改 verified。",
+      "归档 gov-politics-entity-dossier-evidence 时把 specs/gov-politics-entity-dossier-evidence/spec.md 合并进 openspec/specs/gov-politics-entity-dossier-evidence/spec.md 并确认 Purpose 非占位。",
+      "后续改动 lib/entity-dossier.js 或 entity_dossier 上游字段形状时，重跑两条场景探针与 10 条单测确认判据未漂移。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "entity-dossier-lib",
+      "path": "../../../../../lib/entity-dossier.js"
+    },
+    {
+      "id": "entity-dossier-tests",
+      "path": "../../../../../lib/entity-dossier.test.mjs"
+    },
+    {
+      "id": "entity-dossier-fixture",
+      "path": "../../../../../test/fixtures/gov/zhengxin-entity-dossier.json"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-gov-politics-stories.mjs"
+    },
+    {
+      "id": "evidence-acceptance",
+      "path": "../../../../../openspec/changes/gov-politics-entity-dossier-evidence/acceptance.yaml"
+    },
+    {
+      "id": "evidence-proposal",
+      "path": "../../../../../openspec/changes/gov-politics-entity-dossier-evidence/proposal.md"
+    },
+    {
+      "id": "evidence-spec",
+      "path": "../../../../../openspec/changes/gov-politics-entity-dossier-evidence/specs/gov-politics-entity-dossier-evidence/spec.md"
+    },
+    {
+      "id": "gov-politics-blueprint",
+      "path": "../../../../../product-blueprints/gov-politics.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-062 收口（sprint-20261229-000715）：新增实体档案契约形状读取器 lib/entity-dossier.js 与 10 条单测、合成契约样例（not_a_receipt）与 acc-gov-9 / acc-gov-10 场景判据；新增 story-evidence change gov-politics-entity-dossier-evidence，蓝图 us-gov-entity-dossier 登记 links.changes 并升 version 7（status 保持 draft）；补全 blocks/refs 并置 status=review"
+    }
+  ]
+}
