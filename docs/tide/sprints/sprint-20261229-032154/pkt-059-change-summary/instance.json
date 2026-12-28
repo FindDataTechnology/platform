@@ -1,0 +1,186 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-059-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 career 蓝图故事 us-a-employer-attestation（agent 查雇主事实：三源+零命中标注）补齐 story-evidence change career-employer-attestation-evidence 与蓝图 links.changes 双侧登记（career.yaml version 15→16，status 保持 ready），并补强 acc-a-attest-1 零命中判据；两条验收场景探针与 8 条单测真实执行通过，openspec strict 与蓝图 strict 校验通过。",
+    "changes": [
+      {
+        "area": "openspec/changes/career-employer-attestation-evidence/acceptance.yaml",
+        "description": "新增 story-evidence-binding 场景声明：以 command-succeeds 覆盖 us-a-employer-attestation.acc-a-attest-1 / acc-a-attest-2，target 指向 node scripts/test-career-stories.mjs --story us-a-employer-attestation --scenario <id>，expect 为 pass。"
+      },
+      {
+        "area": "openspec/changes/career-employer-attestation-evidence/proposal.md、tasks.md、specs/career-employer-attestation-evidence/spec.md、.openspec.yaml",
+        "description": "新增本 change 的完整载体：选题原因（前序 pkt-067 已落地实现但缺载体 change 与场景声明，gap 扫描持续报缺口）、改动清单、两条场景判据口径、诚实边界（适配器注入、主体锚、检索局限、薪资两口径）与 Non-goals；delta spec 写 Purpose + 3 条 ADDED Requirement（对应两条验收场景与双侧登记）；tasks.md 记录已完成任务与复跑验证命令。"
+      },
+      {
+        "area": "product-blueprints/career.yaml",
+        "description": "为 us-a-employer-attestation 追加 links.changes: [career-employer-attestation-evidence]；蓝图 version 15→16 并在 history 顶部追加 v16 记录（2026-12-29）。故事正文、两条验收场景与 status: ready 均未改动，未手改 verified。"
+      },
+      {
+        "area": "scripts/test-career-stories.mjs",
+        "description": "补强 us-a-employer-attestation.acc-a-attest-1 的零命中判据：三源各自必须带 source 与固定 queriedAt；工资零命中额外断言 status=empty 且 label「未查到」；两口径 status 均为 not_found（与 value=null 一并校验）。既有 acc-a-attest-2 判据未改。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-059-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs（指向本 change 文件、career 蓝图与雇主核验实现/测试/探针/校验脚本）；version 置为 1.0.0、status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-employer-attestation --scenario acc-a-attest-1",
+        "result": "exit 0：pass us-a-employer-attestation.acc-a-attest-1: 三源各自返回且带来源+查询时间；劳动争议按案由+年份；薪资两口径分列；零命中明确标注不估算",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-employer-attestation --scenario acc-a-attest-2",
+        "result": "exit 0：pass us-a-employer-attestation.acc-a-attest-2: 某源不可用标 unavailable 并给降级路径；未用估算填充；未配置适配器同样降级不造数",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/employer-attestation.test.mjs",
+        "result": "exit 0：tests 8 / pass 8 / fail 0（含 CLI attest 真实命令输出、主体锚校验、零命中、源不可用与省级工资两口径用例）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs career-employer-attestation-evidence",
+        "result": "exit 0：career-employer-attestation-evidence: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/career.yaml",
+        "result": "exit 0：product-blueprints/career.yaml: OK — 23 story(ies), version 16；strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "/opt/homebrew/bin/openspec validate career-employer-attestation-evidence --strict",
+        "result": "exit 0：Change 'career-employer-attestation-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/story-evidence-decl.test.js",
+        "result": "exit 0：tests 8 / pass 8 / fail 0（场景声明读取/校验机制回归）",
+        "status": "passed"
+      },
+      {
+        "command": "biome check scripts/test-career-stories.mjs（本 worktree 无 node_modules，使用主仓 /Users/chengsishi/finddata/paas/node_modules/.bin/biome）",
+        "result": "exit 0：Checked 1 file in 326ms. No fixes applied.",
+        "status": "passed"
+      },
+      {
+        "command": "node --check scripts/test-career-stories.mjs && node --check lib/employer-attestation.js && node --check scripts/employer-attest.mjs",
+        "result": "exit 0，语法检查通过",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "tests 4 / pass 3 / fail 1：career-employer-attestation-evidence 通过「诚实边界/未做」段保留未勾选而不在 complete-but-open offender 列表内；该仓库级测试仍因其他并行工作包负责的活跃 change（agent-rbac-host-routes-catalog-evidence、bench-domain-units-evidence、career-trial-produce-evidence 等 18 项）未归档而失败，超出本包 scope，未改动它们",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-059-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "三源适配器由调用方注入（--adapters ESM 文件），场景探针用临时适配器驱动真实 CLI 进程，未连接真实 fd-find-data-business-mcp 数据源、外网或真实凭据；生产环境接线（ia35_company_search / wenshu_search / province_wage_read）需另行验证。",
+      "裁判文书检索基于标题匹配、语料是存量快照、文书隐名可能假阴性；零命中只写「检索成功、无命中」，不能证明没有争议——此局限已写入报告 limitations / zeroHitDiscipline 并在探针中断言不含「无争议」。",
+      "本 worktree 未安装 node_modules，本次未能运行完整 package.json lint/test 套件；biome 校验借用主仓二进制完成，其他未改动模块未做全量回归。",
+      "工作树中 .facet-acp-sessions.json 为会话启动时环境自带的既有修改，不属于本工作包改动，未纳入提交。",
+      "仓库级 archive-hygiene 测试在当前 worktree 仍非全绿（tests 4 / pass 3 / fail 1）：本 change 的「诚实边界/未做」段按该测试规范保留未勾选，不在 offender 列表；剩余 18 项 complete-but-open offender 均属并行工作包的活跃 change，需各自收尾归档后才转绿。",
+      "career-employer-attestation-evidence 仍留在 openspec/changes/ 活跃区，其 delta spec 合并进 openspec/specs/ 与归档动作留给后续收尾/归档流程。",
+      "story gap 扫描的 carrier 判定依赖 change 进入 Tide 任务池（task_ledger）且蓝图 links.changes 指向本 change；本包只完成仓库侧双侧登记，最终 verified 结算留给 Tide gate/verdict。",
+      "前序提交 7e2a53c866 实现的说明文档中部分文字与实际行为可能偶有措辞漂移，本包未改实现语义，仅以可执行探针与单测复核验收场景。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对 career-employer-attestation-evidence 的两条场景证据结算通过后，us-a-employer-attestation 可由流程晋级 verified（不要手改蓝图 status）。",
+      "后续归档 career-employer-attestation-evidence 时按流程把 specs/career-employer-attestation-evidence/spec.md 合并进 openspec/specs/。",
+      "接入真实三源适配器（fd-find-data-business-mcp：ia35_company_search / wenshu_search / province_wage_read）后，用真实主体标识补一次带 --now 与 --out 的留证跑批。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/career-employer-attestation-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/career-employer-attestation-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/career-employer-attestation-evidence/tasks.md"
+    },
+    {
+      "id": "change-openspec-yaml",
+      "path": "../../../../../openspec/changes/career-employer-attestation-evidence/.openspec.yaml"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/career-employer-attestation-evidence/specs/career-employer-attestation-evidence/spec.md"
+    },
+    {
+      "id": "career-blueprint",
+      "path": "../../../../../product-blueprints/career.yaml"
+    },
+    {
+      "id": "employer-attestation-lib",
+      "path": "../../../../../lib/employer-attestation.js"
+    },
+    {
+      "id": "employer-attestation-test",
+      "path": "../../../../../lib/employer-attestation.test.mjs"
+    },
+    {
+      "id": "employer-attest-cli",
+      "path": "../../../../../scripts/employer-attest.mjs"
+    },
+    {
+      "id": "career-stories-probe",
+      "path": "../../../../../scripts/test-career-stories.mjs"
+    },
+    {
+      "id": "acceptance-decl-check",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    },
+    {
+      "id": "blueprint-check",
+      "path": "../../../../../scripts/check-product-blueprint.mjs"
+    },
+    {
+      "id": "story-evidence-decl-lib",
+      "path": "../../../../../lib/story-evidence-decl.js"
+    },
+    {
+      "id": "story-evidence-decl-test",
+      "path": "../../../../../lib/story-evidence-decl.test.js"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-059 完成 us-a-employer-attestation 收口：新增 story-evidence change career-employer-attestation-evidence（acceptance.yaml 2 条声明 + spec/proposal/tasks）、登记 career.yaml links.changes（v15→v16）、补强零命中探针判据，并复跑两条场景探针与 8 条单测及 openspec/蓝图 strict 校验"
+    }
+  ]
+}

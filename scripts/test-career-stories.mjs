@@ -1033,13 +1033,21 @@ export async function wages() { return { province: "北京市", year: 2024, urba
           { cwd: ROOT, encoding: "utf8", timeout: 30_000, stdio: ["ignore", "pipe", "pipe"] },
         ),
       );
+      for (const key of ["business", "judgments", "wages"]) {
+        const s = empty.sources[key];
+        if (!s?.source || s.queriedAt !== now) fail(`零命中源 ${key} 缺来源或查询时间：${JSON.stringify(s)}`);
+      }
       if (empty.sources.business.status !== "empty" || empty.sources.business.label !== "未查到") fail("工商零命中应标 未查到");
+      if (empty.sources.wages.status !== "empty" || empty.sources.wages.label !== "未查到") {
+        fail(`工资零命中应标 未查到：${JSON.stringify(empty.sources.wages)}`);
+      }
       if (empty.sources.judgments.label !== "检索成功、无命中" || empty.sources.judgments.zeroHit !== true) {
         fail(`裁判文书零命中应写「检索成功、无命中」：${JSON.stringify(empty.sources.judgments)}`);
       }
       if (JSON.stringify(empty).includes("无争议")) fail("零命中输出不得写「无争议」");
       for (const key of ["urban_unit", "urban_on_post"]) {
         if (empty.sources.wages.calibers[key].value !== null) fail(`零命中薪资口径 ${key} 必须以 null 标注未查到`);
+        if (empty.sources.wages.calibers[key].status !== "not_found") fail(`零命中薪资口径 ${key} 应标 not_found`);
       }
       return "三源各自返回且带来源+查询时间；劳动争议按案由+年份；薪资两口径分列；零命中明确标注不估算";
     } finally {
