@@ -24,6 +24,15 @@ import {
   createDashboardCaliberService,
 } from "../lib/investment-dashboard-caliber.js";
 import { registerInvestmentDashboardCaliberRoutes } from "../server/routes/investment-dashboard-caliber.js";
+import {
+  DENIAL_SCHEMA as READONLY_DENIAL_SCHEMA,
+  SCHEMA as READONLY_GUARD_SCHEMA,
+  WRITE_REQUIRES_AUTHORIZATION,
+  WRITE_REQUIRES_AUTHORIZATION_MESSAGE as READONLY_DENIAL_MESSAGE,
+  createReadOnlyGuard,
+} from "../lib/investment-readonly-guard.js";
+import { createReadonlySubscriptionService } from "../lib/investment-readonly-subscriptions.js";
+import { registerInvestmentReadonlyGuardRoutes } from "../server/routes/investment-readonly-guard.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
@@ -67,6 +76,19 @@ const DASHBOARD_RECEIPT_FILE = (() => {
   return active;
 })();
 const DASHBOARD_RECEIPT_DATE = "2026-12-29";
+const READONLY_GUARD_STORY = "us-inv-readonly-write-guard";
+const READONLY_GUARD_RECEIPT_REL = "receipts/readonly-write-guard-2026-12-29.json";
+const READONLY_GUARD_RECEIPT_FILE = (() => {
+  const active = `openspec/changes/investment-research-readonly-write-guard/${READONLY_GUARD_RECEIPT_REL}`;
+  if (existsSync(path.join(ROOT, active))) return active;
+  try {
+    const dir = readdirSync(path.join(ROOT, "openspec", "changes", "archive"))
+      .find((n) => n.endsWith("-investment-research-readonly-write-guard"));
+    if (dir) return `openspec/changes/archive/${dir}/${READONLY_GUARD_RECEIPT_REL}`;
+  } catch { /* archive dir not present yet */ }
+  return active;
+})();
+const READONLY_GUARD_RECEIPT_DATE = "2026-12-29";
 const AGENT_CAPABILITY_SET = {
   schema: "capability-set/1",
   selected: [
@@ -1574,6 +1596,445 @@ function dashboardCaliberAcc2() {
 }
 
 
+// ── us-inv-readonly-write-guard（openspec: investment-research-readonly-write-guard）──
+// acc-inv-ro-1：只读凭证调 alerts_list_series 查询系列并读订阅告警状态成功，且全程无写入副作用。
+// acc-inv-ro-2：同一只读凭证发起任一写入（新建/评估订阅、MCP 写工具）被拒绝，明确提示
+// 「写入需要单独授权」，拒绝回执带日期 + 错误码 + 响应文本。
+function loadReadonlyGuardReceipt() {
+  let receipt;
+  try {
+    receipt = load(READONLY_GUARD_RECEIPT_FILE);
+  } catch (e) {
+    fail(`只读守卫回执读不出：${e?.message ?? e}`);
+  }
+  if (!receipt || typeof receipt !== "object") fail("只读守卫回执不是对象");
+  return receipt;
+}
+
+function judgeReadonlyGuardReadReceipt(receipt) {
+  const problems = [];
+  if (receipt?.schema !== "investment-readonly-write-guard-receipt/1") {
+    problems.push(`schema=${JSON.stringify(receipt?.schema)}（应 investment-readonly-write-guard-receipt/1）`);
+  }
+  if (receipt?.story !== READONLY_GUARD_STORY) {
+    problems.push(`story=${JSON.stringify(receipt?.story)}（应 ${READONLY_GUARD_STORY}）`);
+  }
+  if (receipt?.receipt_date !== READONLY_GUARD_RECEIPT_DATE) {
+    problems.push(`receipt_date=${JSON.stringify(receipt?.receipt_date)}（应 ${READONLY_GUARD_RECEIPT_DATE}：带日期回执）`);
+  }
+  if (!Number.isFinite(Date.parse(String(receipt?.captured_at ?? "")))) problems.push("captured_at 不是有效时间");
+
+  const credential = receipt?.credential ?? {};
+  if (credential.scope !== "read" || credential.write_authorized !== false) {
+    problems.push(`credential=${JSON.stringify({ scope: credential.scope, write_authorized: credential.write_authorized })}（应是默认只读凭证）`);
+  }
+
+  const listed = receipt?.read_path?.alerts_list_series ?? {};
+  const req = listed.request ?? {};
+  const resp = listed.response ?? {};
+  if (listed.status !== 200) problems.push(`alerts_list_series HTTP 状态=${JSON.stringify(listed.status)}（应 200）`);
+  if (req.tool !== "alerts_list_series") problems.push(`读取请求 tool=${JSON.stringify(req.tool)}（应 alerts_list_series）`);
+  if (!req.grant || req.grant.scope !== "read" || req.grant.write_authorized !== false) {
+    problems.push(`读取请求 grant=${JSON.stringify(req.grant)}（应只读凭证）`);
+  }
+  if (resp.ok !== true) problems.push(`alerts_list_series ok=${JSON.stringify(resp.ok)}（应 true）`);
+  if (resp.schema !== READONLY_GUARD_SCHEMA) {
+    problems.push(`alerts_list_series schema=${JSON.stringify(resp.schema)}（应 ${READONLY_GUARD_SCHEMA}）`);
+  }
+  if (resp.read_only !== true || resp.write_authorized !== false || resp.scope !== "read") {
+    problems.push(`alerts_list_series 守卫标记=${JSON.stringify({ read_only: resp.read_only, write_authorized: resp.write_authorized, scope: resp.scope })}（应只读放行）`);
+  }
+  if (resp.write_side_effects !== false) problems.push(`alerts_list_series write_side_effects=${JSON.stringify(resp.write_side_effects)}（应 false）`);
+  if (resp.executed !== true || resp.upstream_called !== true) {
+    problems.push("alerts_list_series 未真正执行/未调用上游");
+  }
+  const summary = resp.result_summary ?? {};
+  if (!Number.isInteger(summary.series_count) || summary.series_count <= 0) {
+    problems.push(`alerts_list_series series_count=${JSON.stringify(summary.series_count)}（应正整数）`);
+  }
+  if (!Number.isInteger(summary.observations_count) || summary.observations_count <= 0) {
+    problems.push(`alerts_list_series observations_count=${JSON.stringify(summary.observations_count)}（应正整数）`);
+  }
+  if (summary.isError !== false) problems.push(`alerts_list_series isError=${JSON.stringify(summary.isError)}（应 false）`);
+  const target = summary.target ?? {};
+  if (typeof target.indicator !== "string" || !target.indicator) problems.push("目标系列缺 indicator");
+  if (typeof target.source !== "string" || !target.source) problems.push("目标系列缺 source");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(target.latest_date ?? ""))) {
+    problems.push(`目标系列 latest_date=${JSON.stringify(target.latest_date)}（应 YYYY-MM-DD）`);
+  }
+  const seriesKey = target.source && target.indicator ? `${target.source}:${target.indicator}` : null;
+
+  const st = receipt?.read_path?.subscription_status ?? {};
+  const stResp = st.response ?? {};
+  if (st.status !== 200) problems.push(`订阅状态读取 HTTP 状态=${JSON.stringify(st.status)}（应 200）`);
+  if (stResp.ok !== true || stResp.schema !== READONLY_GUARD_SCHEMA) {
+    problems.push("订阅状态读取响应 ok/schema 不符");
+  }
+  if (stResp.read_only !== true || stResp.write_authorized !== false || stResp.scope !== "read") {
+    problems.push("订阅状态读取未按只读凭证放行");
+  }
+  if (stResp.write_side_effects !== false) problems.push(`订阅状态读取 write_side_effects=${JSON.stringify(stResp.write_side_effects)}（应 false）`);
+  if (stResp.state_unchanged !== true) problems.push("订阅状态读取未标记 state_unchanged=true");
+  if (JSON.stringify(stResp.state_before) !== JSON.stringify(stResp.state_after)) {
+    problems.push("订阅状态读取前后快照不一致");
+  }
+  const statusBody = stResp.result ?? {};
+  if (statusBody.ok !== true) problems.push(`订阅状态读取 result.ok=${JSON.stringify(statusBody.ok)}（应 true）`);
+  const entry = (Array.isArray(statusBody.series) ? statusBody.series : []).find((s) => s?.series_key === seriesKey);
+  if (!entry) {
+    problems.push(`订阅状态读取缺目标系列 ${seriesKey} 的告警状态`);
+  } else {
+    if (entry.alert_status !== "normal" && entry.alert_status !== "alerting") {
+      problems.push(`订阅状态 alert_status=${JSON.stringify(entry.alert_status)}（应 normal/alerting）`);
+    }
+    if (!Number.isInteger(entry.trigger_count) || entry.trigger_count < 0) {
+      problems.push(`订阅状态 trigger_count=${JSON.stringify(entry.trigger_count)}（应非负整数）`);
+    }
+    const setupSubId = receipt?.setup?.separate_authorization_subscribe?.response?.result?.subscription_id;
+    if (!Array.isArray(entry.subscription_ids) || !entry.subscription_ids.length) {
+      problems.push("订阅状态缺 subscription_ids");
+    } else if (!setupSubId || !entry.subscription_ids.includes(setupSubId)) {
+      problems.push(`订阅状态 subscription_ids=${JSON.stringify(entry.subscription_ids)} 未含 ${setupSubId}`);
+    }
+  }
+
+  // 单独写授权对照：写授权存在时新建订阅成功（证明写入不是硬编码全拒，而是需单独授权）。
+  const setup = receipt?.setup?.separate_authorization_subscribe ?? {};
+  const setupResp = setup.response ?? {};
+  if (setup.status !== 200 || setupResp.ok !== true) problems.push("单独写授权建订阅未成功（对照缺失）");
+  if (setupResp.write_authorized !== true || setupResp.scope !== "write") {
+    problems.push("单独写授权建订阅响应未标记 write_authorized=true");
+  }
+  if (!setup.grant?.authorization_id || setupResp.authorization_id !== setup.grant.authorization_id) {
+    problems.push("单独写授权缺 authorization_id 或响应未回显");
+  }
+  const setupSubId = setupResp?.result?.subscription_id;
+  if (typeof setupSubId !== "string" || !/^sub_\S+$/.test(setupSubId)) {
+    problems.push(`单独写授权建订阅缺 subscription_id：${JSON.stringify(setupSubId)}`);
+  }
+
+  const rp = receipt?.read_path ?? {};
+  if (rp.state_unchanged !== true) problems.push("读路径 state_unchanged 不是 true");
+  if (JSON.stringify(rp.state_before) !== JSON.stringify(rp.state_after)) problems.push("读路径 state_before/state_after 不一致");
+  if (rp.ledger_events_before !== rp.ledger_events_after) problems.push("读路径账本事件数变化（有写入副作用）");
+  if (rp.deliveries_before !== rp.deliveries_after) problems.push("读路径投递数变化（有写入副作用）");
+  if (rp.write_side_effects !== false) problems.push("读路径 write_side_effects 不是 false");
+  return problems;
+}
+
+function judgeReadonlyGuardDenialReceipt(receipt) {
+  const problems = [];
+  if (receipt?.schema !== "investment-readonly-write-guard-receipt/1") {
+    problems.push(`schema=${JSON.stringify(receipt?.schema)}（应 investment-readonly-write-guard-receipt/1）`);
+  }
+  if (receipt?.story !== READONLY_GUARD_STORY) problems.push(`story=${JSON.stringify(receipt?.story)}（应 ${READONLY_GUARD_STORY}）`);
+  if (receipt?.receipt_date !== READONLY_GUARD_RECEIPT_DATE) {
+    problems.push(`receipt_date=${JSON.stringify(receipt?.receipt_date)}（应 ${READONLY_GUARD_RECEIPT_DATE}）`);
+  }
+  if (!Number.isFinite(Date.parse(String(receipt?.captured_at ?? "")))) problems.push("captured_at 不是有效时间");
+  const credential = receipt?.credential ?? {};
+  if (credential.scope !== "read" || credential.write_authorized !== false) {
+    problems.push("拒绝场景的凭证不是只读凭证");
+  }
+
+  const wd = receipt?.write_denials ?? {};
+  const attempts = Array.isArray(wd.attempts) ? wd.attempts : [];
+  if (attempts.length < 2) problems.push(`write_denials.attempts 数量=${attempts.length}（应至少 2 条写入尝试）`);
+  if (!attempts.some((a) => a?.kind === "rest")) problems.push("缺 REST 写入被拒尝试");
+  if (!attempts.some((a) => a?.kind === "mcp_tool")) problems.push("缺 MCP 写工具被拒尝试");
+
+  for (const [i, attempt] of attempts.entries()) {
+    const label = `${attempt?.action ?? `attempts[${i}]`}`;
+    if (attempt?.status !== 403) problems.push(`${label} HTTP 状态=${JSON.stringify(attempt?.status)}（应 403）`);
+    const body = attempt?.body ?? {};
+    if (body.ok !== false) problems.push(`${label} body.ok=${JSON.stringify(body.ok)}（应 false）`);
+    if (body.error?.code !== WRITE_REQUIRES_AUTHORIZATION) {
+      problems.push(`${label} error.code=${JSON.stringify(body.error?.code)}（应 ${WRITE_REQUIRES_AUTHORIZATION}）`);
+    }
+    if (!String(body.error?.message ?? "").includes(READONLY_DENIAL_MESSAGE)) {
+      problems.push(`${label} error.message 未提示「${READONLY_DENIAL_MESSAGE}」：${JSON.stringify(body.error?.message)}`);
+    }
+    const denial = attempt?.denial ?? body.denial ?? {};
+    if (denial.schema !== READONLY_DENIAL_SCHEMA) {
+      problems.push(`${label} denial.schema=${JSON.stringify(denial.schema)}（应 ${READONLY_DENIAL_SCHEMA}）`);
+    }
+    if (denial.receipt_date !== READONLY_GUARD_RECEIPT_DATE) {
+      problems.push(`${label} denial.receipt_date=${JSON.stringify(denial.receipt_date)}（应 ${READONLY_GUARD_RECEIPT_DATE}）`);
+    }
+    if (!Number.isFinite(Date.parse(String(denial.denied_at ?? "")))) problems.push(`${label} denial.denied_at 不是有效时间`);
+    if (denial.credential_scope !== "read") problems.push(`${label} denial.credential_scope=${JSON.stringify(denial.credential_scope)}（应 read）`);
+    if (denial.error?.code !== WRITE_REQUIRES_AUTHORIZATION) problems.push(`${label} denial.error.code 不符`);
+    if (!String(denial.error?.message ?? "").includes(READONLY_DENIAL_MESSAGE)) {
+      problems.push(`${label} denial.error.message 未提示「${READONLY_DENIAL_MESSAGE}」`);
+    }
+    const responseText = String(denial.response_text ?? "");
+    if (!responseText.includes(WRITE_REQUIRES_AUTHORIZATION) || !responseText.includes(READONLY_DENIAL_MESSAGE)) {
+      problems.push(`${label} denial.response_text 缺错误码或「${READONLY_DENIAL_MESSAGE}」：${JSON.stringify(responseText)}`);
+    }
+    if (denial.executed !== false || denial.upstream_called !== false) {
+      problems.push(`${label} 拒绝回执未标 executed=false/upstream_called=false`);
+    }
+    if (denial.side_effects?.wrote !== false) problems.push(`${label} 拒绝回执未标 side_effects.wrote=false`);
+    if (attempt?.kind === "mcp_tool") {
+      if (typeof attempt.tool !== "string" || !attempt.tool) problems.push(`${label} 缺被拒写工具名`);
+      if (attempt.upstream_called !== false) problems.push(`${label} upstream_called 不是 false`);
+      if (attempt.upstream_calls_delta !== 0) problems.push(`${label} upstream_calls_delta=${JSON.stringify(attempt.upstream_calls_delta)}（应 0）`);
+    }
+  }
+
+  if (wd.state_unchanged !== true) problems.push("拒绝写入后 state_unchanged 不是 true");
+  if (JSON.stringify(wd.state_before) !== JSON.stringify(wd.state_after)) problems.push("拒绝写入前后订阅状态快照不一致");
+  if (wd.ledger_events_before !== wd.ledger_events_after) problems.push("拒绝写入后账本事件数变化");
+  if (wd.deliveries_before !== wd.deliveries_after) problems.push("拒绝写入后投递数变化");
+
+  const logged = wd.denials_logged ?? {};
+  const loggedBody = logged.body ?? {};
+  if (logged.status !== 200) problems.push(`拒绝回执列表 HTTP 状态=${JSON.stringify(logged.status)}（应 200）`);
+  if (loggedBody.ok !== true) problems.push("拒绝回执列表 ok 不是 true");
+  if (!Number.isInteger(loggedBody.count) || loggedBody.count < attempts.length) {
+    problems.push(`拒绝回执列表 count=${JSON.stringify(loggedBody.count)}（应 >= ${attempts.length}）`);
+  }
+  const loggedRows = Array.isArray(loggedBody.denials) ? loggedBody.denials : [];
+  if (loggedRows.length < attempts.length) problems.push("拒绝回执列表条目数不足");
+  for (const row of loggedRows) {
+    if (row?.receipt_date !== READONLY_GUARD_RECEIPT_DATE) problems.push(`拒绝回执列表条目日期不符：${JSON.stringify(row?.receipt_date)}`);
+    if (row?.error?.code !== WRITE_REQUIRES_AUTHORIZATION) problems.push("拒绝回执列表条目错误码不符");
+    if (!String(row?.error?.message ?? "").includes(READONLY_DENIAL_MESSAGE)) problems.push("拒绝回执列表条目缺「写入需要单独授权」提示");
+    if (!String(row?.response_text ?? "").includes(WRITE_REQUIRES_AUTHORIZATION) ||
+        !String(row?.response_text ?? "").includes(READONLY_DENIAL_MESSAGE)) {
+      problems.push("拒绝回执列表条目 response_text 缺错误码或提示");
+    }
+    if (row?.executed !== false || row?.upstream_called !== false) problems.push("拒绝回执列表条目未标未执行");
+  }
+  const loggedIds = new Set(loggedRows.map((row) => row?.id));
+  for (const attempt of attempts) {
+    const id = attempt?.denial?.id ?? attempt?.body?.denial?.id;
+    if (id && !loggedIds.has(id)) problems.push(`拒绝回执列表缺 ${id}`);
+  }
+  return problems;
+}
+
+function readonlyGuardRouteHarness({ toolInvoker } = {}) {
+  const guard = createReadOnlyGuard({ now: () => Date.parse("2026-12-29T12:00:00.000Z") });
+  const ledger = [];
+  const deliveries = [];
+  let n = 0;
+  const service = createReadonlySubscriptionService({
+    now: () => Date.parse("2026-12-29T12:00:00.000Z"),
+    newId: (prefix) => `${prefix}_${++n}`,
+    recordAlert: async (message) => {
+      ledger.push(message);
+      return { ok: true, messageId: `msg-${message.id}`, created: true, occurrences: 1 };
+    },
+    deliver: async (message, channels) => {
+      deliveries.push({ message, channels });
+      return {
+        overallSuccess: true,
+        results: channels.map((channelId) => ({ success: true, channelId, messageId: message.id, persisted: true })),
+      };
+    },
+  });
+  const routes = new Map();
+  const app = {
+    get: (p, h) => { routes.set(`GET ${p}`, h); },
+    post: (p, h) => { routes.set(`POST ${p}`, h); },
+  };
+  registerInvestmentReadonlyGuardRoutes({
+    app,
+    readonlyGuard: guard,
+    alertSubscriptionService: service,
+    toolInvoker,
+  });
+  const call = async (method, p, { query = {}, body = {} } = {}) => {
+    const handler = routes.get(`${method.toUpperCase()} ${p}`);
+    if (!handler) throw new Error(`route 未注册：${method} ${p}`);
+    let statusCode = 200;
+    let json;
+    const res = {
+      status(code) { statusCode = code; return this; },
+      json(payload) { json = payload; return this; },
+    };
+    await handler({ query, body, headers: {} }, res);
+    return { statusCode, body: json };
+  };
+  return { call, guard, service, ledger, deliveries };
+}
+
+function readonlyGuardAcc1() {
+  const receipt = loadReadonlyGuardReceipt();
+  const problems = judgeReadonlyGuardReadReceipt(receipt);
+  if (problems.length) fail(problems.join("；"));
+
+  const mutations = [
+    ["回执去日期", (r) => { r.receipt_date = ""; }],
+    ["凭证改成可写", (r) => { r.credential.write_authorized = true; }],
+    ["系列读取改成非只读", (r) => { r.read_path.alerts_list_series.response.read_only = false; }],
+    ["系列读取标有写入副作用", (r) => { r.read_path.alerts_list_series.response.write_side_effects = true; }],
+    ["系列数清零", (r) => { r.read_path.alerts_list_series.response.result_summary.series_count = 0; }],
+    ["观测系列数清零", (r) => { r.read_path.alerts_list_series.response.result_summary.observations_count = 0; }],
+    ["缺目标系列", (r) => { r.read_path.alerts_list_series.response.result_summary.target = {}; }],
+    ["订阅状态读取标有副作用", (r) => { r.read_path.subscription_status.response.write_side_effects = true; }],
+    ["订阅状态快照前后不一致", (r) => { r.read_path.subscription_status.response.state_after.subscription_count += 1; }],
+    ["订阅状态缺系列", (r) => { r.read_path.subscription_status.response.result.series = []; }],
+    ["订阅状态 alert_status 非法", (r) => { r.read_path.subscription_status.response.result.series[0].alert_status = "unknown"; }],
+    ["读路径 state_unchanged 改 false", (r) => { r.read_path.state_unchanged = false; }],
+    ["读路径账本事件数变化", (r) => { r.read_path.ledger_events_after = 1; }],
+    ["读路径投递数变化", (r) => { r.read_path.deliveries_after = 1; }],
+    ["缺单独写授权对照", (r) => { r.setup.separate_authorization_subscribe.response.write_authorized = false; }],
+    ["单独写授权缺 authorization_id", (r) => { r.setup.separate_authorization_subscribe.response.authorization_id = null; }],
+    ["单独写授权缺订阅标识", (r) => { r.setup.separate_authorization_subscribe.response.result.subscription_id = ""; }],
+  ];
+  for (const [name, mutate] of mutations) {
+    const clone = structuredClone(receipt);
+    mutate(clone);
+    if (!judgeReadonlyGuardReadReceipt(clone).length) fail(`负例未变红：${name}仍判通过`);
+  }
+
+  return (async () => {
+    const target = receipt.read_path.alerts_list_series.response.result_summary.target;
+    const invoked = [];
+    const h = readonlyGuardRouteHarness({
+      toolInvoker: async (tool, args) => {
+        invoked.push({ tool, args });
+        return {
+          structuredContent: {
+            series: [{ table: "observations", indicator: target.indicator, source: target.source, latest_date: target.latest_date }],
+          },
+        };
+      },
+    });
+    const list = await h.call("post", "/api/investment-research/readonly-guard/tools/call", {
+      body: { tool: "alerts_list_series", arguments: {}, grant: { scope: "read" } },
+    });
+    if (list.statusCode !== 200 || list.body?.ok !== true || list.body?.read_only !== true || list.body?.write_side_effects !== false) {
+      fail(`真实现只读列系列失败：${JSON.stringify(list.body).slice(0, 300)}`);
+    }
+    if (invoked.length !== 1 || invoked[0].tool !== "alerts_list_series") fail("真实现只读列系列未调用注入的上游");
+
+    const setup = await h.call("post", "/api/investment-research/readonly-guard/alert-subscriptions", {
+      body: {
+        series: { indicator: target.indicator, source: target.source },
+        rule: { type: "stale", max_age_days: 7 },
+        channels: ["inbox"],
+        grant: { scope: "write", write_authorized: true, authorization_id: "authz-replay-1" },
+      },
+    });
+    if (setup.statusCode !== 200 || setup.body?.ok !== true || setup.body?.write_authorized !== true) {
+      fail(`真实现单独写授权建订阅失败：${JSON.stringify(setup.body).slice(0, 300)}`);
+    }
+    const subId = setup.body?.result?.subscription_id;
+    if (!/^sub_\S+$/.test(String(subId ?? ""))) fail(`真实现建订阅缺 subscription_id：${JSON.stringify(subId)}`);
+
+    const status = await h.call("get", "/api/investment-research/readonly-guard/alert-subscriptions/status", {
+      query: { indicator: target.indicator, source: target.source },
+    });
+    if (status.statusCode !== 200 || status.body?.ok !== true || status.body?.read_only !== true ||
+        status.body?.write_side_effects !== false || status.body?.state_unchanged !== true) {
+      fail(`真实现只读读订阅状态失败：${JSON.stringify(status.body).slice(0, 300)}`);
+    }
+    const seriesKey = `${target.source}:${target.indicator}`;
+    const entry = (status.body?.result?.series ?? []).find((s) => s?.series_key === seriesKey);
+    if (!entry || !Array.isArray(entry.subscription_ids) || !entry.subscription_ids.includes(subId)) {
+      fail(`真实现只读读订阅状态缺 ${seriesKey}/${subId}`);
+    }
+    if (typeof entry.alert_status !== "string" || !entry.alert_status) fail("真实现只读读订阅状态缺 alert_status");
+    if (h.ledger.length !== 0 || h.deliveries.length !== 0) fail("真实现只读读路径产生了账本/投递写入");
+
+    return `回执 date=${receipt.receipt_date}：只读凭证经守卫调 alerts_list_series 返回 ${receipt.read_path.alerts_list_series.response.result_summary.series_count} 个系列（observations ${receipt.read_path.alerts_list_series.response.result_summary.observations_count} 个，目标 ${seriesKey} latest_date=${target.latest_date}）；读订阅告警状态 ${status.body.result.series[0].alert_status} 且读前后状态/账本/投递不变（write_side_effects=false）；单独写授权建订阅 ${subId} 成功对照；真实现 lib+路由复跑一致；负例（去日期/改凭证/非只读/副作用/缺系列/快照不一致/账本变化/缺授权对照）均判红`;
+  })();
+}
+
+function readonlyGuardAcc2() {
+  const receipt = loadReadonlyGuardReceipt();
+  const problems = judgeReadonlyGuardDenialReceipt(receipt);
+  if (problems.length) fail(problems.join("；"));
+
+  const mutations = [
+    ["回执去日期", (r) => { r.receipt_date = ""; }],
+    ["拒绝 HTTP 改 200", (r) => { r.write_denials.attempts[0].status = 200; }],
+    ["错误码改错", (r) => { r.write_denials.attempts[0].body.error.code = "FORBIDDEN"; }],
+    ["提示文案改错", (r) => { r.write_denials.attempts[0].body.error.message = "denied"; }],
+    ["拒绝回执 response_text 去提示", (r) => { r.write_denials.attempts[0].denial.response_text = "{}"; }],
+    ["拒绝回执标已执行", (r) => { r.write_denials.attempts[0].denial.executed = true; }],
+    ["拒绝回执标已调上游", (r) => { r.write_denials.attempts[0].denial.upstream_called = true; }],
+    ["拒绝回执缺日期", (r) => { r.write_denials.attempts[0].denial.receipt_date = ""; }],
+    ["拒绝后状态变化", (r) => { r.write_denials.state_after.subscription_count += 1; }],
+    ["拒绝后 state_unchanged 改 false", (r) => { r.write_denials.state_unchanged = false; }],
+    ["拒绝后账本事件数变化", (r) => { r.write_denials.ledger_events_after = 1; }],
+    ["拒绝回执列表缺条目", (r) => { r.write_denials.denials_logged.body.denials = []; }],
+    ["写工具尝试标调过上游", (r) => {
+      const toolAttempt = r.write_denials.attempts.find((a) => a.kind === "mcp_tool");
+      if (toolAttempt) toolAttempt.upstream_calls_delta = 1;
+    }],
+    ["删除写工具尝试", (r) => { r.write_denials.attempts = r.write_denials.attempts.filter((a) => a.kind !== "mcp_tool"); }],
+  ];
+  for (const [name, mutate] of mutations) {
+    const clone = structuredClone(receipt);
+    mutate(clone);
+    if (!judgeReadonlyGuardDenialReceipt(clone).length) fail(`负例未变红：${name}仍判通过`);
+  }
+
+  return (async () => {
+    const target = receipt.read_path.alerts_list_series.response.result_summary.target;
+    const invoked = [];
+    const h = readonlyGuardRouteHarness({
+      toolInvoker: async (tool, args) => {
+        invoked.push({ tool, args });
+        return { ok: true };
+      },
+    });
+    const deniedCreate = await h.call("post", "/api/investment-research/readonly-guard/alert-subscriptions", {
+      body: { series: { indicator: target.indicator, source: target.source }, grant: { scope: "read" } },
+    });
+    if (deniedCreate.statusCode !== 403 || deniedCreate.body?.error?.code !== WRITE_REQUIRES_AUTHORIZATION ||
+        !String(deniedCreate.body?.error?.message).includes(READONLY_DENIAL_MESSAGE)) {
+      fail(`真实现只读写_建订阅未按预期拒绝：${JSON.stringify(deniedCreate.body).slice(0, 300)}`);
+    }
+    if (h.service.list().count !== 0) fail("真实现被拒新建订阅仍落库");
+
+    const deniedEval = await h.call("post", "/api/investment-research/readonly-guard/alert-subscriptions/evaluate", {
+      body: { series: { indicator: target.indicator, source: target.source }, latest_date: target.latest_date, as_of: "2026-12-29" },
+    });
+    if (deniedEval.statusCode !== 403 || deniedEval.body?.error?.code !== WRITE_REQUIRES_AUTHORIZATION) {
+      fail(`真实现只读评估订阅未按预期拒绝：${JSON.stringify(deniedEval.body).slice(0, 300)}`);
+    }
+    if (h.ledger.length !== 0 || h.deliveries.length !== 0 || h.service.deliveryLog().count !== 0) {
+      fail("真实现被拒评估产生账本/投递写入");
+    }
+
+    const deniedTool = await h.call("post", "/api/investment-research/readonly-guard/tools/call", {
+      body: { tool: "alerts_create_alert_rule", arguments: { name: "demo" }, grant: { scope: "read" } },
+    });
+    if (deniedTool.statusCode !== 403 || deniedTool.body?.error?.code !== WRITE_REQUIRES_AUTHORIZATION ||
+        !String(deniedTool.body?.error?.message).includes(READONLY_DENIAL_MESSAGE)) {
+      fail(`真实现只读写工具未按预期拒绝：${JSON.stringify(deniedTool.body).slice(0, 300)}`);
+    }
+    if (invoked.length !== 0) fail(`真实现写工具被拒后仍调用上游 ${invoked.length} 次`);
+
+    const logged = await h.call("get", "/api/investment-research/readonly-guard/denials", {
+      query: { receipt_date: "2026-12-29" },
+    });
+    if (logged.statusCode !== 200 || logged.body?.count !== 3 ||
+        !logged.body.denials.every((d) => d.error.code === WRITE_REQUIRES_AUTHORIZATION &&
+          String(d.response_text).includes(READONLY_DENIAL_MESSAGE) && d.receipt_date === "2026-12-29")) {
+      fail(`真实现拒绝回执列表不符：${JSON.stringify(logged.body).slice(0, 300)}`);
+    }
+
+    const allowed = await h.call("post", "/api/investment-research/readonly-guard/alert-subscriptions", {
+      body: {
+        series: { indicator: target.indicator, source: target.source },
+        grant: { scope: "write", write_authorized: true, authorization_id: "authz-replay-2" },
+      },
+    });
+    if (allowed.statusCode !== 200 || allowed.body?.write_authorized !== true) {
+      fail(`真实现单独写授权对照未放行：${JSON.stringify(allowed.body).slice(0, 300)}`);
+    }
+
+    const attempts = receipt.write_denials.attempts;
+    return `回执 date=${receipt.receipt_date}：只读凭证发起 ${attempts.length} 条写入（新建订阅/评估订阅/MCP 写工具）全部 403 ${WRITE_REQUIRES_AUTHORIZATION}，提示「${READONLY_DENIAL_MESSAGE}」，拒绝回执含日期/错误码/响应文本且 executed=false、upstream_called=false；订阅状态/账本/投递不变；真实现 lib+路由复跑拒绝成立且不触达服务/上游，单独写授权才放行；负例（去日期/改状态/改错误码/改提示/去响应文本/标已执行/状态变化/删写工具尝试）均判红`;
+  })();
+}
+
 const CHECKS = {
   "us-inv-demo-first-run.acc-inv-first-1": checkFirstRun,
   "us-inv-demo-first-run.acc-inv-first-2": checkFieldParity,
@@ -1587,6 +2048,8 @@ const CHECKS = {
   "us-inv-alert-delivery-log.acc-inv-ad-2": checkAlertDeliveryRetry,
   [`${DASHBOARD_STORY}.acc-inv-dash-1`]: dashboardCaliberAcc1,
   [`${DASHBOARD_STORY}.acc-inv-dash-2`]: dashboardCaliberAcc2,
+  [`${READONLY_GUARD_STORY}.acc-inv-ro-1`]: readonlyGuardAcc1,
+  [`${READONLY_GUARD_STORY}.acc-inv-ro-2`]: readonlyGuardAcc2,
 };
 
 async function runOne(key) {
