@@ -1,0 +1,103 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-008-change-summary",
+  "title": "变更摘要",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "事故卡 ops-incident-20261227-1312-node-cheap-6-6443 经只读复核确认是外部探针误报（cheap-6 主机名不可解析、api/serving 过期域名记 0、facet 瞬时 0），控制面与公网入口实测正常；本次补上 skip_specs 元数据并修正验收目标路径，通过 strict 校验与验收探针后用 openspec archive 完成归档。",
+    "changes": [
+      {
+        "area": "openspec/changes/ops-incident-20261227-1312-node-cheap-6-6443/.openspec.yaml",
+        "description": "新增变更元数据并声明 skip_specs: true：这张事故卡是运维处置记录而非 spec 行为变更，openspec validate --strict 不再报 No deltas found，归档不写入任何 spec delta。"
+      },
+      {
+        "area": "openspec/changes/ops-incident-20261227-1312-node-cheap-6-6443/tasks.yaml",
+        "description": "把 1.1 卡 operator-evidence 的 file-contains target 从仅相对 change 目录的 notes/op-20261227-1312.md 改为仓库根相对路径 openspec/changes/ops-incident-20261227-1312-node-cheap-6-6443/notes/op-20261227-1312.md；与后续 pkt-009 修正后的探针生成约定一致，并让验收探针在活跃区和归档后（readInside 的 archive 回退）都能解析到处置记录。"
+      },
+      {
+        "area": "openspec/changes/ops-incident-20261227-1312-node-cheap-6-6443/notes/op-20261227-1312.md（随归档迁入）",
+        "description": "保留上一轮 tide-operator 的真实取证记录：tailscale 节点 cheap6（100.64.0.13）active、nc 6443/2379 succeeded、kubectl 8/8 节点 Ready 且 /readyz=ok、16 域复测 14 正常（facet=200）；根因是探针目标主机名 cheap-6 不可解析、api/serving 两域 NXDOMAIN 被计 000、叠加 facet 13:12 瞬时 0；含恢复确认与 4 条后续建议。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-28-ops-incident-20261227-1312-node-cheap-6-6443/",
+        "description": "执行 openspec archive 把 change 从活跃区迁入归档（proposal.md、tasks.md、tasks.yaml、notes/、.openspec.yaml 全部保留），活跃区不再滞留已完成任务的事故卡（archive-hygiene 的 offender 列表已不含本 change）。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate ops-incident-20261227-1312-node-cheap-6-6443 --strict",
+        "result": "Change 'ops-incident-20261227-1312-node-cheap-6-6443' is valid；INFO: skip_specs is set in .openspec.yaml: change declares no spec-level behavior changes, zero deltas accepted（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e '…buildAcceptanceProbe(task, { workspace: process.cwd(), exitCode: 0 })…'（按 tasks.yaml 的 operator-evidence 判据构造 task）",
+        "result": "operator-evidence status=pass：file-contains openspec/changes/ops-incident-20261227-1312-node-cheap-6-6443/notes/op-20261227-1312.md contains \"恢复\"（归档前与归档后各执行一次，均通过）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive ops-incident-20261227-1312-node-cheap-6-6443 --yes",
+        "result": "Task status: ✓ Complete；Change 'ops-incident-20261227-1312-node-cheap-6-6443' archived as '2026-12-28-ops-incident-20261227-1312-node-cheap-6-6443'（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e '…扫描 openspec/changes/*/tasks.md 的 complete-but-open offender 列表，断言不含 ops-incident-20261227-1312-node-cheap-6-6443…'",
+        "result": "assert.ok(!offenders.includes('ops-incident-20261227-1312-node-cheap-6-6443')) 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e '…validateObjectDocument({ worktree: process.cwd(), doc })…'（doc 取 mode documents 声明的 change-summary 条目）",
+        "result": "status=present：对象实例有效（doc-change-summary@1.0.0 · review）；checks=[no-placeholder-markers, refs-resolve]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "其他 14 张同批事故卡仍在 openspec/changes/ 活跃区（complete-but-open），由并行工作包各自收口；本包未改动它们，因此整份 scripts/test-openspec-archive-hygiene.mjs 在当前工作树仍会因这些他人范围的 offender 报红。",
+      "探针误报根因（lib/ops-probe-targets.json 中 cheap-6 主机名与 api/serving 过期域名、探针状态机 key 翻转）不在本包 scope，未改代码，仍留待后续修复。",
+      "归档后 tasks.yaml 的验收 target 依赖 readInside 的 archive 回退规则（按 -<change-id> 后缀匹配归档目录），若归档目录被重命名则判据会退回 unknown。"
+    ],
+    "followUps": [
+      "lib/ops-probe-targets.json：criticalNodes[].host 由 cheap-6 改为 100.64.0.13（或 cheap6.mesh.finddata.cn）；移除或替换已 NXDOMAIN 的 api.finddatatech.cloud、serving.finddatatech.cloud。",
+      "探针状态机按节点与面分别去重，或同 slug 且 phase=open 时不重开卡，避免 facet 一抖动 key 翻转、反复开新卡且不写 recovered-*.md。",
+      "tide-control-plane-outage-playbook 增加「先用 DNS 解析复核探针目标本身」的自检步骤，区分 ENOTFOUND 与超时/ECONNREFUSED。",
+      "对 facet 间歇 0/502（13:12、20:56、22:32、22:59、00:04、00:18、00:44、01:05 等）单开一条线观察，避免与探针误报混在一起。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "op-evidence",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261227-1312-node-cheap-6-6443/notes/op-20261227-1312.md"
+    },
+    {
+      "id": "probe-evidence",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261227-1312-node-cheap-6-6443/notes/probe-20261227-1312.md"
+    },
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261227-1312-node-cheap-6-6443/proposal.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261227-1312-node-cheap-6-6443/tasks.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "补全 blocks 与 refs：事故卡复核为探针误报、验收探针通过、openspec archive 归档收口；status 改为 review"
+    }
+  ]
+}
