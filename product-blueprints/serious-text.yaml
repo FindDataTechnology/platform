@@ -59,7 +59,7 @@
 # 本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-12 b7 试点），b7 第 2 轮按实现事实与
 # 愿景分界（ready vs draft）修订；采用权仍在人。
 schema: product-blueprint/v1
-version: 12
+version: 13
 updated: 2026-12-29
 
 vision: >-
@@ -382,6 +382,15 @@ user_stories:
     status: draft
     roles: [r-lawyer, r-researcher]
     domains: [serious-text]
+    links:
+      # 指针：实现与测试于 2026-12-29 sprint-20261229-000715 pkt-109 落地
+      # （lib/legal-text-boundary.js / lib/legal-text-caliber.js /
+      # lib/legal-text-similar-case.js / lib/legal-text-citation-export.js /
+      # lib/legal-text-citation-validity.js / server/routes/legal-text.js /
+      # scripts/test-serious-text-stories.mjs）；本 change 只做场景证据载体
+      # （acceptance.yaml + 可复跑探针）。
+      changes:
+        - serious-text-not-legal-advice-evidence
     acceptance:
       - id: acc-st-nla-1
         given: 任一次检索返回
@@ -498,6 +507,10 @@ user_stories:
         then: 判 unverified 并附说明，不猜测状态；响应 summary 给出 total/ok/warn/fail/unverified 计数
 
 history:
+  - version: 13
+    date: 2026-12-29
+    note: >-
+      补齐 us-st-not-legal-advice 故事证据载体：新增 change serious-text-not-legal-advice-evidence，蓝图故事登记 links.changes 并由 acceptance.yaml 用 command-succeeds 绑定 scripts/test-serious-text-stories.mjs 两条场景判据（真实调用 lib/legal-text-boundary.js / lib/legal-text-caliber.js / lib/legal-text-similar-case.js / lib/legal-text-citation-export.js：检索与类案检索结果信封（命中/零命中/空态）带可机读 boundary 字段 not_legal_advice/requires_human_review 与 disclaimer 全文，序列化不丢；导出引证清单信封与 markdown/text/csv/json 四种渲染及 CSV 每条数据行均随产物带声明，导出后不丢失）；不改故事正文与 draft 状态。
   - version: 12
     date: 2026-12-29
     note: >-
