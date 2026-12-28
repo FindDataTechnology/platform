@@ -1,0 +1,14 @@
+# bench 批次隔离 us-bench-batch-quarantine 两场景证据声明（story-evidence-binding 格式）。
+# 判据直接调用真实实现（lib/bench-batch-quarantine.js + lib/bench-quarantine-store.js
+# + 真实临时隔离账本文件），不读静态文案、不伪造回执。
+scenarios:
+  - story: us-bench-batch-quarantine
+    scenario: acc-bench-q-1
+    kind: command-succeeds
+    target: node scripts/test-bench-stories.mjs --story us-bench-batch-quarantine --scenario acc-bench-q-1
+    expect: "pass"
+  - story: us-bench-batch-quarantine
+    scenario: acc-bench-q-2
+    kind: command-succeeds
+    target: node scripts/test-bench-stories.mjs --story us-bench-batch-quarantine --scenario acc-bench-q-2
+    expect: "pass"
