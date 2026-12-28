@@ -1,0 +1,158 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-092-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 sentiment-analysis 故事 us-ss-language-coverage（中英混排文本的评分口径有明示）的 story-evidence 收口：复核基线既有真跑探针两条场景均在真实 fd-sentiment MCP 工具面 + 临时 SQLite 上通过（acc-ss-lang-1 中英混排批次逐条标注 language/language_coverage/language_detail，不覆盖条目 status=not_covered 且 score=null 非 0 分、不调模型不落库，混排低质明示 mixed_quality=low；acc-ss-lang-2 全英文批次与 current_prompt_version 口径覆盖声明一致，声明 en=not_covered 时批次级 rejected=true/error=language_not_covered 并说明支持范围，零模型调用零落库）；新增 change sentiment-analysis-language-coverage-evidence（acceptance.yaml 2 条场景声明、规格增量、proposal、tasks）并把蓝图 us-ss-language-coverage 的 links.changes 双侧登记（version 15→16，status 保持 draft）；执行 openspec archive 将 change 归档到 openspec/changes/archive/2026-12-29-sentiment-analysis-language-coverage-evidence/ 并同步合并 3 条 Requirement/Scenario 进主规格 openspec/specs/sentiment-analysis-evidence/spec.md；归档后探针复跑、主规格 strict、蓝图 strict、object 文档校验均通过，实时缺口扫描不再把该故事列为缺口。",
+    "changes": [
+      {
+        "area": "openspec/changes/sentiment-analysis-language-coverage-evidence/ → openspec/changes/archive/2026-12-29-sentiment-analysis-language-coverage-evidence/（新建并归档）",
+        "description": "新增 story-evidence 载体 change 共 6 个文件（.openspec.yaml、proposal.md、acceptance.yaml、specs/sentiment-analysis-evidence/spec.md、tasks.md、tasks.yaml）：proposal frontmatter 声明 lane: fix 与 stories: [us-ss-language-coverage] 并含 ## Stories 段；acceptance.yaml 声明 2 条 command-succeeds 场景（acc-ss-lang-1 / acc-ss-lang-2，target 指向 node scripts/test-sentiment-analysis-stories.mjs --story us-ss-language-coverage --scenario <id>，expect=pass）；tasks.md 任务全部勾选并记录验证命令与结果；随后执行 openspec archive 将 change 整体移入 archive/2026-12-29-sentiment-analysis-language-coverage-evidence/，活跃区不再残留该 change。"
+      },
+      {
+        "area": "openspec/specs/sentiment-analysis-evidence/spec.md（主规格合并 +3 Requirement/Scenario）",
+        "description": "openspec archive 按 delta 合并进既有主规格（Specs to update: sentiment-analysis-evidence: update；Totals: + 3 added, ~ 0, - 0, → 0）：新增 3 条 Requirement 及各自 Scenario——语言覆盖逐条标注以真实 score_batch / score_document 输出为证据源（acc-ss-lang-1 判据）、全英文批次的口径覆盖声明与实际一致（acc-ss-lang-2 判据）、us-ss-language-coverage 场景声明与蓝图双侧登记；原主规格既有 Requirement 与 Purpose 原样保留。"
+      },
+      {
+        "area": "product-blueprints/sentiment-analysis.yaml",
+        "description": "为 us-ss-language-coverage 增加 links.changes: [sentiment-analysis-language-coverage-evidence]（change 侧 proposal stories 与蓝图侧 links 双侧登记）；version 15→16 并在 history 追加 version 16 收口说明；故事正文、两条 acceptance 与 status: draft 保持不变，未手改 verified。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-092-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary / changes / verification / risks / followUps）、refs（指向归档 change 文件、合并后主规格、蓝图、语言覆盖探针与故事测试脚本、market-annotations），将 status 由 draft 置为 review、version 置 1.0.0，并在 changelog 追加本次记录；保留 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-language-coverage --scenario acc-ss-lang-1",
+        "result": "归档前与归档后各运行一次均 exit 0：pass us-ss-language-coverage.acc-ss-lang-1 —— 混排批次 4 条逐条标注 language/language_coverage/language_detail：zh-1=zh/covered（出分）、mix-ok=mixed/partial（mixed_quality=ok，出分）、mix-low=mixed/not_covered（mixed_quality=low，score=null 非 0）、en-1=en/not_covered（score=null）；模型仅调用 ['mix-ok', 'zh-1']，落库仅 2 条覆盖条目；单篇入口同样显式拒绝且不调模型",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-language-coverage --scenario acc-ss-lang-2",
+        "result": "归档前与归档后各运行一次均 exit 0：pass us-ss-language-coverage.acc-ss-lang-2 —— 声明 by_language.en=not_covered（支持范围 ['zh', 'mixed(zh_ratio>=0.5)']，不覆盖 ['en', 'mixed(zh_ratio<0.5)', 'unknown']）；全英文批次 2 条 → rejected=true / error=language_not_covered，附 supported_range 与「支持范围」说明，逐条 language=en、language_coverage=not_covered、score=null（非 0 分），零模型调用、零落库",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs sentiment-analysis-language-coverage-evidence",
+        "result": "归档前：sentiment-analysis-language-coverage-evidence: 2 scenario declaration(s) valid（exit 0）；归档后该脚本只读活跃目录，输出 sentiment-analysis-language-coverage-evidence: no acceptance.yaml scenarios (ok)（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate sentiment-analysis-language-coverage-evidence --strict",
+        "result": "归档前运行：Change 'sentiment-analysis-language-coverage-evidence' is valid，exit 0（首轮提示两条 Requirement 正文 >500 字符的 WARNING，精简 Requirement 正文、细节保留在 Scenario 后复跑通过）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change sentiment-analysis-language-coverage-evidence",
+        "result": "exit 0：ensure-purpose 为 delta spec 补齐 Purpose 段（原状态 missing）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive sentiment-analysis-language-coverage-evidence --yes",
+        "result": "exit 0：Task status: ✓ Complete；Specs to update: sentiment-analysis-evidence: update；+ 3 added；Totals: + 3, ~ 0, - 0, → 0；Specs updated successfully；Change 'sentiment-analysis-language-coverage-evidence' archived as '2026-12-29-sentiment-analysis-language-coverage-evidence'；非阻断告警：delta Purpose ignored（主规格已有 Purpose）、Why section >1000 字符",
+        "status": "passed"
+      },
+      {
+        "command": "openspec spec validate sentiment-analysis-evidence --strict",
+        "result": "归档后运行：Specification 'sentiment-analysis-evidence' is valid，exit 0（CLI 提示 openspec spec 命令已弃用，推荐 openspec validate --specs）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/sentiment-analysis.yaml",
+        "result": "归档前后均输出 product-blueprints/sentiment-analysis.yaml: OK — 16 story(ies), version 16 与 ✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; const r = scanRepoGaps({repoRoot: process.cwd(), blueprint: \"sentiment-analysis\", scanChanges: false, limit: 200}); console.log(\"candidates_len=\" + r.candidates.length); console.log(\"language-hits=\" + JSON.stringify(r.candidates.filter(c => JSON.stringify(c).includes(\"us-ss-language-coverage\")).map(c=>c.id)))'",
+        "result": "归档前 candidates_len=4 且 us-ss-language-coverage 以 reason=no-carrier 列为候选；归档后 candidates_len=3、language-hits=[] —— 实时缺口扫描不再把 us-ss-language-coverage 列为缺口，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-market-annotations.mjs",
+        "result": "exit 0（skipped 0，用例全绿），market-annotations 基线声明通过",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; console.log(JSON.stringify(validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-092-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } }), null, 2))'",
+        "result": "最终运行输出 status=present、errors=[]、checks=[]、warnings=[]（exit 0）；首次校验因 verification 文本含占位符词触发布局检查 CHECK_PLACEHOLDER，改写该条 result 后复跑通过",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "两条验收探针依赖兄弟仓 ~/finddata/fd-sentiment 的既有语言覆盖实现（fd_sentiment/language.py 与 server.py 的 current_prompt_version/score_batch/score_document）；本包按约束只改当前工作树，不提交兄弟仓改动，若集成环境缺少该实现探针会具名报红。",
+      "acc-ss-lang-2 走的是声明 en=not_covered 分支（当前口径只支持 zh 与 zh_ratio>=0.5 的混排）；若未来口径声明覆盖英文，探针会转入「声明覆盖则正常评分」分支并断言一致，当前未在该分支上实测。",
+      "探针与场景映射由前序工作包 pkt-031 落地基线，本收口包复核通过但未改动探针代码。",
+      "故事 us-ss-language-coverage 的 status 保持 draft，由 Tide 门禁按 acceptance.yaml 与场景证据结算 verified；本包未修改蓝图故事正文/acceptance/status。",
+      "工作树既有的 .facet-acp-sessions.json 修改非本包产生，本包未触碰。"
+    ],
+    "followUps": [
+      "Tide 集成落地后复核归档 change 与主规格 openspec/specs/sentiment-analysis-evidence/spec.md 一致，并在落地工作树复跑两条场景探针。",
+      "若后续口径扩展到英文覆盖，复跑 acc-ss-lang-2 的「声明覆盖则正常评分」分支并在 spec 中补记实际输出。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-language-coverage-evidence/proposal.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-language-coverage-evidence/tasks.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-language-coverage-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-language-coverage-evidence/specs/sentiment-analysis-evidence/spec.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/sentiment-analysis-evidence/spec.md"
+    },
+    {
+      "id": "sentiment-blueprint",
+      "path": "../../../../../product-blueprints/sentiment-analysis.yaml"
+    },
+    {
+      "id": "probe-script",
+      "path": "../../../../../scripts/sentiment-language-probe.py"
+    },
+    {
+      "id": "sentiment-story-tests",
+      "path": "../../../../../scripts/test-sentiment-analysis-stories.mjs"
+    },
+    {
+      "id": "market-annotations",
+      "path": "../../../../../market-annotations.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-092 收口 us-ss-language-coverage（中英混排文本的评分口径有明示）：复核并复跑 acc-ss-lang-1 / acc-ss-lang-2 真实探针，新增 change sentiment-analysis-language-coverage-evidence 并双侧登记到蓝图 links.changes（version 15→16，status 保持 draft），openspec archive 归档至 2026-12-29-sentiment-analysis-language-coverage-evidence 并合并 3 条 Requirement/Scenario 进主规格；补全变更摘要对象实例并置 status=review"
+    }
+  ]
+}

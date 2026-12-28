@@ -6,7 +6,7 @@
 # serious-social 重写为智语真实定位。归属线待裁决（原登记在 lex/萬星 之间）。
 
 schema: product-blueprint/v1
-version: 15
+version: 16
 updated: '2026-12-29'
 vision: 舆情与评论分析团队把一批文本交给本服务，按条拿到情感评分：每条带逐字证据跨度（evidence_spans）与 打分时间（as_of），打分口径（prompt_version + model）随记录冻结可版本化回查；分数永远标注为模型分，
   不冒充公众情绪或事实判断。
@@ -387,6 +387,9 @@ user_stories:
     given: 全英文批次
     when: 完成评分
     then: 口径覆盖声明与实际一致（覆盖则正常评分，不覆盖则批次级明示拒绝并说明支持范围）
+  links:
+    changes:
+    - sentiment-analysis-language-coverage-evidence
 roles:
 - id: r-analyst
   name: 舆情与评论分析团队
@@ -401,6 +404,9 @@ roles:
   name: 评测与口径维护者
   wants: 用金标集评测打分质量并跨版本对比，校准失效时能被机器标出
 history:
+- version: 16
+  date: '2026-12-29'
+  note: us-ss-language-coverage 挂 sentiment-analysis-language-coverage-evidence（story-evidence 收口）：2 条场景判据（中英混排批次逐条标注 language/language_coverage/language_detail，不覆盖条目 status=not_covered 且 score=null 非 0 分、不调模型不落库，混排低质明示 mixed_quality=low；全英文批次与 current_prompt_version 口径覆盖声明一致——声明 en=not_covered 时批次级 rejected=true/error=language_not_covered 并说明支持范围，逐条标注且零模型调用零落库）；status 保持 draft。
 - version: 15
   date: '2026-12-29'
   note: us-ss-calibration-drift-alert 挂 sentiment-analysis-calibration-drift-alert-evidence（story-evidence 收口）：2 条场景判据（声明 v7/model=deepseek-v4.1-flash 下实际 v6 记录 → declared_matches_actual=false 并落带差异明细的 prompt_drift 告警事件；同一口径 7 日窗口各 30 条真实记录高置信占比 0.8→0.2 骤降达到阈值 → confidence_drift 告警带两窗起止、前后分布对比与本次阈值数字且阈值显式生效）；status 保持 draft。
