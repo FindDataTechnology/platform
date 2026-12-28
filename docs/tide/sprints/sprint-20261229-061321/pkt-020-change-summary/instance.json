@@ -1,0 +1,168 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-020-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change gov-politics-watermark-api-evidence 收尾归档：归档前把 delta spec 两条超过 500 字符的 Requirement 正文收紧（653→499、592→443 字符，示例性细目由既有 Scenario 承载，SHALL/MUST 语义与字段名不变），使 openspec validate --strict 转绿；执行 openspec archive gov-politics-watermark-api-evidence --yes 将活跃区 6 个文件整体移入 openspec/changes/archive/2026-12-29-gov-politics-watermark-api-evidence/，并同步生成主 spec openspec/specs/gov-politics-watermark-api-evidence/spec.md（+3 Requirement / 3 Scenario，Totals: +3, ~0, -0, →0）。归档后 lib/gov-watermark-api.test.mjs 10/10、acc-gov-wm-1/acc-gov-wm-2 探针、主 spec --strict、蓝图 strict 复跑全绿；archive-hygiene offender 列表已移除本 change，goal-loop 扫描不再报 us-gov-watermark-api 缺口。",
+    "changes": [
+      {
+        "area": "openspec/changes/gov-politics-watermark-api-evidence/specs/gov-politics-watermark-api-evidence/spec.md → openspec/changes/archive/2026-12-29-gov-politics-watermark-api-evidence/specs/gov-politics-watermark-api-evidence/spec.md",
+        "description": "归档前收紧两条超长 Requirement 正文（653→499、592→443 字符；本机 openspec 2.1.0 对 ADDED Requirement 正文 >500 字符在 --strict 下报 WARNING 并退出 1，pkt-079 记录的可选 follow-up）：把 MCP 包装具体字段别名、残缺水位细目等示例/边界交由既有 Scenario 承载，保留 SHALL/MUST 规范语义与全部输出字段名（watermark_published/watermark.published_at、watermark_item_id/watermark.item_id、updated_at/watermark.updated_at、watermark_updated_at/last_success_at、published_ms/updated_ms、state/reason/watermark/gaps 等）；3 条 Scenario 文本逐字未改。"
+      },
+      {
+        "area": "openspec/changes/gov-politics-watermark-api-evidence/ → openspec/changes/archive/2026-12-29-gov-politics-watermark-api-evidence/",
+        "description": "执行 openspec archive gov-politics-watermark-api-evidence --yes 完成收尾归档：.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、tasks.yaml、specs/gov-politics-watermark-api-evidence/spec.md 共 6 个文件整体移入归档目录，活跃区不再残留该 complete-but-open change（tasks.md 7/7 已勾）。"
+      },
+      {
+        "area": "openspec/specs/gov-politics-watermark-api-evidence/spec.md（新建）",
+        "description": "openspec archive 识别 delta 为 create 模式，把归档 change 的 spec 增量同步为主 spec：新增 3 条 Requirement 与 3 条 Scenario（acc-gov-wm-1 有水位来源机读水位值/条目 id/更新时间与负例 fail-closed；acc-gov-wm-2 从未成功抓取明确 no_watermark 不冒充；声明与蓝图双侧登记），Totals: + 3, ~ 0, - 0, → 0；与归档 delta 比对仅 `# ... Specification` vs `# Delta for ...` 标题、Purpose 后空行、`## Requirements` vs `## ADDED Requirements` 标题与文末换行差异，正文逐字一致。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-020-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps，refs 以相对路径指向归档 change 各文件、新建主 spec、读取器实现、单测、合成契约样例、场景探针脚本与 gov-politics 蓝图；status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录；保留原 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate gov-politics-watermark-api-evidence --strict",
+        "result": "归档前初跑：exit 1，报 2 条 WARNING（ADDED Requirement 正文 >500 字符：653 / 592）；收紧正文后复跑：Change 'gov-politics-watermark-api-evidence' is valid，exit 0，无告警",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive gov-politics-watermark-api-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: gov-politics-watermark-api-evidence: create；Applying changes to openspec/specs/gov-politics-watermark-api-evidence/spec.md: + 3 added；Totals: + 3, ~ 0, - 0, → 0；Specs updated successfully.；Change 'gov-politics-watermark-api-evidence' archived as '2026-12-29-gov-politics-watermark-api-evidence'.；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate gov-politics-watermark-api-evidence --type spec --strict",
+        "result": "归档后：Specification 'gov-politics-watermark-api-evidence' is valid，exit 0（主 spec 3 条 Requirement 均 ≤500 字符，无告警）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/gov-watermark-api.test.mjs",
+        "result": "归档前后各跑一次均 exit 0：tests 10 / pass 10 / fail 0（有水位/无水位/包装/时间解析/fail-closed 全绿）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-watermark-api --scenario acc-gov-wm-1",
+        "result": "归档前后各跑一次均 exit 0：pass us-gov-watermark-api.acc-gov-wm-1: cn-gov 水位机读：published=2026-12-04T00:00:00Z item=fe660be18facca16f3f5a3c688b4043ad74cba8f updated=2026-12-06T12:16:45Z（毫秒可解析，JSON 无损）；MCP 包装/单行同答；残缺/零水位/缺条目/缺更新时间/来源不匹配负例均 fail-closed（合成契约样例，非 fd-info 实时回执）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-watermark-api --scenario acc-gov-wm-2",
+        "result": "归档前后各跑一次均 exit 0：pass us-gov-watermark-api.acc-gov-wm-2: sse-interaction 明确返回 state=no_watermark（reason=never_succeeded, watermark=null，非 0/空对象）；govcn 返回 no_watermark（reason=watermark_missing，保留 last_success_at=2026-12-05T21:17:06Z）；未知来源/缺载荷负例 fail-closed（合成契约样例，非 fd-info 实时回执）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs gov-politics-watermark-api-evidence",
+        "result": "归档前：gov-politics-watermark-api-evidence: 2 scenario declaration(s) valid（exit 0）；归档后：gov-politics-watermark-api-evidence: no acceptance.yaml scenarios (ok)（该脚本只读活跃 change 目录，属仓库既有行为，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/gov-politics.yaml",
+        "result": "归档前后均输出 product-blueprints/gov-politics.yaml: OK — 12 story(ies), version 11；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "4 tests / 3 pass / 1 fail：offender 列表中已不含 gov-politics-watermark-api-evidence（输出中该 change 出现次数 0）；剩余 30 个 offender（agent-rbac-*、gov-politics-policy-scope-citation-evidence、gov-politics-stream-diff-evidence 等）属其他并行工作包 scope，本包未处理",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"gov-politics\", scanChanges: false, limit: 0 })'",
+        "result": "watermarkHits 0：归档后 us-gov-watermark-api 不再作为缺口候选出现（links.changes 指向的 change 已在归档区，按 landed 处理；storyGaps 2，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "diff -u openspec/specs/gov-politics-watermark-api-evidence/spec.md openspec/changes/archive/2026-12-29-gov-politics-watermark-api-evidence/specs/gov-politics-watermark-api-evidence/spec.md",
+        "result": "仅 `# ... Specification` vs `# Delta for ...` 标题、`## Purpose` 后空行、`## Requirements` vs `## ADDED Requirements` 标题与文末换行差异，Requirement / Scenario 正文逐字一致；exit 1（存在预期格式差异）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-061321/pkt-020-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0（新增文件另经尾随空白扫描无命中）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "整仓 openspec archive-hygiene 门禁仍因其他并行包未归档的 complete-but-open change 报红（剩余 30 个 offender）；本 change 已从 offender 列表移除，需并行包收口后整仓才转绿。",
+      "check-story-acceptance-decl.mjs 只检查活跃 change 目录，归档后对本 change 输出 no acceptance.yaml scenarios (ok)，不再复验归档内的 acceptance.yaml；归档前已复核 2 scenario declaration(s) valid。",
+      "为消除 openspec 2.1.0 --strict 对 >500 字符 Requirement 正文的告警，归档前收紧了两条 Requirement 正文（把 MCP 包装字段别名、残缺水位细目等示例性内容交由既有 Scenario 承载）；未改动 lib/ 实现、场景探针、合成样例与蓝图正文。",
+      "故事 us-gov-watermark-api 的 status 保持 draft，由 Tide 门禁按 acceptance.yaml 与场景证据结算 verified；样例仍显式标注 _fixture.not_a_receipt=true，未伪造 fd-info 实时调用回执。",
+      "openspec CLI 版本差异：pkt-079 记录 --strict 为 exit 0 附 2 条 WARNING，本机 CLI 2.1.0 实测 --strict 下 WARNING 计为 exit 1；本包按本机实测收紧正文使 strict 转绿。"
+    ],
+    "followUps": [
+      "其他并行工作包收口各自 complete-but-open 的 change，使整仓 archive-hygiene 门禁转绿。",
+      "拿到 fd-info/stream_health 带日期的真实调用回执后，再评估是否把 us-gov-watermark-api 升为 verified；当前不手改蓝图状态。",
+      "Tide 集成落地后复核 openspec/specs/gov-politics-watermark-api-evidence/spec.md 与归档目录 openspec/changes/archive/2026-12-29-gov-politics-watermark-api-evidence 留存一致，并确认 acc-gov-wm-1/acc-gov-wm-2 探针与 10 条单测在落地工作树可用。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-gov-politics-watermark-api-evidence/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-gov-politics-watermark-api-evidence/specs/gov-politics-watermark-api-evidence/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-gov-politics-watermark-api-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-gov-politics-watermark-api-evidence/tasks.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/gov-politics-watermark-api-evidence/spec.md"
+    },
+    {
+      "id": "watermark-api",
+      "path": "../../../../../lib/gov-watermark-api.js"
+    },
+    {
+      "id": "watermark-api-test",
+      "path": "../../../../../lib/gov-watermark-api.test.mjs"
+    },
+    {
+      "id": "watermark-fixture",
+      "path": "../../../../../test/fixtures/gov/watermark-api.json"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-gov-politics-stories.mjs"
+    },
+    {
+      "id": "gov-politics-blueprint",
+      "path": "../../../../../product-blueprints/gov-politics.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-020 收尾归档 change gov-politics-watermark-api-evidence：收紧两条超长 Requirement 正文使 openspec --strict 转绿，openspec archive 移入 openspec/changes/archive/2026-12-29-gov-politics-watermark-api-evidence 并同步生成主 spec openspec/specs/gov-politics-watermark-api-evidence/spec.md；补全变更摘要对象实例并记录归档前后复跑验证结果、遗留风险与后续事项"
+    }
+  ]
+}

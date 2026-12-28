@@ -8,7 +8,7 @@
 
 ### Requirement: 按来源机读返回当前水位值、条目 id 与更新时间
 
-`readSourceWatermark` SHALL 从 `fd-info/stream_health` 契约形状（单行来源、`{sources:[...]}` / `{rows:[...]}` 快照、JSON 字符串，或 MCP `content` / `structuredContent` / result 包装）按 `source` id 取出对应行；该来源有水位时 MUST 返回 `state="watermark"`、`has_watermark=true`，并同时给出当前水位值（`watermark_published` / `watermark.published_at`）、对应条目 id（`watermark_item_id` / `watermark.item_id`）与更新时间（`updated_at` / `watermark.updated_at`，优先 `watermark_updated_at`，否则 `last_success_at`），附可比较的毫秒字段（`published_ms` / `updated_ms`）且结果可无损 JSON 机读；残缺水位（缺条目 id、缺更新时间、非法时间、零水位）与来源不匹配 MUST fail-closed（`ok=false`、`watermark=null` + 具名 `gaps`），不得返回部分对象或编造字段。
+`readSourceWatermark` SHALL 从 `fd-info/stream_health` 契约形状（单行、`{sources:[...]}`/`{rows:[...]}` 快照、JSON 字符串或 MCP 包装）按 `source` 取出对应行，可无损 JSON 机读。有水位 MUST 返回 `state="watermark"`、`has_watermark=true`、水位值（`watermark_published`/`watermark.published_at`）、条目 id（`watermark_item_id`/`watermark.item_id`）、更新时间（`updated_at`/`watermark.updated_at`，优先 `watermark_updated_at`，否则 `last_success_at`）及毫秒（`published_ms`/`updated_ms`）。残缺水位与来源不匹配 MUST fail-closed（`ok=false`、`watermark=null` + 具名 `gaps`），不得返回部分对象或编造字段。
 
 #### Scenario: 有连续水位记录的来源返回水位值、条目 id 与更新时间（acc-gov-wm-1）
 
@@ -18,7 +18,7 @@
 
 ### Requirement: 从未成功抓取的来源明确返回无水位状态
 
-某来源从未成功抓取（无 `watermark_published` / `watermark_item_id` 且无 `last_success_at`）时，`readSourceWatermark` SHALL 返回 `ok=true`、`state="no_watermark"`、`has_watermark=false`、`reason="never_succeeded"` 且 `watermark=null`（以及 `watermark_published` / `watermark_item_id` / `updated_at` / `updated_ms` / `last_success_at` 均为 `null`），MUST NOT 返回 `0` 或空对象 `{}` 冒充水位；已成功抓取但尚无水位的来源（如 `govcn`）MUST 同样返回 `state="no_watermark"`、`reason="watermark_missing"` 并保留 `last_success_at`；未知来源、缺载荷与缺来源查询 MUST fail-closed（`ok=false`、`state="error"` + 具名 `gaps`），不得伪装成无水位。
+某来源从未成功抓取（无 `watermark_published` / `watermark_item_id` 且无 `last_success_at`）时，`readSourceWatermark` SHALL 返回 `ok=true`、`state="no_watermark"`、`has_watermark=false`、`reason="never_succeeded"`、`watermark=null` 且各水位时间字段均为 `null`，MUST NOT 以 `0` 或空对象 `{}` 冒充水位；已成功抓取但尚无水位（如 `govcn`）MUST 同样返回 `state="no_watermark"`、`reason="watermark_missing"` 并保留 `last_success_at`；未知来源、缺载荷与缺来源查询 MUST fail-closed（`ok=false`、`state="error"` + 具名 `gaps`），不得伪装成无水位。
 
 #### Scenario: 从未成功抓取的来源返回明确无水位状态（acc-gov-wm-2）
 
