@@ -17,8 +17,8 @@
 # 不写 links（白名单只含本文件；接线归规划岗回合）。
 
 schema: product-blueprint/v1
-version: 7
-updated: 2026-12-28
+version: 8
+updated: 2026-12-29
 
 vision: >-
   一句话意图变一段真实渲染的视频：剧本→分镜→生成提示词的结构化路径全程可见，
@@ -215,6 +215,9 @@ user_stories:
         when: 对比账单
         then: 被拒绝的请求不产生计费记录
 
+    links:
+      changes:
+        - video-creation-quota-honest-evidence
   - id: us-jc-script-structured
     title: 剧本拆解产物结构化可再喂
     as_a: 内容创作者
@@ -277,6 +280,16 @@ user_stories:
         then: 产出新 asset 且生成记录参数与原始一致；参数已不可用（车道下线）时明确说明
 
 history:
+  - version: 8
+    date: '2026-12-29'
+    note: >-
+      us-jc-quota-honest 挂 video-creation-quota-honest-evidence：2 条场景判据（acc-jc-10 未登录
+      401 LOGIN_REQUIRED missing=login/登录态、车道不可用 422 LANE_UNAVAILABLE missing=lane/车道、
+      额度不足 422 INSUFFICIENT_QUOTA missing=quota/额度（需要 1 剩余 0），均不创建任务/不写流水/
+      不扣额度，任务列表只有已受理 jc-10-ok、账单只有 1 条 GENERATE；acc-jc-11 6 种拒绝形态
+      （未登录/缺 prompt/车道不可用/非法时间/额度不足/重复任务号）对比账单逐字节不变，受理
+      jc-11-ok 后始终只有 1 条 GENERATE units=1 流水，被拒绝请求均不产生计费记录）；status 保持
+      draft，不手改 verified。
   - version: 7
     date: '2026-12-28'
     note: >-
