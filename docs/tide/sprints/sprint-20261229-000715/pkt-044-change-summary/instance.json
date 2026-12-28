@@ -1,0 +1,142 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-044-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "基于当前工作树（sprint-20261229-000715 集成分支 03980ac570）补齐投研故事 us-inv-alert-delivery-log：新增订阅告警投递回执日志库与 REST 面，每条触发的告警按渠道记录触发时间、投递时间与渠道回执状态；失败保留原因，重试成功后同一告警追加 kind=redelivery 的补投记录并指向原失败回执。两条蓝图验收场景 acc-inv-ad-1 / acc-inv-ad-2 经真实路由 + 真实 loopback webhook 渠道与可复跑探针验证通过，壹座/谦面投研详情页已挂载日志区。",
+    "changes": [
+      {
+        "area": "lib/alert-delivery-log.js",
+        "description": "新增订阅告警投递回执日志库：recordAlert 校验并登记触发告警（subscriptionId/series/triggeredAt/channels/alertId）；deliverAlert 经 lib/notification-channels deliver() 逐渠道投递并归一化回执，仅 success===true 记为 delivered，其余（失败/抛错/无回执）一律记为 failed 且保留 failureReason 与 receipt{status,code,reason,retryable,messageId,latencyMs}；retryAlert 只对最新失败回执重试，成功后追加 kind=\"redelivery\"、attempt+1、redeliveryOf=原失败 deliveryId 的补投记录，原失败记录保留；getLog 支持按 subscriptionId/alertId 过滤并按 triggeredAt/seq 排序；可选 JSON 文件原子持久化。"
+      },
+      {
+        "area": "server/routes/investment-alert-delivery-log.js；server.js",
+        "description": "新增投递日志 REST 面：POST /api/investment-research/alerts/trigger（记录触发并投递，deliver:false 只登记）、POST /api/investment-research/alerts/:alertId/retry（对失败渠道重试）、GET /api/investment-research/alerts/delivery-log（可按 subscriptionId/alertId/limit 查询）；错误映射 400/404/409，未知告警重试 404、无失败可补 409 NO_FAILED_DELIVERY；默认落盘 storeDir(\"data\")/investment-alert-delivery-log.json；在 server.js 导入并注册 registerInvestmentAlertDeliveryLogRoutes(ctx)。"
+      },
+      {
+        "area": "lib/notification-channels/index.js",
+        "description": "webhook 渠道网络异常时把底层 cause code（如 ECONNREFUSED）附入 network_error 的 reason，便于投递日志读出「渠道不可达」的具体原因；已有渠道语义与测试不变。"
+      },
+      {
+        "area": "web/src/components/domain/AlertDeliveryLogSection.tsx；DomainSolutionView.tsx；DomainDetailPage.tsx；facet/web/src/DomainDetailView.tsx",
+        "description": "新增投递回执日志可见面组件，展示触发时间、投递时间、渠道回执状态、失败原因与补投标记（redelivery/redeliveryOf）；壹座与谦面投研详情页（id=investment-research）拉取 GET /api/investment-research/alerts/delivery-log 并通过 DomainSolutionView 可选 alertDeliveryLog 属性渲染，缺省渲染不变。"
+      },
+      {
+        "area": "test/investment-alert-delivery-log.test.mjs",
+        "description": "新增三条单测（不依赖 express/node_modules，使用真实路由注册 + 轻量路由 harness + 真实 loopback HTTP webhook sink）：acc-inv-ad-1 验证两条触发告警的日志逐条含 triggeredAt/deliveredAt/receipt.status 且真实 POST 到 webhook；acc-inv-ad-2 验证端口关闭时 failed+原因(ECONNREFUSED)、同端口恢复后重试成功追加 redelivery 记录且保留原失败；core 验证抛错/无回执按 failed 记录、JSON 文件重载保留日志与参数错误。"
+      },
+      {
+        "area": "scripts/test-investment-research-stories.mjs",
+        "description": "为 us-inv-alert-delivery-log 增加 acc-inv-ad-1 / acc-inv-ad-2 两条场景判据：真实走 registerInvestmentAlertDeliveryLogRoutes、createAlertDeliveryLog 与真实 loopback webhook 渠道，校验日志字段、失败原因与补投记录，并静态校验 web/facet 投研详情页已接线；runOne 改为 async 以支持异步场景。"
+      },
+      {
+        "area": "lib/rbac-host-routes.js；rbac/services/facet-host.json",
+        "description": "由 node scripts/rbac-host-wire-gen.mjs 基于当前源码确定性重新生成：登记新增 3 条投递日志路由（trigger/retry/delivery-log）为 facet-host 规范动作（actions=915 writes=445 reads=470），避免沿用上次失败集成分支的旧内容；test/rbac-host-wire.test.mjs 校验一致。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-044-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（summary/changes/verification/risks/followUps、refs、changelog），status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/investment-alert-delivery-log.test.mjs",
+        "result": "tests 3 / pass 3 / fail 0（acc-inv-ad-1、acc-inv-ad-2、core，均经真实路由 handler 与真实 loopback webhook HTTP）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --story us-inv-alert-delivery-log --scenario acc-inv-ad-1",
+        "result": "pass us-inv-alert-delivery-log.acc-inv-ad-1: 订阅 sub-story 两条触发告警经真实 webhook 渠道投递（2 次真实 loopback HTTP POST），投递日志 2 条逐条含 triggeredAt / deliveredAt / receipt.status=delivered；投研详情页（web + 谦面）已挂载日志区并读该接口（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --story us-inv-alert-delivery-log --scenario acc-inv-ad-2",
+        "result": "pass us-inv-alert-delivery-log.acc-inv-ad-2: 渠道不可达 → failureReason=network_error: fetch failed (ECONNREFUSED)、deliveredAt=null；同端口恢复真实 webhook 后重试成功 → 同一告警追加补投记录（kind=redelivery、attempt=2、redeliveryOf=原失败 deliveryId），原失败记录保留；再次重试 409 NO_FAILED_DELIVERY（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --all",
+        "result": "investment-research 全部 10 条场景判据 pass（含既有 first-run/series-lookup/agent-wiring/alert-backtest 与新 acc-inv-ad-1/2），退出码 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-host-wire-gen.mjs && node --test test/rbac-host-wire.test.mjs lib/notification-channels/index.test.js",
+        "result": "wrote lib/rbac-host-routes.js / wrote rbac/services/facet-host.json（HOST_WIRE actions=915 writes=445 reads=470）；rbac-host-wire + notification-channels tests 10 / pass 10 / fail 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/investment-alert-backtest.test.mjs server/routes/investment-alert-backtest.test.js",
+        "result": "tests 12 / pass 12 / fail 0（相邻投研告警故事回归）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "当前工作树无 node_modules，未运行前端 TypeScript 构建/浏览器实测；UI 接线经场景判据静态断言与人工语法复核，功能核心由 REST 层与真实 webhook 回执覆盖。",
+      "本包的触发入口是 POST /api/investment-research/alerts/trigger；上游订阅评估故事 us-inv-alert-subscribe 尚未在当前 main 落地，真实订阅触发链路后续需调用本入口登记并投递，否则日志不会产生记录。",
+      "日志文件默认落盘 storeDir(\"data\")/investment-alert-delivery-log.json（单进程 JSON 文件，原子 temp+rename）；多副本并发写不共享，按当前仓库同类 store 约定交付。",
+      "上次 land 失败的冲突文件（lib/rbac-host-routes.js、rbac/services/facet-host.json、server.js）本次基于当前工作树重新生成/最小插入，未带入旧集成分支内容；若并行工作包同时新增宿主路由，集成时需重新运行生成器消解。",
+      "未运行全量单测套件（仓库约定只跑与改动直接相关的测试/分片）。"
+    ],
+    "followUps": [
+      "us-inv-alert-subscribe 落地后，把订阅评估触发点接到 POST /api/investment-research/alerts/trigger（或直接调用 createAlertDeliveryLog().recordAlert/deliverAlert），补齐真实订阅→投递日志的端到端回执。",
+      "如需重启后仍可跨实例审计，可把 createAlertDeliveryLog 的文件存储替换为统一持久层（REST 面已支持注入 alertDeliveryLog 实例）。",
+      "前端依赖安装后可在壹座/谦面 investment-research 详情页实测日志区渲染与空态/失败态。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "alert-delivery-log-lib",
+      "path": "../../../../../lib/alert-delivery-log.js"
+    },
+    {
+      "id": "alert-delivery-log-route",
+      "path": "../../../../../server/routes/investment-alert-delivery-log.js"
+    },
+    {
+      "id": "alert-delivery-log-test",
+      "path": "../../../../../test/investment-alert-delivery-log.test.mjs"
+    },
+    {
+      "id": "alert-delivery-log-ui",
+      "path": "../../../../../web/src/components/domain/AlertDeliveryLogSection.tsx"
+    },
+    {
+      "id": "domain-detail-page",
+      "path": "../../../../../web/src/pages/DomainDetailPage.tsx"
+    },
+    {
+      "id": "investment-stories-probe",
+      "path": "../../../../../scripts/test-investment-research-stories.mjs"
+    },
+    {
+      "id": "investment-research-blueprint",
+      "path": "../../../../../product-blueprints/investment-research.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-044 收口：基于当前工作树重新落地 us-inv-alert-delivery-log（投递回执日志库 + REST 路由 + 真实 webhook 验收探针 + 可见面接线 + RBAC 路由生成），填入真实验证输出与 refs，status 置 review"
+    }
+  ]
+}
