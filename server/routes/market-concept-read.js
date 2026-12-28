@@ -33,6 +33,7 @@ import {
   readMarketSeries,
   readMarketValue,
 } from "../../lib/market-concept-read.js";
+import { registerMarketingSignalsRoutes } from "./marketing-signals.js";
 
 export const MARKET_CONCEPT_READ_PATH = "/api/solution/marketing/values/read";
 export const MARKET_CONCEPT_SERIES_PATH = "/api/solution/marketing/values/series";
@@ -63,6 +64,9 @@ function statusForResult(result) {
 
 export function registerMarketConceptReadRoutes(app, ctx = {}) {
   if (!app) throw new Error("registerMarketConceptReadRoutes requires app");
+  // 同属营销 solution 只读面：境外信号查询（us-mkt-egress-failure-visible）复用同一已挂载入口，
+  // 不改 server.js / RBAC 宿主写路由表（GET 读面，与 /values/* 同口径）。
+  registerMarketingSignalsRoutes(app, ctx);
   const now = ctx.now ?? Date.now;
   const fetchImpl = ctx.fetchImpl ?? globalThis.fetch;
   const env = ctx.env ?? process.env;

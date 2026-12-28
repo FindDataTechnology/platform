@@ -1,0 +1,75 @@
+{
+  "schema": "marketing.signals/v1",
+  "status": "ok",
+  "ok": true,
+  "query_succeeded": true,
+  "available": true,
+  "degraded": false,
+  "captured_at": "2026-12-28T17:47:03.288Z",
+  "query": {
+    "tool": "signals_recent",
+    "args": {
+      "limit_per_source": 1,
+      "sources": [
+        "worldbank-procnotices",
+        "nfra-penalty"
+      ]
+    },
+    "requested_at": "2026-12-28T17:47:03.288Z"
+  },
+  "count": 1,
+  "signals": [
+    {
+      "source": "nfra-penalty",
+      "entity": "兴业银行股份有限公司",
+      "event": "行政处罚：数据安全管理不到位、信息科技外包管理不到位等",
+      "date": "2026-11-06",
+      "line": "wire",
+      "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+      "signal": "行政处罚：数据安全管理不到位、信息科技外包管理不到位等|2026-11-06|nfra-penalty",
+      "detail": {
+        "amount": 695,
+        "office": "金融监管总局"
+      }
+    }
+  ],
+  "source_failures": [],
+  "failed_hop": null,
+  "failure": null,
+  "retry": null,
+  "hops": [
+    {
+      "name": "marketing-signals-mcp",
+      "label": "Marketing-signals MCP",
+      "ok": true,
+      "detail": "initialize / tools/list ok"
+    },
+    {
+      "name": "egress",
+      "label": "Egress layer (fd-proxy-service)",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "name": "overseas-source",
+      "label": "Overseas data source",
+      "ok": true,
+      "detail": "ok"
+    }
+  ],
+  "leads": [
+    {
+      "source": "nfra-penalty",
+      "entity": "兴业银行股份有限公司",
+      "event": "行政处罚：数据安全管理不到位、信息科技外包管理不到位等",
+      "date": "2026-11-06",
+      "line": "wire",
+      "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+      "signal": "行政处罚：数据安全管理不到位、信息科技外包管理不到位等|2026-11-06|nfra-penalty"
+    }
+  ],
+  "leads_complete": true,
+  "partial_results": false,
+  "note": "只陈述可查公开事实；无对外触达能力。",
+  "answer": "境外信号（1 条）· 2026-12-28T17:47:03.288Z\n- 2026-11-06 · nfra-penalty · 兴业银行股份有限公司 · 行政处罚：数据安全管理不到位、信息科技外包管理不到位等"
+}
