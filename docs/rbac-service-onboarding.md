@@ -289,6 +289,7 @@ ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用
   - 无 RBAC 凭证 GET → 401 `RBAC_IDENTITY_REQUIRED`；
   - 撤销 `zhengxin-viewer-get-api-v1-me` → 下一 GET 403；重新 POST 同 ID → 下一 GET 200 allow。
 - 当前 enforce 覆盖：`erp`、`agriculture`、`restaurant`、`hotel`、`shop-directory`、`knowledge`、`juchuang`、`zhengxin` 共 8/20。
+- 复跑（独立最小环境，2026-12-28）：`node scripts/rbac-zhengxin-acceptance.mjs`（真起 fd-zhengxin 8106（临时个人层 SQLite `personal.db` + `FDZX__AUTH_DEV_TOKENS=token1=user_a`）+ Facet 3182 + 代理 3197，在 tide 库隔离 schema `zhengxin_acceptance` 落团队授权 `zhengxin-acceptance` + viewer 9 / operator 19 / admin 20 共 48 条核心策略并走 shadow → enforce，输出 `ZHENGXIN_ENFORCE_ACCEPTANCE 13/13 passed`，含 shadow viewer/operator PUT 落 `statistical=false`/`personal=false`、enforce viewer PUT prefs 403 且 `means=true` 不变、operator PUT prefs 200 且 `personal=true`、无 RBAC 凭证 401 `RBAC_IDENTITY_REQUIRED`、撤销即拒恢复即放行、RBAC 放行但缺业务 Bearer 上游仍 401（两层鉴权正交））；契约测试 `node --test test/rbac-zhengxin-enforce.test.mjs`。
 
 ### 6.8 独立仓 enforce 试点：实论 fd-shilun（2026-12-25）
 
