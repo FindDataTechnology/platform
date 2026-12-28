@@ -39,6 +39,17 @@ function makeFixture() {
       manifestPath: "modes/fast-sprint/mode.json",
       materials: [{ id: "delivery-contract", title: "敏捷交付契约", file: "modes/fast-sprint/materials/delivery-contract.md", chars: 634 }],
       documents: [{ id: "change-summary", title: "变更摘要", stage: "land", required: true, template: { id: "doc-change-summary", version: "1.0.0", digest: "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7" } }],
+      method: {
+        id: "scrum",
+        name: "Scrum（敏捷交付）",
+        description: "增量交付",
+        stages: [
+          { id: "verify", title: "验证", intent: "运行验证", exitCriteria: ["测试通过"] },
+          { id: "land", title: "交付", intent: "集成落地", exitCriteria: [] },
+        ],
+        gates: [{ id: "acceptance", stage: "verify", title: "验收通过", type: "auto", required: true }],
+        roles: [{ id: "worker", title: "执行会话", responsibility: "完成工作包" }],
+      },
     },
     storyGroups: [{ key: "yizuo", title: "yizuo", count: 2, storyIds: ["story-1", "story-2"], packetIds: ["pkt-002", "pkt-004"] }],
     createdAt: NOW - 600_000,
@@ -126,6 +137,20 @@ function makeFixture() {
     status: "partially_integrated",
     repoRoot: "/tmp/repo",
     baseSha: "bbbbbbbb",
+    mode: "scrum-mode",
+    modeSnapshot: {
+      id: "scrum-mode",
+      name: "Scrum Mode",
+      version: "1",
+      method: {
+        id: "scrum",
+        name: "Scrum",
+        description: "",
+        stages: [{ id: "land", title: "交付", intent: "落地", exitCriteria: [] }],
+        gates: [],
+        roles: [],
+      },
+    },
     createdAt: NOW - 86_400_000,
     updatedAt: NOW - 43_200_000,
     capacity: 18,
@@ -210,6 +235,11 @@ test("readSprintSnapshot selects the live sprint and projects summary, pipeline,
     assert.equal(snap.selected.modePlugin.materials[0].id, "delivery-contract");
     assert.equal(snap.selected.modePlugin.documents[0].id, "change-summary");
     assert.equal(snap.selected.modePlugin.documents[0].template.version, "1.0.0");
+    assert.equal(snap.selected.modePlugin.method.id, "scrum");
+    assert.equal(snap.selected.modePlugin.method.name, "Scrum（敏捷交付）");
+    assert.deepEqual(snap.selected.modePlugin.method.stages.map((s) => s.id), ["verify", "land"]);
+    assert.equal(snap.selected.modePlugin.method.gates[0].required, true);
+    assert.equal(snap.selected.modePlugin.method.roles[0].id, "worker");
     assert.equal(snap.selected.storyGroups.length, 1);
     assert.equal(snap.selected.storyGroups[0].key, "yizuo");
     assert.equal(snap.selected.packets.length, 5);
@@ -256,6 +286,8 @@ test("readSprintSnapshot supports id/status/column/view filters without changing
     assert.equal(historic.selected.total, 1);
     assert.equal(historic.selected.packets[0].status, "blocked");
     assert.equal(historic.selected.packets[0].statusColumn, "attention");
+    assert.equal(historic.selected.modePlugin.id, "scrum-mode");
+    assert.equal(historic.selected.modePlugin.method.id, "scrum", "method is projected from modeSnapshot fallback too");
 
     const filtered = readSprintSnapshot({ env: fx.env, dir: fx.sprintDir, status: "running,queued", now: NOW });
     assert.equal(filtered.selected.total, 5);

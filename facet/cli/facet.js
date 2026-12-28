@@ -1307,7 +1307,7 @@ export const COMMANDS = [
   },
   {
     name: "mode",
-    summary: "开发模式插件（tide-development-mode/1）：模式声明 sprint 规划来源、story 分组与辅助材料，内核共享执行/集成/看板；可切换泵当前生效模式",
+    summary: "开发模式插件（tide-development-mode/1）：模式声明 sprint 规划来源、story 分组、辅助材料、文档计划与可选 method（阶段/门禁/角色），内核共享执行/集成/看板；可切换泵当前生效模式",
     usage: "  facet mode <list|show|validate|use> [options]",
     usageLines: [
       "  facet mode <list|show|validate|use> [options]",
@@ -1334,7 +1334,7 @@ export const COMMANDS = [
       "facet mode use fast-sprint --repo .",
     ],
     details: [
-      "开发模式插件目录：modes/<id>/mode.json + 辅助材料文件；schema=tide-development-mode/1。facet sprint plan/loop 默认加载 fast-sprint 模式（仓库无 modes/ 时回退旧行为），--mode <id> 指定其他模式，--mode none 显式关闭。模式选择同步写入 ~/.facet/dispatch/dev-mode（TIDE_DEV_MODE / TIDE_SPRINT_DEV_MODE 优先），供 tide-sprint-supervisor 与 /sprint 看板读取；对应技能见 tide-guide 的 tide-sprint。",
+      "开发模式插件目录：modes/<id>/mode.json + 辅助材料文件；schema=tide-development-mode/1。manifest 还可声明 documents（固定 template id/version/digest）与 method（id/name/description/stages/gates/roles；documents 的 stage 必须引用 method.stages 之一）；method 随 modeSnapshot 固定并注入工作包提示词，同时投影到 /api/tide/sprint 与 /sprint 看板。facet sprint plan/loop 默认加载 fast-sprint 模式（仓库无 modes/ 时回退旧行为），--mode <id> 指定其他模式，--mode none 显式关闭。模式选择同步写入 ~/.facet/dispatch/dev-mode（TIDE_DEV_MODE / TIDE_SPRINT_DEV_MODE 优先），供 tide-sprint-supervisor 与 /sprint 看板读取；对应技能见 tide-guide 的 tide-sprint。",
     ],
   },
   {
@@ -1388,7 +1388,7 @@ export const COMMANDS = [
       "facet sprint integrate --id <sprintId> --verify-command 'node --test test/foo.test.mjs'",
     ],
     details: [
-      "工作包来自 lib/goal-loop-scanner.js 的实时扫描（蓝图故事 + 活跃 openspec 缺口），不读历史 changes 台账。开发模式插件位于 modes/<id>/mode.json，声明 planning.sources/selection/groupBy/capacity/limit、execution 默认值、prompt、materials 与可选 documents；材料全文以 sha256 快照进 sprint.modeSnapshot 并注入每个 packet 提示词，documents 以固定 template {id, version, digest} 声明随 modeSnapshot 与 digest 固定（FACET 不扫描模板注册表），story 按 groupBy 分组写入 sprint.storyGroups。每个包一个独立 git worktree 与持久 ACP 会话；合并只发生在 sprint/<id>/integration 串行集成工作树中，不直接改主分支；--auto-land 或 sprint land 才推进远端 main。看板：http://127.0.0.1:3155/sprint（只读 API GET /api/tide/sprint）；对应技能：tide-guide 的 tide-sprint。",
+      "工作包来自 lib/goal-loop-scanner.js 的实时扫描（蓝图故事 + 活跃 openspec 缺口），不读历史 changes 台账。开发模式插件位于 modes/<id>/mode.json，声明 planning.sources/selection/groupBy/capacity/limit、execution 默认值、prompt、materials、可选 documents 与可选 method（阶段/门禁/角色）；材料全文以 sha256 快照进 sprint.modeSnapshot 并注入每个 packet 提示词，documents 以固定 template {id, version, digest} 声明随 modeSnapshot 与 digest 固定（FACET 不扫描模板注册表），method 的阶段/门禁/角色和文档阶段绑定随快照固定并注入提示词，story 按 groupBy 分组写入 sprint.storyGroups。每个包一个独立 git worktree 与持久 ACP 会话；合并只发生在 sprint/<id>/integration 串行集成工作树中，不直接改主分支；--auto-land 或 sprint land 才推进远端 main。看板：http://127.0.0.1:3155/sprint（只读 API GET /api/tide/sprint）；对应技能：tide-guide 的 tide-sprint。",
     ],
   },
   {

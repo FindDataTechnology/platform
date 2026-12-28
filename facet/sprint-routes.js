@@ -15,6 +15,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { sprintStoreDir } from "../lib/facet-sprint.js";
+import { summarizeMethod } from "../lib/development-methods.js";
 
 const SPRINT_SCHEMA = "facet-sprint/1";
 
@@ -249,6 +250,7 @@ function modePluginOf(record) {
         ? plugin.materials.map((m) => ({ id: m.id, title: m.title, file: m.file ?? null, chars: m.chars ?? null, sha256: m.sha256 ?? null }))
         : [],
       documents: documentsOf(plugin),
+      method: summarizeMethod(plugin.method),
     };
   }
   const snapshot = record?.modeSnapshot;
@@ -266,6 +268,7 @@ function modePluginOf(record) {
       ? snapshot.materials.map((m) => ({ id: m.id, title: m.title, file: m.file ?? null, chars: m.chars ?? (m.content ? m.content.length : null), sha256: m.sha256 ?? null }))
       : [],
     documents: documentsOf(snapshot),
+    method: summarizeMethod(snapshot.method),
   };
 }
 
@@ -399,7 +402,7 @@ function publicGuide({ selectedId, repoRoot, env }) {
     },
     forAgents: [
       "GET 只读；响应包含 selected（当前 sprint 摘要 + packets）、sprints（所有历史/当前 sprint 摘要）、pipeline（任务如何运行）、runtime（supervisor/runner/heartbeat/磁盘/日志尾部）。",
-      "selected.mode / modePlugin / storyGroups / modePlugin.materials / modePlugin.documents 描述本批使用的开发模式、story 分组、注入的辅助材料和文档交付物声明（固定 template id/version/digest）。",
+      "selected.mode / modeName / modePlugin / storyGroups / modePlugin.materials / modePlugin.documents / modePlugin.method 描述本批使用的开发模式、story 分组、注入的辅助材料、文档交付物声明（固定 template id/version/digest）与方法层（阶段/门禁/角色/文档阶段绑定）。",
       "切换开发模式：facet mode validate --repo . 校验，facet mode use <id> --repo . 写入 ~/.facet/dispatch/dev-mode，supervisor 下一拍用新模式规划；tide-guide 的 tide-sprint 技能是同一套流程的人/智能体说明。",
       "用 selected.packets[].status / statusColumn 判断哪些任务在跑、排队、完成或需要关注；lastError/summary/commitSha 给出结果。",
       "用 ?view=summary 拉轻量清单，用 ?id=<sprintId> 切换历史 sprint，用 ?status=... 或 ?column=... 过滤。",

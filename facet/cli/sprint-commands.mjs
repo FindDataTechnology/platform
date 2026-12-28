@@ -271,6 +271,8 @@ function runList({ flags }) {
       status: r.status,
       mode: r.mode ?? null,
       modeName: r.modePlugin?.name ?? r.modeSnapshot?.name ?? null,
+      methodId: r.modePlugin?.method?.id ?? r.modeSnapshot?.method?.id ?? null,
+      methodName: r.modePlugin?.method?.name ?? r.modeSnapshot?.method?.name ?? null,
       storyGroupCount: Array.isArray(r.storyGroups) ? r.storyGroups.length : 0,
       createdAt: r.createdAt,
       updatedAt: r.updatedAt,

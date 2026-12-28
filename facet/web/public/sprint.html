@@ -680,14 +680,19 @@
     const modePlugin = sel.modePlugin || {};
     const materials = Array.isArray(modePlugin.materials) ? modePlugin.materials : [];
     const documents = Array.isArray(modePlugin.documents) ? modePlugin.documents : [];
+    const method = modePlugin.method || {};
+    const methodStages = Array.isArray(method.stages) ? method.stages : [];
+    const methodGates = Array.isArray(method.gates) ? method.gates : [];
     const storyGroups = Array.isArray(sel.storyGroups) ? sel.storyGroups : [];
     const modeLabel = sel.mode ? ((sel.modeName || modePlugin.name || sel.mode) + " · " + sel.mode) : null;
+    const methodLabel = method.id ? ((method.name || method.id) + " · " + method.id) : null;
     meta.innerHTML = [
       '<span>创建 <code>' + esc(fmtTime(sel.createdAt)) + '</code></span>',
       '<span>已运行 <code>' + esc(started ? fmtDuration(elapsedEnd - started) : "—") + '</code></span>',
       '<span>baseSha <code>' + esc(shortSha(sel.baseSha) || "—") + '</code></span>',
       '<span>repo <code>' + esc(shortPath(sel.repoRoot)) + '</code></span>',
       modeLabel ? '<span>开发模式 <code>' + esc(modeLabel) + '</code></span>' : "",
+      methodLabel ? '<span title="' + esc(methodStages.map((s, i) => (i + 1) + '. ' + s.id + ' · ' + s.title).join(" → ")) + '">开发方法 <code>' + esc(methodLabel) + '</code>' + (methodStages.length ? ' · 阶段 ' + methodStages.length : '') + (methodGates.length ? ' · 门禁 ' + methodGates.length : '') + '</span>' : "",
       materials.length ? '<span title="' + esc(materials.map((m) => m.title || m.id).join("、")) + '">辅助材料 <code>' + materials.length + ' 份</code></span>' : "",
       documents.length ? '<span title="' + esc(documents.map((d) => (d.title || d.id) + (d.template ? ' · ' + d.template.id + '@' + d.template.version : '')).join("、")) + '">文档计划 <code>' + documents.length + ' 项</code></span>' : "",
       storyGroups.length ? '<span title="' + esc(storyGroups.map((g) => (g.key || "?") + " × " + (g.count || 0)).join("、")) + '">Story 分组 <code>' + storyGroups.length + ' 组</code></span>' : "",
@@ -1070,8 +1075,14 @@
     extraRows.push(kv("来源", esc(p.source || "—")));
     extraRows.push(kv("Blueprint", esc(p.blueprint || "—")));
     if (p.group) extraRows.push(kv("Sprint 分组", esc(p.group), true));
+    const modePlugin = state.payload?.selected?.modePlugin || {};
+    const method = modePlugin.method || {};
+    if (method.id) extraRows.push(kv("开发方法", esc((method.name || method.id) + " (" + method.id + ")") + (Array.isArray(method.stages) && method.stages.length ? ' <span class="muted">· ' + esc(method.stages.map((s) => s.title || s.id).join(" → ")) + '</span>' : "")));
+    if (Array.isArray(method.gates) && method.gates.length) extraRows.push(kv("方法门禁", esc(method.gates.map((g) => (g.required ? "[必选] " : "[可选] ") + (g.title || g.id) + " (" + g.stage + "/" + g.type + ")").join("；"))));
     const packetMaterials = Array.isArray(p.materials) ? p.materials : ((state.payload?.selected?.modePlugin?.materials) || []);
     if (packetMaterials.length) extraRows.push(kv("模式辅助材料", esc(packetMaterials.map((m) => m.title || m.id).join("、"))));
+    const packetDocuments = Array.isArray(p.documents) ? p.documents : ((state.payload?.selected?.modePlugin?.documents) || []);
+    if (packetDocuments.length) extraRows.push(kv("文档交付物", esc(packetDocuments.map((d) => (d.required ? "[必选] " : "[可选] ") + (d.title || d.id) + (d.template ? " · " + d.template.id + "@" + d.template.version : "")).join("；"))));
     extraRows.push(kv("Story ID", esc(p.storyId || "—"), true));
     extraRows.push(kv("Change ID", esc(p.changeId || "—"), true));
     extraRows.push(kv("Candidate", esc(p.candidateId || "—"), true));

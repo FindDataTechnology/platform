@@ -112,6 +112,14 @@ test("fast-sprint development mode validates, snapshots materials, and is listed
   assert.equal(entry.documents[1].when, "architecture_changed");
   assert.equal(entry.documents[1].template.id, "doc-architecture-spec");
   assert.equal(entry.documents[1].template.version, "1.1.0");
+  assert.equal(entry.method.id, "scrum");
+  assert.equal(entry.method.name, "Scrum（敏捷交付）");
+  assert.deepEqual(entry.method.stages.map((s) => s.id), ["plan", "implement", "verify", "land"]);
+  assert.equal(entry.method.gates.length, 2);
+  assert.equal(entry.method.gates[0].stage, "verify");
+  assert.equal(entry.method.gates[1].stage, "land");
+  assert.equal(entry.method.roles.length, 2);
+  assert.equal(entry.method.roles[0].id, "worker");
 
   const snapshot = loadDevModeSnapshot("fast-sprint", { repoRoot: REPO_ROOT });
   assert.equal(snapshot.schema, "tide-development-mode-snapshot/1");
@@ -119,26 +127,33 @@ test("fast-sprint development mode validates, snapshots materials, and is listed
   assert.match(snapshot.materials[1].content, /Story → Sprint 执行指南/);
   assert.equal(snapshot.documents.length, 2);
   assert.equal(snapshot.documents[0].template.digest, entry.documents[0].template.digest);
+  assert.equal(snapshot.method.id, "scrum");
+  assert.deepEqual(snapshot.method.stages.map((s) => s.exitCriteria.length), [2, 2, 3, 3]);
   assert.match(snapshot.prompt.resultMarker, /SPRINT_RESULT/);
   const summary = summarizeDevMode(snapshot);
   assert.equal("content" in summary.materials[0], false, "public summary must not duplicate material bodies");
   assert.equal(summary.documents.length, 2);
   assert.equal(summary.documents[0].title, "变更摘要");
   assert.equal(summary.documents[0].template.id, "doc-change-summary");
+  assert.equal(summary.method.id, "scrum");
+  assert.equal(summary.method.gates.length, 2);
 
   const show = await runModeCli(["show", "--id", "fast-sprint", "--repo", REPO_ROOT]);
   assert.equal(show.code, 0, JSON.stringify(show));
   assert.equal(show.out.ok, true);
   assert.equal(show.out.summary.id, "fast-sprint");
   assert.equal(show.out.summary.documents.length, 2);
+  assert.equal(show.out.summary.method.id, "scrum");
   assert.match(show.out.mode.materials[0].content, /敏捷交付契约/);
   assert.equal(show.out.mode.documents[1].template.id, "doc-architecture-spec");
+  assert.equal(show.out.mode.method.roles[1].id, "integrator");
 
   const validate = await runModeCli(["validate", "--repo", REPO_ROOT]);
   assert.equal(validate.code, 0, JSON.stringify(validate));
   assert.equal(validate.out.ok, true);
   assert.equal(validate.out.results[0].ok, true);
   assert.equal(validate.out.results[0].documents.length, 2);
+  assert.equal(validate.out.results[0].method.id, "scrum");
 });
 
 test("development mode validation rejects bad schema, missing material, and path traversal", () => {
@@ -246,6 +261,96 @@ test("development mode documents require pinned object-template references and r
   }
 });
 
+test("development mode method validates stages/gates/roles, binds documents, and pins snapshot digest", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "facet-dev-mode-method-"));
+  try {
+    const method = {
+      id: "bdd",
+      name: "BDD",
+      description: "行为契约驱动",
+      stages: [
+        { id: "discover", title: "Discovery", intent: "先澄清目标与约束", exitCriteria: ["问题边界清楚"] },
+        { id: "specify", title: "Specify", intent: "写可验证行为场景" },
+        { id: "land", title: "Deliver", intent: "实现并交付" },
+      ],
+      gates: [
+        { id: "scenario-review", stage: "specify", title: "场景评审", type: "judge", required: true, description: "Given/When/Then 可验证" },
+      ],
+      roles: [
+        { id: "planner", title: "规划者", responsibility: "定义场景与边界" },
+      ],
+    };
+    const base = {
+      schema: DEV_MODE_SCHEMA,
+      id: "bdd-mode",
+      name: "BDD Mode",
+      version: "1",
+      planning: { sources: ["blueprints"], capacity: 18, limit: 18 },
+      method,
+      documents: [{
+        id: "change-summary",
+        title: "变更摘要",
+        stage: "land",
+        required: true,
+        template: { id: "doc-change-summary", version: "1.0.0", digest: "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7" },
+      }],
+    };
+    const valid = validateDevModeManifest(base, { expectedId: "bdd-mode", modeDir: tmp, repoRoot: tmp });
+    assert.equal(valid.ok, true, JSON.stringify(valid.errors));
+    assert.equal(valid.normalized.method.id, "bdd");
+    assert.deepEqual(valid.normalized.method.stages.map((s) => s.id), ["discover", "specify", "land"]);
+    assert.equal(valid.normalized.method.gates[0].type, "judge");
+    assert.equal(valid.normalized.method.roles[0].id, "planner");
+
+    const bad = validateDevModeManifest({
+      ...base,
+      method: {
+        id: "Bad Method",
+        name: "",
+        stages: [
+          { id: "land", title: "", intent: "", exitCriteria: "not-array" },
+          { id: "land", title: "dup", intent: "ok" },
+        ],
+        gates: [
+          { id: "bad gate", stage: "missing", title: "Bad", type: "magic", required: "yes" },
+        ],
+        roles: [
+          { id: "R", title: "", responsibility: "" },
+        ],
+      },
+      documents: [
+        { ...base.documents[0], stage: "nowhere" },
+      ],
+    }, { expectedId: "bdd-mode", modeDir: tmp, repoRoot: tmp });
+    assert.equal(bad.ok, false);
+    assert.ok(bad.errors.some((e) => /method\.id must match/.test(e)));
+    assert.ok(bad.errors.some((e) => /method\.name must be/.test(e)));
+    assert.ok(bad.errors.some((e) => /duplicates another stage/.test(e)));
+    assert.ok(bad.errors.some((e) => /intent must be/.test(e)));
+    assert.ok(bad.errors.some((e) => /type must be one of/.test(e)));
+    assert.ok(bad.errors.some((e) => /unknown method stage/.test(e)));
+    assert.ok(bad.errors.some((e) => /roles\[0\]\.id must match/.test(e)));
+    assert.ok(bad.errors.some((e) => /documents\[0\]\.stage references unknown method stage: nowhere/.test(e)));
+
+    const notObj = validateDevModeManifest({ ...base, method: "bdd" }, { expectedId: "bdd-mode", modeDir: tmp, repoRoot: tmp });
+    assert.equal(notObj.ok, false);
+    assert.ok(notObj.errors.includes("method must be an object when provided"));
+
+    const modeDir = path.join(tmp, "modes", "bdd-mode");
+    fs.mkdirSync(modeDir, { recursive: true });
+    const write = (manifest) => fs.writeFileSync(path.join(modeDir, "mode.json"), JSON.stringify(manifest, null, 2));
+    write(base);
+    const first = loadDevModeSnapshot("bdd-mode", { repoRoot: tmp });
+    assert.equal(first.method.id, "bdd");
+    write({ ...base, method: { ...method, stages: [...method.stages, { id: "review", title: "Review", intent: "审查变更" }] } });
+    const second = loadDevModeSnapshot("bdd-mode", { repoRoot: tmp });
+    assert.deepEqual(second.method.stages.map((s) => s.id), ["discover", "specify", "land", "review"]);
+    assert.notEqual(second.digest, first.digest, "method changes must change the mode snapshot digest");
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test("modeSnapshot pins document declarations and changes digest when they change", () => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), "facet-dev-mode-doc-snapshot-"));
   try {
@@ -302,6 +407,9 @@ test("fast-sprint mode organizes stories into a sprint, injects materials, and k
     assert.equal(r.out.modePlugin.documents.length, 2);
     assert.equal(r.out.modePlugin.documents[0].template.id, "doc-change-summary");
     assert.equal(r.out.modePlugin.documents[1].when, "architecture_changed");
+    assert.equal(r.out.modePlugin.method.id, "scrum");
+    assert.equal(r.out.modePlugin.method.stages.length, 4);
+    assert.equal(r.out.modePlugin.method.gates.length, 2);
     assert.equal(r.out.stats.total, 4);
     assert.equal(r.out.scan.changeGaps, 1, "fast-sprint sources include active changes without --include-changes");
     assert.equal(r.out.scan.storyGaps, 3);
@@ -314,9 +422,12 @@ test("fast-sprint mode organizes stories into a sprint, injects materials, and k
     assert.equal(r.out.modePlugin.materials[0].id, "delivery-contract");
     assert.equal(r.out.modePlugin.documents.length, 2);
     assert.equal(r.out.modePlugin.documents[1].template.id, "doc-architecture-spec");
+    assert.equal(r.out.modePlugin.method.name, "Scrum（敏捷交付）");
     assert.equal(r.out.packets.length, 4);
     assert.equal(r.out.packets[0].materials.length, 2);
     assert.equal(r.out.packets[0].materials[0].title, "敏捷交付契约");
+    assert.equal(r.out.packets[0].documents.length, 2);
+    assert.equal(r.out.packets[0].documents[0].template.id, "doc-change-summary");
 
     r = await runSprintCli(["run", "--id", "mode-sprint", "--dir", store, "--dry-run"]);
     assert.equal(r.code, 0, JSON.stringify(r));
@@ -342,6 +453,15 @@ test("fast-sprint mode organizes stories into a sprint, injects materials, and k
     assert.equal(prompts.length, 4);
     for (const { prompt } of prompts) {
       assert.match(prompt, /开发模式：快捷开发模式（fast-sprint v1\.0\.0）/);
+      assert.match(prompt, /开发方法：Scrum（敏捷交付）（scrum）/);
+      assert.match(prompt, /方法阶段：/);
+      assert.match(prompt, /1\. plan · Sprint 规划/);
+      assert.match(prompt, /4\. land · 集成交付/);
+      assert.match(prompt, /方法门禁：/);
+      assert.match(prompt, /acceptance · 验收场景通过（stage=verify, type=auto）/);
+      assert.match(prompt, /文档交付物（按固定模板版本产出/);
+      assert.match(prompt, /change-summary · 变更摘要/);
+      assert.match(prompt, /template=doc-change-summary@1\.0\.0/);
       assert.match(prompt, /# 敏捷交付契约（Fast Sprint）/);
       assert.match(prompt, /# Story → Sprint 执行指南/);
       assert.match(prompt, /只在当前工作树内工作/);

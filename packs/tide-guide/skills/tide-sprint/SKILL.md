@@ -1,6 +1,6 @@
 ---
 name: tide-sprint
-description: 快捷开发模式（fast-sprint）与开发模式插件：用实时缺口扫描把蓝图故事 / 活跃 change 组织成 sprint，按模式注入辅助材料，18 槽并发 worktree + 持久 ACP 会话自动集成落地，并在 /sprint 看板与只读 API 查看进度。当用户说快速迭代、快捷开发模式、开发模式插件、跑/看 sprint、看泵在跑什么、切换开发模式时使用。
+description: 快捷开发模式（fast-sprint）与开发模式插件：用实时缺口扫描把蓝图故事 / 活跃 change 组织成 sprint，按模式注入辅助材料、方法层（阶段/门禁/角色）与固定模板文档计划，18 槽并发 worktree + 持久 ACP 会话自动集成落地，并在 /sprint 看板与只读 API 查看进度。当用户说快速迭代、快捷开发模式、开发模式插件、跑/看 sprint、看泵在跑什么、切换开发模式时使用。
 allowed-tools: Bash(facet:*), Bash(tide:*), Bash(node:*), Bash(git:*)
 license: MIT
 metadata:
@@ -12,18 +12,18 @@ metadata:
 
 > **第 0 步：入口自检**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide` 逐级试；档位与降级见 `tide-onboard`。
 
-`tide-sprint` 是开发模式插件驱动的快速迭代面：`modes/<id>/mode.json` 声明实时扫描来源、story 分组方式、并发/批量上限、执行默认值、提示词与辅助材料；内核共用 worktree、持久 ACP 会话、额度续跑、串行集成、自动落地与 `/sprint` 看板。它不是 backlog 波次（单 change 派发走 `tide-dispatch`），也不替代 deep 车道的目标契约与厚 change（见 `tide-flow`）。
+`tide-sprint` 是开发模式插件驱动的快速迭代面：`modes/<id>/mode.json` 声明实时扫描来源、story 分组方式、并发/批量上限、执行默认值、提示词、辅助材料、固定模板文档计划与可选 `method`（阶段 `stages` / 门禁 `gates` / 角色 `roles`）；`documents[].stage` 必须引用 method 声明的 stage。内核共用 worktree、持久 ACP 会话、额度续跑、串行集成、自动落地与 `/sprint` 看板。它不是 backlog 波次（单 change 派发走 `tide-dispatch`），也不替代 deep 车道的目标契约与厚 change（见 `tide-flow`）。
 
 ## 何时用
 - 用户要「快速迭代 / 快捷开发模式 / 开发模式插件 / 多 story 高并发实现 / 让泵自动消耗实时缺口」。
-- 需要看泵当前开发模式、story 如何分组成 sprint、注入了哪些辅助材料、18 槽队列与自动落地状态。
-- 需要新增/调整一个开发模式（改 `modes/<id>/mode.json` 与 `materials/`，再校验并切换）。
+- 需要看泵当前开发模式、开发方法（阶段/门禁/角色）、story 如何分组成 sprint、注入了哪些辅助材料与文档计划、18 槽队列与自动落地状态。
+- 需要新增/调整一个开发模式（改 `modes/<id>/mode.json` 与 `materials/`；可选声明 `documents` 与 `method`，再校验并切换）。
 
 ## 一条命令
 ```bash
 facet mode list --repo .                     # 可用模式、校验状态与 active 模式
-facet mode show --id fast-sprint --repo .    # 规划策略/执行默认值/材料摘要
-facet mode validate --repo .                 # schema/材料路径/内容校验
+facet mode show --id fast-sprint --repo .    # 规划策略/执行默认值/方法层(阶段/门禁/角色)/材料与文档摘要
+facet mode validate --repo .                 # schema/材料路径/内容/documents/method 校验
 facet mode use fast-sprint --repo .          # 校验后写 active 模式，泵下一拍生效
 facet sprint plan --repo . --mode fast-sprint --dry-run
 facet sprint loop --repo . --mode fast-sprint --capacity 18 --limit 200 --auto-land --land-remote gitee
@@ -32,8 +32,8 @@ facet sprint status --id <sprintId>
 仓库存在 `modes/fast-sprint/mode.json` 时 `facet sprint plan/loop` 默认加载 fast-sprint；`--mode <id>` 指定其他模式，`--mode none` 关闭模式注入回退旧行为。常驻泵由 `scripts/tide-sprint-supervisor.mjs` 拉起 `loop`，通常不用手跑；源码树内可用 `node facet/cli/facet.js ...` 等价调用（需含开发模式改动的 CLI 版本）。
 
 ## 看进度与运行态
-- 看板：`http://127.0.0.1:3155/sprint`（`#/dashboards` → Tide 快速冲刺看板）；顶部显示开发模式、辅助材料份数、Story 分组数，详情显示分组与注入材料。
-- 只读 API：`GET /api/tide/sprint`（`?id=<sprintId>`、`?status=running,queued`、`?view=summary`）。
+- 看板：`http://127.0.0.1:3155/sprint`（`#/dashboards` → Tide 快速冲刺看板）；顶部显示开发模式、开发方法（阶段/门禁数）、辅助材料份数、文档计划与 Story 分组数，详情显示分组、注入材料、方法门禁与文档交付物。
+- 只读 API：`GET /api/tide/sprint`（`?id=<sprintId>`、`?status=running,queued`、`?view=summary`）；`selected.modePlugin` 含 `materials`、`documents` 与 `method`，packet 带 `documents` 摘要。
 - 运行脉搏：`~/.facet/dispatch/sprint.heartbeat`（含 `devMode`/`capacity`/`freeMb`/`phase`）与 `sprint-runner.json`；模式优先级 `TIDE_DEV_MODE` / `TIDE_SPRINT_DEV_MODE` > `~/.facet/dispatch/dev-mode` > 默认 `fast-sprint`。
 
 ## Handle states
@@ -49,7 +49,7 @@ facet sprint status --id <sprintId>
 
 ## Guardrails
 - 规划只读实时蓝图/OpenSpec 缺口，不读历史 changes 台账；sprint 记录是可复现快照（含材料全文 hash），不手改记录 JSON。
-- 开发模式只声明差异，不是新执行内核：队列/会话/集成/落地/看板保持共享。
+- 开发模式只声明差异，不是新执行内核：队列/会话/集成/落地/看板保持共享；`method` 也只声明阶段/门禁/角色并注入提示词，不引入第二套调度器；`documents` 只固定模板引用，不渲染模板。
 - 不在共享主树直接跑包；每个包独立 worktree，集成只在 `sprint/<id>/integration`。
 - 不回写已开始 sprint 的 `modeSnapshot`；换模式用 `facet mode use <id>` 等下一批。
 

@@ -66,13 +66,15 @@ manifest 关键字段（完整校验在 `lib/development-modes.js`）：
 - `execution`: `harness`、`autoIntegrate`、`autoLand`、`landRemote`、`timeoutMs`。
 - `prompt`: 角色、约束、结果标记（如 `SPRINT_RESULT`）。
 - `materials`: `[{id,title,file?|text?}]`；单份 ≤20k 字符、总计 ≤40k；`file` 必须在模式目录内，禁止路径穿越；缺失文件/非法 schema 均 fail-closed（`DEV_MODE_INVALID` / `DEV_MODE_NOT_FOUND`）。
+- `documents`: 可选 `[{id,title?,stage,required,when?,template:{id,version,digest}}]`；`template.version` 必须精确 semver，`digest` 必须 `sha256:<64 lowercase hex>`；不接受 `@latest`、重复 id、非法 stage；只固定声明，不扫描模板注册表/不渲染。
+- `method`: 可选 `{id,name,description?,stages:[{id,title,intent,exitCriteria?}],gates?:[{id,stage,title,type:"auto"|"manual"|"judge",required,description?}],roles?:[{id,title,responsibility}]}`；声明 `stages` 后，`documents[].stage` 必须引用其中之一；`gates[].stage` 必须引用已声明 stage；method 不引入第二套调度器。
 
 `facet mode validate --repo .` 干跑校验所有模式（或 `--id` 单个）；`facet mode show` 返回 `summary`（不含材料全文）与 `mode`（含材料全文）；`facet mode list` 同时返回 `active` / `activeFile`。
 
 快照与注入：
 
-- 规划时把模式 manifest 摘要、材料全文与 sha256 写入 `sprint.modeSnapshot`，可复现同一批次的规划契约。
-- `buildPacketPrompt` 把材料全文、约束、结果标记注入每个 packet 提示词；`packet.materials` 只存摘要（id/title/chars/sha256）。
+- 规划时把模式 manifest 摘要、材料全文与 sha256、documents 与 method 写入 `sprint.modeSnapshot`，method/documents 同时计入 mode digest，可复现同一批次的规划契约。
+- `buildPacketPrompt` 把材料全文、约束、结果标记、method 的阶段/退出标准/门禁/角色与文档交付物计划注入每个 packet 提示词；`packet.materials` 与 `packet.documents` 只存摘要（id/title/chars/sha256 或 id/title/stage/required/template）。
 - `sprint.storyGroups` 聚合 `key/count/storyIds/changeIds/packetIds`；`packet.group` 标出所属分组。
 
 ## 4. Story → Sprint 规划
@@ -80,7 +82,7 @@ manifest 关键字段（完整校验在 `lib/development-modes.js`）：
 - `sprint plan` 调用 `scanRepoGaps` 实时扫描：fast-sprint 的 `sources=["blueprints","changes"]` 会同时纳入蓝图非 verified ready 故事和活跃 `openspec/changes/*/tasks.md` 缺口，不需要额外 `--include-changes`。
 - 默认按 `groupBy=blueprint` 轮转选取（`round-robin`），避免 18 个会话都落在同一蓝图；fast-sprint 默认 `capacity=18`、`limit=200`。
 - 默认跳过同一 sprint 库中已被其它记录覆盖的候选（`queued/running/awaiting_integration/integrated/no_changes/blocked/failed/needs_attention`）；`interrupted` 不跳过，下一批可用新 worktree 重跑同一缺口；`merge_conflict` / `verify_failed` 也在后续批次新鲜重跑，但按候选累计失败次数有界（默认最多 2 次，`FACET_SPRINT_ATTENTION_REPLAN_RETRIES` 可调，达到上限后停止自动重入）；`--include-planned` 绕过去重。
-- 每个 packet 记录 `objective/evidence/scope/acceptance/changedFiles/group/materials` 等；sprint 记录在 `~/.facet/sprint/<sprintId>.json`（`--dir` 可改）。
+- 每个 packet 记录 `objective/evidence/scope/acceptance/changedFiles/group/materials/documents` 等；sprint 记录在 `~/.facet/sprint/<sprintId>.json`（`--dir` 可改）。
 - 工作包状态机：`queued` → `running` → `awaiting_integration`（有提交）/ `no_changes` / `blocked` / `failed` / `interrupted`；集成后 `integrated` / `merge_conflict` / `verify_failed` / `needs_attention`。sprint 级状态含 `paused_low_disk`、`paused_systemic_acp`。
 - 磁盘保护：建新 worktree 前检查可用磁盘（`FACET_SPRINT_MIN_FREE_MB` 默认 3000MB），不足时先回收终态/失败干净/孤儿 worktree（保留分支/commit 与 `worktreeRemovedAt` 记账），有在跑会话时等待其完成再回收；仍不足进入 `paused_low_disk` 保留 `queued`。
 - 系统级 ACP 熔断：窗口内系统级错误（如 `ACP "invalid argument"`、MCP readiness 超时）达到阈值即停止派发、修剪 Doubao CLI 本地存储、置 `paused_systemic_acp`；supervisor 冷却后复用同 sprint 续跑。瞬态错误退避重试，有 session 时同会话发「继续」。
@@ -89,8 +91,8 @@ manifest 关键字段（完整校验在 `lib/development-modes.js`）：
 ## 5. 运行态与看板
 
 - 常驻泵：`scripts/tide-launch.sh` → `scripts/tide-sprint-supervisor.mjs`（`pump-mode=sprint` 时保持单实例 `facet sprint loop`）；supervisor 读取 active devMode 并传 `--mode <devMode>`，写 `sprint.heartbeat`（`devMode`/`capacity`/`limit`/`freeMb`/`minFreeMb`/`phase`）、`sprint-runner.json`。
-- 看板：`http://127.0.0.1:3155/sprint`（`#/dashboards` → Tide 快速冲刺看板），5 秒刷新；顶部展示开发模式/辅助材料份数/Story 分组数；详情抽屉展示分组与注入材料；运行脉搏展示 `devMode`。
-- 只读 API：`GET /api/tide/sprint`（loopback 直接读，hosted 需登录）。参数：`?id=<sprintId>`、`?status=running,queued`、`?column=running|queued|done|attention`、`?view=summary`。响应：`selected`（含 `mode/modePlugin/modeSnapshot?/storyGroups/packets[]`）、`sprints[]`、`pipeline[]`、`runtime`（`pumpMode/devMode/heartbeat/phase/capacity/freeMb/minFreeMb/supervisor/runner/logTail`）、`guide`（含 `cli.modes/modeUse/modeValidate`）。
+- 看板：`http://127.0.0.1:3155/sprint`（`#/dashboards` → Tide 快速冲刺看板），5 秒刷新；顶部展示开发模式/开发方法（阶段/门禁数）/辅助材料份数/文档计划/Story 分组数；详情抽屉展示分组、注入材料、方法门禁与文档交付物；运行脉搏展示 `devMode`。
+- 只读 API：`GET /api/tide/sprint`（loopback 直接读，hosted 需登录）。参数：`?id=<sprintId>`、`?status=running,queued`、`?column=running|queued|done|attention`、`?view=summary`。响应：`selected`（含 `mode/modePlugin[含 method]/modeSnapshot?/storyGroups/packets[]`）、`sprints[]`、`pipeline[]`、`runtime`（`pumpMode/devMode/heartbeat/phase/capacity/freeMb/minFreeMb/supervisor/runner/logTail`）、`guide`（含 `cli.modes/modeUse/modeValidate`）。
 - 心跳文件：`~/.facet/dispatch/sprint.heartbeat`（`TIDE_DISPATCH_DIR` 可改）；日志 `/tmp/tide-sprint-supervisor.log`、`/tmp/tide-sprint-loop.log`（可用 env 覆盖）。
 
 ## 6. 常见错误与处理
@@ -98,7 +100,7 @@ manifest 关键字段（完整校验在 `lib/development-modes.js`）：
 | 现象 | 错误码/状态 | 处理 |
 | --- | --- | --- |
 | 模式 id 不存在 | `DEV_MODE_NOT_FOUND` | `facet mode list --repo .` 查可用 id；确认仓库有 `modes/<id>/mode.json` |
-| manifest/材料越界/缺失/超长 | `DEV_MODE_INVALID` | 修 `modes/<id>/mode.json` / `materials/`；`facet mode validate --repo .` 绿后再 `facet mode use <id>` |
+| manifest/材料越界/缺失/超长/documents 未固定模板/method 非法 stage 或 gate | `DEV_MODE_INVALID` | 修 `modes/<id>/mode.json` / `materials/`；`facet mode validate --repo .` 绿后再 `facet mode use <id>` |
 | 模式切换后当前批次没变 | 当前 sprint 的 `modeSnapshot` 固定 | 当前批次继续用旧快照；下一批自动用新 devMode，不手改 sprint JSON |
 | 无任务可派 | `reason: "no gaps"` | 确认蓝图/活跃 change 缺口；supervisor 冷却后再扫 |
 | 磁盘不足 | `paused_low_disk` | `facet sprint cleanup --id <id>` 回收终态 worktree，等待在跑会话收尾；不要删 sprint 记录 |
