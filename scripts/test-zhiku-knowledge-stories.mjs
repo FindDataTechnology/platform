@@ -2,7 +2,8 @@
 // lane-skip: parameterized blueprint story probe — requires --story/--scenario
 // (bare invocation prints usage and exits 0); not a node:test suite file.
 //
-// Story acceptance evidence for product-blueprints/zhiku-knowledge.yaml
+// Story acceptance evidence for product-blueprints/zhiku-knowledge.yaml:
+//
 // us-zk-review-publish (openspec/changes/zhiku-review-publish-evidence):
 //   A1 — a pending knowledge page is queued; manager accept puts it in the
 //        usable set (search + human-reviewed feed); ignore keeps it out of
@@ -11,25 +12,42 @@
 //        explicit publish-public; DELETE withdraws it and leaves the internal
 //        page intact.
 //
+// us-zk-agent-draft-write (openspec/changes/zhiku-agent-draft-write-evidence):
+//   A1 — a fleet harness with the knowledge MCP write tool (create_knowledge_page)
+//        writes {title, body, sourceRef, status: draft}: returns the page id,
+//        GET /api/knowledge/pages lists it with status=draft, and unreviewed
+//        search (REST + MCP) does not return it; a human review makes it searchable.
+//   A2 — writing again with the same sourceRef is idempotent: updates the existing
+//        page (title/body) and returns its id, no duplicate page.
+//   A3 — a write without sourceRef is rejected and names source_ref; no page
+//        is created (negative proof: provenance-less artifacts cannot enter).
+//
 // Runs the real host route registration (PLATFORM_KNOWLEDGE_INPROC=1 →
 // server/routes/knowledge.js → fd-knowledge HTTP routes) on a real filesystem
 // bundle + SQLite index over loopback HTTP, so wiring, auth identity mapping,
-// and persistence are exercised end to end (not a mocked payload object).
+// and persistence are exercised end to end (not a mocked payload object). The
+// draft-write scenarios additionally spawn the real stdio MCP server child
+// (server/library-mcp.js) against the same SQLite file.
 //
 // Usage:
 //   node scripts/test-zhiku-knowledge-stories.mjs --all
+//   node scripts/test-zhiku-knowledge-stories.mjs --all --story us-zk-agent-draft-write
 //   node scripts/test-zhiku-knowledge-stories.mjs --story us-zk-review-publish --scenario A1
-//   node scripts/test-zhiku-knowledge-stories.mjs --story us-zk-review-publish --scenario A2
+//   node scripts/test-zhiku-knowledge-stories.mjs --story us-zk-agent-draft-write --scenario A1
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SELF = fileURLToPath(import.meta.url);
-const STORY = "us-zk-review-publish";
-const SCENARIOS = ["A1", "A2"];
+const REVIEW_STORY = "us-zk-review-publish";
+const DRAFT_STORY = "us-zk-agent-draft-write";
+const STORIES = {
+  [REVIEW_STORY]: ["A1", "A2"],
+  [DRAFT_STORY]: ["A1", "A2", "A3"],
+};
 
 function parseArgs(argv) {
   const out = { all: false, story: null, scenario: null };
@@ -48,27 +66,41 @@ function parseArgs(argv) {
 const args = parseArgs(process.argv.slice(2));
 
 if (args.all) {
+  const stories = args.story ? [args.story] : Object.keys(STORIES);
   let failed = false;
-  for (const scenario of SCENARIOS) {
-    const child = spawnSync(process.execPath, [SELF, "--story", STORY, "--scenario", scenario], {
-      stdio: "inherit",
-      env: process.env,
-    });
-    if (child.status !== 0) failed = true;
+  for (const story of stories) {
+    if (!STORIES[story]) {
+      console.error(`unknown story: ${story}`);
+      process.exit(2);
+    }
+    let storyFailed = false;
+    for (const scenario of STORIES[story]) {
+      const child = spawnSync(process.execPath, [SELF, "--story", story, "--scenario", scenario], {
+        stdio: "inherit",
+        env: process.env,
+      });
+      if (child.status !== 0) storyFailed = true;
+    }
+    if (storyFailed) failed = true;
+    console.log(
+      storyFailed
+        ? `✗ ${story}: at least one scenario failed`
+        : `✓ ${story}: ${STORIES[story].join(" + ")} passed`,
+    );
   }
-  console.log(failed ? `✗ ${STORY}: at least one scenario failed` : `✓ ${STORY}: A1 + A2 passed`);
   process.exit(failed ? 1 : 0);
 }
 
 if (args.help || !args.story || !args.scenario) {
   console.error(
-    "usage: node scripts/test-zhiku-knowledge-stories.mjs --all\n" +
-      "       node scripts/test-zhiku-knowledge-stories.mjs --story us-zk-review-publish --scenario A1|A2",
+    "usage: node scripts/test-zhiku-knowledge-stories.mjs --all [--story <id>]\n" +
+      "       node scripts/test-zhiku-knowledge-stories.mjs --story us-zk-review-publish --scenario A1|A2\n" +
+      "       node scripts/test-zhiku-knowledge-stories.mjs --story us-zk-agent-draft-write --scenario A1|A2|A3",
   );
   process.exit(0);
 }
 
-if (args.story !== STORY || !SCENARIOS.includes(args.scenario)) {
+if (!STORIES[args.story] || !STORIES[args.story].includes(args.scenario)) {
   console.error(`unknown story/scenario: ${args.story}/${args.scenario}`);
   process.exit(2);
 }
@@ -348,13 +380,237 @@ async function scenarioA2(base) {
   ];
 }
 
+// ── us-zk-agent-draft-write scenarios ────────────────────────────────────────
+// Real stdio MCP child (server/library-mcp.js) + real host routes + real disk.
+const MCP_ENTRY = fileURLToPath(new URL("../server/library-mcp.js", import.meta.url));
+
+class McpChild {
+  static async start(extraEnv = {}) {
+    const child = spawn(process.execPath, [MCP_ENTRY], {
+      env: { ...process.env, ...extraEnv },
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    const mcp = new McpChild(child);
+    child.stdout.on("data", mcp.#onData);
+    child.stderr.on("data", () => {});
+    await mcp.call("initialize", {
+      protocolVersion: "2024-11-05",
+      capabilities: {},
+      clientInfo: { name: "t", version: "0" },
+    });
+    await mcp.notify("notifications/initialized", {});
+    return mcp;
+  }
+  #child;
+  #buf = "";
+  #pending = new Map();
+  #nextId = 1;
+  constructor(child) {
+    this.#child = child;
+  }
+  #onData = (chunk) => {
+    this.#buf += chunk.toString();
+    for (;;) {
+      const nl = this.#buf.indexOf("\n");
+      if (nl < 0) break;
+      const line = this.#buf.slice(0, nl);
+      this.#buf = this.#buf.slice(nl + 1);
+      if (!line.trim()) continue;
+      const msg = JSON.parse(line);
+      if (msg.id != null && this.#pending.has(msg.id)) {
+        this.#pending.get(msg.id)(msg);
+        this.#pending.delete(msg.id);
+      }
+    }
+  };
+  call(method, params) {
+    return new Promise((resolve) => {
+      const id = this.#nextId++;
+      this.#pending.set(id, resolve);
+      this.#child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+    });
+  }
+  notify(method, params) {
+    this.#child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method, params }) + "\n");
+    return Promise.resolve();
+  }
+  stop() {
+    this.#child.kill();
+  }
+}
+
+const callTool = (mcp, name, args = {}) =>
+  mcp.call("tools/call", { name, arguments: args }).then((r) => r.result);
+
+const listPages = async (base, manager) => {
+  const r = await request(base, "GET", "/api/knowledge/pages", { user: manager });
+  assert.equal(r.status, 200, `GET /api/knowledge/pages failed: ${r.text}`);
+  return r.body.pages;
+};
+
+const searchPages = async (base, manager, q) => {
+  const r = await request(base, "GET", `/api/knowledge/search?q=${encodeURIComponent(q)}`, { user: manager });
+  assert.equal(r.status, 200, `GET /api/knowledge/search failed: ${r.text}`);
+  return r.body.hits;
+};
+
+async function scenarioDraftA1(base) {
+  const manager = "manager@example.com";
+  const sourceRef = "fleet-run:run-1/turn-1/daily-report";
+  const marker = "zhiyudraftprobe001";
+  const mcp = await McpChild.start({ LIBRARY_AGENT_ACTOR: "agent:fleet-member/1" });
+  try {
+    // harness exposes create_knowledge_page on the knowledge MCP
+    const listed = await mcp.call("tools/list", {});
+    const names = (listed?.result?.tools ?? []).map((t) => t.name);
+    assert.ok(names.includes("create_knowledge_page"), `tools/list must expose create_knowledge_page (has: ${names.join(", ")})`);
+
+    const res = await callTool(mcp, "create_knowledge_page", {
+      title: "晨报 2026-12-28 日报",
+      body: `今日异常清单: ${marker}`,
+      sourceRef,
+      status: "draft",
+    });
+    assert.equal(res.isError, undefined, res.content?.[0]?.text);
+    const text = res.content[0].text;
+    assert.match(text, /status=draft/);
+    assert.match(text, /trust=unverified/);
+    const idMatch = text.match(/\[id: ([^\]]+)\]/);
+    assert.ok(idMatch, `tool result carries the page id: ${text}`);
+    const id = idMatch[1];
+
+    // GET /api/knowledge/pages shows the page with status=draft and provenance.
+    const pages = await listPages(base, manager);
+    const page = pages.find((p) => p.id === id);
+    assert.ok(page, `page ${id} is listed by GET /api/knowledge/pages`);
+    assert.equal(page.status, "draft");
+    assert.equal(page.frontmatter?.source_ref, sourceRef);
+
+    // Unreviewed draft is not returned by default search (REST and MCP).
+    const hits = await searchPages(base, manager, marker);
+    assert.ok(!hits.some((h) => h.id === id), "unreviewed draft stays out of REST search");
+    const mcpSearch = await callTool(mcp, "search_library", { query: marker });
+    assert.ok(!mcpSearch.content[0].text.includes(id), "unreviewed draft stays out of MCP search");
+
+    // Human review makes it searchable.
+    const verify = await request(base, "POST", `/api/knowledge/pages/${encodeURIComponent(id)}/verify`, {
+      user: manager,
+      body: {},
+    });
+    assert.equal(verify.status, 200, `verify failed: ${verify.text}`);
+    assert.equal(verify.body.page.trust, "human-reviewed");
+    const hitsAfter = await searchPages(base, manager, marker);
+    assert.ok(hitsAfter.some((h) => h.id === id), "reviewed draft becomes searchable");
+
+    return [
+      `A1 write: create_knowledge_page returned id=${id} (status=draft, trust=unverified)`,
+      "A1 GET /api/knowledge/pages lists the page with status=draft and frontmatter.source_ref",
+      "A1 unreviewed draft hidden from REST search and MCP search_library; human review makes it searchable",
+    ];
+  } finally {
+    mcp.stop();
+  }
+}
+
+async function scenarioDraftA2(base) {
+  const manager = "manager@example.com";
+  const sourceRef = "fleet-run:run-2/turn-4/contract-draft";
+  const mcp = await McpChild.start({ LIBRARY_AGENT_ACTOR: "agent:fleet-member/1" });
+  try {
+    const before = (await listPages(base, manager)).length;
+    const first = await callTool(mcp, "create_knowledge_page", {
+      title: "合同初稿 v1",
+      body: "第一版合同正文 zhiyudraftprobe002",
+      sourceRef,
+      status: "draft",
+    });
+    assert.equal(first.isError, undefined, first.content?.[0]?.text);
+    const id1 = first.content[0].text.match(/\[id: ([^\]]+)\]/)[1];
+
+    const second = await callTool(mcp, "create_knowledge_page", {
+      title: "合同初稿 v2",
+      body: "第二版合同正文 zhiyudraftprobe002",
+      sourceRef,
+      status: "draft",
+    });
+    assert.equal(second.isError, undefined, second.content?.[0]?.text);
+    assert.match(second.content[0].text, /duplicate=true/);
+    const id2 = second.content[0].text.match(/\[id: ([^\]]+)\]/)[1];
+    assert.equal(id2, id1, "second write with the same sourceRef returns the existing page id");
+
+    const pages = await listPages(base, manager);
+    assert.equal(pages.length, before + 1, "only one new page exists");
+    const matches = pages.filter((p) => p.frontmatter?.source_ref === sourceRef);
+    assert.equal(matches.length, 1, "no duplicate page for the same sourceRef");
+    assert.equal(matches[0].id, id1);
+    assert.equal(matches[0].title, "合同初稿 v2");
+    assert.equal(matches[0].status, "draft");
+
+    const detail = await request(base, "GET", `/api/knowledge/pages/${encodeURIComponent(id1)}`, { user: manager });
+    assert.equal(detail.status, 200, `GET page failed: ${detail.text}`);
+    assert.match(detail.body.page.body, /第二版合同正文/);
+    assert.equal(detail.body.page.status, "draft");
+
+    return [
+      `A2 first write created id=${id1}; second write with the same sourceRef returned the same id (duplicate=true)`,
+      "A2 page count grew by exactly 1; only one page carries this source_ref; title/body updated to v2; status stays draft",
+    ];
+  } finally {
+    mcp.stop();
+  }
+}
+
+async function scenarioDraftA3(base) {
+  const manager = "manager@example.com";
+  const mcp = await McpChild.start({ LIBRARY_AGENT_ACTOR: "agent:fleet-member/1" });
+  try {
+    const before = (await listPages(base, manager)).length;
+    const res = await callTool(mcp, "create_knowledge_page", {
+      title: "无来源日报",
+      body: "这一页不该进知库",
+      status: "draft",
+    });
+    assert.equal(res.isError, true, "write without sourceRef must be rejected");
+    assert.match(res.content[0].text, /source_ref/, "rejection names source_ref");
+
+    const blank = await callTool(mcp, "create_knowledge_page", {
+      title: "空白来源日报",
+      body: "这一页也不该进知库",
+      sourceRef: "   ",
+    });
+    assert.equal(blank.isError, true, "blank sourceRef must be rejected");
+    assert.match(blank.content[0].text, /source_ref/, "blank-source rejection names source_ref");
+
+    const after = await listPages(base, manager);
+    assert.equal(after.length, before, "rejected writes leave no page behind");
+    assert.ok(!after.some((p) => p.title === "无来源日报" || p.title === "空白来源日报"));
+
+    return [
+      "A3 missing sourceRef rejected isError=true and message names source_ref",
+      "A3 blank sourceRef rejected isError=true and message names source_ref",
+      `A3 page count unchanged (${before}); no provenance-less page entered the knowledge library`,
+    ];
+  } finally {
+    mcp.stop();
+  }
+}
+
 const { base, tmp, close } = await boot();
 try {
-  const checks = args.scenario === "A1" ? await scenarioA1(base) : await scenarioA2(base);
-  console.log(`✓ ${STORY} ${args.scenario}`);
+  let checks;
+  if (args.story === REVIEW_STORY) {
+    checks = args.scenario === "A1" ? await scenarioA1(base) : await scenarioA2(base);
+  } else if (args.scenario === "A1") {
+    checks = await scenarioDraftA1(base);
+  } else if (args.scenario === "A2") {
+    checks = await scenarioDraftA2(base);
+  } else {
+    checks = await scenarioDraftA3(base);
+  }
+  console.log(`✓ ${args.story} ${args.scenario}`);
   for (const line of checks) console.log(`  · ${line}`);
 } catch (err) {
-  console.error(`✗ ${STORY} ${args.scenario}: ${err.stack || err.message || err}`);
+  console.error(`✗ ${args.story} ${args.scenario}: ${err.stack || err.message || err}`);
   process.exitCode = 1;
 } finally {
   await close();

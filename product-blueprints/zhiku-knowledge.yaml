@@ -12,8 +12,8 @@
 # 注册状态：与 yongyi-memory 不同，知库尚未在 capability-domains.json 注册
 # 能力面（12 域无 knowledge 条目）；注册留人裁决。
 schema: product-blueprint/v1
-version: 5
-updated: 2026-12-28
+version: 6
+updated: 2026-12-29
 
 vision: >-
   团队沉淀的知识（ADR、规范、决策记录）不散在仓库角落：可检索、可按岗可见、
@@ -189,7 +189,11 @@ user_stories:
     roles: [r-agent]
     domains: []
     links:
-      changes: []
+      # 指针：实现落在本仓 server/library-mcp.js 的 create_knowledge_page（草稿+sourceRef+幂等）
+      # 与 test/knowledge-agent-draft-write.test.mjs；场景判据在
+      # scripts/test-zhiku-knowledge-stories.mjs 的 us-zk-agent-draft-write.A1/A2/A3。
+      changes:
+        - zhiku-agent-draft-write-evidence
     acceptance:
       - id: A1
         given: 装了 knowledge MCP 写工具的 harness（工具名 create_knowledge_page）
@@ -205,6 +209,16 @@ user_stories:
         then: 拒绝并点名缺 source_ref（负例自证：缺来源的产物不许进知库）
 
 history:
+  - version: 6
+    date: '2026-12-29'
+    note: >-
+      补齐 us-zk-agent-draft-write 故事证据载体：新增 change zhiku-agent-draft-write-evidence，
+      蓝图故事登记 links.changes 并由 acceptance.yaml 以 command-succeeds 绑定
+      scripts/test-zhiku-knowledge-stories.mjs 三条场景判据（A1 create_knowledge_page 写入草稿+来源、
+      返回页 id 且 pages 可见 status=draft、未审核前检索不返回；A2 同 sourceRef 幂等返回既有 id
+      不产生重复页；A3 缺 sourceRef 拒绝并点名 source_ref 不落页）；实现
+      server/library-mcp.js create_knowledge_page 与单测 test/knowledge-agent-draft-write.test.mjs 3/3
+      复跑通过；不改故事正文与 draft 状态（不手改 verified）。
   - version: 5
     date: 2026-12-28
     note: >-
