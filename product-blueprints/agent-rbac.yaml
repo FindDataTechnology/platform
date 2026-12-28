@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 59
+version: 60
 updated: 2026-12-29
 
 vision: >-
@@ -136,6 +136,9 @@ user_stories:
     status: ready
     roles: [r-owner, r-agent]
     domains: [yizuo-platform]
+    links:
+      changes:
+        - agent-rbac-role-inheritance-evidence
     acceptance:
       - id: A1
         given: 团队授权含工具 A 与目录 D；岗位甲只声明工具 B、目录 E（均在团队范围内）
@@ -1100,3 +1103,6 @@ history:
   - version: 59
     date: 2026-12-29
     note: "补齐 us-rbac-single-decision-point 故事证据载体（收口验收，sprint-20261229-070653/pkt-024）：基线 fc152f4841 已含统一裁决点与同 schema 决策记录实现（lib/rbac-decision.js 的 evaluate/decisionRecord；lib/rbac-directory.js 的 dirPolicy/evaluateDirAccess；lib/rbac-toolface.js 的 evaluateToolCall 组门/工具面拒绝带统一 decision；lib/rbac-acp-gate.js 的 createAcpChatRbac 目录闸落同 schema；lib/rbac-mcp-adapter.js 工具调用与 lib/rbac-business-api.js 业务动作走同一 evaluate；facet/rbac-routes.js 的 POST /api/rbac/dir-check 与 /api/rbac/toolface 把每次判定落同一 rbac_decisions 记录面）与 pkt-112 落地的判据（test/rbac-single-decision-point.test.mjs 6 条自包含单测；scripts/test-rbac-single-decision-point.mjs 真 PostgreSQL 临时 schema + 真 Express loopback + 真 ACP 子进程真写盘 + 真 MCP adapter + createFacetAuthzClient 探针），但故事无 links.changes 与承载 change，实时缺口扫描仍判缺口；本包新增 change agent-rbac-single-decision-point-evidence（acceptance.yaml 用 command-succeeds 将 A1/A2 绑定到自包含判据 node --test test/rbac-single-decision-point.test.mjs，spec 增量同步 openspec/specs/agent-rbac-single-decision-point/spec.md），蓝图故事登记 links.changes（status 保持 ready，不手改 verified）；本轮复跑 node --test test/rbac-single-decision-point.test.mjs → tests 6 pass 6 fail 0，相关回归 35/35 pass，node scripts/test-rbac-single-decision-point.mjs --all → us-rbac-single-decision-point A1 PASS（skill=clerk-bot tool=allow dir=allow outsider=default-deny biz=deny rows=4 schema=EQUAL）与 A2 PASS（role-tool revoked；tool=deny 岗位声明收窄、dir=allow file=written rows=2 schema=EQUAL），退出码 0；本包不改运行时实现；归档后 Goal Loop 不再重复生成该故事缺口。"
+  - version: 60
+    date: 2026-12-29
+    note: "补齐 us-rbac-role-inheritance 故事证据载体（收口验收，sprint-20261229-070653/pkt-022）：基线 fc152f4841 已含岗位继承只许收窄实现（lib/rbac-roles.js 的 rolePrincipalId/parseRolePrincipalId/teamGrantsFor/resourceCovers/validateRoleDeclaration/roleScopeReport；lib/rbac-decision.js 的 evaluate() 岗位 allow 声明构成只收窄允许清单、未覆盖以「岗位声明收窄」拒绝，带 teamId 的 Agent 追加团队当前生效 allow 覆盖兜底（含条件求值），否则以「岗位声明越界：团队 <id> 的授权未覆盖 <action> <resource>」拒绝，岗位声明全部删除即回到团队继承；facet/rbac-routes.js 的 POST /api/rbac/policies 对 principal.kind=role 强制团队归属 400 ROLE_PRINCIPAL_INVALID/ROLE_TEAM_MISMATCH/ROLE_TEAM_REQUIRED、裸 id 配 teamId 归一化为 <teamId>:<roleId>、越界 400 ROLE_OUT_OF_TEAM_SCOPE 逐条点名 violations 不落库不截断，DELETE /api/rbac/policies/:id 软撤销，GET /api/rbac/role-scope 同口径回报 declarations/outOfScope）与 pkt-164/pkt-102 落地的判据（test/rbac-role-inheritance.test.mjs 8 条自包含单测；scripts/test-rbac-role-inheritance.mjs 真 PostgreSQL 独立临时 schema + 真 Express loopback HTTP 的 A1/A2 探针），但故事无 links.changes 与承载 change，实时缺口扫描仍判缺口；本包新增 change agent-rbac-role-inheritance-evidence（acceptance.yaml 用 command-succeeds 将 A1/A2 绑定到自包含判据 node --test test/rbac-role-inheritance.test.mjs，spec 增量同步 openspec/specs/agent-rbac-role-inheritance/spec.md），蓝图故事登记 links.changes（status 保持 ready，不手改 verified）；本轮复跑 node --test test/rbac-role-inheritance.test.mjs → tests 8 pass 8 fail 0，相关回归 16 文件 89/89 pass，node scripts/test-rbac-role-inheritance.mjs --all → PASS us-rbac-role-inheritance A1（团队继承允许 → 岗位声明 B/E 收窄（A/D 拒）→ 删除声明恢复（A/D 放行））与 PASS us-rbac-role-inheritance A2（越界条目 400 点名拒收（工具/动作/通配/裸 id）→ 无越界行落库 → 运行期越界声明仍拒），末行 RBAC_ROLE_INHERITANCE pass，退出码 0；本包不改运行时实现；归档后 Goal Loop 不再重复生成该故事缺口。"
