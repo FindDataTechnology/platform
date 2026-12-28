@@ -63,7 +63,7 @@
         "type": "auto",
         "required": true,
         "check": "documents-required",
-        "description": "必选文档按声明路径写入且非空。"
+        "description": "必选文档对象实例补全、模板 pin/schema/占位符/refs 校验通过并达到 review/approved。"
       },
       {
         "id": "integration",
@@ -138,24 +138,26 @@
       "title": "行为规格文档",
       "stage": "specify",
       "required": true,
-      "path": "docs/tide/sprints/{sprintId}/{packetId}-feature-spec.md",
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-feature-spec",
       "template": {
-        "id": "doc-architecture-spec",
-        "version": "1.1.0",
-        "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
-      }
+        "id": "doc-bdd-scenarios",
+        "version": "1.0.0",
+        "digest": "sha256:fe11e1a37db1738946655e4bb529c62d55440ccee1bee48cfab2758c95a1bec6"
+      },
+      "format": "object"
     },
     {
       "id": "change-summary",
       "title": "变更摘要",
       "stage": "land",
       "required": true,
-      "path": "docs/tide/sprints/{sprintId}/{packetId}-change-summary.md",
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-change-summary",
       "template": {
         "id": "doc-change-summary",
         "version": "1.0.0",
         "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
-      }
+      },
+      "format": "object"
     }
   ]
 }

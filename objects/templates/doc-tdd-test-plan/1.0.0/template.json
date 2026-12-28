@@ -1,0 +1,23 @@
+{
+  "schema": "object-template/1",
+  "objectType": "document",
+  "id": "doc-tdd-test-plan",
+  "version": "1.0.0",
+  "kind": "test-plan",
+  "title": "TDD 测试计划",
+  "description": "先定义可失败的测试用例与红绿重构证据，保障测试先行和最小实现。",
+  "envelope": "spec-envelope/1",
+  "blocksSchema": "blocks.schema.json",
+  "prompt": "prompt.md",
+  "checks": [
+    "no-placeholder-markers",
+    "refs-resolve"
+  ],
+  "views": [
+    {
+      "id": "review",
+      "title": "测试计划评审页",
+      "renderer": "html-sections@1"
+    }
+  ]
+}

@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TDD 测试计划 blocks",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "summary",
+    "cases"
+  ],
+  "properties": {
+    "summary": {
+      "title": "测试策略摘要",
+      "type": "string",
+      "minLength": 16
+    },
+    "cases": {
+      "title": "测试用例",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "behavior",
+          "expected",
+          "command"
+        ],
+        "properties": {
+          "id": {
+            "title": "用例编号",
+            "type": "string",
+            "pattern": "^TEST-[A-Z0-9-]+$"
+          },
+          "behavior": {
+            "title": "被锁定的行为",
+            "type": "string",
+            "minLength": 4
+          },
+          "expected": {
+            "title": "预期结果",
+            "type": "string",
+            "minLength": 4
+          },
+          "command": {
+            "title": "运行命令",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "redGreenLog": {
+      "title": "红绿重构记录",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "phase",
+          "command",
+          "result"
+        ],
+        "properties": {
+          "phase": {
+            "title": "阶段",
+            "type": "string",
+            "enum": [
+              "red",
+              "green",
+              "refactor"
+            ]
+          },
+          "command": {
+            "title": "命令",
+            "type": "string",
+            "minLength": 1
+          },
+          "result": {
+            "title": "真实结果摘要",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "refactorNotes": {
+      "title": "重构说明",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

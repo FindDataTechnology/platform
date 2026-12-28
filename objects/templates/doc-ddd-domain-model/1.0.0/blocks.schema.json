@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DDD 领域模型 blocks",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "summary",
+    "boundedContext",
+    "ubiquitousLanguage",
+    "aggregates"
+  ],
+  "properties": {
+    "summary": {
+      "title": "建模摘要",
+      "type": "string",
+      "minLength": 20
+    },
+    "boundedContext": {
+      "title": "限界上下文",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "responsibility",
+        "inScope",
+        "outOfScope"
+      ],
+      "properties": {
+        "name": {
+          "title": "上下文名称",
+          "type": "string",
+          "minLength": 1
+        },
+        "responsibility": {
+          "title": "职责",
+          "type": "string",
+          "minLength": 4
+        },
+        "inScope": {
+          "title": "范围内",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "outOfScope": {
+          "title": "范围外",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "ubiquitousLanguage": {
+      "title": "通用语言",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "term",
+          "definition"
+        ],
+        "properties": {
+          "term": {
+            "title": "术语",
+            "type": "string",
+            "minLength": 1
+          },
+          "definition": {
+            "title": "定义",
+            "type": "string",
+            "minLength": 4
+          }
+        }
+      }
+    },
+    "aggregates": {
+      "title": "聚合",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "root",
+          "invariants"
+        ],
+        "properties": {
+          "name": {
+            "title": "聚合名称",
+            "type": "string",
+            "minLength": 1
+          },
+          "root": {
+            "title": "聚合根",
+            "type": "string",
+            "minLength": 1
+          },
+          "invariants": {
+            "title": "不变量",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 4
+            }
+          }
+        }
+      }
+    },
+    "domainEvents": {
+      "title": "领域事件",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "trigger"
+        ],
+        "properties": {
+          "name": {
+            "title": "事件名",
+            "type": "string",
+            "minLength": 1
+          },
+          "trigger": {
+            "title": "触发条件",
+            "type": "string",
+            "minLength": 4
+          },
+          "consumers": {
+            "title": "消费方",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "contextMappings": {
+      "title": "上下文映射",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

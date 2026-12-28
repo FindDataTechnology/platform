@@ -63,7 +63,7 @@
         "type": "auto",
         "required": true,
         "check": "documents-required",
-        "description": "规格文档按声明路径写入且非空。"
+        "description": "规格文档对象实例补全、模板 pin/schema/占位符/refs 校验通过并达到 review/approved。"
       },
       {
         "id": "acceptance",
@@ -152,24 +152,26 @@
       "title": "规格说明",
       "stage": "specify",
       "required": true,
-      "path": "docs/tide/sprints/{sprintId}/{packetId}-spec.md",
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-spec",
       "template": {
-        "id": "doc-architecture-spec",
-        "version": "1.1.0",
-        "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
-      }
+        "id": "doc-spec-driven-spec",
+        "version": "1.0.0",
+        "digest": "sha256:753edb47fae25d3b2f055b2ecd56ceb361feaa2c79d9334fee09ca56e8fe3cbe"
+      },
+      "format": "object"
     },
     {
       "id": "change-summary",
       "title": "变更摘要",
       "stage": "land",
       "required": true,
-      "path": "docs/tide/sprints/{sprintId}/{packetId}-change-summary.md",
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-change-summary",
       "template": {
         "id": "doc-change-summary",
         "version": "1.0.0",
         "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
-      }
+      },
+      "format": "object"
     }
   ]
 }

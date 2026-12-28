@@ -1,0 +1,23 @@
+{
+  "schema": "object-template/1",
+  "objectType": "document",
+  "id": "doc-spec-driven-spec",
+  "version": "1.0.0",
+  "kind": "spec-driven-spec",
+  "title": "Spec-Driven 规格",
+  "description": "把目标、非目标、可编号需求、接口契约与验证方式写成实现前的明确规格。",
+  "envelope": "spec-envelope/1",
+  "blocksSchema": "blocks.schema.json",
+  "prompt": "prompt.md",
+  "checks": [
+    "no-placeholder-markers",
+    "refs-resolve"
+  ],
+  "views": [
+    {
+      "id": "review",
+      "title": "规格评审页",
+      "renderer": "html-sections@1"
+    }
+  ]
+}

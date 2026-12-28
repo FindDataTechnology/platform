@@ -68,7 +68,7 @@ test("buildObjectLibrary summarises pinned templates, mode plans and linked doma
   const lib = buildObjectLibrary({ dir: DEFAULT_OBJECTS_DIR, source: "builtin", env: {}, webDist: null });
   assert.equal(lib.ok, true);
   assert.equal(lib.schema, "facet-object-documents/1");
-  assert.equal(lib.counts.templates, 6);
+  assert.equal(lib.counts.templates, 11);
   assert.equal(lib.counts.instances, 25);
   assert.equal(lib.counts.invalidInstances, 0);
   assert.equal(lib.counts.domainCapabilityDocuments, 20);
@@ -76,7 +76,7 @@ test("buildObjectLibrary summarises pinned templates, mode plans and linked doma
   assert.equal(lib.counts.domainCapabilityAtoms, 96);
   assert.equal(lib.counts.capabilityAtoms, 103);
   assert.equal(lib.modes.length, 3);
-  assert.equal(lib.templates.filter((t) => t.latest).length, 4);
+  assert.equal(lib.templates.filter((t) => t.latest).length, 9);
   assert.equal(lib.counts.capabilitySkillBindings, 66);
   assert.equal(lib.counts.capabilitiesWithSkills, 24);
   assert.equal(lib.counts.uniqueBoundSkills, 51);
