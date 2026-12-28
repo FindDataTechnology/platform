@@ -4,7 +4,7 @@
 // 每个场景必须写成真实锚（文件/命令/结构断言）；TODO 桩一律红。
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -284,7 +284,21 @@ function assertErrorReceipt(r) {
 // （本机执行器：device_id/令牌校验、七键结果信封、出站回传、禁传凭据/简历）；判据不读静态文本：
 // 跑两仓关键 pytest 用例 + Python 探针真调生产入口，并核对本 change 带日期回执。
 const EXECUTOR_CHANGE = "career-apply-executor-evidence";
-const EXECUTOR_RECEIPT = `openspec/changes/${EXECUTOR_CHANGE}/receipts/apply-executor-2026-12-29.json`;
+// 收尾归档后回执位于 openspec/changes/archive/<date>-<change>/；活跃区优先，其次归档目录。
+const EXECUTOR_RECEIPT = (() => {
+  const rel = "receipts/apply-executor-2026-12-29.json";
+  const active = `openspec/changes/${EXECUTOR_CHANGE}/${rel}`;
+  if (existsSync(path.join(ROOT, active))) return active;
+  try {
+    const dir = readdirSync(path.join(ROOT, "openspec/changes/archive"))
+      .find((n) => n === EXECUTOR_CHANGE || n.endsWith(`-${EXECUTOR_CHANGE}`));
+    if (dir) {
+      const archived = `openspec/changes/archive/${dir}/${rel}`;
+      if (existsSync(path.join(ROOT, archived))) return archived;
+    }
+  } catch { /* archive dir not present yet */ }
+  return active;
+})();
 const EXECUTOR_RECEIPT_DATE = "2026-12-29";
 const EXECUTOR_PYTEST = {
   "acc-a-apply-1": {
