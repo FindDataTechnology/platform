@@ -13,4 +13,4 @@
 
 ## Workflow follow-up
 
-- 归档时合并 `specs/gov-politics-alert-routing-evidence/spec.md` 到 `openspec/specs/gov-politics-alert-routing-evidence/spec.md`，并确认 Goal Loop 扫描不再出现 `us-gov-alert-routing` 缺口。
+- 已用 `openspec archive gov-politics-alert-routing-evidence --yes` 归档到 `openspec/changes/archive/2026-12-29-gov-politics-alert-routing-evidence/`，并把 `specs/gov-politics-alert-routing-evidence/spec.md` 合并进 `openspec/specs/gov-politics-alert-routing-evidence/spec.md`（3 条 Requirement 新增）；Goal Loop 扫描不再产出 `us-gov-alert-routing` 缺口；故事 status 保持 draft，由 Tide gate/verdict 按证据判定是否 verified。
