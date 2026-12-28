@@ -1,0 +1,50 @@
+{
+  "schema": "marketing.signals/v1",
+  "status": "empty",
+  "ok": true,
+  "query_succeeded": true,
+  "available": true,
+  "degraded": false,
+  "captured_at": "2026-12-28T17:46:58.029Z",
+  "query": {
+    "tool": "signals_recent",
+    "args": {
+      "limit_per_source": 2,
+      "sources": [
+        "ted-notices"
+      ]
+    },
+    "requested_at": "2026-12-28T17:46:58.029Z"
+  },
+  "count": 0,
+  "signals": [],
+  "source_failures": [],
+  "failed_hop": null,
+  "failure": null,
+  "retry": null,
+  "hops": [
+    {
+      "name": "marketing-signals-mcp",
+      "label": "Marketing-signals MCP",
+      "ok": true,
+      "detail": "initialize / tools/list ok"
+    },
+    {
+      "name": "egress",
+      "label": "Egress layer (fd-proxy-service)",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "name": "overseas-source",
+      "label": "Overseas data source",
+      "ok": true,
+      "detail": "ok"
+    }
+  ],
+  "leads": [],
+  "leads_complete": false,
+  "partial_results": false,
+  "note": "只陈述可查公开事实；无对外触达能力。",
+  "answer": "境外信号查询成功，但没有信号（0 条）· 2026-12-28T17:46:58.029Z\n查询范围：ted-notices\n这是「查询成功但无结果」，不是取回失败。"
+}

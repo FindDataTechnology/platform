@@ -1,0 +1,12 @@
+# marketing us-mkt-egress-failure-visible 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-mkt-egress-failure-visible
+    scenario: acc-mkt-eg-1
+    kind: command-succeeds
+    target: node scripts/test-marketing-egress-failure-visible.mjs --story us-mkt-egress-failure-visible --scenario acc-mkt-eg-1
+    expect: "pass"
+  - story: us-mkt-egress-failure-visible
+    scenario: acc-mkt-eg-2
+    kind: command-succeeds
+    target: node scripts/test-marketing-egress-failure-visible.mjs --story us-mkt-egress-failure-visible --scenario acc-mkt-eg-2
+    expect: "pass"

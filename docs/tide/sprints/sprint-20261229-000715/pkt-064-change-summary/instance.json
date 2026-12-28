@@ -1,0 +1,169 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-064-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "基于当前集成分支（42e77df3f6，main 基线 4bd46500a9）补齐 marketing 蓝图故事 us-mkt-egress-failure-visible 的最小实现与场景证据载体：新增 lib/marketing-signals.js（境外信号只读查询、超时按阶段归跳、ok/empty/partial/failed 四态、失败带 failed_hop 与重试时机、仅成功产出完整 leads）与只读面 GET /api/solution/marketing/signals（失败 503 + Retry-After、空结果 200 empty、失败不缓存）；通过既有 registerMarketConceptReadRoutes 挂载，未触碰上次自动落地 main 冲突的 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json；新增 change marketing-egress-failure-visible-evidence（2 条 acceptance 声明 + spec 同步 + 3 份新鲜真实网关只读回执），蓝图登记 links.changes 升 version 6（接续 pkt-045 的 v5），故事保持 draft；两条场景判据与 40 条相关单测全过。",
+    "changes": [
+      {
+        "area": "lib/marketing-signals.js",
+        "description": "新增境外信号只读查询与显式失败分类：normalizeSignalsQuery 校验 signals_recent/signals_by_entity、sources 与 limit_per_source；classifySignalsError 按阶段归跳（握手超时→marketing-signals-mcp/MCP_TIMEOUT，工具调用超时→egress/EGRESS_TIMEOUT，401/403→MCP_UNAUTHORIZED 不可重试）；classifySourceFailure 把 source_failures 中的超时/出口错误归到 egress；buildSignalsPayload 产出 ok / empty / partial / failed 四态（failed 带 failed_hop、failure.hop_label、retry.retryable/retry_after_sec/retry_after_at/hint；partial 标 degraded）；仅 ok 输出完整 leads，失败/部分结果 leads=[] 且 leads_complete=false；queryMarketingSignals 用外层超时把挂起的工具调用在 timeoutMs 内收敛为出口层失败，提供 leadSink 契约（仅 status==ok 且有线索时投递）；renderMarketingSignalsText 让失败态文案与「查询成功但没有信号」明确不同。"
+      },
+      {
+        "area": "server/routes/marketing-signals.js 与 server/routes/market-concept-read.js",
+        "description": "新增 GET /api/solution/marketing/signals 只读面：正常/空结果 200（status ok/empty/partial），出口/上游失败 503 + Retry-After + status=failed 机读载荷，非法查询 400，Cache-Control: no-store 保证失败不被缓存、恢复后重跑同一查询会再次请求上游；format=text 返回与 JSON answer 一致的可读文案。通过既有已挂载入口 registerMarketConceptReadRoutes 内两行注册（复用营销 solution 只读面，不改 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json）。"
+      },
+      {
+        "area": "test/marketing-signals.test.mjs",
+        "description": "新增 16 条测试：纯归一化与错误分跳；ok/empty/partial/failed 状态语义（含失败跳、重试时间点、leads 抑制）；hanging 工具调用超时、握手超时、401 不可重试、失败→恢复重试不产生半截线索的 client 语义；真实 loopback HTTP 假 MCP + 路由集成（出口超时 503、恢复重试 200 signals、零行 200 empty、source_failures 503/partial、401 失败、query 参数透传与 format=text、真实 streamable HTTP MCP 客户端）。"
+      },
+      {
+        "area": "scripts/test-marketing-egress-failure-visible.mjs 与 scripts/probe-marketing-signals.mjs",
+        "description": "新增 us-mkt-egress-failure-visible.acc-mkt-eg-1（出口层超时→503 failed/hop=egress/EGRESS_TIMEOUT/retry 30s vs 同入口零行→200 empty/ok，状态与文案可分）与 acc-mkt-eg-2（失败期 leads=0/sink=0；恢复后重跑同一 URL→200 ok signals=2 leads=2 完整且上游调用≥2）两条真跑场景判据，使用 loopback 假 MCP 与已挂载营销只读路由装配；新增只读探针脚本（token 不打印，可 --snapshot 落回执）。"
+      },
+      {
+        "area": "openspec/changes/marketing-egress-failure-visible-evidence/ 与 openspec/specs/marketing-egress-failure-visible-evidence/spec.md",
+        "description": "新增故事证据载体 change：proposal 声明 stories=[us-mkt-egress-failure-visible]；acceptance.yaml 以 command-succeeds 把 acc-mkt-eg-1 / acc-mkt-eg-2 绑定到场景脚本对应命令；spec 增量并同步主 spec；本次重跑真实网关只读探针并落盘三份带日期回执（partial/empty/ok，captured_at 2026-12-28T17:46:36Z–17:47:03Z，即本地 2026-12-29）。"
+      },
+      {
+        "area": "product-blueprints/marketing.yaml",
+        "description": "在 us-mkt-egress-failure-visible 登记 links.changes: [marketing-egress-failure-visible-evidence]；接续 pkt-045 的 version 5，蓝图升 version 6、updated 置 2026-12-29 并追加 history v6；不改故事正文、验收文本与 status: draft。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-064-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog）并把 status 置为 review，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-marketing-egress-failure-visible.mjs --story us-mkt-egress-failure-visible --scenario acc-mkt-eg-1",
+        "result": "pass: us-mkt-egress-failure-visible.acc-mkt-eg-1 — 出口层超时 → HTTP 503 status=failed failed_hop=egress（EGRESS_TIMEOUT，出口层（fd-proxy-service）），重试 30s 后；同入口零行 → HTTP 200 status=empty/ok，无失败跳；两种状态与文案可分（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-marketing-egress-failure-visible.mjs --story us-mkt-egress-failure-visible --scenario acc-mkt-eg-2",
+        "result": "pass: us-mkt-egress-failure-visible.acc-mkt-eg-2 — 失败期 leads=0/sink=0；出口层恢复后重跑同一查询（脚本内实测 calls=3）→ HTTP 200 status=ok signals=2 leads=2（完整，每条带 source/date/signal）（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test --test-timeout=30000 test/marketing-signals.test.mjs test/market-concept-read.test.mjs",
+        "result": "tests 40 / pass 40 / fail 0（新增 marketing-signals 16 条全过；既有 market-concept-read 24 条回归全过；含真实 loopback HTTP MCP 与路由集成）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs marketing-egress-failure-visible-evidence",
+        "result": "marketing-egress-failure-visible-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/marketing.yaml",
+        "result": "product-blueprints/marketing.yaml: OK — 12 story(ies), version 6；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate marketing-egress-failure-visible-evidence --type change --strict && openspec validate marketing-egress-failure-visible-evidence --type spec --strict",
+        "result": "Change 'marketing-egress-failure-visible-evidence' is valid；Specification 'marketing-egress-failure-visible-evidence' is valid（均 exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/probe-marketing-signals.mjs --limit 3 / --sources ted-notices --limit 2 / --sources worldbank-procnotices,nfra-penalty --limit 1（均带 --snapshot）",
+        "result": "本次重跑真实网关只读探针（2026-12-28T17:46:36Z–17:47:03Z）：partial（4 条信号 + ted-notices Connection refused 出口错误，failed_hop=egress/EGRESS_ERROR，重试 30s，leads=0）、empty（ted-notices 查询成功但 0 行）、ok（nfra-penalty 1 条信号，leads=1 完整），三份回执落盘 receipts/2026-12-29-marketing-signals-live-{partial,empty,ok}.json",
+        "status": "passed"
+      },
+      {
+        "command": "node --check lib/marketing-signals.js server/routes/marketing-signals.js server/routes/market-concept-read.js scripts/probe-marketing-signals.mjs scripts/test-marketing-egress-failure-visible.mjs && node_modules/.bin/biome check lib/marketing-signals.js server/routes/marketing-signals.js server/routes/market-concept-read.js scripts/probe-marketing-signals.mjs scripts/test-marketing-egress-failure-visible.mjs test/marketing-signals.test.mjs && git diff --check",
+        "result": "syntax-ok；Checked 6 files in 126ms. No fixes applied.（biome exit 0）；git diff --check exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "真实网关出口层存在波动：本次三连探针实测同一时段出现 partial（ted-notices Connection refused，failed_hop=egress/EGRESS_ERROR）、empty（0 行）与 ok（1 条）；回执按实际状态命名落盘，不把失败回执冒充成功。出口层超时态（EGRESS_TIMEOUT）由 loopback 真实 HTTP 假 MCP 场景判据验证，本次实时探针未复现超时本身。",
+      "只读面通过既有 registerMarketConceptReadRoutes 挂载（/api/solution/marketing/* 走全局会话门），未改 server.js / rbac 宿主文件；完整 server 进程里的会话鉴权行为未在本包起全服务验证，但路由装配经 registerMarketConceptReadRoutes 真跑 loopback HTTP 验证。",
+      "leadSink 仅定义「仅成功才投递完整线索」的契约；当前 server ctx 未注入真实线索存储，成功路径的线索入库需调用方注入 leadSink 后生效；失败/部分结果不投递已测。",
+      "createMarketingSignalsClient 复用 market-concept-read 的 MCP 客户端，其内建超时重试与外层 withTimeout 并存：失败会在 timeoutMs 内返回，底层请求最多再跑一个 timeoutMs 后被 abort，晚到响应不产生线索（测试覆盖失败期 sink=0）。",
+      "node scripts/rbac-host-wire-gen.mjs --check 报 STALE（缺 POST /api/fleets/:id/members/:mid/memory/access，来自其他工作包对 server 路由的改动，与本包无关；本包未触碰 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json）。",
+      "本地工作树建立 node_modules 软链指向 /Users/chengsishi/finddata/paas/node_modules（已被 .gitignore 忽略），探针与单测依赖该软链；.facet-acp-sessions.json 为 Tide 会话状态改动，未纳入本包改动。"
+    ],
+    "followUps": [
+      "由 Tide 集成门禁/故事裁决按 marketing-egress-failure-visible-evidence 的 acceptance.yaml 与实测证据结算 us-mkt-egress-failure-visible（status 保持 draft，不手改 verified）。",
+      "归档 marketing-egress-failure-visible-evidence 时确认 specs/marketing-egress-failure-visible-evidence/spec.md 已合并进 openspec/specs/marketing-egress-failure-visible-evidence/spec.md（已同步落盘）。",
+      "若营销运营页面需要直接呈现失败态/重试时机，可接入 GET /api/solution/marketing/signals 的 answer 与 retry 字段；真实线索入库存库时向路由 ctx 注入 leadSink。",
+      "后续改动 lib/marketing-signals.js 或 server/routes/marketing-signals.js 后重跑两条场景判据与 16 条单测，确认失败跳、重试时机与无半截线索口径未漂移。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "marketing-signals-lib",
+      "path": "../../../../../lib/marketing-signals.js"
+    },
+    {
+      "id": "marketing-signals-routes",
+      "path": "../../../../../server/routes/marketing-signals.js"
+    },
+    {
+      "id": "marketing-readface-mount",
+      "path": "../../../../../server/routes/market-concept-read.js"
+    },
+    {
+      "id": "marketing-signals-tests",
+      "path": "../../../../../test/marketing-signals.test.mjs"
+    },
+    {
+      "id": "marketing-egress-probe",
+      "path": "../../../../../scripts/test-marketing-egress-failure-visible.mjs"
+    },
+    {
+      "id": "marketing-signals-probe",
+      "path": "../../../../../scripts/probe-marketing-signals.mjs"
+    },
+    {
+      "id": "evidence-acceptance",
+      "path": "../../../../../openspec/changes/marketing-egress-failure-visible-evidence/acceptance.yaml"
+    },
+    {
+      "id": "evidence-proposal",
+      "path": "../../../../../openspec/changes/marketing-egress-failure-visible-evidence/proposal.md"
+    },
+    {
+      "id": "evidence-spec",
+      "path": "../../../../../openspec/specs/marketing-egress-failure-visible-evidence/spec.md"
+    },
+    {
+      "id": "live-partial-receipt",
+      "path": "../../../../../openspec/changes/marketing-egress-failure-visible-evidence/receipts/2026-12-29-marketing-signals-live-partial.json"
+    },
+    {
+      "id": "live-empty-receipt",
+      "path": "../../../../../openspec/changes/marketing-egress-failure-visible-evidence/receipts/2026-12-29-marketing-signals-live-empty.json"
+    },
+    {
+      "id": "live-ok-receipt",
+      "path": "../../../../../openspec/changes/marketing-egress-failure-visible-evidence/receipts/2026-12-29-marketing-signals-live-ok.json"
+    },
+    {
+      "id": "marketing-blueprint",
+      "path": "../../../../../product-blueprints/marketing.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-064 基于当前集成分支重做故事 us-mkt-egress-failure-visible：新增 marketing-signals 查询/失败分类库与 /api/solution/marketing/signals 只读面（挂载于既有 registerMarketConceptReadRoutes，未改 server.js/RBAC 宿主文件），新增 change marketing-egress-failure-visible-evidence（2 条场景声明 + spec 增量同步 + 3 份新鲜真实网关探针回执），蓝图登记 links.changes 升 version 6 / history v6（接续 pkt-045 v5，status 保持 draft）；两条场景判据与 40 条相关单测全过，instance 状态置为 review"
+    }
+  ]
+}
