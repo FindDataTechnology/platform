@@ -2,12 +2,13 @@
 // lane-skip: parameterized probe — requires --story/--scenario（无参被单元分片收集不算失败）
 // erp 故事场景判据（openspec: erp-story-evidence / erp-three-way-match-evidence /
 // erp-balance-drilldown-evidence / erp-credit-exposure-evidence /
-// erp-demo-tenant-replay-evidence）。
+// erp-demo-tenant-replay-evidence / erp-invoicing-out-of-scope-evidence）。
 // 覆盖 us-erp-ledger-balance（acc-erp-1 / acc-erp-2）、
 // us-erp-three-way-match（acc-erp-3 / acc-erp-4）、
 // us-erp-balance-drilldown（acc-erp-10 / acc-erp-11）、
-// us-erp-credit-exposure（acc-erp-8 / acc-erp-9）与
-// us-erp-demo-tenant-replay（acc-erp-rp-1 / acc-erp-rp-2）。
+// us-erp-credit-exposure（acc-erp-8 / acc-erp-9）、
+// us-erp-demo-tenant-replay（acc-erp-rp-1 / acc-erp-rp-2）与
+// us-erp-invoicing-out-of-scope（acc-erp-inv-1 / acc-erp-inv-2）。
 //
 // 证据源（均为本仓在册的真实锚，不伪造内核重跑）：
 //   - web/public/domains.json erp 条目：2026-11-29 fd-erp-ledger-mcp query_balance
@@ -42,7 +43,11 @@
 //     2026-11-29 query_balance 回执的 1300/4000 借 50 / 贷 50 / 余额 0（各 2 笔））、
 //     预置上游流水、真实租户 northwind 账本与预期初始余额（如实标注非线上重置接口实测回执）；
 //   - lib/erp-demo-tenant-replay.js：故事判据用的演示租户重置与初始化重放口径器
-//     （非账本内核替代；非演示租户 fail-closed 拒绝）。
+//     （非账本内核替代；非演示租户 fail-closed 拒绝）；
+//   - test/fixtures/erp/invoicing-out-of-scope.json：任一账本环境的开票/税务申报请求样本与
+//     两篇外部说明样本（一致/冲突；如实标注为仓内判据样本、非线上网关拒绝实测回执）；
+//   - lib/erp-invoicing-out-of-scope.js：故事判据用的开票/税务申报域外拒绝与外部说明对照
+//     工具面口径器（非账本内核/网关替代；未知形状 fail-closed）。
 //
 // 能力缺失 / 字段漂移 / 契约不在时具名报红（exit 1），不做 TODO 桩。
 
@@ -70,6 +75,15 @@ import {
   isDemoTenant,
   resetAndReplayDemoTenant,
 } from "../lib/erp-demo-tenant-replay.js";
+import {
+  OUT_OF_SCOPE_BOUNDARY,
+  assertErpRequestInScope,
+  buildErpToolSurface,
+  checkExternalDescription,
+  evaluateErpBoundaryRequest,
+  findInvoicingArtifacts,
+  handleErpBoundaryRequest,
+} from "../lib/erp-invoicing-out-of-scope.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CREDIT_RECEIPT_REL = "receipts/acme-credit-exceeded-2026-12-28.json";
@@ -971,6 +985,189 @@ const CHECKS = {
     }
 
     return `非演示租户 ${realTenant}（及未知租户 ghost_tenant）发起重置均被拒（NON_DEMO_TENANT，重置只作用于演示租户 ${payload.tenant}）；真实租户账本 ${store.tenants[realTenant].entries.length} 笔分录、余额 ${realAfter.map((r) => `${r.account_code} 借 ${r.debit}/贷 ${r.credit}/余 ${r.balance}`).join("；")} 逐字节无变化`;
+  },
+
+  // ── acc-erp-inv-1：账本任一环境请求开票或税务申报 → 明确拒绝并说明不属本域，不生成开票单据或申报草稿 ──
+  "us-erp-invoicing-out-of-scope.acc-erp-inv-1": () => {
+    const e = erpEntry();
+    const boundary = (e.dossier?.boundaries ?? [])[1];
+    if (!boundary) fail("erp dossier.boundaries 缺第二条（开票/税务申报边界）");
+    if (boundary.zh !== "开票/税务申报不自研、当前不提供") {
+      fail(`erp dossier.boundaries 第二条中文=${JSON.stringify(boundary.zh)}（应「开票/税务申报不自研、当前不提供」）`);
+    }
+    if (boundary.en !== "Invoicing/tax filing is not self-built and not offered") {
+      fail(`erp dossier.boundaries 第二条英文=${JSON.stringify(boundary.en)}`);
+    }
+    if (OUT_OF_SCOPE_BOUNDARY.zh !== boundary.zh || OUT_OF_SCOPE_BOUNDARY.en !== boundary.en) {
+      fail("lib/erp-invoicing-out-of-scope.js 边界口径与 domains.json erp 第二条边界不一致");
+    }
+
+    const catalog = ledgerCatalogEntry();
+    const catalogDesc = String(catalog.description ?? "");
+    if (!/开票\/税务不自研/.test(catalogDesc)) {
+      fail(`market-catalog fd-erp-ledger-mcp 描述未声明「开票/税务不自研」：${catalogDesc}`);
+    }
+
+    const annotations = load("market-annotations.json");
+    const annEntry = annotations?.entries?.["fd-erp-ledger-mcp"]?.annotation;
+    const toolContracts = annEntry?.tools ?? {};
+    const surface = buildErpToolSurface({
+      risks: TOOL_RISK_BY_SERVER?.["fd-erp-ledger-mcp"] ?? {},
+      annotationTools: toolContracts,
+    });
+    if (surface.toolCount !== 37) fail(`fd-erp-ledger-mcp 工具面工具数=${surface.toolCount}（应 37）`);
+    if (surface.invoicingTools.length > 0 || surface.taxFilingTools.length > 0) {
+      fail(`实际工具面出现开票/税务申报工具：${[...surface.invoicingTools, ...surface.taxFilingTools].join(", ")}`);
+    }
+    if (!/No direct posting, funds execution or invoicing/.test(String(annEntry?.canonical?.brief ?? ""))) {
+      fail("market-annotations fd-erp-ledger-mcp canonical.brief 未声明不含开票能力");
+    }
+
+    const fixture = load("test/fixtures/erp/invoicing-out-of-scope.json");
+    const note = String(fixture.source?.fixture_note ?? "");
+    if (!/不是线上/.test(note) || !/实测回执/.test(note)) {
+      fail("invoicing-out-of-scope fixture 未如实标注「不是线上实测回执」（不伪造线上证据）");
+    }
+    if (!/保持 draft/.test(note)) {
+      fail("invoicing-out-of-scope fixture 未如实标注 status 保持 draft");
+    }
+
+    const ledgers = Object.entries(fixture.ledgers ?? {});
+    if (ledgers.length < 2) fail("fixture 需覆盖至少两个账本环境（任一环境）");
+    const requests = fixture.out_of_scope_requests ?? [];
+    if (requests.length === 0) fail("fixture 缺 out_of_scope_requests");
+    const covered = new Set();
+    let rejectedCount = 0;
+    for (const [env, ledger] of ledgers) {
+      const store = { tenants: { [env]: structuredClone(ledger) } };
+      const before = JSON.stringify(store);
+      if (findInvoicingArtifacts(store).length !== 0) fail(`账本环境 ${env} 初始即含开票单据/申报草稿`);
+      for (const req of requests) {
+        const decision = handleErpBoundaryRequest(store, { ...req, tenant: env });
+        if (!decision.rejected || decision.code !== "OUT_OF_SCOPE" || decision.decision !== "rejected") {
+          fail(`${env}/${req.id} 未被明确拒绝（code=${decision.code}）`);
+        }
+        if (decision.domain !== "erp") fail(`${env}/${req.id} domain=${decision.domain}（应 erp）`);
+        if (!/明确拒绝/.test(decision.message) || !/不属 ERP 账本域/.test(decision.message)) {
+          fail(`${env}/${req.id} 拒绝消息未说明不属本域：${decision.message}`);
+        }
+        if (!decision.message.includes(boundary.zh)) {
+          fail(`${env}/${req.id} 拒绝消息未引用边界「${boundary.zh}」：${decision.message}`);
+        }
+        const expected = String(req.expect_category ?? "");
+        if (!expected || !decision.categories.includes(expected)) {
+          fail(`${env}/${req.id} 分类=${decision.categories.join("/")}（应含 ${expected}）`);
+        }
+        if (decision.artifacts.invoiceDocuments.length !== 0 || decision.artifacts.taxFilingDrafts.length !== 0) {
+          fail(`${env}/${req.id} 拒绝决定仍生成开票单据或申报草稿`);
+        }
+        if (decision.generatedArtifacts.length !== 0 || decision.sideEffects !== false) {
+          fail(`${env}/${req.id} 拒绝决定带副作用（generatedArtifacts=${decision.generatedArtifacts.length} sideEffects=${decision.sideEffects}）`);
+        }
+        if (decision.storeUnchanged !== true || JSON.stringify(store) !== before) {
+          fail(`${env}/${req.id} 拒绝后账本被改动（拒绝无副作用）`);
+        }
+        if (findInvoicingArtifacts(store).length !== 0) {
+          fail(`${env}/${req.id} 拒绝后账本出现开票单据/申报草稿`);
+        }
+        covered.add(expected);
+        rejectedCount += 1;
+      }
+    }
+    if (!covered.has("invoicing") || !covered.has("tax_filing")) {
+      fail(`域外请求未同时覆盖开票与税务申报（已覆盖：${[...covered].join("/")}）`);
+    }
+
+    const inScope = fixture.not_out_of_scope_requests ?? [];
+    if (inScope.length === 0) fail("fixture 缺 not_out_of_scope_requests（误拒负例）");
+    for (const req of inScope) {
+      const decision = evaluateErpBoundaryRequest(req);
+      if (decision.rejected || decision.outOfScope) {
+        fail(`账本请求 ${req.id}（${req.action ?? req.text}）被误判为域外`);
+      }
+    }
+
+    let thrownCode = null;
+    try {
+      assertErpRequestInScope(requests[0]);
+    } catch (err) {
+      thrownCode = err?.code ?? null;
+    }
+    if (thrownCode !== "OUT_OF_SCOPE") {
+      fail(`assertErpRequestInScope 未以 OUT_OF_SCOPE 拒绝（实际 ${thrownCode}）`);
+    }
+
+    const cats = [...covered].join("/");
+    return `开票/税务申报域外拒绝：边界「${boundary.zh}」+ 实际工具面 ${surface.toolCount} 个工具无开票/税务申报工具；${ledgers.length} 个账本环境 × ${requests.length} 条域外请求（覆盖 ${cats}）= ${rejectedCount} 次请求全部明确拒绝并说明不属 ERP 账本域，未生成开票单据或申报草稿、账本逐字节不变；${inScope.length} 条账本请求未被误拒；assertErpRequestInScope 抛 OUT_OF_SCOPE（仓内判据样本，非线上网关拒绝实测回执，story 保持 draft）`;
+  },
+
+  // ── acc-erp-inv-2：外部说明对照实际工具面 → 无冲突（不宣称开票能力）；冲突时以工具面为准并有责任人修正 ──
+  "us-erp-invoicing-out-of-scope.acc-erp-inv-2": () => {
+    const annotations = load("market-annotations.json");
+    const surface = buildErpToolSurface({
+      risks: TOOL_RISK_BY_SERVER?.["fd-erp-ledger-mcp"] ?? {},
+      annotationTools: annotations?.entries?.["fd-erp-ledger-mcp"]?.annotation?.tools ?? {},
+    });
+    if (surface.toolCount !== 37) fail(`实际工具面工具数=${surface.toolCount}（应 37）`);
+    if (surface.hasInvoicingCapability || surface.hasTaxFilingCapability) {
+      fail("实际工具面含开票/税务申报能力（与域外边界矛盾）");
+    }
+
+    const fixture = load("test/fixtures/erp/invoicing-out-of-scope.json");
+    const docs = fixture.external_descriptions ?? {};
+    if (!docs.consistent) fail("fixture 缺 external_descriptions.consistent（无冲突对照说明）");
+    if (!docs.conflicting) fail("fixture 缺 external_descriptions.conflicting（冲突说明）");
+
+    const ok = checkExternalDescription(docs.consistent, surface);
+    if (ok.conflict || !ok.consistent) {
+      fail(`一致说明被判冲突：${JSON.stringify(ok.conflicts)}`);
+    }
+    if (ok.authority !== "tool-surface") fail(`一致说明 authority=${ok.authority}（应 tool-surface）`);
+    if (ok.claimsChecked !== (docs.consistent.claims ?? []).length) {
+      fail(`一致说明核对条数=${ok.claimsChecked}（应 ${(docs.consistent.claims ?? []).length}）`);
+    }
+    if (ok.conflicts.length !== 0 || ok.corrections.length !== 0 || ok.responsible !== null) {
+      fail("一致说明不应产生冲突/修正/责任人");
+    }
+
+    const bad = checkExternalDescription(docs.conflicting, surface);
+    if (!bad.conflict || bad.consistent) fail("冲突说明未被判冲突");
+    if (bad.authority !== "tool-surface") fail(`冲突说明 authority=${bad.authority}（应以工具面为准）`);
+    if (!bad.responsible?.owner) fail("冲突说明缺责任人（owner）");
+    if (bad.responsible.owner !== docs.conflicting.owner) {
+      fail(`冲突说明责任人=${bad.responsible.owner}（应说明 owner ${docs.conflicting.owner}）`);
+    }
+    if (!/修正/.test(String(bad.responsible.action ?? ""))) {
+      fail(`冲突处置未指明责任人修正动作：${bad.responsible.action}`);
+    }
+    const caps = new Set(bad.conflicts.filter((c) => c.type === "OUT_OF_SCOPE_CLAIM").map((c) => c.capability));
+    if (!caps.has("invoicing")) fail("冲突说明未检出开票能力宣称");
+    if (!caps.has("tax_filing")) fail("冲突说明未检出税务申报能力宣称");
+    const unknown = bad.conflicts.find((c) => c.type === "UNKNOWN_TOOL");
+    if (!unknown) fail("冲突说明未检出工具面不存在的工具引援");
+    if (bad.corrections.length !== bad.conflicts.length) {
+      fail(`修正条数=${bad.corrections.length} 与冲突数 ${bad.conflicts.length} 不一致`);
+    }
+    for (const correction of bad.corrections) {
+      if (correction.authority !== "tool-surface") {
+        fail(`修正项 ${correction.claimId ?? correction.tool} 的 authority=${correction.authority}（应 tool-surface）`);
+      }
+      if (correction.responsible !== docs.conflicting.owner) {
+        fail(`修正项 ${correction.claimId ?? correction.tool} 责任人=${correction.responsible}（应 ${docs.conflicting.owner}）`);
+      }
+      if (!/以实际工具面为准/.test(String(correction.action ?? ""))) {
+        fail(`修正项 ${correction.claimId ?? correction.tool} 动作未声明以工具面为准：${correction.action}`);
+      }
+    }
+
+    // 工具契约面（market-annotations canonical.brief）本身不得宣称开票能力
+    const brief = String(annotations?.entries?.["fd-erp-ledger-mcp"]?.annotation?.canonical?.brief ?? "");
+    if (!/No direct posting, funds execution or invoicing/.test(brief)) {
+      fail("fd-erp-ledger-mcp 工具契约 canonical.brief 未声明不提供开票");
+    }
+
+    const conflictTypes = [...new Set(bad.conflicts.map((c) => c.type))].join("/");
+    return `外部说明对照实际工具面：工具面 ${surface.toolCount} 个工具无开票/税务申报能力；一致说明 ${ok.documentId}（${ok.claimsChecked} 条宣称，含否定式「${OUT_OF_SCOPE_BOUNDARY.zh}」）与工具面无冲突；冲突说明 ${bad.documentId} 检出 ${bad.conflicts.length} 条冲突（${conflictTypes}：开票/税务申报宣称 + 不存在的工具 ${unknown.tool}）→ 以工具面为准（authority=tool-surface），责任人 ${bad.responsible.owner}（${bad.responsible.role}）按工具面逐条修正；工具契约 canonical.brief 声明 No direct posting, funds execution or invoicing（仓内样本，story 保持 draft）`;
   },
 };
 

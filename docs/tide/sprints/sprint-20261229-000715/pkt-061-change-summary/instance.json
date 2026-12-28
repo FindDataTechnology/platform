@@ -1,0 +1,132 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-061-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "基于当前集成分支（8109f332b5，main 基线 4bd46500a9）补齐 erp 故事 us-erp-invoicing-out-of-scope 的场景判据载体：新增开票/税务申报域外边界口径器、如实标注来源的仓内样本 fixture 与 10 条单测，并在 scripts/test-erp-stories.mjs 新增 acc-erp-inv-1 / acc-erp-inv-2 两条可复跑判据——两条均 pass，全部 12 条 ERP 场景判据与 53 条 ERP 单测回归通过。",
+    "changes": [
+      {
+        "area": "lib/erp-invoicing-out-of-scope.js",
+        "description": "新增开票/税务申报域外边界口径器（非账本内核/网关替代）：classifyErpRequest / evaluateErpBoundaryRequest / assertErpRequestInScope 识别开票（发票/开票/invoice/fapiao）与税务申报（税务申报/纳税申报/报税/tax filing/tax return）动作与中英文文本，命中即明确拒绝（decision=rejected、code=OUT_OF_SCOPE、domain=erp），消息说明「不属 ERP 账本域」并引用 domains.json 第二条边界「开票/税务申报不自研、当前不提供」，artifacts.invoiceDocuments/taxFilingDrafts 均为空、generatedArtifacts 为空、sideEffects=false；未命中返回 not_out_of_scope（不构成允许性判断）。handleErpBoundaryRequest 处理任一账本环境请求并核对账本逐字节不变、无开票单据/申报草稿；findInvoicingArtifacts 扫描并拒绝含开票单据/申报草稿的脏账本；非法请求/账本形状 fail-closed。"
+      },
+      {
+        "area": "lib/erp-invoicing-out-of-scope.js（工具面与外部说明对照）",
+        "description": "buildErpToolSurface 从 lib/wire-tool-risk.js 的 fd-erp-ledger-mcp 风险面与 market-annotations.json 工具契约面构建实际工具面快照（两面工具集不一致抛 TOOL_SURFACE_MISMATCH、缺失抛 TOOL_SURFACE_MISSING），核出 37 个工具中没有开票/税务申报工具；checkExternalDescription 把一篇引用 ERP 能力的外部说明逐条对照实际工具面：否定式陈述不算宣称、引用工具须在工具面内，无冲突 consistent=true；一旦冲突（宣称开票/税务申报或引用工具面不存在的工具）则以工具面为准（authority=tool-surface），逐条给出修正动作并要求责任人（owner 缺失抛 CORRECTION_OWNER_REQUIRED）。"
+      },
+      {
+        "area": "test/fixtures/erp/invoicing-out-of-scope.json；test/erp-invoicing-out-of-scope.test.mjs",
+        "description": "新增仓内判据样本 fixture：两个账本环境（acme demo / northwind production）、8 条开票/税务申报域外请求、5 条不应误拒的账本请求、两篇外部说明（与工具面一致 / 含开票与税务申报宣称及不存在工具 run_payroll 的冲突说明），并显式标注「不是线上网关拒绝实测回执、story 保持 draft」；新增 10 条单测覆盖边界口径对齐、动作与中英文文本识别、未误拒（billing 计费≠开票）、明确拒绝且无开票单据/申报草稿与账本无副作用、非法形状 fail-closed、37 工具面无开票/税务申报工具、外部说明无冲突/冲突以工具面为准并有责任人修正、market-catalog fd-erp-ledger-mcp 描述（含否定式开票声明）与工具面无冲突。"
+      },
+      {
+        "area": "scripts/test-erp-stories.mjs",
+        "description": "导入 lib/erp-invoicing-out-of-scope.js 并新增 us-erp-invoicing-out-of-scope.acc-erp-inv-1（锚定 domains.json 边界第二条、market-catalog 开票/税务不自研声明、37 工具实际工具面、两个账本环境 × 8 条域外请求全部明确拒绝且未生成开票单据/申报草稿、账本逐字节不变、5 条账本请求未误拒、assertErpRequestInScope 抛 OUT_OF_SCOPE）与 .acc-erp-inv-2（一致说明无冲突；冲突说明检出开票/税务申报宣称与不存在工具 → authority=tool-surface 且由 owner 责任人修正；工具契约 canonical.brief 声明不含开票）两条场景判据；同步更新文件头说明与证据源。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-061-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（summary/changes/verification/risks/followUps、refs、changelog），status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-erp-stories.mjs --story us-erp-invoicing-out-of-scope --scenario acc-erp-inv-1",
+        "result": "pass us-erp-invoicing-out-of-scope.acc-erp-inv-1: 开票/税务申报域外拒绝：边界「开票/税务申报不自研、当前不提供」+ 实际工具面 37 个工具无开票/税务申报工具；2 个账本环境 × 8 条域外请求（覆盖 invoicing/tax_filing）= 16 次请求全部明确拒绝并说明不属 ERP 账本域，未生成开票单据或申报草稿、账本逐字节不变；5 条账本请求未被误拒；assertErpRequestInScope 抛 OUT_OF_SCOPE（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-erp-stories.mjs --story us-erp-invoicing-out-of-scope --scenario acc-erp-inv-2",
+        "result": "pass us-erp-invoicing-out-of-scope.acc-erp-inv-2: 外部说明对照实际工具面：工具面 37 个工具无开票/税务申报能力；一致说明 ext-erp-ledger-overview-2026-12-28（4 条宣称，含否定式「开票/税务申报不自研、当前不提供」）与工具面无冲突；冲突说明 ext-erp-sales-brief-2026-12-28 检出 3 条冲突（OUT_OF_SCOPE_CLAIM/UNKNOWN_TOOL）→ 以工具面为准（authority=tool-surface），责任人 ERP 销售支持责任人按工具面逐条修正；工具契约 canonical.brief 声明 No direct posting, funds execution or invoicing（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/erp-invoicing-out-of-scope.test.mjs",
+        "result": "tests 10 / pass 10 / fail 0（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "for all 12 ERP story/scenario pairs: node scripts/test-erp-stories.mjs --story <story> --scenario <scenario>",
+        "result": "既有 10 条（us-erp-ledger-balance / us-erp-three-way-match / us-erp-balance-drilldown / us-erp-credit-exposure / us-erp-demo-tenant-replay）与新 2 条（us-erp-invoicing-out-of-scope）全部 pass（12/12，退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/erp-*.test.mjs",
+        "result": "tests 53 / pass 53 / fail 0（5 个 ERP 测试文件，退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'validateObjectDocument({ worktree: process.cwd(), doc: pkt-061 change-summary object doc })'（lib/development-doc-objects.js）",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；errors=[]，退出码 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "ERP 产品本体与账本内核在 erp.finddatatech.cloud / fd-erp-ledger-mcp，本包按仓内既有 ERP 故事约定只提供场景判据口径器、仓内 fixture 样本与探针；fixture 请求/外部说明为仓内判据样本，不是线上网关拒绝实测回执，也未修改 product-blueprints/erp.yaml 或 openspec 历史归档，故事 status 保持 draft。",
+      "工具面断言按当前 fd-erp-ledger-mcp 的 37 个工具固定计数；若上游工具面增删工具，需要同步刷新 lib/wire-tool-risk.js 与 market-annotations.json 并复核本判据。",
+      "上次 land 失败的冲突文件（lib/rbac-host-routes.js、rbac/services/facet-host.json、server.js）本包均未触碰；本次改动仅限新增口径器/fixture/单测与 scripts/test-erp-stories.mjs、change-summary 对象实例，与最新 main/集成分支无交集。",
+      "未运行全量单测套件（仓库约定只跑改动直接相关的 ERP 测试）。"
+    ],
+    "followUps": [
+      "后续拿到 fd-erp-ledger-mcp 网关侧真实开票/税务申报拒绝回执后，替换 fixture 的仓内样本来源说明，并由 Tide gate 按真实证据结算故事状态。",
+      "若产品侧希望在 ERP 领域路由/网关入口直接复用本拒绝口径，可在对应入口接入 evaluateErpBoundaryRequest / assertErpRequestInScope，避免各入口重复实现边界判断。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "erp-invoicing-out-of-scope-lib",
+      "path": "../../../../../lib/erp-invoicing-out-of-scope.js"
+    },
+    {
+      "id": "erp-invoicing-out-of-scope-fixture",
+      "path": "../../../../../test/fixtures/erp/invoicing-out-of-scope.json"
+    },
+    {
+      "id": "erp-invoicing-out-of-scope-test",
+      "path": "../../../../../test/erp-invoicing-out-of-scope.test.mjs"
+    },
+    {
+      "id": "erp-stories-probe",
+      "path": "../../../../../scripts/test-erp-stories.mjs"
+    },
+    {
+      "id": "erp-domain-description",
+      "path": "../../../../../web/public/domains.json"
+    },
+    {
+      "id": "erp-ledger-catalog",
+      "path": "../../../../../market-catalog.json"
+    },
+    {
+      "id": "erp-ledger-annotations",
+      "path": "../../../../../market-annotations.json"
+    },
+    {
+      "id": "erp-ledger-tool-risk",
+      "path": "../../../../../lib/wire-tool-risk.js"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-061 收口：基于当前工作树落地 us-erp-invoicing-out-of-scope 场景判据载体（域外边界口径器 + 工具面对照 + 仓内 fixture + 10 条单测 + 2 条场景判据），填入真实验证输出与 refs，status 置 review"
+    }
+  ]
+}
