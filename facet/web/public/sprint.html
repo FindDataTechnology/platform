@@ -1171,6 +1171,14 @@
       }).join("");
       sections.push('<div class="d-section"><h3>阶段进度（' + stageProg.filter((s) => s.status === "done").length + '/' + stageProg.length + '）</h3><ul class="d-list">' + stageRows + '</ul></div>');
     }
+    const reopenHistory = (Array.isArray(p.stageHistory) ? p.stageHistory : []).filter((h) => h && h.stageId);
+    if (reopenHistory.length) {
+      const historyRows = reopenHistory.slice().reverse().map((h) => {
+        const oldStates = (Array.isArray(h.stageResults) ? h.stageResults : []).map((r) => r && r.stage ? r.stage + ":" + (r.status || "?") : "").filter(Boolean).join("、");
+        return '<li>' + esc(String(h.at || "").slice(0, 19).replace("T", " ")) + ' · 回退到 <span class="tag">' + esc(h.stageId) + '</span> · by ' + esc(h.by || "operator") + (h.note ? ' · ' + esc(String(h.note).slice(0, 120)) : "") + (oldStates ? ' <span class="muted mono">旧结果：' + esc(oldStates) + '</span>' : "") + '</li>';
+      }).join("");
+      sections.push('<div class="d-section"><h3>阶段回退记录（' + reopenHistory.length + '）</h3><ul class="d-list">' + historyRows + '</ul></div>');
+    }
     const gateList = Array.isArray(p.gateResults) && p.gateResults.length
       ? p.gateResults
       : (Array.isArray(method.gates) ? method.gates.map((g) => ({ ...g, status: "pending", detail: "尚未执行" })) : []);

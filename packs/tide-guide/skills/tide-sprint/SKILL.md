@@ -5,14 +5,14 @@ allowed-tools: Bash(facet:*), Bash(tide:*), Bash(node:*), Bash(git:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.28.0"
+  version: "1.29.0"
 ---
 
 # 快捷开发模式（tide-sprint）
 
 > **第 0 步：入口自检**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide` 逐级试；档位与降级见 `tide-onboard`。
 
-`tide-sprint` 是开发模式插件驱动的快速迭代面：`modes/<id>/mode.json` 声明实时扫描来源、story 分组方式、并发/批量上限、执行默认值、提示词、辅助材料、固定模板文档计划与可选 `method`（阶段 `stages` / 可执行门禁 `gates` / 角色 `roles` / 记忆与 A2A `bindings`；`a2a.roleEndpoints` 可按阶段责任角色路由通知）；`documents[].stage` 必须引用 method 声明的 stage。内置模式：`fast-sprint`（Scrum 敏捷交付）、`bdd`、`spec-driven`、`ddd`、`discovery`、`tdd`、`hybrid`（阶段级组合 Discovery→DDD→BDD→TDD→验证→DevOps）。阶段可选声明 `method` 与 `practices`，用于在同一模式内表达阶段级方法选择；`method.stageExecution: "serial"` 可按阶段断点逐段执行（`hybrid` 已启用：每阶段独立提示词/提交/阶段门禁，记录 `stageIndex/stageResults`，阶段提示词注入已完成阶段交接（摘要/commit/文档状态）与当前阶段上次阻断上下文，中间门禁阻断时保留 worktree/session，审批后继续下一阶段；未完成阶段的包不会被 cleanup/回收/集成）。内核共用 worktree、持久 ACP 会话、额度续跑、串行集成、自动落地与 `/sprint` 看板。它不是 backlog 波次（单 change 派发走 `tide-dispatch`），也不替代 deep 车道的目标契约与厚 change（见 `tide-flow`）。
+`tide-sprint` 是开发模式插件驱动的快速迭代面：`modes/<id>/mode.json` 声明实时扫描来源、story 分组方式、并发/批量上限、执行默认值、提示词、辅助材料、固定模板文档计划与可选 `method`（阶段 `stages` / 可执行门禁 `gates` / 角色 `roles` / 记忆与 A2A `bindings`；`a2a.roleEndpoints` 可按阶段责任角色路由通知）；`documents[].stage` 必须引用 method 声明的 stage。内置模式：`fast-sprint`（Scrum 敏捷交付）、`bdd`、`spec-driven`、`ddd`、`discovery`、`tdd`、`hybrid`（阶段级组合 Discovery→DDD→BDD→TDD→验证→DevOps）。阶段可选声明 `method` 与 `practices`，用于在同一模式内表达阶段级方法选择；`method.stageExecution: "serial"` 可按阶段断点逐段执行（`hybrid` 已启用：每阶段独立提示词/提交/阶段门禁，记录 `stageIndex/stageResults`，阶段提示词注入已完成阶段交接（摘要/commit/文档状态）与当前阶段上次阻断上下文，中间门禁阻断时保留 worktree/session，审批后继续下一阶段；未集成包可用 `facet sprint reopen --id <id> --packet <pkt> --stage <stageId> [--by who] [--note text] [--force]` 回退到指定阶段重做（worktree 默认必须干净，旧提交与旧阶段结果存入 `stageHistory` 审计，integrated/landed 冻结）；未完成阶段的包不会被 cleanup/回收/集成）。内核共用 worktree、持久 ACP 会话、额度续跑、串行集成、自动落地与 `/sprint` 看板。它不是 backlog 波次（单 change 派发走 `tide-dispatch`），也不替代 deep 车道的目标契约与厚 change（见 `tide-flow`）。
 
 ## 何时用
 - 用户要「快速迭代 / 快捷开发模式 / 开发模式插件 / 多 story 高并发实现 / 让泵自动消耗实时缺口」。
@@ -47,7 +47,7 @@ facet sprint status --id <sprintId>
 
 ## 看进度与运行态
 - 看板：`http://127.0.0.1:3155/sprint`（`#/dashboards` → Tide 快速冲刺看板）；顶部以批次 `name` 为主标题、`sprintId` 为副标题，并显示开发模式、开发方法（阶段/门禁数）、辅助材料份数、文档计划与 Story 分组数；卡片显示每包阶段/门禁/文档进度，详情显示阶段进度、方法门禁（含 check/detail）、文档产出（路径与 present/missing/invalid/unverified，对象文档显示 instance.json 与校验错误）、记忆绑定与 A2A 上报结果。批次可用 `--name` 显式命名，否则按 `storyGroups` 自动命名；API/CLI 返回 `name` 与 `nameSource`（`explicit|auto`）。
-- 只读 API：`GET /api/tide/sprint`（`?id=<sprintId>`、`?status=running,queued`、`?view=summary`）；接口顶层含 `modeStats`（按模式汇总的历史效果），`selected.modePlugin` 含 `materials`、`documents`（含 `format`）与 `method`（含 bindings），packet 带 `documents`、`stageProgress`（含阶段结果投影 `marker/summary/commitSha/gateBlocking/detail`）、`responsibility`（当前/阻断阶段责任角色与职责）、`stageIndex/stageResults`（serial 阶段执行游标与每阶段提交/门禁结果）、`gateResults`、`documentResults`（对象文档含 `object` 校验详情）、`documentProgress`（含 `invalid`）、`gateApprovals`/`gateApprovalLog`（人工/judge 裁决记录）、`gateJudgeRuns`（judge 自动评审运行记录）/`gateResults[].judge`（裁决摘要/findings/runner）、`capabilities.approve`（当前是否暴露本地审批写面）、`memoryBinding`、`a2aNotification`（含 `routedBy/roleId/endpoint` 路由记录）；`selected` 与 `sprints[]` 均带 `name`/`nameSource`。
+- 只读 API：`GET /api/tide/sprint`（`?id=<sprintId>`、`?status=running,queued`、`?view=summary`）；接口顶层含 `modeStats`（按模式汇总的历史效果），`selected.modePlugin` 含 `materials`、`documents`（含 `format`）与 `method`（含 bindings），packet 带 `documents`、`stageProgress`（含阶段结果投影 `marker/summary/commitSha/gateBlocking/detail`）、`responsibility`（当前/阻断阶段责任角色与职责）、`stageIndex/stageResults/stageHistory`（阶段回退审计记录）（serial 阶段执行游标与每阶段提交/门禁结果）、`gateResults`、`documentResults`（对象文档含 `object` 校验详情）、`documentProgress`（含 `invalid`）、`gateApprovals`/`gateApprovalLog`（人工/judge 裁决记录）、`gateJudgeRuns`（judge 自动评审运行记录）/`gateResults[].judge`（裁决摘要/findings/runner）、`capabilities.approve`（当前是否暴露本地审批写面）、`memoryBinding`、`a2aNotification`（含 `routedBy/roleId/endpoint` 路由记录）；`selected` 与 `sprints[]` 均带 `name`/`nameSource`。
 - 运行脉搏：`~/.facet/dispatch/sprint.heartbeat`（含 `devMode`/`capacity`/`freeMb`/`phase`）与 `sprint-runner.json`；模式优先级 `TIDE_DEV_MODE` / `TIDE_SPRINT_DEV_MODE` > `~/.facet/dispatch/dev-mode` > 默认 `fast-sprint`。
 
 ## Handle states

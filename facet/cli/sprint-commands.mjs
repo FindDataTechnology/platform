@@ -73,6 +73,7 @@ const USAGE = [
   "facet sprint recover --id sprintId [--dir dir]",
   "facet sprint cleanup --id sprintId [--dir dir]",
   "facet sprint approve --id sprintId --packet pkt-001 --gate <gateId> [--by who] [--note text] [--revoke] [--dir dir]",
+  "facet sprint reopen --id sprintId --packet pkt-001 --stage <stageId> [--by who] [--note text] [--force] [--dir dir]",
   "facet sprint judge --id sprintId --packet pkt-001 --gate <gateId> [--command '...' | --harness doubao] [--rubric text] [--timeout-ms 600000] [--dir dir]",
   "facet sprint integrate --id sprintId [--verify-command '...'] [--only pkt-001,pkt-002] [--dir dir]",
   "facet sprint land --id sprintId [--remote gitee] [--verify-command '...'] [--dir dir]",
@@ -2210,6 +2211,169 @@ function runApprove({ flags }) {
   };
 }
 
+function runReopen({ flags }) {
+  const sprint = loadRecordOrThrow(flags);
+  const dir = flags.dir ? path.resolve(flags.dir) : null;
+  const packetId = String(flags.packet ?? "").trim();
+  if (!packetId) throw Object.assign(new Error("reopen requires --packet packetId"), { code: "USAGE" });
+  const packet = (sprint.packets ?? []).find((p) => p.id === packetId);
+  if (!packet) throw Object.assign(new Error("packet not found: " + packetId), { code: "PACKET_NOT_FOUND", details: { packetId } });
+  if (packet.status === "integrated" || packet.status === "landed") {
+    throw Object.assign(new Error(`packet ${packetId} is already ${packet.status}; reopening is frozen`), {
+      code: "PACKET_ALREADY_INTEGRATED",
+      details: { packetId, status: packet.status },
+    });
+  }
+  const method = sprint.modeSnapshot?.method ?? sprint.modePlugin?.method ?? null;
+  if (!isSerialStageExecution(method)) {
+    throw Object.assign(new Error("reopen requires a serial stageExecution mode"), { code: "REOPEN_NOT_SERIAL" });
+  }
+  const stages = method.stages;
+  const stageId = String(flags.stage ?? "").trim();
+  if (!stageId) throw Object.assign(new Error("reopen requires --stage stageId"), { code: "USAGE" });
+  const idx = stages.findIndex((s) => s.id === stageId);
+  if (idx < 0) {
+    throw Object.assign(new Error(`stage not found in mode: ${stageId}`), { code: "STAGE_NOT_FOUND", details: { stageId, stages: stages.map((s) => s.id) } });
+  }
+  const currentIdx = stageIndexForPacket(packet, method);
+  if (idx > currentIdx) {
+    throw Object.assign(new Error(`stage ${stageId} has not been reached yet (current stage index=${currentIdx})`), {
+      code: "STAGE_NOT_REACHED",
+      details: { stageId, stageIndex: idx, currentStageIndex: currentIdx },
+    });
+  }
+  const results = Array.isArray(packet.stageResults) ? packet.stageResults : [];
+  if (idx === currentIdx && !results[idx] && packet.status === "queued") {
+    throw Object.assign(new Error(`stage ${stageId} has no recorded attempt to reopen`), {
+      code: "STAGE_NOT_STARTED",
+      details: { stageId, stageIndex: idx, status: packet.status },
+    });
+  }
+  const wt = packet.worktree;
+  if (!wt || !fs.existsSync(wt)) {
+    throw Object.assign(new Error("packet worktree is missing: " + String(wt ?? "")), { code: "WORKTREE_MISSING", details: { packetId } });
+  }
+  const dirty = dirtyEntries(wt);
+  if (dirty.length && !flags.force) {
+    throw Object.assign(new Error(`packet worktree has uncommitted changes; commit or discard them before reopen (or pass --force)`), {
+      code: "WORKTREE_DIRTY",
+      details: { packetId, files: dirty.slice(0, 30) },
+    });
+  }
+  let priorCommit = null;
+  for (let j = idx - 1; j >= 0; j -= 1) {
+    if (results[j]?.commitSha) { priorCommit = results[j].commitSha; break; }
+  }
+  if (!priorCommit) priorCommit = packet.baseSha ?? sprint.baseSha ?? null;
+  if (!priorCommit) {
+    throw Object.assign(new Error("cannot resolve commit before reopened stage"), { code: "ISOLATED_BASE_MISSING", details: { packetId, stageId } });
+  }
+  const currentHead = tryGit(wt, ["rev-parse", "HEAD"]);
+  if (!currentHead) {
+    throw Object.assign(new Error("cannot read packet worktree HEAD"), { code: "WORKTREE_HEAD_UNREADABLE", details: { packetId } });
+  }
+  if (!gitIsAncestor(wt, priorCommit, currentHead)) {
+    throw Object.assign(new Error("stage base commit is not an ancestor of packet HEAD"), {
+      code: "STAGE_BASE_NOT_ANCESTOR",
+      details: { packetId, stageId, priorCommit, currentHead },
+    });
+  }
+  const now = Date.now();
+  const at = new Date(now).toISOString();
+  const actor = String(flags.by ?? "operator").trim().slice(0, 80) || "operator";
+  const note = String(flags.note ?? "").trim().slice(0, 500);
+  const backupRef = `refs/facet/reopen/${sprint.sprintId}/${packetId}/${now}`;
+  const backup = tryGitWithError(wt, ["update-ref", backupRef, currentHead]);
+  if (!backup.ok) {
+    throw Object.assign(new Error("failed to preserve pre-reopen commit: " + (backup.stderr || "git update-ref failed")), {
+      code: "REOPEN_BACKUP_FAILED",
+      details: { packetId, currentHead, backupRef },
+    });
+  }
+  const reset = tryGitWithError(wt, ["reset", "--hard", priorCommit]);
+  if (!reset.ok) {
+    throw Object.assign(new Error("failed to reset packet worktree: " + (reset.stderr || "git reset failed")), {
+      code: "REOPEN_ROLLBACK_FAILED",
+      details: { packetId, priorCommit, backupRef },
+    });
+  }
+  let cleanWarning = null;
+  if (dirty.length && flags.force) {
+    const clean = tryGitWithError(wt, ["clean", "-fd"]);
+    if (!clean.ok) cleanWarning = clean.stderr || "git clean failed";
+  }
+  const oldResults = results.slice(idx).map((r) => (r && typeof r === "object" ? JSON.parse(JSON.stringify(r)) : r));
+  const historyEntry = {
+    at,
+    by: actor,
+    note,
+    action: "reopen",
+    stageId,
+    stageIndex: idx,
+    fromStageIndex: currentIdx,
+    fromCommit: currentHead,
+    restoredCommit: priorCommit,
+    backupRef,
+    stageResults: oldResults,
+  };
+  packet.stageHistory = [...(Array.isArray(packet.stageHistory) ? packet.stageHistory : []), historyEntry].slice(-20);
+  packet.stageResults = results.slice(0, idx);
+  packet.stageIndex = idx;
+  packet.status = "queued";
+  packet.lastError = null;
+  packet.resultMarker = null;
+  packet.summary = null;
+  packet.commitSha = priorCommit === (packet.baseSha ?? sprint.baseSha) ? null : priorCommit;
+  packet.changedFiles = (tryGit(wt, ["diff", "--name-only", `${sprint.baseSha}..HEAD`]) || "").split(/\r?\n/).filter(Boolean);
+  const reopenedGateIds = [];
+  if (Array.isArray(packet.gateResults)) {
+    packet.gateResults = packet.gateResults.map((g) => {
+      const gi = stages.findIndex((s) => s.id === g?.stage);
+      if (gi < idx) return g;
+      reopenedGateIds.push(g.id);
+      const { judge: _judge, ...rest } = g;
+      return { ...rest, status: "pending", blocking: false, detail: "阶段回退后待重新评估" };
+    });
+  }
+  const prevApprovals = packet.gateApprovals && typeof packet.gateApprovals === "object" ? { ...packet.gateApprovals } : {};
+  for (const gateId of reopenedGateIds) {
+    if (Object.hasOwn(prevApprovals, gateId)) {
+      delete prevApprovals[gateId];
+      packet.gateApprovalLog = [
+        ...(Array.isArray(packet.gateApprovalLog) ? packet.gateApprovalLog : []),
+        { gateId, approved: false, by: actor, note: `阶段回退（${stageId}）自动撤销${note ? `：${note}` : ""}`, at, reason: "stage_reopen" },
+      ].slice(-100);
+    }
+  }
+  packet.gateApprovals = prevApprovals;
+  if (Array.isArray(packet.documentResults)) {
+    packet.documentResults = packet.documentResults.map((d) => {
+      const di = stages.findIndex((s) => s.id === d?.stage);
+      if (di < idx) return d;
+      const { object: _object, ...rest } = d;
+      return { ...rest, status: "pending", detail: "阶段回退后待重新产出" };
+    });
+  }
+  refreshSprintStats(sprint);
+  if (flags.file) fs.writeFileSync(path.resolve(flags.file), JSON.stringify(sprint, null, 2) + "\n", "utf8");
+  else saveSprintRecord(sprint, { dir });
+  return {
+    ok: true,
+    sprintId: sprint.sprintId,
+    packetId,
+    stageId,
+    stageIndex: idx,
+    previousStageIndex: currentIdx,
+    previousCommit: currentHead,
+    restoredCommit: priorCommit,
+    backupRef,
+    ...(cleanWarning ? { warning: cleanWarning } : {}),
+    packetStatus: packet.status,
+    stageHistory: packet.stageHistory,
+    stats: summarizeSprintPackets(sprint.packets),
+  };
+}
+
 async function runIntegrate({ flags }) {
   const sprint = loadRecordOrThrow(flags);
   const dir = flags.dir ? path.resolve(flags.dir) : null;
@@ -2428,6 +2592,7 @@ export async function sprintMain(argv = [], deps = {}) {
     else if (cmd === "recover") result = runRecover({ flags });
     else if (cmd === "cleanup") result = runCleanup({ flags });
     else if (cmd === "approve") result = runApprove({ flags });
+    else if (cmd === "reopen") result = runReopen({ flags });
     else if (cmd === "judge") result = runJudge({ flags, deps });
     else if (cmd === "integrate") result = await runIntegrate({ flags });
     else if (cmd === "land") result = await runLand({ flags });

@@ -1092,6 +1092,118 @@ test("serial stage execution pauses at stage gates, preserves worktree, and resu
     assert.equal(fs.existsSync(path.join(pkt.worktree, "stage-0.txt")), true);
     assert.equal(fs.existsSync(path.join(pkt.worktree, "stage-1.txt")), true);
     assert.equal(pkt.gateResults.find((g) => g.id === "land-docs").status, "passed");
+    const landedCommit = pkt.commitSha;
+    const packetWorktree = pkt.worktree;
+    assert.ok(pkt.gateApprovals["discover-review"], "discover-review approval should exist before reopen");
+
+    // Reopen is fail-closed on unknown stage or dirty worktree.
+    r = await runSprintCli([
+      "reopen", "--id", "serial-flow", "--packet", "pkt-001", "--stage", "missing-stage", "--dir", store,
+    ]);
+    assert.equal(r.code, 1);
+    assert.equal(r.err.error.code, "STAGE_NOT_FOUND");
+    fs.writeFileSync(path.join(packetWorktree, "dirty-note.txt"), "uncommitted\n");
+    r = await runSprintCli([
+      "reopen", "--id", "serial-flow", "--packet", "pkt-001", "--stage", "discover", "--dir", store,
+    ]);
+    assert.equal(r.code, 1);
+    assert.equal(r.err.error.code, "WORKTREE_DIRTY");
+    fs.rmSync(path.join(packetWorktree, "dirty-note.txt"));
+
+    // Explicit reopen: rolls back worktree to before discover, keeps audit snapshot, resets approvals/gates and queues rework.
+    r = await runSprintCli([
+      "reopen", "--id", "serial-flow", "--packet", "pkt-001", "--stage", "discover",
+      "--by", "alice", "--note", "发现探索假设不成立，需要重新探索", "--dir", store,
+    ]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.ok, true);
+    assert.equal(r.out.stageId, "discover");
+    assert.equal(r.out.stageIndex, 0);
+    assert.equal(r.out.previousCommit, landedCommit);
+    assert.equal(r.out.restoredCommit, r.out.stageHistory[0].restoredCommit);
+    assert.equal(r.out.packetStatus, "queued");
+    assert.equal(git(packetWorktree, ["rev-parse", "HEAD"]), r.out.restoredCommit);
+    assert.equal(git(packetWorktree, ["cat-file", "-t", r.out.backupRef]), "commit", "pre-reopen commit must be preserved under backup ref");
+    assert.equal(fs.existsSync(path.join(packetWorktree, "stage-0.txt")), false);
+    assert.equal(fs.existsSync(path.join(packetWorktree, "stage-1.txt")), false);
+    shown = await runSprintCli(["show", "--id", "serial-flow", "--dir", store]);
+    pkt = shown.out.packets[0];
+    assert.equal(pkt.status, "queued");
+    assert.equal(pkt.stageIndex, 0);
+    assert.equal(pkt.stageResults.length, 0);
+    assert.equal(pkt.stageHistory.length, 1);
+    assert.equal(pkt.stageHistory[0].stageId, "discover");
+    assert.equal(pkt.stageHistory[0].by, "alice");
+    assert.match(pkt.stageHistory[0].note, /探索假设不成立/);
+    assert.equal(pkt.stageHistory[0].stageResults.length, 2);
+    assert.deepEqual(pkt.stageHistory[0].stageResults.map((x) => x.status), ["passed", "passed"]);
+    assert.equal(pkt.gateApprovals["discover-review"], undefined);
+    assert.equal(pkt.gateApprovalLog.some((e) => e.reason === "stage_reopen" && e.gateId === "discover-review"), true);
+    assert.equal(pkt.gateResults.find((g) => g.id === "discover-docs").status, "pending");
+    assert.equal(pkt.gateResults.find((g) => g.id === "land-docs").status, "pending");
+    const apiReopened = readSprintSnapshot({ dir: store, env: {}, id: "serial-flow" });
+    const reopenedApiPacket = apiReopened.selected.packets.find((p) => p.id === "pkt-001");
+    assert.equal(reopenedApiPacket.stageHistory.length, 1);
+    assert.equal(reopenedApiPacket.stageHistory[0].backupRef, r.out.backupRef);
+
+    // Re-running after reopen executes discover again with explicit reopen context.
+    r = await runSprintCli([
+      "run", "--id", "serial-flow", "--dir", store, "--capacity", "1", "--timeout-ms", "5000",
+      "--no-auto-integrate", "--no-auto-land",
+    ], {
+      runChatTurn: async ({ packet, prompt }) => {
+        prompts.push({ stageIndex: packet.stageIndex, prompt });
+        assert.equal(packet.stageIndex, 0);
+        const doc = (packet.documents ?? []).find((d) => d.stage === "discover");
+        completeChangeSummaryObject(packet.worktree, doc, packet.id);
+        fs.writeFileSync(path.join(packet.worktree, "stage-0-v2.txt"), "stage 0 v2\n");
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nstage v2 done", sessionId: "sid-serial" } };
+      },
+      sleep: async () => {},
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(prompts.length, 3);
+    assert.equal(prompts[2].stageIndex, 0);
+    assert.match(prompts[2].prompt, /本阶段曾被阶段回退/);
+    assert.match(prompts[2].prompt, /发现探索假设不成立，需要重新探索/);
+    shown = await runSprintCli(["show", "--id", "serial-flow", "--dir", store]);
+    pkt = shown.out.packets[0];
+    assert.equal(pkt.status, "verify_failed");
+    assert.equal(pkt.stageResults[0].status, "blocked");
+    assert.match(pkt.stageResults[0].summary, /stage v2 done/);
+
+    // Approve intermediate gate again and redo land stage, then integrate normally.
+    r = await runSprintCli([
+      "approve", "--id", "serial-flow", "--packet", "pkt-001", "--gate", "discover-review",
+      "--by", "alice", "--note", "重新探索通过", "--dir", store,
+    ]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    r = await runSprintCli([
+      "run", "--id", "serial-flow", "--dir", store, "--capacity", "1", "--timeout-ms", "5000",
+      "--no-auto-integrate", "--no-auto-land",
+    ], {
+      runChatTurn: async ({ packet, prompt }) => {
+        prompts.push({ stageIndex: packet.stageIndex, prompt });
+        assert.equal(packet.stageIndex, 1);
+        const doc = (packet.documents ?? []).find((d) => d.stage === "land");
+        completeChangeSummaryObject(packet.worktree, doc, packet.id);
+        fs.writeFileSync(path.join(packet.worktree, "stage-1-v2.txt"), "stage 1 v2\n");
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nland v2 done", sessionId: "sid-serial" } };
+      },
+      sleep: async () => {},
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.match(prompts[3].prompt, /已完成阶段交接/);
+    assert.match(prompts[3].prompt, /stage v2 done/);
+    shown = await runSprintCli(["show", "--id", "serial-flow", "--dir", store]);
+    pkt = shown.out.packets[0];
+    assert.equal(pkt.status, "awaiting_integration");
+    assert.equal(pkt.stageIndex, 2);
+    assert.deepEqual(pkt.stageResults.map((x) => x.stage), ["discover", "land"]);
+    assert.equal(pkt.stageHistory.length, 1);
+    assert.equal(pkt.gateApprovals["discover-review"].note, "重新探索通过");
+    assert.equal(fs.existsSync(path.join(pkt.worktree, "stage-0-v2.txt")), true);
+    assert.equal(fs.existsSync(path.join(pkt.worktree, "stage-1-v2.txt")), true);
 
     r = await runSprintCli(["integrate", "--id", "serial-flow", "--dir", store]);
     assert.equal(r.code, 0, JSON.stringify(r));
@@ -1099,6 +1211,13 @@ test("serial stage execution pauses at stage gates, preserves worktree, and resu
     shown = await runSprintCli(["show", "--id", "serial-flow", "--dir", store]);
     pkt = shown.out.packets[0];
     assert.equal(pkt.status, "integrated");
+
+    r = await runSprintCli([
+      "reopen", "--id", "serial-flow", "--packet", "pkt-001", "--stage", "discover",
+      "--by", "alice", "--note", "集成后不允许回退", "--dir", store,
+    ]);
+    assert.equal(r.code, 1);
+    assert.equal(r.err.error.code, "PACKET_ALREADY_INTEGRATED");
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
     fs.rmSync(store, { recursive: true, force: true });
