@@ -77,16 +77,16 @@ test("buildObjectLibrary summarises pinned templates, mode plans and linked doma
   assert.equal(lib.counts.capabilityAtoms, 103);
   assert.equal(lib.modes.length, 3);
   assert.equal(lib.templates.filter((t) => t.latest).length, 10);
-  assert.equal(lib.counts.capabilitySkillBindings, 90);
-  assert.equal(lib.counts.capabilitiesWithSkills, 39);
-  assert.equal(lib.counts.uniqueBoundSkills, 65);
-  assert.equal(lib.counts.domainCapabilitySkillBindings, 73);
-  assert.equal(lib.counts.domainCapabilitiesWithSkills, 32);
-  assert.equal(lib.counts.domainUniqueBoundSkills, 65);
+  assert.equal(lib.counts.capabilitySkillBindings, 97);
+  assert.equal(lib.counts.capabilitiesWithSkills, 46);
+  assert.equal(lib.counts.uniqueBoundSkills, 72);
+  assert.equal(lib.counts.domainCapabilitySkillBindings, 80);
+  assert.equal(lib.counts.domainCapabilitiesWithSkills, 39);
+  assert.equal(lib.counts.domainUniqueBoundSkills, 72);
   assert.equal(lib.counts.skillCoverageSolutions, 20);
   assert.equal(lib.counts.skillCoverageCapabilities, 96);
-  assert.equal(lib.counts.skillCoverageBound, 32);
-  assert.equal(lib.counts.skillCoverageUnbound, 64);
+  assert.equal(lib.counts.skillCoverageBound, 39);
+  assert.equal(lib.counts.skillCoverageUnbound, 57);
   assert.equal(lib.counts.skillCoverageUnregistered, 0);
   assert.equal(lib.skillCoverage.present, true);
   assert.equal(lib.skillCoverage.consistent, true);
@@ -95,10 +95,9 @@ test("buildObjectLibrary summarises pinned templates, mode plans and linked doma
     "external-service": 20,
     "planned": 13,
     "platform-property": 24,
-    "skill-gap": 7,
   });
   assert.equal(lib.templates.some((t) => t.id === "doc-business-plan" && t.latest), true, "business plan object template should be published");
-  assert.equal(lib.counts.skillCatalogSkills, 88);
+  assert.equal(lib.counts.skillCatalogSkills, 95);
   assert.equal(lib.counts.skillCatalogToolkits, 1);
   assert.equal(lib.counts.skillCatalogWithMcpServers, 59);
   assert.equal(lib.counts.skillCatalogUniqueMcpServers, 14);
@@ -108,7 +107,7 @@ test("buildObjectLibrary summarises pinned templates, mode plans and linked doma
   assert.deepEqual(lib.skillCatalog, {
     schema: "skill-catalog/1",
     generatedAt: lib.skillCatalog.generatedAt,
-    skills: 88,
+    skills: 95,
     toolkits: 1,
     withMcpServers: 59,
     uniqueMcpServers: 14,
@@ -117,18 +116,18 @@ test("buildObjectLibrary summarises pinned templates, mode plans and linked doma
     mcpToolRefs: 336,
   });
   assert.ok(lib.skillCatalog.generatedAt, "skill catalog snapshot carries generatedAt");
-  assert.equal(lib.skillRuntime.skills, 88);
+  assert.equal(lib.skillRuntime.skills, 95);
   assert.equal(lib.skillRuntime.installedPacks, 0);
   assert.equal(lib.skillRuntime.ready, 1);
   assert.equal(lib.skillRuntime.partial, 0);
   assert.equal(lib.skillRuntime.missing, 58);
-  assert.equal(lib.skillRuntime.none, 29);
+  assert.equal(lib.skillRuntime.none, 36);
   assert.equal(lib.skillRuntime.requiredServers, 14);
   assert.equal(lib.skillRuntime.missingServers, 13);
   assert.equal(lib.counts.skillRuntimeInstalledPacks, 0);
   assert.equal(lib.counts.skillRuntimeReady, 1);
   assert.equal(lib.counts.skillRuntimeMissing, 58);
-  assert.equal(lib.counts.skillRuntimeNone, 29);
+  assert.equal(lib.counts.skillRuntimeNone, 36);
   assert.equal(lib.counts.skillRuntimeMissingServers, 13);
 
   const domain = lib.instances.find((i) => i.id === "investment-research-solution");
@@ -442,10 +441,10 @@ test("skill coverage triage is fail-closed when the snapshot is missing or stale
     const missing = buildObjectLibrary({ dir: store, source: "builtin", env: {}, webDist: null });
     assert.equal(missing.skillCoverage.present, false);
     assert.equal(missing.skillCoverage.consistent, false);
-    assert.equal(missing.counts.skillCoverageBound, 32);
-    assert.equal(missing.counts.skillCoverageUnbound, 64);
-    assert.equal(missing.counts.skillCoverageUnregistered, 64);
-    assert.deepEqual(missing.skillCoverage.summary.triageKinds, { unregistered: 64 });
+    assert.equal(missing.counts.skillCoverageBound, 39);
+    assert.equal(missing.counts.skillCoverageUnbound, 57);
+    assert.equal(missing.counts.skillCoverageUnregistered, 57);
+    assert.deepEqual(missing.skillCoverage.summary.triageKinds, { unregistered: 57 });
     const legal = missing.instances.find((i) => i.id === "law-workbench-solution");
     assert.equal(legal.skillCoverage.triageEntries[0].kind, "unregistered");
 
@@ -458,7 +457,7 @@ test("skill coverage triage is fail-closed when the snapshot is missing or stale
     fs.writeFileSync(file, JSON.stringify(doc, null, 2));
     const stale = buildObjectLibrary({ dir: store, source: "builtin", env: {}, webDist: null });
     assert.equal(stale.skillCoverage.consistent, false, "snapshot summary no longer matches live instances");
-    assert.equal(stale.counts.skillCoverageUnbound, 65);
+    assert.equal(stale.counts.skillCoverageUnbound, 58);
     assert.equal(stale.counts.skillCoverageUnregistered, 1);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });

@@ -1,6 +1,6 @@
 {
   "schema": "skill-catalog/1",
-  "generatedAt": "2026-12-28",
+  "generatedAt": "2026-12-29",
   "description": "领域能力方案可引用的运行技能目录快照；由真实技能来源（SKILL.md / pack 与 golden 清单）生成并校验，mcpServers 是真实 MCP server registryName，mcpTools 是技能引用的 MCP tool 名，避免手写漂移。",
   "skills": [
     {
@@ -57,6 +57,17 @@
       "description": "知验台（bench）作为 facet 官方 pack 的装卸与本地资产管理——读 GET /bench/status 判存储绑定状态、读 GET /bench/assets 列本体/尺子/金集/评测套件四类资产（各带 version+digest，断网可读）。当用户说「装/卸知验台」「知验台资产清单」「知验台连哪个存储」「bench 怎么长期管」时使用。",
       "sources": [
         "tide-packs/bench/skills/bench-admin/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
+    },
+    {
+      "id": "brand-pack-binding",
+      "name": "brand-pack-binding",
+      "description": "Brand Pack 绑定与品牌资产核验：为对外物料固定 brandPack id@version，登记 reusedAssets[] / newAssets[] / missingAssets[]，检查品牌层级、禁用表述、模板状态与缺失资产；缺 Brand Pack 时产出最小 v0.1 待用户确认。用于任何对外内容进入方案/制作/审片前绑定品牌资产。",
+      "sources": [
+        "tide-packs/finddata-tide-content/skills/brand-pack-binding/SKILL.md"
       ],
       "mcpServers": [],
       "mcpTools": [],
@@ -181,6 +192,17 @@
       },
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
+    },
+    {
+      "id": "commitment-contract",
+      "name": "commitment-contract",
+      "description": "承诺契约（立契/竞契基础）：把岗位或交付任务写成可裁承诺，写清交付与拒收、判据及其版本、期限与在险额，冻结判据版本并处理组合在险额预算与超预算追加授权。用于承诺市场立契、契约修订、竞契引用同一判据时。",
+      "sources": [
+        "tide-packs/facet-commitment-market/skills/commitment-contract/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
     },
     {
       "id": "company-valuation",
@@ -696,6 +718,17 @@
       "packName": "识律 · 法律自助"
     },
     {
+      "id": "evidence-topic-scout",
+      "name": "evidence-topic-scout",
+      "description": "内容选题立证（选题位 content-scout）：无证据不立题，用证据台账产出带来源与判别依据的选题卡、建议物料 playbook，并显式标出缺口与不立题结论。用于内容立项、热点/评论/业务信号转选题、或检查选题卡是否有可核验证据时。",
+      "sources": [
+        "tide-packs/finddata-tide-content/skills/evidence-topic-scout/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
+    },
+    {
       "id": "facet-chat",
       "name": "facet-chat",
       "description": "在本机跑一轮谦面会话（内建 dsh 或外部 ACP agent，可带 pack 的 persona+技能+MCP，BYOK 不触达平台）。当用户说用 facet 跑一轮、facet chat、本地会话、带 pack 聊时使用。",
@@ -781,6 +814,17 @@
       },
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
+    },
+    {
+      "id": "independent-verdict",
+      "name": "independent-verdict",
+      "description": "独立裁决：非执行者按冻结判据与可复跑证据给出逐条及 overall 的 pass / fail / undecidable 三态结论，记录判据版本、证据引用与过期状态；判据升版或到期即标陈旧，异议走二次裁决与三人合议。用于承诺市场裁决、异议复核与陈旧裁决复跑。",
+      "sources": [
+        "tide-packs/facet-commitment-market/skills/independent-verdict/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
     },
     {
       "id": "industry-chain-analysis",
@@ -1665,6 +1709,17 @@
       "packName": "识律 · 法律工作台"
     },
     {
+      "id": "production-playbooks",
+      "name": "production-playbooks",
+      "description": "六类内容物料生产 playbook（视频 video-promo / PPT deck / Landing Page / 文档 PDF / 图片海报 visual-design / 文章 article）：确认门通过后按物料拆解生产步骤、安全区、品牌资产复用、assetManifest 与 QC 清单，输出成品与送审材料；制作位不自审自放。用于内容制作阶段或选择/执行物料生产规范。",
+      "sources": [
+        "tide-packs/finddata-tide-content/skills/production-playbooks/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
+    },
+    {
       "id": "public-security-response",
       "sources": [
         "packs/legal-solution/06-golden-samples/golden-serious-abilities.json",
@@ -1960,6 +2015,17 @@
       "packName": "识律 · 法律工作台"
     },
     {
+      "id": "steward-team-builder",
+      "name": "steward-team-builder",
+      "description": "主理人团队与建队机制（Builder）：按目标装配主理人/寻队官/计划官/军师/书记等岗位的能力需求与交接矩阵，建队即带知验台本体与可执行验证方案，岗位按需声明记忆/通知/知库/RBAC 权限，实化后暂停并等待用户亲手点火与人批迭代。用于创建、调整或审查主理人团队。",
+      "sources": [
+        "tide-packs/facet-steward-team/skills/steward-team-builder/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
+    },
+    {
       "id": "stock-research-workflow",
       "name": "stock-research-workflow",
       "description": "个股研究全流程工作流（数据-股票包入口技能）。当用户询问一只股票（A股或美股）的投资价值、要求个股分析、财报解读、估值判断或多空辩论时使用。驱动从行情基本面到估值结论的完整研究流程，调用行情工具、数据 MCP 与研究技能。",
@@ -2148,6 +2214,17 @@
       "description": "看 tide 波次与任务的进度、读 gate 结论（能不能合）、按 taskId 读事件轨迹。当用户问 tide 进度/任务跑得怎样/为什么 blocked/gate 过没过/这波收了没时使用。",
       "sources": [
         "tide-packs/tide-guide/skills/tide-status/SKILL.md"
+      ],
+      "mcpServers": [],
+      "mcpTools": [],
+      "mcpToolsByServer": {}
+    },
+    {
+      "id": "treatment-package",
+      "name": "treatment-package",
+      "description": "编导方案包（编导位 content-writer）：基于选题卡与已绑定 Brand Pack 产出定位卡、3 个 3 秒钩子候选（去品牌名测试后选 1）、复用/新增资产清单与对应物料样板清单，并停在用户确认门（内容 / 品牌资产与风格 / 物料样板）。用于方案阶段，不进入制作。",
+      "sources": [
+        "tide-packs/finddata-tide-content/skills/treatment-package/SKILL.md"
       ],
       "mcpServers": [],
       "mcpTools": [],

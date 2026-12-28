@@ -1,0 +1,223 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "commitment-market-solution",
+  "title": "承诺市场能力解决方案（双边可裁）",
+  "version": "1.1.0",
+  "status": "review",
+  "owner": "planning-packs",
+  "domain": "commitment-market",
+  "pack": "facet-commitment-market",
+  "objectType": "document",
+  "kind": "capability-solution",
+  "template": {
+    "id": "doc-capability-solution",
+    "version": "1.1.0",
+    "digest": "sha256:78f045ddb6d32660a2e81c14b29f27f12aca29061c4aa63634758613314b0e76"
+  },
+  "mode": {
+    "id": "solution-design",
+    "stage": "review"
+  },
+  "blocks": {
+    "summary": "承诺市场（commitment-market）把岗位/任务立成可裁承诺，写清交付、拒收、判据版本、期限与在险额，由非执行者按冻结判据裁决并留痕；竞价证据门槛、在险预算与二次裁决为蓝图目标，尚未有目录/端到端回执。",
+    "capabilities": [
+      {
+        "id": "commitment-contract",
+        "summary": "一份承诺写清交付与拒收、判据及其版本、期限与在险额",
+        "status": "declared",
+        "roles": [
+          "buyer",
+          "supplier",
+          "arbiter"
+        ]
+      },
+      {
+        "id": "independent-verdict",
+        "summary": "裁决由非执行者按冻结判据给出 pass/fail/undecidable 三态；判据升版或到期即标陈旧",
+        "status": "declared",
+        "roles": [
+          "arbiter"
+        ]
+      },
+      {
+        "id": "evidence-bound-bid",
+        "summary": "蓝图目标：竞价书与承诺 id、判据版本绑定，每条判据至少一条可复跑证据；引用陈旧裁决的证据不计入",
+        "status": "planned",
+        "roles": [
+          "buyer",
+          "supplier"
+        ]
+      },
+      {
+        "id": "exposure-budget",
+        "summary": "蓝图目标：需求方承诺组合有在险额预算与期限视图；超预算发布必须显式追加授权并留痕，未裁决承诺不得抵扣预算",
+        "status": "planned",
+        "roles": [
+          "buyer"
+        ]
+      },
+      {
+        "id": "dispute-rehearing",
+        "summary": "蓝图目标：异议走二次裁决（未参与首次裁决的裁决者、同一冻结判据）；结论不一致进入三人合议并留痕分歧",
+        "status": "planned",
+        "roles": [
+          "buyer",
+          "supplier",
+          "arbiter"
+        ]
+      }
+    ],
+    "profiles": [
+      {
+        "role": "buyer",
+        "required": [
+          "facet-commitment-market:commitment-contract"
+        ],
+        "optional": [
+          "facet-commitment-market:evidence-bound-bid",
+          "facet-commitment-market:exposure-budget",
+          "facet-commitment-market:dispute-rehearing"
+        ],
+        "budget": {
+          "maxTokens": 6500,
+          "maxOptional": 2
+        },
+        "permissions": [
+          "commitment.create"
+        ]
+      },
+      {
+        "role": "supplier",
+        "required": [
+          "facet-commitment-market:commitment-contract"
+        ],
+        "optional": [
+          "facet-commitment-market:evidence-bound-bid",
+          "facet-commitment-market:dispute-rehearing"
+        ],
+        "budget": {
+          "maxTokens": 5000,
+          "maxOptional": 2
+        },
+        "permissions": [
+          "commitment.bid"
+        ]
+      },
+      {
+        "role": "arbiter",
+        "required": [
+          "facet-commitment-market:independent-verdict"
+        ],
+        "optional": [
+          "facet-commitment-market:commitment-contract",
+          "facet-commitment-market:dispute-rehearing"
+        ],
+        "budget": {
+          "maxTokens": 5000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "verdict.write"
+        ]
+      }
+    ],
+    "evidence": [
+      {
+        "claim": "真实账本 cm-seed20261206：deliver=「一份周报草稿」、refuse 三条、criteria=weekly-report-seed20261206 v1、atRisk=50.0、deadline=2027-06-30（fd-commitment-registry get_commitment，2026-12-06）",
+        "source": "packs/facet-commitment-market/06-golden-samples/domain-entry.json",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "承诺四件齐备（交付/拒收、判据及版本、期限、在险额），裁决三态 pass/fail/undecidable，判据升版或到期即标陈旧",
+        "source": "packs/facet-commitment-market/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "蓝图 O2–O4：竞价书绑定承诺 id 与判据版本且每条判据至少一条可复跑证据；超预算发布需显式追加授权并留痕；异议走二次裁决/三人合议",
+        "source": "packs/facet-commitment-market/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "本机复跑 node check-pack.mjs packs/facet-commitment-market 与 python3 packs/facet-commitment-market/06-golden-samples/verify-golden.py 均通过（2026-12-28）",
+        "source": "packs/facet-commitment-market/06-golden-samples/verify-golden.py",
+        "status": "verified"
+      }
+    ],
+    "gaps": [
+      "不做岗位列表站，也不做简历解析、简历匹配或 ATS 内嵌",
+      "平台不代赔、不做无限责任，也不保证录用；试作必须写清范围、付费与同意三件套",
+      "竞价证据门槛（O2）、在险额预算（O3）、二次裁决（O4）目前是蓝图目标，目录口径未列、尚无带日期端到端回执",
+      "雇主事实语料有缺口：争议文书按标题/案由检索并标注缺口，零命中不等于无争议",
+      "多 MCP（commitment-registry、legal-search、fd-info、wire-build、capability-catalog、recruitment）联合链路尚无本包端到端回执"
+    ],
+    "next_steps": [
+      "跑一条立契→竞价→独立裁决→异议复核的端到端金样本",
+      "把雇主事实语料缺口与零命中不等于无争议写入交付说明",
+      "刷新目录快照与蓝图 v2，复跑校验"
+    ]
+  },
+  "refs": [
+    {
+      "id": "pack-index-yaml",
+      "path": "../../../packs/facet-commitment-market/index.yaml"
+    },
+    {
+      "id": "pack-01-project-canvas-md",
+      "path": "../../../packs/facet-commitment-market/01-project-canvas.md"
+    },
+    {
+      "id": "pack-02-delivery-map-yaml",
+      "path": "../../../packs/facet-commitment-market/02-delivery-map.yaml"
+    },
+    {
+      "id": "pack-03-scenario-journey-md",
+      "path": "../../../packs/facet-commitment-market/03-scenario-journey.md"
+    },
+    {
+      "id": "pack-04-capability-map-mmd",
+      "path": "../../../packs/facet-commitment-market/04-capability-map.mmd"
+    },
+    {
+      "id": "pack-05-glossary-and-rules-yaml",
+      "path": "../../../packs/facet-commitment-market/05-glossary-and-rules.yaml"
+    },
+    {
+      "id": "pack-06-golden-samples-domain-entry-json",
+      "path": "../../../packs/facet-commitment-market/06-golden-samples/domain-entry.json"
+    },
+    {
+      "id": "pack-06-golden-samples-source-index-json",
+      "path": "../../../packs/facet-commitment-market/06-golden-samples/source-index.json"
+    },
+    {
+      "id": "pack-07-acceptance-rubric-yaml",
+      "path": "../../../packs/facet-commitment-market/07-acceptance-rubric.yaml"
+    },
+    {
+      "id": "pack-08-roadmap-and-risks-md",
+      "path": "../../../packs/facet-commitment-market/08-roadmap-and-risks.md"
+    },
+    {
+      "id": "pack-architecture-04-capability-map-c4",
+      "path": "../../../packs/facet-commitment-market/architecture/04-capability-map.c4"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "从 packs/facet-commitment-market 真源生成领域能力解决方案：5 个能力原子 + 3 个岗位档案 + 4 条证据"
+    },
+    {
+      "version": "1.1.0",
+      "change": "升级模板 doc-capability-solution@1.0.0 → doc-capability-solution@1.1.0：为能力原子补充结构化 skills/toolkits 绑定（仅绑定 skills-catalog.json 可解析的真实技能）"
+    }
+  ],
+  "migrations": [
+    {
+      "fromTemplate": "doc-capability-solution@1.0.0",
+      "toTemplate": "doc-capability-solution@1.1.0",
+      "change": "capability 增加结构化 skills/toolkits 字段；profiles 不声明静态技能表"
+    }
+  ]
+}

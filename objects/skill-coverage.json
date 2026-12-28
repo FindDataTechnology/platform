@@ -1,25 +1,24 @@
 {
   "schema": "skill-coverage/1",
   "catalog": {
-    "skills": 88,
+    "skills": 95,
     "toolkits": 1,
-    "generatedAt": "2026-12-28"
+    "generatedAt": "2026-12-29"
   },
   "summary": {
     "solutions": 20,
     "capabilities": 96,
-    "bound": 32,
-    "unbound": 64,
-    "boundPct": 33.3,
-    "uniqueBoundSkills": 65,
+    "bound": 39,
+    "unbound": 57,
+    "boundPct": 40.6,
+    "uniqueBoundSkills": 72,
     "uniqueBoundToolkits": 1,
     "triageKinds": {
       "external-service": 20,
       "planned": 13,
-      "platform-property": 24,
-      "skill-gap": 7
+      "platform-property": 24
     },
-    "triageEntries": 64
+    "triageEntries": 57
   },
   "solutions": [
     {
@@ -91,24 +90,24 @@
       "domain": "commitment-market",
       "pack": "facet-commitment-market",
       "capabilities": 5,
-      "bound": 0,
-      "unbound": 5
+      "bound": 2,
+      "unbound": 3
     },
     {
       "id": "facet-solution",
       "domain": "facet",
       "pack": "facet-market",
       "capabilities": 7,
-      "bound": 4,
-      "unbound": 3
+      "bound": 5,
+      "unbound": 2
     },
     {
       "id": "content-production-solution",
       "domain": "content-production",
       "pack": "finddata-tide-content",
       "capabilities": 7,
-      "bound": 0,
-      "unbound": 7
+      "bound": 4,
+      "unbound": 3
     },
     {
       "id": "education-solution",
@@ -385,24 +384,6 @@
     {
       "solutionId": "commitment-market-solution",
       "domain": "commitment-market",
-      "capabilityId": "commitment-contract",
-      "capabilitySummary": "一份承诺写清交付与拒收、判据及其版本、期限与在险额",
-      "status": "declared",
-      "kind": "skill-gap",
-      "reason": "承诺契约由协议对象/账本承载，当前技能目录尚无承诺契约运行技能"
-    },
-    {
-      "solutionId": "commitment-market-solution",
-      "domain": "commitment-market",
-      "capabilityId": "independent-verdict",
-      "capabilitySummary": "裁决由非执行者按冻结判据给出 pass/fail/undecidable 三态；判据升版或到期即标陈旧",
-      "status": "declared",
-      "kind": "skill-gap",
-      "reason": "独立裁决需要独立裁决者流程与技能，当前目录尚无对应技能"
-    },
-    {
-      "solutionId": "commitment-market-solution",
-      "domain": "commitment-market",
       "capabilityId": "evidence-bound-bid",
       "capabilitySummary": "蓝图目标：竞价书与承诺 id、判据版本绑定，每条判据至少一条可复跑证据；引用陈旧裁决的证据不计入",
       "status": "planned",
@@ -446,42 +427,6 @@
       "reason": "统一裁决点由 RBAC 服务模块提供；接入技能 rbac-onboarding 已绑定在 Tide RBAC 方案的执行面能力"
     },
     {
-      "solutionId": "facet-solution",
-      "domain": "facet",
-      "capabilityId": "steward-team-builder",
-      "capabilitySummary": "主理人团队与建队机制：管家/秘书/智囊团队，Builder 建队带知验台本体与验证方案，岗位可按需选择记忆/通知/知库/RBAC 权限",
-      "status": "declared",
-      "kind": "skill-gap",
-      "reason": "主理人建队目前由 FACET 文档与流程承载，尚无独立运行技能"
-    },
-    {
-      "solutionId": "content-production-solution",
-      "domain": "content-production",
-      "capabilityId": "evidence-topic-scout",
-      "capabilitySummary": "无证据不立题：证据台账驱动选题卡，记录来源与判别依据",
-      "status": "declared",
-      "kind": "skill-gap",
-      "reason": "内容制作岗位链技能尚未纳入技能目录"
-    },
-    {
-      "solutionId": "content-production-solution",
-      "domain": "content-production",
-      "capabilityId": "brand-pack-binding",
-      "capabilitySummary": "每条对外物料绑定 Brand Pack id@version，登记 reusedAssets[] / newAssets[]；缺 Brand Pack 先交最小 v0.1 请用户确认",
-      "status": "declared",
-      "kind": "skill-gap",
-      "reason": "Brand Pack 绑定属内容岗位链流程，目录尚无对应技能"
-    },
-    {
-      "solutionId": "content-production-solution",
-      "domain": "content-production",
-      "capabilityId": "treatment-package",
-      "capabilitySummary": "编导方案包：定位卡 + 3 个 3 秒钩子候选（过去品牌名测试）+ 复用/新增资产清单 + 对应样板",
-      "status": "declared",
-      "kind": "skill-gap",
-      "reason": "编导方案包属内容岗位链流程，目录尚无对应技能"
-    },
-    {
       "solutionId": "content-production-solution",
       "domain": "content-production",
       "capabilityId": "user-confirmation-gate",
@@ -489,15 +434,6 @@
       "status": "declared",
       "kind": "platform-property",
       "reason": "用户确认门是岗位链流程闸门，由工作流/门禁执行而非独立技能"
-    },
-    {
-      "solutionId": "content-production-solution",
-      "domain": "content-production",
-      "capabilityId": "production-playbooks",
-      "capabilitySummary": "六类物料 playbook（视频/PPT幻灯片/Landing Page/文档PDF/图片海报/文章公众号长文），岗位与物料解耦",
-      "status": "declared",
-      "kind": "skill-gap",
-      "reason": "六类物料 playbook 属内容岗位链知识，目录尚无对应技能"
     },
     {
       "solutionId": "content-production-solution",

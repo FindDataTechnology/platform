@@ -3,7 +3,7 @@
   "envelope": "spec-envelope/1",
   "id": "content-production-solution",
   "title": "内容生产能力解决方案（寻数 Tide Brand Pack 复用链路）",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "status": "review",
   "owner": "planning-packs",
   "domain": "content-production",
@@ -29,6 +29,9 @@
         "roles": [
           "content-scout",
           "content-writer"
+        ],
+        "skills": [
+          "evidence-topic-scout"
         ]
       },
       {
@@ -41,15 +44,21 @@
           "content-producer",
           "content-reviewer",
           "content-analyst"
+        ],
+        "skills": [
+          "brand-pack-binding"
         ]
       },
       {
         "id": "treatment-package",
-        "summary": "编导方案包：定位卡 + 3 个 3 秒钩子候选（过去品牌名测试）+ 复用/新增资产清单 + 对应样板",
+        "summary": "编导方案包：定位卡 + 3 个 3 秒钩子候选（去品牌名测试）+ 复用/新增资产清单 + 对应样板",
         "status": "declared",
         "roles": [
           "content-writer",
           "user-sponsor"
+        ],
+        "skills": [
+          "treatment-package"
         ]
       },
       {
@@ -69,6 +78,9 @@
         "status": "declared",
         "roles": [
           "content-producer"
+        ],
+        "skills": [
+          "production-playbooks"
         ]
       },
       {
@@ -324,6 +336,10 @@
     {
       "version": "1.1.0",
       "change": "升级模板 doc-capability-solution@1.0.0 → doc-capability-solution@1.1.0：为能力原子补充结构化 skills/toolkits 绑定（仅绑定 skills-catalog.json 可解析的真实技能）"
+    },
+    {
+      "version": "1.1.1",
+      "change": "内容更新：能力 7 项、岗位 8 项、证据 4 条、缺口 5 条（真实技能绑定或事实口径更新，重新校验后发布）"
     }
   ],
   "migrations": [

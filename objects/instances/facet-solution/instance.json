@@ -3,7 +3,7 @@
   "envelope": "spec-envelope/1",
   "id": "facet-solution",
   "title": "FACET 编排与长期协作能力解决方案",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "status": "review",
   "owner": "planning-packs",
   "domain": "facet",
@@ -89,6 +89,9 @@
         "roles": [
           "task-owner",
           "agent-team-role"
+        ],
+        "skills": [
+          "steward-team-builder"
         ]
       },
       {
@@ -309,6 +312,10 @@
     },
     {
       "version": "1.1.1",
+      "change": "内容更新：能力 7 项、岗位 6 项、证据 4 条、缺口 4 条（真实技能绑定或事实口径更新，重新校验后发布）"
+    },
+    {
+      "version": "1.1.2",
       "change": "内容更新：能力 7 项、岗位 6 项、证据 4 条、缺口 4 条（真实技能绑定或事实口径更新，重新校验后发布）"
     }
   ],
