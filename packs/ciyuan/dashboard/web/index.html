@@ -77,6 +77,13 @@
   .pill.ok { color: var(--green); } .pill.warn { color: var(--amber); } .pill.bad { color: var(--red); }
   .gap { border: 1px solid color-mix(in srgb, var(--amber) 35%, var(--line)); background: color-mix(in srgb, var(--amber) 6%, var(--panel)); border-radius: 8px; padding: 8px 10px; margin-bottom: 7px; color: var(--dim); font-size: 12.5px; }
   .gap strong { color: var(--amber); }
+  .doctor-row { display: flex; align-items: flex-start; gap: 9px; padding: 7px 0; border-bottom: 1px dashed color-mix(in srgb, var(--line) 70%, transparent); }
+  .doctor-row:last-child { border-bottom: 0; }
+  .doctor-pill { flex: 0 0 66px; text-align: center; }
+  .doctor-body { flex: 1; min-width: 0; }
+  .doctor-label { font-weight: 600; font-size: 12.5px; }
+  .doctor-detail { color: var(--dim); font-size: 12px; margin-top: 1px; word-break: break-word; }
+  .doctor-fix { display: block; color: var(--amber); font-size: 11.5px; margin-top: 2px; }
   .empty { color: var(--dim); font-size: 12.5px; padding: 6px 0; }
   .link { color: var(--accent); text-decoration: none; } .link:hover { text-decoration: underline; }
   footer { border-top: 1px solid var(--line); padding-top: 11px; color: var(--dim); font-size: 11.5px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; }
@@ -91,8 +98,9 @@
     <h1>萬星词元 · 管理看板</h1>
     <p class="sub">词元是独立服务：FACET 只按契约只读纳管健康、账号池、分组与用量摘要，不复制计费真源，不在本页修改任何配置。写操作请前往词元工作台。</p>
     <div class="badges">
-      <span class="badge soft">v0.6 本地部署自检 + Pack 0.6.0</span>
+      <span class="badge soft">v0.7 统一自检 doctor + Pack 0.7.0</span>
       <span id="statusBadge" class="badge soft">加载中…</span>
+      <span id="doctorBadge" class="badge soft">自检加载中…</span>
       <span id="checkedBadge" class="badge soft">等待快照</span>
       <a id="workbenchLink" class="badge" href="#" target="_blank" rel="noopener" style="display:none">打开词元工作台</a>
       <button id="refreshBtn" class="btn" type="button">刷新</button>
@@ -126,8 +134,12 @@
       <li><strong>缺口诚实：</strong>读不到的数据显示「—」，不补 0、不编造；具体原因列在「来源与缺口」。</li>
       <li><strong>MCP 只读桥接：</strong>本 pack 声明 <span class="mono">ciyuan-admin</span>（5 个只读工具：dashboard / ops / groups / accounts / runtime status），支持 operator stdio 与 <span class="mono">fd-mcp-gateway</span> 双通道；下方卡片分别显示声明绑定与两条通道的只读检测状态（mcp.json / 网关目录），未挂载时不会假装可用。</li>
       <li><strong>本地部署自检：</strong>下方向导读取 <span class="mono">details.localRecipe</span> 的只读元信息（状态目录、.env 权限、二进制、launchd 运行态）；不读取 .env 内容，部署/重启仍由 <span class="mono">sub2api/deploy/facet-local.sh</span> 执行。</li>
+      <li><strong>统一自检 doctor：</strong>顶部「统一自检」卡片把健康探针、管理只读面、MCP 绑定与双通道、本地 recipe、缺口收敛为 pass/warn/fail/skip 检查项与修复提示；同一结果可通过 <span class="mono">node scripts/ciyuan-doctor.mjs</span> 只读复核（退出码 0/1/2），不执行任何写操作。</li>
     </ul>
   </div>
+
+  <h2>统一自检</h2>
+  <div class="card" id="doctorCard"><div class="empty">加载中…</div></div>
 
   <h2>本地部署 recipe</h2>
   <div class="card" id="localRecipeCard"><div class="empty">加载中…</div></div>
@@ -237,6 +249,38 @@
     }
     box.innerHTML = html;
   }
+  function renderDoctor(layer) {
+    const doc = layer.details && layer.details.doctor;
+    const badge = $("doctorBadge");
+    const box = $("doctorCard");
+    if (!doc || !Array.isArray(doc.checks)) {
+      badge.className = "badge soft";
+      badge.textContent = "自检：未采集";
+      box.innerHTML = emptyText("快照未携带 details.doctor（FACET 版本较旧或尚未采集）。");
+      return;
+    }
+    const toneMap = { ok: "ok", warn: "warn", fail: "bad" };
+    const labelMap = { ok: "全部通过", warn: "有提示", fail: "存在失败项" };
+    const tone = toneMap[doc.status] || "soft";
+    badge.className = "badge " + tone;
+    badge.textContent = "自检：" + (labelMap[doc.status] || doc.status || "未知");
+    const s = doc.summary || {};
+    const icon = { pass: "✓", warn: "!", fail: "✗", skip: "-" };
+    const pill = { pass: "ok", warn: "warn", fail: "bad", skip: "soft" };
+    const text = { pass: "通过", warn: "提示", fail: "失败", skip: "跳过" };
+    const rows = doc.checks.map((c) => {
+      const st = pill[c.status] ? c.status : "skip";
+      const fix = c.fix && st !== "pass" && st !== "skip" ? '<span class="doctor-fix">修复：' + esc(c.fix) + "</span>" : "";
+      return '<div class="doctor-row"><span class="pill doctor-pill ' + pill[st] + '">' + icon[st] + " " + text[st] + "</span>" +
+        '<div class="doctor-body"><div class="doctor-label">' + esc(c.label || c.id || "检查项") + '</div><div class="doctor-detail">' + esc(c.detail || "—") + fix + "</div></div></div>";
+    }).join("");
+    box.innerHTML =
+      '<p><span class="pill ' + tone + '">' + esc(labelMap[doc.status] || doc.status || "未知") + "</span> " +
+      "<strong>只读自检</strong> · 检查于 " + esc(fmtWhen(doc.checkedAt)) + " · " +
+      '<span class="mono">' + esc([(s.pass || 0) + " pass", (s.warn || 0) + " warn", (s.fail || 0) + " fail", (s.skip || 0) + " skip"].join(" · ")) + "</span></p>" +
+      (rows || emptyText("没有检查项。")) +
+      '<p>CLI 复核：<span class="mono">node scripts/ciyuan-doctor.mjs</span>（退出码 0=通过/提示，1=失败，2=读取错误；本页与 CLI 同源读取 <span class="mono">details.doctor</span>）。</p>';
+  }
   function renderLocalRecipe(layer) {
     const r = layer.details && layer.details.localRecipe;
     const box = $("localRecipeCard");
@@ -300,6 +344,7 @@
     const wbEl = $("workbenchLink");
     if (wb) { wbEl.href = wb.href; wbEl.textContent = wb.label || "打开词元工作台"; wbEl.style.display = ""; } else { wbEl.style.display = "none"; }
     $("errorBox").style.display = "none";
+    renderDoctor(layer);
     renderMcp(layer);
     renderLocalRecipe(layer);
     renderKpis(layer);
@@ -324,7 +369,9 @@
       $("statusBadge").className = "badge bad";
       $("statusBadge").textContent = "状态：读不到";
       $("footerState").textContent = "加载失败";
-      ["mcpCard", "localRecipeCard", "kpis", "accountsCard", "groupsGrid"].forEach((id) => { $(id).innerHTML = emptyText("暂无快照数据。"); });
+      ["doctorCard", "mcpCard", "localRecipeCard", "kpis", "accountsCard", "groupsGrid"].forEach((id) => { $(id).innerHTML = emptyText("暂无快照数据。"); });
+      $("doctorBadge").className = "badge soft";
+      $("doctorBadge").textContent = "自检：读不到";
       $("sourcesCard").innerHTML = emptyText("暂无来源信息。");
       $("gapsCard").innerHTML = emptyText("暂无缺口信息。");
     }

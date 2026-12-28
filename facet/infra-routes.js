@@ -1282,7 +1282,7 @@ export async function buildInfraOverview(deps = {}) {
       human: { links: [], notes: [] },
       sources: [{ id: "ciyuan_health", label: "词元 HTTP 面", state: "unavailable", detail: errorText(err) }],
       gaps: [{ code: "ciyuan_build_failed", message: errorText(err) }],
-      details: { baseUrl: cBase || null, workbenchUrl: ciyuanWorkbenchUrl || null, health: null, stats: null, ops: null, groups: [], accounts: { items: [], total: 0 }, mcpBinding: null, mcpChannels: null, localRecipe: null, checkedAt: null, readonly: true },
+      details: { baseUrl: cBase || null, workbenchUrl: ciyuanWorkbenchUrl || null, health: null, stats: null, ops: null, groups: [], accounts: { items: [], total: 0 }, mcpBinding: null, mcpChannels: null, localRecipe: null, doctor: null, checkedAt: null, readonly: true },
     })),
   ]);
 
