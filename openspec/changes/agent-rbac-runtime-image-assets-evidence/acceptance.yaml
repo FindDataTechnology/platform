@@ -1,0 +1,11 @@
+# 故事场景证据声明：us-rbac-runtime-image-assets.A1
+# 判据对象：Dockerfile / Dockerfile.facet runtime 阶段携带 rbac 资产与复检依赖闭包，
+# 镜像契约测试在模拟 runtime 镜像树（platform / facet / DOMAINS_CATALOG_FILE 挂载）内
+# 真跑 rbac-onboarding check 与 domains，并锁定宿主写路由生成物与 facet-host 清单不漂移。
+# 生产端 kubectl / 公网 401 实测记录见 proposal.md 与变更摘要（不作为自包含门禁命令）。
+scenarios:
+  - story: us-rbac-runtime-image-assets
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/rbac-image-manifests.test.mjs && node scripts/rbac-host-wire-gen.mjs --check && node scripts/rbac-onboarding.mjs check --service facet-host && node scripts/rbac-onboarding.mjs domains
+    expect: "pass"

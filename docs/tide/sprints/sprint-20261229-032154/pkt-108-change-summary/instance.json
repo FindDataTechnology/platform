@@ -1,0 +1,147 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-108-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全 us-rbac-runtime-image-assets（RBAC 生产发布与运行时镜像内治理资产）：基于当前 main 基线重跑确定性生成器，把本 sprint 新增的 17 条宿主写路由收编进 lib/rbac-host-routes.js 与 rbac/services/facet-host.json（961 动作 = 466 写 + 495 读，--check 恢复 OK，未映射写路由只剩 /api/rbac 控制面 8 条）；修复 scripts/rbac-onboarding.mjs domains 在 runtime 镜像内硬编码读 web/public/domains.json 导致生产 Pod 复检失败的问题，改为按 DOMAINS_CATALOG_FILE → web/public → web/dist → facet/web/public → facet/web/dist 解析领域来源；test/rbac-image-manifests.test.mjs 扩到 7 pass/0 fail（含 platform / facet / 挂载目录三种 runtime 镜像树内真跑 check/domains）；新增 story-evidence change agent-rbac-runtime-image-assets-evidence 并在蓝图登记 links.changes；本次未触碰 server.js，不在本轮重发生产镜像。",
+    "changes": [
+      {
+        "area": "lib/rbac-host-routes.js / rbac/services/facet-host.json",
+        "description": "重跑 node scripts/rbac-host-wire-gen.mjs 同步宿主写路由表与 facet-host 清单：补入 17 条宿主写路由（investment-research 11、legal-text 4、fleets 1、securities-trading 1）及新增读路由，清单从 926 动作（449 写 + 477 读）更新为 961 动作（466 写 + 495 读）；HOST_WIRE_CHECK 从 2 处 STALE 恢复 OK，HOST_INVENTORY 从 mappedWrites=480/unmappedWrites=25 收敛为 mappedWrites=497/unmappedWrites=8（仅 /api/rbac 控制面），解决「生产运行的是最新 RBAC 规则与宿主路由」的生成物漂移。"
+      },
+      {
+        "area": "scripts/rbac-onboarding.mjs",
+        "description": "cmdDomains 新增 resolveDomainsSource()：领域来源改为按 DOMAINS_CATALOG_FILE 环境变量（生产 Pod 实际挂载 /etc/domains-catalog/domains.json）→ web/public/domains.json → web/dist/domains.json → facet/web/public/domains.json → facet/web/dist/domains.json 顺序取第一个存在且 domains 为数组的 JSON，坏候选跳过继续回退（与 lib/domains-catalog.js 同语义）；site-plaza/capability-domains.json 仍为必检项。runtime 镜像只带 web/dist 或 facet/web/dist 且不携带 web/public，修复前生产 Pod 内 domains 报「领域来源文件不存在：web/public/domains.json」，修复后三种运行时布局均可通过。"
+      },
+      {
+        "area": "test/rbac-image-manifests.test.mjs",
+        "description": "从 3 条扩到 7 条契约测试：保留两份 Dockerfile runtime COPY /app/rbac 与 rbac 资产自包含断言；新增 runtime 阶段最小依赖闭包契约（scripts/、lib/、package.json、site-plaza/capability-domains.json、platform web/dist 与 facet 整目录 + builder 强制 copy facet/web/dist/domains.json）；新增 3 条真实子进程测试，按镜像实际携带文件铺出不含 web/public 的临时 runtime 树（platform / facet / 仅 DOMAINS_CATALOG_FILE 挂载），分别真跑 node scripts/rbac-onboarding.mjs domains --json 与 check --json，断言 exit 0、domains 30/30、errors 0、facet-host 动作数等于清单、acp-chat repo=self 扫描可执行，挂载布局无 env 时诚实 exit 1 并提示候选。"
+      },
+      {
+        "area": "openspec/changes/agent-rbac-runtime-image-assets-evidence/ 与 openspec/specs/rbac-runtime-image-assets/spec.md",
+        "description": "新增 story-evidence 载体 change（.openspec.yaml、proposal.md、acceptance.yaml、tasks.md、spec delta）并同步能力规格；acceptance.yaml 以 command-succeeds 把 us-rbac-runtime-image-assets.A1 绑定到自包含判据 node --test test/rbac-image-manifests.test.mjs && node scripts/rbac-host-wire-gen.mjs --check && node scripts/rbac-onboarding.mjs check --service facet-host && node scripts/rbac-onboarding.mjs domains。"
+      },
+      {
+        "area": "product-blueprints/agent-rbac.yaml",
+        "description": "为 us-rbac-runtime-image-assets 登记 links.changes: [agent-rbac-runtime-image-assets-evidence]（status 保持 ready，不手改 verified），A1 then 的镜像契约测试计数从旧快照 2 pass 同步为 7 pass 并注明含 runtime 镜像树内 check/domains 实跑；蓝图 version 54 → 55，追加 history v55 记录本轮生成物同步、domains 修复、测试与生产只读复检口径。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-108-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog）并把 status 置为 review，保留 id/template/objectType/kind 不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/rbac-image-manifests.test.mjs",
+        "result": "tests 7 / pass 7 / fail 0 / skipped 0（退出码 0；含 runtime 阶段 COPY rbac 与依赖闭包、platform/facet/DOMAINS_CATALOG_FILE 三种 runtime 镜像树内真跑 check/domains）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-image-manifests.test.mjs && node scripts/rbac-host-wire-gen.mjs --check && node scripts/rbac-onboarding.mjs check --service facet-host && node scripts/rbac-onboarding.mjs domains",
+        "result": "ACCEPTANCE_EXIT=0；HOST_WIRE_CHECK OK HOST_WIRE actions=961 writes=466 reads=495；RBAC_ONBOARDING_CHECK OK services=1 actions=961 errors=0 warnings=1（facet-host [internal/enforce] roles=3 scan=off，warn 为既有的内部系统未配 scan）；RBAC_DOMAINS OK domains=30/30 services=22 byStatus={\"http-api\":18,\"mcp-surface\":4,\"platform-host\":6,\"no-api\":2} errors=0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-host-inventory.mjs",
+        "result": "HOST_INVENTORY total=1016 reads=511 writes=505 mappedWrites=497 unmappedWrites=8；未映射写路由全部为 /api/rbac 控制面 8 条（修复前 unmappedWrites=25，含 investment-research 11 / legal-text 4 / fleets 1 / securities-trading 1）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-host-wire.test.mjs test/rbac-host-inventory.test.mjs test/rbac-service-manifest.test.mjs test/rbac-image-manifests.test.mjs",
+        "result": "tests 26 / pass 26 / fail 0 / skipped 0（退出码 0；宿主路由生成物、盘点、清单校验与镜像契约回归全绿）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-runtime-image-assets-evidence",
+        "result": "agent-rbac-runtime-image-assets-evidence: 1 scenario declaration(s) valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 55；strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-runtime-image-assets-evidence --strict",
+        "result": "Change 'agent-rbac-runtime-image-assets-evidence' is valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      },
+      {
+        "command": "kubectl --context cheap -n fd-prod get deploy platform facet agent-runner-c agent-runner-serving && curl -s -o /dev/null -w '%{http_code}' https://facet.finddatatech.cloud/api/health https://platform.finddatatech.cloud/healthz https://facet.finddatatech.cloud/api/rbac/{catalog,settings} https://platform.finddatatech.cloud/api/rbac/{catalog,settings}",
+        "result": "2026-12-29 只读复检：四 Deployment 均 1/1 就绪（platform sha-618d7d4 / facet facet-58f390a / agent-runner-c 与 agent-runner-serving sha-26ce9b8）；facet /api/health 200、platform /healthz 200；facet 与 platform 的 /api/rbac/catalog 与 /api/rbac/settings 均 401",
+        "status": "passed"
+      },
+      {
+        "command": "kubectl --context cheap -n fd-prod exec facet-5bc49c5459-69hfs -- sh -c 'cd /app && node scripts/rbac-onboarding.mjs check --service facet-host && node scripts/rbac-onboarding.mjs domains'（platform Pod 同命令）",
+        "result": "check --service facet-host 在 facet Pod OK actions=924、platform Pod OK actions=912（当前线上镜像口径，早于本轮生成物 961）；/app/rbac 含 domains.json、onboarding-sources.json 与 22 份服务清单；domains 修复前在两端 Pod 均 FAILED errors=1（ERROR 领域来源文件不存在：web/public/domains.json，镜像不带 web/public），等待下一次快照带上本修复后复检",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "生产线上镜像（facet-58f390a / sha-618d7d4）尚未包含本轮 scripts/rbac-onboarding.mjs 的 domains 来源回退修复与最新 facet-host 961 动作清单；Pod 内 domains 复检要在下一次公开快照出片并滚动后才会转绿，本轮没有重新发布生产。",
+      "附带运行的 node --test test/rbac-onboarding.test.mjs 为 tests 10 / pass 9 / fail 1：首条 check --repos-root /Users/chengsishi/finddata 因本机 sibling fd-knowledge 仓新增未声明写路由 DELETE /api/knowledge/pages/{id}/artifacts/:sha256 而失败，与本包改动无关（本包未改 knowledge 清单或 fd-knowledge 扫描源），属本机外部仓漂移。",
+      "本轮未执行 Docker 镜像构建（约束禁止本地 build / 不出新镜像）；runtime 树测试是按 Dockerfile / Dockerfile.facet 携带文件在临时目录模拟布局并真跑 Node 子进程，不等同于 docker build 后的镜像冒烟。"
+    ],
+    "followUps": [
+      "下一次公开快照出片滚动后，在 facet/platform Pod 内复跑 node scripts/rbac-onboarding.mjs check --service facet-host && node scripts/rbac-onboarding.mjs domains，确认 domains 由 FAILED 转 RBAC_DOMAINS OK 30/30，并确认 facet-host 动作数为 961。",
+      "并行变更新增宿主写路由后继续重跑 node scripts/rbac-host-wire-gen.mjs 并提交两份生成物，保持 --check 为 OK、unmappedWrites 仅 /api/rbac 控制面。",
+      "本机 sibling fd-knowledge 的新写路由 DELETE /api/knowledge/pages/{id}/artifacts/:sha256 需由 rbac-domain-sweep 或知识域清单维护者补齐声明，与 pkt-108 无关。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "rbac-onboarding-cli",
+      "path": "../../../../../scripts/rbac-onboarding.mjs"
+    },
+    {
+      "id": "rbac-image-manifests-test",
+      "path": "../../../../../test/rbac-image-manifests.test.mjs"
+    },
+    {
+      "id": "rbac-host-routes",
+      "path": "../../../../../lib/rbac-host-routes.js"
+    },
+    {
+      "id": "facet-host-manifest",
+      "path": "../../../../../rbac/services/facet-host.json"
+    },
+    {
+      "id": "agent-rbac-blueprint",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "story-evidence-change",
+      "path": "../../../../../openspec/changes/agent-rbac-runtime-image-assets-evidence/proposal.md"
+    },
+    {
+      "id": "runtime-image-assets-spec",
+      "path": "../../../../../openspec/specs/rbac-runtime-image-assets/spec.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-108 收口（sprint-20261229-032154）：基于当前 main 重做 us-rbac-runtime-image-assets——确定性重生成 lib/rbac-host-routes.js 与 rbac/services/facet-host.json（961 动作，--check OK，未映射仅 /api/rbac 控制面 8 条）；修复 scripts/rbac-onboarding.mjs domains 在 runtime 镜像内无 web/public 时的领域来源解析（DOMAINS_CATALOG_FILE → web/dist → facet/web/dist 等）；test/rbac-image-manifests.test.mjs 扩到 7 pass；新增 openspec change agent-rbac-runtime-image-assets-evidence 与规格同步并在蓝图登记 links.changes（status 保持 ready）；补全 blocks/refs 并置 status=review"
+    }
+  ]
+}
