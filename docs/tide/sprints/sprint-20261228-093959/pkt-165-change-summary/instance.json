@@ -1,0 +1,101 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-165-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-rbac-wire-enforce 验收闭环：补回 wire 公开联系表单写接口 enforce 的真跑验收脚本与契约测试，并在当前 main 上真起 fd-wire-api 8146 + Facet 3180 + rbac-proxy 3215，落库 670 条核心角色策略走 shadow → enforce，实测输出 WIRE_ENFORCE_ACCEPTANCE 12/12 passed（含 viewer plans 200、viewer contact 403 且不落库、operator contact 202 落 ENF-OK、无凭证 401、撤销即拒/恢复即放行）。",
+    "changes": [
+      {
+        "area": "scripts/rbac-wire-acceptance.mjs",
+        "description": "新增 wire 公开联系表单写接口 enforce 真跑验收脚本：真起 fd-wire-api（FastAPI + 现成 SQLite 副本，默认端口 8146）、独立 Facet 裁决点（3180，tide 库隔离 schema wire_acceptance）与 rbac-proxy（3215）；落库团队授权 wire-acceptance + viewer(123)/operator(262)/admin(285) 共 670 条核心策略且岗位声明带团队前缀满足岗位 ⊆ 团队保存期校验；先 shadow 验证 viewer GET /api/v1/plans 200 allow、viewer POST /api/v1/contact 202 落 SHADOW-BLK（verdict=deny）、operator POST 202 落 SHADOW-OK；再切 enforce 验证 viewer GET 200、viewer POST 403 RBAC_DENIED 且 contact_messages 无 ENF-BLK、operator POST 202 落 ENF-OK、无凭证 401、撤销 wire-viewer-get-api-v1-plans 即拒 403 与恢复后 200；结束清理隔离 schema 与子进程，缺真实上游/SQLite 库/依赖时以 BLOCKED(needs-environment) 退出 2。"
+      },
+      {
+        "area": "test/rbac-wire-enforce.test.mjs",
+        "description": "新增契约测试：锁定 wire 清单 enforce/可信身份/285 动作与角色隔离（viewer 含 get-api-v1-plans 不含 post-api-v1-contact，operator 含读写，admin 为 *）；锁定向导 plan 生成的 670 条 viewer/operator/admin 核心策略模板可直接 validatePolicy 落库并保留 5 个业务角色模板（共 495 条）；锁定验收脚本 8146/3180/3215 端口、12 项检查与 SHADOW-BLK/SHADOW-OK/ENF-BLK/ENF-OK、contact_messages、撤销恢复等证据串。"
+      },
+      {
+        "area": "docs/rbac-service-onboarding.md（6.16 wire 节）",
+        "description": "在 wire 试点记录末尾补充复跑说明：node scripts/rbac-wire-acceptance.mjs（隔离 schema、670 条策略、12/12 输出与覆盖场景）与契约测试 node --test test/rbac-wire-enforce.test.mjs，便于后续按同一入口复验。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/rbac-wire-acceptance.mjs",
+        "result": "READY upstream http://127.0.0.1:8146 / READY facet http://127.0.0.1:3180 / READY rbac-proxy http://127.0.0.1:3215 mode=shadow → enforce；WIRE_ENFORCE_ACCEPTANCE 12/12 passed（shadow viewer GET plans 200 allow count=3；shadow viewer POST contact 202 落 SHADOW-BLK verdict=deny rows=1；shadow operator POST 202 落 SHADOW-OK allow rows=1；enforce active-core=670/670；enforce viewer GET plans 200 allow；enforce viewer POST 403 RBAC_DENIED 且 contact_messages 无 ENF-BLK rows=0；operator POST 202 落 ENF-OK rows=1 status=new；无凭证 GET plans 401 RBAC_IDENTITY_INVALID；撤销 viewer 读策略即拒 403；恢复后 200），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-wire-enforce.test.mjs test/rbac-service-manifest.test.mjs test/rbac-manifest-gate.test.mjs",
+        "result": "tests 16 / pass 16 / fail 0（wire 契约 3 项与 manifest/gate 13 项全绿，约 0.4s），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --service wire",
+        "result": "RBAC_ONBOARDING_CHECK OK services=1 actions=285 errors=0 warnings=1（wire [external/enforce] actions=285 roles=8 scan=off；warn 为工作树旁无 fd-wire 扫描仓，属既定环境口径），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check scripts/rbac-wire-acceptance.mjs test/rbac-wire-enforce.test.mjs",
+        "result": "Checked 2 files in 81ms. No fixes applied.（0 警告 0 错误），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无空白错误/冲突标记，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "验收脚本依赖本机 /Users/chengsishi/finddata/fd-wire 真实上游与现成 SQLite 库、tide 库 PostgreSQL；缺任一环境会输出 BLOCKED(needs-environment) 并以 2 退出，不伪造通过。本次已在本机真跑 12/12 通过。",
+      "实证仅覆盖公开 plans 读与 contact 表单写路由；/internal/admin/* 为双闸（X-Admin-Token + 管理员 Bearer 身份），本机未配置管理员登录令牌，其余 284 个动作仅按同一清单落策略未逐条写实证。",
+      "上次候选在旧集成分支落地 main 时曾于 lib/rbac-host-routes.js / rbac/services/facet-host.json / server.js 冲突；本次基于当前 main 重做且未改动这三个文件（wire 清单与 pkt-023 的 facet-host 收编无交集），已无该冲突面。"
+    ],
+    "followUps": [
+      "后续 wire 清单或 proxy 策略语义变更后，复用 node scripts/rbac-wire-acceptance.mjs 复跑 A1 场景。",
+      "若后续本机配置管理员登录令牌，可补 /internal/admin/* 双闸与管理员写路由实证。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "wire-manifest",
+      "path": "../../../../../rbac/services/wire.json"
+    },
+    {
+      "id": "acceptance-script",
+      "path": "../../../../../scripts/rbac-wire-acceptance.mjs"
+    },
+    {
+      "id": "contract-test",
+      "path": "../../../../../test/rbac-wire-enforce.test.mjs"
+    },
+    {
+      "id": "onboarding-doc",
+      "path": "../../../../../docs/rbac-service-onboarding.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-165 收口：补全 blocks 与 refs（wire 真跑验收脚本、契约测试、onboarding 复跑说明与当前 main 实测 12/12 结果），status 置 review"
+    }
+  ]
+}
