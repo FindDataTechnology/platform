@@ -1,0 +1,14 @@
+# 故事场景证据声明：us-gov-watermark-api 两场景（复用既有可复跑探针）。
+# 判据直接调用真实实现 lib/gov-watermark-api.js 读取 stream_health 契约形状样例，
+# 不读静态文案、不伪造回执；样例显式标注 not_a_receipt，故事保持 draft。
+scenarios:
+  - story: us-gov-watermark-api
+    scenario: acc-gov-wm-1
+    kind: command-succeeds
+    target: node scripts/test-gov-politics-stories.mjs --story us-gov-watermark-api --scenario acc-gov-wm-1
+    expect: "pass"
+  - story: us-gov-watermark-api
+    scenario: acc-gov-wm-2
+    kind: command-succeeds
+    target: node scripts/test-gov-politics-stories.mjs --story us-gov-watermark-api --scenario acc-gov-wm-2
+    expect: "pass"
