@@ -5,7 +5,7 @@ allowed-tools: Bash(node:*), Bash(tide:*), Bash(facet:*), Bash(git:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.18.0"
+  version: "1.19.0"
 ---
 
 # 业务系统接入 / 维护 RBAC（rbac-onboarding）

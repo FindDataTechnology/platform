@@ -14,7 +14,7 @@
 
 ```bash
 # 1. 实时盘点 + 生成 sprint（~/.facet/sprint/<id>.json；有 modes/fast-sprint 时默认加载）
-node facet/cli/facet.js sprint plan --repo . --mode fast-sprint --limit 18 --capacity 18
+node facet/cli/facet.js sprint plan --repo . --mode fast-sprint --limit 18 --capacity 18 [--name "批次名"]
 
 # 2a. 单批次：18 路并发，每包独立 worktree + 持久 doubao ACP 会话
 node facet/cli/facet.js sprint run --id <sprintId> --harness doubao-acp --capacity 18
@@ -90,6 +90,7 @@ node facet/cli/facet.js mode use fast-sprint --repo .   # 校验后写 ~/.facet/
   - 单材料 ≤ 20k 字符、总计 ≤ 40k 字符，缺文件/越出模式目录/非法 schema/documents 未固定模板版本/method 非法 stage 或 gate 均 fail-closed（`DEV_MODE_INVALID` / `DEV_MODE_NOT_FOUND`）。
 - `facet sprint plan/loop` 记录：`sprint.mode`、`sprint.modePlugin`（摘要，含 `materials`、`documents` 与 `method`）、`sprint.modeSnapshot`（含材料全文、documents 声明、method 与 digest）、`sprint.storyGroups`（按模式的 `groupBy` 聚合 `key/count/storyIds/changeIds/packetIds`）；每个 packet 带 `group`、`materials` 与 `documents` 摘要；
 - supervisor 通过 `TIDE_DEV_MODE` / `TIDE_SPRINT_DEV_MODE` 或 `~/.facet/dispatch/dev-mode` 选择开发模式（默认 `fast-sprint`），拉起 `sprint loop --mode <id>` 并写进 `sprint.heartbeat.devMode`；
+- **批次名称（2026-12-28）**：`sprintId` 仍是不可变机器主键；`sprint plan/loop --name "<label>"` 可写入显式 `sprint.name`（压缩空白、上限 80 字）。未显式命名时在 API/看板/CLI 读取时按 `storyGroups` 动态生成：≤3 组用 `、` 拼接标题（单标题最多 28 字），>3 组取前两个 + ` 等 N 个分组`，无分组时回退 `<模式名> · MM-DD HH:mm`；历史记录无需迁移。`plan/list/show/status` 与只读 API 返回 `name` 与 `nameSource`（`explicit` / `auto`）；`/sprint` 以 `name` 为主标题、`sprintId` 放副标题元信息与下拉 title。
 - 只读 API / 看板：`selected.mode` / `selected.modeName` / `selected.modePlugin`（含材料、documents 与 method 摘要）/ `selected.storyGroups` / `packet.group` / `packet.documents`；`runtime.devMode`；`/sprint` 顶部元信息显示开发模式、开发方法（阶段/门禁数）、辅助材料份数、文档计划与 Story 分组数，任务详情显示所属分组、注入材料与方法门禁、文档交付物，运行脉搏显示开发模式；
 - 内置 `modes/fast-sprint/mode.json` 的 `method` 为 `scrum`（Scrum 敏捷交付）：`plan → implement → verify → land` 四阶段、`acceptance` / `integration` 两道自动门禁、`worker` / `integrator` 两个角色；`documents` 的 `stage` 绑定到 `land`；
 - 验证：`node --test test/development-modes.test.mjs`（含 mode CLI、非法 manifest/材料/documents/method 校验、documents 与 method 固定进 modeSnapshot 与 digest、story→sprint 分组、材料/方法/文档注入提示词、packet 文档摘要、模式执行默认值、`--mode none` 回退、未知模式报错）。
@@ -118,8 +119,8 @@ node facet/cli/facet.js mode use fast-sprint --repo .   # 校验后写 ~/.facet/
   - `?status=running,queued` 按 packet 状态过滤；`?column=running|queued|done|attention` 按看板分组过滤；
   - `?view=summary` 返回精简 packet 字段（省略 objective/evidence/scope/acceptance）。
 - 响应核心字段：
-  - `selected`：当前批次摘要（`total` / `byStatus` / `progress{done,active,queued,attention,percent}` / `avgDurationMs` / `scanStats` / `mode` / `modePlugin` / `storyGroups` / `packets[]`，packet 附带 `statusLabel`、`statusColumn`、`durationMs`、`group`）；
-  - `sprints[]`：所有批次摘要（按刷新时间倒序）；
+  - `selected`：当前批次摘要（`sprintId` / `name` / `nameSource` / `total` / `byStatus` / `progress{done,active,queued,attention,percent}` / `avgDurationMs` / `scanStats` / `mode` / `modePlugin` / `storyGroups` / `packets[]`，packet 附带 `statusLabel`、`statusColumn`、`durationMs`、`group`）；
+  - `sprints[]`：所有批次摘要（按刷新时间倒序，含 `sprintId` / `name` / `nameSource`）
   - `pipeline[]`：扫描→规划→18 槽并发→集成验证→落地 main 与续批的固定步骤说明，智能体据此知道任务如何运行；
   - `runtime`：`pumpMode`、`devMode`、`heartbeat`、`heartbeatAgeMs/fresh`、`phase`、`capacity`、`freeMb`、`minFreeMb`、`supervisor/runner` 存活、日志尾部；
   - `guide`：接口参数、给智能体的读法与等价 CLI 命令。

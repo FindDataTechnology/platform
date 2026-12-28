@@ -14,6 +14,7 @@ import { pruneDoubaoAcpLocalStorage } from "./doubao-storage.mjs";
 import { quotaContinueConfig } from "../../scripts/lib/quota-continue.mjs";
 import {
   buildSprintPlan,
+  resolveSprintName,
   buildPacketPrompt,
   parseSprintResult,
   runSessionWithQuotaContinue,
@@ -43,11 +44,11 @@ const INTEGRATION_ATTENTION_STATUSES = new Set(["merge_conflict", "verify_failed
 const NOISE_PATHS = new Set([".facet-chat-session.json", ".facet-acp-sessions.json"]);
 
 const USAGE = [
-  "facet sprint plan --repo . [--mode fast-sprint|none] [--limit 18] [--capacity 18] [--blueprint name] [--domain d] [--include-changes] [--id id] [--dir dir] [--out sprint.json]",
+  "facet sprint plan --repo . [--mode fast-sprint|none] [--limit 18] [--capacity 18] [--blueprint name] [--domain d] [--include-changes] [--id id] [--name label] [--dir dir] [--out sprint.json]",
   "facet sprint list [--dir dir]",
   "facet sprint show --id sprintId [--dir dir]",
   "facet sprint run --id sprintId [--capacity 1..18] [--harness doubao-acp] [--only pkt-001,pkt-002] [--force] [--auto-integrate] [--auto-land] [--land-remote gitee] [--verify-command '...'] [--timeout-ms 1800000] [--dir dir]",
-  "facet sprint loop [--repo .] [--mode fast-sprint|none] [--limit 200] [--capacity 18] [--harness doubao-acp] [--id id] [--no-auto-integrate] [--no-auto-land] [--land-remote gitee] [--verify-command '...'] [--dir dir]",
+  "facet sprint loop [--repo .] [--mode fast-sprint|none] [--limit 200] [--capacity 18] [--harness doubao-acp] [--id id] [--name label] [--no-auto-integrate] [--no-auto-land] [--land-remote gitee] [--verify-command '...'] [--dir dir]",
   "facet sprint status --id sprintId [--dir dir]",
   "facet sprint recover --id sprintId [--dir dir]",
   "facet sprint cleanup --id sprintId [--dir dir]",
@@ -234,7 +235,9 @@ function runPlan({ flags }) {
     filters: scan.filters,
     worktreeRoot,
     modeSnapshot,
+    name: flags.name ?? null,
   });
+  const resolvedName = resolveSprintName(sprint);
   let recordPath = null;
   if (!flags["dry-run"]) {
     recordPath = saveSprintRecord(sprint, storeOpts(flags));
@@ -247,6 +250,8 @@ function runPlan({ flags }) {
   return {
     ok: true,
     sprintId,
+    name: resolvedName.name,
+    nameSource: resolvedName.source,
     dryRun: Boolean(flags["dry-run"]),
     saved: Boolean(recordPath),
     ...(recordPath ? { path: recordPath } : {}),
@@ -266,27 +271,35 @@ function runList({ flags }) {
   return {
     ok: true,
     count: records.length,
-    sprints: records.map((r) => ({
-      sprintId: r.sprintId,
-      status: r.status,
-      mode: r.mode ?? null,
-      modeName: r.modePlugin?.name ?? r.modeSnapshot?.name ?? null,
-      methodId: r.modePlugin?.method?.id ?? r.modeSnapshot?.method?.id ?? null,
-      methodName: r.modePlugin?.method?.name ?? r.modeSnapshot?.method?.name ?? null,
-      storyGroupCount: Array.isArray(r.storyGroups) ? r.storyGroups.length : 0,
-      createdAt: r.createdAt,
-      updatedAt: r.updatedAt,
-      baseSha: r.baseSha,
-      stats: summarizeSprintPackets(r.packets),
-    })),
+sprints: records.map((r) => {
+      const resolvedName = resolveSprintName(r);
+      return {
+        sprintId: r.sprintId,
+        name: resolvedName.name,
+        nameSource: resolvedName.source,
+        status: r.status,
+        mode: r.mode ?? null,
+        modeName: r.modePlugin?.name ?? r.modeSnapshot?.name ?? null,
+        methodId: r.modePlugin?.method?.id ?? r.modeSnapshot?.method?.id ?? null,
+        methodName: r.modePlugin?.method?.name ?? r.modeSnapshot?.method?.name ?? null,
+        storyGroupCount: Array.isArray(r.storyGroups) ? r.storyGroups.length : 0,
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt,
+        baseSha: r.baseSha,
+        stats: summarizeSprintPackets(r.packets),
+      };
+    }),
   };
 }
 
 function runShow({ flags }) {
   const record = loadRecordOrThrow(flags);
+  const resolvedName = resolveSprintName(record);
   return {
     ok: true,
     sprintId: record.sprintId,
+    name: resolvedName.name,
+    nameSource: resolvedName.source,
     status: record.status,
     repoRoot: record.repoRoot,
     baseSha: record.baseSha,
@@ -988,6 +1001,8 @@ async function runRun({ flags, deps = {} }) {
     return {
       ok: true,
       sprintId: sprint.sprintId,
+      name: resolveSprintName(sprint).name,
+      nameSource: resolveSprintName(sprint).source,
       mode: sprint.mode ?? null,
       capacity,
       harnessRequested,
@@ -1009,9 +1024,12 @@ async function runRun({ flags, deps = {} }) {
 
 function runStatus({ flags }) {
   const record = loadRecordOrThrow(flags);
+  const resolvedName = resolveSprintName(record);
   return {
     ok: true,
     sprintId: record.sprintId,
+    name: resolvedName.name,
+    nameSource: resolvedName.source,
     status: record.status,
     mode: record.mode ?? null,
     modePlugin: modeSummaryOfRecord(record),
@@ -1470,11 +1488,14 @@ async function runLoop({ flags, deps = {} }) {
     }
   }
   const finalRecord = readSprintRecord(id, { dir, env });
+  const finalName = finalRecord ? resolveSprintName(finalRecord) : null;
   return {
     ...result,
     mode: "loop",
     devMode: finalRecord?.mode ?? null,
     sprintId: id,
+    name: finalName?.name ?? null,
+    nameSource: finalName?.source ?? null,
     planned: plan?.stats ?? null,
     reusedPlan: Boolean(existing),
     stats: finalRecord?.stats ?? result.stats,

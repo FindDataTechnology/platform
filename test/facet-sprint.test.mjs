@@ -6,7 +6,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { sprintMain } from "../facet/cli/sprint-commands.mjs";
-import { selectSprintCandidates, runSessionWithQuotaContinue, parseSprintResult } from "../lib/facet-sprint.js";
+import { selectSprintCandidates, runSessionWithQuotaContinue, parseSprintResult, resolveSprintName } from "../lib/facet-sprint.js";
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../facet/cli/facet.js");
 
@@ -95,6 +95,60 @@ test("parseSprintResult extracts DONE/BLOCKED marker", () => {
   assert.equal(parseSprintResult("did it\nSPRINT_RESULT: DONE").marker, "DONE");
   assert.equal(parseSprintResult("cannot\nSPRINT_RESULT: BLOCKED reason").marker, "BLOCKED");
   assert.equal(parseSprintResult("no marker").marker, null);
+});
+
+test("resolveSprintName prefers explicit name, summarizes groups, and falls back to mode + time", () => {
+  const groups = ["alpha", "beta", "gamma", "delta"].map((key) => ({ key, title: key, count: 1 }));
+  assert.deepEqual(resolveSprintName({ storyGroups: groups }), { name: "alpha、beta 等 4 个分组", source: "auto" });
+  assert.deepEqual(resolveSprintName({ name: " 专题批次 ", storyGroups: groups }), { name: "专题批次", source: "explicit" });
+  const createdAt = new Date(2026, 11, 28, 8, 20).getTime();
+  const fallback = resolveSprintName({ modePlugin: { name: "快捷开发模式" }, createdAt });
+  assert.deepEqual(fallback, { name: "快捷开发模式 · 12-28 08:20", source: "auto" });
+});
+
+test("facet sprint plan/list/show/status expose explicit and auto sprint names", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-names-"));
+  const autoStore = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-names-auto-"));
+  try {
+    let r = await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "2", "--id", "named-explicit", "--name", " 专题批次 ", "--dir", store]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.name, "专题批次");
+    assert.equal(r.out.nameSource, "explicit");
+    const explicitRec = JSON.parse(fs.readFileSync(path.join(store, "named-explicit.json"), "utf8"));
+    assert.equal(explicitRec.name, "专题批次");
+
+    r = await runCli(["plan", "--repo", repo, "--limit", "3", "--capacity", "3", "--id", "named-auto", "--dir", autoStore]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.name, "alpha、beta");
+    assert.equal(r.out.nameSource, "auto");
+
+    r = await runCli(["list", "--dir", store]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    const explicitRow = r.out.sprints.find((s) => s.sprintId === "named-explicit");
+    assert.equal(explicitRow.name, "专题批次");
+    assert.equal(explicitRow.nameSource, "explicit");
+
+    r = await runCli(["list", "--dir", autoStore]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    const autoRow = r.out.sprints.find((s) => s.sprintId === "named-auto");
+    assert.equal(autoRow.name, "alpha、beta");
+    assert.equal(autoRow.nameSource, "auto");
+
+    r = await runCli(["show", "--id", "named-explicit", "--dir", store]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.name, "专题批次");
+    assert.equal(r.out.nameSource, "explicit");
+
+    r = await runCli(["status", "--id", "named-auto", "--dir", autoStore]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.name, "alpha、beta");
+    assert.equal(r.out.nameSource, "auto");
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+    fs.rmSync(autoStore, { recursive: true, force: true });
+  }
 });
 
 test("runSessionWithQuotaContinue resumes same session with 继续", async () => {

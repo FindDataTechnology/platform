@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*), Bash(tide:*), Bash(node:*), Bash(git:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.18.0"
+  version: "1.19.0"
 ---
 
 # 快捷开发模式（tide-sprint）
@@ -32,8 +32,8 @@ facet sprint status --id <sprintId>
 仓库存在 `modes/fast-sprint/mode.json` 时 `facet sprint plan/loop` 默认加载 fast-sprint；`--mode <id>` 指定其他模式，`--mode none` 关闭模式注入回退旧行为。常驻泵由 `scripts/tide-sprint-supervisor.mjs` 拉起 `loop`，通常不用手跑；源码树内可用 `node facet/cli/facet.js ...` 等价调用（需含开发模式改动的 CLI 版本）。
 
 ## 看进度与运行态
-- 看板：`http://127.0.0.1:3155/sprint`（`#/dashboards` → Tide 快速冲刺看板）；顶部显示开发模式、开发方法（阶段/门禁数）、辅助材料份数、文档计划与 Story 分组数，详情显示分组、注入材料、方法门禁与文档交付物。
-- 只读 API：`GET /api/tide/sprint`（`?id=<sprintId>`、`?status=running,queued`、`?view=summary`）；`selected.modePlugin` 含 `materials`、`documents` 与 `method`，packet 带 `documents` 摘要。
+- 看板：`http://127.0.0.1:3155/sprint`（`#/dashboards` → Tide 快速冲刺看板）；顶部以批次 `name` 为主标题、`sprintId` 为副标题，并显示开发模式、开发方法（阶段/门禁数）、辅助材料份数、文档计划与 Story 分组数，详情显示分组、注入材料、方法门禁与文档交付物。批次可用 `--name` 显式命名，否则按 `storyGroups` 自动命名；API/CLI 返回 `name` 与 `nameSource`（`explicit|auto`）。
+- 只读 API：`GET /api/tide/sprint`（`?id=<sprintId>`、`?status=running,queued`、`?view=summary`）；`selected.modePlugin` 含 `materials`、`documents` 与 `method`，packet 带 `documents` 摘要；`selected` 与 `sprints[]` 均带 `name`/`nameSource`。
 - 运行脉搏：`~/.facet/dispatch/sprint.heartbeat`（含 `devMode`/`capacity`/`freeMb`/`phase`）与 `sprint-runner.json`；模式优先级 `TIDE_DEV_MODE` / `TIDE_SPRINT_DEV_MODE` > `~/.facet/dispatch/dev-mode` > 默认 `fast-sprint`。
 
 ## Handle states
@@ -45,7 +45,7 @@ facet sprint status --id <sprintId>
 - **If 自动落 main 失败**：集成分支保留，看 `integration.lastLandError`，用 `facet sprint land --id <sprintId>` 重试。
 
 ## Output
-向用户报告：当前模式（id/名称/材料份数/Story 分组）、批次 id 与状态计数、运行中/需关注包、是否自动集成/落地，以及下一步命令或看板链接。
+向用户报告：当前模式（id/名称/材料份数/Story 分组）、批次 `name`（无显式名用自动名）与 `sprintId`、状态计数、运行中/需关注包、是否自动集成/落地，以及下一步命令或看板链接。
 
 ## Guardrails
 - 规划只读实时蓝图/OpenSpec 缺口，不读历史 changes 台账；sprint 记录是可复现快照（含材料全文 hash），不手改记录 JSON。

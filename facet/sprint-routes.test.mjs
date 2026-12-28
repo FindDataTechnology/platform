@@ -222,6 +222,11 @@ test("readSprintSnapshot selects the live sprint and projects summary, pipeline,
     assert.equal(snap.readOnly, true);
     assert.equal(snap.selectedId, "sprint-20261228-010000");
     assert.equal(snap.sprints.length, 2);
+    assert.equal(snap.selected.name, "yizuo");
+    assert.equal(snap.selected.nameSource, "auto");
+    const historicRow = snap.sprints.find((s) => s.sprintId === "sprint-20261227-010000");
+    assert.equal(historicRow.nameSource, "auto");
+    assert.match(historicRow.name, /^Scrum Mode · \d{2}-\d{2} \d{2}:\d{2}$/);
     assert.equal(snap.selected.total, 5);
     assert.deepEqual(snap.selected.byStatus, { running: 1, queued: 1, integrated: 1, failed: 1, awaiting_integration: 1 });
     assert.deepEqual(
@@ -272,6 +277,23 @@ test("readSprintSnapshot selects the live sprint and projects summary, pipeline,
     assert.ok(snap.guide.forAgents.length >= 3);
     assert.match(snap.guide.cli.show, /sprint-20261228-010000/);
     assert.equal(snap.guide.cli.cwd, "/tmp/repo");
+  } finally {
+    fs.rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test("readSprintSnapshot exposes an explicit sprint name with nameSource=explicit", () => {
+  const fx = makeFixture();
+  try {
+    const file = path.join(fx.sprintDir, "sprint-20261228-010000.json");
+    const rec = JSON.parse(fs.readFileSync(file, "utf8"));
+    rec.name = "专题批次";
+    writeJson(file, rec);
+    const snap = readSprintSnapshot({ env: fx.env, dir: fx.sprintDir, now: NOW });
+    assert.equal(snap.selectedId, "sprint-20261228-010000");
+    assert.equal(snap.selected.name, "专题批次");
+    assert.equal(snap.selected.nameSource, "explicit");
+    assert.equal(snap.sprints.find((s) => s.sprintId === "sprint-20261228-010000").name, "专题批次");
   } finally {
     fs.rmSync(fx.root, { recursive: true, force: true });
   }

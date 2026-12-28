@@ -650,8 +650,9 @@
         const total = Number(s.total || 0);
         const done = s.progress ? Number(s.progress.done || 0) : 0;
         const optVal = s.sprintId;
+        const optLabel = s.name || s.sprintId;
         const selectedAttr = state.pinnedSprintId === optVal ? " selected" : "";
-        options.push('<option value="' + esc(optVal) + '"' + selectedAttr + '>' + esc(optVal) + ' · ' + esc(statusLabel(s.status)) + ' · ' + done + '/' + total + '</option>');
+        options.push('<option value="' + esc(optVal) + '"' + selectedAttr + ' title="' + esc(optVal) + '">' + esc(optLabel) + ' · ' + esc(statusLabel(s.status)) + ' · ' + done + '/' + total + '</option>');
       }
       if (select.dataset.sig !== options.join("|")) {
         select.innerHTML = options.join("");
@@ -669,7 +670,7 @@
       return;
     }
 
-    title.textContent = sel.sprintId;
+    title.textContent = sel.name || sel.sprintId;
     badge.hidden = false;
     badge.className = "status-badge st-" + (sel.status === "running" ? "running" : sel.status === "integrated" ? "integrated" : "unknown");
     badge.textContent = statusLabel(sel.status);
@@ -687,6 +688,7 @@
     const modeLabel = sel.mode ? ((sel.modeName || modePlugin.name || sel.mode) + " · " + sel.mode) : null;
     const methodLabel = method.id ? ((method.name || method.id) + " · " + method.id) : null;
     meta.innerHTML = [
+      '<span>批次 <code>' + esc(sel.sprintId) + '</code></span>',
       '<span>创建 <code>' + esc(fmtTime(sel.createdAt)) + '</code></span>',
       '<span>已运行 <code>' + esc(started ? fmtDuration(elapsedEnd - started) : "—") + '</code></span>',
       '<span>baseSha <code>' + esc(shortSha(sel.baseSha) || "—") + '</code></span>',
