@@ -1,0 +1,12 @@
+# 故事场景证据声明（story-evidence-binding 格式）：us-mkt-data-coverage-browse 两场景。
+scenarios:
+  - story: us-mkt-data-coverage-browse
+    scenario: acc-mkt-coverage-1
+    kind: command-succeeds
+    target: node scripts/test-marketing-stories.mjs --story us-mkt-data-coverage-browse --scenario acc-mkt-coverage-1
+    expect: "pass"
+  - story: us-mkt-data-coverage-browse
+    scenario: acc-mkt-coverage-2
+    kind: command-succeeds
+    target: node scripts/test-marketing-stories.mjs --story us-mkt-data-coverage-browse --scenario acc-mkt-coverage-2
+    expect: "pass"

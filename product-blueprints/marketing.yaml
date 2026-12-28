@@ -58,7 +58,7 @@
 # 卡 1.1 的 9 缺口领域之一；tasks.yaml 1.1 / proposal.md gap=marketing）。进入通道、人确认是唯一
 # 写门见 product-blueprints/README.md；agent 不直写正式产品，本稿待人对口采用。
 schema: product-blueprint/v1
-version: 4
+version: 5
 updated: 2026-12-15
 
 vision: >-
@@ -201,6 +201,9 @@ user_stories:
     status: draft
     roles: [r-inquirer, r-marketing-ops]
     domains: [marketing]
+    links:
+      changes:
+        - marketing-data-coverage-browse
     acceptance:
       - id: acc-mkt-coverage-1
         given: market-public 公开面登记 14 个只读工具（market-catalog.json:393-401），注解逐条列在 market-annotations.json:17674-18090；其中 list_concepts 列已核验且未废弃的概念（:17872-17897），实测另返回概念元数据含 frequency（monthly/yearly）与 unit（openspec/changes/archive/2026-09-27-add-chart-data-binding/design.md:7）；data_stats 给概念与实体的覆盖计数（:17710-17735）
@@ -348,6 +351,9 @@ user_stories:
 
 
 history:
+  - version: 5
+    date: '2026-12-29'
+    note: 为 us-mkt-data-coverage-browse 登记 links.changes [marketing-data-coverage-browse]（公开数据覆盖浏览：先已核验概念清单再按概念分项覆盖计数，带日期回执 2026-12-29；故事保持 draft，verified 由 Tide gate/verdict 判定）。
   - version: 4
     date: '2026-12-17'
     note: 三条 ready 故事挂 marketing-story-evidence；6 条场景判据（domains.json 官网 200/实体目录/信号面）全部通过。

@@ -23,6 +23,12 @@ import {
   readMarketSeries,
   readMarketValue,
 } from "../lib/market-concept-read.js";
+import {
+  COVERAGE_RECEIPT_SCHEMA,
+  browseMarketDataCoverage,
+  buildCoverageView,
+  buildDirectorySection,
+} from "../lib/marketing-data-coverage.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
@@ -56,6 +62,62 @@ const CONCEPT_READ_RECEIPT_PATH = (() => {
   return active;
 })();
 const CONCEPT_READ_RECEIPT = () => { try { return load(CONCEPT_READ_RECEIPT_PATH); } catch { fail(`缺带日期回执 ${CONCEPT_READ_RECEIPT_PATH}`); } };
+const COVERAGE_RECEIPT_PATH = (() => {
+  const rel = "receipts/2026-12-29-market-data-coverage.json";
+  const active = `openspec/changes/marketing-data-coverage-browse/${rel}`;
+  if (existsSync(path.join(ROOT, active))) return active;
+  try {
+    const dir = readdirSync(path.join(ROOT, "openspec", "changes", "archive"))
+      .find((n) => n.endsWith("-marketing-data-coverage-browse"));
+    if (dir) {
+      const archived = `openspec/changes/archive/${dir}/${rel}`;
+      if (existsSync(path.join(ROOT, archived))) return archived;
+    }
+  } catch { /* archive dir not present yet */ }
+  return active;
+})();
+const COVERAGE_RECEIPT = () => { try { return load(COVERAGE_RECEIPT_PATH); } catch { fail(`缺带日期回执 ${COVERAGE_RECEIPT_PATH}`); } };
+
+// Replay the wrapper against the raw probe returns captured in the dated
+// receipt: same tool surface (list_concepts / data_stats / list_entities),
+// no live network call inside the story check.
+function coverageReceiptClient(receipt) {
+  const rp = receipt.raw_probes ?? {};
+  return {
+    async callTool(tool, args = {}) {
+      if (tool === "list_concepts") {
+        const rows = rp.list_concepts?.result ?? [];
+        const offset = Number(args.offset ?? 0);
+        const limit = Number(args.limit ?? 1000);
+        return rows.slice(offset, offset + limit);
+      }
+      if (tool === "data_stats") {
+        if (args.detail === true) return rp.data_stats_detail?.result ?? {};
+        if (args.concept_id != null) return rp.data_stats_by_concept?.[String(args.concept_id)]?.result ?? { concepts: [], stores: [] };
+        return rp.data_stats_summary?.result ?? {};
+      }
+      if (tool === "list_entities") {
+        const sec = rp.list_entities?.[args.entity_type]?.result;
+        const rows = sec?.rows ?? [];
+        const offset = Number(args.offset ?? 0);
+        const limit = Number(args.limit ?? 100);
+        const slice = rows.slice(offset, offset + limit);
+        return {
+          entity_type: args.entity_type,
+          count: slice.length,
+          total_count: sec?.total_count ?? rows.length,
+          offset,
+          rows: slice,
+          ...(sec?.truncated != null ? { truncated: sec.truncated } : {}),
+          ...(sec?.notes != null ? { notes: sec.notes } : {}),
+        };
+      }
+      throw new Error(`unexpected tool ${tool}`);
+    },
+  };
+}
+const replayCoverageView = (receipt) =>
+  browseMarketDataCoverage({ client: coverageReceiptClient(receipt), now: () => new Date(receipt.captured_at) });
 
 // 战役复盘判据的真实夹具：内存 SQLite 上真跑同一份建表语句 + 存储逻辑。
 const freshCampaignStore = () => {
@@ -404,6 +466,132 @@ const CHECKS = {
     if (forbid.calls !== 0) fail("read_series 被拒概念仍调用了上游");
 
     return `带日期回执 ${receipt.captured_at} · read_series 实测 ${rawSeries.points.length} 点（升序、点字段 date,value,unit,source_used）· 窗口 41 天差 19 天 = missing_dates 19 天（含上游 coverage.missing ${JSON.stringify(rawSeries.coverage.missing)} 展开 8 天），全部留空未插值 · 实测单源 ${wrapped.sources.join(",")} 无切换（已记 gap）；多来源夹具派生切换点 2025-01-06 src_a→src_b（derived，非上游字段）· 未核验概念 upstream_called=false`;
+  },
+  "us-mkt-data-coverage-browse.acc-mkt-coverage-1": async () => {
+    const receipt = COVERAGE_RECEIPT();
+    if (receipt.schema !== COVERAGE_RECEIPT_SCHEMA) fail(`回执 schema 不符：${receipt.schema}`);
+    const localDate = new Date(Date.parse(receipt.captured_at) + 8 * 3600 * 1000).toISOString().slice(0, 10);
+    if (localDate !== "2026-12-29") fail(`回执 captured_at 不是 2026-12-29 当天：${receipt.captured_at}`);
+    const annotationDoc = load("market-annotations.json");
+    const publicTools = annotationDoc.entries?.["market-public"]?.annotation?.tools ?? {};
+    const annotationNames = Object.keys(publicTools).sort();
+    if (annotationNames.length !== 14) fail(`market-annotations market-public 不是 14 个只读工具：${annotationNames.length}`);
+    for (const tool of ["list_concepts", "data_stats", "list_entities"]) {
+      if (!annotationNames.includes(tool)) fail(`注解缺 ${tool}`);
+      if (!publicTools[tool]?.canonical?.brief) fail(`注解缺 ${tool} brief`);
+    }
+    if (!/Lists verified, non-deprecated concepts/.test(publicTools.list_concepts.canonical.brief)) fail("list_concepts 注解文案漂移");
+    if (!/concept and entity coverage counts/.test(publicTools.data_stats.canonical.brief)) fail("data_stats 注解文案漂移");
+    if (!/Lists the entity directory by type/.test(publicTools.list_entities.canonical.brief)) fail("list_entities 注解文案漂移");
+    if (!/"name": "market-public"/.test(read("market-catalog.json"))) fail("market-catalog.json 未登记 market-public");
+    const toolNames = receipt.tool_names ?? [];
+    if (toolNames.length !== 14) fail(`公开面实测工具不是 14 个：${toolNames.length}`);
+    for (const tool of ["list_concepts", "data_stats", "list_entities"]) {
+      if (!toolNames.includes(tool)) fail(`实测 tools/list 缺 ${tool}`);
+      if (!receipt.tools?.[tool]?.input_schema) fail(`回执缺 ${tool} 的 input_schema`);
+    }
+    const rawConcepts = receipt.raw_probes?.list_concepts?.result ?? [];
+    const rawVerified = rawConcepts.filter((c) => c.verified === true && c.deprecated !== true);
+    const rawUnverified = rawConcepts.filter((c) => c.verified !== true && c.deprecated !== true);
+    const rawDeprecated = rawConcepts.filter((c) => c.deprecated === true);
+    if (rawVerified.length === 0) fail("回执 list_concepts 没有已核验概念");
+    const meta = rawConcepts.find((c) => c.frequency && c.unit);
+    if (!meta) fail("list_concepts 实测未返回 frequency/unit 元数据");
+    if (!rawConcepts.some((c) => c.frequency === "monthly") || !rawConcepts.some((c) => c.frequency === "yearly")) fail("list_concepts 未覆盖 monthly/yearly 元数据");
+    const view = await replayCoverageView(receipt);
+    const concepts = view.concepts ?? [];
+    if (concepts.length !== rawVerified.length) fail(`已核验概念清单条数 ${concepts.length} != list_concepts 实际已核验 ${rawVerified.length}`);
+    const ids = new Set(concepts.map((c) => c.concept_id));
+    for (const c of rawVerified) if (!ids.has(c.id)) fail(`已核验概念 ${c.id} 不在清单里`);
+    for (const c of rawUnverified) if (ids.has(c.id)) fail(`未核验概念 ${c.id} 混进了已核验清单`);
+    for (const c of rawDeprecated) if (ids.has(c.id)) fail(`已废弃概念 ${c.id} 混进了清单`);
+    for (const c of concepts) {
+      if (c.verified !== true || c.deprecated !== false) fail(`概念 ${c.concept_id} 的已核验标记不对`);
+      if (c.concept_id == null || !c.name) fail(`概念 ${c.concept_id} 缺 id/名称`);
+      if (!c.frequency || !c.unit) fail(`概念 ${c.concept_id} 缺 frequency/unit`);
+    }
+    if (view.concept_list?.excluded?.unverified !== rawUnverified.length) fail("未核验排除计数不一致");
+    if (view.concept_list?.excluded?.deprecated !== rawDeprecated.length) fail("已废弃排除计数不一致");
+    const keys = Object.keys(view);
+    if (!(keys.indexOf("concepts") < keys.indexOf("coverage"))) fail(`返回顺序不是先概念后覆盖：${keys.join(",")}`);
+    const answer = view.answer ?? "";
+    if (!(answer.indexOf("已核验概念清单") >= 0 && answer.indexOf("已核验概念清单") < answer.indexOf("覆盖计数"))) fail("文字回答未先给概念清单再给覆盖计数");
+    const d1 = view.discrepancies.find((d) => d.id === "list_concepts_includes_unverified");
+    if (!d1) fail("未标出 list_concepts 实际返回含未核验概念的注解差异");
+    if (d1.unverified !== rawUnverified.length || d1.verified !== rawVerified.length) fail("未核验差异计数不对");
+    if (receipt.wrapper_view?.concepts?.length !== concepts.length) fail("回执 wrapper_view 与回放结果不一致");
+    return `带日期回执 ${receipt.captured_at}（本地 2026-12-29）· market-public 实测 14 个只读工具与注解登记一致（含 list_concepts/data_stats/list_entities）· list_concepts 实测 ${rawConcepts.length} 条（已核验 ${rawVerified.length} / 未核验 ${rawUnverified.length} / 已废弃 ${rawDeprecated.length}），清单只收已核验未废弃 ${concepts.length} 条（concept id+名称+已核验标记+frequency/unit）并标出注解「Lists verified, non-deprecated concepts」与实际返回的差异 · 返回顺序先概念清单后覆盖计数`;
+  },
+  "us-mkt-data-coverage-browse.acc-mkt-coverage-2": async () => {
+    const receipt = COVERAGE_RECEIPT();
+    const localDate = new Date(Date.parse(receipt.captured_at) + 8 * 3600 * 1000).toISOString().slice(0, 10);
+    if (localDate !== "2026-12-29") fail(`回执 captured_at 不是 2026-12-29 当天：${receipt.captured_at}`);
+    const rawStats = receipt.raw_probes?.data_stats_by_concept?.["12"]?.result;
+    if (!rawStats) fail("回执缺 data_stats({concept_id:12}) 原始返回");
+    if (!Array.isArray(rawStats.concepts) || !Array.isArray(rawStats.stores)) fail("data_stats({concept_id}) 实测形状不是 {concepts,stores}");
+    const rawRow = rawStats.concepts.find((c) => c.concept_id === 12);
+    if (!rawRow) fail("data_stats({concept_id:12}) 缺 concept 12 行");
+    for (const f of ["rows", "latest_date", "last_fetch"]) if (!(f in rawRow)) fail(`data_stats({concept_id}) 缺 ${f}`);
+    if (typeof rawRow.rows !== "number") fail("data_stats({concept_id}) rows 不是数字");
+    if (rawStats.entities != null) fail("data_stats({concept_id}) 不应出现按实体分组的 entities 计数");
+    const summary = receipt.raw_probes?.data_stats_summary?.result ?? {};
+    const rawConcepts = receipt.raw_probes?.list_concepts?.result ?? [];
+    if (summary.total_concepts !== rawConcepts.length) fail("data_stats({}) total_concepts 与 list_concepts 实际返回行数不一致");
+    if (!summary.per_entity_type || typeof summary.per_entity_type !== "object") fail("data_stats({}) 缺 per_entity_type");
+    const view = await replayCoverageView(receipt);
+    const by = view.coverage.by_concept ?? [];
+    if (by.length !== view.concepts.length) fail(`按概念分项覆盖条数 ${by.length} != 已核验概念 ${view.concepts.length}`);
+    for (const c of by) {
+      if (!("rows" in c) || !("latest_date" in c) || !("last_fetch" in c)) fail(`概念 ${c.concept_id} 覆盖缺 rows/latest_date/last_fetch`);
+      if (typeof c.rows !== "number") fail(`概念 ${c.concept_id} rows 不是数字`);
+    }
+    const c12 = by.find((c) => c.concept_id === 12);
+    if (c12.rows !== rawRow.rows || c12.latest_date !== rawRow.latest_date || c12.last_fetch !== rawRow.last_fetch) fail("concept 12 覆盖字段与 data_stats({concept_id}) 原始返回不一致");
+    if (c12.rows <= 0 || !c12.latest_date || !c12.last_fetch) fail("concept 12 实测有数据却为空");
+    const noRow = by.filter((c) => c.rows === 0);
+    for (const c of noRow) if (c.latest_date !== null || c.last_fetch !== null || c.has_data !== false) fail(`概念 ${c.concept_id} 无行却未留空`);
+    const sumRows = by.reduce((s, c) => s + c.rows, 0);
+    if (sumRows !== view.corroboration.computed.verified_rows_sum) fail("逐概念 rows 合计与 corroboration 不一致");
+    const checks = Object.fromEntries((view.corroboration.checks ?? []).map((c) => [c.id, c]));
+    if (checks.concept_catalog_total?.ok !== true) fail("概念口径与 list_concepts 实际返回不一致");
+    if (checks.concept_definition_consistent?.ok !== true) fail("概念口径与按概念分项不一致");
+    if (checks.per_concept_coverage_shape?.ok !== true) fail("按概念覆盖字段形状检查未过");
+    const ids = new Set(view.discrepancies.map((d) => d.id));
+    for (const id of ["data_stats_annotation_vs_actual", "data_stats_detail_only_unverified", "concepts_with_observations_includes_unverified", "total_stored_rows_includes_unverified", "per_entity_type_includes_unverified"]) {
+      if (!ids.has(id)) fail(`缺口径差异标记 ${id}`);
+    }
+    const dStats = view.discrepancies.find((d) => d.id === "data_stats_annotation_vs_actual");
+    if (!/concept and entity coverage counts/.test(dStats.annotation) || !/rows \/ latest_date \/ last_fetch/.test(dStats.note)) fail("data_stats 注解与实际形状差异说明不完整");
+    const dir = view.entity_directory ?? [];
+    if (dir.length === 0) fail("实体名录为空");
+    for (const s of dir) {
+      if (s.rows_count !== s.rows.length) fail(`${s.entity_type} rows_count != 实际 rows 行数`);
+      if (s.authoritative_count !== s.rows_count) fail(`${s.entity_type} authoritative_count 不是实际行数`);
+      if (s.total_count !== s.rows_count) fail(`${s.entity_type} total_count ${s.total_count} 与实际返回 ${s.rows_count} 对不上（差异应已标出）`);
+    }
+    const rawDir = receipt.raw_probes?.list_entities ?? {};
+    for (const [type, rec] of Object.entries(rawDir)) {
+      const sec = dir.find((s) => s.entity_type === type);
+      if (!sec) fail(`实体名录缺 ${type}`);
+      const rawRows = rec.result?.rows?.length ?? 0;
+      if (sec.rows_count !== rawRows) fail(`${type} 名录行数 ${sec.rows_count} != list_entities 实际返回 ${rawRows}`);
+    }
+    if (checks.entity_directory_rows_consistent?.ok !== true) fail("实体名录行数一致性检查未过");
+    const syntheticSection = buildDirectorySection({ entityType: "stock", totalCount: 10, rows: (dir.find((s) => s.entity_type === "stock")?.rows ?? []).slice(0, 2) });
+    const synthetic = buildCoverageView({
+      rawConcepts,
+      statsSummaryRaw: summary,
+      statsDetailRaw: receipt.raw_probes.data_stats_detail.result,
+      statsByConcept: Object.fromEntries(Object.entries(receipt.raw_probes.data_stats_by_concept ?? {}).map(([id, rec]) => [id, rec.result])),
+      directorySections: [syntheticSection],
+      capturedAt: receipt.captured_at,
+    });
+    const mismatch = synthetic.discrepancies.find((d) => d.id === "entity_directory_count_mismatch");
+    if (!mismatch) fail("合成夹具：total_count 与实际行数对不上时未标差异");
+    if (mismatch.rows_count !== 2 || mismatch.authoritative_count !== 2) fail("合成夹具：未以实际返回行数 2 为准");
+    if (synthetic.entity_directory[0].rows_count !== 2) fail("合成夹具：对外行数不是实际 2 行");
+    if (!/实际返回 2 行（total_count=10，与 total_count 对不上，以实际返回为准）/.test(synthetic.answer)) fail("合成夹具：文字未按实际行数并标差异");
+    return `带日期回执 ${receipt.captured_at} · 按概念分项覆盖 ${by.length} 条（data_stats({concept_id}) 实测 {concepts,stores} → rows/latest_date/last_fetch；concept 12 rows=${c12.rows} latest=${c12.latest_date}；无行概念 ${noRow.length} 个留空不估算，合计 ${sumRows} 行）· data_stats({}) total_concepts=${summary.total_concepts} 与 list_concepts 实际返回一致、per_entity_type 与已核验逐条实测差异已标 · 实体名录 ${dir.map((s) => `${s.entity_type}:${s.rows_count}/${s.total_count}`).join(" ")} 与 list_entities 实际行数一致 · 合成夹具 total_count=10/实际 2 行时标出差异并以 2 为准`;
   },
 };
 const check = CHECKS[`${story}.${scenario}`];
