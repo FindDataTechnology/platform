@@ -18,7 +18,7 @@
 # 检索与引证核验复用 fd-legal-search-mcp，不另立检索协议或语料源。
 # 2026-12-26 v2：明确不做 Word/WPS 原生加载项，文档处理统一走文件级通用方案（DOCX OOXML 修订稿+批注，PDF/文本解析）。
 schema: product-blueprint/v1
-version: 9
+version: 10
 updated: 2026-12-29
 
 vision: >-
@@ -225,6 +225,13 @@ user_stories:
     so_that: 团队常用审查口径沉淀为可复用技能
     status: ready
     roles: [r-lawyer, r-inhouse]
+    links:
+      # 指针：实现落在兄弟仓 law-bench-internal（src/workspace/packs.py 的 SKILL_TEMPLATES /
+      # install_skill_template、src/workspace/store.py 的 skills 读写、packs/legal/web/workspace.py
+      # （src/web/routes/workspace.py 兼容别名）的 /skills 页面与 from-template / edit 路由、
+      # skills.html 模板）；本 change 只做场景证据载体。
+      changes:
+        - law-workbench-skills-builder-evidence
     acceptance:
       - id: acc-lw-skill-1
         given: 访问 /skills 或 GET /api/workspace/skill-templates
@@ -253,6 +260,17 @@ user_stories:
         then: 该项显式标 unknown / blocked / warn 并说明原因，不折算为通过；scripts/verify_legal_solution.py 可复跑同一份检查并输出证据 JSON
 
 history:
+  - version: 10
+    date: 2026-12-29
+    note: >-
+      补齐 us-lw-skills-builder 故事证据载体：新增 change law-workbench-skills-builder-evidence，
+      蓝图故事登记 links.changes 并由 acceptance.yaml 用 command-succeeds 绑定
+      scripts/test-law-workbench-skills-builder.mjs 两条场景判据（真实加载兄弟仓 law-bench-internal
+      的 packs.py/store.py、workspace 路由与 skills.html 模板，以最小 FastAPI 应用 + 内存假 DB
+      经 TestClient 走 /skills、GET /api/workspace/skill-templates、POST /skills/from-template
+      两次、POST /skills/{id}/edit（owner 与非 owner），断言 6 个技能模板清单、首次 installed=1
+      与重复安装幂等跳过（不产生重名技能）、owner 303 /skills?updated=1 且编辑持久化、非 owner
+      303 ?err=forbidden 不修改技能）；不改故事正文与 ready 状态。
   - version: 9
     date: 2026-12-29
     note: >-
