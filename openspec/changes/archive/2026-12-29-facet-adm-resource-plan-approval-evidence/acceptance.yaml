@@ -1,0 +1,17 @@
+# ability-decision-model us-adm-resource-plan-approval 场景证据声明（story-evidence-binding 格式）。
+# 两条场景均由真实 CLI 入口（facet/cli/adm-commands.mjs 的 admMain：facet adm plan submit|approve|reject /
+# facet adm train --plan …）、真实 resource-plan/1 磁盘账本与真实统一 attention 拍板编排器
+# （decideAttentionItem）驱动；attention / agent_messages 的 PG 存储以同契约内存替身注入
+# （与 test/adm-resource-plan.test.mjs 一致，真实 PG 路径由 test/collab-attention-pg.test.mjs 单独覆盖），
+# 不触网、不依赖外部 PG。
+scenarios:
+  - story: us-adm-resource-plan-approval
+    scenario: ac-adm-plan-approval
+    kind: command-succeeds
+    target: node scripts/test-adm-resource-plan.mjs --story us-adm-resource-plan-approval --scenario ac-adm-plan-approval
+    expect: "pass"
+  - story: us-adm-resource-plan-approval
+    scenario: ac-adm-run-cap
+    kind: command-succeeds
+    target: node scripts/test-adm-resource-plan.mjs --story us-adm-resource-plan-approval --scenario ac-adm-run-cap
+    expect: "pass"
