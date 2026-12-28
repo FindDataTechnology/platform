@@ -16,6 +16,7 @@ import {
   hasBlockingGateFailures,
   applyGateDecision,
 } from "../lib/development-gates.js";
+import { flushA2APending, notifyPacketA2A } from "../lib/development-a2a.js";
 import {
   normalizeBindings,
   resolveMemoryBinding,
@@ -840,4 +841,52 @@ test("explicit conditions propagate to conditional gate documents", async () => 
   });
   assert.equal(evaluated.documentResults[0].applicable, true);
   assert.equal(evaluated.documentResults[0].status, "missing");
+});
+
+
+test("A2A outbox retries up to the configured limit, marks dead, and manual success clears it", async () => {
+  const bindings = normalizeBindings({
+    a2a: { channel: "tide.sprint", notifyOn: ["packet_ready"], endpoint: "http://a2a.local:9" },
+  });
+  const sprint = { sprintId: "s1", modeSnapshot: { method: { bindings } }, packets: [] };
+  const packet = { id: "p1", title: "pkt", status: "verify_failed", attempts: 1, gateResults: [] };
+  sprint.packets.push(packet);
+  const env = {
+    FACET_A2A_RETRY_ATTEMPTS: "0",
+    FACET_A2A_RETRY_DELAY_MS: "0",
+    FACET_A2A_OUTBOX_MAX_ATTEMPTS: "2",
+    FACET_A2A_OUTBOX_MAX_PER_CYCLE: "5",
+  };
+  let fail = true;
+  const fetchImpl = async () => {
+    if (fail) return { ok: false, status: 503, text: async () => "busy" };
+    return {
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({
+        result: { parts: [{ text: JSON.stringify({ schema: "tide-a2a-receipt/1", ackId: "ack-outbox", status: "done" }) }] },
+      }),
+    };
+  };
+  const first = await notifyPacketA2A({ sprint, packet, event: "packet_ready", env, fetchImpl });
+  assert.equal(first.ok, false);
+  assert.equal(packet.a2aOutbox.length, 1);
+  assert.equal(packet.a2aOutbox[0].attempts, 1);
+
+  const run1 = await flushA2APending({ sprint, env, fetchImpl });
+  assert.equal(run1.flushed, 1);
+  assert.equal(run1.failed, 1);
+  assert.equal(run1.dead, 1);
+  assert.equal(packet.a2aOutbox[0].status, "dead");
+  assert.equal(packet.a2aOutbox[0].attempts, 2);
+  assert.equal(packet.a2aLog.at(-1).source, "outbox");
+
+  const run2 = await flushA2APending({ sprint, env, fetchImpl });
+  assert.equal(run2.flushed, 0, "dead outbox entries are not retried automatically");
+
+  fail = false;
+  const manual = await notifyPacketA2A({ sprint, packet, event: "packet_ready", env, fetchImpl });
+  assert.equal(manual.ok, true);
+  assert.equal(manual.receipt.status, "done");
+  assert.equal(packet.a2aOutbox.length, 0, "manual success resolves the dead outbox entry");
 });

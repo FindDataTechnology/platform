@@ -19,6 +19,8 @@ import { summarizeMethod } from "../lib/development-methods.js";
 import { initialGateResults, deriveStageProgress, deriveStageResponsibility, summarizeGateResults, summarizeDocumentResults } from "../lib/development-gates.js";
 import { aggregateModeStats } from "../lib/development-mode-stats.js";
 import { decideSprintOwnership } from "../lib/sprint-ownership.js";
+import { A2A_EVENTS } from "../lib/development-bindings.js";
+import { notifyPacketA2A } from "../lib/development-a2a.js";
 
 const SPRINT_SCHEMA = "facet-sprint/1";
 
@@ -429,6 +431,17 @@ function publicGuide({ selectedId, repoRoot, env, writeEnabled = false }) {
       endpoint: "/api/tide/sprint/approve",
       body: { sprintId: "sprintId", packetId: "pkt-001", gateId: "gateId", approved: true, by: "who（可选）", note: "备注（可选）" },
     },
+    notify: {
+      enabled: Boolean(writeEnabled),
+      method: "POST",
+      endpoint: "/api/tide/sprint/notify",
+      events: A2A_EVENTS,
+      body: { sprintId: "sprintId", packetId: "pkt-001", event: "A2A 生命周期事件" },
+      rules: {
+        local: "仅本地回环可写、要求同源；托管部署不注册该路由",
+        behavior: "复用共享 A2A 内核：写 a2aLog、失败进入 packet.a2aOutbox 自动补偿队列，成功则消解对应待投条目",
+      },
+    },
     ownership: {
       enabled: Boolean(writeEnabled),
       method: "POST",
@@ -456,7 +469,7 @@ function publicGuide({ selectedId, repoRoot, env, writeEnabled = false }) {
       "selected.mode / modeName / modePlugin / storyGroups / modePlugin.materials / modePlugin.documents / modePlugin.method 描述本批使用的开发模式、story 分组、注入的辅助材料、文档交付物声明（固定 template id/version/digest）与方法层（阶段/门禁/角色/文档阶段绑定/记忆与 A2A 绑定，其中 a2a.ownerEndpoints 可按人工负责人路由通知、a2a.roleEndpoints 按阶段责任角色路由通知，owner 端点优先于 role）；继承自定义模式时 modePlugin 还带 extends/lineage 继承链。",
       "每个 packet 带 stageProgress（阶段完成/当前/阻塞）、gateResults + gateProgress（门禁通过/失败/待定）、documentResults + documentProgress（文档已产出/缺失/无效/待校验；format=object 的文档校验 object-template 实例结构与模板摘要）、gateApprovals/gateApprovalLog（人工/judge 裁决记录）、gateJudgeRuns（judge 评审记录）以及 memoryBinding（解析后的记忆 scope/key）。method.stageExecution=serial 时 packet 逐阶段执行：stageIndex 指向当前阶段、stageResults 记录每阶段提交与门禁结果；中间门禁通过后继续下一阶段，末阶段通过才进入 awaiting_integration。manual/judge 门禁用 `facet sprint approve --id <sprintId> --packet <pktId> --gate <gateId> [--by who] [--note text] [--revoke]` 批准/撤销，中间阶段批准后回到 queued 继续下一阶段，末阶段批准后回到 awaiting_integration；未集成串行包可用 `facet sprint reopen --id <sprintId> --packet <pktId> --stage <stageId> [--by who] [--note text] [--force]` 显式回退到指定阶段，旧结果进 packet.stageHistory（接口返回并投影），worktree 重置到该阶段前提交，默认要求干净，integrated/landed 冻结。",
       "本地模式（capabilities.approve=true）可在 /sprint 看板详情直接批准/撤销 manual/judge 门禁，或 POST /api/tide/sprint/approve（body: {sprintId, packetId, gateId, approved, by?, note?}）；托管/登录模式不注册该写路由，仅提供只读投影。",
-      "A2A 生命周期事件（packet_blocked/packet_failed/verify_failed/packet_ready/packet_integrated）每次投递（含 skipped）都追加到 packet.a2aLog（最近 20 条经 API 返回：at/attempt/event/ok/skipped/reason/status/routedBy/owner/roleId/endpoint/transportAttempts/error/reply；网络错误与 408/429/5xx 默认重试 2 次，4xx 不重试），packet.a2aNotification 保留最近一次非 skipped 投递结果；投递失败或漏发可用 `facet sprint notify --id <sprintId> --packet <pktId> --event <event>` 手工补发并写入审计。",
+      "A2A 生命周期事件（packet_blocked/packet_failed/verify_failed/packet_ready/packet_integrated）每次投递（含 skipped）都追加到 packet.a2aLog（最近 20 条经 API 返回：at/attempt/event/ok/skipped/source/outboxId/reason/status/routedBy/owner/roleId/endpoint/transportAttempts/error/reply/receipt；网络错误与 408/429/5xx 默认重试 2 次，4xx 不重试；成功响应可带 tide-a2a-receipt/1 结构化回执 ackId/status/assignee/note/at），packet.a2aNotification 保留最近一次非 skipped 投递结果；最终失败进入 packet.a2aOutbox 待补偿队列（pending/dead，最多 20 条；FACET_A2A_OUTBOX_MAX_ATTEMPTS 默认 3、FACET_A2A_OUTBOX_MAX_PER_CYCLE 默认 5，由 sprint run/loop 自动补偿并在超限标记 dead，手工成功消解条目）；投递失败或漏发可用 `facet sprint notify --id <sprintId> --packet <pktId> --event <event>` 或本地 POST /api/tide/sprint/notify（capabilities.notify，同源）手工补发并写入审计。",
       "每个 packet 可带 ownership（assignee/assignedBy/assignedAt/action/note）与 ownershipLog（append-only 审计：at/action/from/to/by/note）；人工责任用 `facet sprint owner --id <sprintId> --packet <pktId> --action <claim|assign|takeover|release> [--to who] [--by who] [--note text]` 操作，本地看板详情直接认领/转交/接管/释放，或 POST /api/tide/sprint/ownership（body: {sprintId, packetId, action, to?, by?, note?}）；integrated/landed/no_changes 冻结，托管/登录模式不注册该写路由。",
       "选择开发模式：facet mode recommend --goal \"...\" --repo . 给出排序建议（默认附带历史完成率/重试率/耗时/门禁失败与 A2A 投递健康证据，--no-history 关闭）；facet mode stats 查看按模式汇总的历史效果；facet mode validate --repo . 校验；facet mode use <id> --repo . 写入 ~/.facet/dispatch/dev-mode，supervisor 下一拍用新模式规划；tide-guide 的 tide-sprint 技能是同一套流程的人/智能体说明。",
       "用 selected.packets[].status / statusColumn 判断哪些任务在跑、排队、完成或需要关注；lastError/summary/commitSha 给出结果。",
@@ -524,6 +537,7 @@ function compactPacket(packet) {
     ...(Array.isArray(packet.gateJudgeRuns) ? { gateJudgeRuns: packet.gateJudgeRuns.slice(-10) } : {}),
     ...(packet.a2aNotification !== undefined ? { a2aNotification: packet.a2aNotification } : {}),
     ...(Array.isArray(packet.a2aLog) ? { a2aLog: packet.a2aLog.slice(-20) } : {}),
+    ...(Array.isArray(packet.a2aOutbox) ? { a2aOutbox: packet.a2aOutbox.slice(-10) } : {}),
   };
 }
 
@@ -564,7 +578,7 @@ export function readSprintSnapshot({
       service: "facet-tide-sprint",
       generatedAt: now,
       readOnly: true,
-      capabilities: { approve: Boolean(writeEnabled), ownership: Boolean(writeEnabled) },
+      capabilities: { approve: Boolean(writeEnabled), ownership: Boolean(writeEnabled), notify: Boolean(writeEnabled) },
       selectedId: null,
       selected: null,
       sprints: [],
@@ -609,7 +623,7 @@ export function readSprintSnapshot({
     service: "facet-tide-sprint",
     generatedAt: now,
     readOnly: true,
-    capabilities: { approve: Boolean(writeEnabled), ownership: Boolean(writeEnabled) },
+    capabilities: { approve: Boolean(writeEnabled), ownership: Boolean(writeEnabled), notify: Boolean(writeEnabled) },
     selectedId,
     selected,
     sprints,
@@ -817,6 +831,71 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
           ok: false,
           error: err?.code ? String(err.code).toLowerCase() : "sprint_ownership_failed",
           code: err?.code ?? "SPRINT_OWNERSHIP_FAILED",
+          detail: String(err?.message ?? err).slice(0, 300),
+        });
+      }
+    });
+    app.post("/api/tide/sprint/notify", async (req, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      if (isCrossOriginRequest(req)) {
+        res.status(403).json({ ok: false, error: "cross_origin_forbidden", detail: "notify is only available same-origin" });
+        return;
+      }
+      const user = resolveUser(req);
+      if (!user) {
+        res.status(401).json({ ok: false, error: "Authentication required", loginUrl: "/auth/login" });
+        return;
+      }
+      const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+      const sprintId = String(body.sprintId ?? body.id ?? "").trim();
+      const packetId = String(body.packetId ?? body.packet ?? "").trim();
+      const event = String(body.event ?? "").trim();
+      if (!sprintId || !packetId || !event || !A2A_EVENTS.includes(event)) {
+        res.status(400).json({
+          ok: false,
+          error: "invalid_request",
+          code: "USAGE",
+          detail: `sprintId, packetId and event (${A2A_EVENTS.join(", ")}) are required`,
+        });
+        return;
+      }
+      const record = readSprintRecord(sprintId);
+      if (!record) {
+        res.status(404).json({ ok: false, error: "sprint_not_found", code: "SPRINT_NOT_FOUND", detail: "sprint not found: " + sprintId });
+        return;
+      }
+      const packet = (Array.isArray(record.packets) ? record.packets : []).find((p) => p.id === packetId);
+      if (!packet) {
+        res.status(404).json({ ok: false, error: "packet_not_found", code: "PACKET_NOT_FOUND", detail: "packet not found: " + packetId });
+        return;
+      }
+      try {
+        const note = await notifyPacketA2A({
+          sprint: record,
+          packet,
+          event,
+          env: process.env,
+          fetchImpl: globalThis.fetch ? globalThis.fetch.bind(globalThis) : null,
+          persist: () => saveSprintRecord(record),
+        });
+        saveSprintRecord(record);
+        res.json({
+          ok: true,
+          sprintId,
+          packetId,
+          event,
+          delivered: note?.ok === true,
+          skipped: Boolean(note?.skipped),
+          reason: note?.reason ?? null,
+          notification: note,
+          a2aLogCount: Array.isArray(packet.a2aLog) ? packet.a2aLog.length : 0,
+          a2aOutboxPending: (Array.isArray(packet.a2aOutbox) ? packet.a2aOutbox : []).filter((entry) => entry?.status === "pending").length,
+        });
+      } catch (err) {
+        res.status(500).json({
+          ok: false,
+          error: "sprint_notify_failed",
+          code: "SPRINT_NOTIFY_FAILED",
           detail: String(err?.message ?? err).slice(0, 300),
         });
       }

@@ -1187,6 +1187,7 @@
     }
 
     const canOwnership = Boolean(state.payload?.capabilities?.ownership);
+    const canNotify = Boolean(state.payload?.capabilities?.notify);
     const ownershipFrozen = ["integrated", "landed", "no_changes"].includes(p.status);
     const ownershipOwner = p.ownership && p.ownership.assignee ? String(p.ownership.assignee) : "";
     const ownershipLog = Array.isArray(p.ownershipLog) ? p.ownershipLog : [];
@@ -1297,15 +1298,28 @@
       sections.push('<div class="d-section"><h3>审批记录（' + p.gateApprovalLog.length + '）</h3><ul class="d-list">' + logRows + '</ul></div>');
     }
     if (p.a2aNotification) sections.push('<div class="d-section"><h3>A2A 事件上报</h3><div class="d-box' + (p.a2aNotification.ok ? " ok" : "") + '">' + esc(JSON.stringify(p.a2aNotification)) + '</div></div>');
+    if (Array.isArray(p.a2aOutbox) && p.a2aOutbox.length) {
+      const outboxRows = p.a2aOutbox.slice().reverse().map((entry) => {
+        const state = entry?.status === "dead" ? "✗ 终止（达到上限）" : "◷ 待补偿";
+        return '<li>' + esc(state + " · " + (entry?.event || "—") + " · 尝试 " + (entry?.attempts ?? 0) + " 次 · " + (entry?.lastError || "—")) + '</li>';
+      }).join("");
+      sections.push('<div class="d-section"><h3>A2A 待补偿队列（' + p.a2aOutbox.length + '）</h3><ul class="d-list">' + outboxRows + '</ul></div>');
+    }
     if (Array.isArray(p.a2aLog) && p.a2aLog.length) {
       const a2aRows = p.a2aLog.slice().reverse().map((entry) => {
         const at = entry?.at ? fmtFullTime(entry.at) : "—";
         const state = entry?.ok ? "✓ 已送达" : entry?.skipped ? "○ 跳过" : "✗ 失败";
         const route = [entry?.routedBy, entry?.owner || entry?.roleId || "", entry?.endpoint || ""].filter(Boolean).join(" · ");
+        const receipt = entry?.receipt ? " · ACK " + (entry.receipt.status || "accepted") + (entry.receipt.ackId ? " #" + entry.receipt.ackId : "") : "";
         const detail = entry?.error || entry?.reply || entry?.reason || "";
-        return '<li>' + esc(state + " · " + (entry?.event || "—") + (entry?.attempt != null ? " · 第 " + entry.attempt + " 次运行" : "") + " · " + at + (route ? " — " + route : "") + (detail ? " — " + detail : "")) + '</li>';
+        return '<li>' + esc(state + " · " + (entry?.event || "—") + receipt + (entry?.source === "outbox" ? " · 自动补偿" : "") + (entry?.attempt != null ? " · 第 " + entry.attempt + " 次运行" : "") + " · " + at + (route ? " — " + route : "") + (detail ? " — " + detail : "")) + '</li>';
       }).join("");
       sections.push('<div class="d-section"><h3>A2A 投递记录（' + p.a2aLog.length + '）</h3><ul class="d-list">' + a2aRows + '</ul></div>');
+    }
+    if (canNotify) {
+      const events = ["packet_blocked", "packet_failed", "verify_failed", "packet_ready", "packet_integrated"];
+      const options = events.map((ev) => '<option value="' + esc(ev) + '"' + (ev === (p.a2aNotification?.event || "packet_ready") ? " selected" : "") + '>' + esc(ev) + '</option>').join("");
+      sections.push('<div class="d-section" data-a2a-notify data-packet="' + esc(p.id) + '"><h3>手工补发 A2A</h3><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><select data-notify-event style="padding:3px 6px;border:1px solid #cbd5e1;border-radius:4px">' + options + '</select><button type="button" data-notify-btn style="font-size:12px;padding:4px 10px;border:1px solid #2f6fd0;border-radius:4px;background:#fff;color:#1d4ed8">重新上报</button></div></div>');
     }
     if (p.lastError) sections.push('<div class="d-section"><h3>Last Error</h3><div class="d-box err">' + esc(p.lastError) + '</div></div>');
     if (p.summary) sections.push('<div class="d-section"><h3>执行摘要</h3><div class="d-box' + (p.status === "integrated" ? " ok" : "") + '">' + esc(p.summary) + '</div></div>');
@@ -1359,6 +1373,38 @@
       if (card) { e.preventDefault(); openDrawer(card.dataset.packetId); }
     });
     $("drawerBody").addEventListener("click", async (e) => {
+      const notifyBtn = e.target.closest("[data-notify-btn]");
+      if (notifyBtn) {
+        const wrap = notifyBtn.closest("[data-a2a-notify]");
+        const packetId = wrap && wrap.dataset.packet;
+        const sprintId = state.payload?.selected?.sprintId;
+        const select = wrap && wrap.querySelector("[data-notify-event]");
+        const event = select ? select.value : "";
+        if (!packetId || !sprintId || !event) return;
+        const originalText = notifyBtn.textContent;
+        notifyBtn.disabled = true;
+        notifyBtn.textContent = "上报中…";
+        try {
+          const res = await fetch("/api/tide/sprint/notify", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sprintId, packetId, event }),
+          });
+          let body = null;
+          try { body = await res.json(); } catch { body = null; }
+          if (!res.ok || !body || !body.ok) {
+            throw new Error((body && (body.detail || body.error)) || ("HTTP " + res.status));
+          }
+          if (!body.delivered && !body.skipped) window.alert("A2A 上报未送达：" + (body.reason || body.notification?.error || "请查看投递记录"));
+          await load();
+        } catch (err) {
+          window.alert("A2A 补发失败：" + (err instanceof Error ? err.message : String(err)));
+          notifyBtn.disabled = false;
+          notifyBtn.textContent = originalText;
+        }
+        return;
+      }
       const ownBtn = e.target.closest("[data-own-action]");
       if (ownBtn) {
         const wrap = ownBtn.closest("[data-ownership]");

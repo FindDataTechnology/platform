@@ -343,3 +343,49 @@ test("recommendDevModes exposes normalized stage evidence and ignores malformed 
   assert.equal(Object.hasOwn(history.stages, "broken"), false);
   assert.match(picked.recommended.reason, /最低 建模 通过 50%（1\/2），阻断 50%/);
 });
+test("recommendDevModes supports reliability and speed strategies without changing balanced default", () => {
+  const modes = [
+    { id: "slow-safe", name: "Slow Safe", ok: true, method: { id: "custom", name: "Custom" } },
+    { id: "fast-ok", name: "Fast OK", ok: true, method: { id: "custom", name: "Custom" } },
+  ];
+  const history = {
+    modes: {
+      "slow-safe": {
+        sprints: 1,
+        packets: 4,
+        finished: 4,
+        completed: 2,
+        completionRate: 0.5,
+        attentionRate: 0,
+        avgDurationSec: 5000,
+        a2a: { attempts: 4, delivered: 4, failed: 0, skipped: 0, deliveryRate: 1 },
+      },
+      "fast-ok": {
+        sprints: 1,
+        packets: 4,
+        finished: 4,
+        completed: 2,
+        completionRate: 0.5,
+        attentionRate: 0,
+        avgDurationSec: 120,
+        a2a: { attempts: 4, delivered: 0, failed: 4, skipped: 0, deliveryRate: 0 },
+      },
+    },
+  };
+  const balanced = recommendDevModes({ goal: "", modes, history });
+  assert.equal(balanced.strategy, "balanced");
+  assert.equal(balanced.recommended.id, "fast-ok");
+  assert.equal(balanced.candidates.find((c) => c.id === "slow-safe").strategyScore, 0);
+
+  const reliability = recommendDevModes({ goal: "", modes, history, strategy: "reliability" });
+  assert.equal(reliability.strategy, "reliability");
+  assert.equal(reliability.recommended.id, "slow-safe");
+  assert.equal(reliability.recommended.strategyScore, 2);
+  assert.match(reliability.recommended.reason, /策略 reliability 加分 \+2/);
+  assert.equal(reliability.candidates.find((c) => c.id === "fast-ok").strategyScore, -2);
+
+  const speed = recommendDevModes({ goal: "", modes, history, strategy: "speed" });
+  assert.equal(speed.recommended.id, "fast-ok");
+  assert.equal(speed.candidates.find((c) => c.id === "fast-ok").strategyScore, 2);
+  assert.equal(speed.candidates.find((c) => c.id === "slow-safe").strategyScore, -2);
+});

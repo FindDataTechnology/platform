@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import http from "node:http";
 import express from "express";
 import { readSprintSnapshot, registerSprintRoutes, sprintStatusColumn, sprintStatusLabel } from "./sprint-routes.js";
 import { BUILTIN_DASHBOARDS, buildDashboardCatalogPayload } from "./dashboard-catalog.js";
@@ -741,6 +742,124 @@ test("registerSprintRoutes exposes local ownership capability and POST ownership
     }
   } finally {
     await new Promise((resolve) => server.close(resolve));
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    fs.rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+
+test("POST /api/tide/sprint/notify is local-only and writes A2A audit + outbox via the shared kernel", async () => {
+  const fx = makeFixture();
+  const saved = {
+    FACET_SPRINT_DIR: process.env.FACET_SPRINT_DIR,
+    TIDE_DISPATCH_DIR: process.env.TIDE_DISPATCH_DIR,
+    TIDE_SPRINT_SUPERVISOR_LOG: process.env.TIDE_SPRINT_SUPERVISOR_LOG,
+  };
+  process.env.FACET_SPRINT_DIR = fx.sprintDir;
+  process.env.TIDE_DISPATCH_DIR = fx.dispatchDir;
+  process.env.TIDE_SPRINT_SUPERVISOR_LOG = fx.supervisorLog;
+  const sprintId = "sprint-20261228-010000";
+  const packetId = "pkt-005";
+  const recordPath = path.join(fx.sprintDir, `${sprintId}.json`);
+  const receiver = http.createServer((req, res) => {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ result: { parts: [{ text: JSON.stringify({ schema: "tide-a2a-receipt/1", ackId: "ack-route", status: "accepted" }) }] } }));
+  });
+  await new Promise((resolve) => receiver.listen(0, "127.0.0.1", resolve));
+  const receiverUrl = `http://127.0.0.1:${receiver.address().port}`;
+  const record = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+  record.modePlugin = record.modePlugin || {};
+  record.modePlugin.method = record.modePlugin.method || {};
+  record.modePlugin.method.bindings = {
+    a2a: {
+      channel: "tide.sprint",
+      endpoint: receiverUrl,
+      notifyOn: ["packet_ready", "packet_integrated"],
+    },
+  };
+  writeJson(recordPath, record);
+
+  const app = express();
+  app.use(express.json());
+  registerSprintRoutes(app, {
+    resolveUser: (req) => (req.headers.authorization === "Bearer test" ? { email: "owner@local" } : null),
+    writeEnabled: true,
+  });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const authHeaders = { authorization: "Bearer test", "content-type": "application/json" };
+  try {
+    const read = await fetch(`${base}/api/tide/sprint?id=${sprintId}`, { headers: { authorization: "Bearer test" } });
+    const readBody = await read.json();
+    assert.equal(readBody.capabilities.notify, true);
+    assert.equal(readBody.guide.notify.enabled, true);
+    assert.equal(readBody.guide.notify.endpoint, "/api/tide/sprint/notify");
+
+    const unauth = await fetch(`${base}/api/tide/sprint/notify`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ sprintId, packetId, event: "packet_ready" }),
+    });
+    assert.equal(unauth.status, 401);
+    const crossOrigin = await fetch(`${base}/api/tide/sprint/notify`, {
+      method: "POST",
+      headers: { ...authHeaders, origin: "http://evil.example" },
+      body: JSON.stringify({ sprintId, packetId, event: "packet_ready" }),
+    });
+    assert.equal(crossOrigin.status, 403);
+    const badEvent = await fetch(`${base}/api/tide/sprint/notify`, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({ sprintId, packetId, event: "not_an_event" }),
+    });
+    assert.equal(badEvent.status, 400);
+
+    const notify = await fetch(`${base}/api/tide/sprint/notify`, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({ sprintId, packetId, event: "packet_ready" }),
+    });
+    assert.equal(notify.status, 200, JSON.stringify(await notify.clone().json()));
+    const body = await notify.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.delivered, true);
+    assert.equal(body.notification.receipt.ackId, "ack-route");
+    assert.equal(body.a2aLogCount, 1);
+    const stored = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+    const pkt = stored.packets.find((p) => p.id === packetId);
+    assert.equal(pkt.a2aLog[0].event, "packet_ready");
+    assert.equal(pkt.a2aLog[0].receipt.ackId, "ack-route");
+    assert.equal((pkt.a2aOutbox ?? []).length, 0);
+
+    const hostedApp = express();
+    hostedApp.use(express.json());
+    registerSprintRoutes(hostedApp, { resolveUser: () => ({ email: "viewer@example.com" }) });
+    const hostedServer = await new Promise((resolve) => {
+      const s = hostedApp.listen(0, "127.0.0.1", () => resolve(s));
+    });
+    const hostedBase = `http://127.0.0.1:${hostedServer.address().port}`;
+    try {
+      const hostedGet = await fetch(`${hostedBase}/api/tide/sprint?id=${sprintId}`);
+      const hostedBody = await hostedGet.json();
+      assert.equal(hostedBody.capabilities.notify, false);
+      assert.equal(hostedBody.guide.notify.enabled, false);
+      const hostedPost = await fetch(`${hostedBase}/api/tide/sprint/notify`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sprintId, packetId, event: "packet_ready" }),
+      });
+      assert.equal(hostedPost.status, 404);
+    } finally {
+      await new Promise((resolve) => hostedServer.close(resolve));
+    }
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    await new Promise((resolve) => receiver.close(resolve));
     for (const [key, value] of Object.entries(saved)) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;

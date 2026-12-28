@@ -5,13 +5,13 @@ allowed-tools: Bash(facet:*), Bash(tide:*), Bash(node:*), Bash(git:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.38.0"
+  version: "1.39.0"
 ---
 # 快捷开发模式（tide-sprint）
 
 > **第 0 步：入口自检**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide` 逐级试；档位与降级见 `tide-onboard`。
 
-`tide-sprint` 是开发模式插件驱动的快速迭代面：`modes/<id>/mode.json` 声明实时扫描来源、story 分组方式、并发/批量上限、执行默认值、提示词、辅助材料、固定模板文档计划与可选 `method`（阶段 `stages` / 可执行门禁 `gates` / 角色 `roles` / 记忆与 A2A `bindings`；`a2a.roleEndpoints` 可按阶段责任角色路由通知、`a2a.ownerEndpoints` 可按人工负责人路由通知（owner 端点优先于 role，通知 payload 带 `owner/ownership`，结果记 `routedBy=owner/owner/roleId/endpoint`；A2A 生命周期事件含 `packet_blocked`/`packet_failed`/`verify_failed`/`packet_ready`（进入 `awaiting_integration`）/`packet_integrated`（手动或自动集成成功），网络/408/429/5xx 默认重试 2 次、4xx 不重试，每次投递追加 `packet.a2aLog` 审计（含 `transportAttempts`），可用 `facet sprint notify --id <sprintId> --packet <pktId> --event <event>` 手工补发））；`documents[].stage` 必须引用 method 声明的 stage。内置模式：`fast-sprint`（Scrum 敏捷交付）、`bdd`、`spec-driven`、`ddd`、`discovery`、`tdd`、`hybrid`（阶段级组合 Discovery→DDD→BDD→TDD→验证→DevOps）。阶段可选声明 `method` 与 `practices`，用于在同一模式内表达阶段级方法选择；`method.stageExecution: "serial"` 可按阶段断点逐段执行（`hybrid` 已启用：每阶段独立提示词/提交/阶段门禁，记录 `stageIndex/stageResults`，阶段提示词注入已完成阶段交接（摘要/commit/文档状态）与当前阶段上次阻断上下文，中间门禁阻断时保留 worktree/session，审批后继续下一阶段；未集成包可用 `facet sprint reopen --id <id> --packet <pkt> --stage <stageId> [--by who] [--note text] [--force]` 回退到指定阶段重做（worktree 默认必须干净，旧提交与旧阶段结果存入 `stageHistory` 审计，integrated/landed 冻结）；未完成阶段的包不会被 cleanup/回收/集成）。内核共用 worktree、持久 ACP 会话、额度续跑、串行集成、自动落地与 `/sprint` 看板。它不是 backlog 波次（单 change 派发走 `tide-dispatch`），也不替代 deep 车道的目标契约与厚 change（见 `tide-flow`）。
+`tide-sprint` 是开发模式插件驱动的快速迭代面：`modes/<id>/mode.json` 声明实时扫描来源、story 分组方式、并发/批量上限、执行默认值、提示词、辅助材料、固定模板文档计划与可选 `method`（阶段 `stages` / 可执行门禁 `gates` / 角色 `roles` / 记忆与 A2A `bindings`；`a2a.roleEndpoints` 可按阶段责任角色路由通知、`a2a.ownerEndpoints` 可按人工负责人路由通知（owner 端点优先于 role，通知 payload 带 `owner/ownership`，结果记 `routedBy=owner/owner/roleId/endpoint`；A2A 生命周期事件含 `packet_blocked`/`packet_failed`/`verify_failed`/`packet_ready`（进入 `awaiting_integration`）/`packet_integrated`（手动或自动集成成功），网络/408/429/5xx 默认重试 2 次、4xx 不重试，每次投递追加 `packet.a2aLog` 审计（含 `transportAttempts`），可用 `facet sprint notify --id <sprintId> --packet <pktId> --event <event>` 或本地 `/sprint` 看板「手工补发 A2A」（`POST /api/tide/sprint/notify`）补发；最终失败进入 `packet.a2aOutbox` 待补偿队列由 run/loop 自动补偿（`FACET_A2A_OUTBOX_MAX_ATTEMPTS` 默认 3、`FACET_A2A_OUTBOX_MAX_PER_CYCLE` 默认 5，超限标记 dead），响应支持 `tide-a2a-receipt/1` 结构化回执（写入 `a2aLog.receipt` 并计入 `modeStats.a2a.receipts`）））；`documents[].stage` 必须引用 method 声明的 stage。内置模式：`fast-sprint`（Scrum 敏捷交付）、`bdd`、`spec-driven`、`ddd`、`discovery`、`tdd`、`hybrid`（阶段级组合 Discovery→DDD→BDD→TDD→验证→DevOps）。阶段可选声明 `method` 与 `practices`，用于在同一模式内表达阶段级方法选择；`method.stageExecution: "serial"` 可按阶段断点逐段执行（`hybrid` 已启用：每阶段独立提示词/提交/阶段门禁，记录 `stageIndex/stageResults`，阶段提示词注入已完成阶段交接（摘要/commit/文档状态）与当前阶段上次阻断上下文，中间门禁阻断时保留 worktree/session，审批后继续下一阶段；未集成包可用 `facet sprint reopen --id <id> --packet <pkt> --stage <stageId> [--by who] [--note text] [--force]` 回退到指定阶段重做（worktree 默认必须干净，旧提交与旧阶段结果存入 `stageHistory` 审计，integrated/landed 冻结）；未完成阶段的包不会被 cleanup/回收/集成）。内核共用 worktree、持久 ACP 会话、额度续跑、串行集成、自动落地与 `/sprint` 看板。它不是 backlog 波次（单 change 派发走 `tide-dispatch`），也不替代 deep 车道的目标契约与厚 change（见 `tide-flow`）。
 ## 何时用
 - 用户要「快速迭代 / 快捷开发模式 / 开发模式插件 / 多 story 高并发实现 / 让泵自动消耗实时缺口」。
 - 需要看泵当前开发模式、开发方法（阶段/门禁/角色）、story 如何分组成 sprint、注入了哪些辅助材料与文档计划、18 槽队列与自动落地状态。
@@ -26,10 +26,12 @@ metadata:
 facet mode list --repo .                     # 可用模式、校验状态与 active 模式
 facet mode show --id fast-sprint --repo .    # 规划策略/执行默认值/方法层(阶段/门禁/角色/绑定)/材料与文档摘要
 facet mode validate --repo .                 # schema/材料路径/内容/documents(含模板 pin)/method/bindings 校验
-facet mode recommend --goal "做领域建模和限界上下文" --repo .   # 给 AI/客户排序建议（默认附带历史完成率/重试率/耗时与 stages 阶段证据，reason 标注最低通过阶段/阻断率/均耗/高频阻断门禁与 A2A 投递健康；历史阶段与 A2A 证据只解释不改分，--no-history 关闭，--sprint-dir 指定历史目录）
+facet mode recommend --goal "做领域建模和限界上下文" --strategy reliability --repo .   # 给 AI/客户排序建议（默认附带历史完成率/重试率/耗时与 stages 阶段证据，reason 标注最低通过阶段/阻断率/均耗/高频阻断门禁与 A2A 投递健康；历史阶段与 A2A 证据只解释不改分，--no-history 关闭，--sprint-dir 指定历史目录）
 facet mode stats --sprint-dir <dir>           # 按模式汇总 sprint 历史效果（sprints/完成率/重试率/耗时/文档问题/门禁失败 + stages 阶段级通过率/阻断率/平均耗时/高频阻断门禁；旧无 mode 记录归入 fast-sprint）
 facet mode use fast-sprint --repo .          # 校验后写 active 模式，泵下一拍生效
 facet mode init acme-ability --from hybrid --name "Acme 能力建设" --repo .   # 基于现有模式脚手架自定义模式（extends 最小 manifest，继承后校验）
+facet mode export acme-ability --out acme-ability.tide-mode.json --repo .   # 导出可分享模式包（mode.json + 材料，安全路径/覆盖备份）
+facet mode import acme-ability.tide-mode.json --id acme-copy --repo .   # 导入模式包并校验继承与模板引用
 facet object-template init doc-company-adr --title "公司架构决策记录" --repo .   # 脚手架自定义对象模板（objects/templates/<id>/<version>/）
 facet object-template validate <packageDir|id@version> --repo .   # 单包/已发布版本校验；--all 模板完整性（--deep 追加实例/模式）
 facet object-template publish <packageDir> --repo .               # 写入 objects/registry/index.json（发布后版本不可变）

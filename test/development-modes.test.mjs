@@ -1736,7 +1736,13 @@ test("sprint lifecycle emits packet_ready and packet_integrated A2A events route
         fetch: async () => {
           flakyCalls += 1;
           if (flakyCalls === 1) return { ok: false, status: 503, text: async () => "busy" };
-          return { ok: true, status: 200, text: async () => JSON.stringify({ result: { parts: [{ text: "ok" }] } }) };
+          return {
+            ok: true,
+            status: 200,
+            text: async () => JSON.stringify({
+              result: { parts: [{ text: JSON.stringify({ schema: "tide-a2a-receipt/1", ackId: "ack-1", status: "accepted", assignee: "alice@example.com" }) }] },
+            }),
+          };
         },
       },
     );
@@ -1749,6 +1755,40 @@ test("sprint lifecycle emits packet_ready and packet_integrated A2A events route
     assert.equal(pkt.a2aLog[3].event, "packet_ready");
     assert.equal(pkt.a2aLog[3].transportAttempts, 2);
     assert.equal(pkt.a2aLog[3].ok, true);
+    assert.equal(pkt.a2aLog[3].receipt.ackId, "ack-1");
+    assert.equal(pkt.a2aLog[3].receipt.status, "accepted");
+
+    // Exhausted delivery enters the persistent outbox; the next run cycle auto-compensates it.
+    r = await runSprintCli(
+      ["notify", "--id", "lifecycle-a2a", "--packet", pkt.id, "--event", "packet_ready", "--dir", store],
+      {
+        env: { ...process.env, FACET_A2A_RETRY_ATTEMPTS: "0", FACET_A2A_RETRY_DELAY_MS: "0" },
+        fetch: async () => ({ ok: false, status: 503, text: async () => "busy" }),
+      },
+    );
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.delivered, false);
+    assert.equal(r.out.a2aOutboxPending, 1);
+    shown = await runSprintCli(["show", "--id", "lifecycle-a2a", "--dir", store]);
+    pkt = shown.out.packets[0];
+    assert.equal(pkt.a2aOutbox.length, 1, JSON.stringify(pkt.a2aOutbox));
+    assert.equal(pkt.a2aOutbox[0].status, "pending");
+    assert.equal(pkt.a2aOutbox[0].event, "packet_ready");
+    assert.equal(pkt.a2aOutbox[0].attempts, 1);
+
+    r = await runSprintCli(
+      ["run", "--id", "lifecycle-a2a", "--dir", store, "--capacity", "1", "--no-auto-integrate", "--no-auto-land"],
+      { env: { ...process.env, FACET_A2A_RETRY_ATTEMPTS: "0", FACET_A2A_RETRY_DELAY_MS: "0" }, fetch },
+    );
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.a2aFlush.delivered, 1, JSON.stringify(r.out.a2aFlush));
+    shown = await runSprintCli(["show", "--id", "lifecycle-a2a", "--dir", store]);
+    pkt = shown.out.packets[0];
+    assert.equal(pkt.a2aOutbox.length, 0, JSON.stringify(pkt.a2aOutbox));
+    assert.equal(pkt.a2aLog.length, 6, JSON.stringify(pkt.a2aLog));
+    assert.equal(pkt.a2aLog[5].source, "outbox");
+    assert.equal(pkt.a2aLog[5].event, "packet_ready");
+    assert.equal(pkt.a2aLog[5].ok, true);
 
     r = await runSprintCli(["notify", "--id", "lifecycle-a2a", "--packet", pkt.id, "--event", "not_an_event", "--dir", store]);
     assert.equal(r.code, 2);

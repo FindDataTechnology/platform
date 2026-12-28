@@ -17,10 +17,12 @@
 facet mode list --repo . [--dir <modesDir>] [--file <activeFile>]
 facet mode show --id <modeId> --repo . [--dir <modesDir>] [--file <activeFile>]
 facet mode validate [--id <modeId>] --repo . [--dir <modesDir>] [--file <activeFile>]
-facet mode recommend [--goal "<goal>"] --repo . [--dir <modesDir>] [--file <activeFile>] [--sprint-dir <sprintDir>] [--no-history]
 facet mode stats [--sprint-dir <sprintDir>]
 facet mode use <modeId|none> --repo . [--dir <modesDir>] [--file <activeFile>]
 facet mode init <modeId> [--from <baseId>] [--name <name>] [--description <desc>] [--version <ver>] [--repo .] [--dir <modesDir>] [--force]
+facet mode export <modeId> [--out <bundle.json>] [--repo .] [--dir <modesDir>]
+facet mode import <bundle.json> [--id <newId>] [--force] [--repo .] [--dir <modesDir>]
+facet mode recommend [--goal "<goal>"] [--strategy balanced|reliability|speed] [--repo .] [--dir <modesDir>] [--sprint-dir <sprintDir>] [--no-history]
 
 # 自定义对象模板作者面（同一 objects 对象库，供模式 documents[].template 固定引用）
 facet object-template init <templateId> [--version 1.0.0] [--kind <kind>] [--object-type document] [--title <title>] [--description <desc>] [--repo .] [--root <objectsDir>] [--runtime] [--force]

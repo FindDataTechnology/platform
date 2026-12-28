@@ -20,9 +20,9 @@ import {
   isSerialStageExecution,
   stageIndexForPacket,
   isStagedIncompletePacket,
-  deriveStageResponsibility,
 } from "../../lib/development-gates.js";
-import { A2A_EVENTS, maybeNotifyA2A } from "../../lib/development-bindings.js";
+import { A2A_EVENTS } from "../../lib/development-bindings.js";
+import { flushA2APending, notifyPacketA2A } from "../../lib/development-a2a.js";
 import { decideSprintOwnership } from "../../lib/sprint-ownership.js";
 import { scaffoldObjectDocuments, autofillObjectDocuments } from "../../lib/development-doc-objects.js";
 import { buildJudgeContext, judgeConfigOf, runJudgeGate, runJudgeGateAsync } from "../../lib/development-judge.js";
@@ -797,98 +797,6 @@ function commitPacketWorktree({ sprint, packet }) {
   return { ok: true, changed: changedFiles.length > 0, commitSha: head, changedFiles };
 }
 
-function packetEventPayload(sprint, packet, responsibility, ownership) {
-  const blockingGates = (Array.isArray(packet.gateResults) ? packet.gateResults : [])
-    .filter((g) => g && g.required && g.blocking && g.status !== "passed" && g.status !== "skipped")
-    .map((g) => g.id);
-  return {
-    sprintId: sprint.sprintId,
-    packetId: packet.id,
-    title: packet.title,
-    status: packet.status,
-    error: String(packet.lastError ?? "").slice(-500),
-    branch: packet.branch ?? null,
-    commitSha: packet.commitSha ?? null,
-    stage: responsibility?.stage ?? null,
-    stageTitle: responsibility?.stageTitle ?? null,
-    stageStatus: responsibility?.stageStatus ?? null,
-    stageRole: responsibility?.role ?? null,
-    stageRoleTitle: responsibility?.roleTitle ?? null,
-    stageResponsibility: responsibility?.responsibility ?? null,
-    owner: ownership?.assignee ?? null,
-    ownership,
-    blockingGates,
-    ...(packet.integratedAt ? { integratedAt: packet.integratedAt } : {}),
-    ...(sprint.integration?.branch ? { integrationBranch: sprint.integration.branch } : {}),
-    ...(sprint.integration?.head ? { integrationHead: sprint.integration.head } : {}),
-  };
-}
-
-function a2aLogEntry(note, packet) {
-  if (!note || typeof note !== "object") return null;
-  return {
-    at: Number.isFinite(note.at) ? note.at : Date.now(),
-    attempt: packet?.attempts ?? null,
-    event: note.event ?? null,
-    ok: note.ok === true,
-    skipped: note.skipped === true,
-    ...(note.reason ? { reason: String(note.reason) } : {}),
-    ...(note.status != null ? { status: note.status } : {}),
-    ...(note.routedBy ? { routedBy: String(note.routedBy) } : {}),
-    ...(note.owner ? { owner: String(note.owner) } : {}),
-    ...(note.roleId ? { roleId: String(note.roleId) } : {}),
-    ...(note.endpoint ? { endpoint: String(note.endpoint) } : {}),
-    ...(Number.isFinite(note.transportAttempts) ? { transportAttempts: note.transportAttempts } : {}),
-    ...(note.error ? { error: String(note.error).slice(0, 300) } : {}),
-    ...(note.reply ? { reply: String(note.reply).slice(0, 300) } : {}),
-  };
-}
-
-async function notifyPacketA2A({
-  sprint,
-  packet,
-  event,
-  modeMethod = null,
-  env = process.env,
-  fetchImpl = null,
-  persist = null,
-} = {}) {
-  if (!sprint || !packet || !event) return null;
-  const method = modeMethod ?? sprint.modeSnapshot?.method ?? sprint.modePlugin?.method ?? null;
-  const responsibility = deriveStageResponsibility(method, packet);
-  const ownership = packet.ownership && packet.ownership.assignee
-    ? {
-      assignee: packet.ownership.assignee,
-      assignedBy: packet.ownership.assignedBy ?? null,
-      assignedAt: packet.ownership.assignedAt ?? null,
-      action: packet.ownership.action ?? null,
-    }
-    : null;
-  const configuredRetries = Math.trunc(Number(env?.FACET_A2A_RETRY_ATTEMPTS ?? 2));
-  const configuredDelay = Math.trunc(Number(env?.FACET_A2A_RETRY_DELAY_MS ?? 500));
-  const note = await maybeNotifyA2A({
-    bindings: method?.bindings,
-    event,
-    role: responsibility?.role ?? null,
-    owner: ownership?.assignee ?? null,
-    payload: packetEventPayload(sprint, packet, responsibility, ownership),
-    env,
-    fetchImpl: fetchImpl ?? (globalThis.fetch ? globalThis.fetch.bind(globalThis) : null),
-    retries: Number.isFinite(configuredRetries) ? Math.max(0, Math.min(5, configuredRetries)) : 2,
-    retryDelayMs: Number.isFinite(configuredDelay) ? Math.max(0, Math.min(10000, configuredDelay)) : 500,
-  });
-  if (note) {
-    const entry = a2aLogEntry(note, packet);
-    if (entry) {
-      const history = Array.isArray(packet.a2aLog) ? packet.a2aLog : [];
-      packet.a2aLog = [...history, entry].slice(-50);
-    }
-    if (!note.skipped || !packet.a2aNotification) packet.a2aNotification = note;
-    if (typeof persist === "function") persist();
-  }
-  return note;
-}
-
 async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, persist, facetScript, isCircuitOpen = null, verifyCommand = null }) {
   const env = deps.env ?? process.env;
   const modeMethod = sprint.modeSnapshot?.method ?? sprint.modePlugin?.method ?? null;
@@ -1409,6 +1317,7 @@ async function runRun({ flags, deps = {} }) {
     // packet left in the record is from a crashed/killed runner. Requeue it as
     // interrupted so it resumes in the same worktree + same ACP session.
     resetStale = resetStaleRunningPackets(sprint, persist);
+    const a2aFlush = await flushA2APending({ sprint, env, fetchImpl: deps.fetch ?? null, persist });
     try {
       storagePrune = pruneDoubaoAcpLocalStorage({ env, sprintRoot: dir ?? sprint._recordDir ?? sprintStoreDir(env) });
     } catch (err) {
@@ -1416,7 +1325,7 @@ async function runRun({ flags, deps = {} }) {
     }
     const packets = sprint.packets.filter(shouldRunPacket);
     if (!packets.length) {
-      return { ok: true, sprintId: sprint.sprintId, ran: 0, skipped: true, reason: "no runnable packets", resetStale, storagePrune, stats: summarizeSprintPackets(sprint.packets) };
+      return { ok: true, sprintId: sprint.sprintId, ran: 0, skipped: true, reason: "no runnable packets", resetStale, a2aFlush, storagePrune, stats: summarizeSprintPackets(sprint.packets) };
     }
     // Worktrees are created lazily right before a slot launches, bounded by a
     // small concurrency window: this repo has 26k tracked files, so a single
@@ -1943,6 +1852,7 @@ if (preserveIds.has(p.id) || isStagedIncompletePacket(p, runMethod)) { keep.add(
       resetStale,
       lowDisk,
       systemicPause,
+      a2aFlush,
       storagePrune,
       cleanup: { ...cleanupStats },
       freeDiskMb: diskFreeMb(sprint.repoRoot),
@@ -2535,6 +2445,7 @@ async function runNotify({ flags, deps = {} }) {
     reason: note?.reason ?? null,
     notification: note,
     a2aLogCount: Array.isArray(packet.a2aLog) ? packet.a2aLog.length : 0,
+    a2aOutboxPending: (Array.isArray(packet.a2aOutbox) ? packet.a2aOutbox : []).filter((entry) => entry?.status === "pending").length,
   };
 }
 
