@@ -1,0 +1,131 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-011-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "ecommerce-search-filter 收尾归档：核对 5/5 任务与两条真跑兄弟仓 fd-erp-vertical-api pytest 的验收场景（acc-ec-16 价格区间过滤与全量过滤一致、acc-ec-17 无命中返回 200 空集并标注「无命中」且畸形参数回 400）均通过；执行 openspec archive --yes 将 change 移入 openspec/changes/archive/2026-12-29-ecommerce-search-filter，并把 spec delta 落成 openspec/specs/ecommerce-search-filter/spec.md（补齐 Purpose 段）。",
+    "changes": [
+      {
+        "area": "openspec/changes/ecommerce-search-filter → openspec/changes/archive/2026-12-29-ecommerce-search-filter",
+        "description": "执行 openspec archive ecommerce-search-filter --yes 完成收尾归档，完整保留 .openspec.yaml、acceptance.yaml、proposal.md、specs/ecommerce-search-filter/spec.md、tasks.md、tasks.yaml 共 6 个文件（R100 重命名）；活跃区 openspec/changes/ 不再残留本 change，archive-hygiene 的 offender 列表不再包含 ecommerce-search-filter。"
+      },
+      {
+        "area": "openspec/specs/ecommerce-search-filter/spec.md",
+        "description": "openspec archive 自动把 2 条 ADDED Requirement 与 3 个 Scenario（acc-ec-16 / acc-ec-17 / 声明与蓝图双侧登记）合并进正式规格；随后按仓库既有归档惯例把归档生成的临时占位 Purpose 替换为正式 Purpose，写明目录读面 minPrice/maxPrice 过滤、no_match 语义与兄弟仓 pytest 取证路径。"
+      },
+      {
+        "area": "product-blueprints/ecommerce.yaml（仅核对，未改）",
+        "description": "核对 us-ec-search-filter 故事保持 status: draft，links.changes 已含 ecommerce-search-filter；未修改故事正文、状态或历史版本，符合「不靠改蓝图伪造完成」约束。"
+      },
+      {
+        "area": "scripts/test-ecommerce-stories.mjs 与兄弟仓 fd-erp-vertical-api（仅核对，未改）",
+        "description": "核对两条场景判据 us-ec-search-filter.acc-ec-16 / acc-ec-17 真实调用兄弟仓 fd-erp-vertical-api 的 pytest 用例（test_catalog_price_range_filter_matches_full_filter / test_catalog_no_match_returns_empty_with_explicit_no_match），归档前后实跑均为 1 passed，未改本仓脚本或兄弟仓实现。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate ecommerce-search-filter --strict",
+        "result": "归档前运行：Change 'ecommerce-search-filter' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs ecommerce-search-filter",
+        "result": "归档前运行：ecommerce-search-filter: 2 scenario declaration(s) valid，exit 0；归档后同命令输出 ecommerce-search-filter: no acceptance.yaml scenarios (ok)，exit 0（active 区已无该 change，声明随归档保留）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-ecommerce-stories.mjs --story us-ec-search-filter --scenario acc-ec-16",
+        "result": "归档前运行：pass us-ec-search-filter.acc-ec-16: 真跑 fd-erp-vertical-api test_catalog_price_range_filter_matches_full_filter → 1 passed，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-ecommerce-stories.mjs --story us-ec-search-filter --scenario acc-ec-17",
+        "result": "归档前运行：pass us-ec-search-filter.acc-ec-17: 真跑 fd-erp-vertical-api test_catalog_no_match_returns_empty_with_explicit_no_match → 1 passed，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/ecommerce.yaml",
+        "result": "归档前后均通过：product-blueprints/ecommerce.yaml: OK — 10 story(ies), version 11；✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive ecommerce-search-filter --yes",
+        "result": "Task status: ✓ Complete；Specs to update: ecommerce-search-filter: create（+ 2 added）；Specs updated successfully；Change 'ecommerce-search-filter' archived as '2026-12-29-ecommerce-search-filter'，exit 0；归档目录 6 个文件齐全",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "整仓门禁仍红（4 tests / 3 pass / 1 fail），但 offender 列表已不含 ecommerce-search-filter；剩余 45 个完全勾选但未归档的 change（如 ecommerce-stock-price-same-source、ecommerce-tenant-onboarding、agent-rbac-host-routes-catalog-evidence 等）属于并行工作包/变更，不在本包 scope",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-011-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "归档卫生整仓门禁（scripts/test-openspec-archive-hygiene.mjs）仍有 45 个其他并行 change 的 offender，属于其他工作包 scope，本包未触碰；整批收口前该门禁仍会红。",
+      "本会话未挂载 fd-memory 的 memory_query / memory_write_page 工具，未执行同 change 的记忆检索与写回；未伪造写入，结论与证据全部落在仓库文件与对象实例中。",
+      "openspec/specs/ecommerce-search-filter/spec.md 的 Purpose 段是人工补齐（归档模板默认给的是待补占位行），仅描述既有契约，未改 Requirement/Scenario 正文。",
+      "验收场景证据依赖本机兄弟仓 /Users/chengsishi/finddata/fd-erp-vertical-api 及其可运行 fastapi/pytest 的 Python；在缺少该兄弟仓的环境里两条判据会具名报红（属预期设计，不放绿）。"
+    ],
+    "followUps": [
+      "并行工作包完成其余 complete-but-open change 的收尾归档，使 openspec archive-hygiene 整仓转绿。",
+      "Tide 串行集成后复核 openspec/changes/archive/2026-12-29-ecommerce-search-filter 与 openspec/specs/ecommerce-search-filter/spec.md 留存一致。",
+      "若后续环境挂载 fd-memory MCP，可为本 change 补写记忆页（scope: sprint-20261229-032154/pkt-011，change: ecommerce-search-filter）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-ecommerce-search-filter/proposal.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-ecommerce-search-filter/tasks.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-ecommerce-search-filter/acceptance.yaml"
+    },
+    {
+      "id": "archived-spec",
+      "path": "../../../../../openspec/specs/ecommerce-search-filter/spec.md"
+    },
+    {
+      "id": "blueprint-ecommerce",
+      "path": "../../../../../product-blueprints/ecommerce.yaml"
+    },
+    {
+      "id": "probe-script",
+      "path": "../../../../../scripts/test-ecommerce-stories.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-011 收尾归档 ecommerce-search-filter：核对 5/5 任务与 acc-ec-16 / acc-ec-17 真跑 pytest 通过，openspec archive 为 2026-12-29-ecommerce-search-filter 并生成 openspec/specs/ecommerce-search-filter/spec.md（补 Purpose）"
+    }
+  ]
+}
