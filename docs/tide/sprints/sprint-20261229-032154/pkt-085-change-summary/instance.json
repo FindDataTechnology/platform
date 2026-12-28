@@ -1,0 +1,175 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-085-change-summary",
+  "title": "变更摘要",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 career 故事 us-h-recruiter-choose-path（招聘方按自己手上的资源选择招聘方式）的 story-evidence 收口：核验既有 recruiter-path-guide 内核与 recruiter-path CLI 对两条验收场景的真实输出（acc-h-rpath-1 传统路径 发 JD→筛人→约面 + 明示本产品不做 ATS + 可立承诺升级选项；acc-h-rpath-2 承诺路径并逐条明示判据与 counterCase、期限与在险额、第三方可复跑的代价）均通过，单测 9/9 通过；新增 story-evidence change career-recruiter-choose-path-evidence（acceptance.yaml 2 条场景声明、delta spec、proposal、tasks），蓝图 us-h-recruiter-choose-path 的 links.changes 双侧登记（version 17→18，status 保持 ready），并用 openspec archive 真实归档至 openspec/changes/archive/2026-12-29-career-recruiter-choose-path-evidence/、合并主规格 openspec/specs/career-recruiter-choose-path-evidence/spec.md；归档后探针复跑、蓝图 strict、主规格 strict、实时缺口扫描与对象文档校验均通过。",
+    "changes": [
+      {
+        "area": "openspec/changes/career-recruiter-choose-path-evidence/ → openspec/changes/archive/2026-12-29-career-recruiter-choose-path-evidence/（新建并归档）",
+        "description": "新增 story-evidence 载体 change 共 5 个文件（.openspec.yaml、proposal.md、acceptance.yaml、specs/career-recruiter-choose-path-evidence/spec.md、tasks.md）：proposal frontmatter 声明 stories: [us-h-recruiter-choose-path] 并含 ## Stories 段，记录既有实现与诚实边界；acceptance.yaml 声明 2 条 command-succeeds 场景（acc-h-rpath-1 / acc-h-rpath-2，target 指向 node scripts/test-career-stories.mjs --story us-h-recruiter-choose-path --scenario <id>，expect=pass）；tasks.md 任务全部勾选并记录验证命令与结果；随后运行 openspec archive 将 5 个文件整体移入 archive/2026-12-29-career-recruiter-choose-path-evidence/，活跃区不残留该 change。"
+      },
+      {
+        "area": "openspec/specs/career-recruiter-choose-path-evidence/spec.md（主规格新建 +1 Requirement/3 Scenarios）",
+        "description": "openspec archive 按 delta 合并进新主规格（Specs to update: career-recruiter-choose-path-evidence: create；+ 1 added）：记录故事以 scripts/recruiter-path.mjs（内核 lib/recruiter-path-guide.js）的 guide 输出为证据源的要求，以及 acc-h-rpath-1 传统路径/不做 ATS/升级选项、acc-h-rpath-2 承诺路径/三项代价、声明与蓝图双侧登记三条场景判据。"
+      },
+      {
+        "area": "product-blueprints/career.yaml",
+        "description": "为 us-h-recruiter-choose-path 增加 links.changes: [career-recruiter-choose-path-evidence]（change 侧 proposal stories 与蓝图侧 links 双侧登记）；version 17→18、updated 2026-12-29 并在 history 追加 version 18 收口说明；故事正文、两条 acceptance 与 status: ready 保持不变，未手改 verified。"
+      },
+      {
+        "area": "lib/recruiter-path-guide.js / scripts/recruiter-path.mjs / lib/recruiter-path-guide.test.mjs / scripts/test-career-stories.mjs（既有实现，核验未改动）",
+        "description": "既有实现已覆盖两条验收场景：guideRecruiter 意图闭集（collect-resumes / verifiable-hiring）输出传统路径（发 JD/筛人/约面、NOT_AN_ATS 三项边界、可选 UPGRADE_OPTION）与承诺路径（COMMITMENT_COSTS 三项必填、thirdPartyRerun=true、可继续用传统平台）；CLI guide 支持 --intent/--what/--habit/--ask/--out/--json；单测 9 条与两条真跑 CLI 场景探针均在基线内；本包按收口要求不重复大规模实现，未改动这些文件。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-085-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary / changes / verification / risks / followUps）、refs 与 changelog，将 status 由 draft 置为 review、version 由 0.1.0 置为 0.2.0；保留 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-h-recruiter-choose-path --scenario acc-h-rpath-1",
+        "result": "归档前与归档后各运行一次均 exit 0：pass us-h-recruiter-choose-path.acc-h-rpath-1: 传统路径 发 JD→筛人→约面；明示本产品不做 ATS；顺带给出可立承诺升级选项",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-h-recruiter-choose-path --scenario acc-h-rpath-2",
+        "result": "归档前与归档后各运行一次均 exit 0：pass us-h-recruiter-choose-path.acc-h-rpath-2: 承诺路径明示代价：判据与 counterCase、期限与在险额、录用结论可被第三方复跑",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/recruiter-path-guide.test.mjs",
+        "result": "归档前后均运行：tests 9 / suites 0 / pass 9 / fail 0 / cancelled 0 / skipped 0（覆盖模块两条验收行为、意图闭集 fail-closed、CLI 两条路径、人读文本同源、错误面、--out 原子写入）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs career-recruiter-choose-path-evidence",
+        "result": "归档前：career-recruiter-choose-path-evidence: 2 scenario declaration(s) valid（exit 0）；归档后脚本只读活跃目录，输出 career-recruiter-choose-path-evidence: no acceptance.yaml scenarios (ok)（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/career.yaml",
+        "result": "归档前与归档后均输出 product-blueprints/career.yaml: OK — 23 story(ies), version 18 与 ✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate career-recruiter-choose-path-evidence --strict",
+        "result": "归档前：Change 'career-recruiter-choose-path-evidence' is valid（exit 0）；归档后：Specification 'career-recruiter-choose-path-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive career-recruiter-choose-path-evidence --yes",
+        "result": "exit 0：Task status: ✓ Complete；Specs to update: career-recruiter-choose-path-evidence: create；+ 1 added；Totals: + 1, ~ 0, - 0, → 0；Specs updated successfully；Change archived as '2026-12-29-career-recruiter-choose-path-evidence'；非阻断告警：proposal Why section 超过 1000 字符",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change career-recruiter-choose-path-evidence",
+        "result": "归档前运行：ensure-purpose: career-recruiter-choose-path-evidence 已在 delta spec 带 Purpose（或无需补齐），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; const r = scanRepoGaps({repoRoot: process.cwd(), blueprint: \"career\", scanChanges: true, limit: 200}); const hits = r.candidates.filter(c => JSON.stringify(c).includes(\"us-h-recruiter-choose-path\") || JSON.stringify(c).includes(\"career-recruiter-choose-path\")); console.log(\"candidates_len=\" + r.candidates.length); console.log(\"recruiter-choose-path-hits=\" + JSON.stringify(hits));'",
+        "result": "归档后运行：candidates_len=25；recruiter-choose-path-hits=[]（exit 0）——实时缺口扫描不再把 us-h-recruiter-choose-path 列为无载体故事缺口",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "整仓 changes 关系校验 exit 1（20 处违反），均来自其他既有 change/跨仓声明（facet-bench-observation-readface、zhiyantai-internal / fd-recruitment-mcp / fd-zhengxin / fd-memory / fd-knowledge 等）；输出中不含 career-recruiter-choose-path-evidence 或 us-h-recruiter-choose-path",
+        "status": "failed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "归档前 4 tests / 3 pass / 1 fail（offender 列表含其他并行 complete-but-open change，不含本 change）；归档后复核本 change 不在 offender 列表",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-085-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "蓝图故事写「副驾给出…建议」：实现是确定性规则（意图闭集 + 别名归一，未知/缺失 fail-closed），不调用模型、不探测招聘方平台账号；「习惯什么」只原样回显招聘方自述的 habit，不联网验证。",
+      "蓝图场景写「可立承诺」升级选项：仅返回升级文案与三项代价预览，不创建承诺、不写承诺登记账；实际立契由 us-h-recruiter-write-commitment 承载。",
+      "蓝图场景写「录用结论可被第三方复跑」：仅在承诺路径 costs / guarantees 明示该性质与代价，不执行裁决；裁决与复跑执行由承诺登记账/仲裁故事承载。",
+      "本实现不持久化招聘方的选择结果（内核零 IO，CLI 仅显式 --out 时原子写报告），每次按输入重新计算；无恢复历史选择或跨会话记忆的行为。",
+      "整仓 blueprint changes --strict 仍有 20 处既有关系违规、openspec archive-hygiene 门禁仍因其他并行包未归档 change 报红（均与本包无关，本地未修复）。",
+      "openspec archive 对本 change 的 proposal.md 给出非阻断告警（Why section 超过 1000 字符），不影响归档与主规格生成。",
+      "故事 us-h-recruiter-choose-path 的 status 保持 ready，由 Tide 门禁按 acceptance.yaml 与场景证据结算 verified；本包未修改故事正文/acceptance/status。",
+      "工作树既有的 .facet-acp-sessions.json 修改非本包产生，本包未触碰。"
+    ],
+    "followUps": [
+      "Tide 集成落地后复核归档 change 与主规格 openspec/specs/career-recruiter-choose-path-evidence/spec.md 一致，并在落地工作树复跑两条场景探针与单测。",
+      "其他并行工作包收口各自的 complete-but-open change、整仓蓝图关系违规与既有跨仓读不到问题，使整仓 changes / archive-hygiene 门禁转绿。",
+      "若后续要让招聘方的路径选择跨会话留痕，可在独立工作包为脚本增加选择记录账本（不影响本包已收口的两条验收场景）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-recruiter-choose-path-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-recruiter-choose-path-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-recruiter-choose-path-evidence/tasks.md"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-recruiter-choose-path-evidence/specs/career-recruiter-choose-path-evidence/spec.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/career-recruiter-choose-path-evidence/spec.md"
+    },
+    {
+      "id": "career-blueprint",
+      "path": "../../../../../product-blueprints/career.yaml"
+    },
+    {
+      "id": "recruiter-path-guide",
+      "path": "../../../../../lib/recruiter-path-guide.js"
+    },
+    {
+      "id": "recruiter-path-cli",
+      "path": "../../../../../scripts/recruiter-path.mjs"
+    },
+    {
+      "id": "recruiter-path-tests",
+      "path": "../../../../../lib/recruiter-path-guide.test.mjs"
+    },
+    {
+      "id": "career-story-tests",
+      "path": "../../../../../scripts/test-career-stories.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "pkt-085 收口 us-h-recruiter-choose-path（招聘方按自己手上的资源选择招聘方式）：核验既有 recruiter-path-guide 内核 / CLI 对 acc-h-rpath-1 / acc-h-rpath-2 真跑通过、单测 9/9；新增 change career-recruiter-choose-path-evidence 并登记到蓝图 links.changes（version 17→18，status 保持 ready），真实执行 openspec archive 归档至 2026-12-29-career-recruiter-choose-path-evidence 并合并主规格 openspec/specs/career-recruiter-choose-path-evidence/spec.md；补全变更摘要对象实例并置 status=review"
+    }
+  ]
+}
