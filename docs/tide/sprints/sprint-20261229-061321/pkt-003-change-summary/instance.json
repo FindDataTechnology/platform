@@ -1,0 +1,137 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-003-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "career-import-jobposting-evidence 收口剩余 4 项诚实边界：真跑探针与场景判据落定 source_id/fetched_at → job_id/source_job_id + captured_at 命名漂移、『导出 JSON』→ 领英 Jobs.csv 形态漂移（字面 JSON 实传被拒 rejected/invalid_payload）、user_export 未知薪资缺键 vs manual_paste 显式 null 口径，并重采 2026-12-29 带日期回执；蓝图故事 us-a-import-jobposting 保持 ready、验收正文未改。",
+    "changes": [
+      {
+        "area": "scripts/probe-recruitment-import-jobposting.py",
+        "description": "新增 assert_trace_fields：断言载荷不含蓝图旧名 source_id/fetched_at 且 captured_at/source/capture_mode/raw_hash 在（manual_paste、面议短粘贴、user_export 均覆盖）；user_export 未知薪资断言 preview/import/get 保持 salary_min/salary_max 缺键且 JobPosting 构造默认 None；新增字面 JSON 导出传入 preview_job_posting(..., \"linkedin\", \"user_export\") 的实跑观测（rejected/invalid_payload，no rows parsed from user export）并写入回执 json_export_unsupported。"
+      },
+      {
+        "area": "scripts/test-career-stories.mjs",
+        "description": "loadRecruitmentReceipt 校验 field_mapping.source_id→job_id/source_job_id、fetched_at→captured_at 与 honest_notes 三条边界登记（命名漂移、JSON/CSV 形态漂移、未知薪资口径）；assertImportReceipt 校验 manual_paste preview/import/get 显式 salary_min/salary_max=null、user_export preview/import/get 缺键且不伪造 source_id/fetched_at、JSON 导出回执 rejected/invalid_payload 且无 job/jobs/draft_id。"
+      },
+      {
+        "area": "openspec/changes/career-import-jobposting-evidence/receipts/import-jobposting-2026-12-29.json",
+        "description": "以 fd-recruitment-mcp@0b13d2d8（commit_date 2026-12-12T12:03:16+08:00）重新采集 2026-12-29 回执（captured_at 2026-12-29T06:19:35+08:00）：新增 acc_a_import_1.json_export_unsupported，honest_notes 记入 JSON 实传被拒结果；10 个关键文件 sha256 与兄弟仓检出树逐一核对一致。"
+      },
+      {
+        "area": "openspec/changes/career-import-jobposting-evidence/specs/career-import-jobposting-evidence/spec.md",
+        "description": "新增场景「诚实边界的命名/形态漂移与未知薪资口径可复核」，把 task 3.1–3.3 的字段映射、salary 缺键/显式 null、JSON 导出拒绝写进能力增量判据。"
+      },
+      {
+        "area": "openspec/changes/career-import-jobposting-evidence/tasks.md",
+        "description": "勾选 3.1–3.4 并补注落定方式（探针断言 / 判据断言 / 回执登记 / 蓝图只读核对）；未改 product-blueprints/*.yaml 的验收正文与故事状态。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-003-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs，status 由 draft 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-import-jobposting --scenario acc-a-import-1",
+        "result": "pass（exit 0）：pytest 6 passed in 0.43s；探针输出 preview/import 归一化 JobPosting：manual_paste job_id=raw_hash/captured_at 在、公司锚 unresolved、薪资显式 null；user_export source_job_id=3901234567、未知薪资缺键；批量导出拒绝不造岗位；字面 JSON 导出被拒 invalid_payload（仅接 CSV）；回执 2026-12-29，fd-recruitment-mcp@0b13d2d",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-import-jobposting --scenario acc-a-import-2",
+        "result": "pass（exit 0）：pytest 5 passed in 0.67s；探针输出 无凭据→auth_required；BOSS 协议禁止/代爬代登录批量→unlawful_access_mode；本地端点不可达→local_tool_unreachable；preview 非法模式 rejected；库内 0 岗位 0 草稿；回执错误码与 0 岗位一致",
+        "status": "passed"
+      },
+      {
+        "command": "/opt/homebrew/bin/python3 scripts/probe-recruitment-import-jobposting.py --scenario all --repo ~/finddata/fd-recruitment-mcp --subject-commit 0b13d2d8e78a2fde5071e7c224606611fa808917 --subject-commit-date 2026-12-12T12:03:16+08:00 --capture-receipt openspec/changes/career-import-jobposting-evidence/receipts/import-jobposting-2026-12-29.json",
+        "result": "receipt written；两条场景均 pass（exit 0）；json_export_unsupported={status: rejected, code: invalid_payload, detail: no rows parsed from user export}",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs career-import-jobposting-evidence",
+        "result": "career-import-jobposting-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/career.yaml",
+        "result": "product-blueprints/career.yaml: OK — 23 story(ies), version 20；✔ strict 通过（exit 0）；us-a-import-jobposting status=ready、links.changes 含 career-import-jobposting-evidence、验收正文未改（git diff -- product-blueprints/ 为空）",
+        "status": "passed"
+      },
+      {
+        "command": "/opt/homebrew/bin/openspec validate career-import-jobposting-evidence --strict",
+        "result": "Change 'career-import-jobposting-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "/opt/homebrew/bin/python3 -m py_compile scripts/probe-recruitment-import-jobposting.py && node --check scripts/test-career-stories.mjs && /Users/chengsishi/finddata/paas/node_modules/.bin/biome check scripts/test-career-stories.mjs && git diff --check",
+        "result": "py_compile ok；node --check ok；Checked 1 file in 1208ms. No fixes applied.（0 errors，exit 0）；git diff --check ok",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-061321/pkt-003-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "蓝图验收正文仍写 source_id + fetched_at 与「导出 JSON」，与 fd-recruitment-mcp 实现口径的漂移只在本 change 的回执 field_mapping/honest_notes、探针断言、场景判据与 spec 中登记，未改蓝图正文（按 task 3.4 约束）；要彻底闭合需在兄弟仓单独提 change 并同步蓝图文案。",
+      "字面 JSON 导出文件仍不被 preview_job_posting 支持（仅领英用户导出 Jobs.csv 走 user_export，JSON 传参返回 rejected/invalid_payload）；若产品需要 JSON 导出形态，需兄弟仓实现后重采回执并更新判据。",
+      "回执绑定 fd-recruitment-mcp@0b13d2d8 的 10 个关键文件 sha256；探针实跑基于本机兄弟仓检出树（HEAD 3686a6b8，与 0b13d2d8 文件内容逐一一致）。兄弟仓导入行为或 fixture 变化时须重跑 --capture-receipt 更新带日期回执与判据。"
+    ],
+    "followUps": [
+      "归档 career-import-jobposting-evidence 时按流程将 specs/career-import-jobposting-evidence/spec.md 合并到 openspec/specs/。",
+      "是否把 us-a-import-jobposting 升为 verified 留给 Tide 流程门判定，本包保持 ready。",
+      "如需闭合 source_id/fetched_at 命名与导出 JSON 形态两处漂移，在 fd-recruitment-mcp 单独提 change 并同步更新 product-blueprints/career.yaml 验收文案后重采回执。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/career-import-jobposting-evidence/proposal.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/career-import-jobposting-evidence/tasks.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/career-import-jobposting-evidence/specs/career-import-jobposting-evidence/spec.md"
+    },
+    {
+      "id": "evidence-receipt",
+      "path": "../../../../../openspec/changes/career-import-jobposting-evidence/receipts/import-jobposting-2026-12-29.json"
+    },
+    {
+      "id": "story-test",
+      "path": "../../../../../scripts/test-career-stories.mjs"
+    },
+    {
+      "id": "import-probe",
+      "path": "../../../../../scripts/probe-recruitment-import-jobposting.py"
+    },
+    {
+      "id": "career-blueprint",
+      "path": "../../../../../product-blueprints/career.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-003 收口 career-import-jobposting-evidence：探针与场景判据断言命名/形态漂移及未知薪资口径、重采 2026-12-29 回执、补 spec 边界场景并勾选 tasks 3.1–3.4；补全 blocks/refs 并将 status 置 review"
+    }
+  ]
+}

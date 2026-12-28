@@ -20,3 +20,8 @@ career 蓝图的 `us-a-import-jobposting` SHALL 以兄弟仓 `fd-recruitment-mcp
 
 - **WHEN** 运行 `node scripts/check-story-acceptance-decl.mjs career-import-jobposting-evidence`
 - **THEN** 2 条 dotted 场景声明 valid；`product-blueprints/career.yaml` 的 `us-a-import-jobposting` 的 `links.changes` 含 `career-import-jobposting-evidence`，且 status 仍为 ready
+
+#### Scenario: 诚实边界的命名/形态漂移与未知薪资口径可复核
+
+- **WHEN** 运行 `node scripts/test-career-stories.mjs --story us-a-import-jobposting --scenario acc-a-import-1`
+- **THEN** 退出 0：回执 `field_mapping` 显式登记 `source_id→job_id/source_job_id` 与 `fetched_at→captured_at`，观测载荷不伪造 `source_id`/`fetched_at`；`user_export` 未知薪资在 preview/import/get 均保持 `salary_min`/`salary_max` 缺键、`manual_paste` 显式 `null`（判据按 null/缺键皆视为未知，不估算）；字面 JSON 导出传入 `preview_job_posting(..., "linkedin", "user_export")` 返回 `rejected/invalid_payload` 且无 `job/draft_id`（仅接 `Jobs.csv`），回执 `honest_notes` 登记命名漂移、CSV 形态与 JSON 未接

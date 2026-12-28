@@ -2,7 +2,7 @@
   "schema": "career-import-jobposting-receipt/v1",
   "story": "us-a-import-jobposting",
   "date": "2026-12-29",
-  "captured_at": "2026-12-29T00:42:26+08:00",
+  "captured_at": "2026-12-29T06:19:35+08:00",
   "subject": {
     "repo": "fd-recruitment-mcp",
     "commit": "0b13d2d8e78a2fde5071e7c224606611fa808917",
@@ -39,7 +39,7 @@
           "job_id": "4d4e9d8e9876e1da7393c839ec5a23fe226f5b69176939781e50815e3dba49d4",
           "source": "boss",
           "capture_mode": "manual_paste",
-          "captured_at": "2026-12-28T16:42:25.789347+00:00",
+          "captured_at": "2026-12-28T22:19:35.572522+00:00",
           "raw_hash": "4d4e9d8e9876e1da7393c839ec5a23fe226f5b69176939781e50815e3dba49d4",
           "title": "高级后端工程师",
           "company_display_name": "云帆科技",
@@ -52,14 +52,14 @@
         },
         "missing": [],
         "raw_hash": "4d4e9d8e9876e1da7393c839ec5a23fe226f5b69176939781e50815e3dba49d4",
-        "expires_at": "2026-12-28T16:57:25.790469+00:00"
+        "expires_at": "2026-12-28T22:34:35.573086+00:00"
       },
       "import": {
         "status": "ok",
         "job_id": "4d4e9d8e9876e1da7393c839ec5a23fe226f5b69176939781e50815e3dba49d4",
         "job": {
           "capture_mode": "manual_paste",
-          "captured_at": "2026-12-28T16:42:25.789347+00:00",
+          "captured_at": "2026-12-28T22:19:35.572522+00:00",
           "company_anchor": "unresolved",
           "company_display_name": "云帆科技",
           "description": "职位描述\n1. 负责招聘数据平台的服务端设计与开发，保障核心接口的稳定性；\n2. 建设岗位数据归一化与质量校验链路，持续降低脏数据率；\n3. 参与检索服务性能优化，支撑日均千万级查询。\n任职要求\n1. 熟悉 Go 或 Java，具备分布式系统设计与调优经验；\n2. 有招聘、人力或开放数据行业经验者优先。",
@@ -81,7 +81,7 @@
         "status": "ok",
         "job": {
           "capture_mode": "manual_paste",
-          "captured_at": "2026-12-28T16:42:25.789347+00:00",
+          "captured_at": "2026-12-28T22:19:35.572522+00:00",
           "company_anchor": "unresolved",
           "company_display_name": "云帆科技",
           "description": "职位描述\n1. 负责招聘数据平台的服务端设计与开发，保障核心接口的稳定性；\n2. 建设岗位数据归一化与质量校验链路，持续降低脏数据率；\n3. 参与检索服务性能优化，支撑日均千万级查询。\n任职要求\n1. 熟悉 Go 或 Java，具备分布式系统设计与调优经验；\n2. 有招聘、人力或开放数据行业经验者优先。",
@@ -103,7 +103,7 @@
         "job_id": "08085e6821b8f7c55bf5722476c7f0bc05d62de8e1945502f4fd63b9477f3900",
         "source": "boss",
         "capture_mode": "manual_paste",
-        "captured_at": "2026-12-28T16:42:25.820052+00:00",
+        "captured_at": "2026-12-28T22:19:35.619160+00:00",
         "raw_hash": "08085e6821b8f7c55bf5722476c7f0bc05d62de8e1945502f4fd63b9477f3900",
         "title": "高级后端工程师",
         "company_display_name": "字节跳动",
@@ -124,7 +124,7 @@
         "job": {
           "source": "linkedin",
           "capture_mode": "user_export",
-          "captured_at": "2026-12-28T16:42:25.828591+00:00",
+          "captured_at": "2026-12-28T22:19:35.627495+00:00",
           "company_anchor": "unresolved",
           "raw_hash": "8547b251332740403f5b9c7ca90f253437b53c7821ba7fe525a26edb1183606b",
           "title": "Backend",
@@ -135,14 +135,14 @@
         },
         "missing": [],
         "raw_hash": "8547b251332740403f5b9c7ca90f253437b53c7821ba7fe525a26edb1183606b",
-        "expires_at": "2026-12-28T16:57:25.828634+00:00"
+        "expires_at": "2026-12-28T22:34:35.627542+00:00"
       },
       "import": {
         "status": "ok",
         "job_id": "8547b251332740403f5b9c7ca90f253437b53c7821ba7fe525a26edb1183606b",
         "job": {
           "capture_mode": "user_export",
-          "captured_at": "2026-12-28T16:42:25.828591+00:00",
+          "captured_at": "2026-12-28T22:19:35.627495+00:00",
           "company_anchor": "unresolved",
           "company_display_name": "Acme",
           "location": "S",
@@ -157,7 +157,7 @@
         "status": "ok",
         "job": {
           "capture_mode": "user_export",
-          "captured_at": "2026-12-28T16:42:25.828591+00:00",
+          "captured_at": "2026-12-28T22:19:35.627495+00:00",
           "company_anchor": "unresolved",
           "company_display_name": "Acme",
           "location": "S",
@@ -173,6 +173,11 @@
       "status": "rejected",
       "code": "single_job_only",
       "detail": "preview 只解析一条；批量导入不支持，请逐条预览"
+    },
+    "json_export_unsupported": {
+      "status": "rejected",
+      "code": "invalid_payload",
+      "detail": "no rows parsed from user export"
     }
   },
   "acc_a_import_2": {
@@ -235,7 +240,7 @@
   },
   "honest_notes": [
     "蓝图场景文案 source_id + fetched_at 对应实现字段 job_id/source_job_id + captured_at（2026-12-12 产品侧裁决的归一化最小集：source / capture_mode / captured_at / raw_hash / job_id）。",
-    "蓝图场景 Given『导出 JSON』在已接线实现中的形态是领英用户导出 Jobs.csv（capture_mode=user_export）；字面 JSON 导出文件未接 preview_job_posting，此处如实记漂移，不伪造支持。",
+    "蓝图场景 Given『导出 JSON』在已接线实现中的形态是领英用户导出 Jobs.csv（capture_mode=user_export）；字面 JSON 导出文件未接 preview_job_posting（探针实传 JSON 得 rejected/invalid_payload，no rows parsed from user export），此处如实记漂移，不伪造支持。",
     "user_export 载荷的未知薪资不写 salary_min/salary_max 键（JobPosting 模型构造时默认 None，落库读回保持缺键）；manual_paste 显式写 null。判据按 null/缺键皆视为未知，不估算。",
     "本条证据跑的是兄弟仓 fd-recruitment-mcp@0b13d2d8 的 origin/main 导出副本（git archive），所有调用用临时 SQLite 库，无网络请求。"
   ]
