@@ -1,0 +1,187 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "ecommerce-solution",
+  "title": "电商店面能力解决方案",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "planning-packs",
+  "domain": "ecommerce",
+  "pack": "erp-ecommerce-storefront",
+  "objectType": "document",
+  "kind": "capability-solution",
+  "template": {
+    "id": "doc-capability-solution",
+    "version": "1.0.0",
+    "digest": "sha256:5b0d558406a442c0d57f4d7215748b7bbd723b62ba2fac8b4e999d486b1a8459"
+  },
+  "mode": {
+    "id": "solution-design",
+    "stage": "review"
+  },
+  "blocks": {
+    "summary": "电商店面提供匿名可读的商品目录 API，按租户精确路径隔离读面，并与 ERP 账本共享商品、价格、库存同源数据；下单生成预付单与付款指引，资金直进商家自有账户，完整下单→付款→查单闭环与前端形态待回执。",
+    "capabilities": [
+      {
+        "id": "public-catalog",
+        "summary": "匿名可读的商品目录 API，返回真实在售 SKU、价格与库存",
+        "status": "declared",
+        "roles": [
+          "shopper",
+          "store-operator",
+          "ai-agent"
+        ]
+      },
+      {
+        "id": "tenant-path-isolation",
+        "summary": "按 /shop/<tenant>/* 精确路径隔离，无租户头回 401，读面不泄露他租户",
+        "status": "declared",
+        "roles": [
+          "store-operator",
+          "ai-agent"
+        ]
+      },
+      {
+        "id": "commerce-source-sync",
+        "summary": "商品、价格、库存同源，与 ERP 账本共享同一数据底座，可被 agent 直接调用",
+        "status": "declared",
+        "roles": [
+          "store-operator",
+          "ai-agent"
+        ]
+      }
+    ],
+    "profiles": [
+      {
+        "role": "shopper",
+        "required": [
+          "erp-ecommerce-storefront:public-catalog"
+        ],
+        "optional": [],
+        "budget": {
+          "maxTokens": 2500,
+          "maxOptional": 0
+        }
+      },
+      {
+        "role": "store-operator",
+        "required": [
+          "erp-ecommerce-storefront:public-catalog",
+          "erp-ecommerce-storefront:commerce-source-sync"
+        ],
+        "optional": [
+          "erp-ecommerce-storefront:tenant-path-isolation"
+        ],
+        "budget": {
+          "maxTokens": 6000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "shop.catalog.write"
+        ]
+      },
+      {
+        "role": "ai-agent",
+        "required": [
+          "erp-ecommerce-storefront:public-catalog",
+          "erp-ecommerce-storefront:tenant-path-isolation"
+        ],
+        "optional": [
+          "erp-ecommerce-storefront:commerce-source-sync"
+        ],
+        "budget": {
+          "maxTokens": 4000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "shop.catalog.read"
+        ]
+      }
+    ],
+    "evidence": [
+      {
+        "claim": "erp.finddatatech.cloud/shop/acme/ 匿名 200 返回 3 个在售 SKU（SKU-DEMO-001/002/003 含价格与库存；目录 solves 标 2026-12-26 实测，演示样例 as_of 2026-11-29）",
+        "source": "packs/erp-ecommerce-storefront/06-golden-samples/domain-entry.json",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "租户按 /shop/<tenant>/* 精确路径隔离，无租户头回 401；商品、价格与库存同源，与 ERP 账本同一数据底座",
+        "source": "packs/erp-ecommerce-storefront/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "下单生成预付单与付款指引，资金直进商家自有账户，平台不经手；匿名店面页面可读商品与付款指引",
+        "source": "packs/erp-ecommerce-storefront/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "本机复跑 node check-pack.mjs packs/erp-ecommerce-storefront 与 python3 packs/erp-ecommerce-storefront/06-golden-samples/verify-golden.py 均通过（2026-12-28）",
+        "source": "packs/erp-ecommerce-storefront/06-golden-samples/verify-golden.py",
+        "status": "verified"
+      }
+    ],
+    "gaps": [
+      "匿名目录读面已实测；完整下单→付款→查单闭环与售后尚未在本包收口",
+      "平台不经手资金，支付与对账依赖外部通道；退款/售后流程需单独契约",
+      "包内口径待统一：目录 demo.entry 指向 /shop/acme/ 页面，而 canvas 边界写「当前只有 API 没有店面前端」，需确认前端/入口形态",
+      "目录快照与蓝图 v8 需定期复测，避免目录/库存口径漂移"
+    ],
+    "next_steps": [
+      "补一条匿名浏览→下单→预付单→查单的端到端回执",
+      "补齐售后与退款边界说明，明确外部支付通道职责",
+      "复跑 verify-golden 与目录快照校验"
+    ]
+  },
+  "refs": [
+    {
+      "id": "pack-index-yaml",
+      "path": "../../../packs/erp-ecommerce-storefront/index.yaml"
+    },
+    {
+      "id": "pack-01-project-canvas-md",
+      "path": "../../../packs/erp-ecommerce-storefront/01-project-canvas.md"
+    },
+    {
+      "id": "pack-02-delivery-map-yaml",
+      "path": "../../../packs/erp-ecommerce-storefront/02-delivery-map.yaml"
+    },
+    {
+      "id": "pack-03-scenario-journey-md",
+      "path": "../../../packs/erp-ecommerce-storefront/03-scenario-journey.md"
+    },
+    {
+      "id": "pack-04-capability-map-mmd",
+      "path": "../../../packs/erp-ecommerce-storefront/04-capability-map.mmd"
+    },
+    {
+      "id": "pack-05-glossary-and-rules-yaml",
+      "path": "../../../packs/erp-ecommerce-storefront/05-glossary-and-rules.yaml"
+    },
+    {
+      "id": "pack-06-golden-samples-domain-entry-json",
+      "path": "../../../packs/erp-ecommerce-storefront/06-golden-samples/domain-entry.json"
+    },
+    {
+      "id": "pack-06-golden-samples-source-index-json",
+      "path": "../../../packs/erp-ecommerce-storefront/06-golden-samples/source-index.json"
+    },
+    {
+      "id": "pack-07-acceptance-rubric-yaml",
+      "path": "../../../packs/erp-ecommerce-storefront/07-acceptance-rubric.yaml"
+    },
+    {
+      "id": "pack-08-roadmap-and-risks-md",
+      "path": "../../../packs/erp-ecommerce-storefront/08-roadmap-and-risks.md"
+    },
+    {
+      "id": "pack-architecture-04-capability-map-c4",
+      "path": "../../../packs/erp-ecommerce-storefront/architecture/04-capability-map.c4"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "从 packs/erp-ecommerce-storefront 真源生成领域能力解决方案：3 个能力原子 + 3 个岗位档案 + 4 条证据"
+    }
+  ]
+}

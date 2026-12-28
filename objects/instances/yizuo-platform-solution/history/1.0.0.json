@@ -1,0 +1,263 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "yizuo-platform-solution",
+  "title": "壹座执行底座能力解决方案",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "planning-packs",
+  "domain": "yizuo-platform",
+  "pack": "yizuo-platform-base",
+  "objectType": "document",
+  "kind": "capability-solution",
+  "template": {
+    "id": "doc-capability-solution",
+    "version": "1.0.0",
+    "digest": "sha256:5b0d558406a442c0d57f4d7215748b7bbd723b62ba2fac8b4e999d486b1a8459"
+  },
+  "mode": {
+    "id": "solution-design",
+    "stage": "review"
+  },
+  "blocks": {
+    "summary": "壹座（Platform）是 AI 执行底座：按角色装配 workspace、按模板实例化智能体团队值守、留下工作面/运行记录/权限裁决与可结算用量，同时把产品蓝图与用户故事的验收状态从 change 聚合出来。",
+    "capabilities": [
+      {
+        "id": "role-workspace-assembly",
+        "summary": "按角色装配 workspace：套装、专家与首屏",
+        "status": "declared",
+        "roles": [
+          "owner-developer",
+          "team-owner"
+        ]
+      },
+      {
+        "id": "team-template-instantiation",
+        "summary": "智能体团队可按模板实例化并值守",
+        "status": "declared",
+        "roles": [
+          "owner-developer",
+          "team-owner"
+        ]
+      },
+      {
+        "id": "work-surface-audit",
+        "summary": "工作面、运行记录与权限裁决可查，用量可结算",
+        "status": "declared",
+        "roles": [
+          "steward-merge-release",
+          "implementer",
+          "verifier",
+          "team-owner"
+        ]
+      },
+      {
+        "id": "story-acceptance-aggregation",
+        "summary": "任意时刻能回答「这个用户故事验没验过」，答案由聚合器算出而非人填；面板显示故事总数、verified 比例、blocked 数",
+        "status": "declared",
+        "roles": [
+          "owner-developer",
+          "steward-merge-release",
+          "implementer",
+          "verifier",
+          "team-owner"
+        ]
+      },
+      {
+        "id": "story-change-trace",
+        "summary": "每条故事都能双向追到落地它的 change（故事→change、change→故事）",
+        "status": "declared",
+        "roles": [
+          "owner-developer",
+          "steward-merge-release",
+          "implementer",
+          "verifier"
+        ]
+      },
+      {
+        "id": "blueprint-co-creation",
+        "summary": "产品蓝图可人机共创产出，采用前文件一个字节都不变",
+        "status": "declared",
+        "roles": [
+          "owner-developer"
+        ]
+      }
+    ],
+    "profiles": [
+      {
+        "role": "owner-developer",
+        "required": [
+          "yizuo-platform-base:story-acceptance-aggregation",
+          "yizuo-platform-base:story-change-trace",
+          "yizuo-platform-base:blueprint-co-creation"
+        ],
+        "optional": [
+          "yizuo-platform-base:role-workspace-assembly",
+          "yizuo-platform-base:team-template-instantiation"
+        ],
+        "budget": {
+          "maxTokens": 6000,
+          "maxOptional": 2
+        },
+        "permissions": [
+          "blueprint.write"
+        ]
+      },
+      {
+        "role": "steward-merge-release",
+        "required": [
+          "yizuo-platform-base:story-acceptance-aggregation",
+          "yizuo-platform-base:story-change-trace"
+        ],
+        "optional": [
+          "yizuo-platform-base:work-surface-audit"
+        ],
+        "budget": {
+          "maxTokens": 6000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "merge.release"
+        ]
+      },
+      {
+        "role": "implementer",
+        "required": [
+          "yizuo-platform-base:story-change-trace",
+          "yizuo-platform-base:story-acceptance-aggregation"
+        ],
+        "optional": [
+          "yizuo-platform-base:work-surface-audit"
+        ],
+        "budget": {
+          "maxTokens": 5000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "change.implement"
+        ]
+      },
+      {
+        "role": "verifier",
+        "required": [
+          "yizuo-platform-base:story-acceptance-aggregation",
+          "yizuo-platform-base:story-change-trace"
+        ],
+        "optional": [
+          "yizuo-platform-base:work-surface-audit"
+        ],
+        "budget": {
+          "maxTokens": 5000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "evidence.verify"
+        ]
+      },
+      {
+        "role": "team-owner",
+        "required": [
+          "yizuo-platform-base:role-workspace-assembly",
+          "yizuo-platform-base:team-template-instantiation",
+          "yizuo-platform-base:work-surface-audit"
+        ],
+        "optional": [
+          "yizuo-platform-base:story-acceptance-aggregation"
+        ],
+        "budget": {
+          "maxTokens": 7000,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "workspace.invite",
+          "billing.read"
+        ]
+      }
+    ],
+    "evidence": [
+      {
+        "claim": "产品蓝图 v5（2026-12-15）：outcomes 4 / roles 4 / 用户故事 14；目录口径：按角色装配 workspace、团队模板实例化、工作面/运行记录/权限裁决/用量可结算",
+        "source": "packs/yizuo-platform-base/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "目录登记：visibility=internal、state=surface-only、access=login、externalLinkAllowed=false、demo 缺失；faces 0、packs 1",
+        "source": "packs/yizuo-platform-base/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "域内 3 条 solves（建队/工作面/运行记录与用量）stale 0 条，但本包未实跑入口，按文档口径引用",
+        "source": "packs/yizuo-platform-base/08-roadmap-and-risks.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "本机复跑 node check-pack.mjs packs/yizuo-platform-base 与 python3 packs/yizuo-platform-base/06-golden-samples/verify-golden.py 均通过（2026-12-28）",
+        "source": "packs/yizuo-platform-base/06-golden-samples/verify-golden.py",
+        "status": "verified"
+      }
+    ],
+    "gaps": [
+      "内部试用、需邀请；没有公开 demo，目录 demo.prompt 缺失，接入需凭据（R-03/R-05）",
+      "入口 state=surface-only、access=login，本包尚无端到端实跑回执（M1）",
+      "v1 只支持单产品蓝图，跨产品聚合留待下一版；不改 tide gate 本体（故事级为 gate 之上纯函数聚合）",
+      "目录快照（2026-12-26）与产品蓝图 v5（2026-12-15）存在漂移风险，需 extract_domain_sources.py --check 复测（R-02）"
+    ],
+    "next_steps": [
+      "补真实入口端到端回执并落 06 test-evidence",
+      "补演示输入，解决 demo.prompt 缺失",
+      "同步目录/蓝图并人工评审升 reviewed"
+    ]
+  },
+  "refs": [
+    {
+      "id": "pack-index-yaml",
+      "path": "../../../packs/yizuo-platform-base/index.yaml"
+    },
+    {
+      "id": "pack-01-project-canvas-md",
+      "path": "../../../packs/yizuo-platform-base/01-project-canvas.md"
+    },
+    {
+      "id": "pack-02-delivery-map-yaml",
+      "path": "../../../packs/yizuo-platform-base/02-delivery-map.yaml"
+    },
+    {
+      "id": "pack-03-scenario-journey-md",
+      "path": "../../../packs/yizuo-platform-base/03-scenario-journey.md"
+    },
+    {
+      "id": "pack-04-capability-map-mmd",
+      "path": "../../../packs/yizuo-platform-base/04-capability-map.mmd"
+    },
+    {
+      "id": "pack-05-glossary-and-rules-yaml",
+      "path": "../../../packs/yizuo-platform-base/05-glossary-and-rules.yaml"
+    },
+    {
+      "id": "pack-06-golden-samples-domain-entry-json",
+      "path": "../../../packs/yizuo-platform-base/06-golden-samples/domain-entry.json"
+    },
+    {
+      "id": "pack-06-golden-samples-source-index-json",
+      "path": "../../../packs/yizuo-platform-base/06-golden-samples/source-index.json"
+    },
+    {
+      "id": "pack-07-acceptance-rubric-yaml",
+      "path": "../../../packs/yizuo-platform-base/07-acceptance-rubric.yaml"
+    },
+    {
+      "id": "pack-08-roadmap-and-risks-md",
+      "path": "../../../packs/yizuo-platform-base/08-roadmap-and-risks.md"
+    },
+    {
+      "id": "pack-architecture-04-capability-map-c4",
+      "path": "../../../packs/yizuo-platform-base/architecture/04-capability-map.c4"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "从 packs/yizuo-platform-base 真源生成领域能力解决方案：6 个能力原子 + 5 个岗位档案 + 4 条证据"
+    }
+  ]
+}

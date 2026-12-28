@@ -25,6 +25,7 @@ import {
   planMode,
   resolveTemplate,
   validateInstanceData,
+  loadSkillCatalog,
 } from "../lib/object-templates/store.js";
 import { readDomainsCatalogText } from "../lib/domains-catalog.js";
 
@@ -73,6 +74,31 @@ function countByStatus(items = [], key = "status") {
   return out;
 }
 
+function summarizeSkillBindings(capabilities = []) {
+  const skills = new Set();
+  const toolkits = new Set();
+  let capabilitiesWithSkills = 0;
+  let skillBindings = 0;
+  let toolkitBindings = 0;
+  for (const cap of capabilities) {
+    if (!cap || typeof cap !== "object") continue;
+    const capSkills = Array.isArray(cap.skills) ? cap.skills.filter((x) => typeof x === "string" && x) : [];
+    const capToolkits = Array.isArray(cap.toolkits) ? cap.toolkits.filter((x) => typeof x === "string" && x) : [];
+    if (capSkills.length) capabilitiesWithSkills++;
+    skillBindings += capSkills.length;
+    toolkitBindings += capToolkits.length;
+    for (const sk of capSkills) skills.add(sk);
+    for (const tk of capToolkits) toolkits.add(tk);
+  }
+  return {
+    capabilitiesWithSkills,
+    skillBindings,
+    toolkitBindings,
+    boundSkills: [...skills].sort(),
+    boundToolkits: [...toolkits].sort(),
+  };
+}
+
 function summarizeBlocks(blocks = {}) {
   if (!blocks || typeof blocks !== "object") return {};
   const capabilities = Array.isArray(blocks.capabilities) ? blocks.capabilities : [];
@@ -81,9 +107,15 @@ function summarizeBlocks(blocks = {}) {
   const gaps = Array.isArray(blocks.gaps) ? blocks.gaps : [];
   const nextSteps = Array.isArray(blocks.next_steps) ? blocks.next_steps : [];
   const decisions = Array.isArray(blocks.decisions) ? blocks.decisions : [];
+  const skills = summarizeSkillBindings(capabilities);
   return {
     capabilities: capabilities.length,
     capabilityStatuses: countByStatus(capabilities),
+    capabilitiesWithSkills: skills.capabilitiesWithSkills,
+    capabilitySkillBindings: skills.skillBindings,
+    capabilityToolkitBindings: skills.toolkitBindings,
+    boundSkills: skills.boundSkills,
+    boundToolkits: skills.boundToolkits,
     profiles: profiles.length,
     evidence: evidence.length,
     evidenceStatuses: countByStatus(evidence),
@@ -345,6 +377,23 @@ export function buildObjectLibrary({
     throw wrapped;
   }
   const templates = templatesRaw.map((entry) => summarizeTemplateEntry(dir, entry));
+  let skillCatalog = null;
+  try {
+    const catalog = loadSkillCatalog(dir);
+    if (catalog) {
+      const catalogSkills = catalog.raw.skills.map((s) => (typeof s === "string" ? { id: s } : s));
+      const catalogToolkits = Array.isArray(catalog.raw.toolkits) ? catalog.raw.toolkits : [];
+      skillCatalog = {
+        schema: catalog.raw.schema,
+        generatedAt: catalog.raw.generatedAt || null,
+        skills: catalogSkills.length,
+        toolkits: catalogToolkits.length,
+        withMcpServers: catalogSkills.filter((s) => Array.isArray(s.mcpServers) && s.mcpServers.length).length,
+      };
+    }
+  } catch {
+    skillCatalog = null;
+  }
   const domainCatalog = domainCatalogEntries({ webDist, env });
   const domains = domainCatalog.map;
   const instances = listInstanceNames(dir).map((name) => {
@@ -390,6 +439,23 @@ export function buildObjectLibrary({
   };
   const capabilityRollup = rollup(capabilityInstances);
   const domainRollup = rollup(domainInstances);
+  const skillRollup = (list) => {
+    const boundSkills = new Set();
+    const boundToolkits = new Set();
+    let capabilitiesWithSkills = 0;
+    let skillBindings = 0;
+    let toolkitBindings = 0;
+    for (const inst of list) {
+      for (const sk of inst.stats?.boundSkills || []) boundSkills.add(sk);
+      for (const tk of inst.stats?.boundToolkits || []) boundToolkits.add(tk);
+      capabilitiesWithSkills += inst.stats?.capabilitiesWithSkills || 0;
+      skillBindings += inst.stats?.capabilitySkillBindings || 0;
+      toolkitBindings += inst.stats?.capabilityToolkitBindings || 0;
+    }
+    return { capabilitiesWithSkills, skillBindings, toolkitBindings, uniqueSkills: boundSkills.size, uniqueToolkits: boundToolkits.size };
+  };
+  const capabilitySkillRollup = skillRollup(capabilityInstances);
+  const domainSkillRollup = skillRollup(domainInstances);
   const modes = listModePlans(dir).map((mode) => attachModeCoverage(mode, instances, domainCatalog.list));
   const scopedCoverage = modes.map((m) => (m.coverage ? { modeId: m.id, ...m.coverage.summary, allCovered: m.coverage.ok } : null)).filter(Boolean);
   const uncoveredDomainIds = new Set();
@@ -417,8 +483,20 @@ export function buildObjectLibrary({
       pilotCapabilityDocuments: capabilityInstances.length - domainInstances.length,
       capabilityAtoms: capabilityRollup.atoms,
       capabilityAtomStatuses: capabilityRollup.statuses,
+      capabilitiesWithSkills: capabilitySkillRollup.capabilitiesWithSkills,
+      capabilitySkillBindings: capabilitySkillRollup.skillBindings,
+      capabilityToolkitBindings: capabilitySkillRollup.toolkitBindings,
+      uniqueBoundSkills: capabilitySkillRollup.uniqueSkills,
+      uniqueBoundToolkits: capabilitySkillRollup.uniqueToolkits,
       domainCapabilityAtoms: domainRollup.atoms,
       domainCapabilityAtomStatuses: domainRollup.statuses,
+      domainCapabilitiesWithSkills: domainSkillRollup.capabilitiesWithSkills,
+      domainCapabilitySkillBindings: domainSkillRollup.skillBindings,
+      domainCapabilityToolkitBindings: domainSkillRollup.toolkitBindings,
+      domainUniqueBoundSkills: domainSkillRollup.uniqueSkills,
+      skillCatalogSkills: skillCatalog?.skills ?? 0,
+      skillCatalogToolkits: skillCatalog?.toolkits ?? 0,
+      skillCatalogWithMcpServers: skillCatalog?.withMcpServers ?? 0,
       profiles: capabilityRollup.profiles,
       domainProfiles: domainRollup.profiles,
       evidence: capabilityRollup.evidence,
@@ -429,6 +507,7 @@ export function buildObjectLibrary({
       uncoveredDomains: uncoveredDomainIds.size,
     },
     documentCoverage: scopedCoverage,
+    skillCatalog,
     templates,
     modes,
     instances,

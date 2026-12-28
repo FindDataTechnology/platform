@@ -1,0 +1,212 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "领域能力解决方案 blocks",
+  "description": "给 Agent 的机读真源；所有字段必须来自当前项目事实，不允许编造已验证结论。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "summary",
+    "capabilities",
+    "profiles",
+    "evidence",
+    "gaps"
+  ],
+  "properties": {
+    "summary": {
+      "title": "一句话结论",
+      "type": "string",
+      "minLength": 20
+    },
+    "capabilities": {
+      "title": "能力原子",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "summary",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "title": "能力 ID",
+            "type": "string",
+            "minLength": 1
+          },
+          "summary": {
+            "title": "提供什么",
+            "type": "string",
+            "minLength": 4
+          },
+          "status": {
+            "title": "状态",
+            "type": "string",
+            "enum": [
+              "declared",
+              "prototype",
+              "planned"
+            ]
+          },
+          "roles": {
+            "title": "面向岗位",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "skills": {
+            "title": "绑定 skills",
+            "description": "该能力原子可装配的运行技能 ID（须能在 objects/skills-catalog.json 解析）；不写静态岗位技能表",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "toolkits": {
+            "title": "绑定 toolkits",
+            "description": "该能力原子可装配的工具包 ID（须能在 objects/skills-catalog.json 的 toolkits 解析）",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "profiles": {
+      "title": "岗位能力档案",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "role",
+          "required",
+          "optional",
+          "budget"
+        ],
+        "properties": {
+          "role": {
+            "title": "岗位",
+            "type": "string",
+            "minLength": 1
+          },
+          "required": {
+            "title": "必选能力",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "optional": {
+            "title": "可选能力",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "permissions": {
+            "title": "权限申请",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "budget": {
+            "title": "预算",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "maxTokens"
+            ],
+            "properties": {
+              "maxTokens": {
+                "title": "最大 tokens",
+                "type": "integer",
+                "minimum": 1
+              },
+              "maxOptional": {
+                "title": "最多可选能力",
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "evidence": {
+      "title": "证据与验证",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "claim",
+          "status"
+        ],
+        "properties": {
+          "claim": {
+            "title": "结论",
+            "type": "string",
+            "minLength": 2
+          },
+          "source": {
+            "title": "证据来源",
+            "type": "string"
+          },
+          "status": {
+            "title": "验证状态",
+            "type": "string",
+            "enum": [
+              "verified",
+              "source-reviewed",
+              "unverified"
+            ]
+          }
+        }
+      }
+    },
+    "gaps": {
+      "title": "已知缺口",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string"
+      }
+    },
+    "next_steps": {
+      "title": "下一步",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "decisions": {
+      "title": "关键决策",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "title": "决策",
+            "type": "string"
+          },
+          "consequence": {
+            "title": "影响",
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

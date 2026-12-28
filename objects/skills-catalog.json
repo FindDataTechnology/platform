@@ -1,0 +1,952 @@
+{
+  "schema": "skill-catalog/1",
+  "generatedAt": "2026-12-28",
+  "description": "领域能力方案可引用的运行技能目录快照；新技能须先登记到本文件再在 capability.skills 中引用。",
+  "skills": [
+    {
+      "id": "agent-graph-gate",
+      "name": "agent-graph-gate",
+      "description": "在派发多个协作 agent 之前，检查这张「agent 图」的形状是否成立——端口类型能否喂通、副作用声明是否覆盖、花钱有无守卫、重试单元是否幂等、以及最关键的：合并点会不会把各分支的约束丢掉。当你要把一件工作拆给多个 agent、判断该开几路并发、或解释「为什么并行没换来成比例的加速」时使用。",
+      "sources": [
+        "fd-vertical-packs/skills/agent-graph-gate/SKILL.md"
+      ],
+      "mcpServers": []
+    },
+    {
+      "id": "assault-liability",
+      "sources": [
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+      ],
+      "packId": "kIWhSZNDno-jsOk1e5yoNg",
+      "packName": "识律 · 法律自助"
+    },
+    {
+      "id": "business-plan-draft",
+      "name": "business-plan-draft",
+      "description": "把商业分析整理成商业计划书草稿：摘要/问题/市场/竞争/产品/商业模式/运营/财务假设与情景/风险/里程碑/行动；当前模板待建，须显式标注。",
+      "sources": [
+        "pilots/ability-v1/packs/commercial-analysis/manifest.json"
+      ]
+    },
+    {
+      "id": "case-retrieval-report",
+      "name": "case-retrieval-report",
+      "description": "类案检索与裁判规则报告。当用户要检索类案、出案例检索报告、查某类纠纷的裁判规则或裁判倾向、做同案同判分析、找支持某主张的判例时使用。走裁判文书库 + 指导案例库多组关键词换搜，输出含真实案号、法院、裁判日期与 provenance 的检索报告。",
+      "sources": [
+        "fd-vertical-packs/skills/case-retrieval-report/SKILL.md",
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+      ],
+      "mcpServers": [
+        "mcp__fd",
+        "mcp__guide_cases_read",
+        "mcp__guide_cases_search",
+        "mcp__wenshu_read",
+        "mcp__wenshu_search"
+      ],
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "packName": "识律 · 法律工作台"
+    },
+    {
+      "id": "china-macro-brief-workflow",
+      "name": "china-macro-brief-workflow",
+      "description": "中国宏观经济分析简报工作流（数据-中国经济包入口技能）。当用户询问中国宏观经济问题（GDP、通胀、货币、社融、地产、外贸、财政、行业景气），要求宏观数据查询、趋势分析、行业对照或宏观简报时使用。驱动从指标框架到图表简报的完整流程。",
+      "sources": [
+        "fd-vertical-packs/skills/china-macro-brief-workflow/SKILL.md"
+      ],
+      "mcpServers": [
+        "mcp__ai_search",
+        "mcp__data_stats",
+        "mcp__fd",
+        "mcp__get_entity",
+        "mcp__list_concepts",
+        "mcp__read",
+        "mcp__read_series"
+      ]
+    },
+    {
+      "id": "civil-nine-step-workflow",
+      "name": "civil-nine-step-workflow",
+      "description": "民事案件九步法会话版（请求权基础 + 要件审判九步法 + 规范说）。当用户描述案情或提供起诉状/答辩状/证据/判决书，要求固定诉讼请求、找请求权基础、抗辩分析、要件拆解、类案检索、争点矩阵、举证责任分配、事实认定、裁判预测或法条/案号真实性核验时使用。输出为纯文本会话推演，不写文件系统、不调脚本。",
+      "sources": [
+        "fd-vertical-packs/skills/civil-nine-step-workflow/SKILL.md",
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+      ],
+      "mcpServers": [
+        "mcp__fd",
+        "mcp__guide_cases_read",
+        "mcp__guide_cases_search",
+        "mcp__law_read",
+        "mcp__law_reference",
+        "mcp__law_search",
+        "mcp__law_semantic_search",
+        "mcp__wenshu_read",
+        "mcp__wenshu_search"
+      ],
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "packName": "识律 · 法律工作台"
+    },
+    {
+      "id": "company-valuation",
+      "name": "company-valuation",
+      "description": "公司估值：DCF/可比公司/WACC/敏感性/目标价区间；必须走本地 DAAS 价格市值通道，未连接则中止、不给目标价。需 market.valuation.read 权限。",
+      "sources": [
+        "pilots/ability-v1/packs/commercial-analysis/manifest.json"
+      ]
+    },
+    {
+      "id": "consumer-penalty-calculator",
+      "sources": [
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+      ],
+      "packId": "kIWhSZNDno-jsOk1e5yoNg",
+      "packName": "识律 · 法律自助"
+    },
+    {
+      "id": "contract-review-cn",
+      "name": "contract-review-cn",
+      "description": "中国法合同审查。判定合同适用中国大陆法后，加载通用原则与五张行业审查卡（劳动/借贷/保密/买卖/SaaS），逐条审查并产出双轴风险问题清单与审查备忘录；涉精确法条、阈值、生效日期时经法律数据工具核验。当用户要求审查/审阅/markup 合同、检查条款、问某条款在中国法下是否有效或如何修改时使用。仅覆盖中国大陆法，不含港澳台、不含刑事与行政、不含外国法规则包。",
+      "sources": [
+        "fd-vertical-packs/skills/contract-review-cn/SKILL.md",
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+      ],
+      "mcpServers": [
+        "mcp__fd",
+        "mcp__law_read",
+        "mcp__law_reference",
+        "mcp__law_search",
+        "mcp__law_semantic_search",
+        "mcp__wenshu_read",
+        "mcp__wenshu_search"
+      ],
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "packName": "识律 · 法律工作台"
+    },
+    {
+      "id": "corporate-fundamental-analysis",
+      "name": "corporate-fundamental-analysis",
+      "description": "企业基本面与财务质量分析（柏讯线）。当用户要求给一家 A 股上市公司做三表速览、杜邦分解、现金流质量诊断、财务红旗项排查或同业分位对照时使用。走 GTA firm-year 财务面板 + 中国财报三表与附注，输出带来源与数据期数的可复核结论。本技能只做基本面质量判断，不做估值、不给目标价。",
+      "sources": [
+        "fd-vertical-packs/skills/corporate-fundamental-analysis/SKILL.md",
+        "pilots/ability-v1/packs/commercial-analysis/manifest.json"
+      ],
+      "mcpServers": [
+        "mcp__daas_get_indicator",
+        "mcp__data_stats",
+        "mcp__fd",
+        "mcp__get_entity",
+        "mcp__gta_read",
+        "mcp__gta_search_variables",
+        "mcp__ia35_company_search",
+        "mcp__registry_coverage",
+        "mcp__resolve_entity"
+      ]
+    },
+    {
+      "id": "criminal-defense-workflow",
+      "name": "criminal-defense-workflow",
+      "description": "刑事辩护全流程总控（识律刑事辩护套件入口技能）。当用户提出刑事案件材料（起诉意见书/起诉书/卷宗/判决书）、要求刑事阅卷分析、辩点梳理、辩护策略路径选择、定性或量刑方向判断时使用。按审查起诉—一审的阶段推进（侦查阶段不在本技能主流程内，见阶段 1 说明），调度套件内「认罪认罚/不起诉论证」与「庭审发问提纲」两个原子技能，并统一承担法条锚定、类案检索与红线校验。",
+      "sources": [
+        "fd-vertical-packs/skills/criminal-defense-workflow/SKILL.md",
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+      ],
+      "mcpServers": [
+        "mcp__fd",
+        "mcp__guide_cases_read",
+        "mcp__guide_cases_search",
+        "mcp__law_read",
+        "mcp__law_reference",
+        "mcp__law_search",
+        "mcp__law_semantic_search",
+        "mcp__wenshu_read",
+        "mcp__wenshu_search"
+      ],
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "packName": "识律 · 法律工作台"
+    },
+    {
+      "id": "criminal-plea-and-nonprosecution",
+      "name": "criminal-plea-and-nonprosecution",
+      "description": "认罪认罚与不起诉论证（识律刑事辩护套件原子技能）。审查起诉阶段使用：当用户问\"要不要认罪认罚\"\"认罪认罚协商\"\"量刑建议协商\"\"能不能不起诉\"\"法定/存疑/酌定不起诉\"或由 criminal-defense-workflow 调度时使用。输出证据态势、利弊权衡、量刑建议预测与协商三层条款、三种不起诉路径论证，并做当事人知情告知。",
+      "sources": [
+        "fd-vertical-packs/skills/criminal-plea-and-nonprosecution/SKILL.md",
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+      ],
+      "mcpServers": [
+        "mcp__fd",
+        "mcp__guide_cases_read",
+        "mcp__guide_cases_search",
+        "mcp__law_read",
+        "mcp__law_reference",
+        "mcp__law_search",
+        "mcp__law_semantic_search",
+        "mcp__wenshu_read",
+        "mcp__wenshu_search"
+      ],
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "packName": "识律 · 法律工作台"
+    },
+    {
+      "id": "criminal-trial-examination-outline",
+      "name": "criminal-trial-examination-outline",
+      "description": "庭审发问与举证质证提纲（识律刑事辩护套件原子技能）。一审阶段使用：当用户说\"庭前会议\"\"排非申请\"\"非法证据排除\"\"庭审发问\"\"发问提纲\"\"质证提纲\"\"举证质证\"\"交叉询问\"\"逐份质证\"\"辩方举证\"或由 criminal-defense-workflow 调度时使用。输出庭前会议议程应对、非法证据排除申请、公诉人发问预判与应对、辩护人对被告人/证人/鉴定人的发问提纲、辩方举证提纲与逐份质证意见（书面版 + 庭上口述版）。",
+      "sources": [
+        "fd-vertical-packs/skills/criminal-trial-examination-outline/SKILL.md",
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+      ],
+      "mcpServers": [
+        "mcp__fd",
+        "mcp__guide_cases_read",
+        "mcp__guide_cases_search",
+        "mcp__law_read",
+        "mcp__law_reference",
+        "mcp__law_search",
+        "mcp__law_semantic_search",
+        "mcp__wenshu_read",
+        "mcp__wenshu_search"
+      ],
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "packName": "识律 · 法律工作台"
+    },
+    {
+      "id": "earnings-cycle-analysis",
+      "name": "earnings-cycle-analysis",
+      "description": "财报周期分析（前瞻 + 复盘）。当用户要求对一家公司做财报前瞻（本次披露类型与时间、该盯哪些科目、超预期/低于预期可能从哪来）、做财报复盘（实际 vs 上年同期、差异由哪个科目驱动、盈利质量如何、对后续季度意味着什么），或梳理连续数期经营动能变化时使用。基于柏讯财报与公告数据，不做技术分析。触发词：财报前瞻、业绩预告、财报复盘、业绩点评、超预期、低于预期、盈利质量、某某公司季报/半年报/年报分析。",
+      "sources": [
+        "fd-vertical-packs/skills/earnings-cycle-analysis/SKILL.md"
+      ],
+      "mcpServers": [
+        "mcp__daas_get_indicator",
+        "mcp__daas_run_indicator",
+        "mcp__daas_search_entities",
+        "mcp__fd",
+        "mcp__gta_read",
+        "mcp__gta_search_variables"
+      ]
+    },
+    {
+      "id": "edu-classroom",
+      "sources": [
+        "packs/qicai-education/06-golden-samples/domain-entry.json"
+      ]
+    },
+    {
+      "id": "edu-learn-coach",
+      "sources": [
+        "packs/qicai-education/06-golden-samples/domain-entry.json"
+      ]
+    },
+    {
+      "id": "edu-lesson-plan",
+      "sources": [
+        "packs/qicai-education/06-golden-samples/domain-entry.json"
+      ]
+    },
+    {
+      "id": "edu-license-audit",
+      "sources": [
+        "packs/qicai-education/06-golden-samples/domain-entry.json"
+      ]
+    },
+    {
+      "id": "edu-quiz-rubric",
+      "sources": [
+        "packs/qicai-education/06-golden-samples/domain-entry.json"
+      ]
+    },
+    {
+      "id": "edu-tutor",
+      "sources": [
+        "packs/qicai-education/06-golden-samples/domain-entry.json"
+      ]
+    },
+    {
+      "id": "equity-valuation",
+      "name": "equity-valuation",
+      "description": "股票估值（DCF + 可比公司 + 三表联动）。当用户要求给某家 A 股/港股公司做内在价值或相对估值、算 WACC 与终值、跑敏感性与情景表、给目标价区间、做同业倍数对照与反推市场隐含预期时使用。财务数据走柏讯服务端通道 A，价格与市值走本地 DAAS 通道 B；通道 B 未连接时中止估值，不给目标价。",
+      "sources": [
+        "fd-vertical-packs/skills/equity-valuation/SKILL.md"
+      ],
+      "mcpServers": [
+        "mcp__daas_get_indicator",
+        "mcp__daas_list_indicators",
+        "mcp__daas_list_sources",
+        "mcp__daas_run_indicator",
+        "mcp__daas_search_entities",
+        "mcp__data_stats",
+        "mcp__fd",
+        "mcp__get_entity",
+        "mcp__gta_read",
+        "mcp__gta_search_variables",
+        "mcp__ia35_company_search",
+        "mcp__registry_coverage",
+        "mcp__resolve_entity"
+      ]
+    },
+    {
+      "id": "erp-order-to-cash-discipline",
+      "sources": [
+        "packs/erp-ledger-core/06-golden-samples/domain-entry.json"
+      ]
+    },
+    {
+      "id": "erp-posting-discipline",
+      "sources": [
+        "packs/erp-ledger-core/06-golden-samples/domain-entry.json"
+      ]
+    },
+    {
+      "id": "evidence-card-organizer",
+      "name": "evidence-card-organizer",
+      "description": "证据卡片提取与材料清单整理（立案材料整理技能）。当用户提交一批案件材料（合同、转账记录、聊天记录、票据、送达回证等），要求提取证据、编证据目录、整理材料清单或做证据关系与矛盾排查时使用。输出双视图证据卡片库与待补强清单，供起诉状/答辩状起草直接引用。",
+      "sources": [
+        "fd-vertical-packs/skills/evidence-card-organizer/SKILL.md",
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+      ],
+      "mcpServers": [
+        "mcp__fd",
+        "mcp__law_read",
+        "mcp__law_reference",
+        "mcp__law_search",
+        "mcp__law_semantic_search",
+        "mcp__wenshu_read",
+        "mcp__wenshu_search"
+      ],
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "packName": "识律 · 法律工作台"
+    },
+    {
+      "id": "format-conversion-elementized",
+      "name": "format-conversion-elementized",
+      "description": "要素式格式转换。当用户上传或粘贴一份传统式法律文书（起诉状、答辩状等），希望转换为法院推广的要素式示范文本格式时使用。识别案由并匹配最高院示范文本，逐要素从原文提取填充，逐要素标注来源（取自原文/原文缺失/需补充），原文事实保真不改写；案由无法识别或示范文本未收录时如实说明，不以自拟模板冒充示范文本。",
+      "sources": [
+        "fd-vertical-packs/skills/format-conversion-elementized/SKILL.md",
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+      ],
+      "mcpServers": [
+        "mcp__fd",
+        "mcp__law_read",
+        "mcp__law_reference",
+        "mcp__law_search"
+      ],
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "packName": "识律 · 法律工作台"
+    },
+    {
+      "id": "industry-chain-analysis",
+      "name": "industry-chain-analysis",
+      "description": "行业景气与产业链传导分析。当用户要判断一个行业处在景气周期的哪个位置、梳理上下游投入产出与成本价格传导路径、用上市公司财务面板实证行业判断、刻画行业格局（规模/增速/集中度/进入壁垒），或把研报观点与公司真实财务数据对照时使用。走柏讯服务端行业与公司财务数据，不涉及价格与市值分析。",
+      "sources": [
+        "fd-vertical-packs/skills/industry-chain-analysis/SKILL.md",
+        "pilots/ability-v1/packs/commercial-analysis/manifest.json"
+      ],
+      "mcpServers": [
+        "mcp__coverage_report",
+        "mcp__daas_get_indicator",
+        "mcp__fd",
+        "mcp__gta_read",
+        "mcp__gta_search_variables",
+        "mcp__list_concepts",
+        "mcp__read",
+        "mcp__read_series",
+        "mcp__yearbook_read",
+        "mcp__yearbook_search_indicators"
+      ]
+    },
+    {
+      "id": "info-source-dashboard",
+      "name": "info-source-dashboard",
+      "description": "商业分析的信息源与看板装配：按问题列出该看哪些数据源/指标/地区/年份/工具、缺口清单与看板指标；用于开店、公司、行业、宏观等分析的起点。",
+      "sources": [
+        "pilots/ability-v1/packs/commercial-analysis/manifest.json"
+      ]
+    },
+    {
+      "id": "injury-compensation-calculator",
+      "sources": [
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+      ],
+      "packId": "kIWhSZNDno-jsOk1e5yoNg",
+      "packName": "识律 · 法律自助"
+    },
+    {
+      "id": "labor-arbitration-workflow",
+      "name": "labor-arbitration-workflow",
+      "description": "劳动争议仲裁全流程（识律劳动法套件入口技能）。当用户描述劳动争议案情（违法解除/经济补偿/加班费/未签合同二倍工资/调岗降薪/工伤待遇）、要求仲裁申请书或答辩书、证据目录、一裁终局判断、仲裁时限表，或以裁判者身份要求争议焦点归纳与裁决说理时使用。按立场（申请人/被申请人/裁判者）推进八阶段流程，并按需点名套件内两个计算器技能。",
+      "sources": [
+        "fd-vertical-packs/skills/labor-arbitration-workflow/SKILL.md",
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+      ],
+      "mcpServers": [
+        "mcp__fd",
+        "mcp__law_read",
+        "mcp__law_reference",
+        "mcp__law_search",
+        "mcp__law_semantic_search",
+        "mcp__wenshu_read",
+        "mcp__wenshu_search"
+      ],
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "packName": "识律 · 法律工作台"
+    },
+    {
+      "id": "labor-compensation-calculator",
+      "name": "labor-compensation-calculator",
+      "description": "劳动补偿金与经济补偿金计算器（识律劳动法套件原子技能，双计算器之一）。当用户要求计算解除劳动合同经济补偿 N、违法解除赔偿金 2N、代通知金 N+1、未签书面劳动合同二倍工资差额、加班费、未休年休假工资报酬，或需要判断三倍封顶（社平工资三倍 × 12 年上限）时使用。法律依据走识律条级解析，数值基数走柏讯统计源，每个结果强制附公式与基数来源。",
+      "sources": [
+        "fd-vertical-packs/skills/labor-compensation-calculator/SKILL.md",
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+      ],
+      "mcpServers": [
+        "mcp__ai_search",
+        "mcp__fd",
+        "mcp__law_read",
+        "mcp__law_reference",
+        "mcp__law_search",
+        "mcp__law_semantic_search",
+        "mcp__list_concepts",
+        "mcp__read",
+        "mcp__read_range"
+      ],
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "packName": "识律 · 法律工作台"
+    },
+    {
+      "id": "legal-case-workflow",
+      "name": "legal-case-workflow",
+      "description": "民商事案件全流程分析工作流（法律-案件包入口技能）。当用户描述案情、提供案件材料（起诉状/答辩状/证据/判决书），要求案件研判、争议焦点提炼、法条检索、诉讼策略或文书起草时使用。驱动从案情梳理到诉讼策略与可视化的完整流程。",
+      "sources": [
+        "fd-vertical-packs/skills/legal-case-workflow/SKILL.md"
+      ],
+      "mcpServers": [
+        "mcp__fd",
+        "mcp__law_read",
+        "mcp__law_search"
+      ]
+    },
+    {
+      "id": "legal-concept-map",
+      "name": "legal-concept-map",
+      "description": "法律概念结构化图解。当用户要解释某个法律概念/制度（\"什么是善意取得\"\"表见代理怎么认定\"\"情势变更的适用条件\"）、要拆构成要件与例外、要找关联条文与权威解读时使用。以条级引用解析锚定条文，以五源语料补权威解读，输出要件—例外—关联条文的结构化图解。",
+      "sources": [
+        "fd-vertical-packs/skills/legal-concept-map/SKILL.md",
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+      ],
+      "mcpServers": [
+        "mcp__fd",
+        "mcp__law_reference",
+        "mcp__legal_docs_read",
+        "mcp__legal_docs_search"
+      ],
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "packName": "识律 · 法律工作台"
+    },
+    {
+      "id": "legal-contract-workflow",
+      "name": "legal-contract-workflow",
+      "description": "合同全流程审查工作流（法律-合同包入口技能）。当用户提交合同文本或合同要点，要求审查、风险排查、修改建议或起草合同时使用。驱动从合同识别到分级风险报告的完整流程，按需调用合同审查技能与 zhiyantai 条款工具。",
+      "sources": [
+        "fd-vertical-packs/skills/legal-contract-workflow/SKILL.md"
+      ],
+      "mcpServers": [
+        "mcp__fd",
+        "mcp__law_read",
+        "mcp__law_search",
+        "mcp__zhiyantai__contract_evaluate",
+        "mcp__zhiyantai__contract_type_catalog",
+        "mcp__zhiyantai__law_info",
+        "mcp__zhiyantai__law_references",
+        "mcp__zhiyantai__law_types",
+        "mcp__zhiyantai__rubric_list",
+        "mcp__zhiyantai__search_clauses",
+        "mcp__zhiyantai__validation_check"
+      ]
+    },
+    {
+      "id": "legal-corpus-explorer",
+      "name": "legal-corpus-explorer",
+      "description": "五源法律语料检索与口径对照。当用户要查部门规章/地方规章、条约、纪检监察法规、人民法院案例库案例、党内法规，或要在多个语料源之间对照同一问题的规范口径、找某领域除法律外的细化规定（\"部门规章怎么规定的\"\"有没有条约\"\"党内法规怎么要求\"\"案例库里类似案件\"）时使用。按封闭词表指定 source 逐源检索，逐条带 provenance；不做跨源统计与\"权威解读占比\"类结论。",
+      "sources": [
+        "fd-vertical-packs/skills/legal-corpus-explorer/SKILL.md",
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+      ],
+      "mcpServers": [
+        "mcp__fd",
+        "mcp__legal_docs_read",
+        "mcp__legal_docs_search"
+      ],
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "packName": "识律 · 法律工作台"
+    },
+    {
+      "id": "litigation-drafting",
+      "name": "litigation-drafting",
+      "description": "民商事诉讼文书起草（起诉状/答辩状/证据目录）。当用户提供案情或案件材料，要求写起诉状、答辩状、上诉状要点、证据目录或立案配套文书时使用。法条锚定与类案参照均走真实检索数据源，律师确认要点后才生成成稿。",
+      "sources": [
+        "fd-vertical-packs/skills/litigation-drafting/SKILL.md",
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+      ],
+      "mcpServers": [
+        "mcp__fd",
+        "mcp__guide_cases_read",
+        "mcp__guide_cases_search",
+        "mcp__law_read",
+        "mcp__law_reference",
+        "mcp__law_search",
+        "mcp__law_semantic_search",
+        "mcp__wenshu_read",
+        "mcp__wenshu_search"
+      ],
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "packName": "识律 · 法律工作台"
+    },
+    {
+      "id": "macro-cycle-analysis",
+      "name": "macro-cycle-analysis",
+      "description": "宏观周期与景气分析。当用户要求判断当前经济周期位置（复苏/过热/滞胀/衰退）、做六域景气扫描（增长/通胀/货币信用/财政/外贸/地产消费）、做领先-同步-滞后指标分层、识别景气拐点、梳理宏观变量到其业务问题的传导链，或做省际补充与国际对比时使用。走柏讯服务端宏观数据，不含收益率曲线与互换分析。",
+      "sources": [
+        "fd-vertical-packs/skills/macro-cycle-analysis/SKILL.md",
+        "pilots/ability-v1/packs/commercial-analysis/manifest.json"
+      ],
+      "mcpServers": [
+        "mcp__ai_search",
+        "mcp__daas_get_indicator",
+        "mcp__data_stats",
+        "mcp__fd",
+        "mcp__get_entity",
+        "mcp__list_concepts",
+        "mcp__read",
+        "mcp__read_series",
+        "mcp__registry_coverage",
+        "mcp__wb_read",
+        "mcp__wb_search_indicators",
+        "mcp__yearbook_read",
+        "mcp__yearbook_search_indicators"
+      ]
+    },
+    {
+      "id": "marriage-family-workflow",
+      "sources": [
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+      ],
+      "packId": "kIWhSZNDno-jsOk1e5yoNg",
+      "packName": "识律 · 法律自助"
+    },
+    {
+      "id": "mb-breakeven-calculator",
+      "name": "mb-breakeven-calculator",
+      "description": "盈亏平衡计算器（谦面·面向个体户与微型企业的三个原子计算器之一）。当小老板或代账要算「一个月卖到多少才不亏」「每天要来多少客人/多少单才保本」「离保本线还有多远」「按现在的流水多少天能 cover 固定成本」时使用。产出月盈亏平衡流水、保本客流/单量、安全边际、保本天数，每个数字附计算公式、输入基数与来源标注。只做计算，不做问诊。",
+      "sources": [
+        "fd-vertical-packs/skills/mb-breakeven-calculator/SKILL.md"
+      ],
+      "mcpServers": [
+        "mcp__ai_search",
+        "mcp__city_read",
+        "mcp__city_search_variables",
+        "mcp__daas_get_entity",
+        "mcp__daas_get_indicator",
+        "mcp__daas_list_indicators",
+        "mcp__daas_list_sources",
+        "mcp__daas_run_indicator",
+        "mcp__daas_search_entities",
+        "mcp__fd",
+        "mcp__list_concepts",
+        "mcp__read",
+        "mcp__read_range",
+        "mcp__yearbook_read",
+        "mcp__yearbook_search_indicators"
+      ]
+    },
+    {
+      "id": "mb-business-checkup",
+      "name": "mb-business-checkup",
+      "description": "生意体检（谦面·面向个体户与微型企业的内核入口技能）。当小老板描述自己的店（餐馆/便利店/花店/网店）、或代账、银行普惠客户经理、园区运营要为商户做经营诊断时使用。四段式：问诊建档 → 单店算账（点名盈亏平衡/毛利结构/现金流账期三计算器）→ 行业信号对照 → 行动清单。数值只由计算器产出并附公式与来源；未装行业信号包时如实标注，不中断分析。",
+      "sources": [
+        "fd-vertical-packs/skills/mb-business-checkup/SKILL.md"
+      ],
+      "mcpServers": [
+        "mcp__ai_search",
+        "mcp__city_read",
+        "mcp__city_search_variables",
+        "mcp__daas_get_entity",
+        "mcp__daas_get_indicator",
+        "mcp__daas_list_indicators",
+        "mcp__daas_list_sources",
+        "mcp__daas_run_indicator",
+        "mcp__daas_search_entities",
+        "mcp__fd",
+        "mcp__graph_search",
+        "mcp__ia35_company_search",
+        "mcp__ia35_reg_counts_read",
+        "mcp__list_concepts",
+        "mcp__read",
+        "mcp__read_range",
+        "mcp__yearbook_read",
+        "mcp__yearbook_search_indicators"
+      ]
+    },
+    {
+      "id": "mb-cashflow-terms-calculator",
+      "name": "mb-cashflow-terms-calculator",
+      "description": "现金流与账期计算器（谦面·面向个体户与微型企业的三个原子计算器之一）。当小老板或代账要算「手里要留多少周转金」「什么时候会缺钱」「供应商账期和客户账期对不上怎么办」「旺季备货钱够不够」时使用。产出最少周转金、现金流缺口时段与金额、账期占款、季节性缓冲建议。每个数字附计算公式、输入基数与来源标注；外部基数取不到即中止该项，禁止用模型记忆的行业数字填充。只做计算，不做问诊。",
+      "sources": [
+        "fd-vertical-packs/skills/mb-cashflow-terms-calculator/SKILL.md"
+      ],
+      "mcpServers": [
+        "mcp__ai_search",
+        "mcp__city_read",
+        "mcp__city_search_variables",
+        "mcp__daas_get_entity",
+        "mcp__daas_get_indicator",
+        "mcp__daas_list_indicators",
+        "mcp__daas_list_sources",
+        "mcp__daas_run_indicator",
+        "mcp__daas_search_entities",
+        "mcp__fd",
+        "mcp__list_concepts",
+        "mcp__read",
+        "mcp__read_range",
+        "mcp__yearbook_read",
+        "mcp__yearbook_search_indicators"
+      ]
+    },
+    {
+      "id": "mb-margin-structure-calculator",
+      "name": "mb-margin-structure-calculator",
+      "description": "毛利结构计算器（谦面·面向个体户与微型企业的三个原子计算器之一）。当小老板或代账要算「毛利有多少」「哪块成本占得最重」「房租人工占流水几成」「涨价能多赚多少」时使用。产出固定/变动成本拆分、各项成本占流水比、毛利率与边际贡献率、成本结构诊断。每个数字附计算公式、输入基数与来源标注；外部基数取不到即中止该项，禁止用模型记忆的行业数字填充。只做计算，不做问诊。",
+      "sources": [
+        "fd-vertical-packs/skills/mb-margin-structure-calculator/SKILL.md"
+      ],
+      "mcpServers": [
+        "mcp__ai_search",
+        "mcp__city_read",
+        "mcp__city_search_variables",
+        "mcp__daas_get_entity",
+        "mcp__daas_get_indicator",
+        "mcp__daas_list_indicators",
+        "mcp__daas_list_sources",
+        "mcp__daas_run_indicator",
+        "mcp__daas_search_entities",
+        "mcp__fd",
+        "mcp__list_concepts",
+        "mcp__read",
+        "mcp__read_range",
+        "mcp__yearbook_read",
+        "mcp__yearbook_search_indicators"
+      ]
+    },
+    {
+      "id": "mb-signal-catering",
+      "name": "mb-signal-catering",
+      "description": "餐饮行业环境信号包（谦面·生意体检姊妹件，需与内核套件 mb-core 叠加安装）。读三类信号：食材成本趋势（大商所期货生猪/豆粕/玉米/棕榈油，餐饮最大变动成本项）、商圈活跃度代理（专资办电影票房日榜/周榜）、堂食外卖切换代理（中央气象台天气），并可选查同业密度（工商登记区县+行业小类）。每个信号标注代理性质与局限，源不可用即如实标注未连接，不填模型记忆值。工商类带批次年份与「历史格局、非实时」，且明示无注销口径、不做关店量。",
+      "sources": [
+        "fd-vertical-packs/skills/mb-signal-catering/SKILL.md"
+      ],
+      "mcpServers": [
+        "mcp__ai_search",
+        "mcp__city_read",
+        "mcp__city_search_variables",
+        "mcp__fd",
+        "mcp__ia35_company_search",
+        "mcp__ia35_reg_counts_read",
+        "mcp__list_concepts",
+        "mcp__read",
+        "mcp__read_range",
+        "mcp__read_series"
+      ]
+    },
+    {
+      "id": "mb-signal-retail",
+      "name": "mb-signal-retail",
+      "description": "零售行业环境信号包（谦面·生意体检姊妹件，需与内核套件 mb-core 叠加安装）。读四类信号：批发价参考（昆明花拍日度价，花店/生鲜进货直接参考）、城市基本面（中国城市面板 209 变量×297 城，判断社区消费力与选址）、同业密度（工商登记区县+行业小类，可筛个体工商户）、快递大盘景气（邮政局月报，兼营电商参考）。工商数据最新批次 2023、滞后约 3 年，一律标注「历史格局、非实时」；无注销口径，「关了多少家」明示做不了并给存量状态分布替代，禁止编造关店量。",
+      "sources": [
+        "fd-vertical-packs/skills/mb-signal-retail/SKILL.md"
+      ],
+      "mcpServers": [
+        "mcp__ai_search",
+        "mcp__city_read",
+        "mcp__city_search_variables",
+        "mcp__fd",
+        "mcp__ia35_company_search",
+        "mcp__ia35_reg_counts_read",
+        "mcp__list_concepts",
+        "mcp__read",
+        "mcp__read_range",
+        "mcp__read_series",
+        "mcp__yearbook_read",
+        "mcp__yearbook_search_indicators"
+      ]
+    },
+    {
+      "id": "panel-econometrics",
+      "name": "panel-econometrics",
+      "description": "面板数据计量分析。当用户要在\"个体 × 时间\"二维结构上做推断时使用——固定效应/随机效应与 Hausman 检验、聚类稳健标准误、动态面板（滞后因变量）、双重差分 DID 与平行趋势/事件研究检验、断点回归概念。面板取自柏讯服务端三类源：GTA 上市公司（firm-year）、中国城市（city-year）、世界银行 WDI（country-year），宏观控制变量取柏讯宏观序列。不涉及股价与市值建模。",
+      "sources": [
+        "fd-vertical-packs/skills/panel-econometrics/SKILL.md"
+      ],
+      "mcpServers": [
+        "mcp__city_read",
+        "mcp__city_search_variables",
+        "mcp__daas_get_indicator",
+        "mcp__data_stats",
+        "mcp__fd",
+        "mcp__gta_read",
+        "mcp__gta_search_variables",
+        "mcp__read",
+        "mcp__read_series",
+        "mcp__registry_coverage",
+        "mcp__wb_read",
+        "mcp__wb_search_indicators"
+      ]
+    },
+    {
+      "id": "paper-literature-search",
+      "name": "paper-literature-search",
+      "description": "论文文献检索（文本引擎·论文包入口技能）。当用户想查某个研究方向的论文、做文献综述、了解某领域有哪些工作、或要求\"找找关于 XX 的论文\"\"这个方向的研究现状\"时使用。驱动从方向定位到文献梳理的流程，数据经 fd-text-core 引擎的论文语料与外部开放检索（arXiv/OpenAlex/S2）实时获取。",
+      "sources": [
+        "fd-vertical-packs/skills/paper-literature-search/SKILL.md"
+      ],
+      "mcpServers": [
+        "mcp__fd"
+      ]
+    },
+    {
+      "id": "paper-method-tracking",
+      "name": "paper-method-tracking",
+      "description": "论文方法追踪（文本引擎·论文包）。当用户想查某个方法/技术（如 transformer、对比学习、GARCH）在学术论文里怎么用、有哪些变体、谁提出的，或要求\"追一下 XX 方法的发展\"时使用。按方法名驱动检索与脉络梳理，数据经 fd-text-core 引擎实时取。",
+      "sources": [
+        "fd-vertical-packs/skills/paper-method-tracking/SKILL.md"
+      ],
+      "mcpServers": [
+        "mcp__fd"
+      ]
+    },
+    {
+      "id": "paper-related-work",
+      "name": "paper-related-work",
+      "description": "论文相关工作与相似文献（文本引擎·论文包）。当用户给出一段摘要/题目/研究想法，要求找相似论文、写相关工作段落、或做查重式比对（\"有没有做过类似的\"）时使用。按参考文本的语义向量找近邻，数据经 fd-text-core 引擎实时取。",
+      "sources": [
+        "fd-vertical-packs/skills/paper-related-work/SKILL.md"
+      ],
+      "mcpServers": [
+        "mcp__fd"
+      ]
+    },
+    {
+      "id": "personal-injury-calculator",
+      "name": "personal-injury-calculator",
+      "description": "人身损害赔偿计算器（识律劳动法套件原子技能，双计算器之一）。当用户要求计算人身损害赔偿项目时使用——医疗费、误工费、护理费、交通费、住院伙食补助费、营养费、残疾赔偿金、残疾辅助器具费、丧葬费、死亡赔偿金、被扶养人生活费、精神损害抚慰金。法律依据走识律条级解析，残疾/死亡赔偿金等基数走柏讯统计源，每个结果强制附公式与基数来源。",
+      "sources": [
+        "fd-vertical-packs/skills/personal-injury-calculator/SKILL.md",
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+      ],
+      "mcpServers": [
+        "mcp__ai_search",
+        "mcp__fd",
+        "mcp__law_read",
+        "mcp__law_reference",
+        "mcp__law_search",
+        "mcp__law_semantic_search",
+        "mcp__list_concepts",
+        "mcp__read",
+        "mcp__read_range"
+      ],
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "packName": "识律 · 法律工作台"
+    },
+    {
+      "id": "policy-impact-read",
+      "sources": [
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+      ],
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "packName": "识律 · 法律工作台"
+    },
+    {
+      "id": "political-entity-trail",
+      "sources": [
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+      ],
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "packName": "识律 · 法律工作台"
+    },
+    {
+      "id": "public-security-response",
+      "sources": [
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+      ],
+      "packId": "kIWhSZNDno-jsOk1e5yoNg",
+      "packName": "识律 · 法律自助"
+    },
+    {
+      "id": "regional-economy-compare",
+      "name": "regional-economy-compare",
+      "description": "区域经济比较：对中国城市/省份做多维指标横向排名、分位定位、增长结构分解与相似城市聚类。当用户要比较两个或多个城市/省份的经济实力、产业结构、财政与居民收入，要某城市在全省或全国的排名与分位，要拆解经济总量增长的产业贡献与拉动点数，或要按结构找与目标城市可比的对照组时使用。数据走柏讯城市面板与统计年鉴。",
+      "sources": [
+        "fd-vertical-packs/skills/regional-economy-compare/SKILL.md"
+      ],
+      "mcpServers": [
+        "mcp__ai_search",
+        "mcp__city_read",
+        "mcp__city_search_variables",
+        "mcp__fd",
+        "mcp__list_concepts",
+        "mcp__read",
+        "mcp__read_series",
+        "mcp__registry_coverage",
+        "mcp__yearbook_read",
+        "mcp__yearbook_search_indicators"
+      ]
+    },
+    {
+      "id": "screenplay-character-search",
+      "name": "screenplay-character-search",
+      "description": "剧本角色检索与分析（文本引擎·剧本包）。当用户想查某个人物在某部剧里说了什么、出场段落、角色形象分析，或要求\"找出哈姆雷特的独白\"\"窦娥的唱词\"\"这个角色在全剧中的台词\"时使用。按角色名驱动台词级检索，数据经 fd-text-core 引擎实时取。",
+      "sources": [
+        "fd-vertical-packs/skills/screenplay-character-search/SKILL.md"
+      ],
+      "mcpServers": [
+        "mcp__fd"
+      ]
+    },
+    {
+      "id": "screenplay-scene-search",
+      "name": "screenplay-scene-search",
+      "description": "剧本场景检索与细读（文本引擎·剧本包）。当用户想查某部剧的某个具体场景（\"哈姆雷特的戏中戏\"\"窦娥临刑那场\"\"西厢记的送别\"）、某个情境段落、或要求细读某场戏的完整内容与调度时使用。按场景描述驱动检索，数据经 fd-text-core 引擎实时取。",
+      "sources": [
+        "fd-vertical-packs/skills/screenplay-scene-search/SKILL.md"
+      ],
+      "mcpServers": [
+        "mcp__fd"
+      ]
+    },
+    {
+      "id": "screenplay-similar-passages",
+      "name": "screenplay-similar-passages",
+      "description": "剧本相似段落检索与比较（文本引擎·剧本包）。当用户给出一段剧本文字想找\"类似的其他段落\"、要求跨剧对比相似情境（如\"还有哪些戏写了临刑发誓\"\"找和这段相似的独白\"）、或做母题/桥段溯源时使用。按参考文本的语义向量找近邻，数据经 fd-text-core 引擎实时取。",
+      "sources": [
+        "fd-vertical-packs/skills/screenplay-similar-passages/SKILL.md"
+      ],
+      "mcpServers": [
+        "mcp__fd"
+      ]
+    },
+    {
+      "id": "screenplay-structure-analysis",
+      "name": "screenplay-structure-analysis",
+      "description": "剧本结构分析（文本引擎·剧本包入口技能）。当用户想了解一部戏剧/戏曲的幕场骨架、情节推进、折出结构，或要求梳理某剧的场次脉络、剧情大纲时使用。驱动从结构骨架到情节脉络的分析流程，数据经 fd-text-core 引擎的剧本语料实时检索。",
+      "sources": [
+        "fd-vertical-packs/skills/screenplay-structure-analysis/SKILL.md"
+      ],
+      "mcpServers": [
+        "mcp__fd"
+      ]
+    },
+    {
+      "id": "selfhelp-router",
+      "sources": [
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+      ],
+      "packId": "kIWhSZNDno-jsOk1e5yoNg",
+      "packName": "识律 · 法律自助"
+    },
+    {
+      "id": "settlement-agreement",
+      "sources": [
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+      ],
+      "packId": "kIWhSZNDno-jsOk1e5yoNg",
+      "packName": "识律 · 法律自助"
+    },
+    {
+      "id": "statistical-inference",
+      "name": "statistical-inference",
+      "description": "统计检验与探索性分析。当用户要求做描述统计与分布诊断、选假设检验（t/ANOVA/卡方/非参）、判断两组或城市间差异是否显著、做相关性与配对分析、诊断时序平稳性与单位根、做多重比较校正，或对已有的本地 CSV/表格做探索性分析时使用。走柏讯服务端序列取数，价格类序列走本地 DAAS。",
+      "sources": [
+        "fd-vertical-packs/skills/statistical-inference/SKILL.md"
+      ],
+      "mcpServers": [
+        "mcp__ai_search",
+        "mcp__city_read",
+        "mcp__city_search_variables",
+        "mcp__daas_get_indicator",
+        "mcp__daas_run_indicator",
+        "mcp__data_stats",
+        "mcp__fd",
+        "mcp__gta_read",
+        "mcp__gta_search_variables",
+        "mcp__list_concepts",
+        "mcp__read",
+        "mcp__read_series",
+        "mcp__registry_coverage",
+        "mcp__wb_read",
+        "mcp__wb_search_indicators"
+      ]
+    },
+    {
+      "id": "statute-lifecycle-tracker",
+      "name": "statute-lifecycle-tracker",
+      "description": "法规效力生命周期追踪与所在层级查证。当用户要了解某部法规的效力状态（有效/已修改/已废止/尚未生效/未知）、核对一部法规是否被后续修法改动、盘点某一领域的现行有效法规存量、或要判断\"某个规定还有效吗\"\"这部法改过几版\"时使用。以效力状态为权威口径逐条核验；如实声明发布日期与失效日期字段不可用，不做趋势推断。",
+      "sources": [
+        "fd-vertical-packs/skills/statute-lifecycle-tracker/SKILL.md",
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+      ],
+      "mcpServers": [
+        "mcp__fd",
+        "mcp__law_read",
+        "mcp__law_search",
+        "mcp__legal_docs_search"
+      ],
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "packName": "识律 · 法律工作台"
+    },
+    {
+      "id": "statute-validity-check",
+      "name": "statute-validity-check",
+      "description": "法条检索与效力核查。当用户要查某法条原文、核对某条文是否现行有效、确认条号是否因修订变动、查某法律问题的法律依据（\"能不能\"\"是否有效\"\"如何认定\"\"依据哪一条\"）时使用。语义召回候选条文后逐条锚定效力状态，输出带效力状态与 provenance 的法条清单；非\"有效\"版本明确标注不得作现行法。",
+      "sources": [
+        "fd-vertical-packs/skills/statute-validity-check/SKILL.md",
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+      ],
+      "mcpServers": [
+        "mcp__fd",
+        "mcp__law_read",
+        "mcp__law_reference",
+        "mcp__law_search",
+        "mcp__law_semantic_search"
+      ],
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "packName": "识律 · 法律工作台"
+    },
+    {
+      "id": "stock-research-workflow",
+      "name": "stock-research-workflow",
+      "description": "个股研究全流程工作流（数据-股票包入口技能）。当用户询问一只股票（A股或美股）的投资价值、要求个股分析、财报解读、估值判断或多空辩论时使用。驱动从行情基本面到估值结论的完整研究流程，调用行情工具、数据 MCP 与研究技能。",
+      "sources": [
+        "fd-vertical-packs/skills/stock-research-workflow/SKILL.md"
+      ],
+      "mcpServers": [
+        "mcp__ai_search",
+        "mcp__fd",
+        "mcp__get_entity",
+        "mcp__read",
+        "mcp__read_series"
+      ]
+    },
+    {
+      "id": "store-business-checkup",
+      "name": "store-business-checkup",
+      "description": "单店/开店经营分析：问诊建档、单店算账（盈亏平衡/安全边际、成本结构、现金流与账期）、行业信号对照与行动清单；金额/比率必须由计算器产出。",
+      "sources": [
+        "pilots/ability-v1/packs/commercial-analysis/manifest.json"
+      ]
+    }
+  ],
+  "toolkits": [
+    {
+      "id": "legal-research",
+      "sources": [
+        "packs/legal-solution/06-golden-samples/golden-serious-abilities.json"
+      ]
+    }
+  ]
+}

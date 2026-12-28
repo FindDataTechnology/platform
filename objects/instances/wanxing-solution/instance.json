@@ -3,7 +3,7 @@
   "envelope": "spec-envelope/1",
   "id": "wanxing-solution",
   "title": "萬星云端基础设施能力解决方案",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "status": "review",
   "owner": "planning-packs",
   "domain": "wanxing",
@@ -12,8 +12,8 @@
   "kind": "capability-solution",
   "template": {
     "id": "doc-capability-solution",
-    "version": "1.0.0",
-    "digest": "sha256:5b0d558406a442c0d57f4d7215748b7bbd723b62ba2fac8b4e999d486b1a8459"
+    "version": "1.1.0",
+    "digest": "sha256:78f045ddb6d32660a2e81c14b29f27f12aca29061c4aa63634758613314b0e76"
   },
   "mode": {
     "id": "solution-design",
@@ -218,6 +218,17 @@
     {
       "version": "1.0.0",
       "change": "从 packs/wanxing-cloud-runtime 真源生成领域能力解决方案：4 个能力原子 + 4 个岗位档案 + 4 条证据"
+    },
+    {
+      "version": "1.1.0",
+      "change": "升级模板 doc-capability-solution@1.0.0 → doc-capability-solution@1.1.0：为能力原子补充结构化 skills/toolkits 绑定（仅绑定 skills-catalog.json 可解析的真实技能）"
+    }
+  ],
+  "migrations": [
+    {
+      "fromTemplate": "doc-capability-solution@1.0.0",
+      "toTemplate": "doc-capability-solution@1.1.0",
+      "change": "capability 增加结构化 skills/toolkits 字段；profiles 不声明静态技能表"
     }
   ]
 }

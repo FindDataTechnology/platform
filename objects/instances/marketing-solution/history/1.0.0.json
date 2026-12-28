@@ -1,0 +1,205 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "marketing-solution",
+  "title": "营销能力解决方案（信号 → 线索 → 战役）",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "planning-packs",
+  "domain": "marketing",
+  "pack": "wire-marketing-campaigns",
+  "objectType": "document",
+  "kind": "capability-solution",
+  "template": {
+    "id": "doc-capability-solution",
+    "version": "1.0.0",
+    "digest": "sha256:5b0d558406a442c0d57f4d7215748b7bbd723b62ba2fac8b4e999d486b1a8459"
+  },
+  "mode": {
+    "id": "solution-design",
+    "stage": "review"
+  },
+  "blocks": {
+    "summary": "营销（营销落地页与信号面）以公开落地页承接咨询，经只读 MCP 提供实体目录与带 provenance 的营销信号，目标是把信号→线索→战役放在同一链路复盘（线索/战役工具与境外出口回执待补）。",
+    "capabilities": [
+      {
+        "id": "public-landing",
+        "summary": "公开落地页含客服台入口，可直接承接咨询（不必先登录）",
+        "status": "declared",
+        "roles": [
+          "marketing-ops",
+          "visitor"
+        ]
+      },
+      {
+        "id": "entity-catalog-query",
+        "summary": "经 market-public/list_entities 按实体类型查目录，返回带 code、名称、外部 anchors 的真实行",
+        "status": "declared",
+        "roles": [
+          "marketing-ops",
+          "ai-agent-marketing-intel"
+        ]
+      },
+      {
+        "id": "signals-recent-provenance",
+        "summary": "只读营销信号面 signals_recent/signals_by_entity；带 provenance 为角色诉求，尚无带日期调用回执",
+        "status": "declared",
+        "roles": [
+          "marketing-ops",
+          "ai-agent-marketing-intel"
+        ]
+      },
+      {
+        "id": "overseas-signal-fetch",
+        "summary": "境外采购/招标信号经出口层 fd-proxy-service 真实取回并带来源与时间",
+        "status": "planned",
+        "roles": [
+          "marketing-ops",
+          "ai-agent-marketing-intel"
+        ]
+      },
+      {
+        "id": "signal-lead-campaign-loop",
+        "summary": "信号→实体→线索→战役在同一链路可见且可复盘",
+        "status": "planned",
+        "roles": [
+          "marketing-ops"
+        ]
+      }
+    ],
+    "profiles": [
+      {
+        "role": "marketing-ops",
+        "required": [
+          "wire-marketing-campaigns:public-landing",
+          "wire-marketing-campaigns:entity-catalog-query",
+          "wire-marketing-campaigns:signals-recent-provenance"
+        ],
+        "optional": [
+          "wire-marketing-campaigns:overseas-signal-fetch",
+          "wire-marketing-campaigns:signal-lead-campaign-loop"
+        ],
+        "budget": {
+          "maxTokens": 6500,
+          "maxOptional": 2
+        },
+        "permissions": [
+          "marketing.landing.manage"
+        ]
+      },
+      {
+        "role": "ai-agent-marketing-intel",
+        "required": [
+          "wire-marketing-campaigns:entity-catalog-query",
+          "wire-marketing-campaigns:signals-recent-provenance"
+        ],
+        "optional": [
+          "wire-marketing-campaigns:overseas-signal-fetch"
+        ],
+        "budget": {
+          "maxTokens": 4500,
+          "maxOptional": 1
+        },
+        "permissions": [
+          "mcp.call"
+        ]
+      },
+      {
+        "role": "visitor",
+        "required": [
+          "wire-marketing-campaigns:public-landing"
+        ],
+        "optional": [],
+        "budget": {
+          "maxTokens": 2500,
+          "maxOptional": 0
+        }
+      }
+    ],
+    "evidence": [
+      {
+        "claim": "marketing.finddatatech.cloud 返回 200，含客服台入口，可直接承接咨询（2026-11-30 实测）",
+        "source": "packs/wire-marketing-campaigns/06-golden-samples/domain-entry.json",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "market-public/list_entities 可按实体类型查目录，返回带 code、名称、外部 anchors 的真实行（as_of 2026-12-06）",
+        "source": "packs/wire-marketing-campaigns/06-golden-samples/domain-entry.json",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "两只 MCP 均无 lead/campaign 工具，营销信号面只读 signals_recent/signals_by_entity；境外采购/招标信号无带日期结构化回执",
+        "source": "packs/wire-marketing-campaigns/01-project-canvas.md",
+        "status": "source-reviewed"
+      },
+      {
+        "claim": "本机复跑 node check-pack.mjs packs/wire-marketing-campaigns 与 python3 packs/wire-marketing-campaigns/06-golden-samples/verify-golden.py 均通过（2026-12-28）",
+        "source": "packs/wire-marketing-campaigns/06-golden-samples/verify-golden.py",
+        "status": "verified"
+      }
+    ],
+    "gaps": [
+      "信号→实体→线索→战役同一链路尚无 lead/campaign 工具，当前不可判过（O4）",
+      "境外采购/招标信号依赖 fd-proxy-service 出口层，尚无带日期结构化回执（O3）",
+      "境外信号可能延迟或失败；来源覆盖与凭据以实际返回为准，本包未实跑端到端入口回执",
+      "边界：market-public 是公开只读面，marketing-signals 无对外触达能力；境外信号不做无凭据直连，也不做写面/爬取控制/策略/认证/覆盖报告"
+    ],
+    "next_steps": [
+      "补 lead/campaign 工具与信号→实体→线索→战役复盘回执",
+      "补 fd-proxy-service 境外信号带日期结构化回执",
+      "整理来源覆盖与实体目录基线，复测公开落地页与咨询入口"
+    ]
+  },
+  "refs": [
+    {
+      "id": "pack-index-yaml",
+      "path": "../../../packs/wire-marketing-campaigns/index.yaml"
+    },
+    {
+      "id": "pack-01-project-canvas-md",
+      "path": "../../../packs/wire-marketing-campaigns/01-project-canvas.md"
+    },
+    {
+      "id": "pack-02-delivery-map-yaml",
+      "path": "../../../packs/wire-marketing-campaigns/02-delivery-map.yaml"
+    },
+    {
+      "id": "pack-03-scenario-journey-md",
+      "path": "../../../packs/wire-marketing-campaigns/03-scenario-journey.md"
+    },
+    {
+      "id": "pack-04-capability-map-mmd",
+      "path": "../../../packs/wire-marketing-campaigns/04-capability-map.mmd"
+    },
+    {
+      "id": "pack-05-glossary-and-rules-yaml",
+      "path": "../../../packs/wire-marketing-campaigns/05-glossary-and-rules.yaml"
+    },
+    {
+      "id": "pack-06-golden-samples-domain-entry-json",
+      "path": "../../../packs/wire-marketing-campaigns/06-golden-samples/domain-entry.json"
+    },
+    {
+      "id": "pack-06-golden-samples-source-index-json",
+      "path": "../../../packs/wire-marketing-campaigns/06-golden-samples/source-index.json"
+    },
+    {
+      "id": "pack-07-acceptance-rubric-yaml",
+      "path": "../../../packs/wire-marketing-campaigns/07-acceptance-rubric.yaml"
+    },
+    {
+      "id": "pack-08-roadmap-and-risks-md",
+      "path": "../../../packs/wire-marketing-campaigns/08-roadmap-and-risks.md"
+    },
+    {
+      "id": "pack-architecture-04-capability-map-c4",
+      "path": "../../../packs/wire-marketing-campaigns/architecture/04-capability-map.c4"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "从 packs/wire-marketing-campaigns 真源生成领域能力解决方案：5 个能力原子 + 3 个岗位档案 + 4 条证据"
+    }
+  ]
+}

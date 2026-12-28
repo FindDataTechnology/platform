@@ -3,7 +3,7 @@
   "envelope": "spec-envelope/1",
   "id": "legal-solution-abilities",
   "title": "法律能力解决方案（识律）",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "status": "review",
   "owner": "planning-packs",
   "domain": "serious-text",
@@ -12,8 +12,8 @@
   "kind": "capability-solution",
   "template": {
     "id": "doc-capability-solution",
-    "version": "1.0.0",
-    "digest": "sha256:5b0d558406a442c0d57f4d7215748b7bbd723b62ba2fac8b4e999d486b1a8459"
+    "version": "1.1.0",
+    "digest": "sha256:78f045ddb6d32660a2e81c14b29f27f12aca29061c4aa63634758613314b0e76"
   },
   "mode": {
     "id": "solution-design",
@@ -30,6 +30,16 @@
           "lawyer-legal-counsel",
           "legal-agent-harness",
           "legal-reviewer-ops"
+        ],
+        "skills": [
+          "statute-validity-check",
+          "case-retrieval-report",
+          "legal-concept-map",
+          "legal-corpus-explorer",
+          "statute-lifecycle-tracker"
+        ],
+        "toolkits": [
+          "legal-research"
         ]
       },
       {
@@ -40,6 +50,9 @@
           "lawyer-legal-counsel",
           "legal-agent-harness",
           "legal-reviewer-ops"
+        ],
+        "skills": [
+          "contract-review-cn"
         ]
       },
       {
@@ -50,6 +63,9 @@
           "lawyer-legal-counsel",
           "legal-agent-harness",
           "legal-reviewer-ops"
+        ],
+        "skills": [
+          "civil-nine-step-workflow"
         ]
       },
       {
@@ -59,6 +75,11 @@
         "roles": [
           "lawyer-legal-counsel",
           "legal-agent-harness"
+        ],
+        "skills": [
+          "criminal-defense-workflow",
+          "criminal-plea-and-nonprosecution",
+          "criminal-trial-examination-outline"
         ]
       },
       {
@@ -69,6 +90,11 @@
           "lawyer-legal-counsel",
           "legal-selfhelp-user",
           "legal-agent-harness"
+        ],
+        "skills": [
+          "labor-arbitration-workflow",
+          "labor-compensation-calculator",
+          "personal-injury-calculator"
         ]
       },
       {
@@ -79,6 +105,11 @@
           "lawyer-legal-counsel",
           "legal-agent-harness",
           "legal-reviewer-ops"
+        ],
+        "skills": [
+          "litigation-drafting",
+          "evidence-card-organizer",
+          "format-conversion-elementized"
         ]
       },
       {
@@ -88,6 +119,10 @@
         "roles": [
           "lawyer-legal-counsel",
           "legal-agent-harness"
+        ],
+        "skills": [
+          "policy-impact-read",
+          "political-entity-trail"
         ]
       },
       {
@@ -98,6 +133,17 @@
           "legal-selfhelp-user",
           "legal-agent-harness",
           "legal-reviewer-ops"
+        ],
+        "skills": [
+          "selfhelp-router",
+          "consumer-penalty-calculator",
+          "injury-compensation-calculator",
+          "public-security-response",
+          "assault-liability",
+          "settlement-agreement",
+          "marriage-family-workflow",
+          "evidence-card-organizer",
+          "litigation-drafting"
         ]
       }
     ],
@@ -275,6 +321,17 @@
     {
       "version": "1.0.0",
       "change": "从 packs/legal-solution 真源生成领域能力解决方案：8 个能力原子 + 4 个岗位档案 + 4 条证据"
+    },
+    {
+      "version": "1.1.0",
+      "change": "升级模板 doc-capability-solution@1.0.0 → doc-capability-solution@1.1.0：为能力原子补充结构化 skills/toolkits 绑定（仅绑定 skills-catalog.json 可解析的真实技能）"
+    }
+  ],
+  "migrations": [
+    {
+      "fromTemplate": "doc-capability-solution@1.0.0",
+      "toTemplate": "doc-capability-solution@1.1.0",
+      "change": "capability 增加结构化 skills/toolkits 字段；profiles 不声明静态技能表"
     }
   ]
 }

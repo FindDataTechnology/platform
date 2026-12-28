@@ -1287,5 +1287,11 @@
   "模板驱动生成与门禁": "Template-driven generation & gates",
   "每个目录领域都有固定模板摘要的合规文档；新领域会先在此显示缺失，补齐后自动通过。": "Every catalog domain has a compliant document pinned to the template digest; new domains show as missing here and pass once filled.",
   "文档计划 + 模板 prompt/schema/checks 驱动生成；校验失败带错误重试，合规才入库；新领域缺文档或模板漂移会被覆盖门禁阻断。": "The document plan plus template prompt/schema/checks drive generation; validation failures retry with errors, only compliant output is stored; new domains missing docs or template drift are blocked by the coverage gate.",
-  "存在校验异常或模板漂移的领域": "Domains with validation errors or template drift"
+  "存在校验异常或模板漂移的领域": "Domains with validation errors or template drift",
+  "技能绑定": "skill bindings",
+  "能力技能绑定": "Capability skill bindings",
+  "个技能": "skills",
+  "个技能声明 MCP 依赖": "skills declare MCP dependencies",
+  "个能力已绑定": "capabilities bound",
+  "文档计划 + 模板 prompt/schema/checks 驱动生成；能力 skills/toolkits 必须解析到技能目录（未知技能 fail-closed），校验失败带错误重试，合规才入库；新领域缺文档或模板漂移会被覆盖门禁阻断。": "Document plans + template prompt/schema/checks drive generation; capability skills/toolkits must resolve against the skill catalog (unknown skills fail closed), validation failures retry with errors, and only compliant documents enter the store; new domain gaps or template drift are blocked by the coverage gate."
 }

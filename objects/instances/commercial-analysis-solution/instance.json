@@ -3,17 +3,20 @@
   "envelope": "spec-envelope/1",
   "id": "commercial-analysis-solution",
   "title": "商业分析能力解决方案（ability-v1 试点）",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "status": "review",
   "owner": "planning-packs",
   "objectType": "document",
   "kind": "capability-solution",
   "template": {
     "id": "doc-capability-solution",
-    "version": "1.0.0",
-    "digest": "sha256:5b0d558406a442c0d57f4d7215748b7bbd723b62ba2fac8b4e999d486b1a8459"
+    "version": "1.1.0",
+    "digest": "sha256:78f045ddb6d32660a2e81c14b29f27f12aca29061c4aa63634758613314b0e76"
   },
-  "mode": { "id": "solution-design", "stage": "review" },
+  "mode": {
+    "id": "solution-design",
+    "stage": "review"
+  },
   "blocks": {
     "summary": "商业分析解决方案把商业与投研决策拆成 7 个可装配能力原子，覆盖单店经营、行业产业链、宏观周期与上市公司分析；通过岗位档案选择能力集并固定快照供复现。",
     "capabilities": [
@@ -21,43 +24,92 @@
         "id": "info-source-dashboard",
         "summary": "按商业问题列出信息源、指标口径、地区年份、工具、看板指标与缺口清单",
         "status": "declared",
-        "roles": ["store-advisor", "equity-analyst", "industry-macro-analyst"]
+        "roles": [
+          "store-advisor",
+          "equity-analyst",
+          "industry-macro-analyst"
+        ],
+        "skills": [
+          "info-source-dashboard"
+        ]
       },
       {
         "id": "store-business-checkup",
         "summary": "单店四段式经营体检，覆盖盈亏平衡、毛利率结构与现金流周期口径",
         "status": "declared",
-        "roles": ["store-advisor"]
+        "roles": [
+          "store-advisor"
+        ],
+        "skills": [
+          "store-business-checkup",
+          "mb-business-checkup",
+          "mb-breakeven-calculator",
+          "mb-margin-structure-calculator",
+          "mb-cashflow-terms-calculator",
+          "mb-signal-catering",
+          "mb-signal-retail"
+        ]
       },
       {
         "id": "business-plan-draft",
         "summary": "把单店体检与信息源整理成商业计划书草稿，明确未验证假设",
         "status": "declared",
-        "roles": ["store-advisor"]
+        "roles": [
+          "store-advisor"
+        ],
+        "skills": [
+          "business-plan-draft"
+        ]
       },
       {
         "id": "macro-cycle-analysis",
         "summary": "宏观六域与周期传导分析，给出景气位置与传导链判断",
         "status": "declared",
-        "roles": ["equity-analyst", "industry-macro-analyst"]
+        "roles": [
+          "equity-analyst",
+          "industry-macro-analyst"
+        ],
+        "skills": [
+          "macro-cycle-analysis",
+          "regional-economy-compare"
+        ]
       },
       {
         "id": "industry-chain-analysis",
         "summary": "行业格局四要素与产业链传导四问，定位上下游与利润分配",
         "status": "declared",
-        "roles": ["equity-analyst", "industry-macro-analyst"]
+        "roles": [
+          "equity-analyst",
+          "industry-macro-analyst"
+        ],
+        "skills": [
+          "industry-chain-analysis"
+        ]
       },
       {
         "id": "corporate-fundamental-analysis",
         "summary": "上市公司三表、杜邦分解、现金流质量与财务红旗分析",
         "status": "declared",
-        "roles": ["equity-analyst"]
+        "roles": [
+          "equity-analyst"
+        ],
+        "skills": [
+          "corporate-fundamental-analysis",
+          "earnings-cycle-analysis",
+          "stock-research-workflow"
+        ]
       },
       {
         "id": "company-valuation",
         "summary": "估值分析与本地 DAAS 价格市值通道，受 market.valuation.read 权限门控制",
         "status": "declared",
-        "roles": ["valuation-analyst"]
+        "roles": [
+          "valuation-analyst"
+        ],
+        "skills": [
+          "equity-valuation",
+          "company-valuation"
+        ]
       }
     ],
     "profiles": [
@@ -70,7 +122,10 @@
         ],
         "optional": [],
         "permissions": [],
-        "budget": { "maxTokens": 5000, "maxOptional": 0 }
+        "budget": {
+          "maxTokens": 5000,
+          "maxOptional": 0
+        }
       },
       {
         "role": "equity-analyst",
@@ -80,9 +135,16 @@
           "commercial-analysis:macro-cycle-analysis",
           "commercial-analysis:industry-chain-analysis"
         ],
-        "optional": ["commercial-analysis:company-valuation"],
-        "permissions": ["market.valuation.read"],
-        "budget": { "maxTokens": 8000, "maxOptional": 1 }
+        "optional": [
+          "commercial-analysis:company-valuation"
+        ],
+        "permissions": [
+          "market.valuation.read"
+        ],
+        "budget": {
+          "maxTokens": 8000,
+          "maxOptional": 1
+        }
       },
       {
         "role": "industry-macro-analyst",
@@ -93,7 +155,10 @@
         ],
         "optional": [],
         "permissions": [],
-        "budget": { "maxTokens": 5000, "maxOptional": 0 }
+        "budget": {
+          "maxTokens": 5000,
+          "maxOptional": 0
+        }
       }
     ],
     "evidence": [
@@ -130,13 +195,42 @@
     ]
   },
   "refs": [
-    { "id": "manifest", "path": "../../../pilots/ability-v1/packs/commercial-analysis/manifest.json" },
-    { "id": "profile", "path": "../../../pilots/ability-v1/capability-profiles/commercial-analysis.yaml" },
-    { "id": "instance", "path": "../../../pilots/ability-v1/instances/nanshan-breakfast-store/instance.yaml" },
-    { "id": "assembly", "path": "../../../pilots/ability-v1/instances/nanshan-breakfast-store/assembly" },
-    { "id": "verdict", "path": "../../../pilots/ability-v1/instances/nanshan-breakfast-store/outputs/04-evidence-and-verdict.yaml" }
+    {
+      "id": "manifest",
+      "path": "../../../pilots/ability-v1/packs/commercial-analysis/manifest.json"
+    },
+    {
+      "id": "profile",
+      "path": "../../../pilots/ability-v1/capability-profiles/commercial-analysis.yaml"
+    },
+    {
+      "id": "instance",
+      "path": "../../../pilots/ability-v1/instances/nanshan-breakfast-store/instance.yaml"
+    },
+    {
+      "id": "assembly",
+      "path": "../../../pilots/ability-v1/instances/nanshan-breakfast-store/assembly"
+    },
+    {
+      "id": "verdict",
+      "path": "../../../pilots/ability-v1/instances/nanshan-breakfast-store/outputs/04-evidence-and-verdict.yaml"
+    }
   ],
   "changelog": [
-    { "version": "1.0.0", "change": "从 ability-v1 试点事实初始化：7 个能力原子 + 3 个岗位档案 + 证据与缺口" }
+    {
+      "version": "1.0.0",
+      "change": "从 ability-v1 试点事实初始化：7 个能力原子 + 3 个岗位档案 + 证据与缺口"
+    },
+    {
+      "version": "1.1.0",
+      "change": "升级模板 doc-capability-solution@1.0.0 → 1.1.0：为试点 7 个能力原子补充结构化 skills 绑定（仅绑定 skills-catalog.json 可解析技能）"
+    }
+  ],
+  "migrations": [
+    {
+      "fromTemplate": "doc-capability-solution@1.0.0",
+      "toTemplate": "doc-capability-solution@1.1.0",
+      "change": "capability 增加结构化 skills/toolkits；profiles 不声明静态技能表"
+    }
   ]
 }

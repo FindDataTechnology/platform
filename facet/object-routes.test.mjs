@@ -68,7 +68,7 @@ test("buildObjectLibrary summarises pinned templates, mode plans and linked doma
   const lib = buildObjectLibrary({ dir: DEFAULT_OBJECTS_DIR, source: "builtin", env: {}, webDist: null });
   assert.equal(lib.ok, true);
   assert.equal(lib.schema, "facet-object-documents/1");
-  assert.equal(lib.counts.templates, 5);
+  assert.equal(lib.counts.templates, 6);
   assert.equal(lib.counts.instances, 25);
   assert.equal(lib.counts.invalidInstances, 0);
   assert.equal(lib.counts.domainCapabilityDocuments, 20);
@@ -77,17 +77,37 @@ test("buildObjectLibrary summarises pinned templates, mode plans and linked doma
   assert.equal(lib.counts.capabilityAtoms, 103);
   assert.equal(lib.modes.length, 3);
   assert.equal(lib.templates.filter((t) => t.latest).length, 4);
+  assert.equal(lib.counts.capabilitySkillBindings, 66);
+  assert.equal(lib.counts.capabilitiesWithSkills, 24);
+  assert.equal(lib.counts.uniqueBoundSkills, 51);
+  assert.equal(lib.counts.domainCapabilitySkillBindings, 49);
+  assert.equal(lib.counts.domainCapabilitiesWithSkills, 17);
+  assert.equal(lib.counts.domainUniqueBoundSkills, 47);
+  assert.equal(lib.counts.skillCatalogSkills, 63);
+  assert.equal(lib.counts.skillCatalogToolkits, 1);
+  assert.equal(lib.counts.skillCatalogWithMcpServers, 41);
+  assert.deepEqual(lib.skillCatalog, {
+    schema: "skill-catalog/1",
+    generatedAt: lib.skillCatalog.generatedAt,
+    skills: 63,
+    toolkits: 1,
+    withMcpServers: 41,
+  });
+  assert.ok(lib.skillCatalog.generatedAt, "skill catalog snapshot carries generatedAt");
 
   const domain = lib.instances.find((i) => i.id === "investment-research-solution");
   assert.ok(domain, "domain solution instance present");
   assert.equal(domain.domain, "investment-research");
   assert.equal(domain.pack, "wire-investment-research");
-  assert.equal(domain.ref, "investment-research-solution@1.0.0");
+  assert.equal(domain.ref, "investment-research-solution@1.1.0");
   assert.equal(domain.template.id, "doc-capability-solution");
-  assert.equal(domain.template.version, "1.0.0");
+  assert.equal(domain.template.version, "1.1.0");
   assert.match(domain.template.digest, /^sha256:[0-9a-f]{64}$/);
   assert.equal(domain.integrity.ok, true);
   assert.ok(domain.stats.capabilities > 0);
+  assert.equal(domain.stats.capabilitiesWithSkills, 4);
+  assert.equal(domain.stats.capabilitySkillBindings, 14);
+  assert.ok(domain.stats.boundSkills.includes("macro-cycle-analysis"));
   assert.equal(lib.counts.domainCapabilityDocuments, lib.instances.filter((i) => i.kind === "capability-solution" && i.domain).length);
 
   // 带领域目录时暴露 mode 文档计划覆盖：当前 17 个领域全部有合规方案对象。
@@ -156,7 +176,11 @@ test("buildObjectDocument returns blocks, template detail and history for a know
   assert.ok(Array.isArray(payload.document.blocks.capabilities));
   assert.ok(payload.document.blocks.capabilities.length > 0);
   assert.equal(payload.document.templateDetail.id, "doc-capability-solution");
-  assert.equal(payload.document.templateDetail.version, "1.0.0");
+  assert.equal(payload.document.templateDetail.version, "1.1.0");
+  assert.ok(payload.document.templateDetail.checks.includes("skills-resolve"));
+  const withSkills = payload.document.blocks.capabilities.find((c) => Array.isArray(c.skills) && c.skills.length);
+  assert.ok(withSkills, "capability blocks expose resolved skill bindings");
+  assert.ok(payload.document.stats.boundSkills.includes(withSkills.skills[0]));
   assert.ok(Array.isArray(payload.document.changelog));
   assert.equal(payload.document.integrity.ok, true);
   const v11 = buildObjectDocument("facet-capability-assembly@1.0.1", { dir: DEFAULT_OBJECTS_DIR, source: "builtin" });
@@ -206,4 +230,35 @@ test("routes are anonymous GET, no-store, and read the store live on every reque
   const unavailable = await broken("GET", "/api/object-documents");
   assert.equal(unavailable.statusCode, 503);
   assert.equal(unavailable.body.ok, false);
+});
+
+
+test("skills catalog gates unknown skills and missing catalog as fail-closed integrity errors", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "facet-objects-skills-"));
+  try {
+    const store = path.join(tmp, "objects");
+    fs.cpSync(DEFAULT_OBJECTS_DIR, store, { recursive: true });
+    // 1) 写入一个未知 skill：实例整体应校验失败并给出 SKILL_UNKNOWN。
+    const file = path.join(store, "instances", "investment-research-solution", "instance.json");
+    const doc = JSON.parse(fs.readFileSync(file, "utf8"));
+    const cap = doc.blocks.capabilities.find((c) => Array.isArray(c.skills) && c.skills.length);
+    cap.skills.push("definitely-unknown-skill");
+    fs.writeFileSync(file, JSON.stringify(doc, null, 2));
+    const bad = buildObjectDocument("investment-research-solution", { dir: store, source: "builtin", env: {} });
+    assert.equal(bad.document.integrity.ok, false);
+    assert.ok(bad.document.integrity.errors.some((e) => e.code === "SKILL_UNKNOWN"));
+    const badLib = buildObjectLibrary({ dir: store, source: "builtin", env: {}, webDist: null });
+    assert.ok(badLib.counts.invalidInstances >= 1);
+
+    // 2) 删除技能目录：凡是带 skills/toolkits 引用的实例都不得通过校验。
+    fs.rmSync(path.join(store, "skills-catalog.json"));
+    const noCatalog = buildObjectLibrary({ dir: store, source: "builtin", env: {}, webDist: null });
+    assert.equal(noCatalog.skillCatalog, null);
+    assert.equal(noCatalog.counts.skillCatalogSkills, 0);
+    assert.ok(noCatalog.counts.invalidInstances > 0);
+    const missing = buildObjectDocument("investment-research-solution", { dir: store, source: "builtin", env: {} });
+    assert.ok(missing.document.integrity.errors.some((e) => e.code === "SKILL_CATALOG_MISSING"));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });
