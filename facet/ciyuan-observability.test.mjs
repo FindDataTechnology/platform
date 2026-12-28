@@ -406,11 +406,15 @@ test("inspectLocalRecipe reports metadata without reading .env contents", async 
     fs.writeFileSync(path.join(plistDir, "cloud.finddata.ciyuan-local.plist"), "<plist/>");
 
     const recipe = await inspectLocalRecipe({
-      env: { HOME: home },
+      env: { HOME: home, FACET_CIYUAN_URL: "http://127.0.0.1:9999" },
       launchctlFn: async () => ({ loaded: true, runtimeState: "running", pid: 4321 }),
+      portProbeFn: async () => true,
       now: NOW,
     });
     assert.equal(recipe.detected, true);
+    assert.equal(recipe.baseUrl, "http://127.0.0.1:32080");
+    assert.equal(recipe.listeners.http.listening, true);
+    assert.equal(recipe.listeners.redis.listening, true);
     assert.equal(recipe.state, "present");
     assert.equal(recipe.envFile.mode, "600");
     assert.equal(recipe.envFile.safe, true);
@@ -451,9 +455,12 @@ test("local recipe gaps surface permissive .env, missing binary and stopped laun
     const recipe = await inspectLocalRecipe({
       env: { HOME: home },
       launchctlFn: async () => ({ loaded: false, runtimeState: null, pid: null, error: null }),
+      portProbeFn: async () => false,
       now: NOW,
     });
     assert.equal(recipe.detected, true);
+    assert.equal(recipe.listeners.http.listening, false);
+    assert.equal(recipe.listeners.redis.listening, false);
     assert.equal(recipe.state, "warning");
     assert.equal(recipe.envFile.safe, false);
     assert.equal(recipe.envFile.mode, "644");
@@ -525,15 +532,16 @@ test("buildCiyuanDoctor reports a clean pass for a fully wired ciyuan layer", as
       envFile: { path: "/tmp/ciyuan-local/.env", exists: true, mode: "600", safe: true },
       binary: { path: "/tmp/ciyuan-local/bin/sub2api", exists: true },
       service: { label: "cloud.finddata.ciyuan-local", plistExists: true, loaded: true, runtimeState: "running", pid: 4321, checked: true },
+      listeners: { http: { host: "127.0.0.1", port: 32080, listening: true }, redis: { host: "127.0.0.1", port: 6390, listening: true } },
     },
     now: NOW,
   });
   const doctor = layer.details.doctor;
   assert.equal(doctor.status, "ok");
-  assert.equal(doctor.summary.total, 7);
+  assert.equal(doctor.summary.total, 8);
   assert.equal(doctor.summary.fail, 0);
   assert.equal(doctor.summary.warn, 0);
-  assert.equal(doctor.summary.pass, 7);
+  assert.equal(doctor.summary.pass, 8);
   assert.deepEqual(doctor.actions, []);
   assert.deepEqual(
     doctor.checks.map((c) => [c.id, c.status]),
@@ -544,6 +552,7 @@ test("buildCiyuanDoctor reports a clean pass for a fully wired ciyuan layer", as
       ["mcp_binding", "pass"],
       ["mcp_channel", "pass"],
       ["local_recipe", "pass"],
+      ["local_ports", "pass"],
       ["gaps", "pass"],
     ],
   );
@@ -667,7 +676,7 @@ test("ciyuan doctor route serves JSON and Markdown with no-credentials CORS", as
   assert.equal(jsonRes.statusCode, 200);
   assert.equal(jsonRes.body.ok, true);
   assert.equal(jsonRes.body.readonly, true);
-  assert.equal(jsonRes.body.doctor.checks.length, 7);
+  assert.equal(jsonRes.body.doctor.checks.length, 8);
   assert.ok(jsonRes.body.doctor.checks.some((c) => c.id === "endpoint_consistency"));
   assert.equal(jsonRes.body.endpoints.facetBaseUrl, "http://127.0.0.1:32080");
   assert.equal(jsonRes.headers["access-control-allow-origin"], "*");
@@ -682,4 +691,82 @@ test("ciyuan doctor route serves JSON and Markdown with no-credentials CORS", as
   await routes.get("GET /api/infra/ciyuan/doctor.md")({ headers: {}, query: {} }, mdRouteRes);
   assert.equal(mdRouteRes.statusCode, 200);
   assert.match(String(mdRouteRes.body), /\| 检查项 \| 状态 \| 详情 \| 修复 \|/);
+});
+
+test("local port probe flags stopped service listener, orphan listener and missing Redis", () => {
+  const baseLayer = (overrides = {}) => {
+    const recipe = {
+      detected: true,
+      state: "present",
+      stateDir: "/tmp/ciyuan-local",
+      baseUrl: "http://127.0.0.1:32080",
+      envFile: { path: "/tmp/ciyuan-local/.env", exists: true, mode: "600", safe: true },
+      binary: { path: "/tmp/ciyuan-local/bin/sub2api", exists: true },
+      service: { label: "cloud.finddata.ciyuan-local", plistExists: true, loaded: true, runtimeState: "running", pid: 4321, checked: true },
+      listeners: { http: { host: "127.0.0.1", port: 32080, listening: true }, redis: { host: "127.0.0.1", port: 6390, listening: true } },
+      ...overrides,
+    };
+    return {
+      status: "ok",
+      gaps: [],
+      details: {
+        baseUrl: "http://127.0.0.1:32080",
+        endpoints: {
+          facetBaseUrl: "http://127.0.0.1:32080",
+          workbenchUrl: "http://127.0.0.1:32080",
+          mcpBaseUrl: "http://127.0.0.1:32080",
+          localRecipeBaseUrl: "http://127.0.0.1:32080",
+        },
+        health: { ok: true, status: 200, error: null },
+        stats: { total_users: 1 },
+        mcpBinding: { bound: true, servers: ["ciyuan-admin"], tools: [{ name: "ciyuan_get_dashboard", server: "ciyuan-admin" }] },
+        mcpChannels: { anyLive: true, operator: { state: "mounted" }, gateway: { state: "registered", enabled: true } },
+        localRecipe: recipe,
+      },
+    };
+  };
+
+  const stopped = buildCiyuanDoctor(baseLayer({ listeners: { http: { port: 32080, listening: false }, redis: { port: 6390, listening: true } } }));
+  const stoppedCheck = stopped.checks.find((c) => c.id === "local_ports");
+  assert.equal(stoppedCheck.status, "fail");
+  assert.match(stoppedCheck.fix, /facet-local\.sh status/);
+  assert.equal(stopped.status, "fail");
+
+  const orphan = buildCiyuanDoctor(baseLayer({
+    service: { label: "cloud.finddata.ciyuan-local", plistExists: false, loaded: false, runtimeState: null, pid: null, checked: true },
+  }));
+  const orphanCheck = orphan.checks.find((c) => c.id === "local_ports");
+  assert.equal(orphanCheck.status, "warn");
+  assert.match(orphanCheck.fix, /重复启动/);
+  assert.deepEqual(orphan.actions.map((a) => a.id), ["local_ports"]);
+
+  const noRedis = buildCiyuanDoctor(baseLayer({ listeners: { http: { port: 32080, listening: true }, redis: { port: 6390, listening: false } } }));
+  const redisCheck = noRedis.checks.find((c) => c.id === "local_ports");
+  assert.equal(redisCheck.status, "warn");
+  assert.match(redisCheck.fix, /Redis/);
+});
+
+test("inspectLocalRecipe probes local ports without reading .env or using FACET_CIYUAN_URL as recipe baseUrl", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ciyuan-recipe-ports-"));
+  try {
+    const stateDir = path.join(root, ".facet", "ciyuan-local");
+    fs.mkdirSync(stateDir, { recursive: true });
+    const calls = [];
+    const recipe = await inspectLocalRecipe({
+      env: { HOME: root, FACET_CIYUAN_URL: "http://127.0.0.1:39999", CIYUAN_LOCAL_PORT: "32180", CIYUAN_LOCAL_REDIS_PORT: "6391" },
+      launchctlFn: async () => ({ loaded: true, runtimeState: "running", pid: 777 }),
+      portProbeFn: async (host, port) => {
+        calls.push([host, port]);
+        return port === 32180;
+      },
+      now: NOW,
+    });
+    assert.deepEqual(calls, [["127.0.0.1", 32180], ["127.0.0.1", 6391]]);
+    assert.equal(recipe.baseUrl, "http://127.0.0.1:32180");
+    assert.equal(recipe.listeners.http.listening, true);
+    assert.equal(recipe.listeners.redis.listening, false);
+    assert.equal(recipe.secretsRead, false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

@@ -11,6 +11,7 @@
 // 凭据缺失或管理读面报错 → degraded（健康仍如实展示可达）；全部成功 → ok。
 
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
@@ -329,11 +330,30 @@ function defaultLaunchctlInspect({ uid, label, timeoutMs = 900 }) {
   });
 }
 
+function probeTcpPort(host, port, timeoutMs = 600) {
+  return new Promise((resolve) => {
+    if (!Number.isInteger(port) || port <= 0 || port > 65535) return resolve(null);
+    const socket = net.createConnection({ host, port });
+    let done = false;
+    const finish = (value) => {
+      if (done) return;
+      done = true;
+      socket.destroy();
+      resolve(value);
+    };
+    socket.setTimeout(timeoutMs);
+    socket.once("connect", () => finish(true));
+    socket.once("timeout", () => finish(false));
+    socket.once("error", () => finish(false));
+  });
+}
+
 export async function inspectLocalRecipe({
   env = {},
   stateDir = "",
   fsImpl = fs,
   launchctlFn = null,
+  portProbeFn = null,
   now = () => new Date(),
 } = {}) {
   const checkedAt = now().toISOString();
@@ -391,6 +411,25 @@ export async function inspectLocalRecipe({
   const port = Number(env?.CIYUAN_LOCAL_PORT) > 0 ? Number(env.CIYUAN_LOCAL_PORT) : 32080;
   const redisPort = Number(env?.CIYUAN_LOCAL_REDIS_PORT) > 0 ? Number(env.CIYUAN_LOCAL_REDIS_PORT) : 6390;
   const dbPort = Number(env?.CIYUAN_LOCAL_DB_PORT) > 0 ? Number(env.CIYUAN_LOCAL_DB_PORT) : 5432;
+  const listeners = {
+    http: { host: "127.0.0.1", port, listening: null },
+    redis: { host: "127.0.0.1", port: redisPort, listening: null },
+  };
+  if (detected) {
+    const probe = typeof portProbeFn === "function" ? portProbeFn : probeTcpPort;
+    try {
+      const got = await probe("127.0.0.1", port);
+      listeners.http.listening = got === true ? true : got === false ? false : null;
+    } catch {
+      listeners.http.listening = null;
+    }
+    try {
+      const got = await probe("127.0.0.1", redisPort);
+      listeners.redis.listening = got === true ? true : got === false ? false : null;
+    } catch {
+      listeners.redis.listening = null;
+    }
+  }
   return {
     checkedAt,
     detected,
@@ -411,7 +450,8 @@ export async function inspectLocalRecipe({
       supported: platformSupported,
       error: launch.error,
     },
-    baseUrl: trimBase(env?.FACET_CIYUAN_URL) || `http://127.0.0.1:${port}`,
+    listeners,
+    baseUrl: `http://127.0.0.1:${port}`,
     redis: { host: "127.0.0.1", port: redisPort },
     database: {
       host: String(env?.CIYUAN_LOCAL_DB_HOST || "127.0.0.1"),
@@ -773,6 +813,64 @@ export function buildCiyuanDoctor(layer = {}) {
       fixes.push("bash deploy/facet-local.sh install-service");
     }
     add("local_recipe", "本地部署 recipe", "fail", summarizeLocalRecipe(recipe), fixes.join("；") || "按 gaps[].message 修复");
+  }
+
+  const listeners = recipe?.listeners;
+  if (!recipe) {
+    add("local_ports", "本地端口探针", "skip", "未采集 localRecipe", "升级 FACET 到包含 v0.6+ 的运行版本");
+  } else if (!recipe.detected) {
+    add("local_ports", "本地端口探针", "skip", "未检测到本地 recipe，跳过 TCP 端口探测");
+  } else if (!listeners || listeners.http?.listening == null) {
+    add("local_ports", "本地端口探针", "skip", "未完成 TCP 端口探测（探测结果不可用）");
+  } else {
+    const http = listeners.http || {};
+    const redis = listeners.redis || {};
+    const httpText = `HTTP :${http.port ?? "—"} ${http.listening === true ? "监听" : "未监听"}`;
+    const redisText = `Redis :${redis.port ?? "—"} ${redis.listening === true ? "监听" : redis.listening === false ? "未监听" : "未知"}`;
+    const detail = `${httpText} · ${redisText}`;
+    const loaded = recipe.service?.loaded === true;
+    if (http.listening !== true && loaded) {
+      add(
+        "local_ports",
+        "本地端口探针",
+        "fail",
+        detail,
+        "launchd 运行中但本地 HTTP 端口未监听：运行 bash deploy/facet-local.sh status / logs 排查，勿重复启动",
+      );
+    } else if (http.listening !== true && !loaded) {
+      add(
+        "local_ports",
+        "本地端口探针",
+        "fail",
+        detail,
+        recipe.state === "present"
+          ? "本地 recipe 已就绪但端口未监听：运行 bash deploy/facet-local.sh install-service 或 up"
+          : "本地 recipe 未就绪：先按 local_recipe 修复，再确认端口监听",
+      );
+    } else if (http.listening === true && !loaded) {
+      add(
+        "local_ports",
+        "本地端口探针",
+        "warn",
+        `${detail} · launchd 未加载`,
+        "端口已有进程监听但 launchd 未加载：可能是手工启动或其他进程占用；核对是否为预期实例，避免重复启动",
+      );
+    } else if (http.listening === true && redis.listening !== true) {
+      add(
+        "local_ports",
+        "本地端口探针",
+        "warn",
+        detail,
+        "HTTP 在监听但本地 Redis 端口未监听：运行 bash deploy/facet-local.sh up 检查 Redis 状态",
+      );
+    } else {
+      add(
+        "local_ports",
+        "本地端口探针",
+        "pass",
+        `${detail}${recipe.service?.pid ? ` · launchd pid ${recipe.service.pid}` : ""}`,
+      );
+    }
   }
 
   if (!gaps.length) {
