@@ -1,6 +1,6 @@
 {
   "schema": "domains-site/v1",
-  "generatedAt": "2026-12-28T22:59:20+00:00",
+  "generatedAt": "2026-12-28T23:17:58+00:00",
   "lines": [
     {
       "id": "lex",
@@ -3043,7 +3043,8 @@
             "edu-license-audit",
             "edu-classroom",
             "edu-tutor",
-            "edu-learn-coach"
+            "edu-learn-coach",
+            "edu-watch-sentinel"
           ],
           "mcp": [
             "edu-catalog",
@@ -3318,6 +3319,22 @@
           "toolkits": [
             "lesson-prep",
             "learn-loop"
+          ]
+        },
+        {
+          "id": "edu-catalog-watch",
+          "label": "许可目录盯梢",
+          "label_en": "Licensed catalog watch",
+          "description": "对启材许可目录做订阅增量与撤回巡检：每回合给出逐条目新资源/更新/撤回清单（含类别、目标标识与观测值），零增量照记台账不静默；写面只用订阅两工具。",
+          "description_en": "Watch the Qicai licensed catalog for subscription increments and retirements: each round returns a per-item list of new, updated and retired entries with category, target id and observed value, and records zero-increment rounds instead of staying silent; writes are limited to the subscribe tools.",
+          "packId": "FOiQib_-akGSs2Z7A6ptSQ",
+          "pack": "启材 · 教与学工作台",
+          "audience": "professional",
+          "skills": [
+            "edu-watch-sentinel"
+          ],
+          "toolkits": [
+            "catalog-watch"
           ]
         }
       ]
