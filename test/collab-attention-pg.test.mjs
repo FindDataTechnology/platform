@@ -9,6 +9,9 @@
 // Run: TIDE_ALLOW_PG_IN_TESTS=1 node --test test/collab-attention-pg.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import pg from "pg";
 import { pgUrl } from "../lib/tide-pg-url.js";
 import { createCollabAttentionStore } from "../lib/collab-attention-store.js";
@@ -36,6 +39,11 @@ import {
   decideAttentionItem,
   scanAttentionEscalations,
 } from "../lib/collab-attention-actions.js";
+import {
+  createAdmResourcePlanStore,
+  submitResourcePlan,
+  syncAdmPlanAttention,
+} from "../lib/adm-resource-plan.js";
 
 process.env.TIDE_ALLOW_PG_IN_TESTS = process.env.TIDE_ALLOW_PG_IN_TESTS || "1";
 const baseUrl = process.env.FACET_NARRATIVE_TEST_PG_URL || pgUrl(process.env);
@@ -209,7 +217,7 @@ test("scan derives all five attention kinds with stable ids, dedupe, ordering an
 
     const profile = resolveAttentionProfile({});
     const collected = await collectAttentionSources({ goalStore: goals, changes: () => changes, standardsStore: standards, agentMessageStore: agent, now: NOW });
-    assert.deepEqual(collected.sources, { goal: 1, tide: 1, fleet: 1, standard: 1 });
+    assert.deepEqual(collected.sources, { goal: 1, tide: 1, fleet: 1, standard: 1, adm: 0 });
     assert.deepEqual(collected.errors, []);
 
     // Manual request (5th kind) goes through the store-level API.
@@ -448,7 +456,7 @@ test("source writebacks: standard revision approval, Goal resume, fleet alert re
     const changes = [{ change_id: "tide-attn-source", phase: "landing", intent: "# 落地来源回写\n等待批准落地", updated_at: NOW - 5000 }];
 
     const collected = await collectAttentionSources({ goalStore: goals, changes, standardsStore: standards, agentMessageStore: agent, now: NOW });
-    assert.deepEqual(collected.sources, { goal: 1, tide: 1, fleet: 1, standard: 1 });
+    assert.deepEqual(collected.sources, { goal: 1, tide: 1, fleet: 1, standard: 1, adm: 0 });
     const sync = await attention.syncDerivedItems({ items: collected.items, profile, now: NOW });
     assert.equal(sync.created, 4);
 
@@ -630,5 +638,95 @@ test("SLA timeout escalation: effective profile record, idempotent repeat, narra
     assert.equal(third.alreadyEscalated, 1);
   } finally {
     await closeStores(stores);
+  }
+});
+
+test("adm.resource_plan: submit → PG attention item → approve writes one resolved agent_messages decision (idempotent repeat)", async (t) => {
+  if (!pgAvailable) return t.skip("no PG");
+  const stores = await freshStores();
+  const { attention, narrative, agent } = stores;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "adm-attn-pg-"));
+  try {
+    const submitted = submitResourcePlan({
+      root,
+      env: {},
+      now: NOW,
+      plan: {
+        schema: "resource-plan/1",
+        planId: "adm-plan-pg",
+        title: "PG 资源计划",
+        dataset: { rows: 1500, minRequiredRows: 1000 },
+        estimate: { gpuMinutes: 600 },
+        cap: { gpuMinutes: 720 },
+        gate: { minScore: 0.8 },
+        owner: "owner@local",
+      },
+    });
+    assert.equal(submitted.plan.status, "pending_approval");
+
+    const profile = resolveAttentionProfile({});
+    const synced = await syncAdmPlanAttention({ store: attention, root, env: {}, profile, now: NOW });
+    assert.equal(synced.items.length, 1);
+    const item = await attention.getItem("adm:plan:adm-plan-pg");
+    assert.equal(item.kind, "adm.resource_plan");
+    assert.equal(item.status, "pending");
+    assert.equal(item.sourceRef, "adm:resource-plan:adm-plan-pg");
+    assert.equal(item.owner, "owner@local");
+    assert.ok(item.deadlineAt > NOW);
+    assert.equal(item.metadata.planId, "adm-plan-pg");
+
+    const admPlanStore = createAdmResourcePlanStore({ root, env: {} });
+    const first = await decideAttentionItem({
+      store: attention,
+      narrativeStore: narrative,
+      topicSink: makeSink(),
+      agentMessageStore: agent,
+      admPlanStore,
+      itemId: "adm:plan:adm-plan-pg",
+      action: "approve",
+      actor: { id: "owner@local", email: "owner@local" },
+      reason: "同意预算",
+      now: NOW + 1000,
+    });
+    assert.equal(first.idempotent, false);
+    assert.equal(first.sourceResult.type, "adm.resource_plan");
+    assert.equal(first.sourceResult.planStatus, "approved");
+    assert.equal(first.item.status, "approved");
+    assert.ok(first.agentMessageId);
+
+    const msg = agent.getById(first.agentMessageId);
+    assert.equal(msg.state, "resolved");
+
+    // Repeated approve: idempotent, same decision message, one ledger decision.
+    const second = await decideAttentionItem({
+      store: attention,
+      narrativeStore: narrative,
+      agentMessageStore: agent,
+      admPlanStore,
+      itemId: "adm:plan:adm-plan-pg",
+      action: "approve",
+      actor: { id: "owner@local", email: "owner@local" },
+      now: NOW + 2000,
+    });
+    assert.equal(second.idempotent, true);
+    assert.equal(second.agentMessageId, first.agentMessageId);
+
+    const planRow = await attention.getItem("adm:plan:adm-plan-pg");
+    assert.equal(planRow.status, "approved");
+    const planFile = JSON.parse(fs.readFileSync(path.join(root, "adm", "plans", "adm-plan-pg.json"), "utf8"));
+    assert.equal(planFile.status, "approved");
+    assert.equal(planFile.decisions.length, 1);
+
+    const related = agent
+      .listAll({ states: null, limit: 100 })
+      .filter((m) => String(m.dedupeKey ?? "").includes("adm:plan:adm-plan-pg"));
+    assert.equal(related.length, 1, "exactly one decision message written");
+    assert.equal(related[0].state, "resolved");
+
+    const events = await narrative.listEvents("work:attention:adm:plan:adm-plan-pg");
+    assert.ok(events.some((e) => e.kind === "attention_approved"));
+  } finally {
+    await closeStores(stores);
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });

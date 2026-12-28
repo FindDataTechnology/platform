@@ -45,6 +45,30 @@
 //   facet adm mode
 //       Show the effective FACET_ADM mode (off | shadow | canary:<pct> | enforce).
 //
+//   facet adm plan submit --file <resource-plan.json> [--owner <id>]
+//          [--root <dir>] [--now <iso|ms>] [--json]
+//       Validate a resource-plan/1 (dataset.rows >= minRequiredRows, estimate,
+//       cap = estimate × 1.2, gate) and move it draft → pending_approval; the
+//       plan is queued into the unified attention queue as kind=adm.resource_plan
+//       (itemId adm:plan:<planId>, sourceRef/owner/deadline). Resubmitting the
+//       same plan is idempotent; nothing runs before approval.
+//
+//   facet adm plan list [--status <status>] [--root <dir>] [--json]
+//   facet adm plan show --id <planId> [--root <dir>] [--json]
+//   facet adm plan approve|reject --id <planId> --actor <id> [--reason <text>]
+//          [--root <dir>] [--now <iso|ms>] [--json]
+//       Human decision via the unified attention queue: writes the plan ledger
+//       status back (idempotent for repeated identical actions) and records one
+//       resolved decision in agent_messages.
+//
+//   facet adm train --plan <planId|plan.json> [--gpu-minutes <n>]
+//          [--root <dir>] [--now <iso|ms>] [--json]
+//       Execute an APPROVED plan under a hard GPU-minute meter: reaching 100%
+//       of cap force-stops the run as over_budget and appends an adm-alert/1
+//       to <root>/adm/alerts.jsonl. On exit the actual-vs-estimate
+//       reconciliation is written back to the plan; a deviation above 20%
+//       mints an estimate revision draft (resource-plan/1, status=draft).
+//
 // Output is one JSON object per line; errors are structured JSON on stderr.
 
 import fs from "node:fs";
@@ -71,6 +95,17 @@ import {
 import { resolveWorkRoot, resolveWorkSpace } from "./work-session.mjs";
 import { catalogFromPacksDir } from "../../lib/capability-catalog.js";
 import { registryDigestOf } from "../../packages/facet-kernel/src/capability-assembly.js";
+import {
+  ADM_RESOURCE_PLAN_STATUSES,
+  admPlanAttentionItemId,
+  createAdmResourcePlanStore,
+  listResourcePlans,
+  readResourcePlan,
+  runAdmTrain,
+  submitResourcePlan,
+  syncAdmPlanAttention,
+} from "../../lib/adm-resource-plan.js";
+import { collaborationOwnersFromEnv, resolveAttentionProfile } from "../../lib/collab-attention.js";
 
 /** Default packs directory: deps.packsDir > FACET_PACKS_DIR > repo packs/ > dist/guides. */
 function defaultAdmPacksDir({ env = process.env, deps = {} } = {}) {
@@ -84,7 +119,7 @@ function defaultAdmPacksDir({ env = process.env, deps = {} } = {}) {
 }
 
 export const ADM_USAGE = [
-  "usage: facet adm <dataset build|registry diff|adapter register|adapter promote|adapter rollback|mode> [options]",
+  "usage: facet adm <dataset build|registry diff|adapter register|adapter promote|adapter rollback|plan submit|plan list|plan show|plan approve|plan reject|train|mode> [options]",
   "",
   "  dataset build [--root <dir>] [--space <name>]",
   "                [--store postgres://user@host:5432/db]",
@@ -117,11 +152,30 @@ export const ADM_USAGE = [
   "                both adapter records and writes audit",
   "  mode          show effective FACET_ADM mode (default off)",
   "",
+  "  plan submit --file <resource-plan.json> [--owner <id>] [--root <dir>]",
+  "              [--now <iso|ms>] [--json]",
+  "                validates resource-plan/1 (dataset rows >= minRequiredRows,",
+  "                estimate, cap = estimate×1.2, gate), moves draft →",
+  "                pending_approval and queues a kind=adm.resource_plan item",
+  "                in the attention queue (sourceRef / owner / deadline)",
+  "  plan list [--status <status>] [--root <dir>] [--json]",
+  "  plan show --id <planId> [--root <dir>] [--json]",
+  "  plan approve|reject --id <planId> --actor <id> [--reason <text>]",
+  "              [--root <dir>] [--now <iso|ms>] [--json]",
+  "                decides through the attention queue (idempotent, one",
+  "                resolved decision in agent_messages, plan ledger writeback)",
+  "  train --plan <planId|plan.json> [--gpu-minutes <n>] [--root <dir>]",
+  "        [--now <iso|ms>] [--json]",
+  "                runs an APPROVED plan under a hard GPU-minute cap; reaching",
+  "                100% of cap force-stops as over_budget with an alert;",
+  "                reconciliation writes actual vs estimate back and a >20%",
+  "                deviation mints an estimate revision draft (status=draft)",
+  "",
   `environment: ${ADM_ENV_KEY}=off|shadow|canary:<0-100>|enforce`,
   "             FACET_ROOT / FACET_WORK_STORE_URL / FACET_WORK_SPACE",
 ].join("\n");
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "no-derive", "dry-run"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "no-derive", "dry-run", "no-attention", "no-narrative"]);
 
 function parseArgs(argv = []) {
   const flags = {};
@@ -548,6 +602,259 @@ function cmdAdapterRollback({ flags, deps = {} }) {
   return 0;
 }
 
+// ── facet adm plan / train: 预估 → 人批 → 封顶 → 对账 ───────────────────────
+
+function sumPlan(plan) {
+  return {
+    planId: plan.planId,
+    title: plan.title,
+    status: plan.status,
+    owner: plan.owner ?? null,
+    revisionOf: plan.revisionOf ?? null,
+    estimate: plan.estimate ?? null,
+    cap: plan.cap ?? null,
+    dataset: plan.dataset ?? null,
+    gate: plan.gate ?? null,
+    deadlineAt: plan.deadlineAt ?? null,
+    createdAt: plan.createdAt ?? null,
+    updatedAt: plan.updatedAt ?? null,
+    submittedAt: plan.submittedAt ?? null,
+    decidedAt: plan.decidedAt ?? null,
+    decisions: Array.isArray(plan.decisions) ? plan.decisions : [],
+    runs: Array.isArray(plan.runs) ? plan.runs.length : 0,
+    lastReconciliation: plan.lastReconciliation ?? null,
+    estimateRevisionDraft: plan.estimateRevisionDraft ?? null,
+  };
+}
+
+async function cmdPlanSubmit({ flags, deps = {} }) {
+  const env = deps.env ?? process.env;
+  const fileFlag = strFlag(flags, "file");
+  if (!fileFlag) throw usageError("adm plan submit needs --file <resource-plan.json>");
+  const file = path.resolve(fileFlag);
+  let spec;
+  try {
+    spec = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (err) {
+    throw Object.assign(new Error(`cannot read resource plan file '${file}': ${err?.message || err}`), {
+      code: "ADM_PLAN_FILE_INVALID",
+    });
+  }
+  const root = resolveWorkRoot({ root: strFlag(flags, "root"), env, home: deps.home });
+  const now = resolveNowFlag(flags, deps);
+  const result = submitResourcePlan({
+    root,
+    env,
+    home: deps.home,
+    plan: spec,
+    owner: strFlag(flags, "owner") ?? null,
+    now,
+  });
+  const itemId = admPlanAttentionItemId(result.plan.planId);
+  let attention = { queued: false, itemId, itemIds: [], sync: null, error: null };
+  if (flags["no-attention"] !== true) {
+    const ownsStore = !deps.attentionStore;
+    let store = deps.attentionStore ?? null;
+    try {
+      if (!store) {
+        const { createCollabAttentionStore } = await import("../../lib/collab-attention-store.js");
+        store = createCollabAttentionStore({ env });
+      }
+      const profile = deps.attentionProfile ?? resolveAttentionProfile({ env });
+      const synced = await syncAdmPlanAttention({ store, root, env, home: deps.home, profile, now });
+      attention = { queued: true, itemId, itemIds: synced.itemIds, sync: synced.sync, error: null };
+    } catch (err) {
+      attention = {
+        queued: false,
+        itemId,
+        itemIds: [],
+        sync: null,
+        error: { code: err?.code ?? "ATTENTION_QUEUE_FAILED", message: String(err?.message ?? err).slice(0, 300) },
+      };
+    } finally {
+      if (ownsStore && store) {
+        try { await store.close?.(); } catch { /* best-effort close */ }
+      }
+    }
+  }
+  out(deps)(JSON.stringify({
+    ok: true,
+    root,
+    planId: result.plan.planId,
+    status: result.plan.status,
+    created: result.created,
+    deduped: result.deduped,
+    plan: result.plan,
+    planFile: result.file,
+    attention,
+  }));
+  return 0;
+}
+
+function cmdPlanList({ flags, deps = {} }) {
+  const env = deps.env ?? process.env;
+  const root = resolveWorkRoot({ root: strFlag(flags, "root"), env, home: deps.home });
+  const status = strFlag(flags, "status") ?? null;
+  if (status && !ADM_RESOURCE_PLAN_STATUSES.includes(status)) {
+    throw usageError(`--status must be one of ${ADM_RESOURCE_PLAN_STATUSES.join("|")}`);
+  }
+  const plans = listResourcePlans({ root, env, home: deps.home, status });
+  out(deps)(JSON.stringify({ ok: true, root, count: plans.length, plans: plans.map(sumPlan) }));
+  return 0;
+}
+
+function cmdPlanShow({ flags, deps = {} }) {
+  const env = deps.env ?? process.env;
+  const planId = strFlag(flags, "id") ?? null;
+  if (!planId) throw usageError("adm plan show needs --id <planId>");
+  const root = resolveWorkRoot({ root: strFlag(flags, "root"), env, home: deps.home });
+  const plan = readResourcePlan({ root, env, home: deps.home, planId });
+  if (!plan) {
+    throw Object.assign(new Error(`plan 不存在：${planId}`), { code: "ADM_PLAN_NOT_FOUND" });
+  }
+  out(deps)(JSON.stringify({
+    ok: true,
+    root,
+    planId,
+    plan,
+    attentionItemId: admPlanAttentionItemId(planId),
+  }));
+  return 0;
+}
+
+async function cmdPlanDecide({ flags, deps = {}, action }) {
+  const env = deps.env ?? process.env;
+  const planId = strFlag(flags, "id");
+  if (!planId) throw usageError(`adm plan ${action} needs --id <planId>`);
+  const actor = strFlag(flags, "actor") ?? strFlag(flags, "by");
+  if (!actor) throw usageError(`adm plan ${action} needs --actor <id>`);
+  const reason = strFlag(flags, "reason") ?? null;
+  const root = resolveWorkRoot({ root: strFlag(flags, "root"), env, home: deps.home });
+  const now = resolveNowFlag(flags, deps);
+  const plan = readResourcePlan({ root, env, home: deps.home, planId });
+  if (!plan) {
+    throw Object.assign(new Error(`plan 不存在：${planId}`), { code: "ADM_PLAN_NOT_FOUND" });
+  }
+
+  const ownsStore = !deps.attentionStore;
+  let store = deps.attentionStore ?? null;
+  let narrativeStore = null;
+  let agentDb = null;
+  let ownsNarrative = false;
+  const itemId = admPlanAttentionItemId(planId);
+  try {
+    if (!store) {
+      const { createCollabAttentionStore } = await import("../../lib/collab-attention-store.js");
+      store = createCollabAttentionStore({ env });
+    }
+    const profile = deps.attentionProfile ?? resolveAttentionProfile({ env });
+    await syncAdmPlanAttention({ store, root, env, home: deps.home, profile, now });
+    const item = await store.getItem(itemId);
+    if (!item) {
+      throw Object.assign(
+        new Error(`attention item ${itemId} 不存在（plan 状态 ${plan.status}）`),
+        { code: "ADM_PLAN_ATTENTION_MISSING" },
+      );
+    }
+
+    let agentMessageStore = null;
+    if (deps.agentMessageStore !== undefined) {
+      agentMessageStore = deps.agentMessageStore;
+    } else {
+      try {
+        const mod = await import("../../lib/agent-message-store.js");
+        const opened = mod.openAgentMessageDb({ env });
+        agentDb = opened?.db ?? null;
+        agentMessageStore = mod.createAgentMessageStore(opened.db);
+      } catch {
+        agentMessageStore = null;
+      }
+    }
+
+    if (deps.narrativeStore !== undefined) {
+      narrativeStore = deps.narrativeStore;
+    } else if (flags["no-narrative"] !== true) {
+      try {
+        const mod = await import("../../lib/work-narrative-store.js");
+        narrativeStore = mod.createWorkNarrativeStore({ env });
+        ownsNarrative = Boolean(narrativeStore);
+      } catch {
+        narrativeStore = null;
+      }
+    }
+
+    const { decideAttentionItem } = await import("../../lib/collab-attention-actions.js");
+    const admPlanStore = deps.admPlanStore ?? createAdmResourcePlanStore({ root, env, home: deps.home });
+    const result = await decideAttentionItem({
+      store,
+      narrativeStore,
+      topicSink: null,
+      agentMessageStore,
+      admPlanStore,
+      itemId,
+      action,
+      actor: { id: actor, email: /@/.test(actor) ? actor : null },
+      reason,
+      policies: deps.policies ?? [],
+      collaborationOwners: deps.collaborationOwners ?? collaborationOwnersFromEnv(env),
+      now,
+    });
+    const updatedPlan = readResourcePlan({ root, env, home: deps.home, planId }) ?? plan;
+    out(deps)(JSON.stringify({
+      ok: true,
+      root,
+      planId,
+      action,
+      idempotent: Boolean(result.idempotent),
+      agentMessageId: result.agentMessageId ?? null,
+      sourceResult: result.sourceResult ?? null,
+      decision: result.action ?? null,
+      item: result.item
+        ? {
+            itemId: result.item.itemId,
+            kind: result.item.kind,
+            status: result.item.status,
+            owner: result.item.owner,
+            deadlineAt: result.item.deadlineAt,
+            decisionAction: result.item.decisionAction ?? null,
+            decisionActor: result.item.decisionActor ?? null,
+            agentMessageId: result.item.agentMessageId ?? null,
+          }
+        : null,
+      plan: updatedPlan,
+    }));
+    return 0;
+  } finally {
+    if (ownsStore && store) {
+      try { await store.close?.(); } catch { /* best-effort close */ }
+    }
+    if (ownsNarrative && narrativeStore) {
+      try { await narrativeStore.close?.(); } catch { /* best-effort close */ }
+    }
+    try { agentDb?.close?.(); } catch { /* best-effort close */ }
+  }
+}
+
+async function cmdTrain({ flags, deps = {} }) {
+  const env = deps.env ?? process.env;
+  const planArg = strFlag(flags, "plan");
+  if (!planArg) throw usageError("adm train needs --plan <planId|plan.json>");
+  const root = resolveWorkRoot({ root: strFlag(flags, "root"), env, home: deps.home });
+  const now = resolveNowFlag(flags, deps);
+  const gpuMinutes = flags["gpu-minutes"] !== undefined ? numberFlag(flags, "gpu-minutes", null) : null;
+  const result = await runAdmTrain({
+    root,
+    env,
+    home: deps.home,
+    plan: planArg,
+    gpuMinutes,
+    trainer: deps.trainer ?? null,
+    now,
+  });
+  out(deps)(JSON.stringify({ ok: true, root, ...result }));
+  return 0;
+}
+
 export async function admMain(argv = [], deps = {}) {
   const { flags, positional } = parseArgs(Array.isArray(argv) ? argv : []);
   const sub = positional[0] ?? "help";
@@ -574,6 +881,16 @@ export async function admMain(argv = [], deps = {}) {
       if (action === "rollback") return cmdAdapterRollback({ flags, deps });
       throw usageError(`unknown adm adapter action '${action}' (expected register|promote|rollback)`);
     }
+    if (sub === "plan") {
+      const action = positional[1] ?? "help";
+      if (action === "submit") return await cmdPlanSubmit({ flags, deps });
+      if (action === "list") return cmdPlanList({ flags, deps });
+      if (action === "show") return cmdPlanShow({ flags, deps });
+      if (action === "approve") return await cmdPlanDecide({ flags, deps, action: "approve" });
+      if (action === "reject") return await cmdPlanDecide({ flags, deps, action: "reject" });
+      throw usageError(`unknown adm plan action '${action}' (expected submit|list|show|approve|reject)`);
+    }
+    if (sub === "train") return await cmdTrain({ flags, deps });
     throw Object.assign(new Error(`unknown adm subcommand '${sub}'`), { code: "UNKNOWN_COMMAND", exitCode: 2 });
   } catch (err) {
     errOut(deps)(JSON.stringify(errorPayload(err)));

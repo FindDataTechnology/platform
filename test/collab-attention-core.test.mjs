@@ -20,6 +20,7 @@ import {
   sortAttentionItems,
 } from "../lib/collab-attention.js";
 import {
+  attentionItemsFromAdmResourcePlans,
   attentionItemsFromChanges,
   attentionItemsFromFleetMessages,
   attentionItemsFromGoals,
@@ -76,7 +77,7 @@ test("resolveAttentionProfile: default fallback, custom override + env JSON, inv
   assert.throws(() => resolveAttentionProfile({ env: { FACET_ATTENTION_SLA_JSON: "{not-json" } }), CollabAttentionError);
 });
 
-test("source collectors map all 5 kinds with stable ids and source refs", async () => {
+test("source collectors map all 6 kinds with stable ids and source refs", async () => {
   const goals = [{
     goalId: "long-term-collaboration-v1",
     status: "paused",
@@ -118,9 +119,34 @@ test("source collectors map all 5 kinds with stable ids and source refs", async 
   assert.equal(stdItems[0].owner, "spec-owner");
   assert.equal(stdItems[0].narrativeId, "standard:spec:collab-standards");
 
+  const admPlans = [{
+    planId: "adm-plan-demo",
+    title: "ADM 重训",
+    status: "pending_approval",
+    owner: "owner@local",
+    priority: "high",
+    dataset: { rows: 1200, minRequiredRows: 1000 },
+    estimate: { gpuMinutes: 600 },
+    cap: { gpuMinutes: 720 },
+    gate: { minScore: 0.8 },
+    submittedAt: new Date(NOW - 3000).toISOString(),
+    updatedAt: new Date(NOW - 3000).toISOString(),
+    deadlineAt: new Date(NOW + 86_400_000).toISOString(),
+    digest: "sha256:abc",
+  }, { planId: "adm-plan-approved", status: "approved" }];
+  const admItems = attentionItemsFromAdmResourcePlans(admPlans);
+  assert.equal(admItems.length, 1);
+  assert.equal(admItems[0].kind, "adm.resource_plan");
+  assert.equal(admItems[0].itemId, "adm:plan:adm-plan-demo");
+  assert.equal(admItems[0].sourceRef, "adm:resource-plan:adm-plan-demo");
+  assert.equal(admItems[0].owner, "owner@local");
+  assert.equal(admItems[0].deadlineAt, NOW + 86_400_000);
+  assert.equal(admItems[0].metadata.planId, "adm-plan-demo");
+  assert.equal(admItems[0].metadata.capGpuMinutes, 720);
+
   const manual = normalizeAttentionItem({ itemId: "manual:1", kind: "manual_request", title: "人工请求", createdAt: NOW }, { now: NOW });
-  const all = dedupeAttentionItems([...goalItems, ...tideItems, ...fleetItems, ...stdItems, manual, { ...manual, title: "人工请求 v2" }]);
-  assert.equal(all.length, 5);
+  const all = dedupeAttentionItems([...goalItems, ...tideItems, ...fleetItems, ...stdItems, ...admItems, manual, { ...manual, title: "人工请求 v2" }]);
+  assert.equal(all.length, 6);
   assert.equal(new Set(all.map((it) => it.kind)).size, ATTENTION_KINDS.length);
   assert.equal(all.find((it) => it.itemId === "manual:1").title, "人工请求 v2", "dedupe keeps the last item per stable itemId");
 
@@ -132,10 +158,11 @@ test("source collectors map all 5 kinds with stable ids and source refs", async 
       async listRevisions() { return revisions; },
       async listStandards() { return [{ id: "spec:collab-standards", owner: "spec-owner", title: "标准目录" }]; },
     },
+    admPlanStore: { async listResourcePlans() { return admPlans; } },
     now: NOW,
   });
-  assert.deepEqual(collected.sources, { goal: 1, tide: 1, fleet: 1, standard: 1 });
-  assert.equal(collected.items.length, 4);
+  assert.deepEqual(collected.sources, { goal: 1, tide: 1, fleet: 1, standard: 1, adm: 1 });
+  assert.equal(collected.items.length, 5);
   assert.deepEqual(collected.errors, []);
 
   const partial = await collectAttentionSources({
