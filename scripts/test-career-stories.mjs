@@ -72,6 +72,172 @@ const runRecruiterGuide = (args) =>
     }),
   );
 
+// ── 真跑兄弟仓 fd-recruitment-mcp（us-a-import-jobposting 场景判据） ──
+// 实现本体在 fd-recruitment-mcp（server.preview_job_posting / import_job_posting /
+// sources 降级面）；判据不读静态文本：跑它自己的 pytest 场景用例 + 真调生产入口，
+// 并核对本 change 带日期回执（receipts/import-jobposting-2026-12-29.json）。
+const RECRUITMENT_CHANGE = "career-import-jobposting-evidence";
+const RECRUITMENT_RECEIPT = `openspec/changes/${RECRUITMENT_CHANGE}/receipts/import-jobposting-2026-12-29.json`;
+const RECRUITMENT_RECEIPT_DATE = "2026-12-29";
+const RECRUITMENT_PYTEST = {
+  "acc-a-import-1": [
+    "tests/test_3_4_events.py::test_preview_real_page_five_fields",
+    "tests/test_e2e.py::test_full_flow",
+    "tests/test_e2e.py::test_linkedin_export_preview_single",
+    "tests/test_e2e.py::test_import_idempotent_three_times",
+    "tests/test_career_compat_entry.py::test_server_entry_uses_compat_extractor",
+    "tests/test_career_compat_entry.py::test_labeled_paste_entry_diffs_from_deprecated_extractor",
+  ],
+  "acc-a-import-2": [
+    "tests/test_sources.py::test_official_api_401_degraded_no_network",
+    "tests/test_sources.py::test_boss_official_api_unlawful",
+    "tests/test_sources.py::test_reject_unlawful_and_user_operated",
+    "tests/test_lane_cf.py::test_linkedin_mcp_unreachable_returns_local_tool_unreachable",
+    "tests/test_sources.py::test_local_mcp_rejects_non_loopback",
+  ],
+};
+function recruitmentRepoRoot() {
+  const roots = [
+    process.env.FD_RECRUITMENT_MCP_ROOT,
+    path.join(process.env.HOME || "", "finddata", "fd-recruitment-mcp"),
+    path.join(ROOT, "..", "fd-recruitment-mcp"),
+    path.join(ROOT, "..", "..", "fd-recruitment-mcp"),
+  ].filter(Boolean);
+  for (const root of roots) {
+    if (existsSync(path.join(root, "fd_recruitment_mcp", "server.py"))
+      && existsSync(path.join(root, "tests", "test_3_4_events.py"))) {
+      return path.resolve(root);
+    }
+  }
+  fail(`未找到兄弟仓 fd-recruitment-mcp（可设 FD_RECRUITMENT_MCP_ROOT；尝试过：${roots.join(", ")}）`);
+}
+function recruitmentPython(repo) {
+  const candidates = [
+    process.env.FD_RECRUITMENT_MCP_PYTHON,
+    path.join(repo, ".venv", "bin", "python"),
+    "/opt/homebrew/bin/python3",
+    "python3",
+  ].filter(Boolean);
+  const tried = [];
+  for (const py of candidates) {
+    if (py.includes(path.sep) && !existsSync(py)) continue;
+    const probe = spawnSync(py, ["-c", "import pytest, pydantic, yaml, fd_recruitment_mcp; print('ok')"], {
+      cwd: repo, encoding: "utf8", timeout: 30_000,
+      env: { ...process.env, PYTHONPATH: repo, PYTHONDONTWRITEBYTECODE: "1" },
+    });
+    if (probe.status === 0) return py;
+    tried.push(`${py}: ${String(probe.stderr ?? probe.stdout ?? probe.error?.message ?? "").trim().slice(0, 120)}`);
+  }
+  fail(`找不到能跑 fd-recruitment-mcp 场景的 Python（可设 FD_RECRUITMENT_MCP_PYTHON；${tried.join(" | ") || "无候选"}）`);
+}
+function runRecruitmentScenario(scenario) {
+  const repo = recruitmentRepoRoot();
+  const python = recruitmentPython(repo);
+  const nodeIds = RECRUITMENT_PYTEST[scenario];
+  if (!nodeIds) fail(`未知场景 ${scenario}`);
+  const res = spawnSync(python, ["-m", "pytest", ...nodeIds, "-q", "-p", "no:cacheprovider"], {
+    cwd: repo, encoding: "utf8", timeout: 180_000, maxBuffer: 8 << 20,
+    env: { ...process.env, PYTHONPATH: repo, PYTHONDONTWRITEBYTECODE: "1" },
+  });
+  if (res.status !== 0) {
+    fail(`fd-recruitment-mcp pytest 失败（${scenario}）：${String(res.stderr ?? res.stdout ?? "").trim().split("\n").slice(-3).join(" | ").slice(0, 300)}`);
+  }
+  const testLine = String(res.stdout ?? "").trim().split("\n").pop() ?? "";
+  const probe = spawnSync(python, [
+    path.join(ROOT, "scripts", "probe-recruitment-import-jobposting.py"),
+    "--scenario", scenario, "--repo", repo,
+  ], {
+    cwd: ROOT, encoding: "utf8", timeout: 120_000,
+    env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
+  });
+  if (probe.status !== 0) {
+    fail(`真跑探针失败（${scenario}）：${String(probe.stderr ?? probe.stdout ?? "").trim().slice(0, 500)}`);
+  }
+  return { repo, testLine, probeLine: String(probe.stdout ?? "").trim() };
+}
+function loadRecruitmentReceipt() {
+  let r;
+  try {
+    r = JSON.parse(readFileSync(path.join(ROOT, RECRUITMENT_RECEIPT), "utf8"));
+  } catch (err) {
+    fail(`回执读不出 ${RECRUITMENT_RECEIPT}：${err?.message ?? err}`);
+  }
+  if (r?.schema !== "career-import-jobposting-receipt/v1") fail(`回执 schema=${r?.schema}`);
+  if (r?.story !== "us-a-import-jobposting") fail(`回执 story=${r?.story}`);
+  if (r?.date !== RECRUITMENT_RECEIPT_DATE) fail(`回执 date=${r?.date}`);
+  if (!String(r?.captured_at ?? "").startsWith(RECRUITMENT_RECEIPT_DATE)) fail(`回执 captured_at=${r?.captured_at}`);
+  if (r?.subject?.repo !== "fd-recruitment-mcp") fail(`回执 subject.repo=${r?.subject?.repo}`);
+  if (!/^[0-9a-f]{40}$/.test(String(r?.subject?.commit ?? ""))) fail("回执缺 fd-recruitment-mcp 提交号");
+  if (!r?.subject?.commit_date) fail("回执缺 commit_date");
+  for (const f of ["fd_recruitment_mcp/server.py", "fd_recruitment_mcp/sources.py",
+    "fd_recruitment_mcp/models.py", "fd_recruitment_mcp/compat_entry.py", "fd_recruitment_mcp/store.py"]) {
+    if (!/^[0-9a-f]{64}$/.test(String(r?.subject?.file_hashes?.[f] ?? ""))) fail(`回执缺 ${f} 指纹`);
+  }
+  if (!Array.isArray(r?.scenarios) || !r.scenarios.includes("acc-a-import-1")
+    || !r.scenarios.includes("acc-a-import-2")) {
+    fail(`回执 scenarios=${JSON.stringify(r?.scenarios)}`);
+  }
+  return r;
+}
+function assertImportReceipt(r) {
+  const m = r?.acc_a_import_1?.manual_paste ?? {};
+  const pj = m?.preview?.job ?? {};
+  if (m?.preview?.status !== "ok") fail("回执 manual_paste.preview 不是 ok");
+  if (!/^[0-9a-f]{64}$/.test(String(pj.raw_hash ?? "")) || pj.job_id !== pj.raw_hash) {
+    fail("回执 manual_paste job_id/raw_hash 不一致");
+  }
+  if (pj.raw_hash !== m.input_sha256) fail("回执 manual_paste raw_hash 与输入原文哈希不一致");
+  if (!pj.captured_at) fail("回执 manual_paste 缺 captured_at");
+  if (pj.company_anchor !== "unresolved") fail(`回执 manual_paste company_anchor=${pj.company_anchor}`);
+  if (pj.salary_min !== null || pj.salary_max !== null) fail("回执 manual_paste 未知薪资应 null");
+  if (m?.import?.status !== "ok" || m?.import?.job_id !== pj.job_id) fail("回执 manual_paste.import 未返回同一 job_id");
+  const my = r?.acc_a_import_1?.salary_unknown?.job ?? {};
+  if (my.salary_text !== null || my.salary_min !== null || my.salary_max !== null) fail("回执面议薪资应 null");
+  if (my.company_anchor !== "unresolved") fail("回执面议公司锚应 unresolved");
+  const ex = r?.acc_a_import_1?.user_export ?? {};
+  const ej = ex?.preview?.job ?? {};
+  if (ex?.preview?.status !== "ok" || ej.source !== "linkedin" || ej.capture_mode !== "user_export") {
+    fail("回执 user_export preview 不符");
+  }
+  if (ej.source_job_id !== "3901234567") fail(`回执 user_export source_job_id=${ej.source_job_id}`);
+  if (!ej.captured_at) fail("回执 user_export 缺 captured_at");
+  if ((ej.salary_min ?? null) !== null || (ej.salary_max ?? null) !== null) fail("回执 user_export 未知薪资应 null");
+  if (ex?.import?.status !== "ok" || ex?.import?.job_id !== ej.raw_hash) fail("回执 user_export import job_id 应为 raw_hash");
+  if (r?.acc_a_import_1?.batch_export_rejected?.code !== "single_job_only") fail("回执批量导出应拒绝 single_job_only");
+}
+function assertErrorReceipt(r) {
+  const e = r?.acc_a_import_2 ?? {};
+  if (e?.linkedin_official_api?.status !== "degraded" || e.linkedin_official_api?.code !== "auth_required") {
+    fail("回执 linkedin official_api 应 degraded/auth_required");
+  }
+  if (e?.boss_official_api?.status !== "rejected" || e.boss_official_api?.code !== "unlawful_access_mode") {
+    fail("回执 boss official_api 应 rejected/unlawful_access_mode");
+  }
+  for (const mode of ["scrape", "login", "batch"]) {
+    const o = e?.reject_unlawful?.[mode];
+    if (o?.status !== "rejected" || o?.code !== "unlawful_access_mode") {
+      fail(`回执 reject_unlawful(${mode}) 应 rejected/unlawful_access_mode`);
+    }
+  }
+  if (e?.local_mcp_unreachable?.code !== "local_tool_unreachable"
+    || e?.local_mcp_jobs_unreachable?.code !== "local_tool_unreachable") {
+    fail("回执本地端点不可达应 local_tool_unreachable");
+  }
+  if ("jobs" in (e?.local_mcp_jobs_unreachable ?? {})) fail("回执 local_mcp_jobs 降级不得带 jobs");
+  for (const mode of ["official_api", "local_mcp"]) {
+    const o = e?.preview_unsupported_modes?.[mode];
+    if (o?.status !== "rejected" || o?.code !== "invalid_payload" || "job" in o) {
+      fail(`回执 preview ${mode} 应 rejected 且无 job`);
+    }
+  }
+  if (e.job_rows_after_error_attempts !== 0 || e.draft_rows_after_error_attempts !== 0) {
+    fail("回执错误尝试后库内应 0 岗位 0 草稿");
+  }
+  if (e?.sources_registry?.status !== "ok" || e?.sources_registry?.has_jobs_key !== false) {
+    fail("回执来源注册表异常");
+  }
+}
+
 // ── us-h-recruiter-decide-bid：招聘方审议价书与试作并结构化拍板（真跑 bid-review CLI） ──
 const BID_CLI = path.join(ROOT, "scripts", "bid-review.mjs");
 const BID_NOW = "2026-12-28T06:00:00.000Z";
@@ -985,6 +1151,19 @@ export async function wages() {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  },
+  // ── us-a-import-jobposting：导入岗位即归一化并挂主体锚（真跑兄弟仓 fd-recruitment-mcp） ──
+  "us-a-import-jobposting.acc-a-import-1": () => {
+    const run = runRecruitmentScenario("acc-a-import-1");
+    const receipt = loadRecruitmentReceipt();
+    assertImportReceipt(receipt);
+    return `pytest ${run.testLine}；${run.probeLine}；回执 ${RECRUITMENT_RECEIPT}（${receipt.date}，fd-recruitment-mcp@${receipt.subject.commit.slice(0, 7)}）`;
+  },
+  "us-a-import-jobposting.acc-a-import-2": () => {
+    const run = runRecruitmentScenario("acc-a-import-2");
+    const receipt = loadRecruitmentReceipt();
+    assertErrorReceipt(receipt);
+    return `pytest ${run.testLine}；${run.probeLine}；回执错误码与 0 岗位一致`;
   },
 };
 const check = CHECKS[`${story}.${scenario}`];

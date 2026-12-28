@@ -1,0 +1,242 @@
+{
+  "schema": "career-import-jobposting-receipt/v1",
+  "story": "us-a-import-jobposting",
+  "date": "2026-12-29",
+  "captured_at": "2026-12-29T00:42:26+08:00",
+  "subject": {
+    "repo": "fd-recruitment-mcp",
+    "commit": "0b13d2d8e78a2fde5071e7c224606611fa808917",
+    "commit_date": "2026-12-12T12:03:16+08:00",
+    "file_hashes": {
+      "fd_recruitment_mcp/server.py": "8495ab7366656249103dd7cfda6263767a12bf89d1fecccce868eb4301fff849",
+      "fd_recruitment_mcp/sources.py": "f7d9854316d641f0a9b6d224b7f7042cc92ef0784d4b4a380d6827f0620d5ad4",
+      "fd_recruitment_mcp/models.py": "459d181bbf2280032476401c376f37af2c53031048b1630dab000c5b946a74fc",
+      "fd_recruitment_mcp/compat_entry.py": "dd47637e4148e4d0493cdfd32dc8f36e63f64331ed395ccfc4ad16d631aca8fa",
+      "fd_recruitment_mcp/store.py": "f533fb1ba1fed7ccd124a1c420c5c3bed000de92fffe1981cec6a0756d814219",
+      "tests/test_3_4_events.py": "622f7ac9d64c5632d98b6263522cc4384c1ce7a00c180f2a41b1361537853792",
+      "tests/test_e2e.py": "13148b85160056503938fa5767577a288ef549a509f4e95b711cd1eb428343cc",
+      "tests/test_sources.py": "90dd14a1ef659b6336c7a1b0c73e36d48f6b3632eef97faea31776d7d7a804a5",
+      "tests/test_lane_cf.py": "c4af4583936a77fad709daac0de80d65653ceadf4b3b56a3c59501aa0365f54a",
+      "tests/test_career_compat_entry.py": "1a18611c211ae8827fcef7d43efb73b02be5dcf6148c4b8c797385adf304e1cc"
+    }
+  },
+  "scenarios": [
+    "acc-a-import-1",
+    "acc-a-import-2"
+  ],
+  "field_mapping": {
+    "source_id": "JobPosting.job_id（manual_paste 无平台真 id 时由 raw_hash 派生）/ JobPosting.source_job_id（user_export 从 URL 解析出的平台岗位 id）",
+    "fetched_at": "JobPosting.captured_at（捕获时间；溯源另有 source / capture_mode / raw_hash）"
+  },
+  "acc_a_import_1": {
+    "manual_paste": {
+      "fixture": "fd_recruitment_mcp/fixtures/boss_job_page_paste.txt",
+      "input_sha256": "4d4e9d8e9876e1da7393c839ec5a23fe226f5b69176939781e50815e3dba49d4",
+      "preview": {
+        "status": "ok",
+        "draft_id": "449fc9ec7e659fc2",
+        "job": {
+          "job_id": "4d4e9d8e9876e1da7393c839ec5a23fe226f5b69176939781e50815e3dba49d4",
+          "source": "boss",
+          "capture_mode": "manual_paste",
+          "captured_at": "2026-12-28T16:42:25.789347+00:00",
+          "raw_hash": "4d4e9d8e9876e1da7393c839ec5a23fe226f5b69176939781e50815e3dba49d4",
+          "title": "高级后端工程师",
+          "company_display_name": "云帆科技",
+          "company_anchor": "unresolved",
+          "location": "深圳·南山区",
+          "salary_text": "20-35K·14薪",
+          "salary_min": null,
+          "salary_max": null,
+          "description": "职位描述\n1. 负责招聘数据平台的服务端设计与开发，保障核心接口的稳定性；\n2. 建设岗位数据归一化与质量校验链路，持续降低脏数据率；\n3. 参与检索服务性能优化，支撑日均千万级查询。\n任职要求\n1. 熟悉 Go 或 Java，具备分布式系统设计与调优经验；\n2. 有招聘、人力或开放数据行业经验者优先。"
+        },
+        "missing": [],
+        "raw_hash": "4d4e9d8e9876e1da7393c839ec5a23fe226f5b69176939781e50815e3dba49d4",
+        "expires_at": "2026-12-28T16:57:25.790469+00:00"
+      },
+      "import": {
+        "status": "ok",
+        "job_id": "4d4e9d8e9876e1da7393c839ec5a23fe226f5b69176939781e50815e3dba49d4",
+        "job": {
+          "capture_mode": "manual_paste",
+          "captured_at": "2026-12-28T16:42:25.789347+00:00",
+          "company_anchor": "unresolved",
+          "company_display_name": "云帆科技",
+          "description": "职位描述\n1. 负责招聘数据平台的服务端设计与开发，保障核心接口的稳定性；\n2. 建设岗位数据归一化与质量校验链路，持续降低脏数据率；\n3. 参与检索服务性能优化，支撑日均千万级查询。\n任职要求\n1. 熟悉 Go 或 Java，具备分布式系统设计与调优经验；\n2. 有招聘、人力或开放数据行业经验者优先。",
+          "job_id": "4d4e9d8e9876e1da7393c839ec5a23fe226f5b69176939781e50815e3dba49d4",
+          "location": "深圳·南山区",
+          "raw_hash": "4d4e9d8e9876e1da7393c839ec5a23fe226f5b69176939781e50815e3dba49d4",
+          "salary_max": null,
+          "salary_min": null,
+          "salary_text": "20-35K·14薪",
+          "source": "boss",
+          "title": "高级后端工程师"
+        }
+      },
+      "import_again": {
+        "status": "ok",
+        "job_id": "4d4e9d8e9876e1da7393c839ec5a23fe226f5b69176939781e50815e3dba49d4"
+      },
+      "get": {
+        "status": "ok",
+        "job": {
+          "capture_mode": "manual_paste",
+          "captured_at": "2026-12-28T16:42:25.789347+00:00",
+          "company_anchor": "unresolved",
+          "company_display_name": "云帆科技",
+          "description": "职位描述\n1. 负责招聘数据平台的服务端设计与开发，保障核心接口的稳定性；\n2. 建设岗位数据归一化与质量校验链路，持续降低脏数据率；\n3. 参与检索服务性能优化，支撑日均千万级查询。\n任职要求\n1. 熟悉 Go 或 Java，具备分布式系统设计与调优经验；\n2. 有招聘、人力或开放数据行业经验者优先。",
+          "job_id": "4d4e9d8e9876e1da7393c839ec5a23fe226f5b69176939781e50815e3dba49d4",
+          "location": "深圳·南山区",
+          "raw_hash": "4d4e9d8e9876e1da7393c839ec5a23fe226f5b69176939781e50815e3dba49d4",
+          "salary_max": null,
+          "salary_min": null,
+          "salary_text": "20-35K·14薪",
+          "source": "boss",
+          "title": "高级后端工程师"
+        }
+      }
+    },
+    "salary_unknown": {
+      "fixture": "fd_recruitment_mcp/fixtures/boss_paste.txt",
+      "input_sha256": "08085e6821b8f7c55bf5722476c7f0bc05d62de8e1945502f4fd63b9477f3900",
+      "job": {
+        "job_id": "08085e6821b8f7c55bf5722476c7f0bc05d62de8e1945502f4fd63b9477f3900",
+        "source": "boss",
+        "capture_mode": "manual_paste",
+        "captured_at": "2026-12-28T16:42:25.820052+00:00",
+        "raw_hash": "08085e6821b8f7c55bf5722476c7f0bc05d62de8e1945502f4fd63b9477f3900",
+        "title": "高级后端工程师",
+        "company_display_name": "字节跳动",
+        "company_anchor": "unresolved",
+        "location": "北京",
+        "salary_text": null,
+        "salary_min": null,
+        "salary_max": null,
+        "description": "职位描述\n负责推荐系统的服务端架构设计与性能优化，熟悉 Go / Java，具备大规模分布式系统经验。"
+      }
+    },
+    "user_export": {
+      "rows": 1,
+      "input_sha256": "2e376188befd8604a73e7a80cf572b60ac9190a47c34fe662af8d4ec8c8ac1e0",
+      "preview": {
+        "status": "ok",
+        "draft_id": "13421a0343fb5b23",
+        "job": {
+          "source": "linkedin",
+          "capture_mode": "user_export",
+          "captured_at": "2026-12-28T16:42:25.828591+00:00",
+          "company_anchor": "unresolved",
+          "raw_hash": "8547b251332740403f5b9c7ca90f253437b53c7821ba7fe525a26edb1183606b",
+          "title": "Backend",
+          "company_display_name": "Acme",
+          "location": "S",
+          "url": "https://www.linkedin.com/jobs/view/3901234567",
+          "source_job_id": "3901234567"
+        },
+        "missing": [],
+        "raw_hash": "8547b251332740403f5b9c7ca90f253437b53c7821ba7fe525a26edb1183606b",
+        "expires_at": "2026-12-28T16:57:25.828634+00:00"
+      },
+      "import": {
+        "status": "ok",
+        "job_id": "8547b251332740403f5b9c7ca90f253437b53c7821ba7fe525a26edb1183606b",
+        "job": {
+          "capture_mode": "user_export",
+          "captured_at": "2026-12-28T16:42:25.828591+00:00",
+          "company_anchor": "unresolved",
+          "company_display_name": "Acme",
+          "location": "S",
+          "raw_hash": "8547b251332740403f5b9c7ca90f253437b53c7821ba7fe525a26edb1183606b",
+          "source": "linkedin",
+          "source_job_id": "3901234567",
+          "title": "Backend",
+          "url": "https://www.linkedin.com/jobs/view/3901234567"
+        }
+      },
+      "get": {
+        "status": "ok",
+        "job": {
+          "capture_mode": "user_export",
+          "captured_at": "2026-12-28T16:42:25.828591+00:00",
+          "company_anchor": "unresolved",
+          "company_display_name": "Acme",
+          "location": "S",
+          "raw_hash": "8547b251332740403f5b9c7ca90f253437b53c7821ba7fe525a26edb1183606b",
+          "source": "linkedin",
+          "source_job_id": "3901234567",
+          "title": "Backend",
+          "url": "https://www.linkedin.com/jobs/view/3901234567"
+        }
+      }
+    },
+    "batch_export_rejected": {
+      "status": "rejected",
+      "code": "single_job_only",
+      "detail": "preview 只解析一条；批量导入不支持，请逐条预览"
+    }
+  },
+  "acc_a_import_2": {
+    "linkedin_official_api": {
+      "status": "degraded",
+      "code": "auth_required",
+      "detail": "LinkedIn Job Posting API 需 Apply Connect/RSC 凭据；首版不发起请求"
+    },
+    "boss_official_api": {
+      "status": "rejected",
+      "code": "unlawful_access_mode",
+      "detail": "BOSS《招聘行为管理规范》9.1 禁止第三方 ATS/插件接入；可用 manual_paste"
+    },
+    "reject_unlawful": {
+      "scrape": {
+        "status": "rejected",
+        "code": "unlawful_access_mode",
+        "detail": "系统不做登录/抓取/批量；可用 manual_paste"
+      },
+      "login": {
+        "status": "rejected",
+        "code": "unlawful_access_mode",
+        "detail": "系统不做登录/抓取/批量；可用 manual_paste"
+      },
+      "batch": {
+        "status": "rejected",
+        "code": "unlawful_access_mode",
+        "detail": "系统不做登录/抓取/批量；可用 manual_paste"
+      }
+    },
+    "local_mcp_unreachable": {
+      "status": "degraded",
+      "code": "local_tool_unreachable",
+      "detail": "<urlopen error [Errno 61] Connection refused>"
+    },
+    "local_mcp_jobs_unreachable": {
+      "status": "degraded",
+      "code": "local_tool_unreachable",
+      "detail": "<urlopen error [Errno 61] Connection refused>"
+    },
+    "preview_unsupported_modes": {
+      "official_api": {
+        "status": "rejected",
+        "code": "invalid_payload",
+        "detail": "unsupported source/mode: linkedin/official_api"
+      },
+      "local_mcp": {
+        "status": "rejected",
+        "code": "invalid_payload",
+        "detail": "unsupported source/mode: linkedin/local_mcp"
+      }
+    },
+    "job_rows_after_error_attempts": 0,
+    "draft_rows_after_error_attempts": 0,
+    "sources_registry": {
+      "status": "ok",
+      "source_count": 7,
+      "has_jobs_key": false
+    }
+  },
+  "honest_notes": [
+    "蓝图场景文案 source_id + fetched_at 对应实现字段 job_id/source_job_id + captured_at（2026-12-12 产品侧裁决的归一化最小集：source / capture_mode / captured_at / raw_hash / job_id）。",
+    "蓝图场景 Given『导出 JSON』在已接线实现中的形态是领英用户导出 Jobs.csv（capture_mode=user_export）；字面 JSON 导出文件未接 preview_job_posting，此处如实记漂移，不伪造支持。",
+    "user_export 载荷的未知薪资不写 salary_min/salary_max 键（JobPosting 模型构造时默认 None，落库读回保持缺键）；manual_paste 显式写 null。判据按 null/缺键皆视为未知，不估算。",
+    "本条证据跑的是兄弟仓 fd-recruitment-mcp@0b13d2d8 的 origin/main 导出副本（git archive），所有调用用临时 SQLite 库，无网络请求。"
+  ]
+}
