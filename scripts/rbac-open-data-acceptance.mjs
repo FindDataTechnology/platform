@@ -3,17 +3,19 @@
 //
 // 起真实依赖：
 //   · 真实 fd-open-data-mcp（FastAPI + SQLite 57 表，默认 8141，SCOPE_API_TOKEN=scope-token）
-//   · 独立 Facet 裁决点（默认 3175，策略读写面落共享 tide 库）
+//   · 独立 Facet 裁决点（默认 3175，策略读写面落 tide 库内隔离 schema open_data_acceptance，结束清理）
 //   · rbac-proxy（默认 3210，rbac/services/open-data-control.json 清单 enforce）
 // 验证链路：
 //   1) migrate 新建 SQLite（57 表）+ seed 示例 concept TEST_IND 供 scope 规则匹配
-//   2) 落库 viewer(1)/operator(8)/admin(9) 共 18 条核心角色策略，先 shadow 再 enforce
+//   2) 落库团队授权 + viewer(1)/operator(8)/admin(9) 共 18 条核心角色策略（岗位声明带团队前缀，
+//      满足「岗位 ⊆ 团队」保存期校验；策略落在隔离 schema 不污染共享策略），先 shadow 再 enforce
 //   3) shadow：viewer GET /scopes 200 allow；viewer POST /scopes 转发上游 200 建 shadow-blk
 //      且 verdict=deny；operator POST 200 建 shadow-ok allow
 //   4) enforce：viewer GET 200 allow；viewer POST 403 RBAC_DENIED 且列表无 enf-blk；
 //      operator POST 200 allow 且列表出现 enf-ok；无 RBAC 凭证 401；
 //      仅带 RBAC 凭证缺 SCOPE_API_TOKEN 放行到上游仍被业务 Bearer 鉴权 401（两层鉴权正交）；
-//      撤销 open-data-control-viewer-get-scopes 即拒 403、恢复同 ID 后 200
+//      撤销 open-data-control-operator-post-scopes（operator 另有 7 条岗位声明，收窄清单仍生效）
+//      即拒 403、恢复同 ID 后 200 并落库 enf-restored
 //
 // 用法：
 //   node scripts/rbac-open-data-acceptance.mjs
@@ -34,6 +36,9 @@ const STACK = process.env.OPEN_DATA_STACK_DIR || "/tmp/rbac-open-data-acceptance
 const LOG_DIR = path.join(STACK, "logs");
 const SECRET = process.env.RBAC_IDENTITY_SECRET || "local-rbac-identity-secret-0123456789";
 const SCOPE_TOKEN = process.env.OPEN_DATA_SCOPE_TOKEN || "scope-token";
+const POLICY_DB_BASE = process.env.OPEN_DATA_POLICY_PG_URI || "postgresql://fd@127.0.0.1:5432/tide";
+const RBAC_SCHEMA = "open_data_acceptance";
+const RBAC_TEAM = "open-data-acceptance";
 
 export const OPEN_DATA_DEFAULT_PORTS = Object.freeze({ upstream: 8141, facet: 3175, proxy: 3210 });
 export const OPEN_DATA_PORTS = Object.freeze({
@@ -59,8 +64,8 @@ export const OPEN_DATA_ACCEPTANCE_CHECKS = Object.freeze([
   "enforce operator POST 后列表出现 enf-ok",
   "enforce 无 RBAC 凭证 GET /scopes 401",
   "enforce 仅带 RBAC 凭证缺 SCOPE_API_TOKEN 放行到上游仍 401",
-  "enforce 撤销 viewer 读策略即拒 403",
-  "enforce 恢复 viewer 读策略即放行 200",
+  "enforce 撤销 operator 写策略即拒 403",
+  "enforce 恢复 operator 写策略即放行 200",
 ]);
 
 const FACET = `http://127.0.0.1:${OPEN_DATA_PORTS.facet}`;
@@ -114,21 +119,56 @@ function corePolicyTemplates() {
   return (plan.policyTemplates || []).filter((t) => OPEN_DATA_CORE_ROLES.includes(t.role));
 }
 
-async function upsertPolicy(tpl, mode) {
+async function postPolicy(policy) {
   const res = await fetch(`${FACET}/api/rbac/policies`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      id: tpl.id,
-      principal: tpl.principal,
-      resource: tpl.resource,
-      actions: tpl.actions,
-      effect: tpl.effect || "allow",
-      mode,
-      note: tpl.title || tpl.id,
-    }),
+    body: JSON.stringify(policy),
   });
-  if (!res.ok) throw new Error(`策略落库失败 ${tpl.id}: ${res.status} ${await res.text()}`);
+  if (!res.ok) throw new Error(`策略落库失败 ${policy.id}: ${res.status} ${await res.text()}`);
+}
+
+// 岗位声明必须落在团队授权内（us-rbac-role-inheritance A2）：先在隔离 schema 落一条覆盖全动作的团队授权。
+async function upsertTeamGrant() {
+  await postPolicy({
+    id: `${RBAC_TEAM}-team-grant`,
+    principal: { kind: "team", id: RBAC_TEAM },
+    resource: "*",
+    actions: ["read", "create", "update", "delete", "call"],
+    effect: "allow",
+    mode: "enforce",
+  });
+}
+
+async function upsertPolicy(tpl, mode) {
+  await postPolicy({
+    id: tpl.id,
+    principal: tpl.principal,
+    teamId: tpl.principal?.kind === "role" ? RBAC_TEAM : undefined,
+    resource: tpl.resource,
+    actions: tpl.actions,
+    effect: tpl.effect || "allow",
+    mode,
+    note: tpl.title || tpl.id,
+  });
+}
+
+function schemaPgUrl() {
+  const u = new URL(POLICY_DB_BASE);
+  u.searchParams.set("options", `-c search_path=${RBAC_SCHEMA}`);
+  return u.toString();
+}
+
+async function rbacSchemaQuery(sql) {
+  const mod = await import("pg");
+  const pg = mod.default ?? mod;
+  const client = new pg.Client({ connectionString: POLICY_DB_BASE });
+  await client.connect();
+  try {
+    return await client.query(sql);
+  } finally {
+    await client.end();
+  }
 }
 
 async function listPolicies() {
@@ -138,7 +178,7 @@ async function listPolicies() {
 }
 
 function tokenFor(role) {
-  return signIdentity({ kind: "agent", id: `open-data-acceptance-${role}`, roleId: role }, { secret: SECRET, ttlSec: 900, audience: "open-data-control", issuer: "facet" });
+  return signIdentity({ kind: "agent", id: `open-data-acceptance-${role}`, teamId: RBAC_TEAM, roleId: role }, { secret: SECRET, ttlSec: 900, audience: "open-data-control", issuer: "facet" });
 }
 
 async function callProxy(method, pathname, { role = null, body = undefined, bearer = true, scopeToken = SCOPE_TOKEN } = {}) {
@@ -207,6 +247,9 @@ export async function runOpenDataAcceptance() {
   fs.mkdirSync(dataDir, { recursive: true });
   const dbPath = path.join(dataDir, "od.db");
   const dbUrl = `sqlite:///${dbPath}`;
+  // 策略落 tide 库内独立 schema，避免污染共享策略；结束时 drop。
+  await rbacSchemaQuery(`DROP SCHEMA IF EXISTS ${RBAC_SCHEMA} CASCADE`);
+  await rbacSchemaQuery(`CREATE SCHEMA ${RBAC_SCHEMA}`);
 
   // 1) 新建 SQLite（57 表）+ seed 示例 concept TEST_IND（从临时目录跑，避免仓库 .env.local 覆盖库 URL）
   const migrate = spawnSync(fdCli, ["migrate"], { cwd: dataDir, env: childEnv({ FD_OPEN_DATA_MCP_DATABASE_URL: dbUrl }), encoding: "utf8" });
@@ -239,21 +282,22 @@ export async function runOpenDataAcceptance() {
     const directBody = await direct.json().catch(() => null);
     record(OPEN_DATA_ACCEPTANCE_CHECKS[0], tableCount === 57 && direct.status === 200 && Array.isArray(directBody), `tables=${tableCount} status=${direct.status} scopes=${Array.isArray(directBody) ? directBody.length : "-"}`);
 
-    // 3) 独立 Facet 裁决点（RBAC 策略面落共享 tide 库；platform bootstrap 走 facet 库）
+    // 3) 独立 Facet 裁决点（RBAC 策略面落 tide 库内隔离 schema；platform bootstrap 走 facet 库）
     facet = spawnService("facet", [process.execPath, path.join(ROOT, "facet/index.js")], ROOT, {
       HOST: "127.0.0.1",
       PORT: String(OPEN_DATA_PORTS.facet),
       FACET_DATA_ROOT: path.join(STACK, "facet"),
       PLATFORM_PG_URI: process.env.OPEN_DATA_PLATFORM_PG_URI || "postgresql://fd@127.0.0.1:5432/facet",
-      FACET_PG_URI: process.env.OPEN_DATA_POLICY_PG_URI || "postgresql://fd@127.0.0.1:5432/tide",
+      FACET_PG_URI: schemaPgUrl(),
       RBAC_IDENTITY_SECRET: SECRET,
       BENCH_KERNEL_DISCOVER: "0",
     });
     children.push(facet);
     await waitUp(`${FACET}/api/rbac/policies`, 60000, "Facet 裁决点");
-    console.log(`READY facet ${FACET}`);
+    console.log(`READY facet ${FACET} schema=${RBAC_SCHEMA}`);
 
-    // 4) 落库 18 条核心策略（先 shadow 档）并起 shadow 代理
+    // 4) 落库团队授权 + 18 条核心策略（先 shadow 档）并起 shadow 代理
+    await upsertTeamGrant();
     for (const tpl of templates) await upsertPolicy(tpl, "shadow");
     proxy = spawnService("rbac-proxy", [process.execPath, "scripts/rbac-proxy.mjs", "--manifest", "rbac/services/open-data-control.json", "--port", String(OPEN_DATA_PORTS.proxy), "--facet", FACET, "--upstream", `open-data-control=${UPSTREAM}`, "--mode", "shadow"], ROOT, { RBAC_IDENTITY_SECRET: SECRET });
     children.push(proxy);
@@ -308,22 +352,21 @@ export async function runOpenDataAcceptance() {
     const noBearer = await callProxy("GET", "/scopes", { role: "operator", bearer: false });
     record(OPEN_DATA_ACCEPTANCE_CHECKS[12], noBearer.status === 401 && noBearer.verdict === "allow" && /"error":"unauthorized"/.test(noBearer.text), `status=${noBearer.status} verdict=${noBearer.verdict} body=${noBearer.text.replace(/\s+/g, " ").slice(0, 90)}`);
 
-    const revoke = await fetch(`${FACET}/api/rbac/policies/${OPEN_DATA_VIEWER_POLICY_ID}`, { method: "DELETE" });
-    const afterRevoke = await callProxy("GET", "/scopes", { role: "viewer" });
+    // 岗位继承语义下 viewer 只有 1 条 allow 岗位声明，撤销后会回到团队继承；改撤 operator 的写声明
+    // （operator 仍有 7 条其他声明，收窄清单生效 → 403），恢复同 ID 后放行 200。
+    const revoke = await fetch(`${FACET}/api/rbac/policies/${OPEN_DATA_OPERATOR_WRITE_POLICY_ID}`, { method: "DELETE" });
+    const afterRevoke = await callProxy("POST", "/scopes", { role: "operator", body: { name: "enf-revoked", rules: SCOPE_RULES } });
     record(OPEN_DATA_ACCEPTANCE_CHECKS[13], revoke.ok && afterRevoke.status === 403 && /"code":"RBAC_DENIED"/.test(afterRevoke.text), `revoke=${revoke.status} status=${afterRevoke.status} verdict=${afterRevoke.verdict}`);
 
-    const viewerTpl = templates.find((t) => t.id === OPEN_DATA_VIEWER_POLICY_ID);
-    await upsertPolicy(viewerTpl, "enforce");
-    const afterRestore = await callProxy("GET", "/scopes", { role: "viewer" });
-    record(OPEN_DATA_ACCEPTANCE_CHECKS[14], afterRestore.status === 200 && afterRestore.verdict === "allow" && afterRestore.mode === "enforce", `status=${afterRestore.status} verdict=${afterRestore.verdict} mode=${afterRestore.mode}`);
+    const operatorWriteTpl = templates.find((t) => t.id === OPEN_DATA_OPERATOR_WRITE_POLICY_ID);
+    await upsertPolicy(operatorWriteTpl, "enforce");
+    const afterRestore = await callProxy("POST", "/scopes", { role: "operator", body: { name: "enf-restored", rules: SCOPE_RULES } });
+    record(OPEN_DATA_ACCEPTANCE_CHECKS[14], afterRestore.status === 200 && afterRestore.verdict === "allow" && afterRestore.mode === "enforce" && /"name":"enf-restored"/.test(afterRestore.text), `status=${afterRestore.status} verdict=${afterRestore.verdict} mode=${afterRestore.mode}`);
   } finally {
-    // 无论成败都把 18 条核心策略恢复为 enforce 生效态，避免污染共享策略库。
-    if (facet && facet.exitCode === null) {
-      try {
-        for (const tpl of templates) await upsertPolicy(tpl, "enforce");
-      } catch (e) { console.warn(`策略恢复告警：${e.message}`); }
-    }
     for (const child of children.reverse()) await stopService(child);
+    try {
+      await rbacSchemaQuery(`DROP SCHEMA IF EXISTS ${RBAC_SCHEMA} CASCADE`);
+    } catch (e) { console.warn(`隔离 schema 清理告警：${e.message}`); }
   }
 
   const pass = rows.filter((r) => r.ok).length;

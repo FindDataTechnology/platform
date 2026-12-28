@@ -1,7 +1,7 @@
 // open-data 控制面 scope 接口 enforce 契约（us-rbac-open-data-control-enforce A1）：
 // 清单必须保持 enforce + 可信身份 + 9 条 scope/edge 动作，viewer/operator/admin 核心 18 条
 // 策略模板可直接落库，验收脚本锁定 8141/3175/3210 端口、shadow→enforce、挂载落库证据、
-// SCOPE_API_TOKEN 业务 Bearer 正交与撤销恢复。
+// SCOPE_API_TOKEN 业务 Bearer 正交与撤销恢复，并按岗位继承约束使用隔离 schema + 团队授权。
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -88,6 +88,16 @@ test("open-data 验收脚本锁定 A1 端口、检查项与 SCOPE_API_TOKEN 正�
   assert.match(script, /enf-blk/);
   assert.match(script, /enf-ok/);
   assert.match(script, /open-data-control-viewer-get-scopes/);
+  assert.match(script, /OPEN_DATA_OPERATOR_WRITE_POLICY_ID/);
   assert.match(script, /"error":"unauthorized"/);
   assert.match(script, /TEST_IND/);
+  assert.match(OPEN_DATA_ACCEPTANCE_CHECKS[13], /operator/);
+  assert.match(OPEN_DATA_ACCEPTANCE_CHECKS[14], /operator/);
+  // 岗位声明必须落在团队授权内（us-rbac-role-inheritance A2）：脚本落团队授权、
+  // 策略带 teamId 归一化、签发凭证带 teamId，并将策略隔离到独立 schema 结束后 drop。
+  assert.match(script, /RBAC_TEAM/);
+  assert.match(script, /teamId/);
+  assert.match(script, /CREATE SCHEMA/);
+  assert.match(script, /DROP SCHEMA IF EXISTS/);
+  assert.match(script, /open_data_acceptance/);
 });

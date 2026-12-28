@@ -352,10 +352,10 @@ ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用
 ### 6.11 open-data-control（fd-open-data-mcp）scope 控制面（2026-12-25）
 
 - 真实上游：`fd-open-data-mcp serve --transport http --port 8141`，`FD_OPEN_DATA_MCP_DATABASE_URL=sqlite:////tmp/open-data-rbac/od.db`（先 `migrate` 建 57 表，seed 一条示例 concept `TEST_IND` 供 scope 匹配），`SCOPE_API_TOKEN=scope-token`；独立 Facet 3175 + 代理 3210。
-- 策略：18 条（viewer 1 / operator 8 / admin 9）。
+- 策略：18 条（viewer 1 / operator 8 / admin 9）；落 `tide` 库内隔离 schema `open_data_acceptance`（`FACET_PG_URI` 带 `search_path`，结束 `DROP SCHEMA ... CASCADE`），并先落覆盖全动作的团队授权 `open-data-acceptance-team-grant`、策略与 RBAC 凭证带 `teamId=open-data-acceptance`（满足「岗位 ⊆ 团队」保存期校验）。
 - shadow：viewer GET `/scopes` 200 allow；viewer POST `/scopes` 转发且 200 `x-rbac-verdict=deny`（建 `shadow-blk`）；operator POST 200 allow（`shadow-ok`）。
-- enforce：viewer GET 200；viewer POST 403 `RBAC_DENIED` 且列表无 `enf-blk`；operator POST 200 且列表出现 `enf-ok`；无 RBAC 凭证 401；撤销 `open-data-control-viewer-get-scopes` 后 403、恢复同 ID 后 200。
-- 复跑：`node scripts/rbac-open-data-acceptance.mjs`（真起上游 8141 + Facet 3175 + 代理 3210，自动 `migrate` 建 57 表并 seed `TEST_IND`、落库 18 条核心策略并走 shadow → enforce，输出 `OPEN_DATA_ENFORCE_ACCEPTANCE 15/15 passed`，含 shadow viewer POST 转发落 `shadow-blk` / enforce viewer POST 403 且无 `enf-blk` / operator POST 建 `enf-ok` / 仅带 RBAC 凭证缺 `SCOPE_API_TOKEN` 放行到上游仍 401（两层鉴权正交）/ 无凭证 401 / 撤销即拒恢复即放行）；契约测试 `node --test test/rbac-open-data-enforce.test.mjs`。
+- enforce：viewer GET 200；viewer POST 403 `RBAC_DENIED` 且列表无 `enf-blk`；operator POST 200 且列表出现 `enf-ok`；无 RBAC 凭证 401；撤销 `open-data-control-operator-post-scopes`（operator 另有 7 条岗位声明，收窄清单仍生效）后 operator POST 403、恢复同 ID 后 operator POST 200 并落 `enf-restored`（注：viewer 仅有 1 条 allow 声明，岗位继承语义下撤销其唯一声明会回到团队继承而非拒绝，故撤销/恢复证据取 operator 写策略）。
+- 复跑：`node scripts/rbac-open-data-acceptance.mjs`（真起上游 8141 + Facet 3175 + 代理 3210，自动 `migrate` 建 57 表并 seed `TEST_IND`、在隔离 schema 落团队授权 + 18 条核心策略并走 shadow → enforce，输出 `OPEN_DATA_ENFORCE_ACCEPTANCE 15/15 passed`，含 shadow viewer POST 转发落 `shadow-blk` / enforce viewer POST 403 且无 `enf-blk` / operator POST 建 `enf-ok` / 仅带 RBAC 凭证缺 `SCOPE_API_TOKEN` 放行到上游仍 401（两层鉴权正交）/ 无凭证 401 / 撤销即拒恢复即放行，结束自动 drop schema）；契约测试 `node --test test/rbac-open-data-enforce.test.mjs`；故事证据载体 change `agent-rbac-open-data-control-enforce-evidence`。
 
 ### 6.12 edu-lti（fd-industry-data）LTI 3 路由（2026-12-25）
 
