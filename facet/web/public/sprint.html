@@ -704,7 +704,7 @@
       modeLabel ? '<span>开发模式 <code>' + esc(modeLabel) + '</code></span>' : "",
       lineageLabel ? '<span title="开发模式继承链"><code>' + esc(lineageLabel) + '</code></span>' : "",
       methodLabel ? '<span title="' + esc(methodStages.map((s, i) => (i + 1) + '. ' + s.id + ' · ' + s.title + (s.method ? ' [' + s.method + ']' : '')).join(" → ")) + '">开发方法 <code>' + esc(methodLabel) + '</code>' + (methodStages.length ? ' · 阶段 ' + methodStages.length : '') + (methodGates.length ? ' · 门禁 ' + methodGates.length : '') + '</span>' : "",
-      modeHistoryLabel ? '<span title="' + esc('历史 ' + modeHistory.sprints + ' 个 sprint，' + modeHistory.packets + ' 个包；重试率 ' + (modeHistory.retryRate != null ? Math.round(modeHistory.retryRate * 100) + '%' : '—') + '；平均耗时 ' + (modeHistory.avgDurationSec != null ? Math.round(modeHistory.avgDurationSec) + 's' : '—') + (Array.isArray(modeHistory.topGateFailures) && modeHistory.topGateFailures.length ? '；高频失败门禁 ' + modeHistory.topGateFailures.map((g) => g.id + '×' + g.count).join('、') : '')) + '">模式历史 <code>' + esc(modeHistoryLabel) + '</code></span>' : "",
+      modeHistoryLabel ? '<span title="' + esc('历史 ' + modeHistory.sprints + ' 个 sprint，' + modeHistory.packets + ' 个包；重试率 ' + (modeHistory.retryRate != null ? Math.round(modeHistory.retryRate * 100) + '%' : '—') + '；平均耗时 ' + (modeHistory.avgDurationSec != null ? Math.round(modeHistory.avgDurationSec) + 's' : '—') + (Array.isArray(modeHistory.topGateFailures) && modeHistory.topGateFailures.length ? '；高频失败门禁 ' + modeHistory.topGateFailures.map((g) => g.id + '×' + g.count).join('、') : '') + (modeHistory.a2a && modeHistory.a2a.attempts ? '；A2A 投递 ' + modeHistory.a2a.delivered + '/' + (modeHistory.a2a.delivered + modeHistory.a2a.failed) + (modeHistory.a2a.skipped ? '（跳过 ' + modeHistory.a2a.skipped + '）' : '') : '')) + '">模式历史 <code>' + esc(modeHistoryLabel) + '</code></span>' : "",
       (() => {
         const stageEntries = modeHistory && modeHistory.stages ? Object.values(modeHistory.stages) : [];
         if (!stageEntries.length) return "";
@@ -1136,6 +1136,7 @@
         modeStatsForDetail.avgDurationSec != null ? "平均耗时 " + Math.round(modeStatsForDetail.avgDurationSec) + "s" : "",
         modeStatsForDetail.documentIssues ? "文档问题 " + modeStatsForDetail.documentIssues : "",
         Array.isArray(modeStatsForDetail.topGateFailures) && modeStatsForDetail.topGateFailures.length ? "高频失败门禁 " + modeStatsForDetail.topGateFailures.map((g) => g.id + "×" + g.count).join("、") : "",
+        modeStatsForDetail.a2a && modeStatsForDetail.a2a.attempts ? "A2A 投递 " + modeStatsForDetail.a2a.delivered + "/" + (modeStatsForDetail.a2a.delivered + modeStatsForDetail.a2a.failed) + (modeStatsForDetail.a2a.deliveryRate != null ? "（" + Math.round(modeStatsForDetail.a2a.deliveryRate * 100) + "%）" : "") + (modeStatsForDetail.a2a.failed ? "，失败 " + modeStatsForDetail.a2a.failed : "") + (modeStatsForDetail.a2a.skipped ? "，跳过 " + modeStatsForDetail.a2a.skipped : "") + (Array.isArray(modeStatsForDetail.a2a.topFailures) && modeStatsForDetail.a2a.topFailures.length ? "，高频失败 " + modeStatsForDetail.a2a.topFailures.map((f) => f.event + "×" + f.count).join("、") : "") : "",
       ].filter(Boolean);
       extraRows.push(kv("模式历史", esc(historyBits.join(" · "))));
     }

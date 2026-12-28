@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*), Bash(node:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.36.0"
+  version: "1.37.0"
 ---
 
 # CI 原始材料 → Tide verify 证明（tide-evidence）

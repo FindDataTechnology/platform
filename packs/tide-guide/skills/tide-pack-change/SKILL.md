@@ -5,7 +5,7 @@ allowed-tools: Bash(openspec:*), Bash(python3:*), Bash(node:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.36.0"
+  version: "1.37.0"
 ---
 
 # 改 tide 编制（tide-pack-change）

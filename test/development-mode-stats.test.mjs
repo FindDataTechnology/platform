@@ -77,6 +77,41 @@ test("aggregateModeStats summarizes completion, retries, duration, docs and gate
   assert.equal(stats.modes.beta.retryRate, 0);
 });
 
+test("aggregateModeStats aggregates A2A delivery outcomes and failure reasons per mode", () => {
+  const stats = aggregateModeStats([
+    record("alpha", [
+      {
+        status: "integrated",
+        a2aLog: [
+          { event: "packet_ready", ok: true, endpoint: "http://owner", routedBy: "owner" },
+          { event: "packet_integrated", ok: true },
+          { event: "verify_failed", skipped: true, reason: "event_not_subscribed" },
+        ],
+      },
+      {
+        status: "verify_failed",
+        a2aLog: [
+          { event: "packet_ready", ok: false, error: "timeout" },
+          { event: "packet_ready", ok: false, error: "timeout" },
+          { event: "packet_ready", ok: true },
+        ],
+      },
+    ]),
+  ]);
+  const a2a = stats.modes.alpha.a2a;
+  assert.equal(a2a.attempts, 6);
+  assert.equal(a2a.delivered, 3);
+  assert.equal(a2a.failed, 2);
+  assert.equal(a2a.skipped, 1);
+  assert.equal(a2a.deliveryRate, 0.6);
+  assert.equal(a2a.events.packet_ready.attempts, 4);
+  assert.equal(a2a.events.packet_ready.delivered, 2);
+  assert.equal(a2a.events.packet_ready.failed, 2);
+  assert.equal(a2a.events.packet_ready.deliveryRate, 0.5);
+  assert.equal(a2a.events.packet_integrated.deliveryRate, 1);
+  assert.deepEqual(a2a.topFailures, [{ event: "packet_ready", reason: "timeout", count: 2 }]);
+});
+
 test("aggregateModeStats aggregates stage-level pass/block/fail rates, duration and gate blocking", () => {
   const hybrid = record("hybrid", [
     {
@@ -216,6 +251,14 @@ test("recommendDevModes surfaces history and adjusts score only with enough evid
         avgDurationSec: 120,
         documentIssues: 0,
         topGateFailures: [{ id: "acceptance", count: 1 }],
+        a2a: {
+          attempts: 6,
+          delivered: 3,
+          failed: 2,
+          skipped: 1,
+          deliveryRate: 0.6,
+          topFailures: [{ event: "packet_ready", reason: "timeout", count: 2 }],
+        },
         stages: {
           model: { id: "model", title: "建模", method: "DDD", role: "architect", attempts: 3, passed: 2, blocked: 1, failed: 0, resolved: 3, passRate: 0.6667, blockRate: 0.3333, failRate: 0, avgDurationSec: 42.6, topGateBlocking: [{ id: "model-docs", count: 1 }] },
         },
@@ -249,6 +292,8 @@ test("recommendDevModes surfaces history and adjusts score only with enough evid
   assert.deepEqual(picked.recommended.history.stages.model.topGateBlocking, [{ id: "model-docs", count: 1 }]);
   assert.match(picked.recommended.reason, /历史完成率 90%（9\/10 包）/);
   assert.match(picked.recommended.reason, /阶段证据 1 阶段，最低 建模 通过 67%（2\/3），阻断 33%，均耗 43s，高频阻断 model-docs×1/);
+  assert.equal(picked.recommended.history.a2a.deliveryRate, 0.6);
+  assert.match(picked.recommended.reason, /A2A 投递 3\/5（60%），失败 2，跳过 1，高频失败 packet_ready×2/);
   const beta = picked.candidates.find((c) => c.id === "beta");
   assert.equal(beta.keywordScore, 1);
   assert.equal(beta.historyScore, -1);

@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*), Bash(tide:*), Bash(node:*), Bash(git:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.36.0"
+  version: "1.37.0"
 ---
 # 快捷开发模式（tide-sprint）
 
@@ -26,7 +26,7 @@ metadata:
 facet mode list --repo .                     # 可用模式、校验状态与 active 模式
 facet mode show --id fast-sprint --repo .    # 规划策略/执行默认值/方法层(阶段/门禁/角色/绑定)/材料与文档摘要
 facet mode validate --repo .                 # schema/材料路径/内容/documents(含模板 pin)/method/bindings 校验
-facet mode recommend --goal "做领域建模和限界上下文" --repo .   # 给 AI/客户排序建议（默认附带历史完成率/重试率/耗时与 stages 阶段证据，reason 标注最低通过阶段/阻断率/均耗/高频阻断门禁；阶段证据只解释不改分，--no-history 关闭，--sprint-dir 指定历史目录）
+facet mode recommend --goal "做领域建模和限界上下文" --repo .   # 给 AI/客户排序建议（默认附带历史完成率/重试率/耗时与 stages 阶段证据，reason 标注最低通过阶段/阻断率/均耗/高频阻断门禁与 A2A 投递健康；历史阶段与 A2A 证据只解释不改分，--no-history 关闭，--sprint-dir 指定历史目录）
 facet mode stats --sprint-dir <dir>           # 按模式汇总 sprint 历史效果（sprints/完成率/重试率/耗时/文档问题/门禁失败 + stages 阶段级通过率/阻断率/平均耗时/高频阻断门禁；旧无 mode 记录归入 fast-sprint）
 facet mode use fast-sprint --repo .          # 校验后写 active 模式，泵下一拍生效
 facet mode init acme-ability --from hybrid --name "Acme 能力建设" --repo .   # 基于现有模式脚手架自定义模式（extends 最小 manifest，继承后校验）
@@ -49,7 +49,7 @@ facet sprint status --id <sprintId>
 
 ## 看进度与运行态
 - 看板：`http://127.0.0.1:3155/sprint`（`#/dashboards` → Tide 快速冲刺看板）；顶部以批次 `name` 为主标题、`sprintId` 为副标题，并显示开发模式、开发方法（阶段/门禁数）、历史模式完成率与阶段效果摘要（阶段数及悬停通过/阻断/耗时）、辅助材料份数、文档计划与 Story 分组数；详情抽屉展示每个历史阶段的尝试、通过率/阻断率/失败率、平均耗时与高频阻断门禁；卡片显示每包阶段/门禁/文档进度，详情显示阶段进度、方法门禁（含 check/detail）、文档产出（路径与 present/missing/invalid/unverified，对象文档显示 instance.json 与校验错误）、记忆绑定与 A2A 上报结果。批次可用 `--name` 显式命名，否则按 `storyGroups` 自动命名；API/CLI 返回 `name` 与 `nameSource`（`explicit|auto`）。
-- 只读 API：`GET /api/tide/sprint`（`?id=<sprintId>`、`?status=running,queued`、`?view=summary`）；接口顶层含 `modeStats`（按模式汇总的历史效果，其中每个模式的 `stages` 按当前 `stageResults` 与 `stageHistory[].stageResults` 聚合 attempts/passed/blocked/failed/resolved/passRate/blockRate/failRate/avgDurationSec/topGateBlocking），`selected.modePlugin` 含 `materials`、`documents`（含 `format`）与 `method`（含 bindings），packet 带 `documents`、`stageProgress`（含阶段结果投影 `marker/summary/commitSha/gateBlocking/detail`）、`responsibility`（当前/阻断阶段责任角色与职责）、`stageIndex/stageResults/stageHistory`（阶段回退审计记录）（serial 阶段执行游标与每阶段提交/门禁结果）、`gateResults`、`documentResults`（对象文档含 `object` 校验详情）、`documentProgress`（含 `invalid`）、`gateApprovals`/`gateApprovalLog`（人工/judge 裁决记录）、`gateJudgeRuns`（judge 自动评审运行记录）/`gateResults[].judge`（裁决摘要/findings/runner）、`capabilities.approve`（当前是否暴露本地审批写面）、`capabilities.ownership`（是否暴露本地人工责任写面）、`ownership`/`ownershipLog`（人工负责人与认领/转交/接管/释放审计）、`memoryBinding`、`a2aNotification`（含 `routedBy(owner|role|binding|env:*)/owner/roleId/endpoint` 路由记录）；`selected` 与 `sprints[]` 均带 `name`/`nameSource`。
+- 只读 API：`GET /api/tide/sprint`（`?id=<sprintId>`、`?status=running,queued`、`?view=summary`）；接口顶层含 `modeStats`（按模式汇总的历史效果，其中每个模式的 `a2a` 从 packet.a2aLog 聚合 attempts/delivered/failed/skipped/deliveryRate/events/topFailures，`stages` 按当前 `stageResults` 与 `stageHistory[].stageResults` 聚合 attempts/passed/blocked/failed/resolved/passRate/blockRate/failRate/avgDurationSec/topGateBlocking），`selected.modePlugin` 含 `materials`、`documents`（含 `format`）与 `method`（含 bindings），packet 带 `documents`、`stageProgress`（含阶段结果投影 `marker/summary/commitSha/gateBlocking/detail`）、`responsibility`（当前/阻断阶段责任角色与职责）、`stageIndex/stageResults/stageHistory`（阶段回退审计记录）（serial 阶段执行游标与每阶段提交/门禁结果）、`gateResults`、`documentResults`（对象文档含 `object` 校验详情）、`documentProgress`（含 `invalid`）、`gateApprovals`/`gateApprovalLog`（人工/judge 裁决记录）、`gateJudgeRuns`（judge 自动评审运行记录）/`gateResults[].judge`（裁决摘要/findings/runner）、`capabilities.approve`（当前是否暴露本地审批写面）、`capabilities.ownership`（是否暴露本地人工责任写面）、`ownership`/`ownershipLog`（人工负责人与认领/转交/接管/释放审计）、`memoryBinding`、`a2aNotification`（含 `routedBy(owner|role|binding|env:*)/owner/roleId/endpoint` 路由记录）；`selected` 与 `sprints[]` 均带 `name`/`nameSource`。
 - 运行脉搏：`~/.facet/dispatch/sprint.heartbeat`（含 `devMode`/`capacity`/`freeMb`/`phase`/`record.cleanup`/`cleanup`）与 `sprint-runner.json`；模式优先级 `TIDE_DEV_MODE` / `TIDE_SPRINT_DEV_MODE` > `~/.facet/dispatch/dev-mode` > 默认 `fast-sprint`。
 ## Handle states
 - **If 模式非法/材料缺失/路径越界**：`DEV_MODE_INVALID` / `DEV_MODE_NOT_FOUND` fail-closed，不派发；修 `modes/<id>` 后重跑 `facet mode validate --repo .`。
