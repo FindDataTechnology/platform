@@ -5,13 +5,13 @@ allowed-tools: Bash(facet:*), Bash(tide:*), Bash(node:*), Bash(git:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.35.0"
+  version: "1.36.0"
 ---
 # 快捷开发模式（tide-sprint）
 
 > **第 0 步：入口自检**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide` 逐级试；档位与降级见 `tide-onboard`。
 
-`tide-sprint` 是开发模式插件驱动的快速迭代面：`modes/<id>/mode.json` 声明实时扫描来源、story 分组方式、并发/批量上限、执行默认值、提示词、辅助材料、固定模板文档计划与可选 `method`（阶段 `stages` / 可执行门禁 `gates` / 角色 `roles` / 记忆与 A2A `bindings`；`a2a.roleEndpoints` 可按阶段责任角色路由通知、`a2a.ownerEndpoints` 可按人工负责人路由通知（owner 端点优先于 role，通知 payload 带 `owner/ownership`，结果记 `routedBy=owner/owner/roleId/endpoint`；A2A 生命周期事件含 `packet_blocked`/`packet_failed`/`verify_failed`/`packet_ready`（进入 `awaiting_integration`）/`packet_integrated`（手动或自动集成成功）））；`documents[].stage` 必须引用 method 声明的 stage。内置模式：`fast-sprint`（Scrum 敏捷交付）、`bdd`、`spec-driven`、`ddd`、`discovery`、`tdd`、`hybrid`（阶段级组合 Discovery→DDD→BDD→TDD→验证→DevOps）。阶段可选声明 `method` 与 `practices`，用于在同一模式内表达阶段级方法选择；`method.stageExecution: "serial"` 可按阶段断点逐段执行（`hybrid` 已启用：每阶段独立提示词/提交/阶段门禁，记录 `stageIndex/stageResults`，阶段提示词注入已完成阶段交接（摘要/commit/文档状态）与当前阶段上次阻断上下文，中间门禁阻断时保留 worktree/session，审批后继续下一阶段；未集成包可用 `facet sprint reopen --id <id> --packet <pkt> --stage <stageId> [--by who] [--note text] [--force]` 回退到指定阶段重做（worktree 默认必须干净，旧提交与旧阶段结果存入 `stageHistory` 审计，integrated/landed 冻结）；未完成阶段的包不会被 cleanup/回收/集成）。内核共用 worktree、持久 ACP 会话、额度续跑、串行集成、自动落地与 `/sprint` 看板。它不是 backlog 波次（单 change 派发走 `tide-dispatch`），也不替代 deep 车道的目标契约与厚 change（见 `tide-flow`）。
+`tide-sprint` 是开发模式插件驱动的快速迭代面：`modes/<id>/mode.json` 声明实时扫描来源、story 分组方式、并发/批量上限、执行默认值、提示词、辅助材料、固定模板文档计划与可选 `method`（阶段 `stages` / 可执行门禁 `gates` / 角色 `roles` / 记忆与 A2A `bindings`；`a2a.roleEndpoints` 可按阶段责任角色路由通知、`a2a.ownerEndpoints` 可按人工负责人路由通知（owner 端点优先于 role，通知 payload 带 `owner/ownership`，结果记 `routedBy=owner/owner/roleId/endpoint`；A2A 生命周期事件含 `packet_blocked`/`packet_failed`/`verify_failed`/`packet_ready`（进入 `awaiting_integration`）/`packet_integrated`（手动或自动集成成功），每次投递追加 `packet.a2aLog` 审计，可用 `facet sprint notify --id <sprintId> --packet <pktId> --event <event>` 手工补发））；`documents[].stage` 必须引用 method 声明的 stage。内置模式：`fast-sprint`（Scrum 敏捷交付）、`bdd`、`spec-driven`、`ddd`、`discovery`、`tdd`、`hybrid`（阶段级组合 Discovery→DDD→BDD→TDD→验证→DevOps）。阶段可选声明 `method` 与 `practices`，用于在同一模式内表达阶段级方法选择；`method.stageExecution: "serial"` 可按阶段断点逐段执行（`hybrid` 已启用：每阶段独立提示词/提交/阶段门禁，记录 `stageIndex/stageResults`，阶段提示词注入已完成阶段交接（摘要/commit/文档状态）与当前阶段上次阻断上下文，中间门禁阻断时保留 worktree/session，审批后继续下一阶段；未集成包可用 `facet sprint reopen --id <id> --packet <pkt> --stage <stageId> [--by who] [--note text] [--force]` 回退到指定阶段重做（worktree 默认必须干净，旧提交与旧阶段结果存入 `stageHistory` 审计，integrated/landed 冻结）；未完成阶段的包不会被 cleanup/回收/集成）。内核共用 worktree、持久 ACP 会话、额度续跑、串行集成、自动落地与 `/sprint` 看板。它不是 backlog 波次（单 change 派发走 `tide-dispatch`），也不替代 deep 车道的目标契约与厚 change（见 `tide-flow`）。
 ## 何时用
 - 用户要「快速迭代 / 快捷开发模式 / 开发模式插件 / 多 story 高并发实现 / 让泵自动消耗实时缺口」。
 - 需要看泵当前开发模式、开发方法（阶段/门禁/角色）、story 如何分组成 sprint、注入了哪些辅助材料与文档计划、18 槽队列与自动落地状态。

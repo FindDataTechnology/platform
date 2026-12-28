@@ -22,7 +22,7 @@ import {
   isStagedIncompletePacket,
   deriveStageResponsibility,
 } from "../../lib/development-gates.js";
-import { maybeNotifyA2A } from "../../lib/development-bindings.js";
+import { A2A_EVENTS, maybeNotifyA2A } from "../../lib/development-bindings.js";
 import { decideSprintOwnership } from "../../lib/sprint-ownership.js";
 import { scaffoldObjectDocuments, autofillObjectDocuments } from "../../lib/development-doc-objects.js";
 import { buildJudgeContext, judgeConfigOf, runJudgeGate, runJudgeGateAsync } from "../../lib/development-judge.js";
@@ -77,6 +77,7 @@ const USAGE = [
   "facet sprint approve --id sprintId --packet pkt-001 --gate <gateId> [--by who] [--note text] [--revoke] [--dir dir]",
   "facet sprint owner --id sprintId --packet pkt-001 --action <claim|assign|takeover|release> [--to who] [--by who] [--note text] [--dir dir]",
   "facet sprint reopen --id sprintId --packet pkt-001 --stage <stageId> [--by who] [--note text] [--force] [--dir dir]",
+  "facet sprint notify --id sprintId --packet pkt-001 --event <packet_blocked|packet_failed|verify_failed|packet_ready|packet_integrated> [--dir dir]",
   "facet sprint judge --id sprintId --packet pkt-001 --gate <gateId> [--command '...' | --harness doubao] [--rubric text] [--timeout-ms 600000] [--dir dir]",
   "facet sprint integrate --id sprintId [--verify-command '...'] [--only pkt-001,pkt-002] [--dir dir]",
   "facet sprint land --id sprintId [--remote gitee] [--verify-command '...'] [--dir dir]",
@@ -823,6 +824,25 @@ function packetEventPayload(sprint, packet, responsibility, ownership) {
   };
 }
 
+function a2aLogEntry(note, packet) {
+  if (!note || typeof note !== "object") return null;
+  return {
+    at: Number.isFinite(note.at) ? note.at : Date.now(),
+    attempt: packet?.attempts ?? null,
+    event: note.event ?? null,
+    ok: note.ok === true,
+    skipped: note.skipped === true,
+    ...(note.reason ? { reason: String(note.reason) } : {}),
+    ...(note.status != null ? { status: note.status } : {}),
+    ...(note.routedBy ? { routedBy: String(note.routedBy) } : {}),
+    ...(note.owner ? { owner: String(note.owner) } : {}),
+    ...(note.roleId ? { roleId: String(note.roleId) } : {}),
+    ...(note.endpoint ? { endpoint: String(note.endpoint) } : {}),
+    ...(note.error ? { error: String(note.error).slice(0, 300) } : {}),
+    ...(note.reply ? { reply: String(note.reply).slice(0, 300) } : {}),
+  };
+}
+
 async function notifyPacketA2A({
   sprint,
   packet,
@@ -852,8 +872,13 @@ async function notifyPacketA2A({
     env,
     fetchImpl: fetchImpl ?? (globalThis.fetch ? globalThis.fetch.bind(globalThis) : null),
   });
-  if (note && (!note.skipped || !packet.a2aNotification)) {
-    packet.a2aNotification = note;
+  if (note) {
+    const entry = a2aLogEntry(note, packet);
+    if (entry) {
+      const history = Array.isArray(packet.a2aLog) ? packet.a2aLog : [];
+      packet.a2aLog = [...history, entry].slice(-50);
+    }
+    if (!note.skipped || !packet.a2aNotification) packet.a2aNotification = note;
     if (typeof persist === "function") persist();
   }
   return note;
@@ -2455,6 +2480,41 @@ function runOwner({ flags }) {
   return decision;
 }
 
+async function runNotify({ flags, deps = {} }) {
+  const sprint = loadRecordOrThrow(flags);
+  const packetId = String(flags.packet ?? "").trim();
+  if (!packetId) throw Object.assign(new Error("notify requires --packet packetId"), { code: "USAGE" });
+  const event = String(flags.event ?? "").trim();
+  if (!event || !A2A_EVENTS.includes(event)) {
+    throw Object.assign(new Error(`notify requires --event one of: ${A2A_EVENTS.join(", ")}`), { code: "USAGE" });
+  }
+  const packet = (sprint.packets ?? []).find((p) => p.id === packetId);
+  if (!packet) throw Object.assign(new Error("packet not found: " + packetId), { code: "PACKET_NOT_FOUND", details: { packetId } });
+  const persist = () => {
+    if (flags.file) fs.writeFileSync(path.resolve(flags.file), JSON.stringify(sprint, null, 2) + "\n", "utf8");
+    else saveSprintRecord(sprint, { dir: flags.dir ? path.resolve(flags.dir) : null });
+  };
+  const note = await notifyPacketA2A({
+    sprint,
+    packet,
+    event,
+    env: deps.env ?? process.env,
+    fetchImpl: deps.fetch ?? null,
+    persist,
+  });
+  return {
+    ok: true,
+    sprintId: sprint.sprintId,
+    packetId,
+    event,
+    delivered: note?.ok === true,
+    skipped: Boolean(note?.skipped),
+    reason: note?.reason ?? null,
+    notification: note,
+    a2aLogCount: Array.isArray(packet.a2aLog) ? packet.a2aLog.length : 0,
+  };
+}
+
 function runReopen({ flags }) {
   const sprint = loadRecordOrThrow(flags);
   const dir = flags.dir ? path.resolve(flags.dir) : null;
@@ -2876,6 +2936,7 @@ export async function sprintMain(argv = [], deps = {}) {
     else if (cmd === "cleanup") result = runCleanup({ flags });
     else if (cmd === "approve") result = await runApprove({ flags, deps });
     else if (cmd === "owner") result = runOwner({ flags });
+    else if (cmd === "notify") result = await runNotify({ flags, deps });
     else if (cmd === "reopen") result = runReopen({ flags });
     else if (cmd === "judge") result = await runJudge({ flags, deps });
     else if (cmd === "integrate") result = await runIntegrate({ flags, deps });

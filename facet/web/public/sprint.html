@@ -1294,6 +1294,16 @@
       sections.push('<div class="d-section"><h3>审批记录（' + p.gateApprovalLog.length + '）</h3><ul class="d-list">' + logRows + '</ul></div>');
     }
     if (p.a2aNotification) sections.push('<div class="d-section"><h3>A2A 事件上报</h3><div class="d-box' + (p.a2aNotification.ok ? " ok" : "") + '">' + esc(JSON.stringify(p.a2aNotification)) + '</div></div>');
+    if (Array.isArray(p.a2aLog) && p.a2aLog.length) {
+      const a2aRows = p.a2aLog.slice().reverse().map((entry) => {
+        const at = entry?.at ? fmtFullTime(entry.at) : "—";
+        const state = entry?.ok ? "✓ 已送达" : entry?.skipped ? "○ 跳过" : "✗ 失败";
+        const route = [entry?.routedBy, entry?.owner || entry?.roleId || "", entry?.endpoint || ""].filter(Boolean).join(" · ");
+        const detail = entry?.error || entry?.reply || entry?.reason || "";
+        return '<li>' + esc(state + " · " + (entry?.event || "—") + (entry?.attempt != null ? " · 第 " + entry.attempt + " 次运行" : "") + " · " + at + (route ? " — " + route : "") + (detail ? " — " + detail : "")) + '</li>';
+      }).join("");
+      sections.push('<div class="d-section"><h3>A2A 投递记录（' + p.a2aLog.length + '）</h3><ul class="d-list">' + a2aRows + '</ul></div>');
+    }
     if (p.lastError) sections.push('<div class="d-section"><h3>Last Error</h3><div class="d-box err">' + esc(p.lastError) + '</div></div>');
     if (p.summary) sections.push('<div class="d-section"><h3>执行摘要</h3><div class="d-box' + (p.status === "integrated" ? " ok" : "") + '">' + esc(p.summary) + '</div></div>');
     if (p.objective) sections.push('<div class="d-section"><h3>目标 Objective</h3><div class="d-box">' + esc(p.objective) + '</div></div>');

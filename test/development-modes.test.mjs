@@ -1656,6 +1656,10 @@ test("sprint lifecycle emits packet_ready and packet_integrated A2A events route
     assert.equal(pkt.a2aNotification.event, "packet_ready");
     assert.equal(pkt.a2aNotification.routedBy, "owner");
     assert.equal(pkt.a2aNotification.owner, "alice@example.com");
+    assert.equal(pkt.a2aLog.length, 1, JSON.stringify(pkt.a2aLog));
+    assert.equal(pkt.a2aLog[0].event, "packet_ready");
+    assert.equal(pkt.a2aLog[0].ok, true);
+    assert.equal(pkt.a2aLog[0].attempt, 1);
 
     r = await runSprintCli(["integrate", "--id", "lifecycle-a2a", "--dir", store], { fetch });
     assert.equal(r.code, 0, JSON.stringify(r));
@@ -1672,6 +1676,24 @@ test("sprint lifecycle emits packet_ready and packet_integrated A2A events route
     assert.equal(pkt.a2aNotification.event, "packet_integrated");
     assert.equal(pkt.a2aNotification.routedBy, "owner");
     assert.equal(pkt.a2aNotification.endpoint, "http://owner-alice.local:19091");
+    assert.equal(pkt.a2aLog.length, 2, JSON.stringify(pkt.a2aLog));
+    assert.deepEqual(pkt.a2aLog.map((entry) => entry.event), ["packet_ready", "packet_integrated"]);
+    assert.equal(pkt.a2aLog[1].ok, true);
+
+    // Manual resend records another audit entry and reuses the owner route.
+    r = await runSprintCli(["notify", "--id", "lifecycle-a2a", "--packet", pkt.id, "--event", "packet_integrated", "--dir", store], { fetch });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.delivered, true);
+    assert.equal(r.out.a2aLogCount, 3);
+    assert.deepEqual(events.map((e) => e.event), ["packet_ready", "packet_integrated", "packet_integrated"]);
+    shown = await runSprintCli(["show", "--id", "lifecycle-a2a", "--dir", store]);
+    pkt = shown.out.packets[0];
+    assert.equal(pkt.a2aLog.length, 3, JSON.stringify(pkt.a2aLog));
+    assert.equal(pkt.a2aLog[2].event, "packet_integrated");
+    assert.equal(pkt.a2aNotification.event, "packet_integrated");
+
+    r = await runSprintCli(["notify", "--id", "lifecycle-a2a", "--packet", pkt.id, "--event", "not_an_event", "--dir", store]);
+    assert.equal(r.code, 2);
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
     fs.rmSync(store, { recursive: true, force: true });
