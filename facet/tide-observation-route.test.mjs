@@ -83,6 +83,7 @@ test("GET /api/tide/observation returns unified snapshots from the client", asyn
         snapshots: [
           snapshot("2026-12-27", "tide.done_cards", 80),
           snapshot("2026-12-27", "tide.sessions", 100),
+          snapshot("2026-12-27", "host.disk_free_pct", 12.3),
         ],
       };
     },
@@ -98,6 +99,8 @@ test("GET /api/tide/observation returns unified snapshots from the client", asyn
     assert.equal(body.catalog_digests[0], "digest-abc-123");
     assert.equal(body.days.length, 1);
     assert.equal(body.days[0].values["tide.done_cards"], 80);
+    assert.equal(body.days[0].values["host.disk_free_pct"], undefined);
+    assert.equal(body.snapshot_count, 2);
     assert.ok(seenParams.from && seenParams.to && seenParams.tenant);
     assert.equal(seenParams.from <= seenParams.to, true);
   });

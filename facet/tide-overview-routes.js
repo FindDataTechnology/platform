@@ -1065,9 +1065,18 @@ export function registerTideOverviewRoutes(app, {
       return;
     }
     const allowed = new Set(state?.definitions ?? []);
-    const snapshots = allowed.size
-      ? result.snapshots.filter((s) => allowed.has(s.definition_id))
-      : result.snapshots;
+    // bench_obs may host multiple domain catalogs (platform/tide/collab...).
+    // This read face is Tide-only: keep Tide/retro definitions returned by the
+    // Tide-domain catalog plus the legacy namespace prefix fallback.
+    const tideDefinitionIds = new Set(
+      (Array.isArray(defsBody?.definitions) ? defsBody.definitions : [])
+        .map((d) => d?.id)
+        .filter(Boolean),
+    );
+    const isTideDefinition = (id) =>
+      tideDefinitionIds.has(id) || /^(tide|retro)\./.test(String(id ?? ""));
+    let snapshots = result.snapshots.filter((s) => isTideDefinition(s?.definition_id));
+    if (allowed.size) snapshots = snapshots.filter((s) => allowed.has(s.definition_id));
     res.status(200).json(summarizeObservation({
       snapshots,
       definitions: Array.isArray(defsBody?.definitions) ? defsBody.definitions : [],
