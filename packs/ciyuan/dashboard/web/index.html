@@ -3,121 +3,221 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>萬星词元</title>
+<title>萬星词元 · 管理看板</title>
 <style>
   :root {
-    --bg: #0e1117;
-    --panel: #161b24;
-    --panel-2: #1c2330;
-    --line: #2a3342;
-    --text: #eef2f7;
-    --dim: #9aa8ba;
-    --accent: #6db8ff;
-    --accent-soft: #182b40;
+    --bg: #0e1117; --panel: #161b24; --panel-2: #1c2330; --line: #2a3342;
+    --text: #eef2f7; --dim: #9aa8ba; --accent: #6db8ff; --accent-soft: #182b40;
+    --green: #4ade80; --amber: #fbbf24; --red: #f87171;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }
-  body {
-    padding: 22px 24px 18px;
-    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
-  }
+  body { padding: 22px 24px 18px; font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; }
   .wrap { max-width: 1080px; margin: 0 auto; }
   header { border-bottom: 1px solid var(--line); padding-bottom: 16px; margin-bottom: 18px; }
   .eyebrow { color: var(--accent); font-size: 11px; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 4px; }
-  h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: 0.5px; font-weight: 800; }
+  h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: .5px; font-weight: 800; }
   .sub { color: var(--dim); margin: 0 0 12px; font-size: 13.5px; line-height: 1.65; max-width: 980px; }
-  .badges { display: flex; flex-wrap: wrap; gap: 7px; }
-  .badge {
-    background: var(--accent-soft); color: var(--accent);
-    border: 1px solid var(--line); border-radius: 999px;
-    padding: 1px 10px; font-size: 12px; white-space: nowrap;
-  }
+  .badges { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+  .badge { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--line); border-radius: 999px; padding: 1px 10px; font-size: 12px; white-space: nowrap; }
   .badge.soft { background: var(--panel); color: var(--dim); }
+  .badge.ok { color: var(--green); } .badge.warn { color: var(--amber); } .badge.bad { color: var(--red); }
+  .btn { margin-left: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 7px; padding: 4px 11px; font-size: 12px; cursor: pointer; }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 9px; margin: 0 0 14px; }
-  .kpi {
-    background: var(--panel); border: 1px solid var(--line); border-radius: 9px;
-    padding: 10px 12px; min-width: 0;
-  }
+  .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; min-width: 0; }
   .kpi .k-label { color: var(--dim); font-size: 11.5px; line-height: 1.4; }
   .kpi .k-value { color: var(--text); font-size: 22px; font-weight: 800; line-height: 1.25; margin-top: 2px; font-variant-numeric: tabular-nums; }
   .kpi .k-hint { color: var(--dim); font-size: 11px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .toc { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 18px; }
-  .toc a {
-    color: var(--dim); text-decoration: none; font-size: 12px; line-height: 1.6;
-    background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px;
-  }
-  .toc a:hover, .toc a:focus-visible { color: var(--accent); border-color: var(--accent); outline: none; }
-  html { scroll-behavior: smooth; }
-  h2 { scroll-margin-top: 12px; }
-  h2 {
-    display: flex; align-items: center; gap: 10px;
-    font-size: 14px; margin: 0 0 11px; color: var(--dim); font-weight: 700; letter-spacing: 1px;
-  }
+  h2 { display: flex; align-items: center; gap: 10px; font-size: 14px; margin: 0 0 11px; color: var(--dim); font-weight: 700; letter-spacing: 1px; }
   h2::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-bottom: 18px; }
-  .grid.wide { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); }
-  .card {
-    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
-    padding: 14px 15px 13px; position: relative; min-width: 0;
-  }
-  .card::before {
-    content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px;
-    border-radius: 0 3px 3px 0; background: var(--accent);
-  }
-  .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
-  .role { font-size: 15px; font-weight: 800; word-break: break-word; }
-  .type { font-size: 11px; color: var(--accent); white-space: nowrap; }
-  .ref { color: var(--dim); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; margin-bottom: 8px; word-break: break-all; }
-  .card p { margin: 0 0 8px; color: var(--dim); font-size: 12.5px; line-height: 1.55; white-space: pre-line; }
-  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
-  .chip {
-    font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 10.5px; color: var(--accent);
-    background: var(--accent-soft); border-radius: 4px; padding: 0 6px;
-  }
-  .chip.plain { color: var(--dim); background: var(--panel-2); font-family: inherit; font-size: 11.5px; }
-  .meta-list { margin: 0 0 18px; padding: 0; list-style: none; display: grid; gap: 6px; }
-  .meta-list li {
-    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
-    padding: 8px 12px; color: var(--dim); font-size: 12.5px; line-height: 1.55;
-  }
-  .meta-list strong { color: var(--text); font-weight: 700; }
-  .notes {
-    background: color-mix(in srgb, var(--accent) 5%, var(--panel));
-    border: 1px solid var(--line); border-radius: 9px; padding: 12px 15px; margin-bottom: 16px;
-  }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 15px 13px; position: relative; min-width: 0; }
+  .card::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
+  .card h3 { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+  .card p, .card li { color: var(--dim); font-size: 12.5px; line-height: 1.6; }
+  .card ul { margin: 0; padding-left: 18px; }
+  .notes { background: color-mix(in srgb, var(--accent) 5%, var(--panel)); border: 1px solid var(--line); border-radius: 9px; padding: 12px 15px; margin-bottom: 16px; }
   .notes ul { margin: 0; padding-left: 18px; color: var(--dim); font-size: 13px; }
-  .notes li { margin: 2px 0; }
   .notes strong { color: var(--text); }
-  footer {
-    border-top: 1px solid var(--line); padding-top: 11px; color: var(--dim); font-size: 11.5px;
-    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px;
-  }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { text-align: left; color: var(--dim); font-weight: 600; font-size: 11px; letter-spacing: .5px; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); }
+  td { padding: 6px 8px 6px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); color: var(--text); }
+  tr:last-child td { border-bottom: 0; }
+  .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; color: var(--dim); }
+  .pill { display: inline-block; border-radius: 999px; padding: 0 8px; font-size: 11px; background: var(--panel-2); color: var(--dim); }
+  .pill.ok { color: var(--green); } .pill.warn { color: var(--amber); } .pill.bad { color: var(--red); }
+  .gap { border: 1px solid color-mix(in srgb, var(--amber) 35%, var(--line)); background: color-mix(in srgb, var(--amber) 6%, var(--panel)); border-radius: 8px; padding: 8px 10px; margin-bottom: 7px; color: var(--dim); font-size: 12.5px; }
+  .gap strong { color: var(--amber); }
+  .empty { color: var(--dim); font-size: 12.5px; padding: 6px 0; }
+  .link { color: var(--accent); text-decoration: none; } .link:hover { text-decoration: underline; }
+  footer { border-top: 1px solid var(--line); padding-top: 11px; color: var(--dim); font-size: 11.5px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; }
   footer .live { color: var(--accent); }
-  @media (max-width: 720px) {
-    body { padding: 16px 14px; }
-    h1 { font-size: 22px; }
-    .grid, .grid.wide { grid-template-columns: 1fr; }
-  }
+  @media (max-width: 720px) { body { padding: 16px 14px; } h1 { font-size: 22px; } }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <div class="eyebrow">FACET BUILT-IN PACK · 管理看板</div>
-    <h1>萬星词元</h1>
-    <p class="sub">把萬星词元（sub2api）装进 FACET 基础层第七层：只读观测健康、账号池、分组、用量与余额摘要，提供「词元管理看板」、ciyuan-admin 只读技能与 ciyuan-admin 只读 MCP 桥接（4 个只读工具）。词元仍是独立服务，写操作回词元工作台；卸它只消展示面，不停词元服务、不删数据（显示态契约）。</p>
-    <div class="badges"><span class="badge">ciyuan</span><span class="badge">内置 Pack</span><span class="badge soft">category tool</span><span class="badge soft">visibility public</span><span class="badge soft">词元</span><span class="badge soft">萬星</span><span class="badge soft">基础设施</span><span class="badge soft">只读观测</span><span class="badge soft">sub2api</span><span class="badge soft">MCP</span></div>
+    <div class="eyebrow">FACET INFRA · LAYER 7 · READ-ONLY</div>
+    <h1>萬星词元 · 管理看板</h1>
+    <p class="sub">词元是独立服务：FACET 只按契约只读纳管健康、账号池、分组与用量摘要，不复制计费真源，不在本页修改任何配置。写操作请前往词元工作台。</p>
+    <div class="badges">
+      <span class="badge soft">v0.4 只读观测 + MCP 网关</span>
+      <span id="statusBadge" class="badge soft">加载中…</span>
+      <span id="checkedBadge" class="badge soft">等待快照</span>
+      <a id="workbenchLink" class="badge" href="#" target="_blank" rel="noopener" style="display:none">打开词元工作台</a>
+      <button id="refreshBtn" class="btn" type="button">刷新</button>
+    </div>
   </header>
-  <div class="kpis"><div class="kpi"><div class="k-label">技能</div><div class="k-value">1</div><div class="k-hint">skills</div></div><div class="kpi"><div class="k-label">岗位</div><div class="k-value">0</div><div class="k-hint">agents</div></div><div class="kpi"><div class="k-label">MCP 服务</div><div class="k-value">1</div><div class="k-hint">mcpServers</div></div><div class="kpi"><div class="k-label">声明工具</div><div class="k-value">4</div><div class="k-hint">allowTools</div></div></div>
-  <nav class="toc"><a href="#skills">技能</a><a href="#mcp">MCP 服务</a></nav>
-  <section id="skills"><h2>技能</h2><div class="grid"><div class="card"><div class="card-head"><span class="role">ciyuan-admin</span><span class="type">技能</span></div><p>萬星词元只读管理：查健康、账号池、分组、用量与余额摘要、只读边界与词元工作台入口。</p><div class="chips"><span class="chip plain">Bash(curl:*)</span><span class="chip plain">Bash(python3:*)</span><span class="chip plain">Bash(jq:*)</span></div></div></div></section>
-  <section id="mcp"><h2>MCP 服务</h2><div class="grid wide"><div class="card"><div class="card-head"><span class="role">ciyuan-admin</span><span class="type">4 个工具</span></div><div class="ref">ciyuan-admin</div><p>FACET 词元只读管理桥接（dashboard / ops / groups / accounts 四个只读投影工具，不含写操作）</p><div class="chips"><span class="chip">ciyuan_get_dashboard</span><span class="chip">ciyuan_get_ops_overview</span><span class="chip">ciyuan_list_groups</span><span class="chip">ciyuan_list_accounts</span></div></div></div></section>
-  
+
+  <div id="errorBox" class="gap" style="display:none"></div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="notes">
+    <ul>
+      <li><strong>边界：</strong>词元保持独立进程与数据；FACET 只从 <span class="mono">/api/infra/ciyuan/summary</span> 读同一份只读快照。</li>
+      <li><strong>写操作：</strong>账号、余额、API Key、分组、语音凭证都在词元工作台完成；本看板不提供写入口。</li>
+      <li><strong>缺口诚实：</strong>读不到的数据显示「—」，不补 0、不编造；具体原因列在「来源与缺口」。</li>
+      <li><strong>MCP 只读桥接：</strong>本 pack 声明 <span class="mono">ciyuan-admin</span>（4 个只读工具：dashboard / ops / groups / accounts），支持 operator stdio 与 <span class="mono">fd-mcp-gateway</span> 双通道；下方「MCP 桥接」卡片显示当前挂载快照，写操作仍回词元工作台。</li>
+    </ul>
+  </div>
+
+  <h2>MCP 桥接</h2>
+  <div class="card" id="mcpCard"><div class="empty">加载中…</div></div>
+
+  <h2>账号池</h2>
+  <div class="card" id="accountsCard"><div class="empty">加载中…</div></div>
+
+  <h2>分组</h2>
+  <div class="grid" id="groupsGrid"><div class="card"><div class="empty">加载中…</div></div></div>
+
+  <h2>来源与缺口</h2>
+  <div class="grid">
+    <div class="card" id="sourcesCard"><div class="empty">加载中…</div></div>
+    <div class="card" id="gapsCard"><div class="empty">加载中…</div></div>
+  </div>
+
   <footer>
-    <span>萬星词元 · packs/ciyuan</span>
-    <span class="live" id="facet-live-status">本页为静态管理看板：展示 Pack 声明内容与能力总览。</span>
+    <span>数据源：GET /api/infra/ciyuan/summary（与 #/infra 词元层同源）</span>
+    <span id="footerState">尚未加载</span>
+    <span class="live" id="facet-live-status">运行态快照待同步</span>
   </footer>
 </div>
+
+<script>
+(function () {
+  const statusMap = { ok: ["ok", "可用"], degraded: ["warn", "部分可用"], unconfigured: ["soft", "未配置"], unavailable: ["bad", "读不到"] };
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const fmtWhen = (v) => { if (!v) return "—"; const d = new Date(v); return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleString("zh-CN", { hour12: false }); };
+  function emptyText(text) { return '<div class="empty">' + esc(text) + "</div>"; }
+  function renderKpis(layer) {
+    const rows = Array.isArray(layer.summary) ? layer.summary : [];
+    $("kpis").innerHTML = rows.map((r) =>
+      '<div class="kpi"><div class="k-label">' + esc(r.label) + '</div><div class="k-value">' +
+      esc(r.value == null || r.value === "" ? "—" : r.value) + '</div>' +
+      (r.hint ? '<div class="k-hint" title="' + esc(r.hint) + '">' + esc(r.hint) + "</div>" : "") + "</div>"
+    ).join("");
+  }
+  function renderAccounts(layer) {
+    const d = layer.details || {};
+    const box = $("accountsCard");
+    if (!d.baseUrl) { box.innerHTML = emptyText("未配置词元地址：设置 FACET_CIYUAN_URL 后刷新。"); return; }
+    if (!d.stats) { box.innerHTML = emptyText(layer.status === "unavailable" ? "词元当前不可达；原因见「来源与缺口」。" : "词元在线，但管理只读面不可用；不编造账号数据。"); return; }
+    const items = (d.accounts && d.accounts.items) || [];
+    if (!items.length) { box.innerHTML = emptyText("当前没有可读的账号池记录。"); return; }
+    const rows = items.slice(0, 20).map((a) => {
+      const st = a.status === "active" ? "ok" : a.status === "error" ? "bad" : "soft";
+      return "<tr><td><strong>" + esc(a.name || ("#" + (a.id || "—"))) + '</strong><div class="mono">' + esc(a.type || "—") + "</div></td><td>" +
+        esc(a.platform || "—") + '</td><td><span class="pill ' + st + '">' + esc(a.status || "—") + "</span></td><td>" +
+        (a.schedulable === true ? "是" : a.schedulable === false ? "否" : "—") + "</td><td>" + esc(a.priority == null ? "—" : a.priority) + "</td></tr>";
+    }).join("");
+    const total = Number(d.accounts && d.accounts.total || items.length);
+    box.innerHTML = '<table><thead><tr><th>账号</th><th>平台</th><th>状态</th><th>可调度</th><th>优先级</th></tr></thead><tbody>' + rows +
+      "</tbody></table>" + (total > items.length ? '<div class="empty">共 ' + total + " 个账号，仅显示前 " + items.length + " 个；完整列表前往词元工作台。</div>" : "");
+  }
+  function renderGroups(layer) {
+    const groups = (layer.details && layer.details.groups) || [];
+    const box = $("groupsGrid");
+    if (!groups.length) { box.innerHTML = '<div class="card"><div class="empty">当前没有可读的分组（或管理读面不可用）。</div></div>'; return; }
+    box.innerHTML = '<div class="card"><table><thead><tr><th>分组</th><th>平台</th><th>倍率</th><th>状态</th></tr></thead><tbody>' +
+      groups.slice(0, 12).map((g) => "<tr><td><strong>" + esc(g.name || ("#" + (g.id || "—"))) + "</strong></td><td>" + esc(g.platform || "—") +
+        "</td><td>×" + esc(g.rateMultiplier == null ? "—" : g.rateMultiplier) + '</td><td><span class="pill ' + (g.status === "active" ? "ok" : "soft") + '">' +
+        esc(g.status || "—") + "</span></td></tr>").join("") + "</tbody></table>" +
+      (groups.length > 12 ? '<div class="empty">仅显示前 12 个，共 ' + groups.length + " 个。</div>" : "") + "</div>";
+  }
+  function renderMcp(layer) {
+    const b = layer.details && layer.details.mcpBinding;
+    const box = $("mcpCard");
+    if (!b) { box.innerHTML = emptyText("快照未携带 mcpBinding（未挂载或 FACET 版本较旧）。"); return; }
+    const tools = Array.isArray(b.tools) ? b.tools : [];
+    const servers = Array.isArray(b.servers) ? b.servers : [];
+    if (b.bound) {
+      box.innerHTML = "<p><span class=\"pill ok\">已挂载</span> <strong>" + esc(servers.join("、") || "ciyuan-admin") + "</strong> · " +
+        tools.length + " 个只读工具</p>" +
+        (tools.length ? "<p>" + tools.map((t) => "<span class=\"pill\">" + esc(t.name || t) + "</span>").join(" ") + "</p>" : "") +
+        "<p>operator stdio（<span class=\"mono\">~/.facet/mcp.json</span>）与 <span class=\"mono\">fd-mcp-gateway</span>（<span class=\"mono\">/mcp/ciyuan-admin</span>）共用同一只读桥接；写操作仍回词元工作台。</p>";
+    } else {
+      box.innerHTML = "<p><span class=\"pill warn\">未挂载</span> 当前快照没有检测到 ciyuan-admin 工具面。</p><p>把 <span class=\"mono\">deploy/facet-local.sh mcp-json</span> 输出加入 operator mcp.json（stdio），或在 FACET 仓执行 <span class=\"mono\">node scripts/ciyuan-gateway-register.mjs</span>（网关）。</p>";
+    }
+  }
+  function renderSourcesGaps(layer) {
+    const sources = Array.isArray(layer.sources) ? layer.sources : [];
+    $("sourcesCard").innerHTML = "<h3>来源</h3>" + (sources.length ? sources.map((s) => {
+      const tone = s.state === "ok" ? "ok" : s.state === "unavailable" ? "bad" : "soft";
+      return '<p><span class="pill ' + tone + '">' + esc(s.state || "—") + "</span> <strong>" + esc(s.label || s.id || "—") + "</strong>" +
+        (s.detail ? ' <span class="mono">' + esc(s.detail) + "</span>" : "") + "</p>";
+    }).join("") : emptyText("无来源信息。"));
+    const gaps = Array.isArray(layer.gaps) ? layer.gaps : [];
+    $("gapsCard").innerHTML = "<h3>缺口与提示</h3>" + (gaps.length ? gaps.map((g) =>
+      '<div class="gap"><strong>' + esc(g.code || "gap") + "</strong> — " + esc(g.message || "") + "</div>"
+    ).join("") : emptyText("当前没有登记缺口。"));
+  }
+  function render(layer) {
+    const sm = statusMap[layer.status] || ["soft", layer.status || "未知"];
+    const badge = $("statusBadge");
+    badge.className = "badge " + sm[0];
+    badge.textContent = "状态：" + sm[1];
+    $("checkedBadge").textContent = "检查于 " + fmtWhen(layer.details && layer.details.checkedAt);
+    const links = (layer.human && layer.human.links) || [];
+    const wb = links.find((l) => l.href);
+    const wbEl = $("workbenchLink");
+    if (wb) { wbEl.href = wb.href; wbEl.textContent = wb.label || "打开词元工作台"; wbEl.style.display = ""; } else { wbEl.style.display = "none"; }
+    $("errorBox").style.display = "none";
+    renderMcp(layer);
+    renderKpis(layer);
+    renderAccounts(layer);
+    renderGroups(layer);
+    renderSourcesGaps(layer);
+    $("footerState").textContent = "已加载 · " + fmtWhen(new Date().toISOString());
+  }
+  async function load() {
+    $("errorBox").style.display = "none";
+    $("footerState").textContent = "加载中…";
+    try {
+      const res = await fetch("/api/infra/ciyuan/summary", { cache: "no-store", credentials: "omit", headers: { accept: "application/json" } });
+      if (res.status === 401) throw new Error("未登录或登录已过期：请先登录 FACET（401）。");
+      if (!res.ok) throw new Error("读取快照失败：HTTP " + res.status);
+      const data = await res.json();
+      if (!data.ok || !data.layer) throw new Error("快照格式异常：" + (data.error || "missing layer"));
+      render(data.layer);
+    } catch (err) {
+      $("errorBox").style.display = "";
+      $("errorBox").innerHTML = "<strong>读取失败</strong> — " + esc(err && err.message ? err.message : String(err)) + "（未使用伪造数据）";
+      $("statusBadge").className = "badge bad";
+      $("statusBadge").textContent = "状态：读不到";
+      $("footerState").textContent = "加载失败";
+      ["mcpCard", "kpis", "accountsCard", "groupsGrid"].forEach((id) => { $(id).innerHTML = emptyText("暂无快照数据。"); });
+      $("sourcesCard").innerHTML = emptyText("暂无来源信息。");
+      $("gapsCard").innerHTML = emptyText("暂无缺口信息。");
+    }
+  }
+  $("refreshBtn").addEventListener("click", load);
+  load();
+})();
+</script>
 <script>
 (function () {
   var el = document.getElementById("facet-live-status");
