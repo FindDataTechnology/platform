@@ -60,7 +60,7 @@
 # 进入通道见 product-blueprints/README.md——本文件在人确认前只是提案箱里的草稿。
 #
 schema: product-blueprint/v1
-version: 6
+version: 7
 updated: 2026-12-29
 
 vision: >-
@@ -217,6 +217,14 @@ user_stories:
     status: draft
     roles: [r-domain-researcher]
     domains: [gov-politics]
+    links:
+      # 指针：契约形状解析/校验落在本仓 lib/entity-dossier.js（实体档案 + 判断信封；
+      # 出入边逐条出处、信封 fail-closed、可检验推翻条件、行动建议守卫）与
+      # lib/entity-dossier.test.mjs；场景判据在 scripts/test-gov-politics-stories.mjs 的
+      # us-gov-entity-dossier.acc-gov-9/10，使用合成契约样例 test/fixtures/gov/zhengxin-entity-dossier.json
+      #（显式标注非 virtual/zhengxin 实时回执）；status 保持 draft，不手改 verified。
+      changes:
+        - gov-politics-entity-dossier-evidence
     acceptance:
       - id: acc-gov-9
         given: virtual/zhengxin MCP 面
@@ -329,6 +337,13 @@ user_stories:
         given: 存在来源冲突的两条记录
         when: 查看时间线
         then: 冲突被并排标注（两来源各自读数），不静默丢弃其一
+    links:
+      # 指针：实现落在本仓 lib/entity-dossier-timeline.js（时间线展开：按时间升序 /
+      # 每条带归一化来源 / 条数与档案计数对照 / 来源冲突并排保留两侧读数）与
+      # lib/entity-dossier-timeline.test.mjs；场景判据在
+      # scripts/test-gov-politics-stories.mjs 的 us-gov-dossier-timeline.acc-gov-tl-1/2。
+      changes:
+        - gov-politics-dossier-timeline-evidence
 
   # ── 水位回退护栏与政策文件出处（2026-12-16 第三轮）──────────────────
 
@@ -384,6 +399,15 @@ uses:
     - KPIRow
 
 history:
+  - version: 7
+    date: '2026-12-29'
+    note: >-
+      补齐 us-gov-dossier-timeline 故事证据载体：新增 change gov-politics-dossier-timeline-evidence，
+      蓝图故事登记 links.changes 并由 acceptance.yaml 以 command-succeeds 绑定
+      scripts/test-gov-politics-stories.mjs 两条场景判据（acc-gov-tl-1 实体档案展开时间线：
+      事件按时间升序、每条带来源、条数与档案计数一致；acc-gov-tl-2 来源冲突两记录并排标注
+      两来源各自读数、不静默丢弃其一）；时间线实现 lib/entity-dossier-timeline.js 与单测 10/10
+      复跑通过；不改故事正文与 draft 状态（不手改 verified）。
   - version: 6
     date: '2026-12-29'
     note: >-
