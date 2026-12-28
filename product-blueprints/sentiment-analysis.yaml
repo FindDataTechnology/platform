@@ -6,7 +6,7 @@
 # serious-social 重写为智语真实定位。归属线待裁决（原登记在 lex/萬星 之间）。
 
 schema: product-blueprint/v1
-version: 16
+version: 17
 updated: '2026-12-29'
 vision: 舆情与评论分析团队把一批文本交给本服务，按条拿到情感评分：每条带逐字证据跨度（evidence_spans）与 打分时间（as_of），打分口径（prompt_version + model）随记录冻结可版本化回查；分数永远标注为模型分，
   不冒充公众情绪或事实判断。
@@ -344,6 +344,9 @@ user_stories:
     given: 声明为不落库的提交请求
     when: 提交并完成评分
     then: 评分结果可返回，原文不出现在后续任何回查面（按批次浏览查不到该原文）
+  links:
+    changes:
+    - sentiment-analysis-retention-policy-evidence
 - id: us-ss-score-confidence
   title: 每条评分带置信度读数，低置信单独可查
   as_a: 分析师
@@ -404,6 +407,9 @@ roles:
   name: 评测与口径维护者
   wants: 用金标集评测打分质量并跨版本对比，校准失效时能被机器标出
 history:
+- version: 17
+  date: '2026-12-29'
+  note: us-ss-retention-policy 挂 sentiment-analysis-retention-policy-evidence（story-evidence 收口）：2 条场景判据（任一提交入口可机读查看文本保留策略——get_retention_policy 返回默认 persist_text=true、保留 365 天自 scored_at 起算、persist_text=false 不落库原文说明及回查面清单，score_document / score_batch 均接受 persist_text 且记录标记 text_stored/text_retention_days/text_expires_at 与策略一致；声明 persist_text=false 的提交评分结果可返回，原文不落库且不出现在 get_score/list_scores/list_score_batches/get_score_batch/get_task_status/export_score_batch//review 等任何回查面，默认落库对照仍可查回全文）；恢复两份 domains.json sentiment 能力描述中被 3f748ef8c3 覆盖回落的文本保留策略与 persist_text 说明；status 保持 draft。
 - version: 16
   date: '2026-12-29'
   note: us-ss-language-coverage 挂 sentiment-analysis-language-coverage-evidence（story-evidence 收口）：2 条场景判据（中英混排批次逐条标注 language/language_coverage/language_detail，不覆盖条目 status=not_covered 且 score=null 非 0 分、不调模型不落库，混排低质明示 mixed_quality=low；全英文批次与 current_prompt_version 口径覆盖声明一致——声明 en=not_covered 时批次级 rejected=true/error=language_not_covered 并说明支持范围，逐条标注且零模型调用零落库）；status 保持 draft。

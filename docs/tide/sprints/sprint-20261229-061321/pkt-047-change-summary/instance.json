@@ -1,0 +1,153 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-047-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "收口 sentiment-analysis 故事 us-ss-retention-policy（待评分文本的保留期有明文与默认值）：恢复两份 domains.json 的 sentiment 能力描述中被 3f748ef8c3 覆盖回落的文本保留策略声明，新增 story-evidence change（acceptance.yaml 2 条 command-succeeds 场景 + 规格增量 + tasks）并在蓝图 us-ss-retention-policy.links.changes 登记（version 16→17，status 保持 draft）；acc-ss-ret-1 / acc-ss-ret-2 两条场景真跑通过，声明与蓝图 strict 校验通过。",
+    "changes": [
+      {
+        "area": "web/public/domains.json + facet/web/public/domains.json",
+        "description": "恢复 sentiment 能力 description / description_en 中的文本保留策略与 persist_text 说明（与 pkt-100 原句一致：get_retention_policy 可机读、默认落库原文保留 365 天自 scored_at 起算、score_document / score_batch 支持 persist_text=false 不落库且任何回查面不返回原文）。该段被平台整合提交 3f748ef8c3 覆盖回落，导致基线 acc-ss-ret-1 判据失败（fail: web/public/domains.json sentiment 能力未登记文本保留策略）；恢复后两份副本保持逐字节一致、JSON 合法。"
+      },
+      {
+        "area": "openspec/changes/sentiment-analysis-retention-policy-evidence/acceptance.yaml",
+        "description": "新增 2 条 command-succeeds 场景声明，覆盖 us-ss-retention-policy.acc-ss-ret-1 与 acc-ss-ret-2，target 指向 node scripts/test-sentiment-analysis-stories.mjs --story us-ss-retention-policy --scenario <id>，expect 为 pass。"
+      },
+      {
+        "area": "openspec/changes/sentiment-analysis-retention-policy-evidence/specs/sentiment-analysis-evidence/spec.md",
+        "description": "新增 us-ss-retention-policy 的证据口径规格增量：3 条 ADDED Requirement（保留策略可机读与两个提交入口 persist_text 标记一致；声明不落库的提交评分可返回且原文不出现在任何回查面；us-ss-retention-policy 场景声明与蓝图双侧登记），每条含真跑 Given/When/Then 判据，Requirement/Scenario 名称避开主规格既有同名条目。"
+      },
+      {
+        "area": "openspec/changes/sentiment-analysis-retention-policy-evidence/{proposal.md,tasks.md,tasks.yaml,.openspec.yaml}",
+        "description": "按既有 sentiment story-evidence change 结构补全提案（Why / Stories / What Changes / 判据口径 / 非目标 / Impact）、收口任务与 review_verify=combined 的 tasks.yaml（implement + verify 可执行判据），并写入 schema: spec-driven / created: 2026-12-29。"
+      },
+      {
+        "area": "product-blueprints/sentiment-analysis.yaml",
+        "description": "为 us-ss-retention-policy 追加 links.changes: [sentiment-analysis-retention-policy-evidence]（故事正文、acceptance 与 status: draft 保持不变）；version 16→17 并在 history 顶部追加版本 17 说明（含恢复两份 domains.json 声明的事实）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-047-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全对象实例：写入 summary、changes、verification（真实命令与输出）、risks、followUps 与 refs，status 由 draft 置为 review、version 置 1.0.0，并在 changelog 追加本次记录；保留 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-retention-policy --scenario acc-ss-ret-1",
+        "result": "修复前 fail（web/public/domains.json sentiment 能力未登记文本保留策略）；恢复两份 domains.json 后 exit 0：pass us-ss-retention-policy.acc-ss-ret-1: get_retention_policy 返回默认 persist_text=true、保留 365 天（自 scored_at 起算）与 persist_text=false 不落库说明；score_document / score_batch 均接受 persist_text，落库/不落库记录标记与策略一致（text_stored/text_retention_days/text_expires_at）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-retention-policy --scenario acc-ss-ret-2",
+        "result": "exit 0：pass us-ss-retention-policy.acc-ss-ret-2: 不落库提交（批量 ns-1/ns-top + 单篇 ns-single）评分结果均可返回且带 evidence_spans；直连 SQLite scores.text 为 NULL、task_items 无原文；get_score / list_scores / list_score_batches / get_score_batch / get_task_status / export(json,csv) / /review 全部查不到原文；默认落库对照 st-1 仍可取回全文",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs sentiment-analysis-retention-policy-evidence",
+        "result": "exit 0：sentiment-analysis-retention-policy-evidence: 2 scenario declaration(s) valid（两条 dotted 场景与蓝图 story/scenario 及 links.changes 双侧一致）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/sentiment-analysis.yaml",
+        "result": "exit 0：product-blueprints/sentiment-analysis.yaml: OK — 16 story(ies), version 17；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "/opt/homebrew/bin/openspec validate sentiment-analysis-retention-policy-evidence --strict",
+        "result": "exit 0：Change 'sentiment-analysis-retention-policy-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-market-annotations.mjs",
+        "result": "exit 0：tests 10 / pass 10 / fail 0（committed market-annotations.json full-file validate 通过，get_retention_policy / score_document / score_batch 注解声明完整）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'JSON.parse(web/public/domains.json); JSON.parse(facet/web/public/domains.json)' && cmp -s web/public/domains.json facet/web/public/domains.json",
+        "result": "exit 0：两份 domains.json JSON 合法且逐字节一致（恢复后的 retention 声明相同）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无输出（无空白错误）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-061321/pkt-047-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "实现本体位于兄弟仓 ~/finddata/fd-sentiment 工作树（retention.py 及 scoring.py / batch.py / server.py / storage.py / review_page.py 等改动未纳入本仓 git）；本包探针真跑的是该工作树的真实 MCP 工具面、真实 SQLite 落盘与 /review 渲染函数，不声称线上 finddatatech.cloud 服务已部署该能力。",
+      "两份 domains.json 的保留策略说明在平台整合提交 3f748ef8c3 中被覆盖回落；若后续再次由未包含该声明的源重新生成 domains.json，同一判据可能再次失败，需要在生成源侧固化该声明。",
+      "故事 us-ss-retention-policy 在 product-blueprints/sentiment-analysis.yaml 中保持 status=draft，本包只登记 links.changes 与 version/history，未手改 status；verified 由 Tide gate/verdict 按场景证据结算。",
+      "探针依赖兄弟仓 fd-sentiment/.venv 中的 fastmcp 与 FakeLLM 替身（可用 FD_SENTIMENT_ROOT / FD_SENTIMENT_PYTHON 指定）；串行连续跑全部场景时单次 fastmcp 探测偶发 20s 超时（环境性能波动，与本包无关），本包两条场景独立运行均 exit 0。",
+      "本会话未挂载 fd-memory 的 memory_query / memory_write_page 工具（本地 MCP 端点 127.0.0.1:49375 无可用 token，返回 401），未能按绑定检索/写回记忆页；结论已完整落盘在本次 openspec change 与 change-summary 中。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 按 acc-ss-ret-1 / acc-ss-ret-2 两条场景证据结算 us-ss-retention-policy 状态。",
+      "把文本保留策略声明补入 domains.json 的上游生成源（如存在），避免下次领域整合重新覆盖回落。",
+      "fd-sentiment 兄弟仓的保留策略实现改动需在该仓完成提交/部署后，对线上 get_retention_policy 与 persist_text=false 不落库路径做一次线上实测。",
+      "若后续环境挂载 fd-memory 工具，可在 scope=sprint-20261229-061321/pkt-047、metadata.change=sprint-20261229-061321 下补写本次变更摘要与验证证据。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "retention-policy-probe",
+      "path": "../../../../../scripts/sentiment-retention-policy-probe.py"
+    },
+    {
+      "id": "sentiment-stories-test",
+      "path": "../../../../../scripts/test-sentiment-analysis-stories.mjs"
+    },
+    {
+      "id": "retention-evidence-proposal",
+      "path": "../../../../../openspec/changes/sentiment-analysis-retention-policy-evidence/proposal.md"
+    },
+    {
+      "id": "retention-evidence-acceptance",
+      "path": "../../../../../openspec/changes/sentiment-analysis-retention-policy-evidence/acceptance.yaml"
+    },
+    {
+      "id": "retention-evidence-spec",
+      "path": "../../../../../openspec/changes/sentiment-analysis-retention-policy-evidence/specs/sentiment-analysis-evidence/spec.md"
+    },
+    {
+      "id": "sentiment-analysis-blueprint",
+      "path": "../../../../../product-blueprints/sentiment-analysis.yaml"
+    },
+    {
+      "id": "domains-public",
+      "path": "../../../../../web/public/domains.json"
+    },
+    {
+      "id": "facet-domains-public",
+      "path": "../../../../../facet/web/public/domains.json"
+    },
+    {
+      "id": "market-annotations",
+      "path": "../../../../../market-annotations.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-047 收口 us-ss-retention-policy（待评分文本的保留期有明文与默认值）：恢复两份 domains.json 被 3f748ef8c3 覆盖回落的保留策略声明，新增 sentiment-analysis-retention-policy-evidence change（acceptance.yaml/spec 增量/proposal/tasks）并登记 blueprint links.changes（version 16→17，status 保持 draft）；记录两条场景真跑与 strict/openspec/annotations 验证输出，status 置 review"
+    }
+  ]
+}
