@@ -57,7 +57,7 @@
 #
 # 首版落库 version 1；对解析字段的实质修订按版本纪律抬 version + 追加 history。
 schema: product-blueprint/v1
-version: 10
+version: 11
 updated: 2026-12-29
 
 vision: >-
@@ -136,6 +136,8 @@ user_stories:
     status: draft
     roles: [r-inv-analyst]
     domains: [investment-research]
+    links:
+      changes: [investment-research-alert-subscribe]
     acceptance:
       - id: acc-inv-alert-1
         given: fd-daas-mcp 已接入且 alerts_list_series 可列出目标系列（web/public/domains.json:1355-1360）
@@ -305,6 +307,20 @@ user_stories:
         then: 目标行为——被拒绝并明确提示「写入需要单独授权」；今天只有 faq 散文声明（:1254-1255），无带日期的拒绝回执（错误码 + 响应文本），拿到回执前本场景不可判过
 
 history:
+  - version: 11
+    date: 2026-12-29
+    note: >-
+      us-inv-alert-subscribe 挂 investment-research-alert-subscribe：仓内新增按系列告警订阅载体
+      （lib/investment-alert-subscribe.js + REST /api/investment-research/alert-subscriptions：
+      POST 建订阅返回 subscription_id；POST evaluate 规则命中触发推送，账本先行、推送 payload 与
+      站内信带 series {indicator,source}/series_key 与 subscription_id；GET status 读回每个订阅系列的
+      当前告警状态），server.js 最小注册；2026-12-29 经真实接线 buildWorkMcpPlan 活取 fd-daas-mcp
+      alerts_list_series（386 系列 / observations 320 个，目标 astock:000001_close latest_date=2026-11-18）
+      + 真实 loopback HTTP 路由 + 真实 SQLite 站内信 + 真实账本 bridge 重新采集带日期回执入档
+      openspec/changes/investment-research-alert-subscribe/receipts/alert-subscribe-2026-12-29.json；
+      acc-inv-alert-1/acc-inv-alert-2 判据入 scripts/test-investment-research-stories.mjs。2026-12-29 实测
+      fd-daas-mcp tools/list 只有只读告警工具、无 alerts_subscribe（回执记 alerts_subscribe_tool_exposed=false），
+      订阅/触发/状态读取载体落在本仓平台侧；故事正文/验收/status 保持 draft，不手改 verified。
   - version: 10
     date: 2026-12-29
     note: >-
