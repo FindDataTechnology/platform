@@ -1,0 +1,184 @@
+{
+  "schema": "marketing-signal-to-lead-campaign-receipt/v1",
+  "story": "us-mkt-signal-to-lead-campaign",
+  "scenario": "acc-mkt-chain-2",
+  "receipt_date": "2026-12-28",
+  "captured_at": "2026-12-28T00:09:18.193Z",
+  "captured_at_local": "2026-12-28T08:09:18.193+08:00",
+  "provenance": {
+    "kind": "live-mcp-call+local-sqlite-run",
+    "note": "实时调用 mcp.finddatatech.cloud/marketing-signals/mcp 的 signals_recent 取真实信号行；再在本机临时 SQLite 文件跑真实 CLI 完成信号→线索→战役复盘并回查。是「线上只读信号 + 本地落库链路」的真实回执，不是生产 CRM 回执。",
+    "mcp_endpoint": "https://mcp.finddatatech.cloud/marketing-signals/mcp",
+    "mcp_server": "fd-mcp-gateway:marketing-signals",
+    "mcp_server_version": "0.1.0",
+    "mcp_protocol_version": "2025-06-18",
+    "tool": "signals_recent",
+    "tool_args": {
+      "limit_per_source": 5
+    },
+    "call_attempts": [
+      {
+        "args": {
+          "limit_per_source": 5
+        },
+        "ok": true
+      }
+    ],
+    "tools_listed": [
+      "signals_recent",
+      "signals_by_entity"
+    ],
+    "mcp_captured_at": "2026-12-28T00:09:18.193Z",
+    "source_failures": [
+      {
+        "source": "ted-notices",
+        "reason": "URLError: <urlopen error [Errno 111] Connection refused>"
+      }
+    ],
+    "upstream_count": 5,
+    "upstream_note": "只陈述可查公开事实；无对外触达能力。",
+    "database": "本机临时 SQLite 文件（node:sqlite 真实落盘，采集后已删除）",
+    "cli_entry": "scripts/marketing-lead-campaign.mjs convert / lookup"
+  },
+  "signal": {
+    "upstream": {
+      "source": "worldbank-procnotices",
+      "entity": "Kenya·Kenya Digital Economy Acceleration Proje",
+      "event": "采购公告：Framework Agreement for Provision of Broadband Internet Capa",
+      "date": "2026-12-16",
+      "line": "wire",
+      "capability": "世行采购：柏讯·开放数据 / 行业数据",
+      "signal": "采购公告：Framework Agreement for Provision o|2026-12-16|worldbank-procnotices",
+      "detail": {
+        "project_id": "P170941",
+        "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+      }
+    },
+    "normalized": {
+      "source": "worldbank-procnotices",
+      "entity": "Kenya·Kenya Digital Economy Acceleration Proje",
+      "event": "采购公告：Framework Agreement for Provision of Broadband Internet Capa",
+      "date": "2026-12-16",
+      "line": "wire",
+      "capability": "世行采购：柏讯·开放数据 / 行业数据",
+      "key": "采购公告：Framework Agreement for Provision o|2026-12-16|worldbank-procnotices",
+      "detail": {
+        "project_id": "P170941",
+        "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+      },
+      "fingerprint": "a3b7d96ae2919990",
+      "signal_ref": "sig_a3b7d96ae2919990"
+    }
+  },
+  "lead": {
+    "lead_id": "lead_fad4a65c-0ae4-4c74-99fe-36feb70077e1",
+    "name": "Kenya·Kenya Digital Economy Acceleration Proje · 采购公告：Framework Agreement for Provision of Broadband Internet Capa",
+    "signal_ref": "sig_a3b7d96ae2919990",
+    "source": "worldbank-procnotices",
+    "status": "new",
+    "status_label": "新",
+    "campaign_id": "camp_c3698dd0-04db-4cff-a4f5-1e48fe11c078",
+    "created_at": "2026-12-28T00:09:18.193Z",
+    "updated_at": "2026-12-28T00:09:18.193Z",
+    "status_updated_at": "2026-12-28T00:09:18.193Z"
+  },
+  "campaign": {
+    "campaign_id": "camp_c3698dd0-04db-4cff-a4f5-1e48fe11c078",
+    "name": "2026Q4 金融合规拓展",
+    "created_at": "2026-12-28T00:09:18.193Z",
+    "created": true,
+    "lead_count": 1,
+    "by_status": {
+      "new": 1,
+      "following_up": 0,
+      "closed": 0
+    }
+  },
+  "campaign_review": {
+    "review_id": "mrv_100838fa-4026-4cf7-976e-36b772ce5a12",
+    "schema": "marketing-lead-campaign-review/v1",
+    "campaign_id": "camp_c3698dd0-04db-4cff-a4f5-1e48fe11c078",
+    "campaign_name": "2026Q4 金融合规拓展",
+    "lead_id": "lead_fad4a65c-0ae4-4c74-99fe-36feb70077e1",
+    "signal_ref": "sig_a3b7d96ae2919990",
+    "signal_fingerprint": "a3b7d96ae2919990",
+    "lead_count": 1,
+    "by_status": {
+      "new": 1,
+      "following_up": 0,
+      "closed": 0
+    },
+    "generated_at": "2026-12-28T00:09:18.193Z",
+    "leads": [
+      {
+        "lead_id": "lead_fad4a65c-0ae4-4c74-99fe-36feb70077e1",
+        "name": "Kenya·Kenya Digital Economy Acceleration Proje · 采购公告：Framework Agreement for Provision of Broadband Internet Capa",
+        "status": "new",
+        "status_label": "新",
+        "signal_ref": "sig_a3b7d96ae2919990",
+        "created_at": "2026-12-28T00:09:18.193Z"
+      }
+    ]
+  },
+  "segments": {
+    "signal": {
+      "source": "worldbank-procnotices",
+      "entity": "Kenya·Kenya Digital Economy Acceleration Proje",
+      "event": "采购公告：Framework Agreement for Provision of Broadband Internet Capa",
+      "date": "2026-12-16",
+      "fingerprint": "a3b7d96ae2919990",
+      "signal_ref": "sig_a3b7d96ae2919990"
+    },
+    "lead": {
+      "lead_id": "lead_fad4a65c-0ae4-4c74-99fe-36feb70077e1",
+      "name": "Kenya·Kenya Digital Economy Acceleration Proje · 采购公告：Framework Agreement for Provision of Broadband Internet Capa",
+      "status": "new",
+      "status_label": "新",
+      "signal_ref": "sig_a3b7d96ae2919990",
+      "campaign_id": "camp_c3698dd0-04db-4cff-a4f5-1e48fe11c078"
+    },
+    "campaign": {
+      "campaign_id": "camp_c3698dd0-04db-4cff-a4f5-1e48fe11c078",
+      "name": "2026Q4 金融合规拓展",
+      "review_id": "mrv_100838fa-4026-4cf7-976e-36b772ce5a12",
+      "lead_count": 1,
+      "by_status": {
+        "new": 1,
+        "following_up": 0,
+        "closed": 0
+      },
+      "generated_at": "2026-12-28T00:09:18.193Z"
+    }
+  },
+  "lookup": {
+    "readback_note": "独立 CLI 子进程重新打开同一个 SQLite 文件回查（非同一进程缓存）",
+    "by_review_id": {
+      "ok": true,
+      "matched": true,
+      "lead_id": "lead_fad4a65c-0ae4-4c74-99fe-36feb70077e1",
+      "campaign_id": "camp_c3698dd0-04db-4cff-a4f5-1e48fe11c078",
+      "review_id": "mrv_100838fa-4026-4cf7-976e-36b772ce5a12",
+      "signal_ref": "sig_a3b7d96ae2919990"
+    },
+    "by_lead_id": {
+      "ok": true,
+      "matched": true,
+      "review_id": "mrv_100838fa-4026-4cf7-976e-36b772ce5a12",
+      "signal_fingerprint": "a3b7d96ae2919990"
+    },
+    "by_signal_ref": {
+      "ok": true,
+      "matched": true,
+      "lead_id": "lead_fad4a65c-0ae4-4c74-99fe-36feb70077e1"
+    }
+  },
+  "invariants": {
+    "reconvert_deduplicated": true,
+    "reconvert_same_lead_id": true,
+    "reconvert_same_review_id": true,
+    "lead_count_after_reconvert": 1,
+    "lookup_by_review_id_matched": true,
+    "lookup_by_lead_id_matched": true,
+    "lookup_by_signal_ref_matched": true
+  }
+}
