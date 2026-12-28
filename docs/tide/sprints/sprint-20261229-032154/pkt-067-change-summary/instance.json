@@ -1,0 +1,156 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-067-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "收口投研故事 us-inv-alert-backtest（告警规则可先回放历史再启用）：前序 pkt-021 已落地回放实现（lib/investment-alert-backtest.js + REST 路由 + 12 条单测/路由测试 + 场景探针），但蓝图故事 links.changes 为空且无载体 change，实时缺口扫描仍判 gap。本包补齐 story-evidence 载体 change（acceptance.yaml 2 条场景声明 + proposal/spec/tasks）、2026-12-29 经真实 loopback HTTP 路由生成的带日期回执（完整回放触发 3 次；删 3 天缺口后回放明报缺失区间并标注「基于不完整数据」；notifications_sent 恒 0），把两条场景判据升级为「回执结构断言 + 负例自证 + 真实 loopback HTTP 复跑」，并在蓝图 us-inv-alert-backtest.links.changes 登记该 change（version 9→10，status 保持 draft，不手改 verified）。",
+    "changes": [
+      {
+        "area": "scripts/capture-investment-research-alert-backtest.mjs；openspec/changes/investment-research-alert-backtest-evidence/receipts/alert-backtest-2026-12-29.json",
+        "description": "新增可复跑回执采集脚本：起真实 loopback HTTP 路由（真实 registerInvestmentAlertBacktestRoutes + 真实 AlertHistoryArchive），经 POST /api/investment-research/alert-history 写入 2026-01-01..2026-01-10 固定日观测（10,11,12,15,13,9,12,16,18,11）→ POST /api/investment-research/alert-backtest 回放 gt 13（触发 3 次：01-04=15、01-08=16、01-09=18）→ POST /api/investment-research/alert-history/remove-range 删除 2026-01-05..2026-01-07（3 天）模拟缺口 → POST /api/investment-research/alert-backtest/coverage 与再次回放（missing 明报缺失区间、complete=false、count_note/trigger_count_label 标注「基于不完整数据」）；全程 notifications_sent=0、注入 notify/deliver 回调 0 次、回放库 import 数 0 且不引用通知/投递模块；写出带日期回执 alert-backtest-2026-12-29.json。"
+      },
+      {
+        "area": "scripts/test-investment-research-stories.mjs",
+        "description": "升级 us-inv-alert-backtest.acc-inv-bt-1 / acc-inv-bt-2 判据：读取带日期回执（兼容 openspec/changes 活跃路径与 archive 归档路径）做结构断言（回执日期/schema/story/transport=loopback-http、完整回放触发次数/时点/摘要/无通知、缺口删 3 条、缺数据回放缺失区间与不完整标注、通知回调 0 次、回放库 import 0）；对回执做负例自证（去日期/改日期、改时点、清空摘要、通知数改 1、回调数改 1、import 数改 1、complete 改 true、去掉不完整标注、抹掉缺失区间、缺口 removed 改 0 均判红）；并用回执输入经真实 loopback HTTP 路由复跑真实 lib + 路由（替代原进程内假 req/res 直调），与回执双路径一致；保留 judgeAlertBacktestComplete / judgeAlertBacktestIncomplete 判据本体。"
+      },
+      {
+        "area": "openspec/changes/investment-research-alert-backtest-evidence/*",
+        "description": "新增 story-evidence 载体 change：.openspec.yaml、acceptance.yaml（2 条 command-succeeds 场景声明指向 node scripts/test-investment-research-stories.mjs --story us-inv-alert-backtest --scenario acc-inv-bt-1|acc-inv-bt-2）、proposal.md（Why/What Changes/判据口径/Non-goals/Impact）、specs/investment-research-alert-backtest-evidence/spec.md（3 条 Requirement 各带场景）、tasks.md（勾选清单与验证记录）、tasks.yaml（implement/verify 任务与文件白名单，review_verify: combined）、receipts/alert-backtest-2026-12-29.json。不改回放实现与历史归档；openspec/specs 主规格合入留给 Tide closeout。"
+      },
+      {
+        "area": "product-blueprints/investment-research.yaml",
+        "description": "在 us-inv-alert-backtest 登记 links.changes: [investment-research-alert-backtest-evidence]，version 9→10，updated 2026-12-29，追加 history v10 记录本轮证据载体与 2026-12-29 带日期回执；故事正文、acceptance 两条 Given/When/Then 与 status: draft 均保持不变，不手改 verified。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-067-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（summary/changes/verification/risks/followUps、refs、changelog），status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/capture-investment-research-alert-backtest.mjs",
+        "result": "captured openspec/changes/investment-research-alert-backtest-evidence/receipts/alert-backtest-2026-12-29.json date=2026-12-29 complete_triggers=3 incomplete_triggers=3（基于不完整数据） missing_days=3 notifications_sent=0（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/investment-alert-backtest.test.mjs server/routes/investment-alert-backtest.test.js",
+        "result": "tests 12 / pass 12 / fail 0（含 acc-inv-bt-1、acc-inv-bt-2 单测与真实 loopback HTTP 端到端回放）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --story us-inv-alert-backtest --scenario acc-inv-bt-1",
+        "result": "pass us-inv-alert-backtest.acc-inv-bt-1: 回执 date=2026-12-29（loopback-http）：完整回放 2026-01-01..2026-01-10 gt 13 触发 3 次（01-04/01-08/01-09，15/16/18），逐条带时点+内容摘要；notifications_sent=0 且通知回调 0 次、回放库无 import/无通知引用；真实 loopback HTTP 路由复跑一致；负例均判红（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --story us-inv-alert-backtest --scenario acc-inv-bt-2",
+        "result": "pass us-inv-alert-backtest.acc-inv-bt-2: 回执 date=2026-12-29（loopback-http）：缺 01-05~01-07（3 天）后回放 missing 列出缺失区间 + missing_summary 明报；trigger_count=3 且 count_note/trigger_count_label 注明「基于不完整数据」；真实 loopback HTTP 路由复跑一致；负例均判红（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --all",
+        "result": "14 条投研场景判据全 pass（2 first-run + 2 series-lookup + 2 agent-wiring + 2 alert-backtest + 2 alert-delivery-log + 2 dashboard-caliber + 2 readonly-write-guard），退出码 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs investment-research-alert-backtest-evidence",
+        "result": "investment-research-alert-backtest-evidence: 2 scenario declaration(s) valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/investment-research.yaml",
+        "result": "product-blueprints/investment-research.yaml: OK — 10 story(ies), version 10；✔ strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate investment-research-alert-backtest-evidence --strict",
+        "result": "Change 'investment-research-alert-backtest-evidence' is valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --check scripts/capture-investment-research-alert-backtest.mjs && node --check scripts/test-investment-research-stories.mjs && git diff --check",
+        "result": "SYNTAX_OK；git diff --check 退出码 0（无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "未修改回放实现本身（lib/investment-alert-backtest.js / server/routes/investment-alert-backtest.js / server.js），本包仅补证据载体与回执/探针；回放的历史档案为进程内内存实现（前序 pkt-021 既定形态），重启不保留。",
+      "故事 us-inv-alert-backtest 的 status 保持 draft（按约束不手改 verified）；故事裁定由 Tide gate/verdict 按本 change 的 acceptance.yaml 场景证据结算。",
+      "未运行全量单测套件（仓库约定只跑与改动直接相关测试与分片）；仓库基线 test/rbac-host-wire.test.mjs 在本包改动前已因其他并行包漂移失败（unmapped host writes 与本包无关），本包未触碰 RBAC 路由清单。",
+      "openspec change 尚为活跃状态（未归档）：归档与主规格合并（openspec/specs/investment-research-alert-backtest-evidence）留给 Tide closeout；探针已兼容归档后回执路径解析。",
+      "工作树中 .facet-acp-sessions.json 为会话启动时环境自带的既有修改，不属于本工作包改动。"
+    ],
+    "followUps": [
+      "Tide closeout 执行 openspec archive investment-research-alert-backtest-evidence --yes：把 change 移入 openspec/changes/archive/2026-12-29-investment-research-alert-backtest-evidence/ 并合并主规格；归档后复跑两条场景判据确认 archive 回执路径解析正常。",
+      "若后续要让回放覆盖外部 fd-daas-mcp 活取历史序列，可把 AlertHistoryArchive 接入真实取数适配器（REST 面已支持注入 alertHistoryArchive）。",
+      "若前端需要回放结果可视化，可基于 POST /api/investment-research/alert-backtest 的 triggers[] / missing[] / trigger_count_label 渲染。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "alert-backtest-lib",
+      "path": "../../../../../lib/investment-alert-backtest.js"
+    },
+    {
+      "id": "alert-backtest-route",
+      "path": "../../../../../server/routes/investment-alert-backtest.js"
+    },
+    {
+      "id": "alert-backtest-lib-test",
+      "path": "../../../../../lib/investment-alert-backtest.test.mjs"
+    },
+    {
+      "id": "alert-backtest-route-test",
+      "path": "../../../../../server/routes/investment-alert-backtest.test.js"
+    },
+    {
+      "id": "alert-backtest-capture",
+      "path": "../../../../../scripts/capture-investment-research-alert-backtest.mjs"
+    },
+    {
+      "id": "alert-backtest-receipt",
+      "path": "../../../../../openspec/changes/investment-research-alert-backtest-evidence/receipts/alert-backtest-2026-12-29.json"
+    },
+    {
+      "id": "alert-backtest-change-proposal",
+      "path": "../../../../../openspec/changes/investment-research-alert-backtest-evidence/proposal.md"
+    },
+    {
+      "id": "alert-backtest-acceptance-decl",
+      "path": "../../../../../openspec/changes/investment-research-alert-backtest-evidence/acceptance.yaml"
+    },
+    {
+      "id": "alert-backtest-spec",
+      "path": "../../../../../openspec/changes/investment-research-alert-backtest-evidence/specs/investment-research-alert-backtest-evidence/spec.md"
+    },
+    {
+      "id": "investment-stories-probe",
+      "path": "../../../../../scripts/test-investment-research-stories.mjs"
+    },
+    {
+      "id": "investment-research-blueprint",
+      "path": "../../../../../product-blueprints/investment-research.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-067 收口 us-inv-alert-backtest：核验既有回放实现（12 条单测/路由测试全过），新增 2026-12-29 真实 loopback HTTP 带日期回执与采集脚本，升级 acc-inv-bt-1/2 判据为回执断言+负例自证+真实路由复跑，新增 carrier change investment-research-alert-backtest-evidence（acceptance.yaml 2 条场景声明）并在 product-blueprints/investment-research.yaml 登记 links.changes（version 9→10，history v10，status 保持 draft），填入真实验证输出与 refs，status 置 review"
+    }
+  ]
+}

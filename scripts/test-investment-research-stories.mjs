@@ -89,6 +89,19 @@ const READONLY_GUARD_RECEIPT_FILE = (() => {
   return active;
 })();
 const READONLY_GUARD_RECEIPT_DATE = "2026-12-29";
+const ALERT_BACKTEST_STORY = "us-inv-alert-backtest";
+const ALERT_BACKTEST_RECEIPT_REL = "receipts/alert-backtest-2026-12-29.json";
+const ALERT_BACKTEST_RECEIPT_FILE = (() => {
+  const active = `openspec/changes/investment-research-alert-backtest-evidence/${ALERT_BACKTEST_RECEIPT_REL}`;
+  if (existsSync(path.join(ROOT, active))) return active;
+  try {
+    const dir = readdirSync(path.join(ROOT, "openspec", "changes", "archive"))
+      .find((n) => n.endsWith("-investment-research-alert-backtest-evidence"));
+    if (dir) return `openspec/changes/archive/${dir}/${ALERT_BACKTEST_RECEIPT_REL}`;
+  } catch { /* archive dir not present yet */ }
+  return active;
+})();
+const ALERT_BACKTEST_RECEIPT_DATE = "2026-12-29";
 const AGENT_CAPABILITY_SET = {
   schema: "capability-set/1",
   selected: [
@@ -709,23 +722,94 @@ const BT_EXPECTED_TS = [
   "2026-01-09T00:00:00.000Z",
 ];
 
-function alertBacktestRouteHarness(archive, extraCtx = {}) {
+async function alertBacktestRouteHarness(archive, extraCtx = {}) {
   const routes = { get: {}, post: {} };
   const app = {
     get: (p, h) => { routes.get[p] = h; },
     post: (p, h) => { routes.post[p] = h; },
   };
   registerInvestmentAlertBacktestRoutes({ app, alertHistoryArchive: archive, ...extraCtx });
-  return (method, p, body = {}) => {
-    let statusCode = 200;
-    let json;
-    const res = {
-      status(code) { statusCode = code; return this; },
-      json(payload) { json = payload; return this; },
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, "http://127.0.0.1");
+    const send = {
+      status(code) { res.statusCode = code; return this; },
+      json(payload) {
+        res.setHeader("content-type", "application/json; charset=utf-8");
+        res.end(JSON.stringify(payload));
+        return this;
+      },
     };
-    routes[method][p]({ query: {}, body }, res);
-    return { statusCode, body: json };
+    let raw = "";
+    req.on("data", (chunk) => { raw += chunk; });
+    req.on("end", () => {
+      let body = {};
+      try { body = raw ? JSON.parse(raw) : {}; } catch { body = {}; }
+      const handler = routes[req.method.toLowerCase()]?.[url.pathname];
+      if (!handler) {
+        res.statusCode = 404;
+        res.end();
+        return;
+      }
+      handler({ query: Object.fromEntries(url.searchParams.entries()), body }, send);
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}/api/investment-research`;
+  const call = async (method, p, body) => {
+    const res = await fetch(`${base}${p}`, {
+      method: method.toUpperCase(),
+      headers: { "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { statusCode: res.status, body: await res.json() };
   };
+  return { call, close: () => new Promise((resolve) => server.close(resolve)) };
+}
+
+function loadAlertBacktestReceipt() {
+  try {
+    return load(ALERT_BACKTEST_RECEIPT_FILE);
+  } catch (e) {
+    fail(`告警回放回执读不出（${ALERT_BACKTEST_RECEIPT_FILE}）：${e?.message ?? e}`);
+  }
+}
+
+// 判据本体（对带日期回执载荷断言）：回执日期 + 完整/缺数据双段回放 + 无通知。
+function judgeAlertBacktestReceipt(receipt) {
+  const problems = [];
+  if (receipt?.schema !== "investment-alert-backtest-receipt/1") {
+    problems.push(`回执 schema=${JSON.stringify(receipt?.schema)}`);
+  }
+  if (receipt?.receipt_date !== ALERT_BACKTEST_RECEIPT_DATE) {
+    problems.push(`回执缺日期/日期不符：receipt_date=${JSON.stringify(receipt?.receipt_date)}（应 ${ALERT_BACKTEST_RECEIPT_DATE}）`);
+  }
+  if (receipt?.story !== ALERT_BACKTEST_STORY) problems.push(`回执 story=${JSON.stringify(receipt?.story)}`);
+  if (receipt?.transport !== "loopback-http") {
+    problems.push(`回执 transport=${JSON.stringify(receipt?.transport)}（应 loopback-http 真实路由）`);
+  }
+  if (receipt?.fixture?.points?.length !== 10) {
+    problems.push(`回执 fixture 点数=${receipt?.fixture?.points?.length}（应 10）`);
+  }
+  if (receipt?.complete_replay?.http_status !== 200) {
+    problems.push(`完整回放 HTTP=${receipt?.complete_replay?.http_status}（应 200）`);
+  }
+  for (const p of judgeAlertBacktestComplete(receipt?.complete_replay?.body)) problems.push(`完整回放：${p}`);
+  if (receipt?.missing_data_setup?.http_status !== 200 || receipt?.missing_data_setup?.body?.removed !== 3) {
+    problems.push(`缺口构造 http=${receipt?.missing_data_setup?.http_status} removed=${receipt?.missing_data_setup?.body?.removed}（应 200 / 3）`);
+  }
+  if (receipt?.incomplete_replay?.http_status !== 200) {
+    problems.push(`缺数据回放 HTTP=${receipt?.incomplete_replay?.http_status}（应 200）`);
+  }
+  for (const p of judgeAlertBacktestIncomplete(receipt?.incomplete_replay?.body)) problems.push(`缺数据回放：${p}`);
+  const nn = receipt?.no_notification ?? {};
+  if (nn.notify_callbacks_invoked !== 0) problems.push(`通知回调被调用 ${nn.notify_callbacks_invoked} 次（应 0）`);
+  if (nn.lib_import_count !== 0) problems.push(`回放库 import 数=${nn.lib_import_count}（应 0）`);
+  if (nn.lib_references_notification_modules !== false) problems.push("回放库引用了通知/投递模块");
+  if (nn.complete_replay_notifications_sent !== 0 || nn.incomplete_replay_notifications_sent !== 0) {
+    problems.push(`回执通知发送数=${nn.complete_replay_notifications_sent}/${nn.incomplete_replay_notifications_sent}（应 0/0）`);
+  }
+  return problems;
 }
 
 // 判据本体（对载荷断言，返回问题列表）：完整回放。
@@ -788,18 +872,53 @@ function judgeAlertBacktestIncomplete(body) {
   return problems;
 }
 
-function alertBacktestAcc1() {
-  const archive = new AlertHistoryArchive();
-  const ingested = archive.ingest({ indicator: BT_INDICATOR, source: BT_SOURCE, points: BT_POINTS });
-  if (ingested.inserted !== 10) fail(`precondition: 写入 ${ingested.inserted} 条（应 10）`);
+async function alertBacktestAcc1() {
+  // 1) 带日期回执结构断言 + 负例自证（回执由 capture-investment-research-alert-backtest.mjs
+  //    经真实 loopback HTTP 路由生成）。
+  const receipt = loadAlertBacktestReceipt();
+  const receiptProblems = judgeAlertBacktestReceipt(receipt);
+  if (receiptProblems.length) fail(receiptProblems.join("；"));
+  const receiptMutations = [
+    ["回执去日期", (r) => { delete r.receipt_date; }],
+    ["回执改日期", (r) => { r.receipt_date = "2026-12-28"; }],
+    ["完整回放触发时点改错", (r) => { r.complete_replay.body.triggers[1].ts = "2026-01-07T00:00:00.000Z"; }],
+    ["完整回放摘要清空", (r) => { r.complete_replay.body.triggers[0].summary = ""; }],
+    ["完整回放通知数改 1", (r) => { r.complete_replay.body.notifications_sent = 1; }],
+    ["通知回调数改 1", (r) => { r.no_notification.notify_callbacks_invoked = 1; }],
+    ["回放库 import 数改 1", (r) => { r.no_notification.lib_import_count = 1; }],
+  ];
+  for (const [name, mutate] of receiptMutations) {
+    const clone = structuredClone(receipt);
+    mutate(clone);
+    if (!judgeAlertBacktestReceipt(clone).length) fail(`负例未变红：${name}仍判通过`);
+  }
 
+  // 2) 真实实现路径复跑：真实 lib + 真实 REST 路由经真实 loopback HTTP 调用。
+  const archive = new AlertHistoryArchive();
   const notifyCalls = [];
-  const call = alertBacktestRouteHarness(archive, {
+  const h = await alertBacktestRouteHarness(archive, {
     notify: (...args) => notifyCalls.push(args),
     deliver: (...args) => notifyCalls.push(args),
   });
-  const res = call("post", "/api/investment-research/alert-backtest", BT_REQUEST);
-  if (res.statusCode !== 200) fail(`REST 回放状态=${res.statusCode}（应 200）：${JSON.stringify(res.body)}`);
+  let res;
+  try {
+    const ingested = await h.call("post", "/alert-history", {
+      indicator: receipt.fixture.indicator,
+      source: receipt.fixture.source,
+      points: receipt.fixture.points,
+    });
+    if (ingested.statusCode !== 200 || ingested.body?.inserted !== 10) {
+      fail(`precondition: 写入 ${ingested.body?.inserted} 条（应 10）：${JSON.stringify(ingested.body)}`);
+    }
+    res = await h.call("post", "/alert-backtest", {
+      rule: receipt.fixture.rule,
+      from: receipt.fixture.range.from,
+      to: receipt.fixture.range.to,
+    });
+  } finally {
+    await h.close();
+  }
+  if (res.statusCode !== 200) fail(`loopback REST 回放状态=${res.statusCode}（应 200）：${JSON.stringify(res.body)}`);
   const problems = judgeAlertBacktestComplete(res.body);
   if (problems.length) fail(problems.join("；"));
   if (notifyCalls.length !== 0) fail(`回放调用了通知/投递 ${notifyCalls.length} 次（应 0）`);
@@ -815,19 +934,67 @@ function alertBacktestAcc1() {
   mutatedNotify.notifications_sent = 1;
   if (!judgeAlertBacktestComplete(mutatedNotify).length) fail("负例未变红：通知数改 1 仍判通过");
 
-  return `回放 2026-01-01..2026-01-10 gt 13：触发 3 次（01-04/01-08/01-09，15/16/18），逐条带时点+内容摘要；notifications_sent=0 且通知回调 0 次；负例（时点/摘要/通知）均判红`;
+  // 结构性保证：纯逻辑库不 import 任何通知/投递/账本模块。
+  const source = readText("lib/investment-alert-backtest.js");
+  if (/^\s*import\s/m.test(source)) fail("回放库不应有任何 import（含通知/投递路径）");
+  if (/notification-channels|notify-ledger|monitoring-adapter/.test(source)) fail("回放库不应引用通知模块");
+
+  return `回执 date=${receipt.receipt_date}（loopback-http）：完整回放 2026-01-01..2026-01-10 gt 13 触发 3 次（01-04/01-08/01-09，15/16/18），逐条带时点+内容摘要；notifications_sent=0 且通知回调 0 次、回放库无 import/无通知引用；真实 loopback HTTP 路由复跑一致；负例（回执去日期/改时点/清空摘要/通知数/回调/import 与真实现时点/摘要/通知）均判红`;
 }
 
-function alertBacktestAcc2() {
-  const archive = new AlertHistoryArchive();
-  archive.ingest({ indicator: BT_INDICATOR, source: BT_SOURCE, points: BT_POINTS });
-  // 模拟历史缺口：2026-01-05 ~ 2026-01-07 三天数据缺失。
-  const cut = archive.removeRange({ indicator: BT_INDICATOR, source: BT_SOURCE, from: "2026-01-05", to: "2026-01-07" });
-  if (cut.removed !== 3) fail(`precondition: 删除 ${cut.removed} 条（应 3）`);
+async function alertBacktestAcc2() {
+  // 1) 带日期回执断言 + 负例自证。
+  const receipt = loadAlertBacktestReceipt();
+  const receiptProblems = judgeAlertBacktestReceipt(receipt);
+  if (receiptProblems.length) fail(receiptProblems.join("；"));
+  const receiptMutations = [
+    ["回执去日期", (r) => { delete r.receipt_date; }],
+    ["缺数据回放 complete 改 true", (r) => {
+      r.incomplete_replay.body.complete = true;
+      r.incomplete_replay.body.data_complete = true;
+    }],
+    ["缺数据回放去掉不完整标注", (r) => {
+      r.incomplete_replay.body.count_note = null;
+      r.incomplete_replay.body.trigger_count_label = String(r.incomplete_replay.body.trigger_count);
+    }],
+    ["缺数据回放抹掉缺失区间", (r) => { r.incomplete_replay.body.missing = []; }],
+    ["缺口构造 removed 改 0", (r) => { r.missing_data_setup.body.removed = 0; }],
+  ];
+  for (const [name, mutate] of receiptMutations) {
+    const clone = structuredClone(receipt);
+    mutate(clone);
+    if (!judgeAlertBacktestReceipt(clone).length) fail(`负例未变红：${name}仍判通过`);
+  }
 
-  const call = alertBacktestRouteHarness(archive);
-  const res = call("post", "/api/investment-research/alert-backtest", BT_REQUEST);
-  if (res.statusCode !== 200) fail(`缺数据回放状态=${res.statusCode}（应 200，按现有数据回放并注明不完整）：${JSON.stringify(res.body)}`);
+  // 2) 真实实现路径复跑：真实 loopback HTTP 路由 + 真实 AlertHistoryArchive。
+  const archive = new AlertHistoryArchive();
+  const h = await alertBacktestRouteHarness(archive);
+  let res;
+  try {
+    const ingested = await h.call("post", "/alert-history", {
+      indicator: receipt.fixture.indicator,
+      source: receipt.fixture.source,
+      points: receipt.fixture.points,
+    });
+    if (ingested.statusCode !== 200 || ingested.body?.inserted !== 10) {
+      fail(`precondition: 写入 ${ingested.body?.inserted} 条（应 10）`);
+    }
+    // 模拟历史缺口：2026-01-05 ~ 2026-01-07 三天数据缺失。
+    const cut = await h.call("post", "/alert-history/remove-range", receipt.fixture.gap);
+    if (cut.statusCode !== 200 || cut.body?.removed !== 3) {
+      fail(`precondition: 删除 ${cut.body?.removed} 条（应 3）`);
+    }
+    res = await h.call("post", "/alert-backtest", {
+      rule: receipt.fixture.rule,
+      from: receipt.fixture.range.from,
+      to: receipt.fixture.range.to,
+    });
+  } finally {
+    await h.close();
+  }
+  if (res.statusCode !== 200) {
+    fail(`缺数据回放状态=${res.statusCode}（应 200，按现有数据回放并注明不完整）：${JSON.stringify(res.body)}`);
+  }
   const problems = judgeAlertBacktestIncomplete(res.body);
   if (problems.length) fail(problems.join("；"));
 
@@ -844,7 +1011,7 @@ function alertBacktestAcc2() {
   droppedGap.missing = [];
   if (!judgeAlertBacktestIncomplete(droppedGap).length) fail("负例未变红：抹掉缺失区间仍判通过");
 
-  return `缺 01-05~01-07（3 天）后回放：missing 列出缺失区间 + missing_summary 明报；trigger_count=3 且 count_note/trigger_count_label 注明「${INCOMPLETE_LABEL}」；负例（complete 改 true / 去掉标注 / 抹掉缺失）均判红`;
+  return `回执 date=${receipt.receipt_date}（loopback-http）：缺 01-05~01-07（3 天）后回放 missing 列出缺失区间 + missing_summary 明报；trigger_count=3 且 count_note/trigger_count_label 注明「${INCOMPLETE_LABEL}」；真实 loopback HTTP 路由复跑一致；负例（回执去日期 / complete 改 true / 去掉标注 / 抹掉缺失 / 缺口 removed 改 0 与真实现负例）均判红`;
 }
 
 // ── us-inv-alert-delivery-log：订阅告警的投递有回执日志 ─────────────────────
