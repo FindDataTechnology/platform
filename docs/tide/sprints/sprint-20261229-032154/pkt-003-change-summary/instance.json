@@ -1,0 +1,139 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-003-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.1",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "career-trial-produce-evidence 收口：基线已含 trial-produce 内核/CLI/探针全部证据（pkt-069 落地），本包逐条核对并登记剩余 4 项诚实边界（三件套只消费已确认边界记录、提交仅记本地履约账本、stale 含 criterion_bumped/expired、故事 status 保持 ready）；新增 1 条 CLI 到期陈旧端到端测试（12/12 通过），spec 蓝图版本标注对齐当前基线 v15；两条场景探针、声明校验、蓝图 strict、openspec validate 全部通过，未改动蓝图与生产代码。",
+    "changes": [
+      {
+        "area": "openspec/changes/career-trial-produce-evidence/tasks.md",
+        "description": "核对后勾选 3.1–3.4 四项诚实边界并写明核对依据：confirmTrialBoundary 仅消费已确认边界记录（consent.confirmedBy 去重≥2 方 + confirmedAt，不实现 us-h-seeker-approve-trial、不伪造签字）；recordTrialSubmission 只写本地 submittedTo/submittedAt（无远端服务、无外网）；scanStaleFulfillments 覆盖 criterion_bumped 与 expired 两类 staleReasons（到期需显式 expiresAt）；product-blueprints/career.yaml 中 us-a-trial-produce.status 仍为 ready，未手改 verified。"
+      },
+      {
+        "area": "lib/trial-produce.test.mjs",
+        "description": "新增 CLI 端到端用例「CLI：submit --expires-at → 到期 stale-scan 标 expired 并追加 staleReasons，重复扫描幂等」：真实跑 confirm/produce/submit/read/stale-scan，验证未到期 changed=0、now>expiresAt 追加 expired(2027-01-10T00:00:00.000Z)、读面 standing=stale、重复扫描 changed=0；把 3.3 的到期陈旧边界从纯函数单测补齐到 CLI 实证（单测 11→12 条）。"
+      },
+      {
+        "area": "openspec/changes/career-trial-produce-evidence/specs/career-trial-produce-evidence/spec.md",
+        "description": "第三场景 THEN 的蓝图版本期望从历史 version 14 对齐到 2026-12-29 当前基线 version 15（并行 change 升版导致），避免文档漂移；其余规格条目不变。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-003-change-summary/instance.json",
+        "description": "补全 doc-change-summary@1.0.0 对象实例（blocks/refs/changelog），status 置 review，作为本工作包文档交付物。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test lib/trial-produce.test.mjs",
+        "result": "tests 12 / suites 0 / pass 12 / fail 0 / cancelled 0 / skipped 0（含新增 CLI 到期陈旧用例与既有 CLI 端到端，duration 约 4.12s，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-trial-produce --scenario acc-a-trial-1",
+        "result": "pass us-a-trial-produce.acc-a-trial-1: 三件套确认→边界内交付 2 件（停止点=确认边界；证据=路径+sha256+command exit 0 实跑）；越界追加/越过停止点/未知交付物拒绝并回报且不落盘；缺 paid 不开工回报缺项（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-trial-produce --scenario acc-a-trial-2",
+        "result": "pass us-a-trial-produce.acc-a-trial-2: 提交对方→本地履约记录含 承诺 id(cm-trial-20261228)+判据版本(v1)+证据(路径/命令)+日期(2026-12-28)；判据升版标 stale 带 staleReasons、读面区分 standing、重复扫描幂等（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs career-trial-produce-evidence",
+        "result": "career-trial-produce-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/career.yaml",
+        "result": "product-blueprints/career.yaml: OK — 23 story(ies), version 15；✔ strict 通过（exit 0）；us-a-trial-produce.status=ready，links.changes 含 career-trial-produce-evidence",
+        "status": "passed"
+      },
+      {
+        "command": "/opt/homebrew/bin/openspec validate career-trial-produce-evidence --strict",
+        "result": "Change 'career-trial-produce-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "/Users/chengsishi/finddata/paas/node_modules/.bin/biome check lib/trial-produce.js lib/trial-produce.test.mjs scripts/trial-produce.mjs scripts/test-career-stories.mjs",
+        "result": "Checked 4 files in 1372ms. No fixes applied.（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --check lib/trial-produce.js && node --check scripts/trial-produce.mjs && git diff --check",
+        "result": "node --check 两个文件均 exit 0；git diff --check 无输出（exit 0）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "人侧拍板流程（us-h-seeker-approve-trial）未实现：本实现只消费已确认的三件套边界记录（consent.confirmedBy 双方 + confirmedAt），不伪造人侧签字。",
+      "「提交对方」仅记为本地履约记录 submittedTo + submittedAt，不接远端承诺登记账服务、不发外网。",
+      "到期陈旧（expired）需提交方在 submit 时显式给 expiresAt；未给 expiresAt 的记录只由判据升版（criterion_bumped）触发 stale。",
+      "故事 status 保持 ready，未手改 verified；是否升 verified / 归档由 Tide gate/verdict 按场景证据与流程门结算。",
+      "spec 第三场景期望的蓝图 version 15 为 2026-12-29 当前基线；并行 change 若继续升版，归档时以严格校验通过为准。"
+    ],
+    "followUps": [
+      "归档 career-trial-produce-evidence 时按流程把 specs/career-trial-produce-evidence/spec.md 合并进 openspec/specs/。",
+      "由 Tide gate/verdict 按 acc-a-trial-1/acc-a-trial-2 场景证据结算 us-a-trial-produce 故事状态，不手工改蓝图。",
+      "后续实现 us-h-seeker-approve-trial 人侧三件套拍板流程时，可将真实确认签字接入边界记录的 consent.confirmedBy/consent.confirmedAt。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/career-trial-produce-evidence/proposal.md"
+    },
+    {
+      "id": "acceptance-decl",
+      "path": "../../../../../openspec/changes/career-trial-produce-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/career-trial-produce-evidence/tasks.md"
+    },
+    {
+      "id": "spec-delta",
+      "path": "../../../../../openspec/changes/career-trial-produce-evidence/specs/career-trial-produce-evidence/spec.md"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/career.yaml"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-career-stories.mjs"
+    },
+    {
+      "id": "trial-produce-lib",
+      "path": "../../../../../lib/trial-produce.js"
+    },
+    {
+      "id": "trial-produce-cli",
+      "path": "../../../../../scripts/trial-produce.mjs"
+    },
+    {
+      "id": "trial-produce-test",
+      "path": "../../../../../lib/trial-produce.test.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.1",
+      "change": "pkt-003 收口：逐条核对并登记 3.1–3.4 诚实边界（tasks.md），新增 CLI 到期陈旧端到端测试（lib/trial-produce.test.mjs），对齐 spec 蓝图版本 v15；复跑单测 12/12、acc-a-trial-1/2 场景判据、声明/蓝图/openspec 校验全通过；补全 blocks/refs 并置 status=review"
+    }
+  ]
+}
