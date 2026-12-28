@@ -1,0 +1,193 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-036-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change yizuo-member-roles-evidence 收尾归档：tasks.md 9/9 已勾选且 openspec validate --strict 通过（Change valid，3/4 artifacts，无 design），执行 openspec archive yizuo-member-roles-evidence --yes 将 6 个文件整体移入 openspec/changes/archive/2026-12-29-yizuo-member-roles-evidence/ 并首次由 delta 同步生成主规格 openspec/specs/yizuo-member-roles-evidence/spec.md（+1 条 Requirement / 3 条 Scenario）；归档前后复跑 us-yz-member-roles 的 A1/A2 场景探针（均 pass）与 test/workspace-member-roles.test.mjs（3/3 pass），蓝图 strict 通过（14 story(ies), version 13），archive-hygiene offender 列表已移除本 change，故事 status 保持 draft 未手改。",
+    "changes": [
+      {
+        "area": "openspec/changes/yizuo-member-roles-evidence/ → openspec/changes/archive/2026-12-29-yizuo-member-roles-evidence/",
+        "description": "执行 openspec archive yizuo-member-roles-evidence --yes 完成收尾归档：Task status: ✓ Complete；.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、tasks.yaml、specs/yizuo-member-roles-evidence/spec.md 共 6 个文件原样移入归档目录（活跃区不再残留该 complete-but-open change，archive-hygiene offender 列表移除本 change）；归档 acceptance.yaml 保留 2 条 command-succeeds 场景声明供 tide-blueprint 继续统计 scenarioCoverage（total=2、declared=2、missing=[]）。"
+      },
+      {
+        "area": "openspec/specs/yizuo-member-roles-evidence/spec.md（新建）",
+        "description": "openspec archive 识别 delta 为 create 模式，合并生成主规格：新增 1 条 Requirement（us-yz-member-roles 的验收以真实角色门禁路由与真实成员角色表为证据源）与 3 条 Scenario（A1 查看者被 403 拒绝且团队状态无变化、读面仍可读；A2 操作者执行同样操作成功、权限差异可复现；声明与蓝图双侧登记），Totals: + 1, ~ 0, - 0, → 0；与归档 delta 比对仅 `## Requirements` vs `## ADDED Requirements` 标题、`## Purpose` 后空行与文末换行差异，正文逐字一致；openspec validate 主规格 strict 输出 Specification 'yizuo-member-roles-evidence' is valid。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-036-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps，refs 以相对路径指向归档 change 6 个文件、新建主规格、fleet 路由/存储实现、单测、场景脚本、蓝图与校验脚本；version 由 0.1.0 置为 1.0.0、status 由 draft 置为 review，changelog 追加本次记录，保留原 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs yizuo-member-roles-evidence",
+        "result": "归档前：yizuo-member-roles-evidence: 2 scenario declaration(s) valid（exit 0）；归档后：yizuo-member-roles-evidence: no acceptance.yaml scenarios (ok)（exit 0，该脚本只扫活跃区；归档 acceptance.yaml 随目录原样保留）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-member-roles --scenario A1",
+        "result": "归档前后各跑 1 次均 exit 0：pass us-yz-member-roles.A1: 查看者 403 且状态无变化（A1 用例通过 1 条）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-member-roles --scenario A2",
+        "result": "归档前后各跑 1 次均 exit 0：pass us-yz-member-roles.A2: 操作者同动作成功、权限差异可复现（A2 用例通过 1 条）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/workspace-member-roles.test.mjs",
+        "result": "归档前后各跑 1 次均 tests 3 / pass 3 / fail 0 / cancelled 0 / skipped 0（A1、A2 与 role assignment validation 全绿），exit 0（工作树未预装 node_modules，验证时临时软链主仓 /Users/chengsishi/finddata/paas/node_modules，已被 .gitignore 忽略、不纳入交付）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec status --change yizuo-member-roles-evidence（归档前）",
+        "result": "Change: yizuo-member-roles-evidence / Schema: spec-driven / Progress: 3/4 artifacts complete / [x] proposal / [x] specs / [ ] design / [x] tasks；与同型 story-evidence change 一致（不产出 design.md，未阻断 validate 与 archive）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate yizuo-member-roles-evidence --strict（归档前）",
+        "result": "Change 'yizuo-member-roles-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive yizuo-member-roles-evidence --yes",
+        "result": "Proposal warnings in proposal.md (non-blocking): ⚠ Why section should not exceed 1000 characters；Task status: ✓ Complete；Specs to update: yizuo-member-roles-evidence: create；Applying changes to openspec/specs/yizuo-member-roles-evidence/spec.md: + 1 added；Totals: + 1, ~ 0, - 0, → 0；Specs updated successfully.；Change 'yizuo-member-roles-evidence' archived as '2026-12-29-yizuo-member-roles-evidence'.（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate yizuo-member-roles-evidence --strict（归档后主规格）",
+        "result": "Specification 'yizuo-member-roles-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json（筛选 2026-12-29-yizuo-member-roles-evidence）",
+        "result": "条目 {\"id\":\"2026-12-29-yizuo-member-roles-evidence\",\"type\":\"change\",\"valid\":true,\"issues\":[],\"durationMs\":5}；全量命令整体 exit 1 系 1700+ 历史归档 change 的既有欠账，与本包无关",
+        "status": "passed"
+      },
+      {
+        "command": "diff -u openspec/specs/yizuo-member-roles-evidence/spec.md openspec/changes/archive/2026-12-29-yizuo-member-roles-evidence/specs/yizuo-member-roles-evidence/spec.md",
+        "result": "仅 `## Requirements` vs `## ADDED Requirements` 标题、`## Purpose` 后空行与文末换行差异（exit 1 系预期格式差异）；Requirement / Scenario 正文逐字一致",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/yizuo.yaml",
+        "result": "归档前后均输出 product-blueprints/yizuo.yaml: OK — 14 story(ies), version 13 + ✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product yizuo（核对 us-yz-member-roles）",
+        "result": "归档后故事仍识别 changes[0].changeId=yizuo-member-roles-evidence、scenarioCoverage {total:2, declared:2, missing:[]}、declaredStatus=draft、verdict=draft；reasons 由 not_approved / change_not_passed / evidence_missing 变为 not_approved / evidence_missing（change 已归档不在活跃区）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "4 tests / 3 pass / 1 fail：offender 列表中已移除 yizuo-member-roles-evidence（归档前为 yizuo-member-roles-evidence (9/9)）；剩余 22 个 offender 属其他并行工作包未归档的 complete-but-open change（agent-rbac-host-routes-catalog-evidence、career-*、sentiment-analysis-* 等），超出本包 scope 未改动",
+        "status": "failed"
+      },
+      {
+        "command": "validateObjectDocument（lib/development-doc-objects.js）与 validateInstance（lib/object-templates/store.js）校验 docs/tide/sprints/sprint-20261229-061321/pkt-036-change-summary",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]；validateInstance ok=true，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "整仓 openspec archive-hygiene 门禁仍因其他并行包未归档的 complete-but-open change 报红（剩余 22 个 offender）；本 change 已从 offender 列表移除，需并行包收口后整仓才转绿。",
+      "check-story-acceptance-decl.mjs 只检查活跃 change 目录，归档后对本 change 输出 no acceptance.yaml scenarios (ok)，不再复验归档内 acceptance.yaml；归档前已复核 2 scenario declaration(s) valid。",
+      "故事 us-yz-member-roles 的 status 保持 draft，由 Tide gate/证据链按 acceptance.yaml 与场景证据结算 verified；本包未修改蓝图正文、历史归档或台账。",
+      "当前工作树未预装 node_modules，单测与场景脚本在临时软链主仓 node_modules 后运行通过；换环境复跑前需先安装依赖（该软链被 .gitignore 忽略，不随交付提交）。",
+      "归档后 tide-blueprint 仍显示 evidence_missing（A1/A2 covered=false、gateVerdict=null），证据要由 Tide gate 按 acceptance.yaml 产出，属正常流程而非阻塞。",
+      "归档 change 的 proposal.md 保留创建时叙述（Why 段超过 1000 字符触发 openspec archive 的非阻断 warning），未改写原始文本；当前状态以主规格、蓝图与本摘要为准。",
+      "本 change 未产出 design.md（openspec status 的 design artifact 为空），与同型 story-evidence change 一致，未阻断 openspec validate --strict 与 openspec archive。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 yizuo-member-roles-evidence 证据结算通过后，us-yz-member-roles 可按证据晋级（不要手改蓝图 status）。",
+      "并行收尾包完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认 complete-but-open offender 清零。",
+      "其他工作包若修改 product-blueprints/yizuo.yaml 追加 history，保持 us-yz-member-roles 的 links.changes 指向已归档的 yizuo-member-roles-evidence（归档目录同样计入搜索空间）。",
+      "Tide 集成落地后复核 openspec/specs/yizuo-member-roles-evidence/spec.md 与归档目录 openspec/changes/archive/2026-12-29-yizuo-member-roles-evidence 留存一致，并确认 scripts/test-yizuo-stories.mjs 的 A1/A2 探针在落地工作树可用。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-yizuo-member-roles-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-yizuo-member-roles-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks-md",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-yizuo-member-roles-evidence/tasks.md"
+    },
+    {
+      "id": "archived-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-yizuo-member-roles-evidence/tasks.yaml"
+    },
+    {
+      "id": "archived-openspec-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-yizuo-member-roles-evidence/.openspec.yaml"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-yizuo-member-roles-evidence/specs/yizuo-member-roles-evidence/spec.md"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/yizuo-member-roles-evidence/spec.md"
+    },
+    {
+      "id": "yizuo-blueprint",
+      "path": "../../../../../product-blueprints/yizuo.yaml"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-yizuo-stories.mjs"
+    },
+    {
+      "id": "workspace-member-roles-test",
+      "path": "../../../../../test/workspace-member-roles.test.mjs"
+    },
+    {
+      "id": "fleet-routes",
+      "path": "../../../../../server/routes/fleets.js"
+    },
+    {
+      "id": "fleet-routes-db",
+      "path": "../../../../../server/routes/fleets-db.js"
+    },
+    {
+      "id": "acceptance-decl-script",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    },
+    {
+      "id": "blueprint-check-script",
+      "path": "../../../../../scripts/check-product-blueprint.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-036 完成 yizuo-member-roles-evidence 收尾归档：openspec archive 归入 openspec/changes/archive/2026-12-29-yizuo-member-roles-evidence/ 并首次同步生成主规格 openspec/specs/yizuo-member-roles-evidence/spec.md；补全变更摘要对象实例并记录归档前后复跑验证结果、遗留风险与后续事项"
+    }
+  ]
+}
