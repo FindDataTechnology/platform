@@ -17,7 +17,7 @@
 # 不写 links（白名单只含本文件；接线归规划岗回合）。
 
 schema: product-blueprint/v1
-version: 8
+version: 9
 updated: 2026-12-29
 
 vision: >-
@@ -226,6 +226,9 @@ user_stories:
     status: draft
     roles: [r-creator, r-agent]
     domains: [video-creation]
+    links:
+      changes:
+        - video-creation-script-structured-evidence
     acceptance:
       - id: acc-jc-12
         given: 一句剧本（quickstart 形态）
@@ -280,6 +283,15 @@ user_stories:
         then: 产出新 asset 且生成记录参数与原始一致；参数已不可用（车道下线）时明确说明
 
 history:
+  - version: 9
+    date: '2026-12-29'
+    note: >-
+      us-jc-script-structured 挂 video-creation-script-structured-evidence：2 条场景判据（acc-jc-12
+      一句剧本拆 2 镜且每镜含镜号/镜头描述/提示词三段、JSON 往返可再喂、逐镜带登录态提交渲染提示词
+      逐字一致、缺登录态报 LOGIN_REQUIRED 不建任务；acc-jc-13 第 0 镜提示词原样 POST
+      /api/v1/pipeline/generate 受理并产出 asset fda63304 / shot0.png 在盘、第 1 镜经 submitShotRender
+      产出 a6eabf44 / shot1.png 在盘、未知镜号报 SHOT_NOT_FOUND 不建任务）；修正 submitShotRender
+      透传 options.user 适配生成需登录态；status 保持 draft，不手改 verified。
   - version: 8
     date: '2026-12-29'
     note: >-

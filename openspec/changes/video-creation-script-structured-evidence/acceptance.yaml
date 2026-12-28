@@ -1,0 +1,12 @@
+# video-creation us-jc-script-structured 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-jc-script-structured
+    scenario: acc-jc-12
+    kind: command-succeeds
+    target: node scripts/test-video-creation-stories.mjs --story us-jc-script-structured --scenario acc-jc-12
+    expect: "pass"
+  - story: us-jc-script-structured
+    scenario: acc-jc-13
+    kind: command-succeeds
+    target: node scripts/test-video-creation-stories.mjs --story us-jc-script-structured --scenario acc-jc-13
+    expect: "pass"
