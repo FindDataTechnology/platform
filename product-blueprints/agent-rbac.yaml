@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 56
+version: 57
 updated: 2026-12-29
 
 vision: >-
@@ -151,6 +151,9 @@ user_stories:
     status: ready
     roles: [r-pack-author, r-owner]
     domains: [facet]
+    links:
+      changes:
+        - agent-rbac-pack-layering-evidence
     acceptance:
       - id: A1
         given: 一个岗位声明 legal 工具面，但安装账号不属于 legal 组（装包组门本应拦下）
@@ -1082,3 +1085,6 @@ history:
   - version: 56
     date: 2026-12-29
     note: "补齐 us-rbac-live-revocation-audit 故事证据载体（收口验收，sprint-20261229-061321/pkt-040）：基线 1f8035da0d 已含撤销即时生效与决策审计实现（lib/rbac-decision.js 不缓存策略、facet/rbac-routes.js 每请求现查 rbac_policies WHERE revoked_at IS NULL + DELETE 软撤销 + rbacMiddleware 旁路落 rbac_decisions + GET /api/rbac/decisions 主体前缀/裸 id/时间窗过滤与 at DESC,id DESC 稳定排序/requestId 回传、test/rbac-runtime.test.mjs 12 条单测含 4 条相关判据、scripts/test-rbac-live-revocation-audit.mjs 真 PG+HTTP 探针），但故事无 links.changes 与承载 change，实时缺口扫描仍判缺口；本包新增 change agent-rbac-live-revocation-audit-evidence（acceptance.yaml 用 command-succeeds 将 A1/A2 绑定到自包含判据 node --test test/rbac-runtime.test.mjs，spec 增量同步 openspec/specs/agent-rbac-live-revocation-audit/spec.md），蓝图故事登记 links.changes（status 保持 ready，不手改 verified）；本轮复跑 node --test test/rbac-runtime.test.mjs → tests 12 pass 12 fail 0，node --test test/rbac-decision.test.mjs → tests 11 pass 11 fail 0，真 PostgreSQL 临时 schema（跑完 DROP）+ 真 Express loopback HTTP 探针 node scripts/test-rbac-live-revocation-audit.mjs --all → PASS A1（同一张签名凭证 allow 200 → 撤销 → 下一请求 403 RBAC_DENIED/default-deny → 决策两条相反判定）与 PASS A2（按主体过滤 2 条 allow+deny、agent:/user: 前缀、别的主体隔离、since/until 时间窗、非法时间 400、无记录空态空数组），末行 RBAC_LIVE_REVOCATION_AUDIT pass (2/2)；本包不改运行时实现；归档后 Goal Loop 不再重复生成该故事缺口。"
+  - version: 57
+    date: 2026-12-29
+    note: "补齐 us-rbac-pack-layering 故事证据载体（收口验收，sprint-20261229-061321/pkt-056）：基线 1f8035da0d 已含 packs × RBAC 分层实现（lib/rbac-toolface.js 的 normalizeToolPatterns/declaredToolFaceInputs/effectiveToolFace/requiredGroupsGate/evaluateToolCall；facet/rbac-routes.js 的 POST /api/rbac/toolface 带 packId/agentId 从已安装 manifest 推导 pack/persona 两层并 404 PACK_NOT_INSTALLED/AGENT_NOT_FOUND、503 PACK_STORE_UNAVAILABLE；facet/index.js 注入 getInstalledPack；test/rbac-pack-layering.test.mjs 6 条单测；scripts/test-rbac-pack-layering.mjs 真 SQLite 装包 + 真 PG 临时 schema + 真 Express loopback 探针），但故事无 links.changes 与承载 change，实时缺口扫描仍判缺口；本包新增 change agent-rbac-pack-layering-evidence（acceptance.yaml 用 command-succeeds 将 A1/A2 绑定到自包含判据 node --test test/rbac-pack-layering.test.mjs，spec 增量同步 openspec/specs/agent-rbac-pack-layering/spec.md），蓝图故事登记 links.changes（status 保持 ready，不手改 verified）；本轮复跑 node --test test/rbac-pack-layering.test.mjs → tests 6 pass 6 fail 0，相关回归 39/39 pass，node scripts/test-rbac-pack-layering.mjs --all → PASS us-rbac-pack-layering A1（组门外安装被拦 requires group: legal、不留 extension 行；同调用 stage=install-group 拒；入组后同调用 allow）与 PASS us-rbac-pack-layering A2（安装回读 manifest → 生效面 = [\"legal-mcp.search\",\"legal-mcp.draft\"]，pack ∩ persona ∩ 团队×岗位，export/admin/hr 缺席），末行 RBAC_PACK_LAYERING pass (2/2)；本包不改运行时实现；归档后 Goal Loop 不再重复生成该故事缺口。"

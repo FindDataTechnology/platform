@@ -1,0 +1,132 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-056-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "收口 us-rbac-pack-layering（packs 经 RBAC 管 agent 与团队，且不绕既有四层闸）：基线 1f8035da0d 与 sprint-20261229-032154/pkt-084（提交 5eb8c841d3）已含 packs × RBAC 分层实现与 A1/A2 判据（lib/rbac-toolface.js 的 normalizeToolPatterns/declaredToolFaceInputs/effectiveToolFace/requiredGroupsGate/evaluateToolCall、facet/rbac-routes.js 的 POST /api/rbac/toolface 带 packId/agentId 从已安装 manifest 推导 pack/persona 两层、facet/index.js 注入 getInstalledPack）；本包只补故事证据载体——新增 change agent-rbac-pack-layering-evidence 与 acceptance.yaml 将 A1/A2 绑定到自包含判据 node --test test/rbac-pack-layering.test.mjs，同步 spec，在蓝图故事登记 links.changes（status 保持 ready，不手改 verified），复跑自包含单测 6/6、相关回归 39/39 与真 SQLite 装包 + 真 PostgreSQL 临时 schema + 真 Express loopback 探针 A1/A2 2/2 全 pass，不改运行时实现。",
+    "changes": [
+      {
+        "area": "openspec/changes/agent-rbac-pack-layering-evidence/（.openspec.yaml、proposal.md、acceptance.yaml、tasks.md）",
+        "description": "新增 us-rbac-pack-layering 的故事证据载体 change：proposal frontmatter stories=[us-rbac-pack-layering]；acceptance.yaml 以 command-succeeds 把蓝图 A1/A2 绑定到自包含判据 node --test test/rbac-pack-layering.test.mjs（纯函数交集 + 真 Express loopback，无外部数据库/服务依赖）；tasks 与判据口径记录真 PG 探针作为更强复跑证据。未改运行时实现。"
+      },
+      {
+        "area": "openspec/changes/agent-rbac-pack-layering-evidence/specs/agent-rbac-pack-layering/spec.md 与 openspec/specs/agent-rbac-pack-layering/spec.md",
+        "description": "新增规格增量并同步主规格：锁住 5 条 Requirement——装包组门独立硬闸（A1：组门外安装被拦 requires group: legal、不留 extension 行、调用 stage=install-group 拒，入组后同调用放行）、生效工具面 = pack.allowTools ∩ persona.tools ∩ 团队/岗位策略（只收窄不放大，空声明 [] 真实收窄，manifest 对象形状同尺，A2）、POST /api/rbac/toolface 带 packId/agentId 从已安装 manifest 推导并 404/503 不放宽、自包含单测作为判据、真 PG 探针可复跑且缺配置具名报红。"
+      },
+      {
+        "area": "product-blueprints/agent-rbac.yaml",
+        "description": "为 us-rbac-pack-layering 登记 links.changes: [agent-rbac-pack-layering-evidence]（status: ready 保持不变，不手改 verified）；蓝图 version 56 → 57 并追加 history v57 记录本次收口与实测口径（不改故事正文与验收场景）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-056-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog）并把 status 置为 review，保留 id/template/objectType/kind 字段。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/rbac-pack-layering.test.mjs",
+        "result": "tests 6 / pass 6 / fail 0 / skipped 0（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-pack-layering.test.mjs test/rbac-conditions.test.mjs test/rbac-runtime.test.mjs test/rbac-api-projection-routes.test.mjs test/rbac-role-inheritance.test.mjs",
+        "result": "tests 39 / pass 39 / fail 0 / skipped 0（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-rbac-pack-layering.mjs --story us-rbac-pack-layering --scenario A1",
+        "result": "PASS us-rbac-pack-layering A1 — 组门拦下（requires group: legal）→ 调用 stage=install-group 拒 → 入组后同调用 allow（legal-mcp.search）；RBAC_PACK_LAYERING pass (1/1)（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-rbac-pack-layering.mjs --story us-rbac-pack-layering --scenario A2",
+        "result": "PASS us-rbac-pack-layering A2 — 安装回读 → 生效面 = [\"legal-mcp.search\",\"legal-mcp.draft\"]（pack ∩ persona ∩ 团队×岗位），export/admin/hr 全缺席，对象形状声明同尺；RBAC_PACK_LAYERING pass (1/1)（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-rbac-pack-layering.mjs --all",
+        "result": "PASS us-rbac-pack-layering A1 + PASS us-rbac-pack-layering A2；RBAC_PACK_LAYERING pass (2/2)（退出码 0；真 SQLite 装包 + 真 PostgreSQL 127.0.0.1:5432/tide 临时 schema 已 DROP + 真 Express loopback）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-pack-layering-evidence",
+        "result": "agent-rbac-pack-layering-evidence: 2 scenario declaration(s) valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 57；✔ strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-pack-layering-evidence --strict",
+        "result": "Change 'agent-rbac-pack-layering-evidence' is valid（退出码 0）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "验收探针的 A1 调用裁决需要调用方传入 requiredGroups（来自市场条目的 groups 或已安装 extension 行的 requiredGroups）；toolface 路由不从市场目录反查组门，但装包时 packStore.installMcpRef 仍以市场条目 groups 作为硬闸（与 pkt-084 落地口径一致）。",
+      "本次只补证据载体与规格/蓝图登记，不改运行时实现；registry scope 约束沿用既有装包/校验链路（市场条目可见性 + manifest 校验，roles only narrow），蓝图 A1/A2 未把 registry scope 单列为验收场景，本轮未新增其独立探针。",
+      "真 PostgreSQL 探针依赖本机 FACET_PG_URI / TIDE_PG_* 与 pg/express 依赖；已在本地 127.0.0.1:5432/tide 临时 schema 与真 Express loopback 上跑通，未在集群或线上进程重跑端到端。"
+    ],
+    "followUps": [
+      "归档时 specs/agent-rbac-pack-layering/spec.md 已与 openspec/specs/agent-rbac-pack-layering/spec.md 同步落盘，故事 verified 状态由 Tide gate/verdict 按场景证据判定。",
+      "若后续把 registry scope 单列为可判场景，可在蓝图补 Given/When/Then 后复用 scripts/test-rbac-pack-layering.mjs 的同类真装包 + 真 PG 探针扩展。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "rbac-toolface-lib",
+      "path": "../../../../../lib/rbac-toolface.js"
+    },
+    {
+      "id": "facet-rbac-routes",
+      "path": "../../../../../facet/rbac-routes.js"
+    },
+    {
+      "id": "facet-index",
+      "path": "../../../../../facet/index.js"
+    },
+    {
+      "id": "rbac-pack-layering-tests",
+      "path": "../../../../../test/rbac-pack-layering.test.mjs"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-rbac-pack-layering.mjs"
+    },
+    {
+      "id": "acceptance-decl",
+      "path": "../../../../../openspec/changes/agent-rbac-pack-layering-evidence/acceptance.yaml"
+    },
+    {
+      "id": "pack-layering-spec",
+      "path": "../../../../../openspec/specs/agent-rbac-pack-layering/spec.md"
+    },
+    {
+      "id": "agent-rbac-blueprint",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-056 收口（sprint-20261229-061321）：us-rbac-pack-layering 已有实现与判据（基线 1f8035da0d / pkt-084）但无 links.changes 与承载 change；新增 evidence change agent-rbac-pack-layering-evidence（acceptance.yaml 以 command-succeeds 将 A1/A2 绑定 node --test test/rbac-pack-layering.test.mjs，spec 增量同步主规格），蓝图登记 links.changes（status 保持 ready）并 bump version 57 / history v57；复跑单测 6/6、相关回归 39/39、真 SQLite+PG+Express 探针 A1/A2 2/2 全 pass；补全 blocks/refs 并置 status=review"
+    }
+  ]
+}
