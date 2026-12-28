@@ -1,5 +1,9 @@
 # sentiment-analysis-evidence Specification
 
+## Purpose
+
+sentiment-analysis 蓝图 `us-ss-batch-progress`（批量队列的进度可见——排队、进行、完成计数不是盲盒）的验收证据契约：以 `scripts/sentiment-batch-progress-probe.py`（经 `scripts/test-sentiment-analysis-stories.mjs` 调用）真跑兄弟仓 `fd-sentiment` 的批量队列与 `get_task_status` MCP 工具面（临时 SQLite、不触网、FakeLLM 仅替换模型客户端）；提交后轮询 MUST 返回 `processed`/`total`/`counts.failed` 计数且单调递增不回退，完成后再轮询只读且计数稳定不产生新评分；`acceptance.yaml` 声明 2 条 dotted 场景并与蓝图 `links.changes` 双侧登记，故事 `status` 保持 `draft`。
+
 ## ADDED Requirements
 
 ### Requirement: 批量队列进度以真实 get_task_status 轮询输出为证据源
@@ -18,9 +22,9 @@ sentiment-analysis 蓝图的 `us-ss-batch-progress` SHALL 以 `scripts/sentiment
 - **WHEN** 运行 `node scripts/test-sentiment-analysis-stories.mjs --story us-ss-batch-progress --scenario acc-ss-prog-2`
 - **THEN** 退出 0 并输出 `pass us-ss-batch-progress.acc-ss-prog-2`：连续 3 次经真实 MCP 工具面调用 `get_task_status` 均返回 `status=completed`、`processed=100`、`total=100`、`ok=100`、`failed=0`、`pending=0`、`progress=100/100` 且带 `finished_at`，3 次返回体逐字段一致；轮询前后 FakeLLM 调用次数保持 100 次、临时 SQLite 分数库记录保持 100 条且 `list_scores` 结果逐条不变——轮询本身零新增评分
 
-### Requirement: 场景声明与蓝图双侧登记
+### Requirement: us-ss-batch-progress 场景声明与蓝图双侧登记
 `sentiment-analysis-batch-progress-evidence` SHALL 在 `acceptance.yaml` 声明 `us-ss-batch-progress` 的 2 条 dotted 场景，并在蓝图 `links.changes` 双侧登记，故事 `status` 保持 `draft`。
 
-#### Scenario: 声明与蓝图双侧登记
+#### Scenario: us-ss-batch-progress 声明与蓝图双侧登记
 - **WHEN** 运行 `node scripts/check-story-acceptance-decl.mjs sentiment-analysis-batch-progress-evidence`
 - **THEN** 退出 0，2 条 dotted 场景声明（`us-ss-batch-progress.acc-ss-prog-1`、`us-ss-batch-progress.acc-ss-prog-2`）valid；`product-blueprints/sentiment-analysis.yaml` 的 `us-ss-batch-progress` 的 `links.changes` 含 `sentiment-analysis-batch-progress-evidence`，且 `status` 仍为 draft
