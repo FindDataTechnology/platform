@@ -335,6 +335,7 @@ ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用
   - 撤销 `ecommerce-viewer-get-shop-tenant-products` → 下一 GET 403；重新 POST 同 ID → 下一 GET 200 allow。
 - 注意：店面写接口还需 `X-ERP-Merchant-Token` 通过上游自身的商家鉴权，RBAC 凭证（`x-rbac-identity`）与之正交——两者同时缺失时先由 RBAC 401/403 拦住；仅缺商家令牌而上游返回 401 不是 RBAC 失败。
 - 当前 enforce 覆盖：`erp`、`agriculture`、`restaurant`、`hotel`、`shop-directory`、`knowledge`、`juchuang`、`zhengxin`、`shilun`、`file-service`、`ecommerce`（以及并行会话推进的 `zhesi`）共 11+/20。
+- 复跑：`node scripts/rbac-ecommerce-acceptance.mjs`（真起上游 8130 + Facet 3174 + 代理 3209，在 tide 库隔离 schema `ecommerce_acceptance` 落 ecommerce 团队授权 + 173 条核心策略并走 shadow → enforce，输出 `ECOMMERCE_ENFORCE_ACCEPTANCE 18/18 passed`，含 shadow viewer POST 转发建 `SHADOWBLK` / operator 建 `SHADOWOK` / enforce viewer POST 403 且券列表无 `ENFBLK` / operator POST 201 建 `ENFOK` / 仅带 RBAC 凭证缺 `X-ERP-Merchant-Token` 放行到上游仍 401 `AUTH_REQUIRED`（两层鉴权正交）/ 无凭证 401 `RBAC_IDENTITY_INVALID` / 撤销即拒恢复即放行 / onboarding check，结束自动 drop schema）；契约测试 `node --test test/rbac-ecommerce-enforce.test.mjs`。当前 main（22 份清单）onboarding check 实测 `services=22 actions=2177 errors=0 warnings=1`（唯一告警为缺兄弟仓 `zhiyantai-internal` 跳过扫描）、`enforce=22` 含 ecommerce。
 
 ### 6.11 open-data-control（fd-open-data-mcp）scope 控制面（2026-12-25）
 
