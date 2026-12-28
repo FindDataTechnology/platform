@@ -17,7 +17,7 @@
 # - status.kind=available / last_verified=2026-11-30；evidence public_ok=true 2026-12-06
 
 schema: product-blueprint/v1
-version: 8
+version: 9
 updated: 2026-12-29
 
 vision: >-
@@ -245,6 +245,8 @@ user_stories:
     status: draft
     roles: [r-finance, r-agent]
     domains: [erp]
+    links:
+      changes: [erp-invoicing-out-of-scope-evidence]
     acceptance:
       - id: acc-erp-inv-1
         given: 账本任一环境
@@ -277,6 +279,14 @@ user_stories:
 
 
 history:
+  - version: 9
+    date: 2026-12-29
+    note: >-
+      us-erp-invoicing-out-of-scope 挂 erp-invoicing-out-of-scope-evidence：2 条场景判据（acc-erp-inv-1
+      账本任一环境请求开票或税务申报 → 明确拒绝并说明不属 ERP 账本域、不生成开票单据或申报草稿，
+      账本逐字节不变；acc-erp-inv-2 外部说明对照 37 工具实际工具面 → 不宣称开票/税务申报能力时无冲突，
+      冲突时以工具面为准并由说明责任人逐条修正）；判据口径器 lib/erp-invoicing-out-of-scope.js 与
+      如实标注仓内样本（非线上网关拒绝实测回执）的 fixture 可复跑；status 保持 draft（不手改 verified）。
   - version: 8
     date: 2026-12-29
     note: >-

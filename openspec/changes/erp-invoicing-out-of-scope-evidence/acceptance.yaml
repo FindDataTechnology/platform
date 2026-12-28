@@ -1,0 +1,12 @@
+# erp us-erp-invoicing-out-of-scope 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-erp-invoicing-out-of-scope
+    scenario: acc-erp-inv-1
+    kind: command-succeeds
+    target: node scripts/test-erp-stories.mjs --story us-erp-invoicing-out-of-scope --scenario acc-erp-inv-1
+    expect: "pass"
+  - story: us-erp-invoicing-out-of-scope
+    scenario: acc-erp-inv-2
+    kind: command-succeeds
+    target: node scripts/test-erp-stories.mjs --story us-erp-invoicing-out-of-scope --scenario acc-erp-inv-2
+    expect: "pass"
