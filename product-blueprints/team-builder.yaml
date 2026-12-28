@@ -30,7 +30,7 @@
 # 注册状态：domain 名 team-builder 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 5
+version: 6
 updated: 2026-12-29
 
 vision: >-
@@ -157,6 +157,9 @@ user_stories:
     status: ready
     roles: [r-owner, r-agent]
     domains: [yizuo-platform]
+    links:
+      changes:
+        - team-member-memory-choice-evidence
     acceptance:
       - id: A1
         given: 模板中两岗分别声明不同记忆范围——甲=专属区，乙=pack 共享只读
@@ -287,6 +290,9 @@ user_stories:
         then: 产出约定的 JSONL（每行一条、带记录 id 可回溯到原会话）；无权限者导出被拒并记审计；保留期外与应脱敏字段按规则处理
 
 history:
+  - version: 6
+    date: '2026-12-29'
+    note: us-tb-member-memory-choice 挂 story-evidence change team-member-memory-choice-evidence：逐岗记忆机制（专属区 / pack 共享 / 全库 + 读/写轴 + 章程）在建队模板解析与实化落库，运行期按岗位读范围召回（甲 own 仅自己专属区；乙 shared 读 pack 共享成功、读兄弟专属区被拒 sibling_own_memory_forbidden 并落 fleet_memory_decisions 决策记录）；未知 store/scope 或越出团队授权 scope 在模板解析/建队校验/岗位写面 fail-closed 指名岗位与字段（不静默降级）。证据：node scripts/test-team-member-memory-stories.mjs A1/A2 均 pass，node --test test/team-member-memory-choice.test.mjs scripts/test-team-member-memory-routes.mjs 6/6 通过。status 保持 ready，verified 由 Tide 证据链判定。
   - version: 5
     date: '2026-12-29'
     note: us-tb-interaction-trace-store 挂 story-evidence change team-interaction-trace-store-evidence：回合结束自动落结构化交互轨迹（session/member/role/messages/tool_calls/results/verdict/timestamps/source 齐全，同 turnId 幂等）并按 session/时间范围查询回放；按过滤条件导出 JSONL（每行一条、id+session 可回溯原会话），拒权留审计、保留期外排除、脱敏字段 [REDACTED]。证据：node scripts/test-team-interaction-trace-stories.mjs A1/A2 均 pass，node --test test/team-interaction-trace.test.mjs test/team-interaction-trace-routes.test.mjs 全绿。status 保持 ready，verified 由 Tide 证据链判定。
