@@ -9,8 +9,8 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 1
-updated: 2026-12-14
+version: 2
+updated: 2026-12-29
 
 vision: >-
   法律与政务文本按「文书口径」检索：命中不是终点，口径与出处随结论一起返回。
@@ -76,6 +76,12 @@ user_stories:
     status: ready
     roles: [r-legal-pro, r-agent]
     domains: []
+    links:
+      # 指针：实现与测试于 2026-12-27 pkt-045 落地（lib/legal-text-citations.js /
+      # server/routes/legal-text.js / scripts/test-legal-text-stories.mjs）；
+      # 本 change 只做场景证据载体（acceptance.yaml + 可复跑探针）。
+      changes:
+        - legal-text-cited-conclusion-evidence
     acceptance:
       - id: A1
         given: 一次检索返回若干结论
@@ -90,3 +96,9 @@ history:
   - version: 1
     date: 2026-12-14
     note: 首版：capability-domains legal-text 面首份蓝图（12 未注册面之一）。证据锚 capability-domains.json（summary/boundary/entry lex.finddatatech.cloud）。
+  - version: 2
+    date: 2026-12-29
+    note: >-
+      补齐 us-lt-cited-conclusion 故事证据载体：新增 change legal-text-cited-conclusion-evidence，
+      登记 links.changes 并由 acceptance.yaml 绑定可复跑探针（A1 展开引用回链真实文档段落 / A2 出处不可达标注）；
+      故事正文与 ready 状态保持不变，verified 由 Tide gate/verdict 按场景证据判定。

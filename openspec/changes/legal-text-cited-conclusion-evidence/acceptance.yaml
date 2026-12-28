@@ -1,0 +1,14 @@
+# legal-text us-lt-cited-conclusion 两条场景证据声明（story-evidence-binding 格式）。
+# 判据直接调用真实实现（lib/legal-text-caliber.js + lib/legal-text-citations.js +
+# server/routes/legal-text.js），不读静态文案、不伪造回执。
+scenarios:
+  - story: us-lt-cited-conclusion
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-legal-text-stories.mjs --story us-lt-cited-conclusion --scenario A1
+    expect: "pass"
+  - story: us-lt-cited-conclusion
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-legal-text-stories.mjs --story us-lt-cited-conclusion --scenario A2
+    expect: "pass"
