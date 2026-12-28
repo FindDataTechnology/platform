@@ -17,7 +17,7 @@
 # - status.kind=available / last_verified=2026-11-30；evidence public_ok=true 2026-12-06
 
 schema: product-blueprint/v1
-version: 10
+version: 11
 updated: 2026-12-29
 
 vision: >-
@@ -229,6 +229,8 @@ user_stories:
     status: draft
     roles: [r-operator, r-finance]
     domains: [erp]
+    links:
+      changes: [erp-template-switch-evidence]
     acceptance:
       - id: acc-erp-ts-1
         given: 演示租户当前为跨境模板（dossier boundaries：模板覆盖跨境/餐饮/仓配）
@@ -281,6 +283,22 @@ user_stories:
 
 
 history:
+  - version: 11
+    date: 2026-12-29
+    note: >-
+      us-erp-template-switch 挂 erp-template-switch-evidence：2 条场景判据（acc-erp-ts-1
+      演示租户 acme 当前为跨境模板 crossborder@1.1.2 → 2026-12-28 切到餐饮模板
+      restaurant@1.0.0：科目表 X-0001..X-0008 整体换成 R-0001..R-0007/K-1401，科目映射与
+      过账规则 4 动作成套替换，旧模板专有科目 8 个按「保留余额」明确处置（disposition=
+      retain_balances、status=retired、冻结切换时余额快照，不迁移不改写历史分录不再新增
+      过账，回执带日期 2026-12-28），同模板/未知模板/缺处置 fail-closed；acc-erp-ts-2
+      切换前 3 笔跨境历史分录切后逐字节不变、回查历史科目余额逐字段与切前一致（X-0001
+      余 -120.00、X-0005 余 70.00、X-0006 余 50.00、X-0007 余 80.00、X-0008 余 -80.00），
+      切换后 2 笔事件按餐饮模板过账（order.placed 66.00 → R-0006/R-0001、
+      inventory.outbound 20.00 → R-0002/K-1401）旧科目余额不变、新科目余额按预期、全账
+      借 336.00 = 贷 336.00 自洽，发生日早于切换日的事件按新模板过账被拒 EVENT_BEFORE_SWITCH
+      且账本不变）；判据口径器 lib/erp-template-switch.js 与如实标注非线上实测回执的
+      fixture 可复跑；status 保持 draft（无线上模板切换实测回执，不手改 verified）。
   - version: 10
     date: 2026-12-29
     note: >-

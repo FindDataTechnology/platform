@@ -3,7 +3,8 @@
 // erp 故事场景判据（openspec: erp-story-evidence / erp-three-way-match-evidence /
 // erp-balance-drilldown-evidence / erp-credit-exposure-evidence /
 // erp-demo-tenant-replay-evidence / erp-invoicing-out-of-scope-evidence /
-// erp-no-funds-negative-evidence / erp-readonly-agent-access-evidence）。
+// erp-no-funds-negative-evidence / erp-posting-gap-queue-evidence /
+// erp-readonly-agent-access-evidence / erp-template-switch-evidence）。
 // 覆盖 us-erp-ledger-balance（acc-erp-1 / acc-erp-2）、
 // us-erp-three-way-match（acc-erp-3 / acc-erp-4）、
 // us-erp-balance-drilldown（acc-erp-10 / acc-erp-11）、
@@ -11,8 +12,9 @@
 // us-erp-demo-tenant-replay（acc-erp-rp-1 / acc-erp-rp-2）、
 // us-erp-invoicing-out-of-scope（acc-erp-inv-1 / acc-erp-inv-2）、
 // us-erp-no-funds-negative（acc-erp-nf-1 / acc-erp-nf-2）、
-// us-erp-posting-gap-queue（acc-erp-6 / acc-erp-7）与
-// us-erp-readonly-agent-access（acc-erp-12 / acc-erp-13）。
+// us-erp-posting-gap-queue（acc-erp-6 / acc-erp-7）、
+// us-erp-readonly-agent-access（acc-erp-12 / acc-erp-13）与
+// us-erp-template-switch（acc-erp-ts-1 / acc-erp-ts-2）。
 //
 // 证据源（均为本仓在册的真实锚，不伪造内核重跑）：
 //   - web/public/domains.json erp 条目：2026-11-29 fd-erp-ledger-mcp query_balance
@@ -71,6 +73,12 @@
 //   - test/fixtures/erp/readonly-agent-access.json：演示账号已配只读凭据（dossier.faq 第一条）、
 //     acme 账本分录（复出 example_exchange 2026-11-30 的 1300/4000 读数）与 12 条过账/修改分录
 //     写尝试样本（如实标注为仓内判据样本、非线上只读拒绝实测回执；story 保持 draft）；
+//   - test/fixtures/erp/template-switch.json：演示租户 acme 跨境模板 3 笔历史分录、
+//     2026-12-28 切到餐饮模板的切换样本、旧模板专有科目「保留余额」处置与切换后过账预期
+//     （如实标注非线上模板切换实测回执）；
+//   - lib/erp-template-switch.js：故事判据用的租户行业模板成套切换、旧模板专有科目
+//     「保留余额」处置与切换后过账口径器（非账本内核替代；未知租户/同模板切换/历史分录
+//     非法/切换前日期事件 fail-closed）；
 //   - lib/erp-readonly-agent-access.js：故事判据用的只读凭据接入、只读工具放行、写操作
 //     403 拒绝与账本前后快照对照口径器（非账本内核/MCP 网关替代；未知工具/凭据/账本 fail-closed）。
 //
@@ -126,6 +134,15 @@ import {
   ingestEvents,
   listPostingGaps,
 } from "../lib/erp-posting-gap-queue.js";
+import {
+  DISPOSITION_LABEL,
+  RETIRED_ACCOUNT_DISPOSITION,
+  initializeTenantFromTemplate,
+  postSwitchEntry,
+  queryTenantBalances,
+  retiredAccountCodes,
+  switchTenantTemplate,
+} from "../lib/erp-template-switch.js";
 import {
   ERP_LEDGER_SERVER,
   READONLY_CREDENTIAL_FAQ,
@@ -1992,6 +2009,308 @@ const CHECKS = {
     }
 
     return `同一只读凭据（kind=read-only，scopes=[ledger:read]）尝试 ${attempts.length} 条过账/修改分录写操作（${[...seen].slice(0, 6).join("/")} 等）→ 全部明确拒绝 ${READONLY_FORBIDDEN_CODE}（HTTP 403，permission denied，缺 ledger:write）；全部 ${surface.writeTools.length} 个写工具同样 403；拒绝前后账簿逐字节不变（balancesUnchanged=true / entriesUnchanged=true / entriesAdded=0 / generatedEntries=[]）；具备 ledger:write 的可写凭据才放行（拒绝源于只读 scope）；仓内判据样本，非线上只读拒绝实测回执，story 保持 draft`;
+  },
+
+  // ── acc-erp-ts-1：演示租户从跨境模板切到餐饮模板 → 科目表与过账规则成套变化，旧模板专有科目「保留余额」明确处置 ──
+  "us-erp-template-switch.acc-erp-ts-1": () => {
+    const e = erpEntry();
+    const outcome2 = String((e.dossier?.outcomes ?? [])[1]?.zh ?? "");
+    if (!/行业.*模板/.test(outcome2) || !/套用/.test(outcome2)) {
+      fail(`erp dossier.outcomes 第二条未声明行业模板可直接套用：${outcome2}`);
+    }
+    const boundary3 = String((e.dossier?.boundaries ?? [])[2]?.zh ?? "");
+    if (boundary3 !== "行业模板只覆盖跨境/餐饮/仓配") {
+      fail(`erp dossier.boundaries 第三条=${JSON.stringify(boundary3)}（应「行业模板只覆盖跨境/餐饮/仓配」）`);
+    }
+
+    const fixture = load("test/fixtures/erp/template-switch.json");
+    const note = String(fixture.source?.switch_receipt_note ?? "");
+    if (!/不是线上/.test(note) || !/实测回执/.test(note)) {
+      fail("template-switch fixture 未如实标注「不是线上模板切换实测回执」（不伪造线上证据）");
+    }
+    if (!/status 保持 draft/.test(note) || !/不可判过/.test(note)) {
+      fail("template-switch fixture 未如实标注 draft / 拿到线上回执前不可判过");
+    }
+    if (fixture.switched_at !== "2026-12-28") fail(`fixture switched_at=${fixture.switched_at}（应带日期 2026-12-28）`);
+    if (fixture.disposition !== RETIRED_ACCOUNT_DISPOSITION) {
+      fail(`fixture disposition=${fixture.disposition}（应 ${RETIRED_ACCOUNT_DISPOSITION}「${DISPOSITION_LABEL}」）`);
+    }
+
+    const templateIds = Object.keys(INDUSTRY_TEMPLATES);
+    if (templateIds.join(",") !== "crossborder,restaurant,warehousing") {
+      fail(`行业模板集=${templateIds.join(" / ")}（应三套：跨境 crossborder / 餐饮 restaurant / 仓配 warehousing）`);
+    }
+    if (fixture.from_template !== "crossborder" || fixture.to_template !== "restaurant") {
+      fail(`fixture 切换方向=${fixture.from_template}→${fixture.to_template}（应演示租户跨境→餐饮）`);
+    }
+
+    // 演示租户 acme 当前为跨境模板（按模板初始化 + 落 3 笔跨境历史分录）
+    const store = { tenants: {} };
+    initializeTenantFromTemplate(store, fixture.demo_tenant, fixture.from_template, {
+      initializedAt: fixture.initialized_at,
+    });
+    store.tenants[fixture.demo_tenant].entries = JSON.parse(JSON.stringify(fixture.historical_entries));
+    const before = store.tenants[fixture.demo_tenant];
+    if (before.template !== "crossborder" || before.templateVersion !== "1.1.2") {
+      fail(`切换前模板=${before.template}@${before.templateVersion}（应演示租户跨境模板 crossborder@1.1.2）`);
+    }
+    const beforeCodes = before.chartOfAccounts.map((a) => a.code);
+    const expBeforeCodes = fixture.expected_before?.account_codes ?? [];
+    if (JSON.stringify(beforeCodes) !== JSON.stringify(expBeforeCodes)) {
+      fail(`切换前科目表=${beforeCodes.join(",")}（应跨境模板 ${expBeforeCodes.join(",")}）`);
+    }
+    const beforeBalances = queryTenantBalances(store, fixture.demo_tenant);
+    if (JSON.stringify(beforeBalances.balances) !== JSON.stringify(fixture.expected_before?.balances)) {
+      fail("切换前历史科目余额与 fixture 预期不符（跨境历史分录读数不对，无法判切换）");
+    }
+
+    // 切到餐饮模板：科目表 + 科目映射 + 过账规则成套切换
+    const result = switchTenantTemplate(store, fixture.demo_tenant, fixture.to_template, {
+      switchedAt: fixture.switched_at,
+      disposition: fixture.disposition,
+    });
+    const { tenant, receipt } = result;
+    const exp = fixture.expected_after_switch ?? {};
+    if (
+      tenant.template !== "restaurant" ||
+      tenant.templateVersion !== exp.template_version ||
+      tenant.templateLabel !== exp.template_label
+    ) {
+      fail(
+        `切换后模板=${tenant.template}@${tenant.templateVersion}「${tenant.templateLabel}」（应餐饮 restaurant@${exp.template_version}「${exp.template_label}」）`,
+      );
+    }
+    const afterCodes = tenant.chartOfAccounts.map((a) => a.code);
+    if (JSON.stringify(afterCodes) !== JSON.stringify(exp.account_codes)) {
+      fail(`切换后科目表=${afterCodes.join(",")}（应餐饮模板 ${exp.account_codes.join(",")}）`);
+    }
+    const afterSet = new Set(afterCodes);
+    const oldExclusive = beforeCodes.filter((c) => !afterSet.has(c));
+    if (oldExclusive.length !== beforeCodes.length) {
+      fail(
+        `切换后仍留在科目表里的旧模板科目：${beforeCodes.filter((c) => afterSet.has(c)).join(",") || "（无）"}（应旧模板专有科目整体退出）`,
+      );
+    }
+    if (tenant.accountMapping.length !== afterCodes.length) {
+      fail(`切换后科目映射条数=${tenant.accountMapping.length}（应 ${afterCodes.length}）`);
+    }
+    for (const mapping of tenant.accountMapping) {
+      const tplAccount = INDUSTRY_TEMPLATES.restaurant.accounts.find((a) => a.code === mapping.code);
+      if (!tplAccount || mapping.maps_to !== tplAccount.maps_to) {
+        fail(`切换后映射 ${mapping.code}.maps_to=${mapping.maps_to} 与餐饮模板不一致`);
+      }
+    }
+
+    // 过账规则成套变化：四动作逐项等于餐饮模板，且借贷科目都在新科目表、不引用任何旧科目
+    const expRules = exp.posting_rules ?? {};
+    for (const action of ACTIONS) {
+      const rule = tenant.postingRules?.[action];
+      const tplRule = INDUSTRY_TEMPLATES.restaurant.postingRules?.[action];
+      const x = expRules[action];
+      if (!rule) fail(`切换后缺动作 ${action} 的过账规则`);
+      if (!x || rule.debit !== x.debit || rule.credit !== x.credit) {
+        fail(`切换后 ${action} 规则=${rule.debit}/${rule.credit}（应餐饮模板 ${x?.debit}/${x?.credit}）`);
+      }
+      if (rule.debit !== tplRule.debit || rule.credit !== tplRule.credit) {
+        fail(`切换后 ${action} 规则与餐饮模板不一致`);
+      }
+      if (!afterSet.has(rule.debit) || !afterSet.has(rule.credit)) fail(`切换后 ${action} 规则科目不在新科目表`);
+      if (oldExclusive.includes(rule.debit) || oldExclusive.includes(rule.credit)) {
+        fail(`切换后 ${action} 规则仍引用旧模板科目`);
+      }
+    }
+
+    // 旧模板专有科目被明确处置：二选一取「保留余额」——旧科目全部退役、逐条写明、余额快照=切前读数
+    const retired = tenant.retiredAccounts ?? [];
+    if (retired.length !== beforeCodes.length) {
+      fail(`旧模板专有科目处置条数=${retired.length}（应 ${beforeCodes.length} 个旧科目全部有处置）`);
+    }
+    if (JSON.stringify(retired.map((r) => r.code).sort()) !== JSON.stringify([...beforeCodes].sort())) {
+      fail(`退役科目=${retired.map((r) => r.code).join(",")}（应旧模板专有科目 ${beforeCodes.join(",")}）`);
+    }
+    const beforeByCode = new Map((fixture.expected_before?.balances ?? []).map((b) => [b.account_code, b]));
+    for (const r of retired) {
+      if (r.disposition !== RETIRED_ACCOUNT_DISPOSITION || r.dispositionLabel !== DISPOSITION_LABEL) {
+        fail(
+          `旧科目 ${r.code} 处置=${r.disposition}（应 ${RETIRED_ACCOUNT_DISPOSITION}「${DISPOSITION_LABEL}」——二选一写清）`,
+        );
+      }
+      if (r.status !== "retired" || r.retiredAt !== fixture.switched_at) {
+        fail(`旧科目 ${r.code} 退役状态=${r.status}@${r.retiredAt}（应 retired@${fixture.switched_at}）`);
+      }
+      const snap = beforeByCode.get(r.code) ?? { debit: "0.00", credit: "0.00", balance: "0.00", entries: 0 };
+      const got = r.balanceSnapshotAtSwitch ?? {};
+      if (got.debit !== snap.debit || got.credit !== snap.credit || got.balance !== snap.balance || got.entries !== snap.entries) {
+        fail(`旧科目 ${r.code} 余额快照=${JSON.stringify(got)}（应切前读数 ${JSON.stringify(snap)}）`);
+      }
+    }
+    if (receipt.disposition !== fixture.disposition || receipt.dispositionLabel !== DISPOSITION_LABEL) {
+      fail(
+        `切换回执 disposition=${receipt.disposition}/${receipt.dispositionLabel}（应 ${fixture.disposition}「${DISPOSITION_LABEL}」）`,
+      );
+    }
+    const dispNote = String(receipt.dispositionNote ?? "");
+    if (!/保留余额/.test(dispNote) || !/不迁移/.test(dispNote) || !/不改写历史分录/.test(dispNote)) {
+      fail(`切换回执 dispositionNote 未把「保留余额」写清：${dispNote}`);
+    }
+    if (
+      receipt.dated !== true ||
+      receipt.switchedAt !== fixture.switched_at ||
+      !String(receipt.receiptId ?? "").includes(fixture.switched_at)
+    ) {
+      fail(`切换回执未带日期：dated=${receipt.dated} switchedAt=${receipt.switchedAt} receiptId=${receipt.receiptId}`);
+    }
+    if (receipt.from?.template !== "crossborder" || receipt.to?.template !== "restaurant") {
+      fail(`切换回执 from/to=${receipt.from?.template}→${receipt.to?.template}（应 crossborder→restaurant）`);
+    }
+    if (!/^[0-9a-f]{64}$/.test(String(receipt.chartDigest ?? "")) || !/^[0-9a-f]{64}$/.test(String(receipt.receiptDigest ?? ""))) {
+      fail("切换回执缺 chartDigest / receiptDigest 摘要");
+    }
+    // 同模板 / 未知模板切换 fail-closed，不改动已切换租户
+    const afterSwitchSnapshot = JSON.stringify(store);
+    expectErrorCode(
+      () =>
+        switchTenantTemplate(store, fixture.demo_tenant, "restaurant", {
+          switchedAt: fixture.switched_at,
+          disposition: fixture.disposition,
+        }),
+      "SAME_TEMPLATE",
+      "同模板切换（不构成成套变化）",
+    );
+    expectErrorCode(
+      () =>
+        switchTenantTemplate(store, fixture.demo_tenant, "manufacturing", {
+          switchedAt: fixture.switched_at,
+          disposition: fixture.disposition,
+        }),
+      "UNKNOWN_TEMPLATE",
+      "未知目标模板切换",
+    );
+    if (JSON.stringify(store) !== afterSwitchSnapshot) fail("fail-closed 负例之后 store 被改动");
+
+    return `行业模板成套切换：演示租户 ${fixture.demo_tenant}（跨境 crossborder@1.1.2）→ 餐饮 restaurant@${exp.template_version}（${fixture.switched_at}）：科目表 ${beforeCodes.join(",")} → ${afterCodes.join(",")}（旧模板专有科目 ${oldExclusive.length} 个全部退出），过账规则 4 动作整体按餐饮模板替换（order.placed ${expRules["order.placed"].debit}/${expRules["order.placed"].credit} 等，均不引用旧科目）；旧模板专有科目按「保留余额」明确处置（${retired.length} 个 status=retired，余额快照=切前读数，不迁移不改写历史分录）；同模板/未知模板 fail-closed（仓内口径器演示回执，非线上实测回执，story 保持 draft）`;
+  },
+
+  // ── acc-erp-ts-2：切换前已有历史分录 → 切换后回查历史科目余额：历史分录不被改写，新模板只影响切换后的过账 ──
+  "us-erp-template-switch.acc-erp-ts-2": () => {
+    const e = erpEntry();
+    const how3 = String((e.dossier?.how_it_works ?? [])[2]?.zh ?? "");
+    if (!/余额由分录重算/.test(how3)) {
+      fail(`erp dossier.how_it_works 第三条缺「余额由分录重算」：${how3}`);
+    }
+    const annotations = load("market-annotations.json");
+    const tools = annotations?.entries?.["fd-erp-ledger-mcp"]?.annotation?.tools ?? {};
+    const approveBrief = String(tools.approve_posting_rule?.canonical?.brief ?? "");
+    if (!/version changes never rewrite past entries/.test(approveBrief)) {
+      fail(`approve_posting_rule 契约缺「version changes never rewrite past entries」：${approveBrief}`);
+    }
+    const confirmBrief = String(tools.confirm_proposal?.canonical?.brief ?? "");
+    if (!/append-only/.test(confirmBrief)) {
+      fail(`confirm_proposal 契约缺 append-only（已落账分录不可改写）：${confirmBrief}`);
+    }
+    const queryBrief = String(tools.query_balance?.canonical?.brief ?? "");
+    if (!/deterministically recomputed from journal_entries/.test(queryBrief)) {
+      fail(`query_balance 契约缺「余额由 journal_entries 确定性重算」：${queryBrief}`);
+    }
+    const cat = ledgerCatalogEntry();
+    if (!/已落账分录 append-only/.test(String(cat.description ?? ""))) {
+      fail("market-catalog fd-erp-ledger-mcp 未声明「已落账分录 append-only（更正走冲正）」");
+    }
+
+    const fixture = load("test/fixtures/erp/template-switch.json");
+    const store = { tenants: {} };
+    initializeTenantFromTemplate(store, fixture.demo_tenant, fixture.from_template, {
+      initializedAt: fixture.initialized_at,
+    });
+    store.tenants[fixture.demo_tenant].entries = JSON.parse(JSON.stringify(fixture.historical_entries));
+    let tenant = store.tenants[fixture.demo_tenant];
+    const historyCount = fixture.historical_entries.length;
+    const entriesBeforeJson = JSON.stringify(tenant.entries);
+    const balancesBefore = queryTenantBalances(store, fixture.demo_tenant);
+
+    switchTenantTemplate(store, fixture.demo_tenant, fixture.to_template, {
+      switchedAt: fixture.switched_at,
+      disposition: fixture.disposition,
+    });
+    tenant = store.tenants[fixture.demo_tenant];
+
+    // 1) 历史分录不被改写：切后 entries 逐字节等于切前
+    if (JSON.stringify(tenant.entries) !== entriesBeforeJson) fail("模板切换改写了历史分录（entries 切前切后不一致）");
+    if (tenant.entries.length !== historyCount) fail(`切换后分录数=${tenant.entries.length}（应仍为 ${historyCount} 笔历史分录）`);
+
+    // 2) 切换后回查历史科目余额：旧模板科目逐字段与切前一致（余额由分录重算）
+    const afterSwitch = queryTenantBalances(store, fixture.demo_tenant);
+    if (JSON.stringify(afterSwitch.balances) !== JSON.stringify(balancesBefore.balances)) {
+      fail("切换后回查历史科目余额与切前不一致（历史科目读数被改动）");
+    }
+    if (afterSwitch.entryCount !== historyCount) fail(`切换后回查分录数=${afterSwitch.entryCount}（应 ${historyCount}）`);
+    if (afterSwitch.balanced !== true) fail("切换后全账借贷不自洽");
+
+    // 3) 新模板只影响切换后的过账：切换后事件按餐饮模板落科目，历史（退役）科目余额不变
+    const activeCodes = new Set(tenant.chartOfAccounts.map((a) => a.code));
+    const retiredCodes = new Set(retiredAccountCodes(tenant));
+    const newEntries = [];
+    for (const ev of fixture.post_switch_events) {
+      const res = postSwitchEntry(store, fixture.demo_tenant, ev);
+      newEntries.push(res.entry);
+      for (const line of res.entry.lines) {
+        if (!activeCodes.has(line.accountCode)) fail(`切换后过账 ${res.entry.id} 落到当前科目表之外的科目 ${line.accountCode}`);
+        if (retiredCodes.has(line.accountCode)) fail(`切换后过账 ${res.entry.id} 命中已退役旧模板科目 ${line.accountCode}`);
+      }
+      const rule = fixture.expected_after_switch.posting_rules[res.entry.action];
+      const [debit, credit] = res.entry.lines;
+      if (debit.accountCode !== rule.debit || credit.accountCode !== rule.credit) {
+        fail(`切换后过账 ${res.entry.action} 落科目 ${debit.accountCode}/${credit.accountCode}（应餐饮模板 ${rule.debit}/${rule.credit}）`);
+      }
+      if (debit.amount !== credit.amount) fail(`切换后过账 ${res.entry.id} 借贷金额不等`);
+    }
+    if (JSON.stringify(newEntries.map((x) => x.id)) !== JSON.stringify(fixture.expected_after_postings?.new_entry_ids)) {
+      fail(`切换后新分录 id=${newEntries.map((x) => x.id).join(",")}（与 fixture 预期不符）`);
+    }
+    // 前 N 条历史分录仍逐字节不变，新分录只追加在后
+    if (JSON.stringify(tenant.entries.slice(0, historyCount)) !== entriesBeforeJson) {
+      fail("切换后过账改写了历史分录（新模板只能追加切换后的分录）");
+    }
+    if (tenant.entries.length !== historyCount + fixture.post_switch_events.length) {
+      fail(`切换后分录数=${tenant.entries.length}（应 ${historyCount + fixture.post_switch_events.length}）`);
+    }
+
+    // 4) 回查：旧科目余额仍与切前逐字段一致；新科目余额与 fixture 预期一致；全账借贷自洽
+    const after = queryTenantBalances(store, fixture.demo_tenant);
+    if (JSON.stringify(after.balances) !== JSON.stringify(fixture.expected_after_postings?.balances)) {
+      fail(`切换并过账后的科目余额与 fixture 预期不符：${JSON.stringify(after.balances)}`);
+    }
+    if (after.entryCount !== fixture.expected_after_postings?.entry_count) {
+      fail(`切换并过账后 entryCount=${after.entryCount}（应 ${fixture.expected_after_postings?.entry_count}）`);
+    }
+    if (
+      after.totals?.debit !== fixture.expected_after_postings?.totals?.debit ||
+      after.totals?.credit !== fixture.expected_after_postings?.totals?.credit
+    ) {
+      fail(
+        `切换并过账后借/贷合计=${after.totals?.debit}/${after.totals?.credit}（应 ${fixture.expected_after_postings?.totals?.debit}/${fixture.expected_after_postings?.totals?.credit}）`,
+      );
+    }
+    if (after.balanced !== true) fail(`切换并过账后借贷不自洽：借 ${after.totals?.debit} / 贷 ${after.totals?.credit}`);
+    const afterByCode = new Map(after.balances.map((b) => [b.account_code, b]));
+    for (const row of balancesBefore.balances) {
+      const now = afterByCode.get(row.account_code);
+      if (JSON.stringify(now) !== JSON.stringify(row)) {
+        fail(`历史科目 ${row.account_code} 余额在切换后过账中被改动：${JSON.stringify(row)} → ${JSON.stringify(now)}`);
+      }
+    }
+
+    // 5) 切换前日期的事件不得按新模板过账（EVENT_BEFORE_SWITCH），账本不变
+    const beforeStale = JSON.stringify(tenant.entries);
+    expectErrorCode(
+      () => postSwitchEntry(store, fixture.demo_tenant, fixture.pre_switch_event),
+      "EVENT_BEFORE_SWITCH",
+      "发生日早于切换日的事件按新模板过账",
+    );
+    if (JSON.stringify(tenant.entries) !== beforeStale) fail("被拒的切换前日期事件改动了账本");
+    if (fixture.pre_switch_event.occurredAt >= fixture.switched_at) fail("fixture pre_switch_event 日期不早于切换日（负例无效）");
+
+    return `模板切换不改写历史、只影响切换后过账：切换前 ${historyCount} 笔跨境历史分录（X-* 科目）切后逐字节不变，回查历史科目余额逐字段与切前一致（${balancesBefore.balances.map((b) => `${b.account_code} 余 ${b.balance}`).join("，")}）；切换后 ${fixture.post_switch_events.length} 笔事件按餐饮模板过账（${newEntries.map((x) => `${x.action} ${x.lines[0].accountCode}/${x.lines[1].accountCode}`).join("；")}），落账科目全部在当前科目表内、不命中退役旧科目，新科目余额按预期、旧科目余额不变，全账借 ${after.totals.debit} = 贷 ${after.totals.credit} 自洽；发生日早于切换日的事件按新模板过账被拒（EVENT_BEFORE_SWITCH）且账本不变（仓内判据样本，非线上实测回执，story 保持 draft）`;
   },
 };
 
