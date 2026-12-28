@@ -1,0 +1,202 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-027-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change marketing-data-coverage-browse（story us-mkt-data-coverage-browse 公开数据覆盖浏览）收尾归档：执行 openspec archive 将活跃区 change 整体移入 openspec/changes/archive/2026-12-29-marketing-data-coverage-browse/（7 个文件原样迁移，含 2026-12-29 带日期实测回执），并把 delta spec 的 3 条 Requirement/Scenario 合并落盘到主规格 openspec/specs/marketing-data-coverage-browse/spec.md（+3 added）；归档前后真跑 acc-mkt-coverage-1/acc-mkt-coverage-2 场景探针均 pass、test/marketing-data-coverage.test.mjs 13/13 通过、营销蓝图 strict 校验通过；Goal Loop 扫描不再出现该 change 缺口与 us-mkt-data-coverage-browse 故事缺口，故事保持 draft（未手改 verified）。",
+    "changes": [
+      {
+        "area": "openspec/changes/marketing-data-coverage-browse/ → openspec/changes/archive/2026-12-29-marketing-data-coverage-browse/",
+        "description": "执行 openspec archive marketing-data-coverage-browse --yes 完成收尾归档；7 个文件（.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、tasks.yaml、specs/marketing-data-coverage-browse/spec.md、receipts/2026-12-29-market-data-coverage.json）原样移入归档目录，活跃区不再残留该 complete-but-open change（openspec list 不再列出）。"
+      },
+      {
+        "area": "openspec/specs/marketing-data-coverage-browse/spec.md",
+        "description": "归档时由 openspec CLI 按 delta 合并新建主规格（Specs to update: marketing-data-coverage-browse: create；Totals: + 3 added, ~ 0, - 0, → 0）：含 Purpose 与 3 条 Requirement/Scenario（先概念清单后覆盖计数、覆盖计数按概念分项且口径以实际返回为准、匿名公开面只读且上游不可用诚实失败）；openspec validate marketing-data-coverage-browse --strict --type spec 通过。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-027-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs（指向归档 change 各文件及带日期回执、合并后主规格、lib/marketing-data-coverage.js、路由、探针与单测、场景判据脚本与校验脚本），status 置 review、version 置 1.0.0，changelog 追加本次记录，保留原 id/template/objectType/kind。"
+      },
+      {
+        "area": "product-blueprints/marketing.yaml（仅核对，未改）",
+        "description": "核对 us-mkt-data-coverage-browse 的 links.changes 已含 marketing-data-coverage-browse、status 保持 draft；本包未改蓝图、未手改故事状态，也未改动 openspec 历史归档或台账来制造完成。当前蓝图 version 8（由其他并行包推进），strict 校验通过。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate marketing-data-coverage-browse --strict --type change",
+        "result": "归档前：Change 'marketing-data-coverage-browse' is valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs marketing-data-coverage-browse",
+        "result": "归档前：marketing-data-coverage-browse: 2 scenario declaration(s) valid（exit 0）；归档后该脚本只扫活跃区 change 目录，输出 marketing-data-coverage-browse: no acceptance.yaml scenarios (ok)（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-marketing-stories.mjs --story us-mkt-data-coverage-browse --scenario acc-mkt-coverage-1",
+        "result": "归档前后各跑一次均 exit 0：pass us-mkt-data-coverage-browse.acc-mkt-coverage-1: 带日期回执 2026-12-28T17:37:10.804Z（本地 2026-12-29）· market-public 实测 14 个只读工具与注解登记一致（含 list_concepts/data_stats/list_entities）· list_concepts 实测 32 条（已核验 17 / 未核验 15 / 已废弃 0），清单只收已核验未废弃 17 条并标出注解口径差异 · 返回顺序先概念清单后覆盖计数",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-marketing-stories.mjs --story us-mkt-data-coverage-browse --scenario acc-mkt-coverage-2",
+        "result": "归档前后各跑一次均 exit 0：pass us-mkt-data-coverage-browse.acc-mkt-coverage-2: 按概念分项覆盖 17 条（data_stats({concept_id}) 实测 {concepts,stores} → rows/latest_date/last_fetch；concept 12 rows=6495 latest=2026-12-28；无行概念 1 个留空不估算，合计 68346 行）· data_stats({}) total_concepts=32 与 list_concepts 一致、per_entity_type 差异已标 · 实体名录 fund:3/3 index:4/4 province:31/31 stock:10/10 · 合成夹具 total_count=10/实际 2 行时标出差异并以 2 为准",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/marketing-data-coverage.test.mjs",
+        "result": "归档前后各跑一次：tests 13 / pass 13 / fail 0（exit 0），含匿名公开路由 loopback HTTP 与假 MCP 服务、CORS 白名单、上游失败诚实 503 等用例",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/marketing.yaml",
+        "result": "归档前后各跑一次：product-blueprints/marketing.yaml: OK — 12 story(ies), version 8；strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change marketing-data-coverage-browse",
+        "result": "归档前：ensure-purpose: marketing-data-coverage-browse 已在 delta spec 带 Purpose（或无需补齐）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive marketing-data-coverage-browse --yes",
+        "result": "Task status: ✓ Complete；Specs to update: marketing-data-coverage-browse: create；Applying changes to openspec/specs/marketing-data-coverage-browse/spec.md: + 3 added；Totals: + 3, ~ 0, - 0, → 0；Specs updated successfully；Change 'marketing-data-coverage-browse' archived as '2026-12-29-marketing-data-coverage-browse'；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate marketing-data-coverage-browse --strict --type spec && openspec list",
+        "result": "Specification 'marketing-data-coverage-browse' is valid（exit 0）；openspec list 输出中 marketing-data-coverage-browse 命中 0 条（活跃区已清空）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --json（过滤 2026-12-29-marketing-data-coverage-browse）",
+        "result": "归档条目 {\"id\":\"2026-12-29-marketing-data-coverage-browse\",\"type\":\"change\",\"valid\":true,\"issues\":[]}；全量 1662 条中 1157 valid / 505 invalid 为其他历史条目既有失败，与本包无关",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"marketing\", limit: 100 })'",
+        "result": "归档后 stats {blueprintsScanned:1, activeChangesScanned:54, changeGaps:54, storyGaps:3, total:57}；候选 57 条中 marketing-data-coverage-browse 命中 0、us-mkt-data-coverage-browse 命中 0（不再报该 change 缺口或该故事 no-carrier）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "仓库级门禁仍红（tests 4 / pass 3 / fail 1），归档前 offender 列表含 'marketing-data-coverage-browse (2/2)'，归档后 offenders=44 且已不含本 change（剩余 marketing-* 为 marketing-egress-failure-visible-evidence、marketing-inquiry-handoff-evidence、marketing-overseas-signals，属其他并行包，未触碰）",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-027-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0（无空白/冲突标记错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "仓库级 scripts/test-openspec-archive-hygiene.mjs 仍非全绿：本 change 已从 offender 列表移除，但仍有 44 个并行工作包负责的 complete-but-open 活跃 change 需各自收尾归档后整体才转绿。",
+      "归档后 scripts/check-story-acceptance-decl.mjs 只扫活跃区 change 目录，输出 no acceptance.yaml scenarios (ok)；归档 acceptance.yaml 的 2 条声明有效性由归档前 valid 输出与归档目录留存佐证。",
+      "场景探针证据基于带日期实测回执 receipts/2026-12-29-market-data-coverage.json（2026-12-28T17:37:10.804Z / 本地 2026-12-29）与 loopback 假 MCP 服务单测，不构成线上 market-public 网关带实时 token 的调用回执；us-mkt-data-coverage-browse 故事保持 draft，未手改 verified。",
+      "openspec validate --archived 全量列表存在其他历史条目的既有失败（Totals: 1157 passed / 505 failed / 1662 items），本 change 归档条目 valid=true，与本次归档无关。",
+      "当前工作树原本无 node_modules，为运行依赖 express / better-sqlite3 的测试临时软链到主仓 node_modules（node_modules 在 .gitignore 第 6 行，不进入 git 变更）。",
+      "本包未执行 git push、切分支或合并；改动保留在当前工作树等待 Tide 串行集成。工作树里 .facet-acp-sessions.json 的运行态修改为会话启动前既有，本包未触碰。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 marketing-data-coverage-browse 证据结算；us-mkt-data-coverage-browse 是否升为 verified 由 gate 按证据判定，不手改蓝图 status。",
+      "其余并行收尾包（marketing-egress-failure-visible-evidence、marketing-inquiry-handoff-evidence、marketing-overseas-signals 等）归档后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认 complete-but-open offender 清零。",
+      "集成后复核 openspec/changes/archive/2026-12-29-marketing-data-coverage-browse 与 openspec/specs/marketing-data-coverage-browse/spec.md 的留存，以及 scripts/test-marketing-stories.mjs 对归档回执路径解析结果一致。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-marketing-data-coverage-browse/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-marketing-data-coverage-browse/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-marketing-data-coverage-browse/tasks.md"
+    },
+    {
+      "id": "archived-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-marketing-data-coverage-browse/tasks.yaml"
+    },
+    {
+      "id": "archived-openspec-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-marketing-data-coverage-browse/.openspec.yaml"
+    },
+    {
+      "id": "archived-spec-delta",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-marketing-data-coverage-browse/specs/marketing-data-coverage-browse/spec.md"
+    },
+    {
+      "id": "archived-receipt",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-marketing-data-coverage-browse/receipts/2026-12-29-market-data-coverage.json"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/marketing-data-coverage-browse/spec.md"
+    },
+    {
+      "id": "marketing-blueprint",
+      "path": "../../../../../product-blueprints/marketing.yaml"
+    },
+    {
+      "id": "coverage-lib",
+      "path": "../../../../../lib/marketing-data-coverage.js"
+    },
+    {
+      "id": "coverage-route",
+      "path": "../../../../../server/routes/marketing-data-coverage.js"
+    },
+    {
+      "id": "coverage-test",
+      "path": "../../../../../test/marketing-data-coverage.test.mjs"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-marketing-stories.mjs"
+    },
+    {
+      "id": "coverage-probe-script",
+      "path": "../../../../../scripts/probe-market-data-coverage.mjs"
+    },
+    {
+      "id": "acceptance-decl-check",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    },
+    {
+      "id": "blueprint-check",
+      "path": "../../../../../scripts/check-product-blueprint.mjs"
+    },
+    {
+      "id": "archive-hygiene-check",
+      "path": "../../../../../scripts/test-openspec-archive-hygiene.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-027 完成 marketing-data-coverage-browse 收尾归档：openspec archive 将 change 移入 openspec/changes/archive/2026-12-29-marketing-data-coverage-browse/ 并新建主规格 openspec/specs/marketing-data-coverage-browse/spec.md（+3 added）；归档前后复跑 acc-mkt-coverage-1/2 探针、13/13 单测、蓝图 strict 校验，记录归档条目校验、Goal Loop 扫描与归档卫生门禁遗留的真实输出"
+    }
+  ]
+}
