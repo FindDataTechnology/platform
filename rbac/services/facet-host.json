@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：445 条写 + 471 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：449 条写 + 475 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -2670,6 +2670,27 @@
       "path": "/api/fleets/{id}/members/{mid}/audit-trail"
     },
     {
+      "name": "fleets-id-members-mid-memory",
+      "title": "GET /api/fleets/{id}/members/{mid}/memory",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/members/{mid}/memory"
+    },
+    {
+      "name": "fleets-id-members-mid-memory-access",
+      "title": "POST /api/fleets/{id}/members/{mid}/memory/access",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/fleets/{id}/members/{mid}/memory/access"
+    },
+    {
+      "name": "fleets-id-members-mid-memory-decisions",
+      "title": "GET /api/fleets/{id}/members/{mid}/memory/decisions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/fleets/{id}/members/{mid}/memory/decisions"
+    },
+    {
       "name": "fleets-id-members-mid-pause",
       "title": "POST /api/fleets/{id}/members/{mid}/pause",
       "kind": "create",
@@ -3942,6 +3963,41 @@
       "kind": "create",
       "method": "POST",
       "path": "/api/legal-text/citations/revisit"
+    },
+    {
+      "name": "legal-text-credentials-get",
+      "title": "GET /api/legal-text/credentials",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/legal-text/credentials"
+    },
+    {
+      "name": "legal-text-credentials-post",
+      "title": "POST /api/legal-text/credentials",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/legal-text/credentials"
+    },
+    {
+      "name": "legal-text-credentials-authenticate",
+      "title": "POST /api/legal-text/credentials/authenticate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/legal-text/credentials/authenticate"
+    },
+    {
+      "name": "legal-text-credentials-rejections",
+      "title": "GET /api/legal-text/credentials/rejections",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/legal-text/credentials/rejections"
+    },
+    {
+      "name": "legal-text-credentials-revoke",
+      "title": "POST /api/legal-text/credentials/revoke",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/legal-text/credentials/revoke"
     },
     {
       "name": "legal-text-documents-stable-id",
@@ -6626,6 +6682,8 @@
         "fleets-id-members-member-id-role-01783f",
         "fleets-id-members-mid-audit",
         "fleets-id-members-mid-audit-trail",
+        "fleets-id-members-mid-memory",
+        "fleets-id-members-mid-memory-decisions",
         "fleets-id-members-mid-rbac-get",
         "fleets-id-members-mid-rbac-decisions",
         "fleets-id-members-mid-reports",
@@ -6725,6 +6783,8 @@
         "legal-text-citations-export-get",
         "legal-text-citations-graph",
         "legal-text-citations-resolve-get",
+        "legal-text-credentials-get",
+        "legal-text-credentials-rejections",
         "legal-text-documents-stable-id",
         "legal-text-documents-stable-id-p-5967cf",
         "legal-text-search-get",
@@ -7296,6 +7356,9 @@
         "fleets-id-members-member-id-role-01783f",
         "fleets-id-members-mid-audit",
         "fleets-id-members-mid-audit-trail",
+        "fleets-id-members-mid-memory",
+        "fleets-id-members-mid-memory-access",
+        "fleets-id-members-mid-memory-decisions",
         "fleets-id-members-mid-pause",
         "fleets-id-members-mid-rbac-delete",
         "fleets-id-members-mid-rbac-get",
@@ -7478,6 +7541,11 @@
         "legal-text-citations-resolve-get",
         "legal-text-citations-resolve-post",
         "legal-text-citations-revisit",
+        "legal-text-credentials-get",
+        "legal-text-credentials-post",
+        "legal-text-credentials-authenticate",
+        "legal-text-credentials-rejections",
+        "legal-text-credentials-revoke",
         "legal-text-documents-stable-id",
         "legal-text-documents-stable-id-p-5967cf",
         "legal-text-search-get",

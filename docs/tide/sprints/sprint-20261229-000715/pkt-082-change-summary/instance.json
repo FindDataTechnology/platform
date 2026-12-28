@@ -1,0 +1,146 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-082-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 serious-text 蓝图 us-st-credential-scope 补齐检索凭据按面分权与吊销即时生效：新增 lib/legal-text-credential-scope.js（web/agent/preset 三面独立凭据、按面鉴权、吊销后下一次调用立即 401、拒绝事件记录谁在何时用了吊销凭据且可按凭据/人/时间窗查询），在 server/routes/legal-text.js 挂出 /api/legal-text/credentials* 签发/列表/吊销/鉴权/拒绝事件路由并在检索面加凭据闸，补 10 条单测 + 4 条路由测试（含真实 loopback HTTP）+ 2 条蓝图验收场景探针；相关 96 条测试、2 条验收探针、RBAC 宿主写路由一致性检查与 git diff --check 全部通过。",
+    "changes": [
+      {
+        "area": "lib/legal-text-credential-scope.js",
+        "description": "新增检索凭据按面分权的纯逻辑模块：issueCredential 为 web/agent/preset 面各签发独立 id+token 的凭据（token 只在签发时返回一次，投影/事件只留 sha256 前 12 位指纹）；revokeCredential 只吊销目标凭据（幂等保留首次吊销时刻/操作人/原因），不影响其他面；authenticateCredential 每次调用即时查状态（无缓存、无宽限）——已吊销返回 401 CREDENTIAL_REVOKED，面不符 401 CREDENTIAL_FACE_MISMATCH，未知凭据 401 CREDENTIAL_UNKNOWN，缺凭据 401 CREDENTIAL_MISSING；所有被拒调用写入拒绝事件（actor/at/credential_id/face/reason/revoked_at/revoked_by/fingerprint），listRejectionEvents 支持按凭据/面/人/原因/指纹/时间窗（since..until）查询；listCredentials 返回不含 token 明文的凭据投影。"
+      },
+      {
+        "area": "server/routes/legal-text.js",
+        "description": "注册凭据面路由：POST /api/legal-text/credentials（签发，201）、GET /api/legal-text/credentials（列表投影，可按 face/status/owner 过滤）、POST /api/legal-text/credentials/revoke（吊销，只影响目标凭据）、POST /api/legal-text/credentials/authenticate（面调用闸，已吊销 401/通过 200）、GET /api/legal-text/credentials/rejections（拒绝事件查询）；GET/POST /api/legal-text/search 增加凭据闸：请求头 x-legal-text-credential 或 Authorization: Bearer（或 query/body 的 token/credential）命中已吊销凭据即 401 CREDENTIAL_REVOKED，网页/预设面凭据不受影响，不带凭据保持原行为；CredentialScopeError 映射 404（CREDENTIAL_NOT_FOUND）/400/500。"
+      },
+      {
+        "area": "lib/rbac-host-routes.js",
+        "description": "按 scripts/rbac-host-wire-gen.mjs 重新生成宿主写路由表：新增 3 条 legal-text 凭据写路由（POST /api/legal-text/credentials、/credentials/authenticate、/credentials/revoke）；同次生成一并收编本 sprint 集成树中 pkt-055 已新增但尚未入表的 /api/fleets/:id/members/:mid/memory/access 写路由，使 HOST_WIRE_CHECK 恢复一致。"
+      },
+      {
+        "area": "rbac/services/facet-host.json",
+        "description": "按 scripts/rbac-host-wire-gen.mjs 重新生成 facet-host 服务清单：新增 legal-text 凭据 5 个动作（legal-text-credentials-get / -post / -authenticate / -rejections / -revoke），同步补齐 pkt-055 遗留的 fleets 成员 memory 读/写动作；HOST_WIRE actions=924 writes=449 reads=475。"
+      },
+      {
+        "area": "lib/legal-text-credential-scope.test.js",
+        "description": "新增 10 条单测：三面独立签发与 token 不泄露、吊销单面不影响其他面、按面鉴权拒绝跨面、吊销后下一次调用即时 401、复用已吊销凭据生成可查拒绝事件（谁/何时/哪张凭据/原因/吊销时刻）、拒绝事件按人+时间窗过滤、非法面/未知凭据/缺标识/未知状态等错误码与幂等吊销。"
+      },
+      {
+        "area": "server/routes/legal-text.test.js",
+        "description": "新增 4 条路由测试（并给 harness 的 callPath 增加 headers 入参）：三面签发+吊销 agent 面后 agent 检索 401 且 web/preset 面 200、跨面使用被拒；复用已吊销凭据 401 且拒绝事件按凭据/人/时间窗可查且不泄露 token；非法面 400/缺标识 400/未知凭据吊销 404/未知与缺凭据 401；真实 loopback HTTP 全流程（真网络 + 真路由）。"
+      },
+      {
+        "area": "scripts/test-serious-text-stories.mjs",
+        "description": "新增 us-st-credential-scope.acc-st-cs-1 / acc-st-cs-2 两条蓝图验收场景探针：acc-st-cs-1 校验三面各自独立凭据、吊销 agent 面凭据后 agent 调用立即 401 且 web/preset 面不受影响、跨面被拒；acc-st-cs-2 校验复用已吊销凭据明确 401 CREDENTIAL_REVOKED 且拒绝事件记录谁在何时用了吊销凭据、可按人+时间窗查、不泄露 token 明文。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test lib/legal-text-credential-scope.test.js",
+        "result": "tests 10 / pass 10 / fail 0 / skipped 0（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test server/routes/legal-text.test.js",
+        "result": "tests 31 / pass 31 / fail 0 / skipped 0（含新增 4 条凭据路由测试与真实 loopback HTTP 测试，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/legal-text-credential-scope.test.js lib/legal-text-caliber.test.js lib/legal-text-citations.test.js lib/legal-text-citation-export.test.js lib/legal-text-citation-validity.test.js lib/legal-text-similar-case.test.js lib/legal-text-cite-graph.test.js server/routes/legal-text.test.js",
+        "result": "tests 96 / pass 96 / fail 0 / cancelled 0 / skipped 0（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-credential-scope --scenario acc-st-cs-1",
+        "result": "pass us-st-credential-scope.acc-st-cs-1: 三面独立凭据；吊销 agent 面凭据后 agent 调用立刻 401（凭据已吊销），web/preset 面仍 200（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-credential-scope --scenario acc-st-cs-2",
+        "result": "pass us-st-credential-scope.acc-st-cs-2: 复用已吊销凭据被 401 拒绝（CREDENTIAL_REVOKED），拒绝事件可查：agent-runner@host-a 于 2026-12-28T11:06:00.000Z 使用 cred_agent_001（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-host-wire-gen.mjs --check",
+        "result": "HOST_WIRE_CHECK OK HOST_WIRE actions=924 writes=449 reads=475（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-host-wire.test.mjs test/rbac-host-inventory.test.mjs",
+        "result": "tests 9 / pass 9 / fail 0（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "凭据存储为进程内内存实现（createCredentialStore），重启后签发记录与拒绝事件不持久；跨实例部署需接入持久层或共享存储后再依赖吊销状态与事件审计。",
+      "检索面凭据闸目前只挂在 /api/legal-text/search 的 GET/POST；其他 legal-text 读路由（documents/citations/similar-cases）未强制面鉴权，若需全量面隔离需逐个接入 credentialGate。",
+      "rbac/services/facet-host.json 与 lib/rbac-host-routes.js 因生成器全量重算，一并收编了本 sprint 集成树中 pkt-055 遗留的 /api/fleets/:id/members/:mid/memory* 动作；这些不是本包业务改动，但为通过 HOST_WIRE_CHECK 所必需。",
+      "本包新增了 POST /api/legal-text/credentials* 写路由，已按生成器补入 RBAC 宿主写路由表与 facet-host 清单，但未改变 RBAC 默认档策略。"
+    ],
+    "followUps": [
+      "如需跨进程/重启保留凭据与拒绝事件，把 createCredentialStore 的内存 Map/Array 落到平台 PG 存储并保持同一接口。",
+      "若 web/预设/agent 三面接入真实网关（fd-legal-search-mcp 等），可在网关入口复用 authenticateCredential 与 credentialGate 的 401 语义。",
+      "蓝图 us-st-credential-scope 的 status 仍为 draft，由 Tide gate/verdict 消费场景证据后结算；本包未修改 product-blueprints/*.yaml。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "blueprint-serious-text",
+      "path": "../../../../../product-blueprints/serious-text.yaml"
+    },
+    {
+      "id": "credential-scope-impl",
+      "path": "../../../../../lib/legal-text-credential-scope.js"
+    },
+    {
+      "id": "credential-scope-test",
+      "path": "../../../../../lib/legal-text-credential-scope.test.js"
+    },
+    {
+      "id": "legal-text-routes",
+      "path": "../../../../../server/routes/legal-text.js"
+    },
+    {
+      "id": "legal-text-routes-test",
+      "path": "../../../../../server/routes/legal-text.test.js"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-serious-text-stories.mjs"
+    },
+    {
+      "id": "rbac-host-routes",
+      "path": "../../../../../lib/rbac-host-routes.js"
+    },
+    {
+      "id": "rbac-host-manifest",
+      "path": "../../../../../rbac/services/facet-host.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-082 补全 us-st-credential-scope：新增检索凭据按面分权/吊销即时生效模块与 /api/legal-text/credentials* 路由及检索凭据闸，补单测、路由测试（含真实 loopback HTTP）与两条验收场景探针，重新生成 RBAC 宿主写路由与 facet-host 清单并通过全部验证"
+    }
+  ]
+}
