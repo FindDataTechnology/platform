@@ -1,0 +1,127 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-048-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "mode": {
+    "id": "fast-sprint",
+    "stage": "land"
+  },
+  "blocks": {
+    "summary": "补齐 sentiment-analysis 故事 us-ss-batch-progress 的验收收口：核验既有真跑探针（100 条批量提交后轮询进度返回已完成/总数/失败数三个计数且单调递增不回退、失败数运行中可见；批次 completed 后再次轮询状态 completed、计数稳定且轮询只读不产生新评分）两条场景均通过，新增 story-evidence change 并双侧登记到蓝图 links.changes（status 保持 draft），声明/蓝图/openspec strict 校验与 git diff --check 全部通过。",
+    "changes": [
+      {
+        "area": "openspec/changes/sentiment-analysis-batch-progress-evidence/",
+        "description": "新建 story-evidence change：.openspec.yaml（schema: spec-driven、created: 2026-12-29）、proposal.md（frontmatter stories: [us-ss-batch-progress] + ## Stories 段，说明缺口/改动/判据口径/非目标）、acceptance.yaml（2 条 command-succeeds 声明 us-ss-batch-progress.acc-ss-prog-1 与 acc-ss-prog-2，target 指向 scripts/test-sentiment-analysis-stories.mjs 对应场景，expect=pass）、tasks.md、tasks.yaml（review_verify: combined；implement 卡 + verify 卡含 decl-valid / probes-green / blueprint-strict 三条判据）、specs/sentiment-analysis-evidence/spec.md（3 条 ADDED Requirement 与对应 Scenario：进度计数单调递增不回退、完成后只读轮询且计数稳定、声明与蓝图双侧登记）。"
+      },
+      {
+        "area": "product-blueprints/sentiment-analysis.yaml",
+        "description": "为 us-ss-batch-progress 追加 links.changes: [sentiment-analysis-batch-progress-evidence] 完成双侧登记；version 9→10、updated 保持 2026-12-29 并在 history 追记 v10 说明。故事正文、acceptance 与 status: draft 保持不变，未手改 verified。"
+      },
+      {
+        "area": "scripts/sentiment-batch-progress-probe.py；scripts/test-sentiment-analysis-stories.mjs（既有实现与探针，本次未改）",
+        "description": "对照两条 Given/When/Then 场景复核既有真跑探针：探针驱动兄弟仓 fd-sentiment 的真实批量队列与 MCP 工具面 score_batch / get_task_status（临时 SQLite、不触网、FakeLLM 只替换模型客户端并按条计时/超长失败），acc-ss-prog-1 与 acc-ss-prog-2 的检查映射均在基线且实跑 pass，因此本次无需改产品代码或探针，只补齐 change 载体与登记。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-048-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 draft 对象实例：填写 summary/changes/verification/risks/followUps、refs 指向探针/change/蓝图真实相对路径，status 置为 review 并在 changelog 追加本次记录。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-batch-progress --scenario acc-ss-prog-1",
+        "result": "pass us-ss-batch-progress.acc-ss-prog-1: 100 条提交后中途轮询 41 次，看到 33 个中间进度（processed 从 0 单调到 100，failed 0→3 不回退，失败数运行中即可见）；终态 100/100（ok=97 failed=3）task_id=task-bcec55d48c99；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-batch-progress --scenario acc-ss-prog-2",
+        "result": "pass us-ss-batch-progress.acc-ss-prog-2: 批次 completed 后连续轮询 3 次：状态 completed、计数稳定 100/100（ok=100 failed=0），返回体一致；模型调用保持 100 次、分数记录保持 100 条，零新增评分；task_id=task-0b0c0f2e1526；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs sentiment-analysis-batch-progress-evidence",
+        "result": "sentiment-analysis-batch-progress-evidence: 2 scenario declaration(s) valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/sentiment-analysis.yaml",
+        "result": "product-blueprints/sentiment-analysis.yaml: OK — 16 story(ies), version 10；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate sentiment-analysis-batch-progress-evidence --strict",
+        "result": "Change 'sentiment-analysis-batch-progress-evidence' is valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无空白/冲突标记错误；exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "探针真跑兄弟仓 fd-sentiment（依赖 ~/finddata/fd-sentiment 与可运行 fastmcp 的 Python，可用 FD_SENTIMENT_ROOT / FD_SENTIMENT_PYTHON 指定），不触网、临时 SQLite 落库、仅以 FakeLLM 替换模型客户端；它验证的是兄弟仓真实实现与 MCP 工具面行为，不声称线上服务实测。",
+      "故事 us-ss-batch-progress 保持 status=draft，需本 change 经 Tide 卡片门禁通过并归档后由 story-verdict 按场景证据结算 verified，本包不手改故事状态。",
+      "acc-ss-prog-1 的 100 条批次含 3 条超长失败项，探针按真实实现断言任务终态为 failed（ok=97、failed=3、processed=100）；acc-ss-prog-2 用 100 条全 ok 批次验证 completed 后只读轮询。两者合起来覆盖蓝图两条场景，不混淆各自的 Given 前提。",
+      "工作树里 .facet-acp-sessions.json 为会话运行时既有改动（非本包产生），未纳入本包变更。"
+    ],
+    "followUps": [
+      "让 sentiment-analysis-batch-progress-evidence 走 Tide 卡片门禁（tasks.yaml 已声明 implement/verify 两张卡），通过后执行 openspec archive sentiment-analysis-batch-progress-evidence --yes 归档，并把 specs/sentiment-analysis-evidence/spec.md 增量合并进 openspec/specs/sentiment-analysis-evidence/spec.md。",
+      "同蓝图若仍有其他 draft 故事被实时缺口扫描判为缺口，可由后续工作包按同模式核验探针并补齐 story-evidence change（不手改故事 status）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "progress-probe",
+      "path": "../../../../../scripts/sentiment-batch-progress-probe.py"
+    },
+    {
+      "id": "stories-probe",
+      "path": "../../../../../scripts/test-sentiment-analysis-stories.mjs"
+    },
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/sentiment-analysis-batch-progress-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/sentiment-analysis-batch-progress-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/sentiment-analysis-batch-progress-evidence/tasks.md"
+    },
+    {
+      "id": "change-tasks-yaml",
+      "path": "../../../../../openspec/changes/sentiment-analysis-batch-progress-evidence/tasks.yaml"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/sentiment-analysis-batch-progress-evidence/specs/sentiment-analysis-evidence/spec.md"
+    },
+    {
+      "id": "sentiment-blueprint",
+      "path": "../../../../../product-blueprints/sentiment-analysis.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-048 收尾取证：核验 us-ss-batch-progress 两条场景探针通过，新增 sentiment-analysis-batch-progress-evidence change 并双侧登记蓝图 links.changes（status 保持 draft）；补全 blocks 并置为 review"
+    }
+  ]
+}

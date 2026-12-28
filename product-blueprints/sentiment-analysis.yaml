@@ -6,7 +6,7 @@
 # serious-social 重写为智语真实定位。归属线待裁决（原登记在 lex/萬星 之间）。
 
 schema: product-blueprint/v1
-version: 9
+version: 10
 updated: '2026-12-29'
 vision: 舆情与评论分析团队把一批文本交给本服务，按条拿到情感评分：每条带逐字证据跨度（evidence_spans）与 打分时间（as_of），打分口径（prompt_version + model）随记录冻结可版本化回查；分数永远标注为模型分，
   不冒充公众情绪或事实判断。
@@ -266,6 +266,9 @@ user_stories:
     given: 批次全部完成
     when: 再轮询一次
     then: 状态为完成且计数稳定；轮询本身不产生新评分
+  links:
+    changes:
+    - sentiment-analysis-batch-progress-evidence
 - id: us-ss-export
   title: 评分结果整批导出，带逐条来源
   as_a: 分析师
@@ -383,6 +386,9 @@ roles:
   name: 评测与口径维护者
   wants: 用金标集评测打分质量并跨版本对比，校准失效时能被机器标出
 history:
+- version: 10
+  date: '2026-12-29'
+  note: us-ss-batch-progress 挂 sentiment-analysis-batch-progress-evidence（story-evidence 收口）：2 条场景判据（100 条批量提交后轮询 get_task_status 返回已完成/总数/失败数三个计数且单调递增不回退、失败数运行中即可见；批次 completed 后再次轮询状态 completed、计数稳定且轮询只读不产生新评分）；status 保持 draft。
 - version: 9
   date: '2026-12-29'
   note: us-ss-batch-failure-isolation 挂 sentiment-analysis-batch-failure-isolation-evidence（story-evidence 收口）：2 条场景判据（100 条含 3 条超长文本批量评分 → 97 条出分、3 条进 failed 各自带原因且 total/ok/failed 与实际一致；retry_failed 只重跑失败项、97 条已 ok 计入 skipped_already_ok 不重复打分且原 ok 结果不变）；status 保持 draft。
