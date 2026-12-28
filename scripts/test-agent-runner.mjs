@@ -26,7 +26,7 @@ import net from "node:net";
 import { fileURLToPath } from "node:url";
 import { createRegistryClient } from "../agent-runner/registry.js";
 import { RhythmScheduler, DEFAULT_SELF_PROMPT } from "../agent-runner/scheduler.js";
-import { Rollover } from "../agent-runner/rollover.js";
+import { Rollover, ROLLOVER_RETRY_BASE_MS } from "../agent-runner/rollover.js";
 
 const tmpRoot = mkdtempSync(path.join(tmpdir(), "agent-runner-"));
 const REPO_ROOT_FOR_TESTS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -915,6 +915,39 @@ test("rollover: first sighting opens the marker; the next day digests, archives,
     assert.ok(existsSync(path.join(config.archiveDir, agentKeyFor(ENTRY), "20261002.md")));
     assert.ok(rollover.takePendingDigest(agentKeyFor(ENTRY)).length > 0, "pending digest served");
     assert.equal(rollover.takePendingDigest(agentKeyFor(ENTRY)), null, "pending digest consumed exactly once");
+  } finally {
+    await manager.stopAll();
+  }
+});
+
+test("rollover: failed digest backs off instead of retrying every check", async () => {
+  let clock = Date.parse("2026-10-02T12:00:00Z");
+  const { manager, config } = await directManager({});
+  manager.now = () => clock;
+  const rollover = new Rollover({ manager, config, log: { log() {}, warn() {}, error() {} }, now: () => clock });
+  try {
+    await manager.reconcile();
+    await manager.turn(ENTRY, "srv-day-20261002", "白天的工作");
+    await rollover.check(); // opens marker for 2026-10-02
+
+    clock = Date.parse("2026-10-03T00:05:00Z");
+    const realTurn = manager.turn.bind(manager);
+    let digestAttempts = 0;
+    manager.turn = async (...args) => {
+      digestAttempts += 1;
+      if (digestAttempts === 1) throw new Error("503: upstream unavailable");
+      return realTurn(...args);
+    };
+
+    await rollover.check();
+    assert.equal(digestAttempts, 1, "failed digest attempted once");
+    await rollover.check();
+    assert.equal(digestAttempts, 1, "next check inside backoff does not hammer upstream");
+    clock += ROLLOVER_RETRY_BASE_MS;
+    await rollover.check();
+    assert.equal(digestAttempts, 2, "retry happens after backoff");
+    const marker = JSON.parse(readFileSync(path.join(config.homeRoot, agentKeyFor(ENTRY), "last-roll.json"), "utf8"));
+    assert.equal(marker.day, "2026-10-03", "successful retry advances the marker");
   } finally {
     await manager.stopAll();
   }

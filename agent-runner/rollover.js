@@ -16,6 +16,14 @@ import { zonedParts } from "../lib/rhythm.js";
 export const DIGEST_PROMPT =
   "总结今日会话的关键进展、未决事项与明日要点，写成一份简洁的「明日纪要」（512字内）。只输出纪要正文。";
 
+// A failed digest turn used to be retried on every rollover check (once a
+// minute). During an LLM upstream outage that turns one stale day marker into
+// an around-the-clock turn_started/turn_ended error storm. Retry with
+// exponential backoff capped at 6h: recovery still catches up promptly on the
+// next check, while a multi-day outage costs a handful of attempts per day.
+export const ROLLOVER_RETRY_BASE_MS = 60_000;
+export const ROLLOVER_RETRY_MAX_MS = 6 * 3600_000;
+
 export class Rollover {
   constructor({ manager, config, log = console, now = () => Date.now() }) {
     this.manager = manager;
@@ -23,6 +31,7 @@ export class Rollover {
     this.log = log;
     this.now = now;
     this.rolling = new Set(); // one roll in flight per agent
+    this.retryGate = new Map(); // key → { attempts, nextAt }
   }
 
   #dayKey(at = this.now()) {
@@ -79,6 +88,8 @@ export class Rollover {
 
   async #roll(key, entry, today) {
     if (this.rolling.has(key)) return;
+    const gate = this.retryGate.get(key);
+    if (gate && this.now() < gate.nextAt) return;
     this.rolling.add(key);
     try {
       const markerPath = this.#markerOf(key);
@@ -91,9 +102,13 @@ export class Rollover {
       if (!last) {
         // First ever sighting: no prior day to summarize — open the marker.
         this.#writeMarker(markerPath, today);
+        this.retryGate.delete(key);
         return;
       }
-      if (last.day === today) return; // already rolled
+      if (last.day === today) {
+        this.retryGate.delete(key);
+        return; // already rolled
+      }
       const ymd = String(last.day).replace(/-/g, "");
       const yesterdaySession = `srv-day-${ymd}`;
       // The digest self-turn summarizes the outgoing day session. Failures
@@ -124,9 +139,13 @@ export class Rollover {
       }
       this.#writeMarker(markerPath, today);
       this.#pruneArchive(key);
+      this.retryGate.delete(key);
       this.log.log(`[agent-runner] rollover: ${key} rolled ${last.day} → ${today} (digest ${digest ? "saved" : "empty"})`);
     } catch (e) {
-      this.log.warn(`[agent-runner] rollover failed for ${key}: ${e.message}`);
+      const attempts = (this.retryGate.get(key)?.attempts ?? 0) + 1;
+      const delay = Math.min(ROLLOVER_RETRY_MAX_MS, ROLLOVER_RETRY_BASE_MS * 2 ** (attempts - 1));
+      this.retryGate.set(key, { attempts, nextAt: this.now() + delay });
+      this.log.warn(`[agent-runner] rollover failed for ${key}: ${e.message} (retry ${attempts} in ${Math.round(delay / 1000)}s)`);
     } finally {
       this.rolling.delete(key);
     }
