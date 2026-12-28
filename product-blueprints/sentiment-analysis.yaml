@@ -6,8 +6,8 @@
 # serious-social 重写为智语真实定位。归属线待裁决（原登记在 lex/萬星 之间）。
 
 schema: product-blueprint/v1
-version: 8
-updated: '2026-12-28'
+version: 9
+updated: '2026-12-29'
 vision: 舆情与评论分析团队把一批文本交给本服务，按条拿到情感评分：每条带逐字证据跨度（evidence_spans）与 打分时间（as_of），打分口径（prompt_version + model）随记录冻结可版本化回查；分数永远标注为模型分，
   不冒充公众情绪或事实判断。
 problem: 批量情感评分往往只给一个分数，不给来源与上下文，复核某条判断时无从下手 （web/public/domains.json:644-645）。本域今天已登记两个面：MCP 网关 fd-sentiment （market-catalog.json:264-273；faces
@@ -243,6 +243,9 @@ user_stories:
     given: 上一步 task_id
     when: retry_failed 只重跑失败项
     then: 已 ok 项计入 skipped_already_ok 不重复打分；重跑后计数更新且原 ok 结果不变（market-annotations.json:13882-13884）
+  links:
+    changes:
+    - sentiment-analysis-batch-failure-isolation-evidence
 - id: us-ss-batch-progress
   title: 批量队列的进度可见——排队、进行、完成计数不是盲盒
   as_a: 分析师
@@ -380,6 +383,9 @@ roles:
   name: 评测与口径维护者
   wants: 用金标集评测打分质量并跨版本对比，校准失效时能被机器标出
 history:
+- version: 9
+  date: '2026-12-29'
+  note: us-ss-batch-failure-isolation 挂 sentiment-analysis-batch-failure-isolation-evidence（story-evidence 收口）：2 条场景判据（100 条含 3 条超长文本批量评分 → 97 条出分、3 条进 failed 各自带原因且 total/ok/failed 与实际一致；retry_failed 只重跑失败项、97 条已 ok 计入 skipped_already_ok 不重复打分且原 ok 结果不变）；status 保持 draft。
 - version: 8
   date: '2026-12-28'
   note: us-ss-score-confidence 挂 sentiment-analysis-score-confidence-evidence（story-evidence 收口）：2 条场景判据（批量评分逐条带 confidence 读数且 list_scores 按 confidence_below 严格小于阈值过滤低置信子集、条数与全量过滤一致；低置信子集提交人工复核结论进入纠错队列、原评分不被改写）；status 保持 draft。
