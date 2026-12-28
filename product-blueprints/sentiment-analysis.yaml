@@ -6,7 +6,7 @@
 # serious-social 重写为智语真实定位。归属线待裁决（原登记在 lex/萬星 之间）。
 
 schema: product-blueprint/v1
-version: 17
+version: 18
 updated: '2026-12-29'
 vision: 舆情与评论分析团队把一批文本交给本服务，按条拿到情感评分：每条带逐字证据跨度（evidence_spans）与 打分时间（as_of），打分口径（prompt_version + model）随记录冻结可版本化回查；分数永远标注为模型分，
   不冒充公众情绪或事实判断。
@@ -292,6 +292,9 @@ user_stories:
   - r-reviewer
   domains:
   - serious-social
+  links:
+    changes:
+    - sentiment-analysis-export-evidence
   acceptance:
   - id: acc-ss-exp-1
     given: 某批次已完成（list_scores 每条含 text/score/source/batch_id，solves[0]）
@@ -407,6 +410,9 @@ roles:
   name: 评测与口径维护者
   wants: 用金标集评测打分质量并跨版本对比，校准失效时能被机器标出
 history:
+- version: 18
+  date: '2026-12-29'
+  note: us-ss-export 挂 sentiment-analysis-export-evidence（story-evidence 收口）：2 条场景判据（批次已完成时 export_score_batch 产出 CSV/JSONL/JSON 结构化文件，条数与批次完成计数一致且每条带 text/score/source/batch_id 与逐条非空 source；批次不存在返回 found=false/error=not_found 且不产出空文件冒充成功）；status 保持 draft。
 - version: 17
   date: '2026-12-29'
   note: us-ss-retention-policy 挂 sentiment-analysis-retention-policy-evidence（story-evidence 收口）：2 条场景判据（任一提交入口可机读查看文本保留策略——get_retention_policy 返回默认 persist_text=true、保留 365 天自 scored_at 起算、persist_text=false 不落库原文说明及回查面清单，score_document / score_batch 均接受 persist_text 且记录标记 text_stored/text_retention_days/text_expires_at 与策略一致；声明 persist_text=false 的提交评分结果可返回，原文不落库且不出现在 get_score/list_scores/list_score_batches/get_score_batch/get_task_status/export_score_batch//review 等任何回查面，默认落库对照仍可查回全文）；恢复两份 domains.json sentiment 能力描述中被 3f748ef8c3 覆盖回落的文本保留策略与 persist_text 说明；status 保持 draft。
