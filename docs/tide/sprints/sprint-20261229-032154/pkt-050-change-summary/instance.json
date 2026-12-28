@@ -1,0 +1,154 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-050-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change wanxing-retire-service-evidence 收尾归档：补齐缺失的可核对勾选清单 openspec/changes/wanxing-retire-service-evidence/tasks.md（8/8 已勾选，覆盖任务 1.1 载体与 2.1 验证），归档前复跑 2 条场景声明校验与 acc-wx-retire-1/acc-wx-retire-2 真跑探针均通过；执行 openspec archive wanxing-retire-service-evidence --yes 将 change 整体移入 openspec/changes/archive/2026-12-29-wanxing-retire-service-evidence/，并生成主 spec openspec/specs/wanxing-retire-service-evidence/spec.md（+3 条 Requirement），补写真实 Purpose 后 openspec validate --strict 通过；归档后 2 条探针、蓝图 strict 校验均复跑通过，archive-hygiene offender 列表已移除本 change。",
+    "changes": [
+      {
+        "area": "openspec/changes/wanxing-retire-service-evidence/tasks.md → openspec/changes/archive/2026-12-29-wanxing-retire-service-evidence/tasks.md（新建后随归档移动）",
+        "description": "补齐本 change 缺失的 tasks.md 勾选清单：按 tasks.yaml 的 1.1（implement）与 2.1（verify）展开为 8 条可核对条目（1.1–1.4 证据载体、2.1–2.4 验证命令与真实输出摘要），全部勾选 [x]，与既有 acceptance.yaml、proposal.md、specs/wanxing-retire-service-evidence/spec.md、tasks.yaml、.openspec.yaml 一并随 change 归档；归档前 archive-hygiene 识别本 change 为 complete-but-open（8/8），归档后已从 offender 列表移除。"
+      },
+      {
+        "area": "openspec/changes/wanxing-retire-service-evidence/ → openspec/changes/archive/2026-12-29-wanxing-retire-service-evidence/",
+        "description": "执行 openspec archive wanxing-retire-service-evidence --yes 完成收尾归档：.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、tasks.yaml、specs/wanxing-retire-service-evidence/spec.md 共 6 个文件整体移入归档目录（git 视作重命名），活跃区不再残留该 complete-but-open change。"
+      },
+      {
+        "area": "openspec/specs/wanxing-retire-service-evidence/spec.md（新建）",
+        "description": "openspec archive 识别 delta 为 create 模式，把归档 change 的 spec 增量合并为主 spec：新增 3 条 Requirement / 3 条 Scenario（下架后目录移除与结构化「已下架 + 迁移建议」错误；下架前历史账目用量/轨迹/结算/SLA 保持可查；探针缺兄弟仓或断言失败时具名报红），Totals: + 3, ~ 0, - 0, → 0；归档生成的 Purpose 为占位文本导致 strict 校验告警，已按提示在主 spec 直接补写真实 Purpose（正文 Requirement/Scenario 与归档 delta 逐字一致，仅标题与 Purpose 包装差异）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-050-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps，refs 以相对路径指向归档 change 各文件、新建主 spec、探针脚本与 wanxing 蓝图；status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录；保留原 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs wanxing-retire-service-evidence",
+        "result": "归档前输出 wanxing-retire-service-evidence: 2 scenario declaration(s) valid（exit 0）；归档后输出 wanxing-retire-service-evidence: no acceptance.yaml scenarios (ok)（该脚本只读活跃 change 目录，属仓库既有行为，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wx-retire-service --scenario acc-wx-retire-1",
+        "result": "归档前后各跑一次均 exit 0：pass us-wx-retire-service.acc-wx-retire-1: ok acc-wx-retire-1 (fd-wanxing=/Users/chengsishi/finddata/fd-wanxing-wt-managed-health-20261229): 目录移除；存量订阅者在 subscribers_notified；平台 token 与调用方凭据调用均 410 WORKLOAD_RETIRED + error.migration_advice/error.migration（advice/reason/retired_at），上游零触达",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wx-retire-service --scenario acc-wx-retire-2",
+        "result": "归档前后各跑一次均 exit 0：pass us-wx-retire-service.acc-wx-retire-2: ok acc-wx-retire-2 (fd-wanxing=/Users/chengsishi/finddata/fd-wanxing-wt-managed-health-20261229): 下架后 usage.calls_total=2/cost.usd=0.02；结算列表与明细保留 2 条下架前调用、amount=0.02、reconciliation.matches_amount=true；SLA calls=2",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate wanxing-retire-service-evidence --strict",
+        "result": "归档前：Change 'wanxing-retire-service-evidence' is valid（exit 0）；归档后（补写 Purpose 前）有 Purpose 占位 WARNING；在主 spec 补写真实 Purpose 后：Specification 'wanxing-retire-service-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive wanxing-retire-service-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: wanxing-retire-service-evidence: create；Applying changes to openspec/specs/wanxing-retire-service-evidence/spec.md: + 3 added；Totals: + 3, ~ 0, - 0, → 0；Specs updated successfully.；Change 'wanxing-retire-service-evidence' archived as '2026-12-29-wanxing-retire-service-evidence'.；exit 0，无 warning",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate wanxing-retire-service-evidence --type spec --strict",
+        "result": "补写 Purpose 后输出 Specification 'wanxing-retire-service-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/wanxing.yaml",
+        "result": "归档前后均输出 product-blueprints/wanxing.yaml: OK — 62 story(ies), version 32；✔ strict 通过；exit 0（us-wx-retire-service 的 links.changes=[wanxing-retire-service-evidence] 与 history v31 已在基线登记，本包未改蓝图）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "4 tests / 3 pass / 1 fail：归档前 offender 列表含 wanxing-retire-service-evidence (8/8)，归档后该 change 已从 offender 列表移除；剩余 18 个 offender（agent-rbac-*、bench-domain-units-*、sentiment-analysis-* 等）属其他并行工作包 scope，本包未处理",
+        "status": "failed"
+      },
+      {
+        "command": "diff -u openspec/specs/wanxing-retire-service-evidence/spec.md openspec/changes/archive/2026-12-29-wanxing-retire-service-evidence/specs/wanxing-retire-service-evidence/spec.md",
+        "result": "仅 `# wanxing-retire-service-evidence Specification` + 补写的 `## Purpose` 段 vs `# Delta for ...` + `## ADDED Requirements` 标题包装差异，3 条 Requirement / 3 条 Scenario 正文逐字一致",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-050-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "整仓 openspec archive-hygiene 门禁仍因其他并行包未归档的 complete-but-open change 报红；本 change 已从 offender 列表移除，需并行包收口后整仓才转绿。",
+      "check-story-acceptance-decl.mjs 只检查活跃 change 目录，归档后对本 change 输出 no acceptance.yaml scenarios (ok)，不再复验归档内的 acceptance.yaml；归档前已复核 2 scenario declaration(s) valid。",
+      "归档生成的 openspec/specs/wanxing-retire-service-evidence/spec.md 初版 Purpose 为归档自动写入的占位文本，本包已按 openspec 提示在主 spec 直接补写 Purpose；归档 delta 保持原样（无 `## Purpose`），两者仅标题与 Purpose 包装差异，Requirement/Scenario 正文逐字一致。",
+      "故事 us-wx-retire-service 的 status 保持 ready（蓝图 version 32，history v31 已登记 links.changes），由 Tide 门禁按 acceptance.yaml 与场景证据结算 verified；本包未修改蓝图、历史归档或台账。",
+      "2 条场景探针依赖兄弟仓 fd-wanxing 的可运行检出（本次命中 /Users/chengsishi/finddata/fd-wanxing-wt-managed-health-20261229）与已安装依赖（express/better-sqlite3）；缺失时按设计具名 fail 非零退出，不静态放绿。"
+    ],
+    "followUps": [
+      "其他并行工作包收口各自 complete-but-open 的 change，使整仓 archive-hygiene 门禁转绿。",
+      "Tide 集成落地后复核 openspec/specs/wanxing-retire-service-evidence/spec.md 与归档目录 openspec/changes/archive/2026-12-29-wanxing-retire-service-evidence 留存一致，并确认两条场景探针在落地工作树可用。",
+      "后续 change 的 delta spec 建议自带 `## Purpose` 段，避免 openspec archive 生成占位 Purpose 再手工补写。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-wanxing-retire-service-evidence/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-wanxing-retire-service-evidence/specs/wanxing-retire-service-evidence/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-wanxing-retire-service-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-wanxing-retire-service-evidence/tasks.md"
+    },
+    {
+      "id": "change-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-wanxing-retire-service-evidence/tasks.yaml"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/wanxing-retire-service-evidence/spec.md"
+    },
+    {
+      "id": "retire-probe-script",
+      "path": "../../../../../scripts/wanxing-retire-probe.mjs"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-wanxing-runtime-stories.mjs"
+    },
+    {
+      "id": "wanxing-blueprint",
+      "path": "../../../../../product-blueprints/wanxing.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-050 收尾归档 change wanxing-retire-service-evidence：补齐 tasks.md 勾选清单，openspec archive 移入 openspec/changes/archive/2026-12-29-wanxing-retire-service-evidence 并生成主 spec openspec/specs/wanxing-retire-service-evidence/spec.md（补写真实 Purpose）；补全变更摘要对象实例并记录归档前后复跑验证结果、遗留风险与后续事项"
+    }
+  ]
+}
