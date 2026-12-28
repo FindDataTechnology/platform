@@ -1,0 +1,139 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-012-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change ecommerce-stock-price-same-source 收尾归档：6/6 任务已勾选且 acc-ec-5 真跑判据（兄弟仓 fd-erp-vertical-api pytest + 带日期同源对照回执）复跑通过，openspec archive 将其移入 openspec/changes/archive/2026-12-29-ecommerce-stock-price-same-source 并把 2 条 Requirement 合入主 spec openspec/specs/ecommerce-stock-price-same-source/spec.md；同步让回执采集脚本在归档后仍写回既有回执位置。",
+    "changes": [
+      {
+        "area": "openspec/changes/archive/2026-12-29-ecommerce-stock-price-same-source/（含 proposal.md、tasks.md、tasks.yaml、acceptance.yaml、.openspec.yaml、specs/ecommerce-stock-price-same-source/spec.md、receipts/catalog-ledger-same-source-2026-12-29.json）",
+        "description": "执行 openspec archive ecommerce-stock-price-same-source --yes 完成收尾归档，活跃区不再残留本 change；归档前给 delta spec 补齐 ## Purpose（us-ec-stock-price-same-source 契约说明），并把回执路径从活跃目录改为归档路径 openspec/changes/archive/2026-12-29-ecommerce-stock-price-same-source/receipts/catalog-ledger-same-source-2026-12-29.json，避免主 spec 指向已不存在的路径。"
+      },
+      {
+        "area": "openspec/specs/ecommerce-stock-price-same-source/spec.md",
+        "description": "由 openspec archive 新建主 spec：合并 delta 的 2 条 Requirement（目录 API 的 SKU 价格与库存同源于账本/库存侧读数；仓内保留带日期同源对照回执作为 acc-ec-5 可判证据），带 ## Purpose 与 ## Requirements。"
+      },
+      {
+        "area": "scripts/capture-ecommerce-same-source.mjs",
+        "description": "回执落盘路径改为解析：活跃 change 目录不存在时写回归档目录 openspec/changes/archive/<date>-ecommerce-stock-price-same-source/receipts/catalog-ledger-same-source-2026-12-29.json（与 capture-ecommerce-payment-guidance.mjs 同一约定），避免归档后重跑采集在活跃区重新生成残留目录。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-012-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包变更摘要对象实例（summary/changes/verification/risks/followUps + refs + changelog），status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-ecommerce-stories.mjs --story us-ec-stock-price-same-source --scenario acc-ec-5",
+        "result": "归档后复跑 pass us-ec-stock-price-same-source.acc-ec-5: 真跑 fd-erp-vertical-api test_catalog_price_and_stock_match_ledger_side_readings → 1 passed；回执解析到 openspec/changes/archive/2026-12-29-ecommerce-stock-price-same-source/receipts/catalog-ledger-same-source-2026-12-29.json（receipt_date=2026-12-29，3 SKU 价格/库存与账本侧一致），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive ecommerce-stock-price-same-source --yes",
+        "result": "Task status: ✓ Complete；Specs updated successfully（ecommerce-stock-price-same-source: create，+ 2 added）；Change 'ecommerce-stock-price-same-source' archived as '2026-12-29-ecommerce-stock-price-same-source'.，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate ecommerce-stock-price-same-source --strict",
+        "result": "归档前 Change 'ecommerce-stock-price-same-source' is valid；归档后解析到主 spec 输出 Specification 'ecommerce-stock-price-same-source' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs ecommerce-stock-price-same-source",
+        "result": "归档前 ecommerce-stock-price-same-source: 1 scenario declaration(s) valid；归档后输出 ecommerce-stock-price-same-source: no acceptance.yaml scenarios (ok)（该脚本只读活跃 change 目录，属仓库既有行为），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/ecommerce.yaml",
+        "result": "product-blueprints/ecommerce.yaml: OK — 10 story(ies), version 11；✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --check scripts/capture-ecommerce-same-source.mjs（另用同逻辑探针核对路径解析）",
+        "result": "语法检查 exit 0；路径解析输出 resolved: openspec/changes/archive/2026-12-29-ecommerce-stock-price-same-source/receipts/catalog-ledger-same-source-2026-12-29.json exists: true",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "4 tests / 3 pass / 1 fail：offender 列表已不含 ecommerce-stock-price-same-source；剩余 offender（ecommerce-search-filter、ecommerce-tenant-onboarding 等）属其他并行工作包 scope，本包未处理",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-012-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "整仓 openspec archive-hygiene 门禁仍因其他并行包未归档的 complete-but-open change 报红（本 change 已从 offender 列表移除），需并行包收口后整仓才转绿。",
+      "check-story-acceptance-decl.mjs 只检查活跃 change 目录，归档后对本 change 返回 no acceptance.yaml scenarios (ok)，不再复验归档内的 acceptance.yaml 声明；归档前已复核 1 scenario declaration(s) valid，蓝图 links 由 check-product-blueprint --strict 校验通过。",
+      "acc-ec-5 判据依赖兄弟仓 fd-erp-vertical-api 检出与可导入 fastapi/pytest 的 Python；带日期同源对照回执是本地 TestClient 真跑（临时数据目录 + 种子演示 SKU，非生产数据），生产同源对照需另行采集。",
+      "故事 us-ec-stock-price-same-source 的 status 仍为 draft，由 Tide 门禁按 acc-ec-5 场景证据结算；本次归档未改动蓝图正文、历史归档或台账。"
+    ],
+    "followUps": [
+      "其他并行工作包收口各自 complete-but-open 的 change（如 ecommerce-search-filter、ecommerce-tenant-onboarding），使整仓 archive-hygiene 门禁转绿。",
+      "Tide 集成落地后复核 openspec/specs/ecommerce-stock-price-same-source/spec.md 与归档目录 openspec/changes/archive/2026-12-29-ecommerce-stock-price-same-source 留存一致。",
+      "如需长期自动校验归档 change 的 acceptance 声明，可另行评估让 check-story-acceptance-decl.mjs 支持归档目录（本包未改，避免扩大范围）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-ecommerce-stock-price-same-source/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-ecommerce-stock-price-same-source/specs/ecommerce-stock-price-same-source/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-ecommerce-stock-price-same-source/acceptance.yaml"
+    },
+    {
+      "id": "same-source-receipt",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-ecommerce-stock-price-same-source/receipts/catalog-ledger-same-source-2026-12-29.json"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/ecommerce-stock-price-same-source/spec.md"
+    },
+    {
+      "id": "capture-script",
+      "path": "../../../../../scripts/capture-ecommerce-same-source.mjs"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-ecommerce-stories.mjs"
+    },
+    {
+      "id": "ecommerce-blueprint",
+      "path": "../../../../../product-blueprints/ecommerce.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-012 收尾归档 change ecommerce-stock-price-same-source：delta spec 补 Purpose 并修正回执路径，openspec archive 归档为 2026-12-29-ecommerce-stock-price-same-source 且主 spec 合入 openspec/specs/；capture-ecommerce-same-source.mjs 归档后写回既有回执位置；记录复跑验证结果与遗留风险"
+    }
+  ]
+}
