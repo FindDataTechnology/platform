@@ -1,0 +1,221 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-031-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change serious-text-not-legal-advice-evidence 收尾归档：在既有 12 项已勾任务基础上补记收尾归档条目（1.5）与归档前后复跑验证记录（2.9），执行 openspec archive serious-text-not-legal-advice-evidence --yes 将 change 移入 openspec/changes/archive/2026-12-29-serious-text-not-legal-advice-evidence/ 并把含 3 条 Requirement 的 delta spec 合并进新建主规格 openspec/specs/serious-text-not-legal-advice-evidence/spec.md；归档前后复跑 us-st-not-legal-advice 的 acc-st-nla-1 / acc-st-nla-2 两条场景探针均 pass，44 + 41 + 8 条单测全绿，蓝图 serious-text.yaml strict 通过（17 story(ies), version 14），主规格与归档条目 openspec validate --strict 均 valid，故事 links.changes 保持指向本 change 且 status 仍为 draft（未手改 verified）。",
+    "changes": [
+      {
+        "area": "openspec/changes/serious-text-not-legal-advice-evidence/tasks.md（归档后位于 openspec/changes/archive/2026-12-29-serious-text-not-legal-advice-evidence/tasks.md）",
+        "description": "在原有 12 项已勾任务（1.1–1.4 / 2.1–2.8）基础上补记 1.5 收尾归档（openspec archive 移入归档目录并把 delta spec 合并进主规格，故事 status 保持 draft 不手改）与 2.9 归档前后复跑记录（acc-st-nla-1/2 pass、44+41+8 条单测全绿、声明校验、蓝图 strict version 14、openspec validate 主规格 valid、git diff --check exit 0），使 tasks.md 共 14 项勾选、0 项未勾选，可逐条核对。"
+      },
+      {
+        "area": "openspec/changes/serious-text-not-legal-advice-evidence/ → openspec/changes/archive/2026-12-29-serious-text-not-legal-advice-evidence/",
+        "description": "执行 openspec archive serious-text-not-legal-advice-evidence --yes：输出 Task status: ✓ Complete；5 个文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/serious-text-not-legal-advice-evidence/spec.md、tasks.md）原样移入归档目录，活跃区不再残留该 change（openspec list 中不再出现）；归档 acceptance.yaml 保留供 tide-blueprint 统计 scenarioCoverage（total=2、declared=2、missing=[]）；proposal.md 的 Why 段超 1000 字符仅触发 openspec 的非阻断 warning，未改写原文。"
+      },
+      {
+        "area": "openspec/specs/serious-text-not-legal-advice-evidence/spec.md",
+        "description": "openspec archive 合并 delta spec 新建主规格（+ 3 added Requirements：任一次检索返回的结果信封带可机读边界声明 / 导出为引证清单时边界声明随产物同行且导出后不丢失 / 故事场景判据以真实实现的可复跑探针为证据；~0、-0、→0），openspec validate serious-text-not-legal-advice-evidence --strict 输出 Specification 'serious-text-not-legal-advice-evidence' is valid（exit 0）；归档条目在 openspec validate --archived --strict --json 中 valid=true、issues=[]。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-031-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例（blocks 的 summary/changes/verification/risks/followUps 与 refs），version 由 0.1.0 置为 1.0.0、status 由 draft 置为 review，changelog 追加本次记录，保留 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-not-legal-advice --scenario acc-st-nla-1",
+        "result": "归档前后各跑一次均 exit 0，输出 `pass us-st-not-legal-advice.acc-st-nla-1: 检索/类案检索结果信封带可机读边界声明（disclaimer + boundary.not_legal_advice/requires_human_review）`（直接调用 lib/legal-text-caliber.js / legal-text-similar-case.js / legal-text-boundary.js 真实实现，逐条断言 4 类检索信封顶层 disclaimer 与可机读 boundary 字段且序列化不丢）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-not-legal-advice --scenario acc-st-nla-2",
+        "result": "归档前后各跑一次均 exit 0，输出 `pass us-st-not-legal-advice.acc-st-nla-2: 导出引证清单 3 条：信封、markdown/text/csv/json 与 CSV 每行均带边界声明`（直接调用 lib/legal-text-citation-export.js 真实实现，断言导出信封 boundary、四种渲染产物与 CSV 每行均含 DISCLAIMER 全文）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/legal-text-caliber.test.js lib/legal-text-similar-case.test.js lib/legal-text-citation-export.test.js lib/legal-text-citation-validity.test.js",
+        "result": "归档前后各跑一次均 exit 0：tests 44 / pass 44 / fail 0 / cancelled 0 / skipped 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test server/routes/legal-text.test.js",
+        "result": "归档前后各跑一次均 exit 0：tests 41 / pass 41 / fail 0 / cancelled 0 / skipped 0（含真实 loopback HTTP 的 /api/legal-text/search、类案检索与导出路由边界声明断言）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/story-evidence-decl.test.js",
+        "result": "exit 0：tests 8 / pass 8 / fail 0 / cancelled 0 / skipped 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs serious-text-not-legal-advice-evidence",
+        "result": "归档前：`serious-text-not-legal-advice-evidence: 2 scenario declaration(s) valid`（exit 0）；归档后：`serious-text-not-legal-advice-evidence: no acceptance.yaml scenarios (ok)`（该脚本只扫活跃区，exit 0；归档 acceptance.yaml 随目录原样保留）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change serious-text-not-legal-advice-evidence",
+        "result": "归档前：`ensure-purpose: serious-text-not-legal-advice-evidence 已在 delta spec 带 Purpose（或无需补齐）`（exit 0）；归档后该命令因活跃区 change 目录已移走而返回 `change directory missing`（exit 1，属归档后的预期结果，主规格已带 Purpose）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate serious-text-not-legal-advice-evidence --strict（归档前）",
+        "result": "Change 'serious-text-not-legal-advice-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive serious-text-not-legal-advice-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: serious-text-not-legal-advice-evidence: create；Applying changes to openspec/specs/serious-text-not-legal-advice-evidence/spec.md: + 3 added；Totals: + 3, ~ 0, - 0, → 0；Specs updated successfully.；Change 'serious-text-not-legal-advice-evidence' archived as '2026-12-29-serious-text-not-legal-advice-evidence'.（exit 0；proposal.md Why 段超 1000 字符为 non-blocking warning）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate serious-text-not-legal-advice-evidence --strict（归档后主规格）",
+        "result": "Specification 'serious-text-not-legal-advice-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json（筛选 2026-12-29-serious-text-not-legal-advice-evidence）",
+        "result": "条目 {\"id\":\"2026-12-29-serious-text-not-legal-advice-evidence\",\"type\":\"change\",\"valid\":true,\"issues\":[],\"durationMs\":3}",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/serious-text.yaml",
+        "result": "归档前后均 exit 0：product-blueprints/serious-text.yaml: OK — 17 story(ies), version 14 + ✔ strict 通过（tasks.md 2.6 记录的 version 13 为提交当时值；version 14 为并行包追加 history，本包未改蓝图）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product serious-text（核对 us-st-not-legal-advice）",
+        "result": "归档后故事仍识别 changes[0].changeId=serious-text-not-legal-advice-evidence、scenarioCoverage {total:2, declared:2, missing:[]}、declaredStatus=draft、verdict=draft、tampered=false；reasons 为 not_approved + evidence_missing（gateVerdict=null，证据待 Tide gate 产出）；exit 0；gateSource 报台账模块 better-sqlite3 不可用（worktree 无 node_modules，仅影响本地台账/verdict 读取）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "本 change 已不在 complete-but-open offender 列表；整体测试仍失败于 22 个并行活跃 change 的全勾未归档欠账（如 serious-text-cite-graph-evidence 10/10 等），超出本包 scope 未改动",
+        "status": "failed"
+      },
+      {
+        "command": "validateInstance(objects, docs/tide/sprints/sprint-20261229-061321/pkt-031-change-summary)（lib/object-templates/store.js）",
+        "result": "ok=true，errors=[]，warnings=[]，checks=[no-placeholder-markers, refs-resolve]；refs 全部解析存在，blocks 含 summary/changes/verification/risks/followUps，无占位符标记",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本包未改动任何运行时实现或测试（lib/legal-text-*、server/routes/legal-text.js、scripts/test-serious-text-stories.mjs 均为既有实现），只做 change 收尾归档、主规格合并与变更摘要对象补全，行为与既有测试结果不受影响。",
+      "归档后 tide-blueprint 仍显示 evidence_missing（acc-st-nla-1 / acc-st-nla-2 covered=false、gateVerdict=null）；场景证据需由 Tide gate 按 acceptance.yaml 产出后故事才可能晋级，属正常流程而非阻塞。",
+      "product-blueprints/serious-text.yaml 当前为 version 14（本包未修改）；tasks.md 2.6 记录的 version 13 是建包当时值，并行包追加的 history 未在本包复核。故事 us-st-not-legal-advice 的 status 保持 draft，由 Tide gate/verdict 判定是否 verified，本包不手改。",
+      "归档 proposal.md 的 Why 段超过 1000 字符，openspec archive 给出 non-blocking warning；未改写归档原文。",
+      "仓库级检查仍有与本 change 无关的既有欠账：scripts/test-openspec-archive-hygiene.mjs 失败于 22 个并行活跃 change 全勾未归档，均超出本包 scope 未改动。",
+      "worktree 无 node_modules，tide-blueprint 的 gateSource 报 better-sqlite3 不可用，仅影响本地台账/verdict 读取，不影响归档与主规格校验。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 serious-text-not-legal-advice-evidence 证据结算通过后，us-st-not-legal-advice 可按证据晋级（不要手改蓝图 status）。",
+      "并行收尾包完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认仓库级 complete-but-open offender 清零。",
+      "其他工作包若修改 product-blueprints/serious-text.yaml 追加 history，保持 us-st-not-legal-advice 的 links.changes 指向已归档的 serious-text-not-legal-advice-evidence（归档目录同样计入搜索空间）。",
+      "后续可在新的 story-evidence change 模板中约束 proposal.md 的 Why 段不超过 1000 字符，避免 openspec archive 的非阻断 warning（不改历史归档文本）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-text-not-legal-advice-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-text-not-legal-advice-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks-md",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-text-not-legal-advice-evidence/tasks.md"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-text-not-legal-advice-evidence/specs/serious-text-not-legal-advice-evidence/spec.md"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/serious-text-not-legal-advice-evidence/spec.md"
+    },
+    {
+      "id": "serious-text-blueprint",
+      "path": "../../../../../product-blueprints/serious-text.yaml"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-serious-text-stories.mjs"
+    },
+    {
+      "id": "boundary-module",
+      "path": "../../../../../lib/legal-text-boundary.js"
+    },
+    {
+      "id": "caliber-module",
+      "path": "../../../../../lib/legal-text-caliber.js"
+    },
+    {
+      "id": "similar-case-module",
+      "path": "../../../../../lib/legal-text-similar-case.js"
+    },
+    {
+      "id": "citation-export-module",
+      "path": "../../../../../lib/legal-text-citation-export.js"
+    },
+    {
+      "id": "citation-validity-module",
+      "path": "../../../../../lib/legal-text-citation-validity.js"
+    },
+    {
+      "id": "legal-text-route",
+      "path": "../../../../../server/routes/legal-text.js"
+    },
+    {
+      "id": "caliber-unit-test",
+      "path": "../../../../../lib/legal-text-caliber.test.js"
+    },
+    {
+      "id": "similar-case-unit-test",
+      "path": "../../../../../lib/legal-text-similar-case.test.js"
+    },
+    {
+      "id": "citation-export-unit-test",
+      "path": "../../../../../lib/legal-text-citation-export.test.js"
+    },
+    {
+      "id": "citation-validity-unit-test",
+      "path": "../../../../../lib/legal-text-citation-validity.test.js"
+    },
+    {
+      "id": "legal-text-route-test",
+      "path": "../../../../../server/routes/legal-text.test.js"
+    },
+    {
+      "id": "acceptance-decl-script",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-031 完成 serious-text-not-legal-advice-evidence 收尾归档：tasks.md 补记 1.5 收尾归档与 2.9 复跑记录，openspec archive 归档至 openspec/changes/archive/2026-12-29-serious-text-not-legal-advice-evidence/ 并新建主规格 openspec/specs/serious-text-not-legal-advice-evidence/spec.md，归档前后复跑两条场景探针与 44+41+8 条单测通过，补全变更摘要对象实例并记录真实输出与遗留风险"
+    }
+  ]
+}
